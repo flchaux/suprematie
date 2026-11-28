@@ -10,9 +10,9 @@
 //!   objet va à n'importe quel destinataire du réseau, comme s'ils étaient collés (transfert direct, machines
 //!   jumelles) ; la soute (un dépôt, avec son propre stock) alimente les fabricants du réseau. Repliée, la soute
 //!   garde son stock à bord (`UnitCold::hold` du chenillard).
-//! - Raclage : la foreuse nomade extrait deux fois plus vite qu'un extracteur, mais use le gisement
-//!   (`World::wear`, ‰) : +2 ‰ toutes les 5 s de forage, jusqu'à 600 ‰ ; il se reconstitue au même
-//!   rythme quand aucune foreuse nomade n'y travaille.
+//! - Raclage : la foreuse nomade extrait trois fois plus vite qu'un extracteur sur un gisement neuf, mais l'use vite
+//!   (`World::wear`, ‰) : +6 ‰ toutes les 5 s de forage, jusqu'à 750 ‰ ; il se reconstitue trois fois
+//!   moins vite quand aucune foreuse nomade n'y travaille.
 //! - Améliorations : celles de l'Arche, des modules et des unités sont dans ameliorations.rs ; un module garde les
 //!   siennes au repli et au déploiement.
 //! - Recherche par relevés : chaque carré de 8 × 8 cases de carte (2 × 2 cases de vision) que l'équipe découvre
@@ -35,10 +35,15 @@ pub const PACK_FOLDING: u8 = 2;
 /// Durées du déploiement et du repli (ticks).
 pub const DEPLOY_TICKS: u16 = 300;
 pub const FOLD_TICKS: u16 = 200;
-/// Usure des gisements (‰) : pas toutes les WEAR_PERIOD ticks, plafond.
+/// Usure des gisements (‰) : toutes les WEAR_PERIOD ticks, elle monte de WEAR_STEP sous une foreuse nomade (plafond
+/// WEAR_MAX : un gisement neuf rend trois fois un extracteur, épuisé en dix minutes environ, 0,75 fois) et redescend
+/// de WEAR_RECOVER sans foreuse (une demi-heure pour se reconstituer).
 pub const WEAR_PERIOD: u32 = 100;
-pub const WEAR_STEP: u16 = 2;
-pub const WEAR_MAX: u16 = 600;
+pub const WEAR_STEP: u16 = 6;
+pub const WEAR_RECOVER: u16 = 2;
+pub const WEAR_MAX: u16 = 750;
+/// Débit d'une foreuse nomade sur un gisement neuf, en multiple d'un extracteur.
+pub const DRILL_FRESH: u32 = 3;
 /// Relevés par palier pour une unité de recherche ; relevés par palier d'un ennemi détruit.
 pub const RELEVES_PER_TIER: i32 = 3;
 pub const RELEVES_PER_KILL_TIER: i32 = 4;
@@ -633,11 +638,11 @@ pub fn pull_poles(w: &mut World, g: usize) {
     }
 }
 
-/// Vitesse (‰) d'une foreuse nomade : deux fois un extracteur, moins l'usure de son gisement.
+/// Vitesse (‰) d'une foreuse nomade : trois fois un extracteur (DRILL_FRESH), moins l'usure de son gisement.
 pub fn drill_speed(w: &World, b: usize) -> u32 {
     let spot = w.buildings[b].link;
     let wear = if spot == NONE { 0 } else { w.wear.get(spot as usize).copied().unwrap_or(0) as u32 };
-    2 * (1000 - crate::ameliorations::wear_felt(&w.buildings[b], wear)) * crate::ameliorations::module_speed(&w.buildings[b]) / 100
+    DRILL_FRESH * (1000 - crate::ameliorations::wear_felt(&w.buildings[b], wear)) * crate::ameliorations::module_speed(&w.buildings[b]) / 100
 }
 
 /// Usure des gisements (toutes les WEAR_PERIOD ticks).
@@ -664,7 +669,7 @@ pub fn update(w: &mut World) {
     }
     for (i, d) in drilled.iter().enumerate() {
         let v = &mut w.wear[i];
-        *v = if *d > 0 { (*v + *d).min(WEAR_MAX) } else { v.saturating_sub(WEAR_STEP) };
+        *v = if *d > 0 { (*v + *d).min(WEAR_MAX) } else { v.saturating_sub(WEAR_RECOVER) };
     }
 }
 
@@ -812,9 +817,10 @@ pub fn info(w: &World, b: usize) -> String {
     // réseau de transfert : nombre de bâtiments (1 : seul)
     let net = crate::transfert::size(w, b).max(1);
     format!(
-        ",\"transh\":{{\"unit\":{},\"wear\":{},\"speed\":{},\"kw\":{},\"net\":{},\"mods\":{}{}}}",
+        ",\"transh\":{{\"unit\":{},\"wear\":{},\"drill\":{},\"speed\":{},\"kw\":{},\"net\":{},\"mods\":{}{}}}",
         if ch == NO_KIND { -1 } else { ch as i32 },
         wear,
+        if wear >= 0 { drill_speed(w, b) as i32 } else { -1 },
         crate::ameliorations::module_speed(bb),
         crate::buildings::power_prod_of(bb),
         net,

@@ -362,7 +362,7 @@ pub const MODS: [ModDef; 127] = [
     md!(U_RAM, SLOT_KIT, "ram_shield", "Bulle d'assaut", "mod_shield", T_T_BUBBLE, 18, 8, [(STEEL, 6), (CIRCUIT, 8)], "Bulle de 4 cases, 800 points."; shield: (4, 800)),
     // ----- modules, suite : spécialité -----
     md!(U_CH_DRILL, SLOT_SPEC, "drill_quick", "Vérins rapides", "deploy", T_T_FITTINGS2, 20, 8, [(GEAR, 8), (IRON_PLATE, 10)], "Se déploie et se replie deux fois plus vite."; quick: true),
-    md!(U_CH_DRILL, SLOT_SPEC, "drill_deep", "Sonde profonde", "mod_yield", T_T_FITTINGS2, 20, 8, [(STEEL, 8), (CIRCUIT, 3)], "Ne perd jamais plus de 30 % de débit, même sur un gisement usé."),
+    md!(U_CH_DRILL, SLOT_SPEC, "drill_deep", "Sonde profonde", "mod_yield", T_T_FITTINGS2, 20, 8, [(STEEL, 8), (CIRCUIT, 3)], "Ne perd jamais plus de la moitié du débit, même sur un gisement usé."),
     md!(U_CH_FURNACE, SLOT_SPEC, "furnace_quick", "Vérins rapides", "deploy", T_T_FITTINGS2, 20, 8, [(GEAR, 8), (IRON_PLATE, 10)], "Se déploie et se replie deux fois plus vite."; quick: true),
     md!(U_CH_FURNACE, SLOT_SPEC, "furnace_lean", "Récupérateur de chaleur", "mod_lean", T_T_FITTINGS2, 20, 8, [(COPPER_PLATE, 16), (CIRCUIT, 3)], "Énergie −50 %."),
     md!(U_CH_ASSEMBLER, SLOT_SPEC, "asm_lean", "Établis sobres", "mod_lean", T_T_FITTINGS2, 20, 8, [(COPPER_PLATE, 16), (CIRCUIT, 3)], "Énergie −50 %."),

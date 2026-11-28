@@ -507,7 +507,7 @@ pub fn own_mods(host: u16, mods: u64) -> u64 {
 /// Usure (‰) qui compte pour le débit d'une foreuse nomade.
 pub fn wear_felt(bb: &Building, wear: u32) -> u32 {
     if spec(bb) == M_DRILL_DEEP {
-        wear.min(300)
+        wear.min(500)
     } else {
         wear.min(1000)
     }

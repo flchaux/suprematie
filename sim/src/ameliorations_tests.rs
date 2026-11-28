@@ -555,6 +555,44 @@ fn drills_wear_the_deposit_according_to_their_upgrade() {
     assert!(w0 > 0 && nf > n0 * 3 / 2 && nc < n0, "{n0} {nf} {nc}");
 }
 
+/// Migration : un gisement neuf rend trois fois un extracteur ; sous une foreuse nomade, il s'use en dix minutes
+/// environ jusqu'à 0,75 fois, puis se reconstitue lentement (une demi-heure) quand elle s'en va.
+#[test]
+fn a_fresh_deposit_gives_much_then_wears_out_fast() {
+    use crate::transhumants::{drill_speed, WEAR_MAX, WEAR_PERIOD};
+    let (mut w, _) = ark_game(true);
+    let k = w.map.spots.len();
+    for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+        let i = w.map.idx(262 + dx, 255 + dy);
+        w.map.deposit[i] = IRON_ORE;
+    }
+    w.map.spots.push(crate::map::Spot { kind: IRON_ORE, x: 262, y: 255, purity: 100 });
+    w.wear.resize(w.map.spots.len(), 0);
+    let b = place_building(&mut w, 0, B_T_DRILL, 262, 255, 0).unwrap();
+    complete_building(&mut w, b);
+    w.buildings[b].link = k as u32;
+    w.infinite_grid = true;
+    w.power_dirty = true;
+    assert_eq!(drill_speed(&w, b), 3000, "gisement neuf : trois fois un extracteur");
+    // la sortie vidée à chaque tick : la foreuse ne s'arrête jamais
+    let run = |w: &mut World, n: u32| {
+        for _ in 0..n {
+            steps(w, 1);
+            w.buildings[b].out = 0;
+        }
+    };
+    run(&mut w, 5 * 60 * 20);
+    let half = w.wear[k];
+    assert!((350..=450).contains(&half), "usure après 5 min : {half} ‰");
+    run(&mut w, 6 * 60 * 20);
+    assert_eq!(w.wear[k], WEAR_MAX, "épuisé après 11 min");
+    assert_eq!(drill_speed(&w, b), 750);
+    // la foreuse s'en va : le gisement se reconstitue d'un tiers de la vitesse d'usure
+    crate::buildings::remove_building(&mut w, b, false);
+    steps(&mut w, 10 * WEAR_PERIOD);
+    assert_eq!(w.wear[k], WEAR_MAX - 20);
+}
+
 #[test]
 fn module_upgrades_change_storage_power_and_weapons() {
     let (mut w, _) = ark_game(true);

@@ -74,7 +74,7 @@ export const BUILDING_DESCS: Record<string, string> = {
   cocoon: "Absorbe beaucoup de sève et de sels, puis libère un Béhémoth et disparaît.",
   bloom: "Voit loin et détecte au radar.",
   // ----- Transhumants -----
-  t_drill: "Extrait deux fois plus vite qu'un extracteur, mais use le gisement. Livre les modules de son réseau.",
+  t_drill: "Trois fois plus vite qu'un extracteur sur un gisement neuf, qu'elle épuise en dix minutes. Livre les modules de son réseau.",
   t_furnace: "Recettes de la fonderie ; échange avec les modules de son réseau. Garde sa recette au repli.",
   t_assembler: "Recettes de l'assembleur ; échange avec les modules de son réseau. Garde sa recette au repli.",
   t_refinery: "Raffine l'hydrocarbure en carburant, et le cristal une fois la recherche faite.",

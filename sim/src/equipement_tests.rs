@@ -217,7 +217,7 @@ fn module_specialities_change_tanks_wear_weapons_and_armor() {
     assert_eq!((module_speed(&w.buildings[fur]), module_power(&w.buildings[fur])), (160, 80));
     assert_eq!((wear_felt(&w.buildings[fur], 600), LAB_RADAR), (600, 40));
     w.buildings[fur].mods = (M_DRILL_DEEP as u64) << 8;
-    assert_eq!(wear_felt(&w.buildings[fur], 600), 300);
+    assert_eq!(wear_felt(&w.buildings[fur], 600), 500);
 }
 
 #[test]
