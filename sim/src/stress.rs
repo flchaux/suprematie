@@ -536,7 +536,8 @@ pub fn weapons_demo() -> World {
 
 /// Vitrine des modèles (?demo=vitrine) : un exemplaire terminé de chaque bâtiment, puis chaque unité à
 /// l'arrêt, en rangées (joueur 0, au centre de la carte, loin du commandant adverse). Les bâtiments qui
-/// demandent de l'eau manquent ; l'extracteur reçoit un gisement sous lui.
+/// demandent de l'eau manquent ; l'extracteur reçoit un gisement sous lui. Sous les unités : usines terrestre
+/// et aérienne améliorées (niveaux 2 et 3).
 pub fn showcase_demo() -> World {
     let mut w = World::new(&[11, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
     w.infinite_grid = true;
@@ -572,6 +573,15 @@ pub fn showcase_demo() -> World {
     for k in 0..UNITS.len() as i32 {
         let (x, y) = (x0 + (k % 12) * 5, uy + (k / 12) * 6);
         w.spawn_unit(k as u16, 0, x * TILE + TILE / 2, y * TILE + TILE / 2);
+    }
+    // usines améliorées, sous les unités : terrestre et aérienne aux niveaux 2 et 3 (modèles `_n2`, `_n3`)
+    let fy = uy + (UNITS.len() as i32 / 12 + 1) * 6 + 2;
+    flat(&mut w, x0 - 4, fy - 4, x0 + 4 * STEP + 4, fy + STEP);
+    for (k, (kind, level)) in [(B_LAND_FACTORY, 1u8), (B_LAND_FACTORY, 2), (B_AIR_FACTORY, 1), (B_AIR_FACTORY, 2)].into_iter().enumerate() {
+        if let Some(b) = place_building(&mut w, 0, kind, x0 + k as i32 * STEP, fy, 0) {
+            complete_building(&mut w, b);
+            w.buildings[b].level = level;
+        }
     }
     w
 }

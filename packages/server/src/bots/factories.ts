@@ -1,7 +1,8 @@
 // Gestionnaire des usines : production de chaque usine terrestre ou aérienne, composition voulue de
 // l'armée, composants disponibles sur le tapis principal en amont d'une usine.
 import type { Cmd } from "@supreme/shared";
-import { factoryQueue, rally, BUILD_FULL, Layer } from "@supreme/shared";
+import { factoryQueue, rally, upgrade, BUILD_FULL, Layer } from "@supreme/shared";
+import type { BotBuilding } from "@supreme/shared";
 import type { Module, Slot } from "./layout.ts";
 import { arsenalDepot, pendingYard } from "./arsenal.ts";
 import { transports } from "./landing.ts";
@@ -64,7 +65,7 @@ export function factories(ai: SkirmishAI, out: Cmd[]): void {
     if (fk === 1 && engs < engTarget && canBuild(ai, eng, avail)) {
       pick = eng;
       engs++;
-    } else if (fk === 1 && pickTarget(ai, true) < 0 && !canBuild(ai, ai.ids.u.hover_tank, avail) && ((landArmy > landCap && !ai.underPressure) || (landArmy > 50 && !ai.baseInvaded()))) {
+    } else if (fk === 1 && pickTarget(ai, true) < 0 && !(canBuild(ai, ai.ids.u.hover_tank, avail) && levelOk(ai, b, ai.ids.u.hover_tank)) && ((landArmy > landCap && !ai.underPressure) || (landArmy > 50 && !ai.baseInvaded()))) {
       // personne n'est joignable par la terre (et pas d'amphibies) : garder les ressources pour l'aviation
       continue;
     } else if (ai.stock(ai.ids.item.iron_plate) < 40 && !ai.underPressure && engs >= 1 && !boarding) {
@@ -85,7 +86,7 @@ export function factories(ai: SkirmishAI, out: Cmd[]): void {
       let best = Infinity;
       for (const [key, wgt] of Object.entries(weights)) {
         const k = ai.ids.u[key];
-        if (k === undefined || data.units[k].factory !== fk || !canBuild(ai, k, avail)) continue;
+        if (k === undefined || data.units[k].factory !== fk || !canBuild(ai, k, avail) || !levelOk(ai, b, k) || saving(ai, k)) continue;
         // (et pas de nuée de chasseurs quand l'ennemi ne vole pas)
         if (fed && (key === "interceptor" || key === "asf") && (counts.get(k) ?? 0) >= 6 + ai.airRatio * 12) continue;
         if ((ai.starved.get(fi.module.id * 100 + k) ?? 0) > ai.tick) continue;
@@ -105,6 +106,63 @@ export function factories(ai: SkirmishAI, out: Cmd[]): void {
       fi.front = pick;
     }
   }
+}
+
+/** L'usine `b` a-t-elle le niveau qu'exige l'unité `kind` (paliers supérieurs, voir FACTORY_LEVELS) ? */
+export function levelOk(ai: SkirmishAI, b: BotBuilding, kind: number): boolean {
+  return (ai.ctx.data.units[kind]?.flevel ?? 0) <= b.level;
+}
+
+/**
+ * Amélioration des usines (comme les usines de Supreme Commander) : une à la fois, dès que la recherche du niveau
+ * suivant est faite, hors pression ennemie et hors pénurie des constructeurs. L'usine du niveau le plus bas passe
+ * d'abord (à égalité : terrestre, aérienne, puis navale, la plus ancienne d'abord). Tant que les dépôts n'ont pas
+ * le coût (plus 10 %), il est mis de côté (`saving`, et `reserved` pour les chantiers) ; au bout de 4 minutes sans y arriver,
+ * le bot y renonce pour 6 minutes. Ses unités des paliers supérieurs en dépendent.
+ */
+export function factoryUpgrades(ai: SkirmishAI, out: Cmd[]): void {
+  const data = ai.ctx.data;
+  const levels = data.factoryLevels;
+  const stop = () => {
+    ai.upgradeSave = [];
+    ai.upgradeSaveSince = 0;
+  };
+  // (une pénurie des constructeurs antérieure à la mise de côté : elle n'en vient pas)
+  const starved = ai.starvedSince > 0 && ai.tick - ai.starvedSince > 600 && (!ai.upgradeSaveSince || ai.starvedSince < ai.upgradeSaveSince);
+  if (!levels || ai.underPressure || ai.tick < ai.upgradeRest || starved) return stop();
+  let best: BotBuilding | null = null;
+  let bestScore = Infinity;
+  for (const b of ai.ix.buildingsBy[ai.ctx.slot]) {
+    const def = data.buildings[b.kind];
+    if (def.cls !== 8 || def.race || b.build < BUILD_FULL) continue;
+    if (b.upgrading) return stop();
+    const next = levels[def.factory]?.[b.level + 1];
+    if (!next || !ai.has(next.tech)) continue;
+    const score = b.level * 10 + (def.factory === 1 ? 0 : def.factory === 2 ? 1 : 2) + b.ref / 1e10;
+    if (score < bestScore) {
+      bestScore = score;
+      best = b;
+    }
+  }
+  if (!best) return stop();
+  const next = levels[data.buildings[best.kind].factory][best.level + 1];
+  if (!ai.upgradeSaveSince) ai.upgradeSaveSince = ai.tick;
+  if (ai.tick - ai.upgradeSaveSince > 4 * 1200) {
+    if (ai.debug) ai.log("amélioration d'usine abandonnée", data.buildings[best.kind].key);
+    ai.upgradeRest = ai.tick + 6 * 1200;
+    return stop();
+  }
+  // payée par les dépôts proches de l'usine : la mise de côté reste jusqu'à ce que le chantier démarre
+  ai.upgradeSave = next.cost.map(([i, n]): [number, number] => [i, Math.ceil(n * 1.1)]);
+  if (ai.upgradeSave.some(([i, n]) => ai.stock(i) < n)) return;
+  if (ai.debug) ai.log("amélioration d'usine", data.buildings[best.kind].key, "niveau", best.level + 2);
+  out.push(upgrade(best.ref));
+}
+
+/** Unité à ne pas lancer : elle coûte un objet qui manque encore à une amélioration d'usine (sauf sous pression). */
+export function saving(ai: SkirmishAI, kind: number): boolean {
+  if (!ai.upgradeSave.length || ai.underPressure) return false;
+  return ai.ctx.data.units[kind].cost.some(([i, n]) => ai.upgradeSave.some(([j, m]) => j === i && ai.stock(i) - n < m));
 }
 
 /**

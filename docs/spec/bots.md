@@ -31,7 +31,7 @@ Dossier `packages/server/src/bots/`. `ai.ts` ne garde que la classe `SkirmishAI`
 | `builders.ts` | Liste des builders d'ingénieurs et leurs priorités (`engBuilders`), fabrication des chantiers (emplacements des modules, extracteurs, tourelles, dépôts, modules) |
 | `fuel.ts` | Combustible des générateurs : dépôts collés, mines de combustible |
 | `economy.ts` | Régulation des recettes par la demande (`economy`), dépôts pleins (`unjam`), amélioration du générateur principal |
-| `factories.ts` | Gestionnaire des usines : production, composition de l'armée |
+| `factories.ts` | Gestionnaire des usines : production, composition de l'armée, amélioration des usines (`factoryUpgrades`) |
 | `research.ts` | Gestionnaire de la recherche |
 | `commander.ts` | Mise à l'abri du commandant |
 
@@ -39,6 +39,14 @@ Autres modules : `army.ts` (pelotons), `intel.ts` (cartes de menace), `layout.ts
 
 - Un module de thème importe `SkirmishAI` avec `import type` : aucun import de `ai.ts` à l'exécution. `ai.ts` réexporte `landComponents` et `EngBuilder`.
 - Node exécute le TypeScript du serveur tel quel : un appel à une méthode ou à une fonction qui n'existe plus ne casse qu'à l'exécution. Après un déplacement de code ou une fusion de master, lancer `npx tsc --noEmit -p packages/server/tsconfig.json` (4 erreurs connues, aucune nouvelle).
+
+## Niveaux d'usine
+
+Une unité des paliers supérieurs exige un niveau d'usine (voir Niveaux d'usine dans [contenu.md](contenu.md)) : les gestionnaires de production (usines, marine, transports) ne choisissent que les unités que l'usine peut lancer (`levelOk`, d'après le champ `flevel` des unités et le niveau lu dans la vue du bot).
+
+- Amélioration (`factoryUpgrades`, toutes les 10 s) : une usine à la fois, celle du niveau le plus bas dont la recherche du niveau suivant est faite (à égalité : terrestre, aérienne, navale, puis la plus ancienne), hors pression ennemie et hors pénurie des constructeurs déjà là avant.
+- Tant que les dépôts n'ont pas le coût plus 10 %, le bot le met de côté : les chantiers des ingénieurs le comptent comme réservé (`reserved`), et les usines ne lancent pas d'unité qui coûte un objet qui manque encore (`saving`), sauf sous pression. Au bout de 4 minutes sans y arriver, il y renonce pour 6 minutes.
+- Contrôle (novembre 2026) : sur les cartes de 512 cases de `npm run test:ai`, les bots n'atteignent pas le palier 3 en 25 minutes, et les jalons sont les mêmes qu'avant. Sur la carte de `naval-check` (1 024 cases, quatre îles), les usines passent au niveau 2 entre 45 et 60 minutes.
 
 ## Marine
 

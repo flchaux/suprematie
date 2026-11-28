@@ -314,6 +314,13 @@ function queueSlot(c: GameClient, slot: number, delta: number): void {
     sfx.error();
     return;
   }
+  // usine des Industriels : niveau d'usine exigé par l'unité (la fiche du bâtiment donne son niveau)
+  const level = (ui.buildingInfo as { level?: number } | null)?.level ?? 0;
+  if (delta > 0 && (u.flevel ?? 0) > level) {
+    pushMessage(`${u.name} : usine de niveau ${(u.flevel ?? 0) + 1} requise (améliorez l'usine)`, "alert");
+    sfx.error();
+    return;
+  }
   c.queueUnit(kind, delta);
   sfx.click();
 }

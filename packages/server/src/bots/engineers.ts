@@ -250,6 +250,8 @@ export function costOf(ai: SkirmishAI, places: Placement[]): number[] {
 }
 export function reserved(ai: SkirmishAI): number[] {
   const c = new Array(NI).fill(0);
+  // amélioration d'usine en vue (factories.ts, factoryUpgrades)
+  for (const [it, n] of ai.upgradeSave) c[it] += n;
   for (const p of ai.projects) {
     for (let i = 0; i < p.places.length; i++) {
       if (p.st[i] !== 0) continue;

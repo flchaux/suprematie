@@ -128,8 +128,8 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
     if (strategic) continue;
     // tapis en virage : forme calculée par la simulation d'après les tapis voisins (mot auxiliaire)
     const shape = def.cls === BClass.Belt ? buf[o + 5] & 3 : 0;
-    // extracteur, dépôt ou générateur amélioré : modèle de son niveau
-    const lvl = def.cls === BClass.Extractor || def.cls === BClass.Depot || def.cls === BClass.Power || def.key === "splitter" || def.key === "furnace" ? (buf[o + 5] >>> 24) & 3 : 0;
+    // extracteur, dépôt, générateur ou usine d'unités des Industriels amélioré : modèle de son niveau
+    const lvl = def.cls === BClass.Extractor || def.cls === BClass.Depot || def.cls === BClass.Power || def.key === "splitter" || def.key === "furnace" || (def.cls === BClass.Factory && !def.race) ? (buf[o + 5] >>> 24) & 3 : 0;
     // tapis droit au sol rejoint par le côté : variante au rebord ouvert (jonction en T continue)
     const junction = def.cls === BClass.Belt && !shape && buf[o + 4] >= 65536 && ((buf[o + 1] >>> 28) & 3) === 0 && (buf[o + 5] & 4) === 0 ? beltJunction(e, kind, bx, bz, dir, groundBelts, splitterOutsAt) : undefined;
     // rail en virage : forme 1 + c (simulation, d'après les rails voisins) reliant les côtés c et c + 1 ;

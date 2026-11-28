@@ -4,7 +4,8 @@
 use super::*;
 
 /// Amélioration possible du bâtiment : (coût, recherche, durée en ticks). Extracteur : niveau suivant
-/// (EXTRACTOR_LEVELS) ; assembleur : modèle suivant (ASSEMBLER_UPGRADES) ; couveuse : plus de portées (BROOD_LEVELS).
+/// (EXTRACTOR_LEVELS) ; assembleur : modèle suivant (ASSEMBLER_UPGRADES) ; couveuse : plus de portées (BROOD_LEVELS) ;
+/// usine d'unités des Industriels : niveau suivant (FACTORY_LEVELS).
 pub fn upgrade_spec(bb: &Building) -> Option<(&'static [(u8, u16)], u8, u32)> {
     match bb.def().class {
         BClass::Extractor => EXTRACTOR_LEVELS.get(bb.level as usize + 1).map(|l| (l.cost, l.tech, l.time as u32 * 20)),
@@ -15,13 +16,14 @@ pub fn upgrade_spec(bb: &Building) -> Option<(&'static [(u8, u16)], u8, u32)> {
         // forage de la Souche : il devient un puits
         BClass::Organ if bb.kind == B_BOREHOLE => Some((bdef(B_WELL).cost, 0, crate::eau::WELL_TIME * 20)),
         BClass::Factory if crate::ponte::lays(bb.kind) => BROOD_LEVELS.get(bb.level as usize + 1).map(|l| (l.cost, l.tech, l.time as u32 * 20)),
+        BClass::Factory => factory_levels_of(bb).get(bb.level as usize + 1).map(|l| (l.cost, l.tech, l.time as u32 * 20)),
         BClass::Crafter => ASSEMBLER_UPGRADES.iter().find(|u| u.0 == bb.kind).map(|u| (bdef(u.1).cost, bdef(u.1).tech, u.2 as u32 * 20)),
         _ => None,
     }
 }
 
 /**
- * Ordre UPGRADE sur l'extracteur ou l'assembleur `b` : lance son amélioration (il doit être terminé, la
+ * Ordre UPGRADE sur l'extracteur, l'assembleur, l'usine… `b` : lance son amélioration (il doit être terminé, la
  * recherche faite et le coût disponible dans les dépôts proches, payé aussitôt : drones::pay_near ; couveuse :
  * dans son réseau de racines). Le bâtiment ne travaille plus jusqu'à la fin (voir tick_upgrade), sauf le
  * générateur principal et la couveuse. Sur une amélioration en cours, l'ordre l'annule et rembourse (dépôt le
@@ -109,4 +111,19 @@ pub(super) fn tick_upgrade(w: &mut World, b: usize) {
         }
     }
     wake_watchers(w, b);
+}
+
+/// Niveaux d'une usine d'unités des Industriels (terrestre, aérienne, navale) ; vide pour les autres
+/// bâtiments, le portique expérimental et les usines des autres races.
+pub fn factory_levels_of(bb: &Building) -> &'static [FactoryLevel] {
+    let d = bb.def();
+    if d.class != BClass::Factory || d.race != RACE_INDUS {
+        return &[];
+    }
+    factory_levels(d.factory)
+}
+
+/// Vitesse de production d'une usine selon son niveau (% ; 100 hors usine des Industriels).
+pub fn factory_speed(bb: &Building) -> u32 {
+    factory_levels_of(bb).get(bb.level as usize).map_or(100, |l| l.speed)
 }

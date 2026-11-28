@@ -286,6 +286,72 @@ pub const BROOD_LEVELS: [BroodLevel; 3] = [
 /// recherche sont ceux du bâtiment visé ; la recette, le stock et la production en cours sont gardés.
 pub const ASSEMBLER_UPGRADES: [(u16, u16, u16); 2] = [(B_ASSEMBLER1, B_ASSEMBLER1 + 1, 20), (B_ASSEMBLER1 + 1, B_ASSEMBLER1 + 2, 30)];
 
+/// Recherches qui ouvrent les niveaux 2 et 3 des usines d'unités (voir FACTORY_LEVELS).
+pub const T_ASSAULT: u8 = 12;
+pub const T_HEAVY_AIR: u8 = 13;
+pub const T_DESTROYER: u8 = 22;
+pub const T_SHOCK: u8 = 25;
+pub const T_STRAT_BOMBER: u8 = 32;
+pub const T_MISSILE_CRUISER: u8 = 33;
+
+/// Niveau d'une usine d'unités des Industriels (amélioration sur place, comme l'extracteur) : vitesse de
+/// production en % du niveau 1, coût de passage à ce niveau, recherche requise et durée (secondes, sans
+/// production pendant ce temps). Le niveau ouvre les unités des paliers supérieurs : factory_level_needed.
+pub struct FactoryLevel {
+    pub speed: u32,
+    pub cost: &'static [(u8, u16)],
+    pub tech: u8,
+    pub time: u16,
+}
+/// Niveaux des usines terrestre, aérienne et navale (index : FactoryKind - 1). Le portique expérimental n'en a pas.
+pub const FACTORY_LEVELS: [[FactoryLevel; 3]; 3] = [
+    [
+        FactoryLevel { speed: 100, cost: &[], tech: 0, time: 0 },
+        FactoryLevel { speed: 125, cost: &[(IRON_PLATE, 60), (GEAR, 20), (ENGINE, 8), (CIRCUIT, 20)], tech: T_ASSAULT, time: 40 },
+        FactoryLevel { speed: 150, cost: &[(STEEL, 40), (ENGINE, 10), (COMPOSITE, 15), (PROCESSOR, 12)], tech: T_SHOCK, time: 60 },
+    ],
+    [
+        FactoryLevel { speed: 100, cost: &[], tech: 0, time: 0 },
+        FactoryLevel { speed: 125, cost: &[(IRON_PLATE, 50), (ENGINE, 10), (CIRCUIT, 25)], tech: T_HEAVY_AIR, time: 40 },
+        FactoryLevel { speed: 150, cost: &[(STEEL, 40), (ENGINE, 10), (COMPOSITE, 15), (PROCESSOR, 12)], tech: T_STRAT_BOMBER, time: 60 },
+    ],
+    [
+        FactoryLevel { speed: 100, cost: &[], tech: 0, time: 0 },
+        FactoryLevel { speed: 125, cost: &[(STEEL, 25), (ENGINE, 15), (CIRCUIT, 25), (PROCESSOR, 5)], tech: T_DESTROYER, time: 50 },
+        FactoryLevel { speed: 150, cost: &[(STEEL, 50), (ENGINE, 10), (COMPOSITE, 20), (PROCESSOR, 15)], tech: T_MISSILE_CRUISER, time: 75 },
+    ],
+];
+
+/// Niveaux d'une usine selon son genre (vide : portique expérimental, aucun).
+pub fn factory_levels(f: FactoryKind) -> &'static [FactoryLevel] {
+    match f {
+        FactoryKind::Land => &FACTORY_LEVELS[0],
+        FactoryKind::Air => &FACTORY_LEVELS[1],
+        FactoryKind::Naval => &FACTORY_LEVELS[2],
+        _ => &[],
+    }
+}
+
+/// Niveau d'usine (0 : le premier) qu'exige une unité des Industriels, d'après son palier de recherche. Usines
+/// terrestre et aérienne : paliers 1 et 2 au niveau 1, paliers 3 et 4 au niveau 2, palier 5 au niveau 3 ;
+/// usine navale (elle arrive au palier 3) : palier 3 au niveau 1, palier 4 au niveau 2, palier 5 au niveau 3.
+/// Portique expérimental et autres races : 0.
+pub fn factory_level_needed(kind: u16) -> u8 {
+    let d = udef(kind);
+    if d.race != RACE_INDUS {
+        return 0;
+    }
+    match d.factory {
+        FactoryKind::Land | FactoryKind::Air => match d.tier {
+            0..=2 => 0,
+            3 | 4 => 1,
+            _ => 2,
+        },
+        FactoryKind::Naval => d.tier.saturating_sub(3).min(2),
+        _ => 0,
+    }
+}
+
 // ---------- Armes ----------
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Proj {
@@ -1504,13 +1570,14 @@ pub fn data_json() -> String {
         // Souche : forme supérieure (métamorphose), son prix et sa durée (ticks)
         let morph = crate::metamorphose::target_of(i as u16);
         s.push_str(&format!(
-            "{{\"key\":{},\"name\":{},\"layer\":{},\"hp\":{},\"speed\":{},\"radius\":{},\"weapons\":[{}],\"vision\":{},\"radar\":{},\"cost\":{},\"build\":{},\"tech\":{},\"factory\":{},\"buildPower\":{},\"carry\":{},\"drones\":{},\"supply\":{},\"hold\":{},\"shieldR\":{},\"tier\":{},\"altitude\":{},\"race\":{},\"commander\":{},\"bio\":{},\"deploys\":{},\"litter\":{},\"egg\":{},\"turret\":{},\"car\":{},\"chrysalis\":{},\"evolves\":{},\"morphCost\":{},\"morphTime\":{}}}",
+            "{{\"key\":{},\"name\":{},\"layer\":{},\"hp\":{},\"speed\":{},\"radius\":{},\"weapons\":[{}],\"vision\":{},\"radar\":{},\"cost\":{},\"build\":{},\"tech\":{},\"factory\":{},\"buildPower\":{},\"carry\":{},\"drones\":{},\"supply\":{},\"hold\":{},\"shieldR\":{},\"tier\":{},\"altitude\":{},\"race\":{},\"commander\":{},\"bio\":{},\"deploys\":{},\"litter\":{},\"egg\":{},\"turret\":{},\"car\":{},\"chrysalis\":{},\"evolves\":{},\"morphCost\":{},\"morphTime\":{},\"flevel\":{}}}",
             js(u.key), js(u.name), u.layer as u8, u.hp, u.speed, u.radius, ws.join(","), u.vision, u.radar, cost_js(u.cost), u.build, u.tech,
             u.factory as u8, u.build_power, u.carry, u.drones, u.supply, u.hold, u.shield_r, u.tier, u.altitude, u.race, u.commander, u.bio, if u.deploys == NO_KIND { -1 } else { u.deploys as i32 }, u.litter, matches!(i as u16, U_EGG_S | U_EGG_M | U_EGG_L), crate::ameliorations::is_turret(i as u16), crate::convoi::is_car(i as u16),
             crate::metamorphose::is_chrysalis(i as u16),
             morph.map_or(-1, |t| t as i32),
             cost_js(&morph.map_or(Vec::new(), |t| crate::metamorphose::cost(i as u16, t))),
-            morph.map_or(0, crate::metamorphose::duration)
+            morph.map_or(0, crate::metamorphose::duration),
+            factory_level_needed(i as u16)
         ));
     }
     let carriers: Vec<String> = CARRIERS.iter().map(|c| format!("{{\"capacity\":{},\"speed\":{},\"buffer\":{},\"cost\":{}}}", c.capacity, c.speed, c.buffer, cost_js(c.cost))).collect();
@@ -1519,9 +1586,10 @@ pub fn data_json() -> String {
     let gens: Vec<String> = GENERATOR_LEVELS.iter().map(|l| format!("{{\"prod\":{},\"cost\":{},\"tech\":{},\"time\":{}}}", l.prod, cost_js(l.cost), l.tech, l.time)).collect();
     let mains: Vec<String> = MAIN_GENERATOR_LEVELS.iter().map(|l| format!("{{\"supply\":{},\"connect\":{},\"cost\":{},\"tech\":{},\"time\":{}}}", l.supply, l.connect, cost_js(l.cost), l.tech, l.time)).collect();
     let broods: Vec<String> = BROOD_LEVELS.iter().map(|l| format!("{{\"litters\":{},\"cost\":{},\"tech\":{},\"time\":{}}}", l.litters, cost_js(l.cost), l.tech, l.time)).collect();
+    let flv: Vec<String> = FACTORY_LEVELS.iter().map(|ls| format!("[{}]", ls.iter().map(|l| format!("{{\"speed\":{},\"cost\":{},\"tech\":{},\"time\":{}}}", l.speed, cost_js(l.cost), l.tech, l.time)).collect::<Vec<_>>().join(","))).collect();
     let asm: Vec<String> = ASSEMBLER_UPGRADES.iter().map(|u| format!("[{},{},{}]", u.0, u.1, u.2)).collect();
     s.push_str(&format!(
-        "],\"missileCost\":{},\"interceptorCost\":{},\"carriers\":[{}],\"extractorLevels\":[{}],\"furnaceLevels\":[{}],\"generatorLevels\":[{}],\"mainGeneratorLevels\":[{}],\"broodLevels\":[{}],\"assemblerUpgrades\":[{}],\"depot\":{{\"cap\":[{},{}],\"upgradeCost\":{},\"upgradeTech\":{},\"upgradeTime\":{},\"maxFilters\":{},\"droneCap\":{},\"droneSpeed\":{},\"factoryDrones\":{},\"factorySupply\":{},\"near\":{},\"relayRange\":{},\"relayLink\":{},\"relayDrones\":{}}},\"fuel\":{{\"hydrocarbon\":{},\"refined\":{},\"cell\":{},\"tankUnits\":{}}}}}",
+        "],\"missileCost\":{},\"interceptorCost\":{},\"carriers\":[{}],\"extractorLevels\":[{}],\"furnaceLevels\":[{}],\"generatorLevels\":[{}],\"mainGeneratorLevels\":[{}],\"broodLevels\":[{}],\"assemblerUpgrades\":[{}],\"factoryLevels\":[[],{}],\"depot\":{{\"cap\":[{},{}],\"upgradeCost\":{},\"upgradeTech\":{},\"upgradeTime\":{},\"maxFilters\":{},\"droneCap\":{},\"droneSpeed\":{},\"factoryDrones\":{},\"factorySupply\":{},\"near\":{},\"relayRange\":{},\"relayLink\":{},\"relayDrones\":{}}},\"fuel\":{{\"hydrocarbon\":{},\"refined\":{},\"cell\":{},\"tankUnits\":{}}}}}",
         cost_js(MISSILE_COST),
         cost_js(INTERCEPTOR_COST),
         carriers.join(","),
@@ -1531,6 +1599,7 @@ pub fn data_json() -> String {
         mains.join(","),
         broods.join(","),
         asm.join(","),
+        flv.join(","),
         DEPOT_CAP[0],
         DEPOT_CAP[1],
         cost_js(DEPOT_UPGRADE_COST),

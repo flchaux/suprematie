@@ -68,6 +68,21 @@ Comme dans Supreme Commander, un rôle a une version par palier : la variante d'
 
 En gras : les sept variantes ajoutées pour compléter les échelles. Recherches : le char lourd vient avec Assaut lourd (ex-Robots de choc), la flak mobile avec Défense antiaérienne lourde (palier 4, après Assaut), l'avion espion et la canonnière lourde avec Aviation stratégique (ex-Bombardier stratégique), le bombardier torpilleur avec Aviation lourde, le croiseur antiaérien avec Escorte navale (ex-Destroyer), le sous-marin chasseur avec Marine lourde.
 
+### Niveaux d'usine
+
+Comme dans Supreme Commander, une usine d'unités des Industriels (terrestre, aérienne, navale) a trois niveaux, gagnés par une amélioration sur place (coûts, durées et cadence dans [economie.md](economie.md)). Une unité exige un niveau d'usine d'après son palier de recherche (`factory_level_needed`, `sim/src/data.rs`, exporté aux clients et aux bots dans le champ `flevel` des unités) :
+
+| Usine | Niveau 1 | Niveau 2 | Niveau 3 |
+| --- | --- | --- | --- |
+| Terrestre, aérienne | paliers 1 et 2 | paliers 3 et 4 | palier 5 |
+| Navale (elle arrive au palier 3) | palier 3 | palier 4 | palier 5 |
+
+- Recherches des améliorations : celle qui ouvre les premières unités du niveau dans cette usine. Terrestre : Assaut (palier 3), puis Assaut lourd (palier 5) ; aérienne : Aviation lourde (3), puis Aviation stratégique (5) ; navale : Escorte navale (4), puis Croiseur lance-missiles (5). Les ingénieurs suivent la même règle : drone ingénieur avancé au niveau 2, suprême au niveau 3.
+- L'ordre de mise en file (`O_FACTORY_QUEUE`) refuse une unité dont l'usine n'a pas le niveau, recherche faite ou non ; on peut toujours en retirer de la file. Une file d'une partie sauvegardée avant cette règle garde ses unités.
+- Panneau de l'usine : une unité dont l'usine n'a pas le niveau est grisée, cadenas, et sa bulle dit « Usine de niveau N requise : améliorez l'usine » (avec la recherche manquante s'il y en a une) ; le raccourci clavier donne le même message. Le bouton d'amélioration, en bas de la fiche, dit au survol le niveau actuel, la cadence et les unités que le niveau suivant ouvre (« 15 unités des paliers 3 et 4 » pour l'usine terrestre), la durée et le coût, ou la recherche manquante.
+- Le portique expérimental (palier 6) n'a pas de niveau.
+- Tests : `sim/src/usines_tests.rs` (règle, refus de la file, coût, durée, arrêt pendant le chantier, cadence). Contrôle d'affichage : `tools/e2e-usines.mjs` (vitrine `?demo=vitrine` : rangée d'usines terrestre et aérienne des niveaux 2 et 3 sous les unités ; fiche d'une usine terrestre de niveau 2).
+
 ### Commandement
 
 | Unité | Rôle | Palier | Inspiration |

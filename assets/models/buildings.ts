@@ -2461,3 +2461,56 @@ export const BUILDING_MODELS: Record<string, Model> = {
   ...SOUCHE_ORGAN_MODELS,
   ...TRANSH_BUILDING_MODELS,
 };
+
+/**
+ * Usine d'unités améliorée (niveaux 2 et 3, voir FACTORY_LEVELS dans sim/src/data.rs) : ajouts lisibles de haut
+ * sur le modèle de base. Niveau 2 : chevron lumineux d'équipe au-dessus du portail, atelier blindé à évents sur
+ * le toit, plaques de danger aux angles du socle. Niveau 3 : deux chevrons, atelier rehaussé d'une couronne
+ * lumineuse et d'un dôme de verre, mât à parabole et feu ambré. `portail` : haut du portail (face avant, +z) ;
+ * `toit` : centre du dessus de l'atelier de toit et sa taille (x, z) ; `mat` : pied du mât.
+ */
+function usineNiveau(n: 2 | 3, portail: Vec3, toit: Vec3, taille: [number, number], mat: Vec3): Part[] {
+  const [px, py, pz] = portail;
+  const [tx, ty, tz] = toit;
+  const [tw, td] = taille;
+  const [mx, my, mz] = mat;
+  const haut = n === 3 ? 0.5 : 0.32;
+  const parts: Part[] = [
+    // chevrons de niveau : plaque d'équipe, un chevron lumineux par niveau gagné
+    { shape: "bevel", size: [0.9, 0.18 + 0.2 * (n - 1), 0.08], pos: [px, py + 0.1 + 0.1 * (n - 1), pz], bevel: 0.02, color: "faction" },
+    ...Array.from({ length: n - 1 }, (_, k): Part[] => [-1, 1].map((s): Part => ({ shape: "box", size: [0.34, 0.07, 0.04], pos: [px + s * 0.14, py + 0.14 + k * 0.2, pz + 0.05], rot: [0, 0, -s * 28], color: "glow" }))).flat(),
+    // atelier blindé sur le toit : caisson d'équipe, bandeau sombre, évents et filets lumineux
+    { shape: "bevel", size: [tw, haut, td], pos: [tx, ty + haut / 2, tz], bevel: 0.05, color: n === 3 ? "light" : "faction" },
+    { shape: "box", size: [tw + 0.04, 0.08, td + 0.04], pos: [tx, ty + haut * 0.7, tz], color: "dark" },
+    { shape: "box", size: [0.04, 0.05, td * 0.8], pos: [tx + tw / 2 + 0.03, ty + haut * 0.4, tz], color: "glow", mirror: tx === 0 },
+    ...[-0.25, 0, 0.25].map((f): Part => ({ shape: "box", size: [tw * 0.7, 0.04, 0.08], pos: [tx, ty + haut + 0.02, tz + f * td], color: "black", fine: true })),
+    // plaques de danger aux angles du socle
+    ...[-1, 1].map((s): Part => ({ shape: "box", size: [0.5, 0.06, 0.5], pos: [2.15, 0.27, s * 2.15], color: "hazard", mirror: true })),
+  ];
+  if (n === 3) {
+    parts.push(
+      // couronne lumineuse et dôme de verre sur l'atelier
+      { shape: "cylinder", sides: 16, radius: Math.min(tw, td) * 0.34, height: 0.12, pos: [tx, ty + haut + 0.06, tz], color: "faction" },
+      { shape: "torus", radius: Math.min(tw, td) * 0.34, tube: 0.03, sides: 16, pos: [tx, ty + haut + 0.13, tz], color: "glow" },
+      { shape: "lathe", sides: 16, pos: [tx, ty + haut + 0.12, tz], color: "glass", profile: [[0, 0], [Math.min(tw, td) * 0.28, 0], [Math.min(tw, td) * 0.24, 0.14], [Math.min(tw, td) * 0.12, 0.24], [0, 0.27]] },
+      // mât à parabole et feu ambré
+      { shape: "cylinder", sides: 8, radius: 0.07, height: 1.3, pos: [mx, my + 0.65, mz], color: "dark" },
+      { shape: "torus", radius: 0.1, tube: 0.025, sides: 10, pos: [mx, my + 0.9, mz], color: "glow" },
+      { shape: "lathe", sides: 12, pos: [mx, my + 1.25, mz], rot: [35, 0, 0], color: "light", profile: [[0, 0], [0.15, 0.02], [0.3, 0.09], [0.33, 0.12], [0.29, 0.11], [0.15, 0.05], [0, 0.03]] },
+      { shape: "sphere", radius: 0.06, pos: [mx, my + 1.36, mz], color: "amber" },
+    );
+  }
+  return parts;
+}
+
+// land_factory_n2, land_factory_n3 : usine terrestre améliorée (atelier sur la voûte, chevrons au portail)
+// air_factory_n2, air_factory_n3 : usine aérienne améliorée (atelier sur le hangar, mât près de la tour)
+// naval_factory_n2, naval_factory_n3 : usine navale améliorée (atelier sur le poste de commande, mât sur un quai)
+const USINES_NIVEAUX: [string, Vec3, Vec3, [number, number], Vec3][] = [
+  ["land_factory", [0, 2.26, 1.82], [0, 2.2, -0.75], [1.1, 1.6], [2.05, 1.0, 0.35]],
+  ["air_factory", [1.3, 1.49, 2.02], [1.3, 1.36, 0.6], [0.8, 0.9], [0.4, 0.55, -2.0]],
+  ["naval_factory", [1.95, 1.45, 2.27], [0, 1.78, -2.0], [1.0, 0.45], [-1.95, 1.2, 1.2]],
+];
+for (const [key, portail, toit, taille, mat] of USINES_NIVEAUX) {
+  for (const n of [2, 3] as const) BUILDING_MODELS[`${key}_n${n}`] = { ...BUILDING_MODELS[key], parts: [...BUILDING_MODELS[key].parts, ...usineNiveau(n, portail, toit, taille, mat)] };
+}

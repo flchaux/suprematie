@@ -84,6 +84,13 @@
       return { label: `Agrandir : ${n.litters} portées à la fois`, cost: n.cost, tech: n.tech, time: n.time, gain: `${n.litters} portées à la fois`, running: true, net: true };
     }
     if ((bdef.race ?? 0) !== 0) return null;
+    // usine d'unités : niveau suivant, plus rapide, qui ouvre les unités des paliers supérieurs
+    if (factoryLevels.length) {
+      const l = info.level ?? 0;
+      const n = factoryLevels[l + 1];
+      if (!n) return null;
+      return { label: `Améliorer au niveau ${l + 2}`, cost: n.cost, tech: n.tech, time: n.time, gain: `production ×${fmtX(n.speed / 100)}, ${levelUnits(l + 1)}` };
+    }
     if (bdef.cls === BClass.Depot) {
       const dp = d.depot;
       if (!dp || (info.level ?? 0) > 0) return null;
@@ -119,6 +126,15 @@
     const to = d.buildings[u[1]];
     return { label: `Améliorer en ${to.name}`, cost: to.cost, tech: to.tech, time: u[2], gain: `vitesse ×${(to.speed / Math.max(1, bdef.speed)).toFixed(2)}, ${to.powerUse} kW` };
   });
+  /** usine d'unités des Industriels : ses niveaux (vide pour les autres bâtiments) */
+  const factoryLevels = $derived(bdef && d && bdef.cls === BClass.Factory && !bdef.race ? (d.factoryLevels?.[bdef.factory] ?? []) : []);
+  /** unités que le niveau `l` de l'usine ouvre (0 : le premier), en clair : « 6 unités des paliers 3 et 4 » */
+  const levelUnits = (l: number) => {
+    const us = factoryUnits.filter(({ u }) => (u.flevel ?? 0) === l).map(({ u }) => u);
+    const tiers = [...new Set(us.map((u) => u.tier))].sort((a, b) => a - b);
+    const tt = tiers.length > 1 ? `des paliers ${tiers.slice(0, -1).join(", ")} et ${tiers[tiers.length - 1]}` : `du palier ${tiers[0] ?? "?"}`;
+    return `${us.length} unité${us.length > 1 ? "s" : ""} ${tt}`;
+  };
   /** disponible pour payer l'amélioration : dépôts à portée ; Souche : réserve du réseau de racines */
   const upgHave = $derived.by(() => {
     if (!info?.souche) return (info?.reach ?? null) as number[] | null;
@@ -251,6 +267,7 @@
     if (bdef.key === "furnace" && d.furnaceLevels?.[lv]) return `niveau ${lv + 1} sur ${d.furnaceLevels.length} : vitesse ×${fmtX(d.furnaceLevels[lv].speed / 100)}, ${Math.round((bdef.powerUse * d.furnaceLevels[lv].power) / 100)} kW`;
     if (bdef.cls === BClass.Extractor && d.extractorLevels?.[lv]) return `niveau ${lv + 1} sur ${d.extractorLevels.length} : vitesse ×${fmtX(d.extractorLevels[lv].speed / 100)}, énergie ×${fmtX(d.extractorLevels[lv].power / 100)}`;
     if (layer && d.broodLevels?.[lv]) return `niveau ${lv + 1} sur ${d.broodLevels.length} : ${d.broodLevels[lv].litters} portées à la fois`;
+    if (factoryLevels[lv]) return `niveau ${lv + 1} sur ${factoryLevels.length} : production ×${fmtX(factoryLevels[lv].speed / 100)}`;
     if (bdef.key === "generator" && d.generatorLevels?.[lv]) return `niveau ${lv + 1} sur ${d.generatorLevels.length} : ${d.generatorLevels[lv].prod} kW`;
     return "";
   });
@@ -625,11 +642,12 @@
         <div class="units">
           {#each factoryUnits as { u, i }, slot}
             {@const arkFull = u.key === "ark" && !!info.transh?.arks && info.transh.arks[1] >= info.transh.arks[2]}
-            {@const ok = hasTechUI(u.tech) && !arkFull}
+            {@const lowLevel = (u.flevel ?? 0) > (info.level ?? 0)}
+            {@const ok = hasTechUI(u.tech) && !arkFull && !lowLevel}
             {@const q = info.queue.find((e: [number, number]) => e[0] === i)}
             {@const hk = keyOf(`factory${slot + 1}`)}
             <div class="tip">
-              <button class="ub" class:locked={!ok} disabled={!hasTechUI(u.tech) || (arkFull && !q)} onclick={(e) => client.queueUnit(i, e.shiftKey ? 5 : 1)} oncontextmenu={(e) => { e.preventDefault(); client.queueUnit(i, e.shiftKey ? -5 : -1); }}>
+              <button class="ub" class:locked={!ok} disabled={!hasTechUI(u.tech) || (lowLevel && !q) || (arkFull && !q)} onclick={(e) => client.queueUnit(i, e.shiftKey ? 5 : 1)} oncontextmenu={(e) => { e.preventDefault(); client.queueUnit(i, e.shiftKey ? -5 : -1); }}>
                 {#if sprite("units", u.key)}<img src={sprite("units", u.key)} alt="" />{:else}<span class="ab">{abbrev(u.name)}</span>{/if}
                 {#if q}<span class="qn num">{q[1]}</span>{/if}
                 {#if prod >= 0 && info.queue[0]?.[0] === i}<span class="uprog" style:width={prod * 100 + "%"}></span>{/if}
@@ -638,7 +656,7 @@
                 {#if !ok}<span class="lk"><Icon name="lock" size={12} /></span>{/if}
                 {#if hk}<span class="hk key">{hk}</span>{/if}
               </button>
-              <div class="tt"><b>{u.name}</b><br />{#if UNIT_DESCS[u.key]}<span class="udesc">{UNIT_DESCS[u.key]}</span><br />{/if}{#if !hasTechUI(u.tech)}<span class="bad"><Icon name="lock" size={12} /> Recherche : {d.techs[u.tech].name}</span><br />{:else if arkFull}<span class="bad"><Icon name="lock" size={12} /> {info.transh.arks[2]} Arches au plus : {info.transh.arks[0]} en jeu, {info.transh.arks[1] - info.transh.arks[0]} en file</span><br />{/if}
+              <div class="tt"><b>{u.name}</b><br />{#if UNIT_DESCS[u.key]}<span class="udesc">{UNIT_DESCS[u.key]}</span><br />{/if}{#if !hasTechUI(u.tech)}<span class="bad"><Icon name="lock" size={12} /> Recherche : {d.techs[u.tech].name}</span><br />{/if}{#if lowLevel}<span class="bad"><Icon name="lock" size={12} /> Usine de niveau {(u.flevel ?? 0) + 1} requise : améliorez l'usine</span><br />{/if}{#if hasTechUI(u.tech) && arkFull}<span class="bad"><Icon name="lock" size={12} /> {info.transh.arks[2]} Arches au plus : {info.transh.arks[0]} en jeu, {info.transh.arks[1] - info.transh.arks[0]} en file</span><br />{/if}
                 <span class="num">PV {u.hp} · {(u.speed / 10).toFixed(1)} c/s · {u.litter ? `éclosion en ${10 + 2 * u.build} s` : `${u.build} s`}</span><br />
                 {#if u.litter}<span class="good">Portée de {u.litter} œufs{brood ? `, ${brood.max} portées à la fois` : ""}</span><br /><span class="dim">La portée, en tout :</span> <Cost cost={u.cost.map(([it, n]): [number, number] => [it, n * u.litter])} have={info.souche ? upgHave : undefined} />{:else}<Cost cost={u.cost} have={(bdef.race ?? 0) === 0 ? info.reach : undefined} />{/if}</div>
             </div>

@@ -122,7 +122,8 @@ pub(super) fn tick_factory(w: &mut World, b: usize) {
     }
     let use_ = power_need(&w.buildings[b]);
     let s = use_power(w, b, use_);
-    let mut mult = w.players[owner].build_mult as u32 * crate::ameliorations::module_speed(&w.buildings[b]) / 100;
+    // niveau d'une usine des Industriels : +25 % puis +50 % (FACTORY_LEVELS)
+    let mut mult = w.players[owner].build_mult as u32 * crate::ameliorations::module_speed(&w.buildings[b]) / 100 * factory_speed(&w.buildings[b]) / 100;
     if w.buildings[b].def().race == RACE_SOUCHE {
         mult = mult * crate::souche::brood_speed(w, owner as u8) / 100;
         // Reine enracinée : les couveuses de son réseau pondent plus vite

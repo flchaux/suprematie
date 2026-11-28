@@ -54,7 +54,7 @@ pub fn flow_max(w: &World, b: usize) -> u32 {
             tenths(12_000 * w.players[owner].res_mult.max(0) as u64 * lvl * purity_of(bb) as u64 * clock_of(bb) as u64, 30 * 100 * 100 * 100 * 100)
         }
         // une unité (ou une portée) : factory_ticks * RECIPE_SCALE de progrès, 1024 * build_mult par tick
-        BClass::Factory => bb.queue.first().map_or(0, |q| tenths(120 * w.players[owner].build_mult.max(0) as u64 * crate::ameliorations::module_speed(bb) as u64 * batch(q.0) as u64, factory_ticks(q.0) as u64 * 100)),
+        BClass::Factory => bb.queue.first().map_or(0, |q| tenths(120 * w.players[owner].build_mult.max(0) as u64 * crate::ameliorations::module_speed(bb) as u64 * factory_speed(bb) as u64 / 100 * batch(q.0) as u64, factory_ticks(q.0) as u64 * 100)),
         // un cycle de recherche : time secondes
         BClass::Lab => {
             let t = if bb.working { bb.tech } else { w.players[owner].research };

@@ -14,6 +14,7 @@ import { T, kindPowers } from "./intel.ts";
 import { arsenalDepot, arsenalWanted } from "./arsenal.ts";
 import { landComponents, landNear } from "./land.ts";
 import { newProject } from "./engineers.ts";
+import { levelOk, saving } from "./factories.ts";
 import type { Placement } from "./layout.ts";
 import type { SkirmishAI, EngBuilder } from "./ai.ts";
 
@@ -193,7 +194,7 @@ export function landingFactories(ai: SkirmishAI, out: Cmd[]): void {
       }
     }
     if (b.queue >= 1 || ai.tick - S.lastQ[b.ref] < 60 || ai.me.unitCount >= 950) continue;
-    const afford = (k: number, times = 1) => k !== undefined && ai.has(data.units[k].tech) && data.units[k].cost.every(([i, n]) => ai.stock(i) >= n * times);
+    const afford = (k: number, times = 1) => k !== undefined && ai.has(data.units[k].tech) && levelOk(ai, b, k) && !saving(ai, k) && data.units[k].cost.every(([i, n]) => ai.stock(i) >= n * times);
     let pick = -1;
     if (have + queued < want) {
       if (have >= 2 && afford(u.heavy_transport)) pick = u.heavy_transport;

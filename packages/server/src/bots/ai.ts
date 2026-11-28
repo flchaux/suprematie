@@ -42,7 +42,7 @@ import { analyse } from "./strategy.ts";
 import { engineers, builderUnits, type Project, type SpotState } from "./engineers.ts";
 import { engBuilders } from "./builders.ts";
 import { economy, mainGenUpgrade, type Crafter } from "./economy.ts";
-import { factories } from "./factories.ts";
+import { factories, factoryUpgrades } from "./factories.ts";
 import { researchMgr } from "./research.ts";
 import { commander } from "./commander.ts";
 
@@ -102,6 +102,12 @@ export class SkirmishAI implements Bot {
   factoryLost = false;
   /** depuis ce tick, plus aucun chantier en cours faute de ressources (0 : non) */
   starvedSince = 0;
+  /** amélioration d'usine en vue (factoryUpgrades) : son coût, mis de côté (les usines ne lancent plus d'unité qui
+   * coûte un objet qui manque, les chantiers ne le prennent pas), depuis quel tick ; après une attente trop longue,
+   * plus d'amélioration avant `upgradeRest` */
+  upgradeSave: [number, number][] = [];
+  upgradeSaveSince = 0;
+  upgradeRest = 0;
   stats = { projectsDone: 0, projectsFailed: 0 };
   landTarget = -1;
   /** assauts repoussés par la cible terrestre au moment de son choix */
@@ -374,6 +380,7 @@ export class SkirmishAI implements Bot {
     lap("économie/usines");
     if (this.thinkN % 4 === 0) researchMgr(this, out);
     if (this.thinkN % 20 === 7) mainGenUpgrade(this, out);
+    if (this.thinkN % 20 === 13) factoryUpgrades(this, out);
     // niveau normal : tactique deux fois moins réactive que le niveau difficile
     if (this.level !== "normal" || this.thinkN % 2 === 0) {
       this.army.think(this, this.ix, this.tick, out);

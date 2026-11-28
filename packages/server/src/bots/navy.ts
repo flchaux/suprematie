@@ -11,6 +11,7 @@ import { T, kindPowers } from "./intel.ts";
 import { watersOf, seaField, usefulSea, MIN_SEA, MAX_COAST } from "./water.ts";
 import { arsenalDepot, arsenalWanted } from "./arsenal.ts";
 import { newProject } from "./engineers.ts";
+import { levelOk, saving } from "./factories.ts";
 import type { Placement } from "./layout.ts";
 import type { SkirmishAI, EngBuilder } from "./ai.ts";
 
@@ -294,7 +295,7 @@ export function navyFactories(ai: SkirmishAI, out: Cmd[]): void {
     let best = Infinity;
     for (const [key, wgt] of Object.entries(fleetWeights(ai))) {
       const k = ai.ids.u[key];
-      if (k === undefined || !ai.has(data.units[k].tech)) continue;
+      if (k === undefined || !ai.has(data.units[k].tech) || !levelOk(ai, b, k) || saving(ai, k)) continue;
       // seulement ce que les dépôts couvrent : la file ne doit pas attendre un composant qui ne vient pas
       if (!data.units[k].cost.every(([i, n]) => ai.stock(i) >= n)) continue;
       const score = ((counts.get(k) ?? 0) + 1) / wgt;

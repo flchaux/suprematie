@@ -348,6 +348,11 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             if bb.def().class != BClass::Factory || ud.factory != bb.def().factory || !w.players[p as usize].has_tech(ud.tech) || !crate::races::unit_ok(w, p, kind as u16) {
                 return;
             }
+            // usine des Industriels : une unité d'un palier supérieur attend le niveau d'usine qu'elle exige (on peut
+            // toujours retirer de la file)
+            if delta > 0 && bb.level < crate::data::factory_level_needed(kind as u16) {
+                return;
+            }
             let front_before = bb.queue.first().map(|q| q.0);
             // Arches : ARKS_MAX au plus par joueur, celles en jeu et celles en file comprises
             let delta = if kind as u16 == crate::data::U_ARK && delta > 0 { delta.min(crate::transhumants::ARKS_MAX as i32 - crate::transhumants::arks_planned(w, p) as i32).max(0) } else { delta };

@@ -42,6 +42,8 @@ export interface UnitDef {
   chrysalis?: boolean;
   /** Souche : forme supérieure de la métamorphose (-1 : aucune), son prix et sa durée (ticks) */
   evolves?: number; morphCost?: [number, number][]; morphTime?: number;
+  /** unité des Industriels : niveau d'usine qu'elle exige (0 : le premier ; voir factory_level_needed dans sim/src/data.rs) */
+  flevel?: number;
 }
 /** Amélioration des Transhumants (voir sim/src/ameliorations.rs) : `host` : unité qui la porte (pour un module, son
  * chenillard) ; `slot` : emplacement ; `rank`, `base` : palier et palier précédent exigé (0 : aucun) ; le coût compte
@@ -111,6 +113,9 @@ export interface GameData {
   /** niveaux de la couveuse : portées qui couvent en même temps, coût (pris dans son réseau), recherche et durée (s) de passage à ce niveau ; elle pond pendant ce temps */
   broodLevels?: { litters: number; cost: [number, number][]; tech: number; time: number }[];
   assemblerUpgrades?: [number, number, number][];
+  /** niveaux des usines d'unités des Industriels, par genre d'usine (1 terrestre, 2 aérienne, 3 navale ; vide : aucun) :
+   * vitesse de production en %, coût, recherche et durée (s) du passage à ce niveau */
+  factoryLevels?: { speed: number; cost: [number, number][]; tech: number; time: number }[][];
   /** véhicules de transport : 0 train, 1 drone de fret (speed : sous-unités par tick) */
   carriers: { capacity: number; speed: number; buffer: number; cost: [number, number][] }[];
 }

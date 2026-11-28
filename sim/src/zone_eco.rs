@@ -180,7 +180,7 @@ fn machine_rates(w: &World, b: usize, prod: &mut [u64; N], cons: &mut [u64; N]) 
                 prod[SEVE as usize] += crate::souche::organ_rate(w, b).0.max(0) as u64 * 60;
             }
             let Some(&(kind, _)) = bb.queue.first() else { return };
-            let mut mult = pl.build_mult.max(0) as u64 * crate::ameliorations::module_speed(bb) as u64 / 100;
+            let mut mult = pl.build_mult.max(0) as u64 * crate::ameliorations::module_speed(bb) as u64 / 100 * crate::buildings::factory_speed(bb) as u64 / 100;
             if bb.def().race == RACE_SOUCHE {
                 mult = mult * crate::souche::brood_speed(w, owner as u8) as u64 / 100;
                 if bb.net != 0 && crate::essaim::royal_net(w, owner as u8) == bb.net {
