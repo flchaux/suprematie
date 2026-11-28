@@ -40,6 +40,10 @@ export const EV = {
   SPENT: 59,
   /** Souche : organisme qui se sacrifie dans une graine-mère (x, y, type, joueur) */
   SACRIFICE: 60,
+  /** Souche : métamorphose refusée (joueur, raison : 0 pas de forme supérieure, 1 hors du terreau, 2 recherche manquante,
+   * organismes refusés, type du premier) ; chrysalide éclose (x, y, type de la chrysalide | forme supérieure << 8,
+   * joueur | orientation << 8) */
+  MORPH_REFUSED: 65, EMERGE: 66,
   /** Transhumants : amélioration installée : (joueur, amélioration, x, y) ; tourelle d'Arche détruite : (joueur, x, y, type d'unité) ; surcharge de l'Arche : (x, y, joueur) */
   MOD_DONE: 70, TURRET_LOST: 71, ARK_BOOST: 72, CAR_LOST: 73,
   /** fabricant à l'arrêt faute d'un ingrédient depuis 30 s : (joueur, x, y, type du bâtiment | ingrédient << 16) */

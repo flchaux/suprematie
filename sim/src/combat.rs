@@ -1173,8 +1173,8 @@ fn kill_unit(w: &mut World, s: usize) {
     let (x, y) = (w.units.x[s], w.units.y[s]);
     let def = udef(kind);
     w.ev(EV_UNIT_DIED, x, y, kind as i32, owner as i32);
-    // un œuf de la Souche crève sans exploser
-    if !crate::ponte::is_egg(kind) {
+    // un œuf ou une chrysalide de la Souche crève sans exploser
+    if !crate::ponte::is_egg(kind) && !crate::metamorphose::is_chrysalis(kind) {
         w.ev(EV_EXPLOSION, x, y, def.radius * 2, boom(if def.tier == 6 { 2 } else { 0 }, def.hp / 10));
     }
     // passagers

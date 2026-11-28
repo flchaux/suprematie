@@ -710,6 +710,9 @@ pub const T_HEAVY_NAVY: u8 = 47;
 pub const T_HEAVY_AA: u8 = 96;
 /// Sous-marin chasseur : sonar de 30 cases, comme les grands navires (voir combat::update_visibility).
 pub const U_HUNTER_SUB: u16 = 101;
+/// Chrysalides de la Souche (voir metamorphose.rs).
+pub const U_CHRYSALIS: u16 = 103;
+pub const U_CHRYSALIS_L: u16 = 104;
 
 // ---------- Bâtiments ----------
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1235,7 +1238,7 @@ pub const JAM_RADIUS: i32 = 12;
 /// intercepteurs embarqués au plus par porte-avions
 pub const CARRIER_WING: u16 = 6;
 
-pub const UNITS: [UnitDef; 103] = [
+pub const UNITS: [UnitDef; 105] = [
     UnitDef { key: "commander", name: "Robot de commandement", hp: 12000, speed: 22, radius: 180, weapons: &[0], vision: 26, factory: FactoryKind::None, build_power: 20, drones: 4, supply: 30, hold: 100, tier: 0, commander: true, ..UD },
     UnitDef { key: "eng1", name: "Drone ingénieur", layer: Layer::Hover, hp: 300, speed: 40, radius: 100, cost: &[(IRON_PLATE, 6), (GEAR, 2), (CIRCUIT, 2)], build: 6, tech: 2, build_power: 10, drones: 2, supply: 25, hold: 40, altitude: 160, ..UD },
     UnitDef { key: "eng3", name: "Drone ingénieur avancé", layer: Layer::Hover, hp: 700, speed: 45, radius: 110, cost: &[(STEEL, 5), (CIRCUIT, 4), (ENGINE, 2)], build: 10, tech: 10, build_power: 25, drones: 3, supply: 35, hold: 80, tier: 3, altitude: 170, ..UD },
@@ -1359,6 +1362,10 @@ pub const UNITS: [UnitDef; 103] = [
     UnitDef { key: "torpedo_bomber", name: "Bombardier torpilleur", layer: Layer::Air, hp: 1100, speed: 120, radius: 210, weapons: &[121], cost: &[(STEEL, 10), (ENGINE, 4), (AMMO, 8), (FUEL, 8)], build: 16, tech: 13, factory: FactoryKind::Air, tier: 3, altitude: 2048, ..UD },
     UnitDef { key: "hunter_sub", name: "Sous-marin chasseur", layer: Layer::Sub, hp: 4000, speed: 46, radius: 300, weapons: &[122], vision: 28, cost: &[(STEEL, 40), (ENGINE, 10), (PROCESSOR, 6), (COMPOSITE, 8)], build: 40, tech: T_HEAVY_NAVY, factory: FactoryKind::Naval, tier: 5, altitude: -220, ..UD },
     UnitDef { key: "aa_cruiser", name: "Croiseur antiaérien", layer: Layer::Naval, hp: 4500, speed: 36, radius: 380, weapons: &[123, 21], vision: 34, radar: 50, cost: &[(STEEL, 35), (ENGINE, 8), (AMMO, 10), (PROCESSOR, 4)], build: 30, tech: 22, factory: FactoryKind::Naval, tier: 4, ..UD },
+    // ----- Souche : chrysalides, cocons où un organisme mûrit en sa forme supérieure (voir metamorphose.rs). Pas de
+    // prix ni d'usine : un organisme le devient sur place, la grande pour un futur Béhémoth -----
+    UnitDef { key: "chrysalis", name: "Chrysalide", hp: 700, speed: 0, radius: 150, vision: 4, factory: FactoryKind::None, tier: 0, bio: true, race: RACE_SOUCHE, ..UD },
+    UnitDef { key: "chrysalis_l", name: "Grande chrysalide", hp: 5000, speed: 0, radius: 520, vision: 6, factory: FactoryKind::None, tier: 0, bio: true, race: RACE_SOUCHE, ..UD },
 ];
 
 /// Vitesse d'une unité en sous-unités par tick.
@@ -1494,10 +1501,16 @@ pub fn data_json() -> String {
             s.push(',');
         }
         let ws: Vec<String> = u.weapons.iter().map(|x| x.to_string()).collect();
+        // Souche : forme supérieure (métamorphose), son prix et sa durée (ticks)
+        let morph = crate::metamorphose::target_of(i as u16);
         s.push_str(&format!(
-            "{{\"key\":{},\"name\":{},\"layer\":{},\"hp\":{},\"speed\":{},\"radius\":{},\"weapons\":[{}],\"vision\":{},\"radar\":{},\"cost\":{},\"build\":{},\"tech\":{},\"factory\":{},\"buildPower\":{},\"carry\":{},\"drones\":{},\"supply\":{},\"hold\":{},\"shieldR\":{},\"tier\":{},\"altitude\":{},\"race\":{},\"commander\":{},\"bio\":{},\"deploys\":{},\"litter\":{},\"egg\":{},\"turret\":{},\"car\":{}}}",
+            "{{\"key\":{},\"name\":{},\"layer\":{},\"hp\":{},\"speed\":{},\"radius\":{},\"weapons\":[{}],\"vision\":{},\"radar\":{},\"cost\":{},\"build\":{},\"tech\":{},\"factory\":{},\"buildPower\":{},\"carry\":{},\"drones\":{},\"supply\":{},\"hold\":{},\"shieldR\":{},\"tier\":{},\"altitude\":{},\"race\":{},\"commander\":{},\"bio\":{},\"deploys\":{},\"litter\":{},\"egg\":{},\"turret\":{},\"car\":{},\"chrysalis\":{},\"evolves\":{},\"morphCost\":{},\"morphTime\":{}}}",
             js(u.key), js(u.name), u.layer as u8, u.hp, u.speed, u.radius, ws.join(","), u.vision, u.radar, cost_js(u.cost), u.build, u.tech,
-            u.factory as u8, u.build_power, u.carry, u.drones, u.supply, u.hold, u.shield_r, u.tier, u.altitude, u.race, u.commander, u.bio, if u.deploys == NO_KIND { -1 } else { u.deploys as i32 }, u.litter, matches!(i as u16, U_EGG_S | U_EGG_M | U_EGG_L), crate::ameliorations::is_turret(i as u16), crate::convoi::is_car(i as u16)
+            u.factory as u8, u.build_power, u.carry, u.drones, u.supply, u.hold, u.shield_r, u.tier, u.altitude, u.race, u.commander, u.bio, if u.deploys == NO_KIND { -1 } else { u.deploys as i32 }, u.litter, matches!(i as u16, U_EGG_S | U_EGG_M | U_EGG_L), crate::ameliorations::is_turret(i as u16), crate::convoi::is_car(i as u16),
+            crate::metamorphose::is_chrysalis(i as u16),
+            morph.map_or(-1, |t| t as i32),
+            cost_js(&morph.map_or(Vec::new(), |t| crate::metamorphose::cost(i as u16, t))),
+            morph.map_or(0, crate::metamorphose::duration)
         ));
     }
     let carriers: Vec<String> = CARRIERS.iter().map(|c| format!("{{\"capacity\":{},\"speed\":{},\"buffer\":{},\"cost\":{}}}", c.capacity, c.speed, c.buffer, cost_js(c.cost))).collect();

@@ -13,6 +13,7 @@ import { SOUCHE_BUILDING_MODELS, SOUCHE_UNIT_MODELS } from "../../../assets/mode
 import { SOUCHE_ORGAN_MODELS } from "../../../assets/models/souche-organes.ts";
 import { SOUCHE_SWARM_MODELS } from "../../../assets/models/souche-essaim.ts";
 import { SOUCHE_EGG_MODELS } from "../../../assets/models/souche-oeufs.ts";
+import { SOUCHE_CHRYSALIS_MODELS } from "../../../assets/models/souche-chrysalides.ts";
 // manifestes des chaînes de génération (tools/) : descriptions des icônes et des textures
 import { SOUCHE_BUILDINGS, SOUCHE_ITEMS, SOUCHE_UNITS, BUILDINGS, ITEMS, UNITS } from "../../../tools/sprites/manifest.mjs";
 import { MATERIALS } from "../../../tools/textures/manifest.mjs";
@@ -104,7 +105,7 @@ describe("matières des modèles", () => {
 
   it("seuls les modèles de la Souche portent ses matières, et ils n'ont plus de plaques ni de grilles", async () => {
     const data = await loadData();
-    const souche = { ...SOUCHE_BUILDING_MODELS, ...SOUCHE_ORGAN_MODELS, ...SOUCHE_UNIT_MODELS, ...SOUCHE_SWARM_MODELS, ...SOUCHE_EGG_MODELS };
+    const souche = { ...SOUCHE_BUILDING_MODELS, ...SOUCHE_ORGAN_MODELS, ...SOUCHE_UNIT_MODELS, ...SOUCHE_SWARM_MODELS, ...SOUCHE_EGG_MODELS, ...SOUCHE_CHRYSALIS_MODELS };
     // chaque bâtiment et chaque unité de la race a son modèle parmi eux
     for (const b of data.buildings) if (b.race === RACE_SOUCHE) expect(BUILDING_MODELS[b.key], b.key).toBe(souche[b.key]);
     for (const u of data.units) if (u.race === RACE_SOUCHE) expect(UNIT_MODELS[u.key], u.key).toBe(souche[u.key]);

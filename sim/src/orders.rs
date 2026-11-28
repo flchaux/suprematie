@@ -121,6 +121,9 @@ pub const O_TOW: i32 = 70;
 pub const O_GATHER: i32 = 71;
 /// Souche : consommation d'eau des frondaisons : [pourcentage (0 à 200), n, réf. de bâtiment…] (voir eau::leaf_water).
 pub const O_WATER: i32 = 72;
+/// Souche : métamorphose, l'organisme se met en cocon et mûrit en sa forme supérieure : [n, unités…] (voir
+/// metamorphose.rs).
+pub const O_METAMORPH: i32 = 75;
 
 /// Gabarit lu dans un ordre : trois améliorations, une par emplacement.
 fn kit_set(c: &mut Cur) -> u32 {
@@ -139,11 +142,12 @@ impl Cur<'_> {
     }
 }
 
-/// Unité du joueur `p` qui peut recevoir un ordre (un œuf de la Souche n'en reçoit pas, ni une tourelle
-/// d'Arche : l'Arche la dirige).
+/// Unité du joueur `p` qui peut recevoir un ordre (un œuf ou une chrysalide de la Souche n'en reçoit pas, ni une
+/// tourelle d'Arche : l'Arche la dirige).
 fn own_unit(w: &World, p: u8, id: i32) -> Option<usize> {
     let s = w.unit(id as u32)?;
-    if w.units.owner[s] == p && !crate::ponte::is_egg(w.units.kind[s]) && !crate::ameliorations::is_ark_part(w.units.kind[s]) {
+    let k = w.units.kind[s];
+    if w.units.owner[s] == p && !crate::ponte::is_egg(k) && !crate::metamorphose::is_chrysalis(k) && !crate::ameliorations::is_ark_part(k) {
         Some(s)
     } else {
         None
@@ -916,6 +920,10 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                     w.buildings[b].wake = 0;
                 }
             }
+        }
+        O_METAMORPH => {
+            let list: Vec<usize> = units_list(&mut c).into_iter().filter_map(|id| own_unit(w, p, id)).collect();
+            crate::metamorphose::order(w, p, &list);
         }
         O_WATER => {
             let pct = c.next().clamp(0, 200) as u16;

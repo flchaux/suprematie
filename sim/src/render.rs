@@ -158,11 +158,14 @@ fn unit_words(w: &World, s: usize, out: &mut Vec<i32>) {
         w.units.y[s],
         w.units.px[s],
         w.units.py[s],
-        // œuf de la Souche : les ticks avant l'éclosion tiennent la place de l'angle de tourelle ; chariot de convoi
+        // œuf de la Souche : les ticks avant l'éclosion tiennent la place de l'angle de tourelle ; chrysalide : sa
+        // maturation (‰, metamorphose::view) ; chariot de convoi
         // des Transhumants : ce que montre sa benne (chariots::load_view)
         w.units.facing[s] as i32
             | (if crate::ponte::is_egg(w.units.kind[s]) {
                 crate::ponte::hatch_left(w, s) as i32
+            } else if crate::metamorphose::is_chrysalis(w.units.kind[s]) {
+                crate::metamorphose::view(w, s) as i32
             } else if w.units.kind[s] == U_T_CART {
                 crate::chariots::load_view(w, s)
             } else {
@@ -731,7 +734,7 @@ pub fn info_unit(w: &World, id: u32) -> String {
     let reach = if d.drones > 0 { js_list(crate::drones::in_reach(w, w.units.owner[s], w.units.x[s], w.units.y[s], d.supply * TILE, Some(crate::drones::Store::U(s))).iter()) } else { "[]".into() };
     let drones = w.carriers.iter().filter(|k| k.alive && k.kind == crate::drones::DRONE && k.a == id && k.relay == 0).count();
     format!(
-        "{{\"kind\":{},\"owner\":{},\"hp\":{},\"shield\":{},\"orders\":{},\"cargo\":{},\"deployed\":{},\"ready\":{},\"children\":{},\"xp\":{},\"lvl\":{},\"maxHp\":{},\"cloaked\":{},\"radarStealth\":{},\"harvest\":{},\"hold\":{},\"reach\":{},\"drones\":{},\"loading\":{},\"pack\":{},\"packLeft\":{},\"pickup\":{},\"deliver\":{},\"mods\":{},\"egg\":{},\"soil\":{},\"tame\":{},\"tow\":{}}}",
+        "{{\"kind\":{},\"owner\":{},\"hp\":{},\"shield\":{},\"orders\":{},\"cargo\":{},\"deployed\":{},\"ready\":{},\"children\":{},\"xp\":{},\"lvl\":{},\"maxHp\":{},\"cloaked\":{},\"radarStealth\":{},\"harvest\":{},\"hold\":{},\"reach\":{},\"drones\":{},\"loading\":{},\"pack\":{},\"packLeft\":{},\"pickup\":{},\"deliver\":{},\"mods\":{},\"egg\":{},\"soil\":{},\"tame\":{},\"tow\":{},\"morph\":{}}}",
         w.units.kind[s],
         w.units.owner[s],
         w.units.hp[s],
@@ -763,7 +766,9 @@ pub fn info_unit(w: &World, id: u32) -> String {
         // apprivoisement d'un nid (‰ ; -1 : aucun)
         crate::nature::queen_tame(w, s),
         // chenillard des Transhumants : rang dans le convoi de son Arche (1 : le premier), -1 en route pour s'y atteler, 0 : rien
-        tow_rank(w, s)
+        tow_rank(w, s),
+        // Souche : chrysalide en train de mûrir, ou forme supérieure possible (metamorphose::info)
+        crate::metamorphose::info(w, s)
     )
 }
 

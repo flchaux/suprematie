@@ -65,3 +65,30 @@ export function birthScale(age: number): number {
   const c = 1.70158;
   return 0.3 + 0.7 * (1 + (c + 1) * u * u * u + c * u * u);
 }
+
+// ---------- chrysalides (métamorphose, voir sim/src/metamorphose.rs et assets/models/souche-chrysalides.ts) ----------
+
+/** Bit de la maturation d'une chrysalide qui ne progresse pas (endormie hors du terreau, ou en attente de sève). */
+export const CHRYSALIS_STILL = 0x8000;
+
+/**
+ * Pose d'une chrysalide à la maturation `permil` (0 à 1000) : elle bat comme un cœur, de plus en plus vite et de
+ * plus en plus fort à mesure qu'elle mûrit (un battement toutes les 1,6 s au début, quatre par seconde à la fin),
+ * s'agite pendant ses derniers instants, puis ses valves s'ouvrent. Endormie (`still`) : un souffle lent et faible.
+ * `t` : temps de la simulation (secondes) ; `seed` : déphasage propre à la chrysalide.
+ */
+export function chrysalisPose(permil: number, still: boolean, t: number, seed: number): EggPose {
+  const p = clamp01(permil / 1000);
+  if (still) return { dep: EGG_CLOSED, tilt: 0, axis: 0, scale: 1 + 0.012 * Math.sin(t * 0.9 + seed), lift: 0 };
+  const rate = 0.6 + 3.4 * p * p;
+  // battement : une montée brève, une retombée lente (cœur), sur la fréquence `rate`
+  const ph = (t * rate + seed * 0.13) % 1;
+  const beat = ph < 0.18 ? Math.sin((ph / 0.18) * Math.PI) : 0.25 * Math.sin(((ph - 0.18) / 0.82) * Math.PI);
+  const scale = 1 + (0.02 + 0.05 * p) * beat;
+  // derniers instants (maturation au-delà de 98 %) : secousses, puis ouverture des valves (au-delà de 99,4 %)
+  const stir = clamp01((p - 0.98) / 0.014);
+  const open = clamp01((p - 0.994) / 0.006);
+  const shake = stir * (1 - open);
+  const tilt = shake * 0.18 * Math.sin(t * 13 + seed * 3);
+  return { dep: EGG_CLOSED - (EGG_CLOSED - EGG_OPEN) * open, tilt, axis: seed + t * 0.7, scale, lift: shake * 0.03 * Math.abs(Math.sin(t * 9)) };
+}

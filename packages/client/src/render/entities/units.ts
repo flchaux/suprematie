@@ -6,7 +6,7 @@
 import * as THREE from "three/webgpu";
 import { UNIT_WORDS, UF, Layer } from "@supreme/shared";
 import { condShown, depMatrix, strikePhase, variantOf, withTow, withVariant } from "../../models/generator.ts";
-import { BIRTH_TIME, birthScale, eggPose, HUSK_LIFE, huskPose } from "../eggAnim.ts";
+import { BIRTH_TIME, birthScale, CHRYSALIS_STILL, chrysalisPose, eggPose, HUSK_LIFE, huskPose } from "../eggAnim.ts";
 import { setTeamColor } from "../materials.ts";
 import { groundHeight, HSCALE } from "../terrain.ts";
 import type { Entities } from "../entities.ts";
@@ -72,11 +72,15 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     if (def.layer === Layer.Air || (def.layer === Layer.Hover && (def.altitude > 0 || y < e.map.waterLevel * HSCALE))) bob = Math.sin(performance.now() / 400 + id) * 0.06;
     // marche : la phase avance avec la distance parcourue, l'amplitude suit la vitesse
     let st = e.anim.get(id);
-    if (!st) {
-      e.anim.set(id, (st = { phase: (id % 7) * 0.9, torso: 0, seen: 0 }));
-      // apparu là où un œuf vient d'éclore : il en sort en grandissant
+    if (!st || st.kind !== kind) {
+      // (métamorphose : même identifiant, autre type)
+      const was = st;
+      e.anim.set(id, (st = { phase: (id % 7) * 0.9, torso: 0, seen: 0, kind }));
+      // apparu là où un œuf ou une chrysalide vient d'éclore : il en sort en grandissant
       const h = def.egg ? undefined : e.hatches.find((h) => Math.abs(h.x - x) < 0.4 && Math.abs(h.z - z) < 0.4);
       if (h) st.born = h.t0;
+      // organisme qui entre en cocon : la chrysalide pousse à sa place
+      else if (was && def.chrysalis) st.born = simT;
     }
     // saut de plus de 3 cases d'une image à l'autre (porte, anneaux, téléportation) : l'unité s'efface
     // là où elle était et émerge là où elle arrive
@@ -137,6 +141,20 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       grow = pose.scale;
       bob += pose.lift * km.height;
       if (pose.tilt !== 0) tmpQ.premultiply(tmpQ2.setFromAxisAngle(tmpV2.set(Math.cos(pose.axis), 0, Math.sin(pose.axis)), pose.tilt));
+    } else if (def.chrysalis) {
+      // chrysalide : elle bat de plus en plus vite en mûrissant, puis ses valves s'ouvrent (sa maturation, en ‰,
+      // tient la place de l'angle de tourelle) ; endormie hors du terreau, elle respire à peine
+      const m = (buf[o + 6] >>> 16) & 0xffff;
+      const pose = chrysalisPose(m & 0x3ff, (m & CHRYSALIS_STILL) !== 0, simT, id % 97);
+      depP = pose.dep;
+      grow = pose.scale;
+      bob += pose.lift * km.height;
+      if (pose.tilt !== 0) tmpQ.premultiply(tmpQ2.setFromAxisAngle(tmpV2.set(Math.cos(pose.axis), 0, Math.sin(pose.axis)), pose.tilt));
+      if (st.born !== undefined) {
+        const age = Math.max(0, simT - st.born) / BIRTH_TIME;
+        if (age >= 1) st.born = undefined;
+        else grow *= birthScale(age);
+      }
     } else if (st.born !== undefined) {
       const age = Math.max(0, simT - st.born) / BIRTH_TIME;
       if (age >= 1) st.born = undefined;
@@ -260,6 +278,22 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       tmpM.compose(tmpV.set(x - (wdt * (1 - frac)) / 2, y + 1.22 + r * 0.6, z + r), tmpQ.identity(), tmpS.set(wdt * frac, 1, 0.8));
       e.bars.setMatrixAt(bars, tmpM);
       e.bars.setColorAt(bars, tmpC.setRGB(1 - frac, 0.25 + frac * 0.7, 0.2));
+      bars++;
+    }
+    // chrysalide de notre équipe : barre de maturation sous la barre de vie (vert acide ; grise quand elle dort ou
+    // attend de la sève)
+    if (def.chrysalis && !enemy && bars < 5900) {
+      const m = (buf[o + 6] >>> 16) & 0xffff;
+      const k = Math.min(1, (m & 0x3ff) / 1000);
+      const wdt = Math.max(0.8, r * 1.6);
+      const yb = y + 1.05 + r * 0.6;
+      tmpM.compose(tmpV.set(x, yb, z + r), tmpQ.identity(), tmpS.set(wdt, 1, 0.8));
+      e.bars.setMatrixAt(bars, tmpM);
+      e.bars.setColorAt(bars, tmpC.setRGB(0.08, 0.06, 0.1));
+      bars++;
+      tmpM.compose(tmpV.set(x - (wdt * (1 - k)) / 2, yb + 0.02, z + r), tmpQ.identity(), tmpS.set(wdt * k, 1, 0.6));
+      e.bars.setMatrixAt(bars, tmpM);
+      e.bars.setColorAt(bars, m & CHRYSALIS_STILL ? tmpC.setRGB(0.45, 0.45, 0.42) : tmpC.setRGB(0.55, 1, 0.2));
       bars++;
     }
     if (frac < 0.4 && def.radius >= 200) fx.burning(x, y + km.height * 0.8, z, 1 - frac / 0.4, def.radius / TILE, dt);

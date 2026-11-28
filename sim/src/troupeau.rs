@@ -195,7 +195,7 @@ pub fn reel(w: &mut World, src: u32, target: u32) {
     let light = t.filter(|&t| {
         let k = w.units.kind[t];
         let td = udef(k);
-        matches!(td.layer, Layer::Land | Layer::Hover) && td.tier <= HEAVY_TIER && td.radius <= HEAVY_RADIUS && !td.commander && !is_ark_part(k) && !crate::ponte::is_egg(k) && w.units.cold[t].pack == 0
+        matches!(td.layer, Layer::Land | Layer::Hover) && td.tier <= HEAVY_TIER && td.radius <= HEAVY_RADIUS && !td.commander && !is_ark_part(k) && !crate::ponte::is_egg(k) && !crate::metamorphose::is_chrysalis(k) && w.units.cold[t].pack == 0
     });
     let (m, gx, gy) = match light {
         Some(t) => {

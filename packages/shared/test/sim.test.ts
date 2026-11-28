@@ -16,8 +16,8 @@ beforeAll(async () => {
 });
 
 describe("données", () => {
-  it("contient 103 unités (62 des Industriels et de la faune, 18 de la Souche dont 3 œufs, 23 des Transhumants dont 3 tourelles, la remorque d'Arche et le chariot bouclier), 82 bâtiments (53 dont le relais logistique, 18, 11 : neuf modules, le poteau nomade et le groupe de l'Arche) et 97 recherches (49, 26, 22)", () => {
-    expect(data.units.length).toBe(103);
+  it("contient 105 unités (62 des Industriels et de la faune, 20 de la Souche dont 3 œufs et 2 chrysalides, 23 des Transhumants dont 3 tourelles, la remorque d'Arche et le chariot bouclier), 82 bâtiments (53 dont le relais logistique, 18, 11 : neuf modules, le poteau nomade et le groupe de l'Arche) et 97 recherches (49, 26, 22)", () => {
+    expect(data.units.length).toBe(105);
     expect(data.buildings.length).toBe(82);
     expect(data.buildings.filter((b) => b.race === 1).length).toBe(18);
     expect(data.buildings.filter((b) => b.race === 2).length).toBe(11);
@@ -25,11 +25,20 @@ describe("données", () => {
     expect(data.techs.filter((t) => t.race === 2).length).toBe(22);
     expect(data.techs.filter((t) => t.race === 1).length).toBe(26);
     expect(data.races.map((r) => r.key)).toEqual(["industriels", "souche", "transhumants"]);
-    expect(data.units.filter((u) => u.race === 1).length).toBe(18);
+    expect(data.units.filter((u) => u.race === 1).length).toBe(20);
     // Souche : les organismes naissent par portées de 3 à 6 œufs ; un œuf ne sort d'aucune usine
     const eggs = data.units.filter((u) => u.egg);
     expect(eggs.map((u) => u.key)).toEqual(["egg_s", "egg_m", "egg_l"]);
     for (const u of eggs) expect([u.factory, u.litter, u.speed, u.weapons.length]).toEqual([0, 0, 0, 0]);
+    // métamorphose : chrysalides immobiles, sans arme ni usine ; échelle d'évolution des organismes
+    const chrys = data.units.filter((u) => u.chrysalis);
+    expect(chrys.map((u) => u.key)).toEqual(["chrysalis", "chrysalis_l"]);
+    for (const u of chrys) expect([u.factory, u.litter, u.speed, u.weapons.length, u.cost.length]).toEqual([0, 0, 0, 0, 0]);
+    expect(data.units.filter((u) => (u.evolves ?? -1) >= 0).map((u) => [u.key, data.units[u.evolves!].key, u.morphTime])).toEqual([
+      ["gnawer", "shell", 1800], ["spitter", "membrane", 1800], ["shell", "behemoth", 3000], ["vine", "nurse", 1800],
+      ["burster", "membrane", 1800], ["dart", "hornet", 2200], ["burrower", "shell", 1800], ["leviathan", "behemoth", 3000],
+    ]);
+    expect(data.units.find((u) => u.key === "gnawer")?.morphCost).toEqual([[27, 66], [28, 25], [31, 22]]);
     expect(data.units.filter((u) => u.litter > 0).map((u) => [u.key, u.litter])).toEqual([["sower", 3], ["gnawer", 6], ["spitter", 4], ["shell", 3], ["vine", 4], ["membrane", 3], ["burster", 5], ["dart", 4], ["burrower", 4], ["nurse", 3], ["hornet", 4]]);
     expect(data.units.filter((u) => u.race === 2).length).toBe(23);
     // tourelles de l'Arche : aucune usine ne les produit, elles ne reçoivent pas d'ordres

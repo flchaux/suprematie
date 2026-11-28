@@ -566,7 +566,7 @@ pub fn update_units(w: &mut World) {
         // séparation un tick sur deux (poussée doublée), jamais pour les avions à voilure fixe ni les œufs
         // (immobiles : ce sont les autres qui s'en écartent)
         // (ni une tourelle d'Arche déployée, ni une remorque d'Arche, ni un fouisseur enterré : on lui marche dessus)
-        let fixed = crate::ponte::is_egg(k) || crate::convoi::is_car(k) || crate::essaim::buried(w, s) || (w.units.cold[s].deployed && crate::ameliorations::is_turret(k)) || crate::convoi::towed_by(w, s).is_some();
+        let fixed = crate::ponte::is_egg(k) || crate::metamorphose::is_chrysalis(k) || crate::convoi::is_car(k) || crate::essaim::buried(w, s) || (w.units.cold[s].deployed && crate::ameliorations::is_turret(k)) || crate::convoi::towed_by(w, s).is_some();
         if fixed_wing(k) || fixed || (w.tick + s as u32) & 1 == 1 {
             continue;
         }
@@ -674,6 +674,11 @@ pub fn update_units(w: &mut World) {
         // œuf de la Souche : immobile et inerte, il éclot à son heure (voir ponte.rs)
         if crate::ponte::is_egg(w.units.kind[s]) {
             crate::ponte::tick_egg(w, s);
+            continue;
+        }
+        // chrysalide de la Souche : immobile et sans arme, elle mûrit sur son terreau (voir metamorphose.rs)
+        if crate::metamorphose::is_chrysalis(w.units.kind[s]) {
+            crate::metamorphose::tick(w, s);
             continue;
         }
         if w.units.cold[s].stun > 0 {
@@ -1334,7 +1339,7 @@ pub fn can_load(w: &World, carrier: usize, t: usize) -> bool {
     }
     // le transport lourd emporte aussi les unités lourdes (marcheurs, artillerie lourde), jamais les expérimentales
     let max_r = if w.units.kind[carrier] == U_HEAVY_TRANSPORT { 520 } else { 300 };
-    if !matches!(td.layer, Layer::Land | Layer::Hover) || td.radius > max_r || td.tier == 6 {
+    if !matches!(td.layer, Layer::Land | Layer::Hover) || td.radius > max_r || td.tier == 6 || crate::metamorphose::is_chrysalis(tk) {
         return false;
     }
     w.units.kind[carrier] != U_SIEGE_WALKER || tk == U_LINE_ROBOT

@@ -449,7 +449,7 @@ function hungryHeart(c: GameClient, tb: { kind: number; owner: number; build: nu
 /** Sève que rapporte un organisme sacrifié (souche::sacrifice_value). */
 function sacrificeValue(c: GameClient, kind: number): number {
   const u = c.data?.units[kind];
-  if (!u || u.race !== 1 || u.commander || u.egg) return 0;
+  if (!u || u.race !== 1 || u.commander || u.egg || u.chrysalis) return 0;
   return u.cost.find(([it]) => it === SEVE)?.[1] ?? 0;
 }
 /** Nid de mordeurs sauvage visé au sol : celui de la case, sinon le plus proche à moins de 4 cases du point. */
@@ -707,6 +707,14 @@ export function untowSelected(c: GameClient): void {
 export function stopSelected(c: GameClient): void {
   const ids = c.selectedUnits().map((u) => u.id);
   if (ids.length) c.cmd(Ord.stop(ids));
+}
+/** « Métamorphose » : les organismes sélectionnés qui ont une forme supérieure se mettent en cocon (la simulation
+ * refuse ceux qui sont hors du terreau, et le dit par un événement). */
+export function metamorphSelected(c: GameClient): void {
+  const ids = c.selectedUnits().filter((u) => (c.data!.units[u.kind].evolves ?? -1) >= 0).map((u) => u.id);
+  if (!ids.length) return;
+  c.cmd(Ord.metamorph(ids));
+  sfx.click();
 }
 /**
  * Déployer : les chenillards des Transhumants passent en mode placement (fantôme du module : position et

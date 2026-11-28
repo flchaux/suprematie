@@ -320,6 +320,13 @@ export const SOUCHE_UNITS = {
   behemoth:
     "the largest beast of the swarm: four pillar legs with bone knees carrying a mountain of large upright slate-grey and black scales pierced by glowing green spore chimneys, " +
     "at the front an upright torso with a rib cage over a glowing sap heart, two gigantic bone scythe arms closing in front of it, a low head with a collar frill and a glowing maw with many mandibles",
+  // chrysalides de la métamorphose (voir sim/src/metamorphose.rs) : hautes et fuselées, rien d'un œuf trapu
+  chrysalis:
+    "one tall slender alien pupa standing upright, spindle-shaped and two and a half times taller than wide, its rust-red leathery shell ringed with raised segment ridges like an insect cocoon, " +
+    "wrapped in a few spiralling strands of pale silk, four long vertical valves with thin glowing acid green seams between them, a raised collar of slate-grey chitin near its base, planted in a small mound of dark soil with rootlets",
+  chrysalis_l:
+    "one huge tall alien pupa standing upright, spindle-shaped and twice as tall as wide, its black glossy chitin shell ringed with raised bone ridges and studded with short bone spikes pointing upward, " +
+    "wrapped in spiralling strands of pale silk, four long vertical valves with glowing acid green seams between them, a raised collar of slate-grey chitin near its base, planted in a mound of dark soil with thick roots",
 };
 
 /** Illustrations (pas d'arrière-plan transparent). */

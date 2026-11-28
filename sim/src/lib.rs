@@ -20,6 +20,7 @@ pub mod formation;
 pub mod gabarits;
 pub mod grid;
 pub mod logistics;
+pub mod metamorphose;
 pub mod map;
 pub mod nature;
 pub mod orders;
@@ -631,6 +632,8 @@ mod essaim_tests;
 mod soil_tests;
 #[cfg(test)]
 mod ponte_tests;
+#[cfg(test)]
+mod metamorphose_tests;
 #[cfg(test)]
 mod zone_eco_tests;
 #[cfg(test)]

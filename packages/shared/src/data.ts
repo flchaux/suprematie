@@ -38,6 +38,10 @@ export interface UnitDef {
   /** tourelle déployée par une Arche des Transhumants : elle ne reçoit pas d'ordres (voir sim/src/ameliorations.rs) ;
    * remorque attelée à l'Arche (sim/src/convoi.rs) */
   turret: boolean; car: boolean;
+  /** chrysalide de la Souche : cocon immobile où un organisme mûrit en sa forme supérieure (voir sim/src/metamorphose.rs) */
+  chrysalis?: boolean;
+  /** Souche : forme supérieure de la métamorphose (-1 : aucune), son prix et sa durée (ticks) */
+  evolves?: number; morphCost?: [number, number][]; morphTime?: number;
 }
 /** Amélioration des Transhumants (voir sim/src/ameliorations.rs) : `host` : unité qui la porte (pour un module, son
  * chenillard) ; `slot` : emplacement ; `rank`, `base` : palier et palier précédent exigé (0 : aucun) ; le coût compte

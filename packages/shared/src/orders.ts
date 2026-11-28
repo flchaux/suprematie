@@ -81,6 +81,8 @@ export const O = {
   GATHER: 71,
   /** Souche : consommation d'eau des frondaisons : [pourcentage (0 à 200), n, réf. de bâtiment…] */
   WATER: 72,
+  /** Souche : métamorphose, l'organisme se met en cocon et mûrit en sa forme supérieure : [n, unités…] */
+  METAMORPH: 75,
   RALLY: 11,
   ATTACK_GROUND: 12,
   DEPLOY: 13,
@@ -338,6 +340,10 @@ export function adapt(family: number): Cmd {
   return [O.ADAPT, family | 0];
 }
 /** Souche : consommation d'eau de frondaisons (0 à 200 %). */
+/** Souche : métamorphose, les organismes se mettent en cocon et mûrissent en leur forme supérieure. */
+export function metamorph(ids: number[]): Cmd {
+  return [O.METAMORPH, ids.length, ...ids.map((x) => x | 0)];
+}
 export function water(refs: number[], pct: number): Cmd {
   return [O.WATER, Math.max(0, Math.min(200, Math.round(pct))), refs.length, ...refs.map((r) => r | 0)];
 }

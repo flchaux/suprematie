@@ -249,9 +249,9 @@ export function boxSelect(c: GameClient, x0: number, y0: number, x1: number, y1:
     if (!sc.project(u.x, u.y + 0.3, u.z, p)) continue;
     if (p.x >= ax && p.x <= bx && p.y >= ay && p.y <= by) hits.push([u.id, u.kind]);
   }
-  // les œufs de la Souche, les tourelles et les remorques d'Arche ne reçoivent pas d'ordres : le cadre ne les prend que
-  // s'il n'y a qu'eux
-  const inert = (kind: number) => c.data!.units[kind].egg || c.data!.units[kind].turret || c.data!.units[kind].car;
+  // les œufs et les chrysalides de la Souche, les tourelles et les remorques d'Arche ne reçoivent pas d'ordres : le
+  // cadre ne les prend que s'il n'y a qu'eux
+  const inert = (kind: number) => c.data!.units[kind].egg || c.data!.units[kind].chrysalis || c.data!.units[kind].turret || c.data!.units[kind].car;
   const eggsOnly = hits.every(([, kind]) => inert(kind));
   for (const [id, kind] of hits) {
     if (!eggsOnly && inert(kind)) continue;

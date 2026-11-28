@@ -298,6 +298,30 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         gc.alertPos = { x, z };
         break;
       }
+      case EV.MORPH_REFUSED: {
+        // métamorphose refusée : hors du terreau, ou sans la recherche de la forme supérieure
+        if (a !== ui.me) break;
+        const u = gc.data!.units[e];
+        const to = gc.data!.units[u?.evolves ?? -1];
+        const who = d > 1 ? `${d} organismes` : (u?.name ?? "Cet organisme");
+        if (c === 2) pushMessage(`Métamorphose : il faut d'abord la recherche ${gc.data!.techs[to?.tech ?? -1]?.name ?? "de sa forme supérieure"}`, "alert");
+        else if (c === 1) pushMessage(`Métamorphose seulement sur votre terreau : ${who} ${d > 1 ? "sont" : "est"} hors du terreau`, "alert");
+        else pushMessage(`${u?.name ?? "Cet organisme"} n'a pas de forme supérieure`, "alert");
+        sfx.error();
+        break;
+      }
+      case EV.EMERGE: {
+        // chrysalide éclose : sa coque s'ouvre et se fane, la forme supérieure en sort en grandissant
+        const x = a / TILE, z = c / TILE;
+        const kind = d & 0xff, to = (d >> 8) & 0xff, owner = e & 0xff;
+        if (seen(x, z)) {
+          sc.entities?.addHatch(x, z, kind, owner, (((e >> 8) & 0xffff) * Math.PI * 2) / 65536, f.tick);
+          fx?.hatch(x, groundHeight(gc.map!, x, z), z, Math.max(1, (gc.data!.units[kind]?.radius ?? 150) / 60), true);
+          sfx.hatch(near(x, z), pan(x, z));
+        }
+        if (owner === ui.me) pushMessage(`Métamorphose achevée : ${gc.data!.units[to]?.name ?? "un organisme"} est sorti de sa chrysalide`, "good");
+        break;
+      }
       case EV.SACRIFICE: {
         const x = a / TILE, z = c / TILE;
         if (seen(x, z)) {

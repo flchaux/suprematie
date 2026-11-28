@@ -42,6 +42,30 @@
   const queen = $derived(has("queen"));
   const rooted = $derived(queen && !!ui.unitInfo?.deployed);
   const deployable = $derived(queen || has("sonde") || has("heavy_artillery") || has("towed_gun") || chenillards);
+  // Souche : organismes qui ont une forme supérieure (métamorphose, voir sim/src/metamorphose.rs)
+  const morphs = $derived(!!d && kinds.some((k) => (d.units[k].evolves ?? -1) >= 0));
+  /** Durée (ticks) lisible : « 1 min 30 », « 45 s ». */
+  const dur = (ticks: number): string => {
+    const s = Math.ceil(ticks / 20);
+    return s >= 60 ? `${Math.floor(s / 60)} min${s % 60 ? ` ${String(s % 60).padStart(2, "0")}` : ""}` : `${s} s`;
+  };
+  /** Infobulle du bouton « Métamorphose » : forme supérieure, prix et durée de chaque espèce sélectionnée. */
+  const morphTitle = $derived.by(() => {
+    if (!d || !morphs) return "";
+    const lines = [...new Set(kinds)].filter((k) => (d.units[k].evolves ?? -1) >= 0).map((k) => {
+      const u = d.units[k];
+      const to = d.units[u.evolves!];
+      const cost = (u.morphCost ?? []).map(([it, n]) => `${n} ${d.items[it]?.name.toLowerCase()}`).join(", ");
+      return `${u.name} → ${to.name} : ${cost}, ${dur(u.morphTime ?? 0)}${to.tech && !hasTechUI(to.tech) ? ` (recherche ${d.techs[to.tech]?.name} manquante)` : ""}`;
+    });
+    return `Métamorphose : en cocon sur votre terreau seulement, immobile et sans arme, garde sa vétérance\n${lines.join("\n")}`;
+  });
+  /** Raison d'un refus, pour un organisme seul (fiche de la simulation) ; "" : possible. */
+  const morphWhy = $derived.by(() => {
+    const m = ui.unitInfo?.morph;
+    if (!d || !m || m.from !== undefined || total !== 1) return "";
+    return m.why === 1 ? "Hors du terreau : il ne peut pas se mettre en cocon ici" : m.why === 2 ? `Il faut d'abord la recherche ${d.techs[d.units[m.to].tech]?.name}` : "";
+  });
   // même ordre que la rangée de touches de l'usine (factory1, factory2…)
   const factoryUnits = $derived(bdef && d && bdef.cls === BClass.Factory ? factoryUnitKinds(d, bdef.factory, bdef.race ?? 0).map((i) => ({ u: d.units[i], i })) : []);
   // amélioration possible (extracteur : niveau suivant ; assembleur : modèle suivant)
@@ -934,6 +958,20 @@
         {#if eg.wait}<div class="status warn"><span class="led"></span>En attente : pas de sève ou de sels à puiser dans le réseau</div>{/if}
         <div class="upbar"><span style="width: {100 - (eg.left / Math.max(1, eg.total)) * 100}%"></span></div>
       {/if}
+      {#if ui.unitInfo.morph?.from !== undefined}
+        <!-- chrysalide de la Souche : la forme qui y mûrit, le temps avant l'éclosion, le prix déjà puisé -->
+        {@const mo = ui.unitInfo.morph}
+        <div class="row small"><span class="kicker">Métamorphose</span> <b>{d.units[mo.from]?.name} → {d.units[mo.to]?.name}</b> <span class="num">{mo.sleep || mo.wait ? "" : `dans ${dur(mo.left)}`}</span></div>
+        {#if mo.paid?.length}<div class="row small"><span class="kicker">Puisé</span> {#each mo.paid as [it, got, n]}<Item id={it} n={got} need={n} size={16} />{/each}</div>{/if}
+        {#if mo.sleep}<div class="status warn"><span class="led"></span>Endormie : plus de terreau sous elle. Elle reprendra quand le terreau reviendra</div>
+        {:else if mo.wait}<div class="status warn"><span class="led"></span>En attente : pas assez de sève, de sels ou d'eau dans le réseau</div>{/if}
+        <div class="upbar"><span style="width: {100 - (mo.left / Math.max(1, mo.total)) * 100}%"></span></div>
+      {:else if ui.unitInfo.morph && ui.me >= 0 && ui.unitInfo.owner === ui.me}
+        <!-- organisme qui a une forme supérieure : ce qu'il deviendrait, et s'il le peut ici -->
+        {@const mo = ui.unitInfo.morph}
+        <div class="row small"><span class="kicker">Forme supérieure</span> <b>{d.units[mo.to]?.name}</b> <span class="dim num">· {dur(mo.total)}</span> {#each mo.cost as [it, n]}<Item id={it} {n} size={16} />{/each}</div>
+        {#if morphWhy}<span class="bad small">{morphWhy}</span>{/if}
+      {/if}
       {#if ui.unitInfo.harvest}
         <!-- récolte du commandant : gisement -> fonderie intégrée -> stock -->
         {@const h = ui.unitInfo.harvest}
@@ -1012,7 +1050,8 @@
     </div>
     <!-- des œufs de la Souche ou des tourelles d'Arche seuls : ils ne reçoivent pas d'ordres -->
     {#if ui.me >= 0 && ui.selUnits.every((g) => d.units[g.kind].car)}<span class="dim small">Suit l'Arche</span>{:else if ui.me >= 0 && ui.selUnits.every((g) => d.units[g.kind].turret)}<span class="dim small">Dirigées par l'Arche.</span>{/if}
-    {#if ui.me >= 0 && !ui.selUnits.every((g) => d.units[g.kind].egg || d.units[g.kind].turret || d.units[g.kind].car)}
+    {#if ui.me >= 0 && ui.selUnits.every((g) => d.units[g.kind].chrysalis)}<span class="dim small">En cocon : elle ne reçoit pas d'ordres.</span>{/if}
+    {#if ui.me >= 0 && !ui.selUnits.every((g) => d.units[g.kind].egg || d.units[g.kind].chrysalis || d.units[g.kind].turret || d.units[g.kind].car)}
       <div class="cmds">
         <button class="cmd" onclick={() => client.stopSelected()} title="Arrêt"><Icon name="stop" size={17} /><span class="key">{keyOf("stop")}</span></button>
         <button class="cmd" onclick={() => client.setMode("attackMove")} title="Attaque en mouvement"><Icon name="attack" size={17} /><span class="key">{keyOf("attackMove")}</span></button>
@@ -1032,6 +1071,7 @@
           {@const dens = client.denLimit()}
           <button class="cmd" class:off={dens.have >= dens.max} onclick={() => client.tameMode()} title="Apprivoiser un nid ({dens.have} / {dens.max}) : 30 s tout près, sans frapper"><Icon name="tame" size={17} /><span class="key">{keyOf("tame")}</span></button>
         {/if}
+        {#if morphs}<button class="cmd" class:off={!!morphWhy} onclick={() => client.metamorphSelected()} title={morphWhy ? `${morphWhy}\n${morphTitle}` : morphTitle}><Icon name="dna" size={17} /></button>{/if}
         {#if anyFerry}<button class="cmd" onclick={() => client.setMode("ferryFrom")} title="Navette : allers-retours entre deux points"><Icon name="ferry" size={17} /><span class="key">{keyOf("ferry")}</span></button>{/if}
         {#if has("commander")}<button class="cmd" onclick={() => client.setMode("harvest")} title="Récolter et fondre un gisement"><Icon name="harvest" size={17} /><span class="key">{keyOf("harvest")}</span></button>{/if}
         {#if has("commander") && hasTechUI(35)}<button class="cmd" onclick={() => client.setMode("teleport")} title="Téléportation"><Icon name="teleport" size={17} /></button>{/if}

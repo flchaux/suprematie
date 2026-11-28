@@ -751,6 +751,21 @@ pub fn essaim_demo() -> World {
     w.spawn_unit(U_MORAY, 0, (hx - 5) * TILE, (hy + 16) * TILE);
     w.spawn_unit(U_LEVIATHAN, 0, (hx + 8) * TILE, (hy + 15) * TILE);
     w.spawn_unit(U_BEHEMOTH, 0, (hx + 27) * TILE, (hy - 4) * TILE);
+    // métamorphose, sur le terreau du câble est : deux rongeurs en cocon (à 30 % et 85 %, l'un vétéran), une carapace
+    // en grande chrysalide (40 %), et un rongeur et un dard libres, qui peuvent s'y mettre
+    for (k, (kind, done, dx)) in [(U_GNAWER, 30, 6), (U_GNAWER, 85, 8), (U_SHELL, 40, 15), (U_GNAWER, -1, 10), (U_DART, -1, 12)].into_iter().enumerate() {
+        let id = w.spawn_unit(kind, 0, (hx + dx) * TILE + TILE / 2, (hy + 3) * TILE + TILE / 2);
+        let Some(s) = w.unit(id) else { continue };
+        if k == 1 {
+            w.units.cold[s].lvl = 2;
+        }
+        if done >= 0 {
+            if let Ok(to) = crate::metamorphose::check(&w, s) {
+                crate::metamorphose::start(&mut w, s, to);
+                w.units.cold[s].pack_fuel = (crate::metamorphose::duration(to) * done as u32 / 100) as i32;
+            }
+        }
+    }
     // des chars arrivent de l'est ; des vessies et des cracheurs les attendent
     for k in 0..6 {
         let id = w.spawn_unit(U_LIGHT_TANK, 1, (hx + 46) * TILE, (hy - 4 + 2 * k) * TILE);

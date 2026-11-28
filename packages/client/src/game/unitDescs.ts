@@ -83,6 +83,9 @@ export const UNIT_DESCS: Record<string, string> = {
   egg_s: "Puise son prix dans le réseau, puis éclot. Détruit, ce qu'il a puisé est perdu.",
   egg_m: "Puise son prix dans le réseau, puis éclot. Détruit, ce qu'il a puisé est perdu.",
   egg_l: "Œuf cuirassé. Puise son prix dans le réseau, puis éclot. Détruit, ce qu'il a puisé est perdu.",
+  // chrysalides : cocons de la métamorphose (voir sim/src/metamorphose.rs)
+  chrysalis: "Cocon où un organisme mûrit en sa forme supérieure, en gardant sa vétérance. Dort hors du terreau ; détruit, tout est perdu.",
+  chrysalis_l: "Cocon géant d'où sortira un Béhémoth, en gardant sa vétérance. Dort hors du terreau ; détruit, tout est perdu.",
   // ----- Transhumants -----
   ark: "Commandement amphibie des Transhumants : combat, répare, s'améliore, refait un atelier perdu. Sa mort vous élimine.",
   turret_gun: "Tourelle de l'Arche, contre le sol. Détruite, elle se reconstruit à bord.",
