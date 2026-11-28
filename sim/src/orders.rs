@@ -124,6 +124,9 @@ pub const O_WATER: i32 = 72;
 /// Souche : métamorphose, l'organisme se met en cocon et mûrit en sa forme supérieure : [n, unités…] (voir
 /// metamorphose.rs).
 pub const O_METAMORPH: i32 = 75;
+/// Industriels : une gare achète un train blindé : [réf. de la gare, réf. de la gare d'arrivée, wagons antiaériens,
+/// wagons canons] (voir trains::buy).
+pub const O_TRAIN: i32 = 73;
 
 /// Gabarit lu dans un ordre : trois améliorations, une par emplacement.
 fn kit_set(c: &mut Cur) -> u32 {
@@ -929,6 +932,14 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
         O_METAMORPH => {
             let list: Vec<usize> = units_list(&mut c).into_iter().filter_map(|id| own_unit(w, p, id)).collect();
             crate::metamorphose::order(w, p, &list);
+        }
+        O_TRAIN => {
+            let (r, target, aa, gun) = (c.next(), c.next() as u32, c.next(), c.next());
+            if let Some(b) = own_building(w, p, r) {
+                if w.buildings[b].complete() {
+                    crate::trains::buy(w, p, b, target, aa, gun);
+                }
+            }
         }
         O_WATER => {
             let pct = c.next().clamp(0, 200) as u16;

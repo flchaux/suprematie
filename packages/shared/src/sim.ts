@@ -34,6 +34,7 @@ export interface SimExports {
   wreck_at(x: number, y: number): number;
   bench_reference(): number;
   logistics_demo(): number;
+  trains_demo(): number;
   weapons_demo(): number;
   projectiles_demo(): number;
   showcase_demo(): number;
@@ -226,6 +227,10 @@ export class Sim {
   }
   logisticsDemo(): number {
     return this.ex.logistics_demo() >>> 0;
+  }
+  /** Démo des trains blindés (voir sim/src/stress.rs, trains_demo). */
+  trainsDemo(): number {
+    return this.ex.trains_demo() >>> 0;
   }
   weaponsDemo(): number {
     return this.ex.weapons_demo() >>> 0;

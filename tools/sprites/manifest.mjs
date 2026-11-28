@@ -165,6 +165,10 @@ export const UNITS = {
   torpedo_bomber: "a twin-engine torpedo bomber aircraft with straight wings, a glazed nose and two large torpedoes slung under its belly",
   hunter_sub: "a long sleek hunter-killer submarine, a streamlined conning tower, a sonar dome at the bow, torpedo tube doors, cross-shaped tail fins and a propeller",
   aa_cruiser: "an anti-aircraft cruiser warship, a long hull, a superstructure with rotating radar dishes, rows of vertical missile launch cells and surface-to-air missile launchers, a deck gun at the bow",
+  // train blindé (docs/spec/logistique.md, « Trains blindés ») : voitures sur rails
+  armored_loco: "an armored railway locomotive on a short stretch of rail track, a long hull of sloped riveted armor plates, a sloped front hood with a hazard-striped plow, a small armored cab with narrow glowing vision slits, a small machine-gun turret on the roof, armored skirts over the wheel bogies",
+  flak_wagon: "an armored railway anti-aircraft wagon on a short stretch of rail track, a low armored tub on two wheel bogies, a rotating turret with twin pairs of flak cannons pointing steeply up to the sky, a small fire-control radar on a mast, ammunition crates at both ends",
+  gun_wagon: "an armored railway artillery wagon on a short stretch of rail track, an armored hull on two wheel bogies, a big rotating armored casemate turret with one very long howitzer barrel with a muzzle brake",
 };
 
 /**

@@ -16,12 +16,12 @@ beforeAll(async () => {
 });
 
 describe("données", () => {
-  it("contient 105 unités (62 des Industriels et de la faune, 20 de la Souche dont 3 œufs et 2 chrysalides, 23 des Transhumants dont 3 tourelles, la remorque d'Arche et le chariot bouclier), 82 bâtiments (53 dont le relais logistique, 18, 11 : neuf modules, le poteau nomade et le groupe de l'Arche) et 97 recherches (49, 26, 22)", () => {
-    expect(data.units.length).toBe(105);
+  it("contient 108 unités (65 des Industriels et de la faune, dont les trois voitures du train blindé, 20 de la Souche dont 3 œufs et 2 chrysalides, 23 des Transhumants dont 3 tourelles, la remorque d'Arche et le chariot bouclier), 82 bâtiments (53 dont le relais logistique, 18, 11 : neuf modules, le poteau nomade et le groupe de l'Arche) et 98 recherches (50, 26, 22)", () => {
+    expect(data.units.length).toBe(108);
     expect(data.buildings.length).toBe(82);
     expect(data.buildings.filter((b) => b.race === 1).length).toBe(18);
     expect(data.buildings.filter((b) => b.race === 2).length).toBe(11);
-    expect(data.techs.length).toBe(97);
+    expect(data.techs.length).toBe(98);
     expect(data.techs.filter((t) => t.race === 2).length).toBe(22);
     expect(data.techs.filter((t) => t.race === 1).length).toBe(26);
     expect(data.races.map((r) => r.key)).toEqual(["industriels", "souche", "transhumants"]);
@@ -44,6 +44,8 @@ describe("données", () => {
     // tourelles de l'Arche : aucune usine ne les produit, elles ne reçoivent pas d'ordres
     expect(data.units.filter((u) => u.turret).map((u) => [u.key, u.factory])).toEqual([["turret_gun", 0], ["turret_aa", 0], ["turret_mortar", 0]]);
     expect(data.units.filter((u) => u.car).map((u) => [u.key, u.factory])).toEqual([["ark_car", 0]]);
+    // trains blindés : achetés à une gare, menés par leur train (aucune usine, pas d'ordres)
+    expect(data.units.filter((u) => u.rail).map((u) => [u.key, u.factory])).toEqual([["armored_loco", 0], ["flak_wagon", 0], ["gun_wagon", 0]]);
     expect(data.arkRadii).toEqual([360, 395, 430, 465]);
     expect(data.turretKinds.map((k) => data.units[k].key)).toEqual(["turret_gun", "turret_aa", "turret_mortar"]);
     // améliorations : cinq emplacements pour l'Arche, trois pour une unité de combat, deux (à deux choix) par module,

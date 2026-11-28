@@ -42,8 +42,11 @@ pub struct Carrier {
     pub ready: bool,
     /// drone de ravitaillement d'un relais logistique : référence du relais (0 : drone du constructeur `a`)
     pub relay: u32,
+    /// train blindé (voir trains.rs) : ses voitures, unités de combat, de l'avant vers l'arrière dans le sens de
+    /// la marche (type, identifiant d'unité ; NONE : wagon détruit, à reconstruire). Vide : train de fret ordinaire.
+    pub cars: Vec<(u16, u32)>,
 }
-crate::ser_struct!(Carrier { alive, kind, owner, a, b, state, timer, path, pos, len, x, y, from, to, angle, cargo, load, ready; since 6: relay });
+crate::ser_struct!(Carrier { alive, kind, owner, a, b, state, timer, path, pos, len, x, y, from, to, angle, cargo, load, ready; since 6: relay; since 15: cars });
 
 const N: usize = NUM_ITEMS;
 
@@ -189,9 +192,9 @@ pub fn link(w: &mut World, p: u8, b: usize, target: u32) {
     let Some(t) = w.building(target) else { return };
     let src = w.building_ref(b);
     if t == b {
-        for c in w.carriers.iter_mut() {
-            if c.alive && c.a == src {
-                c.alive = false;
+        for ci in 0..w.carriers.len() {
+            if w.carriers[ci].alive && w.carriers[ci].a == src {
+                crate::trains::retire(w, ci);
             }
         }
         return;
@@ -306,7 +309,7 @@ pub(crate) fn train_pose(w: &World, path: &[u32], pos: i32) -> (i32, i32, Option
 }
 
 /// Cases de rail qui touchent le bâtiment (quais).
-fn docks(w: &World, b: usize, team: u8) -> Vec<u32> {
+pub(crate) fn docks(w: &World, b: usize, team: u8) -> Vec<u32> {
     let bb = &w.buildings[b];
     let (bw, bh) = bb.size();
     let mut out = Vec::new();
@@ -332,7 +335,7 @@ fn docks(w: &World, b: usize, team: u8) -> Vec<u32> {
 }
 
 /// Plus court trajet sur les rails de l'équipe, d'une des cases `from` à une des cases `to` (largeur d'abord).
-fn rail_path(w: &World, from: &[u32], to: &[u32], team: u8) -> Option<Vec<u32>> {
+pub(crate) fn rail_path(w: &World, from: &[u32], to: &[u32], team: u8) -> Option<Vec<u32>> {
     if from.is_empty() || to.is_empty() {
         return None;
     }
@@ -482,10 +485,15 @@ pub fn update_carriers(w: &mut World) {
         }
         let (ra, rb) = (w.carriers[ci].a, w.carriers[ci].b);
         let (Some(a), Some(b)) = (w.building(ra), w.building(rb)) else {
-            // une extrémité détruite : le véhicule et sa cargaison sont perdus
-            w.carriers[ci].alive = false;
+            // une extrémité détruite : le véhicule et sa cargaison sont perdus (train blindé : ses wagons sautent)
+            crate::trains::wreck(w, ci);
             continue;
         };
+        // train blindé : perdu avec sa locomotive
+        let armored = crate::trains::armored(&w.carriers[ci]);
+        if armored && !crate::trains::check(w, ci) {
+            continue;
+        }
         let def = &CARRIERS[w.carriers[ci].kind as usize];
         let state = w.carriers[ci].state;
         if state == 0 || state == 2 {
@@ -509,13 +517,17 @@ pub fn update_carriers(w: &mut World) {
                 w.carriers[ci].ready = true;
             }
             load(w, ci, here);
+            // train blindé à sa gare de départ : ses wagons détruits sont reconstruits
+            if armored && state == 0 {
+                crate::trains::rebuild(w, ci, here);
+            }
             // départ avec un voyage complet (automatique : dès qu'il y a quelque chose), ou à vide s'il y
-            // a de quoi faire un voyage complet à l'autre bout
+            // a de quoi faire un voyage complet à l'autre bout ; un train blindé part toujours (il patrouille)
             let kind = w.carriers[ci].kind;
             let need = |b: &Building| lot_of(b, kind).max(1) as u32;
             let load = w.carriers[ci].load as u32;
-            let go = load >= need(&w.buildings[here]) || (load == 0 && stash_total(&w.buildings[there], false) >= need(&w.buildings[there]));
-            if go && depart(w, ci, here, there) {
+            let go = armored || load >= need(&w.buildings[here]) || (load == 0 && stash_total(&w.buildings[there], false) >= need(&w.buildings[there]));
+            if go && if armored { crate::trains::depart(w, ci, here, there, true) } else { depart(w, ci, here, there) } {
                 let c = &mut w.carriers[ci];
                 c.state += 1;
                 c.ready = false;
@@ -527,9 +539,17 @@ pub fn update_carriers(w: &mut World) {
         let (from_b, dest) = if to_b { (a, b) } else { (b, a) };
         let kind = w.carriers[ci].kind;
         let team = w.team_of(w.carriers[ci].owner);
+        // train blindé : plus lent ; arrêté tant que sa locomotive est paralysée
+        let speed = if !armored {
+            def.speed
+        } else if crate::trains::halted(w, ci) {
+            0
+        } else {
+            crate::trains::ARMORED_SPEED
+        };
         {
             let c = &mut w.carriers[ci];
-            c.pos = (c.pos + def.speed).min(c.len);
+            c.pos = (c.pos + speed).min(c.len);
         }
         if kind == 0 {
             let (pos, plen) = (w.carriers[ci].pos, w.carriers[ci].path.len());
@@ -545,13 +565,19 @@ pub fn update_carriers(w: &mut World) {
             // voie coupée : on s'arrête sur la case actuelle et on cherche un autre trajet
             if !is_rail(w, p0 as usize, team) || !is_rail(w, p1 as usize, team) {
                 {
+                    // (train blindé : le trajet garde les cases qu'occupent ses voitures)
                     let c = &mut w.carriers[ci];
-                    c.path.truncate(k + 1);
+                    if !armored {
+                        c.path.truncate(k + 1);
+                    }
                     c.pos = k as i32 * TILE;
                     c.len = c.pos;
                 }
                 if w.tick % 40 == ci as u32 % 40 {
-                    let _ = depart(w, ci, from_b, dest);
+                    let _ = if armored { crate::trains::depart(w, ci, from_b, dest, false) } else { depart(w, ci, from_b, dest) };
+                }
+                if armored {
+                    crate::trains::place_cars(w, ci);
                 }
                 continue;
             }
@@ -561,6 +587,9 @@ pub fn update_carriers(w: &mut World) {
             c.y = y;
             if let Some(a) = ang {
                 c.angle = a;
+            }
+            if armored {
+                crate::trains::place_cars(w, ci);
             }
         } else {
             let (fx, fy) = w.carriers[ci].from;
@@ -600,7 +629,7 @@ pub fn tick_portal(w: &mut World, b: usize) {
         let u = &w.units;
         let players = &w.players;
         w.grid.fine.query(cx, cy, 2 * TILE, |s| {
-            if !u.alive[s] || u.owner[s] == owner || u.kind[s] == U_COMMANDER || u.cold[s].carried_by != NONE {
+            if !u.alive[s] || u.owner[s] == owner || u.kind[s] == U_COMMANDER || u.cold[s].carried_by != NONE || crate::trains::is_rail_car(u.kind[s]) {
                 return;
             }
             if players[u.owner[s] as usize].team != team {
@@ -887,7 +916,7 @@ pub fn rings_exchange(w: &mut World, b: usize) {
                 continue;
             }
             let d = udef(w.units.kind[s]);
-            if !matches!(d.layer, Layer::Land | Layer::Hover) || d.tier == 6 {
+            if !matches!(d.layer, Layer::Land | Layer::Hover) || d.tier == 6 || crate::trains::is_rail_car(w.units.kind[s]) {
                 continue;
             }
             if crate::fixed::dist2(w.units.x[s], w.units.y[s], cx, cy) <= (RINGS_R as i64).pow(2) {

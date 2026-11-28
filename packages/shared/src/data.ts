@@ -44,6 +44,8 @@ export interface UnitDef {
   evolves?: number; morphCost?: [number, number][]; morphTime?: number;
   /** unité des Industriels : niveau d'usine qu'elle exige (0 : le premier ; voir factory_level_needed dans sim/src/data.rs) */
   flevel?: number;
+  /** voiture d'un train blindé des Industriels : menée par son train sur les rails, elle ne reçoit pas d'ordres (sim/src/trains.rs) */
+  rail: boolean;
 }
 /** Amélioration des Transhumants (voir sim/src/ameliorations.rs) : `host` : unité qui la porte (pour un module, son
  * chenillard) ; `slot` : emplacement ; `rank`, `base` : palier et palier précédent exigé (0 : aucun) ; le coût compte

@@ -275,6 +275,23 @@
   const clockOk = (c: number, installed: number) => c >= 10 && c <= 250 && Math.max(0, Math.ceil((c - 100) / 50)) <= installed + ui.shards;
   const fmtE = (kj: number) => (kj >= 1000 ? `${(kj / 1000).toFixed(1)} MJ` : `${Math.round(kj)} kJ`);
   const STATE = ["à quai", "en route vers la destination", "à quai à destination", "en retour"];
+  /** trains blindés : recherche, type d'unité par clé, coût d'une composition (locomotive et wagons, objets cumulés) */
+  const armoredTech = $derived(d ? d.techs.findIndex((t) => t.key === "armored_trains") : -1);
+  const unitIndex = (key: string) => d!.units.findIndex((u) => u.key === key);
+  const trainCost = (aa: number, gun: number): [number, number][] => {
+    const sum = new Map<number, number>();
+    const add = (key: string, k: number) => {
+      for (const [it, n] of d!.units[unitIndex(key)]?.cost ?? []) sum.set(it, (sum.get(it) ?? 0) + n * k);
+    };
+    add("armored_loco", 1);
+    add("flak_wagon", aa);
+    add("gun_wagon", gun);
+    return [...sum];
+  };
+  const setWagons = (key: string, n: number) => {
+    if (key === "gun_wagon") ui.trainGun = n;
+    else ui.trainAA = n;
+  };
   const isStation = $derived(!!bdef && (bdef.cls === BClass.Station || bdef.cls === BClass.CargoPad));
   const NI = $derived(d?.items.length ?? 27);
   const stashList = (recv: boolean) => (info?.stash?.length ? (info.stash as number[]).slice(recv ? NI : 0, recv ? 2 * NI : NI).map((n, i) => ({ i, n })).filter((x) => x.i > 0 && x.n > 0) : []);
@@ -826,12 +843,26 @@
           </div>
         {/if}
         <div class="row wrap"><span class="kicker">{air ? "Drones" : "Trains"}</span>
-          {#each info.carriers ?? [] as c}<span class="chip small" title={ui.names[c.owner] ?? ""}>{c.out ? "→" : "←"} {STATE[c.state] ?? ""} · <span class="num">{c.load}</span></span>{:else}<span class="dim small">aucun</span>{/each}</div>
+          {#each info.carriers ?? [] as c}<span class="chip small" title={ui.names[c.owner] ?? ""}>{c.out ? "→" : "←"} {#if c.carsMax}<b>blindé</b> <span class="num">{c.cars}/{c.carsMax}</span> · {/if}{STATE[c.state] ?? ""} · <span class="num">{c.load}</span></span>{:else}<span class="dim small">aucun</span>{/each}</div>
         <div class="row">
           <button class="icon-btn" onclick={() => client.setMode("link")}><Icon name="link" size={14} /> {air ? "Ajouter un drone vers…" : "Ajouter un train vers…"}</button>
           {#if (info.carriers ?? []).some((c: { out: number }) => c.out)}<button class="ghost danger icon-btn" title="Retirer les véhicules partant d'ici" onclick={() => client.removeCarriers()}><Icon name="trash" size={14} /></button>{/if}
         </div>
         {#if d.carriers?.[air ? 1 : 0]}<span class="dim small">Coût d'un {air ? "drone" : "train"} : <Cost cost={d.carriers[air ? 1 : 0].cost} have={info.reach ?? null} /></span>{/if}
+        {#if !air && mine && armoredTech >= 0 && hasTechUI(armoredTech)}
+          <!-- train blindé : locomotive blindée et wagons armés (quatre au plus), achetés d'un coup ; il patrouille la ligne -->
+          <div class="row wrap"><span class="kicker">Train blindé</span>
+            {#each ["gun_wagon", "flak_wagon"] as key}
+              {@const n = key === "gun_wagon" ? ui.trainGun : ui.trainAA}
+              <span class="chip small">{d.units[unitIndex(key)]?.name ?? key}
+                <button class="ghost" disabled={n <= 0} onclick={() => setWagons(key, n - 1)}>−</button><b class="num">{n}</b><button class="ghost" disabled={ui.trainAA + ui.trainGun >= 4} onclick={() => setWagons(key, n + 1)}>+</button></span>
+            {/each}
+          </div>
+          <div class="row">
+            <button class="icon-btn" title="Locomotive blindée et wagons armés : il fait la navette comme un train de fret, part même à vide et tire seul" onclick={() => client.setMode("armoredTrain")}><Icon name="link" size={14} /> Ajouter un train blindé vers…</button>
+          </div>
+          <span class="dim small">Coût : <Cost cost={trainCost(ui.trainAA, ui.trainGun)} have={info.reach ?? null} /></span>
+        {/if}
       {/if}
       {#if upg && info.build >= 65536}
         <!-- amélioration : le bouton seul ; ce qu'elle apporte et coûte s'affiche au survol, dans une carte -->
@@ -1067,9 +1098,9 @@
       {/each}
     </div>
     <!-- des œufs de la Souche ou des tourelles d'Arche seuls : ils ne reçoivent pas d'ordres -->
-    {#if ui.me >= 0 && ui.selUnits.every((g) => d.units[g.kind].car)}<span class="dim small">Suit l'Arche</span>{:else if ui.me >= 0 && ui.selUnits.every((g) => d.units[g.kind].turret)}<span class="dim small">Dirigées par l'Arche.</span>{/if}
+    {#if ui.me >= 0 && ui.selUnits.every((g) => d.units[g.kind].rail)}<span class="dim small">Fait la navette entre ses deux gares et tire seul.</span>{:else if ui.me >= 0 && ui.selUnits.every((g) => d.units[g.kind].car)}<span class="dim small">Suit l'Arche</span>{:else if ui.me >= 0 && ui.selUnits.every((g) => d.units[g.kind].turret)}<span class="dim small">Dirigées par l'Arche.</span>{/if}
     {#if ui.me >= 0 && ui.selUnits.every((g) => d.units[g.kind].chrysalis)}<span class="dim small">En cocon : elle ne reçoit pas d'ordres.</span>{/if}
-    {#if ui.me >= 0 && !ui.selUnits.every((g) => d.units[g.kind].egg || d.units[g.kind].chrysalis || d.units[g.kind].turret || d.units[g.kind].car)}
+    {#if ui.me >= 0 && !ui.selUnits.every((g) => d.units[g.kind].egg || d.units[g.kind].chrysalis || d.units[g.kind].turret || d.units[g.kind].car || d.units[g.kind].rail)}
       <div class="cmds">
         <button class="cmd" onclick={() => client.stopSelected()} title="Arrêt"><Icon name="stop" size={17} /><span class="key">{keyOf("stop")}</span></button>
         <button class="cmd" onclick={() => client.setMode("attackMove")} title="Attaque en mouvement"><Icon name="attack" size={17} /><span class="key">{keyOf("attackMove")}</span></button>

@@ -58,6 +58,7 @@
     fire: ["target", "Canon orbital : cliquez la cible"],
     transfer: ["teleport", "Transfert : cliquez la plateforme d'arrivée"],
     link: ["link", "Liaison : cliquez la destination (porte, gare ou héliport, le vôtre ou celui d'un allié)"],
+    armoredTrain: ["link", "Train blindé : cliquez la gare d'arrivée (la vôtre ou celle d'un allié)"],
     attackGround: ["ground", "Tir au sol : cliquez la cible"],
     build: ["production", "Construction : clic gauche pour poser (glisser pour une ligne), clic droit pour annuler"],
     copy: ["copy", "Copie : glissez un cadre sur vos bâtiments terminés, clic droit pour annuler"],

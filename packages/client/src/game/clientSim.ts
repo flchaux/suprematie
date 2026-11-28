@@ -72,7 +72,8 @@ export function startDemo(c: GameClient): void {
   // ?demo=ascenseurs : files de tapis qui changent de niveau par des ascenseurs (vu comme le joueur 0)
   // ?demo=chantiers : chantiers figés à tous les avancements, pour juger leurs barres de progression
   // ?demo=nomades : soute des Transhumants, chariots de convoi en navette, générateur et poteaux (joueur 0)
-  if (scene === "logistique" || scene === "ascenseurs" || scene === "chantiers" || scene === "nomades") ui.me = 0;
+  // ?demo=trains : un train blindé qui patrouille une ligne et tire sur des ennemis le long de la voie (joueur 0)
+  if (scene === "logistique" || scene === "trains" || scene === "ascenseurs" || scene === "chantiers" || scene === "nomades") ui.me = 0;
   // ?demo=anciens : porte de transit traversée en boucle, anneaux de transport, droïdes roulants, réplicateurs
   // ?demo=ponte : base de la Souche dont les graines-mères pondent en boucle ; on y joue le joueur 0
   // ?demo=apprivoisement : la Reine de la Souche charme un nid de mordeurs (joueur 0)

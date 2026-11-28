@@ -207,6 +207,63 @@ fn stress_profile() {
     });
 }
 
+/// Scène de démonstration des trains blindés (?demo=trains, vue du joueur 0) : une ligne coudée entre deux gares, un
+/// train blindé (locomotive, deux wagons canons, deux wagons antiaériens) et un train de fret qui la parcourent ; des
+/// chars, des canonnières et un mur ennemis (joueur 1) le long de la voie, qui tirent sur le train et en reçoivent.
+pub fn trains_demo() -> World {
+    let mut w = World::new(&[11, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
+    w.infinite_grid = true;
+    w.players[0].researched = u64::MAX;
+    w.players[0].researched2 = u64::MAX;
+    let (sx, sy) = w.map.starts[0];
+    let (x0, y0) = ((sx - 10).clamp(4, 400), (sy - 10).clamp(4, 400));
+    flat(&mut w, x0 - 4, y0 - 6, x0 + 80, y0 + 60);
+    let put = |w: &mut World, owner: u8, kind: u16, x: i32, y: i32, dir: u8| -> usize {
+        let b = place_building(w, owner, kind, x, y, dir).unwrap_or(usize::MAX);
+        if b != usize::MAX {
+            complete_building(w, b);
+        }
+        b
+    };
+    let a = put(&mut w, 0, B_STATION, x0, y0, 0);
+    let b = put(&mut w, 0, B_STATION, x0 + 60, y0 + 40, 0);
+    for x in x0 + 2..x0 + 40 {
+        put(&mut w, 0, B_RAIL, x, y0 + 1, 0);
+    }
+    for y in y0 + 1..y0 + 42 {
+        put(&mut w, 0, B_RAIL, x0 + 40, y, 1);
+    }
+    for x in x0 + 40..x0 + 60 {
+        put(&mut w, 0, B_RAIL, x, y0 + 41, 0);
+    }
+    let d = put(&mut w, 0, B_DEPOT, x0 + 4, y0 + 4, 0);
+    if d != usize::MAX {
+        for it in [IRON_PLATE, GEAR, STEEL, CIRCUIT, ENGINE, AMMO] {
+            crate::drones::put(&mut w.buildings[d].stash, it, 2000);
+        }
+    }
+    if a != usize::MAX && b != usize::MAX {
+        w.buildings[a].stash[IRON_PLATE as usize] = 1200;
+        let rb = w.building_ref(b);
+        crate::logistics::link(&mut w, 0, a, rb);
+        crate::trains::buy(&mut w, 0, a, rb, 2, 2);
+    }
+    // ennemis le long de la voie, hors de portée des rails (sinon la voie coupée arrête le train) : chars au sud
+    // de la ligne derrière un mur (le wagon canon tire par-dessus), canonnières à l'est du coude (wagons antiaériens)
+    for k in 0..5 {
+        w.spawn_unit(U_LIGHT_TANK, 1, (x0 + 10 + 3 * k) * TILE, (y0 + 22) * TILE);
+    }
+    for x in x0 + 8..x0 + 26 {
+        put(&mut w, 1, B_WALL, x, y0 + 15, 0);
+    }
+    let gunship = UNITS.iter().position(|u| u.key == "gunship").unwrap_or(0) as u16;
+    for k in 0..3 {
+        w.spawn_unit(gunship, 1, (x0 + 58 + 2 * k) * TILE, (y0 + 14 + 3 * k) * TILE);
+    }
+    w.update_vis_all();
+    w
+}
+
 /// Scène de démonstration de la logistique (?demo=logistique) : deux alliés, deux trains sur un rail
 /// coudé, trois drones de fret, un entrepôt d'équipe, et quelques bâtiments en difficulté (icônes).
 pub fn logistics_demo() -> World {

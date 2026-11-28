@@ -18,6 +18,7 @@ import { SOUCHE_SWARM_MODELS } from "./souche-essaim.ts";
 import { TRANSH_UNIT_MODELS } from "./transhumants.ts";
 import { PALIERS_AIR } from "./paliers-air.ts";
 import { PALIERS_TERRE_MER } from "./paliers-terre-mer.ts";
+import { TRAINS_BLINDES } from "./trains-blindes.ts";
 
 /**
  * Place une pièce le long d'un axe incliné (canon, rampe) : `base` = origine de l'axe, `elev` = angle
@@ -1816,6 +1817,8 @@ export const UNIT_MODELS: Record<string, Model> = {
   // variantes des paliers supérieurs (voir paliers-terre-mer.ts et paliers-air.ts)
   ...PALIERS_TERRE_MER,
   ...PALIERS_AIR,
+  // train blindé (voir trains-blindes.ts)
+  ...TRAINS_BLINDES,
   // faune : le mordeur en trois stades (voir faune.ts)
   ...BEAST_MODELS,
   ...ANCIENT_UNIT_MODELS,

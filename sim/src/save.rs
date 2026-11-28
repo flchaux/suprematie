@@ -34,7 +34,8 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 /// - 14 : Souche : l'eau (objet 31, réserve des réseaux, eau tirée des nappes par les puits `World::drawn`) ; les
 ///   tableaux d'objets ont une case de plus (`data::items_in`), les stocks des sauvegardes plus anciennes sont élargis
 ///   à la lecture (`widen_items`).
-pub const VERSION: u32 = 14;
+/// - 15 : trains blindés des Industriels (voitures d'un train, `Carrier::cars`).
+pub const VERSION: u32 = 15;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])

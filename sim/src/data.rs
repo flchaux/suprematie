@@ -411,7 +411,7 @@ macro_rules! w {
     };
 }
 
-pub const WEAPONS: [WeaponDef; 124] = [
+pub const WEAPONS: [WeaponDef; 127] = [
     w!(90, 22, 20, Bullet, 40, 0, M_SURF),                              // 0 canon du commandant
     w!(220, 26, 20, Plasma, 40, 256, M_SURF),                           // 1 canon renforcé
     w!(14, 14, 20, Blaster, 35, 0, M_SURF),                             // 2 robot de ligne
@@ -546,6 +546,10 @@ pub const WEAPONS: [WeaponDef; 124] = [
     w!(300, 6, 90, Torpedo, 12, 0, M_NAVAL | M_SUB),                    // 121 bombardier torpilleur : torpille larguée
     w!(380, 26, 70, Torpedo, 14, 0, M_NAVAL | M_SUB),                   // 122 sous-marin chasseur : torpilles lourdes
     w!(45, 40, 10, Missile, 30, 0, M_AIR, salvo: 2),                    // 123 croiseur antiaérien : missiles surface-air
+    // trains blindés des Industriels (voir trains.rs)
+    w!(24, 16, 8, Bullet, 45, 0, M_SURF),                               // 124 locomotive blindée : mitrailleuse de défense rapprochée
+    w!(34, 30, 8, Bullet, 55, 256, M_AIR, salvo: 2),                    // 125 wagon antiaérien : flak jumelée
+    w!(240, 42, 80, Shell, 15, 448, M_SURF, min_range: 7),              // 126 wagon canon : obusier de 155 sur affût tournant
 ];
 /// Armes des améliorations des Transhumants (indices dans WEAPONS).
 pub const W_SIEGE: u8 = 85;
@@ -614,7 +618,7 @@ pub const T_CMD_CANNON: u8 = 34;
 pub const T_CMD_TELEPORT: u8 = 35;
 pub const T_LOGISTICS3: u8 = 31;
 
-pub const TECHS: [TechDef; 97] = [
+pub const TECHS: [TechDef; 98] = [
     t!("none", "Base", 0, 0, 0, [], ""),
     t!("automation", "Automatisation", 1, 10, 5, [], "Bras long, rail et gare, répartiteur ; améliorations : extracteur, générateur et dépôt"),
     t!("land_prod", "Production terrestre", 1, 15, 5, [], "Usine terrestre, drone ingénieur, robot de ligne, moto-glisseur, char léger"),
@@ -717,6 +721,7 @@ pub const TECHS: [TechDef; 97] = [
     t!("t_relief", "Arche de relève", 2, 20, 8, [60], "Atelier : une nouvelle Arche, trois au plus ; le peuple ne tombe qu'avec la dernière", race: RACE_TRANSH),
     // ----- Industriels, suite -----
     t!("heavy_aa", "Défense antiaérienne lourde", 4, 40, 12, [12], "Flak mobile"),
+    t!("armored_trains", "Trains blindés", 3, 30, 10, [4, 6], "Gare : train blindé (locomotive blindée), wagon antiaérien, wagon canon"),
 ];
 /// Recherches qui débloquent des améliorations des Transhumants (indices dans TECHS).
 pub const T_T_ARMORY: u8 = 80;
@@ -774,6 +779,8 @@ pub const MUTATIONS: [u8; 10] = [T_S_SCALES, T_S_QUICK_SAP, T_S_ACID, T_S_FERTIL
 pub const T_ELECTRONIC_WARFARE: u8 = 46;
 pub const T_HEAVY_NAVY: u8 = 47;
 pub const T_HEAVY_AA: u8 = 96;
+/// Trains blindés : locomotive blindée et wagons armés, achetés à une gare (voir trains.rs).
+pub const T_ARMORED_TRAINS: u8 = 97;
 /// Sous-marin chasseur : sonar de 30 cases, comme les grands navires (voir combat::update_visibility).
 pub const U_HUNTER_SUB: u16 = 101;
 /// Chrysalides de la Souche (voir metamorphose.rs).
@@ -1299,12 +1306,16 @@ pub const U_MASTIFF: u16 = 93;
 pub const U_SHEPHERD: u16 = 94;
 /// chariot bouclier des Transhumants (voir bouclier.rs)
 pub const U_SHIELD_CART: u16 = 95;
+/// Industriels : train blindé (voir trains.rs).
+pub const U_ARMORED_LOCO: u16 = 105;
+pub const U_FLAK_WAGON: u16 = 106;
+pub const U_GUN_WAGON: u16 = 107;
 /// rayon (cases) de la bulle du brouilleur : les unités alliées dedans n'apparaissent pas au radar ennemi
 pub const JAM_RADIUS: i32 = 12;
 /// intercepteurs embarqués au plus par porte-avions
 pub const CARRIER_WING: u16 = 6;
 
-pub const UNITS: [UnitDef; 105] = [
+pub const UNITS: [UnitDef; 108] = [
     UnitDef { key: "commander", name: "Robot de commandement", hp: 12000, speed: 22, radius: 180, weapons: &[0], vision: 26, factory: FactoryKind::None, build_power: 20, drones: 4, supply: 30, hold: 100, tier: 0, commander: true, ..UD },
     UnitDef { key: "eng1", name: "Drone ingénieur", layer: Layer::Hover, hp: 300, speed: 40, radius: 100, cost: &[(IRON_PLATE, 6), (GEAR, 2), (CIRCUIT, 2)], build: 6, tech: 2, build_power: 10, drones: 2, supply: 25, hold: 40, altitude: 160, ..UD },
     UnitDef { key: "eng3", name: "Drone ingénieur avancé", layer: Layer::Hover, hp: 700, speed: 45, radius: 110, cost: &[(STEEL, 5), (CIRCUIT, 4), (ENGINE, 2)], build: 10, tech: 10, build_power: 25, drones: 3, supply: 35, hold: 80, tier: 3, altitude: 170, ..UD },
@@ -1432,6 +1443,11 @@ pub const UNITS: [UnitDef; 105] = [
     // prix ni d'usine : un organisme le devient sur place, la grande pour un futur Béhémoth -----
     UnitDef { key: "chrysalis", name: "Chrysalide", hp: 700, speed: 0, radius: 150, vision: 4, factory: FactoryKind::None, tier: 0, bio: true, race: RACE_SOUCHE, ..UD },
     UnitDef { key: "chrysalis_l", name: "Grande chrysalide", hp: 5000, speed: 0, radius: 520, vision: 6, factory: FactoryKind::None, tier: 0, bio: true, race: RACE_SOUCHE, ..UD },
+    // ----- Industriels : trains blindés. Ni usine ni chantier : la gare les achète, ils roulent sur les rails avec le
+    // train de fret qu'ils forment (voir trains.rs) -----
+    UnitDef { key: "armored_loco", name: "Locomotive blindée", hp: 6000, speed: 60, radius: 240, weapons: &[124], vision: 22, cost: &[(STEEL, 40), (ENGINE, 10), (IRON_PLATE, 40), (GEAR, 20), (CIRCUIT, 6)], build: 0, tech: T_ARMORED_TRAINS, factory: FactoryKind::None, tier: 3, ..UD },
+    UnitDef { key: "flak_wagon", name: "Wagon antiaérien", hp: 2200, speed: 60, radius: 200, weapons: &[125], vision: 30, cost: &[(STEEL, 14), (GEAR, 8), (AMMO, 8), (CIRCUIT, 6)], build: 0, tech: T_ARMORED_TRAINS, factory: FactoryKind::None, tier: 3, ..UD },
+    UnitDef { key: "gun_wagon", name: "Wagon canon", hp: 2600, speed: 60, radius: 200, weapons: &[126], vision: 26, cost: &[(STEEL, 18), (GEAR, 10), (AMMO, 12), (ENGINE, 2)], build: 0, tech: T_ARMORED_TRAINS, factory: FactoryKind::None, tier: 3, ..UD },
 ];
 
 /// Vitesse d'une unité en sous-unités par tick.
@@ -1570,14 +1586,15 @@ pub fn data_json() -> String {
         // Souche : forme supérieure (métamorphose), son prix et sa durée (ticks)
         let morph = crate::metamorphose::target_of(i as u16);
         s.push_str(&format!(
-            "{{\"key\":{},\"name\":{},\"layer\":{},\"hp\":{},\"speed\":{},\"radius\":{},\"weapons\":[{}],\"vision\":{},\"radar\":{},\"cost\":{},\"build\":{},\"tech\":{},\"factory\":{},\"buildPower\":{},\"carry\":{},\"drones\":{},\"supply\":{},\"hold\":{},\"shieldR\":{},\"tier\":{},\"altitude\":{},\"race\":{},\"commander\":{},\"bio\":{},\"deploys\":{},\"litter\":{},\"egg\":{},\"turret\":{},\"car\":{},\"chrysalis\":{},\"evolves\":{},\"morphCost\":{},\"morphTime\":{},\"flevel\":{}}}",
+            "{{\"key\":{},\"name\":{},\"layer\":{},\"hp\":{},\"speed\":{},\"radius\":{},\"weapons\":[{}],\"vision\":{},\"radar\":{},\"cost\":{},\"build\":{},\"tech\":{},\"factory\":{},\"buildPower\":{},\"carry\":{},\"drones\":{},\"supply\":{},\"hold\":{},\"shieldR\":{},\"tier\":{},\"altitude\":{},\"race\":{},\"commander\":{},\"bio\":{},\"deploys\":{},\"litter\":{},\"egg\":{},\"turret\":{},\"car\":{},\"chrysalis\":{},\"evolves\":{},\"morphCost\":{},\"morphTime\":{},\"flevel\":{},\"rail\":{}}}",
             js(u.key), js(u.name), u.layer as u8, u.hp, u.speed, u.radius, ws.join(","), u.vision, u.radar, cost_js(u.cost), u.build, u.tech,
             u.factory as u8, u.build_power, u.carry, u.drones, u.supply, u.hold, u.shield_r, u.tier, u.altitude, u.race, u.commander, u.bio, if u.deploys == NO_KIND { -1 } else { u.deploys as i32 }, u.litter, matches!(i as u16, U_EGG_S | U_EGG_M | U_EGG_L), crate::ameliorations::is_turret(i as u16), crate::convoi::is_car(i as u16),
             crate::metamorphose::is_chrysalis(i as u16),
             morph.map_or(-1, |t| t as i32),
             cost_js(&morph.map_or(Vec::new(), |t| crate::metamorphose::cost(i as u16, t))),
             morph.map_or(0, crate::metamorphose::duration),
-            factory_level_needed(i as u16)
+            factory_level_needed(i as u16),
+            crate::trains::is_rail_car(i as u16)
         ));
     }
     let carriers: Vec<String> = CARRIERS.iter().map(|c| format!("{{\"capacity\":{},\"speed\":{},\"buffer\":{},\"cost\":{}}}", c.capacity, c.speed, c.buffer, cost_js(c.cost))).collect();

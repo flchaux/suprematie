@@ -31,7 +31,7 @@ Six paliers de recherche, chacun avec son lot. Une recherche d'un palier demande
 | --- | --- | --- | --- |
 | 1 | Données mécaniques | engrenages, plaques de cuivre | assembleurs, usine terrestre, robots de ligne, chars légers, tourelle légère |
 | 2 | Données électroniques | circuits, bras | usine aérienne, centrale à hydrocarbure, artillerie mobile, appareils légers |
-| 3 | Données militaires | munitions, acier | usine navale, marcheurs d'assaut, chars glisseurs, canonnières, bombardiers |
+| 3 | Données militaires | munitions, acier | usine navale, marcheurs d'assaut, chars glisseurs, canonnières, bombardiers, trains blindés |
 | 4 | Données avancées | processeurs, composites | boucliers, canons à ions, marcheurs de siège, plateforme de transfert, raffinage du cristal |
 | 5 | Données cristallines | cristal raffiné, processeurs | robots de choc et char lourd, porte de transit, bouclier de zone, missile stratégique, réacteur à cristal |
 | 6 | Données orbitales | cellules d'énergie, composites, processeurs | portique expérimental et unités expérimentales, canon orbital |
@@ -40,7 +40,7 @@ Les quantités, les coûts et les durées de recherche sont fixés pendant l'éq
 
 ## Unités
 
-La faction compte 58 unités, inspirées de Supreme Commander, Star Wars et Stargate. Les noms sont provisoires.
+La faction compte 61 unités, inspirées de Supreme Commander, Star Wars et Stargate. Les noms sont provisoires.
 
 ### Paliers des unités
 
@@ -65,8 +65,9 @@ Comme dans Supreme Commander, un rôle a une version par palier : la variante d'
 | Sous-marin | | sous-marin (3) | **sous-marin chasseur** (5) | |
 | Antiaérien naval | | **croiseur antiaérien** (4) | croiseur lance-missiles (5) | |
 | Porte-avions | | | porte-avions (5) | |
+| Train blindé (gare, sur les rails) | | locomotive blindée (3), wagon antiaérien (3), wagon canon (3) | | |
 
-En gras : les sept variantes ajoutées pour compléter les échelles. Recherches : le char lourd vient avec Assaut lourd (ex-Robots de choc), la flak mobile avec Défense antiaérienne lourde (palier 4, après Assaut), l'avion espion et la canonnière lourde avec Aviation stratégique (ex-Bombardier stratégique), le bombardier torpilleur avec Aviation lourde, le croiseur antiaérien avec Escorte navale (ex-Destroyer), le sous-marin chasseur avec Marine lourde.
+En gras : les sept variantes ajoutées pour compléter les échelles. Recherches : le char lourd vient avec Assaut lourd (ex-Robots de choc), la flak mobile avec Défense antiaérienne lourde (palier 4, après Assaut), l'avion espion et la canonnière lourde avec Aviation stratégique (ex-Bombardier stratégique), le bombardier torpilleur avec Aviation lourde, le croiseur antiaérien avec Escorte navale (ex-Destroyer), le sous-marin chasseur avec Marine lourde. Le train blindé vient avec Trains blindés (palier 3, après Électronique et Artillerie mobile) ; ses voitures ne sortent d'aucune usine : une gare les achète (voir « Trains blindés » dans [logistique.md](logistique.md)).
 
 ### Niveaux d'usine
 
@@ -114,6 +115,14 @@ Comme dans Supreme Commander, une usine d'unités des Industriels (terrestre, a�
 | Char lourd | Char très blindé à canon lourd, variante du char léger au palier 5 | 5 | Supreme Commander (chars de siège) |
 | Flak mobile | Flak lourde à éclats contre les avions, variante de la défense antiaérienne mobile | 4 | Supreme Commander (flak mobile) |
 
+### Rail (achetées à une gare, voir « Trains blindés » dans [logistique.md](logistique.md))
+
+| Unité | Rôle | Palier | Inspiration |
+| --- | --- | --- | --- |
+| Locomotive blindée | Tête du train blindé, très résistante, mitrailleuse contre le sol ; détruite, le train est perdu | 3 | Trains blindés historiques |
+| Wagon antiaérien | Flak jumelée contre les avions, en roulant comme à l'arrêt | 3 | Trains blindés (wagons de DCA) |
+| Wagon canon | Obusier à longue portée contre le sol, par-dessus les murs ; ne tire pas de près | 3 | Canons sur rail |
+
 ### Air
 
 | Unité | Rôle | Palier | Inspiration |
@@ -156,7 +165,7 @@ Comme dans Supreme Commander, une usine d'unités des Industriels (terrestre, a�
 
 Les armes se rangent en trois familles, qui se distinguent à l'écran :
 
-- **Cinétiques** (balles, obus) : projectiles métalliques avec un traceur discret (commandant, chars, défense antiaérienne, navires, tourelles légères, Char Blatte).
+- **Cinétiques** (balles, obus) : projectiles métalliques avec un traceur discret (commandant, chars, défense antiaérienne, navires, tourelles légères, trains blindés, Char Blatte).
 - **Énergie** : traits lumineux (plasma, ions, traits rouges des unités inspirées de Star Wars, batteries du cuirassé stellaire).
 - **Rayons prolongés** : un rayon qui dure plusieurs secondes, suit sa cible et la touche à chaque tick (laser de l'araignée et du colosse, souffle de feu du Gros Chinois). Il s'éteint si la source est détruite ou paralysée, ou si la cible meurt ou sort de portée.
 

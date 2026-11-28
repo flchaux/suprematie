@@ -33,6 +33,7 @@ pub mod ser;
 pub mod soil;
 pub mod souche;
 pub mod transfert;
+pub mod trains;
 pub mod transhumants;
 pub mod troupeau;
 pub mod twins;
@@ -437,6 +438,15 @@ pub extern "C" fn logistics_demo() -> u32 {
     h
 }
 
+/// Scène de démonstration des trains blindés (remplace le monde courant).
+#[no_mangle]
+pub extern "C" fn trains_demo() -> u32 {
+    let w = stress::trains_demo();
+    let h = w.hash();
+    WORLD.with(|x| *x.borrow_mut() = Some(w));
+    h
+}
+
 /// Galerie des projectiles (remplace le monde courant).
 #[no_mangle]
 pub extern "C" fn projectiles_demo() -> u32 {
@@ -590,6 +600,8 @@ pub extern "C" fn game_winner() -> i32 {
 mod tests;
 #[cfg(test)]
 mod logistics_tests;
+#[cfg(test)]
+mod trains_tests;
 #[cfg(test)]
 mod features_tests;
 #[cfg(test)]

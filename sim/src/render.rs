@@ -449,6 +449,10 @@ pub fn render(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32, player
         if !c.alive || c.x / TILE < mx0 || c.x / TILE > mx1 || c.y / TILE < my0 || c.y / TILE > my1 {
             continue;
         }
+        // train blindé : ses voitures sont des unités, dessinées comme telles
+        if crate::trains::armored(c) {
+            continue;
+        }
         // robots posés dans leur base : invisibles
         if c.kind == 2 && c.state & 1 == 0 {
             continue;
@@ -576,7 +580,9 @@ pub fn info_building(w: &World, r: u32) -> String {
     let me = w.building_ref(b);
     let carriers = js_list(w.carriers.iter().filter(|c| c.alive && c.kind != crate::drones::DRONE && (c.a == me || c.b == me)).map(|c| {
         let other = if c.a == me { c.b } else { c.a };
-        format!("{{\"kind\":{},\"owner\":{},\"state\":{},\"load\":{},\"out\":{},\"other\":{}}}", c.kind, c.owner, c.state, c.load, (c.a == me) as i32, other as i32)
+        // train blindé : wagons en état (locomotive comprise) sur le nombre de voitures
+        let cars = c.cars.iter().filter(|&&(_, id)| w.unit(id).is_some()).count();
+        format!("{{\"kind\":{},\"owner\":{},\"state\":{},\"load\":{},\"out\":{},\"other\":{},\"cars\":{},\"carsMax\":{}}}", c.kind, c.owner, c.state, c.load, (c.a == me) as i32, other as i32, cars, c.cars.len())
     }));
     let stash = if bb.stash.is_empty() { "[]".to_string() } else { js_list(bb.stash.iter()) };
     // bras : part réglée, part effective (millièmes) et nombre de bras sur la même source

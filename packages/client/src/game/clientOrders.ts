@@ -668,6 +668,14 @@ export async function modeClick(c: GameClient, x: number, y: number, queue: bool
     case "link":
       if (ui.selBuilding) c.cmd(Ord.special(ui.selBuilding.ref, gx, gy, tb ? tb.ref : 0));
       break;
+    case "armoredTrain":
+      if (!ui.selBuilding || !tb || tb.ref === ui.selBuilding.ref || c.data.buildings[tb.kind]?.cls !== BClass.Station) {
+        pushMessage("Train blindé : cliquez la gare d'arrivée (la vôtre ou celle d'un allié)", "alert");
+        sfx.error();
+        return;
+      }
+      c.cmd(Ord.armoredTrain(ui.selBuilding.ref, tb.ref, ui.trainAA, ui.trainGun));
+      break;
   }
   sfx.confirm();
   if (!queue) c.cancelMode();

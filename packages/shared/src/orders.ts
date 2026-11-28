@@ -83,6 +83,8 @@ export const O = {
   WATER: 72,
   /** Souche : métamorphose, l'organisme se met en cocon et mûrit en sa forme supérieure : [n, unités…] */
   METAMORPH: 75,
+  /** Industriels : une gare achète un train blindé : [réf. de la gare, réf. de la gare d'arrivée, wagons antiaériens, wagons canons] */
+  TRAIN: 73,
   RALLY: 11,
   ATTACK_GROUND: 12,
   DEPLOY: 13,
@@ -296,6 +298,11 @@ export function load(carrier: number, ids: number[]): Cmd {
 /** Navette de transports entre A (embarquement) et B (débarquement), en sous-unités. */
 export function ferry(ids: number[], ax: number, ay: number, bx: number, by: number, queue = false): Cmd {
   return [O.FERRY, queue ? 1 : 0, ax | 0, ay | 0, bx | 0, by | 0, ids.length, ...ids.map((v) => v | 0)];
+}
+/** Industriels : la gare `gare` achète un train blindé (locomotive blindée, `aa` wagons antiaériens, `gun` wagons canons ;
+ * quatre wagons au plus) qui fera la navette vers la gare `target`. */
+export function armoredTrain(gare: number, target: number, aa: number, gun: number): Cmd {
+  return [O.TRAIN, gare | 0, target | 0, aa | 0, gun | 0];
 }
 export function special(src: number, x: number, y: number, tgt: number): Cmd {
   return [O.SPECIAL, src | 0, x | 0, y | 0, tgt | 0];

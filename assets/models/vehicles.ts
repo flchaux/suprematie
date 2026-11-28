@@ -4,7 +4,7 @@
 import type { Model, Part } from "./types.ts";
 
 /** Bogie de train centré en z : longerons sombres (côté droit, mirror) et deux roues d'acier (pièces fines). */
-function bogie(z: number): Part[] {
+export function bogie(z: number): Part[] {
   return [
     { shape: "box", size: [0.08,0.12,0.56], pos: [0.36,0.15,z], color: "dark", mirror: true },
     { shape: "cylinder", sides: 6, radius: 0.12, height: 0.1, pos: [0.4,0.13,z + 0.17], rot: [0,0,90], color: "steel", mirror: true, fine: true },
