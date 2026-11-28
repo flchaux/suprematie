@@ -256,6 +256,16 @@ export function centerOnCommander(c: GameClient): void {
   }
 }
 
+/** Journal : la caméra va au lieu d'une ligne (cases), qu'un repère signale un instant. */
+export function lookAt(c: GameClient, x: number, z: number): void {
+  const sc = c.scene;
+  if (!sc || !Number.isFinite(x) || !Number.isFinite(z)) return;
+  sc.target.x = x;
+  sc.target.z = z;
+  sc.clampCamera();
+  sc.addMarker(x, z, 0xffb547);
+}
+
 export function centerOnSelection(c: GameClient): void {
   const pts = c.selectedUnits();
   if (!pts.length || !c.scene) return;

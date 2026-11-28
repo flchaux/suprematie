@@ -15,6 +15,7 @@ import { keyOf } from "./keys.svelte.ts";
 import { ADAPT_FAMILIES } from "./traits.ts";
 import type { GameClient } from "./client.ts";
 import { TILE } from "./clientConsts.ts";
+import type { JEvent } from "./journal.ts";
 
 // ---------- pings ----------
 /** Signale un point (cases) à son équipe ; dans une démo, seulement à soi. */
@@ -30,15 +31,32 @@ export function showPing(c: GameClient, slot: number, x: number, z: number): voi
   sfx.ping();
   c.alertPos = { x, z };
   if (slot !== ui.me) {
+    note(c, { kind: "ping", tick: f.tick, x, z, who: slot });
+    syncJournal(c);
     const k = keyOf("alert");
     pushMessage(`${ui.names[slot] ?? "Un allié"} signale un point${k ? ` (${k} pour y aller)` : ""}`, "info");
   }
+}
+
+// ---------- journal des événements ----------
+/** Note un événement dans le journal (voir journal.ts). */
+function note(c: GameClient, e: JEvent): void {
+  c.journal.add(e);
+}
+/** Recopie l'état du journal dans l'interface, si quelque chose a changé ; panneau ouvert : tout est lu. */
+export function syncJournal(c: GameClient): void {
+  const j = c.journal;
+  if (ui.showJournal) j.markRead();
+  if (j.version === ui.journalVersion) return;
+  ui.journalVersion = j.version;
+  ui.journalUnread = j.unread;
 }
 
 // ---------- événements de la simulation ----------
 export function handleEvents(gc: GameClient, f: Frame): void {
   const sc = gc.scene;
   if (!sc) return;
+  const tick = f.tick;
   const b = f.buf;
   const cam = sc.target;
   // proximité d'un son (0 à 1) : distance au point regardé, et hauteur de la caméra (de haut, la
@@ -102,14 +120,27 @@ export function handleEvents(gc: GameClient, f: Frame): void {
         break;
       }
       case EV.BUILT:
-        if (a === ui.me) sfx.built();
+        if (a === ui.me) {
+          sfx.built();
+          // tapis, bras, murs et poteaux : trop nombreux pour le journal
+          const bd = gc.data!.buildings[c];
+          if (bd && !JOURNAL_QUIET.has(bd.cls)) note(gc, { kind: "built", tick, x: d / TILE, z: e / TILE, sub: c });
+        }
         break;
       case EV.ATTACKED:
-        if (a === ui.me) onAttacked(gc, c / TILE, d / TILE, e === 1);
+        if (a === ui.me) {
+          note(gc, { kind: e === 1 ? "cmdAttack" : "attack", tick, x: c / TILE, z: d / TILE });
+          onAttacked(gc, c / TILE, d / TILE, e === 1);
+        }
+        break;
+      case EV.MACHINE_STALLED:
+        // fabricant à l'arrêt faute d'ingrédient depuis 30 s : journal seulement (pas de message)
+        if (a === ui.me) note(gc, { kind: "machineStalled", tick, x: c / TILE, z: d / TILE, sub: e & 0xffff, item: e >>> 16 });
         break;
       case EV.FUEL_LOW:
       case EV.FUEL_DRY:
         // générateur : moins d'une minute de combustible, puis à sec (au plus une annonce toutes les 15 s)
+        if (a === ui.me) note(gc, { kind: type === EV.FUEL_DRY ? "fuelDry" : "fuelLow", tick, x: c / TILE, z: d / TILE, sub: e });
         if (a === ui.me && performance.now() - gc.lastFuelAlert > 15000) {
           gc.lastFuelAlert = performance.now();
           const name = gc.data!.buildings[e]?.name ?? "Générateur";
@@ -123,6 +154,7 @@ export function handleEvents(gc: GameClient, f: Frame): void {
         break;
       case EV.EPPZ:
         // EPPZ capturé dans une ruine des Anciens
+        if (a === ui.me || seen(c / TILE, d / TILE)) note(gc, { kind: "eppz", tick, x: c / TILE, z: d / TILE, who: a });
         if (a === ui.me) {
           pushMessage("EPPZ capturé ! Posez un socle à EPPZ (Énergie) : 25 000 kW sans combustible", "good");
           sfx.research();
@@ -132,6 +164,7 @@ export function handleEvents(gc: GameClient, f: Frame): void {
         if (seen(c / TILE, d / TILE)) fx?.tamed(c / TILE, d / TILE, new THREE.Color(ownerColor(a, gc.frame!.players)));
         // nid de mordeurs apprivoisé par une Reine de la Souche
         if (a === ui.me) {
+          note(gc, { kind: "tamed", tick, x: c / TILE, z: d / TILE });
           pushMessage("Nid apprivoisé : il est greffé à votre essaim et fait naître des mordeurs pour vous", "good");
           sfx.research();
         } else if (seen(c / TILE, d / TILE)) pushMessage(`${ui.names[a] ?? "Un joueur"} a apprivoisé un nid de mordeurs`, "alert");
@@ -160,6 +193,7 @@ export function handleEvents(gc: GameClient, f: Frame): void {
         // Transhumants : amélioration installée
         if (a === ui.me) {
           const m = gc.data!.mods[c];
+          note(gc, { kind: "modDone", tick, x: d / TILE, z: e / TILE, sub: c });
           pushMessage(`${m?.name ?? "Amélioration"} : installation terminée (${gc.data!.units[m?.host]?.name ?? "unité"})`, "good");
           sfx.research();
           sc.addMarker(d / TILE, e / TILE, 0xffb547);
@@ -185,12 +219,14 @@ export function handleEvents(gc: GameClient, f: Frame): void {
       case EV.SHARDS:
         // nid détruit : fragments d'énergie gagnés
         if (a === ui.me) {
+          note(gc, { kind: "shards", tick, n: e });
           pushMessage(`Nid détruit : ${e} fragment${e > 1 ? "s" : ""} d'énergie récupéré${e > 1 ? "s" : ""} (surcadençage des machines, dans leur fiche)`, "info");
           sfx.confirm();
         }
         break;
       case EV.FACTORY_STARVED:
         // usine à l'arrêt faute de composants (au plus une annonce toutes les 30 s)
+        if (a === ui.me) note(gc, { kind: "factoryStalled", tick, x: c / TILE, z: d / TILE, item: e });
         if (a === ui.me && performance.now() - gc.lastStarveAlert > 30000) {
           gc.lastStarveAlert = performance.now();
           const item = gc.data!.items[e]?.name ?? "?";
@@ -200,20 +236,24 @@ export function handleEvents(gc: GameClient, f: Frame): void {
         break;
       case EV.RESEARCH:
         if (a === ui.me) {
+          note(gc, { kind: "research", tick, sub: c });
           sfx.research();
           say("recherche");
           pushMessage(`Recherche terminée : ${gc.data!.techs[c].name}`, "good");
         }
         break;
       case EV.NUKE:
+        note(gc, { kind: "nuke", tick, x: c / TILE, z: d / TILE, who: a });
         sfx.nuke();
         pushMessage(a === ui.me ? "Missile stratégique lancé" : "ALERTE : missile stratégique ennemi lancé !", "alert");
         gc.alertPos = { x: c / TILE, z: d / TILE };
         break;
       case EV.ORBITAL:
+        note(gc, { kind: "orbital", tick, who: a });
         pushMessage(a === ui.me ? "Frappe orbitale en cours" : "ALERTE : frappe orbitale !", "alert");
         break;
       case EV.ELIMINATED:
+        note(gc, { kind: "eliminated", tick, who: a });
         pushMessage(`${ui.names[a] ?? "Joueur"} est éliminé`, a === ui.me ? "alert" : "info");
         break;
       case EV.HATCH: {
@@ -248,6 +288,7 @@ export function handleEvents(gc: GameClient, f: Frame): void {
           fx?.warp(x, z);
           sfx.hatch(near(x, z), pan(x, z));
         }
+        if ((e & 0xff) === ui.me || seen(x, z)) note(gc, { kind: "behemoth", tick, x, z, who: e & 0xff });
         pushMessage((e & 0xff) === ui.me ? "Le cocon s'est ouvert : un Béhémoth est né" : "Un Béhémoth vient de naître", (e & 0xff) === ui.me ? "good" : "alert");
         gc.alertPos = { x, z };
         break;
@@ -266,6 +307,7 @@ export function handleEvents(gc: GameClient, f: Frame): void {
       case EV.SPENT:
         // organes épuisés : une annonce groupée, au plus toutes les 8 s
         if (e === ui.me) {
+          note(gc, { kind: "spent", tick, x: a / TILE, z: c / TILE, sub: d });
           gc.spent.set(d, (gc.spent.get(d) ?? 0) + 1);
           gc.alertPos = { x: a / TILE, z: c / TILE };
           if (!gc.spentTimer) {
@@ -290,6 +332,8 @@ export function handleEvents(gc: GameClient, f: Frame): void {
         break;
       case EV.UNIT_DIED: {
         const owner = e;
+        // une vessie de la Souche crève en frappant : ce n'est pas une perte
+        if (owner === ui.me && gc.data!.units[d]?.key !== "burster") note(gc, { kind: "unitLost", tick, x: a / TILE, z: c / TILE, sub: d });
         if (seen(a / TILE, c / TILE)) {
           const def = gc.data!.units[d];
           // une vessie ou un œuf de la Souche crève : la sève gicle, pas de débris
@@ -301,6 +345,7 @@ export function handleEvents(gc: GameClient, f: Frame): void {
         break;
       }
       case EV.BUILDING_DIED:
+        if (e === ui.me) note(gc, { kind: "buildingLost", tick, x: a / TILE, z: c / TILE, sub: d });
         if (seen(a / TILE, c / TILE)) {
           const def = gc.data!.buildings[d];
           if (def && def.cls !== BClass.Belt && def.cls !== BClass.Inserter) fx?.wreckage(a / TILE, c / TILE, Math.max(def.w, def.h), new THREE.Color(ownerColor(e, gc.frame?.players)), true);
@@ -340,6 +385,7 @@ export function handleEvents(gc: GameClient, f: Frame): void {
             gc.giftTimer = window.setTimeout(() => {
               for (const [key, n] of gc.gifts) {
                 const [from, to] = key.split(":").map(Number);
+                if (to === ui.me) note(gc, { kind: "gift", tick: gc.frame?.tick ?? 0, who: from, n });
                 if (to === ui.me) pushMessage(`Renforts : ${n} unité${n > 1 ? "s" : ""} reçue${n > 1 ? "s" : ""} de ${ui.names[from] ?? "un allié"}`, "good");
                 else pushMessage(`${n} unité${n > 1 ? "s" : ""} donnée${n > 1 ? "s" : ""} à ${ui.names[to] ?? "un allié"}`, "info");
               }
@@ -369,6 +415,7 @@ export function handleEvents(gc: GameClient, f: Frame): void {
   const me = f.players[ui.me];
   if (me) {
     const low = me.powerUse > me.powerProd && me.powerUse > 0;
+    if (low && !gc.powerWasLow) note(gc, { kind: "power", tick });
     if (low && !gc.powerWasLow && performance.now() - gc.lastPowerAlert > 60000) {
       gc.lastPowerAlert = performance.now();
       say("energie");
@@ -376,7 +423,11 @@ export function handleEvents(gc: GameClient, f: Frame): void {
     }
     gc.powerWasLow = low;
   }
+  syncJournal(gc);
 }
+
+/** Bâtiments trop nombreux pour que leur fin de chantier aille au journal. */
+const JOURNAL_QUIET = new Set<number>([BClass.Belt, BClass.Inserter, BClass.Router, BClass.Wall, BClass.Pylon, BClass.Rail]);
 
 /**
  * Attaque subie (événement de la simulation, au plus toutes les 2 s) : annonce vocale et message,

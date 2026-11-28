@@ -79,6 +79,7 @@ export const ACTIONS: ActionDef[] = [
   { id: "research", label: "Recherche", group: "Interface", ctx: "global" },
   { id: "stats", label: "Statistiques", group: "Interface", ctx: "global" },
   { id: "recipes", label: "Recettes débloquées", group: "Interface", ctx: "global" },
+  { id: "journal", label: "Journal des événements (clic sur une ligne : y aller)", group: "Interface", ctx: "global" },
   { id: "logisticsView", label: "Vue logistique (maintenir) : remplissage des tapis, bâtiments bloqués, affamés ou sans énergie", group: "Interface", ctx: "global", held: true, shiftFree: true },
   { id: "powerView", label: "Vue électrique (maintenir) : zones par réseau, zones mortes, liaisons, production et autonomie", group: "Interface", ctx: "global", held: true, shiftFree: true },
   { id: "help", label: "Aide", group: "Interface", ctx: "global" },
@@ -213,6 +214,8 @@ export function defaultBindings(layout: Layout): Record<string, Chord[]> {
     research: k("t"),
     stats: k("o"),
     recipes: k("y"),
+    // V est aussi la 4e unité d'une usine sélectionnée : F8 reste libre
+    journal: [...k("v"), named("F8")],
     logisticsView: k("j"),
     powerView: k("k"),
     help: [named("F1"), ...k("h")],

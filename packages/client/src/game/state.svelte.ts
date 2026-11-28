@@ -105,6 +105,10 @@ export const ui = $state({
   showHelp: false,
   /** écran des recettes débloquées */
   showRecipes: false,
+  /** journal des événements ouvert (panneau à droite) ; version du journal et lignes d'alerte non lues (voir journal.ts) */
+  showJournal: false,
+  journalVersion: 0,
+  journalUnread: 0,
   /** niveau des tapis à poser (0 : sol ; 1 et 2 : étages), choisi à la molette */
   buildFloor: 0,
   /** vue logistique affichée (touche maintenue) */

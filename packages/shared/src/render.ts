@@ -42,6 +42,8 @@ export const EV = {
   SACRIFICE: 60,
   /** Transhumants : amélioration installée : (joueur, amélioration, x, y) ; tourelle d'Arche détruite : (joueur, x, y, type d'unité) ; surcharge de l'Arche : (x, y, joueur) */
   MOD_DONE: 70, TURRET_LOST: 71, ARK_BOOST: 72, CAR_LOST: 73,
+  /** fabricant à l'arrêt faute d'un ingrédient depuis 30 s : (joueur, x, y, type du bâtiment | ingrédient << 16) */
+  MACHINE_STALLED: 90,
 } as const;
 
 export const UF = { FIRING: 1, WORKING: 2, CHARGING: 4, STUNNED: 8, DEPLOYED: 16, SHIELD: 32, IDLE: 64, CARGO: 128 } as const;

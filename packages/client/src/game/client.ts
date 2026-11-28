@@ -18,6 +18,7 @@ import { say, setVoiceEnabled } from "../audio/voice.ts";
 import { setVolume } from "../audio/sound.ts";
 import { setMusicVolume } from "../audio/music.ts";
 import { PlanTool } from "./plans.svelte.ts";
+import { Journal } from "./journal.ts";
 import type { MenuRole } from "./gameMenu.ts";
 import * as Net from "./clientNet.ts";
 import * as Sim from "./clientSim.ts";
@@ -81,6 +82,8 @@ export class GameClient {
   lastIdleEngineer = 0;
   /** Outils « Copier » / « Coller » des plans. */
   plans = new PlanTool(this);
+  /** Journal des événements de la partie (ui/Journal.svelte). */
+  journal = new Journal();
 
   // pause, vitesse, menu de partie, démo (clientNet.ts)
   replayResume = 1;
@@ -207,6 +210,8 @@ export class GameClient {
   recallBookmark(i: number): void { View.recallBookmark(this, i); }
   centerOnCommander(): void { View.centerOnCommander(this); }
   centerOnSelection(): void { View.centerOnSelection(this); }
+  lookAt(x: number, z: number): void { View.lookAt(this, x, z); }
+  syncJournal(): void { Events.syncJournal(this); }
 
   // ---------- clientEvents.ts : événements de la simulation, alertes, pings ----------
   sendPing(x: number, z: number): void { Events.sendPing(this, x, z); }

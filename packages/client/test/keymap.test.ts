@@ -99,16 +99,17 @@ describe("valeurs par défaut", () => {
     }
   });
 
-  it("aucun conflit par défaut (seule la rangée de l'usine masque une touche globale)", () => {
+  it("aucun conflit par défaut (seule la rangée de l'usine masque des touches globales)", () => {
     for (const map of [AZERTY_MAP, QWERTY_MAP, QWERTZ_MAP]) {
       const km = new Keymap(detectLayout(map));
       expect(km.conflicts().filter((c) => c.kind === "conflit")).toEqual([]);
     }
     const km = new Keymap(detectLayout(AZERTY_MAP));
     const masks = km.conflicts().filter((c) => c.kind === "masque");
-    expect(masks.map((c) => [c.a, c.b])).toEqual([["factory3", "commander"]]);
-    // le commandant garde une autre touche
+    expect(masks.map((c) => [c.a, c.b])).toEqual([["factory3", "commander"], ["factory4", "journal"]]);
+    // le commandant et le journal gardent une autre touche
     expect(km.get("commander").map((c) => c.code)).toContain("Home");
+    expect(km.get("journal").map((c) => c.code)).toContain("F8");
   });
 });
 

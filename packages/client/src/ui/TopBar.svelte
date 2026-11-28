@@ -90,6 +90,7 @@
     {/if}
     <div class="sep"></div>
     <button class="ghost icon-btn" class:on={ui.showStats} onclick={() => (ui.showStats = !ui.showStats)} title={t("Statistiques", "stats")}><Icon name="stats" /></button>
+    {#if ui.me >= 0}<button class="ghost icon-btn jbtn" class:on={ui.showJournal} onclick={() => { ui.showJournal = !ui.showJournal; client.syncJournal(); }} title={t("Journal des événements", "journal")}><Icon name="journal" />{#if ui.journalUnread && !ui.showJournal}<span class="badge num">{ui.journalUnread > 99 ? "99+" : ui.journalUnread}</span>{/if}</button>{/if}
     <button class="ghost icon-btn" class:on={ui.showRecipes} onclick={() => (ui.showRecipes = !ui.showRecipes)} title={t("Recettes débloquées", "recipes")}><Icon name="recipe" /></button>
     <button class="ghost icon-btn" class:on={ui.showHelp} onclick={() => (ui.showHelp = !ui.showHelp)} title={t("Aide", "help")}><Icon name="help" /></button>
     <button class="ghost icon-btn" class:on={ui.showGfx} onclick={() => (ui.showGfx = !ui.showGfx)} title="Réglages"><Icon name="settings" /></button>
@@ -139,6 +140,8 @@
   .clock { display: flex; align-items: center; gap: 6px; color: var(--text); font-size: 13px; }
   .clock :global(.ic) { color: var(--accent); }
   .right .icon-btn { padding: 6px 7px; }
+  .jbtn { position: relative; }
+  .jbtn .badge { position: absolute; top: -4px; right: -5px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px; background: var(--bad); color: #fff; font-size: 9.5px; line-height: 15px; text-align: center; pointer-events: none; }
   .perf { font-size: 10.5px; color: var(--dim); white-space: nowrap; padding: 4px 4px; }
   @keyframes nudge { 50% { filter: drop-shadow(0 0 8px rgba(255, 181, 71, 0.55)); } }
   @media (max-width: 1250px) {

@@ -7,6 +7,7 @@
   import { client } from "../game/client.ts";
   import { BClass, RECIPE_NONE, ADN, SEVE, SELS, EAU, PACK1, HYDROCARBON, ENERGY_CELL, RACE_TRANSH, pausableClass } from "@supreme/shared";
   import { recipeOfRace } from "../game/research.ts";
+  import { recipeSheet, type CrafterInfo } from "../game/recipeSheet.ts";
   import Item from "./Item.svelte";
   import Cost from "./Cost.svelte";
   import Upgrades from "./Upgrades.svelte";
@@ -551,23 +552,31 @@
         {/if}
         {#if info.recipe !== RECIPE_NONE && d.recipes[info.recipe] && !picking}
           {@const r = d.recipes[info.recipe]}
-          {@const fmax = (info.flowMax ?? 0) / 10}
-          {@const fnow = (info.flow ?? 0) / 10}
-          {@const pct = fmax > 0 ? Math.min(100, Math.round((fnow / fmax) * 100)) : 0}
+          {@const sh = recipeSheet(r, info as CrafterInfo)}
           {@const m = machineMults}
-          <div class="flow">
-            {#each r.inputs as [it, n], j}<span class="tip slot"><Item id={it} n={info.inv[j]} need={n} size={22} /><span class="tt">Entrée : {d.items[it].name}, {info.inv[j]} en attente (il en faut {n} par cycle)</span></span>{/each}
-            <span class="arrow">▸▸</span>
-            <span class="tip slot out"><Item id={r.output[0]} n={info.out} size={26} /><span class="tt">Sortie : {d.items[r.output[0]].name}, {info.out} prêt{info.out > 1 ? "s" : ""} à partir</span></span>
+          {@const spec = recipeSpec(r)}
+          <!-- recette en cours : ingrédients (tampon, besoin), produit ; par minute à pleine marche et sur la dernière minute -->
+          <div class="sheet">
+            <div class="srow shead dim"><span>Par fabrication <span class="num">({fmt1(spec.secs)} s)</span></span><span>Tampon</span><span title={m ? `${fmt1((1200 / r.time) * r.output[1] * ((bdef.speed ?? 100) / 100))} /min de base${m.lv ? ` × ${fmtX(m.speed)} (niveau ${m.lv})` : ""} × ${fmtX(m.clock)} (cadence)` : ""}>Pleine marche</span><span title="Dernière minute">Réel</span></div>
+            {#each sh.inputs as row}
+              <div class="srow {row.state}">
+                <span class="sname"><Item id={row.item} n={row.need} size={18} /> {d.items[row.item].name}</span>
+                <span class="num buf" title="Dans le tampon d'entrée / il en faut par fabrication"><b>{row.have}</b><span class="dim"> / {row.need}</span></span>
+                <span class="num">−{fmt1(row.maxPerMin)}<span class="dim">/min</span></span>
+                <span class="num" class:dim={row.nowPerMin === 0}>−{fmt1(row.nowPerMin)}<span class="dim">/min</span></span>
+              </div>
+              {#if row.state !== "ok"}<div class="sreason {row.state}">{row.state === "missing" ? "Il manque" : "Bientôt à court"} : {row.reason}</div>{/if}
+            {/each}
+            <div class="srow out" class:blocked={sh.product.blocked}>
+              <span class="sname"><span class="arrow">▸</span><Item id={sh.product.item} n={sh.product.perCraft} size={20} /> {d.items[sh.product.item].name}</span>
+              <span class="num buf" title="Produits en attente de départ / plafond avant arrêt"><b>{sh.product.waiting}</b><span class="dim"> / {sh.product.cap}</span></span>
+              <span class="num good">+{fmt1(sh.product.maxPerMin)}<span class="dim">/min</span></span>
+              <span class="num">+{fmt1(sh.product.nowPerMin)}<span class="dim">/min</span> <span class="pct" class:good={sh.pct >= 90} class:warn={sh.pct < 50}>{sh.pct} %</span></span>
+            </div>
+            {#if sh.product.blocked}<div class="sreason missing">Sortie bloquée : rien n'emporte {d.items[sh.product.item].name.toLowerCase()} (bras, tapis ou voisin qui l'accepte)</div>{:else if sh.product.waiting > 0}<div class="sreason dim">{sh.product.waiting} en attente de départ</div>{/if}
           </div>
-          {#if prod >= 0}<div class="prodbar" class:off={!info.working} title="Cycle en cours : {Math.floor(prod * 100)} %"><span style:width={prod * 100 + "%"}></span></div>{/if}
-          <div class="row small" title="Dernière minute, par rapport au maximum"><span class="kicker">Débit</span> <Item id={r.output[0]} size={16} /> <b class="num">{fmt1(fnow)}</b> /min sur la dernière minute · <span class="num pct" class:good={pct >= 90} class:warn={pct < 50}>{pct} %</span> <span class="dim">du max</span></div>
-          <div class="perfbar"><span style:width={pct + "%"}></span></div>
-          <div class="row small" title={m ? `${fmt1((1200 / r.time) * r.output[1] * ((bdef.speed ?? 100) / 100))} /min de base${m.lv ? ` × ${fmtX(m.speed)} (niveau ${m.lv})` : ""} × ${fmtX(m.clock)} (cadence)` : ""}><span class="kicker">Au maximum</span>
-            {#each r.inputs as [it, n]}<span class="pm"><Item id={it} size={14} />−{fmt1((fmax * n) / r.output[1])}</span>{/each}
-            <span class="arrow">▸</span>
-            <span class="pm good"><Item id={r.output[0]} size={14} />+{fmt1(fmax)}</span><span class="dim"> /min</span>
-          </div>
+          {#if prod >= 0}<div class="prodbar" class:off={!info.working} title="Fabrication en cours : {Math.floor(prod * 100)} %"><span style:width={prod * 100 + "%"}></span></div>{/if}
+          <div class="perfbar" title="Débit réel de la dernière minute, rapporté à la pleine marche"><span style:width={sh.pct + "%"}></span></div>
         {/if}
       {:else if bdef.cls === BClass.Factory && !(layer && info.build < 65536)}
         {#if brood}
@@ -1128,6 +1137,22 @@
   .hitem:hover { border-color: var(--accent); background: rgba(62, 240, 255, 0.08); }
   .hall { font-size: 11px; padding: 3px 8px; }
   .miss { display: inline-flex; align-items: center; gap: 3px; margin-right: 6px; }
+  .sheet { display: flex; flex-direction: column; gap: 1px; padding: 5px 7px; background: rgba(62, 240, 255, 0.04); border: 1px solid var(--line); font-size: 11.5px; }
+  .srow { display: grid; grid-template-columns: minmax(0, 1.6fr) 0.8fr 1fr 1.1fr; gap: 6px; align-items: center; padding: 2px 0; }
+  .srow > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .srow > span:not(:first-child) { text-align: right; }
+  .shead { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; border-bottom: 1px solid var(--line); padding-bottom: 3px; }
+  .sname { display: inline-flex; align-items: center; gap: 5px; }
+  .srow.missing .sname, .srow.missing .buf b { color: var(--bad); }
+  .srow.low .buf b { color: var(--amber); }
+  .srow.missing { background: rgba(255, 77, 94, 0.08); }
+  .srow.out { border-top: 1px solid var(--line); margin-top: 2px; padding-top: 4px; }
+  .srow.out.blocked .sname, .srow.out.blocked .buf b { color: var(--bad); }
+  .srow .pct { font-size: 10.5px; }
+  .srow > .good { color: var(--good); }
+  .sreason { font-size: 11px; padding: 0 0 3px 23px; line-height: 1.3; }
+  .sreason.missing { color: var(--bad); }
+  .sreason.low { color: var(--amber); }
   .flow { display: flex; gap: 8px; align-items: center; padding: 6px 8px; background: rgba(62, 240, 255, 0.04); border: 1px solid var(--line); }
   .arrow { color: var(--accent); letter-spacing: -2px; }
   .recipes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; max-height: 236px; overflow-y: auto; padding-right: 2px; }

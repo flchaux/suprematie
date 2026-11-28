@@ -114,6 +114,8 @@ export async function onWorker(c: GameClient, m: { type: string; [k: string]: un
         c.scene.applySettings(ui.gfx);
       }
       c.scene.setWorld(c.map, c.data);
+      c.journal.clear();
+      ui.showJournal = false;
       const st = c.map.starts[Math.max(0, ui.me)] ?? [c.map.w / 2, c.map.h / 2];
       c.scene.target.set(st[0], 0, st[1] + 4);
       c.scene.distance = 55;

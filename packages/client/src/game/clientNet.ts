@@ -141,7 +141,7 @@ function leaveGame(c: GameClient): void {
   c.frame = null;
   c.selected.clear();
   c.menuPaused = false;
-  ui.menuOpen = ui.chatOpen = ui.showResearch = ui.showStats = ui.showHelp = ui.showRecipes = ui.showGfx = false;
+  ui.menuOpen = ui.chatOpen = ui.showResearch = ui.showStats = ui.showHelp = ui.showRecipes = ui.showJournal = ui.showGfx = false;
   plans.show = false;
   kb.buildStep = "";
   if (ui.mode) c.cancelMode();

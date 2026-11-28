@@ -17,6 +17,7 @@ import type { GameClient } from "./client.ts";
 import { selectAllArmy } from "./clientSelection.ts";
 import { commandersOf } from "./clientOrders.ts";
 import { rotatableSelection } from "./clientBuildings.ts";
+import { syncJournal } from "./clientEvents.ts";
 
 export function onKey(c: GameClient, e: KeyboardEvent, down: boolean): void {
   syncModifiers(c.keys, e);
@@ -71,13 +72,13 @@ export function onKey(c: GameClient, e: KeyboardEvent, down: boolean): void {
       menuOpen: ui.menuOpen,
       buildStep: !!kb.buildStep,
       mode: !!ui.mode,
-      panel: ui.chatOpen || kb.showKeys || ui.showResearch || ui.showStats || ui.showHelp || ui.showRecipes || plans.show || ui.showGfx,
+      panel: ui.chatOpen || kb.showKeys || ui.showResearch || ui.showStats || ui.showHelp || ui.showRecipes || ui.showJournal || plans.show || ui.showGfx,
       selection: c.selected.size > 0 || !!ui.selDeposit || !!ui.selPlan,
     });
     if (act === "closeMenu") c.closeMenu();
     else if (act === "buildStep") kb.buildStep = "";
     else if (act === "mode") c.cancelMode();
-    else if (act === "panels") ui.chatOpen = kb.showKeys = ui.showResearch = ui.showStats = ui.showHelp = ui.showRecipes = plans.show = ui.showGfx = false;
+    else if (act === "panels") ui.chatOpen = kb.showKeys = ui.showResearch = ui.showStats = ui.showHelp = ui.showRecipes = ui.showJournal = plans.show = ui.showGfx = false;
     else if (act === "deselect") {
       c.selected.clear();
       ui.selDeposit = null;
@@ -225,6 +226,10 @@ export function runAction(c: GameClient, id: string, shift = false): void {
       break;
     case "recipes":
       ui.showRecipes = !ui.showRecipes;
+      break;
+    case "journal":
+      ui.showJournal = !ui.showJournal;
+      syncJournal(c);
       break;
     case "help":
       ui.showHelp = !ui.showHelp;
