@@ -45,6 +45,7 @@ export interface SimExports {
   lifts_demo(): number;
   chantiers_demo(): number;
   relais_demo(): number;
+  journal_demo(): number;
   nomades_demo(): number;
   gue_demo(): number;
   robots_demo(): number;
@@ -271,6 +272,10 @@ export class Sim {
   /** Démo des relais logistiques (voir sim/src/stress.rs, relais_demo). */
   relaisDemo(): number {
     return this.ex.relais_demo() >>> 0;
+  }
+  /** Démo du journal des événements et de la fiche des fabricants (voir sim/src/stress.rs, journal_demo). */
+  journalDemo(): number {
+    return this.ex.journal_demo() >>> 0;
   }
   benchReference(): number {
     return this.ex.bench_reference() >>> 0;

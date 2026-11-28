@@ -183,6 +183,29 @@ pub fn crafter_power(bb: &Building) -> i32 {
     (bb.def().power_use as i64 * furnace_level(bb).map_or(100, |l| l.power) as i64 / 100 * clock_power(bb) as i64 / 1000) as i32 * crate::ameliorations::module_power(bb) / 100
 }
 
+/// Fabricant à l'arrêt faute d'ingrédient depuis 30 s : alerte EV_MACHINE_STALLED pour son joueur.
+pub const CRAFTER_ALERT_DELAY: u32 = 600;
+
+/// Attente d'un fabricant qui ne peut pas lancer de fabrication (`missing` : l'ingrédient qui manque,
+/// None si c'est sa sortie qui est bloquée). `target`, inutilisé par les fabricants, garde comme pour
+/// les usines NONE hors attente, le tick du début de l'attente, puis FACTORY_ALERTED une fois l'alerte
+/// donnée (une seule par attente ; remis à NONE dès qu'une fabrication démarre).
+fn crafter_wait(w: &mut World, b: usize, missing: Option<u8>) {
+    let tick = w.tick;
+    let bb = &mut w.buildings[b];
+    match (missing, bb.target) {
+        (None, _) => bb.target = NONE,
+        (Some(_), NONE) => bb.target = tick,
+        (Some(it), t) if t != FACTORY_ALERTED && tick.wrapping_sub(t) >= CRAFTER_ALERT_DELAY => {
+            bb.target = FACTORY_ALERTED;
+            let (cx, cy) = bb.center();
+            let (owner, kind) = (bb.owner as i32, bb.kind as i32);
+            w.ev(EV_MACHINE_STALLED, owner, cx, cy, kind | (it as i32) << 16);
+        }
+        _ => {}
+    }
+}
+
 fn tick_crafter_work(w: &mut World, b: usize) {
     let r = w.buildings[b].recipe;
     if r == RECIPE_NONE {
@@ -197,11 +220,15 @@ fn tick_crafter_work(w: &mut World, b: usize) {
         let bb = &w.buildings[b];
         let has = rec.inputs.iter().enumerate().all(|(j, x)| bb.inv[j] >= x.1 as u16);
         if bb.out + on > cap || !has {
+            // ingrédient manquant (pas une sortie bloquée) : attente surveillée pour l'alerte
+            let missing = if bb.out + on > cap { None } else { rec.inputs.iter().enumerate().find(|&(j, x)| bb.inv[j] < x.1 as u16).map(|(_, x)| x.0) };
+            crafter_wait(w, b, missing);
             w.buildings[b].wake = w.tick + SLEEP;
             return;
         }
         let owner = bb.owner as usize;
         let bb = &mut w.buildings[b];
+        bb.target = NONE;
         // gabarits économes (Transhumants) : un cycle sur 5 sans ingrédients
         let free = crate::ameliorations::free_cycle(bb);
         for (j, x) in rec.inputs.iter().enumerate().filter(|_| !free) {

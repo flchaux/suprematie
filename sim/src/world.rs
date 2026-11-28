@@ -619,6 +619,8 @@ pub const EV_FUEL_DRY: i32 = 42;
 pub const EV_SHARDS: i32 = 43;
 /// EPPZ capturé dans une ruine des Anciens (a : joueur, b, c : position)
 pub const EV_EPPZ: i32 = 44;
+/// Fabricant à l'arrêt faute d'un ingrédient depuis 30 s : joueur, x, y (centre), type du bâtiment | ingrédient << 16.
+pub const EV_MACHINE_STALLED: i32 = 90;
 
 /// Débit des bâtiments : une minute découpée en tranches de 10 s.
 pub const FLOW_SLICE: u32 = 200;

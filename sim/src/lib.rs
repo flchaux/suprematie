@@ -508,6 +508,15 @@ pub extern "C" fn relais_demo() -> u32 {
     h
 }
 
+/// Démo du journal des événements et de la fiche des fabricants (voir stress::journal_demo).
+#[no_mangle]
+pub extern "C" fn journal_demo() -> u32 {
+    let w = stress::journal_demo();
+    let h = w.hash();
+    WORLD.with(|x| *x.borrow_mut() = Some(w));
+    h
+}
+
 /// Démo des ascenseurs de tapis : files qui changent de niveau (remplace le monde courant).
 #[no_mangle]
 pub extern "C" fn lifts_demo() -> u32 {
@@ -574,6 +583,8 @@ mod tests;
 mod logistics_tests;
 #[cfg(test)]
 mod features_tests;
+#[cfg(test)]
+mod journal_tests;
 #[cfg(test)]
 mod formation_tests;
 #[cfg(test)]

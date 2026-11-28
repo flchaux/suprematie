@@ -191,6 +191,114 @@ pub(crate) fn own_feed(w: &World, b: usize) -> bool {
     })
 }
 
+/// Arrivée d'un ingrédient par un bras (voir `input_feeds`).
+pub const FEED_ARM: u8 = 1;
+/// Arrivée par un tapis qui finit dans le bâtiment.
+pub const FEED_BELT: u8 = 2;
+/// Arrivée directe d'un voisin collé (extracteur, fabricant) ou du réseau de transfert des Transhumants.
+pub const FEED_NEAR: u8 = 4;
+
+/// Peut-on prendre l'objet `it` à la case (x, y) en ce moment : tapis qui en porte sur sa file, dépôt
+/// qui en a, fabricant ou extracteur qui le produit ?
+fn source_has(w: &World, x: i32, y: i32, it: u8) -> bool {
+    if !w.map.inside(x, y) {
+        return false;
+    }
+    let o = w.map.occ[w.map.idx(x, y)];
+    if o == 0 {
+        return false;
+    }
+    let cb = &w.buildings[(o - 1) as usize];
+    if !cb.alive || !cb.complete() {
+        return false;
+    }
+    match cb.def().class {
+        BClass::Belt => cb.line != NONE && w.belts.lines[cb.line as usize].items.iter().any(|&(i, _)| i == it),
+        BClass::Crafter => cb.recipe != RECIPE_NONE && RECIPES[cb.recipe as usize].output.0 == it,
+        BClass::Extractor => cb.recipe == it,
+        _ => crate::drones::has(&cb.stash, it) > 0,
+    }
+}
+
+/// Fiche d'un fabricant : pour chaque ingrédient de sa recette, d'où il peut en arriver en ce moment
+/// (`FEED_ARM` | `FEED_BELT` | `FEED_NEAR`) : un bras qui dépose dans son emprise et dont la prise en a
+/// (tapis qui en porte, dépôt qui en a, machine qui le produit), un tapis qui y finit et en porte, un
+/// voisin collé ou un membre du réseau de transfert qui le produit. 0 : rien ne l'apporte (hors jumelles).
+/// Lecture seule, pour l'interface.
+pub fn input_feeds(w: &World, b: usize) -> Vec<u8> {
+    let bb = &w.buildings[b];
+    if bb.def().class != BClass::Crafter || bb.recipe == RECIPE_NONE {
+        return Vec::new();
+    }
+    let inputs = RECIPES[bb.recipe as usize].inputs;
+    let mut out = vec![0u8; inputs.len()];
+    let (bw, bh) = bb.size();
+    let inside = |x: i32, y: i32| x >= bb.x && x < bb.x + bw && y >= bb.y && y < bb.y + bh;
+    let r = ARM_REACH_MAX;
+    for ty in bb.y - r..bb.y + bh + r {
+        for tx in bb.x - r..bb.x + bw + r {
+            if inside(tx, ty) || !w.map.inside(tx, ty) {
+                continue;
+            }
+            let o = w.map.occ[w.map.idx(tx, ty)];
+            if o == 0 {
+                continue;
+            }
+            let c = (o - 1) as usize;
+            let cb = &w.buildings[c];
+            if !cb.alive || !cb.complete() {
+                continue;
+            }
+            let face = on_face(bb.x, bb.y, bw, bh, tx, ty);
+            for (j, x) in inputs.iter().enumerate() {
+                let it = x.0;
+                out[j] |= match cb.def().class {
+                    BClass::Inserter => {
+                        let ((px, py), (dx, dy)) = arm_ends(cb);
+                        if inside(dx, dy) && source_has(w, px, py, it) {
+                            FEED_ARM
+                        } else {
+                            0
+                        }
+                    }
+                    BClass::Belt if face && cb.line != NONE => {
+                        let l = &w.belts.lines[cb.line as usize];
+                        let ends = l.out_floor == 0 && l.out_pos >= 0 && l.tiles.last() == Some(&(c as u32)) && inside(l.out_pos % w.map.w, l.out_pos / w.map.w);
+                        if ends && l.items.iter().any(|&(i, _)| i == it) {
+                            FEED_BELT
+                        } else {
+                            0
+                        }
+                    }
+                    BClass::Crafter if face && cb.owner == bb.owner && cb.recipe != RECIPE_NONE && RECIPES[cb.recipe as usize].output.0 == it => FEED_NEAR,
+                    BClass::Extractor if face && cb.owner == bb.owner && cb.recipe == it => FEED_NEAR,
+                    _ => 0,
+                };
+            }
+        }
+    }
+    // Transhumants : un fournisseur n'importe où dans le réseau de transfert
+    for &c in crate::transfert::members(w, b) {
+        let cb = &w.buildings[c as usize];
+        if c as usize == b {
+            continue;
+        }
+        for (j, x) in inputs.iter().enumerate() {
+            let it = x.0;
+            let gives = match cb.def().class {
+                BClass::Depot => crate::drones::has(&cb.stash, it) > 0,
+                BClass::Crafter => cb.recipe != RECIPE_NONE && RECIPES[cb.recipe as usize].output.0 == it,
+                BClass::Extractor => cb.recipe == it,
+                _ => false,
+            };
+            if gives {
+                out[j] |= FEED_NEAR;
+            }
+        }
+    }
+    out
+}
+
 /**
  * Ingrédients partagés avec les jumelles : pour chaque ingrédient, de la mieux pourvue vers l'autre,
  * seulement quand l'écart atteint 2 (jamais d'aller-retour : le transfert réduit l'écart).

@@ -55,7 +55,7 @@ pub fn factory_trim(w: &mut World, b: usize) {
 
 /// Usine en attente de composants depuis 10 s : alerte EV_FACTORY_STARVED pour son joueur.
 const FACTORY_ALERT_DELAY: u32 = 200;
-const FACTORY_ALERTED: u32 = NONE - 1;
+pub(super) const FACTORY_ALERTED: u32 = NONE - 1;
 
 pub(super) fn tick_factory(w: &mut World, b: usize) {
     let owner = w.buildings[b].owner as usize;

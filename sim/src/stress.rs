@@ -1380,3 +1380,83 @@ pub fn relais_demo() -> World {
     }
     w
 }
+
+/// Démonstration du journal des événements et de la fiche des fabricants (?demo=journal, joueur 0) :
+/// un assembleur de circuits sans câbles (son alerte d'arrêt part dans les premières secondes), un autre
+/// que son voisin fabricant de câbles, ralenti, ne suit pas, un assembleur d'engrenages qui tourne, une
+/// recherche presque finie, un ingénieur qui termine des chantiers et, plus loin, une escarmouche où
+/// le joueur 0 perd des unités.
+pub fn journal_demo() -> World {
+    let mut w = World::new(&[29, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
+    w.infinite_grid = true;
+    w.players[0].researched = u64::MAX;
+    w.players[1].researched = u64::MAX;
+    let (sx, sy) = w.map.starts[0];
+    let (x0, y0) = ((sx - 30).clamp(8, w.map.w - 90), (sy - 34).clamp(8, w.map.h - 40));
+    flat(&mut w, x0 - 2, y0 - 4, x0 + 70, y0 + 22);
+    let put = |w: &mut World, owner: u8, kind: u16, x: i32, y: i32, dir: u8| -> Option<usize> {
+        let b = place_building(w, owner, kind, x, y, dir)?;
+        complete_building(w, b);
+        Some(b)
+    };
+    const CIRCUIT_R: u8 = 6;
+    const CABLE_R: u8 = 5;
+    const GEAR_R: u8 = 4;
+    // assembleur de circuits : des plaques par un bras, aucun câble ; attente déjà commencée depuis 29,5 s
+    if let Some(d) = put(&mut w, 0, B_DEPOT, x0, y0, 0) {
+        crate::drones::put(&mut w.buildings[d].stash, IRON_PLATE, 300);
+    }
+    put(&mut w, 0, B_INSERTER, x0 + 2, y0, 0);
+    if let Some(a) = put(&mut w, 0, B_ASSEMBLER1, x0 + 3, y0, 0) {
+        w.buildings[a].recipe = CIRCUIT_R;
+        w.buildings[a].inv[0] = 4;
+        w.buildings[a].target = 0u32.wrapping_sub(crate::buildings::CRAFTER_ALERT_DELAY - 10);
+    }
+    // assembleur de circuits que son voisin (câbles, cadence 50 %) ne suit pas ; ses circuits vont au dépôt collé
+    if let Some(c) = put(&mut w, 0, B_ASSEMBLER1, x0, y0 + 5, 0) {
+        w.buildings[c].recipe = CABLE_R;
+        w.buildings[c].inv[0] = 600;
+        w.buildings[c].clock = 50;
+    }
+    if let Some(c) = put(&mut w, 0, B_ASSEMBLER1, x0 + 2, y0 + 5, 0) {
+        w.buildings[c].recipe = CIRCUIT_R;
+        w.buildings[c].inv[0] = 600;
+    }
+    put(&mut w, 0, B_DEPOT, x0 + 4, y0 + 5, 0);
+    // assembleur d'engrenages qui tourne à plein, produits vers le dépôt collé
+    if let Some(g) = put(&mut w, 0, B_ASSEMBLER1, x0, y0 + 10, 0) {
+        w.buildings[g].recipe = GEAR_R;
+        w.buildings[g].inv[0] = 1200;
+    }
+    put(&mut w, 0, B_DEPOT, x0 + 2, y0 + 10, 0);
+    // recherche à un cycle de la fin
+    let t = T_AUTOMATION;
+    w.players[0].researched &= !(1u64 << t);
+    w.players[0].research = t;
+    w.players[0].tech_progress[t as usize] = TECHS[t as usize].count.saturating_sub(1);
+    if let Some(l) = put(&mut w, 0, B_LAB, x0 + 8, y0, 0) {
+        w.buildings[l].inv = [20; 6];
+    }
+    // ingénieur et ses chantiers, matériaux dans le dépôt voisin
+    if let Some(d) = put(&mut w, 0, B_DEPOT, x0 + 8, y0 + 5, 0) {
+        for (it, n) in [(IRON_PLATE, 600), (COPPER_PLATE, 400)] {
+            crate::drones::put(&mut w.buildings[d].stash, it, n);
+        }
+    }
+    let id = w.spawn_unit(U_ENG1, 0, (x0 + 12) * TILE, (y0 + 8) * TILE);
+    if let Some(s) = w.unit(id) {
+        for (k, kind) in [B_GENERATOR, B_GENERATOR, B_LAB].into_iter().enumerate() {
+            w.units.cold[s].orders.push(Order::Build { kind, x: x0 + 14 + 3 * k as i32, y: y0 + 10, dir: 0, bid: 0 });
+        }
+    }
+    // escarmouche, à 50 cases : le joueur 0 y perd des unités et une tourelle
+    let kind = |k: &str| UNITS.iter().position(|u| u.key == k).unwrap() as u16;
+    for (k, key) in ["moto", "moto", "moto", "light_tank", "light_tank"].into_iter().enumerate() {
+        w.spawn_unit(kind(key), 0, (x0 + 50) * TILE, (y0 + 2 + 2 * k as i32) * TILE);
+    }
+    put(&mut w, 0, B_LIGHT_TURRET, x0 + 48, y0 + 14, 0);
+    for k in 0..6 {
+        w.spawn_unit(kind("assault_walker"), 1, (x0 + 58) * TILE, (y0 + 2 + 2 * k) * TILE);
+    }
+    w
+}
