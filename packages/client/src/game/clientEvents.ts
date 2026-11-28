@@ -127,8 +127,9 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         if (a === ui.me) {
           sfx.built();
           // tapis, bras, murs et poteaux : trop nombreux pour le journal
+          // (x, y : coin de l'emprise, en cases) ; tick 0 : bâtiments posés au départ, pas des chantiers
           const bd = gc.data!.buildings[c];
-          if (bd && !JOURNAL_QUIET.has(bd.cls)) note(gc, { kind: "built", tick, x: d / TILE, z: e / TILE, sub: c });
+          if (bd && tick > 0 && !JOURNAL_QUIET.has(bd.cls)) note(gc, { kind: "built", tick, x: d + bd.w / 2, z: e + bd.h / 2, sub: c });
         }
         break;
       case EV.ATTACKED:

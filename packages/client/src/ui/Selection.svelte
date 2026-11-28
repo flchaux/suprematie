@@ -210,6 +210,8 @@
     return { secs, energy: (info?.kwMax || bdef?.powerUse || 0) * secs, perMin: (60 / secs) * r.output[1] };
   };
   const fmt1 = (v: number) => v.toLocaleString("fr-FR", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+  /** débit signé : « +45,0 », « −30,1 », « 0,0 » (pas de signe pour rien) */
+  const signed = (v: number) => (Math.abs(v) < 0.05 ? fmt1(0) : (v > 0 ? "+" : "−") + fmt1(Math.abs(v)));
   const fmtX = (v: number) => v.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
   /** Multiplicateurs d'une machine (vitesse et énergie) : niveau, pureté du gisement, cadence. */
   const machineMults = $derived.by(() => {
@@ -561,17 +563,17 @@
             {#each sh.inputs as row}
               <div class="srow {row.state}">
                 <span class="sname"><Item id={row.item} n={row.need} size={18} /> {d.items[row.item].name}</span>
-                <span class="num buf" title="Dans le tampon d'entrée / il en faut par fabrication"><b>{row.have}</b><span class="dim"> / {row.need}</span></span>
-                <span class="num">−{fmt1(row.maxPerMin)}<span class="dim">/min</span></span>
-                <span class="num" class:dim={row.nowPerMin === 0}>−{fmt1(row.nowPerMin)}<span class="dim">/min</span></span>
+                <span class="num buf" title="Dans le tampon d'entrée / il en faut par fabrication"><b>{row.have}</b><span class="dim">{` / ${row.need}`}</span></span>
+                <span class="num">{signed(-row.maxPerMin)}<span class="dim">/min</span></span>
+                <span class="num" class:dim={row.nowPerMin === 0}>{signed(-row.nowPerMin)}<span class="dim">/min</span></span>
               </div>
               {#if row.state !== "ok"}<div class="sreason {row.state}">{row.state === "missing" ? "Il manque" : "Bientôt à court"} : {row.reason}</div>{/if}
             {/each}
             <div class="srow out" class:blocked={sh.product.blocked}>
               <span class="sname"><span class="arrow">▸</span><Item id={sh.product.item} n={sh.product.perCraft} size={20} /> {d.items[sh.product.item].name}</span>
-              <span class="num buf" title="Produits en attente de départ / plafond avant arrêt"><b>{sh.product.waiting}</b><span class="dim"> / {sh.product.cap}</span></span>
-              <span class="num good">+{fmt1(sh.product.maxPerMin)}<span class="dim">/min</span></span>
-              <span class="num">+{fmt1(sh.product.nowPerMin)}<span class="dim">/min</span> <span class="pct" class:good={sh.pct >= 90} class:warn={sh.pct < 50}>{sh.pct} %</span></span>
+              <span class="num buf" title="Produits en attente de départ / plafond avant arrêt"><b>{sh.product.waiting}</b><span class="dim">{` / ${sh.product.cap}`}</span></span>
+              <span class="num good">{signed(sh.product.maxPerMin)}<span class="dim">/min</span></span>
+              <span class="num">{signed(sh.product.nowPerMin)}<span class="dim">/min</span> <span class="pct" class:good={sh.pct >= 90} class:warn={sh.pct < 50}>{sh.pct} %</span></span>
             </div>
             {#if sh.product.blocked}<div class="sreason missing">Sortie bloquée : rien n'emporte {d.items[sh.product.item].name.toLowerCase()} (bras, tapis ou voisin qui l'accepte)</div>{:else if sh.product.waiting > 0}<div class="sreason dim">{sh.product.waiting} en attente de départ</div>{/if}
           </div>
