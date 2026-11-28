@@ -19,13 +19,15 @@ const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
 await page.goto(`${base}/?k=testkey&demo=trains&webgl`);
+// la démo tourne dès que le Worker est prêt : on la fige au plus tôt, avant que le combat soit fini
+await page.waitForFunction(() => typeof window.__game?.client?.stopReplayAt === "function", null, { timeout: 150000 });
+await page.evaluate(() => window.__game.client.stopReplayAt(150));
 await page.waitForFunction(() => window.__game?.client.frame?.nBuildings > 0, null, { timeout: 150000 });
 await page.mouse.move(640, 300);
 const stopAt = async (tick) => {
   await page.evaluate((t) => window.__game.client.stopReplayAt(t), tick);
   await page.waitForFunction((t) => window.__game.client.frame.tick >= t, tick, { timeout: 240000 });
 };
-await stopAt(20);
 // au tick 150 (Node), la locomotive est dans la descente après le coude, les wagons dans le virage ; obus et flak en l'air
 await stopAt(150);
 const cars = await page.evaluate(() => {
@@ -40,7 +42,7 @@ const cars = await page.evaluate(() => {
   return { out, proj: f.nProj };
 });
 check(cars.out.length === 5, "cinq voitures dessinées", JSON.stringify(cars.out.map((c) => c.k)));
-check(cars.proj > 0, "des projectiles en vol", String(cars.proj));
+check(cars.proj > 0, "des projectiles en vol", `${cars.proj} au tick ${await page.evaluate(() => window.__game.client.frame.tick)}`);
 const loco = cars.out.find((c) => c.k === "armored_loco");
 await page.evaluate(([x, z]) => {
   const sc = window.__game.client.scene;
@@ -53,7 +55,23 @@ await page.evaluate(() => new Promise((r) => { let n = 0; const f = () => (++n >
 await page.waitForTimeout(3000);
 await page.screenshot({ path: `${outDir}/trains-combat.png`, timeout: 240000 });
 console.log(`capture : ${outDir}/trains-combat.png`);
-// fiche de la gare de départ : composition et bouton du train blindé
+// fiche de la gare de départ : composition et bouton du train blindé. La trame ne porte que les bâtiments en vue :
+// caméra sur la gare de départ (trains_demo : en (x0, y0), la locomotive est en x0 + 40,5 au tick 150, sur la
+// descente ; la ligne du haut est en y = 331,5)
+await page.evaluate(([x, z]) => {
+  const sc = window.__game.client.scene;
+  sc.target.set(x, 0, z);
+  sc.distance = 30;
+  sc.updateCamera();
+}, [loco.x - 39.5, 331]);
+await page.evaluate(() => new Promise((r) => { let n = 0; const f = () => (++n >= 6 ? r() : requestAnimationFrame(f)); f(); }));
+await page.waitForFunction(() => {
+  const { client, ui } = window.__game;
+  const k = ui.data.buildings.findIndex((d) => d.key === "station");
+  const f = client.frame;
+  for (let i = 0, o = f.buildingOff; i < f.nBuildings; i++, o += 8) if ((f.buf[o + 1] & 0xff) === k) return true;
+  return false;
+}, null, { timeout: 240000 }).catch(() => {});
 await page.evaluate(() => {
   const { client, ui } = window.__game;
   const k = ui.data.buildings.findIndex((d) => d.key === "station");
