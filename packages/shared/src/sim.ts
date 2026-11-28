@@ -46,6 +46,7 @@ export interface SimExports {
   chantiers_demo(): number;
   relais_demo(): number;
   journal_demo(): number;
+  tick_events(): number;
   nomades_demo(): number;
   gue_demo(): number;
   robots_demo(): number;
@@ -125,6 +126,10 @@ export class Sim {
     return this.outI32(this.ex.unit_orders(this.writeBytes(b)));
   }
   /** Constructions prévues d'un joueur : type, x, y, direction. */
+  /** Événements du dernier tick (5 mots chacun, comme dans le tampon de rendu). */
+  tickEvents(): Int32Array {
+    return this.outI32(this.ex.tick_events());
+  }
   /** File de recherche d'un joueur (technologies dans l'ordre). */
   researchQueue(player: number): Int32Array {
     return this.outI32(this.ex.research_queue(player));

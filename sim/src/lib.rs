@@ -153,6 +153,14 @@ pub extern "C" fn unit_orders(n_bytes: u32) -> *const u8 {
     set_out_i32(&v)
 }
 
+/// Événements du dernier tick (5 mots chacun, comme dans le tampon de rendu) : le Worker les garde quand il
+/// enchaîne plusieurs ticks avant d'envoyer une image, pour qu'aucun ne se perde (journal, sons, effets).
+#[no_mangle]
+pub extern "C" fn tick_events() -> *const u8 {
+    let v = with_world(|w| w.events.clone(), Vec::new());
+    set_out_i32(&v)
+}
+
 /// File de recherche d'un joueur (technologies dans l'ordre).
 #[no_mangle]
 pub extern "C" fn research_queue(player: i32) -> *const u8 {

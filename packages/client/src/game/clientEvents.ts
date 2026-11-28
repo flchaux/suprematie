@@ -53,7 +53,7 @@ export function syncJournal(c: GameClient): void {
 }
 
 // ---------- événements de la simulation ----------
-export function handleEvents(gc: GameClient, f: Frame): void {
+export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null): void {
   const sc = gc.scene;
   if (!sc) return;
   const tick = f.tick;
@@ -84,8 +84,12 @@ export function handleEvents(gc: GameClient, f: Frame): void {
     return (vis[cz * vw + cx] & 1) !== 0;
   };
   const fx = sc.entities?.effects; // absent en mode sans rendu
-  for (let i = 0, o = f.eventOff; i < f.nEvents; i++, o += 5) {
-    const [type, a, c, d, e] = [b[o], b[o + 1], b[o + 2], b[o + 3], b[o + 4]];
+  // événements des ticks joués sans image (rattrapage, vitesse accélérée), puis ceux de l'image
+  const nExtra = extra ? (extra.length / 5) | 0 : 0;
+  for (let i = 0, o = 0, n = nExtra + f.nEvents; i < n; i++, o += 5) {
+    if (i === nExtra) o = f.eventOff;
+    const src: ArrayLike<number> = i < nExtra ? extra! : b;
+    const [type, a, c, d, e] = [src[o], src[o + 1], src[o + 2], src[o + 3], src[o + 4]];
     switch (type) {
       case EV.EXPLOSION: {
         const x = a / TILE;

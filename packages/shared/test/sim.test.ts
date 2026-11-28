@@ -208,3 +208,21 @@ describe("simulation", () => {
     for (let t = 0; t < 200; t++) expect(b.step([])).toBe(a.step([]));
   });
 });
+
+describe("événements d'un tick", () => {
+  it("tickEvents rend les événements du dernier tick, ceux que porte l'image", async () => {
+    const s = await Sim.load(wasm);
+    s.init(params);
+    s.journalDemo();
+    let total = 0;
+    for (let t = 0; t < 120; t++) {
+      s.step([]);
+      const ev = s.tickEvents();
+      const f = parseFrame(s.render(0, 0, 1024, 1024, 1, 0, false));
+      expect(ev.length).toBe(f.nEvents * 5);
+      expect(Array.from(ev)).toEqual(Array.from(f.buf.subarray(f.eventOff, f.eventOff + f.nEvents * 5)));
+      total += f.nEvents;
+    }
+    expect(total).toBeGreaterThan(0);
+  });
+});

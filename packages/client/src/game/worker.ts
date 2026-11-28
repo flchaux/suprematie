@@ -35,16 +35,29 @@ function sendStatic(): void {
   postMessage({ type: "ready", data: sim.dataJson(), mapInfo: info, heights, tick: sim.tick() }, { transfer: [heights.buffer, info.buffer] });
 }
 
+/** Événements des ticks joués depuis la dernière image, sauf le dernier (l'image porte les siens). */
+let pendingEvents: number[] = [];
+/** Ticks joués depuis la dernière image. */
+let unsent = 0;
+/** Au plus tant de mots d'événements gardés entre deux images (rattrapage d'un long retard). */
+const PENDING_MAX = 100_000;
+
 function sendFrame(withVis: boolean): void {
   if (!sim) return;
   const buf = sim.render(view.x0, view.y0, view.x1, view.y1, view.detail, view.player, withVis);
-  postMessage({ type: "frame", buf, tick: sim.tick() }, { transfer: [buf.buffer] });
+  const events = pendingEvents.length ? Int32Array.from(pendingEvents) : null;
+  pendingEvents = [];
+  unsent = 0;
+  postMessage({ type: "frame", buf, tick: sim.tick(), events }, { transfer: events ? [buf.buffer, events.buffer] : [buf.buffer] });
 }
 
 function runTick(orders: number[]): void {
   if (!sim) return;
   const t = sim.tick();
+  // plusieurs ticks avant la prochaine image : les événements du précédent partiront avec elle
+  if (unsent > 0 && pendingEvents.length < PENDING_MAX) for (const x of sim.tickEvents()) pendingEvents.push(x);
   const h = sim.step(orders);
+  unsent++;
   if (t % HASH_EVERY === 0) postMessage({ type: "ack", tick: t, hash: h });
   else if (t % 5 === 0) postMessage({ type: "ack", tick: t });
 }

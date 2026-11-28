@@ -138,7 +138,7 @@ export async function onWorker(c: GameClient, m: { type: string; [k: string]: un
       // simulation arrêtée (fin d'un replay, démo arrêtée à un tick) : la même image revient, pour suivre la
       // caméra ; ses événements ont déjà été joués, et l'interpolation ne repart pas
       const again = c.frame !== null && f.tick === c.frame.tick;
-      if (!again) handleEvents(c, f);
+      if (!again) handleEvents(c, f, m.events as Int32Array | null | undefined);
       c.frame = f;
       if (!again) c.frameTime = performance.now();
       c.lastTick = f.tick;
