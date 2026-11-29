@@ -339,16 +339,16 @@ fn the_queen_mother_feeds_her_network_three_times_more() {
     assert_eq!((essaim::q_grow(&w, 0), essaim::q_brood(&w, 0)), (200, 150));
 }
 
-/// Couvée profonde : trois portées de plus par graine-mère ; Mue rapide : métamorphoses deux fois plus courtes.
+/// Couvée profonde : deux portées de plus par graine-mère ; Mue rapide : métamorphoses deux fois plus courtes.
 #[test]
 fn deep_brood_and_quick_molt() {
     let mut w = game();
     let (h, ..) = base(&mut w, 0);
-    assert_eq!(ponte::max_litters(&w, &w.buildings[h]), 3);
+    assert_eq!(ponte::max_litters(&w, &w.buildings[h]), 2);
     w.players[0].set_tech(T_S_DEEP_BROOD);
-    assert_eq!(ponte::max_litters(&w, &w.buildings[h]), 6);
+    assert_eq!(ponte::max_litters(&w, &w.buildings[h]), 4);
     w.buildings[h].level = 2;
-    assert_eq!(ponte::max_litters(&w, &w.buildings[h]), 15);
+    assert_eq!(ponte::max_litters(&w, &w.buildings[h]), 7);
     assert_eq!(mm::duration_of(&w, 0, U_SHELL), mm::duration(U_SHELL));
     w.players[0].set_tech(T_S_QUICK_MOLT);
     assert_eq!(mm::duration_of(&w, 0, U_SHELL), mm::duration(U_SHELL) / 2);

@@ -28,7 +28,7 @@ pub const SALVAGE_LIFE: u32 = 2 * WRECK_LIFE;
 /// Délai avant qu'un atelier refasse son mécano détruit (ticks).
 pub const MECANO_DELAY: u32 = 1200;
 /// Le mécano va chercher les épaves à cette distance au plus de son atelier (cases).
-pub const MECANO_RANGE: i32 = 80;
+pub const MECANO_RANGE: i32 = 240;
 /// Épaves qu'un atelier garde au plus (déposées et tractées vers lui).
 pub const HULKS_MAX: usize = 10;
 /// Durée minimale d'une réparation (ticks).

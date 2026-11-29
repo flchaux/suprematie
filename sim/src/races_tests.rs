@@ -284,13 +284,14 @@ fn brood_pays_units_from_the_network() {
     let brood = heart;
     steps(&mut w, 6);
     let r = w.building_ref(brood) as i32;
-    let before = net_of(&w, heart).seve;
+    let before = w.players[0].consumed[SEVE as usize];
     // une entrée de file : une portée de six rongeurs, pondue en œufs qui éclosent (voir ponte_tests.rs)
     order(&mut w, 0, O_FACTORY_QUEUE, &[r, U_GNAWER as i32, 1]);
-    steps(&mut w, 700);
+    steps(&mut w, crate::ponte::incubation(U_GNAWER) + 200);
     let n = (0..w.units.alive.len()).filter(|&s| w.units.alive[s] && w.units.kind[s] == U_GNAWER && w.units.owner[s] == 0).count();
     assert_eq!(n, 6, "une portée de six rongeurs");
-    assert!(net_of(&w, heart).seve < before, "payés par le réseau");
+    // (la frondaison remplit le réseau pendant l'incubation : la sève puisée se compte dans la consommation)
+    assert!(w.players[0].consumed[SEVE as usize] >= before + 6 * 18, "payés par le réseau");
 }
 
 #[test]
@@ -1119,7 +1120,7 @@ fn a_brood_rallied_on_a_growing_heart_feeds_it() {
     w.buildings[b].rally = w.buildings[h2].center();
     let br = w.building_ref(b) as i32;
     order(&mut w, 0, O_FACTORY_QUEUE, &[br, U_GNAWER as i32, 1]);
-    steps(&mut w, 900);
+    steps(&mut w, crate::ponte::incubation(U_GNAWER) + 300);
     assert_eq!(crate::souche::heart_fed(&w.buildings[h2]), 6 * crate::souche::sacrifice_value(U_GNAWER));
     assert!(find_unit(&w, 0, U_GNAWER).is_none());
 }

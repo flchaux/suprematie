@@ -94,9 +94,9 @@ fn the_ladder_climbs_to_existing_higher_forms() {
         assert!(b.tier > a.tier, "{} ({}) -> {} ({})", a.key, a.tier, b.key, b.tier);
         assert!(!mm::is_chrysalis(to) && !crate::ponte::is_egg(to) && !b.commander);
         assert!(a.layer != Layer::Naval, "{} ne quitte pas l'eau", a.key);
-        // durée : de l'ordre de la minute ou plus (1 min 30 à 2 min 30)
+        // durée : longue (3 à 5 minutes)
         let t = mm::duration(to);
-        assert!((1800..=3000).contains(&t), "{} : {t}", b.key);
+        assert!((3600..=6000).contains(&t), "{} : {t}", b.key);
         // le prix : au moins la moitié de celui de la forme supérieure, jamais rien
         for (&(it, n), &(it2, full)) in mm::cost(from, to).iter().zip(b.cost) {
             assert_eq!(it, it2);
@@ -109,8 +109,8 @@ fn the_ladder_climbs_to_existing_higher_forms() {
     assert_eq!(mm::target_of(U_GNAWER), Some(U_SHELL));
     assert_eq!(mm::chrysalis_of(U_SHELL), U_CHRYSALIS);
     assert_eq!(mm::chrysalis_of(U_BEHEMOTH), U_CHRYSALIS_L);
-    assert_eq!(mm::duration(U_SHELL), 1800);
-    assert_eq!(mm::duration(U_BEHEMOTH), 3000);
+    assert_eq!(mm::duration(U_SHELL), 3600);
+    assert_eq!(mm::duration(U_BEHEMOTH), 6000);
     // rongeur -> carapace : 84 - 18 = 66 sève, 28 - 3 = 25 sels, 28 - 6 = 22 eau
     assert_eq!(mm::cost(U_GNAWER, U_SHELL), vec![(SEVE, 66), (SELS, 25), (EAU, 22)]);
     // dard -> frelon : même prix, donc la moitié de celui du frelon

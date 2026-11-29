@@ -22,6 +22,9 @@ export interface Persona {
   maxAttack: number;
   /** Délai minimal (ticks) avant la première attaque. */
   attackDelay: number;
+  /** Peloton amphibie : unités au moins pour attaquer (6 par défaut ; les Transhumants, dont toutes les unités sont
+   * amphibies et chères, moins). */
+  minAmphib?: number;
   /** Modules supplémentaires autorisés. */
   modules: number;
   /** Tick à partir duquel un second module peut être lancé. */

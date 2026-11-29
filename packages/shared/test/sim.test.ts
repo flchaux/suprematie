@@ -35,9 +35,9 @@ describe("données", () => {
     expect(chrys.map((u) => u.key)).toEqual(["chrysalis", "chrysalis_l"]);
     for (const u of chrys) expect([u.factory, u.litter, u.speed, u.weapons.length, u.cost.length]).toEqual([0, 0, 0, 0, 0]);
     expect(data.units.filter((u) => (u.evolves ?? -1) >= 0).map((u) => [u.key, data.units[u.evolves!].key, u.morphTime])).toEqual([
-      ["gnawer", "shell", 1800], ["spitter", "membrane", 1800], ["shell", "behemoth", 3000], ["vine", "nurse", 1800],
-      ["burster", "membrane", 1800], ["dart", "hornet", 2200], ["burrower", "shell", 1800], ["nurse", "matron", 2600], ["leviathan", "behemoth", 3000],
-      ["great_spitter", "ray", 2600], ["strangler", "matron", 2600], ["crusher", "behemoth", 3000],
+      ["gnawer", "shell", 3600], ["spitter", "membrane", 3600], ["shell", "behemoth", 6000], ["vine", "nurse", 3600],
+      ["burster", "membrane", 3600], ["dart", "hornet", 4400], ["burrower", "shell", 3600], ["nurse", "matron", 5200], ["leviathan", "behemoth", 6000],
+      ["great_spitter", "ray", 5200], ["strangler", "matron", 5200], ["crusher", "behemoth", 6000],
     ]);
     expect(data.units.find((u) => u.key === "gnawer")?.morphCost).toEqual([[27, 66], [28, 25], [31, 22]]);
     expect(data.units.filter((u) => u.litter > 0).map((u) => [u.key, u.litter])).toEqual([["sower", 3], ["gnawer", 6], ["spitter", 4], ["shell", 3], ["vine", 4], ["membrane", 3], ["burster", 5], ["dart", 4], ["burrower", 4], ["nurse", 3], ["hornet", 4], ["great_spitter", 3], ["strangler", 3], ["crusher", 3], ["ray", 3], ["matron", 3]]);

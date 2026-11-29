@@ -281,7 +281,7 @@ fn eggs_need_water() {
     let gnawers = |w: &World| (0..w.units.alive.len()).filter(|&s| w.units.alive[s] && w.units.kind[s] == U_GNAWER).count();
     assert_eq!(gnawers(&w), 0, "pas d'eau, pas d'éclosion");
     w.nets[net].eau = 500;
-    steps(&mut w, 800);
+    steps(&mut w, crate::ponte::incubation(U_GNAWER) + 200);
     assert_eq!(gnawers(&w), 6);
     let used = w.players[0].consumed[EAU as usize];
     assert_eq!(used, 6 * udef(U_GNAWER).cost.iter().find(|c| c.0 == EAU).unwrap().1 as u32);

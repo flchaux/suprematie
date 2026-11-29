@@ -186,7 +186,7 @@ fn sowers_make_leaves_eat_faster() {
     assert!(n4 * 100 >= n1 * 140, "elle mange plus vite : {n1} puis {n4}");
 }
 
-/// Une graine-mère aidée : sa sève, et ses œufs éclosent plus vite.
+/// Une graine-mère aidée : sa sève, et ses œufs éclosent plus vite (l'aide compte moitié moins pour eux).
 #[test]
 fn sowers_make_a_seed_heart_hatch_faster() {
     let hatch = |helpers: usize| {
@@ -204,7 +204,7 @@ fn sowers_make_a_seed_heart_hatch_faster() {
         let r = w.building_ref(h) as i32;
         order(&mut w, crate::orders::O_FACTORY_QUEUE, &[r, U_GNAWER as i32, 1]);
         let mut t = 0;
-        while (0..w.units.alive.len()).filter(|&s| w.units.alive[s] && w.units.kind[s] == U_GNAWER).count() < 6 && t < 2000 {
+        while (0..w.units.alive.len()).filter(|&s| w.units.alive[s] && w.units.kind[s] == U_GNAWER).count() < 6 && t < 2 * crate::ponte::incubation(U_GNAWER) {
             w.step(&[]);
             t += 1;
         }
@@ -213,8 +213,34 @@ fn sowers_make_a_seed_heart_hatch_faster() {
     let (alone, sap) = hatch(0);
     let (helped, sap2) = hatch(2);
     println!("éclosion : seule {alone} ticks ({sap} ‰ sève/tick), deux semeurs {helped} ticks ({sap2})");
-    assert!(helped * 145 < alone * 105 && helped * 145 > alone * 95, "+45 % de vitesse : {alone} puis {helped}");
+    assert!(helped * 1225 < alone * 1050 && helped * 1225 > alone * 950, "+22,5 % de vitesse : {alone} puis {helped}");
     assert!(sap2 > sap * 13 / 10, "sa sève aussi");
+}
+
+/// Semeurs, Fécondité et recherche Incubation ensemble : l'incubation ne va pas plus que deux fois plus vite.
+#[test]
+fn eggs_hatch_at_most_twice_as_fast() {
+    let mut w = game();
+    let (h, hx, hy) = base(&mut w, 20);
+    w.players[0].set_tech(T_S_FERTILITY);
+    w.players[0].set_tech(T_S_INCUBATION);
+    let ids = sowers(&mut w, 8, hx - 3, hy);
+    assist(&mut w, &ids, h);
+    steps(&mut w, 200);
+    assert_eq!(aide::count(&w, h), 8);
+    let net = w.buildings[h].net as usize;
+    let r = w.building_ref(h) as i32;
+    order(&mut w, crate::orders::O_FACTORY_QUEUE, &[r, U_GNAWER as i32, 1]);
+    let mut t = 0;
+    while (0..w.units.alive.len()).filter(|&s| w.units.alive[s] && w.units.kind[s] == U_GNAWER).count() < 6 && t < 2 * crate::ponte::incubation(U_GNAWER) {
+        w.nets[net].seve = 5000;
+        w.nets[net].sels = 5000;
+        w.nets[net].eau = 5000;
+        w.step(&[]);
+        t += 1;
+    }
+    let full = crate::ponte::incubation(U_GNAWER);
+    assert!(t * 2 >= full && t * 2 < full + 100, "deux fois plus vite au plus : {t} ticks pour {full}");
 }
 
 /// Une matrice aidée cherche plus vite.

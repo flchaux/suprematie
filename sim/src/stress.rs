@@ -659,11 +659,12 @@ pub fn ponte_demo() -> World {
     let Some(heart) = heart else { return w };
     let (hx, hy) = (w.buildings[heart].x, w.buildings[heart].y);
     // deux autres graines-mères, au sud et à l'ouest, sortie vers l'extérieur
-    let mut broods = vec![(heart, vec![U_GNAWER, U_MEMBRANE])];
-    for (dx, dy, dir, kind) in [(0, 9, 1u8, U_SPITTER), (-9, 0, 2, U_SHELL)] {
+    // (la graine-mère attaquée pond des rongeurs, les autres sont à l'abri)
+    let mut broods = vec![(heart, vec![U_GNAWER])];
+    for (dx, dy, dir, kinds) in [(0, 9, 1u8, vec![U_SPITTER, U_MEMBRANE]), (-9, 0, 2, vec![U_SHELL])] {
         if let Some(b) = place_building(&mut w, 0, B_SEED_HEART, hx + dx, hy + dy, dir) {
             complete_building(&mut w, b);
-            broods.push((b, vec![kind]));
+            broods.push((b, kinds));
         }
     }
     // les réseaux se forment, puis reçoivent une réserve sans fond
@@ -688,9 +689,9 @@ pub fn ponte_demo() -> World {
         let (rx, ry) = w.buildings[b].rally;
         w.buildings[b].rally = (cx + (rx - cx) * 3, cy + (ry - cy) * 3);
     }
-    // quatre chars adverses viennent de l'est : ils tirent sur la première portée de rongeurs
+    // un char adverse vient de l'est : il tire sur la première portée de rongeurs
     let (cx, cy) = w.buildings[heart].center();
-    for k in 0..4 {
+    for k in 0..1 {
         let id = w.spawn_unit(U_LIGHT_TANK, 1, cx + 44 * TILE, cy + (k - 2) * 2 * TILE);
         if let Some(s) = w.unit(id) {
             let (tx, ty) = (cx + 9 * TILE, cy);

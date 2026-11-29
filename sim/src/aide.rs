@@ -6,7 +6,7 @@
 //! 14,2 %, 12,5 %…), HELPERS_MAX semeurs au plus (+148 % à douze). Ce qui est accéléré :
 //! - frondaison, racine : l'herbe mangée (vitesse et sève) ;
 //! - racine saline : les sels ; puits : l'eau ;
-//! - graine-mère (et couveuse d'une ancienne partie) : sa sève, et l'incubation de ses œufs ;
+//! - graine-mère (et couveuse d'une ancienne partie) : sa sève, et l'incubation de ses œufs (moitié moins) ;
 //! - matrice : la recherche ; frayère : la fabrication.
 //!
 //! Les semeurs sont comptés à la demande dans la grille des unités (refaite au début de chaque tick), une fois par

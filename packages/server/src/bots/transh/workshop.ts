@@ -143,11 +143,18 @@ export function workshopThink(ai: TranshAI, out: Cmd[]): void {
   }
 }
 
-/** Peut-on payer ce type ? Une unité de combat laisse aussi de quoi payer l'amélioration attendue (upgrades.ts). */
+/** Armée plus petite que la première attaque de la personnalité, à une unité près : ses unités passent avant les
+ * améliorations. */
+function armyShort(ai: TranshAI): boolean {
+  return armyCount(ai) < ai.tp.firstAttack - 1;
+}
+
+/** Peut-on payer ce type ? Une unité de combat laisse aussi de quoi payer l'amélioration attendue (upgrades.ts), sauf
+ * tant que l'armée est trop petite. */
 function payable(ai: TranshAI, key: string): boolean {
   const cost = costOf(ai, key);
   const save = ai.modSave;
-  if (!save || ai.ctx.data.units[ai.ids.u[key]].deploys >= 0) return ai.affords(cost);
+  if (!save || ai.ctx.data.units[ai.ids.u[key]].deploys >= 0 || armyShort(ai)) return ai.affords(cost);
   const sum = new Map<number, number>();
   for (const [it, n] of [...cost, ...save.cost]) sum.set(it, (sum.get(it) ?? 0) + n);
   return ai.affords([...sum]);
@@ -185,7 +192,7 @@ function choose(ai: TranshAI, idle: boolean): string | null {
   if (!big || ai.tick - ai.saving.since > 400) for (const alt of order) if (alt !== first && payable(ai, alt)) return alt;
   // rien de payable : l'atelier met quand même la première en file, sans quoi les fabricants prendraient tout
   // (la soute garde à l'atelier ce qui manque à la prochaine unité de sa file)
-  return idle && !(ai.modSave && ai.ctx.data.units[ai.ids.u[first]].deploys < 0) ? first : null;
+  return idle && !(ai.modSave && ai.ctx.data.units[ai.ids.u[first]].deploys < 0 && !armyShort(ai)) ? first : null;
 }
 
 /** Gabarits d'équipement : enregistrés dès que la recherche les permet, actifs quand les relevés suffisent. */

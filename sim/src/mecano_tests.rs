@@ -206,20 +206,20 @@ fn a_repair_costs_half_the_unit_and_gives_back_its_experience_and_upgrades() {
     let id = stored_rider(&mut w, b, 3, rider_mods());
     let r = w.building_ref(b) as i32;
     order(&mut w, 0, O_HULK, &[r, id as i32, 0]);
-    // la réserve de l'atelier attend la moitié du coût (7 acier, 5 engrenages, 4 circuits : 4, 3, 2)
-    assert_eq!(repair_cost(U_RIDER), vec![(STEEL, 4), (GEAR, 3), (CIRCUIT, 2)]);
+    // la réserve de l'atelier attend la moitié du coût (14 acier, 10 engrenages, 8 circuits : 7, 5, 4)
+    assert_eq!(repair_cost(U_RIDER), vec![(STEEL, 7), (GEAR, 5), (CIRCUIT, 4)]);
     assert_eq!(w.buildings[b].fix, U_RIDER + 1);
-    assert!(factory_room(&w.buildings[b], STEEL) >= 4, "la réserve demande l'acier de la réparation");
+    assert!(factory_room(&w.buildings[b], STEEL) >= 7, "la réserve demande l'acier de la réparation");
     for it in [STEEL, GEAR, CIRCUIT] {
         crate::buildings::factory_put(&mut w.buildings[b], it, 10);
     }
     until_repairing(&mut w, id);
-    assert_eq!([STEEL, GEAR, CIRCUIT].map(|it| factory_has(&w.buildings[b], it)), [6, 7, 8], "moitié du coût payée");
+    assert_eq!([STEEL, GEAR, CIRCUIT].map(|it| factory_has(&w.buildings[b], it)), [3, 5, 6], "moitié du coût payée");
     assert_eq!(w.hulks[0].state, H_REPAIRING);
     let riders = |w: &World| (0..w.units.alive.len()).filter(|&s| w.units.alive[s] && w.units.kind[s] == U_RIDER).collect::<Vec<_>>();
-    // moitié du temps de fabrication (12 s : 6 s)
-    assert_eq!(repair_ticks(U_RIDER), 120);
-    steps(&mut w, 110);
+    // moitié du temps de fabrication (18 s : 9 s)
+    assert_eq!(repair_ticks(U_RIDER), 180);
+    steps(&mut w, 170);
     assert!(riders(&w).is_empty(), "pas encore");
     steps(&mut w, 15);
     let s = riders(&w);
@@ -280,7 +280,7 @@ fn a_hulk_can_be_cancelled_or_scrapped() {
     let r = w.building_ref(b) as i32;
     order(&mut w, 0, O_HULK, &[r, id as i32, 0]);
     for it in [STEEL, GEAR, CIRCUIT] {
-        crate::buildings::factory_put(&mut w.buildings[b], it, 4);
+        crate::buildings::factory_put(&mut w.buildings[b], it, 7);
     }
     until_repairing(&mut w, id);
     // annuler : la réparation payée revient à la réserve (ce qui dépasse sa limite, à la réserve la plus proche)
@@ -350,9 +350,28 @@ fn a_destroyed_mecano_drops_its_wreck_and_comes_back() {
 }
 
 #[test]
+fn the_mecano_fetches_wrecks_far_from_its_workshop() {
+    let (mut w, b) = shop_game();
+    // une bande de terrain plat jusqu'à 160 cases à l'est de l'atelier (250, 250)
+    for y in 240..262 {
+        for x in 330..420 {
+            let i = w.map.idx(x, y);
+            w.map.height[i] = 150;
+            w.map.cliff[i] = 0;
+            w.map.deposit[i] = 0;
+            w.map.update_pass(x, y);
+        }
+    }
+    assert!(MECANO_RANGE >= 200, "portée : {MECANO_RANGE} cases");
+    kill_at(&mut w, 0, U_RIDER, 400, 251, 1, 0);
+    until_stored(&mut w, b, 1, 8000);
+}
+
+#[test]
 fn enemies_may_recycle_a_salvage_wreck_but_allies_may_not() {
     let (mut w, _) = shop_game();
-    kill_at(&mut w, 0, U_RIDER, 200, 320, 0, 0);
+    // hors de portée du mécano (MECANO_RANGE cases de l'atelier), pour qu'il reste au sol
+    kill_at(&mut w, 0, U_RIDER, 495, 495, 0, 0);
     let k = salvage(&w)[0];
     assert!(salvage_ok(&w, k, 2), "un ennemi la recycle");
     assert!(!salvage_ok(&w, k, 1), "un allié non");

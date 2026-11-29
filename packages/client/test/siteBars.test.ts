@@ -120,7 +120,7 @@ describe("pastilles d'une graine-mère", () => {
   it("démo : les portées qui couvent, jamais plus que la limite du niveau", async () => {
     const sim = await Sim.load(readFileSync(new URL("../public/sim.wasm", import.meta.url)));
     const data = JSON.parse(sim.dataJson()) as GameData;
-    expect(data.broodLevels?.map((l) => l.litters)).toEqual([3, 6, 12]);
+    expect(data.broodLevels?.map((l) => l.litters)).toEqual([2, 3, 5]);
     sim.init([1, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
     sim.ponteDemo();
     let most = 0;
@@ -131,15 +131,15 @@ describe("pastilles d'une graine-mère", () => {
       for (let i = 0, o = f.buildingOff; i < f.nBuildings; i++, o += BUILDING_WORDS) {
         if (data.buildings[f.buf[o + 1] & 0xff].key !== "seed_heart") continue;
         const b = broodOf(f.buf, o, data.broodLevels!);
-        expect(b.max).toBe(3);
-        expect(b.n).toBeLessThanOrEqual(3);
+        expect(b.max).toBe(2);
+        expect(b.n).toBeLessThanOrEqual(2);
         most = Math.max(most, b.n);
         // la fiche dit la même chose
         const info = sim.infoBuilding(f.buf[o] >>> 0) as { brood: { max: number; litters: unknown[] } };
         expect([info.brood.litters.length, info.brood.max]).toEqual([b.n, b.max]);
       }
     }
-    expect(most).toBe(3);
+    expect(most).toBe(2);
   });
 
   it("six par rangée, lisibles de loin sans déborder de la couveuse", () => {

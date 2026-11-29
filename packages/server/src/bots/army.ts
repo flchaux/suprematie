@@ -339,7 +339,7 @@ export class Army {
       p.lastOrder = tick;
     }
     const amphib = p.family === "amphib";
-    const need = amphib ? Math.max(6, this.attackSize >> 1) : this.attackSize;
+    const need = amphib ? Math.max(P.minAmphib ?? 6, this.attackSize >> 1) : this.attackSize;
     const delay = P.attackDelay * (ai.level === "facile" ? 1.6 : 1);
     const ready = tick >= delay || (ai.underPressure && us.length >= need * 2);
     if (!ready) return;

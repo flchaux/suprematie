@@ -277,9 +277,9 @@ pub struct BroodLevel {
     pub time: u16,
 }
 pub const BROOD_LEVELS: [BroodLevel; 3] = [
-    BroodLevel { litters: 3, cost: &[], tech: 0, time: 0 },
-    BroodLevel { litters: 6, cost: &[(SEVE, 200), (SELS, 80)], tech: 0, time: 30 },
-    BroodLevel { litters: 12, cost: &[(SEVE, 500), (SELS, 200)], tech: 0, time: 60 },
+    BroodLevel { litters: 2, cost: &[], tech: 0, time: 0 },
+    BroodLevel { litters: 3, cost: &[(SEVE, 200), (SELS, 80)], tech: 0, time: 30 },
+    BroodLevel { litters: 5, cost: &[(SEVE, 500), (SELS, 200)], tech: 0, time: 60 },
 ];
 
 /// Améliorations des assembleurs sur place : (type actuel, type visé, durée en secondes). Le coût et la
@@ -774,7 +774,7 @@ pub const TECHS: [TechDef; 119] = [
     t!("s_matrons", "Matrones", 5, 35, 15, [T_S_STRANGLERS], "Matrone : grande nourrice armée, qui soigne loin autour d'elle", race: RACE_SOUCHE),
     t!("s_veils", "Dômes de membrane", 5, 35, 15, [T_S_BILE_GLANDS], "Dôme de membrane : bouclier vivant, nourri par son réseau", race: RACE_SOUCHE),
     t!("s_quick_molt", "Mue rapide", 6, 40, 15, [T_S_SWARMING, T_S_QUEEN_MOTHER], "Mutation : métamorphoses deux fois plus rapides. Exclut Couvée profonde.", race: RACE_SOUCHE, excl: T_S_DEEP_BROOD),
-    t!("s_deep_brood", "Couvée profonde", 6, 40, 15, [T_S_SWARMING, T_S_QUEEN_MOTHER], "Mutation : chaque graine-mère couve trois portées de plus. Exclut Mue rapide.", race: RACE_SOUCHE, excl: T_S_QUICK_MOLT),
+    t!("s_deep_brood", "Couvée profonde", 6, 40, 15, [T_S_SWARMING, T_S_QUEEN_MOTHER], "Mutation : chaque graine-mère couve deux portées de plus. Exclut Mue rapide.", race: RACE_SOUCHE, excl: T_S_QUICK_MOLT),
     t!("s_colossi", "Colosses", 6, 40, 15, [T_S_CRUSHERS], "Mutation : organismes des paliers 5 et 6 +25 % de points de vie et de dégâts. Exclut Multitude.", race: RACE_SOUCHE, excl: T_S_MULTITUDE),
     t!("s_multitude", "Multitude", 6, 40, 15, [T_S_CRUSHERS], "Mutation : organismes des paliers 1 à 3 +20 % de points de vie et de dégâts. Exclut Colosses.", race: RACE_SOUCHE, excl: T_S_COLOSSI),
     // ----- Transhumants, suite : bipèdes d'assaut (voir troupeau.rs) -----
@@ -1498,11 +1498,11 @@ pub const UNITS: [UnitDef; 116] = [
     UnitDef { key: "ch_lab", name: "Chenillard laboratoire", layer: Layer::Hover, hp: 1000, speed: 20, radius: 209, cost: &[(IRON_PLATE, 14), (COPPER_PLATE, 14), (GEAR, 4)], build: 10, race: RACE_TRANSH, deploys: B_T_LAB, ..UD },
     UnitDef { key: "ch_workshop", name: "Chenillard atelier", layer: Layer::Hover, hp: 6000, speed: 16, radius: 314, cost: &[(IRON_PLATE, 40), (GEAR, 16), (COPPER_PLATE, 12)], build: 24, race: RACE_TRANSH, deploys: B_T_WORKSHOP, ..UD },
     UnitDef { key: "ch_bastion", name: "Chenillard bastion", layer: Layer::Hover, hp: 3000, speed: 18, radius: 209, cost: &[(STEEL, 24), (AMMO, 10), (CIRCUIT, 6)], build: 16, tech: T_T_BASTION, tier: 2, race: RACE_TRANSH, deploys: B_T_BASTION, ..UD },
-    UnitDef { key: "tracker", name: "Pisteur", layer: Layer::Hover, hp: 480, speed: 70, radius: 100, weapons: &[70], vision: 40, cost: &[(IRON_PLATE, 10), (GEAR, 3)], build: 5, race: RACE_TRANSH, ..UD },
-    UnitDef { key: "rider", name: "Cavalier", layer: Layer::Hover, hp: 1760, speed: 40, radius: 140, weapons: &[71], cost: &[(STEEL, 7), (GEAR, 5), (CIRCUIT, 4)], build: 12, race: RACE_TRANSH, ..UD },
-    UnitDef { key: "harrow", name: "Herse", layer: Layer::Hover, hp: 880, speed: 32, radius: 130, weapons: &[W_HARROW], cost: &[(STEEL, 5), (GEAR, 5), (CIRCUIT, 4), (AMMO, 4)], build: 12, race: RACE_TRANSH, ..UD },
-    UnitDef { key: "towed_gun", name: "Canon tracté", layer: Layer::Hover, hp: 920, speed: 24, radius: 150, weapons: &[72], cost: &[(STEEL, 9), (GEAR, 5), (AMMO, 5)], build: 16, tech: T_T_HEAVY_SHOP, tier: 2, race: RACE_TRANSH, ..UD },
-    UnitDef { key: "ram", name: "Bélier", layer: Layer::Hover, hp: 6200, speed: 28, radius: 200, weapons: &[73], cost: &[(STEEL, 18), (GEAR, 10), (CIRCUIT, 4)], build: 21, tech: T_T_HEAVY_SHOP, tier: 2, race: RACE_TRANSH, ..UD },
+    UnitDef { key: "tracker", name: "Pisteur", layer: Layer::Hover, hp: 480, speed: 70, radius: 100, weapons: &[70], vision: 40, cost: &[(IRON_PLATE, 20), (GEAR, 6)], build: 8, race: RACE_TRANSH, ..UD },
+    UnitDef { key: "rider", name: "Cavalier", layer: Layer::Hover, hp: 1760, speed: 40, radius: 140, weapons: &[71], cost: &[(STEEL, 14), (GEAR, 10), (CIRCUIT, 8)], build: 18, race: RACE_TRANSH, ..UD },
+    UnitDef { key: "harrow", name: "Herse", layer: Layer::Hover, hp: 880, speed: 32, radius: 130, weapons: &[W_HARROW], cost: &[(STEEL, 10), (GEAR, 10), (CIRCUIT, 8), (AMMO, 8)], build: 18, race: RACE_TRANSH, ..UD },
+    UnitDef { key: "towed_gun", name: "Canon tracté", layer: Layer::Hover, hp: 920, speed: 24, radius: 150, weapons: &[72], cost: &[(STEEL, 18), (GEAR, 10), (AMMO, 10)], build: 24, tech: T_T_HEAVY_SHOP, tier: 2, race: RACE_TRANSH, ..UD },
+    UnitDef { key: "ram", name: "Bélier", layer: Layer::Hover, hp: 6200, speed: 28, radius: 200, weapons: &[73], cost: &[(STEEL, 36), (GEAR, 20), (CIRCUIT, 8)], build: 32, tech: T_T_HEAVY_SHOP, tier: 2, race: RACE_TRANSH, ..UD },
     // ----- Souche : œufs pondus par les graines-mères (voir ponte.rs). Immobiles, sans arme, ils éclosent
     // en l'organisme qu'ils portent ; l'œuf d'une espèce est choisi d'après sa taille (ponte::egg_of) -----
     UnitDef { key: "egg_s", name: "Œuf", hp: 100, speed: 0, radius: 60, vision: 3, factory: FactoryKind::None, tier: 0, bio: true, race: RACE_SOUCHE, ..UD },
@@ -1531,10 +1531,10 @@ pub const UNITS: [UnitDef; 116] = [
     // celui de sa reconstruction (voir convoi.rs) -----
     UnitDef { key: "ark_car", name: "Remorque d'Arche", layer: Layer::Hover, hp: 2600, speed: 16, radius: 194, vision: 10, cost: &[(IRON_PLATE, 30), (GEAR, 8)], build: 0, factory: FactoryKind::None, tier: 0, race: RACE_TRANSH, ..UD },
     // ----- Transhumants : robots (voir troupeau.rs) -----
-    UnitDef { key: "mastiff", name: "Mâtin", layer: Layer::Hover, hp: 3300, speed: 44, radius: 190, weapons: &[W_MASTIFF], vision: 24, cost: &[(STEEL, 14), (GEAR, 10), (CIRCUIT, 5)], build: 18, tech: T_T_MASTIFF, tier: 2, race: RACE_TRANSH, ..UD },
-    UnitDef { key: "shepherd", name: "Berger", layer: Layer::Hover, hp: 92000, speed: 20, radius: 600, weapons: &[W_SHEPHERD], vision: 36, cost: &[(STEEL, 385), (GEAR, 175), (ENGINE, 70), (PROCESSOR, 42)], build: 210, tech: T_T_SHEPHERD, tier: 6, race: RACE_TRANSH, ..UD },
+    UnitDef { key: "mastiff", name: "Mâtin", layer: Layer::Hover, hp: 3300, speed: 44, radius: 190, weapons: &[W_MASTIFF], vision: 24, cost: &[(STEEL, 28), (GEAR, 20), (CIRCUIT, 10)], build: 27, tech: T_T_MASTIFF, tier: 2, race: RACE_TRANSH, ..UD },
+    UnitDef { key: "shepherd", name: "Berger", layer: Layer::Hover, hp: 92000, speed: 20, radius: 600, weapons: &[W_SHEPHERD], vision: 36, cost: &[(STEEL, 770), (GEAR, 350), (ENGINE, 140), (PROCESSOR, 84)], build: 315, tech: T_T_SHEPHERD, tier: 6, race: RACE_TRANSH, ..UD },
     // ----- Transhumants : chariot bouclier, sa bulle couvre le convoi (voir bouclier.rs) -----
-    UnitDef { key: "t_shield_cart", name: "Chariot bouclier", layer: Layer::Hover, hp: 1800, speed: 24, radius: 160, vision: 16, cost: &[(STEEL, 10), (CIRCUIT, 10), (COPPER_PLATE, 16)], build: 25, tech: T_T_SHIELD_CART, tier: 3, shield_r: 6, shield_hp: 3000, race: RACE_TRANSH, ..UD },
+    UnitDef { key: "t_shield_cart", name: "Chariot bouclier", layer: Layer::Hover, hp: 1800, speed: 24, radius: 160, vision: 16, cost: &[(STEEL, 20), (CIRCUIT, 20), (COPPER_PLATE, 32)], build: 38, tech: T_T_SHIELD_CART, tier: 3, shield_r: 6, shield_hp: 3000, race: RACE_TRANSH, ..UD },
     // ----- Industriels : variantes des paliers supérieurs (un rôle a une version par palier, comme dans Supreme Commander) -----
     UnitDef { key: "heavy_tank", name: "Char lourd", hp: 4500, speed: 24, radius: 200, weapons: &[118], cost: &[(STEEL, 24), (COMPOSITE, 8), (ENGINE, 6), (AMMO, 8)], build: 26, tech: 25, tier: 5, ..UD },
     UnitDef { key: "flak", name: "Flak mobile", hp: 900, speed: 26, radius: 150, weapons: &[119], cost: &[(STEEL, 8), (ENGINE, 3), (AMMO, 6), (CIRCUIT, 4)], build: 12, tech: T_HEAVY_AA, tier: 4, ..UD },
@@ -1563,8 +1563,8 @@ pub const UNITS: [UnitDef; 116] = [
     UnitDef { key: "matron", name: "Matrone", hp: 2400, speed: 26, radius: 240, weapons: &[W_MATRON], vision: 24, cost: &[(SEVE, 168), (SELS, 63), (EAU, 56)], build: 22, tech: T_S_MATRONS, tier: 5, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
     // ----- Transhumants : bipèdes d'assaut, produits par l'atelier (voir troupeau.rs). Le Gardian a un quatrième
     // emplacement d'amélioration, ses épaules (ameliorations::HERDER_SLOTS) -----
-    UnitDef { key: "drover", name: "Bouvier", layer: Layer::Hover, hp: 7000, speed: 30, radius: 300, weapons: &[W_DROVER], vision: 28, cost: &[(STEEL, 30), (GEAR, 16), (CIRCUIT, 10), (ENGINE, 6)], build: 36, tech: T_T_DROVER, tier: 3, race: RACE_TRANSH, ..UD },
-    UnitDef { key: "herder", name: "Gardian", layer: Layer::Hover, hp: 20000, speed: 24, radius: 420, weapons: &[W_HERDER], vision: 32, cost: &[(STEEL, 80), (GEAR, 40), (ENGINE, 20), (PROCESSOR, 12)], build: 80, tech: T_T_HERDER, tier: 4, race: RACE_TRANSH, ..UD },
+    UnitDef { key: "drover", name: "Bouvier", layer: Layer::Hover, hp: 7000, speed: 30, radius: 300, weapons: &[W_DROVER], vision: 28, cost: &[(STEEL, 60), (GEAR, 32), (CIRCUIT, 20), (ENGINE, 12)], build: 54, tech: T_T_DROVER, tier: 3, race: RACE_TRANSH, ..UD },
+    UnitDef { key: "herder", name: "Gardian", layer: Layer::Hover, hp: 20000, speed: 24, radius: 420, weapons: &[W_HERDER], vision: 32, cost: &[(STEEL, 160), (GEAR, 80), (ENGINE, 40), (PROCESSOR, 24)], build: 120, tech: T_T_HERDER, tier: 4, race: RACE_TRANSH, ..UD },
 ];
 
 /// Vitesse d'une unité en sous-unités par tick.

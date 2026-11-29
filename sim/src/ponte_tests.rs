@@ -121,10 +121,10 @@ fn litter_sizes_are_three_to_six() {
     }
     assert_eq!(batch(U_GNAWER), 6);
     assert_eq!(batch(U_LIGHT_TANK), 1);
-    // ponte presque immédiate ; l'incubation suit l'organisme : 10 s, plus 2 s par seconde de fabrication
+    // ponte presque immédiate ; l'incubation suit l'organisme : 40 s, plus 16 s par seconde de fabrication
     assert_eq!(factory_ticks(U_GNAWER), LAY_TICKS);
-    assert_eq!(ponte::incubation(U_GNAWER), 18 * 20);
-    assert_eq!(ponte::incubation(U_SHELL), 38 * 20);
+    assert_eq!(ponte::incubation(U_GNAWER), 104 * 20);
+    assert_eq!(ponte::incubation(U_SHELL), 264 * 20);
     assert_eq!(factory_ticks(U_LIGHT_TANK), udef(U_LIGHT_TANK).build as u32 * 20);
     assert_eq!(ponte::egg_of(U_GNAWER), U_EGG_S);
     assert_eq!(ponte::egg_of(U_SPITTER), U_EGG_M);
@@ -211,10 +211,16 @@ fn eggs_wait_when_the_network_is_dry() {
     steps(&mut w, 60);
     let s = eggs(&w)[0];
     let left = ponte::hatch_left(&w, s);
-    steps(&mut w, 400);
+    // (les organes de la base remplissent le réseau : il reste à sec)
+    for _ in 0..400 {
+        w.nets[net].sels = 0;
+        w.nets[net].seve = 0;
+        w.step(&[]);
+    }
     assert_eq!(eggs(&w).len(), 6, "aucun n'éclot sans sels");
     let now = ponte::hatch_left(&w, s);
-    assert!(left - now < 60, "ils n'avancent plus : {left} puis {now}");
+    // (un œuf avance sans puiser tant qu'aucun objet n'atteint une unité de plus : au plus un sixième de l'incubation)
+    assert!(left - now < ponte::incubation(U_GNAWER) / 6, "ils n'avancent plus : {left} puis {now}");
     assert!(crate::render::info_unit(&w, w.unit_id(s)).contains("\"wait\":true"));
     w.nets[net].seve = 300;
     w.nets[net].sels = 100;
@@ -230,21 +236,22 @@ fn eggs_wait_when_the_network_is_dry() {
     assert_eq!(w.buildings[b].queue.len(), 1);
 }
 
-/// Une couveuse n'a pas plus de trois portées en train de couver.
+/// Une couveuse n'a pas plus de deux portées en train de couver.
 #[test]
-fn a_brood_tends_three_litters_at_most() {
+fn a_brood_tends_two_litters_at_most() {
     let mut w = game();
     let b = brood(&mut w);
     let net = w.buildings[b].net as usize;
     queue(&mut w, b, U_GNAWER, 8);
     steps(&mut w, 300);
-    assert_eq!(eggs(&w).len(), 3 * 6);
-    for _ in 0..40 {
+    assert_eq!(eggs(&w).len(), 2 * 6);
+    // quatre fois l'incubation : les huit portées, deux à la fois
+    for _ in 0..(4 * ponte::incubation(U_GNAWER) + 400) / 40 {
         w.nets[net].seve = 900;
         w.nets[net].sels = 900;
         w.nets[net].eau = 900;
         steps(&mut w, 40);
-        assert!(eggs(&w).len() <= 18);
+        assert!(eggs(&w).len() <= 12);
     }
     assert_eq!(units_of(&w, U_GNAWER).len() + eggs(&w).len(), 48, "huit portées en tout");
 }
@@ -406,7 +413,8 @@ fn successive_litters_do_not_pile_up() {
         }
     }
     assert!(most >= 6, "deux portées au moins ont attendu ensemble ({most})");
-    steps(&mut w, 300);
+    // la troisième portée attend une place (deux à la fois) : deux incubations en tout
+    steps(&mut w, 2 * ponte::incubation(U_SOWER));
     assert_eq!(units_of(&w, U_SOWER).len(), 1 + 9);
 }
 
@@ -431,7 +439,9 @@ fn the_demo_lays_and_hatches_in_a_loop() {
     let mut w = crate::stress::ponte_demo();
     let mut hatched = std::collections::BTreeSet::new();
     let (mut most, mut crushed) = (0, 0);
-    for _ in 0..1500 {
+    // jusqu'à l'éclosion des espèces les plus longues à couver (membranes, carapaces), deux fois : la première portée de
+    // la graine-mère attaquée peut être détruite
+    for _ in 0..2 * ponte::incubation(U_SHELL).max(ponte::incubation(U_MEMBRANE)) + 400 {
         w.step(&[]);
         most = most.max(eggs(&w).len());
         for e in w.events.chunks(5) {
@@ -448,7 +458,7 @@ fn the_demo_lays_and_hatches_in_a_loop() {
     assert!(crushed > 0, "les chars adverses ont détruit des œufs");
 }
 
-/// Niveaux de la couveuse : 3, 6 puis 12 portées à la fois, payés par son réseau ; elle pond pendant sa croissance.
+/// Niveaux de la couveuse : 2, 3 puis 5 portées à la fois, payés par son réseau ; elle pond pendant sa croissance.
 #[test]
 fn a_brood_grows_to_six_then_twelve_litters() {
     let mut w = game();
@@ -462,7 +472,7 @@ fn a_brood_grows_to_six_then_twelve_litters() {
         w.nets[net].eau = 900;
     };
     let count = |w: &World| ponte::litters(w, Some(w.building_ref(b))).len();
-    assert_eq!(BROOD_LEVELS.iter().map(|l| l.litters).collect::<Vec<_>>(), vec![3, 6, 12]);
+    assert_eq!(BROOD_LEVELS.iter().map(|l| l.litters).collect::<Vec<_>>(), vec![2, 3, 5]);
     // sans de quoi payer, rien ne se passe
     w.nets[net].seve = 10;
     order(&mut w, 0, O_UPGRADE, &[r]);
@@ -475,7 +485,7 @@ fn a_brood_grows_to_six_then_twelve_litters() {
     order(&mut w, 0, O_UPGRADE, &[r]);
     assert!(w.buildings[b].upgrade == 0 && w.nets[net].seve >= 895);
     order(&mut w, 0, O_UPGRADE, &[r]);
-    // elle pond pendant sa croissance, trois portées au plus
+    // elle pond pendant sa croissance, deux portées au plus
     w.players[0].set_tech(udef(U_SHELL).tech);
     queue(&mut w, b, U_SHELL, 30);
     let mut most = 0;
@@ -484,7 +494,7 @@ fn a_brood_grows_to_six_then_twelve_litters() {
         steps(&mut w, 4);
         most = most.max(count(&w));
     }
-    assert_eq!(most, 3, "elle pond pendant sa croissance, dans la limite de son niveau");
+    assert_eq!(most, 2, "elle pond pendant sa croissance, dans la limite de son niveau");
     assert!(w.buildings[b].upgrade > 0 && w.buildings[b].level == 0);
     let peak = |w: &mut World, ticks: u32| {
         let mut most = 0;
@@ -497,8 +507,8 @@ fn a_brood_grows_to_six_then_twelve_litters() {
     };
     peak(&mut w, BROOD_LEVELS[1].time as u32 * 20);
     assert_eq!((w.buildings[b].level, w.buildings[b].upgrade), (1, 0));
-    assert_eq!(peak(&mut w, 700), 6);
-    assert!(crate::render::info_building(&w, w.building_ref(b)).contains("\"brood\":{\"max\":6,\"litters\":[["));
+    assert_eq!(peak(&mut w, 700), 3);
+    assert!(crate::render::info_building(&w, w.building_ref(b)).contains("\"brood\":{\"max\":3,\"litters\":[["));
     // relue en pleine croissance, la partie continue à l'identique
     order(&mut w, 0, O_UPGRADE, &[r]);
     steps(&mut w, 100);
@@ -508,7 +518,7 @@ fn a_brood_grows_to_six_then_twelve_litters() {
     }
     peak(&mut w, BROOD_LEVELS[2].time as u32 * 20);
     assert_eq!(w.buildings[b].level, 2);
-    assert_eq!(peak(&mut w, 900), 12);
+    assert_eq!(peak(&mut w, 900), 5);
     // pas de niveau de plus
     let seve = w.nets[net].seve;
     order(&mut w, 0, O_UPGRADE, &[r]);
@@ -533,7 +543,7 @@ fn a_litter_keeps_its_place_until_its_last_egg() {
     let net = w.buildings[b].net as usize;
     w.nets[net].store = 5000;
     let count = |w: &World| ponte::litters(w, Some(w.building_ref(b))).len();
-    for kind in [U_SHELL, U_GNAWER, U_GNAWER, U_GNAWER] {
+    for kind in [U_SHELL, U_GNAWER, U_GNAWER] {
         w.players[0].set_tech(udef(kind).tech);
         queue(&mut w, b, kind, 1);
     }
@@ -544,14 +554,14 @@ fn a_litter_keeps_its_place_until_its_last_egg() {
         steps(&mut w, 20);
     }
     let l = ponte::litters(&w, Some(w.building_ref(b)));
-    assert_eq!(l.len(), 3, "{l:?}");
-    assert_eq!(l.iter().map(|x| (x.kind, x.eggs)).collect::<Vec<_>>(), vec![(U_SHELL, batch(U_SHELL)), (U_GNAWER, 6), (U_GNAWER, 6)]);
-    assert!(l[0].laid < l[1].laid && l[1].laid < l[2].laid);
+    assert_eq!(l.len(), 2, "{l:?}");
+    assert_eq!(l.iter().map(|x| (x.kind, x.eggs)).collect::<Vec<_>>(), vec![(U_SHELL, batch(U_SHELL)), (U_GNAWER, 6)]);
+    assert!(l[0].laid < l[1].laid);
     // la première portée perd ses œufs un à un
     let of = |w: &World, laid: i32| eggs(w).into_iter().filter(|&s| w.units.cold[s].pack_fuel == laid).collect::<Vec<_>>();
     let first = of(&w, l[1].laid);
     for (k, &s) in first.iter().enumerate() {
-        assert_eq!(count(&w), 3, "{k} œufs détruits");
+        assert_eq!(count(&w), 2, "{k} œufs détruits");
         assert!(!ponte::has_room(&w, b), "{k} œufs détruits");
         crate::combat::damage_unit(&mut w, s, 10_000, 1);
         w.step(&[]);
@@ -559,7 +569,7 @@ fn a_litter_keeps_its_place_until_its_last_egg() {
     assert!(of(&w, l[1].laid).is_empty());
     // la place rendue, la dernière portée de la file est pondue
     steps(&mut w, 2 * crate::souche::ORGAN_PERIOD + LAY_TICKS);
-    assert!(count(&w) == 3 && w.buildings[b].queue.is_empty(), "{} portées", count(&w));
+    assert!(count(&w) == 2 && w.buildings[b].queue.is_empty(), "{} portées", count(&w));
 }
 
 #[test]

@@ -4,13 +4,14 @@
 //! de même mais ne se construit plus). Elle ne les fait pas naître un par un. Une entrée de file est une **portée**
 //! (`UnitDef::litter`, 3 à 6 selon l'espèce) : la couveuse la pond presque aussitôt (`data::LAY_TICKS`), sans
 //! rien payer, tous ses œufs d'un coup devant elle (`lay`), tant qu'elle n'en couve pas déjà autant que son niveau le
-//! permet (`data::BROOD_LEVELS` : 3, 6, puis 12). Une portée occupe sa place jusqu'à son dernier œuf (`litters`).
+//! permet (`data::BROOD_LEVELS` : 2, 3, puis 5). Une portée occupe sa place jusqu'à son dernier œuf (`litters`).
 //!
 //! Un œuf est une unité (`U_EGG_S`, `U_EGG_M`, `U_EGG_L` selon la taille de l'espèce) : immobile, sans
 //! arme, il ne reçoit pas d'ordre, et l'ennemi peut le détruire comme n'importe quelle unité. C'est lui qui
 //! paie : il puise le prix de son organisme dans le réseau de son terreau (à défaut, celui de sa couveuse), petit
 //! à petit, à mesure qu'il avance vers l'éclosion (`tick_egg`) ; sans sève ou sans sels, il attend. Durée :
-//! 10 s plus 2 s par seconde de fabrication (`incubation`), plus vite avec Fécondité ou une Reine enracinée.
+//! 40 s plus 16 s par seconde de fabrication (`incubation`), plus vite avec Fécondité ou une Reine enracinée (deux
+//! fois plus vite au plus, `EGG_SPEED_MAX`).
 //! À l'éclosion, l'œuf disparaît sans mort ni cadavre et l'organisme prend sa place (`hatch`), blessé dans la même
 //! proportion que l'œuf.
 //!
@@ -28,9 +29,12 @@ use crate::fixed::{dist2, TILE};
 use crate::map::P_LAND;
 use crate::world::*;
 
-/// Incubation de base d'un œuf, en ticks (10 s), et par seconde de fabrication de l'organisme (2 s).
-pub const INCUBATION: u32 = 200;
-pub const INCUBATION_PER_SEC: u32 = 40;
+/// Incubation de base d'un œuf, en ticks (40 s), et par seconde de fabrication de l'organisme (16 s).
+pub const INCUBATION: u32 = 800;
+pub const INCUBATION_PER_SEC: u32 = 320;
+/// Vitesse d'incubation (%) d'un œuf au plus : Fécondité, recherche Incubation, Reine enracinée et semeurs ensemble ne
+/// la font pas plus que doubler.
+pub const EGG_SPEED_MAX: u32 = 200;
 /// `UnitCold::ready_tick` d'un œuf qui paie son éclosion à mesure (les œufs plus anciens ont un tick d'éclosion).
 pub const DRAWS: u32 = u32::MAX;
 /// Attente (ticks) d'un œuf qui n'a pas trouvé de quoi puiser.
@@ -73,7 +77,13 @@ fn egg_speed(w: &World, owner: u8, net: u16) -> u32 {
 
 /// Aide des semeurs (‰) de la graine-mère de l'œuf, comptée sans la garder (affichage).
 fn aid_of(w: &World, s: usize) -> u32 {
-    mother(w, s).map_or(1000, |b| crate::aide::mult_now(w, b))
+    mother(w, s).map_or(1000, |b| egg_aid(crate::aide::mult_now(w, b)))
+}
+
+/// L'aide des semeurs d'une graine-mère (‰) compte moitié moins pour l'incubation de ses œufs que pour sa sève.
+#[inline]
+fn egg_aid(mult: u32) -> u32 {
+    1000 + mult.saturating_sub(1000) / 2
 }
 
 /// Couveuse de l'œuf, si elle vit encore.
@@ -98,7 +108,7 @@ pub fn lays(kind: u16) -> bool {
 }
 
 /// Portées de plus par couveuse avec la mutation Couvée profonde.
-pub const DEEP_BROOD: usize = 3;
+pub const DEEP_BROOD: usize = 2;
 
 /// Le joueur a-t-il la mutation Couvée profonde ?
 pub fn deep_brood(w: &World, owner: u8) -> bool {
@@ -226,7 +236,7 @@ pub fn hatch_left(w: &World, s: usize) -> u32 {
         return c.ready_tick.saturating_sub(w.tick).min(EGG_NEVER - 1);
     }
     let left = (c.timer as u32 * 100).saturating_sub(c.xp);
-    let speed = crate::souche::brood_speed(w, w.units.owner[s]) as u64 * aid_of(w, s) as u64 / 1000;
+    let speed = (crate::souche::brood_speed(w, w.units.owner[s]) as u64 * aid_of(w, s) as u64 / 1000).min(EGG_SPEED_MAX as u64);
     (left as u64).div_ceil(speed.max(1)).min(EGG_NEVER as u64 - 1) as u32
 }
 
@@ -237,7 +247,7 @@ pub fn egg_load(w: &World, s: usize) -> Option<(u16, u16, u32)> {
     if w.units.cold[s].ready_tick != DRAWS {
         return None;
     }
-    let speed = crate::souche::brood_speed(w, w.units.owner[s]) as u64 * aid_of(w, s) as u64 / 1000;
+    let speed = (crate::souche::brood_speed(w, w.units.owner[s]) as u64 * aid_of(w, s) as u64 / 1000).min(EGG_SPEED_MAX as u64);
     Some((egg_net(w, s), k, (w.units.cold[s].timer as u64 * 100 / speed.max(1)) as u32))
 }
 
@@ -404,9 +414,9 @@ pub fn tick_egg(w: &mut World, s: usize) {
     let (xp, timer) = (w.units.cold[s].xp, w.units.cold[s].timer);
     let mum = mother(w, s);
     let near = mum.map_or(0, |b| w.buildings[b].net);
-    // semeurs qui aident sa graine-mère
-    let aid = mum.map_or(1000, |b| crate::aide::mult(w, b));
-    let p2 = (xp + egg_speed(w, owner, near) * aid / 1000).min(timer as u32 * 100);
+    // semeurs qui aident sa graine-mère (moitié moins que pour sa sève)
+    let aid = mum.map_or(1000, |b| egg_aid(crate::aide::mult(w, b)));
+    let p2 = (xp + (egg_speed(w, owner, near) * aid / 1000).min(EGG_SPEED_MAX)).min(timer as u32 * 100);
     let cost = udef(kind).cost;
     let need = |k: usize| drawn(cost[k].1, p2, timer) - drawn(cost[k].1, xp, timer);
     if (0..cost.len()).any(|k| need(k) > 0) {

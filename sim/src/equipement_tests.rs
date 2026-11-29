@@ -306,7 +306,7 @@ fn the_workshop_delivers_equipped_units_and_pays_for_it() {
     let r = w.building_ref(b) as i32;
     order(&mut w, 0, O_FACTORY_QUEUE, &[r, U_RIDER as i32, 1]);
     for it in 1..=ENERGY_CELL {
-        crate::buildings::factory_put(&mut w.buildings[b], it, 8);
+        crate::buildings::factory_put(&mut w.buildings[b], it, 16);
     }
     steps(&mut w, 30);
     assert!(w.buildings[b].working);
@@ -320,7 +320,7 @@ fn the_workshop_delivers_equipped_units_and_pays_for_it() {
     // file retirée : l'équipement payé est rendu
     order(&mut w, 0, O_FACTORY_QUEUE, &[r, U_RIDER as i32, 1]);
     for it in 1..=ENERGY_CELL {
-        crate::buildings::factory_put(&mut w.buildings[b], it, 8);
+        crate::buildings::factory_put(&mut w.buildings[b], it, 16);
     }
     let rel = w.players[0].purse[RELEVES as usize];
     steps(&mut w, 70);
@@ -331,7 +331,7 @@ fn the_workshop_delivers_equipped_units_and_pays_for_it() {
     w.players[0].purse[RELEVES as usize] = -1000;
     order(&mut w, 0, O_FACTORY_QUEUE, &[r, U_RIDER as i32, 1]);
     for it in 1..=ENERGY_CELL {
-        crate::buildings::factory_put(&mut w.buildings[b], it, 8);
+        crate::buildings::factory_put(&mut w.buildings[b], it, 16);
     }
     steps(&mut w, 900);
     let v = (0..w.units.alive.len()).find(|&v| w.units.alive[v] && w.units.kind[v] == U_RIDER && v != u).expect("sorti");
