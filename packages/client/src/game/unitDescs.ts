@@ -112,5 +112,6 @@ export const UNIT_DESCS: Record<string, string> = {
   ram: "Assaut lourdement blindé, long à produire, gros dégâts aux bâtiments. Passe sur l'eau.",
   mastiff: "Quadrupède d'assaut au corps à corps, cher et robuste : il court sus à ce qui approche et mord plus fort en meute.",
   shepherd: "Marcheur géant de commandement, très long à produire : décharges d'arc en zone à 14 cases, et vos unités autour de lui vont plus vite.",
+  mecano: "Droïde livré avec chaque atelier : il ramène à l'atelier les épaves de vos unités, tractées par son rayon, pour les réparer à moitié prix.",
   t_shield_cart: "Chariot à projecteur de bouclier : sa bulle arrête les tirs ennemis venus du dehors et couvre le convoi autour de lui. Rayon, accumulateurs et recharge s'améliorent.",
 };

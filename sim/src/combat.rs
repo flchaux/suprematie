@@ -1196,10 +1196,12 @@ fn kill_unit(w: &mut World, s: usize) {
     w.players[owner as usize].unit_count = w.players[owner as usize].unit_count.saturating_sub(1);
     w.players[owner as usize].losses += 1;
     // une bête de la faune ne laisse pas d'épave, un organisme de la Souche non plus
-    if (def.layer != Layer::Air || def.tier == 6) && w.team_of(owner) != crate::nature::NATURE_TEAM && !def.bio {
+    // (unité de combat ou chariot des Transhumants : épave récupérable, que le mécano ramène, voir mecano.rs)
+    if (def.layer != Layer::Air || def.tier == 6) && w.team_of(owner) != crate::nature::NATURE_TEAM && !def.bio && !crate::mecano::drop_hulk(w, s, (def.radius / TILE + 1) as u8) {
         let rot = w.units.facing[s];
         w.spawn_wreck(x, y, def.cost, (def.radius / TILE + 1) as u8, kind + 1, rot);
     }
+    crate::mecano::on_death(w, s);
     // vessie qui éclate, sang acide
     crate::essaim::on_death(w, kind, owner, x, y);
     // cadavre tombé sur le terreau de la Souche : digéré

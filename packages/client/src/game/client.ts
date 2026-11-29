@@ -247,6 +247,7 @@ export class GameClient {
   kitSet(kind: number, k: number, set: number[]): void { Orders.kitSet(this, kind, k, set); }
   kitActive(kind: number, k: number): void { Orders.kitActive(this, kind, k); }
   kitApply(set: number[], refs: number[]): void { Orders.kitApply(this, set, refs); }
+  hulk(shop: number, id: number, action: 0 | 1 | 2): void { Orders.hulk(this, shop, id, action); }
   arkTurrets(action: 0 | 1 | 2 | 3): void { Orders.arkTurrets(this, action); }
   arkTurretType(k: number, kind: number): void { Orders.arkTurretType(this, k, kind); }
   arkBoost(): void { Orders.arkBoost(this); }

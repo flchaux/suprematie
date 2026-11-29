@@ -85,6 +85,8 @@ export const O = {
   METAMORPH: 75,
   /** Industriels : une gare achète un train blindé : [réf. de la gare, réf. de la gare d'arrivée, wagons antiaériens, wagons canons] */
   TRAIN: 73,
+  /** Transhumants : épave ramenée par le mécano : [réf. de l'atelier, numéro de l'épave, action (0 réparer, 1 annuler, 2 supprimer)] */
+  HULK: 77,
   RALLY: 11,
   ATTACK_GROUND: 12,
   DEPLOY: 13,
@@ -303,6 +305,10 @@ export function ferry(ids: number[], ax: number, ay: number, bx: number, by: num
  * quatre wagons au plus) qui fera la navette vers la gare `target`. */
 export function armoredTrain(gare: number, target: number, aa: number, gun: number): Cmd {
   return [O.TRAIN, gare | 0, target | 0, aa | 0, gun | 0];
+}
+/** Transhumants : épave `id` gardée par l'atelier `shop` : réparer (0), annuler la réparation (1) ou supprimer (2). */
+export function hulk(shop: number, id: number, action: 0 | 1 | 2): Cmd {
+  return [O.HULK, shop | 0, id | 0, action];
 }
 export function special(src: number, x: number, y: number, tgt: number): Cmd {
   return [O.SPECIAL, src | 0, x | 0, y | 0, tgt | 0];

@@ -484,6 +484,10 @@ pub fn complete_building(w: &mut World, b: usize) {
     crate::transfert::mark(w, kind);
     w.buildings_version = w.buildings_version.wrapping_add(1);
     w.ev(EV_BUILT, owner as i32, kind as i32, x, y);
+    // atelier des Transhumants : son mécano sort avec lui
+    if kind == B_T_WORKSHOP {
+        crate::mecano::shop_ready(w, b);
+    }
 }
 
 pub fn remove_building(w: &mut World, b: usize, with_wreck: bool) {
@@ -494,6 +498,10 @@ pub fn remove_building(w: &mut World, b: usize, with_wreck: bool) {
     // générateur nomade : ses poteaux partent avec lui (replié, détruit ou démonté)
     if kind == B_T_GENERATOR {
         crate::transhumants::pull_poles(w, b);
+    }
+    // atelier : son mécano et les épaves qu'il gardait sont perdus (replié : déjà à bord, voir mecano::stow)
+    if kind == B_T_WORKSHOP {
+        crate::mecano::shop_gone(w, b);
     }
     crate::drones::store_removed(w, b);
     w.buildings[b].alive = false;

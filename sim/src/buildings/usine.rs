@@ -19,7 +19,16 @@ pub fn factory_has(bb: &Building, item: u8) -> u16 {
 /// (une unité, ou une portée de la Souche).
 fn factory_limit(bb: &Building, item: u8) -> u16 {
     // (une portée d'œufs ne coûte rien à la couveuse)
-    bb.queue.iter().filter(|q| udef(q.0).litter == 0).map(|q| udef(q.0).cost.iter().find(|c| c.0 == item).map_or(0, |c| c.1 * batch(q.0))).max().unwrap_or(0).saturating_mul(FACTORY_AHEAD)
+    let queue = bb.queue.iter().filter(|q| udef(q.0).litter == 0).map(|q| udef(q.0).cost.iter().find(|c| c.0 == item).map_or(0, |c| c.1 * batch(q.0))).max().unwrap_or(0);
+    // atelier des Transhumants : la prochaine épave à réparer (moitié du coût de l'unité, voir mecano.rs)
+    let fix = if bb.fix == 0 { 0 } else { udef(bb.fix - 1).cost.iter().find(|c| c.0 == item).map_or(0, |c| crate::mecano::half(c.1)) };
+    queue.max(fix).saturating_mul(FACTORY_AHEAD)
+}
+
+/// Usine qui attend des composants : une file, ou (atelier des Transhumants) une épave à réparer.
+#[inline]
+pub fn factory_wants(bb: &Building) -> bool {
+    !bb.queue.is_empty() || bb.fix != 0
 }
 
 /// Place encore libre dans la réserve de l'usine pour `item`.
@@ -58,6 +67,10 @@ const FACTORY_ALERT_DELAY: u32 = 200;
 pub(super) const FACTORY_ALERTED: u32 = NONE - 1;
 
 pub(super) fn tick_factory(w: &mut World, b: usize) {
+    // atelier des Transhumants : les réparations des épaves ramenées passent avant la file (voir mecano.rs)
+    if w.buildings[b].kind == B_T_WORKSHOP && crate::mecano::tick_repair(w, b) {
+        return;
+    }
     let owner = w.buildings[b].owner as usize;
     let Some(&(kind, _)) = w.buildings[b].queue.first() else {
         w.buildings[b].working = false;
@@ -120,20 +133,7 @@ pub(super) fn tick_factory(w: &mut World, b: usize) {
         }
         wake_watchers(w, b);
     }
-    let use_ = power_need(&w.buildings[b]);
-    let s = use_power(w, b, use_);
-    // niveau d'une usine des Industriels : +25 % puis +50 % (FACTORY_LEVELS)
-    let mut mult = w.players[owner].build_mult as u32 * crate::ameliorations::module_speed(&w.buildings[b]) / 100 * factory_speed(&w.buildings[b]) / 100;
-    if w.buildings[b].def().race == RACE_SOUCHE {
-        mult = mult * crate::souche::brood_speed(w, owner as u8) / 100;
-        // Reine enracinée : les couveuses de son réseau pondent plus vite
-        if w.buildings[b].net != 0 && crate::essaim::royal_net(w, owner as u8) == w.buildings[b].net {
-            mult = mult * crate::essaim::Q_BROOD / 100;
-        }
-        // semeurs qui l'aident (graine-mère, frayère)
-        mult = mult * crate::aide::mult(w, b) / 1000;
-    }
-    w.buildings[b].progress += s as u32 * mult;
+    w.buildings[b].progress += factory_rate(w, b);
     if w.buildings[b].progress >= (factory_ticks(kind) + crate::gabarits::ticks(w.buildings[b].kit)) * RECIPE_SCALE {
         w.buildings[b].working = false;
         let tick = w.tick;
@@ -184,6 +184,26 @@ pub(super) fn tick_factory(w: &mut World, b: usize) {
         factory_trim(w, b);
         wake_watchers(w, b);
     }
+}
+
+/// Avancement de la fabrication de l'usine `b` ce tick (énergie consommée, vitesse du joueur, améliorations, niveau ;
+/// Souche : couvaison, Reine enracinée, semeurs qui aident).
+pub fn factory_rate(w: &mut World, b: usize) -> u32 {
+    let owner = w.buildings[b].owner as usize;
+    let use_ = power_need(&w.buildings[b]);
+    let s = use_power(w, b, use_);
+    // niveau d'une usine des Industriels : +25 % puis +50 % (FACTORY_LEVELS)
+    let mut mult = w.players[owner].build_mult as u32 * crate::ameliorations::module_speed(&w.buildings[b]) / 100 * factory_speed(&w.buildings[b]) / 100;
+    if w.buildings[b].def().race == RACE_SOUCHE {
+        mult = mult * crate::souche::brood_speed(w, owner as u8) / 100;
+        // Reine enracinée : les couveuses de son réseau pondent plus vite
+        if w.buildings[b].net != 0 && crate::essaim::royal_net(w, owner as u8) == w.buildings[b].net {
+            mult = mult * crate::essaim::Q_BROOD / 100;
+        }
+        // semeurs qui l'aident (graine-mère, frayère)
+        mult = mult * crate::aide::mult(w, b) / 1000;
+    }
+    s as u32 * mult
 }
 
 #[inline]

@@ -255,7 +255,12 @@ fn building_words(w: &World, b: usize, broods: &[(u32, u32)], out: &mut Vec<i32>
             } else {
                 (bb.level as i32 & 3) << 24
             };
-            let pr = if let Some(&(k, _)) = bb.queue.first() {
+            // atelier des Transhumants : une réparation passe avant la file (voir mecano.rs)
+            let fixing = if bb.working && bb.kind == B_T_WORKSHOP { crate::mecano::repairing(w, b) } else { None };
+            let front = fixing.map_or(front, |(k, _)| k as i32 + 1);
+            let pr = if let Some((_, pr)) = fixing {
+                pr
+            } else if let Some(&(k, _)) = bb.queue.first() {
                 if bb.working {
                     (bb.progress as u64 * 1000 / ((factory_ticks(k) + crate::gabarits::ticks(bb.kit)) as u64 * crate::buildings::RECIPE_SCALE as u64).max(1)) as i32
                 } else {
@@ -422,7 +427,12 @@ pub fn render(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32, player
     let mut nw = 0;
     for wk in &w.wrecks {
         if wk.alive && wk.x / TILE >= mx0 && wk.x / TILE <= mx1 && wk.y / TILE >= my0 && wk.y / TILE <= my1 {
-            out.extend_from_slice(&[wk.x, wk.y, wk.size as i32 | (wk.iron + wk.steel) << 8, wk.model as i32 | (wk.rot as i32) << 16]);
+            // épave tractée : position du mécano qui la tient (rayon tracteur) ; sinon -1, -1
+            let (tx, ty) = match (wk.hook, wk.tow.checked_sub(1).and_then(|id| w.unit(id))) {
+                (1.., Some(m)) => (w.units.x[m], w.units.y[m]),
+                _ => (-1, -1),
+            };
+            out.extend_from_slice(&[wk.x, wk.y, wk.size as i32 | (wk.iron + wk.steel) << 8, wk.model as i32 | (wk.rot as i32) << 16, tx, ty]);
             nw += 1;
         }
     }
@@ -555,7 +565,8 @@ pub fn bot_dump(w: &World) -> Vec<i32> {
     out[3] = nb;
     let mut nw = 0;
     for (i, wk) in w.wrecks.iter().enumerate() {
-        if wk.alive {
+        // (les bots, qui jouent les Industriels, laissent aux mécanos les épaves récupérables des Transhumants)
+        if wk.alive && wk.owner == 0 {
             out.extend_from_slice(&[w.wreck_ref(i) as i32, wk.x, wk.y, wk.iron + wk.steel]);
             nw += 1;
         }

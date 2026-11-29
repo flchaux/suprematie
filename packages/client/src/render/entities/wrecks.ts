@@ -4,7 +4,12 @@ import * as THREE from "three/webgpu";
 import { WRECK_WORDS } from "@supreme/shared";
 import { groundHeight } from "../terrain.ts";
 import type { Entities } from "../entities.ts";
-import { ANG, TILE, UP, tmpE, tmpM, tmpQ, tmpS, tmpV, type FrameCtx } from "./common.ts";
+import { ANG, TILE, UP, tmpC, tmpE, tmpM, tmpQ, tmpS, tmpV, type FrameCtx } from "./common.ts";
+
+const Z_AXIS = new THREE.Vector3(0, 0, 1);
+/** hauteur de l'émetteur du mécano (cases) et de la prise du rayon sur l'épave */
+const TOW_FROM = 1.05;
+const TOW_AT = 0.45;
 
 /** épaves dessinées par modèle (au plus) */
 const WRECK_CAP = 1024;
@@ -14,6 +19,9 @@ export function drawWrecks(e: Entities, ctx: FrameCtx): void {
   const { f, buf, strategic, seen } = ctx;
   // ----- épaves -----
   let nw = 0;
+  // rayons tracteurs des mécanos : à la suite des rayons prolongés de l'image (passe des projectiles)
+  let nb = e.beamCore.count;
+  const beams0 = nb;
   for (const w of e.wreckMeshes.values()) w.mesh.count = 0;
   if (!strategic) {
     let o = f.wreckOff;
@@ -21,6 +29,27 @@ export function drawWrecks(e: Entities, ctx: FrameCtx): void {
       const x = buf[o] / TILE;
       const z = buf[o + 1] / TILE;
       if (!seen(x, z, 8)) continue;
+      // épave tractée par un mécano : elle flotte un peu au-dessus du sol, reliée à lui par un rayon cyan
+      const towed = buf[o + 4] >= 0;
+      const lift = towed ? 0.35 + 0.06 * Math.sin(x * 3.1 + z * 2.3) : 0;
+      if (towed && nb < 400) {
+        const mx = buf[o + 4] / TILE;
+        const mz = buf[o + 5] / TILE;
+        const ay = groundHeight(e.map, mx, mz) + TOW_FROM;
+        const by = groundHeight(e.map, x, z) + TOW_AT + lift;
+        tmpV.set(x - mx, by - ay, z - mz);
+        const len = tmpV.length();
+        if (len > 0.01) {
+          tmpQ.setFromUnitVectors(Z_AXIS, tmpV.normalize());
+          tmpM.compose(tmpV.set(mx, ay, mz), tmpQ, tmpS.set(0.05, 0.05, len));
+          e.beamCore.setMatrixAt(nb, tmpM);
+          e.beamCore.setColorAt(nb, tmpC.setRGB(0.8, 2.2, 2.4));
+          tmpM.compose(tmpV.set(mx, ay, mz), tmpQ, tmpS.set(0.22, 0.22, len));
+          e.beamGlow.setMatrixAt(nb, tmpM);
+          e.beamGlow.setColorAt(nb, tmpC.setRGB(0.1, 0.9, 1.1));
+          nb++;
+        }
+      }
       // modèle détruit : carcasse noire, tassée, un peu enfoncée et penchée
       const wm = wreckMesh(e, buf[o + 3] & 0xffff);
       if (wm && wm.mesh.count < WRECK_CAP) {
@@ -30,7 +59,7 @@ export function drawWrecks(e: Entities, ctx: FrameCtx): void {
         const r2 = (h1 * 7.13) - Math.floor(h1 * 7.13);
         tmpQ.setFromEuler(tmpE.set((r1 - 0.5) * 0.22, yaw, (r2 - 0.5) * 0.22, "YXZ"));
         const sc = wm.scale;
-        tmpM.compose(tmpV.set(x, groundHeight(e.map, x, z) - wm.height * 0.18, z), tmpQ, tmpS.set(sc, sc * 0.72, sc));
+        tmpM.compose(tmpV.set(x, groundHeight(e.map, x, z) - (towed ? -lift : wm.height * 0.18), z), tmpQ, tmpS.set(sc, sc * 0.72, sc));
         wm.mesh.setMatrixAt(wm.mesh.count++, tmpM);
         continue;
       }
@@ -38,6 +67,13 @@ export function drawWrecks(e: Entities, ctx: FrameCtx): void {
       tmpQ.setFromAxisAngle(UP, x * 3.7 + z);
       tmpM.compose(tmpV.set(x, groundHeight(e.map, x, z) + 0.1, z), tmpQ, tmpS.set(s, s * 0.4, s));
       e.wrecks.setMatrixAt(nw++, tmpM);
+    }
+  }
+  if (nb > beams0) {
+    for (const m of [e.beamCore, e.beamGlow]) {
+      m.count = nb;
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
   }
   e.wrecks.count = nw;

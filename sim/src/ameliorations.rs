@@ -493,6 +493,15 @@ pub fn poles_max(bb: &Building) -> usize {
     }
 }
 
+/// Épaves que le mécano d'un atelier tracte à la fois (emplacement « Tracteur »).
+pub fn tow_max(bb: &Building) -> usize {
+    match at(bb.mods, SLOT_TOW) {
+        M_SHOP_TOW1 => 2,
+        M_SHOP_TOW2 => 3,
+        _ => 1,
+    }
+}
+
 /// Octets de `mods` qui sont les améliorations du porteur lui-même (un par emplacement) : au-delà, ceux d'un chenillard
 /// soute portent les équipements de ses chariots rentrés (voir chariots::stow_carts).
 pub fn own_mods(host: u16, mods: u64) -> u64 {
@@ -1524,7 +1533,7 @@ pub fn mods_json() -> String {
     let rs: Vec<String> = ARK_RADII.iter().map(|r| r.to_string()).collect();
     let tk: Vec<String> = TURRET_KINDS.iter().map(|k| k.to_string()).collect();
     format!(
-        "\"mods\":[{}],\"arkSlots\":[{}],\"unitSlots\":[{}],\"moduleSlots\":[{}],\"oneSlot\":{},\"shieldSlots\":[{}],\"generatorSlots\":[{}],\"turretKinds\":[{}],\"arkRadii\":[{}]",
+        "\"mods\":[{}],\"arkSlots\":[{}],\"unitSlots\":[{}],\"moduleSlots\":[{}],\"oneSlot\":{},\"shieldSlots\":[{}],\"generatorSlots\":[{}],\"shopSlots\":[{}],\"turretKinds\":[{}],\"arkRadii\":[{}]",
         list.join(","),
         all(&ARK_SLOTS),
         all(&UNIT_SLOTS),
@@ -1532,6 +1541,7 @@ pub fn mods_json() -> String {
         slot(&ONE_SLOT),
         all(&SHIELD_SLOTS),
         all(&GEN_SLOTS),
+        all(&SHOP_SLOTS),
         tk.join(","),
         rs.join(",")
     )

@@ -22,6 +22,7 @@ pub mod grid;
 pub mod logistics;
 pub mod metamorphose;
 pub mod map;
+pub mod mecano;
 pub mod nature;
 pub mod orders;
 pub mod ponte;
@@ -492,6 +493,15 @@ pub extern "C" fn robots_demo() -> u32 {
     h
 }
 
+/// Démo du mécano des Transhumants (remplace le monde courant).
+#[no_mangle]
+pub extern "C" fn mecano_demo() -> u32 {
+    let w = stress::mecano_demo();
+    let h = w.hash();
+    WORLD.with(|x| *x.borrow_mut() = Some(w));
+    h
+}
+
 /// Démo des Transhumants qui traversent un bras de mer (remplace le monde courant).
 #[no_mangle]
 pub extern "C" fn gue_demo() -> u32 {
@@ -673,3 +683,5 @@ mod bouclier_tests;
 mod convoi_tests;
 #[cfg(test)]
 mod lignes_tests;
+#[cfg(test)]
+mod mecano_tests;

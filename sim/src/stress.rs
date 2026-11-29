@@ -1542,3 +1542,57 @@ pub fn journal_demo() -> World {
     }
     w
 }
+
+/// Démo du mécano des Transhumants (`?demo=mecano`, joueur 0) : un atelier déployé au double rayon, collé à une soute
+/// garnie, à côté de l'Arche ; deux épaves déjà ramenées (un cavalier vétéran équipé, un pisteur) et, à l'est, deux
+/// cavaliers détruits que le mécano va chercher et ramène au rayon tracteur. Réseau partout.
+pub fn mecano_demo() -> World {
+    use crate::ameliorations as am;
+    let mut w = World::new(&[37, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 0, RACE_TRANSH as i32, RACE_INDUS as i32]);
+    w.infinite_grid = true;
+    w.players[0].set_tech(T_T_FITTINGS);
+    w.players[0].set_tech(T_T_FITTINGS2);
+    w.players[0].purse[RELEVES as usize] = 500;
+    let (sx, sy) = w.map.starts[0];
+    let (x0, y0) = ((sx - 6).clamp(10, w.map.w - 40), (sy - 6).clamp(10, w.map.h - 30));
+    flat(&mut w, x0 - 6, y0 - 8, x0 + 30, y0 + 14);
+    // les chenillards de départ : pas dans le décor
+    for s in 0..w.units.alive.len() {
+        if w.units.alive[s] && w.units.owner[s] == 0 && udef(w.units.kind[s]).deploys != NO_KIND {
+            crate::transhumants::vanish(&mut w, s);
+        }
+    }
+    if let Some(a) = w.unit(w.players[0].commander) {
+        (w.units.x[a], w.units.y[a]) = ((x0 - 2) * TILE, (y0 + 8) * TILE);
+        (w.units.px[a], w.units.py[a]) = (w.units.x[a], w.units.y[a]);
+    }
+    let Some(b) = place_building(&mut w, 0, B_T_WORKSHOP, x0, y0, 0) else { return w };
+    complete_building(&mut w, b);
+    w.buildings[b].mods = (am::M_SHOP_TOW1 as u64) << (8 * am::SLOT_TOW);
+    if let Some(h) = place_building(&mut w, 0, B_T_HOLD, x0 + 3, y0, 0) {
+        complete_building(&mut w, h);
+        for it in 1..=ENERGY_CELL {
+            crate::drones::put(&mut w.buildings[h].stash, it, 200);
+        }
+    }
+    let r = w.building_ref(b);
+    let rider = am::M_RIDER_LONG as u64 | (am::M_RIDER_PLATE as u64) << 8 | (am::M_RIDER_REPAIR as u64) << 16;
+    for (kind, lvl, mods) in [(U_RIDER, 3u8, rider), (U_TRACKER, 0, am::M_TRACKER_TURBO as u64 | (am::M_TRACKER_SCOPE as u64) << 16)] {
+        let id = w.hulk_seq;
+        w.hulk_seq += 1;
+        w.hulks.push(crate::mecano::Hulk { id, owner: 0, kind, xp: 8000 * lvl as u32, lvl, mods, at: r, state: crate::mecano::H_STORED });
+    }
+    // deux cavaliers détruits à l'est : épaves récupérables
+    for (k, (dx, dy)) in [(16, 2), (19, 6)].into_iter().enumerate() {
+        let id = w.spawn_unit(U_RIDER, 0, (x0 + dx) * TILE, (y0 + dy) * TILE);
+        if let Some(s) = w.unit(id) {
+            w.units.cold[s].lvl = k as u8 + 1;
+            w.units.cold[s].mods = am::M_RIDER_TWIN as u64;
+            w.units.hp[s] = 0;
+            w.dead_units.push(s as u32);
+        }
+    }
+    crate::combat::cleanup_dead(&mut w);
+    w.power_dirty = true;
+    w
+}

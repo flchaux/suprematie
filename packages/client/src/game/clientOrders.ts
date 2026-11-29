@@ -84,6 +84,11 @@ export function kitApply(c: GameClient, set: number[], refs: number[]): void {
   c.cmd(Ord.kitApply(set, refs));
   sfx.confirm();
 }
+/** Transhumants : épave `id` gardée par l'atelier `shop` : réparer (0), annuler la réparation (1), supprimer (2). */
+export function hulk(c: GameClient, shop: number, id: number, action: 0 | 1 | 2): void {
+  c.cmd(Ord.hulk(shop, id, action));
+  sfx.confirm();
+}
 /** Arches sélectionnées. */
 function arks(c: GameClient): number[] {
   return c.selectedUnits().filter((u) => c.data!.units[u.kind].key === "ark").map((u) => u.id);

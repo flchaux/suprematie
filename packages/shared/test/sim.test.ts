@@ -16,8 +16,8 @@ beforeAll(async () => {
 });
 
 describe("données", () => {
-  it("contient 108 unités (65 des Industriels et de la faune, dont les trois voitures du train blindé, 20 de la Souche dont 3 œufs et 2 chrysalides, 23 des Transhumants dont 3 tourelles, la remorque d'Arche et le chariot bouclier), 82 bâtiments (53 dont le relais logistique, 18, 11 : neuf modules, le poteau nomade et le groupe de l'Arche) et 98 recherches (50, 26, 22)", () => {
-    expect(data.units.length).toBe(108);
+  it("contient 109 unités (65 des Industriels et de la faune, dont les trois voitures du train blindé, 20 de la Souche dont 3 œufs et 2 chrysalides, 24 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier et le mécano), 82 bâtiments (53 dont le relais logistique, 18, 11 : neuf modules, le poteau nomade et le groupe de l'Arche) et 98 recherches (50, 26, 22)", () => {
+    expect(data.units.length).toBe(109);
     expect(data.buildings.length).toBe(82);
     expect(data.buildings.filter((b) => b.race === 1).length).toBe(18);
     expect(data.buildings.filter((b) => b.race === 2).length).toBe(11);
@@ -40,7 +40,7 @@ describe("données", () => {
     ]);
     expect(data.units.find((u) => u.key === "gnawer")?.morphCost).toEqual([[27, 66], [28, 25], [31, 22]]);
     expect(data.units.filter((u) => u.litter > 0).map((u) => [u.key, u.litter])).toEqual([["sower", 3], ["gnawer", 6], ["spitter", 4], ["shell", 3], ["vine", 4], ["membrane", 3], ["burster", 5], ["dart", 4], ["burrower", 4], ["nurse", 3], ["hornet", 4]]);
-    expect(data.units.filter((u) => u.race === 2).length).toBe(23);
+    expect(data.units.filter((u) => u.race === 2).length).toBe(24);
     // tourelles de l'Arche : aucune usine ne les produit, elles ne reçoivent pas d'ordres
     expect(data.units.filter((u) => u.turret).map((u) => [u.key, u.factory])).toEqual([["turret_gun", 0], ["turret_aa", 0], ["turret_mortar", 0]]);
     expect(data.units.filter((u) => u.car).map((u) => [u.key, u.factory])).toEqual([["ark_car", 0]]);
@@ -55,8 +55,12 @@ describe("données", () => {
     const ark = data.units.findIndex((u) => u.key === "ark");
     expect(data.mods.filter((m) => m.host === ark).length).toBe(25);
     expect([data.unitSlots.map((s) => s.key), data.moduleSlots.map((s) => s.key)]).toEqual([["arm", "frame", "kit"], ["yield", "spec"]]);
-    for (const u of data.units.filter((u) => u.deploys >= 0)) expect(data.mods.filter((m) => data.units[m.host] === u).length, u.key).toBe(u.key === "ch_generator" ? 5 : 4);
+    for (const u of data.units.filter((u) => u.deploys >= 0)) expect(data.mods.filter((m) => data.units[m.host] === u).length, u.key).toBe(u.key === "ch_generator" ? 5 : u.key === "ch_workshop" ? 6 : 4);
     expect(data.generatorSlots?.map((s) => s.key)).toEqual(["yield", "spec", "lines"]);
+    // atelier : troisième emplacement, le tracteur de son mécano (deux paliers : 2 puis 3 épaves à la fois)
+    expect(data.shopSlots?.map((s) => s.key)).toEqual(["yield", "spec", "tow"]);
+    const shop = data.units.findIndex((u) => u.key === "ch_workshop");
+    expect(data.mods.filter((m) => m.host === shop && m.slot === 2).map((m) => [m.key, m.rank])).toEqual([["shop_tow1", 1], ["shop_tow2", 2]]);
     const gen = data.units.findIndex((u) => u.key === "ch_generator");
     expect(data.mods.filter((m) => m.host === gen).map((m) => [m.key, m.slot, m.rank])).toEqual([["gen_big", 0, 1], ["gen_lean", 0, 1], ["gen_tank", 1, 1], ["gen_lines1", 2, 1], ["gen_lines2", 2, 2]]);
     expect(data.shieldSlots?.map((s) => s.key)).toEqual(["emitter", "cells", "regen"]);

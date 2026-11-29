@@ -204,6 +204,15 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
           sc.addMarker(d / TILE, e / TILE, 0xffb547);
         }
         break;
+      case EV.REPAIRED:
+        // Transhumants : unité réparée par l'atelier (une amélioration perdue, une fois sur deux)
+        if (a === ui.me) {
+          const u = gc.data!.units[e & 0xffff];
+          const lost = e >>> 16 ? gc.data!.mods[e >>> 16] : undefined;
+          pushMessage(`${u?.name ?? "Unité"} réparée${lost ? ` : ${lost.name} perdu à la réparation` : " avec toutes ses améliorations"}`, lost ? "info" : "good");
+          sc.addMarker(c / TILE, d / TILE, 0x6fe3ff);
+        }
+        break;
       case EV.TURRET_LOST:
         if (a === ui.me) {
           pushMessage(`${gc.data!.units[e]?.name ?? "Tourelle"} détruite : l'Arche la reconstruit (30 s)`, "alert");

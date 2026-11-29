@@ -704,13 +704,13 @@ pub const TECHS: [TechDef; 98] = [
     t!("s_behemoth", "Métamorphose", 6, 60, 15, [77, 78], "Cocon : organe géant dont sort un Béhémoth", race: RACE_SOUCHE),
     // améliorations (voir ameliorations.rs) : ces recherches débloquent des choix à installer depuis les fiches
     t!("t_armory", "Armurerie de l'Arche", 1, 8, 6, [], "Arche, armement : canon lourd, batterie de roquettes, batterie antiaérienne", race: RACE_TRANSH),
-    t!("t_fittings", "Modules aménagés", 1, 8, 6, [], "Rendement de la foreuse, de la fonderie, de l'assembleur et du générateur ; lignes I du générateur ; aménagement du chariot", race: RACE_TRANSH),
+    t!("t_fittings", "Modules aménagés", 1, 8, 6, [], "Rendement de la foreuse, de la fonderie, de l'assembleur et du générateur ; lignes I du générateur ; double rayon de l'atelier ; aménagement du chariot", race: RACE_TRANSH),
     t!("t_mounts", "Affûts en étoile", 2, 15, 8, [80], "Arche, pont : 3 tourelles déployables", race: RACE_TRANSH),
     t!("t_bubble", "Bulle de convoi", 2, 15, 8, [60], "Arche, coque : bouclier de convoi, blindage lourd, blindage réactif", race: RACE_TRANSH),
     t!("t_drive", "Trains de roulement", 2, 12, 8, [], "Arche, mobilité : moteurs jumelés, éperon, surcharge", race: RACE_TRANSH),
     t!("t_onboard", "Ateliers de bord", 2, 15, 8, [81], "Arche : atelier embarqué, soutes de pont, groupe électrogène", race: RACE_TRANSH),
     t!("t_gear", "Équipement de guerre", 2, 12, 8, [58], "Arme, châssis et équipement des unités de combat", race: RACE_TRANSH),
-    t!("t_fittings2", "Modules lourds", 2, 15, 8, [81], "Rendement des autres modules, spécialité de tous les modules, lignes II du générateur", race: RACE_TRANSH),
+    t!("t_fittings2", "Modules lourds", 2, 15, 8, [81], "Rendement des autres modules, spécialité de tous les modules, lignes II du générateur, triple rayon de l'atelier", race: RACE_TRANSH),
     t!("t_recon", "Guerre de mouvement", 3, 20, 10, [84], "Arche, soutien : radar de crête, brouilleur, grues de pillage", race: RACE_TRANSH),
     t!("t_bubble2", "Bulle renforcée", 3, 20, 10, [83], "Arche, coque : bouclier renforcé", race: RACE_TRANSH),
     t!("t_rail", "Canon à rail", 4, 25, 12, [80, 63], "Arche, armement : canon à rail", race: RACE_TRANSH),
@@ -1310,12 +1310,14 @@ pub const U_SHIELD_CART: u16 = 95;
 pub const U_ARMORED_LOCO: u16 = 105;
 pub const U_FLAK_WAGON: u16 = 106;
 pub const U_GUN_WAGON: u16 = 107;
+/// Transhumants : mécano de l'atelier, qui ramène les épaves (voir mecano.rs).
+pub const U_MECANO: u16 = 108;
 /// rayon (cases) de la bulle du brouilleur : les unités alliées dedans n'apparaissent pas au radar ennemi
 pub const JAM_RADIUS: i32 = 12;
 /// intercepteurs embarqués au plus par porte-avions
 pub const CARRIER_WING: u16 = 6;
 
-pub const UNITS: [UnitDef; 108] = [
+pub const UNITS: [UnitDef; 109] = [
     UnitDef { key: "commander", name: "Robot de commandement", hp: 12000, speed: 22, radius: 180, weapons: &[0], vision: 26, factory: FactoryKind::None, build_power: 20, drones: 4, supply: 30, hold: 100, tier: 0, commander: true, ..UD },
     UnitDef { key: "eng1", name: "Drone ingénieur", layer: Layer::Hover, hp: 300, speed: 40, radius: 100, cost: &[(IRON_PLATE, 6), (GEAR, 2), (CIRCUIT, 2)], build: 6, tech: 2, build_power: 10, drones: 2, supply: 25, hold: 40, altitude: 160, ..UD },
     UnitDef { key: "eng3", name: "Drone ingénieur avancé", layer: Layer::Hover, hp: 700, speed: 45, radius: 110, cost: &[(STEEL, 5), (CIRCUIT, 4), (ENGINE, 2)], build: 10, tech: 10, build_power: 25, drones: 3, supply: 35, hold: 80, tier: 3, altitude: 170, ..UD },
@@ -1448,6 +1450,9 @@ pub const UNITS: [UnitDef; 108] = [
     UnitDef { key: "armored_loco", name: "Locomotive blindée", hp: 6000, speed: 60, radius: 240, weapons: &[124], vision: 22, cost: &[(STEEL, 40), (ENGINE, 10), (IRON_PLATE, 40), (GEAR, 20), (CIRCUIT, 6)], build: 0, tech: T_ARMORED_TRAINS, factory: FactoryKind::None, tier: 3, ..UD },
     UnitDef { key: "flak_wagon", name: "Wagon antiaérien", hp: 2200, speed: 60, radius: 200, weapons: &[125], vision: 30, cost: &[(STEEL, 14), (GEAR, 8), (AMMO, 8), (CIRCUIT, 6)], build: 0, tech: T_ARMORED_TRAINS, factory: FactoryKind::None, tier: 3, ..UD },
     UnitDef { key: "gun_wagon", name: "Wagon canon", hp: 2600, speed: 60, radius: 200, weapons: &[126], vision: 26, cost: &[(STEEL, 18), (GEAR, 10), (AMMO, 12), (ENGINE, 2)], build: 0, tech: T_ARMORED_TRAINS, factory: FactoryKind::None, tier: 3, ..UD },
+    // ----- Transhumants : mécano, livré avec chaque atelier déployé ; il ramène les épaves à réparer (voir mecano.rs).
+    // Le coût n'est jamais payé : c'est ce qu'il rend en butin et en épave -----
+    UnitDef { key: "mecano", name: "Mécano", layer: Layer::Hover, hp: 900, speed: 34, radius: 120, vision: 18, cost: &[(IRON_PLATE, 8), (GEAR, 4), (COPPER_PLATE, 4)], build: 0, factory: FactoryKind::None, race: RACE_TRANSH, ..UD },
 ];
 
 /// Vitesse d'une unité en sous-unités par tick.

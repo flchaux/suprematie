@@ -35,7 +35,8 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   tableaux d'objets ont une case de plus (`data::items_in`), les stocks des sauvegardes plus anciennes sont élargis
 ///   à la lecture (`widen_items`).
 /// - 15 : trains blindés des Industriels (voitures d'un train, `Carrier::cars`).
-pub const VERSION: u32 = 15;
+/// - 16 : Transhumants : mécanos et épaves récupérables (`Wreck::owner`… , `Building::fix`, `mech_at`, `World::hulks`).
+pub const VERSION: u32 = 16;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])
@@ -87,6 +88,10 @@ pub fn write(w: &World, version: u32, team_stock: &[[i32; crate::data::NUM_ITEMS
     }
     if version >= 14 {
         w.drawn.ser(&mut o);
+    }
+    if version >= 16 {
+        w.hulks.ser(&mut o);
+        w.hulk_seq.ser(&mut o);
     }
     o.buf
 }
@@ -180,6 +185,10 @@ fn read_world(r: &mut R) -> Option<(World, Vec<[i32; crate::data::NUM_ITEMS]>)> 
     }
     if r.version >= 14 {
         w.drawn = Ser::de(r);
+    }
+    if r.version >= 16 {
+        w.hulks = Ser::de(r);
+        w.hulk_seq = Ser::de(r);
     }
     if r.version < 14 {
         widen_items(&mut w, crate::data::items_in(r.version));

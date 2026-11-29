@@ -406,6 +406,7 @@ export const TRANSH_UNITS = {
   mastiff: "a four-legged scrap-metal assault robot dog: a broad engine-block chest, a hunched back, a thin rear, four jointed legs, a low head shaped like an excavator bucket with a toothed jaw, sheet-metal ears, a chain tail",
   shepherd: "a giant hunched scrap-metal command walker: a boiler chest with a glowing amber firebox, truck-cab shoulders, a long tan canvas tarp coat, a low head with hanging cables under a sensor dome, girder legs wrapped in canvas, a claw left arm, a crane-jib right arm crowned with copper electrodes",
   t_shield_cart: "a small tracked shield projector cart: two short tracks, a low chassis, a closed cab at the front left, a generator box in the middle, an emitter mast with copper rings and a glowing cyan globe on top, capacitors lying at the back",
+  mecano: "a squat scrap-metal mechanic droid on two short tracks: a barrel-shaped riveted rusty body, a small domed head with a single amber eye lens, two jointed manipulator arms with a clamp and a wrench, a copper tractor-beam emitter on a short mast at its back, a small dish ringed with copper coils around a glowing cyan core, toolboxes and a coiled cable",
 };
 
 export const ART = {

@@ -19,6 +19,7 @@ export function slotsOf(d: GameData, host: number): ModSlot[] {
   if (u.key === "t_cart") return [d.oneSlot];
   if (u.key === "t_shield_cart" && d.shieldSlots) return d.shieldSlots;
   if (u.key === "ch_generator" && d.generatorSlots) return d.generatorSlots;
+  if (u.key === "ch_workshop" && d.shopSlots) return d.shopSlots;
   return u.deploys >= 0 ? d.moduleSlots : d.unitSlots;
 }
 

@@ -185,6 +185,7 @@ addEventListener("message", async (e: MessageEvent) => {
   else if (m.scene === "nomades") sim.nomadesDemo();
   else if (m.scene === "gue") sim.gueDemo();
   else if (m.scene === "robots") sim.robotsDemo();
+  else if (m.scene === "mecano") sim.mecanoDemo();
   else if (m.scene === "arche") sim.archeDemo();
   else if (!m.water) sim.benchReference();
   replayOrders = new Map();

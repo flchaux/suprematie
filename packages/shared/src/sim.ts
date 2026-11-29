@@ -51,6 +51,7 @@ export interface SimExports {
   nomades_demo(): number;
   gue_demo(): number;
   robots_demo(): number;
+  mecano_demo(): number;
   arche_demo(): number;
   unit_orders(nBytes: number): number;
   planned_builds(player: number): number;
@@ -265,6 +266,10 @@ export class Sim {
   /** Démo des Transhumants (soute, chariots de convoi en navette, générateur et poteaux). */
   robotsDemo(): number {
     return this.ex.robots_demo() >>> 0;
+  }
+  /** Démo du mécano des Transhumants (épaves ramenées au rayon tracteur, onglet « Épaves » de l'atelier). */
+  mecanoDemo(): number {
+    return this.ex.mecano_demo() >>> 0;
   }
   gueDemo(): number {
     return this.ex.gue_demo() >>> 0;

@@ -127,6 +127,9 @@ pub const O_METAMORPH: i32 = 75;
 /// Industriels : une gare achète un train blindé : [réf. de la gare, réf. de la gare d'arrivée, wagons antiaériens,
 /// wagons canons] (voir trains::buy).
 pub const O_TRAIN: i32 = 73;
+/// Transhumants : épave ramenée par le mécano : [réf. de l'atelier, numéro de l'épave, action (0 réparer, 1 annuler la
+/// réparation, 2 supprimer)] (voir mecano::order).
+pub const O_HULK: i32 = 77;
 
 /// Gabarit lu dans un ordre : trois améliorations, une par emplacement.
 fn kit_set(c: &mut Cur) -> u32 {
@@ -932,6 +935,10 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
         O_METAMORPH => {
             let list: Vec<usize> = units_list(&mut c).into_iter().filter_map(|id| own_unit(w, p, id)).collect();
             crate::metamorphose::order(w, p, &list);
+        }
+        O_HULK => {
+            let a = [c.next(), c.next(), c.next()];
+            crate::mecano::order(w, p, &a);
         }
         O_TRAIN => {
             let (r, target, aa, gun) = (c.next(), c.next() as u32, c.next(), c.next());

@@ -466,11 +466,15 @@ pub struct Building {
     pub mod_n: u8,
     /// atelier des Transhumants : équipement déjà payé de l'unité en cours (voir gabarits.rs)
     pub kit: u32,
+    /// atelier des Transhumants : type + 1 de la prochaine épave à réparer, que sa réserve attend (0 : aucune), et tick où
+    /// il refait son mécano détruit (0 : rien en attente ; voir mecano.rs)
+    pub fix: u16,
+    pub mech_at: u32,
 }
 crate::ser_struct!(Building {
     alive, gen, kind, owner, dir, x, y, hp, build, paid, net, wake, recipe, inv, out, progress, working, hand, phase, timer, line, line_idx,
     queue, repeat, rally, cooldown, target, turret, shield, shield_down, link, charge, ammo, stun, enabled, watchers, stalled, tech, stash,
-    share, pass, vpass, level, floor, upgrade, filters, flow, flow_at, turn, lot, fuel, fuel_alert, split; since 2: clock, shards, purity; since 8: mods, mod_job, mod_left, mod_n; since 11: kit
+    share, pass, vpass, level, floor, upgrade, filters, flow, flow_at, turn, lot, fuel, fuel_alert, split; since 2: clock, shards, purity; since 8: mods, mod_job, mod_left, mod_n; since 11: kit; since 16: fix, mech_at
 });
 
 impl Building {
@@ -549,8 +553,17 @@ pub struct Wreck {
     pub model: u16,
     /// orientation du modèle (angle 16 bits)
     pub rot: u16,
+    /// épave récupérable d'une unité des Transhumants (voir mecano.rs) : joueur + 1 (0 : débris ordinaires), expérience,
+    /// vétérance et améliorations de l'unité détruite
+    pub owner: u8,
+    pub xp: u32,
+    pub lvl: u8,
+    pub mods: u64,
+    /// mécano qui va la chercher ou la tracte : identifiant + 1 (0 : aucun) ; rang dans son train (0 : encore au sol)
+    pub tow: u32,
+    pub hook: u8,
 }
-crate::ser_struct!(Wreck { alive, gen, x, y, iron, steel, size, born, model, rot });
+crate::ser_struct!(Wreck { alive, gen, x, y, iron, steel, size, born, model, rot; since 16: owner, xp, lvl, mods, tow, hook });
 
 /// Épave d'un bâtiment (sinon d'une unité) dans `Wreck::model`.
 pub const WRECK_BUILDING: u16 = 0x8000;
@@ -708,6 +721,10 @@ pub struct World {
     /// Transhumants : réseaux de transfert (dérivés, recalculés quand un de leurs bâtiments apparaît ou disparaît ;
     /// voir transfert.rs)
     pub tnets: crate::transfert::TNets,
+    /// Transhumants : épaves ramenées par les mécanos, gardées dans les ateliers (dans l'ordre d'arrivée), et numéro
+    /// de la prochaine (voir mecano.rs)
+    pub hulks: Vec<crate::mecano::Hulk>,
+    pub hulk_seq: u32,
 }
 
 impl World {
@@ -822,6 +839,8 @@ impl World {
             arks: Vec::new(),
             flock: Vec::new(),
             tnets: crate::transfert::TNets { dirty: true, ..Default::default() },
+            hulks: Vec::new(),
+            hulk_seq: 0,
         };
         w.wear = vec![0; w.map.spots.len()];
         for p in 0..np {
@@ -1024,13 +1043,20 @@ impl World {
     }
 
     pub fn spawn_wreck(&mut self, x: i32, y: i32, cost: &[(u8, u16)], size: u8, model: u16, rot: u16) {
+        self.add_wreck(x, y, cost, size, model, rot, false);
+    }
+
+    /// Pose une épave ; renvoie sa case (None : sans valeur, ou absorbée par un débris tout proche). `salvage` : épave
+    /// récupérable d'une unité des Transhumants (voir mecano.rs), qui reste seule : elle n'absorbe ni n'est absorbée.
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_wreck(&mut self, x: i32, y: i32, cost: &[(u8, u16)], size: u8, model: u16, rot: u16, salvage: bool) -> Option<usize> {
         let (iron, steel) = wreck_value(cost);
         if iron + steel <= 0 {
-            return;
+            return None;
         }
         // un débris tout proche absorbe le nouveau (moins de débris sur un champ de bataille)
         let near = (2 * TILE) as i64;
-        if let Some(k) = self.wrecks.iter().position(|wk| wk.alive && dist2(wk.x, wk.y, x, y) <= near * near) {
+        if let Some(k) = self.wrecks.iter().position(|wk| !salvage && wk.alive && wk.owner == 0 && dist2(wk.x, wk.y, x, y) <= near * near) {
             let wk = &mut self.wrecks[k];
             wk.iron += iron;
             wk.steel += steel;
@@ -1041,22 +1067,25 @@ impl World {
             }
             wk.size = wk.size.max(size).saturating_add(if wk.size < 6 { 1 } else { 0 });
             wk.born = self.tick;
-            return;
+            return None;
         }
-        // trop de débris : le plus ancien disparaît
+        // trop de débris : le plus ancien disparaît (une épave récupérable seulement s'il n'y a qu'elles ; jamais une épave
+        // tractée)
         let alive = self.wrecks.iter().filter(|wk| wk.alive).count();
         if alive >= MAX_WRECKS {
-            if let Some(k) = (0..self.wrecks.len()).filter(|&k| self.wrecks[k].alive).min_by_key(|&k| (self.wrecks[k].born, k)) {
+            if let Some(k) = (0..self.wrecks.len()).filter(|&k| self.wrecks[k].alive && self.wrecks[k].hook == 0).min_by_key(|&k| (self.wrecks[k].owner != 0, self.wrecks[k].born, k)) {
                 self.wrecks[k].alive = false;
                 self.wfree.push(k as u32);
             }
         }
-        let w = Wreck { alive: true, gen: 0, x, y, iron, steel, size, born: self.tick, model, rot };
+        let w = Wreck { alive: true, gen: 0, x, y, iron, steel, size, born: self.tick, model, rot, ..Default::default() };
         if let Some(s) = self.wfree.pop() {
             let g = self.wrecks[s as usize].gen.wrapping_add(1);
             self.wrecks[s as usize] = Wreck { gen: g, ..w };
+            Some(s as usize)
         } else {
             self.wrecks.push(w);
+            Some(self.wrecks.len() - 1)
         }
     }
 
@@ -1065,7 +1094,9 @@ impl World {
     fn expire_wrecks(&mut self) {
         for k in 0..self.wrecks.len() {
             let wk = &self.wrecks[k];
-            if wk.alive && self.tick.saturating_sub(wk.born) > WRECK_LIFE {
+            // une épave récupérable dure plus longtemps ; tractée, elle ne disparaît pas
+            let life = if wk.owner != 0 { crate::mecano::SALVAGE_LIFE } else { WRECK_LIFE };
+            if wk.alive && wk.hook == 0 && self.tick.saturating_sub(wk.born) > life {
                 self.wrecks[k].alive = false;
                 self.wfree.push(k as u32);
             }
@@ -1102,6 +1133,7 @@ impl World {
         crate::essaim::update_units(self);
         crate::souche::regen_organs(self);
         crate::transhumants::update(self);
+        crate::mecano::update(self);
         crate::ameliorations::update(self);
         crate::combat::update_projectiles(self);
         crate::logistics::update_carriers(self);
@@ -1220,8 +1252,15 @@ impl World {
         for wk in &self.wrecks {
             if wk.alive {
                 h.add_i32(wk.iron + wk.steel * 7);
+                // épave récupérable (hash inchangé sans elles)
+                if wk.owner != 0 {
+                    h.add_i32(wk.x);
+                    h.add_i32(wk.y);
+                    h.add(wk.tow as u64 | (wk.hook as u64) << 32);
+                }
             }
         }
+        crate::mecano::hash_into(self, &mut h);
         for c in &self.carriers {
             h.add(c.alive as u64 | (c.state as u64) << 8 | (c.load as u64) << 16);
             h.add_i32(c.x);

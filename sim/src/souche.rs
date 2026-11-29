@@ -778,7 +778,7 @@ fn tick_maw(w: &mut World, b: usize) {
     if net != 0 {
         for (k, wk) in w.wrecks.iter().enumerate() {
             let d = crate::fixed::dist2(cx, cy, wk.x, wk.y);
-            if wk.alive && d <= r2 && best.is_none_or(|(bd, _)| d < bd) {
+            if wk.alive && d <= r2 && best.is_none_or(|(bd, _)| d < bd) && crate::mecano::salvage_ok(w, k, owner) {
                 best = Some((d, k));
             }
         }

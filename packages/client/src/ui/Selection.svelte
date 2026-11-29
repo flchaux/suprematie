@@ -12,6 +12,7 @@
   import Cost from "./Cost.svelte";
   import Upgrades from "./Upgrades.svelte";
   import KitPanel from "./KitPanel.svelte";
+  import Hulks from "./Hulks.svelte";
   import { hasKits, kitsOf } from "../game/kits.ts";
   import { canPay } from "../game/reach.ts";
   import Icon from "./Icon.svelte";
@@ -164,6 +165,8 @@
   };
   /** atelier des Transhumants : type d'unité dont on règle les gabarits (-1 : aucun) */
   let kitKind = $state(-1);
+  /** atelier des Transhumants : onglet ouvert (production, épaves ramenées par le mécano) */
+  let shopTab = $state<"prod" | "hulks">("prod");
   const abbrev = (n: string) => n.split(/[\s-]/).map((w) => w[0]).join("").slice(0, 3).toUpperCase();
   /** machine ou usine terminée qu'on peut mettre en pause, et son état (enabled faux : en pause) */
   const canPause = $derived(!!info && !!bdef && mine && info.build >= 65536 && pausableClass(bdef.cls));
@@ -639,6 +642,16 @@
           <div class="perfbar" title="Débit réel de la dernière minute, rapporté à la pleine marche"><span style:width={sh.pct + "%"}></span></div>
         {/if}
       {:else if bdef.cls === BClass.Factory && !(layer && info.build < 65536)}
+        {#if info.transh?.hulks}
+          <!-- Transhumants : onglets de l'atelier, production ou épaves ramenées par le mécano -->
+          <div class="shoptabs" role="tablist">
+            <button class="icon-btn small" class:on={shopTab === "prod"} role="tab" aria-selected={shopTab === "prod"} onclick={() => (shopTab = "prod")}><Icon name="factory" size={13} /> Production</button>
+            <button class="icon-btn small" class:on={shopTab === "hulks"} role="tab" aria-selected={shopTab === "hulks"} onclick={() => (shopTab = "hulks")}><Icon name="mod_repair" size={13} /> Épaves{#if info.transh.hulks.length} <span class="num">({info.transh.hulks.length})</span>{/if}</button>
+          </div>
+        {/if}
+        {#if info.transh?.hulks && shopTab === "hulks"}
+          <Hulks shop={sb.ref} hulks={info.transh.hulks} max={info.transh.hulksMax} towing={info.transh.towing} tow={info.transh.tow} mecano={info.transh.mecano} stash={info.stash ?? []} />
+        {:else}
         {#if brood}
           <!-- limite de portées : une place par portée, remplie à mesure qu'elle couve -->
           <div class="row brood" title="Une portée garde sa place jusqu'à l'éclosion de son dernier œuf"><span class="kicker">Portées en couvaison</span> <b class="num count" class:full={broodFull}>{brood.litters.length} / {brood.max}</b>{#if broodFull}<span class="full small">limite atteinte</span>{/if}</div>
@@ -697,6 +710,7 @@
         {/if}
         {#if (info.missing ?? []).length}
           <div class="row wrap"><span class="kicker">Manque</span>{#each info.missing as [it, n, near]}<span class="miss"><Item id={it} n={n} size={16} /><span class="small num" class:bad={near < n} class:dim={near >= n}>{near} à portée</span></span>{/each}</div>
+        {/if}
         {/if}
         {#if (bdef.race ?? 0) !== 1}
           <span class="dim small"><Icon name="logistics" size={12} /> Drones en vol : <span class="num">{info.drones ?? 0} / {d.depot?.factoryDrones ?? 4}</span></span>
@@ -1288,6 +1302,8 @@
   .cmd:hover:not(:disabled) { color: #fff; }
   .tamebar { height: 7px; background: rgba(217, 92, 255, 0.14); border: 1px solid rgba(217, 92, 255, 0.35); }
   .tamebar > span { display: block; height: 100%; background: linear-gradient(90deg, #8e3cff, #e07cff); box-shadow: 0 0 6px rgba(217, 92, 255, 0.6); transition: width 0.3s linear; }
+  .shoptabs { display: flex; gap: 4px; margin-bottom: 6px; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+  .shoptabs .on { color: var(--accent); border-color: var(--accent); background: rgba(62, 240, 255, 0.12); }
   .prodbar { height: 6px; background: rgba(62, 240, 255, 0.1); border: 1px solid rgba(62, 240, 255, 0.3); }
   .prodbar > span { display: block; height: 100%; background: linear-gradient(90deg, #1fa8d8, #63f0ff); box-shadow: 0 0 6px rgba(62, 240, 255, 0.45); }
   .prodbar.off > span { background: #6b7782; box-shadow: none; }

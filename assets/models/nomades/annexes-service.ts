@@ -297,7 +297,8 @@ export function annexesLaboratoire(chariot: boolean): Part[] {
  * Atelier : double portique à pont roulant au-dessus de la tente et du parvis, télescopique (« shop_fast »), ou cour de
  * rodage sur le flanc droit, piste balisée et cible (« shop_vets »), relevée contre la caisse sur le chenillard ;
  * cour de réparation sur le flanc gauche, deux bras et un tapis à croix verte (« shop_repair »), ou vérins
- * (« shop_quick »).
+ * (« shop_quick ») ; à l'arrière gauche, le projecteur de rayon tracteur du mécano (« shop_tow1 »), puis un second et un
+ * touret de câble (« shop_tow2 »).
  */
 export function annexesAtelier(chariot: boolean): Part[] {
   const fast = annexe(chariot, "shop_fast");
@@ -390,7 +391,31 @@ export function annexesAtelier(chariot: boolean): Part[] {
     ], [-1.43, 0.04, 0]),
     ...verinsRapides(chariot, "shop_quick", { x: 1.07, zs: [1.56, -1.56] }),
   );
+
+  // rayons tracteurs du mécano, à l'arrière gauche : mât et projecteur à anneaux de cuivre (« shop_tow1 », puis un
+  // second projecteur et un touret de câble avec « shop_tow2 »)
+  const tow = annexe(chariot, "shop_tow1+shop_tow2");
+  const tow2 = annexe(chariot, "shop_tow2");
+  out.push(...tow.fixe(projecteur(-1.1, -1.38, 1.55)), ...tow2.fixe([
+    ...projecteur(-0.4, -1.4, 1.25),
+    { shape: "cylinder", sides: 10, radius: 0.2, height: 0.26, pos: [-0.75, 0.66, -1.32], rot: [0, 0, 90], color: "copper" },
+    ...[-0.88, -0.62].map((x): Part => ({ shape: "cylinder", sides: 10, radius: 0.24, height: 0.03, pos: [x, 0.66, -1.32], rot: [0, 0, 90], color: "rust", fine: true })),
+  ]));
   return out;
+}
+
+/** Projecteur de rayon tracteur : embase, mât de hauteur `h`, coupelle tournée vers l'arrière, anneaux et cœur cyan. */
+function projecteur(x: number, z: number, h: number): Part[] {
+  const y0 = 0.52;
+  const top = q(y0 + h);
+  return [
+    { shape: "box", size: [0.3, 0.1, 0.3], pos: [x, q(y0 + 0.05), z], color: "rust" },
+    { shape: "cylinder", sides: 8, radius: 0.06, height: h, pos: [x, q(y0 + h / 2), z], color: "dark" },
+    { shape: "cone", sides: 10, radius: 0.24, height: 0.2, pos: [x, top, q(z - 0.08)], rot: [-70, 0, 0], color: "steel" },
+    { shape: "torus", radius: 0.2, tube: 0.035, sides: 12, pos: [x, q(top + 0.03), q(z - 0.16)], rot: [20, 0, 0], color: "copper" },
+    { shape: "torus", radius: 0.13, tube: 0.03, sides: 10, pos: [x, q(top + 0.05), q(z - 0.22)], rot: [20, 0, 0], color: "copper", fine: true },
+    { shape: "sphere", radius: 0.08, detail: 1, pos: [x, q(top + 0.04), q(z - 0.2)], color: "glow" },
+  ];
 }
 
 // ——— Bastion ———

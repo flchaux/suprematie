@@ -747,6 +747,10 @@ pub fn update_units(w: &mut World) {
         let t_w = prof_now();
         crate::combat::unit_weapons(w, s, forced);
         prof_add(2, t_w);
+        // mécano des Transhumants : son train d'épaves le suit ; sans ordre, il va en chercher (mecano.rs)
+        if kind == U_MECANO {
+            crate::mecano::tick(w, s);
+        }
         special(w, s);
         if w.units.cold[s].mods != 0 {
             crate::ameliorations::tick_unit(w, s);
@@ -1008,7 +1012,8 @@ fn run_order(w: &mut World, s: usize) -> u32 {
             }
             clear_goal(w, s);
             let cont = if let Some(wk) = w.wreck(target) {
-                reclaim_wreck(w, s, wk)
+                // (pas une épave tractée par un mécano, ni l'épave récupérable d'un allié)
+                crate::mecano::salvage_ok(w, wk, owner) && reclaim_wreck(w, s, wk)
             } else if let Some(b) = w.building(target) {
                 if w.buildings[b].owner == owner {
                     deconstruct(w, s, b)

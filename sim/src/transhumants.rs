@@ -264,6 +264,7 @@ fn deploy(w: &mut World, s: usize) {
     let (kind, owner) = (w.units.kind[s], w.units.owner[s]);
     let bkind = udef(kind).deploys;
     let (x, y) = (w.units.x[s], w.units.y[s]);
+    let crawler = w.unit_id(s);
     w.units.cold[s].pack = 0;
     // le plan du début du déploiement s'il tient toujours, sinon la place libre la plus proche
     let (pw, pt) = (w.units.cold[s].work, w.units.cold[s].timer);
@@ -311,6 +312,10 @@ fn deploy(w: &mut World, s: usize) {
     }
     if own != 0 {
         crate::ameliorations::applied(w, crate::ameliorations::Host::B(b));
+    }
+    // atelier : les épaves qu'il gardait à bord (son mécano est sorti avec lui : voir complete_building)
+    if bkind == B_T_WORKSHOP {
+        crate::mecano::unpack(w, crawler, b);
     }
     if bkind == B_T_HOLD {
         crate::chariots::unstow_carts(w, b, fuel, mods, &aboard);
@@ -536,10 +541,12 @@ pub fn fold(w: &mut World, b: usize) {
     if def.class == BClass::Extractor && bb.recipe != 0 && bb.recipe != RECIPE_NONE {
         refund.push((bb.recipe, bb.out as i32));
     }
-    // atelier : sa file reste à bord, l'unité en cours est rendue
+    // atelier : sa file reste à bord, l'unité en cours est rendue (pas une réparation : voir mecano::stow)
     let mut list: Vec<(u32, u32)> = Vec::new();
+    let fixing = bb.kind == B_T_WORKSHOP && crate::mecano::repairing(w, b).is_some();
+    let bb = &w.buildings[b];
     if def.class == BClass::Factory {
-        if let (true, Some(&(k, _))) = (bb.working, bb.queue.first()) {
+        if let (true, false, Some(&(k, _))) = (bb.working, fixing, bb.queue.first()) {
             refund.extend(udef(k).cost.iter().map(|&(it, n)| (it, n as i32)));
         }
         list.extend(bb.queue.iter().map(|&(k, n)| (k as u32, n as u32)));
@@ -569,6 +576,11 @@ pub fn fold(w: &mut World, b: usize) {
     }
     let around = glued(w, b);
     let (mods, mod_job, mod_left) = (w.buildings[b].mods, w.buildings[b].mod_job, w.buildings[b].mod_left);
+    // atelier : son mécano monte à bord, ses épaves déposées attendent le chenillard
+    let shop = w.buildings[b].kind == B_T_WORKSHOP;
+    if shop {
+        crate::mecano::stow(w, b);
+    }
     buildings::remove_building(w, b, false);
     for o in around {
         orient(w, o);
@@ -594,6 +606,9 @@ pub fn fold(w: &mut World, b: usize) {
         c.mod_job = mod_job;
         c.mod_left = mod_left;
         w.units.hp[s] = ((max as i64 * ratio as i64 / 1000) as i32).clamp(1, max);
+    }
+    if shop {
+        crate::mecano::stowed(w, if w.unit(id).is_some() { id } else { NONE });
     }
 }
 
@@ -807,7 +822,7 @@ pub fn info(w: &World, b: usize) -> String {
         format!(",\"carts\":{},\"cartsMax\":{},\"cartCost\":[{}]", carts_of(w, b).len(), CARTS_PER_HOLD, cost.join(","))
     } else if bb.kind == B_T_WORKSHOP {
         // Arches du joueur : en jeu, en jeu et en file, plafond (bouton de l'Arche grisé au plafond)
-        format!(",\"arks\":[{},{},{}]", arks_of(w, bb.owner), arks_planned(w, bb.owner), ARKS_MAX)
+        format!(",\"arks\":[{},{},{}]{}", arks_of(w, bb.owner), arks_planned(w, bb.owner), ARKS_MAX, crate::mecano::info(w, b))
     } else {
         String::new()
     };

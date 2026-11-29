@@ -10,7 +10,7 @@ export const BUILDING_WORDS = 8;
 export const ITEM_WORDS = 3;
 export const PROJ_WORDS = 6;
 export const EVENT_WORDS = 5;
-export const WRECK_WORDS = 4;
+export const WRECK_WORDS = 6;
 export const SHIELD_WORDS = 4;
 export const CARRIER_WORDS = 5;
 /** Transhumants : améliorations d'une unité ou d'un module */
@@ -48,6 +48,8 @@ export const EV = {
   MOD_DONE: 70, TURRET_LOST: 71, ARK_BOOST: 72, CAR_LOST: 73,
   /** fabricant à l'arrêt faute d'un ingrédient depuis 30 s : (joueur, x, y, type du bâtiment | ingrédient << 16) */
   MACHINE_STALLED: 90,
+  /** Transhumants : unité réparée par l'atelier : (joueur, x, y, type | amélioration perdue << 16, 0 : aucune) */
+  REPAIRED: 93,
 } as const;
 
 export const UF = { FIRING: 1, WORKING: 2, CHARGING: 4, STUNNED: 8, DEPLOYED: 16, SHIELD: 32, IDLE: 64, CARGO: 128 } as const;

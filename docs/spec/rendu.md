@@ -14,7 +14,7 @@ Le jeu cible Chrome uniquement. Le rendu utilise Three.js avec son moteur WebGPU
     - `buildings.ts` : bâtiments (`drawBuildings`) : modèles, tapis, murs, racines, goulottes, porte et anneaux, et les repères placés avec eux (sélection, diagnostic, barres de vie, de chantier, de combustible) ;
     - `cargo.ts` : trains et drones de fret (`drawCarriers`), objets sur les tapis, chargement des chariots de convoi dans leur benne (relevés par la passe des unités, `Entities::cartLoads`) et plateaux des ascenseurs (`drawItems`) ;
     - `projectiles.ts` : projectiles et rayons prolongés (`drawProjectiles`) ;
-    - `wrecks.ts` : épaves (`drawWrecks`) ;
+    - `wrecks.ts` : épaves (`drawWrecks`), et rayons tracteurs des mécanos des Transhumants vers les épaves qu'ils tractent (ajoutés aux rayons prolongés de l'image) ;
     - `energyFx.ts` : bulles des boucliers (`drawShields`, `shieldMaterial`), matière de l'horizon d'une porte (`vortexMaterial`) ;
     - `markers.ts` : barres de chantier (`pushSiteBar`), atlas des icônes de diagnostic (`diagAtlas`), vue logistique (`updateLogistics`), icônes de production sur les toits (`updateLogos`) ;
     - `hatches.ts` : trappes ouvertes et conduites des machines jumelles (`updateHatches`).

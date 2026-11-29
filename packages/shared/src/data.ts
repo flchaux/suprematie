@@ -95,6 +95,8 @@ export interface GameData {
   shieldSlots?: ModSlot[];
   /** emplacements du générateur nomade et de son chenillard (rendement, spécialité, lignes) */
   generatorSlots?: ModSlot[];
+  /** emplacements de l'atelier et de son chenillard (rendement, spécialité, tracteur du mécano) */
+  shopSlots?: ModSlot[];
   /** rayon de l'Arche selon ses tronçons (0 à 3) */
   arkRadii: number[];
   missileCost: [number, number][]; interceptorCost: [number, number][];

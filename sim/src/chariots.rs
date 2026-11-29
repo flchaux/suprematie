@@ -775,7 +775,7 @@ pub fn reserved_at(w: &World, st: Store) -> [u16; NUM_ITEMS] {
     };
     let r = FACTORY_SUPPLY * TILE;
     let mut shops: Vec<usize> = Vec::new();
-    let shop = |ob: &Building| ob.alive && ob.owner == owner && ob.complete() && ob.def().class == BClass::Factory && !ob.queue.is_empty() && !buildings::paused(ob);
+    let shop = |ob: &Building| ob.alive && ob.owner == owner && ob.complete() && ob.def().class == BClass::Factory && buildings::factory_wants(ob) && !buildings::paused(ob);
     w.grid.query_buildings(cx, cy, r, |o| {
         let ob = &w.buildings[o];
         let (ox, oy) = ob.center();
@@ -789,6 +789,13 @@ pub fn reserved_at(w: &World, st: Store) -> [u16; NUM_ITEMS] {
     shops.dedup();
     for o in shops {
         let ob = &w.buildings[o];
+        // atelier : la prochaine épave à réparer passe avant sa file (voir mecano.rs)
+        if ob.fix != 0 {
+            for &(it, n) in udef(ob.fix - 1).cost {
+                keep[it as usize] += crate::mecano::half(n).saturating_sub(buildings::factory_has(ob, it));
+            }
+            continue;
+        }
         // l'unité en cours est déjà payée : la suivante est la même, ou l'entrée d'après
         let last = ob.working && ob.queue[0].1 <= 1;
         let next = if !last || ob.repeat && ob.queue.len() == 1 { ob.queue.first() } else { ob.queue.get(1) };
@@ -823,7 +830,7 @@ pub fn feed_crafters(w: &mut World, b: usize) {
             let ob = &w.buildings[o];
             match ob.def().class {
                 BClass::Crafter => !(ob.recipe == RECIPE_NONE && ob.def().crafter == Crafter::Assembler),
-                BClass::Factory => !ob.queue.is_empty() && !buildings::paused(ob),
+                BClass::Factory => buildings::factory_wants(ob) && !buildings::paused(ob),
                 _ => false,
             }
         })

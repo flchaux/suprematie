@@ -27,6 +27,9 @@ pub const MODULE_SLOTS: [(&str, &str, &str); 2] = [("yield", "Rendement", "mod_f
 /// Troisième emplacement du générateur nomade (et de son chenillard) : lignes (poteaux relais en plus).
 pub const SLOT_LINES: u8 = 2;
 pub const GEN_SLOTS: [(&str, &str, &str); 3] = [MODULE_SLOTS[0], MODULE_SLOTS[1], ("lines", "Lignes", "energy")];
+/// Troisième emplacement de l'atelier (et de son chenillard) : rayons tracteurs de son mécano (épaves tractées à la fois).
+pub const SLOT_TOW: u8 = 2;
+pub const SHOP_SLOTS: [(&str, &str, &str); 3] = [MODULE_SLOTS[0], MODULE_SLOTS[1], ("tow", "Tracteur", "mod_hook")];
 /// Emplacement unique d'un chariot de convoi.
 pub const ONE_SLOT: (&str, &str, &str) = ("fit", "Aménagement", "mod_fit");
 
@@ -43,6 +46,8 @@ pub fn slots(host: u16) -> &'static [(&'static str, &'static str, &'static str)]
         &SHIELD_SLOTS
     } else if host == U_CH_GENERATOR {
         &GEN_SLOTS
+    } else if host == U_CH_WORKSHOP {
+        &SHOP_SLOTS
     } else if udef(host).deploys != NO_KIND {
         &MODULE_SLOTS
     } else {
@@ -228,6 +233,9 @@ pub const M_SC_REGEN1: u8 = 124;
 pub const M_SC_REGEN2: u8 = 125;
 // générateur nomade : lignes, second palier
 pub const M_GEN_LINES2: u8 = 126;
+// atelier : rayons tracteurs du mécano (voir mecano.rs)
+pub const M_SHOP_TOW1: u8 = 127;
+pub const M_SHOP_TOW2: u8 = 128;
 
 /// Valeurs communes à toutes les améliorations (premier palier, sans recherche).
 const MD: ModDef = ModDef {
@@ -270,7 +278,7 @@ macro_rules! md {
 
 /// Les améliorations ; l'indice est sauvegardé : toute nouvelle amélioration va à la fin.
 #[rustfmt::skip]
-pub const MODS: [ModDef; 127] = [
+pub const MODS: [ModDef; 129] = [
     MD,
     // ----- Arche : armement (remplace le canon d'origine : 120 dégâts par seconde à 24 cases) -----
     md!(U_ARK, SLOT_ARM, "ark_w_siege", "Canon lourd", "mod_gun", T_T_ARMORY, 40, 20, [(STEEL, 24), (GEAR, 12), (AMMO, 6)], "Remplace le canon : 164 dégâts/s en zone, portée 42 cases, pas à moins de 5."),
@@ -411,4 +419,7 @@ pub const MODS: [ModDef; 127] = [
     md!(U_SHIELD_CART, 2, "sc_regen2", "Régénérateurs rapides", "mod_fast", T_T_BUBBLE2, 35, 15, [(STEEL, 8), (PROCESSOR, 4)], "Pleine en 10 s ; brisée, revient après 3 s.", 2, M_SC_REGEN1),
     // ----- générateur nomade : lignes (palier I : indice 90, plus haut) -----
     md!(U_CH_GENERATOR, SLOT_LINES, "gen_lines2", "Lignes II", "energy", T_T_FITTINGS2, 30, 12, [(COPPER_PLATE, 40), (CIRCUIT, 6)], "Plante 12 poteaux relais.", 2, M_GEN_LINES1),
+    // ----- atelier : rayons tracteurs de son mécano -----
+    md!(U_CH_WORKSHOP, SLOT_TOW, "shop_tow1", "Double rayon", "mod_hook", T_T_FITTINGS, 25, 8, [(COPPER_PLATE, 16), (CIRCUIT, 4), (GEAR, 6)], "Le mécano tracte 2 épaves à la fois au lieu d'une."),
+    md!(U_CH_WORKSHOP, SLOT_TOW, "shop_tow2", "Triple rayon", "mod_hook", T_T_FITTINGS2, 35, 14, [(COPPER_PLATE, 24), (CIRCUIT, 8), (STEEL, 6)], "Le mécano tracte 3 épaves à la fois.", 2, M_SHOP_TOW1),
 ];
