@@ -1,7 +1,7 @@
 // Partie en cours : relais lockstep, copie de référence de la simulation, bots, hash, replays,
 // sauvegardes (à la demande et automatiques) et reprise d'une sauvegarde.
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { Sim, pack, validCmd, parseBotDump, ORDER_DELAY, HASH_EVERY, TICK_MS, GAME_SPEEDS, simParams } from "@supreme/shared";
+import { Sim, pack, validCmd, parseBotDump, ORDER_DELAY, HASH_EVERY, TICK_MS, GAME_SPEEDS, simParams, resolveBotRaces } from "@supreme/shared";
 import type { LobbyState, GameStart, GameData, Cmd, SaveMeta, BotView, StatSample } from "@supreme/shared";
 import { createBot, type Bot, type MapInfo } from "./bots/index.ts";
 import { writeSave, pruneAutosaves, type SaveData } from "./saves.ts";
@@ -64,7 +64,9 @@ export class Game {
 
   constructor(lobby: LobbyState, hooks: GameHooks, wasmPath: string, dataDir: string) {
     this.lobby = JSON.parse(JSON.stringify(lobby));
-    this.params = simParams(lobby);
+    // bots « au hasard » : leur race est tirée ici (la sauvegarde et les statistiques gardent la race jouée)
+    resolveBotRaces(this.lobby);
+    this.params = simParams(this.lobby);
     this.names = lobby.players.map((p) => p.name);
     this.hooks = hooks;
     this.wasmPath = wasmPath;

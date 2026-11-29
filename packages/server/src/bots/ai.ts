@@ -28,7 +28,7 @@
 import type { Bot, BotContext } from "./types.ts";
 import { serialize, deserialize } from "node:v8";
 import type { BotView, Cmd, BotUnit, PlayerView } from "@supreme/shared";
-import { hasTech, isFauna } from "@supreme/shared";
+import { hasTech, isFauna, RACE_SOUCHE } from "@supreme/shared";
 import { Ids, indexView, TILE, type ViewIndex } from "./util.ts";
 import { Planner, type Module, type Placement, type Slot } from "./layout.ts";
 import { PERSONAS, type Persona } from "./personas.ts";
@@ -45,6 +45,7 @@ import { economy, mainGenUpgrade, type Crafter } from "./economy.ts";
 import { factories, factoryUpgrades } from "./factories.ts";
 import { researchMgr } from "./research.ts";
 import { commander } from "./commander.ts";
+import { soucheThink, type SoucheState } from "./souche/index.ts";
 
 // déplacés dans leur module, toujours importables d'ici
 export { landComponents };
@@ -153,6 +154,8 @@ export class SkirmishAI implements Bot {
   fuelDepots: [number, number][] = [];
   /** extracteurs mis en pause par l'IA (voir unjam, arsenal.ts) */
   pausedMines = new Set<number>();
+  /** bot de la Souche (souche/) : son état, créé à la première décision ; null pour les Industriels */
+  souche: SoucheState | null = null;
 
   constructor(ctx: BotContext) {
     this.ctx = ctx;
@@ -329,7 +332,8 @@ export class SkirmishAI implements Bot {
     if (!this.me?.alive) return out;
     // niveau facile : décisions trois fois moins fréquentes
     if (this.level === "facile" && this.thinkN % 3 !== 1) return out;
-    if (this.planner.modules.length === 0) this.setupBase();
+    const souche = this.me.race === RACE_SOUCHE;
+    if (!souche && this.planner.modules.length === 0) this.setupBase();
     this.intel = intelOf(view, this.ctx.data, this.ctx.map.w, this.ctx.map.h);
     this.board = teamBoard(this.ctx.sim, this.me.team);
     if (this.savedBoard) {
@@ -349,6 +353,11 @@ export class SkirmishAI implements Bot {
       }
     }
     if (this.thinkN % 10 === 1 && this.level !== "facile") analyse(this);
+    // Souche : sa propre boucle (souche/index.ts), avec la même armée, la même stratégie et le même renseignement
+    if (souche) {
+      soucheThink(this, out);
+      return out;
+    }
     if (this.debug && this.thinkN % 120 === 1) {
       const top = engBuilders(this, builderUnits(this)[0] ?? ({} as BotUnit)).sort((a, b) => b.prio - a.prio).slice(0, 5).map((b) => `${b.name}:${b.prio}`);
       this.log("état", "recherche", this.me.research, "plan", JSON.stringify([...this.pendingPlan.values()]), "chantiers", this.projects.map((p) => `${p.name}[${p.builders.length}]`).join(","), "priorités", top.join(" "), "commandant", ((c) => (c ? `${Math.round(c.x / TILE)},${Math.round(c.y / TILE)} ordres ${c.nOrders} (${c.order})` : "?"))(this.unitById(this.me.commander)), "abri", this.cmdHoldUntil > this.tick);

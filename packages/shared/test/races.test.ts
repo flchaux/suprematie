@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { Sim } from "../src/sim.ts";
 import { frameMods, parseFrame } from "../src/render.ts";
 import { arkTurrets, installMod, O, pack } from "../src/orders.ts";
-import { simParams, racesFromParams, type LobbyState } from "../src/protocol.ts";
+import { simParams, racesFromParams, resolveBotRaces, BOT_RACES, RACE_RANDOM, type LobbyState } from "../src/protocol.ts";
 import { RACE_INDUS, RACE_SOUCHE, RACE_TRANSH, type GameData } from "../src/data.ts";
 
 const wasm = readFileSync(new URL("../../client/public/sim.wasm", import.meta.url));
@@ -18,12 +18,36 @@ function lobby(races: (number | undefined)[], bots: boolean[] = []): LobbyState 
 }
 
 describe("races", () => {
-  it("une race par joueur, après le brouillard ; les bots jouent les Industriels", () => {
+  it("une race par joueur, après le brouillard ; un bot joue une race qu'il connaît", () => {
     const p = simParams(lobby([RACE_SOUCHE, RACE_TRANSH, RACE_SOUCHE], [false, false, true]));
-    expect(racesFromParams(p)).toEqual([RACE_SOUCHE, RACE_TRANSH, RACE_INDUS]);
+    expect(racesFromParams(p)).toEqual([RACE_SOUCHE, RACE_TRANSH, RACE_SOUCHE]);
+    // un bot sans race connue (au hasard pas encore tiré, race inconnue) joue les Industriels
+    expect(racesFromParams(simParams(lobby([RACE_RANDOM, 9], [true, true])))).toEqual([RACE_INDUS, RACE_INDUS]);
     // anciennes parties : sans races, Industriels
     expect(racesFromParams(p.slice(0, -3))).toEqual([RACE_INDUS, RACE_INDUS, RACE_INDUS]);
     expect(racesFromParams(simParams(lobby([undefined, undefined])))).toEqual([RACE_INDUS, RACE_INDUS]);
+  });
+
+  it("un bot réglé au hasard reçoit, au lancement, une race que les bots savent jouer, la même pour la même graine", () => {
+    const seen = new Set<number>();
+    for (let seed = 1; seed <= 40; seed++) {
+      const l = lobby([RACE_RANDOM, RACE_RANDOM, RACE_INDUS, 0], [true, true, true, false]);
+      l.seed = seed;
+      resolveBotRaces(l);
+      const races = l.players.map((p) => p.race as number);
+      for (const r of races.slice(0, 2)) {
+        expect(BOT_RACES).toContain(r);
+        seen.add(r);
+      }
+      // les bots qui ont une race et les humains n'en changent pas
+      expect(races.slice(2)).toEqual([RACE_INDUS, 0]);
+      const again = lobby([RACE_RANDOM, RACE_RANDOM, RACE_INDUS, 0], [true, true, true, false]);
+      again.seed = seed;
+      resolveBotRaces(again);
+      expect(again.players.map((p) => p.race)).toEqual(races);
+    }
+    // sur 40 graines, toutes les races des bots sortent
+    expect([...seen].sort()).toEqual([...BOT_RACES].sort());
   });
 
   it("chaque race démarre avec son commandant ; le bloc joueur donne la race et la réserve de la Souche", async () => {

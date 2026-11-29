@@ -61,8 +61,10 @@ export function kindPowers(data: GameData): { units: KindPower[]; buildings: Kin
     return { ground: w && w.mask & M_GROUND ? Math.sqrt(b.hp * d) : 0, aa: w && w.mask & M_AIR ? Math.sqrt(b.hp * d) : 0, air: false };
   });
   // valeur économique : coût total ; les tapis, bras, pylônes et murs ne comptent presque pas
+  // (la graine-mère de la Souche, sans coût, vaut une usine : c'est son pondoir et le cœur de son réseau)
   const value = data.buildings.map((b) => {
     const c = b.cost.reduce((s, [, n]) => s + n, 0);
+    if (b.race === 1 && b.cls === 8 && c === 0) return 1500;
     return b.cls === 1 || b.cls === 2 || b.cls === 7 || b.cls === 10 ? 0 : c;
   });
   k = { units, buildings, value };

@@ -16,7 +16,7 @@
     "test:determinism": "node tools/determinism.mjs",
     "test:browser": "node tools/browser-determinism.mjs",
     "test:bots": "node tools/bench/bench.ts --minutes 30 --check",
-    "test:ai": "node tools/bench/ai-check.ts",
+    "test:ai": "node tools/bench/ai-check.ts --souche-games 2",
     "lint": "node tools/cargo.mjs clippy --release -- -D warnings && eslint packages",
     "bench": "node tools/bench/bench.ts",
     "viewer": "vite tools/viewer",

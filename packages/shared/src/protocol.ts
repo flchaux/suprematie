@@ -8,7 +8,7 @@ export interface LobbyPlayer {
   aix?: number; // multiplicateur AIx en %, 100 = normal
   level?: string; // difficulté de l'IA : "facile" | "normal" | "difficile"
   team: number;
-  /** race (0 Industriels, 1 Souche, 2 Transhumants ; voir data.races) ; les bots jouent les Industriels */
+  /** race (0 Industriels, 1 Souche, 2 Transhumants ; voir data.races) ; un bot : une des BOT_RACES, ou RACE_RANDOM */
   race?: number;
   connected: boolean;
   host: boolean;
@@ -136,9 +136,28 @@ export function simParams(lobby: LobbyState): number[] {
   p.push(Math.max(0, FAUNA_LEVELS.indexOf(lobby.fauna ?? "none")));
   // brouillard de guerre : après la faune (1 activé, 0 désactivé ; absent : activé)
   p.push(lobby.fog === false ? 0 : 1);
-  // races : une par joueur, après le brouillard (absentes : Industriels) ; les bots jouent les Industriels
-  for (const pl of lobby.players) p.push(pl.bot ? 0 : (pl.race ?? 0));
+  // races : une par joueur, après le brouillard (absentes : Industriels) ; un bot, une race qu'il sait jouer
+  // (au hasard : tirée au lancement par resolveBotRaces, sinon Industriels)
+  for (const pl of lobby.players) p.push(pl.bot ? (BOT_RACES.includes(pl.race ?? 0) ? (pl.race ?? 0) : 0) : (pl.race ?? 0));
   return p;
+}
+
+/** Races que les bots savent jouer (voir packages/server/src/bots : Industriels, souche/). */
+export const BOT_RACES: number[] = [0, 1];
+/** Race d'un bot tirée au hasard au lancement de la partie, parmi BOT_RACES. */
+export const RACE_RANDOM = -1;
+
+/**
+ * Lancement : la race des bots réglés « au hasard » est tirée parmi BOT_RACES, d'après la graine de la carte et la place
+ * (une même graine donne les mêmes races). Modifie `lobby` (la copie de la partie).
+ */
+export function resolveBotRaces(lobby: LobbyState): void {
+  for (const pl of lobby.players) {
+    if (!pl.bot || pl.race !== RACE_RANDOM) continue;
+    let h = Math.imul((lobby.seed | 0) ^ 0x5bd1e995, 0x27d4eb2d) + Math.imul(pl.slot + 1, 0x165667b1);
+    h = Math.imul(h ^ (h >>> 15), 0x85ebca6b) >>> 0;
+    pl.race = BOT_RACES[h % BOT_RACES.length];
+  }
 }
 
 /** Nombre de races jouables (voir sim/src/data.rs, RACES). */

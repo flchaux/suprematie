@@ -1,0 +1,236 @@
+// Bot de la Souche (packages/server/src/bots/souche) : il joue sa race (ponte, racines, organes, Reine enracinée),
+// trace des files de racines continues, choisit ses mutations, adapte sa ponte, se met en cocon sur son terreau, et
+// sa partie reprend exactement d'une sauvegarde.
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { Sim, pack, parseBotDump, keyIndex, ORDER_DELAY, O, BUILD_FULL, TILE } from "@supreme/shared";
+import type { GameData, BotView, Cmd } from "@supreme/shared";
+import { createBot, type Bot, type MapInfo } from "../src/bots/index.ts";
+import { SkirmishAI } from "../src/bots/ai.ts";
+import { indexView } from "../src/bots/util.ts";
+import { intelOf, teamBoard } from "../src/bots/intel.ts";
+import { terrain, rootPath } from "../src/bots/souche/grid.ts";
+import { nextResearch, prereqOk } from "../src/bots/souche/research.ts";
+import { soucheWeights } from "../src/bots/souche/brood.ts";
+import { morphThink } from "../src/bots/souche/morph.ts";
+import { newSouche } from "../src/bots/souche/state.ts";
+
+const wasm = readFileSync(new URL("../../client/public/sim.wasm", import.meta.url));
+
+interface G {
+  sim: Sim;
+  data: GameData;
+  map: MapInfo;
+}
+
+/** Partie à deux : la Souche (place 0) contre les Industriels (place 1). */
+async function game(seed = 12001, races = [1, 0]): Promise<G> {
+  const np = races.length;
+  const params = [seed, 512, 1, np];
+  for (let i = 0; i < np; i++) params.push(i, 1, 100, 100);
+  params.push(0, 1, ...races);
+  const sim = await Sim.load(wasm);
+  sim.init(params);
+  const data: GameData = JSON.parse(sim.dataJson());
+  const info = sim.mapInfo();
+  const map: MapInfo = { w: info[0], h: info[1], waterLevel: info[2], starts: [], spots: [], heights: sim.mapHeights() };
+  let o = 4;
+  for (let i = 0; i < info[3]; i++, o += 2) map.starts.push([info[o], info[o + 1]]);
+  const ns = info[o++];
+  for (let i = 0; i < ns; i++, o += 3) map.spots.push({ kind: info[o], x: info[o + 1], y: info[o + 2] });
+  return { sim, data, map };
+}
+
+/** Joue `n` ticks comme le relais (décision tous les 10 ticks, ordres 3 ticks plus tard) ; journal des ordres. */
+class Run {
+  pending: { tick: number; player: number; cmd: Cmd }[] = [];
+  log: { tick: number; player: number; cmd: Cmd }[] = [];
+  constructor(
+    public sim: Sim,
+    public bots: Bot[],
+  ) {}
+  step(n: number): number[] {
+    const hashes: number[] = [];
+    for (let k = 0; k < n; k++) {
+      const t = this.sim.tick();
+      if (t % 10 === 0) {
+        const v = parseBotDump(this.sim.botDump());
+        this.bots.forEach((b, i) => {
+          if (!v.players[i].alive) return;
+          for (const c of b.think(v)) {
+            this.pending.push({ tick: t + ORDER_DELAY, player: i, cmd: c });
+            this.log.push({ tick: t, player: i, cmd: c });
+          }
+        });
+      }
+      const orders: number[] = [];
+      this.pending = this.pending.filter((p) => (p.tick <= t ? (pack(p.player, p.cmd, orders), false) : true));
+      hashes.push(this.sim.step(orders));
+    }
+    return hashes;
+  }
+}
+
+const bot = (g: G, slot: number, personality = "adaptive", level = "normal") => createBot({ slot, personality, aix: 100, level, sim: g.sim, data: g.data, map: g.map }) as SkirmishAI;
+
+/** Met l'IA devant la vue courante, comme au début de think(). */
+function face(g: G, ai: SkirmishAI, view: BotView): void {
+  ai.view = view;
+  ai.ix = indexView(view);
+  ai.me = view.players[ai.ctx.slot];
+  ai.tick = view.tick;
+  ai.unitMap = null;
+  ai.intel = intelOf(view, g.data, g.map.w, g.map.h);
+  ai.board = teamBoard(g.sim, ai.me.team);
+  ai.enemyIds = view.players.map((_, i) => i).filter((i) => i !== ai.ctx.slot);
+  ai.hostileIds = ai.enemyIds.slice();
+  ai.friendIds = [ai.ctx.slot];
+}
+
+describe("bot de la Souche", () => {
+  it("joue sa race : ponte, racines et organes de la Souche, Reine enracinée ; rien des Industriels", async () => {
+    const g = await game();
+    const b = keyIndex(g.data.buildings);
+    const ai = bot(g, 0);
+    const run = new Run(g.sim, [ai, bot(g, 1)]);
+    run.step(3600);
+    const mine = run.log.filter((l) => l.player === 0).map((l) => l.cmd);
+    const builds = mine.filter((c) => c[0] === O.BUILD).map((c) => c[2]);
+    expect(builds.length).toBeGreaterThan(20);
+    for (const k of builds) expect(g.data.buildings[k].race).toBe(1);
+    // portées pondues par la graine-mère, Reine enracinée
+    expect(mine.some((c) => c[0] === O.FACTORY_QUEUE)).toBe(true);
+    expect(mine.some((c) => c[0] === O.DEPLOY)).toBe(true);
+    const v = parseBotDump(g.sim.botDump());
+    const grown = (k: number) => v.buildings.filter((x) => x.owner === 0 && x.kind === k && x.build >= BUILD_FULL).length;
+    expect(grown(b.root)).toBeGreaterThan(60);
+    expect(grown(b.leaves)).toBeGreaterThanOrEqual(3);
+    expect(grown(b.taproot)).toBeGreaterThanOrEqual(1);
+    expect(grown(b.matrix)).toBe(1);
+    expect(v.players[0].research !== 0 || v.players[0].researchedHi !== 0 || v.players[0].researched2Lo !== 0).toBe(true);
+    const army = v.units.filter((u) => u.owner === 0 && ai.isCombat(u.kind)).length;
+    expect(army).toBeGreaterThanOrEqual(5);
+    const queen = g.sim.infoUnit(v.players[0].commander) as { deployed: boolean };
+    expect(queen.deployed).toBe(true);
+    // ses forages : creusés, leur débit lu à la fiche
+    expect(ai.souche!.boreholes.size).toBeGreaterThan(0);
+  }, 60000);
+
+  it("trace une file de racines continue, collée au réseau, posable d'un bout à l'autre", async () => {
+    const g = await game();
+    const ai = bot(g, 0);
+    g.sim.step([]);
+    face(g, ai, parseBotDump(g.sim.botDump()));
+    const T = terrain(ai);
+    const h = T.hearts[0];
+    const gx = h.x + 14;
+    const gy = h.y - 9;
+    const path = rootPath(ai, T, gx, gy, (x, y) => x === gx && y === gy, 60, null);
+    expect(path).not.toBeNull();
+    const p = path!;
+    expect(p[p.length - 1]).toEqual([gx, gy]);
+    // la première case touche la graine-mère par un côté, chaque case la précédente
+    const [x0, y0] = p[0];
+    const side = (x0 === h.x - 1 || x0 === h.x + 3) !== (y0 === h.y - 1 || y0 === h.y + 3);
+    expect(side && x0 >= h.x - 1 && x0 <= h.x + 3 && y0 >= h.y - 1 && y0 <= h.y + 3).toBe(true);
+    for (let k = 1; k < p.length; k++) expect(Math.abs(p[k][0] - p[k - 1][0]) + Math.abs(p[k][1] - p[k - 1][1])).toBe(1);
+    const ok = g.sim.canPlaceLine([0, ai.ids.b.root, ...p.flatMap(([x, y]) => [x, y, 0])]);
+    expect(ok.every(Boolean)).toBe(true);
+  });
+
+  it("choisit ses mutations : l'autre de la paire est sautée, et elle ouvre la suite", async () => {
+    const g = await game();
+    const ai = bot(g, 0);
+    g.sim.step([]);
+    const view = parseBotDump(g.sim.botDump());
+    face(g, ai, view);
+    const t = ai.ids.t;
+    const set = (k: number) => {
+      const p = ai.me;
+      if (k < 32) p.researchedLo |= 1 << k;
+      else if (k < 64) p.researchedHi |= 1 << (k - 32);
+      else if (k < 96) p.researched2Lo |= 1 << (k - 64);
+      else p.researched2Hi |= 1 << (k - 96);
+    };
+    // personnalité Adaptive : Cracheurs, puis Écailles
+    expect(nextResearch(ai)).toBe(t.s_spitters);
+    set(t.s_spitters);
+    expect(nextResearch(ai)).toBe(t.s_scales);
+    // Sève vive prise à la place d'Écailles : Écailles est sautée, Acide (qui demande l'une ou l'autre) est ouverte
+    set(t.s_quick_sap);
+    expect(nextResearch(ai)).not.toBe(t.s_scales);
+    expect(prereqOk(ai, t.s_acid)).toBe(true);
+    set(t.s_incubation);
+    set(t.s_shells);
+    expect(nextResearch(ai)).toBe(t.s_acid);
+  });
+
+  it("adapte sa ponte : des dards contre une aviation ennemie, des lourds contre une armée plus forte", async () => {
+    const g = await game();
+    const ai = bot(g, 0, "rush");
+    g.sim.step([]);
+    face(g, ai, parseBotDump(g.sim.botDump()));
+    const calm = soucheWeights(ai);
+    ai.airRatio = 1.5;
+    const air = soucheWeights(ai);
+    expect(air.dart).toBeGreaterThan((calm.dart ?? 0) + 2);
+    ai.airRatio = 0;
+    ai.landRatio = 2;
+    const land = soucheWeights(ai);
+    expect(land.shell).toBeGreaterThan(calm.shell ?? 0);
+    expect(land.crusher).toBeGreaterThan(calm.crusher ?? 0);
+  });
+
+  it("met en cocon les organismes au repos sur son terreau, pas ceux qui en sont sortis", async () => {
+    const g = await game();
+    const ai = bot(g, 0);
+    g.sim.step([]);
+    const view = parseBotDump(g.sim.botDump());
+    const u = keyIndex(g.data.units);
+    const h = view.buildings.find((x) => x.owner === 0 && x.kind === ai.ids.b.seed_heart)!;
+    // deux rongeurs sur le terreau de la graine-mère, un très loin
+    const at = (id: number, x: number, y: number) => ({ id, kind: u.gnawer, owner: 0, x: x * TILE, y: y * TILE, hp: 120, order: 0, nOrders: 0, carried: false, cargo: 0 });
+    view.units.push(at(9001, h.x - 1, h.y + 1), at(9002, h.x + 4, h.y + 1), at(9003, h.x + 60, h.y));
+    view.tick = 6000;
+    face(g, ai, view);
+    ai.me.seve = 800;
+    ai.me.sels = 300;
+    ai.me.researchedHi |= 1 << (ai.ids.t.s_shells - 32);
+    const form = ai.army.forming("land");
+    for (const id of [9001, 9002, 9003]) form.units.add(id);
+    const out: Cmd[] = [];
+    morphThink(ai, newSouche(), terrain(ai), out);
+    const m = out.find((c) => c[0] === O.METAMORPH);
+    expect(m).toBeDefined();
+    const ids = m!.slice(2);
+    expect(ids).toContain(9001);
+    expect(ids).not.toContain(9003);
+    // sans la recherche de la forme supérieure : rien
+    ai.me.researchedHi &= ~(1 << (ai.ids.t.s_shells - 32));
+    const none: Cmd[] = [];
+    morphThink(ai, newSouche(), terrain(ai), none);
+    expect(none.length).toBe(0);
+  });
+
+  it("reprend exactement d'une sauvegarde (simulation, état de la Souche, ordres)", async () => {
+    const g = await game(11);
+    const mk = (s: Sim, slot: number, m: MapInfo) => createBot({ slot, personality: slot ? "rush" : "tech", aix: 100, level: "difficile", sim: s, data: g.data, map: m });
+    const a = new Run(g.sim, [mk(g.sim, 0, g.map), mk(g.sim, 1, g.map)]);
+    a.step(3000);
+    const snap = g.sim.snapshot();
+    const states = a.bots.map((x) => x.save!());
+    const sim2 = await Sim.load(wasm);
+    expect(sim2.restore(snap)).toBeTruthy();
+    const restored = [mk(sim2, 0, g.map), mk(sim2, 1, g.map)];
+    restored.forEach((x, i) => x.load!(states[i]));
+    expect((restored[0] as SkirmishAI).souche?.jobs.size).toBe((a.bots[0] as SkirmishAI).souche?.jobs.size);
+    const b = new Run(sim2, restored);
+    b.pending = a.pending.map((p) => ({ ...p, cmd: [...p.cmd] }));
+    a.log = [];
+    const ha = a.step(2000);
+    const hb = b.step(2000);
+    expect(b.log.filter((l) => l.player === 0).length).toBeGreaterThan(30);
+    expect(b.log).toEqual(a.log);
+    expect(hb).toEqual(ha);
+  }, 120000);
+});

@@ -5,7 +5,7 @@
   import Icon from "./Icon.svelte";
   import { sprite } from "./sprites.ts";
   import type { SaveMeta, Fauna } from "@supreme/shared";
-  import { FAUNA_LEVELS, FAUNA_NAMES, RACE_NAMES } from "@supreme/shared";
+  import { FAUNA_LEVELS, FAUNA_NAMES, RACE_NAMES, BOT_RACES, RACE_RANDOM } from "@supreme/shared";
   const RACE_DESC = [
     "Usines à tapis, électricité par zones, recherche par lots",
     "Base vivante : racines, sève et sels partagés, recherche par l'ADN",
@@ -18,6 +18,8 @@
     aggressive: "Nids plus grands, bêtes plus tôt évoluées, attaques plus fréquentes",
   };
   const FOG_DESC = "Désactivé : toute la carte est visible";
+  /** race d'un bot : une de celles qu'il sait jouer, ou tirée au hasard au lancement */
+  const botRaceName = (r: number | undefined) => (r === RACE_RANDOM ? "Race au hasard" : RACE_NAMES[r ?? 0]);
 
   const lobby = $derived(ui.lobby);
   const isHost = $derived(!!lobby && lobby.players.some((p) => p.host && p.slot === ui.slot));
@@ -141,9 +143,13 @@
                         <select value={p.aix ?? 100} title="Variante AIx : multiplicateur de ressources et de vitesse de construction" onchange={(e) => client.lobbyAction("setBot", { slot: p.slot, aix: Number((e.target as HTMLSelectElement).value) })}>
                           {#each [100, 120, 150, 200, 300] as a}<option value={a}>{a === 100 ? "Sans bonus" : "AIx ×" + a / 100}</option>{/each}
                         </select>
+                        <select value={p.race ?? 0} title="Race jouée par l'IA (au hasard : tirée au lancement)" onchange={(e) => client.lobbyAction("setRace", { slot: p.slot, race: Number((e.target as HTMLSelectElement).value) })}>
+                          {#each BOT_RACES as r}<option value={r}>{RACE_NAMES[r]}</option>{/each}
+                          <option value={RACE_RANDOM}>Au hasard</option>
+                        </select>
                       </div>
                     {:else}
-                      <div class="dim small">{PERS[p.personality ?? "adaptive"]} · {LEVELS[p.level ?? "normal"]} · {PERS_DESC[p.personality ?? "adaptive"]}{p.aix && p.aix > 100 ? " · AIx ×" + p.aix / 100 : ""}</div>
+                      <div class="dim small">{PERS[p.personality ?? "adaptive"]} · {LEVELS[p.level ?? "normal"]} · {botRaceName(p.race)} · {PERS_DESC[p.personality ?? "adaptive"]}{p.aix && p.aix > 100 ? " · AIx ×" + p.aix / 100 : ""}</div>
                     {/if}
                   {:else}
                     <div class="dim small">Commandant · {PLAYER_COLOR_NAMES[p.slot % 8]}</div>

@@ -3,7 +3,12 @@
 // arrivent à temps : l'économie ne doit pas rester bloquée et l'armée doit attaquer.
 //
 //   node tools/bench/ai-check.ts [--games 2] [--minutes 25] [--size 512] [--players 4] [--seed S]
-//                                [--level normal] [--verbose]
+//                                [--level normal] [--verbose] [--souche 0,2] [--souche-games N]
+//
+// --souche : places jouées par la Souche (les autres par les Industriels) ; --souche-games N : après les parties des
+// Industriels (inchangées), N parties de plus où les places paires jouent la Souche, en équipe contre les Industriels
+// des places impaires (`npm run test:ai` : 2) ; dans celles-ci, seuls les jalons de la Souche sont exigés, et ceux qui
+// tombent après la victoire d'une équipe ne le sont plus.
 //
 // Jalons (minutes de jeu, niveau normal) :
 //   ingénieur       premier drone ingénieur
@@ -11,6 +16,12 @@
 //   armée           au moins 5 unités de combat en même temps
 //   attaque         premier peloton lancé sur un adversaire (attaque ou raid)
 //   pertes          premiers dégâts infligés : au moins une unité ou un bâtiment ennemi détruit
+// Jalons d'une IA de la Souche :
+//   organe          premier organe de production poussé (frondaison ou racine saline)
+//   portée          premier œuf pondu par une graine-mère
+//   armée           au moins 5 organismes de combat en même temps
+//   attaque         premier peloton lancé sur un adversaire (attaque ou raid)
+//   survie          toujours en vie à l'échéance (colonne : minute de l'élimination, « — » si elle vit)
 // et, à chaque tranche de 3 minutes après la 3e, la production totale de l'IA doit augmenter
 // (économie bloquée sinon). Sortie 1 si un jalon manque. Une IA partie sur une île (aucun adversaire
 // joignable à pied) n'est pas tenue aux jalons d'attaque et de pertes, et c'est affiché.
@@ -38,6 +49,8 @@ const level = arg("level", "normal");
 const verbose = process.argv.includes("--verbose");
 // diagnostic : --dump 24000:2 affiche les unités du joueur 2 au tick 24000 (première partie)
 const dump = arg("dump", "").split(":").map(Number);
+const soucheSeats = arg("souche", "").split(",").filter((v) => v !== "").map(Number);
+const soucheGames = Number(arg("souche-games", "0"));
 
 /** Échéances (minutes) par jalon et par personnalité. */
 // Calibrées sur des parties de contrôle : une IA saine les tient avec de la marge ; une IA bloquée
@@ -50,12 +63,22 @@ const DEADLINES: Record<string, Record<string, number>> = {
   pertes: { rush: 22, adaptive: 21, turtle: 24, tech: 24 },
 };
 const MILESTONES = Object.keys(DEADLINES);
+/** Souche : échéances (minutes) par jalon et par personnalité ; « survie » : en vie à cette minute. */
+const SOUCHE_DEADLINES: Record<string, Record<string, number>> = {
+  organe: { rush: 3, adaptive: 3, turtle: 3, tech: 3 },
+  portée: { rush: 4, adaptive: 4, turtle: 4, tech: 4 },
+  armée: { rush: 10, adaptive: 12, turtle: 14, tech: 14 },
+  attaque: { rush: 12, adaptive: 16, turtle: 22, tech: 20 },
+  survie: { rush: 20, adaptive: 20, turtle: 20, tech: 20 },
+};
+const SOUCHE_MILESTONES = Object.keys(SOUCHE_DEADLINES);
 
 const root = new URL("../../", import.meta.url).pathname;
 const wasm = readFileSync(root + "packages/client/public/sim.wasm");
 
 interface Track {
   personality: string;
+  souche: boolean;
   at: Record<string, number>;
   produced: number[];
   stalls: number[];
@@ -65,9 +88,20 @@ interface Track {
   island?: boolean;
 }
 
-async function play(seed: number): Promise<Track[]> {
+/** équipe gagnante de la dernière partie (-1 : aucune, -2 : nul ; chacun pour soi : l'équipe est la place) */
+let lastWinner = -1;
+/** minute de la fin de la dernière partie (une équipe a gagné), Infinity si elle a duré jusqu'au bout */
+let lastEnd = Infinity;
+
+async function play(seed: number, souche: number[], teams: boolean): Promise<Track[]> {
   const params = [seed, size, 1, nPlayers];
-  for (let i = 0; i < nPlayers; i++) params.push(i, 1, 100, 100);
+  // teams : la Souche en équipe contre les Industriels (sinon chacun pour soi)
+  for (let i = 0; i < nPlayers; i++) params.push(teams ? (souche.includes(i) ? 1 : 0) : i, 1, 100, 100);
+  // races (après la faune et le brouillard) : seulement s'il y a des places de la Souche (sinon, mêmes parties qu'avant)
+  if (souche.length) {
+    params.push(0, 1);
+    for (let i = 0; i < nPlayers; i++) params.push(souche.includes(i) ? 1 : 0);
+  }
   const sim = await Sim.load(wasm);
   sim.init(params);
   const data: GameData = JSON.parse(sim.dataJson());
@@ -82,7 +116,7 @@ async function play(seed: number): Promise<Track[]> {
     const personality = PERSONALITIES[(i + seed) % PERSONALITIES.length];
     return { personality, bot: createBot({ slot: i, personality, aix: 100, level, sim, data, map }) as SkirmishAI };
   });
-  const tracks: Track[] = bots.map((b) => ({ personality: b.personality, at: {}, produced: [], stalls: [] }));
+  const tracks: Track[] = bots.map((b, i) => ({ personality: b.personality, souche: souche.includes(i), at: {}, produced: [], stalls: [] }));
   const comp = landComponents(map);
   const startComp = map.starts.map(([x, y]) => comp[y * map.w + x]);
   startComp.forEach((c, i) => {
@@ -91,6 +125,8 @@ async function play(seed: number): Promise<Track[]> {
   const engKinds = new Set(data.units.map((u, i) => (u.buildPower > 0 && u.key !== "commander" ? i : -1)).filter((i) => i >= 0));
   const combat = new Set(data.units.map((u, i) => (u.weapons.length > 0 && u.buildPower === 0 && u.key !== "commander" ? i : -1)).filter((i) => i >= 0));
   const factory = new Set(data.buildings.map((b, i) => (b.factory > 0 ? i : -1)).filter((i) => i >= 0));
+  const organ = new Set(["leaves", "taproot"].map((k) => data.buildings.findIndex((b) => b.key === k)));
+  const eggs = new Set(data.units.map((u, i) => (u.egg ? i : -1)).filter((i) => i >= 0));
   const startLosses = new Array(nPlayers).fill(0);
   const pending: { tick: number; player: number; cmd: Cmd }[] = [];
   const mark = (p: number, key: string, tick: number) => {
@@ -109,8 +145,12 @@ async function play(seed: number): Promise<Track[]> {
         for (const u of view.units) {
           if (engKinds.has(u.kind)) eng[u.owner]++;
           if (combat.has(u.kind)) army[u.owner]++;
+          if (eggs.has(u.kind)) mark(u.owner, "portée", tick);
         }
-        for (const b of view.buildings) if (factory.has(b.kind) && b.build >= BUILD_FULL) mark(b.owner, "usine", tick);
+        for (const b of view.buildings) {
+          if (factory.has(b.kind) && b.build >= BUILD_FULL) mark(b.owner, "usine", tick);
+          if (organ.has(b.kind) && b.build >= BUILD_FULL) mark(b.owner, "organe", tick);
+        }
         for (let i = 0; i < nPlayers; i++) {
           if (eng[i] > 0) mark(i, "ingénieur", tick);
           if (army[i] >= 5) mark(i, "armée", tick);
@@ -146,6 +186,13 @@ async function play(seed: number): Promise<Track[]> {
     sim.step(orders);
     if (tick % 20 === 0 && sim.winner() !== -1) break;
   }
+  lastWinner = sim.winner();
+  // parties avec la Souche : éliminées depuis le dernier relevé (partie finie entre deux)
+  if (souche.length) {
+    const end = parseBotDump(sim.botDump());
+    for (let i = 0; i < nPlayers; i++) if (!end.players[i].alive && tracks[i].dead === undefined) tracks[i].dead = sim.tick() / MIN;
+  }
+  lastEnd = lastWinner !== -1 ? sim.tick() / MIN : Infinity;
   for (const t of tracks) {
     // tranches de 3 minutes sans production supplémentaire (à partir de la 3e minute)
     for (let k = 2; k < t.produced.length; k++) if (t.produced[k] <= t.produced[k - 1]) t.stalls.push(k * 3);
@@ -155,26 +202,46 @@ async function play(seed: number): Promise<Track[]> {
 
 let failures = 0;
 const fmt = (v: number | undefined) => (v === undefined ? "  —  " : v.toFixed(1).padStart(5));
-console.log(`contrôle des IA : ${games} partie(s), carte ${size}, ${nPlayers} IA, ${minutes} min, niveau ${level}`);
-for (let g = 0; g < games; g++) {
-  const seed = seed0 + g * 101;
+console.log(`contrôle des IA : ${games} partie(s)${soucheGames ? ` et ${soucheGames} avec la Souche` : ""}, carte ${size}, ${nPlayers} IA, ${minutes} min, niveau ${level}`);
+const runs: { seed: number; souche: number[]; teams: boolean }[] = [];
+for (let g = 0; g < games; g++) runs.push({ seed: seed0 + g * 101, souche: soucheSeats, teams: false });
+// parties de la Souche : places paires de la Souche, en équipe contre les Industriels (places impaires)
+for (let g = 0; g < soucheGames; g++) runs.push({ seed: seed0 + 5000 + g * 101, souche: Array.from({ length: nPlayers }, (_, i) => i).filter((i) => i % 2 === 0), teams: true });
+for (const [g, run] of runs.entries()) {
   const t0 = performance.now();
-  const tracks = await play(seed);
-  console.log(`\npartie ${g + 1} (graine ${seed}, ${((performance.now() - t0) / 1000).toFixed(0)} s)`);
-  console.log(`  IA            ${MILESTONES.map((m) => m.padStart(10)).join("")}   blocages`);
-  tracks.forEach((t, i) => {
-    const cells = MILESTONES.map((m) => {
-      const v = t.at[m];
-      const dl = DEADLINES[m][t.personality] ?? 20;
-      const exempt = t.island === true && (m === "attaque" || m === "pertes");
-      const late = !exempt && dl <= minutes && (v === undefined || v > dl) && !(t.dead !== undefined && t.dead <= dl);
-      if (late) failures++;
-      return (late ? "✗" : " ") + fmt(v) + "/" + String(dl).padStart(2);
-    });
-    if (t.stalls.length) failures++;
-    console.log(`  J${i} ${t.personality.padEnd(9)} ${cells.join("")}   ${t.stalls.length ? "✗ min " + t.stalls.join(",") : "aucun"}${t.dead !== undefined ? `   (éliminée vers ${t.dead.toFixed(0)} min)` : ""}${t.island ? "   (île : pas d'adversaire joignable à pied)" : ""}`);
-    if (verbose) console.log(`      production cumulée par tranche de 3 min : ${t.produced.join(" ")}`);
-  });
+  const tracks = await play(run.seed, run.souche, run.teams);
+  console.log(`\npartie ${g + 1} (graine ${run.seed}${run.souche.length ? `, Souche : J${run.souche.join(", J")}` : ""}, ${((performance.now() - t0) / 1000).toFixed(0)} s)`);
+  for (const souche of [false, true]) {
+    const group = tracks.map((t, i) => [t, i] as const).filter(([t]) => t.souche === souche);
+    if (!group.length) continue;
+    const ms = souche ? SOUCHE_MILESTONES : MILESTONES;
+    const dls = souche ? SOUCHE_DEADLINES : DEADLINES;
+    // partie avec la Souche : seuls ses jalons sont exigés (ceux des Industriels sont affichés pour mémoire)
+    const required = souche || run.souche.length === 0;
+    console.log(`  ${souche ? "Souche       " : "IA           "} ${ms.map((m) => m.padStart(10)).join("")}   blocages${required ? "" : "   (non exigés)"}`);
+    for (const [t, i] of group) {
+      let fails = 0;
+      const cells = ms.map((m) => {
+        const dl = dls[m][t.personality] ?? 20;
+        if (m === "survie") {
+          const late = dl <= Math.min(minutes, lastEnd) && t.dead !== undefined && t.dead < dl;
+          if (late) fails++;
+          return (late ? "✗" : " ") + fmt(t.dead) + "/" + String(dl).padStart(2);
+        }
+        const v = t.at[m];
+        const exempt = t.island === true && (m === "attaque" || m === "pertes");
+        // partie gagnée avant l'échéance : le jalon n'est plus exigé
+        const late = !exempt && dl <= Math.min(minutes, lastEnd) && (v === undefined || v > dl) && !(t.dead !== undefined && t.dead <= dl);
+        if (late) fails++;
+        return (late ? "✗" : " ") + fmt(v) + "/" + String(dl).padStart(2);
+      });
+      if (t.stalls.length) fails++;
+      if (required) failures += fails;
+      console.log(`  J${i} ${t.personality.padEnd(9)} ${cells.join("")}   ${t.stalls.length ? "✗ min " + t.stalls.join(",") : "aucun"}${t.dead !== undefined ? `   (éliminée vers ${t.dead.toFixed(0)} min)` : ""}${t.island ? "   (île : pas d'adversaire joignable à pied)" : ""}`);
+      if (verbose) console.log(`      production cumulée par tranche de 3 min : ${t.produced.join(" ")}`);
+    }
+  }
+  if (run.souche.length) console.log(`  ${lastWinner >= 0 ? `gagnant : ${run.teams ? (lastWinner === 1 ? "équipe de la Souche" : "équipe des Industriels") : `J${lastWinner}`}, à ${lastEnd.toFixed(1)} min` : "pas de gagnant"} ; ${tracks.map((t, i) => `J${i} ${t.souche ? "Souche" : "Industriels"}${t.dead !== undefined ? " éliminée" : ""}`).join(", ")}`);
 }
 console.log(failures ? `\n${failures} jalon(s) manqué(s)` : "\ntous les jalons sont atteints");
 process.exit(failures ? 1 : 0);

@@ -635,7 +635,8 @@ export class Army {
     const me = ai.ctx.slot;
     const kp = kindPowers(ai.ctx.data).units;
     let worst: Army["threat"] = null;
-    const sites: [number, number, number][] = ai.planner.modules.map((m) => [m.cx * TILE + TILE / 2, m.cy * TILE + TILE / 2, (m.L / 2 + 18) * TILE]);
+    // Souche : graines-mères et groupes d'organes (souche/index.ts) ; Industriels : les modules
+    const sites: [number, number, number][] = ai.souche ? ai.souche.sites.slice() : ai.planner.modules.map((m) => [m.cx * TILE + TILE / 2, m.cy * TILE + TILE / 2, (m.L / 2 + 18) * TILE]);
     if (!sites.length) {
       const [bx, by] = ai.baseCenter();
       sites.push([bx, by, ai.baseRadius() * TILE]);
