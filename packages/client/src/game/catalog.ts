@@ -16,8 +16,8 @@ export const BUILD_CATS: [string, string, string[]][] = [
 /** Menu de construction de la Souche : organes posés sur le terreau de ses racines. */
 export const SOUCHE_CATS: [string, string, string[]][] = [
   ["Réseau", "production", ["root", "rhizome", "seed_heart", "leaves", "taproot", "borehole", "well", "bulb", "burrow"]],
-  ["Organes", "factory", ["matrix", "maw", "spawnery", "cocoon"]],
-  ["Défense", "defense", ["thorn", "bramble", "sporangium", "bloom"]],
+  ["Organes", "factory", ["matrix", "ganglion", "maw", "spawnery", "cocoon"]],
+  ["Défense", "defense", ["thorn", "bramble", "sporangium", "bile_gland", "membrane_dome", "bloom"]],
 ];
 
 /** Catégories du menu de construction selon la race (les Transhumants ne construisent pas : ils déploient leurs chenillards). */

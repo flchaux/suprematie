@@ -702,16 +702,16 @@ pub fn ponte_demo() -> World {
 
 /// Démo de la Souche, suite (?demo=essaim) : autour de la graine-mère du joueur 0, tous les nouveaux organes
 /// (rhizome, ronces, deux terriers reliés, panse et ses épaves, sporange, cocon qui mûrit, frayère sur un
-/// lac), la Reine qui s'enracine, des racines qui étranglent une fonderie ennemie, un exemplaire de chaque
+/// lac, ganglion, glande à fiel, dôme de membrane), les organismes des paliers supérieurs en second rang au nord, la Reine qui s'enracine, des racines qui étranglent une fonderie ennemie, un exemplaire de chaque
 /// nouvel organisme, des vessies lâchées sur des chars et des flaques d'acide. On y joue le joueur 0.
 pub fn essaim_demo() -> World {
     let mut w = World::new(&[19, 512, 1, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 0, RACE_SOUCHE as i32, RACE_INDUS as i32]);
     let (sx, sy) = w.map.starts[0];
     flat(&mut w, sx - 50, sy - 45, sx + 50, sy + 45);
     w.place_start_buildings();
-    for t in (T_S_SPITTERS..=T_S_BIG_LEAVES).chain(T_S_BRAMBLES..=T_S_BEHEMOTH) {
+    for t in (T_S_SPITTERS..=T_S_BIG_LEAVES).chain(T_S_BRAMBLES..=T_S_BEHEMOTH).chain(T_S_INCUBATION..=T_S_MULTITUDE) {
         // une mutation de chaque paire
-        if !matches!(t, T_S_QUICK_SAP | T_S_FERTILITY | T_S_DEEP_ROOTS | T_S_STICKY | T_S_SPINES) {
+        if !matches!(t, T_S_QUICK_SAP | T_S_FERTILITY | T_S_DEEP_ROOTS | T_S_STICKY | T_S_SPINES | T_S_DIGESTION | T_S_QUEEN_MOTHER | T_S_DEEP_BROOD | T_S_MULTITUDE) {
             w.players[0].set_tech(t);
         }
     }
@@ -742,6 +742,10 @@ pub fn essaim_demo() -> World {
     for k in 0..7 {
         put(&mut w, 0, B_BRAMBLE, hx - 16 + k, hy - 2);
     }
+    // organes des paliers supérieurs : ganglion et dôme de membrane sur le câble ouest, glande à fiel à l'est
+    put(&mut w, 0, B_GANGLION, hx - 12, hy - 1);
+    put(&mut w, 0, B_MEMBRANE_DOME, hx - 12, hy + 2);
+    put(&mut w, 0, B_BILE_GLAND, hx + 13, hy - 3);
     // une fonderie ennemie au bout du câble ouest, déjà étreinte
     put(&mut w, 1, B_FURNACE, hx - 16, hy + 1);
     // un lac au sud, la frayère sur l'eau
@@ -814,6 +818,10 @@ pub fn essaim_demo() -> World {
     // un exemplaire de chaque nouvel organisme, en rang au nord
     for (k, kind) in [U_BURSTER, U_DART, U_BURROWER, U_NURSE, U_SHELL, U_HORNET].into_iter().enumerate() {
         w.spawn_unit(kind, 0, (hx - 2 + 3 * k as i32) * TILE, (hy - 9) * TILE);
+    }
+    // les organismes des paliers supérieurs, en second rang
+    for (k, kind) in [U_GREAT_SPITTER, U_STRANGLER, U_CRUSHER, U_RAY, U_MATRON].into_iter().enumerate() {
+        w.spawn_unit(kind, 0, (hx - 2 + 4 * k as i32) * TILE, (hy - 14) * TILE);
     }
     w.spawn_unit(U_MORAY, 0, (hx - 5) * TILE, (hy + 16) * TILE);
     w.spawn_unit(U_LEVIATHAN, 0, (hx + 8) * TILE, (hy + 15) * TILE);

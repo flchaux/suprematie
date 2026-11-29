@@ -8,6 +8,7 @@ import { GEO_MODELS } from "./geothermie.ts";
 import { ANCIENT_BUILDING_MODELS } from "./anciens.ts";
 import { SOUCHE_BUILDING_MODELS } from "./souche.ts";
 import { SOUCHE_ORGAN_MODELS } from "./souche-organes.ts";
+import { SOUCHE_TIER_BUILDING_MODELS } from "./souche-paliers.ts";
 import { TRANSH_BUILDING_MODELS } from "./transhumants.ts";
 
 /** Socle chanfreiné de w x d cases (dessus à y = 0.25), sans dépasser de l'emprise. 88 triangles. */
@@ -2459,6 +2460,7 @@ export const BUILDING_MODELS: Record<string, Model> = {
   ...ANCIENT_BUILDING_MODELS,
   ...SOUCHE_BUILDING_MODELS,
   ...SOUCHE_ORGAN_MODELS,
+  ...SOUCHE_TIER_BUILDING_MODELS,
   ...TRANSH_BUILDING_MODELS,
 };
 

@@ -116,6 +116,8 @@ export interface GameData {
   mainGeneratorLevels?: { supply: number; connect: number; cost: [number, number][]; tech: number; time: number }[];
   /** niveaux de la couveuse : portées qui couvent en même temps, coût (pris dans son réseau), recherche et durée (s) de passage à ce niveau ; elle pond pendant ce temps */
   broodLevels?: { litters: number; cost: [number, number][]; tech: number; time: number }[];
+  /** Portées de plus par graine-mère avec la mutation Couvée profonde (bit 30 du mot 5 d'une couveuse). */
+  deepBrood?: number;
   assemblerUpgrades?: [number, number, number][];
   /** niveaux des usines d'unités des Industriels, par genre d'usine (1 terrestre, 2 aérienne, 3 navale ; vide : aucun) :
    * vitesse de production en %, coût, recherche et durée (s) du passage à ce niveau */

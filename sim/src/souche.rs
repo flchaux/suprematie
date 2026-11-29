@@ -27,8 +27,9 @@ use crate::world::*;
 pub const STORE_BASE: i32 = 300;
 pub const STORE_HEART: i32 = 600;
 pub const STORE_BULB: i32 = 1000;
-/// Graines-mères au plus par joueur (vivantes ou en croissance).
+/// Graines-mères au plus par joueur (vivantes ou en croissance), et avec la mutation Essaimage.
 pub const MAX_HEARTS: usize = 3;
+pub const MAX_HEARTS_SWARM: usize = 5;
 /// Réserve de départ du premier réseau.
 pub const START_SEVE: i32 = 400;
 pub const START_SELS: i32 = 150;
@@ -44,6 +45,10 @@ pub const GROW_PERIOD: u32 = 10;
 /// Sève pour un ADN quand la Matrice n'en a pas, et période de cette conversion (ticks).
 pub const ADN_SEVE: i32 = 20;
 pub const ADN_PERIOD: u32 = 40;
+/// Ganglion : sève prise à son réseau chaque seconde ; un ADN toutes les GANGLION_SECS secondes (deux fois moins de
+/// sève par ADN que la Matrice qui en manque).
+pub const GANGLION_SEVE: i32 = 5;
+pub const GANGLION_SECS: u32 = 2;
 
 #[inline]
 pub fn is_souche(w: &World, p: u8) -> bool {
@@ -170,7 +175,7 @@ pub fn can_place(w: &World, owner: u8, kind: u16, x: i32, y: i32, bw: i32, bh: i
     }
     if kind == B_SEED_HEART {
         let n = w.buildings.iter().filter(|b| b.alive && b.owner == owner && b.kind == B_SEED_HEART).count();
-        return n < MAX_HEARTS;
+        return n < max_hearts(w, owner);
     }
     // une racine (ou un rhizome) se pose collée par un côté à une racine, un rhizome ou une graine-mère du
     // joueur (même en croissance) : le câble part toujours d'une graine-mère, jamais de réseau isolé
@@ -178,6 +183,15 @@ pub fn can_place(w: &World, owner: u8, kind: u16, x: i32, y: i32, bw: i32, bh: i
         return touches_network(w, owner, kind, x, y, bw, bh);
     }
     on_terreau(w, owner, x, y, bw, bh)
+}
+
+/// Graines-mères au plus pour ce joueur (Essaimage : cinq au lieu de trois).
+pub fn max_hearts(w: &World, owner: u8) -> usize {
+    if has(w, owner, T_S_SWARMING) {
+        MAX_HEARTS_SWARM
+    } else {
+        MAX_HEARTS
+    }
 }
 
 /// L'emprise (x, y, bw, bh) d'un poteau `kind` touche par un côté un poteau de la Souche du joueur.
@@ -476,7 +490,7 @@ pub fn grow(w: &mut World, b: usize) {
         speed = 3;
     }
     // Reine enracinée : les organes de son réseau poussent plus vite
-    let royal = if w.buildings[b].net != 0 && crate::essaim::royal_net(w, owner) == w.buildings[b].net { crate::essaim::Q_GROW as u64 } else { 100 };
+    let royal = if w.buildings[b].net != 0 && crate::essaim::royal_net(w, owner) == w.buildings[b].net { crate::essaim::q_grow(w, owner) as u64 } else { 100 };
     let work = def.build.max(1) as u64 * 20 * 3;
     let delta = ((GROW_PERIOD as u64 * speed * BUILD_FULL as u64 * w.players[owner as usize].build_mult.max(1) as u64 / 100 * royal / 100) / work).max(1) as u32;
     let bb = &w.buildings[b];
@@ -598,6 +612,7 @@ pub fn tick_organ(w: &mut World, b: usize) {
             return;
         }
         B_MAW => tick_maw(w, b),
+        B_GANGLION => tick_ganglion(w, b),
         B_COCOON if tick_cocoon(w, b) => return,
         _ => {}
     }
@@ -797,9 +812,41 @@ fn tick_maw(w: &mut World, b: usize) {
         w.players[owner as usize].purse[ADN as usize] += 1;
         w.players[owner as usize].produced[ADN as usize] += 1;
     }
-    feed(w, owner, net, 2 * (steel + iron), steel / 2);
+    let k = digest_mult(w, owner);
+    feed(w, owner, net, 2 * (steel + iron) * k, steel / 2 * k);
     let (bx, by) = (w.buildings[b].x, w.buildings[b].y);
     w.ev(crate::essaim::EV_DIGEST, x, y, bx | by << 16, owner as i32);
+}
+
+/// Facteur de la digestion (cadavres, épaves des panses) : 2 avec la mutation Sucs digestifs.
+pub fn digest_mult(w: &World, owner: u8) -> i32 {
+    if has(w, owner, T_S_DIGESTION) {
+        2
+    } else {
+        1
+    }
+}
+
+// ---------- Ganglion ----------
+
+/// Ganglion (une fois par seconde) : il prend GANGLION_SEVE sève à son réseau, et en fait un ADN toutes les
+/// GANGLION_SECS secondes (compte dans `charge`). Sans sève, il attend.
+fn tick_ganglion(w: &mut World, b: usize) {
+    let (owner, net) = (w.buildings[b].owner, w.buildings[b].net);
+    let fed = net != 0 && take_pool(w, net, SEVE, GANGLION_SEVE);
+    w.buildings[b].working = fed;
+    if !fed {
+        return;
+    }
+    let pl = &mut w.players[owner as usize];
+    pl.consumed[SEVE as usize] += GANGLION_SEVE as u32;
+    let bb = &mut w.buildings[b];
+    bb.charge += 1;
+    if bb.charge >= GANGLION_SECS {
+        bb.charge = 0;
+        pl.purse[ADN as usize] += 1;
+        pl.produced[ADN as usize] += 1;
+    }
 }
 
 // ---------- Cocon ----------
@@ -953,31 +1000,59 @@ pub fn digest(w: &mut World, x: i32, y: i32, victim_owner: u8, tier: u8) {
             continue;
         }
         let k = tier as i32 + 1;
-        add_pool(w, net, 10 * k, 3 * k);
+        // Sucs digestifs : deux fois plus de sève et de sels, un ADN de plus par ennemi
+        let m = digest_mult(w, p as u8);
+        add_pool(w, net, 10 * k * m, 3 * k * m);
         if w.team_of(victim_owner) != w.team_of(p as u8) {
-            w.players[p].purse[ADN as usize] += k;
-            w.players[p].produced[ADN as usize] += k as u32;
+            let adn = k + m - 1;
+            w.players[p].purse[ADN as usize] += adn;
+            w.players[p].produced[ADN as usize] += adn as u32;
         }
         return;
     }
 }
 
-/// Points de vie (‰) des organismes selon les mutations.
-pub fn hp_mult(w: &World, owner: u8, kind: u16) -> i32 {
-    if udef(kind).bio && has(w, owner, T_S_SCALES) {
-        1300
-    } else {
-        1000
+/// Organisme des paliers 5 et 6 (mutation Colosses), des paliers 1 à 3 (mutation Multitude) : bonus (%) qu'il en tire,
+/// en points de vie et en dégâts.
+fn size_bonus(w: &World, owner: u8, kind: u16) -> i32 {
+    match udef(kind).tier {
+        5 | 6 if has(w, owner, T_S_COLOSSI) => 25,
+        1..=3 if has(w, owner, T_S_MULTITUDE) => 20,
+        _ => 0,
     }
 }
 
-/// Dégâts (%) des organismes selon les mutations.
-pub fn dmg_mult(w: &World, owner: u8, kind: u16) -> i32 {
-    if udef(kind).bio && has(w, owner, T_S_ACID) {
-        125
-    } else {
-        100
+/// Points de vie (‰) des organismes selon les mutations et les recherches (Écailles, Chitine, Colosses, Multitude), qui
+/// se multiplient.
+pub fn hp_mult(w: &World, owner: u8, kind: u16) -> i32 {
+    if !udef(kind).bio {
+        return 1000;
     }
+    let mut m = 1000;
+    if has(w, owner, T_S_SCALES) {
+        m = m * 130 / 100;
+    }
+    if has(w, owner, T_S_CHITIN) {
+        m = m * 115 / 100;
+    }
+    m * (100 + size_bonus(w, owner, kind)) / 100
+}
+
+/// Dégâts (%) des organismes selon les mutations et les recherches (Acide ; Mâchoires d'os pour ceux qui mordent ;
+/// Colosses, Multitude), qui se multiplient.
+pub fn dmg_mult(w: &World, owner: u8, kind: u16) -> i32 {
+    let d = udef(kind);
+    if !d.bio {
+        return 100;
+    }
+    let mut m = 100;
+    if has(w, owner, T_S_ACID) {
+        m = m * 125 / 100;
+    }
+    if has(w, owner, T_S_JAWS) && d.weapons.first().is_some_and(|&wi| WEAPONS[wi as usize].proj == Proj::Bite) {
+        m = m * 125 / 100;
+    }
+    m * (100 + size_bonus(w, owner, kind)) / 100
 }
 
 /// Dégâts subis par un bâtiment de la Souche (racines profondes : 40 % de moins).
@@ -990,13 +1065,16 @@ pub fn building_damage(w: &World, b: usize, dmg: i32) -> i32 {
     }
 }
 
-/// Vitesse de ponte des couveuses (%).
+/// Vitesse de ponte des couveuses et d'incubation des œufs (%) : Fécondité (+50 %), Incubation (+25 %).
 pub fn brood_speed(w: &World, owner: u8) -> u32 {
+    let mut v = 100;
     if has(w, owner, T_S_FERTILITY) {
-        150
-    } else {
-        100
+        v = 150;
     }
+    if has(w, owner, T_S_INCUBATION) {
+        v = v * 125 / 100;
+    }
+    v
 }
 
 // ---------- Apprivoisement de la faune ----------

@@ -50,8 +50,10 @@ fn has(w: &World, p: u8, t: u8) -> bool {
 
 // ---------- Flaques d'acide ----------
 
-/// Verse une flaque ; une flaque du même joueur au même endroit est ravivée au lieu d'être doublée.
+/// Verse une flaque ; une flaque du même joueur au même endroit est ravivée au lieu d'être doublée. Venin : dégâts et
+/// durée +50 %.
 pub fn spill(w: &mut World, owner: u8, x: i32, y: i32, r: i32, dmg: i32, ticks: u32) {
+    let (dmg, ticks) = if has(w, owner, T_S_VENOM) { (dmg * 3 / 2, ticks * 3 / 2) } else { (dmg, ticks) };
     let until = w.tick + ticks;
     let near = (r / 2) as i64;
     if let Some(a) = w.acid.iter_mut().find(|a| a.owner == owner && dist2(a.x, a.y, x, y) <= near * near) {
@@ -71,6 +73,7 @@ pub fn spill(w: &mut World, owner: u8, x: i32, y: i32, r: i32, dmg: i32, ticks: 
 pub fn spill_from(w: &mut World, weapon: u8, owner: u8, x: i32, y: i32) {
     match weapon {
         W_SPITTER if has(w, owner, T_S_ACID) => spill(w, owner, x, y, 300, 6, 100),
+        W_GREAT_SPIT if has(w, owner, T_S_ACID) => spill(w, owner, x, y, 420, 8, 120),
         W_SPORANGIUM => spill(w, owner, x, y, 600, 14, 160),
         _ => {}
     }
@@ -140,9 +143,9 @@ pub fn burrow_step(w: &mut World, s: usize) {
     }
 }
 
-/// Léviathan et Béhémoth : ce qu'ils tuent les nourrit (un quart des points de vie de la victime).
+/// Léviathan, Broyeur et Béhémoth : ce qu'ils tuent les nourrit (un quart des points de vie de la victime).
 pub fn devour(w: &mut World, killer: usize, victim_hp: i32) {
-    if matches!(w.units.kind[killer], U_LEVIATHAN | U_BEHEMOTH) {
+    if matches!(w.units.kind[killer], U_LEVIATHAN | U_CRUSHER | U_BEHEMOTH) {
         let max = w.max_hp(killer);
         w.units.hp[killer] = (w.units.hp[killer] + victim_hp / 4).min(max);
     }
@@ -257,12 +260,43 @@ pub const Q_ROOTING: u8 = 3;
 pub const Q_UPROOTING: u8 = 4;
 pub const Q_TIME: u32 = 60;
 /// Sève par seconde qu'une Reine enracinée donne à son réseau ; dégâts qu'elle subit (%) ; dégâts qu'elle
-/// fait (%) ; pousse des organes et ponte des graines-mères de son réseau (%).
+/// fait (%) ; pousse des organes et ponte des graines-mères de son réseau (%). Avec la mutation Reine-mère : Q_SEVE_MOTHER,
+/// Q_GROW_MOTHER, Q_BROOD_MOTHER (`q_seve`, `q_grow`, `q_brood`).
 pub const Q_SEVE: i32 = 5;
 pub const Q_ARMOR: i32 = 60;
 pub const Q_DMG: i32 = 150;
 pub const Q_GROW: u32 = 150;
 pub const Q_BROOD: u32 = 125;
+pub const Q_SEVE_MOTHER: i32 = 15;
+pub const Q_GROW_MOTHER: u32 = 200;
+pub const Q_BROOD_MOTHER: u32 = 150;
+
+/// Sève par seconde que la Reine enracinée du joueur donne à son réseau.
+pub fn q_seve(w: &World, p: u8) -> i32 {
+    if has(w, p, T_S_QUEEN_MOTHER) {
+        Q_SEVE_MOTHER
+    } else {
+        Q_SEVE
+    }
+}
+
+/// Pousse des organes du réseau de la Reine enracinée (%).
+pub fn q_grow(w: &World, p: u8) -> u32 {
+    if has(w, p, T_S_QUEEN_MOTHER) {
+        Q_GROW_MOTHER
+    } else {
+        Q_GROW
+    }
+}
+
+/// Ponte et incubation dans le réseau de la Reine enracinée (%).
+pub fn q_brood(w: &World, p: u8) -> u32 {
+    if has(w, p, T_S_QUEEN_MOTHER) {
+        Q_BROOD_MOTHER
+    } else {
+        Q_BROOD
+    }
+}
 
 #[inline]
 pub fn rooted(w: &World, s: usize) -> bool {
@@ -368,21 +402,27 @@ pub fn speed(w: &World, s: usize, speed: i32) -> i32 {
 
 // ---------- Tick ----------
 
-/// Rayon (cases) autour d'une nourrice où les organismes guérissent comme sur le terreau.
+/// Rayon (cases) autour d'une nourrice, d'une matrone, où les organismes guérissent comme sur le terreau.
 pub const NURSE_R: i32 = 5;
+pub const MATRON_R: i32 = 9;
 
-/// Organismes à portée d'une nourrice de leur joueur (par unité).
+/// Organismes à portée d'une nourrice ou d'une matrone de leur joueur (par unité).
 fn nursed(w: &World) -> Vec<bool> {
     let mut out = Vec::new();
     for s in 0..w.units.alive.len() {
-        if w.units.kind[s] != U_NURSE || !w.units.alive[s] || w.units.cold[s].carried_by != NONE {
+        let reach = match w.units.kind[s] {
+            U_NURSE => NURSE_R,
+            U_MATRON => MATRON_R,
+            _ => continue,
+        };
+        if !w.units.alive[s] || w.units.cold[s].carried_by != NONE {
             continue;
         }
         if out.is_empty() {
             out = vec![false; w.units.alive.len()];
         }
         let (x, y, o) = (w.units.x[s], w.units.y[s], w.units.owner[s]);
-        let r = NURSE_R * TILE;
+        let r = reach * TILE;
         let units = &w.units;
         w.grid.fine.query(x, y, r, |t| {
             if units.alive[t] && units.owner[t] == o && dist2(x, y, units.x[t], units.y[t]) <= (r as i64).pow(2) {
@@ -414,7 +454,7 @@ pub fn update_units(w: &mut World) {
         let root = rooted(w, s);
         if root {
             let net = soil(w, s);
-            crate::souche::feed(w, owner, net, Q_SEVE, 0);
+            crate::souche::feed(w, owner, net, q_seve(w, owner), 0);
         }
         let max = w.max_hp(s);
         if w.units.hp[s] >= max || w.units.hp[s] <= 0 {

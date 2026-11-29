@@ -66,7 +66,7 @@ pub fn incubation(kind: u16) -> u32 {
 fn egg_speed(w: &World, owner: u8, net: u16) -> u32 {
     let mut v = crate::souche::brood_speed(w, owner);
     if net != 0 && crate::essaim::royal_net(w, owner) == net {
-        v = v * crate::essaim::Q_BROOD / 100;
+        v = v * crate::essaim::q_brood(w, owner) / 100;
     }
     v.max(1)
 }
@@ -97,9 +97,22 @@ pub fn lays(kind: u16) -> bool {
     matches!(kind, B_SEED_HEART | B_BROOD)
 }
 
-/// Portées qu'une couveuse peut couver en même temps, à son niveau.
-pub fn max_litters(bb: &Building) -> usize {
-    BROOD_LEVELS[(bb.level as usize).min(BROOD_LEVELS.len() - 1)].litters as usize
+/// Portées de plus par couveuse avec la mutation Couvée profonde.
+pub const DEEP_BROOD: usize = 3;
+
+/// Le joueur a-t-il la mutation Couvée profonde ?
+pub fn deep_brood(w: &World, owner: u8) -> bool {
+    w.players.get(owner as usize).is_some_and(|p| p.has_tech(T_S_DEEP_BROOD))
+}
+
+/// Portées qu'une couveuse peut couver en même temps, à son niveau (Couvée profonde : DEEP_BROOD de plus).
+pub fn max_litters(w: &World, bb: &Building) -> usize {
+    let n = BROOD_LEVELS[(bb.level as usize).min(BROOD_LEVELS.len() - 1)].litters as usize;
+    if deep_brood(w, bb.owner) {
+        n + DEEP_BROOD
+    } else {
+        n
+    }
 }
 
 /// Une portée en train de couver : sa couveuse, le tick de sa ponte, l'espèce, les œufs qui restent, le plus long temps
@@ -170,7 +183,7 @@ pub fn litter_counts(w: &World) -> Vec<(u32, u32)> {
 
 /// La couveuse peut-elle pondre une portée de plus ?
 pub fn has_room(w: &World, b: usize) -> bool {
-    litters(w, Some(w.building_ref(b))).len() < max_litters(&w.buildings[b])
+    litters(w, Some(w.building_ref(b))).len() < max_litters(w, &w.buildings[b])
 }
 
 /// Fiche d'une couveuse (JSON) : portées au plus, et celles qui couvent ([espèce, œufs, ticks avant l'éclosion, durée,
@@ -182,7 +195,7 @@ pub fn brood_info(w: &World, b: usize) -> String {
     let mut v = litters(w, Some(w.building_ref(b)));
     v.sort_by_key(|l| (l.left, l.laid));
     let list: Vec<String> = v.iter().map(|l| format!("[{},{},{},{},{}]", l.kind, l.eggs, l.left, l.total, l.wait as u8)).collect();
-    format!(",\"brood\":{{\"max\":{},\"litters\":[{}]}}", max_litters(&w.buildings[b]), list.join(","))
+    format!(",\"brood\":{{\"max\":{},\"litters\":[{}]}}", max_litters(w, &w.buildings[b]), list.join(","))
 }
 
 /// Couveuse d'une sauvegarde plus ancienne : ce qu'elle avait pris pour une portée retourne au réseau.

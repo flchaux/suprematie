@@ -645,10 +645,10 @@ fn the_new_state_survives_save_and_restore() {
 #[test]
 fn essaim_demo_shows_every_new_organ_and_organism() {
     let mut w = crate::stress::essaim_demo();
-    for k in [B_BRAMBLE, B_RHIZOME, B_BURROW, B_MAW, B_SPORANGIUM, B_SPAWNERY, B_COCOON] {
+    for k in [B_BRAMBLE, B_RHIZOME, B_BURROW, B_MAW, B_SPORANGIUM, B_SPAWNERY, B_COCOON, B_GANGLION, B_BILE_GLAND, B_MEMBRANE_DOME] {
         assert!(w.buildings.iter().any(|b| b.alive && b.owner == 0 && b.kind == k), "{}", bdef(k).key);
     }
-    for k in U_BURSTER..=U_BEHEMOTH {
+    for k in (U_BURSTER..=U_BEHEMOTH).chain(U_GREAT_SPITTER..=U_MATRON) {
         assert!((0..w.units.alive.len()).any(|s| w.units.alive[s] && w.units.kind[s] == k), "{}", udef(k).key);
     }
     steps(&mut w, 600);

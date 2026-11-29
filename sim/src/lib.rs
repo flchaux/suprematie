@@ -659,6 +659,8 @@ mod ponte_tests;
 #[cfg(test)]
 mod metamorphose_tests;
 #[cfg(test)]
+mod profondeur_tests;
+#[cfg(test)]
 mod zone_eco_tests;
 #[cfg(test)]
 mod pause_tests;

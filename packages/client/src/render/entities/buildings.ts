@@ -416,7 +416,7 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
     }
     // graine-mère (ou couveuse d'une ancienne partie) de l'équipe : une pastille par portée possible (pleine : elle couve ; toutes ambre : limite atteinte)
     if ((def.key === "seed_heart" || def.key === "brood") && build >= 1 && !enemy && !strategic && e.data.broodLevels && bars < 5900) {
-      const br = broodOf(buf, o, e.data.broodLevels);
+      const br = broodOf(buf, o, e.data.broodLevels, e.data.deepBrood ?? 0);
       const pl = pipLayout(br.max, e.pxWorld);
       const lift = y + km.height + 0.6;
       const cols = Math.min(br.max, PIPS_PER_ROW);

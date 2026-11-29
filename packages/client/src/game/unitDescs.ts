@@ -82,6 +82,12 @@ export const UNIT_DESCS: Record<string, string> = {
   moray: "Courte portée, contre navires, sous-marins et rivage.",
   leviathan: "Géant amphibie, contre le sol et l'air. Guérit de chaque proie.",
   behemoth: "Géant qui balaie ce qui l'entoure ; antiaérien. Guérit de chaque proie.",
+  // organismes des paliers supérieurs
+  great_spitter: "Artillerie d'acide lourde, à longue portée et grande zone ; ne tire pas de près.",
+  strangler: "Immobilise toutes les unités au sol d'une zone.",
+  crusher: "Char vivant lourd au corps-à-corps. Guérit de chaque proie.",
+  ray: "Grand volant : bombes de spores à large zone sur le sol.",
+  matron: "Guérit les organismes jusqu'à 9 cases ; crache contre le sol et l'air.",
   // œufs pondus par les graines-mères (voir sim/src/ponte.rs)
   egg_s: "Puise son prix dans le réseau, puis éclot. Détruit, ce qu'il a puisé est perdu.",
   egg_m: "Puise son prix dans le réseau, puis éclot. Détruit, ce qu'il a puisé est perdu.",

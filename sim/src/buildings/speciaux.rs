@@ -5,8 +5,15 @@ use super::*;
 
 pub(super) fn tick_shield(w: &mut World, b: usize) {
     let use_ = w.buildings[b].def().power_use;
-    // bouclier coupé : il ne consomme rien (et ne se recharge pas)
-    let s = if w.buildings[b].enabled { use_power(w, b, use_) } else { 0 };
+    // bouclier coupé : il ne consomme rien (et ne se recharge pas) ; dôme de membrane de la Souche : il tient tant qu'il
+    // est dans un réseau de racines
+    let s = if !w.buildings[b].enabled {
+        0
+    } else if w.buildings[b].def().race == RACE_SOUCHE {
+        if w.buildings[b].net != 0 { 1024 } else { 0 }
+    } else {
+        use_power(w, b, use_)
+    };
     let bb = &mut w.buildings[b];
     let max = bb.def().shield_hp;
     bb.working = s >= 512;

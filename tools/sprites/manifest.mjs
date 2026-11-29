@@ -263,6 +263,16 @@ export const SOUCHE_BUILDINGS = {
   bloom:
     "a tall alien flower on a single curved dark green stem with three leaves at its foot: one large tilted dish-shaped corolla facing the sky like a radar dish, six big yellow petals and six small rust-red petals, " +
     "a glowing acid green heart with five thin stamens",
+  // organes des paliers supérieurs (souche-paliers.ts)
+  ganglion:
+    "a living nerve cluster on a low bark mound: a knot of five round fleshy rust-red nodes glowing purple-pink from inside, joined by thick twisted nerve cords, " +
+    "a few thin glowing acid green veins between them, small slate-grey chitin scales on the biggest node, short roots gripping the mound",
+  bile_gland:
+    "a heavy living defence turret: a big swollen gland full of glowing acid green bile on a wide armoured base of black chitin plates and bone buttresses, " +
+    "a thick fleshy neck rising forward ending in a wide round spitting mouth ringed with bone fangs, slate-grey crest plates on its back, a few dripping glowing drops",
+  membrane_dome:
+    "a living shield emitter: a low bulb of dark green flesh with a slate-grey chitin collar, crowned with five tall curved bone ribs that hold stretched translucent rust-red membranes veined with glowing acid green sap, " +
+    "forming an open cup like a half-open flower, a faint glowing green bubble shimmering above it",
 };
 
 /**
@@ -331,6 +341,22 @@ export const SOUCHE_UNITS = {
   chrysalis_l:
     "one huge tall alien pupa standing upright, spindle-shaped and twice as tall as wide, its black glossy chitin shell ringed with raised bone ridges and studded with short bone spikes pointing upward, " +
     "wrapped in spiralling strands of pale silk, four long vertical valves with glowing acid green seams between them, a raised collar of slate-grey chitin near its base, planted in a mound of dark soil with thick roots",
+  // organismes des paliers supérieurs (souche-paliers.ts)
+  great_spitter:
+    "a heavy acid artillery creature on thick legs: two big glowing acid green sacs swelling side by side on its back held by black ribs, a long thick neck raised forward and up " +
+    "carrying a wide fan-shaped slate-grey collar frill bristling with bone spikes and a head with a large round glowing spitting mouth",
+  strangler:
+    "a large carnivorous plant creature: a fat dark green bulb crowned with a ring of curved black chitin fangs around a glowing green throat, a wide fan of eight long rust-red barbed tentacles spread forward and sideways, " +
+    "ending in bone hooks, walking on six thick black tendrils",
+  crusher:
+    "a huge heavy living tank beast: a massive domed back of thick slate-grey and black chitin plates with a ridge of big bone spikes, a low wide head at the front with enormous crushing bone jaws open, " +
+    "six very short thick legs, small glowing green vents along its flanks, bigger and bulkier than a pill bug",
+  ray:
+    "a large flying manta ray creature seen from above with wide flat triangular wings of dark rust-red membrane veined with glowing acid green sap, slate-grey plates along its back, " +
+    "rows of glowing green spore sacs under the wing roots, a small head with two horn-like fins, a long thin tail ending in a bone stinger",
+  matron:
+    "a big armed healer creature: a long swollen rust-red abdomen with two rows of large glowing acid green teats, a wide round slate-grey collar frill, a raised head with a round glowing spitting mouth and bone fangs, " +
+    "thin hanging tendrils ending in glowing drops, six sturdy legs",
 };
 
 /** Illustrations (pas d'arrière-plan transparent). */

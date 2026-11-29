@@ -198,7 +198,7 @@ pub fn factory_rate(w: &mut World, b: usize) -> u32 {
         mult = mult * crate::souche::brood_speed(w, owner as u8) / 100;
         // Reine enracinée : les couveuses de son réseau pondent plus vite
         if w.buildings[b].net != 0 && crate::essaim::royal_net(w, owner as u8) == w.buildings[b].net {
-            mult = mult * crate::essaim::Q_BROOD / 100;
+            mult = mult * crate::essaim::q_brood(w, owner as u8) / 100;
         }
         // semeurs qui l'aident (graine-mère, frayère)
         mult = mult * crate::aide::mult(w, b) / 1000;

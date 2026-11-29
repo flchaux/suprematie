@@ -184,7 +184,7 @@ fn machine_rates(w: &World, b: usize, prod: &mut [u64; N], cons: &mut [u64; N]) 
             if bb.def().race == RACE_SOUCHE {
                 mult = mult * crate::souche::brood_speed(w, owner as u8) as u64 / 100;
                 if bb.net != 0 && crate::essaim::royal_net(w, owner as u8) == bb.net {
-                    mult = mult * crate::essaim::Q_BROOD as u64 / 100;
+                    mult = mult * crate::essaim::q_brood(w, owner as u8) as u64 / 100;
                 }
             }
             if mult == 0 {
@@ -275,7 +275,7 @@ pub fn zone_economy(w: &World, p: i32, tx: i32, ty: i32) -> String {
         cap = net.store as i64;
         // Reine enracinée sur ce réseau (centièmes par minute)
         if crate::essaim::queen_net(w, p) == n {
-            prod[SEVE as usize] += crate::essaim::Q_SEVE as u64 * 100 * 60;
+            prod[SEVE as usize] += crate::essaim::q_seve(w, p) as u64 * 100 * 60;
         }
     } else {
         // dépôts du joueur dans la zone, ou les plus proches d'elle (les entrepôts d'équipe n'en font pas partie)

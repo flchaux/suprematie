@@ -411,7 +411,7 @@ macro_rules! w {
     };
 }
 
-pub const WEAPONS: [WeaponDef; 127] = [
+pub const WEAPONS: [WeaponDef; 132] = [
     w!(90, 22, 20, Bullet, 40, 0, M_SURF),                              // 0 canon du commandant
     w!(220, 26, 20, Plasma, 40, 256, M_SURF),                           // 1 canon renforcé
     w!(14, 14, 20, Blaster, 35, 0, M_SURF),                             // 2 robot de ligne
@@ -550,6 +550,12 @@ pub const WEAPONS: [WeaponDef; 127] = [
     w!(24, 16, 8, Bullet, 45, 0, M_SURF),                               // 124 locomotive blindée : mitrailleuse de défense rapprochée
     w!(34, 30, 8, Bullet, 55, 256, M_AIR, salvo: 2),                    // 125 wagon antiaérien : flak jumelée
     w!(240, 42, 80, Shell, 15, 448, M_SURF, min_range: 7),              // 126 wagon canon : obusier de 155 sur affût tournant
+    // Souche : organismes des paliers supérieurs (voir docs/spec/races.md, « Profondeur de la Souche »)
+    w!(130, 36, 80, Spit, 14, 448, M_SURF, min_range: 6),               // 127 grand cracheur (acide en cloche)
+    w!(24, 10, 70, Spit, 30, 320, M_LAND, stun: 60),                    // 128 étrangleur : enlace toute une zone
+    w!(240, 2, 26, Bite, 0, 0, M_LAND),                                 // 129 broyeur
+    w!(180, 4, 70, Spit, 10, 704, M_SURF),                              // 130 raie (grandes bombes de spores)
+    w!(45, 22, 20, Spit, 30, 0, M_SURF | M_AIR),                        // 131 matrone (crachat de défense)
 ];
 /// Armes des améliorations des Transhumants (indices dans WEAPONS).
 pub const W_SIEGE: u8 = 85;
@@ -585,6 +591,12 @@ pub const W_HARROW: u8 = 117;
 pub const W_CMD_UP: u8 = 1;
 /// Souche : arme de la vessie (dégâts et rayon de son éclatement) et griffes du béhémoth.
 pub const W_BURST: u8 = 75;
+/// Souche : armes des organismes des paliers supérieurs (indices dans WEAPONS).
+pub const W_GREAT_SPIT: u8 = 127;
+pub const W_STRANGLE: u8 = 128;
+pub const W_CRUSH: u8 = 129;
+pub const W_RAY: u8 = 130;
+pub const W_MATRON: u8 = 131;
 
 // ---------- Recherches ----------
 pub struct TechDef {
@@ -618,7 +630,7 @@ pub const T_CMD_CANNON: u8 = 34;
 pub const T_CMD_TELEPORT: u8 = 35;
 pub const T_LOGISTICS3: u8 = 31;
 
-pub const TECHS: [TechDef; 98] = [
+pub const TECHS: [TechDef; 117] = [
     t!("none", "Base", 0, 0, 0, [], ""),
     t!("automation", "Automatisation", 1, 10, 5, [], "Bras long, rail et gare, répartiteur ; améliorations : extracteur, générateur et dépôt"),
     t!("land_prod", "Production terrestre", 1, 15, 5, [], "Usine terrestre, drone ingénieur, robot de ligne, moto-glisseur, char léger"),
@@ -722,6 +734,26 @@ pub const TECHS: [TechDef; 98] = [
     // ----- Industriels, suite -----
     t!("heavy_aa", "Défense antiaérienne lourde", 4, 40, 12, [12], "Flak mobile"),
     t!("armored_trains", "Trains blindés", 3, 30, 10, [4, 6], "Gare : train blindé (locomotive blindée), wagon antiaérien, wagon canon"),
+    // ----- Souche, profondeur : paliers supérieurs, mutations des paliers 4 à 6, organes, améliorations chiffrées -----
+    t!("s_incubation", "Incubation", 2, 15, 8, [], "Les œufs éclosent 25 % plus vite.", race: RACE_SOUCHE),
+    t!("s_chitin", "Chitine", 3, 20, 10, [T_S_SHELLS], "Organismes : +15 % de points de vie.", race: RACE_SOUCHE),
+    t!("s_ganglia", "Ganglions", 3, 20, 10, [T_S_MEMORY], "Ganglion : organe qui change la sève de son réseau en ADN.", race: RACE_SOUCHE),
+    t!("s_venom", "Venin", 4, 25, 12, [T_S_MEMORY], "Mutation : flaques d'acide 50 % plus fortes et plus longues. Exclut Sucs digestifs.", race: RACE_SOUCHE, excl: T_S_DIGESTION),
+    t!("s_digestion", "Sucs digestifs", 4, 25, 12, [T_S_MEMORY], "Mutation : la digestion des cadavres et des épaves rapporte deux fois plus, et un ADN de plus par ennemi. Exclut Venin.", race: RACE_SOUCHE, excl: T_S_VENOM),
+    t!("s_great_spitters", "Grands cracheurs", 4, 25, 12, [T_S_SPORANGIA], "Grand cracheur : artillerie acide lourde", race: RACE_SOUCHE),
+    t!("s_stranglers", "Étrangleurs", 4, 25, 12, [T_S_VINES, T_S_NURSES], "Étrangleur : enlace et immobilise toute une zone", race: RACE_SOUCHE),
+    t!("s_bile_glands", "Glandes à fiel", 4, 25, 12, [T_S_SPORANGIA], "Glande à fiel : défense lourde qui crache l'acide au sol et en l'air", race: RACE_SOUCHE),
+    t!("s_jaws", "Mâchoires d'os", 4, 25, 12, [T_S_CHITIN], "Organismes qui mordent : +25 % de dégâts.", race: RACE_SOUCHE),
+    t!("s_swarming", "Essaimage", 5, 30, 15, [T_S_VENOM, T_S_DIGESTION], "Mutation : cinq graines-mères au plus au lieu de trois. Exclut Reine-mère.", race: RACE_SOUCHE, excl: T_S_QUEEN_MOTHER),
+    t!("s_queen_mother", "Reine-mère", 5, 30, 15, [T_S_VENOM, T_S_DIGESTION], "Mutation : Reine enracinée trois fois plus nourricière, organes de son réseau deux fois plus rapides, œufs 50 % plus rapides. Exclut Essaimage.", race: RACE_SOUCHE, excl: T_S_SWARMING),
+    t!("s_crushers", "Broyeurs", 5, 35, 15, [T_S_JAWS], "Broyeur : char vivant lourd, dévore ce qu'il tue pour guérir", race: RACE_SOUCHE),
+    t!("s_rays", "Raies", 5, 35, 15, [T_S_HORNETS], "Raie : grand planeur qui lâche des bombes de spores", race: RACE_SOUCHE),
+    t!("s_matrons", "Matrones", 5, 35, 15, [T_S_STRANGLERS], "Matrone : grande nourrice armée, qui soigne loin autour d'elle", race: RACE_SOUCHE),
+    t!("s_veils", "Dômes de membrane", 5, 35, 15, [T_S_BILE_GLANDS], "Dôme de membrane : bouclier vivant, nourri par son réseau", race: RACE_SOUCHE),
+    t!("s_quick_molt", "Mue rapide", 6, 40, 15, [T_S_SWARMING, T_S_QUEEN_MOTHER], "Mutation : métamorphoses deux fois plus rapides. Exclut Couvée profonde.", race: RACE_SOUCHE, excl: T_S_DEEP_BROOD),
+    t!("s_deep_brood", "Couvée profonde", 6, 40, 15, [T_S_SWARMING, T_S_QUEEN_MOTHER], "Mutation : chaque graine-mère couve trois portées de plus. Exclut Mue rapide.", race: RACE_SOUCHE, excl: T_S_QUICK_MOLT),
+    t!("s_colossi", "Colosses", 6, 40, 15, [T_S_CRUSHERS], "Mutation : organismes des paliers 5 et 6 +25 % de points de vie et de dégâts. Exclut Multitude.", race: RACE_SOUCHE, excl: T_S_MULTITUDE),
+    t!("s_multitude", "Multitude", 6, 40, 15, [T_S_CRUSHERS], "Mutation : organismes des paliers 1 à 3 +20 % de points de vie et de dégâts. Exclut Colosses.", race: RACE_SOUCHE, excl: T_S_COLOSSI),
 ];
 /// Recherches qui débloquent des améliorations des Transhumants (indices dans TECHS).
 pub const T_T_ARMORY: u8 = 80;
@@ -774,8 +806,31 @@ pub const T_S_LEVIATHAN: u8 = 76;
 pub const T_S_ACID_BLOOD: u8 = 77;
 pub const T_S_SPINES: u8 = 78;
 pub const T_S_BEHEMOTH: u8 = 79;
-/// Mutations de la Souche (choix exclusifs) : chacune est un stade d'évolution.
-pub const MUTATIONS: [u8; 10] = [T_S_SCALES, T_S_QUICK_SAP, T_S_ACID, T_S_FERTILITY, T_S_DEEP_ROOTS, T_S_BIG_LEAVES, T_S_STICKY, T_S_STRANGLE, T_S_ACID_BLOOD, T_S_SPINES];
+/// Souche, profondeur (indices dans TECHS) : paliers supérieurs, mutations des paliers 4 à 6, organes, améliorations.
+pub const T_S_INCUBATION: u8 = 98;
+pub const T_S_CHITIN: u8 = 99;
+pub const T_S_GANGLIA: u8 = 100;
+pub const T_S_VENOM: u8 = 101;
+pub const T_S_DIGESTION: u8 = 102;
+pub const T_S_GREAT_SPITTERS: u8 = 103;
+pub const T_S_STRANGLERS: u8 = 104;
+pub const T_S_BILE_GLANDS: u8 = 105;
+pub const T_S_JAWS: u8 = 106;
+pub const T_S_SWARMING: u8 = 107;
+pub const T_S_QUEEN_MOTHER: u8 = 108;
+pub const T_S_CRUSHERS: u8 = 109;
+pub const T_S_RAYS: u8 = 110;
+pub const T_S_MATRONS: u8 = 111;
+pub const T_S_VEILS: u8 = 112;
+pub const T_S_QUICK_MOLT: u8 = 113;
+pub const T_S_DEEP_BROOD: u8 = 114;
+pub const T_S_COLOSSI: u8 = 115;
+pub const T_S_MULTITUDE: u8 = 116;
+/// Mutations de la Souche (choix exclusifs, deux à deux) : chacune est un stade d'évolution.
+pub const MUTATIONS: [u8; 18] = [
+    T_S_SCALES, T_S_QUICK_SAP, T_S_ACID, T_S_FERTILITY, T_S_DEEP_ROOTS, T_S_BIG_LEAVES, T_S_STICKY, T_S_STRANGLE, T_S_ACID_BLOOD, T_S_SPINES,
+    T_S_VENOM, T_S_DIGESTION, T_S_SWARMING, T_S_QUEEN_MOTHER, T_S_QUICK_MOLT, T_S_DEEP_BROOD, T_S_COLOSSI, T_S_MULTITUDE,
+];
 pub const T_ELECTRONIC_WARFARE: u8 = 46;
 pub const T_HEAVY_NAVY: u8 = 47;
 pub const T_HEAVY_AA: u8 = 96;
@@ -786,6 +841,12 @@ pub const U_HUNTER_SUB: u16 = 101;
 /// Chrysalides de la Souche (voir metamorphose.rs).
 pub const U_CHRYSALIS: u16 = 103;
 pub const U_CHRYSALIS_L: u16 = 104;
+/// Organismes des paliers supérieurs de la Souche.
+pub const U_GREAT_SPITTER: u16 = 109;
+pub const U_STRANGLER: u16 = 110;
+pub const U_CRUSHER: u16 = 111;
+pub const U_RAY: u16 = 112;
+pub const U_MATRON: u16 = 113;
 
 // ---------- Bâtiments ----------
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1009,8 +1070,12 @@ pub const B_ARK_DOCK: u16 = 79;
 // Souche, eau (voir eau.rs)
 pub const B_BOREHOLE: u16 = 80;
 pub const B_WELL: u16 = 81;
+/// Souche, profondeur : organes des paliers 3 à 5.
+pub const B_GANGLION: u16 = 82;
+pub const B_BILE_GLAND: u16 = 83;
+pub const B_MEMBRANE_DOME: u16 = 84;
 
-pub const BUILDINGS: [BuildingDef; 82] = [
+pub const BUILDINGS: [BuildingDef; 85] = [
     BuildingDef { key: "extractor", name: "Extracteur", size: (2, 2), hp: 400, power_use: 90, cost: &[(IRON_PLATE, 10), (COPPER_PLATE, 5)], build: 4, class: BClass::Extractor, deposit: 255, ..BD },
     BuildingDef { key: "belt1", name: "Tapis roulant", hp: 60, cost: &[(IRON_PLATE, 1)], build: 1, power_use: 1, class: BClass::Belt, speed: 24, passable: true, vision: 0, ..BD },
     BuildingDef { key: "belt2", name: "Tapis rapide", hp: 80, cost: &[(IRON_PLATE, 1), (GEAR, 1)], build: 1, tech: 8, power_use: 2, class: BClass::Belt, speed: 48, passable: true, vision: 0, ..BD },
@@ -1109,6 +1174,11 @@ pub const BUILDINGS: [BuildingDef; 82] = [
     // Souche, eau (voir eau.rs) : forage creusé par un semeur, puits (sur un forage, ou au bord de l'eau)
     BuildingDef { key: "borehole", name: "Forage", size: (2, 2), hp: 400, cost: &[], build: crate::eau::BOREHOLE_BUILD, class: BClass::Organ, passable: true, vision: 4, race: RACE_SOUCHE, ..BD },
     BuildingDef { key: "well", name: "Puits", size: (2, 2), hp: 900, cost: &[(SEVE, 80), (SELS, 20)], build: 15, class: BClass::Organ, vision: 6, race: RACE_SOUCHE, ..BD },
+    // Souche, profondeur : ganglion (sève en ADN), glande à fiel (défense lourde, arme du crachat du léviathan),
+    // dôme de membrane (bouclier vivant, qui ne tient que dans un réseau)
+    BuildingDef { key: "ganglion", name: "Ganglion", size: (2, 2), hp: 700, cost: &[(SEVE, 120), (SELS, 40)], build: 12, tech: T_S_GANGLIA, class: BClass::Organ, vision: 6, race: RACE_SOUCHE, ..BD },
+    BuildingDef { key: "bile_gland", name: "Glande à fiel", size: (2, 2), hp: 3600, cost: &[(SEVE, 200), (SELS, 90)], build: 18, tech: T_S_BILE_GLANDS, class: BClass::Turret, weapon: 81, vision: 28, race: RACE_SOUCHE, ..BD },
+    BuildingDef { key: "membrane_dome", name: "Dôme de membrane", size: (2, 2), hp: 1800, cost: &[(SEVE, 320), (SELS, 140), (EAU, 80)], build: 24, tech: T_S_VEILS, class: BClass::Shield, shield_r: 12, shield_hp: 7000, vision: 10, race: RACE_SOUCHE, ..BD },
 ];
 
 /// Rayon d'action d'une base de robots (cases) et nombre de robots par base.
@@ -1317,7 +1387,7 @@ pub const JAM_RADIUS: i32 = 12;
 /// intercepteurs embarqués au plus par porte-avions
 pub const CARRIER_WING: u16 = 6;
 
-pub const UNITS: [UnitDef; 109] = [
+pub const UNITS: [UnitDef; 114] = [
     UnitDef { key: "commander", name: "Robot de commandement", hp: 12000, speed: 22, radius: 180, weapons: &[0], vision: 26, factory: FactoryKind::None, build_power: 20, drones: 4, supply: 30, hold: 100, tier: 0, commander: true, ..UD },
     UnitDef { key: "eng1", name: "Drone ingénieur", layer: Layer::Hover, hp: 300, speed: 40, radius: 100, cost: &[(IRON_PLATE, 6), (GEAR, 2), (CIRCUIT, 2)], build: 6, tech: 2, build_power: 10, drones: 2, supply: 25, hold: 40, altitude: 160, ..UD },
     UnitDef { key: "eng3", name: "Drone ingénieur avancé", layer: Layer::Hover, hp: 700, speed: 45, radius: 110, cost: &[(STEEL, 5), (CIRCUIT, 4), (ENGINE, 2)], build: 10, tech: 10, build_power: 25, drones: 3, supply: 35, hold: 80, tier: 3, altitude: 170, ..UD },
@@ -1453,6 +1523,12 @@ pub const UNITS: [UnitDef; 109] = [
     // ----- Transhumants : mécano, livré avec chaque atelier déployé ; il ramène les épaves à réparer (voir mecano.rs).
     // Le coût n'est jamais payé : c'est ce qu'il rend en butin et en épave -----
     UnitDef { key: "mecano", name: "Mécano", layer: Layer::Hover, hp: 900, speed: 34, radius: 120, vision: 18, cost: &[(IRON_PLATE, 8), (GEAR, 4), (COPPER_PLATE, 4)], build: 0, factory: FactoryKind::None, race: RACE_TRANSH, ..UD },
+    // ----- Souche : organismes des paliers supérieurs (un rôle a une version par palier, comme chez les Industriels) -----
+    UnitDef { key: "great_spitter", name: "Grand cracheur", hp: 700, speed: 22, radius: 170, weapons: &[W_GREAT_SPIT], vision: 26, cost: &[(SEVE, 98), (SELS, 42), (EAU, 33)], build: 16, tech: T_S_GREAT_SPITTERS, tier: 4, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
+    UnitDef { key: "strangler", name: "Étrangleur", hp: 900, speed: 28, radius: 160, weapons: &[W_STRANGLE], vision: 20, cost: &[(SEVE, 84), (SELS, 28), (EAU, 28)], build: 12, tech: T_S_STRANGLERS, tier: 4, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
+    UnitDef { key: "crusher", name: "Broyeur", hp: 4200, speed: 24, radius: 280, weapons: &[W_CRUSH], vision: 20, cost: &[(SEVE, 252), (SELS, 105), (EAU, 84)], build: 30, tech: T_S_CRUSHERS, tier: 5, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
+    UnitDef { key: "ray", name: "Raie", layer: Layer::Air, hp: 1400, speed: 90, radius: 260, weapons: &[W_RAY], vision: 28, cost: &[(SEVE, 140), (SELS, 56), (EAU, 47)], build: 20, tech: T_S_RAYS, tier: 5, altitude: 2304, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
+    UnitDef { key: "matron", name: "Matrone", hp: 2400, speed: 26, radius: 240, weapons: &[W_MATRON], vision: 24, cost: &[(SEVE, 168), (SELS, 63), (EAU, 56)], build: 22, tech: T_S_MATRONS, tier: 5, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
 ];
 
 /// Vitesse d'une unité en sous-unités par tick.
@@ -1611,7 +1687,7 @@ pub fn data_json() -> String {
     let flv: Vec<String> = FACTORY_LEVELS.iter().map(|ls| format!("[{}]", ls.iter().map(|l| format!("{{\"speed\":{},\"cost\":{},\"tech\":{},\"time\":{}}}", l.speed, cost_js(l.cost), l.tech, l.time)).collect::<Vec<_>>().join(","))).collect();
     let asm: Vec<String> = ASSEMBLER_UPGRADES.iter().map(|u| format!("[{},{},{}]", u.0, u.1, u.2)).collect();
     s.push_str(&format!(
-        "],\"missileCost\":{},\"interceptorCost\":{},\"carriers\":[{}],\"extractorLevels\":[{}],\"furnaceLevels\":[{}],\"generatorLevels\":[{}],\"mainGeneratorLevels\":[{}],\"broodLevels\":[{}],\"assemblerUpgrades\":[{}],\"factoryLevels\":[[],{}],\"depot\":{{\"cap\":[{},{}],\"upgradeCost\":{},\"upgradeTech\":{},\"upgradeTime\":{},\"maxFilters\":{},\"droneCap\":{},\"droneSpeed\":{},\"factoryDrones\":{},\"factorySupply\":{},\"near\":{},\"relayRange\":{},\"relayLink\":{},\"relayDrones\":{}}},\"fuel\":{{\"hydrocarbon\":{},\"refined\":{},\"cell\":{},\"tankUnits\":{}}}}}",
+        "],\"missileCost\":{},\"interceptorCost\":{},\"carriers\":[{}],\"extractorLevels\":[{}],\"furnaceLevels\":[{}],\"generatorLevels\":[{}],\"mainGeneratorLevels\":[{}],\"broodLevels\":[{}],\"deepBrood\":{},\"assemblerUpgrades\":[{}],\"factoryLevels\":[[],{}],\"depot\":{{\"cap\":[{},{}],\"upgradeCost\":{},\"upgradeTech\":{},\"upgradeTime\":{},\"maxFilters\":{},\"droneCap\":{},\"droneSpeed\":{},\"factoryDrones\":{},\"factorySupply\":{},\"near\":{},\"relayRange\":{},\"relayLink\":{},\"relayDrones\":{}}},\"fuel\":{{\"hydrocarbon\":{},\"refined\":{},\"cell\":{},\"tankUnits\":{}}}}}",
         cost_js(MISSILE_COST),
         cost_js(INTERCEPTOR_COST),
         carriers.join(","),
@@ -1620,6 +1696,7 @@ pub fn data_json() -> String {
         gens.join(","),
         mains.join(","),
         broods.join(","),
+        crate::ponte::DEEP_BROOD,
         asm.join(","),
         flv.join(","),
         DEPOT_CAP[0],

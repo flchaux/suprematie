@@ -50,7 +50,7 @@
     return s === "done" ? "on" : s === "barred" ? "off" : s === "current" || s === "queued" ? "going" : "maybe";
   };
   /** titre d'un gène à part, d'après la recherche qu'il demande */
-  const GENE: Record<string, string> = { s_brambles: "Gène des racines" };
+  const GENE: Record<string, string> = { s_brambles: "Gène des racines", s_memory: "Gène de la ruche", s_crushers: "Gène de la taille" };
   const geneTitle = (stage: MutationStage) => stage.needs.map((n) => GENE[d.techs[n].key]).find((x) => x) ?? "Gène à part";
   const click = (e: MouseEvent, i: number) => (e.shiftKey && status(i) === "available" ? client.research(i) : client.queueResearch(i));
 </script>

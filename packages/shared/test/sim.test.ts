@@ -16,16 +16,16 @@ beforeAll(async () => {
 });
 
 describe("données", () => {
-  it("contient 109 unités (65 des Industriels et de la faune, dont les trois voitures du train blindé, 20 de la Souche dont 3 œufs et 2 chrysalides, 24 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier et le mécano), 82 bâtiments (53 dont le relais logistique, 18, 11 : neuf modules, le poteau nomade et le groupe de l'Arche) et 98 recherches (50, 26, 22)", () => {
-    expect(data.units.length).toBe(109);
-    expect(data.buildings.length).toBe(82);
-    expect(data.buildings.filter((b) => b.race === 1).length).toBe(18);
+  it("contient 114 unités (65 des Industriels et de la faune, dont les trois voitures du train blindé, 25 de la Souche dont 3 œufs et 2 chrysalides, 24 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier et le mécano), 85 bâtiments (53 dont le relais logistique, 21, 11 : neuf modules, le poteau nomade et le groupe de l'Arche) et 117 recherches (50, 45, 22)", () => {
+    expect(data.units.length).toBe(114);
+    expect(data.buildings.length).toBe(85);
+    expect(data.buildings.filter((b) => b.race === 1).length).toBe(21);
     expect(data.buildings.filter((b) => b.race === 2).length).toBe(11);
-    expect(data.techs.length).toBe(98);
+    expect(data.techs.length).toBe(117);
     expect(data.techs.filter((t) => t.race === 2).length).toBe(22);
-    expect(data.techs.filter((t) => t.race === 1).length).toBe(26);
+    expect(data.techs.filter((t) => t.race === 1).length).toBe(45);
     expect(data.races.map((r) => r.key)).toEqual(["industriels", "souche", "transhumants"]);
-    expect(data.units.filter((u) => u.race === 1).length).toBe(20);
+    expect(data.units.filter((u) => u.race === 1).length).toBe(25);
     // Souche : les organismes naissent par portées de 3 à 6 œufs ; un œuf ne sort d'aucune usine
     const eggs = data.units.filter((u) => u.egg);
     expect(eggs.map((u) => u.key)).toEqual(["egg_s", "egg_m", "egg_l"]);
@@ -36,10 +36,11 @@ describe("données", () => {
     for (const u of chrys) expect([u.factory, u.litter, u.speed, u.weapons.length, u.cost.length]).toEqual([0, 0, 0, 0, 0]);
     expect(data.units.filter((u) => (u.evolves ?? -1) >= 0).map((u) => [u.key, data.units[u.evolves!].key, u.morphTime])).toEqual([
       ["gnawer", "shell", 1800], ["spitter", "membrane", 1800], ["shell", "behemoth", 3000], ["vine", "nurse", 1800],
-      ["burster", "membrane", 1800], ["dart", "hornet", 2200], ["burrower", "shell", 1800], ["leviathan", "behemoth", 3000],
+      ["burster", "membrane", 1800], ["dart", "hornet", 2200], ["burrower", "shell", 1800], ["nurse", "matron", 2600], ["leviathan", "behemoth", 3000],
+      ["great_spitter", "ray", 2600], ["strangler", "matron", 2600], ["crusher", "behemoth", 3000],
     ]);
     expect(data.units.find((u) => u.key === "gnawer")?.morphCost).toEqual([[27, 66], [28, 25], [31, 22]]);
-    expect(data.units.filter((u) => u.litter > 0).map((u) => [u.key, u.litter])).toEqual([["sower", 3], ["gnawer", 6], ["spitter", 4], ["shell", 3], ["vine", 4], ["membrane", 3], ["burster", 5], ["dart", 4], ["burrower", 4], ["nurse", 3], ["hornet", 4]]);
+    expect(data.units.filter((u) => u.litter > 0).map((u) => [u.key, u.litter])).toEqual([["sower", 3], ["gnawer", 6], ["spitter", 4], ["shell", 3], ["vine", 4], ["membrane", 3], ["burster", 5], ["dart", 4], ["burrower", 4], ["nurse", 3], ["hornet", 4], ["great_spitter", 3], ["strangler", 3], ["crusher", 3], ["ray", 3], ["matron", 3]]);
     expect(data.units.filter((u) => u.race === 2).length).toBe(24);
     // tourelles de l'Arche : aucune usine ne les produit, elles ne reçoivent pas d'ordres
     expect(data.units.filter((u) => u.turret).map((u) => [u.key, u.factory])).toEqual([["turret_gun", 0], ["turret_aa", 0], ["turret_mortar", 0]]);

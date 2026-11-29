@@ -38,7 +38,7 @@ Les tables sont dans `sim/src/data.rs`. Le client et les bots les reçoivent par
 ## Recherche
 
 1. **Données** : `t!(…)` à la fin de `TECHS`. Les prérequis sont des numéros. `excl` (choix exclusif) doit être réciproque. `also` donne en même temps une recherche des Industriels.
-2. **Client** : rien. L'arbre est rangé tout seul, une colonne par palier (`Research.svelte`).
+2. **Client** : rien. L'arbre est rangé tout seul, une colonne par palier (`Research.svelte`). Souche : une paire de mutations (`excl`) doit prolonger une lignée, c'est-à-dire exiger une mutation du stade précédent, ou ouvrir un gène à part en n'exigeant que des recherches ordinaires (titre dans `GENE`, `MutationTree.svelte`) ; deux paires qui exigent le même stade font une fourche que l'arbre des mutations ne montre pas (`packages/client/test/research.test.ts` le signale).
 3. **Bots** : sa clé dans les listes de recherche de la personnalité (`persona.research`, `urgent`). Ses prérequis doivent y figurer aussi : le bot saute une recherche dont les prérequis manquent.
 4. **Spécification** : `docs/spec/races.md` pour la Souche et les Transhumants ; `contenu.md` ne liste que les paliers des Industriels.
 

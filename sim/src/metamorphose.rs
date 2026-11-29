@@ -22,9 +22,9 @@ use crate::fixed::TILE;
 use crate::world::*;
 
 /// Échelle d'évolution : (organisme, forme supérieure). Pas de forme supérieure pour la Reine, le semeur, les
-/// œufs, la nourrice, le planeur à membranes, le frelon, la murène (elle ne quitte pas l'eau, donc jamais le
-/// terreau) ni le Béhémoth.
-pub const LADDER: [(u16, u16); 8] = [
+/// œufs, les organismes volants (planeur à membranes, frelon, raie : une chrysalide se tient au sol), la murène (elle
+/// ne quitte pas l'eau, donc jamais le terreau), la matrone ni le Béhémoth.
+pub const LADDER: [(u16, u16); 12] = [
     (U_GNAWER, U_SHELL),
     (U_BURROWER, U_SHELL),
     (U_SPITTER, U_MEMBRANE),
@@ -33,6 +33,11 @@ pub const LADDER: [(u16, u16); 8] = [
     (U_DART, U_HORNET),
     (U_SHELL, U_BEHEMOTH),
     (U_LEVIATHAN, U_BEHEMOTH),
+    // organismes des paliers supérieurs : même parenté de rôles (artillerie vers bombardier, entrave vers soin)
+    (U_NURSE, U_MATRON),
+    (U_GREAT_SPITTER, U_RAY),
+    (U_STRANGLER, U_MATRON),
+    (U_CRUSHER, U_BEHEMOTH),
 ];
 
 /// Durée de la métamorphose : 30 s, plus 20 s par palier de la forme supérieure (ticks).
@@ -75,6 +80,15 @@ pub fn chrysalis_of(to: u16) -> u16 {
 /// Durée de la métamorphose vers la forme `to` (ticks).
 pub fn duration(to: u16) -> u32 {
     BASE_TICKS + TIER_TICKS * udef(to).tier as u32
+}
+
+/// Durée de la métamorphose vers `to` pour le joueur `owner` : deux fois plus courte avec la mutation Mue rapide.
+pub fn duration_of(w: &World, owner: u8, to: u16) -> u32 {
+    if w.players.get(owner as usize).is_some_and(|p| p.has_tech(T_S_QUICK_MOLT)) {
+        duration(to) / 2
+    } else {
+        duration(to)
+    }
 }
 
 /// Prix de la métamorphose de `from` en `to`, objet par objet : la différence des prix des deux formes, et au
@@ -184,7 +198,7 @@ fn drawn(n: u16, p: u32, total: u32) -> u32 {
 
 /// Maturation (ticks) et durée d'une chrysalide.
 fn progress(w: &World, s: usize, to: u16) -> (u32, u32) {
-    let total = duration(to);
+    let total = duration_of(w, w.units.owner[s], to);
     (w.units.cold[s].pack_fuel.clamp(0, total as i32) as u32, total)
 }
 
@@ -241,7 +255,7 @@ pub fn view(w: &World, s: usize) -> u32 {
 /// et la durée de la métamorphose (ticks).
 pub fn load(w: &World, s: usize) -> Option<(u16, u16, u16, u32)> {
     let (from, to) = content(w, s)?;
-    Some((soil(w, s), from, to, duration(to)))
+    Some((soil(w, s), from, to, duration_of(w, w.units.owner[s], to)))
 }
 
 /// Fiche d'une unité (JSON) : pour une chrysalide, {from, to, left, total, paid ([objet, puisé, prix]), sleep (hors
@@ -270,5 +284,5 @@ pub fn info(w: &World, s: usize) -> String {
         Err(r) => r,
     };
     let c = list(&cost(w.units.kind[s], to), &|it, n| format!("[{},{}]", it, n));
-    format!("{{\"to\":{},\"cost\":[{}],\"total\":{},\"why\":{}}}", to, c, duration(to), why)
+    format!("{{\"to\":{},\"cost\":[{}],\"total\":{},\"why\":{}}}", to, c, duration_of(w, w.units.owner[s], to), why)
 }

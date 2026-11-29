@@ -66,10 +66,13 @@ export function barInView(cx: number, cz: number, view: readonly [number, number
   return cx >= view[0] - margin && cx <= view[2] + margin && cz >= view[1] - margin && cz <= view[3] + margin;
 }
 
-/** Couveuse de la Souche : portées en train de couver et limite de son niveau (mot 5 : niveau, bits 24-25 ; portées, bits 26-29). */
-export function broodOf(buf: Int32Array, o: number, levels: readonly { litters: number }[]): { n: number; max: number } {
+/**
+ * Couveuse de la Souche : portées en train de couver et limite de son niveau (mot 5 : niveau, bits 24-25 ; portées, bits
+ * 26-29 ; bit 30 : mutation Couvée profonde, `deep` portées de plus).
+ */
+export function broodOf(buf: Int32Array, o: number, levels: readonly { litters: number }[], deep = 0): { n: number; max: number } {
   const w = buf[o + 5];
-  return { n: (w >>> 26) & 15, max: levels[(w >>> 24) & 3]?.litters ?? levels[0]?.litters ?? 0 };
+  return { n: (w >>> 26) & 15, max: (levels[(w >>> 24) & 3]?.litters ?? levels[0]?.litters ?? 0) + ((w >>> 30) & 1) * deep };
 }
 
 /** Pastilles par rangée, au-dessus d'une couveuse. */

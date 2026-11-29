@@ -80,11 +80,14 @@ describe("arbre des mutations", () => {
     expect(trunk[trunk.length - 1].finals).toEqual([tech("s_behemoth")]);
   });
 
-  it("le gène des racines est à part : il demande une recherche ordinaire, pas une mutation", () => {
+  it("les gènes à part demandent une recherche ordinaire, pas une mutation : racines, ruche (trois stades), taille", () => {
     const side = mutationTree(d, RACE_SOUCHE).chains.slice(1);
-    expect(side.length).toBe(1);
-    expect(side[0].stages[0].pair).toContain(tech("s_sticky"));
-    expect(side[0].stages[0].needs).toEqual([tech("s_brambles")]);
+    const gene = (k: string) => side.find((c) => c.stages[0].pair.includes(tech(k)));
+    expect(side.length).toBe(3);
+    expect(gene("s_sticky")?.stages[0].needs).toEqual([tech("s_brambles")]);
+    expect(gene("s_venom")?.stages.map((st) => st.pair)).toEqual([[tech("s_venom"), tech("s_digestion")], [tech("s_swarming"), tech("s_queen_mother")], [tech("s_quick_molt"), tech("s_deep_brood")]]);
+    expect(gene("s_venom")?.stages[0].needs).toEqual([tech("s_memory")]);
+    expect(gene("s_colossi")?.stages[0].needs).toEqual([tech("s_crushers")]);
   });
 
   it("les autres races n'ont pas de mutation", () => {
