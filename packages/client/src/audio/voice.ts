@@ -5,12 +5,14 @@ import commandantUrl from "../assets/audio/voix/commandant.mp3?url";
 import attaqueUrl from "../assets/audio/voix/attaque.mp3?url";
 import rechercheUrl from "../assets/audio/voix/recherche.mp3?url";
 import energieUrl from "../assets/audio/voix/energie.mp3?url";
+import eauUrl from "../assets/audio/voix/eau.mp3?url";
+import dessechementUrl from "../assets/audio/voix/dessechement.mp3?url";
 import { audioContext, sfxVolume } from "./sound.ts";
 
-export type Line = "commandant" | "attaque" | "recherche" | "energie";
-const URLS: Record<Line, string> = { commandant: commandantUrl, attaque: attaqueUrl, recherche: rechercheUrl, energie: energieUrl };
+export type Line = "commandant" | "attaque" | "recherche" | "energie" | "eau" | "dessechement";
+const URLS: Record<Line, string> = { commandant: commandantUrl, attaque: attaqueUrl, recherche: rechercheUrl, energie: energieUrl, eau: eauUrl, dessechement: dessechementUrl };
 /** priorité : une annonce plus importante passe devant celles en attente */
-const PRIORITY: Record<Line, number> = { commandant: 3, attaque: 2, energie: 1, recherche: 0 };
+const PRIORITY: Record<Line, number> = { commandant: 3, attaque: 2, dessechement: 1, energie: 1, eau: 1, recherche: 0 };
 
 const buffers = new Map<Line, AudioBuffer>();
 let loading: Promise<void> | null = null;

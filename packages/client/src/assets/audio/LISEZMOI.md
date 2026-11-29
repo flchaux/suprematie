@@ -88,6 +88,8 @@ Narrator », française, nette et posée), première prise de deux :
 | `attaque.mp3` | « Alerte. Nous sommes attaqués. » |
 | `recherche.mp3` | « Recherche terminée. » |
 | `energie.mp3` | « Énergie insuffisante. » |
+| `eau.mp3` | « Eau insuffisante. » (Souche : l'eau ne couvre plus l'entretien des organismes) |
+| `dessechement.mp3` | « Alerte. Nos organismes se dessèchent. » (Souche : réserve d'eau vide au-delà du délai de grâce) |
 
 Traitement : silences de début et de fin coupés, volume normalisé à −16 LUFS, MP3 mono 64 kb/s :
 
