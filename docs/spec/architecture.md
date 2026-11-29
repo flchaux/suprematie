@@ -119,7 +119,7 @@ Le jeu utilise le lockstep déterministe : seuls les ordres des joueurs circulen
 - Le serveur vérifie qu'un ordre ne porte que sur les unités et bâtiments du joueur qui l'envoie.
 - Un replay se compose de la graine, de la carte et de la liste des ordres. Il se rejoue avec le même fichier .wasm.
 
-Il n'y a pas de comptes, et le serveur n'héberge qu'une partie à la fois. Les joueurs ouvrent le lien du jeu dans Chrome, choisissent un pseudo et arrivent dans le lobby. Le premier joueur arrivé en est l'hôte : il ajoute les bots et lance la partie. Tant qu'une partie est en cours, aucune autre ne peut être lancée. Les ordres des bots passent par le relais comme ceux des humains (voir Bots).
+Il n'y a pas de comptes, et le serveur n'héberge qu'une partie à la fois. Les joueurs ouvrent le lien du jeu dans Chrome, choisissent un pseudo et arrivent dans le lobby. Le premier joueur arrivé en est l'hôte : il ajoute les bots et lance la partie. Un joueur qui quitte le salon garde sa place 15 s (`LEAVE_GRACE`, `packages/server/src/main.ts`) : s'il revient avec le même jeton (page rafraîchie), il retrouve son rang, son équipe, sa race et, s'il l'était, le rôle d'hôte ; sinon sa place est libérée et les suivantes remontent d'un cran. Les places gardées sont libérées au lancement. Contrôle : `node tools/salon-rafraichir.mjs <port>` contre un serveur de test. Tant qu'une partie est en cours, aucune autre ne peut être lancée. Les ordres des bots passent par le relais comme ceux des humains (voir Bots).
 
 Le rollback de type GGPO est écarté : resimuler plusieurs ticks d'un monde de cette taille à chaque ordre en retard coûte trop cher. WebTransport, disponible dans Chrome, pourra remplacer WebSocket plus tard, mais n'est pas nécessaire au départ.
 

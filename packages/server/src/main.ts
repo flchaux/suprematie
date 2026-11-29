@@ -120,6 +120,13 @@ let preLoad: { mapSize: number; water: boolean; seed: number; fauna: Fauna; fog:
 let game: Game | null = null;
 let endTimer: NodeJS.Timeout | null = null;
 const tokens = new Map<string, number>(); // jeton -> emplacement
+/**
+ * Salon : joueurs déconnectés dont la place est gardée (jeton -> minuterie). Un rafraîchissement de la page
+ * ferme la connexion puis en ouvre une autre avec le même jeton : pendant LEAVE_GRACE, la place (son rang,
+ * son équipe, sa race, le rôle d'hôte) attend son retour, puis elle est libérée.
+ */
+const leaving = new Map<string, NodeJS.Timeout>();
+const LEAVE_GRACE = 15000;
 
 function publicLobby(): LobbyState {
   const conn = new Set([...clients].filter((c) => c.connected && c.slot >= 0).map((c) => c.slot));
@@ -137,7 +144,9 @@ function reindex(): void {
 }
 function hostSlot(): number {
   const conn = [...clients].filter((c) => c.connected && c.slot >= 0).map((c) => c.slot).sort((a, b) => a - b);
-  const h = lobby.players.find((p) => p.host && conn.includes(p.slot));
+  // l'hôte qui rafraîchit sa page le reste : sa place est gardée (leaving)
+  const away = new Set([...leaving.keys()].map((t) => tokens.get(t)));
+  const h = lobby.players.find((p) => p.host && (conn.includes(p.slot) || away.has(p.slot)));
   if (h) return h.slot;
   const first = lobby.players.find((p) => !p.bot && conn.includes(p.slot));
   if (first) {
@@ -147,7 +156,29 @@ function hostSlot(): number {
   return -1;
 }
 
+/** Libère la place du salon d'un joueur parti (jeton `tok`) : les places suivantes remontent d'un cran. */
+function freeSlot(tok: string): void {
+  const t = leaving.get(tok);
+  if (t) clearTimeout(t);
+  leaving.delete(tok);
+  const slot = tokens.get(tok);
+  if (slot === undefined || [...clients].some((c) => c.token === tok)) return;
+  tokens.delete(tok);
+  if (!lobby.players[slot] || lobby.players[slot].bot) return;
+  lobby.players.splice(slot, 1);
+  for (const [k, s] of tokens) if (s > slot) tokens.set(k, s - 1);
+  for (const c of clients) if (c.slot > slot) c.slot--;
+  reindex();
+}
+
+/** Libère tout de suite les places gardées des joueurs partis (lancement, salon remis à zéro). */
+function freeLeaving(): void {
+  for (const tok of [...leaving.keys()]) freeSlot(tok);
+}
+
 function resetLobby(): void {
+  for (const t of leaving.values()) clearTimeout(t);
+  leaving.clear();
   game?.stop();
   game = null;
   lobby.running = false;
@@ -265,6 +296,12 @@ function missingHumans(): number {
 
 async function startGame(): Promise<void> {
   if (game || lobby.players.length < 1) return;
+  // places gardées de joueurs partis : libérées avant le lancement
+  if (!lobby.save && leaving.size) {
+    freeLeaving();
+    hostSlot();
+    if (lobby.players.length < 1) return;
+  }
   let save = null;
   if (lobby.save) {
     // reprise : toutes les places humaines de la sauvegarde doivent être occupées
@@ -341,6 +378,11 @@ wss.on("connection", (ws, req) => {
       client.connected = true;
       // reconnexion à un emplacement existant
       const existing = tokens.get(client.token);
+      const back = leaving.get(client.token);
+      if (back) {
+        clearTimeout(back);
+        leaving.delete(client.token);
+      }
       for (const c of clients) if (c.token === client.token && c !== client) c.ws.close();
       clients.add(client);
       if (existing !== undefined && lobby.players[existing]) {
@@ -490,15 +532,22 @@ wss.on("connection", (ws, req) => {
         if (p?.savedName) p.name = p.savedName;
       }
     } else if (!lobby.running && client.slot >= 0 && client.token) {
-      // en lobby : libérer la place
-      const still = [...clients].some((c) => c.token === client.token);
-      if (!still) {
-        lobby.players.splice(client.slot, 1);
-        tokens.delete(client.token);
-        const old = client.slot;
-        for (const [t, s] of tokens) if (s > old) tokens.set(t, s - 1);
-        for (const c of clients) if (c.slot > old) c.slot--;
-        reindex();
+      // en lobby : la place est gardée LEAVE_GRACE (rafraîchissement de la page), puis libérée
+      const tok = client.token;
+      if (![...clients].some((c) => c.token === tok) && !leaving.has(tok)) {
+        leaving.set(
+          tok,
+          setTimeout(() => {
+            if (!leaving.has(tok)) return;
+            if (lobby.running || lobby.save) {
+              leaving.delete(tok);
+              return;
+            }
+            freeSlot(tok);
+            hostSlot();
+            sendLobby();
+          }, LEAVE_GRACE),
+        );
       }
     }
     hostSlot();
