@@ -4,8 +4,9 @@
 // Les unités produites rejoignent un peloton « en formation » de leur famille : terrestre,
 // amphibie (aéroglisseurs), chasseurs, frappe aérienne. Missions :
 // - form    : rassemblement au point de ralliement ; lancement quand le peloton est assez fort ;
-// - attack  : marche vers un point de regroupement (stage), attente des retardataires, puis assaut de
-//             l'objectif ; jugement du combat à chaque décision (repli si l'ennemi local est trop fort) ;
+// - attack  : marche en formation (rectangle face à l'objectif, corps à corps et résistants devant, tireurs
+//             derrière, à la vitesse du plus lent : sim/src/formation.rs) vers un point de regroupement
+//             (stage), attente que le peloton y soit rangé, puis assaut de l'objectif en formation ; jugement du combat à chaque décision (repli si l'ennemi local est trop fort) ;
 // - retreat : retour au point de ralliement, puis fusion avec les renforts ;
 // - guard   : défense d'un point menacé (nos modules ou la base d'un allié) ;
 // - raid    : petit groupe rapide sur des installations isolées et peu défendues ;
@@ -13,7 +14,7 @@
 // - strike  : frappe aérienne sur les installations les moins protégées par l'antiaérien.
 // Les objectifs sont choisis sur les cartes de menace (intel.ts) : valeur économique / défense locale.
 import type { BotUnit, Cmd } from "@supreme/shared";
-import { move, target, O, Layer } from "@supreme/shared";
+import { move, moveFormation, target, O, Layer } from "@supreme/shared";
 import { TILE, dist2, unitsNear, type ViewIndex } from "./util.ts";
 import { T, kindPowers } from "./intel.ts";
 import { isShip } from "./navy.ts";
@@ -306,18 +307,20 @@ export class Army {
     }
     p.directOn = 0;
     if (!p.staged && ai.level !== "facile") {
-      // regroupement avant l'assaut : on attend que 70 % du peloton soit là (au plus 25 s)
-      const near = us.filter((u) => dist2(u.x, u.y, p.sx, p.sy) < (12 * TILE) ** 2).length;
-      if (near >= us.length * 0.7 || (p.stageSince && tick - p.stageSince > 500)) {
+      // regroupement avant l'assaut : on attend que 70 % du peloton soit là et rangé (les premiers arrivés
+      // attendent les autres à leur place, puis se tournent vers l'objectif ; au plus 25 s)
+      const near = us.filter((u) => dist2(u.x, u.y, p.sx, p.sy) < (12 * TILE) ** 2);
+      const formed = near.filter((u) => u.nOrders === 0).length;
+      if ((near.length >= us.length * 0.7 && formed >= near.length * 0.7) || (p.stageSince && tick - p.stageSince > 500)) {
         p.staged = true;
         p.lastOrder = -1e9;
       } else {
-        if (!p.stageSince && near > 0) p.stageSince = tick;
-        this.order(p, us, p.sx, p.sy, tick, out, false, 6);
+        if (!p.stageSince && near.length > 0) p.stageSince = tick;
+        this.order(p, us, p.sx, p.sy, tick, out, false, 6, true, [p.ox, p.oy]);
         return;
       }
     }
-    this.order(p, us, p.ox, p.oy, tick, out, false, 10);
+    this.order(p, us, p.ox, p.oy, tick, out, false, 10, true, [p.ox, p.oy]);
     void ctx;
   }
 
@@ -614,12 +617,28 @@ export class Army {
     }
   }
 
-  /** Déplacement (attaque en route par défaut) vers (x, y) si la cible a bougé ou si le peloton s'est arrêté. */
-  order(p: Platoon, us: BotUnit[], x: number, y: number, tick: number, out: Cmd[], urgent: boolean, moveTiles: number, attack = true): void {
+  /**
+   * Déplacement (attaque en route par défaut) vers (x, y) si la cible a bougé ou si le peloton s'est arrêté.
+   * `face` : en formation (comme le clic droit glissé du joueur), rectangle tourné vers ce point ; des
+   * unités arrêtées loin du but relancent alors tout le peloton (un ordre à quelques-unes ferait un
+   * second rectangle sur le même but).
+   */
+  order(p: Platoon, us: BotUnit[], x: number, y: number, tick: number, out: Cmd[], urgent: boolean, moveTiles: number, attack = true, face?: [number, number]): void {
     const moved = dist2(p.tx, p.ty, x, y) > (moveTiles * TILE) ** 2;
     const idle = us.filter((u) => u.nOrders === 0 && dist2(u.x, u.y, x, y) > (8 * TILE) ** 2);
     const wait = urgent ? 30 : 100;
-    if ((moved && tick - p.lastOrder > wait) || tick - p.lastOrder > 600) {
+    const form = face && us.length > 1 && p.family !== "fighter" && p.family !== "strike";
+    if (form && ((moved && tick - p.lastOrder > wait) || tick - p.lastOrder > 600 || (idle.length > 0 && tick - p.lastOrder > 200))) {
+      // vers le point visé depuis le centre du groupe ; s'il y est déjà, vers le but
+      const [cx, cy] = centroid(us);
+      const [fx, fy] = dist2(cx, cy, face[0], face[1]) > (2 * TILE) ** 2 ? [face[0] - cx, face[1] - cy] : [face[0] - x, face[1] - y];
+      out.push(moveFormation(us.map((u) => u.id), x, y, fx || fy ? Math.atan2(fy, fx) : 0, false, attack));
+      p.tx = x;
+      p.ty = y;
+      p.lastOrder = tick;
+    } else if (form) {
+      return;
+    } else if ((moved && tick - p.lastOrder > wait) || tick - p.lastOrder > 600) {
       out.push(move(us, x, y, false, attack));
       p.tx = x;
       p.ty = y;
