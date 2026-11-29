@@ -20,14 +20,17 @@ const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
 await page.goto(`${base}/?k=testkey&demo=mecano&webgl`);
+// la démo tourne dès que le Worker est prêt : on la fige au plus tôt, avant que le mécano ait tout ramené
+await page.waitForFunction(() => typeof window.__game?.client?.stopReplayAt === "function", null, { timeout: 150000 });
+await page.evaluate(() => window.__game.client.stopReplayAt(150));
 await page.waitForFunction(() => window.__game?.client.frame?.nBuildings > 0, null, { timeout: 150000 });
 await page.mouse.move(640, 300);
 const stopAt = async (tick) => {
   await page.evaluate((t) => window.__game.client.stopReplayAt(t), tick);
   await page.waitForFunction((t) => window.__game.client.frame.tick >= t, tick, { timeout: 240000 });
 };
-// (vers le tick 140, les deux épaves sont accrochées et suivent le mécano ; à 200, elles sont à l'atelier)
-await stopAt(150);
+// (du tick 220 au tick 340 environ, les deux épaves sont accrochées et suivent le mécano ; à 360, elles sont à l'atelier)
+await stopAt(260);
 const frames = () => page.evaluate(() => new Promise((r) => { let n = 0; const f = () => (++n >= 6 ? r() : requestAnimationFrame(f)); f(); }));
 const shot = async (name) => {
   await frames();
@@ -60,7 +63,7 @@ if (tow.m) {
 await shot("rayon");
 
 // à l'atelier : quatre épaves dans l'onglet
-await stopAt(260);
+await stopAt(420);
 const sel = await page.evaluate(() => {
   const { client, ui } = window.__game;
   const k = ui.data.buildings.findIndex((d) => d.key === "t_workshop");

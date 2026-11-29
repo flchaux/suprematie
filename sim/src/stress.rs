@@ -1555,7 +1555,7 @@ pub fn mecano_demo() -> World {
     w.players[0].purse[RELEVES as usize] = 500;
     let (sx, sy) = w.map.starts[0];
     let (x0, y0) = ((sx - 6).clamp(10, w.map.w - 40), (sy - 6).clamp(10, w.map.h - 30));
-    flat(&mut w, x0 - 6, y0 - 8, x0 + 30, y0 + 14);
+    flat(&mut w, x0 - 6, y0 - 8, x0 + 40, y0 + 14);
     // les chenillards de départ : pas dans le décor
     for s in 0..w.units.alive.len() {
         if w.units.alive[s] && w.units.owner[s] == 0 && udef(w.units.kind[s]).deploys != NO_KIND {
@@ -1583,7 +1583,7 @@ pub fn mecano_demo() -> World {
         w.hulks.push(crate::mecano::Hulk { id, owner: 0, kind, xp: 8000 * lvl as u32, lvl, mods, at: r, state: crate::mecano::H_STORED });
     }
     // deux cavaliers détruits à l'est : épaves récupérables
-    for (k, (dx, dy)) in [(16, 2), (19, 6)].into_iter().enumerate() {
+    for (k, (dx, dy)) in [(30, 2), (33, 6)].into_iter().enumerate() {
         let id = w.spawn_unit(U_RIDER, 0, (x0 + dx) * TILE, (y0 + dy) * TILE);
         if let Some(s) = w.unit(id) {
             w.units.cold[s].lvl = k as u8 + 1;
