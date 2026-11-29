@@ -276,7 +276,7 @@ Bipèdes d'assaut à tir direct, de ferraille, produits par l'atelier, de taille
 
 ### Unités de l'Atelier
 
-Les unités de combat produites par l'atelier (pisteur, cavalier, herse, canon tracté, bélier, Mâtin, Berger) sont chères et lentes à produire, mais puissantes : coût et durée environ ×1,75, points de vie ×2,2 et dégâts par seconde ×2,2 (dégâts ×1,6, cadence ×1,375), soit environ +25 % de points de vie et de dégâts par objet dépensé. Les chenillards, l'Arche, ses tourelles et remorques et les chariots de convoi ne changent pas. Les armes des améliorations de ces unités suivent les mêmes facteurs (tables `WEAPONS` 70 à 73 et 94 à 116, sauf le grappin) ; la herse a sa propre arme (`W_HARROW` = 117), le canon antiaérien commun (6) restant celui des Industriels et de l'Arche.
+Les unités de combat produites par l'atelier (pisteur, cavalier, herse, canon tracté, bélier, Mâtin, Berger) sont chères et lentes à produire, mais puissantes : coût et durée environ ×1,75, points de vie ×2,2 et dégâts par seconde ×2,2 (dégâts ×1,6, cadence ×1,375), soit environ +25 % de points de vie et de dégâts par objet dépensé. Les chenillards, l'Arche, ses tourelles et remorques et les chariots de convoi ne changent pas. Le Bouvier et le Gardian, venus après, sont chiffrés d'emblée à ce niveau (voir plus haut). Les armes des améliorations de ces unités suivent les mêmes facteurs (tables `WEAPONS` 70 à 73 et 94 à 116, sauf le grappin) ; la herse a sa propre arme (`W_HARROW` = 117), le canon antiaérien commun (6) restant celui des Industriels et de l'Arche.
 
 | Unité | Coût | Durée | PV | Arme d'origine |
 | --- | --- | --- | --- | --- |

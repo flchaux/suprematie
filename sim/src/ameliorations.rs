@@ -2,7 +2,7 @@
 //!
 //! - Une amélioration (`MODS`) s'installe sur une unité ou un module précis, depuis sa fiche (ordre
 //!   `O_MOD_INSTALL`) : l'Arche a cinq emplacements (`ARK_SLOTS`), une unité de combat trois (arme, châssis,
-//!   équipement), un chenillard (et son module déployé) deux (rendement, spécialité ; le générateur a en plus ses
+//!   équipement ; le Gardian a en plus ses épaules, `HERDER_SLOTS`), un chenillard (et son module déployé) deux (rendement, spécialité ; le générateur a en plus ses
 //!   lignes), un chariot de convoi un. Un emplacement ne garde qu'une amélioration : les branches s'excluent. Un
 //!   palier demande le palier précédent et le remplace. La table est dans ameliorations/table.rs.
 //! - Coût payé tout de suite : composants pris dans les réserves à portée (soute de l'Arche, dépôts et soutes,
