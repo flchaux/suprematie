@@ -84,7 +84,7 @@ export const BUILDING_DESCS: Record<string, string> = {
   t_generator: "Alimente les modules proches. Brûle hydrocarbure ou carburant, gardé au repli.",
   t_hold: "Dépôt des Transhumants : sert les ateliers, puis les modules de son réseau. Garde son stock et ses navettes au repli.",
   t_lab: "Change les relevés en recherche ; sans relevés, en tire lentement des environs.",
-  t_workshop: "Produit chenillards et armée. Ses drones prennent les composants dans les soutes proches ou de son réseau.",
+  t_workshop: "Produit chenillards et armée. La soute de son réseau et les chariots de convoi lui apportent les composants.",
   t_bastion: "Tourelle lourde à canon cinétique.",
   ark_dock: "Petit générateur sans combustible, posé par l'Arche à l'arrêt.",
   t_pole: "Agrandit la zone du générateur nomade, qui le rembarque au repli.",

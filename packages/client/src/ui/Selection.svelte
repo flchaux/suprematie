@@ -712,7 +712,10 @@
           <div class="row wrap"><span class="kicker">Manque</span>{#each info.missing as [it, n, near]}<span class="miss"><Item id={it} n={n} size={16} /><span class="small num" class:bad={near < n} class:dim={near >= n}>{near} à portée</span></span>{/each}</div>
         {/if}
         {/if}
-        {#if (bdef.race ?? 0) !== 1}
+        {#if (bdef.race ?? 0) === 2}
+          <!-- Transhumants : pas de drones (docs/spec/races.md) -->
+          <span class="dim small"><Icon name="logistics" size={12} /> Servi par la soute de son réseau et par les chariots de convoi.</span>
+        {:else if (bdef.race ?? 0) !== 1}
           <span class="dim small"><Icon name="logistics" size={12} /> Drones en vol : <span class="num">{info.drones ?? 0} / {d.depot?.factoryDrones ?? 4}</span></span>
         {:else if !layer}
           <span class="dim small"><Icon name="logistics" size={12} /> Payé par son réseau.</span>
