@@ -115,6 +115,19 @@ fn each_race_builds_produces_and_researches_its_own_things() {
     assert_eq!(w.buildings[brood].queue.len(), 1);
 }
 
+/// Les Industriels ont la Production terrestre dès le départ (usine terrestre et robots de ligne sans
+/// laboratoire) ; les autres races ne la reçoivent pas. L'usine ne prend pas plus de la moitié d'un
+/// générateur simple.
+#[test]
+fn industrials_start_with_land_production() {
+    let w = game(RACE_INDUS, RACE_SOUCHE);
+    assert!(w.players[0].has_tech(T_LAND_PROD), "Production terrestre acquise au départ");
+    assert!(!w.players[1].has_tech(T_LAND_PROD), "pas pour la Souche");
+    assert!(crate::races::building_ok(&w, 0, B_LAND_FACTORY));
+    let f = bdef(B_LAND_FACTORY).power_use;
+    assert!(f * 2 <= bdef(B_GENERATOR).power_prod, "usine terrestre : {f} d'énergie");
+}
+
 #[test]
 fn souche_mutations_are_exclusive() {
     let mut w = game(RACE_SOUCHE, RACE_INDUS);

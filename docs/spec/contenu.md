@@ -29,7 +29,7 @@ Six paliers de recherche, chacun avec son lot. Une recherche d'un palier demande
 
 | Palier | Lot de recherche | Ingrédients du lot | Débloque notamment |
 | --- | --- | --- | --- |
-| 1 | Données mécaniques | engrenages, plaques de cuivre | assembleurs, usine terrestre, robots de ligne, chars légers, tourelle légère |
+| 1 | Données mécaniques | engrenages, plaques de cuivre | assembleurs, tourelle légère, radar, rail et gare |
 | 2 | Données électroniques | circuits, bras | usine aérienne, centrale à hydrocarbure, artillerie mobile, appareils légers |
 | 3 | Données militaires | munitions, acier | usine navale, marcheurs d'assaut, chars glisseurs, canonnières, bombardiers, trains blindés |
 | 4 | Données avancées | processeurs, composites | boucliers, canons à ions, marcheurs de siège, plateforme de transfert, raffinage du cristal |
@@ -37,6 +37,8 @@ Six paliers de recherche, chacun avec son lot. Une recherche d'un palier demande
 | 6 | Données orbitales | cellules d'énergie, composites, processeurs | portique expérimental et unités expérimentales, canon orbital |
 
 Les quantités, les coûts et les durées de recherche sont fixés pendant l'équilibrage.
+
+La recherche Production terrestre (`land_prod`, `T_LAND_PROD`) est acquise au départ (`races::start_stock`) : usine terrestre, drone ingénieur, robot de ligne, disrupteur, moto-glisseur et char léger se construisent sans laboratoire, pour que les Industriels aient une armée tôt. L'usine terrestre consomme 150 d'énergie (un générateur simple en fournit 400). Test : `industrials_start_with_land_production` (`sim/src/races_tests.rs`).
 
 ## Unités
 
@@ -91,17 +93,17 @@ Comme dans Supreme Commander, une usine d'unités des Industriels (terrestre, a�
 | Unité | Rôle | Palier | Inspiration |
 | --- | --- | --- | --- |
 | Robot de commandement | Unité de départ, unique. Construit, répare et combat avec un canon lourd, jamais en même temps : il ne tire pas pendant que son rayon travaille (voir « Travailler ou se battre » dans [races.md](races.md)). Sa destruction élimine le joueur. La recherche lui ajoute un bouclier personnel, un canon renforcé et la téléportation par faisceau. | Départ | Supreme Commander (ACU), Stargate (téléportation par faisceau) |
-| Drone ingénieur | Construit, répare et recycle les épaves. Trois modèles de plus en plus rapides. | 1, 3, 5 | Supreme Commander |
+| Drone ingénieur | Construit, répare et recycle les épaves. Trois modèles de plus en plus rapides. | 0, 3, 5 | Supreme Commander |
 
 ### Terre
 
 | Unité | Rôle | Palier | Inspiration |
 | --- | --- | --- | --- |
-| Robot de ligne | Robot d'infanterie bon marché, produit en grand nombre, arme légère | 1 | Star Wars (robots de combat) |
-| Disrupteur | Seule arme à énergie qui défait les réplicateurs et leurs ruches ; un cinquième de ses dégâts contre le reste | 1 | Stargate (arme anti-réplicateurs) |
+| Robot de ligne | Robot d'infanterie bon marché, produit en grand nombre, arme légère | 0 | Star Wars (robots de combat) |
+| Disrupteur | Seule arme à énergie qui défait les réplicateurs et leurs ruches ; un cinquième de ses dégâts contre le reste | 0 | Stargate (arme anti-réplicateurs) |
 | Droïde roulant | Roule en boule (vitesse 72, sans tirer), se déplie à l'arrêt en 0,8 s en tourelle à deux blasters avec bouclier personnel (900 PV), se replie pour bouger | 3 | Star Wars (droïdeka) |
-| Moto-glisseur | Éclaireur très rapide et peu blindé | 1 | Star Wars (motos à répulseurs) |
-| Char léger | Char d'appui direct de base | 1 | Supreme Commander |
+| Moto-glisseur | Éclaireur très rapide et peu blindé | 0 | Star Wars (motos à répulseurs) |
+| Char léger | Char d'appui direct de base | 0 | Supreme Commander |
 | Artillerie mobile | Tir indirect à moyenne portée | 2 | Supreme Commander |
 | Défense antiaérienne mobile | Canon antiaérien sur chenilles | 2 | Supreme Commander |
 | Sonde de détection | Se pose et reste sur place comme radar, détecte les unités invisibles | 2 | Star Wars (sondes de reconnaissance) |
@@ -228,7 +230,7 @@ Les bâtiments de production viennent de Factorio, les bâtiments militaires de 
 
 | Bâtiment | Rôle | Palier |
 | --- | --- | --- |
-| Usine terrestre | Produit les unités terrestres | 1 |
+| Usine terrestre | Produit les unités terrestres | 0 |
 | Usine aérienne | Produit les appareils | 2 |
 | Usine navale | Produit les navires | 3 |
 | Portique expérimental | Construit les unités expérimentales | 6 |

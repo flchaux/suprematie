@@ -21,10 +21,14 @@ pub fn is_commander(kind: u16) -> bool {
     udef(kind).commander
 }
 
-/// Bourse de départ selon la race (monnaies de race ; les objets de départ sont dans un dépôt des
+/// Bourse et recherches de départ selon la race (Production terrestre des Industriels, monnaies de race ; les objets de départ sont dans un dépôt des
 /// Industriels ou la soute repliée des Transhumants ; ceux de la Souche, dans son réseau).
 pub fn start_stock(p: &mut Player) {
     p.purse = [0; NUM_ITEMS];
+    if p.race == RACE_INDUS {
+        // les Industriels ont l'usine terrestre et leurs premières unités dès le départ, sans laboratoire
+        p.researched |= 1 << T_LAND_PROD;
+    }
     if p.race == RACE_TRANSH {
         // les Transhumants recherchent par relevés : quelques-uns pour lancer la première étude
         p.purse[RELEVES as usize] = 20;

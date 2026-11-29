@@ -96,7 +96,8 @@ describe("relevés de partie", () => {
     }
     expect(samples.map((s) => s.tick)).toEqual([0, 600, 1200, 1800, 2400, 3000, 3600, 4200, 4800, 5400]);
     const first = samples[0].players[0]!;
-    expect(first).toMatchObject({ alive: true, units: 1, army: 0, armyValue: 0, ore: 0, research: 0, kills: 0, losses: 0 });
+    // research : la Production terrestre, acquise au départ par les Industriels
+    expect(first).toMatchObject({ alive: true, units: 1, army: 0, armyValue: 0, ore: 0, research: 1, kills: 0, losses: 0 });
     const last = samples[samples.length - 1];
     const view = parseBotDump(sim.botDump());
     for (let i = 0; i < 2; i++) {
