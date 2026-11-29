@@ -830,6 +830,9 @@ pub fn essaim_demo() -> World {
     }
     // forage creusé sur le terreau : le puits du menu de construction peut s'y poser
     put(&mut w, 0, B_BOREHOLE, hx - 9, hy + 4);
+    // deux forages de plus, pour lire leur débit dans la scène : sur une nappe moyenne (liseré ambre), à sec (rouge)
+    put(&mut w, 0, B_BOREHOLE, hx - 24, hy - 8);
+    put(&mut w, 0, B_BOREHOLE, hx - 4, hy - 9);
     // terreau sec : de l'herbe mangée loin de tout poteau (ni veines ni mousse)
     for y in hy - 24..hy - 17 {
         for x in hx - 42..hx - 33 {

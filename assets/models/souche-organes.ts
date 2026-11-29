@@ -416,13 +416,13 @@ const cocoon: Model = {
 // Eau : forage et puits
 // =====================================================================================================
 
-// forage : tertre de terre retournée, trou sombre au centre où luit l'eau de la nappe, bague d'équipe, mottes et
+// forage : tertre de terre retournée, trou sombre au centre (l'eau de la nappe y monte selon son débit), bague d'équipe, mottes et
 // radicelles autour (les unités marchent dessus)
 const borehole: Model = {
   parts: [
     tertre(0.95, 0.24, "dry"),
+    // trou sans eau : l'eau qui y monte suit le débit de la nappe, dessinée à part (render/entities/wells.ts)
     { shape: "cylinder", sides: 14, radius: 0.38, radiusTop: 0.42, height: 0.08, pos: [0, 0.21, 0], color: "black" },
-    { shape: "cylinder", sides: 14, radius: 0.3, height: 0.02, pos: [0, 0.25, 0], color: "ice" },
     { shape: "torus", radius: 0.45, tube: 0.04, sides: 14, pos: [0, 0.25, 0], color: "faction" },
     ...[20, 140, 260].map((a): Part => blob(0.15, pol(0.7, a, 0.16), [1.2, 0.6, 1], "rock")),
     ...[80, 200, 320].map((a): Part => blob(0.1, pol(0.6, a, 0.2), [1, 0.7, 1.3], "dry")),

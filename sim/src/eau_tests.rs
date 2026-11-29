@@ -232,6 +232,38 @@ fn wells_stand_on_the_shore_or_on_a_borehole() {
 }
 
 /// Deux puits voisins se partagent la même eau ; la nappe épuisée, ils ne tirent plus rien.
+/// Le débit d'un forage creusé (ce qu'un puits y tirerait) et d'un puits se lit dans la scène : ‰ du plus fort dans
+/// le tampon de rendu ; rien pendant le creusage.
+#[test]
+fn a_borehole_shows_its_flow_in_the_scene() {
+    let mut w = game();
+    let (_, hx, hy) = base(&mut w, 30);
+    eau::ensure(&mut w);
+    for v in w.aquifer.iter_mut() {
+        *v = 0;
+    }
+    let b = place_building(&mut w, 0, B_BOREHOLE, hx + 20, hy, 0).unwrap();
+    let r = w.building_ref(b) as i32;
+    let word = |w: &World| {
+        let f = crate::render::render(w, 0, 0, w.map.w, w.map.h, 2, 0, false);
+        f.windows(6).find(|k| k[0] == r && k[1] & 0xff == w.buildings[b].kind as i32).map(|k| k[5]).expect("forage dans l'image")
+    };
+    soak(&mut w, hx, hy - 20, hx + 40, hy + 20, 1000);
+    assert_eq!(word(&w), 0, "pas encore creusé");
+    complete_building(&mut w, b);
+    assert_eq!(word(&w), 1000, "nappe riche : le plus fort débit");
+    soak(&mut w, hx, hy - 20, hx + 40, hy + 20, 40);
+    let (cx, cy) = w.buildings[b].center();
+    let mid = word(&w);
+    assert!(mid > 0 && mid < 1000 && mid == (eau::rate_at(&w, cx, cy) * 1000 / eau::WELL_MAX) as i32, "{mid}");
+    soak(&mut w, hx, hy - 20, hx + 40, hy + 20, 0);
+    assert_eq!(word(&w), 0, "sec");
+    // le puits garde la même lecture
+    soak(&mut w, hx, hy - 20, hx + 40, hy + 20, 40);
+    w.buildings[b].kind = B_WELL;
+    assert_eq!(word(&w), mid);
+}
+
 #[test]
 fn wells_drain_their_surroundings() {
     let mut w = game();
