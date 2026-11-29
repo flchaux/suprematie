@@ -168,6 +168,10 @@ fn the_herder_has_a_fourth_slot_for_a_shoulder_weapon() {
     // fiche : une case par emplacement
     assert!(info(&w, Host::U(s)).contains(&format!("\"mods\":[{},{},{},{}]", M_HERDER_REVOLVER, M_HERDER_PLATE, M_HERDER_RADAR, M_HERDER_FLAK)));
     assert!(mods_json().contains("\"herderSlots\":[{\"key\":\"arm\""));
+    // détruits, le mécano ramène leurs épaves ; celle du Gardian garde ses épaules
+    assert!(crate::mecano::eligible(U_DROVER) && crate::mecano::eligible(U_HERDER));
+    assert_eq!(own_mods(U_HERDER, w.units.cold[s].mods), w.units.cold[s].mods);
+    assert_eq!(at(own_mods(U_HERDER, w.units.cold[s].mods), SLOT_SHOULDER), M_HERDER_FLAK);
 }
 
 /// Gabarits : le quatrième emplacement s'enregistre (à la fin de l'ordre), s'applique, et l'atelier sort un Gardian
