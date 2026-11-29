@@ -31,6 +31,57 @@ export function decalCoude(a: Axe, deg: number, coude: Vec3): string {
   return tourne(a, -deg, coude).map((v, i) => q(v - coude[i])).join(",");
 }
 
+/** Le point `v` tourné de `deg` degrés autour de l'axe x passant par `o` (positif : le haut part vers l'avant). */
+export function penchePt(o: Vec3, deg: number, v: Vec3): Vec3 {
+  const r = tourne("x", deg, [v[0] - o[0], v[1] - o[1], v[2] - o[2]]);
+  return [q(r[0] + o[0]), q(r[1] + o[1]), q(r[2] + o[2])];
+}
+
+/**
+ * Pièces penchées d'un bloc de `deg` degrés vers l'avant autour de l'axe x passant par `o` (buste voûté, modelé droit).
+ * Le noyau d'un pivot posé en `o` ne bouge pas : un pivot de tourelle d'axe `o` se penche tout entier.
+ */
+export function penche(o: Vec3, deg: number, parts: Part[]): Part[] {
+  return parts.map((p): Part => {
+    const r = p.rot ?? [0, 0, 0];
+    // (la matrice de la pièce porte tout, tracé d'un tuyau compris)
+    return { ...p, pos: penchePt(o, deg, p.pos ?? [0, 0, 0]), rot: [q(r[0] + deg), r[1], r[2]] };
+  });
+}
+
+/** Ensemble qui suit un bloc penché (`penche`) sans se pencher : il se déplace comme son point d'attache `ancre`. */
+export function suit(o: Vec3, deg: number, ancre: Vec3, parts: Part[]): Part[] {
+  const a = penchePt(o, deg, ancre);
+  const d: Vec3 = [a[0] - ancre[0], a[1] - ancre[1], a[2] - ancre[2]];
+  return parts.map((p): Part => {
+    const v = p.pos ?? [0, 0, 0];
+    return { ...p, pos: [q(v[0] + d[0]), q(v[1] + d[1]), q(v[2] + d[2])] };
+  });
+}
+
+/**
+ * Plaque chanfreinée de près, simple boîte de loin : la plaque chanfreinée devient une pièce fine qui enveloppe une
+ * boîte rentrée des deux tiers du chanfrein, seule gardée au niveau de détail réduit (44 triangles de près, 12 de loin).
+ */
+export function allege(p: Part): Part[] {
+  if (p.shape !== "bevel" || p.fine) return [p];
+  const s = p.size ?? [1, 1, 1];
+  const k = ((p.bevel ?? Math.min(s[0], s[1], s[2]) * 0.18) * 4) / 3;
+  const { bevel: _b, ...boite } = p;
+  return [{ ...p, fine: true }, { ...boite, shape: "box", size: [q(s[0] - k), q(s[1] - k), q(s[2] - k)] }];
+}
+
+/**
+ * Point à la fraction `t` du segment `a` → `b` (membre d'une jambe), décalé de `n` perpendiculairement au segment dans le
+ * plan yz (positif : face avant d'un membre qui descend) et de `dx` en x.
+ */
+export function surSeg(a: Vec3, b: Vec3, t: number, n = 0, dx = 0): Vec3 {
+  const dy = b[1] - a[1];
+  const dz = b[2] - a[2];
+  const l = Math.hypot(dy, dz) || 1;
+  return [q(a[0] + (b[0] - a[0]) * t + dx), q(a[1] + dy * t + (dz / l) * n), q(a[2] + dz * t - (dy / l) * n)];
+}
+
 /** Contour en demi-ellipse (largeur 2 x rx, hauteur ry) posé sur y = 0, à extruder le long de z (bâche, voûte). */
 export function voute(rx: number, ry: number, n = 8): [number, number][] {
   const out: [number, number][] = [];

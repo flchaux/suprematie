@@ -1,8 +1,9 @@
 // Visualiseur : toutes les unités (ou tous les bâtiments) côte à côte, avec l'angle de caméra du jeu.
 // ?set=units|buildings|items|decor|vehicles  &only=clé1,clé2  &zoom=2 (plus près)  &lo (niveau de détail réduit)
 // &var=2 (variante 2 de chaque modèle : pièces « si:vN ») ou &var=all (chaque modèle une fois par variante, côte à côte)
+// &elev=15 (caméra basse, degrés) &pas=1 (jambes au bout de leur balancement, comme en marche à pleine vitesse ; 0,5 : à mi-course)
 import * as THREE from "three/webgpu";
-import { buildModel, depMatrix, fallbackModel, condShown, parseCond, parseDep, PLAYER_COLORS, withHatches, withVariant } from "../../packages/client/src/models/generator.ts";
+import { buildModel, depMatrix, fallbackModel, condShown, parseCond, parseDep, parseStrike, PLAYER_COLORS, withHatches, withVariant } from "../../packages/client/src/models/generator.ts";
 import { RECEIVER_CLASSES } from "../../packages/shared/src/data.ts";
 import { teamInstancedMesh, setTeamColor, TEX_PER_TILE_UNIT, TEX_PER_TILE_BUILDING } from "../../packages/client/src/render/materials.ts";
 import { loadModelTextures, setTexturesEnabled } from "../../packages/client/src/render/textures.ts";
@@ -141,9 +142,20 @@ if (set !== "decor") list.forEach((d, i) => {
     pm.mesh.count = 1;
     // ?dep=0.5 : pivots de déploiement (« dep|… ») à cet avancement (0 replié, 1 déployé ; par défaut : replié ;
     // œufs et chrysalides de la Souche : 1 fermé, 0,4 ouvert, 0 fané ; par défaut : fermé)
-    const steps = parseDep(cond?.base ?? p.name);
-    const pose = steps ? depMatrix(steps, Number(params.get("dep") ?? (set === "units" && !d.key.startsWith("egg_") && !d.key.startsWith("chrysalis") ? 0 : 1)), 1) : new THREE.Matrix4().makeRotationY(/^chenille_p/.test(cond?.base ?? p.name) || /^fixe/.test(cond?.base ?? "") ? 0 : 0.5);
-    const m = root.clone().multiply(new THREE.Matrix4().makeTranslation(p.origin.x, p.origin.y, p.origin.z)).multiply(pose);
+    const base = cond?.base ?? p.name;
+    const steps = parseDep(base);
+    // jambes : au repos, ou au pas (?pas=1 : au bout du balancement d'un pas à pleine vitesse, jambe droite en
+    // arrière, gauche en avant) ; pièce qui frappe : portée par le haut du corps, elle tourne avec lui autour de l'axe de la tourelle
+    const leg = /^jambe/.test(base) ? (/_g\b|_g_|_g$/.test(base) !== /_ar/.test(base) ? -1 : 1) : 0;
+    const pose = steps
+      ? depMatrix(steps, Number(params.get("dep") ?? (set === "units" && !d.key.startsWith("egg_") && !d.key.startsWith("chrysalis") ? 0 : 1)), 1)
+      : leg
+        ? new THREE.Matrix4().makeRotationX(leg * 0.55 * Number(params.get("pas") ?? 0))
+        : new THREE.Matrix4().makeRotationY(/^chenille_p/.test(base) || /^fixe/.test(cond?.base ?? "") ? 0 : 0.5);
+    const tur = parseStrike(base) ? built.pivots.find((t) => (parseCond(t.name)?.base ?? t.name) === "tourelle")?.origin : undefined;
+    const m = tur
+      ? root.clone().multiply(new THREE.Matrix4().makeTranslation(tur.x, tur.y, tur.z)).multiply(new THREE.Matrix4().makeRotationY(0.5)).multiply(new THREE.Matrix4().makeTranslation(p.origin.x - tur.x, p.origin.y - tur.y, p.origin.z - tur.z))
+      : root.clone().multiply(new THREE.Matrix4().makeTranslation(p.origin.x, p.origin.y, p.origin.z)).multiply(pose);
     pm.mesh.setMatrixAt(0, m);
     setTeamColor(pm, 0, color);
     scene.add(pm.mesh);
@@ -164,8 +176,12 @@ const cz = ((rows - 1) * cell) / 2;
 const camera = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.1, 1000);
 // ?zoom=2 : caméra deux fois plus proche (vérifier le détail des modèles)
 const dist = (Math.max(cols, rows) * cell * 1.25) / Number(params.get("zoom") ?? 1);
-camera.position.set(cx, dist * 0.82, cz + dist * 0.62);
-camera.lookAt(cx, 0, cz);
+// ?elev=15 : caméra plus basse (degrés au-dessus de l'horizon ; celle du jeu est à 53°), visée à mi-hauteur des
+// modèles (allure, posture)
+const elev = params.has("elev") ? (Number(params.get("elev")) * Math.PI) / 180 : Math.atan2(0.82, 0.62);
+const aimY = params.has("elev") ? cell * 0.42 : 0;
+camera.position.set(cx, aimY + dist * Math.sin(elev), cz + dist * Math.cos(elev));
+camera.lookAt(cx, aimY, cz);
 camera.updateMatrixWorld();
 for (const p of placed) {
   const v = p.pos.clone().project(camera);
