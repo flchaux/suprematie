@@ -569,6 +569,22 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
     }
 }
 
+/// Constructeur armé dont le rayon travaille (construction, réparation, recyclage) : ses armes restent
+/// froides. Il ne vise rien et ne tire pas ; ses armes finissent de recharger.
+pub fn hold_fire(w: &mut World, s: usize) {
+    let c = &mut w.units.cold[s];
+    c.wtarget = [NONE; 2];
+    for cd in c.cooldown.iter_mut() {
+        *cd = cd.saturating_sub(1);
+    }
+}
+
+/// L'unité `s` a-t-elle une cible pour une de ses armes ?
+#[inline]
+pub fn has_target(w: &World, s: usize) -> bool {
+    w.units.cold[s].wtarget.iter().any(|&t| t != NONE)
+}
+
 pub fn building_weapon(w: &mut World, b: usize) {
     let wi = crate::ameliorations::building_weapon(&w.buildings[b]);
     if wi < 0 {

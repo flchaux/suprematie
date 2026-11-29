@@ -90,7 +90,7 @@ Comme dans Supreme Commander, une usine d'unités des Industriels (terrestre, a�
 
 | Unité | Rôle | Palier | Inspiration |
 | --- | --- | --- | --- |
-| Robot de commandement | Unité de départ, unique. Construit, répare et combat avec un canon lourd. Sa destruction élimine le joueur. La recherche lui ajoute un bouclier personnel, un canon renforcé et la téléportation par faisceau. | Départ | Supreme Commander (ACU), Stargate (téléportation par faisceau) |
+| Robot de commandement | Unité de départ, unique. Construit, répare et combat avec un canon lourd, jamais en même temps : il ne tire pas pendant que son rayon travaille (voir « Travailler ou se battre » dans [races.md](races.md)). Sa destruction élimine le joueur. La recherche lui ajoute un bouclier personnel, un canon renforcé et la téléportation par faisceau. | Départ | Supreme Commander (ACU), Stargate (téléportation par faisceau) |
 | Drone ingénieur | Construit, répare et recycle les épaves. Trois modèles de plus en plus rapides. | 1, 3, 5 | Supreme Commander |
 
 ### Terre

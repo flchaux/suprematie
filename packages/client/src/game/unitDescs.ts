@@ -1,7 +1,7 @@
 // Descriptions des unités (fiche, infobulles de l'usine) : l'essentiel en une ou deux phrases (docs/spec/rendu.md).
 // Une entrée par clé d'unité (UNITS dans sim/src/data.rs) ; un test vérifie qu'aucune ne manque.
 export const UNIT_DESCS: Record<string, string> = {
-  commander: "Construit, répare, récolte et combat. Sa soute sert de dépôt. Sa mort vous élimine.",
+  commander: "Construit, répare, récolte et combat, mais ne tire pas en travaillant. Sa soute sert de dépôt. Sa mort vous élimine.",
   eng1: "Construit, répare, recycle et démonte ; ses drones prennent les matériaux dans les dépôts. Sans arme, passe sur l'eau.",
   eng3: "Ingénieur plus rapide et plus robuste. Sans arme, passe sur l'eau.",
   eng5: "Le plus rapide des ingénieurs. Sans arme, passe sur l'eau.",

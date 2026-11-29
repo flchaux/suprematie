@@ -1022,7 +1022,8 @@ fn update_ark(w: &mut World, i: usize, s: usize) {
     if mods == 0 {
         return;
     }
-    if has(mods, M_REPAIR) && w.tick.is_multiple_of(20) && crate::convoi::in_service(w, s, SLOT_SUPPORT) {
+    // bras réparateurs : l'Arche ne répare pas pendant qu'elle se bat (une de ses armes a une cible)
+    if has(mods, M_REPAIR) && w.tick.is_multiple_of(20) && crate::convoi::in_service(w, s, SLOT_SUPPORT) && !crate::combat::has_target(w, s) {
         repair(w, x, y, w.units.owner[s], REPAIR_RANGE, true);
     }
     if has(mods, M_SPUR) && moving {

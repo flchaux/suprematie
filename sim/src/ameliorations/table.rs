@@ -334,7 +334,7 @@ pub static MODS: [ModDef; 150] = [
     md!(U_ARK, SLOT_DRIVE, "ark_spur", "Éperon", "mod_spur", T_T_DRIVE, 40, 25, [(STEEL, 36), (GEAR, 8)], "En roulant, écrase ce qu'elle touche au sol : 600 dégâts/s."),
     md!(U_ARK, SLOT_DRIVE, "ark_boost", "Surcharge", "mod_boost", T_T_DRIVE, 40, 30, [(STEEL, 16), (ENGINE, 4), (CIRCUIT, 10)], "Capacité : pendant 12 s, vitesse +60 % et cadence de tir +50 % ; recharge 90 s."),
     // ----- Arche : soutien -----
-    md!(U_ARK, SLOT_SUPPORT, "ark_repair", "Bras réparateurs", "mod_repair", 0, 30, 10, [(IRON_PLATE, 30), (GEAR, 10), (CIRCUIT, 6)], "+1 % de points de vie par seconde à l'Arche, aux unités et modules à 10 cases."),
+    md!(U_ARK, SLOT_SUPPORT, "ark_repair", "Bras réparateurs", "mod_repair", 0, 30, 10, [(IRON_PLATE, 30), (GEAR, 10), (CIRCUIT, 6)], "+1 % de points de vie par seconde à l'Arche, aux unités et modules à 10 cases, tant qu'elle ne se bat pas."),
     md!(U_ARK, SLOT_SUPPORT, "ark_radar", "Radar de crête", "mod_radar", T_T_RECON, 35, 30, [(COPPER_PLATE, 40), (CIRCUIT, 16)], "Radar de 70 cases, vision 40 cases au lieu de 30."),
     md!(U_ARK, SLOT_SUPPORT, "ark_jammer", "Brouilleur", "mod_jammer", T_T_RECON, 40, 30, [(STEEL, 16), (CIRCUIT, 20), (WAFER, 6)], "Cache du radar ennemi l'Arche et les alliés à 16 cases."),
     md!(U_ARK, SLOT_SUPPORT, "ark_dynamo", "Groupe électrogène", "mod_dynamo", T_T_ONBOARD, 35, 20, [(STEEL, 16), (GEAR, 12), (COPPER_PLATE, 40)], "À l'arrêt, pose un groupe de 500 kW sans combustible (zone de 8 cases)."),

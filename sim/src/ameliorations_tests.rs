@@ -711,6 +711,31 @@ fn boost_workshop_dynamo_and_repair_work() {
     assert!(w.units.hp[cs] < 100 + 12 * w.max_hp(cs) / 100);
 }
 
+/// Bras réparateurs : l'Arche ne répare pas pendant qu'elle se bat ; l'ennemi parti, elle répare de nouveau.
+#[test]
+fn the_ark_does_not_repair_while_it_fights() {
+    let (mut w, s) = ark_game(true);
+    let ark = id(&w, s);
+    fit_now(&mut w, ark, M_REPAIR);
+    let (x, y) = (w.units.x[s], w.units.y[s]);
+    let c = w.spawn_unit(U_CH_DRILL, 0, x + 5 * TILE, y);
+    let cs = w.unit(c).unwrap();
+    w.units.hp[cs] = 100;
+    // un robot de ligne figé et increvable, à portée de son canon
+    let foe = w.spawn_unit(U_LINE_ROBOT, 1, x - 8 * TILE, y);
+    let fs = w.unit(foe).unwrap();
+    w.units.hp[fs] = 1_000_000_000;
+    w.units.cold[fs].stun = 60_000;
+    steps(&mut w, 200);
+    assert!(w.units.hp[fs] < 1_000_000_000, "l'Arche se bat");
+    assert_eq!(w.units.hp[cs], 100, "pas de réparation en combat");
+    // l'ennemi s'en va : les bras reprennent
+    w.units.x[fs] = x - 100 * TILE;
+    w.units.px[fs] = w.units.x[fs];
+    steps(&mut w, 200);
+    assert!(w.units.hp[cs] > 100, "réparé une fois le combat fini");
+}
+
 #[test]
 fn spur_loot_radar_and_jammer_work() {
     let (mut w, s) = ark_game(true);

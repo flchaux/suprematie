@@ -738,6 +738,7 @@ pub fn update_units(w: &mut World) {
             continue;
         }
         let t_ord = prof_now();
+        let work = matches!(w.units.cold[s].orders.first(), Some(Order::Build { .. } | Order::Assist { .. } | Order::Reclaim { .. }));
         let forced = run_order(w, s);
         prof_add(1, t_ord);
         // organisme de la Souche qui vient de se sacrifier
@@ -745,7 +746,13 @@ pub fn update_units(w: &mut World) {
             continue;
         }
         let t_w = prof_now();
-        crate::combat::unit_weapons(w, s, forced);
+        // constructeur armé (commandant, Reine, Arche) : il ne se bat pas pendant que son rayon construit,
+        // répare ou recycle ; il tire de nouveau dès que le rayon s'arrête
+        if work && w.units.cold[s].flags & UF_WORKING != 0 {
+            crate::combat::hold_fire(w, s);
+        } else {
+            crate::combat::unit_weapons(w, s, forced);
+        }
         prof_add(2, t_w);
         // mécano des Transhumants : son train d'épaves le suit ; sans ordre, il va en chercher (mecano.rs)
         if kind == U_MECANO {
