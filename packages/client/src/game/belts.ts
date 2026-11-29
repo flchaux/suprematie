@@ -140,3 +140,14 @@ export function lineFloors(cells: LineCell[], nf: number, frozenFloors: number[]
   }
   return { floors, ok: cells.map((_, i) => avail(floors[i], i)) };
 }
+
+/**
+ * Niveaux d'une file de tapis avec sa fin (`lineFloors` pour le reste). `joinEnd` : la dernière case est
+ * en travers d'un de nos tapis au sol (file au niveau du sol, fin non tournée avec R). La file s'arrête
+ * alors juste avant ce tapis et le nourrit par le côté (`cut` : dernière case retirée).
+ */
+export function lineLayout(cells: LineCell[], nf: number, frozenFloors: number[], base: number, at: boolean[][], crossing: boolean[], joinEnd: boolean): { floors: number[]; ok: boolean[]; cut: boolean } {
+  if (!joinEnd || cells.length < 2) return { ...lineFloors(cells, nf, frozenFloors, base, at, crossing), cut: false };
+  const n = cells.length - 1;
+  return { ...lineFloors(cells.slice(0, n), Math.min(nf, n), frozenFloors, base, at.map((a) => a.slice(0, n)), crossing.slice(0, n)), cut: true };
+}

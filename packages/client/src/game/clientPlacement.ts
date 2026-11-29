@@ -280,9 +280,8 @@ export async function updateGhost(gc: GameClient): Promise<void> {
     const e = gc.map ? belts.get(c.y * gc.map.w + c.x) : undefined;
     return !!e && e.owner === ui.me && (e.dir & 1) !== (c.dir & 1);
   };
-  // file qui finit en travers d'un de nos tapis : on veut s'y brancher (la file s'arrête juste avant
-  // et le nourrit par le côté), pas l'enjamber ni le tourner ; sauf si sa fin a été tournée avec R
-  if (isBelt && ui.buildFloor === 0 && cells.length > Math.max(1, nf) && gc.lineEndDir === null && across(cells[cells.length - 1])) cells.pop();
+  // file qui finit en travers d'un de nos tapis (sauf si sa fin a été tournée avec R) : voir lineLayout
+  const joinEnd = isBelt && ui.buildFloor === 0 && cells.length > Math.max(1, nf) && gc.lineEndDir === null && across(cells[cells.length - 1]);
   const seq = ++gc.ghostSeq;
   const rf = replaceFlag(gc);
   const base = isBelt ? ui.buildFloor : 0;
@@ -303,7 +302,8 @@ export async function updateGhost(gc: GameClient): Promise<void> {
     // un de nos tapis au sol qui croise la file (perpendiculaire) : on passe au-dessus au lieu de le
     // tourner ; sauf la case de départ : partir d'un tapis, c'est le prolonger en faisant un angle
     const crossing = cells.map((c, i) => i > 0 && across(c));
-    const r = Belts.lineFloors(cells, Math.min(nf, cells.length), frozen.map((c) => c.floor), base, at, crossing);
+    const r = Belts.lineLayout(cells, Math.min(nf, cells.length), frozen.map((c) => c.floor), base, at, crossing, joinEnd);
+    if (r.cut) cells.pop();
     floors = r.floors;
     okAt = r.ok;
   }
