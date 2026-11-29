@@ -16,13 +16,13 @@ beforeAll(async () => {
 });
 
 describe("données", () => {
-  it("contient 114 unités (65 des Industriels et de la faune, dont les trois voitures du train blindé, 25 de la Souche dont 3 œufs et 2 chrysalides, 24 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier et le mécano), 85 bâtiments (53 dont le relais logistique, 21, 11 : neuf modules, le poteau nomade et le groupe de l'Arche) et 117 recherches (50, 45, 22)", () => {
-    expect(data.units.length).toBe(114);
+  it("contient 116 unités (65 des Industriels et de la faune, dont les trois voitures du train blindé, 25 de la Souche dont 3 œufs et 2 chrysalides, 26 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier, le mécano, le Bouvier et le Gardian), 85 bâtiments (53 dont le relais logistique, 21, 11 : neuf modules, le poteau nomade et le groupe de l'Arche) et 119 recherches (50, 45, 24)", () => {
+    expect(data.units.length).toBe(116);
     expect(data.buildings.length).toBe(85);
     expect(data.buildings.filter((b) => b.race === 1).length).toBe(21);
     expect(data.buildings.filter((b) => b.race === 2).length).toBe(11);
-    expect(data.techs.length).toBe(117);
-    expect(data.techs.filter((t) => t.race === 2).length).toBe(22);
+    expect(data.techs.length).toBe(119);
+    expect(data.techs.filter((t) => t.race === 2).length).toBe(24);
     expect(data.techs.filter((t) => t.race === 1).length).toBe(45);
     expect(data.races.map((r) => r.key)).toEqual(["industriels", "souche", "transhumants"]);
     expect(data.units.filter((u) => u.race === 1).length).toBe(25);
@@ -41,7 +41,7 @@ describe("données", () => {
     ]);
     expect(data.units.find((u) => u.key === "gnawer")?.morphCost).toEqual([[27, 66], [28, 25], [31, 22]]);
     expect(data.units.filter((u) => u.litter > 0).map((u) => [u.key, u.litter])).toEqual([["sower", 3], ["gnawer", 6], ["spitter", 4], ["shell", 3], ["vine", 4], ["membrane", 3], ["burster", 5], ["dart", 4], ["burrower", 4], ["nurse", 3], ["hornet", 4], ["great_spitter", 3], ["strangler", 3], ["crusher", 3], ["ray", 3], ["matron", 3]]);
-    expect(data.units.filter((u) => u.race === 2).length).toBe(24);
+    expect(data.units.filter((u) => u.race === 2).length).toBe(26);
     // tourelles de l'Arche : aucune usine ne les produit, elles ne reçoivent pas d'ordres
     expect(data.units.filter((u) => u.turret).map((u) => [u.key, u.factory])).toEqual([["turret_gun", 0], ["turret_aa", 0], ["turret_mortar", 0]]);
     expect(data.units.filter((u) => u.car).map((u) => [u.key, u.factory])).toEqual([["ark_car", 0]]);
@@ -62,6 +62,8 @@ describe("données", () => {
     expect(data.shopSlots?.map((s) => s.key)).toEqual(["yield", "spec", "tow"]);
     const shop = data.units.findIndex((u) => u.key === "ch_workshop");
     expect(data.mods.filter((m) => m.host === shop && m.slot === 2).map((m) => [m.key, m.rank])).toEqual([["shop_tow1", 1], ["shop_tow2", 2]]);
+    // le Gardian : un quatrième emplacement, ses épaules
+    expect(data.herderSlots?.map((s) => s.key)).toEqual(["arm", "frame", "kit", "shoulder"]);
     const gen = data.units.findIndex((u) => u.key === "ch_generator");
     expect(data.mods.filter((m) => m.host === gen).map((m) => [m.key, m.slot, m.rank])).toEqual([["gen_big", 0, 1], ["gen_lean", 0, 1], ["gen_tank", 1, 1], ["gen_lines1", 2, 1], ["gen_lines2", 2, 2]]);
     expect(data.shieldSlots?.map((s) => s.key)).toEqual(["emitter", "cells", "regen"]);

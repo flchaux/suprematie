@@ -353,7 +353,7 @@ fn the_shepherd_is_within_reach_of_the_tree() {
 fn robots_demo_charges() {
     let mut w = crate::stress::robots_demo();
     let of = |w: &World, p: u8, kind: u16| (0..w.units.alive.len()).filter(|&s| w.units.alive[s] && w.units.owner[s] == p && w.units.kind[s] == kind).count();
-    assert_eq!((of(&w, 0, U_SHEPHERD), of(&w, 0, U_MASTIFF)), (4, 4));
+    assert_eq!((of(&w, 0, U_SHEPHERD), of(&w, 0, U_MASTIFF), of(&w, 0, U_DROVER), of(&w, 0, U_HERDER)), (4, 4, 4, 4));
     steps(&mut w, 1600);
     assert_eq!((of(&w, 0, U_SHEPHERD), of(&w, 1, U_LIGHT_TANK)), (4, 0));
 }

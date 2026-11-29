@@ -316,6 +316,60 @@ export function variantesBerger(axe: Vec3): Part[] {
   ];
 }
 
+// ——— Bouvier (pièces portées par le buste : pivot sur l'axe `axe`) ———
+
+export function variantesBouvier(axe: Vec3): Part[] {
+  return [
+    // 1 : tôle d'acier rapportée sur le plastron, bidon sanglé au dos, antenne fouet
+    ...varianteTourelle(1, axe, [
+      ...tole([0.26, 1.98, 0.56], [0.34, 0.3, 0.05], "steel", [-8, 0, 6]),
+      ...bidon([-0.24, 2.34, -0.84], 1.6, "red"),
+      ...fouet([0.24, 2.36, -0.4], 0.8),
+    ]),
+    // 2 : capot d'épaule gauche d'une tôle de cuivre, bâche roulée sur la cuve, câbles nus sur le flanc
+    ...varianteTourelle(2, axe, [
+      ...tole([-0.8, 2.62, 0.02], [0.3, 0.06, 0.46], "copper", [0, 0, 14]),
+      { shape: "cylinder", sides: 8, radius: 0.13, height: 0.9, pos: [0, 2.66, -0.2], rot: [0, 0, 90], color: "dry" },
+      { shape: "box", size: [0.04, 0.3, 0.06], pos: [0.3, 2.66, -0.2], color: "black", fine: true },
+      { shape: "tube", radius: 0.025, sides: 4, path: [[0.6, 2.3, 0.2], [0.66, 2.1, -0.1], [0.6, 1.9, -0.3]], bend: 0.08, color: "copper", fine: true },
+    ]),
+    // 3 : phares de travail sur les épaules, maillons de chenille de rechange sur le bloc moteur, plaque rouillée
+    ...varianteTourelle(3, axe, [
+      ...phare([0.62, 2.66, 0.26], 1.3),
+      ...phare([-0.62, 2.66, 0.26], 1.3),
+      ...maillons([0, 2.33, -0.7], 0.5, 0.36, [-70, 0, 0]),
+      ...tole([-0.3, 2.3, 0.5], [0.3, 0.24, 0.05], "rust", [-8, 0, -8]),
+    ]),
+  ];
+}
+
+// ——— Gardian (pièces portées par le buste : pivot sur l'axe `axe`) ———
+
+export function variantesGardian(axe: Vec3): Part[] {
+  return [
+    // 1 : porte de cabine d'une tôle claire, projecteur et roue de rechange au dos
+    ...varianteTourelle(1, axe, [
+      ...tole([0.46, 3.74, 0.6], [0.3, 0.3, 0.05], "light", [0, 0, 4]),
+      ...phare([-0.3, 4.06, 0.5], 1.8),
+      { use: "roue_d", pos: [0.5, 3.3, -1.32], rot: [90, 0, 0], scale: [0.36, 0.7, 0.7] },
+    ]),
+    // 2 : bidons sanglés sur le bloc moteur, deux antennes fouet, épaulière gauche rouillée rapportée
+    ...varianteTourelle(2, axe, [
+      ...[-0.3, 0, 0.3].flatMap((x, i) => bidon([x, 3.54, -1.02], 2, i === 1 ? "rust" : "red")),
+      ...fouet([-0.36, 3.97, 0.0], 1.2, 2),
+      ...fouet([0.36, 3.97, -0.1], 0.9, 2),
+      ...tole([-1.22, 3.64, 0.0], [0.56, 0.06, 0.7], "rust", [0, 0, 10]),
+    ]),
+    // 3 : grille devant la cabine, caisses sur l'épaule droite, tôle de cuivre sur le plastron
+    ...varianteTourelle(3, axe, [
+      ...[-0.3, -0.1, 0.1, 0.3].map((x): Part => ({ shape: "box", size: [0.04, 0.34, 0.04], pos: [x, 3.76, 0.66], color: "steel" })),
+      { shape: "box", size: [0.76, 0.04, 0.04], pos: [0, 3.9, 0.66], color: "steel" },
+      ...coffre([1.22, 3.72, -0.24], [0.4, 0.22, 0.34], "wood"),
+      ...tole([0.4, 3.0, 0.92], [0.4, 0.34, 0.05], "copper", [-24, 0, 5]),
+    ]),
+  ];
+}
+
 // ——— Chariot de convoi ———
 
 /** Ridelles de bois d'origine (la variante 2 a une ridelle droite de tôle). */

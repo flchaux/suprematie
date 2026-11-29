@@ -54,7 +54,7 @@ export interface UnitScreen {
 }
 
 /** Robots à pattes des Transhumants : profondeur d'eau (cases) dans laquelle ils gardent pied. */
-const WADE: Record<string, number> = { mastiff: 0.4, shepherd: 1.6 };
+const WADE: Record<string, number> = { mastiff: 0.4, shepherd: 1.6, drover: 0.7, herder: 1.0 };
 
 export class Entities {
   group = new THREE.Group();

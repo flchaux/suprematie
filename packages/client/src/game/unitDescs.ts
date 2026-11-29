@@ -119,5 +119,7 @@ export const UNIT_DESCS: Record<string, string> = {
   mastiff: "Quadrupède d'assaut au corps à corps, cher et robuste : il court sus à ce qui approche et mord plus fort en meute.",
   shepherd: "Marcheur géant de commandement, très long à produire : décharges d'arc en zone à 14 cases, et vos unités autour de lui vont plus vite.",
   mecano: "Droïde livré avec chaque atelier : il ramène à l'atelier les épaves de vos unités, tractées par son rayon, pour les réparer à moitié prix.",
+  drover: "Bipède d'assaut à canons jumelés, plus gros que le Mâtin : tir direct à 22 cases, long à produire. Passe sur l'eau.",
+  herder: "Grand bipède d'assaut, lent et très robuste : canons lourds en zone à 28 cases ; porte une arme d'épaule en plus de ses trois améliorations.",
   t_shield_cart: "Chariot à projecteur de bouclier : sa bulle arrête les tirs ennemis venus du dehors et couvre le convoi autour de lui. Rayon, accumulateurs et recharge s'améliorent.",
 };

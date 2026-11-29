@@ -26,7 +26,7 @@ describe("équipements visibles", () => {
   it("chaque choix d'une unité de combat a ses pièces sur le modèle", async () => {
     const d = await data();
     const kinds = new Set(d.mods.filter((m, i) => i > 0 && m.host >= 0 && d.units[m.host].deploys < 0 && !["ark", "t_cart"].includes(d.units[m.host].key)).map((m) => m.host));
-    expect([...kinds].map((k) => d.units[k].key)).toEqual(expect.arrayContaining(["mastiff", "shepherd"]));
+    expect([...kinds].map((k) => d.units[k].key)).toEqual(expect.arrayContaining(["mastiff", "shepherd", "drover", "herder"]));
     for (const k of kinds) {
       const u = d.units[k];
       const keys = buildModel(UNIT_MODELS[u.key]).pivots.flatMap((p) => parseCond(p.name)?.all.filter((t) => t.on).flatMap((t) => t.keys) ?? []);

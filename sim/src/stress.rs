@@ -1245,8 +1245,8 @@ pub fn arche_demo() -> World {
     w
 }
 
-/// Démo des robots des Transhumants (`?demo=robots`) : quatre Bergers et quatre Mâtins, nus puis équipés, en ordre de
-/// marche ; à l'est, une troupe ennemie qu'ils chargent.
+/// Démo des robots des Transhumants (`?demo=robots`) : quatre Bergers, quatre Mâtins, quatre Bouviers et quatre Gardians,
+/// nus puis équipés, en ordre de marche ; à l'est, une troupe ennemie qu'ils chargent.
 pub fn robots_demo() -> World {
     use crate::ameliorations as am;
     let mut w = World::new(&[29, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 0, RACE_TRANSH as i32, RACE_INDUS as i32]);
@@ -1278,7 +1278,20 @@ pub fn robots_demo() -> World {
         &[am::M_MASTIFF_GUN, am::M_MASTIFF_PLATE, am::M_MASTIFF_SENSORS],
         &[am::M_MASTIFF_GRAPPLE, am::M_MASTIFF_SLAT, am::M_MASTIFF_NANITES],
     ];
-    for (kind, sets, x0, dy) in [(U_SHEPHERD, shepherds, cx - 14, 9), (U_MASTIFF, mastiffs, cx - 4, 3)] {
+    // bipèdes d'assaut : Bouviers devant les Mâtins, Gardians derrière les Bergers (épaules comprises)
+    let drovers: [&[u8]; 4] = [
+        &[],
+        &[am::M_DROVER_ROTARY, am::M_DROVER_PLATE, am::M_DROVER_SCOPE],
+        &[am::M_DROVER_BREACH, am::M_DROVER_SERVO, am::M_DROVER_REPAIR],
+        &[am::M_DROVER_ROCKETS, am::M_DROVER_REACTIVE, am::M_DROVER_SHIELD],
+    ];
+    let herders: [&[u8]; 4] = [
+        &[],
+        &[am::M_HERDER_RAIL, am::M_HERDER_PLATE, am::M_HERDER_SHIELD, am::M_HERDER_ROCKETS],
+        &[am::M_HERDER_REVOLVER, am::M_HERDER_DRIVE, am::M_HERDER_NANITES, am::M_HERDER_FLAK],
+        &[am::M_HERDER_FLAME, am::M_HERDER_REACTIVE, am::M_HERDER_RADAR, am::M_HERDER_MORTAR],
+    ];
+    for (kind, sets, x0, dy) in [(U_SHEPHERD, shepherds, cx - 14, 9), (U_MASTIFF, mastiffs, cx - 4, 3), (U_DROVER, drovers, cx + 3, 5), (U_HERDER, herders, cx - 23, 7)] {
         for (k, set) in sets.iter().enumerate() {
             let y = cy + dy * k as i32 - dy * 3 / 2;
             let id = w.spawn_unit(kind, 0, x0 * TILE, y * TILE);

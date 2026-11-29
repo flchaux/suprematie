@@ -26,6 +26,8 @@ import { ameliorationsArche, CANON, FLAK, groupeArche, tourelleArche } from "./n
 import { remorqueArche } from "./nomades/remorque.ts";
 import { matin } from "./nomades/matin.ts";
 import { berger, TELESCOPE } from "./nomades/berger.ts";
+import { bouvier } from "./nomades/bouvier.ts";
+import { gardian } from "./nomades/gardian.ts";
 import {
   ARME_CANON, ARME_CAVALIER, ARME_HERSE, ARME_PISTEUR, BOUCLIER_CANON, COFFRE_HERSE, DENTS_BELIER, PLAGE_CAVALIER, POUPE_BELIER,
   equipementBelier, equipementCanon, equipementCavalier, equipementHerse, equipementPisteur, groupe, noyau,
@@ -347,4 +349,8 @@ export const TRANSH_UNIT_MODELS: Record<string, Model> = nomades({
   mastiff: { parts: matin() },
   // shepherd : Berger, marcheur géant de commandement (voir nomades/berger.ts) ; ses jambes télescopiques le soulèvent
   shepherd: { parts: berger(), lift: { shepherd_legs: TELESCOPE } },
+  // drover : Bouvier, bipède d'assaut (voir nomades/bouvier.ts)
+  drover: { parts: bouvier() },
+  // herder : Gardian, grand bipède d'assaut à épaules armées (voir nomades/gardian.ts)
+  herder: { parts: gardian() },
 });
