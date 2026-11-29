@@ -1,10 +1,17 @@
 // Commandant : mise à l'abri quand une force le dépasse.
 import type { Cmd } from "@supreme/shared";
-import { move } from "@supreme/shared";
+import { Layer, move, stop } from "@supreme/shared";
 import { TILE, dist2, unitsNear } from "./util.ts";
 import { T, kindPowers } from "./intel.ts";
 import { postDistress } from "./strategy.ts";
 import type { SkirmishAI } from "./ai.ts";
+
+/** codes des ordres de travail (Order::code : Build, Assist, Reclaim) */
+const ORDER_BUILD = 6;
+const ORDER_RECLAIM = 8;
+/** un ennemi au sol à moins de tant de cases est à portée de son arme ou le sera bientôt (canon : 22 cases ; Arche : 24 ;
+ * même rayon que la mise à l'abri plus bas) */
+const FIGHT_RANGE = 26;
 
 // ---------- Commandant ----------
 export function commander(ai: SkirmishAI, out: Cmd[]): void {
@@ -16,6 +23,20 @@ export function commander(ai: SkirmishAI, out: Cmd[]): void {
   const sx = bx - ai.enemyDir[0] * 8 * TILE;
   const sy = by - ai.enemyDir[1] * 8 * TILE;
   const far = dist2(c.x, c.y, sx, sy) > (8 * TILE) ** 2;
+  // travailler ou se battre : il ne tire pas pendant que son rayon construit, répare ou recycle. Un ennemi armé au sol
+  // approche (ennemis reconnus à leurs armes : `combatKinds` des Transhumants ne liste que leurs unités), il lâche
+  // l'ouvrage (chantier, reconstruction automatique) et se défend ; les chantiers
+  // ne lui reviennent qu'une fois l'ennemi parti (engineers.ts)
+  let foes = false;
+  unitsNear(ai.ix, c.x, c.y, FIGHT_RANGE * TILE, (u) => {
+    const d = ai.ctx.data.units[u.kind];
+    if (foes || u.owner === ai.ctx.slot || ai.sameTeam(u.owner) || d.weapons.length === 0 || d.layer === Layer.Air) return;
+    if (dist2(u.x, u.y, c.x, c.y) < (FIGHT_RANGE * TILE) ** 2) foes = true;
+  });
+  if (foes) {
+    if (c.order >= ORDER_BUILD && c.order <= ORDER_RECLAIM) out.push(stop([c.id]));
+    ai.cmdFightUntil = ai.tick + 60;
+  }
   if (ai.level === "facile") {
     if (c.hp < def.hp * 0.35 && ai.army.threat && far && ai.tick % 100 === 0) out.push(move([c], sx, sy));
     return;

@@ -80,8 +80,13 @@ const MAX_GHOSTS: usize = 300;
 const GHOST_RANGE: i32 = 40 * TILE;
 
 /// Note un bâtiment détruit comme fantôme à reconstruire (type, position, direction et niveau, recette).
+/// Pas pour les Transhumants : leurs modules viennent des chenillards, jamais d'un chantier (l'ordre de
+/// construction les refuse) ; l'Arche, sans drones, restait sinon plantée devant un chantier à l'arrêt.
 pub fn add_ghost(w: &mut World, b: usize) {
     let bb = &w.buildings[b];
+    if bb.def().race == RACE_TRANSH {
+        return;
+    }
     let g = Ghost {
         owner: bb.owner,
         kind: bb.kind,
@@ -119,7 +124,9 @@ fn idle_engineer(w: &World, owner: u8, x: i32, y: i32) -> Option<usize> {
             continue;
         }
         let d = crate::fixed::dist2(x, y, w.units.x[s], w.units.y[s]);
-        if d <= (GHOST_RANGE as i64) * (GHOST_RANGE as i64) && d < bd {
+        // (pas un constructeur armé qui a un ennemi à portée : il ne tirerait plus en reconstruisant, voir
+        // units::update_units ; il se bat d'abord)
+        if d <= (GHOST_RANGE as i64) * (GHOST_RANGE as i64) && d < bd && !crate::combat::threatened(w, s) {
             bd = d;
             best = Some(s);
         }

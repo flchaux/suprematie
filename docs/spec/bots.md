@@ -36,7 +36,7 @@ Dossier `packages/server/src/bots/`. `ai.ts` ne garde que la classe `SkirmishAI`
 | `economy.ts` | Régulation des recettes par la demande (`economy`), dépôts pleins (`unjam`), amélioration du générateur principal |
 | `factories.ts` | Gestionnaire des usines : production, composition de l'armée, amélioration des usines (`factoryUpgrades`) |
 | `research.ts` | Gestionnaire de la recherche |
-| `commander.ts` | Mise à l'abri du commandant |
+| `commander.ts` | Mise à l'abri du commandant ; travailler ou se battre : un ennemi armé au sol à moins de 26 cases (rayon de la mise à l'abri ; canon : 22 cases, Arche : 24), le commandant (ou l'Arche) lâche son ouvrage (construction, assistance, recyclage, reconstruction automatique : ordre « Arrêt ») pour se défendre, et `engineers.ts` ne lui rend ses chantiers que 3 s après le départ de l'ennemi (`cmdFightUntil`). Les ennemis se reconnaissent à leurs armes, pas à `combatKinds` (celui des Transhumants ne liste que leurs propres unités) |
 
 Autres modules : `army.ts` (pelotons), `intel.ts` (cartes de menace), `layout.ts` (tracé des modules et de l'arsenal), `personas.ts` (personnalités), ceux de la marine, des transports et de l'arsenal (plus bas), et les dossiers `souche/` et `transh/` (bots de la Souche et des Transhumants, plus bas). La fabrique (`index.ts`, `createBot`) donne le bot de la race du joueur (`BotContext.race`, à défaut lue dans la simulation) ; races qu'un bot sait jouer : `BOT_RACES` (`packages/shared/src/protocol.ts`), choisies par l'hôte au salon, ou au hasard (tirée au lancement, `resolveBotRaces`).
 

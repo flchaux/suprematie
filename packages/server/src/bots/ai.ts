@@ -131,6 +131,8 @@ export class SkirmishAI implements Bot {
   turretsAA = 0;
   /** le commandant se met à l'abri jusqu'à ce tick (pas de construction) */
   cmdHoldUntil = -1;
+  /** le commandant se défend jusqu'à ce tick : pas de chantier (il ne tire pas en construisant) */
+  cmdFightUntil = -1;
   cmdMoved = -1e9;
   prof = typeof process !== "undefined" && process.env?.BOTPROF === "1";
   /** mines de combustible (extracteur d'hydrocarbure + dépôt) : indices dans `spots` */

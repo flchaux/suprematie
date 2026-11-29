@@ -128,3 +128,40 @@ fn a_commander_on_its_way_to_repair_still_shoots() {
     assert!(fired, "il tire en chemin");
     assert!(w.units.hp[f] < TOUGH);
 }
+
+/// Reconstruction automatique (fantômes) : elle n'est pas confiée au commandant tant qu'un ennemi est à portée de
+/// son canon ; l'ennemi parti, il reconstruit.
+#[test]
+fn a_fighting_commander_is_not_sent_to_rebuild() {
+    let (mut w, s, f) = game();
+    w.ghosts.push(Ghost { owner: 0, kind: B_DEPOT, x: 94, y: 92, dir: 0, recipe: RECIPE_NONE, taken: NONE });
+    for _ in 0..60 {
+        w.step(&[]);
+    }
+    let depot = |w: &World| (0..w.buildings.len()).any(|b| w.buildings[b].alive && w.buildings[b].kind == B_DEPOT && w.buildings[b].x == 94 && w.buildings[b].y == 92);
+    assert!(w.units.cold[s].orders.is_empty() && !depot(&w), "il se bat d'abord");
+    assert!(w.units.hp[f] < TOUGH, "il tire");
+    place(&mut w, f, 300 * TILE, 90 * TILE);
+    for _ in 0..60 {
+        w.step(&[]);
+    }
+    let rebuilt = depot(&w);
+    assert!(rebuilt || matches!(w.units.cold[s].orders.first(), Some(Order::Build { kind: B_DEPOT, .. })), "il reconstruit");
+}
+
+/// Un module détruit des Transhumants ne laisse pas de fantôme : ils ne viennent jamais d'un chantier (l'Arche, sans
+/// drones, restait plantée devant un chantier de reconstruction à l'arrêt) ; un bâtiment des Industriels, si.
+#[test]
+fn a_destroyed_transhumant_module_leaves_no_ghost() {
+    let mut w = World::new(&[4242, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 1, RACE_TRANSH as i32, RACE_INDUS as i32]);
+    w.infinite_grid = true;
+    let g = place_building(&mut w, 0, B_T_GENERATOR, 200, 200, 0).expect("générateur nomade");
+    complete_building(&mut w, g);
+    let d = place_building(&mut w, 1, B_DEPOT, 210, 200, 0).expect("dépôt");
+    complete_building(&mut w, d);
+    crate::combat::damage_building(&mut w, g, 1_000_000, 1);
+    crate::combat::damage_building(&mut w, d, 1_000_000, 0);
+    w.step(&[]);
+    assert!(!w.buildings[g].alive && !w.buildings[d].alive);
+    assert_eq!(w.ghosts.iter().map(|g| (g.owner, g.kind)).collect::<Vec<_>>(), vec![(1, B_DEPOT)]);
+}

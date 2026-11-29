@@ -71,7 +71,7 @@ export function engineers(ai: SkirmishAI, out: Cmd[]): void {
   const cmdId = ai.me.commander;
   for (const u of builders) {
     // commandant à l'abri : il garde son chantier mais n'y retourne qu'une fois le danger passé
-    if (u.id === cmdId && ai.tick < ai.cmdHoldUntil) continue;
+    if (u.id === cmdId && (ai.tick < ai.cmdHoldUntil || ai.tick < ai.cmdFightUntil)) continue;
     const p = ai.busy.get(u.id);
     if (p) {
       if (u.nOrders === 0 && ai.tick - p.lastIssue > 25) issue(ai, p, u, out);

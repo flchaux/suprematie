@@ -585,6 +585,17 @@ pub fn has_target(w: &World, s: usize) -> bool {
     w.units.cold[s].wtarget.iter().any(|&t| t != NONE)
 }
 
+/// Un ennemi est-il à portée d'une arme de l'unité `s` (cible en cours, ou cible qu'elle trouverait) ?
+pub fn threatened(w: &World, s: usize) -> bool {
+    if has_target(w, s) {
+        return true;
+    }
+    let team = w.team_of(w.units.owner[s]);
+    let (x, y) = (w.units.x[s], w.units.y[s]);
+    let (wl, wn) = crate::ameliorations::weapons_of(w, s);
+    wl.iter().take(wn).any(|&wi| find_target(w, team, wi as usize, x, y) != NONE)
+}
+
 pub fn building_weapon(w: &mut World, b: usize) {
     let wi = crate::ameliorations::building_weapon(&w.buildings[b]);
     if wi < 0 {
