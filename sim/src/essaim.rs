@@ -440,6 +440,8 @@ pub fn update_units(w: &mut World) {
     if !w.tick.is_multiple_of(ORGAN_PERIOD) || !w.players.iter().any(|p| p.race == RACE_SOUCHE) {
         return;
     }
+    // entretien en eau : les organismes d'un joueur à sec depuis plus du délai de grâce se dessèchent
+    let drying = crate::eau::upkeep(w);
     let nursed = nursed(w);
     for s in 0..w.units.alive.len() {
         if !w.units.alive[s] || w.units.cold[s].carried_by != NONE {
@@ -457,6 +459,14 @@ pub fn update_units(w: &mut World) {
             crate::souche::feed(w, owner, net, q_seve(w, owner), 0);
         }
         let max = w.max_hp(s);
+        if drying.get(owner as usize).copied().unwrap_or(false) && crate::eau::thirst_of(kind) > 0 {
+            // dessèchement : plus de guérison, une perte lente jusqu'au plancher, jamais la mort
+            let floor = max * crate::eau::DRY_FLOOR / 100;
+            if w.units.hp[s] > floor {
+                w.units.hp[s] = (w.units.hp[s] - (max * crate::eau::DRY_PERMIL / 1000).max(1)).max(floor);
+            }
+            continue;
+        }
         if w.units.hp[s] >= max || w.units.hp[s] <= 0 {
             continue;
         }

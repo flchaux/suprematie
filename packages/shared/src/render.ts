@@ -4,7 +4,7 @@ import { NATURE_TEAM } from "./data.ts";
 export const HEADER = 17;
 export const NUM_ITEMS = 32;
 /** ... + plafond de la réserve (dernier mot) */
-export const PLAYER_WORDS = 13 + 4 * NUM_ITEMS + 10;
+export const PLAYER_WORDS = 13 + 4 * NUM_ITEMS + 13;
 export const UNIT_WORDS = 9;
 export const BUILDING_WORDS = 8;
 export const ITEM_WORDS = 3;
@@ -50,6 +50,9 @@ export const EV = {
   MACHINE_STALLED: 90,
   /** Transhumants : unité réparée par l'atelier : (joueur, x, y, type | amélioration perdue << 16, 0 : aucune) */
   REPAIRED: 93,
+  /** Souche : l'eau manque (x, y d'un puits ou d'une graine-mère, joueur, raison : 0 le besoin dépasse l'apport, 1 les
+   * organismes commencent à se dessécher) */
+  WATER: 94,
 } as const;
 
 export const UF = { FIRING: 1, WORKING: 2, CHARGING: 4, STUNNED: 8, DEPLOYED: 16, SHIELD: 32, IDLE: 64, CARGO: 128 } as const;
@@ -78,6 +81,11 @@ export interface PlayerView {
   store: number;
   /** Souche : eau de ses réseaux (après le plafond, voir render.rs) */
   eau: number;
+  /** Souche : entretien en eau de ses organismes, besoin et apport (centièmes d'eau par minute), secondes de manque
+   * (au-delà de 30, ils se dessèchent ; voir sim/src/eau.rs) */
+  eauNeed: number;
+  eauSupply: number;
+  eauDry: number;
 }
 
 export interface Frame {
@@ -142,6 +150,9 @@ export function parseFrame(buf: Int32Array): Frame {
       sels: buf[o + 20 + 4 * NUM_ITEMS],
       store: buf[o + 21 + 4 * NUM_ITEMS],
       eau: buf[o + 22 + 4 * NUM_ITEMS],
+      eauNeed: buf[o + 23 + 4 * NUM_ITEMS],
+      eauSupply: buf[o + 24 + 4 * NUM_ITEMS],
+      eauDry: buf[o + 25 + 4 * NUM_ITEMS],
     });
     o += PLAYER_WORDS;
   }
@@ -209,6 +220,9 @@ export function parseBotDump(buf: Int32Array): BotView {
       sels: buf[o + 20 + 4 * NUM_ITEMS],
       store: buf[o + 21 + 4 * NUM_ITEMS],
       eau: buf[o + 22 + 4 * NUM_ITEMS],
+      eauNeed: buf[o + 23 + 4 * NUM_ITEMS],
+      eauSupply: buf[o + 24 + 4 * NUM_ITEMS],
+      eauDry: buf[o + 25 + 4 * NUM_ITEMS],
     });
     o += PLAYER_WORDS;
   }

@@ -339,6 +339,29 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         }
         break;
       }
+      case EV.WATER: {
+        // Souche : besoin en eau au-dessus de l'apport (au plus une annonce par minute), puis organismes qui se
+        // dessèchent (au plus toutes les 30 s) ; le lieu est un puits ou une graine-mère
+        if (d !== ui.me) break;
+        const x = a / TILE, z = c / TILE;
+        const now = performance.now();
+        if (e === 1) {
+          note(gc, { kind: "drying", tick, x, z });
+          if (now - gc.lastDryAlert > 30000) {
+            gc.lastDryAlert = now;
+            say("dessechement");
+            pushMessage("Nos organismes se dessèchent : plus d'eau dans les réseaux (creusez des forages, construisez des puits, ou pondez moins)", "alert");
+            gc.alertPos = { x, z };
+          }
+        } else if (now - gc.lastWaterAlert > 60000) {
+          gc.lastWaterAlert = now;
+          note(gc, { kind: "water", tick, x, z });
+          say("eau");
+          pushMessage("Eau insuffisante : vos organismes boivent plus que l'apport, creusez des forages et construisez des puits", "alert");
+          gc.alertPos = { x, z };
+        }
+        break;
+      }
       case EV.GRAZE:
         if (seen(a / TILE, c / TILE)) fx?.graze(a / TILE, c / TILE);
         break;

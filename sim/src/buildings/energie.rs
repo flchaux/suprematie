@@ -272,7 +272,11 @@ pub fn rebuild_power(w: &mut World) {
                 n.cap += cap;
             }
             w.buildings[bi].net = net;
-            if net != 0 {
+            // (un organe ou une racine de la Souche poussés produisent à période fixe et gardent leur réveil :
+            // réveillés à chaque réseau refait, ils comptaient une période de plus, et la Souche produisait d'autant
+            // plus qu'elle posait de racines ; les organes en croissance restent réveillés, voir docs/spec/races.md)
+            let periodic = def.race == RACE_SOUCHE && w.buildings[bi].complete() && matches!(def.class, BClass::Organ | BClass::Pylon | BClass::Wall);
+            if net != 0 && !periodic {
                 w.buildings[bi].wake = 0;
                 // les tapis consomment en permanence (ils n'ont pas de tick propre)
                 if def.class == BClass::Belt && w.buildings[bi].complete() {

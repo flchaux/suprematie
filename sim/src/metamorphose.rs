@@ -40,9 +40,9 @@ pub const LADDER: [(u16, u16); 12] = [
     (U_CRUSHER, U_BEHEMOTH),
 ];
 
-/// Durée de la métamorphose : 60 s, plus 40 s par palier de la forme supérieure (ticks).
-pub const BASE_TICKS: u32 = 1200;
-pub const TIER_TICKS: u32 = 800;
+/// Durée de la métamorphose : 45 s, plus 30 s par palier de la forme supérieure (ticks).
+pub const BASE_TICKS: u32 = 900;
+pub const TIER_TICKS: u32 = 600;
 /// Attente (ticks) d'une chrysalide qui n'a pas trouvé de quoi puiser.
 const RETRY: u16 = 10;
 /// Part minimale des points de vie (‰) en entrant en cocon ou en en sortant.

@@ -11,10 +11,19 @@
 //!   organe. Il tire l'eau des mailles à WELL_R mailles au plus : un centième d'eau par seconde pour WELL_DIV d'eau
 //!   alentour, WELL_MAX au plus, aide des semeurs comprise. Ce qu'il tire est pris aux mailles les plus riches de son
 //!   disque (`World::drawn`, sauvegardé) : un puits épuise les nappes et l'eau libre autour de lui, et deux puits
-//!   voisins se partagent la même eau.
-//! - Usages : le prix des organismes (leurs œufs la puisent comme la sève et les sels), et les frondaisons, dont la
-//!   consommation se règle de 0 à 200 % (`leaf_water`, 0 au départ) : LEAF_WATER centièmes par seconde à 100 %, +50 %
-//!   de vitesse.
+//!   voisins se partagent la même eau. Il ne tire pas ce que son réseau, plein, ne pourrait pas garder.
+//! - Usages : l'entretien des organismes (`upkeep`, voir plus bas), et les frondaisons, dont la consommation se règle
+//!   de 0 à 200 % (`leaf_water`, 0 au départ) : LEAF_WATER centièmes par seconde à 100 %, +50 % de vitesse ; elles ne
+//!   boivent pas tant que l'armée manque d'eau. Les œufs ne paient plus d'eau (leur prix n'en a plus).
+//! - Source de base : chaque graine-mère poussée verse SOURCE centièmes d'eau par seconde à son réseau, sans jamais
+//!   s'épuiser (une petite armée sans aucun puits, même sur une carte sèche).
+//! - Entretien (`upkeep`, chaque seconde) : chaque organisme vivant de la Souche boit selon sa taille, 4 × (rayon / 90)²
+//!   eau par minute (`thirst_of` : rongeur 4, cracheur 8,3, carapace 19,75, broyeur 38,7, léviathan 114, Béhémoth 256).
+//!   Exemptés : la Reine, les semeurs (l'économie), les œufs et les chrysalides (ils ne font que mûrir), les bêtes des
+//!   nids greffés. L'eau est prise dans les réseaux du joueur, par indice de réseau croissant. Quand il n'y en a pas
+//!   assez, le joueur manque d'eau (`Thirst::dry` compte les secondes) ; au-delà de GRACE secondes, ses organismes se
+//!   dessèchent : ils ne guérissent plus et perdent DRY_PERMIL ‰ de leurs PV par seconde, jamais sous DRY_FLOOR % (ils
+//!   n'en meurent pas, `essaim::update_units`). Dès qu'une seconde est payée, le manque cesse.
 
 use crate::data::*;
 use crate::fixed::{dist2, TILE};
@@ -31,14 +40,150 @@ const PER_LEVEL: u32 = 70;
 pub const PER_WATER_TILE: u32 = 400;
 /// Rayon (mailles) où un puits tire son eau, débit au plus (centièmes par seconde) et eau alentour par centième.
 pub const WELL_R: i32 = 3;
-pub const WELL_MAX: u32 = 250;
-pub const WELL_DIV: u32 = 40;
+pub const WELL_MAX: u32 = 50;
+pub const WELL_DIV: u32 = 200;
 /// Forage : temps de creusage (s) pour un ouvrier de puissance 10 ; durée de la construction du puits (s).
 pub const BOREHOLE_BUILD: u16 = 30;
 pub const WELL_TIME: u32 = 20;
 /// Frondaison : eau (centièmes par seconde) à 100 %, et vitesse ajoutée (‰ par point de pourcentage).
 pub const LEAF_WATER: u32 = 20;
 pub const LEAF_BONUS: u32 = 5;
+/// Source de base d'une graine-mère poussée (centièmes d'eau par seconde), qui ne s'épuise jamais.
+pub const SOURCE: u32 = 80;
+/// Entretien : centièmes d'eau par minute d'un organisme de rayon UPKEEP_R (le rongeur) ; il croît comme le carré du
+/// rayon.
+pub const UPKEEP_AT_R: u32 = 400;
+pub const UPKEEP_R: u32 = 90;
+/// Délai de grâce (s) d'un manque d'eau avant le dessèchement, perte de PV par seconde (‰ du maximum) et plancher (%).
+pub const GRACE: u16 = 30;
+pub const DRY_PERMIL: i32 = 5;
+pub const DRY_FLOOR: i32 = 30;
+/// Événement : la Souche d'un joueur manque d'eau (x, y d'un puits ou d'une graine-mère, joueur, raison : 0 le besoin
+/// passe au-dessus de l'apport, 1 ses organismes commencent à se dessécher).
+pub const EV_WATER: i32 = 94;
+
+/// Eau de l'entretien d'un joueur (sauvegardée, format 17).
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct Thirst {
+    /// besoin des organismes et apport des puits et des sources (centièmes d'eau par minute), à la dernière seconde
+    pub need: u32,
+    pub supply: u32,
+    /// reste à boire (centièmes d'eau par minute × secondes : 6 000 font une eau) ; une dette d'une seconde au plus
+    pub rest: u32,
+    /// secondes d'affilée sans assez d'eau (0 : l'entretien est payé)
+    pub dry: u16,
+}
+crate::ser_struct!(Thirst { need, supply, rest, dry });
+
+impl Thirst {
+    /// Les organismes se dessèchent-ils ?
+    #[inline]
+    pub fn drying(&self) -> bool {
+        self.dry > GRACE
+    }
+}
+
+/// Entretien (centièmes d'eau par minute) d'un organisme de ce type ; 0 s'il ne boit pas.
+pub fn thirst_of(kind: u16) -> u32 {
+    let d = udef(kind);
+    if d.race != RACE_SOUCHE || !d.bio || d.commander || kind == U_SOWER || crate::ponte::is_egg(kind) || crate::metamorphose::is_chrysalis(kind) {
+        return 0;
+    }
+    let r = d.radius as u32;
+    (r * r * UPKEEP_AT_R / (UPKEEP_R * UPKEEP_R)).max(1)
+}
+
+/// Fiche d'un organisme (JSON) : {need : centièmes d'eau par minute, dry : secondes de manque de son joueur, drying :
+/// se dessèche-t-il, floor : plancher de PV (%)} ; null s'il ne boit pas.
+pub fn unit_info(w: &World, s: usize) -> String {
+    let need = thirst_of(w.units.kind[s]);
+    let Some(p) = w.players.get(w.units.owner[s] as usize).filter(|_| need > 0) else { return "null".into() };
+    format!("{{\"need\":{},\"dry\":{},\"drying\":{},\"grace\":{},\"floor\":{}}}", need, p.thirst.dry, p.thirst.drying(), GRACE, DRY_FLOOR)
+}
+
+/// Point d'eau d'un joueur, pour situer un message : son premier puits poussé, sinon sa première graine-mère.
+fn water_point(w: &World, owner: u8) -> (i32, i32) {
+    let find = |kind: u16| w.buildings.iter().find(|b| b.alive && b.owner == owner && b.kind == kind && b.complete()).map(|b| b.center());
+    find(B_WELL).or_else(|| find(B_SEED_HEART)).unwrap_or_else(|| w.unit(w.players[owner as usize].commander).map_or((0, 0), |s| (w.units.x[s], w.units.y[s])))
+}
+
+/// Entretien, une fois par seconde (appelé par `essaim::update_units`) : sources des graines-mères, besoin des
+/// organismes, eau prise dans les réseaux, manque et dessèchement. Renvoie, par joueur, si ses organismes se
+/// dessèchent.
+pub fn upkeep(w: &mut World) -> Vec<bool> {
+    let np = w.players.len();
+    let sec = w.tick / crate::souche::ORGAN_PERIOD;
+    // sources des graines-mères (sans reste à garder : la part de chaque seconde est tirée du compte des secondes)
+    let gift = ((sec + 1) * SOURCE / 100 - sec * SOURCE / 100) as i32;
+    let mut supply = vec![0u32; np];
+    for b in 0..w.buildings.len() {
+        let bb = &w.buildings[b];
+        if !bb.alive || !bb.complete() || bb.net == 0 || !matches!(bb.kind, B_SEED_HEART | B_WELL) || (bb.owner as usize) >= np {
+            continue;
+        }
+        let (owner, net) = (bb.owner, bb.net);
+        if bb.kind == B_SEED_HEART {
+            supply[owner as usize] += SOURCE * 60;
+            if gift > 0 {
+                crate::souche::feed_eau(w, owner, net, gift);
+            }
+        } else {
+            let (cx, cy) = bb.center();
+            supply[owner as usize] += (rate_at(w, cx, cy) as u64 * crate::aide::mult_now(w, b) as u64 / 1000) as u32 * 60;
+        }
+    }
+    // besoin des organismes, par joueur
+    let mut need = vec![0u32; np];
+    for s in 0..w.units.alive.len() {
+        let o = w.units.owner[s] as usize;
+        if w.units.alive[s] && o < np {
+            need[o] += thirst_of(w.units.kind[s]);
+        }
+    }
+    let mut drying = vec![false; np];
+    for p in 0..np {
+        if w.players[p].race != RACE_SOUCHE || !w.players[p].alive {
+            continue;
+        }
+        let old = w.players[p].thirst;
+        let mut t = Thirst { need: need[p], supply: supply[p], rest: old.rest + need[p], dry: old.dry };
+        let due = t.rest / 6000;
+        let mut paid = 0u32;
+        if due > 0 {
+            // dans les réseaux du joueur, par indice croissant
+            for n in 1..w.nets.len() {
+                if paid >= due {
+                    break;
+                }
+                let nn = &mut w.nets[n];
+                if nn.owner as usize != p || (nn.eau <= 0 && !nn.unlimited) {
+                    continue;
+                }
+                let k = if nn.unlimited { due - paid } else { (due - paid).min(nn.eau as u32) };
+                if !nn.unlimited {
+                    nn.eau -= k as i32;
+                }
+                paid += k;
+            }
+            w.players[p].consumed[EAU as usize] += paid;
+        }
+        t.rest -= paid * 6000;
+        if paid < due {
+            // pas assez : la dette ne dépasse pas une seconde de besoin (l'eau revenue paie aussitôt)
+            t.rest = t.rest.min(6000 + need[p]);
+            t.dry = t.dry.saturating_add(1);
+        } else if due > 0 || need[p] == 0 {
+            t.dry = 0;
+        }
+        if t.need > t.supply && old.need <= old.supply || t.dry == GRACE + 1 {
+            let (x, y) = water_point(w, p as u8);
+            w.ev(EV_WATER, x, y, p as i32, (t.dry == GRACE + 1) as i32);
+        }
+        drying[p] = t.drying();
+        w.players[p].thirst = t;
+    }
+    drying
+}
 
 /// Mailles de la carte (largeur, hauteur).
 #[inline]
@@ -158,11 +303,13 @@ pub fn tick_well(w: &mut World, b: usize) {
     let sum = bb.progress as u64 + rate * 1000;
     bb.progress = (sum % crate::soil::YIELD_UNIT) as u32;
     bb.working = rate > 0;
-    let n = (sum / crate::soil::YIELD_UNIT) as u32;
+    let (net, owner) = (bb.net, bb.owner);
+    // réseau plein : le puits ne tire pas plus que la place qui reste (l'eau reste dans la nappe)
+    let room = w.nets.get(net as usize).map_or(0, |n| if n.unlimited { i32::MAX } else { (n.store - n.eau).max(0) });
+    let n = ((sum / crate::soil::YIELD_UNIT) as u32).min(room as u32);
     if n == 0 {
         return;
     }
-    let (net, owner) = (bb.net, bb.owner);
     let cells = disc(w, cx, cy);
     for _ in 0..n {
         // la maille la plus riche (la première à égalité)
@@ -187,7 +334,8 @@ pub fn leaf_pct(bb: &Building) -> u32 {
 pub fn leaf_water(w: &mut World, b: usize, period: u32) -> u32 {
     let bb = &w.buildings[b];
     let pct = leaf_pct(bb);
-    if pct == 0 || bb.net == 0 {
+    // l'armée d'abord : une frondaison ne boit pas tant que les organismes manquent d'eau
+    if pct == 0 || bb.net == 0 || w.players.get(bb.owner as usize).is_some_and(|p| p.thirst.dry > 0) {
         return 1000;
     }
     let need = LEAF_WATER * pct * period / 100 / crate::souche::ORGAN_PERIOD;

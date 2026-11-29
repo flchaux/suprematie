@@ -989,6 +989,16 @@
       <div class="hpline own"><span class="hp" class:mid={f < 0.6} class:low={f < 0.3}><span style:width={f * 100 + "%"}></span></span><span class="num small">{ui.unitInfo.hp} / {ui.unitInfo.maxHp} PV</span></div>
       {#if ui.unitInfo.cloaked}<span class="good small">Camouflé : invisible pour l'ennemi</span>{:else if d.units[ui.selUnits[0].kind].key === "commando"}<span class="bad small">Repérable : il vient de tirer</span>{/if}
       {#if ui.unitInfo.radarStealth && !ui.unitInfo.cloaked}<span class="good small">Absent des radars ennemis</span>{/if}
+      {#if ui.unitInfo.thirst}
+        {@const t = ui.unitInfo.thirst}
+        {#if t.drying}
+          <div class="status bad"><span class="led"></span>Se dessèche : plus d'eau dans vos réseaux, il ne guérit plus et perd ses PV (jusqu'à {t.floor} %)</div>
+        {:else if t.dry > 0}
+          <div class="status warn"><span class="led"></span>A soif : réseaux à sec depuis {t.dry} s (dessèchement au-delà de {t.grace} s)</div>
+        {:else}
+          <span class="dim small">Boit {(t.need / 100).toFixed(1).replace(".", ",").replace(/,0$/, "")} eau par minute</span>
+        {/if}
+      {/if}
       {#if queen && (ui.unitInfo.tame ?? -1) >= 0}
         <div class="tamebar"><span style="width: {(ui.unitInfo.tame ?? 0) / 10}%"></span></div>
         <div class="row small"><span class="kicker">Apprivoisement</span> <span class="num">{(ui.unitInfo.tame ?? 0) > 0 ? `${Math.floor((ui.unitInfo.tame ?? 0) / 10)} % · ${Math.ceil(((1000 - (ui.unitInfo.tame ?? 0)) * 30) / 1000)} s` : "en approche"}</span></div>
@@ -1204,6 +1214,8 @@
   .status.warn { color: var(--warn); }
   .vet { position: absolute; top: 1px; left: 3px; font-size: 8px; color: #ffd060; letter-spacing: -1px; text-shadow: 0 0 4px rgba(255, 200, 80, 0.8); }
   .status.warn .led { background: var(--warn); box-shadow: 0 0 8px var(--warn); animation: blink 1s infinite; }
+  .status.bad { color: var(--bad); }
+  .status.bad .led { background: var(--bad); box-shadow: 0 0 8px var(--bad); animation: blink 1s infinite; }
   .status.build { color: var(--accent); }
   .status.build .led { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
   .status.paused { color: #9fc6ff; }

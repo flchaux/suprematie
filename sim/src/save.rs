@@ -36,7 +36,8 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   à la lecture (`widen_items`).
 /// - 15 : trains blindés des Industriels (voitures d'un train, `Carrier::cars`).
 /// - 16 : Transhumants : mécanos et épaves récupérables (`Wreck::owner`… , `Building::fix`, `mech_at`, `World::hulks`).
-pub const VERSION: u32 = 16;
+/// - 17 : Souche : entretien en eau des organismes (`Player::thirst` : besoin, apport, reste, secondes de manque).
+pub const VERSION: u32 = 17;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])

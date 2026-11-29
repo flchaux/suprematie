@@ -1,4 +1,5 @@
-//! Tests de l'eau de la Souche (eau.rs) : nappes, forage, puits, épuisement, œufs, frondaisons, sauvegardes.
+//! Tests de l'eau de la Souche (eau.rs) : nappes, forage, puits, épuisement, œufs, frondaisons, entretien des
+//! organismes (besoin, apport, source des graines-mères, délai de grâce, dessèchement), sauvegardes.
 
 use crate::buildings::{complete_building, place_building};
 use crate::data::*;
@@ -66,6 +67,16 @@ fn net_eau(w: &World, b: usize) -> i32 {
     w.nets[w.buildings[b].net as usize].eau
 }
 
+/// Eau versée par la source d'une graine-mère pendant les ticks `t0` à `t1 - 1` (une part chaque seconde).
+fn gift(t0: u32, t1: u32) -> i32 {
+    let p = crate::souche::ORGAN_PERIOD;
+    let (a, b) = (t0.div_ceil(p), (t1 - 1) / p);
+    if b < a {
+        return 0;
+    }
+    ((b + 1) * eau::SOURCE / 100 - a * eau::SOURCE / 100) as i32
+}
+
 /// La fiche d'un forage dit l'eau de la nappe dès qu'il est creusé, même sans aucun puits dans la partie.
 #[test]
 fn a_borehole_reads_its_aquifer_before_any_well() {
@@ -82,7 +93,7 @@ fn a_borehole_reads_its_aquifer_before_any_well() {
         }
     }
     let info = crate::render::info_building(&w, w.building_ref(b));
-    assert!(info.contains("\"well\":{\"rate\":250"), "{info}");
+    assert!(info.contains(&format!("\"well\":{{\"rate\":{}", eau::WELL_MAX)), "{info}");
 }
 
 #[test]
@@ -140,7 +151,7 @@ fn a_sower_digs_a_borehole_that_becomes_a_well() {
     assert!((560..=760).contains(&t), "une trentaine de secondes : {t}");
     let bore = (0..w.buildings.len()).find(|&b| w.buildings[b].alive && w.buildings[b].kind == B_BOREHOLE && w.buildings[b].x == hx + 3).unwrap();
     let info = crate::render::info_building(&w, w.building_ref(bore));
-    assert!(info.contains("\"well\":{\"rate\":250"), "nappe riche : {info}");
+    assert!(info.contains(&format!("\"well\":{{\"rate\":{}", eau::WELL_MAX)), "nappe riche : {info}");
     // le puits : payé par le réseau, il remplace le forage
     let net = w.buildings[h].net as usize;
     w.nets[net].seve = 500;
@@ -151,9 +162,11 @@ fn a_sower_digs_a_borehole_that_becomes_a_well() {
     assert_eq!(w.buildings[bore].kind, B_WELL);
     w.nets[net].eau = 0;
     let before: u32 = w.drawn.iter().map(|d| d.1).sum();
+    let t0 = w.tick;
     steps(&mut w, 400);
-    let got = net_eau(&w, h);
-    assert!((48..=51).contains(&got), "2,5 eau par seconde : {got}");
+    // ce que la source de la graine-mère a versé pendant ce temps n'est pas tiré de la nappe
+    let got = net_eau(&w, h) - gift(t0, w.tick);
+    assert!((9..=11).contains(&got), "0,5 eau par seconde : {got}");
     assert_eq!((w.drawn.iter().map(|d| d.1).sum::<u32>() - before) as i32, got, "chaque goutte vient de la nappe");
     // hors du réseau (le forage lointain) : pas de puits
     let rf = w.building_ref(far) as i32;
@@ -246,75 +259,86 @@ fn wells_drain_their_surroundings() {
     let net = w.buildings[h].net as usize;
     w.nets[net].eau = 0;
     let mut last = 0;
-    // une demi-heure
+    let mut got = 0;
+    // une demi-heure (le réseau est vidé à mesure : plein, un puits ne tire plus)
     for _ in 0..36 {
+        let t0 = w.tick;
         steps(&mut w, 1000);
         last = eau::rate_at(&w, cx, cy);
+        got += w.nets[net].eau - gift(t0, w.tick);
+        w.nets[net].eau = 0;
     }
-    let got = w.nets[net].eau;
     println!("eau alentour {start}, débit {r1} puis {last}, tirée {got}");
-    assert!(got > 0 && last < r1 / 2, "la nappe baisse : {r1} puis {last}");
-    assert!(eau::available(&w, cx, cy) + got as u32 <= start, "tirée de la nappe");
+    assert!(got > 0 && last < r1 * 9 / 10, "la nappe baisse, lentement : {r1} puis {last}");
+    assert!(eau::available(&w, cx, cy) < start, "la nappe alentour baisse");
+    assert_eq!(w.drawn.iter().map(|d| d.1).sum::<u32>(), got as u32, "tirée de la nappe, goutte à goutte");
     assert!(w.buildings[p2].alive);
     // tout tiré : plus rien
     let total: u32 = w.aquifer.iter().sum();
     w.drawn = w.aquifer.iter().enumerate().filter(|&(_, &v)| v > 0).map(|(c, &v)| (c as u32, v)).collect();
     assert!(total > 0);
     w.nets[net].eau = 0;
+    let t0 = w.tick;
     steps(&mut w, 400);
-    assert_eq!(w.nets[net].eau, 0, "nappe vide");
+    assert_eq!(w.nets[net].eau, gift(t0, w.tick), "nappe vide : seule la source de la graine-mère coule");
 }
 
-/// Les organismes coûtent de l'eau : sans eau, leurs œufs attendent.
+/// Pas de double peine : les organismes ne coûtent plus d'eau (ils la boivent une fois nés) ; leurs œufs éclosent
+/// dans un réseau sans eau.
 #[test]
-fn eggs_need_water() {
+fn eggs_do_not_need_water() {
     let mut w = game();
     let (h, _, _) = base(&mut w, 20);
-    assert!(udef(U_GNAWER).cost.iter().any(|&(it, n)| it == EAU && n > 0));
+    for k in 0..UNITS.len() as u16 {
+        assert!(!udef(k).cost.iter().any(|&(it, _)| it == EAU), "{} coûte de l'eau", udef(k).key);
+    }
     let net = w.buildings[h].net as usize;
     w.nets[net].seve = 2000;
     w.nets[net].sels = 2000;
     w.nets[net].eau = 0;
     let r = w.building_ref(h) as i32;
     order(&mut w, O_FACTORY_QUEUE, &[r, U_GNAWER as i32, 1]);
-    steps(&mut w, 800);
-    let gnawers = |w: &World| (0..w.units.alive.len()).filter(|&s| w.units.alive[s] && w.units.kind[s] == U_GNAWER).count();
-    assert_eq!(gnawers(&w), 0, "pas d'eau, pas d'éclosion");
-    w.nets[net].eau = 500;
     steps(&mut w, crate::ponte::incubation(U_GNAWER) + 200);
-    assert_eq!(gnawers(&w), 6);
-    let used = w.players[0].consumed[EAU as usize];
-    assert_eq!(used, 6 * udef(U_GNAWER).cost.iter().find(|c| c.0 == EAU).unwrap().1 as u32);
+    let gnawers = (0..w.units.alive.len()).filter(|&s| w.units.alive[s] && w.units.kind[s] == U_GNAWER).count();
+    assert_eq!(gnawers, 6, "éclos sans eau");
 }
 
 /// La consommation d'eau d'une frondaison se règle de 0 à 200 % : plus elle boit, plus elle mange vite.
 #[test]
 fn leaves_drink_to_grow_faster() {
+    // (sous le plafond du réseau, que la source de la graine-mère remplit aussi)
     let run = |pct: i32, water: i32| {
         let mut w = game();
         let (h, hx, hy) = base(&mut w, 30);
         let l = place_building(&mut w, 0, B_LEAVES, hx + 4, hy, 0).unwrap();
         complete_building(&mut w, l);
         crate::buildings::rebuild_power(&mut w);
+        // réseau sec : une armée qui boit plus que la source, l'armée d'abord
+        if water == 0 {
+            for k in 0..10 {
+                w.spawn_unit(U_SHELL, 0, (hx - 6 + k) * TILE, (hy - 5) * TILE);
+            }
+        }
         let r = w.building_ref(l) as i32;
         order(&mut w, O_WATER, &[pct, 1, r]);
         let net = w.buildings[h].net as usize;
         w.nets[net].eau = water;
         let made = w.players[0].produced[SEVE as usize];
+        let t0 = w.tick;
         steps(&mut w, 2000);
-        let drunk = water - w.nets[net].eau;
+        let drunk = water + gift(t0, w.tick) - w.nets[net].eau;
         ((w.players[0].produced[SEVE as usize] - made) as i32 - 100, drunk, eau::leaf_pct(&w.buildings[l]))
     };
-    let (dry, d0, p0) = run(0, 5000);
-    let (normal, d1, _) = run(100, 5000);
-    let (full, d2, p2) = run(200, 5000);
-    let (thirsty, d3, _) = run(200, 0);
-    println!("sans eau {dry} ({d0}), 100 % {normal} ({d1}), 200 % {full} ({d2}), réseau sec {thirsty}");
+    let (dry, d0, p0) = run(0, 600);
+    let (normal, d1, _) = run(100, 600);
+    let (full, d2, p2) = run(200, 600);
+    let (thirsty, _, _) = run(200, 0);
+    println!("sans eau {dry} ({d0}), 100 % {normal} ({d1}), 200 % {full} ({d2}), armée assoiffée {thirsty}");
     assert_eq!((p0, p2), (0, 200));
     assert_eq!(d0, 0, "à 0 %, elle ne boit pas");
     assert!((18..=22).contains(&d1) && (38..=42).contains(&d2), "0,2 puis 0,4 eau par seconde : {d1} {d2}");
     assert!(normal * 100 > dry * 135 && full * 100 > dry * 175, "+50 % puis +100 % : {dry} {normal} {full}");
-    assert!((thirsty - dry).abs() * 10 <= dry, "sans eau dans le réseau, son rythme : {thirsty} contre {dry}");
+    assert!((thirsty - dry).abs() * 10 <= dry, "l'armée a soif : elle ne boit pas, son rythme : {thirsty} contre {dry}");
 }
 
 /// L'eau tirée et les réserves d'eau se relisent ; une sauvegarde d'avant l'eau se lit encore.
@@ -351,4 +375,235 @@ fn water_survives_save_and_old_saves_load() {
     assert_eq!(back.players[0].produced[EAU as usize], 0);
     let s = &back.buildings[st].stash;
     assert_eq!((s.len(), s[3], s[NUM_ITEMS + 3]), (2 * NUM_ITEMS, 5, 9));
+}
+
+// ---------- Entretien des organismes ----------
+
+/// Joueur 0 de la Souche sans eau ni puits, `n` organismes `kind` sur son terreau ; (graine-mère, réseau, unités).
+fn army(kind: u16, n: i32) -> (World, usize, usize, Vec<u32>) {
+    let mut w = game();
+    let (h, hx, hy) = base(&mut w, 20);
+    crate::buildings::rebuild_power(&mut w);
+    let net = w.buildings[h].net as usize;
+    w.nets[net].eau = 0;
+    // du sol mangé autour de la graine-mère : du terreau où ils guérissent, même bousculés
+    w.soil = vec![0; (w.map.w * w.map.h) as usize];
+    for y in hy - 10..hy + 13 {
+        for x in hx - 10..hx + 13 {
+            let i = w.map.idx(x, y);
+            w.soil[i] = 1;
+        }
+    }
+    w.soil_n = w.soil.iter().filter(|&&o| o != 0).count() as u32;
+    w.terreau.clear();
+    // au nord de la graine-mère
+    let ids = (0..n).map(|k| w.spawn_unit(kind, 0, (hx - 2 + k % 5) * TILE + TILE / 2, (hy - 2 + k / 5 % 2) * TILE + TILE / 2)).collect();
+    (w, h, net, ids)
+}
+
+fn hp_of(w: &World, id: u32) -> (i32, i32) {
+    let s = w.unit(id).expect("vivant");
+    (w.units.hp[s], w.max_hp(s))
+}
+
+/// Chaque organisme boit selon sa taille, comme le carré de son rayon (un rongeur UPKEEP_AT_R centièmes par minute) ;
+/// la Reine, les semeurs, les œufs et les chrysalides ne boivent pas.
+#[test]
+fn organisms_drink_by_size() {
+    let r = eau::UPKEEP_AT_R;
+    assert_eq!(eau::thirst_of(U_GNAWER), r, "le rongeur, rayon 90 : la référence");
+    assert_eq!(eau::thirst_of(U_SHELL), r * 200 * 200 / (90 * 90), "une carapace (rayon 200) : près de cinq rongeurs");
+    assert_eq!(eau::thirst_of(U_SPITTER), r * 130 * 130 / (90 * 90));
+    assert_eq!(eau::thirst_of(U_BEHEMOTH), r * 64, "un Béhémoth (rayon 720) : 64 rongeurs");
+    for k in [U_QUEEN, U_SOWER, U_EGG_S, U_EGG_L, U_CHRYSALIS, U_CHRYSALIS_L, 0] {
+        assert_eq!(eau::thirst_of(k), 0, "{} ne boit pas", udef(k).key);
+    }
+    // bêtes des nids greffés : pas de la Souche
+    assert!((0..UNITS.len() as u16).filter(|&k| crate::souche::is_beast(k)).all(|k| eau::thirst_of(k) == 0));
+    // le besoin du joueur est la somme : 30 rongeurs boivent 30 fois plus, pris dans ses réseaux
+    let (mut w, _, net, _) = army(U_GNAWER, 30);
+    w.nets[net].eau = 800;
+    steps(&mut w, 40);
+    assert_eq!(w.players[0].thirst.need, 30 * r);
+    let (t0, e0, c0) = (w.tick, w.nets[net].eau, w.players[0].consumed[EAU as usize]);
+    steps(&mut w, 1200);
+    let drunk = e0 + gift(t0, w.tick) - w.nets[net].eau;
+    let want = (30 * r / 100) as i32;
+    assert!((want - 1..=want + 1).contains(&drunk), "{want} eau en une minute : {drunk}");
+    assert_eq!((w.players[0].consumed[EAU as usize] - c0) as i32, drunk, "comptée dans la consommation");
+    assert_eq!(w.players[0].thirst.dry, 0);
+}
+
+/// Chaque graine-mère poussée a une source qui ne s'épuise jamais, de quoi entretenir une petite armée sans aucun puits
+/// (une dizaine de rongeurs) ; l'apport du joueur la compte, avec ses puits.
+#[test]
+fn each_seed_heart_has_a_spring() {
+    let n = 10;
+    assert!(n * eau::UPKEEP_AT_R < eau::SOURCE * 60, "dix rongeurs vivent de la source");
+    let (mut w, h, net, _) = army(U_GNAWER, n as i32);
+    let drawn = w.drawn.clone();
+    let t0 = w.tick;
+    steps(&mut w, 20 * 600);
+    let t = w.players[0].thirst;
+    assert_eq!((t.supply, t.need), (eau::SOURCE * 60, n * eau::UPKEEP_AT_R));
+    assert_eq!(t.dry, 0, "dix rongeurs vivent de la source seule");
+    // dix minutes : la source a versé, les rongeurs ont bu, il en reste
+    assert_eq!(gift(t0, w.tick), (eau::SOURCE * 6) as i32);
+    let left = w.nets[net].eau - (eau::SOURCE * 6 - n * eau::UPKEEP_AT_R / 10) as i32;
+    assert!((-1..=1).contains(&left), "il en reste ce que les rongeurs n'ont pas bu : {left}");
+    assert!(w.drawn == drawn, "la source ne tire rien des nappes");
+    // un puits ajoute son débit à l'apport
+    let (mw, mh) = (w.map.w, w.map.h);
+    soak(&mut w, 0, 0, mw - 1, mh - 1, 3000);
+    let (hx, hy) = (w.buildings[h].x, w.buildings[h].y);
+    let b = place_building(&mut w, 0, B_BOREHOLE, hx + 4, hy + 4, 0).unwrap();
+    complete_building(&mut w, b);
+    w.buildings[b].kind = B_WELL;
+    crate::buildings::rebuild_power(&mut w);
+    steps(&mut w, 40);
+    assert_eq!(w.players[0].thirst.supply, eau::SOURCE * 60 + eau::WELL_MAX * 60);
+}
+
+/// Un puits ne tire pas ce que son réseau, plein, ne garderait pas : la nappe ne s'épuise pas pour rien.
+#[test]
+fn a_full_network_spares_the_aquifer() {
+    let mut w = game();
+    let (h, hx, hy) = base(&mut w, 30);
+    soak(&mut w, hx - 30, hy - 30, hx + 30, hy + 30, 3000);
+    let b = place_building(&mut w, 0, B_BOREHOLE, hx + 3, hy, 0).unwrap();
+    complete_building(&mut w, b);
+    w.buildings[b].kind = B_WELL;
+    crate::buildings::rebuild_power(&mut w);
+    let net = w.buildings[h].net as usize;
+    w.nets[net].eau = w.nets[net].store;
+    let drawn: u32 = w.drawn.iter().map(|d| d.1).sum();
+    steps(&mut w, 400);
+    assert_eq!(w.drawn.iter().map(|d| d.1).sum::<u32>(), drawn, "réseau plein : rien de tiré");
+    w.nets[net].eau = 0;
+    steps(&mut w, 400);
+    assert!(w.drawn.iter().map(|d| d.1).sum::<u32>() > drawn + 5, "de la place : il tire");
+}
+
+/// Plus d'eau : les organismes ont soif, puis, au-delà du délai de grâce (30 s), se dessèchent : plus de guérison,
+/// 0,5 % de leurs PV par seconde, jamais sous 30 % (ils n'en meurent pas). L'eau revenue, le dessèchement s'arrête
+/// aussitôt et ils guérissent de nouveau.
+#[test]
+fn thirst_dries_organisms_without_killing_them() {
+    // dix carapaces boivent plus que la source n'en donne
+    let (mut w, _, net, ids) = army(U_SHELL, 10);
+    assert!(10 * eau::thirst_of(U_SHELL) > eau::SOURCE * 60);
+    let max = hp_of(&w, ids[0]).1;
+    steps(&mut w, 20 * 20);
+    let t = w.players[0].thirst;
+    assert!(t.need > t.supply && t.dry > 0, "besoin {} au-dessus de l'apport {}, à sec depuis {} s", t.need, t.supply, t.dry);
+    assert_eq!(hp_of(&w, ids[0]).0, max, "pas encore de dessèchement");
+    let info = crate::render::info_unit(&w, ids[0]);
+    assert!(info.contains(&format!("\"thirst\":{{\"need\":{},", eau::thirst_of(U_SHELL))) && info.contains("\"drying\":false"), "{info}");
+    // le délai de grâce passé, ils se dessèchent : un événement le dit (une fois), situé sur la graine-mère
+    let mut evs = 0;
+    for _ in 0..20 * 20 {
+        w.step(&[]);
+        evs += w.events.chunks(5).filter(|e| e[0] == eau::EV_WATER && e[3] == 0 && e[4] == 1).count();
+    }
+    assert!(w.players[0].thirst.drying() && evs == 1, "dessèchement annoncé une fois : {evs}");
+    let (hp, _) = hp_of(&w, ids[0]);
+    assert!(hp < max && hp > max * 85 / 100, "lentement : {hp} sur {max}");
+    assert!(crate::render::info_unit(&w, ids[0]).contains("\"drying\":true"));
+    // 0,5 % par seconde : en une minute, 30 % de perdus
+    let before = hp_of(&w, ids[0]).0;
+    steps(&mut w, 1200);
+    let lost = before - hp_of(&w, ids[0]).0;
+    assert_eq!(lost, 60 * (max * eau::DRY_PERMIL / 1000), "0,5 % par seconde : {lost} sur {max}");
+    // jamais la mort : un long moment après, tous vivent, à 30 %
+    steps(&mut w, 20 * 300);
+    for &id in &ids {
+        assert_eq!(hp_of(&w, id).0, max * eau::DRY_FLOOR / 100, "au plancher, en vie");
+    }
+    // l'eau revient : la seconde suivante, plus de manque, et ils guérissent sur le terreau
+    w.nets[net].eau = 5000;
+    steps(&mut w, 25);
+    assert_eq!(w.players[0].thirst.dry, 0);
+    let low = hp_of(&w, ids[0]).0;
+    steps(&mut w, 200);
+    assert!(hp_of(&w, ids[0]).0 > low, "ils guérissent de nouveau");
+}
+
+/// Pendant le délai de grâce, un organisme blessé guérit encore ; desséché, il ne guérit plus, et un organisme déjà
+/// sous le plancher n'y est ni remonté ni enfoncé.
+#[test]
+fn drying_stops_healing_and_spares_the_wounded() {
+    let (mut w, _, _, ids) = army(U_SHELL, 10);
+    let max = hp_of(&w, ids[1]).1;
+    let s = w.unit(ids[1]).unwrap();
+    w.units.hp[s] = max / 10;
+    steps(&mut w, 20 * 5);
+    assert!(hp_of(&w, ids[1]).0 > max / 10, "pendant le délai de grâce, il guérit");
+    steps(&mut w, 20 * 30);
+    assert!(w.players[0].thirst.drying());
+    let s = w.unit(ids[1]).unwrap();
+    w.units.hp[s] = max / 10;
+    steps(&mut w, 20 * 60);
+    assert_eq!(hp_of(&w, ids[1]).0, max / 10, "ni guérison, ni perte sous le plancher");
+}
+
+/// Le manque d'eau se relit : la partie relue continue à l'identique (délai de grâce, dessèchement) ; une sauvegarde
+/// d'avant l'entretien (format 16) se lit sans manque.
+#[test]
+fn thirst_survives_save() {
+    let (mut w, _, _, _) = army(U_SHELL, 10);
+    steps(&mut w, 20 * 25);
+    let t = w.players[0].thirst;
+    assert!(t.dry > 0 && t.rest > 0);
+    let mut r = crate::save::restore(&crate::save::snapshot(&w)).expect("relue");
+    assert_eq!(r.players[0].thirst, t);
+    eau::ensure(&mut r);
+    r.aquifer.clone_from(&w.aquifer);
+    for _ in 0..20 * 20 {
+        assert_eq!(r.step(&[]), w.step(&[]));
+    }
+    assert!(r.players[0].thirst.drying());
+    let old = crate::save::restore(&crate::save::write(&w, 16, &[])).expect("format 16 relu");
+    assert_eq!(old.players[0].thirst, eau::Thirst::default());
+}
+
+/// Démo `?demo=soif` : l'armée de la Souche se dessèche dès le premier passage, sans mourir.
+#[test]
+fn thirst_demo_dries_at_once() {
+    let mut w = crate::stress::soif_demo();
+    let army: Vec<usize> = (0..w.units.alive.len()).filter(|&s| w.units.alive[s] && w.units.owner[s] == 0 && eau::thirst_of(w.units.kind[s]) > 0).collect();
+    assert_eq!(army.len(), 28);
+    let before: i32 = army.iter().map(|&s| w.units.hp[s]).sum();
+    let mut ev = false;
+    for _ in 0..60 {
+        w.step(&[]);
+        ev |= w.events.chunks(5).any(|e| e[0] == eau::EV_WATER && e[3] == 0 && e[4] == 1);
+    }
+    assert!(w.players[0].thirst.drying() && ev, "dessèchement et son message");
+    assert!(army.iter().map(|&s| w.units.hp[s]).sum::<i32>() < before);
+    assert!(army.iter().all(|&s| w.units.alive[s]));
+}
+
+/// Un réseau refait souvent (des racines posées sans cesse) ne fait pas tourner plus vite les organes de la Souche :
+/// un puits tire 0,5 eau par seconde, pas une fois de plus à chaque réseau refait (avant, quatre fois plus).
+#[test]
+fn rebuilding_the_network_does_not_speed_up_organs() {
+    let mut w = game();
+    let (h, hx, hy) = base(&mut w, 30);
+    soak(&mut w, hx - 30, hy - 30, hx + 30, hy + 30, 3000);
+    let b = place_building(&mut w, 0, B_BOREHOLE, hx + 3, hy + 4, 0).unwrap();
+    complete_building(&mut w, b);
+    w.buildings[b].kind = B_WELL;
+    crate::buildings::rebuild_power(&mut w);
+    let net = w.buildings[h].net as usize;
+    w.nets[net].eau = 0;
+    steps(&mut w, 40);
+    let p0 = w.players[0].produced[EAU as usize];
+    let t0 = w.tick;
+    for _ in 0..240 {
+        // une racine posée toutes les 5 ticks : le réseau est refait à chaque fois
+        w.power_dirty = true;
+        steps(&mut w, 5);
+    }
+    let got = (w.players[0].produced[EAU as usize] - p0) as i32 - gift(t0, w.tick);
+    assert!((29..=31).contains(&got), "une minute : 30 eau, pas 120 : {got}");
 }

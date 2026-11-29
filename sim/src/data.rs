@@ -277,9 +277,9 @@ pub struct BroodLevel {
     pub time: u16,
 }
 pub const BROOD_LEVELS: [BroodLevel; 3] = [
-    BroodLevel { litters: 2, cost: &[], tech: 0, time: 0 },
-    BroodLevel { litters: 3, cost: &[(SEVE, 200), (SELS, 80)], tech: 0, time: 30 },
-    BroodLevel { litters: 5, cost: &[(SEVE, 500), (SELS, 200)], tech: 0, time: 60 },
+    BroodLevel { litters: 3, cost: &[], tech: 0, time: 0 },
+    BroodLevel { litters: 4, cost: &[(SEVE, 200), (SELS, 80)], tech: 0, time: 30 },
+    BroodLevel { litters: 6, cost: &[(SEVE, 500), (SELS, 200)], tech: 0, time: 60 },
 ];
 
 /// Améliorations des assembleurs sur place : (type actuel, type visé, durée en secondes). Le coût et la
@@ -1197,7 +1197,7 @@ pub const BUILDINGS: [BuildingDef; 85] = [
     BuildingDef { key: "maw", name: "Panse", size: (2, 2), hp: 1200, cost: &[(SEVE, 90), (SELS, 20)], build: 12, class: BClass::Organ, vision: 12, race: RACE_SOUCHE, ..BD },
     BuildingDef { key: "sporangium", name: "Sporange", size: (2, 2), hp: 1600, cost: &[(SEVE, 220), (SELS, 110)], build: 18, tech: T_S_SPORANGIA, class: BClass::Turret, weapon: 82, vision: 20, race: RACE_SOUCHE, ..BD },
     BuildingDef { key: "spawnery", name: "Frayère", size: (3, 3), hp: 3500, cost: &[(SEVE, 220), (SELS, 90)], build: 22, tech: T_S_TIDES, class: BClass::Factory, factory: FactoryKind::Naval, water: true, vision: 14, race: RACE_SOUCHE, ..BD },
-    BuildingDef { key: "cocoon", name: "Cocon", size: (4, 4), hp: 9000, cost: &[(SEVE, 1680), (SELS, 770), (EAU, 560)], build: 120, tech: T_S_BEHEMOTH, class: BClass::Organ, vision: 12, race: RACE_SOUCHE, ..BD },
+    BuildingDef { key: "cocoon", name: "Cocon", size: (4, 4), hp: 9000, cost: &[(SEVE, 1680), (SELS, 770)], build: 120, tech: T_S_BEHEMOTH, class: BClass::Organ, vision: 12, race: RACE_SOUCHE, ..BD },
     // Transhumants : groupe électrogène posé par l'Arche à l'arrêt (amélioration « groupe électrogène »)
     BuildingDef { key: "ark_dock", name: "Groupe de l'Arche", hp: 800, power_prod: 500, cost: &[], build: 1, class: BClass::Power, supply: 8, connect: 20, race: RACE_TRANSH, ..BD },
     // Souche, eau (voir eau.rs) : forage creusé par un semeur, puits (sur un forage, ou au bord de l'eau)
@@ -1481,12 +1481,12 @@ pub const UNITS: [UnitDef; 116] = [
     UnitDef { key: "disruptor", name: "Disrupteur", hp: 450, speed: 32, radius: 120, weapons: &[61], cost: &[(IRON_PLATE, 8), (GEAR, 2), (CIRCUIT, 3)], build: 6, tech: 2, tier: 1, ..UD },
     // ----- Souche : organismes vivants, pondus par les graines-mères (voir ponte.rs) -----
     UnitDef { key: "queen", name: "Reine", hp: 10000, speed: 18, radius: 220, weapons: &[62], vision: 26, factory: FactoryKind::None, build_power: 15, tier: 0, commander: true, bio: true, race: RACE_SOUCHE, ..UD },
-    UnitDef { key: "sower", name: "Semeur", hp: 175, speed: 34, radius: 90, cost: &[(SEVE, 21), (SELS, 4), (EAU, 7)], build: 6, build_power: 10, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
-    UnitDef { key: "gnawer", name: "Rongeur", hp: 182, speed: 44, radius: 90, weapons: &[63], vision: 18, cost: &[(SEVE, 18), (SELS, 3), (EAU, 6)], build: 4, bio: true, race: RACE_SOUCHE, litter: 6, ..UD },
-    UnitDef { key: "spitter", name: "Cracheur", hp: 224, speed: 26, radius: 130, weapons: &[64], vision: 22, cost: &[(SEVE, 35), (SELS, 14), (EAU, 12)], build: 8, tech: T_S_SPITTERS, tier: 2, bio: true, race: RACE_SOUCHE, litter: 4, ..UD },
-    UnitDef { key: "shell", name: "Carapace", hp: 1540, speed: 26, radius: 200, weapons: &[65], cost: &[(SEVE, 84), (SELS, 28), (EAU, 28)], build: 14, tech: T_S_SHELLS, tier: 3, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
-    UnitDef { key: "vine", name: "Liane", hp: 315, speed: 30, radius: 120, weapons: &[66], cost: &[(SEVE, 42), (SELS, 11), (EAU, 14)], build: 8, tech: T_S_VINES, tier: 2, bio: true, race: RACE_SOUCHE, litter: 4, ..UD },
-    UnitDef { key: "membrane", name: "Planeur à membranes", layer: Layer::Air, hp: 280, speed: 110, radius: 160, weapons: &[68], vision: 26, cost: &[(SEVE, 49), (SELS, 18), (EAU, 16)], build: 10, tech: T_S_MEMBRANES, tier: 3, altitude: 1792, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
+    UnitDef { key: "sower", name: "Semeur", hp: 175, speed: 34, radius: 90, cost: &[(SEVE, 21), (SELS, 4)], build: 6, build_power: 10, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
+    UnitDef { key: "gnawer", name: "Rongeur", hp: 182, speed: 44, radius: 90, weapons: &[63], vision: 18, cost: &[(SEVE, 18), (SELS, 3)], build: 4, bio: true, race: RACE_SOUCHE, litter: 6, ..UD },
+    UnitDef { key: "spitter", name: "Cracheur", hp: 224, speed: 26, radius: 130, weapons: &[64], vision: 22, cost: &[(SEVE, 35), (SELS, 14)], build: 8, tech: T_S_SPITTERS, tier: 2, bio: true, race: RACE_SOUCHE, litter: 4, ..UD },
+    UnitDef { key: "shell", name: "Carapace", hp: 1540, speed: 26, radius: 200, weapons: &[65], cost: &[(SEVE, 84), (SELS, 28)], build: 14, tech: T_S_SHELLS, tier: 3, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
+    UnitDef { key: "vine", name: "Liane", hp: 315, speed: 30, radius: 120, weapons: &[66], cost: &[(SEVE, 42), (SELS, 11)], build: 8, tech: T_S_VINES, tier: 2, bio: true, race: RACE_SOUCHE, litter: 4, ..UD },
+    UnitDef { key: "membrane", name: "Planeur à membranes", layer: Layer::Air, hp: 280, speed: 110, radius: 160, weapons: &[68], vision: 26, cost: &[(SEVE, 49), (SELS, 18)], build: 10, tech: T_S_MEMBRANES, tier: 3, altitude: 1792, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
     // ----- Transhumants : l'Arche, les chenillards (modules repliés) et l'armée (voir transhumants.rs) -----
     UnitDef { key: "ark", name: "Arche", layer: Layer::Hover, hp: 16000, speed: 16, radius: 360, weapons: &[69, 6], vision: 30, factory: FactoryKind::Land, tech: T_T_RELIEF, cost: &[(STEEL, 300), (GEAR, 150), (CIRCUIT, 60), (ENGINE, 30)], build: 150, build_power: 20, drones: 0, supply: 30, hold: 100, tier: 0, commander: true, race: RACE_TRANSH, ..UD },
     UnitDef { key: "ch_drill", name: "Chariot foreuse", layer: Layer::Hover, hp: 1200, speed: 20, radius: 209, cost: &[(IRON_PLATE, 14), (COPPER_PLATE, 6), (GEAR, 6)], build: 10, race: RACE_TRANSH, deploys: B_T_DRILL, ..UD },
@@ -1512,16 +1512,16 @@ pub const UNITS: [UnitDef; 116] = [
     // navette entre elle et un module éloigné (voir transhumants::haul_step) -----
     UnitDef { key: "t_cart", name: "Chariot de convoi", layer: Layer::Hover, hp: 300, speed: 24, radius: 112, vision: 10, cost: &[(IRON_PLATE, 6), (GEAR, 2)], build: 0, factory: FactoryKind::None, hold: 20, tier: 0, race: RACE_TRANSH, ..UD },
     // ----- Souche, suite -----
-    UnitDef { key: "burster", name: "Vessie", hp: 98, speed: 46, radius: 110, weapons: &[W_BURST], vision: 16, cost: &[(SEVE, 21), (SELS, 6), (EAU, 7)], build: 4, tech: T_S_BURSTERS, tier: 2, bio: true, race: RACE_SOUCHE, litter: 5, ..UD },
-    UnitDef { key: "dart", name: "Dard", hp: 252, speed: 28, radius: 130, weapons: &[76], vision: 28, cost: &[(SEVE, 32), (SELS, 13), (EAU, 11)], build: 7, tech: T_S_DARTS, tier: 2, bio: true, race: RACE_SOUCHE, litter: 4, ..UD },
-    UnitDef { key: "burrower", name: "Fouisseur", hp: 364, speed: 38, radius: 130, weapons: &[77], vision: 16, cost: &[(SEVE, 39), (SELS, 10), (EAU, 13)], build: 7, tech: T_S_BURROWERS, tier: 2, bio: true, race: RACE_SOUCHE, litter: 4, ..UD },
-    UnitDef { key: "nurse", name: "Nourrice", hp: 490, speed: 30, radius: 160, vision: 20, cost: &[(SEVE, 46), (SELS, 17), (EAU, 15)], build: 9, tech: T_S_NURSES, tier: 3, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
-    UnitDef { key: "hornet", name: "Frelon", layer: Layer::Air, hp: 210, speed: 130, radius: 110, weapons: &[78], vision: 26, cost: &[(SEVE, 32), (SELS, 13), (EAU, 11)], build: 7, tech: T_S_HORNETS, tier: 4, altitude: 2048, bio: true, race: RACE_SOUCHE, litter: 4, ..UD },
+    UnitDef { key: "burster", name: "Vessie", hp: 98, speed: 46, radius: 110, weapons: &[W_BURST], vision: 16, cost: &[(SEVE, 21), (SELS, 6)], build: 4, tech: T_S_BURSTERS, tier: 2, bio: true, race: RACE_SOUCHE, litter: 5, ..UD },
+    UnitDef { key: "dart", name: "Dard", hp: 252, speed: 28, radius: 130, weapons: &[76], vision: 28, cost: &[(SEVE, 32), (SELS, 13)], build: 7, tech: T_S_DARTS, tier: 2, bio: true, race: RACE_SOUCHE, litter: 4, ..UD },
+    UnitDef { key: "burrower", name: "Fouisseur", hp: 364, speed: 38, radius: 130, weapons: &[77], vision: 16, cost: &[(SEVE, 39), (SELS, 10)], build: 7, tech: T_S_BURROWERS, tier: 2, bio: true, race: RACE_SOUCHE, litter: 4, ..UD },
+    UnitDef { key: "nurse", name: "Nourrice", hp: 490, speed: 30, radius: 160, vision: 20, cost: &[(SEVE, 46), (SELS, 17)], build: 9, tech: T_S_NURSES, tier: 3, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
+    UnitDef { key: "hornet", name: "Frelon", layer: Layer::Air, hp: 210, speed: 130, radius: 110, weapons: &[78], vision: 26, cost: &[(SEVE, 32), (SELS, 13)], build: 7, tech: T_S_HORNETS, tier: 4, altitude: 2048, bio: true, race: RACE_SOUCHE, litter: 4, ..UD },
     // la Frayère met bas des petits déjà formés, un par un (pas d'œufs sur l'eau)
-    UnitDef { key: "moray", name: "Murène", layer: Layer::Naval, hp: 1120, speed: 44, radius: 260, weapons: &[79], vision: 26, cost: &[(SEVE, 112), (SELS, 42), (EAU, 37)], build: 16, tech: T_S_TIDES, factory: FactoryKind::Naval, tier: 3, bio: true, race: RACE_SOUCHE, ..UD },
-    UnitDef { key: "leviathan", name: "Léviathan", layer: Layer::Hover, hp: 9800, speed: 26, radius: 480, weapons: &[80, 81], vision: 32, cost: &[(SEVE, 630), (SELS, 294), (EAU, 210)], build: 70, tech: T_S_LEVIATHAN, factory: FactoryKind::Naval, tier: 5, bio: true, race: RACE_SOUCHE, ..UD },
+    UnitDef { key: "moray", name: "Murène", layer: Layer::Naval, hp: 1120, speed: 44, radius: 260, weapons: &[79], vision: 26, cost: &[(SEVE, 112), (SELS, 42)], build: 16, tech: T_S_TIDES, factory: FactoryKind::Naval, tier: 3, bio: true, race: RACE_SOUCHE, ..UD },
+    UnitDef { key: "leviathan", name: "Léviathan", layer: Layer::Hover, hp: 9800, speed: 26, radius: 480, weapons: &[80, 81], vision: 32, cost: &[(SEVE, 630), (SELS, 294)], build: 70, tech: T_S_LEVIATHAN, factory: FactoryKind::Naval, tier: 5, bio: true, race: RACE_SOUCHE, ..UD },
     // il sort d'un Cocon, aucune graine-mère ne le pond (voir souche::tick_cocoon)
-    UnitDef { key: "behemoth", name: "Béhémoth", hp: 36400, speed: 20, radius: 720, weapons: &[83, 84], vision: 36, cost: &[(SEVE, 1680), (SELS, 770), (EAU, 560)], build: 120, tech: T_S_BEHEMOTH, factory: FactoryKind::None, tier: 6, bio: true, race: RACE_SOUCHE, ..UD },
+    UnitDef { key: "behemoth", name: "Béhémoth", hp: 36400, speed: 20, radius: 720, weapons: &[83, 84], vision: 36, cost: &[(SEVE, 1680), (SELS, 770)], build: 120, tech: T_S_BEHEMOTH, factory: FactoryKind::None, tier: 6, bio: true, race: RACE_SOUCHE, ..UD },
     // ----- Transhumants : tourelles de l'Arche. Elles roulent jusqu'à leur poste, s'y déploient, et rentrent à
     // bord ; le coût est celui de la reconstruction d'une tourelle détruite (voir ameliorations.rs) -----
     UnitDef { key: "turret_gun", name: "Tourelle mitrailleuse", layer: Layer::Hover, hp: 700, speed: 42, radius: 130, weapons: &[90], vision: 20, cost: &[(IRON_PLATE, 12), (GEAR, 4)], build: 0, factory: FactoryKind::None, tier: 0, race: RACE_TRANSH, ..UD },
@@ -1556,11 +1556,11 @@ pub const UNITS: [UnitDef; 116] = [
     // Le coût n'est jamais payé : c'est ce qu'il rend en butin et en épave -----
     UnitDef { key: "mecano", name: "Mécano", layer: Layer::Hover, hp: 900, speed: 34, radius: 120, vision: 18, cost: &[(IRON_PLATE, 8), (GEAR, 4), (COPPER_PLATE, 4)], build: 0, factory: FactoryKind::None, race: RACE_TRANSH, ..UD },
     // ----- Souche : organismes des paliers supérieurs (un rôle a une version par palier, comme chez les Industriels) -----
-    UnitDef { key: "great_spitter", name: "Grand cracheur", hp: 700, speed: 22, radius: 170, weapons: &[W_GREAT_SPIT], vision: 26, cost: &[(SEVE, 98), (SELS, 42), (EAU, 33)], build: 16, tech: T_S_GREAT_SPITTERS, tier: 4, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
-    UnitDef { key: "strangler", name: "Étrangleur", hp: 900, speed: 28, radius: 160, weapons: &[W_STRANGLE], vision: 20, cost: &[(SEVE, 84), (SELS, 28), (EAU, 28)], build: 12, tech: T_S_STRANGLERS, tier: 4, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
-    UnitDef { key: "crusher", name: "Broyeur", hp: 4200, speed: 24, radius: 280, weapons: &[W_CRUSH], vision: 20, cost: &[(SEVE, 252), (SELS, 105), (EAU, 84)], build: 30, tech: T_S_CRUSHERS, tier: 5, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
-    UnitDef { key: "ray", name: "Raie", layer: Layer::Air, hp: 1400, speed: 90, radius: 260, weapons: &[W_RAY], vision: 28, cost: &[(SEVE, 140), (SELS, 56), (EAU, 47)], build: 20, tech: T_S_RAYS, tier: 5, altitude: 2304, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
-    UnitDef { key: "matron", name: "Matrone", hp: 2400, speed: 26, radius: 240, weapons: &[W_MATRON], vision: 24, cost: &[(SEVE, 168), (SELS, 63), (EAU, 56)], build: 22, tech: T_S_MATRONS, tier: 5, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
+    UnitDef { key: "great_spitter", name: "Grand cracheur", hp: 700, speed: 22, radius: 170, weapons: &[W_GREAT_SPIT], vision: 26, cost: &[(SEVE, 98), (SELS, 42)], build: 16, tech: T_S_GREAT_SPITTERS, tier: 4, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
+    UnitDef { key: "strangler", name: "Étrangleur", hp: 900, speed: 28, radius: 160, weapons: &[W_STRANGLE], vision: 20, cost: &[(SEVE, 84), (SELS, 28)], build: 12, tech: T_S_STRANGLERS, tier: 4, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
+    UnitDef { key: "crusher", name: "Broyeur", hp: 4200, speed: 24, radius: 280, weapons: &[W_CRUSH], vision: 20, cost: &[(SEVE, 252), (SELS, 105)], build: 30, tech: T_S_CRUSHERS, tier: 5, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
+    UnitDef { key: "ray", name: "Raie", layer: Layer::Air, hp: 1400, speed: 90, radius: 260, weapons: &[W_RAY], vision: 28, cost: &[(SEVE, 140), (SELS, 56)], build: 20, tech: T_S_RAYS, tier: 5, altitude: 2304, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
+    UnitDef { key: "matron", name: "Matrone", hp: 2400, speed: 26, radius: 240, weapons: &[W_MATRON], vision: 24, cost: &[(SEVE, 168), (SELS, 63)], build: 22, tech: T_S_MATRONS, tier: 5, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
     // ----- Transhumants : bipèdes d'assaut, produits par l'atelier (voir troupeau.rs). Le Gardian a un quatrième
     // emplacement d'amélioration, ses épaules (ameliorations::HERDER_SLOTS) -----
     UnitDef { key: "drover", name: "Bouvier", layer: Layer::Hover, hp: 7000, speed: 30, radius: 300, weapons: &[W_DROVER], vision: 28, cost: &[(STEEL, 60), (GEAR, 32), (CIRCUIT, 20), (ENGINE, 12)], build: 54, tech: T_T_DROVER, tier: 3, race: RACE_TRANSH, ..UD },
@@ -1703,7 +1703,7 @@ pub fn data_json() -> String {
         // Souche : forme supérieure (métamorphose), son prix et sa durée (ticks)
         let morph = crate::metamorphose::target_of(i as u16);
         s.push_str(&format!(
-            "{{\"key\":{},\"name\":{},\"layer\":{},\"hp\":{},\"speed\":{},\"radius\":{},\"weapons\":[{}],\"vision\":{},\"radar\":{},\"cost\":{},\"build\":{},\"tech\":{},\"factory\":{},\"buildPower\":{},\"carry\":{},\"drones\":{},\"supply\":{},\"hold\":{},\"shieldR\":{},\"tier\":{},\"altitude\":{},\"race\":{},\"commander\":{},\"bio\":{},\"deploys\":{},\"litter\":{},\"egg\":{},\"turret\":{},\"car\":{},\"chrysalis\":{},\"evolves\":{},\"morphCost\":{},\"morphTime\":{},\"flevel\":{},\"rail\":{}}}",
+            "{{\"key\":{},\"name\":{},\"layer\":{},\"hp\":{},\"speed\":{},\"radius\":{},\"weapons\":[{}],\"vision\":{},\"radar\":{},\"cost\":{},\"build\":{},\"tech\":{},\"factory\":{},\"buildPower\":{},\"carry\":{},\"drones\":{},\"supply\":{},\"hold\":{},\"shieldR\":{},\"tier\":{},\"altitude\":{},\"race\":{},\"commander\":{},\"bio\":{},\"deploys\":{},\"litter\":{},\"egg\":{},\"turret\":{},\"car\":{},\"chrysalis\":{},\"evolves\":{},\"morphCost\":{},\"morphTime\":{},\"flevel\":{},\"rail\":{},\"thirst\":{}}}",
             js(u.key), js(u.name), u.layer as u8, u.hp, u.speed, u.radius, ws.join(","), u.vision, u.radar, cost_js(u.cost), u.build, u.tech,
             u.factory as u8, u.build_power, u.carry, u.drones, u.supply, u.hold, u.shield_r, u.tier, u.altitude, u.race, u.commander, u.bio, if u.deploys == NO_KIND { -1 } else { u.deploys as i32 }, u.litter, matches!(i as u16, U_EGG_S | U_EGG_M | U_EGG_L), crate::ameliorations::is_turret(i as u16), crate::convoi::is_car(i as u16),
             crate::metamorphose::is_chrysalis(i as u16),
@@ -1711,7 +1711,8 @@ pub fn data_json() -> String {
             cost_js(&morph.map_or(Vec::new(), |t| crate::metamorphose::cost(i as u16, t))),
             morph.map_or(0, crate::metamorphose::duration),
             factory_level_needed(i as u16),
-            crate::trains::is_rail_car(i as u16)
+            crate::trains::is_rail_car(i as u16),
+            crate::eau::thirst_of(i as u16)
         ));
     }
     let carriers: Vec<String> = CARRIERS.iter().map(|c| format!("{{\"capacity\":{},\"speed\":{},\"buffer\":{},\"cost\":{}}}", c.capacity, c.speed, c.buffer, cost_js(c.cost))).collect();

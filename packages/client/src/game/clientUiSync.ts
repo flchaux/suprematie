@@ -97,6 +97,9 @@ export function updateUi(c: GameClient): void {
     ui.seve = me.seve;
     ui.sels = me.sels;
     ui.store = me.store;
+    ui.eauNeed = me.eauNeed ?? 0;
+    ui.eauSupply = me.eauSupply ?? 0;
+    ui.eauDry = me.eauDry ?? 0;
   }
   // la faune (joueur caché, le dernier) n'apparaît pas parmi les joueurs
   ui.players = realPlayers(f.players).map((p, i) => ({ name: ui.names[i] ?? `Joueur ${i + 1}`, alive: p.alive, team: p.team, units: p.unitCount, kills: p.kills, losses: p.losses, bot: p.bot, power: p.powerProd }));

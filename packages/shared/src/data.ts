@@ -46,6 +46,8 @@ export interface UnitDef {
   flevel?: number;
   /** voiture d'un train blindé des Industriels : menée par son train sur les rails, elle ne reçoit pas d'ordres (sim/src/trains.rs) */
   rail: boolean;
+  /** organisme de la Souche : eau qu'il boit (centièmes par minute ; 0 : il ne boit pas, voir sim/src/eau.rs) */
+  thirst?: number;
 }
 /** Amélioration des Transhumants (voir sim/src/ameliorations.rs) : `host` : unité qui la porte (pour un module, son
  * chenillard) ; `slot` : emplacement ; `rank`, `base` : palier et palier précédent exigé (0 : aucun) ; le coût compte

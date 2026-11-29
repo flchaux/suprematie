@@ -647,6 +647,40 @@ pub fn showcase_demo() -> World {
 /// autres de part et d'autre, qui pondent en boucle (rongeurs et planeurs à membranes, cracheurs, carapaces) grâce à
 /// une réserve sans fond ; des chars adverses viennent tirer sur la première portée. Le client y joue le joueur 0 en
 /// local : on peut cliquer sur une graine-mère, un œuf, et changer les files.
+/// Démo de l'entretien en eau de la Souche (`?demo=soif`, joueur 0) : une graine-mère sans puits, une armée qui boit
+/// plus que sa source, réseau à sec depuis plus que le délai de grâce : les organismes se dessèchent (fiche, barre du
+/// réseau, journal).
+pub fn soif_demo() -> World {
+    let mut w = World::new(&[19, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 1, RACE_SOUCHE as i32, RACE_INDUS as i32]);
+    let (sx, sy) = w.map.starts[0];
+    flat(&mut w, sx - 40, sy - 40, sx + 40, sy + 40);
+    w.place_start_buildings();
+    w.players[0].set_tech(T_S_SPITTERS);
+    w.players[0].set_tech(T_S_SHELLS);
+    let heart = (0..w.buildings.len()).find(|&b| w.buildings[b].alive && w.buildings[b].owner == 0 && w.buildings[b].kind == B_SEED_HEART);
+    let Some(heart) = heart else { return w };
+    for _ in 0..10 {
+        w.step(&[]);
+    }
+    let (cx, cy) = w.buildings[heart].center();
+    // une armée devant la graine-mère, blessée aux deux tiers
+    let mut k = 0;
+    for (kind, n) in [(U_SHELL, 8), (U_SPITTER, 8), (U_GNAWER, 12)] {
+        for _ in 0..n {
+            let id = w.spawn_unit(kind, 0, cx + (k % 7 - 3) * 2 * TILE, cy - (4 + k / 7 * 2) * TILE);
+            if let Some(s) = w.unit(id) {
+                w.units.hp[s] = w.max_hp(s) * 2 / 3;
+            }
+            k += 1;
+        }
+    }
+    // réseau à sec depuis un moment : le dessèchement commence au premier passage
+    let net = w.buildings[heart].net as usize;
+    w.nets[net].eau = 0;
+    w.players[0].thirst.dry = crate::eau::GRACE;
+    w
+}
+
 pub fn ponte_demo() -> World {
     let mut w = World::new(&[19, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 1, RACE_SOUCHE as i32, RACE_INDUS as i32]);
     let (sx, sy) = w.map.starts[0];

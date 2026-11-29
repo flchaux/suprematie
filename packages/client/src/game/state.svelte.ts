@@ -69,6 +69,10 @@ export const ui = $state({
   seve: 0,
   sels: 0,
   store: 0,
+  /** Souche : entretien en eau, besoin et apport (centièmes d'eau par minute), secondes de manque */
+  eauNeed: 0,
+  eauSupply: 0,
+  eauDry: 0,
   players: [] as { name: string; alive: boolean; team: number; units: number; kills: number; losses: number; bot: boolean; power: number }[],
   // sélection
   selUnits: [] as SelUnitGroup[],
@@ -84,7 +88,7 @@ export const ui = $state({
   /** construction prévue sélectionnée (fantôme : ordre non commencé ou bâtiment à reconstruire) */
   selPlan: null as null | { kind: number; x: number; y: number; dir: number },
   /** points de vie de l'unité sélectionnée (sélection d'une seule unité étrangère) */
-  unitInfo: null as null | { hp: number; maxHp: number; lvl: number; cloaked?: boolean; radarStealth?: boolean; harvest?: HarvestInfo | null; pickup?: PickupInfo | null; deliver?: DeliverInfo | null; /** chenillard : 1 déploiement, 2 repli ; ticks restants */ pack?: number; packLeft?: number; /** Reine de la Souche : sur son terreau, enracinée */ soil?: boolean; deployed?: boolean; /** apprivoisement d'un nid (‰ ; -1 : aucun) */ tame?: number; /** œuf de la Souche : espèce portée, ticks avant l'éclosion, durée de l'incubation */ egg?: { kind: number; left: number; total: number; /** [objet, puisé, prix] */ paid?: [number, number, number][]; wait?: boolean } | null; shield?: number; /** Transhumants : améliorations */ mods?: ModInfo | null; /** chenillard : rang dans le convoi de l'Arche (1 : le premier), -1 en route pour s'y atteler, 0 : non attelé */ tow?: number; owner?: number; /** Souche, métamorphose : chrysalide (from, to, ticks restants, durée, [objet, puisé, prix], endormie, en attente) ou organisme qui a une forme supérieure (to, prix, durée, why : -1 possible ici, 1 hors du terreau, 2 recherche manquante) */ morph?: { from?: number; to: number; left: number; total: number; paid?: [number, number, number][]; sleep?: boolean; wait?: boolean; cost: [number, number][]; why?: number } | null },
+  unitInfo: null as null | { hp: number; maxHp: number; lvl: number; cloaked?: boolean; radarStealth?: boolean; harvest?: HarvestInfo | null; pickup?: PickupInfo | null; deliver?: DeliverInfo | null; /** chenillard : 1 déploiement, 2 repli ; ticks restants */ pack?: number; packLeft?: number; /** Reine de la Souche : sur son terreau, enracinée */ soil?: boolean; deployed?: boolean; /** apprivoisement d'un nid (‰ ; -1 : aucun) */ tame?: number; /** œuf de la Souche : espèce portée, ticks avant l'éclosion, durée de l'incubation */ egg?: { kind: number; left: number; total: number; /** [objet, puisé, prix] */ paid?: [number, number, number][]; wait?: boolean } | null; shield?: number; /** Transhumants : améliorations */ mods?: ModInfo | null; /** chenillard : rang dans le convoi de l'Arche (1 : le premier), -1 en route pour s'y atteler, 0 : non attelé */ tow?: number; owner?: number; /** Souche, métamorphose : chrysalide (from, to, ticks restants, durée, [objet, puisé, prix], endormie, en attente) ou organisme qui a une forme supérieure (to, prix, durée, why : -1 possible ici, 1 hors du terreau, 2 recherche manquante) */ morph?: { from?: number; to: number; left: number; total: number; paid?: [number, number, number][]; sleep?: boolean; wait?: boolean; cost: [number, number][]; why?: number } | null; /** Souche : entretien en eau d'un organisme (centièmes par minute), secondes de manque de son joueur, dessèchement, délai de grâce (s), plancher (%) */ thirst?: { need: number; dry: number; drying: boolean; grace: number; floor: number } | null },
   buildingInfo: null as null | Record<string, unknown>,
   /** Transhumants : améliorations du premier des porteurs sélectionnés (plusieurs unités ou modules du même type) */
   groupMods: null as null | { info: ModInfo; refs: number[] },

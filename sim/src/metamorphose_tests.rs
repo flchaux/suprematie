@@ -94,9 +94,9 @@ fn the_ladder_climbs_to_existing_higher_forms() {
         assert!(b.tier > a.tier, "{} ({}) -> {} ({})", a.key, a.tier, b.key, b.tier);
         assert!(!mm::is_chrysalis(to) && !crate::ponte::is_egg(to) && !b.commander);
         assert!(a.layer != Layer::Naval, "{} ne quitte pas l'eau", a.key);
-        // durée : longue (3 à 5 minutes)
+        // durée : longue (2 à 4 minutes)
         let t = mm::duration(to);
-        assert!((3600..=6000).contains(&t), "{} : {t}", b.key);
+        assert!((2400..=4800).contains(&t), "{} : {t}", b.key);
         // le prix : au moins la moitié de celui de la forme supérieure, jamais rien
         for (&(it, n), &(it2, full)) in mm::cost(from, to).iter().zip(b.cost) {
             assert_eq!(it, it2);
@@ -109,12 +109,12 @@ fn the_ladder_climbs_to_existing_higher_forms() {
     assert_eq!(mm::target_of(U_GNAWER), Some(U_SHELL));
     assert_eq!(mm::chrysalis_of(U_SHELL), U_CHRYSALIS);
     assert_eq!(mm::chrysalis_of(U_BEHEMOTH), U_CHRYSALIS_L);
-    assert_eq!(mm::duration(U_SHELL), 3600);
-    assert_eq!(mm::duration(U_BEHEMOTH), 6000);
-    // rongeur -> carapace : 84 - 18 = 66 sève, 28 - 3 = 25 sels, 28 - 6 = 22 eau
-    assert_eq!(mm::cost(U_GNAWER, U_SHELL), vec![(SEVE, 66), (SELS, 25), (EAU, 22)]);
+    assert_eq!(mm::duration(U_SHELL), 2700);
+    assert_eq!(mm::duration(U_BEHEMOTH), 4500);
+    // rongeur -> carapace : 84 - 18 = 66 sève, 28 - 3 = 25 sels (pas d'eau : les organismes la boivent une fois nés)
+    assert_eq!(mm::cost(U_GNAWER, U_SHELL), vec![(SEVE, 66), (SELS, 25)]);
     // dard -> frelon : même prix, donc la moitié de celui du frelon
-    assert_eq!(mm::cost(U_DART, U_HORNET), vec![(SEVE, 16), (SELS, 7), (EAU, 6)]);
+    assert_eq!(mm::cost(U_DART, U_HORNET), vec![(SEVE, 16), (SELS, 7)]);
 }
 
 /// Hors du terreau de son joueur, l'ordre est refusé (événement avec la raison) ; sur le terreau, l'organisme
@@ -195,7 +195,7 @@ fn a_chrysalis_pays_its_price_and_hatches_with_its_rank() {
     assert_eq!((w.units.cold[s].xp, w.units.cold[s].lvl), (1234, 2), "vétérance gardée");
     assert!(w.units.hp[s] > 0 && w.units.hp[s] <= w.max_hp(s));
     let after = used(&w);
-    assert_eq!([after[0] - before[0], after[1] - before[1], after[2] - before[2]], [66, 25, 22], "prix payé");
+    assert_eq!([after[0] - before[0], after[1] - before[1], after[2] - before[2]], [66, 25, 0], "prix payé (sans eau)");
 }
 
 /// Sans sève dans le réseau, la chrysalide attend ; elle reprend quand la sève revient.

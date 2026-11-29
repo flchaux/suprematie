@@ -160,6 +160,9 @@ export class GameClient {
   lastBaseHit = -1e9;
   lastCmdHit = -1e9;
   lastPowerAlert = -1e9;
+  /** Souche : dernières annonces de l'eau insuffisante et du dessèchement (performance.now()) */
+  lastWaterAlert = -1e9;
+  lastDryAlert = -1e9;
   powerWasLow = false;
   lastPowerShow = 0;
   lastPlannedQuery = 0;

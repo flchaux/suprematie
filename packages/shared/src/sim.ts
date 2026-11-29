@@ -41,6 +41,7 @@ export interface SimExports {
   formation_demo(): number;
   anciens_demo(): number;
   ponte_demo(): number;
+  soif_demo(): number;
   essaim_demo(): number;
   taming_demo(): number;
   lifts_demo(): number;
@@ -250,6 +251,10 @@ export class Sim {
   }
   ponteDemo(): number {
     return this.ex.ponte_demo() >>> 0;
+  }
+  /** Démo de l'entretien en eau de la Souche : organismes qui se dessèchent (voir sim/src/stress.rs, soif_demo). */
+  soifDemo(): number {
+    return this.ex.soif_demo() >>> 0;
   }
   /** Démo de l'apprivoisement d'un nid par la Reine (voir sim/src/stress.rs, taming_demo). */
   tamingDemo(): number {

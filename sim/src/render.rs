@@ -6,8 +6,9 @@ use crate::fixed::TILE;
 use crate::world::*;
 
 pub const HEADER: usize = 17;
-/// ... + plafond total des dépôts, fragments, EPPZ, race, recherches 64 à 127, réserves de la Souche
-pub const PLAYER_WORDS: usize = 13 + 4 * NUM_ITEMS + 10;
+/// ... + plafond total des dépôts, fragments, EPPZ, race, recherches 64 à 127, réserves de la Souche, entretien en eau
+/// (besoin, apport, secondes de manque)
+pub const PLAYER_WORDS: usize = 13 + 4 * NUM_ITEMS + 13;
 pub const CARRIER_WORDS: usize = 5;
 /// Transhumants : améliorations d'une unité ou d'un module.
 pub const MOD_WORDS: usize = 3;
@@ -100,6 +101,8 @@ fn player_block(w: &World, out: &mut Vec<i32>) {
         // (eau des réseaux de la Souche après le plafond, pour garder les places des mots plus anciens)
         let (sv, sl, st, eau) = if p.race == crate::data::RACE_SOUCHE { crate::souche::totals(w, i as u8) } else { (0, 0, 0, 0) };
         out.extend_from_slice(&[sv, sl, st, eau]);
+        // Souche : entretien en eau (besoin et apport en centièmes d'eau par minute, secondes de manque)
+        out.extend_from_slice(&[p.thirst.need as i32, p.thirst.supply as i32, p.thirst.dry as i32]);
     }
 }
 
@@ -752,7 +755,7 @@ pub fn info_unit(w: &World, id: u32) -> String {
     let reach = if d.drones > 0 { js_list(crate::drones::in_reach(w, w.units.owner[s], w.units.x[s], w.units.y[s], d.supply * TILE, Some(crate::drones::Store::U(s))).iter()) } else { "[]".into() };
     let drones = w.carriers.iter().filter(|k| k.alive && k.kind == crate::drones::DRONE && k.a == id && k.relay == 0).count();
     format!(
-        "{{\"kind\":{},\"owner\":{},\"hp\":{},\"shield\":{},\"orders\":{},\"cargo\":{},\"deployed\":{},\"ready\":{},\"children\":{},\"xp\":{},\"lvl\":{},\"maxHp\":{},\"cloaked\":{},\"radarStealth\":{},\"harvest\":{},\"hold\":{},\"reach\":{},\"drones\":{},\"loading\":{},\"pack\":{},\"packLeft\":{},\"pickup\":{},\"deliver\":{},\"mods\":{},\"egg\":{},\"soil\":{},\"tame\":{},\"tow\":{},\"morph\":{}}}",
+        "{{\"kind\":{},\"owner\":{},\"hp\":{},\"shield\":{},\"orders\":{},\"cargo\":{},\"deployed\":{},\"ready\":{},\"children\":{},\"xp\":{},\"lvl\":{},\"maxHp\":{},\"cloaked\":{},\"radarStealth\":{},\"harvest\":{},\"hold\":{},\"reach\":{},\"drones\":{},\"loading\":{},\"pack\":{},\"packLeft\":{},\"pickup\":{},\"deliver\":{},\"mods\":{},\"egg\":{},\"soil\":{},\"tame\":{},\"tow\":{},\"morph\":{},\"thirst\":{}}}",
         w.units.kind[s],
         w.units.owner[s],
         w.units.hp[s],
@@ -786,7 +789,9 @@ pub fn info_unit(w: &World, id: u32) -> String {
         // chenillard des Transhumants : rang dans le convoi de son Arche (1 : le premier), -1 en route pour s'y atteler, 0 : rien
         tow_rank(w, s),
         // Souche : chrysalide en train de mûrir, ou forme supérieure possible (metamorphose::info)
-        crate::metamorphose::info(w, s)
+        crate::metamorphose::info(w, s),
+        // Souche : entretien en eau d'un organisme, ou null
+        crate::eau::unit_info(w, s)
     )
 }
 

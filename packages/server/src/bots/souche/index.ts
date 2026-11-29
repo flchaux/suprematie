@@ -24,6 +24,7 @@ import { harass } from "./harass.ts";
 import { armyPersona, souchePersona } from "./personas.ts";
 import { heartCenter } from "./growth.ts";
 import { newSouche, type SoucheState } from "./state.ts";
+import { leafWater } from "./water.ts";
 
 export type { SoucheState } from "./state.ts";
 export { souchePersona } from "./personas.ts";
@@ -38,6 +39,7 @@ export function soucheThink(ai: SkirmishAI, out: Cmd[]): void {
   // l'armée et la stratégie lisent la personnalité commune : réglages d'attaque de la Souche
   ai.persona = armyPersona(ai.persona.name);
   const S = ai.souche;
+  S.leafWater ??= [];
   const T = terrain(ai);
   for (const [k, t] of S.reserved) if (t <= ai.tick || seen(ai, k)) S.reserved.delete(k);
   if (ai.thinkN % 30 === 1) for (const [k, t] of S.bad) if (t <= ai.tick) S.bad.delete(k);
@@ -59,6 +61,7 @@ export function soucheThink(ai: SkirmishAI, out: Cmd[]): void {
   if (ai.thinkN % 4 === 1) soucheResearch(ai, S, T, out);
   if (ai.thinkN % 20 === 13) broodUpgrades(ai, S, T, out);
   if (ai.thinkN % 6 === 3) morphThink(ai, S, T, out);
+  if (ai.thinkN % 30 === 7) leafWater(ai, S, T, out);
   lap("ponte/recherche");
   if (ai.level !== "normal" || ai.thinkN % 2 === 0) {
     harass(ai, S);
@@ -66,7 +69,7 @@ export function soucheThink(ai: SkirmishAI, out: Cmd[]): void {
   }
   lap("armée");
   if (ai.debug && ai.thinkN % 120 === 1) {
-    ai.log("Souche", "sève", ai.me.seve, "/", ai.me.store, "sels", ai.me.sels, "eau", ai.me.eau, "ADN", ai.stock(ai.ids.item.adn), "revenu", S.income.toFixed(1), "recherche", ai.me.research, JSON.stringify(S.stats), "poteaux", T.poles.length, "tâches", [...S.jobs.values()].map((j) => j.name).join(","));
+    ai.log("Souche", "sève", ai.me.seve, "/", ai.me.store, "sels", ai.me.sels, "eau", ai.me.eau, "besoin", ai.me.eauNeed, "apport", ai.me.eauSupply, "ADN", ai.stock(ai.ids.item.adn), "revenu", S.income.toFixed(1), "recherche", ai.me.research, JSON.stringify(S.stats), "poteaux", T.poles.length, "tâches", [...S.jobs.values()].map((j) => j.name).join(","));
   }
 }
 

@@ -35,11 +35,13 @@ describe("données", () => {
     expect(chrys.map((u) => u.key)).toEqual(["chrysalis", "chrysalis_l"]);
     for (const u of chrys) expect([u.factory, u.litter, u.speed, u.weapons.length, u.cost.length]).toEqual([0, 0, 0, 0, 0]);
     expect(data.units.filter((u) => (u.evolves ?? -1) >= 0).map((u) => [u.key, data.units[u.evolves!].key, u.morphTime])).toEqual([
-      ["gnawer", "shell", 3600], ["spitter", "membrane", 3600], ["shell", "behemoth", 6000], ["vine", "nurse", 3600],
-      ["burster", "membrane", 3600], ["dart", "hornet", 4400], ["burrower", "shell", 3600], ["nurse", "matron", 5200], ["leviathan", "behemoth", 6000],
-      ["great_spitter", "ray", 5200], ["strangler", "matron", 5200], ["crusher", "behemoth", 6000],
+      ["gnawer", "shell", 2700], ["spitter", "membrane", 2700], ["shell", "behemoth", 4500], ["vine", "nurse", 2700],
+      ["burster", "membrane", 2700], ["dart", "hornet", 3300], ["burrower", "shell", 2700], ["nurse", "matron", 3900], ["leviathan", "behemoth", 4500],
+      ["great_spitter", "ray", 3900], ["strangler", "matron", 3900], ["crusher", "behemoth", 4500],
     ]);
-    expect(data.units.find((u) => u.key === "gnawer")?.morphCost).toEqual([[27, 66], [28, 25], [31, 22]]);
+    expect(data.units.find((u) => u.key === "gnawer")?.morphCost).toEqual([[27, 66], [28, 25]]);
+    // entretien en eau (centièmes par minute) : selon la taille ; la Reine, les semeurs, les œufs ne boivent pas
+    expect(["gnawer", "shell", "behemoth", "queen", "sower", "egg_s", "light_tank"].map((k) => data.units.find((u) => u.key === k)?.thirst)).toEqual([400, 1975, 25600, 0, 0, 0, 0]);
     expect(data.units.filter((u) => u.litter > 0).map((u) => [u.key, u.litter])).toEqual([["sower", 3], ["gnawer", 6], ["spitter", 4], ["shell", 3], ["vine", 4], ["membrane", 3], ["burster", 5], ["dart", 4], ["burrower", 4], ["nurse", 3], ["hornet", 4], ["great_spitter", 3], ["strangler", 3], ["crusher", 3], ["ray", 3], ["matron", 3]]);
     expect(data.units.filter((u) => u.race === 2).length).toBe(26);
     // tourelles de l'Arche : aucune usine ne les produit, elles ne reçoivent pas d'ordres

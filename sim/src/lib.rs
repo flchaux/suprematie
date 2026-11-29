@@ -564,6 +564,15 @@ pub extern "C" fn ponte_demo() -> u32 {
     h
 }
 
+/// Démo de l'entretien en eau de la Souche : organismes qui se dessèchent (remplace le monde courant).
+#[no_mangle]
+pub extern "C" fn soif_demo() -> u32 {
+    let w = stress::soif_demo();
+    let h = w.hash();
+    WORLD.with(|x| *x.borrow_mut() = Some(w));
+    h
+}
+
 /// Démo de la Souche, suite : nouveaux organes et organismes (remplace le monde courant).
 #[no_mangle]
 pub extern "C" fn essaim_demo() -> u32 {

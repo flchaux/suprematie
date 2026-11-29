@@ -344,11 +344,11 @@ fn the_queen_mother_feeds_her_network_three_times_more() {
 fn deep_brood_and_quick_molt() {
     let mut w = game();
     let (h, ..) = base(&mut w, 0);
-    assert_eq!(ponte::max_litters(&w, &w.buildings[h]), 2);
+    assert_eq!(ponte::max_litters(&w, &w.buildings[h]), 3);
     w.players[0].set_tech(T_S_DEEP_BROOD);
-    assert_eq!(ponte::max_litters(&w, &w.buildings[h]), 4);
+    assert_eq!(ponte::max_litters(&w, &w.buildings[h]), 5);
     w.buildings[h].level = 2;
-    assert_eq!(ponte::max_litters(&w, &w.buildings[h]), 7);
+    assert_eq!(ponte::max_litters(&w, &w.buildings[h]), 8);
     assert_eq!(mm::duration_of(&w, 0, U_SHELL), mm::duration(U_SHELL));
     w.players[0].set_tech(T_S_QUICK_MOLT);
     assert_eq!(mm::duration_of(&w, 0, U_SHELL), mm::duration(U_SHELL) / 2);

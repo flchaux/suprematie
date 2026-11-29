@@ -40,7 +40,7 @@ export interface SoucheState {
   /** emplacements refusés ou cibles injoignables -> pas de nouvel essai avant ce tick */
   bad: Map<string, number>;
   spokes: Spoke[];
-  /** forages creusés : référence -> débit d'un puits (centièmes d'eau par seconde) lu à la fiche */
+  /** forages creusés : référence -> débit d'un puits (millièmes du débit maximal) lu à la fiche */
   boreholes: Map<number, number>;
   /** portées lancées récemment (espèce, tick) : comptées avec l'armée tant qu'elles couvent */
   litters: { kind: number; tick: number }[];
@@ -64,6 +64,10 @@ export interface SoucheState {
   seveTick: number;
   income: number;
   stats: { lines: number; roots: number; organs: number; litters: number; morphs: number; researched: number };
+  /** frondaisons réglées à 100 % d'eau (références) ; absent d'une sauvegarde plus ancienne */
+  leafWater: number[];
+  /** décisions de ponte refusées faute d'eau (statistique) */
+  waterBound?: number;
 }
 
 export function newSouche(): SoucheState {
@@ -88,5 +92,6 @@ export function newSouche(): SoucheState {
     seveTick: 0,
     income: 0,
     stats: { lines: 0, roots: 0, organs: 0, litters: 0, morphs: 0, researched: 0 },
+    leafWater: [],
   };
 }

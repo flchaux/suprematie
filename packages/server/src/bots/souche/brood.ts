@@ -6,6 +6,7 @@ import type { SkirmishAI } from "../ai.ts";
 import type { Terrain } from "./grid.ts";
 import { souchePersona } from "./personas.ts";
 import type { SoucheState } from "./state.ts";
+import { thirstOf, waterRoom } from "./water.ts";
 
 const MIN = 1200;
 
@@ -32,9 +33,8 @@ function canPay(ai: SkirmishAI, kind: number, floor: number): boolean {
   const it = ai.ids.item;
   const n = Math.max(1, d.litter);
   for (const [i, c] of d.cost) {
-    const have = i === it.seve ? ai.me.seve - floor : i === it.sels ? ai.me.sels : i === it.eau ? ai.me.eau : ai.stock(i);
-    // l'eau arrive au compte-gouttes : les œufs l'attendent, un quart suffit pour lancer la portée
-    if (have < c * n * (i === it.eau ? 0.25 : 0.5)) return false;
+    const have = i === it.seve ? ai.me.seve - floor : i === it.sels ? ai.me.sels : ai.stock(i);
+    if (have < c * n * 0.5) return false;
   }
   return true;
 }
@@ -44,7 +44,9 @@ export function broodThink(ai: SkirmishAI, S: SoucheState, T: Terrain, out: Cmd[
   const data = ai.ctx.data;
   const u = ai.ids.u;
   const min = ai.tick / MIN;
-  S.litters = S.litters.filter((l) => ai.tick - l.tick < 1200);
+  // une portée compte tant qu'elle couve (environ 30 s, plus 6 s par seconde de fabrication, voir sim/src/ponte.rs) :
+  // son eau est déjà promise
+  S.litters = S.litters.filter((l) => ai.tick - l.tick < 800 + 120 * data.units[l.kind].build);
   const counts = new Map<number, number>();
   for (const x of ai.ix.unitsBy[ai.ctx.slot]) counts.set(x.kind, (counts.get(x.kind) ?? 0) + 1);
   for (const l of S.litters) counts.set(l.kind, (counts.get(l.kind) ?? 0) + Math.max(1, data.units[l.kind].litter));
@@ -71,6 +73,8 @@ export function broodThink(ai: SkirmishAI, S: SoucheState, T: Terrain, out: Cmd[
     } else {
       // l'économie d'abord au tout début (frondaisons, racines salines), sauf menace
       const floor = pressure ? 0 : min < 2 ? 260 : P.armyFloor;
+      // l'eau entretient l'armée : pas de portée que les puits et les sources ne pourraient faire boire
+      const room = waterRoom(ai, S);
       let best = Infinity;
       for (const [key, wgt] of Object.entries(weights)) {
         const k = u[key];
@@ -78,6 +82,7 @@ export function broodThink(ai: SkirmishAI, S: SoucheState, T: Terrain, out: Cmd[
         const d = data.units[k];
         if (d.factory !== 1 || !ai.has(d.tech)) continue;
         if (!canPay(ai, k, floor)) continue;
+        if (thirstOf(ai, k) * Math.max(1, d.litter) > room) continue;
         // les paliers supérieurs passent devant quand ils sont là
         const score = ((counts.get(k) ?? 0) + 1 + ai.random() * 0.5) / (wgt * (1 + d.tier * 0.35));
         if (score < best) {
@@ -85,8 +90,7 @@ export function broodThink(ai: SkirmishAI, S: SoucheState, T: Terrain, out: Cmd[
           pick = k;
         }
       }
-      // pas d'armée sans eau : le prix en eau est puisé par les œufs
-      if (pick >= 0 && army > 6 && ai.me.eau < 20) pick = -1;
+      if (pick < 0 && room <= 0) S.waterBound = (S.waterBound ?? 0) + 1;
     }
     if (pick < 0) continue;
     out.push(factoryQueue(h.ref, pick, 1));

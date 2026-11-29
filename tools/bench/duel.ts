@@ -35,6 +35,12 @@ const root = new URL("../../", import.meta.url).pathname;
 // --wasm : une autre simulation compilée (comparer deux réglages en parallèle)
 const wasm = readFileSync(arg("wasm", root + "packages/client/public/sim.wasm"));
 
+/** Souche : entretien en eau (besoin et apport, eau par minute ; secondes de manque). */
+function water(p: { race: number; eauNeed: number; eauSupply: number; eauDry: number; eau: number }): string {
+  if (p.race !== 1) return "";
+  return ` ; eau ${p.eau}, besoin ${Math.round(p.eauNeed / 100)}/min, apport ${Math.round(p.eauSupply / 100)}/min${p.eauDry > 0 ? `, à sec depuis ${p.eauDry} s` : ""}`;
+}
+
 async function play(seed: number, races: number[]) {
   const params = [seed, size, 1, 2];
   for (let i = 0; i < 2; i++) params.push(i, 1, 100, 100);
@@ -76,7 +82,7 @@ async function play(seed: number, races: number[]) {
           by[u.owner].set(u.kind, (by[u.owner].get(u.kind) ?? 0) + 1);
         }
         // --detail : production cumulée, nombre de bâtiments, les cinq types les plus nombreux de chaque armée
-        if (detail) for (const i of [0, 1]) samples.push(`\n    J${i} production ${Array.from(view.players[i].produced).reduce((a, b) => a + b, 0)}, bâtiments ${view.buildings.filter((b) => b.owner === i).length} ; ${[...by[i]].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, c]) => `${data.units[k].key} ${c}`).join(", ")}`);
+        if (detail) for (const i of [0, 1]) samples.push(`\n    J${i} production ${Array.from(view.players[i].produced).reduce((a, b) => a + b, 0)}, bâtiments ${view.buildings.filter((b) => b.owner === i).length} ; ${[...by[i]].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, c]) => `${data.units[k].key} ${c}`).join(", ")}${water(view.players[i])}`);
         samples.push(`${tick / MIN}' ${n[0]}/${n[1]} u, ${Math.round(army[0] / 1000)}k/${Math.round(army[1] / 1000)}k PV`);
       }
     }

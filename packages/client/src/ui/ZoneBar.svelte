@@ -50,6 +50,11 @@
     return v.toFixed(1).replace(".", ",").replace(/,0$/, "");
   };
   const rounded = (c: number) => Math.abs(c) < 5;
+  /** Centièmes d'eau par minute → eau par seconde (deux décimales sous 1, une au-delà). */
+  const perSec = (c: number) => {
+    const v = c / 6000;
+    return (v < 1 ? v.toFixed(2) : v.toFixed(1)).replace(".", ",");
+  };
   // lignes des débits (production, consommation, solde) repliables ; le choix est gardé d'une partie à l'autre
   let open = $state(readOpen());
   function readOpen() {
@@ -138,6 +143,26 @@
       </button>
     {/if}
   {/if}
+  {#if souche}
+    {@const short = ui.eauNeed > ui.eauSupply}
+    {@const drying = ui.eauDry > 30}
+    <span class="tip thirst" class:short class:drying>
+      <span class="lab">Eau<span class="faint">/s</span></span>
+      <span class="num">besoin {perSec(ui.eauNeed)}</span>
+      <span class="num">apport {perSec(ui.eauSupply)}</span>
+      <span class="st">{drying ? "dessèchement" : ui.eauDry > 0 ? "à sec" : short ? "insuffisant" : ""}</span>
+      <span class="tt full">
+        <b>Entretien en eau</b> (tous vos réseaux)<br />
+        Chaque organisme boit selon sa taille (un rongeur 4 par minute, une carapace 20, un Béhémoth 256) ; ni la Reine, ni les semeurs, ni les œufs, ni les chrysalides.<br />
+        Besoin : <span class="num">{perSec(ui.eauNeed)}</span> eau par seconde<br />
+        Apport : <span class="num">{perSec(ui.eauSupply)}</span> eau par seconde (puits, et une petite source par graine-mère)<br />
+        {#if drying}<b class="bad">Vos organismes se dessèchent</b> : ils ne guérissent plus et perdent leurs points de vie, jusqu'à 30 %.
+        {:else if ui.eauDry > 0}<b class="bad">Réseaux à sec</b> depuis <span class="num">{ui.eauDry}</span> s : dessèchement au-delà de 30 s.
+        {:else if short}<b class="bad">Besoin au-dessus de l'apport</b> : la réserve d'eau baisse. Creusez des forages, construisez des puits, ou pondez moins.
+        {:else}L'apport couvre le besoin.{/if}
+      </span>
+    </span>
+  {/if}
 </div>
 
 <style>
@@ -170,5 +195,11 @@
   .more:hover { color: var(--text); background: rgba(255, 255, 255, 0.09); }
   .more .n { font-size: 10px; color: var(--accent); }
   .shut .more { flex-direction: row; gap: 3px; padding: 0 5px; }
+  .thirst { grid-row: 1 / -1; display: grid; grid-template-rows: subgrid; align-items: center; padding: 0 6px; border-left: 1px solid rgba(255, 255, 255, 0.1); white-space: nowrap; }
+  .off .thirst, .shut .thirst { grid-template-rows: none; grid-auto-flow: column; column-gap: 6px; }
+  .thirst .num { font-size: 11px; text-align: right; }
+  .thirst .st { font-size: 10.5px; font-weight: 600; color: var(--amber); }
+  .thirst.short .num:first-of-type, .thirst.drying .st { color: var(--bad, #ff5a4f); }
+  .thirst.drying { background: rgba(255, 90, 79, 0.12); border-radius: 4px; }
   .res .team { font-size: 10px; color: var(--accent); margin-left: 1px; opacity: 0.9; }
 </style>

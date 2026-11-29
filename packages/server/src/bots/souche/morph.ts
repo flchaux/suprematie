@@ -6,6 +6,7 @@ import type { SkirmishAI } from "../ai.ts";
 import type { Terrain } from "./grid.ts";
 import { souchePersona } from "./personas.ts";
 import type { SoucheState } from "./state.ts";
+import { thirstOf, waterRoom } from "./water.ts";
 
 const MIN = 1200;
 
@@ -29,9 +30,8 @@ export function morphThink(ai: SkirmishAI, S: SoucheState, T: Terrain, out: Cmd[
   const it = ai.ids.item;
   let seve = ai.me.seve - P.armyFloor;
   let sels = ai.me.sels - 20;
-  // l'eau manque presque toujours (les œufs la puisent) : la chrysalide attend la sienne, comme un œuf ; la
-  // métamorphose en demande moins qu'un organisme neuf
-  let eau = Math.max(ai.me.eau, 60);
+  // la forme supérieure boit plus : seulement ce que l'eau peut entretenir
+  let eau = waterRoom(ai, S);
   const pick: BotUnit[] = [];
   // les plus gros gains d'abord (palier de la forme supérieure), à égalité les plus anciens
   const cands = mine.filter((u) => forming.has(u.id) && (data.units[u.kind].evolves ?? -1) >= 0);
@@ -46,10 +46,11 @@ export function morphThink(ai: SkirmishAI, S: SoucheState, T: Terrain, out: Cmd[
     if (!T.soil[y * T.w + x]) continue;
     const cost = d.morphCost ?? [];
     const need = (i: number) => cost.find(([j]) => j === i)?.[1] ?? 0;
-    if (need(it.seve) > seve || need(it.sels) > sels || need(it.eau) > eau) continue;
+    const drink = thirstOf(ai, to) - thirstOf(ai, u.kind);
+    if (need(it.seve) > seve || need(it.sels) > sels || drink > eau) continue;
     seve -= need(it.seve);
     sels -= need(it.sels);
-    eau -= need(it.eau);
+    eau -= drink;
     pick.push(u);
   }
   if (!pick.length) return;

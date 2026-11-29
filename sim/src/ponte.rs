@@ -4,13 +4,13 @@
 //! de même mais ne se construit plus). Elle ne les fait pas naître un par un. Une entrée de file est une **portée**
 //! (`UnitDef::litter`, 3 à 6 selon l'espèce) : la couveuse la pond presque aussitôt (`data::LAY_TICKS`), sans
 //! rien payer, tous ses œufs d'un coup devant elle (`lay`), tant qu'elle n'en couve pas déjà autant que son niveau le
-//! permet (`data::BROOD_LEVELS` : 2, 3, puis 5). Une portée occupe sa place jusqu'à son dernier œuf (`litters`).
+//! permet (`data::BROOD_LEVELS` : 3, 4, puis 6). Une portée occupe sa place jusqu'à son dernier œuf (`litters`).
 //!
 //! Un œuf est une unité (`U_EGG_S`, `U_EGG_M`, `U_EGG_L` selon la taille de l'espèce) : immobile, sans
 //! arme, il ne reçoit pas d'ordre, et l'ennemi peut le détruire comme n'importe quelle unité. C'est lui qui
 //! paie : il puise le prix de son organisme dans le réseau de son terreau (à défaut, celui de sa couveuse), petit
 //! à petit, à mesure qu'il avance vers l'éclosion (`tick_egg`) ; sans sève ou sans sels, il attend. Durée :
-//! 40 s plus 16 s par seconde de fabrication (`incubation`), plus vite avec Fécondité ou une Reine enracinée (deux
+//! 30 s plus 6 s par seconde de fabrication (`incubation`), plus vite avec Fécondité ou une Reine enracinée (deux
 //! fois plus vite au plus, `EGG_SPEED_MAX`).
 //! À l'éclosion, l'œuf disparaît sans mort ni cadavre et l'organisme prend sa place (`hatch`), blessé dans la même
 //! proportion que l'œuf.
@@ -29,9 +29,9 @@ use crate::fixed::{dist2, TILE};
 use crate::map::P_LAND;
 use crate::world::*;
 
-/// Incubation de base d'un œuf, en ticks (40 s), et par seconde de fabrication de l'organisme (16 s).
-pub const INCUBATION: u32 = 800;
-pub const INCUBATION_PER_SEC: u32 = 320;
+/// Incubation de base d'un œuf, en ticks (30 s), et par seconde de fabrication de l'organisme (6 s).
+pub const INCUBATION: u32 = 600;
+pub const INCUBATION_PER_SEC: u32 = 120;
 /// Vitesse d'incubation (%) d'un œuf au plus : Fécondité, recherche Incubation, Reine enracinée et semeurs ensemble ne
 /// la font pas plus que doubler.
 pub const EGG_SPEED_MAX: u32 = 200;

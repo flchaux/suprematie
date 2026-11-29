@@ -32,7 +32,7 @@ export const ITEM_DESCS: Record<string, string> = {
   pack6: "Lot de recherche du dernier palier.",
   seve: "Nourriture de la Souche, gardée par chaque réseau.",
   sels: "Minéraux de la Souche, puisés par les racines salines.",
-  eau: "Eau de la Souche, gardée par chaque réseau : les puits la tirent des nappes et des étendues d'eau. Les œufs en puisent, les frondaisons en boivent.",
+  eau: "Eau de la Souche, gardée par chaque réseau : les puits la tirent des nappes et des étendues d'eau. Les organismes en boivent sans cesse, selon leur taille (entretien de l'armée) ; les frondaisons aussi, si on le leur demande. Chaque graine-mère poussée en donne un peu.",
   adn: "Paie les recherches. Vient de ce qui meurt sur le terreau, ou de la Matrice.",
   releves: "Paient recherches et améliorations. S'obtiennent en explorant et en détruisant.",
 };

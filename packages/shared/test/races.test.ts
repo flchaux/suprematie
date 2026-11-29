@@ -3,7 +3,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { Sim } from "../src/sim.ts";
-import { frameMods, parseFrame } from "../src/render.ts";
+import { frameMods, parseBotDump, parseFrame } from "../src/render.ts";
 import { arkTurrets, installMod, O, pack } from "../src/orders.ts";
 import { simParams, racesFromParams, resolveBotRaces, BOT_RACES, RACE_RANDOM, type LobbyState } from "../src/protocol.ts";
 import { RACE_INDUS, RACE_SOUCHE, RACE_TRANSH, type GameData } from "../src/data.ts";
@@ -61,6 +61,13 @@ describe("races", () => {
     expect(f.players[1].seve).toBeGreaterThanOrEqual(400);
     expect(f.players[1].sels).toBe(150);
     expect(f.players[0].seve).toBe(0);
+    // entretien en eau (après les réserves) : la source de la graine-mère de départ, 0,8 eau par seconde ; le semeur et
+    // la Reine ne boivent pas ; les autres races, rien
+    for (let t = 0; t < 40; t++) s.step([]);
+    const g = parseFrame(s.render(0, 0, 512, 512, 2, -1, false));
+    expect([g.players[1].eauNeed, g.players[1].eauSupply, g.players[1].eauDry]).toEqual([0, 4800, 0]);
+    expect([g.players[0].eauSupply, g.players[2].eauSupply]).toEqual([0, 0]);
+    expect(parseBotDump(s.botDump()).players[1].eauSupply).toBe(4800);
     // commandants : robot, Reine, Arche
     const kinds = f.players.map((p) => p.commander);
     expect(kinds.every((id) => id > 0)).toBe(true);

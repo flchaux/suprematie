@@ -9,6 +9,7 @@ import type { SkirmishAI } from "../ai.ts";
 import { count, isWater, lineCells, rootPath, ground, type Terrain } from "./grid.ts";
 import { souchePersona } from "./personas.ts";
 import type { Job, SoucheState } from "./state.ts";
+import { pendingThirst, thirstOf, waterRoom } from "./water.ts";
 
 const MIN = 1200;
 
@@ -323,7 +324,8 @@ export function soucheBuilders(ai: SkirmishAI, S: SoucheState, T: Terrain): SBui
     L.push({ name: "dôme", prio: 52, make: () => organTask(ai, "dôme", b.membrane_dome, placeNear(ai, S, T, keep, b.membrane_dome, hx + ex * 4, hy + ey * 4, 10, 6, 3)) });
   }
   // cocon : un Béhémoth (Métamorphose)
-  if (ai.has(ai.ids.t.s_behemoth) && n(b.cocoon) < P.cocoons && affordable(ai, b.cocoon, 0.7) && !pressure) {
+  // (un Béhémoth boit autant que des dizaines de rongeurs : seulement si l'eau peut l'entretenir)
+  if (ai.has(ai.ids.t.s_behemoth) && n(b.cocoon) < P.cocoons && affordable(ai, b.cocoon, 0.7) && !pressure && waterRoom(ai, S) > thirstOf(ai, ai.ids.u.behemoth)) {
     L.push({ name: "cocon", prio: 65, make: () => organTask(ai, "cocon", b.cocoon, placeNear(ai, S, T, keep, b.cocoon, hx - ex * 7, hy - ey * 7, 14, 6, 3)) });
   }
   // panse : des épaves sur notre terreau (combats devant la base)
@@ -421,12 +423,17 @@ function waterBuilders(ai: SkirmishAI, S: SoucheState, T: Terrain, keep: Uint8Ar
   const min = ai.tick / MIN;
   const [hx, hy] = heartCenter(ai, T);
   const wells = count(T, b.well);
-  // l'eau paie un tiers du prix des organismes : sans elle, pas d'armée
-  // sève en trop et pas d'eau : l'eau est ce qui limite l'armée, un puits de plus (six au plus)
-  const thirsty = ai.me.seve > ai.me.store * 0.6 && ai.me.eau < 60;
-  const want = Math.min(6, Math.min(maxWells, min < 0.4 ? 0 : min < 6 ? 1 : min < 12 ? 2 : 3) + (thirsty && min > 4 ? 1 + Math.floor(min / 8) : 0));
+  // l'eau entretient l'armée (chaque organisme boit selon sa taille) : c'est elle qui limite l'armée. Un puits de plus
+  // dès que le besoin (œufs qui couvent compris) approche l'apport, ou que la sève déborde (de quoi pondre plus) ;
+  // dix au plus, les nappes s'épuisent
+  const need = (ai.me.eauNeed ?? 0) + pendingThirst(ai, S);
+  const supply = ai.me.eauSupply ?? 0;
+  const short = need > supply * 0.8 || (ai.me.eauDry ?? 0) > 0;
+  const rich = ai.me.seve > ai.me.store * 0.6 && min > 4;
+  const base = Math.min(maxWells, min < 0.4 ? 0 : min < 6 ? 1 : min < 12 ? 2 : 3);
+  const want = Math.min(10, Math.max(base, short || rich ? wells + 1 : 0));
   if (wells >= want) return;
-  const low = ai.me.eau < 120;
+  const low = ai.me.eau < 120 || need > supply;
   const shore = nearestShore(ai, hx, hy, 40);
   if (shore) {
     const [sx, sy] = shore;
@@ -445,15 +452,16 @@ function waterBuilders(ai: SkirmishAI, S: SoucheState, T: Terrain, keep: Uint8Ar
   const holes = all.filter((h) => h.build >= BUILD_FULL && !h.upgrading);
   for (const h of holes) {
     if (S.boreholes.has(h.ref)) continue;
-    const info = ai.ctx.sim.infoBuilding(h.ref) as { souche?: { well?: { rate: number } } } | null;
-    const r = info?.souche?.well?.rate ?? 0;
+    const info = ai.ctx.sim.infoBuilding(h.ref) as { souche?: { well?: { rate: number; max: number } } } | null;
+    // débit en millièmes du débit maximal d'un puits
+    const r = Math.round(((info?.souche?.well?.rate ?? 0) * 1000) / Math.max(1, info?.souche?.well?.max ?? 1));
     S.boreholes.set(h.ref, r);
     ai.log("forage creusé", h.x, h.y, "débit", r);
   }
   const rate = (h: { ref: number }) => S.boreholes.get(h.ref) ?? 0;
   // un forage faible vaut mieux que rien quand on n'a encore aucun puits
   const tried = S.boreholes.size;
-  const minRate = wells === 0 && tried >= 4 ? 15 : 40;
+  const minRate = wells === 0 && tried >= 4 ? 60 : 160;
   const good = holes.filter((h) => rate(h) >= minRate).sort((p, q) => rate(q) - rate(p) || p.ref - q.ref);
   for (const h of good.slice(0, 2)) {
     const onSoil = T.soil[h.y * T.w + h.x] || T.soil[(h.y + 1) * T.w + h.x + 1];
@@ -469,7 +477,7 @@ function waterBuilders(ai: SkirmishAI, S: SoucheState, T: Terrain, keep: Uint8Ar
   // tire sur 14 cases), autour du cœur
   const digging = all.length - holes.length;
   const maxDig = min < 3 ? 2 : 3;
-  if (digging >= maxDig || tried > 16) return;
+  if (digging >= maxDig || tried > 28) return;
   // la nappe est un bruit lisse : on sonde autour du meilleur forage s'il en a un peu, sinon de plus en plus loin
   const probe = holes.filter((h) => rate(h) > 0 && rate(h) < minRate).sort((p, q) => rate(q) - rate(p) || p.ref - q.ref)[0];
   out.push({

@@ -64,8 +64,10 @@ pub struct Player {
     pub adapt: u8,
     /// Transhumants : gabarits d'équipement, par type d'unité croissant (voir gabarits.rs)
     pub kits: Vec<crate::gabarits::Kit>,
+    /// Souche : entretien en eau de ses organismes (besoin, apport, manque ; voir eau.rs)
+    pub thirst: crate::eau::Thirst,
 }
-crate::ser_struct!(Player { team, alive, is_bot, res_mult, build_mult, purse, researched, research, research_queue, tech_progress, commander, produced, consumed, unit_count, power_prod, power_use, kills, losses, old_stock_cap; since 2: shards, eppz; since 3: race, researched2; since 7: scars, adapt; since 11: kits });
+crate::ser_struct!(Player { team, alive, is_bot, res_mult, build_mult, purse, researched, research, research_queue, tech_progress, commander, produced, consumed, unit_count, power_prod, power_use, kills, losses, old_stock_cap; since 2: shards, eppz; since 3: race, researched2; since 7: scars, adapt; since 11: kits; since 17: thirst });
 
 impl Player {
     /// Lance la première recherche de la file dont les prérequis sont acquis (les entrées déjà
@@ -770,6 +772,7 @@ impl World {
                 scars: [0; crate::essaim::FAMILIES],
                 adapt: 0,
                 kits: Vec::new(),
+                thirst: Default::default(),
             });
         }
         // faune : un joueur caché de plus, après les vrais joueurs

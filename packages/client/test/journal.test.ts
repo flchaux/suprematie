@@ -129,6 +129,10 @@ describe("journal des événements : textes", () => {
     expect(t({ kind: "ping", tick: 0, who: 1 })).toBe("Alice signale un point");
     expect(t({ kind: "nuke", tick: 0, who: 1 })).toBe("Missile stratégique ennemi lancé !");
     expect(t({ kind: "shards", tick: 0, n: 2 })).toBe("Nid détruit : 2 fragments d'énergie");
+    // Souche : l'eau manque, puis les organismes se dessèchent (situés sur un puits ou une graine-mère)
+    expect(t({ kind: "water", tick: 0, x: 10, z: 12 })).toBe("Eau insuffisante : les organismes boivent plus que les puits n'apportent");
+    expect(t({ kind: "drying", tick: 0, x: 10, z: 12 })).toBe("Nos organismes se dessèchent : plus d'eau dans les réseaux");
+    expect([familyOf("water"), familyOf("drying")]).toEqual(["eco", "eco"]);
     void j;
   });
 });
