@@ -13,6 +13,8 @@ export interface Job {
   y: number;
   /** aide : bâtiment aidé */
   ref?: number;
+  /** emplacements de la tâche (« type:x:y ») : écartés un moment si elle reste bloquée */
+  keys?: string[];
 }
 
 /** Rayon d'expansion : file de racines qui part du cœur dans une direction et s'allonge par tronçons. */

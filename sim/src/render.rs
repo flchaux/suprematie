@@ -566,7 +566,7 @@ pub fn bot_dump(w: &World) -> Vec<i32> {
     out[3] = nb;
     let mut nw = 0;
     for (i, wk) in w.wrecks.iter().enumerate() {
-        // (les bots, qui jouent les Industriels, laissent aux mécanos les épaves récupérables des Transhumants)
+        // (les bots laissent aux mécanos les épaves récupérables des Transhumants)
         if wk.alive && wk.owner == 0 {
             out.extend_from_slice(&[w.wreck_ref(i) as i32, wk.x, wk.y, wk.iron + wk.steel]);
             nw += 1;

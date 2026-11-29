@@ -259,13 +259,15 @@ export function soucheBuilders(ai: SkirmishAI, S: SoucheState, T: Terrain): SBui
     L.push({ name: "frondaison", prio: n(b.leaves) < 2 ? 110 : 80, make: () => organTask(ai, "frondaison", b.leaves, bestLeaf(ai, S, T, keep)) });
   }
   // racines salines sur les gisements atteints ; files vers les autres
-  const wantTap = Math.min(P.taproots, 1 + Math.floor(min / 1.5));
+  // les sels manquent alors que la sève déborde : des racines salines de plus (quatorze au plus)
+  const salty = ai.me.sels < 60 && ai.me.seve > store * 0.5 && min > 3;
+  const wantTap = Math.min(P.taproots + (salty ? 2 + Math.floor(min / 5) : 0), 14, 1 + Math.floor(min / 1.5) + (salty ? 2 : 0));
   if (n(b.taproot) < wantTap) {
     const spots = spotsByDistance(ai, hx, hy, P.reach);
     if (organRoom && affordable(ai, b.taproot, 0.7)) {
       L.push({
         name: "racine saline",
-        prio: n(b.taproot) === 0 ? 105 : 78,
+        prio: n(b.taproot) === 0 ? 105 : salty ? 96 : 78,
         make: () => {
           for (const s of spots) {
             if (S.reserved.has(keyOf(b.taproot, s.x, s.y)) || !canPlace(ai, b.taproot, s.x, s.y)) continue;
@@ -278,9 +280,9 @@ export function soucheBuilders(ai: SkirmishAI, S: SoucheState, T: Terrain): SBui
     if (rootRoom) {
       L.push({
         name: "racines vers un gisement",
-        prio: n(b.taproot) === 0 ? 104 : 72,
+        prio: n(b.taproot) === 0 ? 104 : salty ? 94 : 72,
         make: () => {
-          for (const s of spots.slice(0, 6)) {
+          for (const s of spots.slice(0, salty ? 10 : 6)) {
             if (canPlace(ai, b.taproot, s.x, s.y) || ai.ctx.sim.tileInfo(s.x, s.y) !== 0) continue;
             if (ai.enemySum(L_SURF, s.x * TILE, s.y * TILE, 12) > 0) continue;
             const t = lineToRect(ai, S, T, keep, "racines vers un gisement", s.x, s.y, 2, 2, 2);
@@ -299,7 +301,9 @@ export function soucheBuilders(ai: SkirmishAI, S: SoucheState, T: Terrain): SBui
   // eau : puits au bord de l'eau, ou forages puis puits
   waterBuilders(ai, S, T, keep, L, P.wells, organRoom, rootRoom);
   // défense : épines vers l'ennemi, plus sous la menace
-  const wantThorns = Math.min(P.thorns + (pressure ? 3 : 0), Math.floor(min / 2.5) + (pressure ? 2 : 0));
+  // (réserve pleine : la sève qui déborde paie des épines de plus)
+  const full = ai.me.seve > store * 0.85 && min > 5;
+  const wantThorns = Math.min(P.thorns + (pressure ? 3 : 0) + (full ? 3 : 0), Math.floor(min / 2.5) + (pressure ? 2 : 0));
   if (n(b.thorn) < wantThorns && affordable(ai, b.thorn, 0.8) && (organRoom || pressure)) {
     const t = ai.army.threat;
     const [cx, cy] = t && pressure && dist2(t.x, t.y, hx * TILE, hy * TILE) < (40 * TILE) ** 2 ? [(t.x / TILE + hx) / 2, (t.y / TILE + hy) / 2] : [hx + ex * 8, hy + ey * 8];

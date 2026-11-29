@@ -25,7 +25,7 @@ export function sowersThink(ai: SkirmishAI, S: SoucheState, T: Terrain, out: Cmd
         ai.log("semeur", u.id, "bloqué sur", j.name);
         out.push(stop([u.id]));
         S.jobs.delete(u.id);
-        S.bad.set(`${j.name}:${j.x}:${j.y}`, ai.tick + 3000);
+        for (const k of j.keys ?? []) S.bad.set(k, ai.tick + 3000);
       } else continue;
     }
     if (j && j.kind === "aid" && u.order !== ORDER_ASSIST && u.nOrders === 0) S.jobs.delete(u.id);
@@ -57,7 +57,7 @@ export function sowersThink(ai: SkirmishAI, S: SoucheState, T: Terrain, out: Cmd
       out.push(...t.orders([best.id]));
       reserveTask(ai, S, t, t.kind === "line" ? 1800 : 1200);
       t.done?.();
-      S.jobs.set(best.id, { kind: t.kind, name: t.name, since: ai.tick, x: t.x, y: t.y });
+      S.jobs.set(best.id, { kind: t.kind, name: t.name, since: ai.tick, x: t.x, y: t.y, keys: t.kind === "line" ? undefined : t.keys });
       if (t.kind === "line") {
         S.stats.lines++;
         S.stats.roots += t.cells?.length ?? 0;

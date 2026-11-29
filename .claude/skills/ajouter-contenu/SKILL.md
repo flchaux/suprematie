@@ -21,7 +21,7 @@ Les tables sont dans `sim/src/data.rs`. Le client et les bots les reçoivent par
 3. **Modèle** : une description de pièces sous la clé de l'unité, dans la table de sa race (`UNIT_MODELS` dans `assets/models/units.ts`, ou les tables de `souche*.ts` et `transhumants.ts` qu'elle reprend). Sans modèle, le jeu dessine une boîte de repli sans erreur. Vérifier avec `npm run viewer:capture units <clé>` ; la capture réécrit `tools/viewer/data.json`, qui est versionné.
 4. **Description** : `packages/client/src/game/unitDescs.ts`. Un test échoue si elle manque. Courte : une ou deux phrases, sans exemple (règle dans docs/spec/rendu.md).
 5. **Icône** : skill `generer-images`. Sans icône, l'interface affiche une abréviation du nom.
-6. **Bots** (ils ne jouent que les Industriels) : une unité n'est jamais produite tant que sa clé n'est pas dans les poids d'armée (`persona.army` dans `packages/server/src/bots/personas.ts`, corrigés par `armyWeights`), ou dans les listes de la marine (`navy.ts`) et de l'aviation (`landing.ts`).
+6. **Bots** (Industriels et Souche) : une unité n'est jamais produite tant que sa clé n'est pas dans les poids d'armée (`persona.army` dans `packages/server/src/bots/personas.ts`, corrigés par `armyWeights` ; Souche : `army` de `bots/souche/personas.ts`, corrigés par `soucheWeights`, et un organe ou une recherche de la Souche doit être dans ses builders, `souche/growth.ts`, ou sa liste de recherches), ou dans les listes de la marine (`navy.ts`) et de l'aviation (`landing.ts`).
 7. **Spécification** : tableaux de `docs/spec/contenu.md` pour les Industriels, `docs/spec/races.md` pour la Souche et les Transhumants.
 
 ## Bâtiment

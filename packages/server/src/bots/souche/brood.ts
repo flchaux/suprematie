@@ -108,7 +108,9 @@ export function broodUpgrades(ai: SkirmishAI, S: SoucheState, T: Terrain, out: C
     const cost = next.cost;
     const ok = cost.every(([i, n]) => (i === it.seve ? ai.me.seve : i === it.sels ? ai.me.sels : ai.stock(i)) >= n * 1.1);
     const min = ai.tick / MIN;
-    if (!ok || min < (h.level === 0 ? 4 : 10) || ai.underPressure) continue;
+    // réserve pleine : plus tôt (la sève qui déborde est perdue)
+    const full = ai.me.seve > ai.me.store * 0.85;
+    if (!ok || min < (h.level === 0 ? (full ? 2.5 : 4) : full ? 6 : 10) || ai.underPressure) continue;
     out.push(upgrade(h.ref));
     ai.log("amélioration de la graine-mère", h.ref, "niveau", h.level + 1);
     void S;
