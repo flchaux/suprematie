@@ -106,12 +106,12 @@ pub const O_ARK_QUEUE: i32 = 65;
 /// Organismes de la Souche : se sacrifier dans une graine-mère en croissance : [drapeaux (bit 0 en file), réf. de
 /// la graine-mère, n, unités…] (voir souche::sacrifice).
 pub const O_SACRIFICE: i32 = 66;
-/// Transhumants : enregistrer un gabarit d'équipement : [type d'unité, gabarit (0 à 2), arme, châssis, équipement]
-/// (améliorations, 0 : rien ; voir gabarits.rs).
+/// Transhumants : enregistrer un gabarit d'équipement : [type d'unité, gabarit (0 à 2), arme, châssis, équipement, épaules]
+/// (améliorations, 0 : rien ; épaules du Gardian, absentes : rien ; voir gabarits.rs).
 pub const O_KIT_SET: i32 = 67;
 /// Gabarit de production d'un type d'unité : [type d'unité, gabarit (1 à 3 ; 0 : aucun)].
 pub const O_KIT_ACTIVE: i32 = 68;
-/// Équiper des unités : [arme, châssis, équipement, n, unités…] (0 : emplacement laissé comme il est).
+/// Équiper des unités : [arme, châssis, équipement, n, unités…, épaules] (0 ou absent : emplacement laissé comme il est).
 pub const O_KIT_APPLY: i32 = 69;
 /// Chenillards des Transhumants : s'atteler au convoi de l'Arche : [drapeaux (bit 0 en file), réf. de l'Arche, n,
 /// unités…] (voir convoi.rs, « Chenillards attelés » ; un ordre qui remplace celui-ci les dételle).
@@ -134,6 +134,11 @@ pub const O_HULK: i32 = 77;
 /// Gabarit lu dans un ordre : trois améliorations, une par emplacement.
 fn kit_set(c: &mut Cur) -> u32 {
     (0..3).fold(0, |v, k| v | (c.next().clamp(0, 255) as u32) << (8 * k))
+}
+
+/// Quatrième emplacement d'un gabarit (épaules du Gardian), écrit à la fin de l'ordre (absent : rien).
+fn kit_fourth(c: &mut Cur) -> u32 {
+    (c.next().clamp(0, 255) as u32) << 24
 }
 
 struct Cur<'a> {
@@ -789,6 +794,7 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
         O_KIT_SET => {
             let (kind, k) = (c.next(), c.next());
             let set = kit_set(&mut c);
+            let set = set | kit_fourth(&mut c);
             crate::gabarits::record(w, p, kind, k, set);
         }
         O_KIT_ACTIVE => {
@@ -824,7 +830,9 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
         }
         O_KIT_APPLY => {
             let set = kit_set(&mut c);
-            for id in units_list(&mut c) {
+            let list = units_list(&mut c);
+            let set = set | kit_fourth(&mut c);
+            for id in list {
                 if let Some(s) = own_unit(w, p, id) {
                     crate::gabarits::apply(w, s, set);
                 }

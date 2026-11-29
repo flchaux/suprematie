@@ -411,7 +411,7 @@ macro_rules! w {
     };
 }
 
-pub const WEAPONS: [WeaponDef; 132] = [
+pub const WEAPONS: [WeaponDef; 143] = [
     w!(90, 22, 20, Bullet, 40, 0, M_SURF),                              // 0 canon du commandant
     w!(220, 26, 20, Plasma, 40, 256, M_SURF),                           // 1 canon renforcé
     w!(14, 14, 20, Blaster, 35, 0, M_SURF),                             // 2 robot de ligne
@@ -556,6 +556,18 @@ pub const WEAPONS: [WeaponDef; 132] = [
     w!(240, 2, 26, Bite, 0, 0, M_LAND),                                 // 129 broyeur
     w!(180, 4, 70, Spit, 10, 704, M_SURF),                              // 130 raie (grandes bombes de spores)
     w!(45, 22, 20, Spit, 30, 0, M_SURF | M_AIR),                        // 131 matrone (crachat de défense)
+    // Bouvier et Gardian des Transhumants, bipèdes d'assaut (voir troupeau.rs)
+    w!(105, 22, 10, Bullet, 45, 0, M_SURF, salvo: 2),                   // 132 bouvier : canons jumelés des avant-bras
+    w!(80, 18, 6, Bullet, 50, 0, M_SURF, salvo: 2),                     // 133 bouvier : canons rotatifs
+    w!(520, 26, 30, Shell, 24, 256, M_SURF, prefer_buildings: true),    // 134 bouvier : canon de brèche
+    w!(60, 30, 80, Missile, 20, 192, M_SURF, salvo: 6, spread: 300),    // 135 bouvier : nacelles de roquettes (en plus)
+    w!(420, 28, 24, Shell, 26, 192, M_SURF, salvo: 2),                  // 136 gardian : canons de rempart
+    w!(1500, 44, 40, Rail, 120, 0, M_SURF),                             // 137 gardian : canon à rail
+    w!(120, 24, 5, Bullet, 50, 0, M_SURF, salvo: 2),                    // 138 gardian : canons-revolvers
+    w!(40, 12, 50, Fire, 0, 384, M_SURF, sustain: 34),                  // 139 gardian : lance-flammes lourd
+    w!(70, 34, 100, Missile, 20, 224, M_SURF, salvo: 8, spread: 400),   // 140 gardian : roquettes d'épaule (en plus)
+    w!(30, 30, 8, Bullet, 50, 256, M_AIR, salvo: 2),                    // 141 gardian : affût antiaérien d'épaule (en plus)
+    w!(600, 44, 80, Shell, 14, 448, M_SURF, min_range: 8),              // 142 gardian : mortier d'épaule (en plus)
 ];
 /// Armes des améliorations des Transhumants (indices dans WEAPONS).
 pub const W_SIEGE: u8 = 85;
@@ -588,6 +600,17 @@ pub const W_SHEPHERD_ARC: u8 = 114;
 pub const W_SHEPHERD_MORTAR: u8 = 115;
 pub const W_SHEPHERD_PLASMA: u8 = 116;
 pub const W_HARROW: u8 = 117;
+pub const W_DROVER: u8 = 132;
+pub const W_DROVER_ROTARY: u8 = 133;
+pub const W_DROVER_BREACH: u8 = 134;
+pub const W_DROVER_ROCKETS: u8 = 135;
+pub const W_HERDER: u8 = 136;
+pub const W_HERDER_RAIL: u8 = 137;
+pub const W_HERDER_REVOLVER: u8 = 138;
+pub const W_HERDER_FLAME: u8 = 139;
+pub const W_HERDER_ROCKETS: u8 = 140;
+pub const W_HERDER_FLAK: u8 = 141;
+pub const W_HERDER_MORTAR: u8 = 142;
 pub const W_CMD_UP: u8 = 1;
 /// Souche : arme de la vessie (dégâts et rayon de son éclatement) et griffes du béhémoth.
 pub const W_BURST: u8 = 75;
@@ -630,7 +653,7 @@ pub const T_CMD_CANNON: u8 = 34;
 pub const T_CMD_TELEPORT: u8 = 35;
 pub const T_LOGISTICS3: u8 = 31;
 
-pub const TECHS: [TechDef; 117] = [
+pub const TECHS: [TechDef; 119] = [
     t!("none", "Base", 0, 0, 0, [], ""),
     t!("automation", "Automatisation", 1, 10, 5, [], "Bras long, rail et gare, répartiteur ; améliorations : extracteur, générateur et dépôt"),
     t!("land_prod", "Production terrestre", 1, 15, 5, [], "Usine terrestre, drone ingénieur, robot de ligne, moto-glisseur, char léger"),
@@ -754,6 +777,9 @@ pub const TECHS: [TechDef; 117] = [
     t!("s_deep_brood", "Couvée profonde", 6, 40, 15, [T_S_SWARMING, T_S_QUEEN_MOTHER], "Mutation : chaque graine-mère couve trois portées de plus. Exclut Mue rapide.", race: RACE_SOUCHE, excl: T_S_QUICK_MOLT),
     t!("s_colossi", "Colosses", 6, 40, 15, [T_S_CRUSHERS], "Mutation : organismes des paliers 5 et 6 +25 % de points de vie et de dégâts. Exclut Multitude.", race: RACE_SOUCHE, excl: T_S_MULTITUDE),
     t!("s_multitude", "Multitude", 6, 40, 15, [T_S_CRUSHERS], "Mutation : organismes des paliers 1 à 3 +20 % de points de vie et de dégâts. Exclut Colosses.", race: RACE_SOUCHE, excl: T_S_COLOSSI),
+    // ----- Transhumants, suite : bipèdes d'assaut (voir troupeau.rs) -----
+    t!("t_drover", "Marcheurs de ferraille", 3, 20, 10, [92, 60], "Bouvier : bipède d'assaut à canons jumelés", race: RACE_TRANSH),
+    t!("t_herder", "Les Gardians", 4, 28, 12, [117, 62], "Gardian : grand bipède d'assaut, qui porte une arme d'épaule en plus de ses trois améliorations", race: RACE_TRANSH),
 ];
 /// Recherches qui débloquent des améliorations des Transhumants (indices dans TECHS).
 pub const T_T_ARMORY: u8 = 80;
@@ -773,6 +799,9 @@ pub const T_T_SHEPHERD: u8 = 93;
 pub const T_T_SHIELD_CART: u8 = 94;
 /// Arche de relève : l'atelier déployé produit une nouvelle Arche (voir transhumants::ARKS_MAX).
 pub const T_T_RELIEF: u8 = 95;
+/// Bipèdes d'assaut : Bouvier (palier 3), Gardian (palier 4 ; voir troupeau.rs).
+pub const T_T_DROVER: u8 = 117;
+pub const T_T_HERDER: u8 = 118;
 /// Recherches de la Souche et des Transhumants (indices dans TECHS).
 pub const T_S_SPITTERS: u8 = 48;
 pub const T_S_SHELLS: u8 = 49;
@@ -1382,12 +1411,15 @@ pub const U_FLAK_WAGON: u16 = 106;
 pub const U_GUN_WAGON: u16 = 107;
 /// Transhumants : mécano de l'atelier, qui ramène les épaves (voir mecano.rs).
 pub const U_MECANO: u16 = 108;
+/// bipèdes d'assaut des Transhumants (voir troupeau.rs)
+pub const U_DROVER: u16 = 114;
+pub const U_HERDER: u16 = 115;
 /// rayon (cases) de la bulle du brouilleur : les unités alliées dedans n'apparaissent pas au radar ennemi
 pub const JAM_RADIUS: i32 = 12;
 /// intercepteurs embarqués au plus par porte-avions
 pub const CARRIER_WING: u16 = 6;
 
-pub const UNITS: [UnitDef; 114] = [
+pub const UNITS: [UnitDef; 116] = [
     UnitDef { key: "commander", name: "Robot de commandement", hp: 12000, speed: 22, radius: 180, weapons: &[0], vision: 26, factory: FactoryKind::None, build_power: 20, drones: 4, supply: 30, hold: 100, tier: 0, commander: true, ..UD },
     UnitDef { key: "eng1", name: "Drone ingénieur", layer: Layer::Hover, hp: 300, speed: 40, radius: 100, cost: &[(IRON_PLATE, 6), (GEAR, 2), (CIRCUIT, 2)], build: 6, tech: 2, build_power: 10, drones: 2, supply: 25, hold: 40, altitude: 160, ..UD },
     UnitDef { key: "eng3", name: "Drone ingénieur avancé", layer: Layer::Hover, hp: 700, speed: 45, radius: 110, cost: &[(STEEL, 5), (CIRCUIT, 4), (ENGINE, 2)], build: 10, tech: 10, build_power: 25, drones: 3, supply: 35, hold: 80, tier: 3, altitude: 170, ..UD },
@@ -1529,6 +1561,10 @@ pub const UNITS: [UnitDef; 114] = [
     UnitDef { key: "crusher", name: "Broyeur", hp: 4200, speed: 24, radius: 280, weapons: &[W_CRUSH], vision: 20, cost: &[(SEVE, 252), (SELS, 105), (EAU, 84)], build: 30, tech: T_S_CRUSHERS, tier: 5, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
     UnitDef { key: "ray", name: "Raie", layer: Layer::Air, hp: 1400, speed: 90, radius: 260, weapons: &[W_RAY], vision: 28, cost: &[(SEVE, 140), (SELS, 56), (EAU, 47)], build: 20, tech: T_S_RAYS, tier: 5, altitude: 2304, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
     UnitDef { key: "matron", name: "Matrone", hp: 2400, speed: 26, radius: 240, weapons: &[W_MATRON], vision: 24, cost: &[(SEVE, 168), (SELS, 63), (EAU, 56)], build: 22, tech: T_S_MATRONS, tier: 5, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
+    // ----- Transhumants : bipèdes d'assaut, produits par l'atelier (voir troupeau.rs). Le Gardian a un quatrième
+    // emplacement d'amélioration, ses épaules (ameliorations::HERDER_SLOTS) -----
+    UnitDef { key: "drover", name: "Bouvier", layer: Layer::Hover, hp: 7000, speed: 30, radius: 300, weapons: &[W_DROVER], vision: 28, cost: &[(STEEL, 30), (GEAR, 16), (CIRCUIT, 10), (ENGINE, 6)], build: 36, tech: T_T_DROVER, tier: 3, race: RACE_TRANSH, ..UD },
+    UnitDef { key: "herder", name: "Gardian", layer: Layer::Hover, hp: 20000, speed: 24, radius: 420, weapons: &[W_HERDER], vision: 32, cost: &[(STEEL, 80), (GEAR, 40), (ENGINE, 20), (PROCESSOR, 12)], build: 80, tech: T_T_HERDER, tier: 4, race: RACE_TRANSH, ..UD },
 ];
 
 /// Vitesse d'une unité en sous-unités par tick.

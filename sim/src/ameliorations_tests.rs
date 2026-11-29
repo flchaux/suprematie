@@ -115,12 +115,21 @@ fn the_table_of_upgrades_is_sound() {
             assert_eq!(per, [2, 2], "{}", u.key);
         } else if k == U_T_CART {
             assert_eq!(per, [2], "{}", u.key);
-        } else if [U_TRACKER, U_RIDER, U_HARROW, U_TOWED_GUN, U_RAM, U_MASTIFF, U_SHEPHERD].contains(&k) {
+        } else if [U_TRACKER, U_RIDER, U_HARROW, U_TOWED_GUN, U_RAM, U_MASTIFF, U_SHEPHERD, U_DROVER].contains(&k) {
             assert!(per.len() == 3 && per.iter().all(|n| (2..=3).contains(n)), "{} : {per:?}", u.key);
+        } else if k == U_HERDER {
+            // le Gardian : un quatrième emplacement, ses épaules, trois armes au choix qui s'ajoutent à la sienne
+            assert!(per.len() == 4 && per.iter().all(|n| (2..=3).contains(n)), "{} : {per:?}", u.key);
         } else if k == U_SHIELD_CART {
             // émetteur : trois paliers ou la bulle réfléchissante ; accumulateurs : trois paliers ; régénérateurs : deux
             assert_eq!(per, [4, 3, 2], "{}", u.key);
         }
+    }
+    // les épaules du Gardian ne portent qu'une arme en plus : aucun effet de la table (`fitted` ne lit que trois
+    // emplacements)
+    for (i, d) in MODS.iter().enumerate().filter(|(_, d)| d.host == U_HERDER && d.slot == SLOT_SHOULDER) {
+        assert!(mod_weapon(U_HERDER, i as u8).is_some_and(|(k, _)| k == 1), "{}", d.key);
+        assert!(d.speed == 0 && d.armor == 0 && d.regen == 0 && d.radar == 0 && d.vision == 0 && d.shield == (0, 0) && !d.cloak && d.loot == 0 && !d.quick, "{}", d.key);
     }
     // un filet de camouflage seulement sur les types que `net_kind` reconnaît
     assert!(MODS.iter().all(|d| !d.cloak || net_kind(d.host)));

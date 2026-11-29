@@ -680,6 +680,8 @@ mod chariots_tests;
 #[cfg(test)]
 mod troupeau_tests;
 #[cfg(test)]
+mod marcheurs_tests;
+#[cfg(test)]
 mod bouclier_tests;
 #[cfg(test)]
 mod convoi_tests;

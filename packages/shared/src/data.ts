@@ -97,6 +97,8 @@ export interface GameData {
   generatorSlots?: ModSlot[];
   /** emplacements de l'atelier et de son chenillard (rendement, spécialité, tracteur du mécano) */
   shopSlots?: ModSlot[];
+  /** emplacements du Gardian : ceux d'une unité de combat, plus ses épaules (une arme en plus) */
+  herderSlots?: ModSlot[];
   /** rayon de l'Arche selon ses tronçons (0 à 3) */
   arkRadii: number[];
   missileCost: [number, number][]; interceptorCost: [number, number][];

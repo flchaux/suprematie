@@ -1,7 +1,7 @@
 // Gabarits d'équipement des Transhumants : emplacements par porteur, lecture de la fiche, coût, ce qui reste à installer.
 import { describe, it, expect, beforeAll } from "vitest";
 import { readFileSync } from "node:fs";
-import { Sim, RELEVES } from "@supreme/shared";
+import { Sim, RELEVES, O, kitSet, kitApply } from "@supreme/shared";
 import type { GameData } from "@supreme/shared";
 import { emptyKit, hasKits, kitChoices, kitCost, kitPending, kitsOf, slotsOf, unpackKit } from "../src/game/kits.ts";
 import { buildingRanges } from "../src/render/ranges.ts";
@@ -22,6 +22,19 @@ describe("gabarits d'équipement", () => {
     expect(["ark", "ch_drill", "t_cart", "ark_car", "turret_gun", "light_tank"].some((k) => hasKits(d, unit(k)))).toBe(false);
   });
 
+  it("le Bouvier a trois emplacements, le Gardian quatre (ses épaules), et tous deux ont des gabarits", () => {
+    expect(["drover", "herder"].map((k) => slotsOf(d, unit(k)).map((s) => s.key))).toEqual([["arm", "frame", "kit"], ["arm", "frame", "kit", "shoulder"]]);
+    expect(["drover", "herder"].every((k) => hasKits(d, unit(k)))).toBe(true);
+    for (const [k, n] of [["drover", 3], ["herder", 4]] as const)
+      for (let sl = 0; sl < n; sl++) expect(kitChoices(d, unit(k), sl).length, `${k} ${sl}`).toBe(3);
+    // l'octet des épaules se lit, et part à la fin des ordres
+    const m = mod("herder_mortar");
+    expect(unpackKit(m << 24)).toEqual([0, 0, 0, m]);
+    expect(kitSet(unit("herder"), 1, [1, 2, 3, m]).slice(-1)).toEqual([m]);
+    expect(kitApply([1, 2, 3, m], [7, 8])).toEqual([O.KIT_APPLY, 1, 2, 3, 2, 7, 8, m]);
+    expect(kitApply([1, 2, 3, 0], [7])).toEqual([O.KIT_APPLY, 1, 2, 3, 1, 7, 0]);
+  });
+
   it("chaque emplacement propose deux ou trois choix, tous du bon type et du bon emplacement", () => {
     for (const k of ["tracker", "rider", "harrow", "towed_gun", "ram"])
       for (let sl = 0; sl < 3; sl++) {
@@ -35,19 +48,19 @@ describe("gabarits d'équipement", () => {
     const [a, b] = [mod("rider_long"), mod("rider_plate")];
     const r = unit("rider");
     const kits: [number, number, number, number, number][] = [[r, 2, 0, a | (b << 8), 0]];
-    expect(kitsOf(kits, r)).toEqual({ active: 2, sets: [[0, 0, 0], [a, b, 0], [0, 0, 0]] });
-    expect(kitsOf(kits, unit("ram"))).toEqual({ active: 0, sets: [[0, 0, 0], [0, 0, 0], [0, 0, 0]] });
+    expect(kitsOf(kits, r)).toEqual({ active: 2, sets: [[0, 0, 0, 0], [a, b, 0, 0], [0, 0, 0, 0]] });
+    expect(kitsOf(kits, unit("ram"))).toEqual({ active: 0, sets: [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]] });
     expect([emptyKit(unpackKit(0)), emptyKit(unpackKit(b << 8))]).toEqual([true, false]);
   });
 
   it("coût additionné, relevés compris, et la moitié des temps d'installation", () => {
     const [a, b] = [mod("rider_long"), mod("rider_plate")];
-    const { cost, time } = kitCost(d, [a, b, 0]);
+    const { cost, time } = kitCost(d, [a, b, 0, 0]);
     const sum = (it: number) => [a, b].reduce((n, m) => n + (d.mods[m].cost.find((c) => c[0] === it)?.[1] ?? 0), 0);
     for (const [it, n] of cost) expect(n).toBe(sum(it));
     expect(cost.some(([it]) => it === RELEVES)).toBe(true);
     expect(time).toBe((d.mods[a].time + d.mods[b].time) / 2);
-    expect(kitCost(d, [0, 0, 0])).toEqual({ cost: [], time: 0 });
+    expect(kitCost(d, [0, 0, 0, 0])).toEqual({ cost: [], time: 0 });
   });
 
   it("ce qui reste à installer d'un équipement voulu", () => {

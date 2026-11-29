@@ -1,4 +1,4 @@
-//! Robots des Transhumants : le Mâtin et le Berger (voir docs/spec/races.md).
+//! Robots des Transhumants : le Mâtin, le Berger, et les bipèdes d'assaut, Bouvier et Gardian (voir docs/spec/races.md).
 //!
 //! - Mâtin : quadrupède d'assaut, au corps à corps. Meute (`pack_mult`) : ses coups sont plus forts près d'autres
 //!   Mâtins. Chasse (`chase`) : en marche offensive, en patrouille, en escorte ou sans ordre, il court sus à l'ennemi qui
@@ -6,6 +6,9 @@
 //!   elle est trop lourde.
 //! - Berger : marcheur géant de commandement, à décharges d'arc (à distance). Commandement (`flock_speed`) : les unités
 //!   de son joueur autour de lui vont plus vite. Baie d'assemblage (`bay`).
+//! - Bouvier et Gardian : bipèdes d'assaut à tir direct. Ils se battent à la portée de leur arme principale ; leur arme
+//!   de plus (roquettes du Bouvier, arme d'épaule du Gardian, dans son quatrième emplacement) tire en chemin, même le
+//!   mortier (`closes_in`). Nanoréparateurs du Gardian (`tick`).
 //! - `stomp` : un géant écrase ce qu'il a sous les pieds (Colosse des Industriels).
 
 use crate::ameliorations::*;
@@ -32,8 +35,11 @@ const REEL_STOP: i32 = TILE;
 /// Proie trop lourde pour le grappin : palier, rayon.
 const HEAVY_TIER: u8 = 3;
 const HEAVY_RADIUS: i32 = 260;
-/// Blindage-cage du Mâtin, blindage réactif du Berger : dégâts subis des obus, missiles et bombes (%).
+/// Blindage-cage du Mâtin, blindage réactif du Berger, du Bouvier et du Gardian : dégâts subis des obus, missiles et
+/// bombes (%).
 pub const BLAST_PCT: i64 = 40;
+/// Nanoréparateurs du Gardian : rayon (cases).
+const HERDER_NANITE_RANGE: i32 = 7;
 /// Capteurs multispectraux : détection rapprochée (cases).
 const SENSOR_RANGE: i32 = 14;
 /// Nanoréparateurs : rayon (cases).
@@ -98,13 +104,16 @@ pub fn pack_mult(w: &World, s: usize) -> i32 {
     100 + (n * PACK_PCT).min(PACK_MAX)
 }
 
-/// Unité qui se bat à la portée de son arme principale : au contact (bélier, Mâtin), à celle de sa décharge (Berger).
-/// Son arme de plus, si elle en a une, tire en chemin sans l'arrêter, même si elle porte plus loin ; sauf une pièce
-/// d'artillerie (mortier), qui la fait garder ses distances.
+/// Unité qui se bat à la portée de son arme principale : au contact (bélier, Mâtin), à celle de sa décharge (Berger),
+/// de ses canons (Bouvier, Gardian). Son arme de plus, si elle en a une, tire en chemin sans l'arrêter, même si elle
+/// porte plus loin ; sauf une pièce d'artillerie (mortier) du Berger, qui lui fait garder ses distances (le mortier
+/// d'épaule du Gardian tire en chemin, comme le reste).
 #[inline]
 pub fn closes_in(w: &World, s: usize) -> bool {
-    if !matches!(w.units.kind[s], U_RAM | U_MASTIFF | U_SHEPHERD) {
-        return false;
+    match w.units.kind[s] {
+        U_DROVER | U_HERDER => return true,
+        U_RAM | U_MASTIFF | U_SHEPHERD => {}
+        _ => return false,
     }
     let (v, n) = weapons_of(w, s);
     n < 2 || WEAPONS[v[1] as usize].min_range == 0
@@ -223,13 +232,19 @@ pub fn near_vision(w: &World, s: usize) -> i32 {
     }
 }
 
+/// Blindage contre les obus, missiles et bombes (blindage-cage, plastron ou blindage réactif) parmi ces améliorations.
+#[inline]
+pub fn blast_guard(mods: u64) -> bool {
+    [M_MASTIFF_SLAT, M_SHEPHERD_REACTIVE, M_DROVER_REACTIVE, M_HERDER_REACTIVE].iter().any(|&m| has(mods, m))
+}
+
 /// Coque électrifiée : le Mâtin `s` renvoie la moitié des coups reçus au corps à corps.
 #[inline]
 pub fn shocks(w: &World, s: usize) -> bool {
     w.units.kind[s] == U_MASTIFF && has(w.units.cold[s].mods, M_MASTIFF_SHOCK)
 }
 
-/// Capacités d'un Mâtin ou d'un Berger améliorés, chaque tick.
+/// Capacités d'un Mâtin, d'un Berger ou d'un Gardian améliorés, chaque tick.
 pub fn tick(w: &mut World, s: usize) {
     let mods = w.units.cold[s].mods;
     match w.units.kind[s] {
@@ -238,6 +253,10 @@ pub fn tick(w: &mut World, s: usize) {
             repair(w, x, y, o, NANITE_RANGE, false);
         }
         U_SHEPHERD if has(mods, M_SHEPHERD_BAY) => bay(w, s),
+        U_HERDER if w.tick.is_multiple_of(20) && has(mods, M_HERDER_NANITES) => {
+            let (x, y, o) = (w.units.x[s], w.units.y[s], w.units.owner[s]);
+            repair(w, x, y, o, HERDER_NANITE_RANGE, false);
+        }
         _ => {}
     }
 }

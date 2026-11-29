@@ -3,15 +3,15 @@
 import type { GameData, ModDef, ModInfo, ModSlot } from "@supreme/shared";
 import { KITS } from "@supreme/shared";
 
-/** Un gabarit : une amélioration par emplacement (arme, châssis, équipement ; 0 : rien). */
-export type KitSet = [number, number, number];
+/** Un gabarit : une amélioration par emplacement (arme, châssis, équipement, épaules du Gardian ; 0 : rien). */
+export type KitSet = [number, number, number, number];
 
 /** Un gabarit est transmis en un nombre : un octet par emplacement. */
-export const unpackKit = (v: number): KitSet => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255];
+export const unpackKit = (v: number): KitSet => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, v >>> 24];
 export const emptyKit = (s: KitSet): boolean => s.every((m) => !m);
 
-/** Emplacements d'un porteur : l'Arche, un module (le générateur en a trois), une unité de combat, un chariot de convoi, le
- * chariot bouclier. */
+/** Emplacements d'un porteur : l'Arche, un module (le générateur en a trois), une unité de combat (le Gardian en a quatre),
+ * un chariot de convoi, le chariot bouclier. */
 export function slotsOf(d: GameData, host: number): ModSlot[] {
   const u = d.units[host];
   if (!u) return [];
@@ -20,12 +20,14 @@ export function slotsOf(d: GameData, host: number): ModSlot[] {
   if (u.key === "t_shield_cart" && d.shieldSlots) return d.shieldSlots;
   if (u.key === "ch_generator" && d.generatorSlots) return d.generatorSlots;
   if (u.key === "ch_workshop" && d.shopSlots) return d.shopSlots;
+  if (u.key === "herder" && d.herderSlots) return d.herderSlots;
   return u.deploys >= 0 ? d.moduleSlots : d.unitSlots;
 }
 
-/** Ce type d'unité a-t-il des gabarits ? (une unité de combat : trois emplacements) */
+/** Ce type d'unité a-t-il des gabarits ? (une unité de combat : trois emplacements, quatre pour le Gardian) */
 export function hasKits(d: GameData, kind: number): boolean {
-  return slotsOf(d, kind) === d.unitSlots && d.mods.some((m) => m.host === kind);
+  const s = slotsOf(d, kind);
+  return (s === d.unitSlots || s === d.herderSlots) && d.mods.some((m) => m.host === kind);
 }
 
 /** Gabarits d'un type d'unité ; `active` : celui de la production (1 à KITS ; 0 : aucun). */

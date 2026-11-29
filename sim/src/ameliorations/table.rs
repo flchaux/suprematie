@@ -21,6 +21,9 @@ pub const ARK_SLOTS: [(&str, &str, &str); 5] = [
 pub const SLOT_FRAME: u8 = 1;
 pub const SLOT_KIT: u8 = 2;
 pub const UNIT_SLOTS: [(&str, &str, &str); 3] = [("arm", "Arme", "mod_gun"), ("frame", "Châssis", "mod_engine"), ("kit", "Équipement", "mod_fit")];
+/// Emplacements du Gardian : ceux d'une unité de combat, plus ses épaules (une arme en plus de la sienne).
+pub const SLOT_SHOULDER: u8 = 3;
+pub const HERDER_SLOTS: [(&str, &str, &str); 4] = [UNIT_SLOTS[0], UNIT_SLOTS[1], UNIT_SLOTS[2], ("shoulder", "Épaules", "mod_rockets")];
 /// Emplacements d'un module (et de son chenillard).
 pub const SLOT_SPEC: u8 = 1;
 pub const MODULE_SLOTS: [(&str, &str, &str); 2] = [("yield", "Rendement", "mod_fast"), ("spec", "Spécialité", "mod_fit")];
@@ -44,6 +47,8 @@ pub fn slots(host: u16) -> &'static [(&'static str, &'static str, &'static str)]
         std::slice::from_ref(&ONE_SLOT)
     } else if host == U_SHIELD_CART {
         &SHIELD_SLOTS
+    } else if host == U_HERDER {
+        &HERDER_SLOTS
     } else if host == U_CH_GENERATOR {
         &GEN_SLOTS
     } else if host == U_CH_WORKSHOP {
@@ -236,6 +241,29 @@ pub const M_GEN_LINES2: u8 = 126;
 // atelier : rayons tracteurs du mécano (voir mecano.rs)
 pub const M_SHOP_TOW1: u8 = 127;
 pub const M_SHOP_TOW2: u8 = 128;
+// Bouvier : arme, châssis, équipement (voir troupeau.rs)
+pub const M_DROVER_ROTARY: u8 = 129;
+pub const M_DROVER_BREACH: u8 = 130;
+pub const M_DROVER_ROCKETS: u8 = 131;
+pub const M_DROVER_PLATE: u8 = 132;
+pub const M_DROVER_SERVO: u8 = 133;
+pub const M_DROVER_REACTIVE: u8 = 134;
+pub const M_DROVER_REPAIR: u8 = 135;
+pub const M_DROVER_SHIELD: u8 = 136;
+pub const M_DROVER_SCOPE: u8 = 137;
+// Gardian : arme, châssis, équipement, épaules
+pub const M_HERDER_RAIL: u8 = 138;
+pub const M_HERDER_REVOLVER: u8 = 139;
+pub const M_HERDER_FLAME: u8 = 140;
+pub const M_HERDER_PLATE: u8 = 141;
+pub const M_HERDER_REACTIVE: u8 = 142;
+pub const M_HERDER_DRIVE: u8 = 143;
+pub const M_HERDER_SHIELD: u8 = 144;
+pub const M_HERDER_NANITES: u8 = 145;
+pub const M_HERDER_RADAR: u8 = 146;
+pub const M_HERDER_ROCKETS: u8 = 147;
+pub const M_HERDER_FLAK: u8 = 148;
+pub const M_HERDER_MORTAR: u8 = 149;
 
 /// Valeurs communes à toutes les améliorations (premier palier, sans recherche).
 const MD: ModDef = ModDef {
@@ -278,7 +306,7 @@ macro_rules! md {
 
 /// Les améliorations ; l'indice est sauvegardé : toute nouvelle amélioration va à la fin.
 #[rustfmt::skip]
-pub const MODS: [ModDef; 129] = [
+pub const MODS: [ModDef; 150] = [
     MD,
     // ----- Arche : armement (remplace le canon d'origine : 120 dégâts par seconde à 24 cases) -----
     md!(U_ARK, SLOT_ARM, "ark_w_siege", "Canon lourd", "mod_gun", T_T_ARMORY, 40, 20, [(STEEL, 24), (GEAR, 12), (AMMO, 6)], "Remplace le canon : 164 dégâts/s en zone, portée 42 cases, pas à moins de 5."),
@@ -422,4 +450,27 @@ pub const MODS: [ModDef; 129] = [
     // ----- atelier : rayons tracteurs de son mécano -----
     md!(U_CH_WORKSHOP, SLOT_TOW, "shop_tow1", "Double rayon", "mod_hook", T_T_FITTINGS, 25, 8, [(COPPER_PLATE, 16), (CIRCUIT, 4), (GEAR, 6)], "Le mécano tracte 2 épaves à la fois au lieu d'une."),
     md!(U_CH_WORKSHOP, SLOT_TOW, "shop_tow2", "Triple rayon", "mod_hook", T_T_FITTINGS2, 35, 14, [(COPPER_PLATE, 24), (CIRCUIT, 8), (STEEL, 6)], "Le mécano tracte 3 épaves à la fois.", 2, M_SHOP_TOW1),
+    // ----- Bouvier (canons jumelés d'origine : 2 × 105 toutes les 0,5 s, 22 cases) -----
+    md!(U_DROVER, SLOT_ARM, "drover_rotary", "Canons rotatifs", "mod_fast", T_T_GEAR, 20, 8, [(STEEL, 6), (GEAR, 8)], "Remplace les canons : 533 dégâts/s au lieu de 420, portée 18 cases au lieu de 22."),
+    md!(U_DROVER, SLOT_ARM, "drover_breach", "Canon de brèche", "mod_mortar", T_T_GEAR, 22, 10, [(STEEL, 10), (AMMO, 6)], "Remplace les canons : obus de 520 dégâts en zone toutes les 1,5 s, portée 26 cases ; vise d'abord les bâtiments."),
+    md!(U_DROVER, SLOT_ARM, "drover_rockets", "Nacelles de roquettes", "mod_rockets", T_T_GEAR, 20, 8, [(STEEL, 6), (AMMO, 4), (CIRCUIT, 2)], "S'ajoute aux canons : 6 roquettes de 60 dégâts en zone toutes les 4 s, portée 30 cases."),
+    md!(U_DROVER, SLOT_FRAME, "drover_plate", "Blindage lourd", "mod_plate", T_T_GEAR, 18, 8, [(STEEL, 14)], "Dégâts subis −35 %, vitesse −10 %."; armor: 35, speed: -10),
+    md!(U_DROVER, SLOT_FRAME, "drover_servo", "Servomoteurs", "mod_piston", T_T_GEAR, 18, 8, [(GEAR, 10), (ENGINE, 2)], "Vitesse +30 %."; speed: 30),
+    md!(U_DROVER, SLOT_FRAME, "drover_reactive", "Plastron réactif", "mod_reactive", T_T_GEAR, 18, 8, [(STEEL, 8), (AMMO, 8)], "Dégâts des obus, missiles et bombes −60 %."),
+    md!(U_DROVER, SLOT_KIT, "drover_repair", "Bras de réparation", "mod_repair", T_T_GEAR, 15, 6, [(GEAR, 4), (CIRCUIT, 4)], "Regagne 1 % de ses points de vie par seconde."; regen: 10),
+    md!(U_DROVER, SLOT_KIT, "drover_shield", "Bulle d'escorte", "mod_shield", T_T_BUBBLE, 25, 10, [(STEEL, 8), (CIRCUIT, 10)], "Bulle de 5 cases, 1 500 points. Brisée, elle revient après 10 s."; shield: (5, 1500)),
+    md!(U_DROVER, SLOT_KIT, "drover_scope", "Télémètre", "mod_radar", T_T_GEAR, 15, 6, [(COPPER_PLATE, 10), (CIRCUIT, 4)], "Vision de 40 cases au lieu de 28, radar de 40 cases."; vision: 40, radar: 40),
+    // ----- Gardian (canons de rempart d'origine : 2 obus de 420 en zone toutes les 1,2 s, 28 cases) -----
+    md!(U_HERDER, SLOT_ARM, "herder_rail", "Canon à rail", "mod_rail", T_T_RAIL, 40, 30, [(STEEL, 30), (PROCESSOR, 8), (ENERGY_CELL, 2)], "Remplace les canons : 1 500 dégâts sur une cible toutes les 2 s, portée 44 cases."),
+    md!(U_HERDER, SLOT_ARM, "herder_revolver", "Canons-revolvers", "mod_gun", T_T_GEAR, 30, 15, [(STEEL, 20), (GEAR, 16), (AMMO, 10)], "Remplace les canons : 960 dégâts/s sur une cible, portée 24 cases."),
+    md!(U_HERDER, SLOT_ARM, "herder_flame", "Lance-flammes lourds", "mod_flame", T_T_GEAR, 30, 15, [(STEEL, 12), (COPPER_PLATE, 30), (FUEL, 10)], "Remplace les canons : 544 dégâts/s en zone, portée 12 cases, +50 % contre le vivant."),
+    md!(U_HERDER, SLOT_FRAME, "herder_plate", "Blindage lourd", "mod_plate", T_T_GEAR, 30, 15, [(IRON_PLATE, 60), (STEEL, 24)], "Dégâts subis −35 %, vitesse −10 %."; armor: 35, speed: -10),
+    md!(U_HERDER, SLOT_FRAME, "herder_reactive", "Blindage réactif", "mod_reactive", T_T_GEAR, 28, 15, [(STEEL, 24), (AMMO, 16)], "Dégâts des obus, missiles et bombes −60 %."),
+    md!(U_HERDER, SLOT_FRAME, "herder_drive", "Vérins de marche", "mod_legs", T_T_GEAR, 28, 15, [(STEEL, 16), (ENGINE, 6)], "Vitesse +35 %."; speed: 35),
+    md!(U_HERDER, SLOT_KIT, "herder_shield", "Projecteur de bouclier", "mod_shield", T_T_BUBBLE, 35, 20, [(STEEL, 16), (CIRCUIT, 24), (WAFER, 6)], "Bulle de 7 cases, 4 000 points. Brisée, elle revient après 10 s."; shield: (7, 4000)),
+    md!(U_HERDER, SLOT_KIT, "herder_nanites", "Nanoréparateurs", "mod_repair", T_T_GEAR, 30, 15, [(COPPER_PLATE, 16), (CIRCUIT, 10)], "Lui et vos unités à moins de 7 cases regagnent 1 % de leurs points de vie par seconde."),
+    md!(U_HERDER, SLOT_KIT, "herder_radar", "Mât radar", "mod_radar", T_T_RECON, 25, 12, [(COPPER_PLATE, 20), (CIRCUIT, 8)], "Radar de 50 cases, vision de 40 cases au lieu de 32."; radar: 50, vision: 40),
+    md!(U_HERDER, SLOT_SHOULDER, "herder_rockets", "Roquettes d'épaule", "mod_rockets", T_T_HERDER, 30, 15, [(STEEL, 14), (AMMO, 10), (CIRCUIT, 6)], "S'ajoute aux canons : 8 roquettes de 70 dégâts en zone toutes les 5 s, portée 34 cases."),
+    md!(U_HERDER, SLOT_SHOULDER, "herder_flak", "Affût antiaérien d'épaule", "mod_flak", T_T_HERDER, 30, 15, [(STEEL, 12), (GEAR, 10), (CIRCUIT, 8)], "S'ajoute aux canons : 150 dégâts/s en zone contre l'air, portée 30 cases."),
+    md!(U_HERDER, SLOT_SHOULDER, "herder_mortar", "Mortier d'épaule", "mod_mortar", T_T_HERDER, 35, 18, [(STEEL, 20), (GEAR, 10), (AMMO, 12)], "S'ajoute aux canons : obus de 600 dégâts en zone toutes les 4 s, de 8 à 44 cases ; il tire en chemin."),
 ];

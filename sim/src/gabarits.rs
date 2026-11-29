@@ -1,7 +1,8 @@
 //! Gabarits d'équipement des unités des Transhumants (voir docs/spec/races.md, « Gabarits »).
 //!
 //! - Un joueur enregistre jusqu'à trois gabarits par type d'unité : une amélioration au plus par emplacement (arme,
-//!   châssis, équipement). Un gabarit est un `u32` : un octet par emplacement (indice dans MODS, 0 : rien).
+//!   châssis, équipement ; épaules du Gardian). Un gabarit est un `u32` : un octet par emplacement (indice dans MODS,
+//!   0 : rien).
 //! - Gabarit de production : l'atelier (et l'atelier embarqué de l'Arche) sort ce type d'unité déjà équipé. Il paie
 //!   l'équipement au début de la fabrication, dans les réserves à portée, relevés compris, et met la moitié du temps
 //!   d'installation en plus. S'il ne peut pas tout payer, l'unité sort nue et s'équipe dès que possible.
@@ -28,7 +29,7 @@ crate::ser_struct!(Kit { kind, active, sets });
 /// Gabarit réduit à ce qui peut s'installer sur ce type d'unité.
 pub fn valid(kind: u16, set: u32) -> u32 {
     let mut v = 0;
-    for k in 0..slots(kind).len().min(3) as u8 {
+    for k in 0..slots(kind).len().min(KIT_SLOTS as usize) as u8 {
         let m = at(set as u64, k);
         if m != 0 && MODS.get(m as usize).is_some_and(|d| d.host == kind && d.slot == k && d.base == 0) {
             v |= (m as u32) << (8 * k as u32);
@@ -37,9 +38,12 @@ pub fn valid(kind: u16, set: u32) -> u32 {
     v
 }
 
-/// Ce type d'unité a-t-il des gabarits ? (une unité de combat : trois emplacements)
+/// Emplacements d'un gabarit au plus (les quatre du Gardian).
+pub const KIT_SLOTS: u8 = 4;
+
+/// Ce type d'unité a-t-il des gabarits ? (une unité de combat : trois emplacements, quatre pour le Gardian)
 pub fn has_kits(kind: u16) -> bool {
-    (kind as usize) < UNITS.len() && host_has_mods(kind) && std::ptr::eq(slots(kind).as_ptr(), UNIT_SLOTS.as_ptr())
+    (kind as usize) < UNITS.len() && host_has_mods(kind) && [UNIT_SLOTS.as_ptr(), HERDER_SLOTS.as_ptr()].contains(&slots(kind).as_ptr())
 }
 
 fn kits_of(w: &World, p: u8, kind: u16) -> Option<&Kit> {
@@ -88,7 +92,7 @@ pub fn active(w: &World, p: u8, kind: u16) -> u32 {
     let Some(kit) = kits_of(w, p, kind).filter(|k| k.active > 0) else { return 0 };
     let set = kit.sets.get(kit.active as usize - 1).copied().unwrap_or(0);
     let mut v = 0;
-    for k in 0..3u8 {
+    for k in 0..KIT_SLOTS {
         let m = at(set as u64, k);
         if m != 0 && w.players[p as usize].has_tech(MODS[m as usize].tech) {
             v |= (m as u32) << (8 * k as u32);
@@ -98,7 +102,7 @@ pub fn active(w: &World, p: u8, kind: u16) -> u32 {
 }
 
 fn list(set: u32) -> impl Iterator<Item = u8> {
-    (0..3u8).map(move |k| at(set as u64, k)).filter(|&m| m != 0)
+    (0..KIT_SLOTS).map(move |k| at(set as u64, k)).filter(|&m| m != 0)
 }
 
 /// Composants d'un gabarit, additionnés, et relevés.
@@ -169,7 +173,7 @@ pub fn apply(w: &mut World, s: usize, set: u32) {
 
 /// L'amélioration de cet emplacement n'est plus voulue (installée ou annulée à la main).
 pub fn forget(w: &mut World, s: usize, slot: u8) {
-    if slot < 3 {
+    if slot < KIT_SLOTS {
         w.units.cold[s].want &= !(0xffu32 << (8 * slot as u32));
     }
 }
@@ -179,7 +183,7 @@ pub fn tick(w: &mut World, s: usize) {
     if w.units.cold[s].mod_job != 0 {
         return;
     }
-    for k in 0..3u8 {
+    for k in 0..KIT_SLOTS {
         let m = at(w.units.cold[s].want as u64, k);
         if m == 0 {
             continue;

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Gabarits d'équipement d'un type d'unité des Transhumants : trois configurations à enregistrer, celle que
+  // Gabarits d'équipement d'un type d'unité des Transhumants (trois emplacements, quatre pour le Gardian) : trois configurations à enregistrer, celle que
   // l'atelier produit, et l'équipement de la sélection en un ordre. Règles : sim/src/gabarits.rs.
   import { ui, hasTechUI } from "../game/state.svelte.ts";
   import { client } from "../game/client.ts";
@@ -27,7 +27,7 @@
     client.kitSet(kind, at, next);
   };
   const copy = () => {
-    const next: KitSet = [current[0] ?? 0, current[1] ?? 0, current[2] ?? 0];
+    const next: KitSet = [current[0] ?? 0, current[1] ?? 0, current[2] ?? 0, current[3] ?? 0];
     draft = { kind, at, set: next, t: performance.now() };
     client.kitSet(kind, at, next);
   };

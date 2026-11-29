@@ -56,7 +56,8 @@ pub fn has_rank(mods: u64, id: u8) -> bool {
     false
 }
 
-/// Améliorations installées d'une unité ordinaire (au plus trois emplacements).
+/// Améliorations installées d'une unité ordinaire (au plus trois emplacements ; les épaules du Gardian ne portent
+/// qu'une arme, sans effet de table : voir weapons_of).
 #[inline]
 fn fitted(mods: u64) -> impl Iterator<Item = &'static ModDef> {
     (0..3u8).map(move |k| at(mods, k)).filter(|&m| m != 0).map(|m| &MODS[m as usize])
@@ -118,10 +119,15 @@ pub fn weapons_of(w: &World, s: usize) -> ([u8; 2], usize) {
     v[..n].copy_from_slice(&def.weapons[..n]);
     let mods = w.units.cold[s].mods;
     if mods != 0 {
-        if let Some((k, wi)) = mod_weapon(w.units.kind[s], at(mods, 0)) {
-            // (une arme de plus : lance-flammes de proue du bélier)
-            v[k] = wi;
-            n = n.max(k + 1);
+        let kind = w.units.kind[s];
+        // (le Gardian porte en plus une arme d'épaule, dans son quatrième emplacement)
+        let last = if kind == U_HERDER { SLOT_SHOULDER } else { SLOT_ARM };
+        for slot in [SLOT_ARM, last] {
+            if let Some((k, wi)) = mod_weapon(kind, at(mods, slot)) {
+                // (une arme de plus : lance-flammes de proue du bélier)
+                v[k] = wi;
+                n = n.max(k + 1);
+            }
         }
     }
     (v, n)
@@ -154,6 +160,15 @@ pub fn mod_weapon(kind: u16, m: u8) -> Option<(usize, u8)> {
         (U_SHEPHERD, M_SHEPHERD_ARC) => (0, W_SHEPHERD_ARC),
         (U_SHEPHERD, M_SHEPHERD_MORTAR) => (1, W_SHEPHERD_MORTAR),
         (U_SHEPHERD, M_SHEPHERD_PLASMA) => (1, W_SHEPHERD_PLASMA),
+        (U_DROVER, M_DROVER_ROTARY) => (0, W_DROVER_ROTARY),
+        (U_DROVER, M_DROVER_BREACH) => (0, W_DROVER_BREACH),
+        (U_DROVER, M_DROVER_ROCKETS) => (1, W_DROVER_ROCKETS),
+        (U_HERDER, M_HERDER_RAIL) => (0, W_HERDER_RAIL),
+        (U_HERDER, M_HERDER_REVOLVER) => (0, W_HERDER_REVOLVER),
+        (U_HERDER, M_HERDER_FLAME) => (0, W_HERDER_FLAME),
+        (U_HERDER, M_HERDER_ROCKETS) => (1, W_HERDER_ROCKETS),
+        (U_HERDER, M_HERDER_FLAK) => (1, W_HERDER_FLAK),
+        (U_HERDER, M_HERDER_MORTAR) => (1, W_HERDER_MORTAR),
         _ => return None,
     })
 }
@@ -224,7 +239,7 @@ pub fn unit_armor(w: &World, s: usize, dmg: i32) -> i32 {
             M_REACTIVE if WEAPONS.get(w.hit_weapon as usize).is_some_and(|d| matches!(d.proj, Proj::Shell | Proj::Missile | Proj::Bomb | Proj::Fire)) => 50,
             _ => 100,
         },
-        U_MASTIFF | U_SHEPHERD if (has(mods, M_MASTIFF_SLAT) || has(mods, M_SHEPHERD_REACTIVE)) && WEAPONS.get(w.hit_weapon as usize).is_some_and(|d| matches!(d.proj, Proj::Shell | Proj::Missile | Proj::Bomb)) => crate::troupeau::BLAST_PCT,
+        U_MASTIFF | U_SHEPHERD | U_DROVER | U_HERDER if crate::troupeau::blast_guard(mods) && WEAPONS.get(w.hit_weapon as usize).is_some_and(|d| matches!(d.proj, Proj::Shell | Proj::Missile | Proj::Bomb)) => crate::troupeau::BLAST_PCT,
         U_CH_HOLD if has(mods, M_HOLD_ARMOR) => 50,
         U_CH_HOLD => 100,
         _ => (100 - fitted(mods).map(|d| d.armor as i64).sum::<i64>()).max(10),
@@ -1533,7 +1548,7 @@ pub fn mods_json() -> String {
     let rs: Vec<String> = ARK_RADII.iter().map(|r| r.to_string()).collect();
     let tk: Vec<String> = TURRET_KINDS.iter().map(|k| k.to_string()).collect();
     format!(
-        "\"mods\":[{}],\"arkSlots\":[{}],\"unitSlots\":[{}],\"moduleSlots\":[{}],\"oneSlot\":{},\"shieldSlots\":[{}],\"generatorSlots\":[{}],\"shopSlots\":[{}],\"turretKinds\":[{}],\"arkRadii\":[{}]",
+        "\"mods\":[{}],\"arkSlots\":[{}],\"unitSlots\":[{}],\"moduleSlots\":[{}],\"oneSlot\":{},\"shieldSlots\":[{}],\"generatorSlots\":[{}],\"shopSlots\":[{}],\"herderSlots\":[{}],\"turretKinds\":[{}],\"arkRadii\":[{}]",
         list.join(","),
         all(&ARK_SLOTS),
         all(&UNIT_SLOTS),
@@ -1542,6 +1557,7 @@ pub fn mods_json() -> String {
         all(&SHIELD_SLOTS),
         all(&GEN_SLOTS),
         all(&SHOP_SLOTS),
+        all(&HERDER_SLOTS),
         tk.join(","),
         rs.join(",")
     )
