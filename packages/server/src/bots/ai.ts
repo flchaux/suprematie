@@ -322,36 +322,11 @@ export class SkirmishAI implements Bot {
 
   // ---------- Décision ----------
   think(view: BotView): Cmd[] {
-    this.view = view;
-    this.ix = indexView(view);
-    this.me = view.players[this.ctx.slot];
-    this.tick = view.tick;
-    this.unitMap = null;
-    this.thinkN++;
     const out: Cmd[] = [];
-    if (!this.me?.alive) return out;
-    // niveau facile : décisions trois fois moins fréquentes
-    if (this.level === "facile" && this.thinkN % 3 !== 1) return out;
+    if (!this.observe(view)) return out;
     const souche = this.me.race === RACE_SOUCHE;
     if (!souche && this.planner.modules.length === 0) this.setupBase();
-    this.intel = intelOf(view, this.ctx.data, this.ctx.map.w, this.ctx.map.h);
-    this.board = teamBoard(this.ctx.sim, this.me.team);
-    if (this.savedBoard) {
-      if (this.board.targetSince === -1e9 && this.board.distress.length === 0) Object.assign(this.board, this.savedBoard);
-      this.savedBoard = null;
-    }
-    this.enemyIds = [];
-    this.hostileIds = [];
-    this.friendIds = [];
-    for (let i = 0; i < view.players.length; i++) {
-      const pl = view.players[i];
-      if (!pl.alive) continue;
-      if (pl.team === this.me.team) this.friendIds.push(i);
-      else {
-        this.hostileIds.push(i);
-        if (!isFauna(view.players, i)) this.enemyIds.push(i);
-      }
-    }
+    this.survey(view);
     if (this.thinkN % 10 === 1 && this.level !== "facile") analyse(this);
     // Souche : sa propre boucle (souche/index.ts), avec la même armée, la même stratégie et le même renseignement
     if (souche) {
@@ -399,6 +374,42 @@ export class SkirmishAI implements Bot {
     commander(this, out);
     lap("armée");
     return out;
+  }
+
+  /** Lit la vue de cette décision. Faux : le bot ne décide rien ce tour (éliminé, ou tour sauté au niveau facile). */
+  observe(view: BotView): boolean {
+    this.view = view;
+    this.ix = indexView(view);
+    this.me = view.players[this.ctx.slot];
+    this.tick = view.tick;
+    this.unitMap = null;
+    this.thinkN++;
+    if (!this.me?.alive) return false;
+    // niveau facile : décisions trois fois moins fréquentes
+    if (this.level === "facile" && this.thinkN % 3 !== 1) return false;
+    return true;
+  }
+
+  /** Renseignement de la décision : cartes de menace, tableau d'équipe, adversaires et alliés. */
+  survey(view: BotView): void {
+    this.intel = intelOf(view, this.ctx.data, this.ctx.map.w, this.ctx.map.h);
+    this.board = teamBoard(this.ctx.sim, this.me.team);
+    if (this.savedBoard) {
+      if (this.board.targetSince === -1e9 && this.board.distress.length === 0) Object.assign(this.board, this.savedBoard);
+      this.savedBoard = null;
+    }
+    this.enemyIds = [];
+    this.hostileIds = [];
+    this.friendIds = [];
+    for (let i = 0; i < view.players.length; i++) {
+      const pl = view.players[i];
+      if (!pl.alive) continue;
+      if (pl.team === this.me.team) this.friendIds.push(i);
+      else {
+        this.hostileIds.push(i);
+        if (!isFauna(view.players, i)) this.enemyIds.push(i);
+      }
+    }
   }
 
   setupBase(): void {

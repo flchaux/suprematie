@@ -1,0 +1,138 @@
+// Bot des Transhumants : aiguillage par race, campement collé et centrale, chariots en navette, production de
+// l'atelier, recherche, réparation des épaves, reprise d'une sauvegarde.
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { Sim, pack, parseBotDump, ORDER_DELAY, BUILD_FULL, O, hasTech } from "@supreme/shared";
+import type { GameData, BotView } from "@supreme/shared";
+import { createBot, type Bot, type MapInfo } from "../src/bots/index.ts";
+import { SkirmishAI } from "../src/bots/ai.ts";
+import { TranshAI } from "../src/bots/transh/ai.ts";
+import { repairThink } from "../src/bots/transh/repair.ts";
+
+const wasm = readFileSync(new URL("../../client/public/sim.wasm", import.meta.url));
+
+function mapOf(sim: Sim): MapInfo {
+  const info = sim.mapInfo();
+  const map: MapInfo = { w: info[0], h: info[1], waterLevel: info[2], starts: [], spots: [], heights: sim.mapHeights() };
+  let o = 4;
+  for (let i = 0; i < info[3]; i++, o += 2) map.starts.push([info[o], info[o + 1]]);
+  const ns = info[o++];
+  for (let i = 0; i < ns; i++, o += 3) map.spots.push({ kind: info[o], x: info[o + 1], y: info[o + 2] });
+  return map;
+}
+
+/** Partie entre IA comme sur le relais : décision tous les 10 ticks, ordres 3 ticks plus tard. */
+class Run {
+  pending: { tick: number; player: number; cmd: number[] }[] = [];
+  log: string[] = [];
+  constructor(
+    public sim: Sim,
+    public bots: Bot[],
+  ) {}
+  step(n: number): number[] {
+    const hashes: number[] = [];
+    for (let k = 0; k < n; k++) {
+      const t = this.sim.tick();
+      if (t % 10 === 0) {
+        const v = parseBotDump(this.sim.botDump());
+        this.bots.forEach((b, i) => {
+          if (!v.players[i].alive) return;
+          for (const c of b.think(v)) {
+            this.pending.push({ tick: t + ORDER_DELAY, player: i, cmd: c });
+            this.log.push(`${t}:${i}:${c.join(",")}`);
+          }
+        });
+      }
+      const orders: number[] = [];
+      this.pending = this.pending.filter((p) => (p.tick <= t ? (pack(p.player, p.cmd, orders), false) : true));
+      hashes.push(this.sim.step(orders));
+    }
+    return hashes;
+  }
+}
+
+/** Partie à deux : les Transhumants (place 0) contre les Industriels (place 1). */
+async function duel(seed: number) {
+  const sim = await Sim.load(wasm);
+  sim.init([seed, 512, 1, 2, 0, 1, 100, 100, 1, 1, 100, 100, 0, 1, 2, 0]);
+  const data: GameData = JSON.parse(sim.dataJson());
+  const map = mapOf(sim);
+  const mk = (s: Sim, slot: number, m: MapInfo) => createBot({ slot, personality: "adaptive", aix: 100, level: "normal", sim: s, data, map: m, race: slot === 0 ? 2 : 0 });
+  return { sim, data, map, mk, run: new Run(sim, [mk(sim, 0, map), mk(sim, 1, map)]) };
+}
+
+function mine(v: BotView, data: GameData, key: string): number {
+  const b = data.buildings.findIndex((d) => d.key === key);
+  return v.buildings.filter((o) => o.owner === 0 && o.kind === b && o.build >= BUILD_FULL).length;
+}
+
+describe("bot des Transhumants", () => {
+  it("le bot d'un joueur des Transhumants est celui de sa race", async () => {
+    const { sim, data, map } = await duel(5);
+    expect(createBot({ slot: 0, personality: "rush", aix: 100, sim, data, map, race: 2 })).toBeInstanceOf(TranshAI);
+    const indus = createBot({ slot: 1, personality: "rush", aix: 100, sim, data, map, race: 0 });
+    expect(indus).toBeInstanceOf(SkirmishAI);
+    expect(indus).not.toBeInstanceOf(TranshAI);
+  });
+
+  it("déploie son campement et sa centrale, attelle des chariots, produit et recherche", async () => {
+    const { sim, data, run } = await duel(7001);
+    run.step(6 * 1200);
+    const v = parseBotDump(sim.botDump());
+    // campement : soute, fonderies, assembleurs, atelier, laboratoire ; centrale : générateurs collés à une foreuse
+    for (const key of ["t_hold", "t_workshop", "t_lab", "t_generator"]) expect(mine(v, data, key)).toBeGreaterThanOrEqual(1);
+    expect(mine(v, data, "t_furnace")).toBeGreaterThanOrEqual(5);
+    expect(mine(v, data, "t_drill")).toBeGreaterThanOrEqual(3);
+    const gen = data.buildings.findIndex((d) => d.key === "t_generator");
+    const nets = v.buildings.filter((o) => o.owner === 0 && o.kind === gen).map((o) => (sim.infoBuilding(o.ref) as { transh: { net: number } }).transh.net);
+    expect(Math.max(...nets)).toBeGreaterThan(1);
+    // aucun module sans courant (les poteaux relais portent le courant aux avant-postes)
+    const dark = v.buildings.filter((o) => o.owner === 0 && o.unpowered && data.buildings[o.kind].powerUse > 0);
+    expect(dark).toEqual([]);
+    // chariots en navette d'un avant-poste à la soute du campement
+    const cart = data.units.findIndex((u) => u.key === "t_cart");
+    expect(v.units.some((u) => u.owner === 0 && u.kind === cart && u.order === 22)).toBe(true);
+    // l'atelier a produit des unités de combat, la recherche avance
+    const bot = run.bots[0] as TranshAI;
+    expect(v.units.filter((u) => u.owner === 0 && bot.isCombat(u.kind)).length).toBeGreaterThanOrEqual(3);
+    expect(data.techs.some((t, i) => t.race === 2 && hasTech(v.players[0], i))).toBe(true);
+  }, 120000);
+
+  it("répare l'épave la plus précieuse ramenée par le mécano", async () => {
+    const sim = await Sim.load(wasm);
+    sim.mecanoDemo();
+    const data: GameData = JSON.parse(sim.dataJson());
+    const ai = new TranshAI({ slot: 0, personality: "adaptive", aix: 100, sim, data, map: mapOf(sim), race: 2 });
+    const v = parseBotDump(sim.botDump());
+    ai.observe(v);
+    ai.survey(v);
+    ai.index();
+    const out: number[][] = [];
+    repairThink(ai, out);
+    const shop = v.buildings.find((b) => b.owner === 0 && data.buildings[b.kind].key === "t_workshop")!;
+    const hulks = (sim.infoBuilding(shop.ref) as { transh: { hulks: number[][] } }).transh.hulks;
+    // le cavalier vétéran équipé passe avant le pisteur
+    const rider = hulks.find((h) => data.units[h[1]].key === "rider")!;
+    expect(out).toEqual([[O.HULK, shop.ref, rider[0], 0]]);
+  });
+
+  it("reprend une sauvegarde exactement (état du bot compris)", async () => {
+    const { sim, run, mk } = await duel(11);
+    run.step(3000);
+    const snap = sim.snapshot();
+    const states = run.bots.map((b) => b.save!());
+    const sim2 = await Sim.load(wasm);
+    expect(sim2.restore(snap)).toBeTruthy();
+    const map2 = mapOf(sim2);
+    const restored = [mk(sim2, 0, map2), mk(sim2, 1, map2)];
+    restored.forEach((b, i) => b.load!(states[i]));
+    const b = new Run(sim2, restored);
+    b.pending = run.pending.map((p) => ({ ...p, cmd: [...p.cmd] }));
+    run.log = [];
+    const ha = run.step(2000);
+    const hb = b.step(2000);
+    expect(b.log.filter((l) => l.split(":")[1] === "0").length).toBeGreaterThan(20);
+    expect(b.log).toEqual(run.log);
+    expect(hb).toEqual(ha);
+  }, 120000);
+});

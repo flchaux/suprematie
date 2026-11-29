@@ -1,0 +1,677 @@
+// Campement des Transhumants : emplacement, plan des modules, déploiement des chenillards, recettes, poteaux.
+//
+// Trois sortes de groupes de modules collés (chaque groupe est un réseau de transfert) :
+// - la centrale (groupe 1) : la foreuse d'un gisement d'hydrocarbure et les générateurs collés autour d'elle, qui en
+//   reçoivent le combustible par transfert direct ; leurs zones et leurs poteaux relais portent le courant au reste ;
+// - le campement (groupe 0), ancré sur un gisement de fer : sa foreuse, la soute, les fonderies, les assembleurs,
+//   l'atelier, les laboratoires et les bastions, tous collés (la soute alimente les fabricants et l'atelier, les
+//   produits y reviennent) ;
+// - les avant-postes (groupes 2 et plus) : une foreuse sur un gisement voisin et une soute collée qui garde son
+//   minerai ; les chariots de convoi attelés à cette soute en portent le surplus à la soute du campement (carts.ts).
+// Une foreuse dont le gisement touche le campement s'y colle directement.
+import type { BotBuilding, BotUnit, Cmd } from "@supreme/shared";
+import { BUILD_FULL, O, deployAt, fold, plantPole, setRecipe } from "@supreme/shared";
+import { TILE, dist2 } from "../util.ts";
+import { T } from "../intel.ts";
+import type { TranshAI } from "./ai.ts";
+
+export const CORE = 0;
+export const POWER = 1;
+
+export interface Slot {
+  /** type de bâtiment du module */
+  kind: number;
+  bx: number;
+  by: number;
+  w: number;
+  h: number;
+  /** recette voulue (clé ; "" : automatique ou sans recette) */
+  recipe: string;
+  /** foreuse : indice du gisement (-1 : autre module) */
+  spot: number;
+  /** groupe de modules collés : CORE, POWER, ou un avant-poste (2 et plus) */
+  group: number;
+  /** chenillard en route (identifiant ; 0 : aucun) */
+  unit: number;
+  /** module déployé (référence ; 0 : aucun) */
+  ref: number;
+  /** tick de l'ordre de déploiement, premier tick où le chenillard a été vu sans ordre */
+  sent: number;
+  idle: number;
+  tries: number;
+}
+
+export interface Camp {
+  /** case d'ancrage du campement (centre de la foreuse de fer) */
+  ax: number;
+  ay: number;
+  /** gisement de fer de l'ancrage */
+  iron: number;
+  /** gisement d'hydrocarbure de la centrale (-1 : aucun) */
+  hc: number;
+  slots: Slot[];
+  since: number;
+  /** rayon du campement (cases, depuis l'ancrage) */
+  radius: number;
+  /** cases à laisser libres (sortie de l'atelier) */
+  clear: number[];
+  /** stationnement de l'Arche (sous-unités) */
+  park: [number, number];
+  /** prochain numéro d'avant-poste */
+  nextGroup: number;
+}
+
+const R_OUTPOST = 30; // avant-postes : à cette distance de l'ancrage au plus
+const CORE_R = 14; // fenêtre de recherche des places d'un groupe
+const R_POWER = 22; // centrale : à cette distance de l'ancrage au plus
+
+// Rôles des fonderies, dans l'ordre où elles sont posées (une recette automatique prendrait le minerai le plus
+// abondant de la soute, souvent le cuivre des avant-postes : chacune a sa recette).
+const FURNACE_ROLES = ["iron_plate", "iron_plate", "copper_plate", "iron_plate", "steel", "iron_plate", "steel", "iron_plate", "iron_plate", "steel", "iron_plate", "steel", "iron_plate", "copper_plate", "iron_plate", "steel", "iron_plate", "steel", "iron_plate", "iron_plate"];
+// Gisements des avant-postes successifs
+const OUTPOST_ORES = ["copper_ore", "iron_ore", "iron_ore", "iron_ore", "copper_ore"];
+
+/** Module (type de bâtiment) qu'un chenillard déploie, ou -1. */
+export function deploysOf(ai: TranshAI, unitKind: number): number {
+  return ai.ctx.data.units[unitKind]?.deploys ?? -1;
+}
+
+interface Site {
+  iron: number;
+  hc: number;
+  ax: number;
+  ay: number;
+}
+
+/** Choisit un campement : un gisement de fer neuf, avec un gisement d'hydrocarbure libre et du cuivre neuf autour. */
+export function pickSite(ai: TranshAI, fx: number, fy: number, maxD: number, minD = 0): Site | null {
+  const it = ai.ids.item;
+  const spots = ai.ctx.map.spots;
+  const drill = ai.ids.b.t_drill;
+  const free = (i: number) => ai.ctx.sim.canPlace(ai.ctx.slot, drill, spots[i].x, spots[i].y, 0);
+  let best: Site | null = null;
+  let bs = -Infinity;
+  for (let i = 0; i < spots.length; i++) {
+    const s = spots[i];
+    if (s.kind !== it.iron_ore || (ai.wear[i] ?? 0) > 250) continue;
+    const d = Math.hypot(s.x - fx, s.y - fy);
+    if (d > maxD || d < minD || !free(i)) continue;
+    let score = -d * 0.35;
+    // centrale : l'hydrocarbure le plus proche
+    let hc = -1;
+    let hd = Infinity;
+    for (let j = 0; j < spots.length; j++) {
+      const o = spots[j];
+      if (o.kind !== it.hydrocarbon) continue;
+      const e = Math.hypot(o.x - s.x, o.y - s.y);
+      if (e < hd && e <= R_POWER && free(j)) {
+        hd = e;
+        hc = j;
+      }
+    }
+    if (hc < 0) score -= 80;
+    else score -= hd * 0.8 + (ai.wear[hc] ?? 0) / 40;
+    // avant-postes : fer et cuivre neufs autour
+    let copper = 0;
+    let iron = 0;
+    for (let j = 0; j < spots.length; j++) {
+      const o = spots[j];
+      if (j === i || (ai.wear[j] ?? 0) > 300) continue;
+      const e = Math.hypot(o.x - s.x, o.y - s.y);
+      if (e > R_OUTPOST) continue;
+      if (o.kind === it.copper_ore && copper < 2) {
+        copper++;
+        score += 12 - e * 0.3;
+      } else if (o.kind === it.iron_ore && iron < 2) {
+        iron++;
+        score += 8 - e * 0.2;
+      }
+    }
+    if (!copper) score -= 50;
+    // loin des adversaires : leur armée et leurs bâtiments autour, leur départ
+    const danger = ai.enemySum(T.Surface, s.x * TILE, s.y * TILE, 30) + ai.intel.sum(ai.enemyIds, T.Eco, s.x * TILE, s.y * TILE, 30) * 0.5;
+    score -= Math.min(80, danger / 40);
+    for (let p = 0; p < ai.ctx.map.starts.length; p++) {
+      if (p === ai.ctx.slot || ai.sameTeam(p)) continue;
+      const [ex, ey] = ai.ctx.map.starts[p];
+      const de = Math.hypot(ex - s.x, ey - s.y);
+      if (de < 80) score -= (80 - de) * 1.5;
+    }
+    if (score > bs) {
+      bs = score;
+      best = { iron: i, hc, ax: s.x + 1, ay: s.y + 1 };
+    }
+  }
+  return best;
+}
+
+/** Nouveau campement : la foreuse de fer de l'ancrage et celle de la centrale sont les premiers modules prévus. */
+export function newCamp(ai: TranshAI, site: Site): Camp {
+  const spots = ai.ctx.map.spots;
+  const s = spots[site.iron];
+  const camp: Camp = { ax: site.ax, ay: site.ay, iron: site.iron, hc: site.hc, slots: [], since: ai.tick, radius: 4, clear: [], park: [0, 0], nextGroup: 2 };
+  const drill = ai.ids.b.t_drill;
+  if (site.hc >= 0) camp.slots.push(blankSlot(drill, spots[site.hc].x, spots[site.hc].y, 2, 2, "", site.hc, POWER));
+  camp.slots.push(blankSlot(drill, s.x, s.y, 2, 2, "", site.iron, CORE));
+  setPark(ai, camp);
+  ai.camps++;
+  return camp;
+}
+
+function blankSlot(kind: number, bx: number, by: number, w: number, h: number, recipe: string, spot: number, group: number): Slot {
+  return { kind, bx, by, w, h, recipe, spot, group, unit: 0, ref: 0, sent: 0, idle: 0, tries: 0 };
+}
+
+/** Stationnement de l'Arche : derrière le campement, du côté opposé aux adversaires. */
+export function setPark(ai: TranshAI, camp: Camp): void {
+  const r = camp.radius + 7;
+  const m = ai.ctx.map;
+  const x = Math.max(4, Math.min(m.w - 5, camp.ax - ai.enemyDir[0] * r));
+  const y = Math.max(4, Math.min(m.h - 5, camp.ay - ai.enemyDir[1] * r));
+  camp.park = [x * TILE, y * TILE];
+}
+
+export function touches(a: { bx: number; by: number; w: number; h: number }, bx: number, by: number, w: number, h: number): boolean {
+  if ((bx + w === a.bx || a.bx + a.w === bx) && by < a.by + a.h && a.by < by + h) return true;
+  if ((by + h === a.by || a.by + a.h === by) && bx < a.bx + a.w && a.bx < bx + w) return true;
+  return false;
+}
+function overlaps(a: { bx: number; by: number; w: number; h: number }, bx: number, by: number, w: number, h: number): boolean {
+  return bx < a.bx + a.w && a.bx < bx + w && by < a.by + a.h && a.by < by + h;
+}
+
+/** Centre (cases) d'un groupe : sa foreuse. */
+function groupCenter(camp: Camp, group: number): [number, number] {
+  const d = camp.slots.find((s) => s.group === group && s.spot >= 0) ?? camp.slots.find((s) => s.group === group);
+  return d ? [d.bx + d.w / 2, d.by + d.h / 2] : [camp.ax, camp.ay];
+}
+
+/**
+ * Place libre collée au groupe `group` pour un module de type `bkind`, la plus proche du centre du groupe (ou de
+ * `toward`). `only` : ne compte que ces emplacements pour le contact (les générateurs touchent la foreuse).
+ */
+export function placeIn(ai: TranshAI, camp: Camp, group: number, bkind: number, toward?: [number, number]): { bx: number; by: number } | null {
+  const def = ai.ctx.data.buildings[bkind];
+  const w = def.w;
+  const h = def.h;
+  const members = camp.slots.filter((s) => s.group === group);
+  if (!members.length) return null;
+  const clear = new Set(camp.clear);
+  const mw = ai.ctx.map.w;
+  const [gx, gy] = groupCenter(camp, group);
+  const [tx, ty] = toward ?? [gx, gy];
+  let best: { bx: number; by: number } | null = null;
+  let bs = Infinity;
+  for (let by = Math.floor(gy) - CORE_R; by <= gy + CORE_R; by++) {
+    for (let bx = Math.floor(gx) - CORE_R; bx <= gx + CORE_R; bx++) {
+      const cx = bx + w / 2;
+      const cy = by + h / 2;
+      const score = Math.hypot(cx - tx, cy - ty) + Math.hypot(cx - gx, cy - gy) * 0.01;
+      if (score >= bs) continue;
+      if (!members.some((s) => touches(s, bx, by, w, h))) continue;
+      if (camp.slots.some((s) => overlaps(s, bx, by, w, h))) continue;
+      let blocked = false;
+      for (let y = by; y < by + h && !blocked; y++) for (let x = bx; x < bx + w; x++) if (clear.has(y * mw + x)) blocked = true;
+      if (blocked) continue;
+      if (!ai.ctx.sim.canPlace(ai.ctx.slot, bkind, bx, by, 0)) continue;
+      // l'atelier garde une sortie dégagée (3 cases devant lui, du côté opposé à l'ancrage)
+      if (def.factory > 0 && !exitFree(ai, camp, bx, by, w, h)) continue;
+      bs = score;
+      best = { bx, by };
+    }
+  }
+  if (best && def.factory > 0) reserveExit(ai, camp, best.bx, best.by, w, h);
+  return best;
+}
+
+function exitSide(camp: Camp, bx: number, by: number, w: number, h: number): [number, number, number, number] {
+  const dx = bx + w / 2 - camp.ax;
+  const dy = by + h / 2 - camp.ay;
+  if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? [bx + w, by, 3, h] : [bx - 3, by, 3, h];
+  return dy >= 0 ? [bx, by + h, w, 3] : [bx, by - 3, w, 3];
+}
+function exitFree(ai: TranshAI, camp: Camp, bx: number, by: number, w: number, h: number): boolean {
+  const [x0, y0, ew, eh] = exitSide(camp, bx, by, w, h);
+  if (camp.slots.some((s) => overlaps(s, x0, y0, ew, eh))) return false;
+  for (let y = y0; y < y0 + eh; y++) for (let x = x0; x < x0 + ew; x++) if (ai.ctx.sim.tileInfo(x, y) > 0) return false;
+  return true;
+}
+function reserveExit(ai: TranshAI, camp: Camp, bx: number, by: number, w: number, h: number): void {
+  const [x0, y0, ew, eh] = exitSide(camp, bx, by, w, h);
+  for (let y = y0; y < y0 + eh; y++) for (let x = x0; x < x0 + ew; x++) camp.clear.push(y * ai.ctx.map.w + x);
+}
+
+/** Gisement pour une nouvelle foreuse : celui du minerai voulu le plus proche de l'ancrage, libre et peu usé. */
+export function placeDrill(ai: TranshAI, camp: Camp, ore: number, maxWear = 550): { bx: number; by: number; spot: number } | null {
+  const spots = ai.ctx.map.spots;
+  const drill = ai.ids.b.t_drill;
+  let best: { bx: number; by: number; spot: number } | null = null;
+  let bs = Infinity;
+  for (let i = 0; i < spots.length; i++) {
+    const s = spots[i];
+    if (s.kind !== ore) continue;
+    const d = Math.hypot(s.x + 1 - camp.ax, s.y + 1 - camp.ay);
+    if (d > R_OUTPOST) continue;
+    const wear = ai.wear[i] ?? 0;
+    if (wear > maxWear) continue;
+    const score = d + wear / 25;
+    if (score >= bs) continue;
+    if (camp.slots.some((o) => o.spot === i || overlaps(o, s.x, s.y, 2, 2))) continue;
+    if (!ai.ctx.sim.canPlace(ai.ctx.slot, drill, s.x, s.y, 0)) continue;
+    bs = score;
+    best = { bx: s.x, by: s.y, spot: i };
+  }
+  return best;
+}
+
+/** Recette d'un nouveau fabricant, d'après ceux déjà prévus. */
+function roleFor(ai: TranshAI, camp: Camp, bkind: number): string {
+  const b = ai.ids.b;
+  const same = camp.slots.filter((s) => s.kind === bkind);
+  if (bkind === b.t_furnace) return FURNACE_ROLES[same.length % FURNACE_ROLES.length];
+  if (bkind === b.t_assembler) {
+    const have = new Map<string, number>();
+    for (const s of same) have.set(s.recipe, (have.get(s.recipe) ?? 0) + 1);
+    for (const r of assemblerRoles(ai)) {
+      const n = have.get(r) ?? 0;
+      if (n > 0) have.set(r, n - 1);
+      else return r;
+    }
+    return "gear";
+  }
+  return "";
+}
+
+/** Recettes voulues pour les assembleurs, dans l'ordre (les recettes pas encore permises sont sautées). */
+export function assemblerRoles(ai: TranshAI): string[] {
+  const roles = ["gear", "cable", "circuit"];
+  if (ai.tp.troops.harrow || ai.tp.troops.towed_gun || ai.tp.bastions) roles.push("ammo");
+  if (recipeOk(ai, "engine")) roles.push("engine");
+  roles.push("circuit", "cable", "gear");
+  return roles;
+}
+/** Peut-on se procurer cet objet : en stock, ou un fabricant du campement en a la recette (plaques : toujours) ? */
+export function producible(ai: TranshAI, item: number): boolean {
+  const it = ai.ids.item;
+  if (item === it.iron_plate || item === it.copper_plate || item === it.releves || ai.core(item) > 0) return true;
+  const camp = ai.camp;
+  if (!camp) return false;
+  const key = ai.ctx.data.items[item]?.key;
+  return camp.slots.some((s) => s.ref && s.recipe === key);
+}
+
+export function recipeOk(ai: TranshAI, key: string): boolean {
+  const r = ai.ctx.data.recipes[ai.ids.r[key]];
+  return !!r && (r.tech === 0 || ai.has(r.tech));
+}
+
+/** Avant-postes sans soute (groupe). */
+function outpostsWithoutHold(ai: TranshAI, camp: Camp): number[] {
+  const hold = ai.ids.b.t_hold;
+  const groups = [...new Set(camp.slots.filter((s) => s.group >= 2).map((s) => s.group))];
+  return groups.filter((g) => !camp.slots.some((s) => s.group === g && s.kind === hold));
+}
+
+/** Avant-postes prévus (soute comprise ou non). */
+export function outposts(camp: Camp): number[] {
+  return [...new Set(camp.slots.filter((s) => s.group >= 2).map((s) => s.group))].sort((a, b) => a - b);
+}
+
+/** Prévoit l'emplacement du module d'un chenillard de type `ukind`. */
+function planSlot(ai: TranshAI, camp: Camp, ukind: number): Slot | null {
+  const b = ai.ids.b;
+  const bkind = deploysOf(ai, ukind);
+  if (bkind < 0) return null;
+  // module détruit : on reprend sa place
+  for (const s of camp.slots) {
+    if (s.kind !== bkind || s.unit || s.ref) continue;
+    if (ai.ctx.sim.canPlace(ai.ctx.slot, bkind, s.bx, s.by, 0)) return s;
+  }
+  const def = ai.ctx.data.buildings[bkind];
+  const add = (bx: number, by: number, recipe: string, spot: number, group: number) => {
+    const s = blankSlot(bkind, bx, by, def.w, def.h, recipe, spot, group);
+    camp.slots.push(s);
+    return s;
+  };
+  if (bkind === b.t_drill) {
+    const n = outposts(camp).length;
+    for (let k = 0; k < OUTPOST_ORES.length; k++) {
+      const p = placeDrill(ai, camp, ai.ids.item[OUTPOST_ORES[(n + k) % OUTPOST_ORES.length]]);
+      if (!p) continue;
+      // gisement collé au campement : la foreuse en fait partie
+      const core = camp.slots.some((o) => o.group === CORE && touches(o, p.bx, p.by, 2, 2));
+      return add(p.bx, p.by, "", p.spot, core ? CORE : camp.nextGroup++);
+    }
+    return null;
+  }
+  if (bkind === b.t_generator) {
+    const p = placeIn(ai, camp, POWER, bkind) ?? placeIn(ai, camp, CORE, bkind);
+    return p ? add(p.bx, p.by, "", -1, camp.slots.some((s) => s.group === POWER) && placeOk(camp, POWER, p) ? POWER : CORE) : null;
+  }
+  if (bkind === b.t_hold) {
+    // la soute du campement d'abord, puis celles des avant-postes
+    const coreHold = camp.slots.some((s) => s.group === CORE && s.kind === b.t_hold);
+    const g = coreHold ? outpostsWithoutHold(ai, camp)[0] : CORE;
+    if (g === undefined) return null;
+    const p = placeIn(ai, camp, g, bkind);
+    return p ? add(p.bx, p.by, "", -1, g) : null;
+  }
+  // bastion : du côté des adversaires
+  const toward: [number, number] | undefined = bkind === b.t_bastion ? [camp.ax + ai.enemyDir[0] * 12, camp.ay + ai.enemyDir[1] * 12] : undefined;
+  const p = placeIn(ai, camp, CORE, bkind, toward);
+  return p ? add(p.bx, p.by, roleFor(ai, camp, bkind), -1, CORE) : null;
+}
+
+function placeOk(camp: Camp, group: number, p: { bx: number; by: number }): boolean {
+  return camp.slots.some((s) => s.group === group && touches(s, p.bx, p.by, 2, 2));
+}
+
+/** Ordre de déploiement des chenillards libres. */
+const PRIORITY = ["ch_drill", "ch_generator", "ch_hold", "ch_furnace", "ch_assembler", "ch_workshop", "ch_lab", "ch_refinery", "ch_bastion"];
+
+function sendDeploy(ai: TranshAI, s: Slot, u: BotUnit, out: Cmd[]): void {
+  s.unit = u.id;
+  s.sent = ai.tick;
+  s.idle = 0;
+  out.push(deployAt([u.id], s.bx * TILE + (s.w * TILE) / 2, s.by * TILE + (s.h * TILE) / 2));
+}
+
+/** Nos chenillards (modules repliés). */
+export function chenillards(ai: TranshAI): BotUnit[] {
+  return ai.my.units.filter((u) => deploysOf(ai, u.kind) >= 0 && ai.ctx.data.units[u.kind].race === 2);
+}
+
+export function campThink(ai: TranshAI, out: Cmd[]): void {
+  if (!ai.camp) {
+    const ark = ai.unitById(ai.me.commander);
+    const [fx, fy] = ark ? [Math.floor(ark.x / TILE), Math.floor(ark.y / TILE)] : ai.home;
+    const site = pickSite(ai, fx, fy, 35) ?? pickSite(ai, fx, fy, 90);
+    if (!site) return;
+    ai.camp = newCamp(ai, site);
+    ai.log("campement", site.ax, site.ay);
+  }
+  const camp = ai.camp;
+  if (ai.migrating()) return;
+  sync(ai, camp, out);
+  assign(ai, camp, out);
+  recipes(ai, camp, out);
+  if (ai.thinkN % 4 === 1) poles(ai, camp, out);
+  if (ai.thinkN % 2 === 1) regulate(ai, camp, out);
+}
+
+/** Stock au-delà duquel un fabricant à recette fixe se met en pause (il repart sous 60 %). */
+const CAPS: Record<string, number> = { copper_plate: 200, gear: 60, cable: 70, circuit: 80, steel: 60, ammo: 50, engine: 30, processor: 20, wafer: 30 };
+/** Plaques de fer à garder pour l'atelier et les améliorations : en dessous, les fabricants qui en consomment
+ * s'arrêtent dès qu'ils ont un peu de réserve de leur produit (les fonderies donnent leurs plaques aux fabricants
+ * collés avant la soute : sans ce frein, l'atelier n'en recevrait jamais). */
+const PLATE_FLOOR = 40;
+const LOW: Record<string, number> = { gear: 15, steel: 12, circuit: 10, ammo: 8, engine: 4 };
+
+/** Fabricants en pause quand leur produit abonde ou que les plaques de fer manquent. */
+function regulate(ai: TranshAI, camp: Camp, out: Cmd[]): void {
+  const pause: number[] = [];
+  const run: number[] = [];
+  const plates = ai.core(ai.ids.item.iron_plate);
+  for (const s of camp.slots) {
+    if (!s.ref || !s.recipe) continue;
+    const cap = CAPS[s.recipe];
+    if (!cap) continue;
+    const n = ai.core(ai.ids.item[s.recipe]);
+    const low = LOW[s.recipe] ?? 0;
+    const paused = ai.paused.has(s.ref);
+    const stop = n > cap || (low > 0 && plates < PLATE_FLOOR && n > low);
+    const go = n < cap * 0.6 && (low === 0 || plates > PLATE_FLOOR * 2 || n < low / 2);
+    if (!paused && stop) {
+      pause.push(s.ref);
+      ai.paused.add(s.ref);
+    } else if (paused && go) {
+      run.push(s.ref);
+      ai.paused.delete(s.ref);
+    }
+  }
+  for (const r of [...ai.paused]) if (!ai.ix.bref.has(r)) ai.paused.delete(r);
+  if (pause.length) out.push([O.SET_PAUSE, 1, pause.length, ...pause]);
+  if (run.length) out.push([O.SET_PAUSE, 0, run.length, ...run]);
+}
+
+/**
+ * La foreuse de la centrale ne peut plus se poser (un autre joueur a pris le gisement) : la centrale va sur le
+ * gisement d'hydrocarbure libre le plus proche de l'ancrage ; ses générateurs pas encore déployés sont replacés.
+ */
+function movePower(ai: TranshAI, camp: Camp): void {
+  const d = camp.slots.find((s) => s.group === POWER && s.spot >= 0);
+  if (!d || d.unit || d.ref || ai.ctx.sim.canPlace(ai.ctx.slot, d.kind, d.bx, d.by, 0)) return;
+  const spots = ai.ctx.map.spots;
+  let best = -1;
+  let bd = Infinity;
+  for (let j = 0; j < spots.length; j++) {
+    const o = spots[j];
+    if (o.kind !== ai.ids.item.hydrocarbon) continue;
+    const e = Math.hypot(o.x + 1 - camp.ax, o.y + 1 - camp.ay);
+    if (e < bd && e <= R_POWER + 8 && ai.ctx.sim.canPlace(ai.ctx.slot, d.kind, o.x, o.y, 0) && !camp.slots.some((s) => s.spot === j)) {
+      bd = e;
+      best = j;
+    }
+  }
+  camp.slots = camp.slots.filter((s) => s.group !== POWER || s === d || s.unit || s.ref);
+  if (best < 0) {
+    // plus d'hydrocarbure à portée : les générateurs se colleront au campement (la soute les ravitaille)
+    camp.slots = camp.slots.filter((s) => s !== d);
+    camp.hc = -1;
+    return;
+  }
+  d.bx = spots[best].x;
+  d.by = spots[best].y;
+  d.spot = best;
+  camp.hc = best;
+  ai.log("centrale déplacée sur le gisement", best);
+}
+
+/**
+ * Sans foreuse sur l'hydrocarbure, les générateurs s'arrêtent et l'atelier avec eux : si aucun chenillard foreuse
+ * n'est libre pour la centrale, l'avant-poste le plus récent se replie et lui donne le sien.
+ */
+function ensurePower(ai: TranshAI, camp: Camp, out: Cmd[]): void {
+  const d = camp.slots.find((s) => s.group === POWER && s.spot >= 0);
+  if (!d || d.unit || d.ref || ai.tick - camp.since < 1200) return;
+  const taken = new Set(camp.slots.map((s) => s.unit).filter((x) => x));
+  if (ai.unitsOf("ch_drill").some((u) => !taken.has(u.id))) return;
+  const g = outposts(camp).filter((k) => camp.slots.some((s) => s.group === k && s.spot >= 0 && s.ref)).pop();
+  if (g === undefined) return;
+  const refs = camp.slots.filter((s) => s.group === g && s.ref).map((s) => s.ref);
+  out.push(fold(refs));
+  camp.slots = camp.slots.filter((s) => s.group !== g);
+  ai.log("avant-poste replié pour la centrale", g);
+}
+
+/** Rapproche les emplacements prévus des modules déployés et des chenillards en route. */
+function sync(ai: TranshAI, camp: Camp, out: Cmd[]): void {
+  movePower(ai, camp);
+  ensurePower(ai, camp, out);
+  const used = new Set<number>();
+  for (const s of camp.slots) if (s.ref) used.add(s.ref);
+  for (const s of camp.slots.slice()) {
+    if (s.ref && !ai.ix.bref.has(s.ref)) {
+      used.delete(s.ref);
+      s.ref = 0;
+    }
+    if (!s.unit) continue;
+    const u = ai.unitById(s.unit);
+    if (!u) {
+      // chenillard disparu : déployé (un module de ce type près de la place prévue), ou détruit
+      const b = (ai.my.bByKind.get(s.kind) ?? []).find((o) => !used.has(o.ref) && Math.abs(o.x - s.bx) <= 4 && Math.abs(o.y - s.by) <= 4);
+      s.unit = 0;
+      if (b) {
+        s.ref = b.ref;
+        used.add(b.ref);
+        if (b.x !== s.bx || b.y !== s.by) {
+          s.bx = b.x;
+          s.by = b.y;
+        }
+      }
+      continue;
+    }
+    if (u.nOrders > 0) {
+      s.idle = 0;
+      continue;
+    }
+    if (!s.idle) s.idle = ai.tick;
+    else if (ai.tick - s.idle > 420) {
+      // il ne s'est pas déployé (place prise, chemin bloqué) : nouvel essai, puis une autre place
+      s.tries++;
+      if (s.tries >= 3 || !ai.ctx.sim.canPlace(ai.ctx.slot, s.kind, s.bx, s.by, 0)) {
+        s.unit = 0;
+        if (s.spot < 0 || s.tries >= 3) camp.slots.splice(camp.slots.indexOf(s), 1);
+      } else sendDeploy(ai, s, u, out);
+    }
+  }
+  // modules à nous hors du plan (déployés ailleurs) : adoptés s'ils sont collés à un groupe ou sur un gisement,
+  // sinon repliés pour être redéployés
+  const b = ai.ids.b;
+  for (const o of ai.my.buildings) {
+    if (used.has(o.ref) || o.kind === b.t_pole || o.kind === b.ark_dock) continue;
+    const def = ai.ctx.data.buildings[o.kind];
+    if (def.race !== 2 || o.build < BUILD_FULL) continue;
+    const spot = o.kind === b.t_drill ? ai.ctx.map.spots.findIndex((s) => s.x === o.x && s.y === o.y) : -1;
+    const near = camp.slots.find((s) => touches(s, o.x, o.y, def.w, def.h));
+    if (near || spot >= 0) {
+      const s = blankSlot(o.kind, o.x, o.y, def.w, def.h, roleFor(ai, camp, o.kind), spot, near ? near.group : camp.nextGroup++);
+      s.ref = o.ref;
+      camp.slots.push(s);
+      used.add(o.ref);
+    } else if (!ai.modTried.has("fold:" + o.ref)) {
+      ai.modTried.set("fold:" + o.ref, ai.tick);
+      out.push(fold([o.ref]));
+    }
+  }
+  let r = 4;
+  for (const s of camp.slots) if (s.group === CORE) r = Math.max(r, Math.hypot(s.bx + s.w / 2 - camp.ax, s.by + s.h / 2 - camp.ay) + 2);
+  if (Math.abs(r - camp.radius) > 1.5) {
+    camp.radius = r;
+    setPark(ai, camp);
+  }
+}
+
+/** Les chenillards libres reçoivent une place et partent s'y déployer. */
+function assign(ai: TranshAI, camp: Camp, out: Cmd[]): void {
+  const taken = new Set(camp.slots.map((s) => s.unit).filter((x) => x));
+  const prio = (u: BotUnit) => {
+    const i = PRIORITY.indexOf(ai.ctx.data.units[u.kind].key);
+    return i < 0 ? 99 : i;
+  };
+  const free = chenillards(ai).filter((u) => !taken.has(u.id) && u.nOrders === 0);
+  // soutes repliées (migration) : la plus pleine devient celle du campement (son stock paie l'atelier)
+  const load = new Map<number, number>();
+  if (free.filter((u) => u.kind === ai.ids.u.ch_hold).length > 1) {
+    for (const u of free) {
+      if (u.kind !== ai.ids.u.ch_hold) continue;
+      const j = ai.ctx.sim.infoUnit(u.id) as { hold?: number[] } | null;
+      load.set(u.id, (j?.hold ?? []).reduce((a, n) => a + n, 0));
+    }
+  }
+  free.sort((a, b) => prio(a) - prio(b) || (load.get(b.id) ?? 0) - (load.get(a.id) ?? 0) || a.id - b.id);
+  for (const u of free) {
+    if (ai.tick < (ai.freeAt.get(u.id) ?? 0)) continue;
+    const s = planSlot(ai, camp, u.kind);
+    if (!s) {
+      ai.freeAt.set(u.id, ai.tick + 600);
+      continue;
+    }
+    sendDeploy(ai, s, u, out);
+  }
+}
+
+/** Recettes des fabricants déployés. */
+function recipes(ai: TranshAI, camp: Camp, out: Cmd[]): void {
+  for (const s of camp.slots) {
+    if (!s.ref || !s.recipe) continue;
+    const b = ai.ix.bref.get(s.ref);
+    const r = ai.ids.r[s.recipe];
+    if (!b || r === undefined || b.recipe === r || !recipeOk(ai, s.recipe)) continue;
+    const k = "rcp:" + s.ref;
+    if (ai.tick - (ai.modTried.get(k) ?? -1e9) < 200) continue;
+    ai.modTried.set(k, ai.tick);
+    out.push(setRecipe(s.ref, r));
+  }
+}
+
+/** Poteaux relais : un module déployé sans courant reçoit un poteau planté vers lui par le générateur le plus proche. */
+function poles(ai: TranshAI, camp: Camp, out: Cmd[]): void {
+  const gens = ai.buildingsOf("t_generator").filter((g) => g.build >= BUILD_FULL && !g.unpowered);
+  if (!gens.length) return;
+  const pole = ai.ids.b.t_pole;
+  const dark = ai.my.buildings.filter((o) => o.unpowered && o.build >= BUILD_FULL && o.kind !== pole && ai.ctx.data.buildings[o.kind].race === 2 && ai.ctx.data.buildings[o.kind].powerUse > 0);
+  if (!dark.length) return;
+  const info = new Map<number, { poles: [number, number][]; max: number }>();
+  const infoOf = (g: BotBuilding) => {
+    let i = info.get(g.ref);
+    if (!i) {
+      const j = ai.ctx.sim.infoBuilding(g.ref) as { transh?: { poles?: [number, number][]; polesMax?: number } } | null;
+      i = { poles: j?.transh?.poles ?? [], max: j?.transh?.polesMax ?? 0 };
+      info.set(g.ref, i);
+    }
+    return i;
+  };
+  // les modules les plus proches du courant d'abord
+  dark.sort((a, b) => Math.hypot(a.x - camp.ax, a.y - camp.ay) - Math.hypot(b.x - camp.ax, b.y - camp.ay));
+  for (const o of dark.slice(0, 2)) {
+    const def = ai.ctx.data.buildings[o.kind];
+    const ox = o.x + def.w / 2;
+    const oy = o.y + def.h / 2;
+    // nœud le plus proche (générateur ou poteau) d'un générateur qui peut encore en planter
+    let best: { g: BotBuilding; x: number; y: number; d: number } | null = null;
+    for (const g of gens) {
+      const i = infoOf(g);
+      if (i.poles.length >= i.max) continue;
+      for (const [x, y] of [[g.x + 1, g.y + 1], ...i.poles.map(([px, py]) => [px + 0.5, py + 0.5])]) {
+        const d = Math.hypot(ox - x, oy - y);
+        if (!best || d < best.d) best = { g, x, y, d };
+      }
+    }
+    if (!best) return;
+    // le poteau : à 4 cases du module s'il est à portée (sa zone le couvre), sinon à 12 cases vers lui
+    const step = Math.min(12, Math.max(0, best.d - 4));
+    const px = best.x + ((ox - best.x) / best.d) * step;
+    const py = best.y + ((oy - best.y) / best.d) * step;
+    const spot = freeTile(ai, camp, Math.floor(px), Math.floor(py), best.x, best.y);
+    if (!spot) continue;
+    out.push(plantPole(best.g.ref, spot[0], spot[1]));
+    infoOf(best.g).poles.push(spot);
+  }
+}
+
+function freeTile(ai: TranshAI, camp: Camp, x: number, y: number, fromX: number, fromY: number): [number, number] | null {
+  const pole = ai.ids.b.t_pole;
+  const clear = new Set(camp.clear);
+  for (let r = 0; r <= 3; r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const tx = x + dx;
+        const ty = y + dy;
+        if (Math.hypot(tx + 0.5 - fromX, ty + 0.5 - fromY) > 12.9) continue;
+        // pas sur un emplacement prévu, ni collé à un module (il relierait deux groupes)
+        if (camp.slots.some((s) => overlaps(s, tx - 1, ty - 1, 3, 3))) continue;
+        if (clear.has(ty * ai.ctx.map.w + tx)) continue;
+        if (ai.ctx.sim.canPlace(ai.ctx.slot, pole, tx, ty, 0)) return [tx, ty];
+      }
+    }
+  }
+  return null;
+}
+
+/** Stock de la soute du campement (null : pas encore de soute déployée). */
+export function coreStash(ai: TranshAI): number[] | null {
+  const hold = ai.ids.b.t_hold;
+  const ref = ai.camp?.slots.find((s) => s.group === CORE && s.kind === hold && s.ref)?.ref;
+  if (!ref) return null;
+  const j = ai.ctx.sim.infoBuilding(ref) as { stash?: number[] } | null;
+  return Array.isArray(j?.stash) ? j.stash : null;
+}
+
+/** Distance (cases) d'un point (sous-unités) au centre du campement. */
+export function campDist(ai: TranshAI, x: number, y: number): number {
+  const c = ai.camp;
+  if (!c) return Infinity;
+  return Math.sqrt(dist2(x, y, c.ax * TILE, c.ay * TILE)) / TILE;
+}

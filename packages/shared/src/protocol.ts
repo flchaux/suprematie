@@ -142,8 +142,8 @@ export function simParams(lobby: LobbyState): number[] {
   return p;
 }
 
-/** Races que les bots savent jouer (voir packages/server/src/bots : Industriels, souche/). */
-export const BOT_RACES: number[] = [0, 1];
+/** Races que les bots savent jouer (voir packages/server/src/bots : Industriels, souche/, transh/). */
+export const BOT_RACES: number[] = [0, 1, 2];
 /** Race d'un bot tirée au hasard au lancement de la partie, parmi BOT_RACES. */
 export const RACE_RANDOM = -1;
 

@@ -1,0 +1,63 @@
+// Chariots de convoi. Chaque avant-poste (foreuse et soute collées, voir camp.ts) attelle deux chariots à sa soute ;
+// en navette vers la soute du campement, ils y portent ce que la leur a de plus (le minerai de la foreuse), vingt
+// objets par voyage. Le chariot offert au départ reste attelé à l'Arche (il ne travaille pas : ce qu'il rapporterait
+// finirait dans la soute de l'Arche).
+import type { Cmd } from "@supreme/shared";
+import { BUILD_FULL, haul, hitch } from "@supreme/shared";
+import { dist2, TILE } from "../util.ts";
+import type { TranshAI } from "./ai.ts";
+import { CORE, outposts } from "./camp.ts";
+
+/** code de l'ordre de navette (`Order::Haul`) dans la vue */
+const ORDER_HAUL = 22;
+const CARTS_PER_OUTPOST = 2;
+
+export function cartsThink(ai: TranshAI, out: Cmd[]): void {
+  const camp = ai.camp;
+  if (!camp || ai.migrating()) return;
+  const hold = ai.ids.b.t_hold;
+  const coreHold = camp.slots.find((s) => s.group === CORE && s.kind === hold && s.ref)?.ref ?? 0;
+  if (!coreHold) return;
+  const carts = ai.unitsOf("t_cart").filter((c) => !ai.arkCarts.has(c.id));
+  // soutes des avant-postes déployées
+  const homes: number[] = [];
+  for (const g of outposts(camp)) {
+    const h = camp.slots.find((s) => s.group === g && s.kind === hold && s.ref);
+    const d = camp.slots.find((s) => s.group === g && s.spot >= 0 && s.ref);
+    if (h && d && (ai.ix.bref.get(h.ref)?.build ?? 0) >= BUILD_FULL) homes.push(h.ref);
+  }
+  // foyer de chaque chariot : relevé quand il sort (à côté de la soute qui l'attelle)
+  for (const c of carts) {
+    const home = ai.cartHome.get(c.id);
+    if (home !== undefined && ai.ix.bref.has(home)) continue;
+    let best = 0;
+    let bd = Infinity;
+    for (const r of [...homes, coreHold]) {
+      const b = ai.ix.bref.get(r);
+      if (!b) continue;
+      const d = dist2(c.x, c.y, b.x * TILE + TILE, b.y * TILE + TILE);
+      if (d < bd) {
+        bd = d;
+        best = r;
+      }
+    }
+    if (best) ai.cartHome.set(c.id, best);
+  }
+  for (const id of [...ai.cartHome.keys()]) if (!ai.unitById(id)) ai.cartHome.delete(id);
+  // un chariot de plus pour l'avant-poste qui en manque
+  const cost = ai.ctx.data.units[ai.ids.u.t_cart].cost as [number, number][];
+  for (const r of homes) {
+    const n = carts.filter((c) => ai.cartHome.get(c.id) === r).length;
+    if (n < CARTS_PER_OUTPOST && ai.affords(cost) && ai.tick - (ai.modTried.get("hitch:" + r) ?? -1e9) > 100) {
+      ai.modTried.set("hitch:" + r, ai.tick);
+      out.push(hitch(r));
+      break;
+    }
+  }
+  // navettes : de la soute de l'avant-poste à celle du campement
+  const idle = carts.filter((c) => {
+    const h = ai.cartHome.get(c.id);
+    return h !== undefined && h !== coreHold && homes.includes(h) && (c.order !== ORDER_HAUL || c.nOrders === 0);
+  });
+  if (idle.length) out.push(haul(idle.map((c) => c.id), coreHold, true));
+}

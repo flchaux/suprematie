@@ -1,0 +1,212 @@
+// Bot des Transhumants : même cadre que celui des Industriels (SkirmishAI : vue, renseignement, pelotons,
+// sauvegarde), autre économie. Pas d'ingénieurs ni de chantiers : les chenillards se déploient en modules collés
+// (réseau de transfert) autour d'un gisement d'hydrocarbure, les chariots de convoi ramènent le minerai des foreuses
+// isolées, l'atelier produit l'armée et les chenillards, les relevés paient la recherche et les améliorations.
+//
+// La boucle de décision (think) appelle les gestionnaires dans un ordre fixe, chacun dans son module :
+//   camp.ts      emplacement du campement, plan des modules, déploiement, recettes, poteaux
+//   carts.ts     chariots de convoi (attelage, collecte)
+//   workshop.ts  production de l'atelier (chenillards, armée), gabarits d'équipement
+//   research.ts  recherche
+//   upgrades.ts  améliorations (Arche, modules, chariots)
+//   repair.ts    épaves ramenées par le mécano
+//   migrate.ts   usure des gisements, foreuses déplacées, migration du campement
+//   ark.ts       Arche (stationnement, tourelles), éclaireurs
+// Les pelotons (army.ts), le renseignement (intel.ts) et la stratégie (strategy.ts) sont ceux des Industriels.
+import { serialize } from "node:v8";
+import type { BotView, BotUnit, BotBuilding, Cmd } from "@supreme/shared";
+import { SkirmishAI } from "../ai.ts";
+import { Army } from "../army.ts";
+import { analyse } from "../strategy.ts";
+import { TILE } from "../util.ts";
+import type { BotContext } from "../types.ts";
+import { TRANSH_PERSONAS, type TranshPersona } from "./personas.ts";
+import { campThink, coreStash, type Camp } from "./camp.ts";
+import { cartsThink } from "./carts.ts";
+import { workshopThink, kitsThink } from "./workshop.ts";
+import { researchThink } from "./research.ts";
+import { upgradesThink } from "./upgrades.ts";
+import { repairThink } from "./repair.ts";
+import { migrateThink, wearThink, type Migration } from "./migrate.ts";
+import { arkThink, pickScouts, scoutsThink } from "./ark.ts";
+
+/** Ce que le bot possède, relevé à chaque décision. */
+export interface Mine {
+  units: BotUnit[];
+  byKind: Map<number, BotUnit[]>;
+  buildings: BotBuilding[];
+  bByKind: Map<number, BotBuilding[]>;
+}
+
+export class TranshAI extends SkirmishAI {
+  tp: TranshPersona;
+  my!: Mine;
+  camp: Camp | null = null;
+  /** campements successifs (le premier compris) */
+  camps = 0;
+  /** migrations du campement entier */
+  migrations = 0;
+  /** foreuses déplacées sur un gisement neuf */
+  hops = 0;
+  /** usure estimée de chaque gisement (‰), et tick de l'estimation */
+  wear: number[] = [];
+  wearAt: number[] = [];
+  /** cases de vision (8 × 8 cases) déjà vues par nos unités : les éclaireurs vont aux autres */
+  seen: Uint8Array;
+  /** éclaireur (pisteur hors des pelotons) -> case visée (indice dans `seen` ; -1 : rentre se réparer) */
+  scoutGoal = new Map<number, number>();
+  /** dernière installation d'amélioration envoyée (tick) et ce qui a été tenté : « réf:amélioration » -> tick */
+  modTried = new Map<string, number>();
+  lastMod = -1e9;
+  /** amélioration voulue qu'on ne peut pas encore payer : les unités de combat lui laissent ce coût jusqu'à `until` */
+  modSave: { cost: [number, number][]; until: number } | null = null;
+  modSaveNext = 0;
+  /** gabarits enregistrés (type d'unité -> amélioration choisie par emplacement), gabarits actifs */
+  kitsSet = new Map<number, string>();
+  kitsOn = new Set<number>();
+  /** réparation demandée : réf. de l'atelier -> tick */
+  repairAsked = new Map<number, number>();
+  /** Arche : tick du dernier stationnement, tourelles déployées à ce stationnement */
+  arkParkedAt = -1e9;
+  arkTurretsOut = false;
+  /** migration du campement en cours (repli des modules) */
+  migration: Migration | null = null;
+  /** dernière foreuse déplacée (tick) */
+  lastHop = -1e9;
+  /** réparations d'épaves demandées */
+  repaired = 0;
+  /** chariots attelés à l'Arche (le chariot offert au départ) : pas de navette */
+  arkCarts = new Set<number>();
+  /** fabricants mis en pause par le bot (produit en abondance) */
+  paused = new Set<number>();
+  /** chariot -> soute qui l'a attelé (réf.) */
+  cartHome = new Map<number, number>();
+  /** dernière unité mise en file par atelier (réf. -> clé, tick) */
+  shopQueued = new Map<number, { key: string; tick: number }[]>();
+  shopToggle = 0;
+  /** unité trop chère que l'atelier attend de pouvoir payer, depuis ce tick */
+  saving: { key: string; since: number } | null = null;
+  /** mise au point : décisions où l'atelier est resté sans file, par unité attendue */
+  idleWhy: Record<string, number> = {};
+  /** chenillard sans place : pas de nouvel essai avant ce tick */
+  freeAt = new Map<number, number>();
+
+  /** Les modules se replient pour migrer : pas de production ni de déploiement. */
+  migrating(): boolean {
+    return this.migration !== null;
+  }
+  /** Indice d'une amélioration (clé de `data.mods`). */
+  modIndex(key: string): number {
+    return (this.ctx.data.mods as { key: string }[]).findIndex((m) => m.key === key);
+  }
+
+  constructor(ctx: BotContext) {
+    super(ctx);
+    this.tp = TRANSH_PERSONAS[ctx.personality] ?? TRANSH_PERSONAS.adaptive;
+    this.persona = this.tp;
+    this.army = new Army(this.tp.firstAttack, this.tp.airAttack);
+    const u = ctx.data.units;
+    // unités de combat de l'armée : pas les tourelles de l'Arche (elles n'obéissent qu'à elle) ; le chariot bouclier,
+    // sans arme, suit les pelotons pour les couvrir. Les pisteurs éclaireurs (scouts) sont hors des pelotons.
+    this.combatKinds = u.map((d) => !d.commander && !d.turret && d.race === 2 && d.factory > 0 && d.deploys < 0 && (d.weapons.length > 0 || d.key === "t_shield_cart"));
+    this.seen = new Uint8Array(Math.ceil(ctx.map.w / 8) * Math.ceil(ctx.map.h / 8));
+    this.wear = ctx.map.spots.map(() => 0);
+    this.wearAt = ctx.map.spots.map(() => 0);
+  }
+
+  static readonly SKIP_TRANSH = new Set([...SkirmishAI.SKIP_AI, "tp", "my"]);
+
+  save(): Uint8Array {
+    const pick = (o: object, skip: Set<string>) => Object.fromEntries(Object.entries(o).filter(([k, v]) => !skip.has(k) && typeof v !== "function"));
+    return serialize({ version: 1, ai: pick(this, TranshAI.SKIP_TRANSH), planner: pick(this.planner, SkirmishAI.SKIP_PLANNER), army: pick(this.army, new Set()), board: this.board ?? null });
+  }
+
+  /** Centre du campement (à défaut, l'Arche). */
+  baseCenter(): [number, number] {
+    const c = this.camp;
+    if (c) return [c.ax * TILE + TILE / 2, c.ay * TILE + TILE / 2];
+    const a = this.unitById(this.me?.commander ?? 0);
+    if (a) return [a.x, a.y];
+    return [this.home[0] * TILE, this.home[1] * TILE];
+  }
+  /** Point de ralliement de l'armée : devant le campement, du côté des adversaires. */
+  rallyPoint(): [number, number] {
+    const [bx, by] = this.baseCenter();
+    const r = ((this.camp?.radius ?? 6) + 5) * TILE;
+    return [bx + this.enemyDir[0] * r, by + this.enemyDir[1] * r];
+  }
+  baseRadius(): number {
+    return this.camp ? Math.max(14, this.camp.radius + 8) : 20;
+  }
+
+  /** Unités d'un type (clé), à nous. */
+  unitsOf(key: string): BotUnit[] {
+    return this.my.byKind.get(this.ids.u[key]) ?? [];
+  }
+  /** Bâtiments d'un type (clé), à nous. */
+  buildingsOf(key: string): BotBuilding[] {
+    return this.my.bByKind.get(this.ids.b[key]) ?? [];
+  }
+  /** stock de la soute du campement (relevé toutes les deux décisions ; null : pas de soute) */
+  coreStash: number[] | null = null;
+  /** Objet dans la soute du campement : c'est elle qui paie l'atelier et alimente les fabricants (à défaut, le total). */
+  core(item: number): number {
+    if (item === this.ids.item.releves || !this.coreStash) return this.stock(item);
+    return this.coreStash[item] ?? 0;
+  }
+  /** La soute du campement couvre-t-elle ce coût (avec une marge en %) ? */
+  affords(cost: [number, number][], margin = 0): boolean {
+    for (const [it, n] of cost) if (this.core(it) < n * (1 + margin / 100)) return false;
+    return true;
+  }
+
+  think(view: BotView): Cmd[] {
+    const out: Cmd[] = [];
+    if (!this.observe(view)) return out;
+    this.survey(view);
+    if (this.thinkN % 10 === 1 && this.level !== "facile") analyse(this);
+    this.underPressure = this.tick - this.lastThreat < 1200;
+    this.index();
+    const n = this.thinkN;
+    if (n === 1) for (const c of this.unitsOf("t_cart")) this.arkCarts.add(c.id);
+    if (n % 2 === 1 || !this.coreStash) this.coreStash = coreStash(this);
+    pickScouts(this);
+    if (n % 2 === 1) campThink(this, out);
+    if (n % 4 === 2) cartsThink(this, out);
+    if (n % 2 === 0) workshopThink(this, out);
+    if (n % 4 === 0) researchThink(this, out);
+    if (n % 10 === 5) upgradesThink(this, out);
+    if (n % 20 === 9) kitsThink(this, out);
+    if (n % 20 === 15) repairThink(this, out);
+    if (n % 30 === 11) wearThink(this);
+    if (n % 30 === 21) migrateThink(this, out);
+    if (this.level !== "normal" || n % 2 === 0) {
+      // les éclaireurs ne sont pas dans les pelotons
+      const me = this.ctx.slot;
+      const ix = { ...this.ix, unitsBy: this.ix.unitsBy.map((l, i) => (i === me ? l.filter((u) => !this.scoutGoal.has(u.id)) : l)) };
+      this.army.think(this, ix, this.tick, out);
+    }
+    arkThink(this, out);
+    if (n % 4 === 3) scoutsThink(this, out);
+    return out;
+  }
+
+  index(): void {
+    const me = this.ctx.slot;
+    const units = this.ix.unitsBy[me] ?? [];
+    const buildings = this.ix.buildingsBy[me] ?? [];
+    const byKind = new Map<number, BotUnit[]>();
+    for (const u of units) {
+      let l = byKind.get(u.kind);
+      if (!l) byKind.set(u.kind, (l = []));
+      l.push(u);
+    }
+    const bByKind = new Map<number, BotBuilding[]>();
+    for (const b of buildings) {
+      let l = bByKind.get(b.kind);
+      if (!l) bByKind.set(b.kind, (l = []));
+      l.push(b);
+    }
+    this.my = { units, byKind, buildings, bByKind };
+  }
+}
