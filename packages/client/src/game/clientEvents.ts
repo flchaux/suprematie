@@ -74,7 +74,7 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
     return Math.max(-1, Math.min(1, (pp.x / Math.max(1, el.clientWidth)) * 2 - 1));
   };
   const myTeam = f.players[ui.me]?.team ?? -1;
-  // les effets ne trahissent pas ce qui se passe sous le brouillard de guerre
+  // les effets et les sons ne trahissent pas ce qui se passe sous le brouillard de guerre
   const vis = f.vis;
   const vw = f.visW;
   const seen = (x: number, z: number) => {
@@ -113,10 +113,12 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         break;
       }
       case EV.FIRE: {
+        // tir (au tireur ; morsure : au point mordu) : rien à entendre sous le brouillard
+        if (!seen(c / TILE, d / TILE)) break;
         const w = gc.data!.weapons[a];
         if (w) sfx.fire(w, near(c / TILE, d / TILE), pan(c / TILE, d / TILE));
         // morsure (proj 12) : pas de projectile, un éclat au point mordu
-        if (w?.proj === 12 && seen(c / TILE, d / TILE)) {
+        if (w?.proj === 12) {
           const x = c / TILE;
           const z = d / TILE;
           fx?.bite(x, groundHeight(gc.map!, x, z) + 0.4, z, w.dmg > 60 ? 1.6 : w.dmg > 20 ? 1.2 : 0.8);
@@ -458,7 +460,7 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         break;
       }
       case EV.TELEPORT:
-        sfx.teleport(Math.max(near(a / TILE, c / TILE), near(d / TILE, e / TILE)));
+        if (seen(a / TILE, c / TILE) || seen(d / TILE, e / TILE)) sfx.teleport(Math.max(near(a / TILE, c / TILE), near(d / TILE, e / TILE)));
         if (seen(a / TILE, c / TILE)) fx?.warp(a / TILE, c / TILE);
         if (seen(d / TILE, e / TILE)) fx?.warp(d / TILE, e / TILE);
         break;
