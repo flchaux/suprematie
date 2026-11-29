@@ -31,6 +31,7 @@ import { TILE, tmpQ, type FrameCtx } from "./entities/common.ts";
 import { KindMesh, type Built } from "./entities/kindMesh.ts";
 import { drawUnits, drawGhosts, drawHusks } from "./entities/units.ts";
 import { drawBuildings } from "./entities/buildings.ts";
+import { drawWells, WELLS_MAX } from "./entities/wells.ts";
 import { drawCarriers, drawItems, type Lift } from "./entities/cargo.ts";
 import { drawProjectiles } from "./entities/projectiles.ts";
 import { drawWrecks } from "./entities/wrecks.ts";
@@ -208,6 +209,9 @@ export class Entities {
   /** icônes de production sur les toits : un maillage instancié par icône, et les pastilles de fond */
   logoMeshes = new Map<string, THREE.InstancedMesh>();
   logoDiscs: THREE.InstancedMesh;
+  /** forages et puits de la Souche : liseré au pied (teinte du débit) et eau dans le trou (render/entities/wells.ts) */
+  wellRings: THREE.InstancedMesh;
+  wellWater: THREE.InstancedMesh;
   logoFor: Frame | null = null;
   logoYaw = 0;
   /** hauteur du toit au centre de chaque type de bâtiment (à l'échelle), calculée à la demande */
@@ -394,6 +398,15 @@ export class Entities {
     this.logoDiscs.frustumCulled = false;
     this.logoDiscs.renderOrder = 2;
     this.group.add(this.logoDiscs);
+    this.wellRings = new THREE.InstancedMesh(new THREE.RingGeometry(0.86, 1, 40).rotateX(-Math.PI / 2), basic({ transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false }), WELLS_MAX);
+    this.wellRings.renderOrder = 2;
+    this.wellWater = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2), new THREE.MeshStandardNodeMaterial({ color: 0x3f8fd8, roughness: 0.08, metalness: 0.1, emissive: 0x0c2a48 }), WELLS_MAX);
+    for (const m of [this.wellRings, this.wellWater]) {
+      m.count = 0;
+      m.frustumCulled = false;
+      this.group.add(m);
+    }
+    this.wellRings.setColorAt(0, new THREE.Color());
     this.group.add(this.walkways.mesh);
     this.wrecks.receiveShadow = true;
     this.group.add(this.wrecks);
@@ -614,6 +627,7 @@ export class Entities {
     drawGhosts(this, ctx);
     drawHusks(this, ctx);
     drawBuildings(this, ctx);
+    drawWells(this, ctx);
     const { nd, nr, rings, bars, siteBars, npip, nsup, nlift, nvortex, nkawoosh, nring, nbeam, gates } = ctx;
     this.diag.count = nd;
     this.ranks.count = nr;

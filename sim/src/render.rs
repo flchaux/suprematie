@@ -285,6 +285,8 @@ fn building_words(w: &World, b: usize, broods: &[(u32, u32)], out: &mut Vec<i32>
         BClass::Gate => (bb.link as i32, bb.charge as i32),
         // cocon de la Souche : maturation (‰)
         BClass::Organ if bb.kind == B_COCOON => ((bb.charge * 1000 / crate::souche::COCOON_TICKS) as i32, 0),
+        // forage creusé, puits : débit d'un puits à cet endroit (‰ du plus fort, eau::view)
+        BClass::Organ if matches!(bb.kind, B_BOREHOLE | B_WELL) && bb.complete() => (crate::eau::view(w, b), 0),
         // frondaison, racine-puits : avancement de la prochaine unité de sève ou de sels (‰)
         BClass::Organ if matches!(bb.kind, B_LEAVES | B_TAPROOT) => ((bb.progress as u64 * 1000 / crate::soil::YIELD_UNIT) as i32, 0),
         // anneaux de transport : montée (ticks restants), recharge

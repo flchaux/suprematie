@@ -93,6 +93,32 @@ const wellOnBorehole = async (bore) => {
   await page.mouse.move(640, 300);
 };
 
+/** Débit des forages et des puits dans la scène, sans fiche : liseré du rouge (sec) au bleu (plus fort débit), eau
+ * dans le trou des forages qui en ont. La démo a un forage sur une nappe riche, un sur une nappe moyenne, un à sec. */
+const wellFlows = async (heart) => {
+  await look(heart.x - 12, heart.z - 2, 36);
+  const r = await page.evaluate(() => {
+    const { client, ui } = window.__game;
+    const f = client.frame;
+    const e = client.scene.entities;
+    const keys = ["borehole", "well"].map((k) => ui.data.buildings.findIndex((b) => b.key === k));
+    const flows = [];
+    for (let i = 0, o = f.buildingOff; i < f.nBuildings; i++, o += 8) {
+      const k = f.buf[o + 1] & 0xff;
+      if (keys.includes(k) && ((f.buf[o + 1] >> 8) & 0xff) === 0 && f.buf[o + 4] >= 65536) flows.push({ well: k === keys[1], f: f.buf[o + 5] / 1000 });
+    }
+    const c = e.wellRings.instanceColor?.array ?? [];
+    const rings = Array.from({ length: e.wellRings.count }, (_, i) => [0, 1, 2].map((j) => Math.round(c[3 * i + j] * 100) / 100));
+    return { flows, rings, water: e.wellWater.count };
+  });
+  const red = r.rings.some(([R, G]) => R > 0.9 && G < 0.3);
+  const amber = r.rings.some(([R, G, B]) => R > 0.9 && G > 0.45 && B < 0.3);
+  const blue = r.rings.some(([R, , B]) => B > 0.9 && R < 0.4);
+  const wet = r.flows.filter((x) => !x.well && x.f > 0).length;
+  check(r.flows.length >= 4 && r.rings.length === r.flows.length && red && amber && blue && r.water === wet, "forages et puits : liseré du débit (rouge, ambre, bleu), eau dans les forages qui en ont", JSON.stringify(r));
+  await shot("forages-debit");
+};
+
 // tout est repéré d'abord, en vue large : la trame ne contient que la zone vue
 const [heart] = await find("seed_heart");
 await look(heart.x + 4, heart.z + 2, 90);
@@ -284,6 +310,7 @@ await select(null);
   check(/Construire un puits/.test(up), "forage : bouton « Construire un puits »", up);
   await select(null);
   await wellOnBorehole(bore);
+  await wellFlows(heart);
   const [leaf] = await find("leaves");
   await select(leaf.ref);
   await page.waitForFunction(() => !!window.__game.ui.buildingInfo?.souche?.water, null, { timeout: 60000 }).catch(() => {});

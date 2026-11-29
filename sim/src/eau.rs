@@ -267,6 +267,13 @@ pub fn rate_at(w: &World, x: i32, y: i32) -> u32 {
     (available(w, x, y) / WELL_DIV).min(WELL_MAX)
 }
 
+/// Débit d'un puits au forage ou au puits `b`, en ‰ du plus fort (WELL_MAX), sans l'aide des semeurs : sa teinte dans
+/// la scène (tampon de rendu).
+pub fn view(w: &World, b: usize) -> i32 {
+    let (cx, cy) = w.buildings[b].center();
+    (rate_at(w, cx, cy) * 1000 / WELL_MAX).min(1000) as i32
+}
+
 /// Forage creusé du joueur, d'emprise posée en (x, y), sans construction de puits en cours : là où l'on pose un puits.
 pub fn borehole_at(w: &World, owner: u8, x: i32, y: i32) -> Option<usize> {
     if !w.map.inside(x, y) {
