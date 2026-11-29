@@ -41,12 +41,12 @@ export function drawWrecks(e: Entities, ctx: FrameCtx): void {
         const len = tmpV.length();
         if (len > 0.01) {
           tmpQ.setFromUnitVectors(Z_AXIS, tmpV.normalize());
-          tmpM.compose(tmpV.set(mx, ay, mz), tmpQ, tmpS.set(0.05, 0.05, len));
+          tmpM.compose(tmpV.set(mx, ay, mz), tmpQ, tmpS.set(0.03, 0.03, len));
           e.beamCore.setMatrixAt(nb, tmpM);
-          e.beamCore.setColorAt(nb, tmpC.setRGB(0.8, 2.2, 2.4));
-          tmpM.compose(tmpV.set(mx, ay, mz), tmpQ, tmpS.set(0.22, 0.22, len));
+          e.beamCore.setColorAt(nb, tmpC.setRGB(0.5, 1.4, 1.6));
+          tmpM.compose(tmpV.set(mx, ay, mz), tmpQ, tmpS.set(0.11, 0.11, len));
           e.beamGlow.setMatrixAt(nb, tmpM);
-          e.beamGlow.setColorAt(nb, tmpC.setRGB(0.1, 0.9, 1.1));
+          e.beamGlow.setColorAt(nb, tmpC.setRGB(0.05, 0.45, 0.55));
           nb++;
         }
       }
