@@ -21,7 +21,16 @@ await page.mouse.move(700, 450);
 await page.goto(`${base}/?k=testkey&demo=robots&webgl`);
 await page.waitForFunction(() => window.__game?.client.frame?.tick >= 1 && window.__game.ui.me === 0, null, { timeout: 150000 });
 await page.evaluate(() => window.__game.client.stopReplayAt(60));
+// (la trame ne porte que les unités à l'écran : la caméra d'abord, sur les deux groupes)
+await page.evaluate(() => {
+  const { client } = window.__game;
+  const sc = client.scene;
+  sc.target.set(client.map.w / 2 - 10, 0, client.map.h / 2);
+  sc.distance = 60;
+  sc.updateCamera();
+});
 await page.waitForFunction(() => window.__game.client.frame.tick >= 60, null, { timeout: 240000 });
+await page.waitForTimeout(3000);
 const shot = async (name) => {
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
   await page.screenshot({ path: `${outDir}/${name}.png`, timeout: 240000 });
