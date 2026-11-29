@@ -32,7 +32,7 @@ const find = (key, unit = false) => page.evaluate(([key, unit]) => {
   const out = [];
   if (unit) {
     const k = ui.data.units.findIndex((u) => u.key === key);
-    for (let i = 0, o = f.unitOff; i < f.nUnits; i++, o += 9) if ((f.buf[o + 1] & 0xff) === k && ((f.buf[o + 1] >> 8) & 0xff) === 0) out.push({ x: f.buf[o + 2] / 256, z: f.buf[o + 3] / 256 });
+    for (let i = 0, o = f.unitOff; i < f.nUnits; i++, o += 9) if ((f.buf[o + 1] & 0xff) === k && ((f.buf[o + 1] >> 8) & 0xff) === 0) out.push({ ref: f.buf[o] >>> 0, x: f.buf[o + 2] / 256, z: f.buf[o + 3] / 256 });
     return out;
   }
   const k = ui.data.buildings.findIndex((b) => b.key === key);
@@ -81,7 +81,10 @@ if (at.bile_gland) {
   await shot("glande");
 }
 
-// ---------- menu de construction : onglet Défense, avec les icônes ----------
+// ---------- menu de construction (la Reine sélectionnée) : onglet Défense, avec les icônes ----------
+const [queen] = await find("queen", true);
+await page.evaluate((id) => window.__game.client.selectIds([id]), queen.ref);
+await page.waitForFunction(() => [...document.querySelectorAll("button.tab")].some((b) => b.title === "Défense"), null, { timeout: 120000 });
 await page.evaluate(() => [...document.querySelectorAll("button.tab")].find((b) => b.title === "Défense")?.click());
 await page.waitForTimeout(1500);
 const cards = await page.evaluate(() => [...document.querySelectorAll("button.card")].map((c) => ({ name: c.querySelector(".name")?.textContent ?? "", img: !!c.querySelector("img") })));
@@ -89,8 +92,9 @@ check(cards.length === 6 && cards.every((c) => c.img), "menu Défense : six orga
 await shot("menu-defense");
 
 // ---------- panneau de recherche : mutations, puis recherches ----------
-await page.evaluate(() => (window.__game.ui.showResearch = true));
-await page.waitForSelector(".rtab", { timeout: 60000 });
+await page.evaluate(() => window.__game.client.selectIds([]));
+await page.evaluate(() => document.querySelector("button.research")?.click());
+await page.waitForFunction(() => document.querySelectorAll(".rtab").length > 0, null, { timeout: 120000 });
 await page.waitForTimeout(1500);
 const genes = await page.evaluate(() => [...document.querySelectorAll(".gene h3")].map((h) => h.textContent ?? ""));
 check(["Gène des racines", "Gène de la ruche", "Gène de la taille"].every((g) => genes.some((t) => t.includes(g))), "arbre des mutations : trois gènes à part", JSON.stringify(genes));
