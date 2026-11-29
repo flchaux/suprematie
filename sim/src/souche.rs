@@ -556,7 +556,8 @@ fn rate_of(w: &World, owner: u8, kind: u16, item: u8, pur: i32) -> (i32, i32) {
     let big = if has(w, owner, T_S_BIG_LEAVES) { 150 } else { 100 };
     match kind {
         B_SEED_HEART => (100, 0),
-        B_LEAVES => (big, 0),
+        // une case (LEAVES_SEVE) toutes les LEAVES_NOMINAL ticks
+        B_LEAVES => (crate::soil::LEAVES_SEVE * 100 * 20 / crate::soil::LEAVES_NOMINAL as i32 * big / 100, 0),
         // une case toutes les ROOT_NOMINAL ticks
         B_ROOT => (crate::soil::ROOT_SEVE * 100 * 20 / crate::soil::ROOT_NOMINAL as i32, 0),
         // racine-puits : des sels seulement, quel que soit le gisement, sans manger d'herbe

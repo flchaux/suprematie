@@ -56,8 +56,8 @@ export const BUILDING_DESCS: Record<string, string> = {
   collector: "Envoie au dépôt proche les objets d'une file bouchée.",
   // ----- Souche -----
   seed_heart: "Cœur d'un réseau de racines : sa réserve, et elle pond les organismes. Pousse grâce aux organismes qui s'y sacrifient ; trois au plus.",
-  root: "Étend le terreau, relie les organes et mange l'herbe de son bord : 10 sève par case, très vite. Plus chère loin de la graine-mère.",
-  leaves: "Change l'herbe au bord du terreau en terreau : 20 sève par case. Plus l'herbe est loin, plus c'est lent.",
+  root: "Étend le terreau, relie les organes et mange l'herbe de son bord : 5 sève par case, très vite. Plus chère loin de la graine-mère.",
+  leaves: "Change l'herbe au bord du terreau en terreau : 10 sève par case. Plus l'herbe est loin, plus c'est lent.",
   taproot: "Racine saline : tire des sels de n'importe quel gisement, sans manger d'herbe.",
   borehole: "Forage : un semeur le creuse, n'importe où à terre. Sa fiche dit l'eau de la nappe dessous ; sur le terreau, on y construit un puits.",
   well: "Puits : tire l'eau des nappes et de l'eau libre alentour, et les épuise. Se pose au bord de l'eau, ou se construit sur un forage.",

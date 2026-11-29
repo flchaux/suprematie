@@ -31,11 +31,13 @@ pub const REACH_MAX: i32 = 120;
 /// (5 s plus 0,2 s par case au carré : 8 s à 4 cases, 10 s à 5, 25 s à 10, 50 s à 15, 1 min 25 à 20).
 pub const BITE_BASE: u32 = 100;
 pub const BITE_FAR: u32 = 1;
+/// Sève d'une case d'herbe mangée par une frondaison (Grandes frondaisons : la moitié en plus).
+pub const LEAVES_SEVE: i32 = 10;
 /// Racine : portée (cases depuis son centre, une de plus que sa zone), vitesse (× celle d'une frondaison à la même
 /// distance) et sève d'une case mangée (la moitié de ce qu'elle donne à une frondaison).
 pub const ROOT_R: i32 = 4;
 pub const ROOT_SPEED: u32 = 4;
-pub const ROOT_SEVE: i32 = 10;
+pub const ROOT_SEVE: i32 = LEAVES_SEVE / 2;
 /// Temps d'une case pour lequel un organe seul donne sa production nominale (ticks).
 pub const LEAVES_NOMINAL: u32 = 400;
 pub const ROOT_NOMINAL: u32 = LEAVES_NOMINAL / ROOT_SPEED;

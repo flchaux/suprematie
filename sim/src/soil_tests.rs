@@ -90,9 +90,9 @@ fn leaves_eat_the_edge_of_the_grass_and_turn_it_into_terreau() {
     steps(&mut w, 6000);
     let n = eaten(&w) - before;
     assert!((30..=60).contains(&n), "une quarantaine de cases en 5 min : {n}");
-    // c'est l'herbe mangée qui donne la sève : 20 par case (et une par seconde de la graine-mère)
+    // c'est l'herbe mangée qui donne la sève : LEAVES_SEVE par case (et une par seconde de la graine-mère)
     let got = (w.players[0].produced[SEVE as usize] - made) as i32 - 300;
-    assert!((got - 20 * n as i32).abs() <= 40, "{got} sève pour {n} cases");
+    assert!((got - soil::LEAVES_SEVE * n as i32).abs() <= 2 * soil::LEAVES_SEVE, "{got} sève pour {n} cases");
     for (i, &o) in w.soil.iter().enumerate() {
         if o != 0 {
             assert_eq!(o, 1);
@@ -136,16 +136,18 @@ fn leaves_reach_without_limit_but_eat_slower_and_slower() {
         dist.push(w.buildings[l].ammo);
     }
     println!("rendement {rates:?}, distance {dist:?}");
-    assert!(rates.windows(2).all(|k| k[1] <= k[0]) && rates[0] > 100 && rates[2] < 40, "{rates:?}");
+    // plus vite que la nominale collée à l'herbe, moins de 40 % à 14 cases
+    let nominal = souche::full_rate(&w, l).0;
+    assert!(rates.windows(2).all(|k| k[1] <= k[0]) && rates[0] > nominal && rates[2] < nominal * 2 / 5, "{rates:?}");
     assert!(dist.windows(2).all(|k| k[1] > k[0]) && *dist.last().unwrap() >= 38, "{dist:?}");
-    // elle mange encore : une case à 40 cases prend du temps, mais vient, et donne 20 sève comme les autres
+    // elle mange encore : une case à 40 cases prend du temps, mais vient, et donne LEAVES_SEVE comme les autres
     let (n, m) = (eaten(&w), meal_of(&w, l));
     let made = w.players[0].produced[SEVE as usize];
     steps(&mut w, 2 * m.ticks);
     let got = (w.players[0].produced[SEVE as usize] - made) as i32 - 2 * m.ticks as i32 / 20;
     let k = (eaten(&w) - n) as i32;
     assert!((1..=3).contains(&k), "{k} cases en {} ticks", 2 * m.ticks);
-    assert!((38..=42).contains(&got), "{got} sève pour deux cases");
+    assert!((got - 2 * soil::LEAVES_SEVE).abs() <= 2, "{got} sève pour deux cases");
     check_terreau(&mut w);
 }
 
@@ -397,7 +399,7 @@ fn roots_eat_a_very_short_way_four_times_faster_for_half_the_sap() {
 /// Rentabilité d'une racine selon sa distance à la graine-mère : 20 sève d'herbe par racine d'une file droite, pour un
 /// prix qui monte de 2 % par case ; elle se paie jusqu'à 200 cases. L'aperçu de pose annonce ce qu'elle rapporte.
 #[test]
-fn a_root_pays_for_itself_up_to_two_hundred_cells() {
+fn a_root_pays_for_itself_up_to_seventy_five_cells() {
     let mut w = game(0);
     let (_, hx, hy) = base(&mut w, 0, 60);
     let first: Vec<usize> = (0..6).map(|k| put(&mut w, 0, B_ROOT, hx + 3 + k, hy + 1)).collect();
@@ -414,10 +416,10 @@ fn a_root_pays_for_itself_up_to_two_hundred_cells() {
     let got = w.players[0].produced[SEVE as usize] as i32 - made - 150;
     println!("30 racines de plus : {grass} cases d'herbe, {seve} sève annoncée, {got} tirée (toute la file), {cost} de prix");
     assert!((60..=76).contains(&grass), "{grass}");
-    // les six premières racines mangent aussi leur herbe (120 sève et le bout de file)
-    assert!((got - seve - 130).abs() <= 50, "annoncé {seve}, tiré {got} avec les six premières");
+    // les six premières racines mangent aussi leur herbe (12 cases et le bout de file)
+    assert!((got - seve - 13 * soil::ROOT_SEVE).abs() <= 5 * soil::ROOT_SEVE, "annoncé {seve}, tiré {got} avec les six premières");
     assert!(first.iter().all(|&r| w.buildings[r].alive));
-    // prix d'une racine à d cases, contre les 20 sève qu'elle rapporte
+    // prix d'une racine à d cases, contre ce qu'elle rapporte (deux cases d'herbe)
     let heart = [(0, 0, 3, 3)];
     let price = |d: i32| souche::far_cost(bdef(B_ROOT).cost[0].1, souche::far_pct(&heart, B_ROOT, 2 + d, 1, 0)) as i32;
     let gain = 2 * soil::ROOT_SEVE;
@@ -426,7 +428,7 @@ fn a_root_pays_for_itself_up_to_two_hundred_cells() {
         println!("{d:>4} cases : {:>2} sève, {:+}, {:+}", price(d), gain - price(d), gain / 2 - price(d));
     }
     assert_eq!((price(1), price(50), price(100), price(200)), (4, 8, 12, 20));
-    assert!((1..=200).all(|d| price(d) <= gain) && (207..300).all(|d| price(d) > gain));
+    assert!((1..=81).all(|d| price(d) <= gain) && (82..300).all(|d| price(d) > gain));
 }
 
 #[test]
