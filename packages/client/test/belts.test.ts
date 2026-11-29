@@ -1,7 +1,7 @@
 // Voisins « tapis » côté client : un répartiteur compte comme un tapis qui débouche sur ses sorties
 // (même règle que sim/src/belts.rs, belt_shape ; test Rust splitter_outputs_shape_neighbour_belts).
 import { describe, it, expect } from "vitest";
-import { splitterOuts, beltShape, sideFeeds, autoBeltDir, lockAxis, joinSegment, lineFloors, type BeltNeighbours, type LineCell } from "../src/game/belts.ts";
+import { splitterOuts, beltShape, sideFeeds, autoBeltDir, lockAxis, joinSegment, lineFloors, lineLayout, type BeltNeighbours, type LineCell } from "../src/game/belts.ts";
 
 const key = (x: number, y: number) => `${x},${y}`;
 function around(belts: [number, number, number][], splitters: [number, number, number, number][]): BeltNeighbours {
@@ -128,5 +128,37 @@ describe("tracé d'une file", () => {
     const r = lineFloors([{ x: 1, y: 1, dir: 0 }], 0, [], 0, at, none(1));
     expect(r.floors).toEqual([0]);
     expect(r.ok).toEqual([false]);
+  });
+
+  it("une file qui finit en travers d'un tapis s'y branche, sauf si elle passe déjà à l'étage", () => {
+    const cells = row(10, 16, 10, 0);
+    // la dernière case (16, 10) est en travers d'un de nos tapis au sol
+    const end = none(7);
+    end[6] = true;
+    // tracé au sol jusqu'au tapis : branchement voulu, la file s'arrête juste avant et le nourrit par le côté
+    const join = lineLayout(cells, 0, [], 0, all(7), end, true);
+    expect(join.cut).toBe(true);
+    expect(join.floors).toEqual([0, 0, 0, 0, 0, 0]);
+    // la file a enjambé un autre tapis en (13, 10) : elle enjambe aussi celui de l'arrivée et finit
+    // au-dessus, dans le sens du tracé, branchée sur rien
+    const over = end.slice();
+    over[3] = true;
+    const r = lineLayout(cells, 0, [], 0, all(7), over, true);
+    expect(r.cut).toBe(false);
+    expect(r.floors).toEqual([0, 0, 0, 1, 0, 0, 1]);
+    expect(r.ok.every((x) => x)).toBe(true);
+    expect(cells.at(-1)!.dir).toBe(0);
+    // tapis côte à côte : la file arrive à l'étage sur le second, elle y reste
+    const pair = end.slice();
+    pair[5] = true;
+    expect(lineLayout(cells, 0, [], 0, all(7), pair, true)).toEqual({ floors: [0, 0, 0, 0, 0, 1, 1], ok: Array(7).fill(true), cut: false });
+    // montée au-dessus d'un bâtiment, puis fin en travers d'un tapis : pareil
+    const at = all(7);
+    at[0][2] = false;
+    expect(lineLayout(cells, 0, [], 0, at, end, true).cut).toBe(false);
+    // seul le tronçon en cours compte : une partie figée à l'étage (molette) n'empêche pas le branchement
+    const frozen = lineLayout(cells, 3, [0, 1, 0], 0, all(7), end, true);
+    expect(frozen.cut).toBe(true);
+    expect(frozen.floors).toEqual([0, 1, 0, 0, 0, 0]);
   });
 });
