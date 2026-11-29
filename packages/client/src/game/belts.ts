@@ -143,11 +143,17 @@ export function lineFloors(cells: LineCell[], nf: number, frozenFloors: number[]
 
 /**
  * Niveaux d'une file de tapis avec sa fin (`lineFloors` pour le reste). `joinEnd` : la dernière case est
- * en travers d'un de nos tapis au sol (file au niveau du sol, fin non tournée avec R). La file s'arrête
- * alors juste avant ce tapis et le nourrit par le côté (`cut` : dernière case retirée).
+ * en travers d'un de nos tapis au sol (file au niveau du sol, fin non tournée avec R).
+ * - Tronçon en cours resté au sol : la file s'arrête juste avant ce tapis et le nourrit par le côté
+ *   (`cut` : dernière case retirée).
+ * - Tronçon en cours passé à l'étage de lui-même avant sa fin (tapis enjambé, obstacle) : la file enjambe
+ *   aussi ce tapis et finit au-dessus, sur la case où le tracé s'arrête, dans le sens du tracé et branchée
+ *   sur rien.
  */
 export function lineLayout(cells: LineCell[], nf: number, frozenFloors: number[], base: number, at: boolean[][], crossing: boolean[], joinEnd: boolean): { floors: number[]; ok: boolean[]; cut: boolean } {
   if (!joinEnd || cells.length < 2) return { ...lineFloors(cells, nf, frozenFloors, base, at, crossing), cut: false };
   const n = cells.length - 1;
-  return { ...lineFloors(cells.slice(0, n), Math.min(nf, n), frozenFloors, base, at.map((a) => a.slice(0, n)), crossing.slice(0, n)), cut: true };
+  const short = lineFloors(cells.slice(0, n), Math.min(nf, n), frozenFloors, base, at.map((a) => a.slice(0, n)), crossing.slice(0, n));
+  if (short.floors.some((f, i) => i >= nf && f > base)) return { ...lineFloors(cells, nf, frozenFloors, base, at, crossing), cut: false };
+  return { ...short, cut: true };
 }
