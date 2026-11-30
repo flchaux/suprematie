@@ -58,6 +58,23 @@ export const EV = {
 export const UF = { FIRING: 1, WORKING: 2, CHARGING: 4, STUNNED: 8, DEPLOYED: 16, SHIELD: 32, IDLE: 64, CARGO: 128 } as const;
 export const BF = { WORKING: 1, UNPOWERED: 2, STALLED: 4, ENABLED: 8, STUNNED: 16, NO_INPUT: 32, OUT_BLOCKED: 64, LOW_POWER: 128 } as const;
 
+/**
+ * Mot 7 d'un bâtiment (hors tapis, dont c'est la ligne) : avancement d'une amélioration en cours, en millièmes
+ * (bits 0-15 ; 0 : aucune). Voir `building_words` dans sim/src/render.rs.
+ */
+export function upgradeOf(buf: Int32Array, o: number): number {
+  return buf[o + 7] & 0xffff;
+}
+
+/**
+ * Mot 7 d'un bâtiment (hors tapis), bits 16-23 : l'objet qui lui manque (entrée manquante, `BF.NO_INPUT`) :
+ * ingrédient d'un fabricant, composant d'une usine, lot de données d'un laboratoire des Industriels, sève d'un
+ * ganglion ; -1 : aucun, ou pas d'objet précis.
+ */
+export function missingItemOf(buf: Int32Array, o: number): number {
+  return ((buf[o + 7] >>> 16) & 0xff) - 1;
+}
+
 export interface PlayerView {
   alive: boolean; team: number; researchedLo: number; researchedHi: number; research: number; researchProgress: number;
   powerProd: number; powerUse: number; unitCount: number; commander: number; kills: number; losses: number; bot: boolean;

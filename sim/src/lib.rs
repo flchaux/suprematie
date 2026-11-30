@@ -626,6 +626,8 @@ mod features_tests;
 #[cfg(test)]
 mod journal_tests;
 #[cfg(test)]
+mod goulots_tests;
+#[cfg(test)]
 mod formation_tests;
 #[cfg(test)]
 mod paliers_tests;

@@ -3,7 +3,7 @@
 // nouvel état de la partie, pas à chaque image.
 import * as THREE from "three/webgpu";
 import type { Frame } from "@supreme/shared";
-import { BUILDING_WORDS, BClass, PACK1, RECEIVER_CLASSES } from "@supreme/shared";
+import { BUILDING_WORDS, BClass, PACK1, RECEIVER_CLASSES, upgradeOf } from "@supreme/shared";
 import { hatchFace, HATCH_Y } from "../../models/generator.ts";
 import { groundHeight, HSCALE } from "../terrain.ts";
 import type { Entities } from "../entities.ts";
@@ -126,7 +126,7 @@ export function updateHatches(e: Entities, f: Frame, strategic: boolean, myTeam:
    * les générateurs, même joueur et mêmes combustibles (le réacteur à cristal seulement avec un réacteur).
    */
   const twins = (a: number, b: number): boolean => {
-    if (buf[a + 7] > 0 || buf[b + 7] > 0) return false;
+    if (upgradeOf(buf, a) > 0 || upgradeOf(buf, b) > 0) return false;
     const da = e.data.buildings[buf[a + 1] & 0xff];
     const db = e.data.buildings[buf[b + 1] & 0xff];
     if (da.cls === BClass.Power) {

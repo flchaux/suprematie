@@ -6,7 +6,7 @@
 // Transhumants (render/walkways.ts).
 import * as THREE from "three/webgpu";
 import type { GameData } from "@supreme/shared";
-import { BUILDING_WORDS, BF, BClass, NATURE_TEAM, pausableClass } from "@supreme/shared";
+import { BUILDING_WORDS, BF, BClass, NATURE_TEAM, pausableClass, upgradeOf } from "@supreme/shared";
 import { condShown } from "../../models/generator.ts";
 import { FLOOR_H, liftDash } from "../liftAnim.ts";
 import { barInView, broodOf, pipLayout, PIPS_PER_ROW, prodOf, siteBarOf, tameOf } from "../siteBars.ts";
@@ -144,7 +144,7 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
     const mast = ramp >= 0 ? e.liftMast : null;
     const km = mast ?? railCurve ?? junction ?? (shape ? (e.beltCurves.get(kind)?.[shape - 1] ?? e.buildingMeshes[kind]) : ((lvl > 0 ? e.levelMeshes.get(kind)?.[lvl - 1] : undefined) ?? e.buildingMeshes[kind]));
     // amélioration en cours (millièmes, 0 : aucune) : chantier, le bâtiment ne travaille pas
-    const upg = def.cls !== BClass.Belt ? Math.max(0, buf[o + 7]) / 1000 : 0;
+    const upg = def.cls !== BClass.Belt ? upgradeOf(buf, o) / 1000 : 0;
     km.ensure(km.n + 1);
     const build = buf[o + 4] / 65536;
     const ground = groundHeight(e.map, cx, cz);

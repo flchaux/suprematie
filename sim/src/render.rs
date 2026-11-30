@@ -208,27 +208,69 @@ fn building_words(w: &World, b: usize, broods: &[(u32, u32)], out: &mut Vec<i32>
     if bb.stun > 0 {
         flags |= 16;
     }
-    // diagnostics pour l'interface : 32 entrée manquante, 64 sortie bloquée, 128 énergie insuffisante
+    // diagnostics pour l'interface : 32 entrée manquante, 64 sortie bloquée, 128 énergie insuffisante ;
+    // `missing` : l'objet qui manque + 1 (0 : aucun, ou pas d'objet précis), mot 7 bits 16-23 (calque des goulots)
+    let mut missing = 0i32;
     if bb.complete() {
         match def.class {
             BClass::Crafter if bb.recipe != RECIPE_NONE && !bb.working => {
                 let rec = &RECIPES[bb.recipe as usize];
                 let on = rec.output.1 as u16;
-                let has = rec.inputs.iter().enumerate().all(|(j, x)| bb.inv[j] >= x.1 as u16);
+                let lack = rec.inputs.iter().enumerate().find(|&(j, x)| bb.inv[j] < x.1 as u16);
                 if bb.out + on > (on * 3).max(4) {
                     flags |= 64;
-                } else if !has {
+                } else if let Some((_, x)) = lack {
                     flags |= 32;
+                    missing = x.0 as i32 + 1;
                 }
             }
             BClass::Extractor if bb.out >= 5 => flags |= 64,
-            BClass::Lab if !bb.working && w.players.get(bb.owner as usize).is_some_and(|p| p.research != 0) => flags |= 32,
+            BClass::Lab if !bb.working => {
+                if let Some(t) = w.players.get(bb.owner as usize).map(|p| p.research).filter(|&t| t != 0) {
+                    flags |= 32;
+                    // Industriels : le premier lot de données qui manque
+                    if def.race == RACE_INDUS {
+                        let tier = (TECHS[t as usize].tier as usize).min(bb.inv.len());
+                        missing = (0..tier).find(|&k| bb.inv[k] == 0).map_or(0, |k| (PACK1 as usize + k) as i32 + 1);
+                    }
+                }
+            }
+            // usine arrêtée avec une file : composant qui manque (entrée), ou limite d'unités ou d'Arches atteinte
+            // (sortie bloquée) ; couveuse hors réseau : entrée manquante
             // (couveuse au complet : elle attend une éclosion, il ne lui manque rien ; ses portées sont montrées à part)
-            BClass::Factory if !bb.working && bb.queue.first().is_some_and(|q| udef(q.0).litter == 0 || bb.net == 0) => flags |= 32,
+            BClass::Factory if !bb.working => {
+                if let Some(&(k, _)) = bb.queue.first() {
+                    let u = udef(k);
+                    if u.litter > 0 {
+                        if bb.net == 0 {
+                            flags |= 32;
+                        }
+                    } else if let Some(c) = u.cost.iter().find(|c| crate::buildings::factory_has(bb, c.0) < c.1 * batch(k)) {
+                        flags |= 32;
+                        missing = c.0 as i32 + 1;
+                    } else {
+                        let p = bb.owner;
+                        let full = w.players.get(p as usize).is_some_and(|pl| pl.unit_count + batch(k) as u32 > UNIT_CAP);
+                        if full || (k == U_ARK && crate::transhumants::arks_of(w, p) >= crate::transhumants::ARKS_MAX) {
+                            flags |= 64;
+                        }
+                    }
+                }
+            }
             // Souche : frondaison ou racine-puits épuisée (plus d'herbe autour)
             BClass::Organ if bb.stalled => flags |= 32,
+            // Souche : ganglion relié qui ne trouve pas de sève dans son réseau
+            BClass::Organ if bb.kind == B_GANGLION && !bb.working && bb.net != 0 => {
+                flags |= 32;
+                missing = SEVE as i32 + 1;
+            }
             BClass::Power if bb.fuel <= 0 && !crate::buildings::fuelless(bb.kind) => flags |= 32,
             _ => {}
+        }
+        // Souche : organe producteur, matrice ou usine coupés du réseau de racines (ce qui tient lieu d'énergie)
+        let souche_prod = matches!(bb.kind, B_LEAVES | B_TAPROOT | B_GANGLION | B_MAW | B_WELL) || matches!(def.class, BClass::Lab | BClass::Factory);
+        if def.race == RACE_SOUCHE && bb.net == 0 && souche_prod {
+            flags |= 2;
         }
         if crate::buildings::needs_power(bb) && net_ok && w.nets.get(bb.net as usize).is_some_and(|n| n.sat < 900) {
             flags |= 128;
@@ -237,6 +279,7 @@ fn building_words(w: &World, b: usize, broods: &[(u32, u32)], out: &mut Vec<i32>
     // en pause : ni marche ni diagnostic (le client montre le signe de pause, bit 8 éteint)
     if crate::buildings::paused(bb) {
         flags &= !(1 | 2 | 32 | 64 | 128);
+        missing = 0;
     }
     let (aux1, aux2) = match def.class {
         BClass::Crafter => {
@@ -324,8 +367,9 @@ fn building_words(w: &World, b: usize, broods: &[(u32, u32)], out: &mut Vec<i32>
         bb.build as i32,
         aux1,
         aux2,
-        // tapis : sa ligne ; autres bâtiments : avancement d'une amélioration en cours (1 à 1000, 0 : aucune)
-        if def.class == BClass::Belt { bb.line as i32 } else { upgrade_permille(bb) },
+        // tapis : sa ligne ; autres bâtiments : avancement d'une amélioration en cours (bits 0-15 : 1 à 1000, 0 : aucune),
+        // objet qui manque + 1 (bits 16-23 : 0 aucun)
+        if def.class == BClass::Belt { bb.line as i32 } else { upgrade_permille(bb) | (missing & 0xff) << 16 },
     ]);
 }
 

@@ -1,7 +1,7 @@
 // Barres de progression des chantiers et des améliorations : logique pure (décodage de l'image, taille
 // selon le zoom), testée sous Node (`test/siteBars.test.ts`). Le dessin (un seul maillage instancié) est
 // dans `entities/markers.ts` (`pushSiteBar`).
-import { BClass, BUILD_FULL, RECIPE_NONE } from "@supreme/shared";
+import { BClass, BUILD_FULL, RECIPE_NONE, upgradeOf } from "@supreme/shared";
 
 /** Barre d'un bâtiment : avancement (0 à 1), part saine et part perdue (dégâts) de l'avancement. */
 export interface SiteBar {
@@ -30,7 +30,7 @@ export function siteBarOf(buf: Int32Array, o: number, maxHp: number, belt: boole
     const done = Math.min(progress, hp);
     return { progress, done, lost: progress - done, upgrade: false };
   }
-  const upg = belt ? 0 : buf[o + 7];
+  const upg = belt ? 0 : upgradeOf(buf, o);
   if (upg <= 0) return null;
   const progress = Math.min(1, upg / 1000);
   return { progress, done: progress, lost: 0, upgrade: true };
