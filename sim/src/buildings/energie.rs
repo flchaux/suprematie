@@ -90,14 +90,38 @@ pub(super) fn feed_generator_from_depot(w: &mut World, b: usize) {
     }
 }
 
+/// Réserve du générateur nomade des Transhumants à sec (kW) : il garde sa zone et donne ce peu sans combustible, de
+/// quoi relancer la foreuse d'hydrocarbure qui le ravitaille. Sans elle, un campement dont les générateurs étaient à
+/// sec ne pouvait plus repartir : la foreuse attendait le courant, les générateurs l'hydrocarbure.
+pub const DRY_RESERVE: i32 = 100;
+
+/// Générateur à combustible vide qui ne produit plus rien et ne forme plus de zone (le générateur nomade garde sa
+/// réserve, `DRY_RESERVE`).
+#[inline]
+pub fn dead_dry(bb: &Building) -> bool {
+    bb.def().class == BClass::Power && bb.fuel <= 0 && !crate::buildings::fuelless(bb.kind) && bb.kind != B_T_GENERATOR
+}
+
+/// Production possible d'un générateur en ce moment (kW) : nominale s'il a du combustible (ou n'en brûle pas),
+/// réserve pour un générateur nomade à sec, rien sinon.
+pub fn gen_now(w: &World, bb: &Building) -> i32 {
+    if bb.fuel > 0 || crate::buildings::fuelless(bb.kind) {
+        gen_prod(w, bb)
+    } else if bb.kind == B_T_GENERATOR && bb.upgrade == 0 {
+        DRY_RESERVE
+    } else {
+        0
+    }
+}
+
 /// Puissance que le générateur `b` fournit en ce moment (kW) : sa part de la charge de sa zone.
 pub fn gen_output(w: &World, b: usize) -> i32 {
     let bb = &w.buildings[b];
     let Some(n) = w.nets.get(bb.net as usize) else { return 0 };
-    if bb.net == 0 || (bb.fuel <= 0 && !crate::buildings::fuelless(bb.kind)) || n.prod <= 0 {
+    if bb.net == 0 || n.prod <= 0 {
         return 0;
     }
-    (gen_prod(w, bb) as i64 * (n.demand.min(n.prod)) as i64 / n.prod as i64) as i32
+    (gen_now(w, bb) as i64 * (n.demand.min(n.prod)) as i64 / n.prod as i64) as i32
 }
 
 /// Rayon de la zone électrique d'un bâtiment (cases autour de son emprise ; 0 : pas un poteau). Le
@@ -140,8 +164,8 @@ pub fn rebuild_power(w: &mut World) {
         let poles: Vec<usize> = (0..w.buildings.len())
             .filter(|&i| {
                 let b = &w.buildings[i];
-                // un générateur sans combustible ne forme plus de zone et ne relie plus ses voisins
-                b.alive && b.owner == owner && b.complete() && b.def().supply > 0 && !(b.def().class == BClass::Power && b.fuel <= 0 && !crate::buildings::fuelless(b.kind))
+                // un générateur sans combustible ne forme plus de zone et ne relie plus ses voisins (sauf le nomade)
+                b.alive && b.owner == owner && b.complete() && b.def().supply > 0 && !dead_dry(b)
             })
             .collect();
         // union-find
@@ -293,8 +317,8 @@ pub fn rebuild_power(w: &mut World) {
     }
 }
 
-/// Un tick du réseau : seuls les générateurs qui ont du combustible produisent ; ils brûlent leur part
-/// de la charge (au prorata de leur puissance), donc d'autant plus vite que la zone consomme.
+/// Un tick du réseau : seuls les générateurs qui ont du combustible produisent (le nomade à sec, sa réserve) ; ils
+/// brûlent leur part de la charge (au prorata de leur puissance), donc d'autant plus vite que la zone consomme.
 pub fn power_tick(w: &mut World) {
     for p in w.players.iter_mut() {
         p.power_prod = 0;
@@ -315,8 +339,8 @@ pub fn power_tick(w: &mut World) {
         let mut cap = 0i64;
         for &g in &gens {
             let bb = &w.buildings[g as usize];
-            if bb.alive && (bb.fuel > 0 || crate::buildings::fuelless(bb.kind)) {
-                cap += gen_prod(w, bb) as i64;
+            if bb.alive {
+                cap += gen_now(w, bb) as i64;
             }
         }
         let demand = w.nets[ni].demand_next as i64;

@@ -69,6 +69,8 @@ export class TranshAI extends SkirmishAI {
   /** Arche : tick du dernier stationnement, tourelles déployées à ce stationnement */
   arkParkedAt = -1e9;
   arkTurretsOut = false;
+  /** Dernière demande d'un chenillard générateur à l'atelier de secours de l'Arche (ark.ts) */
+  arkGenAsked = -1e9;
   /** migration du campement en cours (repli des modules) */
   migration: Migration | null = null;
   /** dernière foreuse déplacée (tick) */

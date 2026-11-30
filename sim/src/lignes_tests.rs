@@ -180,3 +180,21 @@ fn a_save_with_long_cables_reads_back_with_lines_two() {
     let w3 = crate::save::restore(&crate::save::snapshot(&w2)).expect("restauration");
     assert_eq!(w3.hash(), w2.hash());
 }
+
+/// Générateur nomade à sec : il garde sa zone et donne sa réserve (`DRY_RESERVE`) sans combustible, de quoi relancer
+/// la foreuse d'hydrocarbure qui le ravitaille (avant : plus de zone, le campement restait arrêté).
+#[test]
+fn a_dry_nomad_generator_keeps_a_reserve() {
+    let (mut w, g) = gen_game(false);
+    let lab = place_building(&mut w, 0, B_T_LAB, 274, 272, 0).expect("laboratoire");
+    complete_building(&mut w, lab);
+    w.buildings[g].fuel = 0;
+    w.power_dirty = true;
+    steps(&mut w, 5);
+    assert_eq!(w.buildings[g].fuel, 0, "toujours à sec");
+    let net = w.buildings[lab].net as usize;
+    assert!(net != 0, "le laboratoire est dans la zone du générateur à sec");
+    let n = &w.nets[net];
+    assert_eq!(n.prod, crate::buildings::DRY_RESERVE, "réserve sans combustible");
+    assert!(n.sat > 0, "le laboratoire reçoit du courant");
+}

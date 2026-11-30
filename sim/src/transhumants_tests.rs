@@ -624,7 +624,7 @@ fn exploring_gives_one_releve_for_four_cells() {
 
 // ---------- Arche ----------
 
-/// Sans atelier ni recherche, l'Arche peut toujours fabriquer un chenillard atelier, lentement.
+/// Sans atelier ni recherche, l'Arche peut toujours fabriquer un chenillard atelier (ou générateur), lentement.
 #[test]
 fn the_ark_can_always_rebuild_a_workshop() {
     let (mut w, _, _) = base();
@@ -634,9 +634,9 @@ fn the_ark_can_always_rebuild_a_workshop() {
     let ark = all(&w, U_ARK)[0];
     let id = w.unit_id(ark) as i32;
     let i = crate::ameliorations::ark_of(&w, ark).unwrap();
-    // rien d'autre que l'atelier
+    // rien d'autre que l'atelier (ou un générateur)
     order(&mut w, O_ARK_QUEUE, &[id, U_CH_DRILL as i32, 1]);
-    assert!(w.arks[i].queue.is_empty(), "seulement un atelier");
+    assert!(w.arks[i].queue.is_empty(), "seulement un atelier ou un générateur");
     order(&mut w, O_ARK_QUEUE, &[id, U_CH_WORKSHOP as i32, 1]);
     assert_eq!(w.arks[i].queue, vec![(U_CH_WORKSHOP, 1)]);
     for s in 0..w.units.alive.len() {
@@ -656,6 +656,25 @@ fn the_ark_can_always_rebuild_a_workshop() {
     assert!(all(&w, U_CH_WORKSHOP).is_empty(), "pas encore");
     steps(&mut w, t + 40);
     assert_eq!(all(&w, U_CH_WORKSHOP).len(), 1);
+    assert!(w.arks[i].queue.is_empty());
+}
+
+/// Plus aucun générateur (l'atelier sans courant ne peut plus en fabriquer) : l'Arche refait aussi un chenillard
+/// générateur, lentement.
+#[test]
+fn the_ark_can_always_rebuild_a_generator() {
+    let (mut w, _, _) = base();
+    let ark = all(&w, U_ARK)[0];
+    let id = w.unit_id(ark) as i32;
+    let i = crate::ameliorations::ark_of(&w, ark).unwrap();
+    order(&mut w, O_ARK_QUEUE, &[id, U_CH_GENERATOR as i32, 1]);
+    assert_eq!(w.arks[i].queue, vec![(U_CH_GENERATOR, 1)]);
+    for &(it, n) in udef(U_CH_GENERATOR).cost {
+        crate::drones::put(&mut w.units.cold[ark].hold, it, n);
+    }
+    let gens = all(&w, U_CH_GENERATOR).len();
+    steps(&mut w, factory_ticks(U_CH_GENERATOR) * 5 + 60);
+    assert_eq!(all(&w, U_CH_GENERATOR).len(), gens + 1);
     assert!(w.arks[i].queue.is_empty());
 }
 

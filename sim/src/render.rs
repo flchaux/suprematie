@@ -699,8 +699,8 @@ pub fn power_zones(w: &World, player: i32) -> String {
         let (bw, bh) = bb.size();
         let gen = def.class == BClass::Power;
         let fuel = if crate::buildings::fuelless(bb.kind) { 1000 } else if gen { (bb.fuel.max(0) as i64 * 1000 / crate::buildings::tank_of(bb).max(1) as i64) as i32 } else { -1 };
-        // un générateur à sec ne forme pas de zone (son réseau éventuel est celui d'un relais voisin)
-        let net = if gen && bb.fuel <= 0 && !crate::buildings::fuelless(bb.kind) { 0 } else { bb.net };
+        // un générateur à sec ne forme pas de zone, sauf le nomade (son réseau éventuel est celui d'un relais voisin)
+        let net = if crate::buildings::dead_dry(bb) { 0 } else { bb.net };
         let net = if w.nets.get(net as usize).is_some_and(|n| n.unlimited) { 0 } else { net };
         // rayon et portée de liaison selon le niveau (générateur principal amélioré)
         poles.push(format!("[{},{},{},{},{},{},{},{},{},{},{},{}]", bb.x, bb.y, bw, bh, supply, net, gen as i32, fuel, bb.owner, w.building_ref(b), bb.kind, crate::buildings::connect_of(bb)));

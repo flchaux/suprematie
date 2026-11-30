@@ -1268,12 +1268,19 @@ fn workshop_ok(w: &World, p: u8, kind: u16) -> bool {
     kind != U_ARK && crate::races::unit_ok(w, p, kind) && udef(kind).race == RACE_TRANSH && udef(kind).factory == FactoryKind::Land && w.players[p as usize].has_tech(udef(kind).tech)
 }
 
+/// Atelier de secours de l'Arche : ce qu'elle refait toujours, même sans atelier embarqué. Un campement qui a perdu
+/// ses ateliers, ou ses générateurs (l'atelier sans courant ne peut plus en fabriquer), peut repartir.
+#[inline]
+pub fn rescue_kind(kind: u16) -> bool {
+    kind == U_CH_WORKSHOP || kind == U_CH_GENERATOR
+}
+
 /// Ordre : file de l'atelier embarqué de l'Arche `s` (delta < 0 : retire ; l'unité en cours retirée est remboursée).
-/// Sans atelier embarqué, elle ne peut fabriquer qu'un chenillard atelier (secours, RESCUE_PCT).
+/// Sans atelier embarqué, elle ne peut fabriquer qu'un chenillard atelier ou générateur (secours, RESCUE_PCT).
 pub fn workshop_queue(w: &mut World, s: usize, kind: i32, delta: i32) {
     let Some(i) = ark_of(w, s) else { return };
     let p = w.units.owner[s];
-    if !(0..UNITS.len() as i32).contains(&kind) || (delta > 0 && !has(w.units.cold[s].mods, M_WORKSHOP) && kind != U_CH_WORKSHOP as i32) {
+    if !(0..UNITS.len() as i32).contains(&kind) || (delta > 0 && !has(w.units.cold[s].mods, M_WORKSHOP) && !rescue_kind(kind as u16)) {
         return;
     }
     let kind = kind as u16;
@@ -1302,10 +1309,10 @@ pub fn workshop_queue(w: &mut World, s: usize, kind: i32, delta: i32) {
     }
 }
 
-/// Sans atelier embarqué en service : le chenillard atelier de la file passe en tête (l'unité en cours, que l'Arche ne
-/// peut pas finir, est remboursée et reste en file) ; faux s'il n'y en a pas.
+/// Sans atelier embarqué en service : le premier chenillard de secours de la file (atelier ou générateur) passe en
+/// tête (l'unité en cours, que l'Arche ne peut pas finir, est remboursée et reste en file) ; faux s'il n'y en a pas.
 fn rescue_first(w: &mut World, i: usize, s: usize) -> bool {
-    let Some(k) = w.arks[i].queue.iter().position(|e| e.0 == U_CH_WORKSHOP) else { return false };
+    let Some(k) = w.arks[i].queue.iter().position(|e| rescue_kind(e.0)) else { return false };
     if k > 0 {
         let head = w.arks[i].queue[0].0;
         drop_work(w, i, s, head);

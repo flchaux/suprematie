@@ -28,9 +28,9 @@ pub enum Zone {
     Roots(u16),
 }
 
-/// Générateur à combustible vide : il ne forme pas de zone (`rebuild_power`).
+/// Générateur à combustible vide : il ne forme pas de zone (`rebuild_power`), sauf le nomade.
 fn dry(bb: &Building) -> bool {
-    bb.def().class == BClass::Power && bb.fuel <= 0 && !fuelless(bb.kind)
+    crate::buildings::dead_dry(bb)
 }
 
 /// La zone d'alimentation du poteau `pb` touche-t-elle l'emprise (x, y, bw, bh) ? Même test que `rebuild_power`.
