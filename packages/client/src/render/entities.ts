@@ -38,7 +38,7 @@ import { drawProjectiles } from "./entities/projectiles.ts";
 import { drawWrecks } from "./entities/wrecks.ts";
 import { drawShields, shieldMaterial, vortexMaterial } from "./entities/energyFx.ts";
 import { diagAtlas, DIAG_ICONS, SITE_BARS_MAX, updateLogistics, updateLogos } from "./entities/markers.ts";
-import { bottleMesh, updateBottlenecks } from "./entities/bottlenecks.ts";
+import { bottleMesh, bottleShade, updateBottlenecks } from "./entities/bottlenecks.ts";
 import { RECEIVERS, updateHatches } from "./entities/hatches.ts";
 import { Walkways } from "./walkways.ts";
 
@@ -89,6 +89,7 @@ export class Entities {
   /** calque des goulots (bascule) : une boîte colorée par machine de notre base, selon son état */
   bottlenecks = false;
   bottleBoxes: THREE.InstancedMesh;
+  bottleShade: THREE.Mesh;
   /**
    * Ascenseurs des tapis, là où un tapis change de niveau : le mât (commun à tous les tapis), les plateaux
    * qui y coulissent (un sous l'objet en course, un en attente au palier d'entrée), et les quais par type
@@ -338,7 +339,8 @@ export class Entities {
     this.logiPads.setColorAt(0, new THREE.Color());
     this.group.add(this.logiPads);
     this.bottleBoxes = bottleMesh();
-    this.group.add(this.bottleBoxes);
+    this.bottleShade = bottleShade();
+    this.group.add(this.bottleBoxes, this.bottleShade);
     this.effects = new Effects(map);
     this.group.add(this.effects.group);
     // traces au sol : déplacements, cratères, usure (marks.ts)
@@ -670,7 +672,7 @@ export class Entities {
     this.supports.count = nsup;
     this.supports.instanceMatrix.needsUpdate = true;
     updateLogistics(this, f, strategic, myTeam, spectator);
-    updateBottlenecks(this, f, me, spectator);
+    updateBottlenecks(this, f, me, spectator, viewRect);
     this.liftGlow.count = nlift;
     this.liftGlow.instanceMatrix.needsUpdate = true;
     updateHatches(this, f, strategic, myTeam, spectator);

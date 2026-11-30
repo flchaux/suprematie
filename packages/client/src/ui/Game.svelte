@@ -142,12 +142,12 @@
       </div>
     {/if}
     {#if ui.bottleneckView}
-      <div class="bottlelegend panel" class:low={ui.logisticsView}>
-        <span class="kicker">Calque des goulots</span>
+      <div class="bottlelegend panel" class:shift={ui.powerView}>
+        <span class="kicker">Calque des goulots{#if keyOf("bottleneckView")} <span class="key">{keyOf("bottleneckView")}</span>{/if}</span>
         {#each GS_LABEL as label, k}
-          <span class:dim={!ui.bottleCounts[k]}><i style:background={GS_CSS[k]}></i>{label} <b class="num">{ui.bottleCounts[k] ?? 0}</b></span>
+          <span class="row" class:dim={!ui.bottleCounts[k]}><i style:background={GS_CSS[k]}></i>{label}<b class="num">{ui.bottleCounts[k] ?? 0}</b></span>
         {/each}
-        <span class="dim">· machines en vue{#if keyOf("bottleneckView")} · <span class="key">{keyOf("bottleneckView")}</span>{/if}</span>
+        <span class="dim small">Machines dans la zone vue</span>
       </div>
       {#if ui.bottleTip}
         {@const t = ui.bottleTip}
@@ -240,10 +240,11 @@
   .logilegend { position: absolute; left: 50%; top: calc(var(--topbar-h, 48px) + 16px); transform: translateX(-50%); display: flex; gap: 10px; align-items: center; padding: 6px 12px; font-size: 11.5px; z-index: 7; pointer-events: none; white-space: nowrap; }
   .logilegend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
   .logilegend .sep { width: 1px; height: 14px; background: var(--line); }
-  .bottlelegend { position: absolute; left: 50%; top: calc(var(--topbar-h, 48px) + 16px); transform: translateX(-50%); display: flex; gap: 10px; align-items: center; padding: 6px 12px; font-size: 11.5px; z-index: 7; pointer-events: none; white-space: nowrap; }
-  .bottlelegend.low { top: calc(var(--topbar-h, 48px) + 54px); }
-  .bottlelegend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
-  .bottlelegend b { margin-left: 2px; }
+  .bottlelegend { position: absolute; left: 16px; top: calc(var(--topbar-h, 48px) + 16px); display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; font-size: 11.5px; z-index: 7; pointer-events: none; white-space: nowrap; min-width: 170px; }
+  .bottlelegend.shift { left: 330px; }
+  .bottlelegend .row { display: flex; align-items: center; }
+  .bottlelegend i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 6px; }
+  .bottlelegend b { margin-left: auto; padding-left: 12px; }
   .bottletip { position: absolute; display: flex; flex-direction: column; gap: 2px; padding: 5px 9px; font-size: 12px; z-index: 8; pointer-events: none; white-space: nowrap; }
   .bottlebtn { top: 38px; }
   .bottlebtn.on { color: #3fd25a; border-color: #3fd25a; }

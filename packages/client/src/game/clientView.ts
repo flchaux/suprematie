@@ -216,13 +216,12 @@ function ndc(c: GameClient, x: number, y: number): [number, number] {
   return [(x / el.clientWidth) * 2 - 1, -(y / el.clientHeight) * 2 + 1];
 }
 /**
- * Calque des goulots : transmis aux entités (boîtes) et à la scène (assombrie) ; toutes les 0,15 s, l'infobulle de
+ * Calque des goulots : transmis aux entités (boîtes colorées, scène assombrie) ; toutes les 0,15 s, l'infobulle de
  * notre machine sous la souris (nom et raison de son état) et le nombre de nos machines par état dans la zone vue.
  */
 function updateBottleneckView(gc: GameClient, now: number): void {
   const sc = gc.scene;
   const on = ui.bottleneckView;
-  if (sc) sc.dimmed = on;
   if (sc?.entities) sc.entities.bottlenecks = on;
   if (!on && ui.bottleTip) ui.bottleTip = null;
   if (!on || !sc || now - gc.bottleTipAt < 150) return;

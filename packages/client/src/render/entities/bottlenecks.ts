@@ -1,5 +1,6 @@
 // Rendu des entités : calque des goulots. Une boîte translucide colorée autour de chaque machine de notre base,
-// selon son état (logique dans ../bottlenecks.ts) ; le reste de la scène est assombri par la scène (`Scene.dimmed`).
+// selon son état (logique dans ../bottlenecks.ts) ; le reste de la scène est assombri par un voile sombre dessiné
+// par-dessus tout ce qui est opaque, et sous les boîtes.
 import * as THREE from "three/webgpu";
 import type { Frame } from "@supreme/shared";
 import { BUILDING_WORDS } from "@supreme/shared";
@@ -29,15 +30,37 @@ export function bottleMesh(): THREE.InstancedMesh {
 }
 
 /**
+ * Voile du calque : un grand plan sombre et translucide, sans test de profondeur, dessiné après les objets opaques
+ * (terrain, bâtiments, unités) et avant les boîtes (ordre de rendu plus petit) : tout est assombri sauf les machines.
+ */
+export function bottleShade(): THREE.Mesh {
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicNodeMaterial({ color: 0x03060a, transparent: true, opacity: 0.55, depthTest: false, depthWrite: false }),
+  );
+  m.frustumCulled = false;
+  m.renderOrder = 4;
+  m.visible = false;
+  return m;
+}
+
+/**
  * Calque des goulots : une boîte par machine terminée du joueur `me` (de tous les joueurs pour un spectateur),
  * un peu plus grande que son modèle, de la couleur de son état. Rien quand le calque est éteint.
  */
-export function updateBottlenecks(e: Entities, f: Frame, me: number, spectator: boolean): void {
+export function updateBottlenecks(e: Entities, f: Frame, me: number, spectator: boolean, view: readonly [number, number, number, number]): void {
   const m = e.bottleBoxes;
+  e.bottleShade.visible = e.bottlenecks;
   if (!e.bottlenecks) {
     m.count = 0;
     return;
   }
+  // voile : centré sur la zone vue, assez grand pour couvrir tout l'écran, caméra inclinée comprise
+  const vx = (view[0] + view[2]) / 2;
+  const vz = (view[1] + view[3]) / 2;
+  const span = Math.max(view[2] - view[0], view[3] - view[1]) * 4 + 400;
+  e.bottleShade.position.set(vx, groundHeight(e.map, vx, vz), vz);
+  e.bottleShade.scale.set(span, 1, span);
   const buf = f.buf;
   let n = 0;
   for (let i = 0, o = f.buildingOff; i < f.nBuildings && n < BOTTLE_MAX; i++, o += BUILDING_WORDS) {

@@ -44,8 +44,9 @@ const asm = await page.evaluate(() => {
 });
 check(asm.length >= 4, "quatre assembleurs", String(asm.length));
 // l'assembleur de câbles en pause (ordre O_SET_PAUSE = 56)
+// (la démo, figée, ne joue l'ordre qu'en avançant : quelques ticks de plus)
 await page.evaluate((ref) => window.__game.client.cmd([56, 1, 1, ref]), asm[1].ref);
-await stopAt(60);
+await stopAt(await page.evaluate(() => window.__game.client.frame.tick + 10));
 
 // caméra sur l'atelier, calque affiché par Maj+G
 await page.evaluate(([x, z]) => {
