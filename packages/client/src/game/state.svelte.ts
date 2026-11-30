@@ -120,6 +120,11 @@ export const ui = $state({
   buildFloor: 0,
   /** vue logistique affichée (touche maintenue) */
   logisticsView: false,
+  /** calque des goulots (bascule) : machines colorées selon leur état ; machines par état dans la zone vue
+   * (voir render/bottlenecks.ts) ; infobulle de la machine sous la souris (position à l'écran, nom, raison, état) */
+  bottleneckView: false,
+  bottleCounts: [] as number[],
+  bottleTip: null as { x: number; y: number; name: string; cause: string; state: number } | null,
   /** répartiteur à poser : sorties (0 : les trois, 1 : gauche et avant, 2 : droite et avant) */
   buildSplit: 0,
   /** vue électrique (touche maintenue) */

@@ -227,6 +227,9 @@ export function runAction(c: GameClient, id: string, shift = false): void {
     case "recipes":
       ui.showRecipes = !ui.showRecipes;
       break;
+    case "bottleneckView":
+      ui.bottleneckView = !ui.bottleneckView;
+      break;
     case "journal":
       ui.showJournal = !ui.showJournal;
       syncJournal(c);

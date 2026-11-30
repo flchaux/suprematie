@@ -18,6 +18,7 @@
   import EndReport from "./EndReport.svelte";
   import GameMenu from "./GameMenu.svelte";
   import { keyOf } from "../game/keys.svelte.ts";
+  import { GS_CSS, GS_LABEL } from "../render/bottlenecks.ts";
   import Plans from "./Plans.svelte";
   import { plans } from "../game/plans.svelte.ts";
 
@@ -78,6 +79,7 @@
     <div class="bottom">
       <div class="panel minimap">
         <canvas bind:this={mini} width="220" height="220"></canvas>
+        <button class="pingbtn bottlebtn" class:on={ui.bottleneckView} title={`Calque des goulots : machines en marche, en attente, bloquées, sans énergie ou en pause${keyOf("bottleneckView") ? ` (${keyOf("bottleneckView")})` : ""}`} onclick={() => (ui.bottleneckView = !ui.bottleneckView)}><Icon name="bottleneck" size={15} /></button>
         {#if ui.me >= 0}<button class="pingbtn" class:on={ui.mode === "ping"} title={`Ping : signaler un point à votre équipe${keyOf("ping") ? ` (${keyOf("ping")} : sous la souris)` : ""}, ou Alt+clic`} onclick={() => (ui.mode === "ping" ? client.cancelMode() : client.setMode("ping"))}><Icon name="ping" size={15} /></button>{/if}
         <span class="corner tl"></span><span class="corner br"></span>
       </div>
@@ -138,6 +140,19 @@
         <span class="sep"></span>
         <span><i style="background:#ff3b2e"></i>sortie bloquée</span><span><i style="background:#f0a020"></i>entrée manquante</span><span><i style="background:#b060ff"></i>énergie</span><span><i style="background:#3a9a52"></i>en marche</span>
       </div>
+    {/if}
+    {#if ui.bottleneckView}
+      <div class="bottlelegend panel" class:low={ui.logisticsView}>
+        <span class="kicker">Calque des goulots</span>
+        {#each GS_LABEL as label, k}
+          <span class:dim={!ui.bottleCounts[k]}><i style:background={GS_CSS[k]}></i>{label} <b class="num">{ui.bottleCounts[k] ?? 0}</b></span>
+        {/each}
+        <span class="dim">· machines en vue{#if keyOf("bottleneckView")} · <span class="key">{keyOf("bottleneckView")}</span>{/if}</span>
+      </div>
+      {#if ui.bottleTip}
+        {@const t = ui.bottleTip}
+        <div class="bottletip panel" style:left={`${t.x + 18}px`} style:top={`${t.y + 18}px`}><b>{t.name}</b><span style:color={GS_CSS[t.state]}>{t.cause}</span></div>
+      {/if}
     {/if}
     {#if ui.powerView}
       {@const alive = ui.powerNets.filter((n) => !n.dead)}
@@ -225,6 +240,13 @@
   .logilegend { position: absolute; left: 50%; top: calc(var(--topbar-h, 48px) + 16px); transform: translateX(-50%); display: flex; gap: 10px; align-items: center; padding: 6px 12px; font-size: 11.5px; z-index: 7; pointer-events: none; white-space: nowrap; }
   .logilegend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
   .logilegend .sep { width: 1px; height: 14px; background: var(--line); }
+  .bottlelegend { position: absolute; left: 50%; top: calc(var(--topbar-h, 48px) + 16px); transform: translateX(-50%); display: flex; gap: 10px; align-items: center; padding: 6px 12px; font-size: 11.5px; z-index: 7; pointer-events: none; white-space: nowrap; }
+  .bottlelegend.low { top: calc(var(--topbar-h, 48px) + 54px); }
+  .bottlelegend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  .bottlelegend b { margin-left: 2px; }
+  .bottletip { position: absolute; display: flex; flex-direction: column; gap: 2px; padding: 5px 9px; font-size: 12px; z-index: 8; pointer-events: none; white-space: nowrap; }
+  .bottlebtn { top: 38px; }
+  .bottlebtn.on { color: #3fd25a; border-color: #3fd25a; }
   .powerlegend { position: absolute; left: 16px; top: calc(var(--topbar-h, 48px) + 16px); display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; font-size: 11.5px; z-index: 7; pointer-events: none; max-width: 300px; }
   .powerlegend i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
   .powerlegend .deadsw { background: repeating-linear-gradient(45deg, #ff4a3d 0 3px, transparent 3px 6px); border: 1px solid #ff4a3d; }

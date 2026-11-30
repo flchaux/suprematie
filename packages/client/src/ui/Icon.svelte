@@ -8,6 +8,7 @@
     attack: '<path d="M4 20 14 10"/><path d="M12 4h8v8"/><path d="M20 4 11 13"/><path d="M6 14l4 4"/>',
     tame: '<path d="M12 20c-4.5-2.8-8-6-8-10a4 4 0 0 1 8-1.2A4 4 0 0 1 20 10c0 4-3.5 7.2-8 10z"/><path d="M9 12v2.5M12 12.5v3M15 12v2.5"/>',
     ferry: '<path d="M3 7h15l-3-3"/><path d="M21 17H6l3 3"/><path d="M9 12h6"/><circle cx="5" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+    bottleneck: '<path d="M3 4h18l-7 8v6l-4 2v-8z"/>',
     ping: '<circle cx="12" cy="12" r="2.4"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="10"/>',
     patrol: '<path d="M4 9h13l-3-3"/><path d="M20 15H7l3 3"/>',
     assist: '<path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z"/><path d="M9 12l2 2 4-4"/>',

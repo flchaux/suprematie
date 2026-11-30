@@ -86,6 +86,7 @@
             <tr><td>Maj + ordre</td><td>Mettre l'ordre en file</td></tr>
             <tr><td>Molette</td><td>Zoom continu (vue stratégique avec icônes de loin)</td></tr>
             <tr><td>J maintenu</td><td>Vue logistique : remplissage de chaque tapis (vide, fluide, chargé, saturé) et bâtiments bloqués, affamés ou sans énergie</td></tr>
+            <tr><td>Maj + G (ou bouton de la minicarte)</td><td>Calque des goulots : chaque machine de votre base en couleur, vert en marche, orange en attente d'une entrée, rouge sortie bloquée, violet sans énergie, bleu clair en pause, gris sans travail. Au survol, la raison ; en haut, le compte des machines en vue</td></tr>
             <tr><td>Molette (pose de tapis)</td><td>Niveau du tapis : sol, étage 1 ou étage 2. Un tapis surélevé passe au-dessus des tapis et des bâtiments ; entre deux niveaux, un ascenseur se forme tout seul. Un tapis ne livre un bâtiment qu'au sol.</td></tr>
             <tr><td>Clic milieu glissé</td><td>Tourner / incliner la caméra</td></tr>
             <tr><td>Clic droit glissé (unités sélectionnées)</td><td>Formation orientée : les unités se rangent en rectangle au point cliqué, face à la direction du glisser, corps à corps et plus résistants devant, boucliers, puis tireurs, puis unités sans arme (Maj : en file). Le groupe avance à la vitesse du plus lent</td></tr>

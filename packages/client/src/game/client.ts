@@ -130,6 +130,8 @@ export class GameClient {
   // curseur contextuel : forme affichée, date du dernier calcul (clientOrders.ts)
   cursorKind: CursorKind | "" = "";
   cursorAt = 0;
+  /** calque des goulots : dernière mise à jour de l'infobulle de la machine sous la souris */
+  bottleTipAt = 0;
 
   // mode construction et pose (clientPlacement.ts)
   /** chenillards à placer (le premier est celui du fantôme), pour le mode placement du déploiement */

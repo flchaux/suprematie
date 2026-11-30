@@ -92,6 +92,11 @@ export class GameScene {
   sun = new THREE.DirectionalLight(0xffe2b8, 2.6);
   /** direction vers le soleil (normalisée) */
   sunDir = new THREE.Vector3(-0.55, 0.72, 0.42).normalize();
+  /** lumière d'appoint froide (ciel / sol) */
+  hemi = new THREE.HemisphereLight(0xc4d6f0, 0x3a3326, 0.8);
+  /** calque des goulots : la scène est assombrie pour que les boîtes colorées des machines ressortent */
+  dimmed = false;
+  private dimApplied = false;
   post: THREE.RenderPipeline | null = null;
   bloomPass: ReturnType<typeof bloom> | null = null;
   gfx: GfxSettings = { ...DEFAULT_GFX };
@@ -147,7 +152,7 @@ export class GameScene {
     // ambiance : environnement réfléchi (métal) et lumière d'appoint froide, faible
     this.scene.environment = environmentTexture();
     this.scene.environmentIntensity = 0.45;
-    this.scene.add(new THREE.HemisphereLight(0xc4d6f0, 0x3a3326, 0.8));
+    this.scene.add(this.hemi);
     // soleil : l'ombre suit la caméra et couvre seulement la zone vue
     const sun = this.sun;
     sun.castShadow = true;
@@ -655,6 +660,14 @@ export class GameScene {
   render(frame: Frame | null, alpha: number, me: number, myTeam: number, selected: Set<number>, dt: number, spectator: boolean, fog = true): void {
     const t0 = performance.now();
     this.time += dt;
+    if (this.dimmed !== this.dimApplied) {
+      // lumières réduites au tiers environ (les matériaux non éclairés, dont les boîtes du calque, gardent leur éclat)
+      this.dimApplied = this.dimmed;
+      const k = this.dimmed ? 0.35 : 1;
+      this.sun.intensity = 2.6 * k;
+      this.hemi.intensity = 0.8 * k;
+      this.scene.environmentIntensity = 0.45 * k;
+    }
     this.updateCamera();
     this.updateShadow();
     // pas de brouillard pour un spectateur, ni dans une partie lancée sans brouillard de guerre

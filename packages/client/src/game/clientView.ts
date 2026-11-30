@@ -16,6 +16,7 @@ import { TILE } from "./clientConsts.ts";
 import { queryZone, refreshUnitInfo, refreshGroupMods } from "./clientUiSync.ts";
 import { plannedAt } from "./clientSelection.ts";
 import { drawMinimap } from "./clientMinimap.ts";
+import { GS_COUNT, countStates, machineCause, machineState } from "../render/bottlenecks.ts";
 
 // mode test : pas de rendu 3D (tests automatisés dans Chrome sans GPU)
 const NORENDER = new URLSearchParams(location.search).has("norender");
@@ -96,6 +97,8 @@ export function loop(gc: GameClient, now: number): void {
   const logi = keymap.held("logisticsView", gc.keys);
   if (logi !== ui.logisticsView) ui.logisticsView = logi;
   if (sc.entities) sc.entities.logistics = logi;
+  // calque des goulots (bascule) : boîtes colorées, scène assombrie, infobulle et récapitulatif
+  updateBottleneckView(gc, now);
   // points de vie de l'unité sélectionnée seule
   if (ui.unitInfo && now - gc.unitInfoAt > 400) refreshUnitInfo(gc);
   if (ui.groupMods && now - gc.groupModsAt > 400) refreshGroupMods(gc);
@@ -212,6 +215,49 @@ function ndc(c: GameClient, x: number, y: number): [number, number] {
   const el = c.canvasEl!;
   return [(x / el.clientWidth) * 2 - 1, -(y / el.clientHeight) * 2 + 1];
 }
+/**
+ * Calque des goulots : transmis aux entités (boîtes) et à la scène (assombrie) ; toutes les 0,15 s, l'infobulle de
+ * notre machine sous la souris (nom et raison de son état) et le nombre de nos machines par état dans la zone vue.
+ */
+function updateBottleneckView(gc: GameClient, now: number): void {
+  const sc = gc.scene;
+  const on = ui.bottleneckView;
+  if (sc) sc.dimmed = on;
+  if (sc?.entities) sc.entities.bottlenecks = on;
+  if (!on && ui.bottleTip) ui.bottleTip = null;
+  if (!on || !sc || now - gc.bottleTipAt < 150) return;
+  gc.bottleTipAt = now;
+  const f = gc.frame;
+  const data = gc.data;
+  if (!f || !data) return;
+  const owner = ui.spectator ? -1 : ui.me;
+  const counts = new Int32Array(GS_COUNT);
+  countStates(f.buf, f.buildingOff, f.nBuildings, BUILDING_WORDS, data, owner, sc.viewRect(), counts);
+  if (counts.some((n, k) => n !== ui.bottleCounts[k])) ui.bottleCounts = [...counts];
+  // machine sous la souris (la plus haute, comme pour la sélection)
+  let tip: typeof ui.bottleTip = null;
+  const g = gc.mouse.inside && !gc.mouse.down && !ui.mode ? gc.groundAt(gc.mouse.x, gc.mouse.y) : null;
+  if (g) {
+    const tx = Math.floor(g.x);
+    const tz = Math.floor(g.z);
+    for (let i = 0, o = f.buildingOff; i < f.nBuildings; i++, o += BUILDING_WORDS) {
+      if (owner >= 0 && ((f.buf[o + 1] >> 8) & 0xff) !== owner) continue;
+      const def = data.buildings[f.buf[o + 1] & 0xff];
+      if (!def) continue;
+      const dir = (f.buf[o + 1] >> 16) & 3;
+      const x = f.buf[o + 2] & 0xffff;
+      const z = (f.buf[o + 2] >>> 16) & 0xffff;
+      if (tx < x || tz < z || tx >= x + (dir & 1 ? def.h : def.w) || tz >= z + (dir & 1 ? def.w : def.h)) continue;
+      const state = machineState(f.buf, o, def);
+      if (state < 0) continue;
+      tip = { x: gc.mouse.x, y: gc.mouse.y, name: def.name, cause: machineCause(f.buf, o, def, data), state };
+      break;
+    }
+  }
+  const old = ui.bottleTip;
+  if (tip?.cause !== old?.cause || tip?.name !== old?.name || tip?.x !== old?.x || tip?.y !== old?.y) ui.bottleTip = tip;
+}
+
 export function groundAt(c: GameClient, x: number, y: number): THREE.Vector3 | null {
   const [nx, ny] = ndc(c, x, y);
   return c.scene?.pickGround(nx, ny) ?? null;
