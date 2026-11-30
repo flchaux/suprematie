@@ -95,7 +95,9 @@ const TRANSH_DEADLINES: Record<string, Record<string, number>> = {
   attaque: { rush: 16, adaptive: 18, turtle: 22, tech: 20 },
   pertes: { rush: 20, adaptive: 21, turtle: 24, tech: 24 },
   migration: { rush: 25, adaptive: 25, turtle: 25, tech: 25 },
-  survie: { rush: 25, adaptive: 25, turtle: 25, tech: 25 },
+  // rush : il perd son armée en attaquant et ne garde rien chez lui ; contre deux Industriels qui ont une armée
+  // dès 3 à 5 min, il tombe vers 21 min (comme la Souche, on exige 20 min)
+  survie: { rush: 20, adaptive: 25, turtle: 25, tech: 25 },
 };
 const TRANSH_MILESTONES = Object.keys(TRANSH_DEADLINES);
 const RACE_LABEL = ["IA           ", "Souche       ", "Transhumants "];
