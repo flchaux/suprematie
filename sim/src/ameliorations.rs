@@ -1380,19 +1380,22 @@ fn update_workshop(w: &mut World, i: usize, s: usize, pct: u32) {
     }
 }
 
-/// Groupe électrogène : posé à côté de l'Arche au repos, rembarqué quand elle part (ou change de soutien).
+/// Groupe de l'Arche : posé à côté d'elle au repos, rembarqué quand elle part (ou change de soutien). Groupe de base
+/// (`level` 0) : `DRY_RESERVE` sans combustible, pour qu'un campement privé de tout courant puisse repartir ; avec
+/// l'amélioration Groupe électrogène (`level` 1) : 500 kW.
 fn update_dock(w: &mut World, i: usize, s: usize, left: bool) {
-    let on = has(w.units.cold[s].mods, M_DYNAMO) && crate::convoi::in_service(w, s, SLOT_SUPPORT);
+    let big = has(w.units.cold[s].mods, M_DYNAMO) && crate::convoi::in_service(w, s, SLOT_SUPPORT);
     let dock = w.arks[i].dock;
     if let Some(b) = w.building(dock) {
-        if !on || left {
+        if left || (w.buildings[b].level == 1) != big {
             buildings::remove_building(w, b, false);
             w.arks[i].dock = NONE;
         }
         return;
     }
     w.arks[i].dock = NONE;
-    if !on || left || w.arks[i].rest < REST_DOCK || !w.arks[i].rest.is_multiple_of(20) {
+    // (réseau infini des tests et démos : le groupe de base n'y servirait à rien et cacherait le réseau infini)
+    if left || (!big && w.infinite_grid) || w.arks[i].rest < REST_DOCK || !w.arks[i].rest.is_multiple_of(20) {
         return;
     }
     let owner = w.units.owner[s];
@@ -1413,7 +1416,9 @@ fn update_dock(w: &mut World, i: usize, s: usize, left: bool) {
     let Some((_, bx, by)) = best else { return };
     if let Some(b) = buildings::place_building(w, owner, B_ARK_DOCK, bx, by, 0) {
         buildings::complete_building(w, b);
+        w.buildings[b].level = big as u8;
         w.arks[i].dock = w.building_ref(b);
+        w.power_dirty = true;
     }
 }
 

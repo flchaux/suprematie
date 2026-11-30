@@ -90,8 +90,8 @@ pub(super) fn feed_generator_from_depot(w: &mut World, b: usize) {
     }
 }
 
-/// Réserve du générateur nomade des Transhumants à sec (kW) : il garde sa zone et donne ce peu sans combustible, de
-/// quoi relancer la foreuse d'hydrocarbure qui le ravitaille. Sans elle, un campement dont les générateurs étaient à
+/// Réserve du générateur nomade des Transhumants à sec, et groupe de base de l'Arche au repos (kW) : ce peu sans
+/// combustible, de quoi relancer la foreuse d'hydrocarbure qui ravitaille les générateurs. Sans elle, un campement dont les générateurs étaient à
 /// sec ne pouvait plus repartir : la foreuse attendait le courant, les générateurs l'hydrocarbure.
 pub const DRY_RESERVE: i32 = 100;
 
@@ -433,6 +433,9 @@ pub fn power_prod_of(bb: &Building) -> i32 {
         0
     } else if bb.kind == B_GENERATOR {
         GENERATOR_LEVELS[(bb.level as usize).min(GENERATOR_LEVELS.len() - 1)].prod
+    } else if bb.kind == B_ARK_DOCK && bb.level == 0 {
+        // groupe de base de l'Arche (sans l'amélioration Groupe électrogène)
+        DRY_RESERVE
     } else if crate::ameliorations::fit(bb) == crate::ameliorations::M_GEN_BIG {
         1000
     } else {

@@ -689,7 +689,11 @@ fn boost_workshop_dynamo_and_repair_work() {
     order(&mut w, 0, O_ARK_QUEUE, &[ark, U_TRACKER as i32, -1]);
     assert_eq!(hold(&w, s, IRON_PLATE), iron);
     steps(&mut w, 700);
-    // groupe électrogène : posé à l'arrêt, rembarqué au départ
+    // groupe de base, sans amélioration : posé à l'arrêt, 100 kW sans combustible
+    let d = w.building(w.arks[0].dock).expect("groupe de base posé");
+    assert_eq!(crate::buildings::gen_prod(&w, &w.buildings[d]), crate::buildings::DRY_RESERVE);
+    assert!(w.buildings[d].net != 0, "il forme une zone");
+    // groupe électrogène : remplace le groupe de base, posé à l'arrêt, rembarqué au départ
     fit_now(&mut w, ark, M_DYNAMO);
     steps(&mut w, 100);
     let d = w.building(w.arks[0].dock).expect("groupe posé");
