@@ -72,9 +72,13 @@ const look = async (x, z, distance, tilt) => {
   await page.evaluate(() => new Promise((r) => { let n = 0; const f = () => (++n >= 6 ? r() : requestAnimationFrame(f)); f(); }));
   await page.waitForTimeout(4000);
 };
+let seen = 0;
 const shot = async (name) => {
   await page.screenshot({ path: `${outDir}/biomes-${name}.png`, timeout: 240000 });
   console.log(`capture : ${outDir}/biomes-${name}.png`);
+  // erreurs apparues pendant cette vue (pour situer une éventuelle perte du périphérique WebGPU)
+  if (errors.length > seen) console.log(`  erreurs pendant « ${name} » : ${errors.slice(seen).join(" | ").slice(0, 300)}`);
+  seen = errors.length;
 };
 
 await look(512, 512, 950, 1.2);
