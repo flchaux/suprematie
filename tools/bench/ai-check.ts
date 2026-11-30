@@ -59,7 +59,7 @@ const nPlayers = Math.max(2, Math.min(8, Number(arg("players", "4"))));
 const seed0 = Number(arg("seed", "7001"));
 const level = arg("level", "normal");
 const verbose = process.argv.includes("--verbose");
-// diagnostic : --dump 24000:2 affiche les unités du joueur 2 au tick 24000 (première partie)
+// diagnostic : --dump 24000:2 affiche les bâtiments et les unités du joueur 2 au tick 24000 (première partie)
 const dump = arg("dump", "").split(":").map(Number);
 const soucheSeats = arg("souche", "").split(",").filter((v) => v !== "").map(Number);
 const soucheGames = Number(arg("souche-games", "0"));
@@ -208,6 +208,13 @@ async function play(seed: number, races: number[], teams: boolean): Promise<Trac
       if (dump.length === 2 && tick === dump[0]) {
         const pl = dump[1];
         const comp = landComponents(map);
+        const count = (keys: string[]) => {
+          const c: Record<string, number> = {};
+          for (const k of keys) c[k] = (c[k] ?? 0) + 1;
+          return Object.entries(c).map(([k, n]) => `${k} ${n}`).join(", ");
+        };
+        console.log(`  bâtiments : ${count(view.buildings.filter((b) => b.owner === pl).map((b) => data.buildings[b.kind].key))}`);
+        console.log(`  unités : ${count(view.units.filter((u) => u.owner === pl).map((u) => data.units[u.kind].key))}`);
         for (const u of view.units) {
           if (u.owner !== pl || !combat.has(u.kind)) continue;
           const tx = Math.floor(u.x / 256), ty = Math.floor(u.y / 256);

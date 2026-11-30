@@ -53,8 +53,10 @@ const MIN = 1200;
 // Un même objet ne doit jamais arriver à la fois par le tapis et par un bras de cellule : le bras du
 // tapis pourrait le prendre puis rester bloqué (la cible n'en veut plus) et affamer le bâtiment.
 // Les modules à cellules n'ont donc pas d'assembleurs « sushi » d'engrenages ou de circuits.
-const MAIN = ["cell:science", "cell:robot"];
-const MAIN_RUSH = ["cell:science", "cell:robot", "cell:robot"];
+// La Production terrestre est acquise au départ : la cellule de robots passe avant la science, pour
+// avoir une armée tôt.
+const MAIN = ["cell:robot", "cell:science"];
+const MAIN_RUSH = ["cell:robot", "cell:science", "cell:robot"];
 const OPENING = ["iron", "iron", "copper", "slot", "iron", "copper", "slot", "iron"];
 
 export const TECH_PLAN: string[] = ["cell:circuits", "A:gear", "cell:pack2", "cell:sciencebus", "cell:circuits", "cell:sciencebus", "F:steel", "A:ammo", "A:pack3", "F:steel", "A:engine"];

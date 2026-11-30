@@ -2,11 +2,12 @@
 // - L'Arche stationne derrière le campement, du côté opposé aux adversaires : son canon et ses tourelles le
 //   défendent, ses bras réparent ; elle se met à l'abri d'une force qui la dépasse (commander.ts) et suit le
 //   campement quand il migre. Ses tourelles se déploient au premier stationnement (consigne « suivre » : elles
-//   se replient et la suivent quand elle repart).
+//   se replient et la suivent quand elle repart). Plus aucun générateur au campement (détruits) : elle stationne
+//   contre l'atelier, que son groupe électrogène alimente le temps qu'il refasse des générateurs.
 // - Les pisteurs découvrent la carte : chaque case de vision découverte rapporte des relevés (recherche,
 //   améliorations). Ils vont aux cases que nos unités n'ont pas encore vues, loin des menaces.
 import type { Cmd } from "@supreme/shared";
-import { arkTurrets, move } from "@supreme/shared";
+import { BUILD_FULL, arkTurrets, move } from "@supreme/shared";
 import { TILE, dist2 } from "../util.ts";
 import { T } from "../intel.ts";
 import { commander } from "../commander.ts";
@@ -22,7 +23,7 @@ export function arkThink(ai: TranshAI, out: Cmd[]): void {
   // en danger : à l'abri (comme le commandant des Industriels)
   commander(ai, out);
   if (ai.tick < ai.cmdHoldUntil || !camp || ai.migrating()) return;
-  const [px, py] = camp.park;
+  const [px, py] = parkPoint(ai, camp.park);
   const far = dist2(ark.x, ark.y, px, py) > (5 * TILE) ** 2;
   if (far) {
     if (ark.nOrders === 0 && ai.tick - ai.cmdMoved > 100) {
@@ -41,6 +42,26 @@ export function arkThink(ai: TranshAI, out: Cmd[]): void {
       ai.arkTurretsOut = true;
     }
   }
+}
+
+/** Rayon de la zone électrique du groupe de l'Arche (`ark_dock`, `supply`), en cases. */
+const DOCK_REACH = 8;
+
+/**
+ * Stationnement de l'Arche. Sans générateur au campement, l'atelier et les modules s'arrêtent, et l'atelier ne peut
+ * plus fabriquer de chenillard générateur : l'Arche se range alors à côté du premier atelier, du côté de son
+ * stationnement habituel, pour que son groupe électrogène (500) le fasse tourner.
+ */
+function parkPoint(ai: TranshAI, park: [number, number]): [number, number] {
+  if (ai.buildingsOf("t_generator").length > 0) return park;
+  const shop = ai.buildingsOf("t_workshop").find((s) => s.build >= BUILD_FULL);
+  if (!shop) return park;
+  const cx = (shop.x + 1.5) * TILE;
+  const cy = (shop.y + 1.5) * TILE;
+  const d = Math.hypot(park[0] - cx, park[1] - cy);
+  const r = (DOCK_REACH - 2) * TILE;
+  if (d <= r) return park;
+  return [Math.round(cx + ((park[0] - cx) * r) / d), Math.round(cy + ((park[1] - cy) * r) / d)];
 }
 
 /** Éclaireurs : les premiers pisteurs, autant que la personnalité en veut (les autres se battent dans les pelotons). */
