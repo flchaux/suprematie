@@ -5,8 +5,10 @@ import { readFileSync } from "node:fs";
 import { Sim, Layer } from "@supreme/shared";
 import type { GameData } from "@supreme/shared";
 import {
-  CraterMemory, LOCOMOTION, MarkRing, isJump, SURFACES, SURFACE_STYLE, WearMap, WEAR_DECAY_S, footprint, locomotionOf, markFade, surfaceFromChain, trackWidth,
+  CraterMemory, LOCOMOTION, MarkRing, isJump, SURFACES, SURFACE_STYLE, WearMap, WEAR_DECAY_S, footprint, locomotionOf, markFade, trackWidth,
 } from "../src/render/marksData.ts";
+import { surfaceAt } from "../src/render/biomes.ts";
+import type { MapData } from "../src/render/terrain.ts";
 
 async function gameData(): Promise<GameData> {
   const sim = await Sim.load(readFileSync(new URL("../public/sim.wasm", import.meta.url)));
@@ -67,14 +69,16 @@ describe("traces : surfaces", () => {
     expect(st.eau.depth).toBe(0);
   });
 
-  it("déduit la surface de la chaîne d'altitude du sol", () => {
-    expect(surfaceFromChain(1, 0, false)).toBe("sable");
-    expect(surfaceFromChain(1.5, 0, false)).toBe("boue");
-    expect(surfaceFromChain(2, 0, false)).toBe("herbe");
-    expect(surfaceFromChain(3, 0, false)).toBe("terre");
-    expect(surfaceFromChain(4, 0, false)).toBe("neige");
-    expect(surfaceFromChain(2, 0.8, false)).toBe("roche");
-    expect(surfaceFromChain(2, 0, true)).toBe("eau");
+  it("prend la surface sous la trace dans les biomes (surfaceAt), chacune avec son style", () => {
+    // carte plate de 128 cases, un lac au milieu (eau 146, terre 150 comme le générateur)
+    const W = 128;
+    const heights = new Uint8Array(W * W).fill(150);
+    for (let z = 50; z < 78; z++) for (let x = 50; x < 78; x++) heights[z * W + x] = 142;
+    const map: MapData = { w: W, h: W, waterLevel: 146, heights, starts: [[20, 20]], spots: [] };
+    expect(surfaceAt(map, 64, 64)).toBe("eau");
+    // la rive est un sol meuble, pas de l'eau
+    expect(["sable", "gravier", "boue"]).toContain(surfaceAt(map, 48.5, 64));
+    for (let z = 0.5; z < W; z += 3) for (let x = 0.5; x < W; x += 3) expect(SURFACE_STYLE[surfaceAt(map, x, z)]).toBeDefined();
   });
 });
 

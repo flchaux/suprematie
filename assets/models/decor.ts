@@ -247,4 +247,83 @@ export const DECOR_MODELS: Record<string, Model> = {
       { shape: "sphere", radius: 0.3, pos: [-0.05, 0.5, -0.02], scale: [1.2, 0.3, 1.05], color: "snow" },
     ],
   },
+
+  // Décors propres aux biomes (render/biomes.ts) : forêt, désert, savane, terres volcaniques.
+
+  /** Feuillu (forêt) : tronc, deux branches et une couronne de cinq boules de feuillage. */
+  broadleaf: {
+    parts: [
+      { shape: "cylinder", sides: 6, radius: 0.1, radiusTop: 0.07, height: 0.95, pos: [0, 0.475, 0], color: "wood" },
+      stick(0, 0.75, 0, 0.4, 40, 60, 0.04, "wood"),
+      stick(0, 0.8, 0, 0.38, 42, -110, 0.04, "wood"),
+      { shape: "sphere", radius: 0.48, pos: [0, 1.38, 0], scale: [1.1, 0.9, 1.05], color: "leaf_dark" },
+      { shape: "sphere", radius: 0.36, pos: [0.36, 1.18, 0.12], rot: [10, 30, 0], color: "leaf" },
+      { shape: "sphere", radius: 0.34, pos: [-0.33, 1.22, -0.1], rot: [0, 50, 12], color: "leaf" },
+      { shape: "sphere", radius: 0.3, pos: [0.06, 1.2, -0.36], rot: [20, 0, 0], color: "leaf_dark" },
+      { shape: "sphere", radius: 0.32, pos: [0.02, 1.72, 0.05], rot: [0, 20, 10], color: "leaf" },
+    ],
+  },
+
+  /** Cactus (désert) : colonne côtelée, deux bras coudés, une fleur au sommet. */
+  cactus: {
+    parts: [
+      { shape: "cylinder", sides: 7, radius: 0.13, radiusTop: 0.12, height: 1.25, pos: [0, 0.625, 0], color: "leaf_dark" },
+      { shape: "sphere", radius: 0.12, pos: [0, 1.25, 0], scale: [1, 0.7, 1], color: "leaf_dark" },
+      { shape: "cylinder", sides: 6, radius: 0.075, height: 0.26, pos: [0.2, 0.55, 0], rot: [0, 0, 90], color: "leaf_dark" },
+      { shape: "cylinder", sides: 6, radius: 0.08, radiusTop: 0.07, height: 0.42, pos: [0.32, 0.74, 0], color: "leaf" },
+      { shape: "sphere", radius: 0.07, pos: [0.32, 0.95, 0], scale: [1, 0.7, 1], color: "leaf" },
+      { shape: "cylinder", sides: 6, radius: 0.07, height: 0.22, pos: [-0.18, 0.78, 0.02], rot: [0, 0, 90], color: "leaf_dark" },
+      { shape: "cylinder", sides: 6, radius: 0.07, radiusTop: 0.06, height: 0.3, pos: [-0.28, 0.92, 0.02], color: "leaf" },
+      { shape: "cylinder", sides: 5, radius: 0.06, height: 0.04, pos: [0, 1.33, 0], color: "flower" },
+      { shape: "sphere", radius: 0.12, pos: [0.15, 0.03, 0.1], scale: [1.2, 0.5, 1], color: "dry" },
+    ],
+  },
+
+  /** Rocher ocre (désert, savane) : bloc de grès strié de couches, éclats au pied. */
+  desert_rock: {
+    parts: [
+      { shape: "bevel", size: [0.9, 0.34, 0.7], pos: [0, 0.17, 0], rot: [0, 10, 0], color: "rust" },
+      { shape: "bevel", size: [0.72, 0.3, 0.58], pos: [0.04, 0.48, -0.02], rot: [0, 25, 3], color: "dry" },
+      { shape: "bevel", size: [0.56, 0.26, 0.46], pos: [-0.02, 0.76, 0.03], rot: [0, -8, -4], color: "rust" },
+      { shape: "bevel", size: [0.38, 0.14, 0.32], pos: [0.02, 0.96, 0], rot: [0, 40, 0], color: "dry" },
+      { shape: "sphere", radius: 0.16, pos: [0.55, 0.07, 0.25], rot: [0, 30, 20], scale: [1.2, 0.6, 1], color: "rust" },
+      { shape: "sphere", radius: 0.12, pos: [-0.5, 0.05, -0.2], rot: [20, 0, 0], scale: [1, 0.6, 1.2], color: "dry" },
+    ],
+  },
+
+  /** Acacia (savane) : tronc fourchu et couronne plate en parasol. */
+  acacia: {
+    parts: [
+      { shape: "cylinder", sides: 5, radius: 0.08, radiusTop: 0.06, height: 0.6, pos: [0, 0.3, 0], color: "wood" },
+      stick(0, 0.55, 0, 0.75, 28, 70, 0.05, "wood"),
+      stick(0, 0.55, 0, 0.7, 30, -100, 0.05, "wood"),
+      stick(0, 0.6, 0, 0.55, 22, 190, 0.04, "wood"),
+      { shape: "sphere", radius: 0.6, pos: [0.15, 1.28, 0], scale: [1.7, 0.28, 1.4], color: "leaf_dark" },
+      { shape: "sphere", radius: 0.45, pos: [-0.35, 1.22, 0.1], scale: [1.6, 0.26, 1.3], color: "leaf" },
+      { shape: "sphere", radius: 0.38, pos: [0.4, 1.38, -0.15], scale: [1.5, 0.24, 1.3], color: "leaf" },
+    ],
+  },
+
+  /** Orgues de basalte (terres volcaniques) : colonnes hexagonales noires de hauteurs inégales. */
+  basalt: {
+    parts: [
+      { shape: "cylinder", sides: 6, radius: 0.2, height: 0.95, pos: [0, 0.475, 0], color: "black" },
+      { shape: "cylinder", sides: 6, radius: 0.19, height: 0.7, pos: [0.33, 0.35, 0.08], rot: [0, 10, 0], color: "dark" },
+      { shape: "cylinder", sides: 6, radius: 0.18, height: 0.5, pos: [-0.3, 0.25, 0.14], rot: [0, 20, 0], color: "black" },
+      { shape: "cylinder", sides: 6, radius: 0.18, height: 0.82, pos: [0.08, 0.41, -0.32], rot: [0, 5, 0], color: "dark" },
+      { shape: "cylinder", sides: 6, radius: 0.17, height: 0.34, pos: [-0.2, 0.17, -0.3], rot: [0, 30, 0], color: "black" },
+      { shape: "cylinder", sides: 6, radius: 0.18, height: 0.26, pos: [0.5, 0.18, -0.35], rot: [18, 0, 70], color: "dark" },
+    ],
+  },
+
+  /** Fumerolle éteinte (terres volcaniques) : petit cône de scories creusé d'un cratère, croûte de soufre au bord. */
+  fumarole: {
+    parts: [
+      { shape: "lathe", sides: 8, profile: [[0.62, 0], [0.5, 0.14], [0.32, 0.36], [0.22, 0.44], [0.17, 0.4], [0.1, 0.24], [0, 0.22]], color: "dark" },
+      { shape: "torus", sides: 10, radius: 0.2, tube: 0.028, pos: [0, 0.43, 0], color: "dry" },
+      { shape: "sphere", radius: 0.14, pos: [0.52, 0.06, 0.2], rot: [10, 30, 0], scale: [1.2, 0.6, 1], color: "black" },
+      { shape: "sphere", radius: 0.1, pos: [-0.45, 0.05, -0.3], rot: [0, 10, 20], color: "black" },
+      { shape: "sphere", radius: 0.12, pos: [-0.3, 0.05, 0.45], scale: [1, 0.6, 1.3], color: "rock" },
+    ],
+  },
 };

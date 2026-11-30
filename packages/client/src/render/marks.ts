@@ -19,9 +19,10 @@ import {
 import { UNIT_WORDS, type GameData } from "@supreme/shared";
 import { groundHeight, HSCALE, type MapData } from "./terrain.ts";
 import { applyFog, fogFactor } from "./fog.ts";
+import { surfaceAt } from "./biomes.ts";
 import { setWearTexture, wearOn } from "./marksShader.ts";
 import {
-  CraterMemory, FOOT_CODE, LOCO_CODE, MarkRing, isJump, SURFACE_STYLE, WearMap, WEAR_CELL, footprint, locomotionOf, surfaceFromChain, trackWidth,
+  CraterMemory, FOOT_CODE, LOCO_CODE, MarkRing, isJump, SURFACE_STYLE, WearMap, WEAR_CELL, footprint, locomotionOf, trackWidth,
   type Surface,
 } from "./marksData.ts";
 import type { Entities } from "./entities.ts";
@@ -52,29 +53,6 @@ const K_WHEEL2 = 1;
 const K_WHEEL4 = 2;
 const K_CRAWL = 3;
 const K_FOOT = 4; // + FOOT_CODE
-
-// ---------------------------------------------------------------- surface sous un point
-
-let surfSrc: { arr: ArrayLike<number>; nx: number; nz: number; step: number; map: MapData } | null = null;
-/**
- * Source du classement de surface : l'attribut « ground » du maillage du sol (terrain.ts : chaîne d'altitude et poids
- * de la roche par sommet). Provisoire : à remplacer par `surfaceAt` des biomes.
- */
-export function setSurfaceSource(map: MapData, ground: ArrayLike<number>): void {
-  const step = map.w > 600 ? 2 : 1;
-  surfSrc = { arr: ground, nx: Math.floor(map.w / step) + 1, nz: Math.floor(map.h / step) + 1, step, map };
-}
-/** Surface visible au point (x, z) (cases). */
-export function surfaceOf(x: number, z: number): Surface {
-  const s = surfSrc;
-  if (!s) return "herbe";
-  const m = s.map;
-  if (m.waterLevel > 0 && groundHeight(m, x, z) < m.waterLevel * HSCALE - 0.02) return "eau";
-  const i = Math.max(0, Math.min(s.nx - 1, Math.round(x / s.step)));
-  const j = Math.max(0, Math.min(s.nz - 1, Math.round(z / s.step)));
-  const k = (j * s.nx + i) * 2;
-  return surfaceFromChain(s.arr[k] ?? 2, s.arr[k + 1] ?? 0, false);
-}
 
 // ---------------------------------------------------------------- réserves de décalques
 
@@ -394,7 +372,7 @@ export class Marks {
     if (!this.enabled) return false;
     r = Math.max(0.35, r);
     if (r < 0.45) return false;
-    const surf = surfaceOf(x, z);
+    const surf = surfaceAt(this.map, x, z);
     if (surf === "eau") return true;
     if (this.recent.covered(x, z, r, this.lastT, 20)) return true;
     this.recent.add(x, z, r, this.lastT);
@@ -521,7 +499,7 @@ export class Marks {
       const r = this.radius[kind];
       const ground = loco !== LOCO.glisseur && loco !== LOCO.navire;
       if (wearTick && moving && ground) {
-        const surf = surfaceOf(x, z);
+        const surf = surfaceAt(this.map, x, z);
         const wr = SURFACE_STYLE[surf].wear;
         if (wr > 0) this.wear.add(x, z, r, Math.round(wr * Math.min(3, 0.6 + r)));
       }
@@ -559,7 +537,7 @@ export class Marks {
         // pas de trace : un souffle de poussière sous la jupe ou les rotors
         tr.lx = x;
         tr.lz = z;
-        const surf = surfaceOf(x, z);
+        const surf = surfaceAt(this.map, x, z);
         const st = SURFACE_STYLE[surf];
         if (Math.random() < dt * 5 * st.dustRate * q * Math.min(1.5, speed / 2)) {
           const a = Math.random() * Math.PI * 2;
@@ -570,7 +548,7 @@ export class Marks {
       if (loco === LOCO.chenilles || loco === LOCO.roues || loco === LOCO.reptation) {
         const seg = r > 1.2 ? SEG * 1.6 : SEG;
         if (d < seg) continue;
-        const surf = surfaceOf(x, z);
+        const surf = surfaceAt(this.map, x, z);
         const wid = trackWidth(r, loco === LOCO.chenilles ? "chenilles" : loco === LOCO.roues ? "roues" : "reptation");
         const k = loco === LOCO.chenilles ? K_TRACK : loco === LOCO.reptation ? K_CRAWL : this.grooves[kind] === 4 ? K_WHEEL4 : K_WHEEL2;
         const pitch = loco === LOCO.chenilles ? Math.max(0.06, wid * 0.13) : Math.max(0.05, wid * 0.16);
@@ -606,7 +584,7 @@ export class Marks {
         tr.side = -tr.side;
         const px = tr.lx - nz * half * tr.side;
         const pz = tr.lz + nx * half * tr.side;
-        const surf = surfaceOf(px, pz);
+        const surf = surfaceAt(this.map, px, pz);
         const turn = 0.12 * tr.side;
         const fdx = nx * Math.cos(turn) - nz * Math.sin(turn);
         const fdz = nz * Math.cos(turn) + nx * Math.sin(turn);

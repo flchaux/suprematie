@@ -10,7 +10,6 @@ import { DEFAULT_GFX, type GfxSettings } from "./gfx.ts";
 import type { GameData, Frame } from "@supreme/shared";
 import { BClass } from "@supreme/shared";
 import { Terrain, groundHeight, type MapData } from "./terrain.ts";
-import { setSurfaceSource } from "./marks.ts";
 import { Entities, FLOOR_H } from "./entities.ts";
 import { Decorations } from "./decor.ts";
 import { buildingScale, buildModel, fallbackModel } from "../models/generator.ts";
@@ -249,8 +248,6 @@ export class GameScene {
     this.entities.effects.quality = this.gfx.effects;
     this.entities.setShieldFx(this.gfx.shieldFx !== false);
     this.entities.marks.setEnabled(this.gfx.marks !== false);
-    // surface sous les traces : chaîne d'altitude du sol (en attendant les biomes)
-    setSurfaceSource(map, this.terrain.ground.geometry.getAttribute("ground").array as Float32Array);
     this.scene.add(this.entities.group);
     this.cables?.dispose();
     this.cables = new Cables(map, data);

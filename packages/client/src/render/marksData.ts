@@ -2,6 +2,7 @@
 // chaque unité (chenilles, roues, pieds…), surfaces du sol et leur façon de garder une trace, estompage, foulée
 // des empreintes, réserve circulaire des décalques. Rien ici ne touche à la simulation : c'est de l'affichage.
 import { Layer } from "@supreme/shared";
+import type { Surface } from "./biomes.ts";
 
 /**
  * Moyen de déplacement, pour les traces : chenilles (deux bandes crantées), roues (sillons fins), pieds
@@ -97,9 +98,9 @@ export const FOOT_CODE: Record<Foot, number> = { botte: 0, semelle: 1, griffe: 2
 
 // ---------------------------------------------------------------- surfaces
 
-/** Surface visible du sol (mêmes noms que render/biomes.ts : `surfaceAt`). */
-export type Surface = "herbe" | "herbe_haute" | "terre" | "sable" | "neige" | "roche" | "boue" | "cendre" | "gravier" | "eau";
-export const SURFACES: readonly Surface[] = ["herbe", "herbe_haute", "terre", "sable", "neige", "roche", "boue", "cendre", "gravier", "eau"];
+/** Surface visible du sol : celle de `surfaceAt` (render/biomes.ts). */
+export type { Surface } from "./biomes.ts";
+export { SURFACES } from "./biomes.ts";
 
 /**
  * Comment une surface garde les traces : `tint` (couleur multipliée au fond de la trace : < 1 assombrit), `depth`
@@ -134,22 +135,6 @@ export const SURFACE_STYLE: Record<Surface, SurfaceStyle> = {
   // eau : pas de trace au sol (sillage)
   eau: { tint: [1, 1, 1], depth: 0, life: 8, dust: [1, 1, 1], dustRate: 0, wear: 0 },
 };
-
-/**
- * Surface d'après la chaîne d'altitude du sol (terrain.ts, attribut « ground » : 0 fond marin, 1 sable, 2 herbe,
- * 3 herbe sèche, 4 neige) et le poids de la roche (pente). `underwater` : le point est sous l'eau. Classement
- * provisoire, en attendant `surfaceAt` des biomes (render/biomes.ts).
- */
-export function surfaceFromChain(chain: number, rock: number, underwater: boolean): Surface {
-  if (underwater) return "eau";
-  if (rock > 0.45) return "roche";
-  if (chain < 1.35) return "sable";
-  // bande de passage entre la plage et l'herbe : sol détrempé
-  if (chain < 1.65) return "boue";
-  if (chain < 2.5) return "herbe";
-  if (chain < 3.5) return "terre";
-  return "neige";
-}
 
 // ---------------------------------------------------------------- estompage, foulée
 

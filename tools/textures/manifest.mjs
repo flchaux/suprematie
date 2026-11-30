@@ -59,7 +59,8 @@ export const GROUND_STYLE =
 
 /**
  * Textures du sol, dans l'ordre des couches du shader (render/ground.ts) : les cinq premières se
- * suivent par altitude (fond marin, sable, herbe, herbe sèche, neige), la roche vient des pentes.
+ * suivent par altitude (fond marin, sable, herbe, herbe sèche, neige), la roche vient des pentes ;
+ * les sept dernières sont les sols des biomes (render/biomes.ts).
  * `mean` : couleur moyenne visée (0..1, linéaire : la palette de l'ancien terrain), `contrast` : écart
  * type visé de la luminance (en sRGB).
  */
@@ -74,4 +75,12 @@ export const GROUND = [
   { key: "grass_lush", mean: [0.18, 0.33, 0.13], contrast: 0.05, desc: "lush dense taller meadow grass seen from above, deep saturated green with darker shadowed clumps, a few tiny white and yellow wildflower specks." },
   { key: "dirt", mean: [0.36, 0.28, 0.19], contrast: 0.05, desc: "bare brown forest-floor soil with small dry leaf litter, twigs, tiny roots and a few small pebbles, slightly damp." },
   { key: "gravel", mean: [0.47, 0.44, 0.38], contrast: 0.055, desc: "loose gravel and small rounded pebbles of mixed grey, beige and light brown tones packed over dusty ground." },
+  // sols propres aux biomes (render/biomes.ts : couche principale ou secondaire de chaque biome)
+  { key: "forest", mean: [0.22, 0.23, 0.13], contrast: 0.05, desc: "dense conifer forest floor: a carpet of brown pine needles and small cones, patches of dark green moss, a few small fern fronds and twigs, no tree trunks." },
+  { key: "dune", mean: [0.66, 0.5, 0.3], contrast: 0.045, desc: "desert dune sand with fine regular wind ripples running in one direction, warm ochre and orange tones, slightly darker ripple crests, no plants." },
+  { key: "savanna", mean: [0.5, 0.42, 0.22], contrast: 0.05, desc: "savanna ground: dense small tufts of dry golden-yellow grass over reddish-brown dusty laterite earth, a few small dry leaves." },
+  { key: "tundra", mean: [0.4, 0.43, 0.38], contrast: 0.05, desc: "arctic tundra: low grey-green moss and pale lichen, small flat stones, dwarf shrubs with tiny reddish leaves and a few small thin patches of old snow." },
+  { key: "mud", mean: [0.21, 0.21, 0.13], contrast: 0.05, desc: "peat bog: dark wet brown mud and peat with patches of green and reddish sphagnum moss, small dark water pools and a few blades of sedge." },
+  { key: "ash", mean: [0.3, 0.29, 0.28], contrast: 0.045, desc: "volcanic ash plain: fine powdery dark grey ash with small black cinder pebbles and pumice fragments, faint wind streaks." },
+  { key: "basalt", mean: [0.15, 0.145, 0.145], contrast: 0.05, desc: "cracked black basalt lava field: flat polygonal basalt slabs separated by narrow cracks filled with grey ash, a few small ropey lava folds." },
 ];

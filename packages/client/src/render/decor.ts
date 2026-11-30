@@ -1,7 +1,7 @@
 // Petites décorations du sol (herbes, buissons, arbres, rochers, débris, cristaux…) : petits modèles
 // low-poly (assets/models/decor.ts), un maillage instancié par sorte, chaque décoration tournée,
-// mise à l'échelle et teintée selon un hachage déterministe. Placement tiré de la carte (zones
-// d'altitude, pente, rives), jamais dans l'eau ni sur les gisements ; seuls les morceaux de carte vus
+// mise à l'échelle et teintée selon un hachage déterministe. Placement tiré de la carte (biome, zones
+// de la chaîne du sol, pente, rives), jamais dans l'eau ni sur les gisements ; seuls les morceaux de carte vus
 // sont envoyés à la carte graphique, moins denses quand la caméra s'éloigne. Masquées en vue
 // stratégique, sous le brouillard non exploré et sous les bâtiments (connus par les images de la simulation).
 import * as THREE from "three/webgpu";
@@ -10,7 +10,8 @@ import { attribute, positionGeometry, normalGeometry, uniform, vec3, float, sin,
 import type { Frame, GameData } from "@supreme/shared";
 import { BUILDING_WORDS } from "@supreme/shared";
 import { fogFactor, applyFog } from "./fog.ts";
-import { groundHeight, groundChain, rockWeight, type MapData } from "./terrain.ts";
+import { groundHeight, rockWeight, type MapData } from "./terrain.ts";
+import { biomeMap, BIOME_COUNT } from "./biomes.ts";
 import { buildModel } from "../models/generator.ts";
 import { DECOR_MODELS } from "../../../../assets/models/decor.ts";
 
@@ -35,6 +36,13 @@ export const DECOR_KINDS = {
   crystal: { size: [0.8, 1.2], sway: 0, small: false, sink: 0.05, shadow: true },
   snow_pine: { size: [1.6, 2.3], sway: 0.1, small: false, sink: 0.03, shadow: true },
   ice_rock: { size: [0.7, 1.1], sway: 0, small: false, sink: 0.08, shadow: true },
+  // décors propres aux biomes
+  broadleaf: { size: [1.6, 2.3], sway: 0.1, small: false, sink: 0.03, shadow: true },
+  cactus: { size: [0.9, 1.5], sway: 0, small: false, sink: 0.03, shadow: true },
+  desert_rock: { size: [0.9, 1.5], sway: 0, small: false, sink: 0.08, shadow: true },
+  acacia: { size: [1.7, 2.4], sway: 0.08, small: false, sink: 0.03, shadow: true },
+  basalt: { size: [0.8, 1.3], sway: 0, small: false, sink: 0.08, shadow: true },
+  fumarole: { size: [1.0, 1.5], sway: 0, small: false, sink: 0.1, shadow: true },
 } as const;
 export type DecorKind = keyof typeof DECOR_KINDS;
 const KINDS = DECOR_KINDS;
@@ -43,7 +51,7 @@ const KIND_KEYS = Object.keys(KINDS) as Kind[];
 const KIND_INDEX = Object.fromEntries(KIND_KEYS.map((k, i) => [k, i])) as Record<Kind, number>;
 
 /** Sortes qui sont des plantes : le terreau de la Souche les mange. */
-const PLANTS = KIND_KEYS.map((k) => !/rock|boulder|pillar|crystal|log|stump/.test(k));
+const PLANTS = KIND_KEYS.map((k) => !/rock|boulder|pillar|crystal|log|stump|basalt|fumarole/.test(k));
 
 /** Zones : densité (décorations par case) et poids des sortes. */
 interface Zone { density: number; kinds: [Kind, number][] }
@@ -53,7 +61,39 @@ const GRASS: Zone = { density: 0.19, kinds: [["grass_tuft", 6], ["bush", 3], ["f
 const DRY: Zone = { density: 0.13, kinds: [["dry_shrub", 4], ["dead_tree", 0.9], ["rocks", 2], ["boulder", 1], ["grass_tuft", 1.5], ["fallen_log", 0.4], ["ruined_pillar", 0.2], ["stump", 0.3]] };
 const SNOW: Zone = { density: 0.07, kinds: [["snow_pine", 2], ["ice_rock", 3], ["rocks", 0.4], ["crystal", 0.5]] };
 const ROCKY: Zone = { density: 0.08, kinds: [["boulder", 2], ["rocks", 3], ["crystal", 0.35], ["dead_tree", 0.3]] };
-const CHAIN_ZONES = [SAND, SAND, GRASS, DRY, SNOW];
+// forêt dense : sapins et feuillus serrés, sous-bois de fougères ; clairières d'herbe dense
+const FOREST: Zone = { density: 0.26, kinds: [["conifer", 5], ["broadleaf", 2.2], ["fern", 3], ["stump", 1], ["fallen_log", 0.8], ["bush", 1.5], ["grass_tuft", 1], ["rocks", 0.5], ["boulder", 0.3]] };
+const GLADE: Zone = { density: 0.18, kinds: [["grass_tuft", 4], ["fern", 2.5], ["bush", 2], ["broadleaf", 1.4], ["flowers", 1.2], ["conifer", 0.8], ["stump", 0.4]] };
+// désert : cactus et rochers ocre sur les dunes, cailloux sur le reg
+const DESERT: Zone = { density: 0.05, kinds: [["cactus", 2], ["desert_rock", 1.6], ["rocks", 1.2], ["dry_shrub", 1.5], ["boulder", 0.3], ["ruined_pillar", 0.2]] };
+const REG: Zone = { density: 0.06, kinds: [["rocks", 3], ["desert_rock", 2], ["boulder", 0.6], ["dry_shrub", 1], ["cactus", 0.6]] };
+// savane : hautes herbes sèches, acacias isolés
+const SAVANNA: Zone = { density: 0.11, kinds: [["dry_shrub", 4], ["grass_tuft", 1.5], ["acacia", 1.1], ["bush", 0.6], ["rocks", 1], ["desert_rock", 0.4], ["dead_tree", 0.2]] };
+// toundra : lichens, pierres, rares sapins ; rive de galets
+const TUNDRA: Zone = { density: 0.09, kinds: [["dry_shrub", 2], ["rocks", 2.5], ["ice_rock", 1], ["snow_pine", 1], ["boulder", 0.8], ["grass_tuft", 1]] };
+const TUNDRA_SHORE: Zone = { density: 0.06, kinds: [["rocks", 3], ["ice_rock", 1], ["boulder", 0.6], ["dry_shrub", 0.6]] };
+// marais : roseaux, arbres morts, herbes hautes
+const BOG: Zone = { density: 0.2, kinds: [["reeds", 4], ["dead_tree", 1.2], ["grass_tuft", 2], ["fern", 1.5], ["bush", 1], ["fallen_log", 0.5], ["stump", 0.5]] };
+const BOG_GRASS: Zone = { density: 0.17, kinds: [["grass_tuft", 3], ["fern", 2], ["reeds", 2], ["bush", 1.5], ["dead_tree", 0.5], ["broadleaf", 0.4]] };
+const BOG_SHORE: Zone = { density: 0.2, kinds: [["reeds", 6], ["grass_tuft", 1], ["dead_tree", 0.3]] };
+// terres volcaniques : blocs de basalte, fumerolles éteintes, arbres calcinés
+const ASH: Zone = { density: 0.07, kinds: [["basalt", 2], ["rocks", 2.5], ["boulder", 1], ["fumarole", 0.5], ["dead_tree", 0.8], ["dry_shrub", 0.4]] };
+const LAVA: Zone = { density: 0.07, kinds: [["basalt", 3], ["rocks", 2], ["fumarole", 0.7], ["boulder", 1], ["crystal", 0.1]] };
+const VOLCANIC_SHORE: Zone = { density: 0.06, kinds: [["rocks", 2], ["basalt", 1]] };
+/**
+ * Zones de chaque biome (ordre de BIOMES), pour chaque couche de la chaîne du sol (fond marin, rive,
+ * principale, secondaire, sommet), puis la zone des rives au bord de l'eau.
+ */
+const BIOME_ZONES: { chain: Zone[]; shore: Zone }[] = [
+  { chain: [SAND, SAND, GRASS, DRY, SNOW], shore: SHORE },
+  { chain: [SAND, SAND, FOREST, GLADE, SNOW], shore: SHORE },
+  { chain: [SAND, SAND, DESERT, REG, SNOW], shore: SAND },
+  { chain: [SAND, SAND, SAVANNA, DRY, SNOW], shore: SHORE },
+  { chain: [TUNDRA_SHORE, TUNDRA_SHORE, TUNDRA, SNOW, SNOW], shore: TUNDRA_SHORE },
+  { chain: [BOG_SHORE, BOG_SHORE, BOG, BOG_GRASS, SNOW], shore: BOG_SHORE },
+  { chain: [VOLCANIC_SHORE, VOLCANIC_SHORE, ASH, LAVA, SNOW], shore: VOLCANIC_SHORE },
+];
+if (BIOME_ZONES.length !== BIOME_COUNT) throw new Error("decor : une ligne de zones par biome");
 
 /** Valeurs par décoration : x, y, z, taille, angle, teinte, balancement, nuance chaude/froide, sorte. */
 const STRIDE = 9;
@@ -240,6 +280,7 @@ export class Decorations {
     }
     for (const [sx, sy] of m.starts) block(sx - 3, sy - 3, sx + 3, sy + 3);
     const hAt = (x: number, z: number) => heights[Math.min(h - 1, Math.max(0, z)) * w + Math.min(w - 1, Math.max(0, x))];
+    const bm = biomeMap(m);
     const lists: number[][] = Array.from({ length: this.cw * this.ch }, () => []);
     const F = STRIDE + 2; // + rang et case
     for (let z = 2; z < h - 2; z++) {
@@ -255,10 +296,13 @@ export class Decorations {
         const gx = (hAt(x + 2, z) - hAt(x - 2, z)) / 4;
         const gz = (hAt(x, z + 2) - hAt(x, z - 2)) / 4;
         const rock = rockWeight(Math.hypot(gx, gz) * 1.6);
+        // biome : le dominant, ou le second avec sa part (mélange tramé dans les transitions)
+        const pair = bm.pairAt(x + 0.5, z + 0.5);
+        const zones = BIOME_ZONES[hash(x, z, 14) < pair.t ? pair.b : pair.a];
         let zone: Zone;
         if (rock > 0.3 + hash(x, z, 2) * 0.4) zone = ROCKY;
-        else if (waterLevel > 0 && rel < 6 && Math.min(hAt(x - 3, z), hAt(x + 3, z), hAt(x, z - 3), hAt(x, z + 3)) <= waterLevel) zone = SHORE;
-        else zone = CHAIN_ZONES[Math.max(0, Math.min(4, Math.round(groundChain(hc, waterLevel) + (hash(x, z, 3) - 0.5) * 0.9)))];
+        else if (waterLevel > 0 && rel < 6 && Math.min(hAt(x - 3, z), hAt(x + 3, z), hAt(x, z - 3), hAt(x, z + 3)) <= waterLevel) zone = zones.shore;
+        else zone = zones.chain[Math.max(0, Math.min(4, Math.round(bm.chainAt(x + 0.5, z + 0.5, hc, pair) + (hash(x, z, 3) - 0.5) * 0.9)))];
         // grappes : la densité suit un bruit lent
         const cl = vnoise(x, z, 9, 4);
         const p = zone.density * (0.15 + 1.7 * cl * cl);

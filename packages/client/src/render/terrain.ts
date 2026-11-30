@@ -1,12 +1,13 @@
-// Terrain : maillage lissé tiré de la carte de hauteurs, textures du sol mélangées selon l'altitude et
-// la pente (ground.ts ; repli : couleurs continues et grain procédural), eau animée avec écume,
-// gisements, brouillard de guerre (voir fog.ts).
+// Terrain : maillage lissé tiré de la carte de hauteurs, textures du sol mélangées selon l'altitude, la
+// pente et le biome (ground.ts, biomes.ts ; repli : couleurs continues et grain procédural), eau animée
+// avec écume, gisements, brouillard de guerre (voir fog.ts).
 import { applyPower } from "./power.ts";
 import * as THREE from "three/webgpu";
 import { attribute, texture, positionWorld, vec2, float, mix, uniform, vec3, mx_noise_float, smoothstep, normalize, transformNormalToView, cameraPosition, dot, max, pow, sin } from "three/tsl";
 import { fogFactor, applyFog, setFogTexture } from "./fog.ts";
 import { applyTerreau } from "./terreau.ts";
-import { depositSample, groundColor, loadGroundTextures, setDepositTexture } from "./ground.ts";
+import { depositSample, groundColor, loadGroundTextures, setBiomeTextures, setDepositTexture } from "./ground.ts";
+import { biomeMap, groundChain, rockWeight } from "./biomes.ts";
 import { Deposits, depositMask } from "./deposits.ts";
 
 export const HSCALE = 0.08; // hauteur monde par unité de hauteur de la carte
@@ -55,85 +56,11 @@ export function surfaceHeight(m: MapData, x: number, z: number): number {
 /** couleur des gisements ; 250 : geyser (croûte minérale) */
 export const DEPOSIT_COLORS: Record<number, number> = { 1: 0x6f8ba8, 2: 0xd0763a, 3: 0xe4dcc0, 4: 0x241c2c, 5: 0x66e8ff, 250: 0xb9a98e };
 
-const C_SEABED = new THREE.Color(0.36, 0.35, 0.27);
-const C_SAND = new THREE.Color(0.7, 0.64, 0.46);
-const C_GRASS = new THREE.Color(0.26, 0.4, 0.19);
-const C_GRASS2 = new THREE.Color(0.33, 0.43, 0.22);
-const C_DRY = new THREE.Color(0.45, 0.42, 0.33);
-const C_SNOW = new THREE.Color(0.78, 0.79, 0.82);
-const C_ROCK = new THREE.Color(0.36, 0.34, 0.32);
-const C_DIRT = new THREE.Color(0.42, 0.38, 0.3);
+const C_ROCK = [0.36, 0.34, 0.32];
+const C_DIRT = [0.42, 0.38, 0.3];
 
-const sstep = (a: number, b: number, x: number) => {
-  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
-
-/**
- * Position dans la chaîne des textures du sol (0 fond marin, 1 sable, 2 herbe, 3 herbe sèche,
- * 4 neige) selon l'altitude : mêmes seuils que terrainColor.
- */
-export function groundChain(h: number, water: number, rel = h - water): number {
-  return Math.min(4, sstep(-3, 0, rel) + sstep(3, 9, rel) + sstep(175, 205, h) + sstep(212, 232, h));
-}
-/** Poids de la roche selon la pente. */
-export function rockWeight(slope: number): number {
-  return sstep(2.5, 8, slope) * 0.85;
-}
-
-/** Couleur continue selon l'altitude (relative à l'eau) et la pente : transitions douces. */
-function terrainColor(h: number, slope: number, water: number, out: THREE.Color, rel = h - water): void {
-  out.copy(C_SEABED);
-  out.lerp(C_SAND, sstep(-3, 0, rel));
-  out.lerp(C_GRASS, sstep(3, 9, rel));
-  out.lerp(C_GRASS2, sstep(125, 160, h));
-  out.lerp(C_DRY, sstep(175, 205, h));
-  out.lerp(C_SNOW, sstep(212, 232, h));
-  out.lerp(rel < 2 ? C_DIRT : C_ROCK, sstep(2.5, 8, slope) * 0.85);
-}
-
-/** Distance (en cases, plafonnée à 8) de chaque case de terre à l'eau la plus proche. */
-function shoreDistance(map: MapData): Uint8Array {
-  const { w, h, heights, waterLevel } = map;
-  const d = new Uint8Array(w * h).fill(255);
-  if (waterLevel <= 0) return d;
-  const q: number[] = [];
-  for (let i = 0; i < w * h; i++) {
-    if (heights[i] < waterLevel) {
-      d[i] = 0;
-      q.push(i);
-    }
-  }
-  for (let k = 0; k < q.length; k++) {
-    const i = q[k];
-    if (d[i] >= 8) continue;
-    const x = i % w;
-    for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
-      if (j >= 0 && j < w * h && d[j] === 255) {
-        d[j] = d[i] + 1;
-        q.push(j);
-      }
-    }
-  }
-  return d;
-}
-
-/** Bruit de valeurs lissé, de 0 à 1 (purement visuel). */
-function valueNoise(x: number, z: number): number {
-  const xi = Math.floor(x);
-  const zi = Math.floor(z);
-  const fx = x - xi;
-  const fz = z - zi;
-  const r = (a: number, b: number) => {
-    const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
-    return s - Math.floor(s);
-  };
-  const sx = fx * fx * (3 - 2 * fx);
-  const sz = fz * fz * (3 - 2 * fz);
-  const top = r(xi, zi) + (r(xi + 1, zi) - r(xi, zi)) * sx;
-  const bot = r(xi, zi + 1) + (r(xi + 1, zi + 1) - r(xi, zi + 1)) * sx;
-  return top + (bot - top) * sz;
-}
+/** Position dans la chaîne des couches du sol et poids de la roche : voir biomes.ts. */
+export { groundChain, rockWeight };
 
 /** Lissage temporel du brouillard : vitesse d'apparition / de disparition (niveaux par seconde). */
 const FOG_REVEAL = 900;
@@ -153,6 +80,8 @@ export class Terrain {
   deposits!: Deposits;
   /** carte des taches de minerai (voir depositMask) */
   depositTex!: THREE.DataTexture;
+  /** poids des biomes (voir BiomeMap.weights et setBiomeTextures) */
+  biomeTex: THREE.DataTexture[] = [];
   private texturedMat: THREE.Material | null = null;
   private plainMat!: THREE.Material;
   private wantDetail = true;
@@ -165,14 +94,13 @@ export class Terrain {
     const pos = new Float32Array(nx * nz * 3);
     const col = new Float32Array(nx * nz * 3);
     const gnd = new Float32Array(nx * nz * 2);
-    const c = new THREE.Color();
     const hAt = (x: number, z: number) => heights[Math.min(h - 1, Math.max(0, z)) * w + Math.min(w - 1, Math.max(0, x))];
     // hauteur d'un sommet : moyenne des 4 cases qui le touchent
     const hv = (x: number, z: number) => (hAt(x - 1, z - 1) + hAt(x, z - 1) + hAt(x - 1, z) + hAt(x, z)) / 4;
     // La carte est plate : le sol ne se colore plus selon l'altitude mais selon la distance à l'eau
-    // (sable le long des côtes) et un bruit à grande échelle (zones d'herbe sèche).
-    const shore = shoreDistance(map);
-    const patches = (x: number, z: number) => valueNoise(x / 70, z / 70) * 0.65 + valueNoise(x / 23 + 17, z / 23 + 5) * 0.35;
+    // (rive le long des côtes), un bruit à grande échelle (taches de la couche secondaire) et le biome.
+    const bm = biomeMap(map);
+    const bc: [number, number, number] = [0, 0, 0];
     for (let j = 0; j < nz; j++) {
       for (let i = 0; i < nx; i++) {
         const x = i * step;
@@ -186,15 +114,15 @@ export class Terrain {
         const gx = (hv(x + 2, z) - hv(x - 2, z)) / 4;
         const gz = (hv(x, z + 2) - hv(x, z - 2)) / 4;
         const slope = Math.hypot(gx, gz) * 1.6;
-        // altitude « de couleur » : 150 ± bruit (herbe, herbe sèche) ; écart à l'eau : distance à la côte
-        const hcol = hc < map.waterLevel ? hc : 135 + patches(x, z) * 60;
-        const rel = hc < map.waterLevel ? hc - map.waterLevel : Math.min(12, shore[Math.min(h - 1, z) * w + Math.min(w - 1, x)] * 2.2);
-        terrainColor(hcol, slope, map.waterLevel, c, rel);
-        gnd[k * 2] = groundChain(hcol, map.waterLevel, rel);
-        gnd[k * 2 + 1] = rockWeight(slope);
-        col[k * 3] = c.r;
-        col[k * 3 + 1] = c.g;
-        col[k * 3 + 2] = c.b;
+        const pair = bm.pairAt(x, z);
+        const chain = bm.chainAt(x, z, hc, pair);
+        const rock = rockWeight(slope);
+        gnd[k * 2] = chain;
+        gnd[k * 2 + 1] = rock;
+        // couleur sans textures : couches des deux biomes, puis la roche (la terre au bord de l'eau)
+        bm.colorAt(chain, pair, bc);
+        const rc = chain < 1.6 ? C_DIRT : C_ROCK;
+        for (let q = 0; q < 3; q++) col[k * 3 + q] = bc[q] + (rc[q] - bc[q]) * rock;
       }
     }
     const idx = new Uint32Array((nx - 1) * (nz - 1) * 6);
@@ -246,6 +174,17 @@ export class Terrain {
     // gisements : tache de minerai aux bords irréguliers (carte des taches, voir deposits.ts)
     this.depositTex = depositMask(map);
     setDepositTexture(this.depositTex);
+    // biomes : poids par texel en deux textures (biomes 0 à 3, 4 à 6), lues en bilinéaire
+    this.biomeTex = [0, 1].map((half) => {
+      const data = new Uint8Array(bm.tw * bm.th * 4);
+      for (let i = 0; i < bm.tw * bm.th; i++) for (let q = 0; q < 4; q++) data[i * 4 + q] = bm.weights[i * 8 + half * 4 + q];
+      const tex = new THREE.DataTexture(data, bm.tw, bm.th, THREE.RGBAFormat, THREE.UnsignedByteType);
+      tex.magFilter = THREE.LinearFilter;
+      tex.minFilter = THREE.LinearFilter;
+      tex.needsUpdate = true;
+      return tex;
+    });
+    setBiomeTextures(this.biomeTex[0], this.biomeTex[1], bm.tw * bm.cells, bm.th * bm.cells);
     const dep = depositSample();
     const stain = dep.rgb.mul(float(0.75).add(mid.mul(0.2)).add(fine.mul(0.12)));
     const ground = mix(base.mul(tint).mul(grain), stain, smoothstep(0.12, 0.7, dep.a.add(fine.mul(0.08))).mul(0.85));

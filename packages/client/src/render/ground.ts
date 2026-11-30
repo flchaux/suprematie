@@ -1,30 +1,35 @@
-// Textures du sol : six matières répétables en couleur (voir tools/textures/, GROUND), réunies dans
+// Textures du sol : seize matières répétables en couleur (voir tools/textures/, GROUND), réunies dans
 // un atlas à marges raccordées, mélangées dans le shader du terrain selon des poids continus :
-// une « chaîne » d'altitude (fond marin → sable → herbe → herbe sèche → neige) dont seules deux
-// couches voisines sont lues en chaque point, la roche sur les pentes (projection triplanaire), un
-// bruit à grande échelle pour les taches de végétation et une seconde lecture à grande échelle pour
-// casser la répétition. Trois variantes (herbe dense, terre nue, gravier) se posent par taches, selon des
-// bruits indépendants, sur les zones de la chaîne qui leur conviennent. Lectures inconditionnelles avec dérivées explicites (`.grad`) : valable en
-// WebGPU comme en WebGL2, sans couture de niveau de détail au raccord des cases.
+// une « chaîne » d'altitude (fond marin → rive → couche principale → couche secondaire → neige) dont
+// les couches dépendent du biome (biomes.ts), la roche sur les pentes (projection triplanaire), un
+// bruit fin pour le bord des taches et une seconde lecture à grande échelle pour casser la répétition.
+// En un point, au plus deux biomes se mêlent (les deux plus forts, le troisième retranché) et seules
+// les deux couches les plus présentes de leurs chaînes sont lues. Trois variantes se posent par taches,
+// selon des bruits indépendants : la couche d'accent du biome dominant, la terre nue et le gravier.
+// Lectures inconditionnelles avec dérivées explicites (`.grad`) : valable en WebGPU comme en WebGL2,
+// sans couture de niveau de détail au raccord des cases ni là où la couche lue change.
 import * as THREE from "three/webgpu";
 import {
   texture, vec2, vec3, float, fract, floor, mod, dFdx, dFdy, abs, pow, positionWorld, normalWorld, attribute,
-  mx_noise_float, smoothstep, mix, clamp, dot, min, max, uniform, uniformArray,
+  mx_noise_float, smoothstep, mix, clamp, dot, min, max, uniform, uniformArray, select,
 } from "three/tsl";
 import { fogMapSize } from "./fog.ts";
 import { applyWear } from "./marksShader.ts";
+import { BIOME_COUNT, BIOME_DEFS, GROUND_KEYS, LAYER } from "./biomes.ts";
 
 type N = ReturnType<typeof float>;
 type V2 = ReturnType<typeof vec2>;
+/** Nœud calculé quelconque : les types de TSL ne suivent pas les nœuds choisis par `select` ou lus dans un tableau. */
+type Nd = any;
 
-/** Ordre des couches : identique à GROUND dans tools/textures/manifest.mjs. */
-export const GROUND_KEYS = ["seabed", "sand", "grass", "dry", "snow", "rock", "grass_lush", "dirt", "gravel"] as const;
-const ROCK = 5;
-const LUSH = 6;
-const DIRT = 7;
-const GRAVEL = 8;
+/** Ordre des couches : identique à GROUND dans tools/textures/manifest.mjs (défini dans biomes.ts). */
+export { GROUND_KEYS };
+const ROCK = LAYER.rock;
+const LUSH = LAYER.grass_lush;
+const DIRT = LAYER.dirt;
+const GRAVEL = LAYER.gravel;
 /** Luminance moyenne de chaque couche (sRGB décodé), pour le mélange selon le relief des textures. */
-const LUM = [0.35, 0.62, 0.34, 0.41, 0.81, 0.35, 0.26, 0.29, 0.44];
+const LUM = [0.35, 0.62, 0.34, 0.41, 0.81, 0.35, 0.26, 0.29, 0.44, 0.215, 0.52, 0.42, 0.42, 0.2, 0.29, 0.15];
 /** Taille d'une répétition de texture, en cases. */
 const TILE_CELLS = 7.5;
 const ROCK_CELLS = 6;
@@ -34,8 +39,8 @@ const files = import.meta.glob("../assets/ground/*.webp", { eager: true, query: 
 const TILE = 512;
 const PAD = 32;
 const CELL = TILE + 2 * PAD;
-const COLS = 3;
-const ROWS = 3;
+const COLS = 4;
+const ROWS = 4;
 
 const placeholder = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1);
 placeholder.needsUpdate = true;
@@ -51,6 +56,24 @@ const depositNode = texture(noDeposit);
 export function setDepositTexture(tex: THREE.Texture): void {
   depositNode.value = tex;
 }
+
+const noBiome0 = new THREE.DataTexture(new Uint8Array([255, 0, 0, 0]), 1, 1);
+noBiome0.needsUpdate = true;
+const noBiome1 = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1);
+noBiome1.needsUpdate = true;
+/** Poids des biomes 0 à 3 et 4 à 6 (voir BiomeMap.weights) ; sans carte : prairie partout. */
+const biomeNode0 = texture(noBiome0);
+const biomeNode1 = texture(noBiome1);
+/** Taille couverte par les textures des biomes, en cases. */
+const biomeSize = uniform(new THREE.Vector2(1, 1));
+export function setBiomeTextures(t0: THREE.Texture, t1: THREE.Texture, w: number, h: number): void {
+  biomeNode0.value = t0;
+  biomeNode1.value = t1;
+  biomeSize.value.set(w, h);
+}
+/** Par biome : couches de la chaîne (5), puis accent, force de l'accent, de la terre, du gravier, teinte (3). */
+const BIOME_STRIDE = 12;
+const biomeTable = uniformArray(BIOME_DEFS.flatMap((d) => [...d.chain, d.accent, d.accentK, d.dirtK, d.gravelK, ...d.tint]), "float");
 
 /**
  * Tache de minerai au point courant : rgb = teinte (linéaire), a = poids (0 hors de la tache, 1 au
@@ -121,7 +144,46 @@ function sampleLayer(layer: N, t: V2) {
   return atlasNode.sample(uv).grad(dFdx(t).mul(innerUV), dFdy(t).mul(innerUV)).rgb;
 }
 
+/**
+ * Lecture de la couche `layer` à la coordonnée continue `uv` (en répétitions), tournée d'un quart de
+ * tour pour une couche impaire et décalée selon la couche : chaque couche garde son motif, quelle que
+ * soit la place où le shader la lit. Dérivées tirées de `uv` (continue même là où la couche change).
+ */
+function sampleOwn(layer: Nd, uv: Nd) {
+  const odd = mod(layer, 2);
+  const turn = (v: Nd): Nd => mix(v, vec2(v.y.negate(), v.x), odd);
+  const t = turn(uv).add(layer.mul(0.37));
+  const cell = vec2(mod(layer, float(COLS)), floor(layer.div(COLS)));
+  const at = cell.mul(cellUV).add(padUV).add(fract(t).mul(innerUV));
+  return atlasNode.sample(at).grad(turn(dFdx(uv)).mul(innerUV), turn(dFdy(uv)).mul(innerUV)).rgb;
+}
+
 const lum = (c: ReturnType<typeof vec3>) => dot(c, vec3(0.3, 0.55, 0.15));
+
+/** Les deux plus grandes valeurs de `ws` (et leurs étiquettes `ids`) et la troisième. */
+function top2(ws: Nd[], ids: Nd[]) {
+  let m1: Nd = float(-1);
+  let m2: Nd = float(-1);
+  let m3: Nd = float(-1);
+  let i1: Nd = ids[0];
+  let i2: Nd = ids[0];
+  ws.forEach((v, k) => {
+    const g1 = v.greaterThan(m1);
+    const g2 = v.greaterThan(m2);
+    const g3 = v.greaterThan(m3);
+    const n3 = select(g2, m2, select(g3, v, m3));
+    const n2 = select(g1, m1, select(g2, v, m2));
+    const j2 = select(g1, i1, select(g2, ids[k], i2));
+    const n1 = select(g1, v, m1);
+    const j1 = select(g1, ids[k], i1);
+    m1 = n1;
+    m2 = n2;
+    m3 = n3;
+    i1 = j1;
+    i2 = j2;
+  });
+  return { m1, m2, m3, i1, i2 };
+}
 
 /**
  * Matières du terreau de la Souche (render/terreau.ts) au point `p2` (en cases) : deux lectures de la
@@ -158,35 +220,80 @@ export function rockDetail(cells: number): N {
 
 /**
  * Couleur du sol (linéaire) au point courant. Attribut des sommets « ground » : x = position dans
- * la chaîne d'altitude (0 fond marin … 4 neige), y = poids de la roche (pente).
+ * la chaîne d'altitude (0 fond marin … 4 neige, taches de la couche secondaire comprises, voir
+ * BiomeMap.chainAt), y = poids de la roche (pente). Biomes : textures de setBiomeTextures.
  */
 export function groundColor(): ReturnType<typeof vec3> {
   const g = attribute("ground", "vec2");
   const p2 = vec2(positionWorld.x, positionWorld.z);
   const macro = mx_noise_float(p2.mul(0.045)); // -1..1, grandes taches
   const mid = mx_noise_float(p2.mul(0.21));
-  // taches : la chaîne est décalée par le bruit entre l'herbe et l'herbe sèche (jamais vers le sable)
+  // biomes : poids lus avec un décalage bruité (bord irrégulier, jamais aligné sur les cases) ; les deux
+  // plus forts, le troisième retranché aux deux (aucun saut quand le troisième remplace le deuxième)
+  const bp = p2.add(vec2(mid, macro).mul(2.5)).div(biomeSize);
+  const b0 = biomeNode0.sample(bp);
+  const b1 = biomeNode1.sample(bp);
+  const bw: Nd[] = [b0.x, b0.y, b0.z, b0.w, b1.x, b1.y, b1.z].slice(0, BIOME_COUNT);
+  const tb = top2(bw, bw.map((_, k) => float(k)));
+  const ba: Nd = tb.i1;
+  const bb: Nd = tb.i2;
+  const wa: Nd = max(tb.m1.sub(tb.m3), 0);
+  const wb: Nd = max(tb.m2.sub(tb.m3), 0);
+  const t: Nd = wb.div(max(wa.add(wb), 1e-4));
+  const param = (b: Nd, k: Nd): Nd => biomeTable.element(b.mul(BIOME_STRIDE).add(k).toInt());
+  const mixParam = (k: number): Nd => mix(param(ba, k), param(bb, k), t);
+  // chaîne : un bruit fin décale le bord des taches de la couche secondaire (jamais vers la rive)
   const zone = smoothstep(1.6, 2.0, g.x).mul(float(1).sub(smoothstep(3.1, 3.7, g.x)));
-  const shifted = g.x.add(macro.mul(0.55).add(mid.mul(0.25)).mul(zone)).add(mid.mul(0.1));
+  const shifted = g.x.add(mid.mul(0.25).mul(zone)).add(mid.mul(0.1));
   const tn = clamp(max(shifted, min(g.x, 2)), 0, 4);
-  const la = floor(min(tn, 3.999));
-  const lb = min(la.add(1), 4);
-  const f = tn.sub(la);
+  const la: Nd = floor(min(tn, 3.999));
+  const lb: Nd = min(la.add(1), 4);
+  const f: Nd = tn.sub(la);
+  // couches candidates : deux couches voisines de la chaîne pour chacun des deux biomes, les couches
+  // identiques réunies ; seules les deux plus présentes sont lues (comme candidates() dans biomes.ts)
+  const l1 = param(ba, la);
+  const l2 = param(ba, lb);
+  const l3 = param(bb, la);
+  const l4 = param(bb, lb);
+  const ft: Nd = float(1).sub(t);
+  const ff: Nd = float(1).sub(f);
+  const eq = (x: Nd, y: Nd): Nd => select(x.equal(y), float(1), float(0));
+  const e12 = eq(l2, l1);
+  const e13 = eq(l3, l1);
+  const e14 = eq(l4, l1);
+  const e23 = eq(l3, l2).mul(float(1).sub(e13));
+  const e24 = eq(l4, l2).mul(float(1).sub(e14));
+  const e34 = eq(l4, l3).mul(float(1).sub(e14)).mul(float(1).sub(e24));
+  const c1: Nd = ft.mul(ff);
+  const c2: Nd = ft.mul(f);
+  const c3: Nd = t.mul(ff);
+  const c4: Nd = t.mul(f);
+  const q1 = c1.add(c2.mul(e12)).add(c3.mul(e13)).add(c4.mul(e14));
+  const q2 = c2.mul(float(1).sub(e12)).add(c3.mul(e23)).add(c4.mul(e24));
+  const q3 = c3.mul(float(1).sub(e13)).mul(float(1).sub(e23)).add(c4.mul(e34));
+  const q4 = c4.mul(float(1).sub(e14)).mul(float(1).sub(e24)).mul(float(1).sub(e34));
+  const tc = top2([q1, q2, q3, q4], [l1, l2, l3, l4]);
+  const ka: Nd = max(tc.m1.sub(tc.m3), 0);
+  const kb: Nd = max(tc.m2.sub(tc.m3), 0);
+  // lues dans l'ordre des couches (pas des poids) : rien ne change de place quand les poids se croisent
+  const lo: Nd = min(tc.i1, tc.i2);
+  const hi: Nd = max(tc.i1, tc.i2);
+  const fh: Nd = select(tc.i2.greaterThan(tc.i1), kb, ka).div(max(ka.add(kb), 1e-5));
   // coordonnées : légère déformation par le bruit (casse l'alignement des répétitions)
   const warp = vec2(mid, macro).mul(0.06);
   const uv = p2.div(TILE_CELLS).add(warp);
-  // couche B tournée d'un quart de tour : deux couches voisines ne répètent pas le même motif
   const uvB = vec2(uv.y.negate(), uv.x).add(0.37);
-  const ca = sampleLayer(la, uv);
-  const cb = sampleLayer(lb, uvB);
+  const ca: Nd = sampleOwn(lo, uv);
+  const cb: Nd = sampleOwn(hi, uv);
   const lumArr = uniformArray(LUM, "float");
-  const da = clamp(lum(ca).sub(lumArr.element(la.toInt())), -0.1, 0.1);
-  const db = clamp(lum(cb).sub(lumArr.element(lb.toInt())), -0.1, 0.1);
-  // mélange selon le relief des textures : 0 en f = 0, 1 en f = 1 (continu quand la couche change)
-  const bw = smoothstep(0, 1, clamp(f.sub(0.5).mul(2.2).add(db.sub(da).mul(3)).add(0.5), 0, 1));
-  let col = mix(ca, cb, bw);
-  // variantes par taches : herbe dense dans les prairies, terre nue dans l'herbe et la steppe, gravier
-  // sur le sable et la steppe ; chacune avec son bruit et sa propre orientation de texture
+  const da = clamp(lum(ca).sub(lumArr.element(lo.toInt())), -0.1, 0.1);
+  const db = clamp(lum(cb).sub(lumArr.element(hi.toInt())), -0.1, 0.1);
+  // mélange selon le relief des textures : 0 en fh = 0, 1 en fh = 1 (continu quand la couche change)
+  const bwt = smoothstep(0, 1, clamp(fh.sub(0.5).mul(2.2).add(db.sub(da).mul(3)).add(0.5), 0, 1));
+  let col: Nd = mix(ca, cb, bwt);
+  // variantes par taches : accent du biome dominant (herbe dense dans la prairie) sur la couche principale,
+  // terre nue sur la principale et la secondaire, gravier sur la rive et la secondaire ; chacune avec son
+  // bruit et sa propre orientation de texture
   const grassZ = smoothstep(1.5, 2.0, tn).mul(float(1).sub(smoothstep(2.5, 3.0, tn)));
   const dryZ = smoothstep(2.4, 2.9, tn).mul(float(1).sub(smoothstep(3.4, 3.8, tn)));
   const sandZ = smoothstep(0.6, 1.0, tn).mul(float(1).sub(smoothstep(1.4, 1.8, tn)));
@@ -195,15 +302,19 @@ export function groundColor(): ReturnType<typeof vec3> {
   const n3 = mx_noise_float(p2.mul(0.07).add(vec2(43.1, 12.9)));
   const uvC = vec2(uv.x.add(uv.y), uv.y.sub(uv.x)).mul(0.7071).add(0.61);
   /** pose `layer` sur `base` avec le poids `w`, selon le relief de la texture (bords irréguliers) */
-  const patch = (base: ReturnType<typeof vec3>, layer: ReturnType<typeof vec3>, lumRef: number, w: N) => {
+  const patch = (base: Nd, layer: Nd, lumRef: Nd, w: Nd): Nd => {
     const d = clamp(lum(layer).sub(lumRef), -0.1, 0.1);
     return mix(base, layer, smoothstep(0, 1, clamp(w.sub(0.5).mul(2.2).add(d.mul(3)).add(0.5), 0, 1)));
   };
   const dirt = sampleLayer(float(DIRT), uvB.add(0.23));
   const gravel = sampleLayer(float(GRAVEL), uvC.add(0.4));
-  col = patch(col, sampleLayer(float(LUSH), uvC), LUM[LUSH], smoothstep(0.05, 0.4, n1).mul(grassZ));
-  col = patch(col, dirt, LUM[DIRT], smoothstep(0.3, 0.55, n2).mul(grassZ.mul(0.8).add(dryZ)));
-  col = patch(col, gravel, LUM[GRAVEL], smoothstep(0.25, 0.55, n3).mul(sandZ.add(dryZ.mul(0.7))));
+  // accent : seulement là où un biome domine (s'efface quand les deux biomes s'équilibrent : pas de saut)
+  const accent: Nd = param(ba, 5);
+  const dom = smoothstep(0, 0.6, float(1).sub(t.mul(2)));
+  col = patch(col, sampleLayer(accent, uvC), lumArr.element(accent.toInt()), smoothstep(0.05, 0.4, n1).mul(grassZ).mul(param(ba, 6)).mul(dom));
+  col = patch(col, dirt, LUM[DIRT], smoothstep(0.3, 0.55, n2).mul(grassZ.mul(0.8).add(dryZ)).mul(mixParam(7)));
+  col = patch(col, gravel, LUM[GRAVEL], smoothstep(0.25, 0.55, n3).mul(sandZ.add(dryZ.mul(0.7))).mul(mixParam(8)));
+  col = col.mul(vec3(mixParam(9), mixParam(10), mixParam(11)));
   // roche : projection triplanaire (le dessus et les deux côtés), mêlée selon la pente
   const n = abs(normalWorld);
   const w4 = pow(n, vec3(4, 4, 4));
