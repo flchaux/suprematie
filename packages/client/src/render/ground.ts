@@ -245,7 +245,8 @@ export function groundColor(): ReturnType<typeof vec3> {
   // chaîne : un bruit fin décale le bord des taches de la couche secondaire (jamais vers la rive)
   const zone = smoothstep(1.6, 2.0, g.x).mul(float(1).sub(smoothstep(3.1, 3.7, g.x)));
   const shifted = g.x.add(mid.mul(0.25).mul(zone)).add(mid.mul(0.1));
-  const tn = clamp(max(shifted, min(g.x, 2)), 0, 4);
+  // jamais au-delà de la couche secondaire sans altitude : la neige ne vient que des sommets (ou du biome)
+  const tn = clamp(max(shifted, min(g.x, 2)), 0, max(g.x, 3));
   const la: Nd = floor(min(tn, 3.999));
   const lb: Nd = min(la.add(1), 4);
   const f: Nd = tn.sub(la);

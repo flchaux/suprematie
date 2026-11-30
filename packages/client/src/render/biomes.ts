@@ -408,7 +408,8 @@ export class BiomeMap {
     const bias = BIOME_DEFS[p.a].bias * (1 - p.t) + BIOME_DEFS[p.b].bias * p.t;
     // taches de la couche secondaire (environ 22 cases) : le shader n'y ajoute qu'un bruit fin
     const macro = vnoise(x, z, 22, this.key ^ 0x71) * 2 - 1;
-    return Math.max(1, Math.min(4, c + (bias + macro * 0.55) * sstep(1.6, 2.0, c) * (1 - sstep(3.1, 3.7, c))));
+    // la couche du sommet (neige) ne vient que de l'altitude : les taches s'arrêtent à la couche secondaire
+    return Math.max(1, Math.min(Math.max(3, c), c + (bias + macro * 0.55) * sstep(1.6, 2.0, c) * (1 - sstep(3.1, 3.7, c))));
   }
 
   /** Couche de l'atlas la plus présente au point (chaîne `chain`, biomes `p`), comme le shader. */
