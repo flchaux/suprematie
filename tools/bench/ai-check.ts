@@ -34,7 +34,8 @@
 //   migration       le campement entier a migré (gisement de fer de l'ancrage épuisé)
 //   survie          toujours en vie à l'échéance, même si la partie a fini avant (défaite de son équipe)
 // et, à chaque tranche de 3 minutes après la 3e, la production totale de l'IA doit augmenter
-// (économie bloquée sinon). Sortie 1 si un jalon manque. Une IA partie sur une île (aucun adversaire
+// (économie bloquée sinon ; sauf pour des Transhumants qui n'ont plus aucun générateur, ni posé ni replié : économie
+// détruite par l'adversaire, pas un blocage du bot). Sortie 1 si un jalon manque. Une IA partie sur une île (aucun adversaire
 // joignable à pied) n'est pas tenue aux jalons d'attaque et de pertes, et c'est affiché.
 import { readFileSync } from "node:fs";
 import { Sim, pack, parseBotDump, hasTech, ORDER_DELAY, BUILD_FULL } from "../../packages/shared/src/index.ts";
@@ -114,6 +115,8 @@ interface Track {
   extra?: string;
   at: Record<string, number>;
   produced: number[];
+  /** Transhumants : relevé par relevé, plus aucun générateur (posé ou replié) */
+  ruined: boolean[];
   stalls: number[];
   /** minute de l'élimination */
   dead?: number;
@@ -151,7 +154,7 @@ async function play(seed: number, races: number[], teams: boolean): Promise<Trac
     const personality = PERSONALITIES[(i + seed) % PERSONALITIES.length];
     return { personality, bot: createBot({ slot: i, personality, aix: 100, level, sim, data, map, race: races[i] }) as SkirmishAI };
   });
-  const tracks: Track[] = bots.map((b, i) => ({ personality: b.personality, souche: souche.includes(i), race: races[i], at: {}, produced: [], stalls: [] }));
+  const tracks: Track[] = bots.map((b, i) => ({ personality: b.personality, souche: souche.includes(i), race: races[i], at: {}, produced: [], ruined: [], stalls: [] }));
   const transhTechs = data.techs.map((t, i) => (t.race === 2 ? i : -1)).filter((i) => i >= 0);
   const transhModules = new Set(data.buildings.map((b, i) => (b.race === 2 && b.key !== "t_pole" && b.key !== "ark_dock" ? i : -1)).filter((i) => i >= 0));
   const cartKind = data.units.findIndex((u) => u.key === "t_cart");
@@ -161,6 +164,8 @@ async function play(seed: number, races: number[], teams: boolean): Promise<Trac
     if (!startComp.some((o, j) => j !== i && o === c)) tracks[i].island = true;
   });
   const engKinds = new Set(data.units.map((u, i) => (u.buildPower > 0 && u.key !== "commander" ? i : -1)).filter((i) => i >= 0));
+  const tGen = data.buildings.findIndex((b) => b.key === "t_generator");
+  const chGen = data.units.findIndex((u) => u.key === "ch_generator");
   const combat = new Set(data.units.map((u, i) => (u.weapons.length > 0 && u.buildPower === 0 && u.key !== "commander" ? i : -1)).filter((i) => i >= 0));
   const factory = new Set(data.buildings.map((b, i) => (b.factory > 0 ? i : -1)).filter((i) => i >= 0));
   const organ = new Set(["leaves", "taproot"].map((k) => data.buildings.findIndex((b) => b.key === k)));
@@ -226,7 +231,11 @@ async function play(seed: number, races: number[], teams: boolean): Promise<Trac
       if (tick % (3 * MIN) === 0) {
         // une IA éliminée ne produit plus : pas de relevé (pas de faux blocage)
         for (let i = 0; i < nPlayers; i++) {
-          if (view.players[i].alive) tracks[i].produced.push(Array.from(view.players[i].produced).reduce((a, b) => a + b, 0));
+          if (view.players[i].alive) {
+            tracks[i].produced.push(Array.from(view.players[i].produced).reduce((a, b) => a + b, 0));
+            const gens = races[i] === 2 && (view.buildings.some((b) => b.owner === i && b.kind === tGen) || view.units.some((u) => u.owner === i && u.kind === chGen));
+            tracks[i].ruined.push(races[i] === 2 && !gens);
+          }
           else if (tracks[i].dead === undefined) tracks[i].dead = tick / MIN;
         }
       }
@@ -255,7 +264,7 @@ async function play(seed: number, races: number[], teams: boolean): Promise<Trac
   });
   for (const t of tracks) {
     // tranches de 3 minutes sans production supplémentaire (à partir de la 3e minute)
-    for (let k = 2; k < t.produced.length; k++) if (t.produced[k] <= t.produced[k - 1]) t.stalls.push(k * 3);
+    for (let k = 2; k < t.produced.length; k++) if (t.produced[k] <= t.produced[k - 1] && !t.ruined[k]) t.stalls.push(k * 3);
   }
   return tracks;
 }
