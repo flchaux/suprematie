@@ -21,7 +21,7 @@ import { groundHeight, HSCALE, type MapData } from "./terrain.ts";
 import { applyFog, fogFactor } from "./fog.ts";
 import { setWearTexture, wearOn } from "./marksShader.ts";
 import {
-  FOOT_CODE, LOCO_CODE, MarkRing, SURFACE_STYLE, WearMap, WEAR_CELL, footprint, locomotionOf, surfaceFromChain, trackWidth,
+  CraterMemory, FOOT_CODE, LOCO_CODE, MarkRing, isJump, SURFACE_STYLE, WearMap, WEAR_CELL, footprint, locomotionOf, surfaceFromChain, trackWidth,
   type Surface,
 } from "./marksData.ts";
 import type { Entities } from "./entities.ts";
@@ -203,7 +203,7 @@ function buildTracks(a: N, b: N, c: N, mat: THREE.MeshBasicNodeMaterial): void {
   const pitch = max(c.w, 0.02);
   const isK = (k: number) => float(1).sub(step(0.5, abs(kind.sub(k))));
   // chenilles : deux bandes crantées
-  const bw = wid.mul(0.24);
+  const bw = wid.mul(0.28);
   const off = wid.mul(0.5).sub(bw.mul(0.5));
   const dB = abs(abs(lx).sub(off));
   const band = float(1).sub(smoothstep(bw.mul(0.36), bw.mul(0.5), dB));
@@ -267,7 +267,7 @@ function buildCraters(a: N, b: N, _c: N, mat: THREE.MeshBasicNodeMaterial): void
   const deep = float(1).sub(smoothstep(0.0, 0.3, r));
   const specks = smoothstep(0.45, 0.7, n2).mul(smoothstep(0.4, 0.55, r)).mul(float(1).sub(smoothstep(0.85, 1.05, r)));
   const fondo = mix(vec3(1, 1, 1), vec3(b.x, b.y, b.z), bowl.mul(0.75).add(deep.mul(0.25)));
-  const black = mix(vec3(1, 1, 1), vec3(0.16, 0.15, 0.14), clamp(burn.mul(0.85).add(specks.mul(0.5)), 0, 1));
+  const black = mix(vec3(1, 1, 1), vec3(0.34, 0.31, 0.29), clamp(burn.mul(0.85).add(specks.mul(0.5)), 0, 1));
   const col = fondo.mul(black);
   mat.colorNode = mix(vec3(1, 1, 1), col, clamp(fade.mul(b.w), 0, 1));
 }
@@ -317,6 +317,7 @@ export class Marks {
   /** réglage graphique « Traces au sol » */
   enabled = true;
   private trails = new Map<number, Trail>();
+  private recent = new CraterMemory();
   private frame = 0;
   private lastT = -1;
   private wearAcc = 0;
@@ -395,6 +396,8 @@ export class Marks {
     if (r < 0.45) return false;
     const surf = surfaceOf(x, z);
     if (surf === "eau") return true;
+    if (this.recent.covered(x, z, r, this.lastT, 20)) return true;
+    this.recent.add(x, z, r, this.lastT);
     const st = SURFACE_STYLE[surf];
     const c = this.craters;
     const i = c.ring.next();
@@ -486,6 +489,7 @@ export class Marks {
       this.craters.clear();
       this.wakes.clear();
       this.trails.clear();
+      this.recent.clear();
       this.wear.clear();
     }
     this.lastT = simT;
@@ -528,8 +532,10 @@ export class Marks {
         tr = { lx: x, lz: z, s: 0, side: 1, seen: this.frame, kind };
         this.trails.set(id, tr);
       }
-      // revue après une absence, ou saut (porte, téléportation) : on repart d'ici
-      if (this.frame - tr.seen > 2 || Math.abs(x - tr.lx) + Math.abs(z - tr.lz) > 4) {
+      // revue après une absence, ou saut (porte, téléportation) : on repart d'ici ; une image lente (plusieurs ticks
+      // entre deux images) n'en est pas un
+      const perTick = (Math.abs(cx - buf[o + 4]) + Math.abs(cz - buf[o + 5])) / TILE;
+      if (this.frame - tr.seen > 2 || isJump(perTick, Math.abs(x - tr.lx) + Math.abs(z - tr.lz))) {
         tr.lx = x;
         tr.lz = z;
       }

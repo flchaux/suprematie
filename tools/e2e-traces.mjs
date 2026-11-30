@@ -22,7 +22,7 @@ const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
 await page.goto(`${base}/?k=testkey&demo=armes${webgpu ? "" : "&webgl"}`);
-await page.waitForFunction(() => window.__game?.client.frame?.nUnits > 0, null, { timeout: 150000 });
+await page.waitForFunction(() => window.__game?.client.frame?.nUnits > 0 && window.__game.ui.screen === "game" && window.__game.client.scene?.entities, null, { timeout: 150000 });
 await page.mouse.move(640, 300);
 const stopAt = async (tick) => {
   await page.evaluate((t) => window.__game.client.stopReplayAt(t), tick);
@@ -53,20 +53,21 @@ const stats = () => page.evaluate(() => {
   return { tracks: m.tracks.ring.used, craters: m.craters.ring.used, wakes: m.wakes.ring.used, wear };
 });
 
-// la démo « armes » : carte de 512, x0 = 216, y0 = 226 ; chars légers du joueur 0 en (236, 234…244), robots de
-// ligne en (238, 272…282), artillerie en (224, 238…244) ; ils marchent vers l'est en attaquant
-await look(246, 240, 30);
+// la démo « armes » (carte de 512) : l'armée du joueur 1 marche vers l'ouest en attaquant (chars légers et robots de
+// ligne de x 288 à 250 sur z 235, marcheurs de siège en x 279 sur z 243 à 271, colosse, forteresses) ; celle du
+// joueur 0 (chars en x 237, robots en z 273…281, artillerie en x 225) tient et tire
+await look(266, 240, 34);
 await run(150);
 const s1 = await stats();
-check(s1.tracks > 0, "des traces de chenilles sont posées derrière les chars en mouvement", JSON.stringify(s1));
-await shot("chars");
-await look(248, 278, 26);
-await run(60);
+check(s1.tracks > 0, "des traces de chenilles et des empreintes sont posées derrière les unités en mouvement", JSON.stringify(s1));
+await shot("avance");
+await look(262, 236, 16, 0.5);
+await run(50);
 const s2 = await stats();
-check(s2.tracks > s1.tracks, "les robots de ligne laissent des empreintes", JSON.stringify(s2));
-await shot("robots");
-await run(140);
-await look(252, 254, 60);
+check(s2.tracks > s1.tracks, "les traces continuent de s'ajouter", JSON.stringify(s2));
+await shot("proche");
+await run(100);
+await look(250, 250, 62);
 const s3 = await stats();
 check(s3.craters > 0, "obus et unités détruites laissent des cratères", JSON.stringify(s3));
 check(s3.wear > 0, "la carte d'usure s'accumule sous les passages", JSON.stringify(s3));

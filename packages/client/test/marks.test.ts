@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { Sim, Layer } from "@supreme/shared";
 import type { GameData } from "@supreme/shared";
 import {
-  LOCOMOTION, MarkRing, SURFACES, SURFACE_STYLE, WearMap, WEAR_DECAY_S, footprint, locomotionOf, markFade, surfaceFromChain, trackWidth,
+  CraterMemory, LOCOMOTION, MarkRing, isJump, SURFACES, SURFACE_STYLE, WearMap, WEAR_DECAY_S, footprint, locomotionOf, markFade, surfaceFromChain, trackWidth,
 } from "../src/render/marksData.ts";
 
 async function gameData(): Promise<GameData> {
@@ -94,6 +94,13 @@ describe("traces : estompage et empreintes", () => {
     }
   });
 
+  it("une image lente n'est pas un saut : la trace continue", () => {
+    // 6 cases depuis la dernière trace, en roulant (0,15 case par tick) : on trace le segment
+    expect(isJump(0.15, 6)).toBe(false);
+    // porte ou téléportation : 30 cases d'un tick à l'autre
+    expect(isJump(30, 30)).toBe(true);
+  });
+
   it("foulée et taille d'empreinte croissent avec la taille de l'unité, dans des bornes", () => {
     for (const foot of ["botte", "semelle", "griffe", "coussinet"] as const) {
       const small = footprint(0.3, foot);
@@ -121,6 +128,20 @@ describe("traces : bornes", () => {
     expect(r.flush()).toEqual([0, 8]);
     r.next();
     expect(r.flush()).toEqual([25 % 8, 1]);
+  });
+
+  it("une rafale au même endroit ne pose pas un cratère par obus", () => {
+    const m = new CraterMemory(4);
+    expect(m.covered(10, 10, 1, 0, 20)).toBe(false);
+    m.add(10, 10, 1, 0);
+    expect(m.covered(10.3, 10, 1, 5, 20)).toBe(true);
+    // plus loin, plus gros, ou plus tard : un nouveau cratère
+    expect(m.covered(12, 10, 1, 5, 20)).toBe(false);
+    expect(m.covered(10, 10, 3, 5, 20)).toBe(false);
+    expect(m.covered(10, 10, 1, 30, 20)).toBe(false);
+    // mémoire bornée
+    for (let i = 0; i < 10; i++) m.add(100 + i * 10, 0, 1, 6);
+    expect(m.covered(10, 10, 1, 7, 20)).toBe(false);
   });
 
   it("la carte d'usure s'accumule par passages répétés, plafonne et s'efface lentement", () => {

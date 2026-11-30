@@ -123,8 +123,8 @@ export const SURFACE_STYLE: Record<Surface, SurfaceStyle> = {
   // boue : sombres et profondes, peu de poussière
   boue: { tint: [0.38, 0.32, 0.26], depth: 1, life: 210, dust: [0.24, 0.2, 0.15], dustRate: 0.08, wear: 5 },
   // herbe : herbe couchée (plus jaune, à peine plus sombre), discrète
-  herbe: { tint: [0.88, 0.84, 0.58], depth: 0.55, life: 90, dust: [0.36, 0.32, 0.22], dustRate: 0.12, wear: 3 },
-  herbe_haute: { tint: [0.84, 0.82, 0.55], depth: 0.65, life: 120, dust: [0.34, 0.32, 0.2], dustRate: 0.08, wear: 3 },
+  herbe: { tint: [0.8, 0.78, 0.55], depth: 0.65, life: 90, dust: [0.36, 0.32, 0.22], dustRate: 0.12, wear: 3 },
+  herbe_haute: { tint: [0.78, 0.76, 0.52], depth: 0.72, life: 120, dust: [0.34, 0.32, 0.2], dustRate: 0.08, wear: 3 },
   // terre, steppe : trace moyenne, poussière soulevée
   terre: { tint: [0.64, 0.57, 0.48], depth: 0.72, life: 160, dust: [0.5, 0.42, 0.31], dustRate: 0.8, wear: 4 },
   gravier: { tint: [0.8, 0.78, 0.74], depth: 0.45, life: 80, dust: [0.55, 0.53, 0.49], dustRate: 0.45, wear: 2 },
@@ -182,11 +182,21 @@ export function footprint(radius: number, foot: Foot): { len: number; wid: numbe
 export function trackWidth(radius: number, loco: Locomotion): number {
   if (loco === "reptation") return clamp(radius * 0.7, 0.12, 2.5);
   if (loco === "roues") return clamp(radius * 1.35, 0.3, 4);
-  return clamp(radius * 1.45, 0.3, 5.5);
+  return clamp(radius * 1.7, 0.3, 6);
 }
 
 function clamp(v: number, a: number, b: number): number {
   return Math.max(a, Math.min(b, v));
+}
+
+/**
+ * L'unité a-t-elle sauté (porte, anneaux, téléportation) plutôt que roulé ? `perTick` : déplacement d'un tick à
+ * l'autre dans la trame (cases), `sinceMark` : distance depuis le dernier point marqué. Une image lente (rendu
+ * logiciel, onglet chargé) couvre plusieurs ticks : la distance depuis la dernière trace peut alors dépasser
+ * quelques cases sans que ce soit un saut.
+ */
+export function isJump(perTick: number, sinceMark: number): boolean {
+  return perTick > 2 || sinceMark > 40;
 }
 
 // ---------------------------------------------------------------- réserve circulaire
@@ -229,6 +239,40 @@ export class MarkRing {
     this.used = 0;
     this.lo = 0;
     this.hi = -1;
+  }
+}
+
+/**
+ * Mémoire des derniers cratères : une explosion qui tombe dans un cratère récent au moins aussi grand ne pose pas de
+ * nouveau décalque (les décalques se multiplient : une rafale au même endroit noircirait le sol jusqu'au noir).
+ */
+export class CraterMemory {
+  private f: Float32Array;
+  private cursor = 0;
+  constructor(readonly cap = 48) {
+    this.f = new Float32Array(cap * 4).fill(-1e9);
+  }
+  /** Vrai si (x, z), de rayon `r`, tombe dans un cratère posé depuis moins de `recent` secondes (à l'instant `t`). */
+  covered(x: number, z: number, r: number, t: number, recent: number): boolean {
+    const f = this.f;
+    for (let i = 0; i < this.cap; i++) {
+      const o = i * 4;
+      if (t - f[o + 3] > recent || t < f[o + 3]) continue;
+      const R = f[o + 2];
+      if (r <= R * 1.2 && Math.hypot(x - f[o], z - f[o + 1]) < R * 0.6) return true;
+    }
+    return false;
+  }
+  add(x: number, z: number, r: number, t: number): void {
+    const o = this.cursor * 4;
+    this.cursor = (this.cursor + 1) % this.cap;
+    this.f[o] = x;
+    this.f[o + 1] = z;
+    this.f[o + 2] = r;
+    this.f[o + 3] = t;
+  }
+  clear(): void {
+    this.f.fill(-1e9);
   }
 }
 
