@@ -14,5 +14,7 @@ export interface GfxSettings {
   shieldFx: boolean;
   /** cercles de portée de la sélection (tir, zone morte, radar) */
   ranges: boolean;
+  /** traces au sol : déplacements, cratères et brûlures, herbe et neige foulées (render/marks.ts) */
+  marks: boolean;
 }
-export const DEFAULT_GFX: GfxSettings = { shadows: true, bloom: true, effects: 1, textures: true, ground: true, decor: true, shieldFx: true, ranges: true };
+export const DEFAULT_GFX: GfxSettings = { shadows: true, bloom: true, effects: 1, textures: true, ground: true, decor: true, shieldFx: true, ranges: true, marks: true };

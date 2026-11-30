@@ -27,6 +27,7 @@ import { BUILDING_MODELS } from "../../../../assets/models/buildings.ts";
 import { VEHICLE_MODELS } from "../../../../assets/models/vehicles.ts";
 import { groundHeight, HSCALE, type MapData } from "./terrain.ts";
 import { Effects } from "./effects.ts";
+import { Marks } from "./marks.ts";
 import { TILE, tmpQ, type FrameCtx } from "./entities/common.ts";
 import { KindMesh, type Built } from "./entities/kindMesh.ts";
 import { drawUnits, drawGhosts, drawHusks } from "./entities/units.ts";
@@ -119,6 +120,7 @@ export class Entities {
   /** origine des rayons prolongés par arme : hauteur et avancée (vers la cible) du pivot « laser » */
   beamFrom = new Map<number, { h: number; fwd: number; air: boolean; big: number }>();
   effects: Effects;
+  marks: Marks;
   camera: THREE.Camera | null = null;
   /** trains (0) et drones de fret (1) */
   vehicleMeshes: KindMesh[] = [];
@@ -333,6 +335,10 @@ export class Entities {
     this.group.add(this.logiPads);
     this.effects = new Effects(map);
     this.group.add(this.effects.group);
+    // traces au sol : déplacements, cratères, usure (marks.ts)
+    this.marks = new Marks(map, data);
+    this.group.add(this.marks.group);
+    this.effects.groundMark = (x, z, r, kind) => this.marks.crater(x, z, r, kind);
     // genres de véhicules (Carrier::kind) 0 à 3, puis le drone de ravitaillement chargé (4)
     for (const [key, len] of [["train", 2.6], ["cargo_drone", 1.1], ["logistic_robot", 0.6], ["supply_drone", 0.9], ["supply_drone_loaded", 0.9]] as const) {
       const built = buildModel(VEHICLE_MODELS[key] ?? fallbackModel(0.5));
@@ -624,6 +630,7 @@ export class Entities {
       gates: this.openGates,
     };
     drawUnits(this, ctx);
+    this.marks.update(this, ctx);
     drawGhosts(this, ctx);
     drawHusks(this, ctx);
     drawBuildings(this, ctx);

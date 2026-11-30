@@ -305,6 +305,11 @@ export class Effects {
   /** zone vue (cases), avec marge : rien n'est créé en dehors */
   view: [number, number, number, number] = [0, 0, 1e9, 1e9];
   enabled = true;
+  /**
+   * Trace durable au sol d'une explosion (cratère et brûlure, render/marks.ts), appelée même hors de la zone vue ; vrai
+   * si elle est prise en charge (pas de tache noire de courte durée alors).
+   */
+  groundMark: ((x: number, z: number, r: number, kind: number) => boolean) | null = null;
 
   constructor(public map: MapData) {
     this.fire = new ParticlePool(7000, "add");
@@ -339,6 +344,7 @@ export class Effects {
 
   /** Explosion : kind 0 petite, 1 moyenne (zone), 2 grande (expérimentale), 3 énorme (missile stratégique). */
   explosion(x: number, z: number, r: number, kind: number): void {
+    const marked = this.groundMark?.(x, z, r, kind) ?? false;
     if (!this.inView(x, z, r + 8)) return;
     const g = Math.max(groundHeight(this.map, x, z), this.map.waterLevel * 0.08);
     const y = g + 0.3;
@@ -388,7 +394,7 @@ export class Effects {
     }
     // onde de choc et trace au sol
     if (kind >= 2) this.waves.spawn(x, g + 0.25, z, r * 0.3, r * (huge ? 2.2 : 3), huge ? 1.4 : 0.6, this.normalAt(x, z));
-    if (g > this.map.waterLevel * 0.08 + 0.02 && r >= 0.45) this.scorch.spawn(x, g + 0.06, z, r * 1.5, r * 1.7, huge ? 90 : 30, this.normalAt(x, z));
+    if (!marked && g > this.map.waterLevel * 0.08 + 0.02 && r >= 0.45) this.scorch.spawn(x, g + 0.06, z, r * 1.5, r * 1.7, huge ? 90 : 30, this.normalAt(x, z));
   }
 
   /** Débris d'une unité ou d'un bâtiment détruit. */

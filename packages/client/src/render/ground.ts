@@ -12,6 +12,7 @@ import {
   mx_noise_float, smoothstep, mix, clamp, dot, min, max, uniform, uniformArray,
 } from "three/tsl";
 import { fogMapSize } from "./fog.ts";
+import { applyWear } from "./marksShader.ts";
 
 type N = ReturnType<typeof float>;
 type V2 = ReturnType<typeof vec2>;
@@ -234,5 +235,6 @@ export function groundColor(): ReturnType<typeof vec3> {
   const slow = float(1).add(clamp(bl.sub(LUM[3]), -0.1, 0.1));
   // teinte à grande échelle (comme l'ancien grain)
   const tint = mix(vec3(0.93, 0.96, 0.88), vec3(1.06, 1.02, 0.95), macro.mul(0.5).add(0.5));
-  return max(col.mul(tint).mul(slow), vec3(0, 0, 0)) as unknown as ReturnType<typeof vec3>;
+  // sol foulé par les passages répétés (traces, render/marks.ts)
+  return applyWear(max(col.mul(tint).mul(slow), vec3(0, 0, 0)) as unknown as ReturnType<typeof vec3>);
 }
