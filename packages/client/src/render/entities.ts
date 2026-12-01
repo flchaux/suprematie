@@ -22,6 +22,7 @@ import { texture as tslTexture, uv, vec2, instancedBufferAttribute, normalView }
 import { buildingScale, buildModel, fallbackModel, PLAYER_COLORS, withHatches } from "../models/generator.ts";
 import { FLOOR_H } from "./liftAnim.ts";
 import { TEX_PER_TILE_UNIT, TEX_PER_TILE_BUILDING } from "./materials.ts";
+import { HAB_UNIT } from "./habillage.ts";
 import { UNIT_MODELS } from "../../../../assets/models/units.ts";
 import { BUILDING_MODELS } from "../../../../assets/models/buildings.ts";
 import { VEHICLE_MODELS } from "../../../../assets/models/vehicles.ts";
@@ -238,10 +239,13 @@ export class Entities {
       // un œuf garde la taille de son rayon (les autres unités : 0,7 case au moins)
       const target = u.egg ? (u.radius * 2.2) / TILE : Math.max(0.7, (u.radius * 2.3) / TILE);
       const scaleOf = (built: Built) => target / Math.max(built.box.max.x - built.box.min.x, built.box.max.z - built.box.min.z, 0.01);
-      this.unitMeshes.push(new KindMesh(this.group, () => buildModel(UNIT_MODELS[u.key] ?? fallbackModel(0.5)), scaleOf, TEX_PER_TILE_UNIT));
+      // habillage du biome : unités terrestres seulement, plus léger que sur les bâtiments
+      this.unitMeshes.push(new KindMesh(this.group, () => buildModel(UNIT_MODELS[u.key] ?? fallbackModel(0.5)), scaleOf, TEX_PER_TILE_UNIT, true, u.layer === Layer.Land ? HAB_UNIT : 0));
     }
     const bScale = (b: (typeof data.buildings)[number]) => (built: Built) => buildingScale(b.w, built.box.max.x - built.box.min.x, built.box.max.z - built.box.min.z, b.reach);
     for (const b of data.buildings) {
+      // habillage du biome (neige, sable, mousse) : bâtiments et murs, pas les tapis, les rails ni les bras
+      const hab = b.cls === BClass.Belt || b.cls === BClass.Rail || b.cls === BClass.Inserter ? 0 : 1;
       // bâtiments qui reçoivent des objets : leurs trappes (fermées) font partie du modèle ; pas ceux de la
       // Souche (organes vivants, sans tapis ni bras)
       const hatched = (built: Built) => (RECEIVERS.has(b.cls) && (b.race ?? 0) !== 1 && b.w === b.h && b.w > 1 ? withHatches(built, b.w) : built);
@@ -251,13 +255,13 @@ export class Entities {
       } else {
         // module des Transhumants : même grain que son chenillard, qui devient lui (et inversement)
         const tex = b.race === RACE_TRANSH ? TEX_PER_TILE_UNIT : TEX_PER_TILE_BUILDING;
-        this.buildingMeshes.push(new KindMesh(this.group, () => hatched(buildModel(BUILDING_MODELS[b.key] ?? fallbackModel(b.w > 1 ? 1.2 : 0.4))), bScale(b), tex));
+        this.buildingMeshes.push(new KindMesh(this.group, () => hatched(buildModel(BUILDING_MODELS[b.key] ?? fallbackModel(b.w > 1 ? 1.2 : 0.4))), bScale(b), tex, true, hab));
       }
       const km = this.buildingMeshes[this.buildingMeshes.length - 1];
       const lv: KindMesh[] = [];
       for (let n = 2; BUILDING_MODELS[`${b.key}_n${n}`]; n++) {
         const desc = BUILDING_MODELS[`${b.key}_n${n}`];
-        lv.push(new KindMesh(this.group, () => hatched(buildModel(desc)), bScale(b), TEX_PER_TILE_BUILDING));
+        lv.push(new KindMesh(this.group, () => hatched(buildModel(desc)), bScale(b), TEX_PER_TILE_BUILDING, true, hab));
       }
       if (lv.length) this.levelMeshes.set(this.buildingMeshes.length - 1, lv);
       // tapis : virages (objets entrant par la gauche, par la droite), à l'échelle du tapis droit
@@ -280,10 +284,10 @@ export class Entities {
       const rv = b.cls === BClass.Rail ? BUILDING_MODELS[b.key + "_virage"] : undefined;
       if (rv) this.railCurves.set(this.buildingMeshes.length - 1, new KindMesh(this.group, () => buildModel(rv), () => km.scale, TEX_PER_TILE_BUILDING));
       // segment de mur : à l'échelle du poteau (construits ensemble, à la demande)
-      if (b.key === "wall" && !this.wallSeg && BUILDING_MODELS.wall_seg) this.wallSeg = new KindMesh(this.group, () => buildModel(BUILDING_MODELS.wall_seg), () => km.scale, TEX_PER_TILE_BUILDING);
-      if (b.key === "bramble" && !this.brambleSeg && BUILDING_MODELS.bramble_seg) this.brambleSeg = new KindMesh(this.group, () => buildModel(BUILDING_MODELS.bramble_seg), () => km.scale, TEX_PER_TILE_BUILDING);
-      if (b.key === "root" && !this.rootSeg && BUILDING_MODELS.root_seg) this.rootSeg = new KindMesh(this.group, () => buildModel(BUILDING_MODELS.root_seg), () => km.scale, TEX_PER_TILE_BUILDING);
-      if (b.cls === BClass.Extractor && !this.chute && BUILDING_MODELS.goulotte) this.chute = new KindMesh(this.group, buildModel(BUILDING_MODELS.goulotte), 1, TEX_PER_TILE_BUILDING);
+      if (b.key === "wall" && !this.wallSeg && BUILDING_MODELS.wall_seg) this.wallSeg = new KindMesh(this.group, () => buildModel(BUILDING_MODELS.wall_seg), () => km.scale, TEX_PER_TILE_BUILDING, true, hab);
+      if (b.key === "bramble" && !this.brambleSeg && BUILDING_MODELS.bramble_seg) this.brambleSeg = new KindMesh(this.group, () => buildModel(BUILDING_MODELS.bramble_seg), () => km.scale, TEX_PER_TILE_BUILDING, true, hab);
+      if (b.key === "root" && !this.rootSeg && BUILDING_MODELS.root_seg) this.rootSeg = new KindMesh(this.group, () => buildModel(BUILDING_MODELS.root_seg), () => km.scale, TEX_PER_TILE_BUILDING, true, hab);
+      if (b.cls === BClass.Extractor && !this.chute && BUILDING_MODELS.goulotte) this.chute = new KindMesh(this.group, buildModel(BUILDING_MODELS.goulotte), 1, TEX_PER_TILE_BUILDING, true, hab);
     }
     const basic = (opts: Record<string, unknown>) => new THREE.MeshBasicNodeMaterial(opts);
     this.itemColors = data.items.map((it) => new THREE.Color(it.color ?? 0xffffff));

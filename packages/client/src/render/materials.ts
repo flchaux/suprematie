@@ -3,6 +3,7 @@ import * as THREE from "three/webgpu";
 import { attribute, mix, instancedBufferAttribute, float, vec3, step, clamp, positionView, normalView, dFdx, dFdy, cross, dot, sign, abs, normalize, mx_noise_float, positionGeometry, smoothstep } from "three/tsl";
 import { fogFactor, applyFog } from "./fog.ts";
 import { modelTexture } from "./textures.ts";
+import { applyHabillage, type HabOpts } from "./habillageNode.ts";
 
 type N = ReturnType<typeof float>;
 
@@ -21,6 +22,9 @@ export const LAYER_ROUGH = [0.5, 0.36, 0.5, 0.55, 0.1, 0.6, 0.85, 0.3, 0.88, 0.4
 
 /** Première couche de récupération (Transhumants) : pour elles, le canal bleu de la texture est une part d'usure. */
 export const LAYER_SALVAGE = 13;
+/** Couches des matières vivantes de la Souche (chitine à os) : l'habillage s'y pose moins. */
+const LAYER_ORGANIC = 9;
+const LAYER_ORGANIC_END = 12;
 /** Couches sans rouille : à partir de la bâche (taches), du cuivre (vert-de-gris). */
 const LAYER_CANVAS = 18;
 const LAYER_COPPER = 20;
@@ -35,8 +39,9 @@ export interface TeamMesh {
 /**
  * InstancedMesh dont les pièces « faction » prennent la couleur de chaque instance.
  * `texScale` : répétitions de la texture par unité du repère du modèle (0 : sans texture).
+ * `hab` : habillage selon le biome (neige, sable, mousse… voir habillageNode.ts), seulement avec la texture.
  */
-export function teamInstancedMesh(geometry: THREE.BufferGeometry, max: number, texScale = 0): TeamMesh {
+export function teamInstancedMesh(geometry: THREE.BufferGeometry, max: number, texScale = 0, hab: HabOpts | null = null): TeamMesh {
   const team = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);
   team.setUsage(THREE.DynamicDrawUsage);
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.65, metalness: 0.25 });
@@ -83,9 +88,22 @@ export function teamInstancedMesh(geometry: THREE.BufferGeometry, max: number, t
     const wear = smoothstep(float(0.4), float(0.8), t.rough).mul(salvage).mul(t.amount);
     const tint = layer.lessThan(float(LAYER_CANVAS - 0.5)).select(vec3(0.24, 0.075, 0.02), layer.lessThan(float(LAYER_COPPER - 0.5)).select(vec3(0.13, 0.08, 0.035), vec3(0.16, 0.34, 0.24)));
     base = mix(base, tint.mul(mix(float(1), ao, float(0.45))), wear.mul(0.88)).mul(shade);
-    mat.metalnessNode = metal.mul(float(1).sub(wear.mul(0.85)));
+    let metalN = metal.mul(float(1).sub(wear.mul(0.85)));
     const relRough = mix(t.rough.sub(0.5).mul(0.35), wear.mul(0.35), salvage);
-    mat.roughnessNode = mix(rough, rough.add(relRough), t.amount);
+    let roughN = mix(rough, rough.add(relRough), t.amount);
+    if (hab && hab.k > 0) {
+      // habillage du biome : bruit tiré du détail de la texture et de la salissure (déjà calculés) ; pas sur
+      // les pièces lumineuses ni le minerai, à peine sur la couleur du joueur, moins sur les matières vivantes
+      const noise = mix(float(0.5), t.detail, t.amount).add(grime.mul(3));
+      const organic = step(float(LAYER_ORGANIC - 0.5), layer).mul(float(1).sub(step(float(LAYER_ORGANIC_END + 0.5), layer)));
+      const keep = clamp(glow.add(isOre).add(isFaction.mul(0.75)).add(organic.mul(0.4)), float(0), float(1));
+      const h = applyHabillage(hab, base, noise, keep, mix(float(1), ao, float(0.45)));
+      base = h.color;
+      metalN = metalN.mul(float(1).sub(h.cover));
+      roughN = mix(roughN, float(0.88), h.cover);
+    }
+    mat.metalnessNode = metalN;
+    mat.roughnessNode = roughN;
     // relief : perturbation de la normale par les dérivées de la hauteur (sans coordonnées de texture)
     const h = t.height.mul(t.amount).mul(0.025);
     const sx = dFdx(positionView);

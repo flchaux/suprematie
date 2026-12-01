@@ -8,6 +8,8 @@ import { fogFactor, applyFog, setFogTexture } from "./fog.ts";
 import { applyTerreau } from "./terreau.ts";
 import { depositSample, groundColor, loadGroundTextures, setBiomeTextures, setDepositTexture } from "./ground.ts";
 import { biomeMap, groundChain, rockWeight } from "./biomes.ts";
+import { habillageTexels } from "./habillage.ts";
+import { habillageTexture, setHabillageTexture } from "./habillageNode.ts";
 import { Deposits, depositMask } from "./deposits.ts";
 
 export const HSCALE = 0.08; // hauteur monde par unité de hauteur de la carte
@@ -82,6 +84,8 @@ export class Terrain {
   depositTex!: THREE.DataTexture;
   /** poids des biomes (voir BiomeMap.weights et setBiomeTextures) */
   biomeTex: THREE.DataTexture[] = [];
+  /** carte de l'habillage des modèles (voir habillageTexels) */
+  habillageTex!: THREE.DataTexture;
   private texturedMat: THREE.Material | null = null;
   private plainMat!: THREE.Material;
   private wantDetail = true;
@@ -185,6 +189,9 @@ export class Terrain {
       return tex;
     });
     setBiomeTextures(this.biomeTex[0], this.biomeTex[1], bm.tw * bm.cells, bm.th * bm.cells);
+    // habillage des modèles (neige, sable, mousse… selon le biome) : biomes et terre ferme par texel
+    this.habillageTex = habillageTexture(habillageTexels(bm), bm.tw, bm.th);
+    setHabillageTexture(this.habillageTex, bm.tw, bm.th);
     const dep = depositSample();
     const stain = dep.rgb.mul(float(0.75).add(mid.mul(0.2)).add(fine.mul(0.12)));
     const ground = mix(base.mul(tint).mul(grain), stain, smoothstep(0.12, 0.7, dep.a.add(fine.mul(0.08))).mul(0.85));

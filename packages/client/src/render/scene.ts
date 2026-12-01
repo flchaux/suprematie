@@ -22,6 +22,7 @@ import { Cables } from "./cables.ts";
 import { worldPerPixel } from "./siteBars.ts";
 import { RangeRings, type Circle, type RangeKind } from "./ranges.ts";
 import { Pings } from "./pings.ts";
+import { SUN_DIR } from "./habillage.ts";
 
 const PAD_OK = new THREE.Color(0.2, 0.75, 0.35);
 const PAD_BAD = new THREE.Color(1.6, 0.12, 0.1);
@@ -90,7 +91,7 @@ export class GameScene {
   // soleil chaud ; l'ambiance (ciel et environnement réfléchi) est froide : ombres bleutées
   sun = new THREE.DirectionalLight(0xffe2b8, 2.6);
   /** direction vers le soleil (normalisée) */
-  sunDir = new THREE.Vector3(-0.55, 0.72, 0.42).normalize();
+  sunDir = new THREE.Vector3(...SUN_DIR).normalize();
   post: THREE.RenderPipeline | null = null;
   bloomPass: ReturnType<typeof bloom> | null = null;
   gfx: GfxSettings = { ...DEFAULT_GFX };

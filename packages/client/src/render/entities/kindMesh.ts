@@ -28,6 +28,8 @@ export class KindMesh {
     public texPerTile = 0,
     /** ombres portées (désactivées pour les objets des tapis, très nombreux) */
     public shadows = true,
+    /** force de l'habillage selon le biome (neige, sable, mousse ; 0 : aucun, voir habillageNode.ts) */
+    public hab = 0,
   ) {
     this.builtV = typeof builtSrc === "function" ? null : builtSrc;
     this.scaleV = typeof scaleSrc === "function" ? null : scaleSrc;
@@ -71,11 +73,14 @@ export class KindMesh {
     const cap = Math.max(16, this.cap * 2, need);
     if (this.body) this.scene.remove(this.body.mesh);
     for (const p of this.pivots) this.scene.remove(p.tm.mesh);
-    this.body = teamInstancedMesh(this.bodyGeo(), cap, this.texPerTile * this.scale);
+    // habillage : hauteur au-dessus du pied du modèle, en cases (pièce mobile : depuis son origine)
+    const y0 = this.built.box.min.y;
+    const hab = (oy: number) => (this.hab > 0 ? { k: this.hab, scale: this.scale, y0: y0 - oy } : null);
+    this.body = teamInstancedMesh(this.bodyGeo(), cap, this.texPerTile * this.scale, hab(0));
     this.body.mesh.castShadow = this.shadows;
     this.scene.add(this.body.mesh);
     this.pivots = this.built.pivots.map((p, i) => {
-      const tm = teamInstancedMesh(this.pivotGeo(i), cap, this.texPerTile * this.scale);
+      const tm = teamInstancedMesh(this.pivotGeo(i), cap, this.texPerTile * this.scale, hab(p.origin.y));
       this.scene.add(tm.mesh);
       // pièce d'une amélioration des Transhumants (« si:… », « sauf:… ») : dessinée selon ce qui est installé
       const cond = parseCond(p.name);
