@@ -18,6 +18,7 @@ import { teamInstancedMesh, setTeamColor } from "./materials.ts";
 import { CommandOverlay } from "./overlay.ts";
 import { PowerCoverage } from "./power.ts";
 import { TerreauCover } from "./terreau.ts";
+import { biomeMap, type BiomeMap } from "./biomes.ts";
 import { Cables } from "./cables.ts";
 import { worldPerPixel } from "./siteBars.ts";
 import { RangeRings, type Circle, type RangeKind } from "./ranges.ts";
@@ -235,7 +236,7 @@ export class GameScene {
     this.scene.add(this.decor.mesh);
     if (this.power) this.power.dispose();
     this.power = new PowerCoverage(map.w, map.h, this.scene);
-    this.terreau = new TerreauCover(map.w, map.h);
+    this.terreau = new TerreauCover(map.w, map.h, biomeMap(map));
     if (this.overlay) this.scene.remove(this.overlay.group);
     for (const o of [this.ranges?.mesh, this.pings?.group]) if (o) this.scene.remove(o);
     this.ranges = new RangeRings(map);
@@ -254,6 +255,24 @@ export class GameScene {
     this.cables = new Cables(map, data);
     this.scene.add(this.cables.mesh);
     this.camera.far = map.w * 4;
+  }
+
+  /**
+   * Cases terraformées par la Souche, reçues de la simulation (Sim.terraLayer) : biomes de la carte, sol,
+   * habillage, terreau et décor mis à jour sur place, seulement autour des cases changées.
+   */
+  /** Biomes de la carte (cases terraformées comprises) : scénarios du navigateur. */
+  biomes(): BiomeMap | null {
+    return this.map ? biomeMap(this.map) : null;
+  }
+
+  applyTerra(runs: ArrayLike<number>): void {
+    if (!this.map) return;
+    const rect = biomeMap(this.map).setTerra(runs);
+    if (!rect) return;
+    this.terrain?.updateBiomes(rect);
+    this.terreau?.opened(rect);
+    this.decor?.refresh(rect);
   }
 
   resize(): void {

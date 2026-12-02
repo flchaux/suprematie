@@ -7,7 +7,7 @@ type In =
   | { type: "snapshot"; wasmUrl: string; tick: number; data: Uint8Array }
   | { type: "tick"; tick: number; orders: number[] }
   | { type: "view"; x0: number; y0: number; x1: number; y1: number; detail: number; player: number }
-  | { type: "query"; reqId: number; q: "building" | "unit" | "canPlace" | "buildingAt" | "canPlaceMany" | "lineCost" | "soil" | "soilPreview" | "twinPreview" | "formation" | "reachStock" | "wreckAt" | "orders" | "planned" | "researchQueue" | "powerZones" | "zoneEconomy" | "beltPath"; a: number[] }
+  | { type: "query"; reqId: number; q: "building" | "unit" | "canPlace" | "buildingAt" | "canPlaceMany" | "lineCost" | "soil" | "terra" | "soilPreview" | "twinPreview" | "formation" | "reachStock" | "wreckAt" | "orders" | "planned" | "researchQueue" | "powerZones" | "zoneEconomy" | "beltPath"; a: number[] }
   | { type: "replay"; speed: number }
   | { type: "replayEnd"; tick: number }
   | { type: "pause"; paused: boolean }
@@ -32,7 +32,8 @@ function sendStatic(): void {
   if (!sim) return;
   const heights = sim.mapHeights();
   const info = sim.mapInfo();
-  postMessage({ type: "ready", data: sim.dataJson(), mapInfo: info, heights, tick: sim.tick() }, { transfer: [heights.buffer, info.buffer] });
+  const biomes = sim.mapBiomes();
+  postMessage({ type: "ready", data: sim.dataJson(), mapInfo: info, heights, biomes, tick: sim.tick() }, { transfer: [heights.buffer, info.buffer, biomes.buffer] });
 }
 
 /** Événements des ticks joués depuis la dernière image, sauf le dernier (l'image porte les siens). */
@@ -137,6 +138,7 @@ onmessage = async (e: MessageEvent<In>) => {
       else if (m.q === "lineCost") result = sim.lineCost(m.a);
       else if (m.q === "formation") result = Array.from(sim.formationPreview(m.a));
       else if (m.q === "soil") result = sim.soilLayer(m.a[0]);
+      else if (m.q === "terra") result = sim.terraLayer(m.a[0]);
       else if (m.q === "soilPreview") result = sim.soilPreview(m.a[0], m.a[1], m.a[2], m.a[3]);
       else if (m.q === "twinPreview") result = Array.from(sim.twinPreview(m.a));
       else if (m.q === "reachStock") result = Array.from(sim.reachStock(m.a));
@@ -177,6 +179,7 @@ addEventListener("message", async (e: MessageEvent) => {
   else if (m.scene === "anciens") sim.anciensDemo();
   else if (m.scene === "ponte") sim.ponteDemo();
   else if (m.scene === "soif") sim.soifDemo();
+  else if (m.scene === "desert") sim.desertDemo();
   else if (m.scene === "apprivoisement") sim.tamingDemo();
   else if (m.scene === "essaim") sim.essaimDemo();
   else if (m.scene === "ascenseurs") sim.liftsDemo();

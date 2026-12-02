@@ -14,6 +14,7 @@ import { shortCells } from "./reach.ts";
 import type { GameClient } from "./client.ts";
 import { TILE } from "./clientConsts.ts";
 import { reachStock } from "./clientUiSync.ts";
+import { BIOME_NAMES, biomeMap } from "../render/biomes.ts";
 
 /** Mode placement du déploiement : le fantôme du module du premier chenillard suit la souris. */
 export function startDeploy(c: GameClient, list: { id: number; kind: number }[]): void {
@@ -339,7 +340,20 @@ export async function updateGhost(gc: GameClient): Promise<void> {
     for (let i = 3; i + 1 < v.length; i += 2) cost.push([v[i], v[i + 1]]);
     lineCost = args.length > 2 ? { n: (args.length - 2) / 3, cost, pct: v[0] ?? 0, grass: v[1] ?? 0, seve: v[2] ?? 0 } : null;
   }
+  // Souche : un emplacement refusé sur le désert ou les terres volcaniques (sim/src/biomes.rs) dit pourquoi
+  let why: string | null = null;
+  if ((def.race ?? 0) === 1 && def.key !== "seed_heart" && gc.map) {
+    const bm = biomeMap(gc.map);
+    for (let i = 0; i < cells.length && !why; i++) {
+      if (okAt[i]) continue;
+      const c = cells[i];
+      const fw = c.dir & 1 ? def.h : def.w;
+      const fh = c.dir & 1 ? def.w : def.h;
+      for (let z = c.y; z < c.y + fh && !why; z++) for (let x = c.x; x < c.x + fw && !why; x++) if (bm.forbidden(x, z)) why = `${BIOME_NAMES[bm.biomeAt(x, z)]} : la Souche n'y pousse pas (un terraformeur le change en prairie)`;
+    }
+  }
   if (seq !== gc.ghostSeq || ui.mode !== "build") return;
+  ui.placeWhy = why;
   ui.lineCost = lineCost;
   ui.grass = grass;
   if (reach) {

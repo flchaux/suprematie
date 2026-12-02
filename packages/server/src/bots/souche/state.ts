@@ -68,6 +68,8 @@ export interface SoucheState {
   leafWater: number[];
   /** décisions de ponte refusées faute d'eau (statistique) */
   waterBound?: number;
+  /** cases terraformées à la dernière relance des rayons (absent d'une sauvegarde plus ancienne) */
+  terraSeen?: number;
 }
 
 export function newSouche(): SoucheState {

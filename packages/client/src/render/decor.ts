@@ -11,7 +11,7 @@ import type { Frame, GameData } from "@supreme/shared";
 import { BUILDING_WORDS } from "@supreme/shared";
 import { fogFactor, applyFog } from "./fog.ts";
 import { groundHeight, rockWeight, type MapData } from "./terrain.ts";
-import { biomeMap, BIOME_COUNT } from "./biomes.ts";
+import { biomeMap, BIOME_COUNT, PRAIRIE } from "./biomes.ts";
 import { buildModel } from "../models/generator.ts";
 import { DECOR_MODELS } from "../../../../assets/models/decor.ts";
 
@@ -246,6 +246,7 @@ export class Decorations {
 
   constructor(private map: MapData, private data: GameData) {
     this.covered = new Uint8Array(map.w * map.h);
+    this.blocked = new Uint8Array(map.w * map.h);
     this.cw = Math.ceil(map.w / CHUNK);
     this.ch = Math.ceil(map.h / CHUNK);
     const totals = this.place();
@@ -265,12 +266,15 @@ export class Decorations {
     this.mat.dispose();
   }
 
+  /** cases sans décoration : gisements (clairière ronde) et abords des départs */
+  private blocked: Uint8Array;
+
   /** Placement déterministe : une décoration au plus par case, regroupées par morceaux de carte. Rend le nombre de chaque sorte. */
   private place(): number[] {
     const m = this.map;
-    const { w, h, heights, waterLevel } = m;
+    const { w, h } = m;
     const totals = KIND_KEYS.map(() => 0);
-    const blocked = new Uint8Array(w * h);
+    const blocked = this.blocked;
     const block = (x0: number, z0: number, x1: number, z1: number) => {
       for (let z = Math.max(0, z0); z <= Math.min(h - 1, z1); z++) for (let x = Math.max(0, x0); x <= Math.min(w - 1, x1); x++) blocked[z * w + x] = 1;
     };
@@ -279,15 +283,26 @@ export class Decorations {
       for (let z = s.y - 2; z <= s.y + 3; z++) for (let x = s.x - 2; x <= s.x + 3; x++) if (Math.hypot(x + 0.5 - (s.x + 1), z + 0.5 - (s.y + 1)) < 2.05) block(x, z, x, z);
     }
     for (const [sx, sy] of m.starts) block(sx - 3, sy - 3, sx + 3, sy + 3);
+    this.chunks = [];
+    for (let id = 0; id < this.cw * this.ch; id++) this.chunks.push(this.chunkAt(id, totals));
+    return totals;
+  }
+
+  /** Décorations du morceau `id` (CHUNK × CHUNK cases), triées par rang : la densité réduite est un préfixe. */
+  private chunkAt(id: number, totals: number[] | null): Chunk {
+    const m = this.map;
+    const { w, h, heights, waterLevel } = m;
     const hAt = (x: number, z: number) => heights[Math.min(h - 1, Math.max(0, z)) * w + Math.min(w - 1, Math.max(0, x))];
     const bm = biomeMap(m);
-    const lists: number[][] = Array.from({ length: this.cw * this.ch }, () => []);
+    const l: number[] = [];
     const F = STRIDE + 2; // + rang et case
-    for (let z = 2; z < h - 2; z++) {
-      for (let x = 2; x < w - 2; x++) {
+    const cx0 = (id % this.cw) * CHUNK;
+    const cz0 = Math.floor(id / this.cw) * CHUNK;
+    for (let z = Math.max(2, cz0); z < Math.min(h - 2, cz0 + CHUNK); z++) {
+      for (let x = Math.max(2, cx0); x < Math.min(w - 2, cx0 + CHUNK); x++) {
         const r0 = hash(x, z, 1);
         if (r0 > 0.3) continue; // aucune zone ne dépasse cette densité
-        if (blocked[z * w + x]) continue;
+        if (this.blocked[z * w + x]) continue;
         const hc = hAt(x, z);
         const rel = hc - waterLevel;
         if (waterLevel > 0 && rel < 1.5) continue;
@@ -296,9 +311,10 @@ export class Decorations {
         const gx = (hAt(x + 2, z) - hAt(x - 2, z)) / 4;
         const gz = (hAt(x, z + 2) - hAt(x, z - 2)) / 4;
         const rock = rockWeight(Math.hypot(gx, gz) * 1.6);
-        // biome : le dominant, ou le second avec sa part (mélange tramé dans les transitions)
+        // biome : le dominant, ou le second avec sa part (mélange tramé dans les transitions) ; une case
+        // terraformée par la Souche est de la prairie (plus de cactus ni de basalte)
         const pair = bm.pairAt(x + 0.5, z + 0.5);
-        const zones = BIOME_ZONES[hash(x, z, 14) < pair.t ? pair.b : pair.a];
+        const zones = BIOME_ZONES[bm.terra[z * w + x] ? PRAIRIE : hash(x, z, 14) < pair.t ? pair.b : pair.a];
         let zone: Zone;
         if (rock > 0.3 + hash(x, z, 2) * 0.4) zone = ROCKY;
         else if (waterLevel > 0 && rel < 6 && Math.min(hAt(x - 3, z), hAt(x + 3, z), hAt(x, z - 3), hAt(x, z + 3)) <= waterLevel) zone = zones.shore;
@@ -316,28 +332,31 @@ export class Decorations {
         const size = def.size[0] + (def.size[1] - def.size[0]) * hash(x, z, 9);
         // rang : les petites décorations disparaissent les premières quand la caméra s'éloigne
         const rank = def.small ? 0.25 + hash(x, z, 10) * 0.75 : hash(x, z, 10) * 0.7;
-        const ci = Math.floor(z / CHUNK) * this.cw + Math.floor(x / CHUNK);
         const angle = hash(x, z, 11) * Math.PI * 2;
         const tint = 0.84 + hash(x, z, 12) * 0.24;
-        lists[ci].push(px, groundHeight(m, px, pz) - def.sink * size, pz, size, angle, tint, def.sway, hash(x, z, 13), KIND_INDEX[kind], rank, z * w + x);
-        totals[KIND_INDEX[kind]]++;
+        l.push(px, groundHeight(m, px, pz) - def.sink * size, pz, size, angle, tint, def.sway, hash(x, z, 13), KIND_INDEX[kind], rank, z * w + x);
+        if (totals) totals[KIND_INDEX[kind]]++;
       }
     }
-    // chaque morceau trié par rang : la densité réduite est un préfixe
-    this.chunks = lists.map((l) => {
-      const n = l.length / F;
-      const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => l[a * F + STRIDE] - l[b * F + STRIDE] || a - b);
-      const data = new Float32Array(n * STRIDE);
-      const cells = new Int32Array(n);
-      const rank = new Float32Array(n);
-      order.forEach((src, i) => {
-        for (let k = 0; k < STRIDE; k++) data[i * STRIDE + k] = l[src * F + k];
-        rank[i] = l[src * F + STRIDE];
-        cells[i] = l[src * F + STRIDE + 1];
-      });
-      return { data, cells, rank };
+    const n = l.length / F;
+    const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => l[a * F + STRIDE] - l[b * F + STRIDE] || a - b);
+    const data = new Float32Array(n * STRIDE);
+    const cells = new Int32Array(n);
+    const rank = new Float32Array(n);
+    order.forEach((src, i) => {
+      for (let k = 0; k < STRIDE; k++) data[i * STRIDE + k] = l[src * F + k];
+      rank[i] = l[src * F + STRIDE];
+      cells[i] = l[src * F + STRIDE + 1];
     });
-    return totals;
+    return { data, cells, rank };
+  }
+
+  /** Cases terraformées (rectangle de cases [x0, z0, x1, z1[) : seuls les morceaux touchés sont refaits. */
+  refresh(rect: [number, number, number, number]): void {
+    const c0 = Math.max(0, Math.floor(rect[0] / CHUNK)), c1 = Math.min(this.cw - 1, Math.floor((rect[2] - 1) / CHUNK));
+    const r0 = Math.max(0, Math.floor(rect[1] / CHUNK)), r1 = Math.min(this.ch - 1, Math.floor((rect[3] - 1) / CHUNK));
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) this.chunks[r * this.cw + c] = this.chunkAt(r * this.cw + c, null);
+    this.fillKey = "";
   }
 
   /** Suit les bâtiments de la zone vue : leurs cases (et une marge pour les grands) sont libérées des décorations. */
@@ -435,7 +454,7 @@ export class Decorations {
         const s = i * STRIDE;
         const kind = d[s + 8];
         const b = this.batches[kind];
-        if (!b || (PLANTS[kind] && this.terreau?.at(Math.floor(d[s]), Math.floor(d[s + 2])))) continue;
+        if (!b || counts[kind] * 4 >= b.pos.array.length || (PLANTS[kind] && this.terreau?.at(Math.floor(d[s]), Math.floor(d[s + 2])))) continue;
         const j = counts[kind]++ * 4;
         const pos = b.pos.array as Float32Array;
         const info = b.info.array as Float32Array;

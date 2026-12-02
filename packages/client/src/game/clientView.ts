@@ -60,6 +60,17 @@ export function loop(gc: GameClient, now: number): void {
       void gc.query<Int32Array>("soil", [ui.spectator ? -1 : ui.me]).then((runs) => runs && gc.scene?.terreau === cover && cover.setSoil(runs));
     }
   }
+  // Souche : cases terraformées (désert, terres volcaniques changés en prairie), redemandées quand elles changent
+  if (gc.frame && sc && (gc.frame.terraN > 0 || gc.terraFor !== null)) {
+    const fresh = gc.terraFor !== sc.map;
+    const wait = fresh ? 0 : gc.frame.terraN !== gc.terraSeen ? 900 : 6000;
+    if (now - gc.lastTerra > wait) {
+      gc.lastTerra = now;
+      gc.terraSeen = gc.frame.terraN;
+      gc.terraFor = sc.map;
+      void gc.query<Int32Array>("terra", [ui.spectator ? -1 : ui.me]).then((runs) => runs && gc.scene === sc && gc.terraFor === sc.map && sc.applyTerra(runs));
+    }
+  }
   // zones électriques : vue électrique (touche maintenue) ou pose d'un bâtiment qui consomme ou alimente
   const pv = keymap.held("powerView", gc.keys);
   if (pv !== ui.powerView) ui.powerView = pv;

@@ -176,6 +176,10 @@ export class GameClient {
   spent = new Map<number, number>();
   spentTimer = 0;
   soilSeen = -1;
+  /** Souche : cases terraformées déjà reçues (en-tête de la trame), dernière demande, scène servie */
+  terraSeen = 0;
+  lastTerra = 0;
+  terraFor: unknown = null;
   lastSoil = 0;
   soilFor: unknown = null;
   lootTimer = 0;

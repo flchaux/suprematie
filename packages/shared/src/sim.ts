@@ -12,6 +12,7 @@ export interface SimExports {
   data_json(): number;
   map_info(): number;
   map_heights(): number;
+  map_biomes(): number;
   bot_dump(): number;
   info_building(r: number): number;
   info_unit(id: number): number;
@@ -24,6 +25,8 @@ export interface SimExports {
   can_place_line(nWords: number): number;
   line_cost(nWords: number): number;
   soil_layer(player: number): number;
+  terra_layer(player: number): number;
+  terra_count(): number;
   soil_preview(player: number, kind: number, x: number, y: number): number;
   tile_info(x: number, y: number): number;
   building_at(x: number, y: number): number;
@@ -42,6 +45,7 @@ export interface SimExports {
   anciens_demo(): number;
   ponte_demo(): number;
   soif_demo(): number;
+  desert_demo(): number;
   essaim_demo(): number;
   taming_demo(): number;
   lifts_demo(): number;
@@ -123,6 +127,10 @@ export class Sim {
   mapHeights(): Uint8Array {
     return this.outBytes(this.ex.map_heights());
   }
+  /** Biomes de la carte (voir sim/src/biomes.rs) : poids par texel (8 octets par texel de 2 × 2 cases), puis biome de chaque case. */
+  mapBiomes(): Uint8Array {
+    return this.outBytes(this.ex.map_biomes());
+  }
   /** Files d'ordres : par unité, id, x, y, n, puis n fois (code, x, y). */
   unitOrders(ids: number[]): Int32Array {
     const b = new Uint8Array(new Uint32Array(ids.map((x) => x >>> 0)).buffer);
@@ -194,6 +202,14 @@ export class Sim {
   soilLayer(player: number): Int32Array {
     return this.outI32(this.ex.soil_layer(player)).slice();
   }
+  /** Cases terraformées (désert, terres volcaniques changés en prairie), vues par le joueur (-1 : toutes) : suites [longueur << 8 | joueur + 1]. */
+  terraLayer(player: number): Int32Array {
+    return this.outI32(this.ex.terra_layer(player)).slice();
+  }
+  /** Nombre de cases terraformées (toutes équipes). */
+  terraCount(): number {
+    return this.ex.terra_count() >>> 0;
+  }
   /**
    * Pose d'une frondaison ou d'une racine-puits : [distance de l'herbe (cases, -1 : aucune), dixièmes de seconde par case,
    * rayon à montrer, part (‰), production (‰), pour une racine-puits : cases d'herbe, cases du périmètre, secondes en tout
@@ -251,6 +267,10 @@ export class Sim {
   }
   ponteDemo(): number {
     return this.ex.ponte_demo() >>> 0;
+  }
+  /** Démo des biomes interdits à la Souche : née au désert, terraformeurs au travail (voir sim/src/stress.rs, desert_demo). */
+  desertDemo(): number {
+    return this.ex.desert_demo() >>> 0;
   }
   /** Démo de l'entretien en eau de la Souche : organismes qui se dessèchent (voir sim/src/stress.rs, soif_demo). */
   soifDemo(): number {

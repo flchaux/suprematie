@@ -5,7 +5,7 @@ use crate::data::*;
 use crate::fixed::TILE;
 use crate::world::*;
 
-pub const HEADER: usize = 17;
+pub const HEADER: usize = 18;
 /// ... + plafond total des dépôts, fragments, EPPZ, race, recherches 64 à 127, réserves de la Souche, entretien en eau
 /// (besoin, apport, secondes de manque)
 pub const PLAYER_WORDS: usize = 13 + 4 * NUM_ITEMS + 13;
@@ -544,6 +544,8 @@ pub fn render(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32, player
     out[15] = nm;
     // Souche : cases d'herbe mangées (le client redemande le sol quand ce nombre change, voir soil::layer)
     out[16] = w.soil_n as i32;
+    // Souche : cases terraformées (le client redemande la couche quand ce nombre change, voir biomes::terra_layer)
+    out[17] = w.terra_n as i32;
     // vision de l'équipe du joueur
     out[12] = w.vis_w;
     if with_vis && player >= 0 && (player as usize) < w.players.len() {

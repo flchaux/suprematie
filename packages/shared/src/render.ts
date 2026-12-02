@@ -1,7 +1,7 @@
 // Lecture du tampon de rendu produit par la simulation (voir sim/src/render.rs).
 import { NATURE_TEAM } from "./data.ts";
 
-export const HEADER = 17;
+export const HEADER = 18;
 export const NUM_ITEMS = 32;
 /** ... + plafond de la réserve (dernier mot) */
 export const PLAYER_WORDS = 13 + 4 * NUM_ITEMS + 13;
@@ -53,6 +53,8 @@ export const EV = {
   /** Souche : l'eau manque (x, y d'un puits ou d'une graine-mère, joueur, raison : 0 le besoin dépasse l'apport, 1 les
    * organismes commencent à se dessécher) */
   WATER: 94,
+  /** Souche : terraformation achevée autour d'un terraformeur (x, y, type, joueur ; sim/src/biomes.rs) */
+  TERRAFORMED: 99,
 } as const;
 
 export const UF = { FIRING: 1, WORKING: 2, CHARGING: 4, STUNNED: 8, DEPLOYED: 16, SHIELD: 32, IDLE: 64, CARGO: 128 } as const;
@@ -123,6 +125,8 @@ export interface Frame {
   buildingsVersion: number;
   /** Souche : cases d'herbe mangées (le sol se redemande quand ce nombre change) */
   soilN: number;
+  /** Souche : cases terraformées (désert ou terres volcaniques changés en prairie ; la couche se redemande quand ce nombre change) */
+  terraN: number;
   winner: number;
   vis: Uint8Array | null;
   visW: number;
@@ -184,7 +188,7 @@ export function parseFrame(buf: Int32Array): Frame {
     nShields: buf[13], shieldOff: 0,
     nCarriers: buf[14], carrierOff: 0,
     nMods: buf[15], modOff: 0,
-    buildingsVersion: buf[9], soilN: buf[16], winner: buf[10], vis: null, visW: buf[12],
+    buildingsVersion: buf[9], soilN: buf[16], terraN: buf[17], winner: buf[10], vis: null, visW: buf[12],
   };
   o += f.nUnits * UNIT_WORDS;
   f.buildingOff = o;

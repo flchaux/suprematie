@@ -29,7 +29,26 @@ export function waterRoom(ai: SkirmishAI, S: SoucheState): number {
   if ((me.eauDry ?? 0) > 0) return 0;
   const pressure = ai.underPressure || ai.baseInvaded();
   const cap = (me.eauSupply ?? 0) * (pressure ? 1.3 : 1.05) + Math.min(me.eau, 400) * 4;
-  return cap - (me.eauNeed ?? 0) - pendingThirst(ai, S);
+  // terraformeurs au travail : leur eau est gardée (sans elle, ils attendent que l'armée ait bu), sauf sous la menace
+  return cap - (me.eauNeed ?? 0) - pendingThirst(ai, S) - (pressure ? 0 : terraDrink(ai));
+}
+
+/** Centièmes d'eau par minute d'un terraformeur au travail (sim/src/biomes.rs : une case par seconde, une eau par case). */
+const TERRA_DRINK = 6000;
+const drinkCache = new WeakMap<object, { tick: number; n: number }>();
+
+/** Eau que boivent nos terraformeurs poussés qui ont encore des cases à changer (fiche ; une fois par décision). */
+export function terraDrink(ai: SkirmishAI): number {
+  const c = drinkCache.get(ai);
+  if (c && c.tick === ai.tick) return c.n;
+  const kind = ai.ids.b.terraformer;
+  let n = 0;
+  for (const b of ai.ix.buildingsBy[ai.ctx.slot]) {
+    if (b.kind !== kind || b.build < BUILD_FULL) continue;
+    if (((ai.ctx.sim.infoBuilding(b.ref) as { souche?: { terra?: { left: number } } } | null)?.souche?.terra?.left ?? 0) > 0) n += TERRA_DRINK;
+  }
+  drinkCache.set(ai, { tick: ai.tick, n });
+  return n;
 }
 
 /** Centièmes d'eau par minute d'une frondaison réglée à 100 % (eau::LEAF_WATER : 0,2 par seconde). */

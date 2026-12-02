@@ -5,6 +5,7 @@
 pub mod aide;
 pub mod ameliorations;
 pub mod belts;
+pub mod biomes;
 pub mod bouclier;
 pub mod buildings;
 pub mod chariots;
@@ -195,6 +196,13 @@ pub extern "C" fn map_heights() -> *const u8 {
     set_out_bytes(v)
 }
 
+/// Biomes de la carte (voir biomes::Biomes::export) : poids par texel, puis biome de chaque case.
+#[no_mangle]
+pub extern "C" fn map_biomes() -> *const u8 {
+    let v = with_world(|w| w.biomes.export(), Vec::new());
+    set_out_bytes(v)
+}
+
 #[no_mangle]
 pub extern "C" fn bot_dump() -> *const u8 {
     let v = with_world(|w| render::bot_dump(w), Vec::new());
@@ -317,6 +325,19 @@ pub extern "C" fn can_place_line(n_words: u32) -> *const u8 {
 pub extern "C" fn soil_layer(player: i32) -> *const u8 {
     let v = with_world(|w| soil::layer(w, player), Vec::new());
     set_out_i32(&v)
+}
+
+/// Cases terraformées vues par un joueur (voir biomes::terra_layer) : suites [longueur << 8 | joueur + 1].
+#[no_mangle]
+pub extern "C" fn terra_layer(player: i32) -> *const u8 {
+    let v = with_world(|w| crate::biomes::terra_layer(w, player), Vec::new());
+    set_out_i32(&v)
+}
+
+/// Nombre de cases terraformées (les bots refont leur carte des cases interdites quand il change).
+#[no_mangle]
+pub extern "C" fn terra_count() -> u32 {
+    with_world(|w| w.terra_n, 0)
 }
 
 /// Aperçu de pose d'une frondaison ou d'une racine-puits (voir soil::preview).
@@ -573,6 +594,15 @@ pub extern "C" fn soif_demo() -> u32 {
     h
 }
 
+/// Démo des biomes interdits à la Souche : née au désert, terraformeurs au travail (remplace le monde courant).
+#[no_mangle]
+pub extern "C" fn desert_demo() -> u32 {
+    let w = stress::desert_demo();
+    let h = w.hash();
+    WORLD.with(|x| *x.borrow_mut() = Some(w));
+    h
+}
+
 /// Démo de la Souche, suite : nouveaux organes et organismes (remplace le monde courant).
 #[no_mangle]
 pub extern "C" fn essaim_demo() -> u32 {
@@ -617,6 +647,10 @@ pub extern "C" fn game_winner() -> i32 {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod biomes_tests;
+#[cfg(test)]
+mod terraforme_tests;
 #[cfg(test)]
 mod logistics_tests;
 #[cfg(test)]

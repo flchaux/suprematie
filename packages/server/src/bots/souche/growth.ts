@@ -9,7 +9,7 @@ import type { SkirmishAI } from "../ai.ts";
 import { count, isWater, lineCells, rootPath, ground, type Terrain } from "./grid.ts";
 import { souchePersona } from "./personas.ts";
 import type { Job, SoucheState } from "./state.ts";
-import { pendingThirst, thirstOf, waterRoom } from "./water.ts";
+import { pendingThirst, terraDrink, thirstOf, waterRoom } from "./water.ts";
 
 const MIN = 1200;
 
@@ -337,6 +337,21 @@ export function soucheBuilders(ai: SkirmishAI, S: SoucheState, T: Terrain): SBui
   if (n(b.bloom) < 1 && min > 7 && organRoom && affordable(ai, b.bloom)) {
     L.push({ name: "floraison", prio: 40, make: () => organTask(ai, "floraison", b.bloom, placeNear(ai, S, T, keep, b.bloom, hx + ex * 14, hy + ey * 14, 12, 0, 3)) });
   }
+  // désert, terres volcaniques : un terraformeur quand l'expansion est bloquée ou qu'un gisement ou un lac est
+  // derrière ; un seul à la fois au début (il paie chaque case en eau, celle de l'armée)
+  const tc = ai.ctx.sim.terraCount();
+  if (tc > (S.terraSeen ?? 0) + 40) {
+    // du désert a changé : les rayons arrêtés par lui repartent
+    S.terraSeen = tc;
+    for (const s of S.spokes) if (s.fails > 3) Object.assign(s, { fails: 0, next: ai.tick + 100 });
+  }
+  const reachNow = Math.max(40, Math.min(P.reach, 24 + min * 4));
+  // (une case par seconde, une eau par case : 60 eau par minute, seulement quand l'apport dépasse le besoin de l'armée)
+  // (la ponte lui garde ensuite son eau : waterRoom)
+  const waterOk = (ai.me.eauDry ?? 0) === 0 && ai.me.eau >= 80 && ((ai.me.eauSupply ?? 0) >= ((ai.me.eauNeed ?? 0) + pendingThirst(ai, S)) * 1.05 + terraDrink(ai) + 6000 || ai.me.eau >= 300);
+  if (organRoom && min > 0.5 && waterOk && n(b.terraformer) < Math.min(10, 2 + Math.floor(min / 3)) && affordable(ai, b.terraformer, 0.8) && forbidIn(T, hx, hy, reachNow + 10, 4) > 0) {
+    if (busyTerraformers(ai, T) + reservedOf(b.terraformer) < (min < 10 ? 1 : 2)) L.push({ name: "terraformeur", prio: 93, make: () => terraformTask(ai, S, T, keep, reachNow) });
+  }
   // rayons de racines : l'herbe mangée par les racines, et du terreau pour les frondaisons
   if (rootRoom && ai.me.seve > 30) {
     L.push({ name: "rayon", prio: min < 1.5 ? 108 : 50, make: () => spokeTask(ai, S, T, keep) });
@@ -344,6 +359,85 @@ export function soucheBuilders(ai: SkirmishAI, S: SoucheState, T: Terrain): SBui
   return L;
 }
 const L_SURF = IT.Surface;
+
+// ---------- Désert et terres volcaniques (sim/src/biomes.rs) ----------
+
+/** Cases interdites dans le disque (cx, cy, r), comptées une case sur `step` dans chaque sens. */
+function forbidIn(T: Terrain, cx: number, cy: number, r: number, step = 1): number {
+  let n = 0;
+  for (let y = Math.max(0, cy - r); y <= Math.min(T.h - 1, cy + r); y += step) {
+    for (let x = Math.max(0, cx - r); x <= Math.min(T.w - 1, cx + r); x += step) if ((x - cx) ** 2 + (y - cy) ** 2 <= r * r && T.forbid[y * T.w + x]) n++;
+  }
+  return n;
+}
+
+/** Terraformeurs pas encore poussés, ou qui ont encore des cases à changer (fiche). */
+function busyTerraformers(ai: SkirmishAI, T: Terrain): number {
+  let n = 0;
+  for (const t of T.byKind.get(ai.ids.b.terraformer) ?? []) {
+    if (t.build < BUILD_FULL) n++;
+    else if (((ai.ctx.sim.infoBuilding(t.ref) as { souche?: { terra?: { left: number } } } | null)?.souche?.terra?.left ?? 0) > 0) n++;
+  }
+  return n;
+}
+
+/**
+ * But d'un terraformeur : un gisement ou le bord d'un lac derrière une zone interdite (le plus proche du cœur),
+ * sinon (le réseau est bloqué) la case interdite la plus proche du cœur dans le rayon d'expansion.
+ */
+function terraformGoal(ai: SkirmishAI, S: SoucheState, T: Terrain, reach: number): { x: number; y: number; why: string } | null {
+  const [hx, hy] = heartCenter(ai, T);
+  const near = (x: number, y: number, r: number) => {
+    for (let j = y - r; j <= y + r; j++) for (let i = x - r; i <= x + r; i++) if (i >= 0 && j >= 0 && i < T.w && j < T.h && T.forbid[j * T.w + i]) return true;
+    return false;
+  };
+  const free = (k: string) => (S.bad.get(k) ?? 0) <= ai.tick;
+  for (const s of spotsByDistance(ai, hx, hy, reach)) {
+    if (ai.ctx.sim.tileInfo(s.x, s.y) !== 0 || !near(s.x, s.y, 3) || !free(`tf:${s.x}:${s.y}`)) continue;
+    if (ai.enemySum(L_SURF, s.x * TILE, s.y * TILE, 12) > 0) continue;
+    return { x: s.x, y: s.y, why: "gisement" };
+  }
+  const shore = nearestShore(ai, hx, hy, 40);
+  if (shore && near(shore[0], shore[1], 4) && free(`tf:${shore[0]}:${shore[1]}`)) return { x: shore[0], y: shore[1], why: "lac" };
+  // bloqué : du désert à portée d'expansion
+  if (forbidIn(T, hx, hy, reach, 3) < 30) return null;
+  for (let r = 4; r <= reach; r += 2) {
+    for (let k = 0; k < 24; k++) {
+      const a = (k * Math.PI) / 12;
+      const x = Math.round(hx + Math.cos(a) * r);
+      const y = Math.round(hy + Math.sin(a) * r);
+      if (x < 1 || y < 1 || x >= T.w - 1 || y >= T.h - 1 || !T.forbid[y * T.w + x] || !free(`tf:${x >> 3}:${y >> 3}`)) continue;
+      if (ai.enemySum(L_SURF, x * TILE, y * TILE, 14) > 0) continue;
+      return { x, y, why: "bloqué" };
+    }
+  }
+  return null;
+}
+
+/** Terraformeur : sur notre terreau, au plus près du but, s'il a assez de cases interdites à changer. */
+function terraformTask(ai: SkirmishAI, S: SoucheState, T: Terrain, keep: Uint8Array, reach: number): Task | null {
+  const kind = ai.ids.b.terraformer;
+  const g = terraformGoal(ai, S, T, reach);
+  if (!g) return null;
+  const key = g.why === "bloqué" ? `tf:${g.x >> 3}:${g.y >> 3}` : `tf:${g.x}:${g.y}`;
+  // la case de notre terreau la plus proche du but, en remontant du but vers le cœur
+  const [hx, hy] = heartCenter(ai, T);
+  const L = Math.max(1, Math.round(Math.hypot(g.x - hx, g.y - hy)));
+  let at: [number, number] | null = null;
+  for (let k = 0; k <= L && !at; k++) {
+    const x = Math.round(g.x + ((hx - g.x) * k) / L);
+    const y = Math.round(g.y + ((hy - g.y) * k) / L);
+    if (T.soil[y * T.w + x]) at = placeNear(ai, S, T, keep, kind, x, y, 6, 12);
+  }
+  // utile seulement s'il a de quoi faire (rayon de 16 cases)
+  if (!at || forbidIn(T, at[0] + 1, at[1] + 1, 16, 2) < 12) {
+    S.bad.set(key, ai.tick + 1800);
+    return null;
+  }
+  S.bad.set(key, ai.tick + 900);
+  ai.log("terraformeur", g.why, at[0], at[1], "vers", g.x, g.y);
+  return organTask(ai, "terraformeur", kind, at);
+}
 
 /** Gisements (sauf geysers) du plus proche au plus loin de la graine-mère, sans racine saline. */
 function spotsByDistance(ai: SkirmishAI, hx: number, hy: number, reach: number): { x: number; y: number }[] {

@@ -184,12 +184,35 @@ fn stamp(w: &mut World, b: usize, clip: (i32, i32, i32, i32)) {
     if x0 >= x1 {
         return;
     }
+    let wl = w.map.water_level;
     for y in y0..y1 {
         let row = (y * mw) as usize;
-        for v in &mut w.terreau[row + x0 as usize..row + x1 as usize] {
-            *v |= bit;
+        for i in row + x0 as usize..row + x1 as usize {
+            // pas de terreau sur une case interdite (désert, terres volcaniques)
+            if !crate::biomes::forbidden_at(&w.biomes.cell, &w.terra, &w.map.height, wl, i) {
+                w.terreau[i] |= bit;
+            }
         }
     }
+}
+
+/// La case `i` vient d'être terraformée : le terreau des poteaux poussés qui la couvrent s'y étend.
+pub fn cell_opened(w: &mut World, i: usize) {
+    if w.terreau.is_empty() {
+        return;
+    }
+    let (tx, ty) = (i as i32 % w.map.w, i as i32 / w.map.w);
+    let mut bits = w.terreau[i];
+    w.grid.query_buildings(tx * TILE + TILE / 2, ty * TILE + TILE / 2, (MAX_SUPPLY + 4) * TILE, |p| {
+        let pb = &w.buildings[p];
+        if is_pole(pb) {
+            let z = zone(pb);
+            if tx >= z.0 && tx < z.2 && ty >= z.1 && ty < z.3 {
+                bits |= 1 << pb.owner;
+            }
+        }
+    });
+    w.terreau[i] = bits;
 }
 
 /// Un poteau vient de pousser.
@@ -236,10 +259,11 @@ pub fn pole_removed(w: &mut World, b: usize) {
 
 // ---------- Herbe ----------
 
-/// Case d'herbe : à terre, sans falaise ni bâtiment, terreau de personne.
+/// Case d'herbe : à terre, sans falaise ni bâtiment, terreau de personne, hors des biomes interdits
+/// (désert, terres volcaniques, sauf terraformés : voir biomes.rs).
 #[inline]
 fn grass(w: &World, i: usize) -> bool {
-    w.terreau.get(i) == Some(&0) && w.map.occ[i] == 0 && w.map.cliff[i] == 0 && w.map.height[i] >= w.map.water_level
+    w.terreau.get(i) == Some(&0) && w.map.occ[i] == 0 && w.map.cliff[i] == 0 && w.map.height[i] >= w.map.water_level && !crate::biomes::forbidden(w, i)
 }
 
 /// Case d'herbe au bord du terreau du joueur (un de ses quatre côtés en est) : une frondaison ne mange que là.
@@ -534,8 +558,8 @@ pub fn net_at(w: &World, owner: u8, tx: i32, ty: i32) -> u16 {
 
 // ---------- Sauvegarde, affichage ----------
 
-/// Suites (longueur, valeur) du sol mangé.
-fn runs(soil: &[u8], mut f: impl FnMut(u32, u8)) {
+/// Suites (longueur, valeur) du sol mangé (et des cases terraformées, biomes::terra_layer).
+pub fn runs(soil: &[u8], mut f: impl FnMut(u32, u8)) {
     let mut i = 0;
     while i < soil.len() {
         let v = soil[i];

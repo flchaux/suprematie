@@ -681,6 +681,66 @@ pub fn soif_demo() -> World {
     w
 }
 
+/// Démo des biomes interdits à la Souche (`?demo=desert`, joueur 0) : une Souche née au désert (graine 9910),
+/// le disque rapide de sa graine-mère déjà terraformé, une file de racines jusqu'au bord du désert à l'est et
+/// deux terraformeurs poussés sur sa lisière, sur une réserve sans fond : leur front avance, une case par seconde.
+pub fn desert_demo() -> World {
+    let mut w = World::new(&[9910, 512, 1, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 1, RACE_SOUCHE as i32, RACE_INDUS as i32]);
+    w.place_start_buildings();
+    let heart = (0..w.buildings.len()).find(|&b| w.buildings[b].alive && w.buildings[b].owner == 0 && w.buildings[b].kind == B_SEED_HEART);
+    let Some(heart) = heart else { return w };
+    for _ in 0..2 {
+        w.step(&[]);
+    }
+    // la phase rapide de la graine-mère, d'un coup
+    let fast = crate::biomes::order_len(crate::biomes::HEART_FAST_R);
+    let (hx, hy) = (w.buildings[heart].x, w.buildings[heart].y);
+    for k in 0..fast {
+        let (dx, dy) = crate::biomes::order()[k];
+        let (x, y) = (hx + 1 + dx as i32, hy + 1 + dy as i32);
+        if x >= 0 && y >= 0 && x < w.map.w && y < w.map.h && crate::biomes::forbidden(&w, w.map.idx(x, y)) {
+            let i = w.map.idx(x, y);
+            crate::biomes::terraform(&mut w, i, 0);
+        }
+    }
+    w.buildings[heart].terra = fast as u16;
+    // files de racines vers l'est et le nord, jusqu'à la lisière, et un terraformeur au bout de chacune
+    let mut ends = Vec::new();
+    for (dx, dy) in [(1, 0), (0, -1)] {
+        let (mut x, mut y) = if dx != 0 { (hx + 3, hy + 1) } else { (hx + 1, hy - 1) };
+        let mut last = None;
+        for _ in 0..60 {
+            let Some(b) = place_building(&mut w, 0, B_ROOT, x, y, 0) else { break };
+            complete_building(&mut w, b);
+            last = Some((x, y));
+            x += dx;
+            y += dy;
+        }
+        if let Some(e) = last {
+            ends.push(e);
+        }
+    }
+    crate::buildings::rebuild_power(&mut w);
+    for _ in 0..10 {
+        w.step(&[]);
+    }
+    for (i, &(x, y)) in ends.iter().enumerate() {
+        let (ox, oy) = if i == 0 { (-2, 1) } else { (1, 1) };
+        if let Some(b) = place_building(&mut w, 0, B_TERRAFORMER, x + ox, y + oy, 0).or_else(|| place_building(&mut w, 0, B_TERRAFORMER, x + ox, y - 2, 0)) {
+            complete_building(&mut w, b);
+        }
+    }
+    crate::buildings::rebuild_power(&mut w);
+    for _ in 0..10 {
+        w.step(&[]);
+    }
+    let net = w.buildings[heart].net as usize;
+    if net != 0 {
+        w.nets[net].unlimited = true;
+    }
+    w
+}
+
 pub fn ponte_demo() -> World {
     let mut w = World::new(&[19, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 1, RACE_SOUCHE as i32, RACE_INDUS as i32]);
     let (sx, sy) = w.map.starts[0];

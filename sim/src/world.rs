@@ -472,11 +472,14 @@ pub struct Building {
     /// il refait son mécano détruit (0 : rien en attente ; voir mecano.rs)
     pub fix: u16,
     pub mech_at: u32,
+    /// Souche, graine-mère et terraformeur : curseur de la terraformation (rang dans biomes::order de la
+    /// prochaine case à regarder)
+    pub terra: u16,
 }
 crate::ser_struct!(Building {
     alive, gen, kind, owner, dir, x, y, hp, build, paid, net, wake, recipe, inv, out, progress, working, hand, phase, timer, line, line_idx,
     queue, repeat, rally, cooldown, target, turret, shield, shield_down, link, charge, ammo, stun, enabled, watchers, stalled, tech, stash,
-    share, pass, vpass, level, floor, upgrade, filters, flow, flow_at, turn, lot, fuel, fuel_alert, split; since 2: clock, shards, purity; since 8: mods, mod_job, mod_left, mod_n; since 11: kit; since 16: fix, mech_at
+    share, pass, vpass, level, floor, upgrade, filters, flow, flow_at, turn, lot, fuel, fuel_alert, split; since 2: clock, shards, purity; since 8: mods, mod_job, mod_left, mod_n; since 11: kit; since 16: fix, mech_at; since 18: terra
 });
 
 impl Building {
@@ -714,6 +717,12 @@ pub struct World {
     pub aquifer: Vec<u32>,
     /// Souche : eau déjà tirée par les puits, par maille (maille, quantité ; mailles croissantes, sauvegardé)
     pub drawn: Vec<(u32, u32)>,
+    /// Biomes de la carte (dérivés de la carte générée, jamais sauvegardés ; voir biomes.rs)
+    pub biomes: crate::biomes::Biomes,
+    /// Souche : cases terraformées (0, ou joueur + 1 ; vide tant que rien n'est terraformé ; sauvegardé, format 18)
+    /// et leur nombre (voir biomes.rs)
+    pub terra: Vec<u8>,
+    pub terra_n: u32,
     /// Souche : réseau que nourrit la Reine enracinée de chaque joueur (dérivé, refait à chaque tick)
     pub royal: Vec<u16>,
     /// Transhumants : état de chaque Arche (tourelles, atelier embarqué…), par case d'unité croissante
@@ -739,6 +748,7 @@ impl World {
         let water = params.get(2).copied().unwrap_or(0) != 0;
         let np = (params.get(3).copied().unwrap_or(2).clamp(1, MAX_PLAYERS as i32)) as usize;
         let map = Map::generate(seed, size, water, np);
+        let biomes = crate::biomes::Biomes::compute(&map);
         let mut players = Vec::new();
         let mut n_teams = 0u8;
         for i in 0..np {
@@ -838,6 +848,9 @@ impl World {
             aid: Vec::new(),
             aquifer: Vec::new(),
             drawn: Vec::new(),
+            biomes,
+            terra: Vec::new(),
+            terra_n: 0,
             royal: Vec::new(),
             arks: Vec::new(),
             flock: Vec::new(),
@@ -1241,6 +1254,9 @@ impl World {
         }
         if self.soil_n != 0 {
             h.add(self.soil_n as u64);
+        }
+        if self.terra_n != 0 {
+            h.add(self.terra_n as u64 | 1 << 40);
         }
         for a in &self.acid {
             h.add_i32(a.x);

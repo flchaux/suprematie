@@ -7,7 +7,7 @@ import { attribute, texture, positionWorld, vec2, float, mix, uniform, vec3, mx_
 import { fogFactor, applyFog, setFogTexture } from "./fog.ts";
 import { applyTerreau } from "./terreau.ts";
 import { depositSample, groundColor, loadGroundTextures, setBiomeTextures, setDepositTexture } from "./ground.ts";
-import { biomeMap, groundChain, rockWeight } from "./biomes.ts";
+import { biomeMap, groundChain, rockWeight, type BiomeMap, type BiomePair } from "./biomes.ts";
 import { habillageTexels } from "./habillage.ts";
 import { habillageTexture, setHabillageTexture } from "./habillageNode.ts";
 import { Deposits, depositMask } from "./deposits.ts";
@@ -22,10 +22,12 @@ export interface MapData {
   starts: [number, number][];
   /** purity : rendement en % (50 impur, 100 normal, 200 pur) */
   spots: { kind: number; x: number; y: number; purity: number }[];
+  /** biomes calculés par la simulation (`Sim.mapBiomes`, voir render/biomes.ts) ; absents : prairie partout */
+  biomes?: Uint8Array;
 }
 
-export function parseMapInfo(info: Int32Array, heights: Uint8Array): MapData {
-  const m: MapData = { w: info[0], h: info[1], waterLevel: info[2], heights, starts: [], spots: [] };
+export function parseMapInfo(info: Int32Array, heights: Uint8Array, biomes?: Uint8Array): MapData {
+  const m: MapData = { w: info[0], h: info[1], waterLevel: info[2], heights, starts: [], spots: [], biomes };
   let o = 4;
   for (let i = 0; i < info[3]; i++, o += 2) m.starts.push([info[o], info[o + 1]]);
   const ns = info[o++];
@@ -64,6 +66,10 @@ const C_DIRT = [0.42, 0.38, 0.3];
 /** Position dans la chaîne des couches du sol et poids de la roche : voir biomes.ts. */
 export { groundChain, rockWeight };
 
+/** Objets de travail de Terrain.groundVertex. */
+const scratchPair: BiomePair = { a: 0, b: 0, t: 0 };
+const scratchColor: [number, number, number] = [0, 0, 0];
+
 /** Lissage temporel du brouillard : vitesse d'apparition / de disparition (niveaux par seconde). */
 const FOG_REVEAL = 900;
 const FOG_HIDE = 260;
@@ -86,6 +92,9 @@ export class Terrain {
   biomeTex: THREE.DataTexture[] = [];
   /** carte de l'habillage des modèles (voir habillageTexels) */
   habillageTex!: THREE.DataTexture;
+  /** sommets du sol : une case sur `step`, `nx` par ligne */
+  private step = 1;
+  private nx = 0;
   private texturedMat: THREE.Material | null = null;
   private plainMat!: THREE.Material;
   private wantDetail = true;
@@ -104,29 +113,17 @@ export class Terrain {
     // La carte est plate : le sol ne se colore plus selon l'altitude mais selon la distance à l'eau
     // (rive le long des côtes), un bruit à grande échelle (taches de la couche secondaire) et le biome.
     const bm = biomeMap(map);
-    const bc: [number, number, number] = [0, 0, 0];
+    this.step = step;
+    this.nx = nx;
     for (let j = 0; j < nz; j++) {
       for (let i = 0; i < nx; i++) {
         const x = i * step;
         const z = j * step;
-        const hc = hv(x, z);
         const k = j * nx + i;
         pos[k * 3] = x;
-        pos[k * 3 + 1] = hc * HSCALE;
+        pos[k * 3 + 1] = hv(x, z) * HSCALE;
         pos[k * 3 + 2] = z;
-        // pente : différences centrées sur 2 cases, plus douces que la différence brute
-        const gx = (hv(x + 2, z) - hv(x - 2, z)) / 4;
-        const gz = (hv(x, z + 2) - hv(x, z - 2)) / 4;
-        const slope = Math.hypot(gx, gz) * 1.6;
-        const pair = bm.pairAt(x, z);
-        const chain = bm.chainAt(x, z, hc, pair);
-        const rock = rockWeight(slope);
-        gnd[k * 2] = chain;
-        gnd[k * 2 + 1] = rock;
-        // couleur sans textures : couches des deux biomes, puis la roche (la terre au bord de l'eau)
-        bm.colorAt(chain, pair, bc);
-        const rc = chain < 1.6 ? C_DIRT : C_ROCK;
-        for (let q = 0; q < 3; q++) col[k * 3 + q] = bc[q] + (rc[q] - bc[q]) * rock;
+        this.groundVertex(bm, i, j, gnd, col);
       }
     }
     const idx = new Uint32Array((nx - 1) * (nz - 1) * 6);
@@ -262,6 +259,60 @@ export class Terrain {
   }
 
   /** Réglage « Détails du sol » : textures mélangées ou couleurs simples. */
+  /** Chaîne des couches, roche et couleur sans textures du sommet (i, j) du sol (attributs `ground` et `color`). */
+  private groundVertex(bm: BiomeMap, i: number, j: number, gnd: Float32Array, col: Float32Array): void {
+    const { w, h, heights } = this.map;
+    const hAt = (x: number, z: number) => heights[Math.min(h - 1, Math.max(0, z)) * w + Math.min(w - 1, Math.max(0, x))];
+    // hauteur d'un sommet : moyenne des 4 cases qui le touchent
+    const hv = (x: number, z: number) => (hAt(x - 1, z - 1) + hAt(x, z - 1) + hAt(x - 1, z) + hAt(x, z)) / 4;
+    const x = i * this.step;
+    const z = j * this.step;
+    const k = j * this.nx + i;
+    // pente : différences centrées sur 2 cases, plus douces que la différence brute
+    const gx = (hv(x + 2, z) - hv(x - 2, z)) / 4;
+    const gz = (hv(x, z + 2) - hv(x, z - 2)) / 4;
+    const slope = Math.hypot(gx, gz) * 1.6;
+    // La carte est plate : le sol ne se colore plus selon l'altitude mais selon la distance à l'eau
+    // (rive le long des côtes), un bruit à grande échelle (taches de la couche secondaire) et le biome.
+    const pair = bm.pairAt(x, z, scratchPair);
+    const chain = bm.chainAt(x, z, hv(x, z), pair);
+    const rock = rockWeight(slope);
+    gnd[k * 2] = chain;
+    gnd[k * 2 + 1] = rock;
+    // couleur sans textures : couches des deux biomes, puis la roche (la terre au bord de l'eau)
+    bm.colorAt(chain, pair, scratchColor);
+    const rc = chain < 1.6 ? C_DIRT : C_ROCK;
+    for (let q = 0; q < 3; q++) col[k * 3 + q] = scratchColor[q] + (rc[q] - scratchColor[q]) * rock;
+  }
+
+  /**
+   * Cases terraformées (rectangle de cases [x0, z0, x1, z1[, voir BiomeMap.setTerra) : poids des biomes,
+   * habillage des modèles et sommets du sol refaits sur place, sans tout recalculer.
+   */
+  updateBiomes(rect: [number, number, number, number]): void {
+    const bm = biomeMap(this.map);
+    const C = bm.cells;
+    // texels touchés, et leurs voisins (lecture bilinéaire)
+    const i0 = Math.max(0, Math.floor(rect[0] / C) - 1), i1 = Math.min(bm.tw, Math.ceil(rect[2] / C) + 1);
+    const j0 = Math.max(0, Math.floor(rect[1] / C) - 1), j1 = Math.min(bm.th, Math.ceil(rect[3] / C) + 1);
+    for (const [half, tex] of this.biomeTex.entries()) {
+      const data = tex.image.data as Uint8Array;
+      for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) for (let q = 0; q < 4; q++) data[(j * bm.tw + i) * 4 + q] = bm.weights[(j * bm.tw + i) * 8 + half * 4 + q];
+      tex.needsUpdate = true;
+    }
+    habillageTexels(bm, this.habillageTex.image.data as Uint8Array, i0, j0, i1, j1);
+    this.habillageTex.needsUpdate = true;
+    const geo = this.ground.geometry;
+    const gnd = geo.getAttribute("ground") as THREE.BufferAttribute;
+    const col = geo.getAttribute("color") as THREE.BufferAttribute;
+    const nz = Math.floor(this.map.h / this.step) + 1;
+    const vi0 = Math.max(0, Math.floor((i0 * C) / this.step)), vi1 = Math.min(this.nx, Math.ceil((i1 * C) / this.step) + 1);
+    const vj0 = Math.max(0, Math.floor((j0 * C) / this.step)), vj1 = Math.min(nz, Math.ceil((j1 * C) / this.step) + 1);
+    for (let j = vj0; j < vj1; j++) for (let i = vi0; i < vi1; i++) this.groundVertex(bm, i, j, gnd.array as Float32Array, col.array as Float32Array);
+    gnd.needsUpdate = true;
+    col.needsUpdate = true;
+  }
+
   setDetail(on: boolean): void {
     this.wantDetail = on;
     this.ground.material = on && this.texturedMat ? this.texturedMat : this.plainMat;

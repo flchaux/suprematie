@@ -1122,8 +1122,9 @@ pub const B_WELL: u16 = 81;
 pub const B_GANGLION: u16 = 82;
 pub const B_BILE_GLAND: u16 = 83;
 pub const B_MEMBRANE_DOME: u16 = 84;
+pub const B_TERRAFORMER: u16 = 85;
 
-pub const BUILDINGS: [BuildingDef; 85] = [
+pub const BUILDINGS: [BuildingDef; 86] = [
     BuildingDef { key: "extractor", name: "Extracteur", size: (2, 2), hp: 400, power_use: 90, cost: &[(IRON_PLATE, 10), (COPPER_PLATE, 5)], build: 4, class: BClass::Extractor, deposit: 255, ..BD },
     BuildingDef { key: "belt1", name: "Tapis roulant", hp: 60, cost: &[(IRON_PLATE, 1)], build: 1, power_use: 1, class: BClass::Belt, speed: 24, passable: true, vision: 0, ..BD },
     BuildingDef { key: "belt2", name: "Tapis rapide", hp: 80, cost: &[(IRON_PLATE, 1), (GEAR, 1)], build: 1, tech: 8, power_use: 2, class: BClass::Belt, speed: 48, passable: true, vision: 0, ..BD },
@@ -1227,6 +1228,8 @@ pub const BUILDINGS: [BuildingDef; 85] = [
     BuildingDef { key: "ganglion", name: "Ganglion", size: (2, 2), hp: 700, cost: &[(SEVE, 120), (SELS, 40)], build: 12, tech: T_S_GANGLIA, class: BClass::Organ, vision: 6, race: RACE_SOUCHE, ..BD },
     BuildingDef { key: "bile_gland", name: "Glande à fiel", size: (2, 2), hp: 3600, cost: &[(SEVE, 200), (SELS, 90)], build: 18, tech: T_S_BILE_GLANDS, class: BClass::Turret, weapon: 81, vision: 28, race: RACE_SOUCHE, ..BD },
     BuildingDef { key: "membrane_dome", name: "Dôme de membrane", size: (2, 2), hp: 1800, cost: &[(SEVE, 320), (SELS, 140), (EAU, 80)], build: 24, tech: T_S_VEILS, class: BClass::Shield, shield_r: 12, shield_hp: 7000, vision: 10, race: RACE_SOUCHE, ..BD },
+    // Souche, biomes (voir biomes.rs) : terraformeur, qui change en prairie le désert et les terres volcaniques de son rayon
+    BuildingDef { key: "terraformer", name: "Terraformeur", size: (2, 2), hp: 900, cost: &[(SEVE, 120), (SELS, 40)], build: 12, class: BClass::Organ, vision: 10, race: RACE_SOUCHE, ..BD },
 ];
 
 /// Rayon d'action d'une base de robots (cases) et nombre de robots par base.

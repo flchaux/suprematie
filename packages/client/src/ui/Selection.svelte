@@ -21,6 +21,7 @@
   import { NATURE_COLOR } from "@supreme/shared";
   import { factoryUnitKinds } from "../game/catalog.ts";
   import { keyOf } from "../game/keys.svelte.ts";
+  import { BIOMES, BIOME_NAMES } from "../render/biomes.ts";
   /** geyser : « gisement » de vapeur, pour la centrale géothermique (voir sim/src/data.rs) */
   const GEYSER = 250;
 
@@ -417,6 +418,18 @@
           <div class="row small" title="Pousse grâce aux organismes sacrifiés"><span class="kicker">Sacrifices</span> <Item id={SEVE} size={16} /> <b class="num">{sv.heart.fed.toLocaleString("fr-FR")}</b><span class="dim"> / <span class="num">{sv.heart.need.toLocaleString("fr-FR")}</span> sève</span></div>
           <div class="upbar"><span style="width: {(sv.heart.fed / sv.heart.need) * 100}%"></span></div>
           <span class="dim small">Clic droit avec des organismes : ils s'y sacrifient.</span>
+        {/if}
+        {#if sv.biome !== undefined}
+          {@const bn = BIOMES[sv.biome] ?? "prairie"}
+          <div class="row small" title="La Souche ne pousse ni dans le désert ni sur les terres volcaniques : la graine-mère et le terraformeur les changent en prairie"><span class="kicker">Biome</span> <span>{BIOME_NAMES[bn]}</span>{#if bn === "desert" || bn === "volcan"} <span class="bad">· la Souche n'y pousse pas</span>{/if}</div>
+        {/if}
+        {#if sv.terra}
+          {@const tf = sv.terra}
+          <div class="row small" title="Change en prairie, une à une, la plus proche d'abord, les cases de désert et de terres volcaniques de son rayon ; c'est définitif">
+            <span class="kicker">Terraforme</span>
+            {#if tf.left > 0}<span><b class="num">{tf.left.toLocaleString("fr-FR")}</b> case{tf.left > 1 ? "s" : ""} à changer dans <span class="num">{tf.r}</span> cases</span>{#if tf.seve}<span class="dim">· <Item id={SEVE} size={14} />{tf.seve} <Item id={EAU} size={14} />{tf.eau} par case</span>{/if}{#if !tf.working}<span class="bad"> · en attente de sève ou d'eau</span>{/if}
+            {:else}<span class="good">fini : tout est prairie dans ses {tf.r} cases</span>{/if}
+          </div>
         {/if}
         {#if sv.far}<div class="row small" title="Plus loin de la graine-mère, plus cher"><span class="kicker">Distance</span> <span class="num">{sv.far / 2}</span> cases de la graine-mère <span class="dim">· coût +{sv.far} %</span></div>{/if}
         {#if sv.soil}

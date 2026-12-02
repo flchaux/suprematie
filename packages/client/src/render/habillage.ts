@@ -85,13 +85,12 @@ export function habillageMix(a: number, b: number, t: number, land = 1, out: Flo
  * BIOME_CELLS × BIOME_CELLS cases) : biome dominant, second biome, part du second (0..255), part de
  * terre ferme (0 : eau, pas de dépôt). Lus au plus proche par le shader (des numéros ne s'interpolent pas).
  */
-export function habillageTexels(bm: BiomeMap): Uint8Array {
-  const { tw, th, cells, weights, map } = bm;
-  const out = new Uint8Array(tw * th * 4);
+export function habillageTexels(bm: BiomeMap, out: Uint8Array = new Uint8Array(bm.tw * bm.th * 4), i0 = 0, j0 = 0, i1 = bm.tw, j1 = bm.th): Uint8Array {
+  const { tw, cells, weights, map } = bm;
   const w = new Float32Array(BIOME_COUNT);
   const pair: BiomePair = { a: 0, b: 0, t: 0 };
-  for (let j = 0; j < th; j++) {
-    for (let i = 0; i < tw; i++) {
+  for (let j = j0; j < j1; j++) {
+    for (let i = i0; i < i1; i++) {
       const o = j * tw + i;
       for (let k = 0; k < BIOME_COUNT; k++) w[k] = weights[o * 8 + k];
       topPair(w, pair);
