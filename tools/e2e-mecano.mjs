@@ -82,7 +82,8 @@ const sel = await page.evaluate(() => {
   return false;
 });
 check(sel, "atelier sélectionné");
-await page.waitForFunction(() => [...document.querySelectorAll(".shoptabs button")].length === 2, null, { timeout: 60000 }).catch(() => {});
+// onglets de l'atelier : Combat, Chariots, puis Épaves (celui-ci quand le mécano est là)
+await page.waitForFunction(() => [...document.querySelectorAll(".shoptabs button")].some((e) => e.textContent.includes("Épaves")), null, { timeout: 60000 }).catch(() => {});
 const tab = await page.evaluate(() => {
   const b = [...document.querySelectorAll(".shoptabs button")].find((e) => e.textContent.includes("Épaves"));
   b?.click();

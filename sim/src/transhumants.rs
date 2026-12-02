@@ -390,6 +390,52 @@ pub fn glued(w: &World, b: usize) -> Vec<usize> {
     near
 }
 
+/// Recettes qu'un assembleur des Transhumants prend de lui-même, de la plus utile à la moins utile : ce que coûtent
+/// leurs modules, unités et améliorations (pas les paquets de recherche : ils cherchent avec des relevés).
+const AUTO_ASSEMBLY: [&str; 6] = ["gear", "cable", "circuit", "ammo", "engine", "processor"];
+
+/// Assembleur des Transhumants terminé sans recette (fin du déploiement d'un chenillard sans recette à bord ; à la
+/// place des machines jumelles, voir `twins::adopt_twin_recipe`) : deux assembleurs voisins ne prennent pas d'eux-mêmes
+/// la même recette. Voisins : les assembleurs collés et ceux de son réseau de transfert (bâtiments collés de proche en
+/// proche, parcourus ici sans attendre le recalcul de `World::tnets`). Si l'un d'eux a une recette, il prend la
+/// première recette permise d'`AUTO_ASSEMBLY` qu'aucun ne fait, en recette automatique (pas fixée par le joueur) ;
+/// s'il n'en reste aucune, il reste sans recette. Sans voisin qui fabrique, il reste sans recette, comme avant.
+pub fn auto_assembler_recipe(w: &mut World, b: usize) {
+    // réseau du nouvel assembleur : parcours en largeur des modules collés, par indice croissant
+    let mut seen = vec![false; w.buildings.len()];
+    seen[b] = true;
+    let mut todo = vec![b];
+    let mut taken = [false; RECIPES.len()];
+    let mut any = false;
+    while let Some(m) = todo.pop() {
+        for o in glued(w, m) {
+            if seen[o] {
+                continue;
+            }
+            seen[o] = true;
+            todo.push(o);
+            let ob = &w.buildings[o];
+            if ob.def().class == BClass::Crafter && ob.def().crafter == Crafter::Assembler && ob.recipe != RECIPE_NONE {
+                taken[ob.recipe as usize] = true;
+                any = true;
+            }
+        }
+    }
+    if !any {
+        return;
+    }
+    let p = &w.players[w.buildings[b].owner as usize];
+    let pick = AUTO_ASSEMBLY.iter().filter_map(|k| RECIPES.iter().position(|r| r.key == *k)).find(|&r| !taken[r] && RECIPES[r].crafter == Crafter::Assembler && p.has_tech(RECIPES[r].tech));
+    let Some(r) = pick else {
+        return;
+    };
+    let bb = &mut w.buildings[b];
+    bb.recipe = r as u8;
+    bb.repeat = false;
+    bb.wake = 0;
+    buildings::wake_watchers(w, b);
+}
+
 /// Intérêt d'une case devant la face avant du module `b` (orientation automatique) : un voisin qui reçoit
 /// ce que le module produit (foreuse, fabricant) attire la face avant ; une usine veut une sortie libre ;
 /// les autres modules se tournent vers le côté dégagé.

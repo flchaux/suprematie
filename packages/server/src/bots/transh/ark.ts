@@ -7,9 +7,9 @@
 //   courant, ne peut plus en fabriquer ; l'Arche en refait un (atelier de secours).
 // - Les pisteurs découvrent la carte : chaque case de vision découverte rapporte des relevés (recherche,
 //   améliorations). Ils vont aux cases que nos unités n'ont pas encore vues, loin des menaces.
-import type { Cmd } from "@supreme/shared";
-import { BUILD_FULL, arkQueue, arkTurrets, move } from "@supreme/shared";
-import { TILE, dist2 } from "../util.ts";
+import type { BotUnit, Cmd } from "@supreme/shared";
+import { BUILD_FULL, Layer, arkQueue, arkTurrets, move } from "@supreme/shared";
+import { TILE, dist2, unitsNear } from "../util.ts";
 import { T } from "../intel.ts";
 import { commander } from "../commander.ts";
 import type { TranshAI } from "./ai.ts";
@@ -23,6 +23,8 @@ export function arkThink(ai: TranshAI, out: Cmd[]): void {
   if (!ark) return;
   const camp = ai.camp;
   rescueGenerator(ai, ark.id, out);
+  // une force écrasante approche : l'Arche, lente, part avant qu'elle n'arrive
+  if (evade(ai, ark, out)) return;
   // en danger : à l'abri (comme le commandant des Industriels)
   commander(ai, out);
   if (ai.tick < ai.cmdHoldUntil || !camp || ai.migrating()) return;
@@ -64,6 +66,62 @@ function parkPoint(ai: TranshAI, park: [number, number]): [number, number] {
   const r = (DOCK_REACH - 2) * TILE;
   if (d <= r) return park;
   return [Math.round(cx + ((park[0] - cx) * r) / d), Math.round(cy + ((park[1] - cy) * r) / d)];
+}
+
+/** Rayon (cases) où l'Arche guette une grande armée ennemie, et longueur de chaque fuite. */
+const EVADE_WATCH = 45;
+const EVADE_STEP = 30;
+/** Force ennemie au sol, en multiple de notre défense autour de l'Arche (elle comprise), qui la fait partir. */
+const EVADE_RATIO = 2;
+
+/**
+ * Fuite devant une force écrasante. Le commandant ne recule qu'à 22 cases d'un ennemi (commander.ts) : trop tard pour
+ * l'Arche (vitesse 16) face à une grande armée, qui l'abat avant qu'elle ait fait quelques cases, et sa mort élimine le
+ * joueur. Quand les ennemis au sol à 45 cases dépassent du double nos unités et tourelles autour d'elle (elle
+ * comprise), elle part de 30 cases vers le point du cercle le plus éloigné de leur centre (dans la carte), et repart
+ * tant que la menace dure ; le campement ne tiendrait pas de toute façon. Elle reprend son stationnement une fois la
+ * force passée. Vrai : l'Arche fuit (le reste de sa conduite attend).
+ */
+function evade(ai: TranshAI, ark: BotUnit, out: Cmd[]): boolean {
+  const enemy = ai.enemySum(T.Surface, ark.x, ark.y, EVADE_WATCH);
+  if (enemy <= 0 || enemy < ai.friendSum(T.Surface, ark.x, ark.y, 30) * EVADE_RATIO) return false;
+  // centre des ennemis armés au sol
+  let ex = 0;
+  let ey = 0;
+  let en = 0;
+  unitsNear(ai.ix, ark.x, ark.y, EVADE_WATCH * TILE, (u) => {
+    const d = ai.ctx.data.units[u.kind];
+    if (!ai.hostileIds.includes(u.owner) || d.weapons.length === 0 || d.layer === Layer.Air) return;
+    ex += u.x;
+    ey += u.y;
+    en++;
+  });
+  if (en === 0) return false;
+  if (ai.tick - ai.arkEvadedAt < 60 && ark.nOrders > 0) return true;
+  ex /= en;
+  ey /= en;
+  const m = ai.ctx.map;
+  let best = -1;
+  let tx = ark.x;
+  let ty = ark.y;
+  for (let k = 0; k < 16; k++) {
+    const a = (k * Math.PI) / 8;
+    const x = ark.x + Math.cos(a) * EVADE_STEP * TILE;
+    const y = ark.y + Math.sin(a) * EVADE_STEP * TILE;
+    if (x < 4 * TILE || y < 4 * TILE || x > (m.w - 4) * TILE || y > (m.h - 4) * TILE) continue;
+    const d = dist2(x, y, ex, ey);
+    if (d > best) {
+      best = d;
+      tx = x;
+      ty = y;
+    }
+  }
+  if (best < 0) return false;
+  out.push(move([ark], Math.round(tx), Math.round(ty)));
+  if (ai.tick - ai.arkEvadedAt > MIN) ai.log("Arche : fuite devant une force écrasante");
+  ai.arkEvadedAt = ai.tick;
+  ai.cmdMoved = ai.tick;
+  return true;
 }
 
 /** Plus aucun générateur, ni déployé ni replié : l'Arche en refait un, une demande toutes les deux minutes au plus. */
