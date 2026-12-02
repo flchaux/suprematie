@@ -2,9 +2,10 @@
 // (clé : variable OPENAI_API_KEY). Images brutes dans tools/textures/raw/ (non versionné) ;
 // process.py les rend raccordables et les réduit pour le client.
 //
-//   node tools/textures/generate.mjs [clé…] [--quality low|medium|high] [--force]
+//   node tools/textures/generate.mjs [clé…] [--quality low|medium|high] [--model nom] [--force]
 // Les textures du sol ont pour clé « ground_<nom> » (ex. ground_grass) ; « ground » seul les choisit toutes.
 import { mkdirSync, existsSync, writeFileSync } from "node:fs";
+import { DEFAULT_MODEL, checkModel, isFinal } from "../openai-images.mjs";
 import { MATERIALS, STYLE, ORGANIC_STYLE, SALVAGE_STYLE, GROUND, GROUND_STYLE } from "./manifest.mjs";
 
 const RAW = new URL("./raw/", import.meta.url).pathname;
@@ -19,7 +20,8 @@ const opt = (n, d) => {
   return i >= 0 ? args[i + 1] : d;
 };
 const quality = opt("quality", "medium");
-const model = opt("model", "gpt-image-1.5");
+const model = opt("model", DEFAULT_MODEL);
+await checkModel(KEY, model);
 const only = new Set(args.filter((a, i) => !a.startsWith("--") && !["--quality", "--model"].includes(args[i - 1])));
 mkdirSync(RAW, { recursive: true });
 
@@ -38,7 +40,7 @@ async function gen(key, prompt) {
       return "ok";
     }
     const msg = body.error?.message ?? res.status;
-    if (attempt === 3 || res.status === 400) return "échec : " + msg;
+    if (attempt === 3 || isFinal(res.status)) return "échec : " + msg;
     await new Promise((r) => setTimeout(r, 4000 * attempt));
   }
   return "échec";

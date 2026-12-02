@@ -2,10 +2,11 @@
 // Les images brutes (1024 px, PNG) vont dans tools/sprites/raw/ (non versionné) ; process.py les
 // réduit ensuite en WebP dans packages/client/src/assets/sprites/.
 //
-//   node tools/sprites/generate.mjs [items|buildings|units|art|decor] [clé…] [--quality low|medium|high] [--force]
+//   node tools/sprites/generate.mjs [items|buildings|units|art|decor] [clé…] [--quality low|medium|high] [--model nom] [--force]
 //
 // Une image déjà générée n'est pas redemandée (sauf --force).
 import { mkdirSync, existsSync, writeFileSync } from "node:fs";
+import { DEFAULT_MODEL, checkModel, isFinal } from "../openai-images.mjs";
 import { STYLE, ITEM_STYLE, ITEMS, BUILDINGS, UNITS, ART, DECOR, DECOR_STYLE, SOUCHE_STYLE, SOUCHE_ITEM_STYLE, SOUCHE_ITEMS, SOUCHE_BUILDINGS, SOUCHE_UNITS, TRANSH_STYLE, TRANSH_ITEM_STYLE, TRANSH_ITEMS, TRANSH_BUILDINGS, TRANSH_UNITS } from "./manifest.mjs";
 
 const ROOT = new URL("./raw/", import.meta.url).pathname;
@@ -21,7 +22,8 @@ const opt = (n, d) => {
   return i >= 0 ? args[i + 1] : d;
 };
 const quality = opt("quality", "medium");
-const model = opt("model", "gpt-image-1.5"); // gpt-image-2 ne gère pas les fonds transparents
+const model = opt("model", DEFAULT_MODEL);
+await checkModel(KEY, model);
 const WITH_VALUE = ["--quality", "--model", "--concurrency"];
 const positional = args.filter((a, i) => !a.startsWith("--") && !WITH_VALUE.includes(args[i - 1]));
 const cats = ["items", "buildings", "units", "art", "decor"];
@@ -65,7 +67,7 @@ async function gen(j) {
       return "ok";
     }
     const msg = body.error?.message ?? res.status;
-    if (attempt === 3 || res.status === 400) return "échec : " + msg;
+    if (attempt === 3 || isFinal(res.status)) return "échec : " + msg;
     await new Promise((r) => setTimeout(r, 4000 * attempt));
   }
   return "échec";

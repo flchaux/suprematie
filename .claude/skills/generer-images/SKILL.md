@@ -27,6 +27,7 @@ L'interface trouve une icône par sa clé (`packages/client/src/ui/sprites.ts`) 
 ## Règles
 
 - Qualité `medium`, celle par défaut des scripts.
+- Modèle : `DEFAULT_MODEL` dans `tools/openai-images.mjs` (autre : `--model`). Les scripts vérifient d'abord qu'il existe sur le compte (liste des modèles, gratuite) et s'arrêtent en donnant les modèles d'images disponibles s'il a été retiré ; une requête refusée (erreur 4xx) n'est pas répétée.
 - Dire à l'utilisateur combien d'images ont été demandées au service.
 - Les images brutes ne sont pas versionnées. Avant de supprimer un worktree, les copier dans `tools/sprites/raw/` et `tools/textures/raw/` du dossier principal, sinon la génération suivante les redemande toutes.
 - Un seul passage dans le navigateur, à la fin, pour voir les icônes dans un menu (skill `essai-navigateur`).
