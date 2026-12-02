@@ -82,6 +82,8 @@ export interface ArkInfo {
   cars: [number, number, number, number, number][]; kit: number;
   /** chariots de convoi attelés à l'Arche, plafond, coût d'un de plus [objet, nombre] */
   carts: number; cartsMax: number; cartCost: [number, number][];
+  /** camp : modules à portée qu'elle replierait, chenillards repliés avec son camp (à redéployer) */
+  campFold: number; campUnfold: number;
 }
 /** États d'une tourelle d'Arche (comme TU_* dans ameliorations.rs). */
 export const TU = { ABOARD: 0, OUT: 1, RETURN: 2, LOST: 3, CONVERT: 4 } as const;
