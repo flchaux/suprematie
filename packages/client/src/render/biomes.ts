@@ -1,25 +1,13 @@
 // Biomes : de grandes régions de la carte (prairie, forêt, désert, savane, toundra, marais, terres
-// volcaniques) qui changent l'apparence du sol et du décor, rien d'autre. Purement visuel : la
-// simulation, les règles, les bots, les sauvegardes et les replays les ignorent. Tout se calcule ici,
-// côté client, d'après les seules données de carte (dimensions, eau, hauteurs, départs, gisements) :
-// tous les joueurs voient les mêmes biomes, sans rien transmettre.
+// volcaniques) qui changent l'apparence du sol et du décor. Ils sont calculés par la simulation
+// (sim/src/biomes.rs, en entiers, d'après les seules données de carte : dimensions, eau, départs,
+// gisements), qui en tire une règle pour la Souche (rien ne se pose dans le désert ni dans les terres
+// volcaniques) ; le client lit leurs poids par texel et le biome de chaque case (`MapData.biomes`,
+// export `map_biomes`) et n'en calcule rien. Répartition : voir sim/src/biomes.rs.
 //
-// Règle de répartition :
-// - Des sites posés en grille irrégulière (une maille d'environ 100 cases) et un site par position de
-//   départ. Chaque point prend le biome de ses sites les plus proches (distances mesurées après une
-//   déformation lente du plan : pas de bord droit), les deux plus proches mêlés sur une vingtaine de cases.
-// - Le biome d'un site vient d'un « climat » (température, humidité) qui varie lentement sur la carte :
-//   deux régions voisines ont un climat voisin (la toundra borde la forêt ou la prairie, pas le désert).
-//   Les climats sont ramenés à leurs rangs, pour que tous les biomes aient leur part, puis chaque biome
-//   absent prend le site au climat le plus proche du sien (une carte de 512 les a tous, sauf départs
-//   trop nombreux).
-// - Départs : leur site a une avance de START_BONUS cases et aucun autre site à moins de START_CLEAR ;
-//   la déformation s'y éteint. Le biome d'un départ est l'un des biomes lisibles (prairie, forêt, savane,
-//   désert, toundra) : jamais le marais ni les terres volcaniques, trop sombres pour les bâtiments et
-//   les gisements.
-// - L'altitude passe avant le biome : fond marin sous l'eau, rive au bord de l'eau (sable, ou gravier,
-//   boue), neige au sommet de la chaîne quel que soit le biome. Le biome choisit les couches de la
-//   rive, de la couche principale et de la couche secondaire (BIOME_DEFS.chain).
+// L'altitude passe avant le biome : fond marin sous l'eau, rive au bord de l'eau (sable, ou gravier,
+// boue), neige au sommet de la chaîne quel que soit le biome. Le biome choisit les couches de la rive,
+// de la couche principale et de la couche secondaire (BIOME_DEFS.chain).
 //
 // Le shader du sol (ground.ts) lit les poids des biomes dans deux petites textures (BiomeMap.weights,
 // un texel pour 2 × 2 cases) et ne mêle jamais plus de deux biomes en un point.
@@ -71,43 +59,30 @@ export interface BiomeDef {
   bias: number;
   /** teinte multipliée à la couleur du sol */
   tint: readonly [number, number, number];
-  /** climat du biome (température, humidité ; 0..1) */
-  climate: readonly [number, number];
-  /** peut entourer une position de départ */
+  /** peut entourer une position de départ (règle de sim/src/biomes.rs, START_OK) */
   start: boolean;
 }
 
 /** Définitions, dans l'ordre de BIOMES. */
 export const BIOME_DEFS: readonly BiomeDef[] = [
   // prairie tempérée : le sol d'avant les biomes
-  { chain: [L.seabed, L.sand, L.grass, L.dry, L.snow], accent: L.grass_lush, accentK: 1, dirtK: 1, gravelK: 1, bias: 0, tint: [1, 1, 1], climate: [0.5, 0.5], start: true },
+  { chain: [L.seabed, L.sand, L.grass, L.dry, L.snow], accent: L.grass_lush, accentK: 1, dirtK: 1, gravelK: 1, bias: 0, tint: [1, 1, 1], start: true },
   // forêt dense : litière d'aiguilles, clairières d'herbe dense
-  { chain: [L.seabed, L.sand, L.forest, L.grass_lush, L.snow], accent: L.grass, accentK: 0.7, dirtK: 0.8, gravelK: 0.15, bias: -0.1, tint: [0.97, 1, 0.95], climate: [0.35, 0.82], start: true },
+  { chain: [L.seabed, L.sand, L.forest, L.grass_lush, L.snow], accent: L.grass, accentK: 0.7, dirtK: 0.8, gravelK: 0.15, bias: -0.1, tint: [0.97, 1, 0.95], start: true },
   // désert : dunes, reg de gravier
-  { chain: [L.seabed, L.sand, L.dune, L.gravel, L.snow], accent: L.dry, accentK: 0.55, dirtK: 0, gravelK: 0.5, bias: 0.05, tint: [1.02, 1, 0.96], climate: [0.92, 0.12], start: true },
+  { chain: [L.seabed, L.sand, L.dune, L.gravel, L.snow], accent: L.dry, accentK: 0.55, dirtK: 0, gravelK: 0.5, bias: 0.05, tint: [1.02, 1, 0.96], start: true },
   // savane, steppe sèche : hautes herbes jaunes, terre sèche
-  { chain: [L.seabed, L.sand, L.savanna, L.dry, L.snow], accent: L.grass, accentK: 0.45, dirtK: 0.9, gravelK: 0.4, bias: 0.1, tint: [1.02, 1, 0.95], climate: [0.75, 0.38], start: true },
+  { chain: [L.seabed, L.sand, L.savanna, L.dry, L.snow], accent: L.grass, accentK: 0.45, dirtK: 0.9, gravelK: 0.4, bias: 0.1, tint: [1.02, 1, 0.95], start: true },
   // toundra : mousse et lichen, plaques de neige ; rive de gravier
-  { chain: [L.seabed, L.gravel, L.tundra, L.snow, L.snow], accent: L.dry, accentK: 0.5, dirtK: 0.2, gravelK: 1, bias: 0.15, tint: [0.98, 1, 1.03], climate: [0.08, 0.45], start: true },
+  { chain: [L.seabed, L.gravel, L.tundra, L.snow, L.snow], accent: L.dry, accentK: 0.5, dirtK: 0.2, gravelK: 1, bias: 0.15, tint: [0.98, 1, 1.03], start: true },
   // marais, tourbière : boue et sphaignes, herbe dense ; rive de boue
-  { chain: [L.seabed, L.mud, L.mud, L.grass_lush, L.snow], accent: L.grass, accentK: 0.6, dirtK: 0.4, gravelK: 0, bias: 0.2, tint: [0.96, 1, 0.95], climate: [0.7, 0.9], start: false },
+  { chain: [L.seabed, L.mud, L.mud, L.grass_lush, L.snow], accent: L.grass, accentK: 0.6, dirtK: 0.4, gravelK: 0, bias: 0.2, tint: [0.96, 1, 0.95], start: false },
   // terres volcaniques : cendre, coulées de basalte ; rive de gravier
-  { chain: [L.seabed, L.gravel, L.ash, L.basalt, L.snow], accent: L.rock, accentK: 0.5, dirtK: 0.2, gravelK: 0.8, bias: 0.25, tint: [1.01, 0.99, 0.98], climate: [0.25, 0.1], start: false },
+  { chain: [L.seabed, L.gravel, L.ash, L.basalt, L.snow], accent: L.rock, accentK: 0.5, dirtK: 0.2, gravelK: 0.8, bias: 0.25, tint: [1.01, 0.99, 0.98], start: false },
 ];
 
 /** Cases par texel des poids des biomes (le shader les lit en bilinéaire). */
 export const BIOME_CELLS = 2;
-/** Maille de la grille des sites, en cases. */
-const SITE_STEP = 100;
-/** Largeur du mélange de deux biomes (écart de distance aux sites, en cases). */
-const BLEND = 40;
-/** Avance du site d'un départ (cases) et distance sans autre site autour d'un départ. */
-const START_BONUS = 40;
-const START_CLEAR = 80;
-/** Déformation du plan (cases) : grande échelle et détail. */
-const WARP = 24;
-const WARP_FINE = 6;
-
 const sstep = (a: number, b: number, x: number) => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -206,15 +181,12 @@ export function mapKey(map: MapData): number {
   return k >>> 0;
 }
 
-interface Site { x: number; z: number; biome: number; bonus: number }
-
 /** Deux biomes les plus présents en un point et leur mélange (`t` : part de `b`, 0..0,5). */
 export interface BiomePair { a: number; b: number; t: number }
 
-/** Biomes d'une carte : sites, poids par texel, distance à l'eau. Construit une fois par carte (biomeMap). */
+/** Biomes d'une carte : poids par texel et biome de chaque case (lus de la simulation), distance à l'eau. Construit une fois par carte (biomeMap). */
 export class BiomeMap {
   readonly key: number;
-  readonly sites: Site[] = [];
   /** texels des poids : tw × th, un texel pour BIOME_CELLS × BIOME_CELLS cases */
   readonly tw: number;
   readonly th: number;
@@ -222,6 +194,8 @@ export class BiomeMap {
   readonly cells = BIOME_CELLS;
   /** poids des biomes par texel (8 octets par texel : les 7 biomes et un 0), sommés à 255 environ */
   readonly weights: Uint8Array;
+  /** biome dominant de chaque case (w × h), celui de la simulation */
+  readonly cellBiome: Uint8Array;
   /** distance de chaque case à l'eau (voir shoreDistance) */
   readonly shore: Uint8Array;
   readonly map: MapData;
@@ -231,133 +205,19 @@ export class BiomeMap {
     this.map = map;
     this.key = mapKey(map);
     this.shore = shoreDistance(map);
-    this.placeSites();
     this.tw = Math.max(2, Math.ceil(map.w / BIOME_CELLS));
     this.th = Math.max(2, Math.ceil(map.h / BIOME_CELLS));
-    this.weights = new Uint8Array(this.tw * this.th * 8);
-    const w = this.tmp;
-    // par blocs de texels : seuls les sites qui peuvent compter dans le bloc (même résultat, plus vite)
-    const B = 16;
-    const reach = WARP + WARP_FINE;
-    for (let bj = 0; bj < this.th; bj += B) {
-      for (let bi = 0; bi < this.tw; bi += B) {
-        const x0 = bi * BIOME_CELLS - reach;
-        const z0 = bj * BIOME_CELLS - reach;
-        const x1 = Math.min(this.tw, bi + B) * BIOME_CELLS + reach;
-        const z1 = Math.min(this.th, bj + B) * BIOME_CELLS + reach;
-        const near = (st: Site) => Math.hypot(Math.max(x0 - st.x, 0, st.x - x1), Math.max(z0 - st.z, 0, st.z - z1)) - st.bonus;
-        const far = (st: Site) => Math.hypot(Math.max(st.x - x0, x1 - st.x), Math.max(st.z - z0, z1 - st.z)) - st.bonus;
-        let ub = Infinity;
-        for (const st of this.sites) ub = Math.min(ub, far(st));
-        const sites = this.sites.filter((st) => near(st) <= ub + BLEND);
-        for (let j = bj; j < Math.min(this.th, bj + B); j++) {
-          for (let i = bi; i < Math.min(this.tw, bi + B); i++) {
-            this.fieldAt((i + 0.5) * BIOME_CELLS, (j + 0.5) * BIOME_CELLS, w, sites);
-            const o = (j * this.tw + i) * 8;
-            for (let b = 0; b < BIOME_COUNT; b++) this.weights[o + b] = Math.round(w[b] * 255);
-          }
-        }
-      }
+    const nw = this.tw * this.th * 8;
+    const src = map.biomes;
+    if (src && src.length >= nw + map.w * map.h) {
+      this.weights = src.slice(0, nw);
+      this.cellBiome = src.slice(nw, nw + map.w * map.h);
+    } else {
+      // carte sans biomes (tests, outils) : prairie partout
+      this.weights = new Uint8Array(nw);
+      for (let o = 0; o < nw; o += 8) this.weights[o] = 255;
+      this.cellBiome = new Uint8Array(map.w * map.h);
     }
-  }
-
-  /** Climat (température, humidité ; bruts) au point (x, z). */
-  private climate(x: number, z: number): [number, number] {
-    const { w } = this.map;
-    const s = this.key;
-    const ang = hash(1, 2, s) * Math.PI * 2;
-    const grad = ((x - w / 2) * Math.cos(ang) + (z - w / 2) * Math.sin(ang)) / w + 0.5;
-    const t = 0.55 * vnoise(x, z, w * 0.45, s ^ 0x1234) + 0.45 * grad;
-    const hu = 0.7 * vnoise(x, z, w * 0.4, s ^ 0x5678) + 0.3 * vnoise(x, z, w * 0.18, s ^ 0x9abc);
-    return [t, hu];
-  }
-
-  private placeSites(): void {
-    const { w, h, starts } = this.map;
-    const s = this.key;
-    const raw: { x: number; z: number; start: boolean }[] = [];
-    for (const [sx, sz] of starts) raw.push({ x: sx, z: sz, start: true });
-    const nx = Math.max(1, Math.round(w / SITE_STEP));
-    const nz = Math.max(1, Math.round(h / SITE_STEP));
-    for (let gz = 0; gz < nz; gz++) {
-      for (let gx = 0; gx < nx; gx++) {
-        const x = ((gx + 0.5 + (hash(gx, gz, s ^ 0x51) - 0.5) * 0.7) * w) / nx;
-        const z = ((gz + 0.5 + (hash(gx, gz, s ^ 0x52) - 0.5) * 0.7) * h) / nz;
-        if (starts.some(([sx, sz]) => Math.hypot(sx - x, sz - z) < START_CLEAR)) continue;
-        raw.push({ x, z, start: false });
-      }
-    }
-    // climats ramenés à leurs rangs (0..1) : tous les climats sont représentés
-    const cl = raw.map((r) => this.climate(r.x, r.z));
-    const rank = (k: 0 | 1) => {
-      const order = raw.map((_, i) => i).sort((a, b) => cl[a][k] - cl[b][k] || a - b);
-      const out = new Float32Array(raw.length);
-      order.forEach((i, r) => (out[i] = raw.length > 1 ? r / (raw.length - 1) : 0.5));
-      return out;
-    };
-    const rt = rank(0);
-    const rh = rank(1);
-    const dist2 = (i: number, b: number) => (rt[i] - BIOME_DEFS[b].climate[0]) ** 2 + (rh[i] - BIOME_DEFS[b].climate[1]) ** 2;
-    const nearest = (i: number, allowed: (b: number) => boolean) => {
-      let best = 0;
-      let bd = Infinity;
-      for (let b = 0; b < BIOME_COUNT; b++) {
-        if (!allowed(b)) continue;
-        const d = dist2(i, b);
-        if (d < bd) {
-          bd = d;
-          best = b;
-        }
-      }
-      return best;
-    };
-    const biome = raw.map((r, i) => nearest(i, (b) => !r.start || BIOME_DEFS[b].start));
-    // chaque biome absent prend le site libre (hors départs) dont le biome est le plus répandu, au climat le plus proche
-    for (let pass = 0; pass < BIOME_COUNT; pass++) {
-      const count = new Array<number>(BIOME_COUNT).fill(0);
-      for (const b of biome) count[b]++;
-      const missing = count.findIndex((c) => c === 0);
-      if (missing < 0) break;
-      let pick = -1;
-      let bd = Infinity;
-      for (let i = 0; i < raw.length; i++) {
-        if (raw[i].start || count[biome[i]] < 2) continue;
-        const d = dist2(i, missing);
-        if (d < bd) {
-          bd = d;
-          pick = i;
-        }
-      }
-      if (pick < 0) break;
-      biome[pick] = missing;
-    }
-    raw.forEach((r, i) => this.sites.push({ x: r.x, z: r.z, biome: biome[i], bonus: r.start ? START_BONUS : 0 }));
-  }
-
-  /** Poids des biomes au point (x, z), calculés (sans passer par les texels), dans `out`. */
-  fieldAt(x: number, z: number, out: Float32Array, sites: readonly Site[] = this.sites): Float32Array {
-    const s = this.key;
-    // déformation lente du plan, éteinte autour des départs
-    let near = Infinity;
-    for (const [sx, sz] of this.map.starts) near = Math.min(near, Math.hypot(sx - x, sz - z));
-    const k = sstep(30, 90, near);
-    const px = x + k * ((vnoise(x, z, 64, s ^ 0x61) - 0.5) * 2 * WARP + (vnoise(x, z, 21, s ^ 0x63) - 0.5) * 2 * WARP_FINE);
-    const pz = z + k * ((vnoise(x, z, 64, s ^ 0x62) - 0.5) * 2 * WARP + (vnoise(x, z, 21, s ^ 0x64) - 0.5) * 2 * WARP_FINE);
-    out.fill(Infinity);
-    for (const st of sites) {
-      const d = Math.hypot(st.x - px, st.z - pz) - st.bonus;
-      if (d < out[st.biome]) out[st.biome] = d;
-    }
-    let dmin = Infinity;
-    for (let b = 0; b < BIOME_COUNT; b++) dmin = Math.min(dmin, out[b]);
-    let sum = 0;
-    for (let b = 0; b < BIOME_COUNT; b++) {
-      const v = out[b] === Infinity ? 0 : sstep(BLEND, 0, out[b] - dmin);
-      out[b] = v;
-      sum += v;
-    }
-    for (let b = 0; b < BIOME_COUNT; b++) out[b] /= sum || 1;
-    return out;
   }
 
   /** Poids des biomes au point (x, z) en cases (lus dans les texels en bilinéaire, comme le shader), dans `out`. */
@@ -390,9 +250,12 @@ export class BiomeMap {
     return topPair(this.weightsAt(x, z, this.tmp), out);
   }
 
-  /** Biome dominant au point (x, z). */
+  /** Biome dominant de la case du point (x, z) (celui de la simulation, qui en fait une règle pour la Souche). */
   biomeAt(x: number, z: number): Biome {
-    return BIOMES[this.pairAt(x, z).a];
+    const m = this.map;
+    const cx = Math.max(0, Math.min(m.w - 1, Math.floor(x)));
+    const cz = Math.max(0, Math.min(m.h - 1, Math.floor(z)));
+    return BIOMES[this.cellBiome[cz * m.w + cx]];
   }
 
   /** Position dans la chaîne des couches au point (x, z) d'altitude `hc` (sans le bruit fin du shader). */

@@ -5,6 +5,7 @@
 pub mod aide;
 pub mod ameliorations;
 pub mod belts;
+pub mod biomes;
 pub mod bouclier;
 pub mod buildings;
 pub mod chariots;
@@ -192,6 +193,13 @@ pub extern "C" fn map_info() -> *const u8 {
 #[no_mangle]
 pub extern "C" fn map_heights() -> *const u8 {
     let v = with_world(|w| w.map.height.clone(), Vec::new());
+    set_out_bytes(v)
+}
+
+/// Biomes de la carte (voir biomes::Biomes::export) : poids par texel, puis biome de chaque case.
+#[no_mangle]
+pub extern "C" fn map_biomes() -> *const u8 {
+    let v = with_world(|w| w.biomes.export(), Vec::new());
     set_out_bytes(v)
 }
 
@@ -617,6 +625,8 @@ pub extern "C" fn game_winner() -> i32 {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod biomes_tests;
 #[cfg(test)]
 mod logistics_tests;
 #[cfg(test)]

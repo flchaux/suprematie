@@ -20,7 +20,7 @@ for (let i = 0; i < 8; i++) params.push(i, 0, 100, 100);
 sim.init(params);
 // lecture de map_info comme parseMapInfo (render/terrain.ts) : dimensions, eau, départs, gisements
 const info = sim.mapInfo();
-const map = { w: info[0], h: info[1], waterLevel: info[2], heights: sim.mapHeights(), starts: [], spots: [] };
+const map = { w: info[0], h: info[1], waterLevel: info[2], heights: sim.mapHeights(), starts: [], spots: [], biomes: sim.mapBiomes() };
 let o = 4;
 for (let i = 0; i < info[3]; i++, o += 2) map.starts.push([info[o], info[o + 1]]);
 const ns = info[o++];

@@ -1,5 +1,6 @@
-// Biomes (render/biomes.ts) : répartition déterministe d'après les seules données de carte, plusieurs
-// biomes par carte, transitions douces, départs lisibles, surfaces visibles (surfaceAt).
+// Biomes (render/biomes.ts, calculés par la simulation : sim/src/biomes.rs) : répartition déterministe
+// d'après les seules données de carte, plusieurs biomes par carte, transitions douces, départs lisibles,
+// surfaces visibles (surfaceAt), même biome par case pour le client et pour la simulation.
 import { describe, expect, it } from "vitest";
 import { readFileSync, existsSync } from "node:fs";
 import { Sim } from "@supreme/shared/sim.ts";
@@ -20,7 +21,7 @@ async function genMap(seed: number, size = 512, water = true, players = 2): Prom
     const params = [seed, size, water ? 1 : 0, players];
     for (let i = 0; i < players; i++) params.push(i, 0, 100, 100);
     sim.init(params);
-    m = parseMapInfo(sim.mapInfo(), sim.mapHeights());
+    m = parseMapInfo(sim.mapInfo(), sim.mapHeights(), sim.mapBiomes());
     maps.set(k, m);
   }
   return m;
@@ -35,20 +36,39 @@ function present(m: MapData): Set<string> {
 }
 
 describe("biomes", () => {
-  it("se calculent d'après les données de carte seules : mêmes biomes pour tous, autres biomes sur une autre carte", async () => {
+  it("viennent de la simulation : mêmes biomes pour tous, autres biomes sur une autre carte", async () => {
     const m = await genMap(11);
-    // copie indépendante des données (un autre client) : mêmes poids, octet pour octet
-    const copy: MapData = { ...m, heights: m.heights.slice(), starts: m.starts.map(([x, z]) => [x, z]), spots: m.spots.map((s) => ({ ...s })) };
+    // une autre simulation de la même carte (un autre client) : mêmes poids, octet pour octet
+    const sim = await Sim.load(wasm);
+    sim.init([11, 512, 1, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
     const a = biomeMap(m);
-    const b = new BiomeMap(copy);
+    const b = new BiomeMap(parseMapInfo(sim.mapInfo(), sim.mapHeights(), sim.mapBiomes()));
     expect(b.key).toBe(a.key);
     expect(Buffer.from(b.weights).equals(Buffer.from(a.weights))).toBe(true);
+    expect(Buffer.from(b.cellBiome).equals(Buffer.from(a.cellBiome))).toBe(true);
     expect(biomeMap(m)).toBe(a); // gardés par carte
     const other = new BiomeMap(await genMap(12));
     expect(other.key).not.toBe(a.key);
     let diff = 0;
     for (let z = 8; z < 512; z += 16) for (let x = 8; x < 512; x += 16) if (other.biomeAt(x, z) !== a.biomeAt(x, z)) diff++;
     expect(diff).toBeGreaterThan(100);
+  });
+
+  it("ont le même biome par case pour le client (poids lus comme le shader) et pour la simulation (règles de la Souche)", async () => {
+    for (const seed of [1, 3, 9]) {
+      const m = await genMap(seed);
+      const bm = biomeMap(m);
+      for (let z = 0; z < m.h; z++) {
+        for (let x = 0; x < m.w; x++) {
+          const a = bm.pairAt(x + 0.5, z + 0.5).a;
+          if (a !== bm.cellBiome[z * m.w + x]) expect(`${x},${z} : ${a}`).toBe(`${x},${z} : ${bm.cellBiome[z * m.w + x]}`);
+        }
+      }
+    }
+    // carte sans biomes (outils) : prairie partout
+    const bare = new BiomeMap({ w: 8, h: 8, waterLevel: 0, heights: new Uint8Array(64), starts: [], spots: [] });
+    expect(bare.biomeAt(3, 3)).toBe("prairie");
+    expect(bare.pairAt(3, 3).a).toBe(0);
   });
 
   it("mêlent plusieurs grandes régions sur une carte de 512", async () => {
@@ -98,7 +118,7 @@ describe("biomes", () => {
       const bm = biomeMap(m);
       const w = new Float32Array(BIOME_COUNT);
       for (const [sx, sz] of m.starts) {
-        const b = bm.pairAt(sx, sz).a;
+        const b = BIOMES.indexOf(bm.biomeAt(sx, sz));
         expect(BIOME_DEFS[b].start).toBe(true);
         // un seul biome sur 20 cases autour du départ
         for (let a = 0; a < 16; a++) {
@@ -144,7 +164,7 @@ describe("biomes", () => {
     expect(core("desert")).toBe("sable");
     expect(core("marais")).toBe("boue");
     expect(core("volcan")).toBe("cendre");
-    expect(biomeAt(m, m.starts[0][0], m.starts[0][1])).toBe(BIOMES[bm.pairAt(m.starts[0][0], m.starts[0][1]).a]);
+    expect(biomeAt(m, m.starts[0][0], m.starts[0][1])).toBe(BIOMES[bm.pairAt(m.starts[0][0] + 0.5, m.starts[0][1] + 0.5).a]);
   });
 
   it("ne mêlent que deux biomes en un point, sans saut quand un troisième prend la place du deuxième", () => {

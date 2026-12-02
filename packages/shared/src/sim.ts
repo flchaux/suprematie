@@ -12,6 +12,7 @@ export interface SimExports {
   data_json(): number;
   map_info(): number;
   map_heights(): number;
+  map_biomes(): number;
   bot_dump(): number;
   info_building(r: number): number;
   info_unit(id: number): number;
@@ -122,6 +123,10 @@ export class Sim {
   }
   mapHeights(): Uint8Array {
     return this.outBytes(this.ex.map_heights());
+  }
+  /** Biomes de la carte (voir sim/src/biomes.rs) : poids par texel (8 octets par texel de 2 × 2 cases), puis biome de chaque case. */
+  mapBiomes(): Uint8Array {
+    return this.outBytes(this.ex.map_biomes());
   }
   /** Files d'ordres : par unité, id, x, y, n, puis n fois (code, x, y). */
   unitOrders(ids: number[]): Int32Array {

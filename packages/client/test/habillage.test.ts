@@ -11,7 +11,7 @@ const wasm = readFileSync(new URL("../public/sim.wasm", import.meta.url));
 async function genMap(seed: number, size = 512): Promise<MapData> {
   const sim = await Sim.load(wasm);
   sim.init([seed, size, 1, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
-  return parseMapInfo(sim.mapInfo(), sim.mapHeights());
+  return parseMapInfo(sim.mapInfo(), sim.mapHeights(), sim.mapBiomes());
 }
 
 const of = (b: (typeof BIOMES)[number]): Habillage => BIOME_HABILLAGE[BIOMES.indexOf(b)];

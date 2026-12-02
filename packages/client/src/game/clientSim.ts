@@ -105,7 +105,7 @@ export async function onWorker(c: GameClient, m: { type: string; [k: string]: un
       // sons de combat : calculés en tâche de fond dès que les armes sont connues
       sfx.warm(c.data.weapons);
       ui.data = c.data;
-      c.map = parseMapInfo(m.mapInfo as Int32Array, m.heights as Uint8Array);
+      c.map = parseMapInfo(m.mapInfo as Int32Array, m.heights as Uint8Array, m.biomes as Uint8Array | undefined);
       c.maxGround = -1;
       if (!c.scene) {
         c.scene = new GameScene(c.canvasEl!);

@@ -32,7 +32,8 @@ function sendStatic(): void {
   if (!sim) return;
   const heights = sim.mapHeights();
   const info = sim.mapInfo();
-  postMessage({ type: "ready", data: sim.dataJson(), mapInfo: info, heights, tick: sim.tick() }, { transfer: [heights.buffer, info.buffer] });
+  const biomes = sim.mapBiomes();
+  postMessage({ type: "ready", data: sim.dataJson(), mapInfo: info, heights, biomes, tick: sim.tick() }, { transfer: [heights.buffer, info.buffer, biomes.buffer] });
 }
 
 /** Événements des ticks joués depuis la dernière image, sauf le dernier (l'image porte les siens). */

@@ -714,6 +714,8 @@ pub struct World {
     pub aquifer: Vec<u32>,
     /// Souche : eau déjà tirée par les puits, par maille (maille, quantité ; mailles croissantes, sauvegardé)
     pub drawn: Vec<(u32, u32)>,
+    /// Biomes de la carte (dérivés de la carte générée, jamais sauvegardés ; voir biomes.rs)
+    pub biomes: crate::biomes::Biomes,
     /// Souche : réseau que nourrit la Reine enracinée de chaque joueur (dérivé, refait à chaque tick)
     pub royal: Vec<u16>,
     /// Transhumants : état de chaque Arche (tourelles, atelier embarqué…), par case d'unité croissante
@@ -739,6 +741,7 @@ impl World {
         let water = params.get(2).copied().unwrap_or(0) != 0;
         let np = (params.get(3).copied().unwrap_or(2).clamp(1, MAX_PLAYERS as i32)) as usize;
         let map = Map::generate(seed, size, water, np);
+        let biomes = crate::biomes::Biomes::compute(&map);
         let mut players = Vec::new();
         let mut n_teams = 0u8;
         for i in 0..np {
@@ -838,6 +841,7 @@ impl World {
             aid: Vec::new(),
             aquifer: Vec::new(),
             drawn: Vec::new(),
+            biomes,
             royal: Vec::new(),
             arks: Vec::new(),
             flock: Vec::new(),

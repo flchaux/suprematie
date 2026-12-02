@@ -22,10 +22,12 @@ export interface MapData {
   starts: [number, number][];
   /** purity : rendement en % (50 impur, 100 normal, 200 pur) */
   spots: { kind: number; x: number; y: number; purity: number }[];
+  /** biomes calculés par la simulation (`Sim.mapBiomes`, voir render/biomes.ts) ; absents : prairie partout */
+  biomes?: Uint8Array;
 }
 
-export function parseMapInfo(info: Int32Array, heights: Uint8Array): MapData {
-  const m: MapData = { w: info[0], h: info[1], waterLevel: info[2], heights, starts: [], spots: [] };
+export function parseMapInfo(info: Int32Array, heights: Uint8Array, biomes?: Uint8Array): MapData {
+  const m: MapData = { w: info[0], h: info[1], waterLevel: info[2], heights, starts: [], spots: [], biomes };
   let o = 4;
   for (let i = 0; i < info[3]; i++, o += 2) m.starts.push([info[o], info[o + 1]]);
   const ns = info[o++];
