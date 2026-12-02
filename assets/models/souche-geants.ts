@@ -253,8 +253,8 @@ const chasmWorm: Model = {
   ],
 };
 
-export const SOUCHE_GIANT_MODELS: Record<string, Model> = vivants({
-  pounder,
-  hive,
-  chasm_worm: chasmWorm,
-});
+export const SOUCHE_GIANT_MODELS: Record<string, Model> = {
+  ...vivants({ pounder, hive }),
+  // peau annelée à lui (SKIN_LAYER « ver » : celles de la Souche, sauf la chair)
+  chasm_worm: { ...chasmWorm, skin: "ver" },
+};

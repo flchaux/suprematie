@@ -26,7 +26,7 @@ OUT = HERE.parent.parent / "packages" / "client" / "src" / "assets" / "textures"
 SIZE = 512
 BAND = 0.14  # largeur de la bande de raccord (part de la taille)
 KEYS = ["armor", "metal", "dark", "hazard", "glass", "concrete", "chitin", "bark", "flesh", "bone",
-        "rapiece", "usure", "tole", "peinture", "rouille", "bache", "planches", "cuivre"]
+        "rapiece", "usure", "tole", "peinture", "rouille", "bache", "planches", "cuivre", "ver"]
 # Réglages par matière, quand ils diffèrent des valeurs ordinaires :
 #   blur   : lissage du relief en pixels (1,2). Sur une matière luisante, un relief fin éclate les reflets en
 #            paillettes : la chitine ne garde que la forme de ses plaques ;
@@ -48,6 +48,8 @@ TUNING = {
     "bache": {"std": 0.11, "blur": 2.0, "relief": 0.6, "wear": "stain"},
     "planches": {"std": 0.15, "blur": 1.8, "relief": 0.8, "wear": "none"},
     "cuivre": {"std": 0.12, "blur": 2.6, "relief": 0.5, "wear": "verdigris"},
+    # peau du ver-gouffre : des plis francs, lisibles de loin sur un géant
+    "ver": {"std": 0.22},
 }
 
 

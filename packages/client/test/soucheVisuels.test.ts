@@ -111,11 +111,12 @@ describe("matières des modèles", () => {
     for (const b of data.buildings) if (b.race === RACE_SOUCHE) expect(BUILDING_MODELS[b.key], b.key).toBe(souche[b.key]);
     for (const u of data.units) if (u.race === RACE_SOUCHE) expect(UNIT_MODELS[u.key], u.key).toBe(souche[u.key]);
     const soucheModels = new Set(Object.values(souche));
-    const alive = new Set([NO_TEXTURE, ...Object.values(SKIN_LAYER.souche)]);
+    const alive = new Set([NO_TEXTURE, ...Object.values(SKIN_LAYER.souche), ...Object.values(SKIN_LAYER.ver)]);
     for (const [key, model] of [...Object.entries(UNIT_MODELS), ...Object.entries(BUILDING_MODELS)]) {
       const layers = [...layersOf(buildModel(model))];
       if (soucheModels.has(model)) {
-        expect(model.skin, key).toBe("souche");
+        // (le ver-gouffre : sa peau annelée à la place de la chair)
+        expect(model.skin, key).toBe(key === "chasm_worm" ? "ver" : "souche");
         // lumineux, chitine, écorce, chair ou os : une couleur sans matière vivante se verrait ici
         expect(layers.filter((l) => !alive.has(l)), key).toEqual([]);
       } else {

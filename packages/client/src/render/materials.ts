@@ -15,13 +15,16 @@ export const TEX_PER_TILE_BUILDING = 0.33;
  * Aspect métallique et rugosité de chaque couche de matière (attribut « mat », MATERIAL_LAYER et SKIN_LAYER du
  * générateur). Couches 6 à 8 : caoutchouc (mat), cuivre (très métallique, lisse), béton (mat, minéral) ;
  * 9 à 12, Souche : chitine (luisante), écorce (mate), chair (humide), os (mat) ; 13 à 20, Transhumants : plaques
- * rapiécées, acier usé, tôle grasse, peinture écaillée, rouille, bâche, planches, cuivre martelé.
+ * rapiécées, acier usé, tôle grasse, peinture écaillée, rouille, bâche, planches, cuivre martelé ; 21 peau du ver-gouffre.
  */
-export const LAYER_METAL = [0.3, 0.62, 0.45, 0.2, 0.1, 0, 0, 0.85, 0, 0.2, 0, 0, 0, 0.5, 0.58, 0.4, 0.15, 0.1, 0, 0, 0.75];
-export const LAYER_ROUGH = [0.5, 0.36, 0.5, 0.55, 0.1, 0.6, 0.85, 0.3, 0.88, 0.4, 0.85, 0.55, 0.62, 0.55, 0.46, 0.62, 0.58, 0.9, 0.95, 0.88, 0.42];
+export const LAYER_METAL = [0.3, 0.62, 0.45, 0.2, 0.1, 0, 0, 0.85, 0, 0.2, 0, 0, 0, 0.5, 0.58, 0.4, 0.15, 0.1, 0, 0, 0.75, 0];
+export const LAYER_ROUGH = [0.5, 0.36, 0.5, 0.55, 0.1, 0.6, 0.85, 0.3, 0.88, 0.4, 0.85, 0.55, 0.62, 0.55, 0.46, 0.62, 0.58, 0.9, 0.95, 0.88, 0.42, 0.6];
 
 /** Première couche de récupération (Transhumants) : pour elles, le canal bleu de la texture est une part d'usure. */
 export const LAYER_SALVAGE = 13;
+const LAYER_SALVAGE_END = 20;
+/** Peau du ver-gouffre : matière vivante, après celles de récupération. */
+const LAYER_WORM = 21;
 /** Couches des matières vivantes de la Souche (chitine à os) : l'habillage s'y pose moins. */
 const LAYER_ORGANIC = 9;
 const LAYER_ORGANIC_END = 12;
@@ -84,7 +87,7 @@ export function teamInstancedMesh(geometry: THREE.BufferGeometry, max: number, t
     const shade = mix(float(1), t.detail.mul(1.3).add(0.35).sub(grime), t.amount);
     // matières de récupération : l'usure lue dans la texture (0,3 : rien ; 0,95 : entière) teinte la pièce, en
     // rouille sur le métal et la peinture, en taches brunes sur la toile, en vert-de-gris sur le cuivre
-    const salvage = step(float(LAYER_SALVAGE - 0.5), layer);
+    const salvage = step(float(LAYER_SALVAGE - 0.5), layer).mul(float(1).sub(step(float(LAYER_SALVAGE_END + 0.5), layer)));
     const wear = smoothstep(float(0.4), float(0.8), t.rough).mul(salvage).mul(t.amount);
     const tint = layer.lessThan(float(LAYER_CANVAS - 0.5)).select(vec3(0.24, 0.075, 0.02), layer.lessThan(float(LAYER_COPPER - 0.5)).select(vec3(0.13, 0.08, 0.035), vec3(0.16, 0.34, 0.24)));
     base = mix(base, tint.mul(mix(float(1), ao, float(0.45))), wear.mul(0.88)).mul(shade);
@@ -95,7 +98,7 @@ export function teamInstancedMesh(geometry: THREE.BufferGeometry, max: number, t
       // habillage du biome : bruit tiré du détail de la texture et de la salissure (déjà calculés) ; pas sur
       // les pièces lumineuses ni le minerai, à peine sur la couleur du joueur, moins sur les matières vivantes
       const noise = mix(float(0.5), t.detail, t.amount).add(grime.mul(3));
-      const organic = step(float(LAYER_ORGANIC - 0.5), layer).mul(float(1).sub(step(float(LAYER_ORGANIC_END + 0.5), layer)));
+      const organic = step(float(LAYER_ORGANIC - 0.5), layer).mul(float(1).sub(step(float(LAYER_ORGANIC_END + 0.5), layer))).add(step(float(LAYER_WORM - 0.5), layer));
       const keep = clamp(glow.add(isOre).add(isFaction.mul(0.75)).add(organic.mul(0.4)), float(0), float(1));
       const h = applyHabillage(hab, base, noise, keep, mix(float(1), ao, float(0.45)));
       base = h.color;

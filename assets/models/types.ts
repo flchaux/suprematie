@@ -74,8 +74,9 @@ export interface Model {
    * matières vivantes (chitine, écorce, chair, os) à la place, pour les mêmes couleurs de pièce (table
    * SKIN_LAYER du générateur). Les couleurs et la teinte du joueur ne changent pas. « nomade » : matières de
    * récupération des Transhumants (plaques rapiécées, tôle, rouille, peinture écaillée, bâche, planches, cuivre).
+   * « ver » : celles de la Souche, sauf la chair, remplacée par la peau annelée du ver-gouffre.
    */
-  skin?: "souche" | "nomade";
+  skin?: "souche" | "nomade" | "ver";
   /**
    * Amélioration qui rehausse l'unité (échasses) : hauteur, en unités du modèle, dont tout le modèle est soulevé quand
    * elle est installée. Ses pièces « si:clé#… » descendent sous y = 0 de cette hauteur.

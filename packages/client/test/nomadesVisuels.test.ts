@@ -53,7 +53,8 @@ describe("matières de récupération des Transhumants", () => {
         expect(layers.some((l) => l >= LAYER_SALVAGE), key).toBe(true);
       } else {
         expect(model.skin, key).not.toBe("nomade");
-        expect(layers.filter((l) => l >= LAYER_SALVAGE), key).toEqual([]);
+        // (21 : la peau du ver-gouffre, après les matières de récupération)
+        expect(layers.filter((l) => l >= LAYER_SALVAGE && l <= 20), key).toEqual([]);
       }
     }
   });

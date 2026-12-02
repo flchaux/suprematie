@@ -14,15 +14,15 @@ type N = ReturnType<typeof float>;
  * des Transhumants. Une matière s'ajoute à la fin : les cases déjà prises ne bougent pas.
  */
 export const MATERIAL_KEYS = ["armor", "metal", "dark", "hazard", "glass", "concrete", "chitin", "bark", "flesh", "bone",
-  "rapiece", "usure", "tole", "peinture", "rouille", "bache", "planches", "cuivre"] as const;
+  "rapiece", "usure", "tole", "peinture", "rouille", "bache", "planches", "cuivre", "ver"] as const;
 /** Matière « sans texture » (pièces lumineuses). */
 export const NO_TEXTURE = 5;
 /**
  * Case de l'atlas de chaque matière (attribut « mat », voir MATERIAL_LAYER et SKIN_LAYER du générateur) :
  * les cinq premières ont la leur, le caoutchouc reprend le métal sombre, le cuivre le métal, le béton sa
- * case ; les couches 9 à 12 (Souche) et 13 à 20 (Transhumants) ont chacune la leur.
+ * case ; les couches 9 à 12 (Souche), 13 à 20 (Transhumants) et 21 (peau du ver-gouffre) ont chacune la leur.
  */
-export const LAYER_CELL = [0, 1, 2, 3, 4, 0, 2, 1, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
+export const LAYER_CELL = [0, 1, 2, 3, 4, 0, 2, 1, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
 
 const files = import.meta.glob("../assets/textures/*.webp", { eager: true, query: "?url", import: "default" }) as Record<string, string>;
 
@@ -31,7 +31,7 @@ const PAD = 32;
 const CELL = TILE + 2 * PAD;
 // 3 colonnes : les six premières cases gardent leur place d'avant les matières de la Souche (2 rangées)
 const COLS = 3;
-const ROWS = 6;
+const ROWS = 7;
 /** Taille de l'atlas en cases (18 cases, toutes prises). */
 export const ATLAS_CELLS = COLS * ROWS;
 

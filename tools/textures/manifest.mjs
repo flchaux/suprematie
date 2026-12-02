@@ -31,6 +31,8 @@ export const MATERIALS = [
   { key: "bache", skin: "nomade", style: "salvage", colors: ["dry", "snow"], desc: "heavy canvas tarpaulin cloth seen close: coarse woven threads, a few square sewn-on patches with thick stitches, one or two seams, soft creases, light grey cloth with some brown dirt and oil stains, about 15 percent of the surface stained." },
   { key: "planches", skin: "nomade", style: "salvage", colors: ["wood"], desc: "weathered wooden planks laid side by side in one direction, nail heads near the joints, long splits, knots and worn rounded edges, mid grey, dry and dusty." },
   { key: "cuivre", skin: "nomade", style: "salvage", colors: ["copper"], desc: "hammered copper sheet with small overlapping hammer marks, a soldered seam with rivets, brown-grey metal with patches of pale green verdigris in the recesses, about 12 percent of the surface green." },
+  // Peau du ver-gouffre (modèle marqué `skin: "ver"` : la Souche, sauf sa chair).
+  { key: "ver", skin: "ver", style: "organic", colors: ["rust"], desc: "thick hide of a gigantic burrowing worm seen very close: dense deep transverse folds and creases running across the image like the rings of an earthworm, each fold slightly bulging, fine wrinkles and grit-filled scratches between them, a few healed scars and coarse pores, rough leathery and slightly moist." },
 ];
 
 /** Style des matières de récupération (entrées `style: "salvage"`) : métal rapiécé et toile d'un peuple nomade. */
