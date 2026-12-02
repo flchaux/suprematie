@@ -46,6 +46,8 @@ export const EV = {
   MORPH_REFUSED: 65, EMERGE: 66,
   /** Transhumants : amélioration installée : (joueur, amélioration, x, y) ; tourelle d'Arche détruite : (joueur, x, y, type d'unité) ; surcharge de l'Arche : (x, y, joueur) */
   MOD_DONE: 70, TURRET_LOST: 71, ARK_BOOST: 72, CAR_LOST: 73,
+  /** Transhumants : un chenillard commence à se déployer ou un module à se replier (x, y, type d'unité, joueur | phase << 8 : 1 déploiement, 2 repli) */
+  PACKING: 74,
   /** fabricant à l'arrêt faute d'un ingrédient depuis 30 s : (joueur, x, y, type du bâtiment | ingrédient << 16) */
   MACHINE_STALLED: 90,
   /** Transhumants : unité réparée par l'atelier : (joueur, x, y, type | amélioration perdue << 16, 0 : aucune) */

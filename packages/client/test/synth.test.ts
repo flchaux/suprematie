@@ -1,7 +1,9 @@
 // Synthèse des sons de combat : chaque arme du jeu et chaque classe d'explosion donne un son fini,
 // audible, borné, reproductible, et dont les variantes diffèrent.
 import { describe, expect, it } from "vitest";
-import { boomClass, BOOM_MIX, loudness, outdoorImpulse, renderExplosion, renderOrbital, renderShot, shotMix, shotSpec, specKey, type ShotSpec } from "../src/audio/synth.ts";
+import { boomClass, BOOM_MIX, loudness, outdoorImpulse, PROJ_DEPLOY, PROJ_MANDIBLE, renderExplosion, renderOrbital, renderShot, shotMix, shotSpec, specKey, type ShotSpec } from "../src/audio/synth.ts";
+import { weaponSounds } from "../src/audio/weaponSounds.ts";
+import type { GameData } from "@supreme/shared";
 import data from "../../../tools/viewer/data.json";
 
 const SR = 24000; // moitié de la cadence réelle : les tests restent rapides
@@ -36,6 +38,27 @@ describe("synthèse des sons de combat", () => {
       expect(m.variants).toBeGreaterThan(0);
       expect(m.target).toBeLessThan(-15);
     }
+  });
+
+  it("fait claquer des mandibules au corps-à-corps de la Souche, et mordre les bêtes", () => {
+    const d = data as unknown as GameData;
+    const sounds = weaponSounds(d);
+    const proj = (key: string) => sounds[d.units.find((u) => u.key === key)!.weapons[0]].proj;
+    // rongeur, carapace, fouisseur (Souche) ; mordeur de la faune, Mâtin et bélier (Transhumants)
+    expect([proj("gnawer"), proj("shell"), proj("burrower")]).toEqual([PROJ_MANDIBLE, PROJ_MANDIBLE, PROJ_MANDIBLE]);
+    expect([proj("beast_m"), proj("mastiff"), proj("ram")]).toEqual([12, 12, 12]);
+    // un son court et sec, différent de la morsure
+    for (const size of [0.9, 1.6]) {
+      const s: ShotSpec = { proj: PROJ_MANDIBLE, size, rapid: false, sustain: 0 };
+      check(renderShot(s, 0, SR), 0.15, 0.6);
+      expect(shotMix(s).target).toBeLessThan(-25);
+    }
+  });
+
+  it("donne aux vérins d'un chenillard un son discret d'environ deux secondes", () => {
+    const s: ShotSpec = { proj: PROJ_DEPLOY, size: 0.7, rapid: false, sustain: 0 };
+    check(renderShot(s, 0, SR), 1.2, 2.2);
+    expect(shotMix(s).target).toBeLessThanOrEqual(-36);
   });
 
   it("est reproductible, et ses variantes diffèrent", () => {

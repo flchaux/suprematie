@@ -520,6 +520,25 @@ fn folding_an_overclocked_module_returns_its_shards() {
     assert_eq!(w.players[0].shards, 3);
 }
 
+/// Début d'un repli et d'un déploiement : un événement chacun (bruit des vérins côté client), avec la phase.
+#[test]
+fn folding_and_deploying_announce_themselves() {
+    use crate::transhumants::EV_PACKING;
+    let (mut w, x, y) = base();
+    spot(&mut w, IRON_ORE, x + 12, y + 2);
+    let d = put(&mut w, B_T_DRILL, x + 12, y + 2, RECIPE_NONE);
+    let packing = |w: &World| w.events.chunks(5).filter(|e| e[0] == EV_PACKING).map(|e| (e[3], e[4] >> 8, e[4] & 0xff)).collect::<Vec<_>>();
+    let r = bref(&w, d);
+    order(&mut w, O_PACK, &[1, r]);
+    let ch = all(&w, U_CH_DRILL)[0];
+    assert_eq!(packing(&w), vec![(U_CH_DRILL as i32, 2, 0)], "repli");
+    steps(&mut w, crate::transhumants::FOLD_TICKS as u32 + 2);
+    assert!(packing(&w).is_empty(), "un seul événement par repli");
+    let id = w.unit_id(ch) as i32;
+    order(&mut w, O_DEPLOY, &[1, id]);
+    assert_eq!(packing(&w), vec![(U_CH_DRILL as i32, 1, 0)], "déploiement");
+}
+
 /// Replier l'atelier rend le coût de l'unité en cours et garde sa file.
 #[test]
 fn folding_the_workshop_refunds_its_unit_and_keeps_its_queue() {

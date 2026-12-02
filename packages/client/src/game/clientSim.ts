@@ -9,6 +9,7 @@ import { GameScene } from "../render/scene.ts";
 import { parseMapInfo } from "../render/terrain.ts";
 import { ui, pushMessage } from "./state.svelte.ts";
 import { sfx } from "../audio/sound.ts";
+import { weaponSounds } from "../audio/weaponSounds.ts";
 import type { GameClient } from "./client.ts";
 import { loop } from "./clientView.ts";
 import { handleEvents } from "./clientEvents.ts";
@@ -104,7 +105,7 @@ export async function onWorker(c: GameClient, m: { type: string; [k: string]: un
     case "ready": {
       c.data = JSON.parse(m.data as string) as GameData;
       // sons de combat : calculés en tâche de fond dès que les armes sont connues
-      sfx.warm(c.data.weapons);
+      sfx.warm(weaponSounds(c.data));
       ui.data = c.data;
       c.map = parseMapInfo(m.mapInfo as Int32Array, m.heights as Uint8Array, m.biomes as Uint8Array | undefined);
       c.maxGround = -1;
