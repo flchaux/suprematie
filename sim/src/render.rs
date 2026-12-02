@@ -584,7 +584,8 @@ pub fn bot_dump(w: &World) -> Vec<i32> {
         let c = &w.units.cold[s];
         out.extend_from_slice(&[
             w.unit_id(s) as i32,
-            w.units.kind[s] as i32 | (w.units.owner[s] as i32) << 8,
+            // type, joueur, vétérance (bits 16-18 : la métamorphose l'exige)
+            w.units.kind[s] as i32 | (w.units.owner[s] as i32) << 8 | (c.lvl as i32) << 16,
             w.units.x[s],
             w.units.y[s],
             w.units.hp[s],

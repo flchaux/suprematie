@@ -1,5 +1,6 @@
-// Métamorphose : les organismes au repos sur notre terreau (peloton en formation, au point de ralliement) se
-// mettent en cocon pour devenir leur forme supérieure, tant que la réserve le permet et sans menace.
+// Métamorphose : les organismes assez vétérans au repos sur notre terreau (peloton en formation, au point de
+// ralliement) se mettent en cocon pour devenir leur forme supérieure, sans menace et tant que l'eau suffit à
+// entretenir la forme supérieure. Elle est gratuite : la vétérance en est le prix (UnitDef.morphLevel).
 import type { BotUnit, Cmd } from "@supreme/shared";
 import { O } from "@supreme/shared";
 import type { SkirmishAI } from "../ai.ts";
@@ -27,9 +28,6 @@ export function morphThink(ai: SkirmishAI, S: SoucheState, T: Terrain, out: Cmd[
   // seulement les unités du peloton en formation (pas celles qui attaquent)
   const forming = new Set<number>();
   for (const p of ai.army.platoons) if (p.mission === "form") for (const id of p.units) forming.add(id);
-  const it = ai.ids.item;
-  let seve = ai.me.seve - P.armyFloor;
-  let sels = ai.me.sels - 20;
   // la forme supérieure boit plus : seulement ce que l'eau peut entretenir
   let eau = waterRoom(ai, S);
   const pick: BotUnit[] = [];
@@ -40,16 +38,12 @@ export function morphThink(ai: SkirmishAI, S: SoucheState, T: Terrain, out: Cmd[
     if (pick.length >= room) break;
     const d = data.units[u.kind];
     const to = d.evolves as number;
-    if (!ai.has(data.units[to].tech)) continue;
+    if (u.lvl < (d.morphLevel ?? 1) || !ai.has(data.units[to].tech)) continue;
     const x = Math.floor(u.x / 256);
     const y = Math.floor(u.y / 256);
     if (!T.soil[y * T.w + x]) continue;
-    const cost = d.morphCost ?? [];
-    const need = (i: number) => cost.find(([j]) => j === i)?.[1] ?? 0;
     const drink = thirstOf(ai, to) - thirstOf(ai, u.kind);
-    if (need(it.seve) > seve || need(it.sels) > sels || drink > eau) continue;
-    seve -= need(it.seve);
-    sels -= need(it.sels);
+    if (drink > eau) continue;
     eau -= drink;
     pick.push(u);
   }

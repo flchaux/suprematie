@@ -1,11 +1,11 @@
 //! Tests de la métamorphose des organismes de la Souche (voir metamorphose.rs) : échelle d'évolution, refus hors du
-//! terreau ou sans recherche, prix puisé, durée, éclosion avec la vétérance, chrysalide endormie, détruite.
+//! terreau, sans recherche ou sans la vétérance exigée, gratuite, durée, éclosion avec la vétérance, chrysalide endormie, détruite.
 
 use crate::buildings::{complete_building, place_building, rebuild_power, remove_building};
 use crate::combat::damage_unit;
 use crate::data::*;
 use crate::fixed::TILE;
-use crate::metamorphose::{self as mm, EV_EMERGE, EV_MORPH_REFUSED, R_SOIL, R_TECH};
+use crate::metamorphose::{self as mm, EV_EMERGE, EV_MORPH_REFUSED, R_LEVEL, R_SOIL, R_TECH};
 use crate::orders::{O_METAMORPH, O_MOVE};
 use crate::world::*;
 
@@ -68,9 +68,12 @@ fn fill(w: &mut World, b: usize, n: i32) {
     w.nets[net].eau = n;
 }
 
+/// Organisme du joueur 0 sur la case (tx, ty), avec la vétérance qu'exige sa métamorphose.
 fn unit(w: &mut World, kind: u16, tx: i32, ty: i32) -> (usize, u32) {
     let id = w.spawn_unit(kind, 0, tx * TILE + TILE / 2, ty * TILE + TILE / 2);
-    (slot_of(id), id)
+    let s = slot_of(id);
+    w.units.cold[s].lvl = mm::target_of(kind).map_or(0, mm::level);
+    (s, id)
 }
 
 fn morph(w: &mut World, ids: &[u32]) {
@@ -97,11 +100,9 @@ fn the_ladder_climbs_to_existing_higher_forms() {
         // durée : longue (2 à 4 minutes)
         let t = mm::duration(to);
         assert!((2400..=4800).contains(&t), "{} : {t}", b.key);
-        // le prix : au moins la moitié de celui de la forme supérieure, jamais rien
-        for (&(it, n), &(it2, full)) in mm::cost(from, to).iter().zip(b.cost) {
-            assert_eq!(it, it2);
-            assert!(n * 2 >= full && n > 0);
-        }
+        // la vétérance exigée : de 1 à 3 niveaux, plus pour une forme plus haute
+        let l = mm::level(to);
+        assert!((1..=3).contains(&l) && l <= MAX_LVL, "{} : {l}", b.key);
     }
     for k in [U_QUEEN, U_SOWER, U_EGG_S, U_EGG_L, U_BEHEMOTH, U_MORAY, U_HORNET, U_CHRYSALIS] {
         assert_eq!(mm::target_of(k), None, "{}", udef(k).key);
@@ -111,10 +112,8 @@ fn the_ladder_climbs_to_existing_higher_forms() {
     assert_eq!(mm::chrysalis_of(U_BEHEMOTH), U_CHRYSALIS_L);
     assert_eq!(mm::duration(U_SHELL), 2700);
     assert_eq!(mm::duration(U_BEHEMOTH), 4500);
-    // rongeur -> carapace : 84 - 18 = 66 sève, 28 - 3 = 25 sels (pas d'eau : les organismes la boivent une fois nés)
-    assert_eq!(mm::cost(U_GNAWER, U_SHELL), vec![(SEVE, 66), (SELS, 25)]);
-    // dard -> frelon : même prix, donc la moitié de celui du frelon
-    assert_eq!(mm::cost(U_DART, U_HORNET), vec![(SEVE, 16), (SELS, 7)]);
+    // vétérance : 1 jusqu'au palier 4, 2 au palier 5, 3 pour les géants
+    assert_eq!([U_SHELL, U_MEMBRANE, U_HORNET, U_MATRON, U_RAY, U_WORM, U_HIVE, U_BEHEMOTH].map(mm::level), [1, 1, 1, 2, 2, 3, 3, 3]);
 }
 
 /// Hors du terreau de son joueur, l'ordre est refusé (événement avec la raison) ; sur le terreau, l'organisme
@@ -155,10 +154,41 @@ fn metamorphosis_needs_the_research_of_the_higher_form() {
     assert_eq!(w.units.kind[s], U_CHRYSALIS);
 }
 
-/// La chrysalide puise exactement son prix à mesure qu'elle mûrit, éclot au bout de sa durée dans sa forme
-/// supérieure, avec la même vétérance et sa part de points de vie.
+/// Sans la vétérance exigée, l'ordre est refusé (raison 3) ; un organisme qui la gagne en tuant peut évoluer.
 #[test]
-fn a_chrysalis_pays_its_price_and_hatches_with_its_rank() {
+fn metamorphosis_needs_veterancy() {
+    let mut w = game();
+    let (h, hx, hy, _) = base(&mut w, 8);
+    fill(&mut w, h, 5000);
+    w.players[0].set_tech(T_S_SHELLS);
+    w.players[0].set_tech(T_S_WORMS);
+    let (s, id) = unit(&mut w, U_GNAWER, hx + 5, hy + 3);
+    w.units.cold[s].lvl = 0;
+    let (b, bid) = unit(&mut w, U_BURROWER, hx + 7, hy + 3);
+    w.units.cold[b].lvl = 2;
+    morph(&mut w, &[id]);
+    assert_eq!(w.units.kind[s], U_GNAWER, "recrue : refusé");
+    assert_eq!(events(&w, EV_MORPH_REFUSED), vec![[0, R_LEVEL, 1, U_GNAWER as i32]]);
+    assert!(mm::info(&w, s).contains("\"level\":1,"), "{}", mm::info(&w, s));
+    assert!(mm::info(&w, s).contains("\"why\":3"));
+    morph(&mut w, &[bid]);
+    assert_eq!(w.units.kind[b], U_BURROWER, "le ver-gouffre exige 3 niveaux");
+    // le rongeur tue des ennemis jusqu'à son premier niveau (deux fois ses propres points de vie)
+    while w.units.cold[s].lvl == 0 {
+        let e = slot_of(w.spawn_unit(U_GNAWER, 1, (hx + 6) * TILE, (hy + 3) * TILE));
+        w.shooter = id;
+        damage_unit(&mut w, e, 100_000, 0);
+        w.shooter = NONE;
+        w.step(&[]);
+    }
+    morph(&mut w, &[id]);
+    assert_eq!(w.units.kind[s], U_CHRYSALIS, "vétéran : en cocon");
+}
+
+/// La métamorphose est gratuite : rien n'est puisé, même dans un réseau à sec ; la chrysalide éclot au bout de sa
+/// durée dans sa forme supérieure, avec la même vétérance et sa part de points de vie.
+#[test]
+fn a_chrysalis_is_free_and_hatches_with_its_rank() {
     let mut w = game();
     let (h, hx, hy, _) = base(&mut w, 6);
     fill(&mut w, h, 5000);
@@ -176,8 +206,7 @@ fn a_chrysalis_pays_its_price_and_hatches_with_its_rank() {
     assert!(w.units.hp[s] >= w.max_hp(s) / 2 - 1, "{} / {}", w.units.hp[s], w.max_hp(s));
     let total = mm::duration(U_SHELL);
     steps(&mut w, total / 2);
-    let half = used(&w);
-    assert!(half[0] - before[0] >= 30 && half[0] - before[0] <= 36, "à mi-chemin, la moitié du prix : {:?}", half);
+    assert_eq!(used(&w), before, "rien de puisé");
     // un ordre ne la fait pas bouger
     order(&mut w, 0, O_MOVE, &[0, (hx + 20) * TILE, (hy + 3) * TILE, 1, id as i32]);
     let x = w.units.x[s];
@@ -195,12 +224,12 @@ fn a_chrysalis_pays_its_price_and_hatches_with_its_rank() {
     assert_eq!((w.units.cold[s].xp, w.units.cold[s].lvl), (1234, 2), "vétérance gardée");
     assert!(w.units.hp[s] > 0 && w.units.hp[s] <= w.max_hp(s));
     let after = used(&w);
-    assert_eq!([after[0] - before[0], after[1] - before[1], after[2] - before[2]], [66, 25, 0], "prix payé (sans eau)");
+    assert_eq!(after, before, "gratuite");
 }
 
-/// Sans sève dans le réseau, la chrysalide attend ; elle reprend quand la sève revient.
+/// Réseau à sec : la chrysalide mûrit quand même, elle ne puise rien.
 #[test]
-fn a_chrysalis_waits_for_sap() {
+fn a_chrysalis_matures_on_a_dry_network() {
     let mut w = game();
     let (h, hx, hy, _) = base(&mut w, 6);
     w.players[0].set_tech(T_S_SHELLS);
@@ -208,18 +237,12 @@ fn a_chrysalis_waits_for_sap() {
     let (s, id) = unit(&mut w, U_GNAWER, hx + 5, hy + 3);
     morph(&mut w, &[id]);
     let p0 = w.units.cold[s].pack_fuel;
-    // le réseau reste à sec (la graine-mère et les racines refont un peu de sève : on la retire à chaque tick)
     for _ in 0..200 {
         fill(&mut w, h, 0);
         w.step(&[]);
     }
-    let p = w.units.cold[s].pack_fuel;
-    // (elle paie d'avance, à l'unité près : au plus 1 800 / 25 ticks payés par le premier sel)
-    assert!(p <= p0 + 73, "elle attend : {p0} -> {p}");
-    assert!(mm::info(&w, s).contains("\"wait\":true"));
-    fill(&mut w, h, 5000);
-    steps(&mut w, 200);
-    assert!(w.units.cold[s].pack_fuel > p + 150);
+    assert_eq!(w.units.cold[s].pack_fuel, p0 + 200);
+    assert_eq!(mm::view(&w, s) & mm::STILL_BIT, 0);
 }
 
 /// Le terreau disparaît sous la chrysalide (racines coupées) : elle s'endort, sans mourir ni puiser, et reprend
@@ -257,7 +280,7 @@ fn a_chrysalis_sleeps_when_its_terreau_is_gone() {
     assert!(w.units.cold[s].pack_fuel > p + 50);
 }
 
-/// L'ennemi peut détruire une chrysalide : ce qu'elle a puisé est perdu, aucune forme supérieure n'en sort.
+/// L'ennemi peut détruire une chrysalide : aucune forme supérieure n'en sort.
 #[test]
 fn a_chrysalis_can_be_destroyed() {
     let mut w = game();
@@ -276,7 +299,7 @@ fn a_chrysalis_can_be_destroyed() {
     assert!(!(0..w.units.alive.len()).any(|k| w.units.alive[k] && w.units.kind[k] == U_SHELL));
 }
 
-/// Un léviathan sur le terreau devient une grande chrysalide, puis un Béhémoth (recherche Métamorphose).
+/// Un léviathan vétéran sur le terreau devient une grande chrysalide, puis un Béhémoth (recherche Métamorphose).
 #[test]
 fn a_leviathan_becomes_a_behemoth() {
     let mut w = game();

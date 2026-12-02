@@ -51,22 +51,21 @@
     const s = Math.ceil(ticks / 20);
     return s >= 60 ? `${Math.floor(s / 60)} min${s % 60 ? ` ${String(s % 60).padStart(2, "0")}` : ""}` : `${s} s`;
   };
-  /** Infobulle du bouton « Métamorphose » : forme supérieure, prix et durée de chaque espèce sélectionnée. */
+  /** Infobulle du bouton « Métamorphose » : forme supérieure, vétérance exigée et durée de chaque espèce sélectionnée. */
   const morphTitle = $derived.by(() => {
     if (!d || !morphs) return "";
     const lines = [...new Set(kinds)].filter((k) => (d.units[k].evolves ?? -1) >= 0).map((k) => {
       const u = d.units[k];
       const to = d.units[u.evolves!];
-      const cost = (u.morphCost ?? []).map(([it, n]) => `${n} ${d.items[it]?.name.toLowerCase()}`).join(", ");
-      return `${u.name} → ${to.name} : ${cost}, ${dur(u.morphTime ?? 0)}${to.tech && !hasTechUI(to.tech) ? ` (recherche ${d.techs[to.tech]?.name} manquante)` : ""}`;
+      return `${u.name} → ${to.name} : vétérance ${u.morphLevel ?? 1}, ${dur(u.morphTime ?? 0)}${to.tech && !hasTechUI(to.tech) ? ` (recherche ${d.techs[to.tech]?.name} manquante)` : ""}`;
     });
-    return `Métamorphose : en cocon sur votre terreau seulement, immobile et sans arme, garde sa vétérance\n${lines.join("\n")}`;
+    return `Métamorphose : gratuite pour un organisme assez vétéran, en cocon sur votre terreau seulement, immobile et sans arme, garde sa vétérance\n${lines.join("\n")}`;
   });
   /** Raison d'un refus, pour un organisme seul (fiche de la simulation) ; "" : possible. */
   const morphWhy = $derived.by(() => {
     const m = ui.unitInfo?.morph;
     if (!d || !m || m.from !== undefined || total !== 1) return "";
-    return m.why === 1 ? "Hors du terreau : il ne peut pas se mettre en cocon ici" : m.why === 2 ? `Il faut d'abord la recherche ${d.techs[d.units[m.to].tech]?.name}` : "";
+    return m.why === 1 ? "Hors du terreau : il ne peut pas se mettre en cocon ici" : m.why === 2 ? `Il faut d'abord la recherche ${d.techs[d.units[m.to].tech]?.name}` : m.why === 3 ? `Pas assez vétéran : vétérance ${m.level} exigée (il l'acquiert en tuant)` : "";
   });
   // même ordre que la rangée de touches de l'usine (factory1, factory2…)
   const factoryUnits = $derived(bdef && d && bdef.cls === BClass.Factory ? factoryUnitKinds(d, bdef.factory, bdef.race ?? 0).map((i) => ({ u: d.units[i], i })) : []);
@@ -1052,17 +1051,15 @@
         <div class="upbar"><span style="width: {100 - (eg.left / Math.max(1, eg.total)) * 100}%"></span></div>
       {/if}
       {#if ui.unitInfo.morph?.from !== undefined}
-        <!-- chrysalide de la Souche : la forme qui y mûrit, le temps avant l'éclosion, le prix déjà puisé -->
+        <!-- chrysalide de la Souche : la forme qui y mûrit, le temps avant l'éclosion -->
         {@const mo = ui.unitInfo.morph}
-        <div class="row small"><span class="kicker">Métamorphose</span> <b>{d.units[mo.from]?.name} → {d.units[mo.to]?.name}</b> <span class="num">{mo.sleep || mo.wait ? "" : `dans ${dur(mo.left)}`}</span></div>
-        {#if mo.paid?.length}<div class="row small"><span class="kicker">Puisé</span> {#each mo.paid as [it, got, n]}<Item id={it} n={got} need={n} size={16} />{/each}</div>{/if}
-        {#if mo.sleep}<div class="status warn"><span class="led"></span>Endormie : plus de terreau sous elle. Elle reprendra quand le terreau reviendra</div>
-        {:else if mo.wait}<div class="status warn"><span class="led"></span>En attente : pas assez de sève, de sels ou d'eau dans le réseau</div>{/if}
+        <div class="row small"><span class="kicker">Métamorphose</span> <b>{d.units[mo.from]?.name} → {d.units[mo.to]?.name}</b> <span class="num">{mo.sleep ? "" : `dans ${dur(mo.left)}`}</span></div>
+        {#if mo.sleep}<div class="status warn"><span class="led"></span>Endormie : plus de terreau sous elle. Elle reprendra quand le terreau reviendra</div>{/if}
         <div class="upbar"><span style="width: {100 - (mo.left / Math.max(1, mo.total)) * 100}%"></span></div>
       {:else if ui.unitInfo.morph && ui.me >= 0 && ui.unitInfo.owner === ui.me}
         <!-- organisme qui a une forme supérieure : ce qu'il deviendrait, et s'il le peut ici -->
         {@const mo = ui.unitInfo.morph}
-        <div class="row small"><span class="kicker">Forme supérieure</span> <b>{d.units[mo.to]?.name}</b> <span class="dim num">· {dur(mo.total)}</span> {#each mo.cost as [it, n]}<Item id={it} {n} size={16} />{/each}</div>
+        <div class="row small"><span class="kicker">Forme supérieure</span> <b>{d.units[mo.to]?.name}</b> <span class="dim num">· {dur(mo.total)}</span> <span class="vet2" title="Vétérance exigée ; la métamorphose est gratuite">{"◆".repeat(mo.level ?? 1)}</span></div>
         {#if morphWhy}<span class="bad small">{morphWhy}</span>{/if}
       {/if}
       {#if ui.unitInfo.harvest}

@@ -39,7 +39,8 @@ describe("données", () => {
       ["burster", "membrane", 2700], ["dart", "hornet", 3300], ["burrower", "chasm_worm", 4500], ["nurse", "matron", 3900], ["leviathan", "behemoth", 4500],
       ["great_spitter", "ray", 3900], ["strangler", "matron", 3900], ["crusher", "behemoth", 4500], ["matron", "hive", 4500],
     ]);
-    expect(data.units.find((u) => u.key === "gnawer")?.morphCost).toEqual([[27, 66], [28, 25]]);
+    // gratuite, mais exige une vétérance : 1 jusqu'au palier 4, 2 au palier 5, 3 pour les géants
+    expect(["gnawer", "nurse", "burrower", "matron"].map((k) => data.units.find((u) => u.key === k)?.morphLevel)).toEqual([1, 2, 3, 3]);
     // entretien en eau (centièmes par minute) : selon la taille ; la Reine, les semeurs, les œufs ne boivent pas
     expect(["gnawer", "shell", "behemoth", "queen", "sower", "egg_s", "light_tank"].map((k) => data.units.find((u) => u.key === k)?.thirst)).toEqual([400, 1975, 25600, 0, 0, 0, 0]);
     expect(data.units.filter((u) => u.litter > 0).map((u) => [u.key, u.litter])).toEqual([["sower", 3], ["gnawer", 6], ["spitter", 4], ["shell", 3], ["vine", 4], ["membrane", 3], ["burster", 5], ["dart", 4], ["burrower", 4], ["nurse", 3], ["hornet", 4], ["great_spitter", 3], ["strangler", 3], ["crusher", 3], ["ray", 3], ["matron", 3], ["pounder", 3]]);

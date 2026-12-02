@@ -948,13 +948,12 @@ pub fn essaim_demo() -> World {
     w.spawn_unit(U_LEVIATHAN, 0, (hx + 8) * TILE, (hy + 15) * TILE);
     w.spawn_unit(U_BEHEMOTH, 0, (hx + 27) * TILE, (hy - 4) * TILE);
     // métamorphose, sur le terreau du câble est : deux rongeurs en cocon (à 30 % et 85 %, l'un vétéran), une carapace
-    // en grande chrysalide (40 %), et un rongeur et un dard libres, qui peuvent s'y mettre
+    // en grande chrysalide (40 %), et un rongeur et un dard libres, assez vétérans pour s'y mettre (la métamorphose
+    // exige une vétérance : metamorphose::level)
     for (k, (kind, done, dx)) in [(U_GNAWER, 30, 6), (U_GNAWER, 85, 8), (U_SHELL, 40, 15), (U_GNAWER, -1, 10), (U_DART, -1, 12)].into_iter().enumerate() {
         let id = w.spawn_unit(kind, 0, (hx + dx) * TILE + TILE / 2, (hy + 3) * TILE + TILE / 2);
         let Some(s) = w.unit(id) else { continue };
-        if k == 1 {
-            w.units.cold[s].lvl = 2;
-        }
+        w.units.cold[s].lvl = if k == 1 { 2 } else { crate::metamorphose::target_of(kind).map_or(0, crate::metamorphose::level) };
         if done >= 0 {
             if let Ok(to) = crate::metamorphose::check(&w, s) {
                 crate::metamorphose::start(&mut w, s, to);

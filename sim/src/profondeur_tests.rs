@@ -158,6 +158,8 @@ fn a_great_spitter_is_laid_and_emerges_from_its_cocoon_as_a_ray() {
     let id = w.unit_id(s);
     assert_eq!(mm::check(&w, s), Err(mm::R_TECH));
     w.players[0].set_tech(T_S_RAYS);
+    assert_eq!(mm::check(&w, s), Err(mm::R_LEVEL), "une raie exige la vétérance 2");
+    w.units.cold[s].lvl = 2;
     order(&mut w, 0, O_METAMORPH, &[1, id as i32]);
     assert_eq!(w.units.kind[s], U_CHRYSALIS);
     steps(&mut w, mm::duration(U_RAY) + 30);
