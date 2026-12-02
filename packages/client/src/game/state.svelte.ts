@@ -1,6 +1,7 @@
 // État partagé entre le contrôleur de partie et l'interface Svelte (rafraîchi quelques fois par seconde).
 import type { GameData, LobbyState, ModInfo, StatSample, ZoneEconomy } from "@supreme/shared";
 import { DEFAULT_GFX, type GfxSettings } from "../render/gfx.ts";
+import type { UnitTab } from "./shopTabs.ts";
 
 export interface SelUnitGroup { kind: number; count: number; ids: number[]; /** vétérance la plus haute du groupe */ lvl?: number }
 export interface Message { id: number; text: string; kind: "info" | "alert" | "chat" | "good"; time: number }
@@ -36,6 +37,8 @@ export const ui = $state({
   /** composition du prochain train blindé acheté à une gare : wagons antiaériens, wagons canons (quatre au plus) */
   trainAA: 1,
   trainGun: 1,
+  /** ateliers des Transhumants : onglet d'unités affiché (combat ou chariots), le même pour tous les ateliers */
+  unitTab: "combat" as UnitTab,
   /** Souche : herbe qu'aura à manger la frondaison à poser */
   grass: null as null | { /** distance de l'herbe (cases ; -1 : aucune), dixièmes de seconde par case, part (‰) */ near: number; tenths: number; share: number; /** racine-puits : herbe et cases du périmètre, secondes en tout */ left: number; total: number; all: number; /** ce que donne une case (centièmes) */ seve: number; sels: number },
   /** Souche : racines ou rhizomes en cours de tracé : nombre posable, coût total [objet, quantité], supplément le plus fort (%) ; racines : cases d'herbe qu'elles mangeront et sève qu'elles en tireront */

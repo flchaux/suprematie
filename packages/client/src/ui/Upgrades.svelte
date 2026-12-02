@@ -14,6 +14,7 @@
   import Icon from "./Icon.svelte";
   import KitPanel from "./KitPanel.svelte";
   import { hasKits, kitPending, kitsOf, slotsOf } from "../game/kits.ts";
+  import { UNIT_TABS, queuedIn, shownTab, unitTabs, visibleKinds } from "../game/shopTabs.ts";
 
   // `mi` : fiche du porteur ; `refs` : tous les porteurs sélectionnés du même type (ordres donnés à tous)
   let { mi, refs }: { mi: ModInfo; refs: number[] } = $props();
@@ -76,7 +77,11 @@
   const outN = $derived(ark ? ark.turrets.filter((t) => t[2] === TU.OUT || t[2] === TU.RETURN).length : 0);
   /** atelier embarqué installé ; sans lui, l'Arche ne peut refaire qu'un chenillard atelier, lentement */
   const shopAboard = $derived(mods[mi.mods[2]]?.key === "ark_workshop");
-  const workUnits = $derived(d && isArk && ark ? factoryUnitKinds(d, Factory.Land, RACE_TRANSH).filter((i) => shopAboard || d.units[i].key === "ch_workshop").map((i) => ({ u: d.units[i], i })) : []);
+  const workKinds = $derived(d && isArk && ark ? factoryUnitKinds(d, Factory.Land, RACE_TRANSH).filter((i) => shopAboard || d.units[i].key === "ch_workshop") : []);
+  /** onglets d'unités (combat, chariots), choix partagé avec les ateliers déployés (game/shopTabs.ts) */
+  const workTabs = $derived(d ? unitTabs(d, workKinds, RACE_TRANSH) : []);
+  const workTab = $derived(shownTab(workTabs, ui.unitTab));
+  const workUnits = $derived(d ? visibleKinds(d, workKinds, RACE_TRANSH, ui.unitTab).map((i) => ({ u: d.units[i], i })) : []);
   const workKits = $derived(d ? workUnits.filter(({ i }) => hasKits(d, i)) : []);
   const abbrev = (n: string) => n.split(/[\s-]/).map((w) => w[0]).join("").slice(0, 3).toUpperCase();
 </script>
@@ -208,6 +213,14 @@
       <div class="sub">
         <div class="mh"><span class="kicker" title={shopAboard ? "" : "Sans atelier embarqué, l'Arche ne sait refaire qu'un chenillard atelier"}>{shopAboard ? "Atelier embarqué" : "Atelier de secours"}</span>{#if ark.queue.length}<span class="small">{d.units[ark.queue[0][0]].name}{#if !ark.paid}<span class="bad"> · attend ses composants</span>{/if}</span>{:else}<span class="dim small">file vide</span>{/if}</div>
         {#if ark.queue.length}<div class="upbar"><span style:width={ark.prog / 10 + "%"}></span></div>{/if}
+        {#if workTabs.length}
+          <div class="shoptabs" role="tablist">
+            {#each UNIT_TABS.filter((t) => workTabs.includes(t.key)) as t (t.key)}
+              {@const nq = queuedIn(d, ark.queue, t.key)}
+              <button class="icon-btn small" class:on={workTab === t.key} role="tab" aria-selected={workTab === t.key} title={t.tip} onclick={() => (ui.unitTab = t.key)}><Icon name={t.icon} size={13} /> {t.name}{#if nq}<span class="tq num" title="{nq} en file">{nq}</span>{/if}</button>
+            {/each}
+          </div>
+        {/if}
         <div class="wus">
           {#each workUnits as { u, i }}
             {@const ok = hasTechUI(u.tech)}
@@ -280,6 +293,9 @@
   .car.s0 { color: var(--dim); border-color: var(--line); }
   .car.s2 { color: var(--bad); border-color: rgba(255, 90, 79, 0.5); }
   .kits { align-self: flex-start; }
+  /* onglets d'unités de l'atelier embarqué : même allure que ceux de l'atelier déployé (Selection.svelte) */
+  .shoptabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+  .shoptabs .tq { font-size: 10.5px; line-height: 1; color: var(--accent-ink); background: var(--accent); padding: 1px 3px; font-weight: 600; }
   .kk { position: absolute; left: 2px; top: 0; font-size: 9px; font-weight: 700; color: var(--good); text-shadow: 0 0 3px #000; }
   .thp { position: absolute; left: 2px; right: 2px; bottom: 2px; height: 3px; background: rgba(255, 255, 255, 0.12); }
   .thp > span { display: block; height: 100%; background: currentColor; }
