@@ -366,8 +366,11 @@ pub struct UnitCold {
     /// chenillard des Transhumants : ce que son module replié garde en plus. Soute : navette de chacun de ses chariots
     /// (module, livraison) ; atelier : sa file (type, nombre ; NONE : en boucle)
     pub aboard: Vec<(u32, u32)>,
+    /// chenillard replié avec le camp d'une Arche (voir camp.rs) : [Arche, décalage x, décalage y (sous-unités, centre du
+    /// module moins l'Arche), sens + 1 | gisement << 8] ; [3] = 0 : hors camp
+    pub camp: [i32; 4],
 }
-crate::ser_struct!(UnitCold { orders, turret, cooldown, wtarget, stun, shield, shield_down, goal, stuck, best_dist, carried_by, cargo, deployed, timer, parent, children, work, flags, salvo_left, ready_tick, noprog, xp, lvl, last_hit, reveal; since 2: warp; since 3: pack, pack_recipe, pack_fuel; since 4: hold, supply_at; since 5: calm; since 8: mods, mod_job, mod_left; since 11: want; since 12: aboard });
+crate::ser_struct!(UnitCold { orders, turret, cooldown, wtarget, stun, shield, shield_down, goal, stuck, best_dist, carried_by, cargo, deployed, timer, parent, children, work, flags, salvo_left, ready_tick, noprog, xp, lvl, last_hit, reveal; since 2: warp; since 3: pack, pack_recipe, pack_fuel; since 4: hold, supply_at; since 5: calm; since 8: mods, mod_job, mod_left; since 11: want; since 12: aboard; since 19: camp });
 
 /// Niveau de vétérance maximal ; chaque niveau : +10 % de points de vie, +5 % de dégâts.
 pub const MAX_LVL: u8 = 5;

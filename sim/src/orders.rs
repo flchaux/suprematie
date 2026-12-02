@@ -102,6 +102,8 @@ pub const O_ARK_TURRET_TYPE: i32 = 63;
 pub const O_ARK_BOOST: i32 = 64;
 /// File de l'atelier embarqué de l'Arche : [Arche, type d'unité, +n ou -n].
 pub const O_ARK_QUEUE: i32 = 65;
+/// Camp de l'Arche : [action (0 replier les modules à portée, 1 les redéployer autour d'elle), n, Arches…] (voir camp.rs).
+pub const O_ARK_CAMP: i32 = 78;
 
 /// Organismes de la Souche : se sacrifier dans une graine-mère en croissance : [drapeaux (bit 0 en file), réf. de
 /// la graine-mère, n, unités…] (voir souche::sacrifice).
@@ -856,6 +858,18 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             for id in units_list(&mut c) {
                 if let Some(s) = own_unit(w, p, id) {
                     crate::ameliorations::boost(w, s);
+                }
+            }
+        }
+        O_ARK_CAMP => {
+            let unfold = c.next() == 1;
+            for id in units_list(&mut c) {
+                if let Some(s) = own_unit(w, p, id).filter(|&s| w.units.kind[s] == U_ARK) {
+                    if unfold {
+                        crate::camp::unfold_camp(w, s);
+                    } else {
+                        crate::camp::fold_camp(w, s);
+                    }
                 }
             }
         }

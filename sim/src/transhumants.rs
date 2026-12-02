@@ -51,6 +51,9 @@ pub const RELEVES_PER_KILL_TIER: i32 = 4;
 pub const LAB_TRICKLE: u32 = 40;
 /// Événement : un chenillard n'a pas pu se déployer [joueur, x, y, type d'unité].
 pub const EV_DEPLOY_FAILED: i32 = 45;
+/// Événement : un chenillard commence à se déployer (1) ou un module à se replier (2), pour le bruit des
+/// vérins [x, y (sous-unités), type d'unité, joueur | phase << 8].
+pub const EV_PACKING: i32 = 74;
 /// Butin : un Transhumant qui détruit une unité ou un bâtiment ennemi en récupère une part du coût, versée
 /// à sa réserve la plus proche : [x, y (sous-unités), joueur, objets récupérés].
 pub const EV_LOOT: i32 = 49;
@@ -167,6 +170,7 @@ fn begin_deploy(w: &mut World, s: usize, at: Option<(i32, i32)>, dir: u8) {
     c.ready_tick = end;
     c.work = work;
     c.timer = timer;
+    w.ev(EV_PACKING, w.units.x[s], w.units.y[s], kind as i32, owner as i32 | 1 << 8);
 }
 
 /// Pendant le déploiement : le chenillard glisse vers le centre de l'emplacement prévu et pivote vers le
@@ -550,19 +554,19 @@ pub fn deploy_at(w: &mut World, s: usize, x: i32, y: i32, dir: u8) {
     begin_deploy(w, s, Some((x, y)), dir);
 }
 
-/// Ordre « Replier » sur un module déployé : il redevient un chenillard.
-pub fn fold(w: &mut World, b: usize) {
+/// Ordre « Replier » sur un module déployé : il redevient un chenillard (son identifiant ; None : pas replié).
+pub fn fold(w: &mut World, b: usize) -> Option<u32> {
     let bb = &w.buildings[b];
     if !bb.alive || !bb.complete() || bb.upgrade > 0 || bb.def().race != RACE_TRANSH {
-        return;
+        return None;
     }
     let ukind = chenillard_of(bb.kind);
     if ukind == NO_KIND {
-        return;
+        return None;
     }
     let owner = bb.owner as usize;
     if w.players[owner].unit_count >= UNIT_CAP {
-        return;
+        return None;
     }
     let def = bb.def();
     let (cx, cy) = bb.center();
@@ -652,10 +656,12 @@ pub fn fold(w: &mut World, b: usize) {
         c.mod_job = mod_job;
         c.mod_left = mod_left;
         w.units.hp[s] = ((max as i64 * ratio as i64 / 1000) as i32).clamp(1, max);
+        w.ev(EV_PACKING, x, y, ukind as i32, owner as i32 | 2 << 8);
     }
     if shop {
         crate::mecano::stowed(w, if w.unit(id).is_some() { id } else { NONE });
     }
+    w.unit(id).map(|_| id)
 }
 
 /// Poteaux relais plantés par le générateur nomade `g` (leur `link` est sa référence), par indice croissant.

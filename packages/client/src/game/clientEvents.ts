@@ -11,6 +11,7 @@ import { ownerColor, ownerHex } from "./colors.ts";
 import { ui, pushMessage } from "./state.svelte.ts";
 import { say } from "../audio/voice.ts";
 import { sfx } from "../audio/sound.ts";
+import { weaponSounds } from "../audio/weaponSounds.ts";
 import { keyOf } from "./keys.svelte.ts";
 import { ADAPT_FAMILIES } from "./traits.ts";
 import type { GameClient } from "./client.ts";
@@ -116,7 +117,8 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         // tir (au tireur ; morsure : au point mordu) : rien à entendre sous le brouillard
         if (!seen(c / TILE, d / TILE)) break;
         const w = gc.data!.weapons[a];
-        if (w) sfx.fire(w, near(c / TILE, d / TILE), pan(c / TILE, d / TILE));
+        // (corps-à-corps de la Souche : mandibules d'insecte, voir weaponSounds)
+        if (w) sfx.fire(weaponSounds(gc.data!)[a], near(c / TILE, d / TILE), pan(c / TILE, d / TILE));
         // morsure (proj 12) : pas de projectile, un éclat au point mordu
         if (w?.proj === 12) {
           const x = c / TILE;
@@ -183,6 +185,13 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
           sfx.error();
         }
         break;
+      case EV.PACKING: {
+        // chenillard des Transhumants qui se déploie ou se replie : bruit des vérins, s'il est vu
+        const x = a / TILE;
+        const z = c / TILE;
+        if (gc.data!.units[d]?.race === RACE_TRANSH && seen(x, z)) sfx.deploy(near(x, z) * 0.85, pan(x, z), e >> 8 === 2);
+        break;
+      }
       case EV.DEPLOY_FAILED:
         // Reine de la Souche hors de son terreau, ou chenillard des Transhumants qui n'a pas trouvé la
         // place de se déployer

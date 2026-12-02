@@ -7,7 +7,7 @@
 // l'écho d'un terrain ouvert (convolution), puis rejoint un bus commun compressé : une grosse bataille
 // reste lisible. Le nombre de voix de combat est plafonné.
 
-import { boomClass, BOOM_MIX, BOOM_NUKE, ORBITAL_MIX, runJob, shotMix, shotSpec, specKey, type Mix, type SynthJob, type SynthResult } from "./synth.ts";
+import { boomClass, BOOM_MIX, BOOM_NUKE, ORBITAL_MIX, PROJ_DEPLOY, runJob, shotMix, shotSpec, specKey, type Mix, type SynthJob, type SynthResult } from "./synth.ts";
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -345,6 +345,9 @@ function voice(buf: AudioBuffer, near: number, pan: number, level: number, wet: 
   src.start(c.currentTime + 0.004 + delay);
 }
 
+/** Son des vérins d'un chenillard des Transhumants (voir sfx.deploy). */
+const DEPLOY_SOUND: WeaponSound = { proj: PROJ_DEPLOY, dmg: 0, aoe: 0, cooldown: 60, salvo: 1, sustain: 0 };
+
 /** Son de l'éclosion : celui d'un petit crachat (voir sfx.hatch). */
 const HATCH_SOUND: WeaponSound = { proj: 13, dmg: 20, aoe: 0, cooldown: 30, salvo: 1, sustain: 0 };
 let hatchVoice = 0;
@@ -389,6 +392,17 @@ export const sfx = {
     voice(r.buf, near * 0.8, pan, r.gain * 0.6, m.wet, Math.random() * 0.2, 1.25 + 0.3 * Math.random());
   },
   /**
+   * Chenillard des Transhumants qui se déploie ou se replie (`fold`) : vérins, moteur, pieds qui se posent. Discret ;
+   * un repli rejoue le son un peu plus grave et plus lent. Plusieurs modules d'un coup : un seul son à la fois.
+   */
+  deploy(near: number, pan = 0, fold = false): void {
+    if (near <= 0.04 || volume <= 0 || !throttle("deploy", 400)) return;
+    const spec = shotSpec(DEPLOY_SOUND);
+    const m = shotMix(spec);
+    const r = take("s" + specKey(spec), m, { kind: "shot", spec });
+    if (r) voice(r.buf, near, pan, r.gain, m.wet, 0, (fold ? 0.88 : 1) * (0.97 + 0.06 * Math.random()));
+  },
+  /**
    * Explosion de rayon `radius` (cases) ; kind : 2 pour une unité expérimentale, 3 pour une arme nucléaire ; `power` :
    * dégâts de l'arme ou points de vie détruits. Le volume en suit un peu la puissance (`boomLoudness`).
    */
@@ -423,6 +437,8 @@ export const sfx = {
     }
     for (let cls = 4; cls <= BOOM_NUKE; cls++) ask("b" + cls, 0, { kind: "boom", cls }, false);
     ask("o", 0, { kind: "orbital" }, false);
+    const dep = shotSpec(DEPLOY_SOUND);
+    ask("s" + specKey(dep), 0, { kind: "shot", spec: dep }, false);
   },
   click(): void {
     tone(900, 700, 0.05, 0.06, "square");

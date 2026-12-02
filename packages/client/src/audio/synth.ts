@@ -701,6 +701,78 @@ function spit(sr: number, rng: Rng): Float32Array {
   return finish(svf(o, sr, "lp", 5500, 0.7), sr);
 }
 
+/** Sons sans projectile de la simulation (au-delà de Proj) : mandibules d'insecte (corps-à-corps de la Souche) et vérins
+ * d'un chenillard des Transhumants qui se déploie ou se replie. */
+export const PROJ_MANDIBLE = 14;
+export const PROJ_DEPLOY = 15;
+
+/**
+ * Mandibules d'insecte : crépitement de chitine (train de petits clics secs), deux claquements de pinces qui
+ * résonnent comme une carapace creuse, bourdonnement bref des ailes, craquement mouillé.
+ */
+function mandible(sr: number, rng: Rng, size: number): Float32Array {
+  const u = clamp01((size - 0.85) / 0.45);
+  const p = (1 - 0.35 * u) * rng.range(0.9, 1.1);
+  const o = new Float32Array(Math.ceil((0.32 + 0.12 * u) * sr));
+  // crépitement : clics de plus en plus serrés
+  let t = 0;
+  const n = 7 + Math.floor(rng.next() * 5);
+  for (let i = 0; i < n; i++) {
+    const g = 0.35 + 0.4 * (i / n);
+    noiseLayer(o, sr, rng, { at: t, mode: "bp", f: 5200 * p * rng.range(0.85, 1.15), q: 3, attack: 0.0002, tau: 0.0016, gain: g });
+    t += (0.013 - 0.006 * (i / n)) * rng.range(0.8, 1.2);
+  }
+  // pinces : deux claquements, une carapace creuse qui sonne
+  const snap = t + 0.008;
+  for (const [at, g] of [[snap, 1], [snap + 0.016 + 0.01 * u, 0.75]] as [number, number][]) {
+    crack(o, sr, rng, { at, gain: g, width: 0.0004, fc: 3500 * p, tau: 0.004 });
+    modes(o, sr, at, [[2300 * p, 0.018, 0.5 * g], [3900 * p, 0.011, 0.35 * g], [6100 * p, 0.007, 0.2 * g]], 0.4);
+  }
+  // ailes : bourdon modulé, filtré
+  const buzz = new Float32Array(o.length);
+  const fw = 190 * p * rng.range(0.92, 1.08);
+  toneLayer(buzz, sr, { f0: fw, f1: fw * 0.8, tauPitch: 0.1, shape: "saw", attack: 0.008, hold: 0.04 + 0.03 * u, tau: 0.05, gain: 1, am: (x) => 0.55 + 0.45 * Math.sin(TAU * 85 * x) });
+  const bz = svf(buzz, sr, "bp", 1900 * p, 2.5);
+  for (let i = 0; i < o.length; i++) o[i] += bz[i] * 0.55;
+  // craquement mouillé
+  grains(o, sr, rng, { at: snap + 0.005, dur: 0.12 + 0.06 * u, rate: 180, tauRate: 0.04, lo: 1400 * p, hi: 6000 * p, tau: 0.0025, gain: 0.35 });
+  noiseLayer(o, sr, rng, { at: snap, mode: "lp", f: 900 * p, q: 0.8, attack: 0.001, tau: 0.02 + 0.02 * u, gain: 0.3 });
+  saturate(o, 1.6);
+  return finish(svf(o, sr, "hp", 220, 0.7), sr);
+}
+
+/**
+ * Vérins d'un chenillard qui se déploie ou se replie : verrou qui claque, souffle hydraulique qui monte,
+ * moteur électrique qui geint, cliquetis de crémaillère, puis pieds stabilisateurs qui se posent.
+ */
+function deployRig(sr: number, rng: Rng): Float32Array {
+  const dur = 1.7;
+  const o = new Float32Array(Math.ceil(dur * sr));
+  const p = rng.range(0.9, 1.1);
+  // verrou de départ
+  crack(o, sr, rng, { at: 0.01, gain: 0.5, width: 0.0006, fc: 2500, tau: 0.006 });
+  modes(o, sr, 0.01, [[880 * p, 0.05, 0.35], [1460 * p, 0.035, 0.25], [2570 * p, 0.02, 0.15]]);
+  // souffle hydraulique : bande de bruit qui glisse vers l'aigu puis retombe
+  const hiss = (x: number) => 1400 + 2200 * Math.sin(Math.PI * Math.min(1, x / 1.3));
+  noiseLayer(o, sr, rng, { at: 0.06, mode: "bp", f: (x) => hiss(x) * p, q: 2.2, attack: 0.18, hold: 0.7, tau: 0.25, gain: 0.32 });
+  // moteur : geignement qui monte
+  const motor = new Float32Array(o.length);
+  toneLayer(motor, sr, { at: 0.08, f0: 0, fn: (x) => (95 + 70 * Math.min(1, x / 1.1)) * p, shape: "saw", attack: 0.12, hold: 0.85, tau: 0.2, gain: 1 });
+  const mt = svf(motor, sr, "bp", 700 * p, 1.6);
+  for (let i = 0; i < o.length; i++) o[i] += mt[i] * 0.35;
+  // crémaillère : cliquetis réguliers
+  for (let x = 0.2; x < 1.05; x += 0.075 * rng.range(0.85, 1.15)) {
+    noiseLayer(o, sr, rng, { at: x, mode: "bp", f: 3200 * p, q: 4, attack: 0.0003, tau: 0.003, gain: 0.18 });
+  }
+  // pieds qui se posent : deux coups sourds et une tôle qui vibre
+  for (const [at, g] of [[1.18, 0.9], [1.3, 0.7]] as [number, number][]) {
+    toneLayer(o, sr, { at, f0: 120 * p, f1: 55, tauPitch: 0.03, attack: 0.002, tau: 0.07, gain: g });
+    noiseLayer(o, sr, rng, { at, mode: "lp", f: 500, q: 0.7, attack: 0.001, tau: 0.03, gain: g * 0.5 });
+    modes(o, sr, at, [[610 * p, 0.09, 0.12 * g], [1130 * p, 0.06, 0.08 * g]]);
+  }
+  return finish(svf(o, sr, "lp", 7000, 0.7), sr, 45);
+}
+
 /** Paramètres d'un son de tir, tirés de la définition de l'arme. */
 export interface ShotSpec {
   /** famille de projectile (Proj dans sim/src/data.rs) */
@@ -760,6 +832,10 @@ export function renderShot(s: ShotSpec, seed: number, sr: number): Float32Array 
       return bite(sr, rng, s.size);
     case 13:
       return spit(sr, rng);
+    case PROJ_MANDIBLE:
+      return mandible(sr, rng, s.size);
+    case PROJ_DEPLOY:
+      return deployRig(sr, rng);
     default:
       return gun(sr, rng, s.size, s.rapid);
   }
@@ -918,6 +994,11 @@ export function shotMix(s: ShotSpec): Mix {
       return { target: -31 + 3 * up(0.85, 0.4), wet: 0.15, variants: 3 };
     case 13:
       return { target: -30, wet: 0.15, variants: 3 };
+    case PROJ_MANDIBLE:
+      return { target: -31 + 3 * up(0.85, 0.45), wet: 0.12, variants: 4 };
+    case PROJ_DEPLOY:
+      // discret : une base qui se déploie s'entend sans couvrir le reste
+      return { target: -38, wet: 0.25, variants: 2 };
     default:
       return { target: -29 + 5.5 * up(0.7, 0.9), wet: s.rapid ? 0.35 : 0.5, variants: n };
   }

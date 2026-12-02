@@ -106,6 +106,12 @@ export function arkTurretType(c: GameClient, k: number, kind: number): void {
   if (a.length) c.cmd(Ord.arkTurretType(a[0], k, kind));
   sfx.click();
 }
+/** Camp de l'Arche : 0 replier tous les modules à portée, 1 les redéployer autour d'elle. */
+export function arkCamp(c: GameClient, action: 0 | 1): void {
+  const a = arks(c);
+  if (a.length) c.cmd(Ord.arkCamp(a, action));
+  sfx.confirm();
+}
 export function arkBoost(c: GameClient): void {
   const a = arks(c);
   if (a.length) c.cmd(Ord.arkBoost(a));
