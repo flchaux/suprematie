@@ -33,6 +33,46 @@ export function ground(ai: SkirmishAI): Uint8Array {
   return g;
 }
 
+/** Biome de chaque case (sim/src/biomes.rs), une fois par carte. */
+const biomeCache = new WeakMap<object, Uint8Array>();
+/** Cases interdites à la Souche (désert, terres volcaniques à terre, pas terraformées), refaites quand le nombre de cases terraformées change. */
+const forbidCache = new WeakMap<object, { n: number; mask: Uint8Array }>();
+
+/**
+ * Cases interdites à la Souche (1) : désert et terres volcaniques à terre, sauf terraformées (sim/src/biomes.rs).
+ * D'après l'état de la simulation seul (biomes de la carte, cases terraformées de tous) : une partie reprise d'une
+ * sauvegarde a la même carte au même moment.
+ */
+export function forbidden(ai: SkirmishAI): Uint8Array {
+  const map = ai.ctx.map;
+  const sim = ai.ctx.sim;
+  const n = sim.terraCount();
+  const c = forbidCache.get(map);
+  if (c && c.n === n) return c.mask;
+  const { w, h, heights, waterLevel } = map;
+  let cells = biomeCache.get(map);
+  if (!cells) {
+    const all = sim.mapBiomes();
+    const tw = Math.max(2, Math.ceil(w / 2));
+    const th = Math.max(2, Math.ceil(h / 2));
+    cells = all.slice(tw * th * 8, tw * th * 8 + w * h);
+    biomeCache.set(map, cells);
+  }
+  const mask = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) if ((cells[i] === 2 || cells[i] === 6) && heights[i] >= waterLevel) mask[i] = 1;
+  if (n > 0) {
+    const runs = sim.terraLayer(-1);
+    let i = 0;
+    for (const v of runs) {
+      const len = v >>> 8;
+      if (v & 0xff) mask.fill(0, i, Math.min(w * h, i + len));
+      i += len;
+    }
+  }
+  forbidCache.set(map, { n, mask });
+  return mask;
+}
+
 /** La case (x, y) est-elle de l'eau ? */
 export function isWater(ai: SkirmishAI, x: number, y: number): boolean {
   const m = ai.ctx.map;
@@ -53,6 +93,8 @@ export interface Terrain {
   hearts: BotBuilding[];
   /** tous nos bâtiments de la Souche par type */
   byKind: Map<number, BotBuilding[]>;
+  /** cases interdites (désert, terres volcaniques : voir forbidden) */
+  forbid: Uint8Array;
 }
 
 export function terrain(ai: SkirmishAI): Terrain {
@@ -64,6 +106,7 @@ export function terrain(ai: SkirmishAI): Terrain {
   const hearts: BotBuilding[] = [];
   const byKind = new Map<number, BotBuilding[]>();
   const heart = ai.ids.b.seed_heart;
+  const forbid = forbidden(ai);
   for (const b of ai.ix.buildingsBy[ai.ctx.slot]) {
     const d = data.buildings[b.kind];
     let l = byKind.get(b.kind);
@@ -77,10 +120,10 @@ export function terrain(ai: SkirmishAI): Terrain {
     for (let y = b.y; y < b.y + d.h; y++) for (let x = b.x; x < b.x + d.w; x++) pole[y * w + x] = 1;
     const s = d.supply;
     for (let y = Math.max(0, b.y - s); y < Math.min(h, b.y + d.h + s); y++) {
-      for (let x = Math.max(0, b.x - s); x < Math.min(w, b.x + d.w + s); x++) soil[y * w + x] = 1;
+      for (let x = Math.max(0, b.x - s); x < Math.min(w, b.x + d.w + s); x++) if (!forbid[y * w + x]) soil[y * w + x] = 1;
     }
   }
-  return { w, h, poles, pole, soil, hearts, byKind };
+  return { w, h, poles, pole, soil, hearts, byKind, forbid };
 }
 
 export function count(T: Terrain, kind: number, grown = false): number {
@@ -93,7 +136,7 @@ export function count(T: Terrain, kind: number, grown = false): number {
 export function freeCell(ai: SkirmishAI, T: Terrain, x: number, y: number, keep: Uint8Array | null): boolean {
   if (x < 1 || y < 1 || x >= T.w - 1 || y >= T.h - 1) return false;
   const i = y * T.w + x;
-  if (!ground(ai)[i] || T.pole[i] || (keep && keep[i])) return false;
+  if (!ground(ai)[i] || T.pole[i] || T.forbid[i] || (keep && keep[i])) return false;
   return ai.ctx.sim.tileInfo(x, y) === 0;
 }
 

@@ -523,13 +523,14 @@ pub fn heart_tick(w: &mut crate::world::World, b: usize) {
 /// Terraformeur : rayon (cases depuis son centre), cases par seconde, et prix d'une case (sève, eau),
 /// payé par son réseau case par case.
 pub const TERRAFORMER_R: i32 = 16;
-pub const TERRAFORMER_RATE: u32 = 2;
+pub const TERRAFORMER_RATE: u32 = 1;
 pub const TERRAFORMER_SEVE: i32 = 2;
 pub const TERRAFORMER_EAU: i32 = 1;
 
 /// Terraformeur poussé (toutes les secondes, souche::tick_organ) : change en prairie, une à une, les cases
 /// interdites de son rayon, la plus proche d'abord, en payant chacune ; sans assez de sève ou d'eau dans son
-/// réseau, il attend. Fini, il le dit une fois (EV_TERRAFORMED) et ne fait plus rien.
+/// réseau, ou tant que l'armée de son joueur manque d'eau (elle passe d'abord, comme pour les frondaisons), il
+/// attend. Fini, il le dit une fois (EV_TERRAFORMED) et ne fait plus rien.
 pub fn terraformer_tick(w: &mut crate::world::World, b: usize) {
     use crate::data::{EAU, SEVE};
     let len = order_len(TERRAFORMER_R);
@@ -540,7 +541,8 @@ pub fn terraformer_tick(w: &mut crate::world::World, b: usize) {
     let (owner, net) = (w.buildings[b].owner, w.buildings[b].net);
     let mut scan = SCAN_MAX;
     let mut n = 0;
-    while n < TERRAFORMER_RATE && net != 0 {
+    let thirsty = w.players.get(owner as usize).is_some_and(|p| p.thirst.dry > 0);
+    while n < TERRAFORMER_RATE && net != 0 && !thirsty {
         let Some(i) = next_cell(w, b, len, TERRAFORMER_R, &mut scan) else { break };
         if !crate::souche::take_all(w, owner, net, &[(SEVE, TERRAFORMER_SEVE), (EAU, TERRAFORMER_EAU)]) {
             break;

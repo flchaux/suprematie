@@ -179,6 +179,7 @@ addEventListener("message", async (e: MessageEvent) => {
   else if (m.scene === "anciens") sim.anciensDemo();
   else if (m.scene === "ponte") sim.ponteDemo();
   else if (m.scene === "soif") sim.soifDemo();
+  else if (m.scene === "desert") sim.desertDemo();
   else if (m.scene === "apprivoisement") sim.tamingDemo();
   else if (m.scene === "essaim") sim.essaimDemo();
   else if (m.scene === "ascenseurs") sim.liftsDemo();

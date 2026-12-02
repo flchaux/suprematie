@@ -334,6 +334,12 @@ pub extern "C" fn terra_layer(player: i32) -> *const u8 {
     set_out_i32(&v)
 }
 
+/// Nombre de cases terraformées (les bots refont leur carte des cases interdites quand il change).
+#[no_mangle]
+pub extern "C" fn terra_count() -> u32 {
+    with_world(|w| w.terra_n, 0)
+}
+
 /// Aperçu de pose d'une frondaison ou d'une racine-puits (voir soil::preview).
 #[no_mangle]
 pub extern "C" fn soil_preview(player: i32, kind: i32, x: i32, y: i32) -> *const u8 {
@@ -583,6 +589,15 @@ pub extern "C" fn ponte_demo() -> u32 {
 #[no_mangle]
 pub extern "C" fn soif_demo() -> u32 {
     let w = stress::soif_demo();
+    let h = w.hash();
+    WORLD.with(|x| *x.borrow_mut() = Some(w));
+    h
+}
+
+/// Démo des biomes interdits à la Souche : née au désert, terraformeurs au travail (remplace le monde courant).
+#[no_mangle]
+pub extern "C" fn desert_demo() -> u32 {
+    let w = stress::desert_demo();
     let h = w.hash();
     WORLD.with(|x| *x.borrow_mut() = Some(w));
     h

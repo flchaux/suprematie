@@ -26,6 +26,7 @@ export interface SimExports {
   line_cost(nWords: number): number;
   soil_layer(player: number): number;
   terra_layer(player: number): number;
+  terra_count(): number;
   soil_preview(player: number, kind: number, x: number, y: number): number;
   tile_info(x: number, y: number): number;
   building_at(x: number, y: number): number;
@@ -44,6 +45,7 @@ export interface SimExports {
   anciens_demo(): number;
   ponte_demo(): number;
   soif_demo(): number;
+  desert_demo(): number;
   essaim_demo(): number;
   taming_demo(): number;
   lifts_demo(): number;
@@ -204,6 +206,10 @@ export class Sim {
   terraLayer(player: number): Int32Array {
     return this.outI32(this.ex.terra_layer(player)).slice();
   }
+  /** Nombre de cases terraformées (toutes équipes). */
+  terraCount(): number {
+    return this.ex.terra_count() >>> 0;
+  }
   /**
    * Pose d'une frondaison ou d'une racine-puits : [distance de l'herbe (cases, -1 : aucune), dixièmes de seconde par case,
    * rayon à montrer, part (‰), production (‰), pour une racine-puits : cases d'herbe, cases du périmètre, secondes en tout
@@ -261,6 +267,10 @@ export class Sim {
   }
   ponteDemo(): number {
     return this.ex.ponte_demo() >>> 0;
+  }
+  /** Démo des biomes interdits à la Souche : née au désert, terraformeurs au travail (voir sim/src/stress.rs, desert_demo). */
+  desertDemo(): number {
+    return this.ex.desert_demo() >>> 0;
   }
   /** Démo de l'entretien en eau de la Souche : organismes qui se dessèchent (voir sim/src/stress.rs, soif_demo). */
   soifDemo(): number {

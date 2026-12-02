@@ -95,6 +95,8 @@ Code des bâtiments : `sim/src/buildings.rs` est une façade (boucle `update_bui
 | `niveaux.rs` | Améliorations sur place (`upgrade`) |
 | `speciaux.rs` | Bouclier, munitions (silo, antimissile), porte de transit |
 
+Données tirées de la carte générée, dérivées et jamais sauvegardées, recalculées à la création comme au chargement : biomes (`sim/src/biomes.rs`, en entiers ; le client les lit par l'export `map_biomes` au lieu de les calculer, et la Souche en tire une règle), nappes phréatiques (`sim/src/eau.rs`). Ce qui en change en jeu est sauvegardé à part (cases terraformées `World::terra`, eau tirée `World::drawn`).
+
 ## Algorithmes de performance
 
 Ces choix d'algorithmes pèsent plus sur la performance que le langage. Ils sont en place dès les premières versions, car les ajouter plus tard oblige à réécrire la simulation.

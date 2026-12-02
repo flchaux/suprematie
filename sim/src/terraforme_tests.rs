@@ -264,9 +264,9 @@ fn the_terraformer_turns_its_radius_into_prairie_cell_by_cell_and_pays_for_each(
     w.nets[net as usize].eau = 10 * biomes::TERRAFORMER_EAU;
     let used = w.players[0].consumed[EAU as usize];
     let spent = w.players[0].consumed[SEVE as usize];
-    steps(&mut w, 20 * 8);
+    steps(&mut w, 20 * 14);
     // chaque case payée (la graine-mère remplit aussi un peu le réseau : sève et source d'eau)
-    assert!((10..=16).contains(&w.terra_n), "{} cases", w.terra_n);
+    assert!((10..=14).contains(&w.terra_n), "{} cases", w.terra_n);
     assert_eq!(w.players[0].consumed[EAU as usize] - used, w.terra_n * biomes::TERRAFORMER_EAU as u32);
     assert!(w.players[0].consumed[SEVE as usize] - spent >= w.terra_n * biomes::TERRAFORMER_SEVE as u32);
     // la plus proche d'abord : le front avance depuis le terraformeur
@@ -286,11 +286,18 @@ fn the_terraformer_turns_its_radius_into_prairie_cell_by_cell_and_pays_for_each(
     }
     assert_eq!(w.terra_n, before, "sans eau, il attend");
     w.nets[net as usize].unlimited = true;
+    // l'armée de son joueur manque d'eau : elle passe d'abord
+    for _ in 0..100 {
+        w.players[0].thirst.dry = 5;
+        w.step(&[]);
+    }
+    assert_eq!(w.terra_n, before, "l'armée a soif, il attend");
+    w.players[0].thirst.dry = 0;
     steps(&mut w, 20 * 10);
-    assert!((before + 18..=before + 22).contains(&w.terra_n), "{} puis {}", before, w.terra_n);
+    assert!((before + 8..=before + 12).contains(&w.terra_n), "{} puis {} : une case par seconde", before, w.terra_n);
     // jusqu'au bout de son rayon, pas au-delà, puis il le dit une fois
     let mut ended = 0;
-    for _ in 0..20 * 400 {
+    for _ in 0..20 * 900 {
         w.step(&[]);
         ended += w.events.chunks(5).filter(|e| e[0] == biomes::EV_TERRAFORMED).count();
     }
@@ -312,4 +319,14 @@ fn the_terraformer_turns_its_radius_into_prairie_cell_by_cell_and_pays_for_each(
     assert!(!biomes::forbidden(&w, i));
     let line: Vec<(i32, i32, u8)> = (hx + 3..hx + 12).map(|x| (x, hy + 1, 0)).collect();
     assert!(can_place_line(&w, 0, B_ROOT, &line).iter().all(|&ok| ok), "une file de racines dans l'ancien désert");
+}
+
+#[test]
+fn the_desert_demo_has_two_terraformers_at_work() {
+    let mut w = crate::stress::desert_demo();
+    let tf: Vec<usize> = (0..w.buildings.len()).filter(|&b| w.buildings[b].alive && w.buildings[b].kind == B_TERRAFORMER && w.buildings[b].complete()).collect();
+    assert_eq!(tf.len(), 2);
+    let before = w.terra_n;
+    steps(&mut w, 20 * 5);
+    assert!(w.terra_n >= before + 8, "{before} puis {}", w.terra_n);
 }

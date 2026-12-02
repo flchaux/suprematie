@@ -18,7 +18,7 @@ import { teamInstancedMesh, setTeamColor } from "./materials.ts";
 import { CommandOverlay } from "./overlay.ts";
 import { PowerCoverage } from "./power.ts";
 import { TerreauCover } from "./terreau.ts";
-import { biomeMap } from "./biomes.ts";
+import { biomeMap, type BiomeMap } from "./biomes.ts";
 import { Cables } from "./cables.ts";
 import { worldPerPixel } from "./siteBars.ts";
 import { RangeRings, type Circle, type RangeKind } from "./ranges.ts";
@@ -261,6 +261,11 @@ export class GameScene {
    * Cases terraformées par la Souche, reçues de la simulation (Sim.terraLayer) : biomes de la carte, sol,
    * habillage, terreau et décor mis à jour sur place, seulement autour des cases changées.
    */
+  /** Biomes de la carte (cases terraformées comprises) : scénarios du navigateur. */
+  biomes(): BiomeMap | null {
+    return this.map ? biomeMap(this.map) : null;
+  }
+
   applyTerra(runs: ArrayLike<number>): void {
     if (!this.map) return;
     const rect = biomeMap(this.map).setTerra(runs);

@@ -61,6 +61,8 @@ async function play(seed: number, races: number[]) {
   const pers = [0, 1].map((i) => PERSONALITIES[(i + seed) % PERSONALITIES.length]);
   const bots = [0, 1].map((i) => createBot({ slot: i, personality: pers[i], aix: 100, level, sim, data, map, race: races[i] }) as SkirmishAI);
   // unités de combat (hors commandant et ingénieurs) : leur nombre et leurs points de vie, comparables d'une race à l'autre
+  // Souche : terraformeurs (désert, terres volcaniques ; absent d'une simulation plus ancienne)
+  const tfKind = data.buildings.findIndex((b) => b.key === "terraformer");
   const combat = data.units.map((u) => u.weapons.length > 0 && u.buildPower === 0 && !u.commander);
   const samples: string[] = [];
   const pending: { tick: number; player: number; cmd: Cmd }[] = [];
@@ -82,7 +84,7 @@ async function play(seed: number, races: number[]) {
           by[u.owner].set(u.kind, (by[u.owner].get(u.kind) ?? 0) + 1);
         }
         // --detail : production cumulée, nombre de bâtiments, les cinq types les plus nombreux de chaque armée
-        if (detail) for (const i of [0, 1]) samples.push(`\n    J${i} production ${Array.from(view.players[i].produced).reduce((a, b) => a + b, 0)}, bâtiments ${view.buildings.filter((b) => b.owner === i).length} ; ${[...by[i]].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, c]) => `${data.units[k].key} ${c}`).join(", ")}${water(view.players[i])}`);
+        if (detail) for (const i of [0, 1]) samples.push(`\n    J${i} production ${Array.from(view.players[i].produced).reduce((a, b) => a + b, 0)}, bâtiments ${view.buildings.filter((b) => b.owner === i).length} ; ${[...by[i]].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, c]) => `${data.units[k].key} ${c}`).join(", ")}${water(view.players[i])}${tfKind >= 0 && view.players[i].race === 1 ? `, terraformeurs ${view.buildings.filter((b) => b.owner === i && b.kind === tfKind).length} (cases terraformées, tous joueurs : ${sim.terraCount?.() ?? 0})` : ""}`);
         samples.push(`${tick / MIN}' ${n[0]}/${n[1]} u, ${Math.round(army[0] / 1000)}k/${Math.round(army[1] / 1000)}k PV`);
       }
     }
