@@ -14,6 +14,7 @@ import { nextResearch, prereqOk } from "../src/bots/souche/research.ts";
 import { soucheWeights } from "../src/bots/souche/brood.ts";
 import { morphThink } from "../src/bots/souche/morph.ts";
 import { newSouche } from "../src/bots/souche/state.ts";
+import { SOUCHE_PERSONAS } from "../src/bots/souche/personas.ts";
 
 const wasm = readFileSync(new URL("../../client/public/sim.wasm", import.meta.url));
 
@@ -210,6 +211,54 @@ describe("bot de la Souche", () => {
     const none: Cmd[] = [];
     morphThink(ai, newSouche(), terrain(ai), none);
     expect(none.length).toBe(0);
+  });
+
+  it("fait ses géants en fin de partie : pilonneurs pondus, fouisseurs et matrones en cocon une fois la recherche faite", async () => {
+    const g = await game();
+    const ai = bot(g, 0, "tech");
+    g.sim.step([]);
+    const view = parseBotDump(g.sim.botDump());
+    const u = keyIndex(g.data.units);
+    const t = ai.ids.t;
+    const h = view.buildings.find((x) => x.owner === 0 && x.kind === ai.ids.b.seed_heart)!;
+    const at = (id: number, kind: number, x: number) => ({ id, kind, owner: 0, x: x * TILE, y: (h.y + 1) * TILE, hp: 500, order: 0, nOrders: 0, carried: false, cargo: 0 });
+    view.units.push(at(9101, u.burrower, h.x - 1), at(9102, u.matron, h.x + 4));
+    view.tick = 40 * 1200;
+    face(g, ai, view);
+    const set = (k: number) => {
+      if (k < 96) ai.me.researched2Lo |= 1 << (k - 64);
+      else ai.me.researched2Hi |= 1 << (k - 96);
+    };
+    // les recherches des géants sont dans la liste de la personnalité, après tout le reste
+    expect(SOUCHE_PERSONAS.tech.research.slice(-8)).toEqual(expect.arrayContaining(["s_pounders", "s_worms", "s_hives"]));
+    for (const k of ["s_pounders", "s_worms", "s_hives"]) expect(prereqOk(ai, t[k]), k).toBe(false);
+    // poids d'armée : les pilonneurs ; fouisseurs et matrones seulement une fois leur forme géante recherchée
+    const before = soucheWeights(ai);
+    expect(before.pounder).toBeGreaterThan(0);
+    expect(before.burrower ?? 0).toBe(0);
+    set(t.s_worms);
+    set(t.s_hives);
+    const after = soucheWeights(ai);
+    expect(after.burrower).toBeGreaterThan(0);
+    expect(after.matron).toBeGreaterThan(before.matron ?? 0);
+    // métamorphose : le fouisseur et la matrone du peloton en formation deviennent géants si la réserve et l'eau suivent
+    ai.me.seve = 5000;
+    ai.me.sels = 2000;
+    ai.me.eau = 400;
+    ai.me.eauSupply = 60000;
+    ai.me.eauNeed = 0;
+    const form = ai.army.forming("land");
+    for (const id of [9101, 9102]) form.units.add(id);
+    const out: Cmd[] = [];
+    morphThink(ai, newSouche(), terrain(ai), out);
+    const m = out.find((c) => c[0] === O.METAMORPH);
+    expect(m?.slice(2).sort()).toEqual([9101, 9102]);
+    // sans l'eau de leur entretien : aucun
+    ai.me.eauSupply = 0;
+    ai.me.eau = 0;
+    const dry: Cmd[] = [];
+    morphThink(ai, newSouche(), terrain(ai), dry);
+    expect(dry.length).toBe(0);
   });
 
   it("reprend exactement d'une sauvegarde (simulation, état de la Souche, ordres)", async () => {
