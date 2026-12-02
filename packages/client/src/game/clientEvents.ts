@@ -319,12 +319,13 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         break;
       }
       case EV.MORPH_REFUSED: {
-        // métamorphose refusée : hors du terreau, ou sans la recherche de la forme supérieure
+        // métamorphose refusée : hors du terreau, sans la recherche de la forme supérieure, ou pas assez vétéran
         if (a !== ui.me) break;
         const u = gc.data!.units[e];
         const to = gc.data!.units[u?.evolves ?? -1];
         const who = d > 1 ? `${d} organismes` : (u?.name ?? "Cet organisme");
-        if (c === 2) pushMessage(`Métamorphose : il faut d'abord la recherche ${gc.data!.techs[to?.tech ?? -1]?.name ?? "de sa forme supérieure"}`, "alert");
+        if (c === 3) pushMessage(`Métamorphose : ${who} ${d > 1 ? "ne sont pas" : "n'est pas"} assez vétéran${d > 1 ? "s" : ""} (vétérance ${u?.morphLevel ?? 1} exigée pour devenir ${to?.name ?? "sa forme supérieure"})`, "alert");
+        else if (c === 2) pushMessage(`Métamorphose : il faut d'abord la recherche ${gc.data!.techs[to?.tech ?? -1]?.name ?? "de sa forme supérieure"}`, "alert");
         else if (c === 1) pushMessage(`Métamorphose seulement sur votre terreau : ${who} ${d > 1 ? "sont" : "est"} hors du terreau`, "alert");
         else pushMessage(`${u?.name ?? "Cet organisme"} n'a pas de forme supérieure`, "alert");
         sfx.error();

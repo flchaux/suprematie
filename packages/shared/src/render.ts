@@ -41,7 +41,7 @@ export const EV = {
   /** Souche : organisme qui se sacrifie dans une graine-mère (x, y, type, joueur) */
   SACRIFICE: 60,
   /** Souche : métamorphose refusée (joueur, raison : 0 pas de forme supérieure, 1 hors du terreau, 2 recherche manquante,
-   * organismes refusés, type du premier) ; chrysalide éclose (x, y, type de la chrysalide | forme supérieure << 8,
+   * 3 pas assez vétéran, organismes refusés, type du premier) ; chrysalide éclose (x, y, type de la chrysalide | forme supérieure << 8,
    * joueur | orientation << 8) */
   MORPH_REFUSED: 65, EMERGE: 66,
   /** Transhumants : amélioration installée : (joueur, amélioration, x, y) ; tourelle d'Arche détruite : (joueur, x, y, type d'unité) ; surcharge de l'Arche : (x, y, joueur) */
@@ -215,7 +215,8 @@ export function parseFrame(buf: Int32Array): Frame {
   return f;
 }
 
-export interface BotUnit { id: number; kind: number; owner: number; x: number; y: number; hp: number; order: number; nOrders: number; carried: boolean; cargo: number }
+/** lvl : vétérance (0 à 5) */
+export interface BotUnit { id: number; kind: number; owner: number; x: number; y: number; hp: number; lvl: number; order: number; nOrders: number; carried: boolean; cargo: number }
 export interface BotBuilding { ref: number; kind: number; owner: number; dir: number; x: number; y: number; hp: number; build: number; working: boolean; stalled: boolean; unpowered: boolean; ammo: number; charged: boolean; queue: number; recipe: number; /** niveau d'amélioration */ level: number; /** amélioration en cours */ upgrading: boolean }
 export interface BotWreck { ref: number; x: number; y: number; value: number }
 export interface BotView { tick: number; players: PlayerView[]; units: BotUnit[]; buildings: BotBuilding[]; wrecks: BotWreck[]; winner: number }
@@ -251,7 +252,7 @@ export function parseBotDump(buf: Int32Array): BotView {
   }
   const units: BotUnit[] = [];
   for (let i = 0; i < buf[2]; i++, o += 8) {
-    units.push({ id: buf[o] >>> 0, kind: buf[o + 1] & 0xff, owner: (buf[o + 1] >> 8) & 0xff, x: buf[o + 2], y: buf[o + 3], hp: buf[o + 4], order: buf[o + 5], nOrders: buf[o + 6], carried: (buf[o + 7] & 1) !== 0, cargo: buf[o + 7] >> 8 });
+    units.push({ id: buf[o] >>> 0, kind: buf[o + 1] & 0xff, owner: (buf[o + 1] >> 8) & 0xff, x: buf[o + 2], y: buf[o + 3], hp: buf[o + 4], lvl: (buf[o + 1] >> 16) & 7, order: buf[o + 5], nOrders: buf[o + 6], carried: (buf[o + 7] & 1) !== 0, cargo: buf[o + 7] >> 8 });
   }
   const buildings: BotBuilding[] = [];
   for (let i = 0; i < buf[3]; i++, o += 8) {

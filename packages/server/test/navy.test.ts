@@ -61,7 +61,7 @@ function face(g: Game, ai: SkirmishAI, tick: number, units: BotUnit[]): void {
 
 function unit(g: Game, id: number, key: string, owner: number, x: number, y: number, more: Partial<BotUnit> = {}): BotUnit {
   const kind = g.u[key];
-  return { id, kind, owner, x: Math.round(x), y: Math.round(y), hp: g.data.units[kind].hp, order: 0, nOrders: 0, carried: false, cargo: 0, ...more };
+  return { id, kind, owner, x: Math.round(x), y: Math.round(y), hp: g.data.units[kind].hp, lvl: 0, order: 0, nOrders: 0, carried: false, cargo: 0, ...more };
 }
 
 const ids = (c: Cmd): number[] => (c[0] === O.MOVE ? c.slice(5).filter((_, i) => i % 3 === 0) : c[0] === O.LOAD ? c.slice(3) : c[0] === O.UNLOAD ? c.slice(5) : c.slice(4));

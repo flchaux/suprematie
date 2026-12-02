@@ -328,21 +328,15 @@ pub fn zone_economy(w: &World, p: i32, tx: i32, ty: i32) -> String {
             machine_rates(w, b, &mut prod, &mut cons);
         }
     }
-    // œufs et chrysalides de la Souche qui puisent dans ce réseau
+    // œufs de la Souche qui puisent dans ce réseau (la métamorphose est gratuite)
     if let Zone::Roots(net) = z {
         for s in 0..w.units.alive.len() {
             let k = w.units.kind[s];
-            if !w.units.alive[s] || w.units.owner[s] != p || !(crate::ponte::is_egg(k) || crate::metamorphose::is_chrysalis(k)) {
+            if !w.units.alive[s] || w.units.owner[s] != p || !crate::ponte::is_egg(k) {
                 continue;
             }
             if let Some((_, k, ticks)) = crate::ponte::egg_load(w, s).filter(|e| e.0 == net) {
                 for &(it, c) in udef(k).cost {
-                    cons[it as usize] += c as u64 * 100 * MIN / ticks.max(1) as u64;
-                }
-            }
-            // chrysalides qui mûrissent sur ce réseau
-            if let Some((_, from, to, ticks)) = crate::metamorphose::load(w, s).filter(|e| e.0 == net) {
-                for (it, c) in crate::metamorphose::cost(from, to) {
                     cons[it as usize] += c as u64 * 100 * MIN / ticks.max(1) as u64;
                 }
             }

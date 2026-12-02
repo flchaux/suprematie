@@ -1727,15 +1727,15 @@ pub fn data_json() -> String {
             s.push(',');
         }
         let ws: Vec<String> = u.weapons.iter().map(|x| x.to_string()).collect();
-        // Souche : forme supérieure (métamorphose), son prix et sa durée (ticks)
+        // Souche : forme supérieure (métamorphose), la vétérance exigée et sa durée (ticks)
         let morph = crate::metamorphose::target_of(i as u16);
         s.push_str(&format!(
-            "{{\"key\":{},\"name\":{},\"layer\":{},\"hp\":{},\"speed\":{},\"radius\":{},\"weapons\":[{}],\"vision\":{},\"radar\":{},\"cost\":{},\"build\":{},\"tech\":{},\"factory\":{},\"buildPower\":{},\"carry\":{},\"drones\":{},\"supply\":{},\"hold\":{},\"shieldR\":{},\"tier\":{},\"altitude\":{},\"race\":{},\"commander\":{},\"bio\":{},\"deploys\":{},\"litter\":{},\"egg\":{},\"turret\":{},\"car\":{},\"chrysalis\":{},\"evolves\":{},\"morphCost\":{},\"morphTime\":{},\"flevel\":{},\"rail\":{},\"thirst\":{}}}",
+            "{{\"key\":{},\"name\":{},\"layer\":{},\"hp\":{},\"speed\":{},\"radius\":{},\"weapons\":[{}],\"vision\":{},\"radar\":{},\"cost\":{},\"build\":{},\"tech\":{},\"factory\":{},\"buildPower\":{},\"carry\":{},\"drones\":{},\"supply\":{},\"hold\":{},\"shieldR\":{},\"tier\":{},\"altitude\":{},\"race\":{},\"commander\":{},\"bio\":{},\"deploys\":{},\"litter\":{},\"egg\":{},\"turret\":{},\"car\":{},\"chrysalis\":{},\"evolves\":{},\"morphLevel\":{},\"morphTime\":{},\"flevel\":{},\"rail\":{},\"thirst\":{}}}",
             js(u.key), js(u.name), u.layer as u8, u.hp, u.speed, u.radius, ws.join(","), u.vision, u.radar, cost_js(u.cost), u.build, u.tech,
             u.factory as u8, u.build_power, u.carry, u.drones, u.supply, u.hold, u.shield_r, u.tier, u.altitude, u.race, u.commander, u.bio, if u.deploys == NO_KIND { -1 } else { u.deploys as i32 }, u.litter, matches!(i as u16, U_EGG_S | U_EGG_M | U_EGG_L), crate::ameliorations::is_turret(i as u16), crate::convoi::is_car(i as u16),
             crate::metamorphose::is_chrysalis(i as u16),
             morph.map_or(-1, |t| t as i32),
-            cost_js(&morph.map_or(Vec::new(), |t| crate::metamorphose::cost(i as u16, t))),
+            morph.map_or(0, crate::metamorphose::level),
             morph.map_or(0, crate::metamorphose::duration),
             factory_level_needed(i as u16),
             crate::trains::is_rail_car(i as u16),

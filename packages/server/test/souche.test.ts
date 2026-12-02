@@ -189,16 +189,16 @@ describe("bot de la Souche", () => {
     const view = parseBotDump(g.sim.botDump());
     const u = keyIndex(g.data.units);
     const h = view.buildings.find((x) => x.owner === 0 && x.kind === ai.ids.b.seed_heart)!;
-    // deux rongeurs sur le terreau de la graine-mère, un très loin
-    const at = (id: number, x: number, y: number) => ({ id, kind: u.gnawer, owner: 0, x: x * TILE, y: y * TILE, hp: 120, order: 0, nOrders: 0, carried: false, cargo: 0 });
-    view.units.push(at(9001, h.x - 1, h.y + 1), at(9002, h.x + 4, h.y + 1), at(9003, h.x + 60, h.y));
+    // deux rongeurs vétérans sur le terreau de la graine-mère, un très loin, une recrue sur le terreau
+    const at = (id: number, x: number, y: number, lvl = 1) => ({ id, kind: u.gnawer, owner: 0, x: x * TILE, y: y * TILE, hp: 120, lvl, order: 0, nOrders: 0, carried: false, cargo: 0 });
+    view.units.push(at(9001, h.x - 1, h.y + 1), at(9002, h.x + 4, h.y + 1), at(9003, h.x + 60, h.y), at(9004, h.x + 2, h.y + 1, 0));
     view.tick = 6000;
     face(g, ai, view);
     ai.me.seve = 800;
     ai.me.sels = 300;
     ai.me.researchedHi |= 1 << (ai.ids.t.s_shells - 32);
     const form = ai.army.forming("land");
-    for (const id of [9001, 9002, 9003]) form.units.add(id);
+    for (const id of [9001, 9002, 9003, 9004]) form.units.add(id);
     const out: Cmd[] = [];
     morphThink(ai, newSouche(), terrain(ai), out);
     const m = out.find((c) => c[0] === O.METAMORPH);
@@ -206,6 +206,7 @@ describe("bot de la Souche", () => {
     const ids = m!.slice(2);
     expect(ids).toContain(9001);
     expect(ids).not.toContain(9003);
+    expect(ids, "pas assez vétéran").not.toContain(9004);
     // sans la recherche de la forme supérieure : rien
     ai.me.researchedHi &= ~(1 << (ai.ids.t.s_shells - 32));
     const none: Cmd[] = [];
@@ -221,7 +222,7 @@ describe("bot de la Souche", () => {
     const u = keyIndex(g.data.units);
     const t = ai.ids.t;
     const h = view.buildings.find((x) => x.owner === 0 && x.kind === ai.ids.b.seed_heart)!;
-    const at = (id: number, kind: number, x: number) => ({ id, kind, owner: 0, x: x * TILE, y: (h.y + 1) * TILE, hp: 500, order: 0, nOrders: 0, carried: false, cargo: 0 });
+    const at = (id: number, kind: number, x: number) => ({ id, kind, owner: 0, x: x * TILE, y: (h.y + 1) * TILE, hp: 500, lvl: 3, order: 0, nOrders: 0, carried: false, cargo: 0 });
     view.units.push(at(9101, u.burrower, h.x - 1), at(9102, u.matron, h.x + 4));
     view.tick = 40 * 1200;
     face(g, ai, view);
@@ -241,7 +242,7 @@ describe("bot de la Souche", () => {
     const after = soucheWeights(ai);
     expect(after.burrower).toBeGreaterThan(0);
     expect(after.matron).toBeGreaterThan(before.matron ?? 0);
-    // métamorphose : le fouisseur et la matrone du peloton en formation deviennent géants si la réserve et l'eau suivent
+    // métamorphose : le fouisseur et la matrone vétérans du peloton en formation deviennent géants si l'eau suit
     ai.me.seve = 5000;
     ai.me.sels = 2000;
     ai.me.eau = 400;

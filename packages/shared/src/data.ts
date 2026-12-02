@@ -40,8 +40,9 @@ export interface UnitDef {
   turret: boolean; car: boolean;
   /** chrysalide de la Souche : cocon immobile où un organisme mûrit en sa forme supérieure (voir sim/src/metamorphose.rs) */
   chrysalis?: boolean;
-  /** Souche : forme supérieure de la métamorphose (-1 : aucune), son prix et sa durée (ticks) */
-  evolves?: number; morphCost?: [number, number][]; morphTime?: number;
+  /** Souche : forme supérieure de la métamorphose (-1 : aucune), la vétérance exigée (niveau ; elle est gratuite) et sa
+   * durée (ticks) */
+  evolves?: number; morphLevel?: number; morphTime?: number;
   /** unité des Industriels : niveau d'usine qu'elle exige (0 : le premier ; voir factory_level_needed dans sim/src/data.rs) */
   flevel?: number;
   /** voiture d'un train blindé des Industriels : menée par son train sur les rails, elle ne reçoit pas d'ordres (sim/src/trains.rs) */

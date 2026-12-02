@@ -110,6 +110,10 @@ fn the_giants_come_from_the_seed_heart_and_from_metamorphosis() {
     let id = w.unit_id(m);
     assert_eq!(mm::check(&w, m), Err(mm::R_TECH));
     w.players[0].set_tech(T_S_HIVES);
+    // un géant exige une matrone de vétérance 3
+    w.units.cold[m].lvl = 2;
+    assert_eq!(mm::check(&w, m), Err(mm::R_LEVEL));
+    w.units.cold[m].lvl = 3;
     order(&mut w, 0, O_METAMORPH, &[1, id as i32]);
     assert_eq!(w.units.kind[m], U_CHRYSALIS_L);
     steps(&mut w, mm::duration(U_HIVE) + 30);
