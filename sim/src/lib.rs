@@ -327,6 +327,13 @@ pub extern "C" fn soil_layer(player: i32) -> *const u8 {
     set_out_i32(&v)
 }
 
+/// Cases terraformées vues par un joueur (voir biomes::terra_layer) : suites [longueur << 8 | joueur + 1].
+#[no_mangle]
+pub extern "C" fn terra_layer(player: i32) -> *const u8 {
+    let v = with_world(|w| crate::biomes::terra_layer(w, player), Vec::new());
+    set_out_i32(&v)
+}
+
 /// Aperçu de pose d'une frondaison ou d'une racine-puits (voir soil::preview).
 #[no_mangle]
 pub extern "C" fn soil_preview(player: i32, kind: i32, x: i32, y: i32) -> *const u8 {
@@ -627,6 +634,8 @@ pub extern "C" fn game_winner() -> i32 {
 mod tests;
 #[cfg(test)]
 mod biomes_tests;
+#[cfg(test)]
+mod terraforme_tests;
 #[cfg(test)]
 mod logistics_tests;
 #[cfg(test)]

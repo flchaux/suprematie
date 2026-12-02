@@ -25,6 +25,7 @@ export interface SimExports {
   can_place_line(nWords: number): number;
   line_cost(nWords: number): number;
   soil_layer(player: number): number;
+  terra_layer(player: number): number;
   soil_preview(player: number, kind: number, x: number, y: number): number;
   tile_info(x: number, y: number): number;
   building_at(x: number, y: number): number;
@@ -198,6 +199,10 @@ export class Sim {
   /** Sol mangé par la Souche, vu par le joueur (-1 : tout) : suites [longueur << 8 | joueur + 1]. */
   soilLayer(player: number): Int32Array {
     return this.outI32(this.ex.soil_layer(player)).slice();
+  }
+  /** Cases terraformées (désert, terres volcaniques changés en prairie), vues par le joueur (-1 : toutes) : suites [longueur << 8 | joueur + 1]. */
+  terraLayer(player: number): Int32Array {
+    return this.outI32(this.ex.terra_layer(player)).slice();
   }
   /**
    * Pose d'une frondaison ou d'une racine-puits : [distance de l'herbe (cases, -1 : aucune), dixièmes de seconde par case,

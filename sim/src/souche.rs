@@ -112,6 +112,10 @@ pub fn linked(a: &Building, b: &Building) -> bool {
 
 /// Réseau de la Souche (du joueur `owner`) dont le terreau couvre la case (tx, ty), ou 0.
 pub fn net_at(w: &World, owner: u8, tx: i32, ty: i32) -> u16 {
+    // pas de terreau sur une case interdite (désert, terres volcaniques : voir biomes.rs)
+    if tx >= 0 && ty >= 0 && tx < w.map.w && ty < w.map.h && crate::biomes::forbidden(w, (ty * w.map.w + tx) as usize) {
+        return 0;
+    }
     let r = (MAX_SUPPLY + 4) * TILE;
     let mut best = usize::MAX;
     w.grid.query_buildings(tx * TILE + TILE / 2, ty * TILE + TILE / 2, r, |p| {
@@ -661,6 +665,8 @@ pub fn regen_organs(w: &mut World) {
         let bb = &w.buildings[b];
         if bb.alive && bb.complete() && bb.def().race == RACE_SOUCHE && !matches!(bb.def().class, BClass::Organ | BClass::Pylon | BClass::Wall) {
             if bb.kind == B_SEED_HEART {
+                // elle change en prairie le désert et les terres volcaniques autour d'elle
+                crate::biomes::heart_tick(w, b);
                 // sa sève, en centièmes (aide des semeurs comprise) : le reste est gardé dans `charge`
                 let rate = full_rate(w, b).0.max(0) as u32 * crate::aide::mult(w, b) / 1000;
                 let bb = &mut w.buildings[b];

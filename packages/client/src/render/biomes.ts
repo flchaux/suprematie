@@ -16,6 +16,12 @@ import type { MapData } from "./terrain.ts";
 export const BIOMES = ["prairie", "foret", "desert", "savane", "toundra", "marais", "volcan"] as const;
 export type Biome = (typeof BIOMES)[number];
 export const BIOME_COUNT = BIOMES.length;
+/** Numéros des biomes (ordre de BIOMES, comme sim/src/biomes.rs). */
+export const PRAIRIE = 0;
+export const DESERT = 2;
+export const VOLCAN = 6;
+/** Noms affichés (fiches). */
+export const BIOME_NAMES: Record<Biome, string> = { prairie: "Prairie", foret: "Forêt", desert: "Désert", savane: "Savane", toundra: "Toundra", marais: "Marais", volcan: "Terres volcaniques" };
 
 /**
  * Type de surface visible en un point (surfaceAt) :
@@ -199,6 +205,11 @@ export class BiomeMap {
   /** distance de chaque case à l'eau (voir shoreDistance) */
   readonly shore: Uint8Array;
   readonly map: MapData;
+  /** cases terraformées par la Souche (1 ; désert ou terres volcaniques changés en prairie, voir setTerra) */
+  readonly terra: Uint8Array;
+  /** poids et biomes d'avant la terraformation */
+  private baseWeights: Uint8Array;
+  private baseCell: Uint8Array;
   private tmp = new Float32Array(BIOME_COUNT);
 
   constructor(map: MapData) {
@@ -218,6 +229,69 @@ export class BiomeMap {
       for (let o = 0; o < nw; o += 8) this.weights[o] = 255;
       this.cellBiome = new Uint8Array(map.w * map.h);
     }
+    this.baseWeights = this.weights.slice();
+    this.baseCell = this.cellBiome.slice();
+    this.terra = new Uint8Array(map.w * map.h);
+  }
+
+  /** Case (x, z) interdite à la Souche : à terre, désert ou terres volcaniques pas terraformés (sim/src/biomes.rs). */
+  forbidden(x: number, z: number): boolean {
+    const m = this.map;
+    if (x < 0 || z < 0 || x >= m.w || z >= m.h) return false;
+    const k = z * m.w + x;
+    const b = this.cellBiome[k];
+    return (b === DESERT || b === VOLCAN) && !(m.waterLevel > 0 && m.heights[k] < m.waterLevel);
+  }
+
+  /**
+   * Cases terraformées reçues de la simulation (suites [longueur << 8 | joueur + 1], `Sim.terraLayer`) : les
+   * cases changées prennent le biome de la prairie, et les poids de leurs texels se mêlent à la prairie selon
+   * la part de leurs cases terraformées. Renvoie le rectangle de cases changées [x0, z0, x1, z1[ (null : rien).
+   */
+  setTerra(runs: ArrayLike<number>): [number, number, number, number] | null {
+    const { w, h } = this.map;
+    const n = w * h;
+    let x0 = w, z0 = h, x1 = -1, z1 = -1;
+    let i = 0;
+    for (let r = 0; r < runs.length && i < n; r++) {
+      const len = runs[r] >>> 8;
+      const v = runs[r] & 0xff ? 1 : 0;
+      const end = Math.min(n, i + len);
+      for (let k = i; k < end; k++) {
+        if (this.terra[k] === v) continue;
+        this.terra[k] = v;
+        this.cellBiome[k] = v ? PRAIRIE : this.baseCell[k];
+        const x = k % w;
+        const z = (k / w) | 0;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (z < z0) z0 = z;
+        if (z > z1) z1 = z;
+      }
+      i = end;
+    }
+    if (x1 < 0) return null;
+    // poids des texels touchés : mêlés à la prairie selon la part de leurs cases terraformées
+    const C = BIOME_CELLS;
+    for (let j = Math.floor(z0 / C); j <= Math.floor(z1 / C); j++) {
+      for (let t = Math.floor(x0 / C); t <= Math.floor(x1 / C); t++) {
+        let on = 0;
+        let all = 0;
+        for (let dz = 0; dz < C; dz++) {
+          for (let dx = 0; dx < C; dx++) {
+            const x = t * C + dx;
+            const z = j * C + dz;
+            if (x >= w || z >= h) continue;
+            all++;
+            on += this.terra[z * w + x];
+          }
+        }
+        const f = all ? on / all : 0;
+        const o = (j * this.tw + t) * 8;
+        for (let b = 0; b < BIOME_COUNT; b++) this.weights[o + b] = Math.round(this.baseWeights[o + b] * (1 - f) + (b === PRAIRIE ? 255 * f : 0));
+      }
+    }
+    return [x0, z0, x1 + 1, z1 + 1];
   }
 
   /** Poids des biomes au point (x, z) en cases (lus dans les texels en bilinéaire, comme le shader), dans `out`. */

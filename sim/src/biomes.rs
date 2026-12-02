@@ -358,3 +358,238 @@ impl Biomes {
         out
     }
 }
+
+// ---------- Biomes interdits à la Souche, terraformation ----------
+//
+// La Souche ne pousse ni dans le désert ni dans les terres volcaniques (biome dominant de la case, pas la
+// surface : le sable des rives d'un lac de prairie reste libre). Sur une case interdite (à terre) : aucune
+// pose d'organe ni de racine (sauf la graine-mère), pas d'herbe à manger, pas de terreau. Une case
+// terraformée (`World::terra`, sauvegardé) devient de la prairie, pour toujours : la graine-mère poussée
+// terraforme autour d'elle (vite, puis lentement), le terraformeur dans son rayon, en payant chaque case.
+
+/// Graine-mère : rayon terraformé vite (cases depuis son centre), vitesse (cases par seconde), puis rayon
+/// maximal et vitesse au-delà.
+pub const HEART_FAST_R: i32 = 32;
+pub const HEART_FAST: u32 = 60;
+pub const HEART_MAX_R: i32 = 48;
+pub const HEART_SLOW: u32 = 2;
+/// Cases regardées au plus par organe et par seconde (sauts des cases déjà libres compris).
+const SCAN_MAX: u32 = 512;
+/// Événement : terraformation achevée autour d'un organe [x, y, type, joueur].
+pub const EV_TERRAFORMED: i32 = 99;
+
+/// Biome qui interdit la Souche.
+#[inline]
+pub fn forbidden_biome(b: u8) -> bool {
+    b == DESERT || b == VOLCAN
+}
+
+/// Case `i` interdite à la Souche (champs passés à part : appelable pendant qu'un autre champ du monde est
+/// emprunté en écriture) : à terre, biome interdit, pas terraformée.
+#[inline]
+pub fn forbidden_at(cell: &[u8], terra: &[u8], height: &[u8], water: u8, i: usize) -> bool {
+    cell.get(i).is_some_and(|&b| forbidden_biome(b)) && terra.get(i).is_none_or(|&t| t == 0) && height.get(i).is_some_and(|&h| h >= water)
+}
+
+/// Case `i` interdite à la Souche.
+#[inline]
+pub fn forbidden(w: &crate::world::World, i: usize) -> bool {
+    forbidden_at(&w.biomes.cell, &w.terra, &w.map.height, w.map.water_level, i)
+}
+
+/// Biome effectif de la case `i` (prairie une fois terraformée).
+pub fn effective(w: &crate::world::World, i: usize) -> u8 {
+    if w.terra.get(i).is_some_and(|&t| t != 0) {
+        PRAIRIE
+    } else {
+        w.biomes.cell.get(i).copied().unwrap_or(PRAIRIE)
+    }
+}
+
+/// L'emprise (x, y, bw, bh) a-t-elle une case interdite à la Souche ?
+pub fn footprint_forbidden(w: &crate::world::World, x: i32, y: i32, bw: i32, bh: i32) -> bool {
+    for ty in y.max(0)..(y + bh).min(w.map.h) {
+        for tx in x.max(0)..(x + bw).min(w.map.w) {
+            if forbidden(w, (ty * w.map.w + tx) as usize) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Décalages (dx, dy) des cases autour d'un centre, de la plus proche à la plus lointaine (rayon
+/// HEART_MAX_R), avec un léger tirage dans chaque couronne : le front avance en cercle, le bord irrégulier.
+/// Le même ordre pour toutes les parties (fonction pure).
+pub fn order() -> &'static [(i8, i8)] {
+    static ORDER: std::sync::OnceLock<Vec<(i8, i8)>> = std::sync::OnceLock::new();
+    ORDER.get_or_init(|| {
+        let r = HEART_MAX_R;
+        let mut v: Vec<(i64, i8, i8)> = Vec::new();
+        for dy in -r..=r {
+            for dx in -r..=r {
+                let d2 = (dx * dx + dy * dy) as i64;
+                if d2 > (r * r) as i64 {
+                    continue;
+                }
+                let d = crate::fixed::isqrt(d2 as u64) as i64;
+                let jitter = hash(dx as i64, dy as i64, 0x7e44) % (2 * d + 1);
+                v.push((d2 + jitter, dx as i8, dy as i8));
+            }
+        }
+        v.sort_unstable();
+        v.into_iter().map(|(_, dx, dy)| (dx, dy)).collect()
+    })
+}
+
+/// Nombre de décalages de `order()` à `r` cases au plus (avant le tirage).
+pub fn order_len(r: i32) -> usize {
+    let o = order();
+    o.iter().rposition(|&(dx, dy)| (dx as i32 * dx as i32 + dy as i32 * dy as i32) <= r * r).map_or(0, |p| p + 1)
+}
+
+/// Centre (case) de l'emprise du bâtiment `b`.
+fn center(w: &crate::world::World, b: usize) -> (i32, i32) {
+    let bb = &w.buildings[b];
+    let (bw, bh) = bb.size();
+    (bb.x + bw / 2, bb.y + bh / 2)
+}
+
+/// Prochaine case interdite de l'organe `b` dans son ordre (curseur `Building::terra`), sans dépasser `len`
+/// décalages ni regarder plus de `scan` cases ; le curseur avance sur les cases déjà libres.
+pub fn next_cell(w: &mut crate::world::World, b: usize, len: usize, scan: &mut u32) -> Option<usize> {
+    let (cx, cy) = center(w, b);
+    let o = order();
+    let mut k = w.buildings[b].terra as usize;
+    let mut found = None;
+    while k < len && *scan > 0 {
+        let (dx, dy) = o[k];
+        let (x, y) = (cx + dx as i32, cy + dy as i32);
+        if x >= 0 && y >= 0 && x < w.map.w && y < w.map.h && forbidden(w, (y * w.map.w + x) as usize) {
+            found = Some((y * w.map.w + x) as usize);
+            break;
+        }
+        k += 1;
+        *scan -= 1;
+    }
+    w.buildings[b].terra = k as u16;
+    found
+}
+
+/// Terraforme la case `i` (elle devient de la prairie, pour toujours) pour le joueur `owner` : le terreau
+/// des poteaux qui la couvrent s'y étend.
+pub fn terraform(w: &mut crate::world::World, i: usize, owner: u8) {
+    let size = (w.map.w * w.map.h) as usize;
+    if w.terra.len() != size {
+        w.terra.resize(size, 0);
+    }
+    if w.terra[i] != 0 {
+        return;
+    }
+    w.terra[i] = owner.min(254) + 1;
+    w.terra_n += 1;
+    crate::soil::cell_opened(w, i);
+}
+
+/// Graine-mère poussée (toutes les secondes, souche::regen_organs) : terraforme autour d'elle, vite
+/// jusqu'à HEART_FAST_R cases, puis lentement jusqu'à HEART_MAX_R.
+pub fn heart_tick(w: &mut crate::world::World, b: usize) {
+    let len = order_len(HEART_MAX_R);
+    if w.buildings[b].terra as usize >= len {
+        return;
+    }
+    let fast = order_len(HEART_FAST_R);
+    let mut scan = SCAN_MAX;
+    let mut n = if (w.buildings[b].terra as usize) < fast { HEART_FAST } else { HEART_SLOW };
+    let owner = w.buildings[b].owner;
+    while n > 0 {
+        let lim = if (w.buildings[b].terra as usize) < fast { fast } else { len };
+        let Some(i) = next_cell(w, b, lim, &mut scan) else {
+            if lim == fast && (w.buildings[b].terra as usize) >= fast {
+                // fin de la phase rapide : la suite au rythme lent (la seconde prochaine)
+                n = n.min(HEART_SLOW);
+                continue;
+            }
+            break;
+        };
+        terraform(w, i, owner);
+        w.buildings[b].terra += 1;
+        n -= 1;
+    }
+}
+
+/// Terraformeur : rayon (cases depuis son centre), cases par seconde, et prix d'une case (sève, eau),
+/// payé par son réseau case par case.
+pub const TERRAFORMER_R: i32 = 16;
+pub const TERRAFORMER_RATE: u32 = 2;
+pub const TERRAFORMER_SEVE: i32 = 2;
+pub const TERRAFORMER_EAU: i32 = 1;
+
+/// Terraformeur poussé (toutes les secondes, souche::tick_organ) : change en prairie, une à une, les cases
+/// interdites de son rayon, la plus proche d'abord, en payant chacune ; sans assez de sève ou d'eau dans son
+/// réseau, il attend. Fini, il le dit une fois (EV_TERRAFORMED) et ne fait plus rien.
+pub fn terraformer_tick(w: &mut crate::world::World, b: usize) {
+    use crate::data::{EAU, SEVE};
+    let len = order_len(TERRAFORMER_R);
+    if w.buildings[b].terra as usize >= len {
+        w.buildings[b].working = false;
+        return;
+    }
+    let (owner, net) = (w.buildings[b].owner, w.buildings[b].net);
+    let mut scan = SCAN_MAX;
+    let mut n = 0;
+    while n < TERRAFORMER_RATE && net != 0 {
+        let Some(i) = next_cell(w, b, len, &mut scan) else { break };
+        if !crate::souche::take_all(w, owner, net, &[(SEVE, TERRAFORMER_SEVE), (EAU, TERRAFORMER_EAU)]) {
+            break;
+        }
+        terraform(w, i, owner);
+        w.buildings[b].terra += 1;
+        n += 1;
+    }
+    w.buildings[b].working = n > 0;
+    if w.buildings[b].terra as usize >= len {
+        let (cx, cy) = w.buildings[b].center();
+        let kind = w.buildings[b].kind as i32;
+        w.ev(EV_TERRAFORMED, cx, cy, kind, owner as i32);
+    }
+}
+
+/// Cases interdites qui restent dans le rayon du terraformeur `b` (fiche).
+pub fn terraformer_left(w: &crate::world::World, b: usize) -> (i32, i32) {
+    let (cx, cy) = center(w, b);
+    let len = order_len(TERRAFORMER_R);
+    let o = order();
+    let mut left = 0;
+    for &(dx, dy) in &o[(w.buildings[b].terra as usize).min(len)..len] {
+        let (x, y) = (cx + dx as i32, cy + dy as i32);
+        if x >= 0 && y >= 0 && x < w.map.w && y < w.map.h && forbidden(w, (y * w.map.w + x) as usize) {
+            left += 1;
+        }
+    }
+    (left, TERRAFORMER_R)
+}
+
+/// Cases terraformées pour l'affichage du joueur : suites [longueur << 8 | joueur + 1 (0 : non)]. Celles
+/// d'une autre équipe n'y sont que là où la sienne a déjà vu (spectateur, partie sans brouillard : toutes).
+pub fn terra_layer(w: &crate::world::World, player: i32) -> Vec<i32> {
+    let size = (w.map.w * w.map.h) as usize;
+    let mut seen = w.terra.clone();
+    seen.resize(size, 0);
+    let team = (player >= 0).then(|| w.players.get(player as usize).map(|p| p.team)).flatten().filter(|&t| w.fog && (t as usize) < w.vis.len());
+    if let Some(t) = team {
+        for (i, v) in seen.iter_mut().enumerate() {
+            if *v == 0 || w.team_of(*v - 1) == t {
+                continue;
+            }
+            let (x, y) = (i as i32 % w.map.w, i as i32 / w.map.w);
+            let k = ((y / 4).min(w.vis_w - 1) * w.vis_w + (x / 4).min(w.vis_w - 1)) as usize;
+            if w.vis[t as usize][k] & (1 | 8) == 0 {
+                *v = 0;
+            }
+        }
+    }
+    let mut out = Vec::new();
+    crate::soil::runs(&seen, |n, k| out.push((n << 8) as i32 | k as i32));
+    out
+}

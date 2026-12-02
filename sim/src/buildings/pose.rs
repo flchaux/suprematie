@@ -335,6 +335,11 @@ fn can_place_with(w: &World, owner: u8, kind: u16, x: i32, y: i32, dir: u8, terr
             }
         }
     }
+    // Souche : rien ne pousse dans le désert ni dans les terres volcaniques (sauf terraformés), sauf la
+    // graine-mère, qui terraforme autour d'elle une fois poussée (voir biomes.rs)
+    if def.race == RACE_SOUCHE && !w.infinite_grid && kind != B_SEED_HEART && crate::biomes::footprint_forbidden(w, x, y, bw, bh) {
+        return false;
+    }
     // Souche : sur le terreau de son réseau (sauf la graine-mère)
     if def.race == RACE_SOUCHE && !w.infinite_grid && !terreau && !crate::souche::can_place(w, owner, kind, x, y, bw, bh) {
         return false;

@@ -53,6 +53,7 @@ export function cancelMode(c: GameClient): void {
   ui.mode = "";
   ui.buildKind = -1;
   ui.lineCost = null;
+  ui.placeWhy = null;
   ui.grass = null;
   resetLine(c);
   c.scene?.hideGhost();

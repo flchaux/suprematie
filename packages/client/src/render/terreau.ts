@@ -8,6 +8,7 @@
 // Terreau irrigué (à IRRIGATION cases au plus d'une racine, d'un rhizome ou d'une graine-mère : là où il sert,
 // voir soil::REACH) : veines de sève et mousse ; au-delà, herbe mangée mais sèche : ni veines ni mousse, humus
 // plus gris (seconde carte, `irr`).
+import type { BiomeMap } from "./biomes.ts";
 import * as THREE from "three/webgpu";
 import { texture, positionWorld, vec2, vec3, mix, uniform, float, smoothstep, mx_noise_float, abs, clamp, fwidth } from "three/tsl";
 import { BUILDING_WORDS } from "@supreme/shared";
@@ -150,7 +151,11 @@ export class TerreauCover {
    */
   private known = new Map<number, { x: number; z: number; w: number; h: number; s: number; miss: number }>();
 
-  constructor(w: number, h: number) {
+  /** biomes de la carte : pas de terreau sur une case interdite à la Souche (désert, terres volcaniques) */
+  private biomes: BiomeMap | null;
+
+  constructor(w: number, h: number, biomes: BiomeMap | null = null) {
+    this.biomes = biomes;
     this.cw = w;
     this.ch = h;
     this.w = w * RES;
@@ -210,6 +215,11 @@ export class TerreauCover {
     }
     this.soil = soil;
     if (first || gone) this.rebuild(0, 0, this.cw, this.ch);
+  }
+
+  /** Cases terraformées (rectangle de cases [x0, z0, x1, z1[) : le terreau des poteaux s'y étend. */
+  opened(rect: [number, number, number, number]): void {
+    if (this.known.size) this.rebuild(rect[0] - 1, rect[1] - 1, rect[2] + 1, rect[3] + 1);
   }
 
   /**
@@ -296,7 +306,12 @@ export class TerreauCover {
     for (const p of this.known.values()) {
       const ax = Math.max(x0, p.x - p.s), bx = Math.min(x1, p.x + p.w + p.s);
       const az = Math.max(z0, p.z - p.s), bz = Math.min(z1, p.z + p.h + p.s);
-      if (ax < bx && az < bz) for (let z = az * RES; z < bz * RES; z++) raw.fill(255, z * W + ax * RES, z * W + bx * RES);
+      if (ax < bx && az < bz) {
+        for (let z = az * RES; z < bz * RES; z++) raw.fill(255, z * W + ax * RES, z * W + bx * RES);
+        // pas de terreau dans le désert ni sur les terres volcaniques (sim/src/biomes.rs) : seulement sous la zone d'un poteau
+        const bm = this.biomes;
+        if (bm) for (let z = az; z < bz; z++) for (let x = ax; x < bx; x++) if (bm.forbidden(x, z)) for (let dz = 0; dz < RES; dz++) raw.fill(0, (z * RES + dz) * W + x * RES, (z * RES + dz) * W + (x + 1) * RES);
+      }
       // irrigation : le carré de portée du poteau (comme soil::nearest_pole)
       const ix = Math.max(x0, p.x - IRRIGATION), jx = Math.min(x1, p.x + p.w + IRRIGATION);
       const iz = Math.max(z0, p.z - IRRIGATION), jz = Math.min(z1, p.z + p.h + IRRIGATION);

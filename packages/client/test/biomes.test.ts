@@ -65,6 +65,24 @@ describe("biomes", () => {
         }
       }
     }
+    // cases terraformées par la Souche (suites de Sim.terraLayer) : prairie, poids mêlés à la prairie sur place
+    const m = await genMap(3);
+    const bm = new BiomeMap(m);
+    let desert = -1;
+    for (let k = 0; k < m.w * m.h && desert < 0; k++) if (BIOMES[bm.cellBiome[k]] === "desert" && m.heights[k] >= m.waterLevel && k % m.w > 20 && k % m.w < m.w - 20) desert = k;
+    expect(desert).toBeGreaterThan(0);
+    const [dx, dz] = [desert % m.w, Math.floor(desert / m.w)];
+    expect(bm.forbidden(dx, dz)).toBe(true);
+    const before = bm.weights.slice();
+    // 4 cases d'une ligne terraformées : [désert jusqu'à la case, 4 cases, le reste]
+    const rect = bm.setTerra([(desert << 8) | 0, (4 << 8) | 1, ((m.w * m.h - desert - 4) << 8) | 0]);
+    expect(rect).toEqual([dx, dz, dx + 4, dz + 1]);
+    expect(bm.biomeAt(dx + 1, dz)).toBe("prairie");
+    expect(bm.forbidden(dx + 1, dz)).toBe(false);
+    expect(bm.forbidden(dx + 1, dz + 2)).toBe(bm.cellBiome[(dz + 2) * m.w + dx + 1] === 2);
+    const o = (Math.floor(dz / 2) * bm.tw + Math.floor((dx + 1) / 2)) * 8;
+    expect(bm.weights[o]).toBeGreaterThan(before[o]);
+    expect(bm.setTerra([(desert << 8) | 0, (4 << 8) | 1, ((m.w * m.h - desert - 4) << 8) | 0])).toBe(null); // rien de neuf
     // carte sans biomes (outils) : prairie partout
     const bare = new BiomeMap({ w: 8, h: 8, waterLevel: 0, heights: new Uint8Array(64), starts: [], spots: [] });
     expect(bare.biomeAt(3, 3)).toBe("prairie");

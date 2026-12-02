@@ -37,7 +37,7 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 /// - 15 : trains blindés des Industriels (voitures d'un train, `Carrier::cars`).
 /// - 16 : Transhumants : mécanos et épaves récupérables (`Wreck::owner`… , `Building::fix`, `mech_at`, `World::hulks`).
 /// - 17 : Souche : entretien en eau des organismes (`Player::thirst` : besoin, apport, reste, secondes de manque).
-pub const VERSION: u32 = 17;
+pub const VERSION: u32 = 18;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])
@@ -93,6 +93,9 @@ pub fn write(w: &World, version: u32, team_stock: &[[i32; crate::data::NUM_ITEMS
     if version >= 16 {
         w.hulks.ser(&mut o);
         w.hulk_seq.ser(&mut o);
+    }
+    if version >= 18 {
+        crate::soil::write(&w.terra, &mut o);
     }
     o.buf
 }
@@ -190,6 +193,13 @@ fn read_world(r: &mut R) -> Option<(World, Vec<[i32; crate::data::NUM_ITEMS]>)> 
     if r.version >= 16 {
         w.hulks = Ser::de(r);
         w.hulk_seq = Ser::de(r);
+    }
+    if r.version >= 18 {
+        w.terra = crate::soil::read(r, (w.map.w * w.map.h) as usize);
+        w.terra_n = w.terra.iter().filter(|&&o| o != 0).count() as u32;
+        if w.terra_n == 0 {
+            w.terra.clear();
+        }
     }
     if r.version < 14 {
         widen_items(&mut w, crate::data::items_in(r.version));
