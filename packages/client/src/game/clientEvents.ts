@@ -364,6 +364,12 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         }
         break;
       }
+      case EV.TERRAFORMED:
+        if (e === ui.me) {
+          gc.alertPos = { x: a / TILE, z: c / TILE };
+          pushMessage("Terraformation achevée : tout est prairie autour du terraformeur", "good");
+        }
+        break;
       case EV.GRAZE:
         if (seen(a / TILE, c / TILE)) fx?.graze(a / TILE, c / TILE);
         break;

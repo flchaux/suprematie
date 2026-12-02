@@ -616,6 +616,11 @@ pub fn tick_organ(w: &mut World, b: usize) {
             regen_building(w, b);
             return;
         }
+        B_TERRAFORMER => {
+            crate::biomes::terraformer_tick(w, b);
+            regen_building(w, b);
+            return;
+        }
         B_MAW => tick_maw(w, b),
         B_GANGLION => tick_ganglion(w, b),
         B_COCOON if tick_cocoon(w, b) => return,
@@ -1147,5 +1152,5 @@ pub fn info(w: &World, b: usize) -> String {
     // cocon : ticks avant l'ouverture (-1 : pas un cocon, ou encore en croissance)
     let hatch = if bb.kind == B_COCOON && bb.complete() { COCOON_TICKS.saturating_sub(bb.charge) as i32 } else { -1 };
     let eau = n.map_or(0, |n| n.eau);
-    format!(",\"souche\":{{\"net\":{},\"seve\":{},\"sels\":{},\"eau\":{},\"store\":{},\"rateSeve\":{},\"rateSels\":{},\"hatch\":{},\"far\":{}{}{}{}{}}}{}", bb.net, s, l, eau, st, rs, rl, hatch, far_of(bb), crate::soil::info(w, b), heart_info(bb), crate::aide::info(w, b), crate::eau::info(w, b), adapt)
+    format!(",\"souche\":{{\"net\":{},\"seve\":{},\"sels\":{},\"eau\":{},\"store\":{},\"rateSeve\":{},\"rateSels\":{},\"hatch\":{},\"far\":{}{}{}{}{}{}}}{}", bb.net, s, l, eau, st, rs, rl, hatch, far_of(bb), crate::soil::info(w, b), heart_info(bb), crate::aide::info(w, b), crate::eau::info(w, b), crate::biomes::info(w, b), adapt)
 }

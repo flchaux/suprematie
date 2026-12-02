@@ -9,7 +9,7 @@
 // - frayère : posée sur l'eau, y = 0 est la surface (le récif descend dessous) ;
 // - cocon : chrysalide géante du Béhémoth.
 import type { ColorName, Model, Part, Vec3 } from "./types.ts";
-import { D, V, add, along, app, bille, blob, corne, courbe, eul, feuille, grappe, lame, meridien, mul, plaque, pol, r3, Rx, Ry, sub, tertre, unit, vivants } from "./souche.ts";
+import { D, V, add, along, app, bille, blob, corne, courbe, eul, feuille, grappe, lame, meridien, mul, plaque, pol, r3, racine, Rx, Ry, sub, tertre, unit, vivants } from "./souche.ts";
 
 const fin = (ps: Part[]): Part[] => ps.map((p): Part => ({ ...p, fine: true }));
 
@@ -458,7 +458,39 @@ const well: Model = {
   ],
 };
 
+// =====================================================================================================
+// Terraformeur (biomes interdits : il change le désert et les terres volcaniques en prairie)
+// =====================================================================================================
+
+// terraformeur : butte d'herbe neuve sur une galette d'écorce ; au centre, un bulbe de chair cerclé de chitine qui
+// pompe la sève (veines lumineuses), couronné de larges feuilles ; six grosses racines rampent au sol et
+// s'enfoncent loin du bulbe, des touffes d'herbe et des grappes de graines lumineuses à leur pied
+const TERRA_BULBE: [number, number][] = [[0.3, 0.12], [0.5, 0.3], [0.56, 0.55], [0.5, 0.8], [0.34, 1.0], [0.18, 1.1], [0.1, 1.16]];
+const TERRA0: Vec3 = [0, 0, 0];
+const terraformer: Model = {
+  parts: [
+    tertre(0.99, 0.05, "wood"),
+    tertre(0.9, 0.11, "leaf_dark"),
+    { shape: "lathe", sides: 14, profile: TERRA_BULBE, color: "rust" },
+    coque(TERRA_BULBE, TERRA0, 0, 360, 1, 2, 0.04, "black", 14),
+    { shape: "torus", radius: 0.5, tube: 0.05, sides: 14, pos: [0, 0.82, 0], color: "faction" },
+    ...[30, 150, 270].map((a): Part => meridien(TERRA_BULBE, TERRA0, a, 0.02, 1, 5, 0.035, "acid", { fine: true })),
+    // couronne de feuilles et cœur de sève
+    ...[0, 72, 144, 216, 288].flatMap((a) => feuille(pol(0.12, a, 1.08), a, 38, 0.62, 0.24, "leaf", "leaf_dark")),
+    bille(0.12, [0, 1.2, 0], [1, 1.2, 1], "acid"),
+    // racines qui rampent au sol et s'y enfoncent
+    ...[15, 75, 135, 195, 255, 315].flatMap((a) => racine(pol(0.44, a, 0.42), a, 0.58, 0.09, "wood")),
+    ...[45, 165, 285].flatMap((a) => racine(pol(0.46, a, 0.3), a, 0.5, 0.06, "black")),
+    // touffes d'herbe et graines au pied
+    ...[0, 60, 120, 180, 240, 300].flatMap((a): Part[] =>
+      [-14, 0, 14].map((d, i): Part => ({ shape: "cone", sides: 3, radius: 0.035, height: 0.22 + i * 0.04, pos: pol(0.78, a + d, 0.16), rot: [d, 0, -d * 0.6], color: "leaf", fine: true })),
+    ),
+    ...fin([100, 220, 340].flatMap((a) => grappe(pol(0.72, a, 0.2), 0.7, "acid", 1))),
+  ],
+};
+
 export const SOUCHE_ORGAN_MODELS: Record<string, Model> = vivants({
+  terraformer,
   bramble,
   bramble_seg: brambleSeg,
   rhizome,

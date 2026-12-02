@@ -76,6 +76,7 @@ export const BUILDING_DESCS: Record<string, string> = {
   ganglion: "Change la sève de son réseau en ADN, deux fois moins cher que la Matrice.",
   bile_gland: "Défense lourde : crache l'acide en zone, contre le sol et l'air.",
   membrane_dome: "Bouclier vivant qui arrête les tirs ; il ne tient que dans un réseau.",
+  terraformer: "Change en prairie, case par case, le désert et les terres volcaniques autour de lui (16 cases), pour toujours : 2 sève et 1 eau par case.",
   // ----- Transhumants -----
   t_drill: "Trois fois plus vite qu'un extracteur sur un gisement neuf, qu'elle épuise en dix minutes. Livre les modules de son réseau.",
   t_furnace: "Recettes de la fonderie ; échange avec les modules de son réseau. Garde sa recette au repli.",

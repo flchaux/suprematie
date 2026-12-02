@@ -230,6 +230,9 @@ export const SOUCHE_BUILDINGS = {
   well:
     "a living well: a round rim of pale bone around a pool of clear pale blue water, ringed by a slate-grey chitin band, three arched bone ribs rising from the rim and meeting above the water, " +
     "holding a fleshy glowing acid green pump sac at their top with thin green veins hanging down into the water, small clusters of glowing sap beads at its foot",
+  terraformer:
+    "a squat rust-red fleshy bulb ringed by a slate-grey chitin collar, crowned by five broad fresh green leaves around a glowing acid green bud, " +
+    "six thick brown roots crawling out over the ground and diving into it, the bulb sits on a round patch of lush fresh green grass that spreads over cracked yellow desert sand around it",
   bulb:
     "a big round sap storage sac, a translucent yellow-green balloon glowing from inside, held in a net of eight dark green ribs, a collar of slate-grey chitin at its narrow neck with three tiny leaves, " +
     "cupped by six dark green sepals at the base, with two small glowing acid green satellite bulbs beside it",

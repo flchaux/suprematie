@@ -16,10 +16,10 @@ beforeAll(async () => {
 });
 
 describe("données", () => {
-  it("contient 116 unités (65 des Industriels et de la faune, dont les trois voitures du train blindé, 25 de la Souche dont 3 œufs et 2 chrysalides, 26 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier, le mécano, le Bouvier et le Gardian), 85 bâtiments (53 dont le relais logistique, 21, 11 : neuf modules, le poteau nomade et le groupe de l'Arche) et 119 recherches (50, 45, 24)", () => {
+  it("contient 116 unités (65 des Industriels et de la faune, dont les trois voitures du train blindé, 25 de la Souche dont 3 œufs et 2 chrysalides, 26 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier, le mécano, le Bouvier et le Gardian), 86 bâtiments (53 dont le relais logistique, 22 dont le terraformeur, 11 : neuf modules, le poteau nomade et le groupe de l'Arche) et 119 recherches (50, 45, 24)", () => {
     expect(data.units.length).toBe(116);
-    expect(data.buildings.length).toBe(85);
-    expect(data.buildings.filter((b) => b.race === 1).length).toBe(21);
+    expect(data.buildings.length).toBe(86);
+    expect(data.buildings.filter((b) => b.race === 1).length).toBe(22);
     expect(data.buildings.filter((b) => b.race === 2).length).toBe(11);
     expect(data.techs.length).toBe(119);
     expect(data.techs.filter((t) => t.race === 2).length).toBe(24);

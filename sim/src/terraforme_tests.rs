@@ -244,3 +244,72 @@ fn terraformed_cells_are_saved_and_older_saves_load_without_them() {
     assert!(old.terra.is_empty() && old.terra_n == 0);
     assert_eq!(old.buildings[heart(&old)].terra, 0);
 }
+
+#[test]
+fn the_terraformer_turns_its_radius_into_prairie_cell_by_cell_and_pays_for_each() {
+    let mut w = game();
+    let (heart, hx, hy) = base(&mut w, 0, 40);
+    freeze(&mut w, heart);
+    steps(&mut w, 2);
+    // désert à l'est, au-delà de 6 cases de la graine-mère
+    paint(&mut w, DESERT, hx + 7, hy - 40, hx + 43, hy + 43);
+    w.terreau.clear();
+    soil::ensure(&mut w);
+    let t = put(&mut w, 0, B_TERRAFORMER, hx + 4, hy - 1);
+    let net = w.buildings[t].net;
+    assert_ne!(net, 0);
+    let (cx, cy) = (hx + 5, hy);
+    // de quoi payer 10 cases
+    w.nets[net as usize].seve = 10 * biomes::TERRAFORMER_SEVE;
+    w.nets[net as usize].eau = 10 * biomes::TERRAFORMER_EAU;
+    let used = w.players[0].consumed[EAU as usize];
+    let spent = w.players[0].consumed[SEVE as usize];
+    steps(&mut w, 20 * 8);
+    // chaque case payée (la graine-mère remplit aussi un peu le réseau : sève et source d'eau)
+    assert!((10..=16).contains(&w.terra_n), "{} cases", w.terra_n);
+    assert_eq!(w.players[0].consumed[EAU as usize] - used, w.terra_n * biomes::TERRAFORMER_EAU as u32);
+    assert!(w.players[0].consumed[SEVE as usize] - spent >= w.terra_n * biomes::TERRAFORMER_SEVE as u32);
+    // la plus proche d'abord : le front avance depuis le terraformeur
+    let mut far = 0;
+    for (i, &v) in w.terra.iter().enumerate() {
+        if v != 0 {
+            let (x, y) = (i as i32 % w.map.w, i as i32 / w.map.w);
+            far = far.max((x - cx) * (x - cx) + (y - cy) * (y - cy));
+        }
+    }
+    assert!(far <= 5 * 5, "front à {far} cases² du terraformeur");
+    // sans sève ni eau, il attend ; payé, il reprend au rythme de 2 cases par seconde
+    let before = w.terra_n;
+    for _ in 0..100 {
+        w.nets[net as usize].eau = 0;
+        w.step(&[]);
+    }
+    assert_eq!(w.terra_n, before, "sans eau, il attend");
+    w.nets[net as usize].unlimited = true;
+    steps(&mut w, 20 * 10);
+    assert!((before + 18..=before + 22).contains(&w.terra_n), "{} puis {}", before, w.terra_n);
+    // jusqu'au bout de son rayon, pas au-delà, puis il le dit une fois
+    let mut ended = 0;
+    for _ in 0..20 * 400 {
+        w.step(&[]);
+        ended += w.events.chunks(5).filter(|e| e[0] == biomes::EV_TERRAFORMED).count();
+    }
+    assert_eq!(ended, 1);
+    for (i, &v) in w.terra.iter().enumerate() {
+        if v != 0 {
+            let (x, y) = (i as i32 % w.map.w, i as i32 / w.map.w);
+            assert!((x - cx) * (x - cx) + (y - cy) * (y - cy) <= biomes::TERRAFORMER_R * biomes::TERRAFORMER_R);
+        }
+    }
+    let i = w.map.idx(cx + 15, cy);
+    assert!(!biomes::forbidden(&w, i));
+    assert!(biomes::forbidden(&w, w.map.idx(cx + 20, cy)));
+    // définitif : le terraformeur détruit, la prairie reste
+    let n = w.terra_n;
+    crate::buildings::remove_building(&mut w, t, false);
+    steps(&mut w, 40);
+    assert_eq!(w.terra_n, n);
+    assert!(!biomes::forbidden(&w, i));
+    let line: Vec<(i32, i32, u8)> = (hx + 3..hx + 12).map(|x| (x, hy + 1, 0)).collect();
+    assert!(can_place_line(&w, 0, B_ROOT, &line).iter().all(|&ok| ok), "une file de racines dans l'ancien désert");
+}

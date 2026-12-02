@@ -457,7 +457,7 @@ fn center(w: &crate::world::World, b: usize) -> (i32, i32) {
 
 /// Prochaine case interdite de l'organe `b` dans son ordre (curseur `Building::terra`), sans dépasser `len`
 /// décalages ni regarder plus de `scan` cases ; le curseur avance sur les cases déjà libres.
-pub fn next_cell(w: &mut crate::world::World, b: usize, len: usize, scan: &mut u32) -> Option<usize> {
+pub fn next_cell(w: &mut crate::world::World, b: usize, len: usize, r: i32, scan: &mut u32) -> Option<usize> {
     let (cx, cy) = center(w, b);
     let o = order();
     let mut k = w.buildings[b].terra as usize;
@@ -465,7 +465,9 @@ pub fn next_cell(w: &mut crate::world::World, b: usize, len: usize, scan: &mut u
     while k < len && *scan > 0 {
         let (dx, dy) = o[k];
         let (x, y) = (cx + dx as i32, cy + dy as i32);
-        if x >= 0 && y >= 0 && x < w.map.w && y < w.map.h && forbidden(w, (y * w.map.w + x) as usize) {
+        // (le tirage peut ranger avant le bout de l'ordre une case un peu plus loin que le rayon)
+        let inside = dx as i32 * dx as i32 + dy as i32 * dy as i32 <= r * r;
+        if inside && x >= 0 && y >= 0 && x < w.map.w && y < w.map.h && forbidden(w, (y * w.map.w + x) as usize) {
             found = Some((y * w.map.w + x) as usize);
             break;
         }
@@ -504,7 +506,7 @@ pub fn heart_tick(w: &mut crate::world::World, b: usize) {
     let owner = w.buildings[b].owner;
     while n > 0 {
         let lim = if (w.buildings[b].terra as usize) < fast { fast } else { len };
-        let Some(i) = next_cell(w, b, lim, &mut scan) else {
+        let Some(i) = next_cell(w, b, lim, HEART_MAX_R, &mut scan) else {
             if lim == fast && (w.buildings[b].terra as usize) >= fast {
                 // fin de la phase rapide : la suite au rythme lent (la seconde prochaine)
                 n = n.min(HEART_SLOW);
@@ -539,7 +541,7 @@ pub fn terraformer_tick(w: &mut crate::world::World, b: usize) {
     let mut scan = SCAN_MAX;
     let mut n = 0;
     while n < TERRAFORMER_RATE && net != 0 {
-        let Some(i) = next_cell(w, b, len, &mut scan) else { break };
+        let Some(i) = next_cell(w, b, len, TERRAFORMER_R, &mut scan) else { break };
         if !crate::souche::take_all(w, owner, net, &[(SEVE, TERRAFORMER_SEVE), (EAU, TERRAFORMER_EAU)]) {
             break;
         }
@@ -555,19 +557,32 @@ pub fn terraformer_tick(w: &mut crate::world::World, b: usize) {
     }
 }
 
-/// Cases interdites qui restent dans le rayon du terraformeur `b` (fiche).
-pub fn terraformer_left(w: &crate::world::World, b: usize) -> (i32, i32) {
+/// Fiche d'un bâtiment de la Souche (JSON, champs ajoutés à sa fiche) : biome effectif sous son centre
+/// (`biome`, numéro) ; terraformeur ou graine-mère poussée (`terra`) : cases interdites qui restent dans son
+/// rayon, rayon, prix d'une case (sève, eau ; 0 pour la graine-mère), au travail.
+pub fn info(w: &crate::world::World, b: usize) -> String {
+    use crate::data::{B_SEED_HEART, B_TERRAFORMER};
+    let bb = &w.buildings[b];
     let (cx, cy) = center(w, b);
-    let len = order_len(TERRAFORMER_R);
-    let o = order();
+    let biome = if cx >= 0 && cy >= 0 && cx < w.map.w && cy < w.map.h { effective(w, (cy * w.map.w + cx) as usize) } else { PRAIRIE };
+    let head = format!(",\"biome\":{biome}");
+    let (r, seve, eau) = match bb.kind {
+        B_TERRAFORMER => (TERRAFORMER_R, TERRAFORMER_SEVE, TERRAFORMER_EAU),
+        B_SEED_HEART => (HEART_MAX_R, 0, 0),
+        _ => return head,
+    };
+    if !bb.complete() {
+        return head;
+    }
+    let len = order_len(r);
     let mut left = 0;
-    for &(dx, dy) in &o[(w.buildings[b].terra as usize).min(len)..len] {
+    for &(dx, dy) in &order()[(bb.terra as usize).min(len)..len] {
         let (x, y) = (cx + dx as i32, cy + dy as i32);
-        if x >= 0 && y >= 0 && x < w.map.w && y < w.map.h && forbidden(w, (y * w.map.w + x) as usize) {
+        if dx as i32 * dx as i32 + dy as i32 * dy as i32 <= r * r && x >= 0 && y >= 0 && x < w.map.w && y < w.map.h && forbidden(w, (y * w.map.w + x) as usize) {
             left += 1;
         }
     }
-    (left, TERRAFORMER_R)
+    format!("{head},\"terra\":{{\"left\":{},\"r\":{},\"seve\":{},\"eau\":{},\"working\":{}}}", left, r, seve, eau, bb.kind == B_SEED_HEART || bb.working)
 }
 
 /// Cases terraformées pour l'affichage du joueur : suites [longueur << 8 | joueur + 1 (0 : non)]. Celles

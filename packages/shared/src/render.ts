@@ -53,6 +53,8 @@ export const EV = {
   /** Souche : l'eau manque (x, y d'un puits ou d'une graine-mère, joueur, raison : 0 le besoin dépasse l'apport, 1 les
    * organismes commencent à se dessécher) */
   WATER: 94,
+  /** Souche : terraformation achevée autour d'un terraformeur (x, y, type, joueur ; sim/src/biomes.rs) */
+  TERRAFORMED: 99,
 } as const;
 
 export const UF = { FIRING: 1, WORKING: 2, CHARGING: 4, STUNNED: 8, DEPLOYED: 16, SHIELD: 32, IDLE: 64, CARGO: 128 } as const;
