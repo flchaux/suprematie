@@ -795,6 +795,24 @@ pub fn ponte_demo() -> World {
     w
 }
 
+/// Démo du ver-gouffre : il reçoit l'ordre d'attaquer un char lourd ennemi (immobilisé) à 26 cases ; il plonge, file
+/// sous terre, remonte à portée et mord (voir `essaim::worm_step`).
+pub fn ver_demo() -> World {
+    let mut w = World::new(&[19, 512, 1, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 0, RACE_SOUCHE as i32, RACE_INDUS as i32]);
+    let (sx, sy) = w.map.starts[0];
+    flat(&mut w, sx - 50, sy - 45, sx + 50, sy + 45);
+    w.place_start_buildings();
+    w.players[0].set_tech(T_S_WORMS);
+    let worm = w.spawn_unit(U_WORM, 0, (sx + 6) * TILE, (sy - 24) * TILE);
+    let heavy = UNITS.iter().position(|u| u.key == "heavy_tank").unwrap_or(0) as u16;
+    let tank = w.spawn_unit(heavy, 1, (sx + 32) * TILE, (sy - 24) * TILE);
+    if let (Some(s), Some(t)) = (w.unit(worm), w.unit(tank)) {
+        w.units.cold[t].stun = u16::MAX;
+        w.units.cold[s].orders.push(Order::Attack { target: tank });
+    }
+    w
+}
+
 /// Démo de la Souche, suite (?demo=essaim) : autour de la graine-mère du joueur 0, tous les nouveaux organes
 /// (rhizome, ronces, deux terriers reliés, panse et ses épaves, sporange, cocon qui mûrit, frayère sur un
 /// lac, ganglion, glande à fiel, dôme de membrane), les organismes des paliers supérieurs en second rang au nord, la Reine qui s'enracine, des racines qui étranglent une fonderie ennemie, un exemplaire de chaque

@@ -91,7 +91,7 @@ export const UNIT_DESCS: Record<string, string> = {
   // géants de fin de partie
   pounder: "Colosse de siège : pilonne les bâtiments de très loin, hors de portée des tourelles ; ne tire pas de près.",
   hive: "Pond un rongeur toutes les 4 s où qu'elle soit, payé par vos réseaux, douze au plus ; soigne comme la matrone.",
-  chasm_worm: "Ver géant : s'enterre à l'arrêt, invisible, puis surgit en broyant toute une zone. Guérit de chaque proie.",
+  chasm_worm: "Ver géant qui ne se déplace que sous terre, invisible à l'arrêt ; il remonte pour broyer toute une zone et guérit de chaque proie.",
   // œufs pondus par les graines-mères (voir sim/src/ponte.rs)
   egg_s: "Puise son prix dans le réseau, puis éclot. Détruit, ce qu'il a puisé est perdu.",
   egg_m: "Puise son prix dans le réseau, puis éclot. Détruit, ce qu'il a puisé est perdu.",

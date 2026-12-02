@@ -60,6 +60,10 @@ export interface UnitScreen {
 /** Robots à pattes des Transhumants : profondeur d'eau (cases) dans laquelle ils gardent pied. */
 const WADE: Record<string, number> = { mastiff: 0.4, shepherd: 1.6, drover: 0.7, herder: 1.0 };
 
+/** Unités dessinées plus grandes que leur rayon : le ver-gouffre, presque tout entier sous terre (seule sa partie
+ * visible compte pour les collisions). */
+const LOOK_SCALE: Record<string, number> = { chasm_worm: 2.2 };
+
 export class Entities {
   group = new THREE.Group();
   unitMeshes: KindMesh[] = [];
@@ -237,7 +241,7 @@ export class Entities {
     // modèles construits à la demande (première apparition), sauf les tapis (variantes à l'échelle du tapis droit)
     for (const u of data.units) {
       // un œuf garde la taille de son rayon (les autres unités : 0,7 case au moins)
-      const target = u.egg ? (u.radius * 2.2) / TILE : Math.max(0.7, (u.radius * 2.3) / TILE);
+      const target = (u.egg ? (u.radius * 2.2) / TILE : Math.max(0.7, (u.radius * 2.3) / TILE)) * (LOOK_SCALE[u.key] ?? 1);
       const scaleOf = (built: Built) => target / Math.max(built.box.max.x - built.box.min.x, built.box.max.z - built.box.min.z, 0.01);
       // habillage du biome : unités terrestres seulement, plus léger que sur les bâtiments
       this.unitMeshes.push(new KindMesh(this.group, () => buildModel(UNIT_MODELS[u.key] ?? fallbackModel(0.5)), scaleOf, TEX_PER_TILE_UNIT, true, u.layer === Layer.Land ? HAB_UNIT : 0));

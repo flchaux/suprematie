@@ -16,6 +16,15 @@ import { ANG, ORDER_TAME, TAME_SHOW, TILE, UP, ZAXIS, tmpC, tmpM, tmpM2, tmpM3, 
 const ORDER_HARVEST = 16;
 /** Enfoncement d'un fouisseur enterré (part de sa hauteur). */
 const BURIED_DEPTH = 0.43;
+/** Ver-gouffre : durées de la plongée et de la remontée (ticks, comme WORM_DIVE et WORM_RISE de la simulation) ;
+ * enfoncement sous terre (unités du modèle : seuls les arceaux et les épines du dos dépassent) ; bascule de la tête
+ * vers l'avant, dans le sol (radians). */
+const WORM_DIVE = 30;
+const WORM_RISE = 20;
+const WORM_SINK = 1.8;
+const WORM_PITCH = 1.6;
+const WORM_DROP = 0.8;
+const smooth = (t: number): number => t * t * (3 - 2 * t);
 
 /** Unités de l'image : icône en vue stratégique ou au radar, sinon modèle animé et ses repères. */
 export function drawUnits(e: Entities, ctx: FrameCtx): void {
@@ -119,7 +128,8 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     // chenillard attelé à l'Arche (bit 31) : son timon (pièces « si:attele »)
     const has = buf[o + 1] < 0 ? withTow(hasMod) : hasMod;
     // (vérins rapides : deux fois moins long)
-    const packLen = queen ? 60 : def.turret ? (packing === 1 ? 40 : 30) : (packing === 1 ? 300 : 200) / (packing && e.quickKeys.some(has) ? 2 : 1);
+    const worm = def.key === "chasm_worm";
+    const packLen = queen ? 60 : worm ? (packing === 1 ? WORM_DIVE : WORM_RISE) : def.turret ? (packing === 1 ? 40 : 30) : (packing === 1 ? 300 : 200) / (packing && e.quickKeys.some(has) ? 2 : 1);
     const packT = packing ? Math.min(1, (f.tick - (st.packTick ?? f.tick) + alpha) / packLen) : 0;
     // animations décrites dans le modèle (pivots « dep|… ») : avancement 0 replié, 1 déployé
     let depP = packing === 1 ? packT : packing === 2 ? 1 - packT : def.turret && flags & UF.DEPLOYED ? 1 : 0;
@@ -188,10 +198,30 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       tmpQ.premultiply(tmpQ2.setFromAxisAngle(tmpV2.set(-Math.sin(facing), 0, Math.cos(facing)), -0.32 * beat));
       if (dt > 0 && Math.random() < dt * 3) fx.dirt(x + Math.cos(facing) * 0.55, z + Math.sin(facing) * 0.55, 0.3);
     }
-    // fouisseur (ou ver-gouffre) enterré : seules les épines de son dos dépassent ; la terre vole quand il s'enterre ou surgit
-    if (def.key === "burrower" || def.key === "chasm_worm") {
+    // fouisseur enterré : seules les épines de son dos dépassent ; la terre vole quand il s'enterre ou surgit
+    if (def.key === "burrower") {
       bob -= (st.dep ?? 0) * km.height * BURIED_DEPTH;
       if (Math.abs(depT - (st.dep ?? 0)) > 0.02 && Math.random() < dt * 20) fx.dirt(x, z, 0.8);
+    }
+    // ver-gouffre : il plonge la tête la première (la tête bascule dans le sol, puis le corps s'enfonce) et remonte en
+    // sens inverse (le corps sort, puis la tête se dresse) ; sous terre, seuls les arceaux et les épines du dos
+    // dépassent, et la terre se soulève sur son passage
+    let wormPitch = 0;
+    if (worm) {
+      const under = packing === 1 ? packT : packing === 2 ? 1 - packT : flags & UF.DEPLOYED ? 1 : 0;
+      wormPitch = smooth(Math.min(1, under / 0.6)) * WORM_PITCH;
+      bob -= smooth(Math.max(0, (under - 0.3) / 0.7)) * WORM_SINK * km.scale * grow;
+      if (dt > 0) {
+        const hx = x + Math.cos(facing) * 2.4 * km.scale, hz = z + Math.sin(facing) * 2.4 * km.scale;
+        if (packing && Math.random() < dt * 30) {
+          const k = Math.random();
+          fx.dirt(x + (hx - x) * k, z + (hz - z) * k, 1.6);
+        } else if (under === 1 && walk > 0.05 && Math.random() < dt * 14) {
+          // sillon : la terre se soulève devant la tête et retombe le long du corps
+          const k = Math.random() * 1.6 - 0.6;
+          fx.dirt(x + (hx - x) * k, z + (hz - z) * k, 1.1);
+        }
+      }
     }
     const sc = km.scale * (0.05 + 0.95 * emerge) * grow;
     // les origines des pivots sont à l'échelle du modèle : elles suivent l'unité quand elle grandit
@@ -239,6 +269,9 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         // crampons de chenille : ils avancent avec la distance parcourue, d'un pas par période (brin supérieur)
         tmpM2.multiply(new THREE.Matrix4().makeTranslation(0, 0, ((((st.dist ?? 0) / Math.max(1e-6, sc)) % p.slide) - p.slide / 2) * sc));
       } else if (!p.fixed) tmpM2.multiply(new THREE.Matrix4().makeRotationY(p.spin ? performance.now() / (p.cond ? 400 : 80) : st.torso));
+      // ver-gouffre qui plonge ou remonte : la tête bascule vers l'avant, dans le sol
+      // (son pivot est haut sur le cou : la tête descend aussi, pour s'enfoncer avec le reste du corps)
+      if (p.tur && wormPitch !== 0) tmpM2.premultiply(tmpM3.makeTranslation(0, -WORM_DROP * (wormPitch / WORM_PITCH) * km.scale * og, 0)).multiply(tmpM3.makeRotationX(wormPitch));
       // droïde : la boule rentre quand il se déploie, les pièces déployées sortent
       const dep = st.dep ?? 0;
       const vis = p.mode === 1 ? Math.max(0.001, 1 - dep) : p.mode === 2 || p.mode === 3 ? Math.max(0.001, dep) : 1;

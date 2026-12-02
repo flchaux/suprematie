@@ -207,8 +207,8 @@ pub fn steer_paced(w: &mut World, s: usize, tx: i32, ty: i32, gx: i32, gy: i32, 
         crate::essaim::uproot(w, s, true);
         return false;
     }
-    if w.units.cold[s].deployed {
-        // une unité déployée se replie avant de bouger
+    if w.units.cold[s].deployed && kind != U_WORM {
+        // une unité déployée se replie avant de bouger (le ver-gouffre, lui, avance sous terre)
         w.units.cold[s].deployed = false;
         w.units.cold[s].timer = 0;
     }
@@ -565,8 +565,8 @@ pub fn update_units(w: &mut World) {
         let k = w.units.kind[s];
         // séparation un tick sur deux (poussée doublée), jamais pour les avions à voilure fixe ni les œufs
         // (immobiles : ce sont les autres qui s'en écartent)
-        // (ni une tourelle d'Arche déployée, ni une remorque d'Arche, ni un fouisseur enterré : on lui marche dessus)
-        let fixed = crate::ponte::is_egg(k) || crate::metamorphose::is_chrysalis(k) || crate::convoi::is_car(k) || crate::trains::is_rail_car(k) || crate::essaim::buried(w, s) || (w.units.cold[s].deployed && crate::ameliorations::is_turret(k)) || crate::convoi::towed_by(w, s).is_some();
+        // (ni une tourelle d'Arche déployée, ni une remorque d'Arche, ni un fouisseur ou un ver-gouffre sous terre : on lui marche dessus)
+        let fixed = crate::ponte::is_egg(k) || crate::metamorphose::is_chrysalis(k) || crate::convoi::is_car(k) || crate::trains::is_rail_car(k) || crate::essaim::underground(w, s) || (w.units.cold[s].deployed && crate::ameliorations::is_turret(k)) || crate::convoi::towed_by(w, s).is_some();
         if fixed_wing(k) || fixed || (w.tick + s as u32) & 1 == 1 {
             continue;
         }
@@ -725,8 +725,14 @@ pub fn update_units(w: &mut World) {
             continue;
         }
         // chenillard des Transhumants : déploiement ou repli en cours
-        // (Reine de la Souche : elle s'enracine ou se déracine)
-        if w.units.cold[s].pack != 0 && if kind == U_QUEEN { crate::essaim::tick_queen(w, s) } else { crate::transhumants::tick_unit(w, s) } {
+        // (Reine de la Souche : elle s'enracine ou se déracine ; ver-gouffre : il plonge ou remonte)
+        if w.units.cold[s].pack != 0
+            && match kind {
+                U_QUEEN => crate::essaim::tick_queen(w, s),
+                U_WORM => crate::essaim::tick_worm(w, s),
+                _ => crate::transhumants::tick_unit(w, s),
+            }
+        {
             continue;
         }
         // chenillard attelé à une Arche : c'est elle qui le mène (convoi.rs) ; il reste une unité comme les autres
@@ -1595,7 +1601,8 @@ fn special(w: &mut World, s: usize) {
                 }
             }
         }
-        U_BURROWER | U_WORM => crate::essaim::burrow_step(w, s),
+        U_BURROWER => crate::essaim::burrow_step(w, s),
+        U_WORM => crate::essaim::worm_step(w, s),
         U_HIVE => crate::essaim::hive_lay(w, s),
         U_COMMANDO => {
             let c = &mut w.units.cold[s];

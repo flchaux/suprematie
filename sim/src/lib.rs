@@ -594,6 +594,15 @@ pub extern "C" fn soif_demo() -> u32 {
     h
 }
 
+/// Démo du ver-gouffre : il plonge, file sous terre et remonte mordre un char (remplace le monde courant).
+#[no_mangle]
+pub extern "C" fn ver_demo() -> u32 {
+    let w = stress::ver_demo();
+    let h = w.hash();
+    WORLD.with(|x| *x.borrow_mut() = Some(w));
+    h
+}
+
 /// Démo des biomes interdits à la Souche : née au désert, terraformeurs au travail (remplace le monde courant).
 #[no_mangle]
 pub extern "C" fn desert_demo() -> u32 {

@@ -46,6 +46,7 @@ export interface SimExports {
   ponte_demo(): number;
   soif_demo(): number;
   desert_demo(): number;
+  ver_demo(): number;
   essaim_demo(): number;
   taming_demo(): number;
   lifts_demo(): number;
@@ -267,6 +268,10 @@ export class Sim {
   }
   ponteDemo(): number {
     return this.ex.ponte_demo() >>> 0;
+  }
+  /** Démo du ver-gouffre : il plonge, file sous terre et remonte mordre un char (voir sim/src/stress.rs, ver_demo). */
+  verDemo(): number {
+    return this.ex.ver_demo() >>> 0;
   }
   /** Démo des biomes interdits à la Souche : née au désert, terraformeurs au travail (voir sim/src/stress.rs, desert_demo). */
   desertDemo(): number {

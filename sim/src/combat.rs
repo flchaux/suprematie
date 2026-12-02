@@ -531,6 +531,16 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
         if needs_deploy(kind) && !w.units.cold[s].deployed {
             continue;
         }
+        // ver-gouffre sous terre : il remonte pour mordre (sauf sur un simple ordre de déplacement, qu'il suit sans
+        // se laisser détourner)
+        if kind == U_WORM && w.units.cold[s].deployed {
+            if matches!(w.units.cold[s].orders.first(), Some(Order::Move { attack: false, .. })) {
+                w.units.cold[s].wtarget[i] = NONE;
+            } else if w.units.cold[s].pack == 0 {
+                crate::essaim::worm_dive(w, s, true);
+            }
+            continue;
+        }
         if w.units.cold[s].cooldown[i] == 0 {
             // vessie de la Souche : elle se jette sur sa cible et éclate (voir kill_unit)
             if kind == U_BURSTER {
@@ -547,10 +557,14 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
                 if crate::essaim::rooted(w, s) {
                     mult = mult * crate::essaim::Q_DMG / 100;
                 }
-                // fouisseur : il surgit, son premier coup frappe trois fois plus fort
+                // fouisseur : il surgit, son premier coup frappe trois fois plus fort (ver-gouffre : son premier coup
+                // une fois remonté)
                 if crate::essaim::buried(w, s) {
                     w.units.cold[s].deployed = false;
                     w.units.cold[s].timer = 0;
+                    mult *= 3;
+                } else if kind == U_WORM && w.units.cold[s].reveal > 0 {
+                    w.units.cold[s].reveal = 0;
                     mult *= 3;
                 }
             }

@@ -125,14 +125,81 @@ pub fn burrows(kind: u16) -> bool {
     matches!(kind, U_BURROWER | U_WORM)
 }
 
-/// Fouisseur (ou ver-gouffre) enterré : invisible sauf de près ou sous détection, il surgit sur ce qui passe à sa
-/// portée.
+/// Fouisseur ou ver-gouffre sous terre : on lui marche dessus (pas de séparation).
 #[inline]
-pub fn buried(w: &World, s: usize) -> bool {
+pub fn underground(w: &World, s: usize) -> bool {
     burrows(w.units.kind[s]) && w.units.cold[s].deployed
 }
 
-/// Fouisseur (ou ver-gouffre) à l'arrêt depuis 3 s, sans ordre ni cible : il s'enterre.
+/// Fouisseur enterré, ou ver-gouffre immobile sous terre depuis 3 s : invisible sauf de près ou sous détection, il
+/// surgit sur ce qui passe à sa portée. (Le ver qui avance sous terre se voit : la terre se soulève sur son passage.)
+#[inline]
+pub fn buried(w: &World, s: usize) -> bool {
+    underground(w, s) && (w.units.kind[s] != U_WORM || w.units.cold[s].timer >= WORM_HIDE)
+}
+
+/// `UnitCold::pack` d'un ver-gouffre qui plonge, qui remonte ; durée de chacun (ticks).
+pub const W_DIVING: u8 = 5;
+pub const W_RISING: u8 = 6;
+pub const WORM_DIVE: u32 = 30;
+pub const WORM_RISE: u32 = 20;
+/// Ticks d'immobilité sous terre avant que le ver ne disparaisse ; ticks pendant lesquels son premier coup, une
+/// fois remonté, frappe trois fois plus fort.
+pub const WORM_HIDE: u16 = 60;
+pub const WORM_SURGE: u16 = 40;
+
+/// Ver-gouffre : il ne se déplace que sous terre. Remonté, il plonge dès qu'il doit avancer (sauf s'il mord une
+/// cible et n'a pas reçu un simple ordre de déplacement) ou après 3 s sans rien à faire. Appelé après l'ordre et les
+/// armes : un pas fait en surface est annulé.
+pub fn worm_step(w: &mut World, s: usize) {
+    let moved = w.units.px[s] != w.units.x[s] || w.units.py[s] != w.units.y[s];
+    let c = &mut w.units.cold[s];
+    c.reveal = c.reveal.saturating_sub(1);
+    if c.deployed {
+        c.timer = if moved || !c.orders.is_empty() { 0 } else { (c.timer + 1).min(WORM_HIDE) };
+        return;
+    }
+    let plain = matches!(c.orders.first(), Some(Order::Move { attack: false, .. }));
+    let fights = c.wtarget[0] != NONE && !plain;
+    let idle = c.orders.is_empty() && !fights;
+    c.timer = if idle && !moved { c.timer + 1 } else { 0 };
+    let bored = c.timer >= 60;
+    if moved {
+        w.units.x[s] = w.units.px[s];
+        w.units.y[s] = w.units.py[s];
+    }
+    if (moved && !fights) || bored {
+        worm_dive(w, s, false);
+    }
+}
+
+/// Le ver-gouffre plonge (`up` faux) ou remonte : immobile et sans arme pendant WORM_DIVE ou WORM_RISE.
+pub fn worm_dive(w: &mut World, s: usize, up: bool) {
+    let tick = w.tick;
+    let c = &mut w.units.cold[s];
+    c.pack = if up { W_RISING } else { W_DIVING };
+    c.ready_tick = tick + if up { WORM_RISE } else { WORM_DIVE };
+    c.timer = 0;
+    let (x, y) = (w.units.x[s], w.units.y[s]);
+    w.ev(EV_BURROW, x, y, x, y);
+}
+
+/// Ver-gouffre qui plonge ou remonte. Renvoie vrai tant que cela dure. Remonté, il mord aussitôt, d'un coup triple.
+pub fn tick_worm(w: &mut World, s: usize) -> bool {
+    let c = &mut w.units.cold[s];
+    if w.tick < c.ready_tick {
+        return true;
+    }
+    c.deployed = c.pack == W_DIVING;
+    if !c.deployed {
+        c.reveal = WORM_SURGE;
+        c.cooldown = [0; 2];
+    }
+    c.pack = 0;
+    false
+}
+
+/// Fouisseur à l'arrêt depuis 3 s, sans ordre ni cible : il s'enterre.
 pub fn burrow_step(w: &mut World, s: usize) {
     let still = w.units.px[s] == w.units.x[s] && w.units.py[s] == w.units.y[s];
     let c = &mut w.units.cold[s];

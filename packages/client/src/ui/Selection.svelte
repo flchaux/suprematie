@@ -1024,7 +1024,11 @@
       {:else if queen}
         <span class="dim small">{ui.unitInfo.soil ? "Sur votre terreau : elle peut s'y enraciner" : "Hors du terreau : elle ne peut pas s'enraciner ici"}</span>
       {/if}
-      {#if ui.unitInfo.pack && !queen}
+      {#if ui.unitInfo.pack === 5 || ui.unitInfo.pack === 6}
+        <!-- ver-gouffre qui plonge (1,5 s) ou remonte (1 s) -->
+        <div class="row small"><span class="kicker">{ui.unitInfo.pack === 5 ? "Plonge" : "Remonte"}</span> <span class="num">{Math.ceil((ui.unitInfo.packLeft ?? 0) / 20)} s</span></div>
+        <div class="upbar"><span style="width: {100 - ((ui.unitInfo.packLeft ?? 0) / (ui.unitInfo.pack === 5 ? 30 : 20)) * 100}%"></span></div>
+      {:else if ui.unitInfo.pack && !queen}
         <!-- chenillard des Transhumants : déploiement (15 s) ou repli (10 s) en cours, deux fois moins avec des vérins rapides -->
         {@const quick = (ui.unitInfo.mods?.mods ?? []).some((m) => d.mods[m]?.quick)}
         {@const total = d.units[ui.selUnits[0].kind].turret ? (ui.unitInfo.pack === 1 ? 40 : 30) : (ui.unitInfo.pack === 1 ? 300 : 200) / (quick ? 2 : 1)}

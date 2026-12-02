@@ -6,7 +6,7 @@ use crate::buildings::{complete_building, place_building, rebuild_power};
 use crate::data::*;
 use crate::fixed::TILE;
 use crate::metamorphose as mm;
-use crate::orders::{O_FACTORY_QUEUE, O_METAMORPH};
+use crate::orders::{O_FACTORY_QUEUE, O_METAMORPH, O_MOVE};
 use crate::world::*;
 use crate::{essaim, ponte, souche};
 
@@ -188,7 +188,8 @@ fn the_chasm_worm_burrows_and_surges_over_a_whole_area() {
     let (_, hx, hy) = base(&mut w, 0);
     let (x, y) = (hx + 50, hy + 5);
     let worm = unit(&mut w, U_WORM, 0, x, y);
-    steps(&mut w, 70);
+    // 3 s à l'arrêt, la plongée, puis 3 s immobile sous terre
+    steps(&mut w, 60 + essaim::WORM_DIVE + 2 + essaim::WORM_HIDE as u32);
     assert!(essaim::buried(&w, worm) && crate::combat::cloaked(&w, worm), "enterré après 3 s");
     w.units.hp[worm] = 10_000;
     let heavy = UNITS.iter().position(|u| u.key == "heavy_tank").unwrap() as u16;
@@ -198,7 +199,7 @@ fn the_chasm_worm_burrows_and_surges_over_a_whole_area() {
     }
     let full = udef(heavy).hp;
     let mut k = 0;
-    while foes.iter().all(|&f| w.units.hp[f] == full) && k < 40 {
+    while foes.iter().all(|&f| w.units.hp[f] == full) && k < 40 + essaim::WORM_RISE {
         w.step(&[]);
         k += 1;
     }
@@ -210,4 +211,93 @@ fn the_chasm_worm_burrows_and_surges_over_a_whole_area() {
     steps(&mut w, 400);
     assert!(foes.iter().all(|&f| !w.units.alive[f]), "les chars sont broyés");
     assert!(w.units.hp[worm] > 10_000, "il a dévoré : {}", w.units.hp[worm]);
+}
+
+/// Le ver-gouffre ne se déplace que sous terre : il plonge avant d'avancer (immobile pendant la plongée), avance sous
+/// terre (visible : la terre se soulève), et remonte avant de mordre. Sur un simple ordre de déplacement, il passe sous
+/// l'ennemi sans remonter.
+#[test]
+fn the_chasm_worm_only_moves_underground() {
+    let mut w = game();
+    let (_, hx, hy) = base(&mut w, 0);
+    let (x, y) = (hx + 30, hy + 5);
+    let worm = unit(&mut w, U_WORM, 0, x, y);
+    let id = w.unit_id(worm);
+    let (x0, y0) = (w.units.x[worm], w.units.y[worm]);
+    let to = x0 + 30 * TILE;
+    order(&mut w, 0, O_MOVE, &[0, to, y0, 1, id as i32, to, y0]);
+    steps(&mut w, essaim::WORM_DIVE - 2);
+    assert_eq!((w.units.x[worm], w.units.y[worm]), (x0, y0), "immobile pendant la plongée");
+    assert!(!w.units.cold[worm].deployed && w.units.cold[worm].pack == essaim::W_DIVING);
+    steps(&mut w, 40);
+    assert!(essaim::underground(&w, worm), "sous terre");
+    assert!(w.units.x[worm] > x0 + TILE, "il avance sous terre");
+    assert!(!crate::combat::cloaked(&w, worm), "on le voit avancer");
+    // un char ennemi sur son chemin : sur un simple déplacement, il passe dessous sans remonter
+    let heavy = UNITS.iter().position(|u| u.key == "heavy_tank").unwrap() as u16;
+    let fx = w.units.x[worm] / TILE + 3;
+    let foe = unit(&mut w, heavy, 1, fx, y);
+    w.units.cold[foe].stun = 10_000;
+    let full = udef(heavy).hp;
+    steps(&mut w, 40);
+    assert!(essaim::underground(&w, worm) && w.units.hp[foe] == full, "il ne s'arrête pas");
+    // arrivé, il attaque : il remonte (immobile), puis mord d'un coup triple
+    let fid = w.unit_id(foe);
+    order(&mut w, 0, crate::orders::O_ATTACK, &[0, fid as i32, 1, id as i32]);
+    let mut k = 0;
+    while w.units.cold[worm].pack != essaim::W_RISING && k < 200 {
+        w.step(&[]);
+        k += 1;
+    }
+    assert_eq!(w.units.cold[worm].pack, essaim::W_RISING, "il remonte pour mordre");
+    assert_eq!(w.units.hp[foe], full, "pas de morsure sous terre");
+    let mut k = 0;
+    while w.units.hp[foe] == full && k < 40 {
+        w.step(&[]);
+        k += 1;
+    }
+    assert!(!w.units.cold[worm].deployed, "remonté");
+    assert!(full - w.units.hp[foe] >= 3 * WEAPONS[W_WORM as usize].dmg, "premier coup triple");
+    // la cible morte, il replonge au lieu de marcher
+    w.units.hp[foe] = 1;
+    let (sx, sy) = (w.units.x[worm], w.units.y[worm]);
+    order(&mut w, 0, O_MOVE, &[0, x0, y0, 1, id as i32, x0, y0]);
+    let mut k = 0;
+    // (il se tourne d'abord sur place)
+    while w.units.cold[worm].pack == 0 && k < 100 {
+        w.step(&[]);
+        assert_eq!((w.units.x[worm], w.units.y[worm]), (sx, sy), "pas un pas en surface");
+        k += 1;
+    }
+    assert_eq!(w.units.cold[worm].pack, essaim::W_DIVING, "il replonge");
+}
+
+/// Démo « ver » : le ver plonge, file sous terre, remonte à portée du char et le mord (ticks donnés au scénario de
+/// navigateur tools/e2e-ver.mjs).
+#[test]
+fn the_worm_demo_dives_travels_and_rises() {
+    let mut w = crate::stress::ver_demo();
+    let worm = (0..w.units.alive.len()).find(|&s| w.units.alive[s] && w.units.kind[s] == U_WORM).unwrap();
+    let heavy = UNITS.iter().position(|u| u.key == "heavy_tank").unwrap() as u16;
+    let tank = (0..w.units.alive.len()).find(|&s| w.units.alive[s] && w.units.kind[s] == heavy).unwrap();
+    let full = w.units.hp[tank];
+    let mut seen = [None; 4];
+    for _ in 0..800 {
+        w.step(&[]);
+        let c = &w.units.cold[worm];
+        let k = match (c.pack, c.deployed) {
+            (essaim::W_DIVING, _) => 0,
+            (0, true) => 1,
+            (essaim::W_RISING, _) => 2,
+            _ if w.units.hp[tank] < full => 3,
+            _ => continue,
+        };
+        seen[k].get_or_insert(w.tick);
+        if k == 3 {
+            break;
+        }
+    }
+    eprintln!("plonge, sous terre, remonte, mord : {seen:?}");
+    let t: Vec<u32> = seen.iter().map(|t| t.expect("chaque étape")).collect();
+    assert!(t.windows(2).all(|p| p[0] < p[1]), "{t:?}");
 }
