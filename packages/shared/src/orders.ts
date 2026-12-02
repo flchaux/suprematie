@@ -72,6 +72,8 @@ export const O = {
   ARK_BOOST: 64,
   /** file de l'atelier embarqué : [Arche, type d'unité, +n ou -n] */
   ARK_QUEUE: 65,
+  /** camp de l'Arche : [action (0 replier les modules à portée, 1 les redéployer autour d'elle), n, Arches…] */
+  ARK_CAMP: 78,
   KIT_SET: 67,
   KIT_ACTIVE: 68,
   KIT_APPLY: 69,
@@ -277,6 +279,10 @@ export function arkTurretType(ark: number, k: number, kind: number): Cmd {
 }
 export function arkBoost(arks: number[]): Cmd {
   return [O.ARK_BOOST, arks.length, ...arks.map((x) => x | 0)];
+}
+/** Camp de l'Arche : 0 replier tous les modules à portée, 1 les redéployer autour d'elle dans la même disposition. */
+export function arkCamp(arks: number[], action: 0 | 1): Cmd {
+  return [O.ARK_CAMP, action, arks.length, ...arks.map((x) => x | 0)];
 }
 /** File de l'atelier embarqué : `delta` unités de plus (ou de moins). */
 export function arkQueue(ark: number, kind: number, delta: number): Cmd {

@@ -508,19 +508,19 @@ pub fn deploy_at(w: &mut World, s: usize, x: i32, y: i32, dir: u8) {
     begin_deploy(w, s, Some((x, y)), dir);
 }
 
-/// Ordre « Replier » sur un module déployé : il redevient un chenillard.
-pub fn fold(w: &mut World, b: usize) {
+/// Ordre « Replier » sur un module déployé : il redevient un chenillard (son identifiant ; None : pas replié).
+pub fn fold(w: &mut World, b: usize) -> Option<u32> {
     let bb = &w.buildings[b];
     if !bb.alive || !bb.complete() || bb.upgrade > 0 || bb.def().race != RACE_TRANSH {
-        return;
+        return None;
     }
     let ukind = chenillard_of(bb.kind);
     if ukind == NO_KIND {
-        return;
+        return None;
     }
     let owner = bb.owner as usize;
     if w.players[owner].unit_count >= UNIT_CAP {
-        return;
+        return None;
     }
     let def = bb.def();
     let (cx, cy) = bb.center();
@@ -615,6 +615,7 @@ pub fn fold(w: &mut World, b: usize) {
     if shop {
         crate::mecano::stowed(w, if w.unit(id).is_some() { id } else { NONE });
     }
+    w.unit(id).map(|_| id)
 }
 
 /// Poteaux relais plantés par le générateur nomade `g` (leur `link` est sa référence), par indice croissant.
