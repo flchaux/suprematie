@@ -3,6 +3,7 @@
 import * as THREE from "three/webgpu";
 import { parseCond, parseDep, parseStrike, type buildModel, type DepStep, type PivotCond, type Strike } from "../../models/generator.ts";
 import { teamInstancedMesh, type TeamMesh } from "../materials.ts";
+import { sendRange } from "./common.ts";
 
 export type Built = ReturnType<typeof buildModel>;
 
@@ -107,16 +108,23 @@ export class KindMesh {
   }
   end(): void {
     if (!this.body) return;
-    this.body.mesh.count = this.n;
-    this.body.mesh.instanceMatrix.needsUpdate = true;
-    this.body.team.needsUpdate = true;
-    for (const p of this.pivots) {
-      // pièce d'une amélioration : seulement les porteurs qui l'ont. Aucun : rien à dessiner (ne pas passer par
-      // `visible` : un maillage invisible à sa première image n'apparaissait plus ensuite)
-      const n = p.cond ? p.n : this.n;
-      p.tm.mesh.count = n;
-      p.tm.mesh.instanceMatrix.needsUpdate = true;
-      p.tm.team.needsUpdate = true;
-    }
+    commit(this.body, this.n, this.shadows);
+    // pièce d'une amélioration : seulement les porteurs qui l'ont. Aucun : rien à dessiner (ne pas passer par
+    // `visible` : un maillage invisible à sa première image n'apparaissait plus ensuite)
+    for (const p of this.pivots) commit(p.tm, p.cond ? p.n : this.n, true);
   }
+}
+
+/**
+ * Instances de l'image d'un maillage : seules les `n` premières partent vers la carte graphique (le tampon a la
+ * capacité du maillage, souvent bien plus grande). Un maillage vide ne projette pas d'ombre : la passe d'ombre de
+ * three.js, qui refait tout le travail de préparation de chaque objet, le saute alors.
+ */
+function commit(tm: TeamMesh, n: number, shadows: boolean): void {
+  const m = tm.mesh;
+  m.count = n;
+  m.castShadow = shadows && n > 0;
+  if (n === 0) return;
+  sendRange(m.instanceMatrix, n * 16);
+  sendRange(tm.team, n * 3);
 }

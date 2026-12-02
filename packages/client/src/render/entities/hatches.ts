@@ -7,7 +7,7 @@ import { BUILDING_WORDS, BClass, PACK1, RECEIVER_CLASSES, upgradeOf } from "@sup
 import { hatchFace, HATCH_Y } from "../../models/generator.ts";
 import { groundHeight, HSCALE } from "../terrain.ts";
 import type { Entities } from "../entities.ts";
-import { UP, tmpM, tmpS, tmpV } from "./common.ts";
+import { UP, sendInstances, tmpM, tmpS, tmpV } from "./common.ts";
 
 /** Bâtiments qui reçoivent des objets (et ont donc des trappes) ; ce sont aussi ceux qui reçoivent par transfert direct. */
 export const RECEIVERS = RECEIVER_CLASSES;
@@ -259,10 +259,10 @@ export function updateHatches(e: Entities, f: Frame, strategic: boolean, myTeam:
   e.hatchFrame.count = no;
   e.hatchHole.count = no;
   e.twinPipe.count = e.twinGlow.count = nt;
-  e.twinPipe.instanceMatrix.needsUpdate = true;
-  e.twinGlow.instanceMatrix.needsUpdate = true;
-  for (const m of [e.hatchFrame, e.hatchHole]) m.instanceMatrix.needsUpdate = true;
-  if (e.hatchFrame.instanceColor) e.hatchFrame.instanceColor.needsUpdate = true;
+  sendInstances(e.twinPipe);
+  sendInstances(e.twinGlow);
+  sendInstances(e.hatchFrame, true);
+  sendInstances(e.hatchHole);
 }
 
 /**

@@ -6,7 +6,7 @@ import { SHIELD_WORDS } from "@supreme/shared";
 import { texture as tslTexture, uv, vec2, vec3, float, time, normalView } from "three/tsl";
 import { groundHeight } from "../terrain.ts";
 import type { Entities } from "../entities.ts";
-import { TILE, tmpC, tmpM, tmpQ, tmpS, tmpV, type FrameCtx } from "./common.ts";
+import { TILE, sendInstances, tmpC, tmpM, tmpQ, tmpS, tmpV, type FrameCtx } from "./common.ts";
 
 /** Bulles des boucliers de l'image, à la couleur de leur équipe. */
 export function drawShields(e: Entities, ctx: FrameCtx): void {
@@ -29,8 +29,7 @@ export function drawShields(e: Entities, ctx: FrameCtx): void {
     ns++;
   }
   e.shields.count = ns;
-  e.shields.instanceMatrix.needsUpdate = true;
-  if (e.shields.instanceColor) e.shields.instanceColor.needsUpdate = true;
+  sendInstances(e.shields, true);
 }
 
 /**

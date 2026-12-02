@@ -8,7 +8,7 @@ import * as THREE from "three/webgpu";
 import { BUILDING_WORDS } from "@supreme/shared";
 import type { GameData } from "@supreme/shared";
 import { groundHeight } from "../terrain.ts";
-import { tmpC, tmpM, tmpQ, tmpS, tmpV, type FrameCtx } from "./common.ts";
+import { sendInstances, tmpC, tmpM, tmpQ, tmpS, tmpV, type FrameCtx } from "./common.ts";
 import type { Entities } from "../entities.ts";
 
 /** Instances au plus (liserés, eaux). */
@@ -64,8 +64,7 @@ export function drawWells(e: Entities, ctx: FrameCtx): void {
     }
   }
   e.wellRings.count = nr;
-  e.wellRings.instanceMatrix.needsUpdate = true;
-  if (e.wellRings.instanceColor) e.wellRings.instanceColor.needsUpdate = true;
+  sendInstances(e.wellRings, true);
   e.wellWater.count = nw;
-  e.wellWater.instanceMatrix.needsUpdate = true;
+  sendInstances(e.wellWater);
 }

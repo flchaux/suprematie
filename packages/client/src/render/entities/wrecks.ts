@@ -4,7 +4,7 @@ import * as THREE from "three/webgpu";
 import { WRECK_WORDS } from "@supreme/shared";
 import { groundHeight } from "../terrain.ts";
 import type { Entities } from "../entities.ts";
-import { ANG, TILE, UP, tmpC, tmpE, tmpM, tmpQ, tmpS, tmpV, type FrameCtx } from "./common.ts";
+import { ANG, TILE, UP, sendInstances, tmpC, tmpE, tmpM, tmpQ, tmpS, tmpV, type FrameCtx } from "./common.ts";
 
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 /** hauteur de l'émetteur du mécano (cases) et de la prise du rayon sur l'épave */
@@ -72,13 +72,13 @@ export function drawWrecks(e: Entities, ctx: FrameCtx): void {
   if (nb > beams0) {
     for (const m of [e.beamCore, e.beamGlow]) {
       m.count = nb;
-      m.instanceMatrix.needsUpdate = true;
-      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      sendInstances(m, true);
     }
   }
   e.wrecks.count = nw;
-  e.wrecks.instanceMatrix.needsUpdate = true;
-  for (const w of e.wreckMeshes.values()) w.mesh.instanceMatrix.needsUpdate = true;
+  e.wrecks.castShadow = nw > 0;
+  sendInstances(e.wrecks);
+  for (const w of e.wreckMeshes.values()) sendInstances(w.mesh);
 }
 
 /**

@@ -7,7 +7,7 @@ import { BUILDING_WORDS } from "@supreme/shared";
 import { GS_COUNT, GS_RGB, machineState } from "../bottlenecks.ts";
 import { groundHeight, HSCALE } from "../terrain.ts";
 import type { Entities } from "../entities.ts";
-import { tmpM, tmpQ, tmpS, tmpV } from "./common.ts";
+import { sendInstances, tmpM, tmpQ, tmpS, tmpV } from "./common.ts";
 
 /** Nombre maximal de machines colorées à la fois. */
 export const BOTTLE_MAX = 8000;
@@ -84,6 +84,5 @@ export function updateBottlenecks(e: Entities, f: Frame, me: number, spectator: 
     n++;
   }
   m.count = n;
-  m.instanceMatrix.needsUpdate = true;
-  if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  sendInstances(m, true);
 }

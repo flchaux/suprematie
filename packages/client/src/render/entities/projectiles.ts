@@ -6,7 +6,7 @@ import { PROJ_WORDS, Layer } from "@supreme/shared";
 import { groundHeight, HSCALE } from "../terrain.ts";
 import { parseCond } from "../../models/generator.ts";
 import type { Entities } from "../entities.ts";
-import { TILE, tmpC, tmpM, tmpQ, tmpS, tmpV, tmpV2, type FrameCtx } from "./common.ts";
+import { TILE, sendInstances, tmpC, tmpM, tmpQ, tmpS, tmpV, tmpV2, type FrameCtx } from "./common.ts";
 
 const PROJ_COLORS: Record<number, number> = { 0: 0xffd27a, 1: 0xffb050, 2: 0xff7050, 3: 0x404040, 4: 0x9fd0ff, 5: 0x7fffff, 6: 0x7dfcff, 7: 0x9db7ff, 8: 0xff5050, 9: 0xff2a2a, 10: 0xff9030, 11: 0xc8ecff, 13: 0x9adf3a };
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
@@ -173,15 +173,12 @@ export function drawProjectiles(e: Entities, ctx: FrameCtx): void {
     if (special || pk === 1 || pk === 2 || pk === 4 || pk === 11) fx.trail(x, y, z, special === 1 || special === 255 ? 2 : pk, dt, big);
   }
   e.proj.count = np;
-  e.proj.instanceMatrix.needsUpdate = true;
-  if (e.proj.instanceColor) e.proj.instanceColor.needsUpdate = true;
+  sendInstances(e.proj, true);
   e.slugs.count = nk;
-  e.slugs.instanceMatrix.needsUpdate = true;
-  if (e.slugs.instanceColor) e.slugs.instanceColor.needsUpdate = true;
+  sendInstances(e.slugs, true);
   for (const m of [e.beamCore, e.beamGlow]) {
     m.count = nb;
-    m.instanceMatrix.needsUpdate = true;
-    if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    sendInstances(m, true);
   }
 }
 

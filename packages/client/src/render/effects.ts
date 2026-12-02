@@ -4,6 +4,7 @@
 import * as THREE from "three/webgpu";
 import { instancedBufferAttribute, uv, float, length, mix, mx_noise_float, vec3, smoothstep, pow, uniform } from "three/tsl";
 import { groundHeight, type MapData } from "./terrain.ts";
+import { sendInstances, sendRange } from "./entities/common.ts";
 
 const tmpM = new THREE.Matrix4();
 const tmpQ = new THREE.Quaternion();
@@ -114,9 +115,12 @@ class ParticlePool {
       k++;
     }
     this.mesh.count = k;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    this.col.needsUpdate = true;
-    this.pa.needsUpdate = true;
+    // seulement les particules vivantes (la réserve en compte des milliers)
+    sendInstances(this.mesh);
+    if (k) {
+      sendRange(this.col, k * 3);
+      sendRange(this.pa, k * 2);
+    }
   }
 }
 
@@ -198,7 +202,9 @@ class DebrisPool {
       this.mesh.setMatrixAt(i, tmpM);
     }
     this.mesh.count = top;
-    this.mesh.instanceMatrix.needsUpdate = true;
+    // sans débris, pas d'ombre : la passe d'ombre saute le maillage
+    this.mesh.castShadow = top > 0;
+    sendInstances(this.mesh);
     return top;
   }
 }
@@ -285,8 +291,8 @@ class DecalPool {
       k++;
     }
     this.mesh.count = k;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    this.pa.needsUpdate = true;
+    sendInstances(this.mesh);
+    if (k) sendRange(this.pa, k * 2);
   }
 }
 

@@ -35,6 +35,25 @@ export const tmpE = new THREE.Euler();
 export const UP = new THREE.Vector3(0, 1, 0);
 export const ZAXIS = new THREE.Vector3(0, 0, 1);
 
+/** Envoie à la carte graphique les `len` premières valeurs d'un tampon (le reste n'a pas changé ou n'est pas dessiné). */
+export function sendRange(attr: THREE.BufferAttribute, len: number): void {
+  attr.clearUpdateRanges();
+  attr.addUpdateRange(0, len);
+  attr.needsUpdate = true;
+}
+
+/**
+ * Envoie les instances de l'image d'un maillage instancié (`count` déjà fixé) : seulement les `count` premières, le
+ * tampon ayant la capacité du maillage (souvent des milliers d'emplacements, plusieurs centaines de kilo-octets
+ * à recopier à chaque image sinon). Sa couleur aussi avec `colors`. Rien quand il est vide : rien n'est dessiné.
+ */
+export function sendInstances(m: THREE.InstancedMesh, colors = false): void {
+  const n = m.count;
+  if (n === 0) return;
+  sendRange(m.instanceMatrix, n * 16);
+  if (colors && m.instanceColor) sendRange(m.instanceColor, n * 3);
+}
+
 /**
  * État d'une image, transmis d'une passe de dessin à la suivante par `Entities.update` : les paramètres
  * de l'image, ce que `update` en tire une fois pour toutes (visibilité, équipes, temps, zone vue), et les

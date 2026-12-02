@@ -29,7 +29,7 @@ import { VEHICLE_MODELS } from "../../../../assets/models/vehicles.ts";
 import { groundHeight, HSCALE, type MapData } from "./terrain.ts";
 import { Effects } from "./effects.ts";
 import { Marks } from "./marks.ts";
-import { TILE, tmpQ, type FrameCtx } from "./entities/common.ts";
+import { TILE, sendInstances, sendRange, tmpQ, type FrameCtx } from "./entities/common.ts";
 import { KindMesh, type Built } from "./entities/kindMesh.ts";
 import { drawUnits, drawGhosts, drawHusks } from "./entities/units.ts";
 import { drawBuildings } from "./entities/buildings.ts";
@@ -654,9 +654,9 @@ export class Entities {
     const { nd, nr, rings, bars, siteBars, npip, nsup, nlift, nvortex, nkawoosh, nring, nbeam, gates } = ctx;
     this.diag.count = nd;
     this.ranks.count = nr;
-    this.ranks.instanceMatrix.needsUpdate = true;
-    this.diag.instanceMatrix.needsUpdate = true;
-    this.diagIcon.needsUpdate = true;
+    sendInstances(this.ranks);
+    sendInstances(this.diag);
+    if (nd) sendRange(this.diagIcon, nd);
     if (this.frameN % 120 === 0) for (const [k, st] of this.diagSince) if (this.frameN - st.seen > 120) this.diagSince.delete(k);
     drawCarriers(this, ctx);
     for (const m of this.vehicleMeshes) m.end();
@@ -676,39 +676,24 @@ export class Entities {
     this.liftMast?.end();
     for (const m of this.beltQuays.values()) m.end();
     this.levelPips.count = npip;
-    this.levelPips.instanceMatrix.needsUpdate = true;
+    sendInstances(this.levelPips);
     this.supports.count = nsup;
-    this.supports.instanceMatrix.needsUpdate = true;
+    this.supports.castShadow = nsup > 0;
+    sendInstances(this.supports);
     updateLogistics(this, f, strategic, myTeam, spectator);
     updateBottlenecks(this, f, me, spectator, viewRect);
     this.liftGlow.count = nlift;
-    this.liftGlow.instanceMatrix.needsUpdate = true;
+    sendInstances(this.liftGlow);
     updateHatches(this, f, strategic, myTeam, spectator);
     updateLogos(this, f, strategic, myTeam, spectator);
-    for (const ic of this.icons) {
-      ic.instanceMatrix.needsUpdate = true;
-      if (ic.instanceColor) ic.instanceColor.needsUpdate = true;
-    }
+    for (const ic of this.icons) sendInstances(ic, true);
     this.rings.count = rings;
-    this.rings.instanceMatrix.needsUpdate = true;
-    if (this.rings.instanceColor) this.rings.instanceColor.needsUpdate = true;
+    sendInstances(this.rings, true);
     this.bars.count = bars;
-    this.bars.instanceMatrix.needsUpdate = true;
-    if (this.bars.instanceColor) this.bars.instanceColor.needsUpdate = true;
-    // barres des chantiers : n'envoyer à la carte graphique que les instances utilisées
-    if (siteBars || this.siteBars.count) {
-      this.siteBars.count = siteBars;
-      const m = this.siteBars.instanceMatrix;
-      m.clearUpdateRanges();
-      m.addUpdateRange(0, Math.max(1, siteBars) * 16);
-      m.needsUpdate = true;
-      const c = this.siteBars.instanceColor;
-      if (c) {
-        c.clearUpdateRanges();
-        c.addUpdateRange(0, Math.max(1, siteBars) * 3);
-        c.needsUpdate = true;
-      }
-    }
+    sendInstances(this.bars, true);
+    // barres des chantiers
+    this.siteBars.count = siteBars;
+    sendInstances(this.siteBars, true);
     drawItems(this, ctx);
     drawProjectiles(this, ctx);
     drawWrecks(this, ctx);
@@ -716,7 +701,7 @@ export class Entities {
     this.openGates = gates;
     for (const [m, n] of [[this.vortex, nvortex], [this.kawoosh, nkawoosh], [this.ringStack, nring], [this.ringBeam, nbeam]] as const) {
       m.count = n;
-      m.instanceMatrix.needsUpdate = true;
+      sendInstances(m);
     }
     drawShields(this, ctx);
     this.updateFx(dt);

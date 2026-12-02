@@ -9,7 +9,7 @@ import { siteBarSize, type SiteBar } from "../siteBars.ts";
 import { groundHeight } from "../terrain.ts";
 import { sprite } from "../../ui/sprites.ts";
 import type { Entities } from "../entities.ts";
-import { TILE, UP, tmpM, tmpQ, tmpS, tmpV } from "./common.ts";
+import { TILE, UP, sendInstances, tmpM, tmpQ, tmpS, tmpV } from "./common.ts";
 
 /** barres de chantier : 3 instances au plus par chantier (fond, part faite, part perdue) */
 export const SITE_BARS_MAX = 16384;
@@ -196,8 +196,7 @@ export function updateLogistics(e: Entities, f: Frame, strategic: boolean, myTea
     if (c) put(cx, g + 0.06, cz, bw * 1.04, bh * 1.04, c);
   }
   m.count = n;
-  m.instanceMatrix.needsUpdate = true;
-  if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  sendInstances(m, true);
 }
 
 /**
@@ -327,6 +326,6 @@ export function updateLogos(e: Entities, f: Frame, strategic: boolean, myTeam: n
     }
   }
   e.logoDiscs.count = nd;
-  e.logoDiscs.instanceMatrix.needsUpdate = true;
-  for (const m of e.logoMeshes.values()) m.instanceMatrix.needsUpdate = true;
+  sendInstances(e.logoDiscs);
+  for (const m of e.logoMeshes.values()) sendInstances(m);
 }
