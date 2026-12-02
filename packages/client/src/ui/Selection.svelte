@@ -20,6 +20,7 @@
   import { PLAYER_COLORS } from "../models/generator.ts";
   import { NATURE_COLOR } from "@supreme/shared";
   import { factoryUnitKinds } from "../game/catalog.ts";
+  import { UNIT_TABS, queuedIn, shownTab, unitTabs, visibleKinds } from "../game/shopTabs.ts";
   import { keyOf } from "../game/keys.svelte.ts";
   import { BIOMES, BIOME_NAMES } from "../render/biomes.ts";
   /** geyser : « gisement » de vapeur, pour la centrale géothermique (voir sim/src/data.rs) */
@@ -67,8 +68,13 @@
     if (!d || !m || m.from !== undefined || total !== 1) return "";
     return m.why === 1 ? "Hors du terreau : il ne peut pas se mettre en cocon ici" : m.why === 2 ? `Il faut d'abord la recherche ${d.techs[d.units[m.to].tech]?.name}` : m.why === 3 ? `Pas assez vétéran : vétérance ${m.level} exigée (il l'acquiert en tuant)` : "";
   });
-  // même ordre que la rangée de touches de l'usine (factory1, factory2…)
-  const factoryUnits = $derived(bdef && d && bdef.cls === BClass.Factory ? factoryUnitKinds(d, bdef.factory, bdef.race ?? 0).map((i) => ({ u: d.units[i], i })) : []);
+  /** toutes les unités de l'usine */
+  const factoryKinds = $derived(bdef && d && bdef.cls === BClass.Factory ? factoryUnitKinds(d, bdef.factory, bdef.race ?? 0) : []);
+  /** atelier des Transhumants : onglets d'unités non vides (combat, chariots ; aucun s'il n'y en a qu'un) et celui affiché */
+  const unitTabList = $derived(d ? unitTabs(d, factoryKinds, bdef?.race ?? 0) : []);
+  const unitTab = $derived(shownTab(unitTabList, ui.unitTab));
+  // unités affichées (celles de l'onglet), même ordre que la rangée de touches de l'usine (factory1, factory2…)
+  const factoryUnits = $derived(d ? visibleKinds(d, factoryKinds, bdef?.race ?? 0, ui.unitTab).map((i) => ({ u: d.units[i], i })) : []);
   // amélioration possible (extracteur : niveau suivant ; assembleur : modèle suivant)
   const upg = $derived.by(() => {
     if (!info || !bdef || !d) return null;
@@ -131,7 +137,7 @@
   const factoryLevels = $derived(bdef && d && bdef.cls === BClass.Factory && !bdef.race ? (d.factoryLevels?.[bdef.factory] ?? []) : []);
   /** unités que le niveau `l` de l'usine ouvre (0 : le premier), en clair : « 6 unités des paliers 3 et 4 » */
   const levelUnits = (l: number) => {
-    const us = factoryUnits.filter(({ u }) => (u.flevel ?? 0) === l).map(({ u }) => u);
+    const us = (d ? factoryKinds.map((i) => d.units[i]) : []).filter((u) => (u.flevel ?? 0) === l);
     const tiers = [...new Set(us.map((u) => u.tier))].sort((a, b) => a - b);
     const tt = tiers.length > 1 ? `des paliers ${tiers.slice(0, -1).join(", ")} et ${tiers[tiers.length - 1]}` : `du palier ${tiers[0] ?? "?"}`;
     return `${us.length} unité${us.length > 1 ? "s" : ""} ${tt}`;
@@ -654,11 +660,17 @@
           <div class="perfbar" title="Débit réel de la dernière minute, rapporté à la pleine marche"><span style:width={sh.pct + "%"}></span></div>
         {/if}
       {:else if bdef.cls === BClass.Factory && !(layer && info.build < 65536)}
-        {#if info.transh?.hulks}
-          <!-- Transhumants : onglets de l'atelier, production ou épaves ramenées par le mécano -->
+        {#if unitTabList.length || info.transh?.hulks}
+          <!-- Transhumants : onglets de l'atelier, unités de combat, chariots (game/shopTabs.ts) ou épaves ramenées par le mécano -->
           <div class="shoptabs" role="tablist">
-            <button class="icon-btn small" class:on={shopTab === "prod"} role="tab" aria-selected={shopTab === "prod"} onclick={() => (shopTab = "prod")}><Icon name="factory" size={13} /> Production</button>
-            <button class="icon-btn small" class:on={shopTab === "hulks"} role="tab" aria-selected={shopTab === "hulks"} onclick={() => (shopTab = "hulks")}><Icon name="mod_repair" size={13} /> Épaves{#if info.transh.hulks.length} <span class="num">({info.transh.hulks.length})</span>{/if}</button>
+            {#each UNIT_TABS.filter((t) => unitTabList.includes(t.key)) as t (t.key)}
+              {@const on = shopTab === "prod" && unitTab === t.key}
+              {@const nq = queuedIn(d, info.queue, t.key)}
+              <button class="icon-btn small" class:on role="tab" aria-selected={on} title={t.tip} onclick={() => { shopTab = "prod"; ui.unitTab = t.key; }}><Icon name={t.icon} size={13} /> {t.name}{#if nq}<span class="tq num" title="{nq} en file">{nq}</span>{/if}</button>
+            {:else}
+              <button class="icon-btn small" class:on={shopTab === "prod"} role="tab" aria-selected={shopTab === "prod"} onclick={() => (shopTab = "prod")}><Icon name="factory" size={13} /> Production</button>
+            {/each}
+            {#if info.transh?.hulks}<button class="icon-btn small" class:on={shopTab === "hulks"} role="tab" aria-selected={shopTab === "hulks"} onclick={() => (shopTab = "hulks")}><Icon name="mod_repair" size={13} /> Épaves{#if info.transh.hulks.length} <span class="num">({info.transh.hulks.length})</span>{/if}</button>{/if}
           </div>
         {/if}
         {#if info.transh?.hulks && shopTab === "hulks"}
@@ -707,7 +719,8 @@
         {#if info.transh?.mods?.kits}
           <!-- Transhumants : gabarits d'équipement des unités de l'atelier -->
           {@const kinds = factoryUnits.filter(({ i }) => hasKits(d, i))}
-          <div class="row wrap small"><span class="kicker">Équipement</span>{#each kinds as { u, i }}<button class="icon-btn small" class:on={kitKind === i} onclick={() => (kitKind = kitKind === i ? -1 : i)}>{u.name}</button>{/each}</div>
+          <!-- onglet sans unité à gabarits (chariots) : pas de ligne -->
+          {#if kinds.length}<div class="row wrap small"><span class="kicker">Équipement</span>{#each kinds as { u, i }}<button class="icon-btn small" class:on={kitKind === i} onclick={() => (kitKind = kitKind === i ? -1 : i)}>{u.name}</button>{/each}</div>{/if}
           {#if kitKind >= 0 && kinds.some(({ i }) => i === kitKind)}<KitPanel kind={kitKind} kits={info.transh.mods.kits} reach={info.transh.mods.reach} />{/if}
           {#if info.transh.mods.kit && info.working}<span class="dim small">L'unité en cours sortira équipée.</span>{/if}
         {/if}
@@ -1333,6 +1346,7 @@
   .tamebar > span { display: block; height: 100%; background: linear-gradient(90deg, #8e3cff, #e07cff); box-shadow: 0 0 6px rgba(217, 92, 255, 0.6); transition: width 0.3s linear; }
   .shoptabs { display: flex; gap: 4px; margin-bottom: 6px; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
   .shoptabs .on { color: var(--accent); border-color: var(--accent); background: rgba(62, 240, 255, 0.12); }
+  .shoptabs .tq { font-size: 10.5px; line-height: 1; color: var(--accent-ink); background: var(--accent); padding: 1px 3px; font-weight: 600; }
   .prodbar { height: 6px; background: rgba(62, 240, 255, 0.1); border: 1px solid rgba(62, 240, 255, 0.3); }
   .prodbar > span { display: block; height: 100%; background: linear-gradient(90deg, #1fa8d8, #63f0ff); box-shadow: 0 0 6px rgba(62, 240, 255, 0.45); }
   .prodbar.off > span { background: #6b7782; box-shadow: none; }
