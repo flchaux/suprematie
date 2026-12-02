@@ -150,7 +150,7 @@
       <div class="mh">
         <span class="kicker">Camp</span>
         <button class="icon-btn" disabled={!ark.campFold} title="Replie tous les modules à moins de 30 cases de l'Arche ; chacun retient sa place autour d'elle" onclick={() => client.arkCamp(0)}><Icon name="deploy" size={14} /> Replier{#if ark.campFold} <span class="num">{ark.campFold}</span>{/if}</button>
-        <button class="icon-btn" disabled={!ark.campUnfold} title="Redéploie les chenillards du camp autour de l'Arche, dans la même disposition ; les foreuses vont aux gisements libres à portée (du même minerai d'abord)" onclick={() => client.arkCamp(1)}><Icon name="deploy" size={14} /> Déplier{#if ark.campUnfold} <span class="num">{ark.campUnfold}</span>{/if}</button>
+        <button class="icon-btn" disabled={!ark.campUnfold} title="Redéploie les chenillards du camp autour de l'Arche : les modules collés gardent leur disposition, calés sur un gisement du même minerai s'ils ont une foreuse ; une place impossible laisse le module replié" onclick={() => client.arkCamp(1)}><Icon name="deploy" size={14} /> Déplier{#if ark.campUnfold} <span class="num">{ark.campUnfold}</span>{/if}</button>
       </div>
     </div>
     {#if ark.cars.length}

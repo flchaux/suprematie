@@ -88,67 +88,110 @@ fn camp(w: &mut World, ark: usize, action: i32) {
     order(w, O_ARK_CAMP, &[action, 1, id]);
 }
 
-/// Replier le camp puis le redéployer plus loin : même disposition autour de l'Arche ; la foreuse va sur le gisement
-/// du même minerai le plus proche de sa place ; un module hors de portée n'est pas replié.
+/// Nos modules repliés avec le camp (chenillards qui attendent).
+fn waiting(w: &World, ark: usize) -> usize {
+    crate::camp::info(w, ark).1
+}
+
+/// Replier le camp puis le redéployer plus loin : la foreuse va sur un gisement du même minerai et le four collé à
+/// elle la suit, collé de la même façon ; les modules isolés gardent leur place par rapport à l'Arche ; un module hors
+/// de portée n'est pas replié.
 #[test]
 fn the_ark_folds_its_camp_and_unfolds_it_elsewhere() {
     let (mut w, ark) = base();
     let (ax, ay) = (w.units.x[ark] / TILE, w.units.y[ark] / TILE);
     spot(&mut w, IRON_ORE, ax - 10, ay + 6);
     put(&mut w, B_T_DRILL, ax - 10, ay + 6, 0);
-    put(&mut w, B_T_FURNACE, ax - 6, ay + 6, 1);
-    put(&mut w, B_T_ASSEMBLER, ax + 6, ay - 8, 2);
+    // four collé à l'est de la foreuse, assembleur collé au sud du four : un seul groupe
+    put(&mut w, B_T_FURNACE, ax - 8, ay + 6, 1);
+    put(&mut w, B_T_ASSEMBLER, ax - 8, ay + 8, 0);
+    // isolés
+    put(&mut w, B_T_LAB, ax + 6, ay - 8, 2);
     put(&mut w, B_T_GENERATOR, ax + 8, ay + 4, 3);
     // hors de portée : reste déployé
     let far = put(&mut w, B_T_LAB, ax + 40, ay, 0);
     let before = layout(&w, ax * TILE, ay * TILE);
-    assert_eq!(before.len(), 5);
+    assert_eq!(before.len(), 6);
 
     camp(&mut w, ark, 0);
     steps(&mut w, FOLD_TICKS as u32 + 2);
-    let left = layout(&w, ax * TILE, ay * TILE);
-    assert_eq!(left.len(), 1, "seul le module hors de portée reste : {left:?}");
+    assert_eq!(layout(&w, ax * TILE, ay * TILE).len(), 1, "seul le module hors de portée reste");
     assert!(w.buildings[far].alive);
-    assert_eq!(crate::camp::info(&w, ark), (0, 4));
+    assert_eq!(crate::camp::info(&w, ark), (0, 5));
 
-    // l'Arche part 30 cases à l'ouest ; un gisement de fer à une autre place autour d'elle, un de cuivre plus près
+    // l'Arche part 30 cases à l'ouest ; un gisement de fer ailleurs autour d'elle, un de cuivre à l'ancienne place
     let (nx, ny) = (ax - 30, ay);
     w.units.x[ark] = nx * TILE;
     w.units.y[ark] = ny * TILE;
     spot(&mut w, COPPER_ORE, nx - 10, ny + 6);
-    spot(&mut w, IRON_ORE, nx - 14, ny + 10);
+    spot(&mut w, IRON_ORE, nx - 16, ny - 4);
     camp(&mut w, ark, 1);
-    steps(&mut w, DEPLOY_TICKS as u32 + 400);
+    steps(&mut w, DEPLOY_TICKS as u32 + 600);
 
     let after = layout(&w, nx * TILE, ny * TILE);
-    let unfolded: Vec<_> = after.iter().filter(|m| m.0 != B_T_LAB).copied().collect();
-    let expected: Vec<_> = before.iter().filter(|m| m.0 != B_T_LAB && m.0 != B_T_DRILL).copied().collect();
-    // même place et même sens autour de l'Arche, sauf la foreuse
-    assert_eq!(unfolded.iter().filter(|m| m.0 != B_T_DRILL).copied().collect::<Vec<_>>(), expected);
-    // la foreuse couvre le gisement de fer (le même minerai), pas celui de cuivre, plus proche de sa place
-    let drill = (0..w.buildings.len()).find(|&b| w.buildings[b].alive && w.buildings[b].kind == B_T_DRILL).expect("foreuse redéployée");
+    // (centres en cases, relatifs à l'Arche ; un module 2 × 2 posé en (x, y) a son centre en (x + 1, y + 1))
+    // sens de chaque module au repli (le jeu a pu en tourner un vers son voisin)
+    let dir = |k: u16, x: i32, y: i32| before.iter().find(|m| (m.0, m.1, m.2) == (k, x, y)).expect("module d'avant").3;
+    let expected = vec![
+        // le groupe sur le gisement de fer : foreuse, four collé à l'est, assembleur collé au sud du four
+        (B_T_DRILL, -15, -3, dir(B_T_DRILL, -9, 7)),
+        (B_T_FURNACE, -13, -3, dir(B_T_FURNACE, -7, 7)),
+        (B_T_ASSEMBLER, -13, -1, dir(B_T_ASSEMBLER, -7, 9)),
+        // les modules isolés : même place autour de l'Arche
+        (B_T_GENERATOR, 9, 5, dir(B_T_GENERATOR, 9, 5)),
+        (B_T_LAB, 7, -7, dir(B_T_LAB, 7, -7)),
+    ];
+    let mut got: Vec<_> = after.iter().filter(|m| m.1 < 60).copied().collect();
+    let mut want = expected.clone();
+    got.sort();
+    want.sort();
+    assert_eq!(got, want);
+    let drill = (0..w.buildings.len()).find(|&b| w.buildings[b].alive && w.buildings[b].kind == B_T_DRILL).expect("foreuse");
     assert_eq!(w.buildings[drill].recipe, IRON_ORE);
-    assert!(after.iter().any(|m| m.0 == B_T_DRILL && (m.1, m.2) == (-13, 11)), "sur le nouveau gisement : {after:?}");
-    assert_eq!(crate::camp::info(&w, ark).1, 0, "plus de chenillard du camp");
+    assert_eq!(waiting(&w, ark), 0, "plus de chenillard du camp");
 }
 
-/// Sans gisement libre à portée, la foreuse du camp reste repliée ; les autres se déploient.
+/// Sans gisement du même minerai à portée, la foreuse et les modules collés à elle restent repliés (même devant un
+/// gisement d'un autre minerai) ; un module isolé se déploie.
 #[test]
-fn a_camp_drill_without_ore_stays_folded() {
+fn a_camp_drill_without_its_ore_stays_folded_with_its_group() {
     let (mut w, ark) = base();
     let (ax, ay) = (w.units.x[ark] / TILE, w.units.y[ark] / TILE);
     spot(&mut w, IRON_ORE, ax - 10, ay + 6);
     put(&mut w, B_T_DRILL, ax - 10, ay + 6, 0);
-    put(&mut w, B_T_FURNACE, ax - 6, ay + 6, 1);
+    put(&mut w, B_T_FURNACE, ax - 8, ay + 6, 1);
+    put(&mut w, B_T_LAB, ax + 6, ay - 8, 2);
     camp(&mut w, ark, 0);
     steps(&mut w, FOLD_TICKS as u32 + 2);
-    // (45 cases : l'ancien gisement est hors de portée)
+    // (45 cases : l'ancien gisement de fer est hors de portée)
     let (nx, ny) = (ax - 45, ay);
     w.units.x[ark] = nx * TILE;
     w.units.y[ark] = ny * TILE;
+    spot(&mut w, COPPER_ORE, nx - 10, ny + 6);
     camp(&mut w, ark, 1);
     steps(&mut w, DEPLOY_TICKS as u32 + 1200);
     let after = layout(&w, nx * TILE, ny * TILE);
-    assert_eq!(after.iter().map(|m| m.0).collect::<Vec<_>>(), vec![B_T_FURNACE], "le four seul : {after:?}");
-    assert_eq!(crate::camp::info(&w, ark).1, 1, "la foreuse attend, repliée");
+    assert_eq!(after, vec![(B_T_LAB, 7, -7, 2)], "le laboratoire seul : {after:?}");
+    assert_eq!(waiting(&w, ark), 2, "la foreuse et son four attendent, repliés");
+}
+
+/// Une place prise : ce module reste replié (pas de place voisine) ; les autres se déploient.
+#[test]
+fn a_camp_module_whose_place_is_taken_stays_folded() {
+    let (mut w, ark) = base();
+    let (ax, ay) = (w.units.x[ark] / TILE, w.units.y[ark] / TILE);
+    put(&mut w, B_T_LAB, ax + 6, ay - 8, 2);
+    put(&mut w, B_T_GENERATOR, ax + 8, ay + 4, 3);
+    camp(&mut w, ark, 0);
+    steps(&mut w, FOLD_TICKS as u32 + 2);
+    // la place du laboratoire est prise par un bâtiment
+    // (les chenillards sortis autour d'elle ont pu pousser l'Arche : on la remet à sa place)
+    w.units.x[ark] = ax * TILE;
+    w.units.y[ark] = ay * TILE;
+    put(&mut w, B_T_ASSEMBLER, ax + 7, ay - 7, 0);
+    camp(&mut w, ark, 1);
+    steps(&mut w, DEPLOY_TICKS as u32 + 600);
+    let after = layout(&w, ax * TILE, ay * TILE);
+    assert_eq!(after, vec![(B_T_ASSEMBLER, 8, -6, 0), (B_T_GENERATOR, 9, 5, 3)], "{after:?}");
+    assert_eq!(waiting(&w, ark), 1, "le laboratoire attend, replié");
 }
