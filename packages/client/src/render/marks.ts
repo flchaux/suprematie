@@ -16,7 +16,7 @@ import {
   instancedBufferAttribute, uv, float, vec2, vec3, length, abs, mix, smoothstep, step, fract, clamp, max, min, dot,
   mx_noise_float, positionLocal, positionWorld, uniform,
 } from "three/tsl";
-import { UNIT_WORDS, type GameData } from "@supreme/shared";
+import { UF, UNIT_WORDS, type GameData } from "@supreme/shared";
 import { groundHeight, HSCALE, type MapData } from "./terrain.ts";
 import { applyFog, fogFactor } from "./fog.ts";
 import { surfaceAt } from "./biomes.ts";
@@ -549,10 +549,13 @@ export class Marks {
         const seg = r > 1.2 ? SEG * 1.6 : SEG;
         if (d < seg) continue;
         const surf = surfaceAt(this.map, x, z);
-        const wid = trackWidth(r, loco === LOCO.chenilles ? "chenilles" : loco === LOCO.roues ? "roues" : "reptation");
+        // ver-gouffre sous terre : un large sillon de terre retournée (sa trace, même texture, deux fois plus large)
+        const furrow = loco === LOCO.reptation && (((buf[o + 1] >> 16) & 0xff) & UF.DEPLOYED) !== 0;
+        const wid = furrow ? Math.min(3.6, r * 1.5) : trackWidth(r, loco === LOCO.chenilles ? "chenilles" : loco === LOCO.roues ? "roues" : "reptation");
         const k = loco === LOCO.chenilles ? K_TRACK : loco === LOCO.reptation ? K_CRAWL : this.grooves[kind] === 4 ? K_WHEEL4 : K_WHEEL2;
         const pitch = loco === LOCO.chenilles ? Math.max(0.06, wid * 0.13) : Math.max(0.05, wid * 0.16);
-        this.stamp(k, tr.lx + ddx * 0.5, tr.lz + ddz * 0.5, ddx, ddz, wid, d, tr.s, pitch, surf, loco === LOCO.roues ? 0.85 : 1);
+        // (le sillon : de la terre retournée, sombre, quel que soit le sol ; une trace sur l'herbe n'est que de l'herbe couchée)
+        this.stamp(k, tr.lx + ddx * 0.5, tr.lz + ddz * 0.5, ddx, ddz, wid, d, tr.s, pitch, furrow ? "boue" : surf, loco === LOCO.roues ? 0.85 : 1);
         tr.s = (tr.s + d) % 1000;
         tr.lx = x;
         tr.lz = z;
@@ -560,7 +563,7 @@ export class Marks {
         const st = SURFACE_STYLE[surf];
         const bx = x - (ddx / d) * r;
         const bz = z - (ddz / d) * r;
-        if (Math.random() < st.dustRate * q * Math.min(1, speed / 1.5) * (loco === LOCO.chenilles ? 0.9 : 0.6)) {
+        if (Math.random() < st.dustRate * q * Math.min(1, speed / 1.5) * (furrow ? 2 : loco === LOCO.chenilles ? 0.9 : 0.6)) {
           this.dust(fx, bx + (Math.random() - 0.5) * wid, bz, surf, 0.25 + r * 0.7, -(ddx / d) * 0.6, -(ddz / d) * 0.6);
         }
         if (this.exhaust[kind] && Math.random() < 0.55 * q) {

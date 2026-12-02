@@ -18,7 +18,7 @@ export const TEX_PER_TILE_BUILDING = 0.33;
  * rapiécées, acier usé, tôle grasse, peinture écaillée, rouille, bâche, planches, cuivre martelé ; 21 peau du ver-gouffre.
  */
 export const LAYER_METAL = [0.3, 0.62, 0.45, 0.2, 0.1, 0, 0, 0.85, 0, 0.2, 0, 0, 0, 0.5, 0.58, 0.4, 0.15, 0.1, 0, 0, 0.75, 0];
-export const LAYER_ROUGH = [0.5, 0.36, 0.5, 0.55, 0.1, 0.6, 0.85, 0.3, 0.88, 0.4, 0.85, 0.55, 0.62, 0.55, 0.46, 0.62, 0.58, 0.9, 0.95, 0.88, 0.42, 0.6];
+export const LAYER_ROUGH = [0.5, 0.36, 0.5, 0.55, 0.1, 0.6, 0.85, 0.3, 0.88, 0.4, 0.85, 0.55, 0.62, 0.55, 0.46, 0.62, 0.58, 0.9, 0.95, 0.88, 0.42, 0.34];
 
 /** Première couche de récupération (Transhumants) : pour elles, le canal bleu de la texture est une part d'usure. */
 export const LAYER_SALVAGE = 13;

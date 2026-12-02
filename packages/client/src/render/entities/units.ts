@@ -25,6 +25,10 @@ const WORM_SINK = 1.8;
 const WORM_PITCH = 1.6;
 const WORM_DROP = 0.8;
 const smooth = (t: number): number => t * t * (3 - 2 * t);
+/** Temporaires des passes (aucune allocation par image) : repère d'une pièce mobile, teinte d'une unité qui
+ * passe une porte. */
+const PIV_BASE = new THREE.Matrix4();
+const GHOST_TINT = new THREE.Color(0xa8e8ff);
 
 /** Unités de l'image : icône en vue stratégique ou au radar, sinon modèle animé et ses repères. */
 export function drawUnits(e: Entities, ctx: FrameCtx): void {
@@ -211,11 +215,19 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       const under = packing === 1 ? packT : packing === 2 ? 1 - packT : flags & UF.DEPLOYED ? 1 : 0;
       wormPitch = smooth(Math.min(1, under / 0.6)) * WORM_PITCH;
       bob -= smooth(Math.max(0, (under - 0.3) / 0.7)) * WORM_SINK * km.scale * grow;
+      // remontée : la tête dépasse la verticale puis revient (fin de la remontée)
+      if (packing === 2 && packT > 0.7) wormPitch -= 0.3 * Math.sin((Math.PI * (packT - 0.7)) / 0.3);
+      if (under === 0) {
+        // morsure : la tête s'abat sur la proie ; à l'arrêt, le corps respire lentement
+        wormPitch += 0.45 * strikePhase(simT - (st.hit ?? -9), 1.1);
+        if (walk < 0.05) grow *= 1 + 0.014 * Math.sin(simT * 1.6 + id);
+      }
       if (dt > 0) {
         const hx = x + Math.cos(facing) * 2.4 * km.scale, hz = z + Math.sin(facing) * 2.4 * km.scale;
-        if (packing && Math.random() < dt * 30) {
+        if (packing && Math.random() < dt * 50) {
+          // gerbe de terre le long du corps, plus haute à la tête
           const k = Math.random();
-          fx.dirt(x + (hx - x) * k, z + (hz - z) * k, 1.6);
+          fx.dirt(x + (hx - x) * k, z + (hz - z) * k, 1.4 + 1.2 * k);
         } else if (under === 1 && walk > 0.05 && Math.random() < dt * 14) {
           // sillon : la terre se soulève devant la tête et retombe le long du corps
           const k = Math.random() * 1.6 - 0.6;
@@ -228,7 +240,7 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     const og = sc / km.scale;
     tmpM.compose(tmpV.set(x, y + bob, z), tmpQ, tmpS.set(sc, sc, sc));
     km.body!.mesh.setMatrixAt(km.n, tmpM);
-    setTeamColor(km.body!, km.n, emerge < 1 ? tmpC.copy(col).lerp(new THREE.Color(0xa8e8ff), 1 - emerge) : col);
+    setTeamColor(km.body!, km.n, emerge < 1 ? tmpC.copy(col).lerp(GHOST_TINT, 1 - emerge) : col);
     if (cart && buf[o + 6] >>> 16 !== 0) cartLoad(e, tmpM, buf[o + 6] >>> 16, sc);
     // haut du corps : il tourne vers sa cible à vitesse limitée (au plus 6 radians par seconde)
     const aim = flags & UF.IDLE && !(flags & UF.FIRING) && turret === 0 ? 0 : facing - turret;
@@ -246,8 +258,8 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         // croissant vers la queue (la tête, anneau 1, bouge à peine)
         const ph = now / 260 - p.wave * 0.9;
         const amp = Math.min(1, (p.wave - 1) * 0.35) * 0.45 * sc;
-        tmpM2.multiply(new THREE.Matrix4().makeTranslation(Math.sin(ph) * amp, Math.sin(ph * 0.5 + p.wave) * amp * 0.25, 0));
-        tmpM2.multiply(new THREE.Matrix4().makeRotationY(Math.cos(ph) * 0.35 * Math.min(1, (p.wave - 1) * 0.35)));
+        tmpM2.multiply(tmpM3.makeTranslation(Math.sin(ph) * amp, Math.sin(ph * 0.5 + p.wave) * amp * 0.25, 0));
+        tmpM2.multiply(tmpM3.makeRotationY(Math.cos(ph) * 0.35 * Math.min(1, (p.wave - 1) * 0.35)));
       } else if (p.strike) {
         // pièce qui frappe : portée par le haut du corps, elle tourne autour de son origine au moment du coup
         const t0 = km.turretAt;
@@ -256,10 +268,10 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         tmpM2.multiply(p.strike.axis === "x" ? tmpM3.makeRotationX(a) : p.strike.axis === "y" ? tmpM3.makeRotationY(a) : tmpM3.makeRotationZ(a));
       } else if (p.leg !== 0) {
         // jambes opposées (gauche / droite, avant / arrière) : balancement autour de la hanche
-        tmpM2.multiply(new THREE.Matrix4().makeRotationX(Math.sin(st.phase + (p.leg > 1 ? Math.PI : 0)) * 0.55 * walk));
+        tmpM2.multiply(tmpM3.makeRotationX(Math.sin(st.phase + (p.leg > 1 ? Math.PI : 0)) * 0.55 * walk));
       } else if (p.mode === 1) {
         // boule du droïde : elle roule (un tour par circonférence parcourue)
-        tmpM2.multiply(new THREE.Matrix4().makeRotationX(st.phase * 0.9));
+        tmpM2.multiply(tmpM3.makeRotationX(st.phase * 0.9));
       } else if (p.mode === 2) {
         // pattes du droïde : elles se déplient depuis le centre
       } else if (p.dep) {
@@ -267,16 +279,16 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         tmpM2.multiply(depMatrix(p.dep, depP, sc));
       } else if (p.slide > 0) {
         // crampons de chenille : ils avancent avec la distance parcourue, d'un pas par période (brin supérieur)
-        tmpM2.multiply(new THREE.Matrix4().makeTranslation(0, 0, ((((st.dist ?? 0) / Math.max(1e-6, sc)) % p.slide) - p.slide / 2) * sc));
-      } else if (!p.fixed) tmpM2.multiply(new THREE.Matrix4().makeRotationY(p.spin ? performance.now() / (p.cond ? 400 : 80) : st.torso));
+        tmpM2.multiply(tmpM3.makeTranslation(0, 0, ((((st.dist ?? 0) / Math.max(1e-6, sc)) % p.slide) - p.slide / 2) * sc));
+      } else if (!p.fixed) tmpM2.multiply(tmpM3.makeRotationY(p.spin ? performance.now() / (p.cond ? 400 : 80) : st.torso));
       // ver-gouffre qui plonge ou remonte : la tête bascule vers l'avant, dans le sol
       // (son pivot est haut sur le cou : la tête descend aussi, pour s'enfoncer avec le reste du corps)
-      if (p.tur && wormPitch !== 0) tmpM2.premultiply(tmpM3.makeTranslation(0, -WORM_DROP * (wormPitch / WORM_PITCH) * km.scale * og, 0)).multiply(tmpM3.makeRotationX(wormPitch));
+      if (p.tur && wormPitch !== 0) tmpM2.premultiply(tmpM3.makeTranslation(0, -WORM_DROP * Math.max(0, wormPitch / WORM_PITCH) * km.scale * og, 0)).multiply(tmpM3.makeRotationX(wormPitch));
       // droïde : la boule rentre quand il se déploie, les pièces déployées sortent
       const dep = st.dep ?? 0;
       const vis = p.mode === 1 ? Math.max(0.001, 1 - dep) : p.mode === 2 || p.mode === 3 ? Math.max(0.001, dep) : 1;
       tmpM2.scale(tmpS.set(sc * vis, sc * vis, sc * vis));
-      const base = tmpM.clone();
+      const base = PIV_BASE.copy(tmpM);
       base.scale(tmpS.set(1 / sc, 1 / sc, 1 / sc));
       base.multiply(tmpM2);
       p.tm.mesh.setMatrixAt(at, base);
@@ -383,13 +395,13 @@ export function drawGhosts(e: Entities, ctx: FrameCtx): void {
     tmpQ.setFromAxisAngle(UP, Math.PI / 2 - g.facing);
     tmpM.compose(tmpV.set(g.x + Math.cos(g.facing) * adv, g.y, g.z + Math.sin(g.facing) * adv), tmpQ, tmpS.set(sc, sc, sc));
     km.body!.mesh.setMatrixAt(km.n, tmpM);
-    const c = tmpC.copy(g.col).lerp(new THREE.Color(0xa8e8ff), t);
+    const c = tmpC.copy(g.col).lerp(GHOST_TINT, t);
     setTeamColor(km.body!, km.n, c);
     for (const p of km.pivots) {
       if (p.cond?.on) continue;
       const at = p.cond ? p.n++ : km.n;
       tmpM2.makeTranslation(p.origin.x, p.origin.y, p.origin.z).scale(tmpS.set(sc, sc, sc));
-      const base = tmpM.clone();
+      const base = PIV_BASE.copy(tmpM);
       base.scale(tmpS.set(1 / sc, 1 / sc, 1 / sc));
       base.multiply(tmpM2);
       p.tm.mesh.setMatrixAt(at, base);
@@ -422,7 +434,7 @@ export function drawHusks(e: Entities, ctx: FrameCtx): void {
         tmpM2.makeTranslation(p.origin.x * pose.scale, p.origin.y * pose.scale, p.origin.z * pose.scale);
         if (p.dep) tmpM2.multiply(depMatrix(p.dep, pose.dep, sc));
         tmpM2.scale(tmpS.set(sc, sc, sc));
-        const base = tmpM.clone();
+        const base = PIV_BASE.copy(tmpM);
         base.scale(tmpS.set(1 / sc, 1 / sc, 1 / sc));
         base.multiply(tmpM2);
         p.tm.mesh.setMatrixAt(km.n, base);

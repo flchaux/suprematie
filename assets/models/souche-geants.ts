@@ -179,8 +179,9 @@ const hive: Model = {
 // Ver-gouffre
 // =====================================================================================================
 
-// ver géant : long corps annelé de chair rouille couché au sol (anneaux « ondule… »), armé d'arceaux de chitine en
-// alternance noire et d'équipe, une rangée d'épines d'os sur l'échine ; l'avant se dresse très haut (pivot
+// ver géant : long corps annelé couché au sol (anneaux « ondule… » qui se chevauchent, en deux tons de peau
+// alternés), un arceau de chitine sur deux à la couleur d'équipe, une rangée d'épines d'os sur l'échine, de fines
+// soies sur les flancs (pièces fines : pas au loin) ; l'avant se dresse très haut (pivot
 // « tourelle ») et s'ouvre en une gueule ronde tournée vers l'avant : quatre grandes lèvres d'os en corolle, lèvre
 // d'équipe, deux couronnes de crocs tournés vers l'intérieur, gorge de sève lumineuse ; queue effilée
 /** Ligne du corps : centre de chaque anneau et rayon, de la gueule vers la queue. */
@@ -199,14 +200,16 @@ function anneauVer(k: number): Part[] {
   const dos = unit(cross(u, t));
   const porte: Partial<Part> = k < DRESSES ? (k === DRESSES - 1 ? { pivot: "tourelle" } : TOUR) : { pivot: `ondule${k - DRESSES + 2}` };
   const suite: Partial<Part> = k < DRESSES ? TOUR : { parent: `ondule${k - DRESSES + 2}` };
-  const L = 0.95;
+  // anneaux plus longs que leur écart, aux bouts à peine resserrés : ils se chevauchent, le corps paraît continu
+  const L = 1.25;
   return [
-    { shape: "lathe", sides: 12, profile: [[r * 0.8, -L * 0.55], [r, -L * 0.3], [r * 0.96, L * 0.25], [r * 0.78, L * 0.55]].map(([x, y]): [number, number] => [r3(x), r3(y)]), pos: p, rot: along(t), color: "rust", ...porte },
+    { shape: "lathe", sides: 12, profile: [[r * 0.88, -L * 0.55], [r, -L * 0.28], [r * 0.98, L * 0.25], [r * 0.88, L * 0.55]].map(([x, y]): [number, number] => [r3(x), r3(y)]), pos: p, rot: along(t), color: k % 2 ? "wood" : "rust", ...porte },
     // arceau de chitine sur le dos (demi-anneau) et bourrelet
     { shape: "torus", radius: r3(r * 1.0), tube: r3(0.12 * r), sides: 14, arc: 200, pos: add(p, t, -0.18), rot: mulRot(t, dos), color: k % 2 ? "black" : "faction", ...suite },
-    plaque(r * 0.55, add(p, dos, r * 0.92), dos, t, [1.3, 0.35, 1.0], k % 2 ? "faction" : "black", suite),
+    plaque(r * 0.55, add(p, dos, r * 0.92), dos, t, [1.3, 0.35, 1.0], "black", suite),
     epine(add(p, dos, r * 1.05), add(dos, t, -0.5), 0.09 * r, 0.75 * r, "dry", { ...suite, fine: k % 2 === 1 }),
     ...([1, -1] as const).map((c): Part => bille(0.11 * r, add(add(p, u, c * r * 0.93), dos, 0.15), [0.8, 1.3, 0.8], "acid", { ...suite, fine: true })),
+    ...([1, -1] as const).map((c): Part => epine(add(add(p, u, c * r * 0.9), dos, -0.3 * r), add(add([0, 0, 0], u, c), t, -0.6), 0.04 * r, 0.38 * r, "dry", { ...suite, fine: true })),
   ];
 }
 /** Rotation d'un tore (axe y) pour qu'il ceinture le corps de direction `t`, son arc ouvert vers le ventre. */
@@ -228,9 +231,8 @@ const [GU, GV] = base2(GD);
 const autour = (r: number, a: number, f: number): Vec3 => add(add(add(GO, GD, f), GU, r * Math.cos(a * D)), GV, r * Math.sin(a * D));
 const chasmWorm: Model = {
   parts: [
-    // terre retournée autour du corps, là où il sort du sol (seules pièces fixes : tout le reste bouge)
-    { shape: "lathe", sides: 12, profile: [[0, 0.22], [1.25, 0.18], [1.45, 0.05], [1.3, -0.05]], pos: [0.1, 0, -0.6], scale: [1, 1, 1.5], color: "wood" },
-    ...([[0.95, -0.2, 0.18], [-0.9, -0.9, 0.14], [0.7, -1.8, 0.12], [-0.6, 0.5, 0.15]] as Vec3[]).map(([x, z, r], i): Part => bille(r, [x, 0.12, z], [1.2, 0.7, 1], "wood", { fine: i > 1 })),
+    // mottes de terre au pied du corps (seules pièces fixes : tout le reste bouge)
+    ...([[0.95, -0.2, 0.18], [-0.9, -0.9, 0.14], [0.7, -1.8, 0.12], [-0.6, 0.5, 0.15]] as Vec3[]).map(([x, z, r], i): Part => bille(r, [x, 0.12, z], [1.2, 0.7, 1], "rock", { fine: i > 1 })),
     ...VG.flatMap((_, k) => anneauVer(k)),
     // queue
     ...effile([VG[7][0], [0.05, 0.42, -4.4], [0.15, 0.3, -4.9]], 0.42, 0.22, "black", { parent: `ondule${VG.length - DRESSES + 1}` }, undefined, 6),
