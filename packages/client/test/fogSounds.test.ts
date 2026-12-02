@@ -68,6 +68,15 @@ describe("sons sous le brouillard de guerre", () => {
     expect(played).toEqual(["teleport"]);
   });
 
+  it("le déploiement d'un chenillard des Transhumants s'entend à découvert seulement", () => {
+    const gc = client() as { data: { units: { race: number }[] } };
+    gc.data.units = [{ race: 2 }, { race: 1 }];
+    handleEvents(gc as never, frame([[EV.PACKING, hidden, z, 0, 1 << 8]]));
+    expect(played).toEqual([]);
+    handleEvents(gc as never, frame([[EV.PACKING, open, z, 0, 2 << 8], [EV.PACKING, open, z, 1, 1 << 8]]));
+    expect(played).toEqual(["deploy"]);
+  });
+
   it("sans brouillard (ou en spectateur), tout s'entend", () => {
     ui.fog = false;
     handleEvents(client(), frame([[EV.FIRE, 0, hidden, z, 1]]));

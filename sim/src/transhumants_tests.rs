@@ -520,6 +520,25 @@ fn folding_an_overclocked_module_returns_its_shards() {
     assert_eq!(w.players[0].shards, 3);
 }
 
+/// Début d'un repli et d'un déploiement : un événement chacun (bruit des vérins côté client), avec la phase.
+#[test]
+fn folding_and_deploying_announce_themselves() {
+    use crate::transhumants::EV_PACKING;
+    let (mut w, x, y) = base();
+    spot(&mut w, IRON_ORE, x + 12, y + 2);
+    let d = put(&mut w, B_T_DRILL, x + 12, y + 2, RECIPE_NONE);
+    let packing = |w: &World| w.events.chunks(5).filter(|e| e[0] == EV_PACKING).map(|e| (e[3], e[4] >> 8, e[4] & 0xff)).collect::<Vec<_>>();
+    let r = bref(&w, d);
+    order(&mut w, O_PACK, &[1, r]);
+    let ch = all(&w, U_CH_DRILL)[0];
+    assert_eq!(packing(&w), vec![(U_CH_DRILL as i32, 2, 0)], "repli");
+    steps(&mut w, crate::transhumants::FOLD_TICKS as u32 + 2);
+    assert!(packing(&w).is_empty(), "un seul événement par repli");
+    let id = w.unit_id(ch) as i32;
+    order(&mut w, O_DEPLOY, &[1, id]);
+    assert_eq!(packing(&w), vec![(U_CH_DRILL as i32, 1, 0)], "déploiement");
+}
+
 /// Replier l'atelier rend le coût de l'unité en cours et garde sa file.
 #[test]
 fn folding_the_workshop_refunds_its_unit_and_keeps_its_queue() {
@@ -569,6 +588,33 @@ fn a_fixed_recipe_stays_fixed_after_a_move() {
         let b = *buildings(&w, B_T_FURNACE).last().unwrap();
         assert_eq!((w.buildings[b].recipe, w.buildings[b].repeat), (rec("copper_plate"), fixed));
     }
+}
+
+/// Deux assembleurs voisins ne prennent pas d'eux-mêmes la même recette : celui qui se déploie sans recette prend la
+/// plus utile que ne fait aucun assembleur collé ou de son réseau de transfert (au lieu de copier sa voisine comme une
+/// machine jumelle), et reste sans recette s'il n'en reste aucune ; une recette fixée par le joueur ne change pas.
+#[test]
+fn neighbouring_assemblers_do_not_take_the_same_recipe() {
+    let (mut w, x, y) = base();
+    assert!(!w.players[0].has_tech(T_ELECTRONICS), "moteurs et processeurs pas encore permis");
+    let a = put(&mut w, B_T_ASSEMBLER, x + 10, y + 10, rec("gear"));
+    let b = put(&mut w, B_T_ASSEMBLER, x + 12, y + 10, RECIPE_NONE);
+    assert_eq!((w.buildings[b].recipe, w.buildings[b].repeat), (rec("cable"), false), "pas les engrenages de sa voisine collée");
+    // relié par une soute (réseau de transfert), sans toucher les deux autres
+    put(&mut w, B_T_HOLD, x + 10, y + 12, RECIPE_NONE);
+    let c = put(&mut w, B_T_ASSEMBLER, x + 10, y + 14, RECIPE_NONE);
+    assert_eq!(w.buildings[c].recipe, rec("circuit"), "ni engrenages ni câbles dans son réseau");
+    let d = put(&mut w, B_T_ASSEMBLER, x + 14, y + 10, RECIPE_NONE);
+    assert_eq!(w.buildings[d].recipe, rec("ammo"));
+    // plus aucune recette utile libre : il reste sans recette plutôt que d'en doubler une
+    let e = put(&mut w, B_T_ASSEMBLER, x + 12, y + 14, RECIPE_NONE);
+    assert_eq!(w.buildings[e].recipe, RECIPE_NONE);
+    // la recette fixée par le joueur et celles déjà prises ne bougent pas
+    assert_eq!((w.buildings[a].recipe, w.buildings[a].repeat), (rec("gear"), true));
+    assert_eq!(w.buildings[b].recipe, rec("cable"));
+    // un assembleur à l'écart, sans voisin qui fabrique, reste sans recette comme avant
+    let f = put(&mut w, B_T_ASSEMBLER, x - 20, y - 20, RECIPE_NONE);
+    assert_eq!(w.buildings[f].recipe, RECIPE_NONE);
 }
 
 // ---------- départ, énergie, relevés ----------

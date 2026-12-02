@@ -31,6 +31,10 @@ use crate::world::*;
 pub const PACK_DEPLOYING: u8 = 1;
 /// Plan d'un déploiement (`UnitCold::timer`) : sens choisi par le joueur.
 const PLAN_CHOSEN: u16 = 0x100;
+/// Plan strict (camp de l'Arche) : la place prévue ou rien, pas de repli sur la place libre la plus proche.
+const PLAN_STRICT: u16 = 0x200;
+/// `dir` de `Order::DeployAt` : déploiement strict (voir PLAN_STRICT), seulement pour le camp de l'Arche.
+pub const DEPLOY_STRICT: u8 = 0x10;
 pub const PACK_FOLDING: u8 = 2;
 /// Durées du déploiement et du repli (ticks).
 pub const DEPLOY_TICKS: u16 = 300;
@@ -51,6 +55,9 @@ pub const RELEVES_PER_KILL_TIER: i32 = 4;
 pub const LAB_TRICKLE: u32 = 40;
 /// Événement : un chenillard n'a pas pu se déployer [joueur, x, y, type d'unité].
 pub const EV_DEPLOY_FAILED: i32 = 45;
+/// Événement : un chenillard commence à se déployer (1) ou un module à se replier (2), pour le bruit des
+/// vérins [x, y (sous-unités), type d'unité, joueur | phase << 8].
+pub const EV_PACKING: i32 = 74;
 /// Butin : un Transhumant qui détruit une unité ou un bâtiment ennemi en récupère une part du coût, versée
 /// à sa réserve la plus proche : [x, y (sous-unités), joueur, objets récupérés].
 pub const EV_LOOT: i32 = 49;
@@ -143,22 +150,29 @@ pub fn start_deploy(w: &mut World, s: usize) {
 /// Début d'un déploiement : fin prévue, emplacement et sens du module (le plan), que le chenillard rejoint
 /// pendant l'animation pour finir exactement sur le module posé. `at` : centre du module voulu (placement
 /// choisi par le joueur ; sinon, ou s'il n'est plus libre, la place libre la plus proche) ; `dir` : sens
-/// choisi + 1 (0 : sens automatique). Plan : `work` = (x + 1) | y << 16 de l'emplacement (0 : aucun, le
-/// chenillard reste sur place), `timer` = sens + 1, plus PLAN_CHOSEN si le joueur l'a choisi.
+/// choisi + 1 (0 : sens automatique), plus DEPLOY_STRICT : la place voulue ou rien (le chenillard reste replié). Plan :
+/// `work` = (x + 1) | y << 16 de l'emplacement (0 : aucun, le chenillard reste sur place), `timer` = sens + 1, plus
+/// PLAN_CHOSEN si le joueur l'a choisi, PLAN_STRICT pour un déploiement strict.
 fn begin_deploy(w: &mut World, s: usize, at: Option<(i32, i32)>, dir: u8) {
+    let strict = dir & DEPLOY_STRICT != 0;
+    let dir = dir & 7;
     let end = w.tick + (if crate::ameliorations::quick(w.units.cold[s].mods & 0xffff) { DEPLOY_TICKS / 2 } else { DEPLOY_TICKS }) as u32;
     let (kind, owner) = (w.units.kind[s], w.units.owner[s]);
     let bkind = udef(kind).deploys;
     let (bw, bh) = buildings::dims(bkind, 0);
     let wanted = at.map(|(x, y)| (x / TILE - bw / 2, y / TILE - bh / 2)).filter(|&(bx, by)| buildings::can_place(w, owner, bkind, bx, by, 0));
-    let plan = wanted.or_else(|| deploy_spot(w, owner, bkind, w.units.x[s], w.units.y[s]));
+    let plan = if strict { wanted } else { wanted.or_else(|| deploy_spot(w, owner, bkind, w.units.x[s], w.units.y[s])) };
+    if strict && plan.is_none() {
+        // place prise ou impossible : il reste replié
+        return;
+    }
     let (work, timer) = match plan {
         Some((bx, by)) => {
             let cur = (((w.units.facing[s] as u32 + 8192) / 16384) & 3) as u8;
             let raw = if bdef(bkind).class == BClass::Extractor { w.map.deposit[w.map.idx(bx, by)] } else { 0 };
             let recipe = if bdef(bkind).class == BClass::Extractor { raw } else { w.units.cold[s].pack_recipe };
             let (d, chosen) = if dir > 0 { ((dir - 1) & 3, PLAN_CHOSEN) } else { (best_dir(w, owner, bkind, recipe, bx, by, cur), 0) };
-            ((bx as u32 + 1) | (by as u32) << 16, d as u16 + 1 + chosen)
+            ((bx as u32 + 1) | (by as u32) << 16, d as u16 + 1 + chosen + if strict { PLAN_STRICT } else { 0 })
         }
         None => (0, 0),
     };
@@ -167,6 +181,7 @@ fn begin_deploy(w: &mut World, s: usize, at: Option<(i32, i32)>, dir: u8) {
     c.ready_tick = end;
     c.work = work;
     c.timer = timer;
+    w.ev(EV_PACKING, w.units.x[s], w.units.y[s], kind as i32, owner as i32 | 1 << 8);
 }
 
 /// Pendant le déploiement : le chenillard glisse vers le centre de l'emplacement prévu et pivote vers le
@@ -177,7 +192,7 @@ fn align(w: &mut World, s: usize) {
         return;
     }
     let (bx, by) = ((c.work & 0xffff) as i32 - 1, (c.work >> 16) as i32);
-    let d = ((c.timer & !PLAN_CHOSEN) - 1) as u8 & 3;
+    let d = ((c.timer & !(PLAN_CHOSEN | PLAN_STRICT)) - 1) as u8 & 3;
     let bkind = udef(w.units.kind[s]).deploys;
     let (bw, bh) = buildings::dims(bkind, 0);
     let (tx, ty) = (bx * TILE + bw * TILE / 2, by * TILE + bh * TILE / 2);
@@ -269,8 +284,12 @@ fn deploy(w: &mut World, s: usize) {
     // le plan du début du déploiement s'il tient toujours, sinon la place libre la plus proche
     let (pw, pt) = (w.units.cold[s].work, w.units.cold[s].timer);
     let planned = (pw != 0).then(|| ((pw & 0xffff) as i32 - 1, (pw >> 16) as i32)).filter(|&(bx, by)| buildings::can_place(w, owner, bkind, bx, by, 0));
-    let Some((bx, by)) = planned.or_else(|| deploy_spot(w, owner, bkind, x, y)) else {
-        w.ev(EV_DEPLOY_FAILED, owner as i32, x, y, kind as i32);
+    // (plan strict : la place prévue ou rien ; il reste replié)
+    let strict = pt & PLAN_STRICT != 0;
+    let Some((bx, by)) = planned.or_else(|| if strict { None } else { deploy_spot(w, owner, bkind, x, y) }) else {
+        if !strict {
+            w.ev(EV_DEPLOY_FAILED, owner as i32, x, y, kind as i32);
+        }
         return;
     };
     let Some(b) = buildings::place_building(w, owner, bkind, bx, by, 0) else {
@@ -328,7 +347,7 @@ fn deploy(w: &mut World, s: usize) {
     // sens logique : celui du plan (le chenillard s'y est tourné), puis le module et ses voisins collés se
     // tournent selon leurs liaisons (à égalité, chacun garde le sien)
     if pt != 0 {
-        w.buildings[b].dir = ((pt & !PLAN_CHOSEN) - 1) as u8 & 3;
+        w.buildings[b].dir = ((pt & !(PLAN_CHOSEN | PLAN_STRICT)) - 1) as u8 & 3;
         if def.class == BClass::Factory {
             set_rally(w, b);
         }
@@ -369,6 +388,52 @@ pub fn glued(w: &World, b: usize) -> Vec<usize> {
     });
     near.sort_unstable();
     near
+}
+
+/// Recettes qu'un assembleur des Transhumants prend de lui-même, de la plus utile à la moins utile : ce que coûtent
+/// leurs modules, unités et améliorations (pas les paquets de recherche : ils cherchent avec des relevés).
+const AUTO_ASSEMBLY: [&str; 6] = ["gear", "cable", "circuit", "ammo", "engine", "processor"];
+
+/// Assembleur des Transhumants terminé sans recette (fin du déploiement d'un chenillard sans recette à bord ; à la
+/// place des machines jumelles, voir `twins::adopt_twin_recipe`) : deux assembleurs voisins ne prennent pas d'eux-mêmes
+/// la même recette. Voisins : les assembleurs collés et ceux de son réseau de transfert (bâtiments collés de proche en
+/// proche, parcourus ici sans attendre le recalcul de `World::tnets`). Si l'un d'eux a une recette, il prend la
+/// première recette permise d'`AUTO_ASSEMBLY` qu'aucun ne fait, en recette automatique (pas fixée par le joueur) ;
+/// s'il n'en reste aucune, il reste sans recette. Sans voisin qui fabrique, il reste sans recette, comme avant.
+pub fn auto_assembler_recipe(w: &mut World, b: usize) {
+    // réseau du nouvel assembleur : parcours en largeur des modules collés, par indice croissant
+    let mut seen = vec![false; w.buildings.len()];
+    seen[b] = true;
+    let mut todo = vec![b];
+    let mut taken = [false; RECIPES.len()];
+    let mut any = false;
+    while let Some(m) = todo.pop() {
+        for o in glued(w, m) {
+            if seen[o] {
+                continue;
+            }
+            seen[o] = true;
+            todo.push(o);
+            let ob = &w.buildings[o];
+            if ob.def().class == BClass::Crafter && ob.def().crafter == Crafter::Assembler && ob.recipe != RECIPE_NONE {
+                taken[ob.recipe as usize] = true;
+                any = true;
+            }
+        }
+    }
+    if !any {
+        return;
+    }
+    let p = &w.players[w.buildings[b].owner as usize];
+    let pick = AUTO_ASSEMBLY.iter().filter_map(|k| RECIPES.iter().position(|r| r.key == *k)).find(|&r| !taken[r] && RECIPES[r].crafter == Crafter::Assembler && p.has_tech(RECIPES[r].tech));
+    let Some(r) = pick else {
+        return;
+    };
+    let bb = &mut w.buildings[b];
+    bb.recipe = r as u8;
+    bb.repeat = false;
+    bb.wake = 0;
+    buildings::wake_watchers(w, b);
 }
 
 /// Intérêt d'une case devant la face avant du module `b` (orientation automatique) : un voisin qui reçoit
@@ -504,19 +569,19 @@ pub fn deploy_at(w: &mut World, s: usize, x: i32, y: i32, dir: u8) {
     begin_deploy(w, s, Some((x, y)), dir);
 }
 
-/// Ordre « Replier » sur un module déployé : il redevient un chenillard.
-pub fn fold(w: &mut World, b: usize) {
+/// Ordre « Replier » sur un module déployé : il redevient un chenillard (son identifiant ; None : pas replié).
+pub fn fold(w: &mut World, b: usize) -> Option<u32> {
     let bb = &w.buildings[b];
     if !bb.alive || !bb.complete() || bb.upgrade > 0 || bb.def().race != RACE_TRANSH {
-        return;
+        return None;
     }
     let ukind = chenillard_of(bb.kind);
     if ukind == NO_KIND {
-        return;
+        return None;
     }
     let owner = bb.owner as usize;
     if w.players[owner].unit_count >= UNIT_CAP {
-        return;
+        return None;
     }
     let def = bb.def();
     let (cx, cy) = bb.center();
@@ -606,10 +671,12 @@ pub fn fold(w: &mut World, b: usize) {
         c.mod_job = mod_job;
         c.mod_left = mod_left;
         w.units.hp[s] = ((max as i64 * ratio as i64 / 1000) as i32).clamp(1, max);
+        w.ev(EV_PACKING, x, y, ukind as i32, owner as i32 | 2 << 8);
     }
     if shop {
         crate::mecano::stowed(w, if w.unit(id).is_some() { id } else { NONE });
     }
+    w.unit(id).map(|_| id)
 }
 
 /// Poteaux relais plantés par le générateur nomade `g` (leur `link` est sa référence), par indice croissant.

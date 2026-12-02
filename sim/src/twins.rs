@@ -88,6 +88,11 @@ pub fn adopt_twin_recipe(w: &mut World, b: usize) {
     if bb.def().class != BClass::Crafter || bb.recipe != RECIPE_NONE || bb.upgrade != 0 {
         return;
     }
+    // assembleur des Transhumants : il ne copie pas ses voisins, il prend une autre recette qu'eux
+    if bb.def().race == RACE_TRANSH && bb.def().crafter == Crafter::Assembler {
+        crate::transhumants::auto_assembler_recipe(w, b);
+        return;
+    }
     let (kind, owner) = (bb.kind, bb.owner);
     let restoring = |w: &World, c: usize| {
         let cb = &w.buildings[c];
@@ -129,7 +134,7 @@ pub const fn twin_bit(side: usize, k: i32) -> i32 {
  * dans l'ordre de pose, les cases de bord (bits `twin_bit`) collées à une machine qui sera sa jumelle :
  * une machine existante qui fabrique la même chose, ou un autre emplacement posable de la même pose.
  * Ce que fabriquera la nouvelle machine suit la simulation : un laboratoire travaille toujours à la
- * recherche ; un générateur est jumeau de tout générateur collé qui brûle les mêmes combustibles ; un fabricant prend la recette de sa plus ancienne voisine possible (`adopt_twin_recipe`),
+ * recherche ; un générateur est jumeau de tout générateur collé qui brûle les mêmes combustibles ; un fabricant prend la recette de sa plus ancienne voisine possible (`adopt_twin_recipe` ; pas un assembleur des Transhumants),
  * transmise d'emplacement en emplacement ; une usine neuve a une file vide et n'a pas de jumelle.
  * Un emplacement où la pose est impossible ne compte pas (0).
  */
@@ -139,7 +144,8 @@ pub fn twin_preview(w: &World, owner: u8, kind: u16, cells: &[(i32, i32, u8)]) -
         return out;
     }
     let class = bdef(kind).class;
-    if !matches!(class, BClass::Crafter | BClass::Lab | BClass::Power) {
+    // assembleur des Transhumants : il ne prend jamais de lui-même la recette d'un voisin (`transhumants::auto_assembler_recipe`)
+    if !matches!(class, BClass::Crafter | BClass::Lab | BClass::Power) || (bdef(kind).race == RACE_TRANSH && bdef(kind).crafter == Crafter::Assembler) {
         return out;
     }
     let rect: Vec<(i32, i32, i32, i32)> = cells.iter().map(|&(x, y, d)| {

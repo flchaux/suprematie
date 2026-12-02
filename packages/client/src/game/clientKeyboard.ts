@@ -10,6 +10,7 @@ import { sfx } from "../audio/sound.ts";
 import { keymap, kb, keysChanged } from "./keys.svelte.ts";
 import { groupKey, digitOf, isModifierCode, actionDef } from "./keymap.ts";
 import { buildCats, factoryUnitKinds } from "./catalog.ts";
+import { visibleKinds } from "./shopTabs.ts";
 import { plans } from "./plans.svelte.ts";
 import { escapeAction } from "./gameMenu.ts";
 import { isTextField, syncModifiers, type FocusLike } from "./heldKeys.ts";
@@ -308,7 +309,8 @@ export function myFactory(c: GameClient): { ref: number; factory: number } | nul
 function queueSlot(c: GameClient, slot: number, delta: number): void {
   const fac = c.myFactory();
   if (!fac || !c.data) return;
-  const kind = factoryUnitKinds(c.data, fac.factory, ui.race)[slot];
+  // ateliers des Transhumants : la rangée de touches suit l'onglet affiché (combat ou chariots)
+  const kind = visibleKinds(c.data, factoryUnitKinds(c.data, fac.factory, ui.race), ui.race, ui.unitTab)[slot];
   if (kind === undefined) return;
   const me = c.frame?.players[ui.me];
   const u = c.data.units[kind];

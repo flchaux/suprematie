@@ -8,6 +8,7 @@ pub mod belts;
 pub mod biomes;
 pub mod bouclier;
 pub mod buildings;
+pub mod camp;
 pub mod chariots;
 pub mod combat;
 pub mod convoi;
@@ -731,6 +732,8 @@ mod ameliorations_tests;
 mod equipement_tests;
 #[cfg(test)]
 mod transhumants_tests;
+#[cfg(test)]
+mod camp_tests;
 #[cfg(test)]
 mod transfert_tests;
 #[cfg(test)]
