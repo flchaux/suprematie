@@ -44,8 +44,8 @@ const MIN = 1200;
 export const SOUCHE_PERSONAS: Record<string, SouchePersona> = {
   adaptive: {
     name: "adaptive",
-    research: ["s_spitters", "s_scales", "s_incubation", "s_shells", "s_acid", "s_memory", "s_vines", "s_darts", "s_membranes", "s_chitin", "s_ganglia", "s_brambles", "s_sporangia", "s_big_leaves", "s_bile_glands", "s_jaws", "s_great_spitters", "s_hornets", "s_spines", "s_venom", "s_crushers", "s_queen_mother", "s_behemoth", "s_colossi", "s_quick_molt"],
-    army: { gnawer: 4, spitter: 3, shell: 3, vine: 1, dart: 1, membrane: 1.5, great_spitter: 1.5, crusher: 1.5, hornet: 1, strangler: 0.5 },
+    research: ["s_spitters", "s_scales", "s_incubation", "s_shells", "s_acid", "s_memory", "s_vines", "s_darts", "s_membranes", "s_chitin", "s_ganglia", "s_brambles", "s_sporangia", "s_big_leaves", "s_bile_glands", "s_jaws", "s_great_spitters", "s_hornets", "s_spines", "s_venom", "s_crushers", "s_queen_mother", "s_behemoth", "s_colossi", "s_quick_molt", "s_pounders", "s_burrowers", "s_worms"],
+    army: { gnawer: 4, spitter: 3, shell: 3, vine: 1, dart: 1, membrane: 1.5, great_spitter: 1.5, crusher: 1.5, hornet: 1, strangler: 0.5, pounder: 1 },
     sowers: 6,
     maxSowers: 12,
     leaves: 3,
@@ -67,7 +67,7 @@ export const SOUCHE_PERSONAS: Record<string, SouchePersona> = {
   },
   rush: {
     name: "rush",
-    research: ["s_spitters", "s_quick_sap", "s_incubation", "s_bursters", "s_fertility", "s_shells", "s_burrowers", "s_vines", "s_memory", "s_chitin", "s_darts", "s_jaws", "s_venom", "s_big_leaves", "s_crushers", "s_swarming", "s_multitude"],
+    research: ["s_spitters", "s_quick_sap", "s_incubation", "s_bursters", "s_fertility", "s_shells", "s_burrowers", "s_vines", "s_memory", "s_chitin", "s_darts", "s_jaws", "s_venom", "s_big_leaves", "s_crushers", "s_swarming", "s_multitude", "s_worms"],
     army: { gnawer: 7, spitter: 2, burster: 2, burrower: 1.5, shell: 2, dart: 0.7, crusher: 1 },
     sowers: 3,
     maxSowers: 8,
@@ -90,8 +90,8 @@ export const SOUCHE_PERSONAS: Record<string, SouchePersona> = {
   },
   turtle: {
     name: "turtle",
-    research: ["s_brambles", "s_spitters", "s_scales", "s_sporangia", "s_shells", "s_sticky", "s_acid", "s_incubation", "s_bile_glands", "s_deep_roots", "s_darts", "s_memory", "s_vines", "s_great_spitters", "s_chitin", "s_veils", "s_spines", "s_membranes", "s_jaws", "s_crushers", "s_behemoth", "s_colossi"],
-    army: { gnawer: 3, spitter: 4, shell: 3, vine: 1, dart: 1.5, great_spitter: 2, crusher: 1.5, matron: 0.5 },
+    research: ["s_brambles", "s_spitters", "s_scales", "s_sporangia", "s_shells", "s_sticky", "s_acid", "s_incubation", "s_bile_glands", "s_deep_roots", "s_darts", "s_memory", "s_vines", "s_great_spitters", "s_chitin", "s_veils", "s_spines", "s_membranes", "s_jaws", "s_crushers", "s_behemoth", "s_colossi", "s_pounders", "s_nurses", "s_stranglers", "s_matrons", "s_hives"],
+    army: { gnawer: 3, spitter: 4, shell: 3, vine: 1, dart: 1.5, great_spitter: 2, crusher: 1.5, matron: 0.5, pounder: 1.5 },
     sowers: 6,
     maxSowers: 12,
     leaves: 3,
@@ -113,8 +113,8 @@ export const SOUCHE_PERSONAS: Record<string, SouchePersona> = {
   },
   tech: {
     name: "tech",
-    research: ["s_spitters", "s_memory", "s_incubation", "s_shells", "s_scales", "s_ganglia", "s_fertility", "s_membranes", "s_chitin", "s_big_leaves", "s_digestion", "s_darts", "s_hornets", "s_jaws", "s_sporangia", "s_great_spitters", "s_crushers", "s_rays", "s_queen_mother", "s_spines", "s_behemoth", "s_deep_brood", "s_colossi", "s_bile_glands"],
-    army: { gnawer: 2.5, spitter: 3, shell: 3, membrane: 2, dart: 1, hornet: 1.5, great_spitter: 2, crusher: 2, ray: 1.5 },
+    research: ["s_spitters", "s_memory", "s_incubation", "s_shells", "s_scales", "s_ganglia", "s_fertility", "s_membranes", "s_chitin", "s_big_leaves", "s_digestion", "s_darts", "s_hornets", "s_jaws", "s_sporangia", "s_great_spitters", "s_crushers", "s_rays", "s_queen_mother", "s_spines", "s_behemoth", "s_deep_brood", "s_colossi", "s_bile_glands", "s_pounders", "s_burrowers", "s_worms", "s_vines", "s_nurses", "s_stranglers", "s_matrons", "s_hives"],
+    army: { gnawer: 2.5, spitter: 3, shell: 3, membrane: 2, dart: 1, hornet: 1.5, great_spitter: 2, crusher: 2, ray: 1.5, pounder: 1.2 },
     sowers: 6,
     maxSowers: 12,
     leaves: 3,

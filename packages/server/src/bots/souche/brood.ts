@@ -24,6 +24,11 @@ export function soucheWeights(ai: SkirmishAI): Record<string, number> {
     w.crusher = (w.crusher ?? 0) + 1;
     w.spitter = (w.spitter ?? 0) + 1;
   }
+  // géants de fin de partie : dès leur recherche faite, de quoi les faire naître par métamorphose (fouisseurs pour le
+  // ver-gouffre, matrones pour la ruche errante ; voir morph.ts)
+  const t = ai.ids.t;
+  if (t.s_worms !== undefined && ai.has(t.s_worms)) w.burrower = (w.burrower ?? 0) + 1.2;
+  if (t.s_hives !== undefined && ai.has(t.s_hives)) w.matron = (w.matron ?? 0) + 1;
   return w;
 }
 

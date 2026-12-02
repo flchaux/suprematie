@@ -119,13 +119,20 @@ pub fn on_death(w: &mut World, kind: u16, owner: u8, x: i32, y: i32) {
 
 // ---------- Fouisseur, dévoreurs, épines ----------
 
-/// Fouisseur enterré : invisible sauf de près ou sous détection, il surgit sur ce qui passe à sa portée.
+/// Organismes qui s'enterrent : le fouisseur et sa forme supérieure, le ver-gouffre.
 #[inline]
-pub fn buried(w: &World, s: usize) -> bool {
-    w.units.kind[s] == U_BURROWER && w.units.cold[s].deployed
+pub fn burrows(kind: u16) -> bool {
+    matches!(kind, U_BURROWER | U_WORM)
 }
 
-/// Fouisseur à l'arrêt depuis 3 s, sans ordre ni cible : il s'enterre.
+/// Fouisseur (ou ver-gouffre) enterré : invisible sauf de près ou sous détection, il surgit sur ce qui passe à sa
+/// portée.
+#[inline]
+pub fn buried(w: &World, s: usize) -> bool {
+    burrows(w.units.kind[s]) && w.units.cold[s].deployed
+}
+
+/// Fouisseur (ou ver-gouffre) à l'arrêt depuis 3 s, sans ordre ni cible : il s'enterre.
 pub fn burrow_step(w: &mut World, s: usize) {
     let still = w.units.px[s] == w.units.x[s] && w.units.py[s] == w.units.y[s];
     let c = &mut w.units.cold[s];
@@ -143,9 +150,9 @@ pub fn burrow_step(w: &mut World, s: usize) {
     }
 }
 
-/// Léviathan, Broyeur et Béhémoth : ce qu'ils tuent les nourrit (un quart des points de vie de la victime).
+/// Léviathan, Broyeur, Béhémoth et ver-gouffre : ce qu'ils tuent les nourrit (un quart des points de vie de la victime).
 pub fn devour(w: &mut World, killer: usize, victim_hp: i32) {
-    if matches!(w.units.kind[killer], U_LEVIATHAN | U_CRUSHER | U_BEHEMOTH) {
+    if matches!(w.units.kind[killer], U_LEVIATHAN | U_CRUSHER | U_BEHEMOTH | U_WORM) {
         let max = w.max_hp(killer);
         w.units.hp[killer] = (w.units.hp[killer] + victim_hp / 4).min(max);
     }
@@ -402,6 +409,50 @@ pub fn speed(w: &World, s: usize, speed: i32) -> i32 {
 
 // ---------- Tick ----------
 
+// ---------- Ruche errante ----------
+
+/// Ruche errante : un rongeur pondu toutes les HIVE_TICKS, tant que moins de HIVE_MAX de ses petits vivent.
+pub const HIVE_TICKS: u16 = 80;
+pub const HIVE_MAX: u16 = 12;
+
+/// Ruche errante (appelée chaque tick par `units::special`) : elle pond un rongeur derrière elle, où qu'elle soit,
+/// payé (prix d'un rongeur) par le premier réseau de son joueur qui le peut ; le petit l'escorte. Sans réserve, elle
+/// attend. `UnitCold::timer` : ticks depuis la dernière ponte ; `children` : ses petits en vie (rendus par `kill_unit`).
+pub fn hive_lay(w: &mut World, s: usize) {
+    let owner = w.units.owner[s];
+    let c = &mut w.units.cold[s];
+    if c.timer < HIVE_TICKS {
+        c.timer += 1;
+        return;
+    }
+    if c.children >= HIVE_MAX || c.carried_by != NONE || w.players[owner as usize].unit_count >= UNIT_CAP || !w.tick.is_multiple_of(10) {
+        return;
+    }
+    let dues: Vec<(u8, i32)> = udef(U_GNAWER).cost.iter().map(|&(it, n)| (it, n as i32)).collect();
+    if !crate::souche::take_any(w, owner, &dues) {
+        return;
+    }
+    w.units.cold[s].timer = 0;
+    w.units.cold[s].children += 1;
+    // derrière elle, juste hors de son corps
+    let (x, y) = (w.units.x[s], w.units.y[s]);
+    let a = w.units.facing[s].wrapping_add(32768);
+    let r = udef(U_HIVE).radius + TILE / 2;
+    let (mx, my) = (w.map.w * TILE - 1, w.map.h * TILE - 1);
+    let bx = (x + (w.trig.cos(a) as i64 * r as i64 / 16384) as i32).clamp(0, mx);
+    let by = (y + (w.trig.sin(a) as i64 * r as i64 / 16384) as i32).clamp(0, my);
+    let (fx, fy) = crate::buildings::free_spot_near(w, bx, by, crate::units::pass_mask(Layer::Land));
+    let mother = w.unit_id(s);
+    let id = w.spawn_unit(U_GNAWER, owner, fx, fy);
+    let d = slot_of(id);
+    let facing = w.units.facing[s];
+    w.units.facing[d] = facing;
+    w.units.cold[d].parent = mother;
+    w.units.cold[d].orders.push(Order::Assist { target: mother });
+    // même éclosion qu'un œuf pondu par une graine-mère (coque qui se fane, petit qui sort en grandissant)
+    w.ev(crate::ponte::EV_HATCH, fx, fy, U_EGG_S as i32 | (U_GNAWER as i32) << 8, owner as i32 | (facing as i32) << 8);
+}
+
 /// Rayon (cases) autour d'une nourrice, d'une matrone, où les organismes guérissent comme sur le terreau.
 pub const NURSE_R: i32 = 5;
 pub const MATRON_R: i32 = 9;
@@ -412,7 +463,7 @@ fn nursed(w: &World) -> Vec<bool> {
     for s in 0..w.units.alive.len() {
         let reach = match w.units.kind[s] {
             U_NURSE => NURSE_R,
-            U_MATRON => MATRON_R,
+            U_MATRON | U_HIVE => MATRON_R,
             _ => continue,
         };
         if !w.units.alive[s] || w.units.cold[s].carried_by != NONE {

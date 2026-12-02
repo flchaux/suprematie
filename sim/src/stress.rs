@@ -744,7 +744,7 @@ pub fn essaim_demo() -> World {
     let (sx, sy) = w.map.starts[0];
     flat(&mut w, sx - 50, sy - 45, sx + 50, sy + 45);
     w.place_start_buildings();
-    for t in (T_S_SPITTERS..=T_S_BIG_LEAVES).chain(T_S_BRAMBLES..=T_S_BEHEMOTH).chain(T_S_INCUBATION..=T_S_MULTITUDE) {
+    for t in (T_S_SPITTERS..=T_S_BIG_LEAVES).chain(T_S_BRAMBLES..=T_S_BEHEMOTH).chain(T_S_INCUBATION..=T_S_MULTITUDE).chain(T_S_POUNDERS..=T_S_WORMS) {
         // une mutation de chaque paire
         if !matches!(t, T_S_QUICK_SAP | T_S_FERTILITY | T_S_DEEP_ROOTS | T_S_STICKY | T_S_SPINES | T_S_DIGESTION | T_S_QUEEN_MOTHER | T_S_DEEP_BROOD | T_S_MULTITUDE) {
             w.players[0].set_tech(t);
@@ -860,6 +860,11 @@ pub fn essaim_demo() -> World {
     // les organismes des paliers supérieurs, en second rang
     for (k, kind) in [U_GREAT_SPITTER, U_STRANGLER, U_CRUSHER, U_RAY, U_MATRON].into_iter().enumerate() {
         w.spawn_unit(kind, 0, (hx - 2 + 4 * k as i32) * TILE, (hy - 14) * TILE);
+    }
+    // les géants de fin de partie, en troisième rang : le pilonneur, la ruche errante (elle pond ses rongeurs) et le
+    // ver-gouffre (il s'enterre à l'arrêt)
+    for (kind, dx) in [(U_POUNDER, -3), (U_HIVE, 5), (U_WORM, 15)] {
+        w.spawn_unit(kind, 0, (hx + dx) * TILE, (hy - 22) * TILE);
     }
     w.spawn_unit(U_MORAY, 0, (hx - 5) * TILE, (hy + 16) * TILE);
     w.spawn_unit(U_LEVIATHAN, 0, (hx + 8) * TILE, (hy + 15) * TILE);

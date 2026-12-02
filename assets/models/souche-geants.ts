@@ -1,0 +1,260 @@
+// La Souche, géants de fin de partie : pilonneur (siège), ruche errante (forme supérieure de la matrone), ver-gouffre
+// (forme supérieure du fouisseur). Voir docs/spec/races.md, « Géants de la Souche », et souche.ts pour le style.
+//
+// Mêmes matières que les autres organismes : chitine noire luisante (black), os (dry), chair rouille et verte
+// (rust, leaf_dark), écorce (wood), sève vert acide lumineuse (acid), yeux ambrés ; la couleur du joueur sur les
+// grandes plaques, les bandes et les lèvres. Le jeu met chaque modèle à la taille de son unité d'après sa plus grande
+// largeur au sol : ce sont la hauteur et la silhouette qui font le géant (bouche à feu dressée, dôme haut sur pattes,
+// avant du ver levé).
+//
+// Pivots : pattes « jambe… » (trépied alterné) ; « tourelle » (bouche à feu du pilonneur, tête de la ruche, avant
+// dressé du ver) ; anneaux « ondule… » du corps du ver couché au sol (de la nuque vers la queue).
+import type { ColorName, Model, Part, Vec3 } from "./types.ts";
+import { D, add, along, bille, blob, corne, cross, effile, eul, frame, lame, meridien, oeuf, plaque, pol, r3, sixPattes, sub, unit, V, vivants, yeux } from "./souche.ts";
+
+type Prof = [number, number][];
+
+/** Cône posé par sa base en `p`, dirigé selon `d`. */
+const epine = (p: Vec3, d: Vec3, r: number, h: number, color: ColorName = "dry", extra: Partial<Part> = {}, sides = 5): Part =>
+  ({ shape: "cone", sides, radius: r, height: h, pos: add(p, unit(d), h / 2), rot: along(d), color, ...extra });
+
+/** Pièces de détail (retirées de loin). */
+const fin = (ps: Part[]): Part[] => ps.map((p): Part => ({ ...p, fine: true }));
+
+const TOUR: Partial<Part> = { parent: "tourelle" };
+
+/** Rayon d'un profil tourné à la hauteur `y` (interpolé). */
+function rayonA(p: Prof, y: number): number {
+  for (let i = 1; i < p.length; i++) {
+    const [r0, y0] = p[i - 1], [r1, y1] = p[i];
+    if (y >= y0 && y <= y1) return r0 + ((r1 - r0) * (y - y0)) / (y1 - y0 || 1);
+  }
+  return p[p.length - 1][0];
+}
+
+/** Deux vecteurs perpendiculaires à `d` (repère d'un anneau ou d'une bouche) : le premier reste horizontal. */
+function base2(d: Vec3): [Vec3, Vec3] {
+  const u = Math.abs(d[1]) > 0.99 ? ([1, 0, 0] as Vec3) : unit([d[2], 0, -d[0]]);
+  return [u, unit(cross(d, u))];
+}
+
+// =====================================================================================================
+// Pilonneur
+// =====================================================================================================
+
+// colosse de siège : corps massif de chair rouille, voûté, sous un dos de plaques de chitine et d'équipe ; sur la
+// croupe, une énorme poche de fiel lumineux serrée de côtes noires et d'une sangle d'équipe ; sur le garrot, une
+// bouche à feu vivante (pivot « tourelle ») : un long fût de chair annelé de chitine, dressé vers l'avant et le haut,
+// gueule cerclée d'équipe hérissée d'os où luit le fiel ; tête basse de bélier à cornes d'os ; six pattes trapues
+const POCHE: Prof = [[0, 0], [0.52, 0.05], [0.74, 0.3], [0.78, 0.62], [0.64, 0.94], [0.34, 1.12], [0, 1.16]];
+const PO0: Vec3 = [0, 1.45, -0.9];
+const FUT: Vec3[] = [[0, 1.95, 0.05], [0, 2.45, 0.32], [0, 2.95, 0.72], [0, 3.3, 1.18]];
+const BOUCHE: Vec3 = FUT[3];
+const BOUCHE_D = unit(sub(FUT[3], FUT[2]));
+const pounder: Model = {
+  parts: [
+    // corps voûté et ventre
+    blob(1.0, [0, 1.22, -0.1], [1.0, 0.78, 1.55], "rust"),
+    blob(0.7, [0, 0.82, 0.1], [1.15, 0.6, 1.5], "leaf_dark"),
+    // dos de plaques
+    ...[0.75, 0.25, -0.25].flatMap((z, i): Part[] => [
+      plaque(0.5, [0, 1.92 - Math.abs(z) * 0.12, z], [0, 1, -z * 0.3], [0, 0, 1], [1.4, 0.32, 0.9], i % 2 ? "faction" : "black"),
+      plaque(0.36, [0.72, 1.5, z], [0.85, 0.55, 0], [0, 0, 1], [1, 0.32, 1.1], i % 2 ? "black" : "faction", { mirror: true, fine: i === 2 }),
+    ]),
+    // poche de fiel
+    { shape: "lathe", sides: 16, profile: POCHE, pos: PO0, color: "acid" },
+    ...[0, 60, 120, 180, 240, 300].map((a, i) => meridien(POCHE, PO0, a + 30, 0.02, 1, 5, 0.07, "black", { fine: i % 2 === 1 })),
+    { shape: "torus", radius: 0.78, tube: 0.09, sides: 16, pos: add(PO0, [0, 0.55, 0]), color: "faction" },
+    { shape: "lathe", sides: 12, profile: [[0.36, 1.08], [0.2, 1.2], [0, 1.24]], pos: PO0, color: "black" },
+    ...[30, 150, 270].map((a): Part => epine(add(PO0, pol(0.3, a, 1.12)), add(pol(0.7, a, 0), [0, 1, 0]), 0.07, 0.45)),
+    // bouche à feu sur le garrot
+    bille(0.48, [0, 1.85, 0.0], [1, 0.8, 1], "black", { pivot: "tourelle" }),
+    { shape: "tube", radius: 0.3, sides: 10, path: FUT, bend: 0.4, color: "rust", ...TOUR },
+    ...[0.2, 0.45, 0.7].map((t, i): Part => {
+      const k = Math.min(2, Math.floor(t * 3));
+      const p = add(FUT[k], sub(FUT[k + 1], FUT[k]), t * 3 - k);
+      return { shape: "torus", radius: 0.31, tube: 0.07, sides: 12, pos: p, rot: along(sub(FUT[k + 1], FUT[k])), color: "black", ...TOUR, fine: i === 1 };
+    }),
+    { shape: "lathe", sides: 14, profile: [[0.3, -0.1], [0.42, 0.1], [0.5, 0.28], [0.44, 0.34]], pos: BOUCHE, rot: along(BOUCHE_D), color: "black", ...TOUR },
+    { shape: "torus", radius: 0.45, tube: 0.08, sides: 14, pos: add(BOUCHE, BOUCHE_D, 0.32), rot: along(BOUCHE_D), color: "faction", ...TOUR },
+    bille(0.28, add(BOUCHE, BOUCHE_D, 0.22), [1, 0.5, 1], "acid", { rot: along(BOUCHE_D), ...TOUR }),
+    ...[0, 60, 120, 180, 240, 300].map((a, i): Part => {
+      const [u, v] = base2(BOUCHE_D);
+      const r = add(add([0, 0, 0], u, Math.cos(a * D)), v, Math.sin(a * D));
+      return epine(add(add(BOUCHE, BOUCHE_D, 0.3), r, 0.44), add(r, BOUCHE_D, 0.8), 0.06, 0.4, "dry", { ...TOUR, fine: i % 2 === 1 });
+    }),
+    // côtes qui tiennent le fût
+    ...[-1, 1].map((s): Part => ({ shape: "tube", radius: 0.08, sides: 5, path: [[s * 0.45, 1.75, -0.15], [s * 0.4, 2.3, 0.15], [s * 0.3, 2.62, 0.48]], bend: 0.2, color: "dry", ...TOUR })),
+    // tête de bélier
+    blob(0.5, [0, 1.02, 1.5], [1.05, 0.8, 1.05], "black"),
+    plaque(0.45, [0, 1.32, 1.62], [0, 1, 0.6], [0, -0.5, 1], [1.2, 0.4, 1.1], "dry"),
+    ...corne([[0.34, 1.3, 1.5], [0.82, 1.42, 1.38], [0.98, 1.0, 1.7], [0.7, 0.72, 2.0]], 0.15, 2, "dry", { mirror: true }),
+    yeux(0.26, 1.12, 1.95, 0.06),
+    yeux(0.4, 1.0, 1.85, 0.045, "amber", { fine: true }),
+    bille(0.18, [0, 0.82, 1.98], [1.4, 0.6, 0.8], "acid"),
+    // queue courte
+    ...effile([[0, 1.0, -1.55], [0, 0.85, -2.0], [0, 0.6, -2.3]], 0.3, 0.16, "black"),
+    // six pattes trapues
+    ...sixPattes([[0.85, 1.0, 0.8], [0.95, 0.98, -0.1], [0.85, 0.98, -1.0]], [-32, 0, 32], [[28, 0.55], [-80, 0]], 0.17, "black", "rust", "dry", "dry"),
+  ],
+};
+
+// =====================================================================================================
+// Ruche errante
+// =====================================================================================================
+
+// ruche vivante : haut dôme d'écorce porté très haut sur six longues pattes arquées ; rangées d'alvéoles lumineuses
+// cerclées de chitine, deux bandes d'équipe, côtes noires ; au sommet, une couronne de plaques d'équipe et trois
+// cheminées d'où sort la sève ; sous le dôme, un abdomen pondeur de chair qui porte une grappe d'œufs ; à l'avant, la
+// tête de la matrone (pivot « tourelle ») sous sa collerette d'équipe
+const DOME: Prof = [[0, 0], [1.1, 0.04], [1.5, 0.4], [1.62, 0.92], [1.46, 1.42], [1.08, 1.82], [0.56, 2.06], [0, 2.12]];
+const DO0: Vec3 = [0, 1.75, -0.25];
+const RZ = 1.12;
+/** Point de la surface du dôme à l'angle `a` (degrés, 0 vers l'avant) et à la hauteur `y` du profil, poussé de `off`. */
+const dome = (a: number, y: number, off = 0): Vec3 => {
+  const r = rayonA(DOME, y) + off;
+  return V(DO0[0] + Math.sin(a * D) * r, DO0[1] + y, DO0[2] + Math.cos(a * D) * r * RZ);
+};
+const domeN = (a: number, y: number): Vec3 => unit(sub(dome(a, y, 0.1), dome(a, y)));
+const ALVEOLES: [number, number, number][] = [
+  // hauteur, premier angle, pas
+  [0.55, 0, 30], [1.05, 15, 30], [1.5, 0, 36],
+];
+const HT: Vec3 = [0, 2.3, 1.7];
+const hive: Model = {
+  parts: [
+    { shape: "lathe", sides: 18, profile: DOME, pos: DO0, scale: [1, 1, RZ], color: "wood" },
+    { shape: "lathe", sides: 16, profile: [[0, -0.32], [0.9, -0.2], [1.1, 0.04]], pos: DO0, scale: [1, 1, RZ], color: "rust" },
+    ...[0.3, 1.25].map((y, i): Part => ({ shape: "torus", radius: r3(rayonA(DOME, y) + 0.02), tube: 0.09, sides: 18, pos: add(DO0, [0, y, 0]), scale: [1, 1, RZ], color: "faction", fine: i === 2 })),
+    ...[0, 45, 90, 135, 180, 225, 270, 315].map((a, i) => meridien(DOME, DO0, a + 22, 0.015, 1, 6, 0.05, "black", { scale: [1, 1, RZ], fine: i % 2 === 1 })),
+    // alvéoles lumineuses cerclées de chitine (l'arrière seulement en détail)
+    ...ALVEOLES.flatMap(([y, a0, step], row) => {
+      const out: Part[] = [];
+      for (let a = a0; a < 360; a += step) {
+        const back = a > 100 && a < 260;
+        const n = domeN(a, y);
+        out.push(plaque(0.16, dome(a, y, 0.01), n, [0, 1, 0], [1, 0.45, 1.1], "acid", { fine: back && row > 0 }));
+        out.push({ shape: "torus", radius: 0.16, tube: 0.04, sides: 6, pos: dome(a, y, 0.03), rot: along(n), color: "black", fine: back || row === 2 });
+      }
+      return out;
+    }),
+    // couronne et cheminées
+    ...[0, 72, 144, 216, 288].map((a, i): Part => plaque(0.34, dome(a + 36, 1.92, 0.02), domeN(a + 36, 1.92), [0, 1, 0], [0.9, 0.3, 1.2], i % 2 ? "black" : "faction")),
+    ...[0, 120, 240].flatMap((a, i): Part[] => {
+      const p = add(DO0, pol(0.42, a + 60, 2.0));
+      return [
+        { shape: "lathe", sides: 10, profile: [[0.24, 0], [0.2, 0.3], [0.15, 0.55], [0.2, 0.66], [0.13, 0.7]], pos: p, color: "black" },
+        bille(0.13, add(p, [0, 0.66, 0]), [1, 0.5, 1], "acid", { fine: i > 0 }),
+        ...fin([0, 120, 240].map((b): Part => epine(add(p, pol(0.16, b, 0.62)), add(pol(0.6, b, 0), [0, 1, 0]), 0.03, 0.2))),
+      ];
+    }),
+    ...[30, 150, 270].map((a, i): Part => epine(dome(a, 1.62, -0.02), add(domeN(a, 1.62), [0, 0.6, 0]), 0.09, 0.8, "dry", { fine: i > 0 })),
+    // abdomen pondeur et sa grappe d'œufs
+    blob(0.6, [0, 1.25, -1.0], [0.9, 0.75, 1.35], "rust"),
+    ...[-1.3, -0.7].map((z): Part => ({ shape: "torus", radius: 0.5, tube: 0.06, sides: 12, pos: [0, 1.22, z], rot: [90, 0, 0], scale: [1, 0.75, 1], color: "faction" })),
+    ...oeuf([0, 0.42, -1.25], 0.85, "rust"),
+    ...oeuf([0.34, 0.5, -0.92], 0.7, "rust"),
+    ...oeuf([-0.3, 0.48, -1.6], 0.7, "rust").map((p): Part => ({ ...p, fine: true })),
+    { shape: "tube", radius: 0.08, sides: 5, path: [[0, 0.95, -1.15], [0.05, 0.75, -1.2], [0, 0.65, -1.25]], bend: 0, color: "acid" },
+    // vrilles nourricières sous le dôme
+    ...fin([[0.8, 0.2], [0.6, -0.6], [-0.2, 0.5]].map(([x, z]): Part => ({ shape: "tube", radius: 0.05, sides: 4, path: [[x, 1.55, z], [x * 1.1, 1.0, z + 0.1], [x * 0.9, 0.7, z + 0.15]], bend: 0, color: "rust", mirror: true }))),
+    // tête de matrone et collerette
+    bille(0.5, HT, [1, 1, 1.1], "leaf_dark", { pivot: "tourelle" }),
+    ...[-120, -80, -40, 0, 40, 80, 120].map((a, i): Part => {
+      const r = unit([Math.sin(a * D), Math.cos(a * D), -0.4]);
+      const t: Vec3 = [Math.cos(a * D), -Math.sin(a * D), 0];
+      return { shape: "extrude", profile: [[0, -0.14], [0.36, -0.3], [0.7, -0.24], [0.82, 0], [0.7, 0.24], [0.36, 0.3], [0, 0.14]], depth: 0.06, pos: add(add(HT, [0, 0.1, -0.1]), r, 0.18), rot: eul(frame(r, t)), color: i % 2 ? "rust" : "faction", ...TOUR };
+    }),
+    blob(0.52, add(HT, [0, 0.0, 0.42]), [0.85, 1.0, 1.15], "dry", TOUR),
+    plaque(0.36, add(HT, [0, 0.42, 0.42]), [0, 1, 0.3], [0, 0, 1], [1.2, 0.3, 1], "black", TOUR),
+    yeux(0.22, HT[1] + 0.2, HT[2] + 0.84, 0.08, "amber", TOUR),
+    { shape: "torus", radius: 0.17, tube: 0.07, sides: 10, pos: add(HT, [0, -0.14, 0.92]), rot: [80, 0, 0], color: "rust", ...TOUR },
+    bille(0.13, add(HT, [0, -0.14, 0.93]), [1.1, 1, 0.6], "acid", TOUR),
+    // six longues pattes arquées
+    ...sixPattes([[1.05, 1.95, 0.8], [1.35, 1.95, -0.2], [1.05, 1.95, -1.15]], [-40, 0, 40], [[42, 0.95], [-28, 0.7], [-82, 0]], 0.2, "black", "rust", "dry", "dry"),
+  ],
+};
+
+// =====================================================================================================
+// Ver-gouffre
+// =====================================================================================================
+
+// ver géant : long corps annelé de chair rouille couché au sol (anneaux « ondule… »), armé d'arceaux de chitine en
+// alternance noire et d'équipe, une rangée d'épines d'os sur l'échine ; l'avant se dresse très haut (pivot
+// « tourelle ») et s'ouvre en une gueule ronde tournée vers l'avant : quatre grandes lèvres d'os en corolle, lèvre
+// d'équipe, deux couronnes de crocs tournés vers l'intérieur, gorge de sève lumineuse ; queue effilée
+/** Ligne du corps : centre de chaque anneau et rayon, de la gueule vers la queue. */
+const VG: [Vec3, number][] = [
+  [[0, 4.1, 1.15], 0.8], [[0, 3.05, 0.95], 0.86], [[0, 1.95, 0.55], 0.92], [[0.15, 0.9, -0.3], 0.92],
+  [[0.32, 0.8, -1.3], 0.88], [[0.12, 0.74, -2.22], 0.8], [[-0.2, 0.66, -3.05], 0.68], [[-0.12, 0.55, -3.8], 0.52],
+];
+/** Anneaux dressés (portés par la tourelle) : les trois premiers ; les suivants ondulent. */
+const DRESSES = 3;
+function anneauVer(k: number): Part[] {
+  const [p, r] = VG[k];
+  const a = VG[Math.max(0, k - 1)][0], b = VG[Math.min(VG.length - 1, k + 1)][0];
+  // t : vers l'avant du corps (vers la gueule)
+  const t = unit(sub(a, b));
+  const [u] = base2(t);
+  const dos = unit(cross(u, t));
+  const porte: Partial<Part> = k < DRESSES ? (k === DRESSES - 1 ? { pivot: "tourelle" } : TOUR) : { pivot: `ondule${k - DRESSES + 2}` };
+  const suite: Partial<Part> = k < DRESSES ? TOUR : { parent: `ondule${k - DRESSES + 2}` };
+  const L = 0.95;
+  return [
+    { shape: "lathe", sides: 12, profile: [[r * 0.8, -L * 0.55], [r, -L * 0.3], [r * 0.96, L * 0.25], [r * 0.78, L * 0.55]].map(([x, y]): [number, number] => [r3(x), r3(y)]), pos: p, rot: along(t), color: "rust", ...porte },
+    // arceau de chitine sur le dos (demi-anneau) et bourrelet
+    { shape: "torus", radius: r3(r * 1.0), tube: r3(0.12 * r), sides: 14, arc: 200, pos: add(p, t, -0.18), rot: mulRot(t, dos), color: k % 2 ? "black" : "faction", ...suite },
+    plaque(r * 0.55, add(p, dos, r * 0.92), dos, t, [1.3, 0.35, 1.0], k % 2 ? "faction" : "black", suite),
+    epine(add(p, dos, r * 1.05), add(dos, t, -0.5), 0.09 * r, 0.75 * r, "dry", { ...suite, fine: k % 2 === 1 }),
+    ...([1, -1] as const).map((c): Part => bille(0.11 * r, add(add(p, u, c * r * 0.93), dos, 0.15), [0.8, 1.3, 0.8], "acid", { ...suite, fine: true })),
+  ];
+}
+/** Rotation d'un tore (axe y) pour qu'il ceinture le corps de direction `t`, son arc ouvert vers le ventre. */
+function mulRot(t: Vec3, dos: Vec3): Vec3 {
+  // axe y du tore le long du corps ; son départ d'arc (x local) vers le ventre, pour que l'arc couvre le dos
+  const Y = unit(t);
+  const X0 = unit(add([0, 0, 0], dos, -1));
+  const Z = unit(cross(X0, Y));
+  const X = cross(Y, Z);
+  // arc de 200° depuis -dos : on décale de -10° pour le centrer sur le dos
+  const c = Math.cos(-10 * D), s = Math.sin(-10 * D);
+  const Xr: Vec3 = [X[0] * c + Z[0] * s, X[1] * c + Z[1] * s, X[2] * c + Z[2] * s];
+  const Zr = unit(cross(Xr, Y));
+  return eul([Xr[0], Y[0], Zr[0], Xr[1], Y[1], Zr[1], Xr[2], Y[2], Zr[2]]);
+}
+const GO = VG[0][0];
+const GD: Vec3 = unit([0, 0.3, 1]);
+const [GU, GV] = base2(GD);
+const autour = (r: number, a: number, f: number): Vec3 => add(add(add(GO, GD, f), GU, r * Math.cos(a * D)), GV, r * Math.sin(a * D));
+const chasmWorm: Model = {
+  parts: [
+    // terre retournée autour du corps, là où il sort du sol (seules pièces fixes : tout le reste bouge)
+    { shape: "lathe", sides: 12, profile: [[0, 0.22], [1.25, 0.18], [1.45, 0.05], [1.3, -0.05]], pos: [0.1, 0, -0.6], scale: [1, 1, 1.5], color: "wood" },
+    ...([[0.95, -0.2, 0.18], [-0.9, -0.9, 0.14], [0.7, -1.8, 0.12], [-0.6, 0.5, 0.15]] as Vec3[]).map(([x, z, r], i): Part => bille(r, [x, 0.12, z], [1.2, 0.7, 1], "wood", { fine: i > 1 })),
+    ...VG.flatMap((_, k) => anneauVer(k)),
+    // queue
+    ...effile([VG[7][0], [0.05, 0.42, -4.4], [0.15, 0.3, -4.9]], 0.42, 0.22, "black", { parent: `ondule${VG.length - DRESSES + 1}` }, undefined, 6),
+    // gueule : collet, lèvre d'équipe, gorge lumineuse
+    { shape: "lathe", sides: 16, profile: [[0.78, -0.3], [0.9, 0.0], [0.94, 0.22], [0.86, 0.36]], pos: GO, rot: along(GD), color: "black", ...TOUR },
+    { shape: "torus", radius: 0.86, tube: 0.12, sides: 16, pos: add(GO, GD, 0.38), rot: along(GD), color: "faction", ...TOUR },
+    { shape: "lathe", sides: 14, profile: [[0, -0.1], [0.5, 0.0], [0.7, 0.3]], pos: add(GO, GD, 0.05), rot: along(GD), color: "rust", ...TOUR },
+    blob(0.42, add(GO, GD, 0.12), [1, 0.45, 1], "acid", { rot: along(GD), ...TOUR }),
+    // deux couronnes de crocs tournés vers la gorge
+    ...[0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map((a, i): Part => epine(autour(0.74, a, 0.4), add(add([0, 0, 0], sub(GO, autour(0.74, a, 0)), 1), GD, -0.2), 0.08, 0.5, "dry", { ...TOUR, fine: i % 2 === 1 })),
+    ...fin([15, 75, 135, 195, 255, 315].map((a): Part => epine(autour(0.5, a, 0.28), add(sub(GO, autour(0.5, a, 0)), GD, -0.4), 0.06, 0.36, "dry", TOUR))),
+    // quatre grandes lèvres d'os en corolle
+    ...[45, 135, 225, 315].map((a, i): Part => {
+      const r = unit(sub(autour(1, a, 0), GO));
+      return lame(autour(0.84, a, 0.3), add(GD, r, 0.35), add([0, 0, 0], r, -1), 1.0, 0.62, 0.5, 0.09, "dry", { ...TOUR, fine: i > 1 });
+    }),
+    ...[0, 90, 180, 270].map((a): Part => plaque(0.3, autour(0.95, a, 0.05), unit(sub(autour(1, a, 0), GO)), GD, [1.2, 0.32, 1], "black", TOUR)),
+    // petits yeux enfoncés sur la nuque
+    ...fin([-1, 1].map((s): Part => bille(0.08, add(add(VG[1][0], GU, s * 0.78), [0, 0.2, 0.25]), 1, "amber", TOUR))),
+  ],
+};
+
+export const SOUCHE_GIANT_MODELS: Record<string, Model> = vivants({
+  pounder,
+  hive,
+  chasm_worm: chasmWorm,
+});

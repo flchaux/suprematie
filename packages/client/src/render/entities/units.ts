@@ -188,8 +188,8 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       tmpQ.premultiply(tmpQ2.setFromAxisAngle(tmpV2.set(-Math.sin(facing), 0, Math.cos(facing)), -0.32 * beat));
       if (dt > 0 && Math.random() < dt * 3) fx.dirt(x + Math.cos(facing) * 0.55, z + Math.sin(facing) * 0.55, 0.3);
     }
-    // fouisseur enterré : seules les épines de son dos dépassent ; la terre vole quand il s'enterre ou surgit
-    if (def.key === "burrower") {
+    // fouisseur (ou ver-gouffre) enterré : seules les épines de son dos dépassent ; la terre vole quand il s'enterre ou surgit
+    if (def.key === "burrower" || def.key === "chasm_worm") {
       bob -= (st.dep ?? 0) * km.height * BURIED_DEPTH;
       if (Math.abs(depT - (st.dep ?? 0)) > 0.02 && Math.random() < dt * 20) fx.dirt(x, z, 0.8);
     }

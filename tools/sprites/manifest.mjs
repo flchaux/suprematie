@@ -357,6 +357,16 @@ export const SOUCHE_UNITS = {
   matron:
     "a big armed healer creature: a long swollen rust-red abdomen with two rows of large glowing acid green teats, a wide round slate-grey collar frill, a raised head with a round glowing spitting mouth and bone fangs, " +
     "thin hanging tendrils ending in glowing drops, six sturdy legs",
+  // géants de fin de partie (souche-geants.ts)
+  pounder:
+    "a massive hunched siege beast on six short thick legs: a huge glowing acid green bile sac on its rump bound by black ribs and a slate-grey strap, " +
+    "a long ringed fleshy mortar barrel rising from its shoulders forward and steeply up with a slate-grey muzzle ring and bone spikes around a glowing mouth, a low ram head with curled bone horns",
+  hive:
+    "a giant walking hive: a tall domed hive of dark brown bark dotted with rows of glowing acid green honeycomb cells rimmed in black chitin, two slate-grey bands around it and three black chimneys on top, " +
+    "carried high on six long arched black legs, a cluster of rust-red eggs hanging under its belly, a small head with a slate-grey collar frill at the front",
+  chasm_worm:
+    "a colossal segmented worm bursting out of a mound of earth: a thick ringed rust-red body lying on the ground behind, armoured with black and slate-grey chitin arches and a row of bone spikes, " +
+    "its front reared high, ending in a huge round gaping maw facing forward, ringed with inward-pointing bone fangs around a glowing acid green throat, four big bone lips opening like petals",
 };
 
 /** Illustrations (pas d'arrière-plan transparent). */

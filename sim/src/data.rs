@@ -413,7 +413,7 @@ macro_rules! w {
     };
 }
 
-pub const WEAPONS: [WeaponDef; 143] = [
+pub const WEAPONS: [WeaponDef; 145] = [
     w!(90, 22, 20, Bullet, 40, 0, M_SURF),                              // 0 canon du commandant
     w!(220, 26, 20, Plasma, 40, 256, M_SURF),                           // 1 canon renforcé
     w!(14, 14, 20, Blaster, 35, 0, M_SURF),                             // 2 robot de ligne
@@ -570,6 +570,9 @@ pub const WEAPONS: [WeaponDef; 143] = [
     w!(70, 34, 100, Missile, 20, 224, M_SURF, salvo: 8, spread: 400),   // 140 gardian : roquettes d'épaule (en plus)
     w!(30, 30, 8, Bullet, 50, 256, M_AIR, salvo: 2),                    // 141 gardian : affût antiaérien d'épaule (en plus)
     w!(600, 44, 80, Shell, 14, 448, M_SURF, min_range: 8),              // 142 gardian : mortier d'épaule (en plus)
+    // Souche : géants de fin de partie (voir docs/spec/races.md, « Géants de la Souche »)
+    w!(420, 70, 160, Spit, 12, 512, M_SURF, min_range: 14, prefer_buildings: true), // 143 pilonneur : boulet de fiel (siège)
+    w!(560, 4, 40, Bite, 0, 512, M_LAND),                               // 144 ver-gouffre : gueule (toute une zone)
 ];
 /// Armes des améliorations des Transhumants (indices dans WEAPONS).
 pub const W_SIEGE: u8 = 85;
@@ -622,6 +625,9 @@ pub const W_STRANGLE: u8 = 128;
 pub const W_CRUSH: u8 = 129;
 pub const W_RAY: u8 = 130;
 pub const W_MATRON: u8 = 131;
+/// Souche : armes des géants de fin de partie (pilonneur, ver-gouffre ; la ruche errante crache comme la matrone).
+pub const W_POUNDER: u8 = 143;
+pub const W_WORM: u8 = 144;
 
 // ---------- Recherches ----------
 pub struct TechDef {
@@ -655,7 +661,7 @@ pub const T_CMD_CANNON: u8 = 34;
 pub const T_CMD_TELEPORT: u8 = 35;
 pub const T_LOGISTICS3: u8 = 31;
 
-pub const TECHS: [TechDef; 119] = [
+pub const TECHS: [TechDef; 122] = [
     t!("none", "Base", 0, 0, 0, [], ""),
     t!("automation", "Automatisation", 1, 10, 5, [], "Bras long, rail et gare, répartiteur ; améliorations : extracteur, générateur et dépôt"),
     t!("land_prod", "Production terrestre", 1, 15, 5, [], "Usine terrestre, drone ingénieur, robot de ligne, moto-glisseur, char léger"),
@@ -782,6 +788,10 @@ pub const TECHS: [TechDef; 119] = [
     // ----- Transhumants, suite : bipèdes d'assaut (voir troupeau.rs) -----
     t!("t_drover", "Marcheurs de ferraille", 3, 20, 10, [92, 60], "Bouvier : bipède d'assaut à canons jumelés", race: RACE_TRANSH),
     t!("t_herder", "Les Gardians", 4, 28, 12, [117, 62], "Gardian : grand bipède d'assaut, qui porte une arme d'épaule en plus de ses trois améliorations", race: RACE_TRANSH),
+    // ----- Souche, suite : géants de fin de partie -----
+    t!("s_pounders", "Pilonneurs", 5, 35, 15, [T_S_GREAT_SPITTERS, T_S_BILE_GLANDS], "Pilonneur : colosse de siège qui abat les bâtiments de très loin", race: RACE_SOUCHE),
+    t!("s_hives", "Ruches errantes", 6, 45, 15, [T_S_MATRONS], "Ruche errante : forme supérieure de la matrone, qui pond des rongeurs en marchant", race: RACE_SOUCHE),
+    t!("s_worms", "Vers-gouffres", 6, 45, 15, [T_S_BURROWERS, T_S_CRUSHERS], "Ver-gouffre : forme supérieure du fouisseur, un ver géant qui s'enterre et surgit en broyant toute une zone", race: RACE_SOUCHE),
 ];
 /// Recherches qui débloquent des améliorations des Transhumants (indices dans TECHS).
 pub const T_T_ARMORY: u8 = 80;
@@ -857,6 +867,9 @@ pub const T_S_QUICK_MOLT: u8 = 113;
 pub const T_S_DEEP_BROOD: u8 = 114;
 pub const T_S_COLOSSI: u8 = 115;
 pub const T_S_MULTITUDE: u8 = 116;
+pub const T_S_POUNDERS: u8 = 119;
+pub const T_S_HIVES: u8 = 120;
+pub const T_S_WORMS: u8 = 121;
 /// Mutations de la Souche (choix exclusifs, deux à deux) : chacune est un stade d'évolution.
 pub const MUTATIONS: [u8; 18] = [
     T_S_SCALES, T_S_QUICK_SAP, T_S_ACID, T_S_FERTILITY, T_S_DEEP_ROOTS, T_S_BIG_LEAVES, T_S_STICKY, T_S_STRANGLE, T_S_ACID_BLOOD, T_S_SPINES,
@@ -878,6 +891,10 @@ pub const U_STRANGLER: u16 = 110;
 pub const U_CRUSHER: u16 = 111;
 pub const U_RAY: u16 = 112;
 pub const U_MATRON: u16 = 113;
+/// Géants de fin de partie de la Souche.
+pub const U_POUNDER: u16 = 116;
+pub const U_HIVE: u16 = 117;
+pub const U_WORM: u16 = 118;
 
 // ---------- Bâtiments ----------
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1421,7 +1438,7 @@ pub const JAM_RADIUS: i32 = 12;
 /// intercepteurs embarqués au plus par porte-avions
 pub const CARRIER_WING: u16 = 6;
 
-pub const UNITS: [UnitDef; 116] = [
+pub const UNITS: [UnitDef; 119] = [
     UnitDef { key: "commander", name: "Robot de commandement", hp: 12000, speed: 22, radius: 180, weapons: &[0], vision: 26, factory: FactoryKind::None, build_power: 20, drones: 4, supply: 30, hold: 100, tier: 0, commander: true, ..UD },
     UnitDef { key: "eng1", name: "Drone ingénieur", layer: Layer::Hover, hp: 300, speed: 40, radius: 100, cost: &[(IRON_PLATE, 6), (GEAR, 2), (CIRCUIT, 2)], build: 6, tech: 2, build_power: 10, drones: 2, supply: 25, hold: 40, altitude: 160, ..UD },
     UnitDef { key: "eng3", name: "Drone ingénieur avancé", layer: Layer::Hover, hp: 700, speed: 45, radius: 110, cost: &[(STEEL, 5), (CIRCUIT, 4), (ENGINE, 2)], build: 10, tech: 10, build_power: 25, drones: 3, supply: 35, hold: 80, tier: 3, altitude: 170, ..UD },
@@ -1567,6 +1584,11 @@ pub const UNITS: [UnitDef; 116] = [
     // emplacement d'amélioration, ses épaules (ameliorations::HERDER_SLOTS) -----
     UnitDef { key: "drover", name: "Bouvier", layer: Layer::Hover, hp: 7000, speed: 30, radius: 300, weapons: &[W_DROVER], vision: 28, cost: &[(STEEL, 60), (GEAR, 32), (CIRCUIT, 20), (ENGINE, 12)], build: 54, tech: T_T_DROVER, tier: 3, race: RACE_TRANSH, ..UD },
     UnitDef { key: "herder", name: "Gardian", layer: Layer::Hover, hp: 20000, speed: 24, radius: 420, weapons: &[W_HERDER], vision: 32, cost: &[(STEEL, 160), (GEAR, 80), (ENGINE, 40), (PROCESSOR, 24)], build: 120, tech: T_T_HERDER, tier: 4, race: RACE_TRANSH, ..UD },
+    // ----- Souche : géants de fin de partie. Le pilonneur sort de la graine-mère par portées ; la ruche errante et le
+    // ver-gouffre ne naissent que de la métamorphose (de la matrone, du fouisseur ; voir metamorphose::LADDER) -----
+    UnitDef { key: "pounder", name: "Pilonneur", hp: 2600, speed: 16, radius: 320, weapons: &[W_POUNDER], vision: 26, cost: &[(SEVE, 280), (SELS, 130)], build: 32, tech: T_S_POUNDERS, tier: 5, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
+    UnitDef { key: "hive", name: "Ruche errante", hp: 16000, speed: 18, radius: 600, weapons: &[W_MATRON], vision: 30, cost: &[(SEVE, 1300), (SELS, 560)], build: 110, tech: T_S_HIVES, factory: FactoryKind::None, tier: 6, bio: true, race: RACE_SOUCHE, ..UD },
+    UnitDef { key: "chasm_worm", name: "Ver-gouffre", hp: 22000, speed: 30, radius: 560, weapons: &[W_WORM], vision: 24, cost: &[(SEVE, 1250), (SELS, 540)], build: 110, tech: T_S_WORMS, factory: FactoryKind::None, tier: 6, bio: true, race: RACE_SOUCHE, ..UD },
 ];
 
 /// Vitesse d'une unité en sous-unités par tick.

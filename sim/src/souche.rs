@@ -375,6 +375,17 @@ pub fn take_all(w: &mut World, owner: u8, net: u16, dues: &[(u8, i32)]) -> bool 
     true
 }
 
+/// Prend plusieurs objets d'un coup dans le premier réseau du joueur (par indice croissant) qui les a tous, comptés
+/// dans sa consommation ; faux si aucun ne le peut.
+pub fn take_any(w: &mut World, owner: u8, dues: &[(u8, i32)]) -> bool {
+    for net in 1..w.nets.len() {
+        if w.nets[net].owner == owner && take_all(w, owner, net as u16, dues) {
+            return true;
+        }
+    }
+    false
+}
+
 /// Graine-mère en croissance du joueur sous le point (x, y) (sous-unités), comme cible de sacrifice.
 pub fn heart_under(w: &World, owner: u8, x: i32, y: i32) -> Option<u32> {
     let (tx, ty) = (x / TILE, y / TILE);

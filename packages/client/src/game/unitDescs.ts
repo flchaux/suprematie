@@ -88,13 +88,17 @@ export const UNIT_DESCS: Record<string, string> = {
   crusher: "Char vivant lourd au corps-à-corps. Guérit de chaque proie.",
   ray: "Grand volant : bombes de spores à large zone sur le sol.",
   matron: "Guérit les organismes jusqu'à 9 cases ; crache contre le sol et l'air.",
+  // géants de fin de partie
+  pounder: "Colosse de siège : pilonne les bâtiments de très loin, hors de portée des tourelles ; ne tire pas de près.",
+  hive: "Pond un rongeur toutes les 4 s où qu'elle soit, payé par vos réseaux, douze au plus ; soigne comme la matrone.",
+  chasm_worm: "Ver géant : s'enterre à l'arrêt, invisible, puis surgit en broyant toute une zone. Guérit de chaque proie.",
   // œufs pondus par les graines-mères (voir sim/src/ponte.rs)
   egg_s: "Puise son prix dans le réseau, puis éclot. Détruit, ce qu'il a puisé est perdu.",
   egg_m: "Puise son prix dans le réseau, puis éclot. Détruit, ce qu'il a puisé est perdu.",
   egg_l: "Œuf cuirassé. Puise son prix dans le réseau, puis éclot. Détruit, ce qu'il a puisé est perdu.",
   // chrysalides : cocons de la métamorphose (voir sim/src/metamorphose.rs)
   chrysalis: "Cocon où un organisme mûrit en sa forme supérieure, en gardant sa vétérance. Dort hors du terreau ; détruit, tout est perdu.",
-  chrysalis_l: "Cocon géant d'où sortira un Béhémoth, en gardant sa vétérance. Dort hors du terreau ; détruit, tout est perdu.",
+  chrysalis_l: "Cocon géant où mûrit un Béhémoth, une ruche errante ou un ver-gouffre, en gardant sa vétérance. Dort hors du terreau ; détruit, tout est perdu.",
   // ----- Transhumants -----
   ark: "Commandement amphibie des Transhumants : combat, répare, s'améliore, refait un atelier perdu. Sa mort vous élimine.",
   turret_gun: "Tourelle de l'Arche, contre le sol. Détruite, elle se reconstruit à bord.",

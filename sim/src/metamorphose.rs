@@ -23,10 +23,11 @@ use crate::world::*;
 
 /// Échelle d'évolution : (organisme, forme supérieure). Pas de forme supérieure pour la Reine, le semeur, les
 /// œufs, les organismes volants (planeur à membranes, frelon, raie : une chrysalide se tient au sol), la murène (elle
-/// ne quitte pas l'eau, donc jamais le terreau), la matrone ni le Béhémoth.
-pub const LADDER: [(u16, u16); 12] = [
+/// ne quitte pas l'eau, donc jamais le terreau), le Béhémoth, la ruche errante ni le ver-gouffre.
+pub const LADDER: [(u16, u16); 13] = [
     (U_GNAWER, U_SHELL),
-    (U_BURROWER, U_SHELL),
+    // le fouisseur devient le ver-gouffre, géant qui s'enterre comme lui (la carapace jusqu'au 2 décembre 2026)
+    (U_BURROWER, U_WORM),
     (U_SPITTER, U_MEMBRANE),
     (U_BURSTER, U_MEMBRANE),
     (U_VINE, U_NURSE),
@@ -38,6 +39,8 @@ pub const LADDER: [(u16, u16); 12] = [
     (U_GREAT_SPITTER, U_RAY),
     (U_STRANGLER, U_MATRON),
     (U_CRUSHER, U_BEHEMOTH),
+    // géants de fin de partie : la matrone, qui soigne, devient une ruche qui pond en marchant
+    (U_MATRON, U_HIVE),
 ];
 
 /// Durée de la métamorphose : 45 s, plus 30 s par palier de la forme supérieure (ticks).

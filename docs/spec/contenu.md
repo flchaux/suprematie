@@ -71,7 +71,7 @@ Comme dans Supreme Commander, un rôle a une version par palier : la variante d'
 
 En gras : les sept variantes ajoutées pour compléter les échelles. Recherches : le char lourd vient avec Assaut lourd (ex-Robots de choc), la flak mobile avec Défense antiaérienne lourde (palier 4, après Assaut), l'avion espion et la canonnière lourde avec Aviation stratégique (ex-Bombardier stratégique), le bombardier torpilleur avec Aviation lourde, le croiseur antiaérien avec Escorte navale (ex-Destroyer), le sous-marin chasseur avec Marine lourde. Le train blindé vient avec Trains blindés (palier 3, après Électronique et Artillerie mobile) ; ses voitures ne sortent d'aucune usine : une gare les achète (voir « Trains blindés » dans [logistique.md](logistique.md)).
 
-La Souche a ses variantes des paliers supérieurs (grand cracheur, étrangleur, broyeur, raie, matrone) : voir « Profondeur » dans [races.md](races.md).
+La Souche a ses variantes des paliers supérieurs (grand cracheur, étrangleur, broyeur, raie, matrone) : voir « Profondeur » dans [races.md](races.md) ; et ses géants de fin de partie (pilonneur au palier 5, ruche errante et ver-gouffre au palier 6, avec le Béhémoth) : voir « Géants de la Souche ».
 
 ### Niveaux d'usine
 

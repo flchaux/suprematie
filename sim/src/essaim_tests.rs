@@ -648,10 +648,13 @@ fn essaim_demo_shows_every_new_organ_and_organism() {
     for k in [B_BRAMBLE, B_RHIZOME, B_BURROW, B_MAW, B_SPORANGIUM, B_SPAWNERY, B_COCOON, B_GANGLION, B_BILE_GLAND, B_MEMBRANE_DOME] {
         assert!(w.buildings.iter().any(|b| b.alive && b.owner == 0 && b.kind == k), "{}", bdef(k).key);
     }
-    for k in (U_BURSTER..=U_BEHEMOTH).chain(U_GREAT_SPITTER..=U_MATRON) {
+    for k in (U_BURSTER..=U_BEHEMOTH).chain(U_GREAT_SPITTER..=U_MATRON).chain(U_POUNDER..=U_WORM) {
         assert!((0..w.units.alive.len()).any(|s| w.units.alive[s] && w.units.kind[s] == k), "{}", udef(k).key);
     }
+    let hive = (0..w.units.alive.len()).find(|&s| w.units.alive[s] && w.units.kind[s] == U_HIVE).map(|s| w.unit_id(s));
     steps(&mut w, 600);
+    let young = (0..w.units.alive.len()).filter(|&s| w.units.alive[s] && w.units.kind[s] == U_GNAWER && Some(w.units.cold[s].parent) == hive).count();
+    assert!(young >= 5, "la ruche errante pond ses rongeurs : {young}");
     let q = w.unit(w.players[0].commander).expect("Reine");
     assert!(essaim::rooted(&w, q), "Reine enracinée");
     let burrows: Vec<usize> = (0..w.buildings.len()).filter(|&b| w.buildings[b].alive && w.buildings[b].kind == B_BURROW).collect();

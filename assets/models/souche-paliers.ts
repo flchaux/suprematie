@@ -15,6 +15,7 @@
 // Bâtiments (unités de case, centrés, sol à y = 0, avant vers +z) : ganglion, glande à fiel (tourelle), dôme de
 // membrane (le jeu dessine lui-même la bulle de son bouclier).
 import type { ColorName, Model, Part, Vec3 } from "./types.ts";
+import { SOUCHE_GIANT_MODELS } from "./souche-geants.ts";
 import { D, Rx, add, along, app, bille, blob, corne, effile, eul, feuille, frame, grappe, lame, meridien, plaque, pol, r3, racine, sixPattes, tentacule, tertre, unit, V, vivants, yeux } from "./souche.ts";
 
 type Prof = [number, number][];
@@ -375,13 +376,17 @@ const membraneDome: Model = {
   ],
 };
 
-export const SOUCHE_TIER_UNIT_MODELS: Record<string, Model> = vivants({
-  great_spitter: greatSpitter,
-  strangler,
-  crusher,
-  ray,
-  matron,
-});
+export const SOUCHE_TIER_UNIT_MODELS: Record<string, Model> = {
+  ...vivants({
+    great_spitter: greatSpitter,
+    strangler,
+    crusher,
+    ray,
+    matron,
+  }),
+  // géants de fin de partie (souche-geants.ts)
+  ...SOUCHE_GIANT_MODELS,
+};
 
 export const SOUCHE_TIER_BUILDING_MODELS: Record<string, Model> = vivants({
   ganglion,

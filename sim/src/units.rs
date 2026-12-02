@@ -582,7 +582,7 @@ pub fn update_units(w: &mut World) {
         let mut py = 0i64;
         let units = &w.units;
         w.grid.fine.query(x, y, r + 200, |o| {
-            if o == s || (units.kind[o] == U_BURROWER && units.cold[o].deployed) {
+            if o == s || (crate::essaim::burrows(units.kind[o]) && units.cold[o].deployed) {
                 return;
             }
             // l'Arche et ses remorques, et les chenillards qui s'y attellent : c'est elle qui les place (voir convoi.rs)
@@ -1595,7 +1595,8 @@ fn special(w: &mut World, s: usize) {
                 }
             }
         }
-        U_BURROWER => crate::essaim::burrow_step(w, s),
+        U_BURROWER | U_WORM => crate::essaim::burrow_step(w, s),
+        U_HIVE => crate::essaim::hive_lay(w, s),
         U_COMMANDO => {
             let c = &mut w.units.cold[s];
             c.reveal = c.reveal.saturating_sub(1);
