@@ -217,7 +217,7 @@ fn building_words(w: &World, b: usize, broods: &[(u32, u32)], out: &mut Vec<i32>
             BClass::Crafter if bb.recipe != RECIPE_NONE && !bb.working => {
                 let rec = &RECIPES[bb.recipe as usize];
                 let on = rec.output.1 as u16;
-                let lack = rec.inputs.iter().enumerate().find(|&(j, x)| bb.inv[j] < x.1 as u16);
+                let lack = rec.inputs.iter().enumerate().find(|&(j, &x)| bb.inv[j] < input_need(bb.kind, x));
                 if bb.out + on > (on * 3).max(4) {
                     flags |= 64;
                 } else if let Some((_, x)) = lack {

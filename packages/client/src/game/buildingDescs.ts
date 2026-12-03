@@ -78,10 +78,10 @@ export const BUILDING_DESCS: Record<string, string> = {
   membrane_dome: "Bouclier vivant qui arrête les tirs ; il ne tient que dans un réseau.",
   terraformer: "Change en prairie, case par case, le désert et les terres volcaniques autour de lui (16 cases), pour toujours : 2 sève et 1 eau par case.",
   // ----- Transhumants -----
-  t_drill: "Trois fois plus vite qu'un extracteur sur un gisement neuf, qu'elle épuise en dix minutes. Livre les modules de son réseau.",
-  t_furnace: "Recettes de la fonderie ; échange avec les modules de son réseau. Garde sa recette au repli.",
+  t_drill: "Six fois plus vite qu'un extracteur sur un gisement neuf, qu'elle épuise en cinq minutes. Livre les modules de son réseau.",
+  t_furnace: "Recettes de la fonderie, deux fois plus gourmandes en minerai ; échange avec les modules de son réseau. Garde sa recette au repli.",
   t_assembler: "Recettes de l'assembleur ; échange avec les modules de son réseau. Garde sa recette au repli.",
-  t_refinery: "Raffine l'hydrocarbure en carburant, et le cristal une fois la recherche faite.",
+  t_refinery: "Raffine l'hydrocarbure en carburant, et le cristal une fois la recherche faite ; deux fois plus gourmande en ressources brutes.",
   t_generator: "Alimente les modules proches. Brûle hydrocarbure ou carburant, gardé au repli.",
   t_hold: "Dépôt des Transhumants : sert les ateliers, puis les modules de son réseau. Garde son stock et ses navettes au repli.",
   t_lab: "Change les relevés en recherche ; sans relevés, en tire lentement des environs.",

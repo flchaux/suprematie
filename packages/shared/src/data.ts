@@ -23,6 +23,8 @@ export interface BuildingDef {
   collect?: boolean;
   /** race qui le pose */
   race: number;
+  /** fabricant : multiplicateur des ressources brutes de ses recettes (fonderie et raffinerie nomades : 2 ; voir `recipeIn`) */
+  rawMult?: number;
 }
 export interface UnitDef {
   key: string; name: string; layer: number; hp: number; speed: number; radius: number; weapons: number[]; vision: number; radar: number;
@@ -174,6 +176,15 @@ export const LAST_RAW = 5;
 export function smeltRecipe(data: GameData, raw: number): number {
   if (raw <= 0 || raw > LAST_RAW) return -1;
   return data.recipes.findIndex((r) => r.crafter === 0 && r.inputs.length === 1 && r.inputs[0][0] === raw);
+}
+/**
+ * Recette telle que la fait un bâtiment de type `kind` : chaque ressource brute multipliée par son `rawMult` (fonderie et
+ * raffinerie nomades des Transhumants : une plaque de fer coûte deux minerais). Même règle que `input_need` (sim/src/data.rs).
+ */
+export function recipeIn<R extends { inputs: [number, number][] }>(data: GameData, kind: number, r: R): R {
+  const m = data.buildings[kind]?.rawMult ?? 1;
+  if (m === 1) return r;
+  return { ...r, inputs: r.inputs.map(([it, n]): [number, number] => [it, it >= 1 && it <= LAST_RAW ? n * m : n]) };
 }
 /** Durée d'un cycle de récolte du commandant (ticks) : 2 fois la recette de fonderie (sim : units::HARVEST_SLOWDOWN). */
 export const HARVEST_SLOWDOWN = 2;

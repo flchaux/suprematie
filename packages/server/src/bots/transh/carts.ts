@@ -1,4 +1,5 @@
-// Chariots de convoi. Chaque avant-poste (foreuse et soute collées, voir camp.ts) attelle deux chariots à sa soute ;
+// Chariots de convoi. Chaque avant-poste (foreuse et soute collées, voir camp.ts) attelle quatre chariots à sa soute
+// (sa foreuse rend six fois un extracteur, et la fonderie nomade prend deux minerais par plaque) ;
 // en navette vers la soute du campement, ils y portent ce que la leur a de plus (le minerai de la foreuse), vingt
 // objets par voyage. Le chariot offert au départ reste attelé à l'Arche (il ne travaille pas : ce qu'il rapporterait
 // finirait dans la soute de l'Arche).
@@ -10,7 +11,7 @@ import { CORE, outposts } from "./camp.ts";
 
 /** code de l'ordre de navette (`Order::Haul`) dans la vue */
 const ORDER_HAUL = 22;
-const CARTS_PER_OUTPOST = 2;
+const CARTS_PER_OUTPOST = 4;
 
 export function cartsThink(ai: TranshAI, out: Cmd[]): void {
   const camp = ai.camp;

@@ -233,8 +233,8 @@ fn a_cart_brings_ore_to_a_far_furnace_and_its_plates_back() {
     assert_eq!(w.buildings[f].recipe, rec("iron_plate"));
     assert!(w.players[0].produced[IRON_PLATE as usize] >= 5, "plaques : {}", w.players[0].produced[IRON_PLATE as usize]);
     assert!(has(&w, h, IRON_PLATE) >= 5, "rapportées à la soute : {}", has(&w, h, IRON_PLATE));
-    // pas plus que le tampon d'entrée de la fonderie (deux fabrications et une)
-    assert!((1..=3).contains(&most), "minerai à bord : {most}");
+    // pas plus que le tampon d'entrée de la fonderie (deux fabrications et une : deux minerais par plaque, 5)
+    assert!((1..=5).contains(&most), "minerai à bord : {most}");
 }
 
 /// Le chariot n'emporte que ce que la soute a : rien pour une fonderie de cuivre tant qu'elle n'a que du fer ; du
@@ -424,6 +424,28 @@ fn an_automatic_furnace_glued_to_a_hold_smelts_its_ore() {
     assert_eq!(has(&w, h, IRON_ORE), 0);
     assert!(w.players[0].produced[COPPER_PLATE as usize] > 0, "puis le cuivre");
     assert_eq!(w.players[0].produced[STEEL as usize], 0, "elle ne fond que du minerai");
+}
+
+/// Économie gourmande : la fonderie nomade prend deux minerais par plaque (la fonderie des Industriels, un), la
+/// raffinerie nomade quatre hydrocarbures par carburant ; la soute lui en donne deux par passage.
+#[test]
+fn nomad_crafters_eat_twice_the_raw_resources() {
+    let (mut w, x, y) = base();
+    let h = put(&mut w, B_T_HOLD, x, y + 20, RECIPE_NONE);
+    put(&mut w, B_T_FURNACE, x + 2, y + 20, rec("iron_plate"));
+    put(&mut w, B_T_REFINERY, x - 2, y + 20, rec("fuel"));
+    stock(&mut w, h, IRON_ORE, 40);
+    stock(&mut w, h, HYDROCARBON, 40);
+    steps(&mut w, 2400);
+    assert_eq!(has(&w, h, IRON_ORE), 0, "la fonderie a tout pris");
+    assert_eq!(w.players[0].consumed[IRON_ORE as usize], 2 * w.players[0].produced[IRON_PLATE as usize]);
+    assert!((18..=20).contains(&w.players[0].produced[IRON_PLATE as usize]), "40 minerais : 20 plaques au plus, pas 40");
+    assert_eq!(w.players[0].consumed[HYDROCARBON as usize], 4 * w.players[0].produced[FUEL as usize]);
+    assert!(w.players[0].produced[FUEL as usize] >= 9, "40 hydrocarbures : 10 carburants");
+    // la fonderie des Industriels, elle, n'en prend qu'un
+    assert_eq!(input_need(B_FURNACE, RECIPES[rec("iron_plate") as usize].inputs[0]), 1);
+    assert_eq!(input_need(B_T_FURNACE, RECIPES[rec("iron_plate") as usize].inputs[0]), 2);
+    assert_eq!(input_need(B_T_FURNACE, RECIPES[rec("steel") as usize].inputs[0]), 5, "les plaques ne comptent pas double");
 }
 
 /// Une fonderie automatique servie par une foreuse collée garde son minerai, même à côté d'une soute qui en a un autre.

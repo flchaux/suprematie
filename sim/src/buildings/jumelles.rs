@@ -312,7 +312,7 @@ fn share_inputs(w: &mut World, b: usize, twins: &[usize]) {
     let slots: Vec<(usize, u8, u16)> = {
         let bb = &w.buildings[b];
         match bb.def().class {
-            BClass::Crafter => RECIPES[bb.recipe as usize].inputs.iter().enumerate().map(|(j, x)| (j, x.0, x.1 as u16)).collect(),
+            BClass::Crafter => RECIPES[bb.recipe as usize].inputs.iter().enumerate().map(|(j, &x)| (j, x.0, input_need(bb.kind, x))).collect(),
             BClass::Lab => {
                 let t = w.players[bb.owner as usize].research;
                 let tier = if t == 0 { 0 } else { TECHS[t as usize].tier as usize };
