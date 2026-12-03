@@ -34,11 +34,10 @@ export function feedsToward(n: BeltNeighbours, x: number, y: number, d: number):
  * (masque). Un côté le rejoint quand un tapis ou une sortie de répartiteur y pointe vers lui.
  */
 export function sideFeeds(x: number, y: number, dir: number, n: BeltNeighbours): number {
-  let m = 0;
-  for (const [k, sd] of [[1, (dir + 1) & 3], [2, (dir + 3) & 3]]) {
-    if (feedsToward(n, x + DX[sd], y + DY[sd], (sd + 2) & 3)) m |= k;
-  }
-  return m;
+  // sans tableau ni fermeture : appelé pour chaque tapis droit à chaque image (rendu)
+  const a = (dir + 1) & 3;
+  const b = (dir + 3) & 3;
+  return (feedsToward(n, x + DX[a], y + DY[a], b) ? 1 : 0) | (feedsToward(n, x + DX[b], y + DY[b], a) ? 2 : 0);
 }
 
 /**
@@ -116,6 +115,11 @@ export function joinSegment(frozen: LineCell[], seg: LineCell[]): LineCell[] {
  *   (premier niveau libre au-dessus), puis redescendent.
  * - Un ascenseur relie deux cases alignées : à un changement de niveau dans un angle, la case basse du
  *   tronçon en cours monte ; si c'est une case figée, c'est la case du tronçon qui garde son niveau.
+ * - L'ascenseur est sur la case qui quitte son niveau (`ramp_to`) : en descente, il pose son quai au
+ *   niveau d'arrivée sur cette case-là. Si ce niveau y est pris (tapis enjambé, obstacle), la case
+ *   suivante reste en haut et c'est elle qui descend : un tapis enjambé sur une seule case a sa montée
+ *   avant lui, le pont au-dessus de lui et sa descente après lui. Jamais la dernière case : elle livre à
+ *   son niveau ce qui suit la file.
  * `at[f][i]` : case i posable au niveau f ; `crossing[i]` : case i en travers d'un de nos tapis au sol
  * (on passe au-dessus plutôt que de le tourner).
  */
@@ -137,6 +141,9 @@ export function lineFloors(cells: LineCell[], nf: number, frozenFloors: number[]
         if (avail(floors[hi], lo)) floors[lo] = floors[hi];
       } else if (hi >= nf && avail(floors[lo], hi)) floors[hi] = floors[lo];
     }
+    for (let i = Math.max(0, nf - 1); i < cells.length - 2; i++) {
+      if (floors[i] > floors[i + 1] && cells[i + 1].dir === cells[i].dir && !avail(floors[i + 1], i) && avail(floors[i], i + 1)) floors[i + 1] = floors[i];
+    }
   }
   return { floors, ok: cells.map((_, i) => avail(floors[i], i)) };
 }
@@ -156,4 +163,52 @@ export function lineLayout(cells: LineCell[], nf: number, frozenFloors: number[]
   const short = lineFloors(cells.slice(0, n), Math.min(nf, n), frozenFloors, base, at.map((a) => a.slice(0, n)), crossing.slice(0, n));
   if (short.floors.some((f, i) => i >= nf && f > base)) return { ...lineFloors(cells, nf, frozenFloors, base, at, crossing), cut: false };
   return { ...short, cut: true };
+}
+
+/**
+ * Relevé des tapis d'une image, case par case, pour les raccords et les piliers calculés par niveau
+ * (rendu). Valeur d'une case : bits 0-2, niveaux occupés (tapis, ascenseur sur ses deux niveaux,
+ * bâtiment d'une case au sol) ; bits 4f + 4 à 4f + 6, 1 + direction du tapis terminé du niveau f qui
+ * peut nourrir un voisin par le côté. Un ascenseur ne nourrit aucun voisin : il mène tout droit à
+ * l'autre niveau (`next_belt` le préfère au tapis qui croise), donc un tapis qu'il enjambe ne se raccorde
+ * pas à lui.
+ */
+export function markBeltLevel(v: number, floor: number, ramp: number, dir: number, complete: boolean): number {
+  v |= 1 << floor;
+  if (ramp >= 0) return v | (1 << ramp);
+  return complete ? v | ((1 + (dir & 3)) << (4 * floor + 4)) : v;
+}
+
+/** Bâtiment d'une case au sol (répartiteur, bras, mur…) dans le relevé de `markBeltLevel`. */
+export function markGroundTile(v: number): number {
+  return v | 1;
+}
+
+/** Direction du tapis du niveau `floor` qui peut nourrir un voisin dans la case relevée `v`, sinon undefined. */
+export function levelFeedDir(v: number | undefined, floor: number): number | undefined {
+  if (v === undefined) return undefined;
+  const d = (v >> (4 * floor + 4)) & 7;
+  return d ? d - 1 : undefined;
+}
+
+/** Quelque chose occupe-t-il, dans la case relevée `v`, un niveau sous `floor` (piliers d'un tapis surélevé) ? */
+export function occupiedBelow(v: number | undefined, floor: number): boolean {
+  return v !== undefined && (v & ((1 << floor) - 1)) !== 0;
+}
+
+/**
+ * Voisins d'un niveau, d'après le relevé de `markBeltLevel` (`levels` : case x | z << 16 -> valeur) et
+ * les sorties des répartiteurs (`splitters`, au sol seulement) : seuls les tapis du même niveau qui ne
+ * sont pas des ascenseurs raccordent. Objet réutilisé d'un tapis à l'autre (rendu, sans allocation).
+ */
+export class LevelNeighbours implements BeltNeighbours {
+  levels: Map<number, number> = new Map();
+  splitters: Map<number, number> = new Map();
+  floor = 0;
+  belt(x: number, y: number): number | undefined {
+    return x >= 0 && y >= 0 ? levelFeedDir(this.levels.get((x | (y << 16)) >>> 0), this.floor) : undefined;
+  }
+  splitter(x: number, y: number): number {
+    return this.floor === 0 && x >= 0 && y >= 0 ? (this.splitters.get((x | (y << 16)) >>> 0) ?? 0) : 0;
+  }
 }

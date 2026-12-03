@@ -997,7 +997,8 @@ pub fn taming_demo() -> World {
 /// Démo des ascenseurs de tapis (?demo=ascenseurs) : deux extracteurs du joueur 0 alimentent quatre files
 /// qui changent de niveau. Tapis roulant : sol, étage 1, étage 2, puis retour au sol. Tapis rapide : une
 /// montée suivie aussitôt d'une descente, puis un ascenseur pris par le côté (virage). Tapis express :
-/// les deux étages à la suite. Tapis roulant vers le sud : montée et descente dans l'autre axe.
+/// les deux étages à la suite. Tapis roulant vers le sud : montée et descente dans l'autre axe. Puis trois
+/// extracteurs de plus : un tapis au sol enjambé par deux files (pont d'une case, longue file à l'étage).
 pub fn lifts_demo() -> World {
     let mut w = World::new(&[7, 512, 0, 2, 0, 0, 100, 100, 0, 0, 100, 100]);
     w.infinite_grid = true;
@@ -1012,7 +1013,7 @@ pub fn lifts_demo() -> World {
             complete_building(w, b);
         }
     };
-    let mine = |w: &mut World, x: i32, y: i32, ore: u8| {
+    let mine = |w: &mut World, x: i32, y: i32, ore: u8, dir: u8| {
         for dy in 0..2 {
             for dx in 0..2 {
                 let i = w.map.idx(x + dx, y + dy);
@@ -1020,7 +1021,7 @@ pub fn lifts_demo() -> World {
             }
         }
         w.map.spots.push(crate::map::Spot { kind: ore, x, y, purity: 0 });
-        put(w, B_EXTRACTOR, x, y, 0, 0);
+        put(w, B_EXTRACTOR, x, y, dir, 0);
     };
     // file vers l'est : (première case, dernière case, niveau)
     let east = |w: &mut World, kind: u16, y: i32, runs: &[(i32, i32, u8)]| {
@@ -1030,7 +1031,7 @@ pub fn lifts_demo() -> World {
             }
         }
     };
-    mine(&mut w, x0, y0, IRON_ORE);
+    mine(&mut w, x0, y0, IRON_ORE, 0);
     // tapis roulant : sol, étage 1, étage 2, étage 1, sol, dépôt
     east(&mut w, B_BELT1, y0, &[(2, 5, 0), (6, 9, 1), (10, 13, 2), (14, 16, 1), (17, 19, 0)]);
     put(&mut w, B_DEPOT, x0 + 20, y0, 0, 0);
@@ -1041,7 +1042,7 @@ pub fn lifts_demo() -> World {
     }
     east(&mut w, B_BELT2, y0 + 5, &[(8, 8, 0), (9, 13, 1), (14, 16, 0)]);
     put(&mut w, B_DEPOT, x0 + 17, y0 + 5, 0, 0);
-    mine(&mut w, x0, y0 + 10, COPPER_ORE);
+    mine(&mut w, x0, y0 + 10, COPPER_ORE, 0);
     // tapis express : les deux étages à la suite, puis retour au sol
     east(&mut w, B_BELT3, y0 + 10, &[(2, 4, 0), (5, 6, 1), (7, 9, 2), (10, 10, 1), (11, 13, 0)]);
     put(&mut w, B_DEPOT, x0 + 14, y0 + 10, 0, 0);
@@ -1051,6 +1052,19 @@ pub fn lifts_demo() -> World {
         put(&mut w, B_BELT1, x0 + 5, y0 + y, 1, floor);
     }
     put(&mut w, B_DEPOT, x0 + 5, y0 + 19, 0, 0);
+    // croisements : un tapis au sol vers l'est (y0 + 18), enjambé par deux files vers le sud. En x0 + 22,
+    // sur une seule case (tracé à la souris : montée avant, pont au-dessus, descente après) ; en x0 + 26,
+    // par une longue file à l'étage 1 dont le portique enjambe le tapis
+    mine(&mut w, x0 + 18, y0 + 17, IRON_ORE, 0);
+    east(&mut w, B_BELT1, y0 + 18, &[(20, 29, 0)]);
+    mine(&mut w, x0 + 22, y0 + 11, COPPER_ORE, 1);
+    for (y, floor) in [(13, 0u8), (14, 0), (15, 0), (16, 0), (17, 0), (18, 1), (19, 1), (20, 0), (21, 0), (22, 0), (23, 0)] {
+        put(&mut w, B_BELT2, x0 + 22, y0 + y, 1, floor);
+    }
+    mine(&mut w, x0 + 26, y0 + 10, COPPER_ORE, 1);
+    for y in 12..=24 {
+        put(&mut w, B_BELT1, x0 + 26, y0 + y, 1, u8::from((14..=20).contains(&y)));
+    }
     w
 }
 
