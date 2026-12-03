@@ -35,7 +35,8 @@ pub struct Player {
     /// Souche, relevés des Transhumants). Dans les sauvegardes de version < 4, c'était la réserve commune :
     /// le reste y est converti en dépôt au chargement (save::convert_reserve).
     pub purse: [i32; NUM_ITEMS],
-    pub researched: u64,
+    /// recherches acquises (un bit par indice de TECHS ; voir `Techs`)
+    pub researched: Techs,
     pub research: u8,
     /** recherches en attente, lancées dans l'ordre quand la recherche en cours se termine */
     pub research_queue: Vec<u8>,
@@ -56,8 +57,6 @@ pub struct Player {
     pub eppz: u32,
     /// race (voir data::RACES)
     pub race: u8,
-    /// recherches acquises d'indice 64 à 127 (les 64 premières sont dans `researched`)
-    pub researched2: u64,
     /// Souche : dégâts subis par ses organismes, par famille d'armes, et familles auxquelles l'espèce est
     /// devenue résistante (un bit par famille ; voir essaim.rs, « Caractères acquis »)
     pub scars: [u32; crate::essaim::FAMILIES],
@@ -67,14 +66,180 @@ pub struct Player {
     /// Souche : entretien en eau de ses organismes (besoin, apport, manque ; voir eau.rs)
     pub thirst: crate::eau::Thirst,
 }
-crate::ser_struct!(Player { team, alive, is_bot, res_mult, build_mult, purse, researched, research, research_queue, tech_progress, commander, produced, consumed, unit_count, power_prod, power_use, kills, losses, old_stock_cap; since 2: shards, eppz; since 3: race, researched2; since 7: scars, adapt; since 11: kits; since 17: thirst });
+/// Nombre de mots de 64 bits d'un ensemble de recherches : 256 recherches, autant que d'indices sur un octet
+/// (`Player::research`, files, ordres).
+pub const TECH_WORDS: usize = 4;
+/// Nombre de recherches possibles (taille de TECHS au plus).
+pub const MAX_TECHS: usize = TECH_WORDS * 64;
+
+/// Ensemble de recherches : un bit par indice de TECHS, mot `t / 64`, bit `t % 64`. Jusqu'au format 19, les
+/// sauvegardes n'en avaient que deux mots (`researched`, puis `researched2` depuis le format 3) : voir
+/// `Ser for Player`.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct Techs(pub [u64; TECH_WORDS]);
+
+impl Techs {
+    /// Aucune recherche.
+    pub const NONE: Techs = Techs([0; TECH_WORDS]);
+    /// Recherches de départ : la recherche 0 seule (toujours acquise).
+    pub const BASE: Techs = {
+        let mut a = [0; TECH_WORDS];
+        a[0] = 1;
+        Techs(a)
+    };
+
+    #[inline]
+    pub fn has(&self, t: u8) -> bool {
+        self.0[t as usize / 64] & (1u64 << (t % 64)) != 0
+    }
+    #[inline]
+    pub fn set(&mut self, t: u8) {
+        self.0[t as usize / 64] |= 1u64 << (t % 64);
+    }
+    #[inline]
+    pub fn clear(&mut self, t: u8) {
+        self.0[t as usize / 64] &= !(1u64 << (t % 64));
+    }
+}
+
+impl std::ops::Index<usize> for Techs {
+    type Output = u64;
+    #[inline]
+    fn index(&self, i: usize) -> &u64 {
+        &self.0[i]
+    }
+}
+impl std::ops::IndexMut<usize> for Techs {
+    #[inline]
+    fn index_mut(&mut self, i: usize) -> &mut u64 {
+        &mut self.0[i]
+    }
+}
+
+/// Sérialisation du joueur. Les recherches gardent leurs places d'avant le format 20 : le mot 0 à la place de
+/// l'ancien `researched`, le mot 1 à celle de `researched2` (depuis le format 3) ; les mots suivants sont ajoutés
+/// à la fin (« since 20 »), précédés de leur nombre : agrandir `TECH_WORDS` ne changera pas le format.
+impl Ser for Player {
+    fn ser(&self, w: &mut crate::ser::W) {
+        let v = w.version;
+        self.team.ser(w);
+        self.alive.ser(w);
+        self.is_bot.ser(w);
+        self.res_mult.ser(w);
+        self.build_mult.ser(w);
+        self.purse.ser(w);
+        self.researched[0].ser(w);
+        self.research.ser(w);
+        self.research_queue.ser(w);
+        self.tech_progress.ser(w);
+        self.commander.ser(w);
+        self.produced.ser(w);
+        self.consumed.ser(w);
+        self.unit_count.ser(w);
+        self.power_prod.ser(w);
+        self.power_use.ser(w);
+        self.kills.ser(w);
+        self.losses.ser(w);
+        self.old_stock_cap.ser(w);
+        if v >= 2 {
+            self.shards.ser(w);
+            self.eppz.ser(w);
+        }
+        if v >= 3 {
+            self.race.ser(w);
+            self.researched[1].ser(w);
+        }
+        if v >= 7 {
+            self.scars.ser(w);
+            self.adapt.ser(w);
+        }
+        if v >= 11 {
+            self.kits.ser(w);
+        }
+        if v >= 17 {
+            self.thirst.ser(w);
+        }
+        if v >= 20 {
+            self.researched.0[2..].to_vec().ser(w);
+        }
+    }
+    fn de(r: &mut crate::ser::R) -> Self {
+        let v = r.version;
+        let mut p = Player {
+            team: Ser::de(r),
+            alive: Ser::de(r),
+            is_bot: Ser::de(r),
+            res_mult: Ser::de(r),
+            build_mult: Ser::de(r),
+            purse: Ser::de(r),
+            researched: Techs::NONE,
+            research: 0,
+            research_queue: Vec::new(),
+            tech_progress: Vec::new(),
+            commander: 0,
+            produced: [0; NUM_ITEMS],
+            consumed: [0; NUM_ITEMS],
+            unit_count: 0,
+            power_prod: 0,
+            power_use: 0,
+            kills: 0,
+            losses: 0,
+            old_stock_cap: 0,
+            shards: 0,
+            eppz: 0,
+            race: 0,
+            scars: Default::default(),
+            adapt: 0,
+            kits: Vec::new(),
+            thirst: Default::default(),
+        };
+        p.researched[0] = Ser::de(r);
+        p.research = Ser::de(r);
+        p.research_queue = Ser::de(r);
+        p.tech_progress = Ser::de(r);
+        p.commander = Ser::de(r);
+        p.produced = Ser::de(r);
+        p.consumed = Ser::de(r);
+        p.unit_count = Ser::de(r);
+        p.power_prod = Ser::de(r);
+        p.power_use = Ser::de(r);
+        p.kills = Ser::de(r);
+        p.losses = Ser::de(r);
+        p.old_stock_cap = Ser::de(r);
+        if v >= 2 {
+            p.shards = Ser::de(r);
+            p.eppz = Ser::de(r);
+        }
+        if v >= 3 {
+            p.race = Ser::de(r);
+            p.researched[1] = Ser::de(r);
+        }
+        if v >= 7 {
+            p.scars = Ser::de(r);
+            p.adapt = Ser::de(r);
+        }
+        if v >= 11 {
+            p.kits = Ser::de(r);
+        }
+        if v >= 17 {
+            p.thirst = Ser::de(r);
+        }
+        if v >= 20 {
+            let more: Vec<u64> = Ser::de(r);
+            for (k, x) in more.into_iter().enumerate().take(TECH_WORDS - 2) {
+                p.researched[2 + k] = x;
+            }
+        }
+        p
+    }
+}
 
 impl Player {
     /// Lance la première recherche de la file dont les prérequis sont acquis (les entrées déjà
     /// acquises sont retirées) ; ne fait rien si une recherche est en cours.
     pub fn start_queued(&mut self) {
-        let (lo, hi) = (self.researched, self.researched2);
-        let has = |t: u8| t == 0 || if t < 64 { lo & (1u64 << t) != 0 } else { hi & (1u64 << (t - 64)) != 0 };
+        let done = self.researched;
+        let has = |t: u8| t == 0 || done.has(t);
         let mut q = std::mem::take(&mut self.research_queue);
         q.retain(|&t| !has(t));
         if self.research == 0 {
@@ -87,16 +252,12 @@ impl Player {
 
     #[inline]
     pub fn has_tech(&self, t: u8) -> bool {
-        t == 0 || if t < 64 { self.researched & (1u64 << t) != 0 } else { t < 128 && self.researched2 & (1u64 << (t - 64)) != 0 }
+        t == 0 || self.researched.has(t)
     }
 
     /// Marque la recherche `t` comme acquise (et la recherche des Industriels qu'elle donne aussi).
     pub fn set_tech(&mut self, t: u8) {
-        if t < 64 {
-            self.researched |= 1u64 << t;
-        } else if t < 128 {
-            self.researched2 |= 1u64 << (t - 64);
-        }
+        self.researched.set(t);
         let also = TECHS.get(t as usize).map_or(0, |d| d.also);
         if also != 0 && also != t {
             self.set_tech(also);
@@ -765,7 +926,7 @@ impl World {
                 res_mult: params.get(b + 2).copied().unwrap_or(100).clamp(50, 500),
                 build_mult: params.get(b + 3).copied().unwrap_or(100).clamp(50, 500),
                 purse: [0; NUM_ITEMS],
-                researched: 1,
+                researched: Techs::BASE,
                 research: 0,
                 research_queue: Vec::new(),
                 tech_progress: vec![0; TECHS.len()],
@@ -781,7 +942,6 @@ impl World {
                 shards: 0,
                 eppz: 0,
                 race: 0,
-                researched2: 0,
                 scars: [0; crate::essaim::FAMILIES],
                 adapt: 0,
                 kits: Vec::new(),
@@ -1242,9 +1402,12 @@ impl World {
             }
         }
         for p in &self.players {
-            h.add(p.researched);
-            if p.researched2 != 0 {
-                h.add(p.researched2);
+            // mots suivants : seulement s'ils ne sont pas vides (hash inchangé pour les parties d'avant)
+            h.add(p.researched[0]);
+            for &x in &p.researched.0[1..] {
+                if x != 0 {
+                    h.add(x);
+                }
             }
             // caractères acquis de la Souche (hash inchangé sans eux)
             if p.adapt != 0 {

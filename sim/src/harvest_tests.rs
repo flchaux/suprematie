@@ -131,7 +131,7 @@ fn harvest_needs_a_smeltable_deposit() {
         assert_eq!(first(&w, cmd), None, "ordre refusé en {x},{y}");
     }
     // la recherche électronique débloque la plaquette de silicium
-    w.players[0].researched |= 1u64 << T_ELECTRONICS;
+    w.players[0].researched.set(T_ELECTRONICS);
     let r = RECIPES.iter().position(|r| r.key == "wafer").unwrap();
     assert_eq!(smelt_recipe(SILICON), Some(r));
     harvest(&mut w, &[cmd], 100, 110, false);

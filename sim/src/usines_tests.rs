@@ -34,8 +34,8 @@ fn put(w: &mut World, kind: u16, x: i32, y: i32) -> usize {
 
 /// Usine terrestre alimentée, avec un dépôt à côté (paiement de l'amélioration) et toutes les recherches.
 fn land_factory(w: &mut World) -> usize {
-    w.players[0].researched = u64::MAX;
-    w.players[0].researched2 = u64::MAX;
+    w.players[0].researched[0] = u64::MAX;
+    w.players[0].researched[1] = u64::MAX;
     put(w, B_DEPOT, 96, 100);
     put(w, B_GENERATOR, 100, 96);
     w.buildings.iter_mut().filter(|b| b.alive && b.kind == B_GENERATOR).for_each(|b| b.fuel = 1 << 30);
@@ -146,14 +146,14 @@ fn an_upgraded_factory_unlocks_upper_tiers() {
 fn factory_upgrade_needs_research_cost_and_time() {
     let mut w = world();
     let f = land_factory(&mut w);
-    w.players[0].researched &= !(1u64 << T_ASSAULT);
+    w.players[0].researched.clear(T_ASSAULT);
     let lv = &FACTORY_LEVELS[0][1];
     for &(it, n) in lv.cost {
         w.set_stock(0, it, n as i32);
     }
     upgrade(&mut w, f);
     assert_eq!(w.buildings[f].upgrade, 0, "sans la recherche Assaut : refusé");
-    w.players[0].researched |= 1 << T_ASSAULT;
+    w.players[0].researched.set(T_ASSAULT);
     let (first, need) = lv.cost[0];
     w.set_stock(0, first, need as i32 - 1);
     upgrade(&mut w, f);

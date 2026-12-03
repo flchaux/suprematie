@@ -79,11 +79,11 @@ fn main_generator_upgrade_extends_zone() {
     let r = w.building_ref(g) as i32;
 
     // sans la recherche : refusé ; sans le coût : refusé
-    w.players[0].researched = 1;
+    w.players[0].researched[0] = 1;
     give_cost(&mut w);
     w.step(&[3, O_UPGRADE, 0, r]);
     assert_eq!(w.buildings[g].upgrade, 0, "recherche électronique requise");
-    w.players[0].researched = u64::MAX;
+    w.players[0].researched[0] = u64::MAX;
     w.set_stock(0, ENGINE, w.stock(0, ENGINE) - 1);
     w.step(&[3, O_UPGRADE, 0, r]);
     assert_eq!(w.buildings[g].upgrade, 0, "coût incomplet");
@@ -127,7 +127,7 @@ fn main_generator_upgrade_cancel_refunds() {
     let mut w = world();
     let g = put(&mut w, B_MAIN_GENERATOR, 100, 100);
     let r = w.building_ref(g) as i32;
-    w.players[0].researched = u64::MAX;
+    w.players[0].researched[0] = u64::MAX;
     give_cost(&mut w);
     w.step(&[3, O_UPGRADE, 0, r]);
     run(&mut w, 100);
@@ -145,7 +145,7 @@ fn main_generator_level_in_save_and_hash() {
     let mut w = world();
     let g = put(&mut w, B_MAIN_GENERATOR, 100, 100);
     let r = w.building_ref(g) as i32;
-    w.players[0].researched = u64::MAX;
+    w.players[0].researched[0] = u64::MAX;
     give_cost(&mut w);
     w.step(&[3, O_UPGRADE, 0, r]);
     run(&mut w, 50);

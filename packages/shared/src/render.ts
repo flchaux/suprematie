@@ -3,8 +3,11 @@ import { NATURE_TEAM } from "./data.ts";
 
 export const HEADER = 18;
 export const NUM_ITEMS = 32;
-/** ... + plafond de la réserve (dernier mot) */
-export const PLAYER_WORDS = 13 + 4 * NUM_ITEMS + 13;
+/** Recherches possibles (sim/src/world.rs, `MAX_TECHS`) : mots de 32 bits des recherches acquises d'un joueur. */
+export const MAX_TECHS = 256;
+export const TECH_WORDS32 = MAX_TECHS / 32;
+/** ... + plafond de la réserve, race, recherches 64 à 127, réserves et eau de la Souche, recherches 128 à 255 */
+export const PLAYER_WORDS = 13 + 4 * NUM_ITEMS + 13 + (TECH_WORDS32 - 4);
 export const UNIT_WORDS = 9;
 export const BUILDING_WORDS = 8;
 export const ITEM_WORDS = 3;
@@ -80,7 +83,10 @@ export function missingItemOf(buf: Int32Array, o: number): number {
 }
 
 export interface PlayerView {
-  alive: boolean; team: number; researchedLo: number; researchedHi: number; research: number; researchProgress: number;
+  alive: boolean; team: number;
+  /** recherches acquises : bit `t % 32` du mot `t >> 5` (voir `hasTech`) */
+  researched: number[];
+  research: number; researchProgress: number;
   powerProd: number; powerUse: number; unitCount: number; commander: number; kills: number; losses: number; bot: boolean;
   stock: Int32Array; produced: Int32Array; consumed: Int32Array;
   /** stock commun de l'équipe (entrepôts d'équipe) */
@@ -93,9 +99,6 @@ export interface PlayerView {
   eppz: number;
   /** race (voir data.races) */
   race: number;
-  /** recherches 64 à 127 */
-  researched2Lo: number;
-  researched2Hi: number;
   /** Souche : réserve totale de ses réseaux de racines (sève, sels) et plafond total */
   seve: number;
   sels: number;
@@ -144,10 +147,26 @@ export function realPlayers<T extends { team: number }>(players: T[]): T[] {
   return players.filter((p) => p.team !== NATURE_TEAM);
 }
 
-export function hasTech(p: PlayerView, t: number): boolean {
+export function hasTech(p: { researched: number[] }, t: number): boolean {
   if (t === 0) return true;
-  const w = t < 32 ? p.researchedLo : t < 64 ? p.researchedHi : t < 96 ? p.researched2Lo : p.researched2Hi;
-  return ((w >>> (t % 32)) & 1) === 1;
+  return (((p.researched[t >> 5] ?? 0) >>> (t & 31)) & 1) === 1;
+}
+
+/** Marque la recherche `t` comme acquise dans une vue de joueur (tests, prévisions des bots). */
+export function setTech(p: { researched: number[] }, t: number, on = true): void {
+  while (p.researched.length <= t >> 5) p.researched.push(0);
+  if (on) p.researched[t >> 5] |= 1 << (t & 31);
+  else p.researched[t >> 5] &= ~(1 << (t & 31));
+}
+
+/**
+ * Recherches acquises du bloc joueur commençant à `o` : mots 2 et 3 (recherches 0 à 63), puis 17 et 18 après les
+ * stocks (64 à 127), puis les mots de la fin du bloc (128 et au-delà ; voir sim/src/render.rs, `player_block`).
+ */
+function researchedWords(buf: Int32Array, o: number): number[] {
+  const r = [buf[o + 2], buf[o + 3], buf[o + 17 + 4 * NUM_ITEMS], buf[o + 18 + 4 * NUM_ITEMS]];
+  for (let k = 0; k < TECH_WORDS32 - 4; k++) r.push(buf[o + 26 + 4 * NUM_ITEMS + k]);
+  return r;
 }
 
 export function parseFrame(buf: Int32Array): Frame {
@@ -156,7 +175,7 @@ export function parseFrame(buf: Int32Array): Frame {
   const players: PlayerView[] = [];
   for (let i = 0; i < np; i++) {
     players.push({
-      alive: buf[o] !== 0, team: buf[o + 1], researchedLo: buf[o + 2], researchedHi: buf[o + 3], research: buf[o + 4],
+      alive: buf[o] !== 0, team: buf[o + 1], researched: researchedWords(buf, o), research: buf[o + 4],
       researchProgress: buf[o + 5], powerProd: buf[o + 6], powerUse: buf[o + 7], unitCount: buf[o + 8], commander: buf[o + 9] >>> 0,
       kills: buf[o + 10], losses: buf[o + 11], bot: buf[o + 12] !== 0,
       stock: buf.subarray(o + 13, o + 13 + NUM_ITEMS),
@@ -167,8 +186,6 @@ export function parseFrame(buf: Int32Array): Frame {
       shards: buf[o + 14 + 4 * NUM_ITEMS],
       eppz: buf[o + 15 + 4 * NUM_ITEMS],
       race: buf[o + 16 + 4 * NUM_ITEMS],
-      researched2Lo: buf[o + 17 + 4 * NUM_ITEMS],
-      researched2Hi: buf[o + 18 + 4 * NUM_ITEMS],
       seve: buf[o + 19 + 4 * NUM_ITEMS],
       sels: buf[o + 20 + 4 * NUM_ITEMS],
       store: buf[o + 21 + 4 * NUM_ITEMS],
@@ -227,7 +244,7 @@ export function parseBotDump(buf: Int32Array): BotView {
   const players: PlayerView[] = [];
   for (let i = 0; i < np; i++) {
     players.push({
-      alive: buf[o] !== 0, team: buf[o + 1], researchedLo: buf[o + 2], researchedHi: buf[o + 3], research: buf[o + 4],
+      alive: buf[o] !== 0, team: buf[o + 1], researched: researchedWords(buf, o), research: buf[o + 4],
       researchProgress: buf[o + 5], powerProd: buf[o + 6], powerUse: buf[o + 7], unitCount: buf[o + 8], commander: buf[o + 9] >>> 0,
       kills: buf[o + 10], losses: buf[o + 11], bot: buf[o + 12] !== 0,
       stock: buf.subarray(o + 13, o + 13 + NUM_ITEMS),
@@ -238,8 +255,6 @@ export function parseBotDump(buf: Int32Array): BotView {
       shards: buf[o + 14 + 4 * NUM_ITEMS],
       eppz: buf[o + 15 + 4 * NUM_ITEMS],
       race: buf[o + 16 + 4 * NUM_ITEMS],
-      researched2Lo: buf[o + 17 + 4 * NUM_ITEMS],
-      researched2Hi: buf[o + 18 + 4 * NUM_ITEMS],
       seve: buf[o + 19 + 4 * NUM_ITEMS],
       sels: buf[o + 20 + 4 * NUM_ITEMS],
       store: buf[o + 21 + 4 * NUM_ITEMS],

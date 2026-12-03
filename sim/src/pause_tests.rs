@@ -8,7 +8,7 @@ use crate::world::*;
 
 fn world() -> World {
     let mut w = World::new(&[4242, 512, 0, 2, 0, 0, 100, 100, 1, 1, 100, 100]);
-    w.players[0].researched = u64::MAX;
+    w.players[0].researched[0] = u64::MAX;
     w.infinite_grid = true;
     for y in 80..130 {
         for x in 80..130 {

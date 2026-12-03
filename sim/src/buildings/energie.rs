@@ -57,7 +57,8 @@ pub fn needs_power(bb: &Building) -> bool {
 /// seconde au plus, quand le réservoir a la place), puis il partage son combustible avec les générateurs
 /// collés (`share_fuel`) ; il dort le reste du temps.
 pub(super) fn tick_generator(w: &mut World, b: usize) {
-    w.buildings[b].wake = w.tick + DEPOT_FEED_PERIOD;
+    // Transhumants : plus souvent avec Transferts rapides (`transfert::next_pass`)
+    w.buildings[b].wake = crate::transfert::next_pass(w, w.buildings[b].owner, DEPOT_FEED_PERIOD);
     feed_generator_from_depot(w, b);
     let mut twins = [0usize; MAX_TWINS];
     let n = twins_into(w, b, &mut twins);

@@ -15,7 +15,7 @@ fn world(np: usize) -> World {
     let mut w = World::new(&p);
     w.infinite_grid = true;
     for pl in w.players.iter_mut() {
-        pl.researched = u64::MAX;
+        pl.researched[0] = u64::MAX;
     }
     for y in 40..200 {
         for x in 40..200 {

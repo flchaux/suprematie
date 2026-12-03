@@ -12,7 +12,7 @@ fn world(teams: &[i32]) -> World {
     }
     let mut w = World::new(&p);
     for pl in w.players.iter_mut() {
-        pl.researched = u64::MAX;
+        pl.researched[0] = u64::MAX;
     }
     w.infinite_grid = true;
     w

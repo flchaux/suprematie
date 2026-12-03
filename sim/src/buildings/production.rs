@@ -79,7 +79,7 @@ pub(super) fn tick_crafter(w: &mut World, b: usize) {
     tick_crafter_work(w, b);
     if w.buildings[b].out > 0 && (outlets || to_twin) {
         // produits en attente : revenir bientôt les poser (le tapis avance) ou les remettre à une jumelle
-        let soon = w.tick + if outlets { 2 } else { TWIN_PERIOD };
+        let soon = crate::transfert::next_pass(w, w.buildings[b].owner, if outlets { 2 } else { TWIN_PERIOD });
         if w.buildings[b].wake > soon {
             w.buildings[b].wake = soon;
         }

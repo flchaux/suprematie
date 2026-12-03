@@ -64,10 +64,8 @@ export const ui = $state({
   /** recherches en file (dans l'ordre) */
   researchQueue: [] as number[],
   researchProgress: 0,
-  researchedLo: 0,
-  researchedHi: 0,
-  researched2Lo: 0,
-  researched2Hi: 0,
+  /** recherches acquises, mots de 32 bits (voir `hasTech` de @supreme/shared) ; remplacé seulement quand il change */
+  researched: [] as number[],
   /** race du joueur local (0 Industriels, 1 Souche, 2 Transhumants) */
   race: 0,
   /** Souche : réserve totale de ses réseaux de racines (sève, sels) et plafond total */
@@ -183,6 +181,5 @@ export function pushMessage(text: string, kind: Message["kind"] = "info"): void 
 
 export function hasTechUI(t: number): boolean {
   if (t === 0) return true;
-  const w = t < 32 ? ui.researchedLo : t < 64 ? ui.researchedHi : t < 96 ? ui.researched2Lo : ui.researched2Hi;
-  return ((w >>> (t % 32)) & 1) === 1;
+  return (((ui.researched[t >> 5] ?? 0) >>> (t & 31)) & 1) === 1;
 }

@@ -75,7 +75,7 @@ pub(super) fn twins_into(w: &World, b: usize, v: &mut [usize; MAX_TWINS]) -> usi
 /// Renvoie vrai si `b` attend de remettre ses produits à une jumelle (il repasse alors bientôt).
 pub(super) fn share_with_twins(w: &mut World, b: usize) -> bool {
     let working = w.buildings[b].working;
-    if working && !w.tick.is_multiple_of(TWIN_PERIOD) {
+    if working && !crate::transfert::on_pass(w, w.buildings[b].owner, TWIN_PERIOD) {
         return false;
     }
     let mut twins = [0usize; MAX_TWINS];

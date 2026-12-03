@@ -107,9 +107,9 @@ pub fn update_buildings(w: &mut World) {
         if bb.mod_job != 0 {
             // module des Transhumants : amélioration en cours d'installation, il ne travaille pas (la soute et le
             // générateur restent en service)
-            let kind = bb.kind;
+            let (kind, owner) = (bb.kind, bb.owner);
             crate::ameliorations::tick_job(w, crate::ameliorations::Host::B(b));
-            if w.tick.is_multiple_of(DEPOT_FEED_PERIOD) {
+            if crate::transfert::on_pass(w, owner, DEPOT_FEED_PERIOD) {
                 match kind {
                     B_T_HOLD => crate::transhumants::feed_crafters(w, b),
                     B_T_GENERATOR => tick_generator(w, b),
@@ -146,7 +146,8 @@ pub fn update_buildings(w: &mut World) {
             BClass::Extractor => tick_extractor(w, b),
             // soute des Transhumants : elle alimente les fabricants collés (pas de sorties filtrées)
             BClass::Depot if bb.kind == B_T_HOLD => {
-                w.buildings[b].wake = w.tick + DEPOT_FEED_PERIOD;
+                let owner = bb.owner;
+                w.buildings[b].wake = crate::transfert::next_pass(w, owner, DEPOT_FEED_PERIOD);
                 crate::transhumants::feed_crafters(w, b);
             }
             BClass::Depot => tick_depot(w, b),

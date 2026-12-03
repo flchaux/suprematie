@@ -10,8 +10,8 @@ use crate::world::*;
 fn duel() -> World {
     let mut w = World::new(&[4242, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
     w.infinite_grid = true;
-    w.players[0].researched = u64::MAX;
-    w.players[0].researched2 = u64::MAX;
+    w.players[0].researched[0] = u64::MAX;
+    w.players[0].researched[1] = u64::MAX;
     w
 }
 
@@ -77,10 +77,10 @@ fn on_rail(w: &World, s: usize) -> bool {
 fn armored_train_is_bought_at_a_station_and_patrols_the_line() {
     let (mut w, a, b) = line();
     // sans la recherche, la gare refuse
-    w.players[0].researched2 = u64::MAX & !(1u64 << (T_ARMORED_TRAINS - 64));
+    w.players[0].researched[1] = u64::MAX & !(1u64 << (T_ARMORED_TRAINS - 64));
     buy(&mut w, a, b, 1, 1);
     assert!(w.carriers.iter().all(|c| !c.alive), "recherche Trains blindés manquante");
-    w.players[0].researched2 = u64::MAX;
+    w.players[0].researched[1] = u64::MAX;
     // trop de wagons : refusé
     buy(&mut w, a, b, 3, 2);
     assert!(w.carriers.iter().all(|c| !c.alive), "cinq wagons : refusé");

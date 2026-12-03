@@ -31,7 +31,7 @@ fn clear(w: &mut World, x0: i32, y0: i32, x1: i32, y1: i32) {
 fn world(fauna: i32) -> World {
     let mut w = World::new(&params(1, fauna));
     w.infinite_grid = true;
-    w.players[0].researched = u64::MAX;
+    w.players[0].researched[0] = u64::MAX;
     clear(&mut w, 150, 150, 300, 300);
     w
 }

@@ -48,7 +48,7 @@ fn world() -> World {
     let mut w = World::new(&params(1, 256));
     w.infinite_grid = true;
     // recherche de la centrale géothermique (Hydrocarbures)
-    w.players[0].researched |= 1 << bdef(B_GEOTHERMAL).tech;
+    w.players[0].researched.set(bdef(B_GEOTHERMAL).tech);
     clear(&mut w, 60, 60, 140, 140);
     w
 }
@@ -124,7 +124,7 @@ fn geothermal_only_on_a_geyser_and_extractors_never() {
 #[test]
 fn geothermal_output_waves_without_fuel() {
     let mut w = World::new(&params(1, 256));
-    w.players[0].researched |= 1 << bdef(B_GEOTHERMAL).tech;
+    w.players[0].researched.set(bdef(B_GEOTHERMAL).tech);
     clear(&mut w, 60, 60, 140, 140);
     spot(&mut w, GEYSER, 100, 100, PURITY_PURE);
     let g = put(&mut w, B_GEOTHERMAL, 99, 99);

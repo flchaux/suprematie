@@ -3,7 +3,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { readFileSync } from "node:fs";
 import { Sim } from "../src/sim.ts";
 import { pack, move, build, research, O, validCmd, target, setPause } from "../src/orders.ts";
-import { parseFrame, parseBotDump, UNIT_WORDS } from "../src/render.ts";
+import { parseFrame, parseBotDump, UNIT_WORDS, hasTech, setTech, MAX_TECHS } from "../src/render.ts";
 import type { GameData } from "../src/data.ts";
 
 const wasm = readFileSync(new URL("../../client/public/sim.wasm", import.meta.url));
@@ -16,13 +16,13 @@ beforeAll(async () => {
 });
 
 describe("données", () => {
-  it("contient 119 unités (65 des Industriels et de la faune, dont les trois voitures du train blindé, 28 de la Souche dont 3 œufs, 2 chrysalides et 3 géants, 26 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier, le mécano, le Bouvier et le Gardian), 86 bâtiments (53 dont le relais logistique, 22 dont le terraformeur, 11 : neuf modules, le poteau nomade et le groupe de l'Arche) et 126 recherches (50, 48, 28)", () => {
+  it("contient 119 unités (65 des Industriels et de la faune, dont les trois voitures du train blindé, 28 de la Souche dont 3 œufs, 2 chrysalides et 3 géants, 26 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier, le mécano, le Bouvier et le Gardian), 86 bâtiments (53 dont le relais logistique, 22 dont le terraformeur, 11 : neuf modules, le poteau nomade et le groupe de l'Arche) et 130 recherches (50, 48, 32)", () => {
     expect(data.units.length).toBe(119);
     expect(data.buildings.length).toBe(86);
     expect(data.buildings.filter((b) => b.race === 1).length).toBe(22);
     expect(data.buildings.filter((b) => b.race === 2).length).toBe(11);
-    expect(data.techs.length).toBe(126);
-    expect(data.techs.filter((t) => t.race === 2).length).toBe(28);
+    expect(data.techs.length).toBe(130);
+    expect(data.techs.filter((t) => t.race === 2).length).toBe(32);
     expect(data.techs.filter((t) => t.race === 1).length).toBe(48);
     expect(data.races.map((r) => r.key)).toEqual(["industriels", "souche", "transhumants"]);
     expect(data.units.filter((u) => u.race === 1).length).toBe(28);
@@ -214,6 +214,21 @@ describe("simulation", () => {
     expect(f.vis?.length).toBe(128 * 128);
     expect(f.buf[f.unitOff + 1] & 0xff).toBe(0);
     expect(UNIT_WORDS).toBe(9);
+    // recherches : 256 bits par joueur (production terrestre des Industriels acquise au départ)
+    expect(f.players[0].researched.length).toBe(MAX_TECHS / 32);
+    expect(hasTech(f.players[0], data.techs.findIndex((t) => t.key === "land_prod"))).toBe(true);
+    expect(f.players[0].researched.slice(2).every((x) => x === 0)).toBe(true);
+  });
+  it("lit et marque les recherches au-delà de 127", () => {
+    const p = { researched: [1, 0, 0, 0, 0, 0, 0, 0] };
+    expect(data.techs.length).toBeGreaterThan(128);
+    expect(hasTech(p, 128)).toBe(false);
+    setTech(p, 128);
+    setTech(p, 255);
+    expect(p.researched[4]).toBe(1);
+    expect(hasTech(p, 128) && hasTech(p, 255) && !hasTech(p, 129) && !hasTech(p, 127)).toBe(true);
+    setTech(p, 255, false);
+    expect(hasTech(p, 255)).toBe(false);
   });
   it("snapshot puis restore reprend à l'identique", async () => {
     const a = await Sim.load(wasm);

@@ -307,3 +307,66 @@ fn networks_are_deterministic_and_shown_on_the_sheet() {
     assert_eq!(run(), run());
 }
 
+
+/// Transferts rapides : la soute sert son générateur et ses fabricants, les jumelles se partagent, 25 % plus souvent
+/// (un passage toutes les 16 ticks au lieu de 20, toutes les 8 au lieu de 10, en moyenne toutes les 1,6 au lieu de 2) ;
+/// sans la recherche, rien ne change.
+#[test]
+fn fast_transfers_are_a_quarter_faster() {
+    // soute -> générateur nomade à réservoir vide : une unité d'hydrocarbure par passage
+    let fuel = |fast: bool| {
+        let (mut w, x, y) = base();
+        if fast {
+            w.players[0].set_tech(T_T_FAST_TRANSFER);
+        }
+        let h = put(&mut w, B_T_HOLD, x, y, RECIPE_NONE);
+        let g = put(&mut w, B_T_GENERATOR, x + 2, y, RECIPE_NONE);
+        w.buildings[g].fuel = 0;
+        stock(&mut w, h, HYDROCARBON, 1000);
+        steps(&mut w, 40);
+        let before = has(&w, h, HYDROCARBON);
+        // 160 ticks : 8 passages, 10 avec la recherche (le réservoir de 20 unités n'est pas encore plein)
+        steps(&mut w, 160);
+        (before - has(&w, h, HYDROCARBON)) as u32
+    };
+    assert_eq!((fuel(false), fuel(true)), (8, 10), "hydrocarbures donnés au générateur en 160 ticks");
+    // soute -> assembleur poussé à 250 % (c'est la soute qui le limite, pas sa vitesse), relié par un bastion
+    let plates = |fast: bool| {
+        let (mut w, x, y) = base();
+        if fast {
+            w.players[0].set_tech(T_T_FAST_TRANSFER);
+        }
+        let h = put(&mut w, B_T_HOLD, x, y, RECIPE_NONE);
+        put(&mut w, B_T_BASTION, x + 2, y, RECIPE_NONE);
+        let a = put(&mut w, B_T_ASSEMBLER, x + 4, y, rec("gear"));
+        w.buildings[a].clock = 250;
+        stock(&mut w, h, IRON_PLATE, 1000);
+        steps(&mut w, 800);
+        1000 - has(&w, h, IRON_PLATE) as u32
+    };
+    let (slow, quick) = (plates(false), plates(true));
+    assert!(slow > 20 && quick * 100 >= slow * 125, "plaques données à l'assembleur : {slow} -> {quick}");
+    // cadence en entiers : passages d'une période de 2, 10 et 20 ticks sur 400 ticks (joueur 1 : sans la recherche)
+    let (mut w, _, _) = base();
+    w.players[0].set_tech(T_T_FAST_TRANSFER);
+    for (period, slow, quick) in [(2, 200, 250), (10, 40, 50), (20, 20, 25)] {
+        let mut passes = [Vec::new(), Vec::new()];
+        for t in 1..=400 {
+            w.tick = t;
+            for (p, v) in passes.iter_mut().enumerate() {
+                if crate::transfert::on_pass(&w, p as u8, period) {
+                    v.push(t);
+                }
+            }
+        }
+        assert_eq!((passes[1].len(), passes[0].len()), (slow, quick), "période {period}");
+        // le prochain passage annoncé est le suivant de la suite
+        for p in 0..2 {
+            for k in 0..passes[p].len() - 1 {
+                w.tick = passes[p][k];
+                assert_eq!(crate::transfert::next_pass(&w, p as u8, period), passes[p][k + 1], "période {period}, joueur {p}");
+            }
+        }
+    }
+}
+

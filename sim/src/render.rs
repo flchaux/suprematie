@@ -7,8 +7,8 @@ use crate::world::*;
 
 pub const HEADER: usize = 18;
 /// ... + plafond total des dépôts, fragments, EPPZ, race, recherches 64 à 127, réserves de la Souche, entretien en eau
-/// (besoin, apport, secondes de manque)
-pub const PLAYER_WORDS: usize = 13 + 4 * NUM_ITEMS + 13;
+/// (besoin, apport, secondes de manque), recherches 128 à 255 (quatre mots de 32 bits)
+pub const PLAYER_WORDS: usize = 13 + 4 * NUM_ITEMS + 13 + 2 * (TECH_WORDS - 2);
 pub const CARRIER_WORDS: usize = 5;
 /// Transhumants : améliorations d'une unité ou d'un module.
 pub const MOD_WORDS: usize = 3;
@@ -69,8 +69,8 @@ fn player_block(w: &World, out: &mut Vec<i32>) {
         out.extend_from_slice(&[
             p.alive as i32,
             p.team as i32,
-            p.researched as u32 as i32,
-            (p.researched >> 32) as u32 as i32,
+            p.researched[0] as u32 as i32,
+            (p.researched[0] >> 32) as u32 as i32,
             p.research as i32,
             prog,
             p.power_prod,
@@ -96,13 +96,18 @@ fn player_block(w: &World, out: &mut Vec<i32>) {
         out.push(p.eppz as i32);
         // races : race, recherches 64 à 127, réserves des réseaux de la Souche (sève, sels, plafond)
         out.push(p.race as i32);
-        out.push(p.researched2 as u32 as i32);
-        out.push((p.researched2 >> 32) as u32 as i32);
+        out.push(p.researched[1] as u32 as i32);
+        out.push((p.researched[1] >> 32) as u32 as i32);
         // (eau des réseaux de la Souche après le plafond, pour garder les places des mots plus anciens)
         let (sv, sl, st, eau) = if p.race == crate::data::RACE_SOUCHE { crate::souche::totals(w, i as u8) } else { (0, 0, 0, 0) };
         out.extend_from_slice(&[sv, sl, st, eau]);
         // Souche : entretien en eau (besoin et apport en centièmes d'eau par minute, secondes de manque)
         out.extend_from_slice(&[p.thirst.need as i32, p.thirst.supply as i32, p.thirst.dry as i32]);
+        // recherches 128 à 255 (mots 2 et suivants, par moitiés de 32 bits ; après les mots plus anciens)
+        for &x in &p.researched.0[2..] {
+            out.push(x as u32 as i32);
+            out.push((x >> 32) as u32 as i32);
+        }
     }
 }
 
