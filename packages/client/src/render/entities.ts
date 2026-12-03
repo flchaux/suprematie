@@ -218,16 +218,15 @@ export class Entities {
   twinGlow: THREE.InstancedMesh;
   /** passerelles des Transhumants entre bâtiments qui se touchent (render/walkways.ts) */
   walkways = new Walkways();
-  /** icônes de production sur les toits : un maillage instancié par icône, et les pastilles de fond */
-  logoMeshes = new Map<string, THREE.InstancedMesh>();
+  /** icônes de production au-dessus des bâtiments : un maillage instancié par icône (par code, voir
+   * entities/markers.ts ; null : pas d'image pour ce code), et les pastilles de fond */
+  logoMeshes = new Map<number, THREE.InstancedMesh | null>();
   logoDiscs: THREE.InstancedMesh;
   /** forages et puits de la Souche : liseré au pied (teinte du débit) et eau dans le trou (render/entities/wells.ts) */
   wellRings: THREE.InstancedMesh;
   wellWater: THREE.InstancedMesh;
   logoFor: Frame | null = null;
   logoYaw = 0;
-  /** hauteur du toit au centre de chaque type de bâtiment (à l'échelle), calculée à la demande */
-  roofCache = new Map<number, number>();
   playerColor: number[] = [];
 
   constructor(

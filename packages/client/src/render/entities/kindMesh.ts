@@ -1,7 +1,7 @@
 // Rendu des entités : modèle d'une sorte d'entité (unité, bâtiment, objet, véhicule) et ses maillages
 // instanciés, le corps et un maillage par pièce mobile.
 import * as THREE from "three/webgpu";
-import { parseCond, parseDep, parseStrike, type buildModel, type DepStep, type PivotCond, type Strike } from "../../models/generator.ts";
+import { modelTop, parseCond, parseDep, parseStrike, type buildModel, type DepStep, type PivotCond, type Strike } from "../../models/generator.ts";
 import { teamInstancedMesh, type TeamMesh } from "../materials.ts";
 import { sendRange } from "./common.ts";
 
@@ -46,6 +46,12 @@ export class KindMesh {
   /** hauteur du modèle à l'échelle (pour placer la fumée au sommet) */
   get height(): number {
     return (this.built.box.max.y - this.built.box.min.y) * this.scale;
+  }
+  private topV: number | null = null;
+  /** hauteur du point le plus haut du modèle à l'échelle, pièces mobiles et d'amélioration comprises (voir modelTop) */
+  get top(): number {
+    if (this.topV === null) this.topV = modelTop(this.built) * this.scale;
+    return this.topV;
   }
   /** le modèle a des jambes articulées (pivots « jambe… ») */
   get legs(): boolean {

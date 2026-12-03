@@ -352,7 +352,8 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
         st.seen = e.frameN;
         if ((paused || now - st.since > 2000) && nd < 2000) {
           const s = Math.max(0.9, Math.min(3, iconScale * 0.9));
-          tmpM.compose(tmpV.set(cx, y + km.height + 0.9 * s, cz), camQ, tmpS.set(s, s, s));
+          // au-dessus du point le plus haut du modèle, comme l'icône de production (markers.ts), qu'elle surplombe
+          tmpM.compose(tmpV.set(cx, y + km.top + 0.9 * s, cz), camQ, tmpS.set(s, s, s));
           e.diag.setMatrixAt(nd, tmpM);
           (e.diagIcon.array as Float32Array)[nd] = icon;
           nd++;
