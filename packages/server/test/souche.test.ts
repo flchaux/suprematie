@@ -3,7 +3,7 @@
 // sa partie reprend exactement d'une sauvegarde.
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { Sim, pack, parseBotDump, keyIndex, ORDER_DELAY, O, BUILD_FULL, TILE } from "@supreme/shared";
+import { Sim, pack, parseBotDump, keyIndex, ORDER_DELAY, O, BUILD_FULL, TILE, setTech } from "@supreme/shared";
 import type { GameData, BotView, Cmd } from "@supreme/shared";
 import { createBot, type Bot, type MapInfo } from "../src/bots/index.ts";
 import { SkirmishAI } from "../src/bots/ai.ts";
@@ -108,7 +108,7 @@ describe("bot de la Souche", () => {
     expect(grown(b.leaves)).toBeGreaterThanOrEqual(3);
     expect(grown(b.taproot)).toBeGreaterThanOrEqual(1);
     expect(grown(b.matrix)).toBe(1);
-    expect(v.players[0].research !== 0 || v.players[0].researchedHi !== 0 || v.players[0].researched2Lo !== 0).toBe(true);
+    expect(v.players[0].research !== 0 || v.players[0].researched.slice(1).some((x) => x !== 0)).toBe(true);
     const army = v.units.filter((u) => u.owner === 0 && ai.isCombat(u.kind)).length;
     expect(army).toBeGreaterThanOrEqual(5);
     const queen = g.sim.infoUnit(v.players[0].commander) as { deployed: boolean };
@@ -146,13 +146,7 @@ describe("bot de la Souche", () => {
     const view = parseBotDump(g.sim.botDump());
     face(g, ai, view);
     const t = ai.ids.t;
-    const set = (k: number) => {
-      const p = ai.me;
-      if (k < 32) p.researchedLo |= 1 << k;
-      else if (k < 64) p.researchedHi |= 1 << (k - 32);
-      else if (k < 96) p.researched2Lo |= 1 << (k - 64);
-      else p.researched2Hi |= 1 << (k - 96);
-    };
+    const set = (k: number) => setTech(ai.me, k);
     // personnalité Adaptive : Cracheurs, puis Écailles
     expect(nextResearch(ai)).toBe(t.s_spitters);
     set(t.s_spitters);
@@ -196,7 +190,7 @@ describe("bot de la Souche", () => {
     face(g, ai, view);
     ai.me.seve = 800;
     ai.me.sels = 300;
-    ai.me.researchedHi |= 1 << (ai.ids.t.s_shells - 32);
+    setTech(ai.me, ai.ids.t.s_shells);
     const form = ai.army.forming("land");
     for (const id of [9001, 9002, 9003, 9004]) form.units.add(id);
     const out: Cmd[] = [];
@@ -208,7 +202,7 @@ describe("bot de la Souche", () => {
     expect(ids).not.toContain(9003);
     expect(ids, "pas assez vétéran").not.toContain(9004);
     // sans la recherche de la forme supérieure : rien
-    ai.me.researchedHi &= ~(1 << (ai.ids.t.s_shells - 32));
+    setTech(ai.me, ai.ids.t.s_shells, false);
     const none: Cmd[] = [];
     morphThink(ai, newSouche(), terrain(ai), none);
     expect(none.length).toBe(0);
@@ -226,10 +220,7 @@ describe("bot de la Souche", () => {
     view.units.push(at(9101, u.burrower, h.x - 1), at(9102, u.matron, h.x + 4));
     view.tick = 40 * 1200;
     face(g, ai, view);
-    const set = (k: number) => {
-      if (k < 96) ai.me.researched2Lo |= 1 << (k - 64);
-      else ai.me.researched2Hi |= 1 << (k - 96);
-    };
+    const set = (k: number) => setTech(ai.me, k);
     // les recherches des géants sont dans la liste de la personnalité, après tout le reste
     expect(SOUCHE_PERSONAS.tech.research.slice(-8)).toEqual(expect.arrayContaining(["s_pounders", "s_worms", "s_hives"]));
     for (const k of ["s_pounders", "s_worms", "s_hives"]) expect(prereqOk(ai, t[k]), k).toBe(false);

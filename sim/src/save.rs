@@ -38,7 +38,9 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 /// - 16 : Transhumants : mécanos et épaves récupérables (`Wreck::owner`… , `Building::fix`, `mech_at`, `World::hulks`).
 /// - 17 : Souche : entretien en eau des organismes (`Player::thirst` : besoin, apport, reste, secondes de manque).
 /// - 19 : Transhumants : camp de l'Arche, place de chaque chenillard replié avec lui (`UnitCold::camp`).
-pub const VERSION: u32 = 19;
+/// - 20 : recherches au-delà de 128 (`world::Techs`, 256 recherches) : les mots 2 et suivants des recherches
+///   acquises du joueur, à la fin de sa structure, précédés de leur nombre.
+pub const VERSION: u32 = 20;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])

@@ -27,7 +27,7 @@ pub fn start_stock(p: &mut Player) {
     p.purse = [0; NUM_ITEMS];
     if p.race == RACE_INDUS {
         // les Industriels ont l'usine terrestre et leurs premières unités dès le départ, sans laboratoire
-        p.researched |= 1 << T_LAND_PROD;
+        p.researched.set(T_LAND_PROD);
     }
     if p.race == RACE_TRANSH {
         // les Transhumants recherchent par relevés : quelques-uns pour lancer la première étude

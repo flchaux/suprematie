@@ -36,7 +36,7 @@ fn build_reference(verbose: bool) -> World {
     // banc : réseau partout (le banc mesure la simulation, pas l'implantation des zones)
     w.infinite_grid = true;
     for pl in w.players.iter_mut() {
-        pl.researched = u64::MAX;
+        pl.researched[0] = u64::MAX;
     }
     let starts = w.map.starts.clone();
     let mut buildings = 0;
@@ -213,8 +213,8 @@ fn stress_profile() {
 pub fn trains_demo() -> World {
     let mut w = World::new(&[11, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
     w.infinite_grid = true;
-    w.players[0].researched = u64::MAX;
-    w.players[0].researched2 = u64::MAX;
+    w.players[0].researched[0] = u64::MAX;
+    w.players[0].researched[1] = u64::MAX;
     let (sx, sy) = w.map.starts[0];
     let (x0, y0) = ((sx - 10).clamp(4, 400), (sy - 10).clamp(4, 400));
     flat(&mut w, x0 - 4, y0 - 6, x0 + 80, y0 + 60);
@@ -271,7 +271,7 @@ pub fn logistics_demo() -> World {
     // démo : réseau partout
     w.infinite_grid = true;
     for pl in w.players.iter_mut() {
-        pl.researched = u64::MAX;
+        pl.researched[0] = u64::MAX;
     }
     let (sx, sy) = w.map.starts[0];
     let (x0, y0) = ((sx - 10).clamp(4, 400), (sy - 20).clamp(4, 400));
@@ -527,7 +527,7 @@ pub fn weapons_demo() -> World {
     // démo : réseau partout
     w.infinite_grid = true;
     for pl in w.players.iter_mut() {
-        pl.researched = u64::MAX;
+        pl.researched[0] = u64::MAX;
     }
     // au centre de la carte, loin des commandants (la mort d'un commandant élimine son armée)
     let (x0, y0) = (w.map.w / 2 - 40, w.map.h / 2 - 30);
@@ -599,8 +599,8 @@ pub fn showcase_demo() -> World {
     let mut w = World::new(&[11, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
     w.infinite_grid = true;
     for pl in w.players.iter_mut() {
-        pl.researched = u64::MAX;
-        pl.researched2 = u64::MAX;
+        pl.researched[0] = u64::MAX;
+        pl.researched[1] = u64::MAX;
         // de quoi poser le socle à EPPZ
         pl.eppz = 1;
     }
@@ -1003,7 +1003,7 @@ pub fn lifts_demo() -> World {
     let mut w = World::new(&[7, 512, 0, 2, 0, 0, 100, 100, 0, 0, 100, 100]);
     w.infinite_grid = true;
     for pl in w.players.iter_mut() {
-        pl.researched = u64::MAX;
+        pl.researched[0] = u64::MAX;
     }
     let (sx, sy) = w.map.starts[0];
     let (x0, y0) = ((sx + 4).clamp(8, w.map.w - 40), (sy - 8).clamp(8, w.map.h - 40));
@@ -1076,7 +1076,7 @@ pub fn formation_demo() -> World {
     let mut w = World::new(&[13, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
     w.infinite_grid = true;
     for pl in w.players.iter_mut() {
-        pl.researched = u64::MAX;
+        pl.researched[0] = u64::MAX;
     }
     // près du départ du joueur 0 (la caméra y commence), à côté de son commandant
     let (sx, sy) = w.map.starts[0];
@@ -1104,7 +1104,7 @@ pub fn anciens_demo() -> World {
     let mut w = World::new(&[17, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
     w.infinite_grid = true;
     for pl in w.players.iter_mut() {
-        pl.researched = u64::MAX;
+        pl.researched[0] = u64::MAX;
         pl.eppz = 1;
     }
     let (sx, sy) = w.map.starts[0];
@@ -1174,7 +1174,7 @@ pub fn projectiles_demo() -> World {
     let mut w = World::new(&[11, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
     w.infinite_grid = true;
     for pl in w.players.iter_mut() {
-        pl.researched = u64::MAX;
+        pl.researched[0] = u64::MAX;
     }
     let (x0, y0) = (w.map.w / 2 - 40, w.map.h / 2 - 60);
     const SHOOTERS: [u16; 25] = [4, 5, 6, 7, 10, 11, 12, 14, 15, 16, 17, 18, 23, 24, 31, 32, 33, 36, 37, 38, 40, 41, 44, 46, 48];
@@ -1207,8 +1207,8 @@ pub fn chantiers_demo() -> World {
     let mut w = World::new(&[23, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
     w.infinite_grid = true;
     for pl in w.players.iter_mut() {
-        pl.researched = u64::MAX;
-        pl.researched2 = u64::MAX;
+        pl.researched[0] = u64::MAX;
+        pl.researched[1] = u64::MAX;
     }
     let (sx, sy) = w.map.starts[0];
     let (x0, y0) = ((sx + 4).clamp(8, w.map.w - 60), (sy - 12).clamp(8, w.map.h - 40));
@@ -1579,7 +1579,7 @@ pub fn nomades_demo() -> World {
 pub fn relais_demo() -> World {
     let mut w = World::new(&[23, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
     w.infinite_grid = true;
-    w.players[0].researched = u64::MAX;
+    w.players[0].researched[0] = u64::MAX;
     let (sx, sy) = w.map.starts[0];
     let (x0, y0) = ((sx - 50).clamp(8, w.map.w - 140), (sy - 10).clamp(8, w.map.h - 40));
     flat(&mut w, x0 - 4, y0 - 8, x0 + 128, y0 + 26);
@@ -1626,8 +1626,8 @@ pub fn relais_demo() -> World {
 pub fn journal_demo() -> World {
     let mut w = World::new(&[29, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
     w.infinite_grid = true;
-    w.players[0].researched = u64::MAX;
-    w.players[1].researched = u64::MAX;
+    w.players[0].researched[0] = u64::MAX;
+    w.players[1].researched[0] = u64::MAX;
     let (sx, sy) = w.map.starts[0];
     let (x0, y0) = ((sx - 30).clamp(8, w.map.w - 90), (sy - 34).clamp(8, w.map.h - 40));
     flat(&mut w, x0 - 2, y0 - 4, x0 + 70, y0 + 22);
@@ -1668,7 +1668,7 @@ pub fn journal_demo() -> World {
     put(&mut w, 0, B_DEPOT, x0 + 2, y0 + 10, 0);
     // recherche à un cycle de la fin
     let t = T_AUTOMATION;
-    w.players[0].researched &= !(1u64 << t);
+    w.players[0].researched.clear(t);
     w.players[0].research = t;
     w.players[0].tech_progress[t as usize] = TECHS[t as usize].count.saturating_sub(1);
     if let Some(l) = put(&mut w, 0, B_LAB, x0 + 8, y0, 0) {

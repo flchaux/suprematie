@@ -12,7 +12,7 @@ fn world(teams: &[i32]) -> World {
     }
     let mut w = World::new(&p);
     for pl in w.players.iter_mut() {
-        pl.researched = u64::MAX;
+        pl.researched[0] = u64::MAX;
     }
     // les tests qui ne portent pas sur l'électricité n'ont pas à poser de zones (voir infinite_grid)
     w.infinite_grid = true;
@@ -294,7 +294,7 @@ fn belt_replacement_rotates_or_swaps_with_refund() {
 fn research_queue_chains_and_respects_prerequisites() {
     use crate::orders::{apply_orders, O_RESEARCH, O_RESEARCH_QUEUE};
     let mut w = world(&[0]);
-    w.players[0].researched = 1;
+    w.players[0].researched[0] = 1;
     let t = |k: &str| TECHS.iter().position(|d| d.key == k).unwrap() as i32;
     let (auto, land, elec, art) = (t("automation"), t("land_prod"), t("electronics"), t("mobile_artillery"));
     let order = |w: &mut World, o: i32, tech: i32| apply_orders(w, &[3, o, 0, tech]);
@@ -313,7 +313,7 @@ fn research_queue_chains_and_respects_prerequisites() {
     order(&mut w, O_RESEARCH_QUEUE, land);
     // fin de la recherche en cours : la suivante démarre
     let p = &mut w.players[0];
-    p.researched |= 1u64 << auto;
+    p.researched.set(auto as u8);
     p.research = 0;
     p.start_queued();
     assert_eq!(p.research, elec as u8);
@@ -531,7 +531,7 @@ fn extractor_upgrade_speeds_up_extraction() {
     use crate::orders::O_UPGRADE;
     let mut w = world(&[0]);
     flatten(&mut w, 85, 85, 125, 125);
-    w.players[0].researched = 1;
+    w.players[0].researched[0] = 1;
     // deux gisements identiques, deux extracteurs qui déversent dans un dépôt chacun
     let mut ext = Vec::new();
     for x in [96, 108].iter() {
@@ -556,7 +556,7 @@ fn extractor_upgrade_speeds_up_extraction() {
     w.set_stock(0, CIRCUIT, 100);
     order(&mut w, ext[1]);
     assert_eq!(w.buildings[ext[1]].level, 0, "automatisation non faite");
-    w.players[0].researched |= 1 << T_AUTOMATION;
+    w.players[0].researched.set(T_AUTOMATION);
     order(&mut w, ext[1]);
     assert_eq!(w.stock(0, STEEL), 90, "coût payé");
     // l'amélioration prend du temps (20 s) : le niveau ne change qu'à la fin, sans extraction entre-temps
@@ -1820,7 +1820,7 @@ fn main_generator_is_placed_at_start_with_fuel() {
     let mut w = world(&[0, 1]);
     // comme une vraie partie : aucune recherche
     for pl in w.players.iter_mut() {
-        pl.researched = 1;
+        pl.researched[0] = 1;
     }
     w.place_start_buildings();
     for p in 0..2u8 {
@@ -1834,7 +1834,7 @@ fn main_generator_is_placed_at_start_with_fuel() {
         assert_eq!(w.nets[w.buildings[g].net as usize].cap, 1500);
     }
     // une centrale à hydrocarbure (recherche Hydrocarbures) se pose désormais hors gisement
-    w.players[0].researched = u64::MAX;
+    w.players[0].researched[0] = u64::MAX;
     let (sx, sy) = w.map.starts[0];
     assert!(crate::buildings::place_building(&mut w, 0, B_HYDRO, sx + 8, sy + 8, 0).is_some() || crate::buildings::place_building(&mut w, 0, B_HYDRO, sx - 10, sy + 8, 0).is_some());
 }
@@ -2255,7 +2255,7 @@ fn no_fog_of_war_reveals_everything() {
     assert!(!w.fog);
     w.infinite_grid = true;
     for pl in w.players.iter_mut() {
-        pl.researched = u64::MAX;
+        pl.researched[0] = u64::MAX;
     }
     flatten(&mut w, 80, 80, 150, 150);
     // un char ennemi à l'autre bout de la carte, sans aucune unité de l'équipe 1 à proximité

@@ -88,10 +88,8 @@ export function updateUi(c: GameClient): void {
     ui.unitCount = me.unitCount;
     ui.research = me.research;
     ui.researchProgress = me.researchProgress;
-    ui.researchedLo = me.researchedLo;
-    ui.researchedHi = me.researchedHi;
-    ui.researched2Lo = me.researched2Lo;
-    ui.researched2Hi = me.researched2Hi;
+    // un nouveau tableau seulement quand une recherche change (sinon tout ce qui en dépend se recalculerait à chaque image)
+    if (me.researched.length !== ui.researched.length || me.researched.some((x, k) => x !== ui.researched[k])) ui.researched = me.researched;
     ui.race = me.race;
     setMusicRace(me.race);
     ui.seve = me.seve;

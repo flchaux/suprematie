@@ -11,7 +11,7 @@ use std::collections::VecDeque;
 
 fn world() -> World {
     let mut w = World::new(&[4242, 512, 0, 1, 0, 0, 100, 100]);
-    w.players[0].researched = u64::MAX;
+    w.players[0].researched[0] = u64::MAX;
     // pas de zones électriques à poser (voir infinite_grid)
     w.infinite_grid = true;
     w.map.spots.retain(|s| !(s.x >= 88 && s.x <= 130 && s.y >= 88 && s.y <= 120));

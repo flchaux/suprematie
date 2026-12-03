@@ -10,7 +10,7 @@ use crate::world::*;
 fn world() -> World {
     let mut w = World::new(&[4242, 512, 0, 1, 0, 0, 100, 100]);
     for pl in w.players.iter_mut() {
-        pl.researched = u64::MAX;
+        pl.researched[0] = u64::MAX;
     }
     w.infinite_grid = true;
     flatten(&mut w, 60, 60, 200, 200);
@@ -609,7 +609,7 @@ fn formation_goes_at_the_slowest_speed() {
         let s = w.unit(id).unwrap();
         w.units.facing[s] = 0;
     }
-    w.players[0].researched2 = u64::MAX;
+    w.players[0].researched[1] = u64::MAX;
     drag_order(&mut w, &ids, 150 * TILE, 85 * TILE, 0, false);
     let bonus = crate::essaim::speed(&w, w.unit(ids[0]).unwrap(), unit_speed(kind("shell")));
     assert!(bonus > unit_speed(kind("shell")), "le terreau accélère");

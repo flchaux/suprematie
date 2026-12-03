@@ -175,9 +175,13 @@ fn own_building(w: &World, p: u8, r: i32) -> Option<usize> {
     }
 }
 
-/// Recherches acquises du joueur, sur 128 bits.
-fn researched_bits(pl: &crate::world::Player) -> u128 {
-    pl.researched as u128 | (pl.researched2 as u128) << 64
+/// Recherches acquises du joueur et recherche en cours.
+fn researched_or_current(pl: &crate::world::Player) -> crate::world::Techs {
+    let mut avail = pl.researched;
+    if pl.research != 0 {
+        avail.set(pl.research);
+    }
+    avail
 }
 
 pub(crate) fn give(w: &mut World, s: usize, queue: bool, o: Order) {
@@ -527,11 +531,11 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             if let Some(k) = pl.research_queue.iter().position(|&q| q == t) {
                 // déjà en file : retirée, avec les recherches qui en dépendaient plus loin dans la file
                 pl.research_queue.remove(k);
-                let mut avail = researched_bits(pl) | if pl.research != 0 { 1u128 << pl.research } else { 0 };
+                let mut avail = researched_or_current(pl);
                 let mut keep = Vec::new();
                 for &q in &pl.research_queue {
-                    if crate::races::prereq_ok(q, |r| avail & (1u128 << r) != 0) {
-                        avail |= 1u128 << q;
+                    if crate::races::prereq_ok(q, |r| avail.has(r)) {
+                        avail.set(q);
                         keep.push(q);
                     }
                 }
@@ -547,8 +551,11 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             }
             let pl = &mut w.players[p as usize];
             // prérequis acquis, en cours ou plus tôt dans la file
-            let avail = researched_bits(pl) | if pl.research != 0 { 1u128 << pl.research } else { 0 } | pl.research_queue.iter().fold(0u128, |a, &q| a | 1u128 << q);
-            if !crate::races::prereq_ok(t, |r| avail & (1u128 << r) != 0) {
+            let mut avail = researched_or_current(pl);
+            for &q in &pl.research_queue {
+                avail.set(q);
+            }
+            if !crate::races::prereq_ok(t, |r| avail.has(r)) {
                 return;
             }
             pl.research_queue.push(t);
