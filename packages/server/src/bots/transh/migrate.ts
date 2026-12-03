@@ -1,5 +1,5 @@
-// Usure des gisements et migration. Une foreuse nomade rend trois fois plus qu'un extracteur sur un gisement neuf,
-// puis trois quarts une fois le gisement épuisé (10 min) ; il lui faut une demi-heure pour se reconstituer.
+// Usure des gisements et migration. Une foreuse nomade rend six fois plus qu'un extracteur sur un gisement neuf,
+// puis trois quarts une fois le gisement épuisé (5 min) ; il lui faut 25 minutes pour se reconstituer.
 // - Un avant-poste dont le gisement est usé se replie (foreuse et soute) et va sur un gisement neuf.
 // - Quand le gisement de fer du campement est usé, le campement entier migre : tous les modules se replient,
 //   un nouveau campement est choisi (gisement de fer neuf, hydrocarbure libre et cuivre autour, loin des adversaires), l'Arche
@@ -12,8 +12,9 @@ import type { TranshAI } from "./ai.ts";
 import { newCamp, outposts, pickSite, placeDrill } from "./camp.ts";
 
 const MIN = 1200;
-const WEAR_STEP = 6; // ‰ toutes les 5 s de forage
-const WEAR_RECOVER = 2; // ‰ toutes les 5 s sans foreuse
+// mêmes valeurs que sim/src/transhumants.rs
+const WEAR_STEP = 15; // ‰ toutes les 5 s de forage
+const WEAR_RECOVER = 3; // ‰ toutes les 5 s sans foreuse
 
 export interface Migration {
   site: { iron: number; hc: number; ax: number; ay: number };
@@ -80,8 +81,8 @@ export function migrateThink(ai: TranshAI, out: Cmd[]): void {
     }
   }
   // 2) le gisement de fer du campement est épuisé (ses fonderies en vivent), ou plus aucune foreuse de fer sur un
-  //    gisement frais : migration du campement entier
-  if (ai.tick - camp.since < 12 * MIN) return;
+  //    gisement frais : migration du campement entier (pas avant 6 min : un gisement neuf s'épuise en 5 min)
+  if (ai.tick - camp.since < 6 * MIN) return;
   const ironDrills = camp.slots.filter((s) => s.ref && s.spot >= 0 && ai.ctx.map.spots[s.spot].kind === it.iron_ore);
   const anchorWorn = (ai.wear[camp.iron] ?? 0) >= 700;
   if (!anchorWorn && (ironDrills.some((s) => (ai.wear[s.spot] ?? 0) < 500) || placeDrill(ai, camp, it.iron_ore, 300))) return;

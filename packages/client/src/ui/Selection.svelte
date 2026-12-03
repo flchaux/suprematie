@@ -5,7 +5,7 @@
   import { UNIT_DESCS } from "../game/unitDescs.ts";
   import { BUILDING_DESCS } from "../game/buildingDescs.ts";
   import { client } from "../game/client.ts";
-  import { BClass, RECIPE_NONE, ADN, SEVE, SELS, EAU, PACK1, HYDROCARBON, ENERGY_CELL, RACE_TRANSH, pausableClass } from "@supreme/shared";
+  import { BClass, RECIPE_NONE, ADN, SEVE, SELS, EAU, PACK1, HYDROCARBON, ENERGY_CELL, RACE_TRANSH, pausableClass, recipeIn } from "@supreme/shared";
   import { recipeOfRace } from "../game/research.ts";
   import { recipeSheet, type CrafterInfo } from "../game/recipeSheet.ts";
   import Item from "./Item.svelte";
@@ -158,7 +158,7 @@
   const broodFull = $derived(!!brood && brood.litters.length >= brood.max);
   /** vitesse effective d'un fabricant : niveau de la fonderie compris (comme crafter_speed dans la simulation) */
   const cspeed = $derived(bdef ? (bdef.speed * (bdef.key === "furnace" ? (d?.furnaceLevels?.[info?.level ?? 0]?.speed ?? 100) : (info?.transh?.speed ?? 100))) / 100 : 100);
-  const allRecipes = $derived(bdef && d && bdef.cls === BClass.Crafter ? d.recipes.map((r, i) => ({ r, i })).filter(({ r }) => r.crafter === bdef.crafter && recipeOfRace(d, ui.race, r)) : []);
+  const allRecipes = $derived(bdef && d && bdef.cls === BClass.Crafter ? d.recipes.map((r, i) => ({ r: recipeIn(d, sb!.kind, r), i })).filter(({ r }) => r.crafter === bdef.crafter && recipeOfRace(d, ui.race, r)) : []);
   // seulement les recettes débloquées par nos recherches (les autres apparaissent dans l'écran des recettes)
   const recipes = $derived(allRecipes.filter(({ r }) => hasTechUI(r.tech)));
   const lockedRecipes = $derived(allRecipes.length - recipes.length);
@@ -198,7 +198,7 @@
     if (info.transh?.mods?.job) return { text: `Installation d'une amélioration${bdef.cls === BClass.Depot || bdef.cls === BClass.Power ? " (toujours en service)" : " : à l'arrêt jusqu'à la fin"}`, kind: "build" };
     if (bdef.cls === BClass.Power && !["geothermal", "eppz_socket", "ark_dock"].includes(bdef.key) && (info.fuel ?? 0) <= 0 && info.build >= 65536) return { text: "Sans combustible : il ne produit rien", kind: "warn" };
     if (bdef.cls === BClass.Crafter && info.recipe !== RECIPE_NONE && !info.working) {
-      const r = d.recipes[info.recipe];
+      const r = recipeIn(d, sb!.kind, d.recipes[info.recipe]);
       if (info.out + r.output[1] > Math.max(4, r.output[1] * 3)) return { text: `Sortie bloquée : ${d.items[r.output[0]].name} n'est pas emporté`, kind: "warn" };
       const miss = r.inputs.filter(([, n], j) => info.inv[j] < n).map(([it]) => d.items[it].name);
       if (miss.length) return { text: `En attente de : ${miss.join(", ")}`, kind: "warn" };
@@ -232,7 +232,7 @@
       return { max: info.extractMax / 10, now: info.working && info.out < 5 ? info.extractNow / 10 : 0, item: info.recipe };
     }
     if (!info || !bdef || !d || bdef.cls !== BClass.Crafter || info.recipe === RECIPE_NONE) return null;
-    const r = d.recipes[info.recipe];
+    const r = recipeIn(d, sb!.kind, d.recipes[info.recipe]);
     const ticks = (r.time * 100) / Math.max(1, cspeed);
     const max = (1200 / ticks) * r.output[1];
     return { max, now: info.working ? max * Math.min(1, (info.sat ?? 1024) / 1024) : 0, item: r.output[0] };
@@ -632,7 +632,7 @@
         {#if lockedRecipes}<button class="ghost rlock small" onclick={() => (ui.showRecipes = true)}><Icon name="lock" size={12} /> {lockedRecipes} recette{lockedRecipes > 1 ? "s" : ""} à débloquer par la recherche</button>{/if}
         {/if}
         {#if info.recipe !== RECIPE_NONE && d.recipes[info.recipe] && !picking}
-          {@const r = d.recipes[info.recipe]}
+          {@const r = recipeIn(d, sb!.kind, d.recipes[info.recipe])}
           {@const sh = recipeSheet(r, info as CrafterInfo)}
           {@const m = machineMults}
           {@const spec = recipeSpec(r)}

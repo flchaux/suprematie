@@ -10,9 +10,10 @@
 //!   objet va à n'importe quel destinataire du réseau, comme s'ils étaient collés (transfert direct, machines
 //!   jumelles) ; la soute (un dépôt, avec son propre stock) alimente les fabricants du réseau. Repliée, la soute
 //!   garde son stock à bord (`UnitCold::hold` du chenillard).
-//! - Raclage : la foreuse nomade extrait trois fois plus vite qu'un extracteur sur un gisement neuf, mais l'use vite
-//!   (`World::wear`, ‰) : +6 ‰ toutes les 5 s de forage, jusqu'à 750 ‰ ; il se reconstitue trois fois
-//!   moins vite quand aucune foreuse nomade n'y travaille.
+//! - Raclage : la foreuse nomade extrait six fois plus vite qu'un extracteur sur un gisement neuf, mais l'use vite
+//!   (`World::wear`, ‰) : +15 ‰ toutes les 5 s de forage, jusqu'à 875 ‰ ; il se reconstitue cinq fois
+//!   moins vite quand aucune foreuse nomade n'y travaille. La fonderie et la raffinerie nomades prennent deux fois
+//!   plus de ressources brutes par fabrication (`data::RAW_MULT_TRANSH`) : le campement doit migrer souvent.
 //! - Améliorations : celles de l'Arche, des modules et des unités sont dans ameliorations.rs ; un module garde les
 //!   siennes au repli et au déploiement.
 //! - Recherche par relevés : chaque carré de 8 × 8 cases de carte (2 × 2 cases de vision) que l'équipe découvre
@@ -40,14 +41,15 @@ pub const PACK_FOLDING: u8 = 2;
 pub const DEPLOY_TICKS: u16 = 300;
 pub const FOLD_TICKS: u16 = 200;
 /// Usure des gisements (‰) : toutes les WEAR_PERIOD ticks, elle monte de WEAR_STEP sous une foreuse nomade (plafond
-/// WEAR_MAX : un gisement neuf rend trois fois un extracteur, épuisé en dix minutes environ, 0,75 fois) et redescend
-/// de WEAR_RECOVER sans foreuse (une demi-heure pour se reconstituer).
+/// WEAR_MAX : un gisement neuf rend six fois un extracteur, épuisé en cinq minutes environ, 0,75 fois) et redescend
+/// de WEAR_RECOVER sans foreuse (25 minutes pour se reconstituer).
 pub const WEAR_PERIOD: u32 = 100;
-pub const WEAR_STEP: u16 = 6;
-pub const WEAR_RECOVER: u16 = 2;
-pub const WEAR_MAX: u16 = 750;
-/// Débit d'une foreuse nomade sur un gisement neuf, en multiple d'un extracteur.
-pub const DRILL_FRESH: u32 = 3;
+pub const WEAR_STEP: u16 = 15;
+pub const WEAR_RECOVER: u16 = 3;
+pub const WEAR_MAX: u16 = 875;
+/// Débit d'une foreuse nomade sur un gisement neuf, en multiple d'un extracteur (la fonderie et la raffinerie nomades
+/// prennent deux fois plus de ressources brutes : `data::RAW_MULT_TRANSH`).
+pub const DRILL_FRESH: u32 = 6;
 /// Relevés par palier pour une unité de recherche ; relevés par palier d'un ennemi détruit.
 pub const RELEVES_PER_TIER: i32 = 3;
 pub const RELEVES_PER_KILL_TIER: i32 = 4;
@@ -720,7 +722,7 @@ pub fn pull_poles(w: &mut World, g: usize) {
     }
 }
 
-/// Vitesse (‰) d'une foreuse nomade : trois fois un extracteur (DRILL_FRESH), moins l'usure de son gisement.
+/// Vitesse (‰) d'une foreuse nomade : six fois un extracteur (DRILL_FRESH), moins l'usure de son gisement.
 pub fn drill_speed(w: &World, b: usize) -> u32 {
     let spot = w.buildings[b].link;
     let wear = if spot == NONE { 0 } else { w.wear.get(spot as usize).copied().unwrap_or(0) as u32 };

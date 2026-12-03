@@ -993,6 +993,9 @@ pub struct BuildingDef {
     pub collect: bool,
     /// race qui le pose (voir RACES)
     pub race: u8,
+    /// fabricant : multiplicateur des ressources brutes (minerais, silicium, hydrocarbure, cristal) de ses recettes
+    /// (fonderie et raffinerie nomades des Transhumants : 2, voir `input_need`)
+    pub raw_mult: u8,
 }
 
 const BD: BuildingDef = BuildingDef {
@@ -1022,6 +1025,7 @@ const BD: BuildingDef = BuildingDef {
     reach: 1,
     collect: false,
     race: RACE_INDUS,
+    raw_mult: 1,
 };
 
 pub const B_EXTRACTOR: u16 = 0;
@@ -1210,9 +1214,9 @@ pub const BUILDINGS: [BuildingDef; 86] = [
     BuildingDef { key: "bloom", name: "Floraison", size: (2, 2), hp: 300, cost: &[(SEVE, 40), (SELS, 20)], build: 6, class: BClass::Radar, radar: 55, vision: 14, race: RACE_SOUCHE, ..BD },
     // ----- Transhumants : modules déployés des chenillards ; ils ne se construisent pas (voir transhumants.rs) -----
     BuildingDef { key: "t_drill", name: "Foreuse nomade", size: (2, 2), hp: 600, power_use: 90, cost: &[(IRON_PLATE, 14), (COPPER_PLATE, 6), (GEAR, 6)], build: 10, class: BClass::Extractor, deposit: 255, race: RACE_TRANSH, ..BD },
-    BuildingDef { key: "t_furnace", name: "Fonderie nomade", size: (2, 2), hp: 500, power_use: 90, cost: &[(IRON_PLATE, 12), (COPPER_PLATE, 4), (GEAR, 4)], build: 8, class: BClass::Crafter, crafter: Crafter::Furnace, race: RACE_TRANSH, ..BD },
+    BuildingDef { key: "t_furnace", name: "Fonderie nomade", size: (2, 2), hp: 500, power_use: 90, cost: &[(IRON_PLATE, 12), (COPPER_PLATE, 4), (GEAR, 4)], build: 8, class: BClass::Crafter, crafter: Crafter::Furnace, race: RACE_TRANSH, raw_mult: RAW_MULT_TRANSH, ..BD },
     BuildingDef { key: "t_assembler", name: "Assembleur nomade", size: (2, 2), hp: 600, power_use: 100, cost: &[(IRON_PLATE, 14), (COPPER_PLATE, 8), (GEAR, 6)], build: 10, class: BClass::Crafter, race: RACE_TRANSH, ..BD },
-    BuildingDef { key: "t_refinery", name: "Raffinerie nomade", size: (2, 2), hp: 800, power_use: 200, cost: &[(STEEL, 10), (GEAR, 8), (CIRCUIT, 4)], build: 14, class: BClass::Crafter, crafter: Crafter::Refinery, race: RACE_TRANSH, ..BD },
+    BuildingDef { key: "t_refinery", name: "Raffinerie nomade", size: (2, 2), hp: 800, power_use: 200, cost: &[(STEEL, 10), (GEAR, 8), (CIRCUIT, 4)], build: 14, class: BClass::Crafter, crafter: Crafter::Refinery, race: RACE_TRANSH, raw_mult: RAW_MULT_TRANSH, ..BD },
     BuildingDef { key: "t_generator", name: "Générateur nomade", size: (2, 2), hp: 900, power_prod: 600, cost: &[(IRON_PLATE, 14), (COPPER_PLATE, 10), (GEAR, 6)], build: 10, class: BClass::Power, supply: 9, connect: 22, race: RACE_TRANSH, ..BD },
     BuildingDef { key: "t_hold", name: "Soute", size: (2, 2), hp: 1200, cost: &[(IRON_PLATE, 16), (GEAR, 4)], build: 8, class: BClass::Depot, race: RACE_TRANSH, ..BD },
     BuildingDef { key: "t_lab", name: "Laboratoire nomade", size: (2, 2), hp: 600, power_use: 60, cost: &[(IRON_PLATE, 14), (COPPER_PLATE, 14), (GEAR, 4)], build: 10, class: BClass::Lab, race: RACE_TRANSH, ..BD },
@@ -1636,6 +1640,22 @@ pub fn factory_ticks(kind: u16) -> u32 {
 pub fn bdef(kind: u16) -> &'static BuildingDef {
     &BUILDINGS[kind as usize]
 }
+
+/// Fonderie et raffinerie nomades des Transhumants : chaque ressource brute d'une recette compte double (une
+/// plaque de fer coûte deux minerais, un carburant quatre hydrocarbures). Leur économie est plus gourmande que
+/// celle des Industriels ; la foreuse nomade, plus puissante, l'alimente et use ses gisements d'autant plus vite.
+pub const RAW_MULT_TRANSH: u8 = 2;
+
+/// Quantité de l'ingrédient `(it, n)` d'une recette pour une fabrication dans un bâtiment de type `kind` : `n`,
+/// multiplié par `raw_mult` pour une ressource brute.
+#[inline]
+pub fn input_need(kind: u16, (it, n): (u8, u8)) -> u16 {
+    if (IRON_ORE..=CRYSTAL).contains(&it) {
+        n as u16 * bdef(kind).raw_mult as u16
+    } else {
+        n as u16
+    }
+}
 #[inline]
 pub fn udef(kind: u16) -> &'static UnitDef {
     &UNITS[kind as usize]
@@ -1727,9 +1747,9 @@ pub fn data_json() -> String {
             s.push(',');
         }
         s.push_str(&format!(
-            "{{\"key\":{},\"name\":{},\"w\":{},\"h\":{},\"hp\":{},\"powerUse\":{},\"powerProd\":{},\"cost\":{},\"build\":{},\"tech\":{},\"cls\":{},\"speed\":{},\"crafter\":{},\"factory\":{},\"weapon\":{},\"supply\":{},\"connect\":{},\"radar\":{},\"shieldR\":{},\"deposit\":{},\"water\":{},\"passable\":{},\"reach\":{},\"collect\":{},\"race\":{}}}",
+            "{{\"key\":{},\"name\":{},\"w\":{},\"h\":{},\"hp\":{},\"powerUse\":{},\"powerProd\":{},\"cost\":{},\"build\":{},\"tech\":{},\"cls\":{},\"speed\":{},\"crafter\":{},\"factory\":{},\"weapon\":{},\"supply\":{},\"connect\":{},\"radar\":{},\"shieldR\":{},\"deposit\":{},\"water\":{},\"passable\":{},\"reach\":{},\"collect\":{},\"race\":{},\"rawMult\":{}}}",
             js(b.key), js(b.name), b.size.0, b.size.1, b.hp, b.power_use, b.power_prod, cost_js(b.cost), b.build, b.tech,
-            b.class as u8, b.speed, b.crafter as u8, b.factory as u8, b.weapon, b.supply, b.connect, b.radar, b.shield_r, b.deposit, b.water, b.passable, b.reach, b.collect, b.race
+            b.class as u8, b.speed, b.crafter as u8, b.factory as u8, b.weapon, b.supply, b.connect, b.radar, b.shield_r, b.deposit, b.water, b.passable, b.reach, b.collect, b.race, b.raw_mult
         ));
     }
     s.push_str("],\"units\":[");

@@ -41,7 +41,7 @@ pub fn accepts(w: &World, b: usize, item: u8) -> bool {
             } else {
                 let r = &RECIPES[bb.recipe as usize];
                 if let Some(j) = r.inputs.iter().position(|x| x.0 == item) {
-                    (bb.inv[j] as u32) < r.inputs[j].1 as u32 * 2 + 1
+                    (bb.inv[j] as u32) < input_need(bb.kind, r.inputs[j]) as u32 * 2 + 1
                 } else {
                     // une fonderie vide peut changer de recette
                     // (sauf si la recette a été fixée par le joueur : `repeat` sert de verrou pour les fabricants)
