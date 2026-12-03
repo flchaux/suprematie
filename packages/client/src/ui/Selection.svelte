@@ -23,6 +23,7 @@
   import { UNIT_TABS, queuedIn, shownTab, unitTabs, visibleKinds } from "../game/shopTabs.ts";
   import { keyOf } from "../game/keys.svelte.ts";
   import { BIOMES, BIOME_NAMES } from "../render/biomes.ts";
+  import { fixedSelPanel } from "../game/selPanel.ts";
   /** geyser : « gisement » de vapeur, pour la centrale géothermique (voir sim/src/data.rs) */
   const GEYSER = 250;
 
@@ -33,6 +34,21 @@
   /** avancement de ce que produit le bâtiment sélectionné (0 à 1 ; -1 : rien), lu dans l'image à chaque tick */
   const prod = $derived(ui.selBuilding?.prod ?? -1);
   const mine = $derived(!!sb && sb.owner === ui.me);
+  /** fiche de taille fixe : usine, machine qui produit, ou barre de progression affichée (game/selPanel.ts) */
+  const fixed = $derived(
+    !!bdef &&
+      fixedSelPanel({
+        cls: bdef.cls,
+        key: bdef.key,
+        mine,
+        prod,
+        upgrade: info?.upgrade ?? 0,
+        heart: !!info?.souche?.heart,
+        hatch: info?.souche?.hatch ?? -1,
+        modJob: !!info?.transh?.mods?.job,
+        taming: ((info?.nest as number[] | null | undefined)?.[7] ?? -1) >= 0,
+      }),
+  );
   const kinds = $derived(ui.selUnits.map((g) => g.kind));
   const has = (key: string) => !!d && kinds.some((k) => d.units[k].key === key);
   const anyFerry = $derived(!!d && kinds.some((k) => d.units[k].carry > 0 && d.units[k].layer === 4));
@@ -341,7 +357,8 @@
 </script>
 
 {#if sb && bdef && d}
-  <div class="panel sel">
+  <!-- taille fixe (usine, machine qui produit, barre de progression) : l'en-tête reste, le reste défile -->
+  <div class="panel sel" class:fixed>
     <div class="head" style:--pc={owner}>
       <div class="thumb">{#if sprite("buildings", bdef.key)}<img src={sprite("buildings", bdef.key)} alt="" />{/if}</div>
       <div class="ht">
@@ -352,10 +369,11 @@
         {/if}
       </div>
     </div>
+    <div class="selbody">
     {#if BUILDING_DESCS[bdef.key]}<p class="udesc small">{BUILDING_DESCS[bdef.key]}</p>{/if}
     {#if status.text || canPause}
       <div class="stline">
-        {#if status.text}<div class="status {status.kind}"><span class="led"></span>{status.text}</div>{/if}
+        {#if status.text}<div class="status {status.kind}" title={fixed ? status.text : null}><span class="led"></span><span class="sttext">{status.text}</span></div>{/if}
         {#if canPause}
           <button class="icon-btn pausebtn" class:resume={paused} title={paused ? "Relancer" : "Mettre en pause, contenu gardé"} onclick={() => client.togglePauseSelected()}><Icon name={paused ? "play" : "pause"} size={13} /> {paused ? "Reprendre" : "Pause"} {#if keyOf("pauseBuilding")}<span class="key">{keyOf("pauseBuilding")}</span>{/if}</button>
         {/if}
@@ -491,10 +509,12 @@
         {/if}
         {#if sv.rateSeve || sv.rateSels}
           <div class="row small"><span class="kicker">Production</span>{#if sv.rateSeve}<Item id={27} size={16} /> <span class="num">{(sv.rateSeve / 100).toLocaleString("fr-FR")}</span>/s{/if}{#if sv.rateSels} <Item id={28} size={16} /> <span class="num">{(sv.rateSels / 100).toLocaleString("fr-FR")}</span>/s{/if}</div>
+        {:else if bdef.key === "leaves" || bdef.key === "taproot"}
+          <div class="row small"><span class="kicker">Production</span><span class="dim">aucune pour l'instant</span></div>
         {/if}
-        {#if prod >= 0 && (bdef.key === "leaves" || bdef.key === "taproot")}<div class="prodbar" class:off={!info.working} title="Prochaine unité de {bdef.key === 'leaves' ? 'sève' : 'sève ou de sels'} : {Math.floor(prod * 100)} %"><span style:width={prod * 100 + "%"}></span></div>{/if}
+        {#if bdef.key === "leaves" || bdef.key === "taproot"}<div class="prodbar" class:off={!info.working || prod < 0} title="Prochaine unité de {bdef.key === 'leaves' ? 'sève' : 'sève ou de sels'} : {Math.floor(Math.max(0, prod) * 100)} %"><span style:width={Math.max(0, prod) * 100 + "%"}></span></div>{/if}
       {/if}
-      {#if info.transh?.mods}<Upgrades mi={info.transh.mods} refs={[sb.ref]} />{/if}
+      {#if info.transh?.mods}<Upgrades mi={info.transh.mods} refs={[sb.ref]} reserve={fixed} />{/if}
       {#if info.transh?.cartsMax}
         {@const tc = info.transh}
         <div class="row small" title="Avec un chariot, clic droit sur un module : rapporter sa production ; Maj+clic droit sur un fabricant : le ravitailler ; clic droit sur une autre soute : lui porter ce que celle-ci a de plus.">
@@ -646,7 +666,8 @@
                 <span class="num">{signed(-row.maxPerMin)}<span class="dim">/min</span></span>
                 <span class="num" class:dim={row.nowPerMin === 0}>{signed(-row.nowPerMin)}<span class="dim">/min</span></span>
               </div>
-              {#if row.state !== "ok"}<div class="sreason {row.state}">{row.state === "missing" ? "Il manque" : "Bientôt à court"} : {row.reason}</div>{/if}
+              <!-- fiche de taille fixe : la ligne de la raison garde sa place -->
+              {#if row.state !== "ok"}<div class="sreason {row.state}">{row.state === "missing" ? "Il manque" : "Bientôt à court"} : {row.reason}</div>{:else if fixed}<div class="sreason" aria-hidden="true">&nbsp;</div>{/if}
             {/each}
             <div class="srow out" class:blocked={sh.product.blocked}>
               <span class="sname"><span class="arrow">▸</span><Item id={sh.product.item} n={sh.product.perCraft} size={20} /> {d.items[sh.product.item].name}</span>
@@ -654,9 +675,9 @@
               <span class="num good">{signed(sh.product.maxPerMin)}<span class="dim">/min</span></span>
               <span class="num">{signed(sh.product.nowPerMin)}<span class="dim">/min</span> <span class="pct" class:good={sh.pct >= 90} class:warn={sh.pct < 50}>{sh.pct} %</span></span>
             </div>
-            {#if sh.product.blocked}<div class="sreason missing">Sortie bloquée : rien n'emporte {d.items[sh.product.item].name.toLowerCase()} (bras, tapis ou voisin qui l'accepte)</div>{:else if sh.product.waiting > 0}<div class="sreason dim">{sh.product.waiting} en attente de départ</div>{/if}
+            {#if sh.product.blocked}<div class="sreason missing">Sortie bloquée : rien n'emporte {d.items[sh.product.item].name.toLowerCase()} (bras, tapis ou voisin qui l'accepte)</div>{:else if sh.product.waiting > 0}<div class="sreason dim">{sh.product.waiting} en attente de départ</div>{:else if fixed}<div class="sreason" aria-hidden="true">&nbsp;</div>{/if}
           </div>
-          {#if prod >= 0}<div class="prodbar" class:off={!info.working} title="Fabrication en cours : {Math.floor(prod * 100)} %"><span style:width={prod * 100 + "%"}></span></div>{/if}
+          <div class="prodbar" class:off={!info.working || prod < 0} title="Fabrication en cours : {Math.floor(Math.max(0, prod) * 100)} %"><span style:width={Math.max(0, prod) * 100 + "%"}></span></div>
           <div class="perfbar" title="Débit réel de la dernière minute, rapporté à la pleine marche"><span style:width={sh.pct + "%"}></span></div>
         {/if}
       {:else if bdef.cls === BClass.Factory && !(layer && info.build < 65536)}
@@ -726,17 +747,19 @@
         {/if}
         <div class="row">
           <label class="rep"><input type="checkbox" checked={info.repeat} onchange={(e) => client.toggleRepeat((e.target as HTMLInputElement).checked)} /> <Icon name="repeat" size={14} /> Répéter</label>
-          {#if !info.queue.length}<span class="dim small">File vide</span>{/if}
         </div>
+        <!-- unité en cours, sa barre et ce qui manque : places gardées même file vide (la fiche ne bouge pas) -->
         {#if info.queue.length}
           {@const cur = d.units[info.queue[0][0]]}
-          <div class="row"><span class="kicker">En cours · {cur.name}{cur.litter ? ` (portée de ${cur.litter})` : ""}</span>{#if !cur.litter}{#each cur.cost as [it, n]}<Item id={it} n={info.stash[it] ?? 0} need={n} size={16} />{/each}{/if}{#if prod >= 0}<span class="num small prodpct">{Math.floor(prod * 100)} %</span>{/if}</div>
-          {#if prod >= 0}<div class="prodbar" class:off={!info.working}><span style:width={prod * 100 + "%"}></span></div>{/if}
+          <div class="row cur"><span class="kicker">En cours · {cur.name}{cur.litter ? ` (portée de ${cur.litter})` : ""}</span>{#if !cur.litter}{#each cur.cost as [it, n]}<Item id={it} n={info.stash[it] ?? 0} need={n} size={16} />{/each}{/if}{#if prod >= 0}<span class="num small prodpct">{Math.floor(prod * 100)} %</span>{/if}</div>
+        {:else}
+          <div class="row cur"><span class="kicker">En cours</span><span class="dim small">File vide</span></div>
         {/if}
-        {#if (info.missing ?? []).length}
-          <div class="row wrap"><span class="kicker">Manque</span>{#each info.missing as [it, n, near]}<span class="miss"><Item id={it} n={n} size={16} /><span class="small num" class:bad={near < n} class:dim={near >= n}>{near} à portée</span></span>{/each}</div>
+        <div class="prodbar" class:off={!info.working || prod < 0}><span style:width={(info.queue.length ? Math.max(0, prod) : 0) * 100 + "%"}></span></div>
+        <div class="row wrap missrow">{#if (info.missing ?? []).length}<span class="kicker">Manque</span>{#each info.missing as [it, n, near]}<span class="miss"><Item id={it} n={n} size={16} /><span class="small num" class:bad={near < n} class:dim={near >= n}>{near} à portée</span></span>{/each}{/if}</div>
         {/if}
-        {/if}
+        <!-- ravitaillement et ralliement : sur une ligne quand la place le permet -->
+        <div class="hints">
         {#if (bdef.race ?? 0) === 2}
           <!-- Transhumants : pas de drones (docs/spec/races.md) -->
           <span class="dim small"><Icon name="logistics" size={12} /> Servi par la soute de son réseau et par les chariots de convoi.</span>
@@ -746,6 +769,7 @@
           <span class="dim small"><Icon name="logistics" size={12} /> Payé par son réseau.</span>
         {/if}
         <span class="dim small"><Icon name="rally" size={12} /> Clic droit sur le terrain : point de ralliement.</span>
+        </div>
       {:else if bdef.cls === BClass.Lab}
         <div class="row"><span class="kicker">Recherche</span> {ui.research ? d.techs[ui.research].name : "aucune"} <button class="icon-btn" onclick={() => (ui.showResearch = true)}><Icon name="research" size={14} /> Choisir {#if keyOf("research")}<span class="key">{keyOf("research")}</span>{/if}</button></div>
         {#if (bdef.race ?? 0) === 0}<div class="row">{#each [0, 1, 2, 3, 4, 5] as k}<Item id={PACK1 + k} n={info.inv[k]} size={20} />{/each}</div>{/if}
@@ -789,7 +813,7 @@
         {@const levels = d.extractorLevels ?? []}
         {@const lvl = info.level ?? 0}
         <div class="row"><span class="kicker">Extrait</span> <Item id={info.recipe} size={20} /> {d.items[info.recipe]?.name}</div>
-        {#if prod >= 0}<div class="prodbar" class:off={!info.working} title="Objet en cours : {Math.floor(prod * 100)} %"><span style:width={prod * 100 + "%"}></span></div>{/if}
+        <div class="prodbar" class:off={!info.working || prod < 0} title="Objet en cours : {Math.floor(Math.max(0, prod) * 100)} %"><span style:width={Math.max(0, prod) * 100 + "%"}></span></div>
         {@const fmax = (info.flowMax ?? 0) / 10}
         {@const fnow = (info.flow ?? 0) / 10}
         {@const pct = fmax > 0 ? Math.min(100, Math.round((fnow / fmax) * 100)) : 0}
@@ -928,6 +952,7 @@
         </div>
       {/if}
     {/if}
+    </div>
   </div>
 {:else if ui.selBuildings.length > 1 && d}
   <!-- plusieurs bâtiments : un aperçu par type, pause, repli des modules des Transhumants et démolition -->
@@ -1219,8 +1244,19 @@
 {/if}
 
 <style>
-  /* pas de défilement : les infobulles doivent pouvoir sortir du panneau */
+  /* les infobulles sont recopiées au premier plan (ui/tooltips.ts) : un panneau qui défile ne les coupe pas */
   .sel { padding: 11px 13px; min-width: 280px; max-width: 520px; display: flex; flex-direction: column; gap: 8px; }
+  .selbody { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+  /* taille fixe (game/selPanel.ts) : l'en-tête reste, le reste défile ; le défilement est dans .selbody, pas sur le
+     panneau, dont le verre (::before, ::after) défilerait avec le contenu */
+  .sel.fixed { width: var(--fixed-panel-w); max-width: calc(100vw - 260px); height: var(--fixed-panel-h); padding-right: 6px; }
+  .sel.fixed .selbody { flex: 1; overflow-y: auto; scrollbar-gutter: stable; gap: 6px; padding-right: 3px; }
+  /* l'état tient sur deux lignes au plus, place gardée (texte entier au survol) */
+  .sel.fixed .stline { min-height: 32px; }
+  .sel.fixed .sttext { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .sel.fixed .missrow { min-height: 22px; }
+  .row.cur { min-height: 22px; }
+  .hints { display: flex; flex-wrap: wrap; gap: 2px 14px; }
   .adapt { display: flex; flex-direction: column; gap: 3px; }
   .adapt .fam { justify-content: space-between; min-height: 22px; }
   .head { display: flex; gap: 11px; align-items: center; }

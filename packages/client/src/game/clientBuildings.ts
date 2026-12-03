@@ -10,6 +10,7 @@ import { ui, pushMessage, hasTechUI } from "./state.svelte.ts";
 import { sfx } from "../audio/sound.ts";
 import type { GameClient } from "./client.ts";
 import { TILE, O } from "./clientConsts.ts";
+import { labKinds, labQuery, type LabCount } from "./labs.ts";
 
 /** Nos bâtiments de production terminés de la sélection, qu'on peut mettre en pause ou relancer. */
 export function pausableSelection(c: GameClient): { ref: number; paused: boolean }[] {
@@ -91,6 +92,12 @@ export function clearResearchQueue(c: GameClient): void {
   c.cmd(Ord.researchQueue(0));
   ui.researchQueue = [];
   sfx.click();
+}
+/** Écran des recherches : nos bâtiments de recherche (terminés, en chantier, chenillards repliés) ; null sans joueur
+ * (spectateur, replay ; une démo jouée comme le joueur 0 compte les siens). */
+export function labCount(c: GameClient): Promise<LabCount | null> {
+  if (!c.data || ui.me < 0) return Promise.resolve(null);
+  return c.query<LabCount | null>("labs", labQuery(ui.me, labKinds(c.data, ui.race)));
 }
 /** Lance la recherche tout de suite (Maj+clic). */
 export function research(c: GameClient, t: number): void {
