@@ -31,6 +31,8 @@ export class KindMesh {
     public shadows = true,
     /** force de l'habillage selon le biome (neige, sable, mousse ; 0 : aucun, voir habillageNode.ts) */
     public hab = 0,
+    /** habillage d'une unité terrestre : surtout au bas du modèle (bande en part de sa hauteur), suit l'unité */
+    public habUnit = false,
   ) {
     this.builtV = typeof builtSrc === "function" ? null : builtSrc;
     this.scaleV = typeof scaleSrc === "function" ? null : scaleSrc;
@@ -82,7 +84,8 @@ export class KindMesh {
     for (const p of this.pivots) this.scene.remove(p.tm.mesh);
     // habillage : hauteur au-dessus du pied du modèle, en cases (pièce mobile : depuis son origine)
     const y0 = this.built.box.min.y;
-    const hab = (oy: number) => (this.hab > 0 ? { k: this.hab, scale: this.scale, y0: y0 - oy } : null);
+    const unitH = this.habUnit ? Math.max(this.built.box.max.y - y0, 0.01) : 0;
+    const hab = (oy: number) => (this.hab > 0 ? { k: this.hab, scale: this.scale, y0: y0 - oy, unitH } : null);
     this.body = teamInstancedMesh(this.bodyGeo(), cap, this.texPerTile * this.scale, hab(0));
     this.body.mesh.castShadow = this.shadows;
     this.scene.add(this.body.mesh);

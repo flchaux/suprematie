@@ -4,6 +4,7 @@
 // quatre bandes de deux colonnes de bâtiments : toundra, désert, forêt, terres volcaniques. Vues rapprochées
 // d'une rangée de chaque race dans chaque bande, et d'unités ; aucune erreur dans la page.
 // Usage : node tools/e2e-habillage.mjs http://127.0.0.1:3061 [dossier des captures]
+// COURT=1 : deux captures seulement, des bâtiments puis des unités à cheval sur la toundra et le désert.
 // Rendu WebGPU (WEBGPU=1) : sous xvfb-run -a -s "-screen 0 1280x800x24".
 import { launchBrowser } from "./browser.mjs";
 import { mkdirSync } from "node:fs";
@@ -12,6 +13,7 @@ const base = (process.argv[2] ?? "http://127.0.0.1:3061").replace(/\/$/, "");
 const outDir = process.argv[3] ?? new URL("./viewer/captures", import.meta.url).pathname;
 mkdirSync(outDir, { recursive: true });
 const webgpu = !!process.env.WEBGPU;
+const short = !!process.env.COURT;
 
 const browser = await launchBrowser([], webgpu ? { headless: false } : {});
 let failed = 0;
@@ -86,11 +88,12 @@ const layout = await page.evaluate((bands) => {
     }
     return best;
   }));
-  // rangée d'unités (12 par rangée de 6 cases) qui a le plus d'unités terrestres dans la bande de la toundra (3 premières)
+  // rangée d'unités (12 par rangée de 6 cases, une tous les 5 cases) qui a le plus d'unités terrestres dans les
+  // bandes de la toundra et du désert (5 premières)
   let unitRow = 0;
   let unitN = -1;
   for (let r = 0; r * 12 < ui.data.units.length; r++) {
-    const n = ui.data.units.slice(r * 12, r * 12 + 3).filter((u) => u.layer === 0).length;
+    const n = ui.data.units.slice(r * 12, r * 12 + 5).filter((u) => u.layer === 0).length;
     if (n > unitN) {
       unitN = n;
       unitRow = r;
@@ -119,15 +122,21 @@ const shot = async (name) => {
 };
 const RACES = ["industriels", "souche", "transhumants"];
 // chaque bande : une rangée d'une race (les trois races passent sur les quatre bandes), puis des unités
-const plan = [[0, 0], [0, 1], [1, 2], [1, 0], [2, 1], [2, 0], [3, 0], [3, 2]];
+const plan = short ? [] : [[0, 0], [0, 1], [1, 2], [1, 0], [2, 1], [2, 0], [3, 0], [3, 2]];
+if (short) {
+  // bâtiments des Industriels à la lisière de la toundra et du désert
+  const r = layout.raceRows[0][0] >= 0 ? layout.raceRows[0][0] : layout.raceRows[1][0];
+  await look(layout.x0 + 12, layout.y0 + r * 7 + 1.5, 16, 0.8);
+  await shot("toundra-desert-batiments");
+}
 for (const [band, race] of plan) {
   const r = layout.raceRows[band][race];
   if (r < 0) continue;
   await look(layout.x0 + band * 14 + 6, layout.y0 + r * 7 + 1.5, 12, 0.8);
   await shot(`${BANDS[band][0]}-${RACES[race]}`);
 }
-await look(layout.x0 + 5, layout.uy + layout.unitRow * 6 + 1, 10, 0.8);
-await shot("toundra-unites");
+await look(layout.x0 + (short ? 11 : 5), layout.uy + layout.unitRow * 6 + 1, short ? 12 : 10, 0.8);
+await shot(short ? "toundra-desert-unites" : "toundra-unites");
 check(errors.length === 0, "aucune erreur dans la page", errors.slice(0, 5).join(" | "));
 await browser.close();
 process.exit(failed ? 1 : 0);

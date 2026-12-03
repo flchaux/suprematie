@@ -242,8 +242,9 @@ export class Entities {
       // un œuf garde la taille de son rayon (les autres unités : 0,7 case au moins)
       const target = (u.egg ? (u.radius * 2.2) / TILE : Math.max(0.7, (u.radius * 2.3) / TILE)) * (LOOK_SCALE[u.key] ?? 1);
       const scaleOf = (built: Built) => target / Math.max(built.box.max.x - built.box.min.x, built.box.max.z - built.box.min.z, 0.01);
-      // habillage du biome : unités terrestres seulement, plus léger que sur les bâtiments
-      this.unitMeshes.push(new KindMesh(this.group, () => buildModel(UNIT_MODELS[u.key] ?? fallbackModel(0.5)), scaleOf, TEX_PER_TILE_UNIT, true, u.layer === Layer.Land ? HAB_UNIT : 0));
+      // habillage du biome : unités terrestres seulement, surtout au bas du modèle (pas les aériennes ni les navales)
+      const land = u.layer === Layer.Land;
+      this.unitMeshes.push(new KindMesh(this.group, () => buildModel(UNIT_MODELS[u.key] ?? fallbackModel(0.5)), scaleOf, TEX_PER_TILE_UNIT, true, land ? HAB_UNIT : 0, land));
     }
     const bScale = (b: (typeof data.buildings)[number]) => (built: Built) => buildingScale(b.w, built.box.max.x - built.box.min.x, built.box.max.z - built.box.min.z, b.reach);
     for (const b of data.buildings) {

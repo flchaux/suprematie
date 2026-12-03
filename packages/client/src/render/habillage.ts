@@ -42,8 +42,21 @@ export const BIOME_HABILLAGE: readonly Habillage[] = [
   { top: [0.3, 0.29, 0.28], topK: 0.6, foot: [0.045, 0.04, 0.04], footK: 0.6, footH: 0.4, side: 0, grain: 1, veil: 0.03 },
 ];
 
-/** Force de l'habillage sur les unités terrestres (1 sur les bâtiments) : elles passent, il ne s'accumule pas. */
-export const HAB_UNIT = 0.55;
+/**
+ * Part de la couleur du dépôt sur une face couverte (haut, pied) et part du voile : un tiers d'avant (0,92,
+ * 0,9 et 1) : on devine le biome sans que la couleur du modèle ni celle de l'équipe soient noyées.
+ */
+export const HAB_MIX_TOP = 0.31;
+export const HAB_MIX_FOOT = 0.3;
+export const HAB_MIX_VEIL = 0.34;
+
+/**
+ * Unités terrestres : force du dépôt (1 sur les bâtiments) et part posée sur le haut. Le dépôt y est surtout
+ * au bas du modèle (chenilles, roues, jambes) : bande du pied mesurée en part de la hauteur du modèle (la
+ * hauteur du pied du biome, `footH`, lue comme une fraction), un peu de neige ou de sable sur le haut.
+ */
+export const HAB_UNIT = 1;
+export const HAB_UNIT_TOP = 0.3;
 
 /** Nombres par biome dans la table du shader : trois vec4 (haut et sa force, pied et sa force, hauteur, flancs, grain, voile). */
 export const HAB_STRIDE = 12;

@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { Sim } from "@supreme/shared/sim.ts";
 import { BIOMES, BIOME_COUNT, biomeMap, topPair } from "../src/render/biomes.ts";
 import { parseMapInfo, type MapData } from "../src/render/terrain.ts";
-import { BIOME_HABILLAGE, HAB_STRIDE, HAB_TABLE, habillageAt, habillageMix, habillageTexels, habillageVec, type Habillage } from "../src/render/habillage.ts";
+import { BIOME_HABILLAGE, HAB_MIX_FOOT, HAB_MIX_TOP, HAB_MIX_VEIL, HAB_STRIDE, HAB_TABLE, HAB_UNIT, HAB_UNIT_TOP, habillageAt, habillageMix, habillageTexels, habillageVec, type Habillage } from "../src/render/habillage.ts";
 
 const wasm = readFileSync(new URL("../public/sim.wasm", import.meta.url));
 async function genMap(seed: number, size = 512): Promise<MapData> {
@@ -55,6 +55,25 @@ describe("habillage des modèles selon le biome", () => {
     // marais : boue sombre au pied ; terres volcaniques : cendre grise en haut, suie au pied
     expect(lum(of("marais").foot)).toBeLessThan(0.12);
     expect(lum(of("volcan").foot)).toBeLessThan(lum(of("volcan").top) * 0.3);
+  });
+
+  it("léger : un tiers de la couleur du dépôt au plus ; unités terrestres surtout au pied", () => {
+    // avant : 0,92 (haut), 0,9 (pied), 1 (voile) ; environ trois fois moins visible
+    for (const [now, before] of [
+      [HAB_MIX_TOP, 0.92],
+      [HAB_MIX_FOOT, 0.9],
+      [HAB_MIX_VEIL, 1],
+    ]) {
+      expect(now / before).toBeGreaterThan(0.28);
+      expect(now / before).toBeLessThan(0.4);
+    }
+    // unités : un dépôt au pied (chenilles, roues, jambes), peu sur le haut
+    expect(HAB_UNIT).toBeGreaterThan(0);
+    expect(HAB_UNIT).toBeLessThanOrEqual(1);
+    expect(HAB_UNIT_TOP).toBeGreaterThan(0);
+    expect(HAB_UNIT_TOP).toBeLessThan(0.5);
+    // bande du pied d'une unité (footH lu comme une part de sa hauteur) : le bas, jamais tout le modèle
+    for (const h of BIOME_HABILLAGE) expect(h.footH).toBeLessThan(0.5);
   });
 
   it("mélange de deux biomes : interpolation, rien sur l'eau", () => {
