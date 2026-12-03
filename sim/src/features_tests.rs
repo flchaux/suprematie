@@ -720,7 +720,7 @@ fn lifts_demo_delivers_through_elevators() {
     let mut w = crate::stress::lifts_demo();
     let belts: Vec<usize> = (0..w.buildings.len()).filter(|&b| w.buildings[b].alive && w.buildings[b].def().class == BClass::Belt).collect();
     let lifts: Vec<usize> = belts.iter().copied().filter(|&b| crate::belts::ramp_to(&w, b).is_some()).collect();
-    assert_eq!(lifts.len(), 14, "ascenseurs de la démo");
+    assert_eq!(lifts.len(), 18, "ascenseurs de la démo");
     assert_eq!(lifts.iter().filter(|&&b| crate::belts::belt_shape(&w, b) != 0).count(), 1, "un ascenseur pris par le côté");
     let (fe0, cu0) = (w.stock(0, IRON_ORE), w.stock(0, COPPER_ORE));
     for _ in 0..1500 {

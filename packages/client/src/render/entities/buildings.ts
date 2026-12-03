@@ -13,7 +13,7 @@ import { barInView, broodOf, pipLayout, PIPS_PER_ROW, prodOf, siteBarOf, tameOf 
 import { setTeamColor, setAccentColor } from "../materials.ts";
 import { ASCENSEUR_MAT } from "../../../../../assets/models/buildings.ts";
 import { groundHeight, HSCALE } from "../terrain.ts";
-import { sideFeeds, splitterOuts } from "../../game/belts.ts";
+import { LevelNeighbours, markBeltLevel, markGroundTile, occupiedBelow, sideFeeds, splitterOuts } from "../../game/belts.ts";
 import type { Entities } from "../entities.ts";
 import { ANG, TAME_RING, UP, dirQuat, tmpC, tmpM, tmpM2, tmpQ, tmpQ2, tmpQ3, tmpS, tmpV, tmpV2, type FrameCtx } from "./common.ts";
 import type { KindMesh } from "./kindMesh.ts";
@@ -42,6 +42,11 @@ function oreTint(item: number, data: GameData): THREE.Color | null {
   }
   return c;
 }
+
+/** Voisins par niveau des tapis de l'image (jonctions en T), réutilisés d'une image à l'autre. */
+const levelNb = new LevelNeighbours();
+/** Écart des montants d'un tapis surélevé au-dessus d'un autre (coins de la case, hors de tout tapis). */
+const TRESTLE = 0.42;
 
 /** Bâtiments de l'image : un premier parcours relève les voisinages (murs, racines, tapis au sol, répartiteurs, gisements recouverts), le second dessine. */
 export function drawBuildings(e: Entities, ctx: FrameCtx): void {
@@ -73,8 +78,12 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
   const rootCells = new Map<number, number>();
   // tapis du sol terminés : case -> direction (goulottes des extracteurs)
   const groundBelts = new Map<number, number>();
+  // tapis par niveau (raccords, piliers) : case -> relevé (markBeltLevel dans game/belts.ts)
+  const beltLevels = levelNb.levels;
+  beltLevels.clear();
   // répartiteurs terminés : case -> sorties (masque de directions), comptés comme des tapis pour les jonctions
-  const splitterOutsAt = new Map<number, number>();
+  const splitterOutsAt = levelNb.splitters;
+  splitterOutsAt.clear();
   let o = f.buildingOff;
   for (let i = 0; i < f.nBuildings; i++, o += BUILDING_WORDS) {
     const bd = e.data.buildings[buf[o + 1] & 0xff];
@@ -86,8 +95,18 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
       const bz = (buf[o + 2] >>> 16) & 0xffff;
       for (let dz = 0; dz < bd.h; dz++) for (let dx = 0; dx < bd.w; dx++) rootCells.set(((bx + dx) | ((bz + dz) << 16)) >>> 0, ((buf[o + 1] >> 8) & 0xff) + 1);
     }
-    else if (cls === BClass.Belt && buf[o + 4] >= 65536 && ((buf[o + 1] >>> 28) & 3) === 0) groundBelts.set(buf[o + 2] >>> 0, (buf[o + 1] >> 16) & 3);
-    else if (bd?.key === "splitter" && buf[o + 4] >= 65536) splitterOutsAt.set(buf[o + 2] >>> 0, splitterOuts((buf[o + 1] >> 16) & 3, (buf[o + 5] >>> 24) & 3));
+    else if (cls === BClass.Belt) {
+      const key = buf[o + 2] >>> 0;
+      const fl = (buf[o + 1] >>> 28) & 3;
+      const complete = buf[o + 4] >= 65536;
+      if (complete && fl === 0) groundBelts.set(key, (buf[o + 1] >> 16) & 3);
+      beltLevels.set(key, markBeltLevel(beltLevels.get(key) ?? 0, fl, buf[o + 5] & 4 ? (buf[o + 5] >> 3) & 3 : -1, (buf[o + 1] >> 16) & 3, complete));
+    }
+    if (bd && cls !== BClass.Belt && bd.w === 1 && bd.h === 1) {
+      const key = buf[o + 2] >>> 0;
+      beltLevels.set(key, markGroundTile(beltLevels.get(key) ?? 0));
+      if (bd.key === "splitter" && buf[o + 4] >= 65536) splitterOutsAt.set(key, splitterOuts((buf[o + 1] >> 16) & 3, (buf[o + 5] >>> 24) & 3));
+    }
     // gisement (2 × 2 cases) recouvert par un bâtiment : ses roches hautes seront cachées
     if (bd && bd.w > 1 && e.spotAt.size) {
       const bx = buf[o + 2] & 0xffff;
@@ -130,8 +149,9 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
     const shape = def.cls === BClass.Belt ? buf[o + 5] & 3 : 0;
     // extracteur, dépôt, générateur ou usine d'unités des Industriels amélioré : modèle de son niveau
     const lvl = def.cls === BClass.Extractor || def.cls === BClass.Depot || def.cls === BClass.Power || def.key === "splitter" || def.key === "furnace" || (def.cls === BClass.Factory && !def.race) ? (buf[o + 5] >>> 24) & 3 : 0;
-    // tapis droit au sol rejoint par le côté : variante au rebord ouvert (jonction en T continue)
-    const junction = def.cls === BClass.Belt && !shape && buf[o + 4] >= 65536 && ((buf[o + 1] >>> 28) & 3) === 0 && (buf[o + 5] & 4) === 0 ? beltJunction(e, kind, bx, bz, dir, groundBelts, splitterOutsAt) : undefined;
+    // tapis droit rejoint par le côté par un tapis de son niveau : variante au rebord ouvert (jonction en
+    // T continue) ; un ascenseur ou un tapis d'un autre niveau (pont au-dessus, tapis enjambé) n'ouvre rien
+    const junction = def.cls === BClass.Belt && !shape && buf[o + 4] >= 65536 && (buf[o + 5] & 4) === 0 ? beltJunction(e, kind, bx, bz, dir, (buf[o + 1] >>> 28) & 3) : undefined;
     // rail en virage : forme 1 + c (simulation, d'après les rails voisins) reliant les côtés c et c + 1 ;
     // le modèle relie l'arrière (côté dir + 2) et la gauche (côté dir + 1) : dir = c + 3
     const railShape = def.cls === BClass.Rail ? buf[o + 5] & 7 : 0;
@@ -209,8 +229,20 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
       }
       tmpQ.setFromAxisAngle(UP, Math.PI / 2 - (dir * Math.PI) / 2);
     }
-    // tapis surélevé : pilier sous la case
-    if (def.cls === BClass.Belt && floor > 0 && !mast) support(cx, ground, cz, 0.16, floor * FLOOR_H - 0.02, 0.16, tmpQ);
+    // tapis surélevé : pilier sous la case ; au-dessus d'un autre tapis (ou d'un répartiteur, d'un mur…),
+    // un portique : quatre montants aux coins de la case, hors de tout tapis, et deux traverses sous le
+    // tapis à ses bords d'entrée et de sortie, pour que le tapis du dessous reste dégagé
+    if (def.cls === BClass.Belt && floor > 0 && !mast) {
+      const top = floor * FLOOR_H - 0.02;
+      if (occupiedBelow(beltLevels.get((bx | (bz << 16)) >>> 0), floor)) {
+        for (let k = 0; k < 4; k++) support(cx + (k & 1 ? TRESTLE : -TRESTLE), ground, cz + (k & 2 ? TRESTLE : -TRESTLE), 0.07, top, 0.07, tmpQ);
+        tmpV2.set(0, 0, TRESTLE).applyQuaternion(tmpQ);
+        const ox = tmpV2.x;
+        const oz = tmpV2.z;
+        support(cx + ox, y - 0.07, cz + oz, 2 * TRESTLE + 0.07, 0.06, 0.07, tmpQ);
+        support(cx - ox, y - 0.07, cz - oz, 2 * TRESTLE + 0.07, 0.06, 0.07, tmpQ);
+      } else support(cx, ground, cz, 0.16, top, 0.16, tmpQ);
+    }
     if (mast) {
       const li = e.nLifts++;
       const l = (e.lifts[li] ??= { x: 0, z: 0, y: 0, orient: 0, up: false, ready: false, parked: -1 });
@@ -479,18 +511,15 @@ function tameStep(e: Entities, ref: number, k: number, simT: number): number {
 }
 
 /**
- * Variante d'un tapis droit en (x, z), tourné vers `dir`, rejoint par le côté : un tapis au sol voisin,
- * perpendiculaire, qui pointe vers lui, ou une sortie de répartiteur (`belts` : case x | z << 16 ->
- * direction ; `splitters` : case -> sorties). Indéfini sinon.
+ * Variante d'un tapis droit en (x, z), au niveau `floor`, tourné vers `dir`, rejoint par le côté : un
+ * tapis voisin du même niveau, perpendiculaire, qui pointe vers lui sans être un ascenseur, ou une sortie
+ * de répartiteur (au sol) ; relevé de l'image dans `levelNb`. Indéfini sinon.
  */
-function beltJunction(e: Entities, kind: number, x: number, z: number, dir: number, belts: Map<number, number>, splitters: Map<number, number>): KindMesh | undefined {
+function beltJunction(e: Entities, kind: number, x: number, z: number, dir: number, floor: number): KindMesh | undefined {
   const set = e.beltJunctions.get(kind);
   if (!set) return undefined;
-  const inside = (nx: number, nz: number) => nx >= 0 && nz >= 0;
-  const m = sideFeeds(x, z, dir, {
-    belt: (nx, nz) => (inside(nx, nz) ? belts.get(nx | (nz << 16)) : undefined),
-    splitter: (nx, nz) => (inside(nx, nz) ? (splitters.get(nx | (nz << 16)) ?? 0) : 0),
-  });
+  levelNb.floor = floor;
+  const m = sideFeeds(x, z, dir, levelNb);
   // repère du modèle (tourné de π/2 - dir·π/2, voir le placement des bâtiments) : le côté dir + 1 est
   // à gauche (-x), le côté dir + 3 à droite (+x)
   const neg = (m & 1) !== 0;
