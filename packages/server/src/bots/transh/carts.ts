@@ -27,7 +27,14 @@ export function cartsThink(ai: TranshAI, out: Cmd[]): void {
     const d = camp.slots.find((s) => s.group === g && s.spot >= 0 && s.ref);
     if (h && d && (ai.ix.bref.get(h.ref)?.build ?? 0) >= BUILD_FULL) homes.push(h.ref);
   }
-  // foyer de chaque chariot : relevé quand il sort (à côté de la soute qui l'attelle)
+  // foyer de chaque chariot : celui que donne la simulation (fiche du chariot). Après un repli, un chariot sans soute
+  // s'attelle de lui-même à la soute déployée la plus proche (souvent celle du campement) : le croire encore attelé à
+  // son avant-poste l'enverrait en navette de sa soute à elle-même, et le minerai s'entasserait à l'avant-poste.
+  for (const c of carts) {
+    const j = ai.ctx.sim.infoUnit(c.id) as { home?: number } | null;
+    if (j?.home && (ai.ix.bref.has(j.home) || ai.unitById(j.home))) ai.cartHome.set(c.id, j.home);
+  }
+  // à défaut (fiche sans foyer) : relevé quand il sort, à côté de la soute qui l'attelle
   for (const c of carts) {
     const home = ai.cartHome.get(c.id);
     if (home !== undefined && ai.ix.bref.has(home)) continue;

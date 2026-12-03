@@ -633,7 +633,9 @@ function poles(ai: TranshAI, camp: Camp, out: Cmd[]): void {
     const step = Math.min(12, Math.max(0, best.d - 4));
     const px = best.x + ((ox - best.x) / best.d) * step;
     const py = best.y + ((oy - best.y) / best.d) * step;
-    const spot = freeTile(ai, camp, Math.floor(px), Math.floor(py), best.x, best.y);
+    // campement serré (modules collés en bloc) : pas de case libre près de ce point ; on cherche alors une case libre
+    // en bordure du bloc, que la zone du poteau (6 cases) atteigne le module
+    const spot = freeTile(ai, camp, Math.floor(px), Math.floor(py), best.x, best.y) ?? edgeTile(ai, camp, o, best.x, best.y);
     if (!spot) continue;
     out.push(plantPole(best.g.ref, spot[0], spot[1]));
     infoOf(best.g).poles.push(spot);
@@ -658,6 +660,32 @@ function freeTile(ai: TranshAI, camp: Camp, x: number, y: number, fromX: number,
     }
   }
   return null;
+}
+
+/** Case libre pour un poteau dont la zone (6 cases) couvre le module `o`, à portée de liaison du nœud (fromX, fromY) :
+ *  la plus proche du module. */
+function edgeTile(ai: TranshAI, camp: Camp, o: BotBuilding, fromX: number, fromY: number): [number, number] | null {
+  const def = ai.ctx.data.buildings[o.kind];
+  const zone = ai.ctx.data.buildings[ai.ids.b.t_pole].supply;
+  const clear = new Set(camp.clear);
+  let best: [number, number] | null = null;
+  let bd = Infinity;
+  for (let ty = o.y - zone; ty < o.y + def.h + zone; ty++) {
+    for (let tx = o.x - zone; tx < o.x + def.w + zone; tx++) {
+      // distance de la case du poteau à l'emprise du module (en cases)
+      const dx = Math.max(o.x - tx, 0, tx - (o.x + def.w - 1));
+      const dy = Math.max(o.y - ty, 0, ty - (o.y + def.h - 1));
+      const d = Math.max(dx, dy);
+      if (d > zone - 1 || d >= bd) continue;
+      if (Math.hypot(tx + 0.5 - fromX, ty + 0.5 - fromY) > 12.9) continue;
+      // deux cases d'écart avec les modules : le poteau ne ferme pas un passage des chariots
+      if (camp.slots.some((s) => overlaps(s, tx - 2, ty - 2, 5, 5)) || clear.has(ty * ai.ctx.map.w + tx)) continue;
+      if (!ai.ctx.sim.canPlace(ai.ctx.slot, ai.ids.b.t_pole, tx, ty, 0)) continue;
+      bd = d;
+      best = [tx, ty];
+    }
+  }
+  return best;
 }
 
 /** Stock de la soute du campement (null : pas encore de soute déployée). */
