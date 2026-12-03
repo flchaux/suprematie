@@ -13,6 +13,7 @@
   import { PACK1, ADN, RELEVES, RACE_SOUCHE, RACE_TRANSH } from "@supreme/shared";
   import { keyOf } from "../game/keys.svelte.ts";
   import { researchTabs, defaultTab, techStatus, raceTechs, type ResearchState, type ResearchTab } from "../game/research.ts";
+  import { labNotice, type LabCount } from "../game/labs.ts";
 
   const d = $derived(ui.data);
   const st = $derived<ResearchState>({ has: hasTechUI, current: ui.research, queue: ui.researchQueue });
@@ -27,6 +28,16 @@
   const doneIn = (t: ResearchTab) => t.techs.filter((i) => hasTechUI(i)).length;
   const busyIn = (t: ResearchTab) => (ui.research > 0 && t.techs.includes(ui.research) ? 1 : 0) + t.techs.filter((i) => ui.researchQueue.includes(i)).length;
   const openIn = (t: ResearchTab) => t.techs.some((i) => techStatus(d!, st, i) === "available");
+  /** nos bâtiments de recherche, recomptés chaque seconde tant que l'écran est ouvert (null : pas encore reçu, spectateur) */
+  let labs = $state<LabCount | null>(null);
+  $effect(() => {
+    const poll = () => void client.labCount().then((n) => (labs = n));
+    poll();
+    const t = setInterval(poll, 1000);
+    return () => clearInterval(t);
+  });
+  /** aucun bâtiment de recherche terminé : encadré qui nomme celui à construire (ou à déployer) */
+  const notice = $derived(d && labs ? labNotice(d, ui.race, labs) : null);
   /** montre l'onglet d'une recherche (clic dans la bande de la file) */
   const show = (tech: number) => {
     const t = tabs.find((x) => x.techs.includes(tech));
@@ -45,6 +56,9 @@
     <div class="grow"></div>
     {#if d}<span class="dim num">{doneCount}/{mine.length} terminées</span>{/if}
   </div>
+  {#if notice}
+    <div class="nolab" role="alert"><Icon name="alert" size={20} /><div><b>{notice.title}</b><span>{notice.text}</span></div></div>
+  {/if}
   {#if d}
     <div class="queue">
       {#if ui.research > 0}
@@ -111,6 +125,12 @@
   h3 { margin: 14px 0 8px; font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--dim); display: flex; align-items: center; gap: 10px; }
   h3::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
   h3:first-of-type { margin-top: 0; }
+
+  /* aucun bâtiment de recherche : bien visible, au-dessus de la file */
+  .nolab { display: flex; align-items: center; gap: 12px; padding: 10px 14px; margin-bottom: 10px; flex-shrink: 0; border: 1px solid var(--amber); background: rgba(255, 181, 71, 0.12); color: var(--amber); }
+  .nolab div { display: flex; flex-direction: column; gap: 3px; }
+  .nolab b { font-size: 14px; font-weight: 600; letter-spacing: 0.03em; }
+  .nolab span { color: var(--text, #dfe8ee); font-size: 12.5px; }
 
   /* recherche en cours et file : elles portent sur tous les onglets */
   .queue { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 30px; margin-bottom: 10px; flex-shrink: 0; }

@@ -20,6 +20,7 @@ import { setMusicVolume } from "../audio/music.ts";
 import { PlanTool } from "./plans.svelte.ts";
 import { Journal } from "./journal.ts";
 import type { MenuRole } from "./gameMenu.ts";
+import type { LabCount } from "./labs.ts";
 import * as Net from "./clientNet.ts";
 import * as Sim from "./clientSim.ts";
 import * as View from "./clientView.ts";
@@ -73,7 +74,6 @@ export class GameClient {
   running = false;
   alertPos: { x: number; z: number } | null = null;
   lastStarveAlert = -1e9;
-  lastFuelAlert = 0;
   pingTimer = 0;
   lastGroupKey = { k: -1, t: 0 };
   autoSelect = false;
@@ -290,6 +290,7 @@ export class GameClient {
   toggleRepeat(on: boolean): void { Buildings.toggleRepeat(this, on); }
   setRecipe(r: number): void { Buildings.setRecipe(this, r); }
   clearResearchQueue(): void { Buildings.clearResearchQueue(this); }
+  labCount(): Promise<LabCount | null> { return Buildings.labCount(this); }
   research(t: number): void { Buildings.research(this, t); }
   queueResearch(t: number): void { Buildings.queueResearch(this, t); }
   adapt(family: number): void { Buildings.adapt(this, family); }

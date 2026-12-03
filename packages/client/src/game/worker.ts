@@ -1,13 +1,14 @@
 // Worker de simulation : applique les ordres de chaque tick, avance la simulation, calcule le hash
 // et transmet le tampon de rendu au thread principal sans copie. Le thread principal ne simule rien.
 import { Sim, HASH_EVERY, ORDER_DELAY, pack } from "@supreme/shared";
+import { countLabs } from "./labs.ts";
 
 type In =
   | { type: "init"; wasmUrl: string; params: number[] }
   | { type: "snapshot"; wasmUrl: string; tick: number; data: Uint8Array }
   | { type: "tick"; tick: number; orders: number[] }
   | { type: "view"; x0: number; y0: number; x1: number; y1: number; detail: number; player: number }
-  | { type: "query"; reqId: number; q: "building" | "unit" | "canPlace" | "buildingAt" | "canPlaceMany" | "lineCost" | "soil" | "terra" | "soilPreview" | "twinPreview" | "formation" | "reachStock" | "wreckAt" | "orders" | "planned" | "researchQueue" | "powerZones" | "zoneEconomy" | "beltPath"; a: number[] }
+  | { type: "query"; reqId: number; q: "building" | "unit" | "canPlace" | "buildingAt" | "canPlaceMany" | "lineCost" | "soil" | "terra" | "soilPreview" | "twinPreview" | "formation" | "reachStock" | "wreckAt" | "orders" | "planned" | "researchQueue" | "powerZones" | "zoneEconomy" | "beltPath" | "labs"; a: number[] }
   | { type: "replay"; speed: number }
   | { type: "replayEnd"; tick: number }
   | { type: "pause"; paused: boolean }
@@ -135,6 +136,8 @@ onmessage = async (e: MessageEvent<In>) => {
       else if (m.q === "powerZones") result = sim.powerZones(m.a[0]);
       else if (m.q === "zoneEconomy") result = sim.zoneEconomy(m.a[0], m.a[1], m.a[2]);
       else if (m.q === "beltPath") result = sim.beltPath(m.a[0]);
+      // écran des recherches : nos laboratoires (tous, pas seulement ceux de l'écran ; voir labs.ts)
+      else if (m.q === "labs") result = countLabs(sim.botDump(), m.a);
       else if (m.q === "lineCost") result = sim.lineCost(m.a);
       else if (m.q === "formation") result = Array.from(sim.formationPreview(m.a));
       else if (m.q === "soil") result = sim.soilLayer(m.a[0]);

@@ -84,8 +84,9 @@
         <span class="corner tl"></span><span class="corner br"></span>
       </div>
       <Selection />
-      <!-- Arche des Transhumants : ses améliorations à la place du menu de construction (la race ne construit pas) -->
-      {#if arkMods}<div class="panel arkpanel"><Upgrades mi={arkMods} refs={ui.selUnits[0].ids} /></div>{:else if ui.canBuild}<BuildBar />{/if}
+      <!-- Arche des Transhumants : ses améliorations à la place du menu de construction (la race ne construit pas) ;
+           taille fixe, comme la fiche d'une usine (son atelier embarqué produit) : le contenu défile dedans -->
+      {#if arkMods}<div class="panel arkpanel"><div class="arkscroll"><Upgrades mi={arkMods} refs={ui.selUnits[0].ids} reserve /></div></div>{:else if ui.canBuild}<BuildBar />{/if}
     </div>
     {#if ui.mode}
       {@const m = MODE_LABEL[ui.mode]}
@@ -197,7 +198,10 @@
   .selbox { position: absolute; display: none; border: 1px solid var(--accent); background: rgba(62, 240, 255, 0.07); box-shadow: 0 0 12px rgba(62, 240, 255, 0.35), inset 0 0 18px rgba(62, 240, 255, 0.08); pointer-events: none; }
   .bottom { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; gap: 8px; align-items: flex-end; pointer-events: none; }
   .bottom > :global(*) { pointer-events: auto; }
-  .arkpanel { padding: 9px 11px; min-width: 0; flex-shrink: 0; width: min(600px, calc(100vw - 545px)); max-height: 60vh; overflow-y: auto; scrollbar-width: thin; }
+  /* taille fixe (--fixed-panel-h, ui/style.css) ; le défilement est dans .arkscroll, pas sur le panneau, dont le
+     verre (::before, ::after) défilerait avec le contenu */
+  .arkpanel { padding: 9px 4px 9px 11px; min-width: 0; flex-shrink: 0; width: min(600px, calc(100vw - 545px)); height: var(--fixed-panel-h); display: flex; flex-direction: column; }
+  .arkscroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; padding-right: 5px; }
   @media (max-width: 1080px) { .arkpanel :global(.mods.wide) { flex-direction: column; } .arkpanel :global(.wide .opts) { flex-wrap: wrap; } }
   .pingbtn { position: absolute; right: 8px; top: 8px; width: 26px; height: 26px; display: grid; place-items: center; padding: 0; background: rgba(5, 10, 16, 0.75); border: 1px solid var(--line); color: var(--accent); cursor: pointer; }
   .pingbtn:hover, .pingbtn.on { color: var(--amber); border-color: var(--amber); }
