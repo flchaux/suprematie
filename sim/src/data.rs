@@ -661,7 +661,7 @@ pub const T_CMD_CANNON: u8 = 34;
 pub const T_CMD_TELEPORT: u8 = 35;
 pub const T_LOGISTICS3: u8 = 31;
 
-pub const TECHS: [TechDef; 122] = [
+pub const TECHS: [TechDef; 126] = [
     t!("none", "Base", 0, 0, 0, [], ""),
     t!("automation", "Automatisation", 1, 10, 5, [], "Bras long, rail et gare, répartiteur ; améliorations : extracteur, générateur et dépôt"),
     t!("land_prod", "Production terrestre", 1, 15, 5, [], "Usine terrestre, drone ingénieur, robot de ligne, moto-glisseur, char léger"),
@@ -726,7 +726,7 @@ pub const TECHS: [TechDef; 122] = [
     t!("t_refining", "Raffinage nomade", 1, 10, 6, [], "Chenillard raffinerie (carburant)", race: RACE_TRANSH),
     t!("t_electronics", "Électronique nomade", 2, 20, 8, [], "Plaquettes, moteurs, processeurs", race: RACE_TRANSH, also: T_ELECTRONICS),
     t!("t_bastion", "Bastion", 2, 15, 8, [58], "Chenillard bastion : tourelle lourde une fois déployé", race: RACE_TRANSH),
-    t!("t_armor", "Blindage", 3, 25, 10, [60], "Chenillards et Arche : +50 % de points de vie", race: RACE_TRANSH),
+    t!("t_armor", "Blindage", 3, 25, 10, [60], "Chenillards et Arche : +50 % de points de vie ; blindages lourds et réactifs des unités de combat", race: RACE_TRANSH),
     t!("t_crystal", "Cristal nomade", 4, 30, 12, [60], "Cristal raffiné, cellules d'énergie", race: RACE_TRANSH, also: T_CRYSTAL_REFINING),
     // ----- Souche, suite (un prérequis à choix exclusif est satisfait par l'une des deux mutations : `has_prereq`) -----
     t!("s_brambles", "Ronces", 1, 10, 6, [], "Ronce : mur vivant. Rhizome : gros nœud de racines.", race: RACE_SOUCHE),
@@ -750,11 +750,11 @@ pub const TECHS: [TechDef; 122] = [
     t!("t_fittings", "Modules aménagés", 1, 8, 6, [], "Rendement de la foreuse, de la fonderie, de l'assembleur et du générateur ; lignes I du générateur ; double rayon de l'atelier ; aménagement du chariot", race: RACE_TRANSH),
     t!("t_mounts", "Affûts en étoile", 2, 15, 8, [80], "Arche, pont : 3 tourelles déployables", race: RACE_TRANSH),
     t!("t_bubble", "Bulle de convoi", 2, 15, 8, [60], "Arche, coque : bouclier de convoi, blindage lourd, blindage réactif", race: RACE_TRANSH),
-    t!("t_drive", "Trains de roulement", 2, 12, 8, [], "Arche, mobilité : moteurs jumelés, éperon, surcharge", race: RACE_TRANSH),
+    t!("t_drive", "Trains de roulement", 2, 12, 8, [], "Arche, mobilité : moteurs jumelés, éperon, surcharge ; moteurs, vérins et jambes des unités de combat", race: RACE_TRANSH),
     t!("t_onboard", "Ateliers de bord", 2, 15, 8, [81], "Arche : atelier embarqué, soutes de pont, groupe électrogène", race: RACE_TRANSH),
-    t!("t_gear", "Équipement de guerre", 2, 12, 8, [58], "Arme, châssis et équipement des unités de combat", race: RACE_TRANSH),
+    t!("t_gear", "Équipement de guerre", 2, 12, 8, [58], "Unités de combat : mitrailleuse lourde, canons jumelés, viseur, tube allongé, armes de contact, blindages légers", race: RACE_TRANSH),
     t!("t_fittings2", "Modules lourds", 2, 15, 8, [81], "Rendement des autres modules, spécialité de tous les modules, lignes II du générateur, triple rayon de l'atelier", race: RACE_TRANSH),
-    t!("t_recon", "Guerre de mouvement", 3, 20, 10, [84], "Arche, soutien : radar de crête, brouilleur, grues de pillage", race: RACE_TRANSH),
+    t!("t_recon", "Guerre de mouvement", 3, 20, 10, [84], "Arche, soutien : radar de crête, brouilleur, grues de pillage ; radars, optiques, filets de camouflage et caissons de butin des unités de combat", race: RACE_TRANSH),
     t!("t_bubble2", "Bulle renforcée", 3, 20, 10, [83], "Arche, coque : bouclier renforcé", race: RACE_TRANSH),
     t!("t_rail", "Canon à rail", 4, 25, 12, [80, 63], "Arche, armement : canon à rail", race: RACE_TRANSH),
     t!("t_crown", "Couronne de tourelles", 4, 30, 12, [82, 89], "Arche : 9 tourelles (pont), grande bulle (coque)", race: RACE_TRANSH),
@@ -792,6 +792,11 @@ pub const TECHS: [TechDef; 122] = [
     t!("s_pounders", "Pilonneurs", 5, 35, 15, [T_S_GREAT_SPITTERS, T_S_BILE_GLANDS], "Pilonneur : colosse de siège qui abat les bâtiments de très loin", race: RACE_SOUCHE),
     t!("s_hives", "Ruches errantes", 6, 45, 15, [T_S_MATRONS], "Ruche errante : forme supérieure de la matrone, qui pond des rongeurs en marchant", race: RACE_SOUCHE),
     t!("s_worms", "Vers-gouffres", 6, 45, 15, [T_S_BURROWERS, T_S_CRUSHERS], "Ver-gouffre : forme supérieure du fouisseur, un ver géant qui s'enterre et surgit en broyant toute une zone", race: RACE_SOUCHE),
+    // ----- Transhumants, suite : familles d'équipement des unités de combat (voir ameliorations/table.rs) -----
+    t!("t_flame", "Lance-flammes", 2, 14, 8, [T_T_GEAR], "Lance-flammes du cavalier, du bélier et du Gardian ; lance-plasma du Berger", race: RACE_TRANSH),
+    t!("t_cannons", "Canons lourds", 3, 20, 10, [T_T_GEAR], "Canon long, chargeur, affût mixte, tourelle dorsale, canons rotatifs, canon de brèche, canons-revolvers", race: RACE_TRANSH),
+    t!("t_rockets", "Roquettes et missiles", 3, 20, 10, [T_T_GEAR, T_T_ELECTRONICS], "Nacelles de roquettes, missiles de la herse, obus à grappe, mortier lourd du Berger", race: RACE_TRANSH),
+    t!("t_field_repair", "Réparation de campagne", 3, 18, 10, [T_T_GEAR, T_T_ELECTRONICS], "Bras de réparation du cavalier, du bélier et du Bouvier ; nanoréparateurs du Mâtin et du Gardian", race: RACE_TRANSH),
 ];
 /// Recherches qui débloquent des améliorations des Transhumants (indices dans TECHS).
 pub const T_T_ARMORY: u8 = 80;
@@ -814,6 +819,12 @@ pub const T_T_RELIEF: u8 = 95;
 /// Bipèdes d'assaut : Bouvier (palier 3), Gardian (palier 4 ; voir troupeau.rs).
 pub const T_T_DROVER: u8 = 117;
 pub const T_T_HERDER: u8 = 118;
+/// Familles d'équipement des unités de combat (le reste : Équipement de guerre, Blindage, Trains de roulement,
+/// Guerre de mouvement, Bulle de convoi ; voir ameliorations/table.rs).
+pub const T_T_FLAME: u8 = 122;
+pub const T_T_CANNONS: u8 = 123;
+pub const T_T_ROCKETS: u8 = 124;
+pub const T_T_FIELD_REPAIR: u8 = 125;
 /// Recherches de la Souche et des Transhumants (indices dans TECHS).
 pub const T_S_SPITTERS: u8 = 48;
 pub const T_S_SHELLS: u8 = 49;
