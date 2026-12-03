@@ -278,8 +278,10 @@ fn templates_keep_only_what_fits_and_what_is_researched() {
     order(&mut w, 0, O_KIT_ACTIVE, &[U_RIDER as i32, 2]);
     assert_eq!(active(&w, 0, U_RIDER), set_of(M_RIDER_LONG, M_RIDER_PLATE, M_RIDER_LOOT));
     assert_eq!(active(&w, 0, U_RAM), 0);
-    // recherche perdue (autre partie) : le gabarit s'y limite
+    // recherche perdue (autre partie) : le gabarit s'y limite, famille par famille
     w.players[0].researched2 &= !(1u64 << (T_T_GEAR - 64));
+    assert_eq!(active(&w, 0, U_RIDER), set_of(M_RIDER_LONG, 0, M_RIDER_LOOT));
+    w.players[0].researched2 &= !(1u64 << (T_T_CANNONS - 64) | 1u64 << (T_T_RECON - 64));
     assert_eq!(active(&w, 0, U_RIDER), 0);
     // un gabarit vidé n'est plus celui de la production
     order(&mut w, 0, O_KIT_SET, &[U_RIDER as i32, 1, 0, 0, 0]);
@@ -525,4 +527,28 @@ fn saves_from_before_the_slots_move_each_upgrade_to_its_own() {
     assert_eq!(w2.units.cold[t].mods, (M_TRACKER_RADAR as u64) << 16);
     assert_eq!(w2.units.cold[h].mods, M_HOLD_BIG as u64 | (M_CART_FAST as u64) << 16 | (M_CART_BIG as u64) << 24);
     assert_eq!(unit_radar(&w2, t), 45);
+}
+
+/// Équipement de guerre ne donne plus qu'un socle : chaque famille d'équipement a sa recherche, qui la débloque sur
+/// toutes les unités qui peuvent la porter (lance-flammes du cavalier, du bélier et du Gardian, lance-plasma du Berger).
+#[test]
+fn each_family_of_gear_has_its_own_research() {
+    let (mut w, _) = game();
+    let r = spawn(&mut w, U_RIDER, 258, 255);
+    w.players[0].researched2 = 0;
+    w.players[0].set_tech(T_T_GEAR);
+    assert!(w.players[0].has_tech(T_T_HEAVY_SHOP));
+    assert_eq!(blocked(&w, Host::U(r), M_RIDER_FLAME), 2, "Équipement de guerre seul : pas de lance-flammes");
+    assert_eq!(blocked(&w, Host::U(r), M_RIDER_TWIN), 0, "le socle reste");
+    for m in [M_RIDER_FLAME, M_RAM_FLAME, M_HERDER_FLAME, M_SHEPHERD_PLASMA] {
+        assert_eq!(MODS[m as usize].tech, T_T_FLAME, "{}", MODS[m as usize].key);
+    }
+    w.players[0].set_tech(T_T_FLAME);
+    assert_eq!(blocked(&w, Host::U(r), M_RIDER_FLAME), 0, "la recherche Lance-flammes le débloque");
+    let u = id(&w, r);
+    fit_now(&mut w, u, M_RIDER_FLAME);
+    assert_eq!(at(w.units.cold[r].mods, SLOT_ARM), M_RIDER_FLAME);
+    // le socle reste petit
+    let socle = MODS.iter().filter(|d| d.tech == T_T_GEAR).count();
+    assert!(socle <= 16, "Équipement de guerre : {socle} améliorations");
 }
