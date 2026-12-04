@@ -31,7 +31,7 @@ pub fn accepts(w: &World, b: usize, item: u8) -> bool {
         BClass::Depot => crate::drones::store_room(bb, item) > 0,
         BClass::Warehouse | BClass::Station | BClass::CargoPad => crate::logistics::accepts(w, b, item),
         BClass::Power => {
-            let e = fuel_energy(bb.kind, item);
+            let e = fuel_for(bb, item);
             e > 0 && bb.fuel + e <= tank_of(bb)
         }
         BClass::Router => bb.stash.len() < 4,
@@ -69,7 +69,7 @@ pub fn insert_item(w: &mut World, b: usize, item: u8) {
         BClass::Power => {
             let bb = &mut w.buildings[b];
             let was_dry = bb.fuel <= 0;
-            bb.fuel += fuel_energy(bb.kind, item);
+            bb.fuel += fuel_for(bb, item);
             refueled(bb);
             if was_dry && bb.fuel > 0 {
                 // de nouveau alimenté : sa zone revient

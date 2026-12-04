@@ -9,6 +9,9 @@
 // - les avant-postes (groupes 2 et plus) : une foreuse sur un gisement voisin et une soute collée qui garde son
 //   minerai ; les chariots de convoi attelés à cette soute en portent le surplus à la soute du campement (carts.ts).
 // Une foreuse dont le gisement touche le campement s'y colle directement.
+// Turbine à vapeur (recherche Modules lourds) : un générateur va sur un geyser proche de la centrale (groupe GEYSER) ; il
+// y produit sans combustible une fois la turbine installée (upgrades.ts). Le choix d'un campement préfère alors un
+// emplacement qui en a un.
 // Fonte mixte (recherche) : la foreuse donne du minerai métallique sur le fer comme sur le cuivre ; le campement et les
 // avant-postes vont alors sur n'importe quel gisement de fer ou de cuivre, et les fonderies passent aux recettes au
 // minerai métallique, réparties entre fer et cuivre selon le stock (`balancePlates`).
@@ -20,6 +23,8 @@ import type { TranshAI } from "./ai.ts";
 
 export const CORE = 0;
 export const POWER = 1;
+/** groupe du générateur posé sur un geyser (seul, relié à la centrale par sa zone) */
+export const GEYSER = -1;
 
 export interface Slot {
   /** type de bâtiment du module */
@@ -67,6 +72,12 @@ export interface Camp {
 const R_OUTPOST = 30; // avant-postes : à cette distance de l'ancrage au plus
 const CORE_R = 14; // fenêtre de recherche des places d'un groupe
 const R_POWER = 22; // centrale : à cette distance de l'ancrage au plus
+// geyser : à cette distance de la centrale au plus (les zones des générateurs se relient à 22 cases de centre à centre),
+// et de l'ancrage (la turbine se paie dans les réserves à 30 cases du générateur)
+const R_GEYSER = 18;
+const R_GEYSER_CORE = 24;
+/** sorte de gisement des geysers (`GEYSER` dans sim/src/data.rs) */
+const GEYSER_SPOT = 250;
 
 // Rôles des fonderies, dans l'ordre où elles sont posées (une recette automatique prendrait le minerai le plus
 // abondant de la soute, souvent le cuivre des avant-postes : chacune a sa recette).
@@ -141,6 +152,12 @@ export function pickSite(ai: TranshAI, fx: number, fy: number, maxD: number, min
     }
     if (hc < 0) score -= 80;
     else score -= hd * 0.8 + (ai.wear[hc] ?? 0) / 40;
+    // turbine à vapeur : un geyser libre près de la centrale vaut un générateur sans combustible
+    if (steamOk(ai)) {
+      const [px, py] = hc >= 0 ? [spots[hc].x + 1, spots[hc].y + 1] : [s.x + 1, s.y + 1];
+      const g = geyserNear(ai, px, py, s.x + 1, s.y + 1);
+      if (g >= 0) score += 10 * Math.min(2, (spots[g].purity ?? 100) / 100);
+    }
     // avant-postes : fer et cuivre neufs autour ; avec la Fonte mixte, tout gisement de métal compte, une seule fois
     let copper = 0;
     let iron = 0;
@@ -179,6 +196,48 @@ export function pickSite(ai: TranshAI, fx: number, fy: number, maxD: number, min
     }
   }
   return best;
+}
+
+/** La turbine à vapeur est-elle à portée (recherche Modules lourds) ? */
+function steamOk(ai: TranshAI): boolean {
+  const t = ai.ids.t.t_fittings2;
+  return t !== undefined && ai.has(t);
+}
+
+/**
+ * Geyser libre (normal ou pur) le plus intéressant pour une centrale en (px, py) et un ancrage en (ax, ay) : à R_GEYSER
+ * cases de la centrale et R_GEYSER_CORE de l'ancrage au plus, sans ennemi armé autour ; -1 s'il n'y en a pas.
+ */
+function geyserNear(ai: TranshAI, px: number, py: number, ax: number, ay: number): number {
+  const spots = ai.ctx.map.spots;
+  const gen = ai.ids.b.t_generator;
+  let best = -1;
+  let bs = -Infinity;
+  for (let j = 0; j < spots.length; j++) {
+    const o = spots[j];
+    if (o.kind !== GEYSER_SPOT || (o.purity ?? 100) < 100) continue;
+    const d = Math.hypot(o.x + 1 - px, o.y + 1 - py);
+    if (d > R_GEYSER || Math.hypot(o.x + 1 - ax, o.y + 1 - ay) > R_GEYSER_CORE) continue;
+    const score = (o.purity ?? 100) - d;
+    if (score <= bs || !ai.ctx.sim.canPlace(ai.ctx.slot, gen, o.x, o.y, 0)) continue;
+    if (ai.enemySum(T.Surface, (o.x + 1) * TILE, (o.y + 1) * TILE, 20) > 0) continue;
+    bs = score;
+    best = j;
+  }
+  return best;
+}
+
+/**
+ * Geyser où envoyer un générateur à turbine à vapeur : la recherche est faite, la centrale a déjà un générateur déployé,
+ * aucun n'est prévu sur un geyser, et il y en a un libre près de la centrale ; -1 sinon.
+ */
+export function geyserFor(ai: TranshAI, camp: Camp): number {
+  if (!steamOk(ai) || camp.slots.some((s) => s.group === GEYSER)) return -1;
+  const gen = ai.ids.b.t_generator;
+  if (!camp.slots.some((s) => s.kind === gen && s.ref)) return -1;
+  const d = camp.slots.find((s) => s.group === POWER && s.spot >= 0);
+  const [px, py] = d ? [d.bx + 1, d.by + 1] : [camp.ax, camp.ay];
+  return geyserNear(ai, px, py, camp.ax, camp.ay);
 }
 
 /** Nouveau campement : la foreuse de fer de l'ancrage et celle de la centrale sont les premiers modules prévus. */
@@ -382,6 +441,13 @@ function planSlot(ai: TranshAI, camp: Camp, ukind: number): Slot | null {
     return null;
   }
   if (bkind === b.t_generator) {
+    // un geyser libre près de la centrale : ce générateur y va (turbine à vapeur, upgrades.ts)
+    const g = geyserFor(ai, camp);
+    if (g >= 0) {
+      const sp = ai.ctx.map.spots[g];
+      ai.log("générateur vers le geyser", g);
+      return add(sp.x, sp.y, "", g, GEYSER);
+    }
     const p = placeIn(ai, camp, POWER, bkind) ?? placeIn(ai, camp, CORE, bkind);
     return p ? add(p.bx, p.by, "", -1, camp.slots.some((s) => s.group === POWER) && placeOk(camp, POWER, p) ? POWER : CORE) : null;
   }
@@ -552,6 +618,8 @@ function ensurePower(ai: TranshAI, camp: Camp, out: Cmd[]): void {
 function sync(ai: TranshAI, camp: Camp, out: Cmd[]): void {
   movePower(ai, camp);
   ensurePower(ai, camp, out);
+  // geyser pris entre-temps (centrale d'un adversaire…) : on n'y compte plus
+  camp.slots = camp.slots.filter((s) => s.group !== GEYSER || s.unit || s.ref || ai.ctx.sim.canPlace(ai.ctx.slot, s.kind, s.bx, s.by, 0));
   const used = new Set<number>();
   for (const s of camp.slots) if (s.ref) used.add(s.ref);
   for (const s of camp.slots.slice()) {

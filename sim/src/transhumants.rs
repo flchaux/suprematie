@@ -969,7 +969,17 @@ pub fn info(w: &World, b: usize) -> String {
     // générateur : ses poteaux (nombre, plafond, cases) pour le bouton « Planter un poteau » et la portée affichée
     let poles = if bb.kind == B_T_GENERATOR {
         let at: Vec<String> = poles_of(w, b).iter().map(|&p| format!("[{},{}]", w.buildings[p].x, w.buildings[p].y)).collect();
-        format!(",\"poles\":[{}],\"polesMax\":{},\"poleReach\":{},\"at\":[{},{}]", at.join(","), crate::ameliorations::poles_max(bb), bdef(B_T_POLE).connect, bb.x, bb.y)
+        // geyser : sa pureté s'il est posé dessus (0 : ailleurs), et s'il y tourne à la vapeur
+        format!(
+            ",\"poles\":[{}],\"polesMax\":{},\"poleReach\":{},\"at\":[{},{}],\"geyser\":{},\"steam\":{}",
+            at.join(","),
+            crate::ameliorations::poles_max(bb),
+            bdef(B_T_POLE).connect,
+            bb.x,
+            bb.y,
+            bb.purity,
+            crate::ameliorations::steam(bb)
+        )
     } else if bb.kind == B_T_HOLD {
         let cost: Vec<String> = udef(U_T_CART).cost.iter().map(|&(it, n)| format!("[{},{}]", it, n)).collect();
         format!(",\"carts\":{},\"cartsMax\":{},\"cartCost\":[{}]", carts_of(w, b).len(), CARTS_PER_HOLD, cost.join(","))

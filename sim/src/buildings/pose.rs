@@ -330,10 +330,15 @@ fn can_place_with(w: &World, owner: u8, kind: u16, x: i32, y: i32, dir: u8, terr
             if def.water != water {
                 return false;
             }
-            if def.deposit == 0 && w.map.deposit[i] != 0 {
+            // (le générateur nomade se déploie aussi sur un geyser, qu'il couvre en entier : voir plus bas)
+            if def.deposit == 0 && w.map.deposit[i] != 0 && !(kind == B_T_GENERATOR && w.map.deposit[i] == GEYSER) {
                 return false;
             }
         }
+    }
+    // générateur nomade sur un geyser : il le couvre en entier (sa turbine à vapeur s'en sert, voir ameliorations::steam)
+    if kind == B_T_GENERATOR && crate::map::deposit_under(&w.map, x, y, bw, bh) == GEYSER && geyser_under(w, x, y, bw, bh).is_none() {
+        return false;
     }
     // Souche : rien ne pousse dans le désert ni dans les terres volcaniques (sauf terraformés), sauf la
     // graine-mère, qui terraforme autour d'elle une fois poussée (voir biomes.rs)
@@ -351,6 +356,11 @@ fn can_place_with(w: &World, owner: u8, kind: u16, x: i32, y: i32, dir: u8, terr
         }
     }
     true
+}
+
+/// Geyser entièrement couvert par l'emprise (x, y, bw, bh) : son indice dans les gisements.
+pub fn geyser_under(w: &World, x: i32, y: i32, bw: i32, bh: i32) -> Option<usize> {
+    w.map.spots.iter().position(|s| s.kind == GEYSER && s.x >= x && s.y >= y && s.x + 2 <= x + bw && s.y + 2 <= y + bh)
 }
 
 /// Points de vie gagnés par un chantier qui passe de l'avancement `from` à `to` (sur `BUILD_FULL`) : la part
@@ -411,8 +421,8 @@ pub fn place_building(w: &mut World, owner: u8, kind: u16, x: i32, y: i32, dir: 
         rally: (fx * TILE + TILE / 2 + DIRS[(dir & 3) as usize].0 * TILE * 3, fy * TILE + TILE / 2 + DIRS[(dir & 3) as usize].1 * TILE * 3),
         enabled: true,
         stash: if crate::logistics::carrier_kind(def.class).is_some() { vec![0; 2 * NUM_ITEMS] } else { Vec::new() },
-        // pureté du gisement (extracteur, centrale géothermique)
-        purity: if def.deposit != 0 { w.map.purity_under(x, y, bw, bh) as u8 } else { 0 },
+        // pureté du gisement (extracteur, centrale géothermique ; générateur nomade sur un geyser)
+        purity: if def.deposit != 0 || (kind == B_T_GENERATOR && geyser_under(w, x, y, bw, bh).is_some()) { w.map.purity_under(x, y, bw, bh) as u8 } else { 0 },
         ..Building::default()
     };
     for ty in y..y + bh {

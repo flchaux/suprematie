@@ -10,7 +10,7 @@
 //!   (énergie à 100 %, cadence, pureté, niveau, usure des gisements), sans pénurie ni sortie bloquée.
 //!   Les chantiers ne comptent pas. Débits en centièmes d'objet par minute.
 
-use crate::buildings::{clock_of, crafter_speed, fuelless, max_supply, power_prod_of, purity_of, supply_of, RECIPE_SCALE};
+use crate::buildings::{clock_of, crafter_speed, max_supply, power_prod_of, purity_of, supply_of, RECIPE_SCALE};
 use crate::data::*;
 use crate::fixed::TILE;
 use crate::world::*;
@@ -219,7 +219,7 @@ fn machine_rates(w: &World, b: usize, prod: &mut [u64; N], cons: &mut [u64; N]) 
             }
         }
         // générateur à pleine charge : il brûle sa puissance (power_tick : power_prod_of × charge / capacité)
-        BClass::Power if !fuelless(bb.kind) => {
+        BClass::Power if !crate::buildings::no_fuel(bb) => {
             let it = if bb.kind == B_CRYSTAL_REACTOR { ENERGY_CELL } else { HYDROCARBON };
             let e = crate::buildings::fuel_energy(bb.kind, it).max(1) as u64;
             let lean = if crate::ameliorations::fit(bb) == crate::ameliorations::M_GEN_LEAN { 2 } else { 1 };

@@ -1514,7 +1514,8 @@ pub fn gue_demo() -> World {
 /// Démo des Transhumants (`?demo=nomades`) : une soute déployée et garnie, trois chariots de convoi (deux
 /// rapportent la sortie d'une fonderie éloignée, un livre des plaques à un assembleur éloigné), un
 /// générateur nomade et une file de poteaux relais ; au-dessus, un campement de modules collés (réseau de transfert,
-/// passerelles). Réseau partout.
+/// passerelles) ; en dessous, deux geysers purs, l'un sous un générateur à turbine à vapeur, l'autre libre à côté d'un
+/// chenillard générateur. Réseau partout.
 pub fn nomades_demo() -> World {
     let mut w = World::new(&[23, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
     w.infinite_grid = true;
@@ -1569,6 +1570,20 @@ pub fn nomades_demo() -> World {
         w.buildings[a].recipe = recipe("gear");
     }
     put(&mut w, B_T_LAB, cx + 3, cy + 2);
+    // geysers purs sous le générateur : l'un porte un générateur à turbine à vapeur (sans combustible), l'autre attend
+    // le chenillard générateur posé à côté (clic droit sur le geyser)
+    for gx in [hx - 8, hx + 8] {
+        for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            let i = w.map.idx(gx + dx, hy + 10 + dy);
+            w.map.deposit[i] = GEYSER;
+        }
+        w.map.spots.push(crate::map::Spot { kind: GEYSER, x: gx, y: hy + 10, purity: crate::map::PURITY_PURE });
+    }
+    w.wear.resize(w.map.spots.len(), 0);
+    if let Some(g) = put(&mut w, B_T_GENERATOR, hx - 8, hy + 10) {
+        w.buildings[g].mods = (crate::ameliorations::M_GEN_STEAM as u64) << 8;
+    }
+    w.spawn_unit(U_CH_GENERATOR, 0, (hx + 4) * TILE, (hy + 14) * TILE);
     w.power_dirty = true;
     w
 }

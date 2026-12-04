@@ -1,5 +1,5 @@
 // Bot des Transhumants : aiguillage par race, campement collé et centrale, chariots en navette, production de
-// l'atelier, recherche, réparation des épaves, reprise d'une sauvegarde.
+// l'atelier, recherche, réparation des épaves, générateur sur un geyser, reprise d'une sauvegarde.
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { Sim, pack, parseBotDump, ORDER_DELAY, BUILD_FULL, O, hasTech } from "@supreme/shared";
@@ -8,6 +8,7 @@ import { createBot, type Bot, type MapInfo } from "../src/bots/index.ts";
 import { SkirmishAI } from "../src/bots/ai.ts";
 import { TranshAI } from "../src/bots/transh/ai.ts";
 import { repairThink } from "../src/bots/transh/repair.ts";
+import { GEYSER, POWER, geyserFor, type Camp, type Slot } from "../src/bots/transh/camp.ts";
 
 const wasm = readFileSync(new URL("../../client/public/sim.wasm", import.meta.url));
 
@@ -114,6 +115,31 @@ describe("bot des Transhumants", () => {
     // le cavalier vétéran équipé passe avant le pisteur
     const rider = hulks.find((h) => data.units[h[1]].key === "rider")!;
     expect(out).toEqual([[O.HULK, shop.ref, rider[0], 0]]);
+  });
+
+  it("envoie un générateur sur un geyser normal ou pur près de la centrale, une fois la turbine à vapeur à portée", () => {
+    const [drill, gen, fittings2] = [1, 2, 7];
+    // hydrocarbure de la centrale, geyser pur à 11 cases, geyser impur tout près, geyser pur trop loin
+    const spots = [
+      { kind: 5, x: 100, y: 100 },
+      { kind: 250, x: 110, y: 104, purity: 200 },
+      { kind: 250, x: 104, y: 96, purity: 50 },
+      { kind: 250, x: 140, y: 100, purity: 200 },
+    ];
+    let researched = false;
+    const ai = {
+      ids: { t: { t_fittings2: fittings2 }, b: { t_generator: gen } },
+      has: (t: number) => researched && t === fittings2,
+      ctx: { slot: 0, map: { spots }, sim: { canPlace: () => true } },
+      enemySum: () => 0,
+    } as unknown as TranshAI;
+    const slot = (kind: number, bx: number, by: number, spot: number, group: number, ref: number): Slot => ({ kind, bx, by, w: 2, h: 2, recipe: "", spot, group, unit: 0, ref, sent: 0, idle: 0, tries: 0 });
+    const camp = { ax: 96, ay: 96, hc: 0, slots: [slot(drill, 100, 100, 0, POWER, 11), slot(gen, 102, 100, -1, POWER, 12)] } as unknown as Camp;
+    expect(geyserFor(ai, camp), "sans la recherche Modules lourds").toBe(-1);
+    researched = true;
+    expect(geyserFor(ai, camp), "le geyser pur à portée").toBe(1);
+    camp.slots.push(slot(gen, 110, 104, 1, GEYSER, 0));
+    expect(geyserFor(ai, camp), "un seul générateur sur un geyser").toBe(-1);
   });
 
   it("reprend une sauvegarde exactement (état du bot compris)", async () => {

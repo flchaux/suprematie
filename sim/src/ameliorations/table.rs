@@ -264,6 +264,8 @@ pub const M_HERDER_RADAR: u8 = 146;
 pub const M_HERDER_ROCKETS: u8 = 147;
 pub const M_HERDER_FLAK: u8 = 148;
 pub const M_HERDER_MORTAR: u8 = 149;
+// générateur nomade : spécialité, turbine à vapeur (sur un geyser, voir ameliorations::steam)
+pub const M_GEN_STEAM: u8 = 150;
 
 /// Valeurs communes à toutes les améliorations (premier palier, sans recherche).
 const MD: ModDef = ModDef {
@@ -307,7 +309,7 @@ macro_rules! md {
 /// Les améliorations ; l'indice est sauvegardé : toute nouvelle amélioration va à la fin. (Un `static` : la table dépasse
 /// la taille au-delà de laquelle Clippy refuse un tableau `const`, copié à chaque usage.)
 #[rustfmt::skip]
-pub static MODS: [ModDef; 150] = [
+pub static MODS: [ModDef; 151] = [
     MD,
     // ----- Arche : armement (remplace le canon d'origine : 120 dégâts par seconde à 24 cases) -----
     md!(U_ARK, SLOT_ARM, "ark_w_siege", "Canon lourd", "mod_gun", T_T_ARMORY, 40, 20, [(STEEL, 24), (GEAR, 12), (AMMO, 6)], "Remplace le canon : 164 dégâts/s en zone, portée 42 cases, pas à moins de 5."),
@@ -474,4 +476,6 @@ pub static MODS: [ModDef; 150] = [
     md!(U_HERDER, SLOT_SHOULDER, "herder_rockets", "Roquettes d'épaule", "mod_rockets", T_T_HERDER, 30, 15, [(STEEL, 14), (AMMO, 10), (CIRCUIT, 6)], "S'ajoute aux canons : 8 roquettes de 70 dégâts en zone toutes les 5 s, portée 34 cases."),
     md!(U_HERDER, SLOT_SHOULDER, "herder_flak", "Affût antiaérien d'épaule", "mod_flak", T_T_HERDER, 30, 15, [(STEEL, 12), (GEAR, 10), (CIRCUIT, 8)], "S'ajoute aux canons : 150 dégâts/s en zone contre l'air, portée 30 cases."),
     md!(U_HERDER, SLOT_SHOULDER, "herder_mortar", "Mortier d'épaule", "mod_mortar", T_T_HERDER, 35, 18, [(STEEL, 20), (GEAR, 10), (AMMO, 12)], "S'ajoute aux canons : obus de 600 dégâts en zone toutes les 4 s, de 8 à 44 cases ; il tire en chemin."),
+    // ----- générateur nomade : spécialité, autre branche que les grands réservoirs -----
+    md!(U_CH_GENERATOR, SLOT_SPEC, "gen_steam", "Turbine à vapeur", "mod_steam", T_T_FITTINGS2, 30, 12, [(COPPER_PLATE, 20), (STEEL, 6), (GEAR, 6)], "Déployé sur un geyser : ne brûle rien et produit sa puissance × la pureté du geyser, qui ondule de 50 % à 150 % sur une minute. Ailleurs, générateur ordinaire."),
 ];

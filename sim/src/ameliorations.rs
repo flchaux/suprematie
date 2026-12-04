@@ -494,6 +494,13 @@ pub fn tank_mult(bb: &Building) -> i32 {
     }
 }
 
+/// Générateur nomade à turbine à vapeur déployé sur un geyser (pureté relevée à la pose, voir `buildings::place_building`) :
+/// il ne brûle rien et produit selon le geyser (`buildings::gen_prod`).
+#[inline]
+pub fn steam(bb: &Building) -> bool {
+    bb.kind == B_T_GENERATOR && bb.purity > 0 && spec(bb) == M_GEN_STEAM
+}
+
 /// Poteaux relais d'un générateur nomade avec les lignes I et II.
 pub const LINES1_POLES: usize = 6;
 pub const LINES2_POLES: usize = 12;

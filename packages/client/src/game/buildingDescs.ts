@@ -82,7 +82,7 @@ export const BUILDING_DESCS: Record<string, string> = {
   t_furnace: "Recettes de la fonderie, deux fois plus gourmandes en minerai ; échange avec les modules de son réseau. Garde sa recette au repli.",
   t_assembler: "Recettes de l'assembleur ; échange avec les modules de son réseau. Garde sa recette au repli.",
   t_refinery: "Raffine l'hydrocarbure en carburant, et le cristal une fois la recherche faite ; deux fois plus gourmande en ressources brutes.",
-  t_generator: "Alimente les modules proches. Brûle hydrocarbure ou carburant, gardé au repli.",
+  t_generator: "Alimente les modules proches. Brûle hydrocarbure ou carburant, gardé au repli ; sur un geyser, avec la turbine à vapeur, rien.",
   t_hold: "Dépôt des Transhumants : sert les ateliers, puis les modules de son réseau. Garde son stock et ses navettes au repli.",
   t_lab: "Change les relevés en recherche ; sans relevés, en tire lentement des environs.",
   t_workshop: "Produit chenillards et armée. La soute de son réseau et les chariots de convoi lui apportent les composants.",

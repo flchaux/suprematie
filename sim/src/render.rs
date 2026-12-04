@@ -270,7 +270,7 @@ fn building_words(w: &World, b: usize, broods: &[(u32, u32)], out: &mut Vec<i32>
                 flags |= 32;
                 missing = SEVE as i32 + 1;
             }
-            BClass::Power if bb.fuel <= 0 && !crate::buildings::fuelless(bb.kind) => flags |= 32,
+            BClass::Power if bb.fuel <= 0 && !crate::buildings::no_fuel(bb) => flags |= 32,
             _ => {}
         }
         // Souche : organe producteur, matrice ou usine coupés du réseau de racines (ce qui tient lieu d'énergie)
@@ -751,7 +751,7 @@ pub fn power_zones(w: &World, player: i32) -> String {
         }
         let (bw, bh) = bb.size();
         let gen = def.class == BClass::Power;
-        let fuel = if crate::buildings::fuelless(bb.kind) { 1000 } else if gen { (bb.fuel.max(0) as i64 * 1000 / crate::buildings::tank_of(bb).max(1) as i64) as i32 } else { -1 };
+        let fuel = if crate::buildings::no_fuel(bb) { 1000 } else if gen { (bb.fuel.max(0) as i64 * 1000 / crate::buildings::tank_of(bb).max(1) as i64) as i32 } else { -1 };
         // un générateur à sec ne forme pas de zone, sauf le nomade (son réseau éventuel est celui d'un relais voisin)
         let net = if crate::buildings::dead_dry(bb) { 0 } else { bb.net };
         let net = if w.nets.get(net as usize).is_some_and(|n| n.unlimited) { 0 } else { net };

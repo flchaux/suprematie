@@ -220,10 +220,10 @@ function cursorIntent(gc: GameClient, x: number, y: number): CursorKind {
     const s = spotAt(gc, Math.floor(g.x), Math.floor(g.z));
     if (s && gc.harvestRecipe(s.kind) >= 0) return "harvest";
   }
-  // chenillard foreuse sur un gisement libre : il s'y rend et s'y déploie
-  if (!tb && units.some((u) => gc.data!.units[u.kind].key === "ch_drill")) {
+  // chenillard foreuse sur un gisement libre, chenillard générateur sur un geyser : il s'y rend et s'y déploie
+  if (!tb && units.some((u) => ["ch_drill", "ch_generator"].includes(gc.data!.units[u.kind].key))) {
     const s = spotAt(gc, Math.floor(g.x), Math.floor(g.z));
-    if (s && s.kind !== 250) return "harvest";
+    if (s && units.some((u) => gc.data!.units[u.kind].key === crawlerFor(s.kind))) return "harvest";
   }
   if (engs) {
     const f = gc.frame;
@@ -384,8 +384,8 @@ export function contextCommand(c: GameClient, x: number, y: number, queue: boole
       return;
     }
   }
-  // chenillard foreuse sur un gisement libre : il s'y rend et s'y déploie
-  if (!tb && drillDeployAt(c, units, g.x, g.z, queue)) return;
+  // chenillard foreuse sur un gisement libre, chenillard générateur sur un geyser : il s'y rend et s'y déploie
+  if (!tb && crawlerDeployAt(c, units, g.x, g.z, queue)) return;
   // commandant sur un gisement libre (sans extracteur) : récolte avec sa fonderie intégrée
   if (!tb && harvestAt(c, units, g.x, g.z, queue, false)) return;
   // épave
@@ -420,23 +420,35 @@ export function harvestRecipe(c: GameClient, raw: number): number {
   return !me || hasTech(me, c.data.recipes[r].tech) ? r : -1;
 }
 
+/** Sorte de gisement des geysers (`GEYSER` dans sim/src/data.rs). */
+const GEYSER = 250;
+
+/** Chenillard qui se déploie sur un gisement de cette sorte : le générateur sur un geyser, la foreuse ailleurs. */
+function crawlerFor(spotKind: number): string {
+  return spotKind === GEYSER ? "ch_generator" : "ch_drill";
+}
+
 /**
- * Transhumants : le chenillard foreuse sélectionné le plus proche du gisement libre sous (x, z) y roule et
- * s'y déploie (les autres unités s'y rendent). Faux s'il n'y a ni foreuse ni gisement là (pas un geyser).
+ * Transhumants : le chenillard foreuse sélectionné le plus proche du gisement libre sous (x, z) y roule et s'y
+ * déploie ; sur un geyser, le chenillard générateur (sa turbine à vapeur s'en sert). Les autres unités s'y rendent.
+ * Faux s'il n'y a pas de gisement là, ou pas de chenillard qui s'y déploie.
  */
-function drillDeployAt(c: GameClient, units: { id: number; kind: number; x: number; y: number }[], x: number, z: number, queue: boolean): boolean {
+function crawlerDeployAt(c: GameClient, units: { id: number; kind: number; x: number; y: number }[], x: number, z: number, queue: boolean): boolean {
   const spot = spotAt(c, Math.floor(x), Math.floor(z));
-  const drills = units.filter((u) => c.data!.units[u.kind].key === "ch_drill");
-  if (!spot || spot.kind === 250 || !drills.length) return false;
-  // centre du gisement (2 × 2 cases) : le chenillard s'y arrête, la foreuse le couvre
+  if (!spot) return false;
+  const key = crawlerFor(spot.kind);
+  const crawlers = units.filter((u) => c.data!.units[u.kind].key === key);
+  if (!crawlers.length) return false;
+  // centre du gisement (2 × 2 cases) : le chenillard s'y arrête, son module le couvre
   const cx = (spot.x + 1) * TILE;
   const cz = (spot.y + 1) * TILE;
-  const best = drills.reduce((a, b) => (Math.hypot(b.x - cx, b.y - cz) < Math.hypot(a.x - cx, a.y - cz) ? b : a));
+  const best = crawlers.reduce((a, b) => (Math.hypot(b.x - cx, b.y - cz) < Math.hypot(a.x - cx, a.y - cz) ? b : a));
   c.cmd(Ord.deployAt([best.id], cx, cz, queue));
   const rest = units.filter((u) => u.id !== best.id);
   if (rest.length) c.cmd(Ord.move(rest, Math.round(x * TILE), Math.round(z * TILE), queue, false));
   c.scene?.addMarker(spot.x + 1, spot.y + 1, 0xff9a3c);
-  pushMessage(`Chariot foreuse : il se rend sur le gisement de ${c.data!.items[spot.kind]?.name.toLowerCase() ?? "minerai"} et s'y déploie`, "info");
+  if (spot.kind === GEYSER) pushMessage("Chenillard générateur : il se rend sur le geyser et s'y déploie (avec la turbine à vapeur, il y produit sans combustible)", "info");
+  else pushMessage(`Chariot foreuse : il se rend sur le gisement de ${c.data!.items[spot.kind]?.name.toLowerCase() ?? "minerai"} et s'y déploie`, "info");
   sfx.confirm();
   return true;
 }

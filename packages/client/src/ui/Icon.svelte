@@ -95,6 +95,8 @@
     mod_loot: '<path d="M5 21V6h9"/><path d="M14 6v5M11 11h6l-1 4h-4z"/><path d="M3 21h8M5 10l4-4"/>',
     mod_fast: '<path d="M3 6l7 6-7 6zM12 6l7 6-7 6z"/>',
     mod_lean: '<path d="M4 20C4 10 10 4 20 4c0 10-6 16-16 16z"/><path d="M4 20 14 10"/>',
+    // turbine à vapeur : dôme de chaudière posé au sol, trois volutes de vapeur
+    mod_steam: '<path d="M3 21h18"/><path d="M6 21v-5a6 6 0 0 1 12 0v5"/><path d="M9 9c-1.500-1.500 1.500-2.500 0-5M12 8c-1.500-1.500 1.500-2.500 0-5M15 9c-1.500-1.500 1.500-2.500 0-5"/>',
     mod_yield: '<circle cx="12" cy="12" r="8"/><path d="M12 8v8M8 12h8"/>',
     mod_vet: '<path d="M12 3 15 9.500 22 10l-5 4.500 1.500 7L12 18l-6.500 3.500L7 14.500 2 10l7-.5z"/>',
     // robots des Transhumants

@@ -19,6 +19,17 @@ pub fn fuel_energy(kind: u16, item: u8) -> i32 {
     }
 }
 
+/// Énergie que donne cet objet au générateur `bb` : celle de son type, rien pour un générateur nomade à turbine à
+/// vapeur sur un geyser (il ne prend pas de combustible).
+#[inline]
+pub fn fuel_for(bb: &Building, item: u8) -> i32 {
+    if crate::ameliorations::steam(bb) {
+        0
+    } else {
+        fuel_energy(bb.kind, item)
+    }
+}
+
 /// Objet combustible (hydrocarbure, carburant, cellule d'énergie) : le tapis ou le bras qui le
 /// transporte est alimenté par lui et ne s'arrête pas, même hors zone électrique.
 #[inline]
@@ -68,13 +79,12 @@ pub(super) fn tick_generator(w: &mut World, b: usize) {
 }
 
 pub(super) fn feed_generator_from_depot(w: &mut World, b: usize) {
-    let kind = w.buildings[b].kind;
     let depots = touching_depots(w, b);
     if depots.is_empty() {
         return;
     }
     for it in [HYDROCARBON, FUEL, ENERGY_CELL] {
-        let e = fuel_energy(kind, it);
+        let e = fuel_for(&w.buildings[b], it);
         if e <= 0 || w.buildings[b].fuel + e > tank_of(&w.buildings[b]) {
             continue;
         }
@@ -100,13 +110,13 @@ pub const DRY_RESERVE: i32 = 100;
 /// réserve, `DRY_RESERVE`).
 #[inline]
 pub fn dead_dry(bb: &Building) -> bool {
-    bb.def().class == BClass::Power && bb.fuel <= 0 && !crate::buildings::fuelless(bb.kind) && bb.kind != B_T_GENERATOR
+    bb.def().class == BClass::Power && bb.fuel <= 0 && !no_fuel(bb) && bb.kind != B_T_GENERATOR
 }
 
 /// Production possible d'un générateur en ce moment (kW) : nominale s'il a du combustible (ou n'en brûle pas),
 /// réserve pour un générateur nomade à sec, rien sinon.
 pub fn gen_now(w: &World, bb: &Building) -> i32 {
-    if bb.fuel > 0 || crate::buildings::fuelless(bb.kind) {
+    if bb.fuel > 0 || no_fuel(bb) {
         gen_prod(w, bb)
     } else if bb.kind == B_T_GENERATOR && bb.upgrade == 0 {
         DRY_RESERVE
@@ -349,8 +359,8 @@ pub fn power_tick(w: &mut World) {
             let used = demand.min(cap);
             for &g in &gens {
                 let bb = &mut w.buildings[g as usize];
-                // la géothermie ne brûle rien
-                if bb.alive && bb.fuel > 0 && !crate::buildings::fuelless(bb.kind) {
+                // la géothermie (et la turbine à vapeur sur un geyser) ne brûle rien
+                if bb.alive && bb.fuel > 0 && !no_fuel(bb) {
                     // turbine sobre des Transhumants : moitié moins
                     let lean = crate::ameliorations::fit(bb) == crate::ameliorations::M_GEN_LEAN;
                     let burn = (power_prod_of(bb) as i64 * used / cap / if lean { 2 } else { 1 }).max(1) as i32;
@@ -398,17 +408,29 @@ pub fn use_power(w: &mut World, b: usize, amount: i32) -> i32 {
 }
 
 /// Production d'un générateur en ce moment (kW) : sa puissance nominale, ou, pour une centrale
-/// géothermique, celle de son geyser.
+/// géothermique et un générateur nomade à turbine à vapeur sur un geyser, celle du geyser.
 pub fn gen_prod(w: &World, bb: &Building) -> i32 {
-    let p = if bb.kind == B_GEOTHERMAL { geo_output(w, bb) } else { power_prod_of(bb) };
+    let p = if bb.kind == B_GEOTHERMAL {
+        geo_output(w, bb)
+    } else if crate::ameliorations::steam(bb) {
+        geyser_wave(w, bb, power_prod_of(bb) as i64 * purity_of(bb) as i64 / 100)
+    } else {
+        power_prod_of(bb)
+    };
     // cadence : un générateur surcadencé produit (et brûle) d'autant plus
     (p as i64 * clock_of(bb) as i64 / 100) as i32
 }
 
-/// Générateur sans combustible : centrale géothermique, socle à EPPZ.
+/// Générateur sans combustible : centrale géothermique, socle à EPPZ, groupe de l'Arche.
 #[inline]
 pub fn fuelless(kind: u16) -> bool {
     matches!(kind, B_GEOTHERMAL | B_EPPZ_SOCKET | B_ARK_DOCK)
+}
+
+/// Ce générateur ne brûle rien : son type (`fuelless`), ou un générateur nomade à turbine à vapeur sur un geyser.
+#[inline]
+pub fn no_fuel(bb: &Building) -> bool {
+    fuelless(bb.kind) || crate::ameliorations::steam(bb)
 }
 
 /// Période (ticks) de l'ondulation d'un geyser : une minute.
@@ -420,7 +442,12 @@ pub fn geo_output(w: &World, bb: &Building) -> i32 {
     if !bb.complete() || bb.upgrade > 0 {
         return 0;
     }
-    let base = bb.def().power_prod as i64 * purity_of(bb) as i64 / 100;
+    geyser_wave(w, bb, bb.def().power_prod as i64 * purity_of(bb) as i64 / 100)
+}
+
+/// Puissance `base` d'un bâtiment sur un geyser à cet instant : de 50 % à 150 % en triangle sur `GEO_PERIOD`, avec le
+/// décalage propre à la position du bâtiment (centrale géothermique, générateur nomade à turbine à vapeur).
+pub fn geyser_wave(w: &World, bb: &Building, base: i64) -> i32 {
     let t = (w.tick + crate::rng::hash3(bb.x, bb.y, 0x6e0) % GEO_PERIOD) % GEO_PERIOD;
     let half = GEO_PERIOD / 2;
     let tri = if t < half { t } else { GEO_PERIOD - t } as i64;

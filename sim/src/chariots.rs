@@ -512,8 +512,8 @@ fn demand(w: &World, s: usize, h: Store, b: usize) -> Vec<(u8, u16)> {
             let room = (buildings::tank_of(bb) - bb.fuel).max(0);
             return [HYDROCARBON, FUEL, ENERGY_CELL]
                 .into_iter()
-                .find(|&it| buildings::fuel_energy(bb.kind, it) > 0 && h.has(w, it) > 0)
-                .map(|it| (it, (room / buildings::fuel_energy(bb.kind, it).max(1)).min(cap as i32) as u16))
+                .find(|&it| buildings::fuel_for(bb, it) > 0 && h.has(w, it) > 0)
+                .map(|it| (it, (room / buildings::fuel_for(bb, it).max(1)).min(cap as i32) as u16))
                 .filter(|&(_, n)| n > 0)
                 .into_iter()
                 .collect();

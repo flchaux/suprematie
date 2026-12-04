@@ -109,6 +109,10 @@ pub(super) fn share_fuel(w: &mut World, b: usize, twins: &[usize]) {
         } else {
             continue;
         };
+        // une turbine à vapeur sur un geyser ne brûle rien : elle donne son combustible, n'en reçoit pas
+        if crate::ameliorations::steam(&w.buildings[to]) {
+            continue;
+        }
         let fed = if to == b { *b_feed.get_or_insert_with(|| own_feed(w, b)) } else { own_feed(w, c) };
         if (fed && have >= 2 * unit) || have + unit > tank_of(&w.buildings[to]) {
             continue;
@@ -130,7 +134,7 @@ fn uses_item(bb: &Building, it: u8) -> bool {
         BClass::Crafter => bb.recipe != RECIPE_NONE && RECIPES[bb.recipe as usize].inputs.iter().any(|x| x.0 == it),
         BClass::Lab => (PACK1..PACK1 + 6).contains(&it),
         BClass::Factory => bb.queue.first().is_some_and(|q| udef(q.0).cost.iter().any(|c| c.0 == it)),
-        BClass::Power => fuel_energy(bb.kind, it) > 0,
+        BClass::Power => fuel_for(bb, it) > 0,
         _ => false,
     }
 }

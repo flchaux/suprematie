@@ -105,9 +105,9 @@ fn the_table_of_upgrades_is_sound() {
         let k = k as u16;
         let per: Vec<usize> = (0..slots(k).len() as u8).map(|sl| MODS.iter().filter(|d| d.host == k && d.slot == sl).count()).collect();
         if k == U_CH_GENERATOR {
-            // rendement : deux choix ; spécialité : le réservoir triplé seul (les câbles longs sont devenus les
-            // lignes) ; lignes : deux paliers
-            assert_eq!(per, [2, 1, 2], "{}", u.key);
+            // rendement : deux choix ; spécialité : le réservoir triplé ou la turbine à vapeur (les câbles longs sont
+            // devenus les lignes) ; lignes : deux paliers
+            assert_eq!(per, [2, 2, 2], "{}", u.key);
         } else if k == U_CH_WORKSHOP {
             // tracteur du mécano : deux paliers
             assert_eq!(per, [2, 2, 2], "{}", u.key);

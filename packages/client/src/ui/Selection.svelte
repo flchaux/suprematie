@@ -212,7 +212,7 @@
     if (powered && info.sat < 512) return { text: info.sat === 0 ? "Sans courant : plus de combustible dans la zone" : `Sous-alimenté (${Math.round((info.sat / 1024) * 100)} %) : pas assez d'énergie`, kind: "warn" };
     // module des Transhumants : amélioration en cours d'installation
     if (info.transh?.mods?.job) return { text: `Installation d'une amélioration${bdef.cls === BClass.Depot || bdef.cls === BClass.Power ? " (toujours en service)" : " : à l'arrêt jusqu'à la fin"}`, kind: "build" };
-    if (bdef.cls === BClass.Power && !["geothermal", "eppz_socket", "ark_dock"].includes(bdef.key) && (info.fuel ?? 0) <= 0 && info.build >= 65536) return { text: "Sans combustible : il ne produit rien", kind: "warn" };
+    if (bdef.cls === BClass.Power && !["geothermal", "eppz_socket", "ark_dock"].includes(bdef.key) && !info.transh?.steam && (info.fuel ?? 0) <= 0 && info.build >= 65536) return { text: "Sans combustible : il ne produit rien", kind: "warn" };
     if (bdef.cls === BClass.Crafter && info.recipe !== RECIPE_NONE && !info.working) {
       const r = recipeIn(d, sb!.kind, d.recipes[info.recipe]);
       if (info.out + r.output[1] > Math.max(4, r.output[1] * 3)) return { text: `Sortie bloquée : ${d.items[r.output[0]].name} n'est pas emporté`, kind: "warn" };
@@ -529,6 +529,9 @@
           {#if tp.poles.length < tp.polesMax}<button class="icon-btn" onclick={() => client.startPole()} title="Planter un poteau à {tp.poleReach} cases au plus ; Maj : plusieurs"><Icon name="power" size={14} /> Planter un poteau</button>{/if}
         </div>
       {/if}
+      {#if info.transh?.geyser && !info.transh.steam}
+        <span class="dim small">Posé sur un geyser : la turbine à vapeur (spécialité) l'y ferait tourner sans combustible.</span>
+      {/if}
       {#if info.transh?.net}
         <div class="row small" title="Les bâtiments qui se touchent se passent tous les objets, de proche en proche"><span class="kicker">Réseau</span> <b class="num">{info.transh.net}</b> <span class="dim">{info.transh.net > 1 ? "bâtiments" : "bâtiment"}</span></div>
       {/if}
@@ -554,11 +557,12 @@
       {#if info.purity}
         <div class="row small"><span class="kicker">Pureté</span> <b class="purity p{info.purity}">{info.purity >= 200 ? "Pur" : info.purity <= 50 ? "Impur" : "Normal"}</b><span class="dim num">· rendement ×{(info.purity / 100).toLocaleString("fr-FR")}</span></div>
       {/if}
-      {#if bdef.key === "geothermal" && info.build >= 65536}
+      {#if (bdef.key === "geothermal" || info.transh?.steam) && info.build >= 65536}
         {@const out = info.genOut ?? 0}
-        {@const base = Math.round((bdef.powerProd * (info.purity || 100) * (info.clock ?? 100)) / 10000)}
+        {@const purity = info.transh?.steam ? info.transh.geyser : info.purity || 100}
+        {@const base = Math.round(((info.transh?.steam ? info.transh.kw : bdef.powerProd) * purity * (info.clock ?? 100)) / 10000)}
         <div class="row small"><span class="kicker">Fournit</span> <span class="num">{out}</span> kW <span class="dim">· de <span class="num">{Math.round(base / 2)}</span> à <span class="num">{Math.round(base * 1.5)}</span> kW selon le geyser</span></div>
-        <span class="dim small">Moyenne : <span class="num">{base}</span> kW</span>
+        <span class="dim small">Moyenne : <span class="num">{base}</span> kW{#if info.transh?.steam} · turbine à vapeur sur un geyser {purity >= 200 ? "pur" : purity <= 50 ? "impur" : "normal"} : aucune combustion{/if}</span>
       {:else if (bdef.key === "eppz_socket" || bdef.key === "ark_dock") && info.build >= 65536}
         {@const out = info.genOut ?? 0}
         <div class="row small"><span class="kicker">Fournit</span> <span class="num">{out}</span> / <span class="num">{Math.round((bdef.powerProd * (info.clock ?? 100)) / 100)}</span> kW</div>
@@ -1237,7 +1241,7 @@
     {#if depUser}
       <div class="status {depUser.owner === ui.me ? 'good' : 'warn'}"><span class="led"></span>Exploité par {depUser.owner === ui.me ? "vous" : (ui.names[depUser.owner] ?? "un autre joueur")} ({d.buildings[depUser.kind]?.name})</div>
     {:else}
-      <div class="status idle"><span class="led"></span>{#if ui.race === RACE_TRANSH}{dep.kind === GEYSER ? "Libre : vos modules ne s'en servent pas" : "Libre : déployez une foreuse dessus pour l'exploiter"}{:else}Libre : posez {dep.kind === GEYSER ? "une centrale géothermique" : "un extracteur"} dessus pour l'exploiter{/if}</div>
+      <div class="status idle"><span class="led"></span>{#if ui.race === RACE_TRANSH}{dep.kind === GEYSER ? "Libre : déployez un générateur nomade dessus ; avec la turbine à vapeur, il y produit sans combustible" : "Libre : déployez une foreuse dessus pour l'exploiter"}{:else}Libre : posez {dep.kind === GEYSER ? "une centrale géothermique" : "un extracteur"} dessus pour l'exploiter{/if}</div>
       {#if ui.race === 0 && client.harvestRecipe(dep.kind) >= 0}<span class="dim small">Ou clic droit avec le commandant, plus lentement.</span>{/if}
     {/if}
   </div>

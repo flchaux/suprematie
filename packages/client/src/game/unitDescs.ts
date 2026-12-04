@@ -109,7 +109,7 @@ export const UNIT_DESCS: Record<string, string> = {
   ch_furnace: "Se déploie en fonderie nomade.",
   ch_assembler: "Se déploie en assembleur nomade.",
   ch_refinery: "Se déploie en raffinerie nomade.",
-  ch_generator: "Se déploie en générateur nomade ; emporte son combustible.",
+  ch_generator: "Se déploie en générateur nomade ; emporte son combustible. Sur un geyser, avec la turbine à vapeur, il n'en brûle plus.",
   ch_hold: "Se déploie en soute ; emporte son stock.",
   ch_lab: "Se déploie en laboratoire nomade.",
   ch_workshop: "Se déploie en atelier, l'usine des chenillards et de l'armée.",

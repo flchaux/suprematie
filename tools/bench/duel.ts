@@ -54,6 +54,8 @@ async function play(seed: number, races: number[]) {
   for (let i = 0; i < info[3]; i++, o += 2) map.starts.push([info[o], info[o + 1]]);
   const ns = info[o++];
   for (let i = 0; i < ns; i++, o += 3) map.spots.push({ kind: info[o], x: info[o + 1], y: info[o + 2] });
+  // pureté de chaque gisement, dans le même ordre (turbine à vapeur des Transhumants : geysers normaux ou purs)
+  for (let i = 0; i < ns && o < info.length; i++) map.spots[i].purity = info[o++];
   // départs séparés par l'eau : pas de duel à pied, la graine est sautée
   const comp = landComponents(map);
   const [[x0, y0], [x1, y1]] = map.starts;
