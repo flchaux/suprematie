@@ -397,6 +397,7 @@ export const TRANSH_ITEM_STYLE =
 /** Objets des Transhumants (couleurs de sim/src/data.rs). */
 export const TRANSH_ITEMS = {
   releves: "a rolled survey chart of yellowed paper (#e8b84a) tied with a red cord, lying across a small brass surveying compass",
+  metal_ore: "a rough chunk of mixed metal ore, dull bronze-grey rock (#8f7d6b) streaked with both slate-grey iron veins and bright orange copper veins",
 };
 
 /**

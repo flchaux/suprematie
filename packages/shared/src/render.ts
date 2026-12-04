@@ -2,7 +2,7 @@
 import { NATURE_TEAM } from "./data.ts";
 
 export const HEADER = 18;
-export const NUM_ITEMS = 32;
+export const NUM_ITEMS = 33;
 /** Recherches possibles (sim/src/world.rs, `MAX_TECHS`) : mots de 32 bits des recherches acquises d'un joueur. */
 export const MAX_TECHS = 256;
 export const TECH_WORDS32 = MAX_TECHS / 32;

@@ -34,6 +34,7 @@ export const ITEM_DESCS: Record<string, string> = {
   sels: "Minéraux de la Souche, puisés par les racines salines.",
   eau: "Eau de la Souche, gardée par chaque réseau : les puits la tirent des nappes et des étendues d'eau. Les organismes en boivent sans cesse, selon leur taille (entretien de l'armée) ; les frondaisons aussi, si on le leur demande. Chaque graine-mère poussée en donne un peu.",
   adn: "Paie les recherches. Vient de ce qui meurt sur le terreau, ou de la Matrice.",
+  metal_ore: "Minerai des Transhumants qui ont la Fonte mixte : leur foreuse le tire du fer comme du cuivre, leur fonderie en fait des plaques de fer ou de cuivre.",
   releves: "Paient recherches et améliorations. S'obtiennent en explorant et en détruisant.",
 };
 

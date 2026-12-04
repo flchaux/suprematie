@@ -752,3 +752,5 @@ mod convoi_tests;
 mod lignes_tests;
 #[cfg(test)]
 mod mecano_tests;
+#[cfg(test)]
+mod fonte_mixte_tests;

@@ -14,6 +14,8 @@
 //!   (`World::wear`, ‰) : +15 ‰ toutes les 5 s de forage, jusqu'à 875 ‰ ; il se reconstitue cinq fois
 //!   moins vite quand aucune foreuse nomade n'y travaille. La fonderie et la raffinerie nomades prennent deux fois
 //!   plus de ressources brutes par fabrication (`data::RAW_MULT_TRANSH`) : le campement doit migrer souvent.
+//! - Fonte mixte (`T_T_MIXED_ORE`) : la foreuse nomade tire du minerai métallique de tout gisement de fer ou de cuivre
+//!   (`drill_output`) ; la fonderie nomade en fait des plaques de fer ou de cuivre (`mixed_recipe`).
 //! - Améliorations : celles de l'Arche, des modules et des unités sont dans ameliorations.rs ; un module garde les
 //!   siennes au repli et au déploiement.
 //! - Recherche par relevés : chaque carré de 8 × 8 cases de carte (2 × 2 cases de vision) que l'équipe découvre
@@ -171,7 +173,7 @@ fn begin_deploy(w: &mut World, s: usize, at: Option<(i32, i32)>, dir: u8) {
     let (work, timer) = match plan {
         Some((bx, by)) => {
             let cur = (((w.units.facing[s] as u32 + 8192) / 16384) & 3) as u8;
-            let raw = if bdef(bkind).class == BClass::Extractor { w.map.deposit[w.map.idx(bx, by)] } else { 0 };
+            let raw = if bdef(bkind).class == BClass::Extractor { drill_output(w, owner, w.map.deposit[w.map.idx(bx, by)]) } else { 0 };
             let recipe = if bdef(bkind).class == BClass::Extractor { raw } else { w.units.cold[s].pack_recipe };
             let (d, chosen) = if dir > 0 { ((dir - 1) & 3, PLAN_CHOSEN) } else { (best_dir(w, owner, bkind, recipe, bx, by, cur), 0) };
             ((bx as u32 + 1) | (by as u32) << 16, d as u16 + 1 + chosen + if strict { PLAN_STRICT } else { 0 })
@@ -345,6 +347,7 @@ fn deploy(w: &mut World, s: usize) {
         let (bw, bh) = buildings::dims(bkind, 0);
         let spot = spot_under(w, bx, by, bw, bh);
         w.buildings[b].link = spot;
+        w.buildings[b].recipe = drill_output(w, owner, w.buildings[b].recipe);
     }
     // sens logique : celui du plan (le chenillard s'y est tourné), puis le module et ses voisins collés se
     // tournent selon leurs liaisons (à égalité, chacun garde le sien)
@@ -470,7 +473,7 @@ fn front_score(w: &World, me: usize, owner: u8, kind: u16, recipe: u8, fx: i32, 
             let raw = recipe;
             let takes = match nc {
                 BClass::Depot => true,
-                BClass::Crafter => matches!((nb.def().crafter, raw), (Crafter::Furnace, IRON_ORE | COPPER_ORE | SILICON) | (Crafter::Refinery, HYDROCARBON | CRYSTAL)),
+                BClass::Crafter => matches!((nb.def().crafter, raw), (Crafter::Furnace, IRON_ORE | COPPER_ORE | SILICON | METAL_ORE) | (Crafter::Refinery, HYDROCARBON | CRYSTAL)),
                 BClass::Power => raw == HYDROCARBON,
                 _ => false,
             };
@@ -727,6 +730,87 @@ pub fn drill_speed(w: &World, b: usize) -> u32 {
     let spot = w.buildings[b].link;
     let wear = if spot == NONE { 0 } else { w.wear.get(spot as usize).copied().unwrap_or(0) as u32 };
     DRILL_FRESH * (1000 - crate::ameliorations::wear_felt(&w.buildings[b], wear)) * crate::ameliorations::module_speed(&w.buildings[b]) / 100
+}
+
+/// Ce que donne une foreuse nomade du joueur `p` sur un gisement `raw` : le minerai du gisement, ou, avec la Fonte
+/// mixte (`T_T_MIXED_ORE`), du minerai métallique sur un gisement de fer ou de cuivre. Hydrocarbure, silicium et
+/// cristal ne changent pas.
+pub fn drill_output(w: &World, p: u8, raw: u8) -> u8 {
+    if is_metal(raw) && w.players.get(p as usize).is_some_and(|pl| pl.has_tech(T_T_MIXED_ORE)) {
+        METAL_ORE
+    } else {
+        raw
+    }
+}
+
+/// Le gisement `deposit` convient-il à une foreuse du joueur `p` qui donnait `ore` (camp de l'Arche) : le même
+/// minerai, ou, avec la Fonte mixte, n'importe quel gisement de fer ou de cuivre pour une foreuse de métal.
+pub fn ore_fits(w: &World, p: u8, deposit: u8, ore: u8) -> bool {
+    deposit == ore || (is_metal(deposit) && is_metal(ore) && drill_output(w, p, deposit) == METAL_ORE)
+}
+
+/// Foreuse nomade `b` : son produit suit les recherches de son joueur (Fonte mixte acquise : fer et cuivre deviennent
+/// du minerai métallique, y compris ce qui attend en sortie). Appelé à chacun de ses passages et à la fin d'une recherche.
+pub fn refresh_drill(w: &mut World, b: usize) {
+    let bb = &w.buildings[b];
+    if bb.kind != B_T_DRILL || !is_metal(bb.recipe) || bb.recipe == METAL_ORE {
+        return;
+    }
+    let out = drill_output(w, bb.owner, bb.recipe);
+    if out != bb.recipe {
+        w.buildings[b].recipe = out;
+        w.buildings[b].wake = 0;
+        w.buildings_version = w.buildings_version.wrapping_add(1);
+    }
+}
+
+/// Le joueur `p` vient d'acquérir une recherche : avec la Fonte mixte, ses foreuses nomades déployées passent au
+/// minerai métallique tout de suite.
+pub fn tech_learned(w: &mut World, p: u8, t: u8) {
+    if t != T_T_MIXED_ORE {
+        return;
+    }
+    for b in 0..w.buildings.len() {
+        let bb = &w.buildings[b];
+        if bb.alive && bb.owner == p && bb.kind == B_T_DRILL {
+            refresh_drill(w, b);
+        }
+    }
+}
+
+/// Recette d'une fonderie nomade `b` qui reçoit du minerai métallique sans recette pour lui : comme les assembleurs
+/// (`auto_assembler_recipe`), deux fonderies voisines se partagent le fer et le cuivre. Voisines : les fonderies collées
+/// et celles de son réseau de transfert (parcouru sans attendre le recalcul de `World::tnets`). Elle prend la plaque
+/// que moins d'entre elles font (plaques de fer ou de cuivre, quel que soit leur minerai) ; à égalité, le fer.
+pub fn mixed_recipe(w: &World, b: usize) -> u8 {
+    let pos = |k: &str| RECIPES.iter().position(|r| r.key == k).map_or(RECIPE_NONE, |i| i as u8);
+    let (iron, copper) = (pos("iron_plate_mixed"), pos("copper_plate_mixed"));
+    let mut seen = vec![false; w.buildings.len()];
+    seen[b] = true;
+    let mut todo = vec![b];
+    let (mut ni, mut nc) = (0u32, 0u32);
+    while let Some(m) = todo.pop() {
+        for o in glued(w, m) {
+            if seen[o] {
+                continue;
+            }
+            seen[o] = true;
+            todo.push(o);
+            let ob = &w.buildings[o];
+            if ob.def().class == BClass::Crafter && ob.def().crafter == Crafter::Furnace && ob.recipe != RECIPE_NONE {
+                match RECIPES[ob.recipe as usize].output.0 {
+                    IRON_PLATE => ni += 1,
+                    COPPER_PLATE => nc += 1,
+                    _ => {}
+                }
+            }
+        }
+    }
+    if nc < ni {
+        copper
+    } else {
+        iron
+    }
 }
 
 /// Usure des gisements (toutes les WEAR_PERIOD ticks).

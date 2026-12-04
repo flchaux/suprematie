@@ -151,6 +151,8 @@ export const ADN = 29;
 export const RELEVES = 30;
 /** Souche : eau (réserve des réseaux, tirée par les puits) */
 export const EAU = 31;
+/** Transhumants : minerai métallique (foreuse nomade sur le fer ou le cuivre, après la Fonte mixte) */
+export const METAL_ORE = 32;
 /** Équipe de la faune (joueur caché, toujours le dernier de la liste des joueurs ; voir sim/src/nature.rs). */
 export const NATURE_TEAM = 8;
 /** Couleur des bêtes et des nids de la faune (brun de terre, distinct des 8 couleurs de joueur). */
@@ -166,8 +168,12 @@ export const HYDROCARBON = 4;
 export const FUEL_ITEM = 16;
 export const ENERGY_CELL = 19;
 export const BUILD_FULL = 65536;
-/** dernière ressource brute (minerai de fer 1 … cristal 5) */
+/** dernière ressource brute (minerai de fer 1 … cristal 5) ; le minerai métallique (METAL_ORE) en est une aussi */
 export const LAST_RAW = 5;
+/** Ressource brute : minerais, silicium, hydrocarbure, cristal, minerai métallique. Même règle que `is_raw` (sim/src/data.rs). */
+export function isRaw(it: number): boolean {
+  return (it >= 1 && it <= LAST_RAW) || it === METAL_ORE;
+}
 
 /**
  * Récolte du commandant : recette de fonderie qui fond la ressource brute `raw` (son unique ingrédient),
@@ -184,7 +190,7 @@ export function smeltRecipe(data: GameData, raw: number): number {
 export function recipeIn<R extends { inputs: [number, number][] }>(data: GameData, kind: number, r: R): R {
   const m = data.buildings[kind]?.rawMult ?? 1;
   if (m === 1) return r;
-  return { ...r, inputs: r.inputs.map(([it, n]): [number, number] => [it, it >= 1 && it <= LAST_RAW ? n * m : n]) };
+  return { ...r, inputs: r.inputs.map(([it, n]): [number, number] => [it, isRaw(it) ? n * m : n]) };
 }
 /** Durée d'un cycle de récolte du commandant (ticks) : 2 fois la recette de fonderie (sim : units::HARVEST_SLOWDOWN). */
 export const HARVEST_SLOWDOWN = 2;

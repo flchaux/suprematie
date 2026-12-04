@@ -108,6 +108,17 @@ pub fn adopt_twin_recipe(w: &mut World, b: usize) {
         return;
     };
     let (recipe, repeat) = (w.buildings[src].recipe, w.buildings[src].repeat);
+    // fonderie nomade à côté d'une fonderie au minerai métallique : elle prend l'autre plaque (fer ou cuivre), en
+    // recette automatique, comme quand elle en reçoit (`transhumants::mixed_recipe`)
+    if w.buildings[b].kind == B_T_FURNACE && RECIPES[recipe as usize].inputs.iter().any(|x| x.0 == METAL_ORE) {
+        let r = crate::transhumants::mixed_recipe(w, b);
+        let bb = &mut w.buildings[b];
+        bb.recipe = r;
+        bb.repeat = false;
+        bb.wake = 0;
+        wake_watchers(w, b);
+        return;
+    }
     let mut todo = vec![b];
     while let Some(m) = todo.pop() {
         let mb = &mut w.buildings[m];

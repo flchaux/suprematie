@@ -40,7 +40,9 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 /// - 19 : Transhumants : camp de l'Arche, place de chaque chenillard replié avec lui (`UnitCold::camp`).
 /// - 20 : recherches au-delà de 128 (`world::Techs`, 256 recherches) : les mots 2 et suivants des recherches
 ///   acquises du joueur, à la fin de sa structure, précédés de leur nombre.
-pub const VERSION: u32 = 20;
+/// - 21 : Transhumants : le minerai métallique (objet 32, recherche Fonte mixte) ; les tableaux d'objets ont une case
+///   de plus (`data::items_in`), les stocks des sauvegardes plus anciennes sont élargis à la lecture (`widen_items`).
+pub const VERSION: u32 = 21;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])
@@ -204,14 +206,14 @@ fn read_world(r: &mut R) -> Option<(World, Vec<[i32; crate::data::NUM_ITEMS]>)> 
             w.terra.clear();
         }
     }
-    if r.version < 14 {
+    if r.version < 21 {
         widen_items(&mut w, crate::data::items_in(r.version));
     }
     Some((w, team_stock))
 }
 
-/// Sauvegarde d'avant l'eau : les stocks par objet tenus en listes (dépôts, usines, soutes ; gares et héliports :
-/// à envoyer puis reçus) avaient `old` cases ; ils sont élargis, les objets ajoutés à zéro.
+/// Sauvegarde d'avant l'eau ou d'avant le minerai métallique : les stocks par objet tenus en listes (dépôts, usines,
+/// soutes ; gares et héliports : à envoyer puis reçus) avaient `old` cases ; ils sont élargis, les objets ajoutés à zéro.
 fn widen_items(w: &mut World, old: usize) {
     use crate::data::NUM_ITEMS;
     let widen = |v: &mut Vec<u16>| {

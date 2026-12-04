@@ -35,12 +35,17 @@ pub const ADN: u8 = 29;
 pub const RELEVES: u8 = 30;
 /// Souche : eau (réserve de chaque réseau, tirée par les puits ; voir eau.rs).
 pub const EAU: u8 = 31;
-pub const NUM_ITEMS: usize = 32;
+/// Transhumants : minerai métallique, ce que donne la foreuse nomade sur un gisement de fer ou de cuivre après la
+/// recherche Fonte mixte (`T_T_MIXED_ORE`) ; la fonderie nomade en tire des plaques de fer ou de cuivre.
+pub const METAL_ORE: u8 = 32;
+pub const NUM_ITEMS: usize = 33;
 /// Nombre d'objets des sauvegardes d'avant les races (format 2 et moins) : les tableaux d'objets
 /// sauvegardés n'avaient que ces cases (voir ser.rs).
 pub const NUM_ITEMS_V2: usize = 27;
 /// Nombre d'objets des sauvegardes d'avant l'eau (format 13 et moins).
 pub const NUM_ITEMS_V13: usize = 31;
+/// Nombre d'objets des sauvegardes d'avant le minerai métallique (format 20 et moins).
+pub const NUM_ITEMS_V20: usize = 32;
 
 /// Cases des tableaux d'objets d'une sauvegarde au format `version`.
 #[inline]
@@ -48,6 +53,7 @@ pub fn items_in(version: u32) -> usize {
     match version {
         0..=2 => NUM_ITEMS_V2,
         3..=13 => NUM_ITEMS_V13,
+        14..=20 => NUM_ITEMS_V20,
         _ => NUM_ITEMS,
     }
 }
@@ -91,7 +97,22 @@ pub const ITEMS: [ItemDef; NUM_ITEMS] = [
     ItemDef { key: "adn", name: "ADN", color: 0xc35bd6 },
     ItemDef { key: "releves", name: "Relevés", color: 0xe8b84a },
     ItemDef { key: "eau", name: "Eau", color: 0x4aa8e0 },
+    ItemDef { key: "metal_ore", name: "Minerai métallique", color: 0x8f7d6b },
 ];
+
+/// Ressource brute : minerais, silicium, hydrocarbure, cristal, et le minerai métallique des Transhumants. Une
+/// fonderie ou une raffinerie nomade en prend deux fois plus (`input_need`).
+#[inline]
+pub fn is_raw(it: u8) -> bool {
+    (IRON_ORE..=CRYSTAL).contains(&it) || it == METAL_ORE
+}
+
+/// Minerai de fer, de cuivre ou métallique : ce qu'une foreuse nomade qui connaît la Fonte mixte tire d'un
+/// gisement de fer ou de cuivre (voir `transhumants::drill_output`).
+#[inline]
+pub fn is_metal(it: u8) -> bool {
+    matches!(it, IRON_ORE | COPPER_ORE | METAL_ORE)
+}
 
 // ---------- Races ----------
 /// Races jouables (voir docs/spec/races.md). Chaque bâtiment, unité et recherche appartient à une race ;
@@ -147,7 +168,7 @@ pub const T_CHEMISTRY: u8 = 9;
 /// Recettes : celles de base (plaques, acier, engrenages, câbles, circuits, munitions, lots 1) sont
 /// connues d'emblée ; les autres sont débloquées par une recherche (test : recipes_follow_the_tech_tree).
 /// Carburant et composites restent libres : leur machine (raffinerie, usine chimique) est déjà verrouillée.
-pub const RECIPES: [RecipeDef; 21] = [
+pub const RECIPES: [RecipeDef; 23] = [
     r!("iron_plate", Furnace, [(IRON_ORE, 1)], (IRON_PLATE, 1), 40, 0),
     r!("copper_plate", Furnace, [(COPPER_ORE, 1)], (COPPER_PLATE, 1), 40, 0),
     r!("steel", Furnace, [(IRON_PLATE, 5)], (STEEL, 1), 160, 0),
@@ -169,6 +190,9 @@ pub const RECIPES: [RecipeDef; 21] = [
     r!("refined_crystal", Refinery, [(CRYSTAL, 2)], (REFINED_CRYSTAL, 1), 100, T_CRYSTAL_REFINING),
     r!("composite", Chemical, [(FUEL, 2), (STEEL, 1)], (COMPOSITE, 1), 120, 0),
     r!("energy_cell", Assembler, [(REFINED_CRYSTAL, 1), (PROCESSOR, 2)], (ENERGY_CELL, 1), 200, T_CRYSTAL_REFINING),
+    // Transhumants, Fonte mixte : la fonderie nomade tire du minerai métallique une plaque de fer ou de cuivre
+    r!("iron_plate_mixed", Furnace, [(METAL_ORE, 1)], (IRON_PLATE, 1), 40, T_T_MIXED_ORE),
+    r!("copper_plate_mixed", Furnace, [(METAL_ORE, 1)], (COPPER_PLATE, 1), 40, T_T_MIXED_ORE),
 ];
 pub const RECIPE_NONE: u8 = 255;
 
@@ -661,7 +685,7 @@ pub const T_CMD_CANNON: u8 = 34;
 pub const T_CMD_TELEPORT: u8 = 35;
 pub const T_LOGISTICS3: u8 = 31;
 
-pub const TECHS: [TechDef; 130] = [
+pub const TECHS: [TechDef; 131] = [
     t!("none", "Base", 0, 0, 0, [], ""),
     t!("automation", "Automatisation", 1, 10, 5, [], "Bras long, rail et gare, répartiteur ; améliorations : extracteur, générateur et dépôt"),
     t!("land_prod", "Production terrestre", 1, 15, 5, [], "Usine terrestre, drone ingénieur, robot de ligne, moto-glisseur, char léger"),
@@ -802,6 +826,7 @@ pub const TECHS: [TechDef; 130] = [
     // ----- Transhumants, suite : au-delà de 127, les recherches vont dans le mot 2 de `world::Techs` -----
     t!("t_sensors", "Capteurs et pillage", 3, 18, 10, [T_T_GEAR, T_T_ELECTRONICS], "Radars du pisteur et de la herse, optique, observateur, capteurs multispectraux, télémètre, relais de commandement ; caissons de récupération, grappins", race: RACE_TRANSH),
     t!("t_fast_transfer", "Transferts rapides", 2, 15, 8, [T_T_FITTINGS], "Tous les transferts entre bâtiments 25 % plus rapides : soute vers fabricants, ateliers et générateurs, machines jumelles, transfert direct", race: RACE_TRANSH),
+    t!("t_mixed_ore", "Fonte mixte", 1, 10, 6, [], "La foreuse nomade tire du minerai métallique de tout gisement de fer ou de cuivre ; la fonderie nomade en fait des plaques de fer ou de cuivre", race: RACE_TRANSH),
 ];
 const _: () = assert!(TECHS.len() <= crate::world::MAX_TECHS, "trop de recherches pour world::Techs");
 /// Recherches qui débloquent des améliorations des Transhumants (indices dans TECHS).
@@ -837,6 +862,9 @@ pub const T_T_ENGINES: u8 = 127;
 pub const T_T_SENSORS: u8 = 128;
 /// Transhumants : tous les transferts entre bâtiments 25 % plus rapides (voir `transfert::next_pass`).
 pub const T_T_FAST_TRANSFER: u8 = 129;
+/// Transhumants : Fonte mixte, la foreuse nomade donne du minerai métallique sur le fer comme sur le cuivre (voir
+/// `transhumants::drill_output`).
+pub const T_T_MIXED_ORE: u8 = 130;
 /// Recherches de la Souche et des Transhumants (indices dans TECHS).
 pub const T_S_SPITTERS: u8 = 48;
 pub const T_S_SHELLS: u8 = 49;
@@ -1662,7 +1690,7 @@ pub const RAW_MULT_TRANSH: u8 = 2;
 /// multiplié par `raw_mult` pour une ressource brute.
 #[inline]
 pub fn input_need(kind: u16, (it, n): (u8, u8)) -> u16 {
-    if (IRON_ORE..=CRYSTAL).contains(&it) {
+    if is_raw(it) {
         n as u16 * bdef(kind).raw_mult as u16
     } else {
         n as u16

@@ -12,7 +12,7 @@ use crate::data::*;
 use crate::fixed::{dist, TILE};
 use crate::world::*;
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct Carrier {
     pub alive: bool,
     /// 0 = train, 1 = drone (indice dans CARRIERS)
@@ -47,6 +47,34 @@ pub struct Carrier {
     pub cars: Vec<(u16, u32)>,
 }
 crate::ser_struct!(Carrier { alive, kind, owner, a, b, state, timer, path, pos, len, x, y, from, to, angle, cargo, load, ready; since 6: relay; since 15: cars });
+
+// (écrit à la main : `Default` n'est dérivé que pour les tableaux de 32 cases au plus, et il y a plus de 32 objets)
+impl Default for Carrier {
+    fn default() -> Self {
+        Carrier {
+            alive: false,
+            kind: 0,
+            owner: 0,
+            a: 0,
+            b: 0,
+            state: 0,
+            timer: 0,
+            path: Vec::new(),
+            pos: 0,
+            len: 0,
+            x: 0,
+            y: 0,
+            from: (0, 0),
+            to: (0, 0),
+            angle: 0,
+            cargo: [0; NUM_ITEMS],
+            load: 0,
+            ready: false,
+            relay: 0,
+            cars: Vec::new(),
+        }
+    }
+}
 
 const N: usize = NUM_ITEMS;
 

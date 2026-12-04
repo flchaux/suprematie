@@ -9,6 +9,9 @@
 // - les avant-postes (groupes 2 et plus) : une foreuse sur un gisement voisin et une soute collée qui garde son
 //   minerai ; les chariots de convoi attelés à cette soute en portent le surplus à la soute du campement (carts.ts).
 // Une foreuse dont le gisement touche le campement s'y colle directement.
+// Fonte mixte (recherche) : la foreuse donne du minerai métallique sur le fer comme sur le cuivre ; le campement et les
+// avant-postes vont alors sur n'importe quel gisement de fer ou de cuivre, et les fonderies passent aux recettes au
+// minerai métallique, réparties entre fer et cuivre selon le stock (`balancePlates`).
 import type { BotBuilding, BotUnit, Cmd } from "@supreme/shared";
 import { BUILD_FULL, O, deployAt, fold, plantPole, setRecipe } from "@supreme/shared";
 import { TILE, dist2 } from "../util.ts";
@@ -83,17 +86,44 @@ interface Site {
   ay: number;
 }
 
-/** Choisit un campement : un gisement de fer neuf, avec un gisement d'hydrocarbure libre et du cuivre neuf autour. */
+/** La Fonte mixte est-elle acquise (minerai métallique tiré du fer comme du cuivre) ? */
+export function mixed(ai: TranshAI): boolean {
+  const t = ai.ids.t.t_mixed_ore;
+  return t !== undefined && ai.has(t);
+}
+
+/** Gisement de fer ou de cuivre. */
+function metal(ai: TranshAI, kind: number): boolean {
+  return kind === ai.ids.item.iron_ore || kind === ai.ids.item.copper_ore;
+}
+
+/** Un gisement `kind` convient-il à une foreuse qui cherche `ore` : le même, ou, avec la Fonte mixte, fer et cuivre
+ *  indifféremment (même règle que `transhumants::ore_fits`). */
+export function oreOk(ai: TranshAI, kind: number, ore: number): boolean {
+  return kind === ore || (mixed(ai) && metal(ai, kind) && metal(ai, ore));
+}
+
+/** Recette réelle d'une fonderie dont le rôle est `role` : avec la Fonte mixte, les plaques viennent du minerai métallique. */
+export function furnaceRecipe(ai: TranshAI, role: string): string {
+  if ((role === "iron_plate" || role === "copper_plate") && mixed(ai) && recipeOk(ai, role + "_mixed")) return role + "_mixed";
+  return role;
+}
+
+/**
+ * Choisit un campement : un gisement de fer neuf (avec la Fonte mixte : de fer ou de cuivre), avec un gisement
+ * d'hydrocarbure libre et du cuivre neuf autour (avec la Fonte mixte : du métal, chaque gisement compté une fois).
+ */
 export function pickSite(ai: TranshAI, fx: number, fy: number, maxD: number, minD = 0): Site | null {
   const it = ai.ids.item;
   const spots = ai.ctx.map.spots;
   const drill = ai.ids.b.t_drill;
+  const mx = mixed(ai);
   const free = (i: number) => ai.ctx.sim.canPlace(ai.ctx.slot, drill, spots[i].x, spots[i].y, 0);
   let best: Site | null = null;
   let bs = -Infinity;
   for (let i = 0; i < spots.length; i++) {
     const s = spots[i];
-    if (s.kind !== it.iron_ore || (ai.wear[i] ?? 0) > 250) continue;
+    if (!oreOk(ai, s.kind, it.iron_ore) || (ai.wear[i] ?? 0) > 250) continue;
     const d = Math.hypot(s.x - fx, s.y - fy);
     if (d > maxD || d < minD || !free(i)) continue;
     let score = -d * 0.35;
@@ -111,15 +141,21 @@ export function pickSite(ai: TranshAI, fx: number, fy: number, maxD: number, min
     }
     if (hc < 0) score -= 80;
     else score -= hd * 0.8 + (ai.wear[hc] ?? 0) / 40;
-    // avant-postes : fer et cuivre neufs autour
+    // avant-postes : fer et cuivre neufs autour ; avec la Fonte mixte, tout gisement de métal compte, une seule fois
     let copper = 0;
     let iron = 0;
+    let metals = 0;
     for (let j = 0; j < spots.length; j++) {
       const o = spots[j];
       if (j === i || (ai.wear[j] ?? 0) > 300) continue;
       const e = Math.hypot(o.x - s.x, o.y - s.y);
       if (e > R_OUTPOST) continue;
-      if (o.kind === it.copper_ore && copper < 2) {
+      if (mx) {
+        if (metal(ai, o.kind) && metals < 4) {
+          metals++;
+          score += 11 - e * 0.25;
+        }
+      } else if (o.kind === it.copper_ore && copper < 2) {
         copper++;
         score += 12 - e * 0.3;
       } else if (o.kind === it.iron_ore && iron < 2) {
@@ -127,7 +163,7 @@ export function pickSite(ai: TranshAI, fx: number, fy: number, maxD: number, min
         score += 8 - e * 0.2;
       }
     }
-    if (!copper) score -= 50;
+    if (mx ? !metals : !copper) score -= 50;
     // loin des adversaires : leur armée et leurs bâtiments autour, leur départ
     const danger = ai.enemySum(T.Surface, s.x * TILE, s.y * TILE, 30) + ai.intel.sum(ai.enemyIds, T.Eco, s.x * TILE, s.y * TILE, 30) * 0.5;
     score -= Math.min(80, danger / 40);
@@ -241,7 +277,8 @@ function reserveExit(ai: TranshAI, camp: Camp, bx: number, by: number, w: number
   for (let y = y0; y < y0 + eh; y++) for (let x = x0; x < x0 + ew; x++) camp.clear.push(y * ai.ctx.map.w + x);
 }
 
-/** Gisement pour une nouvelle foreuse : celui du minerai voulu le plus proche de l'ancrage, libre et peu usé. */
+/** Gisement pour une nouvelle foreuse : celui du minerai voulu (avec la Fonte mixte : fer ou cuivre) le plus proche
+ *  de l'ancrage, libre et peu usé. */
 export function placeDrill(ai: TranshAI, camp: Camp, ore: number, maxWear = 550): { bx: number; by: number; spot: number } | null {
   const spots = ai.ctx.map.spots;
   const drill = ai.ids.b.t_drill;
@@ -249,7 +286,7 @@ export function placeDrill(ai: TranshAI, camp: Camp, ore: number, maxWear = 550)
   let bs = Infinity;
   for (let i = 0; i < spots.length; i++) {
     const s = spots[i];
-    if (s.kind !== ore) continue;
+    if (!oreOk(ai, s.kind, ore)) continue;
     const d = Math.hypot(s.x + 1 - camp.ax, s.y + 1 - camp.ay);
     if (d > R_OUTPOST) continue;
     const wear = ai.wear[i] ?? 0;
@@ -394,6 +431,7 @@ export function campThink(ai: TranshAI, out: Cmd[]): void {
   if (ai.migrating()) return;
   sync(ai, camp, out);
   assign(ai, camp, out);
+  if (ai.thinkN % 4 === 3) balancePlates(ai, camp);
   recipes(ai, camp, out);
   if (ai.thinkN % 4 === 1) poles(ai, camp, out);
   if (ai.thinkN % 2 === 1) regulate(ai, camp, out);
@@ -406,6 +444,32 @@ const CAPS: Record<string, number> = { copper_plate: 200, gear: 60, cable: 70, c
  * collés avant la soute : sans ce frein, l'atelier n'en recevrait jamais). */
 const PLATE_FLOOR = 40;
 const LOW: Record<string, number> = { gear: 15, steel: 12, circuit: 10, ammo: 8, engine: 4 };
+
+/**
+ * Fonte mixte : toutes les fonderies de plaques prennent le même minerai métallique ; leur partage entre fer et cuivre
+ * suit le stock de la soute du campement. Quand les plaques de cuivre manquent et que le fer abonde, une fonderie de fer
+ * passe au cuivre ; dans l'autre sens aussi. Au plus un changement toutes les 30 s, et jamais la dernière de son métal.
+ */
+function balancePlates(ai: TranshAI, camp: Camp): void {
+  if (!mixed(ai) || ai.tick - ai.plateSwap < 600) return;
+  const it = ai.ids.item;
+  const iron = ai.core(it.iron_plate);
+  const copper = ai.core(it.copper_plate);
+  const plates = camp.slots.filter((s) => s.kind === ai.ids.b.t_furnace && s.ref && (s.recipe === "iron_plate" || s.recipe === "copper_plate"));
+  const ironF = plates.filter((s) => s.recipe === "iron_plate");
+  const copperF = plates.filter((s) => s.recipe === "copper_plate");
+  let swap: Slot | undefined;
+  if (copper < 25 && iron > 120 && ironF.length > 1) {
+    swap = ironF[ironF.length - 1];
+    swap.recipe = "copper_plate";
+  } else if (iron < 30 && copper > 120 && copperF.length > 1) {
+    swap = copperF[copperF.length - 1];
+    swap.recipe = "iron_plate";
+  }
+  if (!swap) return;
+  ai.plateSwap = ai.tick;
+  ai.log("fonderie", swap.ref, "->", swap.recipe);
+}
 
 /** Fabricants en pause quand leur produit abonde ou que les plaques de fer manquent. */
 function regulate(ai: TranshAI, camp: Camp, out: Cmd[]): void {
@@ -586,8 +650,9 @@ function recipes(ai: TranshAI, camp: Camp, out: Cmd[]): void {
   for (const s of camp.slots) {
     if (!s.ref || !s.recipe) continue;
     const b = ai.ix.bref.get(s.ref);
-    const r = ai.ids.r[s.recipe];
-    if (!b || r === undefined || b.recipe === r || !recipeOk(ai, s.recipe)) continue;
+    const key = s.kind === ai.ids.b.t_furnace ? furnaceRecipe(ai, s.recipe) : s.recipe;
+    const r = ai.ids.r[key];
+    if (!b || r === undefined || b.recipe === r || !recipeOk(ai, key)) continue;
     const k = "rcp:" + s.ref;
     if (ai.tick - (ai.modTried.get(k) ?? -1e9) < 200) continue;
     ai.modTried.set(k, ai.tick);

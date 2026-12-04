@@ -29,7 +29,7 @@ const LIFT_DASH_Y0 = 0.1;
 const LIFT_DASH_SPAN = FLOOR_H + 0.1;
 
 /** Teinte vive de chaque ressource extraite (plus lisible que la couleur d'objet, souvent terne). */
-const ORE_TINTS: Record<string, number> = { iron_ore: 0x6f9be0, copper_ore: 0xf07a2a, silicon: 0xf2e6b0, hydrocarbon: 0xa050e0, crystal: 0x40f0ff };
+const ORE_TINTS: Record<string, number> = { iron_ore: 0x6f9be0, copper_ore: 0xf07a2a, silicon: 0xf2e6b0, hydrocarbon: 0xa050e0, crystal: 0x40f0ff, metal_ore: 0xb09070 };
 const oreCache = new Map<number, THREE.Color>();
 function oreTint(item: number, data: GameData): THREE.Color | null {
   if (!item || item === 255) return null;

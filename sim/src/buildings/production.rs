@@ -5,6 +5,10 @@ use super::*;
 
 pub(super) fn tick_extractor(w: &mut World, b: usize) {
     let owner = w.buildings[b].owner as usize;
+    // foreuse nomade : minerai métallique dès que la Fonte mixte est acquise
+    if w.buildings[b].kind == B_T_DRILL {
+        crate::transhumants::refresh_drill(w, b);
+    }
     if w.buildings[b].out > 0 {
         let (x, y, bw, bh, dir) = {
             let bb = &w.buildings[b];
@@ -315,6 +319,7 @@ pub(super) fn tick_lab(w: &mut World, b: usize) {
                 p.research = 0;
                 p.start_queued();
                 w.ev(EV_RESEARCH, owner as i32, t as i32, 0, 0);
+                crate::transhumants::tech_learned(w, owner as u8, t);
                 if t == T_CMD_SHIELD {
                     let c = w.players[owner].commander;
                     if let Some(s) = w.unit(c) {

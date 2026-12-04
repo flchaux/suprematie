@@ -35,7 +35,7 @@ const HAUL_STUCK: u16 = 15;
 const HAUL_OUT: u16 = 0;
 const HAUL_BACK: u16 = 1;
 /// Minerais et matières brutes qu'une soute donne à un fabricant collé en recette automatique.
-const RAW: [u8; 5] = [IRON_ORE, COPPER_ORE, SILICON, HYDROCARBON, CRYSTAL];
+const RAW: [u8; 6] = [IRON_ORE, COPPER_ORE, SILICON, HYDROCARBON, CRYSTAL, METAL_ORE];
 
 // ---------- attelage ----------
 

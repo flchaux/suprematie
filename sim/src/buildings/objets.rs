@@ -87,7 +87,8 @@ pub fn insert_item(w: &mut World, b: usize, item: u8) {
                 bb.recipe == RECIPE_NONE || !RECIPES[bb.recipe as usize].inputs.iter().any(|x| x.0 == item)
             };
             if need_switch {
-                let r = recipe_for(w, &w.buildings[b], item);
+                // fonderie nomade et minerai métallique : deux fonderies voisines se partagent fer et cuivre
+                let r = if item == METAL_ORE && w.buildings[b].kind == B_T_FURNACE { crate::transhumants::mixed_recipe(w, b) } else { recipe_for(w, &w.buildings[b], item) };
                 w.buildings[b].recipe = r;
                 w.buildings[b].inv = [0; 6];
             }
