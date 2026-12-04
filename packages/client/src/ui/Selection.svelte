@@ -1251,6 +1251,9 @@
      panneau, dont le verre (::before, ::after) défilerait avec le contenu */
   .sel.fixed { width: var(--fixed-panel-w); max-width: calc(100vw - 260px); height: var(--fixed-panel-h); padding-right: 6px; }
   .sel.fixed .selbody { flex: 1; overflow-y: auto; scrollbar-gutter: stable; gap: 6px; padding-right: 3px; }
+  /* un seul défilement, celui du panneau : aucun bloc ne rétrécit ni ne défile à l'intérieur (liste des recettes…) */
+  .sel.fixed .selbody > :global(*) { flex-shrink: 0; }
+  .sel.fixed .recipes { max-height: none; overflow: visible; padding-right: 0; }
   /* l'état tient sur deux lignes au plus, place gardée (texte entier au survol) */
   .sel.fixed .stline { min-height: 32px; }
   .sel.fixed .sttext { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
