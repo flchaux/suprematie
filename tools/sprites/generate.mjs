@@ -1,4 +1,4 @@
-// Génère les icônes de l'interface avec l'API d'images d'OpenAI (clé : variable OPENAI_API_KEY).
+// Génère les icônes de l'interface avec l'API d'images d'OpenAI (clé : variable OPENAI_API_KEY ou .env du dossier principal).
 // Les images brutes (1024 px, PNG) vont dans tools/sprites/raw/ (non versionné) ; process.py les
 // réduit ensuite en WebP dans packages/client/src/assets/sprites/.
 //
@@ -6,15 +6,11 @@
 //
 // Une image déjà générée n'est pas redemandée (sauf --force).
 import { mkdirSync, existsSync, writeFileSync } from "node:fs";
-import { DEFAULT_MODEL, checkModel, isFinal } from "../openai-images.mjs";
+import { DEFAULT_MODEL, apiKey, checkModel, isFinal } from "../openai-images.mjs";
 import { STYLE, ITEM_STYLE, ITEMS, BUILDINGS, UNITS, ART, DECOR, DECOR_STYLE, SOUCHE_STYLE, SOUCHE_ITEM_STYLE, SOUCHE_ITEMS, SOUCHE_BUILDINGS, SOUCHE_UNITS, TRANSH_STYLE, TRANSH_ITEM_STYLE, TRANSH_ITEMS, TRANSH_BUILDINGS, TRANSH_UNITS } from "./manifest.mjs";
 
 const ROOT = new URL("./raw/", import.meta.url).pathname;
-const KEY = process.env.OPENAI_API_KEY;
-if (!KEY) {
-  console.error("OPENAI_API_KEY manquante");
-  process.exit(1);
-}
+const KEY = apiKey();
 const args = process.argv.slice(2);
 const flag = (n) => args.includes("--" + n);
 const opt = (n, d) => {

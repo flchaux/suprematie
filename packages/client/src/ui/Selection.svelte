@@ -20,7 +20,7 @@
   import { PLAYER_COLORS } from "../models/generator.ts";
   import { NATURE_COLOR } from "@supreme/shared";
   import { factoryUnitKinds } from "../game/catalog.ts";
-  import { UNIT_TABS, queuedIn, shownTab, unitTabs, visibleKinds } from "../game/shopTabs.ts";
+  import { UNIT_TABS, queuedIn, queuedInTier, shownTab, shownTier, tierTabs, unitTabs, visibleKinds } from "../game/shopTabs.ts";
   import { keyOf } from "../game/keys.svelte.ts";
   import { BIOMES, BIOME_NAMES } from "../render/biomes.ts";
   import { fixedSelPanel } from "../game/selPanel.ts";
@@ -89,8 +89,12 @@
   /** atelier des Transhumants : onglets d'unités non vides (combat, chariots ; aucun s'il n'y en a qu'un) et celui affiché */
   const unitTabList = $derived(d ? unitTabs(d, factoryKinds, bdef?.race ?? 0) : []);
   const unitTab = $derived(shownTab(unitTabList, ui.unitTab));
+  /** usine des Industriels : onglets par palier (aucun s'il n'y en a qu'un), palier choisi pour ce type d'usine et celui affiché */
+  const tierList = $derived(d ? tierTabs(d, factoryKinds, bdef?.race ?? 0) : []);
+  const tierWant = $derived(bdef ? ui.tierTab[bdef.factory] : undefined);
+  const tierTab = $derived(shownTier(tierList, tierWant));
   // unités affichées (celles de l'onglet), même ordre que la rangée de touches de l'usine (factory1, factory2…)
-  const factoryUnits = $derived(d ? visibleKinds(d, factoryKinds, bdef?.race ?? 0, ui.unitTab).map((i) => ({ u: d.units[i], i })) : []);
+  const factoryUnits = $derived(d ? visibleKinds(d, factoryKinds, bdef?.race ?? 0, ui.unitTab, tierWant).map((i) => ({ u: d.units[i], i })) : []);
   // amélioration possible (extracteur : niveau suivant ; assembleur : modèle suivant)
   const upg = $derived.by(() => {
     if (!info || !bdef || !d) return null;
@@ -685,15 +689,21 @@
           <div class="perfbar" title="Débit réel de la dernière minute, rapporté à la pleine marche"><span style:width={sh.pct + "%"}></span></div>
         {/if}
       {:else if bdef.cls === BClass.Factory && !(layer && info.build < 65536)}
-        {#if unitTabList.length || info.transh?.hulks}
-          <!-- Transhumants : onglets de l'atelier, unités de combat, chariots (game/shopTabs.ts) ou épaves ramenées par le mécano -->
+        {#if unitTabList.length || tierList.length || info.transh?.hulks}
+          <!-- Industriels : un onglet par palier ; Transhumants : unités de combat, chariots (game/shopTabs.ts) ou épaves ramenées par le mécano -->
           <div class="shoptabs" role="tablist">
+            {#each tierList as t (t)}
+              {@const nq = queuedInTier(d, info.queue, t)}
+              {@const open = factoryKinds.some((i) => d.units[i].tier === t && hasTechUI(d.units[i].tech) && (d.units[i].flevel ?? 0) <= (info.level ?? 0))}
+              {@const pack = d.items[PACK1 + t - 1]}
+              <button class="icon-btn small" class:on={tierTab === t} class:shut={!open} role="tab" aria-selected={tierTab === t} title={open ? `Unités du palier ${t}` : `Unités du palier ${t} : aucune encore ouverte (recherche ou niveau d'usine)`} onclick={() => (ui.tierTab[bdef.factory] = t)}>{#if pack && sprite("items", pack.key)}<img class="tico" src={sprite("items", pack.key)} alt="" width="14" height="14" />{/if} Palier {t}{#if nq}<span class="tq num" title="{nq} en file">{nq}</span>{/if}</button>
+            {/each}
             {#each UNIT_TABS.filter((t) => unitTabList.includes(t.key)) as t (t.key)}
               {@const on = shopTab === "prod" && unitTab === t.key}
               {@const nq = queuedIn(d, info.queue, t.key)}
               <button class="icon-btn small" class:on role="tab" aria-selected={on} title={t.tip} onclick={() => { shopTab = "prod"; ui.unitTab = t.key; }}><Icon name={t.icon} size={13} /> {t.name}{#if nq}<span class="tq num" title="{nq} en file">{nq}</span>{/if}</button>
             {:else}
-              <button class="icon-btn small" class:on={shopTab === "prod"} role="tab" aria-selected={shopTab === "prod"} onclick={() => (shopTab = "prod")}><Icon name="factory" size={13} /> Production</button>
+              {#if !tierList.length}<button class="icon-btn small" class:on={shopTab === "prod"} role="tab" aria-selected={shopTab === "prod"} onclick={() => (shopTab = "prod")}><Icon name="factory" size={13} /> Production</button>{/if}
             {/each}
             {#if info.transh?.hulks}<button class="icon-btn small" class:on={shopTab === "hulks"} role="tab" aria-selected={shopTab === "hulks"} onclick={() => (shopTab = "hulks")}><Icon name="mod_repair" size={13} /> Épaves{#if info.transh.hulks.length} <span class="num">({info.transh.hulks.length})</span>{/if}</button>{/if}
           </div>
@@ -1389,6 +1399,8 @@
   .tamebar > span { display: block; height: 100%; background: linear-gradient(90deg, #8e3cff, #e07cff); box-shadow: 0 0 6px rgba(217, 92, 255, 0.6); transition: width 0.3s linear; }
   .shoptabs { display: flex; gap: 4px; margin-bottom: 6px; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
   .shoptabs .on { color: var(--accent); border-color: var(--accent); background: rgba(62, 240, 255, 0.12); }
+  .shoptabs .shut:not(.on) { opacity: 0.55; }
+  .shoptabs .tico { object-fit: contain; }
   .shoptabs .tq { font-size: 10.5px; line-height: 1; color: var(--accent-ink); background: var(--accent); padding: 1px 3px; font-weight: 600; }
   .prodbar { height: 6px; background: rgba(62, 240, 255, 0.1); border: 1px solid rgba(62, 240, 255, 0.3); }
   .prodbar > span { display: block; height: 100%; background: linear-gradient(90deg, #1fa8d8, #63f0ff); box-shadow: 0 0 6px rgba(62, 240, 255, 0.45); }

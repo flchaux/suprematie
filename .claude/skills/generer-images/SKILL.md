@@ -5,7 +5,7 @@ description: Générer ou refaire les icônes de l'interface (objets, bâtiments
 
 # Générer des icônes et des textures
 
-Les images viennent de l'API d'images d'OpenAI : un service externe, payé à l'image. La clé est lue dans la variable `OPENAI_API_KEY` ; ne jamais l'afficher ni l'écrire dans un fichier. Les scripts ne redemandent pas une image déjà présente dans leur dossier `raw/`.
+Les images viennent de l'API d'images d'OpenAI : un service externe, payé à l'image. La clé est lue dans la variable `OPENAI_API_KEY` ou, à défaut, dans le fichier `.env` à la racine du dossier principal (non versionné, trouvé aussi depuis un worktree) ; ne jamais l'afficher ni l'écrire dans un fichier. Les scripts ne redemandent pas une image déjà présente dans leur dossier `raw/`.
 
 ## Icônes (tools/sprites)
 

@@ -39,6 +39,8 @@ export const ui = $state({
   trainGun: 1,
   /** ateliers des Transhumants : onglet d'unités affiché (combat ou chariots), le même pour tous les ateliers */
   unitTab: "combat" as UnitTab,
+  /** usines des Industriels : palier affiché, par type d'usine (`BuildingDef.factory`) ; remis à zéro à chaque partie */
+  tierTab: {} as Record<number, number>,
   /** Souche : herbe qu'aura à manger la frondaison à poser */
   grass: null as null | { /** distance de l'herbe (cases ; -1 : aucune), dixièmes de seconde par case, part (‰) */ near: number; tenths: number; share: number; /** racine-puits : herbe et cases du périmètre, secondes en tout */ left: number; total: number; all: number; /** ce que donne une case (centièmes) */ seve: number; sels: number },
   /** Souche : racines ou rhizomes en cours de tracé : nombre posable, coût total [objet, quantité], supplément le plus fort (%) ; racines : cases d'herbe qu'elles mangeront et sève qu'elles en tireront */

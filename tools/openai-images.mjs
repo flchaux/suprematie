@@ -1,5 +1,39 @@
 // Accès commun à l'API d'images d'OpenAI pour tools/sprites/generate.mjs et tools/textures/generate.mjs.
-// La clé vient de la variable OPENAI_API_KEY ; elle n'est jamais affichée.
+// La clé vient de la variable OPENAI_API_KEY ou, à défaut, du fichier .env à la racine du dossier
+// principal (non versionné, lu aussi depuis un worktree) ; elle n'est jamais affichée.
+import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+/**
+ * La clé de l'API, ou arrêt du script si elle manque. Une variable OPENAI_API_KEY déjà posée l'emporte ;
+ * sinon le .env de la racine du worktree, puis celui du dossier principal, est chargé
+ * (`process.loadEnvFile`, qui n'écrase pas une variable existante).
+ */
+export function apiKey() {
+  if (!process.env.OPENAI_API_KEY) {
+    const repo = dirname(dirname(fileURLToPath(import.meta.url)));
+    const roots = [repo];
+    try {
+      const common = execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: repo, encoding: "utf8" }).trim();
+      roots.push(dirname(common));
+    } catch {
+      // pas de git : seule la racine du dépôt compte
+    }
+    for (const root of roots) {
+      const file = join(root, ".env");
+      if (existsSync(file)) process.loadEnvFile(file);
+      if (process.env.OPENAI_API_KEY) break;
+    }
+  }
+  const key = process.env.OPENAI_API_KEY;
+  if (!key) {
+    console.error("OPENAI_API_KEY manquante (ni variable d'environnement, ni fichier .env à la racine du dossier principal)");
+    process.exit(1);
+  }
+  return key;
+}
 
 /**
  * Modèle par défaut. gpt-image-1.5 et gpt-image-1 ont été retirés (« le modèle n'existe pas ») ;
