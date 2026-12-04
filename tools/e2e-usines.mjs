@@ -1,5 +1,5 @@
 // Usines améliorées (?demo=vitrine, rangée sous les unités) : modèles des niveaux 2 et 3 des usines terrestre et
-// aérienne ; fiche d'une usine terrestre de niveau 2 : unité du palier 5 grisée avec sa raison, bouton
+// aérienne ; fiche d'une usine terrestre de niveau 2 : onglets Palier 1 à 5, unité du palier 5 grisée avec sa raison, bouton
 // « Améliorer au niveau 3 » et sa carte. Aucune erreur.
 // Usage : node tools/e2e-usines.mjs http://127.0.0.1:3083 [dossier des captures]
 import { launchBrowser } from "./browser.mjs";
@@ -66,16 +66,20 @@ await page.evaluate((ref) => {
 }, levels[0].ref);
 await page.waitForFunction(() => document.querySelectorAll(".units .ub").length > 0 && window.__game.ui.buildingInfo?.level === 1, null, { timeout: 240000 });
 await frames();
-const tip = await page.evaluate(() => {
-  const tips = [...document.querySelectorAll(".units .tip")];
-  const shock = tips.find((t) => t.querySelector(".tt b")?.textContent === "Robot de choc");
-  const walker = tips.find((t) => t.querySelector(".tt b")?.textContent === "Marcheur d'assaut");
-  return {
-    shock: shock ? { disabled: shock.querySelector("button").disabled, text: shock.querySelector(".tt").textContent } : null,
-    walker: walker ? { disabled: walker.querySelector("button").disabled } : null,
-    upgrade: document.querySelector(".upgrade button")?.textContent?.trim() ?? "",
-  };
-});
+// unités rangées par palier (onglets de la fiche) : le marcheur d'assaut est au palier 3, le robot de choc au palier 5
+const tabs = await page.$$eval(".shoptabs button", (els) => els.map((e) => e.textContent.trim()));
+check(JSON.stringify(tabs) === JSON.stringify(["Palier 1", "Palier 2", "Palier 3", "Palier 4", "Palier 5"]), "onglets Palier 1 à 5", JSON.stringify(tabs));
+const tipIn = async (tab, name) => {
+  await page.evaluate((t) => [...document.querySelectorAll(".shoptabs button")].find((e) => e.textContent.trim() === t)?.click(), tab);
+  await frames();
+  return page.evaluate((n) => {
+    const t = [...document.querySelectorAll(".units .tip")].find((x) => x.querySelector(".tt b")?.textContent === n);
+    return t ? { disabled: t.querySelector("button").disabled, text: t.querySelector(".tt").textContent } : null;
+  }, name);
+};
+const walker = await tipIn("Palier 3", "Marcheur d'assaut");
+const shock = await tipIn("Palier 5", "Robot de choc");
+const tip = { shock, walker, upgrade: await page.evaluate(() => document.querySelector(".upgrade button")?.textContent?.trim() ?? "") };
 check(!!tip.shock && tip.shock.disabled && tip.shock.text.includes("Usine de niveau 3 requise"), "robot de choc grisé, avec la raison", tip.shock?.text.slice(0, 120));
 check(!!tip.walker && !tip.walker.disabled, "marcheur d'assaut disponible au niveau 2");
 check(tip.upgrade.includes("Améliorer au niveau 3"), "bouton d'amélioration", tip.upgrade);

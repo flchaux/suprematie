@@ -309,8 +309,8 @@ export function myFactory(c: GameClient): { ref: number; factory: number } | nul
 function queueSlot(c: GameClient, slot: number, delta: number): void {
   const fac = c.myFactory();
   if (!fac || !c.data) return;
-  // ateliers des Transhumants : la rangée de touches suit l'onglet affiché (combat ou chariots)
-  const kind = visibleKinds(c.data, factoryUnitKinds(c.data, fac.factory, ui.race), ui.race, ui.unitTab)[slot];
+  // la rangée de touches suit l'onglet affiché : combat ou chariots (Transhumants), palier (Industriels)
+  const kind = visibleKinds(c.data, factoryUnitKinds(c.data, fac.factory, ui.race), ui.race, ui.unitTab, ui.tierTab[fac.factory])[slot];
   if (kind === undefined) return;
   const me = c.frame?.players[ui.me];
   const u = c.data.units[kind];

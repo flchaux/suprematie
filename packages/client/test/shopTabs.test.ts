@@ -1,11 +1,12 @@
-// Onglets des ateliers des Transhumants (game/shopTabs.ts) : chariots (Arche, chenillards, chariot bouclier) à part des
-// unités de combat, onglet affiché, rangée de touches qui suit l'onglet, compte des unités en file.
+// Onglets des usines (game/shopTabs.ts). Ateliers des Transhumants : chariots (Arche, chenillards, chariot bouclier) à
+// part des unités de combat. Usines des Industriels : un onglet par palier. Onglet affiché, rangée de touches qui suit
+// l'onglet, compte des unités en file.
 import { describe, it, expect, beforeAll } from "vitest";
 import { readFileSync } from "node:fs";
-import { Sim, Factory, RACE_TRANSH } from "@supreme/shared";
+import { Sim, Factory, RACE_INDUS, RACE_SOUCHE, RACE_TRANSH } from "@supreme/shared";
 import type { GameData } from "@supreme/shared";
 import { factoryUnitKinds } from "../src/game/catalog.ts";
-import { queuedIn, shownTab, unitTabOf, unitTabs, visibleKinds } from "../src/game/shopTabs.ts";
+import { queuedIn, queuedInTier, shownTab, shownTier, tierTabs, unitTabOf, unitTabs, visibleKinds } from "../src/game/shopTabs.ts";
 
 let d: GameData;
 const unit = (key: string): number => d.units.findIndex((u) => u.key === key);
@@ -37,11 +38,18 @@ describe("onglets des ateliers des Transhumants", () => {
     expect(unitTabs(d, [], RACE_TRANSH)).toEqual([]);
   });
 
-  it("les usines des autres races n'ont pas d'onglets", () => {
-    const land = factoryUnitKinds(d, Factory.Land, 0);
+  it("les usines des autres races n'ont pas d'onglets combat et chariots", () => {
+    const land = factoryUnitKinds(d, Factory.Land, RACE_INDUS);
     expect(land.length).toBeGreaterThan(0);
-    expect(unitTabs(d, land, 0)).toEqual([]);
-    expect(visibleKinds(d, land, 0, "carts")).toEqual(land);
+    expect(unitTabs(d, land, RACE_INDUS)).toEqual([]);
+    // Souche : ni onglets combat et chariots, ni paliers
+    const brood = factoryUnitKinds(d, Factory.Land, RACE_SOUCHE);
+    expect(brood.length).toBeGreaterThan(0);
+    expect(unitTabs(d, brood, RACE_SOUCHE)).toEqual([]);
+    expect(tierTabs(d, brood, RACE_SOUCHE)).toEqual([]);
+    expect(visibleKinds(d, brood, RACE_SOUCHE, "carts")).toEqual(brood);
+    // ni paliers pour les ateliers des Transhumants
+    expect(tierTabs(d, shop, RACE_TRANSH)).toEqual([]);
   });
 
   it("onglet affiché : celui voulu s'il existe, sinon le premier ; aucun sans onglets", () => {
@@ -66,5 +74,55 @@ describe("onglets des ateliers des Transhumants", () => {
     expect(queuedIn(d, queue, "combat")).toBe(5);
     expect(queuedIn(d, queue, "carts")).toBe(1);
     expect(queuedIn(d, [], "carts")).toBe(0);
+  });
+});
+
+describe("onglets par palier des usines des Industriels", () => {
+  const tierOf = (i: number): number => d.units[i].tier;
+
+  it("un onglet par palier présent dans l'usine, croissants ; un seul palier : pas d'onglets", () => {
+    for (const f of [Factory.Land, Factory.Air, Factory.Naval]) {
+      const kinds = factoryUnitKinds(d, f, RACE_INDUS);
+      const tiers = tierTabs(d, kinds, RACE_INDUS);
+      expect(tiers.length).toBeGreaterThan(1);
+      expect(tiers).toEqual([...new Set(kinds.map(tierOf))].sort((a, b) => a - b));
+    }
+    expect(tierTabs(d, factoryUnitKinds(d, Factory.Land, RACE_INDUS), RACE_INDUS)).toEqual([1, 2, 3, 4, 5]);
+    // usine expérimentale : toutes ses unités sont du palier 6
+    const exp = factoryUnitKinds(d, Factory.Exp, RACE_INDUS);
+    expect(exp.length).toBeGreaterThan(0);
+    expect(tierTabs(d, exp, RACE_INDUS)).toEqual([]);
+    expect(visibleKinds(d, exp, RACE_INDUS, "combat", 3)).toEqual(exp);
+    expect(tierTabs(d, [], RACE_INDUS)).toEqual([]);
+  });
+
+  it("palier affiché : celui choisi s'il existe, sinon le premier ; aucun sans onglets", () => {
+    expect(shownTier([2, 3, 4, 5], 4)).toBe(4);
+    expect(shownTier([2, 3, 4, 5], 1)).toBe(2);
+    expect(shownTier([3, 4, 5], undefined)).toBe(3);
+    expect(shownTier([], 2)).toBeNull();
+  });
+
+  it("unités affichées (et rangée de touches) : celles du palier, dans l'ordre de l'usine", () => {
+    const land = factoryUnitKinds(d, Factory.Land, RACE_INDUS);
+    let total = 0;
+    for (const t of tierTabs(d, land, RACE_INDUS)) {
+      const shown = visibleKinds(d, land, RACE_INDUS, "combat", t);
+      expect(shown.length).toBeGreaterThan(0);
+      expect(shown.every((i) => tierOf(i) === t)).toBe(true);
+      expect(shown).toEqual(land.filter((i) => shown.includes(i)));
+      total += shown.length;
+    }
+    expect(total).toBe(land.length);
+    // sans choix : le premier palier ; l'onglet voulu des Transhumants n'y change rien
+    expect(visibleKinds(d, land, RACE_INDUS, "carts")).toEqual(land.filter((i) => tierOf(i) === 1));
+    expect(keys(visibleKinds(d, land, RACE_INDUS, "combat", 1))).toContain("light_tank");
+  });
+
+  it("compte des unités en file par palier", () => {
+    const queue: [number, number][] = [[unit("light_tank"), 3], [unit("artillery"), 1], [unit("moto"), 2]];
+    expect(queuedInTier(d, queue, 1)).toBe(5);
+    expect(queuedInTier(d, queue, 2)).toBe(1);
+    expect(queuedInTier(d, queue, 3)).toBe(0);
   });
 });
