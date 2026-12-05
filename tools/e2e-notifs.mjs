@@ -38,12 +38,13 @@ const ref = await page.evaluate(() => {
 await page.evaluate((r) => window.__game.client.selectIds([r]), ref);
 await page.waitForFunction(() => !!document.querySelector(".panel.sel.fixed"), null, { timeout: 120000 });
 
-// sept messages (le maximum gardé), dont un long et une alerte ; renouvelés avant chaque capture (10 s à l'écran)
+// sept messages (le maximum gardé), dont un long et une alerte ; datés d'une minute plus tard : une capture en rendu
+// logiciel peut prendre plus que leurs 10 s à l'écran
 const push = () => page.evaluate(() => {
   const { ui } = window.__game;
   const now = performance.now();
   const texts = ["Usine terrestre terminée", "Votre base est attaquée !", "Recherche terminée : Blindage composite", "Énergie insuffisante : la demande dépasse la production de la zone", "Robot perdu", "Joueur 2 signale un point", "Chantier terminé : tapis roulant"];
-  ui.messages = texts.map((text, i) => ({ id: 1000 + i + Math.round(now), text, kind: i === 1 || i === 3 ? "alert" : i === 5 ? "chat" : "info", time: now }));
+  ui.messages = texts.map((text, i) => ({ id: 1000 + i + Math.round(now), text, kind: i === 1 || i === 3 ? "alert" : i === 5 ? "chat" : "info", time: now + 60000 }));
 });
 const measure = (name) => page.evaluate((name) => {
   const box = (e) => { const r = e?.getBoundingClientRect(); return r ? { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom) } : null; };
