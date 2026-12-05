@@ -193,7 +193,10 @@ pub fn pop_order(w: &mut World, s: usize) {
     c.best_dist = i32::MAX;
     c.timer = 0;
     c.work = 0;
-    c.supply_at = NONE;
+    // en route avec un chargement : il pose aussi ce qu'il porte aux chantiers suivants de la file
+    if c.supply_at != crate::drones::SUPPLY_EN_ROUTE {
+        c.supply_at = NONE;
+    }
 }
 
 pub fn clear_orders(w: &mut World, s: usize) {
@@ -434,6 +437,10 @@ pub fn construct(w: &mut World, s: usize, b: usize) -> bool {
         // payé depuis la soute du constructeur, que ses drones remplissent (voir drones.rs)
         if (crate::drones::has(&w.units.cold[s].hold, it) as i32) < need[k] {
             w.buildings[b].stalled = true;
+            // ce qu'il a emporté est posé : il peut retourner charger (voir drones::SUPPLY_EN_ROUTE)
+            if w.units.cold[s].supply_at == crate::drones::SUPPLY_EN_ROUTE {
+                w.units.cold[s].supply_at = NONE;
+            }
             return true;
         }
     }

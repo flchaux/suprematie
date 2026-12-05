@@ -274,4 +274,59 @@ describe("bot de la Souche", () => {
     expect(b.log).toEqual(a.log);
     expect(hb).toEqual(ha);
   }, 120000);
+
+  // partie du 5 décembre 2026 (IA de la Souche figée pendant des dizaines de minutes) : ses raids de harcèlement,
+  // repoussés toutes les 90 s, avaient mené la taille d'attaque au plafond (70) ; l'eau n'entretenait pas plus de
+  // 28 organismes dans le peloton en formation, la ponte attendait l'eau, et le peloton attendait les 70
+  it("une armée plafonnée par l'eau attaque avec ce qu'elle a ; un raid repoussé ne grossit pas la taille d'attaque", async () => {
+    const g = await game();
+    const ai = bot(g, 0);
+    g.sim.step([]);
+    const view = parseBotDump(g.sim.botDump());
+    const u = keyIndex(g.data.units);
+    const h = view.buildings.find((x) => x.owner === 0 && x.kind === ai.ids.b.seed_heart)!;
+    const ids: number[] = [];
+    for (let k = 0; k < 28; k++) {
+      ids.push(9000 + k);
+      view.units.push({ id: 9000 + k, kind: u.gnawer, owner: 0, x: (h.x + 2 + (k % 7)) * TILE, y: (h.y + 4 + Math.floor(k / 7)) * TILE, hp: 120, lvl: 0, order: 0, nOrders: 0, carried: false, cargo: 0 });
+    }
+    view.tick = 60 * 1200;
+    face(g, ai, view);
+    ai.souche = newSouche();
+    // réseaux à sec : le besoin dépasse l'apport
+    Object.assign(ai.me, { eau: 0, eauNeed: 38422, eauSupply: 33660, eauDry: 1734 });
+    const army = ai.army;
+    army.attackSize = 70;
+    const form = army.forming("land");
+    for (const id of ids) form.units.add(id);
+    const us = view.units.filter((x) => form.units.has(x.id));
+    const launched = () => army.platoons.some((q) => q.mission === "attack");
+    // une minute sans eau pour une portée, puis deux minutes à la taille voulue (comme une armée assez nombreuse)
+    for (let t = view.tick; t <= view.tick + 4000 && !launched(); t += 20) {
+      ai.tick = t;
+      army.formLand(ai, form, us, 1e6, t, []);
+    }
+    expect(launched(), "l'armée plafonnée par l'eau attaque avec ses 28 organismes").toBe(true);
+    // avec de l'eau, elle attend la taille d'attaque
+    const ai2 = bot(g, 0);
+    face(g, ai2, view);
+    ai2.souche = newSouche();
+    Object.assign(ai2.me, { eau: 400, eauNeed: 10000, eauSupply: 33660, eauDry: 0 });
+    ai2.army.attackSize = 70;
+    const form2 = ai2.army.forming("land");
+    for (const id of ids) form2.units.add(id);
+    for (let t = view.tick; t <= view.tick + 4000; t += 20) {
+      ai2.tick = t;
+      ai2.army.formLand(ai2, form2, us, 1e6, t, []);
+    }
+    expect(ai2.army.platoons.some((q) => q.mission === "attack"), "assez d'eau pour pondre : elle attend ses 70").toBe(false);
+    // raid repoussé : la taille d'attaque ne change pas ; attaque repoussée : elle grossit
+    ai2.army.attackSize = 30;
+    const raid = ai2.army.newPlatoon("land", "raid", 1, view.tick);
+    ai2.army.retreat(ai2, raid, view.tick, "ennemi 2586 contre 312");
+    expect(ai2.army.attackSize).toBe(30);
+    const attack = ai2.army.newPlatoon("land", "attack", 1, view.tick);
+    ai2.army.retreat(ai2, attack, view.tick, "ennemi 2586 contre 312");
+    expect(ai2.army.attackSize).toBeGreaterThan(30);
+  });
 });

@@ -525,3 +525,35 @@ fn intact_site_keeps_hp_up_with_its_progress() {
         assert!(w.buildings[b].complete(), "{kind} terminé");
     }
 }
+
+/// Chantier loin des dépôts, dont le dépôt n'a qu'une partie du coût et qu'une fabrication remplit peu à
+/// peu : l'ingénieur part avec ce qu'il trouve et ne fait pas demi-tour à chaque objet qui sort. Il ne
+/// revient charger que lorsque le chantier est à l'arrêt faute de matériaux ; le chantier avance et finit.
+#[test]
+fn loaded_builder_does_not_turn_back_for_each_new_item() {
+    let mut w = world(1);
+    let d = depot(&mut w, 0, 60, 100, &[(IRON_PLATE, 200), (COPPER_PLATE, 2)]);
+    let (id, _) = engineer(&mut w, 90, 100);
+    for y in [100, 103, 106] {
+        build(&mut w, id, B_GENERATOR, 120, y);
+    }
+    let mut placed_at = None;
+    let mut done_at = None;
+    for t in 0..6000 {
+        // une fonderie sort une plaque de cuivre toutes les 2 s
+        if t % 40 == 39 {
+            crate::drones::put(&mut w.buildings[d].stash, COPPER_PLATE, 1);
+        }
+        w.step(&[]);
+        if placed_at.is_none() && site(&w, B_GENERATOR, 120, 100).is_some() {
+            placed_at = Some(t);
+        }
+        if [100, 103, 106].iter().all(|&y| site(&w, B_GENERATOR, 120, y).is_some_and(|g| w.buildings[g].complete())) {
+            done_at = Some(t);
+            break;
+        }
+    }
+    let placed = placed_at.expect("il est allé poser le chantier");
+    assert!(placed < 700, "posé au tick {placed} : il a fait demi-tour à chaque plaque");
+    assert!(done_at.is_some(), "chantiers finis");
+}

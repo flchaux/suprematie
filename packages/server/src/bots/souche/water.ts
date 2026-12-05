@@ -33,6 +33,22 @@ export function waterRoom(ai: SkirmishAI, S: SoucheState): number {
   return cap - (me.eauNeed ?? 0) - pendingThirst(ai, S) - (pressure ? 0 : terraDrink(ai));
 }
 
+/** Ticks sans eau pour une portée avant que l'armée soit dite plafonnée par l'eau (une minute). */
+const CAPPED_AFTER = 1200;
+
+/**
+ * L'eau plafonne-t-elle l'armée : depuis une minute, plus de marge d'eau pour la moindre portée (réseaux à sec, ou
+ * besoin à hauteur de l'apport) ? L'armée ne grossira plus : elle attaque avec ce qu'elle a (army.ts, formLand).
+ */
+export function waterCapped(ai: SkirmishAI, S: SoucheState): boolean {
+  if (waterRoom(ai, S) > 0) {
+    S.dryFrom = 0;
+    return false;
+  }
+  if (!S.dryFrom) S.dryFrom = ai.tick;
+  return ai.tick - S.dryFrom >= CAPPED_AFTER;
+}
+
 /** Centièmes d'eau par minute d'un terraformeur au travail (sim/src/biomes.rs : une case par seconde, une eau par case). */
 const TERRA_DRINK = 6000;
 const drinkCache = new WeakMap<object, { tick: number; n: number }>();
