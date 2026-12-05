@@ -61,6 +61,7 @@ export interface SimExports {
   arche_demo(): number;
   unit_orders(nBytes: number): number;
   planned_builds(player: number): number;
+  plan_move_preview(nBytes: number): number;
   research_queue(player: number): number;
   belt_path(r: number): number;
 }
@@ -198,6 +199,10 @@ export class Sim {
   /** Aperçu de pose d'une file : `args` = [joueur, type, puis (x, y, dir)…] ; posable ou non, par emplacement. */
   canPlaceLine(args: number[]): boolean[] {
     return Array.from(this.outI32(this.ex.can_place_line(this.writeI32(args))), (v) => v !== 0);
+  }
+  /** Aperçu du déplacement de constructions prévues : `args` = [joueur, dx, dy, puis (type, x, y, direction)…] ; par plan, sa nouvelle place est-elle posable ? (même règle que l'ordre) */
+  planMovePreview(args: number[]): boolean[] {
+    return Array.from(this.outI32(this.ex.plan_move_preview(this.writeI32(args))), (v) => v !== 0);
   }
   /** Sol mangé par la Souche, vu par le joueur (-1 : tout) : suites [longueur << 8 | joueur + 1]. */
   soilLayer(player: number): Int32Array {

@@ -85,6 +85,7 @@
             <tr><td>Clic droit</td><td>Déplacer, attaquer, assister, recycler, charger, ralliement (selon la cible)</td></tr>
             <tr><td>² ou Alt + clic</td><td>Ping : signaler un point à son équipe (carte ou minicarte)</td></tr>
             <tr><td>Maj + ordre</td><td>Mettre l'ordre en file</td></tr>
+            <tr><td>Maj + glisser un fantôme</td><td>Déplacer une construction prévue (pas encore commencée), ou toute la sélection de fantômes (Maj + clic, cadre) : vert si la nouvelle place convient, rouge sinon</td></tr>
             <tr><td>Molette</td><td>Zoom continu (vue stratégique avec icônes de loin)</td></tr>
             <tr><td>J maintenu</td><td>Vue logistique : remplissage de chaque tapis (vide, fluide, chargé, saturé) et bâtiments bloqués, affamés ou sans énergie</td></tr>
             <tr><td>Maj + G (ou bouton de la minicarte)</td><td>Calque des goulots : chaque machine de votre base en couleur, vert en marche, orange en attente d'une entrée, rouge sortie bloquée, violet sans énergie, bleu clair en pause, gris sans travail. Au survol, la raison ; en haut, le compte des machines en vue</td></tr>

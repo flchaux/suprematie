@@ -149,6 +149,10 @@ export function updateUi(c: GameClient): void {
   if (c.selected.size) {
     ui.selDeposit = null;
     ui.selPlan = null;
+    if (ui.selPlans.length) {
+      ui.selPlans = [];
+      c.scene?.overlay?.setPlanned(c.planned, []);
+    }
   }
   // une seule unité (la nôtre ou une autre) : ses points de vie (rafraîchis dans la boucle d'affichage)
   if (ui.selUnits.length === 1 && ui.selUnits[0].count === 1) refreshUnitInfo(c);

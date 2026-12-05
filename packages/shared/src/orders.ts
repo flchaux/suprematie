@@ -74,6 +74,8 @@ export const O = {
   ARK_QUEUE: 65,
   /** camp de l'Arche : [action (0 replier les modules à portée, 1 les redéployer autour d'elle), n, Arches…] */
   ARK_CAMP: 78,
+  /** déplacer des constructions prévues (fantômes) : [dx, dy (cases), n, puis type, x, y, direction (octet de pose) par plan] */
+  MOVE_PLANS: 79,
   KIT_SET: 67,
   KIT_ACTIVE: 68,
   KIT_APPLY: 69,
@@ -351,6 +353,13 @@ export function setShare(ref: number, pct: number): Cmd {
 }
 export function cancelPlan(x: number, y: number): Cmd {
   return [O.CANCEL_PLAN, x | 0, y | 0];
+}
+/** Déplace des constructions prévues (fantômes) de (dx, dy) cases ; un plan dont la nouvelle place n'est pas posable reste où il est. */
+export function movePlans(dx: number, dy: number, plans: { kind: number; x: number; y: number; dir: number }[]): Cmd {
+  const l = plans.slice(0, 512);
+  const o = [O.MOVE_PLANS, dx | 0, dy | 0, l.length];
+  for (const p of l) o.push(p.kind | 0, p.x | 0, p.y | 0, p.dir & 127);
+  return o;
 }
 export function rotate(refs: number[]): Cmd {
   return [O.ROTATE, refs.length, ...refs.map((r) => r | 0)];

@@ -980,32 +980,15 @@ pub fn unit_orders(w: &World, ids: &[u32]) -> Vec<i32> {
 }
 
 /// Constructions prévues d'un joueur : ordres de construction pas encore commencés (pas de chantier
-/// posé), sans doublon. Par bâtiment : type, x, y (cases), direction.
+/// posé) et bâtiments à reconstruire, sans doublon (voir plans::plans_of). Par bâtiment : type, x, y (cases),
+/// octet de direction (bits 0-1 : direction ; les autres, de la pose : remplacement, niveau, sorties).
 pub fn planned_builds(w: &World, player: i32) -> Vec<i32> {
-    let mut list: Vec<(u16, i32, i32, u8)> = Vec::new();
-    for s in 0..w.units.alive.len() {
-        if !w.units.alive[s] || w.units.owner[s] as i32 != player {
-            continue;
-        }
-        for o in &w.units.cold[s].orders {
-            if let Order::Build { kind, x, y, dir, bid } = *o {
-                if w.building(bid).is_none() {
-                    list.push((kind, x, y, dir & 3));
-                }
-            }
-        }
+    if player < 0 || player as usize >= w.players.len() {
+        return Vec::new();
     }
-    // bâtiments détruits à reconstruire
-    for g in &w.ghosts {
-        if g.owner as i32 == player {
-            list.push((g.kind, g.x, g.y, g.dir & 3));
-        }
-    }
-    list.sort_unstable();
-    list.dedup();
-    list.truncate(2000);
-    let mut out = Vec::with_capacity(list.len() * 4);
-    for (k, x, y, d) in list {
+    let list = crate::plans::plans_of(w, player as u8);
+    let mut out = Vec::with_capacity(list.len().min(2000) * 4);
+    for (k, x, y, d) in list.into_iter().take(2000) {
         out.extend_from_slice(&[k as i32, x, y, d as i32]);
     }
     out

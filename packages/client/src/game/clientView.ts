@@ -14,7 +14,7 @@ import { buildingRanges, unitRanges, type Circle, type RangeKind } from "../rend
 import type { GameClient } from "./client.ts";
 import { TILE } from "./clientConsts.ts";
 import { queryZone, refreshUnitInfo, refreshGroupMods } from "./clientUiSync.ts";
-import { plannedAt } from "./clientSelection.ts";
+import { refreshPlanned } from "./clientPlans.ts";
 import { drawMinimap } from "./clientMinimap.ts";
 import { GS_COUNT, countStates, machineCause, machineState } from "../render/bottlenecks.ts";
 
@@ -126,7 +126,8 @@ export function loop(gc: GameClient, now: number): void {
     const ids = (shift ? [...gc.selOwn] : cartGroup!.ids).slice(0, 400);
     void gc.query<Int32Array | null>("orders", ids).then((r) => sc.overlay?.setOrders(r));
   }
-  if (ui.me >= 0 && !ui.spectator && now - gc.lastPlannedQuery > 500) {
+  // (démos à ordres locaux comprises : on y construit aussi)
+  if (ui.me >= 0 && (!ui.spectator || gc.demoOrders) && now - gc.lastPlannedQuery > 500) {
     gc.lastPlannedQuery = now;
     void gc.query<number[] | null>("researchQueue", [ui.me]).then((r) => {
       const q = r ?? [];
@@ -134,13 +135,8 @@ export function loop(gc: GameClient, now: number): void {
       if (performance.now() - gc.researchEdit < 2000) return;
       if (q.length !== ui.researchQueue.length || q.some((x, i) => x !== ui.researchQueue[i])) ui.researchQueue = q;
     });
-    void gc.query<Int32Array | null>("planned", [ui.me]).then((r) => {
-      gc.planned = r ?? [];
-      // fantôme sélectionné disparu (chantier posé, annulé…) : fiche refermée
-      const p = ui.selPlan;
-      if (p && !plannedAt(gc, p.x, p.y, (k, x, y) => k === p.kind && x === p.x && y === p.y)) ui.selPlan = null;
-      sc.overlay?.setPlanned(gc.planned, ui.selPlan);
-    });
+    // fantômes sélectionnés disparus (chantier posé, annulé…) : fiche refermée
+    void gc.query<Int32Array | null>("planned", [ui.me]).then((r) => refreshPlanned(gc, r ?? []));
   }
   sc.rangeCircles = ui.gfx.ranges === false ? null : selectionRanges(gc, now);
   if (now - gc.lastMinimap > (sc.pings?.list.length ? 80 : 200)) {
