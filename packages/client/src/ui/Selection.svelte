@@ -27,6 +27,7 @@
   import { isHarvester } from "../game/harvest.ts";
   import { unitStats, fmtStat, fmtRange } from "../game/unitStats.ts";
   import UnitStats from "./UnitStats.svelte";
+  import Requests from "./Requests.svelte";
   /** geyser : « gisement » de vapeur, pour la centrale géothermique (voir sim/src/data.rs) */
   const GEYSER = 250;
 
@@ -1186,6 +1187,7 @@
           </div>
           <span class="dim tiny">Clic sur un objet : le porter au dépôt le plus proche</span>
         {/if}
+        {#if ui.unitInfo.requests && ui.unitInfo.owner === ui.me}<Requests {ud} flat={ui.unitInfo.requests} {hold} storeCap={d.depot?.cap[0] ?? 600} />{/if}
         {#if ui.unitInfo.loading}<div class="status build"><span class="led"></span>Charge sa soute : les environs du chantier n'ont pas tout</div>{/if}
         <div class="row"><span class="kicker">À portée ({ud.supply} cases)</span>{#if !reach.some((n) => n > 0)}<span class="dim small">aucun dépôt garni</span>{/if}</div>
         {#if reach.some((n) => n > 0)}<div class="row wrap">{#each reach as n, i}{#if i > 0 && n > 0}<Item id={i} {n} size={16} />{/if}{/each}</div>{/if}

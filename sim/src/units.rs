@@ -1154,7 +1154,7 @@ fn run_order(w: &mut World, s: usize) -> u32 {
             // porter un objet de la soute (0 : toute la soute) au dépôt le plus proche qui a de la place
             let Some((first, st)) = (if def.hold > 0 { crate::drones::deliver_target(w, s, item) } else { None }) else {
                 // aucun dépôt n'a de place pour ce qu'il porte (une demande explicite le signale)
-                if item != 0 && crate::drones::has(&w.units.cold[s].hold, item) > 0 {
+                if item != 0 && crate::ravitaillement::spare(w, s, item) > 0 {
                     w.ev(crate::drones::EV_NO_DEPOT, owner as i32, w.units.x[s], w.units.y[s], item as i32);
                 }
                 pop_order(w, s);
@@ -1175,18 +1175,18 @@ fn run_order(w: &mut World, s: usize) -> u32 {
                 return NONE;
             }
             clear_goal(w, s);
-            // dépose tout ce que ce dépôt peut prendre ; le reste ira au suivant (tick d'après)
+            // dépose tout ce que ce dépôt peut prendre ; le reste ira au suivant (tick d'après). Ce que le joueur a
+            // demandé (ravitaillement.rs) reste dans la soute.
             let items: Vec<u8> = if item != 0 { vec![item] } else { (first..NUM_ITEMS as u8).collect() };
             for it in items {
-                let k = crate::drones::has(&w.units.cold[s].hold, it).min(st.room(w, it));
+                let k = crate::ravitaillement::spare(w, s, it).min(st.room(w, it));
                 if k > 0 {
                     crate::drones::take(&mut w.units.cold[s].hold, it, k);
                     st.put(w, it, k);
                     w.units.cold[s].flags |= UF_WORKING;
                 }
             }
-            let hold = &w.units.cold[s].hold;
-            let left = if item != 0 { crate::drones::has(hold, item) as u32 } else { crate::drones::total(hold) };
+            let left = if item != 0 { crate::ravitaillement::spare(w, s, item) as u32 } else { (1..NUM_ITEMS as u8).map(|it| crate::ravitaillement::spare(w, s, it) as u32).sum() };
             if left == 0 {
                 pop_order(w, s);
             }

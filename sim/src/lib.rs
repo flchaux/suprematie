@@ -33,6 +33,7 @@ pub mod plans;
 pub mod puits;
 pub mod ponte;
 pub mod races;
+pub mod ravitaillement;
 pub mod render;
 pub mod rng;
 pub mod save;
@@ -686,6 +687,8 @@ pub extern "C" fn game_winner() -> i32 {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod ravitaillement_tests;
 #[cfg(test)]
 mod biomes_tests;
 #[cfg(test)]

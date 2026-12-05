@@ -108,6 +108,9 @@ pub const O_ARK_CAMP: i32 = 78;
 /// y (cases), direction (octet de pose)] (voir plans::move_plans ; un plan dont la nouvelle place n'est pas
 /// posable reste où il est).
 pub const O_MOVE_PLANS: i32 = 79;
+/// Demande de ravitaillement d'un constructeur à soute (commandant, ingénieurs) : [objet, quantité (0 : retirer la
+/// demande), n, unités…] ; la quantité est ramenée à la place de la soute (voir ravitaillement::set_request).
+pub const O_REQUEST: i32 = 80;
 
 /// Organismes de la Souche : se sacrifier dans une graine-mère en croissance : [drapeaux (bit 0 en file), réf. de
 /// la graine-mère, n, unités…] (voir souche::sacrifice).
@@ -691,6 +694,14 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                     if (0..crate::data::NUM_ITEMS as i32).contains(&item) && udef(w.units.kind[s]).hold > 0 {
                         give(w, s, q, Order::Deliver { item: item as u8 });
                     }
+                }
+            }
+        }
+        O_REQUEST => {
+            let (item, n) = (c.next(), c.next());
+            for id in units_list(&mut c) {
+                if let Some(s) = own_unit(w, p, id) {
+                    crate::ravitaillement::set_request(w, s, item, n);
                 }
             }
         }

@@ -12,6 +12,7 @@ import type { GameClient } from "./client.ts";
 import { TILE, O } from "./clientConsts.ts";
 import { ownedUnitAt, spotAt } from "./clientSelection.ts";
 import { harvestYield, isHarvester } from "./harvest.ts";
+import { canRequest } from "./requests.ts";
 import { startDeploy, resetLine } from "./clientPlacement.ts";
 
 // ---------- navette de transport ----------
@@ -563,6 +564,21 @@ export function deliverSelected(c: GameClient, item: number, queue = false): voi
   c.cmd(Ord.deliver(ids, item, queue));
   const what = item ? c.data.items[item]?.name.toLowerCase() : "la soute";
   pushMessage(`Livraison : ${what} part au dépôt le plus proche qui a de la place`, "info");
+  sfx.confirm();
+}
+
+/**
+ * Demande de ravitaillement : les constructeurs à soute sélectionnés gardent `n` objets `item` dans leur soute (0 :
+ * retirer la demande) ; leurs drones et les relais les apportent (sim/src/ravitaillement.rs).
+ */
+export function requestSelected(c: GameClient, item: number, n: number): void {
+  if (!c.data) return;
+  const d = c.data;
+  const ids = c.selectedUnits().filter((u) => canRequest(d.units[u.kind])).map((u) => u.id);
+  if (!ids.length || item <= 0) return;
+  c.cmd(Ord.request(ids, item, n));
+  const what = d.items[item]?.name.toLowerCase() ?? "objet";
+  pushMessage(n > 0 ? `Demande : ${n} ${what} dans la soute` : `Demande retirée : ${what}`, "info");
   sfx.confirm();
 }
 

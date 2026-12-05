@@ -280,6 +280,7 @@ export class GameClient {
   tameMode(): void { Orders.tameMode(this); }
   denLimit(): { have: number; max: number } { return Orders.denLimit(this); }
   deliverSelected(item: number, queue = false): void { Orders.deliverSelected(this, item, queue); }
+  requestSelected(item: number, n: number): void { Orders.requestSelected(this, item, n); }
   stopSelected(): void { Orders.stopSelected(this); }
   deploySelected(): void { Orders.deploySelected(this); }
   metamorphSelected(): void { Orders.metamorphSelected(this); }
