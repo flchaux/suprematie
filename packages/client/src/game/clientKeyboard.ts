@@ -19,6 +19,7 @@ import { selectAllArmy } from "./clientSelection.ts";
 import { harvestersOf } from "./clientOrders.ts";
 import { rotatableSelection } from "./clientBuildings.ts";
 import { syncJournal } from "./clientEvents.ts";
+import { setPlanSel } from "./clientPlans.ts";
 
 export function onKey(c: GameClient, e: KeyboardEvent, down: boolean): void {
   syncModifiers(c.keys, e);
@@ -83,10 +84,7 @@ export function onKey(c: GameClient, e: KeyboardEvent, down: boolean): void {
     else if (act === "deselect") {
       c.selected.clear();
       ui.selDeposit = null;
-      if (ui.selPlan) {
-        ui.selPlan = null;
-        c.scene?.overlay?.setPlanned(c.planned, null);
-      }
+      if (ui.selPlans.length || ui.selPlan) setPlanSel(c, []);
       c.updateUi();
     } else if (!e.repeat) c.openMenu();
     return;

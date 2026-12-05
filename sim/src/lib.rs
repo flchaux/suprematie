@@ -28,6 +28,7 @@ pub mod map;
 pub mod mecano;
 pub mod nature;
 pub mod orders;
+pub mod plans;
 pub mod ponte;
 pub mod races;
 pub mod render;
@@ -261,6 +262,24 @@ pub extern "C" fn twin_preview(n_words: u32) -> *const u8 {
             }
             let cells: Vec<(i32, i32, u8)> = a[2..].chunks_exact(3).map(|c| (c[0], c[1], c[2] as u8)).collect();
             twins::twin_preview(w, a[0] as u8, a[1] as u16, &cells)
+        },
+        Vec::new(),
+    );
+    set_out_i32(&v)
+}
+
+/// Aperçu du déplacement de constructions prévues (voir plans::move_preview). Tampon d'entrée (i32) : [joueur,
+/// dx, dy (cases), puis (type, x, y, direction)…] ; renvoie 1 ou 0 par plan.
+#[no_mangle]
+pub extern "C" fn plan_move_preview(n_words: u32) -> *const u8 {
+    let a = read_i32s(n_words);
+    let v = with_world(
+        |w| {
+            if a.len() < 3 || a[0] < 0 || a[0] as usize >= w.players.len() {
+                return Vec::new();
+            }
+            let list: Vec<plans::Plan> = a[3..].chunks_exact(4).map(|c| (c[0].clamp(0, u16::MAX as i32) as u16, c[1], c[2], c[3].clamp(0, 255) as u8)).collect();
+            plans::move_preview(w, a[0] as u8, a[1], a[2], &list).into_iter().map(|b| b as i32).collect()
         },
         Vec::new(),
     );
@@ -728,6 +747,8 @@ mod zone_eco_tests;
 mod pause_tests;
 #[cfg(test)]
 mod sorties_tests;
+#[cfg(test)]
+mod plans_tests;
 pub mod stress;
 #[cfg(test)]
 mod ameliorations_tests;
