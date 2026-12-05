@@ -2,13 +2,14 @@
 // et transmet le tampon de rendu au thread principal sans copie. Le thread principal ne simule rien.
 import { Sim, HASH_EVERY, ORDER_DELAY, pack } from "@supreme/shared";
 import { countLabs } from "./labs.ts";
+import { factoryRows } from "./quickSelect.ts";
 
 type In =
   | { type: "init"; wasmUrl: string; params: number[] }
   | { type: "snapshot"; wasmUrl: string; tick: number; data: Uint8Array }
   | { type: "tick"; tick: number; orders: number[] }
   | { type: "view"; x0: number; y0: number; x1: number; y1: number; detail: number; player: number }
-  | { type: "query"; reqId: number; q: "building" | "unit" | "canPlace" | "buildingAt" | "canPlaceMany" | "lineCost" | "soil" | "terra" | "soilPreview" | "twinPreview" | "formation" | "reachStock" | "wreckAt" | "orders" | "planned" | "researchQueue" | "powerZones" | "zoneEconomy" | "beltPath" | "labs" | "planMove" | "wells"; a: number[] }
+  | { type: "query"; reqId: number; q: "building" | "unit" | "canPlace" | "buildingAt" | "canPlaceMany" | "lineCost" | "soil" | "terra" | "soilPreview" | "twinPreview" | "formation" | "reachStock" | "wreckAt" | "orders" | "planned" | "researchQueue" | "powerZones" | "zoneEconomy" | "beltPath" | "labs" | "planMove" | "wells" | "quickFactories"; a: number[] }
   | { type: "replay"; speed: number }
   | { type: "replayEnd"; tick: number }
   | { type: "pause"; paused: boolean }
@@ -140,6 +141,8 @@ onmessage = async (e: MessageEvent<In>) => {
       else if (m.q === "beltPath") result = sim.beltPath(m.a[0]);
       // écran des recherches : nos laboratoires (tous, pas seulement ceux de l'écran ; voir labs.ts)
       else if (m.q === "labs") result = countLabs(sim.botDump(), m.a);
+      // barre de sélection rapide : nos usines, toutes (l'image n'a que les bâtiments de l'écran ; voir quickSelect.ts)
+      else if (m.q === "quickFactories") result = factoryRows(sim.botDump(), m.a);
       else if (m.q === "lineCost") result = sim.lineCost(m.a);
       else if (m.q === "formation") result = Array.from(sim.formationPreview(m.a));
       else if (m.q === "soil") result = sim.soilLayer(m.a[0]);

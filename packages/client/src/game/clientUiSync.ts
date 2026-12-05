@@ -14,6 +14,8 @@ import type { GameClient } from "./client.ts";
 import { TILE } from "./clientConsts.ts";
 import { prodOf } from "../render/siteBars.ts";
 import { setMusicRace } from "../audio/music.ts";
+import { quickCounts, scanQuick } from "./quickSelect.ts";
+import { refreshQuickFactories } from "./clientSelection.ts";
 
 /** Barre des ressources : économie de la zone électrique au centre de l'écran (4 fois par seconde au plus,
  * une requête à la fois). */
@@ -99,6 +101,12 @@ export function updateUi(c: GameClient): void {
     ui.eauSupply = me.eauSupply ?? 0;
     ui.eauDry = me.eauDry ?? 0;
   }
+  // barre de sélection rapide : nos ouvriers, commandants et usines (total, inactifs)
+  // (un nouvel objet seulement quand un compteur change : la barre ne se redessine pas pour rien)
+  // (usines : relues au plus une fois par seconde, `refreshQuickFactories`)
+  if (ui.me >= 0 && performance.now() - c.quickFactoriesAt > 1000) void refreshQuickFactories(c);
+  const quick = ui.me >= 0 ? quickCounts(scanQuick(c.data, f.buf, f.unitOff, f.nUnits, ui.me, c.quickFactories)) : null;
+  if (JSON.stringify(quick) !== JSON.stringify(ui.quick)) ui.quick = quick;
   // la faune (joueur caché, le dernier) n'apparaît pas parmi les joueurs
   ui.players = realPlayers(f.players).map((p, i) => ({ name: ui.names[i] ?? `Joueur ${i + 1}`, alive: p.alive, team: p.team, units: p.unitCount, kills: p.kills, losses: p.losses, bot: p.bot, power: p.powerProd }));
   // sélection : retirer les morts, regrouper par type
@@ -143,9 +151,15 @@ export function updateUi(c: GameClient): void {
   for (const id of c.selected) {
     if (Ord.isBuildingRef(id)) {
       const bw = byRef ? byRef.get(id) : findBuildingState(c, id);
+      const far = bw ? undefined : c.quickFactories.find((t) => t.id === id);
       if (bw) {
         alive.add(id);
         selBs.push(bw);
+      } else if (far) {
+        // usine hors de l'écran (l'image n'a que les bâtiments de la zone vue), choisie par la barre de sélection
+        // rapide : vivante d'après la liste du Worker (refreshQuickFactories) ; sa fiche vient de la requête `building`
+        alive.add(id);
+        selBs.push({ ref: id, kind: far.kind ?? 0, owner: ui.me, paused: false, built: true, prod: -1 });
       } else if (!c.frame || c.scene?.strategic) alive.add(id);
     }
   }
