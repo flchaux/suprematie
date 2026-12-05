@@ -1,7 +1,7 @@
 // Partie en cours : relais lockstep, copie de référence de la simulation, bots, hash, replays,
 // sauvegardes (à la demande et automatiques) et reprise d'une sauvegarde.
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { Sim, pack, validCmd, parseBotDump, ORDER_DELAY, HASH_EVERY, TICK_MS, GAME_SPEEDS, simParams, resolveBotRaces, racesFromParams } from "@supreme/shared";
+import { Sim, pack, validCmd, parseBotDump, ORDER_DELAY, HASH_EVERY, TICK_MS, GAME_SPEEDS, simParams, resolveBotRaces, racesFromParams, validMapId } from "@supreme/shared";
 import type { LobbyState, GameStart, GameData, Cmd, SaveMeta, BotView, StatSample } from "@supreme/shared";
 import { createBot, type Bot, type MapInfo } from "./bots/index.ts";
 import { writeSave, pruneAutosaves, type SaveData } from "./saves.ts";
@@ -317,6 +317,7 @@ export class Game {
         mapSize: this.lobby.mapSize,
         water: this.lobby.water,
         seed: this.lobby.seed,
+        mapId: validMapId(this.lobby.mapId),
         fauna: this.lobby.fauna,
         fog: this.lobby.fog,
         players: this.lobby.players.map((p) => ({ name: p.name, bot: p.bot, team: p.team, personality: p.personality, aix: p.aix, level: p.level, race: p.race ?? 0 })),

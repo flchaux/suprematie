@@ -6,6 +6,7 @@ pub mod aide;
 pub mod ameliorations;
 pub mod belts;
 pub mod biomes;
+pub mod cartes;
 pub mod bouclier;
 pub mod buildings;
 pub mod camp;
@@ -659,6 +660,8 @@ pub extern "C" fn game_winner() -> i32 {
 mod tests;
 #[cfg(test)]
 mod biomes_tests;
+#[cfg(test)]
+mod cartes_tests;
 #[cfg(test)]
 mod terraforme_tests;
 #[cfg(test)]

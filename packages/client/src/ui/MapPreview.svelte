@@ -22,9 +22,9 @@
   let failed = $state(false);
   let worker: Worker | null = null;
   let reqId = 0;
-  // la carte ne dépend que de la graine, de la taille, de l'eau et du nombre de joueurs : les équipes, les
+  // la carte ne dépend que de la graine, de la taille, de l'eau, de la carte dessinée et du nombre de joueurs : les équipes, les
   // emplacements choisis, les réglages des bots, la faune et le brouillard ne la changent pas
-  const key = $derived(JSON.stringify([lobby.seed | 0, lobby.mapSize, lobby.water, lobby.players.length]));
+  const key = $derived(JSON.stringify([lobby.seed | 0, lobby.mapSize, lobby.water, lobby.mapId ?? 0, lobby.players.length]));
 
   $effect(() => {
     void key;

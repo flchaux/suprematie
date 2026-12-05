@@ -1,6 +1,7 @@
 // Salon : aperçu de la carte calculé depuis la graine (ui/MapPreview.svelte) et emplacements de départ. Captures : la
 // carte de départ avec trois IA en deux équipes, une autre graine avec eau et îles, puis l'hôte qui choisit son
-// emplacement dans sa ligne (échange avec l'IA qui l'avait) et par un clic sur l'aperçu ; aucune erreur dans la page.
+// emplacement dans sa ligne (échange avec l'IA qui l'avait) et par un clic sur l'aperçu, puis une carte dessinée
+// choisie dans le menu « Terrain » ; aucune erreur dans la page.
 // Usage : node tools/e2e-apercu-carte.mjs http://127.0.0.1:3061 [dossier des captures]
 import { launchBrowser } from "./browser.mjs";
 import { mkdirSync, readFileSync } from "node:fs";
@@ -74,6 +75,13 @@ const box = await page.locator(".preview canvas").boundingBox();
 await page.mouse.click(box.x + (info[6] / info[0]) * box.width, box.y + (info[7] / info[1]) * box.height);
 await page.waitForFunction(() => window.__game.ui.lobby.players[0].start === 1, null, { timeout: 30000 });
 check(JSON.stringify(await lob()) === JSON.stringify([1, 2, 0, -1]), "clic sur l'aperçu : 2e départ", JSON.stringify(await lob()));
+// carte dessinée : la Couronne, choisie dans le menu « Terrain »
+await page.selectOption(".side select:has(option[value='4'])", "4");
+await page.waitForFunction(() => window.__game.ui.lobby.mapId === 4, null, { timeout: 30000 });
+await page.waitForTimeout(400);
+const d = await ready();
+check(d.n > d.total * 0.9, "carte dessinée : la Couronne");
+await shot("couronne");
 check(errors.length === 0, "aucune erreur dans la page", errors.slice(0, 3).join(" | "));
 await browser.close();
 console.log(failed ? `${failed} échec(s)` : "tout est bon");

@@ -909,10 +909,19 @@ impl World {
     pub fn new(params: &[i32]) -> World {
         let seed = params.first().copied().unwrap_or(1) as u32;
         let size = if params.get(1).copied().unwrap_or(512) >= 1024 { 1024 } else { 512 };
-        let water = params.get(2).copied().unwrap_or(0) != 0;
+        // mot 2 : l'eau (bit 0) et la carte dessinée (bits 8 à 15, voir cartes.rs ; 0 : tirée au hasard)
+        let word = params.get(2).copied().unwrap_or(0);
+        let water = word & 1 != 0;
+        let drawn = crate::cartes::def(crate::cartes::id_of(word)).map(|_| crate::cartes::id_of(word));
         let np = (params.get(3).copied().unwrap_or(2).clamp(1, MAX_PLAYERS as i32)) as usize;
-        let mut map = Map::generate(seed, size, water, np);
-        let biomes = crate::biomes::Biomes::compute(&map);
+        let mut map = match drawn {
+            Some(id) => crate::cartes::generate(id, seed, size, np),
+            None => Map::generate(seed, size, water, np),
+        };
+        let mut biomes = crate::biomes::Biomes::compute(&map);
+        if let Some(id) = drawn {
+            crate::cartes::fold_biomes(&mut biomes, id, seed, size, np);
+        }
         // emplacements : un par joueur, après les races (numéro de son départ sur l'anneau) ; absents, ou pas une
         // permutation (anciennes parties) : le joueur i part du i-ème départ. Après les biomes, qui dépendent de
         // l'ordre des départs (biomes::map_key) : la carte reste celle de l'aperçu du salon

@@ -102,7 +102,7 @@ fn smooth(t: i64) -> i64 {
     (t * t * (3 * 65536 - 2 * t)) >> 32
 }
 
-fn value_noise(x: i32, y: i32, scale: i32, seed: u32) -> i64 {
+pub(crate) fn value_noise(x: i32, y: i32, scale: i32, seed: u32) -> i64 {
     let gx = x.div_euclid(scale);
     let gy = y.div_euclid(scale);
     let fx = (x.rem_euclid(scale) as i64) * 65536 / scale as i64;
@@ -346,7 +346,7 @@ impl Map {
         m
     }
 
-    fn compute_cliffs(&mut self) {
+    pub(crate) fn compute_cliffs(&mut self) {
         let (w, h) = (self.w, self.h);
         for y in 0..h {
             for x in 0..w {

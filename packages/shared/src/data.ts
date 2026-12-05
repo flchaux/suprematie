@@ -94,6 +94,8 @@ export const CAR = { STOWED: 0, OUT: 1, LOST: 2 } as const;
 /** Gabarits d'équipement par type d'unité (sim/src/gabarits.rs). */
 export const KITS = 3;
 export interface GameData {
+  /** cartes dessinées (sim/src/cartes.rs) : le double est DRAWN_MAPS (protocol.ts) */
+  maps?: { key: string; name: string; desc: string }[];
   races: RaceDef[];
   items: ItemDef[]; recipes: RecipeDef[]; weapons: WeaponDef[]; techs: TechDef[]; buildings: BuildingDef[]; units: UnitDef[];
   /** améliorations des Transhumants (indice 0 : rien), emplacements de l'Arche et des autres, types de tourelles (indices d'unités) */

@@ -5,6 +5,7 @@
 //   node tools/bench/ai-check.ts [--games 2] [--minutes 25] [--size 512] [--players 4] [--seed S]
 //                                [--level normal] [--verbose] [--souche 0,2] [--souche-games N]
 //                                [--transh 0,2] [--transh-games N]
+//                                [--map N] (carte dessinée 1 à 10, voir sim/src/cartes.rs ; défaut : au hasard, avec eau)
 //
 // --souche : places jouées par la Souche (les autres par les Industriels) ; --souche-games N : après les parties des
 // Industriels (inchangées), N parties de plus où les places paires jouent la Souche, en équipe contre les Industriels
@@ -130,7 +131,7 @@ let lastWinner = -1;
 let lastEnd = Infinity;
 
 async function play(seed: number, races: number[], teams: boolean): Promise<Track[]> {
-  const params = [seed, size, 1, nPlayers];
+  const params = [seed, size, 1 | (Number(arg("map", "0")) << 8), nPlayers];
   const souche = races.map((r, i) => (r === 1 ? i : -1)).filter((i) => i >= 0);
   const other = races.some((r) => r !== 0);
   // teams : l'autre race en équipe contre les Industriels (sinon chacun pour soi)

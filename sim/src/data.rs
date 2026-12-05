@@ -1742,7 +1742,7 @@ pub fn data_json() -> String {
         }
         s.push_str(&format!("{{\"key\":{},\"name\":{},\"color\":{}}}", js(it.key), js(it.name), it.color));
     }
-    s.push_str("],\"races\":[");
+    s.push_str(&format!("],\"maps\":{},\"races\":[", crate::cartes::maps_json()));
     for (i, r) in RACES.iter().enumerate() {
         if i > 0 {
             s.push(',');

@@ -33,6 +33,8 @@ export interface SaveMeta {
   mapSize: number;
   water: boolean;
   seed: number;
+  /** carte dessinée (1 à 10, DRAWN_MAPS) ; absente ou 0 : tirée au hasard */
+  mapId?: number;
   fauna?: Fauna;
   /** brouillard de guerre ; absent (sauvegardes d'avant le réglage) : activé */
   fog?: boolean;
@@ -44,6 +46,9 @@ export interface LobbyState {
   mapSize: number; // 512 ou 1024
   water: boolean;
   seed: number;
+  /** carte dessinée (1 à 10, voir DRAWN_MAPS et sim/src/cartes.rs) ; absente ou 0 : carte tirée au hasard d'après la
+   * graine (avec ou sans eau) */
+  mapId?: number;
   /** faune : nids de bêtes qui attaquent les joueurs qui s'étendent trop près */
   fauna: Fauna;
   /** brouillard de guerre (activé par défaut) ; désactivé, chacun voit toute la carte en permanence */
@@ -91,7 +96,7 @@ export interface StatSample {
 
 export type ClientMsg =
   | { t: "hello"; name: string; token: string; key: string }
-  | { t: "lobby"; action: "addBot" | "removeSlot" | "setTeam" | "setMap" | "start" | "setBot" | "loadSave" | "unloadSave" | "deleteSave" | "claimSlot" | "setRace" | "setStart"; slot?: number; team?: number; race?: number; start?: number; mapSize?: number; water?: boolean; seed?: number; fauna?: Fauna; fog?: boolean; personality?: string; aix?: number; level?: string; id?: string }
+  | { t: "lobby"; action: "addBot" | "removeSlot" | "setTeam" | "setMap" | "start" | "setBot" | "loadSave" | "unloadSave" | "deleteSave" | "claimSlot" | "setRace" | "setStart"; slot?: number; team?: number; race?: number; start?: number; mapSize?: number; mapId?: number; water?: boolean; seed?: number; fauna?: Fauna; fog?: boolean; personality?: string; aix?: number; level?: string; id?: string }
   | { t: "save" }
   | { t: "cmd"; tick: number; cmd: number[] }
   | { t: "ack"; tick: number; hash?: number }
@@ -128,7 +133,8 @@ export const HASH_EVERY = 20;
 
 /** Paramètres d'init de la simulation à partir du lobby. */
 export function simParams(lobby: LobbyState): number[] {
-  const p = [lobby.seed | 0, lobby.mapSize, lobby.water ? 1 : 0, lobby.players.length];
+  // mot 2 : l'eau (bit 0), la carte dessinée (bits 8 à 15 ; 0 : tirée au hasard)
+  const p = [lobby.seed | 0, lobby.mapSize, (lobby.water ? 1 : 0) | (validMapId(lobby.mapId) << 8), lobby.players.length];
   for (const pl of lobby.players) {
     // IA facile : économie (extraction, construction) à 80 % en plus de ses décisions plus lentes
     const m = pl.bot ? Math.round((pl.aix ?? 100) * (pl.level === "facile" ? 0.8 : 1)) : 100;
@@ -169,6 +175,33 @@ export function startOrder(players: LobbyPlayer[]): number[] {
     taken.add(free);
     return free;
   });
+}
+
+/**
+ * Cartes dessinées (sim/src/cartes.rs, MAPS ; données du jeu : `maps`), dans l'ordre de leurs numéros (1 à 10) :
+ * symétriques pour le jeu, la graine en fait varier les côtes et les gisements.
+ */
+export const DRAWN_MAPS: { key: string; name: string; desc: string }[] = [
+  { key: "plaine", name: "Grande plaine", desc: "Terre d'un seul tenant, sans obstacle : on se voit venir de loin, le cristal est au centre et entre voisins" },
+  { key: "cratere", name: "Le Cratère", desc: "Un grand lac au centre, une île de cristal au milieu : la terre en fait le tour, l'île se prend par l'eau" },
+  { key: "fleuves", name: "Les Fleuves", desc: "Un fleuve sépare chaque voisin, franchissable à deux gués ; le centre est une place ouverte" },
+  { key: "couronne", name: "La Couronne", desc: "Un canal en cercle garde un centre riche ; on n'y entre que par les ponts, à la frontière entre voisins" },
+  { key: "archipel", name: "Archipel", desc: "Une île par joueur, reliée au centre par une chaussée étroite ; des îlots de cristal entre voisins, par l'eau seulement" },
+  { key: "peninsules", name: "Péninsules", desc: "Chaque base au bout d'une péninsule, reliée au continent par un isthme étroit : facile à tenir, difficile à quitter" },
+  { key: "digues", name: "Les Digues", desc: "Deux digues en arc ferment le chemin du centre : une brèche devant chaque base, l'autre à la frontière" },
+  { key: "oasis", name: "Les Oasis", desc: "Terre ouverte semée de lacs : devant chaque base, entre voisins et autour du centre ; les chemins les contournent" },
+  { key: "spirale", name: "La Spirale", desc: "Des bras d'eau s'enroulent autour du centre : on y va en tournant, tous dans le même sens" },
+  { key: "forteresses", name: "Forteresses", desc: "Chaque base derrière ses douves, deux portes sur les côtés ; au centre, une citadelle entourée d'eau, des ponts face aux frontières" },
+];
+
+/** Numéro de carte dessinée valide (1 à DRAWN_MAPS.length), sinon 0 : carte tirée au hasard. */
+export function validMapId(id: number | undefined): number {
+  return Number.isInteger(id) && id! >= 1 && id! <= DRAWN_MAPS.length ? id! : 0;
+}
+
+/** Nom de la carte d'une partie : celui de la carte dessinée, sinon « Aléatoire ». */
+export function mapName(id: number | undefined): string {
+  return DRAWN_MAPS[validMapId(id) - 1]?.name ?? "Aléatoire";
 }
 
 /** Races que les bots savent jouer (voir packages/server/src/bots : Industriels, souche/, transh/). */
