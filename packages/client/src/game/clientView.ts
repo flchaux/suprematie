@@ -168,8 +168,10 @@ function selectionRanges(c: GameClient, now: number): Record<RangeKind, Circle[]
     let r = byKind.get(u.kind);
     if (!r) {
       const d = data.units[u.kind];
+      // vétérance du groupe sélectionné (cracheur : sa portée grandit avec l'expérience)
+      const lvl = d.vetWeapons?.length ? (ui.selUnits.find((g) => g.kind === u.kind)?.lvl ?? 0) : 0;
       // canon renforcé (recherche 34) : il remplace le canon du robot de commandement
-      r = unitRanges(d, data.weapons, d.key === "commander" && u.owner === ui.me && hasTechUI(34) ? 1 : -1);
+      r = unitRanges(d, data.weapons, d.key === "commander" && u.owner === ui.me && hasTechUI(34) ? 1 : -1, [], lvl);
       byKind.set(u.kind, r);
     }
     put(r, u.x, u.z);

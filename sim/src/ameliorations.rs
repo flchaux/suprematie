@@ -117,6 +117,10 @@ pub fn weapons_of(w: &World, s: usize) -> ([u8; 2], usize) {
     let mut n = def.weapons.len().min(2);
     let mut v = [0u8; 2];
     v[..n].copy_from_slice(&def.weapons[..n]);
+    // cracheur de la Souche : sa portée grandit avec l'expérience (une arme par niveau)
+    if w.units.kind[s] == U_SPITTER {
+        v[0] = spitter_weapon(w.units.cold[s].lvl);
+    }
     let mods = w.units.cold[s].mods;
     if mods != 0 {
         let kind = w.units.kind[s];
@@ -177,6 +181,9 @@ pub fn mod_weapon(kind: u16, m: u8) -> Option<(usize, u8)> {
 /// sol). Transhumants : la plus grande des armes qui peuvent viser cette cible ; autres races : de toutes.
 pub fn attack_range(w: &World, s: usize, target: u32) -> i32 {
     let kind = w.units.kind[s];
+    if kind == U_SPITTER {
+        return WEAPONS[spitter_weapon(w.units.cold[s].lvl) as usize].range;
+    }
     if udef(kind).race != RACE_TRANSH {
         return crate::units::max_range(kind);
     }

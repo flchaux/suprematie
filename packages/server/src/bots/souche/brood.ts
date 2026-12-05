@@ -19,10 +19,11 @@ export function soucheWeights(ai: SkirmishAI): Record<string, number> {
     w.hornet = (w.hornet ?? 0) + 1.5;
     w.spitter = (w.spitter ?? 1) * 0.8;
   }
+  // (pas de cracheurs en plus : fragiles et à courte portée tant qu'ils ne sont pas vétérans, ils ont besoin d'une
+  // ligne de carapaces devant eux)
   if (ai.landRatio > 1.4) {
-    w.shell = (w.shell ?? 0) + 1.5;
+    w.shell = (w.shell ?? 0) + 2.5;
     w.crusher = (w.crusher ?? 0) + 1;
-    w.spitter = (w.spitter ?? 0) + 1;
   }
   // géants de fin de partie : dès leur recherche faite, de quoi les faire naître par métamorphose (fouisseurs pour le
   // ver-gouffre, matrones pour la ruche errante ; voir morph.ts)

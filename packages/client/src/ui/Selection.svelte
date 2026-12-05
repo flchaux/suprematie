@@ -5,7 +5,7 @@
   import { UNIT_DESCS } from "../game/unitDescs.ts";
   import { BUILDING_DESCS } from "../game/buildingDescs.ts";
   import { client } from "../game/client.ts";
-  import { unitMatchup, BClass, RECIPE_NONE, ADN, SEVE, SELS, EAU, PACK1, HYDROCARBON, ENERGY_CELL, RACE_TRANSH, LAST_RAW, pausableClass, recipeIn } from "@supreme/shared";
+  import { unitMatchup, weaponsAt, BClass, RECIPE_NONE, ADN, SEVE, SELS, EAU, PACK1, HYDROCARBON, ENERGY_CELL, RACE_TRANSH, LAST_RAW, pausableClass, recipeIn } from "@supreme/shared";
   import { recipeOfRace } from "../game/research.ts";
   import { recipeSheet, type CrafterInfo } from "../game/recipeSheet.ts";
   import Item from "./Item.svelte";
@@ -327,9 +327,10 @@
   const stashList = (recv: boolean) => (info?.stash?.length ? (info.stash as number[]).slice(recv ? NI : 0, recv ? 2 * NI : NI).map((n, i) => ({ i, n })).filter((x) => x.i > 0 && x.n > 0) : []);
   const hpf = $derived(info && bdef ? info.hp / bdef.hp : 1);
   /** Statistiques d'un type d'unité (fiche d'une unité étrangère) : portée (cases), dégâts par seconde, vitesse (cases/s). */
-  const unitStats = (k: number) => {
+  const unitStats = (k: number, lvl = 0) => {
     const u = d!.units[k];
-    const ws = u.weapons.map((i) => d!.weapons[i]).filter(Boolean);
+    // (vétérance : l'arme principale du niveau ; cracheur de la Souche, sa portée grandit)
+    const ws = weaponsAt(u, lvl).map((i) => d!.weapons[i]).filter(Boolean);
     const dps = ws.reduce((t, w) => t + (w.dmg * Math.max(1, w.salvo) * Math.max(1, w.sustain) * 20) / Math.max(1, w.cooldown), 0);
     // zone morte : en deçà, aucune de ses armes ne touche le sol (portée minimale de l'artillerie)
     const surf = ws.filter((w) => w.mask !== 8);
@@ -1028,7 +1029,7 @@
       <span class="dim">unité{total > 1 ? "s" : ""}</span>
     </div>
     {#each ui.selUnits as g}
-      {@const st = unitStats(g.kind)}
+      {@const st = unitStats(g.kind, g.lvl)}
       <div class="stats">
         <div class="sthumb">{#if sprite("units", st.u.key)}<img src={sprite("units", st.u.key)} alt="" />{:else}<span class="ab">{abbrev(st.u.name)}</span>{/if}</div>
         <div class="sbody">

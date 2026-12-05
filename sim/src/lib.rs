@@ -703,6 +703,8 @@ mod defenses_tests;
 #[cfg(test)]
 mod familles_tests;
 #[cfg(test)]
+mod cracheurs_tests;
+#[cfg(test)]
 mod usines_tests;
 #[cfg(test)]
 mod nature_tests;

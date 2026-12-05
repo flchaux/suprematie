@@ -439,7 +439,7 @@ macro_rules! w {
     };
 }
 
-pub const WEAPONS: [WeaponDef; 149] = [
+pub const WEAPONS: [WeaponDef; 154] = [
     w!(90, 22, 20, Bullet, 40, 0, M_SURF),                              // 0 canon du commandant
     w!(220, 26, 20, Plasma, 40, 256, M_SURF),                           // 1 canon renforcé
     w!(14, 14, 20, Blaster, 35, 0, M_SURF),                             // 2 robot de ligne
@@ -510,7 +510,7 @@ pub const WEAPONS: [WeaponDef; 149] = [
     // ----- Souche (voir souche.rs) : morsures et crachats -----
     w!(120, 18, 30, Spit, 18, 128, M_SURF | M_AIR),                     // 62 crachat de la Reine
     w!(15, 1, 14, Bite, 0, 0, M_LAND),                                  // 63 rongeur
-    w!(42, 26, 50, Spit, 16, 320, M_SURF, min_range: 4),                // 64 cracheur (acide en cloche)
+    w!(42, 16, 50, Spit, 16, 320, M_SURF, min_range: 4),                // 64 cracheur (acide en cloche ; recrue, voir W_SPITTER_VET)
     w!(84, 2, 24, Bite, 0, 0, M_LAND),                                 // 65 carapace
     w!(6, 7, 80, Spit, 30, 0, M_LAND, stun: 50),                        // 66 liane : enlace et immobilise
     w!(40, 22, 18, Spit, 30, 0, M_SURF | M_AIR),                        // 67 épine (défense)
@@ -605,6 +605,12 @@ pub const WEAPONS: [WeaponDef; 149] = [
     w!(10, 15, 60, Fire, 0, 384, M_SURF, sustain: 40),                  // 146 tourelle lance-flammes (2 s)
     w!(20, 26, 100, Ion, 30, 512, M_SURF, stun: 50),                    // 147 tourelle à ions : décharge paralysante
     w!(40, 36, 80, Laser, 0, 64, M_SURF, sustain: 40),                  // 148 tourelle laser (2 s)
+    // cracheur vétéran : la même arme, 2 cases de portée de plus par niveau (voir spitter_weapon)
+    w!(42, 18, 50, Spit, 16, 320, M_SURF, min_range: 4),                // 149 cracheur, niveau 1
+    w!(42, 20, 50, Spit, 16, 320, M_SURF, min_range: 4),                // 150 cracheur, niveau 2
+    w!(42, 22, 50, Spit, 16, 320, M_SURF, min_range: 4),                // 151 cracheur, niveau 3
+    w!(42, 24, 50, Spit, 16, 320, M_SURF, min_range: 4),                // 152 cracheur, niveau 4
+    w!(42, 26, 50, Spit, 16, 320, M_SURF, min_range: 4),                // 153 cracheur, niveau 5
 ];
 /// Armes des améliorations des Transhumants (indices dans WEAPONS).
 pub const W_SIEGE: u8 = 85;
@@ -666,6 +672,18 @@ pub const W_MINIGUN: u8 = 145;
 pub const W_FLAME_TURRET: u8 = 146;
 pub const W_ION_TURRET: u8 = 147;
 pub const W_LASER_TURRET: u8 = 148;
+/// Cracheur (Souche) : arme de la recrue (16 cases), puis une arme par niveau de vétérance, à partir de
+/// `W_SPITTER_VET` (niveau 1, 18 cases) jusqu'au niveau 5 (26 cases).
+pub const W_SPITTER: u8 = 64;
+pub const W_SPITTER_VET: u8 = 149;
+/// Arme du cracheur au niveau de vétérance `lvl` (0 : recrue).
+pub fn spitter_weapon(lvl: u8) -> u8 {
+    if lvl == 0 { W_SPITTER } else { W_SPITTER_VET + lvl.min(crate::world::MAX_LVL) - 1 }
+}
+/// Arme du cracheur, quel que soit son niveau (flaque d'acide, catégorie d'arme).
+pub fn is_spitter_weapon(wi: u8) -> bool {
+    wi == W_SPITTER || (W_SPITTER_VET..W_SPITTER_VET + crate::world::MAX_LVL).contains(&wi)
+}
 /// Arme antipersonnel : demi-dégâts contre une unité d'au moins `ARMORED_HP` points de vie (de base) et contre les
 /// bâtiments.
 #[inline]
@@ -1611,8 +1629,8 @@ pub const UNITS: [UnitDef; 120] = [
     // ----- Souche : organismes vivants, pondus par les graines-mères (voir ponte.rs) -----
     UnitDef { key: "queen", name: "Reine", hp: 10000, speed: 18, radius: 220, weapons: &[62], vision: 26, factory: FactoryKind::None, build_power: 15, tier: 0, commander: true, bio: true, race: RACE_SOUCHE, ..UD },
     UnitDef { key: "sower", name: "Semeur", hp: 175, speed: 34, radius: 90, cost: &[(SEVE, 21), (SELS, 4)], build: 6, build_power: 10, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
-    UnitDef { key: "gnawer", name: "Rongeur", hp: 182, speed: 44, radius: 90, weapons: &[63], vision: 18, cost: &[(SEVE, 18), (SELS, 3)], build: 4, bio: true, race: RACE_SOUCHE, litter: 6, ..UD },
-    UnitDef { key: "spitter", name: "Cracheur", hp: 224, speed: 26, radius: 130, weapons: &[64], vision: 22, cost: &[(SEVE, 35), (SELS, 14)], build: 8, tech: T_S_SPITTERS, tier: 2, bio: true, race: RACE_SOUCHE, litter: 4, ..UD },
+    UnitDef { key: "gnawer", name: "Rongeur", hp: 160, speed: 44, radius: 90, weapons: &[63], vision: 18, cost: &[(SEVE, 18), (SELS, 3)], build: 4, bio: true, race: RACE_SOUCHE, litter: 6, ..UD },
+    UnitDef { key: "spitter", name: "Cracheur", hp: 150, speed: 26, radius: 130, weapons: &[64], vision: 22, cost: &[(SEVE, 35), (SELS, 14)], build: 8, tech: T_S_SPITTERS, tier: 2, bio: true, race: RACE_SOUCHE, litter: 4, ..UD },
     UnitDef { key: "shell", name: "Carapace", hp: 1540, speed: 26, radius: 200, weapons: &[65], cost: &[(SEVE, 84), (SELS, 28)], build: 14, tech: T_S_SHELLS, tier: 3, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
     UnitDef { key: "vine", name: "Liane", hp: 315, speed: 30, radius: 120, weapons: &[66], cost: &[(SEVE, 42), (SELS, 11)], build: 8, tech: T_S_VINES, tier: 2, bio: true, race: RACE_SOUCHE, litter: 4, ..UD },
     UnitDef { key: "membrane", name: "Planeur à membranes", layer: Layer::Air, hp: 280, speed: 110, radius: 160, weapons: &[68], vision: 26, cost: &[(SEVE, 49), (SELS, 18)], build: 10, tech: T_S_MEMBRANES, tier: 3, altitude: 1792, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
@@ -1855,7 +1873,7 @@ pub fn data_json() -> String {
         // Souche : forme supérieure (métamorphose), la vétérance exigée et sa durée (ticks)
         let morph = crate::metamorphose::target_of(i as u16);
         s.push_str(&format!(
-            "{{\"key\":{},\"name\":{},\"layer\":{},\"hp\":{},\"speed\":{},\"radius\":{},\"weapons\":[{}],\"vision\":{},\"radar\":{},\"cost\":{},\"build\":{},\"tech\":{},\"factory\":{},\"buildPower\":{},\"carry\":{},\"drones\":{},\"supply\":{},\"hold\":{},\"shieldR\":{},\"tier\":{},\"altitude\":{},\"race\":{},\"commander\":{},\"bio\":{},\"deploys\":{},\"litter\":{},\"egg\":{},\"turret\":{},\"car\":{},\"chrysalis\":{},\"evolves\":{},\"morphLevel\":{},\"morphTime\":{},\"flevel\":{},\"rail\":{},\"thirst\":{},\"cat\":{}}}",
+            "{{\"key\":{},\"name\":{},\"layer\":{},\"hp\":{},\"speed\":{},\"radius\":{},\"weapons\":[{}],\"vision\":{},\"radar\":{},\"cost\":{},\"build\":{},\"tech\":{},\"factory\":{},\"buildPower\":{},\"carry\":{},\"drones\":{},\"supply\":{},\"hold\":{},\"shieldR\":{},\"tier\":{},\"altitude\":{},\"race\":{},\"commander\":{},\"bio\":{},\"deploys\":{},\"litter\":{},\"egg\":{},\"turret\":{},\"car\":{},\"chrysalis\":{},\"evolves\":{},\"morphLevel\":{},\"morphTime\":{},\"flevel\":{},\"rail\":{},\"thirst\":{},\"cat\":{},\"vetWeapons\":[{}]}}",
             js(u.key), js(u.name), u.layer as u8, u.hp, u.speed, u.radius, ws.join(","), u.vision, u.radar, cost_js(u.cost), u.build, u.tech,
             u.factory as u8, u.build_power, u.carry, u.drones, u.supply, u.hold, u.shield_r, u.tier, u.altitude, u.race, u.commander, u.bio, if u.deploys == NO_KIND { -1 } else { u.deploys as i32 }, u.litter, matches!(i as u16, U_EGG_S | U_EGG_M | U_EGG_L), crate::ameliorations::is_turret(i as u16), crate::convoi::is_car(i as u16),
             crate::metamorphose::is_chrysalis(i as u16),
@@ -1865,7 +1883,8 @@ pub fn data_json() -> String {
             factory_level_needed(i as u16),
             crate::trains::is_rail_car(i as u16),
             crate::eau::thirst_of(i as u16),
-            crate::familles::unit_category(i as u16) as u8
+            crate::familles::unit_category(i as u16) as u8,
+            if i as u16 == U_SPITTER { (0..=crate::world::MAX_LVL).map(|l| spitter_weapon(l).to_string()).collect::<Vec<_>>().join(",") } else { String::new() }
         ));
     }
     let carriers: Vec<String> = CARRIERS.iter().map(|c| format!("{{\"capacity\":{},\"speed\":{},\"buffer\":{},\"cost\":{}}}", c.capacity, c.speed, c.buffer, cost_js(c.cost))).collect();

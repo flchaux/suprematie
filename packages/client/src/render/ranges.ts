@@ -2,7 +2,7 @@
 // morte (portée minimale) et radar. Les cercles d'une même famille sont fondus : seul le contour de leur
 // réunion est tracé (une armée de vingt chars montre une ligne, pas vingt cercles).
 import * as THREE from "three/webgpu";
-import type { BuildingDef, ModDef, UnitDef, WeaponDef } from "@supreme/shared";
+import { weaponsAt, type BuildingDef, type ModDef, type UnitDef, type WeaponDef } from "@supreme/shared";
 import { groundHeight, type MapData } from "./terrain.ts";
 
 export type RangeKind = "ground" | "air" | "sub" | "min" | "radar";
@@ -54,8 +54,9 @@ function fitted(weapons: number[], radar: number, mods: ModDef[]): { weapons: nu
 }
 
 /** Portées d'une unité ; `cannon` : arme qui remplace la sienne (canon renforcé du commandant). */
-export function unitRanges(d: UnitDef, weapons: WeaponDef[], cannon = -1, mods: ModDef[] = []): Partial<Record<RangeKind, number>> {
-  const f = fitted(cannon >= 0 ? [cannon, ...d.weapons.slice(1)] : d.weapons, d.radar, mods);
+export function unitRanges(d: UnitDef, weapons: WeaponDef[], cannon = -1, mods: ModDef[] = [], lvl = 0): Partial<Record<RangeKind, number>> {
+  // (vétérance : l'arme principale du niveau, `weaponsAt` ; cracheur de la Souche)
+  const f = fitted(cannon >= 0 ? [cannon, ...d.weapons.slice(1)] : weaponsAt(d, lvl), d.radar, mods);
   return rangesOf(f.weapons.map((i) => weapons[i]).filter(Boolean), f.radar);
 }
 export function buildingRanges(d: BuildingDef, weapons: WeaponDef[], mods: ModDef[] = []): Partial<Record<RangeKind, number>> {

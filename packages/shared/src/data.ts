@@ -33,6 +33,8 @@ export interface UnitDef {
   race: number; commander: boolean; bio: boolean;
   /** catégorie de cible (indice dans `GameData.families.cat` : organique, léger, blindé, aérien, bâtiment, réplicateur) */
   cat?: number;
+  /** arme principale selon le niveau de vétérance (0 à 5 ; cracheur de la Souche : sa portée grandit), vide sinon */
+  vetWeapons?: number[];
   /** chenillard des Transhumants : bâtiment qu'il devient une fois déployé (-1 : aucun) */
   deploys: number;
   /** organisme de la Souche : taille de la portée pondue par la couveuse pour une entrée de file (0 : une unité à la fois) */
@@ -214,4 +216,11 @@ export function keyIndex<T extends { key: string }>(list: T[]): Record<string, n
   const m: Record<string, number> = {};
   list.forEach((d, i) => (m[d.key] = i));
   return m;
+}
+
+/** Armes d'un type d'unité à un niveau de vétérance : l'arme principale du niveau (vetWeapons) remplace la première. */
+export function weaponsAt(u: UnitDef, lvl: number): number[] {
+  const v = u.vetWeapons;
+  if (!v?.length) return u.weapons;
+  return [v[Math.max(0, Math.min(v.length - 1, lvl))], ...u.weapons.slice(1)];
 }
