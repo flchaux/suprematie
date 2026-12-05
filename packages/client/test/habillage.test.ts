@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { Sim } from "@supreme/shared/sim.ts";
 import { BIOMES, BIOME_COUNT, biomeMap, topPair } from "../src/render/biomes.ts";
 import { parseMapInfo, type MapData } from "../src/render/terrain.ts";
-import { BIOME_HABILLAGE, HAB_MIX_FOOT, HAB_MIX_TOP, HAB_MIX_VEIL, HAB_STRIDE, HAB_TABLE, HAB_UNIT, HAB_UNIT_TOP, habillageAt, habillageMix, habillageTexels, habillageVec, type Habillage } from "../src/render/habillage.ts";
+import { BIOME_HABILLAGE, DRIFT_TILE, HAB_MIX_FOOT, HAB_MIX_TOP, HAB_MIX_VEIL, HAB_STRIDE, HAB_TABLE, HAB_UNIT, HAB_UNIT_TOP, habillageAt, habillageMix, habillageTexels, habillageVec, driftTexels, type Habillage } from "../src/render/habillage.ts";
 
 const wasm = readFileSync(new URL("../public/sim.wasm", import.meta.url));
 async function genMap(seed: number, size = 512): Promise<MapData> {
@@ -76,6 +76,46 @@ describe("habillage des modèles selon le biome", () => {
     for (const h of BIOME_HABILLAGE) expect(h.footH).toBeLessThan(0.5);
   });
 
+  it("amas tombés sur le haut : neige blanche en toundra, sable au désert, rien ailleurs", () => {
+    for (const b of BIOMES) {
+      const h = of(b);
+      expect(h.driftK >= 0 && h.driftK <= 1).toBe(true);
+      for (const c of h.drift) expect(c >= 0 && c <= 1).toBe(true);
+      if (b !== "toundra" && b !== "desert") expect(h.driftK).toBe(0);
+    }
+    expect(of("toundra").driftK).toBeGreaterThan(0.6);
+    expect(lum(of("toundra").drift)).toBeGreaterThan(0.85);
+    expect(of("desert").driftK).toBeGreaterThan(0.4);
+    expect(of("desert").drift[0]).toBeGreaterThan(of("desert").drift[2] * 1.5);
+    expect(HAB_TABLE[BIOMES.indexOf("toundra") * HAB_STRIDE + 15]).toBe(of("toundra").driftK);
+  });
+
+  it("texture des amas : surtout vide, des tas pleins par endroits, raccordable", () => {
+    const n = 128;
+    const v = driftTexels(n);
+    expect(v.length).toBe(n * n);
+    expect(driftTexels(n)).toEqual(v);
+    // seuils du shader (habillageNode.ts) : mix(1,15 ; 0,3 ; force), sur une face plate
+    const part = (k: number) => v.filter((x) => x / 255 > 1.15 + (0.3 - 1.15) * k).length / v.length;
+    expect(part(0)).toBe(0);
+    expect(part(of("toundra").driftK)).toBeGreaterThan(0.2);
+    expect(part(of("toundra").driftK)).toBeLessThan(0.5);
+    expect(part(of("desert").driftK)).toBeGreaterThan(0.08);
+    expect(part(of("desert").driftK)).toBeLessThan(part(of("toundra").driftK));
+    // des tas pleins (sommets au-delà de 0,85)
+    expect(v.some((x) => x > 0.85 * 255)).toBe(true);
+    // raccord : les bords opposés se ressemblent autant que deux colonnes voisines au milieu
+    let edge = 0;
+    let mid = 0;
+    for (let y = 0; y < n; y++) {
+      edge += Math.abs(v[y * n] - v[y * n + n - 1]);
+      mid += Math.abs(v[y * n + n / 2] - v[y * n + n / 2 - 1]);
+    }
+    expect(edge).toBeLessThan(mid * 3 + 255 * 4);
+    // un motif de quelques cases : des tas de l'ordre de la demi-case sur un toit
+    expect(DRIFT_TILE >= 1.5 && DRIFT_TILE <= 4).toBe(true);
+  });
+
   it("mélange de deux biomes : interpolation, rien sur l'eau", () => {
     const a = BIOMES.indexOf("toundra");
     const b = BIOMES.indexOf("desert");
@@ -89,6 +129,7 @@ describe("habillage des modèles selon le biome", () => {
     expect(W[3]).toBe(0);
     expect(W[7]).toBe(0);
     expect(W[11]).toBe(0);
+    expect(W[15]).toBe(0);
   });
 
   it("carte des texels : deux biomes du texel, eau sans dépôt", async () => {
