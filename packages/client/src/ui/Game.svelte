@@ -21,10 +21,50 @@
   import { GS_CSS, GS_LABEL } from "../render/bottlenecks.ts";
   import Plans from "./Plans.svelte";
   import { plans } from "../game/plans.svelte.ts";
+  import { placeMessages, type Box } from "../game/msgPlace.ts";
 
   let view: HTMLDivElement;
   let box: HTMLDivElement;
   let mini = $state<HTMLCanvasElement>();
+  let bottomBar = $state<HTMLDivElement>();
+  /** notifications : au-dessus des panneaux du bas, jamais sur une fiche (game/msgPlace.ts) */
+  let msgPos = $state({ bottom: 252, width: 480, maxH: 400, narrow: false });
+  function placeMsgs() {
+    const kids = bottomBar ? ([...bottomBar.children] as HTMLElement[]) : [];
+    if (!kids.length) return;
+    const box = (e: HTMLElement): Box => {
+      const r = e.getBoundingClientRect();
+      return { left: r.left, top: r.top, right: r.right };
+    };
+    const panels = kids.slice(1).filter((e) => e.offsetWidth > 0).map(box);
+    const topbar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--topbar-h")) || 48;
+    const p = placeMessages({ vw: window.innerWidth, vh: window.innerHeight, topbar, minimap: box(kids[0]), panels });
+    if (p.bottom !== msgPos.bottom || p.width !== msgPos.width || p.maxH !== msgPos.maxH || p.narrow !== msgPos.narrow) msgPos = p;
+  }
+  // la fiche change de taille, apparaît ou disparaît (sélection) ; la barre du haut change de hauteur ; la fenêtre aussi
+  $effect(() => {
+    const bar = bottomBar;
+    if (!bar) return;
+    const sizes = new ResizeObserver(placeMsgs);
+    const watch = () => {
+      sizes.disconnect();
+      sizes.observe(bar);
+      for (const k of bar.children) sizes.observe(k);
+      placeMsgs();
+    };
+    const kids = new MutationObserver(watch);
+    kids.observe(bar, { childList: true });
+    const top = new MutationObserver(placeMsgs);
+    top.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
+    window.addEventListener("resize", placeMsgs);
+    watch();
+    return () => {
+      sizes.disconnect();
+      kids.disconnect();
+      top.disconnect();
+      window.removeEventListener("resize", placeMsgs);
+    };
+  });
   $effect(() => {
     if (mini) client.attachMinimap(mini);
   });
@@ -76,7 +116,7 @@
   {#if ui.screen === "game"}
     <div class="vignette"></div>
     <TopBar />
-    <div class="bottom">
+    <div class="bottom" bind:this={bottomBar}>
       <div class="panel minimap">
         <canvas bind:this={mini} width="220" height="220"></canvas>
         <button class="pingbtn bottlebtn" class:on={ui.bottleneckView} title={`Calque des goulots : machines en marche, en attente, bloquées, sans énergie ou en pause${keyOf("bottleneckView") ? ` (${keyOf("bottleneckView")})` : ""}`} onclick={() => (ui.bottleneckView = !ui.bottleneckView)}><Icon name="bottleneck" size={15} /></button>
@@ -92,13 +132,13 @@
       {@const m = MODE_LABEL[ui.mode]}
       <div class="mode panel"><Icon name={m?.[0] ?? "target"} size={15} /> {m?.[1] ?? ui.mode}{#if (ui.mode === "build" || ui.mode === "paste") && keyOf("rotate")}, {keyOf("rotate")} pour tourner{#if ui.mode === "build" && ui.data?.buildings[ui.buildKind]?.cls === BClass.Belt} (direction automatique ; {keyOf("rotate")} force la direction){/if}{/if}{#if ui.mode === "build" && ([BClass.Belt, BClass.Router, BClass.Inserter] as number[]).includes(ui.data?.buildings[ui.buildKind]?.cls ?? -1)}. Peut remplacer vos tapis{/if}{#if ui.mode === "build" && ui.grass}{@const gr = ui.grass}<b class="num nowrap" class:bad={gr.near < 0 || gr.tenths > 900}>· {#if gr.near < 0}{gr.total ? "plus d'herbe dans son périmètre" : "plus d'herbe"}{:else}{gr.total ? `herbe : ${gr.left} cases (≈ ${Math.max(1, Math.round(gr.all / 60))} min)` : `herbe à ${gr.near} cases`} · une case toutes les {Math.round(gr.tenths / 10)} s, ≈ {perMin(gr.sels > gr.seve ? gr.sels : gr.seve, gr.tenths)} {gr.sels > gr.seve ? "sels" : "sève"}/min{gr.share < 950 ? ` · part ${Math.round(gr.share / 10)} %` : ""}{/if}</b>{/if}{#if ui.mode === "build" && ui.lineCost}<b class="num nowrap linecost">· {ui.lineCost.n} {ui.data?.buildings[ui.buildKind]?.name.toLowerCase() ?? ""}{ui.lineCost.n > 1 ? "s" : ""} : {#each ui.lineCost.cost as [it, n]}<span class:bad={n > (it === SEVE ? ui.seve : ui.sels)}><Item id={it} {n} size={15} /></span>{/each}{#if ui.lineCost.pct}<span class="dim">(+{ui.lineCost.pct} %{ui.lineCost.n > 1 ? " au plus loin" : ""})</span>{/if}{#if ui.data?.buildings[ui.buildKind]?.key === "root"}{@const net = ui.lineCost.seve - (ui.lineCost.cost.find(([it]) => it === SEVE)?.[1] ?? 0)}<span class="dim">· herbe :</span> {ui.lineCost.grass} case{ui.lineCost.grass > 1 ? "s" : ""}, +{ui.lineCost.seve} sève <span class="dim">· bilan</span> <span class:good={net > 0} class:bad={net < 0}>{net > 0 ? "+" : ""}{net}</span>{/if}</b>{/if}{#if ui.mode === "build" && ui.placeWhy}<b class="nowrap bad">· {ui.placeWhy}</b>{/if}{#if plans.status && (ui.mode === "copy" || ui.mode === "paste")} <b class="num nowrap">· {plans.status}</b>{/if} <span class="key">Échap</span></div>
     {/if}
-    <div class="messages">
+    <div class="messages" class:narrow={msgPos.narrow} style:bottom={`${msgPos.bottom + (ui.chatOpen ? 44 : 0)}px`} style:width={`${msgPos.width}px`} style:max-height={`${Math.max(0, msgPos.maxH - (ui.chatOpen ? 44 : 0))}px`}>
       {#each ui.messages.filter((m) => now - m.time < 10000) as m (m.id)}
         <div class="msg {m.kind}"><Icon name={MSG_ICON[m.kind] ?? "flag"} size={14} /><span>{m.text}</span></div>
       {/each}
     </div>
     {#if ui.chatOpen}
-      <form class="chatbox panel" onsubmit={sendChat}>
+      <form class="chatbox panel" onsubmit={sendChat} style:bottom={`${msgPos.bottom}px`} style:width={`${msgPos.width}px`}>
         <Icon name="chat" size={15} />
         <input bind:value={chatText} placeholder="Message à tous (Entrée)" autofocus onkeydown={(e) => e.key === "Escape" && (ui.chatOpen = false)} onblur={() => !chatText.trim() && (ui.chatOpen = false)} />
       </form>
@@ -215,7 +255,10 @@
   .nowrap { white-space: nowrap; }
   .linecost { display: inline-flex; gap: 6px; align-items: center; }
   .linecost .bad, .mode .bad { color: var(--bad); }
-  .messages { position: absolute; left: 10px; bottom: 252px; display: flex; flex-direction: column; gap: 4px; pointer-events: none; max-width: 480px; }
+  /* bottom, largeur et hauteur : placeMsgs (game/msgPlace.ts) ; les plus anciens messages sont coupés en haut */
+  .messages { position: absolute; left: 10px; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 4px; pointer-events: none; overflow: hidden; }
+  .messages > .msg { flex-shrink: 0; max-width: 100%; }
+  .messages.narrow .msg { font-size: 12px; }
   .msg {
     display: flex; align-items: center; gap: 8px; padding: 5px 12px 5px 9px;
     background: linear-gradient(90deg, rgba(10, 20, 30, 0.92), rgba(10, 20, 30, 0.6));
@@ -229,8 +272,8 @@
   .msg.good :global(.ic) { color: var(--good); }
   .msg.chat { border-color: var(--amber); }
   .msg.chat :global(.ic) { color: var(--amber); }
-  .chatbox { position: absolute; left: 10px; bottom: 238px; padding: 6px 8px; display: flex; align-items: center; gap: 8px; color: var(--amber); }
-  .chatbox input { width: 380px; }
+  .chatbox { position: absolute; left: 10px; box-sizing: border-box; max-width: 400px; padding: 6px 8px; display: flex; align-items: center; gap: 8px; color: var(--amber); }
+  .chatbox input { flex: 1; min-width: 0; }
   .waiting { position: absolute; top: calc(var(--topbar-h, 48px) + 56px); left: 50%; transform: translateX(-50%); padding: 9px 16px; color: var(--warn); display: flex; align-items: center; gap: 9px; }
   .pausebar { position: absolute; top: calc(var(--topbar-h, 48px) + 10px); left: 50%; transform: translateX(-50%); padding: 7px 10px 7px 14px; color: var(--amber); display: flex; align-items: center; gap: 8px; letter-spacing: 0.08em; text-transform: uppercase; font-size: 12.5px; z-index: 20; }
   .pausebar button { margin-left: 8px; display: inline-flex; align-items: center; gap: 6px; text-transform: none; letter-spacing: 0; padding: 3px 9px; }
