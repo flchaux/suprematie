@@ -2,7 +2,7 @@
 // Une entrée par clé d'unité (UNITS dans sim/src/data.rs) ; un test vérifie qu'aucune ne manque.
 export const UNIT_DESCS: Record<string, string> = {
   commander: "Construit, répare, récolte et combat, mais ne tire pas en travaillant. Sa soute sert de dépôt. Sa mort vous élimine.",
-  eng1: "Construit, répare, recycle et démonte ; ses drones prennent les matériaux dans les dépôts. Sans arme, passe sur l'eau.",
+  eng1: "Construit, répare, recycle, démonte et récolte ; ses drones prennent les matériaux dans les dépôts. Sans arme, passe sur l'eau.",
   eng3: "Ingénieur plus rapide et plus robuste. Sans arme, passe sur l'eau.",
   eng5: "Le plus rapide des ingénieurs. Sans arme, passe sur l'eau.",
   line_robot: "Infanterie bon marché à courte portée, contre le sol et la mer. Utile en masse.",
@@ -55,7 +55,7 @@ export const UNIT_DESCS: Record<string, string> = {
   beast_l: "Énorme mordeur cuirassé, qui broie murs et tourelles.",
   roll_droid: "Roule très vite sans tirer ; à l'arrêt, se déplie en tourelle à bouclier.",
   replicator: "Dévore les bâtiments et s'y multiplie. Seuls armes à feu, obus, canon de rail et disrupteur le blessent.",
-  disruptor: "Arme contre les réplicateurs et leurs ruches. Un cinquième des dégâts contre le reste.",
+  disruptor: "Arme contre les réplicateurs et leurs ruches. Un vingtième des dégâts contre les autres unités, un cinquième contre les bâtiments.",
   heavy_tank: "Char très blindé à canon lourd, contre le sol et la mer. Lent.",
   flak: "Flak lourde à éclats, contre les avions seulement. Grande zone.",
   armored_loco: "Tête du train blindé, achetée à une gare : très résistante, mitrailleuse contre le sol. Détruite, le train est perdu.",

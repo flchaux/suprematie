@@ -5,7 +5,7 @@
   import { UNIT_DESCS } from "../game/unitDescs.ts";
   import { BUILDING_DESCS } from "../game/buildingDescs.ts";
   import { client } from "../game/client.ts";
-  import { BClass, RECIPE_NONE, ADN, SEVE, SELS, EAU, PACK1, HYDROCARBON, ENERGY_CELL, RACE_TRANSH, pausableClass, recipeIn } from "@supreme/shared";
+  import { BClass, RECIPE_NONE, ADN, SEVE, SELS, EAU, PACK1, HYDROCARBON, ENERGY_CELL, RACE_TRANSH, LAST_RAW, pausableClass, recipeIn } from "@supreme/shared";
   import { recipeOfRace } from "../game/research.ts";
   import { recipeSheet, type CrafterInfo } from "../game/recipeSheet.ts";
   import Item from "./Item.svelte";
@@ -24,6 +24,7 @@
   import { keyOf } from "../game/keys.svelte.ts";
   import { BIOMES, BIOME_NAMES } from "../render/biomes.ts";
   import { fixedSelPanel } from "../game/selPanel.ts";
+  import { isHarvester } from "../game/harvest.ts";
   /** geyser : « gisement » de vapeur, pour la centrale géothermique (voir sim/src/data.rs) */
   const GEYSER = 250;
 
@@ -1115,22 +1116,23 @@
         {#if morphWhy}<span class="bad small">{morphWhy}</span>{/if}
       {/if}
       {#if ui.unitInfo.harvest}
-        <!-- récolte du commandant : gisement -> fonderie intégrée -> stock -->
+        <!-- récolte du commandant : gisement -> fonderie intégrée -> stock ; d'un ingénieur : gisement -> soute (brut) -->
         {@const h = ui.unitInfo.harvest}
+        {@const smelt = h.out !== h.raw}
         <div class="harvest">
           <div class="flow">
-            <Item id={h.raw} size={22} /><span class="arrow">›››</span><Icon name="harvest" size={16} /><span class="arrow">›››</span><Item id={h.out} size={22} />
+            <Item id={h.raw} size={22} /><span class="arrow">›››</span>{#if smelt}<Icon name="harvest" size={16} /><span class="arrow">›››</span><Item id={h.out} size={22} />{:else}<span class="small">soute</span>{/if}
             <span class="small">{d.items[h.out]?.name} · <span class="num">{(h.cycle / 20).toFixed(0)} s</span> par unité</span>
           </div>
           {#if h.state === 1}
-            <div class="status good"><span class="led"></span>Récolte et fonte en cours · gisement {h.x}, {h.y}</div>
+            <div class="status good"><span class="led"></span>{smelt ? "Récolte et fonte" : "Récolte"} en cours · gisement {h.x}, {h.y}</div>
             <div class="upbar"><span style:width={h.progress / 10 + "%"}></span></div>
           {:else if h.state === 0}
             <div class="status build"><span class="led"></span>En route vers le gisement ({h.x}, {h.y})</div>
           {:else if h.state === 2}
             <div class="status warn"><span class="led"></span>Interrompue : le commandant combat</div>
           {:else}
-            <div class="status warn"><span class="led"></span>Soute pleine, pas de dépôt à portée</div>
+            <div class="status warn"><span class="led"></span>{smelt ? "Soute pleine, pas de dépôt à portée" : "Soute pleine : ses drones la vident dans un dépôt"}</div>
           {/if}
         </div>
       {/if}
@@ -1215,7 +1217,7 @@
         {/if}
         {#if morphs}<button class="cmd" class:off={!!morphWhy} onclick={() => client.metamorphSelected()} title={morphWhy ? `${morphWhy}\n${morphTitle}` : morphTitle}><Icon name="dna" size={17} /></button>{/if}
         {#if anyFerry}<button class="cmd" onclick={() => client.setMode("ferryFrom")} title="Navette : allers-retours entre deux points"><Icon name="ferry" size={17} /><span class="key">{keyOf("ferry")}</span></button>{/if}
-        {#if has("commander")}<button class="cmd" onclick={() => client.setMode("harvest")} title="Récolter et fondre un gisement"><Icon name="harvest" size={17} /><span class="key">{keyOf("harvest")}</span></button>{/if}
+        {#if d && kinds.some((k) => isHarvester(d.units[k]))}<button class="cmd" onclick={() => client.setMode("harvest")} title="Récolter un gisement (le commandant fond le minerai, un ingénieur le garde brut)"><Icon name="harvest" size={17} /><span class="key">{keyOf("harvest")}</span></button>{/if}
         {#if has("commander") && hasTechUI(35)}<button class="cmd" onclick={() => client.setMode("teleport")} title="Téléportation"><Icon name="teleport" size={17} /></button>{/if}
         {#if has("hyper_cruiser")}<button class="cmd" onclick={() => client.setMode("jump")} title="Saut hyperespace"><Icon name="jump" size={17} /></button>{/if}
       </div>
@@ -1252,7 +1254,7 @@
       <div class="status {depUser.owner === ui.me ? 'good' : 'warn'}"><span class="led"></span>Exploité par {depUser.owner === ui.me ? "vous" : (ui.names[depUser.owner] ?? "un autre joueur")} ({d.buildings[depUser.kind]?.name})</div>
     {:else}
       <div class="status idle"><span class="led"></span>{#if ui.race === RACE_TRANSH}{dep.kind === GEYSER ? "Libre : déployez un générateur nomade dessus ; avec la turbine à vapeur, il y produit sans combustible" : "Libre : déployez une foreuse dessus pour l'exploiter"}{:else}Libre : posez {dep.kind === GEYSER ? "une centrale géothermique" : "un extracteur"} dessus pour l'exploiter{/if}</div>
-      {#if ui.race === 0 && client.harvestRecipe(dep.kind) >= 0}<span class="dim small">Ou clic droit avec le commandant, plus lentement.</span>{/if}
+      {#if ui.race === 0 && dep.kind <= LAST_RAW}<span class="dim small">Ou clic droit avec {client.harvestRecipe(dep.kind) >= 0 ? "le commandant (fondu) ou un ingénieur (brut)" : "un ingénieur (brut)"}, plus lentement.</span>{/if}
     {/if}
   </div>
 {/if}

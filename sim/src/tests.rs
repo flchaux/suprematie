@@ -576,6 +576,42 @@ fn commander_collects_items_from_belt() {
     assert!(!matches!(w.units.cold[cs].orders.first(), Some(Order::Collect { target }) if *target == rd as u32));
 }
 
+/// Ingénieur : posté près d'un de nos tapis, il en retire les objets ; ses drones les portent au dépôt.
+#[test]
+fn engineer_collects_items_from_belt() {
+    let mut w = World::new(&params(1, 512));
+    w.infinite_grid = true;
+    w.players[0].researched[0] = u64::MAX;
+    flatten(&mut w, 85, 85, 125, 125);
+    spot(&mut w, IRON_ORE, 94, 100);
+    put(&mut w, B_EXTRACTOR, 94, 100, 0);
+    let mut belts = Vec::new();
+    for x in 96..104 {
+        belts.push(put(&mut w, B_BELT1, x, 100, 0));
+    }
+    put(&mut w, B_GENERATOR, 94, 104, 0);
+    let depot = put(&mut w, B_DEPOT, 106, 106, 0);
+    for _ in 0..1500 {
+        w.step(&[]);
+    }
+    let line = w.buildings[belts[0]].line as usize;
+    let piled = w.belts.lines[line].items.len();
+    assert!(piled > 10, "le tapis devrait être encombré : {}", piled);
+    let eng = w.spawn_unit(U_ENG1, 0, 110 * TILE, 110 * TILE);
+    let target = w.building_ref(belts[7]) as i32;
+    let before = w.stock(0, IRON_ORE);
+    w.step(&[6, crate::orders::O_COLLECT, 0, 0, target, 1, eng as i32]);
+    assert!(matches!(w.units.cold[w.unit(eng).unwrap()].orders.first(), Some(Order::Collect { .. })), "l'ingénieur reçoit l'ordre");
+    for _ in 0..1500 {
+        w.step(&[]);
+    }
+    assert!(matches!(w.units.cold[w.unit(eng).unwrap()].orders.first(), Some(Order::Collect { .. })), "l'ordre reste actif");
+    let got = w.stock(0, IRON_ORE) - before;
+    assert!(got as u32 > udef(U_ENG1).hold as u32, "au-delà de sa soute : {}", got);
+    assert!(crate::drones::has(&w.buildings[depot].stash, IRON_ORE) > 0, "ses drones ont porté au dépôt");
+    assert!(w.belts.lines[line].items.len() < piled, "le tapis s'est vidé en partie");
+}
+
 /// Recherches nécessairement acquises avant de pouvoir lancer `t` : elle-même, ses prérequis, et
 /// les recherches des recettes des lots qu'elle consomme (lots 1 à son palier), récursivement.
 fn implied_techs(t: u8, out: &mut Vec<u8>) {
