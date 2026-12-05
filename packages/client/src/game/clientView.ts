@@ -10,7 +10,7 @@ import { groundHeight } from "../render/terrain.ts";
 import { ui, pushMessage, hasTechUI } from "./state.svelte.ts";
 import { keymap, kb, keyOf } from "./keys.svelte.ts";
 import { keyboardPan, type FocusLike } from "./heldKeys.ts";
-import { buildingRanges, unitRanges, type Circle, type RangeKind } from "../render/ranges.ts";
+import { buildingRanges, unitRanges, type Circle, type RangeKind, type Ranges } from "../render/ranges.ts";
 import type { GameClient } from "./client.ts";
 import { TILE } from "./clientConsts.ts";
 import { queryZone, refreshUnitInfo, refreshGroupMods } from "./clientUiSync.ts";
@@ -152,12 +152,12 @@ function selectionRanges(c: GameClient, now: number): Record<RangeKind, Circle[]
   const ent = c.scene?.entities;
   if (!data || !f || !ent || !c.selected.size) return null;
   const out: Record<RangeKind, Circle[]> = { ground: [], air: [], sub: [], min: [], radar: [] };
-  const put = (r: Partial<Record<RangeKind, number>>, x: number, z: number) => {
-    for (const k in r) out[k as RangeKind].push({ x, z, r: r[k as RangeKind]! });
+  const put = (r: Ranges, x: number, z: number) => {
+    for (const k in r) for (const v of r[k as RangeKind]!) out[k as RangeKind].push({ x, z, r: v });
   };
   // améliorations des Transhumants installées sur une unité ou un module
   const modsOf = (ref: number) => (ent.modViews.get(ref)?.mods ?? []).filter((m) => m > 0).map((m) => data.mods[m]);
-  const byKind = new Map<number, Partial<Record<RangeKind, number>>>();
+  const byKind = new Map<number, Ranges>();
   for (const u of ent.screen) {
     if (!c.selected.has(u.id)) continue;
     const fit = modsOf(u.id);
