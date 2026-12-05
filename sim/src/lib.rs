@@ -17,6 +17,7 @@ pub mod data;
 pub mod drones;
 pub mod eau;
 pub mod essaim;
+pub mod familles;
 pub mod fixed;
 pub mod flow;
 pub mod formation;
@@ -707,6 +708,8 @@ mod formation_tests;
 mod paliers_tests;
 #[cfg(test)]
 mod defenses_tests;
+#[cfg(test)]
+mod familles_tests;
 #[cfg(test)]
 mod usines_tests;
 #[cfg(test)]

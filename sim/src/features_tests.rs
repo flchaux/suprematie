@@ -506,7 +506,8 @@ fn turrets_lead_moving_targets() {
     let s = w.unit(walker).unwrap();
     w.units.cold[s].orders.push(Order::Move { x: 114 * TILE, y: 118 * TILE, gx: 114 * TILE, gy: 118 * TILE, attack: false, pace: 0, wait: 0 });
     let wi = bdef(B_LIGHT_TURRET).weapon as i32;
-    let dmg = WEAPONS[wi as usize].dmg;
+    // balles contre un marcheur (blindé) : 75 % (familles.rs)
+    let dmg = crate::familles::apply(wi as u8, crate::familles::Cat::Blinde, WEAPONS[wi as usize].dmg);
     let mut shots = 0;
     let mut lost = 0;
     let mut hp = w.units.hp[s];

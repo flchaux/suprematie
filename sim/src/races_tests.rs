@@ -339,9 +339,8 @@ fn organisms_regenerate_on_terreau() {
     steps(&mut w, 100);
     let s = w.unit(g).unwrap();
     assert!(w.units.hp[s] > 100, "un organisme guérit sur le terreau");
-    // le feu fait 50 % de plus aux organismes
-    assert_eq!(crate::races::family_mult(41, true), 1500);
-    assert_eq!(crate::races::family_mult(41, false), 1000);
+    // le feu fait 50 % de plus aux organismes (et 10 % de plus aux machines légères : voir familles_tests)
+    assert_eq!(crate::familles::mult(41, crate::familles::Cat::Organique), 1500);
 }
 
 // ---------- Apprivoisement de la faune ----------

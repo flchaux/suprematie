@@ -5,7 +5,7 @@
   import { UNIT_DESCS } from "../game/unitDescs.ts";
   import { BUILDING_DESCS } from "../game/buildingDescs.ts";
   import { client } from "../game/client.ts";
-  import { BClass, RECIPE_NONE, ADN, SEVE, SELS, EAU, PACK1, HYDROCARBON, ENERGY_CELL, RACE_TRANSH, LAST_RAW, pausableClass, recipeIn } from "@supreme/shared";
+  import { unitMatchup, BClass, RECIPE_NONE, ADN, SEVE, SELS, EAU, PACK1, HYDROCARBON, ENERGY_CELL, RACE_TRANSH, LAST_RAW, pausableClass, recipeIn } from "@supreme/shared";
   import { recipeOfRace } from "../game/research.ts";
   import { recipeSheet, type CrafterInfo } from "../game/recipeSheet.ts";
   import Item from "./Item.svelte";
@@ -363,6 +363,12 @@
     }
   });
 </script>
+
+<!-- catégorie de l'unité et forces et faiblesses de ses armes (sim/src/familles.rs) -->
+{#snippet matchup(k: number)}
+  {@const m = d ? unitMatchup(d, k) : null}
+  {#if m}<span class="matchup small"><b>{m.cat}</b>{#if m.good.length}{" · "}<span class="mg">efficace contre {m.good.join(", ")}</span>{/if}{#if m.bad.length}{" · "}<span class="mb">peu efficace contre {m.bad.join(", ")}</span>{/if}</span>{/if}
+{/snippet}
 
 {#if sb && bdef && d}
   <!-- taille fixe (usine, machine qui produit, barre de progression) : l'en-tête reste, le reste défile -->
@@ -754,7 +760,7 @@
                 {#if !ok}<span class="lk"><Icon name="lock" size={12} /></span>{/if}
                 {#if hk}<span class="hk key">{hk}</span>{/if}
               </button>
-              <div class="tt"><b>{u.name}</b><br />{#if UNIT_DESCS[u.key]}<span class="udesc">{UNIT_DESCS[u.key]}</span><br />{/if}{#if !hasTechUI(u.tech)}<span class="bad"><Icon name="lock" size={12} /> Recherche : {d.techs[u.tech].name}</span><br />{/if}{#if lowLevel}<span class="bad"><Icon name="lock" size={12} /> Usine de niveau {(u.flevel ?? 0) + 1} requise : améliorez l'usine</span><br />{/if}{#if hasTechUI(u.tech) && arkFull}<span class="bad"><Icon name="lock" size={12} /> {info.transh.arks[2]} Arches au plus : {info.transh.arks[0]} en jeu, {info.transh.arks[1] - info.transh.arks[0]} en file</span><br />{/if}
+              <div class="tt"><b>{u.name}</b><br />{#if UNIT_DESCS[u.key]}<span class="udesc">{UNIT_DESCS[u.key]}</span>{/if}{@render matchup(i)}{#if !hasTechUI(u.tech)}<span class="bad"><Icon name="lock" size={12} /> Recherche : {d.techs[u.tech].name}</span><br />{/if}{#if lowLevel}<span class="bad"><Icon name="lock" size={12} /> Usine de niveau {(u.flevel ?? 0) + 1} requise : améliorez l'usine</span><br />{/if}{#if hasTechUI(u.tech) && arkFull}<span class="bad"><Icon name="lock" size={12} /> {info.transh.arks[2]} Arches au plus : {info.transh.arks[0]} en jeu, {info.transh.arks[1] - info.transh.arks[0]} en file</span><br />{/if}
                 <span class="num">PV {u.hp} · {(u.speed / 10).toFixed(1)} c/s · {u.litter ? `éclosion en ${10 + 2 * u.build} s` : `${u.build} s`}</span><br />
                 {#if u.litter}<span class="good">Portée de {u.litter} œufs{brood ? `, ${brood.max} portées à la fois` : ""}</span><br /><span class="dim">La portée, en tout :</span> <Cost cost={u.cost.map(([it, n]): [number, number] => [it, n * u.litter])} have={info.souche ? upgHave : undefined} />{:else}<Cost cost={u.cost} have={(bdef.race ?? 0) === 0 ? info.reach : undefined} />{/if}</div>
             </div>
@@ -1045,6 +1051,7 @@
             <span class="dim">Vision</span><span class="num">{st.u.vision} cases</span>
           </div>
           {#if ui.selUnits.length === 1 && UNIT_DESCS[st.u.key]}<p class="udesc small">{UNIT_DESCS[st.u.key]}</p>{/if}
+          {#if ui.selUnits.length === 1}{@render matchup(g.kind)}{/if}
         </div>
       </div>
     {/each}
@@ -1057,6 +1064,7 @@
       <span class="dim">unité{total > 1 ? "s" : ""}{#if ui.selUnits.length === 1} · {d.units[ui.selUnits[0].kind].name}{/if}</span>
     </div>
     {#if ui.selUnits.length === 1 && UNIT_DESCS[d.units[ui.selUnits[0].kind].key]}<p class="udesc small">{UNIT_DESCS[d.units[ui.selUnits[0].kind].key]}</p>{/if}
+    {#if ui.selUnits.length === 1}{@render matchup(ui.selUnits[0].kind)}{/if}
     {#if ui.unitInfo && total === 1}
       {@const f = ui.unitInfo.hp / Math.max(1, ui.unitInfo.maxHp)}
       <div class="hpline own"><span class="hp" class:mid={f < 0.6} class:low={f < 0.3}><span style:width={f * 100 + "%"}></span></span><span class="num small">{ui.unitInfo.hp} / {ui.unitInfo.maxHp} PV</span></div>
@@ -1392,6 +1400,9 @@
   .pct.good { color: var(--good); }
   .udesc { display: block; margin: 4px 0; line-height: 1.4; color: color-mix(in srgb, var(--text, #dfe8ee) 82%, transparent); max-width: 340px; }
   p.udesc { margin: 2px 0 6px; }
+  .matchup { display: block; margin: 2px 0 6px; line-height: 1.4; max-width: 340px; }
+  .matchup .mg { color: var(--good); }
+  .matchup .mb { color: var(--bad); }
   .pct.warn { color: var(--warn); }
   .units { display: grid; grid-template-columns: repeat(auto-fill, 52px); gap: 4px; }
   .ub { position: relative; width: 52px; height: 52px; padding: 2px; display: grid; place-items: center; }
