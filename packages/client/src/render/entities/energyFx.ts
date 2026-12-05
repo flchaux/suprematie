@@ -21,7 +21,8 @@ export function drawShields(e: Entities, ctx: FrameCtx): void {
     const r = buf[o + 2] / TILE;
     const team = buf[o + 3] & 0xff;
     const pct = (buf[o + 3] >> 8) / 100;
-    tmpM.compose(tmpV.set(x, groundHeight(e.map, x, z), z), tmpQ.identity(), tmpS.set(r, r * 0.6, r));
+    // (bulle d'une case ou moins : bouclier personnel du droïde roulant, une sphère qui l'enveloppe)
+    tmpM.compose(tmpV.set(x, groundHeight(e.map, x, z), z), tmpQ.identity(), tmpS.set(r, r < 1 ? r * 1.3 : r * 0.6, r));
     e.shields.setMatrixAt(ns, tmpM);
     // couleur de l'équipe : premier joueur de cette équipe
     const p = f.players.findIndex((pl) => pl.team === team);

@@ -1677,11 +1677,9 @@ fn special(w: &mut World, s: usize) {
             let c = &mut w.units.cold[s];
             c.reveal = c.reveal.saturating_sub(1);
         }
-        U_HEAVY_ARTY | U_DEPLOY_TURRET | U_ROLL_DROID | U_TOWED_GUN => {
-            // droïde roulant : il se déplie en moins d'une seconde
-            let delay = if kind == U_ROLL_DROID {
-                16
-            } else if crate::ameliorations::quick(w.units.cold[s].mods) {
+        U_ROLL_DROID => roll_droid_step(w, s),
+        U_HEAVY_ARTY | U_DEPLOY_TURRET | U_TOWED_GUN => {
+            let delay = if crate::ameliorations::quick(w.units.cold[s].mods) {
                 30
             } else {
                 60
@@ -1699,5 +1697,34 @@ fn special(w: &mut World, s: usize) {
         // écrase les petites unités ennemies sous ses pieds
         U_COLOSSUS => crate::troupeau::stomp(w, s, 150),
         _ => {}
+    }
+}
+
+/// Ticks d'arrêt avant que le droïde roulant soit déployé (il se déplie pendant ce temps ; 0,6 s).
+pub const ROLL_DEPLOY_TICKS: u16 = 12;
+
+/// Droïde roulant : il se déplie seul dès qu'il est à l'arrêt (sans ordre, ou arrêté devant une cible) ; il se
+/// replie en boule dès qu'il doit bouger (voir steer_paced). Il ne tire et n'a son bouclier que déployé.
+/// Pendant qu'il se déplie, `timer` compte les ticks (le rendu en tire l'animation).
+fn roll_droid_step(w: &mut World, s: usize) {
+    let still = w.units.px[s] == w.units.x[s] && w.units.py[s] == w.units.y[s];
+    let c = &mut w.units.cold[s];
+    if c.deployed {
+        return;
+    }
+    // sans ordre, ou arrêté par son ordre : attaque, tir au sol, attaque-déplacement ou patrouille devant une cible
+    let halted = match c.orders.first() {
+        None | Some(Order::Attack { .. } | Order::AttackGround { .. } | Order::Face { .. }) => true,
+        Some(Order::Move { attack: true, .. } | Order::Patrol { .. }) => c.wtarget[0] != NONE,
+        _ => false,
+    };
+    if still && halted && c.carried_by == NONE {
+        c.timer += 1;
+        if c.timer >= ROLL_DEPLOY_TICKS {
+            c.deployed = true;
+            c.timer = 0;
+        }
+    } else {
+        c.timer = 0;
     }
 }

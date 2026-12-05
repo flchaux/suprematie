@@ -101,7 +101,7 @@ Comme dans Supreme Commander, une usine d'unités des Industriels (terrestre, a�
 | --- | --- | --- | --- |
 | Robot de ligne | Robot d'infanterie bon marché, produit en grand nombre, arme légère | 0 | Star Wars (robots de combat) |
 | Disrupteur | Seule arme à énergie qui défait les réplicateurs et leurs ruches ; contre le reste, un vingtième de ses dégâts aux unités et un cinquième aux bâtiments. Recherche Assaut, usine terrestre de niveau 2 | 3 | Stargate (arme anti-réplicateurs) |
-| Droïde roulant | Roule en boule (vitesse 72, sans tirer), se déplie à l'arrêt en 0,8 s en tourelle à deux blasters avec bouclier personnel (900 PV), se replie pour bouger | 3 | Star Wars (droïdeka) |
+| Droïde roulant | Roule en roue blindée fermée (vitesse 72, sans tirer ni bouclier). Se déploie seul dès qu'il est à l'arrêt, sans ordre du joueur : sans ordre, ou arrêté par son ordre devant une cible (attaque, tir au sol, attaque-déplacement, patrouille), il se déplie en 0,6 s (`ROLL_DEPLOY_TICKS`, 12 ticks d'arrêt de suite) sur trois pattes, tire de ses deux canons jumelés et lève une petite bulle personnelle (600 PV, rayon de 3/4 de case, `ROLL_DROID_SHIELD` : elle n'entoure que lui, pas ses voisins). Un ordre de déplacement le replie aussitôt et il repart. Pas de bouton Déployer | 3 | Star Wars (droïdeka) |
 | Moto-glisseur | Éclaireur très rapide et peu blindé | 0 | Star Wars (motos à répulseurs) |
 | Char léger | Char d'appui direct de base | 0 | Supreme Commander |
 | Artillerie mobile | Tir indirect à moyenne portée | 2 | Supreme Commander |
