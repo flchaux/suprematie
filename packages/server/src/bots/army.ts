@@ -22,6 +22,7 @@ import { convoy, isTransport, landingOwns } from "./landing.ts";
 import { landNear } from "./land.ts";
 import { pickTarget, objective, postDistress, distressFor } from "./strategy.ts";
 import type { SkirmishAI } from "./ai.ts";
+import { waterCapped } from "./souche/water.ts";
 
 type Mission = "form" | "attack" | "retreat" | "guard" | "raid" | "strike";
 type Family = "land" | "amphib" | "fighter" | "strike";
@@ -342,7 +343,11 @@ export class Army {
       p.lastOrder = tick;
     }
     const amphib = p.family === "amphib";
-    const need = amphib ? Math.max(P.minAmphib ?? 6, this.attackSize >> 1) : this.attackSize;
+    // Souche : l'eau plafonne l'armée. Quand la ponte n'a plus d'eau, le peloton ne grossira plus : il part dès la
+    // taille de la première vague, au lieu d'attendre une taille que l'eau ne permet pas (partie du 5 décembre 2026 :
+    // taille d'attaque à 70, 28 organismes en formation qui se desséchaient, plus rien pendant des dizaines de minutes)
+    const capped = !amphib && ai.souche !== null && waterCapped(ai, ai.souche);
+    const need = amphib ? Math.max(P.minAmphib ?? 6, this.attackSize >> 1) : capped ? Math.min(this.attackSize, P.firstAttack) : this.attackSize;
     const delay = P.attackDelay * (ai.level === "facile" ? 1.6 : 1);
     const ready = tick >= delay || (ai.underPressure && us.length >= need * 2);
     if (!ready) return;
@@ -395,8 +400,13 @@ export class Army {
         }
       }
       if (!launchObj || power <= bestDef * 1.3) {
-        // rien d'abordable : attendre d'être deux fois plus nombreux
-        return;
+        // rien d'abordable : attendre d'être deux fois plus nombreux ; une armée plafonnée par l'eau ne le sera
+        // jamais : elle part sur l'objectif le moins défendu (le jugement local du combat la replie au besoin)
+        if (!capped) return;
+        if (!launchObj) {
+          launchTgt = tgt;
+          launchObj = obj;
+        }
       }
     }
     if ((us.length >= need && (strongEnough || waited)) || big) {
@@ -445,14 +455,16 @@ export class Army {
   }
 
   retreat(ai: SkirmishAI, p: Platoon, tick: number, why: string): void {
+    const raid = p.mission === "raid";
     p.mission = "retreat";
     p.since = tick;
     p.lastOrder = -1e9;
     p.staged = false;
     this.retreats++;
-    if ((p.mission === "retreat") && (why.startsWith("ennemi") || why === "décimé" || why === "bloqué")) this.repelled[p.targetPlayer] = (this.repelled[p.targetPlayer] ?? 0) + 1;
-    // il faudra une armée un peu plus grosse la prochaine fois
-    this.attackSize = Math.min(ai.persona.maxAttack, this.attackSize + Math.ceil(ai.persona.attackGrow / 2));
+    if (why.startsWith("ennemi") || why === "décimé" || why === "bloqué") this.repelled[p.targetPlayer] = (this.repelled[p.targetPlayer] ?? 0) + 1;
+    // il faudra une armée un peu plus grosse la prochaine fois (pas pour un raid repoussé : le harcèlement de la
+    // Souche part toutes les 90 s, et ses replis menaient la taille d'attaque au plafond, partie du 5 décembre 2026)
+    if (!raid) this.attackSize = Math.min(ai.persona.maxAttack, this.attackSize + Math.ceil(ai.persona.attackGrow / 2));
     ai.log("repli du peloton", p.id, why);
   }
 
