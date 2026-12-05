@@ -110,7 +110,7 @@ Comme dans Supreme Commander, une usine d'unités des Industriels (terrestre, a�
 | Marcheur d'assaut | Bipède rapide à deux canons légers | 3 | Star Wars (marcheurs bipèdes) |
 | Char glisseur | Char lourd sur répulseurs, passe sur l'eau | 3 | Star Wars, Supreme Commander (aéroglisseurs) |
 | Lance-missiles mobile | Missiles à longue portée contre les défenses fixes | 3 | Supreme Commander |
-| Générateur de bouclier mobile | Bouclier d'énergie qui protège les unités proches | 4 | Supreme Commander |
+| Générateur de bouclier mobile | Bouclier d'énergie qui protège les unités proches (rayon de 5 cases) | 4 | Supreme Commander |
 | Canon à ions mobile | Paralyse quelques secondes les unités et bâtiments touchés, sans les endommager | 4 | Star Wars |
 | Lanceur de drones guidés | Tire des essaims de petits drones explosifs à tête chercheuse | 4 | Stargate (drones des Anciens) |
 | Marcheur de siège | Quadripède très blindé, canons lourds, transporte des robots de ligne | 4 | Star Wars (marcheurs quadripèdes) |
