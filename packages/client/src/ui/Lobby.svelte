@@ -3,6 +3,7 @@
   import { client } from "../game/client.ts";
   import { PLAYER_COLORS, PLAYER_COLOR_NAMES } from "../models/generator.ts";
   import Icon from "./Icon.svelte";
+  import MapPreview from "./MapPreview.svelte";
   import { sprite } from "./sprites.ts";
   import type { SaveMeta, Fauna } from "@supreme/shared";
   import { FAUNA_LEVELS, FAUNA_NAMES, RACE_NAMES, BOT_RACES, RACE_RANDOM } from "@supreme/shared";
@@ -195,6 +196,8 @@
 
         <aside class="panel box side">
           <div class="kicker">Théâtre d'opérations</div>
+          <!-- partie chargée : sa carte vient de la sauvegarde -->
+          {#if !loaded}<MapPreview {lobby} />{/if}
           {#if editable}
             <label class="set"><Icon name="map" /> <span>Carte</span>
               <select value={lobby.mapSize} onchange={(e) => client.lobbyAction("setMap", { mapSize: Number((e.target as HTMLSelectElement).value) })}>

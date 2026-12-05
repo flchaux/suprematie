@@ -2,13 +2,11 @@
 //
 // Méthodes de GameClient (client.ts) sorties en fonctions libres : le client est leur premier paramètre, `c`
 // (`gc` dans les fonctions qui ont déjà une variable `c`).
-import * as THREE from "three/webgpu";
 import * as Ord from "@supreme/shared/orders.ts";
 import { UNIT_WORDS, BUILDING_WORDS } from "@supreme/shared";
 import { DEAD_COLOR } from "../render/power.ts";
-import { DEPOSIT_COLORS } from "../render/terrain.ts";
 import { ownerHex } from "./colors.ts";
-import { biomeMap } from "../render/biomes.ts";
+import { paintMap } from "../render/mapImage.ts";
 import { ui } from "./state.svelte.ts";
 import { sfx } from "../audio/sound.ts";
 import { PING_TIME } from "../render/pings.ts";
@@ -61,46 +59,8 @@ export function attachMinimap(gc: GameClient, c: HTMLCanvasElement): void {
 
 export function buildMinimapBase(gc: GameClient): void {
   const c = gc.minimap;
-  const m = gc.map;
-  if (!c || !m) return;
-  const S = c.width;
-  const img = new ImageData(S, S);
-  const bm = biomeMap(m);
-  const lc: [number, number, number] = [0, 0, 0];
-  for (let j = 0; j < S; j++) {
-    for (let i = 0; i < S; i++) {
-      const x = Math.floor((i / S) * m.w);
-      const z = Math.floor((j / S) * m.h);
-      const h = m.heights[z * m.w + x];
-      let r: number, g: number, b: number;
-      if (h < m.waterLevel) [r, g, b] = [30, 70, 105];
-      else if (h - m.waterLevel < 3) [r, g, b] = [150, 140, 100]; // (carte plate : la terre est 4 au-dessus de l'eau)
-      else if (h > 205) [r, g, b] = [190, 190, 195];
-      else {
-        // couleur du sol du biome (render/biomes.ts), assombrie : les unités et les bâtiments ressortent
-        const p = bm.pairAt(x + 0.5, z + 0.5);
-        bm.colorAt(bm.chainAt(x + 0.5, z + 0.5, h, p), p, lc);
-        [r, g, b] = lc.map((v) => Math.round(Math.pow(Math.min(1, v), 1 / 2.2) * 200)) as [number, number, number];
-      }
-      const k = (j * S + i) * 4;
-      img.data[k] = r;
-      img.data[k + 1] = g;
-      img.data[k + 2] = b;
-      img.data[k + 3] = 255;
-    }
-  }
-  for (const s of m.spots) {
-    const col = new THREE.Color(DEPOSIT_COLORS[s.kind]);
-    const i = Math.floor((s.x / m.w) * S);
-    const j = Math.floor((s.y / m.h) * S);
-    for (let d = 0; d < 4; d++) {
-      const k = ((j + (d >> 1)) * S + i + (d & 1)) * 4;
-      img.data[k] = col.r * 255;
-      img.data[k + 1] = col.g * 255;
-      img.data[k + 2] = col.b * 255;
-    }
-  }
-  gc.minimapBase = img;
+  if (!c || !gc.map) return;
+  gc.minimapBase = paintMap(gc.map, c.width);
 }
 
 export function drawMinimap(gc: GameClient): void {
