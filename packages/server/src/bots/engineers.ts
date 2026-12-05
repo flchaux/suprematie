@@ -32,6 +32,10 @@ export interface Project {
 const ORDER_HARVEST = 16;
 /** code de l'ordre de construction (Order::Build) */
 const ORDER_BUILD = 6;
+/** code de l'ordre de recyclage (Order::Reclaim) */
+const ORDER_RECLAIM = 8;
+/** Chantiers qui rallument une base à l'arrêt : en panne, le commandant ne travaille qu'à ceux-là (voir `engineers`). */
+const RESCUE = new Set(["fuel", "fueldepot", "rescuegen"]);
 
 export interface SpotState {
   kind: number;
@@ -77,12 +81,23 @@ export function engineers(ai: SkirmishAI, out: Cmd[]): void {
     // commandant à l'abri : il garde son chantier mais n'y retourne qu'une fois le danger passé
     if (u.id === cmdId && (ai.tick < ai.cmdHoldUntil || ai.tick < ai.cmdFightUntil)) continue;
     const p = ai.busy.get(u.id);
+    // économie à l'arrêt : le commandant lâche un chantier qui ne rallume pas la base (il y attendrait un fer qui ne
+    // viendra plus) pour la mine de combustible ou la récolte du fer qui manque. Sans cela (graine 7102, base rasée par
+    // un rush pendant que l'armée attaquait), il restait jusqu'à la fin sur une tourelle, sans courant ni fer.
+    if (p && dark && u.id === cmdId && !RESCUE.has(p.name)) {
+      p.builders = p.builders.filter((id) => id !== u.id);
+      ai.busy.delete(u.id);
+      if (u.order === ORDER_BUILD) out.push(stop([u.id]));
+      continue;
+    }
     if (p) {
       if (u.nOrders === 0 && ai.tick - p.lastIssue > 25) issue(ai, p, u, out);
       continue;
     }
+    // recyclage en cours (seulement s'il recycle encore : la simulation a pu lui donner depuis une reconstruction
+    // automatique ; sans cela, graine 7102, le commandant y restait sept minutes, base en panne et sans fer)
     if (ai.reclaiming.has(u.id)) {
-      if (u.nOrders > 0) continue;
+      if (u.nOrders > 0 && u.order === ORDER_RECLAIM) continue;
       ai.reclaiming.delete(u.id);
     }
     // économie à l'arrêt : un chantier hors de nos projets (reconstruction automatique) attend à un dépôt un fer qui ne
@@ -95,7 +110,7 @@ export function engineers(ai: SkirmishAI, out: Cmd[]): void {
     // commandant : un déplacement ou une récolte (ordre sans fin) n'empêche pas de lui confier un chantier
     if (u.nOrders > 0 && u.order !== 1 && u.order !== 2 && u.order !== ORDER_HARVEST) continue;
     // aider un grand projet
-    const help = ai.projects.find((q) => q.builders.length < 3 && remaining(ai, q) >= 8 && (!q.remote || u.id !== cmdId));
+    const help = ai.projects.find((q) => q.builders.length < 3 && remaining(ai, q) >= 8 && (!q.remote || u.id !== cmdId) && !(dark && u.id === cmdId && !RESCUE.has(q.name)));
     if (help) {
       help.builders.push(u.id);
       ai.busy.set(u.id, help);
