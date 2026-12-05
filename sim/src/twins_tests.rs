@@ -346,3 +346,35 @@ fn generator_with_own_belt_takes_fuel_last() {
     assert!((2 * U..3 * U).contains(&fg), "G remonte à 2 unités : {}", fg as f64 / U as f64);
     assert!(fm + fg + fh <= total && fm + fg + fh > total - burn, "rien ne se perd ni ne se duplique");
 }
+
+/// Rangée de trois usines jumelles, un seul tapis de sortie au bout : la production de la première, qui
+/// n'est pas collée à la machine du tapis, passe par celle du milieu (elle non plus sans sortie), sans perte
+/// ni duplication, et ne revient pas en arrière.
+#[test]
+fn twin_row_hands_output_along_to_the_only_outlet() {
+    let mut w = world();
+    let (a, b) = twin_assemblers(&mut w);
+    let c = put(&mut w, B_ASSEMBLER1, 104, 100, 0);
+    let gear = RECIPES.iter().position(|r| r.key == "gear").unwrap() as i32;
+    let id = w.building_ref(c) as i32;
+    w.step(&[4, crate::orders::O_SET_RECIPE, 0, id, gear]);
+    assert_eq!(twins_of(&w, b), vec![a, c]);
+    assert_eq!(twins_of(&w, a), vec![b], "la première n'est pas collée à la machine du tapis");
+    let belt = north_belt(&mut w, 105);
+    let mut k = Crafts::new(3);
+    let mut given = 0;
+    for _ in 0..1500 {
+        for m in [a, b, c] {
+            stuff(&mut w, m, &mut given);
+        }
+        w.step(&[]);
+        k.watch(&w, &[a, b, c]);
+    }
+    let (ma, mb, mc) = (k.made[0], k.made[1], k.made[2]);
+    let on_belt = items_on(&w, belt);
+    let outs: u32 = [a, b, c].iter().map(|&m| w.buildings[m].out as u32).sum();
+    println!("A {ma} B {mb} C {mc} tapis {on_belt} en attente {outs}");
+    assert!(ma >= 10, "la première usine reste bloquée : {ma} fabrications");
+    assert!(ma + 3 >= mc, "la première usine ralentit : {ma} contre {mc}");
+    assert_eq!(on_belt + outs, ma + mb + mc, "rien ne se perd ni ne se duplique");
+}

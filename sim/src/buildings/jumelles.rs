@@ -429,5 +429,49 @@ fn share_outputs(w: &mut World, b: usize, twins: &[usize]) -> bool {
         w.buildings[r].wake = 0;
         wake_watchers(w, r);
     }
+    // rangée de jumelles : toujours bloquée, sans jumelle collée qui ait une sortie prête, elle remet ses produits à
+    // la jumelle qui la rapproche d'une sortie prête (`relay_toward_outlet`), si celle-ci n'a presque rien en
+    // attente ; de proche en proche, ils atteignent la machine qui a la sortie
+    if b_outs.is_some_and(|o| stuck(w.buildings[b].out, o)) {
+        if let Some(r) = relay_toward_outlet(w, b, it, twins) {
+            if w.buildings[r].out < on {
+                let k = w.buildings[b].out.min(on - w.buildings[r].out);
+                w.buildings[b].out -= k;
+                w.buildings[r].out += k;
+                w.buildings[b].wake = 0;
+                w.buildings[r].wake = 0;
+                wake_watchers(w, r);
+            }
+        }
+    }
     waiting && b_outs.is_some_and(|o| stuck(w.buildings[b].out, o))
+}
+
+/// Au plus tant de machines parcourues pour trouver une sortie le long d'une rangée de jumelles.
+const MAX_ROW: usize = 64;
+
+/**
+ * Jumelle de `b` par laquelle passer pour atteindre la plus proche machine de la rangée qui a une sortie prête
+ * pour `it` (en nombre de jumelles traversées ; à égalité, par indice croissant à chaque pas). Aucune : `None`.
+ * Les produits ne vont que vers une machine plus proche de la sortie : jamais d'aller-retour.
+ */
+fn relay_toward_outlet(w: &World, b: usize, it: u8, twins: &[usize]) -> Option<usize> {
+    // (machine, jumelle de `b` par laquelle on l'atteint), dans l'ordre du parcours en largeur
+    let mut seen: Vec<(usize, usize)> = twins.iter().map(|&c| (c, c)).collect();
+    let mut v = [0usize; MAX_TWINS];
+    let mut i = 0;
+    while i < seen.len() {
+        let (m, first) = seen[i];
+        i += 1;
+        if own_outlets(w, m, it).1 {
+            return Some(first);
+        }
+        let n = twins_into(w, m, &mut v);
+        for &c in &v[..n] {
+            if seen.len() < MAX_ROW && c != b && !seen.iter().any(|s| s.0 == c) {
+                seen.push((c, first));
+            }
+        }
+    }
+    None
 }
