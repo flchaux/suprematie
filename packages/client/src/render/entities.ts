@@ -395,7 +395,7 @@ export class Entities {
       m.frustumCulled = false;
       this.group.add(m);
     }
-    this.shieldPlain = basic({ transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending });
+    this.shieldPlain = basic({ transparent: true, opacity: 0.08, depthWrite: false, blending: THREE.AdditiveBlending });
     this.shieldFancy = shieldMaterial();
     this.shields = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 48, 24), this.shieldFancy, 400);
     this.shields.count = 0;
