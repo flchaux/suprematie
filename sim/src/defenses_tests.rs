@@ -80,7 +80,8 @@ fn new_defenses_sit_at_their_tiers() {
 }
 
 /// Règle antipersonnel : la mitrailleuse rotative fait demi-dégâts aux unités blindées (500 PV de base ou plus) et
-/// aux bâtiments ; une autre arme fait des dégâts pleins.
+/// aux bâtiments ; contre un robot de ligne, les balles font 125 % (familles d'armes, familles.rs), et le canon
+/// du char léger (perforant) 125 % au char.
 #[test]
 fn the_minigun_is_halved_against_armor_and_buildings() {
     let mut w = world(&[0, 1]);
@@ -94,15 +95,15 @@ fn the_minigun_is_halved_against_armor_and_buildings() {
     let s = w.unit(tank).unwrap();
     crate::combat::damage_unit(&mut w, s, 70, 0);
     crate::combat::damage_building(&mut w, wall, 70, 0);
-    assert_eq!(r0 - hp(&w, robot), 70, "robot de ligne : dégâts pleins");
+    assert_eq!(r0 - hp(&w, robot), 87, "robot de ligne : balles contre un mécanisé léger, 125 %");
     assert_eq!(t0 - hp(&w, tank), 35, "char léger : demi-dégâts");
     assert_eq!(w0 - w.buildings[wall].hp, 35, "mur : demi-dégâts");
-    // le canon du char léger : dégâts pleins sur le char
+    // le canon du char léger : perforant contre un blindé, 125 %
     w.hit_weapon = udef(U_LIGHT_TANK).weapons[0];
     let t1 = hp(&w, tank);
     let s = w.unit(tank).unwrap();
     crate::combat::damage_unit(&mut w, s, 70, 0);
-    assert_eq!(t1 - hp(&w, tank), 70);
+    assert_eq!(t1 - hp(&w, tank), 87);
     w.hit_weapon = 255;
 }
 

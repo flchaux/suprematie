@@ -2,7 +2,7 @@
 
 export interface ItemDef { key: string; name: string; color: number }
 export interface RecipeDef { key: string; crafter: number; inputs: [number, number][]; output: [number, number]; time: number; tech: number }
-export interface WeaponDef { dmg: number; range: number; cooldown: number; proj: number; aoe: number; mask: number; salvo: number; /** rayon prolongé : durée en ticks, dégâts infligés à chaque tick (0 : tir ordinaire) */ sustain: number; /** portée minimale (cases) */ minRange?: number }
+export interface WeaponDef { dmg: number; range: number; cooldown: number; proj: number; aoe: number; mask: number; salvo: number; /** rayon prolongé : durée en ticks, dégâts infligés à chaque tick (0 : tir ordinaire) */ sustain: number; /** portée minimale (cases) */ minRange?: number; /** famille de l'arme (indice dans `GameData.families.fam`, sim/src/familles.rs) */ fam?: number }
 export interface TechDef {
   key: string; name: string; tier: number; count: number; time: number; prereq: number[]; desc: string;
   /** race qui peut la rechercher ; choix exclusif (Souche) : recherche qu'elle interdit (0 : aucune) */
@@ -31,6 +31,8 @@ export interface UnitDef {
   cost: [number, number][]; build: number; tech: number; factory: number; buildPower: number; carry: number; drones: number; supply: number; hold: number; shieldR: number; tier: number; altitude: number;
   /** race qui la produit ; unité de commandement ; organisme vivant (Souche) */
   race: number; commander: boolean; bio: boolean;
+  /** catégorie de cible (indice dans `GameData.families.cat` : organique, léger, blindé, aérien, bâtiment, réplicateur) */
+  cat?: number;
   /** chenillard des Transhumants : bâtiment qu'il devient une fois déployé (-1 : aucun) */
   deploys: number;
   /** organisme de la Souche : taille de la portée pondue par la couveuse pour une entrée de file (0 : une unité à la fois) */
@@ -98,6 +100,9 @@ export interface GameData {
   maps?: { key: string; name: string; desc: string }[];
   races: RaceDef[];
   items: ItemDef[]; recipes: RecipeDef[]; weapons: WeaponDef[]; techs: TechDef[]; buildings: BuildingDef[]; units: UnitDef[];
+  /** forces et faiblesses (sim/src/familles.rs) : noms des familles d'armes et des catégories de cible, matrice
+   * des multiplicateurs (‰, une rangée par famille), part de l'arme antipersonnel (apWeapon) contre un blindé ou un bâtiment */
+  families?: { fam: string[]; cat: string[]; mult: number[][]; antipersonnel: number; apWeapon: number };
   /** améliorations des Transhumants (indice 0 : rien), emplacements de l'Arche et des autres, types de tourelles (indices d'unités) */
   mods: ModDef[]; arkSlots: ModSlot[]; unitSlots: ModSlot[]; moduleSlots: ModSlot[]; oneSlot: ModSlot; turretKinds: number[];
   /** emplacements du chariot bouclier (émetteur, accumulateurs, régénérateurs) */

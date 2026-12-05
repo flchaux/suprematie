@@ -160,11 +160,12 @@ fn bramble_tears_what_bites_it_and_regrows() {
     w.shooter = w.unit_id(foe);
     w.hit_weapon = 56;
     damage_building(&mut w, b, 90, 1);
-    assert_eq!(w.units.hp[foe], hp - 30, "un tiers de la morsure revient");
+    // morsure contre un bâtiment : 75 % (familles.rs), 67 ; un tiers revient
+    assert_eq!(w.units.hp[foe], hp - 22, "un tiers de la morsure revient");
     // un tir ne revient pas
     w.hit_weapon = 4;
     damage_building(&mut w, b, 90, 1);
-    assert_eq!(w.units.hp[foe], hp - 30);
+    assert_eq!(w.units.hp[foe], hp - 22, "un tir ne revient pas");
     w.shooter = NONE;
     w.hit_weapon = 255;
     w.units.hp[foe] = 0;
@@ -437,7 +438,8 @@ fn burster_explodes_on_its_prey_and_leaves_acid() {
     }
     assert!(w.unit(id).is_none(), "elle a éclaté");
     let full = udef(U_LIGHT_TANK).hp;
-    let burst = WEAPONS[W_BURST as usize].dmg;
+    // (morsure contre un char : 75 %, familles.rs)
+    let burst = crate::familles::apply(W_BURST, crate::familles::Cat::Blinde, WEAPONS[W_BURST as usize].dmg);
     assert!(w.units.hp[foe] <= full - burst && w.units.hp[near] <= full - burst, "zone : {} {}", w.units.hp[foe], w.units.hp[near]);
     assert_eq!(w.units.hp[friend], udef(U_GNAWER).hp, "les siens sont épargnés");
     assert_eq!(w.acid.len(), 1);
@@ -446,7 +448,7 @@ fn burster_explodes_on_its_prey_and_leaves_acid() {
     let hp = w.units.hp[foe];
     damage_unit(&mut w, b2, 1000, 1);
     w.step(&[]);
-    assert!(w.units.hp[foe] <= hp - WEAPONS[W_BURST as usize].dmg);
+    assert!(w.units.hp[foe] <= hp - burst);
     // les deux flaques au même endroit n'en font qu'une
     assert_eq!(w.acid.len(), 1);
 }
@@ -473,10 +475,13 @@ fn burrower_hides_and_strikes_first() {
         w.step(&[]);
         k += 1;
     }
-    assert_eq!(full - w.units.hp[prey], 3 * WEAPONS[udef(U_BURROWER).weapons[0] as usize].dmg, "premier coup triple");
+    // (morsure contre un char : 75 %, familles.rs)
+    let wb = udef(U_BURROWER).weapons[0];
+    let bite = |n: i32| crate::familles::apply(wb, crate::familles::Cat::Blinde, n * WEAPONS[wb as usize].dmg);
+    assert_eq!(full - w.units.hp[prey], bite(3), "premier coup triple");
     assert!(!essaim::buried(&w, b));
     steps(&mut w, 20);
-    assert_eq!(full - w.units.hp[prey], 4 * WEAPONS[udef(U_BURROWER).weapons[0] as usize].dmg, "puis des coups ordinaires");
+    assert_eq!(full - w.units.hp[prey], bite(3) + bite(1), "puis des coups ordinaires");
     // un ordre de marche le déterre
     let c = unit(&mut w, U_BURROWER, 0, hx + 20, hy - 10);
     steps(&mut w, 70);
@@ -551,7 +556,8 @@ fn acid_blood_and_spines() {
     damage_unit(&mut w, g, 120, 1);
     w.shooter = NONE;
     w.hit_weapon = 255;
-    assert_eq!(hp - w.units.hp[foe], 40, "épines : un tiers");
+    // morsure contre un organisme : 125 % (familles.rs), 150 ; un tiers revient
+    assert_eq!(hp - w.units.hp[foe], 50, "épines : un tiers");
 }
 
 #[test]
@@ -568,9 +574,11 @@ fn the_species_learns_from_its_wounds() {
         w.hit_weapon = 255;
         2200 - w.units.hp[s]
     };
-    // deux coups de canon (famille cinétique), un d'artillerie (explosif)
-    assert_eq!(hit(&mut w, 4, 1600), 1600);
-    assert_eq!(hit(&mut w, 4, 1600), 1600);
+    // trois coups de canon (famille cinétique ; perforant contre un organisme, 75 %, familles.rs), un
+    // d'artillerie (explosif, 100 %)
+    assert_eq!(hit(&mut w, 4, 1600), 1200);
+    assert_eq!(hit(&mut w, 4, 1600), 1200);
+    assert_eq!(hit(&mut w, 4, 1600), 1200);
     assert_eq!(hit(&mut w, 5, 500), 500);
     order(&mut w, 0, O_ADAPT, &[0]);
     assert_eq!(w.players[0].adapt, 0, "Mémoire du sang pas encore acquise");
@@ -580,7 +588,7 @@ fn the_species_learns_from_its_wounds() {
     order(&mut w, 0, O_ADAPT, &[0]);
     assert_eq!(w.players[0].adapt, 1);
     assert_eq!(w.players[0].purse[ADN as usize], 200 - essaim::ADAPT_COST);
-    assert_eq!(hit(&mut w, 4, 1000), 800, "20 % de moins");
+    assert_eq!(hit(&mut w, 4, 1000), 600, "20 % de moins (après les 75 % du canon)");
     assert_eq!(hit(&mut w, 5, 1000), 1000);
     // trois familles au plus, de plus en plus chères
     w.players[0].scars = [9999; essaim::FAMILIES];

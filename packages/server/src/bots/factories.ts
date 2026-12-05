@@ -1,7 +1,7 @@
 // Gestionnaire des usines : production de chaque usine terrestre ou aérienne, composition voulue de
 // l'armée, composants disponibles sur le tapis principal en amont d'une usine.
 import type { Cmd } from "@supreme/shared";
-import { factoryQueue, rally, upgrade, BUILD_FULL, Layer } from "@supreme/shared";
+import { factoryQueue, rally, upgrade, unitVsMix, BUILD_FULL, CAT, Layer } from "@supreme/shared";
 import type { BotBuilding } from "@supreme/shared";
 import type { Module, Slot } from "./layout.ts";
 import { arsenalDepot, pendingYard } from "./arsenal.ts";
@@ -210,7 +210,41 @@ export function armyWeights(ai: SkirmishAI): Record<string, number> {
     w.artillery = (w.artillery ?? 0) + 1;
     w.missile_launcher = (w.missile_launcher ?? 0) + 1;
   }
+  // forces et faiblesses (sim/src/familles.rs) : un type pèse plus s'il est efficace contre ce que l'ennemi aligne
+  // (ions et canons contre les blindés, balles et feu contre la Souche), moins s'il l'est peu
+  const mix = enemyMix(ai);
+  if (mix) {
+    for (const key of Object.keys(w)) {
+      const k = units.findIndex((u) => u.key === key);
+      if (k < 0 || !(w[key] > 0)) continue;
+      w[key] *= Math.min(MATCHUP_MAX, Math.max(MATCHUP_MIN, unitVsMix(ai.ctx.data, k, mix)));
+    }
+  }
   return w;
+}
+
+/** Bornes du facteur de forces et faiblesses appliqué aux poids d'armée. */
+export const MATCHUP_MIN = 0.75;
+export const MATCHUP_MAX = 1.35;
+
+/**
+ * Ce que l'ennemi aligne, par catégorie de cible (poids : points de vie des unités vues), plus une part fixe de
+ * bâtiments (l'armée finit par attaquer une base) ; null si aucune unité ennemie n'est vue.
+ */
+export function enemyMix(ai: SkirmishAI): number[] | null {
+  const units = ai.ctx.data.units;
+  const mix = [0, 0, 0, 0, 0, 0];
+  let total = 0;
+  for (const u of ai.view.units) {
+    if (!ai.enemyIds.includes(u.owner)) continue;
+    const c = units[u.kind]?.cat;
+    if (c === undefined || c === CAT.Replicateur) continue;
+    mix[c] += u.hp;
+    total += u.hp;
+  }
+  if (total <= 0) return null;
+  mix[CAT.Batiment] += total * 0.3;
+  return mix;
 }
 
 /** L'unité a-t-elle besoin d'objets du tapis principal autres que les plaques (hors cellule) ? */
