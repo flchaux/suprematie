@@ -33,6 +33,8 @@ import * as Orders from "./clientOrders.ts";
 import * as Placement from "./clientPlacement.ts";
 import * as Buildings from "./clientBuildings.ts";
 import * as Minimap from "./clientMinimap.ts";
+import * as Plans from "./clientPlans.ts";
+import type { Plan } from "./planMove.ts";
 
 export class GameClient {
   // ---------- état ----------
@@ -122,6 +124,14 @@ export class GameClient {
   maxGround = -1;
   /** constructions prévues de notre camp (liste plate : type, x, y, direction), rafraîchie avec l'affichage */
   planned: Int32Array | number[] = [];
+  /**
+   * Maj + glisser depuis un fantôme (clientPlans.ts) : point de départ au sol, fantôme saisi, plans déplacés,
+   * translation (cases), posable ou non par plan (aperçu de la simulation) et pour quelle translation, requête
+   * d'aperçu en cours.
+   */
+  planDrag: { start: { x: number; z: number }; grab: Plan; plans: Plan[]; dx: number; dy: number; ok: boolean[]; okAt: { dx: number; dy: number } | null; asked: boolean } | null = null;
+  /** dernier déplacement de plans envoyé (performance.now()) : la liste corrigée localement prime un instant */
+  planMoveAt = 0;
 
   // fiches de la sélection : date de la dernière requête (clientUiSync.ts)
   unitInfoAt = 0;
@@ -241,7 +251,7 @@ export class GameClient {
   buildingAtTile(tx: number, tz: number): { ref: number; kind: number; owner: number; x: number; y: number; build: number; hp: number } | null { return Selection.buildingAtTile(this, tx, tz); }
   teamOf(p: number): number { return Selection.teamOf(this, p); }
   selectIdleEngineer(back = false): void { Selection.selectIdleEngineer(this, back); }
-  cancelPlan(): void { Selection.cancelPlan(this); }
+  cancelPlan(): void { Plans.cancelPlans(this); }
   depositUser(): { kind: number; owner: number } | null { return Selection.depositUser(this); }
   selectIds(ids: number[]): void { Selection.selectIds(this, ids); }
   selectedUnits(): { id: number; kind: number; x: number; y: number }[] { return Selection.selectedUnits(this); }

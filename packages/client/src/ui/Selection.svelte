@@ -1225,18 +1225,20 @@
     {#if anyEng}<span class="dim small">{ui.race === 2 ? "" : "Choisissez un bâtiment à droite. "}Clic droit sur une épave : recycler.</span>{/if}
   </div>
 {:else if ui.selPlan && d}
-  <!-- construction prévue (fantôme) : on peut l'annuler -->
+  <!-- construction prévue (fantôme), ou plusieurs : on peut les annuler ou les déplacer (Maj + glisser) -->
   {@const pd = d.buildings[ui.selPlan.kind]}
+  {@const many = ui.selPlans.length > 1}
   <div class="panel sel">
     <div class="head" style:--pc="#58d8ff">
       <div class="thumb">{#if sprite("buildings", pd.key)}<img src={sprite("buildings", pd.key)} alt="" />{/if}</div>
       <div class="ht">
-        <div class="kicker">Construction prévue</div>
-        <b class="title">{pd.name}</b>
-        <span class="dim small">Pas encore commencée · case {ui.selPlan.x}, {ui.selPlan.y}</span>
+        <div class="kicker">{many ? "Constructions prévues" : "Construction prévue"}</div>
+        <b class="title">{many ? `${ui.selPlans.length} bâtiments` : pd.name}</b>
+        <span class="dim small">Pas encore commencée{many ? "s" : ` · case ${ui.selPlan.x}, ${ui.selPlan.y}`}</span>
       </div>
     </div>
-    <button class="icon-btn danger" title="Retire ce bâtiment des constructions prévues (rien n'est dépensé)" onclick={() => client.cancelPlan()}><Icon name="close" size={14} /> Annuler {#if keyOf("cancelBuilding")}<span class="key">{keyOf("cancelBuilding")}</span>{/if}</button>
+    <span class="dim small">Maj + glisser : déplacer · Maj + clic : ajouter ou retirer un fantôme</span>
+    <button class="icon-btn danger" title={many ? "Retire ces bâtiments des constructions prévues (rien n'est dépensé)" : "Retire ce bâtiment des constructions prévues (rien n'est dépensé)"} onclick={() => client.cancelPlan()}><Icon name="close" size={14} /> Annuler {#if keyOf("cancelBuilding")}<span class="key">{keyOf("cancelBuilding")}</span>{/if}</button>
   </div>
 {:else if dep && d}
   <!-- gisement : ce qu'il contient, s'il est exploité -->

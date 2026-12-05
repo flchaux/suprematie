@@ -104,6 +104,10 @@ pub const O_ARK_BOOST: i32 = 64;
 pub const O_ARK_QUEUE: i32 = 65;
 /// Camp de l'Arche : [action (0 replier les modules à portée, 1 les redéployer autour d'elle), n, Arches…] (voir camp.rs).
 pub const O_ARK_CAMP: i32 = 78;
+/// Déplacer des constructions prévues (fantômes, pas encore commencées) : [dx, dy (cases), n, puis n fois type, x,
+/// y (cases), direction (octet de pose)] (voir plans::move_plans ; un plan dont la nouvelle place n'est pas
+/// posable reste où il est).
+pub const O_MOVE_PLANS: i32 = 79;
 
 /// Organismes de la Souche : se sacrifier dans une graine-mère en croissance : [drapeaux (bit 0 en file), réf. de
 /// la graine-mère, n, unités…] (voir souche::sacrifice).
@@ -900,6 +904,18 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             }
         }
         O_CANCEL_PLAN => cancel_plan(w, p, c.next(), c.next()),
+        O_MOVE_PLANS => {
+            let (dx, dy) = (c.next(), c.next());
+            let n = c.next().clamp(0, crate::plans::MAX_MOVE as i32) as usize;
+            let mut list = Vec::with_capacity(n);
+            for _ in 0..n {
+                let (kind, x, y, dir) = (c.next(), c.next(), c.next(), c.next());
+                if kind >= 0 && (kind as usize) < BUILDINGS.len() && (0..128).contains(&dir) {
+                    list.push((kind as u16, x, y, dir as u8));
+                }
+            }
+            crate::plans::move_plans(w, p, dx, dy, &list);
+        }
         O_ROTATE => {
             let n = c.next().clamp(0, 256);
             for _ in 0..n {

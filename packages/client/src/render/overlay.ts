@@ -61,8 +61,8 @@ export class CommandOverlay {
     this.group.add(this.marks);
   }
 
-  /** Constructions prévues (liste plate : type, x, y, direction). */
-  setPlanned(list: Int32Array | number[], sel: { kind: number; x: number; y: number } | null = null): void {
+  /** Constructions prévues (liste plate : type, x, y, octet de direction) ; `sel` : fantômes sélectionnés (ambre). */
+  setPlanned(list: Int32Array | number[], sel: readonly { kind: number; x: number; y: number; dir: number }[] = []): void {
     const by = new Map<number, [number, number, number][]>();
     for (let i = 0; i + 3 < list.length; i += 4) {
       const k = list[i];
@@ -93,7 +93,8 @@ export class CommandOverlay {
         this.planned.set(kind, g);
       }
       let n = 0;
-      for (const [x, y, dir] of cells.slice(0, 512)) {
+      for (const [x, y, d8] of cells.slice(0, 512)) {
+        const dir = d8 & 3;
         const cx = x + (dir & 1 ? def.h : def.w) / 2;
         const cz = y + (dir & 1 ? def.w : def.h) / 2;
         const gy = def.water ? this.map.waterLevel * 0.08 : groundHeight(this.map, cx, cz);
@@ -101,7 +102,7 @@ export class CommandOverlay {
         m.compose(new THREE.Vector3(cx, gy + 0.04, cz), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2 - (dir * Math.PI) / 2), new THREE.Vector3(s, s, s));
         g.tm.mesh.setMatrixAt(n, m);
         // fantôme sélectionné : ambre, plus vif
-        setTeamColor(g.tm, n, sel && sel.kind === kind && sel.x === x && sel.y === y ? selTint : tint);
+        setTeamColor(g.tm, n, sel.some((p) => p.kind === kind && p.x === x && p.y === y && p.dir === d8) ? selTint : tint);
         n++;
       }
       g.tm.mesh.count = n;
