@@ -208,7 +208,9 @@ fn the_chasm_worm_burrows_and_surges_over_a_whole_area() {
         k += 1;
     }
     assert!(!essaim::buried(&w, worm), "il a surgi");
-    let hit = foes.iter().filter(|&&f| full - w.units.hp[f] >= 3 * WEAPONS[W_WORM as usize].dmg).count();
+    // (morsure contre un char : 75 %, familles.rs)
+    let triple = crate::familles::apply(W_WORM, crate::familles::Cat::Blinde, 3 * WEAPONS[W_WORM as usize].dmg);
+    let hit = foes.iter().filter(|&&f| full - w.units.hp[f] >= triple).count();
     assert!(hit >= 2, "premier coup triple sur toute une zone : {hit} chars");
     // dévoreur : chaque char tué lui rend un quart de ses points de vie
     w.units.hp[worm] = 10_000;
@@ -261,7 +263,8 @@ fn the_chasm_worm_only_moves_underground() {
         k += 1;
     }
     assert!(!w.units.cold[worm].deployed, "remonté");
-    assert!(full - w.units.hp[foe] >= 3 * WEAPONS[W_WORM as usize].dmg, "premier coup triple");
+    let cat = crate::familles::unit_category(w.units.kind[foe]);
+    assert!(full - w.units.hp[foe] >= crate::familles::apply(W_WORM, cat, 3 * WEAPONS[W_WORM as usize].dmg), "premier coup triple");
     // la cible morte, il replonge au lieu de marcher
     w.units.hp[foe] = 1;
     let (sx, sy) = (w.units.x[worm], w.units.y[worm]);

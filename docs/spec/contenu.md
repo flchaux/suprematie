@@ -174,6 +174,28 @@ Les armes se rangent en trois familles, qui se distinguent à l'écran :
 - **Énergie** : traits lumineux (plasma, ions, traits rouges des unités inspirées de Star Wars, batteries du cuirassé stellaire).
 - **Rayons prolongés** : un rayon qui dure plusieurs secondes, suit sa cible et la touche à chaque tick (laser de l'araignée et du colosse, souffle de feu du Gros Chinois). Il s'éteint si la source est détruite ou paralysée, ou si la cible meurt ou sort de portée.
 
+Familles d'armes et catégories de cible (5 décembre 2026, `sim/src/familles.rs`) : chaque arme a une famille, chaque cible une catégorie, et la matrice multiplie les dégâts (après le blindage et le bouclier du commandant, avant la règle des réplicateurs et la résistance acquise de la Souche). Rien n'est sauvegardé : tout se déduit des tables.
+
+- Familles, d'après le projectile : **balles** (tir à balles de moins de 45 dégâts : mitrailleuses, tourelles légères, pisteur, herse, antiaérien léger), **canons perforants** (tir à balles de 45 dégâts ou plus : chars, cavaliers, bastion, Arche, navires ; canons de rail ; éperons du bélier, `W_RAM_HORN`, `W_RAM_SAWS`), **explosifs** (obus, bombes, missiles), **énergie** (traits, plasma, lasers, rayons), **ions**, **feu**, **acide** (crachats), **morsure** (morsures, griffes, mâchoires), **torpilles**.
+- Catégories : **organique** (`UnitDef::bio`, toute la Souche y compris ses volants, et les mordeurs de la faune), **mécanisé léger** (machine de moins de 500 PV de base, `ARMORED_HP`), **blindé** (machine de 500 PV ou plus : chars, marcheurs, chenillards et cavaliers, navires, commandants, géants), **aérien** (machine volante), **bâtiment** (tous, y compris ceux de la Souche), **réplicateur** (réplicateurs et ruche : leur propre règle, colonne neutre).
+- Matrice (% des dégâts) :
+
+| Arme \ cible | Organique | Méca. léger | Blindé | Aérien | Bâtiment | Réplicateur |
+| --- | --- | --- | --- | --- | --- | --- |
+| Balles | 125 | 125 | 75 | 100 | 75 | 100 |
+| Canons perforants | 75 | 100 | 125 | 100 | 100 | 100 |
+| Explosifs | 100 | 125 | 90 | 100 | 125 | 100 |
+| Énergie | 110 | 100 | 100 | 100 | 90 | 100 |
+| Ions | 50 | 125 | 150 | 125 | 75 | 100 |
+| Feu | 150 | 110 | 50 | 100 | 50 | 100 |
+| Acide | 75 | 100 | 125 | 100 | 125 | 100 |
+| Morsure | 125 | 125 | 75 | 100 | 75 | 100 |
+| Torpilles | 100 | 100 | 100 | 100 | 100 | 100 |
+
+- Exceptions : la mitrailleuse rotative (arme antipersonnel) fait 50 % au lieu de 75 % contre un blindé et un bâtiment ; le disrupteur garde sa propre règle (un vingtième aux troupes, un cinquième aux bâtiments) sans la matrice ; l'étranglement des racines de la Souche (part des PV du bâtiment) n'est d'aucune famille. Un coup qui portait garde au moins 1 point.
+- Données : `data_json` exporte `families` (noms, matrice, arme antipersonnel), la famille de chaque arme (`fam`) et la catégorie de chaque unité (`cat`) ; `packages/shared/src/familles.ts` refait le calcul pour la fiche et les bots.
+- Tests : `sim/src/familles_tests.rs`, `packages/shared/test/familles.test.ts`.
+
 Règles de protection :
 
 - **Boucliers** : une bulle absorbe les tirs ennemis qui retombent dedans quand ils viennent de l'extérieur ou du ciel (avions qui la survolent, bombes). Les tirs qui visent des avions passent. Un bouclier coupé ne consomme rien.
@@ -299,7 +321,7 @@ Chaque palier a sa défense, avec un rôle à elle : tourelle légère (1), anti
 | Tourelle à ions | 4, Canons à ions | 14 acier, 5 processeurs, 6 circuits | 2 500 PV, 150 d'énergie ; décharge de 20 dégâts en zone (2 cases) toutes les 5 s qui paralyse 2,5 s, portée 26 |
 | Tourelle laser | 5, Tourelle laser (après Tourelle lourde et Raffinage du cristal) | 30 acier, 12 composites, 10 processeurs, 8 cristaux raffinés | 7 000 PV, 600 d'énergie ; rayon de 2 s toutes les 4 s, 40 dégâts par tick (400 par seconde en moyenne), portée 36 |
 
-- **Arme antipersonnel** (mitrailleuse rotative du robot mitrailleur, `data::antipersonnel`) : demi-dégâts contre une unité d'au moins 500 points de vie de base (`ARMORED_HP` : char léger et plus lourd) et contre les bâtiments. Le robot mitrailleur bat trois robots de ligne et perd contre un char léger.
+- **Arme antipersonnel** (mitrailleuse rotative du robot mitrailleur, `data::antipersonnel`) : demi-dégâts contre une unité d'au moins 500 points de vie de base (`ARMORED_HP` : char léger et plus lourd) et contre les bâtiments (les autres balles : 75 %, voir Familles d'armes) ; 125 % contre l'infanterie et les organismes. Le robot mitrailleur bat trois robots de ligne et perd contre un char léger.
 - **Station de réparation** (`BClass::Repair`, `buildings/speciaux.rs`) : alimentée, elle rend chaque seconde 1 % de leurs points de vie aux unités (hors transport) et aux bâtiments achevés de son joueur à moins de 10 cases (`REPAIR_RANGE`). Les stations ne se cumulent pas : une cible à portée de plusieurs stations n'est réparée que par celle de plus petit indice.
 - L'arme d'un bâtiment est un `i16` (les indices d'armes dépassent 127).
 - Équilibre (`early_waves_against_the_new_defenses`, une défense seule contre une vague du palier 1) : 12 robots de ligne qui chargent la tourelle lance-flammes sont tous brûlés ; 3 chars légers la détruisent sans perte, hors de sa portée ; 8 robots et 2 chars la détruisent en perdant les 8 robots (la tourelle légère, elle, tombe en 9 s après un seul robot abattu). La tourelle à ions seule ne tue rien : elle sert les autres défenses. La tourelle laser seule tient contre 8 robots et 2 chars et les abat tous en 37 s. Dans les parties de bots (`ai-check`, graines 7001 et 7102, 45 min, AIx 100 ou 300), les bots ne dépassent pas le palier 1 : jalons identiques à ceux d'avant ces ajouts.

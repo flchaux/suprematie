@@ -770,17 +770,14 @@ pub fn damage_unit(w: &mut World, s: usize, dmg: i32, attacker: u8) {
             }
         }
     }
-    // arme antipersonnel (mitrailleuse rotative) : demi-dégâts contre une unité blindée
-    if antipersonnel(w.hit_weapon) && udef(w.units.kind[s]).hp >= ARMORED_HP {
-        dmg /= 2;
-    }
+    // forces et faiblesses : famille de l'arme contre catégorie de la cible (feu contre les organismes, ions
+    // contre les blindés, balles contre l'infanterie ; mitrailleuse rotative à moitié contre un blindé)
+    dmg = crate::familles::apply(w.hit_weapon, crate::familles::unit_category(w.units.kind[s]), dmg);
     let raw = dmg;
     // réplicateurs : seul le disrupteur les blesse (et il blesse à peine les autres unités)
     let mut dmg = crate::nature::replicator_damage(w, w.units.kind[s] == U_REPLICATOR, false, dmg);
-    // organismes vivants (Souche) : le feu leur fait plus de mal
+    // caractères acquis (Mémoire du sang) des organismes vivants (Souche)
     if udef(w.units.kind[s]).bio {
-        dmg = dmg * crate::races::family_mult(w.hit_weapon, true) / 1000;
-        // caractères acquis (Mémoire du sang)
         dmg = crate::essaim::adapt_damage(w, w.units.owner[s], attacker, dmg);
     }
     w.units.hp[s] -= dmg;
@@ -815,8 +812,9 @@ pub fn damage_building(w: &mut World, b: usize, dmg: i32, attacker: u8) {
     if !w.buildings[b].alive || w.buildings[b].hp <= 0 || w.buildings[b].kind == B_RUIN {
         return;
     }
-    // arme antipersonnel (mitrailleuse rotative) : demi-dégâts contre les bâtiments
-    let dmg = if antipersonnel(w.hit_weapon) { dmg / 2 } else { dmg };
+    // forces et faiblesses : famille de l'arme contre un bâtiment (explosifs et acide plus forts ; balles, feu,
+    // morsures et ions moins ; mitrailleuse rotative à moitié)
+    let dmg = crate::familles::apply(w.hit_weapon, crate::familles::building_category(w.buildings[b].kind), dmg);
     let raw = dmg;
     // ruche des réplicateurs : seul le disrupteur la blesse ; un coup sans effet l'alerte quand même
     let mut dmg = crate::nature::replicator_damage(w, w.buildings[b].kind == B_HIVE, true, dmg);

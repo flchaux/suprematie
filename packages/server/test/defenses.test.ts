@@ -10,7 +10,7 @@ import { SkirmishAI } from "../src/bots/ai.ts";
 import { indexView } from "../src/bots/util.ts";
 import { intelOf, teamBoard } from "../src/bots/intel.ts";
 import { groundTurret, makeTurret } from "../src/bots/builders.ts";
-import { armyWeights } from "../src/bots/factories.ts";
+import { armyWeights, enemyMix } from "../src/bots/factories.ts";
 import { PERSONAS } from "../src/bots/personas.ts";
 
 const wasm = readFileSync(new URL("../../client/public/sim.wasm", import.meta.url));
@@ -93,9 +93,26 @@ describe("défenses des Industriels (IA)", () => {
       expect(PERSONAS[p].army.minigun_robot, p).toBeGreaterThan(0);
       expect(PERSONAS[p].research, p).toContain("rotary_guns");
     }
+    // contre la Souche : 2 de plus, au même facteur de forces et faiblesses (la vue ne montre que le commandant ennemi)
     const w = armyWeights(bot([], 100));
     const ws = armyWeights(bot([], 100, "adaptive", 1));
-    expect(ws.minigun_robot).toBe(w.minigun_robot + 2);
+    const f = w.minigun_robot / PERSONAS.adaptive.army.minigun_robot;
+    expect(ws.minigun_robot).toBeCloseTo(w.minigun_robot + 2 * f, 6);
+  });
+
+  it("forces et faiblesses : contre des organismes, plus de balles et moins de canons ; contre des chars, l'inverse", () => {
+    const facing = (key: string) => {
+      const ai = bot([], 100);
+      const kind = data.units.findIndex((u) => u.key === key);
+      const foes = Array.from({ length: 6 }, (_, i) => ({ id: 9000 + i, kind, owner: 1, x: 0, y: 0, hp: data.units[kind].hp, lvl: 0, order: 0, nOrders: 0, carried: false, cargo: 0 }));
+      ai.view = { ...ai.view, units: [...ai.view.units.filter((u) => u.owner !== 1), ...foes] };
+      return armyWeights(ai);
+    };
+    const vsSouche = facing("crusher");
+    const vsTanks = facing("heavy_tank");
+    expect(vsSouche.minigun_robot).toBeGreaterThan(vsTanks.minigun_robot * 1.3);
+    expect(vsTanks.light_tank).toBeGreaterThan(vsSouche.light_tank);
+    expect(enemyMix(bot([], 100))).not.toBeNull();
   });
 
   it("chaque recherche de défense des listes a ses prérequis plus tôt dans la liste ou acquis au départ", () => {
