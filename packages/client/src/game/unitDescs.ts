@@ -55,7 +55,7 @@ export const UNIT_DESCS: Record<string, string> = {
   beast_l: "Énorme mordeur cuirassé, qui broie murs et tourelles.",
   roll_droid: "Roule très vite sans tirer ; à l'arrêt, se déplie en tourelle à bouclier.",
   replicator: "Dévore les bâtiments et s'y multiplie. Seuls armes à feu, obus, canon de rail et disrupteur le blessent.",
-  disruptor: "Arme contre les réplicateurs et leurs ruches. Un cinquième des dégâts contre le reste.",
+  disruptor: "Arme contre les réplicateurs et leurs ruches. Un vingtième des dégâts contre les autres unités, un cinquième contre les bâtiments.",
   heavy_tank: "Char très blindé à canon lourd, contre le sol et la mer. Lent.",
   flak: "Flak lourde à éclats, contre les avions seulement. Grande zone.",
   armored_loco: "Tête du train blindé, achetée à une gare : très résistante, mitrailleuse contre le sol. Détruite, le train est perdu.",

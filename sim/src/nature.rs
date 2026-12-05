@@ -528,18 +528,24 @@ pub fn kinetic(weapon: u8) -> bool {
     (weapon as usize) < WEAPONS.len() && matches!(WEAPONS[weapon as usize].proj, Proj::Bullet | Proj::Shell | Proj::Rail)
 }
 
+/// Part des dégâts du disrupteur contre une unité qui n'est pas un réplicateur (troupes, véhicules), et contre un
+/// bâtiment qui n'est pas une ruche, en divisions entières.
+pub const DISRUPTOR_VS_UNITS: i32 = 20;
+pub const DISRUPTOR_VS_BUILDINGS: i32 = 5;
+
 /// Dégâts reçus par un réplicateur (ou sa ruche) ou infligés par un disrupteur : seuls les armes à feu,
 /// les obus (et le canon de rail) et le disrupteur blessent les réplicateurs ; les armes à énergie,
-/// missiles, bombes et lances-flammes ne leur font rien. Le disrupteur ne fait qu'un cinquième de ses
-/// dégâts au reste.
-pub fn replicator_damage(w: &World, replicator: bool, dmg: i32) -> i32 {
+/// missiles, bombes et lances-flammes ne leur font rien. Le disrupteur ne fait qu'un vingtième de ses
+/// dégâts aux autres unités et un cinquième aux autres bâtiments. Il est reconnu à son arme (le tir
+/// garde sa règle si le disrupteur meurt avant l'impact) ou à son tireur.
+pub fn replicator_damage(w: &World, replicator: bool, building: bool, dmg: i32) -> i32 {
     if dmg <= 0 {
         return dmg;
     }
-    let disruptor = w.unit(w.shooter).is_some_and(|s| w.units.kind[s] == U_DISRUPTOR);
+    let disruptor = w.hit_weapon == W_DISRUPTOR || w.unit(w.shooter).is_some_and(|s| w.units.kind[s] == U_DISRUPTOR);
     match (replicator, disruptor) {
         (true, false) if !kinetic(w.hit_weapon) => 0,
-        (false, true) => (dmg / 5).max(1),
+        (false, true) => (dmg / if building { DISRUPTOR_VS_BUILDINGS } else { DISRUPTOR_VS_UNITS }).max(1),
         _ => dmg,
     }
 }
