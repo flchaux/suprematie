@@ -824,6 +824,7 @@ fn players_start_from_their_chosen_place() {
     let mut w = World::new(&chosen);
     assert_eq!(w.map.starts, vec![base.map.starts[2], base.map.starts[0], base.map.starts[1]]);
     assert_eq!(w.map.height, base.map.height, "même carte");
+    assert!(w.biomes.cell == base.biomes.cell, "mêmes biomes que l'aperçu du salon (carte sans emplacements)");
     w.place_start_buildings();
     let c = w.unit(w.players[0].commander).expect("commandant");
     let (sx, sy) = base.map.starts[2];
