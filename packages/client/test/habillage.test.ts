@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { Sim } from "@supreme/shared/sim.ts";
 import { BIOMES, BIOME_COUNT, biomeMap, topPair } from "../src/render/biomes.ts";
 import { parseMapInfo, type MapData } from "../src/render/terrain.ts";
-import { BIOME_HABILLAGE, DRIFT_TILE, HAB_MIX_FOOT, HAB_MIX_TOP, HAB_MIX_VEIL, HAB_STRIDE, HAB_TABLE, HAB_UNIT, HAB_UNIT_TOP, habillageAt, habillageMix, habillageTexels, habillageVec, driftTexels, type Habillage } from "../src/render/habillage.ts";
+import { BIOME_HABILLAGE, DRIFT_TILE, DRIFT_UNIT, HAB_MIX_FOOT, HAB_MIX_TOP, HAB_MIX_VEIL, HAB_STRIDE, HAB_TABLE, HAB_UNIT, HAB_UNIT_TOP, habillageAt, habillageMix, habillageTexels, habillageVec, driftTexels, type Habillage } from "../src/render/habillage.ts";
 
 const wasm = readFileSync(new URL("../public/sim.wasm", import.meta.url));
 async function genMap(seed: number, size = 512): Promise<MapData> {
@@ -95,8 +95,8 @@ describe("habillage des modèles selon le biome", () => {
     const v = driftTexels(n);
     expect(v.length).toBe(n * n);
     expect(driftTexels(n)).toEqual(v);
-    // seuils du shader (habillageNode.ts) : mix(1,15 ; 0,3 ; force), sur une face plate
-    const part = (k: number) => v.filter((x) => x / 255 > 1.15 + (0.3 - 1.15) * k).length / v.length;
+    // seuils du shader (habillageNode.ts) : mix(1,15 ; 0,2 ; force), sur une face plate de densité moyenne
+    const part = (k: number) => v.filter((x) => x / 255 > 1.15 + (0.2 - 1.15) * k).length / v.length;
     expect(part(0)).toBe(0);
     expect(part(of("toundra").driftK)).toBeGreaterThan(0.2);
     expect(part(of("toundra").driftK)).toBeLessThan(0.5);
@@ -112,6 +112,20 @@ describe("habillage des modèles selon le biome", () => {
       mid += Math.abs(v[y * n + n / 2] - v[y * n + n / 2 - 1]);
     }
     expect(edge).toBeLessThan(mid * 3 + 255 * 4);
+    // densité lente (même texture, floue, vue de loin) : des zones nues et des zones chargées, pas un semis égal
+    const dens: number[] = [];
+    for (let by = 0; by < 8; by++) {
+      for (let bx = 0; bx < 8; bx++) {
+        let sum = 0;
+        for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) sum += v[(by * 16 + y) * n + bx * 16 + x] / 255;
+        dens.push(Math.min(1, (sum / 256) * 3));
+      }
+    }
+    expect(dens.filter((d) => d < 0.2).length).toBeGreaterThan(8);
+    expect(dens.filter((d) => d > 0.8).length).toBeGreaterThan(8);
+    // unités : moins d'amas qu'un bâtiment (petites, elles se couvriraient d'un motif)
+    expect(DRIFT_UNIT).toBeGreaterThan(0.3);
+    expect(DRIFT_UNIT).toBeLessThan(1);
     // un motif de quelques cases : des tas de l'ordre de la demi-case sur un toit
     expect(DRIFT_TILE >= 1.5 && DRIFT_TILE <= 4).toBe(true);
   });

@@ -6,7 +6,7 @@
 // projetée d'en haut, posée pleine sur les faces du haut. Aucun attribut de sommet de plus.
 import * as THREE from "three/webgpu";
 import { texture, textureLoad, uniform, uniformArray, vec2, vec4, ivec2, float, positionWorld, positionGeometry, normalGeometry, normalWorld, varying, mx_noise_float, smoothstep, clamp, mix, dot, floor } from "three/tsl";
-import { DRIFT_TILE, HAB_MIX_FOOT, HAB_MIX_TOP, HAB_MIX_VEIL, HAB_STRIDE, HAB_TABLE, HAB_UNIT_TOP, SUN_DIR, driftTexels } from "./habillage.ts";
+import { DRIFT_TILE, DRIFT_UNIT, HAB_MIX_FOOT, HAB_MIX_TOP, HAB_MIX_VEIL, HAB_STRIDE, HAB_TABLE, HAB_UNIT_TOP, SUN_DIR, driftTexels } from "./habillage.ts";
 import { BIOME_CELLS } from "./biomes.ts";
 
 /** Nœud calculé quelconque : les types de TSL ne suivent pas les nœuds lus dans un tableau. */
@@ -116,16 +116,25 @@ export function applyHabillage(o: HabOpts, base: Nd, noise: Nd, keep: Nd, aoF: N
   col = mix(col, vTop.xyz.mul(aoF).mul(grain), topCov.mul(HAB_MIX_TOP));
   col = mix(col, vFoot.xyz.mul(aoF).mul(grain), footCov.mul(HAB_MIX_FOOT));
   // amas tombés d'en haut (neige, sable) : texture des amas projetée à la verticale (repère du monde pour un
-  // bâtiment ; repère du modèle pour une unité, qui les emporte en roulant), seulement sur les faces assez
-  // plates ; couleur posée pleine (pas un tiers), bord des tas un peu assombri (épaisseur). Épargnés : pièces
-  // lumineuses et minerai ; la couleur du joueur et les matières vivantes en prennent autant que le reste.
+  // bâtiment ; repère du modèle pour une unité, qui les emporte en roulant), seulement sur les faces plates.
+  // Pour une neige tombée et non un motif de camouflage :
+  // - densité lente : la même texture regardée de très loin et floue (mipmap), des zones chargées et d'autres
+  //   presque nues au lieu de tas semés partout pareil ;
+  // - bord progressif : le cœur du tas posé plein, puis il s'éclaircit sur une large bande ;
+  // - poudre : un voile léger autour des tas, d'où ils semblent sortir ;
+  // - pas de contour sombre (il dessinait les formes découpées d'un treillis).
+  // Épargnés : pièces lumineuses et minerai ; la couleur du joueur et les matières vivantes en prennent autant.
   const dUv: Nd = (unit ? vec2(positionGeometry.x, positionGeometry.z).mul(o.scale) : vec2(positionWorld.x, positionWorld.z)).div(DRIFT_TILE);
   const fld: Nd = texture(driftNode, dUv).r;
-  const flat: Nd = smoothstep(0.55, 0.9, up);
-  const th: Nd = mix(float(1.15), float(0.3), vDrift.w.mul(flat));
-  const clump: Nd = smoothstep(th, th.add(0.1), fld.add(n.sub(0.5).mul(0.12))).mul(float(1).sub(smoothstep(0.8, 1, keep)));
-  const edge: Nd = clump.mul(float(1).sub(clump)).mul(4);
-  col = mix(col, vDrift.xyz.mul(aoF).mul(fld.sub(0.5).mul(0.12).add(0.97)), clump.mul(0.95)).mul(float(1).sub(edge.mul(0.12)));
+  const dens: Nd = clamp(texture(driftNode, dUv.mul(0.23).add(vec2(0.37, 0.61))).level(float(4)).r.mul(3), 0, 1);
+  const flat: Nd = smoothstep(0.7, 0.97, up);
+  const k: Nd = vDrift.w.mul(flat).mul(mix(float(0.5), float(1.45), dens)).mul(unit ? DRIFT_UNIT : 1);
+  const th: Nd = mix(float(1.15), float(0.2), clamp(k, 0, 1));
+  const v: Nd = fld.add(n.sub(0.5).mul(0.1));
+  const core: Nd = smoothstep(th, th.add(0.24), v);
+  const dust: Nd = smoothstep(th.sub(0.32), th.add(0.04), v).mul(0.35).mul(smoothstep(0, 0.15, k));
+  const clump: Nd = core.mul(0.95).add(float(1).sub(core).mul(dust)).mul(float(1).sub(smoothstep(0.8, 1, keep)));
+  col = mix(col, vDrift.xyz.mul(aoF).mul(core.mul(0.06).add(0.94)), clump);
   // part couverte (dépôt mat, sans métal) : aussi légère que la couleur, les amas entiers
-  return { color: col, cover: clamp(topCov.mul(HAB_MIX_TOP).add(footCov.mul(HAB_MIX_FOOT)).add(clump.mul(0.95)), 0, 1) };
+  return { color: col, cover: clamp(topCov.mul(HAB_MIX_TOP).add(footCov.mul(HAB_MIX_FOOT)).add(clump), 0, 1) };
 }

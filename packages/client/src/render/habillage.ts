@@ -149,6 +149,9 @@ export function habillageAt(bm: BiomeMap, texels: Uint8Array, x: number, z: numb
 /** Taille d'un motif de la texture des amas, en cases (répété sur le monde, projeté d'en haut). */
 export const DRIFT_TILE = 2.5;
 
+/** Force des amas sur une unité terrestre, par rapport à un bâtiment : petite, elle se couvrirait d'un motif. */
+export const DRIFT_UNIT = 0.85;
+
 /**
  * Texture des amas (neige, sable), `size` × `size` texels, un octet par texel, raccordable sur ses bords :
  * presque partout 0, des tas aux bords irréguliers montent jusqu'à 255. Le shader en fait des taches nettes
