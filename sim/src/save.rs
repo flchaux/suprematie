@@ -47,7 +47,9 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 /// - 23 : puits d'hydrocarbure qui faiblissent : unités tirées de chaque gisement (`World::wells`, à la fin) ; un
 ///   extracteur garde l'indice de son gisement dans `Building::link`. Une sauvegarde plus ancienne a des puits pleins
 ///   et ses extracteurs retrouvent leur gisement à la lecture (`puits::link_extractors`).
-pub const VERSION: u32 = 23;
+/// - 24 : demandes de ravitaillement des constructeurs à soute (`UnitCold::requests`, ordre `O_REQUEST`) ; vides
+///   dans une sauvegarde plus ancienne.
+pub const VERSION: u32 = 24;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])

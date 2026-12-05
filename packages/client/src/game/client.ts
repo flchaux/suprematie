@@ -36,6 +36,7 @@ import * as Buildings from "./clientBuildings.ts";
 import * as Minimap from "./clientMinimap.ts";
 import * as Plans from "./clientPlans.ts";
 import type { Plan } from "./planMove.ts";
+import type { QuickId, QuickLast, QuickThing } from "./quickSelect.ts";
 
 export class GameClient {
   // ---------- état ----------
@@ -83,6 +84,11 @@ export class GameClient {
   /** Marque-pages de caméra (F2..F4 ; Maj pour enregistrer). */
   bookmarks: ({ x: number; z: number; distance: number } | null)[] = [null, null, null];
   lastIdleEngineer = 0;
+  /** dernière sélection faite par la barre de sélection rapide (deuxième clic : centrer, usine suivante) */
+  quickLast: QuickLast | null = null;
+  /** nos usines (requête `quickFactories`, l'image n'ayant que les bâtiments de l'écran) et date de la dernière demande */
+  quickFactories: QuickThing[] = [];
+  quickFactoriesAt = 0;
   /** Outils « Copier » / « Coller » des plans. */
   plans = new PlanTool(this);
   /** Journal des événements de la partie (ui/Journal.svelte). */
@@ -263,6 +269,7 @@ export class GameClient {
   buildingAtTile(tx: number, tz: number): { ref: number; kind: number; owner: number; x: number; y: number; build: number; hp: number } | null { return Selection.buildingAtTile(this, tx, tz); }
   teamOf(p: number): number { return Selection.teamOf(this, p); }
   selectIdleEngineer(back = false): void { Selection.selectIdleEngineer(this, back); }
+  quickSelect(id: QuickId): Promise<void> { return Selection.quickSelect(this, id); }
   cancelPlan(): void { Plans.cancelPlans(this); }
   depositUser(): { kind: number; owner: number } | null { return Selection.depositUser(this); }
   selectIds(ids: number[]): void { Selection.selectIds(this, ids); }
@@ -289,6 +296,7 @@ export class GameClient {
   tameMode(): void { Orders.tameMode(this); }
   denLimit(): { have: number; max: number } { return Orders.denLimit(this); }
   deliverSelected(item: number, queue = false): void { Orders.deliverSelected(this, item, queue); }
+  requestSelected(item: number, n: number): void { Orders.requestSelected(this, item, n); }
   stopSelected(): void { Orders.stopSelected(this); }
   deploySelected(): void { Orders.deploySelected(this); }
   metamorphSelected(): void { Orders.metamorphSelected(this); }

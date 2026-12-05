@@ -530,8 +530,11 @@ pub struct UnitCold {
     /// chenillard replié avec le camp d'une Arche (voir camp.rs) : [Arche, décalage x, décalage y (sous-unités, centre du
     /// module moins l'Arche), sens + 1 | gisement << 8] ; [3] = 0 : hors camp
     pub camp: [i32; 4],
+    /// constructeur à soute (commandant, ingénieurs) : demandes de ravitaillement du joueur, (objet, quantité) par
+    /// objet croissant ; ses drones et les relais tiennent la soute à ces quantités (voir ravitaillement.rs)
+    pub requests: Vec<(u8, u16)>,
 }
-crate::ser_struct!(UnitCold { orders, turret, cooldown, wtarget, stun, shield, shield_down, goal, stuck, best_dist, carried_by, cargo, deployed, timer, parent, children, work, flags, salvo_left, ready_tick, noprog, xp, lvl, last_hit, reveal; since 2: warp; since 3: pack, pack_recipe, pack_fuel; since 4: hold, supply_at; since 5: calm; since 8: mods, mod_job, mod_left; since 11: want; since 12: aboard; since 19: camp });
+crate::ser_struct!(UnitCold { orders, turret, cooldown, wtarget, stun, shield, shield_down, goal, stuck, best_dist, carried_by, cargo, deployed, timer, parent, children, work, flags, salvo_left, ready_tick, noprog, xp, lvl, last_hit, reveal; since 2: warp; since 3: pack, pack_recipe, pack_fuel; since 4: hold, supply_at; since 5: calm; since 8: mods, mod_job, mod_left; since 11: want; since 12: aboard; since 19: camp; since 24: requests });
 
 /// Niveau de vétérance maximal ; chaque niveau : +10 % de points de vie, +5 % de dégâts.
 pub const MAX_LVL: u8 = 5;
@@ -1370,6 +1373,10 @@ impl World {
                 // soute d'un constructeur
                 if !u.cold[s].hold.is_empty() {
                     h.add(crate::drones::fold(&u.cold[s].hold) | (u.cold[s].supply_at as u64) << 40);
+                }
+                // demandes de ravitaillement
+                for &(it, n) in &u.cold[s].requests {
+                    h.add(it as u64 | (n as u64) << 8 | 1 << 40);
                 }
                 // améliorations des Transhumants
                 if u.cold[s].mods != 0 || u.cold[s].mod_job != 0 {

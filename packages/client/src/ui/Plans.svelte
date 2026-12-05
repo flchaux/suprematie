@@ -136,7 +136,7 @@
 </div>
 
 <style>
-  .plans { position: absolute; top: 104px; right: 10px; width: 330px; max-height: calc(100vh - 380px); display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; z-index: 15; }
+  .plans { position: absolute; top: calc(var(--topright-h, 48px) + 56px); right: 10px; width: 330px; max-height: calc(100vh - 332px - var(--topright-h, 48px)); display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; z-index: 15; }
   .head { display: flex; align-items: center; gap: 10px; color: var(--accent); }
   .head h3 { margin: 0; font-size: 15px; color: var(--text); }
   .grow { flex: 1; }

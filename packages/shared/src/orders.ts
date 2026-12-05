@@ -76,6 +76,8 @@ export const O = {
   ARK_CAMP: 78,
   /** déplacer des constructions prévues (fantômes) : [dx, dy (cases), n, puis type, x, y, direction (octet de pose) par plan] */
   MOVE_PLANS: 79,
+  /** commandant, ingénieurs : demande de ravitaillement, quantité d'un objet à garder dans la soute (0 : retirer) : [objet, quantité, n, unités…] */
+  REQUEST: 80,
   KIT_SET: 67,
   KIT_ACTIVE: 68,
   KIT_APPLY: 69,
@@ -231,6 +233,10 @@ export function pickup(ids: number[], ref: number, queue = false): Cmd {
 /** commandant, ingénieurs : porter l'objet `item` de leur soute (0 : tout) au dépôt le plus proche qui a de la place */
 export function deliver(ids: number[], item: number, queue = false): Cmd {
   return [O.DELIVER, queue ? 1 : 0, item | 0, ids.length, ...ids.map((x) => x | 0)];
+}
+/** commandant, ingénieurs : garder `n` objets `item` dans leur soute (0 : retirer la demande) ; leurs drones et les relais les apportent */
+export function request(ids: number[], item: number, n: number): Cmd {
+  return [O.REQUEST, item | 0, Math.max(0, n | 0), ids.length, ...ids.map((x) => x | 0)];
 }
 /** Souche : la Reine apprivoise le nid de mordeurs sauvage `nest` (référence de bâtiment). */
 export function tame(ids: number[], nest: number, queue = false): Cmd {

@@ -2,6 +2,7 @@
 import type { GameData, LobbyState, ModInfo, StatSample, ZoneEconomy } from "@supreme/shared";
 import { DEFAULT_GFX, type GfxSettings } from "../render/gfx.ts";
 import type { UnitTab } from "./shopTabs.ts";
+import type { QuickId } from "./quickSelect.ts";
 
 export interface SelUnitGroup {
   kind: number; count: number; ids: number[]; /** vétérance la plus haute du groupe */ lvl?: number;
@@ -66,6 +67,8 @@ export const ui = $state({
   powerProd: 0,
   powerUse: 0,
   unitCount: 0,
+  /** barre de sélection rapide (game/quickSelect.ts) : par bouton, total et inactifs ; null : spectateur */
+  quick: null as null | Record<QuickId, { n: number; idle: number }>,
   research: 0,
   /** recherches en file (dans l'ordre) */
   researchQueue: [] as number[],
@@ -101,7 +104,7 @@ export const ui = $state({
   /** constructions prévues sélectionnées (Maj + clic, cadre) ; `selPlan` est la première. Maj + glisser les déplace */
   selPlans: [] as { kind: number; x: number; y: number; dir: number }[],
   /** points de vie de l'unité sélectionnée (sélection d'une seule unité étrangère) */
-  unitInfo: null as null | { hp: number; maxHp: number; lvl: number; cloaked?: boolean; radarStealth?: boolean; harvest?: HarvestInfo | null; pickup?: PickupInfo | null; deliver?: DeliverInfo | null; /** chenillard : 1 déploiement, 2 repli ; ticks restants */ pack?: number; packLeft?: number; /** Reine de la Souche : sur son terreau, enracinée */ soil?: boolean; deployed?: boolean; /** apprivoisement d'un nid (‰ ; -1 : aucun) */ tame?: number; /** œuf de la Souche : espèce portée, ticks avant l'éclosion, durée de l'incubation */ egg?: { kind: number; left: number; total: number; /** [objet, puisé, prix] */ paid?: [number, number, number][]; wait?: boolean } | null; shield?: number; /** Transhumants : améliorations */ mods?: ModInfo | null; /** chenillard : rang dans le convoi de l'Arche (1 : le premier), -1 en route pour s'y atteler, 0 : non attelé */ tow?: number; owner?: number; /** Souche, métamorphose (gratuite) : chrysalide (from, to, ticks restants, durée, endormie) ou organisme qui a une forme supérieure (to, vétérance exigée, durée, why : -1 possible ici, 1 hors du terreau, 2 recherche manquante, 3 pas assez vétéran) */ morph?: { from?: number; to: number; left: number; total: number; sleep?: boolean; level?: number; why?: number } | null; /** Souche : entretien en eau d'un organisme (centièmes par minute), secondes de manque de son joueur, dessèchement, délai de grâce (s), plancher (%) */ thirst?: { need: number; dry: number; drying: boolean; grace: number; floor: number } | null },
+  unitInfo: null as null | { hp: number; maxHp: number; lvl: number; cloaked?: boolean; radarStealth?: boolean; harvest?: HarvestInfo | null; pickup?: PickupInfo | null; deliver?: DeliverInfo | null; /** chenillard : 1 déploiement, 2 repli ; ticks restants */ pack?: number; packLeft?: number; /** Reine de la Souche : sur son terreau, enracinée */ soil?: boolean; deployed?: boolean; /** apprivoisement d'un nid (‰ ; -1 : aucun) */ tame?: number; /** œuf de la Souche : espèce portée, ticks avant l'éclosion, durée de l'incubation */ egg?: { kind: number; left: number; total: number; /** [objet, puisé, prix] */ paid?: [number, number, number][]; wait?: boolean } | null; shield?: number; /** Transhumants : améliorations */ mods?: ModInfo | null; /** chenillard : rang dans le convoi de l'Arche (1 : le premier), -1 en route pour s'y atteler, 0 : non attelé */ tow?: number; owner?: number; /** Souche, métamorphose (gratuite) : chrysalide (from, to, ticks restants, durée, endormie) ou organisme qui a une forme supérieure (to, vétérance exigée, durée, why : -1 possible ici, 1 hors du terreau, 2 recherche manquante, 3 pas assez vétéran) */ morph?: { from?: number; to: number; left: number; total: number; sleep?: boolean; level?: number; why?: number } | null; /** Souche : entretien en eau d'un organisme (centièmes par minute), secondes de manque de son joueur, dessèchement, délai de grâce (s), plancher (%) */ thirst?: { need: number; dry: number; drying: boolean; grace: number; floor: number } | null; /** constructeur à soute : demandes de ravitaillement [objet, quantité, …] (null : il ne peut pas en recevoir) */ requests?: number[] | null },
   buildingInfo: null as null | Record<string, unknown>,
   /** Transhumants : améliorations du premier des porteurs sélectionnés (plusieurs unités ou modules du même type) */
   /** plusieurs unités d'un seul type : somme de leurs points de vie maximaux (0 : pas encore connue ; refreshGroupHp) */
