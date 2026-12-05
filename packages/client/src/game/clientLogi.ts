@@ -11,7 +11,8 @@ const LOGI_CLASSES: number[] = [BClass.Relay, BClass.Depot, BClass.Warehouse, BC
 /** Bâtiment dont on montre le réseau : sa référence, 0 pendant la pose d'un bâtiment logistique, null : rien. */
 export function logiTarget(gc: GameClient): number | null {
   const data = gc.data;
-  if (!data || ui.me < 0 || ui.spectator) return null;
+  // (spectateur : ui.me < 0 ; une démo jouée comme le joueur 0 garde ui.spectator)
+  if (!data || ui.me < 0) return null;
   if (ui.mode === "build" && ui.buildKind >= 0) {
     const def = data.buildings[ui.buildKind];
     return def && LOGI_CLASSES.includes(def.cls) ? 0 : null;
