@@ -42,7 +42,9 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   acquises du joueur, à la fin de sa structure, précédés de leur nombre.
 /// - 21 : Transhumants : le minerai métallique (objet 32, recherche Fonte mixte) ; les tableaux d'objets ont une case
 ///   de plus (`data::items_in`), les stocks des sauvegardes plus anciennes sont élargis à la lecture (`widen_items`).
-pub const VERSION: u32 = 21;
+/// - 22 : bras tournés : la prise reste derrière, la dépose suit la rotation (format inchangé) ; un bras tourné
+///   d'une sauvegarde plus ancienne est réorienté pour garder ses deux cases (`keep_arm_ends`).
+pub const VERSION: u32 = 22;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])
@@ -209,7 +211,22 @@ fn read_world(r: &mut R) -> Option<(World, Vec<[i32; crate::data::NUM_ITEMS]>)> 
     if r.version < 21 {
         widen_items(&mut w, crate::data::items_in(r.version));
     }
+    if r.version < 22 {
+        keep_arm_ends(&mut w);
+    }
     Some((w, team_stock))
+}
+
+/// Sauvegarde d'avant la version 22 : un bras tourné d'un quart ou de trois quarts de tour déposait devant lui et
+/// prenait sur le côté (prise `dir + turn`, dépose `dir`) ; il prend désormais derrière lui et dépose sur le côté
+/// (prise `dir + 2`, dépose `dir + 2 - turn`, voir `buildings::arm_ends`). Sa direction est tournée de `turn + 2`
+/// quarts de tour : il garde sa case de prise et sa case de dépose.
+fn keep_arm_ends(w: &mut World) {
+    for b in w.buildings.iter_mut() {
+        if b.alive && b.def().class == crate::data::BClass::Inserter && matches!(b.turn, 1 | 3) {
+            b.dir = (b.dir + b.turn + 2) & 3;
+        }
+    }
 }
 
 /// Sauvegarde d'avant l'eau ou d'avant le minerai métallique : les stocks par objet tenus en listes (dépôts, usines,

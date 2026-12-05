@@ -430,8 +430,8 @@ pub fn logistics_demo() -> World {
             break;
         }
     }
-    // bras en quart de tour : tourné vers le sud, il prend sur ce tapis (à sa droite) et dépose devant lui
-    let arm = put(&mut w, 0, B_INSERTER, x0 + 50, y0 + 44, 1);
+    // bras en quart de tour : tourné vers l'est, il prend sur ce tapis (derrière lui) et dépose à sa droite
+    let arm = put(&mut w, 0, B_INSERTER, x0 + 50, y0 + 44, 0);
     if arm != usize::MAX {
         w.buildings[arm].turn = 1;
     }

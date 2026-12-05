@@ -3,7 +3,7 @@
 // nouvel état de la partie, pas à chaque image.
 import * as THREE from "three/webgpu";
 import type { Frame } from "@supreme/shared";
-import { BUILDING_WORDS, BClass, PACK1, RECEIVER_CLASSES, upgradeOf } from "@supreme/shared";
+import { BUILDING_WORDS, BClass, PACK1, RECEIVER_CLASSES, armDropDir, upgradeOf } from "@supreme/shared";
 import { hatchFace, HATCH_Y } from "../../models/generator.ts";
 import { groundHeight, HSCALE } from "../terrain.ts";
 import type { Entities } from "../entities.ts";
@@ -178,10 +178,10 @@ export function updateHatches(e: Entities, f: Frame, strategic: boolean, myTeam:
           // virage alimenté par cette face
           else if (curves.get(oz * W + ox) === (side + 2) % 4) state = 2;
         } else if (code !== undefined) {
-          // bras : dépose devant lui, prise selon sa rotation
-          const d = code & 3;
+          // bras : prend derrière lui, dépose selon sa rotation (arm_ends dans la simulation)
+          const d = armDropDir(code & 3, code >> 4);
           const r = (code >> 2) & 3;
-          const p = (d + (code >> 4)) & 3;
+          const p = ((code & 3) + 2) & 3;
           if (inside(ox + r * DX[d], oz + r * DZ[d])) state = 1;
           else if (inside(ox + r * DX[p], oz + r * DZ[p])) state = 2;
         }
@@ -200,8 +200,8 @@ export function updateHatches(e: Entities, f: Frame, strategic: boolean, myTeam:
           const lz = oz + DZ[side];
           const lc = links.get(lz * W + lx);
           if (lc !== undefined && ((lc >> 2) & 3) === 2) {
-            const d = lc & 3;
-            const p = (d + (lc >> 4)) & 3;
+            const d = armDropDir(lc & 3, lc >> 4);
+            const p = ((lc & 3) + 2) & 3;
             if (inside(lx + 2 * DX[d], lz + 2 * DZ[d])) state = 1;
             else if (inside(lx + 2 * DX[p], lz + 2 * DZ[p])) state = 2;
           }

@@ -1400,46 +1400,76 @@ fn carrier_launches_interceptors_and_repairs_aircraft() {
     assert!(w.units.hp[w.unit(iid).unwrap()] > 100, "réparé");
 }
 
-/// Rotation du bras : il dépose devant lui et prend derrière (½ tour), à sa droite (¼) ou à sa gauche (¾).
+/// Rotation du bras : il prend toujours derrière lui ; il dépose devant (½ tour), à sa droite (¼) ou à sa
+/// gauche (¾). Même règle pour le bras long, à 2 cases.
 #[test]
-fn arm_turn_picks_from_the_chosen_side() {
+fn arm_turn_drops_on_the_chosen_side() {
     use crate::orders::O_SET_TURN;
+    for kind in [B_INSERTER, B_LONG_INSERTER] {
+        let r = bdef(kind).reach.max(1) as i32;
+        let mut w = world(&[0]);
+        flatten(&mut w, 85, 85, 125, 125);
+        put(&mut w, 0, B_GENERATOR, 94, 94, 0);
+        // bras tourné vers l'est en (100, 100) ; derrière lui, un tapis qui part vers l'ouest (il ne touche
+        // rien) ; un dépôt 2 x 2 sur sa case de dépose devant, à sa droite (sud) et à sa gauche (nord)
+        let arm = put(&mut w, 0, kind, 100, 100, 0);
+        let src = put(&mut w, 0, B_BELT1, 100 - r, 100, 2);
+        let front = put(&mut w, 0, B_DEPOT, 100 + r, 100, 0);
+        let right = put(&mut w, 0, B_DEPOT, 99, 100 + r, 0);
+        let left = put(&mut w, 0, B_DEPOT, 100, 99 - r, 0);
+        for d in [front, right, left] {
+            // aucun tapis ne doit repartir des dépôts : on restreint leurs sorties (actives par défaut)
+            w.buildings[d].filters = vec![IRON_ORE];
+        }
+        let id = w.building_ref(arm) as i32;
+        let got = |w: &World| [front, right, left].map(|d| crate::drones::has(&w.buildings[d].stash, GEAR));
+        let mut want = [0u16; 3];
+        // ½ tour (par défaut), puis ¼ et ¾ : la prise ne bouge pas, la dépose suit la rotation
+        for (turn, side, at) in [(2, 0, (100 + r, 100)), (1, 1, (100, 100 + r)), (3, 2, (100, 100 - r))] {
+            w.step(&[4, O_SET_TURN, 0, id, turn]);
+            assert_eq!(crate::buildings::arm_ends(&w.buildings[arm]), ((100 - r, 100), at), "{} : prise et dépose, rotation {turn}", bdef(kind).key);
+            crate::belts::put_on_belt(&mut w, src, GEAR);
+            run(&mut w, 120);
+            want[side] += 1;
+            assert_eq!(got(&w), want, "{} : rotation {turn}, l'engrenage pris derrière va devant, à droite puis à gauche", bdef(kind).key);
+        }
+        // valeur invalide : ignorée
+        w.step(&[4, O_SET_TURN, 0, id, 7]);
+        assert_eq!(w.buildings[arm].turn, 3);
+    }
+}
+
+/// Sauvegarde d'avant la version 22 (le bras tourné déposait devant lui et prenait sur le côté) : relue, chaque
+/// bras tourné est réorienté et garde sa case de prise et sa case de dépose.
+#[test]
+fn a_save_of_format_21_keeps_its_turned_arms() {
     let mut w = world(&[0]);
     flatten(&mut w, 85, 85, 125, 125);
-    put(&mut w, 0, B_GENERATOR, 96, 96, 0);
-    // bras tourné vers l'est en (100, 100), dépôt devant lui ; un tapis à sa droite (sud) et un à sa
-    // gauche (nord), chacun chargé d'un objet différent, qui partent vers l'ouest (ils ne touchent rien)
-    let arm = put(&mut w, 0, B_INSERTER, 100, 100, 0);
-    let d = put(&mut w, 0, B_DEPOT, 101, 100, 0);
-    // le tapis de droite part de la face ouest du dépôt : on restreint ses sorties (actives par défaut)
-    w.buildings[d].filters = vec![IRON_ORE];
-    let right = put(&mut w, 0, B_BELT1, 100, 101, 2);
-    let left = put(&mut w, 0, B_BELT1, 100, 99, 2);
-    assert_eq!(crate::buildings::arm_ends(&w.buildings[arm]).0, (99, 100), "½ tour par défaut : derrière");
-    let r = w.building_ref(arm) as i32;
-    let stock = |w: &World, it: u8| w.stock(0, it);
-    let (g0, c0) = (stock(&w, GEAR), stock(&w, CIRCUIT));
-    let mut feed = |w: &mut World| {
-        crate::belts::put_on_belt(w, right, GEAR);
-        crate::belts::put_on_belt(w, left, CIRCUIT);
-    };
-    feed(&mut w);
-    run(&mut w, 60);
-    assert_eq!((stock(&w, GEAR), stock(&w, CIRCUIT)), (g0, c0), "rien derrière : il ne prend rien");
-    // quart de tour : il prend à sa droite
-    w.step(&[4, O_SET_TURN, 0, r, 1]);
-    assert_eq!(crate::buildings::arm_ends(&w.buildings[arm]).0, (100, 101));
-    run(&mut w, 60);
-    assert_eq!((stock(&w, GEAR), stock(&w, CIRCUIT)), (g0 + 1, c0), "¼ tour : l'engrenage de droite");
-    // trois quarts de tour : il prend à sa gauche
-    w.step(&[4, O_SET_TURN, 0, r, 3]);
-    feed(&mut w);
-    run(&mut w, 60);
-    // les deux circuits posés à gauche (le premier y attendait encore)
-    assert_eq!((stock(&w, GEAR), stock(&w, CIRCUIT)), (g0 + 1, c0 + 2), "¾ tour : les circuits de gauche");
-    // valeur invalide : ignorée
-    w.step(&[4, O_SET_TURN, 0, r, 7]);
-    assert_eq!(w.buildings[arm].turn, 3);
+    let mut arms = Vec::new();
+    for (i, kind) in [B_INSERTER, B_LONG_INSERTER].into_iter().enumerate() {
+        for turn in 1..=3u8 {
+            for dir in 0..4u8 {
+                let b = put(&mut w, 0, kind, 90 + 6 * (4 * i as i32 + dir as i32), 90 + 6 * turn as i32, dir);
+                w.buildings[b].turn = turn;
+                // anciennes cases : dépose devant (`dir`), prise à `dir + turn`
+                let r = bdef(kind).reach as i32;
+                let (bx, by) = (w.buildings[b].x, w.buildings[b].y);
+                let at = |d: u8| (bx + crate::belts::DIRS[(d & 3) as usize].0 * r, by + crate::belts::DIRS[(d & 3) as usize].1 * r);
+                arms.push((b, at(dir + turn), at(dir), dir, turn));
+            }
+        }
+    }
+    let old = crate::save::write(&w, 21, &[]);
+    let w2 = crate::save::restore(&old).expect("sauvegarde du format 21 lue");
+    for &(b, pick, drop, dir, turn) in &arms {
+        assert_eq!(crate::buildings::arm_ends(&w2.buildings[b]), (pick, drop), "bras {b} (direction {dir}, rotation {turn})");
+        assert_eq!(w2.buildings[b].turn, turn);
+    }
+    // une sauvegarde du format actuel ne change rien
+    let w3 = crate::save::restore(&crate::save::snapshot(&w)).expect("sauvegarde lue");
+    for &(b, ..) in &arms {
+        assert_eq!(w3.buildings[b].dir, w.buildings[b].dir);
+    }
 }
 
 /// Débit de la dernière minute : tranches de 10 s glissantes, remises à zéro après un silence.

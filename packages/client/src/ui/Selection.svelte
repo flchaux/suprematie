@@ -809,11 +809,11 @@
       {:else if bdef.cls === BClass.Inserter}
         <div class="row turn">
           <span class="kicker">Rotation</span>
-          {#each [[1, "¼ tour", "prend à sa droite"], [2, "½ tour", "prend derrière"], [3, "¾ tour", "prend à sa gauche"]] as [k, label, hint]}
-            <button class="icon-btn" class:on={(info.turn ?? 2) === k} disabled={!mine} title={`${label} : ${hint}, dépose devant`} onclick={() => client.setTurn(k as number)}>{label}</button>
+          {#each [[1, "¼ tour", "dépose à sa droite"], [2, "½ tour", "dépose devant"], [3, "¾ tour", "dépose à sa gauche"]] as [k, label, hint]}
+            <button class="icon-btn" class:on={(info.turn ?? 2) === k} disabled={!mine} title={`${label} : prend derrière, ${hint}`} onclick={() => client.setTurn(k as number)}>{label}</button>
           {/each}
         </div>
-        <span class="dim small">Le bras dépose toujours devant lui ; il {(info.turn ?? 2) === 1 ? "prend à sa droite" : (info.turn ?? 2) === 3 ? "prend à sa gauche" : "prend derrière lui"}.</span>
+        <span class="dim small">Le bras prend toujours derrière lui ; il {(info.turn ?? 2) === 1 ? "dépose à sa droite" : (info.turn ?? 2) === 3 ? "dépose à sa gauche" : "dépose devant lui"}.</span>
         <div class="share">
           <div class="row">
             <span class="kicker">Part de la sortie</span>

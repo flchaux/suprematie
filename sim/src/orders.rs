@@ -958,6 +958,8 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                 if w.buildings[b].def().class == crate::data::BClass::Inserter && (1..=3).contains(&k) {
                     w.buildings[b].turn = k as u8;
                     w.buildings[b].wake = 0;
+                    // sa case de dépose change (comme ROTATE) : ce qui attendait ce bras réévalue sa sortie
+                    crate::buildings::wake_watchers(w, b);
                 }
             }
         }
