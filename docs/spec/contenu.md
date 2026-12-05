@@ -38,7 +38,7 @@ Six paliers de recherche, chacun avec son lot. Une recherche d'un palier demande
 
 Les quantités, les coûts et les durées de recherche sont fixés pendant l'équilibrage.
 
-La recherche Production terrestre (`land_prod`, `T_LAND_PROD`) est acquise au départ (`races::start_stock`) : usine terrestre, drone ingénieur, robot de ligne, disrupteur, moto-glisseur et char léger se construisent sans laboratoire, pour que les Industriels aient une armée tôt. L'usine terrestre consomme 150 d'énergie (un générateur simple en fournit 400). Test : `industrials_start_with_land_production` (`sim/src/races_tests.rs`).
+La recherche Production terrestre (`land_prod`, `T_LAND_PROD`) est acquise au départ (`races::start_stock`) : usine terrestre, drone ingénieur, robot de ligne, moto-glisseur et char léger se construisent sans laboratoire, pour que les Industriels aient une armée tôt. L'usine terrestre consomme 150 d'énergie (un générateur simple en fournit 400). Test : `industrials_start_with_land_production` (`sim/src/races_tests.rs`).
 
 ## Unités
 
@@ -56,7 +56,7 @@ Comme dans Supreme Commander, un rôle a une version par palier : la variante d'
 | Artillerie | artillerie mobile (2) | lance-roquettes à saturation (3), lance-missiles mobile (3), tourelle mobile déployable (4) | artillerie lourde mobile (5) | |
 | Antiaérien | défense antiaérienne mobile (2) | **flak mobile** (4) | | |
 | Reconnaissance, discrétion | moto-glisseur (1), sonde de détection (2) | brouilleur mobile (4), commando furtif (4) | | |
-| Soutien | disrupteur (1) | générateur de bouclier mobile (4), canon à ions mobile (4), lanceur de drones guidés (4) | | forteresse marchante |
+| Soutien | | disrupteur (3), générateur de bouclier mobile (4), canon à ions mobile (4), lanceur de drones guidés (4) | | forteresse marchante |
 | Avion de reconnaissance | avion éclaireur (2) | avion de guerre électronique (4) | **avion espion** (5) | |
 | Chasseur | intercepteur (2) | chasseur de supériorité (4) | | |
 | Bombardier | planeur d'attaque (2) | bombardier (3), bombardier furtif (4) | bombardier stratégique (5) | vaisseau-mère |
@@ -93,7 +93,7 @@ Comme dans Supreme Commander, une usine d'unités des Industriels (terrestre, a�
 | Unité | Rôle | Palier | Inspiration |
 | --- | --- | --- | --- |
 | Robot de commandement | Unité de départ, unique. Construit, répare et combat avec un canon lourd, jamais en même temps : il ne tire pas pendant que son rayon travaille (voir « Travailler ou se battre » dans [races.md](races.md)). Sa destruction élimine le joueur. La recherche lui ajoute un bouclier personnel, un canon renforcé et la téléportation par faisceau. | Départ | Supreme Commander (ACU), Stargate (téléportation par faisceau) |
-| Drone ingénieur | Construit, répare et recycle les épaves. Trois modèles de plus en plus rapides. | 0, 3, 5 | Supreme Commander |
+| Drone ingénieur | Construit, répare et recycle les épaves ; récolte les gisements (ressource brute), collecte sur les tapis, ramasse la sortie des machines. Trois modèles de plus en plus rapides. | 0, 3, 5 | Supreme Commander |
 
 ### Terre
 
@@ -101,7 +101,7 @@ Comme dans Supreme Commander, une usine d'unités des Industriels (terrestre, a�
 | --- | --- | --- | --- |
 | Robot de ligne | Robot d'infanterie bon marché, produit en grand nombre, arme légère | 0 | Star Wars (robots de combat) |
 | Robot mitrailleur | Contre l'infanterie : mitrailleuse rotative (7 dégâts par coup, un coup toutes les 3 ticks, portée 18), arme antipersonnel | 2 | Supreme Commander (robots d'assaut à canons rotatifs) |
-| Disrupteur | Seule arme à énergie qui défait les réplicateurs et leurs ruches ; un cinquième de ses dégâts contre le reste | 0 | Stargate (arme anti-réplicateurs) |
+| Disrupteur | Seule arme à énergie qui défait les réplicateurs et leurs ruches ; contre le reste, un vingtième de ses dégâts aux unités et un cinquième aux bâtiments. Recherche Assaut, usine terrestre de niveau 2 | 3 | Stargate (arme anti-réplicateurs) |
 | Droïde roulant | Roule en boule (vitesse 72, sans tirer), se déplie à l'arrêt en 0,8 s en tourelle à deux blasters avec bouclier personnel (900 PV), se replie pour bouger | 3 | Star Wars (droïdeka) |
 | Moto-glisseur | Éclaireur très rapide et peu blindé | 0 | Star Wars (motos à répulseurs) |
 | Char léger | Char d'appui direct de base | 0 | Supreme Commander |

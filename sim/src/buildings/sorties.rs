@@ -14,11 +14,12 @@ pub fn arm_turn(bb: &Building) -> u8 {
     }
 }
 
-/// Case de prise et case de dépose d'un bras (à `reach` cases). Il dépose devant lui ; il prend derrière
-/// (demi-tour), à sa droite (quart de tour) ou à sa gauche (trois quarts de tour).
+/// Case de prise et case de dépose d'un bras (à `reach` cases). Il prend toujours derrière lui ; il dépose
+/// devant (demi-tour), à sa droite (quart de tour) ou à sa gauche (trois quarts de tour) : la rotation est
+/// celle de la pince, de la prise à la dépose. Double : `armDropDir` (packages/shared/src/data.ts).
 pub fn arm_ends(bb: &Building) -> ((i32, i32), (i32, i32)) {
-    let (dx, dy) = DIRS[(bb.dir & 3) as usize];
-    let (px, py) = DIRS[((bb.dir + arm_turn(bb)) & 3) as usize];
+    let (px, py) = DIRS[((bb.dir + 2) & 3) as usize];
+    let (dx, dy) = DIRS[((bb.dir + 6 - arm_turn(bb)) & 3) as usize];
     let r = bb.def().reach.max(1) as i32;
     ((bb.x + px * r, bb.y + py * r), (bb.x + dx * r, bb.y + dy * r))
 }

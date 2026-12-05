@@ -659,7 +659,8 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             });
             for id in units_list(&mut c) {
                 if let Some(s) = own_unit(w, p, id) {
-                    if ok && w.units.kind[s] == crate::data::U_COMMANDER {
+                    let k = w.units.kind[s];
+                    if ok && (k == crate::data::U_COMMANDER || crate::units::is_engineer(k)) {
                         give(w, s, q, Order::Collect { target });
                     }
                 }
@@ -889,10 +890,9 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
         O_HARVEST => {
             let q = c.next() & 1 != 0;
             let (x, y) = (c.next(), c.next());
-            let ok = crate::units::harvest_recipe(w, p, x, y).is_some();
             for id in units_list(&mut c) {
                 if let Some(s) = own_unit(w, p, id) {
-                    if ok && w.units.kind[s] == crate::data::U_COMMANDER {
+                    if crate::units::harvest_yield(w, p, w.units.kind[s], x, y).is_some() {
                         give(w, s, q, Order::Harvest { x, y });
                     }
                 }
@@ -958,6 +958,8 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                 if w.buildings[b].def().class == crate::data::BClass::Inserter && (1..=3).contains(&k) {
                     w.buildings[b].turn = k as u8;
                     w.buildings[b].wake = 0;
+                    // sa case de dépose change (comme ROTATE) : ce qui attendait ce bras réévalue sa sortie
+                    crate::buildings::wake_watchers(w, b);
                 }
             }
         }

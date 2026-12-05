@@ -888,18 +888,19 @@ fn deliver_info(w: &World, s: usize) -> String {
     format!("{{\"item\":{},\"x\":{},\"y\":{}}}", item, x, y)
 }
 
-/// Récolte du commandant (ordre Harvest en tête de file) : {raw, out, x, y, state, progress (‰), cycle (ticks)}
-/// ou null. `state` : 0 en route, 1 récolte, 2 combat, 3 soute pleine (units::HV_*).
+/// Récolte du commandant ou d'un ingénieur (ordre Harvest en tête de file) : {raw, out, x, y, state,
+/// progress (‰), cycle (ticks)} ou null ; ingénieur : `out` = `raw` (pas de fonderie). `state` : 0 en
+/// route, 1 récolte, 2 combat, 3 soute pleine (units::HV_*).
 fn harvest_info(w: &World, s: usize) -> String {
     let c = &w.units.cold[s];
     let Some(&Order::Harvest { x, y }) = c.orders.first() else { return "null".into() };
-    let Some(r) = crate::units::harvest_recipe(w, w.units.owner[s], x, y) else { return "null".into() };
-    let need = crate::units::harvest_cycle(r) * 100;
+    let Some((raw, out, cycle)) = crate::units::harvest_yield(w, w.units.owner[s], w.units.kind[s], x, y) else { return "null".into() };
+    let need = cycle * 100;
     let mult = w.players[w.units.owner[s] as usize].res_mult.max(1) as u32;
     format!(
         "{{\"raw\":{},\"out\":{},\"x\":{},\"y\":{},\"state\":{},\"progress\":{},\"cycle\":{}}}",
-        RECIPES[r].inputs[0].0,
-        RECIPES[r].output.0,
+        raw,
+        out,
         x,
         y,
         c.timer,

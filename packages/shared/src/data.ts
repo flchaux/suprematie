@@ -146,6 +146,14 @@ export const BClass = {
 export function pausableClass(cls: number): boolean {
   return cls === BClass.Extractor || cls === BClass.Crafter || cls === BClass.Factory;
 }
+/**
+ * Bras tourné vers `dir` (0 est, 1 sud, 2 ouest, 3 nord), rotation `turn` en quarts de tour (1 à 3 ; 0 vaut 2) :
+ * il prend toujours derrière lui (`dir + 2`) et dépose devant (½ tour), à sa droite (¼) ou à sa gauche (¾).
+ * Renvoie la direction de dépose. Même règle que `arm_ends` (sim/src/buildings/sorties.rs).
+ */
+export function armDropDir(dir: number, turn: number): number {
+  return (dir + 6 - (turn || 2)) & 3;
+}
 /** Objets des races : sève et sels (réserve des réseaux de la Souche), ADN (recherche de la Souche), relevés (recherche des Transhumants). */
 export const SEVE = 27;
 export const SELS = 28;

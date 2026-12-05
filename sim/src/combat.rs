@@ -765,8 +765,8 @@ pub fn damage_unit(w: &mut World, s: usize, dmg: i32, attacker: u8) {
         dmg /= 2;
     }
     let raw = dmg;
-    // réplicateurs : seul le disrupteur les blesse (et il blesse peu le reste)
-    let mut dmg = crate::nature::replicator_damage(w, w.units.kind[s] == U_REPLICATOR, dmg);
+    // réplicateurs : seul le disrupteur les blesse (et il blesse à peine les autres unités)
+    let mut dmg = crate::nature::replicator_damage(w, w.units.kind[s] == U_REPLICATOR, false, dmg);
     // organismes vivants (Souche) : le feu leur fait plus de mal
     if udef(w.units.kind[s]).bio {
         dmg = dmg * crate::races::family_mult(w.hit_weapon, true) / 1000;
@@ -809,7 +809,7 @@ pub fn damage_building(w: &mut World, b: usize, dmg: i32, attacker: u8) {
     let dmg = if antipersonnel(w.hit_weapon) { dmg / 2 } else { dmg };
     let raw = dmg;
     // ruche des réplicateurs : seul le disrupteur la blesse ; un coup sans effet l'alerte quand même
-    let mut dmg = crate::nature::replicator_damage(w, w.buildings[b].kind == B_HIVE, dmg);
+    let mut dmg = crate::nature::replicator_damage(w, w.buildings[b].kind == B_HIVE, true, dmg);
     if raw > 0 {
         let (cx, cy) = w.buildings[b].center();
         let o = w.buildings[b].owner;

@@ -73,6 +73,32 @@ pub fn harvest_cycle(r: usize) -> u32 {
     RECIPES[r].time as u32 * HARVEST_SLOWDOWN
 }
 
+/// Récolte d'un ingénieur : ticks pour extraire une unité de ressource brute (au rythme du commandant,
+/// 4 s, multiplicateur de ressources 100 %, gisement normal). Il n'a pas de fonderie : il garde le brut.
+pub const ENG_HARVEST_TICKS: u32 = 80;
+
+/// Ingénieur : constructeur à soute qui n'est pas un commandant (drones ingénieurs des trois modèles).
+pub fn is_engineer(kind: u16) -> bool {
+    let d = udef(kind);
+    !d.commander && d.build_power > 0 && d.hold > 0
+}
+
+/// Ce que l'unité `kind` du joueur `owner` récolte sur la case (x, y) : (ressource brute, produit, ticks
+/// d'un cycle à 100 %). Commandant (robot de commandement) : il fond le minerai (`harvest_recipe`).
+/// Ingénieur : la ressource brute de tout gisement (minerais, silicium, hydrocarbure, cristal ; pas un
+/// geyser), sans recherche. Les autres unités ne récoltent pas.
+pub fn harvest_yield(w: &World, owner: u8, kind: u16, x: i32, y: i32) -> Option<(u8, u8, u32)> {
+    if kind == U_COMMANDER {
+        let r = harvest_recipe(w, owner, x, y)?;
+        return Some((RECIPES[r].inputs[0].0, RECIPES[r].output.0, harvest_cycle(r)));
+    }
+    if !is_engineer(kind) || !w.map.inside(x, y) {
+        return None;
+    }
+    let raw = w.map.deposit[w.map.idx(x, y)];
+    (raw != 0 && raw <= CRYSTAL).then_some((raw, raw, ENG_HARVEST_TICKS))
+}
+
 #[inline]
 pub fn move_class(layer: Layer) -> Option<u8> {
     match layer {
@@ -1042,7 +1068,8 @@ fn run_order(w: &mut World, s: usize) -> u32 {
             NONE
         }
         Order::Collect { target } => {
-            // commandant posté près d'un de nos tapis : chaque objet qui passe sur cette case va dans sa soute
+            // commandant ou ingénieur posté près d'un de nos tapis : chaque objet qui passe sur cette case va
+            // dans sa soute (celle de l'ingénieur, ses drones la vident dans un dépôt)
             let Some(b) = w.building(target) else {
                 pop_order(w, s);
                 return NONE;
@@ -1179,8 +1206,9 @@ fn run_order(w: &mut World, s: usize) -> u32 {
             NONE
         }
         Order::Harvest { x, y } => {
-            // commandant : extraire le minerai du gisement et le fondre dans sa fonderie intégrée
-            let Some(r) = (if kind == U_COMMANDER { harvest_recipe(w, owner, x, y) } else { None }) else {
+            // commandant : extraire le minerai du gisement et le fondre dans sa fonderie intégrée ;
+            // ingénieur : extraire la ressource brute
+            let Some((_, out, cycle)) = harvest_yield(w, owner, kind, x, y) else {
                 pop_order(w, s);
                 return NONE;
             };
@@ -1196,7 +1224,7 @@ fn run_order(w: &mut World, s: usize) -> u32 {
                 w.units.cold[s].timer = HV_COMBAT;
                 return NONE;
             }
-            let (out, n) = RECIPES[r].output;
+            let n = 1u16;
             let o = owner as usize;
             // soute pleine : la récolte attend que les drones la vident dans un dépôt
             if crate::drones::hold_room(w, s, out) < n as u32 {
@@ -1205,14 +1233,14 @@ fn run_order(w: &mut World, s: usize) -> u32 {
             }
             // pureté du gisement récolté
             let mult = w.players[o].res_mult.max(1) as u32 * w.map.purity_under(x, y, 1, 1) / 100;
-            let need = harvest_cycle(r) * 100;
+            let need = cycle * 100;
             let c = &mut w.units.cold[s];
             c.timer = HV_WORKING;
             c.flags |= UF_WORKING;
             c.work += mult;
             if c.work >= need {
                 c.work -= need;
-                crate::drones::put(&mut c.hold, out, n as u16);
+                crate::drones::put(&mut c.hold, out, n);
                 w.players[o].produced[out as usize] += n as u32;
             }
             NONE

@@ -342,11 +342,12 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
       else if (def.cls === BClass.Inserter) {
         const phase = (buf[o + 5] >> 8) & 0xff;
         const timer = (buf[o + 5] >> 16) & 0xff;
-        // la pince est à l'avant du modèle (angle 0 : devant, sur la case de dépose) ; à la prise, elle est
-        // tournée d'un quart, d'un demi ou de trois quarts de tour (-sweep). Phase 1 : chargée, elle va
-        // de la prise à la dépose ; 2 : à la dépose ; 3 : à vide, elle revient ; 0 : elle attend à la prise.
+        // la pince est à l'avant du modèle (angle 0 : devant) ; à la prise, derrière (-π) ; à la dépose,
+        // tournée d'un quart, d'un demi ou de trois quarts de tour depuis la prise (sweep : à droite, devant
+        // ou à gauche, voir armDropDir). Phase 1 : chargée, elle va de la prise à la dépose ; 2 : à la
+        // dépose ; 3 : à vide, elle revient ; 0 : elle attend à la prise.
         const sweep = ((buf[o + 6] & 3 || 2) * Math.PI) / 2;
-        rot = phase === 1 ? (-sweep * timer) / 6 : phase === 2 ? 0 : phase === 3 ? -sweep * (1 - timer / 6) : -sweep;
+        rot = sweep - Math.PI + (phase === 1 ? (-sweep * timer) / 6 : phase === 2 ? 0 : phase === 3 ? -sweep * (1 - timer / 6) : -sweep);
       } else if (bflags & BF.WORKING && upg === 0) rot = performance.now() / 300;
       // EPPZ d'une ruine : il flotte en tournant tant qu'il n'est pas pris, puis disparaît
       const gone = p.mode === 4 && !(bflags & BF.WORKING) ? 0.001 : 1;

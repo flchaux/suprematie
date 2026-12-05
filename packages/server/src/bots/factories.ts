@@ -191,12 +191,17 @@ export function armyWeights(ai: SkirmishAI): Record<string, number> {
     w.bomber = (w.bomber ?? 0) * 2;
     if (r < 0.3) w.interceptor = 0.3;
   }
-  // réplicateurs (faune) en vue : seuls les disrupteurs en viennent à bout
-  const repl = ai.ctx.data.units.findIndex((u) => u.key === "replicator");
+  // réplicateurs (faune) en vue : disrupteurs (recherche Assaut, usine de niveau 2) ; avant eux, chars légers
+  // (balles : les armes cinétiques les blessent aussi)
+  const units = ai.ctx.data.units;
+  const repl = units.findIndex((u) => u.key === "replicator");
   if (repl >= 0) {
     let n = 0;
     for (const u of ai.view.units) if (u.kind === repl) n++;
-    if (n > 0) w.disruptor = (w.disruptor ?? 0) + Math.min(6, 1 + n * 0.5);
+    const want = Math.min(6, 1 + n * 0.5);
+    const disr = units.findIndex((u) => u.key === "disruptor");
+    if (n > 0 && disr >= 0 && ai.has(units[disr].tech)) w.disruptor = (w.disruptor ?? 0) + want;
+    else if (n > 0) w.light_tank = (w.light_tank ?? 0) + want;
   }
   // essaims de la Souche : robots mitrailleurs (antipersonnel), une fois les armes rotatives cherchées
   if (ai.enemyIds.some((e) => ai.view.players[e]?.race === 1)) w.minigun_robot = (w.minigun_robot ?? 0) + 2;

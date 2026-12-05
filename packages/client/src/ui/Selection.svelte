@@ -5,7 +5,7 @@
   import { UNIT_DESCS } from "../game/unitDescs.ts";
   import { BUILDING_DESCS } from "../game/buildingDescs.ts";
   import { client } from "../game/client.ts";
-  import { BClass, RECIPE_NONE, ADN, SEVE, SELS, EAU, PACK1, HYDROCARBON, ENERGY_CELL, RACE_TRANSH, pausableClass, recipeIn } from "@supreme/shared";
+  import { BClass, RECIPE_NONE, ADN, SEVE, SELS, EAU, PACK1, HYDROCARBON, ENERGY_CELL, RACE_TRANSH, LAST_RAW, pausableClass, recipeIn } from "@supreme/shared";
   import { recipeOfRace } from "../game/research.ts";
   import { recipeSheet, type CrafterInfo } from "../game/recipeSheet.ts";
   import Item from "./Item.svelte";
@@ -24,6 +24,7 @@
   import { keyOf } from "../game/keys.svelte.ts";
   import { BIOMES, BIOME_NAMES } from "../render/biomes.ts";
   import { fixedSelPanel } from "../game/selPanel.ts";
+  import { isHarvester } from "../game/harvest.ts";
   /** geyser : « gisement » de vapeur, pour la centrale géothermique (voir sim/src/data.rs) */
   const GEYSER = 250;
 
@@ -809,11 +810,11 @@
       {:else if bdef.cls === BClass.Inserter}
         <div class="row turn">
           <span class="kicker">Rotation</span>
-          {#each [[1, "¼ tour", "prend à sa droite"], [2, "½ tour", "prend derrière"], [3, "¾ tour", "prend à sa gauche"]] as [k, label, hint]}
-            <button class="icon-btn" class:on={(info.turn ?? 2) === k} disabled={!mine} title={`${label} : ${hint}, dépose devant`} onclick={() => client.setTurn(k as number)}>{label}</button>
+          {#each [[1, "¼ tour", "dépose à sa droite"], [2, "½ tour", "dépose devant"], [3, "¾ tour", "dépose à sa gauche"]] as [k, label, hint]}
+            <button class="icon-btn" class:on={(info.turn ?? 2) === k} disabled={!mine} title={`${label} : prend derrière, ${hint}`} onclick={() => client.setTurn(k as number)}>{label}</button>
           {/each}
         </div>
-        <span class="dim small">Le bras dépose toujours devant lui ; il {(info.turn ?? 2) === 1 ? "prend à sa droite" : (info.turn ?? 2) === 3 ? "prend à sa gauche" : "prend derrière lui"}.</span>
+        <span class="dim small">Le bras prend toujours derrière lui ; il {(info.turn ?? 2) === 1 ? "dépose à sa droite" : (info.turn ?? 2) === 3 ? "dépose à sa gauche" : "dépose devant lui"}.</span>
         <div class="share">
           <div class="row">
             <span class="kicker">Part de la sortie</span>
@@ -1115,22 +1116,23 @@
         {#if morphWhy}<span class="bad small">{morphWhy}</span>{/if}
       {/if}
       {#if ui.unitInfo.harvest}
-        <!-- récolte du commandant : gisement -> fonderie intégrée -> stock -->
+        <!-- récolte du commandant : gisement -> fonderie intégrée -> stock ; d'un ingénieur : gisement -> soute (brut) -->
         {@const h = ui.unitInfo.harvest}
+        {@const smelt = h.out !== h.raw}
         <div class="harvest">
           <div class="flow">
-            <Item id={h.raw} size={22} /><span class="arrow">›››</span><Icon name="harvest" size={16} /><span class="arrow">›››</span><Item id={h.out} size={22} />
+            <Item id={h.raw} size={22} /><span class="arrow">›››</span>{#if smelt}<Icon name="harvest" size={16} /><span class="arrow">›››</span><Item id={h.out} size={22} />{:else}<span class="small">soute</span>{/if}
             <span class="small">{d.items[h.out]?.name} · <span class="num">{(h.cycle / 20).toFixed(0)} s</span> par unité</span>
           </div>
           {#if h.state === 1}
-            <div class="status good"><span class="led"></span>Récolte et fonte en cours · gisement {h.x}, {h.y}</div>
+            <div class="status good"><span class="led"></span>{smelt ? "Récolte et fonte" : "Récolte"} en cours · gisement {h.x}, {h.y}</div>
             <div class="upbar"><span style:width={h.progress / 10 + "%"}></span></div>
           {:else if h.state === 0}
             <div class="status build"><span class="led"></span>En route vers le gisement ({h.x}, {h.y})</div>
           {:else if h.state === 2}
             <div class="status warn"><span class="led"></span>Interrompue : le commandant combat</div>
           {:else}
-            <div class="status warn"><span class="led"></span>Soute pleine, pas de dépôt à portée</div>
+            <div class="status warn"><span class="led"></span>{smelt ? "Soute pleine, pas de dépôt à portée" : "Soute pleine : ses drones la vident dans un dépôt"}</div>
           {/if}
         </div>
       {/if}
@@ -1215,7 +1217,7 @@
         {/if}
         {#if morphs}<button class="cmd" class:off={!!morphWhy} onclick={() => client.metamorphSelected()} title={morphWhy ? `${morphWhy}\n${morphTitle}` : morphTitle}><Icon name="dna" size={17} /></button>{/if}
         {#if anyFerry}<button class="cmd" onclick={() => client.setMode("ferryFrom")} title="Navette : allers-retours entre deux points"><Icon name="ferry" size={17} /><span class="key">{keyOf("ferry")}</span></button>{/if}
-        {#if has("commander")}<button class="cmd" onclick={() => client.setMode("harvest")} title="Récolter et fondre un gisement"><Icon name="harvest" size={17} /><span class="key">{keyOf("harvest")}</span></button>{/if}
+        {#if d && kinds.some((k) => isHarvester(d.units[k]))}<button class="cmd" onclick={() => client.setMode("harvest")} title="Récolter un gisement (le commandant fond le minerai, un ingénieur le garde brut)"><Icon name="harvest" size={17} /><span class="key">{keyOf("harvest")}</span></button>{/if}
         {#if has("commander") && hasTechUI(35)}<button class="cmd" onclick={() => client.setMode("teleport")} title="Téléportation"><Icon name="teleport" size={17} /></button>{/if}
         {#if has("hyper_cruiser")}<button class="cmd" onclick={() => client.setMode("jump")} title="Saut hyperespace"><Icon name="jump" size={17} /></button>{/if}
       </div>
@@ -1252,7 +1254,7 @@
       <div class="status {depUser.owner === ui.me ? 'good' : 'warn'}"><span class="led"></span>Exploité par {depUser.owner === ui.me ? "vous" : (ui.names[depUser.owner] ?? "un autre joueur")} ({d.buildings[depUser.kind]?.name})</div>
     {:else}
       <div class="status idle"><span class="led"></span>{#if ui.race === RACE_TRANSH}{dep.kind === GEYSER ? "Libre : déployez un générateur nomade dessus ; avec la turbine à vapeur, il y produit sans combustible" : "Libre : déployez une foreuse dessus pour l'exploiter"}{:else}Libre : posez {dep.kind === GEYSER ? "une centrale géothermique" : "un extracteur"} dessus pour l'exploiter{/if}</div>
-      {#if ui.race === 0 && client.harvestRecipe(dep.kind) >= 0}<span class="dim small">Ou clic droit avec le commandant, plus lentement.</span>{/if}
+      {#if ui.race === 0 && dep.kind <= LAST_RAW}<span class="dim small">Ou clic droit avec {client.harvestRecipe(dep.kind) >= 0 ? "le commandant (fondu) ou un ingénieur (brut)" : "un ingénieur (brut)"}, plus lentement.</span>{/if}
     {/if}
   </div>
 {/if}

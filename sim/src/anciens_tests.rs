@@ -205,8 +205,15 @@ fn replicators_fear_only_bullets_shells_and_the_disruptor() {
     assert_eq!(w.units.hp[s], hp - 20);
     let rs = w.unit(robot).unwrap();
     crate::combat::damage_unit(&mut w, rs, 100, 0);
-    assert_eq!(w.units.hp[rs], udef(U_LINE_ROBOT).hp - 20);
+    assert_eq!(w.units.hp[rs], udef(U_LINE_ROBOT).hp - 5, "un vingtième aux troupes");
+    let wall = put(&mut w, B_WALL, 230, 230);
+    let full_wall = w.buildings[wall].hp;
+    crate::combat::damage_building(&mut w, wall, 100, 0);
+    assert_eq!(w.buildings[wall].hp, full_wall - 20, "un cinquième aux bâtiments");
+    // un tir du disrupteur garde sa règle si le disrupteur est mort avant l'impact
     w.shooter = NONE;
+    crate::combat::damage_unit(&mut w, rs, 100, 0);
+    assert_eq!(w.units.hp[rs], udef(U_LINE_ROBOT).hp - 10, "tireur mort : dégâts entiers");
     w.hit_weapon = 255;
 }
 
@@ -318,4 +325,34 @@ fn demo_rings_repeat() {
         last = c;
     }
     assert!(starts >= 3, "{starts} séquences d'anneaux en 75 s");
+}
+
+/// Combat de `nd` unités `dk` (joueur 0) contre `ne` unités `ek` (joueur 1), face à face à 12 cases : tick de la fin
+/// (un camp anéanti, 6 000 au plus), points de vie restants de chaque camp.
+fn fight(dk: u16, nd: i32, ek: u16, ne: i32) -> (u32, i32, i32) {
+    let mut w = World::new(&params(2, 0));
+    w.infinite_grid = true;
+    clear(&mut w, 150, 150, 300, 300);
+    let ds: Vec<u32> = (0..nd).map(|k| w.spawn_unit(dk, 0, 200 * TILE, (196 + k * 2) * TILE)).collect();
+    let es: Vec<u32> = (0..ne).map(|k| w.spawn_unit(ek, 1, 212 * TILE, (196 + k * 2) * TILE)).collect();
+    let hp = |w: &World, v: &[u32]| v.iter().filter_map(|&d| w.unit(d)).map(|s| w.units.hp[s]).sum::<i32>();
+    let mut t = 0;
+    while t < 6000 && hp(&w, &ds) > 0 && hp(&w, &es) > 0 {
+        w.step(&[]);
+        t += 1;
+    }
+    (t, hp(&w, &ds), hp(&w, &es))
+}
+
+/// Le disrupteur, arme contre les réplicateurs, ne fait qu'un vingtième de ses dégâts aux troupes : six disrupteurs
+/// perdent contre six robots de ligne (ils les battaient sans perte à un cinquième), et mettent longtemps à
+/// venir à bout de six motos.
+#[test]
+fn disruptors_lose_to_as_many_line_robots() {
+    let (_, d, e) = fight(U_DISRUPTOR, 6, U_LINE_ROBOT, 6);
+    assert_eq!(d, 0, "les disrupteurs survivent aux robots de ligne");
+    assert!(e >= 3 * udef(U_LINE_ROBOT).hp, "robots de ligne restants : {e} PV");
+    let moto = UNITS.iter().position(|u| u.key == "moto").unwrap() as u16;
+    let (t, _, _) = fight(U_DISRUPTOR, 6, moto, 6);
+    assert!(t > 400, "six motos abattues en {t} ticks");
 }

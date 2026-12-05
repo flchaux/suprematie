@@ -5,7 +5,7 @@ export const BUILDING_DESCS: Record<string, string> = {
   belt1: "Transporte les objets et livre le bâtiment en bout de ligne. Peut passer en hauteur, sur deux niveaux.",
   belt2: "Deux fois plus rapide que le tapis roulant.",
   belt3: "Trois fois plus rapide que le tapis roulant.",
-  inserter: "Prend un objet derrière lui et le pose devant, si la cible l'accepte. Sens de prise et part réglables.",
+  inserter: "Prend un objet derrière lui et le pose devant, à droite ou à gauche (rotation), si la cible l'accepte. Part réglable.",
   furnace: "Fond minerais, silicium et acier. Sans recette choisie, suit le premier ingrédient reçu. Partage avec une machine identique collée.",
   assembler1: "Fabrique la recette choisie. Partage avec une machine identique collée.",
   assembler2: "Assembleur deux tiers plus rapide, deux fois plus gourmand. Partage avec une machine identique collée.",
@@ -56,7 +56,7 @@ export const BUILDING_DESCS: Record<string, string> = {
   overflow: "Envoie tout devant ; si l'avant est bloqué, à gauche puis à droite.",
   gift_portal: "Les unités d'un allié qui y entrent deviennent les vôtres.",
   roboport: "Ses robots alimentent vos machines proches depuis les dépôts et vident les sorties bloquées.",
-  long_inserter: "Bras qui prend et pose à 2 cases, par-dessus la case intermédiaire.",
+  long_inserter: "Bras qui prend et pose à 2 cases, par-dessus la case intermédiaire ; prend derrière lui, pose devant, à droite ou à gauche (rotation).",
   nest: "Fait naître des mordeurs, qui attaquent en horde si vos bâtiments sont proches. La Reine peut l'apprivoiser.",
   collector: "Envoie au dépôt proche les objets d'une file bouchée.",
   // ----- Souche -----
