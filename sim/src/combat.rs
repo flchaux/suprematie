@@ -770,6 +770,10 @@ pub fn damage_unit(w: &mut World, s: usize, dmg: i32, attacker: u8) {
             }
         }
     }
+    // arme antipersonnel (mitrailleuse rotative) : demi-dégâts contre une unité blindée
+    if antipersonnel(w.hit_weapon) && udef(w.units.kind[s]).hp >= ARMORED_HP {
+        dmg /= 2;
+    }
     let raw = dmg;
     // réplicateurs : seul le disrupteur les blesse (et il blesse à peine les autres unités)
     let mut dmg = crate::nature::replicator_damage(w, w.units.kind[s] == U_REPLICATOR, false, dmg);
@@ -811,6 +815,8 @@ pub fn damage_building(w: &mut World, b: usize, dmg: i32, attacker: u8) {
     if !w.buildings[b].alive || w.buildings[b].hp <= 0 || w.buildings[b].kind == B_RUIN {
         return;
     }
+    // arme antipersonnel (mitrailleuse rotative) : demi-dégâts contre les bâtiments
+    let dmg = if antipersonnel(w.hit_weapon) { dmg / 2 } else { dmg };
     let raw = dmg;
     // ruche des réplicateurs : seul le disrupteur la blesse ; un coup sans effet l'alerte quand même
     let mut dmg = crate::nature::replicator_damage(w, w.buildings[b].kind == B_HIVE, true, dmg);

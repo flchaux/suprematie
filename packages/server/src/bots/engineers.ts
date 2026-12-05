@@ -2,10 +2,11 @@
 // de leur avancement, coûts et réserves, choix du prochain chantier parmi les builders (builders.ts),
 // recyclage des épaves et récolte du commandant quand il n'y a rien à construire.
 import type { BotUnit, Cmd } from "@supreme/shared";
-import { build, move, target, harvest, O, smeltRecipe } from "@supreme/shared";
+import { build, move, stop, target, harvest, O, smeltRecipe } from "@supreme/shared";
 import { TILE, dist2 } from "./util.ts";
 import type { Module, Placement, Slot, CellSlot } from "./layout.ts";
 import { engBuilders } from "./builders.ts";
+import { stalled } from "./fuel.ts";
 import type { SkirmishAI } from "./ai.ts";
 
 export interface Project {
@@ -29,6 +30,8 @@ export interface Project {
 
 /** code de l'ordre de récolte du commandant (Order::Harvest) dans BotUnit.order */
 const ORDER_HARVEST = 16;
+/** code de l'ordre de construction (Order::Build) */
+const ORDER_BUILD = 6;
 
 export interface SpotState {
   kind: number;
@@ -69,6 +72,7 @@ export function engineers(ai: SkirmishAI, out: Cmd[]): void {
   // ordres
   let started = 0;
   const cmdId = ai.me.commander;
+  const dark = stalled(ai);
   for (const u of builders) {
     // commandant à l'abri : il garde son chantier mais n'y retourne qu'une fois le danger passé
     if (u.id === cmdId && (ai.tick < ai.cmdHoldUntil || ai.tick < ai.cmdFightUntil)) continue;
@@ -80,6 +84,12 @@ export function engineers(ai: SkirmishAI, out: Cmd[]): void {
     if (ai.reclaiming.has(u.id)) {
       if (u.nOrders > 0) continue;
       ai.reclaiming.delete(u.id);
+    }
+    // économie à l'arrêt : un chantier hors de nos projets (reconstruction automatique) attend à un dépôt un fer qui ne
+    // viendra plus ; le commandant le lâche pour récolter ce fer (harvestIdle)
+    if (dark && u.id === cmdId && u.order === ORDER_BUILD) {
+      out.push(stop([u.id]));
+      continue;
     }
     if (u.nOrders > 0 && u.id !== cmdId) continue;
     // commandant : un déplacement ou une récolte (ordre sans fin) n'empêche pas de lui confier un chantier
@@ -397,14 +407,16 @@ export function reclaim(ai: SkirmishAI, u: BotUnit, out: Cmd[]): void {
  */
 export function harvestIdle(ai: SkirmishAI, u: BotUnit, out: Cmd[]): boolean {
   const [bx, by] = ai.baseCenter();
+  // économie à l'arrêt : aussi les gisements sous nos extracteurs arrêtés (la récolte ne demande que le gisement)
+  const dark = stalled(ai);
   let best: SpotState | null = null;
   let bs = Infinity;
   for (const s of ai.spots) {
-    if (s.st !== 0 || ai.projects.some((p) => p.spot === s)) continue;
+    if ((s.st !== 0 && !(dark && s.st === 1)) || ai.projects.some((p) => p.spot === s)) continue;
     const r = smeltRecipe(ai.ctx.data, s.kind);
     if (r < 0 || !ai.has(ai.ctx.data.recipes[r].tech)) continue;
     if (dist2(s.x * TILE, s.y * TILE, bx, by) > (30 * TILE) ** 2) continue;
-    if (ai.ctx.sim.tileInfo(s.x, s.y) > 0) continue;
+    if (!dark && ai.ctx.sim.tileInfo(s.x, s.y) > 0) continue;
     // le produit le plus rare d'abord, puis le plus proche
     const score = ai.stock(ai.ctx.data.recipes[r].output[0]) * 4 * TILE + Math.sqrt(dist2(s.x * TILE, s.y * TILE, u.x, u.y));
     if (score < bs) {

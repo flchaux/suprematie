@@ -47,7 +47,7 @@ export const LOCOMOTION: Record<string, LocoSpec> = {
   // glisseurs et drones ingénieurs en vol bas (souffle des rotors)
   moto: hover, hover_tank: hover, eng1: hover, eng3: hover, eng5: hover,
   // robots bipèdes
-  commander: boot, line_robot: boot, commando: boot, shock_robot: boot, disruptor: boot,
+  commander: boot, line_robot: boot, minigun_robot: boot, commando: boot, shock_robot: boot, disruptor: boot,
   // gros marcheurs et plateformes à pattes
   sonde: sole, assault_walker: sole, siege_walker: sole, heavy_artillery: sole, spider: sole, roach: sole, fortress: sole, colossus: sole,
   // anciens : droïde roulant (une boule : un seul sillon continu), réplicateur (insecte à six pattes)

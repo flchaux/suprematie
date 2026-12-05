@@ -311,7 +311,7 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
         rseg.n++;
       }
     }
-    const seg = def.key === "bramble" ? e.brambleSeg : e.wallSeg;
+    const seg = def.key === "bramble" ? e.brambleSeg : def.key === "armored_wall" ? (e.armoredWallSeg ?? e.wallSeg) : e.wallSeg;
     if (def.cls === BClass.Wall && seg) {
       // un pan vers chaque voisin (est, sud, ouest, nord) qui est un mur du même camp
       const team = teamOf(owner);

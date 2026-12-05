@@ -129,6 +129,8 @@ export class SkirmishAI implements Bot {
   /** puissance terrestre ennemie (la plus forte) / la nôtre */
   landRatio = 1;
   turretsAA = 0;
+  /** stations de réparation prévues autour des défenses */
+  repairPlanned = 0;
   /** le commandant se met à l'abri jusqu'à ce tick (pas de construction) */
   cmdHoldUntil = -1;
   /** le commandant se défend jusqu'à ce tick : pas de chantier (il ne tire pas en construisant) */
@@ -154,6 +156,8 @@ export class SkirmishAI implements Bot {
   dryGens = 0;
   /** dépôts (cases) bien pourvus en hydrocarbure, à relier aux générateurs à sec */
   fuelDepots: [number, number][] = [];
+  /** tick du début de la panne totale en cours (plus un kW produit alors que la base en demande), 0 sinon (fuel.ts) */
+  blackoutSince = 0;
   /** extracteurs mis en pause par l'IA (voir unjam, arsenal.ts) */
   pausedMines = new Set<number>();
   /** bot de la Souche (souche/) : son état, créé à la première décision ; null pour les Industriels */

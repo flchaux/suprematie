@@ -30,10 +30,10 @@ Six paliers de recherche, chacun avec son lot. Une recherche d'un palier demande
 | Palier | Lot de recherche | Ingrédients du lot | Débloque notamment |
 | --- | --- | --- | --- |
 | 1 | Données mécaniques | engrenages, plaques de cuivre | assembleurs, tourelle légère, radar, rail et gare |
-| 2 | Données électroniques | circuits, bras | usine aérienne, centrale à hydrocarbure, artillerie mobile, appareils légers |
-| 3 | Données militaires | munitions, acier | usine navale, marcheurs d'assaut, chars glisseurs, canonnières, bombardiers, trains blindés |
-| 4 | Données avancées | processeurs, composites | boucliers, canons à ions, marcheurs de siège, plateforme de transfert, raffinage du cristal |
-| 5 | Données cristallines | cristal raffiné, processeurs | robots de choc et char lourd, porte de transit, bouclier de zone, missile stratégique, réacteur à cristal |
+| 2 | Données électroniques | circuits, bras | usine aérienne, centrale à hydrocarbure, artillerie mobile, appareils légers, robot mitrailleur, tourelle lance-flammes |
+| 3 | Données militaires | munitions, acier | usine navale, marcheurs d'assaut, chars glisseurs, canonnières, bombardiers, trains blindés, station de réparation, mur blindé |
+| 4 | Données avancées | processeurs, composites | boucliers, canons à ions (et tourelle à ions), marcheurs de siège, plateforme de transfert, raffinage du cristal |
+| 5 | Données cristallines | cristal raffiné, processeurs | robots de choc et char lourd, porte de transit, bouclier de zone, missile stratégique, réacteur à cristal, tourelle laser |
 | 6 | Données orbitales | cellules d'énergie, composites, processeurs | portique expérimental et unités expérimentales, canon orbital |
 
 Les quantités, les coûts et les durées de recherche sont fixés pendant l'équilibrage.
@@ -42,7 +42,7 @@ La recherche Production terrestre (`land_prod`, `T_LAND_PROD`) est acquise au d�
 
 ## Unités
 
-La faction compte 61 unités, inspirées de Supreme Commander, Star Wars et Stargate. Les noms sont provisoires.
+La faction compte 62 unités, inspirées de Supreme Commander, Star Wars et Stargate. Les noms sont provisoires.
 
 ### Paliers des unités
 
@@ -51,7 +51,7 @@ Comme dans Supreme Commander, un rôle a une version par palier : la variante d'
 | Rôle | Paliers 1 et 2 | Paliers 3 et 4 | Palier 5 | Palier 6 |
 | --- | --- | --- | --- | --- |
 | Ingénieur | drone ingénieur (1) | drone ingénieur avancé (3) | drone ingénieur suprême (5) | |
-| Robot d'assaut | robot de ligne (1) | marcheur d'assaut (3), droïde roulant (3) | robot de choc (5) | colosse |
+| Robot d'assaut | robot de ligne (1), robot mitrailleur (2) | marcheur d'assaut (3), droïde roulant (3) | robot de choc (5) | colosse |
 | Char | char léger (1) | Gardien (3), char glisseur (3), marcheur de siège (4) | **char lourd** (5) | Char Blatte, araignée de siège |
 | Artillerie | artillerie mobile (2) | lance-roquettes à saturation (3), lance-missiles mobile (3), tourelle mobile déployable (4) | artillerie lourde mobile (5) | |
 | Antiaérien | défense antiaérienne mobile (2) | **flak mobile** (4) | | |
@@ -100,6 +100,7 @@ Comme dans Supreme Commander, une usine d'unités des Industriels (terrestre, a�
 | Unité | Rôle | Palier | Inspiration |
 | --- | --- | --- | --- |
 | Robot de ligne | Robot d'infanterie bon marché, produit en grand nombre, arme légère | 0 | Star Wars (robots de combat) |
+| Robot mitrailleur | Contre l'infanterie : mitrailleuse rotative (7 dégâts par coup, un coup toutes les 3 ticks, portée 18), arme antipersonnel | 2 | Supreme Commander (robots d'assaut à canons rotatifs) |
 | Disrupteur | Seule arme à énergie qui défait les réplicateurs et leurs ruches ; contre le reste, un vingtième de ses dégâts aux unités et un cinquième aux bâtiments. Recherche Assaut, usine terrestre de niveau 2 | 3 | Stargate (arme anti-réplicateurs) |
 | Droïde roulant | Roule en roue blindée fermée (vitesse 72, sans tirer ni bouclier). Se déploie seul dès qu'il est à l'arrêt, sans ordre du joueur : sans ordre, ou arrêté par son ordre devant une cible (attaque, tir au sol, attaque-déplacement, patrouille), il se déplie en 0,6 s (`ROLL_DEPLOY_TICKS`, 12 ticks d'arrêt de suite) sur trois pattes, tire de ses deux canons jumelés et lève une petite bulle personnelle (600 PV, rayon de 3/4 de case, `ROLL_DROID_SHIELD` : elle n'entoure que lui, pas ses voisins). Un ordre de déplacement le replie aussitôt et il repart. Pas de bouton Déployer | 3 | Star Wars (droïdeka) |
 | Moto-glisseur | Éclaireur très rapide et peu blindé | 0 | Star Wars (motos à répulseurs) |
@@ -276,9 +277,33 @@ Les bâtiments de production viennent de Factorio, les bâtiments militaires de 
 | Mur | Bloque le passage et les tirs directs | 1 |
 | Tourelle légère | Défense contre les unités terrestres légères | 1 |
 | Tourelle antiaérienne | Défense contre les appareils | 2 |
+| Mur blindé | Mur de 5 000 points de vie (le mur simple en a 1 500) | 3 |
+| Tourelle lance-flammes | Contre les essaims, de près : jet de flammes en zone, portée 15 | 2 |
 | Tourelle lourde | Défense contre les unités blindées | 3 |
+| Station de réparation | Répare les unités et bâtiments proches | 3 |
 | Artillerie fixe | Tir à longue portée sur les bases adverses | 4 |
+| Tourelle à ions | Paralyse les unités et bâtiments d'une zone | 4 |
 | Générateur de bouclier fixe | Bouclier qui protège les bâtiments proches | 4 |
+| Tourelle laser | Rayon continu contre les unités lourdes | 5 |
+
+#### Défenses des paliers 2 à 5
+
+Chaque palier a sa défense, avec un rôle à elle : tourelle légère (1), antiaérienne et lance-flammes (2), lourde (3), artillerie fixe et tourelle à ions (4), tourelle laser (5). Le menu de construction range les tourelles et les murs dans l'onglet Défense, le générateur de bouclier, la station de réparation et l'antimissile dans l'onglet Spécial.
+
+| Ajout | Palier, recherche | Coût | Chiffres |
+| --- | --- | --- | --- |
+| Robot mitrailleur | 2, Armes rotatives (après Production terrestre) | 3 acier, 3 engrenages, 2 munitions, 1 circuit ; 7 s | 650 PV, vitesse 24 ; 7 dégâts tous les 3 ticks (47 par seconde), portée 18 |
+| Tourelle lance-flammes | 2, Lance-flammes (après Hydrocarbures) | 10 acier, 6 carburant, 4 engrenages, 3 circuits | 2 400 PV, sans énergie ; jet de 2 s toutes les 3 s, 10 dégâts par tick en zone (1,5 case), portée 15 (plus que le robot de ligne, 14 ; moins que le char léger, 18) ; le feu fait 50 % de plus aux organismes |
+| Station de réparation | 3, Ingénierie avancée | 12 acier, 6 engrenages, 8 circuits | 1 800 PV, 200 d'énergie ; 1 % des PV par seconde, rayon 10 |
+| Mur blindé | 3, Tourelle lourde | 4 acier | 5 000 PV |
+| Tourelle à ions | 4, Canons à ions | 14 acier, 5 processeurs, 6 circuits | 2 500 PV, 150 d'énergie ; décharge de 20 dégâts en zone (2 cases) toutes les 5 s qui paralyse 2,5 s, portée 26 |
+| Tourelle laser | 5, Tourelle laser (après Tourelle lourde et Raffinage du cristal) | 30 acier, 12 composites, 10 processeurs, 8 cristaux raffinés | 7 000 PV, 600 d'énergie ; rayon de 2 s toutes les 4 s, 40 dégâts par tick (400 par seconde en moyenne), portée 36 |
+
+- **Arme antipersonnel** (mitrailleuse rotative du robot mitrailleur, `data::antipersonnel`) : demi-dégâts contre une unité d'au moins 500 points de vie de base (`ARMORED_HP` : char léger et plus lourd) et contre les bâtiments. Le robot mitrailleur bat trois robots de ligne et perd contre un char léger.
+- **Station de réparation** (`BClass::Repair`, `buildings/speciaux.rs`) : alimentée, elle rend chaque seconde 1 % de leurs points de vie aux unités (hors transport) et aux bâtiments achevés de son joueur à moins de 10 cases (`REPAIR_RANGE`). Les stations ne se cumulent pas : une cible à portée de plusieurs stations n'est réparée que par celle de plus petit indice.
+- L'arme d'un bâtiment est un `i16` (les indices d'armes dépassent 127).
+- Équilibre (`early_waves_against_the_new_defenses`, une défense seule contre une vague du palier 1) : 12 robots de ligne qui chargent la tourelle lance-flammes sont tous brûlés ; 3 chars légers la détruisent sans perte, hors de sa portée ; 8 robots et 2 chars la détruisent en perdant les 8 robots (la tourelle légère, elle, tombe en 9 s après un seul robot abattu). La tourelle à ions seule ne tue rien : elle sert les autres défenses. La tourelle laser seule tient contre 8 robots et 2 chars et les abat tous en 37 s. Dans les parties de bots (`ai-check`, graines 7001 et 7102, 45 min, AIx 100 ou 300), les bots ne dépassent pas le palier 1 : jalons identiques à ceux d'avant ces ajouts.
+- Tests : `sim/src/defenses_tests.rs`, `packages/server/test/defenses.test.ts`.
 
 ### Bâtiments spéciaux
 

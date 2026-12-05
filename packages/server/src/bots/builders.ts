@@ -132,10 +132,15 @@ export function engBuilders(ai: SkirmishAI, u: BotUnit): EngBuilder[] {
     const wantAA = ai.level !== "facile" && ai.has(ai.ids.t.aa_turret) && (ai.airRatio > 0.4 || (island && ai.turretsAA < 3)) && ai.turretsAA < Math.min(12, (island ? 4 : 2) + ai.airRatio * 4);
     const airRaid = ai.army.threat && ai.army.threat.air > 0 && ai.tick - ai.army.threat.tick < 200;
     if (ai.turretsPlanned < want || (threatened && ai.turretsPlanned < want + 4) || wantAA) {
-      const heavy = ai.has(ai.ids.t.heavy_turret) && ai.stock(it.steel) > 60 && ai.stock(it.ammo) > 20 && ai.turretsPlanned % 2 === 1;
       const aa = wantAA && (ai.turretsAA * 2 <= ai.turretsPlanned || airRaid) && ai.stock(it.steel) > 8;
-      const kind = aa ? ai.ids.b.aa_turret : heavy ? ai.ids.b.heavy_turret : ai.ids.b.light_turret;
-      L.push({ name: "turret", prio: (threatened || (aa && airRaid) ? 870 : aa ? 760 : 560) + P.defenseBias, est: aa ? [0, 0, 8, 0, 4] : heavy ? [0, 0, 20, 0, 5] : [12, 0, 0, 4, 2], make: () => makeTurret(ai, kind) });
+      const kind = aa ? ai.ids.b.aa_turret : groundTurret(ai);
+      const est = aa ? [0, 0, 8, 0, 4] : (TURRET_EST.get(ai.ctx.data.buildings[kind].key) ?? [12, 0, 0, 4, 2]);
+      L.push({ name: "turret", prio: (threatened || (aa && airRaid) ? 870 : aa ? 760 : 560) + P.defenseBias, est, make: () => makeTurret(ai, kind) });
+    }
+    // station de réparation au milieu des défenses : une pour cinq tourelles, trois au plus
+    const rs = ai.ids.b.repair_station;
+    if (rs !== undefined && ai.level !== "facile" && ai.has(ai.ids.t.engineer3) && ai.repairPlanned < Math.min(3, Math.floor(ai.turretsPlanned / 5)) && ai.stock(it.steel) > 40 && ai.stock(it.circuit) > 20) {
+      L.push({ name: "repair", prio: 530 + P.defenseBias, est: [0, 0, 12, 6, 8], make: () => makeTurret(ai, rs) });
     }
   }
   // module supplémentaire
@@ -360,6 +365,35 @@ export function makeExtractor(ai: SkirmishAI, m: Module, ore: number): Project |
   return null;
 }
 
+/** Coût estimé (fer, cuivre, acier, engrenages, circuits) des tourelles au sol. */
+const TURRET_EST = new Map<string, number[]>([
+  ["light_turret", [12, 0, 0, 4, 2]],
+  ["heavy_turret", [0, 0, 20, 0, 5]],
+  ["flame_turret", [0, 0, 10, 4, 3]],
+  ["ion_turret", [0, 0, 14, 0, 6]],
+  ["laser_turret", [0, 0, 30, 0, 0]],
+]);
+
+/**
+ * Tourelle au sol suivante, selon les recherches et la réserve : une sur quatre laser (palier 5) ou à ions
+ * (palier 4, qui paralyse pour les autres), une sur deux lourde ; sinon lance-flammes (palier 2, contre les
+ * essaims, plus souvent contre la Souche) ou légère.
+ */
+export function groundTurret(ai: SkirmishAI): number {
+  const it = ai.ids.item;
+  const b = ai.ids.b;
+  const t = ai.ids.t;
+  const n = ai.turretsPlanned;
+  if (ai.level !== "facile") {
+    if (ai.has(t.laser_turret) && n % 4 === 3 && ai.stock(it.steel) > 60 && ai.stock(it.composite) > 24 && ai.stock(it.processor) > 20 && ai.stock(it.refined_crystal) > 16) return b.laser_turret;
+    if (ai.has(t.ions) && n % 4 === 2 && ai.stock(it.steel) > 40 && ai.stock(it.processor) > 15) return b.ion_turret;
+  }
+  if (ai.has(t.heavy_turret) && ai.stock(it.steel) > 60 && ai.stock(it.ammo) > 20 && n % 2 === 1) return b.heavy_turret;
+  const souche = ai.enemyIds.some((e) => ai.view.players[e]?.race === 1);
+  if (ai.has(t.flamers) && (n % 2 === 0 || souche) && ai.stock(it.steel) > 30 && ai.stock(it.fuel) > 20) return b.flame_turret;
+  return b.light_turret;
+}
+
 export function makeTurret(ai: SkirmishAI, kind: number): Project | null {
   // défense du module le plus récemment menacé (LOUD : points de défense aux bases d'expansion),
   // tournée vers la menace ; sinon module principal, tourné vers les adversaires
@@ -381,20 +415,32 @@ export function makeTurret(ai: SkirmishAI, kind: number): Project | null {
     const dn = Math.hypot(dx, dy);
     if (dn > 1) dir = [dx / dn, dy / dn];
   }
-  const n = ai.turretsPlanned;
+  const repair = kind === ai.ids.b.repair_station;
+  const n = repair ? ai.repairPlanned * 5 : ai.turretsPlanned;
   if (kind === ai.ids.b.aa_turret) ai.turretsAA++;
-  // anneau orienté vers la menace (l'antiaérien plus près du centre)
+  // anneau orienté vers la menace (l'antiaérien plus près du centre, la station de réparation entre les deux)
   const base = Math.atan2(dir[1], dir[0]);
   const spread = [0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.3, -2.3, 3.1][n % 10];
   const a = base + spread + (Math.floor(n / 10) * 0.25);
-  const r = (kind === ai.ids.b.aa_turret ? m.L / 2 + 2 : m.L / 2 + 10) + Math.floor(n / 10) * 4;
+  const r = (kind === ai.ids.b.aa_turret ? m.L / 2 + 2 : repair ? m.L / 2 + 6 : m.L / 2 + 10) + Math.floor(n / 10) * 4;
   const tx = Math.round(m.cx + Math.cos(a) * r);
   const ty = Math.round(m.cy + Math.sin(a) * r);
   const pos = ai.planner.findFree(kind, tx, ty, 0, 8, 1);
-  ai.turretsPlanned++;
+  if (repair) ai.repairPlanned++;
+  else ai.turretsPlanned++;
   if (!pos) return null;
   ai.planner.mark(pos[0], pos[1], 2, 2);
-  return newProject(ai, "turret", [{ kind, x: pos[0], y: pos[1], dir: 0, tag: "turret" }]);
+  const places = [{ kind, x: pos[0], y: pos[1], dir: 0, tag: "turret" }];
+  // défense alimentée (tourelles à ions et laser, station de réparation) : un relais collé la relie au réseau du module
+  if (ai.ctx.data.buildings[kind].powerUse > 0) {
+    const pyl = ai.ids.b.pylon;
+    const pp = ai.planner.findFree(pyl, pos[0] + 2, pos[1], 0, 3, 0);
+    if (pp) {
+      ai.planner.mark(pp[0], pp[1], 1, 1);
+      places.unshift({ kind: pyl, x: pp[0], y: pp[1], dir: 0, tag: "turret" });
+    }
+  }
+  return newProject(ai, repair ? "repair" : "turret", places);
 }
 
 export function makeModule(ai: SkirmishAI): Project | null {

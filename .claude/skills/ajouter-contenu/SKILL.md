@@ -12,7 +12,7 @@ Les tables sont dans `sim/src/data.rs`. Le client et les bots les reçoivent par
 - L'indice d'une entrée est écrit dans les sauvegardes et les replays, et cité en numéro un peu partout : `weapons: &[45]`, `tech: 12`, prérequis et `excl` des recherches, quelques indices en dur (`stress.rs`, `tools/scenario.mjs`, le client). Insérer au milieu ou retirer une entrée décale tout le reste.
 - La taille du tableau est écrite à la main (`UNITS: [UnitDef; N]`, `BUILDINGS`, `TECHS`) : la changer.
 - Une constante `U_…`, `B_…` ou `T_…` n'est nécessaire que si du code cite l'entrée.
-- Limites : 256 types d'unités et 256 de bâtiments (8 bits dans le tampon de rendu), arme d'un bâtiment sur un `i8`, 256 recherches (indices sur un octet ; `world::Techs`, quatre mots de 64 bits, un test de compilation refuse un TECHS plus grand), 6 paliers de recherche pour les Industriels (les laboratoires ne gèrent que 6 lots).
+- Limites : 256 types d'unités et 256 de bâtiments (8 bits dans le tampon de rendu), arme d'un bâtiment sur un `i16`, 256 armes au plus (un octet dans le tampon de rendu), 256 recherches (indices sur un octet ; `world::Techs`, quatre mots de 64 bits, un test de compilation refuse un TECHS plus grand), 6 paliers de recherche pour les Industriels (les laboratoires ne gèrent que 6 lots).
 
 ## Unité
 

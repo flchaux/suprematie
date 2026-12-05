@@ -75,6 +75,12 @@ export const BUILDINGS = {
   heavy_turret: "a heavy armored cannon turret with one large barrel",
   fixed_artillery: "a long-range fixed artillery emplacement with a very long barrel",
   shield_gen: "a shield generator emitting a translucent cyan energy dome",
+  // défenses des paliers 2 à 5 (docs/spec/contenu.md, « Militaire »)
+  flame_turret: "a squat armored flamethrower turret on a round base, two orange fuel tanks on its back, a short wide nozzle with a small blue pilot flame",
+  ion_turret: "an ion defense tower with stacked copper coils and glowing blue rings around a forked emitter crackling with electric arcs",
+  laser_turret: "a massive laser defense turret on a heavy armored base, a long focusing barrel ending in a glowing cyan crystal lens, cooling fins on the sides",
+  repair_station: "a repair station platform with two articulated robotic repair arms holding welding tools, a mast with an amber rotating beacon, hazard stripes on the deck",
+  armored_wall: "a short section of a very thick dark steel armored wall made of riveted heavy plates",
   transfer: "a teleport transfer platform with a glowing ring on the floor",
   warehouse: "a shared team warehouse: a long storage hall with a sloped roof, two cylindrical silos and a loading bay",
   rail: "a short straight segment of railway track with sleepers and two steel rails",
@@ -158,6 +164,7 @@ export const UNITS = {
   replicator: "a small spider-like robot made of grey metal blocks with a glowing blue core and six blocky legs",
   disruptor: "a stocky robot soldier carrying a long rifle with glowing blue coils",
   // variantes des paliers supérieurs (docs/spec/contenu.md, « Paliers des unités ») : même famille que la version de base
+  minigun_robot: "a stocky bipedal combat robot carrying a big six-barrel rotary minigun with an ammunition box and a feed belt",
   heavy_tank: "a heavy tracked battle tank, wide tracks, a massive hull of sloped armor plates, a big faceted turret with a long thick cannon and a muzzle brake",
   flak: "a heavy six-wheeled anti-aircraft truck with continuous mudguards and a small cab at the front, a big turret carrying four flak cannons pointing steeply up to the sky in two twin pods, a small fire-control radar dish on a mast at the rear",
   spy_plane: "a sleek strategic reconnaissance jet, a very long slender fuselage, thin delta wings, twin engines, sensor pods and a small radome, no weapons",

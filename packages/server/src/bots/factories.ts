@@ -203,6 +203,8 @@ export function armyWeights(ai: SkirmishAI): Record<string, number> {
     if (n > 0 && disr >= 0 && ai.has(units[disr].tech)) w.disruptor = (w.disruptor ?? 0) + want;
     else if (n > 0) w.light_tank = (w.light_tank ?? 0) + want;
   }
+  // essaims de la Souche : robots mitrailleurs (antipersonnel), une fois les armes rotatives cherchées
+  if (ai.enemyIds.some((e) => ai.view.players[e]?.race === 1)) w.minigun_robot = (w.minigun_robot ?? 0) + 2;
   // adversaire plus fort au sol : plus d'artillerie et de lance-missiles (portée)
   if (ai.landRatio > 1.3) {
     w.artillery = (w.artillery ?? 0) + 1;
