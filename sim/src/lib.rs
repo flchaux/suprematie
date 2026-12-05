@@ -29,6 +29,7 @@ pub mod mecano;
 pub mod nature;
 pub mod orders;
 pub mod plans;
+pub mod puits;
 pub mod ponte;
 pub mod races;
 pub mod render;
@@ -190,6 +191,13 @@ pub extern "C" fn data_json() -> *const u8 {
 #[no_mangle]
 pub extern "C" fn map_info() -> *const u8 {
     let v = with_world(|w| render::map_info(w), Vec::new());
+    set_out_i32(&v)
+}
+
+/// Puits d'hydrocarbure : par gisement (ordre de `map_info`), réserve restante et débit en ‰ (voir puits.rs).
+#[no_mangle]
+pub extern "C" fn well_levels() -> *const u8 {
+    let v = with_world(|w| puits::levels(w), Vec::new());
     set_out_i32(&v)
 }
 
@@ -784,3 +792,5 @@ mod mecano_tests;
 mod fonte_mixte_tests;
 #[cfg(test)]
 mod portee_min_tests;
+#[cfg(test)]
+mod puits_tests;

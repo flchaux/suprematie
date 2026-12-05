@@ -44,7 +44,10 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   de plus (`data::items_in`), les stocks des sauvegardes plus anciennes sont élargis à la lecture (`widen_items`).
 /// - 22 : bras tournés : la prise reste derrière, la dépose suit la rotation (format inchangé) ; un bras tourné
 ///   d'une sauvegarde plus ancienne est réorienté pour garder ses deux cases (`keep_arm_ends`).
-pub const VERSION: u32 = 22;
+/// - 23 : puits d'hydrocarbure qui faiblissent : unités tirées de chaque gisement (`World::wells`, à la fin) ; un
+///   extracteur garde l'indice de son gisement dans `Building::link`. Une sauvegarde plus ancienne a des puits pleins
+///   et ses extracteurs retrouvent leur gisement à la lecture (`puits::link_extractors`).
+pub const VERSION: u32 = 23;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])
@@ -103,6 +106,9 @@ pub fn write(w: &World, version: u32, team_stock: &[[i32; crate::data::NUM_ITEMS
     }
     if version >= 18 {
         crate::soil::write(&w.terra, &mut o);
+    }
+    if version >= 23 {
+        w.wells.ser(&mut o);
     }
     o.buf
 }
@@ -213,6 +219,11 @@ fn read_world(r: &mut R) -> Option<(World, Vec<[i32; crate::data::NUM_ITEMS]>)> 
     }
     if r.version < 22 {
         keep_arm_ends(&mut w);
+    }
+    if r.version >= 23 {
+        w.wells = Ser::de(r);
+    } else {
+        crate::puits::link_extractors(&mut w);
     }
     Some((w, team_stock))
 }

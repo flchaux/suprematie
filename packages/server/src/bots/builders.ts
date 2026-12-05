@@ -12,7 +12,7 @@ import { landingBuilders, isolated } from "./landing.ts";
 import { landComponents } from "./land.ts";
 import { pickTarget } from "./strategy.ts";
 import { newProject, busProject, type Project, type SpotState } from "./engineers.ts";
-import { fuelShort, fuelBuilders } from "./fuel.ts";
+import { fuelShort, fuelWeak, fuelBuilders } from "./fuel.ts";
 import type { SkirmishAI } from "./ai.ts";
 
 export interface EngBuilder {
@@ -47,8 +47,9 @@ export function engBuilders(ai: SkirmishAI, u: BotUnit): EngBuilder[] {
       continue;
     }
     // énergie
-    // un réseau qui manque de combustible n'a pas besoin de générateurs de plus (voir fuelBuilders)
-    const starved = ai.powerLow.has(m) && !fuelShort(ai);
+    // un réseau qui manque de combustible n'a pas besoin de générateurs de plus (voir fuelBuilders), ni une base dont
+    // les puits ont faibli : il lui faut des puits neufs
+    const starved = ai.powerLow.has(m) && !fuelShort(ai) && !fuelWeak(ai);
     if ((m.prod < m.use * 1.1 + 60 || starved) && ai.dryGens < 3) {
       L.push({
         name: "power" + m.id,

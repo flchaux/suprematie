@@ -171,6 +171,8 @@ fn machine_rates(w: &World, b: usize, prod: &mut [u64; N], cons: &mut [u64; N]) 
             let lvl = &EXTRACTOR_LEVELS[(bb.level as usize).min(EXTRACTOR_LEVELS.len() - 1)];
             let gain = 1024 * pl.res_mult.max(0) as u32 * lvl.speed / 100 * purity_of(bb) / 100 * clock_of(bb) / 100;
             let gain = if bb.kind == B_T_DRILL { gain as u64 * crate::transhumants::drill_speed(w, b) as u64 / 1000 } else { gain as u64 };
+            // puits d'hydrocarbure : le débit suit la réserve
+            let gain = gain * crate::puits::rate_of(w, b) as u64 / 1000;
             prod[bb.recipe as usize] += gain * 100 * MIN / (30 * RECIPE_SCALE as u64);
         }
         // une unité : build × 20 × RECIPE_SCALE de progrès, 1024 × build_mult par tick ; ses composants

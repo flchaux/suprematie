@@ -90,6 +90,8 @@ export const ui = $state({
   selForeign: -1,
   /** gisement sélectionné (clic sur un gisement libre ou exploité) */
   selDeposit: null as null | { kind: number; x: number; y: number; purity: number },
+  /** puits d'hydrocarbure sélectionné : réserve restante et débit, en ‰ (sim puits.rs ; requête `wells`) */
+  selWell: null as null | { left: number; rate: number },
   /** construction prévue sélectionnée (fantôme : ordre non commencé ou bâtiment à reconstruire) */
   selPlan: null as null | { kind: number; x: number; y: number; dir: number },
   /** constructions prévues sélectionnées (Maj + clic, cadre) ; `selPlan` est la première. Maj + glisser les déplace */

@@ -153,6 +153,10 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         // (seule « Énergie insuffisante » s'affiche : energyAlerts.ts)
         if (a === ui.me) note(gc, { kind: type === EV.FUEL_DRY ? "fuelDry" : "fuelLow", tick, x: c / TILE, z: d / TILE, sub: e });
         break;
+      case EV.WELL_FLOOR:
+        // puits d'hydrocarbure au plancher : journal seulement, pas de message à l'écran
+        if (a === ui.me) note(gc, { kind: "wellFloor", tick, x: c / TILE, z: d / TILE });
+        break;
       case EV.EPPZ:
         // EPPZ capturé dans une ruine des Anciens
         if (a === ui.me || seen(c / TILE, d / TILE)) note(gc, { kind: "eppz", tick, x: c / TILE, z: d / TILE, who: a });

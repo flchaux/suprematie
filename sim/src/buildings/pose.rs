@@ -417,7 +417,8 @@ pub fn place_building(w: &mut World, owner: u8, kind: u16, x: i32, y: i32, dir: 
         recipe,
         line: NONE,
         target: NONE,
-        link: NONE,
+        // extracteur : son gisement (puits d'hydrocarbure qui faiblissent, voir puits.rs) ; foreuse nomade : au déploiement
+        link: if def.class == BClass::Extractor && kind != B_T_DRILL { crate::puits::spot_under(&w.map, x, y, bw, bh) } else { NONE },
         rally: (fx * TILE + TILE / 2 + DIRS[(dir & 3) as usize].0 * TILE * 3, fy * TILE + TILE / 2 + DIRS[(dir & 3) as usize].1 * TILE * 3),
         enabled: true,
         stash: if crate::logistics::carrier_kind(def.class).is_some() { vec![0; 2 * NUM_ITEMS] } else { Vec::new() },

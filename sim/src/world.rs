@@ -865,6 +865,9 @@ pub struct World {
     pub fog: bool,
     /// Transhumants : usure de chaque gisement (‰, indice de `map.spots`) par leurs foreuses
     pub wear: Vec<u16>,
+    /// puits d'hydrocarbure : unités déjà tirées de chaque gisement (indice de `map.spots` ; vide ou trop court : 0,
+    /// puits plein), plafonnées à sa réserve (voir puits.rs)
+    pub wells: Vec<u32>,
     /// Souche : flaques d'acide, de la plus ancienne à la plus récente (voir essaim.rs)
     pub acid: Vec<crate::essaim::Acid>,
     /// Souche : sol mangé (0, ou joueur + 1 ; vide tant que rien n'est mangé) et nombre de cases mangées
@@ -1019,6 +1022,7 @@ impl World {
             nature,
             fog,
             wear: Vec::new(),
+            wells: Vec::new(),
             acid: Vec::new(),
             soil: Vec::new(),
             soil_n: 0,
@@ -1439,6 +1443,12 @@ impl World {
         }
         if self.terra_n != 0 {
             h.add(self.terra_n as u64 | 1 << 40);
+        }
+        // puits d'hydrocarbure entamés, par gisement croissant (hash inchangé tant qu'aucun ne l'est)
+        for (i, &d) in self.wells.iter().enumerate() {
+            if d != 0 {
+                h.add(i as u64 | (d as u64) << 32 | 1 << 62);
+            }
         }
         for a in &self.acid {
             h.add_i32(a.x);

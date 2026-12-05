@@ -163,8 +163,24 @@ export function updateUi(c: GameClient): void {
   if (selB) {
     void c.query<Record<string, unknown> | null>("building", [selB.ref]).then((r) => (ui.buildingInfo = r));
   } else ui.buildingInfo = null;
+  refreshWell(c);
   c.plans.tick();
   if (ui.gameOver === null && f.winner !== -1 && ui.replay) ui.gameOver = { winner: f.winner, replay: "", won: false };
+}
+
+/** Gisement sélectionné : réserve et débit d'un puits d'hydrocarbure (sim puits.rs) ; null pour les autres gisements. */
+function refreshWell(c: GameClient): void {
+  const dep = ui.selDeposit;
+  const spots = c.map?.spots;
+  const i = dep && spots && c.data?.items[dep.kind]?.key === "hydrocarbon" ? spots.findIndex((s) => s.x === dep.x && s.y === dep.y) : -1;
+  if (i < 0) {
+    ui.selWell = null;
+    return;
+  }
+  void c.query<number[] | null>("wells", []).then((r) => {
+    if (ui.selDeposit !== dep) return;
+    ui.selWell = r && r.length >= 2 * i + 2 ? { left: r[2 * i], rate: r[2 * i + 1] } : null;
+  });
 }
 
 /** Bâtiment de l'image au mot `o` : type, joueur, en pause (bâtiment de production, BF.ENABLED éteint), terminé. */

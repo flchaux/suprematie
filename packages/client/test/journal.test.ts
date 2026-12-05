@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { Journal, entryText, gameTime, placeText, groupKey, familyOf, GROUP_TICKS, MAX_ENTRIES, type JNames } from "../src/game/journal.ts";
+import { Journal, entryText, gameTime, placeText, groupKey, familyOf, severityOf, GROUP_TICKS, MAX_ENTRIES, type JNames } from "../src/game/journal.ts";
 
 const names: JNames = {
   unit: (k) => ["Moto", "Char léger", "Ingénieur"][k] ?? "?",
@@ -126,6 +126,8 @@ describe("journal des événements : textes", () => {
     expect(t({ kind: "buildingLost", tick: 0, sub: 3 })).toBe("Bâtiment détruit : Tourelle légère");
     expect(t({ kind: "factoryStalled", tick: 0, item: 0 })).toBe("Usine à l'arrêt : il manque plaque de fer");
     expect(t({ kind: "fuelDry", tick: 0, sub: 2 })).toBe("Générateur à sec : sa zone électrique est éteinte");
+    expect(t({ kind: "wellFloor", tick: 0, x: 10, z: 12 })).toBe("Puits d'hydrocarbure au plancher : 25 % de son débit, pour toujours");
+    expect([severityOf("wellFloor"), familyOf("wellFloor")]).toEqual(["warn", "eco"]);
     expect(t({ kind: "ping", tick: 0, who: 1 })).toBe("Alice signale un point");
     expect(t({ kind: "nuke", tick: 0, who: 1 })).toBe("Missile stratégique ennemi lancé !");
     expect(t({ kind: "shards", tick: 0, n: 2 })).toBe("Nid détruit : 2 fragments d'énergie");

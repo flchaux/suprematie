@@ -17,6 +17,7 @@ export type JKind =
   | "machineStalled" // fabricant à l'arrêt faute d'ingrédient
   | "fuelLow"
   | "fuelDry"
+  | "wellFloor" // puits d'hydrocarbure au plancher
   | "power" // énergie insuffisante (total du joueur)
   | "spent" // Souche : frondaison lente
   | "water" // Souche : besoin en eau des organismes au-dessus de l'apport
@@ -38,13 +39,13 @@ export type Family = "combat" | "eco" | "other";
 
 const SEV: Record<JKind, Severity> = {
   attack: "alert", cmdAttack: "alert", unitLost: "alert", buildingLost: "alert", nuke: "alert", orbital: "alert", fuelDry: "alert", eliminated: "alert", drying: "alert",
-  factoryStalled: "warn", machineStalled: "warn", fuelLow: "warn", power: "warn", spent: "warn", water: "warn",
+  factoryStalled: "warn", machineStalled: "warn", fuelLow: "warn", wellFloor: "warn", power: "warn", spent: "warn", water: "warn",
   built: "good", research: "good", eppz: "good", tamed: "good", behemoth: "good", modDone: "good", shards: "good", gift: "good",
   ping: "info",
 };
 const FAMILY: Record<JKind, Family> = {
   attack: "combat", cmdAttack: "combat", unitLost: "combat", buildingLost: "combat", nuke: "combat", orbital: "combat", eliminated: "combat", behemoth: "combat", ping: "combat",
-  factoryStalled: "eco", machineStalled: "eco", fuelLow: "eco", fuelDry: "eco", power: "eco", spent: "eco", water: "eco", drying: "eco", built: "eco", research: "eco", modDone: "eco", shards: "eco", eppz: "eco", tamed: "eco", gift: "eco",
+  factoryStalled: "eco", machineStalled: "eco", fuelLow: "eco", fuelDry: "eco", wellFloor: "eco", power: "eco", spent: "eco", water: "eco", drying: "eco", built: "eco", research: "eco", modDone: "eco", shards: "eco", eppz: "eco", tamed: "eco", gift: "eco",
 };
 export const severityOf = (k: JKind): Severity => SEV[k];
 export const familyOf = (k: JKind): Family => FAMILY[k];
@@ -257,6 +258,8 @@ export function entryText(e: JEntry, nm: JNames): string {
       return `${nm.building(first)} : moins d'une minute de combustible`;
     case "fuelDry":
       return `${nm.building(first)} à sec : sa zone électrique est éteinte`;
+    case "wellFloor":
+      return n > 1 ? `${n} puits d'hydrocarbure au plancher : 25 % de leur débit` : "Puits d'hydrocarbure au plancher : 25 % de son débit, pour toujours";
     case "power":
       return "Énergie insuffisante : la demande dépasse la production";
     case "spent":

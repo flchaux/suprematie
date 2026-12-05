@@ -60,6 +60,9 @@ export const EV = {
   WATER: 94,
   /** Souche : terraformation achevée autour d'un terraformeur (x, y, type, joueur ; sim/src/biomes.rs) */
   TERRAFORMED: 99,
+  /** puits d'hydrocarbure arrivé au plancher (25 % de son débit, pour toujours) : (joueur qui a tiré la dernière unité,
+   * x, y du centre du gisement, indice du gisement ; sim/src/puits.rs) */
+  WELL_FLOOR: 101,
 } as const;
 
 export const UF = { FIRING: 1, WORKING: 2, CHARGING: 4, STUNNED: 8, DEPLOYED: 16, SHIELD: 32, IDLE: 64, CARGO: 128 } as const;
