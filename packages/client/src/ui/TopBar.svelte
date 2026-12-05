@@ -7,15 +7,21 @@
   import Icon from "./Icon.svelte";
   import Shortcuts from "./Shortcuts.svelte";
   import Settings from "./Settings.svelte";
+  import QuickBar from "./QuickBar.svelte";
   import { kb, keyOf } from "../game/keys.svelte.ts";
   const t = (label: string, id: string) => {
     const k = keyOf(id);
     return k ? `${label} (${k})` : label;
   };
-  // hauteur de la barre (quatre lignes de ressources) : les panneaux placés dessous la suivent (--topbar-h)
+  // hauteur de la barre (quatre lignes de ressources à gauche ; à droite, le panneau et la barre de sélection rapide) :
+  // les panneaux placés dessous la suivent (--topbar-h) ; ceux de droite (journal, plans) suivent la colonne de droite
+  // (--topright-h)
   let leftH = $state(42);
+  let rightH = $state(42);
   $effect(() => {
-    document.documentElement.style.setProperty("--topbar-h", leftH + 6 + "px");
+    const root = document.documentElement.style;
+    root.setProperty("--topbar-h", Math.max(leftH, rightH) + 6 + "px");
+    root.setProperty("--topright-h", rightH + 6 + "px");
   });
   const tech = $derived(ui.data && ui.research ? ui.data.techs[ui.research] : null);
   const power = (kw: number) => (kw >= 1000 ? (kw / 1000).toFixed(1) + " MW" : kw + " kW");
@@ -68,34 +74,38 @@
       </button>
     </div>
   {/if}
-  <div class="panel right">
-    <span class="clock num"><Icon name="clock" size={14} /> {time}</span>
-    {#if !ui.replay && (client.isSolo() || client.isHost() || ui.speed === 0)}
-      <span class="speed">
-        {#if client.canPause()}
-          <button class="ghost sp pz" class:on={ui.speed === 0} onclick={() => client.togglePause()} title={t(ui.speed === 0 ? "Reprendre la partie" : "Mettre en pause", "pause")}><Icon name={ui.speed === 0 ? "play" : "pause"} size={13} /></button>
-        {/if}
-        {#if client.isSolo()}
-          <button class="ghost sp" disabled={ui.speed !== 0 && ui.speed <= GAME_SPEEDS[0]} onclick={() => client.stepSpeed(-1)} title={t("Ralentir le jeu", "speedDown")}>−</button>
-        {/if}
-        {#if ui.speed === 0}
-          <span class="num sv paused" title={ui.pausedBy ? `Mise en pause par ${ui.pausedBy}` : "Partie en pause"}>Pause</span>
-        {:else if client.isSolo()}
-          <span class="num sv" class:fast={ui.speed > 1} class:slow={ui.speed < 1} title="Vitesse de jeu (partie solo)">×{String(ui.speed).replace(".", ",")}</span>
-        {/if}
-        {#if client.isSolo()}
-          <button class="ghost sp" disabled={ui.speed >= GAME_SPEEDS[GAME_SPEEDS.length - 1]} onclick={() => client.stepSpeed(1)} title={t("Accélérer le jeu", "speedUp")}>+</button>
-        {/if}
-      </span>
-    {/if}
-    <div class="sep"></div>
-    <button class="ghost icon-btn" class:on={ui.showStats} onclick={() => (ui.showStats = !ui.showStats)} title={t("Statistiques", "stats")}><Icon name="stats" /></button>
-    {#if ui.me >= 0}<button class="ghost icon-btn jbtn" class:on={ui.showJournal} onclick={() => { ui.showJournal = !ui.showJournal; client.syncJournal(); }} title={t("Journal des événements", "journal")}><Icon name="journal" />{#if ui.journalUnread && !ui.showJournal}<span class="badge num">{ui.journalUnread > 99 ? "99+" : ui.journalUnread}</span>{/if}</button>{/if}
-    <button class="ghost icon-btn" class:on={ui.showRecipes} onclick={() => (ui.showRecipes = !ui.showRecipes)} title={t("Recettes débloquées", "recipes")}><Icon name="recipe" /></button>
-    <button class="ghost icon-btn" class:on={ui.showHelp} onclick={() => (ui.showHelp = !ui.showHelp)} title={t("Aide", "help")}><Icon name="help" /></button>
-    <button class="ghost icon-btn" class:on={ui.showGfx} onclick={() => (ui.showGfx = !ui.showGfx)} title="Réglages"><Icon name="settings" /></button>
-    <button class="ghost icon-btn" class:on={ui.menuOpen} onclick={() => client.openMenu()} title="Menu de la partie (Échap)"><Icon name="menu" /></button>
-    <button class="ghost perf num" onclick={() => (ui.showPerf = !ui.showPerf)} title={t("Détail des performances", "perf")}>{ui.fps} i/s · {ui.backend} · {ui.ping} ms</button>
+  <div class="rcol" bind:clientHeight={rightH}>
+    <div class="panel right">
+      <span class="clock num"><Icon name="clock" size={14} /> {time}</span>
+      {#if !ui.replay && (client.isSolo() || client.isHost() || ui.speed === 0)}
+        <span class="speed">
+          {#if client.canPause()}
+            <button class="ghost sp pz" class:on={ui.speed === 0} onclick={() => client.togglePause()} title={t(ui.speed === 0 ? "Reprendre la partie" : "Mettre en pause", "pause")}><Icon name={ui.speed === 0 ? "play" : "pause"} size={13} /></button>
+          {/if}
+          {#if client.isSolo()}
+            <button class="ghost sp" disabled={ui.speed !== 0 && ui.speed <= GAME_SPEEDS[0]} onclick={() => client.stepSpeed(-1)} title={t("Ralentir le jeu", "speedDown")}>−</button>
+          {/if}
+          {#if ui.speed === 0}
+            <span class="num sv paused" title={ui.pausedBy ? `Mise en pause par ${ui.pausedBy}` : "Partie en pause"}>Pause</span>
+          {:else if client.isSolo()}
+            <span class="num sv" class:fast={ui.speed > 1} class:slow={ui.speed < 1} title="Vitesse de jeu (partie solo)">×{String(ui.speed).replace(".", ",")}</span>
+          {/if}
+          {#if client.isSolo()}
+            <button class="ghost sp" disabled={ui.speed >= GAME_SPEEDS[GAME_SPEEDS.length - 1]} onclick={() => client.stepSpeed(1)} title={t("Accélérer le jeu", "speedUp")}>+</button>
+          {/if}
+        </span>
+      {/if}
+      <div class="sep"></div>
+      <button class="ghost icon-btn" class:on={ui.showStats} onclick={() => (ui.showStats = !ui.showStats)} title={t("Statistiques", "stats")}><Icon name="stats" /></button>
+      {#if ui.me >= 0}<button class="ghost icon-btn jbtn" class:on={ui.showJournal} onclick={() => { ui.showJournal = !ui.showJournal; client.syncJournal(); }} title={t("Journal des événements", "journal")}><Icon name="journal" />{#if ui.journalUnread && !ui.showJournal}<span class="badge num">{ui.journalUnread > 99 ? "99+" : ui.journalUnread}</span>{/if}</button>{/if}
+      <button class="ghost icon-btn" class:on={ui.showRecipes} onclick={() => (ui.showRecipes = !ui.showRecipes)} title={t("Recettes débloquées", "recipes")}><Icon name="recipe" /></button>
+      <button class="ghost icon-btn" class:on={ui.showHelp} onclick={() => (ui.showHelp = !ui.showHelp)} title={t("Aide", "help")}><Icon name="help" /></button>
+      <button class="ghost icon-btn" class:on={ui.showGfx} onclick={() => (ui.showGfx = !ui.showGfx)} title="Réglages"><Icon name="settings" /></button>
+      <button class="ghost icon-btn" class:on={ui.menuOpen} onclick={() => client.openMenu()} title="Menu de la partie (Échap)"><Icon name="menu" /></button>
+      <button class="ghost perf num" onclick={() => (ui.showPerf = !ui.showPerf)} title={t("Détail des performances", "perf")}>{ui.fps} i/s · {ui.backend} · {ui.ping} ms</button>
+    </div>
+    <!-- sélection rapide : ouvriers, commandant, usines (pas en spectateur, ni dans un replay, où ui.me vaut -1) -->
+    {#if ui.me >= 0}<QuickBar />{/if}
   </div>
 </div>
 {#if ui.showGfx}
@@ -109,6 +119,10 @@
   .left, .right { display: flex; align-items: center; gap: 10px; padding: 5px 12px; height: 42px; min-width: 0; }
   .left { flex-shrink: 0; overflow: visible; height: auto; min-height: 42px; }
   .right, .mid { align-self: flex-start; }
+  /* colonne de droite : le panneau, puis la barre de sélection rapide alignée à droite ; le vide à gauche de la barre
+     laisse passer les clics vers la carte */
+  .top > .rcol { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; align-self: flex-start; min-width: 0; pointer-events: none; }
+  .rcol > :global(*) { pointer-events: auto; }
   .mid { display: flex; align-items: center; gap: 10px; padding: 5px 12px; height: 42px; min-width: 0; flex-shrink: 1; }
   .g .auto { font-size: 10px; color: var(--dim); }
   .g .auto.warn { color: var(--warn); }

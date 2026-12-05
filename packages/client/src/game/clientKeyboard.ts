@@ -187,6 +187,12 @@ export function runAction(c: GameClient, id: string, shift = false): void {
     case "selectArmy":
       selectAllArmy(c);
       break;
+    case "selectWorkers":
+      void c.quickSelect("workers");
+      break;
+    case "selectFactories":
+      void c.quickSelect("factories");
+      break;
     case "idleEngineer":
       c.selectIdleEngineer(shift);
       break;

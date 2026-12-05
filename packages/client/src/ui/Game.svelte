@@ -278,7 +278,7 @@
   .pausebar { position: absolute; top: calc(var(--topbar-h, 48px) + 10px); left: 50%; transform: translateX(-50%); padding: 7px 10px 7px 14px; color: var(--amber); display: flex; align-items: center; gap: 8px; letter-spacing: 0.08em; text-transform: uppercase; font-size: 12.5px; z-index: 20; }
   .pausebar button { margin-left: 8px; display: inline-flex; align-items: center; gap: 6px; text-transform: none; letter-spacing: 0; padding: 3px 9px; }
   .dot { width: 8px; height: 8px; background: var(--amber); box-shadow: 0 0 10px var(--amber); animation: blink 1.2s infinite; }
-  .replay { position: absolute; top: 60px; right: 10px; padding: 6px 10px; display: flex; gap: 4px; align-items: center; }
+  .replay { position: absolute; top: calc(var(--topright-h, 48px) + 12px); right: 10px; padding: 6px 10px; display: flex; gap: 4px; align-items: center; }
   .replay button { padding: 3px 8px; min-width: 34px; display: inline-flex; justify-content: center; }
   .perfbox { position: absolute; top: calc(var(--topbar-h, 48px) + 12px); left: 10px; padding: 9px 12px; font-size: 11.5px; display: flex; flex-direction: column; gap: 3px; pointer-events: none; }
   @keyframes slide { from { opacity: 0; transform: translateX(-10px); } }

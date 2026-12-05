@@ -2,6 +2,7 @@
 import type { GameData, LobbyState, ModInfo, StatSample, ZoneEconomy } from "@supreme/shared";
 import { DEFAULT_GFX, type GfxSettings } from "../render/gfx.ts";
 import type { UnitTab } from "./shopTabs.ts";
+import type { QuickId } from "./quickSelect.ts";
 
 export interface SelUnitGroup {
   kind: number; count: number; ids: number[]; /** vétérance la plus haute du groupe */ lvl?: number;
@@ -66,6 +67,8 @@ export const ui = $state({
   powerProd: 0,
   powerUse: 0,
   unitCount: 0,
+  /** barre de sélection rapide (game/quickSelect.ts) : par bouton, total et inactifs ; null : spectateur */
+  quick: null as null | Record<QuickId, { n: number; idle: number }>,
   research: 0,
   /** recherches en file (dans l'ordre) */
   researchQueue: [] as number[],
