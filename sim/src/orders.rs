@@ -592,7 +592,8 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                     } else if k == U_QUEEN {
                         // Reine de la Souche : elle s'enracine ou se déracine (voir essaim.rs)
                         crate::essaim::toggle_root(w, s);
-                    } else if k == U_SONDE || crate::combat::needs_deploy(k) {
+                    } else if k == U_SONDE || (crate::combat::needs_deploy(k) && k != U_ROLL_DROID) {
+                        // (le droïde roulant se déploie seul à l'arrêt)
                         clear_orders(w, s);
                         let cd = &mut w.units.cold[s];
                         cd.deployed = !cd.deployed;
