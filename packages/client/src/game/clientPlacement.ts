@@ -380,7 +380,7 @@ export async function updateGhost(gc: GameClient): Promise<void> {
   const wpn = def.weapon >= 0 ? gc.data.weapons[def.weapon] : null;
   // portée : arme, radar, bouclier ; relais logistique : sa zone (dépôts du réseau, destinations servies)
   const relayR = def.cls === BClass.Relay ? (gc.data.depot?.relayRange ?? 0) : 0;
-  gc.scene.showRange(cur.x + def.w / 2, cur.y + def.h / 2, wpn ? wpn.range : def.radar || def.shieldR || relayR || grassR);
+  gc.scene.showRange(cur.x + def.w / 2, cur.y + def.h / 2, wpn ? wpn.range : def.radar || def.shieldR || relayR || grassR, wpn?.minRange ?? 0);
 }
 
 export function placeBuildings(gc: GameClient, shift: boolean): void {

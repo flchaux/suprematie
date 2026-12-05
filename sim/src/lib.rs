@@ -780,3 +780,5 @@ mod vapeur_tests;
 mod mecano_tests;
 #[cfg(test)]
 mod fonte_mixte_tests;
+#[cfg(test)]
+mod portee_min_tests;

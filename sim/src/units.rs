@@ -875,9 +875,16 @@ fn run_order(w: &mut World, s: usize) -> u32 {
                 return NONE;
             }
             let range = crate::ameliorations::attack_range(w, s, target) * TILE;
+            let min = crate::ameliorations::attack_min_range(w, s, target) * TILE;
             let d = dist(w.units.x[s], w.units.y[s], tx, ty);
             if fixed_wing(kind) {
                 steer(w, s, tx, ty, tx, ty, 0);
+            } else if min > 0 && d < min + TILE {
+                // trop près pour ses armes (portée minimale) : elle recule, ou renonce si elle est coincée
+                if !back_off(w, s, tx, ty, min, range) {
+                    pop_order(w, s);
+                    return NONE;
+                }
             } else if d > range * 9 / 10 {
                 // relancer le but si la cible s'est éloignée
                 let g = w.units.cold[s].goal;
@@ -895,9 +902,15 @@ fn run_order(w: &mut World, s: usize) -> u32 {
         }
         Order::AttackGround { x, y } => {
             let range = crate::ameliorations::attack_range(w, s, NONE) * TILE;
+            let min = crate::ameliorations::attack_min_range(w, s, NONE) * TILE;
             let d = dist(w.units.x[s], w.units.y[s], x, y);
             if fixed_wing(kind) {
                 steer(w, s, x, y, x, y, 0);
+            } else if min > 0 && d < min + TILE {
+                if !back_off(w, s, x, y, min, range) {
+                    pop_order(w, s);
+                    return NONE;
+                }
             } else if d > range * 9 / 10 {
                 steer(w, s, x, y, x, y, range * 8 / 10);
                 w.units.cold[s].stuck = 0;
@@ -1369,6 +1382,34 @@ fn idle(w: &mut World, s: usize) {
         let vy = (w.trig.sin(a) as i64 * sp as i64 / 16384) as i32;
         try_move(w, s, vx, vy);
     }
+}
+
+/// Recul d'une unité trop près de sa cible (tx, ty) pour sa portée minimale `min` (sous-unités ; `range` : sa portée) :
+/// elle s'en éloigne en ligne droite, vers un point à mi-chemin des deux portées (deux cases au-delà de la portée
+/// minimale au moins). Faux si elle ne peut plus reculer (bord de la carte) ou n'avance plus depuis 6 s (falaise,
+/// foule) : elle renonce alors à l'ordre plutôt que de rester coincée.
+fn back_off(w: &mut World, s: usize, tx: i32, ty: i32, min: i32, range: i32) -> bool {
+    let (x, y) = (w.units.x[s], w.units.y[s]);
+    let want = ((min + range) / 2).min(range * 8 / 10).max(min + 2 * TILE) as i64;
+    let d = dist(x, y, tx, ty);
+    // sur la cible même : à l'opposé de sa direction
+    let (dx, dy, n) = if d > 0 {
+        ((x - tx) as i64, (y - ty) as i64, d as i64)
+    } else {
+        let f = w.units.facing[s];
+        (-w.trig.cos(f) as i64, -w.trig.sin(f) as i64, 16384)
+    };
+    let mx = w.map.w * TILE - 1;
+    let my = w.map.h * TILE - 1;
+    let px = (tx as i64 + dx * want / n).clamp(0, mx as i64) as i32;
+    let py = (ty as i64 + dy * want / n).clamp(0, my as i64) as i32;
+    // dos au bord de la carte : plus de recul possible
+    if dist(x, y, px, py) <= TILE / 2 {
+        return false;
+    }
+    retarget(w, s, px, py);
+    steer(w, s, px, py, px, py, TILE / 2);
+    w.units.cold[s].stuck <= 120
 }
 
 pub fn max_range(kind: u16) -> i32 {

@@ -12,6 +12,8 @@ describe("portées", () => {
     // arme mixte : un seul contour ; bombe ou morsure : aucun
     expect(rangesOf([w(30, 11)], 0)).toEqual({ ground: 30 });
     expect(rangesOf([w(3, 3)], 0)).toEqual({});
+    // zone morte courte (roquettes légères) : montrée dès 2 cases
+    expect(rangesOf([w(22, 3, 3)], 0)).toEqual({ ground: 22, min: 3 });
   });
   it("suit les armes et le radar des améliorations", () => {
     const mod = (weapon: [number, number], radar: number) => ({ weapon, radar }) as ModDef;

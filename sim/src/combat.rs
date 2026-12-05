@@ -151,6 +151,13 @@ pub fn unit_seen(w: &World, team: u8, s: usize) -> bool {
     }
 }
 
+/// Cible au sol (unité, bâtiment, tir au sol) à `d2` (carré de la distance de centre à centre, en sous-unités) en
+/// deçà de la portée minimale de l'arme : l'obus ou le missile, tiré en cloche, ne peut pas retomber si près.
+#[inline]
+pub fn too_close(wd: &WeaponDef, d2: i64) -> bool {
+    wd.min_range > 0 && d2 < ((wd.min_range * TILE) as i64).pow(2)
+}
+
 /// Une unité ennemie est-elle une cible valide pour cette arme ?
 fn unit_target_ok(w: &World, team: u8, wi: usize, t: usize, x: i32, y: i32) -> bool {
     if !w.units.alive[t] || w.units.cold[t].carried_by != NONE || w.units.hp[t] <= 0 {
@@ -175,7 +182,7 @@ fn unit_target_ok(w: &World, team: u8, wi: usize, t: usize, x: i32, y: i32) -> b
     if d2 > (r as i64) * (r as i64) {
         return false;
     }
-    if wd.min_range > 0 && d2 < ((wd.min_range * TILE) as i64).pow(2) {
+    if lm != M_AIR && too_close(wd, d2) {
         return false;
     }
     let sub = lm == M_SUB;
@@ -207,7 +214,7 @@ fn building_target_ok(w: &World, team: u8, wi: usize, b: usize, x: i32, y: i32) 
     if d2 > (r as i64) * (r as i64) {
         return false;
     }
-    if wd.min_range > 0 && d2 < ((wd.min_range * TILE) as i64).pow(2) {
+    if too_close(wd, d2) {
         return false;
     }
     visible(w, team, cx, cy, false)
@@ -222,7 +229,8 @@ fn target_ok(w: &World, team: u8, wi: usize, t: u32, x: i32, y: i32) -> bool {
             return false;
         }
         let r = wd.range * TILE;
-        return dist2(x, y, tx, ty) <= (r as i64) * (r as i64);
+        let d2 = dist2(x, y, tx, ty);
+        return d2 <= (r as i64) * (r as i64) && !too_close(wd, d2);
     }
     if let Some(u) = w.unit(t) {
         return unit_target_ok(w, team, wi, u, x, y);

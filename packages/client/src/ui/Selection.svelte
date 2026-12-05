@@ -331,7 +331,10 @@
     const u = d!.units[k];
     const ws = u.weapons.map((i) => d!.weapons[i]).filter(Boolean);
     const dps = ws.reduce((t, w) => t + (w.dmg * Math.max(1, w.salvo) * Math.max(1, w.sustain) * 20) / Math.max(1, w.cooldown), 0);
-    return { u, range: ws.length ? Math.max(...ws.map((w) => w.range)) : 0, dps, speed: (u.speed * 20) / 256 };
+    // zone morte : en deçà, aucune de ses armes ne touche le sol (portée minimale de l'artillerie)
+    const surf = ws.filter((w) => w.mask !== 8);
+    const minRange = surf.length ? Math.min(...surf.map((w) => w.minRange ?? 0)) : 0;
+    return { u, range: ws.length ? Math.max(...ws.map((w) => w.range)) : 0, minRange, dps, speed: (u.speed * 20) / 256 };
   };
   /** la faune est le propriétaire caché qui suit les vrais joueurs */
   const isFauna = (o: number) => ui.players.length > 0 && o >= ui.players.length;
@@ -1031,7 +1034,7 @@
           <div class="sgrid small">
             <span class="dim">PV</span><span class="num">{st.u.hp}</span>
             <span class="dim">Dégâts/s</span><span class="num">{st.dps ? st.dps.toFixed(0) : "—"}</span>
-            <span class="dim">Portée</span><span class="num">{st.range ? st.range + " cases" : "—"}</span>
+            <span class="dim">Portée</span><span class="num" title={st.minRange ? "Ne tire pas au sol à moins de " + st.minRange + " cases" : undefined}>{st.range ? (st.minRange ? st.minRange + " à " : "") + st.range + " cases" : "—"}</span>
             <span class="dim">Vitesse</span><span class="num">{st.speed ? st.speed.toFixed(1) + " cases/s" : "immobile"}</span>
             <span class="dim">Milieu</span><span>{client.unitLayerName(st.u)}</span>
             <span class="dim">Vision</span><span class="num">{st.u.vision} cases</span>

@@ -411,6 +411,8 @@ pub const M_SURF: u8 = M_LAND | M_NAVAL;
 pub struct WeaponDef {
     pub dmg: i32,
     pub range: i32, // en cases
+    /// portée minimale (cases) : une cible au sol plus proche (de centre à centre) n'est pas tirable ; une cible
+    /// en vol n'a pas de portée minimale. 0 : aucune.
     pub min_range: i32,
     pub cooldown: u16,
     pub proj: Proj,
@@ -443,16 +445,16 @@ pub const WEAPONS: [WeaponDef; 145] = [
     w!(14, 14, 20, Blaster, 35, 0, M_SURF),                             // 2 robot de ligne
     w!(7, 11, 10, Blaster, 35, 0, M_SURF),                              // 3 moto
     w!(45, 18, 30, Bullet, 35, 0, M_SURF),                              // 4 char léger
-    w!(70, 34, 80, Shell, 14, 384, M_SURF, min_range: 6),               // 5 artillerie
+    w!(70, 34, 80, Shell, 14, 384, M_SURF, min_range: 9),               // 5 artillerie
     w!(22, 28, 10, Bullet, 50, 200, M_AIR),                             // 6 flak
     w!(28, 20, 16, Blaster, 40, 0, M_SURF, salvo: 2),                   // 7 marcheur d'assaut
     w!(90, 22, 40, Plasma, 35, 128, M_SURF),                            // 8 char glisseur
-    w!(260, 60, 200, Missile, 14, 384, M_SURF, prefer_buildings: true), // 9 missiles tactiques
+    w!(260, 60, 200, Missile, 14, 384, M_SURF, prefer_buildings: true, min_range: 15), // 9 missiles tactiques
     w!(10, 24, 120, Ion, 30, 640, M_SURF, stun: 60),                    // 10 canon à ions
-    w!(22, 30, 100, Missile, 18, 64, M_SURF | M_AIR, salvo: 6),         // 11 essaim de drones
+    w!(22, 30, 100, Missile, 18, 64, M_SURF | M_AIR, salvo: 6, min_range: 4), // 11 essaim de drones (portée minimale au sol seulement)
     w!(130, 26, 50, Blaster, 35, 256, M_SURF, salvo: 2),                // 12 marcheur de siège
     w!(170, 22, 30, Plasma, 35, 256, M_SURF),                           // 13 robot de choc
-    w!(650, 90, 160, Shell, 18, 900, M_SURF, min_range: 12),            // 14 artillerie lourde
+    w!(650, 90, 160, Shell, 18, 900, M_SURF, min_range: 30),            // 14 artillerie lourde
     w!(26, 12, 8, Blaster, 60, 0, M_AIR),                               // 15 intercepteur
     w!(45, 10, 20, Plasma, 40, 0, M_SURF),                              // 16 planeur
     w!(32, 14, 14, Blaster, 40, 0, M_SURF, salvo: 2),                   // 17 canonnière
@@ -463,7 +465,7 @@ pub const WEAPONS: [WeaponDef; 145] = [
     w!(15, 20, 12, Bullet, 50, 0, M_AIR),                               // 22 frégate AA
     w!(220, 20, 80, Torpedo, 12, 0, M_NAVAL | M_SUB),                   // 23 torpilles
     w!(160, 34, 50, Bullet, 35, 256, M_SURF, salvo: 2),                 // 24 destroyer
-    w!(320, 90, 160, Missile, 16, 512, M_SURF, prefer_buildings: true), // 25 croiseur missiles
+    w!(320, 90, 160, Missile, 16, 512, M_SURF, prefer_buildings: true, min_range: 22), // 25 croiseur missiles
     w!(40, 34, 8, Missile, 40, 0, M_AIR),                               // 26 croiseur AA
     w!(45, 32, 80, Laser, 0, 128, M_SURF, sustain: 60),                 // 27 laser araignée (3 s)
     w!(45, 28, 66, Laser, 0, 128, M_SURF, sustain: 50),                 // 28 laser colosse (2,5 s)
@@ -474,7 +476,7 @@ pub const WEAPONS: [WeaponDef; 145] = [
     w!(30, 22, 20, Bullet, 40, 0, M_SURF),                              // 33 tourelle légère
     w!(45, 34, 12, Bullet, 60, 256, M_AIR),                             // 34 tourelle AA
     w!(150, 30, 40, Plasma, 40, 128, M_SURF),                           // 35 tourelle lourde
-    w!(450, 150, 140, Shell, 20, 768, M_SURF, min_range: 15),           // 36 artillerie fixe
+    w!(450, 150, 140, Shell, 20, 768, M_SURF, min_range: 45),           // 36 artillerie fixe
     w!(6000, 0, 1200, Beam, 0, 1536, M_SURF),                           // 37 canon orbital
     w!(35, 26, 10, Bullet, 50, 0, M_AIR),                               // 38 araignée AA
     w!(260, 26, 30, Bullet, 40, 256, M_SURF, salvo: 2),                 // 39 canons-mandibules de la blatte
@@ -517,7 +519,7 @@ pub const WEAPONS: [WeaponDef; 145] = [
     w!(120, 24, 20, Bullet, 40, 128, M_SURF),                           // 69 canon de l'Arche
     w!(14, 12, 7, Bullet, 40, 0, M_SURF),                               // 70 pisteur
     w!(80, 20, 20, Bullet, 40, 0, M_SURF),                              // 71 cavalier
-    w!(144, 40, 65, Shell, 14, 384, M_SURF, min_range: 8),              // 72 canon tracté
+    w!(144, 40, 65, Shell, 14, 384, M_SURF, min_range: 10),             // 72 canon tracté
     w!(480, 2, 29, Bite, 0, 0, M_LAND, prefer_buildings: true),         // 73 bélier : éperonne
     w!(160, 30, 36, Bullet, 40, 128, M_SURF),                           // 74 bastion déployé
     // ----- Souche, suite -----
@@ -528,7 +530,7 @@ pub const WEAPONS: [WeaponDef; 145] = [
     w!(39, 12, 24, Spit, 25, 128, M_SURF | M_SUB),                      // 79 murène
     w!(336, 3, 36, Bite, 0, 0, M_SURF),                                 // 80 mâchoires du léviathan
     w!(98, 28, 50, Spit, 18, 384, M_SURF | M_AIR),                     // 81 crachat du léviathan
-    w!(260, 75, 170, Spit, 16, 640, M_SURF, min_range: 12),             // 82 sporange (mortier à spores)
+    w!(260, 75, 170, Spit, 16, 640, M_SURF, min_range: 22),             // 82 sporange (mortier à spores)
     w!(770, 5, 40, Bite, 0, 640, M_LAND),                              // 83 griffes du béhémoth (balaient la zone)
     w!(39, 28, 8, Spit, 50, 0, M_AIR),                                  // 84 dards du béhémoth
     // améliorations des Transhumants (voir ameliorations.rs)
@@ -539,19 +541,19 @@ pub const WEAPONS: [WeaponDef; 145] = [
     w!(48, 40, 8, Bullet, 60, 256, M_AIR),                              // 89 Arche : batterie antiaérienne
     w!(10, 18, 5, Bullet, 45, 0, M_SURF),                               // 90 tourelle mitrailleuse
     w!(24, 28, 8, Bullet, 60, 192, M_AIR),                              // 91 tourelle antiaérienne
-    w!(110, 32, 80, Shell, 16, 384, M_SURF, min_range: 7),              // 92 tourelle mortier
+    w!(110, 32, 80, Shell, 16, 384, M_SURF, min_range: 8),              // 92 tourelle mortier
     w!(170, 44, 36, Bullet, 48, 128, M_SURF),                           // 93 bastion à canon long
     w!(80, 20, 13, Bullet, 40, 0, M_SURF),                              // 94 cavalier à canons jumelés
     w!(35, 38, 7, Bullet, 60, 200, M_AIR),                              // 95 herse à viseur longue portée
     w!(28, 24, 7, Bullet, 50, 128, M_SURF | M_AIR),                     // 96 herse à affût mixte
-    w!(144, 54, 65, Shell, 16, 384, M_SURF, min_range: 10),             // 97 canon tracté à tube allongé
-    w!(72, 40, 65, Shell, 14, 384, M_SURF, salvo: 3, spread: 500, min_range: 8), // 98 canon tracté à obus à grappe
+    w!(144, 54, 65, Shell, 16, 384, M_SURF, min_range: 14),             // 97 canon tracté à tube allongé
+    w!(72, 40, 65, Shell, 14, 384, M_SURF, salvo: 3, spread: 500, min_range: 10), // 98 canon tracté à obus à grappe
     w!(28, 14, 7, Bullet, 40, 0, M_SURF),                               // 99 pisteur à mitrailleuse lourde
-    w!(35, 22, 50, Missile, 18, 160, M_SURF, salvo: 4, spread: 300),    // 100 pisteur à nacelles de roquettes
+    w!(35, 22, 50, Missile, 18, 160, M_SURF, salvo: 4, spread: 300, min_range: 3), // 100 pisteur à nacelles de roquettes
     w!(112, 28, 28, Bullet, 48, 0, M_SURF),                             // 101 cavalier à canon long
     w!(13, 8, 50, Fire, 0, 320, M_SURF, sustain: 34),                   // 102 cavalier à lance-flammes
     w!(64, 34, 44, Missile, 30, 200, M_AIR, salvo: 4),                  // 103 herse à missiles
-    w!(128, 40, 41, Shell, 14, 320, M_SURF, min_range: 8),              // 104 canon tracté à chargeur
+    w!(128, 40, 41, Shell, 14, 320, M_SURF, min_range: 10),             // 104 canon tracté à chargeur
     w!(672, 2, 29, Bite, 0, 0, M_LAND, prefer_buildings: true),         // 105 bélier à scies
     w!(13, 7, 50, Fire, 0, 320, M_SURF, sustain: 34),                   // 106 bélier : lance-flammes de proue
     w!(160, 30, 36, Bullet, 40, 128, M_SURF | M_AIR),                   // 107 bastion à affût antiaérien
@@ -563,7 +565,7 @@ pub const WEAPONS: [WeaponDef; 145] = [
     w!(2, 14, 110, Bullet, 0, 0, M_SURF, sustain: 36),                  // 112 mâtin : grappin magnétique (câble tendu ; voir troupeau::reel)
     w!(1760, 14, 33, Ion, 40, 640, M_SURF),                             // 113 berger : décharge d'arc (en zone)
     w!(1600, 14, 33, Ion, 40, 640, M_SURF, stun: 30),                   // 114 berger : arc paralysant (pas les géants)
-    w!(1040, 50, 95, Shell, 14, 704, M_SURF, min_range: 10),            // 115 berger : mortier lourd
+    w!(1040, 50, 95, Shell, 14, 704, M_SURF, min_range: 14),            // 115 berger : mortier lourd
     w!(53, 26, 110, Fire, 0, 160, M_SURF, sustain: 60),                 // 116 berger : lance-plasma (3 s)
     w!(35, 28, 7, Bullet, 50, 200, M_AIR),                              // 117 herse (canon antiaérien)
     // variantes des paliers supérieurs des Industriels (rôles en échelle, comme dans Supreme Commander)
@@ -576,9 +578,9 @@ pub const WEAPONS: [WeaponDef; 145] = [
     // trains blindés des Industriels (voir trains.rs)
     w!(24, 16, 8, Bullet, 45, 0, M_SURF),                               // 124 locomotive blindée : mitrailleuse de défense rapprochée
     w!(34, 30, 8, Bullet, 55, 256, M_AIR, salvo: 2),                    // 125 wagon antiaérien : flak jumelée
-    w!(240, 42, 80, Shell, 15, 448, M_SURF, min_range: 7),              // 126 wagon canon : obusier de 155 sur affût tournant
+    w!(240, 42, 80, Shell, 15, 448, M_SURF, min_range: 10),             // 126 wagon canon : obusier de 155 sur affût tournant
     // Souche : organismes des paliers supérieurs (voir docs/spec/races.md, « Profondeur de la Souche »)
-    w!(130, 36, 80, Spit, 14, 448, M_SURF, min_range: 6),               // 127 grand cracheur (acide en cloche)
+    w!(130, 36, 80, Spit, 14, 448, M_SURF, min_range: 9),               // 127 grand cracheur (acide en cloche)
     w!(24, 10, 70, Spit, 30, 320, M_LAND, stun: 60),                    // 128 étrangleur : enlace toute une zone
     w!(240, 2, 26, Bite, 0, 0, M_LAND),                                 // 129 broyeur
     w!(180, 4, 70, Spit, 10, 704, M_SURF),                              // 130 raie (grandes bombes de spores)
@@ -587,16 +589,16 @@ pub const WEAPONS: [WeaponDef; 145] = [
     w!(105, 22, 10, Bullet, 45, 0, M_SURF, salvo: 2),                   // 132 bouvier : canons jumelés des avant-bras
     w!(80, 18, 6, Bullet, 50, 0, M_SURF, salvo: 2),                     // 133 bouvier : canons rotatifs
     w!(520, 26, 30, Shell, 24, 256, M_SURF, prefer_buildings: true),    // 134 bouvier : canon de brèche
-    w!(60, 30, 80, Missile, 20, 192, M_SURF, salvo: 6, spread: 300),    // 135 bouvier : nacelles de roquettes (en plus)
+    w!(60, 30, 80, Missile, 20, 192, M_SURF, salvo: 6, spread: 300, min_range: 4), // 135 bouvier : nacelles de roquettes (en plus)
     w!(420, 28, 24, Shell, 26, 192, M_SURF, salvo: 2),                  // 136 gardian : canons de rempart
     w!(1500, 44, 40, Rail, 120, 0, M_SURF),                             // 137 gardian : canon à rail
     w!(120, 24, 5, Bullet, 50, 0, M_SURF, salvo: 2),                    // 138 gardian : canons-revolvers
     w!(40, 12, 50, Fire, 0, 384, M_SURF, sustain: 34),                  // 139 gardian : lance-flammes lourd
-    w!(70, 34, 100, Missile, 20, 224, M_SURF, salvo: 8, spread: 400),   // 140 gardian : roquettes d'épaule (en plus)
+    w!(70, 34, 100, Missile, 20, 224, M_SURF, salvo: 8, spread: 400, min_range: 5), // 140 gardian : roquettes d'épaule (en plus)
     w!(30, 30, 8, Bullet, 50, 256, M_AIR, salvo: 2),                    // 141 gardian : affût antiaérien d'épaule (en plus)
-    w!(600, 44, 80, Shell, 14, 448, M_SURF, min_range: 8),              // 142 gardian : mortier d'épaule (en plus)
+    w!(600, 44, 80, Shell, 14, 448, M_SURF, min_range: 12),             // 142 gardian : mortier d'épaule (en plus)
     // Souche : géants de fin de partie (voir docs/spec/races.md, « Géants de la Souche »)
-    w!(420, 70, 160, Spit, 12, 512, M_SURF, min_range: 14, prefer_buildings: true), // 143 pilonneur : boulet de fiel (siège)
+    w!(420, 70, 160, Spit, 12, 512, M_SURF, min_range: 21, prefer_buildings: true), // 143 pilonneur : boulet de fiel (siège)
     w!(560, 4, 40, Bite, 0, 512, M_LAND),                               // 144 ver-gouffre : gueule (toute une zone)
 ];
 /// Armes des améliorations des Transhumants (indices dans WEAPONS).

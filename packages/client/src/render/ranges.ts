@@ -18,6 +18,8 @@ const MAX_CIRCLES = 72;
 const MAX_QUADS = 12000;
 /** en deçà, une arme tombe à l'aplomb (bombe, morsure) : pas de cercle */
 const MIN_SHOWN = 5;
+/** zone morte (portée minimale) : montrée dès 2 cases (roquettes légères, cracheur) */
+const DEAD_SHOWN = 2;
 
 /** Portées (cases) à montrer pour des armes et un radar, la plus grande de chaque famille. */
 export function rangesOf(weapons: WeaponDef[], radar: number): Partial<Record<RangeKind, number>> {
@@ -32,7 +34,8 @@ export function rangesOf(weapons: WeaponDef[], radar: number): Partial<Record<Ra
       put("ground", w.range);
       if (w.mask & M_AIR) put("air", w.range);
     }
-    put("min", w.minRange ?? 0);
+    const m = w.minRange ?? 0;
+    if (m >= DEAD_SHOWN && m > (out.min ?? 0)) out.min = m;
   }
   put("radar", radar);
   // même portée au sol et en l'air : un seul contour

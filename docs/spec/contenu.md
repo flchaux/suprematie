@@ -179,6 +179,44 @@ Règles de protection :
 - **Murs** : un mur ennemi arrête les tirs directs (balles, plasma, ions, traits, rails, rayons instantanés) qui le traversent et prend le coup. Obus, missiles, bombes, torpilles, rayons prolongés et tirs vers ou depuis le ciel passent par-dessus.
 - **Paralysie** (canon à ions, impulsion électromagnétique) : seulement les unités des couches que l'arme vise (sol et mer), et les bâtiments ; les avions ne sont pas touchés.
 
+### Portée minimale
+
+Les armes qui tirent en cloche (obus d'artillerie, mortiers, crachats en cloche, missiles et roquettes) ont une zone morte : une cible au sol ou sur l'eau plus proche que leur portée minimale (`WeaponDef::min_range`, en cases, de centre à centre) n'est pas tirable. Une cible en vol n'en a pas (les drones guidés touchent un avion au-dessus d'eux) ; les armes antiaériennes et les intercepteurs n'en ont aucune. Le tir au sol obéit à la même règle.
+
+- Valeurs : de 25 à 33 % de la portée pour l'artillerie lourde, les mortiers et les lance-missiles ; de 13 à 18 % pour les roquettes légères, le cracheur et les drones guidés ; 11 à 12 % pour les deux canons à tir tendu de gros calibre (canons de rail du cuirassé, canon lourd de l'Arche, qui reste son arme principale).
+
+| Arme | Race | Portée | Minimale |
+| --- | --- | --- | --- |
+| Artillerie mobile | Industriels | 34 | 9 |
+| Artillerie lourde mobile | Industriels | 90 | 30 |
+| Artillerie fixe | Industriels | 150 | 45 |
+| Lance-missiles mobile (missiles tactiques) | Industriels | 60 | 15 |
+| Croiseur lance-missiles | Industriels | 90 | 22 |
+| Wagon canon (obusier) | Industriels | 42 | 10 |
+| Lance-roquettes à saturation | Industriels | 34 | 6 |
+| Lanceur de drones guidés (au sol seulement) | Industriels | 30 | 4 |
+| Cuirassé à canons de rail | Industriels | 75 | 8 |
+| Pilonneur (boulet de fiel) | Souche | 70 | 21 |
+| Sporange (défense) | Souche | 75 | 22 |
+| Grand cracheur | Souche | 36 | 9 |
+| Cracheur | Souche | 26 | 4 |
+| Canon tracté ; à obus à grappe ; à chargeur | Transhumants | 40 | 10 |
+| Canon tracté à tube allongé | Transhumants | 54 | 14 |
+| Mortier lourd du Berger | Transhumants | 50 | 14 |
+| Mortier d'épaule du Gardian | Transhumants | 44 | 12 |
+| Tourelle mortier de l'Arche | Transhumants | 32 | 8 |
+| Canon lourd de l'Arche | Transhumants | 42 | 5 |
+| Roquettes de l'Arche | Transhumants | 36 | 6 |
+| Roquettes d'épaule du Gardian | Transhumants | 34 | 5 |
+| Nacelles de roquettes du Bouvier | Transhumants | 30 | 4 |
+| Nacelles de roquettes du pisteur | Transhumants | 22 | 3 |
+
+- Le missile stratégique n'en a pas : il n'est pas une arme de la table, le silo le lance sur n'importe quel point et il touche aussi les unités de son joueur (décision du joueur).
+- Ciblage (`combat::too_close`) : l'unité au repos ou en attaque-déplacement prend la cible tirable la plus proche, hors de sa zone morte, et ne s'arrête pas pour une cible trop proche (elle poursuit son chemin). Une tourelle fixe se tait tant que rien n'est au-delà de sa zone morte.
+- Ordre d'attaque (unité ou tir au sol) : la zone morte est la plus petite de celles des armes qui peuvent viser la cible (`ameliorations::attack_min_range` ; 0 si l'une d'elles n'en a pas, contre un avion, ou pour le Bouvier et le Gardian, qui se battent à la portée de leur arme principale). À moins d'une case au-delà, l'unité recule en ligne droite à l'opposé de la cible, vers un point à mi-chemin de ses deux portées (deux cases au-delà de la zone morte au moins, `units::back_off`) ; une unité déployée (artillerie lourde, canon tracté) se replie avant, puis se redéploie à l'arrêt. Dos au bord de la carte, ou sans avancer depuis 6 s, elle renonce à l'ordre plutôt que de rester coincée.
+- Client : zone morte en rouge dans les cercles de portée de la sélection (dès 2 cases) et en anneau intérieur rouge pendant la pose d'une défense ; la fiche d'une unité donne « 9 à 34 cases ».
+- Tests : `sim/src/portee_min_tests.rs`.
+
 ### Déplacements
 
 - Séparation des unités (`update_units` dans `sim/src/units.rs`) : deux unités ne se bloquent jamais, elles se repoussent quand elles sont plus proches que la somme de leurs rayons. Entre alliés (même équipe), cette distance est tolérée plus courte, pour que les groupes passent mieux les passages étroits, se croisent et traversent des unités garées :

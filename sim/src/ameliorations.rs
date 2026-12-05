@@ -191,6 +191,20 @@ pub fn attack_range(w: &World, s: usize, target: u32) -> i32 {
     best.unwrap_or_else(|| crate::units::max_range(kind))
 }
 
+/// Portée minimale (cases) de l'unité `s` contre `target` (NONE : tir au sol) : la plus petite de celles des armes qui
+/// peuvent la viser, 0 si l'une d'elles n'en a pas ou si la cible vole. Plus près, elle ne peut pas tirer : en ordre
+/// d'attaque, elle recule (voir units::back_off).
+pub fn attack_min_range(w: &World, s: usize, target: u32) -> i32 {
+    if w.unit(target).is_some_and(|t| udef(w.units.kind[t]).layer == Layer::Air) {
+        return 0;
+    }
+    let (v, n) = weapons_of(w, s);
+    if crate::troupeau::closes_in(w, s) {
+        return WEAPONS[v[0] as usize].min_range;
+    }
+    v[..n].iter().map(|&wi| &WEAPONS[wi as usize]).filter(|d| d.mask & !M_AIR != 0).map(|d| d.min_range).min().unwrap_or(0)
+}
+
 /// Vitesse de l'unité `s` (sous-unités par tick), améliorations et surcharge comprises.
 #[inline]
 pub fn speed(w: &World, s: usize) -> i32 {
