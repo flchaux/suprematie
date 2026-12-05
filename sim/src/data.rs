@@ -437,7 +437,7 @@ macro_rules! w {
     };
 }
 
-pub const WEAPONS: [WeaponDef; 145] = [
+pub const WEAPONS: [WeaponDef; 149] = [
     w!(90, 22, 20, Bullet, 40, 0, M_SURF),                              // 0 canon du commandant
     w!(220, 26, 20, Plasma, 40, 256, M_SURF),                           // 1 canon renforcé
     w!(14, 14, 20, Blaster, 35, 0, M_SURF),                             // 2 robot de ligne
@@ -597,6 +597,11 @@ pub const WEAPONS: [WeaponDef; 145] = [
     // Souche : géants de fin de partie (voir docs/spec/races.md, « Géants de la Souche »)
     w!(420, 70, 160, Spit, 12, 512, M_SURF, min_range: 14, prefer_buildings: true), // 143 pilonneur : boulet de fiel (siège)
     w!(560, 4, 40, Bite, 0, 512, M_LAND),                               // 144 ver-gouffre : gueule (toute une zone)
+    // défenses des Industriels : robot mitrailleur et tourelles des paliers 2, 4 et 5 (voir W_MINIGUN…)
+    w!(7, 18, 3, Bullet, 60, 0, M_SURF),                                // 145 robot mitrailleur : mitrailleuse rotative (antipersonnel)
+    w!(10, 15, 60, Fire, 0, 384, M_SURF, sustain: 40),                  // 146 tourelle lance-flammes (2 s)
+    w!(20, 26, 100, Ion, 30, 512, M_SURF, stun: 50),                    // 147 tourelle à ions : décharge paralysante
+    w!(40, 36, 80, Laser, 0, 64, M_SURF, sustain: 40),                  // 148 tourelle laser (2 s)
 ];
 /// Armes des améliorations des Transhumants (indices dans WEAPONS).
 pub const W_SIEGE: u8 = 85;
@@ -652,6 +657,19 @@ pub const W_MATRON: u8 = 131;
 /// Souche : armes des géants de fin de partie (pilonneur, ver-gouffre ; la ruche errante crache comme la matrone).
 pub const W_POUNDER: u8 = 143;
 pub const W_WORM: u8 = 144;
+/// Défenses des Industriels : mitrailleuse rotative du robot mitrailleur (antipersonnel, voir `antipersonnel`),
+/// tourelles lance-flammes, à ions et laser.
+pub const W_MINIGUN: u8 = 145;
+pub const W_FLAME_TURRET: u8 = 146;
+pub const W_ION_TURRET: u8 = 147;
+pub const W_LASER_TURRET: u8 = 148;
+/// Arme antipersonnel : demi-dégâts contre une unité d'au moins `ARMORED_HP` points de vie (de base) et contre les
+/// bâtiments.
+#[inline]
+pub fn antipersonnel(weapon: u8) -> bool {
+    weapon == W_MINIGUN
+}
+pub const ARMORED_HP: i32 = 500;
 
 // ---------- Recherches ----------
 pub struct TechDef {
@@ -685,7 +703,7 @@ pub const T_CMD_CANNON: u8 = 34;
 pub const T_CMD_TELEPORT: u8 = 35;
 pub const T_LOGISTICS3: u8 = 31;
 
-pub const TECHS: [TechDef; 131] = [
+pub const TECHS: [TechDef; 134] = [
     t!("none", "Base", 0, 0, 0, [], ""),
     t!("automation", "Automatisation", 1, 10, 5, [], "Bras long, rail et gare, répartiteur ; améliorations : extracteur, générateur et dépôt"),
     t!("land_prod", "Production terrestre", 1, 15, 5, [], "Usine terrestre, drone ingénieur, robot de ligne, moto-glisseur, char léger"),
@@ -696,13 +714,13 @@ pub const TECHS: [TechDef; 131] = [
     t!("aa_turret", "Tourelle antiaérienne", 2, 15, 8, [3], "Tourelle antiaérienne"),
     t!("logistics2", "Logistique rapide", 3, 30, 10, [4], "Tapis rapide, assembleur rapide, trieur, débordement"),
     t!("chemistry", "Chimie", 3, 30, 10, [5], "Usine chimique (composites)"),
-    t!("engineer3", "Ingénierie avancée", 3, 25, 10, [4], "Drone ingénieur avancé"),
+    t!("engineer3", "Ingénierie avancée", 3, 25, 10, [4], "Drone ingénieur avancé, station de réparation"),
     t!("naval", "Marine", 3, 30, 10, [4], "Usine navale, frégate, sous-marin"),
     t!("assault", "Assaut", 3, 35, 10, [6], "Marcheur d'assaut, char glisseur, lance-missiles mobile, Gardien, lance-roquettes à saturation"),
     t!("heavy_air", "Aviation lourde", 3, 35, 10, [4], "Canonnière, bombardier, bombardier torpilleur, transport lourd"),
-    t!("heavy_turret", "Tourelle lourde", 3, 25, 10, [3], "Tourelle lourde, tourelle mobile déployable"),
+    t!("heavy_turret", "Tourelle lourde", 3, 25, 10, [3], "Tourelle lourde, tourelle mobile déployable, mur blindé"),
     t!("shields", "Boucliers", 4, 40, 12, [9], "Générateur de bouclier mobile et fixe"),
-    t!("ions", "Canons à ions", 4, 40, 12, [12], "Canon à ions mobile"),
+    t!("ions", "Canons à ions", 4, 40, 12, [12], "Canon à ions mobile, tourelle à ions"),
     t!("drones", "Drones guidés", 4, 40, 12, [12], "Lanceur de drones guidés"),
     t!("siege_walker", "Marcheur de siège", 4, 50, 12, [12], "Marcheur de siège"),
     t!("transfer", "Anneaux de transfert", 4, 40, 12, [9], "Plateforme de transfert"),
@@ -827,6 +845,10 @@ pub const TECHS: [TechDef; 131] = [
     t!("t_sensors", "Capteurs et pillage", 3, 18, 10, [T_T_GEAR, T_T_ELECTRONICS], "Radars du pisteur et de la herse, optique, observateur, capteurs multispectraux, télémètre, relais de commandement ; caissons de récupération, grappins", race: RACE_TRANSH),
     t!("t_fast_transfer", "Transferts rapides", 2, 15, 8, [T_T_FITTINGS], "Tous les transferts entre bâtiments 25 % plus rapides : soute vers fabricants, ateliers et générateurs, machines jumelles, transfert direct", race: RACE_TRANSH),
     t!("t_mixed_ore", "Fonte mixte", 1, 10, 6, [], "La foreuse nomade tire du minerai métallique de tout gisement de fer ou de cuivre ; la fonderie nomade en fait des plaques de fer ou de cuivre", race: RACE_TRANSH),
+    // ----- Industriels, suite : défenses (robot mitrailleur, tourelles lance-flammes et laser) -----
+    t!("rotary_guns", "Armes rotatives", 2, 20, 8, [2], "Robot mitrailleur"),
+    t!("flamers", "Lance-flammes", 2, 20, 8, [5], "Tourelle lance-flammes"),
+    t!("laser_turret", "Tourelle laser", 5, 60, 15, [14, 20], "Tourelle laser"),
 ];
 const _: () = assert!(TECHS.len() <= crate::world::MAX_TECHS, "trop de recherches pour world::Techs");
 /// Recherches qui débloquent des améliorations des Transhumants (indices dans TECHS).
@@ -931,6 +953,12 @@ pub const T_HEAVY_NAVY: u8 = 47;
 pub const T_HEAVY_AA: u8 = 96;
 /// Trains blindés : locomotive blindée et wagons armés, achetés à une gare (voir trains.rs).
 pub const T_ARMORED_TRAINS: u8 = 97;
+pub const T_ENGINEER3: u8 = 10;
+pub const T_HEAVY_TURRET: u8 = 14;
+pub const T_IONS: u8 = 16;
+pub const T_ROTARY_GUNS: u8 = 131;
+pub const T_FLAMERS: u8 = 132;
+pub const T_LASER_TURRET: u8 = 133;
 /// Sous-marin chasseur : sonar de 30 cases, comme les grands navires (voir combat::update_visibility).
 pub const U_HUNTER_SUB: u16 = 101;
 /// Chrysalides de la Souche (voir metamorphose.rs).
@@ -992,6 +1020,8 @@ pub enum BClass {
     /// Relais logistique : étend le réseau des dépôts, ses drones portent des dépôts reliés aux destinations
     /// à sa portée (voir drones.rs, « Relais logistiques »).
     Relay,
+    /// Station de réparation : répare les unités et les bâtiments de son joueur autour d'elle (voir buildings/speciaux.rs).
+    Repair,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1017,7 +1047,7 @@ pub struct BuildingDef {
     pub speed: i32, // vitesse de fabrication (%), vitesse de tapis
     pub crafter: Crafter,
     pub factory: FactoryKind,
-    pub weapon: i8,
+    pub weapon: i16,
     pub supply: i32,  // rayon d'alimentation (cases), 0 = pas un pylône
     pub connect: i32, // portée de connexion entre pylônes
     pub radar: i32,
@@ -1178,8 +1208,15 @@ pub const B_GANGLION: u16 = 82;
 pub const B_BILE_GLAND: u16 = 83;
 pub const B_MEMBRANE_DOME: u16 = 84;
 pub const B_TERRAFORMER: u16 = 85;
+pub const B_FLAME_TURRET: u16 = 86;
+pub const B_ION_TURRET: u16 = 87;
+pub const B_LASER_TURRET: u16 = 88;
+pub const B_REPAIR_STATION: u16 = 89;
+pub const B_ARMORED_WALL: u16 = 90;
+/// Station de réparation : rayon (cases) ; elle rend 1 % des points de vie par seconde (sans cumul entre stations).
+pub const REPAIR_RANGE: i32 = 10;
 
-pub const BUILDINGS: [BuildingDef; 86] = [
+pub const BUILDINGS: [BuildingDef; 91] = [
     BuildingDef { key: "extractor", name: "Extracteur", size: (2, 2), hp: 400, power_use: 90, cost: &[(IRON_PLATE, 10), (COPPER_PLATE, 5)], build: 4, class: BClass::Extractor, deposit: 255, ..BD },
     BuildingDef { key: "belt1", name: "Tapis roulant", hp: 60, cost: &[(IRON_PLATE, 1)], build: 1, power_use: 1, class: BClass::Belt, speed: 24, passable: true, vision: 0, ..BD },
     BuildingDef { key: "belt2", name: "Tapis rapide", hp: 80, cost: &[(IRON_PLATE, 1), (GEAR, 1)], build: 1, tech: 8, power_use: 2, class: BClass::Belt, speed: 48, passable: true, vision: 0, ..BD },
@@ -1285,6 +1322,13 @@ pub const BUILDINGS: [BuildingDef; 86] = [
     BuildingDef { key: "membrane_dome", name: "Dôme de membrane", size: (2, 2), hp: 1800, cost: &[(SEVE, 320), (SELS, 140), (EAU, 80)], build: 24, tech: T_S_VEILS, class: BClass::Shield, shield_r: 12, shield_hp: 7000, vision: 10, race: RACE_SOUCHE, ..BD },
     // Souche, biomes (voir biomes.rs) : terraformeur, qui change en prairie le désert et les terres volcaniques de son rayon
     BuildingDef { key: "terraformer", name: "Terraformeur", size: (2, 2), hp: 900, cost: &[(SEVE, 120), (SELS, 40)], build: 12, class: BClass::Organ, vision: 10, race: RACE_SOUCHE, ..BD },
+    // ----- Industriels : défenses des paliers 2 à 5 (tourelles lance-flammes, à ions, laser ; station de réparation ;
+    // mur blindé) -----
+    BuildingDef { key: "flame_turret", name: "Tourelle lance-flammes", size: (2, 2), hp: 2400, cost: &[(STEEL, 10), (FUEL, 6), (GEAR, 4), (CIRCUIT, 3)], build: 7, tech: T_FLAMERS, class: BClass::Turret, weapon: W_FLAME_TURRET as i16, vision: 16, ..BD },
+    BuildingDef { key: "ion_turret", name: "Tourelle à ions", size: (2, 2), hp: 2500, power_use: 150, cost: &[(STEEL, 14), (PROCESSOR, 5), (CIRCUIT, 6)], build: 12, tech: T_IONS, class: BClass::Turret, weapon: W_ION_TURRET as i16, vision: 28, ..BD },
+    BuildingDef { key: "laser_turret", name: "Tourelle laser", size: (2, 2), hp: 7000, power_use: 600, cost: &[(STEEL, 30), (COMPOSITE, 12), (PROCESSOR, 10), (REFINED_CRYSTAL, 8)], build: 24, tech: T_LASER_TURRET, class: BClass::Turret, weapon: W_LASER_TURRET as i16, vision: 38, ..BD },
+    BuildingDef { key: "repair_station", name: "Station de réparation", size: (2, 2), hp: 1800, power_use: 200, cost: &[(STEEL, 12), (GEAR, 6), (CIRCUIT, 8)], build: 10, tech: T_ENGINEER3, class: BClass::Repair, vision: 12, ..BD },
+    BuildingDef { key: "armored_wall", name: "Mur blindé", hp: 5000, cost: &[(STEEL, 4)], build: 3, tech: T_HEAVY_TURRET, class: BClass::Wall, vision: 0, ..BD },
 ];
 
 /// Rayon d'action d'une base de robots (cases) et nombre de robots par base.
@@ -1491,12 +1535,13 @@ pub const U_MECANO: u16 = 108;
 /// bipèdes d'assaut des Transhumants (voir troupeau.rs)
 pub const U_DROVER: u16 = 114;
 pub const U_HERDER: u16 = 115;
+pub const U_MINIGUN_ROBOT: u16 = 119;
 /// rayon (cases) de la bulle du brouilleur : les unités alliées dedans n'apparaissent pas au radar ennemi
 pub const JAM_RADIUS: i32 = 12;
 /// intercepteurs embarqués au plus par porte-avions
 pub const CARRIER_WING: u16 = 6;
 
-pub const UNITS: [UnitDef; 119] = [
+pub const UNITS: [UnitDef; 120] = [
     UnitDef { key: "commander", name: "Robot de commandement", hp: 12000, speed: 22, radius: 180, weapons: &[0], vision: 26, factory: FactoryKind::None, build_power: 20, drones: 4, supply: 30, hold: 100, tier: 0, commander: true, ..UD },
     UnitDef { key: "eng1", name: "Drone ingénieur", layer: Layer::Hover, hp: 300, speed: 40, radius: 100, cost: &[(IRON_PLATE, 6), (GEAR, 2), (CIRCUIT, 2)], build: 6, tech: 2, build_power: 10, drones: 2, supply: 25, hold: 40, altitude: 160, ..UD },
     UnitDef { key: "eng3", name: "Drone ingénieur avancé", layer: Layer::Hover, hp: 700, speed: 45, radius: 110, cost: &[(STEEL, 5), (CIRCUIT, 4), (ENGINE, 2)], build: 10, tech: 10, build_power: 25, drones: 3, supply: 35, hold: 80, tier: 3, altitude: 170, ..UD },
@@ -1647,6 +1692,8 @@ pub const UNITS: [UnitDef; 119] = [
     UnitDef { key: "pounder", name: "Pilonneur", hp: 2600, speed: 16, radius: 320, weapons: &[W_POUNDER], vision: 26, cost: &[(SEVE, 280), (SELS, 130)], build: 32, tech: T_S_POUNDERS, tier: 5, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
     UnitDef { key: "hive", name: "Ruche errante", hp: 16000, speed: 18, radius: 600, weapons: &[W_MATRON], vision: 30, cost: &[(SEVE, 1300), (SELS, 560)], build: 110, tech: T_S_HIVES, factory: FactoryKind::None, tier: 6, bio: true, race: RACE_SOUCHE, ..UD },
     UnitDef { key: "chasm_worm", name: "Ver-gouffre", hp: 22000, speed: 30, radius: 560, weapons: &[W_WORM], vision: 24, cost: &[(SEVE, 1250), (SELS, 540)], build: 110, tech: T_S_WORMS, factory: FactoryKind::None, tier: 6, bio: true, race: RACE_SOUCHE, ..UD },
+    // ----- Industriels : robot mitrailleur (palier 2), contre l'infanterie : forte cadence, faibles dégâts par coup -----
+    UnitDef { key: "minigun_robot", name: "Robot mitrailleur", hp: 650, speed: 24, radius: 110, weapons: &[W_MINIGUN], cost: &[(STEEL, 3), (GEAR, 3), (AMMO, 2), (CIRCUIT, 1)], build: 7, tech: T_ROTARY_GUNS, tier: 2, ..UD },
 ];
 
 /// Vitesse d'une unité en sous-unités par tick.

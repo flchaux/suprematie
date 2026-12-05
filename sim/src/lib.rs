@@ -679,6 +679,8 @@ mod formation_tests;
 #[cfg(test)]
 mod paliers_tests;
 #[cfg(test)]
+mod defenses_tests;
+#[cfg(test)]
 mod usines_tests;
 #[cfg(test)]
 mod nature_tests;

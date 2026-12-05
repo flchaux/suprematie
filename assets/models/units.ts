@@ -20,6 +20,7 @@ import { TRANSH_UNIT_MODELS } from "./transhumants.ts";
 import { PALIERS_AIR } from "./paliers-air.ts";
 import { PALIERS_TERRE_MER } from "./paliers-terre-mer.ts";
 import { TRAINS_BLINDES } from "./trains-blindes.ts";
+import { DEFENSE_UNIT_MODELS } from "./defenses.ts";
 
 /**
  * Place une pièce le long d'un axe incliné (canon, rampe) : `base` = origine de l'axe, `elev` = angle
@@ -1820,6 +1821,8 @@ export const UNIT_MODELS: Record<string, Model> = {
   ...PALIERS_AIR,
   // train blindé (voir trains-blindes.ts)
   ...TRAINS_BLINDES,
+  // robot mitrailleur (voir defenses.ts)
+  ...DEFENSE_UNIT_MODELS,
   // faune : le mordeur en trois stades (voir faune.ts)
   ...BEAST_MODELS,
   ...ANCIENT_UNIT_MODELS,

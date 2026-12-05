@@ -169,6 +169,7 @@ pub fn update_buildings(w: &mut World) {
             // nid de la faune : il crache sur les avions et les navires
             BClass::Nest => crate::combat::building_weapon(w, b),
             BClass::Shield => tick_shield(w, b),
+            BClass::Repair => tick_repair(w, b),
             BClass::Silo => tick_ammo_builder(w, b, MISSILE_COST, 1, 1200),
             BClass::AntiMissile => {
                 tick_ammo_builder(w, b, INTERCEPTOR_COST, 3, 400);

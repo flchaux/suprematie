@@ -556,14 +556,14 @@ pub fn building_shield(bb: &Building) -> (i32, i32) {
 
 /// Arme d'un bâtiment (canon long du bastion, affût antiaérien).
 #[inline]
-pub fn building_weapon(bb: &Building) -> i8 {
+pub fn building_weapon(bb: &Building) -> i16 {
     if bb.mods == 0 {
         return bb.def().weapon;
     }
     match (fit(bb) == M_BASTION_LONG, spec(bb) == M_BASTION_FLAK) {
-        (true, true) => W_BASTION_LONG_DUAL as i8,
-        (true, false) => W_BASTION_LONG as i8,
-        (false, true) => W_BASTION_DUAL as i8,
+        (true, true) => W_BASTION_LONG_DUAL as i16,
+        (true, false) => W_BASTION_LONG as i16,
+        (false, true) => W_BASTION_DUAL as i16,
         _ => bb.def().weapon,
     }
 }

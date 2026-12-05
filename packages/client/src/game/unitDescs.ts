@@ -56,6 +56,7 @@ export const UNIT_DESCS: Record<string, string> = {
   roll_droid: "Roule très vite sans tirer ; à l'arrêt, se déplie en tourelle à bouclier.",
   replicator: "Dévore les bâtiments et s'y multiplie. Seuls armes à feu, obus, canon de rail et disrupteur le blessent.",
   disruptor: "Arme contre les réplicateurs et leurs ruches. Un cinquième des dégâts contre le reste.",
+  minigun_robot: "Mitrailleuse rotative à cadence très rapide, moyenne portée. Fauche l'infanterie ; moitié moins efficace contre les blindés et les bâtiments.",
   heavy_tank: "Char très blindé à canon lourd, contre le sol et la mer. Lent.",
   flak: "Flak lourde à éclats, contre les avions seulement. Grande zone.",
   armored_loco: "Tête du train blindé, achetée à une gare : très résistante, mitrailleuse contre le sol. Détruite, le train est perdu.",

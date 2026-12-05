@@ -129,6 +129,8 @@ export class SkirmishAI implements Bot {
   /** puissance terrestre ennemie (la plus forte) / la nôtre */
   landRatio = 1;
   turretsAA = 0;
+  /** stations de réparation prévues autour des défenses */
+  repairPlanned = 0;
   /** le commandant se met à l'abri jusqu'à ce tick (pas de construction) */
   cmdHoldUntil = -1;
   /** le commandant se défend jusqu'à ce tick : pas de chantier (il ne tire pas en construisant) */
