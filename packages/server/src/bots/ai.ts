@@ -156,6 +156,8 @@ export class SkirmishAI implements Bot {
   dryGens = 0;
   /** dépôts (cases) bien pourvus en hydrocarbure, à relier aux générateurs à sec */
   fuelDepots: [number, number][] = [];
+  /** tick du début de la panne totale en cours (plus un kW produit alors que la base en demande), 0 sinon (fuel.ts) */
+  blackoutSince = 0;
   /** extracteurs mis en pause par l'IA (voir unjam, arsenal.ts) */
   pausedMines = new Set<number>();
   /** bot de la Souche (souche/) : son état, créé à la première décision ; null pour les Industriels */

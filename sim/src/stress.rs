@@ -599,8 +599,8 @@ pub fn showcase_demo() -> World {
     let mut w = World::new(&[11, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
     w.infinite_grid = true;
     for pl in w.players.iter_mut() {
-        pl.researched[0] = u64::MAX;
-        pl.researched[1] = u64::MAX;
+        // toutes les recherches (les mots au-delà de 128 aussi : tourelles lance-flammes et laser…)
+        pl.researched = Techs([u64::MAX; TECH_WORDS]);
         // de quoi poser le socle à EPPZ
         pl.eppz = 1;
     }
