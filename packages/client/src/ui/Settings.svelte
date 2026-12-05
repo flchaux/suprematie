@@ -15,7 +15,13 @@
   <label class="row"><Icon name="music" /> <span>Musique</span><input type="range" min="0" max="1" step="0.05" value={ui.music} oninput={(e) => client.setMusicVolume(Number((e.target as HTMLInputElement).value))} /></label>
   <label class="row" title="Distance de la caméra à partir de laquelle les unités deviennent des icônes"><Icon name="icons" /> <span>Vue stratégique</span><input type="range" min="80" max="600" step="10" value={client.iconDistance()} oninput={(e) => client.setIconDistance(Number((e.target as HTMLInputElement).value))} /></label>
   <div class="kicker sub">Graphismes</div>
-  <label class="row"><Icon name="eye" /> <span>Ombres portées</span><input type="checkbox" checked={ui.gfx.shadows} onchange={(e) => client.setGfx({ shadows: (e.target as HTMLInputElement).checked })} /></label>
+  <label class="row" title="Économiques : ombres moins nettes, recalculées une image sur deux, sans celles des décorations et des débris"><Icon name="eye" /> <span>Ombres portées</span>
+    <select value={!ui.gfx.shadows ? "off" : ui.gfx.shadowEco ? "eco" : "fine"} onchange={(e) => { const v = (e.target as HTMLSelectElement).value; client.setGfx({ shadows: v !== "off", shadowEco: v === "eco" }); }}>
+      <option value="fine">Fines</option>
+      <option value="eco">Économiques</option>
+      <option value="off">Désactivées</option>
+    </select>
+  </label>
   <label class="row"><Icon name="factory" /> <span>Textures des modèles</span><input type="checkbox" checked={ui.gfx.textures} onchange={(e) => client.setGfx({ textures: (e.target as HTMLInputElement).checked })} /></label>
   <label class="row" title="Textures du sol mélangées selon l'altitude et la pente"><Icon name="map" /> <span>Détails du sol</span><input type="checkbox" checked={ui.gfx.ground} onchange={(e) => client.setGfx({ ground: (e.target as HTMLInputElement).checked })} /></label>
   <label class="row" title="Herbes, buissons, arbres, rochers et débris sur le sol ; câbles des Transhumants"><Icon name="seed" /> <span>Décorations</span><input type="checkbox" checked={ui.gfx.decor} onchange={(e) => client.setGfx({ decor: (e.target as HTMLInputElement).checked })} /></label>

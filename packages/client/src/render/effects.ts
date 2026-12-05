@@ -131,6 +131,8 @@ class DebrisPool {
   f: Float32Array; // x y z vx vy vz age life size rx ry rz wx wy wz
   mesh: THREE.InstancedMesh;
   static S = 15;
+  /** ombres portées des débris (coupées en ombres économiques) */
+  shadows = true;
   constructor(public max: number, public map: MapData) {
     this.alive = new Uint8Array(max);
     this.f = new Float32Array(max * DebrisPool.S);
@@ -203,7 +205,7 @@ class DebrisPool {
     }
     this.mesh.count = top;
     // sans débris, pas d'ombre : la passe d'ombre saute le maillage
-    this.mesh.castShadow = top > 0;
+    this.mesh.castShadow = this.shadows && top > 0;
     sendInstances(this.mesh);
     return top;
   }

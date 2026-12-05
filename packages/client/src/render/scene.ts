@@ -199,12 +199,33 @@ export class GameScene {
     this.postNoBloom = make(false);
     this.post = make(true);
   }
+  /**
+   * Finesse des ombres (réglage « ombres économiques ») : taille de la carte d'ombre, ombres des décorations et des
+   * débris. La carte est recalculée par `updateShadow`, jamais d'elle-même.
+   */
+  private applyShadowDetail(): void {
+    const eco = this.gfx.shadowEco === true;
+    const size = eco ? 1024 : 2048;
+    const shadow = this.sun.shadow;
+    if (shadow.mapSize.x !== size) shadow.mapSize.set(size, size);
+    shadow.autoUpdate = false;
+    shadow.needsUpdate = true;
+    this.shadowAt = "";
+    this.decor?.setShadows(!eco);
+    if (this.entities) this.entities.effects.debris.shadows = !eco;
+  }
+  /** position de la caméra d'ombre au dernier calcul de la carte (vide : à recalculer) */
+  private shadowAt = "";
+  /** images depuis le dernier calcul de la carte d'ombre */
+  private shadowAge = 0;
+
   /** chaîne d'image sans halo (réglage graphique) */
   postNoBloom: THREE.RenderPipeline | null = null;
 
   applySettings(g: GfxSettings): void {
     this.gfx = { ...g };
     this.sun.castShadow = g.shadows;
+    this.applyShadowDetail();
     setTexturesEnabled(g.textures !== false);
     this.renderer.shadowMap.enabled = g.shadows;
     if (this.entities) this.entities.effects.quality = g.effects;
@@ -250,6 +271,7 @@ export class GameScene {
     this.entities.effects.quality = this.gfx.effects;
     this.entities.setShieldFx(this.gfx.shieldFx !== false);
     this.entities.marks.setEnabled(this.gfx.marks !== false);
+    this.applyShadowDetail();
     this.scene.add(this.entities.group);
     this.cables?.dispose();
     this.cables = new Cables(map, data);
@@ -664,6 +686,15 @@ export class GameScene {
     sun.position.copy(c).addScaledVector(this.sunDir, 400);
     sun.target.updateMatrixWorld();
     this.stats.shadowSize = half * 2;
+    // carte d'ombre recalculée quand la caméra d'ombre a bougé (d'un texel au moins), sinon à chaque image (une sur
+    // deux en ombres économiques : les unités avancent peu d'une image à l'autre) ; en pause, rien ne bouge
+    const at = `${c.x.toFixed(3)} ${c.y.toFixed(3)} ${c.z.toFixed(3)} ${half}`;
+    const every = this.gfx.shadowEco ? 2 : 1;
+    if (at !== this.shadowAt || (!this.paused && ++this.shadowAge >= every)) {
+      sun.shadow.needsUpdate = true;
+      this.shadowAt = at;
+      this.shadowAge = 0;
+    }
   }
 
   /** partie en pause : unités, tourelles et effets figés (la caméra, l'eau et les repères continuent) */
