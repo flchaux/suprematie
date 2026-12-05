@@ -1367,11 +1367,13 @@ export class Planner {
    * collé au dépôt qui a l'hydrocarbure (fuel.ts, panne totale). Les cases libres du plan d'abord ; sinon toute place
    * que la simulation accepte (les abords d'un dépôt de mine sont gardés libres par le plan).
    */
-  gluedSpot(kind: number, bx: number, by: number, s: number): [number, number] | null {
+  gluedSpot(kind: number, bx: number, by: number, s: number, avoid: [number, number][] = []): [number, number] | null {
     const cands: [number, number][] = [];
     for (let k = -1; k < s; k++) cands.push([bx - 2, by + k], [bx + s, by + k], [bx + k, by - 2], [bx + k, by + s]);
+    // (`avoid` : coins de bâtiments 2 × 2 déjà prévus là, pas encore posés)
+    const clash = (x: number, y: number) => avoid.some(([ax, ay]) => Math.abs(ax - x) < 2 && Math.abs(ay - y) < 2);
     for (const strict of [true, false]) {
-      for (const [x, y] of cands) if ((!strict || this.areaFree(x, y, 2)) && this.sim.canPlace(this.slot, kind, x, y, 0)) return [x, y];
+      for (const [x, y] of cands) if (!clash(x, y) && (!strict || this.areaFree(x, y, 2)) && this.sim.canPlace(this.slot, kind, x, y, 0)) return [x, y];
     }
     return null;
   }

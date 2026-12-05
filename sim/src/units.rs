@@ -1221,7 +1221,7 @@ fn run_order(w: &mut World, s: usize) -> u32 {
         Order::Harvest { x, y } => {
             // commandant : extraire le minerai du gisement et le fondre dans sa fonderie intégrée ;
             // ingénieur : extraire la ressource brute
-            let Some((_, out, cycle)) = harvest_yield(w, owner, kind, x, y) else {
+            let Some((raw, out, cycle)) = harvest_yield(w, owner, kind, x, y) else {
                 pop_order(w, s);
                 return NONE;
             };
@@ -1244,8 +1244,9 @@ fn run_order(w: &mut World, s: usize) -> u32 {
                 w.units.cold[s].timer = HV_FULL;
                 return NONE;
             }
-            // pureté du gisement récolté
-            let mult = w.players[o].res_mult.max(1) as u32 * w.map.purity_under(x, y, 1, 1) / 100;
+            // pureté du gisement récolté ; puits d'hydrocarbure : le débit suit sa réserve (voir puits.rs)
+            let well = if raw == HYDROCARBON { crate::puits::spot_at(&w.map, x, y) } else { NONE };
+            let mult = w.players[o].res_mult.max(1) as u32 * w.map.purity_under(x, y, 1, 1) / 100 * crate::puits::rate(w, well) / 1000;
             let need = cycle * 100;
             let c = &mut w.units.cold[s];
             c.timer = HV_WORKING;
@@ -1255,6 +1256,8 @@ fn run_order(w: &mut World, s: usize) -> u32 {
                 c.work -= need;
                 crate::drones::put(&mut c.hold, out, n);
                 w.players[o].produced[out as usize] += n as u32;
+                // toute unité tirée d'un puits entame sa réserve
+                crate::puits::draw(w, well, owner);
             }
             NONE
         }

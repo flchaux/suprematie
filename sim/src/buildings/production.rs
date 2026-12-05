@@ -55,17 +55,24 @@ pub(super) fn tick_extractor(w: &mut World, b: usize) {
     let purity = purity_of(&w.buildings[b]);
     // foreuse nomade des Transhumants : six fois plus vite sur un gisement neuf (DRILL_FRESH), moins l'usure du gisement
     let nomad = if w.buildings[b].kind == B_T_DRILL { crate::transhumants::drill_speed(w, b) } else { 1000 };
+    // puits d'hydrocarbure : le débit suit la réserve du gisement (100 % à 25 %, voir puits.rs)
+    let well = crate::puits::rate_of(w, b);
+    let k = if well == 1000 { nomad } else { nomad * well / 1000 };
     let bb = &mut w.buildings[b];
     bb.working = s > 0;
     // niveau d'amélioration : vitesse en % du niveau 0
     let gain = s as u32 * mult * lvl.speed / 100 * purity / 100 * clock_of(bb) / 100;
-    bb.progress += if nomad == 1000 { gain } else { (gain as u64 * nomad as u64 / 1000) as u32 };
+    bb.progress += if k == 1000 { gain } else { (gain as u64 * k as u64 / 1000) as u32 };
     if bb.progress >= 30 * RECIPE_SCALE {
         bb.progress -= 30 * RECIPE_SCALE;
         bb.out += 1;
         flow_add(bb, w.tick, 1);
         let it = bb.recipe as usize;
         w.players[owner].produced[it] += 1;
+        if it == HYDROCARBON as usize {
+            let spot = bb.link;
+            crate::puits::draw(w, spot, owner as u8);
+        }
     }
 }
 

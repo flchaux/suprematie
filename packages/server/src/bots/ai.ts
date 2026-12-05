@@ -145,6 +145,11 @@ export class SkirmishAI implements Bot {
   noFuelDepot = new Map<number, number>();
   /** tick de la dernière mine de combustible lancée */
   lastFuelMine = -1e9;
+  /** puits d'hydrocarbure : réserve et débit (‰) par gisement, relus toutes les 10 s (fuel.ts, `wellLevels`) */
+  wells: Int32Array | null = null;
+  wellsAt = -1e9;
+  /** centrales avancées : générateurs posés à la mine de combustible de chaque gisement (fuel.ts) */
+  fuelPlants: Record<number, number> = {};
   // marine et transports : données simples (sauvegardées telles quelles ; absentes d'une vieille sauvegarde,
   // elles gardent leur valeur de départ)
   arsenal: ArsenalState = newArsenal();

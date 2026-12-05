@@ -11,6 +11,7 @@ export interface SimExports {
   restore(nBytes: number): number;
   data_json(): number;
   map_info(): number;
+  well_levels(): number;
   map_heights(): number;
   map_biomes(): number;
   bot_dump(): number;
@@ -125,6 +126,10 @@ export class Sim {
   }
   mapInfo(): Int32Array {
     return this.outI32(this.ex.map_info());
+  }
+  /** Puits d'hydrocarbure : par gisement (ordre de `mapInfo`), réserve restante et débit en ‰ (sim puits.rs). */
+  wellLevels(): Int32Array {
+    return this.outI32(this.ex.well_levels());
   }
   mapHeights(): Uint8Array {
     return this.outBytes(this.ex.map_heights());

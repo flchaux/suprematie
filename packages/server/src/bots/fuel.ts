@@ -10,7 +10,48 @@ import type { SkirmishAI } from "./ai.ts";
 // générateur a un dépôt collé ; des mines de combustible (extracteur d'hydrocarbure, qui tourne sans
 // électricité, et dépôt collé) remplissent leur dépôt, où le drone de chaque générateur (30 cases) vient
 // chercher son combustible.
-// Un extracteur de base donne 2 hydrocarbures en 3 s, soit environ 1 000 kW.
+// Un extracteur de base donne 2 hydrocarbures en 3 s, soit environ 1 000 kW, sur un puits plein : les puits
+// faiblissent (sim puits.rs : de 100 % à 25 % du débit à mesure que leur réserve baisse). Les mines se comptent donc
+// en kW que donnent encore leurs puits (`fuelCapacity`), et une mine neuve va au puits qui rend le plus par case de
+// trajet, au besoin hors de la base, en zone disputée ; loin des générateurs, elle reçoit son propre générateur
+// relié au réseau (centrale avancée).
+
+/** Puits d'hydrocarbure : réserve et débit (‰) de chaque gisement, relus toutes les 10 s (sim `well_levels`). */
+export function wellLevels(ai: SkirmishAI): Int32Array {
+  if (!ai.wells || ai.tick - ai.wellsAt >= 200) {
+    ai.wells = ai.ctx.sim.wellLevels();
+    ai.wellsAt = ai.tick;
+  }
+  return ai.wells;
+}
+
+/** Ce que rend encore le gisement `i` par rapport à un puits plein normal : pureté × débit (0,125 à 2). */
+export function wellValue(ai: SkirmishAI, i: number): number {
+  const w = wellLevels(ai);
+  const rate = w.length > 2 * i + 1 ? w[2 * i + 1] / 1000 : 1;
+  return ((ai.ctx.map.spots[i]?.purity || 100) / 100) * rate;
+}
+
+/** Ce que brûle un générateur de base d'une centrale avancée (kW). */
+const PLANT_GEN_KW = 400;
+
+/** kW que donnent encore nos mines de combustible (extracteur de base : 1 000 kW sur un puits plein normal) ; une
+ * centrale avancée ne donne que ce que ses générateurs brûlent (son hydrocarbure ne va pas ailleurs). */
+export function fuelCapacity(ai: SkirmishAI): number {
+  let kw = 0;
+  for (const i of ai.fuelMines) {
+    const well = 1000 * wellValue(ai, i);
+    const gens = ai.fuelPlants[i] ?? 0;
+    kw += gens > 0 ? Math.min(well, gens * PLANT_GEN_KW) : well;
+  }
+  return kw;
+}
+
+/** L'énergie manque et nos puits ne couvrent plus la charge (ils ont faibli, ou des mines sont perdues) : il faut des
+ * puits neufs, pas des générateurs de plus (builders.ts). */
+export function fuelWeak(ai: SkirmishAI): boolean {
+  return ai.tick >= 2400 && ai.me.powerProd < ai.me.powerUse * 0.9 && fuelCapacity(ai) < ai.loadAvg;
+}
 
 /** La réserve d'hydrocarbure est restée presque vide ces 30 dernières secondes. */
 export function fuelShort(ai: SkirmishAI): boolean {
@@ -27,6 +68,7 @@ export function fuelMineCount(ai: SkirmishAI): number {
     const st = ai.placementState({ kind: ai.ids.b.extractor, x: s.x, y: s.y, dir: 0 });
     if (st === 1 || st === 3) return true;
     if (s.st === 1) s.st = 0;
+    delete ai.fuelPlants[i];
     return false;
   });
   return ai.fuelMines.length;
@@ -174,14 +216,41 @@ export function fuelBuilders(ai: SkirmishAI, L: EngBuilder[]): void {
       },
     });
   }
-  // mines de combustible : autant que la charge le demande, une de plus si la réserve reste vide
+  // mines de combustible : autant que la charge le demande (une mine de 1 000 kW pour 900 kW de charge), comptées en kW
+  // que leurs puits donnent encore ; une de plus si la réserve reste vide
   const n = fuelMineCount(ai);
-  let want = 1 + Math.floor(ai.loadAvg / 900);
+  const cap = fuelCapacity(ai);
+  const weak = cap < Math.max(1000, (ai.loadAvg * 1000) / 900);
+  if (ai.debug && ai.thinkN % 120 === 1) ai.log("combustible :", n, "mines,", Math.round(cap), "kW de puits pour", Math.round(ai.loadAvg), "kW de charge, production", ai.me.powerProd, "kW");
+  let want = weak ? n + 1 : n;
   // réserve vide : une mine de plus, le temps que la précédente se fasse sentir
   const short = fuelShort(ai) && ai.tick - ai.lastFuelMine > 2400;
   if (short) want = Math.max(want, n + 1);
-  if (n >= Math.min(want, 10) || (n > 0 && ai.stock(ai.ids.item.hydrocarbon) > 150 && ai.dryGens < 2)) return;
-  L.push({ name: "fuel", prio: n === 0 ? 995 : short ? 950 : 770, remote: n > 0, est: [18, 5], make: () => makeFuelMine(ai, n) });
+  // assez d'hydrocarbure en réserve : pas de mine de plus, sauf si l'énergie manque (cette réserve peut dormir dans le
+  // dépôt d'une centrale avancée, hors de portée des drones des générateurs de la base)
+  const plenty = ai.stock(ai.ids.item.hydrocarbon) > 150 && ai.dryGens < 2 && !(weak && ai.me.powerProd < ai.me.powerUse * 0.9);
+  if (n >= Math.min(want, MAX_FUEL_MINES) || (n > 0 && plenty)) return;
+  L.push({ name: "fuel", prio: n === 0 ? 995 : short || fuelWeak(ai) ? 950 : 770, remote: n > 0, est: [18, 5], make: () => makeFuelMine(ai, n) });
+}
+
+/** Mines de combustible au plus (les puits faiblis comptent : une mine au plancher rend encore 25 %). */
+const MAX_FUEL_MINES = 14;
+/** Au-delà de cette distance (cases) de nos générateurs, une mine reçoit son propre générateur (centrale avancée). */
+const PLANT_DIST = 26;
+
+/** Notre bâtiment producteur d'énergie le plus proche de (x, y) et sa distance (générateurs, centrales, relais). */
+function nearestPower(ai: SkirmishAI, x: number, y: number): { x: number; y: number; d: number; gen: boolean } | null {
+  let best: { x: number; y: number; d: number; gen: boolean } | null = null;
+  for (const b of ai.ix.buildingsBy[ai.ctx.slot]) {
+    const s = ai.ctx.data.buildings[b.kind];
+    const gen = s.powerProd > 0;
+    if (!gen && b.kind !== ai.ids.b.pylon) continue;
+    const cx = b.x + s.w / 2;
+    const cy = b.y + s.h / 2;
+    const d = Math.hypot(cx - x, cy - y);
+    if (!best || d < best.d) best = { x: cx, y: cy, d, gen };
+  }
+  return best;
 }
 
 export function makeFuelMine(ai: SkirmishAI, n: number): Project | null {
@@ -189,11 +258,21 @@ export function makeFuelMine(ai: SkirmishAI, n: number): Project | null {
   const w = ai.ctx.map.w;
   const comp = landComponents(ai.ctx.map);
   const home = comp[hy * w + hx];
-  const maxD = n === 0 ? 45 : 120;
+  // la première près du départ ; ensuite, jusqu'en zone disputée (les puits de la base faiblissent)
+  const maxD = n === 0 ? 45 : 190;
+  const starts = ai.ctx.map.starts;
+  // trajet par kW : un puits neuf loin vaut mieux qu'un puits épuisé tout près ; un puits plus près d'un départ
+  // adverse que du nôtre compte plus loin
+  const cost = (s: SpotState, i: number, d: number) => {
+    let foe = Infinity;
+    for (let k = 0; k < starts.length; k++) if (k !== ai.ctx.slot) foe = Math.min(foe, Math.hypot(s.x - starts[k][0], s.y - starts[k][1]));
+    return (d + Math.max(0, d - foe) * 2) / Math.max(0.2, wellValue(ai, i));
+  };
   const cand = ai.spots
     .map((s, i) => ({ s, i, d: Math.hypot(s.x - hx, s.y - hy) }))
     .filter((c) => c.s.kind === ai.ids.item.hydrocarbon && c.s.st === 0 && c.s.next <= ai.tick && c.d < maxD && comp[c.s.y * w + c.s.x] === home)
-    .sort((a, b) => a.d - b.d);
+    .map((c) => ({ ...c, cost: cost(c.s, c.i, c.d) }))
+    .sort((a, b) => a.cost - b.cost);
   for (const { s, i, d } of cand.slice(0, 3)) {
     const places = ai.planner.planFuelMine(s.x, s.y);
     if (!places) {
@@ -202,6 +281,27 @@ export function makeFuelMine(ai: SkirmishAI, n: number): Project | null {
       s.next = ai.tick + 2400;
       if (s.tries > 3) s.st = 2;
       continue;
+    }
+    // centrale avancée : loin de nos générateurs, leurs drones (30 cases) ne viendraient pas chercher son hydrocarbure ;
+    // un générateur collé à son dépôt le brûle sur place, relié au réseau par une ligne de relais
+    const dep = places[1];
+    const near = nearestPower(ai, dep.x + 1, dep.y + 1);
+    if (n > 0 && dep && (!near || near.d > PLANT_DIST)) {
+      // deux générateurs si le puits rend plus que ce qu'un seul brûle
+      const want = 1000 * wellValue(ai, i) > PLANT_GEN_KW * 1.2 ? 2 : 1;
+      const gens: [number, number][] = [];
+      for (let k = 0; k < want; k++) {
+        const pos = ai.planner.gluedSpot(ai.ids.b.generator, dep.x, dep.y, 2, [[places[0].x, places[0].y], ...gens]);
+        if (!pos) break;
+        places.push(ai.planner.takePole(ai.ids.b.generator, pos[0], pos[1]));
+        gens.push(pos);
+      }
+      if (gens.length) {
+        const [gx, gy] = [gens[0][0] + 1, gens[0][1] + 1];
+        if (near && near.d > 19) places.push(...(ai.planner.bridgePylons(gx, gy, near.x, near.y) ?? []));
+        ai.fuelPlants[i] = gens.length;
+        ai.log("centrale avancée sur le puits", i, "à", Math.round(d), "cases, valeur", wellValue(ai, i).toFixed(2), "générateurs", gens.length, "relais", places.length - 2 - gens.length);
+      }
     }
     s.st = 1;
     ai.fuelMines.push(i);

@@ -311,6 +311,30 @@ impl Map {
                 }
             }
         }
+        // Puits d'hydrocarbure en zone disputée (les puits faiblissent : voir puits.rs). S'il y en a moins de
+        // CONTESTED_WELLS par joueur, chacun en reçoit un de plus, à la même distance de son départ (le plus proche
+        // de lui), par tours. Générateur à graine séparé, après tous les autres gisements : ceux d'avant ne bougent pas.
+        let mut well_rng = Rng::new(seed as u64 ^ crate::puits::WELLS_SEED);
+        let d_min = w * crate::puits::CONTESTED_DIST / 1000;
+        let want = crate::puits::CONTESTED_WELLS * starts.len();
+        let mut round = 0;
+        while crate::puits::contested_count(&spots, &starts, w) < want && round < crate::puits::CONTESTED_WELLS {
+            round += 1;
+            let r = d_min + well_rng.range(4, 4 + w * 6 / 100);
+            for &(sx, sy) in &starts {
+                for _try in 0..200 {
+                    let a = well_rng.below(65536) as u16;
+                    let rr = r + well_rng.range(0, 12);
+                    let x = sx + (trig.cos(a) as i64 * rr as i64 / 16384) as i32;
+                    let y = sy + (trig.sin(a) as i64 * rr as i64 / 16384) as i32;
+                    let d = crate::puits::start_dist(&starts, x, y);
+                    let mine = crate::fixed::isqrt((((sx - x) as i64).pow(2) + ((sy - y) as i64).pow(2)) as u64) as i32 == d;
+                    if d >= d_min && mine && place(&mut spots, &mut height, &mut deposit, HYDROCARBON, x, y) {
+                        break;
+                    }
+                }
+            }
+        }
         // Carte plate : toute la terre à la même hauteur, l'eau à deux profondeurs (haut-fond près des
         // côtes, eau profonde au large). Les écarts restent sous le seuil des falaises : pas de falaise,
         // les aéroglisseurs passent de la terre à l'eau, les tapis et les bâtiments sont tous de niveau.
