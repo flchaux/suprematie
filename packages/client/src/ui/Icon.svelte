@@ -113,6 +113,9 @@
     tur_gun: '<path d="M7 20h10l-2-6H9z"/><path d="M10 14V9h4v5M10.500 9V3M13.500 9V3"/>',
     tur_aa: '<path d="M6 20h12"/><path d="M12 20v-6M8 14h8M9 14 5 5M15 14l4-9"/>',
     tur_mortar: '<path d="M5 20h14"/><path d="M9 20 15 6l4 2-5 12"/><path d="M13 11l4 2"/>',
+    // fiche des unités (UnitStats.svelte) : points de vie, dégâts par seconde
+    hp: '<path d="M12 20c-4.5-2.8-8-6-8-10a4 4 0 0 1 8-1.2A4 4 0 0 1 20 10c0 4-3.5 7.2-8 10z"/><path d="M12 9.5v5M9.5 12h5"/>',
+    dps: '<circle cx="11" cy="13" r="7"/><circle cx="11" cy="13" r="2.5"/><path d="M19 2l-3 4h3l-3 4"/>',
     edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>',
   };
 </script>

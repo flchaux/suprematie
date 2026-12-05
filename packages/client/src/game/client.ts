@@ -136,6 +136,9 @@ export class GameClient {
   // fiches de la sélection : date de la dernière requête (clientUiSync.ts)
   unitInfoAt = 0;
   groupModsAt = 0;
+  /** somme des PV maximaux du groupe sélectionné : composition interrogée et quand (clientUiSync.refreshGroupHp) */
+  groupHpKey = "";
+  groupHpAt = 0;
 
   // curseur contextuel : forme affichée, date du dernier calcul (clientOrders.ts)
   cursorKind: CursorKind | "" = "";

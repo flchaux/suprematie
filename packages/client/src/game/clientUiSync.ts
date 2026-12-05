@@ -104,6 +104,9 @@ export function updateUi(c: GameClient): void {
   // sélection : retirer les morts, regrouper par type
   const groups = new Map<number, number[]>();
   const lvls = new Map<number, number>();
+  // points de vie du groupe (somme) et, par niveau de vétérance, le nombre d'unités et l'une d'elles (refreshGroupHp)
+  const hps = new Map<number, number>();
+  const reps = new Map<number, [number, number, number][]>();
   const alive = new Set<number>();
   let foreign = -1;
   c.selOwn.clear();
@@ -117,7 +120,14 @@ export function updateUi(c: GameClient): void {
     const k = f.buf[o + 1] & 0xff;
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k)!.push(id);
-    lvls.set(k, Math.max(lvls.get(k) ?? 0, (f.buf[o + 1] >>> 24) & 7));
+    const lv = (f.buf[o + 1] >>> 24) & 7;
+    lvls.set(k, Math.max(lvls.get(k) ?? 0, lv));
+    hps.set(k, (hps.get(k) ?? 0) + f.buf[o + 4]);
+    if (!reps.has(k)) reps.set(k, []);
+    const rl = reps.get(k)!;
+    const r = rl.find((x) => x[0] === lv);
+    if (r) r[1]++;
+    else rl.push([lv, 1, id]);
   }
   // bâtiments sélectionnés : un seul passage sur l'image quand il y en a beaucoup
   const selBs: { ref: number; kind: number; owner: number; paused: boolean; built: boolean; prod: number }[] = [];
@@ -141,7 +151,7 @@ export function updateUi(c: GameClient): void {
   }
   const selB: typeof ui.selBuilding = selBs.length === 1 ? selBs[0] : null;
   for (const id of [...c.selected]) if (!alive.has(id)) c.selected.delete(id);
-  ui.selUnits = [...groups.entries()].map(([kind, ids]) => ({ kind, count: ids.length, ids, lvl: lvls.get(kind) ?? 0 })).sort((a, b) => a.kind - b.kind);
+  ui.selUnits = [...groups.entries()].map(([kind, ids]) => ({ kind, count: ids.length, ids, lvl: lvls.get(kind) ?? 0, hp: hps.get(kind) ?? 0, lvls: reps.get(kind) ?? [] })).sort((a, b) => a.kind - b.kind);
   ui.selBuilding = selB;
   ui.selBuildings = selBs;
   // unités d'un autre joueur (sans aucune des nôtres) : fiche de statistiques seulement
@@ -157,6 +167,7 @@ export function updateUi(c: GameClient): void {
   // une seule unité (la nôtre ou une autre) : ses points de vie (rafraîchis dans la boucle d'affichage)
   if (ui.selUnits.length === 1 && ui.selUnits[0].count === 1) refreshUnitInfo(c);
   else ui.unitInfo = null;
+  refreshGroupHp(c);
   refreshGroupMods(c);
   ui.canBuild = ui.selUnits.some((g) => c.data!.units[g.kind].buildPower > 0) && ui.me >= 0 && ui.selForeign < 0;
   if (!ui.canBuild && kb.buildStep) kb.buildStep = "";
@@ -208,6 +219,31 @@ export function refreshUnitInfo(c: GameClient): void {
   void c.query<{ hp: number; maxHp: number; lvl: number; cloaked?: boolean; radarStealth?: boolean; harvest?: HarvestInfo | null; pack?: number; packLeft?: number; pickup?: PickupInfo | null; deliver?: DeliverInfo | null } | null>("unit", [id]).then((r) => {
     // la sélection a pu changer pendant la requête
     if (ui.selUnits.length === 1 && ui.selUnits[0].count === 1 && ui.selUnits[0].ids[0] === id) ui.unitInfo = r;
+  });
+}
+
+/**
+ * Plusieurs unités d'un seul type : somme de leurs points de vie maximaux (fiche de sélection). Le maximum dépend de la
+ * vétérance et des recherches de la race (World::max_hp) : une unité par niveau de vétérance suffit à le connaître.
+ * Requêtes refaites quand le groupe change de composition, sinon toutes les deux secondes (recherche terminée).
+ */
+export function refreshGroupHp(c: GameClient): void {
+  const g = ui.selUnits.length === 1 && ui.selUnits[0].count > 1 ? ui.selUnits[0] : null;
+  if (!g?.lvls?.length) {
+    c.groupHpKey = "";
+    if (ui.groupMaxHp) ui.groupMaxHp = 0;
+    return;
+  }
+  const key = `${g.kind}:${g.lvls.map(([l, n]) => `${l}x${n}`).join(",")}`;
+  const now = performance.now();
+  if (key === c.groupHpKey && now - c.groupHpAt < 2000) return;
+  if (key !== c.groupHpKey) ui.groupMaxHp = 0;
+  c.groupHpKey = key;
+  c.groupHpAt = now;
+  const lvls = g.lvls.map((x) => [...x]);
+  void Promise.all(lvls.map(([, , id]) => c.query<{ maxHp: number } | null>("unit", [id]))).then((rs) => {
+    if (c.groupHpKey !== key || rs.some((r) => !r)) return;
+    ui.groupMaxHp = rs.reduce((t, r, i) => t + r!.maxHp * lvls[i][1], 0);
   });
 }
 

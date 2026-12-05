@@ -5,7 +5,7 @@
   import { UNIT_DESCS } from "../game/unitDescs.ts";
   import { BUILDING_DESCS } from "../game/buildingDescs.ts";
   import { client } from "../game/client.ts";
-  import { unitMatchup, weaponsAt, BClass, RECIPE_NONE, ADN, SEVE, SELS, EAU, PACK1, HYDROCARBON, ENERGY_CELL, RACE_TRANSH, LAST_RAW, pausableClass, recipeIn } from "@supreme/shared";
+  import { unitMatchup, BClass, RECIPE_NONE, ADN, SEVE, SELS, EAU, PACK1, HYDROCARBON, ENERGY_CELL, RACE_TRANSH, LAST_RAW, pausableClass, recipeIn } from "@supreme/shared";
   import { recipeOfRace } from "../game/research.ts";
   import { recipeSheet, type CrafterInfo } from "../game/recipeSheet.ts";
   import Item from "./Item.svelte";
@@ -25,6 +25,8 @@
   import { BIOMES, BIOME_NAMES } from "../render/biomes.ts";
   import { fixedSelPanel } from "../game/selPanel.ts";
   import { isHarvester } from "../game/harvest.ts";
+  import { unitStats, fmtStat, fmtRange } from "../game/unitStats.ts";
+  import UnitStats from "./UnitStats.svelte";
   /** geyser : « gisement » de vapeur, pour la centrale géothermique (voir sim/src/data.rs) */
   const GEYSER = 250;
 
@@ -326,17 +328,6 @@
   const NI = $derived(d?.items.length ?? 27);
   const stashList = (recv: boolean) => (info?.stash?.length ? (info.stash as number[]).slice(recv ? NI : 0, recv ? 2 * NI : NI).map((n, i) => ({ i, n })).filter((x) => x.i > 0 && x.n > 0) : []);
   const hpf = $derived(info && bdef ? info.hp / bdef.hp : 1);
-  /** Statistiques d'un type d'unité (fiche d'une unité étrangère) : portée (cases), dégâts par seconde, vitesse (cases/s). */
-  const unitStats = (k: number, lvl = 0) => {
-    const u = d!.units[k];
-    // (vétérance : l'arme principale du niveau ; cracheur de la Souche, sa portée grandit)
-    const ws = weaponsAt(u, lvl).map((i) => d!.weapons[i]).filter(Boolean);
-    const dps = ws.reduce((t, w) => t + (w.dmg * Math.max(1, w.salvo) * Math.max(1, w.sustain) * 20) / Math.max(1, w.cooldown), 0);
-    // zone morte : en deçà, aucune de ses armes ne touche le sol (portée minimale de l'artillerie)
-    const surf = ws.filter((w) => w.mask !== 8);
-    const minRange = surf.length ? Math.min(...surf.map((w) => w.minRange ?? 0)) : 0;
-    return { u, range: ws.length ? Math.max(...ws.map((w) => w.range)) : 0, minRange, dps, speed: (u.speed * 20) / 256 };
-  };
   /** la faune est le propriétaire caché qui suit les vrais joueurs */
   const isFauna = (o: number) => ui.players.length > 0 && o >= ui.players.length;
   const ownerName = (o: number) => (isFauna(o) ? "Faune" : (ui.names[o] ?? ""));
@@ -1034,25 +1025,25 @@
       <span class="dim">unité{total > 1 ? "s" : ""}</span>
     </div>
     {#each ui.selUnits as g}
-      {@const st = unitStats(g.kind, g.lvl)}
+      {@const st = unitStats(d, g.kind, g.lvl ?? 0)}
       <div class="stats">
         <div class="sthumb">{#if sprite("units", st.u.key)}<img src={sprite("units", st.u.key)} alt="" />{:else}<span class="ab">{abbrev(st.u.name)}</span>{/if}</div>
         <div class="sbody">
           <b>{st.u.name}</b>{#if g.count > 1} <span class="dim">× <span class="num">{g.count}</span></span>{/if}{#if g.lvl} <span class="vet2">{"◆".repeat(g.lvl)}</span>{/if}
-          {#if ui.unitInfo && ui.selUnits.length === 1 && g.count === 1}
-            {@const f = ui.unitInfo.hp / Math.max(1, ui.unitInfo.maxHp)}
-            <div class="hpline"><span class="hp" class:mid={f < 0.6} class:low={f < 0.3}><span style:width={f * 100 + "%"}></span></span><span class="num small">{ui.unitInfo.hp}/{ui.unitInfo.maxHp}</span></div>
+          {#if ui.selUnits.length === 1}
+            <!-- un seul type : statistiques complètes (UnitStats.svelte) -->
+            {#if UNIT_DESCS[st.u.key]}<p class="udesc small">{UNIT_DESCS[st.u.key]}</p>{/if}
+            <UnitStats kind={g.kind} lvl={g.lvl ?? 0} count={g.count} hp={g.count === 1 && ui.unitInfo ? ui.unitInfo.hp : (g.hp ?? -1)} maxHp={g.count === 1 ? (ui.unitInfo?.maxHp ?? 0) : ui.groupMaxHp} shield={g.count === 1 ? (ui.unitInfo?.shield ?? 0) : 0} />
+          {:else}
+            <div class="sgrid small">
+              <span class="dim">PV</span><span class="num">{fmtStat(st.u.hp)}</span>
+              <span class="dim">Dégâts/s</span><span class="num">{st.dps ? fmtStat(st.dps) : "—"}</span>
+              <span class="dim">Portée</span><span class="num" title={st.minRange ? "Ne tire pas au sol à moins de " + st.minRange + " cases" : undefined}>{fmtRange(st.range, st.minRange)}</span>
+              <span class="dim">Vitesse</span><span class="num">{st.speed ? fmtStat(st.speed) + " cases/s" : "immobile"}</span>
+              <span class="dim">Milieu</span><span>{client.unitLayerName(st.u)}</span>
+              <span class="dim">Vision</span><span class="num">{st.u.vision} cases</span>
+            </div>
           {/if}
-          <div class="sgrid small">
-            <span class="dim">PV</span><span class="num">{st.u.hp}</span>
-            <span class="dim">Dégâts/s</span><span class="num">{st.dps ? st.dps.toFixed(0) : "—"}</span>
-            <span class="dim">Portée</span><span class="num" title={st.minRange ? "Ne tire pas au sol à moins de " + st.minRange + " cases" : undefined}>{st.range ? (st.minRange ? st.minRange + " à " : "") + st.range + " cases" : "—"}</span>
-            <span class="dim">Vitesse</span><span class="num">{st.speed ? st.speed.toFixed(1) + " cases/s" : "immobile"}</span>
-            <span class="dim">Milieu</span><span>{client.unitLayerName(st.u)}</span>
-            <span class="dim">Vision</span><span class="num">{st.u.vision} cases</span>
-          </div>
-          {#if ui.selUnits.length === 1 && UNIT_DESCS[st.u.key]}<p class="udesc small">{UNIT_DESCS[st.u.key]}</p>{/if}
-          {#if ui.selUnits.length === 1}{@render matchup(g.kind)}{/if}
         </div>
       </div>
     {/each}
@@ -1065,10 +1056,12 @@
       <span class="dim">unité{total > 1 ? "s" : ""}{#if ui.selUnits.length === 1} · {d.units[ui.selUnits[0].kind].name}{/if}</span>
     </div>
     {#if ui.selUnits.length === 1 && UNIT_DESCS[d.units[ui.selUnits[0].kind].key]}<p class="udesc small">{UNIT_DESCS[d.units[ui.selUnits[0].kind].key]}</p>{/if}
-    {#if ui.selUnits.length === 1}{@render matchup(ui.selUnits[0].kind)}{/if}
+    {#if ui.selUnits.length === 1}
+      <!-- un seul type (une unité ou plusieurs) : ses statistiques ; sélection mélangée : aucune -->
+      {@const g = ui.selUnits[0]}
+      <UnitStats kind={g.kind} lvl={g.lvl ?? 0} count={g.count} hp={total === 1 && ui.unitInfo ? ui.unitInfo.hp : (g.hp ?? -1)} maxHp={total === 1 ? (ui.unitInfo?.maxHp ?? 0) : ui.groupMaxHp} shield={total === 1 ? (ui.unitInfo?.shield ?? 0) : 0} />
+    {/if}
     {#if ui.unitInfo && total === 1}
-      {@const f = ui.unitInfo.hp / Math.max(1, ui.unitInfo.maxHp)}
-      <div class="hpline own"><span class="hp" class:mid={f < 0.6} class:low={f < 0.3}><span style:width={f * 100 + "%"}></span></span><span class="num small">{ui.unitInfo.hp} / {ui.unitInfo.maxHp} PV</span></div>
       {#if ui.unitInfo.cloaked}<span class="good small">Camouflé : invisible pour l'ennemi</span>{:else if d.units[ui.selUnits[0].kind].key === "commando"}<span class="bad small">Repérable : il vient de tirer</span>{/if}
       {#if ui.unitInfo.radarStealth && !ui.unitInfo.cloaked}<span class="good small">Absent des radars ennemis</span>{/if}
       {#if ui.unitInfo.thirst}
@@ -1308,7 +1301,6 @@
   .ht { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
   .title { font-size: 15px; font-weight: 600; letter-spacing: 0.04em; }
   .hpline { display: flex; align-items: center; gap: 8px; }
-  .hpline.own { margin: 4px 0 6px; }
   .hpline .hp { flex: 1; display: block; }
   .hpline .hp > span { display: block; height: 100%; background: linear-gradient(90deg, var(--good), #a8ffd8); box-shadow: 0 0 6px rgba(77, 255, 176, 0.5); }
   .hpline .hp.mid > span { background: linear-gradient(90deg, var(--amber), #ffd28a); }
