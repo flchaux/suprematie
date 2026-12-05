@@ -47,7 +47,7 @@ export const ACTIONS: ActionDef[] = [
   { id: "stop", label: "Arrêt", group: "Ordres", ctx: "units" },
   { id: "assist", label: "Escorter / assister", group: "Ordres", ctx: "units" },
   { id: "reclaim", label: "Recycler", group: "Ordres", ctx: "units" },
-  { id: "harvest", label: "Récolter un gisement (commandant, fonderie intégrée)", group: "Ordres", ctx: "units" },
+  { id: "harvest", label: "Récolter un gisement (commandant, ingénieurs)", group: "Ordres", ctx: "units" },
   { id: "deploy", label: "Déployer", group: "Ordres", ctx: "units" },
   { id: "tow", label: "Atteler à l'Arche (chenillards des Transhumants)", group: "Ordres", ctx: "units" },
   { id: "unload", label: "Décharger", group: "Ordres", ctx: "units" },

@@ -16,7 +16,7 @@ import { escapeAction } from "./gameMenu.ts";
 import { isTextField, syncModifiers, type FocusLike } from "./heldKeys.ts";
 import type { GameClient } from "./client.ts";
 import { selectAllArmy } from "./clientSelection.ts";
-import { commandersOf } from "./clientOrders.ts";
+import { harvestersOf } from "./clientOrders.ts";
 import { rotatableSelection } from "./clientBuildings.ts";
 import { syncJournal } from "./clientEvents.ts";
 
@@ -124,7 +124,7 @@ export function runAction(c: GameClient, id: string, shift = false): void {
       if (c.selected.size) c.setMode("assist");
       break;
     case "harvest":
-      if (commandersOf(c, c.selectedUnits()).length) c.setMode("harvest");
+      if (harvestersOf(c, c.selectedUnits()).length) c.setMode("harvest");
       break;
     case "deploy":
       c.deploySelected();

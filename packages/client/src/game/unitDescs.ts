@@ -2,7 +2,7 @@
 // Une entrée par clé d'unité (UNITS dans sim/src/data.rs) ; un test vérifie qu'aucune ne manque.
 export const UNIT_DESCS: Record<string, string> = {
   commander: "Construit, répare, récolte et combat, mais ne tire pas en travaillant. Sa soute sert de dépôt. Sa mort vous élimine.",
-  eng1: "Construit, répare, recycle et démonte ; ses drones prennent les matériaux dans les dépôts. Sans arme, passe sur l'eau.",
+  eng1: "Construit, répare, recycle, démonte et récolte ; ses drones prennent les matériaux dans les dépôts. Sans arme, passe sur l'eau.",
   eng3: "Ingénieur plus rapide et plus robuste. Sans arme, passe sur l'eau.",
   eng5: "Le plus rapide des ingénieurs. Sans arme, passe sur l'eau.",
   line_robot: "Infanterie bon marché à courte portée, contre le sol et la mer. Utile en masse.",
