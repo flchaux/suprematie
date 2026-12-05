@@ -20,6 +20,10 @@ pub const DRONE: u8 = 3;
 pub const PLAN_PERIOD: u32 = 10;
 /// Ordres de la file pris en compte pour les besoins d'un constructeur.
 const MAX_QUEUE: usize = 64;
+/// `UnitCold::supply_at` d'un constructeur reparti d'un chargement sans tout ce qui manquait : en route, il ne
+/// refait pas de chargement avant que son chantier soit à l'arrêt (`units::construct`) ou que sa file change.
+/// Ni bâtiment ni unité (bit d'épave) : `Store::resolve` n'y trouve rien.
+pub const SUPPLY_EN_ROUTE: u32 = 1 << 31 | REF_WRECK;
 const N: usize = NUM_ITEMS;
 
 // ---------- stocks ----------
@@ -604,10 +608,12 @@ struct Needs {
     need: [u32; N],
     deficit: [u32; N],
     seq: Vec<(u8, u32)>,
+    /// fin, dans `seq`, du reste à payer du premier chantier de la file
+    first: usize,
 }
 
 fn queue_need(w: &World, s: usize, r: i32) -> Needs {
-    let mut nd = Needs { need: [0; N], deficit: [0; N], seq: Vec::new() };
+    let mut nd = Needs { need: [0; N], deficit: [0; N], seq: Vec::new(), first: 0 };
     let owner = w.units.owner[s];
     // stocks à portée du dernier chantier examiné (une file de tapis : des chantiers voisins)
     let mut last: Option<(i32, i32, Vec<(i64, Store)>)> = None;
@@ -641,6 +647,9 @@ fn queue_need(w: &World, s: usize, r: i32) -> Needs {
             _ => None,
         };
         let Some((cx, cy, range)) = site else { continue };
+        if start == 0 {
+            nd.first = nd.seq.len();
+        }
         // le constructeur bâtit jusqu'à sa portée de construction du chantier : seuls comptent les stocks
         // qui resteront à son rayon de ravitaillement où qu'il se tienne
         let reuse = matches!(&last, Some((lx, ly, _)) if (lx - cx).abs() <= 4 * TILE && (ly - cy).abs() <= 4 * TILE);
@@ -825,7 +834,7 @@ fn plan_unit(w: &mut World, s: usize, fl: &Flights, rb: &mut RelayBusy) {
     let home = w.unit_id(s);
     let (x, y) = (w.units.x[s], w.units.y[s]);
     let r = def.supply * TILE;
-    let Needs { need, deficit, seq } = queue_need(w, s, r);
+    let Needs { need, deficit, seq, first } = queue_need(w, s, r);
     // la soute d'un commandant est un dépôt : il n'y puise pas avec ses drones et ne la vide pas
     let me = Store::U(s);
     let is_store = unit_is_store(w, s);
@@ -863,13 +872,24 @@ fn plan_unit(w: &mut World, s: usize, fl: &Flights, rb: &mut RelayBusy) {
     let inside = w.units.cold[s].carried_by != NONE;
     // chantiers dont les environs n'ont pas tout : emporter d'abord ce qui manque, depuis le dépôt le plus
     // proche qui en a (à portée : on s'arrête le temps que les drones partent le chercher)
+    // reparti d'un chargement sans tout : il ne fait pas demi-tour pour un objet sorti depuis, il va construire
+    // avec ce qu'il porte et ne revient qu'une fois le chantier à l'arrêt (sinon il oscille au bord de son rayon)
+    let prev = w.units.cold[s].supply_at;
     let mut supply_at = NONE;
     if !inside && !seq.is_empty() {
         let missing: Vec<u8> = (1..N).filter(|&it| deficit[it] > have(w, it)).map(|it| it as u8).collect();
         if !missing.is_empty() {
-            let all = stores_near(w, owner, x, y, i32::MAX);
-            if let Some(&(_, st)) = all.iter().find(|&&(_, st)| st != me && missing.iter().any(|&it| st.has(w, it) > 0)) {
-                supply_at = st.id(w);
+            // en route tant qu'il porte de quoi avancer le premier chantier de la file (un peu de chaque objet qui lui
+            // reste à payer) ; sinon il retourne charger, plutôt que d'aller au chantier sans rien d'utile
+            if prev == SUPPLY_EN_ROUTE && seq[..first].iter().all(|&(it, _)| have(w, it as usize) > 0) {
+                supply_at = SUPPLY_EN_ROUTE;
+            } else {
+                let all = stores_near(w, owner, x, y, i32::MAX);
+                if let Some(&(_, st)) = all.iter().find(|&&(_, st)| st != me && missing.iter().any(|&it| st.has(w, it) > 0)) {
+                    supply_at = st.id(w);
+                } else if prev != NONE {
+                    supply_at = SUPPLY_EN_ROUTE;
+                }
             }
         }
     }
