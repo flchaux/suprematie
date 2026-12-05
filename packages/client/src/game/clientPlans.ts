@@ -75,7 +75,7 @@ export function selectPlans(c: GameClient, found: Plan[], add: boolean): boolean
  */
 export function startPlanDrag(c: GameClient, x: number, y: number): boolean {
   c.planDrag = null;
-  if (ui.me < 0 || ui.spectator || !c.planned.length) return false;
+  if (ui.me < 0 || (ui.spectator && !c.demoOrders) || !c.planned.length) return false;
   const g = c.groundAt(x, y);
   if (!g) return false;
   const grab = planUnder(c, Math.floor(g.x), Math.floor(g.z));

@@ -126,7 +126,8 @@ export function loop(gc: GameClient, now: number): void {
     const ids = (shift ? [...gc.selOwn] : cartGroup!.ids).slice(0, 400);
     void gc.query<Int32Array | null>("orders", ids).then((r) => sc.overlay?.setOrders(r));
   }
-  if (ui.me >= 0 && !ui.spectator && now - gc.lastPlannedQuery > 500) {
+  // (démos à ordres locaux comprises : on y construit aussi)
+  if (ui.me >= 0 && (!ui.spectator || gc.demoOrders) && now - gc.lastPlannedQuery > 500) {
     gc.lastPlannedQuery = now;
     void gc.query<number[] | null>("researchQueue", [ui.me]).then((r) => {
       const q = r ?? [];
