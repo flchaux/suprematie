@@ -6,7 +6,7 @@ import { extname, join, normalize } from "node:path";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { WebSocketServer, WebSocket } from "ws";
 import type { LobbyState, LobbyPlayer, ClientMsg, SaveMeta, Fauna } from "@supreme/shared";
-import { FAUNA_LEVELS, RACE_COUNT, RACE_RANDOM, BOT_RACES } from "@supreme/shared";
+import { FAUNA_LEVELS, RACE_COUNT, RACE_RANDOM, BOT_RACES, startOrder } from "@supreme/shared";
 import { Game, type Peer } from "./game.ts";
 import { listSaves, readSave, readSaveMeta, deleteSave, validSaveId } from "./saves.ts";
 import { PERSONALITIES } from "./bots/index.ts";
@@ -426,6 +426,20 @@ wss.on("connection", (ws, req) => {
           const bot = t && t.bot && client.slot === hostSlot() && (race === RACE_RANDOM || BOT_RACES.includes(race));
           if (!lobby.save && (human || bot)) {
             t.race = race;
+            sendLobby();
+          }
+          return;
+        }
+        // emplacement de départ : chacun le sien, l'hôte celui de tous (bots compris) ; -1 : automatique. Pris par un
+        // autre joueur : les deux échangent
+        if (msg.action === "setStart") {
+          const t = lobby.players[msg.slot ?? -1];
+          const k = msg.start ?? -1;
+          if (!lobby.save && t && (client.slot === t.slot || client.slot === hostSlot()) && Number.isInteger(k) && k >= -1 && k < lobby.players.length) {
+            const was = startOrder(lobby.players)[t.slot];
+            const other = k >= 0 ? lobby.players.find((p) => p !== t && startOrder(lobby.players)[p.slot] === k) : undefined;
+            if (other) other.start = was;
+            t.start = k >= 0 ? k : undefined;
             sendLobby();
           }
           return;

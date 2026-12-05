@@ -6,7 +6,7 @@
   import MapPreview from "./MapPreview.svelte";
   import { sprite } from "./sprites.ts";
   import type { SaveMeta, Fauna } from "@supreme/shared";
-  import { FAUNA_LEVELS, FAUNA_NAMES, RACE_NAMES, BOT_RACES, RACE_RANDOM } from "@supreme/shared";
+  import { FAUNA_LEVELS, FAUNA_NAMES, RACE_NAMES, BOT_RACES, RACE_RANDOM, startOrder } from "@supreme/shared";
   const RACE_DESC = [
     "Usines à tapis, électricité par zones, recherche par lots",
     "Base vivante : racines, sève et sels partagés, recherche par l'ADN",
@@ -88,7 +88,16 @@
   const keyart = sprite("art", "keyart");
   const emblem = sprite("art", "emblem");
   const teams = $derived(lobby ? new Set(lobby.players.map((p) => p.team)).size : 0);
+  // emplacement de départ de chaque place (numéros de l'aperçu de la carte) : choisi, ou automatique
+  const order = $derived(lobby ? startOrder(lobby.players) : []);
 </script>
+
+{#snippet startPick(p: { slot: number; start?: number })}
+  <select value={p.start ?? -1} title="Emplacement de départ (numéros de l'aperçu de la carte) ; déjà pris : les deux joueurs échangent" onchange={(e) => client.lobbyAction("setStart", { slot: p.slot, start: Number((e.target as HTMLSelectElement).value) })}>
+    <option value={-1}>Départ auto ({order[p.slot] + 1})</option>
+    {#each order as _, k}<option value={k}>Départ {k + 1}</option>{/each}
+  </select>
+{/snippet}
 
 <div class="screen" style={keyart ? `--keyart: url(${keyart})` : ""}>
   <div class="wrap">
@@ -148,9 +157,10 @@
                           {#each BOT_RACES as r}<option value={r}>{RACE_NAMES[r]}</option>{/each}
                           <option value={RACE_RANDOM}>Au hasard</option>
                         </select>
+                        {@render startPick(p)}
                       </div>
                     {:else}
-                      <div class="dim small">{PERS[p.personality ?? "adaptive"]} · {LEVELS[p.level ?? "normal"]} · {botRaceName(p.race)} · {PERS_DESC[p.personality ?? "adaptive"]}{p.aix && p.aix > 100 ? " · AIx ×" + p.aix / 100 : ""}</div>
+                      <div class="dim small">{PERS[p.personality ?? "adaptive"]} · {LEVELS[p.level ?? "normal"]} · {botRaceName(p.race)} · {PERS_DESC[p.personality ?? "adaptive"]}{p.aix && p.aix > 100 ? " · AIx ×" + p.aix / 100 : ""}{loaded ? "" : ` · départ ${order[p.slot] + 1}`}</div>
                     {/if}
                   {:else}
                     <div class="dim small">Commandant · {PLAYER_COLOR_NAMES[p.slot % 8]}</div>
@@ -159,10 +169,11 @@
                         <select value={p.race ?? 0} title={RACE_DESC[p.race ?? 0]} onchange={(e) => client.lobbyAction("setRace", { slot: p.slot, race: Number((e.target as HTMLSelectElement).value) })}>
                           {#each RACE_NAMES as r, i}<option value={i}>{r}</option>{/each}
                         </select>
+                        {@render startPick(p)}
                       </div>
                       <div class="dim small race">{RACE_DESC[p.race ?? 0]}</div>
                     {:else}
-                      <div class="dim small">Race : <b>{RACE_NAMES[p.race ?? 0]}</b></div>
+                      <div class="dim small">Race : <b>{RACE_NAMES[p.race ?? 0]}</b>{#if !loaded} · départ <b>{order[p.slot] + 1}</b>{/if}</div>
                     {/if}
                     {#if loaded && !lobby.running && !p.connected && p.slot !== ui.slot}
                       <div><button class="icon-btn" onclick={() => client.lobbyAction("claimSlot", { slot: p.slot })}><Icon name="user" size={13} /> Prendre cette place</button></div>
@@ -197,7 +208,7 @@
         <aside class="panel box side">
           <div class="kicker">Théâtre d'opérations</div>
           <!-- partie chargée : sa carte vient de la sauvegarde -->
-          {#if !loaded}<MapPreview {lobby} />{/if}
+          {#if !loaded}<MapPreview {lobby} editable={!lobby.running && ui.slot >= 0} />{/if}
           {#if editable}
             <label class="set"><Icon name="map" /> <span>Carte</span>
               <select value={lobby.mapSize} onchange={(e) => client.lobbyAction("setMap", { mapSize: Number((e.target as HTMLSelectElement).value) })}>

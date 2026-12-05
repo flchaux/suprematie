@@ -911,7 +911,13 @@ impl World {
         let size = if params.get(1).copied().unwrap_or(512) >= 1024 { 1024 } else { 512 };
         let water = params.get(2).copied().unwrap_or(0) != 0;
         let np = (params.get(3).copied().unwrap_or(2).clamp(1, MAX_PLAYERS as i32)) as usize;
-        let map = Map::generate(seed, size, water, np);
+        let mut map = Map::generate(seed, size, water, np);
+        // emplacements : un par joueur, après les races (numéro de son départ sur l'anneau) ; absents, ou pas une
+        // permutation (anciennes parties) : le joueur i part du i-ème départ
+        let order: Vec<usize> = (0..np).map(|i| params.get(6 + np * 5 + i).copied().unwrap_or(-1)).filter(|&k| k >= 0 && (k as usize) < np).map(|k| k as usize).collect();
+        if order.len() == np && map.starts.len() == np && (0..np).all(|k| order.contains(&k)) {
+            map.starts = order.iter().map(|&k| map.starts[k]).collect();
+        }
         let biomes = crate::biomes::Biomes::compute(&map);
         let mut players = Vec::new();
         let mut n_teams = 0u8;

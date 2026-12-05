@@ -1,8 +1,11 @@
-// Salon : aperçu de la carte calculé depuis la graine (ui/MapPreview.svelte). Deux captures : la carte de départ
-// avec trois IA en deux équipes, puis une autre graine, avec eau et îles ; aucune erreur dans la page.
+// Salon : aperçu de la carte calculé depuis la graine (ui/MapPreview.svelte) et emplacements de départ. Captures : la
+// carte de départ avec trois IA en deux équipes, une autre graine avec eau et îles, puis l'hôte qui choisit son
+// emplacement dans sa ligne (échange avec l'IA qui l'avait) et par un clic sur l'aperçu ; aucune erreur dans la page.
 // Usage : node tools/e2e-apercu-carte.mjs http://127.0.0.1:3061 [dossier des captures]
 import { launchBrowser } from "./browser.mjs";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
+import { Sim } from "../packages/shared/src/sim.ts";
+import { simParams } from "../packages/shared/src/protocol.ts";
 
 const base = (process.argv[2] ?? "http://127.0.0.1:3061").replace(/\/$/, "");
 const outDir = process.argv[3] ?? new URL("./viewer/captures", import.meta.url).pathname;
@@ -55,6 +58,22 @@ const b = await ready();
 const after = await page.evaluate(() => document.querySelector(".preview canvas").toDataURL());
 check(b.n > b.total * 0.9 && after !== before, "autre graine, avec eau : autre carte");
 await shot("iles");
+// emplacement choisi dans la ligne de l'hôte : le 3e, que l'IA de la place 2 avait ; ils échangent
+const lob = () => page.evaluate(() => window.__game.ui.lobby.players.map((p) => p.start ?? -1));
+await page.selectOption(".player.me select[title^='Emplacement']", "2");
+await page.waitForFunction(() => window.__game.ui.lobby.players[0].start === 2, null, { timeout: 30000 });
+check(JSON.stringify(await lob()) === JSON.stringify([2, -1, 0, -1]), "choix dans la ligne : échange avec l'IA", JSON.stringify(await lob()));
+await page.waitForTimeout(400);
+await shot("emplacement");
+// clic sur l'aperçu, sur le 2e départ (positions calculées ici avec la même simulation)
+const sim = await Sim.load(readFileSync(new URL("../packages/client/public/sim.wasm", import.meta.url)));
+const l = await page.evaluate(() => window.__game.ui.lobby);
+sim.init(simParams({ ...l, players: l.players.map((p) => ({ ...p, start: undefined })) }));
+const info = sim.mapInfo();
+const box = await page.locator(".preview canvas").boundingBox();
+await page.mouse.click(box.x + (info[6] / info[0]) * box.width, box.y + (info[7] / info[1]) * box.height);
+await page.waitForFunction(() => window.__game.ui.lobby.players[0].start === 1, null, { timeout: 30000 });
+check(JSON.stringify(await lob()) === JSON.stringify([1, 2, 0, -1]), "clic sur l'aperçu : 2e départ", JSON.stringify(await lob()));
 check(errors.length === 0, "aucune erreur dans la page", errors.slice(0, 3).join(" | "));
 await browser.close();
 console.log(failed ? `${failed} échec(s)` : "tout est bon");

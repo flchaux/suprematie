@@ -811,3 +811,29 @@ fn unit_leaves_its_sector_towards_the_goal() {
         }
     }
 }
+
+/// Emplacements choisis dans le salon : un par joueur après les races ; le joueur i part du départ choisi (son
+/// commandant y est posé), et une liste qui n'est pas une permutation est ignorée.
+#[test]
+fn players_start_from_their_chosen_place() {
+    let mut p = params(3, 512);
+    p.extend_from_slice(&[0, 1, 0, 0, 0]); // faune, brouillard, races
+    let base = World::new(&p);
+    let mut chosen = p.clone();
+    chosen.extend_from_slice(&[2, 0, 1]);
+    let mut w = World::new(&chosen);
+    assert_eq!(w.map.starts, vec![base.map.starts[2], base.map.starts[0], base.map.starts[1]]);
+    assert_eq!(w.map.height, base.map.height, "même carte");
+    w.place_start_buildings();
+    let c = w.unit(w.players[0].commander).expect("commandant");
+    let (sx, sy) = base.map.starts[2];
+    assert!((w.units.x[c] / TILE - sx).abs() < 12 && (w.units.y[c] / TILE - sy).abs() < 12, "le joueur 0 part du 3e départ");
+    // relue, la partie garde ses emplacements
+    let r = crate::save::restore(&crate::save::snapshot(&w)).expect("restauration");
+    assert_eq!(r.map.starts, w.map.starts);
+    for bad in [[0, 0, 1], [0, 1, 3]] {
+        let mut q = p.clone();
+        q.extend_from_slice(&bad);
+        assert_eq!(World::new(&q).map.starts, base.map.starts, "{bad:?} : ignorée");
+    }
+}

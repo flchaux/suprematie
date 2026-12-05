@@ -10,6 +10,8 @@ export interface LobbyPlayer {
   team: number;
   /** race (0 Industriels, 1 Souche, 2 Transhumants ; voir data.races) ; un bot : une des BOT_RACES, ou RACE_RANDOM */
   race?: number;
+  /** emplacement de départ choisi (numéro sur l'anneau des départs, 0 à n-1) ; absent : automatique (startOrder) */
+  start?: number;
   connected: boolean;
   host: boolean;
   /** partie chargée : nom du joueur qui occupait cette place dans la sauvegarde */
@@ -89,7 +91,7 @@ export interface StatSample {
 
 export type ClientMsg =
   | { t: "hello"; name: string; token: string; key: string }
-  | { t: "lobby"; action: "addBot" | "removeSlot" | "setTeam" | "setMap" | "start" | "setBot" | "loadSave" | "unloadSave" | "deleteSave" | "claimSlot" | "setRace"; slot?: number; team?: number; race?: number; mapSize?: number; water?: boolean; seed?: number; fauna?: Fauna; fog?: boolean; personality?: string; aix?: number; level?: string; id?: string }
+  | { t: "lobby"; action: "addBot" | "removeSlot" | "setTeam" | "setMap" | "start" | "setBot" | "loadSave" | "unloadSave" | "deleteSave" | "claimSlot" | "setRace" | "setStart"; slot?: number; team?: number; race?: number; start?: number; mapSize?: number; water?: boolean; seed?: number; fauna?: Fauna; fog?: boolean; personality?: string; aix?: number; level?: string; id?: string }
   | { t: "save" }
   | { t: "cmd"; tick: number; cmd: number[] }
   | { t: "ack"; tick: number; hash?: number }
@@ -139,7 +141,34 @@ export function simParams(lobby: LobbyState): number[] {
   // races : une par joueur, après le brouillard (absentes : Industriels) ; un bot, une race qu'il sait jouer
   // (au hasard : tirée au lancement par resolveBotRaces, sinon Industriels)
   for (const pl of lobby.players) p.push(pl.bot ? (BOT_RACES.includes(pl.race ?? 0) ? (pl.race ?? 0) : 0) : (pl.race ?? 0));
+  // emplacements : un par joueur, après les races, seulement s'ils diffèrent de l'ordre des places (paramètres des
+  // parties d'avant inchangés)
+  const order = startOrder(lobby.players);
+  if (order.some((k, i) => k !== i)) p.push(...order);
   return p;
+}
+
+/**
+ * Emplacement de départ de chaque joueur (numéro sur l'anneau des départs, dans l'ordre des places) : les choix
+ * valides d'abord (un emplacement hors de la carte ou déjà pris par une place précédente est ignoré), puis les
+ * joueurs en automatique prennent les plus petits emplacements libres. Sans aucun choix : 0, 1, 2…
+ */
+export function startOrder(players: LobbyPlayer[]): number[] {
+  const n = players.length;
+  const taken = new Set<number>();
+  const out = players.map((pl) => {
+    const k = pl.start;
+    if (k === undefined || !Number.isInteger(k) || k < 0 || k >= n || taken.has(k)) return -1;
+    taken.add(k);
+    return k;
+  });
+  let free = 0;
+  return out.map((k) => {
+    if (k >= 0) return k;
+    while (taken.has(free)) free++;
+    taken.add(free);
+    return free;
+  });
 }
 
 /** Races que les bots savent jouer (voir packages/server/src/bots : Industriels, souche/, transh/). */
