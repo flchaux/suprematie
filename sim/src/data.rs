@@ -1475,6 +1475,8 @@ pub const U_BEAST_S: u16 = 49;
 pub const U_BEAST_M: u16 = 50;
 pub const U_BEAST_L: u16 = 51;
 pub const U_ROLL_DROID: u16 = 52;
+/// Rayon (sous-unités) de la bulle du droïde roulant déployé : elle n'entoure que lui (son rayon : 110).
+pub const ROLL_DROID_SHIELD: i32 = TILE * 3 / 4;
 pub const U_REPLICATOR: u16 = 53;
 pub const U_DISRUPTOR: u16 = 54;
 pub const W_DISRUPTOR: u8 = 61;
@@ -1598,8 +1600,9 @@ pub const UNITS: [UnitDef; 120] = [
     UnitDef { key: "beast_s", name: "Petit mordeur", hp: 120, speed: 46, radius: 90, weapons: &[55], vision: 16, factory: FactoryKind::None, tier: 1, ..UD },
     UnitDef { key: "beast_m", name: "Mordeur", hp: 450, speed: 40, radius: 150, weapons: &[56], vision: 18, factory: FactoryKind::None, tier: 2, ..UD },
     UnitDef { key: "beast_l", name: "Grand mordeur", hp: 1600, speed: 34, radius: 230, weapons: &[57], vision: 20, factory: FactoryKind::None, tier: 3, ..UD },
-    // droïde roulant : roule en boule (sans tirer), se déploie à l'arrêt en tourelle à bouclier
-    UnitDef { key: "roll_droid", name: "Droïde roulant", hp: 650, speed: 72, radius: 110, weapons: &[59], cost: &[(STEEL, 5), (CIRCUIT, 4), (ENGINE, 1)], build: 9, tech: 12, shield_r: 2, shield_hp: 900, tier: 3, ..UD },
+    // droïde roulant : roule en boule (sans tirer), se déploie seul à l'arrêt sur trois pattes, à bouclier
+    // personnel (bulle de ROLL_DROID_SHIELD, qui n'entoure que lui)
+    UnitDef { key: "roll_droid", name: "Droïde roulant", hp: 650, speed: 72, radius: 110, weapons: &[59], cost: &[(STEEL, 5), (CIRCUIT, 4), (ENGINE, 1)], build: 9, tech: 12, shield_r: 1, shield_hp: 600, tier: 3, ..UD },
     // réplicateur : faune mécanique, insensible à toute arme sauf celle du disrupteur (voir combat.rs)
     UnitDef { key: "replicator", name: "Réplicateur", hp: 300, speed: 44, radius: 100, weapons: &[60], vision: 16, factory: FactoryKind::None, tier: 2, ..UD },
     UnitDef { key: "disruptor", name: "Disrupteur", hp: 450, speed: 32, radius: 120, weapons: &[61], cost: &[(STEEL, 5), (GEAR, 2), (CIRCUIT, 4)], build: 8, tech: T_ASSAULT, tier: 3, ..UD },

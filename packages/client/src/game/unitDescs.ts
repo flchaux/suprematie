@@ -53,7 +53,7 @@ export const UNIT_DESCS: Record<string, string> = {
   beast_s: "Rapide et fragile, attaque en horde au corps-à-corps.",
   beast_m: "Mordeur adulte, plus massif et mieux cuirassé.",
   beast_l: "Énorme mordeur cuirassé, qui broie murs et tourelles.",
-  roll_droid: "Roule très vite sans tirer ; à l'arrêt, se déplie en tourelle à bouclier.",
+  roll_droid: "Roule très vite en roue blindée, sans tirer ; dès qu'il s'arrête, se déplie sur trois pattes, tire de ses canons jumelés et s'entoure d'une petite bulle.",
   replicator: "Dévore les bâtiments et s'y multiplie. Seuls armes à feu, obus, canon de rail et disrupteur le blessent.",
   disruptor: "Arme contre les réplicateurs et leurs ruches. Un vingtième des dégâts contre les autres unités, un cinquième contre les bâtiments.",
   minigun_robot: "Mitrailleuse rotative à cadence très rapide, moyenne portée. Fauche l'infanterie ; moitié moins efficace contre les blindés et les bâtiments.",

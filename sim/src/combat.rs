@@ -660,7 +660,9 @@ pub fn collect_shields(w: &mut World) {
             let id = w.unit_id(s);
             let r = crate::ameliorations::unit_shield(w, s).0;
             if r > 0 {
-                w.shields.push((w.units.x[s], w.units.y[s], r * TILE, w.team_of(w.units.owner[s]), id));
+                // (droïde roulant : une petite bulle qui n'entoure que lui)
+                let r = if w.units.kind[s] == U_ROLL_DROID { ROLL_DROID_SHIELD } else { r * TILE };
+                w.shields.push((w.units.x[s], w.units.y[s], r, w.team_of(w.units.owner[s]), id));
             }
         }
     }

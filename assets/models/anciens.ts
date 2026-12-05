@@ -1,10 +1,11 @@
 // Unités et bâtiments inspirés des portes des étoiles et des droïdes : droïde roulant, réplicateur,
 // disrupteur, ruche de réplicateurs, ruine des Anciens (EPPZ), socle à EPPZ.
 //
-// Droïde roulant : deux états dans un même modèle. Pivot « boule » : coque bronze à côtes, visible
-// quand il roule (le jeu la fait tourner selon la distance parcourue). Pivots « deplie… » : trois pattes
-// arquées, corps en éventail, tête et deux blasters (« deplie_tourelle » vise sa cible) ; ils sortent
-// quand il se déploie, la boule rentre.
+// Droïde roulant : deux états dans un même modèle. Pivot « boule » : roue blindée fermée, bronze, debout
+// sur sa tranche, visible quand il roule (le jeu la fait tourner selon la distance parcourue). Pivots
+// « deplie… » : posture haute sur trois pattes fines (deux devant, écartées, une derrière), coque dorsale en
+// arc ouvert vers l'avant, tête bombée, deux bras tendus à canons jumelés (« deplie_tourelle » vise sa
+// cible) ; ils sortent quand il se déploie, la roue rentre.
 //
 // Réplicateur : araignée faite de petits blocs argentés, cœur bleu lumineux, six pattes en blocs sur
 // pivots « jambe… » (marche en trépied).
@@ -22,37 +23,69 @@ const rad = (d: number) => (d * Math.PI) / 180;
 
 // ---------- Droïde roulant ----------
 
-/** Patte du droïde déployé : arc de trois segments vers le sol, à l'angle `a` (degrés autour de y). */
-function patteDroide(a: number): Part[] {
+/** Patte fine du droïde déployé, vue de dessus à l'angle `a` (degrés autour de y, 0 : vers l'avant) : hanche
+ * (rayon `h`, hauteur `hy`), genou haut et écarté (rayon `k`, hauteur `ky`), pied pointu au sol (rayon `f`). */
+function patteDroide(a: number, h: number, hy: number, k: number, ky: number, f: number): Part[] {
   const s = Math.sin(rad(a));
   const c = Math.cos(rad(a));
   const at = (d: number, y: number): [number, number, number] => [r3(s * d), y, r3(c * d)];
   return [
-    { shape: "box", size: [0.12, 0.5, 0.12], pos: at(0.3, 0.78), rot: [r3(-35 * c), 0, r3(35 * s)], color: "steel", parent: "deplie" },
-    { shape: "box", size: [0.1, 0.6, 0.1], pos: at(0.62, 0.42), rot: [r3(-20 * c), 0, r3(20 * s)], color: "metal", parent: "deplie" },
-    { shape: "cone", sides: 4, radius: 0.08, height: 0.22, pos: at(0.76, 0.1), rot: [180, 0, 0], color: "dark", parent: "deplie" },
+    { shape: "tube", path: [at(h, hy), at(k, ky), at(f, 0.1)], radius: 0.035, bend: 0.08, color: "dark", parent: "deplie" },
+    { shape: "sphere", radius: 0.06, detail: 0, pos: at(k, ky), color: "copper", parent: "deplie" },
+    { shape: "sphere", radius: 0.05, detail: 0, pos: at(h, hy), color: "steel", parent: "deplie" },
+    // pied : griffe pointue, tournée vers le sol
+    { shape: "cone", sides: 4, radius: 0.045, height: 0.14, pos: at(f, 0.06), rot: [180, 0, 0], color: "steel", parent: "deplie" },
   ];
 }
 
+/** Coque dorsale du droïde déployé, vue de profil (z vers l'avant, y en haut) : arc ouvert vers l'avant, de la
+ * nuque au bassin. Le contour est donné en (z, y) ; l'extrusion se fait le long de x. */
+const DOS: [number, number][] = [
+  [-0.04, 1.44], [-0.24, 1.36], [-0.38, 1.16], [-0.42, 0.92], [-0.36, 0.7], [-0.22, 0.54], [-0.08, 0.5],
+  [-0.08, 0.6], [-0.18, 0.66], [-0.26, 0.8], [-0.28, 0.96], [-0.24, 1.14], [-0.14, 1.26], [0.02, 1.32],
+];
+// (rotation de 90° autour de y : le x du contour devient -z)
+const dos = (depth: number, color: "copper" | "faction", y = 0): Part => ({ shape: "extrude", profile: DOS.map(([z, py]) => [r3(-z), r3(py + y)]), depth, rot: [0, 90, 0], color, parent: "deplie_tourelle" });
+
+/** Bras du droïde déployé (côté `x` > 0, la symétrie fait l'autre) : épaule contre la coque, avant-bras tendu
+ * vers l'avant, deux canons jumelés côte à côte. */
+const brasDroide: Part[] = [
+  { shape: "sphere", radius: 0.07, detail: 0, pos: [0.2, 1.0, -0.06], color: "steel", mirror: true, parent: "deplie_tourelle" },
+  { shape: "tube", path: [[0.2, 1.0, -0.06], [0.3, 0.9, 0.08], [0.3, 0.9, 0.26]], radius: 0.035, bend: 0.06, color: "dark", mirror: true, parent: "deplie_tourelle" },
+  { shape: "bevel", size: [0.14, 0.1, 0.16], pos: [0.3, 0.9, 0.3], bevel: 0.025, color: "copper", mirror: true, parent: "deplie_tourelle" },
+  { shape: "cylinder", sides: 6, radius: 0.026, height: 0.32, pos: [0.265, 0.9, 0.52], rot: [90, 0, 0], color: "dark", mirror: true, parent: "deplie_tourelle" },
+  { shape: "cylinder", sides: 6, radius: 0.026, height: 0.32, pos: [0.335, 0.9, 0.52], rot: [90, 0, 0], color: "dark", mirror: true, parent: "deplie_tourelle" },
+  { shape: "cylinder", sides: 6, radius: 0.032, height: 0.04, pos: [0.265, 0.9, 0.68], rot: [90, 0, 0], color: "red", mirror: true, parent: "deplie_tourelle" },
+  { shape: "cylinder", sides: 6, radius: 0.032, height: 0.04, pos: [0.335, 0.9, 0.68], rot: [90, 0, 0], color: "red", mirror: true, parent: "deplie_tourelle" },
+];
+
 const roll_droid: Model = {
   parts: [
-    // boule : coque bronze, côtes sombres, œil rouge
-    { shape: "sphere", radius: 0.55, detail: 1, pos: [0, 0.55, 0], color: "copper", pivot: "boule" },
-    { shape: "torus", radius: 0.55, tube: 0.05, sides: 14, pos: [0, 0.55, 0], rot: [0, 0, 90], color: "dark", parent: "boule" },
-    { shape: "torus", radius: 0.55, tube: 0.05, sides: 14, pos: [0, 0.55, 0], rot: [0, 90, 90], color: "dark", parent: "boule" },
-    { shape: "torus", radius: 0.55, tube: 0.04, sides: 14, pos: [0, 0.55, 0], color: "faction", parent: "boule" },
-    { shape: "box", size: [0.14, 0.08, 0.05], pos: [0, 0.75, 0.52], color: "red", parent: "boule" },
-    // déployé : trois pattes, corps en éventail (aux couleurs de l'équipe), tête et blasters
-    { shape: "cylinder", sides: 8, radius: 0.16, height: 0.3, pos: [0, 0.95, 0], color: "dark", pivot: "deplie" },
-    ...patteDroide(0),
-    ...patteDroide(120),
-    ...patteDroide(240),
-    { shape: "bevel", size: [0.5, 0.36, 0.3], pos: [0, 1.25, -0.05], bevel: 0.05, color: "copper", pivot: "deplie_tourelle" },
-    { shape: "bevel", size: [0.62, 0.08, 0.36], pos: [0, 1.46, -0.08], bevel: 0.03, color: "faction", parent: "deplie_tourelle" },
-    { shape: "sphere", radius: 0.14, detail: 1, pos: [0, 1.5, 0.16], scale: [1, 0.8, 1.1], color: "dark", parent: "deplie_tourelle" },
-    { shape: "box", size: [0.08, 0.05, 0.04], pos: [0, 1.52, 0.29], color: "red", parent: "deplie_tourelle" },
-    { shape: "cylinder", sides: 6, radius: 0.045, height: 0.5, pos: [0.22, 1.18, 0.32], rot: [90, 0, 0], color: "dark", mirror: true, parent: "deplie_tourelle" },
-    { shape: "cylinder", sides: 6, radius: 0.06, height: 0.06, pos: [0.22, 1.18, 0.58], rot: [90, 0, 0], color: "glow", mirror: true, parent: "deplie_tourelle" },
+    // roulé : roue blindée fermée, debout sur sa tranche (le jeu la fait tourner autour de l'axe x selon la
+    // distance parcourue) ; bande de roulement à segments, flancs bombés, moyeux et anneau de l'équipe
+    { shape: "cylinder", sides: 16, radius: 0.5, height: 0.4, pos: [0, 0.52, 0], rot: [0, 0, 90], bevel: 0.05, color: "copper", pivot: "boule" },
+    { shape: "torus", radius: 0.5, tube: 0.05, sides: 16, pos: [0, 0.52, 0], rot: [0, 0, 90], color: "dark", parent: "boule" },
+    ...[0, 45, 90, 135].map((a): Part => ({ shape: "box", size: [0.38, 0.03, 1.02], pos: [0, 0.52, 0], rot: [a, 0, 0], color: "dark", parent: "boule" })),
+    { shape: "sphere", radius: 0.4, detail: 1, pos: [0.16, 0.52, 0], scale: [0.32, 1, 1], color: "copper", mirror: true, parent: "boule" },
+    { shape: "torus", radius: 0.3, tube: 0.03, sides: 14, pos: [0.25, 0.52, 0], rot: [0, 0, 90], color: "faction", mirror: true, parent: "boule" },
+    { shape: "cylinder", sides: 8, radius: 0.12, height: 0.06, pos: [0.29, 0.52, 0], rot: [0, 0, 90], color: "dark", mirror: true, parent: "boule" },
+    { shape: "box", size: [0.06, 0.05, 0.03], pos: [0.32, 0.52, 0], color: "red", mirror: true, parent: "boule" },
+    // déployé : bassin, deux pattes avant écartées, une patte arrière (pièces fixes, pivot « deplie »)
+    { shape: "sphere", radius: 0.1, detail: 1, pos: [0, 0.62, -0.14], color: "dark", pivot: "deplie" },
+    ...patteDroide(48, 0.18, 0.98, 0.46, 1.12, 0.72),
+    ...patteDroide(-48, 0.18, 0.98, 0.46, 1.12, 0.72),
+    ...patteDroide(180, 0.22, 0.62, 0.52, 0.8, 0.72),
+    // tête bombée, coque dorsale en arc et bras armés (pivot « deplie_tourelle » : vise sa cible)
+    { shape: "cylinder", sides: 8, radius: 0.09, height: 0.22, pos: [0, 1.06, -0.1], color: "dark", pivot: "deplie_tourelle" },
+    dos(0.36, "copper"),
+    { shape: "sphere", radius: 0.2, detail: 1, pos: [0, 1.36, 0.06], scale: [1, 0.72, 1.2], color: "copper", parent: "deplie_tourelle" },
+    { shape: "torus", radius: 0.195, tube: 0.022, sides: 14, pos: [0, 1.32, 0.06], scale: [1, 1, 1.2], color: "faction", parent: "deplie_tourelle" },
+    { shape: "box", size: [0.16, 0.035, 0.05], pos: [0, 1.3, 0.28], color: "dark", parent: "deplie_tourelle" },
+    { shape: "box", size: [0.04, 0.03, 0.03], pos: [0.045, 1.3, 0.3], color: "red", mirror: true, parent: "deplie_tourelle" },
+    // flancs de la coque aux couleurs de l'équipe
+    { shape: "bevel", size: [0.03, 0.2, 0.07], pos: [0.185, 1.0, -0.32], rot: [-8, 0, 0], bevel: 0.01, color: "faction", mirror: true, parent: "deplie_tourelle" },
+    { shape: "bevel", size: [0.3, 0.22, 0.2], pos: [0, 0.98, -0.04], bevel: 0.04, color: "metal", parent: "deplie_tourelle" },
+    ...brasDroide,
   ],
 };
 
