@@ -34,6 +34,7 @@ pub mod puits;
 pub mod ponte;
 pub mod races;
 pub mod render;
+pub mod reseau_logi;
 pub mod rng;
 pub mod save;
 pub mod ser;
@@ -224,6 +225,14 @@ pub extern "C" fn bot_dump() -> *const u8 {
 #[no_mangle]
 pub extern "C" fn info_building(r: u32) -> *const u8 {
     let s = with_world(|w| render::info_building(w, r), "null".into());
+    set_out_bytes(s.into_bytes())
+}
+
+/// Réseau logistique du bâtiment `r` (0 : tous les réseaux, pendant la pose) pour un joueur (JSON, voir
+/// reseau_logi::logi_net). Lecture seule.
+#[no_mangle]
+pub extern "C" fn logi_net(player: i32, r: u32) -> *const u8 {
+    let s = with_world(|w| reseau_logi::logi_net(w, player, r), "null".into());
     set_out_bytes(s.into_bytes())
 }
 
@@ -734,6 +743,8 @@ mod main_gen_tests;
 mod drones_tests;
 #[cfg(test)]
 mod relays_tests;
+#[cfg(test)]
+mod reseau_logi_tests;
 #[cfg(test)]
 mod separation_tests;
 #[cfg(test)]

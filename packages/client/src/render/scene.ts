@@ -17,6 +17,7 @@ import { BUILDING_MODELS } from "../../../../assets/models/buildings.ts";
 import { teamInstancedMesh, setTeamColor } from "./materials.ts";
 import { CommandOverlay } from "./overlay.ts";
 import { PowerCoverage } from "./power.ts";
+import { LogiNetView } from "./logiNet.ts";
 import { TerreauCover } from "./terreau.ts";
 import { biomeMap, type BiomeMap } from "./biomes.ts";
 import { Cables } from "./cables.ts";
@@ -88,6 +89,8 @@ export class GameScene {
   minRing: THREE.Mesh;
   /** portées de la sélection, pings de l'équipe */
   ranges: RangeRings | null = null;
+  /** vue du réseau logistique (relais, dépôt ou base de robots sélectionné, ou en cours de pose) */
+  logi: LogiNetView | null = null;
   pings: Pings | null = null;
   /** cercles à tracer (null : aucun) */
   rangeCircles: Record<RangeKind, Circle[]> | null = null;
@@ -265,9 +268,11 @@ export class GameScene {
     this.terreau = new TerreauCover(map.w, map.h, biomeMap(map));
     if (this.overlay) this.scene.remove(this.overlay.group);
     for (const o of [this.ranges?.mesh, this.pings?.group]) if (o) this.scene.remove(o);
+    this.logi?.dispose();
     this.ranges = new RangeRings(map);
     this.pings = new Pings(map);
-    this.scene.add(this.ranges.mesh, this.pings.group);
+    this.logi = new LogiNetView(map);
+    this.scene.add(this.ranges.mesh, this.pings.group, this.logi.mesh);
     this.overlay = new CommandOverlay(data, map);
     this.scene.add(this.overlay.group);
     this.entities = new Entities(data, map);
@@ -742,6 +747,7 @@ export class GameScene {
     // portées de la sélection (trait d'environ 2 pixels) et pings
     const px = worldPerPixel(this.distance, this.camera.fov, this.canvasParent.clientHeight || innerHeight);
     this.ranges?.update(this.gfx.ranges !== false ? this.rangeCircles : null, Math.max(0.12, px * 2));
+    this.logi?.update(Math.max(0.12, px * 2));
     this.pings?.update(dt, Math.max(2.5, this.distance / 18));
     // repères de clic
     const m = new THREE.Matrix4();

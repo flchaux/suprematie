@@ -851,6 +851,12 @@
         {@const filters = (info.filters ?? []) as number[]}
         {@const stash = (info.stash ?? []) as number[]}
         <span class="dim small"><span class="num">{info.storeCap}</span> de chaque objet au plus.</span>
+        {#if ui.logiNet && ui.logiNet.sel === 2}
+          <div class="row"><span class="kicker">Réseau logistique</span>
+            {#if ui.logiNet.alone}<span class="bad small">aucun : hors de la zone de tout relais et de toute base de robots</span>
+            {:else}<span class="small">{#if ui.logiNet.relays}<b class="num">{ui.logiNet.relays}</b> relais{/if}{#if ui.logiNet.relays && ui.logiNet.bases} · {/if}{#if ui.logiNet.bases}<b class="num">{ui.logiNet.bases}</b> {ui.logiNet.bases > 1 ? "bases" : "base"} de robots{/if} · <b class="num">{ui.logiNet.stores}</b> {ui.logiNet.stores > 1 ? "dépôts" : "dépôt"}</span>{/if}
+          </div>
+        {/if}
         <div class="row"><span class="kicker">Stock</span>{#if !stash.some((n) => n > 0)}<span class="dim small">vide</span>{/if}</div>
         <div class="row wrap">{#each stash as n, i}{#if i > 0 && n > 0}<span class="tip"><Item id={i} {n} size={20} /><span class="tt"><b>{d.items[i]?.name}</b><br /><span class="num">{n} / {info.storeCap}</span></span></span>{/if}{/each}</div>
         <!-- (une soute des Transhumants n'a ni sorties filtrées ni agrandissement) -->
@@ -876,6 +882,12 @@
       {:else if bdef.cls === BClass.Warehouse}
         {@const stash = (info.stash ?? []) as number[]}
         <span class="dim small"><span class="num">{info.storeCap}</span> de chaque objet au plus.</span>
+        {#if ui.logiNet && ui.logiNet.sel === 2}
+          <div class="row"><span class="kicker">Réseau logistique</span>
+            {#if ui.logiNet.alone}<span class="bad small">aucun : hors de la zone de tout relais et de toute base de robots</span>
+            {:else}<span class="small">{#if ui.logiNet.relays}<b class="num">{ui.logiNet.relays}</b> relais{/if}{#if ui.logiNet.relays && ui.logiNet.bases} · {/if}{#if ui.logiNet.bases}<b class="num">{ui.logiNet.bases}</b> {ui.logiNet.bases > 1 ? "bases" : "base"} de robots{/if} · <b class="num">{ui.logiNet.stores}</b> {ui.logiNet.stores > 1 ? "dépôts" : "dépôt"}</span>{/if}
+          </div>
+        {/if}
         <div class="row"><span class="kicker">Sortie</span>
           <select value={info.recipe === 255 ? 0 : info.recipe} title="Objet qu'un bras peut prendre dans l'entrepôt" onchange={(e) => client.setRecipe(Number((e.target as HTMLSelectElement).value) || RECIPE_NONE)}>
             <option value={0}>— aucune —</option>
@@ -903,6 +915,10 @@
       {:else if bdef.cls === BClass.Roboport}
         {@const flying = (info.carriers ?? []).filter((c: { state: number }) => c.state === 1 || c.state === 3).length}
         <div class="row"><span class="kicker">Robots en vol</span> <b class="num">{flying}</b> / 8</div>
+        {#if ui.logiNet && ui.logiNet.sel === 3}
+          <div class="row"><span class="kicker">Réseau</span> <b class="num" class:bad={ui.logiNet.stores === 0}>{ui.logiNet.stores}</b> {ui.logiNet.stores > 1 ? "dépôts" : "dépôt"} · <b class="num">{ui.logiNet.served}</b> {ui.logiNet.served > 1 ? "machines servies" : "machine servie"}</div>
+          {#if ui.logiNet.stores === 0}<span class="bad small">Aucun dépôt à moins de 25 cases.</span>{/if}
+        {/if}
       {:else if bdef.cls === BClass.Relay && info.relayNet}
         {@const [nRel, nSt] = info.relayNet}
         <span class="dim small">Portée <span class="num">{d.depot?.relayRange ?? 20}</span> cases · relié jusqu'à <span class="num">{d.depot?.relayLink ?? 40}</span> cases</span>

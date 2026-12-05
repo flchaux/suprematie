@@ -378,8 +378,8 @@ export async function updateGhost(gc: GameClient): Promise<void> {
     gc.scene.setGhost(ui.buildKind, gc.ghostCells.map((c) => ({ ...c, shape: ui.buildSplit })));
   } else gc.scene.setGhost(ui.buildKind, gc.ghostCells);
   const wpn = def.weapon >= 0 ? gc.data.weapons[def.weapon] : null;
-  // portée : arme, radar, bouclier ; relais logistique : sa zone (dépôts du réseau, destinations servies)
-  const relayR = def.cls === BClass.Relay ? (gc.data.depot?.relayRange ?? 0) : 0;
+  // portée : arme, radar, bouclier ; relais logistique, base de robots : sa zone (dépôts du réseau, destinations servies)
+  const relayR = def.cls === BClass.Relay ? (gc.data.depot?.relayRange ?? 0) : def.cls === BClass.Roboport ? (gc.logiNet?.robot ?? 25) : 0;
   gc.scene.showRange(cur.x + def.w / 2, cur.y + def.h / 2, wpn ? wpn.range : def.radar || def.shieldR || relayR || grassR, wpn?.minRange ?? 0);
 }
 

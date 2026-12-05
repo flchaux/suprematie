@@ -9,7 +9,8 @@ import type * as THREE from "three/webgpu";
 import type * as Ord from "@supreme/shared/orders.ts";
 import type { CursorKind } from "../ui/cursors.ts";
 import { UF, Layer, Factory, hasTech } from "@supreme/shared";
-import type { Frame, GameData, GameStart, PowerZones } from "@supreme/shared";
+import type { Frame, GameData, GameStart, LogiNet, PowerZones } from "@supreme/shared";
+import type { LogiLayout } from "../render/logiNet.ts";
 import type { GameScene } from "../render/scene.ts";
 import type { GfxSettings } from "../render/gfx.ts";
 import type { MapData } from "../render/terrain.ts";
@@ -180,6 +181,14 @@ export class GameClient {
   lastDryAlert = -1e9;
   powerWasLow = false;
   lastPowerShow = 0;
+  /** vue du réseau logistique (clientLogi.ts) : bâtiment montré, dernière requête, réponse, disposition */
+  logiKey = "";
+  logiAt = 0;
+  logiJson = "";
+  logiNet: LogiNet | null = null;
+  logiGhost = "";
+  logiLayout: LogiLayout | null = null;
+  logiPainted = false;
   lastPlannedQuery = 0;
   gifts = new Map<string, number>();
   giftTimer = 0;

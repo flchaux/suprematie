@@ -16,6 +16,7 @@ import { TILE } from "./clientConsts.ts";
 import { queryZone, refreshUnitInfo, refreshGroupMods } from "./clientUiSync.ts";
 import { refreshPlanned } from "./clientPlans.ts";
 import { drawMinimap } from "./clientMinimap.ts";
+import { paintLogiView, updateLogiView } from "./clientLogi.ts";
 import { GS_COUNT, countStates, machineCause, machineState } from "../render/bottlenecks.ts";
 
 // mode test : pas de rendu 3D (tests automatisés dans Chrome sans GPU)
@@ -96,9 +97,14 @@ export function loop(gc: GameClient, now: number): void {
       }
     });
   }
+  // réseau logistique du relais, du dépôt ou de la base sélectionné (ou en cours de pose)
+  updateLogiView(gc, now);
   if (showZones && sc.power && gc.frame) {
     const preview = placing && placing.supply > 0 ? gc.ghostCells.map((c) => ({ x: c.x, y: c.y, w: c.dir & 1 ? placing.h : placing.w, h: c.dir & 1 ? placing.w : placing.h, s: placing.supply })) : [];
     sc.power.show(preview, pv);
+    gc.lastPowerShow = now;
+    gc.logiPainted = false;
+  } else if (paintLogiView(gc)) {
     gc.lastPowerShow = now;
   } else if (gc.lastPowerShow) {
     gc.lastPowerShow = 0;

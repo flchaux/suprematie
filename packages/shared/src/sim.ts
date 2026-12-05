@@ -18,6 +18,7 @@ export interface SimExports {
   info_building(r: number): number;
   info_unit(id: number): number;
   power_zones(player: number): number;
+  logi_net(player: number, ref: number): number;
   zone_economy(player: number, tx: number, ty: number): number;
   can_place(owner: number, kind: number, x: number, y: number, dir: number): number;
   twin_preview(nWords: number): number;
@@ -161,6 +162,11 @@ export class Sim {
   }
   botDump(): Int32Array {
     return this.outI32(this.ex.bot_dump());
+  }
+  /** Réseau logistique du bâtiment `ref` (0 : tous les réseaux, pendant la pose) pour le joueur ; null si ce
+   * n'est pas un relais, un dépôt ou une base de robots qu'il utilise (voir sim/src/reseau_logi.rs). */
+  logiNet(player: number, ref: number): LogiNet | null {
+    return JSON.parse(this.outString(this.ex.logi_net(player | 0, ref >>> 0))) as LogiNet | null;
   }
   /** Zones électriques de l'équipe du joueur (voir sim/src/render.rs, power_zones). */
   powerZones(player: number): PowerZones {
@@ -360,6 +366,23 @@ export interface ZoneEconomy {
 /** Zones électriques : réseaux [id, joueur, production, demande, installé, satisfaction, combustible,
  * autonomie s] et poteaux [x, y, l, h, portée, réseau, générateur ?, combustible ‰ (-1 relais), joueur, réf.,
  * type de bâtiment, portée de liaison]. Portée et liaison suivent le niveau (générateur principal amélioré). */
+/** Réseau logistique montré (voir sim/src/reseau_logi.rs, logi_net). Centres en sous-unités, rectangles en cases. */
+export interface LogiNet {
+  /** 0 : pose (tous les réseaux), 1 : relais, 2 : dépôt, 3 : base de robots */
+  sel: number;
+  /** portée d'un relais, portée de liaison, portée d'une base de robots (cases) */
+  range: number;
+  link: number;
+  robot: number;
+  /** [x, y, référence, référence du premier relais du groupe, dans le réseau (0/1)] */
+  relays: [number, number, number, number, number][];
+  /** [x, y, référence, dans le réseau (0/1)] */
+  bases: [number, number, number, number][];
+  /** [x, y, largeur, hauteur, référence] */
+  stores: [number, number, number, number, number][];
+  served: [number, number, number, number, number][];
+}
+
 export interface PowerZones {
   nets: [number, number, number, number, number, number, number, number][];
   poles: [number, number, number, number, number, number, number, number, number, number, number, number?][];
