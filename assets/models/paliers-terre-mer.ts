@@ -96,9 +96,9 @@ const heavy_tank: Model = {
     { shape: "cylinder", sides: 10, radius: 0.13, height: 0.03, pos: [0.34, 1.535, -0.55], color: "dark", parent: "tourelle", fine: true },
     // masque, canon long et épais : évacuateur de fumées, frein de bouche ; mitrailleuse coaxiale
     { shape: "bevel", size: [0.6, 0.38, 0.3], pos: [0, 1.25, 0.8], bevel: 0.05, color: "dark", parent: "tourelle" },
-    { shape: "lathe", sides: 10, pos: [0, 1.25, 0.85], rot: [90, 0, 0], color: "steel", parent: "tourelle", profile: fut(0.1, 1.85) },
-    { shape: "cylinder", sides: 10, radius: 0.145, height: 0.3, pos: [0, 1.25, 1.72], rot: [90, 0, 0], color: "steel", parent: "tourelle" },
-    { shape: "box", size: [0.26, 0.05, 0.1], pos: [0, 1.25, 2.6], color: "dark", parent: "tourelle", fine: true },
+    { shape: "lathe", sides: 10, pos: [0, 1.25, 0.85], rot: [90, 0, 0], color: "steel", pivot: "recul|0,0,-0.3#canon", profile: fut(0.1, 1.85) },
+    { shape: "cylinder", sides: 10, radius: 0.145, height: 0.3, pos: [0, 1.25, 1.72], rot: [90, 0, 0], color: "steel", parent: "recul|0,0,-0.3#canon" },
+    { shape: "box", size: [0.26, 0.05, 0.1], pos: [0, 1.25, 2.6], color: "dark", parent: "recul|0,0,-0.3#canon", fine: true },
     { shape: "cylinder", sides: 6, radius: 0.028, height: 0.3, pos: [0.22, 1.2, 1.05], rot: [90, 0, 0], color: "steel", parent: "tourelle", fine: true },
     // lance-fumigènes, antennes
     ...[0, 1, 2].map((i): Part => ({ shape: "cylinder", sides: 6, radius: 0.04, height: 0.16, pos: [0.7, 1.45, 0.5 - i * 0.1], rot: [-60, 0, -25], color: "dark", mirror: true, parent: "tourelle", fine: true })),
@@ -116,7 +116,7 @@ const heavy_tank: Model = {
     ...caisse([0.45, 1.28, -1.42], [0.36, 0.2, 0.16], "dark", { mirror: true, parent: "tourelle" }),
     ...boulons([-0.6, 1.47, 0.68], [0.6, 1.47, 0.68], 5, "y", 0.018, { parent: "tourelle" }),
     ...boulons([0.86, 1.4, -0.7], [0.86, 1.4, 0.1], 4, "x", 0.018, { mirror: true, parent: "tourelle" }),
-    ...frettes([0, 1.25, 0.85], [0.75, 1.15], 0.115, 0.02, "dark", { parent: "tourelle" }),
+    ...frettes([0, 1.25, 0.85], [0.75, 1.15], 0.115, 0.02, "dark", { parent: "recul|0,0,-0.3#canon" }),
     ...phare([-0.25, 1.6, -0.32], 0.04, 1, "glow", { parent: "tourelle" }),
     cable([[-0.86, 1.3, -0.95], [-0.9, 1.35, -0.4], [-0.86, 1.4, 0.2]], 0.02, "rubber", { parent: "tourelle" }),
   ],

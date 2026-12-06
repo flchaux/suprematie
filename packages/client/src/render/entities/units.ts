@@ -5,7 +5,7 @@
 // les coques vides des œufs éclos.
 import * as THREE from "three/webgpu";
 import { UNIT_WORDS, UF, Layer } from "@supreme/shared";
-import { condShown, depMatrix, strikePhase, variantOf, withTow, withVariant } from "../../models/generator.ts";
+import { condShown, depMatrix, recoilPhase, strikePhase, variantOf, wheelAngle, withTow, withVariant } from "../../models/generator.ts";
 import { BIRTH_TIME, birthScale, CHRYSALIS_STILL, chrysalisPose, eggPose, HUSK_LIFE, huskPose } from "../eggAnim.ts";
 import { GAIT_STILL, gaitAmp, halfStride, legAngles, stanceDrop, type LegAngles } from "../gait.ts";
 import { setTeamColor } from "../materials.ts";
@@ -276,6 +276,15 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         tmpM2.makeTranslation(t0.x * og, t0.y * og, t0.z * og).multiply(tmpM3.makeRotationY(st.torso)).multiply(tmpM3.makeTranslation((p.origin.x - t0.x) * og, (p.origin.y - t0.y) * og, (p.origin.z - t0.z) * og));
         const a = p.strike.rad * strikePhase(simT - (st.hit ?? -9), def.tier === 6 ? 1.1 : 0.4);
         tmpM2.multiply(p.strike.axis === "x" ? tmpM3.makeRotationX(a) : p.strike.axis === "y" ? tmpM3.makeRotationY(a) : tmpM3.makeRotationZ(a));
+      } else if (p.recoil) {
+        // canon qui recule : porté par le haut du corps, il part en arrière au tir et revient en batterie
+        const t0 = km.turretAt;
+        tmpM2.makeTranslation(t0.x * og, t0.y * og, t0.z * og).multiply(tmpM3.makeRotationY(st.torso)).multiply(tmpM3.makeTranslation((p.origin.x - t0.x) * og, (p.origin.y - t0.y) * og, (p.origin.z - t0.z) * og));
+        const k = recoilPhase(simT - (st.hit ?? -9), p.recoil.T) * sc;
+        if (k > 0) tmpM2.multiply(tmpM3.makeTranslation(p.recoil.x * k, p.recoil.y * k, p.recoil.z * k));
+      } else if (p.wheel > 0) {
+        // roue : elle tourne avec la distance parcourue
+        tmpM2.multiply(tmpM3.makeRotationX(wheelAngle(st.dist ?? 0, p.wheel * sc)));
       } else if (p.leg !== 0) {
         // jambes opposées (gauche / droite, avant / arrière) : la cuisse tourne à la hanche ; le tibia (pivot
         // « genou… ») est porté par elle et plie au genou
@@ -295,7 +304,7 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       } else if (p.slide > 0) {
         // crampons de chenille : ils avancent avec la distance parcourue, d'un pas par période (brin supérieur)
         tmpM2.multiply(tmpM3.makeTranslation(0, 0, ((((st.dist ?? 0) / Math.max(1e-6, sc)) % p.slide) - p.slide / 2) * sc));
-      } else if (!p.fixed) tmpM2.multiply(tmpM3.makeRotationY(p.spin ? performance.now() / (p.cond ? 400 : 80) : st.torso));
+      } else if (!p.fixed) tmpM2.multiply(tmpM3.makeRotationY(p.spin ? (simT * 1000) / (p.cond ? 400 : 80) : st.torso));
       // ver-gouffre qui plonge ou remonte : la tête bascule vers l'avant, dans le sol
       // (son pivot est haut sur le cou : la tête descend aussi, pour s'enfoncer avec le reste du corps)
       if (p.tur && wormPitch !== 0) tmpM2.premultiply(tmpM3.makeTranslation(0, -WORM_DROP * Math.max(0, wormPitch / WORM_PITCH) * km.scale * og, 0)).multiply(tmpM3.makeRotationX(wormPitch));

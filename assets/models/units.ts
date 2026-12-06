@@ -410,8 +410,10 @@ export const UNIT_MODELS: Record<string, Model> = {
   light_tank: {
     parts: [
       { use: "chenille_d", pos: [0.95,0,0], mirror: true },
-      // patins sur le brin supérieur (vus de dessus), jupe haute d'équipe (laisse voir les galets)
-      ...[-0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75].map((z): Part => ({ shape: "box", size: [0.44,0.03,0.07], pos: [0.95,0.505,z], color: "metal", mirror: true, fine: true })),
+      // patins sur le brin supérieur (vus de dessus ; ils glissent vers l'avant quand le char roule), jupe haute
+      // d'équipe (laisse voir les galets)
+      { use: "axe", pos: [0,0.505,0], pivot: "chenille_p0.25" },
+      ...[-0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75].map((z): Part => ({ shape: "box", size: [0.44,0.03,0.07], pos: [0.95,0.505,z], color: "metal", mirror: true, fine: true, pivot: "chenille_p0.25" })),
       { shape: "bevel", size: [0.1,0.06,2.25], pos: [1.18,0.55,0], bevel: 0.02, color: "light", mirror: true },
       { shape: "extrude", profile: [[-1.0,0.36],[1.0,0.36],[1.12,0.52],[-1.1,0.52]], depth: 0.05, pos: [1.19,0,0], rot: [0,-90,0], color: "faction", mirror: true },
       // caisse profilée : glacis, flancs et arrière inclinés
@@ -435,8 +437,8 @@ export const UNIT_MODELS: Record<string, Model> = {
       { shape: "cylinder", sides: 10, radius: 0.11, height: 0.04, pos: [0.22,1.23,-0.35], color: "dark", parent: "tourelle", fine: true },
       // masque et canon : évacuateur de fumées, frein de bouche
       { shape: "bevel", size: [0.42,0.26,0.22], pos: [0,1.0,0.48], bevel: 0.04, color: "dark", parent: "tourelle" },
-      { shape: "lathe", sides: 10, pos: [0,1.0,0.55], rot: [90,0,0], color: "steel", parent: "tourelle", profile: [[0,0.0],[0.1,0.0],[0.1,0.089],[0.075,0.134],[0.075,0.46],[0.1,0.505],[0.1,0.653],[0.075,0.697],[0.068,1.002],[0.11,1.016],[0.11,1.113],[0.09,1.128],[0.09,1.15],[0,1.15]] },
-      { shape: "box", size: [0.24,0.05,0.08], pos: [0,1.0,1.63], color: "dark", parent: "tourelle", fine: true },
+      { shape: "lathe", sides: 10, pos: [0,1.0,0.55], rot: [90,0,0], color: "steel", pivot: "recul|0,0,-0.22#canon", profile: [[0,0.0],[0.1,0.0],[0.1,0.089],[0.075,0.134],[0.075,0.46],[0.1,0.505],[0.1,0.653],[0.075,0.697],[0.068,1.002],[0.11,1.016],[0.11,1.113],[0.09,1.128],[0.09,1.15],[0,1.15]] },
+      { shape: "box", size: [0.24,0.05,0.08], pos: [0,1.0,1.63], color: "dark", parent: "recul|0,0,-0.22#canon", fine: true },
       // lance-fumigènes, antenne
       ...[0, 1, 2].map((i): Part => ({ shape: "cylinder", sides: 6, radius: 0.035, height: 0.14, pos: [0.42,1.12 + i * 0.0,0.2 - i * 0.09], rot: [-60,0,-25], color: "dark", mirror: true, parent: "tourelle", fine: true })),
       { shape: "tube", radius: 0.012, sides: 4, path: [[-0.38,1.18,-0.62],[-0.38,1.72,-0.66]], color: "light", parent: "tourelle", fine: true },
@@ -447,8 +449,11 @@ export const UNIT_MODELS: Record<string, Model> = {
   // pièces fines : grilles moteur, freins de recul, antenne, crochets
   artillery: {
     parts: [
-      { use: "roue_d", pos: [0.78, 0.38, 0.8], scale: [0.8, 0.76, 0.76], mirror: true },
-      { use: "roue_d", pos: [0.78, 0.38, -0.8], scale: [0.8, 0.76, 0.76], mirror: true },
+      // roues : elles tournent avec la distance parcourue (origine des pivots sur les essieux)
+      { use: "axe", pos: [0, 0.38, 0.8], pivot: "roue|0.38#av" },
+      { use: "axe", pos: [0, 0.38, -0.8], pivot: "roue|0.38#ar" },
+      { use: "roue_d", pos: [0.78, 0.38, 0.8], scale: [0.8, 0.76, 0.76], mirror: true, pivot: "roue|0.38#av" },
+      { use: "roue_d", pos: [0.78, 0.38, -0.8], scale: [0.8, 0.76, 0.76], mirror: true, pivot: "roue|0.38#ar" },
       lcGardeBoue(0.78, 0.38, 0.8, 0.38, 0.32),
       lcGardeBoue(0.78, 0.38, -0.8, 0.38, 0.32),
       // caisse, cabine claire à pare-brise, plage arrière d'équipe
@@ -472,9 +477,9 @@ export const UNIT_MODELS: Record<string, Model> = {
       // berceau, tourillons, fût d'acier (évacuateur, frein de bouche), filet cyan, freins de recul
       incl([0, 1.32, 0.1], 24, 0.2, 0, { shape: "box", size: [0.34, 0.32, 0.6], color: "dark", parent: "tourelle" }),
       { shape: "cylinder", sides: 10, radius: 0.1, height: 0.5, pos: [0, 1.32, 0.1], rot: [0, 0, 90], color: "steel", parent: "tourelle" },
-      incl([0, 1.32, 0.1], 24, 0.2, 0, { shape: "lathe", sides: 10, rot: [90, 0, 0], color: "steel", parent: "tourelle", profile: lcFut(0.11, 2.07) }),
-      incl([0, 1.32, 0.1], 24, 1.25, 0, { shape: "cylinder", sides: 10, radius: 0.145, height: 0.24, rot: [90, 0, 0], color: "steel", parent: "tourelle" }),
-      incl([0, 1.32, 0.1], 24, 0.95, 0.125, { shape: "box", size: [0.04, 0.03, 1.1], color: "glow", parent: "tourelle" }),
+      incl([0, 1.32, 0.1], 24, 0.2, 0, { shape: "lathe", sides: 10, rot: [90, 0, 0], color: "steel", pivot: "recul|0,-0.122,-0.274#fut", profile: lcFut(0.11, 2.07) }),
+      incl([0, 1.32, 0.1], 24, 1.25, 0, { shape: "cylinder", sides: 10, radius: 0.145, height: 0.24, rot: [90, 0, 0], color: "steel", parent: "recul|0,-0.122,-0.274#fut" }),
+      incl([0, 1.32, 0.1], 24, 0.95, 0.125, { shape: "box", size: [0.04, 0.03, 1.1], color: "glow", parent: "recul|0,-0.122,-0.274#fut" }),
       incl([0.12, 1.32, 0.1], 24, 0.62, -0.1, { shape: "cylinder", sides: 6, radius: 0.035, height: 0.6, rot: [90, 0, 0], color: "steel", mirror: true, parent: "tourelle", fine: true }),
     ],
   },
@@ -482,8 +487,11 @@ export const UNIT_MODELS: Record<string, Model> = {
   // garde-boue, couronne d'acier, tourelle à pans à viseur vitré ; pièces fines : cache-flammes, grilles, antenne
   mobile_aa: {
     parts: [
-      { use: "roue_d", pos: [0.78, 0.36, 0.75], scale: [0.75, 0.72, 0.72], mirror: true },
-      { use: "roue_d", pos: [0.78, 0.36, -0.75], scale: [0.75, 0.72, 0.72], mirror: true },
+      // roues : elles tournent avec la distance parcourue (origine des pivots sur les essieux)
+      { use: "axe", pos: [0, 0.36, 0.75], pivot: "roue|0.36#av" },
+      { use: "axe", pos: [0, 0.36, -0.75], pivot: "roue|0.36#ar" },
+      { use: "roue_d", pos: [0.78, 0.36, 0.75], scale: [0.75, 0.72, 0.72], mirror: true, pivot: "roue|0.36#av" },
+      { use: "roue_d", pos: [0.78, 0.36, -0.75], scale: [0.75, 0.72, 0.72], mirror: true, pivot: "roue|0.36#ar" },
       lcGardeBoue(0.78, 0.36, 0.75, 0.36, 0.3),
       lcGardeBoue(0.78, 0.36, -0.75, 0.36, 0.3),
       // caisse, cabine claire à pare-brise, plage arrière d'équipe
@@ -941,16 +949,16 @@ export const UNIT_MODELS: Record<string, Model> = {
       { shape: "tube", radius: 0.016, sides: 4, path: [[0.45, 2.06, -0.65], [0.45, 2.6, -0.7]], color: "light", parent: "tourelle", fine: true },
       // berceau, très long fût clair tourné (évacuateur, frein de bouche), filet cyan, freins de recul
       incl([0, 1.85, 0.4], 12, 0.15, 0, { shape: "box", size: [0.6, 0.52, 0.7], color: "dark", parent: "tourelle" }),
-      incl([0, 1.85, 0.4], 12, 0.3, 0, { shape: "lathe", sides: 12, rot: [90, 0, 0], color: "light", parent: "tourelle", profile: [[0, 0], [0.24, 0], [0.24, 0.5], [0.2, 0.56], [0.2, 3.32], [0.27, 3.38], [0.27, 3.96], [0.22, 4.02], [0, 4.02]] }),
-      incl([0, 1.85, 0.4], 12, 2.3, 0, { shape: "cylinder", sides: 12, radius: 0.25, height: 0.4, rot: [90, 0, 0], color: "steel", parent: "tourelle" }),
-      incl([0, 1.85, 0.4], 12, 1.5, 0.2, { shape: "box", size: [0.05, 0.05, 1.5], color: "glow", parent: "tourelle" }),
-      incl([0, 1.85, 0.4], 12, 3.0, 0.2, { shape: "box", size: [0.05, 0.05, 0.9], color: "glow", parent: "tourelle" }),
-      incl([0, 1.85, 0.4], 12, 4.315, 0, { shape: "cylinder", sides: 8, radius: 0.16, height: 0.02, rot: [90, 0, 0], color: "black", parent: "tourelle" }),
-      ...[3.85, 4.05].map((d): Part => incl([0.27, 1.85, 0.4], 12, d, 0, { shape: "box", size: [0.02, 0.18, 0.1], color: "black", mirror: true, parent: "tourelle", fine: true })),
+      incl([0, 1.85, 0.4], 12, 0.3, 0, { shape: "lathe", sides: 12, rot: [90, 0, 0], color: "light", pivot: "recul|0,-0.094,-0.44#fut", profile: [[0, 0], [0.24, 0], [0.24, 0.5], [0.2, 0.56], [0.2, 3.32], [0.27, 3.38], [0.27, 3.96], [0.22, 4.02], [0, 4.02]] }),
+      incl([0, 1.85, 0.4], 12, 2.3, 0, { shape: "cylinder", sides: 12, radius: 0.25, height: 0.4, rot: [90, 0, 0], color: "steel", parent: "recul|0,-0.094,-0.44#fut" }),
+      incl([0, 1.85, 0.4], 12, 1.5, 0.2, { shape: "box", size: [0.05, 0.05, 1.5], color: "glow", parent: "recul|0,-0.094,-0.44#fut" }),
+      incl([0, 1.85, 0.4], 12, 3.0, 0.2, { shape: "box", size: [0.05, 0.05, 0.9], color: "glow", parent: "recul|0,-0.094,-0.44#fut" }),
+      incl([0, 1.85, 0.4], 12, 4.315, 0, { shape: "cylinder", sides: 8, radius: 0.16, height: 0.02, rot: [90, 0, 0], color: "black", parent: "recul|0,-0.094,-0.44#fut" }),
+      ...[3.85, 4.05].map((d): Part => incl([0.27, 1.85, 0.4], 12, d, 0, { shape: "box", size: [0.02, 0.18, 0.1], color: "black", mirror: true, parent: "recul|0,-0.094,-0.44#fut", fine: true })),
       incl([0.2, 1.85, 0.4], 12, 0.9, -0.15, { shape: "cylinder", sides: 6, radius: 0.05, height: 0.9, rot: [90, 0, 0], color: "steel", mirror: true, parent: "tourelle", fine: true }),
       // détails : frettes du fût, rivets et caisses à obus de la tourelle, échelle arrière, phares et
       // échappements de la caisse, boulons et flexibles des pattes, griffes d'ancrage des semelles
-      ...[1.2, 2.0, 2.8].map((d) => incl([0, 1.85, 0.4], 12, d, 0, { shape: "torus", radius: 0.215, tube: 0.025, sides: 14, rot: [90, 0, 0], color: "dark", parent: "tourelle", fine: true })),
+      ...[1.2, 2.0, 2.8].map((d) => incl([0, 1.85, 0.4], 12, d, 0, { shape: "torus", radius: 0.215, tube: 0.025, sides: 14, rot: [90, 0, 0], color: "dark", parent: "recul|0,-0.094,-0.44#fut", fine: true })),
       ...boulons([-0.45, 2.09, 0.5], [0.45, 2.09, 0.5], 5, "y", 0.018, { parent: "tourelle" }),
       ...caisse([0.75, 1.75, -0.55], [0.14, 0.3, 0.42], "dark", { mirror: true, parent: "tourelle" }),
       { use: "echelle", pos: [-0.2, 1.5, -0.86], rot: [0, 180, 0], scale: [1, 0.58, 1], parent: "tourelle" },

@@ -913,6 +913,39 @@ export function strikePhase(age: number, T: number): number {
   return age < up ? 1 - (1 - age / up) ** 2 : 1 - (age - up) / (T - up);
 }
 
+/**
+ * Recul d'un canon : pivot « recul|x,y,z#nom ». Modélisé en batterie, le fût (et ce qu'il porte) part de (x, y, z)
+ * (unités du modèle, le long de son axe, vers l'arrière) au tick du tir et revient en batterie, d'autant plus lentement
+ * que le recul est long ; il suit l'orientation du haut du corps (pivot « tourelle »), comme une frappe.
+ */
+export interface Recoil { x: number; y: number; z: number; T: number }
+export function parseRecoil(name: string): Recoil | null {
+  const m = /^recul\|(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)#/.exec(name);
+  if (!m) return null;
+  const [x, y, z] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  return { x, y, z, T: Math.min(1, 0.3 + Math.hypot(x, y, z) * 1.5) };
+}
+/** Part du recul (0 en batterie, 1 au plus loin) `age` secondes après le tir : départ sec, retour adouci, sur `T`. */
+export function recoilPhase(age: number, T: number): number {
+  if (age < 0 || age >= T) return 0;
+  const kick = T * 0.1;
+  return age < kick ? age / kick : (1 - (age - kick) / (T - kick)) ** 2;
+}
+/**
+ * Roue : pivot « roue|R#nom » (R : rayon, unités du modèle), qui tourne autour de l'axe x du modèle, par son
+ * origine, d'un tour par circonférence parcourue (vers l'avant : le haut de la roue part vers +z). L'origine se pose
+ * sur l'essieu (repère vide du kit, `{ use: "axe", pos, pivot }`, quand les roues sont des pièces symétriques).
+ * Renvoie R, ou 0 pour un autre pivot.
+ */
+export function parseWheel(name: string): number {
+  const m = /^roue\|([\d.]+)#/.exec(name);
+  return m ? Number(m[1]) : 0;
+}
+/** Angle d'une roue de rayon `r` (à l'échelle) après `dist` parcourue. */
+export function wheelAngle(dist: number, r: number): number {
+  return dist / Math.max(1e-6, r);
+}
+
 /** Le pivot est-il dessiné, avec ces améliorations (clés) installées ? */
 export function condShown(c: PivotCond | null, has: (key: string) => boolean): boolean {
   return !c || c.all.every((t) => t.keys.some(has) === t.on);

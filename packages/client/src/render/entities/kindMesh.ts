@@ -1,7 +1,7 @@
 // Rendu des entités : modèle d'une sorte d'entité (unité, bâtiment, objet, véhicule) et ses maillages
 // instanciés, le corps et un maillage par pièce mobile.
 import * as THREE from "three/webgpu";
-import { modelTop, parseCond, parseDep, parseStrike, type buildModel, type DepStep, type PivotCond, type Strike } from "../../models/generator.ts";
+import { modelTop, parseCond, parseDep, parseRecoil, parseStrike, parseWheel, type buildModel, type DepStep, type PivotCond, type Recoil, type Strike } from "../../models/generator.ts";
 import { teamGeometry, teamInstancedMesh, type TeamMesh } from "../materials.ts";
 import { kneeHip, legCode } from "../gait.ts";
 import { sendRange } from "./common.ts";
@@ -15,7 +15,7 @@ export type Built = ReturnType<typeof buildModel>;
  */
 export class KindMesh {
   body: TeamMesh | null = null;
-  pivots: { tm: TeamMesh; /** instances de cette image, pour une pièce d'amélioration (les autres : `n` du modèle) */ n: number; origin: THREE.Vector3; spin: boolean; leg: number; wave: number; mode: number; slide: number; dep: DepStep[] | null; cond: PivotCond | null; fixed: boolean; strike: Strike | null; /** pivot « tourelle » (haut du corps) */ tur: boolean; /** genou : origine de sa cuisse (pivot « jambe… » du même suffixe, à l'échelle), null sinon */ hip: THREE.Vector3 | null }[] = [];
+  pivots: { tm: TeamMesh; /** instances de cette image, pour une pièce d'amélioration (les autres : `n` du modèle) */ n: number; origin: THREE.Vector3; spin: boolean; leg: number; wave: number; mode: number; slide: number; dep: DepStep[] | null; cond: PivotCond | null; fixed: boolean; strike: Strike | null; /** recul d'un canon (« recul|x,y,z#… »), null sinon */ recoil: Recoil | null; /** roue (« roue|R#… ») : son rayon, 0 sinon */ wheel: number; /** pivot « tourelle » (haut du corps) */ tur: boolean; /** genou : origine de sa cuisse (pivot « jambe… » du même suffixe, à l'échelle), null sinon */ hip: THREE.Vector3 | null }[] = [];
   /** axe du haut du corps (origine du pivot « tourelle », à l'échelle) : les pivots de frappe tournent autour */
   turretAt = new THREE.Vector3();
   cap = 0;
@@ -120,7 +120,7 @@ export class KindMesh {
       // « chenille_p0.25 » : crampons du brin supérieur d'une chenille, qui glissent vers l'avant quand l'unité
       // roule, d'un pas (0,25 unité du modèle) par période ; 0 sinon
       const slide = Number(/^chenille_p([\d.]+)/.exec(name)?.[1] ?? 0);
-      return { tm, n: 0, origin: p.origin.clone().multiplyScalar(this.scale), spin: /rotor|helice|foret|radar|cristal|feu/.test(name) || (!cond && /emetteur/.test(name)), leg, wave, mode, slide, dep: parseDep(name), cond, fixed: !!cond && /^fixe/.test(name), strike: parseStrike(name), tur: name === "tourelle", hip: hipP ? hipP.origin.clone().multiplyScalar(this.scale) : null };
+      return { tm, n: 0, origin: p.origin.clone().multiplyScalar(this.scale), spin: /rotor|helice|foret|radar|cristal|feu/.test(name) || (!cond && /emetteur/.test(name)), leg, wave, mode, slide, dep: parseDep(name), cond, fixed: !!cond && /^fixe/.test(name), strike: parseStrike(name), recoil: parseRecoil(name), wheel: parseWheel(name), tur: name === "tourelle", hip: hipP ? hipP.origin.clone().multiplyScalar(this.scale) : null };
     });
     const tur = this.built.pivots.find((p) => (parseCond(p.name)?.base ?? p.name) === "tourelle");
     this.turretAt.copy(tur?.origin ?? this.turretAt.set(0, 0, 0)).multiplyScalar(this.scale);

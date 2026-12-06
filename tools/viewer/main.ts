@@ -1,9 +1,9 @@
 // Visualiseur : toutes les unités (ou tous les bâtiments) côte à côte, avec l'angle de caméra du jeu.
 // ?set=units|buildings|items|decor|vehicles  &only=clé1,clé2  &zoom=2 (plus près)  &lo (niveau de détail réduit)
 // &var=2 (variante 2 de chaque modèle : pièces « si:vN ») ou &var=all (chaque modèle une fois par variante, côte à côte)
-// &elev=15 (caméra basse, degrés) &pas=1 (jambes au bout de leur balancement ; 0,5 : à mi-course, genou plié ; voir render/gait.ts)
+// &elev=15 (caméra basse, degrés) &pas=1 (jambes au bout de leur balancement ; 0,5 : à mi-course, genou plié ; voir render/gait.ts) &recul=1 (canons « recul|… » au plus loin)
 import * as THREE from "three/webgpu";
-import { buildingSize, buildModel, depMatrix, fallbackModel, condShown, parseCond, parseDep, parseStrike, PLAYER_COLORS, unitSize, withHatches, withVariant } from "../../packages/client/src/models/generator.ts";
+import { buildingSize, buildModel, depMatrix, fallbackModel, condShown, parseCond, parseDep, parseRecoil, parseStrike, parseWheel, PLAYER_COLORS, unitSize, withHatches, withVariant } from "../../packages/client/src/models/generator.ts";
 import { RECEIVER_CLASSES } from "../../packages/shared/src/data.ts";
 import { teamInstancedMesh, setTeamColor, TEX_PER_TILE_UNIT, TEX_PER_TILE_BUILDING } from "../../packages/client/src/render/materials.ts";
 import { kneeHip, legAngles, legCode } from "../../packages/client/src/render/gait.ts";
@@ -155,19 +155,25 @@ if (set !== "decor") list.forEach((d, i) => {
     const ang = legAngles((pas * Math.PI) / 2, leg, pas ? 1 : 0, { hip: 0, knee: 0 });
     const hipName = kneeHip(base);
     const hip = hipName ? built.pivots.find((h) => (parseCond(h.name)?.base ?? h.name) === hipName)?.origin : undefined;
+    // canon qui recule (« recul|… ») : ?recul=1 au plus loin (par défaut : en batterie) ; il suit la tourelle
+    const recoil = parseRecoil(base);
+    const recul = Number(params.get("recul") ?? 0);
     const pose = steps
       ? depMatrix(steps, Number(params.get("dep") ?? (set === "units" && !d.key.startsWith("egg_") && !d.key.startsWith("chrysalis") ? 0 : 1)), 1)
       : hip
         ? new THREE.Matrix4().makeTranslation(hip.x - p.origin.x, hip.y - p.origin.y, hip.z - p.origin.z).multiply(new THREE.Matrix4().makeRotationX(ang.hip)).multiply(new THREE.Matrix4().makeTranslation(p.origin.x - hip.x, p.origin.y - hip.y, p.origin.z - hip.z)).multiply(new THREE.Matrix4().makeRotationX(ang.knee))
         : leg
           ? new THREE.Matrix4().makeRotationX(ang.hip)
-          : new THREE.Matrix4().makeRotationY(/^chenille_p/.test(base) || /^fixe/.test(cond?.base ?? "") ? 0 : 0.5);
+          : recoil
+            ? new THREE.Matrix4().makeTranslation(recoil.x * recul, recoil.y * recul, recoil.z * recul)
+            : new THREE.Matrix4().makeRotationY(/^chenille_p/.test(base) || /^fixe/.test(cond?.base ?? "") || parseWheel(base) > 0 ? 0 : 0.5);
     // droïde roulant : « boule » (roulé) ou pièces « deplie… » (déployé) selon ?dep, comme dans le jeu (par défaut : roulé)
     const fold = /^boule/.test(base) ? 1 - Number(params.get("dep") ?? 0) : /^deplie/.test(base) ? Number(params.get("dep") ?? 0) : 1;
     if (fold < 1) pose.scale(new THREE.Vector3(1, 1, 1).multiplyScalar(Math.max(0.001, fold)));
-    const tur = parseStrike(base) ? built.pivots.find((t) => (parseCond(t.name)?.base ?? t.name) === "tourelle")?.origin : undefined;
+    const tur = parseStrike(base) || recoil ? built.pivots.find((t) => (parseCond(t.name)?.base ?? t.name) === "tourelle")?.origin : undefined;
     const m = tur
       ? root.clone().multiply(new THREE.Matrix4().makeTranslation(tur.x, tur.y, tur.z)).multiply(new THREE.Matrix4().makeRotationY(0.5)).multiply(new THREE.Matrix4().makeTranslation(p.origin.x - tur.x, p.origin.y - tur.y, p.origin.z - tur.z))
+        .multiply(recoil ? pose : new THREE.Matrix4())
       : root.clone().multiply(new THREE.Matrix4().makeTranslation(p.origin.x, p.origin.y, p.origin.z)).multiply(pose);
     pm.mesh.setMatrixAt(0, m);
     setTeamColor(pm, 0, color);
