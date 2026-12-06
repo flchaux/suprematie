@@ -151,8 +151,8 @@ export const ui = $state({
   /** économie de la zone électrique au centre de l'écran (barre des ressources ; null : pas encore reçue) ;
    * `color` : couleur de la zone dans la vue électrique ; `at` : case demandée */
   zone: null as (ZoneEconomy & { color: number; at: [number, number] }) | null,
-  /** réseau logistique du relais, du dépôt ou de la base de robots sélectionné (render/logiNet.ts) : relais et bases du réseau, dépôts, bâtiments servis */
-  logiNet: null as null | { sel: number; relays: number; bases: number; stores: number; served: number; alone: boolean },
+  /** réseau logistique du relais, du dépôt ou de la base de robots sélectionné (render/logiNet.ts) : relais et bases du réseau, dépôts, bâtiments servis, bâtiments sans réseau à portée */
+  logiNet: null as null | { sel: number; relays: number; bases: number; stores: number; served: number; bare: number; alone: boolean },
   powerNets: [] as { id: number; color: number; prod: number; demand: number; cap: number; sat: number; autonomy: number; dead: boolean; roots?: boolean }[],
   chatOpen: false,
   volume: 0.5,

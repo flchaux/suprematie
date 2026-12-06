@@ -387,7 +387,10 @@ export interface LogiNet {
   bases: [number, number, number, number][];
   /** [x, y, largeur, hauteur, référence] */
   stores: [number, number, number, number, number][];
-  served: [number, number, number, number, number][];
+  /** [x, y, largeur, hauteur, référence, servi par : 1 relais, 2 robots, 3 les deux] */
+  served: [number, number, number, number, number, number?][];
+  /** bâtiments sans réseau logistique à portée : [x, y, largeur, hauteur, référence] */
+  bare?: [number, number, number, number, number][];
 }
 
 export interface PowerZones {

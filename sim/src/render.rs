@@ -759,9 +759,20 @@ pub fn info_building(w: &World, r: u32) -> String {
     // drones de l'usine (ou du générateur), ou du relais
     let drones = w.carriers.iter().filter(|c| c.alive && c.kind == crate::drones::DRONE && ((c.a == me && c.relay == 0) || c.relay == me)).count();
     // ce qui est disponible à portée du bâtiment (paiements immédiats, usine) : stocks à moins de NEAR_SUPPLY
-    // cases et réseau des relais qui le couvrent ; relais : relais reliés et stocks de son réseau
+    // cases, réseau des relais et bases de robots qui le couvrent (drones::pay_stores) ; relais : relais
+    // reliés et stocks de son réseau
     let (cx, cy) = bb.center();
-    let reach = if bb.complete() { js_list(crate::drones::in_reach(w, bb.owner, cx, cy, crate::data::NEAR_SUPPLY * TILE, None).iter()) } else { "[]".into() };
+    let reach = if bb.complete() {
+        let mut v = [0u32; NUM_ITEMS];
+        for (_, st) in crate::drones::pay_stores(w, bb.owner, cx, cy) {
+            for (i, &n) in st.stash(w).iter().enumerate().take(NUM_ITEMS) {
+                v[i] += n as u32;
+            }
+        }
+        js_list(v.iter())
+    } else {
+        "[]".into()
+    };
     let relay = if crate::drones::is_relay(bb) && bb.complete() {
         let rel = crate::drones::net_relays(w, bb.owner, cx, cy, 1);
         let st = crate::drones::net_stores(w, bb.owner, &rel, cx, cy);

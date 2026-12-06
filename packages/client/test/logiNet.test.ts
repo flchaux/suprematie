@@ -48,7 +48,8 @@ describe("vue du réseau logistique", () => {
     expect(lone.zones).toEqual([]);
     const ok = logiLayout(net({ sel: 2, bases: [[100 * T, 140 * T, 9, 1]], stores: [[95, 155, 2, 2, 7]] }));
     expect(ok.alone).toBe(false);
-    expect(ok.zones).toEqual([{ x: 100, z: 140, r: 25 }]);
+    expect(ok.zones).toEqual([]);
+    expect(ok.robotZones).toEqual([{ x: 100, z: 140, r: 25 }]);
     // pose : jamais « seul »
     expect(logiLayout(net({ sel: 0 })).alone).toBe(false);
   });
@@ -67,5 +68,24 @@ describe("vue du réseau logistique", () => {
     expect(at(16, 10)).toBe(2); // bord droit
     expect(at(18, 10)).toBe(0);
     expect(at(12, 15)).toBe(0);
+  });
+
+  it("réseaux séparés : relais et robots, bâtiments servis par chacun, bâtiments sans réseau", () => {
+    const n = net({
+      sel: 2,
+      relays: [relay(70, 100, 1, 1, 1)],
+      bases: [[90 * T, 100 * T, 9, 1], [200 * T, 200 * T, 10, 0]],
+      stores: [[80, 100, 2, 2, 5]],
+      served: [[60, 95, 3, 3, 6, 1], [100, 100, 2, 2, 7, 2], [75, 105, 2, 2, 8, 3]],
+      bare: [[180, 40, 2, 2, 11]],
+    });
+    const l = logiLayout(n);
+    expect(l.zones).toEqual([{ x: 70, z: 100, r: 20 }]);
+    expect(l.robotZones).toEqual([{ x: 90, z: 100, r: 25 }]);
+    expect(l.otherRobots).toEqual([{ x: 200, z: 200, r: 25 }]);
+    expect(l.served.map((r) => r.x)).toEqual([60, 75]);
+    expect(l.robotServed.map((r) => r.x)).toEqual([100, 75]);
+    expect(l.bare).toEqual([{ x: 180, z: 40, w: 2, h: 2 }]);
+    expect(l.alone).toBe(false);
   });
 });

@@ -1,11 +1,14 @@
 // Vue du réseau logistique : un clic sur un relais logistique, un dépôt ou une base de robots montre le réseau
 // auquel il appartient (requête logi_net, sim/src/reseau_logi.rs). Même style que les zones électriques
-// (teinte des cases couvertes, liseré, hachures rouges pour un réseau qui ne sert à rien), en ambre :
-// - frontière : un seul contour, celui de la réunion des zones des relais (20 cases) et des bases de robots
-//   (25 cases), et non des cercles empilés (`unionOutline`, comme les portées fondues) ;
+// (teinte des cases couvertes, liseré, hachures rouges pour un réseau qui ne sert à rien). Deux réseaux
+// séparés : celui des relais en ambre, celui des robots en vert d'eau :
+// - frontières : un contour par réseau, celui de la réunion des zones des relais (20 cases), et celui des
+//   bases de robots (25 cases), et non des cercles empilés (`unionOutline`, comme les portées fondues) ;
 // - liaisons entre relais reliés (40 cases au plus) ;
-// - cadres autour des dépôts du réseau (clairs) et des bâtiments servis (plus pâles) ;
-// - autres réseaux du joueur : leur seul contour, en trait sombre et fin.
+// - cadres autour des dépôts du réseau (clairs) et des bâtiments servis (plus pâles, à la couleur du réseau
+//   qui les sert ou paie leur amélioration) ;
+// - autres réseaux du joueur : leur seul contour, en trait sombre et fin ;
+// - bâtiments sans réseau logistique à portée (aucun dépôt pour payer ni livrer) : cadre rouge barré.
 // Pendant la pose d'un relais, d'un dépôt ou d'une base : tous les réseaux du joueur, et les liaisons que
 // formerait le relais posé.
 import * as THREE from "three/webgpu";
@@ -18,21 +21,31 @@ export const LOGI_STORE = 0xfff1c9;
 export const LOGI_SERVED = 0xd99a4a;
 export const LOGI_FAINT = 0x7a5524;
 export const LOGI_DEAD = 0xff4a3d;
+export const ROBOT_COLOR = 0x3fe0b8;
+export const ROBOT_SERVED = 0x3aa58c;
+export const ROBOT_FAINT = 0x23685a;
 
 export interface Rect { x: number; z: number; w: number; h: number }
 
 /** Ce qui est dessiné, en cases (coordonnées du monde). */
 export interface LogiLayout {
-  /** zones du réseau montré (relais et bases) */
+  /** zones du réseau montré : relais, puis bases de robots */
   zones: Circle[];
-  /** contours des autres réseaux du joueur, un groupe de relais reliés par entrée */
+  robotZones: Circle[];
+  /** contours des autres réseaux de relais du joueur, un groupe de relais reliés par entrée */
   others: Circle[][];
+  /** autres bases de robots du joueur */
+  otherRobots: Circle[];
   /** liaisons entre relais du réseau montré : [x0, z0, x1, z1…] */
   links: number[];
   /** liaisons que formerait le relais en cours de pose */
   ghostLinks: number[];
   stores: Rect[];
+  /** servis par le réseau des relais, par les robots */
   served: Rect[];
+  robotServed: Rect[];
+  /** bâtiments sans réseau logistique à portée */
+  bare: Rect[];
   /**
    * Réseau qui ne sert à rien : relais ou base sans dépôt (zone hachurée de rouge), dépôt qui n'est dans la
    * zone d'aucun relais ni d'aucune base (cadre rouge).
@@ -61,7 +74,9 @@ export function logiLayout(net: LogiNet, ghost: { x: number; z: number } | null 
       else groups.set(g >>> 0, [{ ...c, r: net.range }]);
     }
   }
-  for (const [x, y, , inNet] of net.bases) if (inNet) zones.push({ ...center(x, y), r: net.robot });
+  const robotZones: Circle[] = [];
+  const otherRobots: Circle[] = [];
+  for (const [x, y, , inNet] of net.bases) (inNet ? robotZones : otherRobots).push({ ...center(x, y), r: net.robot });
   const links: number[] = [];
   const l2 = net.link * net.link;
   for (let i = 0; i < on.length; i++) {
@@ -77,10 +92,16 @@ export function logiLayout(net: LogiNet, ghost: { x: number; z: number } | null 
       if ((c.x - ghost.x) ** 2 + (c.z - ghost.z) ** 2 <= l2) ghostLinks.push(ghost.x, ghost.z, c.x, c.z);
     }
   }
-  const rect = ([x, y, w, h]: number[]): Rect => ({ x, z: y, w, h });
+  const rect = ([x = 0, y = 0, w = 0, h = 0]: readonly (number | undefined)[]): Rect => ({ x, z: y, w, h });
   const stores = net.stores.map(rect);
-  const alone = net.sel === 2 ? zones.length === 0 : net.sel !== 0 && stores.length === 0;
-  return { zones, others: [...groups.values()], links, ghostLinks, stores, served: net.served.map(rect), alone };
+  const alone = net.sel === 2 ? zones.length + robotZones.length === 0 : net.sel !== 0 && stores.length === 0;
+  return {
+    zones, robotZones, others: [...groups.values()], otherRobots, links, ghostLinks, stores,
+    served: net.served.filter((s) => (s[5] ?? 1) & 1).map(rect),
+    robotServed: net.served.filter((s) => (s[5] ?? 1) & 2).map(rect),
+    bare: (net.bare ?? []).map(rect),
+    alone,
+  };
 }
 
 /** Cases dont le centre est dans une des zones : 1 dedans, 2 au bord (une voisine dehors). */
@@ -162,12 +183,20 @@ export class LogiNetView {
       return [x0, z0, x1, z0, x1, z0, x1, z1, x1, z1, x0, z1, x0, z1, x0, z0];
     };
     for (const g of L.others) draw(unionOutline(g), LOGI_FAINT, width * 0.7, 0.3);
+    if (L.otherRobots.length) draw(unionOutline(L.otherRobots), ROBOT_FAINT, width * 0.7, 0.3);
+    draw(unionOutline(L.robotZones), L.alone ? LOGI_DEAD : ROBOT_COLOR, width * 1.6, 0.36);
     draw(unionOutline(L.zones), L.alone ? LOGI_DEAD : LOGI_COLOR, width * 1.6, 0.35);
     draw(L.links, LOGI_COLOR, width * 1.2, 1.2);
     draw(L.ghostLinks, LOGI_STORE, width * 1.2, 1.2);
     for (const r of L.served) draw(box(r, 0.15), LOGI_SERVED, width * 1.1, 0.4);
-    const storeColor = L.alone && L.zones.length === 0 ? LOGI_DEAD : LOGI_STORE;
+    for (const r of L.robotServed) draw(box(r, 0.45), ROBOT_SERVED, width * 1.1, 0.4);
+    const storeColor = L.alone && L.zones.length + L.robotZones.length === 0 ? LOGI_DEAD : LOGI_STORE;
     for (const r of L.stores) draw(box(r, 0.3), storeColor, width * 1.6, 0.45);
+    // sans réseau : cadre rouge barré d'une croix
+    for (const r of L.bare) {
+      draw(box(r, 0.25), LOGI_DEAD, width * 1.6, 0.5);
+      draw([r.x, r.z, r.x + r.w, r.z + r.h, r.x + r.w, r.z, r.x, r.z + r.h], LOGI_DEAD, width * 1.1, 0.5);
+    }
     const g = this.mesh.geometry;
     g.setDrawRange(0, q * 6);
     g.getAttribute("position").needsUpdate = true;

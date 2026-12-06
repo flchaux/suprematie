@@ -280,11 +280,24 @@ pub fn take_near(w: &mut World, p: u8, x: i32, y: i32, r: i32, it: u8, n: u16) -
     got
 }
 
-/// Paiement immédiat (sans chantier) : le coût est pris dans les stocks utilisables à moins de
-/// NEAR_SUPPLY cases de (x, y) et dans ceux du réseau des relais qui couvrent (x, y), le plus proche
-/// d'abord. Faux, sans rien prendre, s'ils ne couvrent pas tout.
+/// Stocks d'un paiement immédiat en (x, y) : ceux à moins de NEAR_SUPPLY cases, ceux du réseau des relais qui
+/// couvrent (x, y) et ceux où puisent les robots des bases qui le couvrent (logistics::robot_stores), du plus
+/// proche au plus loin.
+pub fn pay_stores(w: &World, p: u8, x: i32, y: i32) -> Vec<(i64, Store)> {
+    let mut v = supply_stores(w, p, x, y, NEAR_SUPPLY * TILE, RELAY_RANGE * TILE);
+    let robots = crate::logistics::robot_stores(w, p, x, y);
+    if !robots.is_empty() {
+        v.extend(robots);
+        v.sort_unstable();
+        v.dedup();
+    }
+    v
+}
+
+/// Paiement immédiat (sans chantier) : le coût est pris dans les stocks de pay_stores (dépôts proches, réseau
+/// des relais, bases de robots), le plus proche d'abord. Faux, sans rien prendre, s'ils ne couvrent pas tout.
 pub fn pay_near(w: &mut World, p: u8, x: i32, y: i32, cost: &[(u8, u16)]) -> bool {
-    let near = supply_stores(w, p, x, y, NEAR_SUPPLY * TILE, RELAY_RANGE * TILE);
+    let near = pay_stores(w, p, x, y);
     if lack_in(w, &near, cost).is_some() {
         return false;
     }
@@ -301,7 +314,7 @@ pub fn pay_near(w: &mut World, p: u8, x: i32, y: i32, cost: &[(u8, u16)]) -> boo
 /// Ce qui manque pour un paiement immédiat en (x, y) (voir pay_near) : le premier objet du coût que les stocks
 /// proches ne couvrent pas, et la quantité qui manque. None : tout est couvert.
 pub fn lack_near(w: &World, p: u8, x: i32, y: i32, cost: &[(u8, u16)]) -> Option<(u8, u32)> {
-    lack_in(w, &supply_stores(w, p, x, y, NEAR_SUPPLY * TILE, RELAY_RANGE * TILE), cost)
+    lack_in(w, &pay_stores(w, p, x, y), cost)
 }
 
 /// Premier objet de `cost` que les stocks `near` ne couvrent pas, avec la quantité qui manque.

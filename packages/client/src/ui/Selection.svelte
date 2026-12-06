@@ -857,6 +857,7 @@
             {#if ui.logiNet.alone}<span class="bad small">aucun : hors de la zone de tout relais et de toute base de robots</span>
             {:else}<span class="small">{#if ui.logiNet.relays}<b class="num">{ui.logiNet.relays}</b> relais{/if}{#if ui.logiNet.relays && ui.logiNet.bases} · {/if}{#if ui.logiNet.bases}<b class="num">{ui.logiNet.bases}</b> {ui.logiNet.bases > 1 ? "bases" : "base"} de robots{/if} · <b class="num">{ui.logiNet.stores}</b> {ui.logiNet.stores > 1 ? "dépôts" : "dépôt"}</span>{/if}
           </div>
+          {#if ui.logiNet?.bare}<span class="bad small"><b class="num">{ui.logiNet.bare}</b> {ui.logiNet.bare > 1 ? "bâtiments" : "bâtiment"} sans réseau logistique à portée (cadres rouges barrés)</span>{/if}
         {/if}
         <div class="row"><span class="kicker">Stock</span>{#if !stash.some((n) => n > 0)}<span class="dim small">vide</span>{/if}</div>
         <div class="row wrap">{#each stash as n, i}{#if i > 0 && n > 0}<span class="tip"><Item id={i} {n} size={20} /><span class="tt"><b>{d.items[i]?.name}</b><br /><span class="num">{n} / {info.storeCap}</span></span></span>{/if}{/each}</div>
@@ -888,6 +889,7 @@
             {#if ui.logiNet.alone}<span class="bad small">aucun : hors de la zone de tout relais et de toute base de robots</span>
             {:else}<span class="small">{#if ui.logiNet.relays}<b class="num">{ui.logiNet.relays}</b> relais{/if}{#if ui.logiNet.relays && ui.logiNet.bases} · {/if}{#if ui.logiNet.bases}<b class="num">{ui.logiNet.bases}</b> {ui.logiNet.bases > 1 ? "bases" : "base"} de robots{/if} · <b class="num">{ui.logiNet.stores}</b> {ui.logiNet.stores > 1 ? "dépôts" : "dépôt"}</span>{/if}
           </div>
+          {#if ui.logiNet?.bare}<span class="bad small"><b class="num">{ui.logiNet.bare}</b> {ui.logiNet.bare > 1 ? "bâtiments" : "bâtiment"} sans réseau logistique à portée (cadres rouges barrés)</span>{/if}
         {/if}
         <div class="row"><span class="kicker">Sortie</span>
           <select value={info.recipe === 255 ? 0 : info.recipe} title="Objet qu'un bras peut prendre dans l'entrepôt" onchange={(e) => client.setRecipe(Number((e.target as HTMLSelectElement).value) || RECIPE_NONE)}>
@@ -919,6 +921,7 @@
         {#if ui.logiNet && ui.logiNet.sel === 3}
           <div class="row"><span class="kicker">Réseau</span> <b class="num" class:bad={ui.logiNet.stores === 0}>{ui.logiNet.stores}</b> {ui.logiNet.stores > 1 ? "dépôts" : "dépôt"} · <b class="num">{ui.logiNet.served}</b> {ui.logiNet.served > 1 ? "machines servies" : "machine servie"}</div>
           {#if ui.logiNet.stores === 0}<span class="bad small">Aucun dépôt à moins de 25 cases.</span>{/if}
+          {#if ui.logiNet?.bare}<span class="bad small"><b class="num">{ui.logiNet.bare}</b> {ui.logiNet.bare > 1 ? "bâtiments" : "bâtiment"} sans réseau logistique à portée (cadres rouges barrés)</span>{/if}
         {/if}
       {:else if bdef.cls === BClass.Relay && info.relayNet}
         {@const [nRel, nSt] = info.relayNet}
@@ -926,6 +929,7 @@
         <div class="row"><span class="kicker">Drones en vol</span> <b class="num">{info.drones ?? 0}</b> / {d.depot?.relayDrones ?? 4}</div>
         <div class="row"><span class="kicker">Réseau</span> <b class="num">{nRel}</b> {nRel > 1 ? "relais reliés" : "relais"} · <b class="num" class:bad={nSt === 0}>{nSt}</b> {nSt > 1 ? "dépôts" : "dépôt"}</div>
         {#if nSt === 0}<span class="bad small">Aucun dépôt à moins de {d.depot?.relayRange ?? 20} cases.</span>{/if}
+        {#if ui.logiNet?.bare}<span class="bad small"><b class="num">{ui.logiNet.bare}</b> {ui.logiNet.bare > 1 ? "bâtiments" : "bâtiment"} sans réseau logistique à portée (cadres rouges barrés)</span>{/if}
       {:else if isStation}
         {@const air = bdef.cls === BClass.CargoPad}
         {@const capa = d.carriers?.[air ? 1 : 0]?.capacity ?? (air ? 25 : 400)}
@@ -984,7 +988,7 @@
                 {#if upgCur}<span class="dim">Actuellement :</span> {upgCur}<br />{/if}
                 <span class="dim">Après :</span> {upg.gain}<br />
                 <span class="dim">Chantier :</span> <span class="num">{upg.time}</span> s, {"running" in upg ? "le bâtiment reste en service" : "le bâtiment s'arrête pendant ce temps"}<br />
-                {#if ok}<span class="dim">{"net" in upg ? "Coût (pris dans son réseau) :" : "Coût (pris à portée du bâtiment, réseau des relais compris) :"}</span> <Cost cost={upg.cost} have={upgHave} />{:else}<span class="bad"><Icon name="lock" size={12} /> Recherche requise : {d.techs[upg.tech]?.name}</span>{/if}
+                {#if ok}<span class="dim">{"net" in upg ? "Coût (pris dans son réseau) :" : "Coût (pris dans les dépôts à 30 cases, le réseau des relais et les bases de robots qui le couvrent) :"}</span> <Cost cost={upg.cost} have={upgHave} />{:else}<span class="bad"><Icon name="lock" size={12} /> Recherche requise : {d.techs[upg.tech]?.name}</span>{/if}
               </div>
             </div>
           {/if}

@@ -6,7 +6,13 @@
 //! - dépôt : les réseaux des relais dont la zone le couvre, et les bases de robots qui puisent en lui ;
 //! - base de robots : elle seule (ses robots ne puisent pas dans le réseau des relais).
 //!
-//! Mêmes règles que `drones::net_relays`, `drones::net_stores` et `logistics::tick_roboport`.
+//! Bâtiments servis : ceux où les drones des relais ou les robots livrent, et ceux qui paient leur amélioration
+//! dans ce réseau. Bâtiments sans réseau (`bare`, dans toutes les vues) : ceux qu'un réseau servirait mais qui
+//! n'ont aucun dépôt à portée de paiement (drones::pay_stores : ni dépôt à NEAR_SUPPLY cases, ni relais ni
+//! base de robots qui les couvre et puise dans un dépôt).
+//!
+//! Mêmes règles que `drones::net_relays`, `drones::net_stores`, `drones::pay_stores` et
+//! `logistics::tick_roboport`.
 
 use crate::data::*;
 use crate::drones::{is_relay, usable};
@@ -23,7 +29,10 @@ pub struct NetView {
     pub relays: Vec<(usize, usize, bool)>,
     pub bases: Vec<(usize, bool)>,
     pub stores: Vec<usize>,
-    pub served: Vec<usize>,
+    /// (bâtiment, servi par : 1 le réseau des relais, 2 les robots, 3 les deux)
+    pub served: Vec<(usize, u8)>,
+    /// bâtiments du joueur qu'un réseau servirait, sans aucun dépôt à portée de paiement
+    pub bare: Vec<usize>,
 }
 
 fn within(w: &World, a: usize, x: i32, y: i32, r: i32) -> bool {
@@ -114,23 +123,36 @@ pub fn net_view(w: &World, p: u8, sel: Option<usize>) -> Option<NetView> {
             v.stores.push(s);
         }
     }
-    if on_relays.is_empty() && on_bases.is_empty() {
-        return Some(v);
-    }
+    // relais et bases qui puisent dans au moins un dépôt (pour les bâtiments sans réseau)
+    let depots: Vec<(i32, i32)> = w.stores.iter().map(|&s| s as usize).filter(|&s| usable(w, p, s)).map(|s| w.buildings[s].center()).collect();
+    let feeds = |b: usize, r: i32| depots.iter().any(|&(x, y)| within(w, b, x, y, r));
+    let live_groups: Vec<usize> = groups.iter().filter(|e| feeds(e.0, rr)).map(|e| e.1).collect();
+    let live_relays: Vec<usize> = groups.iter().filter(|e| live_groups.contains(&e.1)).map(|e| e.0).collect();
+    let live_bases: Vec<usize> = bases.iter().copied().filter(|&b| feeds(b, br)).collect();
+    let near = NEAR_SUPPLY * TILE;
     for (b, bb) in w.buildings.iter().enumerate() {
-        if !bb.alive || !bb.complete() || bb.owner != p {
+        if !bb.alive || !bb.complete() || bb.owner != p || bb.def().race != RACE_INDUS {
             continue;
         }
         let class = bb.def().class;
-        // relais : usines d'unités, générateurs à combustible ; robots : machines et sorties à évacuer
-        let relay_dest = class == BClass::Factory || (class == BClass::Power && !crate::buildings::fuelless(bb.kind));
-        let robot_dest = matches!(class, BClass::Crafter | BClass::Factory | BClass::Lab | BClass::Silo | BClass::AntiMissile | BClass::Extractor);
+        // relais : usines d'unités, générateurs à combustible ; robots : machines et sorties à évacuer ;
+        // les deux : amélioration payée dans le réseau
+        let upgradable = class != BClass::Depot && crate::buildings::upgrade_spec(bb).is_some();
+        let relay_dest = upgradable || class == BClass::Factory || (class == BClass::Power && !crate::buildings::fuelless(bb.kind));
+        let robot_dest = upgradable || matches!(class, BClass::Crafter | BClass::Factory | BClass::Lab | BClass::Silo | BClass::AntiMissile | BClass::Extractor);
         if !relay_dest && !robot_dest {
             continue;
         }
         let (x, y) = bb.center();
-        if (relay_dest && by_relay(x, y)) || (robot_dest && by_base(x, y)) {
-            v.served.push(b);
+        let via = (relay_dest && by_relay(x, y)) as u8 | ((robot_dest && by_base(x, y)) as u8) << 1;
+        if via != 0 {
+            v.served.push((b, via));
+        }
+        let reached = depots.iter().any(|&(dx, dy)| dist2(x, y, dx, dy) <= (near as i64) * (near as i64))
+            || live_relays.iter().any(|&r| within(w, r, x, y, rr))
+            || live_bases.iter().any(|&r| within(w, r, x, y, br));
+        if !reached {
+            v.bare.push(b);
         }
     }
     Some(v)
@@ -138,7 +160,8 @@ pub fn net_view(w: &World, p: u8, sel: Option<usize>) -> Option<NetView> {
 
 /// JSON du réseau montré : `sel`, portées (cases), `relays` : [x, y (centre, sous-unités), référence,
 /// référence du premier relais du groupe, dans le réseau (0/1)], `bases` : [x, y, référence, dans le réseau],
-/// `stores` et `served` : [x, y, largeur, hauteur (cases), référence]. `r` = 0 : tous les réseaux (pose).
+/// `stores` et `bare` : [x, y, largeur, hauteur (cases), référence], `served` : [x, y, largeur, hauteur,
+/// référence, servi par (1 relais, 2 robots, 3 les deux)]. `r` = 0 : tous les réseaux (pose).
 pub fn logi_net(w: &World, player: i32, r: u32) -> String {
     if player < 0 {
         return "null".into();
@@ -157,9 +180,10 @@ pub fn logi_net(w: &World, player: i32, r: u32) -> String {
     let relays: Vec<String> = v.relays.iter().map(|&(b, g, on)| format!("[{},{},{},{},{}]", c(b).0, c(b).1, w.building_ref(b), w.building_ref(g), on as u8)).collect();
     let bases: Vec<String> = v.bases.iter().map(|&(b, on)| format!("[{},{},{},{}]", c(b).0, c(b).1, w.building_ref(b), on as u8)).collect();
     let stores: Vec<String> = v.stores.iter().map(|&b| rect(b)).collect();
-    let served: Vec<String> = v.served.iter().map(|&b| rect(b)).collect();
+    let served: Vec<String> = v.served.iter().map(|&(b, via)| format!("{},{}]", rect(b).trim_end_matches(']'), via)).collect();
+    let bare: Vec<String> = v.bare.iter().map(|&b| rect(b)).collect();
     format!(
-        "{{\"sel\":{},\"range\":{},\"link\":{},\"robot\":{},\"relays\":[{}],\"bases\":[{}],\"stores\":[{}],\"served\":[{}]}}",
+        "{{\"sel\":{},\"range\":{},\"link\":{},\"robot\":{},\"relays\":[{}],\"bases\":[{}],\"stores\":[{}],\"served\":[{}],\"bare\":[{}]}}",
         v.sel,
         RELAY_RANGE,
         RELAY_LINK,
@@ -167,6 +191,7 @@ pub fn logi_net(w: &World, player: i32, r: u32) -> String {
         relays.join(","),
         bases.join(","),
         stores.join(","),
-        served.join(",")
+        served.join(","),
+        bare.join(",")
     )
 }

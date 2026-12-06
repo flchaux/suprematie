@@ -182,6 +182,14 @@
         <span><i style="background:#ff3b2e"></i>sortie bloquée</span><span><i style="background:#f0a020"></i>entrée manquante</span><span><i style="background:#b060ff"></i>énergie</span><span><i style="background:#3a9a52"></i>en marche</span>
       </div>
     {/if}
+    {#if ui.logiNet && !ui.logisticsView && !ui.bottleneckView}
+      <div class="logilegend panel">
+        <span class="kicker">Réseau logistique</span>
+        <span><i style="background:#ffa62b"></i>relais (chantiers, usines, générateurs, améliorations)</span>
+        <span><i style="background:#3fe0b8"></i>robots (machines, améliorations)</span>
+        {#if ui.logiNet.bare}<span><i style="background:transparent;border:2px solid #ff4a3d"></i>sans réseau à portée <b class="num">{ui.logiNet.bare}</b></span>{/if}
+      </div>
+    {/if}
     {#if ui.bottleneckView}
       <div class="bottlelegend panel" class:shift={ui.powerView}>
         <span class="kicker">Calque des goulots{#if keyOf("bottleneckView")} <span class="key">{keyOf("bottleneckView")}</span>{/if}</span>

@@ -1633,6 +1633,12 @@ pub fn relais_demo() -> World {
         w.buildings[f].queue.push((U_LINE_ROBOT, 20));
         w.buildings[f].repeat = true;
     }
+    // vue du réseau logistique : une base de robots et son dépôt (réseau des robots, à côté de celui des
+    // relais), un four qu'elle sert, et un four loin de tout dépôt (sans réseau à portée)
+    put(&mut w, B_ROBOPORT, x0 + 38, y0 + 16);
+    put(&mut w, B_DEPOT, x0 + 30, y0 + 22);
+    put(&mut w, B_FURNACE, x0 + 46, y0 + 18);
+    put(&mut w, B_FURNACE, x0 + 120, y0 + 20);
     w
 }
 

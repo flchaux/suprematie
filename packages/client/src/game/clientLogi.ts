@@ -4,7 +4,7 @@
 import { BClass, type LogiNet } from "@supreme/shared";
 import type { GameClient } from "./client.ts";
 import { ui } from "./state.svelte.ts";
-import { coveredCells, logiLayout, LOGI_COLOR } from "../render/logiNet.ts";
+import { coveredCells, logiLayout, LOGI_COLOR, ROBOT_COLOR } from "../render/logiNet.ts";
 
 const LOGI_CLASSES: number[] = [BClass.Relay, BClass.Depot, BClass.Warehouse, BClass.Roboport];
 
@@ -63,13 +63,14 @@ export function updateLogiView(gc: GameClient, now: number): void {
 }
 
 function setLayout(gc: GameClient, l: ReturnType<typeof logiLayout> | null): void {
-  const fillChanged = !gc.logiLayout || !l || JSON.stringify(gc.logiLayout.zones) !== JSON.stringify(l.zones) || gc.logiLayout.alone !== l.alone;
+  const zonesOf = (x: ReturnType<typeof logiLayout>) => JSON.stringify([x.zones, x.robotZones]);
+  const fillChanged = !gc.logiLayout || !l || zonesOf(gc.logiLayout) !== zonesOf(l) || gc.logiLayout.alone !== l.alone;
   gc.logiLayout = l;
   if (fillChanged) gc.logiPainted = false;
   gc.scene?.logi?.set(l);
   const n = gc.logiNet;
   ui.logiNet = l && n
-    ? { sel: n.sel, relays: n.relays.filter((r) => r[4]).length, bases: n.bases.filter((b) => b[3]).length, stores: l.stores.length, served: l.served.length, alone: l.alone }
+    ? { sel: n.sel, relays: n.relays.filter((r) => r[4]).length, bases: n.bases.filter((b) => b[3]).length, stores: l.stores.length, served: n.served.length, bare: l.bare.length, alone: l.alone }
     : null;
 }
 
@@ -80,7 +81,8 @@ export function paintLogiView(gc: GameClient): boolean {
   if (!l || !power || !gc.map) return false;
   if (!gc.logiPainted) {
     gc.logiPainted = true;
-    power.paint(coveredCells(l.zones, gc.map.w, gc.map.h), LOGI_COLOR, l.alone && l.zones.length > 0);
+    const { w, h } = gc.map;
+    power.paint([{ cells: coveredCells(l.robotZones, w, h), color: ROBOT_COLOR }, { cells: coveredCells(l.zones, w, h), color: LOGI_COLOR }], l.alone && l.zones.length + l.robotZones.length > 0);
   }
   return true;
 }

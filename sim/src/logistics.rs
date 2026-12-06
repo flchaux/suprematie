@@ -745,6 +745,35 @@ fn blocked_output(w: &World, b: usize, px: i32, py: i32) -> bool {
     blocked && crate::drones::store_with_room(w, bb.owner, px, py, ROBOPORT_RANGE * TILE, it).is_some()
 }
 
+/// Stocks où puisent les robots des bases de `p` dont la zone (ROBOPORT_RANGE cases, entre centres) couvre
+/// (x, y) : les stocks utilisables à moins de ROBOPORT_RANGE cases de l'une d'elles, (distance² à (x, y),
+/// stock), du plus proche de (x, y) au plus loin. Sert aux paiements immédiats (drones::pay_stores) : une
+/// amélioration se paie aussi dans le réseau des robots qui couvre le bâtiment.
+pub fn robot_stores(w: &World, p: u8, x: i32, y: i32) -> Vec<(i64, crate::drones::Store)> {
+    let r = ROBOPORT_RANGE * TILE;
+    let r2 = r as i64 * r as i64;
+    let mut bases: Vec<usize> = Vec::new();
+    w.grid.query_buildings(x, y, r, |o| bases.push(o));
+    bases.sort_unstable();
+    bases.dedup();
+    bases.retain(|&o| {
+        let ob = &w.buildings[o];
+        let (ox, oy) = ob.center();
+        ob.alive && ob.complete() && ob.owner == p && ob.def().class == BClass::Roboport && crate::fixed::dist2(x, y, ox, oy) <= r2
+    });
+    let mut v = Vec::new();
+    for o in bases {
+        let (ox, oy) = w.buildings[o].center();
+        for (_, st) in crate::drones::stores_near(w, p, ox, oy, r) {
+            let (sx, sy) = st.pos(w);
+            v.push((crate::fixed::dist2(x, y, sx, sy), st));
+        }
+    }
+    v.sort_unstable();
+    v.dedup();
+    v
+}
+
 /// Base de robots : énergie à chaque tick, distribution des tâches toutes les 20 ticks.
 pub fn tick_roboport(w: &mut World, b: usize) {
     let need = w.buildings[b].def().power_use;
