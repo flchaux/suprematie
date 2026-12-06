@@ -263,7 +263,7 @@ pub fn family(weapon: u8) -> Option<usize> {
         Proj::Shell | Proj::Missile | Proj::Bomb | Proj::Torpedo => 1,
         Proj::Beam | Proj::Plasma | Proj::Ion | Proj::Laser | Proj::Blaster => 2,
         Proj::Fire => 3,
-        Proj::Bite | Proj::Spit => 4,
+        Proj::Bite | Proj::Spit | Proj::Dart => 4,
     })
 }
 

@@ -595,7 +595,7 @@ export class Effects {
   /** Éclair de départ d'un tir. */
   muzzle(x: number, y: number, z: number, proj: number, big: number): void {
     if (!this.inView(x, z, 2)) return;
-    const colors: Record<number, [number, number, number]> = { 5: [1.5, 3.5, 4], 6: [1.4, 4, 4], 7: [2, 2.4, 5], 8: [4, 1, 1], 11: [2.4, 3.6, 5] };
+    const colors: Record<number, [number, number, number]> = { 5: [1.5, 3.5, 4], 6: [1.4, 4, 4], 7: [2, 2.4, 5], 8: [4, 1, 1], 11: [2.4, 3.6, 5], 14: [1.8, 3.6, 0.9] };
     const c = colors[proj] ?? [4, 3, 1.6];
     this.fire.spawn({ x, y, z, life: 0.07, s0: 0.55 * big, s1: 0.9 * big, c0: c });
     if (proj === 1 || proj === 2) {

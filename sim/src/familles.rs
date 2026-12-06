@@ -81,7 +81,7 @@ pub fn family(weapon: u8) -> Option<Fam> {
         Proj::Blaster | Proj::Plasma | Proj::Laser | Proj::Beam => Fam::Energie,
         Proj::Ion => Fam::Ions,
         Proj::Fire => Fam::Feu,
-        Proj::Spit => Fam::Acide,
+        Proj::Spit | Proj::Dart => Fam::Acide,
         Proj::Bite if weapon == W_RAM_HORN || weapon == W_RAM_SAWS => Fam::Perforant,
         Proj::Bite => Fam::Morsure,
         Proj::Torpedo => Fam::Torpille,

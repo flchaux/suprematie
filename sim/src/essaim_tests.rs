@@ -534,6 +534,31 @@ fn dart_only_shoots_the_sky_and_devourers_feed() {
     assert!(w.units.hp[b] >= 20_000 + udef(U_LIGHT_TANK).hp / 4, "nourri : {}", w.units.hp[b]);
 }
 
+/// Le dard tire une aiguille (projectile `Dart`, plus un crachat) qui file droit : 90 cases par seconde, un
+/// avion à 20 cases est touché en 5 ticks au plus (9 au temps du crachat à 45). Frelon et Béhémoth aussi.
+#[test]
+fn darts_shoot_fast_needles() {
+    let dart_w = udef(U_DART).weapons[0] as usize;
+    let air = |k: u16| udef(k).weapons.iter().map(|&wi| wi as usize).filter(|&wi| WEAPONS[wi].mask == M_AIR).collect::<Vec<_>>();
+    for wi in [air(U_DART), air(U_HORNET), air(U_BEHEMOTH)].concat() {
+        assert!(WEAPONS[wi].proj == Proj::Dart && WEAPONS[wi].speed >= 90, "arme {wi}");
+    }
+    let mut w = game();
+    let (_, hx, hy) = base(&mut w, 40);
+    unit(&mut w, U_DART, 0, hx + 30, hy);
+    unit(&mut w, U_TRANSPORT, 1, hx + 30, hy + 20);
+    let mut needle = None;
+    for _ in 0..60 {
+        w.step(&[]);
+        needle = w.projectiles.iter().find(|p| p.weapon as usize == dart_w).copied();
+        if needle.is_some() {
+            break;
+        }
+    }
+    let p = needle.expect("le dard tire");
+    assert!(p.total <= 5, "{} ticks pour 20 cases", p.total);
+}
+
 // ---------- Mutations et caractères acquis ----------
 
 #[test]

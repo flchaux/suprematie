@@ -8,14 +8,15 @@ import { parseCond } from "../../models/generator.ts";
 import type { Entities } from "../entities.ts";
 import { TILE, sendInstances, tmpC, tmpM, tmpQ, tmpS, tmpV, tmpV2, type FrameCtx } from "./common.ts";
 
-const PROJ_COLORS: Record<number, number> = { 0: 0xffd27a, 1: 0xffb050, 2: 0xff7050, 3: 0x404040, 4: 0x9fd0ff, 5: 0x7fffff, 6: 0x7dfcff, 7: 0x9db7ff, 8: 0xff5050, 9: 0xff2a2a, 10: 0xff9030, 11: 0xc8ecff, 13: 0x9adf3a };
+const PROJ_COLORS: Record<number, number> = { 0: 0xffd27a, 1: 0xffb050, 2: 0xff7050, 3: 0x404040, 4: 0x9fd0ff, 5: 0x7fffff, 6: 0x7dfcff, 7: 0x9db7ff, 8: 0xff5050, 9: 0xff2a2a, 10: 0xff9030, 11: 0xc8ecff, 13: 0x9adf3a, 14: 0xd2ff6e };
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 /**
  * Apparence de chaque famille de projectiles (en cases).
  * - matériels : slug = [diamètre, longueur] de l'ogive, color = teinte du métal, grow = grossit un peu pour
  *   les armes à grand rayon d'effet ; tail = lueur derrière [diamètre, longueur, recul, couleur, intensité]
  *   (traceur des balles, culot chaud des obus, flamme des missiles) ;
- * - énergie : core / halo = [diamètre, longueur] du cœur et du halo, k = intensité du cœur.
+ * - énergie : core / halo = [diamètre, longueur] du cœur et du halo, k = intensité du cœur ; tail = trace
+ *   derrière [diamètre, longueur, écart derrière le cœur, couleur, intensité].
  */
 interface ProjLook {
   slug?: [number, number];
@@ -40,6 +41,8 @@ const PROJ_LOOKS: Record<number, ProjLook> = {
   11: { color: 0xc8ecff, core: [0.03, 3], halo: [0.11, 3.2], k: 3.4 },
   // crachat acide d'un nid : boule verte baveuse
   13: { color: 0x9adf3a, core: [0.16, 0.22], halo: [0.42, 0.5], k: 2 },
+  // dard de la Souche : aiguille fine et vive, tirée droit, suivie d'une courte trace verte qui s'efface
+  14: { color: 0xd2ff6e, core: [0.035, 0.85], halo: [0.1, 1.05], k: 3.4, tail: [0.055, 1.7, 0.55, 0x78e030, 0.8] },
 };
 
 /** Projectiles de l'image. */
@@ -116,6 +119,7 @@ export function drawProjectiles(e: Entities, ctx: FrameCtx): void {
     if (pk === 1 || special === 1 || special === 255) arc = Math.min(60, dist * 0.35); // obus, missile stratégique
     else if (pk === 2) arc = Math.min(8, dist * 0.15);
     else if (pk === 3 || pk === 4) arc = 0;
+    else if (pk === 14) arc = 0.15; // dard : presque droit
     let y = gy0 + (gy1 - gy0) * tt + 1 + Math.sin(Math.PI * tt) * arc;
     let vy = gy1 - gy0 + Math.PI * Math.cos(Math.PI * tt) * arc;
     if (pk === 3) {
@@ -162,11 +166,16 @@ export function drawProjectiles(e: Entities, ctx: FrameCtx): void {
       }
     } else {
       // énergie : cœur fin et lumineux + halo large et pâle
-      const L = look ?? { core: [0.12, 0.3], halo: [0.32, 0.45], color: 0xffe070, k: 2.6 };
+      const L: ProjLook = look ?? { core: [0.12, 0.3], halo: [0.32, 0.45], color: 0xffe070, k: 2.6 };
       const pulse = pk === 7 ? 0.85 + 0.25 * Math.sin(now / 40 + i * 1.3) : 1;
       const col = special ? 0xffe070 : (PROJ_COLORS[pk] ?? 0xffffff);
       np = glow(e, np, x, y, z, L.core![0] * big * pulse, L.core![0] * big * pulse, L.core![1] * big, col, L.k ?? 2.6);
       np = glow(e, np, x, y, z, L.halo![0] * big * pulse, L.halo![0] * big * pulse, L.halo![1] * big, col, (L.k ?? 2.6) * 0.22);
+      if (L.tail) {
+        const [r, len, back, tc, tk] = L.tail;
+        const off = (L.core![1] * 0.5 + back) * big;
+        np = glow(e, np, x - ux * off, y - uy * off, z - uz * off, r * big, r * big, len * big, tc, tk);
+      }
     }
     const elapsed = buf[o + 4] & 0xffff;
     if (elapsed >= 1 && elapsed <= tickDelta && special === 0 && pk !== 3 && pk !== 4) fx.muzzle(x0, gy0 + 1, z0, pk, big);

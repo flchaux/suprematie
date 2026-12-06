@@ -92,7 +92,7 @@ function convolve(x: Float32Array, h: Float32Array): Float32Array {
   return y;
 }
 
-const PROJ = ["balle", "obus", "missile", "bombe", "torpille", "orbital", "plasma", "ions", "laser", "blaster", "feu", "rail", "morsure", "crachat"];
+const PROJ = ["balle", "obus", "missile", "bombe", "torpille", "orbital", "plasma", "ions", "laser", "blaster", "feu", "rail", "morsure", "crachat", "dard"];
 type Weapon = { proj: number; dmg: number; aoe: number; cooldown: number; sustain: number; salvo: number };
 const weapons = data.weapons as Weapon[];
 
