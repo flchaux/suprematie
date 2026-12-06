@@ -75,7 +75,7 @@ Le module expose cinq fonctions :
 | --- | --- |
 | `init(graine, carte)` | Crée une partie |
 | `step(ordres)` | Applique les ordres du tick, avance d'un tick, renvoie le hash d'état |
-| `render_buffer()` | Donne le tampon de rendu : positions, orientations et états de ce qui est visible |
+| `render_buffer()` | Donne le tampon de rendu : positions, orientations et états de ce qui est visible (bâtiments de la zone vue, plus ceux de la sélection, épinglés : voir [rendu.md](rendu.md)) |
 | `snapshot()` | Sérialise tout l'état en octets, de façon compacte |
 | `restore(octets)` | Recharge un état sérialisé |
 

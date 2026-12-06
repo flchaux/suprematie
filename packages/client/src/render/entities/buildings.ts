@@ -131,7 +131,9 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
     const cx = bx + def.w / 2;
     const cz = bz + def.h / 2;
     const enemy = teamOf(owner) !== myTeam;
-    if (enemy && !seen(cx, cz, 8 | 1)) continue;
+    // bâtiment ennemi : seulement là où il est vu ; ailleurs, la mémoire du joueur le montre en fantôme gris
+    // à sa dernière place connue (render/overlay.ts setRemembered, game/fogMemory.ts)
+    if (enemy && !seen(cx, cz, 1)) continue;
     const col = e.teamColors[cslot(owner)];
     if (strategic && def.cls !== BClass.Belt && def.cls !== BClass.Inserter) {
       const ic = e.icons[3];

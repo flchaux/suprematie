@@ -5,6 +5,7 @@
 // (`gc` dans les fonctions qui ont déjà une variable `c`).
 import type * as THREE from "three/webgpu";
 import { UNIT_WORDS, BUILDING_WORDS } from "@supreme/shared";
+import * as Ord from "@supreme/shared/orders.ts";
 import type { PowerZones } from "@supreme/shared";
 import { groundHeight } from "../render/terrain.ts";
 import { ui, pushMessage, hasTechUI } from "./state.svelte.ts";
@@ -15,12 +16,28 @@ import type { GameClient } from "./client.ts";
 import { TILE } from "./clientConsts.ts";
 import { queryZone, refreshUnitInfo, refreshGroupMods } from "./clientUiSync.ts";
 import { refreshPlanned } from "./clientPlans.ts";
-import { drawMinimap } from "./clientMinimap.ts";
+import { drawMinimap, refreshMapSight, syncGhosts } from "./clientMinimap.ts";
 import { paintLogiView, updateLogiView } from "./clientLogi.ts";
 import { GS_COUNT, countStates, machineCause, machineState } from "../render/bottlenecks.ts";
 
 // mode test : pas de rendu 3D (tests automatisés dans Chrome sans GPU)
 const NORENDER = new URLSearchParams(location.search).has("norender");
+
+/** Au plus tant de bâtiments sélectionnés épinglés dans l'image (au-delà, ceux qui sortent de la zone vue la quittent). */
+const MAX_PINS = 4096;
+
+/** Bâtiments sélectionnés, épinglés dans l'image par le Worker (fiche à jour hors de l'écran ; voir fogMemory.ts). */
+function selectionPins(gc: GameClient): number[] {
+  const pins: number[] = [];
+  gc.pinsSent.clear();
+  for (const id of gc.selected) {
+    if (!Ord.isBuildingRef(id)) continue;
+    pins.push(id);
+    gc.pinsSent.add(id);
+    if (pins.length >= MAX_PINS) break;
+  }
+  return pins;
+}
 
 // ---------- boucle d'affichage ----------
 export function loop(gc: GameClient, now: number): void {
@@ -39,7 +56,7 @@ export function loop(gc: GameClient, now: number): void {
   if (!NORENDER) sc.render(gc.frame, alpha, ui.me, myTeam, gc.selected, dt, ui.spectator, ui.fog);
   // zone vue envoyée au Worker
   const r = sc.viewRect();
-  gc.worker?.postMessage({ type: "view", x0: Math.floor(r[0]), y0: Math.floor(r[1]), x1: Math.ceil(r[2]), y1: Math.ceil(r[3]), detail: sc.strategic ? 0 : sc.distance > 150 ? 1 : 2, player: ui.me });
+  gc.worker?.postMessage({ type: "view", x0: Math.floor(r[0]), y0: Math.floor(r[1]), x1: Math.ceil(r[2]), y1: Math.ceil(r[3]), detail: sc.strategic ? 0 : sc.distance > 150 ? 1 : 2, player: ui.me, pins: selectionPins(gc) });
   if (now - gc.lastUiUpdate > 250) {
     ui.fps = Math.round((gc.fpsCount * 1000) / (now - gc.lastUiUpdate || 1));
     if (ui.showPerf) ui.perf = { ...sc.stats, frameMs: gc.fpsCount ? (now - gc.lastUiUpdate) / gc.fpsCount : 0 };
@@ -145,6 +162,9 @@ export function loop(gc: GameClient, now: number): void {
     void gc.query<Int32Array | null>("planned", [ui.me]).then((r) => refreshPlanned(gc, r ?? []));
   }
   sc.rangeCircles = ui.gfx.ranges === false ? null : selectionRanges(gc, now);
+  // bâtiments vus sur toute la carte (minicarte) et mémoire des bâtiments ennemis, deux fois par seconde
+  if (gc.frame && now - gc.mapSightAt > 500) void refreshMapSight(gc);
+  syncGhosts(gc);
   if (now - gc.lastMinimap > (sc.pings?.list.length ? 80 : 200)) {
     gc.lastMinimap = now;
     drawMinimap(gc);
