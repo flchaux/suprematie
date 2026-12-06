@@ -13,9 +13,14 @@ Rust est installé par apt : `/usr/lib/rust-1.97/bin` (les scripts tools/*.mjs l
 - Dans un worktree, lancer npm run setup avant tout test ou outil : il relie le code partagé du worktree et compile la simulation. Aucune configuration Vitest ou Vite temporaire n'est nécessaire. Créer le worktree dans .claude/worktrees/ : ailleurs, les dépendances du dossier principal ne sont pas trouvées.
 
 ## Avant de terminer une tâche
-- Lancer npm run test:determinism et npm run bench.
 - Ne jamais désactiver un test ou une règle de lint pour faire passer une modification.
-- Tests dans Chrome (tools/e2e-*.mjs, captures) : seulement si la modification change l'affichage ou une interaction que les tests Node ne couvrent pas. Un seul scénario court, une seule fois en fin de tâche (pas de nouveau passage après une fusion sans conflit). Toujours par tools/browser.mjs.
+- Tests lourds (la machine est partagée par plusieurs sessions) : seulement ceux que la modification concerne, une seule fois en fin de tâche, jamais relancés après une fusion sans conflit.
+  - sim/ ou packages/shared/ modifiés : npm run test:determinism et npm run bench.
+  - Règle de jeu, coût, recette ou code des bots modifiés : npm run test:ai aussi.
+  - Client seul (interface, rendu) : ni test:ai, ni bench, ni test:determinism.
+- Navigateur (tools/e2e-*.mjs, captures) : pas par défaut. Seulement si l'utilisateur le demande, ou si la modification touche aux shaders, aux matériaux, aux attributs de sommets ou au pipeline WebGPU, où aucun test Node ne voit d'erreur. Sinon, dire dans le compte rendu que l'affichage n'a pas été vu à l'écran.
+  - Ne pas ajouter de scénario tools/e2e-*.mjs au dépôt : adapter un scénario existant dans un fichier temporaire hors du dépôt. Un nouveau scénario n'est versionné que si l'utilisateur le demande.
+  - Un seul passage par tâche (deux si le premier a échoué à cause du script lui-même), toujours par tools/browser.mjs.
 
 ## Déploiement
 - Après chaque tâche terminée, fusionnée dans master et poussée : npm run deploy depuis le dossier principal. Il vérifie lui-même qu'aucune partie n'est en cours, construit, redémarre le service et contrôle. S'il refuse (code 2, partie en cours), le dire et recommencer plus tard ; ne jamais redémarrer le service à la main.
