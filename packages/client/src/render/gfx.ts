@@ -7,6 +7,8 @@ export interface GfxSettings {
    */
   shadowEco: boolean;
   bloom: boolean;
+  /** occlusion ambiante à l'écran (GTAO) : contacts et creux assombris ; une prépasse de la scène en plus */
+  ao: boolean;
   /** 1 : effets complets, 0.4 : réduits */
   effects: number;
   /** textures des unités et des bâtiments */
@@ -22,4 +24,25 @@ export interface GfxSettings {
   /** traces au sol : déplacements, cratères et brûlures, herbe et neige foulées (render/marks.ts) */
   marks: boolean;
 }
-export const DEFAULT_GFX: GfxSettings = { shadows: true, shadowEco: false, bloom: true, effects: 1, textures: true, ground: true, decor: true, shieldFx: true, ranges: true, marks: true };
+export const DEFAULT_GFX: GfxSettings = { shadows: true, shadowEco: false, bloom: true, ao: true, effects: 1, textures: true, ground: true, decor: true, shieldFx: true, ranges: true, marks: true };
+
+/** clé de la chaîne d'image selon les réglages qui la changent (halo, occlusion ambiante) */
+export function postKey(bloom: boolean, ao: boolean): string {
+  return `${bloom ? "halo" : "net"}-${ao ? "ao" : "plat"}`;
+}
+
+/**
+ * Rayon de l'occlusion ambiante (cases) selon la distance de la caméra : 0,8 case de près (contacts des unités,
+ * creux des machines), jusqu'à 3 cases de loin (pied des bâtiments, rues entre les usines).
+ */
+export function aoRadius(distance: number): number {
+  return Math.min(3, 0.8 + Math.max(0, distance - 20) * 0.012);
+}
+
+/** vrai si seuls les réglages de la chaîne d'image (halo, occlusion) diffèrent : les matériaux restent compilés */
+export function onlyPostChanged(a: GfxSettings, b: GfxSettings): boolean {
+  for (const k of Object.keys({ ...a, ...b }) as (keyof GfxSettings)[]) {
+    if (k !== "bloom" && k !== "ao" && a[k] !== b[k]) return false;
+  }
+  return true;
+}

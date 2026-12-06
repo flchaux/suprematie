@@ -157,7 +157,7 @@
         <div>Rendu (processeur) : {ui.perf.cpuMs.toFixed(1)} ms</div>
         <div>Appels de dessin : {ui.perf.drawCalls} · triangles : {(ui.perf.triangles / 1000).toFixed(0)} k</div>
         <div>Particules : {ui.perf.particles} · décorations : {ui.perf.decor}</div>
-        <div>Moteur : {ui.backend} · ombres {ui.gfx.shadows ? `${ui.gfx.shadowEco ? "économiques" : "fines"}, ${Math.round(ui.perf.shadowSize)} cases` : "désactivées"} · halo {ui.gfx.bloom ? "oui" : "non"} · textures {ui.gfx.textures ? "oui" : "non"} · sol {ui.gfx.ground ? "détaillé" : "simple"}</div>
+        <div>Moteur : {ui.backend} · ombres {ui.gfx.shadows ? `${ui.gfx.shadowEco ? "économiques" : "fines"}, ${Math.round(ui.perf.shadowSize)} cases` : "désactivées"} · halo {ui.gfx.bloom ? "oui" : "non"} · occlusion {ui.gfx.ao !== false ? "oui" : "non"} · textures {ui.gfx.textures ? "oui" : "non"} · sol {ui.gfx.ground ? "détaillé" : "simple"}</div>
       </div>
     {/if}
     {#if ui.replay}
