@@ -1203,10 +1203,14 @@
           </div>
           <span class="dim tiny">Clic sur un objet : le porter au dépôt le plus proche</span>
         {/if}
-        {#if ui.unitInfo.requests && ui.unitInfo.owner === ui.me}<Requests {ud} flat={ui.unitInfo.requests} {hold} storeCap={d.depot?.cap[0] ?? 600} />{/if}
         {#if ui.unitInfo.loading}<div class="status build"><span class="led"></span>Charge sa soute : les environs du chantier n'ont pas tout</div>{/if}
-        <div class="row"><span class="kicker">À portée ({ud.supply} cases)</span>{#if !reach.some((n) => n > 0)}<span class="dim small">aucun dépôt garni</span>{/if}</div>
-        {#if reach.some((n) => n > 0)}<div class="row wrap">{#each reach as n, i}{#if i > 0 && n > 0}<Item id={i} {n} size={16} />{/if}{/each}</div>{/if}
+        {#if ui.unitInfo.requests && ui.unitInfo.owner === ui.me}
+          <!-- demandes et ressources à portée, cliquables (Requests.svelte) ; réglage remis à zéro au changement d'unité -->
+          {#key ui.selUnits[0].ids[0]}<Requests {ud} flat={ui.unitInfo.requests} {hold} {reach} storeCap={d.depot?.cap[0] ?? 600} />{/key}
+        {:else}
+          <div class="row"><span class="kicker">À portée ({ud.supply} cases)</span>{#if !reach.some((n) => n > 0)}<span class="dim small">aucun dépôt garni</span>{/if}</div>
+          {#if reach.some((n) => n > 0)}<div class="row wrap">{#each reach as n, i}{#if i > 0 && n > 0}<Item id={i} {n} size={16} />{/if}{/each}</div>{/if}
+        {/if}
       {/if}
     {/if}
     {#if ui.groupMods && total > 1}<Upgrades mi={ui.groupMods.info} refs={ui.groupMods.refs} />{/if}
