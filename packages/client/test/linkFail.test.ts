@@ -1,7 +1,7 @@
 // Liaison d'une origine vers une destination refusée ou en attente : le message dit pourquoi (événement EV.LINK_FAILED),
 // et un clic sur le mauvais type de bâtiment est repris sans attendre la simulation.
 import { describe, it, expect } from "vitest";
-import { BClass, LINK_FAIL, LINK_MECH, LINK_WAIT } from "@supreme/shared";
+import { BClass, LINK_COST_RESERVED, LINK_FAIL, LINK_MECH, LINK_WAIT } from "@supreme/shared";
 import { linkFailText, sourceMech, targetFits } from "../src/game/linkFail.ts";
 
 const IRON = 7;
@@ -11,8 +11,12 @@ const M = LINK_MECH;
 const R = LINK_FAIL;
 
 describe("trains et drones de fret", () => {
-  it("dit ce qui manque et combien, près de la gare", () => {
-    expect(linkFailText(R.COST, M.TRAIN, IRON | (15 << 8), item, 30)).toBe("Train non ajouté : il manque 15 × plaque de fer dans vos dépôts à moins de 30 cases de cette gare (ou dans le réseau de ses relais)");
+  it("dit ce qui manque et combien, près de la gare, et quels stocks paient", () => {
+    expect(linkFailText(R.COST, M.TRAIN, IRON | (15 << 8), item, 30)).toBe("Train non ajouté : il manque 15 × plaque de fer à moins de 30 cases de cette gare (dépôts, soute du robot de commandement, réseau de ses relais)");
+  });
+
+  it("le robot de commandement garde l'objet pour ses demandes : le message le dit", () => {
+    expect(linkFailText(R.COST, M.TRAIN, IRON | (20 << 8) | LINK_COST_RESERVED, item, 30)).toBe("Train non ajouté : il manque 20 × plaque de fer à moins de 30 cases de cette gare (dépôts, soute du robot de commandement, réseau de ses relais) ; votre robot de commandement en a, mais le garde pour ses demandes (rubrique « Demandes » de sa fiche)");
   });
 
   it("nomme le véhicule et sa gare (héliport pour un drone)", () => {

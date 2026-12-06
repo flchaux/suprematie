@@ -2,7 +2,7 @@
 // porte de transit, terrier, anneaux de transport, saut hyperespace, téléportation) : le message qui dit au joueur
 // pourquoi. La simulation envoie l'événement EV.LINK_FAILED (sim/src/liaisons.rs) ; clientEvents.ts l'affiche,
 // clientOrders.ts reprend le cas « ce n'est pas la bonne cible » sans attendre la simulation (le mode reste ouvert).
-import { BClass, LINK_FAIL, LINK_MECH, LINK_WAIT } from "@supreme/shared";
+import { BClass, LINK_COST_RESERVED, LINK_FAIL, LINK_MECH, LINK_WAIT } from "@supreme/shared";
 
 /** Mots d'une mécanique : sujet du message, échec et réussite (accordés), départ, arrivée, cible à cliquer. */
 interface MechWords {
@@ -56,8 +56,10 @@ export function linkFailText(why: number, mech: number, detail: number, itemName
         ? `${no}${detail} drones partent déjà de cet héliport, c'est le maximum`
         : `${no}${detail} trains partent déjà de cette gare (trains blindés compris), c'est le maximum`;
     case LINK_FAIL.COST: {
+      // stocks qui paient : dépôts et soute du robot de commandement à moins de `near` cases, réseau des relais
       const item = itemName(detail & 0xff)?.toLowerCase() ?? "un objet";
-      return `${no}il manque ${detail >> 8} × ${item} dans vos dépôts à moins de ${near} cases de ${m.here} (ou dans le réseau de ses relais)`;
+      const kept = detail & LINK_COST_RESERVED ? ` ; votre robot de commandement en a, mais le garde pour ses demandes (rubrique « Demandes » de sa fiche)` : "";
+      return `${no}il manque ${(detail >> 8) & 0xffff} × ${item} à moins de ${near} cases de ${m.here} (dépôts, soute du robot de commandement, réseau de ses relais)${kept}`;
     }
     case LINK_FAIL.UNIT_CAP:
       return `${no}plafond de ${detail} unités atteint (chaque voiture compte pour une unité)`;

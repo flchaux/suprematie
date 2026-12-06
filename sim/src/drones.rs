@@ -1213,15 +1213,16 @@ pub fn reach_amount(w: &World, p: u8, x: i32, y: i32, r: i32, it: u8) -> u32 {
 
 /// Ce qui est disponible à portée d'un point (d'un constructeur, d'un chantier, d'une usine) : total par
 /// objet des stocks utilisables à moins de `r` et de ceux du réseau des relais qui couvrent le point (sans
-/// compter `skip`, la propre soute d'un commandant).
+/// compter `skip`, la propre soute d'un commandant). D'une soute de commandant, seulement ce qu'elle offre aux autres
+/// (`Store::has` : sans ce que le joueur y a demandé), comme au paiement.
 pub fn in_reach(w: &World, p: u8, x: i32, y: i32, r: i32, skip: Option<Store>) -> [u32; N] {
     let mut v = [0u32; N];
     for (_, st) in supply_stores(w, p, x, y, r, RELAY_RANGE * TILE) {
         if Some(st) == skip {
             continue;
         }
-        for (i, &n) in st.stash(w).iter().enumerate().take(N) {
-            v[i] += n as u32;
+        for (i, n) in v.iter_mut().enumerate() {
+            *n += st.has(w, i as u8) as u32;
         }
     }
     v

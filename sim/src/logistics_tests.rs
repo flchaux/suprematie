@@ -422,3 +422,58 @@ fn refused_link_tells_the_player_why() {
     // l'ordre d'un autre joueur sur notre gare n'est pas le sien : rien
     assert_eq!(order_link(&mut w, 2, a, r), vec![]);
 }
+
+#[test]
+fn commander_hold_pays_a_train_unless_kept_for_its_requests() {
+    use crate::fixed::TILE;
+    use crate::liaisons::*;
+    let mut w = World::new(&[4242, 512, 0, 2, 0, 0, 100, 100, 0, 0, 100, 100]);
+    w.infinite_grid = true;
+    for p in w.players.iter_mut() {
+        p.researched[0] = u64::MAX;
+    }
+    flatten(&mut w, 25, 90, 90, 130);
+    let a = station(&mut w, 0, B_STATION, 30, 100);
+    let b = station(&mut w, 0, B_STATION, 60, 100);
+    for x in 32..60 {
+        put(&mut w, 0, B_RAIL, x, 101);
+    }
+    run(&mut w, 10);
+    let s = w.unit(w.players[0].commander).unwrap();
+    for (it, n) in [(IRON_PLATE, 53), (COPPER_PLATE, 1), (STEEL, 20), (GEAR, 40)] {
+        crate::drones::put(&mut w.units.cold[s].hold, it, n);
+    }
+    let r = w.building_ref(b);
+    // soute du robot de commandement à plus de 30 cases de la gare : rien ne paie, le message nomme ce qui manque
+    assert_eq!(order_link(&mut w, 0, a, r), vec![(0, R_COST, 0, IRON_PLATE as i32 | 40 << 8)]);
+    // à une dizaine de cases, sans demande : sa soute paie le train
+    w.units.x[s] = 40 * TILE;
+    w.units.y[s] = 105 * TILE;
+    assert_eq!(order_link(&mut w, 0, a, r), vec![]);
+    assert_eq!([IRON_PLATE, GEAR, STEEL].map(|it| crate::drones::has(&w.units.cold[s].hold, it)), [13, 20, 10]);
+    // ce que le joueur a demandé de garder dans la soute n'est pas pris, et le message le dit
+    crate::ravitaillement::set_request(&mut w, s, GEAR as i32, 20);
+    for it in [IRON_PLATE, STEEL] {
+        crate::drones::put(&mut w.units.cold[s].hold, it, 100);
+    }
+    assert_eq!(order_link(&mut w, 0, a, r), vec![(0, R_COST, 0, GEAR as i32 | 20 << 8 | COST_RESERVED)]);
+    assert_eq!(w.carriers.iter().filter(|c| c.alive).count(), 1);
+}
+
+#[test]
+fn station_reach_leaves_out_what_the_commander_keeps() {
+    use crate::fixed::TILE;
+    let mut w = World::new(&[4242, 512, 0, 2, 0, 0, 100, 100, 0, 0, 100, 100]);
+    w.infinite_grid = true;
+    w.players[0].researched[0] = u64::MAX;
+    flatten(&mut w, 25, 90, 60, 120);
+    let a = station(&mut w, 0, B_STATION, 30, 100);
+    let s = w.unit(w.players[0].commander).unwrap();
+    w.units.x[s] = 40 * TILE;
+    w.units.y[s] = 105 * TILE;
+    crate::drones::put(&mut w.units.cold[s].hold, GEAR, 40);
+    crate::ravitaillement::set_request(&mut w, s, GEAR as i32, 30);
+    // « Coût d'un train » de la fiche de la gare : ce que la soute offre, pas ce qu'elle garde
+    let (x, y) = w.buildings[a].center();
+    assert_eq!(crate::drones::in_reach(&w, 0, x, y, NEAR_SUPPLY * TILE, None)[GEAR as usize], 10);
+}
