@@ -2,12 +2,13 @@
 // l'atelier, recherche, réparation des épaves, générateur sur un geyser, reprise d'une sauvegarde.
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { Sim, pack, parseBotDump, ORDER_DELAY, BUILD_FULL, O, hasTech } from "@supreme/shared";
+import { Sim, pack, parseBotDump, ORDER_DELAY, BUILD_FULL, O, hasTech, setTech } from "@supreme/shared";
 import type { GameData, BotView } from "@supreme/shared";
 import { createBot, type Bot, type MapInfo } from "../src/bots/index.ts";
 import { SkirmishAI } from "../src/bots/ai.ts";
 import { TranshAI } from "../src/bots/transh/ai.ts";
 import { repairThink } from "../src/bots/transh/repair.ts";
+import { nextTech } from "../src/bots/transh/research.ts";
 import { GEYSER, POWER, geyserFor, type Camp, type Slot } from "../src/bots/transh/camp.ts";
 
 const wasm = readFileSync(new URL("../../client/public/sim.wasm", import.meta.url));
@@ -98,6 +99,24 @@ describe("bot des Transhumants", () => {
     expect(v.units.filter((u) => u.owner === 0 && bot.isCombat(u.kind)).length).toBeGreaterThanOrEqual(3);
     expect(data.techs.some((t, i) => t.race === 2 && hasTech(v.players[0], i))).toBe(true);
   }, 120000);
+
+  it("liste de recherche épuisée : il cherche le reste, du palier le plus bas d'abord", async () => {
+    const sim = await Sim.load(wasm);
+    sim.init([7001, 512, 1, 2, 0, 1, 100, 100, 1, 1, 100, 100, 0, 1, 2, 0]);
+    const data: GameData = JSON.parse(sim.dataJson());
+    const ai = new TranshAI({ slot: 0, personality: "adaptive", aix: 100, sim, data, map: mapOf(sim), race: 2 });
+    ai.observe(parseBotDump(sim.botDump()));
+    for (const k of ai.tp.techs) setTech(ai.me, ai.ids.t[k]);
+    const rest = data.techs.filter((td, i) => td.race === 2 && !hasTech(ai.me, i));
+    expect(rest.length).toBeGreaterThan(0);
+    const seen: string[] = [];
+    for (let t = nextTech(ai); t >= 0; t = nextTech(ai)) {
+      expect(data.techs[t].race).toBe(2);
+      seen.push(data.techs[t].key);
+      setTech(ai.me, t);
+    }
+    expect(seen.sort()).toEqual(rest.map((td) => td.key).sort());
+  });
 
   it("répare l'épave la plus précieuse ramenée par le mécano", async () => {
     const sim = await Sim.load(wasm);
