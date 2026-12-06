@@ -1,14 +1,16 @@
 // Bot des Transhumants : aiguillage par race, campement collé et centrale, chariots en navette, production de
-// l'atelier, recherche, réparation des épaves, générateur sur un geyser, reprise d'une sauvegarde.
+// l'atelier (modules et armée trop petite), recherche, réparation des épaves, générateur sur un geyser, reprise d'une
+// sauvegarde.
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { Sim, pack, parseBotDump, ORDER_DELAY, BUILD_FULL, O, hasTech, setTech } from "@supreme/shared";
-import type { GameData, BotView } from "@supreme/shared";
+import type { GameData, BotView, BotUnit, BotBuilding } from "@supreme/shared";
 import { createBot, type Bot, type MapInfo } from "../src/bots/index.ts";
 import { SkirmishAI } from "../src/bots/ai.ts";
 import { TranshAI } from "../src/bots/transh/ai.ts";
 import { repairThink } from "../src/bots/transh/repair.ts";
 import { nextTech } from "../src/bots/transh/research.ts";
+import { choose, powerShort } from "../src/bots/transh/workshop.ts";
 import { GEYSER, POWER, geyserFor, type Camp, type Slot } from "../src/bots/transh/camp.ts";
 
 const wasm = readFileSync(new URL("../../client/public/sim.wasm", import.meta.url));
@@ -116,6 +118,55 @@ describe("bot des Transhumants", () => {
       setTech(ai.me, t);
     }
     expect(seen.sort()).toEqual(rest.map((td) => td.key).sort());
+  });
+
+  it("armée trop petite : un module laisse dans la soute de quoi payer la première unité de combat", async () => {
+    const sim = await Sim.load(wasm);
+    sim.init([7001, 512, 1, 2, 0, 1, 100, 100, 1, 1, 100, 100, 0, 1, 2, 0]);
+    const data: GameData = JSON.parse(sim.dataJson());
+    const ai = new TranshAI({ slot: 0, personality: "rush", aix: 100, sim, data, map: mapOf(sim), race: 2 });
+    ai.observe(parseBotDump(sim.botDump()));
+    ai.tick = 10 * 1200;
+    // campement de 10 minutes : économie de base en place (10 fonderies, Rush en veut 7 avant l'armée), six foreuses
+    // (aucun module critique), assez de générateurs ; il veut encore des fonderies
+    const units: BotUnit[] = [];
+    const buildings: BotBuilding[] = [];
+    const modules: Record<string, number> = { t_drill: 6, t_hold: 3, t_generator: 6, t_furnace: 10, t_assembler: 4, t_lab: 2, t_workshop: 2 };
+    for (const [key, n] of Object.entries(modules)) {
+      for (let k = 0; k < n; k++) {
+        buildings.push({ ref: 100 + buildings.length, kind: ai.ids.b[key], owner: 0, dir: 0, x: 0, y: 0, hp: 100, build: BUILD_FULL, working: true, stalled: false, unpowered: false, ammo: 0, charged: false, queue: 0, recipe: 0, level: 0, upgrading: false });
+      }
+    }
+    const troops = (key: string, n: number) => {
+      for (let k = 0; k < n; k++) units.push({ id: 1 + units.length, kind: ai.ids.u[key], owner: 0, x: 0, y: 0, hp: 100, lvl: 0, order: 0, nOrders: 0, carried: false, cargo: 0 });
+      ai.ix = { ...ai.ix, unitsBy: [units], buildingsBy: [buildings] };
+      ai.index();
+    };
+    const hold = (stock: Record<string, number>) => {
+      ai.coreStash = [];
+      for (const [key, n] of Object.entries(stock)) ai.coreStash[ai.ids.item[key]] = n;
+    };
+    // deux pisteurs en reconnaissance : le cavalier (acier 14, engrenages 10, circuits 8) est la première unité de
+    // combat de Rush, et l'armée est trop petite (première attaque à 7)
+    troops("tracker", 2);
+    for (const u of units) ai.scoutGoal.set(u.id, 0);
+    expect(powerShort(ai)).toBe(false);
+    // la soute paie une fonderie (fer 12, cuivre 4, engrenages 4), mais ni le cavalier ni un pisteur (engrenages 6) :
+    // avant, une fonderie passait à chaque tour, celui de l'armée compris, et prenait les engrenages du cavalier
+    hold({ iron_plate: 100, copper_plate: 30, gear: 5, steel: 14, circuit: 8 });
+    // un tour sur deux pour les modules, un sur deux pour l'armée : l'atelier vide met le cavalier en file (la soute lui
+    // garde ce qui manque), l'atelier occupé attend
+    for (let k = 0; k < 2; k++) expect(choose(ai, true)).toBe("rider");
+    for (let k = 0; k < 2; k++) expect(choose(ai, false)).toBeNull();
+    // de quoi payer la fonderie et le cavalier : la fonderie à son tour, le cavalier au sien
+    hold({ iron_plate: 100, copper_plate: 30, gear: 14, steel: 14, circuit: 8 });
+    ai.shopToggle = 0;
+    expect(choose(ai, false)).toBe("ch_furnace");
+    expect(choose(ai, false)).toBe("rider");
+    // armée assez grande (six unités) : un module payable passe quand l'unité de combat ne l'est pas
+    troops("rider", 4);
+    hold({ iron_plate: 100, copper_plate: 30, gear: 5, steel: 14, circuit: 8 });
+    for (let k = 0; k < 2; k++) expect(choose(ai, false)).toBe("ch_furnace");
   });
 
   it("répare l'épave la plus précieuse ramenée par le mécano", async () => {

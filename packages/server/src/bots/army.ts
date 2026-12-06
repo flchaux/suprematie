@@ -30,6 +30,7 @@ import { landNear } from "./land.ts";
 import { pickTarget, objective, postDistress, distressFor, distressList } from "./strategy.ts";
 import { route } from "./paths.ts";
 import type { SkirmishAI } from "./ai.ts";
+import type { Persona } from "./personas.ts";
 import { waterCapped } from "./souche/water.ts";
 
 /** Code de l'ordre de sacrifice dans la vue (Order::code, sim/src/world.rs) */
@@ -120,6 +121,14 @@ export function keepRatio(r0: number): number {
   if (r0 > 1.5) return Math.min(4, Math.sqrt(r0));
   if (r0 >= 1) return Math.sqrt(r0);
   return r0 * r0;
+}
+
+/**
+ * Effectif d'un peloton pour lancer une attaque de taille `size` : la moitié pour un peloton amphibie (aéroglisseurs ;
+ * toutes les unités des Transhumants), `minAmphib` au moins (6 par défaut).
+ */
+export function launchSize(P: Persona, amphib: boolean, size: number): number {
+  return amphib ? Math.max(P.minAmphib ?? 6, size >> 1) : size;
 }
 
 export class Army {
@@ -500,13 +509,17 @@ export class Army {
       p.lastOrder = tick;
     }
     const amphib = p.family === "amphib";
+    // effectif voulu : la taille d'attaque, la moitié pour un peloton amphibie
+    const size = launchSize(P, amphib, this.attackSize);
     // Souche : l'eau plafonne l'armée. Quand la ponte n'a plus d'eau, le peloton ne grossira plus : il part dès la
     // taille de la première vague, au lieu d'attendre une taille que l'eau ne permet pas (partie du 5 décembre 2026 :
-    // taille d'attaque à 70, 28 organismes en formation qui se desséchaient, plus rien pendant des dizaines de minutes)
-    // (la Souche a sa propre règle : l'eau, seule limite de son armée, `waterCapped`)
-    const stall = !amphib && ai.souche === null && this.stalled(ai, p, us.length, tick);
+    // taille d'attaque à 70, 28 organismes en formation qui se desséchaient, plus rien pendant des dizaines de minutes).
+    // Industriels et Transhumants : une armée qui ne grossit plus part avec ce qu'elle a (`stalled`), terrestre ou
+    // amphibie (graine 8001 : des Transhumants repoussés attendaient 7 unités avec 4 à 6 pendant 10 minutes ; graine
+    // 8405 : 14 minutes sans attaquer) ; la Souche a sa propre règle : l'eau, seule limite de son armée (`waterCapped`)
+    const stall = ai.souche === null && this.stalled(ai, p, us.length, tick);
     const capped = (!amphib && ai.souche !== null && waterCapped(ai, ai.souche)) || stall;
-    const need = amphib ? Math.max(P.minAmphib ?? 6, this.attackSize >> 1) : stall ? Math.min(this.attackSize, us.length) : capped ? Math.min(this.attackSize, P.firstAttack) : this.attackSize;
+    const need = stall ? Math.min(size, us.length) : capped ? Math.min(size, P.firstAttack) : size;
     const delay = P.attackDelay * (ai.level === "facile" ? 1.6 : 1);
     const ready = tick >= delay || (ai.underPressure && us.length >= need * 2);
     if (!ready) return;
@@ -651,6 +664,8 @@ export class Army {
    * L'armée en formation ne grossit plus depuis 3 minutes (usines sans ressources, sans eau, détruites) alors qu'elle
    * compte déjà de quoi faire une première vague : attendre la taille d'attaque ne mènerait à rien, elle part avec ce
    * qu'elle a (comme la Souche à court d'eau). Graine 7304 : 19 unités attendaient une taille de 42 pendant 40 minutes.
+   * Première vague : la première attaque de la personnalité, 10 unités au plus, comptée comme un lancement de la famille
+   * (`launchSize` : 4 ou 5 unités pour un peloton amphibie des Transhumants).
    */
   stalled(ai: SkirmishAI, p: Platoon, n: number, tick: number): boolean {
     if (p.peak === undefined || n > p.peak) {
@@ -662,7 +677,8 @@ export class Army {
       p.peak = n;
       p.peakAt = tick;
     }
-    return n >= Math.min(ai.persona.firstAttack, 10) && tick - (p.peakAt ?? tick) > 3 * 1200;
+    const P = ai.persona;
+    return n >= launchSize(P, p.family === "amphib", Math.min(P.firstAttack, 10)) && tick - (p.peakAt ?? tick) > 3 * 1200;
   }
 
   /** Point de regroupement : sur la ligne vers l'objectif, à distance de sa défense. */

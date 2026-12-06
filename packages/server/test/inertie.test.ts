@@ -1,12 +1,14 @@
 // Bots qui ne restent plus figés : usines qui laissent les plaques à un chantier important (`buildWaits`), armée qui ne
-// grossit plus et part avec ce qu'elle a (`Army.stalled`), abri du commandant sans armée (`safeHaven`). Vue tirée d'une
-// vraie partie au tick 0 : aucune simulation n'est jouée.
+// grossit plus et part avec ce qu'elle a (`Army.stalled`, aussi pour un peloton amphibie des Transhumants), abri du
+// commandant sans armée (`safeHaven`). Vue tirée d'une vraie partie au tick 0 : aucune simulation n'est jouée.
 import { describe, it, expect, beforeAll } from "vitest";
 import { readFileSync } from "node:fs";
-import { Sim, parseBotDump } from "@supreme/shared";
-import type { GameData, BotView, PlayerView } from "@supreme/shared";
+import { Sim, parseBotDump, keyIndex, TILE } from "@supreme/shared";
+import type { GameData, BotView, BotUnit, PlayerView } from "@supreme/shared";
 import type { MapInfo } from "../src/bots/index.ts";
 import { SkirmishAI } from "../src/bots/ai.ts";
+import { TranshAI } from "../src/bots/transh/ai.ts";
+import { launchSize } from "../src/bots/army.ts";
 import { indexView } from "../src/bots/util.ts";
 import { intelOf, teamBoard } from "../src/bots/intel.ts";
 import { buildWaits } from "../src/bots/factories.ts";
@@ -20,16 +22,21 @@ let data: GameData;
 let map: MapInfo;
 let view0: BotView;
 
+function mapOf(s: Sim): MapInfo {
+  const info = s.mapInfo();
+  const m: MapInfo = { w: info[0], h: info[1], waterLevel: info[2], starts: [], spots: [], heights: s.mapHeights() };
+  let o = 4;
+  for (let i = 0; i < info[3]; i++, o += 2) m.starts.push([info[o], info[o + 1]]);
+  const ns = info[o++];
+  for (let i = 0; i < ns; i++, o += 3) m.spots.push({ kind: info[o], x: info[o + 1], y: info[o + 2] });
+  return m;
+}
+
 beforeAll(async () => {
   sim = await Sim.load(wasm);
   sim.init([7001, 512, 0, 2, 0, 1, 100, 100, 1, 1, 100, 100]);
   data = JSON.parse(sim.dataJson());
-  const info = sim.mapInfo();
-  map = { w: info[0], h: info[1], waterLevel: info[2], starts: [], spots: [], heights: sim.mapHeights() };
-  let o = 4;
-  for (let i = 0; i < info[3]; i++, o += 2) map.starts.push([info[o], info[o + 1]]);
-  const ns = info[o++];
-  for (let i = 0; i < ns; i++, o += 3) map.spots.push({ kind: info[o], x: info[o + 1], y: info[o + 2] });
+  map = mapOf(sim);
   view0 = parseBotDump(sim.botDump());
 });
 
@@ -83,6 +90,56 @@ describe("bots qui ne restent plus figés", () => {
     const small = ai.army.newPlatoon("land", "form", -1);
     expect(ai.army.stalled(ai, small, 6, t0)).toBe(false);
     expect(ai.army.stalled(ai, small, 6, t0 + 10 * MIN)).toBe(false);
+  });
+
+  it("un peloton amphibie des Transhumants qui ne grossit plus part aussi, dès la moitié de la première attaque", async () => {
+    // Transhumants (place 0, personnalité Tech) contre les Industriels (place 1)
+    const tsim = await Sim.load(wasm);
+    tsim.init([7001, 512, 0, 2, 0, 1, 100, 100, 1, 1, 100, 100, 0, 1, 2, 0]);
+    const tdata: GameData = JSON.parse(tsim.dataJson());
+    const tmap = mapOf(tsim);
+    const v = parseBotDump(tsim.botDump());
+    const ai = new TranshAI({ slot: 0, personality: "tech", aix: 100, level: "normal", sim: tsim, data: tdata, map: tmap, race: 2 });
+    ai.view = v;
+    ai.ix = indexView(v);
+    ai.me = v.players[0];
+    ai.tick = 20 * MIN;
+    ai.enemyIds = [1];
+    ai.hostileIds = [1];
+    ai.friendIds = [0];
+    ai.intel = intelOf(v, tdata, tmap.w, tmap.h);
+    ai.board = teamBoard(tsim, v.players[0].team);
+    const army = ai.army;
+    // effectif d'un lancement : la moitié de la taille d'attaque pour un peloton amphibie (4 au moins chez les
+    // Transhumants), toute la taille pour un peloton terrestre
+    expect(launchSize(ai.persona, true, 14)).toBe(7);
+    expect(launchSize(ai.persona, true, 8)).toBe(4);
+    expect(launchSize(ai.persona, false, 14)).toBe(14);
+    // cinq pisteurs en formation ; une attaque lancée puis repoussée a porté la taille d'attaque de 8 à 14 : il en faut 7
+    const k = keyIndex(tdata.units).tracker;
+    expect(army.familyOf(ai, k)).toBe("amphib");
+    const [rx, ry] = ai.rallyPoint();
+    const us = Array.from({ length: 5 }, (_, i) => ({ id: 9000 + i, kind: k, owner: 0, x: rx + i * TILE, y: ry, hp: tdata.units[k].hp, lvl: 0, order: 0, nOrders: 0, carried: false, cargo: 0 }) as BotUnit);
+    const form = army.forming("amphib");
+    for (const u of us) {
+      form.units.add(u.id);
+      army.of.set(u.id, form);
+    }
+    army.attackSize = 14;
+    const power = army.power(ai, us, false);
+    const attack = () => army.platoons.find((q) => q.mission === "attack");
+    const t0 = 20 * MIN;
+    for (const t of [t0, t0 + MIN, t0 + 2 * MIN, t0 + 3 * MIN]) army.formLand(ai, form, us, power, t, []);
+    expect(attack()).toBeUndefined();
+    // 3 minutes sans grossir : il part avec ce qu'il a (trop faible pour l'objectif : 2 minutes d'attente de plus au plus)
+    army.formLand(ai, form, us, power, t0 + 3 * MIN + 10, []);
+    if (!attack()) army.formLand(ai, form, us, power, t0 + 5 * MIN + 20, []);
+    expect(attack()?.units.size).toBe(5);
+    expect(form.units.size).toBe(0);
+    // trop petit pour une première vague (4 unités pour Tech) : jamais lancé par cette règle
+    const small = army.newPlatoon("amphib", "form", -1);
+    expect(army.stalled(ai, small, 3, t0)).toBe(false);
+    expect(army.stalled(ai, small, 3, t0 + 10 * MIN)).toBe(false);
   });
 
   it("sans tourelle, le commandant n'a pas d'abri (il fuit à l'opposé de l'ennemi)", () => {
