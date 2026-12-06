@@ -2,7 +2,7 @@
 // instanciés, le corps et un maillage par pièce mobile.
 import * as THREE from "three/webgpu";
 import { parseCond, parseDep, parseStrike, type buildModel, type DepStep, type PivotCond, type Strike } from "../../models/generator.ts";
-import { teamInstancedMesh, type TeamMesh } from "../materials.ts";
+import { teamGeometry, teamInstancedMesh, type TeamMesh } from "../materials.ts";
 import { sendRange } from "./common.ts";
 
 export type Built = ReturnType<typeof buildModel>;
@@ -66,8 +66,8 @@ export class KindMesh {
     this.lo = lo;
     // modèle pas encore construit (ou sans version allégée) : rien à échanger, ensure() prendra la bonne
     if (!this.builtV?.bodyLo) return;
-    if (this.body) this.body.mesh.geometry = this.bodyGeo();
-    this.pivots.forEach((p, i) => (p.tm.mesh.geometry = this.pivotGeo(i)));
+    if (this.body) this.body.mesh.geometry = teamGeometry(this.body, this.bodyGeo());
+    this.pivots.forEach((p, i) => (p.tm.mesh.geometry = teamGeometry(p.tm, this.pivotGeo(i))));
   }
   ensure(need: number): void {
     if (need <= this.cap) return;

@@ -18,6 +18,7 @@ Spécification : docs/spec/rendu.md (rendu, interface, sons, modèles 3D).
 - Le Worker (`src/game/worker.ts`) et `packages/shared` n'ont droit ni à l'horloge ni à l'aléatoire (ESLint le vérifie) : ils font tourner la simulation.
 - Code exécuté à chaque image (`src/render/`) : pas d'allocation, de fermeture ni de copie de tableau dans les boucles par entité.
 - Maillage instancié rempli à chaque image : l'envoyer par `sendInstances` / `sendRange` (`render/entities/common.ts`, seulement les instances dessinées), jamais `instanceMatrix.needsUpdate = true` seul (toute la capacité repart). Un maillage qui projette une ombre et peut être vide : `castShadow = count > 0`.
+- Modèles : matériau partagé (`teamInstancedMesh`, voir rendu.md). Une valeur propre à une sorte d'entité passe par un uniforme lu dans le maillage (`onObjectUpdate`), jamais en constante dans le graphe : chaque valeur distincte ferait un shader de plus, compilé à la première apparition.
 - Une animation liée au jeu suit le temps de la simulation (tick et fraction d'image), pas `performance.now()` : elle se fige en pause et se capture à un tick précis.
 - Icônes : générées (skill `generer-images`), trouvées par clé (`src/ui/sprites.ts`). Une clé sans icône ou sans modèle garde un affichage de repli, sans erreur : rien ne signale l'oubli.
 - Ce que le client lit de la simulation passe par `packages/shared/src/render.ts` (tampon de rendu) : un mot ajouté là a son double dans `sim/src/render.rs`.

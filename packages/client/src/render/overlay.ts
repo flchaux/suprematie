@@ -79,7 +79,7 @@ export class CommandOverlay {
       if (!def) continue;
       if (!g) {
         const built = buildModel(BUILDING_MODELS[def.key] ?? fallbackModel());
-        const tm = teamInstancedMesh(built.body, 512);
+        const tm = teamInstancedMesh(built.body, 512, 0, null, true);
         tm.mesh.castShadow = false;
         tm.mesh.receiveShadow = false;
         const mat = tm.mesh.material as THREE.MeshStandardNodeMaterial;

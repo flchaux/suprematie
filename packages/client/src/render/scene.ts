@@ -459,7 +459,7 @@ export class GameScene {
       // variantes : virages des tapis, sorties du répartiteur (modèles de niveau _n2 / _n3)
       const vkey = variant === 0 ? def.key : (BUILDING_MODELS[def.key + (variant === 1 ? "_virage_g" : "_virage_d")] ? def.key + (variant === 1 ? "_virage_g" : "_virage_d") : def.key + (variant === 1 ? "_n2" : "_n3"));
       const built = buildModel(BUILDING_MODELS[vkey] ?? BUILDING_MODELS[def.key] ?? fallbackModel());
-      g = teamInstancedMesh(built.body, 512);
+      g = teamInstancedMesh(built.body, 512, 0, null, true);
       g.mesh.castShadow = false;
       const mat = g.mesh.material as THREE.MeshStandardNodeMaterial;
       mat.transparent = true;

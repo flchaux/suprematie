@@ -42,12 +42,19 @@ export interface HabOpts {
   y0: number;
 }
 
+/** Les mêmes réglages en uniformes (nœuds) : le shader ne dépend pas de leur valeur. */
+export interface HabNodes {
+  k: Nd;
+  scale: Nd;
+  y0: Nd;
+}
+
 /**
  * Pose l'habillage sur `base` (couleur avant le brouillard). `noise` : bruit 0..1 déjà calculé (centré sur
  * 0,5) ; `keep` : 0..1, part protégée (pièces lumineuses, couleur du joueur) ; `aoF` : assombrissement de
  * l'occlusion. Rend la couleur et la part couverte (pour la rugosité et le métal).
  */
-export function applyHabillage(o: HabOpts, base: Nd, noise: Nd, keep: Nd, aoF: Nd): { color: Nd; cover: Nd } {
+export function applyHabillage(o: HabNodes, base: Nd, noise: Nd, keep: Nd, aoF: Nd): { color: Nd; cover: Nd } {
   // --- sommets : une lecture du texel (sans échantillonneur), paramètres des deux biomes mêlés ---
   const cell: Nd = ivec2(
     clamp(floor(positionWorld.x.div(BIOME_CELLS)), float(0), habTexels.x.sub(1)).toInt(),
