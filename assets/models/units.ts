@@ -1237,11 +1237,31 @@ export const UNIT_MODELS: Record<string, Model> = {
       { shape: "box", size: [0.03,0.04,0.36], pos: [0.58,1.82,-1.98], rot: [0,0,-12], color: "glow", mirror: true },
       { shape: "extrude", profile: [[0.3,-1.5],[1.4,-2.05],[1.4,-2.25],[0.3,-2.2]], depth: 0.05, bevel: 0.015, pos: [0,0.74,0], rot: [90,0,0], color: "light", mirror: true },
       { shape: "box", size: [0.08,0.04,0.08], pos: [1.8,0.68,-0.2], color: "amber", mirror: true },
+      // détails : soufflantes et cônes d'éjection des réacteurs, carénages des rails de volets, ailerons, vitres
+      // latérales, sondes du nez, dôme satellite, trappe de ravitaillement, antennes, feux de position et de queue, cône de queue
+      ...([[1.3, -0.4], [2.4, -0.95]] as const).flatMap(([x, z]): Part[] => [
+        { shape: "cylinder", sides: 10, radius: 0.22, height: 0.01, pos: [x,0.33,z + 0.5], rot: [90,0,0], color: "black", mirror: true, fine: true },
+        ...[0, 60, 120].map((a): Part => ({ shape: "box", size: [0.42,0.035,0.012], pos: [x,0.33,z + 0.51], rot: [0,0,a + 15], color: "metal", mirror: true, fine: true })),
+        { shape: "cone", sides: 8, radius: 0.1, height: 0.2, pos: [x,0.33,z - 0.66], rot: [-90,0,0], color: "steel", mirror: true, fine: true },
+        { shape: "box", size: [0.05,0.08,0.5], pos: [x,0.63,z - 0.05], color: "dark", mirror: true },
+      ]),
+      ...[0.9, 1.8, 2.9].map((x): Part => ({ shape: "wedge", size: [0.07,0.07,0.36], pos: [x,0.54,(x < 2.6 ? -0.85 - (x - 0.4) * 0.259 : -1.42 - (x - 2.6) * 0.163) - 0.05], rot: [0,180,0], color: "dark", mirror: true, fine: true })),
+      { shape: "extrude", profile: [[2.66,-1.24],[3.3,-1.44],[3.3,-1.52],[2.66,-1.4]], depth: 0.02, pos: [0,0.672,0], rot: [90,0,0], color: "light", mirror: true, fine: true },
+      cable([[0.55,0.676,-0.5],[2.55,0.676,-1.15]], 0.008, "dark", { mirror: true }),
+      { shape: "box", size: [0.03,0.06,0.18], pos: [0.27,0.92,2.45], rot: [0,-12,10], color: "glass", mirror: true, fine: true },
+      { shape: "box", size: [0.012,0.012,0.14], pos: [0.2,0.62,3.05], color: "steel", mirror: true, fine: true },
+      { shape: "sphere", radius: 1, pos: [0,1.07,0.9], scale: [0.16,0.06,0.22], color: "light" },
+      { shape: "box", size: [0.12,0.01,0.16], pos: [0,1.072,1.7], color: "black", fine: true },
+      { shape: "box", size: [0.16,0.012,0.03], pos: [0,1.074,1.8], color: "hazard", fine: true },
+      ...[-0.6, 0.2].map((z): Part => ({ shape: "box", size: [0.012,0.1,0.1], pos: [0.16,1.1,z], rot: [-18,0,0], color: "black", mirror: true, fine: true })),
+      { shape: "sphere", radius: 0.03, pos: [0,1.08,-1.5], color: "red", fine: true },
+      { shape: "sphere", radius: 0.03, pos: [-3.35,0.63,-1.48], color: "red", fine: true },
+      { shape: "sphere", radius: 0.03, pos: [3.35,0.63,-1.48], color: "glow", fine: true },
+      { shape: "cylinder", sides: 8, radius: 0.12, height: 0.12, pos: [0,0.65,-2.24], rot: [90,0,0], color: "dark" },
+      { shape: "box", size: [0.04,0.04,0.03], pos: [0,0.73,-2.29], color: "light", fine: true },
+      ...phare([0.45,0.6,0.9], 0.035, 1, "light", { mirror: true }),
     ],
   },
-  // frigate : coque effilée sombre à liseré cyan et listeau clair, pont, plage avant d'équipe, tourelle double à
-  // frigate : coque effilée sombre à liseré cyan et listeau clair, pont, plage avant d'équipe, tourelle double à
-  // frigate : coque effilée sombre à liseré cyan et listeau clair, pont, plage avant d'équipe, tourelle double à
   // frigate : coque effilée sombre à liseré cyan et listeau clair, pont, plage avant d'équipe, tourelle double à
   // l'avant, château d'équipe à passerelle vitrée, cheminée, mât, canots, petite tourelle arrière
   frigate: (() => {
@@ -1292,15 +1312,35 @@ export const UNIT_MODELS: Record<string, Model> = {
         { shape: "extrude", profile: caisse, depth: 0.16, bevel: 0.025, pos: [0,0.72,-1.62], rot: [90,0,0], scale: [0.8,0.8,1], color: "light", parent: "tourelle2" },
         { shape: "extrude", profile: caisse, depth: 0.025, pos: [0,0.81,-1.63], rot: [90,0,0], scale: [0.62,0.62,1], color: "faction", parent: "tourelle2" },
         { shape: "lathe", sides: 6, pos: [0,0.73,-1.45], rot: [90,0,0], color: "steel", parent: "tourelle2", profile: [[0,0],[0.032,0],[0.032,0.07],[0.022,0.09],[0.022,0.44],[0,0.44]] },
+        // détails : hublots, ancres, cabestans, mâts de beaupré et de pavillon, radeaux de survie, tubes
+        // lance-torpilles, défense rapprochée à la poupe, ailerons et projecteurs de passerelle, antenne radar
+        // tournante (pivot), fouets d'antenne et feux du mât, bouches de cheminée, rivets du château, chandeliers
+        ...[-1.6, -1.2, -0.8, -0.4, 0, 0.4, 0.8].map((z): Part => ({ shape: "box", size: [0.02,0.04,0.05], pos: [0.645,0.36,z], color: "glow", mirror: true, fine: true })),
+        { shape: "box", size: [0.04,0.12,0.09], pos: [0.4,0.36,1.82], rot: [0,30,0], color: "black", mirror: true, fine: true },
+        { shape: "cylinder", sides: 10, radius: 0.04, height: 0.06, pos: [0.18,0.55,1.6], color: "steel", mirror: true, fine: true },
+        { shape: "cylinder", sides: 4, radius: 0.008, height: 0.18, pos: [0,0.62,2.18], color: "light", fine: true },
+        { shape: "cylinder", sides: 4, radius: 0.008, height: 0.26, pos: [0,0.65,-1.96], color: "light", fine: true },
+        { shape: "box", size: [0.006,0.06,0.09], pos: [0,0.74,-2.0], color: "faction", fine: true },
+        ...[0.12, 0.3].map((z): Part => ({ shape: "cylinder", sides: 8, radius: 0.04, height: 0.14, pos: [0.5,0.57,z], rot: [0,0,90], color: "light", mirror: true, fine: true })),
+        ...[0.03, 0.1].map((y): Part => ({ shape: "cylinder", sides: 8, radius: 0.03, height: 0.3, pos: [0.5,0.55 + y,-1.2], rot: [90,25,0], color: "metal", mirror: true, fine: true })),
+        { shape: "box", size: [0.12,0.05,0.12], pos: [0.5,0.55,-1.2], color: "dark", mirror: true, fine: true },
+        { shape: "cylinder", sides: 10, radius: 0.08, height: 0.05, pos: [0,0.55,-1.92], color: "dark" },
+        { shape: "lathe", sides: 10, pos: [0,0.575,-1.92], color: "light", profile: [[0,0],[0.065,0],[0.065,0.08],[0.045,0.12],[0,0.13]] },
+        { shape: "cylinder", sides: 6, radius: 0.012, height: 0.14, pos: [0,0.63,-1.82], rot: [90,0,0], color: "steel", fine: true },
+        { shape: "box", size: [0.14,0.02,0.12], pos: [0.39,1.0,-0.2], color: "light", mirror: true, fine: true },
+        ...phare([0.26,1.245,-0.22], 0.03, 1, "glow", { mirror: true }),
+        { shape: "cylinder", sides: 6, radius: 0.03, height: 0.03, pos: [0,1.4,-0.5], color: "steel", pivot: "radar" },
+        { shape: "box", size: [0.34,0.035,0.03], pos: [0,1.43,-0.5], color: "dark", parent: "radar" },
+        { shape: "box", size: [0.32,0.012,0.032], pos: [0,1.43,-0.5], color: "glow", parent: "radar", fine: true },
+        { shape: "tube", radius: 0.006, sides: 4, path: [[0.26,1.21,-0.6],[0.26,1.48,-0.62]], color: "light", mirror: true, fine: true },
+        { shape: "sphere", radius: 0.022, pos: [0,1.79,-0.5], color: "red", fine: true },
+        { shape: "sphere", radius: 0.018, pos: [0.24,1.52,-0.5], color: "amber", mirror: true, fine: true },
+        ...[-0.06, 0.06].map((x): Part => ({ shape: "cylinder", sides: 8, radius: 0.045, height: 0.1, pos: [x,1.27,-0.85], color: "dark", fine: true })),
+        ...boulons([0.425,0.86,-0.9], [0.425,0.86,-0.3], 4, "x", 0.018, { mirror: true, color: "dark" }),
+        ...[-1.5, -0.9, 0.6, 1.0].map((z): Part => ({ shape: "box", size: [0.01,0.07,0.01], pos: [0.57,0.55,z], color: "light", mirror: true, fine: true })),
       ],
     };
   })(),
-  // submarine : coque fuselée aplatie, dôme sonar clair, pont d'équipe à trappes de missiles (une ambre),
-  // kiosque profilé à barres de plongée, périscopes et mâts, filet de flottaison cyan, croix de gouvernails,
-  // submarine : coque fuselée aplatie, dôme sonar clair, pont d'équipe à trappes de missiles (une ambre),
-  // kiosque profilé à barres de plongée, périscopes et mâts, filet de flottaison cyan, croix de gouvernails,
-  // submarine : coque fuselée aplatie, dôme sonar clair, pont d'équipe à trappes de missiles (une ambre),
-  // kiosque profilé à barres de plongée, périscopes et mâts, filet de flottaison cyan, croix de gouvernails,
   // submarine : coque fuselée aplatie, dôme sonar clair, pont d'équipe à trappes de missiles (une ambre),
   // kiosque profilé à barres de plongée, périscopes et mâts, filet de flottaison cyan, croix de gouvernails,
   // hélice carénée
@@ -1330,6 +1370,31 @@ export const UNIT_MODELS: Record<string, Model> = {
       { shape: "cylinder", sides: 8, radius: 0.05, height: 0.03, pos: [0,0.4,-2.33], rot: [90,0,0], color: "glow" },
       // barres de plongée avant
       { shape: "extrude", profile: [[0.3,1.0],[0.5,0.92],[0.5,0.8],[0.3,0.78]], depth: 0.04, bevel: 0.01, pos: [0,0.55,0], rot: [90,0,0], color: "dark", mirror: true },
+      // détails : pales de l'hélice, trous de dégazage le long du pont, sas d'évacuation avant et arrière, taquets,
+      // écubiers, vitres et marchepieds du kiosque, schnorchel, mât radar, fouet d'antenne, feux de position,
+      // nacelle du sonar remorqué en haut du gouvernail
+      ...[0, 1, 2, 3, 4, 5, 6].map((i): Part => {
+        const a = (i * 360) / 7;
+        const r = (a * Math.PI) / 180;
+        return { shape: "box", size: [0.035,0.08,0.01], pos: [+(-Math.sin(r) * 0.068).toFixed(3),+(0.4 + Math.cos(r) * 0.068).toFixed(3),-2.3], rot: [0,0,+a.toFixed(1)], color: "steel", fine: true };
+      }),
+      ...([[-1.0,0.366],[-0.7,0.415],[-0.4,0.463],[-0.1,0.463],[0.2,0.463],[0.5,0.463],[0.8,0.463],[1.1,0.463]] as const).map(([z, x]): Part => ({ shape: "box", size: [0.012,0.022,0.09], pos: [x,0.62,z], rot: [0,0,-38], color: "black", mirror: true, fine: true })),
+      ...[1.45, -1.5].flatMap((z): Part[] => [
+        { shape: "cylinder", sides: 8, radius: 0.07, height: 0.03, pos: [0,0.772,z], color: "steel" },
+        { shape: "cylinder", sides: 8, radius: 0.05, height: 0.012, pos: [0,0.79,z], color: "dark", fine: true },
+      ]),
+      ...[1.2, -1.75].map((z): Part => ({ shape: "box", size: [0.03,0.03,0.07], pos: [0.2,0.775,z], color: "steel", mirror: true, fine: true })),
+      { shape: "box", size: [0.04,0.08,0.1], pos: [0.27,0.5,1.75], rot: [0,22,0], color: "black", mirror: true, fine: true },
+      ...[0.12, 0.3].map((z): Part => ({ shape: "box", size: [0.05,0.035,0.012], pos: [0.11,1.22,z + 0.32], rot: [0,24 - z * 60,0], color: "glass", mirror: true, fine: true })),
+      ...[0.85, 0.95, 1.05].map((y): Part => ({ shape: "box", size: [0.012,0.015,0.05], pos: [0.2,y,-0.05], color: "black", mirror: true, fine: true })),
+      { shape: "box", size: [0.06,0.26,0.06], pos: [0,1.42,-0.06], color: "dark" },
+      { shape: "box", size: [0.09,0.03,0.09], pos: [0,1.56,-0.06], color: "steel", fine: true },
+      { shape: "cylinder", sides: 6, radius: 0.015, height: 0.28, pos: [0,1.42,0.4], color: "steel", fine: true },
+      { shape: "box", size: [0.14,0.03,0.03], pos: [0,1.54,0.4], color: "dark", fine: true },
+      { shape: "cylinder", sides: 4, radius: 0.006, height: 0.3, pos: [0.09,1.42,-0.1], color: "light", fine: true },
+      { shape: "sphere", radius: 0.02, pos: [-0.2,1.18,0.42], color: "red", fine: true },
+      { shape: "sphere", radius: 0.02, pos: [0.2,1.18,0.42], color: "glow", fine: true },
+      { shape: "cylinder", sides: 8, radius: 0.028, height: 0.22, pos: [0,1.0,-1.95], rot: [90,0,0], color: "dark", fine: true },
     ],
   },
   // destroyer : grande coque sombre à listeau clair et filet cyan, plage avant d'équipe, deux tourelles doubles
@@ -1414,12 +1479,6 @@ export const UNIT_MODELS: Record<string, Model> = {
       ],
     };
   })(),
-  // missile_cruiser : grande coque sombre à listeau clair et filet cyan, plage avant d'équipe, bloc de lancement
-  // vertical à 16 trappes (une ambre), château clair à panneaux radar et passerelle vitrée, radar tournant en
-  // missile_cruiser : grande coque sombre à listeau clair et filet cyan, plage avant d'équipe, bloc de lancement
-  // vertical à 16 trappes (une ambre), château clair à panneaux radar et passerelle vitrée, radar tournant en
-  // missile_cruiser : grande coque sombre à listeau clair et filet cyan, plage avant d'équipe, bloc de lancement
-  // vertical à 16 trappes (une ambre), château clair à panneaux radar et passerelle vitrée, radar tournant en
   // missile_cruiser : grande coque sombre à listeau clair et filet cyan, plage avant d'équipe, bloc de lancement
   // vertical à 16 trappes (une ambre), château clair à panneaux radar et passerelle vitrée, radar tournant en
   // soucoupe à anneau cyan, canon avant, bloc arrière à trappes rouges
@@ -1694,29 +1753,57 @@ export const UNIT_MODELS: Record<string, Model> = {
   },
   // stealth_bomber : aile volante triangulaire très plate, noire, bord de fuite en W, dos à facettes et
   // petites vitres, fine bande aux couleurs du camp, panneau sombre, entrées d'air et tuyères encastrées
-  stealth_bomber: {
-    parts: [
-      // aile : plan noir chanfreiné, bord d'attaque métal, panneau sombre, bande du camp
-      { shape: "extrude", profile: [[0,1.4],[3.2,-1.82],[3.3,-1.92],[3.25,-2.0],[2.35,-1.55],[1.45,-2.0],[0.65,-1.6],[0,-1.75]], depth: 0.1, bevel: 0.03, pos: [0,0.5,0], rot: [90,0,0], color: "black", mirror: true },
-      { shape: "tube", radius: 0.016, sides: 4, path: [[0.0,0.5,1.41],[3.21,0.5,-1.82]], color: "metal", mirror: true },
-      { shape: "extrude", profile: [[0.25,0.75],[2.3,-1.3],[1.45,-1.85],[0.65,-1.45],[0.25,-1.55]], depth: 0.012, pos: [0,0.556,0], rot: [90,0,0], color: "dark", mirror: true },
-      { shape: "extrude", profile: [[0.2,1.05],[2.9,-1.667],[2.9,-1.737],[0.2,0.98]], depth: 0.012, pos: [0,0.557,0], rot: [90,0,0], color: "faction", mirror: true },
-      ...[0.9, 1.5, 2.1].map((x): Part => ({ shape: "box", size: [0.015,0.01,0.5], pos: [x,0.564,-0.4 - x * 0.45], rot: [0,45,0], color: "black", mirror: true, fine: true })),
-      // dos à facettes, vitres
-      { shape: "extrude", profile: [[0,1.3],[0.36,0.5],[0.42,-0.6],[0.3,-1.55],[-0.3,-1.55],[-0.42,-0.6],[-0.36,0.5]], depth: 0.3, bevel: 0.1, pos: [0,0.6,0], rot: [90,0,0], color: "dark" },
-      { shape: "extrude", profile: [[0,0.95],[0.16,0.5],[0.2,-0.3],[-0.2,-0.3],[-0.16,0.5]], depth: 0.04, pos: [0,0.75,0], rot: [90,0,0], color: "black" },
-      { shape: "box", size: [0.1,0.02,0.16], pos: [0.08,0.776,0.62], rot: [8,0,0], color: "glass", mirror: true },
-      { shape: "box", size: [0.3,0.012,0.03], pos: [0,0.776,-0.15], color: "faction" },
-      // entrées d'air dorsales encastrées
-      { shape: "wedge", size: [0.42,0.06,0.3], pos: [0.68,0.58,-0.32], color: "dark", mirror: true },
-      { shape: "box", size: [0.34,0.04,0.02], pos: [0.68,0.575,-0.165], color: "black", mirror: true },
-      // tuyères : goulottes noires, filet cyan
-      { shape: "box", size: [0.5,0.02,0.4], pos: [0.62,0.558,-1.3], color: "black", mirror: true },
-      { shape: "box", size: [0.42,0.03,0.04], pos: [0.62,0.565,-1.5], color: "glow", mirror: true },
-      { shape: "box", size: [0.02,0.012,0.36], pos: [0.62,0.57,-1.3], color: "dark", mirror: true, fine: true },
-      { shape: "sphere", radius: 0.035, pos: [3.18,0.56,-1.88], color: "amber", mirror: true },
-    ],
-  },
+  stealth_bomber: (() => {
+    // contour symétrique (x, z) donné par son côté droit, du nez vers l'arrière
+    const dos = (d: [number, number][]): [number, number][] => [...d, ...d.slice(1).reverse().map(([x, z]): [number, number] => [-x, z])];
+    return {
+      parts: [
+        // aile : plan noir chanfreiné, bord d'attaque métal, panneau sombre, bande du camp
+        { shape: "extrude", profile: [[0,1.4],[3.2,-1.82],[3.3,-1.92],[3.25,-2.0],[2.35,-1.55],[1.45,-2.0],[0.65,-1.6],[0,-1.75]], depth: 0.1, bevel: 0.03, pos: [0,0.5,0], rot: [90,0,0], color: "black", mirror: true },
+        { shape: "tube", radius: 0.016, sides: 4, path: [[0.0,0.5,1.41],[3.21,0.5,-1.82]], color: "metal", mirror: true },
+        { shape: "extrude", profile: [[0.25,0.75],[2.3,-1.3],[1.45,-1.85],[0.65,-1.45],[0.25,-1.55]], depth: 0.012, pos: [0,0.556,0], rot: [90,0,0], color: "dark", mirror: true },
+        { shape: "extrude", profile: [[0.2,1.05],[2.9,-1.667],[2.9,-1.737],[0.2,0.98]], depth: 0.012, pos: [0,0.557,0], rot: [90,0,0], color: "faction", mirror: true },
+        ...[0.9, 1.5, 2.1].map((x): Part => ({ shape: "box", size: [0.015,0.01,0.5], pos: [x,0.564,-0.4 - x * 0.45], rot: [0,45,0], color: "black", mirror: true, fine: true })),
+        // dos à facettes, vitres
+        { shape: "extrude", profile: dos([[0,1.3],[0.1,1.18],[0.2,0.98],[0.29,0.74],[0.36,0.46],[0.405,0.1],[0.42,-0.4],[0.41,-0.85],[0.37,-1.25],[0.3,-1.55]]), depth: 0.3, bevel: 0.1, pos: [0,0.6,0], rot: [90,0,0], color: "dark" },
+        { shape: "extrude", profile: dos([[0,0.95],[0.08,0.82],[0.14,0.62],[0.18,0.3],[0.2,-0.3]]), depth: 0.04, pos: [0,0.75,0], rot: [90,0,0], color: "black" },
+        { shape: "box", size: [0.1,0.02,0.16], pos: [0.08,0.776,0.62], rot: [8,0,0], color: "glass", mirror: true },
+        { shape: "box", size: [0.3,0.012,0.03], pos: [0,0.776,-0.15], color: "faction" },
+        // entrées d'air dorsales encastrées
+        { shape: "wedge", size: [0.42,0.06,0.3], pos: [0.68,0.58,-0.32], color: "dark", mirror: true },
+        { shape: "box", size: [0.34,0.04,0.02], pos: [0.68,0.575,-0.165], color: "black", mirror: true },
+        // tuyères : goulottes noires, filet cyan
+        { shape: "box", size: [0.5,0.02,0.4], pos: [0.62,0.558,-1.3], color: "black", mirror: true },
+        { shape: "box", size: [0.42,0.03,0.04], pos: [0.62,0.565,-1.5], color: "glow", mirror: true },
+        { shape: "box", size: [0.02,0.012,0.36], pos: [0.62,0.57,-1.3], color: "dark", mirror: true, fine: true },
+        { shape: "sphere", radius: 0.035, pos: [3.18,0.56,-1.88], color: "amber", mirror: true },
+        // détails : charnières des gouvernes, gouvernes de direction fendues entrouvertes, lèvres en dents de scie des
+        // entrées d'air, auges des tuyères et tuiles claires derrière elles, vitres latérales, trappe de ravitaillement,
+        // antennes, feu anticollision, prises de pression du nez, chevrons et lignes de panneaux
+        cable([[3.05,0.561,-1.78],[2.38,0.561,-1.42]], 0.008, "dark", { mirror: true }),
+        cable([[2.3,0.563,-1.42],[1.5,0.563,-1.82]], 0.008, "dark", { mirror: true }),
+        cable([[1.4,0.565,-1.83],[0.72,0.565,-1.49]], 0.008, "metal", { mirror: true }),
+        { shape: "box", size: [0.42,0.012,0.12], pos: [2.88,0.6,-1.73], rot: [0,26.6,0], color: "dark", mirror: true },
+        { shape: "box", size: [0.42,0.012,0.12], pos: [2.88,0.41,-1.73], rot: [0,26.6,0], color: "dark", mirror: true, fine: true },
+        ...[2.75, 3.0].map((x): Part => ({ shape: "box", size: [0.02,0.19,0.02], pos: [x,0.505,-1.69 - (x - 2.75) * 0.5], color: "steel", mirror: true, fine: true })),
+        ...[0.55, 0.68, 0.81].map((x, i): Part => ({ shape: "box", size: [0.14,0.014,0.014], pos: [x,0.6,-0.165], rot: [0,i === 1 ? -35 : 35,0], color: "metal", mirror: true, fine: true })),
+        { shape: "box", size: [0.03,0.04,0.3], pos: [0.88,0.575,-0.3], color: "black", mirror: true, fine: true },
+        { shape: "box", size: [0.02,0.035,0.42], pos: [0.36,0.57,-1.3], color: "dark", mirror: true },
+        { shape: "box", size: [0.02,0.035,0.42], pos: [0.88,0.57,-1.3], color: "dark", mirror: true },
+        ...[0.48, 0.62, 0.76].map((x): Part => ({ shape: "box", size: [0.012,0.02,0.34], pos: [x,0.566,-1.32], color: "steel", mirror: true, fine: true })),
+        { shape: "box", size: [0.5,0.006,0.09], pos: [0.62,0.559,-1.555], color: "metal", mirror: true, fine: true },
+        { shape: "box", size: [0.07,0.02,0.11], pos: [0.21,0.758,0.5], rot: [8,28,0], color: "glass", mirror: true, fine: true },
+        { shape: "box", size: [0.012,0.024,0.2], pos: [0,0.776,0.6], color: "black", fine: true },
+        { shape: "box", size: [0.14,0.008,0.2], pos: [0,0.774,0.18], color: "black", fine: true },
+        { shape: "box", size: [0.1,0.01,0.03], pos: [0,0.776,0.29], color: "light", fine: true },
+        ...[-0.75, -1.05].map((z): Part => ({ shape: "box", size: [0.012,0.07,0.09], pos: [0.14,0.8,z], rot: [-15,0,0], color: "black", mirror: true, fine: true })),
+        { shape: "sphere", radius: 0.025, pos: [0,0.78,-0.45], color: "red", fine: true },
+        ...[0.9, 1.0].map((z): Part => ({ shape: "box", size: [0.04,0.006,0.04], pos: [0.3,0.558,z], color: "metal", mirror: true, fine: true })),
+        ...[-1, 1].map((s): Part => ({ shape: "box", size: [0.26,0.006,0.035], pos: [2.45 + s * 0.09,0.559,-1.12], rot: [0,s * 40,0], color: "faction", mirror: true, fine: true })),
+        ...[1.2, 1.8, 2.6].map((x): Part => ({ shape: "box", size: [0.4,0.006,0.012], pos: [x,0.558,-0.08 - x * 0.62], rot: [0,-26,0], color: "black", mirror: true, fine: true })),
+      ],
+    };
+  })(),
   // ew_plane : avion de guerre électronique à ailes droites d'équipe, fuselage profilé, grand radôme
   // lenticulaire tournant (anneau cyan) sur pylônes, deux turbopropulseurs, nacelle et antennes ventrales,
   // empennage en H
@@ -1810,16 +1897,6 @@ export const UNIT_MODELS: Record<string, Model> = {
   },
   // carrier : porte-avions, coque sombre à filet cyan, pont d'envol oblique débordant bordé d'équipe, balisage
   // ambre et cyan, catapultes, îlot clair à tribord (passerelle d'équipe vitrée, cheminée, mât, radar tournant,
-  // carrier : porte-avions, coque sombre à filet cyan, pont d'envol oblique débordant bordé d'équipe, balisage
-  // ambre et cyan, catapultes, îlot clair à tribord (passerelle d'équipe vitrée, cheminée, mât, radar tournant,
-  // carrier : porte-avions, coque sombre à filet cyan, pont d'envol oblique débordant bordé d'équipe, balisage
-  // ambre et cyan, catapultes, îlot clair à tribord (passerelle d'équipe vitrée, cheminée, mât, radar tournant,
-  // carrier : porte-avions, coque sombre à filet cyan, pont d'envol oblique débordant bordé d'équipe, balisage
-  // ambre et cyan, catapultes, îlot clair à tribord (passerelle d'équipe vitrée, cheminée, mât, radar tournant,
-  // carrier : porte-avions, coque sombre à filet cyan, pont d'envol oblique débordant bordé d'équipe, balisage
-  // ambre et cyan, catapultes, îlot clair à tribord (passerelle d'équipe vitrée, cheminée, mât, radar tournant,
-  // carrier : porte-avions, coque sombre à filet cyan, pont d'envol oblique débordant bordé d'équipe, balisage
-  // ambre et cyan, catapultes, îlot clair à tribord (passerelle d'équipe vitrée, cheminée, mât, radar tournant,
   // radôme), trois avions garés à bâbord, tourelle antiaérienne avant, affût arrière
   carrier: (() => {
     // contour de coque vu de dessus (x, z) : poupe arrondie, étrave effilée
@@ -1911,16 +1988,6 @@ export const UNIT_MODELS: Record<string, Model> = {
   })(),
   // railgun_ship : cuirassé, coque sombre à listeau clair et filet cyan, plage avant d'équipe, deux tourelles
   // avant (une surélevée) à canons de rail jumeaux très longs cerclés de bobines cyan, château central massif en
-  // railgun_ship : cuirassé, coque sombre à listeau clair et filet cyan, plage avant d'équipe, deux tourelles
-  // avant (une surélevée) à canons de rail jumeaux très longs cerclés de bobines cyan, château central massif en
-  // railgun_ship : cuirassé, coque sombre à listeau clair et filet cyan, plage avant d'équipe, deux tourelles
-  // avant (une surélevée) à canons de rail jumeaux très longs cerclés de bobines cyan, château central massif en
-  // railgun_ship : cuirassé, coque sombre à listeau clair et filet cyan, plage avant d'équipe, deux tourelles
-  // avant (une surélevée) à canons de rail jumeaux très longs cerclés de bobines cyan, château central massif en
-  // railgun_ship : cuirassé, coque sombre à listeau clair et filet cyan, plage avant d'équipe, deux tourelles
-  // avant (une surélevée) à canons de rail jumeaux très longs cerclés de bobines cyan, château central massif en
-  // railgun_ship : cuirassé, coque sombre à listeau clair et filet cyan, plage avant d'équipe, deux tourelles
-  // avant (une surélevée) à canons de rail jumeaux très longs cerclés de bobines cyan, château central massif en
   // gradins, tours de condensateurs, mât, radôme, tourelle arrière fixe
   railgun_ship: (() => {
     // contour de coque vu de dessus (x, z) : poupe arrondie, étrave effilée ; z0 ne garde que l'avant
@@ -1990,6 +2057,35 @@ export const UNIT_MODELS: Record<string, Model> = {
         { shape: "box", size: [0.035,0.1,1.0], pos: [0.12,0.96,-3.6], color: "steel", mirror: true },
         { shape: "box", size: [0.4,0.18,0.06], pos: [0,0.96,-3.45], color: "glow" },
         { shape: "box", size: [0.4,0.18,0.06], pos: [0,0.96,-3.85], color: "glow", fine: true },
+        // détails : hublots, ancres, cabestans et bittes, mâts de beaupré et de pavillon, conduits d'énergie cyan
+        // vers les tourelles, câbles de cuivre des condensateurs, deux défenses rapprochées, canots sur bossoirs,
+        // grilles d'aération, projecteurs, antenne radar tournante (pivot), feux du mât, rivets, chandeliers
+        ...[-2.8, -2.4, -2.0, -1.6, -1.2, -0.8, -0.4, 0, 0.4, 0.8, 1.2].map((z): Part => ({ shape: "box", size: [0.02,0.05,0.07], pos: [0.985,0.44,z], color: "glow", mirror: true, fine: true })),
+        { shape: "box", size: [0.05,0.16,0.12], pos: [0.48,0.46,3.0], rot: [0,30,0], color: "black", mirror: true, fine: true },
+        { shape: "cylinder", sides: 8, radius: 0.06, height: 0.08, pos: [0.26,0.73,2.7], color: "steel", mirror: true, fine: true },
+        ...[2.45, -3.2].map((z): Part => ({ shape: "cylinder", sides: 6, radius: 0.035, height: 0.07, pos: [0.6,0.72,z], color: "dark", mirror: true, fine: true })),
+        { shape: "cylinder", sides: 4, radius: 0.01, height: 0.24, pos: [0,0.8,3.3], color: "light", fine: true },
+        { shape: "cylinder", sides: 4, radius: 0.01, height: 0.34, pos: [0,0.86,-3.35], color: "light", fine: true },
+        { shape: "box", size: [0.008,0.08,0.12], pos: [0,0.98,-3.41], color: "faction", fine: true },
+        ...[-0.08, 0.08].map((x): Part => ({ shape: "box", size: [0.03,0.012,0.5], pos: [x,0.698,0.05], color: "glow", fine: true })),
+        { shape: "box", size: [0.2,0.03,0.5], pos: [0,0.69,0.05], color: "dark" },
+        cable([[0.3,1.4,-2.12],[0.3,0.8,-2.35],[0.18,0.74,-2.55]], 0.025, "copper", { mirror: true }),
+        ...[0.4, -0.4].flatMap((x): Part[] => [
+          { shape: "cylinder", sides: 8, radius: 0.09, height: 0.05, pos: [x,1.415,-0.28], color: "dark" },
+          { shape: "lathe", sides: 8, pos: [x,1.44,-0.28], color: "light", profile: [[0,0],[0.075,0],[0.075,0.1],[0.05,0.15],[0,0.16]] },
+          { shape: "cylinder", sides: 6, radius: 0.014, height: 0.18, pos: [x,1.5,-0.16], rot: [90,0,0], color: "steel", fine: true },
+        ]),
+        { shape: "lathe", sides: 8, pos: [0.85,0.86,-1.1], rot: [90,0,0], scale: [1,1,0.7], color: "light", mirror: true, fine: true, profile: [[0,-0.26],[0.065,-0.22],[0.08,0.0],[0.065,0.21],[0,0.26]] },
+        ...[-1.3, -0.9].map((z): Part => ({ shape: "box", size: [0.03,0.24,0.03], pos: [0.78,0.86,z], color: "steel", mirror: true, fine: true })),
+        ...[-1.8, -1.55, -1.3].map((z): Part => ({ shape: "box", size: [0.01,0.1,0.16], pos: [0.756,1.1,z], color: "black", mirror: true, fine: true })),
+        ...phare([0.3,2.33,-0.68], 0.04, 1, "glow", { mirror: true }),
+        { shape: "cylinder", sides: 6, radius: 0.04, height: 0.05, pos: [0,2.95,-1.2], color: "steel", pivot: "radar" },
+        { shape: "box", size: [0.62,0.07,0.04], pos: [0,3.0,-1.2], color: "dark", parent: "radar" },
+        { shape: "box", size: [0.6,0.02,0.045], pos: [0,3.0,-1.2], color: "glow", parent: "radar", fine: true },
+        { shape: "sphere", radius: 0.03, pos: [0.33,2.75,-1.2], color: "amber", mirror: true, fine: true },
+        { shape: "sphere", radius: 0.025, pos: [0,2.62,-1.0], color: "red", fine: true },
+        ...boulons([0.758,0.8,-1.95], [0.758,0.8,-0.5], 5, "x", 0.02, { mirror: true, color: "dark" }),
+        ...[-2.9, -2.3, -1.7, 1.2, 2.0].map((z): Part => ({ shape: "box", size: [0.012,0.08,0.012], pos: [0.9,0.73,z], color: "light", mirror: true, fine: true })),
       ],
     };
   })(),

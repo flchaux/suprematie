@@ -40,10 +40,16 @@ describe("grosses unités", () => {
     expect(unitSize({ key: "chasm_worm", radius: 560 })).toBeCloseTo(((560 * 2.3) / 256) * 2.2, 3);
   });
 
-  it("ont des détails : robot de commandement, marcheurs, robot de choc, artillerie, char lourd et navires au-dessus de 2 400 triangles de près", () => {
-    for (const key of ["commander", "siege_walker", "assault_walker", "shock_robot", "heavy_artillery", "heavy_tank", "carrier", "destroyer", "missile_cruiser"]) {
+  it("ont des détails : robot de commandement, marcheurs, robot de choc, artillerie, char lourd, navires, sous-marins et bombardiers", () => {
+    // triangles de près au minimum (modèle tel que décrit)
+    const min: Record<string, number> = {
+      commander: 2400, siege_walker: 2400, assault_walker: 2400, shock_robot: 2400, heavy_artillery: 2400, heavy_tank: 2400,
+      carrier: 2400, destroyer: 2400, missile_cruiser: 2400, frigate: 2400, aa_cruiser: 2400, railgun_ship: 2400,
+      submarine: 2200, hunter_sub: 2200, strat_bomber: 2400, stealth_bomber: 1200,
+    };
+    for (const [key, n] of Object.entries(min)) {
       const b = buildModel(UNIT_MODELS[key]);
-      expect(b.triangles, key).toBeGreaterThan(2400);
+      expect(b.triangles, key).toBeGreaterThan(n);
       // de loin, les petites pièces disparaissent
       expect(b.trianglesLo, key).toBeLessThan(b.triangles * 0.5);
     }
