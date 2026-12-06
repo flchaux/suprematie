@@ -298,6 +298,26 @@ pub(crate) fn find_target(w: &World, team: u8, wi: usize, x: i32, y: i32) -> u32
     NONE
 }
 
+/// Hauteur d'un tir au-dessus de la surface (1/256 de case) à l'unité `r` : son altitude si elle vole (avion,
+/// glisseur porté au-dessus du sol), 0 au sol, pour un bâtiment, un point du sol ou personne. Rendu seulement
+/// (`Projectile::h0`, `h1`, et la hauteur des explosions).
+pub fn shot_height(w: &World, r: u32) -> i16 {
+    if r & GROUND_TARGET != 0 {
+        return 0;
+    }
+    w.unit(r).map_or(0, |s| unit_height(w.units.kind[s]))
+}
+
+/// Altitude d'un type d'unité au-dessus de la surface (1/256 de case), comme le client la dessine : avions et
+/// glisseurs portés ; 0 pour le reste.
+pub fn unit_height(kind: u16) -> i16 {
+    let d = udef(kind);
+    match d.layer {
+        Layer::Air | Layer::Hover => d.altitude.clamp(0, i16::MAX as i32) as i16,
+        _ => 0,
+    }
+}
+
 fn target_point(w: &World, t: u32) -> Option<(i32, i32)> {
     if t & GROUND_TARGET != 0 && t != NONE {
         return Some((((t & 0xfff) as i32) * TILE + TILE / 2, (((t >> 12) & 0xfff) as i32) * TILE + TILE / 2));
@@ -361,6 +381,8 @@ fn fire(w: &mut World, owner: u8, wi: usize, x: i32, y: i32, t: u32, dmg_mult: i
             aoe: wd.aoe,
             special: SPECIAL_BEAM,
             src,
+            h0: shot_height(w, src),
+            h1: shot_height(w, t),
         });
         w.ev(EV_FIRE, wi as i32, x, y, owner as i32);
         return;
@@ -408,6 +430,7 @@ fn fire(w: &mut World, owner: u8, wi: usize, x: i32, y: i32, t: u32, dmg_mult: i
     let homing = (wd.proj == crate::data::Proj::Missile || wd.proj == crate::data::Proj::Torpedo) && wd.spread == 0;
     // visée anticipée : un projectile non guidé vise l'endroit où sera une unité en mouvement à son arrivée
     let (tx, ty) = if homing { (tx, ty) } else { lead_point(w, t, x, y, tx, ty, per_tick) };
+    let (h0, h1) = (shot_height(w, src), shot_height(w, t));
     for k in 0..wd.salvo.max(1) {
         let (mut ax, mut ay) = (tx, ty);
         if wd.spread > 0 {
@@ -433,6 +456,8 @@ fn fire(w: &mut World, owner: u8, wi: usize, x: i32, y: i32, t: u32, dmg_mult: i
             aoe: wd.aoe,
             special: 0,
             src,
+            h0,
+            h1,
         });
     }
     w.ev(EV_FIRE, wi as i32, x, y, owner as i32);
@@ -441,7 +466,7 @@ fn fire(w: &mut World, owner: u8, wi: usize, x: i32, y: i32, t: u32, dmg_mult: i
 /// Unité qui ne tire que déployée (elle se déploie seule à l'arrêt quand elle a une cible).
 #[inline]
 pub fn needs_deploy(kind: u16) -> bool {
-    matches!(kind, U_HEAVY_ARTY | U_DEPLOY_TURRET | U_ROLL_DROID | U_TOWED_GUN) || crate::ameliorations::is_turret(kind)
+    matches!(kind, U_HEAVY_ARTY | U_DEPLOY_TURRET | U_ROLL_DROID | U_T_ROLL_DROID | U_TOWED_GUN) || crate::ameliorations::is_turret(kind)
 }
 
 /// Blindage : Gardien touché de face (dans un cône de ±60° autour de sa direction) : -45 % ;
@@ -663,13 +688,13 @@ pub fn collect_shields(w: &mut World) {
         }
         let d = udef(w.units.kind[s]);
         // droïde roulant : bouclier seulement une fois déployé
-        let up = w.units.kind[s] != U_ROLL_DROID || w.units.cold[s].deployed;
+        let up = !is_roll_droid(w.units.kind[s]) || w.units.cold[s].deployed;
         if (d.shield_r > 0 || (d.race == RACE_TRANSH && w.units.cold[s].mods != 0)) && up && w.units.cold[s].shield > 0 && w.units.cold[s].shield_down == 0 {
             let id = w.unit_id(s);
             let r = crate::ameliorations::unit_shield(w, s).0;
             if r > 0 {
                 // (droïde roulant : une petite bulle qui n'entoure que lui)
-                let r = if w.units.kind[s] == U_ROLL_DROID { ROLL_DROID_SHIELD } else { r * TILE };
+                let r = if is_roll_droid(w.units.kind[s]) { ROLL_DROID_SHIELD } else { r * TILE };
                 w.shields.push((w.units.x[s], w.units.y[s], r, w.team_of(w.units.owner[s]), id));
             }
         }
@@ -1018,6 +1043,7 @@ fn beam_tick(w: &mut World, p: &mut Projectile) -> bool {
             let t = find_target(w, team, p.weapon as usize, p.x0, p.y0);
             let Some(q) = in_reach(w, t) else { return false };
             p.target = t;
+            p.h1 = shot_height(w, t);
             q
         }
     };
@@ -1097,7 +1123,8 @@ fn impact(w: &mut World, p: &Projectile) {
         return;
     }
     let size = if p.aoe > 0 { p.aoe } else { 64 };
-    w.ev(EV_EXPLOSION, p.tx, p.ty, size, boom(if p.aoe > 600 { 1 } else { 0 }, p.dmg));
+    // (une cible en vol : l'explosion à sa hauteur, bits 16 et suivants de la taille)
+    w.ev(EV_EXPLOSION, p.tx, p.ty, size | (p.h1 as i32) << 16, boom(if p.aoe > 600 { 1 } else { 0 }, p.dmg));
     if p.aoe > 0 {
         // acide de la Souche : flaque
         if wd.proj == Proj::Spit {
@@ -1230,7 +1257,8 @@ fn kill_unit(w: &mut World, s: usize) {
     w.ev(EV_UNIT_DIED, x, y, kind as i32, owner as i32);
     // un œuf ou une chrysalide de la Souche crève sans exploser
     if !crate::ponte::is_egg(kind) && !crate::metamorphose::is_chrysalis(kind) {
-        w.ev(EV_EXPLOSION, x, y, def.radius * 2, boom(if def.tier == 6 { 2 } else { 0 }, def.hp / 10));
+        // (un avion explose en vol : sa hauteur dans les bits 16 et suivants de la taille)
+        w.ev(EV_EXPLOSION, x, y, (def.radius * 2) | (unit_height(kind) as i32) << 16, boom(if def.tier == 6 { 2 } else { 0 }, def.hp / 10));
     }
     // passagers
     let cargo = std::mem::take(&mut w.units.cold[s].cargo);

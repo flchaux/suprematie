@@ -115,7 +115,7 @@ fn the_table_of_upgrades_is_sound() {
             assert_eq!(per, [2, 2], "{}", u.key);
         } else if k == U_T_CART {
             assert_eq!(per, [2], "{}", u.key);
-        } else if [U_TRACKER, U_RIDER, U_HARROW, U_TOWED_GUN, U_RAM, U_MASTIFF, U_SHEPHERD, U_DROVER].contains(&k) {
+        } else if [U_TRACKER, U_RIDER, U_HARROW, U_TOWED_GUN, U_RAM, U_MASTIFF, U_SHEPHERD, U_DROVER, U_T_ROLL_DROID].contains(&k) {
             assert!(per.len() == 3 && per.iter().all(|n| (2..=3).contains(n)), "{} : {per:?}", u.key);
         } else if k == U_HERDER {
             // le Gardian : un quatrième emplacement, ses épaules, trois armes au choix qui s'ajoutent à la sienne

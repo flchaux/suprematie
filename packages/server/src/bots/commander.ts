@@ -1,6 +1,6 @@
 // Commandant : mise à l'abri quand une force le dépasse.
 import type { Cmd } from "@supreme/shared";
-import { Layer, move, stop } from "@supreme/shared";
+import { Layer, move, stop, BUILD_FULL } from "@supreme/shared";
 import { TILE, dist2, unitsNear } from "./util.ts";
 import { T, kindPowers } from "./intel.ts";
 import { postDistress } from "./strategy.ts";
@@ -87,9 +87,13 @@ export function commander(ai: SkirmishAI, out: Cmd[]): void {
       tx = ax / apow + (dx / dn) * 8 * TILE;
       ty = ay / apow + (dy / dn) * 8 * TILE;
     } else {
-      // fuite à l'opposé de l'ennemi, en se rapprochant du centre de la base
-      tx = c.x + (dx / dn) * 16 * TILE * 0.7 + (sx - c.x) * 0.3;
-      ty = c.y + (dy / dn) * 16 * TILE * 0.7 + (sy - c.y) * 0.3;
+      const haven = safeHaven(ai, c.x, c.y, ex, ey, enemy);
+      if (haven) [tx, ty] = haven;
+      else {
+        // fuite à l'opposé de l'ennemi, en se rapprochant du centre de la base
+        tx = c.x + (dx / dn) * 16 * TILE * 0.7 + (sx - c.x) * 0.3;
+        ty = c.y + (dy / dn) * 16 * TILE * 0.7 + (sy - c.y) * 0.3;
+      }
     }
   } else if (!far) return;
   const m = ai.ctx.map;
@@ -99,4 +103,29 @@ export function commander(ai: SkirmishAI, out: Cmd[]): void {
     out.push(move([c], tx, ty));
     ai.cmdMoved = ai.tick;
   }
+}
+
+/**
+ * Abri du commandant quand l'armée ne peut pas le couvrir : la plus forte de nos défenses fixes (tourelle achevée, avec
+ * ce qui l'entoure) à 60 cases au plus, qui ne le fait pas passer par l'ennemi (pas plus près de l'ennemi que lui, à
+ * peu de chose près) et dont la défense locale vaut au moins la moitié de la menace. Sans abri, il fuit à l'opposé :
+ * graine 7304, armée perdue, il avait fui à 55 cases de sa base et des cavaliers l'avaient rattrapé.
+ */
+export function safeHaven(ai: SkirmishAI, cx: number, cy: number, ex: number, ey: number, enemy: number): [number, number] | null {
+  const data = ai.ctx.data;
+  const dEnemy = Math.sqrt(dist2(cx, cy, ex, ey));
+  let best: [number, number] | null = null;
+  let bs = enemy * 0.5;
+  for (const b of ai.ix.buildingsBy[ai.ctx.slot]) {
+    if (data.buildings[b.kind].weapon < 0 || b.build < BUILD_FULL) continue;
+    const x = b.x * TILE + TILE;
+    const y = b.y * TILE + TILE;
+    if (dist2(x, y, cx, cy) > (60 * TILE) ** 2 || Math.sqrt(dist2(x, y, ex, ey)) < dEnemy * 0.8) continue;
+    const score = ai.friendSum(T.Surface, x, y, 14) - ai.enemySum(T.Surface, x, y, 22) * 1.2 - Math.sqrt(dist2(x, y, cx, cy)) / TILE;
+    if (score > bs) {
+      bs = score;
+      best = [x, y];
+    }
+  }
+  return best;
 }

@@ -16,7 +16,7 @@
 // Ruine des Anciens : dalle de pierre claire, colonnes brisées, arche, piédestal ; l'EPPZ (pivot
 // « eppz_cristal ») flotte et tourne tant qu'il n'a pas été pris.
 // Socle à EPPZ : berceau à trois griffes et anneaux, EPPZ ambré au centre (pivot « eppz_cristal »).
-import type { Model, Part } from "./types.ts";
+import type { ColorName, Model, Part } from "./types.ts";
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const rad = (d: number) => (d * Math.PI) / 180;
@@ -45,28 +45,34 @@ const DOS: [number, number][] = [
   [-0.08, 0.6], [-0.18, 0.66], [-0.26, 0.8], [-0.28, 0.96], [-0.24, 1.14], [-0.14, 1.26], [0.02, 1.32],
 ];
 // (rotation de 90° autour de y : le x du contour devient -z)
-const dos = (depth: number, color: "copper" | "faction", y = 0): Part => ({ shape: "extrude", profile: DOS.map(([z, py]) => [r3(-z), r3(py + y)]), depth, rot: [0, 90, 0], color, parent: "deplie_tourelle" });
+const dos = (depth: number, color: ColorName, y = 0): Part => ({ shape: "extrude", profile: DOS.map(([z, py]) => [r3(-z), r3(py + y)]), depth, rot: [0, 90, 0], color, parent: "deplie_tourelle" });
 
 /** Bras du droïde déployé (côté `x` > 0, la symétrie fait l'autre) : épaule contre la coque, avant-bras tendu
- * vers l'avant, deux canons jumelés côte à côte. */
-const brasDroide: Part[] = [
+ * vers l'avant, boîtier des canons au bout (z 0,3). */
+const brasDroide = (coque: ColorName): Part[] => [
   { shape: "sphere", radius: 0.07, detail: 0, pos: [0.2, 1.0, -0.06], color: "steel", mirror: true, parent: "deplie_tourelle" },
   { shape: "tube", path: [[0.2, 1.0, -0.06], [0.3, 0.9, 0.08], [0.3, 0.9, 0.26]], radius: 0.035, bend: 0.06, color: "dark", mirror: true, parent: "deplie_tourelle" },
-  { shape: "bevel", size: [0.14, 0.1, 0.16], pos: [0.3, 0.9, 0.3], bevel: 0.025, color: "copper", mirror: true, parent: "deplie_tourelle" },
-  { shape: "cylinder", sides: 6, radius: 0.026, height: 0.32, pos: [0.265, 0.9, 0.52], rot: [90, 0, 0], color: "dark", mirror: true, parent: "deplie_tourelle" },
-  { shape: "cylinder", sides: 6, radius: 0.026, height: 0.32, pos: [0.335, 0.9, 0.52], rot: [90, 0, 0], color: "dark", mirror: true, parent: "deplie_tourelle" },
-  { shape: "cylinder", sides: 6, radius: 0.032, height: 0.04, pos: [0.265, 0.9, 0.68], rot: [90, 0, 0], color: "red", mirror: true, parent: "deplie_tourelle" },
-  { shape: "cylinder", sides: 6, radius: 0.032, height: 0.04, pos: [0.335, 0.9, 0.68], rot: [90, 0, 0], color: "red", mirror: true, parent: "deplie_tourelle" },
+  { shape: "bevel", size: [0.14, 0.1, 0.16], pos: [0.3, 0.9, 0.3], bevel: 0.025, color: coque, mirror: true, parent: "deplie_tourelle" },
 ];
 
-const roll_droid: Model = {
+/** Deux canons jumelés côte à côte au bout de chaque bras (bouches rouges), sur le pivot `pivot`. */
+export const canonsJumeles = (pivot = "deplie_tourelle"): Part[] => [
+  { shape: "cylinder", sides: 6, radius: 0.026, height: 0.32, pos: [0.265, 0.9, 0.52], rot: [90, 0, 0], color: "dark", mirror: true, parent: pivot },
+  { shape: "cylinder", sides: 6, radius: 0.026, height: 0.32, pos: [0.335, 0.9, 0.52], rot: [90, 0, 0], color: "dark", mirror: true, parent: pivot },
+  { shape: "cylinder", sides: 6, radius: 0.032, height: 0.04, pos: [0.265, 0.9, 0.68], rot: [90, 0, 0], color: "red", mirror: true, parent: pivot },
+  { shape: "cylinder", sides: 6, radius: 0.032, height: 0.04, pos: [0.335, 0.9, 0.68], rot: [90, 0, 0], color: "red", mirror: true, parent: pivot },
+];
+
+/** Droïde roulant, coque de la couleur `coque` (cuivre bronzé chez les Industriels, rouille chez les Transhumants,
+ * qui y ajoutent `extra`), canons `canons` au bout des bras (par défaut : jumelés). */
+export const droideRoulant = (coque: ColorName, extra: Part[] = [], canons: Part[] = canonsJumeles()): Model => ({
   parts: [
     // roulé : roue blindée fermée, debout sur sa tranche (le jeu la fait tourner autour de l'axe x selon la
     // distance parcourue) ; bande de roulement à segments, flancs bombés, moyeux et anneau de l'équipe
-    { shape: "cylinder", sides: 16, radius: 0.5, height: 0.4, pos: [0, 0.52, 0], rot: [0, 0, 90], bevel: 0.05, color: "copper", pivot: "boule" },
+    { shape: "cylinder", sides: 16, radius: 0.5, height: 0.4, pos: [0, 0.52, 0], rot: [0, 0, 90], bevel: 0.05, color: coque, pivot: "boule" },
     { shape: "torus", radius: 0.5, tube: 0.05, sides: 16, pos: [0, 0.52, 0], rot: [0, 0, 90], color: "dark", parent: "boule" },
     ...[0, 45, 90, 135].map((a): Part => ({ shape: "box", size: [0.38, 0.03, 1.02], pos: [0, 0.52, 0], rot: [a, 0, 0], color: "dark", parent: "boule" })),
-    { shape: "sphere", radius: 0.4, detail: 1, pos: [0.16, 0.52, 0], scale: [0.32, 1, 1], color: "copper", mirror: true, parent: "boule" },
+    { shape: "sphere", radius: 0.4, detail: 1, pos: [0.16, 0.52, 0], scale: [0.32, 1, 1], color: coque, mirror: true, parent: "boule" },
     { shape: "torus", radius: 0.3, tube: 0.03, sides: 14, pos: [0.25, 0.52, 0], rot: [0, 0, 90], color: "faction", mirror: true, parent: "boule" },
     { shape: "cylinder", sides: 8, radius: 0.12, height: 0.06, pos: [0.29, 0.52, 0], rot: [0, 0, 90], color: "dark", mirror: true, parent: "boule" },
     { shape: "box", size: [0.06, 0.05, 0.03], pos: [0.32, 0.52, 0], color: "red", mirror: true, parent: "boule" },
@@ -77,17 +83,21 @@ const roll_droid: Model = {
     ...patteDroide(180, 0.22, 0.62, 0.52, 0.8, 0.72),
     // tête bombée, coque dorsale en arc et bras armés (pivot « deplie_tourelle » : vise sa cible)
     { shape: "cylinder", sides: 8, radius: 0.09, height: 0.22, pos: [0, 1.06, -0.1], color: "dark", pivot: "deplie_tourelle" },
-    dos(0.36, "copper"),
-    { shape: "sphere", radius: 0.2, detail: 1, pos: [0, 1.36, 0.06], scale: [1, 0.72, 1.2], color: "copper", parent: "deplie_tourelle" },
+    dos(0.36, coque),
+    { shape: "sphere", radius: 0.2, detail: 1, pos: [0, 1.36, 0.06], scale: [1, 0.72, 1.2], color: coque, parent: "deplie_tourelle" },
     { shape: "torus", radius: 0.195, tube: 0.022, sides: 14, pos: [0, 1.32, 0.06], scale: [1, 1, 1.2], color: "faction", parent: "deplie_tourelle" },
     { shape: "box", size: [0.16, 0.035, 0.05], pos: [0, 1.3, 0.28], color: "dark", parent: "deplie_tourelle" },
     { shape: "box", size: [0.04, 0.03, 0.03], pos: [0.045, 1.3, 0.3], color: "red", mirror: true, parent: "deplie_tourelle" },
     // flancs de la coque aux couleurs de l'équipe
     { shape: "bevel", size: [0.03, 0.2, 0.07], pos: [0.185, 1.0, -0.32], rot: [-8, 0, 0], bevel: 0.01, color: "faction", mirror: true, parent: "deplie_tourelle" },
     { shape: "bevel", size: [0.3, 0.22, 0.2], pos: [0, 0.98, -0.04], bevel: 0.04, color: "metal", parent: "deplie_tourelle" },
-    ...brasDroide,
+    ...brasDroide(coque),
+    ...canons,
+    ...extra,
   ],
-};
+});
+
+const roll_droid = droideRoulant("copper");
 
 // ---------- Réplicateur ----------
 

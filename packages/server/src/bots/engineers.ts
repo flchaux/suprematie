@@ -7,6 +7,7 @@ import { TILE, dist2 } from "./util.ts";
 import type { Module, Placement, Slot, CellSlot } from "./layout.ts";
 import { engBuilders } from "./builders.ts";
 import { stalled } from "./fuel.ts";
+import { trackWired } from "./power.ts";
 import type { SkirmishAI } from "./ai.ts";
 
 export interface Project {
@@ -303,6 +304,7 @@ export function reserveEst(ai: SkirmishAI, est: number[], res: number[]): void {
 }
 
 export function newProject(ai: SkirmishAI, name: string, places: Placement[], extra: Partial<Project> = {}): Project {
+  if (extra.module) trackWired(ai, places);
   return {
     id: ai.nextProject++,
     name,
@@ -349,6 +351,9 @@ export function startProject(ai: SkirmishAI, u: BotUnit): Project | null {
       if (b.prio >= 780 && !saving) {
         reserveEst(ai, b.est, res);
         saving = true;
+        const s = ai.buildSave;
+        if (s && s.name === b.name && ai.tick - s.tick < 200) Object.assign(s, { est: b.est, tick: ai.tick });
+        else ai.buildSave = { name: b.name, est: b.est, tick: ai.tick, since: ai.tick };
       }
       continue;
     }

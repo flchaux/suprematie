@@ -24,6 +24,8 @@ import { annexesAssembleur, annexesFonderie, annexesForeuse, annexesRaffinerie }
 import { annexesAtelier, annexesBastion, annexesGenerateur, annexesLaboratoire, annexesSoute } from "./nomades/annexes-service.ts";
 import { ameliorationsArche, CANON, FLAK, groupeArche, tourelleArche } from "./nomades/arche.ts";
 import { remorqueArche } from "./nomades/remorque.ts";
+import { droideRoulant } from "./anciens.ts";
+import { canonsDroideNomade, equipementDroideNomade } from "./nomades/droide.ts";
 import { matin } from "./nomades/matin.ts";
 import { berger, TELESCOPE } from "./nomades/berger.ts";
 import { bouvier } from "./nomades/bouvier.ts";
@@ -177,6 +179,20 @@ export const TRANSH_UNIT_MODELS: Record<string, Model> = nomades({
   t_shield_cart: { parts: chariotBouclier() },
   // mecano : droïde de l'atelier, émetteur de rayon tracteur sur le dos (voir nomades/mecano.ts)
   mecano: { parts: mecano() },
+  // t_roll_droid : le droïde roulant (voir anciens.ts) en métal rouillé ; déployé, une bâche roulée sanglée sur la
+  // coque dorsale et un fanion d'équipe sur une antenne, comme les autres équipages nomades ; laser simple d'origine,
+  // canons et équipement selon ses améliorations (nomades/droide.ts)
+  t_roll_droid: droideRoulant("rust", [
+    // noyau fixe (caché dans la roue, puis dans le bassin) : le corps du modèle n'est pas vide, et prend donc les
+    // matières de récupération (un corps vide aurait un triangle de repli sans matière nomade)
+    { shape: "sphere", radius: 0.09, detail: 0, pos: [0, 0.62, -0.14], color: "dark" },
+    { shape: "cylinder", sides: 8, radius: 0.075, height: 0.36, pos: [0, 1.22, -0.44], rot: [0, 0, 90], color: "dry", parent: "deplie_tourelle" },
+    { shape: "torus", radius: 0.08, tube: 0.012, sides: 8, pos: [0.1, 1.22, -0.44], rot: [0, 90, 0], color: "dark", mirror: true, parent: "deplie_tourelle" },
+    { shape: "cylinder", sides: 4, radius: 0.012, height: 0.46, pos: [-0.14, 1.5, -0.3], color: "steel", fine: true, parent: "deplie_tourelle" },
+    { shape: "box", size: [0.01, 0.1, 0.16], pos: [-0.14, 1.66, -0.38], color: "faction", parent: "deplie_tourelle" },
+    // améliorations visibles (voir nomades/droide.ts)
+    ...equipementDroideNomade(),
+  ], canonsDroideNomade()),
   // tourelles déployables de l'Arche (voir nomades/arche.ts)
   turret_gun: { parts: tourelleArche(0) },
   turret_aa: { parts: tourelleArche(1) },

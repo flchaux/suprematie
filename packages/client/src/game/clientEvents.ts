@@ -7,6 +7,7 @@ import * as THREE from "three/webgpu";
 import { EV, BClass, Layer, RACE_TRANSH } from "@supreme/shared";
 import type { Frame } from "@supreme/shared";
 import { groundHeight } from "../render/terrain.ts";
+import { explosionHeight, explosionRadius, flyHeight } from "../render/shotHeight.ts";
 import { ownerColor, ownerHex } from "./colors.ts";
 import { ui, pushMessage } from "./state.svelte.ts";
 import { say } from "../audio/voice.ts";
@@ -97,11 +98,13 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
       case EV.EXPLOSION: {
         const x = a / TILE;
         const z = c / TILE;
-        // genre (bits 0-7) et puissance (dégâts ou points de vie détruits, bits 8 et suivants)
+        // genre (bits 0-7) et puissance (dégâts ou points de vie détruits, bits 8 et suivants) ; rayon (bits 0-15 de d)
+        // et hauteur d'une explosion en vol (bits 16 et suivants)
         const kind = e & 0xff;
+        const r = explosionRadius(d);
         if (seen(x, z) || kind === 3) {
-          sc.entities?.addExplosion(x, z, d / TILE, kind);
-          sfx.explosion(d / TILE, kind, near(x, z), pan(x, z), e >>> 8);
+          sc.entities?.addExplosion(x, z, r, kind, explosionHeight(d));
+          sfx.explosion(r, kind, near(x, z), pan(x, z), e >>> 8);
         }
         break;
       }
@@ -421,7 +424,7 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
           // une vessie ou un œuf de la Souche crève : la sève gicle, pas de débris
           if (def?.key === "burster") fx?.hatch(a / TILE, groundHeight(gc.map!, a / TILE, c / TILE), c / TILE, 2.6, true);
           else if (def?.egg) fx?.hatch(a / TILE, groundHeight(gc.map!, a / TILE, c / TILE), c / TILE, Math.max(0.7, def.radius / 60), true);
-          else if (def && def.layer !== Layer.Sub) fx?.wreckage(a / TILE, c / TILE, Math.max(0.5, (def.radius * 2) / TILE), new THREE.Color(ownerColor(owner, gc.frame?.players)), false);
+          else if (def && def.layer !== Layer.Sub) fx?.wreckage(a / TILE, c / TILE, Math.max(0.5, (def.radius * 2) / TILE), new THREE.Color(ownerColor(owner, gc.frame?.players)), false, flyHeight(def));
         }
         void owner;
         break;

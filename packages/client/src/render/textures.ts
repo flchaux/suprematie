@@ -91,7 +91,8 @@ export async function loadModelTextures(): Promise<void> {
  * Échantillon triplanaire de l'atlas pour la couche `mat` (attribut des sommets).
  * `scale` : répétitions de la texture par unité du repère du modèle.
  */
-export function modelTexture(scale: number): { detail: N; height: N; rough: N; amount: N } {
+/** `scale` : répétitions par unité du modèle, en uniforme (voir teamInstancedMesh : un seul shader pour tous les modèles). */
+export function modelTexture(scale: N): { detail: N; height: N; rough: N; amount: N } {
   // couche de matière : premier composant de l'attribut « mat » (le second est l'occlusion ambiante)
   const mat = attribute("mat", "vec2").x;
   let layer: N = float(LAYER_CELL[LAYER_CELL.length - 1]) as unknown as N;

@@ -51,7 +51,10 @@ export function researchMgr(ai: SkirmishAI, out: Cmd[]): void {
   }
   // l'antiaérien passe avant la marine et les transports quand l'aviation ennemie domine
   const first = [...navyResearch(ai).first, ...landingResearch(ai).first];
-  for (const k of [...(ai.airRatio > 0.5 ? urgent : []), ...first, ...urgent, ...researchList(ai)]) {
+  // liste épuisée (ou rien d'abordable dedans) : toute autre recherche de notre race, du palier le plus bas
+  // d'abord (fin de partie : le laboratoire ne reste plus inactif)
+  const rest = techs.map((td, i) => ({ td, i })).filter(({ td, i }) => i > 0 && !td.race).sort((a, b) => a.td.tier - b.td.tier || a.i - b.i).map(({ td }) => td.key);
+  for (const k of [...(ai.airRatio > 0.5 ? urgent : []), ...first, ...urgent, ...researchList(ai), ...rest]) {
     const t = ai.ids.t[k];
     if (t === undefined || ai.has(t)) continue;
     const td = techs[t];

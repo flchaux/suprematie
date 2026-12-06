@@ -42,6 +42,7 @@ import { analyse } from "./strategy.ts";
 import { engineers, builderUnits, type Project, type SpotState } from "./engineers.ts";
 import { engBuilders } from "./builders.ts";
 import { economy, mainGenUpgrade, type Crafter } from "./economy.ts";
+import { feedThink, type FeedState } from "./feed.ts";
 import { factories, factoryUpgrades } from "./factories.ts";
 import { researchMgr } from "./research.ts";
 import { commander } from "./commander.ts";
@@ -107,6 +108,10 @@ export class SkirmishAI implements Bot {
    * coûte un objet qui manque, les chantiers ne le prennent pas), depuis quel tick ; après une attente trop longue,
    * plus d'amélioration avant `upgradeRest` */
   upgradeSave: [number, number][] = [];
+  /** chantier important qui épargne faute de ressources (engineers.ts, `startProject`) : ses besoins estimés (fer,
+   * cuivre, acier, engrenages, circuits), dernière décision où il attendait, depuis quand ; les usines lui laissent
+   * les plaques (factories.ts, `buildWaits`) */
+  buildSave: { name: string; est: number[]; tick: number; since: number } | null = null;
   upgradeSaveSince = 0;
   upgradeRest = 0;
   stats = { projectsDone: 0, projectsFailed: 0 };
@@ -161,6 +166,17 @@ export class SkirmishAI implements Bot {
   dryGens = 0;
   /** dépôts (cases) bien pourvus en hydrocarbure, à relier aux générateurs à sec */
   fuelDepots: [number, number][] = [];
+  /** liaisons du dépôt principal aux autres modules, par module (feed.ts) ; objets qu'elles demandent ; filtres posés */
+  feeds: Record<number, FeedState> = {};
+  feedWant: number[] = [];
+  feedFilter: number[] = [];
+  /** bâtiments électriques des chantiers de modules (x * 4096 + y -> type), à garder en zone (power.ts) */
+  wired = new Map<number, number>();
+  /** les mêmes, achevés et hors de toute zone vivante au dernier relevé ; tick du prochain relevé */
+  unpowered: [number, number][] = [];
+  repowerNext = 0;
+  /** tick où un générateur voulu n'a trouvé aucun dépôt de combustible libre (power.ts) : une mine de plus (fuel.ts) */
+  fuelNeedAt = -1e9;
   /** tick du début de la panne totale en cours (plus un kW produit alors que la base en demande), 0 sinon (fuel.ts) */
   blackoutSince = 0;
   /** extracteurs mis en pause par l'IA (voir unjam, arsenal.ts) */
@@ -365,6 +381,7 @@ export class SkirmishAI implements Bot {
     lap("ingénieurs");
     if (this.thinkN % 2 === 0) {
       economy(this, out);
+      feedThink(this, out);
       arsenalThink(this, out);
     }
     if (this.thinkN % 2 === 1) {

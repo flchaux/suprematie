@@ -23,7 +23,7 @@ Rust est installé par apt : `/usr/lib/rust-1.97/bin` (les scripts tools/*.mjs l
   - Un seul passage par tâche (deux si le premier a échoué à cause du script lui-même), toujours par tools/browser.mjs.
 
 ## Déploiement
-- Après chaque tâche terminée, fusionnée dans master et poussée : npm run deploy depuis le dossier principal. Il vérifie lui-même qu'aucune partie n'est en cours, construit, redémarre le service et contrôle. S'il refuse (code 2, partie en cours), le dire et recommencer plus tard ; ne jamais redémarrer le service à la main.
+- Après chaque tâche terminée, fusionnée dans master et poussée : npm run deploy depuis le dossier principal. Il vérifie lui-même qu'aucune partie n'est en cours, construit, redémarre le service et contrôle. S'il refuse (code 2, partie en cours), ne pas déployer : le dire dans le compte rendu, et c'est tout. Ne jamais attendre la fin de la partie, ni relancer le déploiement en boucle ou en arrière-plan : le prochain déploiement d'une autre tâche l'emportera. Ne jamais redémarrer le service à la main.
 
 ## Règles par dossier et recettes
 - sim/CLAUDE.md, packages/client/CLAUDE.md, packages/server/CLAUDE.md : contrôles à lancer et pièges de chaque partie du code.

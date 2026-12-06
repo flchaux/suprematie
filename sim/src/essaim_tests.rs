@@ -587,6 +587,61 @@ fn darts_shoot_fast_needles() {
     assert!(p.total <= 5, "{} ticks pour 20 cases", p.total);
 }
 
+/// Un tir garde la hauteur de ce qui vole (rendu seulement) : l'aiguille du dard part du sol (h0 = 0) et file vers
+/// l'altitude du transport visé (h1), qu'elle garde même si la cible meurt en route ; l'image la porte (mot 6 d'un
+/// projectile) ; l'impact explose à cette hauteur (bits 16 et suivants de la taille). Un planeur qui tire au sol part
+/// de son altitude. Les hauteurs survivent à une sauvegarde.
+#[test]
+fn shots_keep_the_height_of_what_flies() {
+    let mut w = game();
+    let (_, hx, hy) = base(&mut w, 40);
+    let (dart_w, glider_w) = (udef(U_DART).weapons[0], udef(U_GLIDER).weapons[0]);
+    let (air, glide) = (udef(U_TRANSPORT).altitude as i16, udef(U_GLIDER).altitude as i16);
+    assert!(air > 0 && glide > 0);
+    let dart = unit(&mut w, U_DART, 0, hx + 30, hy);
+    let plane = unit(&mut w, U_TRANSPORT, 1, hx + 30, hy + 20);
+    w.units.hp[plane] = 100_000;
+    let fired = |w: &mut World, wi: u8| {
+        for _ in 0..80 {
+            w.step(&[]);
+            if let Some(p) = w.projectiles.iter().find(|p| p.weapon == wi && p.t + 1 < p.total) {
+                return *p;
+            }
+        }
+        panic!("l'arme {wi} ne tire pas");
+    };
+    let n = fired(&mut w, dart_w);
+    assert_eq!((n.h0, n.h1), (0, air), "du sol à l'avion");
+    // l'image : mot 6 du projectile (départ, arrivée)
+    let buf = crate::render::render(&w, 0, 0, w.map.w, w.map.h, 2, -1, false);
+    let at = buf.windows(4).position(|q| q == [n.x0, n.y0, n.tx, n.ty]).expect("le dard dans l'image");
+    assert_eq!(buf[at + 6], (air as i32) << 16);
+    // la sauvegarde garde les hauteurs du tir en vol
+    let w2 = crate::save::restore(&crate::save::snapshot(&w)).expect("relue");
+    assert!(w2.projectiles.iter().any(|p| p.weapon == dart_w && p.h1 == air));
+    // la cible meurt en route : l'aiguille file toujours vers son altitude, et l'impact (coup direct, taille 64)
+    // explose à cette hauteur
+    w.units.hp[plane] = 0;
+    w.dead_units.push(plane as u32);
+    let mut boom_h = None;
+    for _ in 0..10 {
+        w.step(&[]);
+        boom_h = boom_h.or(w.events.chunks(5).find(|e| e[0] == EV_EXPLOSION && (e[1], e[2]) == (n.tx, n.ty) && e[3] & 0xffff == 64).map(|e| e[3] >> 16));
+        if boom_h.is_some() {
+            break;
+        }
+    }
+    assert_eq!(boom_h, Some(air as i32), "explosion à la hauteur de l'avion");
+    // un planeur tire sur une carapace : de son altitude au sol
+    w.units.hp[dart] = 0;
+    w.dead_units.push(dart as u32);
+    let shell = unit(&mut w, U_SHELL, 0, hx + 30, hy - 15);
+    w.units.hp[shell] = 100_000;
+    unit(&mut w, U_GLIDER, 1, hx + 30, hy - 21);
+    let g = fired(&mut w, glider_w);
+    assert_eq!((g.h0, g.h1), (glide, 0), "de l'avion au sol");
+}
+
 // ---------- Mutations et caractères acquis ----------
 
 #[test]

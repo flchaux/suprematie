@@ -816,6 +816,52 @@ fn transhumants_cross_the_water() {
     assert!(w.units.alive[d] && buildings(&w, B_T_FURNACE).is_empty(), "reste chenillard sur l'eau");
 }
 
+/// Le droïde roulant nomade traverse l'eau roulé et se déploie seul là où il s'arrête, même sur l'eau. Il sort nu
+/// (laser simple, sans bulle) : la bulle personnelle est une amélioration, la petite bulle du droïde roulant, levée
+/// seulement déployé ; les canons jumelés remplacent le laser ; le déploiement éclair le déplie deux fois plus vite.
+#[test]
+fn the_nomad_roll_droid_rolls_over_the_water_and_deploys_alone() {
+    use crate::ameliorations::*;
+    let (mut w, x, y) = strait();
+    let d = w.spawn_unit(U_T_ROLL_DROID, 0, (x - 2) * TILE, y * TILE);
+    let s = w.unit(d).unwrap();
+    assert_eq!(udef(U_T_ROLL_DROID).race, RACE_TRANSH);
+    steps(&mut w, crate::units::ROLL_DEPLOY_TICKS as u32 + 2);
+    assert!(w.units.cold[s].deployed, "pas déployé à l'arrêt");
+    steps(&mut w, 200);
+    assert!(w.shields.iter().all(|sh| sh.4 != d), "bulle sans amélioration");
+    assert_eq!(weapons_of(&w, s).0[0], W_T_ROLL_DROID, "laser simple d'origine");
+    // améliorations : canons jumelés, bulle personnelle, déploiement éclair
+    w.units.cold[s].mods = ((M_DROID_TWIN as u64) << (8 * SLOT_ARM as u32)) | ((M_DROID_SHIELD as u64) << (8 * SLOT_KIT as u32));
+    assert_eq!(weapons_of(&w, s).0[0], W_T_DROID_TWIN, "canons jumelés");
+    order(&mut w, O_MOVE, &[0, (x + 16) * TILE, y * TILE, 1, d as i32, (x + 16) * TILE, y * TILE]);
+    steps(&mut w, 40);
+    assert!(!w.units.cold[s].deployed && w.shields.iter().all(|sh| sh.4 != d), "déployé en route");
+    steps(&mut w, 400);
+    assert!((w.units.x[s] - (x + 16) * TILE).abs() < 2 * TILE, "pas au milieu de l'eau (x = {})", w.units.x[s] / TILE - x);
+    assert!(w.units.cold[s].deployed, "pas déployé sur l'eau");
+    let sh = *w.shields.iter().find(|sh| sh.4 == d).expect("pas de bulle déployé, avec la bulle personnelle");
+    assert_eq!(sh.2, ROLL_DROID_SHIELD);
+    // déploiement éclair : déplié en 0,3 s au lieu de 0,6
+    w.units.cold[s].mods = (M_DROID_QUICK as u64) << (8 * SLOT_KIT as u32);
+    order(&mut w, O_MOVE, &[0, (x + 2) * TILE, y * TILE, 1, d as i32, (x + 2) * TILE, y * TILE]);
+    steps(&mut w, 20);
+    assert!(!w.units.cold[s].deployed, "déployé en route");
+    // ticks à l'arrêt avant d'être déplié
+    let mut n = 0;
+    for _ in 0..600 {
+        steps(&mut w, 1);
+        if w.units.cold[s].deployed {
+            break;
+        }
+        if w.units.px[s] == w.units.x[s] && w.units.py[s] == w.units.y[s] {
+            n += 1;
+        }
+    }
+    assert!(w.units.cold[s].deployed, "pas redéployé");
+    assert!(n <= crate::units::ROLL_DEPLOY_TICKS as u32 / 2 + 1, "déplié en {n} ticks avec le déploiement éclair");
+}
+
 /// Les remorques de l'Arche la suivent sur l'eau, ses tourelles s'y déploient.
 #[test]
 fn the_ark_convoy_floats() {

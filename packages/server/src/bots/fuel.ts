@@ -102,7 +102,7 @@ export function stalled(ai: SkirmishAI): boolean {
 }
 
 /** Nos relais du réseau électrique le plus étendu (celui qui compte le plus de relais). */
-function mainPylons(ai: SkirmishAI): BotBuilding[] {
+export function mainPylons(ai: SkirmishAI): BotBuilding[] {
   const by = new Map<number, BotBuilding[]>();
   for (const b of ai.ix.buildingsBy[ai.ctx.slot]) {
     if (b.kind !== ai.ids.b.pylon || b.build < BUILD_FULL) continue;
@@ -117,7 +117,7 @@ function mainPylons(ai: SkirmishAI): BotBuilding[] {
 }
 
 /** Générateurs collés au dépôt `d` (2 × 2). */
-function gensGlued(ai: SkirmishAI, d: BotBuilding): number {
+export function gensGlued(ai: SkirmishAI, d: BotBuilding): number {
   let n = 0;
   for (const b of ai.ix.buildingsBy[ai.ctx.slot]) {
     const s = ai.ctx.data.buildings[b.kind];
@@ -223,12 +223,13 @@ export function fuelBuilders(ai: SkirmishAI, L: EngBuilder[]): void {
   const weak = cap < Math.max(1000, (ai.loadAvg * 1000) / 900);
   if (ai.debug && ai.thinkN % 120 === 1) ai.log("combustible :", n, "mines,", Math.round(cap), "kW de puits pour", Math.round(ai.loadAvg), "kW de charge, production", ai.me.powerProd, "kW");
   let want = weak ? n + 1 : n;
-  // réserve vide : une mine de plus, le temps que la précédente se fasse sentir
-  const short = fuelShort(ai) && ai.tick - ai.lastFuelMine > 2400;
+  // réserve vide : une mine de plus, le temps que la précédente se fasse sentir ; de même quand un générateur voulu
+  // n'a plus de dépôt de combustible libre à portée (power.ts, `planPowerGen`)
+  const short = (fuelShort(ai) || ai.tick - ai.fuelNeedAt < 2400) && ai.tick - ai.lastFuelMine > 2400;
   if (short) want = Math.max(want, n + 1);
   // assez d'hydrocarbure en réserve : pas de mine de plus, sauf si l'énergie manque (cette réserve peut dormir dans le
   // dépôt d'une centrale avancée, hors de portée des drones des générateurs de la base)
-  const plenty = ai.stock(ai.ids.item.hydrocarbon) > 150 && ai.dryGens < 2 && !(weak && ai.me.powerProd < ai.me.powerUse * 0.9);
+  const plenty = ai.stock(ai.ids.item.hydrocarbon) > 150 && ai.dryGens < 2 && !(weak && ai.me.powerProd < ai.me.powerUse * 0.9) && !short;
   if (n >= Math.min(want, MAX_FUEL_MINES) || (n > 0 && plenty)) return;
   L.push({ name: "fuel", prio: n === 0 ? 995 : short || fuelWeak(ai) ? 950 : 770, remote: n > 0, est: [18, 5], make: () => makeFuelMine(ai, n) });
 }

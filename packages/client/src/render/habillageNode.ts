@@ -65,12 +65,20 @@ export interface HabOpts {
   unitH?: number;
 }
 
+/** Les mêmes réglages en uniformes (nœuds) : le shader ne dépend pas de leur valeur. `unitH` : null pour un bâtiment. */
+export interface HabNodes {
+  k: Nd;
+  scale: Nd;
+  y0: Nd;
+  unitH: Nd | null;
+}
+
 /**
  * Pose l'habillage sur `base` (couleur avant le brouillard). `noise` : bruit 0..1 déjà calculé (centré sur
  * 0,5) ; `keep` : 0..1, part protégée (pièces lumineuses, couleur du joueur) ; `aoF` : assombrissement de
  * l'occlusion. Rend la couleur et la part couverte, pondérée comme la couleur (pour la rugosité et le métal).
  */
-export function applyHabillage(o: HabOpts, base: Nd, noise: Nd, keep: Nd, aoF: Nd): { color: Nd; cover: Nd } {
+export function applyHabillage(o: HabNodes, base: Nd, noise: Nd, keep: Nd, aoF: Nd): { color: Nd; cover: Nd } {
   // --- sommets : une lecture du texel (sans échantillonneur), paramètres des deux biomes mêlés ---
   const cell: Nd = ivec2(
     clamp(floor(positionWorld.x.div(BIOME_CELLS)), float(0), habTexels.x.sub(1)).toInt(),
@@ -82,7 +90,7 @@ export function applyHabillage(o: HabOpts, base: Nd, noise: Nd, keep: Nd, aoF: N
   const t: Nd = s.b;
   // tache lente d'après la position dans le monde : deux bâtiments du même modèle ne sont pas couverts pareil
   // (pas sur une unité : elle glisserait sur le modèle à chaque déplacement)
-  const unit = (o.unitH ?? 0) > 0;
+  const unit = o.unitH !== null;
   const patch: Nd = unit ? float(1) : mx_noise_float(vec2(positionWorld.x, positionWorld.z).mul(0.45)).mul(0.35).add(1);
   const land: Nd = s.a.mul(o.k);
   const el = (i: Nd): Nd => table.element(i.toInt());
@@ -103,7 +111,7 @@ export function applyHabillage(o: HabOpts, base: Nd, noise: Nd, keep: Nd, aoF: N
   const n: Nd = clamp(noise.sub(0.5).mul(vExt.z).add(0.5), 0, 1);
   // pied : bande de hauteur footH au-dessus du bas du modèle, au bord découpé par le bruit (bâtiment : en
   // cases ; unité : footH lu comme une part de la hauteur du modèle, chenilles, roues et bas des jambes)
-  const h: Nd = unit ? positionGeometry.y.sub(o.y0).div(o.unitH!) : positionGeometry.y.sub(o.y0).mul(o.scale);
+  const h: Nd = unit ? positionGeometry.y.sub(o.y0).div(o.unitH) : positionGeometry.y.sub(o.y0).mul(o.scale);
   const footMask: Nd = float(1).sub(smoothstep(0, vExt.x, h.add(n.sub(0.5).mul(vExt.x).mul(0.7))));
   // le dépôt vient par taches : force faible, quelques taches ; force 1, la face couverte (sauf les creux du bruit)
   const cover = (m: Nd): Nd => clamp(m.mul(1.4).sub(float(1).sub(n)).mul(3), 0, 1);

@@ -599,7 +599,7 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                     } else if k == U_QUEEN {
                         // Reine de la Souche : elle s'enracine ou se déracine (voir essaim.rs)
                         crate::essaim::toggle_root(w, s);
-                    } else if k == U_SONDE || (crate::combat::needs_deploy(k) && k != U_ROLL_DROID) {
+                    } else if k == U_SONDE || (crate::combat::needs_deploy(k) && !is_roll_droid(k)) {
                         // (le droïde roulant se déploie seul à l'arrêt)
                         clear_orders(w, s);
                         let cd = &mut w.units.cold[s];
@@ -1118,7 +1118,7 @@ fn special(w: &mut World, p: u8, src: u32, x: i32, y: i32, target: u32) {
             let (cx, cy) = w.buildings[b].center();
             let d = crate::fixed::dist(cx, cy, x, y);
             let total = (d / 102).clamp(200, 1200) as u16;
-            w.projectiles.push(Projectile { weapon: 0, owner: p, x0: cx, y0: cy, tx: x, ty: y, target: NONE, t: 0, total, dmg: 20000, aoe: 25 * TILE, special: 1, src: NONE });
+            w.projectiles.push(Projectile { weapon: 0, owner: p, x0: cx, y0: cy, tx: x, ty: y, target: NONE, t: 0, total, dmg: 20000, aoe: 25 * TILE, special: 1, src: NONE, ..Default::default() });
             w.ev(EV_NUKE, p as i32, x, y, total as i32);
         }
         BClass::Orbital => {
@@ -1126,7 +1126,7 @@ fn special(w: &mut World, p: u8, src: u32, x: i32, y: i32, target: u32) {
                 return;
             }
             w.buildings[b].charge = 0;
-            w.projectiles.push(Projectile { weapon: 37, owner: p, x0: x, y0: y, tx: x, ty: y, target: NONE, t: 0, total: 40, dmg: 6000, aoe: 6 * TILE, special: 2, src: NONE });
+            w.projectiles.push(Projectile { weapon: 37, owner: p, x0: x, y0: y, tx: x, ty: y, target: NONE, t: 0, total: 40, dmg: 6000, aoe: 6 * TILE, special: 2, src: NONE, ..Default::default() });
             w.ev(EV_ORBITAL, p as i32, x, y, 40);
         }
         BClass::Transfer => crate::liaisons::start_rings(w, p, b, target),
