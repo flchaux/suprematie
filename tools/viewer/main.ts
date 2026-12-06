@@ -3,7 +3,7 @@
 // &var=2 (variante 2 de chaque modèle : pièces « si:vN ») ou &var=all (chaque modèle une fois par variante, côte à côte)
 // &elev=15 (caméra basse, degrés) &pas=1 (jambes au bout de leur balancement ; 0,5 : à mi-course, genou plié ; voir render/gait.ts)
 import * as THREE from "three/webgpu";
-import { buildModel, depMatrix, fallbackModel, condShown, parseCond, parseDep, parseStrike, PLAYER_COLORS, unitSize, withHatches, withVariant } from "../../packages/client/src/models/generator.ts";
+import { buildingSize, buildModel, depMatrix, fallbackModel, condShown, parseCond, parseDep, parseStrike, PLAYER_COLORS, unitSize, withHatches, withVariant } from "../../packages/client/src/models/generator.ts";
 import { RECEIVER_CLASSES } from "../../packages/shared/src/data.ts";
 import { teamInstancedMesh, setTeamColor, TEX_PER_TILE_UNIT, TEX_PER_TILE_BUILDING } from "../../packages/client/src/render/materials.ts";
 import { kneeHip, legAngles, legCode } from "../../packages/client/src/render/gait.ts";
@@ -113,8 +113,8 @@ if (set === "decor") {
 if (set !== "decor") list.forEach((d, i) => {
   const desc = models[d.key];
   // bâtiments qui reçoivent des objets : avec leurs trappes, comme en jeu
-  // unités : construites comme en jeu (les grosses plus finement, voir BIG_UNIT)
-  const bare = buildModel(desc ?? fallbackModel(), set === "units" ? d.game ?? 0 : 0);
+  // unités et bâtiments : construits comme en jeu (les gros plus finement, voir BIG_UNIT et BIG_BUILDING)
+  const bare = buildModel(desc ?? fallbackModel(), set === "units" ? d.game ?? 0 : set === "buildings" ? buildingSize(d.w) : 0);
   const built = set === "buildings" && d.cls !== undefined && RECEIVER_CLASSES.has(d.cls) && d.w === d.h && d.w > 1 ? withHatches(bare, d.w) : bare;
   const size = new THREE.Vector3();
   built.box.getSize(size);

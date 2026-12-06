@@ -13,11 +13,14 @@
 // Disrupteur : fantassin-robot trapu à long fusil à bobines bleues (pivot « tourelle » : buste et arme ; jambes à
 // pivots de hanche et de genou).
 //
-// Ruche : coque de vaisseau échouée faite de blocs, coutures lumineuses, blocs épars autour.
-// Ruine des Anciens : dalle de pierre claire, colonnes brisées, arche, piédestal ; l'EPPZ (pivot
+// Ruche : coque de vaisseau échouée faite de blocs, coutures lumineuses, blocs épars autour ; sable amoncelé,
+// tuyères, nervures arrachées, alvéoles lumineuses, mât brisé, débris, pile de blocs, réplicateurs au repos.
+// Ruine des Anciens : dalle de pierre claire fendue, colonnes brisées (chapiteaux, tambours tombés, éboulis),
+// arche à clé de voûte et glyphes, piédestal à bornes ; l'EPPZ (pivot
 // « eppz_cristal ») flotte et tourne tant qu'il n'a pas été pris.
 // Socle à EPPZ : berceau à trois griffes et anneaux, EPPZ ambré au centre (pivot « eppz_cristal »).
-import type { ColorName, Model, Part } from "./types.ts";
+import type { ColorName, Model, Part, Vec3 } from "./types.ts";
+import { cable } from "./details.ts";
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const rad = (d: number) => (d * Math.PI) / 180;
@@ -171,6 +174,34 @@ const disruptor: Model = {
 
 // ---------- Ruche de réplicateurs ----------
 
+/** Point `l` du repère d'un bloc centré en `c` et tourné de `rot` (degrés, ordre XYZ comme le générateur). */
+function dansBloc(c: Vec3, rot: Vec3, l: Vec3): Vec3 {
+  const [a, b, g] = rot.map(rad);
+  const x1 = l[0] * Math.cos(g) - l[1] * Math.sin(g);
+  const y1 = l[0] * Math.sin(g) + l[1] * Math.cos(g);
+  const x2 = x1 * Math.cos(b) + l[2] * Math.sin(b);
+  const z2 = -x1 * Math.sin(b) + l[2] * Math.cos(b);
+  const y3 = y1 * Math.cos(a) - z2 * Math.sin(a);
+  const z3 = y1 * Math.sin(a) + z2 * Math.cos(a);
+  return [r3(c[0] + x2), r3(c[1] + y3), r3(c[2] + z3)];
+}
+
+const COQUE: Vec3 = [0, 0.55, 0];
+const COQUE_ROT: Vec3 = [0, 18, -8];
+const PONT: Vec3 = [-0.3, 1.1, 0.1];
+const PONT_ROT: Vec3 = [0, 18, -14];
+
+/** Réplicateur au repos (pièces fines) : bloc, quatre pattes en blocs, œil lumineux. */
+function replicateurAuRepos(x: number, z: number, a: number): Part[] {
+  const s = Math.sin(rad(a));
+  const c = Math.cos(rad(a));
+  return [
+    { shape: "box", size: [0.16, 0.1, 0.2], pos: [x, 0.25, z], rot: [0, a, 0], color: "steel", fine: true },
+    ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([u, v]): Part => ({ shape: "box", size: [0.04, 0.12, 0.04], pos: [r3(x + u * 0.11 * c + v * 0.08 * s), 0.2, r3(z - u * 0.11 * s + v * 0.08 * c)], rot: [0, a, u * 25], color: "metal", fine: true })),
+    { shape: "box", size: [0.06, 0.03, 0.02], pos: [r3(x + s * 0.1), 0.27, r3(z + c * 0.1)], rot: [0, a, 0], color: "glow", fine: true },
+  ];
+}
+
 const replicator_hive: Model = {
   parts: [
     { shape: "bevel", size: [3, 0.14, 3], pos: [0, 0.07, 0], bevel: 0.05, color: "dry" },
@@ -187,6 +218,38 @@ const replicator_hive: Model = {
     // blocs épars (réplicateurs au repos)
     ...[[1.2, -1.0], [-1.25, 0.9], [0.4, 1.25], [-0.2, -1.25], [1.3, 0.95]].map(([x, z], i): Part => ({ shape: "box", size: [0.2, 0.2, 0.2], pos: [x, 0.24, z], rot: [0, i * 37, 0], color: i % 2 ? "metal" : "steel" })),
     { shape: "box", size: [0.12, 0.12, 0.12], pos: [1.2, 0.42, -1.0], rot: [0, 20, 0], color: "light" },
+    // sable amoncelé contre la coque
+    { shape: "sphere", radius: 0.5, pos: [0.85, 0.14, -0.75], scale: [1.1, 0.3, 0.8], color: "dry" },
+    { shape: "sphere", radius: 0.45, pos: [-0.95, 0.14, 0.75], scale: [1.2, 0.28, 0.8], color: "dry" },
+    { shape: "sphere", radius: 0.35, pos: [-1.05, 0.14, -0.1], scale: [0.9, 0.3, 1.2], color: "dry" },
+    // coque : joints de tôles, plaques de blindage décalées, nervures arrachées, tuyères à l'arrière
+    ...[-0.6, 0, 0.6].map((x): Part => ({ shape: "box", size: [0.03, 0.02, 1.1], pos: dansBloc(COQUE, COQUE_ROT, [x, 0.405, 0]), rot: COQUE_ROT, color: "dark", fine: true })),
+    ...[[-0.75, 0.12], [-0.3, -0.1], [0.75, 0.15]].map(([x, y], i): Part => ({ shape: "bevel", size: [0.38, 0.22, 0.07], pos: dansBloc(COQUE, COQUE_ROT, [x, y, 0.62]), rot: [0, 18, -8 + (i - 1) * 6], bevel: 0.02, color: i % 2 ? "light" : "metal" })),
+    ...[[0.5, -0.35, 15], [0.75, -0.3, -10], [1.0, -0.38, 25]].map(([x, z, t]): Part => ({ shape: "box", size: [0.07, 0.42, 0.07], pos: dansBloc(COQUE, COQUE_ROT, [x, 0.55, z]), rot: [t, 18, -20], color: "dark" })),
+    ...[0.28, -0.28].flatMap((z): Part[] => [
+      { shape: "cylinder", sides: 8, radius: 0.17, radiusTop: 0.12, height: 0.26, pos: dansBloc(COQUE, COQUE_ROT, [-1.22, -0.08, z]), rot: [0, 18, 82], color: "dark" },
+      { shape: "cylinder", sides: 8, radius: 0.13, height: 0.02, pos: dansBloc(COQUE, COQUE_ROT, [-1.36, -0.08, z]), rot: [0, 18, 82], color: "black", fine: true },
+    ]),
+    // ouverture : alvéoles lumineuses où naissent les réplicateurs
+    ...[[-0.12, -0.08], [0.12, -0.08], [0, 0.08]].map(([u, v]): Part => ({ shape: "box", size: [0.08, 0.08, 0.02], pos: [r3(0.45 + u * Math.cos(rad(18))), r3(0.6 + v), r3(0.75 - u * Math.sin(rad(18)))], rot: [0, 18, 45], color: "glow", fine: true })),
+    // pont : blocs de capteurs, mât d'antenne brisé, filets lumineux
+    { shape: "bevel", size: [0.3, 0.2, 0.3], pos: dansBloc(PONT, PONT_ROT, [0.35, 0.38, -0.1]), rot: PONT_ROT, bevel: 0.03, color: "light" },
+    { shape: "box", size: [0.2, 0.04, 0.03], pos: dansBloc(PONT, PONT_ROT, [0.35, 0.4, 0.06]), rot: PONT_ROT, color: "glow" },
+    { shape: "tube", radius: 0.022, sides: 4, path: [dansBloc(PONT, PONT_ROT, [-0.3, 0.3, -0.15]), dansBloc(PONT, PONT_ROT, [-0.28, 0.75, -0.15]), dansBloc(PONT, PONT_ROT, [-0.05, 0.95, -0.12])], bend: 0, color: "metal" },
+    { shape: "box", size: [0.12, 0.02, 0.12], pos: dansBloc(PONT, PONT_ROT, [-0.29, 0.6, -0.15]), rot: PONT_ROT, color: "steel", fine: true },
+    ...[-0.45, 0.05].map((x): Part => ({ shape: "box", size: [0.03, 0.02, 0.8], pos: dansBloc(PONT, PONT_ROT, [x, 0.305, 0]), rot: PONT_ROT, color: "dark", fine: true })),
+    cable([dansBloc(PONT, PONT_ROT, [0.6, -0.2, 0.3]), [0.6, 0.62, 0.62], [0.75, 0.4, 0.8], [0.9, 0.18, 0.95]], 0.025, "metal"),
+    // débris : plaques couchées dans le sable, coin de blindage, pile de blocs en construction
+    { shape: "box", size: [0.5, 0.04, 0.32], pos: [-0.6, 0.18, 1.15], rot: [8, -20, 12], color: "metal" },
+    { shape: "box", size: [0.36, 0.04, 0.26], pos: [0.95, 0.2, 1.25], rot: [-14, 30, 6], color: "steel" },
+    { shape: "wedge", size: [0.3, 0.22, 0.34], pos: [-1.2, 0.26, -1.15], rot: [0, 60, 10], color: "dark" },
+    ...[[0, 0, 0], [0.18, 0, 0.02], [0.09, 0, 0.17], [0.09, 0.17, 0.06]].map(([dx, dy, dz], i): Part => ({ shape: "box", size: [0.16, 0.16, 0.16], pos: [r3(0.55 + dx), r3(0.22 + dy), r3(-1.2 + dz)], rot: [0, i * 11, 0], color: i === 3 ? "light" : "steel" })),
+    { shape: "box", size: [0.05, 0.03, 0.02], pos: [0.64, 0.4, -1.04], color: "glow", fine: true },
+    // réplicateurs au repos sur le sable
+    ...replicateurAuRepos(-0.45, -1.1, 40),
+    ...replicateurAuRepos(1.25, 0.4, -70),
+    ...replicateurAuRepos(-1.25, 0.25, 160),
+    ...replicateurAuRepos(0.1, 1.25, 10),
   ],
 };
 
@@ -220,6 +283,26 @@ const ancient_ruin: Model = {
     { shape: "lathe", sides: 10, pos: [0, 0.34, 0.15], color: "concrete", profile: [[0, 0], [0.36, 0], [0.3, 0.12], [0.2, 0.18], [0.2, 0.5], [0.3, 0.56], [0.3, 0.62], [0, 0.62]] },
     { shape: "torus", radius: 0.26, tube: 0.02, sides: 12, pos: [0, 0.97, 0.15], color: "amber" },
     ...eppz(1.35).map((p): Part => ({ ...p, pos: [p.pos![0], p.pos![1], r3(p.pos![2] + 0.15)] })),
+    // chapiteaux sur les colonnes encore hautes, tambours de colonne tombés, éboulis
+    ...[[1.15, 1.15, 1.2], [-1.15, -1.15, 1.4]].map(([x, z, h]): Part => ({ shape: "cylinder", sides: 8, radius: 0.22, radiusTop: 0.19, height: 0.1, pos: [x, 0.25 + h, z], color: "concrete" })),
+    ...[[1.15, -1.15, 0.5], [-1.15, 1.15, 0.7]].map(([x, z, h]): Part => ({ shape: "cone", sides: 8, radius: 0.165, height: 0.12, pos: [x, 0.26 + h, z], rot: [8, 0, -10], color: "light" })),
+    { shape: "cylinder", sides: 8, radius: 0.16, height: 0.5, pos: [0.62, 0.36, -1.16], rot: [0, 25, 90], color: "light", fine: true },
+    { shape: "cylinder", sides: 8, radius: 0.16, height: 0.32, pos: [-0.55, 0.37, 1.22], rot: [0, -40, 90], color: "light", fine: true },
+    { shape: "cylinder", sides: 8, radius: 0.16, height: 0.4, pos: [1.25, 0.37, 0.15], rot: [0, 80, 90], color: "light", fine: true },
+    ...[[0.95, 0.65, 0.09], [-0.85, -0.45, 0.11], [0.35, -1.25, 0.08], [-1.3, 0.35, 0.1], [0.9, -0.7, 0.07], [-0.3, 1.3, 0.08], [1.3, 0.75, 0.09]].map(([x, z, r], i): Part => ({ shape: "sphere", radius: r, pos: [x, 0.27, z], scale: [1.2, 0.7, 1], rot: [0, i * 40, 0], color: i % 3 ? "concrete" : "light", fine: true })),
+    // dalle fendue : fissures sombres, et mousse dans les joints
+    ...[[0.4, 0.75, 30, 0.9], [-0.6, -0.35, -50, 0.7], [0.75, -0.55, 75, 0.5]].map(([x, z, a, l]): Part => ({ shape: "box", size: [l, 0.012, 0.03], pos: [x, 0.345, z], rot: [0, a, 0], color: "black", fine: true })),
+    ...[[-0.9, 0.95, 0.5], [0.95, -0.95, 0.4], [-0.95, -0.9, 0.35]].map(([x, z, l], i): Part => ({ shape: "box", size: [l, 0.02, 0.14], pos: [x, 0.205, z], rot: [0, i * 60 + 15, 0], color: "leaf_dark", fine: true })),
+    // arche : bas-reliefs, clé de voûte lumineuse, glyphes sur les montants
+    { shape: "bevel", size: [0.3, 0.24, 0.3], pos: [0, 1.95, -0.9], bevel: 0.04, color: "concrete" },
+    { shape: "box", size: [0.1, 0.1, 0.02], pos: [0, 1.95, -0.745], rot: [0, 0, 45], color: "glow" },
+    ...[0.85, 1.15, 1.45].map((y): Part => ({ shape: "box", size: [0.08, 0.05, 0.02], pos: [0.55, y, -0.79], color: "glow", mirror: true, fine: true })),
+    // piédestal : anneau de glyphes, quatre bornes basses à feu ambré
+    ...[0, 60, 120, 180, 240, 300].map((a): Part => ({ shape: "box", size: [0.08, 0.06, 0.02], pos: [r3(0.21 * Math.sin(rad(a))), 0.62, r3(0.15 + 0.21 * Math.cos(rad(a)))], rot: [0, a, 0], color: "glow", fine: true })),
+    ...[45, 135, 225, 315].flatMap((a): Part[] => [
+      { shape: "cylinder", sides: 6, radius: 0.07, height: 0.24, pos: [r3(0.62 * Math.sin(rad(a))), 0.46, r3(0.15 + 0.62 * Math.cos(rad(a)))], color: "concrete" },
+      { shape: "sphere", radius: 0.035, pos: [r3(0.62 * Math.sin(rad(a))), 0.6, r3(0.15 + 0.62 * Math.cos(rad(a)))], color: "amber", fine: true },
+    ]),
   ],
 };
 

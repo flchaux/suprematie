@@ -19,7 +19,7 @@ import * as THREE from "three/webgpu";
 import type { GameData, Frame, ModView } from "@supreme/shared";
 import { frameMods, BClass, Layer, NATURE_COLOR, NATURE_TEAM, RACE_TRANSH } from "@supreme/shared";
 import { texture as tslTexture, uv, vec2, instancedBufferAttribute, normalView } from "three/tsl";
-import { buildingScale, buildModel, fallbackModel, PLAYER_COLORS, unitSize, withHatches } from "../models/generator.ts";
+import { buildingScale, buildingSize, buildModel, fallbackModel, PLAYER_COLORS, unitSize, withHatches } from "../models/generator.ts";
 import { FLOOR_H } from "./liftAnim.ts";
 import { TEX_PER_TILE_UNIT, TEX_PER_TILE_BUILDING } from "./materials.ts";
 import { HAB_UNIT } from "./habillage.ts";
@@ -257,13 +257,13 @@ export class Entities {
       } else {
         // module des Transhumants : même grain que son chenillard, qui devient lui (et inversement)
         const tex = b.race === RACE_TRANSH ? TEX_PER_TILE_UNIT : TEX_PER_TILE_BUILDING;
-        this.buildingMeshes.push(new KindMesh(this.group, () => hatched(buildModel(BUILDING_MODELS[b.key] ?? fallbackModel(b.w > 1 ? 1.2 : 0.4))), bScale(b), tex, true, hab));
+        this.buildingMeshes.push(new KindMesh(this.group, () => hatched(buildModel(BUILDING_MODELS[b.key] ?? fallbackModel(b.w > 1 ? 1.2 : 0.4), buildingSize(b.w))), bScale(b), tex, true, hab));
       }
       const km = this.buildingMeshes[this.buildingMeshes.length - 1];
       const lv: KindMesh[] = [];
       for (let n = 2; BUILDING_MODELS[`${b.key}_n${n}`]; n++) {
         const desc = BUILDING_MODELS[`${b.key}_n${n}`];
-        lv.push(new KindMesh(this.group, () => hatched(buildModel(desc)), bScale(b), TEX_PER_TILE_BUILDING, true, hab));
+        lv.push(new KindMesh(this.group, () => hatched(buildModel(desc, buildingSize(b.w))), bScale(b), TEX_PER_TILE_BUILDING, true, hab));
       }
       if (lv.length) this.levelMeshes.set(this.buildingMeshes.length - 1, lv);
       // tapis : virages (objets entrant par la gauche, par la droite), à l'échelle du tapis droit
