@@ -234,3 +234,45 @@ fn armored_train_survives_a_save_in_flight() {
         assert_eq!(w.step(&[]), w2.step(&[]), "même suite après la restauration");
     }
 }
+
+/// Événements « ajout de véhicule qui échoue » du dernier tick : (joueur, raison, véhicule, détail).
+fn link_failures(w: &World) -> Vec<(i32, i32, i32, i32)> {
+    w.events.chunks(5).filter(|e| e[0] == crate::logistics::EV_LINK_FAILED).map(|e| (e[1], e[2], e[3], e[4])).collect()
+}
+
+#[test]
+fn refused_armored_train_tells_the_player_why() {
+    use crate::logistics::*;
+    let (mut w, a, b) = line();
+    let alive = |w: &World| w.carriers.iter().filter(|c| c.alive).count();
+    // gare de départ en chantier
+    let site = place_building(&mut w, 0, B_STATION, 60, 120, 0).unwrap();
+    buy(&mut w, site, b, 1, 1);
+    assert_eq!(link_failures(&w), vec![(0, R_SRC_BUILDING, V_ARMORED, 0)]);
+    // gare d'arrivée en chantier
+    buy(&mut w, a, site, 1, 1);
+    assert_eq!(link_failures(&w), vec![(0, R_DST_BUILDING, V_ARMORED, 0)]);
+    // plafond d'unités : la locomotive et ses deux wagons n'y tiennent pas
+    let n = w.players[0].unit_count;
+    w.players[0].unit_count = UNIT_CAP - 2;
+    buy(&mut w, a, b, 1, 1);
+    assert_eq!(link_failures(&w), vec![(0, R_UNIT_CAP, V_ARMORED, UNIT_CAP as i32)]);
+    w.players[0].unit_count = n;
+    assert_eq!(alive(&w), 0);
+    // gare d'arrivée qu'aucun rail ne touche : acheté, il attend à quai
+    let c = put(&mut w, 0, B_STATION, 80, 120);
+    buy(&mut w, a, c, 1, 1);
+    assert_eq!(link_failures(&w), vec![(0, R_NO_TRACK, V_ARMORED, 2)]);
+    assert_eq!(alive(&w), 1);
+    // dépôts vides : le premier objet qui manque
+    for bb in w.buildings.iter_mut().filter(|bb| bb.kind == B_DEPOT) {
+        bb.stash.iter_mut().for_each(|n| *n = 0);
+    }
+    buy(&mut w, a, b, 1, 1);
+    let f = link_failures(&w);
+    assert_eq!(f.len(), 1);
+    let (p, why, v, detail) = f[0];
+    assert_eq!((p, why, v), (0, R_COST, V_ARMORED));
+    assert!(detail & 0xff > 0 && detail >> 8 > 0, "objet et quantité qui manquent : {detail:#x}");
+    assert_eq!(alive(&w), 1);
+}

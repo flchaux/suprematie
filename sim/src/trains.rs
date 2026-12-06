@@ -15,7 +15,7 @@
 
 use crate::data::*;
 use crate::fixed::TILE;
-use crate::logistics::{docks, rail_path, train_pose, Carrier};
+use crate::logistics::{docks, link_failed, link_target, lack_detail, rail_path, track_gap, train_pose, Carrier, R_COST, R_FULL, R_NO_TRACK, R_UNIT_CAP, V_ARMORED};
 use crate::world::*;
 
 /// Wagons armés au plus derrière une locomotive blindée.
@@ -227,13 +227,18 @@ pub fn buy(w: &mut World, p: u8, b: usize, target: u32, aa: i32, gun: i32) {
     if aa + gun > MAX_WAGONS {
         return;
     }
-    let Some(t) = w.building(target) else { return };
-    let tb = &w.buildings[t];
-    if t == b || tb.def().class != BClass::Station || !tb.complete() || w.team_of(tb.owner) != w.team_of(p) {
-        return;
-    }
+    // un refus est signalé au joueur (EV_LINK_FAILED), comme un train qu'aucune voie ne relie à sa gare d'arrivée
+    let t = match link_target(w, p, b, target) {
+        Ok(t) => t,
+        Err(why) => {
+            link_failed(w, p, why, V_ARMORED, 0);
+            return;
+        }
+    };
     let src = w.building_ref(b);
-    if w.carriers.iter().filter(|c| c.alive && c.a == src).count() >= CARRIERS[0].max_per_station {
+    let max = CARRIERS[0].max_per_station;
+    if w.carriers.iter().filter(|c| c.alive && c.a == src).count() >= max {
+        link_failed(w, p, R_FULL, V_ARMORED, max as i32);
         return;
     }
     // locomotive en tête, puis canons et antiaériens en alternance
@@ -250,10 +255,14 @@ pub fn buy(w: &mut World, p: u8, b: usize, target: u32, aa: i32, gun: i32) {
         }
     }
     if w.players[p as usize].unit_count + kinds.len() as u32 > UNIT_CAP {
+        link_failed(w, p, R_UNIT_CAP, V_ARMORED, UNIT_CAP as i32);
         return;
     }
     let (gx, gy) = w.buildings[b].center();
-    if !crate::drones::pay_near(w, p, gx, gy, &cost_of(&kinds)) {
+    let cost = cost_of(&kinds);
+    if !crate::drones::pay_near(w, p, gx, gy, &cost) {
+        let lack = lack_detail(w, p, gx, gy, &cost);
+        link_failed(w, p, R_COST, V_ARMORED, lack);
         return;
     }
     let team = w.team_of(p);
@@ -275,6 +284,10 @@ pub fn buy(w: &mut World, p: u8, b: usize, target: u32, aa: i32, gun: i32) {
         c.pos = sp.min(c.len);
         c.state = 1;
         c.ready = false;
+    } else {
+        // acheté, mais il attend à quai qu'une voie le relie à sa gare d'arrivée
+        let gap = track_gap(w, b, t, team).unwrap_or(0);
+        link_failed(w, p, R_NO_TRACK, V_ARMORED, gap);
     }
     place_cars(w, ci);
 }

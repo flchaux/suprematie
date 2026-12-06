@@ -1004,6 +1004,8 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             if let Some(b) = own_building(w, p, r) {
                 if w.buildings[b].complete() {
                     crate::trains::buy(w, p, b, target, aa, gun);
+                } else if w.buildings[b].def().class == crate::data::BClass::Station {
+                    crate::logistics::link_failed(w, p, crate::logistics::R_SRC_BUILDING, crate::logistics::V_ARMORED, 0);
                 }
             }
         }
@@ -1095,7 +1097,14 @@ fn special(w: &mut World, p: u8, src: u32, x: i32, y: i32, target: u32) {
         return;
     }
     let Some(b) = w.building(src) else { return };
-    if w.buildings[b].owner != p || !w.buildings[b].complete() {
+    if w.buildings[b].owner != p {
+        return;
+    }
+    if !w.buildings[b].complete() {
+        // gare ou héliport en chantier : l'ajout d'un véhicule est refusé, et le joueur le sait
+        if let Some(kind) = crate::logistics::carrier_kind(w.buildings[b].def().class) {
+            crate::logistics::link_failed(w, p, crate::logistics::R_SRC_BUILDING, kind as i32, 0);
+        }
         return;
     }
     match w.buildings[b].def().class {

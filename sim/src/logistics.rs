@@ -212,14 +212,79 @@ pub fn empty_stash(w: &mut World, b: usize) {
     crate::buildings::wake_watchers(w, b);
 }
 
+/// Ajout d'un véhicule qui échoue (ordre « relier », train blindé) : événement [joueur, raison, véhicule (0 train,
+/// 1 drone de fret : indices de CARRIERS ; 2 train blindé), détail]. Le client dit au joueur pourquoi.
+pub const EV_LINK_FAILED: i32 = 102;
+/// Raisons de l'événement EV_LINK_FAILED :
+/// - la cible n'est pas une autre gare (un autre héliport pour un drone) ;
+/// - la gare de départ est en chantier ; la gare d'arrivée est en chantier ;
+/// - la gare d'arrivée n'est ni au joueur ni à un allié ;
+/// - assez de véhicules partent déjà de la gare (détail : le nombre au plus, max_per_station) ;
+/// - les stocks proches de la gare ne paient pas (détail : premier objet qui manque | quantité qui manque << 8) ;
+/// - train blindé : plafond d'unités atteint (détail : le plafond) ;
+/// - seul cas où le véhicule est acheté : aucune voie terminée ne relie les deux gares, le train attend à quai
+///   (détail : 1 aucun rail terminé ne touche la gare de départ, 2 aucun ne touche celle d'arrivée, 0 voie coupée).
+pub const R_NOT_STATION: i32 = 0;
+pub const R_SRC_BUILDING: i32 = 1;
+pub const R_DST_BUILDING: i32 = 2;
+pub const R_FOREIGN: i32 = 3;
+pub const R_FULL: i32 = 4;
+pub const R_COST: i32 = 5;
+pub const R_UNIT_CAP: i32 = 6;
+pub const R_NO_TRACK: i32 = 7;
+/// Véhicule de l'événement EV_LINK_FAILED : train blindé (0 et 1 : indices de CARRIERS).
+pub const V_ARMORED: i32 = 2;
+
+/// Signale au joueur `p` l'échec d'un ajout de véhicule (voir EV_LINK_FAILED).
+pub fn link_failed(w: &mut World, p: u8, why: i32, vehicle: i32, detail: i32) {
+    w.ev(EV_LINK_FAILED, p as i32, why, vehicle, detail);
+}
+
+/// Gare d'arrivée d'un véhicule acheté par le joueur `p` à la gare `b` : une autre gare de même type, terminée, à
+/// lui ou à un allié. Sinon, la raison du refus.
+pub(crate) fn link_target(w: &World, p: u8, b: usize, target: u32) -> Result<usize, i32> {
+    let Some(t) = w.building(target) else { return Err(R_NOT_STATION) };
+    let tb = &w.buildings[t];
+    if t == b || tb.def().class != w.buildings[b].def().class {
+        return Err(R_NOT_STATION);
+    }
+    if w.team_of(tb.owner) != w.team_of(p) {
+        return Err(R_FOREIGN);
+    }
+    if !tb.complete() {
+        return Err(R_DST_BUILDING);
+    }
+    Ok(t)
+}
+
+/// Détail de la raison R_COST : premier objet de `cost` qui manque près de (x, y) | quantité qui manque << 8.
+pub(crate) fn lack_detail(w: &World, p: u8, x: i32, y: i32, cost: &[(u8, u16)]) -> i32 {
+    crate::drones::lack_near(w, p, x, y, cost).map_or(0, |(it, n)| it as i32 | (n.min(0xff_ffff) as i32) << 8)
+}
+
+/// Aucune voie terminée de l'équipe ne relie les gares `b` et `t` : détail de la raison R_NO_TRACK (1 aucun rail
+/// ne touche `b`, 2 aucun ne touche `t`, 0 rails non reliés). None : une voie les relie.
+pub(crate) fn track_gap(w: &World, b: usize, t: usize, team: u8) -> Option<i32> {
+    let (from, to) = (docks(w, b, team), docks(w, t, team));
+    if from.is_empty() {
+        Some(1)
+    } else if to.is_empty() {
+        Some(2)
+    } else if rail_path(w, &from, &to, team).is_none() {
+        Some(0)
+    } else {
+        None
+    }
+}
+
 /// Ordre « relier » : la gare `b` (du joueur `p`) reçoit un véhicule qui fera la navette vers `target`
 /// (gare ou héliport de même type, du joueur ou d'un allié). Relier une gare à elle-même retire ses
-/// véhicules. Le véhicule est payé par les dépôts proches de la gare (voir drones::pay_near).
+/// véhicules. Le véhicule est payé par les dépôts proches de la gare (voir drones::pay_near). Un refus est
+/// signalé au joueur (EV_LINK_FAILED), comme un train acheté qu'aucune voie ne relie à sa gare d'arrivée.
 pub fn link(w: &mut World, p: u8, b: usize, target: u32) {
     let Some(kind) = carrier_kind(w.buildings[b].def().class) else { return };
-    let Some(t) = w.building(target) else { return };
     let src = w.building_ref(b);
-    if t == b {
+    if w.building(target) == Some(b) {
         for ci in 0..w.carriers.len() {
             if w.carriers[ci].alive && w.carriers[ci].a == src {
                 crate::trains::retire(w, ci);
@@ -227,17 +292,23 @@ pub fn link(w: &mut World, p: u8, b: usize, target: u32) {
         }
         return;
     }
-    let tb = &w.buildings[t];
-    if tb.def().class != w.buildings[b].def().class || !tb.complete() || w.team_of(tb.owner) != w.team_of(p) {
-        return;
-    }
+    let t = match link_target(w, p, b, target) {
+        Ok(t) => t,
+        Err(why) => {
+            link_failed(w, p, why, kind as i32, 0);
+            return;
+        }
+    };
     let def = &CARRIERS[kind as usize];
     let n = w.carriers.iter().filter(|c| c.alive && c.a == src).count();
     if n >= def.max_per_station {
+        link_failed(w, p, R_FULL, kind as i32, def.max_per_station as i32);
         return;
     }
     let (x, y) = w.buildings[b].center();
     if !crate::drones::pay_near(w, p, x, y, def.cost) {
+        let lack = lack_detail(w, p, x, y, def.cost);
+        link_failed(w, p, R_COST, kind as i32, lack);
         return;
     }
     let c = Carrier { alive: true, kind, owner: p, a: src, b: target, state: 0, timer: def.dock, ready: true, x, y, ..Carrier::default() };
@@ -246,6 +317,12 @@ pub fn link(w: &mut World, p: u8, b: usize, target: u32) {
         w.carriers[slot] = c;
     } else {
         w.carriers.push(c);
+    }
+    // acheté, mais il attendra à quai : le joueur sait pourquoi le train ne part pas
+    if kind == 0 {
+        if let Some(gap) = track_gap(w, b, t, w.team_of(p)) {
+            link_failed(w, p, R_NO_TRACK, 0, gap);
+        }
     }
 }
 

@@ -63,7 +63,15 @@ export const EV = {
   /** puits d'hydrocarbure arrivé au plancher (25 % de son débit, pour toujours) : (joueur qui a tiré la dernière unité,
    * x, y du centre du gisement, indice du gisement ; sim/src/puits.rs) */
   WELL_FLOOR: 101,
+  /** ajout d'un véhicule de fret qui échoue (« Ajouter un train vers… », drone, train blindé) : (joueur, raison (LINK_FAIL),
+   * véhicule : 0 train, 1 drone de fret, 2 train blindé, détail) ; sim/src/logistics.rs */
+  LINK_FAILED: 102,
 } as const;
+
+/** Raisons de EV.LINK_FAILED (R_… dans sim/src/logistics.rs). COST : détail = objet | quantité qui manque << 8 ;
+ * FULL : détail = véhicules au plus par gare ; UNIT_CAP : détail = plafond d'unités. NO_TRACK : le train est acheté mais
+ * attend à quai (détail : 1 aucun rail terminé ne touche la gare de départ, 2 la gare d'arrivée, 0 voie coupée). */
+export const LINK_FAIL = { NOT_STATION: 0, SRC_BUILDING: 1, DST_BUILDING: 2, FOREIGN: 3, FULL: 4, COST: 5, UNIT_CAP: 6, NO_TRACK: 7 } as const;
 
 export const UF = { FIRING: 1, WORKING: 2, CHARGING: 4, STUNNED: 8, DEPLOYED: 16, SHIELD: 32, IDLE: 64, CARGO: 128 } as const;
 export const BF = { WORKING: 1, UNPOWERED: 2, STALLED: 4, ENABLED: 8, STUNNED: 16, NO_INPUT: 32, OUT_BLOCKED: 64, LOW_POWER: 128 } as const;

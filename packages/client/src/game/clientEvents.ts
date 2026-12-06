@@ -18,6 +18,7 @@ import type { GameClient } from "./client.ts";
 import { TILE } from "./clientConsts.ts";
 import type { JEvent } from "./journal.ts";
 import { energyMessage } from "./energyAlerts.ts";
+import { linkFailText } from "./linkFail.ts";
 
 // ---------- pings ----------
 /** Signale un point (cases) à son équipe ; dans une démo, seulement à soi. */
@@ -314,6 +315,12 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         gc.alertPos = { x, z };
         break;
       }
+      case EV.LINK_FAILED:
+        // ajout d'un train (drone de fret, train blindé) refusé, ou train acheté qu'aucune voie ne relie à sa gare d'arrivée
+        if (a !== ui.me) break;
+        pushMessage(linkFailText(c, d, e, (i) => gc.data!.items[i]?.name, gc.data!.depot?.near), "alert");
+        sfx.error();
+        break;
       case EV.MORPH_REFUSED: {
         // métamorphose refusée : hors du terreau, sans la recherche de la forme supérieure, ou pas assez vétéran
         if (a !== ui.me) break;
