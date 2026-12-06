@@ -1,7 +1,7 @@
 // Chiffres des modèles : triangles de près et de loin (niveau de détail réduit), dimensions de la boîte.
 // Usage : node tools/viewer/stats.ts [units|buildings|items|decor|exp] [clé1,clé2]
 // Les dimensions comptent : le jeu met chaque modèle à l'échelle de sa boîte (garder celles d'avant).
-import { buildModel, unitSize, withHatches } from "../../packages/client/src/models/generator.ts";
+import { buildingSize, buildModel, unitSize, withHatches } from "../../packages/client/src/models/generator.ts";
 import { RECEIVER_CLASSES } from "../../packages/shared/src/data.ts";
 import data from "./data.json" with { type: "json" };
 import { UNIT_MODELS } from "../../assets/models/units.ts";
@@ -22,7 +22,9 @@ for (const [key, m] of Object.entries(models)) {
   const def = set === "buildings" ? data.buildings.find((d) => d.key === key.replace(/_n\d+$/, "")) : undefined;
   // unités : construites comme en jeu (les grosses plus finement, voir BIG_UNIT)
   const u = set === "units" ? (data.units as { key: string; radius: number; egg?: boolean }[]).find((d) => d.key === key) : undefined;
-  const b = def && RECEIVER_CLASSES.has(def.cls) && def.w === def.h && def.w > 1 ? withHatches(buildModel(m), def.w) : buildModel(m, u ? unitSize(u) : 0);
+  // bâtiments larges : construits à leur taille en jeu, comme les grosses unités (voir BIG_BUILDING)
+  const size = u ? unitSize(u) : def ? buildingSize(def.w) : 0;
+  const b = def && RECEIVER_CLASSES.has(def.cls) && def.w === def.h && def.w > 1 ? withHatches(buildModel(m, size), def.w) : buildModel(m, size);
   tri += b.triangles;
   lo += b.trianglesLo;
   const s = { x: b.box.max.x - b.box.min.x, y: b.box.max.y - b.box.min.y, z: b.box.max.z - b.box.min.z };

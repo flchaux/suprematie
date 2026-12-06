@@ -1,7 +1,9 @@
-// Grosses unités : formes rondes découpées selon leur taille en jeu, détails ajoutés aux marcheurs, chars et navires.
+// Grosses unités et gros bâtiments : formes rondes découpées selon leur taille en jeu, détails ajoutés aux marcheurs,
+// chars, navires et aux bâtiments de 3 cases et plus.
 import { describe, it, expect } from "vitest";
-import { BIG_UNIT, buildModel, unitSize } from "../src/models/generator.ts";
+import { BIG_BUILDING, BIG_UNIT, BUILDING_FILL, buildingSize, buildModel, unitSize } from "../src/models/generator.ts";
 import { UNIT_MODELS } from "../../../assets/models/units.ts";
+import { BUILDING_MODELS } from "../../../assets/models/buildings.ts";
 import type { Model } from "../../../assets/models/types.ts";
 
 const rond: Model = {
@@ -46,6 +48,25 @@ describe("grosses unités", () => {
       expect(b.triangles, key).toBeGreaterThan(2400);
       // de loin, les petites pièces disparaissent
       expect(b.trianglesLo, key).toBeLessThan(b.triangles * 0.5);
+    }
+  });
+
+  it("bâtiments de 3 cases et plus : construits plus finement de près, au loin comme décrits", () => {
+    expect(buildingSize(BIG_BUILDING - 1)).toBe(0);
+    expect(buildingSize(3)).toBeCloseTo(3 * BUILDING_FILL, 6);
+    const geo = BUILDING_MODELS.geothermal;
+    const fin = buildModel(geo, buildingSize(3));
+    expect(fin.triangles).toBeGreaterThan(buildModel(geo).triangles * 1.15);
+    expect(fin.trianglesLo).toBe(buildModel(geo).trianglesLo);
+  });
+
+  it("gros bâtiments détaillés : portique, porte, canon orbital, centrales, ruche et ruine au-dessus de leur ancien compte", () => {
+    // triangles de près à la taille en jeu (sans les trappes) ; avant les détails : 3 096, 2 976, 4 028, 3 408, 2 706, 304, 964
+    const min: Record<string, [number, number]> = { gantry: [5, 5500], gate: [3, 3800], orbital: [3, 5000], geothermal: [3, 4200], crystal_reactor: [3, 3600], replicator_hive: [3, 1200], ancient_ruin: [3, 1400] };
+    for (const [key, [w, n]] of Object.entries(min)) {
+      const b = buildModel(BUILDING_MODELS[key], buildingSize(w));
+      expect(b.triangles, key).toBeGreaterThan(n);
+      expect(b.trianglesLo, key).toBeLessThan(b.triangles * 0.6);
     }
   });
 });

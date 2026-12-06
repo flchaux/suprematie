@@ -770,8 +770,8 @@ function footprintWidth(model: Model): number {
 }
 
 /**
- * Construit un modèle. `size` : taille de l'unité en jeu (cases) ; une grosse unité (`BIG_UNIT` et plus) est
- * construite plus finement de près.
+ * Construit un modèle. `size` : taille de l'unité ou du bâtiment en jeu (cases, voir unitSize et buildingSize) ;
+ * à partir de `BIG_UNIT`, le modèle est construit plus finement de près.
  */
 export function buildModel(model: Model, size = 0): BuiltModel {
   if (size >= BIG_UNIT) {
@@ -982,6 +982,14 @@ export function buildingScale(w: number, sx: number, sz: number, reach = 1): num
   // un bras long (portée 2) déborde de sa case par construction : il passe au-dessus des voisines
   if (w <= 1) return 0.98 / Math.max(1, m / Math.max(1, reach));
   return (w * BUILDING_FILL) / m;
+}
+
+/** Largeur (cases) à partir de laquelle un bâtiment est construit plus finement de près, comme une grosse unité. */
+export const BIG_BUILDING = 3;
+
+/** Taille en jeu d'un bâtiment de `w` cases, à passer à buildModel (0 sous BIG_BUILDING : le modèle tel que décrit). */
+export function buildingSize(w: number): number {
+  return w >= BIG_BUILDING ? w * BUILDING_FILL : 0;
 }
 
 /** Trappes : hauteur de leur centre, départ du rayon devant la face nominale, retrait maximal vers la paroi (cases). */

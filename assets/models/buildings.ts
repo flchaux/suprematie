@@ -3,6 +3,7 @@
 // Style (comme les unités refaites) : volumes à arêtes chanfreinées (bevel), blindage clair et acier,
 // couleur d'équipe sur le dessus (toits, bandeaux), filets cyan (glow) et voyants ambre.
 import type { Model, Part, Vec3 } from "./types.ts";
+import { boulons, cable, caisse, echappement, frettes, phare, verin } from "./details.ts";
 import { NEST_MODELS } from "./faune.ts";
 import { GEO_MODELS } from "./geothermie.ts";
 import { ANCIENT_BUILDING_MODELS } from "./anciens.ts";
@@ -44,6 +45,31 @@ function filets(w: number, d = w, cotes = true): Part[] {
   const out: Part[] = [{ shape: "box", size: [l, 0.04, 0.03], pos: [w * 0.27, 0.09, d / 2 - 0.016], color: "glow", mirror: true }];
   if (cotes) out.push({ shape: "box", size: [0.03, 0.04, l], pos: [w / 2 - 0.016, 0.09, -d * 0.2], color: "glow", mirror: true });
   return out;
+}
+
+/**
+ * Robot de soudage posé à (x, z) sur une dalle haute de `y`, bras tendu vers (dx, dz) (vecteur unité au sol) :
+ * socle tourné, épaule d'équipe, bras et avant-bras en tubes clairs, coude d'acier, torche à pointe lumineuse,
+ * flexible (fin). Environ 230 triangles.
+ */
+function robotSoudeur(x: number, y: number, z: number, dx: number, dz: number): Part[] {
+  const q = (v: number) => Math.round(v * 1000) / 1000;
+  const at = (d: number, h: number): Vec3 => [q(x + dx * d), q(y + h), q(z + dz * d)];
+  const S = at(0, 0.25);
+  const E = at(0.25, 0.75);
+  const W = at(0.65, 0.6);
+  const T = at(0.73, 0.36);
+  return [
+    { shape: "cylinder", sides: 12, radius: 0.2, height: 0.1, pos: at(0, 0.05), color: "dark" },
+    { shape: "cylinder", sides: 10, radius: 0.13, height: 0.16, pos: at(0, 0.18), color: "faction" },
+    { shape: "tube", radius: 0.06, sides: 6, path: [S, E], color: "light" },
+    { shape: "sphere", radius: 0.075, pos: E, color: "steel" },
+    { shape: "tube", radius: 0.045, sides: 6, path: [E, W], color: "light" },
+    { shape: "tube", radius: 0.028, sides: 5, path: [W, T], color: "steel" },
+    { shape: "sphere", radius: 0.035, pos: T, color: "glow", fine: true },
+    { shape: "box", size: [0.06, 0.04, 0.03], pos: at(-0.14, 0.12), rot: [0, q((Math.atan2(dx, dz) * 180) / Math.PI), 0], color: "amber", fine: true },
+    cable([at(-0.05, 0.2), at(0.05, 0.62), at(0.3, 0.82), at(0.6, 0.68)], 0.018, "rubber"),
+  ];
 }
 
 /** Tapis roulant étroit (0,62 case, au plus 100 triangles) : surface plate, rebords clairs, flèche de sens. */
@@ -1625,6 +1651,29 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { shape: "box", size: [0.6,0.22,0.03], pos: [-3.0,2.65,2.26], color: "glass" },
       { shape: "box", size: [0.7,0.06,0.6], pos: [-3.0,2.9,1.9], color: "faction" },
       { shape: "box", size: [0.1,0.06,0.03], pos: [-2.75,2.45,2.26], color: "amber" },
+      // robots de soudage autour du châssis, caisses, pile de pneus et poutrelles
+      ...[0.4, 1.7].flatMap((z) => [...robotSoudeur(1.45, 0.37, z, -1, 0), ...robotSoudeur(-1.45, 0.37, z, 1, 0)]),
+      ...caisse([1.55,0.6,-1.15], [0.5,0.46,0.4], "dark"),
+      ...caisse([1.0,0.55,-1.25], [0.36,0.36,0.32], "metal"),
+      ...[0.43, 0.53, 0.63].map((y): Part => ({ shape: "cylinder", sides: 12, radius: 0.22, height: 0.09, pos: [-1.5,y,-1.15], color: "rubber" })),
+      ...[0.44, 0.52, 0.6].map((y, i): Part => ({ shape: "box", size: [0.9,0.07,0.1], pos: [-0.75,y,-1.2 + (i % 2) * 0.04], rot: [0,i * 3,0], color: "steel" })),
+      // jambes de force des pieds aux longerons et aux traverses
+      ...[2.3, -2.3].flatMap((z): Part[] => [
+        { shape: "tube", radius: 0.06, sides: 6, path: [[3.0,2.1,z],[3.0,3.32,z - Math.sign(z) * 0.95]], color: "metal", mirror: true },
+        { shape: "tube", radius: 0.06, sides: 6, path: [[2.6,2.1,z + Math.sign(z) * 0.4],[1.65,3.36,z + Math.sign(z) * 0.4]], color: "metal", mirror: true },
+      ]),
+      // projecteurs sous les traverses, tournés vers l'aire de montage
+      ...[-1.6, 1.6].flatMap((x) => [...phare([x,3.22,2.42], 0.09, -1), ...phare([x,3.22,-2.42], 0.09, 1)]),
+      // boulons des traverses et des longerons, festons de câbles, flexibles des armoires
+      ...[2.7, -2.7].flatMap((z) => boulons([-2.3,3.86,z],[2.3,3.86,z], 9, "y", 0.03)),
+      ...boulons([3.385,3.6,-2.2],[3.385,3.6,2.2], 9, "x", 0.03, { mirror: true }),
+      cable([[2.72,3.32,-2.4],[2.72,3.1,-1.6],[2.72,3.32,-0.8],[2.72,3.1,0],[2.72,3.32,0.8]], 0.025, "rubber", { mirror: true, bend: 0 }),
+      cable([[3.0,1.16,0.55],[3.0,1.9,0.75],[3.05,2.8,1.0],[3.05,3.3,1.1]], 0.035, "copper", { mirror: true }),
+      ...echappement([3.2,0.85,-0.9], 0.06, 0.26, -1, { mirror: true }),
+      // cabine : antenne et projecteur
+      { shape: "tube", radius: 0.012, sides: 4, path: [[-3.25,2.93,1.7],[-3.25,3.45,1.7]], color: "dark", fine: true },
+      { shape: "sphere", radius: 0.03, pos: [-3.25,3.47,1.7], color: "amber", fine: true },
+      ...phare([-2.8,2.75,2.27], 0.06, 1),
       // portique mobile (bras) : poutre-caisson, galets, chariot, tambour, câbles et moufle
       { shape: "bevel", size: [5.0,0.4,0.6], pos: [0,3.05,-0.3], color: "light", pivot: "bras" },
       { shape: "box", size: [4.2,0.04,0.03], pos: [0,3.05,0.01], color: "glow", parent: "bras" },
@@ -1942,6 +1991,23 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { shape: "sphere", radius: 0.2, detail: 1, pos: [0,2.1,0], scale: [1,1,0.4], color: "glow" },
       // câbles des pieds à l'anneau
       { shape: "tube", radius: 0.035, path: [[1.3,1.1,0.32],[1.3,1.4,0.3],[1.18,1.6,0.24]], bend: 0.12, color: "rubber", mirror: true, fine: true },
+      // boulons des colliers, faisceau de câbles le long de l'anneau (arrière), vérins des pieds
+      ...[0, 45, 90, 135, 180, 225, 270, 315].flatMap((a) => {
+        const sa = Math.sin((a * Math.PI) / 180);
+        const ca = Math.cos((a * Math.PI) / 180);
+        const r = (v: number) => Math.round(v * 1000) / 1000;
+        return boulons([r(1.5 * sa - 0.16 * ca),r(2.1 + 1.5 * ca + 0.16 * sa),0.355], [r(1.5 * sa + 0.16 * ca),r(2.1 + 1.5 * ca - 0.16 * sa),0.355], 2, "z", 0.028);
+      }),
+      cable([20, 50, 80, 110, 140, 160].map((a): Vec3 => [Math.round(1.72 * Math.sin((a * Math.PI) / 180) * 1000) / 1000, Math.round((2.1 + 1.72 * Math.cos((a * Math.PI) / 180)) * 1000) / 1000, -0.3]), 0.04, "copper", { mirror: true }),
+      ...verin([1.45,1.1,-0.36], [1.2,1.62,-0.26], 0.04, { mirror: true }),
+      ...echappement([1.6,0.5,-0.65], 0.045, 0.2, -1, { mirror: true }),
+      ...phare([1.45,1.0,0.47], 0.06, 1, "glow", { mirror: true }),
+      ...caisse([0.82,0.47,-0.62], [0.34,0.26,0.3], "dark", { mirror: true }),
+      // antennes de la coiffe et feu de balisage
+      { shape: "tube", radius: 0.014, sides: 4, path: [[0.32,4.0,-0.2],[0.32,4.32,-0.2]], color: "dark", mirror: true, fine: true },
+      { shape: "sphere", radius: 0.035, pos: [0.32,4.34,-0.2], color: "amber", mirror: true, fine: true },
+      { shape: "cylinder", sides: 10, radius: 0.08, height: 0.08, pos: [0,4.05,0.12], color: "steel" },
+      { shape: "sphere", radius: 0.06, pos: [0,4.12,0.12], color: "amber" },
     ],
   },
   // area_shield : base étagée (dessus d'équipe), colonne d'émission octogonale à noyau lumineux, coupe tournée
@@ -2015,6 +2081,25 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { shape: "cone", sides: 5, radius: 0.2, height: 0.8, pos: [0.05,1.7,0.45], rot: [25,0,0], color: "glow", parent: "cristal" },
       { shape: "cone", sides: 5, radius: 0.16, height: 0.6, pos: [-0.2,1.62,0.38], rot: [20,0,20], color: "crystal", parent: "cristal" },
       { shape: "cone", sides: 5, radius: 0.15, height: 0.55, pos: [0.3,1.6,-0.38], rot: [-22,0,-15], color: "crystal", parent: "cristal" },
+      // éclats en orbite autour du cristal (tournent avec lui)
+      ...[0, 60, 120, 180, 240, 300].map((a, i): Part => ({ shape: "cone", sides: 4, radius: 0.06, height: 0.22, pos: [Math.round(0.95 * Math.sin((a * Math.PI) / 180) * 1000) / 1000,2.2 + (i % 2) * 0.25,Math.round(0.95 * Math.cos((a * Math.PI) / 180) * 1000) / 1000], rot: [i * 25,0,i * 15], color: "crystal", parent: "cristal", fine: true })),
+      // vérins des griffes, conduites de refroidissement entre les segments sombres
+      ...[0, 90, 180, 270].flatMap((a) => {
+        const sa = Math.sin((a * Math.PI) / 180);
+        const ca = Math.cos((a * Math.PI) / 180);
+        const r = (v: number) => Math.round(v * 1000) / 1000;
+        return [-0.2, 0.2].flatMap((t) => verin([r(1.0 * sa + t * ca),1.0,r(1.0 * ca - t * sa)], [r(0.66 * sa + t * ca),1.55,r(0.66 * ca - t * sa)], 0.035));
+      }),
+      ...[0, 90, 180, 270].map((a) => cable([50, 70, 90, 110, 130].map((d): Vec3 => [Math.round(1.8 * Math.sin(((a + d) * Math.PI) / 180) * 1000) / 1000,0.62,Math.round(1.8 * Math.cos(((a + d) * Math.PI) / 180) * 1000) / 1000]), 0.04, "copper", { sides: 6 })),
+      // coins : bornes de mesure à feu lumineux, caisses de pièces
+      ...[[1.72,1.72],[-1.72,-1.72]].flatMap(([x, z]): Part[] => [
+        { shape: "cylinder", sides: 8, radius: 0.06, height: 0.6, pos: [x,0.55,z], color: "steel" },
+        { shape: "box", size: [0.18,0.14,0.06], pos: [x,0.7,z + Math.sign(z) * 0.06], color: "dark" },
+        { shape: "sphere", radius: 0.06, pos: [x,0.88,z], color: "glow" },
+      ]),
+      ...caisse([1.7,0.42,-1.7], [0.32,0.3,0.32], "dark"),
+      ...caisse([-1.7,0.42,1.7], [0.32,0.3,0.32], "metal"),
+      ...[0, 90, 180, 270].flatMap((a) => boulons([Math.round((1.6 * Math.sin((a * Math.PI) / 180) - 0.36 * Math.cos((a * Math.PI) / 180)) * 1000) / 1000,1.44,Math.round((1.6 * Math.cos((a * Math.PI) / 180) + 0.36 * Math.sin((a * Math.PI) / 180)) * 1000) / 1000], [Math.round((1.6 * Math.sin((a * Math.PI) / 180) + 0.36 * Math.cos((a * Math.PI) / 180)) * 1000) / 1000,1.44,Math.round((1.6 * Math.cos((a * Math.PI) / 180) - 0.36 * Math.sin((a * Math.PI) / 180)) * 1000) / 1000], 3, "y", 0.024)),
     ],
   },
   // missile_silo : ogive tournée (bande rouge, ailerons) dressée dans un puits à collerette de béton cerclée de
@@ -2164,6 +2249,21 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { shape: "box", size: [0.05,2.2,0.04], pos: [0,3.261,0.765], rot: [20,0,0], color: "glow", parent: "canon" },
       { shape: "bevel", size: [0.14,1.8,0.5], pos: [0.42,2.928,0.21], rot: [20,0,0], color: "dark", mirror: true, parent: "canon" },
       { shape: "tube", radius: 0.04, path: [[0.55,1.9,-0.7],[0.55,2.3,-0.45],[0.5,2.6,-0.1]], bend: 0.12, color: "rubber", mirror: true, parent: "canon", fine: true },
+      // vérins de pointage du fût, boulons de la couronne, projecteurs des joues
+      ...verin([0.56,1.0,0.32], [0.5,2.95,0.22], 0.06, { mirror: true, parent: "canon" }),
+      ...Array.from({ length: 16 }, (_, i): Part => ({ shape: "box", size: [0.06,0.036,0.06], pos: [Math.round(1.2 * Math.sin((i * Math.PI) / 8) * 1000) / 1000,0.918,Math.round(1.2 * Math.cos((i * Math.PI) / 8) * 1000) / 1000], rot: [0,i * 22.5,0], color: "steel", parent: "canon", fine: true })),
+      ...phare([0.78,1.62,0.31], 0.07, 1, "glow", { mirror: true, parent: "canon" }),
+      ...[1.15, 1.25, 1.35].map((h): Part => ({ shape: "torus", radius: 0.475, tube: 0.018, sides: 16, pos: [0,Math.round((1.803 + h * 0.9397) * 1000) / 1000,Math.round((-0.201 + h * 0.342) * 1000) / 1000], rot: [20,0,0], color: "dark", parent: "canon", fine: true })),
+      // conduites des condensateurs vers la tourelle, échappements et caisses des coins, parabole arrière
+      cable([[1.95,1.0,0.32],[1.7,0.86,0.32],[1.5,0.66,0.3]], 0.035, "copper", { mirror: true }),
+      cable([[1.95,1.0,-0.32],[1.7,0.86,-0.32],[1.5,0.66,-0.3]], 0.035, "copper", { mirror: true }),
+      ...echappement([1.9,0.8,-2.36], 0.05, 0.12, -1, { mirror: true }),
+      ...boulons([1.55,1.17,2.25], [2.25,1.17,2.25], 4, "y", 0.025, { mirror: true }),
+      ...caisse([2.1,0.42,1.08], [0.3,0.32,0.3], "dark", { mirror: true }),
+      ...caisse([2.12,0.4,-1.1], [0.26,0.28,0.4], "metal", { mirror: true }),
+      { shape: "lathe", sides: 12, pos: [-0.3,0.88,-2.05], rot: [-35,0,0], color: "light", profile: [[0,0],[0.06,0],[0.2,0.06],[0.26,0.12],[0.24,0.13],[0.18,0.08],[0,0.04]] },
+      { shape: "box", size: [0.05,0.12,0.05], pos: [-0.3,0.8,-2.05], color: "steel" },
+      { shape: "sphere", radius: 0.025, pos: [-0.3,1.05,-1.95], color: "glow", fine: true },
     ],
   },
   // warehouse : entrepôt d'équipe (3 x 3) — hall aux parois droites près du bord (trappes), toit à deux pans

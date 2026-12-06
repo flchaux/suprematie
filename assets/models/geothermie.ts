@@ -6,6 +6,7 @@
 // échangeurs de chaleur verticaux à brides ; des conduites isolées relient le puits aux turbines et aux
 // échangeurs. Pièces fines : brides, volant, échelle, rambarde.
 import type { Model, Part } from "./types.ts";
+import { boulons, cable, caisse, phare } from "./details.ts";
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
@@ -63,6 +64,27 @@ const geothermal: Model = {
     ...conduite(0.4, 0.95, 0.8, 0.95, 0.5, "light"),
     { shape: "tube", radius: 0.07, sides: 10, path: [[-0.55, 0.85, -0.6], [-0.2, 0.85, -0.6], [-0.2, 0.85, -0.95], [-0.15, 0.85, -0.95]], color: "copper" },
     { use: "garde_corps", pos: [0, 0.25, 1.38], scale: [1.2, 0.8, 1] },
+    // transformateur à l'arrière gauche : caisson à ailettes, couvercle d'équipe, trois isolateurs, câbles
+    { shape: "bevel", size: [0.62, 0.42, 0.5], pos: [-0.98, 0.45, -1.0], bevel: 0.04, color: "dark" },
+    { shape: "box", size: [0.66, 0.05, 0.54], pos: [-0.98, 0.68, -1.0], color: "faction" },
+    ...[-0.18, 0, 0.18].map((dz): Part => ({ shape: "box", size: [0.04, 0.32, 0.12], pos: [-1.31, 0.44, r3(-1.0 + dz)], color: "metal", fine: true })),
+    ...[-1.18, -0.98, -0.78].map((x): Part => ({ shape: "lathe", sides: 8, pos: [x, 0.7, -1.0], color: "light", fine: true, profile: [[0, 0], [0.07, 0.04], [0.04, 0.08], [0.07, 0.12], [0.03, 0.2], [0, 0.2]] })),
+    cable([[-1.18, 0.9, -1.0], [-1.1, 1.0, -0.6], [-0.98, 1.0, -0.62]], 0.018, "copper"),
+    cable([[-0.78, 0.9, -1.0], [-0.85, 1.0, -0.62]], 0.018, "copper"),
+    { shape: "box", size: [0.1, 0.06, 0.03], pos: [-0.98, 0.5, -0.74], color: "amber" },
+    // cheminée : bague de reprise, feu de balisage au sommet
+    { shape: "torus", radius: 0.37, tube: 0.02, sides: 14, pos: [0.15, 0.55, -0.95], color: "dark", fine: true },
+    { shape: "sphere", radius: 0.035, pos: [0.47, 1.86, -0.95], color: "amber", fine: true },
+    // tête de puits : boulons de la collerette, manomètres des échangeurs
+    ...Array.from({ length: 10 }, (_, i): Part => ({ shape: "box", size: [0.05, 0.03, 0.05], pos: [r3(0.53 * Math.sin((i * Math.PI) / 5)), 0.355, r3(0.2 + 0.53 * Math.cos((i * Math.PI) / 5))], rot: [0, i * 36, 0], color: "dark", fine: true })),
+    ...[0.55, 1.05].flatMap((z): Part[] => [
+      { shape: "cylinder", sides: 10, radius: 0.06, height: 0.03, pos: [0.78, 0.85, z], rot: [0, 0, 90], color: "light", fine: true },
+      { shape: "box", size: [0.01, 0.07, 0.01], pos: [0.765, 0.86, z], rot: [30, 0, 0], color: "black", fine: true },
+    ]),
+    // salle des turbines : projecteur, boulons du toit ; caisse sur la dalle
+    ...phare([-0.7, 0.85, 1.11], 0.055, 1),
+    ...boulons([-1.4, 1.03, 1.08], [-0.56, 1.03, 1.08], 5, "y", 0.022),
+    ...caisse([0.3, 0.37, 1.02], [0.32, 0.26, 0.26], "metal"),
   ],
 };
 
