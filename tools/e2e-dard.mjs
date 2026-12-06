@@ -55,12 +55,19 @@ const look = async (x, z, distance, yaw = 0) => {
   await page.waitForTimeout(3000);
 };
 
-// vue large d'abord (la trame ne porte que la zone vue), puis arrêt au milieu du vol d'un dard
+// vue large d'abord (la trame ne porte que la zone vue), puis arrêt au milieu du vol d'un dard : la démo a pu
+// dépasser le tick voulu pendant le chargement, on avance donc d'un tick à la fois jusqu'à une aiguille en vol
 const DART_AT = Number(process.env.DART_AT ?? 30);
 await look(214, 213, 60);
-await stopAt(DART_AT);
-const list = await darts();
-check(list.length > 0, "un dard en vol", JSON.stringify(list));
+await stopAt(Math.max(DART_AT, await page.evaluate(() => window.__game.client.frame.tick + 1)));
+let list = await darts();
+for (let n = 0; list.length === 0 && n < 14; n++) {
+  await stopAt(await page.evaluate(() => window.__game.client.frame.tick + 1));
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  list = await darts();
+}
+const tick = await page.evaluate(() => window.__game.client.frame.tick);
+check(list.length > 0, "un dard en vol", `tick ${tick} ${JSON.stringify(list)}`);
 const d = list[0];
 if (d) {
   const k = Math.min(1, (d.t + 0.5) / Math.max(1, d.total));
