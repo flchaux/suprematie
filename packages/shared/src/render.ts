@@ -63,15 +63,21 @@ export const EV = {
   /** puits d'hydrocarbure arrivé au plancher (25 % de son débit, pour toujours) : (joueur qui a tiré la dernière unité,
    * x, y du centre du gisement, indice du gisement ; sim/src/puits.rs) */
   WELL_FLOOR: 101,
-  /** ajout d'un véhicule de fret qui échoue (« Ajouter un train vers… », drone, train blindé) : (joueur, raison (LINK_FAIL),
-   * véhicule : 0 train, 1 drone de fret, 2 train blindé, détail) ; sim/src/logistics.rs */
+  /** liaison d'une origine vers une destination refusée, ou faite mais qui ne peut pas encore servir (train ou drone de
+   * fret, train blindé, porte de transit, terrier, anneaux de transport, saut hyperespace, téléportation) : (joueur,
+   * raison (LINK_FAIL), mécanique (LINK_MECH), détail) ; sim/src/liaisons.rs */
   LINK_FAILED: 102,
 } as const;
 
-/** Raisons de EV.LINK_FAILED (R_… dans sim/src/logistics.rs). COST : détail = objet | quantité qui manque << 8 ;
- * FULL : détail = véhicules au plus par gare ; UNIT_CAP : détail = plafond d'unités. NO_TRACK : le train est acheté mais
- * attend à quai (détail : 1 aucun rail terminé ne touche la gare de départ, 2 la gare d'arrivée, 0 voie coupée). */
-export const LINK_FAIL = { NOT_STATION: 0, SRC_BUILDING: 1, DST_BUILDING: 2, FOREIGN: 3, FULL: 4, COST: 5, UNIT_CAP: 6, NO_TRACK: 7 } as const;
+/** Raisons de EV.LINK_FAILED (R_… dans sim/src/liaisons.rs). Détail : FULL, véhicules au plus par gare ; COST, objet |
+ * quantité qui manque << 8 ; UNIT_CAP, plafond d'unités ; WAITS, liaison faite mais en attente (LINK_WAIT) ; RECHARGE,
+ * ticks restants ; UNPOWERED et BUSY, 1 le départ, 2 l'arrivée ; TOO_FAR, distance en cases | portée << 16. */
+export const LINK_FAIL = { NOT_TARGET: 0, SRC_BUILDING: 1, DST_BUILDING: 2, FOREIGN: 3, FULL: 4, COST: 5, UNIT_CAP: 6, WAITS: 7, RECHARGE: 8, UNPOWERED: 9, BUSY: 10, TOO_FAR: 11, GONE: 12 } as const;
+/** Mécaniques de EV.LINK_FAILED (M_… dans sim/src/liaisons.rs). */
+export const LINK_MECH = { TRAIN: 0, DRONE: 1, ARMORED: 2, GATE: 3, BURROW: 4, RINGS: 5, JUMP: 6, TELEPORT: 7 } as const;
+/** Détails de LINK_FAIL.WAITS (W_… dans sim/src/liaisons.rs) : voie coupée, aucun rail à la gare de départ, à celle
+ * d'arrivée ; terrier hors de tout réseau de racines, sortie sur un autre réseau, sortie qui pousse encore. */
+export const LINK_WAIT = { CUT: 0, NO_RAIL_SRC: 1, NO_RAIL_DST: 2, OFF_NET: 3, OTHER_NET: 4, GROWING: 5 } as const;
 
 export const UF = { FIRING: 1, WORKING: 2, CHARGING: 4, STUNNED: 8, DEPLOYED: 16, SHIELD: 32, IDLE: 64, CARGO: 128 } as const;
 export const BF = { WORKING: 1, UNPOWERED: 2, STALLED: 4, ENABLED: 8, STUNNED: 16, NO_INPUT: 32, OUT_BLOCKED: 64, LOW_POWER: 128 } as const;

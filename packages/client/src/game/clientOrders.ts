@@ -5,7 +5,7 @@
 // (`gc` dans les fonctions qui ont déjà une variable `c`).
 import * as Ord from "@supreme/shared/orders.ts";
 import { cursorCss, type CursorKind } from "../ui/cursors.ts";
-import { SEVE, BUILDING_WORDS, WRECK_WORDS, BClass, Layer, hasTech, smeltRecipe, NATURE_TEAM, LINK_FAIL } from "@supreme/shared";
+import { SEVE, BUILDING_WORDS, WRECK_WORDS, BClass, Layer, hasTech, smeltRecipe, NATURE_TEAM, LINK_FAIL, LINK_MECH } from "@supreme/shared";
 import { ui, pushMessage } from "./state.svelte.ts";
 import { sfx } from "../audio/sound.ts";
 import type { GameClient } from "./client.ts";
@@ -13,7 +13,7 @@ import { TILE, O } from "./clientConsts.ts";
 import { ownedUnitAt, spotAt } from "./clientSelection.ts";
 import { harvestYield, isHarvester } from "./harvest.ts";
 import { canRequest } from "./requests.ts";
-import { linkFailText, V_ARMORED, V_DRONE, V_TRAIN } from "./linkFail.ts";
+import { linkFailText, sourceMech, targetFits, type LinkEnd } from "./linkFail.ts";
 import { startDeploy, resetLine } from "./clientPlacement.ts";
 
 // ---------- navette de transport ----------
@@ -716,34 +716,37 @@ export async function modeClick(c: GameClient, x: number, y: number, queue: bool
       const src = units.find((u) => (mode === "teleport" ? c.data!.units[u.kind].key === "commander" : c.data!.units[u.kind].key === "hyper_cruiser"));
       // saut hyperespace : seulement vers une de nos balises (alimentée, vérifié par la simulation)
       if (mode === "jump" && !(tb && tb.owner === ui.me && c.data!.buildings[tb.kind]?.cls === BClass.Beacon)) {
-        pushMessage("Saut hyperespace : cliquez sur une de vos balises d'hyperespace", "alert");
+        pushMessage(linkFailText(LINK_FAIL.NOT_TARGET, LINK_MECH.JUMP, 0, () => undefined), "alert");
         sfx.error();
         return;
       }
       if (src) c.cmd(Ord.special(src.id, gx, gy, tb ? tb.ref : 0));
       break;
     }
-    case "link": {
-      // la gare d'arrivée : une gare (un héliport pour un drone) ; sinon le mode reste ouvert pour un autre clic. Les
-      // autres refus (chantier, adversaire, quatre trains déjà, dépôts trop pauvres) viennent de la simulation.
+    case "link":
+    case "transfer": {
+      // l'arrivée d'une liaison (gare, héliport, porte de transit, terrier, plateforme d'anneaux) : un bâtiment du bon
+      // type ; sinon le mode reste ouvert pour un autre clic. Les autres refus (chantier, propriétaire, distance,
+      // énergie, quatre trains déjà, dépôts trop pauvres) viennent de la simulation (EV.LINK_FAILED).
       if (!ui.selBuilding) break;
-      const cls = c.data.buildings[ui.selBuilding.kind]?.cls;
-      if (!tb || c.data.buildings[tb.kind]?.cls !== cls) {
-        pushMessage(linkFailText(LINK_FAIL.NOT_STATION, cls === BClass.CargoPad ? V_DRONE : V_TRAIN, 0, () => undefined), "alert");
+      const end = (b: { ref: number; kind: number }): LinkEnd => ({ ref: b.ref, cls: c.data!.buildings[b.kind]?.cls ?? -1, key: c.data!.buildings[b.kind]?.key ?? "" });
+      const src = end(ui.selBuilding);
+      const mech = sourceMech(src);
+      if (mech !== null && !targetFits(src, tb ? end(tb) : null)) {
+        pushMessage(linkFailText(LINK_FAIL.NOT_TARGET, mech, 0, () => undefined), "alert");
         sfx.error();
         return;
       }
-      c.cmd(Ord.special(ui.selBuilding.ref, gx, gy, tb.ref));
+      c.cmd(Ord.special(ui.selBuilding.ref, gx, gy, tb ? tb.ref : 0));
       break;
     }
     case "launch":
     case "fire":
-    case "transfer":
       if (ui.selBuilding) c.cmd(Ord.special(ui.selBuilding.ref, gx, gy, tb ? tb.ref : 0));
       break;
     case "armoredTrain":
       if (!ui.selBuilding || !tb || tb.ref === ui.selBuilding.ref || c.data.buildings[tb.kind]?.cls !== BClass.Station) {
-        pushMessage(linkFailText(LINK_FAIL.NOT_STATION, V_ARMORED, 0, () => undefined), "alert");
+        pushMessage(linkFailText(LINK_FAIL.NOT_TARGET, LINK_MECH.ARMORED, 0, () => undefined), "alert");
         sfx.error();
         return;
       }

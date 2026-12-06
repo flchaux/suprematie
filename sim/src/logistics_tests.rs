@@ -341,7 +341,7 @@ fn station_puts_received_items_on_outgoing_belts() {
 
 /// Événements « ajout de véhicule qui échoue » du dernier tick : (joueur, raison, véhicule, détail).
 fn link_failures(w: &World) -> Vec<(i32, i32, i32, i32)> {
-    w.events.chunks(5).filter(|e| e[0] == crate::logistics::EV_LINK_FAILED).map(|e| (e[1], e[2], e[3], e[4])).collect()
+    w.events.chunks(5).filter(|e| e[0] == crate::liaisons::EV_LINK_FAILED).map(|e| (e[1], e[2], e[3], e[4])).collect()
 }
 
 /// Ordre « Ajouter un train (un drone) vers… » du joueur `p`, de la gare `src` vers le bâtiment de référence `target`
@@ -354,7 +354,7 @@ fn order_link(w: &mut World, p: u8, src: usize, target: u32) -> Vec<(i32, i32, i
 
 #[test]
 fn refused_link_tells_the_player_why() {
-    use crate::logistics::*;
+    use crate::liaisons::*;
     // joueurs 0 et 1 alliés, 2 adversaire
     let mut w = World::new(&[4242, 512, 0, 3, 0, 0, 100, 100, 0, 0, 100, 100, 1, 0, 100, 100]);
     w.infinite_grid = true;
@@ -375,9 +375,9 @@ fn refused_link_tells_the_player_why() {
     let rf = |w: &World, b: usize| w.building_ref(b);
 
     // ce qui n'est pas une autre gare : le vide, un héliport ; puis une gare adverse, une gare en chantier
-    assert_eq!(order_link(&mut w, 0, a, 0), vec![(0, R_NOT_STATION, 0, 0)]);
+    assert_eq!(order_link(&mut w, 0, a, 0), vec![(0, R_NOT_TARGET, 0, 0)]);
     let r = rf(&w, pad);
-    assert_eq!(order_link(&mut w, 0, a, r), vec![(0, R_NOT_STATION, 0, 0)]);
+    assert_eq!(order_link(&mut w, 0, a, r), vec![(0, R_NOT_TARGET, 0, 0)]);
     let r = rf(&w, foe);
     assert_eq!(order_link(&mut w, 0, a, r), vec![(0, R_FOREIGN, 0, 0)]);
     let r = rf(&w, site);
@@ -387,7 +387,7 @@ fn refused_link_tells_the_player_why() {
     assert_eq!(order_link(&mut w, 0, site, r), vec![(0, R_SRC_BUILDING, 0, 0)]);
     // un drone de fret ne va que vers un héliport
     let r = rf(&w, a);
-    assert_eq!(order_link(&mut w, 0, pad, r), vec![(0, R_NOT_STATION, 1, 0)]);
+    assert_eq!(order_link(&mut w, 0, pad, r), vec![(0, R_NOT_TARGET, 1, 0)]);
 
     // les dépôts proches ne paient pas : le premier objet qui manque et combien
     let d = put(&mut w, 0, B_DEPOT, 34, 96);
@@ -403,9 +403,9 @@ fn refused_link_tells_the_player_why() {
     assert_eq!(order_link(&mut w, 0, a, r), vec![]);
     let mid = w.map.occ[w.map.idx(45, 101)] as usize - 1;
     remove_building(&mut w, mid, false);
-    assert_eq!(order_link(&mut w, 0, a, r), vec![(0, R_NO_TRACK, 0, 0)]);
+    assert_eq!(order_link(&mut w, 0, a, r), vec![(0, R_WAITS, 0, 0)]);
     let r = rf(&w, lone);
-    assert_eq!(order_link(&mut w, 0, a, r), vec![(0, R_NO_TRACK, 0, 2)]);
+    assert_eq!(order_link(&mut w, 0, a, r), vec![(0, R_WAITS, 0, 2)]);
     put(&mut w, 0, B_RAIL, 45, 101);
     let r = rf(&w, ally);
     assert_eq!(order_link(&mut w, 0, a, r), vec![]);
@@ -418,7 +418,7 @@ fn refused_link_tells_the_player_why() {
     for it in [GEAR, IRON_PLATE, STEEL, CIRCUIT] {
         crate::drones::put(&mut w.buildings[d2].stash, it, 100);
     }
-    assert_eq!(order_link(&mut w, 0, lone, r), vec![(0, R_NO_TRACK, 0, 1)]);
+    assert_eq!(order_link(&mut w, 0, lone, r), vec![(0, R_WAITS, 0, 1)]);
     // l'ordre d'un autre joueur sur notre gare n'est pas le sien : rien
     assert_eq!(order_link(&mut w, 2, a, r), vec![]);
 }
