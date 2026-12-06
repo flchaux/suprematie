@@ -15,6 +15,18 @@ import { loop } from "./clientView.ts";
 import { handleEvents } from "./clientEvents.ts";
 import { buildMinimapBase } from "./clientMinimap.ts";
 
+/** Nouvelle simulation : rien de la vue de la carte ni de la mémoire des bâtiments ennemis de la précédente. */
+function resetSight(c: GameClient): void {
+  c.memory.clear();
+  c.mapSight = null;
+  c.mapSightAt = 0;
+  c.framePins = null;
+  c.pinsSent.clear();
+  c.ghostsVersion = -1;
+  c.ghostsVis = null;
+  c.scene?.overlay?.setRemembered([]);
+}
+
 // ---------- démarrage ----------
 export async function begin(c: GameClient, start: GameStart, snap: { tick: number; data: Uint8Array } | null): Promise<void> {
   c.start = start;
@@ -28,6 +40,7 @@ export async function begin(c: GameClient, start: GameStart, snap: { tick: numbe
   c.selected.clear();
   c.autoSelect = !snap;
   c.worker?.terminate();
+  resetSight(c);
   c.worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
   c.worker.onmessage = (e) => c.onWorker(e.data);
   const wasmUrl = new URL("/sim.wasm", location.href).href;
@@ -46,6 +59,7 @@ export async function loadReplay(c: GameClient, url: string): Promise<void> {
   ui.screen = "loading";
   c.start = { params: rep.params, names: rep.names, you: -1, startTick: 0 };
   c.worker?.terminate();
+  resetSight(c);
   c.worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
   c.worker.onmessage = (e) => c.onWorker(e.data);
   c.worker.postMessage({ type: "loadReplay", wasmUrl: new URL("/sim.wasm", location.href).href, replay: rep });
@@ -58,6 +72,7 @@ export function startDemo(c: GameClient): void {
   ui.names = Array.from({ length: 8 }, (_, i) => `Armée ${i + 1}`);
   ui.screen = "loading";
   c.worker?.terminate();
+  resetSight(c);
   c.worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
   c.worker.onmessage = (e) => c.onWorker(e.data);
   // ?demo=eau : carte avec de l'eau, sans les armées (aperçu du terrain)
@@ -144,6 +159,7 @@ export async function onWorker(c: GameClient, m: { type: string; [k: string]: un
       const again = c.frame !== null && f.tick === c.frame.tick;
       if (!again) handleEvents(c, f, m.events as Int32Array | null | undefined);
       c.frame = f;
+      c.framePins = new Set((m.pins as number[] | undefined) ?? []);
       if (!again) c.frameTime = performance.now();
       c.lastTick = f.tick;
       if (c.autoSelect && ui.me >= 0 && f.players[ui.me]) {
