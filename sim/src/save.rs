@@ -49,7 +49,9 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   et ses extracteurs retrouvent leur gisement à la lecture (`puits::link_extractors`).
 /// - 24 : demandes de ravitaillement des constructeurs à soute (`UnitCold::requests`, ordre `O_REQUEST`) ; vides
 ///   dans une sauvegarde plus ancienne.
-pub const VERSION: u32 = 24;
+/// - 25 : hauteur du départ et de l'arrivée des projectiles (`Projectile::h0`, `h1`, rendu seulement) ; au sol (0)
+///   dans une sauvegarde plus ancienne.
+pub const VERSION: u32 = 25;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])

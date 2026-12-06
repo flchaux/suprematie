@@ -351,11 +351,13 @@ export class Effects {
   }
 
   /** Explosion : kind 0 petite, 1 moyenne (zone), 2 grande (expérimentale), 3 énorme (missile stratégique). */
-  explosion(x: number, z: number, r: number, kind: number): void {
-    const marked = this.groundMark?.(x, z, r, kind) ?? false;
+  explosion(x: number, z: number, r: number, kind: number, h = 0): void {
+    // en vol (`h` cases au-dessus de la surface : impact sur un avion, avion abattu) : ni cratère, ni poussière, ni onde au sol
+    const air = h > 0;
+    const marked = air ? false : (this.groundMark?.(x, z, r, kind) ?? false);
     if (!this.inView(x, z, r + 8)) return;
     const g = Math.max(groundHeight(this.map, x, z), this.map.waterLevel * 0.08);
-    const y = g + 0.3;
+    const y = air ? g + h + 0.25 : g + 0.3;
     const huge = kind === 3;
     const big = kind >= 1;
     r = Math.max(0.35, r);
@@ -392,7 +394,7 @@ export class Effects {
       });
     }
     // poussière soulevée au sol
-    if (big) {
+    if (big && !air) {
       const nd = this.n(Math.min(huge ? 40 : 14, 6 + r * 2));
       for (let i = 0; i < nd; i++) {
         const a = (i / nd) * Math.PI * 2;
@@ -401,14 +403,16 @@ export class Effects {
       }
     }
     // onde de choc et trace au sol
+    if (air) return;
     if (kind >= 2) this.waves.spawn(x, g + 0.25, z, r * 0.3, r * (huge ? 2.2 : 3), huge ? 1.4 : 0.6, this.normalAt(x, z));
     if (!marked && g > this.map.waterLevel * 0.08 + 0.02 && r >= 0.45) this.scorch.spawn(x, g + 0.06, z, r * 1.5, r * 1.7, huge ? 90 : 30, this.normalAt(x, z));
   }
 
   /** Débris d'une unité ou d'un bâtiment détruit. */
-  wreckage(x: number, z: number, size: number, color: THREE.Color, building: boolean): void {
+  wreckage(x: number, z: number, size: number, color: THREE.Color, building: boolean, h = 0): void {
     if (!this.inView(x, z)) return;
-    const g = groundHeight(this.map, x, z) + 0.3;
+    // (un avion abattu : les débris partent de son altitude `h` et retombent)
+    const g = (h > 0 ? Math.max(groundHeight(this.map, x, z), this.map.waterLevel * 0.08) + h : groundHeight(this.map, x, z)) + 0.3;
     const n = this.n(Math.min(building ? 26 : 10, (building ? 6 : 3) + size * (building ? 4 : 3)));
     const metal = new THREE.Color(0.32, 0.31, 0.3);
     for (let i = 0; i < n; i++) {

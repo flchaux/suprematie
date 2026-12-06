@@ -1,9 +1,11 @@
 // Rendu des entités, passe des projectiles : ogives matérielles (balles, obus, missiles, bombes,
 // torpilles) et leur lueur, traits d'énergie (cœur et halo), frappe orbitale, rayons prolongés de la
-// source à la cible ; éclairs de départ et traînées (effects.ts).
+// source à la cible ; éclairs de départ et traînées (effects.ts). Un bout de tir en vol (avion qui tire, avion visé)
+// est à l'altitude que porte l'image (shotHeight.ts).
 import * as THREE from "three/webgpu";
 import { PROJ_WORDS, Layer } from "@supreme/shared";
 import { groundHeight, HSCALE } from "../terrain.ts";
+import { shotEndY, shotH0, shotH1 } from "../shotHeight.ts";
 import { parseCond } from "../../models/generator.ts";
 import type { Entities } from "../entities.ts";
 import { TILE, sendInstances, tmpC, tmpM, tmpQ, tmpS, tmpV, tmpV2, type FrameCtx } from "./common.ts";
@@ -66,6 +68,10 @@ export function drawProjectiles(e: Entities, ctx: FrameCtx): void {
     const z = z0 + (z1 - z0) * tt;
     if (!spectator && !seen(x, z, 1) && !seen(x0, z0, 1)) continue;
     const w = e.data.weapons[wi];
+    // hauteur du départ et de l'arrivée au-dessus de la surface (cases) : 0 au sol
+    const h0 = shotH0(buf[o + 6]);
+    const h1 = shotH1(buf[o + 6]);
+    const water = e.map.waterLevel * HSCALE;
     if (special === 3) {
       // rayon prolongé : de la source (pivot « laser » du modèle) à la cible, pendant toute sa durée
       if (nb >= 400) continue;
@@ -74,7 +80,7 @@ export function drawProjectiles(e: Entities, ctx: FrameCtx): void {
       const ax = x0 + ((x1 - x0) / d0) * src.fwd;
       const az = z0 + ((z1 - z0) / d0) * src.fwd;
       const ay = (src.air ? unitHeightAt(e, wi, ax, az) : groundHeight(e.map, ax, az)) + src.h;
-      const by = groundHeight(e.map, x1, z1) + 0.4;
+      const by = h1 > 0 ? shotEndY(groundHeight(e.map, x1, z1), water, h1) : groundHeight(e.map, x1, z1) + 0.4;
       // grappin : un câble tendu, sans lueur
       if (w?.proj === 0) {
         if (nk < 6000) {
@@ -120,15 +126,19 @@ export function drawProjectiles(e: Entities, ctx: FrameCtx): void {
     else if (pk === 2) arc = Math.min(8, dist * 0.15);
     else if (pk === 3 || pk === 4) arc = 0;
     else if (pk === 14) arc = 0.15; // dard : presque droit
-    let y = gy0 + (gy1 - gy0) * tt + 1 + Math.sin(Math.PI * tt) * arc;
-    let vy = gy1 - gy0 + Math.PI * Math.cos(Math.PI * tt) * arc;
+    // départ et arrivée : une case au-dessus du sol, ou à l'altitude de l'avion qui tire ou qui est visé
+    const ya = shotEndY(gy0, water, h0);
+    const yb = shotEndY(gy1, water, h1);
+    let y = ya + (yb - ya) * tt + Math.sin(Math.PI * tt) * arc;
+    let vy = yb - ya + Math.PI * Math.cos(Math.PI * tt) * arc;
     if (pk === 3) {
-      // bombe : tombe en avançant
-      y = gy1 + 12 * (1 - tt) + 0.5;
-      vy = -12;
+      // bombe : tombe en avançant, de l'altitude du bombardier
+      const top = h0 > 0 ? ya - gy1 - 0.5 : 12;
+      y = gy1 + top * (1 - tt) + 0.5;
+      vy = -top;
     } else if (pk === 4) {
       // torpille : juste sous la surface
-      y = Math.max(gy0 + (gy1 - gy0) * tt, e.map.waterLevel * HSCALE) - 0.06;
+      y = Math.max(gy0 + (gy1 - gy0) * tt, water) - 0.06;
       vy = 0;
     }
     if (special === 2) {
@@ -178,7 +188,7 @@ export function drawProjectiles(e: Entities, ctx: FrameCtx): void {
       }
     }
     const elapsed = buf[o + 4] & 0xffff;
-    if (elapsed >= 1 && elapsed <= tickDelta && special === 0 && pk !== 3 && pk !== 4) fx.muzzle(x0, gy0 + 1, z0, pk, big);
+    if (elapsed >= 1 && elapsed <= tickDelta && special === 0 && pk !== 3 && pk !== 4) fx.muzzle(x0, ya, z0, pk, big);
     if (special || pk === 1 || pk === 2 || pk === 4 || pk === 11) fx.trail(x, y, z, special === 1 || special === 255 ? 2 : pk, dt, big);
   }
   e.proj.count = np;

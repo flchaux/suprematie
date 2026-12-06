@@ -492,7 +492,8 @@ pub fn render_pinned(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32,
         if p.special == 255 {
             continue;
         }
-        out.extend_from_slice(&[p.x0, p.y0, p.tx, p.ty, p.t as i32 | (p.total as i32) << 16, p.weapon as i32 | (p.owner as i32) << 8 | (p.special as i32) << 16]);
+        // mot 6 : hauteur du départ (bits 0-15) et de l'arrivée (bits 16-31) au-dessus de la surface, 1/256 de case
+        out.extend_from_slice(&[p.x0, p.y0, p.tx, p.ty, p.t as i32 | (p.total as i32) << 16, p.weapon as i32 | (p.owner as i32) << 8 | (p.special as i32) << 16, (p.h0 as u16 as i32) | (p.h1 as i32) << 16]);
         np += 1;
     }
     out[6] = np;

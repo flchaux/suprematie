@@ -714,8 +714,9 @@ export class Entities {
     void me;
   }
 
-  addExplosion(x: number, z: number, r: number, kind: number): void {
-    this.effects.explosion(x, z, r, kind);
+  /** Explosion de rayon `r` ; `h` : hauteur au-dessus de la surface (cases) d'une explosion en vol (0 au sol). */
+  addExplosion(x: number, z: number, r: number, kind: number, h = 0): void {
+    this.effects.explosion(x, z, r, kind, h);
   }
 
   addBeam(a: THREE.Vector3, b: THREE.Vector3, color: number, life = 0.15): void {
