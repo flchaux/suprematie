@@ -126,6 +126,8 @@ describe("bot des Transhumants", () => {
     const data: GameData = JSON.parse(sim.dataJson());
     const ai = new TranshAI({ slot: 0, personality: "rush", aix: 100, sim, data, map: mapOf(sim), race: 2 });
     ai.observe(parseBotDump(sim.botDump()));
+    // renseignement de la décision, comme dans la boucle (l'atelier pèse son armée selon l'adversaire : anticipation)
+    ai.survey(ai.view);
     ai.tick = 10 * 1200;
     // campement de 10 minutes : économie de base en place (10 fonderies, Rush en veut 7 avant l'armée), six foreuses
     // (aucun module critique), assez de générateurs ; il veut encore des fonderies
