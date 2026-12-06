@@ -204,7 +204,7 @@ pub fn rebuild(w: &mut World, ci: usize, here: usize) {
         if w.unit(id).is_some() || w.players[owner as usize].unit_count >= UNIT_CAP {
             continue;
         }
-        if !crate::drones::pay_near(w, owner, gx, gy, udef(k).cost) {
+        if !crate::drones::pay_at_station(w, owner, gx, gy, udef(k).cost) {
             continue;
         }
         let (x, y) = (w.carriers[ci].x, w.carriers[ci].y);
@@ -261,7 +261,7 @@ pub fn buy(w: &mut World, p: u8, b: usize, target: u32, aa: i32, gun: i32) {
     }
     let (gx, gy) = w.buildings[b].center();
     let cost = cost_of(&kinds);
-    if !crate::drones::pay_near(w, p, gx, gy, &cost) {
+    if !crate::drones::pay_at_station(w, p, gx, gy, &cost) {
         let lack = lack_detail(w, p, gx, gy, &cost);
         link_failed(w, p, R_COST, M_ARMORED, lack);
         return;

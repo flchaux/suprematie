@@ -17,8 +17,7 @@ pub const EV_LINK_FAILED: i32 = 102;
 /// - le bâtiment de départ est en chantier ; celui d'arrivée est en chantier ;
 /// - celui d'arrivée n'est pas au joueur (ni à un allié, pour les gares et héliports) ;
 /// - assez de véhicules partent déjà de la gare (détail : le nombre au plus, max_per_station) ;
-/// - les stocks proches de la gare ne paient pas (détail : premier objet qui manque | quantité qui manque << 8, plus
-///   COST_RESERVED si la soute d'un commandant proche en a mais le garde pour ses demandes) ;
+/// - les stocks proches de la gare ne paient pas (détail : premier objet qui manque | quantité qui manque << 8) ;
 /// - train blindé : plafond d'unités atteint (détail : le plafond) ;
 /// - R_WAITS, seul cas où la liaison est faite : elle ne peut pas encore servir (détail : W_…) ;
 /// - recharge en cours (détail : ticks restants) ;
@@ -39,10 +38,6 @@ pub const R_UNPOWERED: i32 = 9;
 pub const R_BUSY: i32 = 10;
 pub const R_TOO_FAR: i32 = 11;
 pub const R_GONE: i32 = 12;
-
-/// Bit du détail de R_COST : la soute d'un commandant à portée a de l'objet qui manque, mais le garde pour les demandes
-/// du joueur (ravitaillement.rs) ; les autres n'y prennent que le surplus.
-pub const COST_RESERVED: i32 = 1 << 24;
 
 /// Détails de R_WAITS : train acheté qui attend à quai (aucune voie terminée ne relie les deux gares ; aucun rail
 /// terminé ne touche la gare de départ ; aucun ne touche celle d'arrivée), terrier relié mais fermé (il n'est sur aucun
@@ -100,15 +95,10 @@ pub(crate) fn link_target(w: &World, p: u8, b: usize, target: u32) -> Result<usi
     Ok(t)
 }
 
-/// Détail de la raison R_COST : premier objet de `cost` qui manque près de (x, y) | quantité qui manque << 8, plus
-/// COST_RESERVED si une soute de commandant à portée en a mais le garde pour ses demandes.
+/// Détail de la raison R_COST d'un achat à une gare (drones::pay_at_station) : premier objet de `cost` qui manque près
+/// de (x, y) | quantité qui manque << 8.
 pub(crate) fn lack_detail(w: &World, p: u8, x: i32, y: i32, cost: &[(u8, u16)]) -> i32 {
-    use crate::drones::{has, supply_stores, Store};
-    let Some((it, n)) = crate::drones::lack_near(w, p, x, y, cost) else { return 0 };
-    let kept = supply_stores(w, p, x, y, NEAR_SUPPLY * TILE, RELAY_RANGE * TILE)
-        .iter()
-        .any(|&(_, st)| matches!(st, Store::U(s) if has(&w.units.cold[s].hold, it) > st.has(w, it)));
-    it as i32 | (n.min(0xffff) as i32) << 8 | if kept { COST_RESERVED } else { 0 }
+    crate::drones::lack_near(w, p, x, y, cost, true).map_or(0, |(it, n)| it as i32 | (n.min(0xff_ffff) as i32) << 8)
 }
 
 /// Aucune voie terminée de l'équipe ne relie les gares `b` et `t` : détail de R_WAITS (W_NO_RAIL_SRC, W_NO_RAIL_DST,

@@ -282,10 +282,23 @@ pub fn take_near(w: &mut World, p: u8, x: i32, y: i32, r: i32, it: u8, n: u16) -
 
 /// Paiement immédiat (sans chantier) : le coût est pris dans les stocks utilisables à moins de
 /// NEAR_SUPPLY cases de (x, y) et dans ceux du réseau des relais qui couvrent (x, y), le plus proche
-/// d'abord. Faux, sans rien prendre, s'ils ne couvrent pas tout.
+/// d'abord. Faux, sans rien prendre, s'ils ne couvrent pas tout. D'une soute de commandant, seulement ce qu'elle
+/// offre aux autres (`Store::has`).
 pub fn pay_near(w: &mut World, p: u8, x: i32, y: i32, cost: &[(u8, u16)]) -> bool {
+    pay(w, p, x, y, cost, false)
+}
+
+/// Achat à une gare ou à un héliport (train, drone de fret, train blindé, wagon reconstruit) : comme pay_near, mais
+/// la soute d'un commandant donne aussi ce que le joueur lui a demandé de garder, comme elle paie ses chantiers.
+/// Cette réserve passe en dernier : dépôts et surplus des soutes d'abord.
+pub fn pay_at_station(w: &mut World, p: u8, x: i32, y: i32, cost: &[(u8, u16)]) -> bool {
+    pay(w, p, x, y, cost, true)
+}
+
+/// Paiement immédiat ; `kept` : les soutes de commandant donnent aussi ce qu'elles gardent pour leurs demandes.
+fn pay(w: &mut World, p: u8, x: i32, y: i32, cost: &[(u8, u16)], kept: bool) -> bool {
     let near = supply_stores(w, p, x, y, NEAR_SUPPLY * TILE, RELAY_RANGE * TILE);
-    if lack_in(w, &near, cost).is_some() {
+    if lack_in(w, &near, cost, kept).is_some() {
         return false;
     }
     for &(it, n) in cost {
@@ -293,21 +306,29 @@ pub fn pay_near(w: &mut World, p: u8, x: i32, y: i32, cost: &[(u8, u16)]) -> boo
         for &(_, st) in &near {
             left -= st.take(w, it, left);
         }
+        if kept {
+            for &(_, st) in &near {
+                if matches!(st, Store::U(_)) {
+                    left -= take(st.stash_mut(w), it, left);
+                }
+            }
+        }
         w.players[p as usize].consumed[it as usize] += n as u32;
     }
     true
 }
 
-/// Ce qui manque pour un paiement immédiat en (x, y) (voir pay_near) : le premier objet du coût que les stocks
-/// proches ne couvrent pas, et la quantité qui manque. None : tout est couvert.
-pub fn lack_near(w: &World, p: u8, x: i32, y: i32, cost: &[(u8, u16)]) -> Option<(u8, u32)> {
-    lack_in(w, &supply_stores(w, p, x, y, NEAR_SUPPLY * TILE, RELAY_RANGE * TILE), cost)
+/// Ce qui manque pour un paiement immédiat en (x, y) (pay_near, ou pay_at_station avec `kept`) : le premier objet
+/// du coût que les stocks proches ne couvrent pas, et la quantité qui manque. None : tout est couvert.
+pub fn lack_near(w: &World, p: u8, x: i32, y: i32, cost: &[(u8, u16)], kept: bool) -> Option<(u8, u32)> {
+    lack_in(w, &supply_stores(w, p, x, y, NEAR_SUPPLY * TILE, RELAY_RANGE * TILE), cost, kept)
 }
 
-/// Premier objet de `cost` que les stocks `near` ne couvrent pas, avec la quantité qui manque.
-fn lack_in(w: &World, near: &[(i64, Store)], cost: &[(u8, u16)]) -> Option<(u8, u32)> {
+/// Premier objet de `cost` que les stocks `near` ne couvrent pas, avec la quantité qui manque ; `kept` : toute la
+/// soute d'un commandant compte, demandes comprises.
+fn lack_in(w: &World, near: &[(i64, Store)], cost: &[(u8, u16)], kept: bool) -> Option<(u8, u32)> {
     cost.iter().find_map(|&(it, n)| {
-        let have = near.iter().map(|&(_, st)| st.has(w, it) as u32).sum::<u32>();
+        let have = near.iter().map(|&(_, st)| if kept { has(st.stash(w), it) } else { st.has(w, it) } as u32).sum::<u32>();
         if have < n as u32 {
             Some((it, n as u32 - have))
         } else {
@@ -1213,16 +1234,15 @@ pub fn reach_amount(w: &World, p: u8, x: i32, y: i32, r: i32, it: u8) -> u32 {
 
 /// Ce qui est disponible à portée d'un point (d'un constructeur, d'un chantier, d'une usine) : total par
 /// objet des stocks utilisables à moins de `r` et de ceux du réseau des relais qui couvrent le point (sans
-/// compter `skip`, la propre soute d'un commandant). D'une soute de commandant, seulement ce qu'elle offre aux autres
-/// (`Store::has` : sans ce que le joueur y a demandé), comme au paiement.
+/// compter `skip`, la propre soute d'un commandant).
 pub fn in_reach(w: &World, p: u8, x: i32, y: i32, r: i32, skip: Option<Store>) -> [u32; N] {
     let mut v = [0u32; N];
     for (_, st) in supply_stores(w, p, x, y, r, RELAY_RANGE * TILE) {
         if Some(st) == skip {
             continue;
         }
-        for (i, n) in v.iter_mut().enumerate() {
-            *n += st.has(w, i as u8) as u32;
+        for (i, &n) in st.stash(w).iter().enumerate().take(N) {
+            v[i] += n as u32;
         }
     }
     v

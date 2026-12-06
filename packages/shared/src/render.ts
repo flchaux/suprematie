@@ -70,12 +70,9 @@ export const EV = {
 } as const;
 
 /** Raisons de EV.LINK_FAILED (R_… dans sim/src/liaisons.rs). Détail : FULL, véhicules au plus par gare ; COST, objet |
- * quantité qui manque << 8, plus LINK_COST_RESERVED ; UNIT_CAP, plafond d'unités ; WAITS, liaison faite mais en attente (LINK_WAIT) ; RECHARGE,
+ * quantité qui manque << 8 ; UNIT_CAP, plafond d'unités ; WAITS, liaison faite mais en attente (LINK_WAIT) ; RECHARGE,
  * ticks restants ; UNPOWERED et BUSY, 1 le départ, 2 l'arrivée ; TOO_FAR, distance en cases | portée << 16. */
 export const LINK_FAIL = { NOT_TARGET: 0, SRC_BUILDING: 1, DST_BUILDING: 2, FOREIGN: 3, FULL: 4, COST: 5, UNIT_CAP: 6, WAITS: 7, RECHARGE: 8, UNPOWERED: 9, BUSY: 10, TOO_FAR: 11, GONE: 12 } as const;
-/** Bit du détail de LINK_FAIL.COST (COST_RESERVED dans sim/src/liaisons.rs) : la soute d'un commandant à portée a de
- * l'objet qui manque, mais le garde pour les demandes du joueur. */
-export const LINK_COST_RESERVED = 1 << 24;
 /** Mécaniques de EV.LINK_FAILED (M_… dans sim/src/liaisons.rs). */
 export const LINK_MECH = { TRAIN: 0, DRONE: 1, ARMORED: 2, GATE: 3, BURROW: 4, RINGS: 5, JUMP: 6, TELEPORT: 7 } as const;
 /** Détails de LINK_FAIL.WAITS (W_… dans sim/src/liaisons.rs) : voie coupée, aucun rail à la gare de départ, à celle

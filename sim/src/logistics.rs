@@ -214,7 +214,7 @@ pub fn empty_stash(w: &mut World, b: usize) {
 
 /// Ordre « relier » : la gare `b` (du joueur `p`) reçoit un véhicule qui fera la navette vers `target`
 /// (gare ou héliport de même type, du joueur ou d'un allié). Relier une gare à elle-même retire ses
-/// véhicules. Le véhicule est payé par les dépôts proches de la gare (voir drones::pay_near). Un refus est
+/// véhicules. Le véhicule est payé par les stocks proches de la gare (voir drones::pay_at_station). Un refus est
 /// signalé au joueur (liaisons::EV_LINK_FAILED), comme un train acheté qu'aucune voie ne relie à sa gare d'arrivée.
 pub fn link(w: &mut World, p: u8, b: usize, target: u32) {
     use crate::liaisons::{lack_detail, link_failed, link_target, track_gap, R_COST, R_FULL, R_WAITS};
@@ -242,7 +242,7 @@ pub fn link(w: &mut World, p: u8, b: usize, target: u32) {
         return;
     }
     let (x, y) = w.buildings[b].center();
-    if !crate::drones::pay_near(w, p, x, y, def.cost) {
+    if !crate::drones::pay_at_station(w, p, x, y, def.cost) {
         let lack = lack_detail(w, p, x, y, def.cost);
         link_failed(w, p, R_COST, kind as i32, lack);
         return;
