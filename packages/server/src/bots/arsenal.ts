@@ -591,6 +591,8 @@ export function arsenalThink(ai: SkirmishAI, out: Cmd[]): void {
       // les fonderies d'acier puisent sur ce tapis : il coule tant que l'acier manque
       if (stash(it.iron_plate) < (steel ? RAW_HIGH + 160 : RAW_HIGH)) main.push(it.iron_plate);
       if (stash(it.copper_plate) < COPPER_HIGH) main.push(it.copper_plate);
+      // liaisons du même dépôt aux autres modules (feed.ts)
+      for (const i of ai.feedWant) if (!main.includes(i) && (mi.stash[i] ?? 0) > 0) main.push(i);
       if (!main.length) main.push(emptyItem(mi.stash, data.items.length));
       if (changed(A.mainFilter, main)) {
         out.push(setFilters(mb.ref, main));

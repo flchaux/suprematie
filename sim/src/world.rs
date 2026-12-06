@@ -707,8 +707,13 @@ pub struct Projectile {
     pub special: u8, // 0 normal, 1 missile stratégique, 2 frappe orbitale, 3 rayon prolongé (combat::SPECIAL_BEAM)
     /// unité qui a tiré (NONE : bâtiment ou arme spéciale)
     pub src: u32,
+    /// hauteur du départ et de l'arrivée au-dessus de la surface (1/256 de case), figées au tir : altitude du
+    /// tireur et de la cible quand ils volent (`combat::shot_height`), 0 au sol. Rendu seulement : aucune règle ne
+    /// les lit (un tir antiaérien file vers l'avion, pas vers le sol sous lui).
+    pub h0: i16,
+    pub h1: i16,
 }
-crate::ser_struct!(Projectile { weapon, owner, x0, y0, tx, ty, target, t, total, dmg, aoe, special, src });
+crate::ser_struct!(Projectile { weapon, owner, x0, y0, tx, ty, target, t, total, dmg, aoe, special, src; since 25: h0, h1 });
 
 #[derive(Clone, Copy, Default)]
 pub struct Wreck {
@@ -766,7 +771,8 @@ crate::ser_struct!(Net { prod, demand, demand_next, sat, owner, gens, cap, unlim
 
 // Événements pour le rendu (non hachés, non sérialisés)
 pub const EV_BEAM: i32 = 2;
-/// Explosion : x, y, rayon (sous-unités), genre (bits 0-7 : 0 ordinaire, 1 grande, 2 unité expérimentale, 3 nucléaire)
+/// Explosion : x, y, rayon (sous-unités, bits 0-15) | hauteur au-dessus de la surface (1/256 de case, bits 16 et
+/// suivants : impact sur un avion, avion abattu ; 0 au sol), genre (bits 0-7 : 0 ordinaire, 1 grande, 2 unité expérimentale, 3 nucléaire)
 /// | puissance (dégâts ou points de vie détruits, plafonnée à 2²² ; bits 8 et suivants), voir `boom`.
 pub const EV_EXPLOSION: i32 = 3;
 

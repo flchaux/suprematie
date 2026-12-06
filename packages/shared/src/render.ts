@@ -11,7 +11,8 @@ export const PLAYER_WORDS = 13 + 4 * NUM_ITEMS + 13 + (TECH_WORDS32 - 4);
 export const UNIT_WORDS = 9;
 export const BUILDING_WORDS = 8;
 export const ITEM_WORDS = 3;
-export const PROJ_WORDS = 6;
+/** projectile : départ, arrivée, avancement | durée, arme | joueur | spécial, hauteurs du départ | de l'arrivée (1/256 de case) */
+export const PROJ_WORDS = 7;
 export const EVENT_WORDS = 5;
 export const WRECK_WORDS = 6;
 export const SHIELD_WORDS = 4;
