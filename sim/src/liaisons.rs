@@ -95,9 +95,10 @@ pub(crate) fn link_target(w: &World, p: u8, b: usize, target: u32) -> Result<usi
     Ok(t)
 }
 
-/// Détail de la raison R_COST : premier objet de `cost` qui manque près de (x, y) | quantité qui manque << 8.
+/// Détail de la raison R_COST d'un achat à une gare (drones::pay_at_station) : premier objet de `cost` qui manque près
+/// de (x, y) | quantité qui manque << 8.
 pub(crate) fn lack_detail(w: &World, p: u8, x: i32, y: i32, cost: &[(u8, u16)]) -> i32 {
-    crate::drones::lack_near(w, p, x, y, cost).map_or(0, |(it, n)| it as i32 | (n.min(0xff_ffff) as i32) << 8)
+    crate::drones::lack_near(w, p, x, y, cost, true).map_or(0, |(it, n)| it as i32 | (n.min(0xff_ffff) as i32) << 8)
 }
 
 /// Aucune voie terminée de l'équipe ne relie les gares `b` et `t` : détail de R_WAITS (W_NO_RAIL_SRC, W_NO_RAIL_DST,

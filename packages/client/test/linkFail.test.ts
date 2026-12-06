@@ -11,9 +11,10 @@ const M = LINK_MECH;
 const R = LINK_FAIL;
 
 describe("trains et drones de fret", () => {
-  it("dit ce qui manque et combien, près de la gare", () => {
-    expect(linkFailText(R.COST, M.TRAIN, IRON | (15 << 8), item, 30)).toBe("Train non ajouté : il manque 15 × plaque de fer dans vos dépôts à moins de 30 cases de cette gare (ou dans le réseau de ses relais)");
+  it("dit ce qui manque et combien, près de la gare, et quels stocks paient", () => {
+    expect(linkFailText(R.COST, M.TRAIN, IRON | (15 << 8), item, 30)).toBe("Train non ajouté : il manque 15 × plaque de fer à moins de 30 cases de cette gare (dépôts, soute du robot de commandement, réseau de ses relais)");
   });
+
 
   it("nomme le véhicule et sa gare (héliport pour un drone)", () => {
     expect(linkFailText(R.DST_BUILDING, M.TRAIN, 0, item)).toBe("Train non ajouté : la gare d'arrivée est encore en chantier");

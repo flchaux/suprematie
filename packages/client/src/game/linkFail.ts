@@ -56,8 +56,10 @@ export function linkFailText(why: number, mech: number, detail: number, itemName
         ? `${no}${detail} drones partent déjà de cet héliport, c'est le maximum`
         : `${no}${detail} trains partent déjà de cette gare (trains blindés compris), c'est le maximum`;
     case LINK_FAIL.COST: {
+      // stocks qui paient : dépôts et soute du robot de commandement (demandes comprises) à moins de `near` cases,
+      // réseau des relais (sim : drones::pay_at_station)
       const item = itemName(detail & 0xff)?.toLowerCase() ?? "un objet";
-      return `${no}il manque ${detail >> 8} × ${item} dans vos dépôts à moins de ${near} cases de ${m.here} (ou dans le réseau de ses relais)`;
+      return `${no}il manque ${detail >> 8} × ${item} à moins de ${near} cases de ${m.here} (dépôts, soute du robot de commandement, réseau de ses relais)`;
     }
     case LINK_FAIL.UNIT_CAP:
       return `${no}plafond de ${detail} unités atteint (chaque voiture compte pour une unité)`;

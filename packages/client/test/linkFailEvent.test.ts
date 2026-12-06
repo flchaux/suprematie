@@ -45,6 +45,6 @@ describe("liaison refusée", () => {
   it("refus d'un tick joué sans image : affiché avec l'image suivante", () => {
     const extra = new Int32Array([EV.LINK_FAILED, 0, LINK_FAIL.COST, LINK_MECH.TRAIN, 0 | (15 << 8)]);
     handleEvents(client(), frame([]), extra);
-    expect(messages.map((m) => m.text)).toEqual(["Train non ajouté : il manque 15 × plaque de fer dans vos dépôts à moins de 30 cases de cette gare (ou dans le réseau de ses relais)"]);
+    expect(messages.map((m) => m.text)).toEqual(["Train non ajouté : il manque 15 × plaque de fer à moins de 30 cases de cette gare (dépôts, soute du robot de commandement, réseau de ses relais)"]);
   });
 });
