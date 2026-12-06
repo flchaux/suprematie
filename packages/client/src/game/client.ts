@@ -335,6 +335,7 @@ export class GameClient {
   labCount(): Promise<LabCount | null> { return Buildings.labCount(this); }
   research(t: number): void { Buildings.research(this, t); }
   queueResearch(t: number): void { Buildings.queueResearch(this, t); }
+  dropResearch(t: number): void { Buildings.dropResearch(this, t); }
   adapt(family: number): void { Buildings.adapt(this, family); }
   toggleBuilding(): void { Buildings.toggleBuilding(this); }
   upgradeBuilding(): void { Buildings.upgradeBuilding(this); }

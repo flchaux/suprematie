@@ -11,6 +11,7 @@ import { sfx } from "../audio/sound.ts";
 import type { GameClient } from "./client.ts";
 import { TILE, O } from "./clientConsts.ts";
 import { labKinds, labQuery, type LabCount } from "./labs.ts";
+import { withoutResearch } from "./research.ts";
 
 /** Nos bâtiments de production terminés de la sélection, qu'on peut mettre en pause ou relancer. */
 export function pausableSelection(c: GameClient): { ref: number; paused: boolean }[] {
@@ -107,19 +108,33 @@ export function research(c: GameClient, t: number): void {
   sfx.confirm();
 }
 /**
+ * Retire une recherche de la file, ou annule la recherche en cours (bouton × de la bande du panneau) : sa
+ * progression est perdue, la suivante de la file démarre. Même ordre que pour la file (O_RESEARCH_QUEUE).
+ */
+export function dropResearch(c: GameClient, t: number): void {
+  const d = c.data;
+  if (!d || ui.me < 0 || (ui.research !== t && !ui.researchQueue.includes(t))) return;
+  c.researchEdit = performance.now();
+  c.cmd(Ord.researchQueue(t));
+  const next = withoutResearch(d, { has: hasTechUI, current: ui.research, queue: ui.researchQueue }, t);
+  if (next.current !== ui.research) ui.researchProgress = 0;
+  ui.research = next.current;
+  ui.researchQueue = next.queue;
+  sfx.click();
+}
+/**
  * Clic sur une recherche : en file (précédée de ses prérequis manquants, dans l'ordre) ; si elle y
- * est déjà, retirée. Sans recherche en cours, la première démarre aussitôt.
+ * est déjà, retirée. Sans recherche en cours, la première démarre aussitôt. Un clic sur la recherche en
+ * cours ne l'annule pas (sa progression serait perdue) : c'est le bouton × de la bande.
  */
 export function queueResearch(c: GameClient, t: number): void {
   const d = c.data;
   if (!d || ui.me < 0) return;
-  c.researchEdit = performance.now();
   if (ui.researchQueue.includes(t)) {
-    c.cmd(Ord.researchQueue(t));
-    ui.researchQueue = ui.researchQueue.filter((q) => q !== t);
-    sfx.click();
+    dropResearch(c, t);
     return;
   }
+  c.researchEdit = performance.now();
   const have = (q: number) => hasTechUI(q) || ui.research === q || ui.researchQueue.includes(q);
   const chain: number[] = [];
   let choice = -1;

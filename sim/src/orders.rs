@@ -183,6 +183,42 @@ fn own_building(w: &World, p: u8, r: i32) -> Option<usize> {
 }
 
 /// Recherches acquises du joueur et recherche en cours.
+/// Retire de la file les recherches dont un prérequis n'est plus acquis, en cours ni plus tôt dans la file.
+fn prune_research_queue(pl: &mut crate::world::Player) {
+    let mut avail = researched_or_current(pl);
+    let mut keep = Vec::new();
+    for &q in &pl.research_queue {
+        if crate::races::prereq_ok(q, |r| avail.has(r)) {
+            avail.set(q);
+            keep.push(q);
+        }
+    }
+    pl.research_queue = keep;
+}
+
+/// Annule la recherche en cours du joueur `p` : sa progression repart de zéro, les cycles que ses bâtiments de
+/// recherche avaient commencés pour elle s'arrêtent (ce qu'ils avaient consommé est perdu, comme les cycles déjà
+/// comptés : rien n'est rendu), les recherches de la file qui en dépendaient sont retirées et la première
+/// recherche possible de la file démarre.
+fn cancel_current_research(w: &mut World, p: u8) {
+    let pl = &mut w.players[p as usize];
+    let t = pl.research;
+    if t == 0 {
+        return;
+    }
+    pl.research = 0;
+    pl.tech_progress[t as usize] = 0;
+    prune_research_queue(pl);
+    pl.start_queued();
+    for bb in w.buildings.iter_mut() {
+        if bb.alive && bb.owner == p && bb.working && bb.tech == t && bb.def().class == BClass::Lab {
+            bb.working = false;
+            bb.progress = 0;
+            bb.wake = 0;
+        }
+    }
+}
+
 fn researched_or_current(pl: &crate::world::Player) -> crate::world::Techs {
     let mut avail = pl.researched;
     if pl.research != 0 {
@@ -535,18 +571,15 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                 return;
             }
             let t = t as u8;
+            if pl.research == t && !pl.has_tech(t) {
+                // recherche en cours : annulée, progression perdue, rien n'est rendu (docs/spec/contenu.md)
+                cancel_current_research(w, p);
+                return;
+            }
             if let Some(k) = pl.research_queue.iter().position(|&q| q == t) {
                 // déjà en file : retirée, avec les recherches qui en dépendaient plus loin dans la file
                 pl.research_queue.remove(k);
-                let mut avail = researched_or_current(pl);
-                let mut keep = Vec::new();
-                for &q in &pl.research_queue {
-                    if crate::races::prereq_ok(q, |r| avail.has(r)) {
-                        avail.set(q);
-                        keep.push(q);
-                    }
-                }
-                pl.research_queue = keep;
+                prune_research_queue(pl);
                 return;
             }
             if pl.has_tech(t) || pl.research == t || pl.research_queue.len() >= 16 {

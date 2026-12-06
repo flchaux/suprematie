@@ -165,6 +165,63 @@ fn research_with_labs() {
     assert!(w.players[0].tech_progress[1] > 2, "la recherche n'avance pas");
 }
 
+/// Annuler la recherche en cours (même ordre que pour retirer une recherche de la file) : sa progression repart
+/// de zéro, le cycle commencé au laboratoire s'arrête, rien n'est rendu (ni les lots des cycles comptés, ni celui
+/// du cycle interrompu, ni ceux qui attendent dans le laboratoire), la recherche qui en dépendait quitte la file
+/// et la suivante démarre aussitôt.
+#[test]
+fn cancelling_the_current_research_loses_its_progress_and_starts_the_next() {
+    use crate::orders::O_RESEARCH_QUEUE;
+    let mut w = World::new(&params(1, 512));
+    w.infinite_grid = true;
+    flatten(&mut w, 95, 105, 140, 130);
+    let lab = put(&mut w, B_LAB, 110, 115, 0);
+    for x in [100, 103] {
+        put(&mut w, B_GENERATOR, x, 115, 0);
+    }
+    put(&mut w, B_PYLON, 107, 116, 0);
+    w.players[0].researched = crate::world::Techs::BASE;
+    let (auto, defense, elec) = (1i32, 3i32, 4i32);
+    assert_eq!((TECHS[1].key, TECHS[3].key, TECHS[4].key), ("automation", "light_defense", "electronics"));
+    assert_eq!(TECHS[4].prereq, &[1]);
+    for t in [auto, elec, defense] {
+        w.step(&[3, O_RESEARCH_QUEUE, 0, t]);
+    }
+    assert_eq!(w.players[0].research, auto as u8);
+    assert_eq!(w.players[0].research_queue, vec![elec as u8, defense as u8]);
+    // deux unités de recherche comptées, une troisième commencée au laboratoire
+    for _ in 0..2000 {
+        w.buildings[lab].inv[0] = 2;
+        w.step(&[]);
+        let bb = &w.buildings[lab];
+        if w.players[0].tech_progress[1] >= 2 && bb.working && bb.progress > 0 {
+            break;
+        }
+    }
+    assert!(w.players[0].tech_progress[1] >= 2 && w.buildings[lab].working && w.buildings[lab].tech == auto as u8, "la recherche n'avance pas");
+    let used = w.players[0].consumed[PACK1 as usize];
+    let waiting = w.buildings[lab].inv[0];
+    assert!(used >= 3);
+    crate::orders::apply_orders(&mut w, &[3, O_RESEARCH_QUEUE, 0, auto]);
+    let p = &w.players[0];
+    assert_eq!(p.tech_progress[1], 0, "progression perdue");
+    assert!(!p.has_tech(auto as u8));
+    assert_eq!(p.research, defense as u8, "la suivante possible démarre");
+    assert!(p.research_queue.is_empty(), "Électronique, qui dépendait de l'Automatisation, quitte la file");
+    // rien n'est rendu : ni les lots consommés ni ceux qui attendent au laboratoire ne bougent
+    assert_eq!(p.consumed[PACK1 as usize], used);
+    assert_eq!(w.buildings[lab].inv[0], waiting);
+    assert!(!w.buildings[lab].working, "cycle interrompu");
+    // le laboratoire passe aussitôt à la nouvelle recherche, avec un lot de ceux qui l'attendaient
+    w.step(&[]);
+    assert!(w.buildings[lab].working && w.buildings[lab].tech == defense as u8, "le laboratoire n'a pas lâché l'ancienne recherche");
+    assert_eq!(w.players[0].consumed[PACK1 as usize], used + 1);
+    // relancée plus tard, elle repart de zéro
+    w.step(&[3, O_RESEARCH_QUEUE, 0, auto]);
+    assert_eq!(w.players[0].research_queue, vec![auto as u8]);
+    assert_eq!(w.players[0].tech_progress[1], 0);
+}
+
 fn battle_world(n: usize) -> World {
     // pas de modification de la carte ici : restore() la régénère à partir de la graine
     let mut w = World::new(&params(2, 512));
