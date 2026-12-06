@@ -10,6 +10,7 @@ import { count, isWater, lineCells, rootPath, ground, type Terrain } from "./gri
 import { souchePersona } from "./personas.ts";
 import type { Job, SoucheState } from "./state.ts";
 import { pendingThirst, terraDrink, thirstOf, waterRoom } from "./water.ts";
+import { heartSite, wantHeart } from "./hearts.ts";
 
 const MIN = 1200;
 
@@ -154,24 +155,63 @@ function initSpokes(ai: SkirmishAI, S: SoucheState, T: Terrain): void {
   }
 }
 
-/** File de racines d'un rayon : un tronçon de plus dans sa direction. */
-function spokeTask(ai: SkirmishAI, S: SoucheState, T: Terrain, keep: Uint8Array): Task | null {
+/** Rayons d'une graine-mère plantée ensuite : huit directions, la première à l'opposé de la principale. */
+export function heartSpokes(ai: SkirmishAI, S: SoucheState, T: Terrain): void {
+  const main = T.hearts[0];
+  for (const h of T.hearts) {
+    if (h === main || S.spokes.some((s) => s.h === h.ref)) continue;
+    const ox = h.x + 1;
+    const oy = h.y + 1;
+    const a0 = Math.atan2(oy - (main.y + 1), ox - (main.x + 1));
+    for (let k = 0; k < 8; k++) S.spokes.push({ a: a0 + (k * Math.PI) / 4, tx: ox, ty: oy, len: 3, fails: 0, next: 0, h: h.ref, ox, oy });
+    ai.log("rayons de la graine-mère", h.ref, ox, oy);
+  }
+  // graine-mère perdue : ses rayons s'arrêtent
+  const alive = new Set(T.hearts.map((h) => h.ref));
+  S.spokes = S.spokes.filter((s) => s.h === undefined || alive.has(s.h));
+}
+
+/**
+ * File de racines d'un rayon : un tronçon de plus dans sa direction. Longueur au plus : celle de la personnalité,
+ * atteinte avec le temps, plus `reachBonus`, qui grandit de 10 cases chaque fois que tous les rayons sont au bout
+ * alors que la sève déborde (les racines lointaines coûtent plus : souche::FAR_PCT ; c'est le seul frein).
+ */
+export function spokeTask(ai: SkirmishAI, S: SoucheState, T: Terrain, keep: Uint8Array): Task | null {
   if (!S.spokes.length) initSpokes(ai, S, T);
+  heartSpokes(ai, S, T);
   const P = souchePersona(ai.persona.name);
   const [hx, hy] = heartCenter(ai, T);
-  const reach = Math.min(P.reach, 24 + (ai.tick / MIN) * 4);
+  const reach = Math.min(P.reach, 24 + (ai.tick / MIN) * 4) + (S.reachBonus ?? 0);
   let sp = null;
+  let waiting = false;
   for (const s of S.spokes) {
-    if (s.fails > 3 || s.next > ai.tick || s.len >= reach) continue;
+    if (s.fails > 3 || s.len >= reach) continue;
+    if (s.next > ai.tick) {
+      waiting = true;
+      continue;
+    }
     // danger : pas de rayon vers une forte présence ennemie
     if (!sp || s.len < sp.len) sp = s;
   }
-  if (!sp) return null;
+  if (!sp) {
+    if (!waiting && reach >= P.reach && ai.me.seve > Math.max(1, ai.me.store) * 0.6) {
+      S.reachBonus = (S.reachBonus ?? 0) + 10;
+      ai.log("rayons au bout, sève qui déborde : longueur", reach + 10);
+    }
+    return null;
+  }
   const step = ai.tick < 3 * MIN ? 9 : 13;
   const len = Math.min(reach, sp.len + step);
-  const gx = Math.round(hx + Math.cos(sp.a) * len);
-  const gy = Math.round(hy + Math.sin(sp.a) * len);
+  const ox = sp.ox ?? hx;
+  const oy = sp.oy ?? hy;
+  const gx = Math.round(ox + Math.cos(sp.a) * len);
+  const gy = Math.round(oy + Math.sin(sp.a) * len);
   const spoke = sp;
+  if (gx < 1 || gy < 1 || gx >= T.w - 1 || gy >= T.h - 1) {
+    // bord de la carte : direction finie
+    spoke.fails = 4;
+    return null;
+  }
   const danger = ai.enemySum(IT.Surface, gx * TILE, gy * TILE, 14);
   if (danger > 0) {
     spoke.next = ai.tick + 1200;
@@ -301,18 +341,28 @@ export function soucheBuilders(ai: SkirmishAI, S: SoucheState, T: Terrain): SBui
   }
   // eau : puits au bord de l'eau, ou forages puis puits
   waterBuilders(ai, S, T, keep, L, P.wells, organRoom, rootRoom);
-  // défense : épines vers l'ennemi, plus sous la menace
-  // (réserve pleine : la sève qui déborde paie des épines de plus)
+  // défense : épines vers l'ennemi, plus sous la menace, autour de chaque graine-mère (voir thornPlan)
   const full = ai.me.seve > store * 0.85 && min > 5;
-  const wantThorns = Math.min(P.thorns + (pressure ? 3 : 0) + (full ? 3 : 0), Math.floor(min / 2.5) + (pressure ? 2 : 0));
-  if (n(b.thorn) < wantThorns && affordable(ai, b.thorn, 0.8) && (organRoom || pressure)) {
+  // une épine de plus par graine-mère toutes les 6 minutes passées réserve pleine
+  if (full) S.fullTicks = (S.fullTicks ?? 0) + Math.max(0, ai.tick - (S.fullTick ?? ai.tick));
+  S.fullTick = ai.tick;
+  if ((S.fullTicks ?? 0) >= 6 * MIN) {
+    S.fullTicks = (S.fullTicks ?? 0) - 6 * MIN;
+    S.thornBonus = (S.thornBonus ?? 0) + 1;
+  }
+  const extra = S.thornBonus ?? 0;
+  const tp = thornPlan(ai, T, P.thorns, full, pressure, extra, reservedOf(b.thorn));
+  if (tp && affordable(ai, b.thorn, 0.8) && (organRoom || pressure)) {
+    const [ox, oy] = tp;
     const t = ai.army.threat;
-    const [cx, cy] = t && pressure && dist2(t.x, t.y, hx * TILE, hy * TILE) < (40 * TILE) ** 2 ? [(t.x / TILE + hx) / 2, (t.y / TILE + hy) / 2] : [hx + ex * 8, hy + ey * 8];
+    const [cx, cy] = t && pressure && dist2(t.x, t.y, ox * TILE, oy * TILE) < (40 * TILE) ** 2 ? [(t.x / TILE + ox) / 2, (t.y / TILE + oy) / 2] : [ox + ex * 8, oy + ey * 8];
     L.push({ name: "épine", prio: pressure ? 95 : 60 + (P.thorns > 8 ? 15 : 0), make: () => organTask(ai, "épine", b.thorn, placeNear(ai, S, T, keep, b.thorn, cx, cy, 14, 4, 3)) });
   }
-  // glandes à fiel et sporanges (recherches)
-  if (ai.has(ai.ids.t.s_bile_glands) && n(b.bile_gland) < Math.ceil(P.thorns / 3) && organRoom && affordable(ai, b.bile_gland, 0.8)) {
-    L.push({ name: "glande à fiel", prio: pressure ? 90 : 58, make: () => organTask(ai, "glande à fiel", b.bile_gland, placeNear(ai, S, T, keep, b.bile_gland, hx + ex * 7, hy + ey * 7, 14, 5, 3)) });
+  // glandes à fiel (une pour trois épines voulues) et sporanges (recherches)
+  const bp = ai.has(ai.ids.t.s_bile_glands) ? thornPlan(ai, T, P.thorns, full, pressure, extra, reservedOf(b.bile_gland), b.bile_gland, 3) : null;
+  if (bp && organRoom && affordable(ai, b.bile_gland, 0.8)) {
+    const [ox, oy] = bp;
+    L.push({ name: "glande à fiel", prio: pressure ? 90 : 58, make: () => organTask(ai, "glande à fiel", b.bile_gland, placeNear(ai, S, T, keep, b.bile_gland, ox + ex * 7, oy + ey * 7, 14, 5, 3)) });
   }
   if (ai.has(ai.ids.t.s_sporangia) && n(b.sporangium) < P.sporangia && organRoom && affordable(ai, b.sporangium, 0.8)) {
     L.push({ name: "sporange", prio: 56, make: () => organTask(ai, "sporange", b.sporangium, placeNear(ai, S, T, keep, b.sporangium, hx + ex * 3, hy + ey * 3, 12, 6, 3)) });
@@ -352,6 +402,10 @@ export function soucheBuilders(ai: SkirmishAI, S: SoucheState, T: Terrain): SBui
   if (organRoom && min > 0.5 && waterOk && n(b.terraformer) < Math.min(10, 2 + Math.floor(min / 3)) && affordable(ai, b.terraformer, 0.8) && forbidIn(T, hx, hy, reachNow + 10, 4) > 0) {
     if (busyTerraformers(ai, T) + reservedOf(b.terraformer) < (min < 10 ? 1 : 2)) L.push({ name: "terraformeur", prio: 93, make: () => terraformTask(ai, S, T, keep, reachNow) });
   }
+  // nouvelle graine-mère (hearts.ts) : une source d'eau, des nappes neuves, une place de ponte, un centre d'expansion
+  if (wantHeart(ai, S, T)) {
+    L.push({ name: "graine-mère", prio: 88, make: () => organTask(ai, "graine-mère", b.seed_heart, heartSite(ai, S, T)) });
+  }
   // rayons de racines : l'herbe mangée par les racines, et du terreau pour les frondaisons
   if (rootRoom && ai.me.seve > 30) {
     L.push({ name: "rayon", prio: min < 1.5 ? 108 : 50, make: () => spokeTask(ai, S, T, keep) });
@@ -359,6 +413,41 @@ export function soucheBuilders(ai: SkirmishAI, S: SoucheState, T: Terrain): SBui
   return L;
 }
 const L_SURF = IT.Surface;
+
+/**
+ * Épines (ou glandes à fiel, `per` : une pour `per` épines) voulues autour de chaque graine-mère poussée : la
+ * principale en veut `base` (plus 3 sous la menace ou quand la sève déborde), chaque autre la moitié (plus 2), et
+ * chacune `extra` de plus (une toutes les 6 minutes passées réserve pleine). Au total, pas plus que le temps
+ * ne le permet (une toutes les 2,5 minutes). Chaque organe compte pour la graine-mère la plus proche ; `reserved` :
+ * ceux qui sont prévus mais pas encore vus. Rend le centre de la graine-mère qui en manque le plus, ou null.
+ */
+export function thornPlan(ai: SkirmishAI, T: Terrain, base: number, full: boolean, pressure: boolean, extra: number, reserved: number, kind = ai.ids.b.thorn, per = 1): [number, number] | null {
+  const min = ai.tick / MIN;
+  const hearts = T.hearts;
+  if (!hearts.length) return null;
+  const have = new Array<number>(hearts.length).fill(0);
+  for (const t of T.byKind.get(kind) ?? []) {
+    let k = 0;
+    for (let j = 1; j < hearts.length; j++) if (Math.hypot(t.x - hearts[j].x, t.y - hearts[j].y) < Math.hypot(t.x - hearts[k].x, t.y - hearts[k].y)) k = j;
+    have[k]++;
+  }
+  let total = reserved;
+  let best = -1;
+  let gap = reserved;
+  for (let k = 0; k < hearts.length; k++) {
+    const w0 = k === 0 ? base + (pressure ? 3 : 0) + (full ? 3 : 0) : Math.ceil(base / 2) + (pressure || full ? 2 : 0);
+    const w = Math.ceil((w0 + extra) / per);
+    total += have[k];
+    // (les organes prévus pas encore vus comblent d'abord le plus grand manque)
+    if (w - have[k] > gap) {
+      gap = w - have[k];
+      best = k;
+    }
+  }
+  const timeCap = Math.ceil((Math.floor(min / 2.5) + (pressure ? 2 : 0)) / per);
+  if (best < 0 || total >= timeCap) return null;
+  return [hearts[best].x + 1, hearts[best].y + 1];
+}
 
 // ---------- Désert et terres volcaniques (sim/src/biomes.rs) ----------
 
@@ -512,23 +601,61 @@ function nearestShore(ai: SkirmishAI, hx: number, hy: number, r: number): [numbe
   return best;
 }
 
+/** Puits qui tirent encore au moins 15 % du débit maximal (fiche ; relu toutes les 30 s). */
+const liveCache = new WeakMap<object, { tick: number; n: number }>();
+function liveWells(ai: SkirmishAI, T: Terrain): number {
+  const c = liveCache.get(ai);
+  if (c && ai.tick - c.tick < 600 && ai.tick >= c.tick) return c.n;
+  let n = 0;
+  for (const w of T.byKind.get(ai.ids.b.well) ?? []) {
+    if (w.build < BUILD_FULL) {
+      n++;
+      continue;
+    }
+    const info = ai.ctx.sim.infoBuilding(w.ref) as { souche?: { well?: { rate: number; max: number } } } | null;
+    const well = info?.souche?.well;
+    if (!well || well.rate * 1000 >= well.max * 150) n++;
+  }
+  liveCache.set(ai, { tick: ai.tick, n });
+  return n;
+}
+
+/** Graine-mère poussée autour de laquelle forer : celle qui a le moins de forages et de puits à 45 cases (centre, nombre). */
+function drillCenter(ai: SkirmishAI, T: Terrain): [number, number, number] {
+  const b = ai.ids.b;
+  const holes = [...(T.byKind.get(b.borehole) ?? []).filter((h) => h.build >= BUILD_FULL), ...(T.byKind.get(b.well) ?? [])];
+  let best: [number, number, number] = [...heartCenter(ai, T), Infinity];
+  for (const h of T.hearts) {
+    const cx = h.x + 1;
+    const cy = h.y + 1;
+    const n = holes.filter((o) => Math.hypot(o.x - cx, o.y - cy) <= 45).length;
+    if (n < best[2]) best = [cx, cy, n];
+  }
+  if (best[2] === Infinity) best[2] = holes.length;
+  return best;
+}
+
 function waterBuilders(ai: SkirmishAI, S: SoucheState, T: Terrain, keep: Uint8Array, out: SBuilder[], maxWells: number, organRoom: boolean, rootRoom: boolean): void {
   const b = ai.ids.b;
   const min = ai.tick / MIN;
-  const [hx, hy] = heartCenter(ai, T);
-  const wells = count(T, b.well);
+  // forages et puits autour de la graine-mère qui en a le moins (les nappes des autres s'épuisent)
+  const [hx, hy, near] = drillCenter(ai, T);
+  // seuls comptent les puits qui tirent encore : un puits sur une nappe épuisée en appelle un autre ailleurs
+  const wells = liveWells(ai, T);
   // l'eau entretient l'armée (chaque organisme boit selon sa taille) : c'est elle qui limite l'armée. Un puits de plus
   // dès que le besoin (œufs qui couvent compris) approche l'apport, ou que la sève déborde (de quoi pondre plus) ;
-  // dix au plus, les nappes s'épuisent
+  // dix puits qui tirent par graine-mère poussée : l'eau grandit avec l'expansion (nouvelles nappes autour de chaque
+  // graine-mère), pas d'un coup en début de partie
   const need = (ai.me.eauNeed ?? 0) + pendingThirst(ai, S);
   const supply = ai.me.eauSupply ?? 0;
   const short = need > supply * 0.8 || (ai.me.eauDry ?? 0) > 0;
   const rich = ai.me.seve > ai.me.store * 0.6 && min > 4;
   const base = Math.min(maxWells, min < 0.4 ? 0 : min < 6 ? 1 : min < 12 ? 2 : 3);
-  const want = Math.min(10, Math.max(base, short || rich ? wells + 1 : 0));
+  const want = Math.min(10 * Math.max(1, T.hearts.length), Math.max(base, short || rich ? wells + 1 : 0));
   if (wells >= want) return;
   const low = ai.me.eau < 120 || need > supply;
-  const shore = nearestShore(ai, hx, hy, 40);
+  let shore = nearestShore(ai, hx, hy, 40);
+  for (const h of T.hearts) if (!shore) shore = nearestShore(ai, h.x + 1, h.y + 1, 40);
   if (shore) {
     const [sx, sy] = shore;
     out.push({
@@ -553,8 +680,8 @@ function waterBuilders(ai: SkirmishAI, S: SoucheState, T: Terrain, keep: Uint8Ar
     ai.log("forage creusé", h.x, h.y, "débit", r);
   }
   const rate = (h: { ref: number }) => S.boreholes.get(h.ref) ?? 0;
-  // un forage faible vaut mieux que rien quand on n'a encore aucun puits
-  const tried = S.boreholes.size;
+  // un forage faible vaut mieux que rien quand on n'a encore aucun puits ; 28 essais au plus autour de chaque graine-mère
+  const tried = Math.min(S.boreholes.size, near);
   const minRate = wells === 0 && tried >= 4 ? 60 : 160;
   const good = holes.filter((h) => rate(h) >= minRate).sort((p, q) => rate(q) - rate(p) || p.ref - q.ref);
   for (const h of good.slice(0, 2)) {
@@ -573,7 +700,7 @@ function waterBuilders(ai: SkirmishAI, S: SoucheState, T: Terrain, keep: Uint8Ar
   const maxDig = min < 3 ? 2 : 3;
   if (digging >= maxDig || tried > 28) return;
   // la nappe est un bruit lisse : on sonde autour du meilleur forage s'il en a un peu, sinon de plus en plus loin
-  const probe = holes.filter((h) => rate(h) > 0 && rate(h) < minRate).sort((p, q) => rate(q) - rate(p) || p.ref - q.ref)[0];
+  const probe = holes.filter((h) => rate(h) > 0 && rate(h) < minRate && Math.hypot(h.x - hx, h.y - hy) <= 45).sort((p, q) => rate(q) - rate(p) || p.ref - q.ref)[0];
   out.push({
     name: "forage",
     prio: low ? 100 : 74,
