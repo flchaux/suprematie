@@ -60,12 +60,9 @@ export function economy(ai: SkirmishAI, out: Cmd[]): void {
   const it = ai.ids.item;
   ai.stockHist.push(Array.from(ai.me.stock));
   if (ai.stockHist.length > 30) ai.stockHist.shift();
-  if (ai.thinkN % 4 === 0 && arsenalWanted(ai)) unjam(ai, out);
-  else if (ai.pausedMines.size && !arsenalWanted(ai)) {
-    // plus d'arsenal en vue : les mines reprennent
-    out.push(setPause([...ai.pausedMines], false));
-    ai.pausedMines.clear();
-  }
+  // dépôts de module à débloquer dans toutes les parties : sans cela le tapis principal se bouche sur la
+  // plaque en excès (cuivre surtout) et toute l'économie s'arrête vers 20 min
+  if (ai.thinkN % 4 === 0) unjam(ai, out);
   ai.loadAvg += (ai.me.powerUse - ai.loadAvg) * 0.05;
   const sim = ai.ctx.sim;
   const data = ai.ctx.data;

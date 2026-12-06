@@ -128,8 +128,19 @@ pub extern "C" fn step(n_words: u32) -> u32 {
 }
 
 #[no_mangle]
-pub extern "C" fn render_buffer(x0: i32, y0: i32, x1: i32, y1: i32, detail: i32, player: i32, with_vis: i32) -> *const u8 {
-    let v = with_world(|w| render::render(w, x0, y0, x1, y1, detail, player, with_vis != 0), Vec::new());
+/// Tampon de rendu de la zone ; `n_pins` références de bâtiments (u32) dans le tampon d'entrée y sont ajoutées
+/// où qu'elles soient (sélection du joueur, voir `render::render_pinned`).
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn render_buffer(x0: i32, y0: i32, x1: i32, y1: i32, detail: i32, player: i32, with_vis: i32, n_pins: u32) -> *const u8 {
+    let pins: Vec<u32> = read_i32s(n_pins).into_iter().map(|x| x as u32).collect();
+    let v = with_world(|w| render::render_pinned(w, x0, y0, x1, y1, detail, player, with_vis != 0, &pins), Vec::new());
+    set_out_i32(&v)
+}
+
+/// Bâtiments de toute la carte que le joueur voit, et la grille « vue » de son équipe (`render::map_buildings`).
+#[no_mangle]
+pub extern "C" fn map_buildings(player: i32) -> *const u8 {
+    let v = with_world(|w| render::map_buildings(w, player), Vec::new());
     set_out_i32(&v)
 }
 

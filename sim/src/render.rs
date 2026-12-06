@@ -383,6 +383,13 @@ fn building_words(w: &World, b: usize, broods: &[(u32, u32)], out: &mut Vec<i32>
 /// Tampon de rendu pour la zone (en cases) [x0, x1] x [y0, y1].
 /// detail : 0 = vue stratégique (pas de tapis ni d'objets), 1 = bâtiments, 2 = tout.
 pub fn render(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32, player: i32, with_vis: bool) -> Vec<i32> {
+    render_pinned(w, x0, y0, x1, y1, detail, player, with_vis, &[])
+}
+
+/// Comme `render`, plus les bâtiments `pins` (références) encore vivants, où qu'ils soient : la sélection du
+/// joueur, dont la fiche reste à jour hors de l'écran (sans eux, l'image n'a que les bâtiments de la zone).
+#[allow(clippy::too_many_arguments)]
+pub fn render_pinned(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32, player: i32, with_vis: bool, pins: &[u32]) -> Vec<i32> {
     let mut out = vec![0i32; HEADER];
     out[0] = 1;
     out[1] = w.tick as i32;
@@ -416,6 +423,18 @@ pub fn render(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32, player
         }
         let small = matches!(bb.def().class, BClass::Belt | BClass::Inserter | BClass::Pylon | BClass::Wall);
         if detail == 0 && small {
+            continue;
+        }
+        building_words(w, b, &broods, &mut out);
+        nb += 1;
+    }
+    // bâtiments épinglés que la boucle de la zone n'a pas pris (références distinctes : la sélection du client)
+    for &r in pins {
+        let Some(b) = w.building(r) else { continue };
+        let bb = &w.buildings[b];
+        let small = matches!(bb.def().class, BClass::Belt | BClass::Inserter | BClass::Pylon | BClass::Wall);
+        let taken = bb.x >= mx0 && bb.y >= my0 && bb.x <= mx1 && bb.y <= my1 && !(detail == 0 && small);
+        if taken {
             continue;
         }
         building_words(w, b, &broods, &mut out);
@@ -571,6 +590,62 @@ pub fn render(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32, player
         out[11] = 1;
         for _ in 0..(w.vis_w * w.vis_w / 4) {
             out.push(0x0b0b_0b0b);
+        }
+    }
+    out
+}
+
+/// Bâtiments de toute la carte que le joueur voit en ce moment, pour la minicarte et la mémoire des bâtiments
+/// ennemis du client (lecture seule) : [n, côté de la grille de vision, puis n fois (référence, type | propriétaire << 8 | direction << 16
+/// | terminé << 18, x | y << 16), puis la grille « vue » de son équipe, un bit par case de vision (bit 1 des
+/// cases de 4 × 4 : 32 cases par mot, ligne après ligne)]. Ceux de son équipe toujours ; ceux des autres,
+/// si la case de vision de leur centre est vue (bit 1). Spectateur (joueur < 0) : tous, grille pleine.
+/// Tapis, bras, pylônes et murs exclus : la minicarte les prend dans l'image de la zone vue.
+pub fn map_buildings(w: &World, player: i32) -> Vec<i32> {
+    let team = if player >= 0 && (player as usize) < w.players.len() { Some(w.players[player as usize].team) } else { None };
+    let vw = w.vis_w.max(1);
+    let vis = team.and_then(|t| w.vis.get(t as usize));
+    let seen = |x: i32, y: i32| -> bool {
+        match vis {
+            None => true,
+            Some(v) => {
+                let (cx, cy) = ((x / 4).clamp(0, vw - 1), (y / 4).clamp(0, vw - 1));
+                v.get((cy * vw + cx) as usize).is_some_and(|&c| c & 1 != 0)
+            }
+        }
+    };
+    let mut out = vec![0i32, vw];
+    let mut n = 0;
+    for (b, bb) in w.buildings.iter().enumerate() {
+        if !bb.alive {
+            continue;
+        }
+        let def = bb.def();
+        if matches!(def.class, BClass::Belt | BClass::Inserter | BClass::Pylon | BClass::Wall) {
+            continue;
+        }
+        // centre comme au rendu du client : x + largeur / 2 (en demi-cases)
+        let own = team.is_some_and(|t| w.team_of(bb.owner) == t);
+        if !own && !seen((2 * bb.x + def.size.0 as i32) / 2, (2 * bb.y + def.size.1 as i32) / 2) {
+            continue;
+        }
+        out.extend_from_slice(&[
+            w.building_ref(b) as i32,
+            bb.kind as i32 | (bb.owner as i32) << 8 | (bb.dir as i32 & 3) << 16 | (bb.complete() as i32) << 18,
+            bb.x | bb.y << 16,
+        ]);
+        n += 1;
+    }
+    out[0] = n;
+    let cells = (vw * vw) as usize;
+    let mut word = 0u32;
+    for i in 0..cells {
+        if vis.is_none_or(|v| v.get(i).is_some_and(|&c| c & 1 != 0)) {
+            word |= 1 << (i % 32);
+        }
+        if i % 32 == 31 || i + 1 == cells {
+            out.push(word as i32);
+            word = 0;
         }
     }
     out

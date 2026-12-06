@@ -22,6 +22,7 @@ import { PlanTool } from "./plans.svelte.ts";
 import { Journal } from "./journal.ts";
 import type { MenuRole } from "./gameMenu.ts";
 import type { LabCount } from "./labs.ts";
+import { BuildingMemory, type MapSight } from "./fogMemory.ts";
 import * as Net from "./clientNet.ts";
 import * as Sim from "./clientSim.ts";
 import * as View from "./clientView.ts";
@@ -89,6 +90,17 @@ export class GameClient {
   /** nos usines (requête `quickFactories`, l'image n'ayant que les bâtiments de l'écran) et date de la dernière demande */
   quickFactories: QuickThing[] = [];
   quickFactoriesAt = 0;
+  /** bâtiments sélectionnés envoyés au Worker avec la zone vue (épinglés dans l'image), et ceux de la dernière image */
+  pinsSent = new Set<number>();
+  framePins: Set<number> | null = null;
+  /** bâtiments vus sur toute la carte (requête `mapBuildings`, minicarte) et date de la dernière demande */
+  mapSight: MapSight | null = null;
+  mapSightAt = 0;
+  /** mémoire des bâtiments ennemis aperçus (minicarte, fantômes gris sur la carte) */
+  /** fantômes gris dessinés pour cette version de la mémoire et cette grille de vision (syncGhosts) */
+  ghostsVersion = -1;
+  ghostsVis: Uint8Array | null = null;
+  memory = new BuildingMemory((k) => ({ w: this.data?.buildings[k]?.w ?? 1, h: this.data?.buildings[k]?.h ?? 1 }));
   /** Outils « Copier » / « Coller » des plans. */
   plans = new PlanTool(this);
   /** Journal des événements de la partie (ui/Journal.svelte). */

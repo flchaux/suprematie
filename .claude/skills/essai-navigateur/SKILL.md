@@ -1,11 +1,13 @@
 ---
 name: essai-navigateur
-description: Vérifier un affichage ou une interaction du client dans un vrai navigateur sur ce serveur sans carte graphique (captures, scénarios tools/e2e-*.mjs, WebGPU réel, client d'un worktree). À utiliser une seule fois, en fin de tâche, quand la modification change l'affichage ou une interaction que les tests Node ne couvrent pas.
+description: Vérifier un affichage du client dans un vrai navigateur sur ce serveur sans carte graphique (captures, scénarios tools/e2e-*.mjs, WebGPU réel, client d'un worktree). Pas par défaut : seulement si l'utilisateur demande un essai à l'écran, ou si la modification touche aux shaders, matériaux, attributs de sommets ou au pipeline WebGPU. Une seule fois, en fin de tâche.
 ---
 
 # Essai dans le navigateur
 
-Le rendu est logiciel sur cette machine : un navigateur prend un à deux cœurs sur quatre et le jeu y avance à moins d'une image par seconde. D'où la règle : **un seul scénario, le plus court qui montre la modification, une seule fois en fin de tâche**. Les règles du jeu se testent en Rust ou dans Node, jamais ici.
+Le rendu est logiciel sur cette machine : un navigateur prend un à deux cœurs sur quatre et le jeu y avance à moins d'une image par seconde. D'où la règle : **pas d'essai par défaut**. Seulement si l'utilisateur le demande, ou si la modification touche aux shaders, aux matériaux, aux attributs de sommets ou au pipeline WebGPU (erreurs que seul le navigateur montre). Alors : un seul scénario, le plus court qui montre la modification, une seule fois en fin de tâche. Les règles du jeu se testent en Rust ou dans Node, l'interface dans Node (logique sortie des composants), jamais ici. Sans essai, le compte rendu dit que l'affichage n'a pas été vu à l'écran.
+
+**Ne pas ajouter de scénario au dépôt** : copier un scénario existant dans un fichier temporaire (dossier de travail de la session), l'adapter, le lancer, ne pas le versionner. Un nouveau `tools/e2e-*.mjs` n'entre dans le dépôt que si l'utilisateur le demande.
 
 ## Lancer
 
