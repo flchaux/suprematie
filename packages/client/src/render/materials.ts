@@ -67,10 +67,12 @@ export function teamInstancedMesh(geometry: THREE.BufferGeometry, max: number, t
   accent.setUsage(THREE.DynamicDrawUsage);
   const tex = texScale > 0;
   const withHab = tex && !!hab && hab.k > 0;
-  const key = `${tex}|${withHab}`;
+  // habillage d'une unité terrestre (hauteur du modèle) ou d'un bâtiment : deux shaders
+  const habUnit = withHab && (hab.unitH ?? 0) > 0;
+  const key = `${tex}|${withHab}|${habUnit}`;
   let mat = own ? null : sharedMats.get(key);
   if (!mat) {
-    mat = teamMaterial(tex, withHab);
+    mat = teamMaterial(tex, withHab, habUnit);
     if (!own) sharedMats.set(key, mat);
   }
   const tm: TeamMesh = { mesh: null as unknown as THREE.InstancedMesh, team, accent, geos: new Map() };
@@ -109,7 +111,7 @@ export function teamGeometry(tm: TeamMesh, src: THREE.BufferGeometry): THREE.Buf
 /** Réglage du maillage dessiné (uniforme mis à jour pour chaque objet). */
 const meshData = (f: { object?: THREE.Object3D | null }): TeamMeshData | undefined => f.object?.userData.team as TeamMeshData | undefined;
 
-function teamMaterial(tex: boolean, withHab: boolean): THREE.MeshStandardNodeMaterial {
+function teamMaterial(tex: boolean, withHab: boolean, habUnit: boolean): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.65, metalness: 0.25 });
   const vcol = attribute("color", "vec3");
   // matière par pièce (attribut « mat ») : blindage peint, métal nu, métal sombre, peinture de danger,
@@ -166,6 +168,7 @@ function teamMaterial(tex: boolean, withHab: boolean): THREE.MeshStandardNodeMat
         k: uniform(0).onObjectUpdate((f) => meshData(f)?.hab?.k ?? 0),
         scale: uniform(1).onObjectUpdate((f) => meshData(f)?.hab?.scale ?? 1),
         y0: uniform(0).onObjectUpdate((f) => meshData(f)?.hab?.y0 ?? 0),
+        unitH: habUnit ? uniform(1).onObjectUpdate((f) => meshData(f)?.hab?.unitH || 1) : null,
       };
       const h = applyHabillage(hab, base, noise, keep, mix(float(1), ao, float(0.45)));
       base = h.color;
