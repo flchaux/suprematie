@@ -5,7 +5,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { readFileSync } from "node:fs";
 import { Sim } from "@supreme/shared";
 import type { GameData } from "@supreme/shared";
-import { canRequest, requestLines, requestCap, clampRequest, requestableItems, lineState } from "../src/game/requests.ts";
+import { canRequest, requestLines, requestCap, clampRequest, requestableItems, lineState, defaultQty, fill, reachTiles } from "../src/game/requests.ts";
 
 let d: GameData;
 const unit = (key: string) => d.units.find((u) => u.key === key)!;
@@ -58,5 +58,30 @@ describe("demandes de ravitaillement", () => {
     const rest = requestableItems(d, 0, [{ item: item("steel"), want: 40, have: 0 }]);
     expect(rest).not.toContain(item("steel"));
     expect(rest.length).toBe(all.length - 1);
+  });
+
+  it("réglage : quantité proposée, jauge d'une tuile", () => {
+    expect(defaultQty(25, 300, 600)).toBe(25);
+    expect(defaultQty(0, 300, 600)).toBe(40);
+    expect(defaultQty(0, 12, 600)).toBe(12);
+    expect(defaultQty(0, 0, 600)).toBe(40);
+    expect(defaultQty(0, 300, 15)).toBe(15);
+    expect(fill({ item: 1, want: 40, have: 10 })).toBe(0.25);
+    expect(fill({ item: 1, want: 40, have: 90 })).toBe(1);
+    expect(fill({ item: 1, want: 0, have: 3 })).toBe(0);
+  });
+
+  it("tuiles à portée : objets présents, marqués s'ils sont demandés, puis les autres sur demande", () => {
+    const reach = new Array(d.items.length).fill(0);
+    reach[item("steel")] = 120;
+    reach[item("gear")] = 8;
+    const lines = [{ item: item("gear"), want: 20, have: 0 }];
+    const choices = requestableItems(d, 0, lines);
+    const near = reachTiles(reach, choices, lines, false);
+    expect(near).toEqual([item("steel"), item("gear")].sort((a, b) => a - b).map((it) => ({ item: it, n: reach[it], asked: it === item("gear") })));
+    const all = reachTiles(reach, choices, lines, true);
+    expect(all.length).toBe(near.length + choices.filter((it) => reach[it] === 0).length);
+    expect(all.slice(near.length).every((t) => t.n === 0 && !t.asked)).toBe(true);
+    expect(reachTiles(null, choices, lines, false)).toEqual([]);
   });
 });
