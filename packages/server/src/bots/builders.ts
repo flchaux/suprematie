@@ -13,6 +13,8 @@ import { landComponents } from "./land.ts";
 import { pickTarget } from "./strategy.ts";
 import { newProject, busProject, type Project, type SpotState } from "./engineers.ts";
 import { fuelShort, fuelWeak, fuelBuilders } from "./fuel.ts";
+import { planPowerGen, repowerBuilder } from "./power.ts";
+import { feedBuilders } from "./feed.ts";
 import type { SkirmishAI } from "./ai.ts";
 
 export interface EngBuilder {
@@ -57,7 +59,7 @@ export function engBuilders(ai: SkirmishAI, u: BotUnit): EngBuilder[] {
         remote: m.id > 0,
         est: [10, 8],
         make: () => {
-          const g = ai.planner.planGenerator(m);
+          const g = planPowerGen(ai, m);
           if (!g) return null;
           m.prod += 400;
           ai.powerLow.delete(m);
@@ -78,8 +80,9 @@ export function engBuilders(ai: SkirmishAI, u: BotUnit): EngBuilder[] {
         const low = ai.stock(plate) < (ore === it.iron_ore ? 90 : 50);
         prio = (ore === it.iron_ore ? 720 : 715) - ext * 8 + (low ? 140 : 0);
         // cuivre en excès pendant que le fer manque : les extracteurs de cuivre attendent (le cuivre s'entassait à 500
-        // pendant que le fer restait sous le coût d'un extracteur, graine 7102)
-        if (ore === it.copper_ore && ext >= 1 && ai.stock(it.copper_plate) > 300 && ai.stock(it.iron_plate) < 150) prio = 0;
+        // pendant que le fer restait sous le coût d'un extracteur, graine 7102 ; seuil abaissé de 300 à 200 : graine 7304,
+        // une mine de cuivre à 95 placements prenait à 9 minutes le fer du module technologique, cuivre à 240 et montant)
+        if (ore === it.copper_ore && ext >= 1 && ai.stock(it.copper_plate) > 200 && ai.stock(it.iron_plate) < 150) prio = 0;
         if (m.id > 0 && ext < (ore === it.iron_ore ? 2 : 1)) prio = 905 - m.id;
       }
       if (prio > 0 && m.feeders < 12) {
@@ -99,7 +102,9 @@ export function engBuilders(ai: SkirmishAI, u: BotUnit): EngBuilder[] {
       if (k >= 0) {
         const type = pend[k];
         let prio = 800 - m.id * 50;
-        if (type === "lab" || type.startsWith("A:pack")) prio += P.techBias;
+        // module technologique : tous ses emplacements portent le goût de la personnalité pour la recherche (Tech : 850,
+        // au-dessus du seuil où les usines laissent les plaques aux chantiers, voir buildWaits)
+        if (type === "lab" || type.startsWith("A:pack") || m.role === "tech") prio += P.techBias;
         if (type.startsWith("factory")) prio += P.name === "rush" ? 80 : 20;
         // première usine (et ses fournisseurs) : avant tout le reste (ingénieurs et armée en dépendent)
         if ((isFactoryEntry(ai, type) || pend.slice(0, 4).includes("factory:land_factory")) && !hasFactorySlot(ai)) prio = 985;
@@ -169,7 +174,9 @@ export function engBuilders(ai: SkirmishAI, u: BotUnit): EngBuilder[] {
   } else if (arsenal && (arsenalBuilt(ai) < 14 || ai.stock(it.iron_plate) < 500)) {
     // pas de module de plus tant que l'arsenal n'est pas en marche, ou que le fer lui manque
   } else if (allBuilt && mods.length < maxMods && ai.tick > P.moduleDelay && (planDone || rich || coreDone || techFirst || ai.tick > P.moduleDelay * 2)) {
-    L.push({ name: "module", prio: techFirst ? 810 : 520, remote: true, est: [150, 60], make: () => makeModule(ai) });
+    // module technologique : épargne seulement son tapis principal (une quarantaine de tapis et le dépôt ; 150 fers
+    // attendaient de 7 à 13 minutes, graine 7304, et l'Électronique finissait vers 28 minutes)
+    L.push({ name: "module", prio: techFirst ? 810 + Math.max(0, P.techBias) : 520, remote: true, est: techFirst ? [60, 10] : [150, 60], make: () => makeModule(ai) });
   }
   // réserve presque pleine (plafond fixé par les dépôts) : un dépôt de plus près du centre, au plus
   // un par minute
@@ -178,6 +185,8 @@ export function engBuilders(ai: SkirmishAI, u: BotUnit): EngBuilder[] {
     L.push({ name: "depot", prio: 830, est: [8], make: () => makeDepot(ai, m0) });
   }
   fuelBuilders(ai, L);
+  repowerBuilder(ai, L);
+  feedBuilders(ai, L);
   arsenalBuilders(ai, L);
   navyBuilders(ai, L);
   landingBuilders(ai, L);
@@ -348,6 +357,8 @@ export function makeExtractor(ai: SkirmishAI, m: Module, ore: number): Project |
       s.next = ai.tick + 6000;
       continue;
     }
+    // aucun tapis devant un extracteur : il y verserait son minerai brut (voir Planner.lockFront)
+    for (const b of ai.ix.buildingsBy[ai.ctx.slot]) if (b.kind === ai.ids.b.extractor) ai.planner.lockFront(b.x, b.y, b.dir);
     const places = smelt ? ai.planner.planMine(m, s.x, s.y, toDepot) : ai.planner.planExtractor(m, s.x, s.y);
     if (!places) {
       ai.log("échec du tracé de mine", ore, "en", s.x, s.y, "essai", s.tries + 1, ":", ai.planner.lastFail);

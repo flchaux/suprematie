@@ -1597,9 +1597,10 @@ export class Planner {
     for (let ty = sy; ty < sy + 2; ty++) for (let tx = sx; tx < sx + 2; tx++) if (this.plan[this.idx(tx, ty)] !== P_FREE && this.plan[this.idx(tx, ty)] !== P_KEEP && this.plan[this.idx(tx, ty)] !== P_LANE) return this.fail("case du gisement réservée (" + this.plan[this.idx(tx, ty)] + ")");
     const [hx, hy] = this.netTarget(m, net);
     const inE = (x: number, y: number) => x >= sx && x < sx + 2 && y >= sy && y < sy + 2;
-    // arsenal : pas de tapis devant l'extracteur, à côté de la fonderie (il y verserait du minerai brut)
+    // pas de tapis devant l'extracteur, à côté de la fonderie (il y verserait du minerai brut : graine 7304, le tapis
+    // principal du module technologique recevait le minerai de fer d'une de ses deux mines ; avant décembre 2026,
+    // seulement pour l'arsenal)
     const front = (d: number): [number, number][] => {
-      if (!m.hub) return [];
       return d === 0 ? [[sx + 2, sy], [sx + 2, sy + 1]] : d === 1 ? [[sx, sy + 2], [sx + 1, sy + 2]] : d === 2 ? [[sx - 1, sy], [sx - 1, sy + 1]] : [[sx, sy - 1], [sx + 1, sy - 1]];
     };
     interface Cand {
