@@ -159,7 +159,7 @@ function extrudeGeometry(profile: [number, number][], depth: number, bevel: numb
  * Tuyau de section circulaire (`sides` côtés) le long d'un tracé polygonal, coudes arrondis de rayon `bend`,
  * extrémités fermées. Repères transportés parallèlement : la section ne vrille pas dans les coudes.
  */
-function tubeGeometry(path: [number, number, number][], radius: number, sides: number, bend: number): THREE.BufferGeometry {
+function tubeGeometry(path: [number, number, number][], radius: number, sides: number, bend: number, bendSteps = 3): THREE.BufferGeometry {
   const P = path.map((p) => new THREE.Vector3(p[0], p[1], p[2]));
   if (P.length < 2) P.push(new THREE.Vector3(0, 1, 0));
   const pts: THREE.Vector3[] = [P[0]];
@@ -178,7 +178,7 @@ function tubeGeometry(path: [number, number, number][], radius: number, sides: n
     // coude : courbe de Bézier quadratique entre les points d'entrée et de sortie
     const a = P[i].clone().addScaledVector(d1, -r);
     const c = P[i].clone().addScaledVector(d2, r);
-    const k = 3;
+    const k = bendSteps;
     for (let j = 0; j <= k; j++) {
       const t = j / k;
       pts.push(a.clone().multiplyScalar((1 - t) * (1 - t)).addScaledVector(P[i], 2 * t * (1 - t)).addScaledVector(c, t * t));
@@ -239,6 +239,59 @@ function coarser(part: Part): Part {
   }
 }
 
+/**
+ * Grosses unités (voir buildModel, `size`) : longueur visée d'une facette des formes rondes, en cases du monde.
+ * Une pièce lissée (profil tourné, anneau, tuyau, cylindre de 10 côtés ou plus) reçoit assez de côtés pour que
+ * ses facettes ne dépassent pas cette longueur une fois le modèle à l'échelle, sans en perdre ; au plus
+ * `ROUND_MAX_SIDES`.
+ */
+export const ROUND_EDGE = 0.1;
+export const ROUND_MAX_SIDES = 32;
+/** Section d'un anneau : au plus ce nombre de côtés. */
+const TORUS_MAX_SECTION = 10;
+/** Sphère : finesse 1 (80 faces) dès ce rayon en cases, 2 (320 faces) dès le suivant. */
+const SPHERE_R1 = 0.15;
+const SPHERE_R2 = 0.6;
+
+/** Pièce plus finement découpée, `k` cases du monde par unité locale de la pièce (échelle de la pièce et du modèle). */
+function finer(part: Part, k: number): Part {
+  if (!(k > 0)) return part;
+  const need = (r: number, s0: number) => {
+    const n = 2 * Math.round((Math.PI * r * k) / ROUND_EDGE);
+    return n > s0 ? Math.min(ROUND_MAX_SIDES, n) : s0;
+  };
+  switch (part.shape) {
+    case "lathe": {
+      let r = 0;
+      for (const [x] of part.profile ?? []) r = Math.max(r, Math.abs(x));
+      const arc = Math.min(360, part.arc ?? 360) / 360;
+      return { ...part, sides: Math.max(part.sides ?? 16, Math.round(need(r * arc, 0))) };
+    }
+    case "torus": {
+      // anneau : côtés selon son rayon, section selon l'épaisseur du tube
+      const sides = need(part.radius ?? 0.5, part.sides ?? 16);
+      const sec0 = Math.max(3, Math.round((part.sides ?? 16) / 4));
+      return { ...part, sides, tubeSides: Math.min(TORUS_MAX_SECTION, Math.max(sec0, need(part.tube ?? 0.08, 0))) };
+    }
+    case "tube": {
+      const r = part.radius ?? 0.05;
+      const bend = part.bend ?? r * 2;
+      return { ...part, sides: need(r, part.sides ?? 6), bendSteps: bend * k > 0.12 ? 6 : 3 };
+    }
+    case "cylinder":
+    case "cone":
+      if (!isSmooth(part)) return part;
+      return { ...part, sides: need(Math.max(part.radius ?? 0.5, part.radiusTop ?? 0), part.sides ?? 6) };
+    case "sphere": {
+      const r = (part.radius ?? 0.5) * k;
+      const d = r >= SPHERE_R2 ? 2 : r >= SPHERE_R1 ? 1 : 0;
+      return d > (part.detail ?? 0) ? { ...part, detail: d } : part;
+    }
+    default:
+      return part;
+  }
+}
+
 function shapeGeometry(part: Part): THREE.BufferGeometry {
   const sides = part.sides ?? 6;
   switch (part.shape) {
@@ -257,11 +310,11 @@ function shapeGeometry(part: Part): THREE.BufferGeometry {
       return extrudeGeometry(part.profile ?? [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]], part.depth ?? 1, part.bevel ?? 0);
     case "tube": {
       const r = part.radius ?? 0.05;
-      return tubeGeometry(part.path ?? [[0, 0, 0], [0, 1, 0]], r, part.sides ?? 6, part.bend ?? r * 2);
+      return tubeGeometry(part.path ?? [[0, 0, 0], [0, 1, 0]], r, part.sides ?? 6, part.bend ?? r * 2, part.bendSteps ?? 3);
     }
     case "torus":
       // section du tube : 4 côtés pour 16 autour de l'anneau (un anneau fin n'en demande pas plus)
-      return new THREE.TorusGeometry(part.radius ?? 0.5, part.tube ?? 0.08, Math.max(3, Math.round((part.sides ?? 16) / 4)), part.sides ?? 16, Math.min(360, part.arc ?? 360) * DEG).rotateX(Math.PI / 2);
+      return new THREE.TorusGeometry(part.radius ?? 0.5, part.tube ?? 0.08, part.tubeSides ?? Math.max(3, Math.round((part.sides ?? 16) / 4)), part.sides ?? 16, Math.min(360, part.arc ?? 360) * DEG).rotateX(Math.PI / 2);
     case "cone":
       return new THREE.ConeGeometry(part.radius ?? 0.5, part.height ?? 1, sides, 1);
     case "wedge": {
@@ -269,7 +322,7 @@ function shapeGeometry(part: Part): THREE.BufferGeometry {
       return wedgeGeometry(s[0], s[1], s[2]);
     }
     case "sphere":
-      return new THREE.IcosahedronGeometry(part.radius ?? 0.5, Math.max(0, Math.min(1, part.detail ?? 0)));
+      return new THREE.IcosahedronGeometry(part.radius ?? 0.5, Math.max(0, Math.min(2, part.detail ?? 0)));
     case "bevel": {
       const s = part.size ?? [1, 1, 1];
       return bevelGeometry(s[0], s[1], s[2], part.bevel ?? Math.min(s[0], s[1], s[2]) * 0.18);
@@ -508,13 +561,19 @@ const CREASE = 40 * DEG;
 /** niveau de détail réduit : formes rondes à moitié moins de côtés, encore lissées */
 const CREASE_LO = 50 * DEG;
 
+/** Plus grand facteur d'échelle d'une matrice (pièce dans le repère du modèle). */
+function matScale(m: THREE.Matrix4): number {
+  const e = m.elements;
+  return Math.sqrt(Math.max(e[0] * e[0] + e[1] * e[1] + e[2] * e[2], e[4] * e[4] + e[5] * e[5] + e[6] * e[6], e[8] * e[8] + e[9] * e[9] + e[10] * e[10]));
+}
+
 function isSmooth(part: Part): boolean {
   if (part.smooth !== undefined) return part.smooth;
   if (part.shape === "lathe" || part.shape === "tube" || part.shape === "torus") return true;
   return (part.shape === "cylinder" || part.shape === "cone") && (part.sides ?? 6) >= 10;
 }
 
-function flatten(parts: Part[], parentMatrix: THREE.Matrix4, out: Flat[], inherit: { pivot?: string; parent?: string; color?: ColorName; fine?: boolean }, depth = 0, lo = false): void {
+function flatten(parts: Part[], parentMatrix: THREE.Matrix4, out: Flat[], inherit: { pivot?: string; parent?: string; color?: ColorName; fine?: boolean }, depth = 0, lo = false, world = 0): void {
   if (depth > 4) return;
   for (const part of parts) {
     if (lo && (part.fine ?? inherit.fine)) continue;
@@ -527,14 +586,14 @@ function flatten(parts: Part[], parentMatrix: THREE.Matrix4, out: Flat[], inheri
       if (part.use) {
         const sub = KIT[part.use];
         if (!sub) continue;
-        flatten(sub, m, out, { pivot, parent, color: part.color ?? inherit.color, fine }, depth + 1, lo);
+        flatten(sub, m, out, { pivot, parent, color: part.color ?? inherit.color, fine }, depth + 1, lo, world);
         // la position du pivot d'un sous-ensemble est son origine
         if (part.pivot && !mirror) {
           out.push({ geo: new THREE.BufferGeometry(), color: "metal", pivot: part.pivot, pivotPos: new THREE.Vector3().setFromMatrixPosition(m) });
         }
         continue;
       }
-      let g = shapeGeometry(lo ? coarser(part) : part);
+      let g = shapeGeometry(lo ? coarser(part) : world > 0 ? finer(part, world * matScale(m)) : part);
       g.computeBoundingBox();
       const local = g.boundingBox!.clone();
       g.applyMatrix4(m);
@@ -615,9 +674,9 @@ interface Assembled {
 }
 
 /** Assemble un modèle ; `lo` : niveau de détail réduit (sans pièces fines, formes rondes à moitié moins de côtés). */
-function assemble(model: Model, lo: boolean): Assembled {
+function assemble(model: Model, lo: boolean, world = 0): Assembled {
   const flats: Flat[] = [];
-  flatten(model.parts, new THREE.Matrix4(), flats, {}, 0, lo);
+  flatten(model.parts, new THREE.Matrix4(), flats, {}, 0, lo, world);
   const skin = model.skin ? SKIN_LAYER[model.skin] : undefined;
   const origins = new Map<string, THREE.Vector3>();
   for (const f of flats) if (f.pivotPos && f.pivot && !origins.has(f.pivot)) origins.set(f.pivot, f.pivotPos);
@@ -674,12 +733,66 @@ function hasDetail(parts: Part[], depth = 0): boolean {
  * vignettes reprennent les mêmes géométries, qu'il ne faut pas modifier (les cloner avant).
  */
 const builtCache = new WeakMap<Model, BuiltModel>();
+const sizedCache = new WeakMap<Model, Map<number, BuiltModel>>();
 
-export function buildModel(model: Model): BuiltModel {
+/**
+ * Taille en jeu (cases, plus grande dimension au sol) à partir de laquelle une unité est construite plus finement :
+ * ses formes rondes prennent des côtés selon leur taille à l'écran (voir finer, ROUND_EDGE). En deçà, le modèle
+ * tel que décrit. La version allégée (caméra lointaine) ne change pas.
+ */
+export const BIG_UNIT = 1.4;
+
+/**
+ * Unités dessinées plus grandes que leur rayon : le ver-gouffre, presque tout entier sous terre (seule sa partie
+ * visible compte pour les collisions).
+ */
+const LOOK_SCALE: Record<string, number> = { chasm_worm: 2.2 };
+
+/**
+ * Taille d'une unité en jeu (cases) : la plus grande dimension au sol de son modèle mis à l'échelle. Un œuf garde
+ * celle de son rayon, les autres unités font 0,7 case au moins.
+ */
+export function unitSize(u: { key: string; radius: number; egg?: boolean }): number {
+  return (u.egg ? (u.radius * 2.2) / 256 : Math.max(0.7, (u.radius * 2.3) / 256)) * (LOOK_SCALE[u.key] ?? 1);
+}
+
+/** Largeur au sol (plus grande dimension en x ou z) du modèle tel que décrit, sans le construire en entier. */
+function footprintWidth(model: Model): number {
+  const flats: Flat[] = [];
+  flatten(model.parts, new THREE.Matrix4(), flats, {}, 0, false);
+  const box = new THREE.Box3();
+  for (const f of flats) {
+    if (!f.geo.getAttribute("position") || parseCond(f.pivot ?? f.parent ?? "")?.on) continue;
+    f.geo.computeBoundingBox();
+    if (f.geo.boundingBox) box.union(f.geo.boundingBox);
+  }
+  return box.isEmpty() ? 1 : Math.max(box.max.x - box.min.x, box.max.z - box.min.z, 0.01);
+}
+
+/**
+ * Construit un modèle. `size` : taille de l'unité en jeu (cases) ; une grosse unité (`BIG_UNIT` et plus) est
+ * construite plus finement de près.
+ */
+export function buildModel(model: Model, size = 0): BuiltModel {
+  if (size >= BIG_UNIT) {
+    let m = sizedCache.get(model);
+    if (!m) sizedCache.set(model, (m = new Map()));
+    const hit = m.get(size);
+    if (hit) return hit;
+    const built = buildModelAt(model, size / footprintWidth(model));
+    m.set(size, built);
+    return built;
+  }
   const hit = builtCache.get(model);
   if (hit) return hit;
-  const hi = assemble(model, false);
-  const lo = hasDetail(model.parts) ? assemble(model, true) : null;
+  const built = buildModelAt(model, 0);
+  builtCache.set(model, built);
+  return built;
+}
+
+function buildModelAt(model: Model, world: number): BuiltModel {
+  const hi = assemble(model, false, world);
+  const lo = hasDetail(model.parts) || world > 0 ? assemble(model, true) : null;
   const useLo = !!lo && lo.triangles < hi.triangles * (1 - LOD_MIN_SAVING);
   const pivots: BuiltPivot[] = [];
   for (const [name, geometry] of hi.pivots) {
@@ -706,7 +819,6 @@ export function buildModel(model: Model): BuiltModel {
   if (model.skin) built.skin = model.skin;
   if (model.lift) built.lift = Object.entries(model.lift);
   if (useLo) built.bodyLo = lo!.body;
-  builtCache.set(model, built);
   return built;
 }
 

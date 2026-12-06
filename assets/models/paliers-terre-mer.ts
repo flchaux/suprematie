@@ -3,6 +3,7 @@
 // Même famille que les versions de base (units.ts : light_tank, mobile_aa, submarine, frigate,
 // missile_cruiser), en plus gros, plus blindé, plus armé.
 import type { Model, Part, Vec3 } from "./types.ts";
+import { boulons, cable, caisse, echappement, frettes, phare } from "./details.ts";
 
 /**
  * Place une pièce le long d'un axe incliné (canon, rampe) : `base` = origine de l'axe, `elev` = angle
@@ -103,6 +104,21 @@ const heavy_tank: Model = {
     ...[0, 1, 2].map((i): Part => ({ shape: "cylinder", sides: 6, radius: 0.04, height: 0.16, pos: [0.7, 1.45, 0.5 - i * 0.1], rot: [-60, 0, -25], color: "dark", mirror: true, parent: "tourelle", fine: true })),
     { shape: "tube", radius: 0.012, sides: 4, path: [[-0.6, 1.4, -1.2], [-0.6, 2.05, -1.26]], color: "light", parent: "tourelle", fine: true },
     { shape: "tube", radius: 0.012, sides: 4, path: [[0.6, 1.4, -1.2], [0.6, 1.85, -1.24]], color: "light", parent: "tourelle", fine: true },
+    // détails de la caisse : boulons des jupes, phares, échappements arrière, câble de remorquage, maillons de
+    // rechange sur le glacis, crochets
+    ...boulons([1.438, 0.52, -1.2], [1.438, 0.52, 1.1], 6, "x", 0.018, { mirror: true }),
+    ...phare([0.95, 0.72, 1.5], 0.06, 1, "glow", { mirror: true }),
+    ...echappement([0.55, 0.78, -1.42], 0.07, 0.18, -1, { mirror: true }),
+    cable([[1.32, 0.7, 1.2], [1.3, 0.72, 0.2], [1.3, 0.72, -0.8], [1.25, 0.66, -1.4]], 0.025, "steel"),
+    ...[-0.3, -0.1, 0.1, 0.3].map((x) => incl([x, 0.97, 0.95], -26.9, 0.62, 0.05, { shape: "box", size: [0.17, 0.04, 0.12], color: "dark", fine: true })),
+    { shape: "torus", radius: 0.07, tube: 0.02, sides: 10, pos: [0.65, 0.4, 1.64], rot: [0, 0, 90], color: "steel", mirror: true, fine: true },
+    // tourelle : caisses de rangement de la nuque, rivets du pourtour, frettes et câble du canon, phare du tourelleau
+    ...caisse([0.45, 1.28, -1.42], [0.36, 0.2, 0.16], "dark", { mirror: true, parent: "tourelle" }),
+    ...boulons([-0.6, 1.47, 0.68], [0.6, 1.47, 0.68], 5, "y", 0.018, { parent: "tourelle" }),
+    ...boulons([0.86, 1.4, -0.7], [0.86, 1.4, 0.1], 4, "x", 0.018, { mirror: true, parent: "tourelle" }),
+    ...frettes([0, 1.25, 0.85], [0.75, 1.15], 0.115, 0.02, "dark", { parent: "tourelle" }),
+    ...phare([-0.25, 1.6, -0.32], 0.04, 1, "glow", { parent: "tourelle" }),
+    cable([[-0.86, 1.3, -0.95], [-0.9, 1.35, -0.4], [-0.86, 1.4, 0.2]], 0.02, "rubber", { parent: "tourelle" }),
   ],
 };
 

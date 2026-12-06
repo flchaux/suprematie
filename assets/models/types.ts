@@ -50,8 +50,12 @@ export interface Part {
    * loin (niveau de détail réduit). Hérité par les pièces d'un sous-ensemble `use`.
    */
   fine?: boolean;
-  /** sphere : finesse (0 : 20 faces, 1 : 80 faces) */
+  /** sphere : finesse (0 : 20 faces, 1 : 80 faces, 2 : 320 faces) */
   detail?: number;
+  /** torus : côtés de la section du tube (défaut : le quart de `sides`) */
+  tubeSides?: number;
+  /** tube : points par coude (défaut 3 ; le générateur en met 6 aux grosses unités) */
+  bendSteps?: number;
   radius?: number; // cylinder (bas), cone, sphere, tube, torus
   radiusTop?: number; // cylinder (haut), par défaut = radius
   height?: number; // cylinder, cone

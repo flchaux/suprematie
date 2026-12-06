@@ -3,7 +3,7 @@
 // &var=2 (variante 2 de chaque modèle : pièces « si:vN ») ou &var=all (chaque modèle une fois par variante, côte à côte)
 // &elev=15 (caméra basse, degrés) &pas=1 (jambes au bout de leur balancement ; 0,5 : à mi-course, genou plié ; voir render/gait.ts)
 import * as THREE from "three/webgpu";
-import { buildModel, depMatrix, fallbackModel, condShown, parseCond, parseDep, parseStrike, PLAYER_COLORS, withHatches, withVariant } from "../../packages/client/src/models/generator.ts";
+import { buildModel, depMatrix, fallbackModel, condShown, parseCond, parseDep, parseStrike, PLAYER_COLORS, unitSize, withHatches, withVariant } from "../../packages/client/src/models/generator.ts";
 import { RECEIVER_CLASSES } from "../../packages/shared/src/data.ts";
 import { teamInstancedMesh, setTeamColor, TEX_PER_TILE_UNIT, TEX_PER_TILE_BUILDING } from "../../packages/client/src/render/materials.ts";
 import { kneeHip, legAngles, legCode } from "../../packages/client/src/render/gait.ts";
@@ -26,7 +26,7 @@ const defs: { key: string; name: string; size: number; w: number; h: number; cls
     : set === "vehicles"
     ? Object.keys(VEHICLE_MODELS).map((k) => ({ key: k, name: k, size: k === "train" ? 2.6 : k === "cargo_drone" ? 1.1 : 0.8, w: 0, h: 0 }))
     : set === "units"
-    ? data.units.map((u: { key: string; name: string; radius: number }) => ({ key: u.key, name: u.name, size: Math.max(0.6, (u.radius * 2.4) / 256), w: 0, h: 0 }))
+    ? data.units.map((u: { key: string; name: string; radius: number; egg?: boolean }) => ({ key: u.key, name: u.name, size: Math.max(0.6, (u.radius * 2.4) / 256), w: 0, h: 0, game: unitSize(u) }))
     : set === "items"
       ? data.items.slice(1).map((it: { key: string; name: string }) => ({ key: it.key, name: it.name, size: 1, w: 0, h: 0 }))
       : data.buildings.map((b: { key: string; name: string; w: number; h: number; reach?: number; cls: number }) => ({ key: b.key, name: b.name, size: Math.max(b.w, b.h) * Math.max(1, b.reach ?? 1), w: b.w, h: b.h, cls: b.cls }));
@@ -39,7 +39,7 @@ const variants = (only ?? [])
     const base = defs.find((d) => d.key === k.replace(/_n\d+$/, ""));
     return base ? { ...base, key: k, name: `${base.name} ${k.slice(-1)}` } : { key: k, name: k, size: 1, w: 1, h: 1 };
   });
-const listed: { key: string; name: string; size: number; w: number; h: number; cls?: number; v?: number }[] = only ? [...defs.filter((d) => only.includes(d.key)), ...variants] : defs;
+const listed: { key: string; name: string; size: number; w: number; h: number; cls?: number; v?: number; game?: number }[] = only ? [...defs.filter((d) => only.includes(d.key)), ...variants] : defs;
 // ?var=all : chaque modèle à variantes répété pour chacune (nom suivi de « vN »)
 const list = params.get("var") === "all" && set !== "decor"
   ? listed.flatMap((d) => {
@@ -113,7 +113,8 @@ if (set === "decor") {
 if (set !== "decor") list.forEach((d, i) => {
   const desc = models[d.key];
   // bâtiments qui reçoivent des objets : avec leurs trappes, comme en jeu
-  const bare = buildModel(desc ?? fallbackModel());
+  // unités : construites comme en jeu (les grosses plus finement, voir BIG_UNIT)
+  const bare = buildModel(desc ?? fallbackModel(), set === "units" ? d.game ?? 0 : 0);
   const built = set === "buildings" && d.cls !== undefined && RECEIVER_CLASSES.has(d.cls) && d.w === d.h && d.w > 1 ? withHatches(bare, d.w) : bare;
   const size = new THREE.Vector3();
   built.box.getSize(size);
