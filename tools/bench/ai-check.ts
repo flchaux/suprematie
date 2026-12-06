@@ -40,8 +40,9 @@
 // arrêt, ni un ralliement (construction, production, recherche, attaque… : sinon « ✗ inactif », colonne blocages ;
 // les parties entre bots finissent le plus souvent avant 25 minutes ; pour une partie plus longue : --minutes 60) ;
 // et, à chaque tranche de 3 minutes après la 3e, la production totale de l'IA doit augmenter
-// (économie bloquée sinon ; sauf pour des Transhumants qui n'ont plus aucun générateur, ni posé ni replié : économie
-// détruite par l'adversaire, pas un blocage du bot). Sortie 1 si un jalon manque. Une IA partie sur une île (aucun adversaire
+// (économie bloquée sinon ; sauf pour des Transhumants qui n'ont plus aucun générateur ou plus aucun atelier, ni posé ni
+// replié : économie détruite par l'adversaire, pas un blocage du bot ; l'atelier de secours de l'Arche coûte 40 plaques
+// de fer, 16 engrenages et 12 plaques de cuivre, que plus rien ne fond une fois le campement rasé). Sortie 1 si un jalon manque. Une IA partie sur une île (aucun adversaire
 // joignable à pied) n'est pas tenue aux jalons d'attaque et de pertes, et c'est affiché.
 import { readFileSync } from "node:fs";
 import { Sim, pack, parseBotDump, hasTech, ORDER_DELAY, BUILD_FULL, O } from "../../packages/shared/src/index.ts";
@@ -126,7 +127,7 @@ interface Track {
   extra?: string;
   at: Record<string, number>;
   produced: number[];
-  /** Transhumants : relevé par relevé, plus aucun générateur (posé ou replié) */
+  /** Transhumants : relevé par relevé, plus aucun générateur ou plus aucun atelier (posé ou replié) */
   ruined: boolean[];
   stalls: number[];
   /** ordres actifs (ni déplacement, ni arrêt, ni ralliement) par tranche de 10 minutes */
@@ -183,6 +184,8 @@ async function play(seed: number, races: number[], teams: boolean): Promise<Trac
   const engKinds = new Set(data.units.map((u, i) => (u.buildPower > 0 && u.key !== "commander" ? i : -1)).filter((i) => i >= 0));
   const tGen = data.buildings.findIndex((b) => b.key === "t_generator");
   const chGen = data.units.findIndex((u) => u.key === "ch_generator");
+  const tShop = data.buildings.findIndex((b) => b.key === "t_workshop");
+  const chShop = data.units.findIndex((u) => u.key === "ch_workshop");
   const combat = new Set(data.units.map((u, i) => (u.weapons.length > 0 && u.buildPower === 0 && u.key !== "commander" ? i : -1)).filter((i) => i >= 0));
   const factory = new Set(data.buildings.map((b, i) => (b.factory > 0 ? i : -1)).filter((i) => i >= 0));
   const organ = new Set(["leaves", "taproot"].map((k) => data.buildings.findIndex((b) => b.key === k)));
@@ -273,8 +276,8 @@ async function play(seed: number, races: number[], teams: boolean): Promise<Trac
         for (let i = 0; i < nPlayers; i++) {
           if (view.players[i].alive) {
             tracks[i].produced.push(Array.from(view.players[i].produced).reduce((a, b) => a + b, 0));
-            const gens = races[i] === 2 && (view.buildings.some((b) => b.owner === i && b.kind === tGen) || view.units.some((u) => u.owner === i && u.kind === chGen));
-            tracks[i].ruined.push(races[i] === 2 && !gens);
+            const has = (bk: number, uk: number) => view.buildings.some((b) => b.owner === i && b.kind === bk) || view.units.some((u) => u.owner === i && u.kind === uk);
+            tracks[i].ruined.push(races[i] === 2 && (!has(tGen, chGen) || !has(tShop, chShop)));
           }
           else if (tracks[i].dead === undefined) tracks[i].dead = tick / MIN;
         }
