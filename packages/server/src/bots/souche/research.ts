@@ -38,19 +38,31 @@ export function soucheResearch(ai: SkirmishAI, S: SoucheState, T: Terrain, out: 
   ai.log("recherche", ai.ctx.data.techs[t].key);
 }
 
-/** Prochaine recherche (ou mutation) à lancer, -1 : aucune. */
+/**
+ * Prochaine recherche (ou mutation) à lancer, -1 : aucune. Liste de la personnalité épuisée (ou rien d'ouvert dedans) :
+ * toute autre recherche de la Souche, du palier le plus bas d'abord, sans prendre une mutation dont l'autre de la paire
+ * est encore dans la liste (partie du 6 décembre 2026 : liste Adaptive finie vers 130 min, Matrice inactive 100 minutes
+ * avec onze recherches ouvertes).
+ */
 export function nextResearch(ai: SkirmishAI): number {
   const techs = ai.ctx.data.techs;
-  for (const k of soucheResearchList(ai)) {
-    const t = ai.ids.t[k];
-    if (t === undefined || ai.has(t)) continue;
+  const list = soucheResearchList(ai);
+  const ok = (t: number): boolean => {
     const td = techs[t];
-    if (td.race !== 1 || !prereqOk(ai, t)) continue;
     // mutation : l'autre de la paire est déjà prise
-    if (td.excl !== 0 && ai.has(td.excl)) continue;
-    return t;
+    return !ai.has(t) && td.race === 1 && prereqOk(ai, t) && !(td.excl !== 0 && ai.has(td.excl));
+  };
+  for (const k of list) {
+    const t = ai.ids.t[k];
+    if (t !== undefined && ok(t)) return t;
   }
-  return -1;
+  const wanted = new Set(list.map((k) => ai.ids.t[k]));
+  let best = -1;
+  for (let t = 1; t < techs.length; t++) {
+    if (!ok(t) || (techs[t].excl !== 0 && wanted.has(techs[t].excl))) continue;
+    if (best < 0 || techs[t].tier < techs[best].tier) best = t;
+  }
+  return best;
 }
 
 /** Caractères acquis : la famille d'armes qui nous a fait le plus de dégâts, dès qu'elle peut être fixée. */
