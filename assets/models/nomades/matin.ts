@@ -215,13 +215,17 @@ function affut(): Part[] {
   return porte("si:mastiff_gun#tourelle", GARROT, [
     { shape: "cylinder", sides: 10, radius: 0.36, height: 0.12, pos: [0, 1.76, 0.12], color: "steel" },
     { shape: "bevel", size: [0.5, 0.32, 0.6], pos: [0, 1.98, 0.06], bevel: 0.05, color: "dark" },
-    { shape: "cylinder", sides: 8, radius: 0.075, height: 1.3, pos: [0.17, 2.02, 0.84], rot: [90, 0, 0], color: "steel", mirror: true },
     { shape: "cylinder", sides: 8, radius: 0.12, height: 0.5, pos: [0.17, 2.02, 0.56], rot: [90, 0, 0], color: "dark", mirror: true },
-    { shape: "cylinder", sides: 8, radius: 0.11, height: 0.16, pos: [0.17, 2.02, 1.5], rot: [90, 0, 0], color: "dark", mirror: true },
     { shape: "box", size: [0.34, 0.5, 0.07], pos: [0.5, 2.04, 0.32], rot: [-8, 28, 0], color: "faction", mirror: true },
     { shape: "cylinder", sides: 8, radius: 0.22, height: 0.24, pos: [0.44, 1.96, -0.12], rot: [0, 0, 90], color: "rust", mirror: true },
     { shape: "box", size: [0.12, 0.1, 0.03], pos: [0, 2.06, 0.37], color: "amber" },
-  ]);
+  ]).concat(
+    // fûts jumelés qui reculent au tir (même condition, noyau au garrot : ils visent avec l'affût)
+    porte("si:mastiff_gun#recul|0,0,-0.18#futs", GARROT, [
+      { shape: "cylinder", sides: 8, radius: 0.075, height: 1.3, pos: [0.17, 2.02, 0.84], rot: [90, 0, 0], color: "steel", mirror: true },
+      { shape: "cylinder", sides: 8, radius: 0.11, height: 0.16, pos: [0.17, 2.02, 1.5], rot: [90, 0, 0], color: "dark", mirror: true },
+    ]),
+  );
 }
 
 /** Grappin magnétique : gros tambour de câble, affût, grappin à tête aimantée ; le câble part de la bouche (pivot

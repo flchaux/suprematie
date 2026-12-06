@@ -916,7 +916,8 @@ export function strikePhase(age: number, T: number): number {
 /**
  * Recul d'un canon : pivot « recul|x,y,z#nom ». Modélisé en batterie, le fût (et ce qu'il porte) part de (x, y, z)
  * (unités du modèle, le long de son axe, vers l'arrière) au tick du tir et revient en batterie, d'autant plus lentement
- * que le recul est long ; il suit l'orientation du haut du corps (pivot « tourelle »), comme une frappe.
+ * que le recul est long. Il vise comme une tourelle, autour de son origine : la poser sur l'axe de la tourelle qui le
+ * porte (repère vide `{ use: "axe", pos, pivot }`, ou noyau des Transhumants), pas sur le fût.
  */
 export interface Recoil { x: number; y: number; z: number; T: number }
 export function parseRecoil(name: string): Recoil | null {

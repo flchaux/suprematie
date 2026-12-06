@@ -129,6 +129,22 @@ export function incl(base: Vec3, elev: number, d: number, h: number, p: Part): P
   return { ...p, pos: [base[0], q(base[1] + s * d + c * h), q(base[2] + c * d - s * h)], rot: [r[0] - elev, r[1], r[2]] };
 }
 
+/**
+ * Fût qui recule au tir (pivot « recul|x,y,z#nom », voir parseRecoil dans generator.ts) : même condition que l'arme
+ * `arme` (« sauf:…#tourelle », « si:…#tourelle_aa », ou « tourelle » sans condition), noyau sur l'axe `axe` de la
+ * tourelle qui le porte (il vise avec elle), puis les pièces, qui reculent de `v` (vers l'arrière, le long du fût).
+ */
+export function recul(arme: string, axe: Vec3, v: Vec3, nom: string, parts: Part[]): Part[] {
+  const i = arme.indexOf("#");
+  const pivot = `${i >= 0 ? arme.slice(0, i + 1) : ""}recul|${v.join(",")}#${nom}`;
+  return [{ shape: "box", size: [0.02, 0.02, 0.02], pos: axe, color: "dark", pivot }, ...parts.map((p): Part => ({ ...p, pivot, parent: undefined }))];
+}
+/** Recul de `d` le long d'un fût relevé de `elev` degrés (vers l'arrière et vers le bas). */
+export function reculIncl(d: number, elev: number): Vec3 {
+  const r = (elev * Math.PI) / 180;
+  return [0, q(-d * Math.sin(r)), q(-d * Math.cos(r))];
+}
+
 /** Profil (rayon, longueur) d'un fût de canon : culasse, fût, manchon, frein de bouche. */
 export function fut(r: number, l: number): [number, number][] {
   return [[0, 0], [q(r * 1.6), 0], [q(r * 1.6), q(l * 0.1)], [q(r * 1.1), q(l * 0.14)], [q(r), q(l * 0.5)], [q(r * 1.25), q(l * 0.52)], [q(r * 1.25), q(l * 0.6)], [q(r), q(l * 0.62)], [q(r * 0.9), q(l * 0.88)], [q(r * 1.5), q(l * 0.9)], [q(r * 1.5), q(l)], [0, q(l)]];

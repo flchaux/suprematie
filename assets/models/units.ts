@@ -437,7 +437,8 @@ export const UNIT_MODELS: Record<string, Model> = {
       { shape: "cylinder", sides: 10, radius: 0.11, height: 0.04, pos: [0.22,1.23,-0.35], color: "dark", parent: "tourelle", fine: true },
       // masque et canon : évacuateur de fumées, frein de bouche
       { shape: "bevel", size: [0.42,0.26,0.22], pos: [0,1.0,0.48], bevel: 0.04, color: "dark", parent: "tourelle" },
-      { shape: "lathe", sides: 10, pos: [0,1.0,0.55], rot: [90,0,0], color: "steel", pivot: "recul|0,0,-0.22#canon", profile: [[0,0.0],[0.1,0.0],[0.1,0.089],[0.075,0.134],[0.075,0.46],[0.1,0.505],[0.1,0.653],[0.075,0.697],[0.068,1.002],[0.11,1.016],[0.11,1.113],[0.09,1.128],[0.09,1.15],[0,1.15]] },
+      { use: "axe", pos: [0,1.0,-0.1], pivot: "recul|0,0,-0.22#canon" },
+      { shape: "lathe", sides: 10, pos: [0,1.0,0.55], rot: [90,0,0], color: "steel", parent: "recul|0,0,-0.22#canon", profile: [[0,0.0],[0.1,0.0],[0.1,0.089],[0.075,0.134],[0.075,0.46],[0.1,0.505],[0.1,0.653],[0.075,0.697],[0.068,1.002],[0.11,1.016],[0.11,1.113],[0.09,1.128],[0.09,1.15],[0,1.15]] },
       { shape: "box", size: [0.24,0.05,0.08], pos: [0,1.0,1.63], color: "dark", parent: "recul|0,0,-0.22#canon", fine: true },
       // lance-fumigènes, antenne
       ...[0, 1, 2].map((i): Part => ({ shape: "cylinder", sides: 6, radius: 0.035, height: 0.14, pos: [0.42,1.12 + i * 0.0,0.2 - i * 0.09], rot: [-60,0,-25], color: "dark", mirror: true, parent: "tourelle", fine: true })),
@@ -477,7 +478,8 @@ export const UNIT_MODELS: Record<string, Model> = {
       // berceau, tourillons, fût d'acier (évacuateur, frein de bouche), filet cyan, freins de recul
       incl([0, 1.32, 0.1], 24, 0.2, 0, { shape: "box", size: [0.34, 0.32, 0.6], color: "dark", parent: "tourelle" }),
       { shape: "cylinder", sides: 10, radius: 0.1, height: 0.5, pos: [0, 1.32, 0.1], rot: [0, 0, 90], color: "steel", parent: "tourelle" },
-      incl([0, 1.32, 0.1], 24, 0.2, 0, { shape: "lathe", sides: 10, rot: [90, 0, 0], color: "steel", pivot: "recul|0,-0.122,-0.274#fut", profile: lcFut(0.11, 2.07) }),
+      { use: "axe", pos: [0, 1.2, -0.25], pivot: "recul|0,-0.122,-0.274#fut" },
+      incl([0, 1.32, 0.1], 24, 0.2, 0, { shape: "lathe", sides: 10, rot: [90, 0, 0], color: "steel", parent: "recul|0,-0.122,-0.274#fut", profile: lcFut(0.11, 2.07) }),
       incl([0, 1.32, 0.1], 24, 1.25, 0, { shape: "cylinder", sides: 10, radius: 0.145, height: 0.24, rot: [90, 0, 0], color: "steel", parent: "recul|0,-0.122,-0.274#fut" }),
       incl([0, 1.32, 0.1], 24, 0.95, 0.125, { shape: "box", size: [0.04, 0.03, 1.1], color: "glow", parent: "recul|0,-0.122,-0.274#fut" }),
       incl([0.12, 1.32, 0.1], 24, 0.62, -0.1, { shape: "cylinder", sides: 6, radius: 0.035, height: 0.6, rot: [90, 0, 0], color: "steel", mirror: true, parent: "tourelle", fine: true }),
@@ -949,7 +951,8 @@ export const UNIT_MODELS: Record<string, Model> = {
       { shape: "tube", radius: 0.016, sides: 4, path: [[0.45, 2.06, -0.65], [0.45, 2.6, -0.7]], color: "light", parent: "tourelle", fine: true },
       // berceau, très long fût clair tourné (évacuateur, frein de bouche), filet cyan, freins de recul
       incl([0, 1.85, 0.4], 12, 0.15, 0, { shape: "box", size: [0.6, 0.52, 0.7], color: "dark", parent: "tourelle" }),
-      incl([0, 1.85, 0.4], 12, 0.3, 0, { shape: "lathe", sides: 12, rot: [90, 0, 0], color: "light", pivot: "recul|0,-0.094,-0.44#fut", profile: [[0, 0], [0.24, 0], [0.24, 0.5], [0.2, 0.56], [0.2, 3.32], [0.27, 3.38], [0.27, 3.96], [0.22, 4.02], [0, 4.02]] }),
+      { use: "axe", pos: [0, 1.4, 0], pivot: "recul|0,-0.094,-0.44#fut" },
+      incl([0, 1.85, 0.4], 12, 0.3, 0, { shape: "lathe", sides: 12, rot: [90, 0, 0], color: "light", parent: "recul|0,-0.094,-0.44#fut", profile: [[0, 0], [0.24, 0], [0.24, 0.5], [0.2, 0.56], [0.2, 3.32], [0.27, 3.38], [0.27, 3.96], [0.22, 4.02], [0, 4.02]] }),
       incl([0, 1.85, 0.4], 12, 2.3, 0, { shape: "cylinder", sides: 12, radius: 0.25, height: 0.4, rot: [90, 0, 0], color: "steel", parent: "recul|0,-0.094,-0.44#fut" }),
       incl([0, 1.85, 0.4], 12, 1.5, 0.2, { shape: "box", size: [0.05, 0.05, 1.5], color: "glow", parent: "recul|0,-0.094,-0.44#fut" }),
       incl([0, 1.85, 0.4], 12, 3.0, 0.2, { shape: "box", size: [0.05, 0.05, 0.9], color: "glow", parent: "recul|0,-0.094,-0.44#fut" }),

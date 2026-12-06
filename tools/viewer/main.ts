@@ -155,7 +155,7 @@ if (set !== "decor") list.forEach((d, i) => {
     const ang = legAngles((pas * Math.PI) / 2, leg, pas ? 1 : 0, { hip: 0, knee: 0 });
     const hipName = kneeHip(base);
     const hip = hipName ? built.pivots.find((h) => (parseCond(h.name)?.base ?? h.name) === hipName)?.origin : undefined;
-    // canon qui recule (« recul|… ») : ?recul=1 au plus loin (par défaut : en batterie) ; il suit la tourelle
+    // canon qui recule (« recul|… ») : ?recul=1 au plus loin (par défaut : en batterie) ; il vise comme une tourelle
     const recoil = parseRecoil(base);
     const recul = Number(params.get("recul") ?? 0);
     const pose = steps
@@ -165,15 +165,14 @@ if (set !== "decor") list.forEach((d, i) => {
         : leg
           ? new THREE.Matrix4().makeRotationX(ang.hip)
           : recoil
-            ? new THREE.Matrix4().makeTranslation(recoil.x * recul, recoil.y * recul, recoil.z * recul)
+            ? new THREE.Matrix4().makeRotationY(0.5).multiply(new THREE.Matrix4().makeTranslation(recoil.x * recul, recoil.y * recul, recoil.z * recul))
             : new THREE.Matrix4().makeRotationY(/^chenille_p/.test(base) || /^fixe/.test(cond?.base ?? "") || parseWheel(base) > 0 ? 0 : 0.5);
     // droïde roulant : « boule » (roulé) ou pièces « deplie… » (déployé) selon ?dep, comme dans le jeu (par défaut : roulé)
     const fold = /^boule/.test(base) ? 1 - Number(params.get("dep") ?? 0) : /^deplie/.test(base) ? Number(params.get("dep") ?? 0) : 1;
     if (fold < 1) pose.scale(new THREE.Vector3(1, 1, 1).multiplyScalar(Math.max(0.001, fold)));
-    const tur = parseStrike(base) || recoil ? built.pivots.find((t) => (parseCond(t.name)?.base ?? t.name) === "tourelle")?.origin : undefined;
+    const tur = parseStrike(base) ? built.pivots.find((t) => (parseCond(t.name)?.base ?? t.name) === "tourelle")?.origin : undefined;
     const m = tur
       ? root.clone().multiply(new THREE.Matrix4().makeTranslation(tur.x, tur.y, tur.z)).multiply(new THREE.Matrix4().makeRotationY(0.5)).multiply(new THREE.Matrix4().makeTranslation(p.origin.x - tur.x, p.origin.y - tur.y, p.origin.z - tur.z))
-        .multiply(recoil ? pose : new THREE.Matrix4())
       : root.clone().multiply(new THREE.Matrix4().makeTranslation(p.origin.x, p.origin.y, p.origin.z)).multiply(pose);
     pm.mesh.setMatrixAt(0, m);
     setTeamColor(pm, 0, color);

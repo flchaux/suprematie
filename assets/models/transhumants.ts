@@ -5,7 +5,7 @@
 // (relevées sur les côtés) et posent quatre stabilisateurs au sol : on voit un véhicule arrêté.
 // Repère : +x à droite, +y en haut, +z vers l'avant ; le jeu met chaque modèle à la taille de son emprise.
 import type { Model, Part, Vec3 } from "./types.ts";
-import { q, incl, fut, chenille, coffre, bache } from "./nomades/commun.ts";
+import { q, incl, fut, chenille, coffre, bache, recul, reculIncl } from "./nomades/commun.ts";
 import type { C } from "./nomades/commun.ts";
 import { foreuseNomade } from "./nomades/foreuse.ts";
 import { fonderieNomade } from "./nomades/fonderie.ts";
@@ -123,8 +123,10 @@ export const TRANSH_UNIT_MODELS: Record<string, Model> = nomades({
       { shape: "cylinder", sides: 12, radius: 0.46, height: 0.14, pos: [0, 1.04, 1.7], color: "steel", pivot: CANON },
       { shape: "extrude", profile: [[-0.38, -0.42], [0.38, -0.42], [0.44, 0.02], [0.3, 0.4], [-0.3, 0.4], [-0.44, 0.02]], depth: 0.32, bevel: 0.04, pos: [0, 1.26, 1.66], rot: [90, 0, 0], color: "metal", parent: CANON },
       { shape: "box", size: [0.5, 0.03, 0.5], pos: [0, 1.43, 1.64], color: "faction", parent: CANON },
-      { shape: "cylinder", sides: 8, radius: 0.075, height: 0.9, pos: [0, 1.26, 2.43], rot: [90, 0, 0], color: "steel", parent: CANON },
-      { shape: "cylinder", sides: 8, radius: 0.11, height: 0.14, pos: [0, 1.26, 2.86], rot: [90, 0, 0], color: "dark", parent: CANON },
+      ...recul(CANON, [0, 1.04, 1.7], [0, 0, -0.2], "canon", [
+        { shape: "cylinder", sides: 8, radius: 0.075, height: 0.9, pos: [0, 1.26, 2.43], rot: [90, 0, 0], color: "steel" },
+        { shape: "cylinder", sides: 8, radius: 0.11, height: 0.14, pos: [0, 1.26, 2.86], rot: [90, 0, 0], color: "dark" },
+      ]),
       { shape: "lathe", sides: 8, pos: [0, 1.26, 1.94], rot: [90, 0, 0], color: "dry", parent: CANON, profile: [[0, 0], [0.17, 0], [0.12, 0.12], [0, 0.14]] },
       // passerelle : caisse d'acier, fente vitrée, toit de bâche, gyrophare
       { shape: "bevel", size: [1.7, 0.5, 0.62], pos: [0, 1.22, 0.85], bevel: 0.05, color: "metal" },
@@ -147,8 +149,10 @@ export const TRANSH_UNIT_MODELS: Record<string, Model> = nomades({
       // tourelle antiaérienne arrière (pivot) : socle, caisse, deux fûts relevés
       { shape: "cylinder", sides: 10, radius: 0.3, height: 0.14, pos: [0, 1.04, -2.02], color: "steel", pivot: FLAK },
       { shape: "box", size: [0.44, 0.26, 0.4], pos: [0, 1.24, -2.04], color: "metal", parent: FLAK },
-      incl([0.13, 1.3, -1.95], 50, 0.35, 0, { shape: "cylinder", sides: 6, radius: 0.04, height: 0.7, rot: [90, 0, 0], color: "steel", mirror: true, parent: FLAK }),
-      incl([0.13, 1.3, -1.95], 50, 0.72, 0, { shape: "cylinder", sides: 8, radius: 0.055, height: 0.1, rot: [90, 0, 0], color: "dark", mirror: true, parent: FLAK, fine: true }),
+      ...recul(FLAK, [0, 1.04, -2.02], reculIncl(0.08, 50), "futs", [
+        incl([0.13, 1.3, -1.95], 50, 0.35, 0, { shape: "cylinder", sides: 6, radius: 0.04, height: 0.7, rot: [90, 0, 0], color: "steel", mirror: true }),
+        incl([0.13, 1.3, -1.95], 50, 0.72, 0, { shape: "cylinder", sides: 8, radius: 0.055, height: 0.1, rot: [90, 0, 0], color: "dark", mirror: true, fine: true }),
+      ]),
       { shape: "box", size: [0.3, 0.03, 0.2], pos: [0, 1.38, -2.1], color: "faction", parent: FLAK },
       // coffres sanglés sur le pont, mât à fanion
       ...coffre([-0.78, 1.08, 0.38], [0.36, 0.22, 0.4], "wood"),
@@ -201,8 +205,11 @@ export const TRANSH_UNIT_MODELS: Record<string, Model> = nomades({
   // de toile, mât d'observation (pivot « tourelle ») à optique ambre et mitrailleuse, bidons
   tracker: {
     parts: [
-      { use: "roue_d", pos: [0.62, 0.3, 0.7], scale: [0.6, 0.6, 0.6], mirror: true },
-      { use: "roue_d", pos: [0.62, 0.3, -0.7], scale: [0.6, 0.6, 0.6], mirror: true },
+      // roues : elles tournent avec la distance parcourue (origine des pivots sur les essieux)
+      { use: "axe", pos: [0, 0.3, 0.7], pivot: "roue|0.3#av" },
+      { use: "axe", pos: [0, 0.3, -0.7], pivot: "roue|0.3#ar" },
+      { use: "roue_d", pos: [0.62, 0.3, 0.7], scale: [0.6, 0.6, 0.6], mirror: true, pivot: "roue|0.3#av" },
+      { use: "roue_d", pos: [0.62, 0.3, -0.7], scale: [0.6, 0.6, 0.6], mirror: true, pivot: "roue|0.3#ar" },
       { shape: "box", size: [1.1, 0.06, 0.1], pos: [0, 0.3, 0.7], color: "dark" },
       { shape: "box", size: [1.1, 0.06, 0.1], pos: [0, 0.3, -0.7], color: "dark" },
       // caisse ouverte
@@ -225,7 +232,7 @@ export const TRANSH_UNIT_MODELS: Record<string, Model> = nomades({
       // mitrailleuse d'origine (cachée par une autre arme)
       noyau(ARME_PISTEUR, [0, 0.78, -0.3]),
       { shape: "box", size: [0.1, 0.1, 0.24], pos: [0, 0.78, -0.25], color: "dark", parent: ARME_PISTEUR },
-      { shape: "cylinder", sides: 6, radius: 0.025, height: 0.5, pos: [0, 0.8, 0.1], rot: [90, 0, 0], color: "steel", parent: ARME_PISTEUR },
+      ...recul(ARME_PISTEUR, [0, 0.78, -0.3], [0, 0, -0.06], "canon", [{ shape: "cylinder", sides: 6, radius: 0.025, height: 0.5, pos: [0, 0.8, 0.1], rot: [90, 0, 0], color: "steel" }]),
       ...equipementPisteur(),
       ...variantesPisteur(),
     ],
@@ -252,7 +259,7 @@ export const TRANSH_UNIT_MODELS: Record<string, Model> = nomades({
       { shape: "extrude", profile: [[-0.4, -0.45], [0.4, -0.45], [0.46, 0.05], [0.28, 0.4], [-0.28, 0.4], [-0.46, 0.05]], depth: 0.04, pos: [0, 0.85, -0.07], rot: [90, 0, 0], scale: [0.76, 0.76, 1], color: "faction", parent: "tourelle" },
       noyau(ARME_CAVALIER, [0, 0.72, -0.05]),
       { shape: "lathe", sides: 8, pos: [0, 0.72, 0.3], rot: [90, 0, 0], color: "dry", parent: ARME_CAVALIER, profile: [[0, 0], [0.15, 0], [0.11, 0.12], [0, 0.14]] },
-      { shape: "lathe", sides: 10, pos: [0, 0.72, 0.34], rot: [90, 0, 0], color: "steel", parent: ARME_CAVALIER, profile: fut(0.05, 0.95) },
+      ...recul(ARME_CAVALIER, [0, 0.72, -0.05], [0, 0, -0.14], "canon", [{ shape: "lathe", sides: 10, pos: [0, 0.72, 0.34], rot: [90, 0, 0], color: "steel", profile: fut(0.05, 0.95) }]),
       { shape: "cylinder", sides: 8, radius: 0.09, height: 0.06, pos: [-0.15, 0.89, -0.2], color: "dark", parent: "tourelle" },
       { shape: "tube", radius: 0.01, sides: 4, path: [[0.22, 0.85, -0.35], [0.22, 1.35, -0.42]], color: "steel", parent: "tourelle", fine: true },
       ...equipementCavalier(),
@@ -281,10 +288,12 @@ export const TRANSH_UNIT_MODELS: Record<string, Model> = nomades({
       noyau(ARME_HERSE, [0, 0.85, -0.15]),
       incl([0.4, 0.9, -0.3], 52, 0.05, 0, { shape: "bevel", size: [0.18, 0.24, 0.5], bevel: 0.03, color: "rust", mirror: true, parent: ARME_HERSE }),
       incl([0.4, 0.9, -0.3], 52, 0.05, 0.125, { shape: "box", size: [0.14, 0.02, 0.36], color: "faction", mirror: true, parent: ARME_HERSE }),
-      incl([0.35, 0.92, -0.3], 52, 0.75, 0, { shape: "cylinder", sides: 6, radius: 0.03, height: 1.2, rot: [90, 0, 0], color: "steel", mirror: true, parent: ARME_HERSE }),
-      incl([0.45, 0.92, -0.3], 52, 0.75, 0, { shape: "cylinder", sides: 6, radius: 0.03, height: 1.2, rot: [90, 0, 0], color: "steel", mirror: true, parent: ARME_HERSE }),
-      incl([0.35, 0.92, -0.3], 52, 1.33, 0, { shape: "cylinder", sides: 6, radius: 0.045, height: 0.1, rot: [90, 0, 0], color: "dark", mirror: true, parent: ARME_HERSE, fine: true }),
-      incl([0.45, 0.92, -0.3], 52, 1.33, 0, { shape: "cylinder", sides: 6, radius: 0.045, height: 0.1, rot: [90, 0, 0], color: "dark", mirror: true, parent: ARME_HERSE, fine: true }),
+      ...recul(ARME_HERSE, [0, 0.85, -0.15], reculIncl(0.1, 52), "futs", [
+        incl([0.35, 0.92, -0.3], 52, 0.75, 0, { shape: "cylinder", sides: 6, radius: 0.03, height: 1.2, rot: [90, 0, 0], color: "steel", mirror: true }),
+        incl([0.45, 0.92, -0.3], 52, 0.75, 0, { shape: "cylinder", sides: 6, radius: 0.03, height: 1.2, rot: [90, 0, 0], color: "steel", mirror: true }),
+        incl([0.35, 0.92, -0.3], 52, 1.33, 0, { shape: "cylinder", sides: 6, radius: 0.045, height: 0.1, rot: [90, 0, 0], color: "dark", mirror: true, fine: true }),
+        incl([0.45, 0.92, -0.3], 52, 1.33, 0, { shape: "cylinder", sides: 6, radius: 0.045, height: 0.1, rot: [90, 0, 0], color: "dark", mirror: true, fine: true }),
+      ]),
       incl([0.4, 0.92, -0.3], 52, 0.62, 0, { shape: "box", size: [0.18, 0.06, 0.06], color: "dark", mirror: true, parent: ARME_HERSE, fine: true }),
       ...equipementHerse(),
       ...variantesHerse(),
@@ -306,7 +315,8 @@ export const TRANSH_UNIT_MODELS: Record<string, Model> = nomades({
       // timon
       { shape: "tube", radius: 0.035, sides: 4, path: [[0, 0.3, 0.25], [0, 0.3, -0.1]], color: "steel" },
       // affût : essieu, deux roues, flèches jointes
-      { use: "roue_d", pos: [0.42, 0.3, -0.35], scale: [0.4, 0.6, 0.6], mirror: true },
+      { use: "axe", pos: [0, 0.3, -0.35], pivot: "roue|0.3#affut" },
+      { use: "roue_d", pos: [0.42, 0.3, -0.35], scale: [0.4, 0.6, 0.6], mirror: true, pivot: "roue|0.3#affut" },
       { shape: "box", size: [0.8, 0.08, 0.1], pos: [0, 0.3, -0.35], color: "dark" },
       { shape: "tube", radius: 0.04, sides: 4, path: [[0.12, 0.3, -0.4], [0.06, 0.12, -1.25]], color: "rust", mirror: true },
       { shape: "box", size: [0.24, 0.12, 0.06], pos: [0, 0.08, -1.27], color: "dark" },
@@ -317,7 +327,7 @@ export const TRANSH_UNIT_MODELS: Record<string, Model> = nomades({
       { shape: "box", size: [0.7, 0.36, 0.04], pos: [0, 0.68, -0.18], rot: [-10, 0, 0], color: "dry", parent: BOUCLIER_CANON },
       { shape: "box", size: [0.7, 0.06, 0.045], pos: [0, 0.82, -0.2], rot: [-10, 0, 0], color: "faction", parent: BOUCLIER_CANON },
       noyau(ARME_CANON, [0, 0.55, -0.35]),
-      incl([0, 0.62, -0.45], 14, 0, 0, { shape: "lathe", sides: 10, rot: [90, 0, 0], color: "steel", parent: ARME_CANON, profile: fut(0.055, 2.0) }),
+      ...recul(ARME_CANON, [0, 0.55, -0.35], reculIncl(0.25, 14), "canon", [incl([0, 0.62, -0.45], 14, 0, 0, { shape: "lathe", sides: 10, rot: [90, 0, 0], color: "steel", profile: fut(0.055, 2.0) })]),
       incl([0, 0.62, -0.45], 14, 0.4, -0.09, { shape: "cylinder", sides: 6, radius: 0.03, height: 0.6, rot: [90, 0, 0], color: "dark", parent: ARME_CANON, fine: true }),
       // béquilles écartées, vérins et bêches (déployé)
       { shape: "cylinder", sides: 6, radius: 0.05, height: 0.08, pos: [0, 0.3, -0.5], color: "dark", pivot: "deplie" },

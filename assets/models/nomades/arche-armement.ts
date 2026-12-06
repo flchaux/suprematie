@@ -1,7 +1,7 @@
 // Armement de l'Arche : gaillard d'avant, un tronçon sur son propre train de chenilles qui porte l'arme en grand
 // (pont de z = 2,42 à z = 3,66, y = 0,97). Le canon d'origine disparaît (CANON), sauf avec la batterie antiaérienne.
 import type { Part, Vec3 } from "../types.ts";
-import { q, incl, fut, coffre } from "./commun.ts";
+import { q, incl, fut, coffre, recul, reculIncl } from "./commun.ts";
 import { ARMES, caisse, groupe, train } from "./arche-commun.ts";
 
 /** Axe de la tourelle du gaillard. */
@@ -53,14 +53,17 @@ function siege(): Part[] {
       { shape: "box", size: [0.22, 0.05, 0.62], pos: [0.44, 1.85, q(Z - 0.33)], rot: [-33, 0, 0], color: "faction", mirror: true },
       { shape: "bevel", size: [0.62, 0.52, 0.72], pos: [0, 1.62, q(Z - 0.34)], bevel: 0.06, color: "dark" },
       { shape: "box", size: [0.5, 0.04, 0.52], pos: [0, 1.89, q(Z - 0.34)], color: "faction" },
-      incl([0, 1.68, q(Z - 0.14)], 10, 0, 0, { shape: "lathe", sides: 10, rot: [90, 0, 0], color: "steel", profile: fut(0.18, 2.6) }),
-      incl([0, 1.68, q(Z - 0.14)], 10, 2.44, 0, { shape: "bevel", size: [0.62, 0.42, 0.32], bevel: 0.06, color: "dark" }),
-      incl([0, 1.68, q(Z - 0.14)], 10, 1.95, 0, { shape: "cylinder", sides: 8, radius: 0.23, height: 0.14, rot: [90, 0, 0], color: "hazard" }),
       incl([0.2, 1.68, q(Z - 0.14)], 10, 0.65, 0.24, { shape: "cylinder", sides: 8, radius: 0.075, height: 1.1, rot: [90, 0, 0], color: "rust", mirror: true }),
       // bouclier fendu, chargeur
       { shape: "box", size: [0.5, 0.78, 0.14], pos: [0.5, 1.58, q(Z + 0.52)], rot: [-34, 0, 0], color: "dry", mirror: true },
       { shape: "box", size: [0.5, 0.16, 0.16], pos: [0.5, 1.8, q(Z + 0.38)], rot: [-34, 0, 0], color: "faction", mirror: true },
       ...coffre([0, 1.36, q(Z - 0.86)], [0.7, 0.28, 0.36], "wood"),
+    ]),
+    // gros fût qui recule au tir (frein de bouche, bague d'équipe)
+    ...recul("si:ark_w_siege#tourelle", [0, 1.04, Z], reculIncl(0.36, 10), "fut", [
+      incl([0, 1.68, q(Z - 0.14)], 10, 0, 0, { shape: "lathe", sides: 10, rot: [90, 0, 0], color: "steel", profile: fut(0.18, 2.6) }),
+      incl([0, 1.68, q(Z - 0.14)], 10, 2.44, 0, { shape: "bevel", size: [0.62, 0.42, 0.32], bevel: 0.06, color: "dark" }),
+      incl([0, 1.68, q(Z - 0.14)], 10, 1.95, 0, { shape: "cylinder", sides: 8, radius: 0.23, height: 0.14, rot: [90, 0, 0], color: "hazard" }),
     ]),
   ];
 }

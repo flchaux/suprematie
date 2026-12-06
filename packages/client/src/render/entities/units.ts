@@ -277,9 +277,9 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         const a = p.strike.rad * strikePhase(simT - (st.hit ?? -9), def.tier === 6 ? 1.1 : 0.4);
         tmpM2.multiply(p.strike.axis === "x" ? tmpM3.makeRotationX(a) : p.strike.axis === "y" ? tmpM3.makeRotationY(a) : tmpM3.makeRotationZ(a));
       } else if (p.recoil) {
-        // canon qui recule : porté par le haut du corps, il part en arrière au tir et revient en batterie
-        const t0 = km.turretAt;
-        tmpM2.makeTranslation(t0.x * og, t0.y * og, t0.z * og).multiply(tmpM3.makeRotationY(st.torso)).multiply(tmpM3.makeTranslation((p.origin.x - t0.x) * og, (p.origin.y - t0.y) * og, (p.origin.z - t0.z) * og));
+        // canon qui recule : il vise avec sa tourelle (son origine est sur l'axe de celle-ci), part en arrière au
+        // tir et revient en batterie
+        tmpM2.multiply(tmpM3.makeRotationY(st.torso));
         const k = recoilPhase(simT - (st.hit ?? -9), p.recoil.T) * sc;
         if (k > 0) tmpM2.multiply(tmpM3.makeTranslation(p.recoil.x * k, p.recoil.y * k, p.recoil.z * k));
       } else if (p.wheel > 0) {

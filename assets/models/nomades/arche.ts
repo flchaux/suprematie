@@ -9,7 +9,7 @@
 // « si: » ne comptent pas dans la taille du modèle (render/entities.ts, generator.ts).
 // Repère : +x à droite, +y en haut, +z vers l'avant. Pont de l'Arche : y = 0,97.
 import type { Part, Vec3 } from "../types.ts";
-import { q, incl, chenille, coffre } from "./commun.ts";
+import { q, incl, chenille, coffre, recul, reculIncl } from "./commun.ts";
 import { groupe } from "./arche-commun.ts";
 import { armement } from "./arche-armement.ts";
 import { coque } from "./arche-coque.ts";
@@ -52,9 +52,11 @@ export function tourelleArche(genre: 0 | 1 | 2): Part[] {
         { shape: "bevel", size: [0.44, 0.28, 0.46], pos: [0, 0.7, -0.02], bevel: 0.04, color: "metal" },
         { shape: "box", size: [0.62, 0.34, 0.04], pos: [0, 0.74, 0.22], rot: [-12, 0, 0], color: "dry" },
         { shape: "box", size: [0.62, 0.06, 0.045], pos: [0, 0.88, 0.19], rot: [-12, 0, 0], color: "faction" },
+        ...coffre([0.3, 0.66, -0.04], [0.14, 0.2, 0.3], "wood"),
+      ]),
+      ...recul("tourelle", [0, 0.53, 0], [0, 0, -0.1], "futs", [
         ...[0.06, 0.14].map((x): Part => ({ shape: "cylinder", sides: 6, radius: 0.03, height: 0.62, pos: [x, 0.7, 0.5], rot: [90, 0, 0], color: "steel", mirror: true })),
         { shape: "cylinder", sides: 8, radius: 0.1, height: 0.1, pos: [0, 0.7, 0.66], rot: [90, 0, 0], color: "dark" },
-        ...coffre([0.3, 0.66, -0.04], [0.14, 0.2, 0.3], "wood"),
       ]),
     );
   } else if (genre === 1) {
@@ -63,10 +65,12 @@ export function tourelleArche(genre: 0 | 1 | 2): Part[] {
         { shape: "cylinder", sides: 10, radius: 0.26, height: 0.1, pos: [0, 0.53, 0], color: "dark" },
         { shape: "bevel", size: [0.4, 0.3, 0.4], pos: [0, 0.72, -0.06], bevel: 0.04, color: "metal" },
         { shape: "box", size: [0.3, 0.03, 0.24], pos: [0, 0.885, -0.1], color: "faction" },
-        ...[0.2, 0.3].map((x): Part => incl([x, 0.76, 0], 55, 0.36, 0, { shape: "cylinder", sides: 6, radius: 0.035, height: 0.76, rot: [90, 0, 0], color: "steel", mirror: true })),
-        ...[0.2, 0.3].map((x): Part => incl([x, 0.76, 0], 55, 0.74, 0, { shape: "cylinder", sides: 6, radius: 0.055, height: 0.1, rot: [90, 0, 0], color: "dark", mirror: true, fine: true })),
         { shape: "cylinder", sides: 5, radius: 0.015, height: 0.3, pos: [0, 1.02, -0.18], color: "steel", fine: true },
         { shape: "box", size: [0.26, 0.12, 0.03], pos: [0, 1.16, -0.18], color: "light" },
+      ]),
+      ...recul("tourelle", [0, 0.53, 0], reculIncl(0.08, 55), "futs", [
+        ...[0.2, 0.3].map((x): Part => incl([x, 0.76, 0], 55, 0.36, 0, { shape: "cylinder", sides: 6, radius: 0.035, height: 0.76, rot: [90, 0, 0], color: "steel", mirror: true })),
+        ...[0.2, 0.3].map((x): Part => incl([x, 0.76, 0], 55, 0.74, 0, { shape: "cylinder", sides: 6, radius: 0.055, height: 0.1, rot: [90, 0, 0], color: "dark", mirror: true, fine: true })),
       ]),
     );
   } else {
@@ -74,10 +78,12 @@ export function tourelleArche(genre: 0 | 1 | 2): Part[] {
       ...groupe("tourelle", [
         { shape: "cylinder", sides: 10, radius: 0.28, height: 0.1, pos: [0, 0.53, 0], color: "dark" },
         { shape: "box", size: [0.08, 0.34, 0.4], pos: [0.22, 0.72, -0.02], color: "rust", mirror: true },
-        incl([0, 0.7, -0.14], 58, 0.36, 0, { shape: "lathe", sides: 10, rot: [90, 0, 0], color: "steel", profile: [[0, -0.36], [0.16, -0.36], [0.16, -0.1], [0.13, -0.06], [0.13, 0.36], [0.17, 0.38], [0.17, 0.46], [0.11, 0.46], [0.11, 0.3], [0, 0.3]] }),
         { shape: "cylinder", sides: 6, radius: 0.04, height: 0.46, pos: [0, 0.74, 0.26], rot: [-35, 0, 0], color: "hazard" },
         { shape: "box", size: [0.52, 0.06, 0.06], pos: [0, 0.86, -0.12], color: "faction" },
         ...coffre([0, 0.58, -0.36], [0.4, 0.16, 0.16], "wood"),
+      ]),
+      ...recul("tourelle", [0, 0.53, 0], reculIncl(0.12, 58), "tube", [
+          incl([0, 0.7, -0.14], 58, 0.36, 0, { shape: "lathe", sides: 10, rot: [90, 0, 0], color: "steel", profile: [[0, -0.36], [0.16, -0.36], [0.16, -0.1], [0.13, -0.06], [0.13, 0.36], [0.17, 0.38], [0.17, 0.46], [0.11, 0.46], [0.11, 0.3], [0, 0.3]] }),
       ]),
     );
   }

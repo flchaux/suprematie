@@ -6,7 +6,7 @@
 // tourne, anneaux de cuivre et globe cyan, réservoirs rouges des lance-flammes.
 // Repère : +x à droite, +y en haut, +z vers l'avant. Les pièces « si: » ne comptent pas dans la taille du modèle.
 import type { Part, Vec3 } from "../types.ts";
-import { q, incl, fut, chenille, coffre } from "./commun.ts";
+import { q, incl, fut, chenille, coffre, recul, reculIncl } from "./commun.ts";
 import type { C } from "./commun.ts";
 
 /** Pivots des pièces d'origine, cachées par un choix qui les remplace. */
@@ -154,9 +154,7 @@ export function equipementPisteur(): Part[] {
   const mitrailleuse = groupe("si:tracker_gun#tourelle", [
     { shape: "cylinder", sides: 10, radius: 0.26, height: 0.1, pos: axe, color: "steel" },
     { shape: "box", size: [0.5, 0.2, 0.5], pos: [0, 1.3, -0.14], color: "dark" },
-    { shape: "cylinder", sides: 8, radius: 0.06, height: 1.1, pos: [0.15, 1.32, 0.6], rot: [90, 0, 0], color: "steel", mirror: true },
     { shape: "cylinder", sides: 8, radius: 0.1, height: 0.42, pos: [0.15, 1.32, 0.4], rot: [90, 0, 0], color: "dark", mirror: true },
-    { shape: "cylinder", sides: 8, radius: 0.09, height: 0.14, pos: [0.15, 1.32, 1.16], rot: [90, 0, 0], color: "dark", mirror: true },
     // bouclier à trois pans
     { shape: "box", size: [0.8, 0.4, 0.06], pos: [0, 1.4, 0.16], rot: [-16, 0, 0], color: "metal" },
     { shape: "box", size: [0.36, 0.38, 0.06], pos: [0.54, 1.38, 0.06], rot: [-12, 38, 0], color: "metal", mirror: true },
@@ -207,6 +205,10 @@ export function equipementPisteur(): Part[] {
   const c: Pt[] = [[0, 1.11], [0.45, 1.11], [0.8, 0.95], [1.04, 0.62], [1.1, 0.28]];
   return [
     ...mitrailleuse,
+    ...recul("si:tracker_gun#tourelle", axe, [0, 0, -0.08], "futs", [
+      { shape: "cylinder", sides: 8, radius: 0.06, height: 1.1, pos: [0.15, 1.32, 0.6], rot: [90, 0, 0], color: "steel", mirror: true },
+      { shape: "cylinder", sides: 8, radius: 0.09, height: 0.14, pos: [0.15, 1.32, 1.16], rot: [90, 0, 0], color: "dark", mirror: true },
+    ]),
     ...groupe("si:tracker_rocket#tourelle", paniers),
     ...groupe("si:tracker_turbo#fixe_turbo", turbo),
     ...groupe("si:tracker_plate#fixe_plaques", plaques),
@@ -238,17 +240,22 @@ export function equipementCavalier(): Part[] {
   const axe: Vec3 = [0, 0.72, -0.05];
   const jumeles: Part[] = [
     { shape: "box", size: [0.64, 0.28, 0.24], pos: [0, 0.76, 0.42], color: "steel" },
-    { shape: "cylinder", sides: 8, radius: 0.07, height: 1.2, pos: [0.2, 0.76, 1.1], rot: [90, 0, 0], color: "steel", mirror: true },
     { shape: "cylinder", sides: 8, radius: 0.105, height: 0.4, pos: [0.2, 0.76, 0.7], rot: [90, 0, 0], color: "dark", mirror: true },
-    { shape: "cylinder", sides: 8, radius: 0.115, height: 0.2, pos: [0.2, 0.76, 1.62], rot: [90, 0, 0], color: "dark", mirror: true },
     { shape: "box", size: [0.64, 0.18, 0.32], pos: [0, 0.94, -0.48], color: "rust" },
     { shape: "box", size: [0.2, 0.19, 0.33], pos: [0, 0.94, -0.48], color: "faction" },
   ];
-  const long: Part[] = [
-    { shape: "box", size: [0.4, 0.3, 0.3], pos: [0, 0.76, 0.42], color: "steel" },
+  // fûts qui reculent au tir (voir recul, commun.ts)
+  const futsJumeles: Part[] = [
+    { shape: "cylinder", sides: 8, radius: 0.07, height: 1.2, pos: [0.2, 0.76, 1.1], rot: [90, 0, 0], color: "steel", mirror: true },
+    { shape: "cylinder", sides: 8, radius: 0.115, height: 0.2, pos: [0.2, 0.76, 1.62], rot: [90, 0, 0], color: "dark", mirror: true },
+  ];
+  const futLong: Part[] = [
     { shape: "lathe", sides: 8, pos: [0, 0.76, 0.5], rot: [90, 0, 0], color: "steel", profile: fut(0.08, 2.1) },
     { shape: "box", size: [0.4, 0.18, 0.11], pos: [0, 0.76, 2.32], color: "dark" },
     { shape: "box", size: [0.4, 0.18, 0.11], pos: [0, 0.76, 2.54], color: "dark" },
+  ];
+  const long: Part[] = [
+    { shape: "box", size: [0.4, 0.3, 0.3], pos: [0, 0.76, 0.42], color: "steel" },
     { shape: "box", size: [0.6, 0.22, 0.36], pos: [0, 0.94, -0.5], color: "metal" },
     { shape: "box", size: [0.2, 0.23, 0.37], pos: [0, 0.94, -0.5], color: "faction" },
   ];
@@ -296,7 +303,9 @@ export function equipementCavalier(): Part[] {
   ];
   return [
     ...vise("si:rider_twin#tourelle", axe, jumeles),
+    ...recul("si:rider_twin#tourelle", axe, [0, 0, -0.16], "futs", futsJumeles),
     ...vise("si:rider_long#tourelle", axe, long),
+    ...recul("si:rider_long#tourelle", axe, [0, 0, -0.24], "fut", futLong),
     ...vise("si:rider_flame#tourelle", axe, flamme),
     ...groupe("si:rider_plate#fixe_plaques", blindage),
     ...vise("si:rider_plate#tourelle_joues", axe, joues),
@@ -319,17 +328,23 @@ export function equipementHerse(): Part[] {
     { shape: "box", size: [0.46, 0.04, 0.56], pos: [0, 1.37, 0.32], color: "faction" },
     { shape: "cylinder", sides: 10, radius: 0.14, height: 0.05, pos: [0, 1.2, 0.5], rot: [90, 0, 0], color: "glow" },
   ];
+  // fûts qui reculent au tir
+  const futsLongue: Part[] = [];
   for (const x of [0.33, 0.47]) {
-    longue.push(incl([x, 0.94, -0.3], 32, 1.3, 0, { shape: "cylinder", sides: 6, radius: 0.045, height: 2.1, rot: [90, 0, 0], color: "steel", mirror: true }));
-    longue.push(incl([x, 0.94, -0.3], 32, 2.3, 0, { shape: "cylinder", sides: 6, radius: 0.075, height: 0.24, rot: [90, 0, 0], color: "dark", mirror: true }));
+    futsLongue.push(incl([x, 0.94, -0.3], 32, 1.3, 0, { shape: "cylinder", sides: 6, radius: 0.045, height: 2.1, rot: [90, 0, 0], color: "steel", mirror: true }));
+    futsLongue.push(incl([x, 0.94, -0.3], 32, 2.3, 0, { shape: "cylinder", sides: 6, radius: 0.075, height: 0.24, rot: [90, 0, 0], color: "dark", mirror: true }));
   }
   const mixte: Part[] = [
     incl([0.42, 0.92, -0.3], 60, 0.1, 0, { shape: "box", size: [0.26, 0.34, 0.56], color: "rust", mirror: true }),
     incl([0.42, 0.92, -0.3], 60, 0.1, 0.18, { shape: "box", size: [0.2, 0.03, 0.4], color: "faction", mirror: true }),
-    incl([0.42, 0.94, -0.3], 60, 0.85, 0, { shape: "cylinder", sides: 8, radius: 0.065, height: 1.3, rot: [90, 0, 0], color: "steel", mirror: true }),
-    incl([0.42, 0.94, -0.3], 60, 1.5, 0, { shape: "cylinder", sides: 8, radius: 0.1, height: 0.2, rot: [90, 0, 0], color: "dark", mirror: true }),
     // canon de face
     { shape: "box", size: [0.4, 0.28, 0.32], pos: [0, 0.96, 0.22], color: "steel" },
+  ];
+  const futsMixte: Part[] = [
+    incl([0.42, 0.94, -0.3], 60, 0.85, 0, { shape: "cylinder", sides: 8, radius: 0.065, height: 1.3, rot: [90, 0, 0], color: "steel", mirror: true }),
+    incl([0.42, 0.94, -0.3], 60, 1.5, 0, { shape: "cylinder", sides: 8, radius: 0.1, height: 0.2, rot: [90, 0, 0], color: "dark", mirror: true }),
+  ];
+  const futFace: Part[] = [
     { shape: "lathe", sides: 8, pos: [0, 0.96, 0.36], rot: [90, 0, 0], color: "steel", profile: fut(0.1, 1.4) },
     { shape: "box", size: [0.4, 0.16, 0.16], pos: [0, 0.96, 1.66], color: "dark" },
   ];
@@ -359,7 +374,10 @@ export function equipementHerse(): Part[] {
   ];
   return [
     ...vise("si:harrow_long#tourelle", axe, longue),
+    ...recul("si:harrow_long#tourelle", axe, reculIncl(0.16, 32), "futs", futsLongue),
     ...vise("si:harrow_mixed#tourelle", axe, mixte),
+    ...recul("si:harrow_mixed#tourelle", axe, reculIncl(0.12, 60), "futs", futsMixte),
+    ...recul("si:harrow_mixed#tourelle", axe, [0, 0, -0.18], "fut_face", futFace),
     ...vise("si:harrow_missile#tourelle", axe, missiles),
     ...groupe("si:harrow_plate#fixe_plaques", blindage),
     ...groupe("si:harrow_engine#fixe_moteur", moteur(0.58, -0.87, 0.62, 0.36)),
@@ -374,18 +392,22 @@ export function equipementCanon(): Part[] {
   const axe: Vec3 = [0, 0.55, -0.35];
   const long: Part[] = [
     incl([0, 0.64, -0.5], 14, -0.12, 0, { shape: "box", size: [0.32, 0.32, 0.4], color: "steel" }),
-    incl([0, 0.64, -0.5], 14, 0, 0, { shape: "lathe", sides: 8, rot: [90, 0, 0], color: "steel", profile: fut(0.085, 3.1) }),
     incl([0, 0.64, -0.5], 14, 0.6, 0.15, { shape: "cylinder", sides: 6, radius: 0.055, height: 1.0, rot: [90, 0, 0], color: "dark" }),
+  ];
+  // fûts qui reculent au tir
+  const futLong: Part[] = [
+    incl([0, 0.64, -0.5], 14, 0, 0, { shape: "lathe", sides: 8, rot: [90, 0, 0], color: "steel", profile: fut(0.085, 3.1) }),
     incl([0, 0.64, -0.5], 14, 1.25, 0, { shape: "cylinder", sides: 8, radius: 0.125, height: 0.16, rot: [90, 0, 0], color: "faction" }),
     incl([0, 0.64, -0.5], 14, 2.84, 0, { shape: "box", size: [0.42, 0.18, 0.12], color: "dark" }),
     incl([0, 0.64, -0.5], 14, 3.06, 0, { shape: "box", size: [0.42, 0.18, 0.12], color: "dark" }),
   ];
+  const tubesMortier: Part[] = [];
   const mortier: Part[] = [
     { shape: "box", size: [0.92, 0.16, 0.34], pos: [0, 0.64, -0.5], color: "rust" },
     incl([0, 0.66, -0.55], 50, 0.64, 0.02, { shape: "box", size: [0.96, 0.34, 0.14], color: "faction" }),
   ];
   for (const x of [-0.32, 0, 0.32]) {
-    mortier.push(
+    tubesMortier.push(
       incl([x, 0.66, -0.55], 50, 0.46, 0, { shape: "cylinder", sides: 8, radius: 0.145, height: 1.14, rot: [90, 0, 0], color: "steel" }),
       incl([x, 0.66, -0.55], 50, 1.04, 0, { shape: "cylinder", sides: 8, radius: 0.175, height: 0.14, rot: [90, 0, 0], color: "dark" }),
       incl([x, 0.66, -0.55], 50, 1.1, 0, { shape: "cylinder", sides: 8, radius: 0.11, height: 0.05, rot: [90, 0, 0], color: "black" }),
@@ -395,9 +417,11 @@ export function equipementCanon(): Part[] {
   const chargeur: Part[] = [
     incl([0, 0.7, -0.64], 14, 0, 0, { shape: "cylinder", sides: 12, radius: 0.31, height: 0.5, rot: [90, 0, 0], color: "metal" }),
     incl([0, 0.7, -0.64], 14, 0.08, 0, { shape: "cylinder", sides: 12, radius: 0.325, height: 0.1, rot: [90, 0, 0], color: "faction" }),
+    incl([0, 0.68, -0.4], 14, 0.66, 0, { shape: "cylinder", sides: 8, radius: 0.12, height: 0.5, rot: [90, 0, 0], color: "dark" }),
+  ];
+  const futCourt: Part[] = [
     incl([0, 0.68, -0.4], 14, 0.95, 0, { shape: "cylinder", sides: 8, radius: 0.08, height: 1.7, rot: [90, 0, 0], color: "steel" }),
     incl([0, 0.68, -0.4], 14, 1.76, 0, { shape: "cylinder", sides: 8, radius: 0.12, height: 0.2, rot: [90, 0, 0], color: "dark" }),
-    incl([0, 0.68, -0.4], 14, 0.66, 0, { shape: "cylinder", sides: 8, radius: 0.12, height: 0.5, rot: [90, 0, 0], color: "dark" }),
   ];
   for (let k = 0; k < 6; k++) {
     const a = ((k + 0.5) * Math.PI) / 3;
@@ -435,8 +459,11 @@ export function equipementCanon(): Part[] {
   const c: Pt[] = [[0.36, 0.84], [0.84, 0.76], [1.14, 0.54], [1.2, 0.2]];
   return [
     ...vise("si:gun_long#tourelle", axe, long),
+    ...recul("si:gun_long#tourelle", axe, reculIncl(0.32, 14), "fut", futLong),
     ...vise("si:gun_cluster#tourelle", axe, mortier),
+    ...recul("si:gun_cluster#tourelle", axe, reculIncl(0.15, 50), "tubes", tubesMortier),
     ...vise("si:gun_fast#tourelle", axe, chargeur),
+    ...recul("si:gun_fast#tourelle", axe, reculIncl(0.12, 14), "fut", futCourt),
     ...groupe("si:gun_fast#fixe_caisses", caisses),
     ...vise("si:gun_plate#tourelle_bouclier", axe, bouclier),
     ...groupe("si:gun_engine#fixe_tracteur", tracteur),
