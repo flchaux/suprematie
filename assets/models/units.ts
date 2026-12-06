@@ -82,31 +82,38 @@ function lcGardeBoue(x: number, y: number, z: number, r: number, w: number, colo
   return { shape: "extrude", profile: pts, depth: w, pos: [x, 0, 0], rot: [0, -90, 0], color, mirror: true };
 }
 
-/** Lot C : jambe du robot de commandement (côté s = 1 droite, -1 gauche) : cuisse portée par le pivot de hanche,
- * tibia et pied par le pivot du genou (portés par la cuisse, voir render/gait.ts). */
+/**
+ * Jambe du robot de commandement (côté s = 1 droite, -1 gauche), longue et fine : cuisse portée par le pivot de
+ * hanche, tibia et pied par le pivot du genou (portés par la cuisse, voir render/gait.ts).
+ */
 function lcJambeCommandant(s: number): Part[] {
   const pv = s > 0 ? "jambe_d" : "jambe_g";
   const gv = s > 0 ? "genou_d" : "genou_g";
-  const x = s * 0.55;
+  const x = s * 0.4;
   return [
-    // hanche : rotule d'acier (pivot, origine inchangée)
-    { shape: "cylinder", sides: 10, radius: 0.2, height: 0.5, pos: [s * 0.5, 1.35, 0], rot: [0, 0, 90], color: "steel", pivot: pv },
-    // cuisse profilée claire, bande d'équipe
-    { shape: "extrude", profile: [[-0.22, 0.78], [0.2, 0.8], [0.27, 1.04], [0.2, 1.24], [-0.2, 1.24], [-0.27, 1.02]], depth: 0.44, bevel: 0.04, pos: [x, 0, 0.04], rot: [0, -90, 0], color: "light", parent: pv },
-    { shape: "box", size: [0.03, 0.3, 0.2], pos: [s * 0.78, 1.0, 0.06], color: "faction", parent: pv },
-    // genou (pivot du tibia) : rotule et genouillère d'équipe ; tibia et pied plient avec lui
-    { shape: "cylinder", sides: 6, radius: 0.15, height: 0.48, smooth: true, pos: [x, 0.68, 0], rot: [0, 0, 90], color: "steel", pivot: gv },
-    { shape: "extrude", profile: [[0.02, 0.52], [0.3, 0.56], [0.34, 0.74], [0.2, 0.84], [0.0, 0.8]], depth: 0.5, bevel: 0.03, pos: [x, 0, 0], rot: [0, -90, 0], color: "faction", parent: gv },
-    // tibia en coin, filet cyan, vérin arrière
-    { shape: "extrude", profile: [[-0.26, 0.14], [0.26, 0.14], [0.28, 0.5], [0.12, 0.62], [-0.2, 0.62], [-0.28, 0.42]], depth: 0.42, pos: [x, 0, 0], rot: [0, -90, 0], color: "metal", parent: gv },
-    { shape: "box", size: [0.06, 0.28, 0.03], pos: [x, 0.33, 0.29], color: "glow", parent: gv },
-    { shape: "tube", radius: 0.035, path: [[x, 0.74, -0.28], [x, 0.6, -0.33], [x, 0.3, -0.31]], bend: 0.12, color: "steel", parent: gv, fine: true },
-    { shape: "box", size: [0.2, 0.03, 0.03], pos: [x, 0.5, -0.29], color: "hazard", parent: gv, fine: true },
-    // pied : coque profilée, semelle de caoutchouc, cheville
-    { shape: "extrude", profile: [[-0.4, 0.04], [0.6, 0.04], [0.62, 0.1], [0.44, 0.2], [-0.26, 0.21], [-0.4, 0.12]], depth: 0.6, pos: [x, 0, 0], rot: [0, -90, 0], color: "dark", parent: gv },
-    { shape: "box", size: [0.62, 0.05, 0.98], pos: [x, 0.025, 0.1], color: "rubber", parent: gv, fine: true },
-    { shape: "cylinder", sides: 8, radius: 0.12, height: 0.5, smooth: true, pos: [x, 0.22, -0.04], rot: [0, 0, 90], color: "steel", parent: gv, fine: true },
-    { shape: "box", size: [0.1, 0.03, 0.04], pos: [x, 0.18, 0.5], color: "amber", parent: gv, fine: true },
+    // hanche : rotule d'acier (pivot), bague
+    { shape: "cylinder", sides: 12, radius: 0.16, height: 0.36, pos: [s * 0.36, 1.42, 0], rot: [0, 0, 90], color: "steel", pivot: pv },
+    { shape: "torus", radius: 0.165, tube: 0.03, sides: 12, pos: [s * 0.55, 1.42, 0], rot: [0, 0, 90], color: "dark", parent: pv, fine: true },
+    // cuisse effilée claire, plaque avant d'équipe à filet cyan, vérin arrière
+    { shape: "extrude", profile: [[-0.15, 0.84], [0.12, 0.82], [0.18, 1.08], [0.13, 1.36], [-0.13, 1.38], [-0.19, 1.1]], depth: 0.26, bevel: 0.03, pos: [x, 0, 0], rot: [0, -90, 0], color: "light", parent: pv },
+    { shape: "extrude", profile: [[0.12, 0.9], [0.2, 0.95], [0.23, 1.18], [0.17, 1.3], [0.13, 1.24]], depth: 0.3, bevel: 0.015, pos: [x, 0, 0], rot: [0, -90, 0], color: "faction", parent: pv },
+    { shape: "box", size: [0.03, 0.22, 0.02], pos: [s * 0.555, 1.08, 0.06], color: "glow", parent: pv },
+    ...verin([x, 1.3, -0.17], [x, 0.9, -0.17], 0.035, { parent: pv }),
+    // genou (pivot du tibia) : rotule, genouillère pointue d'équipe
+    { shape: "cylinder", sides: 12, radius: 0.12, height: 0.34, pos: [x, 0.74, 0], rot: [0, 0, 90], color: "steel", pivot: gv },
+    { shape: "extrude", profile: [[0.04, 0.62], [0.24, 0.66], [0.3, 0.8], [0.16, 0.95], [0.02, 0.86]], depth: 0.28, bevel: 0.02, pos: [x, 0, 0], rot: [0, -90, 0], color: "faction", parent: gv },
+    // tibia à mollet, protège-tibia clair, filet cyan, vérin du mollet
+    { shape: "extrude", profile: [[-0.17, 0.22], [0.12, 0.22], [0.15, 0.5], [0.1, 0.68], [-0.13, 0.68], [-0.22, 0.46]], depth: 0.26, bevel: 0.02, pos: [x, 0, 0], rot: [0, -90, 0], color: "metal", parent: gv },
+    { shape: "extrude", profile: [[0.11, 0.26], [0.19, 0.3], [0.2, 0.56], [0.13, 0.64]], depth: 0.22, bevel: 0.015, pos: [x, 0, 0], rot: [0, -90, 0], color: "light", parent: gv },
+    { shape: "box", size: [0.04, 0.22, 0.02], pos: [x, 0.42, 0.205], color: "glow", parent: gv },
+    ...verin([x, 0.64, -0.2], [x, 0.26, -0.15], 0.03, { parent: gv }),
+    // cheville, pied effilé à deux orteils, éperon de talon, semelle
+    { shape: "cylinder", sides: 10, radius: 0.09, height: 0.3, pos: [x, 0.19, -0.02], rot: [0, 0, 90], color: "steel", parent: gv, fine: true },
+    { shape: "extrude", profile: [[-0.28, 0.04], [0.2, 0.04], [0.24, 0.12], [0.12, 0.2], [-0.18, 0.21], [-0.28, 0.12]], depth: 0.36, bevel: 0.02, pos: [x, 0, 0], rot: [0, -90, 0], color: "dark", parent: gv },
+    ...[-0.09, 0.09].map((dx): Part => ({ shape: "extrude", profile: [[0.16, 0.04], [0.5, 0.04], [0.52, 0.08], [0.3, 0.15], [0.16, 0.16]], depth: 0.15, bevel: 0.015, pos: [x + dx, 0, 0], rot: [0, -90, 0], color: "faction", parent: gv })),
+    { shape: "wedge", size: [0.12, 0.12, 0.2], pos: [x, 0.08, -0.36], rot: [0, 180, 0], color: "steel", parent: gv, fine: true },
+    { shape: "box", size: [0.38, 0.04, 0.84], pos: [x, 0.02, 0.1], color: "rubber", parent: gv, fine: true },
+    { shape: "box", size: [0.08, 0.03, 0.03], pos: [x, 0.17, 0.25], color: "amber", parent: gv, fine: true },
   ];
 }
 
@@ -117,70 +124,84 @@ function flipX(profile: [number, number][], s: number): [number, number][] {
 }
 
 export const UNIT_MODELS: Record<string, Model> = {
-  // commander : grand mécha bipède, blindage clair, canon au bras droit, visière cyan ; cuisses et tibias
-  // profilés à rotules d'acier, torse à pans, casque à crête, sac dorsal à cheminées et grilles ;
-  // pièces fines : vérins, câbles de cuivre, grilles, antenne
+  // commander : mécha bipède élancé, jambes longues et fines à genouillères pointues et pieds à deux orteils,
+  // taille étroite, torse en V à pectoraux clairs et cœur lumineux, petit casque à crête et visière en V,
+  // épaulières profilées, canon à bobines au bras droit, outil à griffes au bras gauche, sac dorsal fuselé à
+  // tuyères et ailerons ; pièces fines : vérins, bobines, câbles de cuivre, grilles, antenne
   commander: {
     parts: [
       // jambes articulées : pivots jambe_d / jambe_g à la hanche, genou_d / genou_g au genou (marche)
       ...lcJambeCommandant(1),
       ...lcJambeCommandant(-1),
-      // bassin et taille
-      { shape: "extrude", profile: [[-0.48, 1.16], [0.48, 1.16], [0.54, 1.38], [0.42, 1.56], [-0.42, 1.56], [-0.54, 1.38]], depth: 0.72, bevel: 0.04, color: "dark" },
-      { shape: "lathe", sides: 10, profile: [[0, 1.48], [0.34, 1.48], [0.36, 1.56], [0.3, 1.64], [0, 1.64]], color: "steel" },
-      // fonderie intégrée (récolte des gisements), au bas du dos sous le sac dorsal : caisson sombre
-      // chanfreiné, bouche de four ambre à grille, trémie à minerai sur le flanc, conduits de cuivre vers
-      // les cheminées du sac (la bouche est le point d'émission des flammèches en jeu : 0, 1,32, -0,78)
-      { shape: "bevel", size: [0.62, 0.42, 0.36], pos: [0, 1.36, -0.56], color: "dark", bevel: 0.04 },
-      { shape: "box", size: [0.66, 0.05, 0.4], pos: [0, 1.58, -0.56], color: "faction", fine: true },
-      { shape: "box", size: [0.34, 0.14, 0.03], pos: [0, 1.32, -0.75], color: "amber" },
+      // bassin étroit, coquille avant d'équipe, colonne d'acier de la taille
+      { shape: "extrude", profile: [[-0.34, 1.26], [0.34, 1.26], [0.4, 1.44], [0.3, 1.6], [-0.3, 1.6], [-0.4, 1.44]], depth: 0.56, bevel: 0.04, color: "dark" },
+      { shape: "extrude", profile: [[0.18, 1.2], [0.3, 1.28], [0.32, 1.5], [0.24, 1.58], [0.18, 1.52]], depth: 0.36, bevel: 0.02, rot: [0, -90, 0], color: "faction" },
+      { shape: "lathe", sides: 14, profile: [[0, 1.54], [0.26, 1.54], [0.2, 1.6], [0.18, 1.7], [0.22, 1.78], [0, 1.78]], color: "steel" },
+      ...[1.62, 1.68].map((y): Part => ({ shape: "torus", radius: 0.195, tube: 0.018, sides: 14, pos: [0, y, 0], color: "dark", fine: true })),
+      // fonderie intégrée (récolte des gisements), au bas du dos : caisson sombre chanfreiné, bouche de four ambre
+      // à grille, trémie à minerai, conduits de cuivre vers les tuyères du sac (la bouche est le point d'émission
+      // des flammèches en jeu : 0, 1,32, -0,78)
+      { shape: "bevel", size: [0.5, 0.4, 0.4], pos: [0, 1.36, -0.54], color: "dark", bevel: 0.05 },
+      { shape: "box", size: [0.52, 0.04, 0.42], pos: [0, 1.57, -0.54], color: "faction", fine: true },
+      { shape: "box", size: [0.3, 0.14, 0.03], pos: [0, 1.32, -0.75], color: "amber" },
       ...[-0.06, 0.06].map((x): Part => ({ shape: "box", size: [0.025, 0.16, 0.03], pos: [x, 1.32, -0.765], color: "black", fine: true })),
-      { shape: "cone", sides: 6, radius: 0.15, height: 0.2, pos: [0.4, 1.52, -0.56], rot: [180, 0, 0], color: "metal", fine: true },
-      { shape: "tube", radius: 0.028, sides: 5, path: [[0.22, 1.6, -0.7], [0.3, 1.8, -0.82]], color: "copper", mirror: true, fine: true },
-      // torse à pans (pivot)
-      { shape: "extrude", profile: [[-0.6, -0.46], [0.6, -0.46], [0.66, 0.08], [0.52, 0.44], [-0.52, 0.44], [-0.66, 0.08]], depth: 1.0, bevel: 0.05, pos: [0, 1.92, 0], color: "faction", pivot: "torse" },
-      { shape: "extrude", profile: [[0.4, 1.62], [0.6, 1.66], [0.62, 2.12], [0.42, 2.3]], depth: 0.96, bevel: 0.03, rot: [0, -90, 0], color: "light", parent: "torse" },
-      { shape: "box", size: [0.72, 0.09, 0.05], pos: [0, 2.02, 0.625], color: "glow", parent: "torse" },
-      { shape: "box", size: [0.1, 0.06, 0.04], pos: [0.3, 1.76, 0.625], color: "amber", mirror: true, parent: "torse", fine: true },
-      ...[2.16, 2.21, 2.26].map((y): Part => ({ shape: "box", size: [0.6, 0.02, 0.04], pos: [0, y, 0.44 + (2.3 - y) * 1.1], color: "black", parent: "torse", fine: true })),
-      // cou et casque à crête, visière cyan
-      { shape: "cylinder", sides: 10, radius: 0.16, height: 0.16, pos: [0, 2.38, 0.08], color: "steel", parent: "torse" },
-      { shape: "extrude", profile: [[-0.24, -0.14], [0.24, -0.14], [0.28, 0.04], [0.2, 0.17], [-0.2, 0.17], [-0.28, 0.04]], depth: 0.5, bevel: 0.03, pos: [0, 2.5, 0.1], color: "light", parent: "torse" },
-      { shape: "box", size: [0.42, 0.07, 0.05], pos: [0, 2.52, 0.36], color: "glow", parent: "torse" },
-      { shape: "box", size: [0.1, 0.06, 0.44], pos: [0, 2.68, 0.08], color: "faction", parent: "torse" },
-      // épaules : carénage clair, dessus d'équipe à ouïes, voyants
-      { shape: "extrude", profile: [[-0.3, -0.23], [0.24, -0.23], [0.3, -0.12], [0.3, 0.23], [-0.3, 0.23]], depth: 0.8, bevel: 0.04, pos: [0.95, 2.22, 0], color: "light", mirror: true, parent: "torse" },
-      { shape: "extrude", profile: [[-0.28, -0.04], [0.28, -0.04], [0.3, 0.05], [0.18, 0.15], [-0.18, 0.15], [-0.3, 0.05]], depth: 0.84, bevel: 0.02, pos: [0.98, 2.45, 0], color: "faction", mirror: true, parent: "torse" },
-      ...[-0.15, 0.15].map((z): Part => ({ shape: "box", size: [0.3, 0.02, 0.06], pos: [0.98, 2.615, z], color: "black", mirror: true, parent: "torse", fine: true })),
-      { shape: "box", size: [0.08, 0.06, 0.04], pos: [1.2, 2.3, 0.41], color: "amber", mirror: true, parent: "torse", fine: true },
-      // bras droit : canon (boîtier profilé, fût d'acier à frein de bouche, bouche cyan)
-      { shape: "box", size: [0.32, 0.5, 0.38], pos: [1.05, 1.84, 0.06], color: "metal", parent: "torse" },
-      { shape: "cylinder", sides: 10, radius: 0.15, height: 0.46, pos: [1.08, 1.58, 0.05], rot: [0, 0, 90], color: "steel", parent: "torse" },
-      { shape: "extrude", profile: [[-0.1, 1.32], [0.84, 1.36], [0.9, 1.56], [0.8, 1.76], [0.02, 1.78], [-0.12, 1.56]], depth: 0.48, bevel: 0.04, pos: [1.1, 0, 0], rot: [0, -90, 0], color: "dark", parent: "torse" },
-      { shape: "box", size: [0.3, 0.04, 0.56], pos: [1.1, 1.785, 0.4], color: "faction", parent: "torse" },
-      { shape: "box", size: [0.04, 0.06, 0.66], pos: [1.37, 1.58, 0.42], color: "glow", parent: "torse" },
-      { shape: "lathe", sides: 10, pos: [1.1, 1.55, 0.86], rot: [90, 0, 0], color: "steel", parent: "torse", profile: [[0, 0], [0.16, 0], [0.11, 0.1], [0.11, 0.58], [0.15, 0.6], [0.15, 0.83], [0, 0.83]] },
-      { shape: "cylinder", sides: 10, radius: 0.1, height: 0.04, pos: [1.1, 1.55, 1.7], rot: [90, 0, 0], color: "glow", parent: "torse" },
-      ...[1.08, 1.22].map((z): Part => ({ shape: "cylinder", sides: 8, radius: 0.13, height: 0.03, pos: [1.1, 1.55, z], rot: [90, 0, 0], color: "dark", parent: "torse", fine: true })),
-      // bras gauche : outil de construction (avant-bras clair, buse d'acier, émetteur cyan, pinces)
-      { shape: "box", size: [0.32, 0.5, 0.38], pos: [-1.05, 1.84, 0.06], color: "metal", parent: "torse" },
-      { shape: "cylinder", sides: 10, radius: 0.15, height: 0.46, pos: [-1.08, 1.58, 0.05], rot: [0, 0, 90], color: "steel", parent: "torse" },
-      { shape: "extrude", profile: [[-0.2, 1.14], [0.3, 1.14], [0.34, 1.36], [0.24, 1.56], [-0.18, 1.56], [-0.24, 1.36]], depth: 0.4, bevel: 0.04, pos: [-1.08, 0, 0.02], rot: [0, -90, 0], color: "light", parent: "torse" },
-      { shape: "box", size: [0.03, 0.2, 0.3], pos: [-1.3, 1.36, 0.06], color: "faction", parent: "torse" },
-      { shape: "lathe", sides: 10, pos: [-1.08, 1.02, 0.34], rot: [90, 0, 0], color: "steel", parent: "torse", profile: [[0, 0], [0.14, 0], [0.14, 0.08], [0.09, 0.16], [0.07, 0.26], [0, 0.26]] },
-      { shape: "cylinder", sides: 10, radius: 0.065, height: 0.04, pos: [-1.08, 1.02, 0.61], rot: [90, 0, 0], color: "glow", parent: "torse" },
-      { shape: "box", size: [0.04, 0.05, 0.22], pos: [-0.96, 0.92, 0.5], rot: [20, 0, 0], color: "dark", mirror: false, parent: "torse", fine: true },
-      { shape: "box", size: [0.04, 0.05, 0.22], pos: [-1.2, 0.92, 0.5], rot: [20, 0, 0], color: "dark", parent: "torse", fine: true },
-      // sac dorsal : coque profilée, grilles, cheminées, filet cyan, câbles de cuivre, antenne
-      { shape: "extrude", profile: [[-0.44, 1.64], [-0.84, 1.7], [-0.88, 2.2], [-0.78, 2.36], [-0.44, 2.36]], depth: 0.92, bevel: 0.04, rot: [0, -90, 0], color: "dark", parent: "torse" },
-      { shape: "box", size: [0.5, 0.03, 0.34], pos: [0, 2.37, -0.6], color: "faction", parent: "torse" },
-      ...[-0.5, -0.6, -0.7].map((z): Part => ({ shape: "box", size: [0.44, 0.025, 0.04], pos: [0, 2.39, z], color: "black", parent: "torse", fine: true })),
-      { shape: "cylinder", sides: 8, radius: 0.12, height: 0.38, pos: [0.32, 2.49, -0.66], color: "steel", mirror: true, smooth: true, parent: "torse" },
-      { shape: "cylinder", sides: 8, radius: 0.07, height: 0.02, pos: [0.32, 2.685, -0.66], color: "black", mirror: true, parent: "torse", fine: true },
-      { shape: "box", size: [0.6, 0.08, 0.04], pos: [0, 1.9, -0.89], color: "glow", parent: "torse" },
-      { shape: "tube", radius: 0.03, path: [[0.42, 2.1, -0.5], [0.66, 2.1, -0.42], [0.8, 1.98, -0.26]], bend: 0.1, color: "copper", mirror: true, parent: "torse", fine: true },
-      { shape: "tube", radius: 0.014, sides: 4, path: [[-0.42, 2.36, -0.55], [-0.42, 3.28, -0.6]], color: "light", parent: "torse", fine: true },
-      { shape: "sphere", radius: 0.055, pos: [-0.42, 3.315, -0.6], color: "glow", parent: "torse", fine: true },
+      { shape: "cone", sides: 8, radius: 0.12, height: 0.18, pos: [0.32, 1.5, -0.56], rot: [180, 0, 0], color: "metal", fine: true },
+      cable([[0.18, 1.56, -0.7], [0.24, 1.75, -0.74], [0.26, 1.95, -0.66]], 0.024, "copper", { mirror: true }),
+      // torse en V (pivot) : taille fine, poitrine large, pectoraux clairs inclinés, cœur lumineux cerclé
+      { shape: "extrude", profile: [[-0.26, -0.2], [0.26, -0.2], [0.5, 0.18], [0.56, 0.42], [0.38, 0.56], [-0.38, 0.56], [-0.56, 0.42], [-0.5, 0.18]], depth: 0.76, bevel: 0.05, pos: [0, 1.92, 0], color: "faction", pivot: "torse" },
+      { shape: "bevel", size: [0.4, 0.24, 0.08], pos: [0.22, 2.24, 0.39], rot: [-10, 0, -12], bevel: 0.03, color: "light", mirror: true, parent: "torse" },
+      { shape: "cylinder", sides: 6, radius: 0.09, height: 0.05, pos: [0, 2.02, 0.4], rot: [90, 0, 0], color: "glow", parent: "torse" },
+      { shape: "torus", radius: 0.11, tube: 0.025, sides: 12, pos: [0, 2.02, 0.41], rot: [90, 0, 0], color: "steel", parent: "torse" },
+      ...[1.82, 1.9].map((y): Part => ({ shape: "box", size: [0.4 + (y - 1.8) * 1.6, 0.05, 0.04], pos: [0, y, 0.37], color: "dark", parent: "torse", fine: true })),
+      { shape: "box", size: [0.03, 0.05, 0.5], pos: [0.53, 2.3, 0], color: "glow", mirror: true, parent: "torse" },
+      ...boulons([-0.3, 2.42, 0.39], [0.3, 2.42, 0.39], 4, "z", 0.016, { parent: "torse" }),
+      // col et tête : casque fin à crête, visière en V cyan, joues sombres, antennes en ailerons
+      { shape: "extrude", profile: [[-0.22, -0.04], [0.22, -0.04], [0.16, 0.08], [-0.16, 0.08]], depth: 0.4, bevel: 0.02, pos: [0, 2.5, 0.0], color: "dark", parent: "torse" },
+      { shape: "cylinder", sides: 12, radius: 0.1, height: 0.12, pos: [0, 2.6, 0.06], color: "steel", parent: "torse" },
+      { shape: "extrude", profile: [[-0.15, -0.1], [0.15, -0.1], [0.19, 0.03], [0.13, 0.15], [0, 0.19], [-0.13, 0.15], [-0.19, 0.03]], depth: 0.4, bevel: 0.03, pos: [0, 2.74, 0.06], color: "light", parent: "torse" },
+      { shape: "wedge", size: [0.3, 0.1, 0.12], pos: [0, 2.66, 0.28], rot: [0, 180, 0], color: "dark", parent: "torse" },
+      { shape: "box", size: [0.15, 0.035, 0.03], pos: [0.075, 2.76, 0.265], rot: [0, 0, 14], color: "glow", mirror: true, parent: "torse" },
+      { shape: "extrude", profile: [[-0.2, 0], [0.16, 0], [0.24, 0.05], [-0.14, 0.1]], depth: 0.04, pos: [0, 2.9, 0.06], rot: [0, -90, 0], color: "faction", parent: "torse" },
+      { shape: "extrude", profile: [[-0.12, 0], [0.06, 0], [-0.18, 0.2], [-0.24, 0.2]], depth: 0.03, pos: [0.2, 2.78, 0.04], rot: [0, -90, -10], color: "faction", mirror: true, parent: "torse", fine: true },
+      // épaules : rotule d'acier, épaulières profilées en deux plaques (clair, puis équipe), voyants
+      { shape: "sphere", radius: 0.15, pos: [0.66, 2.24, 0], color: "steel", mirror: true, parent: "torse" },
+      { shape: "extrude", profile: [[-0.08, -0.06], [0.34, -0.14], [0.42, 0.0], [0.3, 0.16], [-0.06, 0.14]], depth: 0.5, bevel: 0.03, pos: [0.66, 2.34, 0.0], rot: [0, 0, -6], color: "light", mirror: true, parent: "torse" },
+      { shape: "extrude", profile: [[-0.04, 0.08], [0.28, 0.02], [0.34, 0.12], [0.24, 0.22], [-0.04, 0.2]], depth: 0.38, bevel: 0.02, pos: [0.68, 2.36, -0.02], rot: [0, 0, -6], color: "faction", mirror: true, parent: "torse" },
+      { shape: "box", size: [0.06, 0.04, 0.03], pos: [1.0, 2.3, 0.26], color: "amber", mirror: true, parent: "torse", fine: true },
+      // bras : biceps d'acier fin, manchon clair, coude
+      { shape: "cylinder", sides: 12, radius: 0.085, height: 0.42, pos: [0.84, 2.0, 0], rot: [0, 0, 6], color: "steel", mirror: true, parent: "torse" },
+      { shape: "bevel", size: [0.2, 0.26, 0.22], pos: [0.86, 2.02, 0], bevel: 0.04, color: "light", mirror: true, parent: "torse" },
+      { shape: "cylinder", sides: 12, radius: 0.1, height: 0.26, pos: [0.98, 1.74, 0.02], rot: [0, 0, 90], color: "steel", mirror: true, parent: "torse" },
+      // bras droit : canon à bobines (boîtier fuselé, rail d'équipe, long fût fin, bobines de cuivre, bouche cyan)
+      { shape: "extrude", profile: [[-0.16, 1.62], [0.48, 1.62], [0.62, 1.7], [0.6, 1.82], [0.4, 1.88], [-0.1, 1.88], [-0.2, 1.76]], depth: 0.3, bevel: 0.03, pos: [1.1, 0, 0], rot: [0, -90, 0], color: "dark", parent: "torse" },
+      { shape: "box", size: [0.2, 0.03, 0.5], pos: [1.1, 1.895, 0.16], color: "faction", parent: "torse" },
+      { shape: "box", size: [0.03, 0.04, 0.56], pos: [1.26, 1.76, 0.2], color: "glow", parent: "torse" },
+      { shape: "bevel", size: [0.08, 0.2, 0.3], pos: [1.3, 1.74, -0.02], bevel: 0.02, color: "metal", parent: "torse" },
+      { shape: "lathe", sides: 12, pos: [1.1, 1.74, 0.6], rot: [90, 0, 0], color: "steel", parent: "torse", profile: [[0, 0], [0.12, 0], [0.08, 0.08], [0.065, 0.92], [0.09, 0.95], [0.09, 1.08], [0, 1.08]] },
+      ...[0.82, 0.96, 1.1].map((z): Part => ({ shape: "torus", radius: 0.085, tube: 0.022, sides: 12, pos: [1.1, 1.74, z], rot: [90, 0, 0], color: "copper", parent: "torse", fine: true })),
+      { shape: "cylinder", sides: 12, radius: 0.07, height: 0.03, pos: [1.1, 1.74, 1.69], rot: [90, 0, 0], color: "glow", parent: "torse" },
+      { shape: "box", size: [0.03, 0.03, 0.7], pos: [1.1, 1.83, 1.1], color: "steel", parent: "torse", fine: true },
+      // bras gauche : outil de construction (avant-bras clair fuselé, buse d'acier, émetteur cyan, trois griffes)
+      { shape: "extrude", profile: [[-0.16, 1.58], [0.3, 1.56], [0.38, 1.68], [0.32, 1.84], [-0.1, 1.86], [-0.2, 1.72]], depth: 0.28, bevel: 0.03, pos: [-1.1, 0, 0], rot: [0, -90, 0], color: "light", parent: "torse" },
+      { shape: "box", size: [0.03, 0.12, 0.3], pos: [-1.25, 1.72, 0.08], color: "faction", parent: "torse" },
+      { shape: "bevel", size: [0.08, 0.2, 0.28], pos: [-1.3, 1.72, -0.02], bevel: 0.02, color: "metal", parent: "torse" },
+      { shape: "lathe", sides: 12, pos: [-1.1, 1.7, 0.36], rot: [90, 0, 0], color: "steel", parent: "torse", profile: [[0, 0], [0.13, 0], [0.13, 0.06], [0.08, 0.16], [0.06, 0.3], [0, 0.3]] },
+      { shape: "cylinder", sides: 12, radius: 0.05, height: 0.04, pos: [-1.1, 1.7, 0.67], rot: [90, 0, 0], color: "glow", parent: "torse" },
+      { shape: "torus", radius: 0.1, tube: 0.018, sides: 12, pos: [-1.1, 1.7, 0.47], rot: [90, 0, 0], color: "copper", parent: "torse", fine: true },
+      ...[0, 120, 240].map((a): Part => {
+        const r = (a * Math.PI) / 180;
+        return { shape: "box", size: [0.035, 0.035, 0.22], pos: [+(-1.1 + Math.cos(r) * 0.12).toFixed(3), +(1.7 + Math.sin(r) * 0.12).toFixed(3), 0.5], rot: [0, 0, a], color: "dark", parent: "torse" };
+      }),
+      // sac dorsal fuselé : coque, deux tuyères-cheminées, ailerons d'équipe, filet cyan, antenne
+      { shape: "extrude", profile: [[-0.34, 1.82], [-0.56, 1.88], [-0.64, 2.3], [-0.5, 2.48], [-0.34, 2.48]], depth: 0.62, bevel: 0.04, rot: [0, -90, 0], color: "dark", parent: "torse" },
+      { shape: "box", size: [0.4, 0.06, 0.03], pos: [0, 1.98, -0.63], color: "glow", parent: "torse" },
+      ...[-0.3, -0.4, -0.5].map((z): Part => ({ shape: "box", size: [0.3, 0.02, 0.04], pos: [0, 2.49, z], color: "black", parent: "torse", fine: true })),
+      { shape: "lathe", sides: 12, pos: [0.3, 2.42, -0.66], color: "steel", mirror: true, parent: "torse", profile: [[0, 0], [0.09, 0], [0.11, 0.05], [0.08, 0.1], [0.09, 0.27], [0.07, 0.27], [0, 0.24]] },
+      { shape: "torus", radius: 0.09, tube: 0.016, sides: 12, pos: [0.3, 2.56, -0.66], color: "copper", mirror: true, parent: "torse", fine: true },
+      { shape: "extrude", profile: [[0.06, 0], [0.3, 0], [-0.12, 0.34], [-0.26, 0.38]], depth: 0.04, pos: [0.42, 2.2, -0.62], rot: [0, -90, 0], color: "faction", mirror: true, parent: "torse" },
+      { shape: "tube", radius: 0.012, sides: 4, path: [[-0.18, 2.48, -0.5], [-0.2, 3.25, -0.56]], color: "light", parent: "torse", fine: true },
+      { shape: "sphere", radius: 0.045, pos: [-0.2, 3.28, -0.56], color: "glow", parent: "torse", fine: true },
+      ...phare([0.36, 2.48, 0.32], 0.04, 1, "glow", { mirror: true, parent: "torse" }),
     ],
   },
   // eng1 : drone ingénieur, coque blindée en galet, pince à gauche, outil laser à droite, deux rotors latéraux

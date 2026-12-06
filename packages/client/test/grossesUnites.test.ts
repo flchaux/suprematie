@@ -40,8 +40,8 @@ describe("grosses unités", () => {
     expect(unitSize({ key: "chasm_worm", radius: 560 })).toBeCloseTo(((560 * 2.3) / 256) * 2.2, 3);
   });
 
-  it("ont des détails : marcheurs, robot de choc, artillerie, char lourd et navires au-dessus de 2 400 triangles de près", () => {
-    for (const key of ["siege_walker", "assault_walker", "shock_robot", "heavy_artillery", "heavy_tank", "carrier", "destroyer", "missile_cruiser"]) {
+  it("ont des détails : robot de commandement, marcheurs, robot de choc, artillerie, char lourd et navires au-dessus de 2 400 triangles de près", () => {
+    for (const key of ["commander", "siege_walker", "assault_walker", "shock_robot", "heavy_artillery", "heavy_tank", "carrier", "destroyer", "missile_cruiser"]) {
       const b = buildModel(UNIT_MODELS[key]);
       expect(b.triangles, key).toBeGreaterThan(2400);
       // de loin, les petites pièces disparaissent
