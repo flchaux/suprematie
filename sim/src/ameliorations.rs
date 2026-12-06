@@ -168,6 +168,8 @@ pub fn mod_weapon(kind: u16, m: u8) -> Option<(usize, u8)> {
         (U_DROVER, M_DROVER_BREACH) => (0, W_DROVER_BREACH),
         (U_DROVER, M_DROVER_ROCKETS) => (1, W_DROVER_ROCKETS),
         (U_HERDER, M_HERDER_RAIL) => (0, W_HERDER_RAIL),
+        (U_T_ROLL_DROID, M_DROID_TWIN) => (0, W_T_DROID_TWIN),
+        (U_T_ROLL_DROID, M_DROID_HEAVY) => (0, W_T_DROID_HEAVY),
         (U_HERDER, M_HERDER_REVOLVER) => (0, W_HERDER_REVOLVER),
         (U_HERDER, M_HERDER_FLAME) => (0, W_HERDER_FLAME),
         (U_HERDER, M_HERDER_ROCKETS) => (1, W_HERDER_ROCKETS),

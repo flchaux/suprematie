@@ -439,7 +439,7 @@ macro_rules! w {
     };
 }
 
-pub const WEAPONS: [WeaponDef; 154] = [
+pub const WEAPONS: [WeaponDef; 157] = [
     w!(90, 22, 20, Bullet, 40, 0, M_SURF),                              // 0 canon du commandant
     w!(220, 26, 20, Plasma, 40, 256, M_SURF),                           // 1 canon renforcé
     w!(14, 14, 20, Blaster, 35, 0, M_SURF),                             // 2 robot de ligne
@@ -611,6 +611,10 @@ pub const WEAPONS: [WeaponDef; 154] = [
     w!(42, 22, 50, Spit, 16, 320, M_SURF, min_range: 4),                // 151 cracheur, niveau 3
     w!(42, 24, 50, Spit, 16, 320, M_SURF, min_range: 4),                // 152 cracheur, niveau 4
     w!(42, 26, 50, Spit, 16, 320, M_SURF, min_range: 4),                // 153 cracheur, niveau 5
+    // droïde roulant des Transhumants (déployé) : laser simple d'origine, puis ses améliorations d'arme
+    w!(48, 16, 12, Blaster, 45, 0, M_SURF),                             // 154 droïde roulant nomade : laser simple
+    w!(48, 16, 14, Blaster, 45, 0, M_SURF, salvo: 2),                   // 155 droïde roulant nomade : canons jumelés
+    w!(120, 22, 22, Blaster, 55, 0, M_SURF),                            // 156 droïde roulant nomade : laser lourd
 ];
 /// Armes des améliorations des Transhumants (indices dans WEAPONS).
 pub const W_SIEGE: u8 = 85;
@@ -787,7 +791,7 @@ pub const TECHS: [TechDef; 134] = [
     // ----- Transhumants : chaque unité de recherche coûte 3 × palier relevés (voir transhumants.rs) -----
     t!("t_heavy_shop", "Atelier lourd", 1, 10, 6, [], "Canon tracté, bélier", race: RACE_TRANSH),
     t!("t_refining", "Raffinage nomade", 1, 10, 6, [], "Chenillard raffinerie (carburant)", race: RACE_TRANSH),
-    t!("t_electronics", "Électronique nomade", 2, 20, 8, [], "Plaquettes, moteurs, processeurs", race: RACE_TRANSH, also: T_ELECTRONICS),
+    t!("t_electronics", "Électronique nomade", 2, 20, 8, [], "Plaquettes, moteurs, processeurs ; droïde roulant nomade", race: RACE_TRANSH, also: T_ELECTRONICS),
     t!("t_bastion", "Bastion", 2, 15, 8, [58], "Chenillard bastion : tourelle lourde une fois déployé", race: RACE_TRANSH),
     t!("t_armor", "Blindage", 3, 25, 10, [60], "Chenillards et Arche : +50 % de points de vie", race: RACE_TRANSH),
     t!("t_crystal", "Cristal nomade", 4, 30, 12, [60], "Cristal raffiné, cellules d'énergie", race: RACE_TRANSH, also: T_CRYSTAL_REFINING),
@@ -857,11 +861,11 @@ pub const TECHS: [TechDef; 134] = [
     t!("s_worms", "Vers-gouffres", 6, 45, 15, [T_S_BURROWERS, T_S_CRUSHERS], "Ver-gouffre : forme supérieure du fouisseur, un ver géant qui s'enterre et surgit en broyant toute une zone", race: RACE_SOUCHE),
     // ----- Transhumants, suite : familles d'équipement des unités de combat (voir ameliorations/table.rs) -----
     t!("t_flame", "Lance-flammes", 2, 14, 8, [T_T_GEAR], "Lance-flammes du cavalier, du bélier et du Gardian ; lance-plasma du Berger", race: RACE_TRANSH),
-    t!("t_cannons", "Canons lourds", 3, 20, 10, [T_T_GEAR], "Canon long, chargeur, affût mixte, tourelle dorsale, canons rotatifs, canon de brèche, canons-revolvers", race: RACE_TRANSH),
+    t!("t_cannons", "Canons lourds", 3, 20, 10, [T_T_GEAR], "Canon long, chargeur, affût mixte, tourelle dorsale, canons rotatifs, canon de brèche, canons-revolvers, laser lourd du droïde roulant", race: RACE_TRANSH),
     t!("t_rockets", "Roquettes et missiles", 3, 20, 10, [T_T_GEAR, T_T_ELECTRONICS], "Nacelles de roquettes, missiles de la herse, obus à grappe, mortier lourd du Berger", race: RACE_TRANSH),
-    t!("t_field_repair", "Réparation de campagne", 3, 18, 10, [T_T_GEAR, T_T_ELECTRONICS], "Bras de réparation du cavalier, du bélier et du Bouvier ; nanoréparateurs du Mâtin et du Gardian", race: RACE_TRANSH),
-    t!("t_heavy_plates", "Blindages lourds", 3, 20, 10, [T_T_GEAR, T_T_ELECTRONICS], "Blindages lourds, blindage-cage et blindages réactifs du Mâtin, du Bouvier, du Gardian et du Berger", race: RACE_TRANSH),
-    t!("t_engines", "Moteurs de combat", 2, 14, 8, [T_T_GEAR], "Turbo, moteurs surcompressés, tracteur lourd, vérins de bond, servomoteurs, vérins de marche et jambes télescopiques des unités de combat", race: RACE_TRANSH),
+    t!("t_field_repair", "Réparation de campagne", 3, 18, 10, [T_T_GEAR, T_T_ELECTRONICS], "Bras de réparation du cavalier, du bélier, du Bouvier et du droïde roulant ; nanoréparateurs du Mâtin et du Gardian", race: RACE_TRANSH),
+    t!("t_heavy_plates", "Blindages lourds", 3, 20, 10, [T_T_GEAR, T_T_ELECTRONICS], "Blindages lourds, blindage-cage et blindages réactifs du Mâtin, du Bouvier, du Gardian et du Berger ; roue blindée du droïde roulant", race: RACE_TRANSH),
+    t!("t_engines", "Moteurs de combat", 2, 14, 8, [T_T_GEAR], "Turbo, moteurs surcompressés, tracteur lourd, vérins de bond, servomoteurs, vérins de marche et jambes télescopiques des unités de combat ; moteur de roue et déploiement éclair du droïde roulant", race: RACE_TRANSH),
     // ----- Transhumants, suite : au-delà de 127, les recherches vont dans le mot 2 de `world::Techs` -----
     t!("t_sensors", "Capteurs et pillage", 3, 18, 10, [T_T_GEAR, T_T_ELECTRONICS], "Radars du pisteur et de la herse, optique, observateur, capteurs multispectraux, télémètre, relais de commandement ; caissons de récupération, grappins", race: RACE_TRANSH),
     t!("t_fast_transfer", "Transferts rapides", 2, 15, 8, [T_T_FITTINGS], "Tous les transferts entre bâtiments 25 % plus rapides : soute vers fabricants, ateliers et générateurs, machines jumelles, transfert direct", race: RACE_TRANSH),
@@ -1497,6 +1501,16 @@ pub const U_BEAST_L: u16 = 51;
 pub const U_ROLL_DROID: u16 = 52;
 /// Rayon (sous-unités) de la bulle du droïde roulant déployé : elle n'entoure que lui (son rayon : 110).
 pub const ROLL_DROID_SHIELD: i32 = TILE * 3 / 4;
+/// Droïde roulant des Transhumants (mêmes règles que U_ROLL_DROID, voir is_roll_droid).
+pub const U_T_ROLL_DROID: u16 = 120;
+pub const W_T_ROLL_DROID: u8 = 154;
+pub const W_T_DROID_TWIN: u8 = 155;
+pub const W_T_DROID_HEAVY: u8 = 156;
+/// Droïde roulant, des Industriels ou des Transhumants : roule sans tirer, se déploie seul à l'arrêt, petite bulle.
+#[inline]
+pub fn is_roll_droid(kind: u16) -> bool {
+    kind == U_ROLL_DROID || kind == U_T_ROLL_DROID
+}
 pub const U_REPLICATOR: u16 = 53;
 pub const U_DISRUPTOR: u16 = 54;
 pub const W_DISRUPTOR: u8 = 61;
@@ -1565,7 +1579,7 @@ pub const JAM_RADIUS: i32 = 12;
 /// intercepteurs embarqués au plus par porte-avions
 pub const CARRIER_WING: u16 = 6;
 
-pub const UNITS: [UnitDef; 120] = [
+pub const UNITS: [UnitDef; 121] = [
     UnitDef { key: "commander", name: "Robot de commandement", hp: 12000, speed: 22, radius: 180, weapons: &[0], vision: 26, factory: FactoryKind::None, build_power: 20, drones: 4, supply: 30, hold: 100, tier: 0, commander: true, ..UD },
     UnitDef { key: "eng1", name: "Drone ingénieur", layer: Layer::Hover, hp: 300, speed: 40, radius: 100, cost: &[(IRON_PLATE, 6), (GEAR, 2), (CIRCUIT, 2)], build: 6, tech: 2, build_power: 10, drones: 2, supply: 25, hold: 40, altitude: 160, ..UD },
     UnitDef { key: "eng3", name: "Drone ingénieur avancé", layer: Layer::Hover, hp: 700, speed: 45, radius: 110, cost: &[(STEEL, 5), (CIRCUIT, 4), (ENGINE, 2)], build: 10, tech: 10, build_power: 25, drones: 3, supply: 35, hold: 80, tier: 3, altitude: 170, ..UD },
@@ -1719,6 +1733,10 @@ pub const UNITS: [UnitDef; 120] = [
     UnitDef { key: "chasm_worm", name: "Ver-gouffre", hp: 22000, speed: 30, radius: 560, weapons: &[W_WORM], vision: 24, cost: &[(SEVE, 1250), (SELS, 540)], build: 110, tech: T_S_WORMS, factory: FactoryKind::None, tier: 6, bio: true, race: RACE_SOUCHE, ..UD },
     // ----- Industriels : robot mitrailleur (palier 2), contre l'infanterie : forte cadence, faibles dégâts par coup -----
     UnitDef { key: "minigun_robot", name: "Robot mitrailleur", hp: 650, speed: 24, radius: 110, weapons: &[W_MINIGUN], cost: &[(STEEL, 3), (GEAR, 3), (AMMO, 2), (CIRCUIT, 1)], build: 7, tech: T_ROTARY_GUNS, tier: 2, ..UD },
+    // ----- Transhumants : droïde roulant nomade (atelier, Électronique nomade), mêmes règles que le droïde roulant
+    // (is_roll_droid), amphibie, chiffré comme les unités de l'atelier (coût ×2, durée ×1,5, PV ×2,2). Il sort nu :
+    // laser simple, sans bulle ; canons jumelés, bulle personnelle… sont des améliorations (ameliorations/table.rs) -----
+    UnitDef { key: "t_roll_droid", name: "Droïde roulant nomade", layer: Layer::Hover, hp: 1430, speed: 72, radius: 110, weapons: &[W_T_ROLL_DROID], cost: &[(STEEL, 10), (CIRCUIT, 8), (ENGINE, 2)], build: 14, tech: T_T_ELECTRONICS, tier: 2, race: RACE_TRANSH, ..UD },
 ];
 
 /// Vitesse d'une unité en sous-unités par tick.

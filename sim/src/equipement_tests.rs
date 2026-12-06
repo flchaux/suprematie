@@ -562,8 +562,8 @@ fn heavy_plates_engines_and_sensors_have_their_own_research() {
     let (mut w, _) = game();
     let m = |k: &str| MODS.iter().position(|d| d.key == k).unwrap_or_else(|| panic!("{k}")) as u8;
     let families: [(u8, &[&str]); 3] = [
-        (T_T_HEAVY_PLATES, &["mastiff_plate", "mastiff_slat", "drover_plate", "drover_reactive", "herder_plate", "herder_reactive", "shepherd_plate", "shepherd_reactive"]),
-        (T_T_ENGINES, &["tracker_turbo", "rider_engine", "harrow_engine", "gun_engine", "ram_engine", "mastiff_leap", "drover_servo", "herder_drive", "shepherd_legs"]),
+        (T_T_HEAVY_PLATES, &["mastiff_plate", "mastiff_slat", "drover_plate", "drover_reactive", "herder_plate", "herder_reactive", "shepherd_plate", "shepherd_reactive", "t_droid_plate"]),
+        (T_T_ENGINES, &["tracker_turbo", "rider_engine", "harrow_engine", "gun_engine", "ram_engine", "mastiff_leap", "drover_servo", "herder_drive", "shepherd_legs", "t_droid_motor", "t_droid_quick"]),
         (T_T_SENSORS, &["tracker_radar", "tracker_scope", "harrow_radar", "gun_spotter", "mastiff_sensors", "drover_scope", "shepherd_relay", "rider_loot", "ram_hook"]),
     ];
     for (t, keys) in families {

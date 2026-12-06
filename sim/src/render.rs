@@ -136,7 +136,7 @@ fn unit_words(w: &World, s: usize, out: &mut Vec<i32>) {
     // bit 31 : chenillard attelé à une Arche (son timon est dessiné)
     let stealth = (crate::combat::cloaked(w, s) as i32) << 27
         | (crate::combat::radar_stealth(w, s) as i32) << 28
-        | ((matches!(c.pack, crate::transhumants::PACK_DEPLOYING | crate::essaim::Q_ROOTING | crate::essaim::W_DIVING) || (w.units.kind[s] == U_ROLL_DROID && !c.deployed && c.timer > 0)) as i32) << 29
+        | ((matches!(c.pack, crate::transhumants::PACK_DEPLOYING | crate::essaim::Q_ROOTING | crate::essaim::W_DIVING) || (is_roll_droid(w.units.kind[s]) && !c.deployed && c.timer > 0)) as i32) << 29
         | (matches!(c.pack, crate::transhumants::PACK_FOLDING | crate::essaim::Q_UPROOTING | crate::essaim::W_RISING) as i32) << 30
         | (crate::convoi::towed_by(w, s).is_some() as i32) << 31;
     let aux = match c.orders.first() {

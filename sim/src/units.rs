@@ -1687,7 +1687,7 @@ fn special(w: &mut World, s: usize) {
             let c = &mut w.units.cold[s];
             c.reveal = c.reveal.saturating_sub(1);
         }
-        U_ROLL_DROID => roll_droid_step(w, s),
+        U_ROLL_DROID | U_T_ROLL_DROID => roll_droid_step(w, s),
         U_HEAVY_ARTY | U_DEPLOY_TURRET | U_TOWED_GUN => {
             let delay = if crate::ameliorations::quick(w.units.cold[s].mods) {
                 30
@@ -1728,9 +1728,11 @@ fn roll_droid_step(w: &mut World, s: usize) {
         Some(Order::Move { attack: true, .. } | Order::Patrol { .. }) => c.wtarget[0] != NONE,
         _ => false,
     };
+    // (droïde nomade : le déploiement éclair le déplie deux fois plus vite)
+    let delay = if crate::ameliorations::at(c.mods, crate::ameliorations::SLOT_KIT) == crate::ameliorations::M_DROID_QUICK && w.units.kind[s] == U_T_ROLL_DROID { ROLL_DEPLOY_TICKS / 2 } else { ROLL_DEPLOY_TICKS };
     if still && halted && c.carried_by == NONE {
         c.timer += 1;
-        if c.timer >= ROLL_DEPLOY_TICKS {
+        if c.timer >= delay {
             c.deployed = true;
             c.timer = 0;
         }

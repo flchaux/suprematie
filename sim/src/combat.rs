@@ -441,7 +441,7 @@ fn fire(w: &mut World, owner: u8, wi: usize, x: i32, y: i32, t: u32, dmg_mult: i
 /// Unité qui ne tire que déployée (elle se déploie seule à l'arrêt quand elle a une cible).
 #[inline]
 pub fn needs_deploy(kind: u16) -> bool {
-    matches!(kind, U_HEAVY_ARTY | U_DEPLOY_TURRET | U_ROLL_DROID | U_TOWED_GUN) || crate::ameliorations::is_turret(kind)
+    matches!(kind, U_HEAVY_ARTY | U_DEPLOY_TURRET | U_ROLL_DROID | U_T_ROLL_DROID | U_TOWED_GUN) || crate::ameliorations::is_turret(kind)
 }
 
 /// Blindage : Gardien touché de face (dans un cône de ±60° autour de sa direction) : -45 % ;
@@ -663,13 +663,13 @@ pub fn collect_shields(w: &mut World) {
         }
         let d = udef(w.units.kind[s]);
         // droïde roulant : bouclier seulement une fois déployé
-        let up = w.units.kind[s] != U_ROLL_DROID || w.units.cold[s].deployed;
+        let up = !is_roll_droid(w.units.kind[s]) || w.units.cold[s].deployed;
         if (d.shield_r > 0 || (d.race == RACE_TRANSH && w.units.cold[s].mods != 0)) && up && w.units.cold[s].shield > 0 && w.units.cold[s].shield_down == 0 {
             let id = w.unit_id(s);
             let r = crate::ameliorations::unit_shield(w, s).0;
             if r > 0 {
                 // (droïde roulant : une petite bulle qui n'entoure que lui)
-                let r = if w.units.kind[s] == U_ROLL_DROID { ROLL_DROID_SHIELD } else { r * TILE };
+                let r = if is_roll_droid(w.units.kind[s]) { ROLL_DROID_SHIELD } else { r * TILE };
                 w.shields.push((w.units.x[s], w.units.y[s], r, w.team_of(w.units.owner[s]), id));
             }
         }

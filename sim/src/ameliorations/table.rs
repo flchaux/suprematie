@@ -266,6 +266,14 @@ pub const M_HERDER_FLAK: u8 = 148;
 pub const M_HERDER_MORTAR: u8 = 149;
 // générateur nomade : spécialité, turbine à vapeur (sur un geyser, voir ameliorations::steam)
 pub const M_GEN_STEAM: u8 = 150;
+// droïde roulant nomade
+pub const M_DROID_TWIN: u8 = 151;
+pub const M_DROID_HEAVY: u8 = 152;
+pub const M_DROID_PLATE: u8 = 153;
+pub const M_DROID_MOTOR: u8 = 154;
+pub const M_DROID_SHIELD: u8 = 155;
+pub const M_DROID_QUICK: u8 = 156;
+pub const M_DROID_REPAIR: u8 = 157;
 
 /// Valeurs communes à toutes les améliorations (premier palier, sans recherche).
 const MD: ModDef = ModDef {
@@ -309,7 +317,7 @@ macro_rules! md {
 /// Les améliorations ; l'indice est sauvegardé : toute nouvelle amélioration va à la fin. (Un `static` : la table dépasse
 /// la taille au-delà de laquelle Clippy refuse un tableau `const`, copié à chaque usage.)
 #[rustfmt::skip]
-pub static MODS: [ModDef; 151] = [
+pub static MODS: [ModDef; 158] = [
     MD,
     // ----- Arche : armement (remplace le canon d'origine : 120 dégâts par seconde à 24 cases) -----
     md!(U_ARK, SLOT_ARM, "ark_w_siege", "Canon lourd", "mod_gun", T_T_ARMORY, 40, 20, [(STEEL, 24), (GEAR, 12), (AMMO, 6)], "Remplace le canon : 164 dégâts/s en zone, portée 42 cases, pas à moins de 5."),
@@ -478,4 +486,12 @@ pub static MODS: [ModDef; 151] = [
     md!(U_HERDER, SLOT_SHOULDER, "herder_mortar", "Mortier d'épaule", "mod_mortar", T_T_HERDER, 35, 18, [(STEEL, 20), (GEAR, 10), (AMMO, 12)], "S'ajoute aux canons : obus de 600 dégâts en zone toutes les 4 s, de 8 à 44 cases ; il tire en chemin."),
     // ----- générateur nomade : spécialité, autre branche que les grands réservoirs -----
     md!(U_CH_GENERATOR, SLOT_SPEC, "gen_steam", "Turbine à vapeur", "mod_steam", T_T_FITTINGS2, 30, 12, [(COPPER_PLATE, 20), (STEEL, 6), (GEAR, 6)], "Déployé sur un geyser : ne brûle rien et produit sa puissance × la pureté du geyser, qui ondule de 50 % à 150 % sur une minute. Ailleurs, générateur ordinaire."),
+    // ----- droïde roulant nomade (laser simple d'origine : 48 toutes les 0,6 s, 16 cases ; sans bulle) -----
+    md!(U_T_ROLL_DROID, SLOT_ARM, "t_droid_twin", "Canons jumelés", "mod_gun", T_T_GEAR, 12, 4, [(STEEL, 3), (CIRCUIT, 2)], "Remplace le laser : deux tirs de 48 toutes les 0,7 s au lieu d'un toutes les 0,6 s (+70 %)."),
+    md!(U_T_ROLL_DROID, SLOT_ARM, "t_droid_heavy", "Laser lourd", "mod_rail", T_T_CANNONS, 14, 5, [(STEEL, 4), (COPPER_PLATE, 6), (CIRCUIT, 2)], "Remplace le laser : 120 dégâts toutes les 1,1 s, portée 22 cases au lieu de 16."),
+    md!(U_T_ROLL_DROID, SLOT_FRAME, "t_droid_plate", "Roue blindée", "mod_plate", T_T_HEAVY_PLATES, 12, 4, [(STEEL, 4)], "Dégâts subis −30 %."; armor: 30),
+    md!(U_T_ROLL_DROID, SLOT_FRAME, "t_droid_motor", "Moteur de roue", "mod_engine", T_T_ENGINES, 12, 4, [(GEAR, 4), (ENGINE, 1)], "Vitesse +30 %."; speed: 30),
+    md!(U_T_ROLL_DROID, SLOT_KIT, "t_droid_shield", "Bulle personnelle", "mod_shield", T_T_BUBBLE, 20, 8, [(STEEL, 4), (CIRCUIT, 6)], "Bulle de 3/4 de case qui n'entoure que lui, 1 320 points, levée seulement déployé. Brisée, elle revient après 10 s."; shield: (1, 1320)),
+    md!(U_T_ROLL_DROID, SLOT_KIT, "t_droid_quick", "Déploiement éclair", "mod_piston", T_T_ENGINES, 12, 4, [(GEAR, 4), (CIRCUIT, 2)], "Se déplie en 0,3 s au lieu de 0,6 s."),
+    md!(U_T_ROLL_DROID, SLOT_KIT, "t_droid_repair", "Bras de réparation", "mod_repair", T_T_FIELD_REPAIR, 10, 4, [(GEAR, 2), (CIRCUIT, 2)], "Regagne 1 % de ses points de vie par seconde."; regen: 10),
 ];

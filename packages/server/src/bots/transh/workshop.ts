@@ -20,6 +20,7 @@ export const KITS: Record<string, string[]> = {
   drover: ["drover_rotary", "drover_plate", "drover_repair"],
   herder: ["herder_revolver", "herder_plate", "herder_nanites", "herder_rockets"],
   shepherd: ["shepherd_arc", "shepherd_reactive", "shepherd_relay"],
+  t_roll_droid: ["t_droid_twin", "t_droid_plate", "t_droid_shield"],
 };
 
 type Cost = [number, number][];
