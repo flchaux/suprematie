@@ -24,6 +24,9 @@ import { pickTarget, objective, postDistress, distressFor } from "./strategy.ts"
 import type { SkirmishAI } from "./ai.ts";
 import { waterCapped } from "./souche/water.ts";
 
+/** Code de l'ordre de sacrifice dans la vue (Order::code, sim/src/world.rs) */
+const ORDER_SACRIFICE = 24;
+
 type Mission = "form" | "attack" | "retreat" | "guard" | "raid" | "strike";
 type Family = "land" | "amphib" | "fighter" | "strike";
 
@@ -125,7 +128,8 @@ export class Army {
     const mine = new Map<number, BotUnit>();
     // les navires et les troupes d'un débarquement ont leurs propres missions (navy.ts, landing.ts)
     const landed = landingOwns(ai);
-    for (const u of ix.unitsBy[me]) if (ai.isCombat(u.kind) && !isShip(ai, u.kind) && !isTransport(ai, u.kind) && !landed.has(u.id)) mine.set(u.id, u);
+    // (ni les organismes de la Souche qui vont se sacrifier dans une graine-mère : souche/hearts.ts)
+    for (const u of ix.unitsBy[me]) if (ai.isCombat(u.kind) && !isShip(ai, u.kind) && !isTransport(ai, u.kind) && !landed.has(u.id) && u.order !== ORDER_SACRIFICE) mine.set(u.id, u);
     for (const p of this.platoons) {
       for (const id of p.units) {
         if (!mine.has(id)) {
