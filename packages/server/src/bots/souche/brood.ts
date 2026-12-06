@@ -6,8 +6,9 @@ import type { SkirmishAI } from "../ai.ts";
 import type { Terrain } from "./grid.ts";
 import { souchePersona } from "./personas.ts";
 import type { SoucheState } from "./state.ts";
-import { thirstOf, waterRoom } from "./water.ts";
+import { thirstOf, waterLimited, waterRoom } from "./water.ts";
 import { fodderLaid, fodderValue, fodderWanted } from "./hearts.ts";
+import { kindPowers } from "../intel.ts";
 
 const MIN = 1200;
 
@@ -32,6 +33,90 @@ export function soucheWeights(ai: SkirmishAI): Record<string, number> {
   if (t.s_worms !== undefined && ai.has(t.s_worms)) w.burrower = (w.burrower ?? 0) + 1.2;
   if (t.s_hives !== undefined && ai.has(t.s_hives)) w.matron = (w.matron ?? 0) + 1;
   return w;
+}
+
+/** Rôle des espèces pondues dans l'armée : ligne de front, tireurs, aviation, antiaérien. */
+const ROLES: Record<string, string> = {
+  gnawer: "front",
+  shell: "front",
+  crusher: "front",
+  spitter: "tir",
+  great_spitter: "tir",
+  pounder: "tir",
+  membrane: "air",
+  ray: "air",
+  dart: "aa",
+  hornet: "aa",
+};
+
+/**
+ * Armée plafonnée par l'eau (LOUD : près du plafond d'unités, les usines laissent les petits paliers) : dans chaque rôle,
+ * le poids du rôle se répartit selon la force par eau bue de ses espèces pondables (recherchées, pondues par une
+ * graine-mère), au cube de leur rapport à la meilleure. Le total de chaque rôle ne change pas, donc la composition non
+ * plus ; une espèce sans poids dans la personnalité n'en reçoit pas. Les autres (formes à métamorphoser, éclateurs,
+ * lianes, étrangleurs) gardent le leur. Contre l'aviation, c'est la force antiaérienne qui compte.
+ */
+export function waterShift(ai: SkirmishAI, w: Record<string, number>): Record<string, number> {
+  const data = ai.ctx.data;
+  const kp = kindPowers(data).units;
+  const eff = (key: string): number => {
+    const k = ai.ids.u[key];
+    if (k === undefined) return 0;
+    const d = data.units[k];
+    const thirst = thirstOf(ai, k);
+    if (d.factory !== 1 || !ai.has(d.tech) || thirst <= 0) return 0;
+    return (ROLES[key] === "aa" ? kp[k].aa : kp[k].ground) / thirst;
+  };
+  const out = { ...w };
+  for (const role of ["front", "tir", "air", "aa"]) {
+    const keys = Object.keys(ROLES).filter((k) => ROLES[k] === role && (w[k] ?? 0) > 0 && eff(k) > 0);
+    if (keys.length < 2) continue;
+    const top = Math.max(...keys.map(eff));
+    let total = 0;
+    let scaled = 0;
+    for (const k of keys) {
+      total += w[k];
+      scaled += w[k] * (eff(k) / top) ** 3;
+    }
+    for (const k of keys) out[k] = (total * w[k] * (eff(k) / top) ** 3) / scaled;
+  }
+  return out;
+}
+
+/** Part de l'apport d'eau au-delà de laquelle la ponte ne garde pas l'eau pour une portée (elle ne viendrait jamais). */
+const HOLD_MAX = 0.25;
+
+/**
+ * Espèce de la prochaine portée de l'armée : la plus en retard sur la composition voulue (`weights`, paliers supérieurs
+ * devant), parmi celles qu'on peut payer en gardant `floor` de sève. D'ordinaire, seulement une portée que l'eau peut
+ * faire boire (`room`). Armée plafonnée par l'eau, hors menace (`hold`) : la plus en retard même si sa portée ne tient
+ * pas encore ; alors la ponte garde l'eau pour elle (`wait`, centièmes par minute) au lieu de la donner à de petites
+ * espèces, jusqu'à ce que des pertes la libèrent (une portée qui boirait plus du quart de l'apport ne s'attend pas).
+ */
+export function litterPick(ai: SkirmishAI, weights: Record<string, number>, counts: Map<number, number>, floor: number, room: number, hold: boolean): { pick: number; wait: number } {
+  const data = ai.ctx.data;
+  const supply = ai.me.eauSupply ?? 0;
+  let best = -1;
+  let bestScore = Infinity;
+  let bestNeed = 0;
+  for (const [key, wgt] of Object.entries(weights)) {
+    const k = ai.ids.u[key];
+    if (k === undefined || wgt <= 0) continue;
+    const d = data.units[k];
+    if (d.factory !== 1 || !ai.has(d.tech)) continue;
+    if (!canPay(ai, k, floor)) continue;
+    const need = thirstOf(ai, k) * Math.max(1, d.litter);
+    if (need > room && !(hold && need <= supply * HOLD_MAX)) continue;
+    // les paliers supérieurs passent devant quand ils sont là
+    const score = ((counts.get(k) ?? 0) + 1 + ai.random() * 0.5) / (wgt * (1 + d.tier * 0.35));
+    if (score < bestScore) {
+      bestScore = score;
+      best = k;
+      bestNeed = need;
+    }
+  }
+  if (best >= 0 && bestNeed > room) return { pick: -1, wait: bestNeed };
+  return { pick: best, wait: 0 };
 }
 
 /** Peut-on payer une portée de cette espèce (une bonne part de son prix) en gardant `floor` de sève ? */
@@ -63,7 +148,10 @@ export function broodThink(ai: SkirmishAI, S: SoucheState, T: Terrain, out: Cmd[
   let army = 0;
   for (const x of ai.ix.unitsBy[ai.ctx.slot]) if (ai.isCombat(x.kind)) army++;
   const pressure = ai.underPressure || ai.baseInvaded();
-  const weights = soucheWeights(ai);
+  // armée plafonnée par l'eau : les espèces qui donnent le plus de force par eau bue
+  const limited = waterLimited(ai, S);
+  if (!limited) S.reserve = 0;
+  const weights = limited ? waterShift(ai, soucheWeights(ai)) : soucheWeights(ai);
   const feeders = S.feeders ?? [];
   for (const h of T.hearts) {
     if (h.build < BUILD_FULL) continue;
@@ -93,24 +181,13 @@ export function broodThink(ai: SkirmishAI, S: SoucheState, T: Terrain, out: Cmd[
     } else {
       // l'économie d'abord au tout début (frondaisons, racines salines), sauf menace
       const floor = pressure ? 0 : min < 2 ? 260 : P.armyFloor;
-      // l'eau entretient l'armée : pas de portée que les puits et les sources ne pourraient faire boire
+      // l'eau entretient l'armée : pas de portée que les puits et les sources ne pourraient faire boire ; armée
+      // plafonnée par l'eau, hors menace : l'eau est gardée pour l'espèce voulue
       const room = waterRoom(ai, S);
-      let best = Infinity;
-      for (const [key, wgt] of Object.entries(weights)) {
-        const k = u[key];
-        if (k === undefined || wgt <= 0) continue;
-        const d = data.units[k];
-        if (d.factory !== 1 || !ai.has(d.tech)) continue;
-        if (!canPay(ai, k, floor)) continue;
-        if (thirstOf(ai, k) * Math.max(1, d.litter) > room) continue;
-        // les paliers supérieurs passent devant quand ils sont là
-        const score = ((counts.get(k) ?? 0) + 1 + ai.random() * 0.5) / (wgt * (1 + d.tier * 0.35));
-        if (score < best) {
-          best = score;
-          pick = k;
-        }
-      }
-      if (pick < 0 && room <= 0) S.waterBound = (S.waterBound ?? 0) + 1;
+      const r = litterPick(ai, weights, counts, floor, room, limited && !pressure);
+      pick = r.pick;
+      S.reserve = r.wait;
+      if (pick < 0 && (room <= 0 || r.wait > 0)) S.waterBound = (S.waterBound ?? 0) + 1;
     }
     if (pick < 0) continue;
     out.push(factoryQueue(h.ref, pick, 1));

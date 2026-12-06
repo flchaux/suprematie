@@ -74,6 +74,10 @@ export interface SoucheState {
   waterBound?: number;
   /** depuis quel tick la ponte n'a plus d'eau pour une portée (0 : elle en a) ; absent d'une sauvegarde plus ancienne */
   dryFrom?: number;
+  /** dernier tick où l'armée était plafonnée par l'eau (absent : jamais) */
+  cappedAt?: number;
+  /** eau (centièmes par minute) gardée pour la portée qu'attend la ponte d'une armée plafonnée (absent : 0) */
+  reserve?: number;
   /** cases terraformées à la dernière relance des rayons (absent d'une sauvegarde plus ancienne) */
   terraSeen?: number;
   /** cases ajoutées à la longueur des rayons quand la sève déborde (absent : 0) */

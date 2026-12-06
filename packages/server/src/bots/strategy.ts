@@ -4,7 +4,7 @@
 import type { BotBuilding } from "@supreme/shared";
 import { isFauna } from "@supreme/shared";
 import { TILE, dist2 } from "./util.ts";
-import { T } from "./intel.ts";
+import { T, type Distress } from "./intel.ts";
 import { landComponents } from "./land.ts";
 import type { SkirmishAI } from "./ai.ts";
 
@@ -88,6 +88,8 @@ export function analyse(ai: SkirmishAI): void {
  * Objectif d'attaque chez un adversaire (LOUD : plan d'attaque sur les cartes de menace).
  * mode 1 : assaut terrestre (valeur / défense au sol), 2 : frappe aérienne (valeur / antiaérien),
  * 3 : raid (installations isolées, la défense compte beaucoup).
+ * Au sol, un point où un peloton vient d'échouer (repli, objectif trop défendu en route) passe après les autres
+ * pendant 4 minutes (`Army.setAside`).
  */
 export function objective(ai: SkirmishAI, p: number, power: number, landOnly: boolean, mode: number): [number, number] | null {
   const I = ai.intel;
@@ -110,6 +112,7 @@ export function objective(ai: SkirmishAI, p: number, power: number, landOnly: bo
     const dist = Math.sqrt(dist2(x, y, bx, by)) / TILE;
     let score = Math.pow(value, 0.6) / (1 + (threat / Math.max(1, power)) * (mode === 3 ? 5 : 2)) / (1 + dist / 250);
     if (mode !== 2 && threat > power * 1.3) score *= 0.15;
+    if (mode !== 2 && ai.army.setAsideNear(x, y, ai.tick)) score *= 0.1;
     if (score > bs) {
       bs = score;
       best = [x, y];
@@ -122,29 +125,36 @@ export function objective(ai: SkirmishAI, p: number, power: number, landOnly: bo
     const dist = Math.sqrt(dist2(c.x, c.y, bx, by)) / TILE;
     let score = Math.pow(2500, 0.6) / (1 + (threat / Math.max(1, power)) * 2) / (1 + dist / 250);
     if (threat > power * 1.3) score *= 0.15;
+    if (ai.army.setAsideNear(c.x, c.y, ai.tick)) score *= 0.1;
     if (score > bs) best = [c.x, c.y];
   }
   return best;
 }
+
+/** Durée (ticks) après laquelle un appel à l'aide qui n'est plus renouvelé est oublié. */
+const DISTRESS_TTL = 120;
 
 /** Publie un appel à l'aide pour l'équipe (menace sur une de nos installations). */
 export function postDistress(ai: SkirmishAI, x: number, y: number, power: number, air: boolean, vip = false): void {
   const D = ai.board.distress;
   const me = ai.ctx.slot;
   const old = D.find((d) => d.player === me && d.air === air && d.vip === vip && dist2(d.x, d.y, x, y) < (30 * TILE) ** 2);
-  if (old) Object.assign(old, { x, y, power, tick: ai.tick });
-  else D.push({ x, y, power, tick: ai.tick, player: me, air, vip });
+  // (une alerte oubliée qui reprend est une nouvelle alerte : son début compte pour le harcèlement, army.ts)
+  if (old) Object.assign(old, { x, y, power, since: ai.tick - old.tick < DISTRESS_TTL ? (old.since ?? old.tick) : ai.tick, tick: ai.tick });
+  else D.push({ x, y, power, tick: ai.tick, since: ai.tick, player: me, air, vip });
 }
 
-/** Appel à l'aide auquel un peloton (au point x, y, de puissance donnée) devrait répondre. */
-export function distressFor(ai: SkirmishAI, x: number, y: number, power: number, air: boolean): { x: number; y: number } | null {
+/**
+ * Appels à l'aide auxquels un peloton (au point x, y, de puissance donnée) pourrait répondre, du plus pressant au
+ * moins pressant : un commandant menacé d'abord, puis les nôtres, puis ceux des alliés, les plus proches d'abord.
+ */
+export function distressList(ai: SkirmishAI, x: number, y: number, power: number, air: boolean): Distress[] {
   if (ai.level === "facile") {
     const t = ai.army.threat;
-    return t && !air && ai.tick - t.tick < 60 ? { x: t.x, y: t.y } : null;
+    return t && !air && ai.tick - t.tick < 60 ? [{ x: t.x, y: t.y, power: t.power, tick: t.tick, since: t.tick, player: ai.ctx.slot, air: false, vip: false }] : [];
   }
-  ai.board.distress = ai.board.distress.filter((d) => ai.tick - d.tick < 120 && ai.view.players[d.player]?.alive);
-  let best: { x: number; y: number } | null = null;
-  let bd = Infinity;
+  ai.board.distress = ai.board.distress.filter((d) => ai.tick - d.tick < DISTRESS_TTL && ai.view.players[d.player]?.alive);
+  const l: { d: Distress; score: number }[] = [];
   for (const d of ai.board.distress) {
     if (d.air !== air || ai.tick - d.tick > 40) continue;
     const mine = d.player === ai.ctx.slot;
@@ -152,13 +162,15 @@ export function distressFor(ai: SkirmishAI, x: number, y: number, power: number,
     // un allié : seulement s'il est à portée et si notre aide peut compter
     if (!mine && (dd > (160 * TILE) ** 2 || power < d.power * 0.3)) continue;
     // un commandant menacé passe avant tout (le perdre, c'est perdre la partie)
-    const score = dd * (d.vip ? 0.02 : mine ? 0.25 : 1);
-    if (score < bd) {
-      bd = score;
-      best = { x: d.x, y: d.y };
-    }
+    l.push({ d, score: dd * (d.vip ? 0.02 : mine ? 0.25 : 1) });
   }
-  return best;
+  // (tri stable : à score égal, l'ordre du tableau d'équipe)
+  return l.sort((a, b) => a.score - b.score).map((e) => e.d);
+}
+
+/** Appel à l'aide auquel un peloton (au point x, y, de puissance donnée) devrait répondre en premier. */
+export function distressFor(ai: SkirmishAI, x: number, y: number, power: number, air: boolean): Distress | null {
+  return distressList(ai, x, y, power, air)[0] ?? null;
 }
 
 export function attackTarget(ai: SkirmishAI, p: number): [number, number, number] | null {

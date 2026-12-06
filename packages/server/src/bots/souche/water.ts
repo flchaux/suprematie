@@ -35,18 +35,33 @@ export function waterRoom(ai: SkirmishAI, S: SoucheState): number {
 
 /** Ticks sans eau pour une portée avant que l'armée soit dite plafonnée par l'eau (une minute). */
 const CAPPED_AFTER = 1200;
+/** Une armée plafonnée par l'eau le reste pour la ponte pendant 3 minutes (des pertes rendent de l'eau un moment). */
+const LIMITED_FOR = 3 * 1200;
 
 /**
  * L'eau plafonne-t-elle l'armée : depuis une minute, plus de marge d'eau pour la moindre portée (réseaux à sec, ou
- * besoin à hauteur de l'apport) ? L'armée ne grossira plus : elle attaque avec ce qu'elle a (army.ts, formLand).
+ * besoin à hauteur de l'apport), ni pour la portée dont la ponte garde l'eau (`S.reserve`, brood.ts) ? L'armée ne
+ * grossira plus : elle attaque avec ce qu'elle a (army.ts, formLand).
  */
 export function waterCapped(ai: SkirmishAI, S: SoucheState): boolean {
-  if (waterRoom(ai, S) > 0) {
+  if (waterRoom(ai, S) > (S.reserve ?? 0)) {
     S.dryFrom = 0;
     return false;
   }
   if (!S.dryFrom) S.dryFrom = ai.tick;
-  return ai.tick - S.dryFrom >= CAPPED_AFTER;
+  const capped = ai.tick - S.dryFrom >= CAPPED_AFTER;
+  if (capped) S.cappedAt = ai.tick;
+  return capped;
+}
+
+/**
+ * L'eau limite-t-elle l'armée (plafonnée dans les 3 dernières minutes) ? Comme le plafond d'unités de LOUD, où les
+ * usines cessent les petits paliers près du plafond : chaque eau bue compte, la ponte va aux espèces qui donnent le
+ * plus de force par eau (brood.ts).
+ */
+export function waterLimited(ai: SkirmishAI, S: SoucheState): boolean {
+  waterCapped(ai, S);
+  return S.cappedAt !== undefined && ai.tick - S.cappedAt < LIMITED_FOR;
 }
 
 /** Centièmes d'eau par minute d'un terraformeur au travail (sim/src/biomes.rs : une case par seconde, une eau par case). */

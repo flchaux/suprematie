@@ -8,19 +8,22 @@
 //             derrière, à la vitesse du plus lent : sim/src/formation.rs) vers un point de regroupement
 //             (stage), attente que le peloton y soit rangé, puis assaut de l'objectif en formation ; jugement du combat à chaque décision (repli si l'ennemi local est trop fort) ;
 // - retreat : retour au point de ralliement, puis fusion avec les renforts ;
-// - guard   : défense d'un point menacé (nos modules ou la base d'un allié) ;
+// - guard   : défense d'un point menacé (nos modules ou la base d'un allié) : un groupe à la mesure de la menace
+//             (deux fois, tourelles comprises) quitte le peloton en formation ; tout le peloton pour un commandant, ou
+//             tant qu'il est plus petit que la taille d'attaque ;
 // - raid    : petit groupe rapide sur des installations isolées et peu défendues ;
 // - chasseurs (une seule escadrille) : protection de nos installations, interception, escorte des bombardiers ;
 // - strike  : frappe aérienne sur les installations les moins protégées par l'antiaérien.
-// Les objectifs sont choisis sur les cartes de menace (intel.ts) : valeur économique / défense locale.
+// Les objectifs sont choisis sur les cartes de menace (intel.ts) : valeur économique / défense locale ; réexaminés en
+// route (`keepRatio`), et un point où l'on a échoué passe après les autres un moment (`setAside`).
 import type { BotUnit, Cmd } from "@supreme/shared";
-import { move, moveFormation, target, O, Layer } from "@supreme/shared";
+import { move, moveFormation, target, O, Layer, BUILD_FULL } from "@supreme/shared";
 import { TILE, dist2, unitsNear, type ViewIndex } from "./util.ts";
-import { T, kindPowers } from "./intel.ts";
+import { T, kindPowers, type Distress } from "./intel.ts";
 import { isShip } from "./navy.ts";
 import { convoy, isTransport, landingOwns } from "./landing.ts";
 import { landNear } from "./land.ts";
-import { pickTarget, objective, postDistress, distressFor } from "./strategy.ts";
+import { pickTarget, objective, postDistress, distressFor, distressList } from "./strategy.ts";
 import type { SkirmishAI } from "./ai.ts";
 import { waterCapped } from "./souche/water.ts";
 
@@ -62,9 +65,42 @@ interface Platoon {
   /** en formation : plus grand effectif atteint, et quand (armée qui ne grossit plus, `stalled`) */
   peak?: number;
   peakAt?: number;
+  /** rapport de force (notre puissance / défense de l'objectif) au choix de l'objectif, prochain réexamen en route,
+   * changements d'objectif en route déjà faits */
+  objRatio?: number;
+  checkAt?: number;
+  switched?: number;
+  /** garde partie du peloton en formation en réponse proportionnée (`answer`), et si elle a trouvé l'ennemi */
+  answer?: boolean;
+  engaged?: boolean;
 }
 
 const R_LOCAL = 26; // rayon (cases) du jugement local d'un combat
+/** jugement local : repli quand l'ennemi dépasse tant de fois notre puissance (en marche ; 1,9 une fois regroupé) */
+const OUTMATCHED = 1.4;
+/** réexamen de l'objectif en route (LOUD : toutes les 8 s environ) */
+const RECHECK = 160;
+/** changements d'objectif en route au plus par attaque (au-delà, l'adversaire nous suit : le jugement local décide) */
+const MAX_SWITCH = 2;
+/** marge sous le seuil de LOUD (`keepRatio`) : nos cartes de menace sont instantanées (celles de LOUD s'estompent), des
+ * unités ennemies qui passent font varier la défense d'un objectif de 10 à 20 % d'une décision à l'autre */
+const KEEP_MARGIN = 0.8;
+/** durée pendant laquelle un point où l'on a échoué passe après les autres */
+const SET_ASIDE = 4 * 1200;
+/** retard ajouté à la réponse d'un point harcelé, par garde partie pour rien (LOUD : 4 s, 8 fois au plus) */
+const KITE_DELAY = 80;
+const KITE_MAX = 8;
+
+/**
+ * Rapport de force en dessous duquel un peloton abandonne en route l'objectif choisi au rapport `r0` (LOUD, plans
+ * d'attaque : au-delà de 1,5, racine plafonnée à 4 ; de 1 à 1,5, racine ; en dessous de 1, carré). Un objectif pris
+ * avec une large marge tolère que sa défense grossisse ; un objectif pris de justesse est lâché au premier renfort.
+ */
+export function keepRatio(r0: number): number {
+  if (r0 > 1.5) return Math.min(4, Math.sqrt(r0));
+  if (r0 >= 1) return Math.sqrt(r0);
+  return r0 * r0;
+}
 
 export class Army {
   platoons: Platoon[] = [];
@@ -81,6 +117,10 @@ export class Army {
   repelled: Record<number, number> = {};
   /** menace sur nos installations (la plus forte), pour le commandant et la production */
   threat: { x: number; y: number; n: number; power: number; air: number; tick: number } | null = null;
+  /** points où un peloton a échoué, mis de côté jusqu'au tick `until` (absent d'une sauvegarde plus ancienne : aucun) */
+  failed: { x: number; y: number; until: number }[] = [];
+  /** points harcelés : gardes parties pour rien de suite (`n`), dernier tick ; le retour de l'ennemi y est moins suivi */
+  kite: { x: number; y: number; n: number; tick: number }[] = [];
 
   constructor(firstAttack: number, airAttack: number) {
     this.attackSize = firstAttack;
@@ -190,14 +230,31 @@ export class Army {
     const power = this.power(ai, us, false);
     // appel à l'aide : nos installations ou celles d'un allié
     if (p.mission === "form" || p.mission === "guard") {
-      const d = distressFor(ai, cx, cy, power, false);
-      if (d) {
+      const list = distressList(ai, cx, cy, power, false);
+      const d = list[0];
+      // tout le peloton : un commandant menacé, le niveau facile, une armée plus petite que la taille d'attaque (elle ne
+      // ferait qu'attendre au point de ralliement : la réponse proportionnée sert à ne pas retarder une attaque, et tout
+      // envoyer chasse l'intrus plus vite), une garde qui va au plus pressé (une garde partie en réponse proportionnée ne
+      // quitte son poste que pour un commandant)
+      const whole = d && (p.mission === "guard" ? !p.answer || d.vip : d.vip || ai.level === "facile" || us.length < this.attackSize);
+      if (d && whole) {
         if (p.mission !== "guard" || dist2(p.ox, p.oy, d.x, d.y) > (20 * TILE) ** 2) {
           p.mission = "guard";
           p.ox = d.x;
           p.oy = d.y;
           p.since = tick;
           p.lastOrder = -1e9;
+          p.answer = false;
+        }
+      } else if (d && p.mission === "form") {
+        // nos installations ou un allié : de quoi dépasser la menace, le reste continue de se former (LOUD)
+        for (const e of list) if (!e.vip && this.answer(ai, p, us, e, tick, ctx)) break;
+      } else if (p.answer) {
+        // garde proportionnée : elle suit son appel (le centre des ennemis, qui bougent)
+        const own = ai.board.distress.find((e) => !e.vip && !e.air && tick - e.tick <= 40 && dist2(e.x, e.y, p.ox, p.oy) < (30 * TILE) ** 2);
+        if (own) {
+          p.ox = own.x;
+          p.oy = own.y;
         }
       }
     }
@@ -228,8 +285,11 @@ export class Army {
       case "guard": {
         const enemy = ai.enemySum(T.Surface, p.ox, p.oy, 30) + ai.enemySum(T.Air, p.ox, p.oy, 20) * 0.3;
         if (enemy > 0) p.quiet = tick;
+        // au contact : un ennemi armé tout près du peloton arrivé à son poste
+        if (p.answer && !p.engaged && dist2(cx, cy, p.ox, p.oy) < (20 * TILE) ** 2 && foesNear(ai, cx, cy, 16)) p.engaged = true;
         if (tick - p.quiet > 150 || tick - p.since > 6000) {
-          // menace écartée : retour en formation
+          // menace écartée : retour en formation (une garde proportionnée partie pour rien : point harcelé)
+          if (p.answer) this.kited(p.ox, p.oy, !!p.engaged, tick);
           if (p !== form) this.merge(p, form, us);
           form.mission = "form";
           form.lastOrder = -1e9;
@@ -288,14 +348,46 @@ export class Army {
       const enemy = ai.enemySum(T.Surface, cx, cy, R_LOCAL);
       const friends = ai.friendSum(T.Surface, cx, cy, R_LOCAL * 0.6);
       const ours = Math.max(power, friends);
-      if (enemy > ours * (p.staged ? 1.9 : 1.4) && enemy > 0) {
+      if (enemy > ours * (p.staged ? 1.9 : OUTMATCHED) && enemy > 0) {
         this.retreat(ai, p, tick, `ennemi ${enemy.toFixed(0)} contre ${ours.toFixed(0)}`);
         return;
       }
     }
+    // LOUD : l'objectif est réexaminé en route. Sa défense a grossi au point que le rapport de force tombe sous ce
+    // qu'on acceptait en le choisissant (`keepRatio`, avec une marge) : il est mis de côté pour un autre, s'il y en a un
+    // d'acceptable ; sinon, repli avant de s'y briser quand sa défense nous dépasse comme pour le jugement local (1,4
+    // fois), et on continue en deçà. (Un assaut lancé n'est plus réexaminé : le jugement local s'en charge ; un raid l'est
+    // jusqu'au bout, il ne doit frapper que du peu défendu.)
+    const mode = p.mission === "raid" ? 3 : 1;
+    if (p.ox !== 0 && p.objRatio !== undefined && (!p.staged || p.mission === "raid") && (p.switched ?? 0) < MAX_SWITCH && ai.level !== "facile" && tick >= (p.checkAt ?? 0)) {
+      p.checkAt = tick + RECHECK;
+      const keep = keepRatio(p.objRatio) * KEEP_MARGIN;
+      const r = this.ratioAt(ai, power, p.ox, p.oy);
+      if (r < keep) {
+        const failed = this.failed.slice();
+        this.setAside(p.ox, p.oy, tick);
+        const obj = objective(ai, p.targetPlayer, power, !amphib, mode);
+        const r1 = obj ? this.ratioAt(ai, power, obj[0], obj[1]) : 0;
+        if (obj && r1 >= keep && !this.setAsideNear(obj[0], obj[1], tick)) {
+          ai.log("peloton", p.id, "change d'objectif en route : rapport", r.toFixed(2), "contre", p.objRatio.toFixed(2), "au choix ; nouveau", r1.toFixed(2));
+          p.ox = obj[0];
+          p.oy = obj[1];
+          p.objRatio = r1;
+          p.switched = (p.switched ?? 0) + 1;
+          this.setStage(ai, p, cx, cy);
+          p.lastOrder = -1e9;
+        } else if (r * OUTMATCHED < 1) {
+          this.retreat(ai, p, tick, `objectif trop défendu (rapport ${r.toFixed(2)}, ${p.objRatio.toFixed(2)} au choix)`);
+          return;
+        } else {
+          // rien de mieux, et sa défense ne nous dépasse pas trop : on y va (il n'est pas mis de côté)
+          this.failed = failed;
+        }
+      }
+    }
     // objectif atteint ou invalide : choisir le suivant
     if (p.ox === 0 || this.cleared(ai, p)) {
-      const obj = p.mission === "raid" ? objective(ai, p.targetPlayer, power, !amphib, 3) : objective(ai, p.targetPlayer, power, !amphib, 1);
+      const obj = objective(ai, p.targetPlayer, power, !amphib, mode);
       if (!obj) {
         const st = ai.ctx.map.starts[p.targetPlayer];
         p.ox = st[0] * TILE;
@@ -304,6 +396,8 @@ export class Army {
         p.ox = obj[0];
         p.oy = obj[1];
       }
+      p.objRatio = this.ratioAt(ai, power, p.ox, p.oy);
+      p.checkAt = tick + RECHECK;
       this.setStage(ai, p, cx, cy);
       p.lastOrder = -1e9;
     }
@@ -433,6 +527,8 @@ export class Army {
       if (launchObj) {
         np.ox = launchObj[0];
         np.oy = launchObj[1];
+        np.objRatio = this.ratioAt(ai, power, np.ox, np.oy);
+        np.checkAt = tick + RECHECK;
       }
       this.merge(p, np, us);
       this.platoons.push(np);
@@ -481,6 +577,8 @@ export class Army {
       np.ox = obj[0];
       np.oy = obj[1];
       np.staged = true;
+      np.objRatio = this.ratioAt(ai, power, np.ox, np.oy);
+      np.checkAt = tick + RECHECK;
     }
     this.merge(p, np, fast);
     this.platoons.push(np);
@@ -533,10 +631,106 @@ export class Army {
     p.staged = false;
     this.retreats++;
     if (why.startsWith("ennemi") || why === "décimé" || why === "bloqué") this.repelled[p.targetPlayer] = (this.repelled[p.targetPlayer] ?? 0) + 1;
+    // LOUD : le point où l'on vient d'échouer passe après les autres au prochain choix
+    if (p.ox !== 0) this.setAside(p.ox, p.oy, tick);
     // il faudra une armée un peu plus grosse la prochaine fois (pas pour un raid repoussé : le harcèlement de la
     // Souche part toutes les 90 s, et ses replis menaient la taille d'attaque au plafond, partie du 5 décembre 2026)
     if (!raid) this.attackSize = Math.min(ai.persona.maxAttack, this.attackSize + Math.ceil(ai.persona.attackGrow / 2));
     ai.log("repli du peloton", p.id, why);
+  }
+
+  /**
+   * Rapport de force d'un groupe de puissance `power` contre la défense au sol autour d'un point (unités et tourelles,
+   * même rayon que le jugement local et la décision de lancement : sur un rayon plus court, les unités ennemies qui
+   * passent d'une cellule à l'autre faisaient changer d'objectif toutes les 8 s).
+   */
+  ratioAt(ai: SkirmishAI, power: number, x: number, y: number): number {
+    return power / Math.max(1, ai.enemySum(T.Surface, x, y, R_LOCAL));
+  }
+
+  /** Met de côté un point où l'on a échoué (4 minutes ; 12 points au plus, les plus anciens oubliés). */
+  setAside(x: number, y: number, tick: number): void {
+    this.failed = this.failed.filter((f) => f.until > tick && dist2(f.x, f.y, x, y) >= (20 * TILE) ** 2);
+    this.failed.push({ x, y, until: tick + SET_ASIDE });
+    if (this.failed.length > 12) this.failed.shift();
+  }
+
+  /** Le point est-il près d'un point mis de côté ? */
+  setAsideNear(x: number, y: number, tick: number): boolean {
+    return this.failed.some((f) => f.until > tick && dist2(f.x, f.y, x, y) < (20 * TILE) ** 2);
+  }
+
+  /** Gardes parties pour rien de suite vers ce point (harcèlement), oubliées après 6 minutes. */
+  kiteAt(x: number, y: number, tick: number): number {
+    return this.kite.find((k) => tick - k.tick < 6 * 1200 && dist2(k.x, k.y, x, y) < (30 * TILE) ** 2)?.n ?? 0;
+  }
+
+  /** Fin d'une garde proportionnée : partie pour rien (l'ennemi n'était plus là), le point compte comme harcelé. */
+  kited(x: number, y: number, engaged: boolean, tick: number): void {
+    this.kite = this.kite.filter((k) => tick - k.tick < 6 * 1200);
+    let k = this.kite.find((e) => dist2(e.x, e.y, x, y) < (30 * TILE) ** 2);
+    if (!k) {
+      if (engaged) return;
+      k = { x, y, n: 0, tick };
+      this.kite.push(k);
+    }
+    k.n = engaged ? 0 : Math.min(KITE_MAX, k.n + 1);
+    k.tick = tick;
+  }
+
+  /** Puissance au sol de nos tourelles achevées (et de celles des alliés) à moins de `r` cases d'un point. */
+  turretPower(ai: SkirmishAI, x: number, y: number, r: number): number {
+    const data = ai.ctx.data;
+    const kb = kindPowers(data).buildings;
+    let s = 0;
+    for (const f of ai.friendIds) {
+      for (const b of ai.ix.buildingsBy[f] ?? []) {
+        if (data.buildings[b.kind].weapon < 0 || b.build < BUILD_FULL) continue;
+        if (dist2(b.x * TILE + TILE, b.y * TILE + TILE, x, y) < (r * TILE) ** 2) s += kb[b.kind].ground;
+      }
+    }
+    return s;
+  }
+
+  /**
+   * Réponse proportionnée à un appel à l'aide (LOUD : on envoie de quoi dépasser deux fois la menace, tourelles
+   * comprises, et au moins autant qu'elle ; pas toute l'armée) : les unités du peloton en formation les plus proches du
+   * point partent en garde, le reste continue de se former. Rien si l'appel est déjà couvert par les gardes envoyées (à
+   * moins d'un quart de la menace près), si
+   * le peloton entier ne ferait pas le poids (moins de 70 % de la menace, et moins qu'elle avec tourelles et gardes), ou
+   * si le point est harcelé : chaque garde partie pour rien y retarde la réponse de 4 s (32 s au plus), le temps de voir
+   * si l'ennemi reste. Renvoie vrai si un groupe part.
+   */
+  answer(ai: SkirmishAI, p: Platoon, us: BotUnit[], d: Distress, tick: number, ctx: { units: (p: Platoon) => BotUnit[] }): boolean {
+    let sent = 0;
+    for (const q of this.platoons) {
+      if (q.mission === "guard" && q.family === p.family && dist2(q.ox, q.oy, d.x, d.y) < (30 * TILE) ** 2) sent += this.power(ai, ctx.units(q), false);
+    }
+    const turrets = this.turretPower(ai, d.x, d.y, 20);
+    const need = Math.max(d.power, 2 * d.power - turrets) - sent;
+    // presque couvert : pas d'unités envoyées une à une (partie du 6 décembre 2026 : une unité pour un manque de 1 sur 846)
+    if (need <= d.power * 0.25) return false;
+    const kited = this.kiteAt(d.x, d.y, tick);
+    if (kited > 0 && tick - (d.since ?? d.tick) < kited * KITE_DELAY) return false;
+    const all = this.power(ai, us, false);
+    if (all < d.power * 0.7 && all + turrets + sent < d.power) return false;
+    // les plus proches du point d'abord
+    const near = us.slice().sort((a, b) => dist2(a.x, a.y, d.x, d.y) - dist2(b.x, b.y, d.x, d.y) || a.id - b.id);
+    const go: BotUnit[] = [];
+    let pw = 0;
+    for (const u of near) {
+      if (pw >= need) break;
+      go.push(u);
+      pw += this.power(ai, [u], false);
+    }
+    const np = this.newPlatoon(p.family, "guard", -1, tick);
+    np.ox = d.x;
+    np.oy = d.y;
+    np.answer = true;
+    this.merge(p, np, go);
+    this.platoons.push(np);
+    ai.log("défense", np.id, ":", go.length, "unités sur", us.length, "pour une menace de", d.power.toFixed(0), "(tourelles", turrets.toFixed(0), ", déjà envoyé", sent.toFixed(0), ")");
+    return true;
   }
 
   /** L'objectif ne vaut plus rien : plus de bâtiments ni de défense autour. */
@@ -777,6 +971,18 @@ export class Army {
     for (const p of this.platoons) n += p.units.size;
     return n;
   }
+}
+
+/** Un ennemi armé (au sol ou en l'air) à moins de `r` cases du point ? */
+function foesNear(ai: SkirmishAI, x: number, y: number, r: number): boolean {
+  const kp = kindPowers(ai.ctx.data).units;
+  let found = false;
+  unitsNear(ai.ix, x, y, r * TILE, (u) => {
+    if (found || u.owner === ai.ctx.slot || ai.sameTeam(u.owner)) return;
+    const k = kp[u.kind];
+    if (k && (k.ground > 0 || k.aa > 0)) found = true;
+  });
+  return found;
 }
 
 function centroid(us: BotUnit[]): [number, number] {

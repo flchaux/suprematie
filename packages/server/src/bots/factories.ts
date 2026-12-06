@@ -9,6 +9,7 @@ import { transports } from "./landing.ts";
 import { pickTarget } from "./strategy.ts";
 import { engineerCount } from "./engineers.ts";
 import { moduleExt } from "./builders.ts";
+import { capTierFloor } from "./util.ts";
 import type { SkirmishAI } from "./ai.ts";
 
 // ---------- Usines ----------
@@ -88,13 +89,22 @@ export function factories(ai: SkirmishAI, out: Cmd[]): void {
       // composition de l'armée : type disponible le moins représenté par rapport à son poids
       const counts = new Map<number, number>();
       for (const u of ai.ix.unitsBy[ai.ctx.slot]) counts.set(u.kind, (counts.get(u.kind) ?? 0) + 1);
-      let best = Infinity;
+      const cands: [number, number][] = [];
+      let top = 0;
       for (const [key, wgt] of Object.entries(weights)) {
         const k = ai.ids.u[key];
         if (k === undefined || data.units[k].factory !== fk || !canBuild(ai, k, avail) || !levelOk(ai, b, k) || saving(ai, k)) continue;
         // (et pas de nuée de chasseurs quand l'ennemi ne vole pas)
         if (fed && (key === "interceptor" || key === "asf") && (counts.get(k) ?? 0) >= 6 + ai.airRatio * 12) continue;
         if ((ai.starved.get(fi.module.id * 100 + k) ?? 0) > ai.tick) continue;
+        cands.push([k, wgt]);
+        top = Math.max(top, data.units[k].tier);
+      }
+      // près du plafond d'unités, plus de petits paliers (LOUD)
+      const floor = capTierFloor(ai.me.unitCount, top);
+      let best = Infinity;
+      for (const [k, wgt] of cands) {
+        if (data.units[k].tier < floor) continue;
         // les unités de palier supérieur sont préférées quand elles sont disponibles
         const tierBonus = 1 + data.units[k].tier * 0.3;
         const score = ((counts.get(k) ?? 0) + 1 + ai.random() * 0.5) / (wgt * tierBonus);

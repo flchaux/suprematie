@@ -184,12 +184,25 @@ export function intelOf(view: BotView, data: GameData, mapW: number, mapH: numbe
   return i;
 }
 
+/** Appel à l'aide : menace (puissance ennemie au sol) sur une installation d'un joueur de l'équipe. */
+export interface Distress {
+  x: number;
+  y: number;
+  power: number;
+  tick: number;
+  since?: number;
+  player: number;
+  air: boolean;
+  vip: boolean;
+}
+
 /** Tableau de bord partagé par les IA d'une même équipe (cible commune, appels à l'aide). */
 export interface TeamBoard {
   target: number;
   targetSince: number;
-  /** appels à l'aide : position, puissance ennemie, tick, joueur */
-  distress: { x: number; y: number; power: number; tick: number; player: number; air: boolean; vip: boolean }[];
+  /** appels à l'aide : position, puissance ennemie, tick (dernière mise à jour), joueur ; `since` : début de l'alerte
+   * (absent d'une sauvegarde plus ancienne) */
+  distress: Distress[];
 }
 const boards = new WeakMap<object, Map<number, TeamBoard>>();
 export function teamBoard(game: object, team: number): TeamBoard {

@@ -7,6 +7,7 @@ import { BUILD_FULL, factoryQueue, kitActive, kitSet } from "@supreme/shared";
 import type { TranshAI } from "./ai.ts";
 import { assemblerRoles, chenillards, deploysOf, geyserFor, outposts, producible } from "./camp.ts";
 import { researchReserve } from "./research.ts";
+import { capTierFloor } from "../util.ts";
 
 const MIN = 1200;
 
@@ -122,7 +123,13 @@ function troopOrder(ai: TranshAI): string[] {
     const have = ai.unitsOf(key).length + pendingOf(ai, key);
     l.push([key, (have + 1) / wt]);
   }
-  return l.sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : 1)).map((e) => e[0]);
+  // près du plafond d'unités, plus de petits paliers (LOUD, comme les usines des Industriels)
+  const tier = (key: string) => ai.ctx.data.units[ai.ids.u[key]].tier;
+  const floor = capTierFloor(ai.me.unitCount, l.reduce((m, [key]) => Math.max(m, tier(key)), 0));
+  return l
+    .filter(([key]) => tier(key) >= floor)
+    .sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : 1))
+    .map((e) => e[0]);
 }
 
 function queue(ai: TranshAI, shop: BotBuilding, key: string, out: Cmd[]): void {

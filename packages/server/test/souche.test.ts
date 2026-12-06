@@ -11,7 +11,8 @@ import { indexView } from "../src/bots/util.ts";
 import { intelOf, teamBoard } from "../src/bots/intel.ts";
 import { terrain, rootPath } from "../src/bots/souche/grid.ts";
 import { nextResearch, prereqOk } from "../src/bots/souche/research.ts";
-import { soucheWeights, broodThink } from "../src/bots/souche/brood.ts";
+import { soucheWeights, broodThink, waterShift, litterPick } from "../src/bots/souche/brood.ts";
+import { waterCapped, waterLimited } from "../src/bots/souche/water.ts";
 import { wantHeart, heartSite, feedHearts } from "../src/bots/souche/hearts.ts";
 import { thornPlan, heartSpokes, spokeTask, keepMask } from "../src/bots/souche/growth.ts";
 import { morphThink } from "../src/bots/souche/morph.ts";
@@ -352,6 +353,56 @@ describe("bot de la Souche", () => {
     const attack = ai2.army.newPlatoon("land", "attack", 1, view.tick);
     ai2.army.retreat(ai2, attack, view.tick, "ennemi 2586 contre 312");
     expect(ai2.army.attackSize).toBeGreaterThan(30);
+  });
+
+  it("armée plafonnée par l'eau : la ponte va aux espèces les plus fortes par eau bue, et leur garde l'eau", async () => {
+    const g = await game();
+    const ai = bot(g, 0, "adaptive");
+    g.sim.step([]);
+    const view = parseBotDump(g.sim.botDump());
+    view.tick = 40 * 1200;
+    face(g, ai, view);
+    const t = ai.ids.t;
+    const u = keyIndex(g.data.units);
+    const S = newSouche();
+    // rien de recherché : une seule espèce par rôle, rien ne change
+    const w0 = soucheWeights(ai);
+    expect(waterShift(ai, w0)).toEqual(w0);
+    for (const k of ["s_spitters", "s_great_spitters", "s_pounders", "s_shells", "s_crushers", "s_membranes", "s_darts", "s_hornets", "s_vines", "s_stranglers"]) setTech(ai.me, t[k]);
+    const w = soucheWeights(ai);
+    const s = waterShift(ai, w);
+    // dans chaque rôle, le poids va aux plus efficaces (grands cracheurs, broyeurs, frelons) ; le total du rôle reste
+    expect(s.great_spitter).toBeGreaterThan(w.great_spitter);
+    expect(s.spitter).toBeLessThan(w.spitter / 2);
+    expect(s.crusher).toBeGreaterThan(w.crusher);
+    expect(s.gnawer).toBeLessThan(w.gnawer);
+    expect(s.hornet).toBeGreaterThan(w.hornet);
+    const sum = (x: Record<string, number>, ks: string[]) => ks.reduce((a, k) => a + (x[k] ?? 0), 0);
+    for (const ks of [["gnawer", "shell", "crusher"], ["spitter", "great_spitter", "pounder"], ["dart", "hornet"]]) expect(sum(s, ks)).toBeCloseTo(sum(w, ks), 6);
+    // les autres gardent le leur
+    expect(s.vine).toBe(w.vine);
+    expect(s.strangler).toBe(w.strangler);
+    // ponte : des carapaces voulues, dont la portée (59,25 d'eau par minute) ne tient pas dans les 30 qui restent
+    Object.assign(ai.me, { seve: 100000, sels: 100000, eau: 0, eauSupply: 40000, eauNeed: 39000, eauDry: 0 });
+    const want = { gnawer: 1, shell: 5 };
+    const none = new Map<number, number>();
+    expect(litterPick(ai, want, none, 0, 3000, false)).toEqual({ pick: u.gnawer, wait: 0 });
+    expect(litterPick(ai, want, none, 0, 3000, true), "plafonnée : l'eau est gardée pour les carapaces").toEqual({ pick: -1, wait: 3 * g.data.units[u.shell].thirst! });
+    expect(litterPick(ai, want, none, 0, 6000, true)).toEqual({ pick: u.shell, wait: 0 });
+    // une portée qui boirait plus du quart de l'apport ne s'attend pas : la ponte prend ce qui tient
+    expect(litterPick(ai, { gnawer: 1, crusher: 5 }, none, 0, 3000, true)).toEqual({ pick: u.gnawer, wait: 0 });
+    // plafond : une minute sans place pour la portée gardée, puis 3 minutes de limite après le retour de l'eau
+    const t0 = ai.tick;
+    S.reserve = 5925;
+    expect(waterLimited(ai, S)).toBe(false);
+    ai.tick = t0 + 1200;
+    expect(waterLimited(ai, S)).toBe(true);
+    Object.assign(ai.me, { eauNeed: 20000 });
+    ai.tick = t0 + 1300;
+    expect(waterCapped(ai, S)).toBe(false);
+    expect(waterLimited(ai, S)).toBe(true);
+    ai.tick = t0 + 1200 + 3 * 1200;
+    expect(waterLimited(ai, S)).toBe(false);
   });
 
   it("s'étend sans plafond fixe : graine-mère plantée loin et nourrie de portées qui s'y sacrifient, rayons, épines par graine-mère", async () => {

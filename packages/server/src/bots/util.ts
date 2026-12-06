@@ -144,6 +144,19 @@ export function unitsNear(ix: ViewIndex, x: number, y: number, r: number, f: (u:
   }
 }
 
+/** Plafond d'unités par joueur (`UNIT_CAP`, sim/src/world.rs) */
+export const UNIT_CAP = 1000;
+
+/**
+ * Palier minimal à produire près du plafond d'unités (LOUD : passé 80 % du plafond, les usines laissent les petits
+ * paliers ; chaque place compte, et une unité de palier bas en prend une pour peu de force) : les deux plus hauts paliers
+ * disponibles (`top`), jamais le premier quand mieux existe. 0 : pas de limite.
+ */
+export function capTierFloor(unitCount: number, top: number): number {
+  if (unitCount < UNIT_CAP * 0.8 || top < 2) return 0;
+  return Math.max(2, top - 1);
+}
+
 export function dist2(ax: number, ay: number, bx: number, by: number): number {
   const dx = ax - bx;
   const dy = ay - by;
