@@ -2,7 +2,7 @@
 // Souche. Fonctions pures, sans état de l'interface : les composants (ui/Research.svelte, ResearchCard.svelte,
 // MutationTree.svelte) leur passent les données de la partie et ce que le joueur a acquis.
 import type { GameData } from "@supreme/shared";
-import { PACK1, RACE_SOUCHE } from "@supreme/shared";
+import { BClass, PACK1, RACE_SOUCHE } from "@supreme/shared";
 
 /** Ce que le joueur a : recherches acquises, recherche en cours (0 : aucune), file d'attente. */
 export interface ResearchState {
@@ -11,16 +11,24 @@ export interface ResearchState {
   queue: number[];
 }
 
-/** Unités, bâtiments et améliorations (Transhumants) dont cette recherche est la condition. */
+/** Unités, bâtiments, améliorations (Transhumants) et recettes dont cette recherche est la condition. */
 export interface Unlocks {
   units: number[];
   buildings: number[];
   mods: number[];
+  /** recettes que la race de la recherche peut faire : les siennes, et celles de la recherche des Industriels
+   * acquise en même temps (`also`) */
+  recipes: number[];
 }
 
 export function techUnlocks(d: GameData, tech: number): Unlocks {
-  const out: Unlocks = { units: [], buildings: [], mods: [] };
+  const out: Unlocks = { units: [], buildings: [], mods: [], recipes: [] };
   if (tech <= 0) return out;
+  const race = d.techs[tech].race ?? 0;
+  const also = d.techs[tech].also ?? 0;
+  d.recipes.forEach((r, i) => {
+    if ((r.tech === tech || (also > 0 && r.tech === also)) && recipeOfRace(d, race, r)) out.recipes.push(i);
+  });
   d.units.forEach((u, i) => {
     if (u.tech === tech) out.units.push(i);
   });
@@ -50,6 +58,12 @@ export function raceTechs(d: GameData, race: number): number[] {
 export function recipeOfRace(d: GameData, race: number, r: { tech: number; output: readonly [number, number] }): boolean {
   if (race !== 0 && r.output[0] >= PACK1 && r.output[0] < PACK1 + 6) return false;
   return !r.tech || (d.techs[r.tech].race ?? 0) === race || d.techs.some((t) => t.race === race && t.also === r.tech);
+}
+
+/** Bâtiment de la race qui fait les recettes de cette machine (Crafter de la simulation) : le premier de la
+ * table, celui de départ (Assembleur avant Assembleur rapide). -1 : la race n'en a pas. */
+export function recipeMaker(d: GameData, race: number, crafter: number): number {
+  return d.buildings.findIndex((b) => b.cls === BClass.Crafter && b.crafter === crafter && (b.race ?? 0) === race);
 }
 
 /** Recherche interdite par un choix exclusif déjà fait, en cours ou prévu. */

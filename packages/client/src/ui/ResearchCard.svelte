@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Carte d'une recherche : nom, état, effet, ce qu'elle débloque (vignettes avec fiche au survol), durée et
+  // Carte d'une recherche : nom, état, effet, ce qu'elle débloque (unités, bâtiments, améliorations, recettes : vignettes avec fiche au survol), durée et
   // coût, prérequis. Clic : en file avec ses prérequis, ou retirée de la file ; Maj+clic : lancée tout de suite.
   import { ui, hasTechUI } from "../game/state.svelte.ts";
   import { client } from "../game/client.ts";
@@ -30,12 +30,13 @@
     <span class="meta num"><span>{t.count} × {t.time} s</span>{#if unitCost(t.tier)}<span>· {t.count} × {unitCost(t.tier)}</span>{/if}{#if status === "barred"}<span class="faint">· exclue par {d.techs[t.excl].name}</span>{/if}{#if t.prereq.length}<span class="faint">· après {prereqText(d, t.prereq, tiers)}</span>{/if}</span>
     {#if status === "current"}<span class="bar amber"><span style:width={(ui.researchProgress / t.count) * 100 + "%"}></span></span>{/if}
   </button>
-  {#if unlocks.units.length + unlocks.buildings.length + unlocks.mods.length}
+  {#if unlocks.units.length + unlocks.buildings.length + unlocks.mods.length + unlocks.recipes.length}
     <div class="unlocks">
       <span class="lab">{done ? "Débloqué" : "Débloque"}</span>
       {#each unlocks.buildings as i}<Unlock kind="building" index={i} got={done} />{/each}
       {#each unlocks.units as i}<Unlock kind="unit" index={i} got={done} />{/each}
       {#each unlocks.mods as i}<Unlock kind="mod" index={i} got={done} />{/each}
+      {#each unlocks.recipes as i}<Unlock kind="recipe" index={i} race={t.race ?? 0} got={done} />{/each}
     </div>
   {/if}
 </div>
