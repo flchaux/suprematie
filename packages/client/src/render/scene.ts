@@ -1,12 +1,13 @@
 // Scène : moteur Three.js (WebGPU, repli automatique WebGL2), caméra inclinable à zoom continu,
 // lumières et ombres portées, halo lumineux (bloom), terrain, entités, fantôme de placement, sélection à la souris.
 import * as THREE from "three/webgpu";
-import { pass, renderOutput, vec3, vec4, float, dot, mix, screenUV, smoothstep, length } from "three/tsl";
+import { pass, renderOutput, vec3, vec4, float, dot, mix, screenUV, smoothstep, length, mrt, normalView, packNormalToRGB, unpackRGBToNormal, sample, uniform } from "three/tsl";
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
+import { ao } from "three/addons/tsl/display/GTAONode.js";
 import { fxaa } from "three/addons/tsl/display/FXAANode.js";
 import { fogEnabled } from "./fog.ts";
 import { loadModelTextures, setTexturesEnabled } from "./textures.ts";
-import { DEFAULT_GFX, type GfxSettings } from "./gfx.ts";
+import { DEFAULT_GFX, aoRadius, onlyPostChanged, postKey, type GfxSettings } from "./gfx.ts";
 import type { GameData, Frame } from "@supreme/shared";
 import { BClass } from "@supreme/shared";
 import { Terrain, groundHeight, type MapData } from "./terrain.ts";
@@ -28,6 +29,8 @@ import { SUN_DIR } from "./habillage.ts";
 
 const PAD_OK = new THREE.Color(0.2, 0.75, 0.35);
 const PAD_BAD = new THREE.Color(1.6, 0.12, 0.1);
+/** épaisseur supposée des objets pour l'occlusion ambiante (cases) */
+const AO_THICKNESS = 1;
 // posable, mais le disponible à portée (dépôts, relais logistiques, soute) ne couvre pas le coût
 const PAD_SHORT = new THREE.Color(1.5, 0.75, 0.1);
 /** distance de caméra où les pièces fines des modèles disparaissent (LOD_FAR) et reviennent (LOD_NEAR) */
@@ -181,32 +184,67 @@ export class GameScene {
   }
 
   /**
-   * Chaîne d'image : scène, halo lumineux facultatif (tirs, explosions), courbe de tons et espace de
-   * couleur, étalonnage (contraste, saturation, vignettage léger), puis anticrénelage FXAA.
+   * Chaîne d'image : occlusion ambiante facultative (GTAO), scène, halo lumineux facultatif (tirs, explosions),
+   * courbe de tons et espace de couleur, étalonnage (contraste, saturation, vignettage léger), puis anticrénelage
+   * FXAA. Une chaîne par combinaison de réglages, construite à la première demande (`pipeline`).
    */
   private buildPost(): void {
-    const make = (withBloom: boolean): THREE.RenderPipeline => {
-      const post = new THREE.RenderPipeline(this.renderer);
-      post.outputColorTransform = false;
-      const scenePass = pass(this.scene, this.camera);
-      const color = scenePass.getTextureNode("output");
-      let hdr = color;
-      if (withBloom) {
-        this.bloomPass = bloom(color, 0.5, 0.35, 0.9);
-        hdr = color.add(this.bloomPass) as typeof color;
-      }
-      const ldr = renderOutput(hdr);
-      // étalonnage : un peu plus de contraste, couleurs légèrement désaturées (rendu « métal »), coins assombris
-      const lum = dot(ldr.rgb, vec3(0.2126, 0.7152, 0.0722));
-      const sat = mix(vec3(lum, lum, lum), ldr.rgb, float(0.94));
-      const con = sat.sub(0.5).mul(1.08).add(0.5);
-      const vig = float(1).sub(smoothstep(0.45, 0.95, length(screenUV.sub(0.5)).mul(1.25)).mul(0.22));
-      post.outputNode = fxaa(vec4(con.mul(vig).clamp(0, 1), float(1)));
-      return post;
-    };
-    this.postNoBloom = make(false);
-    this.post = make(true);
+    this.post = this.pipeline(this.gfx.bloom, this.gfx.ao !== false).post;
   }
+  private makePipeline(withBloom: boolean, withAO: boolean): THREE.RenderPipeline {
+    const post = new THREE.RenderPipeline(this.renderer);
+    post.outputColorTransform = false;
+    const scenePass = pass(this.scene, this.camera);
+    const raw = scenePass.getTextureNode("output");
+    let color = raw;
+    if (withAO) {
+      // prépasse des seuls objets opaques : normales (codées en couleur) et profondeur ; l'eau, les effets et les
+      // repères transparents n'y sont pas. L'occlusion, calculée à demi-résolution, assombrit la couleur de la
+      // scène avant la courbe de tons, dosée par `aoStrength` (le halo part de la couleur non occluse).
+      const prePass = pass(this.scene, this.camera);
+      prePass.transparent = false;
+      prePass.setMRT(mrt({ output: packNormalToRGB(normalView) }));
+      const preNormal = prePass.getTextureNode();
+      const normal = sample((uv) => unpackRGBToNormal(preNormal.sample(uv)));
+      const aoPass = ao(prePass.getTextureNode("depth"), normal, this.camera);
+      aoPass.resolutionScale = 0.5;
+      aoPass.thickness.value = AO_THICKNESS;
+      this.aoPass = aoPass;
+      const occ = mix(float(1), aoPass.getTextureNode().r, this.aoStrength);
+      color = vec4(color.rgb.mul(occ), color.a) as unknown as typeof color;
+    }
+    let hdr = color;
+    if (withBloom) {
+      // halo tiré de la couleur non occluse : les pièces lumineuses au fond d'un creux gardent leur éclat
+      this.bloomPass = bloom(raw, 0.5, 0.35, 0.9);
+      hdr = color.add(this.bloomPass) as typeof color;
+    }
+    const ldr = renderOutput(hdr);
+    // étalonnage : un peu plus de contraste, couleurs légèrement désaturées (rendu « métal »), coins assombris
+    const lum = dot(ldr.rgb, vec3(0.2126, 0.7152, 0.0722));
+    const sat = mix(vec3(lum, lum, lum), ldr.rgb, float(0.94));
+    const con = sat.sub(0.5).mul(1.08).add(0.5);
+    const vig = float(1).sub(smoothstep(0.45, 0.95, length(screenUV.sub(0.5)).mul(1.25)).mul(0.22));
+    post.outputNode = fxaa(vec4(con.mul(vig).clamp(0, 1), float(1)));
+    return post;
+  }
+  /** chaînes d'image déjà construites, par réglages (halo, occlusion), avec leur passe d'occlusion */
+  private pipelines = new Map<string, { post: THREE.RenderPipeline; ao: ReturnType<typeof ao> | null }>();
+  private pipeline(withBloom: boolean, withAO: boolean): { post: THREE.RenderPipeline; ao: ReturnType<typeof ao> | null } {
+    const key = postKey(withBloom, withAO);
+    let p = this.pipelines.get(key);
+    if (!p) {
+      this.aoPass = null;
+      const post = this.makePipeline(withBloom, withAO);
+      p = { post, ao: this.aoPass };
+      this.pipelines.set(key, p);
+    }
+    return p;
+  }
+  /** force de l'occlusion ambiante (0 : aucune, 1 : entière) */
+  aoStrength = uniform(1);
+  /** passe d'occlusion de la chaîne en cours de construction */
+  private aoPass: ReturnType<typeof ao> | null = null;
   /**
    * Finesse des ombres (réglage « ombres économiques ») : taille de la carte d'ombre, ombres des décorations et des
    * débris. La carte est recalculée par `updateShadow`, jamais d'elle-même.
@@ -227,10 +265,8 @@ export class GameScene {
   /** images depuis le dernier calcul de la carte d'ombre */
   private shadowAge = 0;
 
-  /** chaîne d'image sans halo (réglage graphique) */
-  postNoBloom: THREE.RenderPipeline | null = null;
-
   applySettings(g: GfxSettings): void {
+    const before = this.gfx;
     this.gfx = { ...g };
     this.sun.castShadow = g.shadows;
     this.applyShadowDetail();
@@ -241,7 +277,9 @@ export class GameScene {
     this.terrain?.setDetail(g.ground !== false);
     if (this.decor) this.decor.enabled = g.decor !== false;
     this.entities?.marks.setEnabled(g.marks !== false);
-    // changer les ombres impose de recompiler les matériaux
+    // changer les ombres impose de recompiler les matériaux ; le halo et l'occlusion ne changent que la chaîne
+    // d'image (recompiler tout pour eux bloquerait l'image le temps de refaire chaque programme, prépasse comprise)
+    if (onlyPostChanged(before, g)) return;
     this.scene.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.Material | undefined;
       if (m && !Array.isArray(m)) m.needsUpdate = true;
@@ -771,7 +809,10 @@ export class GameScene {
       });
     }
     this.renderer.info.reset();
-    const post = this.gfx.bloom ? this.post : this.postNoBloom;
+    const chain = this.post ? this.pipeline(this.gfx.bloom, this.gfx.ao !== false) : null;
+    // rayon de l'occlusion selon le recul de la caméra : contacts fins de près, bâtiments entiers de loin
+    if (chain?.ao) chain.ao.radius.value = aoRadius(this.distance);
+    const post = chain?.post;
     if (post) post.render();
     else this.renderer.render(this.scene, this.camera);
     const info = this.renderer.info.render as unknown as { drawCalls?: number; calls?: number; triangles: number };
