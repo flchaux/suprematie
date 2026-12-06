@@ -3,7 +3,7 @@
 // sa partie reprend exactement d'une sauvegarde.
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { Sim, pack, parseBotDump, keyIndex, ORDER_DELAY, O, BUILD_FULL, TILE, setTech, build } from "@supreme/shared";
+import { Sim, pack, parseBotDump, keyIndex, ORDER_DELAY, O, BUILD_FULL, TILE, setTech, hasTech, build } from "@supreme/shared";
 import type { GameData, BotView, Cmd } from "@supreme/shared";
 import { createBot, type Bot, type MapInfo } from "../src/bots/index.ts";
 import { SkirmishAI } from "../src/bots/ai.ts";
@@ -160,6 +160,28 @@ describe("bot de la Souche", () => {
     set(t.s_incubation);
     set(t.s_shells);
     expect(nextResearch(ai)).toBe(t.s_acid);
+  });
+
+  it("liste de recherche épuisée : la Matrice cherche le reste, sans prendre l'autre mutation d'une paire de la liste", async () => {
+    const g = await game();
+    const ai = bot(g, 0);
+    g.sim.step([]);
+    face(g, ai, parseBotDump(g.sim.botDump()));
+    const techs = g.data.techs;
+    const P = SOUCHE_PERSONAS.adaptive;
+    for (const k of P.research) setTech(ai.me, ai.ids.t[k]);
+    // partie du 6 décembre 2026 : liste Adaptive faite, onze recherches encore ouvertes
+    const first = nextResearch(ai);
+    expect(first).toBeGreaterThan(0);
+    expect(P.research).not.toContain(techs[first].key);
+    let n = 0;
+    for (let t = first; t >= 0; t = nextResearch(ai), n++) {
+      expect(techs[t].race).toBe(1);
+      // jamais l'autre de la paire d'une mutation déjà prise
+      expect(techs[t].excl === 0 || !hasTech(ai.me, techs[t].excl)).toBe(true);
+      setTech(ai.me, t);
+    }
+    expect(n).toBeGreaterThanOrEqual(10);
   });
 
   it("adapte sa ponte : des dards contre une aviation ennemie, des lourds contre une armée plus forte", async () => {
