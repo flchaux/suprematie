@@ -400,6 +400,8 @@ pub enum Proj {
     Bite = 12,
     /// crachat acide d'un nid de la faune (boule verte en cloche)
     Spit = 13,
+    /// dard de la Souche : aiguille organique rapide, tirée droit (trait fin vert) ; famille acide comme le crachat
+    Dart = 14,
 }
 
 pub const M_LAND: u8 = 1;
@@ -524,15 +526,15 @@ pub const WEAPONS: [WeaponDef; 157] = [
     w!(160, 30, 36, Bullet, 40, 128, M_SURF),                           // 74 bastion déployé
     // ----- Souche, suite -----
     w!(119, 1, 20, Bite, 0, 576, M_LAND),                               // 75 vessie (elle éclate : voir souche::burst)
-    w!(21, 26, 12, Spit, 45, 0, M_AIR),                                 // 76 dard (antiaérien)
+    w!(21, 26, 12, Dart, 90, 0, M_AIR),                                 // 76 dard (antiaérien)
     w!(42, 1, 20, Bite, 0, 0, M_LAND),                                  // 77 fouisseur
-    w!(17, 10, 10, Spit, 45, 0, M_AIR),                                 // 78 frelon
+    w!(17, 10, 10, Dart, 90, 0, M_AIR),                                 // 78 frelon
     w!(39, 12, 24, Spit, 25, 128, M_SURF | M_SUB),                      // 79 murène
     w!(336, 3, 36, Bite, 0, 0, M_SURF),                                 // 80 mâchoires du léviathan
     w!(98, 28, 50, Spit, 18, 384, M_SURF | M_AIR),                     // 81 crachat du léviathan
     w!(260, 75, 170, Spit, 16, 640, M_SURF, min_range: 22),             // 82 sporange (mortier à spores)
     w!(770, 5, 40, Bite, 0, 640, M_LAND),                              // 83 griffes du béhémoth (balaient la zone)
-    w!(39, 28, 8, Spit, 50, 0, M_AIR),                                  // 84 dards du béhémoth
+    w!(39, 28, 8, Dart, 100, 0, M_AIR),                                 // 84 dards du béhémoth
     // améliorations des Transhumants (voir ameliorations.rs)
     w!(360, 42, 44, Shell, 24, 320, M_SURF, min_range: 5),              // 85 Arche : canon lourd
     w!(14, 13, 60, Fire, 0, 448, M_SURF, sustain: 40),                  // 86 Arche : lance-flammes (2 s)

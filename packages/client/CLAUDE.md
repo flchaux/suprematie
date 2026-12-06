@@ -6,7 +6,7 @@ Spécification : docs/spec/rendu.md (rendu, interface, sons, modèles 3D).
 - `npx tsc --noEmit -p packages/client/tsconfig.json` : le projet a des erreurs connues (types TSL du rendu, `import.meta.glob`). Relever la liste avant de commencer et n'en ajouter aucune.
 - Les fichiers `.svelte` ne sont vérifiés par aucun outil de types. Après avoir renommé ou retiré un champ ou une méthode, chercher ses usages dans `src/ui/*.svelte` et dans `tools/*.mjs` (les scénarios de navigateur lisent `window.__game.client`).
 - `npm run test:js` et `npx eslint packages`.
-- Navigateur : seulement pour l'affichage ou une interaction, une fois en fin de tâche (règle à la racine). Marche à suivre : skill `essai-navigateur`.
+- Navigateur : pas par défaut (règle à la racine) ; l'interface se teste dans Node en sortant sa logique des composants. Pas de nouveau scénario `tools/e2e-*.mjs` au dépôt. Marche à suivre, quand l'essai est justifié : skill `essai-navigateur`.
 
 ## Organisation
 - `src/game/client.ts` garde la classe `GameClient` : ses champs et une ligne de délégation par méthode utilisée hors de la classe. Le code est dans `src/game/client*.ts`, un module par thème (réseau, simulation, vue, événements, souris, clavier, sélection, ordres, pose, bâtiments, minicarte), en fonctions qui reçoivent le client en premier paramètre (`c`, ou `gc` quand la fonction a déjà une variable `c`).

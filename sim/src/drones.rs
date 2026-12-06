@@ -285,7 +285,7 @@ pub fn take_near(w: &mut World, p: u8, x: i32, y: i32, r: i32, it: u8, n: u16) -
 /// d'abord. Faux, sans rien prendre, s'ils ne couvrent pas tout.
 pub fn pay_near(w: &mut World, p: u8, x: i32, y: i32, cost: &[(u8, u16)]) -> bool {
     let near = supply_stores(w, p, x, y, NEAR_SUPPLY * TILE, RELAY_RANGE * TILE);
-    if !cost.iter().all(|&(it, n)| near.iter().map(|&(_, st)| st.has(w, it) as u32).sum::<u32>() >= n as u32) {
+    if lack_in(w, &near, cost).is_some() {
         return false;
     }
     for &(it, n) in cost {
@@ -296,6 +296,24 @@ pub fn pay_near(w: &mut World, p: u8, x: i32, y: i32, cost: &[(u8, u16)]) -> boo
         w.players[p as usize].consumed[it as usize] += n as u32;
     }
     true
+}
+
+/// Ce qui manque pour un paiement immédiat en (x, y) (voir pay_near) : le premier objet du coût que les stocks
+/// proches ne couvrent pas, et la quantité qui manque. None : tout est couvert.
+pub fn lack_near(w: &World, p: u8, x: i32, y: i32, cost: &[(u8, u16)]) -> Option<(u8, u32)> {
+    lack_in(w, &supply_stores(w, p, x, y, NEAR_SUPPLY * TILE, RELAY_RANGE * TILE), cost)
+}
+
+/// Premier objet de `cost` que les stocks `near` ne couvrent pas, avec la quantité qui manque.
+fn lack_in(w: &World, near: &[(i64, Store)], cost: &[(u8, u16)]) -> Option<(u8, u32)> {
+    cost.iter().find_map(|&(it, n)| {
+        let have = near.iter().map(|&(_, st)| st.has(w, it) as u32).sum::<u32>();
+        if have < n as u32 {
+            Some((it, n as u32 - have))
+        } else {
+            None
+        }
+    })
 }
 
 // ---------- relais logistiques ----------

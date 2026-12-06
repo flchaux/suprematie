@@ -6,7 +6,8 @@ export interface SimExports {
   out_len(): number;
   init(nWords: number): number;
   step(nWords: number): number;
-  render_buffer(x0: number, y0: number, x1: number, y1: number, detail: number, player: number, withVis: number): number;
+  render_buffer(x0: number, y0: number, x1: number, y1: number, detail: number, player: number, withVis: number, nPins: number): number;
+  map_buildings(player: number): number;
   snapshot(): number;
   restore(nBytes: number): number;
   data_json(): number;
@@ -113,8 +114,14 @@ export class Sim {
   step(orders: ArrayLike<number>): number {
     return this.ex.step(this.writeI32(orders)) >>> 0;
   }
-  render(x0: number, y0: number, x1: number, y1: number, detail: number, player: number, withVis: boolean): Int32Array {
-    return this.outI32(this.ex.render_buffer(x0, y0, x1, y1, detail, player, withVis ? 1 : 0));
+  /** Tampon de rendu de la zone ; `pins` : références de bâtiments ajoutées où qu'ils soient (la sélection). */
+  render(x0: number, y0: number, x1: number, y1: number, detail: number, player: number, withVis: boolean, pins: readonly number[] = []): Int32Array {
+    const n = this.writeI32(pins);
+    return this.outI32(this.ex.render_buffer(x0, y0, x1, y1, detail, player, withVis ? 1 : 0, n));
+  }
+  /** Bâtiments de toute la carte que le joueur voit (hors tapis, bras, pylônes, murs) et grille « vue » de son équipe (`parseMapBuildings`). */
+  mapBuildings(player: number): Int32Array {
+    return this.outI32(this.ex.map_buildings(player));
   }
   snapshot(): Uint8Array {
     return this.outBytes(this.ex.snapshot());

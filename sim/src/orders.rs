@@ -3,7 +3,7 @@
 
 use crate::buildings;
 use crate::data::*;
-use crate::fixed::{dist2, TILE};
+use crate::fixed::TILE;
 use crate::units::{clear_orders, pop_order};
 use crate::world::*;
 
@@ -1004,6 +1004,8 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             if let Some(b) = own_building(w, p, r) {
                 if w.buildings[b].complete() {
                     crate::trains::buy(w, p, b, target, aa, gun);
+                } else if w.buildings[b].def().class == crate::data::BClass::Station {
+                    crate::liaisons::link_failed(w, p, crate::liaisons::R_SRC_BUILDING, crate::liaisons::M_ARMORED, 0);
                 }
             }
         }
@@ -1084,7 +1086,8 @@ fn special(w: &mut World, p: u8, src: u32, x: i32, y: i32, target: u32) {
         }
         let k = w.units.kind[s];
         if k == U_HYPER {
-            if w.building(target).is_some_and(|b| w.buildings[b].def().class == BClass::Beacon && w.buildings[b].owner == p) {
+            // seulement vers une de nos balises, terminée et alimentée ; sinon le joueur sait pourquoi
+            if crate::liaisons::jump_beacon(w, p, target, false).is_some() {
                 clear_orders(w, s);
                 w.units.cold[s].orders.push(Order::Jump { beacon: target });
             }
@@ -1095,7 +1098,14 @@ fn special(w: &mut World, p: u8, src: u32, x: i32, y: i32, target: u32) {
         return;
     }
     let Some(b) = w.building(src) else { return };
-    if w.buildings[b].owner != p || !w.buildings[b].complete() {
+    if w.buildings[b].owner != p {
+        return;
+    }
+    if !w.buildings[b].complete() {
+        // gare, porte, terrier ou anneaux en chantier : la liaison est refusée, et le joueur le sait
+        if let Some(mech) = crate::liaisons::mech_of(&w.buildings[b]) {
+            crate::liaisons::link_failed(w, p, crate::liaisons::R_SRC_BUILDING, mech, 0);
+        }
         return;
     }
     match w.buildings[b].def().class {
@@ -1119,50 +1129,8 @@ fn special(w: &mut World, p: u8, src: u32, x: i32, y: i32, target: u32) {
             w.projectiles.push(Projectile { weapon: 37, owner: p, x0: x, y0: y, tx: x, ty: y, target: NONE, t: 0, total: 40, dmg: 6000, aoe: 6 * TILE, special: 2, src: NONE });
             w.ev(EV_ORBITAL, p as i32, x, y, 40);
         }
-        BClass::Transfer => {
-            // anneaux de transport : portée moyenne (RINGS_RANGE cases) ; les anneaux montent sur les deux
-            // plateformes, puis ce qui est dessus s'échange (voir logistics::rings_exchange)
-            let Some(t) = w.building(target) else { return };
-            let ok = w.buildings[t].owner == p && w.buildings[t].def().class == BClass::Transfer && w.buildings[t].complete() && t != b;
-            if !ok || w.buildings[b].cooldown > 0 || !w.buildings[b].working || w.buildings[b].charge > 0 || w.buildings[t].charge > 0 {
-                return;
-            }
-            let (cx, cy) = w.buildings[b].center();
-            let (tx, ty) = w.buildings[t].center();
-            if dist2(cx, cy, tx, ty) > (crate::logistics::RINGS_RANGE as i64 * TILE as i64).pow(2) {
-                return;
-            }
-            let rt = w.building_ref(t);
-            w.buildings[b].charge = crate::logistics::RINGS_TIME;
-            w.buildings[b].link = rt;
-            w.buildings[t].charge = crate::logistics::RINGS_TIME;
-            w.buildings[t].link = NONE;
-        }
-        BClass::Gate => {
-            let Some(t) = w.building(target) else { return };
-            if t == b || w.buildings[t].owner != p || w.buildings[t].def().class != BClass::Gate {
-                return;
-            }
-            // terriers de la Souche : chacun a sa sortie (pas forcément par paires)
-            if w.buildings[b].kind == B_BURROW || w.buildings[t].kind == B_BURROW {
-                if w.buildings[b].kind == B_BURROW {
-                    crate::souche::link_burrow(w, b, t);
-                }
-                return;
-            }
-            for g in [b, t] {
-                let old = w.buildings[g].link;
-                if let Some(o) = w.building(old) {
-                    w.buildings[o].link = NONE;
-                }
-            }
-            let rb = w.building_ref(b);
-            let rt = w.building_ref(t);
-            w.buildings[b].link = rt;
-            w.buildings[t].link = rb;
-            w.buildings[b].enabled = true;
-            w.buildings[t].enabled = true;
-        }
+        BClass::Transfer => crate::liaisons::start_rings(w, p, b, target),
+        BClass::Gate => crate::liaisons::link_gate(w, p, b, target),
         _ => {}
     }
     let _ = pop_order;

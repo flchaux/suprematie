@@ -222,6 +222,34 @@ fn burrows_carry_organisms_across_one_network() {
     assert!(!w.buildings[a].working && !w.buildings[b].working, "réseau coupé, passage fermé");
 }
 
+/// Choix de la sortie d'un terrier : un refus, ou une sortie qui ne peut pas encore s'ouvrir, est dit au joueur
+/// (liaisons::EV_LINK_FAILED).
+#[test]
+fn burrow_exit_refused_or_closed_says_why() {
+    use crate::liaisons::*;
+    let mut w = game();
+    let (heart, hx, hy) = base(&mut w, 40);
+    tech(&mut w, T_S_ROOTWAYS);
+    let line = roots(&mut w, hx + 3, hy + 1, 1, 24);
+    let a = put(&mut w, 0, B_BURROW, hx - 3, hy + 1);
+    let b = put(&mut w, 0, B_BURROW, hx + 24, hy + 3);
+    let young = place_building(&mut w, 0, B_BURROW, hx + 10, hy + 3, 0).unwrap();
+    let link = |w: &mut World, s: usize, t: usize| {
+        let (rs, rt) = (w.building_ref(s) as i32, w.building_ref(t) as i32);
+        order(w, 0, O_SPECIAL, &[rs, 0, 0, rt]);
+        w.events.chunks(5).filter(|e| e[0] == EV_LINK_FAILED).map(|e| (e[1], e[2], e[3], e[4])).collect::<Vec<_>>()
+    };
+    assert_eq!(link(&mut w, a, heart), vec![(0, R_NOT_TARGET, M_BURROW, 0)], "la graine-mère n'est pas un terrier");
+    assert_eq!(link(&mut w, young, b), vec![(0, R_SRC_BUILDING, M_BURROW, 0)], "depuis un terrier qui pousse");
+    assert_eq!(link(&mut w, a, young), vec![(0, R_WAITS, M_BURROW, W_GROWING)], "relié, ouvert quand la sortie aura poussé");
+    assert_eq!(link(&mut w, a, b), vec![], "même réseau : rien à dire");
+    // racines coupées : deux réseaux, la sortie reste fermée
+    remove_building(&mut w, line[12], false);
+    steps(&mut w, 20);
+    assert_ne!(w.buildings[a].net, w.buildings[b].net);
+    assert_eq!(link(&mut w, a, b), vec![(0, R_WAITS, M_BURROW, W_OTHER_NET)]);
+}
+
 #[test]
 fn maw_digests_wrecks() {
     let mut w = game();
@@ -532,6 +560,31 @@ fn dart_only_shoots_the_sky_and_devourers_feed() {
     steps(&mut w, 60);
     assert!(!w.units.alive[x] && !w.units.alive[y], "balayés d'un coup");
     assert!(w.units.hp[b] >= 20_000 + udef(U_LIGHT_TANK).hp / 4, "nourri : {}", w.units.hp[b]);
+}
+
+/// Le dard tire une aiguille (projectile `Dart`, plus un crachat) qui file droit : 90 cases par seconde, un
+/// avion à 20 cases est touché en 5 ticks au plus (9 au temps du crachat à 45). Frelon et Béhémoth aussi.
+#[test]
+fn darts_shoot_fast_needles() {
+    let dart_w = udef(U_DART).weapons[0] as usize;
+    let air = |k: u16| udef(k).weapons.iter().map(|&wi| wi as usize).filter(|&wi| WEAPONS[wi].mask == M_AIR).collect::<Vec<_>>();
+    for wi in [air(U_DART), air(U_HORNET), air(U_BEHEMOTH)].concat() {
+        assert!(WEAPONS[wi].proj == Proj::Dart && WEAPONS[wi].speed >= 90, "arme {wi}");
+    }
+    let mut w = game();
+    let (_, hx, hy) = base(&mut w, 40);
+    unit(&mut w, U_DART, 0, hx + 30, hy);
+    unit(&mut w, U_TRANSPORT, 1, hx + 30, hy + 20);
+    let mut needle = None;
+    for _ in 0..60 {
+        w.step(&[]);
+        needle = w.projectiles.iter().find(|p| p.weapon as usize == dart_w).copied();
+        if needle.is_some() {
+            break;
+        }
+    }
+    let p = needle.expect("le dard tire");
+    assert!(p.total <= 5, "{} ticks pour 20 cases", p.total);
 }
 
 // ---------- Mutations et caractères acquis ----------

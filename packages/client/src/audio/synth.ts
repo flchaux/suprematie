@@ -701,10 +701,10 @@ function spit(sr: number, rng: Rng): Float32Array {
   return finish(svf(o, sr, "lp", 5500, 0.7), sr);
 }
 
-/** Sons sans projectile de la simulation (au-delà de Proj) : mandibules d'insecte (corps-à-corps de la Souche) et vérins
- * d'un chenillard des Transhumants qui se déploie ou se replie. */
-export const PROJ_MANDIBLE = 14;
-export const PROJ_DEPLOY = 15;
+/** Sons sans projectile de la simulation (bien au-delà de Proj, qui peut grandir) : mandibules d'insecte (corps-à-corps
+ * de la Souche) et vérins d'un chenillard des Transhumants qui se déploie ou se replie. */
+export const PROJ_MANDIBLE = 100;
+export const PROJ_DEPLOY = 101;
 
 /**
  * Mandibules d'insecte : crépitement de chitine (train de petits clics secs), deux claquements de pinces qui
@@ -831,6 +831,7 @@ export function renderShot(s: ShotSpec, seed: number, sr: number): Float32Array 
     case 12:
       return bite(sr, rng, s.size);
     case 13:
+    case 14:
       return spit(sr, rng);
     case PROJ_MANDIBLE:
       return mandible(sr, rng, s.size);
@@ -993,6 +994,7 @@ export function shotMix(s: ShotSpec): Mix {
     case 12:
       return { target: -31 + 3 * up(0.85, 0.4), wet: 0.15, variants: 3 };
     case 13:
+    case 14:
       return { target: -30, wet: 0.15, variants: 3 };
     case PROJ_MANDIBLE:
       return { target: -31 + 3 * up(0.85, 0.45), wet: 0.12, variants: 4 };

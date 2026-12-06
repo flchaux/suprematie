@@ -1168,7 +1168,8 @@ pub fn anciens_demo() -> World {
 }
 
 /// Galerie des projectiles : une rangée par arme, chaque tireur bombarde le sol à 20 cases devant lui
-/// (rien ne riposte) ; des transports adverses immobiles servent de cibles aux armes antiaériennes.
+/// (rien ne riposte) ; des transports adverses immobiles servent de cibles aux armes antiaériennes (dont le
+/// dard de la Souche).
 /// Les navires sont posés à terre : ils ne bougent pas mais tirent.
 pub fn projectiles_demo() -> World {
     let mut w = World::new(&[11, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
@@ -1191,6 +1192,8 @@ pub fn projectiles_demo() -> World {
     for (k, &kind) in [8u16, 25, 20].iter().enumerate() {
         w.spawn_unit(kind, 0, (x0 - 6) * TILE, (y0 + 10 + k as i32 * 30) * TILE);
     }
+    // dard de la Souche (aiguilles contre les avions), entre deux rangées de transports
+    w.spawn_unit(U_DART, 0, (x0 - 6) * TILE, (y0 + 25) * TILE);
     for k in 0..6 {
         w.spawn_unit(22, 1, (x0 + 2 + k * 2) * TILE, (y0 + 10 + (k % 3) * 30) * TILE);
     }
