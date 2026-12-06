@@ -15,7 +15,8 @@ import type { SkirmishAI } from "./ai.ts";
 export function factories(ai: SkirmishAI, out: Cmd[]): void {
   const P = ai.persona;
   const data = ai.ctx.data;
-  const engTarget = Math.min(P.maxEngineers, P.engineers + Math.floor(ai.tick / (6 * 1200)));
+  // deux ingénieurs de plus par module ajouté (chantiers plus nombreux et plus loin)
+  const engTarget = Math.min(P.maxEngineers + 2 * Math.max(0, ai.planner.modules.length - 2), P.engineers + Math.floor(ai.tick / (6 * 1200)));
   let engs = engineerCount(ai);
   let landArmy = 0;
   for (const u of ai.ix.unitsBy[ai.ctx.slot]) if (ai.combatKinds[u.kind] && data.units[u.kind].layer <= Layer.Hover) landArmy++;
@@ -71,6 +72,10 @@ export function factories(ai: SkirmishAI, out: Cmd[]): void {
     } else if (ai.stock(ai.ids.item.iron_plate) < 40 && !ai.underPressure && engs >= 1 && !boarding) {
       // le stock de construction passe d'abord
       continue;
+    } else if (buildWaits(ai) && !ai.underPressure && engs >= 1 && !boarding && landArmy >= 8) {
+      // un chantier important (extracteur de fer, module, dépôt…) attend des plaques : elles vont aux chantiers
+      if (ai.debug && ai.thinkN % 30 === 1) ai.log("usines en pause pour", ai.buildSave?.name);
+      continue;
     } else if (thrifty && fk === 1) {
       // armée suffisante et arsenal à court de fer : il passe d'abord
       continue;
@@ -106,6 +111,19 @@ export function factories(ai: SkirmishAI, out: Cmd[]): void {
       fi.front = pick;
     }
   }
+}
+
+/**
+ * Un chantier important épargne (fer ou cuivre insuffisants) : les usines ne lancent plus d'unité de combat, 3 minutes
+ * au plus pour un même chantier. Sans cela l'armée prenait chaque plaque dès sa sortie : le fer restait vers 30 pendant
+ * douze minutes, sous le coût d'un extracteur (45) et du deuxième module (150), et la recherche n'atteignait pas le
+ * palier 2 avant 25 minutes (graine 7001, décembre 2026).
+ */
+export function buildWaits(ai: SkirmishAI): boolean {
+  const s = ai.buildSave;
+  if (!s || ai.tick - s.tick > 100 || ai.tick - s.since > 3 * 1200) return false;
+  const it = ai.ids.item;
+  return (s.est[0] ?? 0) > ai.stock(it.iron_plate) || (s.est[1] ?? 0) > ai.stock(it.copper_plate);
 }
 
 /** L'usine `b` a-t-elle le niveau qu'exige l'unité `kind` (paliers supérieurs, voir FACTORY_LEVELS) ? */
@@ -171,6 +189,9 @@ export function saving(ai: SkirmishAI, kind: number): boolean {
  */
 export function armyWeights(ai: SkirmishAI): Record<string, number> {
   const w: Record<string, number> = { ...ai.persona.army };
+  // Turtle : passé 28 minutes, l'armée tourne à l'artillerie pour une poussée tardive (sa personnalité se voit au
+  // comportement : lente, puis un siège)
+  if (ai.persona.name === "turtle" && ai.tick > 28 * 1200) for (const k of ["artillery", "rocket_battery", "siege_walker", "heavy_artillery"]) w[k] = (w[k] ?? 0) * 2 + 1;
   if (ai.level === "facile") return w;
   const r = Math.min(2.5, ai.airRatio);
   // antiaérien : chasseurs et antiaérien mobile, d'autant plus que l'aviation ennemie domine

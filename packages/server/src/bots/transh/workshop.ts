@@ -60,6 +60,13 @@ export function econWants(ai: TranshAI): [string, number][] {
   if (m > 8) w.push(["ch_furnace", 14], ["ch_workshop", 3], ["ch_furnace", 15]);
   if (m > 10) w.push(["ch_assembler", asm(5)], ["ch_furnace", 16]);
   if (m > 13) w.push(["ch_assembler", asm(6)], ["ch_furnace", 18]);
+  // passé 15 minutes, le campement continue de grandir tant qu'il n'est pas menacé : une foreuse (avant-poste) et deux
+  // fonderies de plus toutes les 5 minutes, un atelier de plus toutes les 10 (avant décembre 2026, il restait figé
+  // vers 15 minutes : 7 foreuses, 18 fonderies, 3 ateliers, et ne produisait plus que des troupes)
+  if (m > 15 && !ai.underPressure) {
+    const k = Math.floor((m - 15) / 5) + 1;
+    w.push(["ch_drill", 7 + k], ["ch_hold", 1 + Math.max(2, outs)], ["ch_furnace", 18 + 2 * k], ["ch_workshop", Math.min(6, 3 + Math.floor((m - 15) / 10) + 1)]);
+  }
   return w;
 }
 

@@ -36,12 +36,15 @@
 //   pertes          premier ennemi détruit
 //   migration       le campement entier a migré (gisement de fer de l'ancrage épuisé)
 //   survie          toujours en vie à l'échéance, même si la partie a fini avant (défaite de son équipe)
+// À chaque tranche de 10 minutes après la 10e, l'IA doit donner au moins un ordre qui n'est ni un déplacement, ni un
+// arrêt, ni un ralliement (construction, production, recherche, attaque… : sinon « ✗ inactif », colonne blocages ;
+// les parties entre bots finissent le plus souvent avant 25 minutes ; pour une partie plus longue : --minutes 60) ;
 // et, à chaque tranche de 3 minutes après la 3e, la production totale de l'IA doit augmenter
 // (économie bloquée sinon ; sauf pour des Transhumants qui n'ont plus aucun générateur, ni posé ni replié : économie
 // détruite par l'adversaire, pas un blocage du bot). Sortie 1 si un jalon manque. Une IA partie sur une île (aucun adversaire
 // joignable à pied) n'est pas tenue aux jalons d'attaque et de pertes, et c'est affiché.
 import { readFileSync } from "node:fs";
-import { Sim, pack, parseBotDump, hasTech, ORDER_DELAY, BUILD_FULL } from "../../packages/shared/src/index.ts";
+import { Sim, pack, parseBotDump, hasTech, ORDER_DELAY, BUILD_FULL, O } from "../../packages/shared/src/index.ts";
 import type { GameData, Cmd } from "../../packages/shared/src/index.ts";
 import { createBot, PERSONALITIES, type MapInfo } from "../../packages/server/src/bots/index.ts";
 import { landComponents, type SkirmishAI } from "../../packages/server/src/bots/ai.ts";
@@ -126,6 +129,10 @@ interface Track {
   /** Transhumants : relevé par relevé, plus aucun générateur (posé ou replié) */
   ruined: boolean[];
   stalls: number[];
+  /** ordres actifs (ni déplacement, ni arrêt, ni ralliement) par tranche de 10 minutes */
+  active: number[];
+  /** tranches de 10 minutes (minute de fin) sans ordre actif */
+  idle: number[];
   /** minute de l'élimination */
   dead?: number;
   /** départ sur une île : aucun adversaire joignable à pied (attaque et pertes non exigées) */
@@ -164,7 +171,7 @@ async function play(seed: number, races: number[], teams: boolean): Promise<Trac
     const personality = PERSONALITIES[(i + seed) % PERSONALITIES.length];
     return { personality, bot: createBot({ slot: i, personality, aix, level, sim, data, map, race: races[i] }) as SkirmishAI };
   });
-  const tracks: Track[] = bots.map((b, i) => ({ personality: b.personality, souche: souche.includes(i), race: races[i], at: {}, produced: [], ruined: [], stalls: [] }));
+  const tracks: Track[] = bots.map((b, i) => ({ personality: b.personality, souche: souche.includes(i), race: races[i], at: {}, produced: [], ruined: [], stalls: [], active: [], idle: [] }));
   const transhTechs = data.techs.map((t, i) => (t.race === 2 ? i : -1)).filter((i) => i >= 0);
   const transhModules = new Set(data.buildings.map((b, i) => (b.race === 2 && b.key !== "t_pole" && b.key !== "ark_dock" ? i : -1)).filter((i) => i >= 0));
   const cartKind = data.units.findIndex((u) => u.key === "t_cart");
@@ -190,7 +197,13 @@ async function play(seed: number, races: number[], teams: boolean): Promise<Trac
       const view = parseBotDump(sim.botDump());
       for (let i = 0; i < nPlayers; i++) {
         if (!view.players[i]?.alive) continue;
-        for (const cmd of bots[i].bot.think(view)) pending.push({ tick: tick + ORDER_DELAY, player: i, cmd });
+        for (const cmd of bots[i].bot.think(view)) {
+          pending.push({ tick: tick + ORDER_DELAY, player: i, cmd });
+          if (cmd[0] !== O.MOVE && cmd[0] !== O.STOP && cmd[0] !== O.RALLY) {
+            const k = Math.floor(tick / (10 * MIN));
+            tracks[i].active[k] = (tracks[i].active[k] ?? 0) + 1;
+          }
+        }
       }
       if (tick % 100 === 0) {
         const eng = new Array(nPlayers).fill(0);
@@ -289,7 +302,10 @@ async function play(seed: number, races: number[], teams: boolean): Promise<Trac
     const tb = bots[i].bot as TranshAI;
     t.extra = `campements ${tb.camps}, avant-postes déplacés ${tb.hops}, réparations ${tb.repaired}, attaques ${tb.army.attacks}`;
   });
+  const ended = Math.min(sim.tick(), minutes * MIN);
   for (const t of tracks) {
+    // tranches de 10 minutes entières (à partir de la 2e) sans ordre actif, l'IA vivante jusqu'au bout de la tranche
+    for (let k = 1; (k + 1) * 10 * MIN <= ended; k++) if (!(t.active[k] > 0) && !(t.dead !== undefined && t.dead < (k + 1) * 10)) t.idle.push((k + 1) * 10);
     // tranches de 3 minutes sans production supplémentaire (à partir de la 3e minute)
     for (let k = 2; k < t.produced.length; k++) if (t.produced[k] <= t.produced[k - 1] && !t.ruined[k]) t.stalls.push(k * 3);
   }
@@ -338,9 +354,9 @@ for (const [g, run] of runs.entries()) {
         if (late) fails++;
         return (late ? "✗" : " ") + fmt(v) + "/" + String(dl).padStart(2);
       });
-      if (t.stalls.length) fails++;
+      if (t.stalls.length || t.idle.length) fails++;
       if (required) failures += fails;
-      console.log(`  J${i} ${t.personality.padEnd(9)} ${cells.join("")}   ${t.stalls.length ? "✗ min " + t.stalls.join(",") : "aucun"}${t.dead !== undefined ? `   (éliminée vers ${t.dead.toFixed(0)} min)` : ""}${t.island ? "   (île : pas d'adversaire joignable à pied)" : ""}`);
+      console.log(`  J${i} ${t.personality.padEnd(9)} ${cells.join("")}   ${t.stalls.length || t.idle.length ? `✗${t.stalls.length ? " min " + t.stalls.join(",") : ""}${t.idle.length ? " inactif min " + t.idle.join(",") : ""}` : "aucun"}${t.dead !== undefined ? `   (éliminée vers ${t.dead.toFixed(0)} min)` : ""}${t.island ? "   (île : pas d'adversaire joignable à pied)" : ""}`);
       if (t.extra) console.log(`      ${t.extra}`);
       if (t.counts) console.log(`      ${Object.entries(t.counts).map(([k, [n, on, m, bld]]) => `${k} ${n}${n > 0 && bld ? ` (alimentés ${on})` : ""}${m >= 0 ? ` dès ${m.toFixed(1)} min` : ""}`).join(", ")}`);
       if (verbose) console.log(`      production cumulée par tranche de 3 min : ${t.produced.join(" ")}`);

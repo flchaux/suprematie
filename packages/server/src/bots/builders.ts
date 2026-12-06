@@ -77,6 +77,9 @@ export function engBuilders(ai: SkirmishAI, u: BotUnit): EngBuilder[] {
         const plate = ore === it.iron_ore ? it.iron_plate : it.copper_plate;
         const low = ai.stock(plate) < (ore === it.iron_ore ? 90 : 50);
         prio = (ore === it.iron_ore ? 720 : 715) - ext * 8 + (low ? 140 : 0);
+        // cuivre en excès pendant que le fer manque : les extracteurs de cuivre attendent (le cuivre s'entassait à 500
+        // pendant que le fer restait sous le coût d'un extracteur, graine 7102)
+        if (ore === it.copper_ore && ext >= 1 && ai.stock(it.copper_plate) > 300 && ai.stock(it.iron_plate) < 150) prio = 0;
         if (m.id > 0 && ext < (ore === it.iron_ore ? 2 : 1)) prio = 905 - m.id;
       }
       if (prio > 0 && m.feeders < 12) {
@@ -125,7 +128,9 @@ export function engBuilders(ai: SkirmishAI, u: BotUnit): EngBuilder[] {
   // défenses
   if (ai.has(ai.ids.t.light_defense)) {
     const minutes = ai.tick / 1200;
-    const want = Math.min(P.turrets + Math.floor(minutes / 8) * (P.turrets > 4 ? 2 : 1), P.turrets * 3 + 2);
+    // plafond selon ce qu'il y a à défendre : trois par module de plus (chaque module est une base à part, près de
+    // ses gisements)
+    const want = Math.min(P.turrets + Math.floor(minutes / 8) * (P.turrets > 4 ? 2 : 1), P.turrets * 3 + 2 + 3 * (mods.length - 1));
     const threatened = ai.underPressure;
     // antiaérien : quand l'aviation ennemie dépasse notre défense (la moitié des tourelles au plus)
     // (sur une île, l'ennemi vient par les airs : trois tourelles d'avance, et le double quand il vole)
@@ -148,7 +153,10 @@ export function engBuilders(ai: SkirmishAI, u: BotUnit): EngBuilder[] {
   const allBuilt = mods.every((m) => busDone(m));
   const planDone = mods.every((m) => m.full || (ai.pendingPlan.get(m)?.length ?? 0) === 0);
   const rich = ai.stock(it.iron_plate) > 600 && ai.stock(it.copper_plate) > 300;
-  const maxMods = 1 + P.modules + (rich ? 3 : 0);
+  // expansion : passé 24 minutes, un module de plus toutes les 8 minutes tant que les plans sont faits et que le fer
+  // suit (avant décembre 2026, quatre modules au plus, sept si riche : le bot ne construisait plus rien ensuite)
+  const late = planDone && ai.stock(it.iron_plate) > 200 && !ai.underPressure ? Math.max(0, Math.floor((ai.tick - 24 * 1200) / (8 * 1200)) + 1) : 0;
+  const maxMods = 1 + P.modules + (rich ? 3 : 0) + late;
   const coreDone = m0.slots.some((s) => s.type.startsWith("factory")) && !ai.projects.some((p) => p.module === m0 && p.name.startsWith("slot"));
   // le module technologique attend que l'usine soit placée (sinon le commandant, seul constructeur,
   // part poser un tapis loin de la base au lieu de l'usine qui donne les ingénieurs)
