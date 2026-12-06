@@ -338,3 +338,87 @@ fn station_puts_received_items_on_outgoing_belts() {
     assert_eq!(w.buildings[s].stash[N + IRON_PLATE as usize], 0, "les reçus sont sortis sur le tapis");
     assert_eq!(w.buildings[s].stash[COPPER_PLATE as usize], 10, "« à envoyer » ne sort pas");
 }
+
+/// Événements « ajout de véhicule qui échoue » du dernier tick : (joueur, raison, véhicule, détail).
+fn link_failures(w: &World) -> Vec<(i32, i32, i32, i32)> {
+    w.events.chunks(5).filter(|e| e[0] == crate::liaisons::EV_LINK_FAILED).map(|e| (e[1], e[2], e[3], e[4])).collect()
+}
+
+/// Ordre « Ajouter un train (un drone) vers… » du joueur `p`, de la gare `src` vers le bâtiment de référence `target`
+/// (0 : clic dans le vide). Rend les échecs signalés.
+fn order_link(w: &mut World, p: u8, src: usize, target: u32) -> Vec<(i32, i32, i32, i32)> {
+    let s = w.building_ref(src) as i32;
+    w.step(&[6, crate::orders::O_SPECIAL, p as i32, s, 0, 0, target as i32]);
+    link_failures(w)
+}
+
+#[test]
+fn refused_link_tells_the_player_why() {
+    use crate::liaisons::*;
+    // joueurs 0 et 1 alliés, 2 adversaire
+    let mut w = World::new(&[4242, 512, 0, 3, 0, 0, 100, 100, 0, 0, 100, 100, 1, 0, 100, 100]);
+    w.infinite_grid = true;
+    for p in w.players.iter_mut() {
+        p.researched[0] = u64::MAX;
+    }
+    flatten(&mut w, 25, 90, 90, 130);
+    let a = station(&mut w, 0, B_STATION, 30, 100);
+    let ally = station(&mut w, 1, B_STATION, 60, 100);
+    for x in 32..60 {
+        put(&mut w, 0, B_RAIL, x, 101);
+    }
+    let pad = station(&mut w, 0, B_CARGO_PAD, 30, 120);
+    let foe = station(&mut w, 2, B_STATION, 60, 120);
+    let site = place_building(&mut w, 0, B_STATION, 45, 120, 0).unwrap();
+    let lone = station(&mut w, 0, B_STATION, 75, 112);
+    run(&mut w, 10);
+    let rf = |w: &World, b: usize| w.building_ref(b);
+
+    // ce qui n'est pas une autre gare : le vide, un héliport ; puis une gare adverse, une gare en chantier
+    assert_eq!(order_link(&mut w, 0, a, 0), vec![(0, R_NOT_TARGET, 0, 0)]);
+    let r = rf(&w, pad);
+    assert_eq!(order_link(&mut w, 0, a, r), vec![(0, R_NOT_TARGET, 0, 0)]);
+    let r = rf(&w, foe);
+    assert_eq!(order_link(&mut w, 0, a, r), vec![(0, R_FOREIGN, 0, 0)]);
+    let r = rf(&w, site);
+    assert_eq!(order_link(&mut w, 0, a, r), vec![(0, R_DST_BUILDING, 0, 0)]);
+    // depuis une gare en chantier
+    let r = rf(&w, ally);
+    assert_eq!(order_link(&mut w, 0, site, r), vec![(0, R_SRC_BUILDING, 0, 0)]);
+    // un drone de fret ne va que vers un héliport
+    let r = rf(&w, a);
+    assert_eq!(order_link(&mut w, 0, pad, r), vec![(0, R_NOT_TARGET, 1, 0)]);
+
+    // les dépôts proches ne paient pas : le premier objet qui manque et combien
+    let d = put(&mut w, 0, B_DEPOT, 34, 96);
+    crate::drones::put(&mut w.buildings[d].stash, IRON_PLATE, 25);
+    let r = rf(&w, ally);
+    assert_eq!(order_link(&mut w, 0, a, r), vec![(0, R_COST, 0, IRON_PLATE as i32 | 15 << 8)]);
+    assert!(w.carriers.iter().all(|c| !c.alive), "rien n'est acheté");
+
+    // payé : aucun message ; voie coupée, gare d'arrivée sans rail : acheté, mais il attend à quai
+    for it in [GEAR, IRON_PLATE, STEEL, CIRCUIT] {
+        crate::drones::put(&mut w.buildings[d].stash, it, 500);
+    }
+    assert_eq!(order_link(&mut w, 0, a, r), vec![]);
+    let mid = w.map.occ[w.map.idx(45, 101)] as usize - 1;
+    remove_building(&mut w, mid, false);
+    assert_eq!(order_link(&mut w, 0, a, r), vec![(0, R_WAITS, 0, 0)]);
+    let r = rf(&w, lone);
+    assert_eq!(order_link(&mut w, 0, a, r), vec![(0, R_WAITS, 0, 2)]);
+    put(&mut w, 0, B_RAIL, 45, 101);
+    let r = rf(&w, ally);
+    assert_eq!(order_link(&mut w, 0, a, r), vec![]);
+    assert_eq!(w.carriers.iter().filter(|c| c.alive).count(), 4);
+    // quatre trains au plus par gare de départ
+    assert_eq!(order_link(&mut w, 0, a, r), vec![(0, R_FULL, 0, 4)]);
+    assert_eq!(w.carriers.iter().filter(|c| c.alive).count(), 4);
+    // gare de départ sans rail
+    let d2 = put(&mut w, 0, B_DEPOT, 80, 112);
+    for it in [GEAR, IRON_PLATE, STEEL, CIRCUIT] {
+        crate::drones::put(&mut w.buildings[d2].stash, it, 100);
+    }
+    assert_eq!(order_link(&mut w, 0, lone, r), vec![(0, R_WAITS, 0, 1)]);
+    // l'ordre d'un autre joueur sur notre gare n'est pas le sien : rien
+    assert_eq!(order_link(&mut w, 2, a, r), vec![]);
+}

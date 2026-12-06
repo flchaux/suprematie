@@ -1333,6 +1333,9 @@ fn run_order(w: &mut World, s: usize) -> u32 {
         Order::Teleport { x, y } => {
             let p = &w.players[owner as usize];
             if kind != U_COMMANDER || !p.has_tech(T_CMD_TELEPORT) || w.tick < w.units.cold[s].ready_tick {
+                if kind == U_COMMANDER {
+                    crate::liaisons::teleport_recharging(w, s);
+                }
                 pop_order(w, s);
                 return NONE;
             }
@@ -1353,16 +1356,12 @@ fn run_order(w: &mut World, s: usize) -> u32 {
             NONE
         }
         Order::Jump { beacon } => {
-            let Some(b) = w.building(beacon) else {
+            // seulement vers une de nos balises d'hyperespace, terminée et alimentée (`working`) ; si elle cesse de
+            // l'être pendant la charge, le saut s'annule et le joueur sait pourquoi
+            let Some(b) = (if kind == U_HYPER { crate::liaisons::jump_beacon(w, owner, beacon, true) } else { None }) else {
                 pop_order(w, s);
                 return NONE;
             };
-            // seulement vers une de nos balises d'hyperespace, terminée et alimentée (`working`)
-            let bb = &w.buildings[b];
-            if kind != U_HYPER || bb.owner != owner || !bb.complete() || bb.def().class != BClass::Beacon || !bb.working {
-                pop_order(w, s);
-                return NONE;
-            }
             let c = &mut w.units.cold[s];
             c.timer += 1;
             c.flags |= UF_CHARGING;
