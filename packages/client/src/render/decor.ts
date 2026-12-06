@@ -261,6 +261,13 @@ export class Decorations {
     this.mesh.visible = false;
   }
 
+  /** Ombres portées des décorations (celles dont la sorte en a une) ; coupées en ombres économiques. */
+  setShadows(on: boolean): void {
+    this.batches.forEach((b, i) => {
+      if (b) b.mesh.castShadow = on && KINDS[KIND_KEYS[i]].shadow;
+    });
+  }
+
   dispose(): void {
     for (const b of this.batches) b?.geo.dispose();
     this.mat.dispose();

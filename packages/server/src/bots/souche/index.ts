@@ -3,6 +3,7 @@
 // des Industriels ; l'économie, la ponte, la recherche, la métamorphose et la Reine sont propres à la race :
 //   grid.ts      terrain, terreau, tracé des files de racines
 //   growth.ts    builders : rayons de racines, gisements, eau, organes de production et de défense
+//   hearts.ts    nouvelles graines-mères (où les planter, les nourrir de sacrifices)
 //   sowers.ts    semeurs (tâches, aide des organes)
 //   brood.ts     ponte (composition de l'armée), amélioration des graines-mères
 //   research.ts  recherche et mutations, caractères acquis
@@ -23,6 +24,7 @@ import { queenThink } from "./queen.ts";
 import { harass } from "./harass.ts";
 import { armyPersona, souchePersona } from "./personas.ts";
 import { heartCenter } from "./growth.ts";
+import { feedHearts } from "./hearts.ts";
 import { newSouche, type SoucheState } from "./state.ts";
 import { leafWater } from "./water.ts";
 
@@ -57,6 +59,7 @@ export function soucheThink(ai: SkirmishAI, out: Cmd[]): void {
   queenThink(ai, S, T, out);
   if (ai.thinkN % 2 === 0) sowersThink(ai, S, T, out);
   lap("semeurs");
+  if (ai.thinkN % 10 === 5) feedHearts(ai, S, T, out);
   if (ai.thinkN % 2 === 1) broodThink(ai, S, T, out);
   if (ai.thinkN % 4 === 1) soucheResearch(ai, S, T, out);
   if (ai.thinkN % 20 === 13) broodUpgrades(ai, S, T, out);
@@ -115,8 +118,10 @@ function updateRally(ai: SkirmishAI, S: SoucheState, T: Terrain, out: Cmd[]): vo
   const ny = best[1] * TILE + TILE / 2;
   if (Math.hypot(nx - ai.rally[0], ny - ai.rally[1]) > 3 * TILE) {
     ai.rally = [nx, ny];
-    for (const h of T.hearts) out.push(rally(h.ref, nx, ny));
-    S.rallied = new Set(T.hearts.map((h) => h.ref));
+    // (sauf celles qui nourrissent une graine-mère en croissance, hearts.ts)
+    const feeders = S.feeders ?? [];
+    for (const h of T.hearts) if (!feeders.includes(h.ref)) out.push(rally(h.ref, nx, ny));
+    S.rallied = new Set(T.hearts.map((h) => h.ref).filter((r) => !feeders.includes(r)));
   }
 }
 

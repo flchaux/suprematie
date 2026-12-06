@@ -31,7 +31,7 @@ fn clear(w: &mut World, x0: i32, y0: i32, x1: i32, y1: i32) {
 fn world(fauna: i32) -> World {
     let mut w = World::new(&params(1, fauna));
     w.infinite_grid = true;
-    w.players[0].researched = u64::MAX;
+    w.players[0].researched[0] = u64::MAX;
     clear(&mut w, 150, 150, 300, 300);
     w
 }
@@ -205,8 +205,15 @@ fn replicators_fear_only_bullets_shells_and_the_disruptor() {
     assert_eq!(w.units.hp[s], hp - 20);
     let rs = w.unit(robot).unwrap();
     crate::combat::damage_unit(&mut w, rs, 100, 0);
-    assert_eq!(w.units.hp[rs], udef(U_LINE_ROBOT).hp - 20);
+    assert_eq!(w.units.hp[rs], udef(U_LINE_ROBOT).hp - 5, "un vingtième aux troupes");
+    let wall = put(&mut w, B_WALL, 230, 230);
+    let full_wall = w.buildings[wall].hp;
+    crate::combat::damage_building(&mut w, wall, 100, 0);
+    assert_eq!(w.buildings[wall].hp, full_wall - 20, "un cinquième aux bâtiments");
+    // un tir du disrupteur garde sa règle si le disrupteur est mort avant l'impact
     w.shooter = NONE;
+    crate::combat::damage_unit(&mut w, rs, 100, 0);
+    assert_eq!(w.units.hp[rs], udef(U_LINE_ROBOT).hp - 10, "tireur mort : dégâts entiers");
     w.hit_weapon = 255;
 }
 
@@ -274,19 +281,59 @@ fn roll_droid_deploys_to_fire_and_shields_only_when_deployed() {
     clear(&mut w, 150, 150, 300, 300);
     let d = w.spawn_unit(U_ROLL_DROID, 0, 200 * TILE, 200 * TILE);
     let s = w.unit(d).unwrap();
+    // il roule : en boule, sans bouclier
+    move_to(&mut w, d, 220, 200);
     run(&mut w, 5);
     assert!(!w.units.cold[s].deployed);
     assert!(w.shields.iter().all(|sh| sh.4 != d), "bouclier en boule");
-    // une cible à portée : il se déplie et tire
-    let enemy = w.spawn_unit(U_LINE_ROBOT, 1, 210 * TILE, 200 * TILE);
+    // une cible à portée de son point d'arrivée : arrêté, il se déplie et tire
+    let enemy = w.spawn_unit(U_LINE_ROBOT, 1, 230 * TILE, 200 * TILE);
     let es = w.unit(enemy).unwrap();
     w.units.cold[es].stun = 1000;
-    run(&mut w, 60);
+    run(&mut w, 120);
     assert!(w.units.cold[s].deployed, "pas déployé");
     assert!(w.shields.iter().any(|sh| sh.4 == d), "pas de bouclier déployé");
     assert!(w.unit(enemy).is_none_or(|e| w.units.hp[e] < udef(U_LINE_ROBOT).hp), "pas de tir");
     // vitesse : plus rapide qu'une moto
     assert!(udef(U_ROLL_DROID).speed > 60);
+}
+
+/// Ordre de déplacement de l'unité `id` vers la case (x, y).
+fn move_to(w: &mut World, id: u32, x: i32, y: i32) {
+    let o = [0, crate::orders::O_MOVE, 0, 0, x * TILE, y * TILE, 1, id as i32, x * TILE, y * TILE];
+    let mut o = o.to_vec();
+    o[0] = o.len() as i32 - 1;
+    w.step(&o);
+}
+
+#[test]
+fn roll_droid_deploys_alone_when_halted_and_folds_on_move() {
+    let mut w = World::new(&params(2, 0));
+    w.infinite_grid = true;
+    clear(&mut w, 150, 150, 300, 300);
+    let d = w.spawn_unit(U_ROLL_DROID, 0, 200 * TILE, 200 * TILE);
+    let s = w.unit(d).unwrap();
+    // à l'arrêt, sans ennemi ni ordre : déployé en moins d'une seconde, bouclier levé
+    run(&mut w, crate::units::ROLL_DEPLOY_TICKS as u32 + 2);
+    assert!(w.units.cold[s].deployed, "pas déployé à l'arrêt");
+    let sh = *w.shields.iter().find(|sh| sh.4 == d).expect("pas de bouclier déployé");
+    // une petite bulle : elle entoure le droïde, pas un voisin à une case et demie
+    assert!(sh.2 > udef(U_ROLL_DROID).radius && sh.2 < TILE, "bulle de {} sous-unités", sh.2);
+    let ally = w.spawn_unit(U_LINE_ROBOT, 0, 200 * TILE + 3 * TILE / 2, 200 * TILE);
+    let a = w.unit(ally).unwrap();
+    assert!(dist2(sh.0, sh.1, w.units.x[a], w.units.y[a]) > (sh.2 as i64).pow(2), "le voisin est dans la bulle");
+    // un ordre de déplacement : il se replie aussitôt et roule
+    move_to(&mut w, d, 230, 200);
+    run(&mut w, 3);
+    assert!(!w.units.cold[s].deployed, "toujours déployé en route");
+    assert!(w.shields.iter().all(|sh| sh.4 != d), "bouclier en roulant");
+    run(&mut w, 10);
+    assert!(!w.units.cold[s].deployed, "déployé en route");
+    assert!(w.units.x[s] > 200 * TILE + 2 * TILE, "il ne roule pas : {}", w.units.x[s] - 200 * TILE);
+    // arrivé, il se redéploie seul
+    run(&mut w, 200);
+    assert!(w.units.x[s] > 225 * TILE, "pas arrivé");
+    assert!(w.units.cold[s].deployed, "pas redéployé à l'arrivée");
 }
 
 #[test]
@@ -318,4 +365,34 @@ fn demo_rings_repeat() {
         last = c;
     }
     assert!(starts >= 3, "{starts} séquences d'anneaux en 75 s");
+}
+
+/// Combat de `nd` unités `dk` (joueur 0) contre `ne` unités `ek` (joueur 1), face à face à 12 cases : tick de la fin
+/// (un camp anéanti, 6 000 au plus), points de vie restants de chaque camp.
+fn fight(dk: u16, nd: i32, ek: u16, ne: i32) -> (u32, i32, i32) {
+    let mut w = World::new(&params(2, 0));
+    w.infinite_grid = true;
+    clear(&mut w, 150, 150, 300, 300);
+    let ds: Vec<u32> = (0..nd).map(|k| w.spawn_unit(dk, 0, 200 * TILE, (196 + k * 2) * TILE)).collect();
+    let es: Vec<u32> = (0..ne).map(|k| w.spawn_unit(ek, 1, 212 * TILE, (196 + k * 2) * TILE)).collect();
+    let hp = |w: &World, v: &[u32]| v.iter().filter_map(|&d| w.unit(d)).map(|s| w.units.hp[s]).sum::<i32>();
+    let mut t = 0;
+    while t < 6000 && hp(&w, &ds) > 0 && hp(&w, &es) > 0 {
+        w.step(&[]);
+        t += 1;
+    }
+    (t, hp(&w, &ds), hp(&w, &es))
+}
+
+/// Le disrupteur, arme contre les réplicateurs, ne fait qu'un vingtième de ses dégâts aux troupes : six disrupteurs
+/// perdent contre six robots de ligne (ils les battaient sans perte à un cinquième), et mettent longtemps à
+/// venir à bout de six motos.
+#[test]
+fn disruptors_lose_to_as_many_line_robots() {
+    let (_, d, e) = fight(U_DISRUPTOR, 6, U_LINE_ROBOT, 6);
+    assert_eq!(d, 0, "les disrupteurs survivent aux robots de ligne");
+    assert!(e >= 3 * udef(U_LINE_ROBOT).hp, "robots de ligne restants : {e} PV");
+    let moto = UNITS.iter().position(|u| u.key == "moto").unwrap() as u16;
+    let (t, _, _) = fight(U_DISRUPTOR, 6, moto, 6);
+    assert!(t > 400, "six motos abattues en {t} ticks");
 }

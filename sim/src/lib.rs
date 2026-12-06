@@ -6,6 +6,7 @@ pub mod aide;
 pub mod ameliorations;
 pub mod belts;
 pub mod biomes;
+pub mod cartes;
 pub mod bouclier;
 pub mod buildings;
 pub mod camp;
@@ -16,20 +17,26 @@ pub mod data;
 pub mod drones;
 pub mod eau;
 pub mod essaim;
+pub mod familles;
 pub mod fixed;
 pub mod flow;
 pub mod formation;
 pub mod gabarits;
 pub mod grid;
+pub mod liaisons;
 pub mod logistics;
 pub mod metamorphose;
 pub mod map;
 pub mod mecano;
 pub mod nature;
 pub mod orders;
+pub mod plans;
+pub mod puits;
 pub mod ponte;
 pub mod races;
+pub mod ravitaillement;
 pub mod render;
+pub mod reseau_logi;
 pub mod rng;
 pub mod save;
 pub mod ser;
@@ -121,8 +128,19 @@ pub extern "C" fn step(n_words: u32) -> u32 {
 }
 
 #[no_mangle]
-pub extern "C" fn render_buffer(x0: i32, y0: i32, x1: i32, y1: i32, detail: i32, player: i32, with_vis: i32) -> *const u8 {
-    let v = with_world(|w| render::render(w, x0, y0, x1, y1, detail, player, with_vis != 0), Vec::new());
+/// Tampon de rendu de la zone ; `n_pins` références de bâtiments (u32) dans le tampon d'entrée y sont ajoutées
+/// où qu'elles soient (sélection du joueur, voir `render::render_pinned`).
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn render_buffer(x0: i32, y0: i32, x1: i32, y1: i32, detail: i32, player: i32, with_vis: i32, n_pins: u32) -> *const u8 {
+    let pins: Vec<u32> = read_i32s(n_pins).into_iter().map(|x| x as u32).collect();
+    let v = with_world(|w| render::render_pinned(w, x0, y0, x1, y1, detail, player, with_vis != 0, &pins), Vec::new());
+    set_out_i32(&v)
+}
+
+/// Bâtiments de toute la carte que le joueur voit, et la grille « vue » de son équipe (`render::map_buildings`).
+#[no_mangle]
+pub extern "C" fn map_buildings(player: i32) -> *const u8 {
+    let v = with_world(|w| render::map_buildings(w, player), Vec::new());
     set_out_i32(&v)
 }
 
@@ -191,6 +209,13 @@ pub extern "C" fn map_info() -> *const u8 {
     set_out_i32(&v)
 }
 
+/// Puits d'hydrocarbure : par gisement (ordre de `map_info`), réserve restante et débit en ‰ (voir puits.rs).
+#[no_mangle]
+pub extern "C" fn well_levels() -> *const u8 {
+    let v = with_world(|w| puits::levels(w), Vec::new());
+    set_out_i32(&v)
+}
+
 #[no_mangle]
 pub extern "C" fn map_heights() -> *const u8 {
     let v = with_world(|w| w.map.height.clone(), Vec::new());
@@ -213,6 +238,14 @@ pub extern "C" fn bot_dump() -> *const u8 {
 #[no_mangle]
 pub extern "C" fn info_building(r: u32) -> *const u8 {
     let s = with_world(|w| render::info_building(w, r), "null".into());
+    set_out_bytes(s.into_bytes())
+}
+
+/// Réseau logistique du bâtiment `r` (0 : tous les réseaux, pendant la pose) pour un joueur (JSON, voir
+/// reseau_logi::logi_net). Lecture seule.
+#[no_mangle]
+pub extern "C" fn logi_net(player: i32, r: u32) -> *const u8 {
+    let s = with_world(|w| reseau_logi::logi_net(w, player, r), "null".into());
     set_out_bytes(s.into_bytes())
 }
 
@@ -260,6 +293,24 @@ pub extern "C" fn twin_preview(n_words: u32) -> *const u8 {
             }
             let cells: Vec<(i32, i32, u8)> = a[2..].chunks_exact(3).map(|c| (c[0], c[1], c[2] as u8)).collect();
             twins::twin_preview(w, a[0] as u8, a[1] as u16, &cells)
+        },
+        Vec::new(),
+    );
+    set_out_i32(&v)
+}
+
+/// Aperçu du déplacement de constructions prévues (voir plans::move_preview). Tampon d'entrée (i32) : [joueur,
+/// dx, dy (cases), puis (type, x, y, direction)…] ; renvoie 1 ou 0 par plan.
+#[no_mangle]
+pub extern "C" fn plan_move_preview(n_words: u32) -> *const u8 {
+    let a = read_i32s(n_words);
+    let v = with_world(
+        |w| {
+            if a.len() < 3 || a[0] < 0 || a[0] as usize >= w.players.len() {
+                return Vec::new();
+            }
+            let list: Vec<plans::Plan> = a[3..].chunks_exact(4).map(|c| (c[0].clamp(0, u16::MAX as i32) as u16, c[1], c[2], c[3].clamp(0, 255) as u8)).collect();
+            plans::move_preview(w, a[0] as u8, a[1], a[2], &list).into_iter().map(|b| b as i32).collect()
         },
         Vec::new(),
     );
@@ -658,11 +709,17 @@ pub extern "C" fn game_winner() -> i32 {
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod ravitaillement_tests;
+#[cfg(test)]
 mod biomes_tests;
+#[cfg(test)]
+mod cartes_tests;
 #[cfg(test)]
 mod terraforme_tests;
 #[cfg(test)]
 mod logistics_tests;
+#[cfg(test)]
+mod liaisons_tests;
 #[cfg(test)]
 mod trains_tests;
 #[cfg(test)]
@@ -675,6 +732,12 @@ mod goulots_tests;
 mod formation_tests;
 #[cfg(test)]
 mod paliers_tests;
+#[cfg(test)]
+mod defenses_tests;
+#[cfg(test)]
+mod familles_tests;
+#[cfg(test)]
+mod cracheurs_tests;
 #[cfg(test)]
 mod usines_tests;
 #[cfg(test)]
@@ -697,6 +760,8 @@ mod main_gen_tests;
 mod drones_tests;
 #[cfg(test)]
 mod relays_tests;
+#[cfg(test)]
+mod reseau_logi_tests;
 #[cfg(test)]
 mod separation_tests;
 #[cfg(test)]
@@ -725,6 +790,8 @@ mod zone_eco_tests;
 mod pause_tests;
 #[cfg(test)]
 mod sorties_tests;
+#[cfg(test)]
+mod plans_tests;
 pub mod stress;
 #[cfg(test)]
 mod ameliorations_tests;
@@ -736,6 +803,8 @@ mod transhumants_tests;
 mod camp_tests;
 #[cfg(test)]
 mod transfert_tests;
+#[cfg(test)]
+mod recherches_tests;
 #[cfg(test)]
 mod chariots_tests;
 #[cfg(test)]
@@ -749,4 +818,12 @@ mod convoi_tests;
 #[cfg(test)]
 mod lignes_tests;
 #[cfg(test)]
+mod vapeur_tests;
+#[cfg(test)]
 mod mecano_tests;
+#[cfg(test)]
+mod fonte_mixte_tests;
+#[cfg(test)]
+mod portee_min_tests;
+#[cfg(test)]
+mod puits_tests;

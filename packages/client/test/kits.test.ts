@@ -75,7 +75,8 @@ describe("gabarits d'équipement", () => {
     const of = (...keys: string[]) => buildingRanges(b, d.weapons, keys.map((k) => d.mods[mod(k)]));
     expect(of().air).toBeUndefined();
     // même portée au sol et en l'air : un seul contour (voir rangesOf)
-    expect(of("bastion_flak").ground).toBe(30);
-    expect(of("bastion_long", "bastion_flak").ground).toBe(44);
+    expect(of("bastion_flak").ground).toEqual([30]);
+    expect(of("bastion_flak").air).toBeUndefined();
+    expect(of("bastion_long", "bastion_flak").ground).toEqual([44]);
   });
 });

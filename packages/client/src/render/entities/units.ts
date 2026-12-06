@@ -109,9 +109,6 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     st.lx = x;
     st.lz = z;
     st.seen = e.animFrame;
-    // droïde roulant : passage progressif de la boule au déploiement (0 : roulé, 1 : déployé)
-    const depT = flags & UF.DEPLOYED ? 1 : 0;
-    st.dep = (st.dep ?? depT) + Math.max(-dt * 4, Math.min(dt * 4, depT - (st.dep ?? depT)));
     const emerge = st.warp !== undefined ? Math.min(1, (now - st.warp) / 350) : 1;
     const per = Math.hypot(buf[o + 2] - buf[o + 4], buf[o + 3] - buf[o + 5]) / TILE; // cases par tick
     const vmax = Math.max(0.1, def.speed / 10); // cases par seconde
@@ -131,6 +128,12 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     const hasMod = nVar > 1 ? withVariant(modOf(id), variantOf(id, nVar)) : modOf(id);
     // chenillard attelé à l'Arche (bit 31) : son timon (pièces « si:attele »)
     const has = buf[o + 1] < 0 ? withTow(hasMod) : hasMod;
+    // droïde roulant : passage progressif de la roue au déploiement (0 : roulé, 1 : déployé) ; il se déplie
+    // pendant le délai de la simulation (bit 29, « se déploie » : ROLL_DEPLOY_TICKS, 0,6 s ; 0,3 s avec le
+    // déploiement éclair du droïde nomade) et se replie en 0,3 s
+    const depT = flags & UF.DEPLOYED || (buf[o + 1] >>> 29) & 1 ? 1 : 0;
+    const depV = depT > (st.dep ?? depT) ? dt / (has("t_droid_quick") ? 0.3 : 0.6) : dt / 0.3;
+    st.dep = (st.dep ?? depT) + Math.max(-depV, Math.min(depV, depT - (st.dep ?? depT)));
     // (vérins rapides : deux fois moins long)
     const worm = def.key === "chasm_worm";
     const packLen = queen ? 60 : worm ? (packing === 1 ? WORM_DIVE : WORM_RISE) : def.turret ? (packing === 1 ? 40 : 30) : (packing === 1 ? 300 : 200) / (packing && e.quickKeys.some(has) ? 2 : 1);

@@ -2,7 +2,7 @@
 
 export interface ItemDef { key: string; name: string; color: number }
 export interface RecipeDef { key: string; crafter: number; inputs: [number, number][]; output: [number, number]; time: number; tech: number }
-export interface WeaponDef { dmg: number; range: number; cooldown: number; proj: number; aoe: number; mask: number; salvo: number; /** rayon prolongé : durée en ticks, dégâts infligés à chaque tick (0 : tir ordinaire) */ sustain: number; /** portée minimale (cases) */ minRange?: number }
+export interface WeaponDef { dmg: number; range: number; cooldown: number; proj: number; aoe: number; mask: number; salvo: number; /** rayon prolongé : durée en ticks, dégâts infligés à chaque tick (0 : tir ordinaire) */ sustain: number; /** portée minimale (cases) */ minRange?: number; /** famille de l'arme (indice dans `GameData.families.fam`, sim/src/familles.rs) */ fam?: number }
 export interface TechDef {
   key: string; name: string; tier: number; count: number; time: number; prereq: number[]; desc: string;
   /** race qui peut la rechercher ; choix exclusif (Souche) : recherche qu'elle interdit (0 : aucune) */
@@ -23,12 +23,18 @@ export interface BuildingDef {
   collect?: boolean;
   /** race qui le pose */
   race: number;
+  /** fabricant : multiplicateur des ressources brutes de ses recettes (fonderie et raffinerie nomades : 2 ; voir `recipeIn`) */
+  rawMult?: number;
 }
 export interface UnitDef {
   key: string; name: string; layer: number; hp: number; speed: number; radius: number; weapons: number[]; vision: number; radar: number;
   cost: [number, number][]; build: number; tech: number; factory: number; buildPower: number; carry: number; drones: number; supply: number; hold: number; shieldR: number; tier: number; altitude: number;
   /** race qui la produit ; unité de commandement ; organisme vivant (Souche) */
   race: number; commander: boolean; bio: boolean;
+  /** catégorie de cible (indice dans `GameData.families.cat` : organique, léger, blindé, aérien, bâtiment, réplicateur) */
+  cat?: number;
+  /** arme principale selon le niveau de vétérance (0 à 5 ; cracheur de la Souche : sa portée grandit), vide sinon */
+  vetWeapons?: number[];
   /** chenillard des Transhumants : bâtiment qu'il devient une fois déployé (-1 : aucun) */
   deploys: number;
   /** organisme de la Souche : taille de la portée pondue par la couveuse pour une entrée de file (0 : une unité à la fois) */
@@ -92,8 +98,13 @@ export const CAR = { STOWED: 0, OUT: 1, LOST: 2 } as const;
 /** Gabarits d'équipement par type d'unité (sim/src/gabarits.rs). */
 export const KITS = 3;
 export interface GameData {
+  /** cartes dessinées (sim/src/cartes.rs) : le double est DRAWN_MAPS (protocol.ts) */
+  maps?: { key: string; name: string; desc: string }[];
   races: RaceDef[];
   items: ItemDef[]; recipes: RecipeDef[]; weapons: WeaponDef[]; techs: TechDef[]; buildings: BuildingDef[]; units: UnitDef[];
+  /** forces et faiblesses (sim/src/familles.rs) : noms des familles d'armes et des catégories de cible, matrice
+   * des multiplicateurs (‰, une rangée par famille), part de l'arme antipersonnel (apWeapon) contre un blindé ou un bâtiment */
+  families?: { fam: string[]; cat: string[]; mult: number[][]; antipersonnel: number; apWeapon: number };
   /** améliorations des Transhumants (indice 0 : rien), emplacements de l'Arche et des autres, types de tourelles (indices d'unités) */
   mods: ModDef[]; arkSlots: ModSlot[]; unitSlots: ModSlot[]; moduleSlots: ModSlot[]; oneSlot: ModSlot; turretKinds: number[];
   /** emplacements du chariot bouclier (émetteur, accumulateurs, régénérateurs) */
@@ -136,11 +147,19 @@ export interface GameData {
 export const BClass = {
   Extractor: 0, Belt: 1, Inserter: 2, Crafter: 3, Lab: 4, Depot: 5, Power: 6, Pylon: 7, Factory: 8, Radar: 9, Wall: 10,
   Turret: 11, Shield: 12, Transfer: 13, Gate: 14, Silo: 15, AntiMissile: 16, Beacon: 17, Orbital: 18,
-  Warehouse: 19, Rail: 20, Station: 21, CargoPad: 22, Router: 23, Portal: 24, Roboport: 25, Nest: 26, Ruin: 27, Organ: 28, Relay: 29,
+  Warehouse: 19, Rail: 20, Station: 21, CargoPad: 22, Router: 23, Portal: 24, Roboport: 25, Nest: 26, Ruin: 27, Organ: 28, Relay: 29, Repair: 30,
 } as const;
 /** Bâtiments qu'on peut mettre en pause (ordre SET_PAUSE) : extracteurs, fabricants, usines d'unités (comme buildings::pausable). */
 export function pausableClass(cls: number): boolean {
   return cls === BClass.Extractor || cls === BClass.Crafter || cls === BClass.Factory;
+}
+/**
+ * Bras tourné vers `dir` (0 est, 1 sud, 2 ouest, 3 nord), rotation `turn` en quarts de tour (1 à 3 ; 0 vaut 2) :
+ * il prend toujours derrière lui (`dir + 2`) et dépose devant (½ tour), à sa droite (¼) ou à sa gauche (¾).
+ * Renvoie la direction de dépose. Même règle que `arm_ends` (sim/src/buildings/sorties.rs).
+ */
+export function armDropDir(dir: number, turn: number): number {
+  return (dir + 6 - (turn || 2)) & 3;
 }
 /** Objets des races : sève et sels (réserve des réseaux de la Souche), ADN (recherche de la Souche), relevés (recherche des Transhumants). */
 export const SEVE = 27;
@@ -149,6 +168,8 @@ export const ADN = 29;
 export const RELEVES = 30;
 /** Souche : eau (réserve des réseaux, tirée par les puits) */
 export const EAU = 31;
+/** Transhumants : minerai métallique (foreuse nomade sur le fer ou le cuivre, après la Fonte mixte) */
+export const METAL_ORE = 32;
 /** Équipe de la faune (joueur caché, toujours le dernier de la liste des joueurs ; voir sim/src/nature.rs). */
 export const NATURE_TEAM = 8;
 /** Couleur des bêtes et des nids de la faune (brun de terre, distinct des 8 couleurs de joueur). */
@@ -164,8 +185,12 @@ export const HYDROCARBON = 4;
 export const FUEL_ITEM = 16;
 export const ENERGY_CELL = 19;
 export const BUILD_FULL = 65536;
-/** dernière ressource brute (minerai de fer 1 … cristal 5) */
+/** dernière ressource brute (minerai de fer 1 … cristal 5) ; le minerai métallique (METAL_ORE) en est une aussi */
 export const LAST_RAW = 5;
+/** Ressource brute : minerais, silicium, hydrocarbure, cristal, minerai métallique. Même règle que `is_raw` (sim/src/data.rs). */
+export function isRaw(it: number): boolean {
+  return (it >= 1 && it <= LAST_RAW) || it === METAL_ORE;
+}
 
 /**
  * Récolte du commandant : recette de fonderie qui fond la ressource brute `raw` (son unique ingrédient),
@@ -175,6 +200,15 @@ export function smeltRecipe(data: GameData, raw: number): number {
   if (raw <= 0 || raw > LAST_RAW) return -1;
   return data.recipes.findIndex((r) => r.crafter === 0 && r.inputs.length === 1 && r.inputs[0][0] === raw);
 }
+/**
+ * Recette telle que la fait un bâtiment de type `kind` : chaque ressource brute multipliée par son `rawMult` (fonderie et
+ * raffinerie nomades des Transhumants : une plaque de fer coûte deux minerais). Même règle que `input_need` (sim/src/data.rs).
+ */
+export function recipeIn<R extends { inputs: [number, number][] }>(data: GameData, kind: number, r: R): R {
+  const m = data.buildings[kind]?.rawMult ?? 1;
+  if (m === 1) return r;
+  return { ...r, inputs: r.inputs.map(([it, n]): [number, number] => [it, isRaw(it) ? n * m : n]) };
+}
 /** Durée d'un cycle de récolte du commandant (ticks) : 2 fois la recette de fonderie (sim : units::HARVEST_SLOWDOWN). */
 export const HARVEST_SLOWDOWN = 2;
 
@@ -182,4 +216,11 @@ export function keyIndex<T extends { key: string }>(list: T[]): Record<string, n
   const m: Record<string, number> = {};
   list.forEach((d, i) => (m[d.key] = i));
   return m;
+}
+
+/** Armes d'un type d'unité à un niveau de vétérance : l'arme principale du niveau (vetWeapons) remplace la première. */
+export function weaponsAt(u: UnitDef, lvl: number): number[] {
+  const v = u.vetWeapons;
+  if (!v?.length) return u.weapons;
+  return [v[Math.max(0, Math.min(v.length - 1, lvl))], ...u.weapons.slice(1)];
 }

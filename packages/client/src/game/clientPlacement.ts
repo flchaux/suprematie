@@ -125,6 +125,10 @@ export function snapBuild(c: GameClient, g: THREE.Vector3): { x: number; y: numb
     const b = c.buildingAtTile(Math.floor(g.x), Math.floor(g.z));
     if (b && b.owner === ui.me && c.data!.buildings[b.kind]?.key === "borehole") return { x: b.x, y: b.y };
   }
+  if (def.key === "t_generator" && c.map) {
+    // générateur nomade : se cale sur un geyser survolé (il doit le couvrir en entier ; turbine à vapeur)
+    for (const s of c.map.spots) if (s.kind === 250 && Math.abs(s.x + 1 - g.x) < 2 && Math.abs(s.y + 1 - g.z) < 2) return { x: s.x, y: s.y };
+  }
   if (def.deposit !== 0 && c.map) {
     // aligner sur le gisement le plus proche
     let best = null;
@@ -374,9 +378,9 @@ export async function updateGhost(gc: GameClient): Promise<void> {
     gc.scene.setGhost(ui.buildKind, gc.ghostCells.map((c) => ({ ...c, shape: ui.buildSplit })));
   } else gc.scene.setGhost(ui.buildKind, gc.ghostCells);
   const wpn = def.weapon >= 0 ? gc.data.weapons[def.weapon] : null;
-  // portée : arme, radar, bouclier ; relais logistique : sa zone (dépôts du réseau, destinations servies)
-  const relayR = def.cls === BClass.Relay ? (gc.data.depot?.relayRange ?? 0) : 0;
-  gc.scene.showRange(cur.x + def.w / 2, cur.y + def.h / 2, wpn ? wpn.range : def.radar || def.shieldR || relayR || grassR);
+  // portée : arme, radar, bouclier ; relais logistique, base de robots : sa zone (dépôts du réseau, destinations servies)
+  const relayR = def.cls === BClass.Relay ? (gc.data.depot?.relayRange ?? 0) : def.cls === BClass.Roboport ? (gc.logiNet?.robot ?? 25) : 0;
+  gc.scene.showRange(cur.x + def.w / 2, cur.y + def.h / 2, wpn ? wpn.range : def.radar || def.shieldR || relayR || grassR, wpn?.minRange ?? 0);
 }
 
 export function placeBuildings(gc: GameClient, shift: boolean): void {

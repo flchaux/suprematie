@@ -1,19 +1,15 @@
 // Génère les textures des modèles 3D (matières répétables) et du sol avec l'API d'images d'OpenAI
-// (clé : variable OPENAI_API_KEY). Images brutes dans tools/textures/raw/ (non versionné) ;
+// (clé : variable OPENAI_API_KEY ou .env du dossier principal). Images brutes dans tools/textures/raw/ (non versionné) ;
 // process.py les rend raccordables et les réduit pour le client.
 //
 //   node tools/textures/generate.mjs [clé…] [--quality low|medium|high] [--model nom] [--force]
 // Les textures du sol ont pour clé « ground_<nom> » (ex. ground_grass) ; « ground » seul les choisit toutes.
 import { mkdirSync, existsSync, writeFileSync } from "node:fs";
-import { DEFAULT_MODEL, checkModel, isFinal } from "../openai-images.mjs";
+import { DEFAULT_MODEL, apiKey, checkModel, isFinal } from "../openai-images.mjs";
 import { MATERIALS, STYLE, ORGANIC_STYLE, SALVAGE_STYLE, GROUND, GROUND_STYLE } from "./manifest.mjs";
 
 const RAW = new URL("./raw/", import.meta.url).pathname;
-const KEY = process.env.OPENAI_API_KEY;
-if (!KEY) {
-  console.error("OPENAI_API_KEY manquante");
-  process.exit(1);
-}
+const KEY = apiKey();
 const args = process.argv.slice(2);
 const opt = (n, d) => {
   const i = args.indexOf("--" + n);

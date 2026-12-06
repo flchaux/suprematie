@@ -7,6 +7,7 @@ import type { Terrain } from "./grid.ts";
 import { souchePersona } from "./personas.ts";
 import type { SoucheState } from "./state.ts";
 import { thirstOf, waterRoom } from "./water.ts";
+import { fodderLaid, fodderValue, fodderWanted } from "./hearts.ts";
 
 const MIN = 1200;
 
@@ -19,10 +20,11 @@ export function soucheWeights(ai: SkirmishAI): Record<string, number> {
     w.hornet = (w.hornet ?? 0) + 1.5;
     w.spitter = (w.spitter ?? 1) * 0.8;
   }
+  // (pas de cracheurs en plus : fragiles et à courte portée tant qu'ils ne sont pas vétérans, ils ont besoin d'une
+  // ligne de carapaces devant eux)
   if (ai.landRatio > 1.4) {
-    w.shell = (w.shell ?? 0) + 1.5;
+    w.shell = (w.shell ?? 0) + 2.5;
     w.crusher = (w.crusher ?? 0) + 1;
-    w.spitter = (w.spitter ?? 0) + 1;
   }
   // géants de fin de partie : dès leur recherche faite, de quoi les faire naître par métamorphose (fouisseurs pour le
   // ver-gouffre, matrones pour la ruche errante ; voir morph.ts)
@@ -62,14 +64,27 @@ export function broodThink(ai: SkirmishAI, S: SoucheState, T: Terrain, out: Cmd[
   for (const x of ai.ix.unitsBy[ai.ctx.slot]) if (ai.isCombat(x.kind)) army++;
   const pressure = ai.underPressure || ai.baseInvaded();
   const weights = soucheWeights(ai);
+  const feeders = S.feeders ?? [];
   for (const h of T.hearts) {
     if (h.build < BUILD_FULL) continue;
-    if (!S.rallied.has(h.ref)) {
+    const feeding = feeders.includes(h.ref);
+    if (!S.rallied.has(h.ref) && !feeding) {
       out.push(rally(h.ref, ai.rally[0], ai.rally[1]));
       S.rallied.add(h.ref);
     }
     // une portée en attente au plus : la graine-mère pond dès qu'elle a une place
     if (h.queue >= 1) continue;
+    if (feeding) {
+      // ralliée sur une graine-mère qui pousse (hearts.ts) : ses organismes vont s'y sacrifier, sans boire longtemps
+      // (pas plus que ce qui lui manque : les portées de trop resteraient dans l'armée et boiraient)
+      const k = fodderWanted(ai, S, T) ? fodder(ai, pressure ? 0 : P.armyFloor) : -1;
+      if (k < 0) continue;
+      out.push(factoryQueue(h.ref, k, 1));
+      fodderLaid(ai, S, k);
+      S.stats.litters++;
+      ai.log("portée pour la graine-mère", data.units[k].key, "graine-mère", h.ref);
+      continue;
+    }
     let pick = -1;
     if (sowers + (S.litters.some((l) => l.kind === u.sower) ? 3 : 0) < wantSowers && !pressure) pick = u.sower;
     else if (ai.level === "facile" && army >= 60 && !pressure) {
@@ -104,6 +119,23 @@ export function broodThink(ai: SkirmishAI, S: SoucheState, T: Terrain, out: Cmd[
     counts.set(pick, (counts.get(pick) ?? 0) + Math.max(1, data.units[pick].litter));
     ai.log("portée", data.units[pick].key, "graine-mère", h.ref);
   }
+}
+
+/** Espèce qui nourrit le plus vite une graine-mère en croissance (sève par seconde de couvée), payable ; -1 : aucune. */
+function fodder(ai: SkirmishAI, floor: number): number {
+  const data = ai.ctx.data;
+  let pick = -1;
+  let best = 0;
+  for (let k = 0; k < data.units.length; k++) {
+    const d = data.units[k];
+    if (d.race !== 1 || d.factory !== 1 || k === ai.ids.u.sower || !ai.has(d.tech) || !canPay(ai, k, floor)) continue;
+    const v = fodderValue(ai, k);
+    if (v > best) {
+      best = v;
+      pick = k;
+    }
+  }
+  return pick;
 }
 
 /** Amélioration des graines-mères (plus de portées à la fois) quand la réserve le permet. */

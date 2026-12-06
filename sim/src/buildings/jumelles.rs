@@ -75,7 +75,7 @@ pub(super) fn twins_into(w: &World, b: usize, v: &mut [usize; MAX_TWINS]) -> usi
 /// Renvoie vrai si `b` attend de remettre ses produits à une jumelle (il repasse alors bientôt).
 pub(super) fn share_with_twins(w: &mut World, b: usize) -> bool {
     let working = w.buildings[b].working;
-    if working && !w.tick.is_multiple_of(TWIN_PERIOD) {
+    if working && !crate::transfert::on_pass(w, w.buildings[b].owner, TWIN_PERIOD) {
         return false;
     }
     let mut twins = [0usize; MAX_TWINS];
@@ -109,6 +109,10 @@ pub(super) fn share_fuel(w: &mut World, b: usize, twins: &[usize]) {
         } else {
             continue;
         };
+        // une turbine à vapeur sur un geyser ne brûle rien : elle donne son combustible, n'en reçoit pas
+        if crate::ameliorations::steam(&w.buildings[to]) {
+            continue;
+        }
         let fed = if to == b { *b_feed.get_or_insert_with(|| own_feed(w, b)) } else { own_feed(w, c) };
         if (fed && have >= 2 * unit) || have + unit > tank_of(&w.buildings[to]) {
             continue;
@@ -130,7 +134,7 @@ fn uses_item(bb: &Building, it: u8) -> bool {
         BClass::Crafter => bb.recipe != RECIPE_NONE && RECIPES[bb.recipe as usize].inputs.iter().any(|x| x.0 == it),
         BClass::Lab => (PACK1..PACK1 + 6).contains(&it),
         BClass::Factory => bb.queue.first().is_some_and(|q| udef(q.0).cost.iter().any(|c| c.0 == it)),
-        BClass::Power => fuel_energy(bb.kind, it) > 0,
+        BClass::Power => fuel_for(bb, it) > 0,
         _ => false,
     }
 }
@@ -312,7 +316,7 @@ fn share_inputs(w: &mut World, b: usize, twins: &[usize]) {
     let slots: Vec<(usize, u8, u16)> = {
         let bb = &w.buildings[b];
         match bb.def().class {
-            BClass::Crafter => RECIPES[bb.recipe as usize].inputs.iter().enumerate().map(|(j, x)| (j, x.0, x.1 as u16)).collect(),
+            BClass::Crafter => RECIPES[bb.recipe as usize].inputs.iter().enumerate().map(|(j, &x)| (j, x.0, input_need(bb.kind, x))).collect(),
             BClass::Lab => {
                 let t = w.players[bb.owner as usize].research;
                 let tier = if t == 0 { 0 } else { TECHS[t as usize].tier as usize };
@@ -425,5 +429,49 @@ fn share_outputs(w: &mut World, b: usize, twins: &[usize]) -> bool {
         w.buildings[r].wake = 0;
         wake_watchers(w, r);
     }
+    // rangée de jumelles : toujours bloquée, sans jumelle collée qui ait une sortie prête, elle remet ses produits à
+    // la jumelle qui la rapproche d'une sortie prête (`relay_toward_outlet`), si celle-ci n'a presque rien en
+    // attente ; de proche en proche, ils atteignent la machine qui a la sortie
+    if b_outs.is_some_and(|o| stuck(w.buildings[b].out, o)) {
+        if let Some(r) = relay_toward_outlet(w, b, it, twins) {
+            if w.buildings[r].out < on {
+                let k = w.buildings[b].out.min(on - w.buildings[r].out);
+                w.buildings[b].out -= k;
+                w.buildings[r].out += k;
+                w.buildings[b].wake = 0;
+                w.buildings[r].wake = 0;
+                wake_watchers(w, r);
+            }
+        }
+    }
     waiting && b_outs.is_some_and(|o| stuck(w.buildings[b].out, o))
+}
+
+/// Au plus tant de machines parcourues pour trouver une sortie le long d'une rangée de jumelles.
+const MAX_ROW: usize = 64;
+
+/**
+ * Jumelle de `b` par laquelle passer pour atteindre la plus proche machine de la rangée qui a une sortie prête
+ * pour `it` (en nombre de jumelles traversées ; à égalité, par indice croissant à chaque pas). Aucune : `None`.
+ * Les produits ne vont que vers une machine plus proche de la sortie : jamais d'aller-retour.
+ */
+fn relay_toward_outlet(w: &World, b: usize, it: u8, twins: &[usize]) -> Option<usize> {
+    // (machine, jumelle de `b` par laquelle on l'atteint), dans l'ordre du parcours en largeur
+    let mut seen: Vec<(usize, usize)> = twins.iter().map(|&c| (c, c)).collect();
+    let mut v = [0usize; MAX_TWINS];
+    let mut i = 0;
+    while i < seen.len() {
+        let (m, first) = seen[i];
+        i += 1;
+        if own_outlets(w, m, it).1 {
+            return Some(first);
+        }
+        let n = twins_into(w, m, &mut v);
+        for &c in &v[..n] {
+            if seen.len() < MAX_ROW && c != b && !seen.iter().any(|s| s.0 == c) {
+                seen.push((c, first));
+            }
+        }
+    }
+    None
 }

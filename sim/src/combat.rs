@@ -151,6 +151,13 @@ pub fn unit_seen(w: &World, team: u8, s: usize) -> bool {
     }
 }
 
+/// Cible au sol (unité, bâtiment, tir au sol) à `d2` (carré de la distance de centre à centre, en sous-unités) en
+/// deçà de la portée minimale de l'arme : l'obus ou le missile, tiré en cloche, ne peut pas retomber si près.
+#[inline]
+pub fn too_close(wd: &WeaponDef, d2: i64) -> bool {
+    wd.min_range > 0 && d2 < ((wd.min_range * TILE) as i64).pow(2)
+}
+
 /// Une unité ennemie est-elle une cible valide pour cette arme ?
 fn unit_target_ok(w: &World, team: u8, wi: usize, t: usize, x: i32, y: i32) -> bool {
     if !w.units.alive[t] || w.units.cold[t].carried_by != NONE || w.units.hp[t] <= 0 {
@@ -175,7 +182,7 @@ fn unit_target_ok(w: &World, team: u8, wi: usize, t: usize, x: i32, y: i32) -> b
     if d2 > (r as i64) * (r as i64) {
         return false;
     }
-    if wd.min_range > 0 && d2 < ((wd.min_range * TILE) as i64).pow(2) {
+    if lm != M_AIR && too_close(wd, d2) {
         return false;
     }
     let sub = lm == M_SUB;
@@ -207,7 +214,7 @@ fn building_target_ok(w: &World, team: u8, wi: usize, b: usize, x: i32, y: i32) 
     if d2 > (r as i64) * (r as i64) {
         return false;
     }
-    if wd.min_range > 0 && d2 < ((wd.min_range * TILE) as i64).pow(2) {
+    if too_close(wd, d2) {
         return false;
     }
     visible(w, team, cx, cy, false)
@@ -222,7 +229,8 @@ fn target_ok(w: &World, team: u8, wi: usize, t: u32, x: i32, y: i32) -> bool {
             return false;
         }
         let r = wd.range * TILE;
-        return dist2(x, y, tx, ty) <= (r as i64) * (r as i64);
+        let d2 = dist2(x, y, tx, ty);
+        return d2 <= (r as i64) * (r as i64) && !too_close(wd, d2);
     }
     if let Some(u) = w.unit(t) {
         return unit_target_ok(w, team, wi, u, x, y);
@@ -433,7 +441,7 @@ fn fire(w: &mut World, owner: u8, wi: usize, x: i32, y: i32, t: u32, dmg_mult: i
 /// Unité qui ne tire que déployée (elle se déploie seule à l'arrêt quand elle a une cible).
 #[inline]
 pub fn needs_deploy(kind: u16) -> bool {
-    matches!(kind, U_HEAVY_ARTY | U_DEPLOY_TURRET | U_ROLL_DROID | U_TOWED_GUN) || crate::ameliorations::is_turret(kind)
+    matches!(kind, U_HEAVY_ARTY | U_DEPLOY_TURRET | U_ROLL_DROID | U_T_ROLL_DROID | U_TOWED_GUN) || crate::ameliorations::is_turret(kind)
 }
 
 /// Blindage : Gardien touché de face (dans un cône de ±60° autour de sa direction) : -45 % ;
@@ -655,12 +663,14 @@ pub fn collect_shields(w: &mut World) {
         }
         let d = udef(w.units.kind[s]);
         // droïde roulant : bouclier seulement une fois déployé
-        let up = w.units.kind[s] != U_ROLL_DROID || w.units.cold[s].deployed;
+        let up = !is_roll_droid(w.units.kind[s]) || w.units.cold[s].deployed;
         if (d.shield_r > 0 || (d.race == RACE_TRANSH && w.units.cold[s].mods != 0)) && up && w.units.cold[s].shield > 0 && w.units.cold[s].shield_down == 0 {
             let id = w.unit_id(s);
             let r = crate::ameliorations::unit_shield(w, s).0;
             if r > 0 {
-                w.shields.push((w.units.x[s], w.units.y[s], r * TILE, w.team_of(w.units.owner[s]), id));
+                // (droïde roulant : une petite bulle qui n'entoure que lui)
+                let r = if is_roll_droid(w.units.kind[s]) { ROLL_DROID_SHIELD } else { r * TILE };
+                w.shields.push((w.units.x[s], w.units.y[s], r, w.team_of(w.units.owner[s]), id));
             }
         }
     }
@@ -760,13 +770,14 @@ pub fn damage_unit(w: &mut World, s: usize, dmg: i32, attacker: u8) {
             }
         }
     }
+    // forces et faiblesses : famille de l'arme contre catégorie de la cible (feu contre les organismes, ions
+    // contre les blindés, balles contre l'infanterie ; mitrailleuse rotative à moitié contre un blindé)
+    dmg = crate::familles::apply(w.hit_weapon, crate::familles::unit_category(w.units.kind[s]), dmg);
     let raw = dmg;
-    // réplicateurs : seul le disrupteur les blesse (et il blesse peu le reste)
-    let mut dmg = crate::nature::replicator_damage(w, w.units.kind[s] == U_REPLICATOR, dmg);
-    // organismes vivants (Souche) : le feu leur fait plus de mal
+    // réplicateurs : seul le disrupteur les blesse (et il blesse à peine les autres unités)
+    let mut dmg = crate::nature::replicator_damage(w, w.units.kind[s] == U_REPLICATOR, false, dmg);
+    // caractères acquis (Mémoire du sang) des organismes vivants (Souche)
     if udef(w.units.kind[s]).bio {
-        dmg = dmg * crate::races::family_mult(w.hit_weapon, true) / 1000;
-        // caractères acquis (Mémoire du sang)
         dmg = crate::essaim::adapt_damage(w, w.units.owner[s], attacker, dmg);
     }
     w.units.hp[s] -= dmg;
@@ -801,9 +812,12 @@ pub fn damage_building(w: &mut World, b: usize, dmg: i32, attacker: u8) {
     if !w.buildings[b].alive || w.buildings[b].hp <= 0 || w.buildings[b].kind == B_RUIN {
         return;
     }
+    // forces et faiblesses : famille de l'arme contre un bâtiment (explosifs et acide plus forts ; balles, feu,
+    // morsures et ions moins ; mitrailleuse rotative à moitié)
+    let dmg = crate::familles::apply(w.hit_weapon, crate::familles::building_category(w.buildings[b].kind), dmg);
     let raw = dmg;
     // ruche des réplicateurs : seul le disrupteur la blesse ; un coup sans effet l'alerte quand même
-    let mut dmg = crate::nature::replicator_damage(w, w.buildings[b].kind == B_HIVE, dmg);
+    let mut dmg = crate::nature::replicator_damage(w, w.buildings[b].kind == B_HIVE, true, dmg);
     if raw > 0 {
         let (cx, cy) = w.buildings[b].center();
         let o = w.buildings[b].owner;

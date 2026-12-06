@@ -16,8 +16,9 @@
   import { hasKits, kitPending, kitsOf, slotsOf } from "../game/kits.ts";
   import { UNIT_TABS, queuedIn, shownTab, unitTabs, visibleKinds } from "../game/shopTabs.ts";
 
-  // `mi` : fiche du porteur ; `refs` : tous les porteurs sélectionnés du même type (ordres donnés à tous)
-  let { mi, refs }: { mi: ModInfo; refs: number[] } = $props();
+  // `mi` : fiche du porteur ; `refs` : tous les porteurs sélectionnés du même type (ordres donnés à tous) ;
+  // `reserve` : panneau de taille fixe, la ligne de l'installation en cours garde sa place quand il n'y en a pas
+  let { mi, refs, reserve = false }: { mi: ModInfo; refs: number[]; reserve?: boolean } = $props();
   const d = $derived(ui.data);
   const mods = $derived(d?.mods ?? []);
   const isArk = $derived(!!d && d.units[mi.host]?.key === "ark");
@@ -134,6 +135,13 @@
         <button class="icon-btn danger small" title="Annuler : composants et relevés sont rendus en entier" onclick={() => client.cancelMod(refs)}><Icon name="close" size={12} /> Annuler</button>
         <div class="upbar"><span style:width={100 - (mi.left / Math.max(1, mi.total)) * 100 + "%"}></span></div>
       </div>
+    {:else if reserve}
+      <!-- même hauteur que la ligne d'une installation (bouton invisible) : rien ne bouge quand elle commence -->
+      <div class="job idle">
+        <span class="small dim">Aucune installation en cours</span>
+        <button class="icon-btn small ghost" tabindex="-1" aria-hidden="true" disabled><Icon name="close" size={12} /> Annuler</button>
+        <div class="upbar"></div>
+      </div>
     {/if}
     {#if mi.bubble}
       {@const [br, bmax, bfull, bdown, bmirror] = mi.bubble}
@@ -219,7 +227,8 @@
     {#if workUnits.length}
       <div class="sub">
         <div class="mh"><span class="kicker" title={shopAboard ? "" : "Sans atelier embarqué, l'Arche ne sait refaire qu'un chenillard atelier"}>{shopAboard ? "Atelier embarqué" : "Atelier de secours"}</span>{#if ark.queue.length}<span class="small">{d.units[ark.queue[0][0]].name}{#if !ark.paid}<span class="bad"> · attend ses composants</span>{/if}</span>{:else}<span class="dim small">file vide</span>{/if}</div>
-        {#if ark.queue.length}<div class="upbar"><span style:width={ark.prog / 10 + "%"}></span></div>{/if}
+        <!-- barre toujours là (vide file vide) : le panneau ne bouge pas quand une unité commence -->
+        <div class="upbar"><span style:width={(ark.queue.length ? ark.prog / 10 : 0) + "%"}></span></div>
         {#if workTabs.length}
           <div class="shoptabs" role="tablist">
             {#each UNIT_TABS.filter((t) => workTabs.includes(t.key)) as t (t.key)}
@@ -285,6 +294,7 @@
   .jb > span { display: block; height: 100%; background: var(--amber); }
   .job { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; padding-top: 3px; border-top: 1px solid var(--line); }
   .job .upbar { grid-column: 1 / -1; }
+  .job.idle button { visibility: hidden; }
   .upbar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
   .upbar span { display: block; height: 100%; background: #f5b342; }
   .sub { display: flex; flex-direction: column; gap: 4px; padding-top: 5px; border-top: 1px solid var(--line); }

@@ -58,7 +58,7 @@ fn set_recipe(w: &mut World, b: usize, key: &str) {
 fn production_chain_reaches_tier3_packs() {
     let mut w = World::new(&params(1, 512));
     w.infinite_grid = true;
-    w.players[0].researched = u64::MAX;
+    w.players[0].researched[0] = u64::MAX;
     flatten(&mut w, 95, 105, 180, 130);
     let y = 120;
     // tapis principal vers l'est, jusqu'à un dépôt
@@ -266,7 +266,7 @@ fn debug_battle_positions() {
 fn flow_field_goes_around_wall() {
     let mut w = World::new(&params(1, 512));
     w.infinite_grid = true;
-    w.players[0].researched = u64::MAX;
+    w.players[0].researched[0] = u64::MAX;
     flatten(&mut w, 60, 60, 200, 200);
     w.nav = crate::flow::Nav::new(&w.map);
     // mur vertical de x=130, y=70..190 avec un passage en y=185..187
@@ -304,7 +304,7 @@ fn flow_goal_on_building_goes_around_wall() {
     // contourner le mur au lieu d'aller tout droit s'y bloquer
     let mut w = World::new(&params(1, 512));
     w.infinite_grid = true;
-    w.players[0].researched = u64::MAX;
+    w.players[0].researched[0] = u64::MAX;
     flatten(&mut w, 60, 60, 200, 200);
     w.nav = crate::flow::Nav::new(&w.map);
     for y in 70..190 {
@@ -335,7 +335,7 @@ fn long_detour_keeps_the_order() {
     // bien plus de 1200 ticks ; elle ne doit pas abandonner son ordre en route
     let mut w = World::new(&params(1, 512));
     w.infinite_grid = true;
-    w.players[0].researched = u64::MAX;
+    w.players[0].researched[0] = u64::MAX;
     flatten(&mut w, 60, 0, 200, 440);
     w.nav = crate::flow::Nav::new(&w.map);
     for y in 1..420 {
@@ -364,7 +364,7 @@ fn long_detour_keeps_the_order() {
 fn arms_share_output_of_same_source() {
     let mut w = World::new(&params(1, 512));
     w.infinite_grid = true;
-    w.players[0].researched = u64::MAX;
+    w.players[0].researched[0] = u64::MAX;
     flatten(&mut w, 85, 85, 125, 125);
     spot(&mut w, IRON_ORE, 100, 100);
     // extracteur tourné vers une case vide : sa sortie ne part que par les bras
@@ -417,7 +417,7 @@ fn arms_share_output_of_same_source() {
 fn belts_feed_and_drain_buildings_without_arms() {
     let mut w = World::new(&params(1, 512));
     w.infinite_grid = true;
-    w.players[0].researched = u64::MAX;
+    w.players[0].researched[0] = u64::MAX;
     flatten(&mut w, 85, 85, 125, 125);
     spot(&mut w, IRON_ORE, 94, 100);
     put(&mut w, B_EXTRACTOR, 94, 100, 0); // sortie vers l'est, sur le tapis
@@ -443,7 +443,7 @@ fn belts_feed_and_drain_buildings_without_arms() {
 fn outlet_world() -> (World, usize) {
     let mut w = World::new(&params(1, 512));
     w.infinite_grid = true;
-    w.players[0].researched = u64::MAX;
+    w.players[0].researched[0] = u64::MAX;
     flatten(&mut w, 85, 85, 125, 125);
     let f = put(&mut w, B_FURNACE, 100, 100, 0);
     set_recipe(&mut w, f, "iron_plate");
@@ -512,7 +512,7 @@ fn output_arm_and_belt_alternate() {
 fn long_arm_reaches_over_a_belt() {
     let mut w = World::new(&params(1, 512));
     w.infinite_grid = true;
-    w.players[0].researched = u64::MAX;
+    w.players[0].researched[0] = u64::MAX;
     flatten(&mut w, 85, 85, 125, 125);
     spot(&mut w, IRON_ORE, 100, 100);
     let ext = put(&mut w, B_EXTRACTOR, 100, 100, 3); // sortie vers le nord, sur une case vide
@@ -538,7 +538,7 @@ fn long_arm_reaches_over_a_belt() {
 fn commander_collects_items_from_belt() {
     let mut w = World::new(&params(1, 512));
     w.infinite_grid = true;
-    w.players[0].researched = u64::MAX;
+    w.players[0].researched[0] = u64::MAX;
     flatten(&mut w, 85, 85, 125, 125);
     spot(&mut w, IRON_ORE, 94, 100);
     put(&mut w, B_EXTRACTOR, 94, 100, 0); // sortie vers l'est, sur le tapis
@@ -574,6 +574,42 @@ fn commander_collects_items_from_belt() {
     w.step(&[6, crate::orders::O_COLLECT, 0, 0, rd, 1, cmd as i32]);
     let cs = w.unit(cmd).unwrap();
     assert!(!matches!(w.units.cold[cs].orders.first(), Some(Order::Collect { target }) if *target == rd as u32));
+}
+
+/// Ingénieur : posté près d'un de nos tapis, il en retire les objets ; ses drones les portent au dépôt.
+#[test]
+fn engineer_collects_items_from_belt() {
+    let mut w = World::new(&params(1, 512));
+    w.infinite_grid = true;
+    w.players[0].researched[0] = u64::MAX;
+    flatten(&mut w, 85, 85, 125, 125);
+    spot(&mut w, IRON_ORE, 94, 100);
+    put(&mut w, B_EXTRACTOR, 94, 100, 0);
+    let mut belts = Vec::new();
+    for x in 96..104 {
+        belts.push(put(&mut w, B_BELT1, x, 100, 0));
+    }
+    put(&mut w, B_GENERATOR, 94, 104, 0);
+    let depot = put(&mut w, B_DEPOT, 106, 106, 0);
+    for _ in 0..1500 {
+        w.step(&[]);
+    }
+    let line = w.buildings[belts[0]].line as usize;
+    let piled = w.belts.lines[line].items.len();
+    assert!(piled > 10, "le tapis devrait être encombré : {}", piled);
+    let eng = w.spawn_unit(U_ENG1, 0, 110 * TILE, 110 * TILE);
+    let target = w.building_ref(belts[7]) as i32;
+    let before = w.stock(0, IRON_ORE);
+    w.step(&[6, crate::orders::O_COLLECT, 0, 0, target, 1, eng as i32]);
+    assert!(matches!(w.units.cold[w.unit(eng).unwrap()].orders.first(), Some(Order::Collect { .. })), "l'ingénieur reçoit l'ordre");
+    for _ in 0..1500 {
+        w.step(&[]);
+    }
+    assert!(matches!(w.units.cold[w.unit(eng).unwrap()].orders.first(), Some(Order::Collect { .. })), "l'ordre reste actif");
+    let got = w.stock(0, IRON_ORE) - before;
+    assert!(got as u32 > udef(U_ENG1).hold as u32, "au-delà de sa soute : {}", got);
+    assert!(crate::drones::has(&w.buildings[depot].stash, IRON_ORE) > 0, "ses drones ont porté au dépôt");
+    assert!(w.belts.lines[line].items.len() < piled, "le tapis s'est vidé en partie");
 }
 
 /// Recherches nécessairement acquises avant de pouvoir lancer `t` : elle-même, ses prérequis, et
@@ -643,7 +679,7 @@ fn recipes_follow_the_tech_tree() {
 fn locked_recipe_is_refused() {
     let mut w = World::new(&params(1, 512));
     w.infinite_grid = true;
-    w.players[0].researched = 1 | (1 << T_AUTOMATION);
+    w.players[0].researched[0] = 1 | (1 << T_AUTOMATION);
     flatten(&mut w, 85, 85, 125, 125);
     let a = put(&mut w, B_ASSEMBLER1, 100, 100, 0);
     let rid = |k: &str| RECIPES.iter().position(|r| r.key == k).unwrap() as i32;
@@ -660,7 +696,7 @@ fn locked_recipe_is_refused() {
 fn direct_transfer_between_touching_buildings() {
     let mut w = World::new(&params(1, 512));
     w.infinite_grid = true;
-    w.players[0].researched = u64::MAX;
+    w.players[0].researched[0] = u64::MAX;
     flatten(&mut w, 85, 85, 125, 125);
     spot(&mut w, IRON_ORE, 100, 100);
     // extracteur tourné vers le nord (case vide) : la fonderie est sur son flanc est
@@ -686,7 +722,7 @@ fn direct_transfer_between_touching_buildings() {
 fn direct_transfer_needs_matching_recipe() {
     let mut w = World::new(&params(1, 512));
     w.infinite_grid = true;
-    w.players[0].researched = u64::MAX;
+    w.players[0].researched[0] = u64::MAX;
     flatten(&mut w, 85, 85, 125, 125);
     put(&mut w, B_GENERATOR, 100, 96, 0);
     let f1 = put(&mut w, B_FURNACE, 100, 100, 0);
@@ -713,7 +749,7 @@ fn direct_transfer_needs_matching_recipe() {
 fn rotate_order_turns_a_built_belt() {
     let mut w = World::new(&params(1, 512));
     w.infinite_grid = true;
-    w.players[0].researched = u64::MAX;
+    w.players[0].researched[0] = u64::MAX;
     flatten(&mut w, 85, 85, 125, 125);
     // tapis vers l'est de 100 à 104, sans rien au bout ; tourné vers le sud, le dernier livre en
     // (104, 101), dans le dépôt
@@ -748,7 +784,7 @@ fn rotate_order_turns_a_built_belt() {
 fn cancel_plan_removes_planned_builds_and_ghosts() {
     let mut w = World::new(&params(1, 512));
     w.infinite_grid = true;
-    w.players[0].researched = u64::MAX;
+    w.players[0].researched[0] = u64::MAX;
     let cmd = w.players[0].commander as i32;
     // deux dépôts loin du commandant (chantiers pas encore posés)
     let (sx, sy) = w.map.starts[0];
@@ -809,5 +845,32 @@ fn unit_leaves_its_sector_towards_the_goal() {
                 assert!(off < 2 * TILE as i64, "type {kind} parti de ({tx},{ty}) vers {gdy:+} : {} cases d'écart à la ligne droite", off / TILE as i64);
             }
         }
+    }
+}
+
+/// Emplacements choisis dans le salon : un par joueur après les races ; le joueur i part du départ choisi (son
+/// commandant y est posé), et une liste qui n'est pas une permutation est ignorée.
+#[test]
+fn players_start_from_their_chosen_place() {
+    let mut p = params(3, 512);
+    p.extend_from_slice(&[0, 1, 0, 0, 0]); // faune, brouillard, races
+    let base = World::new(&p);
+    let mut chosen = p.clone();
+    chosen.extend_from_slice(&[2, 0, 1]);
+    let mut w = World::new(&chosen);
+    assert_eq!(w.map.starts, vec![base.map.starts[2], base.map.starts[0], base.map.starts[1]]);
+    assert_eq!(w.map.height, base.map.height, "même carte");
+    assert!(w.biomes.cell == base.biomes.cell, "mêmes biomes que l'aperçu du salon (carte sans emplacements)");
+    w.place_start_buildings();
+    let c = w.unit(w.players[0].commander).expect("commandant");
+    let (sx, sy) = base.map.starts[2];
+    assert!((w.units.x[c] / TILE - sx).abs() < 12 && (w.units.y[c] / TILE - sy).abs() < 12, "le joueur 0 part du 3e départ");
+    // relue, la partie garde ses emplacements
+    let r = crate::save::restore(&crate::save::snapshot(&w)).expect("restauration");
+    assert_eq!(r.map.starts, w.map.starts);
+    for bad in [[0, 0, 1], [0, 1, 3]] {
+        let mut q = p.clone();
+        q.extend_from_slice(&bad);
+        assert_eq!(World::new(&q).map.starts, base.map.starts, "{bad:?} : ignorée");
     }
 }

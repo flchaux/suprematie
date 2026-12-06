@@ -17,6 +17,8 @@ import { ADAPT_FAMILIES } from "./traits.ts";
 import type { GameClient } from "./client.ts";
 import { TILE } from "./clientConsts.ts";
 import type { JEvent } from "./journal.ts";
+import { energyMessage } from "./energyAlerts.ts";
+import { linkFailText } from "./linkFail.ts";
 
 // ---------- pings ----------
 /** Signale un point (cases) à son équipe ; dans une démo, seulement à soi. */
@@ -148,18 +150,13 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         break;
       case EV.FUEL_LOW:
       case EV.FUEL_DRY:
-        // générateur : moins d'une minute de combustible, puis à sec (au plus une annonce toutes les 15 s)
+        // générateur : moins d'une minute de combustible, puis à sec : journal seulement, pas de message à l'écran
+        // (seule « Énergie insuffisante » s'affiche : energyAlerts.ts)
         if (a === ui.me) note(gc, { kind: type === EV.FUEL_DRY ? "fuelDry" : "fuelLow", tick, x: c / TILE, z: d / TILE, sub: e });
-        if (a === ui.me && performance.now() - gc.lastFuelAlert > 15000) {
-          gc.lastFuelAlert = performance.now();
-          const name = gc.data!.buildings[e]?.name ?? "Générateur";
-          if (type === EV.FUEL_DRY) {
-            say("energie");
-            const how = ui.race === RACE_TRANSH ? "collez-lui une foreuse d'hydrocarbure, ou mettez-en dans une soute à moins de 30 cases" : "collez-lui un extracteur d'hydrocarbure ou un dépôt, ou amenez du combustible";
-            pushMessage(`${name} à sec : sa zone électrique est éteinte (${how})`, "alert");
-          } else pushMessage(`${name} : moins d'une minute de combustible`, "alert");
-          gc.alertPos = { x: c / TILE, z: d / TILE };
-        }
+        break;
+      case EV.WELL_FLOOR:
+        // puits d'hydrocarbure au plancher : journal seulement, pas de message à l'écran
+        if (a === ui.me) note(gc, { kind: "wellFloor", tick, x: c / TILE, z: d / TILE });
         break;
       case EV.EPPZ:
         // EPPZ capturé dans une ruine des Anciens
@@ -318,6 +315,12 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         gc.alertPos = { x, z };
         break;
       }
+      case EV.LINK_FAILED:
+        // ajout d'un train (drone de fret, train blindé) refusé, ou train acheté qu'aucune voie ne relie à sa gare d'arrivée
+        if (a !== ui.me) break;
+        pushMessage(linkFailText(c, d, e, (i) => gc.data!.items[i]?.name, gc.data!.depot?.near), "alert");
+        sfx.error();
+        break;
       case EV.MORPH_REFUSED: {
         // métamorphose refusée : hors du terreau, sans la recherche de la forme supérieure, ou pas assez vétéran
         if (a !== ui.me) break;
@@ -495,10 +498,11 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
   if (me) {
     const low = me.powerUse > me.powerProd && me.powerUse > 0;
     if (low && !gc.powerWasLow) note(gc, { kind: "power", tick });
-    if (low && !gc.powerWasLow && performance.now() - gc.lastPowerAlert > 60000) {
+    const msg = energyMessage("power");
+    if (msg && low && !gc.powerWasLow && performance.now() - gc.lastPowerAlert > 60000) {
       gc.lastPowerAlert = performance.now();
       say("energie");
-      pushMessage("Énergie insuffisante : construisez des générateurs", "alert");
+      pushMessage(msg, "alert");
     }
     gc.powerWasLow = low;
   }

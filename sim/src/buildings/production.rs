@@ -5,6 +5,10 @@ use super::*;
 
 pub(super) fn tick_extractor(w: &mut World, b: usize) {
     let owner = w.buildings[b].owner as usize;
+    // foreuse nomade : minerai métallique dès que la Fonte mixte est acquise
+    if w.buildings[b].kind == B_T_DRILL {
+        crate::transhumants::refresh_drill(w, b);
+    }
     if w.buildings[b].out > 0 {
         let (x, y, bw, bh, dir) = {
             let bb = &w.buildings[b];
@@ -49,19 +53,26 @@ pub(super) fn tick_extractor(w: &mut World, b: usize) {
     let mult = w.players[owner].res_mult as u32;
     // pureté du gisement : 50 % (impur), 100 % ou 200 % (pur)
     let purity = purity_of(&w.buildings[b]);
-    // foreuse nomade des Transhumants : deux fois plus vite, moins l'usure du gisement
+    // foreuse nomade des Transhumants : six fois plus vite sur un gisement neuf (DRILL_FRESH), moins l'usure du gisement
     let nomad = if w.buildings[b].kind == B_T_DRILL { crate::transhumants::drill_speed(w, b) } else { 1000 };
+    // puits d'hydrocarbure : le débit suit la réserve du gisement (100 % à 25 %, voir puits.rs)
+    let well = crate::puits::rate_of(w, b);
+    let k = if well == 1000 { nomad } else { nomad * well / 1000 };
     let bb = &mut w.buildings[b];
     bb.working = s > 0;
     // niveau d'amélioration : vitesse en % du niveau 0
     let gain = s as u32 * mult * lvl.speed / 100 * purity / 100 * clock_of(bb) / 100;
-    bb.progress += if nomad == 1000 { gain } else { (gain as u64 * nomad as u64 / 1000) as u32 };
+    bb.progress += if k == 1000 { gain } else { (gain as u64 * k as u64 / 1000) as u32 };
     if bb.progress >= 30 * RECIPE_SCALE {
         bb.progress -= 30 * RECIPE_SCALE;
         bb.out += 1;
         flow_add(bb, w.tick, 1);
         let it = bb.recipe as usize;
         w.players[owner].produced[it] += 1;
+        if it == HYDROCARBON as usize {
+            let spot = bb.link;
+            crate::puits::draw(w, spot, owner as u8);
+        }
     }
 }
 
@@ -79,7 +90,7 @@ pub(super) fn tick_crafter(w: &mut World, b: usize) {
     tick_crafter_work(w, b);
     if w.buildings[b].out > 0 && (outlets || to_twin) {
         // produits en attente : revenir bientôt les poser (le tapis avance) ou les remettre à une jumelle
-        let soon = w.tick + if outlets { 2 } else { TWIN_PERIOD };
+        let soon = crate::transfert::next_pass(w, w.buildings[b].owner, if outlets { 2 } else { TWIN_PERIOD });
         if w.buildings[b].wake > soon {
             w.buildings[b].wake = soon;
         }
@@ -218,10 +229,12 @@ fn tick_crafter_work(w: &mut World, b: usize) {
         let on = rec.output.1 as u16;
         let cap = crafter_out_cap(on);
         let bb = &w.buildings[b];
-        let has = rec.inputs.iter().enumerate().all(|(j, x)| bb.inv[j] >= x.1 as u16);
+        // ingrédients d'une fabrication (ressources brutes doublées dans un fabricant nomade : `input_need`)
+        let kind = bb.kind;
+        let has = rec.inputs.iter().enumerate().all(|(j, &x)| bb.inv[j] >= input_need(kind, x));
         if bb.out + on > cap || !has {
             // ingrédient manquant (pas une sortie bloquée) : attente surveillée pour l'alerte
-            let missing = if bb.out + on > cap { None } else { rec.inputs.iter().enumerate().find(|&(j, x)| bb.inv[j] < x.1 as u16).map(|(_, x)| x.0) };
+            let missing = if bb.out + on > cap { None } else { rec.inputs.iter().enumerate().find(|&(j, &x)| bb.inv[j] < input_need(kind, x)).map(|(_, x)| x.0) };
             crafter_wait(w, b, missing);
             w.buildings[b].wake = w.tick + SLEEP;
             return;
@@ -231,9 +244,10 @@ fn tick_crafter_work(w: &mut World, b: usize) {
         bb.target = NONE;
         // gabarits économes (Transhumants) : un cycle sur 5 sans ingrédients
         let free = crate::ameliorations::free_cycle(bb);
-        for (j, x) in rec.inputs.iter().enumerate().filter(|_| !free) {
-            bb.inv[j] -= x.1 as u16;
-            w.players[owner].consumed[x.0 as usize] += x.1 as u32;
+        for (j, &x) in rec.inputs.iter().enumerate().filter(|_| !free) {
+            let n = input_need(kind, x);
+            bb.inv[j] -= n;
+            w.players[owner].consumed[x.0 as usize] += n as u32;
         }
         bb.working = true;
         bb.progress = 0;
@@ -312,6 +326,7 @@ pub(super) fn tick_lab(w: &mut World, b: usize) {
                 p.research = 0;
                 p.start_queued();
                 w.ev(EV_RESEARCH, owner as i32, t as i32, 0, 0);
+                crate::transhumants::tech_learned(w, owner as u8, t);
                 if t == T_CMD_SHIELD {
                     let c = w.players[owner].commander;
                     if let Some(s) = w.unit(c) {

@@ -4,7 +4,8 @@
 //   campement quand il migre. Ses tourelles se déploient au premier stationnement (consigne « suivre » : elles
 //   se replient et la suivent quand elle repart). Plus aucun atelier sous tension : elle stationne contre l'atelier,
 //   que son groupe (100 kW, 500 avec le Groupe électrogène) fait tourner. Plus aucun générateur : l'atelier, sans
-//   courant, ne peut plus en fabriquer ; l'Arche en refait un (atelier de secours).
+//   courant, ne peut plus en fabriquer ; l'Arche en refait un (atelier de secours). Plus aucun atelier, ni déployé ni
+//   replié : l'Arche en refait un aussi, sinon plus rien ne reconstruit les modules détruits.
 // - Les pisteurs découvrent la carte : chaque case de vision découverte rapporte des relevés (recherche,
 //   améliorations). Ils vont aux cases que nos unités n'ont pas encore vues, loin des menaces.
 import type { BotUnit, Cmd } from "@supreme/shared";
@@ -23,6 +24,7 @@ export function arkThink(ai: TranshAI, out: Cmd[]): void {
   if (!ark) return;
   const camp = ai.camp;
   rescueGenerator(ai, ark.id, out);
+  rescueWorkshop(ai, ark.id, out);
   // une force écrasante approche : l'Arche, lente, part avant qu'elle n'arrive
   if (evade(ai, ark, out)) return;
   // en danger : à l'abri (comme le commandant des Industriels)
@@ -131,6 +133,18 @@ function rescueGenerator(ai: TranshAI, ark: number, out: Cmd[]): void {
   out.push(arkQueue(ark, ai.ids.u.ch_generator, 1));
   ai.arkGenAsked = ai.tick;
   ai.log("Arche : chenillard générateur de secours");
+}
+
+/** Plus aucun atelier, ni déployé ni replié (campement détruit) : l'Arche en refait un, une demande toutes les trois
+ *  minutes au plus, après le générateur (sans courant, l'atelier ne sert à rien) ; il se paie dans les réserves à
+ *  30 cases, comme à l'atelier. */
+function rescueWorkshop(ai: TranshAI, ark: number, out: Cmd[]): void {
+  if (!ai.camp || ai.migrating() || ai.tick < 5 * MIN || ai.tick - ai.arkShopAsked < 3 * MIN) return;
+  if (ai.buildingsOf("t_workshop").length > 0 || ai.unitsOf("ch_workshop").length > 0) return;
+  if (!ai.buildingsOf("t_generator").length && !ai.unitsOf("ch_generator").length) return;
+  out.push(arkQueue(ark, ai.ids.u.ch_workshop, 1));
+  ai.arkShopAsked = ai.tick;
+  ai.log("Arche : chenillard atelier de secours");
 }
 
 /** Éclaireurs : les premiers pisteurs, autant que la personnalité en veut (les autres se battent dans les pelotons). */

@@ -17,11 +17,12 @@ import { BUILDING_MODELS } from "../../../../assets/models/buildings.ts";
 import { teamInstancedMesh, setTeamColor } from "./materials.ts";
 import { CommandOverlay } from "./overlay.ts";
 import { PowerCoverage } from "./power.ts";
+import { LogiNetView } from "./logiNet.ts";
 import { TerreauCover } from "./terreau.ts";
 import { biomeMap, type BiomeMap } from "./biomes.ts";
 import { Cables } from "./cables.ts";
 import { worldPerPixel } from "./siteBars.ts";
-import { RangeRings, type Circle, type RangeKind } from "./ranges.ts";
+import { RANGE_COLORS, RangeRings, type Circle, type RangeKind } from "./ranges.ts";
 import { Pings } from "./pings.ts";
 import { SUN_DIR } from "./habillage.ts";
 
@@ -84,8 +85,12 @@ export class GameScene {
   markers: THREE.InstancedMesh;
   markerList: { x: number; z: number; age: number; color: THREE.Color }[] = [];
   rangeRing: THREE.Mesh;
+  /** zone morte de l'arme pendant la pose (portée minimale), en rouge comme les cercles de la sélection */
+  minRing: THREE.Mesh;
   /** portées de la sélection, pings de l'équipe */
   ranges: RangeRings | null = null;
+  /** vue du réseau logistique (relais, dépôt ou base de robots sélectionné, ou en cours de pose) */
+  logi: LogiNetView | null = null;
   pings: Pings | null = null;
   /** cercles à tracer (null : aucun) */
   rangeCircles: Record<RangeKind, Circle[]> | null = null;
@@ -108,6 +113,8 @@ export class GameScene {
     this.markers.setColorAt(0, new THREE.Color());
     this.rangeRing = new THREE.Mesh(new THREE.RingGeometry(0.985, 1, 96).rotateX(-Math.PI / 2), new THREE.MeshBasicNodeMaterial({ color: 0xffd060, transparent: true, opacity: 0.6, depthTest: false }));
     this.rangeRing.visible = false;
+    this.minRing = new THREE.Mesh(new THREE.RingGeometry(0.97, 1, 96).rotateX(-Math.PI / 2), new THREE.MeshBasicNodeMaterial({ color: RANGE_COLORS.min, transparent: true, opacity: 0.6, depthTest: false }));
+    this.minRing.visible = false;
     // flèche plate (de x = -1 à x = +1, pointe en +x) et cadre carré d'une case, posés au sol
     const arrow = new THREE.Shape();
     arrow.moveTo(-1.0, -0.09);
@@ -131,6 +138,7 @@ export class GameScene {
       m.setColorAt(0, new THREE.Color());
     }
     this.rangeRing.renderOrder = 8;
+    this.minRing.renderOrder = 8;
   }
 
   async init(forceWebGL = false): Promise<void> {
@@ -167,7 +175,7 @@ export class GameScene {
     this.scene.add(this.markers);
     this.scene.add(this.armArrows, this.armPads, this.twinEdges);
     this.scene.add(this.formArrows);
-    this.scene.add(this.rangeRing);
+    this.scene.add(this.rangeRing, this.minRing);
     this.resize();
     addEventListener("resize", () => this.resize());
   }
@@ -199,12 +207,33 @@ export class GameScene {
     this.postNoBloom = make(false);
     this.post = make(true);
   }
+  /**
+   * Finesse des ombres (réglage « ombres économiques ») : taille de la carte d'ombre, ombres des décorations et des
+   * débris. La carte est recalculée par `updateShadow`, jamais d'elle-même.
+   */
+  private applyShadowDetail(): void {
+    const eco = this.gfx.shadowEco === true;
+    const size = eco ? 1024 : 2048;
+    const shadow = this.sun.shadow;
+    if (shadow.mapSize.x !== size) shadow.mapSize.set(size, size);
+    shadow.autoUpdate = false;
+    shadow.needsUpdate = true;
+    this.shadowAt = "";
+    this.decor?.setShadows(!eco);
+    if (this.entities) this.entities.effects.debris.shadows = !eco;
+  }
+  /** position de la caméra d'ombre au dernier calcul de la carte (vide : à recalculer) */
+  private shadowAt = "";
+  /** images depuis le dernier calcul de la carte d'ombre */
+  private shadowAge = 0;
+
   /** chaîne d'image sans halo (réglage graphique) */
   postNoBloom: THREE.RenderPipeline | null = null;
 
   applySettings(g: GfxSettings): void {
     this.gfx = { ...g };
     this.sun.castShadow = g.shadows;
+    this.applyShadowDetail();
     setTexturesEnabled(g.textures !== false);
     this.renderer.shadowMap.enabled = g.shadows;
     if (this.entities) this.entities.effects.quality = g.effects;
@@ -239,9 +268,11 @@ export class GameScene {
     this.terreau = new TerreauCover(map.w, map.h, biomeMap(map));
     if (this.overlay) this.scene.remove(this.overlay.group);
     for (const o of [this.ranges?.mesh, this.pings?.group]) if (o) this.scene.remove(o);
+    this.logi?.dispose();
     this.ranges = new RangeRings(map);
     this.pings = new Pings(map);
-    this.scene.add(this.ranges.mesh, this.pings.group);
+    this.logi = new LogiNetView(map);
+    this.scene.add(this.ranges.mesh, this.pings.group, this.logi.mesh);
     this.overlay = new CommandOverlay(data, map);
     this.scene.add(this.overlay.group);
     this.entities = new Entities(data, map);
@@ -250,6 +281,7 @@ export class GameScene {
     this.entities.effects.quality = this.gfx.effects;
     this.entities.setShieldFx(this.gfx.shieldFx !== false);
     this.entities.marks.setEnabled(this.gfx.marks !== false);
+    this.applyShadowDetail();
     this.scene.add(this.entities.group);
     this.cables?.dispose();
     this.cables = new Cables(map, data);
@@ -587,6 +619,7 @@ export class GameScene {
     this.twinEdges.count = 0;
     // le cercle de portée (arme, périmètre d'herbe) part avec le fantôme
     this.rangeRing.visible = false;
+    this.minRing.visible = false;
   }
 
   addMarker(x: number, z: number, color: number): void {
@@ -631,10 +664,15 @@ export class GameScene {
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
   }
 
-  showRange(x: number, z: number, r: number): void {
+  /** Cercle de portée du fantôme posé en (x, z) ; `min` : portée minimale de son arme (anneau intérieur rouge). */
+  showRange(x: number, z: number, r: number, min = 0): void {
+    const y = groundHeight(this.map, x, z) + 0.3;
     this.rangeRing.visible = r > 0;
-    this.rangeRing.position.set(x, groundHeight(this.map, x, z) + 0.3, z);
+    this.rangeRing.position.set(x, y, z);
     this.rangeRing.scale.set(r, 1, r);
+    this.minRing.visible = r > 0 && min > 0;
+    this.minRing.position.set(x, y, z);
+    this.minRing.scale.set(Math.max(min, 0.01), 1, Math.max(min, 0.01));
   }
 
   /** Place la caméra d'ombre sur la zone vue, alignée sur ses texels pour éviter le scintillement. */
@@ -664,6 +702,15 @@ export class GameScene {
     sun.position.copy(c).addScaledVector(this.sunDir, 400);
     sun.target.updateMatrixWorld();
     this.stats.shadowSize = half * 2;
+    // carte d'ombre recalculée quand la caméra d'ombre a bougé (d'un texel au moins), sinon à chaque image (une sur
+    // deux en ombres économiques : les unités avancent peu d'une image à l'autre) ; en pause, rien ne bouge
+    const at = `${c.x.toFixed(3)} ${c.y.toFixed(3)} ${c.z.toFixed(3)} ${half}`;
+    const every = this.gfx.shadowEco ? 2 : 1;
+    if (at !== this.shadowAt || (!this.paused && ++this.shadowAge >= every)) {
+      sun.shadow.needsUpdate = true;
+      this.shadowAt = at;
+      this.shadowAge = 0;
+    }
   }
 
   /** partie en pause : unités, tourelles et effets figés (la caméra, l'eau et les repères continuent) */
@@ -700,6 +747,7 @@ export class GameScene {
     // portées de la sélection (trait d'environ 2 pixels) et pings
     const px = worldPerPixel(this.distance, this.camera.fov, this.canvasParent.clientHeight || innerHeight);
     this.ranges?.update(this.gfx.ranges !== false ? this.rangeCircles : null, Math.max(0.12, px * 2));
+    this.logi?.update(Math.max(0.12, px * 2));
     this.pings?.update(dt, Math.max(2.5, this.distance / 18));
     // repères de clic
     const m = new THREE.Matrix4();

@@ -711,6 +711,24 @@ export function buildModel(model: Model): BuiltModel {
 }
 
 /**
+ * Hauteur du point le plus haut d'un modèle (unités du modèle) : corps (trappes comprises) et toutes ses pièces
+ * mobiles, pièces d'amélioration et de variante comprises, dans leur pose de repos. Les pièces mobiles d'un
+ * bâtiment ne tournent qu'autour de l'axe vertical : leur hauteur ne change pas. Ce qui flotte au-dessus d'un
+ * bâtiment (icônes de production et de diagnostic) se pose au-dessus : aucune de ses pièces ne passe devant.
+ */
+export function modelTop(built: BuiltModel): number {
+  let top = -Infinity;
+  const scan = (g: THREE.BufferGeometry, dy: number) => {
+    const p = g.getAttribute("position");
+    if (!p) return;
+    for (let i = 0; i < p.count; i++) top = Math.max(top, p.getY(i) + dy);
+  };
+  scan(built.body, 0);
+  for (const p of built.pivots) scan(p.geometry, p.origin.y);
+  return Number.isFinite(top) ? top : built.box.max.y;
+}
+
+/**
  * Condition d'un pivot (améliorations des Transhumants) : « si:clé+clé#nom » n'est dessiné que si l'une de ces
  * améliorations est installée, « sauf:clé+clé#nom » que si aucune ne l'est. Plusieurs conditions à la fois :
  * « si:a+b&c#nom » (a ou b, et c), « si:a&!c+d#nom » (a, et ni c ni d). `base` : le nom qui suit (« fixe… » : la pièce

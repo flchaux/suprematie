@@ -10,8 +10,8 @@ use crate::world::*;
 fn duel() -> World {
     let mut w = World::new(&[4242, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
     w.infinite_grid = true;
-    w.players[0].researched = u64::MAX;
-    w.players[0].researched2 = u64::MAX;
+    w.players[0].researched[0] = u64::MAX;
+    w.players[0].researched[1] = u64::MAX;
     w
 }
 
@@ -77,10 +77,10 @@ fn on_rail(w: &World, s: usize) -> bool {
 fn armored_train_is_bought_at_a_station_and_patrols_the_line() {
     let (mut w, a, b) = line();
     // sans la recherche, la gare refuse
-    w.players[0].researched2 = u64::MAX & !(1u64 << (T_ARMORED_TRAINS - 64));
+    w.players[0].researched[1] = u64::MAX & !(1u64 << (T_ARMORED_TRAINS - 64));
     buy(&mut w, a, b, 1, 1);
     assert!(w.carriers.iter().all(|c| !c.alive), "recherche Trains blindés manquante");
-    w.players[0].researched2 = u64::MAX;
+    w.players[0].researched[1] = u64::MAX;
     // trop de wagons : refusé
     buy(&mut w, a, b, 3, 2);
     assert!(w.carriers.iter().all(|c| !c.alive), "cinq wagons : refusé");
@@ -233,4 +233,46 @@ fn armored_train_survives_a_save_in_flight() {
     for _ in 0..400 {
         assert_eq!(w.step(&[]), w2.step(&[]), "même suite après la restauration");
     }
+}
+
+/// Événements « ajout de véhicule qui échoue » du dernier tick : (joueur, raison, véhicule, détail).
+fn link_failures(w: &World) -> Vec<(i32, i32, i32, i32)> {
+    w.events.chunks(5).filter(|e| e[0] == crate::liaisons::EV_LINK_FAILED).map(|e| (e[1], e[2], e[3], e[4])).collect()
+}
+
+#[test]
+fn refused_armored_train_tells_the_player_why() {
+    use crate::liaisons::*;
+    let (mut w, a, b) = line();
+    let alive = |w: &World| w.carriers.iter().filter(|c| c.alive).count();
+    // gare de départ en chantier
+    let site = place_building(&mut w, 0, B_STATION, 60, 120, 0).unwrap();
+    buy(&mut w, site, b, 1, 1);
+    assert_eq!(link_failures(&w), vec![(0, R_SRC_BUILDING, M_ARMORED, 0)]);
+    // gare d'arrivée en chantier
+    buy(&mut w, a, site, 1, 1);
+    assert_eq!(link_failures(&w), vec![(0, R_DST_BUILDING, M_ARMORED, 0)]);
+    // plafond d'unités : la locomotive et ses deux wagons n'y tiennent pas
+    let n = w.players[0].unit_count;
+    w.players[0].unit_count = UNIT_CAP - 2;
+    buy(&mut w, a, b, 1, 1);
+    assert_eq!(link_failures(&w), vec![(0, R_UNIT_CAP, M_ARMORED, UNIT_CAP as i32)]);
+    w.players[0].unit_count = n;
+    assert_eq!(alive(&w), 0);
+    // gare d'arrivée qu'aucun rail ne touche : acheté, il attend à quai
+    let c = put(&mut w, 0, B_STATION, 80, 120);
+    buy(&mut w, a, c, 1, 1);
+    assert_eq!(link_failures(&w), vec![(0, R_WAITS, M_ARMORED, 2)]);
+    assert_eq!(alive(&w), 1);
+    // dépôts vides : le premier objet qui manque
+    for bb in w.buildings.iter_mut().filter(|bb| bb.kind == B_DEPOT) {
+        bb.stash.iter_mut().for_each(|n| *n = 0);
+    }
+    buy(&mut w, a, b, 1, 1);
+    let f = link_failures(&w);
+    assert_eq!(f.len(), 1);
+    let (p, why, v, detail) = f[0];
+    assert_eq!((p, why, v), (0, R_COST, M_ARMORED));
+    assert!(detail & 0xff > 0 && detail >> 8 > 0, "objet et quantité qui manquent : {detail:#x}");
+    assert_eq!(alive(&w), 1);
 }

@@ -5,6 +5,9 @@
 //   node tools/bench/ai-check.ts [--games 2] [--minutes 25] [--size 512] [--players 4] [--seed S]
 //                                [--level normal] [--verbose] [--souche 0,2] [--souche-games N]
 //                                [--transh 0,2] [--transh-games N]
+//                                [--map N] (carte dessinée 1 à 10, voir sim/src/cartes.rs ; défaut : au hasard, avec eau)
+//                                [--aix 100..300] [--count clé,clé…] (par IA : nombre maximal de ces bâtiments achevés et unités, et
+//                                bâtiments alimentés ; minute du premier ; recherche : minute où elle est faite)
 //
 // --souche : places jouées par la Souche (les autres par les Industriels) ; --souche-games N : après les parties des
 // Industriels (inchangées), N parties de plus où les places paires jouent la Souche, en équipe contre les Industriels
@@ -33,12 +36,15 @@
 //   pertes          premier ennemi détruit
 //   migration       le campement entier a migré (gisement de fer de l'ancrage épuisé)
 //   survie          toujours en vie à l'échéance, même si la partie a fini avant (défaite de son équipe)
+// À chaque tranche de 10 minutes après la 10e, l'IA doit donner au moins un ordre qui n'est ni un déplacement, ni un
+// arrêt, ni un ralliement (construction, production, recherche, attaque… : sinon « ✗ inactif », colonne blocages ;
+// les parties entre bots finissent le plus souvent avant 25 minutes ; pour une partie plus longue : --minutes 60) ;
 // et, à chaque tranche de 3 minutes après la 3e, la production totale de l'IA doit augmenter
 // (économie bloquée sinon ; sauf pour des Transhumants qui n'ont plus aucun générateur, ni posé ni replié : économie
 // détruite par l'adversaire, pas un blocage du bot). Sortie 1 si un jalon manque. Une IA partie sur une île (aucun adversaire
 // joignable à pied) n'est pas tenue aux jalons d'attaque et de pertes, et c'est affiché.
 import { readFileSync } from "node:fs";
-import { Sim, pack, parseBotDump, hasTech, ORDER_DELAY, BUILD_FULL } from "../../packages/shared/src/index.ts";
+import { Sim, pack, parseBotDump, hasTech, ORDER_DELAY, BUILD_FULL, O } from "../../packages/shared/src/index.ts";
 import type { GameData, Cmd } from "../../packages/shared/src/index.ts";
 import { createBot, PERSONALITIES, type MapInfo } from "../../packages/server/src/bots/index.ts";
 import { landComponents, type SkirmishAI } from "../../packages/server/src/bots/ai.ts";
@@ -59,9 +65,12 @@ const size = Number(arg("size", "512")) >= 1024 ? 1024 : 512;
 const nPlayers = Math.max(2, Math.min(8, Number(arg("players", "4"))));
 const seed0 = Number(arg("seed", "7001"));
 const level = arg("level", "normal");
+// AIx (triche des bots, ressources et vitesse de construction, en %) : 100 à 300
+const aix = Math.max(100, Math.min(300, Number(arg("aix", "100"))));
 const verbose = process.argv.includes("--verbose");
 // diagnostic : --dump 24000:2 affiche les bâtiments et les unités du joueur 2 au tick 24000 (première partie)
 const dump = arg("dump", "").split(":").map(Number);
+const countKeys = arg("count", "").split(",").filter((v) => v !== "");
 const soucheSeats = arg("souche", "").split(",").filter((v) => v !== "").map(Number);
 const soucheGames = Number(arg("souche-games", "0"));
 const transhSeats = arg("transh", "").split(",").filter((v) => v !== "").map(Number);
@@ -111,6 +120,8 @@ interface Track {
   souche: boolean;
   /** race jouée (0 Industriels, 1 Souche, 2 Transhumants) */
   race: number;
+  /** --count : par clé, [nombre maximal, alimentés au maximum, minute du premier] */
+  counts?: Record<string, [number, number, number, boolean]>;
   /** Transhumants : détails affichés après les jalons */
   extra?: string;
   at: Record<string, number>;
@@ -118,6 +129,10 @@ interface Track {
   /** Transhumants : relevé par relevé, plus aucun générateur (posé ou replié) */
   ruined: boolean[];
   stalls: number[];
+  /** ordres actifs (ni déplacement, ni arrêt, ni ralliement) par tranche de 10 minutes */
+  active: number[];
+  /** tranches de 10 minutes (minute de fin) sans ordre actif */
+  idle: number[];
   /** minute de l'élimination */
   dead?: number;
   /** départ sur une île : aucun adversaire joignable à pied (attaque et pertes non exigées) */
@@ -130,11 +145,11 @@ let lastWinner = -1;
 let lastEnd = Infinity;
 
 async function play(seed: number, races: number[], teams: boolean): Promise<Track[]> {
-  const params = [seed, size, 1, nPlayers];
+  const params = [seed, size, 1 | (Number(arg("map", "0")) << 8), nPlayers];
   const souche = races.map((r, i) => (r === 1 ? i : -1)).filter((i) => i >= 0);
   const other = races.some((r) => r !== 0);
   // teams : l'autre race en équipe contre les Industriels (sinon chacun pour soi)
-  for (let i = 0; i < nPlayers; i++) params.push(teams ? (races[i] !== 0 ? 1 : 0) : i, 1, 100, 100);
+  for (let i = 0; i < nPlayers; i++) params.push(teams ? (races[i] !== 0 ? 1 : 0) : i, 1, aix, aix);
   // races (après la faune et le brouillard) : seulement s'il y en a une autre que les Industriels (sinon, mêmes parties qu'avant)
   if (other) {
     params.push(0, 1);
@@ -149,12 +164,14 @@ async function play(seed: number, races: number[], teams: boolean): Promise<Trac
   for (let i = 0; i < info[3]; i++, o += 2) map.starts.push([info[o], info[o + 1]]);
   const ns = info[o++];
   for (let i = 0; i < ns; i++, o += 3) map.spots.push({ kind: info[o], x: info[o + 1], y: info[o + 2] });
+  // pureté de chaque gisement, dans le même ordre (turbine à vapeur des Transhumants : geysers normaux ou purs)
+  for (let i = 0; i < ns && o < info.length; i++) map.spots[i].purity = info[o++];
   // personnalités décalées d'une partie à l'autre (chaque IA joue d'autres positions)
   const bots = Array.from({ length: nPlayers }, (_, i) => {
     const personality = PERSONALITIES[(i + seed) % PERSONALITIES.length];
-    return { personality, bot: createBot({ slot: i, personality, aix: 100, level, sim, data, map, race: races[i] }) as SkirmishAI };
+    return { personality, bot: createBot({ slot: i, personality, aix, level, sim, data, map, race: races[i] }) as SkirmishAI };
   });
-  const tracks: Track[] = bots.map((b, i) => ({ personality: b.personality, souche: souche.includes(i), race: races[i], at: {}, produced: [], ruined: [], stalls: [] }));
+  const tracks: Track[] = bots.map((b, i) => ({ personality: b.personality, souche: souche.includes(i), race: races[i], at: {}, produced: [], ruined: [], stalls: [], active: [], idle: [] }));
   const transhTechs = data.techs.map((t, i) => (t.race === 2 ? i : -1)).filter((i) => i >= 0);
   const transhModules = new Set(data.buildings.map((b, i) => (b.race === 2 && b.key !== "t_pole" && b.key !== "ark_dock" ? i : -1)).filter((i) => i >= 0));
   const cartKind = data.units.findIndex((u) => u.key === "t_cart");
@@ -180,7 +197,13 @@ async function play(seed: number, races: number[], teams: boolean): Promise<Trac
       const view = parseBotDump(sim.botDump());
       for (let i = 0; i < nPlayers; i++) {
         if (!view.players[i]?.alive) continue;
-        for (const cmd of bots[i].bot.think(view)) pending.push({ tick: tick + ORDER_DELAY, player: i, cmd });
+        for (const cmd of bots[i].bot.think(view)) {
+          pending.push({ tick: tick + ORDER_DELAY, player: i, cmd });
+          if (cmd[0] !== O.MOVE && cmd[0] !== O.STOP && cmd[0] !== O.RALLY) {
+            const k = Math.floor(tick / (10 * MIN));
+            tracks[i].active[k] = (tracks[i].active[k] ?? 0) + 1;
+          }
+        }
       }
       if (tick % 100 === 0) {
         const eng = new Array(nPlayers).fill(0);
@@ -196,6 +219,23 @@ async function play(seed: number, races: number[], teams: boolean): Promise<Trac
           if (transhModules.has(b.kind) && b.build >= BUILD_FULL) modules[b.owner]++;
           if (factory.has(b.kind) && b.build >= BUILD_FULL) mark(b.owner, "usine", tick);
           if (organ.has(b.kind) && b.build >= BUILD_FULL) mark(b.owner, "organe", tick);
+        }
+        for (const k of countKeys) {
+          const bk = data.buildings.findIndex((b) => b.key === k);
+          const uk = data.units.findIndex((u) => u.key === k);
+          const tk = bk < 0 && uk < 0 ? data.techs.findIndex((t) => t.key === k) : -1;
+          for (let i = 0; i < nPlayers; i++) {
+            let n = tk >= 0 && hasTech(view.players[i], tk) ? 1 : 0;
+            let on = 0;
+            for (const b of view.buildings) if (b.owner === i && b.kind === bk && b.build >= BUILD_FULL) {
+              n++;
+              if (!b.unpowered) on++;
+            }
+            for (const u of view.units) if (u.owner === i && u.kind === uk) n++;
+            const c = (tracks[i].counts ??= {});
+            const prev = c[k] ?? [0, 0, -1, bk >= 0];
+            c[k] = [Math.max(prev[0], n), Math.max(prev[1], on), prev[2] < 0 && n > 0 ? tick / MIN : prev[2], bk >= 0];
+          }
         }
         for (let i = 0; i < nPlayers; i++) {
           if (races[i] === 2) {
@@ -262,7 +302,10 @@ async function play(seed: number, races: number[], teams: boolean): Promise<Trac
     const tb = bots[i].bot as TranshAI;
     t.extra = `campements ${tb.camps}, avant-postes déplacés ${tb.hops}, réparations ${tb.repaired}, attaques ${tb.army.attacks}`;
   });
+  const ended = Math.min(sim.tick(), minutes * MIN);
   for (const t of tracks) {
+    // tranches de 10 minutes entières (à partir de la 2e) sans ordre actif, l'IA vivante jusqu'au bout de la tranche
+    for (let k = 1; (k + 1) * 10 * MIN <= ended; k++) if (!(t.active[k] > 0) && !(t.dead !== undefined && t.dead < (k + 1) * 10)) t.idle.push((k + 1) * 10);
     // tranches de 3 minutes sans production supplémentaire (à partir de la 3e minute)
     for (let k = 2; k < t.produced.length; k++) if (t.produced[k] <= t.produced[k - 1] && !t.ruined[k]) t.stalls.push(k * 3);
   }
@@ -311,10 +354,11 @@ for (const [g, run] of runs.entries()) {
         if (late) fails++;
         return (late ? "✗" : " ") + fmt(v) + "/" + String(dl).padStart(2);
       });
-      if (t.stalls.length) fails++;
+      if (t.stalls.length || t.idle.length) fails++;
       if (required) failures += fails;
-      console.log(`  J${i} ${t.personality.padEnd(9)} ${cells.join("")}   ${t.stalls.length ? "✗ min " + t.stalls.join(",") : "aucun"}${t.dead !== undefined ? `   (éliminée vers ${t.dead.toFixed(0)} min)` : ""}${t.island ? "   (île : pas d'adversaire joignable à pied)" : ""}`);
+      console.log(`  J${i} ${t.personality.padEnd(9)} ${cells.join("")}   ${t.stalls.length || t.idle.length ? `✗${t.stalls.length ? " min " + t.stalls.join(",") : ""}${t.idle.length ? " inactif min " + t.idle.join(",") : ""}` : "aucun"}${t.dead !== undefined ? `   (éliminée vers ${t.dead.toFixed(0)} min)` : ""}${t.island ? "   (île : pas d'adversaire joignable à pied)" : ""}`);
       if (t.extra) console.log(`      ${t.extra}`);
+      if (t.counts) console.log(`      ${Object.entries(t.counts).map(([k, [n, on, m, bld]]) => `${k} ${n}${n > 0 && bld ? ` (alimentés ${on})` : ""}${m >= 0 ? ` dès ${m.toFixed(1)} min` : ""}`).join(", ")}`);
       if (verbose) console.log(`      production cumulée par tranche de 3 min : ${t.produced.join(" ")}`);
     }
   }

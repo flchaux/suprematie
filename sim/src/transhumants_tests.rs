@@ -233,8 +233,8 @@ fn a_cart_brings_ore_to_a_far_furnace_and_its_plates_back() {
     assert_eq!(w.buildings[f].recipe, rec("iron_plate"));
     assert!(w.players[0].produced[IRON_PLATE as usize] >= 5, "plaques : {}", w.players[0].produced[IRON_PLATE as usize]);
     assert!(has(&w, h, IRON_PLATE) >= 5, "rapportées à la soute : {}", has(&w, h, IRON_PLATE));
-    // pas plus que le tampon d'entrée de la fonderie (deux fabrications et une)
-    assert!((1..=3).contains(&most), "minerai à bord : {most}");
+    // pas plus que le tampon d'entrée de la fonderie (deux fabrications et une : deux minerais par plaque, 5)
+    assert!((1..=5).contains(&most), "minerai à bord : {most}");
 }
 
 /// Le chariot n'emporte que ce que la soute a : rien pour une fonderie de cuivre tant qu'elle n'a que du fer ; du
@@ -424,6 +424,28 @@ fn an_automatic_furnace_glued_to_a_hold_smelts_its_ore() {
     assert_eq!(has(&w, h, IRON_ORE), 0);
     assert!(w.players[0].produced[COPPER_PLATE as usize] > 0, "puis le cuivre");
     assert_eq!(w.players[0].produced[STEEL as usize], 0, "elle ne fond que du minerai");
+}
+
+/// Économie gourmande : la fonderie nomade prend deux minerais par plaque (la fonderie des Industriels, un), la
+/// raffinerie nomade quatre hydrocarbures par carburant ; la soute lui en donne deux par passage.
+#[test]
+fn nomad_crafters_eat_twice_the_raw_resources() {
+    let (mut w, x, y) = base();
+    let h = put(&mut w, B_T_HOLD, x, y + 20, RECIPE_NONE);
+    put(&mut w, B_T_FURNACE, x + 2, y + 20, rec("iron_plate"));
+    put(&mut w, B_T_REFINERY, x - 2, y + 20, rec("fuel"));
+    stock(&mut w, h, IRON_ORE, 40);
+    stock(&mut w, h, HYDROCARBON, 40);
+    steps(&mut w, 2400);
+    assert_eq!(has(&w, h, IRON_ORE), 0, "la fonderie a tout pris");
+    assert_eq!(w.players[0].consumed[IRON_ORE as usize], 2 * w.players[0].produced[IRON_PLATE as usize]);
+    assert!((18..=20).contains(&w.players[0].produced[IRON_PLATE as usize]), "40 minerais : 20 plaques au plus, pas 40");
+    assert_eq!(w.players[0].consumed[HYDROCARBON as usize], 4 * w.players[0].produced[FUEL as usize]);
+    assert!(w.players[0].produced[FUEL as usize] >= 9, "40 hydrocarbures : 10 carburants");
+    // la fonderie des Industriels, elle, n'en prend qu'un
+    assert_eq!(input_need(B_FURNACE, RECIPES[rec("iron_plate") as usize].inputs[0]), 1);
+    assert_eq!(input_need(B_T_FURNACE, RECIPES[rec("iron_plate") as usize].inputs[0]), 2);
+    assert_eq!(input_need(B_T_FURNACE, RECIPES[rec("steel") as usize].inputs[0]), 5, "les plaques ne comptent pas double");
 }
 
 /// Une fonderie automatique servie par une foreuse collée garde son minerai, même à côté d'une soute qui en a un autre.
@@ -792,6 +814,52 @@ fn transhumants_cross_the_water() {
     let d = slot_of(w.spawn_unit(U_CH_FURNACE, 0, (x + 16) * TILE, y * TILE));
     deploy(&mut w, d);
     assert!(w.units.alive[d] && buildings(&w, B_T_FURNACE).is_empty(), "reste chenillard sur l'eau");
+}
+
+/// Le droïde roulant nomade traverse l'eau roulé et se déploie seul là où il s'arrête, même sur l'eau. Il sort nu
+/// (laser simple, sans bulle) : la bulle personnelle est une amélioration, la petite bulle du droïde roulant, levée
+/// seulement déployé ; les canons jumelés remplacent le laser ; le déploiement éclair le déplie deux fois plus vite.
+#[test]
+fn the_nomad_roll_droid_rolls_over_the_water_and_deploys_alone() {
+    use crate::ameliorations::*;
+    let (mut w, x, y) = strait();
+    let d = w.spawn_unit(U_T_ROLL_DROID, 0, (x - 2) * TILE, y * TILE);
+    let s = w.unit(d).unwrap();
+    assert_eq!(udef(U_T_ROLL_DROID).race, RACE_TRANSH);
+    steps(&mut w, crate::units::ROLL_DEPLOY_TICKS as u32 + 2);
+    assert!(w.units.cold[s].deployed, "pas déployé à l'arrêt");
+    steps(&mut w, 200);
+    assert!(w.shields.iter().all(|sh| sh.4 != d), "bulle sans amélioration");
+    assert_eq!(weapons_of(&w, s).0[0], W_T_ROLL_DROID, "laser simple d'origine");
+    // améliorations : canons jumelés, bulle personnelle, déploiement éclair
+    w.units.cold[s].mods = ((M_DROID_TWIN as u64) << (8 * SLOT_ARM as u32)) | ((M_DROID_SHIELD as u64) << (8 * SLOT_KIT as u32));
+    assert_eq!(weapons_of(&w, s).0[0], W_T_DROID_TWIN, "canons jumelés");
+    order(&mut w, O_MOVE, &[0, (x + 16) * TILE, y * TILE, 1, d as i32, (x + 16) * TILE, y * TILE]);
+    steps(&mut w, 40);
+    assert!(!w.units.cold[s].deployed && w.shields.iter().all(|sh| sh.4 != d), "déployé en route");
+    steps(&mut w, 400);
+    assert!((w.units.x[s] - (x + 16) * TILE).abs() < 2 * TILE, "pas au milieu de l'eau (x = {})", w.units.x[s] / TILE - x);
+    assert!(w.units.cold[s].deployed, "pas déployé sur l'eau");
+    let sh = *w.shields.iter().find(|sh| sh.4 == d).expect("pas de bulle déployé, avec la bulle personnelle");
+    assert_eq!(sh.2, ROLL_DROID_SHIELD);
+    // déploiement éclair : déplié en 0,3 s au lieu de 0,6
+    w.units.cold[s].mods = (M_DROID_QUICK as u64) << (8 * SLOT_KIT as u32);
+    order(&mut w, O_MOVE, &[0, (x + 2) * TILE, y * TILE, 1, d as i32, (x + 2) * TILE, y * TILE]);
+    steps(&mut w, 20);
+    assert!(!w.units.cold[s].deployed, "déployé en route");
+    // ticks à l'arrêt avant d'être déplié
+    let mut n = 0;
+    for _ in 0..600 {
+        steps(&mut w, 1);
+        if w.units.cold[s].deployed {
+            break;
+        }
+        if w.units.px[s] == w.units.x[s] && w.units.py[s] == w.units.y[s] {
+            n += 1;
+        }
+    }
+    assert!(w.units.cold[s].deployed, "pas redéployé");
+    assert!(n <= crate::units::ROLL_DEPLOY_TICKS as u32 / 2 + 1, "déplié en {n} ticks avec le déploiement éclair");
 }
 
 /// Les remorques de l'Arche la suivent sur l'eau, ses tourelles s'y déploient.

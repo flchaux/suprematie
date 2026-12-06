@@ -10,6 +10,8 @@
 //! - Distance dans le réseau : nombre de bâtiments traversés (sauts d'un bâtiment à un voisin collé). À égalité de
 //!   priorité, le destinataire le plus proche passe d'abord, puis le plus petit indice (`linked`).
 //! - Tant qu'un changement n'a pas été pris en compte (`dirty`), les fonctions retombent sur les voisins collés.
+//! - Cadence des transferts (soute vers fabricants, ateliers et générateurs, machines jumelles, transfert direct
+//!   d'un fabricant) : `next_pass` et `on_pass`, 25 % plus rapides avec la recherche Transferts rapides.
 
 use crate::data::*;
 use crate::world::*;
@@ -227,4 +229,46 @@ pub fn sort_by_hops(w: &World, b: usize, v: &mut [usize]) {
         let h = hops(w, b, c);
         (if h == u16::MAX { 1 } else { h }, c)
     });
+}
+
+/// Recherche Transferts rapides (Transhumants) : vitesse des transferts entre bâtiments du joueur, en % (les
+/// passages d'un transfert de période `p` ticks reviennent toutes les `p × 100 / 125` ticks).
+pub const FAST_TRANSFER_PCT: u64 = 125;
+
+/// Le joueur `owner` a-t-il Transferts rapides ?
+#[inline]
+fn fast(w: &World, owner: u8) -> bool {
+    w.players.get(owner as usize).is_some_and(|p| p.has_tech(T_T_FAST_TRANSFER))
+}
+
+/// Premier tick après `now` de la suite ⌈k × base × 100 / FAST_TRANSFER_PCT⌉ (k entier) : une période de
+/// `base × 4 / 5` ticks en moyenne, calculée en entiers et sans dérive (2 ticks : passages aux ticks 2, 4, 5, 7,
+/// 8, 10…).
+#[inline]
+fn fast_after(now: u32, base: u32) -> u32 {
+    let p = base.max(1) as u64 * 100;
+    let k = now as u64 * FAST_TRANSFER_PCT / p + 1;
+    (k * p).div_ceil(FAST_TRANSFER_PCT) as u32
+}
+
+/// Tick du prochain passage d'un transfert du joueur `owner` qui revient toutes les `base` ticks : `base` ticks
+/// plus tard, ou 25 % plus tôt en moyenne avec Transferts rapides.
+#[inline]
+pub fn next_pass(w: &World, owner: u8, base: u32) -> u32 {
+    if fast(w, owner) {
+        fast_after(w.tick, base)
+    } else {
+        w.tick + base
+    }
+}
+
+/// Ce tick est-il un passage d'un transfert du joueur `owner` qui revient toutes les `base` ticks (tick multiple
+/// de `base`, ou un tick de la suite plus serrée de Transferts rapides) ?
+#[inline]
+pub fn on_pass(w: &World, owner: u8, base: u32) -> bool {
+    if fast(w, owner) {
+        w.tick == 0 || fast_after(w.tick - 1, base) == w.tick
+    } else {
+        w.tick.is_multiple_of(base)
+    }
 }

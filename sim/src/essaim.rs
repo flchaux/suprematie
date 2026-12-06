@@ -40,7 +40,6 @@ pub const EV_DIGEST: i32 = 53;
 pub const EV_BURROW: i32 = 54;
 
 /// Armes de la Souche qui laissent une flaque.
-const W_SPITTER: u8 = 64;
 const W_SPORANGIUM: u8 = 82;
 
 #[inline]
@@ -72,7 +71,7 @@ pub fn spill(w: &mut World, owner: u8, x: i32, y: i32, r: i32, dmg: i32, ticks: 
 /// Impact d'une arme de la Souche : la flaque qu'elle laisse.
 pub fn spill_from(w: &mut World, weapon: u8, owner: u8, x: i32, y: i32) {
     match weapon {
-        W_SPITTER if has(w, owner, T_S_ACID) => spill(w, owner, x, y, 300, 6, 100),
+        wi if is_spitter_weapon(wi) && has(w, owner, T_S_ACID) => spill(w, owner, x, y, 300, 6, 100),
         W_GREAT_SPIT if has(w, owner, T_S_ACID) => spill(w, owner, x, y, 420, 8, 120),
         W_SPORANGIUM => spill(w, owner, x, y, 600, 14, 160),
         _ => {}
@@ -264,7 +263,7 @@ pub fn family(weapon: u8) -> Option<usize> {
         Proj::Shell | Proj::Missile | Proj::Bomb | Proj::Torpedo => 1,
         Proj::Beam | Proj::Plasma | Proj::Ion | Proj::Laser | Proj::Blaster => 2,
         Proj::Fire => 3,
-        Proj::Bite | Proj::Spit => 4,
+        Proj::Bite | Proj::Spit | Proj::Dart => 4,
     })
 }
 

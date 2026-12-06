@@ -78,6 +78,8 @@ export class Entities {
   railCurves = new Map<number, KindMesh>();
   /** pans de mur entre deux murs voisins du même camp (à l'échelle du poteau) */
   wallSeg: KindMesh | null = null;
+  /** pan du mur blindé (à l'échelle de son poteau) */
+  armoredWallSeg: KindMesh | null = null;
   /** Souche : tronçon de racine, du centre de la case vers un voisin relié (comme les pans de mur) */
   rootSeg: KindMesh | null = null;
   /** Souche : pan de ronce entre deux ronces voisines du même camp */
@@ -218,16 +220,15 @@ export class Entities {
   twinGlow: THREE.InstancedMesh;
   /** passerelles des Transhumants entre bâtiments qui se touchent (render/walkways.ts) */
   walkways = new Walkways();
-  /** icônes de production sur les toits : un maillage instancié par icône, et les pastilles de fond */
-  logoMeshes = new Map<string, THREE.InstancedMesh>();
+  /** icônes de production au-dessus des bâtiments : un maillage instancié par icône (par code, voir
+   * entities/markers.ts ; null : pas d'image pour ce code), et les pastilles de fond */
+  logoMeshes = new Map<number, THREE.InstancedMesh | null>();
   logoDiscs: THREE.InstancedMesh;
   /** forages et puits de la Souche : liseré au pied (teinte du débit) et eau dans le trou (render/entities/wells.ts) */
   wellRings: THREE.InstancedMesh;
   wellWater: THREE.InstancedMesh;
   logoFor: Frame | null = null;
   logoYaw = 0;
-  /** hauteur du toit au centre de chaque type de bâtiment (à l'échelle), calculée à la demande */
-  roofCache = new Map<number, number>();
   playerColor: number[] = [];
 
   constructor(
@@ -243,8 +244,9 @@ export class Entities {
       // un œuf garde la taille de son rayon (les autres unités : 0,7 case au moins)
       const target = (u.egg ? (u.radius * 2.2) / TILE : Math.max(0.7, (u.radius * 2.3) / TILE)) * (LOOK_SCALE[u.key] ?? 1);
       const scaleOf = (built: Built) => target / Math.max(built.box.max.x - built.box.min.x, built.box.max.z - built.box.min.z, 0.01);
-      // habillage du biome : unités terrestres seulement, plus léger que sur les bâtiments
-      this.unitMeshes.push(new KindMesh(this.group, () => buildModel(UNIT_MODELS[u.key] ?? fallbackModel(0.5)), scaleOf, TEX_PER_TILE_UNIT, true, u.layer === Layer.Land ? HAB_UNIT : 0));
+      // habillage du biome : unités terrestres seulement, surtout au bas du modèle (pas les aériennes ni les navales)
+      const land = u.layer === Layer.Land;
+      this.unitMeshes.push(new KindMesh(this.group, () => buildModel(UNIT_MODELS[u.key] ?? fallbackModel(0.5)), scaleOf, TEX_PER_TILE_UNIT, true, land ? HAB_UNIT : 0, land));
     }
     const bScale = (b: (typeof data.buildings)[number]) => (built: Built) => buildingScale(b.w, built.box.max.x - built.box.min.x, built.box.max.z - built.box.min.z, b.reach);
     for (const b of data.buildings) {
@@ -289,6 +291,7 @@ export class Entities {
       if (rv) this.railCurves.set(this.buildingMeshes.length - 1, new KindMesh(this.group, () => buildModel(rv), () => km.scale, TEX_PER_TILE_BUILDING));
       // segment de mur : à l'échelle du poteau (construits ensemble, à la demande)
       if (b.key === "wall" && !this.wallSeg && BUILDING_MODELS.wall_seg) this.wallSeg = new KindMesh(this.group, () => buildModel(BUILDING_MODELS.wall_seg), () => km.scale, TEX_PER_TILE_BUILDING, true, hab);
+      if (b.key === "armored_wall" && !this.armoredWallSeg && BUILDING_MODELS.armored_wall_seg) this.armoredWallSeg = new KindMesh(this.group, () => buildModel(BUILDING_MODELS.armored_wall_seg), () => km.scale, TEX_PER_TILE_BUILDING, true, hab);
       if (b.key === "bramble" && !this.brambleSeg && BUILDING_MODELS.bramble_seg) this.brambleSeg = new KindMesh(this.group, () => buildModel(BUILDING_MODELS.bramble_seg), () => km.scale, TEX_PER_TILE_BUILDING, true, hab);
       if (b.key === "root" && !this.rootSeg && BUILDING_MODELS.root_seg) this.rootSeg = new KindMesh(this.group, () => buildModel(BUILDING_MODELS.root_seg), () => km.scale, TEX_PER_TILE_BUILDING, true, hab);
       if (b.cls === BClass.Extractor && !this.chute && BUILDING_MODELS.goulotte) this.chute = new KindMesh(this.group, buildModel(BUILDING_MODELS.goulotte), 1, TEX_PER_TILE_BUILDING, true, hab);
@@ -392,7 +395,7 @@ export class Entities {
       m.frustumCulled = false;
       this.group.add(m);
     }
-    this.shieldPlain = basic({ transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending });
+    this.shieldPlain = basic({ transparent: true, opacity: 0.08, depthWrite: false, blending: THREE.AdditiveBlending });
     this.shieldFancy = shieldMaterial();
     this.shields = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 48, 24), this.shieldFancy, 400);
     this.shields.count = 0;
@@ -538,6 +541,7 @@ export class Entities {
     const all: KindMesh[] = [...this.unitMeshes, ...this.buildingMeshes];
     for (const l of this.levelMeshes.values()) all.push(...l);
     if (this.wallSeg) all.push(this.wallSeg);
+    if (this.armoredWallSeg) all.push(this.armoredWallSeg);
     if (this.rootSeg) all.push(this.rootSeg);
     if (this.brambleSeg) all.push(this.brambleSeg);
     for (const m of [this.liftMast, this.liftTray, ...this.beltQuays.values()]) if (m) all.push(m);
@@ -557,7 +561,7 @@ export class Entities {
 
   /** Niveau de détail réduit pour tous les modèles (pièces fines retirées), selon la distance de la caméra. */
   setDetail(lo: boolean): void {
-    const all: (KindMesh | null)[] = [...this.unitMeshes, ...this.buildingMeshes, this.wallSeg, this.rootSeg, this.brambleSeg, this.chute, this.liftMast, this.liftTray, ...this.beltQuays.values()];
+    const all: (KindMesh | null)[] = [...this.unitMeshes, ...this.buildingMeshes, this.wallSeg, this.armoredWallSeg, this.rootSeg, this.brambleSeg, this.chute, this.liftMast, this.liftTray, ...this.beltQuays.values()];
     for (const l of this.levelMeshes.values()) all.push(...l);
     for (const l of this.beltCurves.values()) all.push(...l);
     for (const l of this.beltJunctions.values()) all.push(...l);
@@ -600,6 +604,7 @@ export class Entities {
     for (const l of this.beltJunctions.values()) for (const m of l) m.begin();
     for (const m of this.railCurves.values()) m.begin();
     this.wallSeg?.begin();
+    this.armoredWallSeg?.begin();
     this.rootSeg?.begin();
     this.brambleSeg?.begin();
     this.chute?.begin();
@@ -670,6 +675,7 @@ export class Entities {
     for (const l of this.beltJunctions.values()) for (const m of l) m.end();
     for (const m of this.railCurves.values()) m.end();
     this.wallSeg?.end();
+    this.armoredWallSeg?.end();
     this.rootSeg?.end();
     this.brambleSeg?.end();
     this.chute?.end();

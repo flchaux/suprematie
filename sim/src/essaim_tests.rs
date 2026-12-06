@@ -160,11 +160,12 @@ fn bramble_tears_what_bites_it_and_regrows() {
     w.shooter = w.unit_id(foe);
     w.hit_weapon = 56;
     damage_building(&mut w, b, 90, 1);
-    assert_eq!(w.units.hp[foe], hp - 30, "un tiers de la morsure revient");
+    // morsure contre un bâtiment : 75 % (familles.rs), 67 ; un tiers revient
+    assert_eq!(w.units.hp[foe], hp - 22, "un tiers de la morsure revient");
     // un tir ne revient pas
     w.hit_weapon = 4;
     damage_building(&mut w, b, 90, 1);
-    assert_eq!(w.units.hp[foe], hp - 30);
+    assert_eq!(w.units.hp[foe], hp - 22, "un tir ne revient pas");
     w.shooter = NONE;
     w.hit_weapon = 255;
     w.units.hp[foe] = 0;
@@ -219,6 +220,34 @@ fn burrows_carry_organisms_across_one_network() {
     remove_building(&mut w, line[12], false);
     steps(&mut w, 20);
     assert!(!w.buildings[a].working && !w.buildings[b].working, "réseau coupé, passage fermé");
+}
+
+/// Choix de la sortie d'un terrier : un refus, ou une sortie qui ne peut pas encore s'ouvrir, est dit au joueur
+/// (liaisons::EV_LINK_FAILED).
+#[test]
+fn burrow_exit_refused_or_closed_says_why() {
+    use crate::liaisons::*;
+    let mut w = game();
+    let (heart, hx, hy) = base(&mut w, 40);
+    tech(&mut w, T_S_ROOTWAYS);
+    let line = roots(&mut w, hx + 3, hy + 1, 1, 24);
+    let a = put(&mut w, 0, B_BURROW, hx - 3, hy + 1);
+    let b = put(&mut w, 0, B_BURROW, hx + 24, hy + 3);
+    let young = place_building(&mut w, 0, B_BURROW, hx + 10, hy + 3, 0).unwrap();
+    let link = |w: &mut World, s: usize, t: usize| {
+        let (rs, rt) = (w.building_ref(s) as i32, w.building_ref(t) as i32);
+        order(w, 0, O_SPECIAL, &[rs, 0, 0, rt]);
+        w.events.chunks(5).filter(|e| e[0] == EV_LINK_FAILED).map(|e| (e[1], e[2], e[3], e[4])).collect::<Vec<_>>()
+    };
+    assert_eq!(link(&mut w, a, heart), vec![(0, R_NOT_TARGET, M_BURROW, 0)], "la graine-mère n'est pas un terrier");
+    assert_eq!(link(&mut w, young, b), vec![(0, R_SRC_BUILDING, M_BURROW, 0)], "depuis un terrier qui pousse");
+    assert_eq!(link(&mut w, a, young), vec![(0, R_WAITS, M_BURROW, W_GROWING)], "relié, ouvert quand la sortie aura poussé");
+    assert_eq!(link(&mut w, a, b), vec![], "même réseau : rien à dire");
+    // racines coupées : deux réseaux, la sortie reste fermée
+    remove_building(&mut w, line[12], false);
+    steps(&mut w, 20);
+    assert_ne!(w.buildings[a].net, w.buildings[b].net);
+    assert_eq!(link(&mut w, a, b), vec![(0, R_WAITS, M_BURROW, W_OTHER_NET)]);
 }
 
 #[test]
@@ -437,7 +466,8 @@ fn burster_explodes_on_its_prey_and_leaves_acid() {
     }
     assert!(w.unit(id).is_none(), "elle a éclaté");
     let full = udef(U_LIGHT_TANK).hp;
-    let burst = WEAPONS[W_BURST as usize].dmg;
+    // (morsure contre un char : 75 %, familles.rs)
+    let burst = crate::familles::apply(W_BURST, crate::familles::Cat::Blinde, WEAPONS[W_BURST as usize].dmg);
     assert!(w.units.hp[foe] <= full - burst && w.units.hp[near] <= full - burst, "zone : {} {}", w.units.hp[foe], w.units.hp[near]);
     assert_eq!(w.units.hp[friend], udef(U_GNAWER).hp, "les siens sont épargnés");
     assert_eq!(w.acid.len(), 1);
@@ -446,7 +476,7 @@ fn burster_explodes_on_its_prey_and_leaves_acid() {
     let hp = w.units.hp[foe];
     damage_unit(&mut w, b2, 1000, 1);
     w.step(&[]);
-    assert!(w.units.hp[foe] <= hp - WEAPONS[W_BURST as usize].dmg);
+    assert!(w.units.hp[foe] <= hp - burst);
     // les deux flaques au même endroit n'en font qu'une
     assert_eq!(w.acid.len(), 1);
 }
@@ -473,10 +503,13 @@ fn burrower_hides_and_strikes_first() {
         w.step(&[]);
         k += 1;
     }
-    assert_eq!(full - w.units.hp[prey], 3 * WEAPONS[udef(U_BURROWER).weapons[0] as usize].dmg, "premier coup triple");
+    // (morsure contre un char : 75 %, familles.rs)
+    let wb = udef(U_BURROWER).weapons[0];
+    let bite = |n: i32| crate::familles::apply(wb, crate::familles::Cat::Blinde, n * WEAPONS[wb as usize].dmg);
+    assert_eq!(full - w.units.hp[prey], bite(3), "premier coup triple");
     assert!(!essaim::buried(&w, b));
     steps(&mut w, 20);
-    assert_eq!(full - w.units.hp[prey], 4 * WEAPONS[udef(U_BURROWER).weapons[0] as usize].dmg, "puis des coups ordinaires");
+    assert_eq!(full - w.units.hp[prey], bite(3) + bite(1), "puis des coups ordinaires");
     // un ordre de marche le déterre
     let c = unit(&mut w, U_BURROWER, 0, hx + 20, hy - 10);
     steps(&mut w, 70);
@@ -529,6 +562,31 @@ fn dart_only_shoots_the_sky_and_devourers_feed() {
     assert!(w.units.hp[b] >= 20_000 + udef(U_LIGHT_TANK).hp / 4, "nourri : {}", w.units.hp[b]);
 }
 
+/// Le dard tire une aiguille (projectile `Dart`, plus un crachat) qui file droit : 90 cases par seconde, un
+/// avion à 20 cases est touché en 5 ticks au plus (9 au temps du crachat à 45). Frelon et Béhémoth aussi.
+#[test]
+fn darts_shoot_fast_needles() {
+    let dart_w = udef(U_DART).weapons[0] as usize;
+    let air = |k: u16| udef(k).weapons.iter().map(|&wi| wi as usize).filter(|&wi| WEAPONS[wi].mask == M_AIR).collect::<Vec<_>>();
+    for wi in [air(U_DART), air(U_HORNET), air(U_BEHEMOTH)].concat() {
+        assert!(WEAPONS[wi].proj == Proj::Dart && WEAPONS[wi].speed >= 90, "arme {wi}");
+    }
+    let mut w = game();
+    let (_, hx, hy) = base(&mut w, 40);
+    unit(&mut w, U_DART, 0, hx + 30, hy);
+    unit(&mut w, U_TRANSPORT, 1, hx + 30, hy + 20);
+    let mut needle = None;
+    for _ in 0..60 {
+        w.step(&[]);
+        needle = w.projectiles.iter().find(|p| p.weapon as usize == dart_w).copied();
+        if needle.is_some() {
+            break;
+        }
+    }
+    let p = needle.expect("le dard tire");
+    assert!(p.total <= 5, "{} ticks pour 20 cases", p.total);
+}
+
 // ---------- Mutations et caractères acquis ----------
 
 #[test]
@@ -551,7 +609,8 @@ fn acid_blood_and_spines() {
     damage_unit(&mut w, g, 120, 1);
     w.shooter = NONE;
     w.hit_weapon = 255;
-    assert_eq!(hp - w.units.hp[foe], 40, "épines : un tiers");
+    // morsure contre un organisme : 125 % (familles.rs), 150 ; un tiers revient
+    assert_eq!(hp - w.units.hp[foe], 50, "épines : un tiers");
 }
 
 #[test]
@@ -568,9 +627,11 @@ fn the_species_learns_from_its_wounds() {
         w.hit_weapon = 255;
         2200 - w.units.hp[s]
     };
-    // deux coups de canon (famille cinétique), un d'artillerie (explosif)
-    assert_eq!(hit(&mut w, 4, 1600), 1600);
-    assert_eq!(hit(&mut w, 4, 1600), 1600);
+    // trois coups de canon (famille cinétique ; perforant contre un organisme, 75 %, familles.rs), un
+    // d'artillerie (explosif, 100 %)
+    assert_eq!(hit(&mut w, 4, 1600), 1200);
+    assert_eq!(hit(&mut w, 4, 1600), 1200);
+    assert_eq!(hit(&mut w, 4, 1600), 1200);
     assert_eq!(hit(&mut w, 5, 500), 500);
     order(&mut w, 0, O_ADAPT, &[0]);
     assert_eq!(w.players[0].adapt, 0, "Mémoire du sang pas encore acquise");
@@ -580,7 +641,7 @@ fn the_species_learns_from_its_wounds() {
     order(&mut w, 0, O_ADAPT, &[0]);
     assert_eq!(w.players[0].adapt, 1);
     assert_eq!(w.players[0].purse[ADN as usize], 200 - essaim::ADAPT_COST);
-    assert_eq!(hit(&mut w, 4, 1000), 800, "20 % de moins");
+    assert_eq!(hit(&mut w, 4, 1000), 600, "20 % de moins (après les 75 % du canon)");
     assert_eq!(hit(&mut w, 5, 1000), 1000);
     // trois familles au plus, de plus en plus chères
     w.players[0].scars = [9999; essaim::FAMILIES];

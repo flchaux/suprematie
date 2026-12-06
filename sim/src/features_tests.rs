@@ -12,7 +12,7 @@ fn world(teams: &[i32]) -> World {
     }
     let mut w = World::new(&p);
     for pl in w.players.iter_mut() {
-        pl.researched = u64::MAX;
+        pl.researched[0] = u64::MAX;
     }
     // les tests qui ne portent pas sur l'électricité n'ont pas à poser de zones (voir infinite_grid)
     w.infinite_grid = true;
@@ -294,7 +294,7 @@ fn belt_replacement_rotates_or_swaps_with_refund() {
 fn research_queue_chains_and_respects_prerequisites() {
     use crate::orders::{apply_orders, O_RESEARCH, O_RESEARCH_QUEUE};
     let mut w = world(&[0]);
-    w.players[0].researched = 1;
+    w.players[0].researched[0] = 1;
     let t = |k: &str| TECHS.iter().position(|d| d.key == k).unwrap() as i32;
     let (auto, land, elec, art) = (t("automation"), t("land_prod"), t("electronics"), t("mobile_artillery"));
     let order = |w: &mut World, o: i32, tech: i32| apply_orders(w, &[3, o, 0, tech]);
@@ -313,7 +313,7 @@ fn research_queue_chains_and_respects_prerequisites() {
     order(&mut w, O_RESEARCH_QUEUE, land);
     // fin de la recherche en cours : la suivante démarre
     let p = &mut w.players[0];
-    p.researched |= 1u64 << auto;
+    p.researched.set(auto as u8);
     p.research = 0;
     p.start_queued();
     assert_eq!(p.research, elec as u8);
@@ -506,7 +506,8 @@ fn turrets_lead_moving_targets() {
     let s = w.unit(walker).unwrap();
     w.units.cold[s].orders.push(Order::Move { x: 114 * TILE, y: 118 * TILE, gx: 114 * TILE, gy: 118 * TILE, attack: false, pace: 0, wait: 0 });
     let wi = bdef(B_LIGHT_TURRET).weapon as i32;
-    let dmg = WEAPONS[wi as usize].dmg;
+    // balles contre un marcheur (blindé) : 75 % (familles.rs)
+    let dmg = crate::familles::apply(wi as u8, crate::familles::Cat::Blinde, WEAPONS[wi as usize].dmg);
     let mut shots = 0;
     let mut lost = 0;
     let mut hp = w.units.hp[s];
@@ -531,7 +532,7 @@ fn extractor_upgrade_speeds_up_extraction() {
     use crate::orders::O_UPGRADE;
     let mut w = world(&[0]);
     flatten(&mut w, 85, 85, 125, 125);
-    w.players[0].researched = 1;
+    w.players[0].researched[0] = 1;
     // deux gisements identiques, deux extracteurs qui déversent dans un dépôt chacun
     let mut ext = Vec::new();
     for x in [96, 108].iter() {
@@ -556,7 +557,7 @@ fn extractor_upgrade_speeds_up_extraction() {
     w.set_stock(0, CIRCUIT, 100);
     order(&mut w, ext[1]);
     assert_eq!(w.buildings[ext[1]].level, 0, "automatisation non faite");
-    w.players[0].researched |= 1 << T_AUTOMATION;
+    w.players[0].researched.set(T_AUTOMATION);
     order(&mut w, ext[1]);
     assert_eq!(w.stock(0, STEEL), 90, "coût payé");
     // l'amélioration prend du temps (20 s) : le niveau ne change qu'à la fin, sans extraction entre-temps
@@ -720,7 +721,7 @@ fn lifts_demo_delivers_through_elevators() {
     let mut w = crate::stress::lifts_demo();
     let belts: Vec<usize> = (0..w.buildings.len()).filter(|&b| w.buildings[b].alive && w.buildings[b].def().class == BClass::Belt).collect();
     let lifts: Vec<usize> = belts.iter().copied().filter(|&b| crate::belts::ramp_to(&w, b).is_some()).collect();
-    assert_eq!(lifts.len(), 14, "ascenseurs de la démo");
+    assert_eq!(lifts.len(), 18, "ascenseurs de la démo");
     assert_eq!(lifts.iter().filter(|&&b| crate::belts::belt_shape(&w, b) != 0).count(), 1, "un ascenseur pris par le côté");
     let (fe0, cu0) = (w.stock(0, IRON_ORE), w.stock(0, COPPER_ORE));
     for _ in 0..1500 {
@@ -1400,46 +1401,76 @@ fn carrier_launches_interceptors_and_repairs_aircraft() {
     assert!(w.units.hp[w.unit(iid).unwrap()] > 100, "réparé");
 }
 
-/// Rotation du bras : il dépose devant lui et prend derrière (½ tour), à sa droite (¼) ou à sa gauche (¾).
+/// Rotation du bras : il prend toujours derrière lui ; il dépose devant (½ tour), à sa droite (¼) ou à sa
+/// gauche (¾). Même règle pour le bras long, à 2 cases.
 #[test]
-fn arm_turn_picks_from_the_chosen_side() {
+fn arm_turn_drops_on_the_chosen_side() {
     use crate::orders::O_SET_TURN;
+    for kind in [B_INSERTER, B_LONG_INSERTER] {
+        let r = bdef(kind).reach.max(1) as i32;
+        let mut w = world(&[0]);
+        flatten(&mut w, 85, 85, 125, 125);
+        put(&mut w, 0, B_GENERATOR, 94, 94, 0);
+        // bras tourné vers l'est en (100, 100) ; derrière lui, un tapis qui part vers l'ouest (il ne touche
+        // rien) ; un dépôt 2 x 2 sur sa case de dépose devant, à sa droite (sud) et à sa gauche (nord)
+        let arm = put(&mut w, 0, kind, 100, 100, 0);
+        let src = put(&mut w, 0, B_BELT1, 100 - r, 100, 2);
+        let front = put(&mut w, 0, B_DEPOT, 100 + r, 100, 0);
+        let right = put(&mut w, 0, B_DEPOT, 99, 100 + r, 0);
+        let left = put(&mut w, 0, B_DEPOT, 100, 99 - r, 0);
+        for d in [front, right, left] {
+            // aucun tapis ne doit repartir des dépôts : on restreint leurs sorties (actives par défaut)
+            w.buildings[d].filters = vec![IRON_ORE];
+        }
+        let id = w.building_ref(arm) as i32;
+        let got = |w: &World| [front, right, left].map(|d| crate::drones::has(&w.buildings[d].stash, GEAR));
+        let mut want = [0u16; 3];
+        // ½ tour (par défaut), puis ¼ et ¾ : la prise ne bouge pas, la dépose suit la rotation
+        for (turn, side, at) in [(2, 0, (100 + r, 100)), (1, 1, (100, 100 + r)), (3, 2, (100, 100 - r))] {
+            w.step(&[4, O_SET_TURN, 0, id, turn]);
+            assert_eq!(crate::buildings::arm_ends(&w.buildings[arm]), ((100 - r, 100), at), "{} : prise et dépose, rotation {turn}", bdef(kind).key);
+            crate::belts::put_on_belt(&mut w, src, GEAR);
+            run(&mut w, 120);
+            want[side] += 1;
+            assert_eq!(got(&w), want, "{} : rotation {turn}, l'engrenage pris derrière va devant, à droite puis à gauche", bdef(kind).key);
+        }
+        // valeur invalide : ignorée
+        w.step(&[4, O_SET_TURN, 0, id, 7]);
+        assert_eq!(w.buildings[arm].turn, 3);
+    }
+}
+
+/// Sauvegarde d'avant la version 22 (le bras tourné déposait devant lui et prenait sur le côté) : relue, chaque
+/// bras tourné est réorienté et garde sa case de prise et sa case de dépose.
+#[test]
+fn a_save_of_format_21_keeps_its_turned_arms() {
     let mut w = world(&[0]);
     flatten(&mut w, 85, 85, 125, 125);
-    put(&mut w, 0, B_GENERATOR, 96, 96, 0);
-    // bras tourné vers l'est en (100, 100), dépôt devant lui ; un tapis à sa droite (sud) et un à sa
-    // gauche (nord), chacun chargé d'un objet différent, qui partent vers l'ouest (ils ne touchent rien)
-    let arm = put(&mut w, 0, B_INSERTER, 100, 100, 0);
-    let d = put(&mut w, 0, B_DEPOT, 101, 100, 0);
-    // le tapis de droite part de la face ouest du dépôt : on restreint ses sorties (actives par défaut)
-    w.buildings[d].filters = vec![IRON_ORE];
-    let right = put(&mut w, 0, B_BELT1, 100, 101, 2);
-    let left = put(&mut w, 0, B_BELT1, 100, 99, 2);
-    assert_eq!(crate::buildings::arm_ends(&w.buildings[arm]).0, (99, 100), "½ tour par défaut : derrière");
-    let r = w.building_ref(arm) as i32;
-    let stock = |w: &World, it: u8| w.stock(0, it);
-    let (g0, c0) = (stock(&w, GEAR), stock(&w, CIRCUIT));
-    let mut feed = |w: &mut World| {
-        crate::belts::put_on_belt(w, right, GEAR);
-        crate::belts::put_on_belt(w, left, CIRCUIT);
-    };
-    feed(&mut w);
-    run(&mut w, 60);
-    assert_eq!((stock(&w, GEAR), stock(&w, CIRCUIT)), (g0, c0), "rien derrière : il ne prend rien");
-    // quart de tour : il prend à sa droite
-    w.step(&[4, O_SET_TURN, 0, r, 1]);
-    assert_eq!(crate::buildings::arm_ends(&w.buildings[arm]).0, (100, 101));
-    run(&mut w, 60);
-    assert_eq!((stock(&w, GEAR), stock(&w, CIRCUIT)), (g0 + 1, c0), "¼ tour : l'engrenage de droite");
-    // trois quarts de tour : il prend à sa gauche
-    w.step(&[4, O_SET_TURN, 0, r, 3]);
-    feed(&mut w);
-    run(&mut w, 60);
-    // les deux circuits posés à gauche (le premier y attendait encore)
-    assert_eq!((stock(&w, GEAR), stock(&w, CIRCUIT)), (g0 + 1, c0 + 2), "¾ tour : les circuits de gauche");
-    // valeur invalide : ignorée
-    w.step(&[4, O_SET_TURN, 0, r, 7]);
-    assert_eq!(w.buildings[arm].turn, 3);
+    let mut arms = Vec::new();
+    for (i, kind) in [B_INSERTER, B_LONG_INSERTER].into_iter().enumerate() {
+        for turn in 1..=3u8 {
+            for dir in 0..4u8 {
+                let b = put(&mut w, 0, kind, 90 + 6 * (4 * i as i32 + dir as i32), 90 + 6 * turn as i32, dir);
+                w.buildings[b].turn = turn;
+                // anciennes cases : dépose devant (`dir`), prise à `dir + turn`
+                let r = bdef(kind).reach as i32;
+                let (bx, by) = (w.buildings[b].x, w.buildings[b].y);
+                let at = |d: u8| (bx + crate::belts::DIRS[(d & 3) as usize].0 * r, by + crate::belts::DIRS[(d & 3) as usize].1 * r);
+                arms.push((b, at(dir + turn), at(dir), dir, turn));
+            }
+        }
+    }
+    let old = crate::save::write(&w, 21, &[]);
+    let w2 = crate::save::restore(&old).expect("sauvegarde du format 21 lue");
+    for &(b, pick, drop, dir, turn) in &arms {
+        assert_eq!(crate::buildings::arm_ends(&w2.buildings[b]), (pick, drop), "bras {b} (direction {dir}, rotation {turn})");
+        assert_eq!(w2.buildings[b].turn, turn);
+    }
+    // une sauvegarde du format actuel ne change rien
+    let w3 = crate::save::restore(&crate::save::snapshot(&w)).expect("sauvegarde lue");
+    for &(b, ..) in &arms {
+        assert_eq!(w3.buildings[b].dir, w.buildings[b].dir);
+    }
 }
 
 /// Débit de la dernière minute : tranches de 10 s glissantes, remises à zéro après un silence.
@@ -1820,7 +1851,7 @@ fn main_generator_is_placed_at_start_with_fuel() {
     let mut w = world(&[0, 1]);
     // comme une vraie partie : aucune recherche
     for pl in w.players.iter_mut() {
-        pl.researched = 1;
+        pl.researched[0] = 1;
     }
     w.place_start_buildings();
     for p in 0..2u8 {
@@ -1834,7 +1865,7 @@ fn main_generator_is_placed_at_start_with_fuel() {
         assert_eq!(w.nets[w.buildings[g].net as usize].cap, 1500);
     }
     // une centrale à hydrocarbure (recherche Hydrocarbures) se pose désormais hors gisement
-    w.players[0].researched = u64::MAX;
+    w.players[0].researched[0] = u64::MAX;
     let (sx, sy) = w.map.starts[0];
     assert!(crate::buildings::place_building(&mut w, 0, B_HYDRO, sx + 8, sy + 8, 0).is_some() || crate::buildings::place_building(&mut w, 0, B_HYDRO, sx - 10, sy + 8, 0).is_some());
 }
@@ -2255,7 +2286,7 @@ fn no_fog_of_war_reveals_everything() {
     assert!(!w.fog);
     w.infinite_grid = true;
     for pl in w.players.iter_mut() {
-        pl.researched = u64::MAX;
+        pl.researched[0] = u64::MAX;
     }
     flatten(&mut w, 80, 80, 150, 150);
     // un char ennemi à l'autre bout de la carte, sans aucune unité de l'équipe 1 à proximité

@@ -71,8 +71,8 @@
 </div>
 
 <style>
-  .journal { position: absolute; right: 10px; top: 56px; width: 380px; max-width: calc(100vw - 20px); max-height: calc(100vh - 340px); min-height: 120px; display: flex; flex-direction: column; padding: 8px 8px 6px 10px; z-index: 8; font-size: 12px; }
-  .journal.replay { top: 100px; max-height: calc(100vh - 384px); }
+  .journal { position: absolute; right: 10px; top: calc(var(--topright-h, 48px) + 8px); width: 380px; max-width: calc(100vw - 20px); max-height: calc(100vh - 292px - var(--topright-h, 48px)); min-height: 120px; display: flex; flex-direction: column; padding: 8px 8px 6px 10px; z-index: 8; font-size: 12px; }
+  .journal.replay { top: calc(var(--topright-h, 48px) + 52px); max-height: calc(100vh - 336px - var(--topright-h, 48px)); }
   .head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
   .head .kicker { display: inline-flex; align-items: center; gap: 6px; }
   .filters { display: flex; gap: 3px; margin-left: auto; }

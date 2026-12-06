@@ -131,6 +131,8 @@ class DebrisPool {
   f: Float32Array; // x y z vx vy vz age life size rx ry rz wx wy wz
   mesh: THREE.InstancedMesh;
   static S = 15;
+  /** ombres portées des débris (coupées en ombres économiques) */
+  shadows = true;
   constructor(public max: number, public map: MapData) {
     this.alive = new Uint8Array(max);
     this.f = new Float32Array(max * DebrisPool.S);
@@ -203,7 +205,7 @@ class DebrisPool {
     }
     this.mesh.count = top;
     // sans débris, pas d'ombre : la passe d'ombre saute le maillage
-    this.mesh.castShadow = top > 0;
+    this.mesh.castShadow = this.shadows && top > 0;
     sendInstances(this.mesh);
     return top;
   }
@@ -593,7 +595,7 @@ export class Effects {
   /** Éclair de départ d'un tir. */
   muzzle(x: number, y: number, z: number, proj: number, big: number): void {
     if (!this.inView(x, z, 2)) return;
-    const colors: Record<number, [number, number, number]> = { 5: [1.5, 3.5, 4], 6: [1.4, 4, 4], 7: [2, 2.4, 5], 8: [4, 1, 1], 11: [2.4, 3.6, 5] };
+    const colors: Record<number, [number, number, number]> = { 5: [1.5, 3.5, 4], 6: [1.4, 4, 4], 7: [2, 2.4, 5], 8: [4, 1, 1], 11: [2.4, 3.6, 5], 14: [1.8, 3.6, 0.9] };
     const c = colors[proj] ?? [4, 3, 1.6];
     this.fire.spawn({ x, y, z, life: 0.07, s0: 0.55 * big, s1: 0.9 * big, c0: c });
     if (proj === 1 || proj === 2) {

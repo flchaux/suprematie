@@ -7,7 +7,8 @@ export interface MapInfo {
   h: number;
   waterLevel: number;
   starts: [number, number][];
-  spots: { kind: number; x: number; y: number }[];
+  /** gisements ; pureté en % du rendement normal (100 si elle n'a pas été lue) */
+  spots: { kind: number; x: number; y: number; purity?: number }[];
   heights: Uint8Array;
 }
 

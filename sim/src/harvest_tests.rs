@@ -1,10 +1,11 @@
 //! Tests de la récolte du commandant : il extrait le minerai d'un gisement, le fond dans sa fonderie
-//! intégrée et verse le produit fondu au stock du joueur (ordre Harvest, voir units.rs).
+//! intégrée et verse le produit fondu au stock du joueur (ordre Harvest, voir units.rs). Récolte des
+//! ingénieurs : la ressource brute, sans fonderie.
 
 use crate::data::*;
 use crate::fixed::TILE;
 use crate::orders::{O_HARVEST, O_MOVE, O_STOP};
-use crate::units::{harvest_cycle, HV_COMBAT, HV_FULL, HV_GOING, HV_WORKING};
+use crate::units::{harvest_cycle, ENG_HARVEST_TICKS, HV_COMBAT, HV_FULL, HV_GOING, HV_WORKING};
 use crate::world::*;
 
 fn params(np: usize) -> Vec<i32> {
@@ -131,7 +132,7 @@ fn harvest_needs_a_smeltable_deposit() {
         assert_eq!(first(&w, cmd), None, "ordre refusé en {x},{y}");
     }
     // la recherche électronique débloque la plaquette de silicium
-    w.players[0].researched |= 1u64 << T_ELECTRONICS;
+    w.players[0].researched.set(T_ELECTRONICS);
     let r = RECIPES.iter().position(|r| r.key == "wafer").unwrap();
     assert_eq!(smelt_recipe(SILICON), Some(r));
     harvest(&mut w, &[cmd], 100, 110, false);
@@ -266,4 +267,61 @@ fn harvest_survives_snapshot() {
     for it in 0..NUM_ITEMS as u8 {
         assert_eq!(w.stock(0, it), c.stock(0, it));
     }
+}
+
+/// Ingénieur : pas de fonderie ; il extrait la ressource brute de tout gisement (minerais, silicium sans
+/// recherche, hydrocarbure, cristal), une unité toutes les 4 s ; une case sans gisement est refusée, et
+/// une unité de combat ignore l'ordre.
+#[test]
+fn engineer_harvests_raw_resources() {
+    let (mut w, _cmd) = world(1);
+    let eng = w.spawn_unit(U_ENG1, 0, 92 * TILE, 90 * TILE);
+    let robot = w.spawn_unit(U_LINE_ROBOT, 0, 91 * TILE, 90 * TILE);
+    harvest(&mut w, &[eng], 95, 95, false);
+    assert_eq!(first(&w, eng), None, "case sans gisement");
+    harvest(&mut w, &[eng, robot], 100, 100, false);
+    assert!(w.units.cold[w.unit(robot).unwrap()].orders.is_empty(), "une unité de combat ne récolte pas");
+    assert_eq!(first(&w, eng), Some(Order::Harvest { x: 100, y: 100 }));
+    let mut arrived = false;
+    for _ in 0..600 {
+        w.step(&[]);
+        if state(&w, eng) == HV_WORKING {
+            arrived = true;
+            break;
+        }
+    }
+    assert!(arrived, "l'ingénieur n'a pas atteint le gisement");
+    assert_eq!(ENG_HARVEST_TICKS, 80);
+    let (o0, p0) = (w.stock(0, IRON_ORE), w.stock(0, IRON_PLATE));
+    steps(&mut w, ENG_HARVEST_TICKS * 10);
+    let got = w.stock(0, IRON_ORE) - o0;
+    assert!((9..=10).contains(&got), "10 cycles doivent donner 10 minerais : {got}");
+    assert_eq!(w.stock(0, IRON_PLATE), p0, "pas de fonderie : rien n'est fondu");
+    assert!(w.players[0].produced[IRON_ORE as usize] >= got as u32, "compté dans la production");
+    // les autres gisements, y compris ceux qu'une fonderie ne fond pas ; silicium sans l'électronique
+    for (kind, x, y) in [(SILICON, 100, 110), (HYDROCARBON, 110, 110), (CRYSTAL, 120, 110)] {
+        harvest(&mut w, &[eng], x, y, false);
+        assert_eq!(first(&w, eng), Some(Order::Harvest { x, y }), "gisement {kind}");
+        let k0 = w.stock(0, kind);
+        steps(&mut w, 800);
+        assert!(w.stock(0, kind) - k0 >= 4, "gisement {kind} : {}", w.stock(0, kind) - k0);
+    }
+    assert_eq!(w.stock(0, WAFER), 0);
+}
+
+/// Les drones de l'ingénieur vident sa soute dans un dépôt pendant qu'il récolte : la récolte continue
+/// au-delà de son plafond de soute.
+#[test]
+fn engineer_harvest_goes_to_a_depot() {
+    let (mut w, _cmd) = world(1);
+    let d = crate::buildings::place_building(&mut w, 0, B_DEPOT, 96, 96, 0).unwrap();
+    crate::buildings::complete_building(&mut w, d);
+    let eng = w.spawn_unit(U_ENG1, 0, 98 * TILE, 98 * TILE);
+    harvest(&mut w, &[eng], 100, 100, false);
+    let cap = udef(U_ENG1).hold as u32;
+    steps(&mut w, ENG_HARVEST_TICKS * (cap + 20));
+    let at_depot = crate::drones::has(&w.buildings[d].stash, IRON_ORE);
+    assert!(at_depot > 0, "rien au dépôt");
+    assert!(w.stock(0, IRON_ORE) as u32 > cap, "la récolte a dépassé le plafond de la soute : {}", w.stock(0, IRON_ORE));
+    assert_eq!(first(&w, eng), Some(Order::Harvest { x: 100, y: 100 }), "l'ordre reste");
 }

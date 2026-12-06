@@ -75,6 +75,12 @@ export const BUILDINGS = {
   heavy_turret: "a heavy armored cannon turret with one large barrel",
   fixed_artillery: "a long-range fixed artillery emplacement with a very long barrel",
   shield_gen: "a shield generator emitting a translucent cyan energy dome",
+  // défenses des paliers 2 à 5 (docs/spec/contenu.md, « Militaire »)
+  flame_turret: "a squat armored flamethrower turret on a round base, two orange fuel tanks on its back, a short wide nozzle with a small blue pilot flame",
+  ion_turret: "an ion defense tower with stacked copper coils and glowing blue rings around a forked emitter crackling with electric arcs",
+  laser_turret: "a massive laser defense turret on a heavy armored base, a long focusing barrel ending in a glowing cyan crystal lens, cooling fins on the sides",
+  repair_station: "a repair station platform with two articulated robotic repair arms holding welding tools, a mast with an amber rotating beacon, hazard stripes on the deck",
+  armored_wall: "a short section of a very thick dark steel armored wall made of riveted heavy plates",
   transfer: "a teleport transfer platform with a glowing ring on the floor",
   warehouse: "a shared team warehouse: a long storage hall with a sloped roof, two cylindrical silos and a loading bay",
   rail: "a short straight segment of railway track with sleepers and two steel rails",
@@ -158,6 +164,7 @@ export const UNITS = {
   replicator: "a small spider-like robot made of grey metal blocks with a glowing blue core and six blocky legs",
   disruptor: "a stocky robot soldier carrying a long rifle with glowing blue coils",
   // variantes des paliers supérieurs (docs/spec/contenu.md, « Paliers des unités ») : même famille que la version de base
+  minigun_robot: "a stocky bipedal combat robot carrying a big six-barrel rotary minigun with an ammunition box and a feed belt",
   heavy_tank: "a heavy tracked battle tank, wide tracks, a massive hull of sloped armor plates, a big faceted turret with a long thick cannon and a muzzle brake",
   flak: "a heavy six-wheeled anti-aircraft truck with continuous mudguards and a small cab at the front, a big turret carrying four flak cannons pointing steeply up to the sky in two twin pods, a small fire-control radar dish on a mast at the rear",
   spy_plane: "a sleek strategic reconnaissance jet, a very long slender fuselage, thin delta wings, twin engines, sensor pods and a small radome, no weapons",
@@ -397,6 +404,7 @@ export const TRANSH_ITEM_STYLE =
 /** Objets des Transhumants (couleurs de sim/src/data.rs). */
 export const TRANSH_ITEMS = {
   releves: "a rolled survey chart of yellowed paper (#e8b84a) tied with a red cord, lying across a small brass surveying compass",
+  metal_ore: "a rough chunk of mixed metal ore, dull bronze-grey rock (#8f7d6b) streaked with both slate-grey iron veins and bright orange copper veins",
 };
 
 /**
@@ -447,6 +455,7 @@ export const TRANSH_UNITS = {
   herder: "a large heavy two-legged scrap-metal assault walker: thick straight girder legs with tractor-tire knees and wide track-pad feet, a broad riveted rust-orange box torso with a sloped armored prow and a small glazed cab on top, huge shoulder pauldrons with empty steel weapon cradles, forearms that are heavy cannons with muzzle brakes, an engine block and two tall exhaust stacks on its back",
   shepherd: "a giant hunched scrap-metal command walker: a boiler chest with a glowing amber firebox, truck-cab shoulders, a long tan canvas tarp coat, a low head with hanging cables under a sensor dome, girder legs wrapped in canvas, a claw left arm, a crane-jib right arm crowned with copper electrodes",
   t_shield_cart: "a small tracked shield projector cart: two short tracks, a low chassis, a closed cab at the front left, a generator box in the middle, an emitter mast with copper rings and a glowing cyan globe on top, capacitors lying at the back",
+  t_roll_droid: "a rusty scrap-metal combat droid deployed on three thin arched legs, a domed head, two arms with twin blasters, a rolled sand-coloured tarp strapped on its curved back and a small pennant, next to its rolled-up closed armoured wheel form",
   mecano: "a squat scrap-metal mechanic droid on two short tracks: a barrel-shaped riveted rusty body, a small domed head with a single amber eye lens, two jointed manipulator arms with a clamp and a wrench, a copper tractor-beam emitter on a short mast at its back, a small dish ringed with copper coils around a glowing cyan core, toolboxes and a coiled cable",
 };
 

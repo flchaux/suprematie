@@ -10,7 +10,7 @@ use crate::world::*;
 fn world() -> World {
     let mut w = World::new(&[4242, 512, 0, 1, 0, 0, 100, 100]);
     w.infinite_grid = true;
-    w.players[0].researched = u64::MAX;
+    w.players[0].researched[0] = u64::MAX;
     for y in 40..220 {
         for x in 40..220 {
             let i = w.map.idx(x, y);

@@ -73,10 +73,14 @@ export class TranshAI extends SkirmishAI {
   arkEvadedAt = -1e9;
   /** Dernière demande d'un chenillard générateur à l'atelier de secours de l'Arche (ark.ts) */
   arkGenAsked = -1e9;
+  /** Dernière demande d'un chenillard atelier à l'atelier de secours de l'Arche (ark.ts, `rescueWorkshop`) */
+  arkShopAsked = -1e9;
   /** migration du campement en cours (repli des modules) */
   migration: Migration | null = null;
   /** dernière foreuse déplacée (tick) */
   lastHop = -1e9;
+  /** Fonte mixte : dernière fonderie passée du fer au cuivre ou l'inverse (tick ; camp.ts, `balancePlates`) */
+  plateSwap = -1e9;
   /** réparations d'épaves demandées */
   repaired = 0;
   /** chariots attelés à l'Arche (le chariot offert au départ) : pas de navette */

@@ -16,9 +16,10 @@ import { escapeAction } from "./gameMenu.ts";
 import { isTextField, syncModifiers, type FocusLike } from "./heldKeys.ts";
 import type { GameClient } from "./client.ts";
 import { selectAllArmy } from "./clientSelection.ts";
-import { commandersOf } from "./clientOrders.ts";
+import { harvestersOf } from "./clientOrders.ts";
 import { rotatableSelection } from "./clientBuildings.ts";
 import { syncJournal } from "./clientEvents.ts";
+import { setPlanSel } from "./clientPlans.ts";
 
 export function onKey(c: GameClient, e: KeyboardEvent, down: boolean): void {
   syncModifiers(c.keys, e);
@@ -83,10 +84,7 @@ export function onKey(c: GameClient, e: KeyboardEvent, down: boolean): void {
     else if (act === "deselect") {
       c.selected.clear();
       ui.selDeposit = null;
-      if (ui.selPlan) {
-        ui.selPlan = null;
-        c.scene?.overlay?.setPlanned(c.planned, null);
-      }
+      if (ui.selPlans.length || ui.selPlan) setPlanSel(c, []);
       c.updateUi();
     } else if (!e.repeat) c.openMenu();
     return;
@@ -124,7 +122,7 @@ export function runAction(c: GameClient, id: string, shift = false): void {
       if (c.selected.size) c.setMode("assist");
       break;
     case "harvest":
-      if (commandersOf(c, c.selectedUnits()).length) c.setMode("harvest");
+      if (harvestersOf(c, c.selectedUnits()).length) c.setMode("harvest");
       break;
     case "deploy":
       c.deploySelected();
@@ -188,6 +186,12 @@ export function runAction(c: GameClient, id: string, shift = false): void {
       break;
     case "selectArmy":
       selectAllArmy(c);
+      break;
+    case "selectWorkers":
+      void c.quickSelect("workers");
+      break;
+    case "selectFactories":
+      void c.quickSelect("factories");
       break;
     case "idleEngineer":
       c.selectIdleEngineer(shift);
@@ -309,8 +313,8 @@ export function myFactory(c: GameClient): { ref: number; factory: number } | nul
 function queueSlot(c: GameClient, slot: number, delta: number): void {
   const fac = c.myFactory();
   if (!fac || !c.data) return;
-  // ateliers des Transhumants : la rangée de touches suit l'onglet affiché (combat ou chariots)
-  const kind = visibleKinds(c.data, factoryUnitKinds(c.data, fac.factory, ui.race), ui.race, ui.unitTab)[slot];
+  // la rangée de touches suit l'onglet affiché : combat ou chariots (Transhumants), palier (Industriels)
+  const kind = visibleKinds(c.data, factoryUnitKinds(c.data, fac.factory, ui.race), ui.race, ui.unitTab, ui.tierTab[fac.factory])[slot];
   if (kind === undefined) return;
   const me = c.frame?.players[ui.me];
   const u = c.data.units[kind];

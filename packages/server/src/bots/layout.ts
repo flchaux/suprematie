@@ -1362,6 +1362,53 @@ export class Planner {
     return best;
   }
 
+  /**
+   * Emplacement d'un bâtiment 2 × 2 (`kind`) collé à une face du bâtiment carré (bx, by, s) : générateur de secours
+   * collé au dépôt qui a l'hydrocarbure (fuel.ts, panne totale). Les cases libres du plan d'abord ; sinon toute place
+   * que la simulation accepte (les abords d'un dépôt de mine sont gardés libres par le plan).
+   */
+  gluedSpot(kind: number, bx: number, by: number, s: number, avoid: [number, number][] = []): [number, number] | null {
+    const cands: [number, number][] = [];
+    for (let k = -1; k < s; k++) cands.push([bx - 2, by + k], [bx + s, by + k], [bx + k, by - 2], [bx + k, by + s]);
+    // (`avoid` : coins de bâtiments 2 × 2 déjà prévus là, pas encore posés)
+    const clash = (x: number, y: number) => avoid.some(([ax, ay]) => Math.abs(ax - x) < 2 && Math.abs(ay - y) < 2);
+    for (const strict of [true, false]) {
+      for (const [x, y] of cands) if (!clash(x, y) && (!strict || this.areaFree(x, y, 2)) && this.sim.canPlace(this.slot, kind, x, y, 0)) return [x, y];
+    }
+    return null;
+  }
+
+  /**
+   * Relais en ligne droite du point (ax, ay) au point (bx, by), espacés de 18 cases au plus (portée de liaison 20) :
+   * relie un générateur de secours au réseau de la base (fuel.ts). Chaque relais se pose à 3 cases au plus de sa place
+   * idéale, sur une case que la simulation accepte ; null s'il en manque une.
+   */
+  bridgePylons(ax: number, ay: number, bx: number, by: number): Placement[] | null {
+    const pyl = this.ids.b.pylon;
+    const n = Math.max(0, Math.ceil(Math.hypot(bx - ax, by - ay) / 18) - 1);
+    const spots: [number, number][] = [];
+    for (let i = 1; i <= n; i++) {
+      const tx = Math.round(ax + ((bx - ax) * i) / (n + 1));
+      const ty = Math.round(ay + ((by - ay) * i) / (n + 1));
+      let spot: [number, number] | null = null;
+      for (let r = 0; r <= 3 && !spot; r++) {
+        for (let dy = -r; dy <= r && !spot; dy++) {
+          for (let dx = -r; dx <= r; dx++) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+            const x = tx + dx;
+            const y = ty + dy;
+            if (!this.inside(x, y) || this.plan[this.idx(x, y)] === P_BLD || !this.sim.canPlace(this.slot, pyl, x, y, 0)) continue;
+            spot = [x, y];
+            break;
+          }
+        }
+      }
+      if (!spot) return null;
+      spots.push(spot);
+    }
+    return spots.map(([x, y]) => this.takePole(pyl, x, y));
+  }
+
   /** Générateur (2 × 2) posable en (gx, gy), avec la place d'un dépôt collé pour son combustible. */
   genFits(gx: number, gy: number): boolean {
     return this.rectFree(this.ids.b.generator, gx, gy, 0, 2, false) && this.depotSpotNear(gx, gy, 2, false) !== null;

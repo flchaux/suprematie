@@ -180,6 +180,27 @@ export class PowerCoverage {
     this.lines.visible = links;
   }
 
+  /**
+   * Vue du réseau logistique (render/logiNet.ts), à la place des zones électriques : `cells` vaut 1 dans la
+   * zone, 2 au bord (`coveredCells`) ; `dead` : hachures rouges (réseau sans dépôt).
+   */
+  paint(cells: Uint8Array, color: number, dead: boolean): void {
+    const d = this.data;
+    d.fill(0);
+    const r = dead ? (DEAD_COLOR >> 16) & 255 : (color >> 16) & 255;
+    const g = dead ? (DEAD_COLOR >> 8) & 255 : (color >> 8) & 255;
+    const b = dead ? DEAD_COLOR & 255 : color & 255;
+    for (let i = 0; i < cells.length; i++) {
+      const v = cells[i];
+      if (!v) continue;
+      d[i * 4] = r; d[i * 4 + 1] = g; d[i * 4 + 2] = b;
+      d[i * 4 + 3] = dead ? A_DEAD : v === 2 ? A_EDGE : A_FILL;
+    }
+    this.tex.needsUpdate = true;
+    powerShow.value = 1;
+    this.lines.visible = false;
+  }
+
   hide(): void {
     powerShow.value = 0;
     this.lines.visible = false;

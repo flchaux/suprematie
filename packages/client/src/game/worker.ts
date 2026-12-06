@@ -1,13 +1,15 @@
 // Worker de simulation : applique les ordres de chaque tick, avance la simulation, calcule le hash
 // et transmet le tampon de rendu au thread principal sans copie. Le thread principal ne simule rien.
 import { Sim, HASH_EVERY, ORDER_DELAY, pack } from "@supreme/shared";
+import { countLabs } from "./labs.ts";
+import { factoryRows } from "./quickSelect.ts";
 
 type In =
   | { type: "init"; wasmUrl: string; params: number[] }
   | { type: "snapshot"; wasmUrl: string; tick: number; data: Uint8Array }
   | { type: "tick"; tick: number; orders: number[] }
-  | { type: "view"; x0: number; y0: number; x1: number; y1: number; detail: number; player: number }
-  | { type: "query"; reqId: number; q: "building" | "unit" | "canPlace" | "buildingAt" | "canPlaceMany" | "lineCost" | "soil" | "terra" | "soilPreview" | "twinPreview" | "formation" | "reachStock" | "wreckAt" | "orders" | "planned" | "researchQueue" | "powerZones" | "zoneEconomy" | "beltPath"; a: number[] }
+  | { type: "view"; x0: number; y0: number; x1: number; y1: number; detail: number; player: number; pins?: number[] }
+  | { type: "query"; reqId: number; q: "building" | "unit" | "canPlace" | "buildingAt" | "canPlaceMany" | "lineCost" | "soil" | "terra" | "soilPreview" | "twinPreview" | "formation" | "reachStock" | "wreckAt" | "orders" | "planned" | "researchQueue" | "powerZones" | "logiNet" | "zoneEconomy" | "beltPath" | "labs" | "planMove" | "wells" | "quickFactories" | "mapBuildings"; a: number[] }
   | { type: "replay"; speed: number }
   | { type: "replayEnd"; tick: number }
   | { type: "pause"; paused: boolean }
@@ -17,7 +19,7 @@ let sim: Sim | null = null;
 let wasmBytes: ArrayBuffer | null = null;
 const queue: { tick: number; orders: number[] }[] = [];
 let nextTick = 0;
-let view = { x0: 0, y0: 0, x1: 64, y1: 64, detail: 2, player: -1 };
+let view: { x0: number; y0: number; x1: number; y1: number; detail: number; player: number; pins?: number[] } = { x0: 0, y0: 0, x1: 64, y1: 64, detail: 2, player: -1 };
 let replayOrders: Map<number, number[]> | null = null;
 let replaySpeed = 1;
 let replayEnd = 0;
@@ -45,11 +47,14 @@ const PENDING_MAX = 100_000;
 
 function sendFrame(withVis: boolean): void {
   if (!sim) return;
-  const buf = sim.render(view.x0, view.y0, view.x1, view.y1, view.detail, view.player, withVis);
+  // bâtiments sélectionnés (`pins`) : dans l'image où qu'ils soient, la fiche reste à jour hors de l'écran ;
+  // l'image dit avec quelles épingles elle a été faite (absent alors : détruit)
+  const pins = view.pins ?? [];
+  const buf = sim.render(view.x0, view.y0, view.x1, view.y1, view.detail, view.player, withVis, pins);
   const events = pendingEvents.length ? Int32Array.from(pendingEvents) : null;
   pendingEvents = [];
   unsent = 0;
-  postMessage({ type: "frame", buf, tick: sim.tick(), events }, { transfer: events ? [buf.buffer, events.buffer] : [buf.buffer] });
+  postMessage({ type: "frame", buf, tick: sim.tick(), events, pins }, { transfer: events ? [buf.buffer, events.buffer] : [buf.buffer] });
 }
 
 function runTick(orders: number[]): void {
@@ -131,10 +136,19 @@ onmessage = async (e: MessageEvent<In>) => {
       else if (m.q === "wreckAt") result = sim.wreckAt(m.a[0], m.a[1]);
       else if (m.q === "orders") result = sim.unitOrders(m.a);
       else if (m.q === "planned") result = sim.plannedBuilds(m.a[0]);
+      else if (m.q === "planMove") result = sim.planMovePreview(m.a);
       else if (m.q === "researchQueue") result = Array.from(sim.researchQueue(m.a[0]));
+      else if (m.q === "wells") result = Array.from(sim.wellLevels());
       else if (m.q === "powerZones") result = sim.powerZones(m.a[0]);
+      else if (m.q === "logiNet") result = sim.logiNet(m.a[0], m.a[1]);
       else if (m.q === "zoneEconomy") result = sim.zoneEconomy(m.a[0], m.a[1], m.a[2]);
       else if (m.q === "beltPath") result = sim.beltPath(m.a[0]);
+      // écran des recherches : nos laboratoires (tous, pas seulement ceux de l'écran ; voir labs.ts)
+      else if (m.q === "labs") result = countLabs(sim.botDump(), m.a);
+      // barre de sélection rapide : nos usines, toutes (l'image n'a que les bâtiments de l'écran ; voir quickSelect.ts)
+      else if (m.q === "quickFactories") result = factoryRows(sim.botDump(), m.a);
+      // bâtiments vus sur toute la carte et grille « vue » : minicarte et mémoire des bâtiments ennemis (fogMemory.ts)
+      else if (m.q === "mapBuildings") result = sim.mapBuildings(m.a[0]);
       else if (m.q === "lineCost") result = sim.lineCost(m.a);
       else if (m.q === "formation") result = Array.from(sim.formationPreview(m.a));
       else if (m.q === "soil") result = sim.soilLayer(m.a[0]);

@@ -1,6 +1,7 @@
 // Surcouche de commandement :
 // - constructions prévues : fantômes bleutés des bâtiments en file chez nos bâtisseurs, avant que le
 //   chantier soit posé ;
+// - bâtiments ennemis aperçus, hors de la vue : fantômes gris à leur dernière place connue ;
 // - ordres (avec Maj) : trajet de chaque unité sélectionnée à travers sa file d'ordres, avec un repère
 //   coloré par type d'ordre à chaque étape.
 import * as THREE from "three/webgpu";
@@ -12,6 +13,8 @@ import { groundHeight, type MapData } from "./terrain.ts";
 
 const TILE = 256;
 const MAX_SEG = 6000;
+/** au plus tant de bâtiments mémorisés dessinés par type */
+const MAX_REMEMBERED = 2048;
 
 /** Couleur des ordres (code de la simulation : 1 déplacement, 2 attaque en mouvement, …). */
 export const ORDER_COLORS: Record<number, number> = {
@@ -31,6 +34,9 @@ export const ORDER_FROM = 128;
 export class CommandOverlay {
   group = new THREE.Group();
   private planned = new Map<number, { tm: TeamMesh; scale: number }>();
+  /** bâtiments ennemis mémorisés (setRemembered) : un maillage par type, gris et translucide */
+  private remembered = new Map<number, { mesh: THREE.InstancedMesh; scale: number }>();
+  private ghostMat = new THREE.MeshStandardNodeMaterial({ color: 0x8c939c, roughness: 0.9, metalness: 0, transparent: true, opacity: 0.42, depthWrite: false });
   private lines: THREE.LineSegments;
   private pos: Float32Array;
   private col: Float32Array;
@@ -61,8 +67,8 @@ export class CommandOverlay {
     this.group.add(this.marks);
   }
 
-  /** Constructions prévues (liste plate : type, x, y, direction). */
-  setPlanned(list: Int32Array | number[], sel: { kind: number; x: number; y: number } | null = null): void {
+  /** Constructions prévues (liste plate : type, x, y, octet de direction) ; `sel` : fantômes sélectionnés (ambre). */
+  setPlanned(list: Int32Array | number[], sel: readonly { kind: number; x: number; y: number; dir: number }[] = []): void {
     const by = new Map<number, [number, number, number][]>();
     for (let i = 0; i + 3 < list.length; i += 4) {
       const k = list[i];
@@ -93,7 +99,8 @@ export class CommandOverlay {
         this.planned.set(kind, g);
       }
       let n = 0;
-      for (const [x, y, dir] of cells.slice(0, 512)) {
+      for (const [x, y, d8] of cells.slice(0, 512)) {
+        const dir = d8 & 3;
         const cx = x + (dir & 1 ? def.h : def.w) / 2;
         const cz = y + (dir & 1 ? def.w : def.h) / 2;
         const gy = def.water ? this.map.waterLevel * 0.08 : groundHeight(this.map, cx, cz);
@@ -101,12 +108,60 @@ export class CommandOverlay {
         m.compose(new THREE.Vector3(cx, gy + 0.04, cz), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2 - (dir * Math.PI) / 2), new THREE.Vector3(s, s, s));
         g.tm.mesh.setMatrixAt(n, m);
         // fantôme sélectionné : ambre, plus vif
-        setTeamColor(g.tm, n, sel && sel.kind === kind && sel.x === x && sel.y === y ? selTint : tint);
+        setTeamColor(g.tm, n, sel.some((p) => p.kind === kind && p.x === x && p.y === y && p.dir === d8) ? selTint : tint);
         n++;
       }
       g.tm.mesh.count = n;
       g.tm.mesh.instanceMatrix.needsUpdate = true;
       g.tm.team.needsUpdate = true;
+    }
+  }
+
+  /**
+   * Bâtiments ennemis mémorisés hors de la vue (« dernier aperçu », game/fogMemory.ts) : fantômes gris, discrets,
+   * à leur dernière place connue. Refait seulement quand la mémoire ou la vision change (pas à chaque image).
+   */
+  setRemembered(list: readonly { kind: number; x: number; y: number; dir: number }[]): void {
+    const by = new Map<number, { x: number; y: number; dir: number }[]>();
+    for (const b of list) {
+      let l = by.get(b.kind);
+      if (!l) by.set(b.kind, (l = []));
+      l.push(b);
+    }
+    for (const [k, g] of this.remembered) if (!by.has(k)) g.mesh.count = 0;
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    const v = new THREE.Vector3();
+    const sc = new THREE.Vector3();
+    for (const [kind, cells] of by) {
+      const def = this.data.buildings[kind];
+      if (!def) continue;
+      let g = this.remembered.get(kind);
+      if (!g) {
+        const built = buildModel(BUILDING_MODELS[def.key] ?? fallbackModel());
+        const mesh = new THREE.InstancedMesh(built.body, this.ghostMat, MAX_REMEMBERED);
+        mesh.castShadow = false;
+        mesh.receiveShadow = false;
+        mesh.frustumCulled = false;
+        mesh.count = 0;
+        const size = new THREE.Vector3();
+        built.box.getSize(size);
+        g = { mesh, scale: buildingScale(def.w, size.x, size.z, def.reach) };
+        this.group.add(mesh);
+        this.remembered.set(kind, g);
+      }
+      let n = 0;
+      for (const b of cells) {
+        if (n >= MAX_REMEMBERED) break;
+        const cx = b.x + def.w / 2;
+        const cz = b.y + def.h / 2;
+        const gy = def.water ? this.map.waterLevel * 0.08 : groundHeight(this.map, cx, cz);
+        m.compose(v.set(cx, gy + 0.02, cz), q.setFromAxisAngle(up, Math.PI / 2 - (b.dir * Math.PI) / 2), sc.set(g.scale, g.scale, g.scale));
+        g.mesh.setMatrixAt(n++, m);
+      }
+      g.mesh.count = n;
+      g.mesh.instanceMatrix.needsUpdate = true;
     }
   }
 

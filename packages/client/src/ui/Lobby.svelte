@@ -3,9 +3,10 @@
   import { client } from "../game/client.ts";
   import { PLAYER_COLORS, PLAYER_COLOR_NAMES } from "../models/generator.ts";
   import Icon from "./Icon.svelte";
+  import MapPreview from "./MapPreview.svelte";
   import { sprite } from "./sprites.ts";
   import type { SaveMeta, Fauna } from "@supreme/shared";
-  import { FAUNA_LEVELS, FAUNA_NAMES, RACE_NAMES, BOT_RACES, RACE_RANDOM } from "@supreme/shared";
+  import { FAUNA_LEVELS, FAUNA_NAMES, RACE_NAMES, BOT_RACES, RACE_RANDOM, startOrder, DRAWN_MAPS, validMapId, mapName } from "@supreme/shared";
   const RACE_DESC = [
     "Usines à tapis, électricité par zones, recherche par lots",
     "Base vivante : racines, sève et sels partagés, recherche par l'ADN",
@@ -18,6 +19,10 @@
     aggressive: "Nids plus grands, bêtes plus tôt évoluées, attaques plus fréquentes",
   };
   const FOG_DESC = "Désactivé : toute la carte est visible";
+  const RANDOM_DESC = "Carte tirée de la graine : côtes, lacs et gisements au hasard";
+  const SEED_DESC = "Carte aléatoire : toute la carte. Carte dessinée : ses côtes, son orientation et ses gisements (toujours symétriques)";
+  /** description de la carte choisie */
+  const mapDesc = (id: number | undefined) => DRAWN_MAPS[validMapId(id) - 1]?.desc ?? RANDOM_DESC;
   /** race d'un bot : une de celles qu'il sait jouer, ou tirée au hasard au lancement */
   const botRaceName = (r: number | undefined) => (r === RACE_RANDOM ? "Race au hasard" : RACE_NAMES[r ?? 0]);
 
@@ -87,7 +92,16 @@
   const keyart = sprite("art", "keyart");
   const emblem = sprite("art", "emblem");
   const teams = $derived(lobby ? new Set(lobby.players.map((p) => p.team)).size : 0);
+  // emplacement de départ de chaque place (numéros de l'aperçu de la carte) : choisi, ou automatique
+  const order = $derived(lobby ? startOrder(lobby.players) : []);
 </script>
+
+{#snippet startPick(p: { slot: number; start?: number })}
+  <select value={p.start ?? -1} title="Emplacement de départ (numéros de l'aperçu de la carte) ; déjà pris : les deux joueurs échangent" onchange={(e) => client.lobbyAction("setStart", { slot: p.slot, start: Number((e.target as HTMLSelectElement).value) })}>
+    <option value={-1}>Départ auto ({order[p.slot] + 1})</option>
+    {#each order as _, k}<option value={k}>Départ {k + 1}</option>{/each}
+  </select>
+{/snippet}
 
 <div class="screen" style={keyart ? `--keyart: url(${keyart})` : ""}>
   <div class="wrap">
@@ -147,9 +161,10 @@
                           {#each BOT_RACES as r}<option value={r}>{RACE_NAMES[r]}</option>{/each}
                           <option value={RACE_RANDOM}>Au hasard</option>
                         </select>
+                        {@render startPick(p)}
                       </div>
                     {:else}
-                      <div class="dim small">{PERS[p.personality ?? "adaptive"]} · {LEVELS[p.level ?? "normal"]} · {botRaceName(p.race)} · {PERS_DESC[p.personality ?? "adaptive"]}{p.aix && p.aix > 100 ? " · AIx ×" + p.aix / 100 : ""}</div>
+                      <div class="dim small">{PERS[p.personality ?? "adaptive"]} · {LEVELS[p.level ?? "normal"]} · {botRaceName(p.race)} · {PERS_DESC[p.personality ?? "adaptive"]}{p.aix && p.aix > 100 ? " · AIx ×" + p.aix / 100 : ""}{loaded ? "" : ` · départ ${order[p.slot] + 1}`}</div>
                     {/if}
                   {:else}
                     <div class="dim small">Commandant · {PLAYER_COLOR_NAMES[p.slot % 8]}</div>
@@ -158,10 +173,11 @@
                         <select value={p.race ?? 0} title={RACE_DESC[p.race ?? 0]} onchange={(e) => client.lobbyAction("setRace", { slot: p.slot, race: Number((e.target as HTMLSelectElement).value) })}>
                           {#each RACE_NAMES as r, i}<option value={i}>{r}</option>{/each}
                         </select>
+                        {@render startPick(p)}
                       </div>
                       <div class="dim small race">{RACE_DESC[p.race ?? 0]}</div>
                     {:else}
-                      <div class="dim small">Race : <b>{RACE_NAMES[p.race ?? 0]}</b></div>
+                      <div class="dim small">Race : <b>{RACE_NAMES[p.race ?? 0]}</b>{#if !loaded} · départ <b>{order[p.slot] + 1}</b>{/if}</div>
                     {/if}
                     {#if loaded && !lobby.running && !p.connected && p.slot !== ui.slot}
                       <div><button class="icon-btn" onclick={() => client.lobbyAction("claimSlot", { slot: p.slot })}><Icon name="user" size={13} /> Prendre cette place</button></div>
@@ -195,14 +211,22 @@
 
         <aside class="panel box side">
           <div class="kicker">Théâtre d'opérations</div>
+          <!-- partie chargée : sa carte vient de la sauvegarde -->
+          {#if !loaded}<MapPreview {lobby} editable={!lobby.running && ui.slot >= 0} />{/if}
           {#if editable}
             <label class="set"><Icon name="map" /> <span>Carte</span>
               <select value={lobby.mapSize} onchange={(e) => client.lobbyAction("setMap", { mapSize: Number((e.target as HTMLSelectElement).value) })}>
                 <option value={512}>10 km · 512 × 512</option>
                 <option value={1024}>20 km · 1024 × 1024</option>
               </select></label>
-            <label class="set"><Icon name="water" /> <span>Eau et îles</span><input type="checkbox" checked={lobby.water} onchange={(e) => client.lobbyAction("setMap", { water: (e.target as HTMLInputElement).checked })} /></label>
-            <label class="set"><Icon name="seed" /> <span>Graine</span><input type="number" value={lobby.seed} onchange={(e) => client.lobbyAction("setMap", { seed: Number((e.target as HTMLInputElement).value) })} /></label>
+            <label class="set" title={mapDesc(lobby.mapId)}><Icon name="map" /> <span>Terrain</span>
+              <select value={validMapId(lobby.mapId)} onchange={(e) => client.lobbyAction("setMap", { mapId: Number((e.target as HTMLSelectElement).value) })}>
+                <option value={0}>Aléatoire</option>
+                {#each DRAWN_MAPS as m, i}<option value={i + 1}>{m.name}</option>{/each}
+              </select></label>
+            <p class="dim small fauna">{mapDesc(lobby.mapId)}</p>
+            {#if !validMapId(lobby.mapId)}<label class="set"><Icon name="water" /> <span>Eau et îles</span><input type="checkbox" checked={lobby.water} onchange={(e) => client.lobbyAction("setMap", { water: (e.target as HTMLInputElement).checked })} /></label>{/if}
+            <label class="set" title={SEED_DESC}><Icon name="seed" /> <span>Graine</span><input type="number" value={lobby.seed} onchange={(e) => client.lobbyAction("setMap", { seed: Number((e.target as HTMLInputElement).value) })} /></label>
             <label class="set" title={FAUNA_DESC[lobby.fauna ?? "none"]}><Icon name="fauna" /> <span>Faune</span>
               <select value={lobby.fauna ?? "none"} onchange={(e) => client.lobbyAction("setMap", { fauna: (e.target as HTMLSelectElement).value })}>
                 {#each FAUNA_LEVELS as f}<option value={f}>{FAUNA_NAMES[f]}</option>{/each}
@@ -214,7 +238,8 @@
             <button class="primary launch" onclick={() => client.lobbyAction("start")}><Icon name="play" size={15} /> Lancer la partie</button>
           {:else}
             <div class="set ro"><Icon name="map" /> <span>Carte</span><b>{lobby.mapSize === 1024 ? "20 km" : "10 km"}</b></div>
-            <div class="set ro"><Icon name="water" /> <span>Eau</span><b>{lobby.water ? "Oui" : "Non"}</b></div>
+            <div class="set ro" title={mapDesc(lobby.mapId)}><Icon name="map" /> <span>Terrain</span><b>{mapName(lobby.mapId)}</b></div>
+            {#if !validMapId(lobby.mapId)}<div class="set ro"><Icon name="water" /> <span>Eau</span><b>{lobby.water ? "Oui" : "Non"}</b></div>{/if}
             <div class="set ro"><Icon name="seed" /> <span>Graine</span><b class="num">{lobby.seed}</b></div>
             <div class="set ro" title={FAUNA_DESC[lobby.fauna ?? "none"]}><Icon name="fauna" /> <span>Faune</span><b>{FAUNA_NAMES[lobby.fauna ?? "none"]}</b></div>
             <div class="set ro" title={FOG_DESC}><Icon name="fog" /> <span>Brouillard de guerre</span><b>{lobby.fog === false ? "Non" : "Oui"}</b></div>
@@ -244,7 +269,7 @@
             <div class="save" class:cur={loaded?.id === m.id}>
               <div class="grow">
                 <b>{m.name}</b>
-                <div class="dim small">{fmtDate(m.savedAt)} · minute <span class="num">{minutes(m.tick)}</span> · {m.mapSize === 1024 ? "20 km" : "10 km"}{m.water ? ", eau" : ""} · {m.players.map((p) => p.name).join(", ")} · {m.players.filter((p) => !p.bot).length} joueur{m.players.filter((p) => !p.bot).length > 1 ? "s" : ""}</div>
+                <div class="dim small">{fmtDate(m.savedAt)} · minute <span class="num">{minutes(m.tick)}</span> · {m.mapSize === 1024 ? "20 km" : "10 km"}{validMapId(m.mapId) ? ", " + mapName(m.mapId) : m.water ? ", eau" : ""} · {m.players.map((p) => p.name).join(", ")} · {m.players.filter((p) => !p.bot).length} joueur{m.players.filter((p) => !p.bot).length > 1 ? "s" : ""}</div>
               </div>
               {#if isHost && !lobby.running}
                 <button class="icon-btn" disabled={loaded?.id === m.id} onclick={() => loadSave(m.id)}><Icon name="upload" size={13} /> Charger</button>

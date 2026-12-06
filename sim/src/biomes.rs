@@ -352,6 +352,26 @@ impl Biomes {
     }
 
     /// Export pour le client : poids par texel (tw × th × 8) puis biome de chaque case (w × h).
+    /// Replie les biomes (cartes dessinées, voir cartes.rs) : chaque texel prend les poids du texel où `src` envoie
+    /// son centre (positions en demi-cases), puis le biome dominant de chaque case est recalculé.
+    pub fn fold(&mut self, w: i32, src: impl Fn(i32, i32) -> (i32, i32)) {
+        let old = self.weights.clone();
+        for j in 0..self.th {
+            for i in 0..self.tw {
+                let (sx, sy) = src(i * CELLS * 2 + CELLS, j * CELLS * 2 + CELLS);
+                let (si, sj) = ((sx / (CELLS * 2)).clamp(0, self.tw - 1), (sy / (CELLS * 2)).clamp(0, self.th - 1));
+                let (o, so) = (((j * self.tw + i) * 8) as usize, ((sj * self.tw + si) * 8) as usize);
+                self.weights[o..o + 8].copy_from_slice(&old[so..so + 8]);
+            }
+        }
+        let h = self.cell.len() as i32 / w.max(1);
+        for cz in 0..h {
+            for cx in 0..w {
+                self.cell[(cz * w + cx) as usize] = self.dominant_at_cell(cx, cz);
+            }
+        }
+    }
+
     pub fn export(&self) -> Vec<u8> {
         let mut out = self.weights.clone();
         out.extend_from_slice(&self.cell);

@@ -35,7 +35,7 @@ const HAUL_STUCK: u16 = 15;
 const HAUL_OUT: u16 = 0;
 const HAUL_BACK: u16 = 1;
 /// Minerais et matières brutes qu'une soute donne à un fabricant collé en recette automatique.
-const RAW: [u8; 5] = [IRON_ORE, COPPER_ORE, SILICON, HYDROCARBON, CRYSTAL];
+const RAW: [u8; 6] = [IRON_ORE, COPPER_ORE, SILICON, HYDROCARBON, CRYSTAL, METAL_ORE];
 
 // ---------- attelage ----------
 
@@ -512,8 +512,8 @@ fn demand(w: &World, s: usize, h: Store, b: usize) -> Vec<(u8, u16)> {
             let room = (buildings::tank_of(bb) - bb.fuel).max(0);
             return [HYDROCARBON, FUEL, ENERGY_CELL]
                 .into_iter()
-                .find(|&it| buildings::fuel_energy(bb.kind, it) > 0 && h.has(w, it) > 0)
-                .map(|it| (it, (room / buildings::fuel_energy(bb.kind, it).max(1)).min(cap as i32) as u16))
+                .find(|&it| buildings::fuel_for(bb, it) > 0 && h.has(w, it) > 0)
+                .map(|it| (it, (room / buildings::fuel_for(bb, it).max(1)).min(cap as i32) as u16))
                 .filter(|&(_, n)| n > 0)
                 .into_iter()
                 .collect();
@@ -527,11 +527,12 @@ fn demand(w: &World, s: usize, h: Store, b: usize) -> Vec<(u8, u16)> {
     }
     if bb.recipe != RECIPE_NONE {
         let inputs = RECIPES[bb.recipe as usize].inputs;
-        let sum: u32 = inputs.iter().map(|x| x.1 as u32).sum::<u32>().max(1);
+        let sum: u32 = inputs.iter().map(|&x| input_need(bb.kind, x) as u32).sum::<u32>().max(1);
         return inputs
             .iter()
             .enumerate()
-            .map(|(j, &(it, n))| {
+            .map(|(j, &x)| {
+                let (it, n) = (x.0, input_need(bb.kind, x));
                 let share = (cap * n as u32 / sum).max(1);
                 let room = (2 * n as u32 + 1).saturating_sub(bb.inv[j] as u32);
                 (it, share.min(room) as u16)
@@ -544,7 +545,7 @@ fn demand(w: &World, s: usize, h: Store, b: usize) -> Vec<(u8, u16)> {
     let have = |it: u8| h.has(w, it);
     let Some(it) = RAW.into_iter().filter(|&it| have(it) > 0 && buildings::accepts(w, b, it)).max_by_key(|&it| (have(it), std::cmp::Reverse(it))) else { return Vec::new() };
     let r = buildings::recipe_for(w, bb, it);
-    let n = RECIPES[r as usize].inputs.iter().find(|x| x.0 == it).map_or(1, |x| x.1 as u32);
+    let n = RECIPES[r as usize].inputs.iter().find(|x| x.0 == it).map_or(1, |&x| input_need(bb.kind, x) as u32);
     vec![(it, (2 * n + 1).min(cap) as u16)]
 }
 
@@ -852,9 +853,16 @@ pub fn feed_crafters(w: &mut World, b: usize) {
             }
             continue;
         }
+        // fonderie ou raffinerie nomade : deux objets d'une ressource brute par passage (elle en use deux fois plus)
+        let kind = w.buildings[o].kind;
         if let Some(it) = auto_ore(w, b, o) {
-            crate::drones::take(&mut w.buildings[b].stash, it, 1);
-            buildings::insert_item(w, o, it);
+            for _ in 0..input_need(kind, (it, 1)) {
+                if crate::drones::has(&w.buildings[b].stash, it) == 0 || !buildings::accepts(w, o, it) {
+                    break;
+                }
+                crate::drones::take(&mut w.buildings[b].stash, it, 1);
+                buildings::insert_item(w, o, it);
+            }
             continue;
         }
         let r = w.buildings[o].recipe;
@@ -862,7 +870,10 @@ pub fn feed_crafters(w: &mut World, b: usize) {
             continue;
         }
         for &(it, _) in RECIPES[r as usize].inputs {
-            if crate::drones::has(&w.buildings[b].stash, it) > keep[it as usize] && buildings::accepts(w, o, it) {
+            for _ in 0..input_need(kind, (it, 1)) {
+                if crate::drones::has(&w.buildings[b].stash, it) <= keep[it as usize] || !buildings::accepts(w, o, it) {
+                    break;
+                }
                 crate::drones::take(&mut w.buildings[b].stash, it, 1);
                 buildings::insert_item(w, o, it);
             }

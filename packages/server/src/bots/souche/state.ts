@@ -30,6 +30,10 @@ export interface Spoke {
   fails: number;
   /** pas de nouvelle file avant ce tick */
   next: number;
+  /** graine-mère d'où part le rayon (référence) et son centre (case) ; absent : la graine-mère principale */
+  h?: number;
+  ox?: number;
+  oy?: number;
 }
 
 export interface SoucheState {
@@ -68,8 +72,23 @@ export interface SoucheState {
   leafWater: number[];
   /** décisions de ponte refusées faute d'eau (statistique) */
   waterBound?: number;
+  /** depuis quel tick la ponte n'a plus d'eau pour une portée (0 : elle en a) ; absent d'une sauvegarde plus ancienne */
+  dryFrom?: number;
   /** cases terraformées à la dernière relance des rayons (absent d'une sauvegarde plus ancienne) */
   terraSeen?: number;
+  /** cases ajoutées à la longueur des rayons quand la sève déborde (absent : 0) */
+  reachBonus?: number;
+  /** graines-mères ralliées sur la graine-mère en croissance : leurs portées s'y sacrifient (absent : aucune) */
+  feeders?: number[];
+  /** dernière recherche d'une place de graine-mère */
+  heartTry?: number;
+  /** portées pondues pour une graine-mère en croissance (tick, sève, durée en ticks) : comptées tant qu'elles couvent ou marchent */
+  fodder?: { tick: number; seve: number; ttl: number }[];
+  /** épines de plus voulues par graine-mère : une toutes les 6 minutes passées réserve pleine (absent : 0) */
+  thornBonus?: number;
+  /** ticks passés réserve pleine depuis la dernière épine de plus */
+  fullTicks?: number;
+  fullTick?: number;
 }
 
 export function newSouche(): SoucheState {

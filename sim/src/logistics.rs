@@ -12,7 +12,7 @@ use crate::data::*;
 use crate::fixed::{dist, TILE};
 use crate::world::*;
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct Carrier {
     pub alive: bool,
     /// 0 = train, 1 = drone (indice dans CARRIERS)
@@ -47,6 +47,34 @@ pub struct Carrier {
     pub cars: Vec<(u16, u32)>,
 }
 crate::ser_struct!(Carrier { alive, kind, owner, a, b, state, timer, path, pos, len, x, y, from, to, angle, cargo, load, ready; since 6: relay; since 15: cars });
+
+// (écrit à la main : `Default` n'est dérivé que pour les tableaux de 32 cases au plus, et il y a plus de 32 objets)
+impl Default for Carrier {
+    fn default() -> Self {
+        Carrier {
+            alive: false,
+            kind: 0,
+            owner: 0,
+            a: 0,
+            b: 0,
+            state: 0,
+            timer: 0,
+            path: Vec::new(),
+            pos: 0,
+            len: 0,
+            x: 0,
+            y: 0,
+            from: (0, 0),
+            to: (0, 0),
+            angle: 0,
+            cargo: [0; NUM_ITEMS],
+            load: 0,
+            ready: false,
+            relay: 0,
+            cars: Vec::new(),
+        }
+    }
+}
 
 const N: usize = NUM_ITEMS;
 
@@ -186,12 +214,13 @@ pub fn empty_stash(w: &mut World, b: usize) {
 
 /// Ordre « relier » : la gare `b` (du joueur `p`) reçoit un véhicule qui fera la navette vers `target`
 /// (gare ou héliport de même type, du joueur ou d'un allié). Relier une gare à elle-même retire ses
-/// véhicules. Le véhicule est payé par les dépôts proches de la gare (voir drones::pay_near).
+/// véhicules. Le véhicule est payé par les dépôts proches de la gare (voir drones::pay_near). Un refus est
+/// signalé au joueur (liaisons::EV_LINK_FAILED), comme un train acheté qu'aucune voie ne relie à sa gare d'arrivée.
 pub fn link(w: &mut World, p: u8, b: usize, target: u32) {
+    use crate::liaisons::{lack_detail, link_failed, link_target, track_gap, R_COST, R_FULL, R_WAITS};
     let Some(kind) = carrier_kind(w.buildings[b].def().class) else { return };
-    let Some(t) = w.building(target) else { return };
     let src = w.building_ref(b);
-    if t == b {
+    if w.building(target) == Some(b) {
         for ci in 0..w.carriers.len() {
             if w.carriers[ci].alive && w.carriers[ci].a == src {
                 crate::trains::retire(w, ci);
@@ -199,17 +228,23 @@ pub fn link(w: &mut World, p: u8, b: usize, target: u32) {
         }
         return;
     }
-    let tb = &w.buildings[t];
-    if tb.def().class != w.buildings[b].def().class || !tb.complete() || w.team_of(tb.owner) != w.team_of(p) {
-        return;
-    }
+    let t = match link_target(w, p, b, target) {
+        Ok(t) => t,
+        Err(why) => {
+            link_failed(w, p, why, kind as i32, 0);
+            return;
+        }
+    };
     let def = &CARRIERS[kind as usize];
     let n = w.carriers.iter().filter(|c| c.alive && c.a == src).count();
     if n >= def.max_per_station {
+        link_failed(w, p, R_FULL, kind as i32, def.max_per_station as i32);
         return;
     }
     let (x, y) = w.buildings[b].center();
     if !crate::drones::pay_near(w, p, x, y, def.cost) {
+        let lack = lack_detail(w, p, x, y, def.cost);
+        link_failed(w, p, R_COST, kind as i32, lack);
         return;
     }
     let c = Carrier { alive: true, kind, owner: p, a: src, b: target, state: 0, timer: def.dock, ready: true, x, y, ..Carrier::default() };
@@ -218,6 +253,12 @@ pub fn link(w: &mut World, p: u8, b: usize, target: u32) {
         w.carriers[slot] = c;
     } else {
         w.carriers.push(c);
+    }
+    // acheté, mais il attendra à quai : le joueur sait pourquoi le train ne part pas
+    if kind == 0 {
+        if let Some(gap) = track_gap(w, b, t, w.team_of(p)) {
+            link_failed(w, p, R_WAITS, 0, gap);
+        }
     }
 }
 
@@ -670,7 +711,7 @@ pub fn tick_portal(w: &mut World, b: usize) {
 fn need_of(w: &World, b: usize, px: i32, py: i32) -> Option<(u8, u16)> {
     let bb = &w.buildings[b];
     let want: Vec<(u8, u16)> = match bb.def().class {
-        BClass::Crafter if bb.recipe != RECIPE_NONE => RECIPES[bb.recipe as usize].inputs.iter().enumerate().map(|(j, &(it, n))| (it, (n as u16 * 2).saturating_sub(bb.inv[j]))).collect(),
+        BClass::Crafter if bb.recipe != RECIPE_NONE => RECIPES[bb.recipe as usize].inputs.iter().enumerate().map(|(j, &x)| (x.0, (input_need(bb.kind, x) * 2).saturating_sub(bb.inv[j]))).collect(),
         BClass::Factory => match bb.queue.first() {
             Some(&(k, _)) => udef(k).cost.iter().map(|&(it, n)| (it, (n * batch(k)).saturating_sub(crate::buildings::factory_has(bb, it)))).collect(),
             None => Vec::new(),

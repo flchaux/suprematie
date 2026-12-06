@@ -11,3 +11,4 @@ desync/
 tools/viewer/captures/
 tools/sprites/raw/
 tools/textures/raw/
+.env

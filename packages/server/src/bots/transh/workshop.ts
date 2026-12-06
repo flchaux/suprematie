@@ -5,7 +5,7 @@
 import type { BotBuilding, Cmd } from "@supreme/shared";
 import { BUILD_FULL, factoryQueue, kitActive, kitSet } from "@supreme/shared";
 import type { TranshAI } from "./ai.ts";
-import { assemblerRoles, chenillards, deploysOf, outposts, producible } from "./camp.ts";
+import { assemblerRoles, chenillards, deploysOf, geyserFor, outposts, producible } from "./camp.ts";
 import { researchReserve } from "./research.ts";
 
 const MIN = 1200;
@@ -20,6 +20,7 @@ export const KITS: Record<string, string[]> = {
   drover: ["drover_rotary", "drover_plate", "drover_repair"],
   herder: ["herder_revolver", "herder_plate", "herder_nanites", "herder_rockets"],
   shepherd: ["shepherd_arc", "shepherd_reactive", "shepherd_relay"],
+  t_roll_droid: ["t_droid_twin", "t_droid_plate", "t_droid_shield"],
 };
 
 type Cost = [number, number][];
@@ -44,6 +45,8 @@ export function econWants(ai: TranshAI): [string, number][] {
   w.push(["ch_drill", 3]);
   w.push(["ch_hold", 1 + Math.max(1, outs)]);
   if (powerShort(ai)) w.push(["ch_generator", ai.buildingsOf("t_generator").length + 1]);
+  // un geyser libre près de la centrale : un générateur de plus pour lui (turbine à vapeur, camp.ts)
+  else if (camp && geyserFor(ai, camp) >= 0) w.push(["ch_generator", ai.buildingsOf("t_generator").length + 1]);
   w.push(["ch_furnace", 4], ["ch_lab", 1], ["ch_furnace", 6]);
   w.push(["ch_drill", 4], ["ch_hold", 1 + Math.max(2, outs)]);
   w.push(["ch_assembler", 3], ["ch_furnace", 8]);
@@ -57,6 +60,13 @@ export function econWants(ai: TranshAI): [string, number][] {
   if (m > 8) w.push(["ch_furnace", 14], ["ch_workshop", 3], ["ch_furnace", 15]);
   if (m > 10) w.push(["ch_assembler", asm(5)], ["ch_furnace", 16]);
   if (m > 13) w.push(["ch_assembler", asm(6)], ["ch_furnace", 18]);
+  // passé 15 minutes, le campement continue de grandir tant qu'il n'est pas menacé : une foreuse (avant-poste) et deux
+  // fonderies de plus toutes les 5 minutes, un atelier de plus toutes les 10 (avant décembre 2026, il restait figé
+  // vers 15 minutes : 7 foreuses, 18 fonderies, 3 ateliers, et ne produisait plus que des troupes)
+  if (m > 15 && !ai.underPressure) {
+    const k = Math.floor((m - 15) / 5) + 1;
+    w.push(["ch_drill", 7 + k], ["ch_hold", 1 + Math.max(2, outs)], ["ch_furnace", 18 + 2 * k], ["ch_workshop", Math.min(6, 3 + Math.floor((m - 15) / 10) + 1)]);
+  }
   return w;
 }
 

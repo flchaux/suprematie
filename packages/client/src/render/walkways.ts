@@ -200,7 +200,7 @@ export class Walkways {
     const dst = this.mesh.instanceMatrix.array as Float32Array;
     let k = 0;
     for (let i = 0; i < this.n; i++) {
-      if (teamOf(this.owners[i]) !== myTeam && !seen(this.at[2 * i], this.at[2 * i + 1], 8 | 1)) continue;
+      if (teamOf(this.owners[i]) !== myTeam && !seen(this.at[2 * i], this.at[2 * i + 1], 1)) continue;
       for (let c = 0; c < 16; c++) dst[k * 16 + c] = this.mats[i * 16 + c];
       k++;
     }

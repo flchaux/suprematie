@@ -19,8 +19,7 @@
   const machineName = (crafter: number) => MACHINES.find((m) => m.crafter === crafter)?.name ?? "Machine";
   const groups = $derived.by(() => {
     if (!d) return [];
-    void ui.researchedLo;
-    void ui.researchedHi;
+    void ui.researched;
     return MACHINES.map((m) => {
       const all = d.recipes.map((r, i) => ({ r, i })).filter(({ r }) => r.crafter === m.crafter);
       const open = all.filter(({ r }) => hasTechUI(r.tech));
@@ -58,8 +57,7 @@
    */
   const chain = $derived.by((): Step[][] => {
     if (!d || sel === null) return [];
-    void ui.researchedLo;
-    void ui.researchedHi;
+    void ui.researched;
     const data = d;
     const top = data.recipes[sel];
     // recette qui fabrique un objet : la recette choisie pour son produit, sinon une débloquée, sinon la première

@@ -1,7 +1,7 @@
 // Partie en cours : relais lockstep, copie de référence de la simulation, bots, hash, replays,
 // sauvegardes (à la demande et automatiques) et reprise d'une sauvegarde.
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { Sim, pack, validCmd, parseBotDump, ORDER_DELAY, HASH_EVERY, TICK_MS, GAME_SPEEDS, simParams, resolveBotRaces, racesFromParams } from "@supreme/shared";
+import { Sim, pack, validCmd, parseBotDump, ORDER_DELAY, HASH_EVERY, TICK_MS, GAME_SPEEDS, simParams, resolveBotRaces, racesFromParams, validMapId } from "@supreme/shared";
 import type { LobbyState, GameStart, GameData, Cmd, SaveMeta, BotView, StatSample } from "@supreme/shared";
 import { createBot, type Bot, type MapInfo } from "./bots/index.ts";
 import { writeSave, pruneAutosaves, type SaveData } from "./saves.ts";
@@ -95,6 +95,8 @@ export class Game {
     for (let i = 0; i < info[3]; i++, o += 2) map.starts.push([info[o], info[o + 1]]);
     const ns = info[o++];
     for (let i = 0; i < ns; i++, o += 3) map.spots.push({ kind: info[o], x: info[o + 1], y: info[o + 2] });
+    // pureté de chaque gisement, dans le même ordre (turbine à vapeur des Transhumants : geysers normaux ou purs)
+    for (let i = 0; i < ns && o < info.length; i++) map.spots[i].purity = info[o++];
     for (const p of this.lobby.players) {
       if (p.bot) {
         const race = racesFromParams(this.params)[p.slot] ?? 0;
@@ -315,6 +317,7 @@ export class Game {
         mapSize: this.lobby.mapSize,
         water: this.lobby.water,
         seed: this.lobby.seed,
+        mapId: validMapId(this.lobby.mapId),
         fauna: this.lobby.fauna,
         fog: this.lobby.fog,
         players: this.lobby.players.map((p) => ({ name: p.name, bot: p.bot, team: p.team, personality: p.personality, aix: p.aix, level: p.level, race: p.race ?? 0 })),

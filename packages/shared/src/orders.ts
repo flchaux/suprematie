@@ -74,6 +74,10 @@ export const O = {
   ARK_QUEUE: 65,
   /** camp de l'Arche : [action (0 replier les modules à portée, 1 les redéployer autour d'elle), n, Arches…] */
   ARK_CAMP: 78,
+  /** déplacer des constructions prévues (fantômes) : [dx, dy (cases), n, puis type, x, y, direction (octet de pose) par plan] */
+  MOVE_PLANS: 79,
+  /** commandant, ingénieurs : demande de ravitaillement, quantité d'un objet à garder dans la soute (0 : retirer) : [objet, quantité, n, unités…] */
+  REQUEST: 80,
   KIT_SET: 67,
   KIT_ACTIVE: 68,
   KIT_APPLY: 69,
@@ -230,6 +234,10 @@ export function pickup(ids: number[], ref: number, queue = false): Cmd {
 export function deliver(ids: number[], item: number, queue = false): Cmd {
   return [O.DELIVER, queue ? 1 : 0, item | 0, ids.length, ...ids.map((x) => x | 0)];
 }
+/** commandant, ingénieurs : garder `n` objets `item` dans leur soute (0 : retirer la demande) ; leurs drones et les relais les apportent */
+export function request(ids: number[], item: number, n: number): Cmd {
+  return [O.REQUEST, item | 0, Math.max(0, n | 0), ids.length, ...ids.map((x) => x | 0)];
+}
 /** Souche : la Reine apprivoise le nid de mordeurs sauvage `nest` (référence de bâtiment). */
 export function tame(ids: number[], nest: number, queue = false): Cmd {
   return target(O.TAME, ids, nest, queue);
@@ -351,6 +359,13 @@ export function setShare(ref: number, pct: number): Cmd {
 }
 export function cancelPlan(x: number, y: number): Cmd {
   return [O.CANCEL_PLAN, x | 0, y | 0];
+}
+/** Déplace des constructions prévues (fantômes) de (dx, dy) cases ; un plan dont la nouvelle place n'est pas posable reste où il est. */
+export function movePlans(dx: number, dy: number, plans: { kind: number; x: number; y: number; dir: number }[]): Cmd {
+  const l = plans.slice(0, 512);
+  const o = [O.MOVE_PLANS, dx | 0, dy | 0, l.length];
+  for (const p of l) o.push(p.kind | 0, p.x | 0, p.y | 0, p.dir & 127);
+  return o;
 }
 export function rotate(refs: number[]): Cmd {
   return [O.ROTATE, refs.length, ...refs.map((r) => r | 0)];

@@ -6,7 +6,7 @@ import { extname, join, normalize } from "node:path";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { WebSocketServer, WebSocket } from "ws";
 import type { LobbyState, LobbyPlayer, ClientMsg, SaveMeta, Fauna } from "@supreme/shared";
-import { FAUNA_LEVELS, RACE_COUNT, RACE_RANDOM, BOT_RACES } from "@supreme/shared";
+import { FAUNA_LEVELS, RACE_COUNT, RACE_RANDOM, BOT_RACES, startOrder, validMapId, mapName } from "@supreme/shared";
 import { Game, type Peer } from "./game.ts";
 import { listSaves, readSave, readSaveMeta, deleteSave, validSaveId } from "./saves.ts";
 import { PERSONALITIES } from "./bots/index.ts";
@@ -116,7 +116,7 @@ interface Client extends Peer, MarkPeer {
 const clients = new Set<Client>();
 let lobby: LobbyState = { players: [], mapSize: 512, water: true, seed: (Math.random() * 1e9) | 0, fauna: "normal", fog: true, running: false, tick: 0, save: null };
 /** paramètres de carte avant le chargement d'une sauvegarde (rétablis si on l'annule) */
-let preLoad: { mapSize: number; water: boolean; seed: number; fauna: Fauna; fog: boolean } | null = null;
+let preLoad: { mapSize: number; water: boolean; seed: number; mapId: number; fauna: Fauna; fog: boolean } | null = null;
 let game: Game | null = null;
 let endTimer: NodeJS.Timeout | null = null;
 const tokens = new Map<string, number>(); // jeton -> emplacement
@@ -233,11 +233,12 @@ function claimFor(c: Client, wanted = -1): boolean {
 
 /** Charge une sauvegarde dans le salon : composition, équipes et carte viennent de la sauvegarde. */
 function loadSaveInLobby(meta: SaveMeta): void {
-  if (!preLoad) preLoad = { mapSize: lobby.mapSize, water: lobby.water, seed: lobby.seed, fauna: lobby.fauna, fog: lobby.fog };
+  if (!preLoad) preLoad = { mapSize: lobby.mapSize, water: lobby.water, seed: lobby.seed, mapId: validMapId(lobby.mapId), fauna: lobby.fauna, fog: lobby.fog };
   const humans = humanClients();
   lobby.save = meta;
   lobby.mapSize = meta.mapSize;
   lobby.water = meta.water;
+  lobby.mapId = validMapId(meta.mapId);
   lobby.seed = meta.seed;
   lobby.fauna = meta.fauna ?? "none";
   lobby.fog = meta.fog ?? true;
@@ -336,7 +337,7 @@ async function startGame(): Promise<void> {
   }
   if (save) for (const c of clients) game.sendSnapshot(c);
   else for (const c of clients) c.send({ t: "start", start: game.startInfo(c.slot) });
-  log(save ? "partie reprise" : "partie lancée", lobby.players.map((p) => p.name).join(", "), "carte", lobby.mapSize, save ? "tick " + game.tick : "");
+  log(save ? "partie reprise" : "partie lancée", lobby.players.map((p) => p.name).join(", "), "carte", lobby.mapSize, mapName(lobby.mapId), save ? "tick " + game.tick : "");
   sendLobby();
 }
 
@@ -430,6 +431,20 @@ wss.on("connection", (ws, req) => {
           }
           return;
         }
+        // emplacement de départ : chacun le sien, l'hôte celui de tous (bots compris) ; -1 : automatique. Pris par un
+        // autre joueur : les deux échangent
+        if (msg.action === "setStart") {
+          const t = lobby.players[msg.slot ?? -1];
+          const k = msg.start ?? -1;
+          if (!lobby.save && t && (client.slot === t.slot || client.slot === hostSlot()) && Number.isInteger(k) && k >= -1 && k < lobby.players.length) {
+            const was = startOrder(lobby.players)[t.slot];
+            const other = k >= 0 ? lobby.players.find((p) => p !== t && startOrder(lobby.players)[p.slot] === k) : undefined;
+            if (other) other.start = was;
+            t.start = k >= 0 ? k : undefined;
+            sendLobby();
+          }
+          return;
+        }
         if (client.slot !== hostSlot()) return;
         const s = msg.slot ?? -1;
         if (msg.action === "loadSave") {
@@ -467,6 +482,7 @@ wss.on("connection", (ws, req) => {
         } else if (msg.action === "setMap") {
           if (msg.mapSize === 512 || msg.mapSize === 1024) lobby.mapSize = msg.mapSize;
           if (typeof msg.water === "boolean") lobby.water = msg.water;
+          if (msg.mapId !== undefined && (msg.mapId === 0 || validMapId(msg.mapId))) lobby.mapId = msg.mapId;
           if (Number.isInteger(msg.seed)) lobby.seed = msg.seed! | 0;
           if (msg.fauna && FAUNA_LEVELS.includes(msg.fauna)) lobby.fauna = msg.fauna;
           if (typeof msg.fog === "boolean") lobby.fog = msg.fog;

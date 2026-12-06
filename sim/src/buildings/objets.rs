@@ -31,7 +31,7 @@ pub fn accepts(w: &World, b: usize, item: u8) -> bool {
         BClass::Depot => crate::drones::store_room(bb, item) > 0,
         BClass::Warehouse | BClass::Station | BClass::CargoPad => crate::logistics::accepts(w, b, item),
         BClass::Power => {
-            let e = fuel_energy(bb.kind, item);
+            let e = fuel_for(bb, item);
             e > 0 && bb.fuel + e <= tank_of(bb)
         }
         BClass::Router => bb.stash.len() < 4,
@@ -41,7 +41,7 @@ pub fn accepts(w: &World, b: usize, item: u8) -> bool {
             } else {
                 let r = &RECIPES[bb.recipe as usize];
                 if let Some(j) = r.inputs.iter().position(|x| x.0 == item) {
-                    (bb.inv[j] as u32) < r.inputs[j].1 as u32 * 2 + 1
+                    (bb.inv[j] as u32) < input_need(bb.kind, r.inputs[j]) as u32 * 2 + 1
                 } else {
                     // une fonderie vide peut changer de recette
                     // (sauf si la recette a été fixée par le joueur : `repeat` sert de verrou pour les fabricants)
@@ -69,7 +69,7 @@ pub fn insert_item(w: &mut World, b: usize, item: u8) {
         BClass::Power => {
             let bb = &mut w.buildings[b];
             let was_dry = bb.fuel <= 0;
-            bb.fuel += fuel_energy(bb.kind, item);
+            bb.fuel += fuel_for(bb, item);
             refueled(bb);
             if was_dry && bb.fuel > 0 {
                 // de nouveau alimenté : sa zone revient
@@ -87,7 +87,8 @@ pub fn insert_item(w: &mut World, b: usize, item: u8) {
                 bb.recipe == RECIPE_NONE || !RECIPES[bb.recipe as usize].inputs.iter().any(|x| x.0 == item)
             };
             if need_switch {
-                let r = recipe_for(w, &w.buildings[b], item);
+                // fonderie nomade et minerai métallique : deux fonderies voisines se partagent fer et cuivre
+                let r = if item == METAL_ORE && w.buildings[b].kind == B_T_FURNACE { crate::transhumants::mixed_recipe(w, b) } else { recipe_for(w, &w.buildings[b], item) };
                 w.buildings[b].recipe = r;
                 w.buildings[b].inv = [0; 6];
             }

@@ -24,6 +24,7 @@ const ore: Model = {
 export const ITEM_MODELS: Record<string, Model> = {
   iron_ore: ore,
   copper_ore: ore,
+  metal_ore: ore,
   silicon: {
     parts: [
       { shape: "cone", sides: 5, radius: 0.22, height: 0.8, pos: [0, 0.4, 0], color: "faction" },

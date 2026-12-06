@@ -27,7 +27,7 @@ pub fn start_stock(p: &mut Player) {
     p.purse = [0; NUM_ITEMS];
     if p.race == RACE_INDUS {
         // les Industriels ont l'usine terrestre et leurs premières unités dès le départ, sans laboratoire
-        p.researched |= 1 << T_LAND_PROD;
+        p.researched.set(T_LAND_PROD);
     }
     if p.race == RACE_TRANSH {
         // les Transhumants recherchent par relevés : quelques-uns pour lancer la première étude
@@ -97,16 +97,4 @@ pub fn prereq_ok(t: u8, has: impl Fn(u8) -> bool) -> bool {
 pub fn start_spot(w: &World, p: usize, dx: i32, dy: i32, mask: u8) -> (i32, i32) {
     let (sx, sy) = w.map.starts[p];
     crate::buildings::free_spot_near(w, (sx + dx) * TILE + TILE / 2, (sy + dy) * TILE + TILE / 2, mask)
-}
-
-/// Multiplicateur des dégâts selon la famille de l'arme et la cible (‰ : 1000 = inchangé).
-/// Organismes vivants (Souche) : le feu leur fait 50 % de plus.
-pub fn family_mult(weapon: u8, bio: bool) -> i32 {
-    if (weapon as usize) >= WEAPONS.len() {
-        return 1000;
-    }
-    match WEAPONS[weapon as usize].proj {
-        Proj::Fire if bio => 1500,
-        _ => 1000,
-    }
 }

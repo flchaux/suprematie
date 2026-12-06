@@ -1,4 +1,5 @@
-// Chariots de convoi. Chaque avant-poste (foreuse et soute collées, voir camp.ts) attelle deux chariots à sa soute ;
+// Chariots de convoi. Chaque avant-poste (foreuse et soute collées, voir camp.ts) attelle quatre chariots à sa soute
+// (sa foreuse rend six fois un extracteur, et la fonderie nomade prend deux minerais par plaque) ;
 // en navette vers la soute du campement, ils y portent ce que la leur a de plus (le minerai de la foreuse), vingt
 // objets par voyage. Le chariot offert au départ reste attelé à l'Arche (il ne travaille pas : ce qu'il rapporterait
 // finirait dans la soute de l'Arche).
@@ -10,7 +11,7 @@ import { CORE, outposts } from "./camp.ts";
 
 /** code de l'ordre de navette (`Order::Haul`) dans la vue */
 const ORDER_HAUL = 22;
-const CARTS_PER_OUTPOST = 2;
+const CARTS_PER_OUTPOST = 4;
 
 export function cartsThink(ai: TranshAI, out: Cmd[]): void {
   const camp = ai.camp;
@@ -26,7 +27,14 @@ export function cartsThink(ai: TranshAI, out: Cmd[]): void {
     const d = camp.slots.find((s) => s.group === g && s.spot >= 0 && s.ref);
     if (h && d && (ai.ix.bref.get(h.ref)?.build ?? 0) >= BUILD_FULL) homes.push(h.ref);
   }
-  // foyer de chaque chariot : relevé quand il sort (à côté de la soute qui l'attelle)
+  // foyer de chaque chariot : celui que donne la simulation (fiche du chariot). Après un repli, un chariot sans soute
+  // s'attelle de lui-même à la soute déployée la plus proche (souvent celle du campement) : le croire encore attelé à
+  // son avant-poste l'enverrait en navette de sa soute à elle-même, et le minerai s'entasserait à l'avant-poste.
+  for (const c of carts) {
+    const j = ai.ctx.sim.infoUnit(c.id) as { home?: number } | null;
+    if (j?.home && (ai.ix.bref.has(j.home) || ai.unitById(j.home))) ai.cartHome.set(c.id, j.home);
+  }
+  // à défaut (fiche sans foyer) : relevé quand il sort, à côté de la soute qui l'attelle
   for (const c of carts) {
     const home = ai.cartHome.get(c.id);
     if (home !== undefined && ai.ix.bref.has(home)) continue;

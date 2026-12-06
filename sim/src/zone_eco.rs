@@ -10,7 +10,7 @@
 //!   (énergie à 100 %, cadence, pureté, niveau, usure des gisements), sans pénurie ni sortie bloquée.
 //!   Les chantiers ne comptent pas. Débits en centièmes d'objet par minute.
 
-use crate::buildings::{clock_of, crafter_speed, fuelless, max_supply, power_prod_of, purity_of, supply_of, RECIPE_SCALE};
+use crate::buildings::{clock_of, crafter_speed, max_supply, power_prod_of, purity_of, supply_of, RECIPE_SCALE};
 use crate::data::*;
 use crate::fixed::TILE;
 use crate::world::*;
@@ -161,8 +161,8 @@ fn machine_rates(w: &World, b: usize, prod: &mut [u64; N], cons: &mut [u64; N]) 
                 return;
             }
             let ticks = (r.time as u64 * RECIPE_SCALE as u64).div_ceil(gain);
-            for &(it, n) in r.inputs {
-                cons[it as usize] += per_cycle(n as u64, ticks);
+            for &x in r.inputs {
+                cons[x.0 as usize] += per_cycle(input_need(bb.kind, x) as u64, ticks);
             }
             prod[r.output.0 as usize] += per_cycle(r.output.1 as u64, ticks);
         }
@@ -171,6 +171,8 @@ fn machine_rates(w: &World, b: usize, prod: &mut [u64; N], cons: &mut [u64; N]) 
             let lvl = &EXTRACTOR_LEVELS[(bb.level as usize).min(EXTRACTOR_LEVELS.len() - 1)];
             let gain = 1024 * pl.res_mult.max(0) as u32 * lvl.speed / 100 * purity_of(bb) / 100 * clock_of(bb) / 100;
             let gain = if bb.kind == B_T_DRILL { gain as u64 * crate::transhumants::drill_speed(w, b) as u64 / 1000 } else { gain as u64 };
+            // puits d'hydrocarbure : le débit suit la réserve
+            let gain = gain * crate::puits::rate_of(w, b) as u64 / 1000;
             prod[bb.recipe as usize] += gain * 100 * MIN / (30 * RECIPE_SCALE as u64);
         }
         // une unité : build × 20 × RECIPE_SCALE de progrès, 1024 × build_mult par tick ; ses composants
@@ -219,7 +221,7 @@ fn machine_rates(w: &World, b: usize, prod: &mut [u64; N], cons: &mut [u64; N]) 
             }
         }
         // générateur à pleine charge : il brûle sa puissance (power_tick : power_prod_of × charge / capacité)
-        BClass::Power if !fuelless(bb.kind) => {
+        BClass::Power if !crate::buildings::no_fuel(bb) => {
             let it = if bb.kind == B_CRYSTAL_REACTOR { ENERGY_CELL } else { HYDROCARBON };
             let e = crate::buildings::fuel_energy(bb.kind, it).max(1) as u64;
             let lean = if crate::ameliorations::fit(bb) == crate::ameliorations::M_GEN_LEAN { 2 } else { 1 };

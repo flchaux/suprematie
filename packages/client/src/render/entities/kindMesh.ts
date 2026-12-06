@@ -1,7 +1,7 @@
 // Rendu des entités : modèle d'une sorte d'entité (unité, bâtiment, objet, véhicule) et ses maillages
 // instanciés, le corps et un maillage par pièce mobile.
 import * as THREE from "three/webgpu";
-import { parseCond, parseDep, parseStrike, type buildModel, type DepStep, type PivotCond, type Strike } from "../../models/generator.ts";
+import { modelTop, parseCond, parseDep, parseStrike, type buildModel, type DepStep, type PivotCond, type Strike } from "../../models/generator.ts";
 import { teamGeometry, teamInstancedMesh, type TeamMesh } from "../materials.ts";
 import { sendRange } from "./common.ts";
 
@@ -31,6 +31,8 @@ export class KindMesh {
     public shadows = true,
     /** force de l'habillage selon le biome (neige, sable, mousse ; 0 : aucun, voir habillageNode.ts) */
     public hab = 0,
+    /** habillage d'une unité terrestre : surtout au bas du modèle (bande en part de sa hauteur), suit l'unité */
+    public habUnit = false,
   ) {
     this.builtV = typeof builtSrc === "function" ? null : builtSrc;
     this.scaleV = typeof scaleSrc === "function" ? null : scaleSrc;
@@ -46,6 +48,12 @@ export class KindMesh {
   /** hauteur du modèle à l'échelle (pour placer la fumée au sommet) */
   get height(): number {
     return (this.built.box.max.y - this.built.box.min.y) * this.scale;
+  }
+  private topV: number | null = null;
+  /** hauteur du point le plus haut du modèle à l'échelle, pièces mobiles et d'amélioration comprises (voir modelTop) */
+  get top(): number {
+    if (this.topV === null) this.topV = modelTop(this.built) * this.scale;
+    return this.topV;
   }
   /** le modèle a des jambes articulées (pivots « jambe… ») */
   get legs(): boolean {
@@ -76,7 +84,8 @@ export class KindMesh {
     for (const p of this.pivots) this.scene.remove(p.tm.mesh);
     // habillage : hauteur au-dessus du pied du modèle, en cases (pièce mobile : depuis son origine)
     const y0 = this.built.box.min.y;
-    const hab = (oy: number) => (this.hab > 0 ? { k: this.hab, scale: this.scale, y0: y0 - oy } : null);
+    const unitH = this.habUnit ? Math.max(this.built.box.max.y - y0, 0.01) : 0;
+    const hab = (oy: number) => (this.hab > 0 ? { k: this.hab, scale: this.scale, y0: y0 - oy, unitH } : null);
     this.body = teamInstancedMesh(this.bodyGeo(), cap, this.texPerTile * this.scale, hab(0));
     this.body.mesh.castShadow = this.shadows;
     this.scene.add(this.body.mesh);
@@ -90,9 +99,10 @@ export class KindMesh {
       const leg = /^jambe/.test(name) ? 1 + (Number(/_g\b|_g_|_g$/.test(name)) ^ Number(/_ar/.test(name))) : 0;
       // anneau d'un corps qui ondule (« ondule1 », « ondule2 »… de la tête vers la queue), 0 sinon
       const wave = Number(/^ondule(\d+)/.exec(p.name)?.[1] ?? 0);
-      // droïde roulant : 1 « boule » (roulé), 2 « deplie… » (déployé), 3 « deplie_tourelle » (déployé, vise) ;
+      // droïde roulant : 1 « boule » (roulé), 2 « deplie… » (déployé), 3 « deplie_tourelle » (déployé, vise), aussi
+      // derrière une condition d'amélioration (« si:t_droid_twin#deplie_tourelle_jumeles ») ;
       // 4 « eppz… » : l'EPPZ d'une ruine, visible tant qu'elle le garde (bâtiment en service)
-      const mode = /^boule/.test(p.name) ? 1 : /^deplie_tourelle/.test(p.name) ? 3 : /^deplie/.test(p.name) ? 2 : /^eppz/.test(p.name) ? 4 : 0;
+      const mode = /^boule/.test(name) ? 1 : /^deplie_tourelle/.test(name) ? 3 : /^deplie/.test(name) ? 2 : /^eppz/.test(name) ? 4 : 0;
       // « chenille_p0.25 » : crampons du brin supérieur d'une chenille, qui glissent vers l'avant quand l'unité
       // roule, d'un pas (0,25 unité du modèle) par période ; 0 sinon
       const slide = Number(/^chenille_p([\d.]+)/.exec(name)?.[1] ?? 0);

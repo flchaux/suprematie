@@ -2,8 +2,13 @@
 import type { GameData, LobbyState, ModInfo, StatSample, ZoneEconomy } from "@supreme/shared";
 import { DEFAULT_GFX, type GfxSettings } from "../render/gfx.ts";
 import type { UnitTab } from "./shopTabs.ts";
+import type { QuickId } from "./quickSelect.ts";
 
-export interface SelUnitGroup { kind: number; count: number; ids: number[]; /** vétérance la plus haute du groupe */ lvl?: number }
+export interface SelUnitGroup {
+  kind: number; count: number; ids: number[]; /** vétérance la plus haute du groupe */ lvl?: number;
+  /** somme de leurs points de vie (image) ; par niveau de vétérance : [niveau, unités, l'une d'elles] */
+  hp?: number; lvls?: [number, number, number][];
+}
 export interface Message { id: number; text: string; kind: "info" | "alert" | "chat" | "good"; time: number }
 
 /** Récolte du commandant en cours (sim : render::harvest_info) : ressource brute, produit fondu, case du
@@ -39,6 +44,8 @@ export const ui = $state({
   trainGun: 1,
   /** ateliers des Transhumants : onglet d'unités affiché (combat ou chariots), le même pour tous les ateliers */
   unitTab: "combat" as UnitTab,
+  /** usines des Industriels : palier affiché, par type d'usine (`BuildingDef.factory`) ; remis à zéro à chaque partie */
+  tierTab: {} as Record<number, number>,
   /** Souche : herbe qu'aura à manger la frondaison à poser */
   grass: null as null | { /** distance de l'herbe (cases ; -1 : aucune), dixièmes de seconde par case, part (‰) */ near: number; tenths: number; share: number; /** racine-puits : herbe et cases du périmètre, secondes en tout */ left: number; total: number; all: number; /** ce que donne une case (centièmes) */ seve: number; sels: number },
   /** Souche : racines ou rhizomes en cours de tracé : nombre posable, coût total [objet, quantité], supplément le plus fort (%) ; racines : cases d'herbe qu'elles mangeront et sève qu'elles en tireront */
@@ -60,14 +67,14 @@ export const ui = $state({
   powerProd: 0,
   powerUse: 0,
   unitCount: 0,
+  /** barre de sélection rapide (game/quickSelect.ts) : par bouton, total et inactifs ; null : spectateur */
+  quick: null as null | Record<QuickId, { n: number; idle: number }>,
   research: 0,
   /** recherches en file (dans l'ordre) */
   researchQueue: [] as number[],
   researchProgress: 0,
-  researchedLo: 0,
-  researchedHi: 0,
-  researched2Lo: 0,
-  researched2Hi: 0,
+  /** recherches acquises, mots de 32 bits (voir `hasTech` de @supreme/shared) ; remplacé seulement quand il change */
+  researched: [] as number[],
   /** race du joueur local (0 Industriels, 1 Souche, 2 Transhumants) */
   race: 0,
   /** Souche : réserve totale de ses réseaux de racines (sève, sels) et plafond total */
@@ -90,12 +97,18 @@ export const ui = $state({
   selForeign: -1,
   /** gisement sélectionné (clic sur un gisement libre ou exploité) */
   selDeposit: null as null | { kind: number; x: number; y: number; purity: number },
+  /** puits d'hydrocarbure sélectionné : réserve restante et débit, en ‰ (sim puits.rs ; requête `wells`) */
+  selWell: null as null | { left: number; rate: number },
   /** construction prévue sélectionnée (fantôme : ordre non commencé ou bâtiment à reconstruire) */
   selPlan: null as null | { kind: number; x: number; y: number; dir: number },
+  /** constructions prévues sélectionnées (Maj + clic, cadre) ; `selPlan` est la première. Maj + glisser les déplace */
+  selPlans: [] as { kind: number; x: number; y: number; dir: number }[],
   /** points de vie de l'unité sélectionnée (sélection d'une seule unité étrangère) */
-  unitInfo: null as null | { hp: number; maxHp: number; lvl: number; cloaked?: boolean; radarStealth?: boolean; harvest?: HarvestInfo | null; pickup?: PickupInfo | null; deliver?: DeliverInfo | null; /** chenillard : 1 déploiement, 2 repli ; ticks restants */ pack?: number; packLeft?: number; /** Reine de la Souche : sur son terreau, enracinée */ soil?: boolean; deployed?: boolean; /** apprivoisement d'un nid (‰ ; -1 : aucun) */ tame?: number; /** œuf de la Souche : espèce portée, ticks avant l'éclosion, durée de l'incubation */ egg?: { kind: number; left: number; total: number; /** [objet, puisé, prix] */ paid?: [number, number, number][]; wait?: boolean } | null; shield?: number; /** Transhumants : améliorations */ mods?: ModInfo | null; /** chenillard : rang dans le convoi de l'Arche (1 : le premier), -1 en route pour s'y atteler, 0 : non attelé */ tow?: number; owner?: number; /** Souche, métamorphose (gratuite) : chrysalide (from, to, ticks restants, durée, endormie) ou organisme qui a une forme supérieure (to, vétérance exigée, durée, why : -1 possible ici, 1 hors du terreau, 2 recherche manquante, 3 pas assez vétéran) */ morph?: { from?: number; to: number; left: number; total: number; sleep?: boolean; level?: number; why?: number } | null; /** Souche : entretien en eau d'un organisme (centièmes par minute), secondes de manque de son joueur, dessèchement, délai de grâce (s), plancher (%) */ thirst?: { need: number; dry: number; drying: boolean; grace: number; floor: number } | null },
+  unitInfo: null as null | { hp: number; maxHp: number; lvl: number; cloaked?: boolean; radarStealth?: boolean; harvest?: HarvestInfo | null; pickup?: PickupInfo | null; deliver?: DeliverInfo | null; /** chenillard : 1 déploiement, 2 repli ; ticks restants */ pack?: number; packLeft?: number; /** Reine de la Souche : sur son terreau, enracinée */ soil?: boolean; deployed?: boolean; /** apprivoisement d'un nid (‰ ; -1 : aucun) */ tame?: number; /** œuf de la Souche : espèce portée, ticks avant l'éclosion, durée de l'incubation */ egg?: { kind: number; left: number; total: number; /** [objet, puisé, prix] */ paid?: [number, number, number][]; wait?: boolean } | null; shield?: number; /** Transhumants : améliorations */ mods?: ModInfo | null; /** chenillard : rang dans le convoi de l'Arche (1 : le premier), -1 en route pour s'y atteler, 0 : non attelé */ tow?: number; owner?: number; /** Souche, métamorphose (gratuite) : chrysalide (from, to, ticks restants, durée, endormie) ou organisme qui a une forme supérieure (to, vétérance exigée, durée, why : -1 possible ici, 1 hors du terreau, 2 recherche manquante, 3 pas assez vétéran) */ morph?: { from?: number; to: number; left: number; total: number; sleep?: boolean; level?: number; why?: number } | null; /** Souche : entretien en eau d'un organisme (centièmes par minute), secondes de manque de son joueur, dessèchement, délai de grâce (s), plancher (%) */ thirst?: { need: number; dry: number; drying: boolean; grace: number; floor: number } | null; /** constructeur à soute : demandes de ravitaillement [objet, quantité, …] (null : il ne peut pas en recevoir) */ requests?: number[] | null },
   buildingInfo: null as null | Record<string, unknown>,
   /** Transhumants : améliorations du premier des porteurs sélectionnés (plusieurs unités ou modules du même type) */
+  /** plusieurs unités d'un seul type : somme de leurs points de vie maximaux (0 : pas encore connue ; refreshGroupHp) */
+  groupMaxHp: 0,
   groupMods: null as null | { info: ModInfo; refs: number[] },
   canBuild: false,
   mode: "" as string,
@@ -138,6 +151,8 @@ export const ui = $state({
   /** économie de la zone électrique au centre de l'écran (barre des ressources ; null : pas encore reçue) ;
    * `color` : couleur de la zone dans la vue électrique ; `at` : case demandée */
   zone: null as (ZoneEconomy & { color: number; at: [number, number] }) | null,
+  /** réseau logistique du relais, du dépôt ou de la base de robots sélectionné (render/logiNet.ts) : relais et bases du réseau, dépôts, bâtiments servis */
+  logiNet: null as null | { sel: number; relays: number; bases: number; stores: number; served: number; alone: boolean },
   powerNets: [] as { id: number; color: number; prod: number; demand: number; cap: number; sat: number; autonomy: number; dead: boolean; roots?: boolean }[],
   chatOpen: false,
   volume: 0.5,
@@ -183,6 +198,5 @@ export function pushMessage(text: string, kind: Message["kind"] = "info"): void 
 
 export function hasTechUI(t: number): boolean {
   if (t === 0) return true;
-  const w = t < 32 ? ui.researchedLo : t < 64 ? ui.researchedHi : t < 96 ? ui.researched2Lo : ui.researched2Hi;
-  return ((w >>> (t % 32)) & 1) === 1;
+  return (((ui.researched[t >> 5] ?? 0) >>> (t & 31)) & 1) === 1;
 }

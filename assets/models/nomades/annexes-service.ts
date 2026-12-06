@@ -10,8 +10,9 @@ import { LEVE, TY } from "./bastion.ts";
 /**
  * Générateur : seconde turbine couchée sur le flanc droit, à haute cheminée d'échappement (« gen_big »), ou turbine
  * carénée à plat et régulateur à boules (« gen_lean »), qui tournent au travail ; deux grands réservoirs debout sur le
- * flanc gauche (« gen_tank ») ; à l'arrière, touret de câble et poteaux couchés (« gen_lines1 »), ou deux tourets et un
- * râtelier de longs poteaux (« gen_lines2 »).
+ * flanc gauche (« gen_tank »), ou à leur place une chaudière couchée à dôme de vapeur, soupape et manomètre, dont la
+ * prise de vapeur plonge au sol (« gen_steam ») ; à l'arrière, touret de câble et poteaux couchés (« gen_lines1 »), ou
+ * deux tourets et un râtelier de longs poteaux (« gen_lines2 »).
  */
 export function annexesGenerateur(chariot: boolean): Part[] {
   const big = annexe(chariot, "gen_big");
@@ -75,6 +76,27 @@ export function annexesGenerateur(chariot: boolean): Part[] {
       ]),
       { shape: "tube", radius: 0.04, sides: 4, path: [[rx, 1.76, -0.28], [rx, 1.86, -0.28], [rx, 1.86, 0.28], [rx, 1.76, 0.28]], bend: 0.08, color: "copper" },
       { shape: "box", size: [0.06, 1.0, 0.06], pos: [-0.72, 1.1, 0.0], color: "steel", fine: true },
+    ]),
+  );
+
+  // turbine à vapeur (même emplacement que les réservoirs) : chaudière couchée cerclée, dôme de cuivre, soupape à
+  // chapeau rouge et sifflet, manomètre ; la prise de vapeur descend du dôme et plonge au sol (dans le geyser)
+  const steam = annexe(chariot, "gen_steam");
+  const sx = -0.92;
+  out.push(
+    ...steam.fixe([
+      { shape: "box", size: [0.5, 0.08, 1.1], pos: [sx, 0.6, 0.0], color: "rust" },
+      ...[-0.36, 0.36].map((z): Part => ({ shape: "box", size: [0.42, 0.16, 0.1], pos: [sx, 0.7, z], color: "dark" })),
+      { shape: "lathe", sides: 12, pos: [sx, 0.98, -0.52], rot: [90, 0, 0], color: "light", profile: [[0, 0], [0.18, 0.01], [0.26, 0.08], [0.27, 0.2], [0.27, 0.84], [0.26, 0.96], [0.18, 1.03], [0, 1.04]] },
+      ...[-0.3, 0.02, 0.34].map((z): Part => ({ shape: "torus", radius: 0.275, tube: 0.025, sides: 12, pos: [sx, 0.98, z], rot: [90, 0, 0], color: "faction" })),
+      { shape: "lathe", sides: 10, pos: [sx, 1.18, 0.06], color: "copper", profile: [[0.16, 0], [0.16, 0.14], [0.12, 0.24], [0.05, 0.28], [0, 0.29]] },
+      { shape: "cylinder", sides: 6, radius: 0.035, height: 0.16, pos: [q(sx + 0.06), 1.52, 0.06], color: "steel", fine: true },
+      { shape: "cylinder", sides: 8, radius: 0.06, height: 0.05, pos: [q(sx + 0.06), 1.61, 0.06], color: "red" },
+      { shape: "cone", sides: 6, radius: 0.04, height: 0.14, pos: [q(sx - 0.07), 1.5, 0.06], color: "copper", fine: true },
+      { shape: "cylinder", sides: 10, radius: 0.1, height: 0.03, pos: [q(sx - 0.28), 1.02, -0.24], rot: [0, 0, 90], color: "light" },
+      { shape: "box", size: [0.01, 0.12, 0.015], pos: [q(sx - 0.3), 1.04, -0.23], rot: [35, 0, 0], color: "black", fine: true },
+      { shape: "tube", radius: 0.06, sides: 6, path: [[sx, 1.32, 0.3], [sx, 1.4, 0.52], [q(sx - 0.3), 1.4, 0.56], [q(sx - 0.3), 0.08, 0.56]], bend: 0.1, color: "copper" },
+      { shape: "cylinder", sides: 8, radius: 0.1, height: 0.08, pos: [q(sx - 0.3), 0.1, 0.56], color: "steel" },
     ]),
   );
 

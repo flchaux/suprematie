@@ -4,6 +4,7 @@
 import type { Cmd } from "@supreme/shared";
 import { BUILD_FULL, installMod } from "@supreme/shared";
 import type { TranshAI } from "./ai.ts";
+import { GEYSER } from "./camp.ts";
 import { researchReserve } from "./research.ts";
 
 const MIN = 1200;
@@ -43,6 +44,11 @@ function hostsFor(ai: TranshAI, m: ModDef): [number, boolean][] {
     const camp = ai.camp;
     const anchor = camp?.slots.find((s) => s.spot === camp.hc)?.ref ?? 0;
     bs = bs.filter((b) => b.ref === anchor);
+  }
+  // turbine à vapeur : seulement le générateur posé sur un geyser (ailleurs, elle ne sert à rien)
+  if (m.key === "gen_steam") {
+    const on = new Set((ai.camp?.slots ?? []).filter((s) => s.group === GEYSER && s.ref).map((s) => s.ref));
+    bs = bs.filter((b) => on.has(b.ref));
   }
   return bs.map((b) => [b.ref, false]);
 }
@@ -86,6 +92,8 @@ export function upgradesThink(ai: TranshAI, out: Cmd[]): void {
         ai.log("amélioration", key, ref);
         return;
       }
+      // turbine à vapeur hors de portée des réserves (geyser loin des soutes) : elle ne bloque pas les suivantes
+      if (m.key === "gen_steam") continue;
       // pas de quoi payer : les unités de combat attendent un peu que les réserves se remplissent (au plus 30 s,
       // une fois toutes les deux minutes et demie), l'économie continue
       if (!ai.modSave && ai.tick >= ai.modSaveNext) {

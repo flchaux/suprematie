@@ -3,7 +3,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { readFileSync } from "node:fs";
 import { Sim } from "../src/sim.ts";
 import { pack, move, build, research, O, validCmd, target, setPause } from "../src/orders.ts";
-import { parseFrame, parseBotDump, UNIT_WORDS } from "../src/render.ts";
+import { parseFrame, parseBotDump, UNIT_WORDS, hasTech, setTech, MAX_TECHS } from "../src/render.ts";
 import type { GameData } from "../src/data.ts";
 
 const wasm = readFileSync(new URL("../../client/public/sim.wasm", import.meta.url));
@@ -16,13 +16,13 @@ beforeAll(async () => {
 });
 
 describe("données", () => {
-  it("contient 119 unités (65 des Industriels et de la faune, dont les trois voitures du train blindé, 28 de la Souche dont 3 œufs, 2 chrysalides et 3 géants, 26 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier, le mécano, le Bouvier et le Gardian), 86 bâtiments (53 dont le relais logistique, 22 dont le terraformeur, 11 : neuf modules, le poteau nomade et le groupe de l'Arche) et 122 recherches (50, 48, 24)", () => {
-    expect(data.units.length).toBe(119);
-    expect(data.buildings.length).toBe(86);
+  it("contient 119 unités (65 des Industriels et de la faune, dont les trois voitures du train blindé, 28 de la Souche dont 3 œufs, 2 chrysalides et 3 géants, 26 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier, le mécano, le Bouvier et le Gardian), 86 bâtiments (53 dont le relais logistique, 22 dont le terraformeur, 11 : neuf modules, le poteau nomade et le groupe de l'Arche) et 131 recherches (50, 48, 33)", () => {
+    expect(data.units.length).toBe(121);
+    expect(data.buildings.length).toBe(91);
     expect(data.buildings.filter((b) => b.race === 1).length).toBe(22);
     expect(data.buildings.filter((b) => b.race === 2).length).toBe(11);
-    expect(data.techs.length).toBe(122);
-    expect(data.techs.filter((t) => t.race === 2).length).toBe(24);
+    expect(data.techs.length).toBe(134);
+    expect(data.techs.filter((t) => t.race === 2).length).toBe(33);
     expect(data.techs.filter((t) => t.race === 1).length).toBe(48);
     expect(data.races.map((r) => r.key)).toEqual(["industriels", "souche", "transhumants"]);
     expect(data.units.filter((u) => u.race === 1).length).toBe(28);
@@ -44,7 +44,7 @@ describe("données", () => {
     // entretien en eau (centièmes par minute) : selon la taille ; la Reine, les semeurs, les œufs ne boivent pas
     expect(["gnawer", "shell", "behemoth", "queen", "sower", "egg_s", "light_tank"].map((k) => data.units.find((u) => u.key === k)?.thirst)).toEqual([400, 1975, 25600, 0, 0, 0, 0]);
     expect(data.units.filter((u) => u.litter > 0).map((u) => [u.key, u.litter])).toEqual([["sower", 3], ["gnawer", 6], ["spitter", 4], ["shell", 3], ["vine", 4], ["membrane", 3], ["burster", 5], ["dart", 4], ["burrower", 4], ["nurse", 3], ["hornet", 4], ["great_spitter", 3], ["strangler", 3], ["crusher", 3], ["ray", 3], ["matron", 3], ["pounder", 3]]);
-    expect(data.units.filter((u) => u.race === 2).length).toBe(26);
+    expect(data.units.filter((u) => u.race === 2).length).toBe(27);
     // tourelles de l'Arche : aucune usine ne les produit, elles ne reçoivent pas d'ordres
     expect(data.units.filter((u) => u.turret).map((u) => [u.key, u.factory])).toEqual([["turret_gun", 0], ["turret_aa", 0], ["turret_mortar", 0]]);
     expect(data.units.filter((u) => u.car).map((u) => [u.key, u.factory])).toEqual([["ark_car", 0]]);
@@ -53,13 +53,14 @@ describe("données", () => {
     expect(data.arkRadii).toEqual([360, 395, 430, 465]);
     expect(data.turretKinds.map((k) => data.units[k].key)).toEqual(["turret_gun", "turret_aa", "turret_mortar"]);
     // améliorations : cinq emplacements pour l'Arche, trois pour une unité de combat, deux (à deux choix) par module,
-    // trois pour le générateur (lignes : deux paliers, à la place des câbles longs de sa spécialité) ; le coût compte
+    // trois pour le générateur (lignes : deux paliers, à la place des câbles longs de sa spécialité ; spécialité : grands
+    // réservoirs ou turbine à vapeur) ; le coût compte
     // les relevés (objet 30)
     expect(data.arkSlots.map((s) => s.key)).toEqual(["arm", "hull", "deck", "drive", "support"]);
     const ark = data.units.findIndex((u) => u.key === "ark");
     expect(data.mods.filter((m) => m.host === ark).length).toBe(25);
     expect([data.unitSlots.map((s) => s.key), data.moduleSlots.map((s) => s.key)]).toEqual([["arm", "frame", "kit"], ["yield", "spec"]]);
-    for (const u of data.units.filter((u) => u.deploys >= 0)) expect(data.mods.filter((m) => data.units[m.host] === u).length, u.key).toBe(u.key === "ch_generator" ? 5 : u.key === "ch_workshop" ? 6 : 4);
+    for (const u of data.units.filter((u) => u.deploys >= 0)) expect(data.mods.filter((m) => data.units[m.host] === u).length, u.key).toBe(u.key === "ch_generator" || u.key === "ch_workshop" ? 6 : 4);
     expect(data.generatorSlots?.map((s) => s.key)).toEqual(["yield", "spec", "lines"]);
     // atelier : troisième emplacement, le tracteur de son mécano (deux paliers : 2 puis 3 épaves à la fois)
     expect(data.shopSlots?.map((s) => s.key)).toEqual(["yield", "spec", "tow"]);
@@ -68,11 +69,11 @@ describe("données", () => {
     // le Gardian : un quatrième emplacement, ses épaules
     expect(data.herderSlots?.map((s) => s.key)).toEqual(["arm", "frame", "kit", "shoulder"]);
     const gen = data.units.findIndex((u) => u.key === "ch_generator");
-    expect(data.mods.filter((m) => m.host === gen).map((m) => [m.key, m.slot, m.rank])).toEqual([["gen_big", 0, 1], ["gen_lean", 0, 1], ["gen_tank", 1, 1], ["gen_lines1", 2, 1], ["gen_lines2", 2, 2]]);
+    expect(data.mods.filter((m) => m.host === gen).map((m) => [m.key, m.slot, m.rank])).toEqual([["gen_big", 0, 1], ["gen_lean", 0, 1], ["gen_tank", 1, 1], ["gen_lines1", 2, 1], ["gen_lines2", 2, 2], ["gen_steam", 1, 1]]);
     expect(data.shieldSlots?.map((s) => s.key)).toEqual(["emitter", "cells", "regen"]);
     const cart = data.units.findIndex((u) => u.key === "t_shield_cart");
     expect(data.mods.filter((m) => m.host === cart).map((m) => [m.slot, m.rank])).toEqual([[0, 1], [0, 2], [0, 3], [0, 1], [1, 1], [1, 2], [1, 3], [2, 1], [2, 2]]);
-    for (const key of ["tracker", "rider", "harrow", "towed_gun", "ram", "mastiff", "shepherd"]) expect(new Set(data.mods.filter((m) => data.units[m.host]?.key === key).map((m) => m.slot)), key).toEqual(new Set([0, 1, 2]));
+    for (const key of ["tracker", "rider", "harrow", "towed_gun", "ram", "mastiff", "shepherd", "t_roll_droid"]) expect(new Set(data.mods.filter((m) => data.units[m.host]?.key === key).map((m) => m.slot)), key).toEqual(new Set([0, 1, 2]));
     expect(data.mods.find((m) => m.key === "ark_turrets2")?.cost).toContainEqual([30, 40]);
     // une unité de commandement par race
     expect(data.units.filter((u) => u.commander).map((u) => u.key)).toEqual(["commander", "queen", "ark"]);
@@ -214,6 +215,21 @@ describe("simulation", () => {
     expect(f.vis?.length).toBe(128 * 128);
     expect(f.buf[f.unitOff + 1] & 0xff).toBe(0);
     expect(UNIT_WORDS).toBe(9);
+    // recherches : 256 bits par joueur (production terrestre des Industriels acquise au départ)
+    expect(f.players[0].researched.length).toBe(MAX_TECHS / 32);
+    expect(hasTech(f.players[0], data.techs.findIndex((t) => t.key === "land_prod"))).toBe(true);
+    expect(f.players[0].researched.slice(2).every((x) => x === 0)).toBe(true);
+  });
+  it("lit et marque les recherches au-delà de 127", () => {
+    const p = { researched: [1, 0, 0, 0, 0, 0, 0, 0] };
+    expect(data.techs.length).toBeGreaterThan(128);
+    expect(hasTech(p, 128)).toBe(false);
+    setTech(p, 128);
+    setTech(p, 255);
+    expect(p.researched[4]).toBe(1);
+    expect(hasTech(p, 128) && hasTech(p, 255) && !hasTech(p, 129) && !hasTech(p, 127)).toBe(true);
+    setTech(p, 255, false);
+    expect(hasTech(p, 255)).toBe(false);
   });
   it("snapshot puis restore reprend à l'identique", async () => {
     const a = await Sim.load(wasm);

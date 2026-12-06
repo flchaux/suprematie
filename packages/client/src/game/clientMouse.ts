@@ -1,5 +1,5 @@
 // Contrôleur de partie, souris : branchement des écouteurs d'entrée (souris, clavier, fenêtre), boutons, déplacement,
-// molette, aperçu de la formation au clic droit glissé.
+// molette, aperçu de la formation au clic droit glissé, Maj + glisser d'un fantôme (clientPlans.ts).
 //
 // Méthodes de GameClient (client.ts) sorties en fonctions libres : le client est leur premier paramètre, `c`
 // (`gc` dans les fonctions qui ont déjà une variable `c`).
@@ -15,7 +15,8 @@ import type { GameClient } from "./client.ts";
 import { TILE } from "./clientConsts.ts";
 import { localXY } from "./clientView.ts";
 import { onKey } from "./clientKeyboard.ts";
-import { clickSelect, boxSelect } from "./clientSelection.ts";
+import { clickSelect, boxSelect, ownedUnitAt } from "./clientSelection.ts";
+import { startPlanDrag, movePlanDrag, endPlanDrag } from "./clientPlans.ts";
 import { contextCommand, modeClick } from "./clientOrders.ts";
 import { placeDeploy, placePole, snapBuild, placeBuildings } from "./clientPlacement.ts";
 import { reclaimArea } from "./clientBuildings.ts";
@@ -86,6 +87,10 @@ function onDown(c: GameClient, e: PointerEvent): void {
     c.lineAxis = null;
   }
   if (e.button === 0) c.plans.down();
+  // Maj + bouton gauche sur un de nos fantômes (hors de tout mode, pas sur une de nos unités) : le glisser déplace
+  // les constructions prévues ; sans glisser, Maj + clic l'ajoute à la sélection de fantômes
+  c.planDrag = null;
+  if (e.button === 0 && e.shiftKey && !ui.mode && !ownedUnitAt(c, x, y)) startPlanDrag(c, x, y);
   // clic droit sur le terrain avec des unités : le glisser oriente la formation (sinon : caméra)
   c.formStart = null;
   c.formAngle = null;
@@ -169,6 +174,10 @@ function onMove(c: GameClient, e: PointerEvent): void {
   c.updateCursor();
   if (ui.mode === "build") c.updateGhost();
   else c.plans.move();
+  if (c.planDrag) {
+    if (c.mouse.down && c.mouse.dragging) movePlanDrag(c, x, y);
+    return;
+  }
   if (c.mouse.down && c.mouse.button === 0 && c.mouse.dragging && ui.mode !== "build" && ui.mode !== "copy" && ui.mode !== "paste" && c.selBox) {
     const b = c.selBox;
     b.style.display = "block";
@@ -198,6 +207,10 @@ function onUp(c: GameClient, e: PointerEvent): void {
   const [x, y] = localXY(c, e);
   if (!c.canvasEl?.contains(e.target as Node) && !c.mouse.dragging) return;
   if (e.button === 0) {
+    if (c.planDrag) {
+      endPlanDrag(c, c.mouse.dragging);
+      return;
+    }
     if (ui.mode === "build") {
       if (c.deployUnits.length) placeDeploy(c, e.shiftKey);
       else if (c.poleGen) placePole(c, e.shiftKey);

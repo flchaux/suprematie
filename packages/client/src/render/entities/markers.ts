@@ -1,12 +1,12 @@
 // Rendu des entités, repères posés sur les bâtiments : barres de progression des chantiers (décodage et
 // taille dans ../siteBars.ts), atlas des icônes de diagnostic (les icônes sont placées par la passe des
-// bâtiments, voir buildings.ts), dalles de la vue logistique, icônes de production sur les toits.
+// bâtiments, voir buildings.ts), dalles de la vue logistique, icônes de production au-dessus des bâtiments.
 import * as THREE from "three/webgpu";
 import type { Frame } from "@supreme/shared";
 import { BUILDING_WORDS, ITEM_WORDS, BF, BClass, PACK1 } from "@supreme/shared";
 import { FLOOR_H } from "../liftAnim.ts";
 import { siteBarSize, type SiteBar } from "../siteBars.ts";
-import { groundHeight } from "../terrain.ts";
+import { groundHeight, HSCALE } from "../terrain.ts";
 import { sprite } from "../../ui/sprites.ts";
 import type { Entities } from "../entities.ts";
 import { TILE, UP, sendInstances, tmpM, tmpQ, tmpS, tmpV } from "./common.ts";
@@ -199,45 +199,20 @@ export function updateLogistics(e: Entities, f: Frame, strategic: boolean, myTea
   sendInstances(m, true);
 }
 
-/**
- * Hauteur du toit d'un bâtiment à son centre : la face la plus haute du modèle qui recouvre le
- * point central (et non le sommet d'une cheminée ou d'une antenne posée à côté).
- */
-function roofHeight(e: Entities, kind: number, lvl = 0): number {
-  const key = kind * 8 + lvl;
-  const hit = e.roofCache.get(key);
-  if (hit !== undefined) return hit;
-  const km = (lvl > 0 ? e.levelMeshes.get(kind)?.[lvl - 1] : undefined) ?? e.buildingMeshes[kind];
-  let top = 0;
-  if (km) {
-    const p = km.built.body.getAttribute("position");
-    for (let i = 0; i + 2 < p.count; i += 3) {
-      const ax = p.getX(i), az = p.getZ(i);
-      const bx = p.getX(i + 1), bz = p.getZ(i + 1);
-      const cx = p.getX(i + 2), cz = p.getZ(i + 2);
-      // le point (0, 0) est-il dans la projection du triangle sur le sol ?
-      const d1 = (0 - bx) * (az - bz) - (ax - bx) * (0 - bz);
-      const d2 = (0 - cx) * (bz - cz) - (bx - cx) * (0 - cz);
-      const d3 = (0 - ax) * (cz - az) - (cx - ax) * (0 - az);
-      const neg = d1 < 0 || d2 < 0 || d3 < 0;
-      const pos = d1 > 0 || d2 > 0 || d3 > 0;
-      if (neg && pos) continue;
-      top = Math.max(top, (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3);
-    }
-    top *= km.scale;
-    if (top <= 0) top = km.height;
-  }
-  e.roofCache.set(key, top);
-  return top;
-}
+/** Code d'icône d'une unité : `LOGO_UNIT` + indice de l'unité ; sinon, indice de l'objet. */
+const LOGO_UNIT = 1 << 16;
 
-/** Maillage d'une icône posée à plat (texture de l'icône générée), créé à la première utilisation. */
-function logoMesh(e: Entities, key: string): THREE.InstancedMesh | null {
-  let m = e.logoMeshes.get(key);
-  if (m) return m;
-  const [cat, k] = key.split("/") as ["items" | "units", string];
-  const url = sprite(cat, k);
-  if (!url) return null;
+/** Maillage d'une icône posée à plat (texture de l'icône générée), créé à la première utilisation ; null sans icône. */
+function logoMesh(e: Entities, code: number): THREE.InstancedMesh | null {
+  let m = e.logoMeshes.get(code);
+  if (m !== undefined) return m;
+  const unit = code >= LOGO_UNIT;
+  const key = unit ? e.data.units[code - LOGO_UNIT]?.key : e.data.items[code]?.key;
+  const url = key ? sprite(unit ? "units" : "items", key) : undefined;
+  if (!url) {
+    e.logoMeshes.set(code, null);
+    return null;
+  }
   const tex = new THREE.TextureLoader().load(url);
   tex.colorSpace = THREE.SRGBColorSpace;
   m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicNodeMaterial({ map: tex, transparent: true, alphaTest: 0.08, depthWrite: false }), 2000);
@@ -245,25 +220,34 @@ function logoMesh(e: Entities, key: string): THREE.InstancedMesh | null {
   m.frustumCulled = false;
   m.renderOrder = 3;
   e.group.add(m);
-  e.logoMeshes.set(key, m);
+  e.logoMeshes.set(code, m);
   return m;
 }
 
+/** Écart entre le point le plus haut du modèle et les icônes de production. */
+const LOGO_LIFT = 0.08;
+// temporaires de updateLogos : codes des icônes d'un bâtiment (4 filtres d'un dépôt, un lot par palier d'un
+// laboratoire), direction de la caméra, rotation des icônes
+const logoCodes: number[] = new Array<number>(8).fill(0);
+const camFwd = new THREE.Vector3();
+const logoQ = new THREE.Quaternion();
+
 /**
- * Icônes de production sur les toits de nos bâtiments : recette d'un bâtiment de fabrication,
- * unité en cours d'une usine, lots de la recherche d'un laboratoire
- * (plusieurs icônes côte à côte, un peu superposées). Posées à plat, tournées vers le haut de l'écran.
+ * Icônes de production au-dessus de nos bâtiments : recette d'un bâtiment de fabrication, unité en cours
+ * d'une usine, lots de la recherche d'un laboratoire, filtres d'un dépôt (plusieurs icônes côte à côte, un
+ * peu superposées). Posées à plat, tournées vers le haut de l'écran, juste au-dessus du point le plus haut du
+ * modèle dessiné (`KindMesh.top` : pièces mobiles et améliorations comprises), avec le test de profondeur :
+ * aucune pièce de leur bâtiment ne peut les couper, un bâtiment plus haut placé devant elles les cache.
  */
 export function updateLogos(e: Entities, f: Frame, strategic: boolean, myTeam: number, spectator: boolean): void {
   const cam = e.camera;
   let yaw = e.logoYaw;
   if (cam) {
-    const fwd = new THREE.Vector3();
-    cam.getWorldDirection(fwd);
-    if (Math.abs(fwd.x) + Math.abs(fwd.z) > 1e-3) yaw = Math.atan2(-fwd.x, -fwd.z);
+    cam.getWorldDirection(camFwd);
+    if (Math.abs(camFwd.x) + Math.abs(camFwd.z) > 1e-3) yaw = Math.atan2(-camFwd.x, -camFwd.z);
   }
   if (strategic) {
-    for (const m of e.logoMeshes.values()) m.count = 0;
+    for (const m of e.logoMeshes.values()) if (m) m.count = 0;
     e.logoDiscs.count = 0;
     e.logoFor = null;
     return;
@@ -271,11 +255,12 @@ export function updateLogos(e: Entities, f: Frame, strategic: boolean, myTeam: n
   if (f === e.logoFor && Math.abs(yaw - e.logoYaw) < 0.01) return;
   e.logoFor = f;
   e.logoYaw = yaw;
-  for (const m of e.logoMeshes.values()) m.count = 0;
-  const q = new THREE.Quaternion().setFromAxisAngle(UP, yaw);
+  for (const m of e.logoMeshes.values()) if (m) m.count = 0;
+  const q = logoQ.setFromAxisAngle(UP, yaw);
   const rx = Math.cos(yaw);
   const rz = -Math.sin(yaw);
   const buf = f.buf;
+  const items = e.data.items;
   let nd = 0;
   let o = f.buildingOff;
   for (let i = 0; i < f.nBuildings; i++, o += BUILDING_WORDS) {
@@ -288,32 +273,42 @@ export function updateLogos(e: Entities, f: Frame, strategic: boolean, myTeam: n
     const owner = (buf[o + 1] >> 8) & 0xff;
     if (!spectator && (f.players[owner]?.team ?? owner) !== myTeam) continue;
     const aux = buf[o + 5] & 0xff;
-    const keys: string[] = [];
+    let n = 0;
     if (cls === BClass.Crafter && aux !== 255) {
       const it = e.data.recipes[aux]?.output[0];
-      if (it !== undefined) keys.push("items/" + e.data.items[it].key);
-    } else if (cls === BClass.Factory && aux > 0) keys.push("units/" + e.data.units[aux - 1]?.key);
-    else if (cls === BClass.Depot) {
-      // dépôt : objets filtrés sur le toit (sans filtre, tout sort : pas d'icône)
+      if (it !== undefined) logoCodes[n++] = it;
+    } else if (cls === BClass.Factory && aux > 0) {
+      if (e.data.units[aux - 1]) logoCodes[n++] = LOGO_UNIT + aux - 1;
+    } else if (cls === BClass.Depot) {
+      // dépôt : objets filtrés (sans filtre, tout sort : pas d'icône)
       const w5 = buf[o + 5];
-      for (const it of [w5 & 0xff, (w5 >>> 8) & 0xff, (w5 >>> 16) & 0xff, buf[o + 6] & 0xff]) if (it > 0 && e.data.items[it]) keys.push("items/" + e.data.items[it].key);
+      const a = w5 & 0xff;
+      const b = (w5 >>> 8) & 0xff;
+      const c = (w5 >>> 16) & 0xff;
+      const d = buf[o + 6] & 0xff;
+      if (a > 0 && items[a]) logoCodes[n++] = a;
+      if (b > 0 && items[b]) logoCodes[n++] = b;
+      if (c > 0 && items[c]) logoCodes[n++] = c;
+      if (d > 0 && items[d]) logoCodes[n++] = d;
     } else if (cls === BClass.Lab && aux > 0) {
-      const tier = e.data.techs[aux]?.tier ?? 0;
-      for (let k = 0; k < tier; k++) keys.push("items/" + e.data.items[PACK1 + k].key);
+      const tier = Math.min(logoCodes.length, e.data.techs[aux]?.tier ?? 0);
+      for (let k = 0; k < tier; k++) logoCodes[n++] = PACK1 + k;
     }
-    if (!keys.length) continue;
+    if (!n) continue;
     const dir = (buf[o + 1] >> 16) & 3;
     const bw = dir & 1 ? def.h : def.w;
     const bh = dir & 1 ? def.w : def.h;
     const cx = (buf[o + 2] & 0xffff) + bw / 2;
     const cz = ((buf[o + 2] >>> 16) & 0xffff) + bh / 2;
-    const top = groundHeight(e.map, cx, cz) + roofHeight(e, kind, cls === BClass.Depot || e.data.buildings[kind].key === "furnace" ? (buf[o + 5] >>> 24) & 3 : 0) + 0.05;
+    // modèle dessiné : celui de son niveau, comme dans drawBuildings ; posé au sol, ou sur l'eau
+    const lvl = cls === BClass.Depot || def.key === "furnace" || (cls === BClass.Factory && !def.race) ? (buf[o + 5] >>> 24) & 3 : 0;
+    const km = (lvl > 0 ? e.levelMeshes.get(kind)?.[lvl - 1] : undefined) ?? e.buildingMeshes[kind];
+    const top = (def.water ? e.map.waterLevel * HSCALE : groundHeight(e.map, cx, cz)) + km.top + LOGO_LIFT;
     const size = Math.min(1.7, Math.max(0.55, Math.min(bw, bh) * 0.42));
-    // icônes côte à côte, superposées d'un tiers, centrées sur le toit
+    // icônes côte à côte, superposées d'un tiers, centrées sur le bâtiment
     const step = size * 0.68;
-    const n = keys.length;
     for (let k = 0; k < n; k++) {
-      const m = logoMesh(e, keys[k]);
+      const m = logoMesh(e, logoCodes[k]);
       if (!m || m.count >= 2000) continue;
       const off = (k - (n - 1) / 2) * step;
       tmpM.compose(tmpV.set(cx + rx * off, top + k * 0.004, cz + rz * off), q, tmpS.set(size, 1, size));
@@ -327,5 +322,5 @@ export function updateLogos(e: Entities, f: Frame, strategic: boolean, myTeam: n
   }
   e.logoDiscs.count = nd;
   sendInstances(e.logoDiscs);
-  for (const m of e.logoMeshes.values()) sendInstances(m);
+  for (const m of e.logoMeshes.values()) if (m) sendInstances(m);
 }

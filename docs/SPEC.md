@@ -25,7 +25,7 @@ La partie de référence, qui sert d'objectif de performance, réunit 8 joueurs,
 | [jeu.md](spec/jeu.md) | Cartes (relief, gisements, pureté, geysers), victoire, brouillard de guerre | Règles générales, génération de carte |
 | [economie.md](spec/economie.md) | Ressources, transfert direct, machines jumelles, cadence et fragments, améliorations, usines, réserve, épaves, récolte du commandant | Production, bâtiments de fabrication, stock |
 | [energie.md](spec/energie.md) | Zones électriques, générateurs et combustible, consommation des tapis, géothermie, EPPZ | Électricité, générateurs |
-| [logistique.md](spec/logistique.md) | Forme et tracé des tapis, rails et trains, anneaux de transport, porte de transit | Tapis, rails, transport d'unités |
+| [logistique.md](spec/logistique.md) | Forme et tracé des tapis, bras (prise et dépose, rotation), rails et trains, anneaux de transport, porte de transit | Tapis, bras, rails, transport d'unités |
 | [faune.md](spec/faune.md) | Nids, hordes, attaques, parades, réplicateurs | Faune, PNJ |
 | [contenu.md](spec/contenu.md) | Arbre technologique, unités, déplacements en formation, bâtiments | Ajout ou équilibrage d'unités, de bâtiments, de recherches |
 | [architecture.md](spec/architecture.md) | Pile technique, architecture, simulation déterministe, algorithmes de performance, réseau, objectifs de performance | Architecture, réseau, simulation, performance |

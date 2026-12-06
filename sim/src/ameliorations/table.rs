@@ -264,6 +264,16 @@ pub const M_HERDER_RADAR: u8 = 146;
 pub const M_HERDER_ROCKETS: u8 = 147;
 pub const M_HERDER_FLAK: u8 = 148;
 pub const M_HERDER_MORTAR: u8 = 149;
+// générateur nomade : spécialité, turbine à vapeur (sur un geyser, voir ameliorations::steam)
+pub const M_GEN_STEAM: u8 = 150;
+// droïde roulant nomade
+pub const M_DROID_TWIN: u8 = 151;
+pub const M_DROID_HEAVY: u8 = 152;
+pub const M_DROID_PLATE: u8 = 153;
+pub const M_DROID_MOTOR: u8 = 154;
+pub const M_DROID_SHIELD: u8 = 155;
+pub const M_DROID_QUICK: u8 = 156;
+pub const M_DROID_REPAIR: u8 = 157;
 
 /// Valeurs communes à toutes les améliorations (premier palier, sans recherche).
 const MD: ModDef = ModDef {
@@ -307,7 +317,7 @@ macro_rules! md {
 /// Les améliorations ; l'indice est sauvegardé : toute nouvelle amélioration va à la fin. (Un `static` : la table dépasse
 /// la taille au-delà de laquelle Clippy refuse un tableau `const`, copié à chaque usage.)
 #[rustfmt::skip]
-pub static MODS: [ModDef; 150] = [
+pub static MODS: [ModDef; 158] = [
     MD,
     // ----- Arche : armement (remplace le canon d'origine : 120 dégâts par seconde à 24 cases) -----
     md!(U_ARK, SLOT_ARM, "ark_w_siege", "Canon lourd", "mod_gun", T_T_ARMORY, 40, 20, [(STEEL, 24), (GEAR, 12), (AMMO, 6)], "Remplace le canon : 164 dégâts/s en zone, portée 42 cases, pas à moins de 5."),
@@ -361,41 +371,41 @@ pub static MODS: [ModDef; 150] = [
     // ----- unités -----
     md!(U_T_CART, 0, "cart_big", "Remorque", "mod_hold", T_T_FITTINGS, 8, 2, [(IRON_PLATE, 10), (GEAR, 2)], "Cale de 40 objets au lieu de 20."),
     md!(U_T_CART, 0, "cart_fast", "Attelage léger", "mod_engine", T_T_FITTINGS, 8, 2, [(IRON_PLATE, 6), (GEAR, 4)], "Vitesse +60 %."; speed: 60),
-    md!(U_TRACKER, SLOT_KIT, "tracker_radar", "Mât radar", "mod_radar", T_T_GEAR, 10, 4, [(COPPER_PLATE, 8), (CIRCUIT, 3)], "Radar de 45 cases."; radar: 45),
-    md!(U_TRACKER, SLOT_FRAME, "tracker_turbo", "Turbo", "mod_engine", T_T_GEAR, 10, 4, [(GEAR, 4), (IRON_PLATE, 6)], "Vitesse +40 %."; speed: 40),
+    md!(U_TRACKER, SLOT_KIT, "tracker_radar", "Mât radar", "mod_radar", T_T_SENSORS, 10, 4, [(COPPER_PLATE, 8), (CIRCUIT, 3)], "Radar de 45 cases."; radar: 45),
+    md!(U_TRACKER, SLOT_FRAME, "tracker_turbo", "Turbo", "mod_engine", T_T_ENGINES, 10, 4, [(GEAR, 4), (IRON_PLATE, 6)], "Vitesse +40 %."; speed: 40),
     md!(U_RIDER, 0, "rider_twin", "Canons jumelés", "mod_gun", T_T_GEAR, 12, 4, [(STEEL, 3), (GEAR, 2)], "Cadence de tir +55 %."),
     md!(U_RIDER, SLOT_FRAME, "rider_plate", "Blindage d'appoint", "mod_plate", T_T_GEAR, 12, 4, [(STEEL, 4)], "Dégâts subis −30 %."; armor: 30),
     md!(U_HARROW, 0, "harrow_long", "Viseur longue portée", "mod_flak", T_T_GEAR, 12, 4, [(CIRCUIT, 4), (GEAR, 2)], "Portée 38 cases au lieu de 28."),
-    md!(U_HARROW, 0, "harrow_mixed", "Affût mixte", "mod_gun", T_T_GEAR, 12, 4, [(STEEL, 3), (AMMO, 2)], "Tire aussi au sol ; portée 24 cases au lieu de 28, dégâts −20 %."),
+    md!(U_HARROW, 0, "harrow_mixed", "Affût mixte", "mod_gun", T_T_CANNONS, 12, 4, [(STEEL, 3), (AMMO, 2)], "Tire aussi au sol ; portée 24 cases au lieu de 28, dégâts −20 %."),
     md!(U_TOWED_GUN, 0, "gun_long", "Tube allongé", "mod_gun", T_T_GEAR, 15, 6, [(STEEL, 5), (GEAR, 2)], "Portée 54 cases au lieu de 40."),
-    md!(U_TOWED_GUN, 0, "gun_cluster", "Obus à grappe", "mod_rockets", T_T_GEAR, 15, 6, [(STEEL, 3), (AMMO, 4)], "Trois obus dispersés de 72 dégâts en zone au lieu d'un de 144."),
+    md!(U_TOWED_GUN, 0, "gun_cluster", "Obus à grappe", "mod_rockets", T_T_ROCKETS, 15, 6, [(STEEL, 3), (AMMO, 4)], "Trois obus dispersés de 72 dégâts en zone au lieu d'un de 144."),
     md!(U_RAM, SLOT_FRAME, "ram_plate", "Proue blindée", "mod_plate", T_T_GEAR, 15, 6, [(STEEL, 8)], "Dégâts subis −35 %."; armor: 35),
-    md!(U_RAM, SLOT_KIT, "ram_hook", "Grappins", "mod_loot", T_T_GEAR, 15, 6, [(STEEL, 4), (GEAR, 4)], "Butin doublé sur ce qu'il détruit, vitesse +20 %."; speed: 20, loot: 100),
+    md!(U_RAM, SLOT_KIT, "ram_hook", "Grappins", "mod_loot", T_T_SENSORS, 15, 6, [(STEEL, 4), (GEAR, 4)], "Butin doublé sur ce qu'il détruit, vitesse +20 %."; speed: 20, loot: 100),
     // ----- unités, suite -----
     md!(U_TRACKER, SLOT_ARM, "tracker_gun", "Mitrailleuse lourde", "mod_gun", T_T_GEAR, 10, 4, [(STEEL, 2), (GEAR, 2)], "Dégâts doublés, portée 14 cases au lieu de 12."),
-    md!(U_TRACKER, SLOT_ARM, "tracker_rocket", "Nacelles de roquettes", "mod_rockets", T_T_GEAR, 12, 4, [(STEEL, 3), (AMMO, 2)], "Remplace la mitrailleuse : 4 roquettes toutes les 2,5 s, portée 22 cases."),
+    md!(U_TRACKER, SLOT_ARM, "tracker_rocket", "Nacelles de roquettes", "mod_rockets", T_T_ROCKETS, 12, 4, [(STEEL, 3), (AMMO, 2)], "Remplace la mitrailleuse : 4 roquettes toutes les 2,5 s, portée 22 cases."),
     md!(U_TRACKER, SLOT_FRAME, "tracker_plate", "Caisse blindée", "mod_plate", T_T_GEAR, 10, 4, [(STEEL, 3)], "Dégâts subis −35 %, vitesse −10 %."; armor: 35, speed: -10),
     md!(U_TRACKER, SLOT_KIT, "tracker_net", "Filet de camouflage", "mod_jammer", T_T_RECON, 10, 4, [(COPPER_PLATE, 6), (CIRCUIT, 2)], "Invisible après 3 s à l'arrêt, tant qu'il ne tire pas."; cloak: true),
-    md!(U_TRACKER, SLOT_KIT, "tracker_scope", "Optique longue portée", "mod_radar", T_T_GEAR, 10, 4, [(COPPER_PLATE, 6), (GEAR, 2)], "Vision de 55 cases au lieu de 40."; vision: 55),
-    md!(U_RIDER, SLOT_ARM, "rider_long", "Canon long", "mod_gun", T_T_GEAR, 12, 4, [(STEEL, 4), (GEAR, 1)], "Portée 28 cases au lieu de 20, dégâts 112 au lieu de 80, cadence −29 %."),
-    md!(U_RIDER, SLOT_ARM, "rider_flame", "Lance-flammes", "mod_flame", T_T_GEAR, 12, 4, [(IRON_PLATE, 12), (COPPER_PLATE, 6)], "Remplace le canon : 177 dégâts/s en zone, portée 8 cases, +50 % contre le vivant."),
-    md!(U_RIDER, SLOT_FRAME, "rider_engine", "Moteur surcompressé", "mod_engine", T_T_GEAR, 12, 4, [(GEAR, 4), (IRON_PLATE, 6)], "Vitesse +35 %."; speed: 35),
-    md!(U_RIDER, SLOT_KIT, "rider_repair", "Bras de réparation", "mod_repair", T_T_GEAR, 10, 4, [(GEAR, 2), (CIRCUIT, 2)], "Regagne 1 % de ses points de vie par seconde."; regen: 10),
-    md!(U_RIDER, SLOT_KIT, "rider_loot", "Caissons de récupération", "mod_loot", T_T_GEAR, 10, 4, [(GEAR, 3)], "Butin +50 % sur ce qu'il détruit."; loot: 50),
-    md!(U_HARROW, SLOT_ARM, "harrow_missile", "Missiles", "mod_rockets", T_T_GEAR, 12, 4, [(STEEL, 3), (CIRCUIT, 3)], "Salve de 4 missiles toutes les 2,2 s, portée 34 cases au lieu de 28."),
+    md!(U_TRACKER, SLOT_KIT, "tracker_scope", "Optique longue portée", "mod_radar", T_T_SENSORS, 10, 4, [(COPPER_PLATE, 6), (GEAR, 2)], "Vision de 55 cases au lieu de 40."; vision: 55),
+    md!(U_RIDER, SLOT_ARM, "rider_long", "Canon long", "mod_gun", T_T_CANNONS, 12, 4, [(STEEL, 4), (GEAR, 1)], "Portée 28 cases au lieu de 20, dégâts 112 au lieu de 80, cadence −29 %."),
+    md!(U_RIDER, SLOT_ARM, "rider_flame", "Lance-flammes", "mod_flame", T_T_FLAME, 12, 4, [(IRON_PLATE, 12), (COPPER_PLATE, 6)], "Remplace le canon : 177 dégâts/s en zone, portée 8 cases, +50 % contre le vivant."),
+    md!(U_RIDER, SLOT_FRAME, "rider_engine", "Moteur surcompressé", "mod_engine", T_T_ENGINES, 12, 4, [(GEAR, 4), (IRON_PLATE, 6)], "Vitesse +35 %."; speed: 35),
+    md!(U_RIDER, SLOT_KIT, "rider_repair", "Bras de réparation", "mod_repair", T_T_FIELD_REPAIR, 10, 4, [(GEAR, 2), (CIRCUIT, 2)], "Regagne 1 % de ses points de vie par seconde."; regen: 10),
+    md!(U_RIDER, SLOT_KIT, "rider_loot", "Caissons de récupération", "mod_loot", T_T_SENSORS, 10, 4, [(GEAR, 3)], "Butin +50 % sur ce qu'il détruit."; loot: 50),
+    md!(U_HARROW, SLOT_ARM, "harrow_missile", "Missiles", "mod_rockets", T_T_ROCKETS, 12, 4, [(STEEL, 3), (CIRCUIT, 3)], "Salve de 4 missiles toutes les 2,2 s, portée 34 cases au lieu de 28."),
     md!(U_HARROW, SLOT_FRAME, "harrow_plate", "Blindage d'appoint", "mod_plate", T_T_GEAR, 12, 4, [(STEEL, 4)], "Dégâts subis −30 %."; armor: 30),
-    md!(U_HARROW, SLOT_FRAME, "harrow_engine", "Moteur surcompressé", "mod_engine", T_T_GEAR, 12, 4, [(GEAR, 4), (IRON_PLATE, 6)], "Vitesse +35 %."; speed: 35),
-    md!(U_HARROW, SLOT_KIT, "harrow_radar", "Radar de veille", "mod_radar", T_T_GEAR, 10, 4, [(COPPER_PLATE, 8), (CIRCUIT, 3)], "Radar de 40 cases."; radar: 40),
+    md!(U_HARROW, SLOT_FRAME, "harrow_engine", "Moteur surcompressé", "mod_engine", T_T_ENGINES, 12, 4, [(GEAR, 4), (IRON_PLATE, 6)], "Vitesse +35 %."; speed: 35),
+    md!(U_HARROW, SLOT_KIT, "harrow_radar", "Radar de veille", "mod_radar", T_T_SENSORS, 10, 4, [(COPPER_PLATE, 8), (CIRCUIT, 3)], "Radar de 40 cases."; radar: 40),
     md!(U_HARROW, SLOT_KIT, "harrow_shield", "Bulle légère", "mod_shield", T_T_BUBBLE, 15, 6, [(STEEL, 4), (CIRCUIT, 6)], "Bulle de 4 cases, 400 points."; shield: (4, 400)),
-    md!(U_TOWED_GUN, SLOT_ARM, "gun_fast", "Chargeur", "mod_fast", T_T_GEAR, 15, 6, [(GEAR, 6), (AMMO, 2)], "Cadence +60 %, dégâts 128 au lieu de 144."),
+    md!(U_TOWED_GUN, SLOT_ARM, "gun_fast", "Chargeur", "mod_fast", T_T_CANNONS, 15, 6, [(GEAR, 6), (AMMO, 2)], "Cadence +60 %, dégâts 128 au lieu de 144."),
     md!(U_TOWED_GUN, SLOT_FRAME, "gun_plate", "Bouclier d'affût", "mod_plate", T_T_GEAR, 12, 4, [(STEEL, 5)], "Dégâts subis −35 %."; armor: 35),
-    md!(U_TOWED_GUN, SLOT_FRAME, "gun_engine", "Tracteur lourd", "mod_engine", T_T_GEAR, 12, 4, [(GEAR, 5), (IRON_PLATE, 8)], "Vitesse +40 %, mise en batterie deux fois plus rapide."; speed: 40, quick: true),
+    md!(U_TOWED_GUN, SLOT_FRAME, "gun_engine", "Tracteur lourd", "mod_engine", T_T_ENGINES, 12, 4, [(GEAR, 5), (IRON_PLATE, 8)], "Vitesse +40 %, mise en batterie deux fois plus rapide."; speed: 40, quick: true),
     md!(U_TOWED_GUN, SLOT_KIT, "gun_net", "Filet de camouflage", "mod_jammer", T_T_RECON, 10, 4, [(COPPER_PLATE, 6), (CIRCUIT, 2)], "Invisible après 3 s à l'arrêt, tant qu'il ne tire pas."; cloak: true),
-    md!(U_TOWED_GUN, SLOT_KIT, "gun_spotter", "Observateur", "mod_radar", T_T_GEAR, 10, 4, [(COPPER_PLATE, 8), (CIRCUIT, 3)], "Vision de 34 cases, radar de 45 cases."; vision: 34, radar: 45),
+    md!(U_TOWED_GUN, SLOT_KIT, "gun_spotter", "Observateur", "mod_radar", T_T_SENSORS, 10, 4, [(COPPER_PLATE, 8), (CIRCUIT, 3)], "Vision de 34 cases, radar de 45 cases."; vision: 34, radar: 45),
     md!(U_RAM, SLOT_ARM, "ram_saw", "Scies", "mod_spur", T_T_GEAR, 15, 6, [(STEEL, 6), (GEAR, 4)], "Éperonnage : 672 dégâts au lieu de 480."),
-    md!(U_RAM, SLOT_ARM, "ram_flame", "Lance-flammes de proue", "mod_flame", T_T_GEAR, 15, 6, [(IRON_PLATE, 16), (COPPER_PLATE, 8)], "S'ajoute à l'éperon : 177 dégâts/s en zone, portée 7 cases."),
-    md!(U_RAM, SLOT_FRAME, "ram_engine", "Moteur surcompressé", "mod_engine", T_T_GEAR, 15, 6, [(GEAR, 6), (IRON_PLATE, 10)], "Vitesse +30 %."; speed: 30),
-    md!(U_RAM, SLOT_KIT, "ram_repair", "Bras de réparation", "mod_repair", T_T_GEAR, 12, 6, [(GEAR, 4), (CIRCUIT, 3)], "Regagne 1 % de ses points de vie par seconde."; regen: 10),
+    md!(U_RAM, SLOT_ARM, "ram_flame", "Lance-flammes de proue", "mod_flame", T_T_FLAME, 15, 6, [(IRON_PLATE, 16), (COPPER_PLATE, 8)], "S'ajoute à l'éperon : 177 dégâts/s en zone, portée 7 cases."),
+    md!(U_RAM, SLOT_FRAME, "ram_engine", "Moteur surcompressé", "mod_engine", T_T_ENGINES, 15, 6, [(GEAR, 6), (IRON_PLATE, 10)], "Vitesse +30 %."; speed: 30),
+    md!(U_RAM, SLOT_KIT, "ram_repair", "Bras de réparation", "mod_repair", T_T_FIELD_REPAIR, 12, 6, [(GEAR, 4), (CIRCUIT, 3)], "Regagne 1 % de ses points de vie par seconde."; regen: 10),
     md!(U_RAM, SLOT_KIT, "ram_shield", "Bulle d'assaut", "mod_shield", T_T_BUBBLE, 18, 8, [(STEEL, 6), (CIRCUIT, 8)], "Bulle de 4 cases, 800 points."; shield: (4, 800)),
     // ----- modules, suite : spécialité -----
     md!(U_CH_DRILL, SLOT_SPEC, "drill_quick", "Vérins rapides", "deploy", T_T_FITTINGS2, 20, 8, [(GEAR, 8), (IRON_PLATE, 10)], "Se déploie et se replie deux fois plus vite."; quick: true),
@@ -418,22 +428,22 @@ pub static MODS: [ModDef; 150] = [
     md!(U_CH_BASTION, SLOT_SPEC, "bastion_armor", "Talus", "mod_plate", T_T_FITTINGS2, 30, 12, [(STEEL, 24)], "Dégâts subis −35 %, déployé ou replié."; armor: 35),
     // ----- Mâtin -----
     md!(U_MASTIFF, SLOT_ARM, "mastiff_crusher", "Mâchoires hydrauliques", "mod_jaw", T_T_GEAR, 12, 5, [(STEEL, 5), (GEAR, 3)], "Morsure : 256 dégâts au lieu de 144, un peu plus lente ; vise d'abord les bâtiments."),
-    md!(U_MASTIFF, SLOT_ARM, "mastiff_gun", "Tourelle dorsale", "mod_gun", T_T_GEAR, 12, 5, [(STEEL, 4), (GEAR, 2), (AMMO, 2)], "S'ajoute aux mâchoires : 107 dégâts/s, portée 20 cases."),
+    md!(U_MASTIFF, SLOT_ARM, "mastiff_gun", "Tourelle dorsale", "mod_gun", T_T_CANNONS, 12, 5, [(STEEL, 4), (GEAR, 2), (AMMO, 2)], "S'ajoute aux mâchoires : 107 dégâts/s, portée 20 cases."),
     md!(U_MASTIFF, SLOT_ARM, "mastiff_grapple", "Grappin magnétique", "mod_hook", T_T_GEAR, 14, 6, [(STEEL, 4), (GEAR, 5)], "S'ajoute aux mâchoires : accroche à 14 cases et tire à lui une proie légère ; une proie lourde l'attire à elle."),
-    md!(U_MASTIFF, SLOT_FRAME, "mastiff_leap", "Vérins de bond", "mod_piston", T_T_GEAR, 12, 5, [(STEEL, 3), (GEAR, 6)], "Vitesse +25 % ; bondit deux fois plus vite sur sa proie à moins de 8 cases."; speed: 25),
-    md!(U_MASTIFF, SLOT_FRAME, "mastiff_plate", "Blindage lourd", "mod_plate", T_T_GEAR, 12, 5, [(STEEL, 8)], "Dégâts subis −35 %, vitesse −10 %."; armor: 35, speed: -10),
-    md!(U_MASTIFF, SLOT_FRAME, "mastiff_slat", "Blindage-cage", "mod_reactive", T_T_GEAR, 12, 5, [(COPPER_PLATE, 12), (GEAR, 2)], "Dégâts des obus, missiles et bombes −60 %."),
-    md!(U_MASTIFF, SLOT_KIT, "mastiff_sensors", "Capteurs multispectraux", "mod_radar", T_T_GEAR, 10, 4, [(COPPER_PLATE, 8), (CIRCUIT, 3)], "Radar de 30 cases ; repère à 14 cases ce qui est camouflé ou enterré."; radar: 30),
+    md!(U_MASTIFF, SLOT_FRAME, "mastiff_leap", "Vérins de bond", "mod_piston", T_T_ENGINES, 12, 5, [(STEEL, 3), (GEAR, 6)], "Vitesse +25 % ; bondit deux fois plus vite sur sa proie à moins de 8 cases."; speed: 25),
+    md!(U_MASTIFF, SLOT_FRAME, "mastiff_plate", "Blindage lourd", "mod_plate", T_T_HEAVY_PLATES, 12, 5, [(STEEL, 8)], "Dégâts subis −35 %, vitesse −10 %."; armor: 35, speed: -10),
+    md!(U_MASTIFF, SLOT_FRAME, "mastiff_slat", "Blindage-cage", "mod_reactive", T_T_HEAVY_PLATES, 12, 5, [(COPPER_PLATE, 12), (GEAR, 2)], "Dégâts des obus, missiles et bombes −60 %."),
+    md!(U_MASTIFF, SLOT_KIT, "mastiff_sensors", "Capteurs multispectraux", "mod_radar", T_T_SENSORS, 10, 4, [(COPPER_PLATE, 8), (CIRCUIT, 3)], "Radar de 30 cases ; repère à 14 cases ce qui est camouflé ou enterré."; radar: 30),
     md!(U_MASTIFF, SLOT_KIT, "mastiff_shock", "Coque électrifiée", "mod_shock", T_T_GEAR, 10, 4, [(STEEL, 4)], "Renvoie à l'agresseur la moitié des coups reçus au corps à corps."),
-    md!(U_MASTIFF, SLOT_KIT, "mastiff_nanites", "Nanoréparateurs", "mod_repair", T_T_GEAR, 12, 6, [(COPPER_PLATE, 6), (CIRCUIT, 4)], "Lui et vos unités à moins de 5 cases regagnent 1 % de leurs points de vie par seconde."),
+    md!(U_MASTIFF, SLOT_KIT, "mastiff_nanites", "Nanoréparateurs", "mod_repair", T_T_FIELD_REPAIR, 12, 6, [(COPPER_PLATE, 6), (CIRCUIT, 4)], "Lui et vos unités à moins de 5 cases regagnent 1 % de leurs points de vie par seconde."),
     // ----- Berger -----
     md!(U_SHEPHERD, SLOT_ARM, "shepherd_arc", "Arc paralysant", "mod_arc", T_T_GEAR, 40, 25, [(STEEL, 30), (CIRCUIT, 30), (COPPER_PLATE, 40)], "Remplace la décharge : 1 600 dégâts en zone, et paralyse 1,5 s ce qu'elle touche, géants exceptés."),
-    md!(U_SHEPHERD, SLOT_ARM, "shepherd_mortar", "Mortier lourd", "mod_mortar", T_T_GEAR, 45, 30, [(STEEL, 50), (GEAR, 30), (AMMO, 20)], "S'ajoute à la décharge : obus de 1 040 dégâts en zone toutes les 4,75 s, portée 50 cases, pas à moins de 10."),
-    md!(U_SHEPHERD, SLOT_ARM, "shepherd_plasma", "Lance-plasma", "mod_flame", T_T_GEAR, 45, 30, [(STEEL, 30), (COPPER_PLATE, 40), (PROCESSOR, 8)], "S'ajoute à la décharge : jet de 3 s, 1 060 dégâts/s, portée 26 cases, +50 % contre le vivant."),
-    md!(U_SHEPHERD, SLOT_FRAME, "shepherd_legs", "Jambes télescopiques", "mod_legs", T_T_GEAR, 40, 25, [(STEEL, 40), (GEAR, 40)], "Vitesse +45 %, vision 48 cases au lieu de 36."; speed: 45, vision: 48),
-    md!(U_SHEPHERD, SLOT_FRAME, "shepherd_plate", "Blindage lourd", "mod_plate", T_T_GEAR, 40, 25, [(IRON_PLATE, 120), (STEEL, 40)], "Dégâts subis −35 %, vitesse −10 %."; armor: 35, speed: -10),
-    md!(U_SHEPHERD, SLOT_FRAME, "shepherd_reactive", "Blindage réactif", "mod_reactive", T_T_GEAR, 35, 20, [(STEEL, 40), (AMMO, 20)], "Dégâts des obus, missiles et bombes −60 %."),
-    md!(U_SHEPHERD, SLOT_KIT, "shepherd_relay", "Relais de commandement", "mod_relay", T_T_GEAR, 30, 20, [(COPPER_PLATE, 60), (CIRCUIT, 20)], "Vos unités à moins de 18 cases vont 30 % plus vite, au lieu de 15 % à 12 cases."),
+    md!(U_SHEPHERD, SLOT_ARM, "shepherd_mortar", "Mortier lourd", "mod_mortar", T_T_ROCKETS, 45, 30, [(STEEL, 50), (GEAR, 30), (AMMO, 20)], "S'ajoute à la décharge : obus de 1 040 dégâts en zone toutes les 4,75 s, portée 50 cases, pas à moins de 10."),
+    md!(U_SHEPHERD, SLOT_ARM, "shepherd_plasma", "Lance-plasma", "mod_flame", T_T_FLAME, 45, 30, [(STEEL, 30), (COPPER_PLATE, 40), (PROCESSOR, 8)], "S'ajoute à la décharge : jet de 3 s, 1 060 dégâts/s, portée 26 cases, +50 % contre le vivant."),
+    md!(U_SHEPHERD, SLOT_FRAME, "shepherd_legs", "Jambes télescopiques", "mod_legs", T_T_ENGINES, 40, 25, [(STEEL, 40), (GEAR, 40)], "Vitesse +45 %, vision 48 cases au lieu de 36."; speed: 45, vision: 48),
+    md!(U_SHEPHERD, SLOT_FRAME, "shepherd_plate", "Blindage lourd", "mod_plate", T_T_HEAVY_PLATES, 40, 25, [(IRON_PLATE, 120), (STEEL, 40)], "Dégâts subis −35 %, vitesse −10 %."; armor: 35, speed: -10),
+    md!(U_SHEPHERD, SLOT_FRAME, "shepherd_reactive", "Blindage réactif", "mod_reactive", T_T_HEAVY_PLATES, 35, 20, [(STEEL, 40), (AMMO, 20)], "Dégâts des obus, missiles et bombes −60 %."),
+    md!(U_SHEPHERD, SLOT_KIT, "shepherd_relay", "Relais de commandement", "mod_relay", T_T_SENSORS, 30, 20, [(COPPER_PLATE, 60), (CIRCUIT, 20)], "Vos unités à moins de 18 cases vont 30 % plus vite, au lieu de 15 % à 12 cases."),
     md!(U_SHEPHERD, SLOT_KIT, "shepherd_bay", "Baie d'assemblage", "mod_workshop", T_T_GEAR, 45, 30, [(STEEL, 40), (GEAR, 30), (CIRCUIT, 20)], "Assemble un Mâtin toutes les 30 s, payé dans les réserves à 30 cases ; quatre à la fois au plus."),
     md!(U_SHEPHERD, SLOT_KIT, "shepherd_shield", "Projecteur de bouclier", "mod_shield", T_T_BUBBLE, 45, 35, [(STEEL, 30), (CIRCUIT, 40), (WAFER, 12)], "Bulle de 8 cases, 5 000 points. Brisée, elle revient après 10 s."; shield: (8, 5000)),
     // ----- chariot bouclier (bulle d'origine : 6 cases, 3 000 points, pleine en 30 s, revient 10 s après sa rupture) -----
@@ -452,26 +462,36 @@ pub static MODS: [ModDef; 150] = [
     md!(U_CH_WORKSHOP, SLOT_TOW, "shop_tow1", "Double rayon", "mod_hook", T_T_FITTINGS, 25, 8, [(COPPER_PLATE, 16), (CIRCUIT, 4), (GEAR, 6)], "Le mécano tracte 2 épaves à la fois au lieu d'une."),
     md!(U_CH_WORKSHOP, SLOT_TOW, "shop_tow2", "Triple rayon", "mod_hook", T_T_FITTINGS2, 35, 14, [(COPPER_PLATE, 24), (CIRCUIT, 8), (STEEL, 6)], "Le mécano tracte 3 épaves à la fois.", 2, M_SHOP_TOW1),
     // ----- Bouvier (canons jumelés d'origine : 2 × 105 toutes les 0,5 s, 22 cases) -----
-    md!(U_DROVER, SLOT_ARM, "drover_rotary", "Canons rotatifs", "mod_fast", T_T_GEAR, 20, 8, [(STEEL, 6), (GEAR, 8)], "Remplace les canons : 533 dégâts/s au lieu de 420, portée 18 cases au lieu de 22."),
-    md!(U_DROVER, SLOT_ARM, "drover_breach", "Canon de brèche", "mod_mortar", T_T_GEAR, 22, 10, [(STEEL, 10), (AMMO, 6)], "Remplace les canons : obus de 520 dégâts en zone toutes les 1,5 s, portée 26 cases ; vise d'abord les bâtiments."),
-    md!(U_DROVER, SLOT_ARM, "drover_rockets", "Nacelles de roquettes", "mod_rockets", T_T_GEAR, 20, 8, [(STEEL, 6), (AMMO, 4), (CIRCUIT, 2)], "S'ajoute aux canons : 6 roquettes de 60 dégâts en zone toutes les 4 s, portée 30 cases."),
-    md!(U_DROVER, SLOT_FRAME, "drover_plate", "Blindage lourd", "mod_plate", T_T_GEAR, 18, 8, [(STEEL, 14)], "Dégâts subis −35 %, vitesse −10 %."; armor: 35, speed: -10),
-    md!(U_DROVER, SLOT_FRAME, "drover_servo", "Servomoteurs", "mod_piston", T_T_GEAR, 18, 8, [(GEAR, 10), (ENGINE, 2)], "Vitesse +30 %."; speed: 30),
-    md!(U_DROVER, SLOT_FRAME, "drover_reactive", "Plastron réactif", "mod_reactive", T_T_GEAR, 18, 8, [(STEEL, 8), (AMMO, 8)], "Dégâts des obus, missiles et bombes −60 %."),
-    md!(U_DROVER, SLOT_KIT, "drover_repair", "Bras de réparation", "mod_repair", T_T_GEAR, 15, 6, [(GEAR, 4), (CIRCUIT, 4)], "Regagne 1 % de ses points de vie par seconde."; regen: 10),
+    md!(U_DROVER, SLOT_ARM, "drover_rotary", "Canons rotatifs", "mod_fast", T_T_CANNONS, 20, 8, [(STEEL, 6), (GEAR, 8)], "Remplace les canons : 533 dégâts/s au lieu de 420, portée 18 cases au lieu de 22."),
+    md!(U_DROVER, SLOT_ARM, "drover_breach", "Canon de brèche", "mod_mortar", T_T_CANNONS, 22, 10, [(STEEL, 10), (AMMO, 6)], "Remplace les canons : obus de 520 dégâts en zone toutes les 1,5 s, portée 26 cases ; vise d'abord les bâtiments."),
+    md!(U_DROVER, SLOT_ARM, "drover_rockets", "Nacelles de roquettes", "mod_rockets", T_T_ROCKETS, 20, 8, [(STEEL, 6), (AMMO, 4), (CIRCUIT, 2)], "S'ajoute aux canons : 6 roquettes de 60 dégâts en zone toutes les 4 s, portée 30 cases."),
+    md!(U_DROVER, SLOT_FRAME, "drover_plate", "Blindage lourd", "mod_plate", T_T_HEAVY_PLATES, 18, 8, [(STEEL, 14)], "Dégâts subis −35 %, vitesse −10 %."; armor: 35, speed: -10),
+    md!(U_DROVER, SLOT_FRAME, "drover_servo", "Servomoteurs", "mod_piston", T_T_ENGINES, 18, 8, [(GEAR, 10), (ENGINE, 2)], "Vitesse +30 %."; speed: 30),
+    md!(U_DROVER, SLOT_FRAME, "drover_reactive", "Plastron réactif", "mod_reactive", T_T_HEAVY_PLATES, 18, 8, [(STEEL, 8), (AMMO, 8)], "Dégâts des obus, missiles et bombes −60 %."),
+    md!(U_DROVER, SLOT_KIT, "drover_repair", "Bras de réparation", "mod_repair", T_T_FIELD_REPAIR, 15, 6, [(GEAR, 4), (CIRCUIT, 4)], "Regagne 1 % de ses points de vie par seconde."; regen: 10),
     md!(U_DROVER, SLOT_KIT, "drover_shield", "Bulle d'escorte", "mod_shield", T_T_BUBBLE, 25, 10, [(STEEL, 8), (CIRCUIT, 10)], "Bulle de 5 cases, 1 500 points. Brisée, elle revient après 10 s."; shield: (5, 1500)),
-    md!(U_DROVER, SLOT_KIT, "drover_scope", "Télémètre", "mod_radar", T_T_GEAR, 15, 6, [(COPPER_PLATE, 10), (CIRCUIT, 4)], "Vision de 40 cases au lieu de 28, radar de 40 cases."; vision: 40, radar: 40),
+    md!(U_DROVER, SLOT_KIT, "drover_scope", "Télémètre", "mod_radar", T_T_SENSORS, 15, 6, [(COPPER_PLATE, 10), (CIRCUIT, 4)], "Vision de 40 cases au lieu de 28, radar de 40 cases."; vision: 40, radar: 40),
     // ----- Gardian (canons de rempart d'origine : 2 obus de 420 en zone toutes les 1,2 s, 28 cases) -----
     md!(U_HERDER, SLOT_ARM, "herder_rail", "Canon à rail", "mod_rail", T_T_RAIL, 40, 30, [(STEEL, 30), (PROCESSOR, 8), (ENERGY_CELL, 2)], "Remplace les canons : 1 500 dégâts sur une cible toutes les 2 s, portée 44 cases."),
-    md!(U_HERDER, SLOT_ARM, "herder_revolver", "Canons-revolvers", "mod_gun", T_T_GEAR, 30, 15, [(STEEL, 20), (GEAR, 16), (AMMO, 10)], "Remplace les canons : 960 dégâts/s sur une cible, portée 24 cases."),
-    md!(U_HERDER, SLOT_ARM, "herder_flame", "Lance-flammes lourds", "mod_flame", T_T_GEAR, 30, 15, [(STEEL, 12), (COPPER_PLATE, 30), (FUEL, 10)], "Remplace les canons : 544 dégâts/s en zone, portée 12 cases, +50 % contre le vivant."),
-    md!(U_HERDER, SLOT_FRAME, "herder_plate", "Blindage lourd", "mod_plate", T_T_GEAR, 30, 15, [(IRON_PLATE, 60), (STEEL, 24)], "Dégâts subis −35 %, vitesse −10 %."; armor: 35, speed: -10),
-    md!(U_HERDER, SLOT_FRAME, "herder_reactive", "Blindage réactif", "mod_reactive", T_T_GEAR, 28, 15, [(STEEL, 24), (AMMO, 16)], "Dégâts des obus, missiles et bombes −60 %."),
-    md!(U_HERDER, SLOT_FRAME, "herder_drive", "Vérins de marche", "mod_legs", T_T_GEAR, 28, 15, [(STEEL, 16), (ENGINE, 6)], "Vitesse +35 %."; speed: 35),
+    md!(U_HERDER, SLOT_ARM, "herder_revolver", "Canons-revolvers", "mod_gun", T_T_CANNONS, 30, 15, [(STEEL, 20), (GEAR, 16), (AMMO, 10)], "Remplace les canons : 960 dégâts/s sur une cible, portée 24 cases."),
+    md!(U_HERDER, SLOT_ARM, "herder_flame", "Lance-flammes lourds", "mod_flame", T_T_FLAME, 30, 15, [(STEEL, 12), (COPPER_PLATE, 30), (FUEL, 10)], "Remplace les canons : 544 dégâts/s en zone, portée 12 cases, +50 % contre le vivant."),
+    md!(U_HERDER, SLOT_FRAME, "herder_plate", "Blindage lourd", "mod_plate", T_T_HEAVY_PLATES, 30, 15, [(IRON_PLATE, 60), (STEEL, 24)], "Dégâts subis −35 %, vitesse −10 %."; armor: 35, speed: -10),
+    md!(U_HERDER, SLOT_FRAME, "herder_reactive", "Blindage réactif", "mod_reactive", T_T_HEAVY_PLATES, 28, 15, [(STEEL, 24), (AMMO, 16)], "Dégâts des obus, missiles et bombes −60 %."),
+    md!(U_HERDER, SLOT_FRAME, "herder_drive", "Vérins de marche", "mod_legs", T_T_ENGINES, 28, 15, [(STEEL, 16), (ENGINE, 6)], "Vitesse +35 %."; speed: 35),
     md!(U_HERDER, SLOT_KIT, "herder_shield", "Projecteur de bouclier", "mod_shield", T_T_BUBBLE, 35, 20, [(STEEL, 16), (CIRCUIT, 24), (WAFER, 6)], "Bulle de 7 cases, 4 000 points. Brisée, elle revient après 10 s."; shield: (7, 4000)),
-    md!(U_HERDER, SLOT_KIT, "herder_nanites", "Nanoréparateurs", "mod_repair", T_T_GEAR, 30, 15, [(COPPER_PLATE, 16), (CIRCUIT, 10)], "Lui et vos unités à moins de 7 cases regagnent 1 % de leurs points de vie par seconde."),
+    md!(U_HERDER, SLOT_KIT, "herder_nanites", "Nanoréparateurs", "mod_repair", T_T_FIELD_REPAIR, 30, 15, [(COPPER_PLATE, 16), (CIRCUIT, 10)], "Lui et vos unités à moins de 7 cases regagnent 1 % de leurs points de vie par seconde."),
     md!(U_HERDER, SLOT_KIT, "herder_radar", "Mât radar", "mod_radar", T_T_RECON, 25, 12, [(COPPER_PLATE, 20), (CIRCUIT, 8)], "Radar de 50 cases, vision de 40 cases au lieu de 32."; radar: 50, vision: 40),
     md!(U_HERDER, SLOT_SHOULDER, "herder_rockets", "Roquettes d'épaule", "mod_rockets", T_T_HERDER, 30, 15, [(STEEL, 14), (AMMO, 10), (CIRCUIT, 6)], "S'ajoute aux canons : 8 roquettes de 70 dégâts en zone toutes les 5 s, portée 34 cases."),
     md!(U_HERDER, SLOT_SHOULDER, "herder_flak", "Affût antiaérien d'épaule", "mod_flak", T_T_HERDER, 30, 15, [(STEEL, 12), (GEAR, 10), (CIRCUIT, 8)], "S'ajoute aux canons : 150 dégâts/s en zone contre l'air, portée 30 cases."),
     md!(U_HERDER, SLOT_SHOULDER, "herder_mortar", "Mortier d'épaule", "mod_mortar", T_T_HERDER, 35, 18, [(STEEL, 20), (GEAR, 10), (AMMO, 12)], "S'ajoute aux canons : obus de 600 dégâts en zone toutes les 4 s, de 8 à 44 cases ; il tire en chemin."),
+    // ----- générateur nomade : spécialité, autre branche que les grands réservoirs -----
+    md!(U_CH_GENERATOR, SLOT_SPEC, "gen_steam", "Turbine à vapeur", "mod_steam", T_T_FITTINGS2, 30, 12, [(COPPER_PLATE, 20), (STEEL, 6), (GEAR, 6)], "Déployé sur un geyser : ne brûle rien et produit sa puissance × la pureté du geyser, qui ondule de 50 % à 150 % sur une minute. Ailleurs, générateur ordinaire."),
+    // ----- droïde roulant nomade (laser simple d'origine : 48 toutes les 0,6 s, 16 cases ; sans bulle) -----
+    md!(U_T_ROLL_DROID, SLOT_ARM, "t_droid_twin", "Canons jumelés", "mod_gun", T_T_GEAR, 12, 4, [(STEEL, 3), (CIRCUIT, 2)], "Remplace le laser : deux tirs de 48 toutes les 0,7 s au lieu d'un toutes les 0,6 s (+70 %)."),
+    md!(U_T_ROLL_DROID, SLOT_ARM, "t_droid_heavy", "Laser lourd", "mod_rail", T_T_CANNONS, 14, 5, [(STEEL, 4), (COPPER_PLATE, 6), (CIRCUIT, 2)], "Remplace le laser : 120 dégâts toutes les 1,1 s, portée 22 cases au lieu de 16."),
+    md!(U_T_ROLL_DROID, SLOT_FRAME, "t_droid_plate", "Roue blindée", "mod_plate", T_T_HEAVY_PLATES, 12, 4, [(STEEL, 4)], "Dégâts subis −30 %."; armor: 30),
+    md!(U_T_ROLL_DROID, SLOT_FRAME, "t_droid_motor", "Moteur de roue", "mod_engine", T_T_ENGINES, 12, 4, [(GEAR, 4), (ENGINE, 1)], "Vitesse +30 %."; speed: 30),
+    md!(U_T_ROLL_DROID, SLOT_KIT, "t_droid_shield", "Bulle personnelle", "mod_shield", T_T_BUBBLE, 20, 8, [(STEEL, 4), (CIRCUIT, 6)], "Bulle de 3/4 de case qui n'entoure que lui, 1 320 points, levée seulement déployé. Brisée, elle revient après 10 s."; shield: (1, 1320)),
+    md!(U_T_ROLL_DROID, SLOT_KIT, "t_droid_quick", "Déploiement éclair", "mod_piston", T_T_ENGINES, 12, 4, [(GEAR, 4), (CIRCUIT, 2)], "Se déplie en 0,3 s au lieu de 0,6 s."),
+    md!(U_T_ROLL_DROID, SLOT_KIT, "t_droid_repair", "Bras de réparation", "mod_repair", T_T_FIELD_REPAIR, 10, 4, [(GEAR, 2), (CIRCUIT, 2)], "Regagne 1 % de ses points de vie par seconde."; regen: 10),
 ];

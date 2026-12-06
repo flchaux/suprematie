@@ -13,7 +13,7 @@ import { barInView, broodOf, pipLayout, PIPS_PER_ROW, prodOf, siteBarOf, tameOf 
 import { setTeamColor, setAccentColor } from "../materials.ts";
 import { ASCENSEUR_MAT } from "../../../../../assets/models/buildings.ts";
 import { groundHeight, HSCALE } from "../terrain.ts";
-import { sideFeeds, splitterOuts } from "../../game/belts.ts";
+import { LevelNeighbours, markBeltLevel, markGroundTile, occupiedBelow, sideFeeds, splitterOuts } from "../../game/belts.ts";
 import type { Entities } from "../entities.ts";
 import { ANG, TAME_RING, UP, dirQuat, tmpC, tmpM, tmpM2, tmpQ, tmpQ2, tmpQ3, tmpS, tmpV, tmpV2, type FrameCtx } from "./common.ts";
 import type { KindMesh } from "./kindMesh.ts";
@@ -29,7 +29,7 @@ const LIFT_DASH_Y0 = 0.1;
 const LIFT_DASH_SPAN = FLOOR_H + 0.1;
 
 /** Teinte vive de chaque ressource extraite (plus lisible que la couleur d'objet, souvent terne). */
-const ORE_TINTS: Record<string, number> = { iron_ore: 0x6f9be0, copper_ore: 0xf07a2a, silicon: 0xf2e6b0, hydrocarbon: 0xa050e0, crystal: 0x40f0ff };
+const ORE_TINTS: Record<string, number> = { iron_ore: 0x6f9be0, copper_ore: 0xf07a2a, silicon: 0xf2e6b0, hydrocarbon: 0xa050e0, crystal: 0x40f0ff, metal_ore: 0xb09070 };
 const oreCache = new Map<number, THREE.Color>();
 function oreTint(item: number, data: GameData): THREE.Color | null {
   if (!item || item === 255) return null;
@@ -42,6 +42,11 @@ function oreTint(item: number, data: GameData): THREE.Color | null {
   }
   return c;
 }
+
+/** Voisins par niveau des tapis de l'image (jonctions en T), réutilisés d'une image à l'autre. */
+const levelNb = new LevelNeighbours();
+/** Écart des montants d'un tapis surélevé au-dessus d'un autre (coins de la case, hors de tout tapis). */
+const TRESTLE = 0.42;
 
 /** Bâtiments de l'image : un premier parcours relève les voisinages (murs, racines, tapis au sol, répartiteurs, gisements recouverts), le second dessine. */
 export function drawBuildings(e: Entities, ctx: FrameCtx): void {
@@ -73,8 +78,12 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
   const rootCells = new Map<number, number>();
   // tapis du sol terminés : case -> direction (goulottes des extracteurs)
   const groundBelts = new Map<number, number>();
+  // tapis par niveau (raccords, piliers) : case -> relevé (markBeltLevel dans game/belts.ts)
+  const beltLevels = levelNb.levels;
+  beltLevels.clear();
   // répartiteurs terminés : case -> sorties (masque de directions), comptés comme des tapis pour les jonctions
-  const splitterOutsAt = new Map<number, number>();
+  const splitterOutsAt = levelNb.splitters;
+  splitterOutsAt.clear();
   let o = f.buildingOff;
   for (let i = 0; i < f.nBuildings; i++, o += BUILDING_WORDS) {
     const bd = e.data.buildings[buf[o + 1] & 0xff];
@@ -86,8 +95,18 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
       const bz = (buf[o + 2] >>> 16) & 0xffff;
       for (let dz = 0; dz < bd.h; dz++) for (let dx = 0; dx < bd.w; dx++) rootCells.set(((bx + dx) | ((bz + dz) << 16)) >>> 0, ((buf[o + 1] >> 8) & 0xff) + 1);
     }
-    else if (cls === BClass.Belt && buf[o + 4] >= 65536 && ((buf[o + 1] >>> 28) & 3) === 0) groundBelts.set(buf[o + 2] >>> 0, (buf[o + 1] >> 16) & 3);
-    else if (bd?.key === "splitter" && buf[o + 4] >= 65536) splitterOutsAt.set(buf[o + 2] >>> 0, splitterOuts((buf[o + 1] >> 16) & 3, (buf[o + 5] >>> 24) & 3));
+    else if (cls === BClass.Belt) {
+      const key = buf[o + 2] >>> 0;
+      const fl = (buf[o + 1] >>> 28) & 3;
+      const complete = buf[o + 4] >= 65536;
+      if (complete && fl === 0) groundBelts.set(key, (buf[o + 1] >> 16) & 3);
+      beltLevels.set(key, markBeltLevel(beltLevels.get(key) ?? 0, fl, buf[o + 5] & 4 ? (buf[o + 5] >> 3) & 3 : -1, (buf[o + 1] >> 16) & 3, complete));
+    }
+    if (bd && cls !== BClass.Belt && bd.w === 1 && bd.h === 1) {
+      const key = buf[o + 2] >>> 0;
+      beltLevels.set(key, markGroundTile(beltLevels.get(key) ?? 0));
+      if (bd.key === "splitter" && buf[o + 4] >= 65536) splitterOutsAt.set(key, splitterOuts((buf[o + 1] >> 16) & 3, (buf[o + 5] >>> 24) & 3));
+    }
     // gisement (2 × 2 cases) recouvert par un bâtiment : ses roches hautes seront cachées
     if (bd && bd.w > 1 && e.spotAt.size) {
       const bx = buf[o + 2] & 0xffff;
@@ -112,7 +131,9 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
     const cx = bx + def.w / 2;
     const cz = bz + def.h / 2;
     const enemy = teamOf(owner) !== myTeam;
-    if (enemy && !seen(cx, cz, 8 | 1)) continue;
+    // bâtiment ennemi : seulement là où il est vu ; ailleurs, la mémoire du joueur le montre en fantôme gris
+    // à sa dernière place connue (render/overlay.ts setRemembered, game/fogMemory.ts)
+    if (enemy && !seen(cx, cz, 1)) continue;
     const col = e.teamColors[cslot(owner)];
     if (strategic && def.cls !== BClass.Belt && def.cls !== BClass.Inserter) {
       const ic = e.icons[3];
@@ -130,8 +151,9 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
     const shape = def.cls === BClass.Belt ? buf[o + 5] & 3 : 0;
     // extracteur, dépôt, générateur ou usine d'unités des Industriels amélioré : modèle de son niveau
     const lvl = def.cls === BClass.Extractor || def.cls === BClass.Depot || def.cls === BClass.Power || def.key === "splitter" || def.key === "furnace" || (def.cls === BClass.Factory && !def.race) ? (buf[o + 5] >>> 24) & 3 : 0;
-    // tapis droit au sol rejoint par le côté : variante au rebord ouvert (jonction en T continue)
-    const junction = def.cls === BClass.Belt && !shape && buf[o + 4] >= 65536 && ((buf[o + 1] >>> 28) & 3) === 0 && (buf[o + 5] & 4) === 0 ? beltJunction(e, kind, bx, bz, dir, groundBelts, splitterOutsAt) : undefined;
+    // tapis droit rejoint par le côté par un tapis de son niveau : variante au rebord ouvert (jonction en
+    // T continue) ; un ascenseur ou un tapis d'un autre niveau (pont au-dessus, tapis enjambé) n'ouvre rien
+    const junction = def.cls === BClass.Belt && !shape && buf[o + 4] >= 65536 && (buf[o + 5] & 4) === 0 ? beltJunction(e, kind, bx, bz, dir, (buf[o + 1] >>> 28) & 3) : undefined;
     // rail en virage : forme 1 + c (simulation, d'après les rails voisins) reliant les côtés c et c + 1 ;
     // le modèle relie l'arrière (côté dir + 2) et la gauche (côté dir + 1) : dir = c + 3
     const railShape = def.cls === BClass.Rail ? buf[o + 5] & 7 : 0;
@@ -209,8 +231,20 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
       }
       tmpQ.setFromAxisAngle(UP, Math.PI / 2 - (dir * Math.PI) / 2);
     }
-    // tapis surélevé : pilier sous la case
-    if (def.cls === BClass.Belt && floor > 0 && !mast) support(cx, ground, cz, 0.16, floor * FLOOR_H - 0.02, 0.16, tmpQ);
+    // tapis surélevé : pilier sous la case ; au-dessus d'un autre tapis (ou d'un répartiteur, d'un mur…),
+    // un portique : quatre montants aux coins de la case, hors de tout tapis, et deux traverses sous le
+    // tapis à ses bords d'entrée et de sortie, pour que le tapis du dessous reste dégagé
+    if (def.cls === BClass.Belt && floor > 0 && !mast) {
+      const top = floor * FLOOR_H - 0.02;
+      if (occupiedBelow(beltLevels.get((bx | (bz << 16)) >>> 0), floor)) {
+        for (let k = 0; k < 4; k++) support(cx + (k & 1 ? TRESTLE : -TRESTLE), ground, cz + (k & 2 ? TRESTLE : -TRESTLE), 0.07, top, 0.07, tmpQ);
+        tmpV2.set(0, 0, TRESTLE).applyQuaternion(tmpQ);
+        const ox = tmpV2.x;
+        const oz = tmpV2.z;
+        support(cx + ox, y - 0.07, cz + oz, 2 * TRESTLE + 0.07, 0.06, 0.07, tmpQ);
+        support(cx - ox, y - 0.07, cz - oz, 2 * TRESTLE + 0.07, 0.06, 0.07, tmpQ);
+      } else support(cx, ground, cz, 0.16, top, 0.16, tmpQ);
+    }
     if (mast) {
       const li = e.nLifts++;
       const l = (e.lifts[li] ??= { x: 0, z: 0, y: 0, orient: 0, up: false, ready: false, parked: -1 });
@@ -279,7 +313,7 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
         rseg.n++;
       }
     }
-    const seg = def.key === "bramble" ? e.brambleSeg : e.wallSeg;
+    const seg = def.key === "bramble" ? e.brambleSeg : def.key === "armored_wall" ? (e.armoredWallSeg ?? e.wallSeg) : e.wallSeg;
     if (def.cls === BClass.Wall && seg) {
       // un pan vers chaque voisin (est, sud, ouest, nord) qui est un mur du même camp
       const team = teamOf(owner);
@@ -310,11 +344,12 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
       else if (def.cls === BClass.Inserter) {
         const phase = (buf[o + 5] >> 8) & 0xff;
         const timer = (buf[o + 5] >> 16) & 0xff;
-        // la pince est à l'avant du modèle (angle 0 : devant, sur la case de dépose) ; à la prise, elle est
-        // tournée d'un quart, d'un demi ou de trois quarts de tour (-sweep). Phase 1 : chargée, elle va
-        // de la prise à la dépose ; 2 : à la dépose ; 3 : à vide, elle revient ; 0 : elle attend à la prise.
+        // la pince est à l'avant du modèle (angle 0 : devant) ; à la prise, derrière (-π) ; à la dépose,
+        // tournée d'un quart, d'un demi ou de trois quarts de tour depuis la prise (sweep : à droite, devant
+        // ou à gauche, voir armDropDir). Phase 1 : chargée, elle va de la prise à la dépose ; 2 : à la
+        // dépose ; 3 : à vide, elle revient ; 0 : elle attend à la prise.
         const sweep = ((buf[o + 6] & 3 || 2) * Math.PI) / 2;
-        rot = phase === 1 ? (-sweep * timer) / 6 : phase === 2 ? 0 : phase === 3 ? -sweep * (1 - timer / 6) : -sweep;
+        rot = sweep - Math.PI + (phase === 1 ? (-sweep * timer) / 6 : phase === 2 ? 0 : phase === 3 ? -sweep * (1 - timer / 6) : -sweep);
       } else if (bflags & BF.WORKING && upg === 0) rot = performance.now() / 300;
       // EPPZ d'une ruine : il flotte en tournant tant qu'il n'est pas pris, puis disparaît
       const gone = p.mode === 4 && !(bflags & BF.WORKING) ? 0.001 : 1;
@@ -352,7 +387,8 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
         st.seen = e.frameN;
         if ((paused || now - st.since > 2000) && nd < 2000) {
           const s = Math.max(0.9, Math.min(3, iconScale * 0.9));
-          tmpM.compose(tmpV.set(cx, y + km.height + 0.9 * s, cz), camQ, tmpS.set(s, s, s));
+          // au-dessus du point le plus haut du modèle, comme l'icône de production (markers.ts), qu'elle surplombe
+          tmpM.compose(tmpV.set(cx, y + km.top + 0.9 * s, cz), camQ, tmpS.set(s, s, s));
           e.diag.setMatrixAt(nd, tmpM);
           (e.diagIcon.array as Float32Array)[nd] = icon;
           nd++;
@@ -478,18 +514,15 @@ function tameStep(e: Entities, ref: number, k: number, simT: number): number {
 }
 
 /**
- * Variante d'un tapis droit en (x, z), tourné vers `dir`, rejoint par le côté : un tapis au sol voisin,
- * perpendiculaire, qui pointe vers lui, ou une sortie de répartiteur (`belts` : case x | z << 16 ->
- * direction ; `splitters` : case -> sorties). Indéfini sinon.
+ * Variante d'un tapis droit en (x, z), au niveau `floor`, tourné vers `dir`, rejoint par le côté : un
+ * tapis voisin du même niveau, perpendiculaire, qui pointe vers lui sans être un ascenseur, ou une sortie
+ * de répartiteur (au sol) ; relevé de l'image dans `levelNb`. Indéfini sinon.
  */
-function beltJunction(e: Entities, kind: number, x: number, z: number, dir: number, belts: Map<number, number>, splitters: Map<number, number>): KindMesh | undefined {
+function beltJunction(e: Entities, kind: number, x: number, z: number, dir: number, floor: number): KindMesh | undefined {
   const set = e.beltJunctions.get(kind);
   if (!set) return undefined;
-  const inside = (nx: number, nz: number) => nx >= 0 && nz >= 0;
-  const m = sideFeeds(x, z, dir, {
-    belt: (nx, nz) => (inside(nx, nz) ? belts.get(nx | (nz << 16)) : undefined),
-    splitter: (nx, nz) => (inside(nx, nz) ? (splitters.get(nx | (nz << 16)) ?? 0) : 0),
-  });
+  levelNb.floor = floor;
+  const m = sideFeeds(x, z, dir, levelNb);
   // repère du modèle (tourné de π/2 - dir·π/2, voir le placement des bâtiments) : le côté dir + 1 est
   // à gauche (-x), le côté dir + 3 à droite (+x)
   const neg = (m & 1) !== 0;

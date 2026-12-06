@@ -105,9 +105,9 @@ fn the_table_of_upgrades_is_sound() {
         let k = k as u16;
         let per: Vec<usize> = (0..slots(k).len() as u8).map(|sl| MODS.iter().filter(|d| d.host == k && d.slot == sl).count()).collect();
         if k == U_CH_GENERATOR {
-            // rendement : deux choix ; spécialité : le réservoir triplé seul (les câbles longs sont devenus les
-            // lignes) ; lignes : deux paliers
-            assert_eq!(per, [2, 1, 2], "{}", u.key);
+            // rendement : deux choix ; spécialité : le réservoir triplé ou la turbine à vapeur (les câbles longs sont
+            // devenus les lignes) ; lignes : deux paliers
+            assert_eq!(per, [2, 2, 2], "{}", u.key);
         } else if k == U_CH_WORKSHOP {
             // tracteur du mécano : deux paliers
             assert_eq!(per, [2, 2, 2], "{}", u.key);
@@ -115,7 +115,7 @@ fn the_table_of_upgrades_is_sound() {
             assert_eq!(per, [2, 2], "{}", u.key);
         } else if k == U_T_CART {
             assert_eq!(per, [2], "{}", u.key);
-        } else if [U_TRACKER, U_RIDER, U_HARROW, U_TOWED_GUN, U_RAM, U_MASTIFF, U_SHEPHERD, U_DROVER].contains(&k) {
+        } else if [U_TRACKER, U_RIDER, U_HARROW, U_TOWED_GUN, U_RAM, U_MASTIFF, U_SHEPHERD, U_DROVER, U_T_ROLL_DROID].contains(&k) {
             assert!(per.len() == 3 && per.iter().all(|n| (2..=3).contains(n)), "{} : {per:?}", u.key);
         } else if k == U_HERDER {
             // le Gardian : un quatrième emplacement, ses épaules, trois armes au choix qui s'ajoutent à la sienne
@@ -510,13 +510,14 @@ fn yield_upgrades_give_more_for_the_same_ore() {
     w.buildings[b].mods = M_FURNACE_YIELD as u64;
     let mut made = 0;
     for _ in 0..8 {
-        w.buildings[b].inv[0] = 1;
+        // fonderie nomade : deux minerais par plaque
+        w.buildings[b].inv[0] = 2;
         w.buildings[b].wake = 0;
         steps(&mut w, 60);
         made += w.buildings[b].out as u32;
         w.buildings[b].out = 0;
     }
-    assert_eq!(made, 10, "8 minerais, 10 plaques");
+    assert_eq!(made, 10, "16 minerais, 10 plaques");
     // gabarits économes : un cycle sur 5 ne prend rien
     let a = place_building(&mut w, 0, B_T_ASSEMBLER, 268, 255, 0).unwrap();
     complete_building(&mut w, a);
@@ -564,11 +565,12 @@ fn drills_wear_the_deposit_according_to_their_upgrade() {
     let (wf, nf) = wear_after(M_DRILL_FAST);
     let (wc, nc) = wear_after(M_DRILL_CLEAN);
     assert_eq!((wf, wc), (2 * w0, 0), "percussion : deux fois plus d'usure ; propre : aucune");
-    assert!(w0 > 0 && nf > n0 * 3 / 2 && nc < n0, "{n0} {nf} {nc}");
+    // percussion : +60 %, moins son usure double (gisement usé de 300 ‰ au bout de 1 000 ticks, contre 150 ‰)
+    assert!(w0 > 0 && nf > n0 * 7 / 5 && nc < n0, "{n0} {nf} {nc}");
 }
 
-/// Migration : un gisement neuf rend trois fois un extracteur ; sous une foreuse nomade, il s'use en dix minutes
-/// environ jusqu'à 0,75 fois, puis se reconstitue lentement (une demi-heure) quand elle s'en va.
+/// Migration : un gisement neuf rend six fois un extracteur ; sous une foreuse nomade, il s'use en cinq minutes
+/// environ (dix avant décembre 2026) jusqu'à 0,75 fois, puis se reconstitue lentement (25 minutes) quand elle s'en va.
 #[test]
 fn a_fresh_deposit_gives_much_then_wears_out_fast() {
     use crate::transhumants::{drill_speed, WEAR_MAX, WEAR_PERIOD};
@@ -585,7 +587,7 @@ fn a_fresh_deposit_gives_much_then_wears_out_fast() {
     w.buildings[b].link = k as u32;
     w.infinite_grid = true;
     w.power_dirty = true;
-    assert_eq!(drill_speed(&w, b), 3000, "gisement neuf : trois fois un extracteur");
+    assert_eq!(drill_speed(&w, b), 6000, "gisement neuf : six fois un extracteur");
     // la sortie vidée à chaque tick : la foreuse ne s'arrête jamais
     let run = |w: &mut World, n: u32| {
         for _ in 0..n {
@@ -593,16 +595,16 @@ fn a_fresh_deposit_gives_much_then_wears_out_fast() {
             w.buildings[b].out = 0;
         }
     };
-    run(&mut w, 5 * 60 * 20);
+    run(&mut w, 150 * 20);
     let half = w.wear[k];
-    assert!((350..=450).contains(&half), "usure après 5 min : {half} ‰");
-    run(&mut w, 6 * 60 * 20);
-    assert_eq!(w.wear[k], WEAR_MAX, "épuisé après 11 min");
-    assert_eq!(drill_speed(&w, b), 750);
-    // la foreuse s'en va : le gisement se reconstitue d'un tiers de la vitesse d'usure
+    assert!((400..=450).contains(&half), "usure après 2 min 30 : {half} ‰");
+    run(&mut w, 150 * 20);
+    assert_eq!(w.wear[k], WEAR_MAX, "épuisé après 5 min");
+    assert_eq!(drill_speed(&w, b), 750, "épuisé : 0,75 fois un extracteur");
+    // la foreuse s'en va : le gisement se reconstitue cinq fois moins vite qu'il s'use
     crate::buildings::remove_building(&mut w, b, false);
     steps(&mut w, 10 * WEAR_PERIOD);
-    assert_eq!(w.wear[k], WEAR_MAX - 20);
+    assert_eq!(w.wear[k], WEAR_MAX - 30);
 }
 
 #[test]

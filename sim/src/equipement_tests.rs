@@ -207,7 +207,7 @@ fn module_specialities_change_tanks_wear_weapons_and_armor() {
     assert_eq!(crate::buildings::tank_of(&w.buildings[gen]), 3 * tank);
     w.buildings[gen].mods = (M_GEN_TANK as u64) << 8 | (M_GEN_LINES2 as u64) << 16;
     assert_eq!((crate::buildings::tank_of(&w.buildings[gen]), poles_max(&w.buildings[gen])), (3 * tank, 12));
-    for (mods, weapon) in [(0, bdef(B_T_BASTION).weapon), (M_BASTION_LONG as u64, W_BASTION_LONG as i8), ((M_BASTION_FLAK as u64) << 8, W_BASTION_DUAL as i8), (M_BASTION_LONG as u64 | (M_BASTION_FLAK as u64) << 8, W_BASTION_LONG_DUAL as i8)] {
+    for (mods, weapon) in [(0, bdef(B_T_BASTION).weapon), (M_BASTION_LONG as u64, W_BASTION_LONG as i16), ((M_BASTION_FLAK as u64) << 8, W_BASTION_DUAL as i16), (M_BASTION_LONG as u64 | (M_BASTION_FLAK as u64) << 8, W_BASTION_LONG_DUAL as i16)] {
         w.buildings[bas].mods = mods;
         assert_eq!(building_weapon(&w.buildings[bas]), weapon);
     }
@@ -278,8 +278,11 @@ fn templates_keep_only_what_fits_and_what_is_researched() {
     order(&mut w, 0, O_KIT_ACTIVE, &[U_RIDER as i32, 2]);
     assert_eq!(active(&w, 0, U_RIDER), set_of(M_RIDER_LONG, M_RIDER_PLATE, M_RIDER_LOOT));
     assert_eq!(active(&w, 0, U_RAM), 0);
-    // recherche perdue (autre partie) : le gabarit s'y limite
-    w.players[0].researched2 &= !(1u64 << (T_T_GEAR - 64));
+    // recherche perdue (autre partie) : le gabarit s'y limite, famille par famille
+    w.players[0].researched.clear(T_T_GEAR);
+    assert_eq!(active(&w, 0, U_RIDER), set_of(M_RIDER_LONG, 0, M_RIDER_LOOT));
+    w.players[0].researched.clear(T_T_CANNONS);
+    w.players[0].researched.clear(T_T_SENSORS);
     assert_eq!(active(&w, 0, U_RIDER), 0);
     // un gabarit vidé n'est plus celui de la production
     order(&mut w, 0, O_KIT_SET, &[U_RIDER as i32, 1, 0, 0, 0]);
@@ -525,4 +528,71 @@ fn saves_from_before_the_slots_move_each_upgrade_to_its_own() {
     assert_eq!(w2.units.cold[t].mods, (M_TRACKER_RADAR as u64) << 16);
     assert_eq!(w2.units.cold[h].mods, M_HOLD_BIG as u64 | (M_CART_FAST as u64) << 16 | (M_CART_BIG as u64) << 24);
     assert_eq!(unit_radar(&w2, t), 45);
+}
+
+/// Équipement de guerre ne donne plus qu'un socle : chaque famille d'équipement a sa recherche, qui la débloque sur
+/// toutes les unités qui peuvent la porter (lance-flammes du cavalier, du bélier et du Gardian, lance-plasma du Berger).
+#[test]
+fn each_family_of_gear_has_its_own_research() {
+    let (mut w, _) = game();
+    let r = spawn(&mut w, U_RIDER, 258, 255);
+    w.players[0].researched[1] = 0;
+    w.players[0].set_tech(T_T_GEAR);
+    assert!(w.players[0].has_tech(T_T_HEAVY_SHOP));
+    assert_eq!(blocked(&w, Host::U(r), M_RIDER_FLAME), 2, "Équipement de guerre seul : pas de lance-flammes");
+    assert_eq!(blocked(&w, Host::U(r), M_RIDER_TWIN), 0, "le socle reste");
+    for m in [M_RIDER_FLAME, M_RAM_FLAME, M_HERDER_FLAME, M_SHEPHERD_PLASMA] {
+        assert_eq!(MODS[m as usize].tech, T_T_FLAME, "{}", MODS[m as usize].key);
+    }
+    w.players[0].set_tech(T_T_FLAME);
+    assert_eq!(blocked(&w, Host::U(r), M_RIDER_FLAME), 0, "la recherche Lance-flammes le débloque");
+    let u = id(&w, r);
+    fit_now(&mut w, u, M_RIDER_FLAME);
+    assert_eq!(at(w.units.cold[r].mods, SLOT_ARM), M_RIDER_FLAME);
+    // le socle reste petit
+    let socle = MODS.iter().filter(|d| d.tech == T_T_GEAR).count();
+    assert!(socle <= 16, "Équipement de guerre : {socle} améliorations");
+}
+
+/// Blindages lourds, moteurs et capteurs des unités de combat ont chacun leur recherche (indices 126 à 128) ;
+/// Blindage, Trains de roulement et Guerre de mouvement gardent leur effet d'origine (Arche, chenillards, filets de
+/// camouflage et mât radar du Gardian).
+#[test]
+fn heavy_plates_engines_and_sensors_have_their_own_research() {
+    let (mut w, _) = game();
+    let m = |k: &str| MODS.iter().position(|d| d.key == k).unwrap_or_else(|| panic!("{k}")) as u8;
+    let families: [(u8, &[&str]); 3] = [
+        (T_T_HEAVY_PLATES, &["mastiff_plate", "mastiff_slat", "drover_plate", "drover_reactive", "herder_plate", "herder_reactive", "shepherd_plate", "shepherd_reactive", "t_droid_plate"]),
+        (T_T_ENGINES, &["tracker_turbo", "rider_engine", "harrow_engine", "gun_engine", "ram_engine", "mastiff_leap", "drover_servo", "herder_drive", "shepherd_legs", "t_droid_motor", "t_droid_quick"]),
+        (T_T_SENSORS, &["tracker_radar", "tracker_scope", "harrow_radar", "gun_spotter", "mastiff_sensors", "drover_scope", "shepherd_relay", "rider_loot", "ram_hook"]),
+    ];
+    for (t, keys) in families {
+        assert_eq!(MODS.iter().filter(|d| d.tech == t).count(), keys.len(), "{}", TECHS[t as usize].key);
+        for k in keys {
+            assert_eq!(MODS[m(k) as usize].tech, t, "{k}");
+        }
+    }
+    // les recherches d'origine ne débloquent plus rien sur les unités de combat, sauf ce qu'elles avaient avant
+    let combat = |d: &ModDef| [U_TRACKER, U_RIDER, U_HARROW, U_TOWED_GUN, U_RAM, U_MASTIFF, U_DROVER, U_HERDER, U_SHEPHERD].contains(&d.host);
+    assert!(!MODS.iter().any(|d| combat(d) && (d.tech == T_T_ARMOR || d.tech == T_T_DRIVE)));
+    let recon: Vec<&str> = MODS.iter().filter(|d| combat(d) && d.tech == T_T_RECON).map(|d| d.key).collect();
+    assert_eq!(recon, ["tracker_net", "gun_net", "herder_radar"]);
+    // sur une unité : verrouillé avec l'ancienne recherche, ouvert avec la nouvelle
+    let r = spawn(&mut w, U_RIDER, 258, 255);
+    let mm = spawn(&mut w, U_MASTIFF, 262, 255);
+    for k in 1..TECH_WORDS {
+        w.players[0].researched[k] = 0;
+    }
+    for t in [T_T_GEAR, T_T_ARMOR, T_T_DRIVE, T_T_RECON, T_T_MASTIFF] {
+        w.players[0].set_tech(t);
+    }
+    assert_eq!(blocked(&w, Host::U(mm), m("mastiff_plate")), 2, "Blindage seul : pas de blindage lourd");
+    assert_eq!(blocked(&w, Host::U(r), m("rider_engine")), 2, "Trains de roulement seul : pas de moteur");
+    assert_eq!(blocked(&w, Host::U(r), m("rider_loot")), 2, "Guerre de mouvement seule : pas de caissons");
+    for t in [T_T_HEAVY_PLATES, T_T_ENGINES, T_T_SENSORS] {
+        w.players[0].set_tech(t);
+    }
+    assert_eq!(blocked(&w, Host::U(mm), m("mastiff_plate")), 0);
+    assert_eq!(blocked(&w, Host::U(r), m("rider_engine")), 0);
+    assert_eq!(blocked(&w, Host::U(r), m("rider_loot")), 0);
 }

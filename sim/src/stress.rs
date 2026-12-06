@@ -36,7 +36,7 @@ fn build_reference(verbose: bool) -> World {
     // banc : réseau partout (le banc mesure la simulation, pas l'implantation des zones)
     w.infinite_grid = true;
     for pl in w.players.iter_mut() {
-        pl.researched = u64::MAX;
+        pl.researched[0] = u64::MAX;
     }
     let starts = w.map.starts.clone();
     let mut buildings = 0;
@@ -213,8 +213,8 @@ fn stress_profile() {
 pub fn trains_demo() -> World {
     let mut w = World::new(&[11, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
     w.infinite_grid = true;
-    w.players[0].researched = u64::MAX;
-    w.players[0].researched2 = u64::MAX;
+    w.players[0].researched[0] = u64::MAX;
+    w.players[0].researched[1] = u64::MAX;
     let (sx, sy) = w.map.starts[0];
     let (x0, y0) = ((sx - 10).clamp(4, 400), (sy - 10).clamp(4, 400));
     flat(&mut w, x0 - 4, y0 - 6, x0 + 80, y0 + 60);
@@ -271,7 +271,7 @@ pub fn logistics_demo() -> World {
     // démo : réseau partout
     w.infinite_grid = true;
     for pl in w.players.iter_mut() {
-        pl.researched = u64::MAX;
+        pl.researched[0] = u64::MAX;
     }
     let (sx, sy) = w.map.starts[0];
     let (x0, y0) = ((sx - 10).clamp(4, 400), (sy - 20).clamp(4, 400));
@@ -430,8 +430,8 @@ pub fn logistics_demo() -> World {
             break;
         }
     }
-    // bras en quart de tour : tourné vers le sud, il prend sur ce tapis (à sa droite) et dépose devant lui
-    let arm = put(&mut w, 0, B_INSERTER, x0 + 50, y0 + 44, 1);
+    // bras en quart de tour : tourné vers l'est, il prend sur ce tapis (derrière lui) et dépose à sa droite
+    let arm = put(&mut w, 0, B_INSERTER, x0 + 50, y0 + 44, 0);
     if arm != usize::MAX {
         w.buildings[arm].turn = 1;
     }
@@ -527,7 +527,7 @@ pub fn weapons_demo() -> World {
     // démo : réseau partout
     w.infinite_grid = true;
     for pl in w.players.iter_mut() {
-        pl.researched = u64::MAX;
+        pl.researched[0] = u64::MAX;
     }
     // au centre de la carte, loin des commandants (la mort d'un commandant élimine son armée)
     let (x0, y0) = (w.map.w / 2 - 40, w.map.h / 2 - 30);
@@ -599,8 +599,8 @@ pub fn showcase_demo() -> World {
     let mut w = World::new(&[11, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
     w.infinite_grid = true;
     for pl in w.players.iter_mut() {
-        pl.researched = u64::MAX;
-        pl.researched2 = u64::MAX;
+        // toutes les recherches (les mots au-delà de 128 aussi : tourelles lance-flammes et laser…)
+        pl.researched = Techs([u64::MAX; TECH_WORDS]);
         // de quoi poser le socle à EPPZ
         pl.eppz = 1;
     }
@@ -997,12 +997,13 @@ pub fn taming_demo() -> World {
 /// Démo des ascenseurs de tapis (?demo=ascenseurs) : deux extracteurs du joueur 0 alimentent quatre files
 /// qui changent de niveau. Tapis roulant : sol, étage 1, étage 2, puis retour au sol. Tapis rapide : une
 /// montée suivie aussitôt d'une descente, puis un ascenseur pris par le côté (virage). Tapis express :
-/// les deux étages à la suite. Tapis roulant vers le sud : montée et descente dans l'autre axe.
+/// les deux étages à la suite. Tapis roulant vers le sud : montée et descente dans l'autre axe. Puis trois
+/// extracteurs de plus : un tapis au sol enjambé par deux files (pont d'une case, longue file à l'étage).
 pub fn lifts_demo() -> World {
     let mut w = World::new(&[7, 512, 0, 2, 0, 0, 100, 100, 0, 0, 100, 100]);
     w.infinite_grid = true;
     for pl in w.players.iter_mut() {
-        pl.researched = u64::MAX;
+        pl.researched[0] = u64::MAX;
     }
     let (sx, sy) = w.map.starts[0];
     let (x0, y0) = ((sx + 4).clamp(8, w.map.w - 40), (sy - 8).clamp(8, w.map.h - 40));
@@ -1012,7 +1013,7 @@ pub fn lifts_demo() -> World {
             complete_building(w, b);
         }
     };
-    let mine = |w: &mut World, x: i32, y: i32, ore: u8| {
+    let mine = |w: &mut World, x: i32, y: i32, ore: u8, dir: u8| {
         for dy in 0..2 {
             for dx in 0..2 {
                 let i = w.map.idx(x + dx, y + dy);
@@ -1020,7 +1021,7 @@ pub fn lifts_demo() -> World {
             }
         }
         w.map.spots.push(crate::map::Spot { kind: ore, x, y, purity: 0 });
-        put(w, B_EXTRACTOR, x, y, 0, 0);
+        put(w, B_EXTRACTOR, x, y, dir, 0);
     };
     // file vers l'est : (première case, dernière case, niveau)
     let east = |w: &mut World, kind: u16, y: i32, runs: &[(i32, i32, u8)]| {
@@ -1030,7 +1031,7 @@ pub fn lifts_demo() -> World {
             }
         }
     };
-    mine(&mut w, x0, y0, IRON_ORE);
+    mine(&mut w, x0, y0, IRON_ORE, 0);
     // tapis roulant : sol, étage 1, étage 2, étage 1, sol, dépôt
     east(&mut w, B_BELT1, y0, &[(2, 5, 0), (6, 9, 1), (10, 13, 2), (14, 16, 1), (17, 19, 0)]);
     put(&mut w, B_DEPOT, x0 + 20, y0, 0, 0);
@@ -1041,7 +1042,7 @@ pub fn lifts_demo() -> World {
     }
     east(&mut w, B_BELT2, y0 + 5, &[(8, 8, 0), (9, 13, 1), (14, 16, 0)]);
     put(&mut w, B_DEPOT, x0 + 17, y0 + 5, 0, 0);
-    mine(&mut w, x0, y0 + 10, COPPER_ORE);
+    mine(&mut w, x0, y0 + 10, COPPER_ORE, 0);
     // tapis express : les deux étages à la suite, puis retour au sol
     east(&mut w, B_BELT3, y0 + 10, &[(2, 4, 0), (5, 6, 1), (7, 9, 2), (10, 10, 1), (11, 13, 0)]);
     put(&mut w, B_DEPOT, x0 + 14, y0 + 10, 0, 0);
@@ -1051,6 +1052,19 @@ pub fn lifts_demo() -> World {
         put(&mut w, B_BELT1, x0 + 5, y0 + y, 1, floor);
     }
     put(&mut w, B_DEPOT, x0 + 5, y0 + 19, 0, 0);
+    // croisements : un tapis au sol vers l'est (y0 + 18), enjambé par deux files vers le sud. En x0 + 22,
+    // sur une seule case (tracé à la souris : montée avant, pont au-dessus, descente après) ; en x0 + 26,
+    // par une longue file à l'étage 1 dont le portique enjambe le tapis
+    mine(&mut w, x0 + 18, y0 + 17, IRON_ORE, 0);
+    east(&mut w, B_BELT1, y0 + 18, &[(20, 29, 0)]);
+    mine(&mut w, x0 + 22, y0 + 11, COPPER_ORE, 1);
+    for (y, floor) in [(13, 0u8), (14, 0), (15, 0), (16, 0), (17, 0), (18, 1), (19, 1), (20, 0), (21, 0), (22, 0), (23, 0)] {
+        put(&mut w, B_BELT2, x0 + 22, y0 + y, 1, floor);
+    }
+    mine(&mut w, x0 + 26, y0 + 10, COPPER_ORE, 1);
+    for y in 12..=24 {
+        put(&mut w, B_BELT1, x0 + 26, y0 + y, 1, u8::from((14..=20).contains(&y)));
+    }
     w
 }
 
@@ -1062,7 +1076,7 @@ pub fn formation_demo() -> World {
     let mut w = World::new(&[13, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
     w.infinite_grid = true;
     for pl in w.players.iter_mut() {
-        pl.researched = u64::MAX;
+        pl.researched[0] = u64::MAX;
     }
     // près du départ du joueur 0 (la caméra y commence), à côté de son commandant
     let (sx, sy) = w.map.starts[0];
@@ -1090,7 +1104,7 @@ pub fn anciens_demo() -> World {
     let mut w = World::new(&[17, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
     w.infinite_grid = true;
     for pl in w.players.iter_mut() {
-        pl.researched = u64::MAX;
+        pl.researched[0] = u64::MAX;
         pl.eppz = 1;
     }
     let (sx, sy) = w.map.starts[0];
@@ -1154,13 +1168,14 @@ pub fn anciens_demo() -> World {
 }
 
 /// Galerie des projectiles : une rangée par arme, chaque tireur bombarde le sol à 20 cases devant lui
-/// (rien ne riposte) ; des transports adverses immobiles servent de cibles aux armes antiaériennes.
+/// (rien ne riposte) ; des transports adverses immobiles servent de cibles aux armes antiaériennes (dont le
+/// dard de la Souche).
 /// Les navires sont posés à terre : ils ne bougent pas mais tirent.
 pub fn projectiles_demo() -> World {
     let mut w = World::new(&[11, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
     w.infinite_grid = true;
     for pl in w.players.iter_mut() {
-        pl.researched = u64::MAX;
+        pl.researched[0] = u64::MAX;
     }
     let (x0, y0) = (w.map.w / 2 - 40, w.map.h / 2 - 60);
     const SHOOTERS: [u16; 25] = [4, 5, 6, 7, 10, 11, 12, 14, 15, 16, 17, 18, 23, 24, 31, 32, 33, 36, 37, 38, 40, 41, 44, 46, 48];
@@ -1177,6 +1192,8 @@ pub fn projectiles_demo() -> World {
     for (k, &kind) in [8u16, 25, 20].iter().enumerate() {
         w.spawn_unit(kind, 0, (x0 - 6) * TILE, (y0 + 10 + k as i32 * 30) * TILE);
     }
+    // dard de la Souche (aiguilles contre les avions), entre deux rangées de transports
+    w.spawn_unit(U_DART, 0, (x0 - 6) * TILE, (y0 + 25) * TILE);
     for k in 0..6 {
         w.spawn_unit(22, 1, (x0 + 2 + k * 2) * TILE, (y0 + 10 + (k % 3) * 30) * TILE);
     }
@@ -1193,8 +1210,8 @@ pub fn chantiers_demo() -> World {
     let mut w = World::new(&[23, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
     w.infinite_grid = true;
     for pl in w.players.iter_mut() {
-        pl.researched = u64::MAX;
-        pl.researched2 = u64::MAX;
+        pl.researched[0] = u64::MAX;
+        pl.researched[1] = u64::MAX;
     }
     let (sx, sy) = w.map.starts[0];
     let (x0, y0) = ((sx + 4).clamp(8, w.map.w - 60), (sy - 12).clamp(8, w.map.h - 40));
@@ -1500,7 +1517,8 @@ pub fn gue_demo() -> World {
 /// Démo des Transhumants (`?demo=nomades`) : une soute déployée et garnie, trois chariots de convoi (deux
 /// rapportent la sortie d'une fonderie éloignée, un livre des plaques à un assembleur éloigné), un
 /// générateur nomade et une file de poteaux relais ; au-dessus, un campement de modules collés (réseau de transfert,
-/// passerelles). Réseau partout.
+/// passerelles) ; en dessous, deux geysers purs, l'un sous un générateur à turbine à vapeur, l'autre libre à côté d'un
+/// chenillard générateur. Réseau partout.
 pub fn nomades_demo() -> World {
     let mut w = World::new(&[23, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
     w.infinite_grid = true;
@@ -1555,6 +1573,20 @@ pub fn nomades_demo() -> World {
         w.buildings[a].recipe = recipe("gear");
     }
     put(&mut w, B_T_LAB, cx + 3, cy + 2);
+    // geysers purs sous le générateur : l'un porte un générateur à turbine à vapeur (sans combustible), l'autre attend
+    // le chenillard générateur posé à côté (clic droit sur le geyser)
+    for gx in [hx - 8, hx + 8] {
+        for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            let i = w.map.idx(gx + dx, hy + 10 + dy);
+            w.map.deposit[i] = GEYSER;
+        }
+        w.map.spots.push(crate::map::Spot { kind: GEYSER, x: gx, y: hy + 10, purity: crate::map::PURITY_PURE });
+    }
+    w.wear.resize(w.map.spots.len(), 0);
+    if let Some(g) = put(&mut w, B_T_GENERATOR, hx - 8, hy + 10) {
+        w.buildings[g].mods = (crate::ameliorations::M_GEN_STEAM as u64) << 8;
+    }
+    w.spawn_unit(U_CH_GENERATOR, 0, (hx + 4) * TILE, (hy + 14) * TILE);
     w.power_dirty = true;
     w
 }
@@ -1565,7 +1597,7 @@ pub fn nomades_demo() -> World {
 pub fn relais_demo() -> World {
     let mut w = World::new(&[23, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
     w.infinite_grid = true;
-    w.players[0].researched = u64::MAX;
+    w.players[0].researched[0] = u64::MAX;
     let (sx, sy) = w.map.starts[0];
     let (x0, y0) = ((sx - 50).clamp(8, w.map.w - 140), (sy - 10).clamp(8, w.map.h - 40));
     flat(&mut w, x0 - 4, y0 - 8, x0 + 128, y0 + 26);
@@ -1612,8 +1644,8 @@ pub fn relais_demo() -> World {
 pub fn journal_demo() -> World {
     let mut w = World::new(&[29, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
     w.infinite_grid = true;
-    w.players[0].researched = u64::MAX;
-    w.players[1].researched = u64::MAX;
+    w.players[0].researched[0] = u64::MAX;
+    w.players[1].researched[0] = u64::MAX;
     let (sx, sy) = w.map.starts[0];
     let (x0, y0) = ((sx - 30).clamp(8, w.map.w - 90), (sy - 34).clamp(8, w.map.h - 40));
     flat(&mut w, x0 - 2, y0 - 4, x0 + 70, y0 + 22);
@@ -1654,7 +1686,7 @@ pub fn journal_demo() -> World {
     put(&mut w, 0, B_DEPOT, x0 + 2, y0 + 10, 0);
     // recherche à un cycle de la fin
     let t = T_AUTOMATION;
-    w.players[0].researched &= !(1u64 << t);
+    w.players[0].researched.clear(t);
     w.players[0].research = t;
     w.players[0].tech_progress[t as usize] = TECHS[t as usize].count.saturating_sub(1);
     if let Some(l) = put(&mut w, 0, B_LAB, x0 + 8, y0, 0) {

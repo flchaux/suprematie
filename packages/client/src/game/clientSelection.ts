@@ -12,6 +12,8 @@ import { sfx } from "../audio/sound.ts";
 import type { GameClient } from "./client.ts";
 import { TILE } from "./clientConsts.ts";
 import { ownBuilders } from "./clientBuildings.ts";
+import { planUnder, plansInRect, selectPlans, setPlanSel } from "./clientPlans.ts";
+import { factoriesFrom, factoryQuery, quickPick, scanQuick, type QuickId } from "./quickSelect.ts";
 
 export function findBuilding(c: GameClient, ref: number): { ref: number; kind: number; owner: number; x: number; y: number } | null {
   const f = c.frame;
@@ -67,6 +69,43 @@ export function selectIdleEngineer(c: GameClient, back = false): void {
   if (c.scene) {
     c.scene.target.x = next.x;
     c.scene.target.z = next.y;
+  }
+  sfx.click();
+  c.updateUi();
+}
+
+const QUICK_NONE: Record<QuickId, string> = { workers: "Aucun ouvrier", commander: "Plus de commandant", factories: "Aucune usine terminée" };
+
+/** Nos usines terminées, toutes (pas seulement celles de l'écran) : requête au Worker, gardée dans `c.quickFactories`. */
+export async function refreshQuickFactories(c: GameClient): Promise<void> {
+  if (!c.data || ui.me < 0) return;
+  c.quickFactoriesAt = performance.now();
+  const rows = await c.query<number[] | null>("quickFactories", factoryQuery(c.data, ui.me));
+  if (rows && c.data) c.quickFactories = factoriesFrom(c.data, rows);
+}
+
+/** Barre de sélection rapide (game/quickSelect.ts) : bouton ou raccourci. */
+export async function quickSelect(c: GameClient, id: QuickId): Promise<void> {
+  if (!c.frame || !c.data || ui.me < 0) return;
+  // usines : la liste à jour (une usine finie ou détruite depuis la dernière relecture)
+  if (id === "factories") await refreshQuickFactories(c);
+  const f = c.frame;
+  if (!f || !c.data) return;
+  const s = scanQuick(c.data, f.buf, f.unitOff, f.nUnits, ui.me, c.quickFactories);
+  const p = quickPick(id, s, c.selected, c.quickLast);
+  if (!p.ids.length) {
+    pushMessage(QUICK_NONE[id]);
+    sfx.error();
+    return;
+  }
+  c.selected = new Set(p.ids);
+  c.quickLast = { id, ids: p.ids };
+  ui.selDeposit = null;
+  if (ui.selPlans.length || ui.selPlan) setPlanSel(c, []);
+  if (p.focus && c.scene) {
+    c.scene.target.x = p.focus.x;
+    c.scene.target.z = p.focus.y;
+    c.scene.clampCamera();
   }
   sfx.click();
   c.updateUi();
@@ -181,10 +220,9 @@ export function clickSelect(c: GameClient, x: number, y: number, add: boolean, _
       } else if (!add) {
         const tx = Math.floor(g.x);
         const tz = Math.floor(g.z);
-        // construction prévue (fantôme) sous le curseur : sa fiche, d'où on peut l'annuler
-        const pl = plannedAt(c, tx, tz);
-        ui.selPlan = pl;
-        c.scene?.overlay?.setPlanned(c.planned, pl);
+        // construction prévue (fantôme) sous le curseur : sa fiche, d'où on peut l'annuler (Maj + glisser la déplace)
+        const pl = planUnder(c, tx, tz);
+        setPlanSel(c, pl ? [pl] : []);
         if (pl) {
           ui.selDeposit = null;
           sfx.click();
@@ -199,33 +237,6 @@ export function clickSelect(c: GameClient, x: number, y: number, add: boolean, _
     }
   }
   c.updateUi();
-}
-
-/** Construction prévue qui couvre la case (tx, tz) (et vérifie `ok`, si donné). */
-export function plannedAt(c: GameClient, tx: number, tz: number, ok?: (kind: number, x: number, y: number) => boolean): { kind: number; x: number; y: number; dir: number } | null {
-  const l = c.planned;
-  for (let i = 0; i + 3 < l.length; i += 4) {
-    const [kind, x, y, dir] = [l[i], l[i + 1], l[i + 2], l[i + 3]];
-    const d = c.data?.buildings[kind];
-    if (!d) continue;
-    if (ok) {
-      if (ok(kind, x, y)) return { kind, x, y, dir };
-      continue;
-    }
-    const w = dir & 1 ? d.h : d.w;
-    const h = dir & 1 ? d.w : d.h;
-    if (tx >= x && tx < x + w && tz >= y && tz < y + h) return { kind, x, y, dir };
-  }
-  return null;
-}
-/** Annule la construction prévue sélectionnée (touche Suppr ou bouton de sa fiche). */
-export function cancelPlan(c: GameClient): void {
-  const p = ui.selPlan;
-  if (!p) return;
-  c.cmd(Ord.cancelPlan(p.x, p.y));
-  ui.selPlan = null;
-  c.scene?.overlay?.setPlanned(c.planned, null);
-  sfx.confirm();
 }
 
 /** Bâtiment posé sur le gisement sélectionné (un extracteur), s'il y en a un. */
@@ -266,6 +277,11 @@ export function boxSelect(c: GameClient, x0: number, y0: number, x1: number, y1:
       c.selected.add(ref);
       n++;
     }
+  }
+  // ni unité ni bâtiment : nos constructions prévues (fantômes) du cadre, qu'on peut déplacer ensemble (Maj + glisser)
+  if (!n && !c.selected.size && c.map) {
+    const m = c.map;
+    if (selectPlans(c, plansInRect(c, ax, ay, bx, by, (x, z) => groundHeight(m, x, z)), add)) n++;
   }
   if (n) sfx.click();
   c.updateUi();

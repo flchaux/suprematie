@@ -5,7 +5,7 @@
   import { UNIT_DESCS } from "../game/unitDescs.ts";
   import { BUILDING_DESCS } from "../game/buildingDescs.ts";
   import { client } from "../game/client.ts";
-  import { BClass, RECIPE_NONE, ADN, SEVE, SELS, EAU, PACK1, HYDROCARBON, ENERGY_CELL, RACE_TRANSH, pausableClass } from "@supreme/shared";
+  import { unitMatchup, BClass, RECIPE_NONE, ADN, SEVE, SELS, EAU, PACK1, HYDROCARBON, ENERGY_CELL, RACE_TRANSH, LAST_RAW, pausableClass, recipeIn } from "@supreme/shared";
   import { recipeOfRace } from "../game/research.ts";
   import { recipeSheet, type CrafterInfo } from "../game/recipeSheet.ts";
   import Item from "./Item.svelte";
@@ -20,9 +20,14 @@
   import { PLAYER_COLORS } from "../models/generator.ts";
   import { NATURE_COLOR } from "@supreme/shared";
   import { factoryUnitKinds } from "../game/catalog.ts";
-  import { UNIT_TABS, queuedIn, shownTab, unitTabs, visibleKinds } from "../game/shopTabs.ts";
+  import { UNIT_TABS, queuedIn, queuedInTier, shownTab, shownTier, tierTabs, unitTabs, visibleKinds } from "../game/shopTabs.ts";
   import { keyOf } from "../game/keys.svelte.ts";
   import { BIOMES, BIOME_NAMES } from "../render/biomes.ts";
+  import { fixedSelPanel } from "../game/selPanel.ts";
+  import { isHarvester } from "../game/harvest.ts";
+  import { unitStats, fmtStat, fmtRange } from "../game/unitStats.ts";
+  import UnitStats from "./UnitStats.svelte";
+  import Requests from "./Requests.svelte";
   /** geyser : « gisement » de vapeur, pour la centrale géothermique (voir sim/src/data.rs) */
   const GEYSER = 250;
 
@@ -33,6 +38,21 @@
   /** avancement de ce que produit le bâtiment sélectionné (0 à 1 ; -1 : rien), lu dans l'image à chaque tick */
   const prod = $derived(ui.selBuilding?.prod ?? -1);
   const mine = $derived(!!sb && sb.owner === ui.me);
+  /** fiche de taille fixe : usine, machine qui produit, ou barre de progression affichée (game/selPanel.ts) */
+  const fixed = $derived(
+    !!bdef &&
+      fixedSelPanel({
+        cls: bdef.cls,
+        key: bdef.key,
+        mine,
+        prod,
+        upgrade: info?.upgrade ?? 0,
+        heart: !!info?.souche?.heart,
+        hatch: info?.souche?.hatch ?? -1,
+        modJob: !!info?.transh?.mods?.job,
+        taming: ((info?.nest as number[] | null | undefined)?.[7] ?? -1) >= 0,
+      }),
+  );
   const kinds = $derived(ui.selUnits.map((g) => g.kind));
   const has = (key: string) => !!d && kinds.some((k) => d.units[k].key === key);
   const anyFerry = $derived(!!d && kinds.some((k) => d.units[k].carry > 0 && d.units[k].layer === 4));
@@ -73,8 +93,12 @@
   /** atelier des Transhumants : onglets d'unités non vides (combat, chariots ; aucun s'il n'y en a qu'un) et celui affiché */
   const unitTabList = $derived(d ? unitTabs(d, factoryKinds, bdef?.race ?? 0) : []);
   const unitTab = $derived(shownTab(unitTabList, ui.unitTab));
+  /** usine des Industriels : onglets par palier (aucun s'il n'y en a qu'un), palier choisi pour ce type d'usine et celui affiché */
+  const tierList = $derived(d ? tierTabs(d, factoryKinds, bdef?.race ?? 0) : []);
+  const tierWant = $derived(bdef ? ui.tierTab[bdef.factory] : undefined);
+  const tierTab = $derived(shownTier(tierList, tierWant));
   // unités affichées (celles de l'onglet), même ordre que la rangée de touches de l'usine (factory1, factory2…)
-  const factoryUnits = $derived(d ? visibleKinds(d, factoryKinds, bdef?.race ?? 0, ui.unitTab).map((i) => ({ u: d.units[i], i })) : []);
+  const factoryUnits = $derived(d ? visibleKinds(d, factoryKinds, bdef?.race ?? 0, ui.unitTab, tierWant).map((i) => ({ u: d.units[i], i })) : []);
   // amélioration possible (extracteur : niveau suivant ; assembleur : modèle suivant)
   const upg = $derived.by(() => {
     if (!info || !bdef || !d) return null;
@@ -158,7 +182,7 @@
   const broodFull = $derived(!!brood && brood.litters.length >= brood.max);
   /** vitesse effective d'un fabricant : niveau de la fonderie compris (comme crafter_speed dans la simulation) */
   const cspeed = $derived(bdef ? (bdef.speed * (bdef.key === "furnace" ? (d?.furnaceLevels?.[info?.level ?? 0]?.speed ?? 100) : (info?.transh?.speed ?? 100))) / 100 : 100);
-  const allRecipes = $derived(bdef && d && bdef.cls === BClass.Crafter ? d.recipes.map((r, i) => ({ r, i })).filter(({ r }) => r.crafter === bdef.crafter && recipeOfRace(d, ui.race, r)) : []);
+  const allRecipes = $derived(bdef && d && bdef.cls === BClass.Crafter ? d.recipes.map((r, i) => ({ r: recipeIn(d, sb!.kind, r), i })).filter(({ r }) => r.crafter === bdef.crafter && recipeOfRace(d, ui.race, r)) : []);
   // seulement les recettes débloquées par nos recherches (les autres apparaissent dans l'écran des recettes)
   const recipes = $derived(allRecipes.filter(({ r }) => hasTechUI(r.tech)));
   const lockedRecipes = $derived(allRecipes.length - recipes.length);
@@ -196,9 +220,9 @@
     if (powered && info.sat < 512) return { text: info.sat === 0 ? "Sans courant : plus de combustible dans la zone" : `Sous-alimenté (${Math.round((info.sat / 1024) * 100)} %) : pas assez d'énergie`, kind: "warn" };
     // module des Transhumants : amélioration en cours d'installation
     if (info.transh?.mods?.job) return { text: `Installation d'une amélioration${bdef.cls === BClass.Depot || bdef.cls === BClass.Power ? " (toujours en service)" : " : à l'arrêt jusqu'à la fin"}`, kind: "build" };
-    if (bdef.cls === BClass.Power && !["geothermal", "eppz_socket", "ark_dock"].includes(bdef.key) && (info.fuel ?? 0) <= 0 && info.build >= 65536) return { text: "Sans combustible : il ne produit rien", kind: "warn" };
+    if (bdef.cls === BClass.Power && !["geothermal", "eppz_socket", "ark_dock"].includes(bdef.key) && !info.transh?.steam && (info.fuel ?? 0) <= 0 && info.build >= 65536) return { text: "Sans combustible : il ne produit rien", kind: "warn" };
     if (bdef.cls === BClass.Crafter && info.recipe !== RECIPE_NONE && !info.working) {
-      const r = d.recipes[info.recipe];
+      const r = recipeIn(d, sb!.kind, d.recipes[info.recipe]);
       if (info.out + r.output[1] > Math.max(4, r.output[1] * 3)) return { text: `Sortie bloquée : ${d.items[r.output[0]].name} n'est pas emporté`, kind: "warn" };
       const miss = r.inputs.filter(([, n], j) => info.inv[j] < n).map(([it]) => d.items[it].name);
       if (miss.length) return { text: `En attente de : ${miss.join(", ")}`, kind: "warn" };
@@ -232,7 +256,7 @@
       return { max: info.extractMax / 10, now: info.working && info.out < 5 ? info.extractNow / 10 : 0, item: info.recipe };
     }
     if (!info || !bdef || !d || bdef.cls !== BClass.Crafter || info.recipe === RECIPE_NONE) return null;
-    const r = d.recipes[info.recipe];
+    const r = recipeIn(d, sb!.kind, d.recipes[info.recipe]);
     const ticks = (r.time * 100) / Math.max(1, cspeed);
     const max = (1200 / ticks) * r.output[1];
     return { max, now: info.working ? max * Math.min(1, (info.sat ?? 1024) / 1024) : 0, item: r.output[0] };
@@ -305,13 +329,6 @@
   const NI = $derived(d?.items.length ?? 27);
   const stashList = (recv: boolean) => (info?.stash?.length ? (info.stash as number[]).slice(recv ? NI : 0, recv ? 2 * NI : NI).map((n, i) => ({ i, n })).filter((x) => x.i > 0 && x.n > 0) : []);
   const hpf = $derived(info && bdef ? info.hp / bdef.hp : 1);
-  /** Statistiques d'un type d'unité (fiche d'une unité étrangère) : portée (cases), dégâts par seconde, vitesse (cases/s). */
-  const unitStats = (k: number) => {
-    const u = d!.units[k];
-    const ws = u.weapons.map((i) => d!.weapons[i]).filter(Boolean);
-    const dps = ws.reduce((t, w) => t + (w.dmg * Math.max(1, w.salvo) * Math.max(1, w.sustain) * 20) / Math.max(1, w.cooldown), 0);
-    return { u, range: ws.length ? Math.max(...ws.map((w) => w.range)) : 0, dps, speed: (u.speed * 20) / 256 };
-  };
   /** la faune est le propriétaire caché qui suit les vrais joueurs */
   const isFauna = (o: number) => ui.players.length > 0 && o >= ui.players.length;
   const ownerName = (o: number) => (isFauna(o) ? "Faune" : (ui.names[o] ?? ""));
@@ -340,8 +357,15 @@
   });
 </script>
 
+<!-- catégorie de l'unité et forces et faiblesses de ses armes (sim/src/familles.rs) -->
+{#snippet matchup(k: number)}
+  {@const m = d ? unitMatchup(d, k) : null}
+  {#if m}<span class="matchup small"><b>{m.cat}</b>{#if m.good.length}{" · "}<span class="mg">efficace contre {m.good.join(", ")}</span>{/if}{#if m.bad.length}{" · "}<span class="mb">peu efficace contre {m.bad.join(", ")}</span>{/if}</span>{/if}
+{/snippet}
+
 {#if sb && bdef && d}
-  <div class="panel sel">
+  <!-- taille fixe (usine, machine qui produit, barre de progression) : l'en-tête reste, le reste défile -->
+  <div class="panel sel" class:fixed>
     <div class="head" style:--pc={owner}>
       <div class="thumb">{#if sprite("buildings", bdef.key)}<img src={sprite("buildings", bdef.key)} alt="" />{/if}</div>
       <div class="ht">
@@ -352,10 +376,11 @@
         {/if}
       </div>
     </div>
+    <div class="selbody">
     {#if BUILDING_DESCS[bdef.key]}<p class="udesc small">{BUILDING_DESCS[bdef.key]}</p>{/if}
     {#if status.text || canPause}
       <div class="stline">
-        {#if status.text}<div class="status {status.kind}"><span class="led"></span>{status.text}</div>{/if}
+        {#if status.text}<div class="status {status.kind}" title={fixed ? status.text : null}><span class="led"></span><span class="sttext">{status.text}</span></div>{/if}
         {#if canPause}
           <button class="icon-btn pausebtn" class:resume={paused} title={paused ? "Relancer" : "Mettre en pause, contenu gardé"} onclick={() => client.togglePauseSelected()}><Icon name={paused ? "play" : "pause"} size={13} /> {paused ? "Reprendre" : "Pause"} {#if keyOf("pauseBuilding")}<span class="key">{keyOf("pauseBuilding")}</span>{/if}</button>
         {/if}
@@ -491,10 +516,12 @@
         {/if}
         {#if sv.rateSeve || sv.rateSels}
           <div class="row small"><span class="kicker">Production</span>{#if sv.rateSeve}<Item id={27} size={16} /> <span class="num">{(sv.rateSeve / 100).toLocaleString("fr-FR")}</span>/s{/if}{#if sv.rateSels} <Item id={28} size={16} /> <span class="num">{(sv.rateSels / 100).toLocaleString("fr-FR")}</span>/s{/if}</div>
+        {:else if bdef.key === "leaves" || bdef.key === "taproot"}
+          <div class="row small"><span class="kicker">Production</span><span class="dim">aucune pour l'instant</span></div>
         {/if}
-        {#if prod >= 0 && (bdef.key === "leaves" || bdef.key === "taproot")}<div class="prodbar" class:off={!info.working} title="Prochaine unité de {bdef.key === 'leaves' ? 'sève' : 'sève ou de sels'} : {Math.floor(prod * 100)} %"><span style:width={prod * 100 + "%"}></span></div>{/if}
+        {#if bdef.key === "leaves" || bdef.key === "taproot"}<div class="prodbar" class:off={!info.working || prod < 0} title="Prochaine unité de {bdef.key === 'leaves' ? 'sève' : 'sève ou de sels'} : {Math.floor(Math.max(0, prod) * 100)} %"><span style:width={Math.max(0, prod) * 100 + "%"}></span></div>{/if}
       {/if}
-      {#if info.transh?.mods}<Upgrades mi={info.transh.mods} refs={[sb.ref]} />{/if}
+      {#if info.transh?.mods}<Upgrades mi={info.transh.mods} refs={[sb.ref]} reserve={fixed} />{/if}
       {#if info.transh?.cartsMax}
         {@const tc = info.transh}
         <div class="row small" title="Avec un chariot, clic droit sur un module : rapporter sa production ; Maj+clic droit sur un fabricant : le ravitailler ; clic droit sur une autre soute : lui porter ce que celle-ci a de plus.">
@@ -508,6 +535,9 @@
           <span class="kicker">Poteaux</span> <b class="num">{tp.poles.length}</b><span class="dim"> / <span class="num">{tp.polesMax}</span></span>
           {#if tp.poles.length < tp.polesMax}<button class="icon-btn" onclick={() => client.startPole()} title="Planter un poteau à {tp.poleReach} cases au plus ; Maj : plusieurs"><Icon name="power" size={14} /> Planter un poteau</button>{/if}
         </div>
+      {/if}
+      {#if info.transh?.geyser && !info.transh.steam}
+        <span class="dim small">Posé sur un geyser : la turbine à vapeur (spécialité) l'y ferait tourner sans combustible.</span>
       {/if}
       {#if info.transh?.net}
         <div class="row small" title="Les bâtiments qui se touchent se passent tous les objets, de proche en proche"><span class="kicker">Réseau</span> <b class="num">{info.transh.net}</b> <span class="dim">{info.transh.net > 1 ? "bâtiments" : "bâtiment"}</span></div>
@@ -534,11 +564,17 @@
       {#if info.purity}
         <div class="row small"><span class="kicker">Pureté</span> <b class="purity p{info.purity}">{info.purity >= 200 ? "Pur" : info.purity <= 50 ? "Impur" : "Normal"}</b><span class="dim num">· rendement ×{(info.purity / 100).toLocaleString("fr-FR")}</span></div>
       {/if}
-      {#if bdef.key === "geothermal" && info.build >= 65536}
+      {#if info.well}
+        {@const wl = info.well as number[]}
+        <div class="row small" title="Puits d'hydrocarbure : chaque unité tirée entame la réserve ; le débit suit la réserve, de 100 % à 25 % (plancher, gardé pour toujours)"><span class="kicker">Réserve</span> <b class="num">{Math.round(wl[0] / 10)} %</b><span class="dim num">· débit {Math.round(wl[1] / 10)} %</span></div>
+        {#if wl[0] <= 0}<div class="status warn"><span class="led"></span>Puits au plancher : 25 % du débit pour toujours. Un puits neuf rendrait quatre fois plus.</div>{/if}
+      {/if}
+      {#if (bdef.key === "geothermal" || info.transh?.steam) && info.build >= 65536}
         {@const out = info.genOut ?? 0}
-        {@const base = Math.round((bdef.powerProd * (info.purity || 100) * (info.clock ?? 100)) / 10000)}
+        {@const purity = info.transh?.steam ? info.transh.geyser : info.purity || 100}
+        {@const base = Math.round(((info.transh?.steam ? info.transh.kw : bdef.powerProd) * purity * (info.clock ?? 100)) / 10000)}
         <div class="row small"><span class="kicker">Fournit</span> <span class="num">{out}</span> kW <span class="dim">· de <span class="num">{Math.round(base / 2)}</span> à <span class="num">{Math.round(base * 1.5)}</span> kW selon le geyser</span></div>
-        <span class="dim small">Moyenne : <span class="num">{base}</span> kW</span>
+        <span class="dim small">Moyenne : <span class="num">{base}</span> kW{#if info.transh?.steam} · turbine à vapeur sur un geyser {purity >= 200 ? "pur" : purity <= 50 ? "impur" : "normal"} : aucune combustion{/if}</span>
       {:else if (bdef.key === "eppz_socket" || bdef.key === "ark_dock") && info.build >= 65536}
         {@const out = info.genOut ?? 0}
         <div class="row small"><span class="kicker">Fournit</span> <span class="num">{out}</span> / <span class="num">{Math.round((bdef.powerProd * (info.clock ?? 100)) / 100)}</span> kW</div>
@@ -632,7 +668,7 @@
         {#if lockedRecipes}<button class="ghost rlock small" onclick={() => (ui.showRecipes = true)}><Icon name="lock" size={12} /> {lockedRecipes} recette{lockedRecipes > 1 ? "s" : ""} à débloquer par la recherche</button>{/if}
         {/if}
         {#if info.recipe !== RECIPE_NONE && d.recipes[info.recipe] && !picking}
-          {@const r = d.recipes[info.recipe]}
+          {@const r = recipeIn(d, sb!.kind, d.recipes[info.recipe])}
           {@const sh = recipeSheet(r, info as CrafterInfo)}
           {@const m = machineMults}
           {@const spec = recipeSpec(r)}
@@ -646,7 +682,8 @@
                 <span class="num">{signed(-row.maxPerMin)}<span class="dim">/min</span></span>
                 <span class="num" class:dim={row.nowPerMin === 0}>{signed(-row.nowPerMin)}<span class="dim">/min</span></span>
               </div>
-              {#if row.state !== "ok"}<div class="sreason {row.state}">{row.state === "missing" ? "Il manque" : "Bientôt à court"} : {row.reason}</div>{/if}
+              <!-- fiche de taille fixe : la ligne de la raison garde sa place -->
+              {#if row.state !== "ok"}<div class="sreason {row.state}">{row.state === "missing" ? "Il manque" : "Bientôt à court"} : {row.reason}</div>{:else if fixed}<div class="sreason" aria-hidden="true">&nbsp;</div>{/if}
             {/each}
             <div class="srow out" class:blocked={sh.product.blocked}>
               <span class="sname"><span class="arrow">▸</span><Item id={sh.product.item} n={sh.product.perCraft} size={20} /> {d.items[sh.product.item].name}</span>
@@ -654,21 +691,27 @@
               <span class="num good">{signed(sh.product.maxPerMin)}<span class="dim">/min</span></span>
               <span class="num">{signed(sh.product.nowPerMin)}<span class="dim">/min</span> <span class="pct" class:good={sh.pct >= 90} class:warn={sh.pct < 50}>{sh.pct} %</span></span>
             </div>
-            {#if sh.product.blocked}<div class="sreason missing">Sortie bloquée : rien n'emporte {d.items[sh.product.item].name.toLowerCase()} (bras, tapis ou voisin qui l'accepte)</div>{:else if sh.product.waiting > 0}<div class="sreason dim">{sh.product.waiting} en attente de départ</div>{/if}
+            {#if sh.product.blocked}<div class="sreason missing">Sortie bloquée : rien n'emporte {d.items[sh.product.item].name.toLowerCase()} (bras, tapis ou voisin qui l'accepte)</div>{:else if sh.product.waiting > 0}<div class="sreason dim">{sh.product.waiting} en attente de départ</div>{:else if fixed}<div class="sreason" aria-hidden="true">&nbsp;</div>{/if}
           </div>
-          {#if prod >= 0}<div class="prodbar" class:off={!info.working} title="Fabrication en cours : {Math.floor(prod * 100)} %"><span style:width={prod * 100 + "%"}></span></div>{/if}
+          <div class="prodbar" class:off={!info.working || prod < 0} title="Fabrication en cours : {Math.floor(Math.max(0, prod) * 100)} %"><span style:width={Math.max(0, prod) * 100 + "%"}></span></div>
           <div class="perfbar" title="Débit réel de la dernière minute, rapporté à la pleine marche"><span style:width={sh.pct + "%"}></span></div>
         {/if}
       {:else if bdef.cls === BClass.Factory && !(layer && info.build < 65536)}
-        {#if unitTabList.length || info.transh?.hulks}
-          <!-- Transhumants : onglets de l'atelier, unités de combat, chariots (game/shopTabs.ts) ou épaves ramenées par le mécano -->
+        {#if unitTabList.length || tierList.length || info.transh?.hulks}
+          <!-- Industriels : un onglet par palier ; Transhumants : unités de combat, chariots (game/shopTabs.ts) ou épaves ramenées par le mécano -->
           <div class="shoptabs" role="tablist">
+            {#each tierList as t (t)}
+              {@const nq = queuedInTier(d, info.queue, t)}
+              {@const open = factoryKinds.some((i) => d.units[i].tier === t && hasTechUI(d.units[i].tech) && (d.units[i].flevel ?? 0) <= (info.level ?? 0))}
+              {@const pack = d.items[PACK1 + t - 1]}
+              <button class="icon-btn small" class:on={tierTab === t} class:shut={!open} role="tab" aria-selected={tierTab === t} title={open ? `Unités du palier ${t}` : `Unités du palier ${t} : aucune encore ouverte (recherche ou niveau d'usine)`} onclick={() => (ui.tierTab[bdef.factory] = t)}>{#if pack && sprite("items", pack.key)}<img class="tico" src={sprite("items", pack.key)} alt="" width="14" height="14" />{/if} Palier {t}{#if nq}<span class="tq num" title="{nq} en file">{nq}</span>{/if}</button>
+            {/each}
             {#each UNIT_TABS.filter((t) => unitTabList.includes(t.key)) as t (t.key)}
               {@const on = shopTab === "prod" && unitTab === t.key}
               {@const nq = queuedIn(d, info.queue, t.key)}
               <button class="icon-btn small" class:on role="tab" aria-selected={on} title={t.tip} onclick={() => { shopTab = "prod"; ui.unitTab = t.key; }}><Icon name={t.icon} size={13} /> {t.name}{#if nq}<span class="tq num" title="{nq} en file">{nq}</span>{/if}</button>
             {:else}
-              <button class="icon-btn small" class:on={shopTab === "prod"} role="tab" aria-selected={shopTab === "prod"} onclick={() => (shopTab = "prod")}><Icon name="factory" size={13} /> Production</button>
+              {#if !tierList.length}<button class="icon-btn small" class:on={shopTab === "prod"} role="tab" aria-selected={shopTab === "prod"} onclick={() => (shopTab = "prod")}><Icon name="factory" size={13} /> Production</button>{/if}
             {/each}
             {#if info.transh?.hulks}<button class="icon-btn small" class:on={shopTab === "hulks"} role="tab" aria-selected={shopTab === "hulks"} onclick={() => (shopTab = "hulks")}><Icon name="mod_repair" size={13} /> Épaves{#if info.transh.hulks.length} <span class="num">({info.transh.hulks.length})</span>{/if}</button>{/if}
           </div>
@@ -710,7 +753,7 @@
                 {#if !ok}<span class="lk"><Icon name="lock" size={12} /></span>{/if}
                 {#if hk}<span class="hk key">{hk}</span>{/if}
               </button>
-              <div class="tt"><b>{u.name}</b><br />{#if UNIT_DESCS[u.key]}<span class="udesc">{UNIT_DESCS[u.key]}</span><br />{/if}{#if !hasTechUI(u.tech)}<span class="bad"><Icon name="lock" size={12} /> Recherche : {d.techs[u.tech].name}</span><br />{/if}{#if lowLevel}<span class="bad"><Icon name="lock" size={12} /> Usine de niveau {(u.flevel ?? 0) + 1} requise : améliorez l'usine</span><br />{/if}{#if hasTechUI(u.tech) && arkFull}<span class="bad"><Icon name="lock" size={12} /> {info.transh.arks[2]} Arches au plus : {info.transh.arks[0]} en jeu, {info.transh.arks[1] - info.transh.arks[0]} en file</span><br />{/if}
+              <div class="tt"><b>{u.name}</b><br />{#if UNIT_DESCS[u.key]}<span class="udesc">{UNIT_DESCS[u.key]}</span>{/if}{@render matchup(i)}{#if !hasTechUI(u.tech)}<span class="bad"><Icon name="lock" size={12} /> Recherche : {d.techs[u.tech].name}</span><br />{/if}{#if lowLevel}<span class="bad"><Icon name="lock" size={12} /> Usine de niveau {(u.flevel ?? 0) + 1} requise : améliorez l'usine</span><br />{/if}{#if hasTechUI(u.tech) && arkFull}<span class="bad"><Icon name="lock" size={12} /> {info.transh.arks[2]} Arches au plus : {info.transh.arks[0]} en jeu, {info.transh.arks[1] - info.transh.arks[0]} en file</span><br />{/if}
                 <span class="num">PV {u.hp} · {(u.speed / 10).toFixed(1)} c/s · {u.litter ? `éclosion en ${10 + 2 * u.build} s` : `${u.build} s`}</span><br />
                 {#if u.litter}<span class="good">Portée de {u.litter} œufs{brood ? `, ${brood.max} portées à la fois` : ""}</span><br /><span class="dim">La portée, en tout :</span> <Cost cost={u.cost.map(([it, n]): [number, number] => [it, n * u.litter])} have={info.souche ? upgHave : undefined} />{:else}<Cost cost={u.cost} have={(bdef.race ?? 0) === 0 ? info.reach : undefined} />{/if}</div>
             </div>
@@ -726,17 +769,19 @@
         {/if}
         <div class="row">
           <label class="rep"><input type="checkbox" checked={info.repeat} onchange={(e) => client.toggleRepeat((e.target as HTMLInputElement).checked)} /> <Icon name="repeat" size={14} /> Répéter</label>
-          {#if !info.queue.length}<span class="dim small">File vide</span>{/if}
         </div>
+        <!-- unité en cours, sa barre et ce qui manque : places gardées même file vide (la fiche ne bouge pas) -->
         {#if info.queue.length}
           {@const cur = d.units[info.queue[0][0]]}
-          <div class="row"><span class="kicker">En cours · {cur.name}{cur.litter ? ` (portée de ${cur.litter})` : ""}</span>{#if !cur.litter}{#each cur.cost as [it, n]}<Item id={it} n={info.stash[it] ?? 0} need={n} size={16} />{/each}{/if}{#if prod >= 0}<span class="num small prodpct">{Math.floor(prod * 100)} %</span>{/if}</div>
-          {#if prod >= 0}<div class="prodbar" class:off={!info.working}><span style:width={prod * 100 + "%"}></span></div>{/if}
+          <div class="row cur"><span class="kicker">En cours · {cur.name}{cur.litter ? ` (portée de ${cur.litter})` : ""}</span>{#if !cur.litter}{#each cur.cost as [it, n]}<Item id={it} n={info.stash[it] ?? 0} need={n} size={16} />{/each}{/if}{#if prod >= 0}<span class="num small prodpct">{Math.floor(prod * 100)} %</span>{/if}</div>
+        {:else}
+          <div class="row cur"><span class="kicker">En cours</span><span class="dim small">File vide</span></div>
         {/if}
-        {#if (info.missing ?? []).length}
-          <div class="row wrap"><span class="kicker">Manque</span>{#each info.missing as [it, n, near]}<span class="miss"><Item id={it} n={n} size={16} /><span class="small num" class:bad={near < n} class:dim={near >= n}>{near} à portée</span></span>{/each}</div>
+        <div class="prodbar" class:off={!info.working || prod < 0}><span style:width={(info.queue.length ? Math.max(0, prod) : 0) * 100 + "%"}></span></div>
+        <div class="row wrap missrow">{#if (info.missing ?? []).length}<span class="kicker">Manque</span>{#each info.missing as [it, n, near]}<span class="miss"><Item id={it} n={n} size={16} /><span class="small num" class:bad={near < n} class:dim={near >= n}>{near} à portée</span></span>{/each}{/if}</div>
         {/if}
-        {/if}
+        <!-- ravitaillement et ralliement : sur une ligne quand la place le permet -->
+        <div class="hints">
         {#if (bdef.race ?? 0) === 2}
           <!-- Transhumants : pas de drones (docs/spec/races.md) -->
           <span class="dim small"><Icon name="logistics" size={12} /> Servi par la soute de son réseau et par les chariots de convoi.</span>
@@ -746,6 +791,7 @@
           <span class="dim small"><Icon name="logistics" size={12} /> Payé par son réseau.</span>
         {/if}
         <span class="dim small"><Icon name="rally" size={12} /> Clic droit sur le terrain : point de ralliement.</span>
+        </div>
       {:else if bdef.cls === BClass.Lab}
         <div class="row"><span class="kicker">Recherche</span> {ui.research ? d.techs[ui.research].name : "aucune"} <button class="icon-btn" onclick={() => (ui.showResearch = true)}><Icon name="research" size={14} /> Choisir {#if keyOf("research")}<span class="key">{keyOf("research")}</span>{/if}</button></div>
         {#if (bdef.race ?? 0) === 0}<div class="row">{#each [0, 1, 2, 3, 4, 5] as k}<Item id={PACK1 + k} n={info.inv[k]} size={20} />{/each}</div>{/if}
@@ -758,24 +804,24 @@
       {:else if bdef.cls === BClass.Orbital}
         <div class="row">Charge : <b class="num">{Math.floor((info.charge / (60 * 20 * 1024)) * 100)} %</b> <button class="icon-btn primary" disabled={info.charge < 60 * 20 * 1024} onclick={() => client.setMode("fire")}><Icon name="target" size={14} /> Tirer</button></div>
       {:else if bdef.cls === BClass.Transfer}
-        <div class="row"><button class="icon-btn" disabled={info.cooldown > 0} onclick={() => client.setMode("transfer")}><Icon name="teleport" size={14} /> Transférer les unités proches</button>{#if info.cooldown > 0}<span class="dim num">{Math.ceil(info.cooldown / 20)} s</span>{/if}</div>
+        <div class="row"><button class="icon-btn" disabled={!mine || info.cooldown > 0} onclick={() => client.setMode("transfer")}><Icon name="teleport" size={14} /> Transférer les unités proches</button>{#if info.cooldown > 0}<span class="dim num">{Math.ceil(info.cooldown / 20)} s</span>{/if}</div>
       {:else if bdef.key === "burrow"}
         <!-- terrier de la Souche : sa sortie est un autre terrier du même réseau -->
-        <div class="row"><button class="icon-btn" onclick={() => client.setMode("link")} title="Puis cliquez un terrier du même réseau"><Icon name="link" size={14} /> Choisir la sortie</button></div>
+        <div class="row"><button class="icon-btn" disabled={!mine} onclick={() => client.setMode("link")} title="Puis cliquez un terrier du même réseau"><Icon name="link" size={14} /> Choisir la sortie</button></div>
         <div class="status {info.working ? 'good' : info.link >= 0 ? 'warn' : 'idle'}"><span class="led"></span>{info.working ? "Ouvert : clic droit dessus pour y envoyer des organismes" : info.link >= 0 ? "Fermé : sortie hors du réseau" : "Sans sortie"}</div>
       {:else if bdef.cls === BClass.Gate}
-        <div class="row"><button class="icon-btn" onclick={() => client.setMode("link")}><Icon name="link" size={14} /> Relier à une autre porte</button><button onclick={() => client.toggleBuilding()}>{info.enabled ? "Fermer" : "Ouvrir"}</button></div>
+        <div class="row"><button class="icon-btn" disabled={!mine} onclick={() => client.setMode("link")}><Icon name="link" size={14} /> Relier à une autre porte</button><button onclick={() => client.toggleBuilding()}>{info.enabled ? "Fermer" : "Ouvrir"}</button></div>
         <span class="dim small">{info.link >= 0 ? (info.working ? "Ouverte" : "Ouverture… (forte consommation)") : "Non reliée"}</span>
       {:else if bdef.cls === BClass.Shield}
         <div class="row">Bouclier : <b class="num">{info.shield}</b> <button onclick={() => client.toggleBuilding()}>{info.enabled ? "Couper" : "Activer"}</button></div>
       {:else if bdef.cls === BClass.Inserter}
         <div class="row turn">
           <span class="kicker">Rotation</span>
-          {#each [[1, "¼ tour", "prend à sa droite"], [2, "½ tour", "prend derrière"], [3, "¾ tour", "prend à sa gauche"]] as [k, label, hint]}
-            <button class="icon-btn" class:on={(info.turn ?? 2) === k} disabled={!mine} title={`${label} : ${hint}, dépose devant`} onclick={() => client.setTurn(k as number)}>{label}</button>
+          {#each [[1, "¼ tour", "dépose à sa droite"], [2, "½ tour", "dépose devant"], [3, "¾ tour", "dépose à sa gauche"]] as [k, label, hint]}
+            <button class="icon-btn" class:on={(info.turn ?? 2) === k} disabled={!mine} title={`${label} : prend derrière, ${hint}`} onclick={() => client.setTurn(k as number)}>{label}</button>
           {/each}
         </div>
-        <span class="dim small">Le bras dépose toujours devant lui ; il {(info.turn ?? 2) === 1 ? "prend à sa droite" : (info.turn ?? 2) === 3 ? "prend à sa gauche" : "prend derrière lui"}.</span>
+        <span class="dim small">Le bras prend toujours derrière lui ; il {(info.turn ?? 2) === 1 ? "dépose à sa droite" : (info.turn ?? 2) === 3 ? "dépose à sa gauche" : "dépose devant lui"}.</span>
         <div class="share">
           <div class="row">
             <span class="kicker">Part de la sortie</span>
@@ -789,7 +835,7 @@
         {@const levels = d.extractorLevels ?? []}
         {@const lvl = info.level ?? 0}
         <div class="row"><span class="kicker">Extrait</span> <Item id={info.recipe} size={20} /> {d.items[info.recipe]?.name}</div>
-        {#if prod >= 0}<div class="prodbar" class:off={!info.working} title="Objet en cours : {Math.floor(prod * 100)} %"><span style:width={prod * 100 + "%"}></span></div>{/if}
+        <div class="prodbar" class:off={!info.working || prod < 0} title="Objet en cours : {Math.floor(Math.max(0, prod) * 100)} %"><span style:width={Math.max(0, prod) * 100 + "%"}></span></div>
         {@const fmax = (info.flowMax ?? 0) / 10}
         {@const fnow = (info.flow ?? 0) / 10}
         {@const pct = fmax > 0 ? Math.min(100, Math.round((fnow / fmax) * 100)) : 0}
@@ -797,7 +843,7 @@
         {#if info.build >= 65536}
           <div class="row small" title="Dernière minute, par rapport au maximum"><span class="kicker">Débit</span> <Item id={info.recipe} size={16} /> <b class="num">{fmt1(fnow)}</b> /min sur la dernière minute · <span class="num pct" class:good={pct >= 90} class:warn={pct < 50}>{pct} %</span> <span class="dim">du max</span></div>
           <div class="perfbar"><span style:width={pct + "%"}></span></div>
-          <div class="row small" title={m ? `Vitesse${m.lv ? ` × ${fmtX(m.speed)} (niveau ${m.lv})` : ""} × ${fmtX(m.purity)} (pureté) × ${fmtX(m.clock)} (cadence)` : ""}><span class="kicker">Au maximum</span> <span class="pm good"><Item id={info.recipe} size={14} />+{fmt1(fmax)}</span><span class="dim"> /min</span></div>
+          <div class="row small" title={m ? `Vitesse${m.lv ? ` × ${fmtX(m.speed)} (niveau ${m.lv})` : ""} × ${fmtX(m.purity)} (pureté) × ${fmtX(m.clock)} (cadence)${info.well ? ` × ${fmtX((info.well as number[])[1] / 1000)} (réserve du puits)` : ""}` : ""}><span class="kicker">Au maximum</span> <span class="pm good"><Item id={info.recipe} size={14} />+{fmt1(fmax)}</span><span class="dim"> /min</span></div>
         {/if}
       {:else if bdef.cls === BClass.Belt && bdef.collect}
         <div class="row"><span class="kicker">Surplus mis en dépôt</span> <span class="num">{info.out ?? 0}</span></div>
@@ -806,6 +852,12 @@
         {@const filters = (info.filters ?? []) as number[]}
         {@const stash = (info.stash ?? []) as number[]}
         <span class="dim small"><span class="num">{info.storeCap}</span> de chaque objet au plus.</span>
+        {#if ui.logiNet && ui.logiNet.sel === 2}
+          <div class="row"><span class="kicker">Réseau logistique</span>
+            {#if ui.logiNet.alone}<span class="bad small">aucun : hors de la zone de tout relais et de toute base de robots</span>
+            {:else}<span class="small">{#if ui.logiNet.relays}<b class="num">{ui.logiNet.relays}</b> relais{/if}{#if ui.logiNet.relays && ui.logiNet.bases} · {/if}{#if ui.logiNet.bases}<b class="num">{ui.logiNet.bases}</b> {ui.logiNet.bases > 1 ? "bases" : "base"} de robots{/if} · <b class="num">{ui.logiNet.stores}</b> {ui.logiNet.stores > 1 ? "dépôts" : "dépôt"}</span>{/if}
+          </div>
+        {/if}
         <div class="row"><span class="kicker">Stock</span>{#if !stash.some((n) => n > 0)}<span class="dim small">vide</span>{/if}</div>
         <div class="row wrap">{#each stash as n, i}{#if i > 0 && n > 0}<span class="tip"><Item id={i} {n} size={20} /><span class="tt"><b>{d.items[i]?.name}</b><br /><span class="num">{n} / {info.storeCap}</span></span></span>{/if}{/each}</div>
         <!-- (une soute des Transhumants n'a ni sorties filtrées ni agrandissement) -->
@@ -831,6 +883,12 @@
       {:else if bdef.cls === BClass.Warehouse}
         {@const stash = (info.stash ?? []) as number[]}
         <span class="dim small"><span class="num">{info.storeCap}</span> de chaque objet au plus.</span>
+        {#if ui.logiNet && ui.logiNet.sel === 2}
+          <div class="row"><span class="kicker">Réseau logistique</span>
+            {#if ui.logiNet.alone}<span class="bad small">aucun : hors de la zone de tout relais et de toute base de robots</span>
+            {:else}<span class="small">{#if ui.logiNet.relays}<b class="num">{ui.logiNet.relays}</b> relais{/if}{#if ui.logiNet.relays && ui.logiNet.bases} · {/if}{#if ui.logiNet.bases}<b class="num">{ui.logiNet.bases}</b> {ui.logiNet.bases > 1 ? "bases" : "base"} de robots{/if} · <b class="num">{ui.logiNet.stores}</b> {ui.logiNet.stores > 1 ? "dépôts" : "dépôt"}</span>{/if}
+          </div>
+        {/if}
         <div class="row"><span class="kicker">Sortie</span>
           <select value={info.recipe === 255 ? 0 : info.recipe} title="Objet qu'un bras peut prendre dans l'entrepôt" onchange={(e) => client.setRecipe(Number((e.target as HTMLSelectElement).value) || RECIPE_NONE)}>
             <option value={0}>— aucune —</option>
@@ -858,6 +916,10 @@
       {:else if bdef.cls === BClass.Roboport}
         {@const flying = (info.carriers ?? []).filter((c: { state: number }) => c.state === 1 || c.state === 3).length}
         <div class="row"><span class="kicker">Robots en vol</span> <b class="num">{flying}</b> / 8</div>
+        {#if ui.logiNet && ui.logiNet.sel === 3}
+          <div class="row"><span class="kicker">Réseau</span> <b class="num" class:bad={ui.logiNet.stores === 0}>{ui.logiNet.stores}</b> {ui.logiNet.stores > 1 ? "dépôts" : "dépôt"} · <b class="num">{ui.logiNet.served}</b> {ui.logiNet.served > 1 ? "machines servies" : "machine servie"}</div>
+          {#if ui.logiNet.stores === 0}<span class="bad small">Aucun dépôt à moins de 25 cases.</span>{/if}
+        {/if}
       {:else if bdef.cls === BClass.Relay && info.relayNet}
         {@const [nRel, nSt] = info.relayNet}
         <span class="dim small">Portée <span class="num">{d.depot?.relayRange ?? 20}</span> cases · relié jusqu'à <span class="num">{d.depot?.relayLink ?? 40}</span> cases</span>
@@ -887,8 +949,9 @@
         <div class="row wrap"><span class="kicker">{air ? "Drones" : "Trains"}</span>
           {#each info.carriers ?? [] as c}<span class="chip small" title={ui.names[c.owner] ?? ""}>{c.out ? "→" : "←"} {#if c.carsMax}<b>blindé</b> <span class="num">{c.cars}/{c.carsMax}</span> · {/if}{STATE[c.state] ?? ""} · <span class="num">{c.load}</span></span>{:else}<span class="dim small">aucun</span>{/each}</div>
         <div class="row">
-          <button class="icon-btn" onclick={() => client.setMode("link")}><Icon name="link" size={14} /> {air ? "Ajouter un drone vers…" : "Ajouter un train vers…"}</button>
-          {#if (info.carriers ?? []).some((c: { out: number }) => c.out)}<button class="ghost danger icon-btn" title="Retirer les véhicules partant d'ici" onclick={() => client.removeCarriers()}><Icon name="trash" size={14} /></button>{/if}
+          <!-- seul le propriétaire relie sa gare (sinon la simulation ignore l'ordre) -->
+          <button class="icon-btn" disabled={!mine} title={mine ? undefined : air ? "Seul le propriétaire de cet héliport peut y ajouter un drone" : "Seul le propriétaire de cette gare peut y ajouter un train"} onclick={() => client.setMode("link")}><Icon name="link" size={14} /> {air ? "Ajouter un drone vers…" : "Ajouter un train vers…"}</button>
+          {#if mine && (info.carriers ?? []).some((c: { out: number }) => c.out)}<button class="ghost danger icon-btn" title="Retirer les véhicules partant d'ici" onclick={() => client.removeCarriers()}><Icon name="trash" size={14} /></button>{/if}
         </div>
         {#if d.carriers?.[air ? 1 : 0]}<span class="dim small">Coût d'un {air ? "drone" : "train"} : <Cost cost={d.carriers[air ? 1 : 0].cost} have={info.reach ?? null} /></span>{/if}
         {#if !air && mine && armoredTech >= 0 && hasTechUI(armoredTech)}
@@ -928,6 +991,7 @@
         </div>
       {/if}
     {/if}
+    </div>
   </div>
 {:else if ui.selBuildings.length > 1 && d}
   <!-- plusieurs bâtiments : un aperçu par type, pause, repli des modules des Transhumants et démolition -->
@@ -979,24 +1043,25 @@
       <span class="dim">unité{total > 1 ? "s" : ""}</span>
     </div>
     {#each ui.selUnits as g}
-      {@const st = unitStats(g.kind)}
+      {@const st = unitStats(d, g.kind, g.lvl ?? 0)}
       <div class="stats">
         <div class="sthumb">{#if sprite("units", st.u.key)}<img src={sprite("units", st.u.key)} alt="" />{:else}<span class="ab">{abbrev(st.u.name)}</span>{/if}</div>
         <div class="sbody">
           <b>{st.u.name}</b>{#if g.count > 1} <span class="dim">× <span class="num">{g.count}</span></span>{/if}{#if g.lvl} <span class="vet2">{"◆".repeat(g.lvl)}</span>{/if}
-          {#if ui.unitInfo && ui.selUnits.length === 1 && g.count === 1}
-            {@const f = ui.unitInfo.hp / Math.max(1, ui.unitInfo.maxHp)}
-            <div class="hpline"><span class="hp" class:mid={f < 0.6} class:low={f < 0.3}><span style:width={f * 100 + "%"}></span></span><span class="num small">{ui.unitInfo.hp}/{ui.unitInfo.maxHp}</span></div>
+          {#if ui.selUnits.length === 1}
+            <!-- un seul type : statistiques complètes (UnitStats.svelte) -->
+            {#if UNIT_DESCS[st.u.key]}<p class="udesc small">{UNIT_DESCS[st.u.key]}</p>{/if}
+            <UnitStats kind={g.kind} lvl={g.lvl ?? 0} count={g.count} hp={g.count === 1 && ui.unitInfo ? ui.unitInfo.hp : (g.hp ?? -1)} maxHp={g.count === 1 ? (ui.unitInfo?.maxHp ?? 0) : ui.groupMaxHp} shield={g.count === 1 ? (ui.unitInfo?.shield ?? 0) : 0} />
+          {:else}
+            <div class="sgrid small">
+              <span class="dim">PV</span><span class="num">{fmtStat(st.u.hp)}</span>
+              <span class="dim">Dégâts/s</span><span class="num">{st.dps ? fmtStat(st.dps) : "—"}</span>
+              <span class="dim">Portée</span><span class="num" title={st.minRange ? "Ne tire pas au sol à moins de " + st.minRange + " cases" : undefined}>{fmtRange(st.range, st.minRange)}</span>
+              <span class="dim">Vitesse</span><span class="num">{st.speed ? fmtStat(st.speed) + " cases/s" : "immobile"}</span>
+              <span class="dim">Milieu</span><span>{client.unitLayerName(st.u)}</span>
+              <span class="dim">Vision</span><span class="num">{st.u.vision} cases</span>
+            </div>
           {/if}
-          <div class="sgrid small">
-            <span class="dim">PV</span><span class="num">{st.u.hp}</span>
-            <span class="dim">Dégâts/s</span><span class="num">{st.dps ? st.dps.toFixed(0) : "—"}</span>
-            <span class="dim">Portée</span><span class="num">{st.range ? st.range + " cases" : "—"}</span>
-            <span class="dim">Vitesse</span><span class="num">{st.speed ? st.speed.toFixed(1) + " cases/s" : "immobile"}</span>
-            <span class="dim">Milieu</span><span>{client.unitLayerName(st.u)}</span>
-            <span class="dim">Vision</span><span class="num">{st.u.vision} cases</span>
-          </div>
-          {#if ui.selUnits.length === 1 && UNIT_DESCS[st.u.key]}<p class="udesc small">{UNIT_DESCS[st.u.key]}</p>{/if}
         </div>
       </div>
     {/each}
@@ -1009,9 +1074,12 @@
       <span class="dim">unité{total > 1 ? "s" : ""}{#if ui.selUnits.length === 1} · {d.units[ui.selUnits[0].kind].name}{/if}</span>
     </div>
     {#if ui.selUnits.length === 1 && UNIT_DESCS[d.units[ui.selUnits[0].kind].key]}<p class="udesc small">{UNIT_DESCS[d.units[ui.selUnits[0].kind].key]}</p>{/if}
+    {#if ui.selUnits.length === 1}
+      <!-- un seul type (une unité ou plusieurs) : ses statistiques ; sélection mélangée : aucune -->
+      {@const g = ui.selUnits[0]}
+      <UnitStats kind={g.kind} lvl={g.lvl ?? 0} count={g.count} hp={total === 1 && ui.unitInfo ? ui.unitInfo.hp : (g.hp ?? -1)} maxHp={total === 1 ? (ui.unitInfo?.maxHp ?? 0) : ui.groupMaxHp} shield={total === 1 ? (ui.unitInfo?.shield ?? 0) : 0} />
+    {/if}
     {#if ui.unitInfo && total === 1}
-      {@const f = ui.unitInfo.hp / Math.max(1, ui.unitInfo.maxHp)}
-      <div class="hpline own"><span class="hp" class:mid={f < 0.6} class:low={f < 0.3}><span style:width={f * 100 + "%"}></span></span><span class="num small">{ui.unitInfo.hp} / {ui.unitInfo.maxHp} PV</span></div>
       {#if ui.unitInfo.cloaked}<span class="good small">Camouflé : invisible pour l'ennemi</span>{:else if d.units[ui.selUnits[0].kind].key === "commando"}<span class="bad small">Repérable : il vient de tirer</span>{/if}
       {#if ui.unitInfo.radarStealth && !ui.unitInfo.cloaked}<span class="good small">Absent des radars ennemis</span>{/if}
       {#if ui.unitInfo.thirst}
@@ -1076,22 +1144,23 @@
         {#if morphWhy}<span class="bad small">{morphWhy}</span>{/if}
       {/if}
       {#if ui.unitInfo.harvest}
-        <!-- récolte du commandant : gisement -> fonderie intégrée -> stock -->
+        <!-- récolte du commandant : gisement -> fonderie intégrée -> stock ; d'un ingénieur : gisement -> soute (brut) -->
         {@const h = ui.unitInfo.harvest}
+        {@const smelt = h.out !== h.raw}
         <div class="harvest">
           <div class="flow">
-            <Item id={h.raw} size={22} /><span class="arrow">›››</span><Icon name="harvest" size={16} /><span class="arrow">›››</span><Item id={h.out} size={22} />
+            <Item id={h.raw} size={22} /><span class="arrow">›››</span>{#if smelt}<Icon name="harvest" size={16} /><span class="arrow">›››</span><Item id={h.out} size={22} />{:else}<span class="small">soute</span>{/if}
             <span class="small">{d.items[h.out]?.name} · <span class="num">{(h.cycle / 20).toFixed(0)} s</span> par unité</span>
           </div>
           {#if h.state === 1}
-            <div class="status good"><span class="led"></span>Récolte et fonte en cours · gisement {h.x}, {h.y}</div>
+            <div class="status good"><span class="led"></span>{smelt ? "Récolte et fonte" : "Récolte"} en cours · gisement {h.x}, {h.y}</div>
             <div class="upbar"><span style:width={h.progress / 10 + "%"}></span></div>
           {:else if h.state === 0}
             <div class="status build"><span class="led"></span>En route vers le gisement ({h.x}, {h.y})</div>
           {:else if h.state === 2}
             <div class="status warn"><span class="led"></span>Interrompue : le commandant combat</div>
           {:else}
-            <div class="status warn"><span class="led"></span>Soute pleine, pas de dépôt à portée</div>
+            <div class="status warn"><span class="led"></span>{smelt ? "Soute pleine, pas de dépôt à portée" : "Soute pleine : ses drones la vident dans un dépôt"}</div>
           {/if}
         </div>
       {/if}
@@ -1136,8 +1205,13 @@
           <span class="dim tiny">Clic sur un objet : le porter au dépôt le plus proche</span>
         {/if}
         {#if ui.unitInfo.loading}<div class="status build"><span class="led"></span>Charge sa soute : les environs du chantier n'ont pas tout</div>{/if}
-        <div class="row"><span class="kicker">À portée ({ud.supply} cases)</span>{#if !reach.some((n) => n > 0)}<span class="dim small">aucun dépôt garni</span>{/if}</div>
-        {#if reach.some((n) => n > 0)}<div class="row wrap">{#each reach as n, i}{#if i > 0 && n > 0}<Item id={i} {n} size={16} />{/if}{/each}</div>{/if}
+        {#if ui.unitInfo.requests && ui.unitInfo.owner === ui.me}
+          <!-- demandes et ressources à portée, cliquables (Requests.svelte) ; réglage remis à zéro au changement d'unité -->
+          {#key ui.selUnits[0].ids[0]}<Requests {ud} flat={ui.unitInfo.requests} {hold} {reach} storeCap={d.depot?.cap[0] ?? 600} />{/key}
+        {:else}
+          <div class="row"><span class="kicker">À portée ({ud.supply} cases)</span>{#if !reach.some((n) => n > 0)}<span class="dim small">aucun dépôt garni</span>{/if}</div>
+          {#if reach.some((n) => n > 0)}<div class="row wrap">{#each reach as n, i}{#if i > 0 && n > 0}<Item id={i} {n} size={16} />{/if}{/each}</div>{/if}
+        {/if}
       {/if}
     {/if}
     {#if ui.groupMods && total > 1}<Upgrades mi={ui.groupMods.info} refs={ui.groupMods.refs} />{/if}
@@ -1176,7 +1250,7 @@
         {/if}
         {#if morphs}<button class="cmd" class:off={!!morphWhy} onclick={() => client.metamorphSelected()} title={morphWhy ? `${morphWhy}\n${morphTitle}` : morphTitle}><Icon name="dna" size={17} /></button>{/if}
         {#if anyFerry}<button class="cmd" onclick={() => client.setMode("ferryFrom")} title="Navette : allers-retours entre deux points"><Icon name="ferry" size={17} /><span class="key">{keyOf("ferry")}</span></button>{/if}
-        {#if has("commander")}<button class="cmd" onclick={() => client.setMode("harvest")} title="Récolter et fondre un gisement"><Icon name="harvest" size={17} /><span class="key">{keyOf("harvest")}</span></button>{/if}
+        {#if d && kinds.some((k) => isHarvester(d.units[k]))}<button class="cmd" onclick={() => client.setMode("harvest")} title="Récolter un gisement (le commandant fond le minerai, un ingénieur le garde brut)"><Icon name="harvest" size={17} /><span class="key">{keyOf("harvest")}</span></button>{/if}
         {#if has("commander") && hasTechUI(35)}<button class="cmd" onclick={() => client.setMode("teleport")} title="Téléportation"><Icon name="teleport" size={17} /></button>{/if}
         {#if has("hyper_cruiser")}<button class="cmd" onclick={() => client.setMode("jump")} title="Saut hyperespace"><Icon name="jump" size={17} /></button>{/if}
       </div>
@@ -1184,18 +1258,20 @@
     {#if anyEng}<span class="dim small">{ui.race === 2 ? "" : "Choisissez un bâtiment à droite. "}Clic droit sur une épave : recycler.</span>{/if}
   </div>
 {:else if ui.selPlan && d}
-  <!-- construction prévue (fantôme) : on peut l'annuler -->
+  <!-- construction prévue (fantôme), ou plusieurs : on peut les annuler ou les déplacer (Maj + glisser) -->
   {@const pd = d.buildings[ui.selPlan.kind]}
+  {@const many = ui.selPlans.length > 1}
   <div class="panel sel">
     <div class="head" style:--pc="#58d8ff">
       <div class="thumb">{#if sprite("buildings", pd.key)}<img src={sprite("buildings", pd.key)} alt="" />{/if}</div>
       <div class="ht">
-        <div class="kicker">Construction prévue</div>
-        <b class="title">{pd.name}</b>
-        <span class="dim small">Pas encore commencée · case {ui.selPlan.x}, {ui.selPlan.y}</span>
+        <div class="kicker">{many ? "Constructions prévues" : "Construction prévue"}</div>
+        <b class="title">{many ? `${ui.selPlans.length} bâtiments` : pd.name}</b>
+        <span class="dim small">Pas encore commencée{many ? "s" : ` · case ${ui.selPlan.x}, ${ui.selPlan.y}`}</span>
       </div>
     </div>
-    <button class="icon-btn danger" title="Retire ce bâtiment des constructions prévues (rien n'est dépensé)" onclick={() => client.cancelPlan()}><Icon name="close" size={14} /> Annuler {#if keyOf("cancelBuilding")}<span class="key">{keyOf("cancelBuilding")}</span>{/if}</button>
+    <span class="dim small">Maj + glisser : déplacer · Maj + clic : ajouter ou retirer un fantôme</span>
+    <button class="icon-btn danger" title={many ? "Retire ces bâtiments des constructions prévues (rien n'est dépensé)" : "Retire ce bâtiment des constructions prévues (rien n'est dépensé)"} onclick={() => client.cancelPlan()}><Icon name="close" size={14} /> Annuler {#if keyOf("cancelBuilding")}<span class="key">{keyOf("cancelBuilding")}</span>{/if}</button>
   </div>
 {:else if dep && d}
   <!-- gisement : ce qu'il contient, s'il est exploité -->
@@ -1205,22 +1281,41 @@
       <div class="ht">
         <div class="kicker">{dep.kind === GEYSER ? "Source de vapeur" : "Gisement"}</div>
         <b class="title">{dep.kind === GEYSER ? "Geyser" : (d.items[dep.kind]?.name ?? "?")}</b>
-        <span class="dim small">Inépuisable · case {dep.x}, {dep.y}</span>
+        <span class="dim small">{ui.selWell ? "Puits : s'épuise jusqu'au quart de son débit" : "Inépuisable"} · case {dep.x}, {dep.y}</span>
       </div>
     </div>
     <div class="row"><span class="kicker">Pureté</span> <b class="purity p{dep.purity}">{dep.purity >= 200 ? "Pur" : dep.purity <= 50 ? "Impur" : "Normal"}</b><span class="dim small num">· rendement ×{(dep.purity / 100).toLocaleString("fr-FR")}</span></div>
+    {#if ui.selWell}
+      {@const wl = ui.selWell}
+      <div class="row" title="Chaque unité tirée entame la réserve ; le débit suit la réserve, de 100 % à 25 % (plancher, gardé pour toujours)"><span class="kicker">Réserve</span> <b class="num">{Math.round(wl.left / 10)} %</b><span class="dim small num">· débit {Math.round(wl.rate / 10)} %</span></div>
+      {#if wl.left <= 0}<div class="status warn"><span class="led"></span>Puits au plancher : 25 % de son débit, pour toujours. Cherchez des puits neufs, surtout en zone disputée.</div>{/if}
+    {/if}
     {#if depUser}
       <div class="status {depUser.owner === ui.me ? 'good' : 'warn'}"><span class="led"></span>Exploité par {depUser.owner === ui.me ? "vous" : (ui.names[depUser.owner] ?? "un autre joueur")} ({d.buildings[depUser.kind]?.name})</div>
     {:else}
-      <div class="status idle"><span class="led"></span>{#if ui.race === RACE_TRANSH}{dep.kind === GEYSER ? "Libre : vos modules ne s'en servent pas" : "Libre : déployez une foreuse dessus pour l'exploiter"}{:else}Libre : posez {dep.kind === GEYSER ? "une centrale géothermique" : "un extracteur"} dessus pour l'exploiter{/if}</div>
-      {#if ui.race === 0 && client.harvestRecipe(dep.kind) >= 0}<span class="dim small">Ou clic droit avec le commandant, plus lentement.</span>{/if}
+      <div class="status idle"><span class="led"></span>{#if ui.race === RACE_TRANSH}{dep.kind === GEYSER ? "Libre : déployez un générateur nomade dessus ; avec la turbine à vapeur, il y produit sans combustible" : "Libre : déployez une foreuse dessus pour l'exploiter"}{:else}Libre : posez {dep.kind === GEYSER ? "une centrale géothermique" : "un extracteur"} dessus pour l'exploiter{/if}</div>
+      {#if ui.race === 0 && dep.kind <= LAST_RAW}<span class="dim small">Ou clic droit avec {client.harvestRecipe(dep.kind) >= 0 ? "le commandant (fondu) ou un ingénieur (brut)" : "un ingénieur (brut)"}, plus lentement.</span>{/if}
     {/if}
   </div>
 {/if}
 
 <style>
-  /* pas de défilement : les infobulles doivent pouvoir sortir du panneau */
+  /* les infobulles sont recopiées au premier plan (ui/tooltips.ts) : un panneau qui défile ne les coupe pas */
   .sel { padding: 11px 13px; min-width: 280px; max-width: 520px; display: flex; flex-direction: column; gap: 8px; }
+  .selbody { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+  /* taille fixe (game/selPanel.ts) : l'en-tête reste, le reste défile ; le défilement est dans .selbody, pas sur le
+     panneau, dont le verre (::before, ::after) défilerait avec le contenu */
+  .sel.fixed { width: var(--fixed-panel-w); max-width: calc(100vw - 260px); height: var(--fixed-panel-h); padding-right: 6px; }
+  .sel.fixed .selbody { flex: 1; overflow-y: auto; scrollbar-gutter: stable; gap: 6px; padding-right: 3px; }
+  /* un seul défilement, celui du panneau : aucun bloc ne rétrécit ni ne défile à l'intérieur (liste des recettes…) */
+  .sel.fixed .selbody > :global(*) { flex-shrink: 0; }
+  .sel.fixed .recipes { max-height: none; overflow: visible; padding-right: 0; }
+  /* l'état tient sur deux lignes au plus, place gardée (texte entier au survol) */
+  .sel.fixed .stline { min-height: 32px; }
+  .sel.fixed .sttext { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .sel.fixed .missrow { min-height: 22px; }
+  .row.cur { min-height: 22px; }
+  .hints { display: flex; flex-wrap: wrap; gap: 2px 14px; }
   .adapt { display: flex; flex-direction: column; gap: 3px; }
   .adapt .fam { justify-content: space-between; min-height: 22px; }
   .head { display: flex; gap: 11px; align-items: center; }
@@ -1229,7 +1324,6 @@
   .ht { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
   .title { font-size: 15px; font-weight: 600; letter-spacing: 0.04em; }
   .hpline { display: flex; align-items: center; gap: 8px; }
-  .hpline.own { margin: 4px 0 6px; }
   .hpline .hp { flex: 1; display: block; }
   .hpline .hp > span { display: block; height: 100%; background: linear-gradient(90deg, var(--good), #a8ffd8); box-shadow: 0 0 6px rgba(77, 255, 176, 0.5); }
   .hpline .hp.mid > span { background: linear-gradient(90deg, var(--amber), #ffd28a); }
@@ -1322,6 +1416,9 @@
   .pct.good { color: var(--good); }
   .udesc { display: block; margin: 4px 0; line-height: 1.4; color: color-mix(in srgb, var(--text, #dfe8ee) 82%, transparent); max-width: 340px; }
   p.udesc { margin: 2px 0 6px; }
+  .matchup { display: block; margin: 2px 0 6px; line-height: 1.4; max-width: 340px; }
+  .matchup .mg { color: var(--good); }
+  .matchup .mb { color: var(--bad); }
   .pct.warn { color: var(--warn); }
   .units { display: grid; grid-template-columns: repeat(auto-fill, 52px); gap: 4px; }
   .ub { position: relative; width: 52px; height: 52px; padding: 2px; display: grid; place-items: center; }
@@ -1346,6 +1443,8 @@
   .tamebar > span { display: block; height: 100%; background: linear-gradient(90deg, #8e3cff, #e07cff); box-shadow: 0 0 6px rgba(217, 92, 255, 0.6); transition: width 0.3s linear; }
   .shoptabs { display: flex; gap: 4px; margin-bottom: 6px; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
   .shoptabs .on { color: var(--accent); border-color: var(--accent); background: rgba(62, 240, 255, 0.12); }
+  .shoptabs .shut:not(.on) { opacity: 0.55; }
+  .shoptabs .tico { object-fit: contain; }
   .shoptabs .tq { font-size: 10.5px; line-height: 1; color: var(--accent-ink); background: var(--accent); padding: 1px 3px; font-weight: 600; }
   .prodbar { height: 6px; background: rgba(62, 240, 255, 0.1); border: 1px solid rgba(62, 240, 255, 0.3); }
   .prodbar > span { display: block; height: 100%; background: linear-gradient(90deg, #1fa8d8, #63f0ff); box-shadow: 0 0 6px rgba(62, 240, 255, 0.45); }

@@ -117,6 +117,10 @@ pub fn weapons_of(w: &World, s: usize) -> ([u8; 2], usize) {
     let mut n = def.weapons.len().min(2);
     let mut v = [0u8; 2];
     v[..n].copy_from_slice(&def.weapons[..n]);
+    // cracheur de la Souche : sa portée grandit avec l'expérience (une arme par niveau)
+    if w.units.kind[s] == U_SPITTER {
+        v[0] = spitter_weapon(w.units.cold[s].lvl);
+    }
     let mods = w.units.cold[s].mods;
     if mods != 0 {
         let kind = w.units.kind[s];
@@ -164,6 +168,8 @@ pub fn mod_weapon(kind: u16, m: u8) -> Option<(usize, u8)> {
         (U_DROVER, M_DROVER_BREACH) => (0, W_DROVER_BREACH),
         (U_DROVER, M_DROVER_ROCKETS) => (1, W_DROVER_ROCKETS),
         (U_HERDER, M_HERDER_RAIL) => (0, W_HERDER_RAIL),
+        (U_T_ROLL_DROID, M_DROID_TWIN) => (0, W_T_DROID_TWIN),
+        (U_T_ROLL_DROID, M_DROID_HEAVY) => (0, W_T_DROID_HEAVY),
         (U_HERDER, M_HERDER_REVOLVER) => (0, W_HERDER_REVOLVER),
         (U_HERDER, M_HERDER_FLAME) => (0, W_HERDER_FLAME),
         (U_HERDER, M_HERDER_ROCKETS) => (1, W_HERDER_ROCKETS),
@@ -177,6 +183,9 @@ pub fn mod_weapon(kind: u16, m: u8) -> Option<(usize, u8)> {
 /// sol). Transhumants : la plus grande des armes qui peuvent viser cette cible ; autres races : de toutes.
 pub fn attack_range(w: &World, s: usize, target: u32) -> i32 {
     let kind = w.units.kind[s];
+    if kind == U_SPITTER {
+        return WEAPONS[spitter_weapon(w.units.cold[s].lvl) as usize].range;
+    }
     if udef(kind).race != RACE_TRANSH {
         return crate::units::max_range(kind);
     }
@@ -189,6 +198,20 @@ pub fn attack_range(w: &World, s: usize, target: u32) -> i32 {
     }
     let best = v[..n].iter().map(|&wi| &WEAPONS[wi as usize]).filter(|d| d.mask & want != 0).map(|d| d.range).max();
     best.unwrap_or_else(|| crate::units::max_range(kind))
+}
+
+/// Portée minimale (cases) de l'unité `s` contre `target` (NONE : tir au sol) : la plus petite de celles des armes qui
+/// peuvent la viser, 0 si l'une d'elles n'en a pas ou si la cible vole. Plus près, elle ne peut pas tirer : en ordre
+/// d'attaque, elle recule (voir units::back_off).
+pub fn attack_min_range(w: &World, s: usize, target: u32) -> i32 {
+    if w.unit(target).is_some_and(|t| udef(w.units.kind[t]).layer == Layer::Air) {
+        return 0;
+    }
+    let (v, n) = weapons_of(w, s);
+    if crate::troupeau::closes_in(w, s) {
+        return WEAPONS[v[0] as usize].min_range;
+    }
+    v[..n].iter().map(|&wi| &WEAPONS[wi as usize]).filter(|d| d.mask & !M_AIR != 0).map(|d| d.min_range).min().unwrap_or(0)
 }
 
 /// Vitesse de l'unité `s` (sous-unités par tick), améliorations et surcharge comprises.
@@ -494,6 +517,13 @@ pub fn tank_mult(bb: &Building) -> i32 {
     }
 }
 
+/// Générateur nomade à turbine à vapeur déployé sur un geyser (pureté relevée à la pose, voir `buildings::place_building`) :
+/// il ne brûle rien et produit selon le geyser (`buildings::gen_prod`).
+#[inline]
+pub fn steam(bb: &Building) -> bool {
+    bb.kind == B_T_GENERATOR && bb.purity > 0 && spec(bb) == M_GEN_STEAM
+}
+
 /// Poteaux relais d'un générateur nomade avec les lignes I et II.
 pub const LINES1_POLES: usize = 6;
 pub const LINES2_POLES: usize = 12;
@@ -549,14 +579,14 @@ pub fn building_shield(bb: &Building) -> (i32, i32) {
 
 /// Arme d'un bâtiment (canon long du bastion, affût antiaérien).
 #[inline]
-pub fn building_weapon(bb: &Building) -> i8 {
+pub fn building_weapon(bb: &Building) -> i16 {
     if bb.mods == 0 {
         return bb.def().weapon;
     }
     match (fit(bb) == M_BASTION_LONG, spec(bb) == M_BASTION_FLAK) {
-        (true, true) => W_BASTION_LONG_DUAL as i8,
-        (true, false) => W_BASTION_LONG as i8,
-        (false, true) => W_BASTION_DUAL as i8,
+        (true, true) => W_BASTION_LONG_DUAL as i16,
+        (true, false) => W_BASTION_LONG as i16,
+        (false, true) => W_BASTION_DUAL as i16,
         _ => bb.def().weapon,
     }
 }

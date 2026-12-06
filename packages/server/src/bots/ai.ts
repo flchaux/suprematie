@@ -107,6 +107,10 @@ export class SkirmishAI implements Bot {
    * coûte un objet qui manque, les chantiers ne le prennent pas), depuis quel tick ; après une attente trop longue,
    * plus d'amélioration avant `upgradeRest` */
   upgradeSave: [number, number][] = [];
+  /** chantier important qui épargne faute de ressources (engineers.ts, `startProject`) : ses besoins estimés (fer,
+   * cuivre, acier, engrenages, circuits), dernière décision où il attendait, depuis quand ; les usines lui laissent
+   * les plaques (factories.ts, `buildWaits`) */
+  buildSave: { name: string; est: number[]; tick: number; since: number } | null = null;
   upgradeSaveSince = 0;
   upgradeRest = 0;
   stats = { projectsDone: 0, projectsFailed: 0 };
@@ -129,6 +133,8 @@ export class SkirmishAI implements Bot {
   /** puissance terrestre ennemie (la plus forte) / la nôtre */
   landRatio = 1;
   turretsAA = 0;
+  /** stations de réparation prévues autour des défenses */
+  repairPlanned = 0;
   /** le commandant se met à l'abri jusqu'à ce tick (pas de construction) */
   cmdHoldUntil = -1;
   /** le commandant se défend jusqu'à ce tick : pas de chantier (il ne tire pas en construisant) */
@@ -143,6 +149,11 @@ export class SkirmishAI implements Bot {
   noFuelDepot = new Map<number, number>();
   /** tick de la dernière mine de combustible lancée */
   lastFuelMine = -1e9;
+  /** puits d'hydrocarbure : réserve et débit (‰) par gisement, relus toutes les 10 s (fuel.ts, `wellLevels`) */
+  wells: Int32Array | null = null;
+  wellsAt = -1e9;
+  /** centrales avancées : générateurs posés à la mine de combustible de chaque gisement (fuel.ts) */
+  fuelPlants: Record<number, number> = {};
   // marine et transports : données simples (sauvegardées telles quelles ; absentes d'une vieille sauvegarde,
   // elles gardent leur valeur de départ)
   arsenal: ArsenalState = newArsenal();
@@ -154,6 +165,8 @@ export class SkirmishAI implements Bot {
   dryGens = 0;
   /** dépôts (cases) bien pourvus en hydrocarbure, à relier aux générateurs à sec */
   fuelDepots: [number, number][] = [];
+  /** tick du début de la panne totale en cours (plus un kW produit alors que la base en demande), 0 sinon (fuel.ts) */
+  blackoutSince = 0;
   /** extracteurs mis en pause par l'IA (voir unjam, arsenal.ts) */
   pausedMines = new Set<number>();
   /** bot de la Souche (souche/) : son état, créé à la première décision ; null pour les Industriels */

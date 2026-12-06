@@ -3,7 +3,8 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { Sim } from "../../shared/src/sim.ts";
 import type { GameData } from "../../shared/src/data.ts";
-import { buildModel, condShown, isStateKey, isVariantKey, parseCond, variantOf, withVariant } from "../src/models/generator.ts";
+import type { BufferGeometry } from "three/webgpu";
+import { buildModel, condShown, isStateKey, isVariantKey, modelTop, parseCond, variantOf, withVariant } from "../src/models/generator.ts";
 import { UNIT_MODELS } from "../../../assets/models/units.ts";
 import { BUILDING_MODELS } from "../../../assets/models/buildings.ts";
 
@@ -91,5 +92,24 @@ describe("modèles", () => {
     expect(min).toBeGreaterThanOrEqual(0.3);
     expect(min).toBeLessThan(0.8);
     expect(max).toBe(1);
+  });
+
+  it("donnent leur point le plus haut (icônes de production) : corps et pièces mobiles, améliorations comprises", () => {
+    const maxY = (g: BufferGeometry, dy: number) => {
+      const p = g.getAttribute("position");
+      let m = -Infinity;
+      for (let i = 0; i < p.count; i++) m = Math.max(m, p.getY(i) + dy);
+      return m;
+    };
+    for (const [key, model] of Object.entries(BUILDING_MODELS)) {
+      const b = buildModel(model);
+      const top = modelTop(b);
+      expect(maxY(b.body, 0), key).toBeLessThanOrEqual(top);
+      for (const p of b.pivots) expect(maxY(p.geometry, p.origin.y), `${key} : ${p.name}`).toBeLessThanOrEqual(top);
+    }
+    // assembleur des Transhumants : le bras et les pièces d'amélioration dépassent le corps et sa boîte
+    const asm = buildModel(BUILDING_MODELS.t_assembler);
+    expect(modelTop(asm)).toBeGreaterThan(maxY(asm.body, 0));
+    expect(modelTop(asm)).toBeGreaterThan(asm.box.max.y);
   });
 });

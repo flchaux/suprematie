@@ -20,5 +20,5 @@ export default tseslint.config(
     plugins: { "@typescript-eslint": tseslint.plugin },
     rules: { "no-debugger": "error" },
   },
-  { files: ["packages/shared/src/**/*.ts", "packages/client/src/game/worker.ts"], rules: noClock },
+  { files: ["packages/shared/src/**/*.ts", "packages/client/src/game/worker.ts", "packages/client/src/game/previewWorker.ts"], rules: noClock },
 );

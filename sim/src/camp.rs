@@ -12,7 +12,7 @@ use crate::buildings;
 use crate::data::*;
 use crate::fixed::{dist2, TILE};
 use crate::orders::give;
-use crate::transhumants::{chenillard_of, fold, spot_under, DEPLOY_STRICT, PACK_FOLDING};
+use crate::transhumants::{chenillard_of, fold, ore_fits, spot_under, DEPLOY_STRICT, PACK_FOLDING};
 use crate::world::*;
 
 /// Portée du camp (cases, du centre de l'Arche au centre du module ; au dépliage, aux gisements).
@@ -148,7 +148,7 @@ pub fn unfold_camp(w: &mut World, s: usize) {
         if drills {
             for m in ms.iter().filter(|m| m.ore != 0) {
                 for (i, sp) in w.map.spots.iter().enumerate() {
-                    if sp.kind != m.ore || taken.contains(&(i as u32)) || dist2(ax, ay, sp.x * TILE + TILE, sp.y * TILE + TILE) > r * r {
+                    if !ore_fits(w, owner, sp.kind, m.ore) || taken.contains(&(i as u32)) || dist2(ax, ay, sp.x * TILE + TILE, sp.y * TILE + TILE) > r * r {
                         continue;
                     }
                     // la foreuse couvre le gisement (2 × 2 cases) en son milieu
@@ -173,7 +173,7 @@ pub fn unfold_camp(w: &mut World, s: usize) {
                 if good && m.ore != 0 {
                     // foreuse : sur un gisement libre de son minerai
                     let sp = spot_under(w, rect.0, rect.1, m.w, m.h);
-                    good = sp != NONE && w.map.spots[sp as usize].kind == m.ore && !taken.contains(&sp) && !spots.contains(&sp);
+                    good = sp != NONE && ore_fits(w, owner, w.map.spots[sp as usize].kind, m.ore) && !taken.contains(&sp) && !spots.contains(&sp);
                     if good {
                         spots.push(sp);
                     }

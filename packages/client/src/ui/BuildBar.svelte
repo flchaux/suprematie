@@ -13,7 +13,7 @@
   const CATS = $derived(buildCats(ui.race));
   const cat = $derived(Math.min(kb.buildCat, Math.max(0, CATS.length - 1)));
   const idx = $derived(ui.data ? Object.fromEntries(ui.data.buildings.map((b, i) => [b.key, i])) : {});
-  const short = (n: string) => n.replace("Tourelle ", "T. ").replace("Générateur de bouclier", "Bouclier").replace("Centrale à hydrocarbure", "Centrale").replace("Silo de missile stratégique", "Silo stratégique").replace("Plateforme de transfert", "Transfert").replace("Défense antimissile", "Antimissile").replace("Balise d'hyperespace", "Balise").replace("Portique expérimental", "Portique");
+  const short = (n: string) => n.replace("Tourelle ", "T. ").replace("Générateur de bouclier", "Bouclier").replace("Centrale à hydrocarbure", "Centrale").replace("Silo de missile stratégique", "Silo stratégique").replace("Plateforme de transfert", "Transfert").replace("Défense antimissile", "Antimissile").replace("Balise d'hyperespace", "Balise").replace("Portique expérimental", "Portique").replace("Station de réparation", "Réparation");
   const bKey = $derived(keyOf("buildMenu"));
   // lieu du disponible qui colore le coût (voir client.queryBuildReach)
   const REACH_AT = { cursor: "En rouge : ce qui manque à portée de l'emplacement visé", builder: "En rouge : ce qui manque à portée du constructeur choisi", view: "En rouge : ce qui manque à portée du centre de l'écran" };

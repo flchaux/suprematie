@@ -174,9 +174,10 @@ describe("mise en avant de l'effet d'une mutation", () => {
 describe("recettes d'une race", () => {
   it("seulement celles que ses recherches peuvent débloquer, sans lot de recherche hors des Industriels", () => {
     const keys = (race: number) => d.recipes.filter((r) => recipeOfRace(d, race, r)).map((r) => r.key);
-    expect(keys(RACE_INDUS)).toEqual(d.recipes.map((r) => r.key));
+    // les Industriels ont toutes les recettes, sauf celles du minerai métallique (Fonte mixte des Transhumants)
+    expect(keys(RACE_INDUS)).toEqual(d.recipes.map((r) => r.key).filter((k) => !k.endsWith("_mixed")));
     const t = keys(RACE_TRANSH);
-    for (const k of ["iron_plate", "gear", "processor", "engine", "refined_crystal", "energy_cell"]) expect(t).toContain(k);
+    for (const k of ["iron_plate", "gear", "processor", "engine", "refined_crystal", "energy_cell", "iron_plate_mixed", "copper_plate_mixed"]) expect(t).toContain(k);
     expect(t.filter((k) => k.startsWith("pack"))).toEqual([]);
     // pièce de bras : seule l'automatisation des Industriels la débloque
     expect(t).not.toContain("arm_part");

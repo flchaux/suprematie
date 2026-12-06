@@ -5,12 +5,15 @@
 // (`gc` dans les fonctions qui ont déjà une variable `c`).
 import * as Ord from "@supreme/shared/orders.ts";
 import { cursorCss, type CursorKind } from "../ui/cursors.ts";
-import { SEVE, BUILDING_WORDS, WRECK_WORDS, BClass, Layer, hasTech, smeltRecipe, NATURE_TEAM } from "@supreme/shared";
+import { SEVE, BUILDING_WORDS, WRECK_WORDS, BClass, Layer, hasTech, smeltRecipe, NATURE_TEAM, LINK_FAIL, LINK_MECH } from "@supreme/shared";
 import { ui, pushMessage } from "./state.svelte.ts";
 import { sfx } from "../audio/sound.ts";
 import type { GameClient } from "./client.ts";
 import { TILE, O } from "./clientConsts.ts";
 import { ownedUnitAt, spotAt } from "./clientSelection.ts";
+import { harvestYield, isHarvester } from "./harvest.ts";
+import { canRequest } from "./requests.ts";
+import { linkFailText, sourceMech, targetFits, type LinkEnd } from "./linkFail.ts";
 import { startDeploy, resetLine } from "./clientPlacement.ts";
 
 // ---------- navette de transport ----------
@@ -168,7 +171,7 @@ function cursorIntent(gc: GameClient, x: number, y: number): CursorKind {
         return "reclaim";
       case "harvest": {
         const s = spotAt(gc, Math.floor(g.x), Math.floor(g.z));
-        return s && gc.harvestRecipe(s.kind) >= 0 ? "harvest" : "invalid";
+        return s && harvestersFor(gc, gc.selectedUnits(), s.kind).length ? "harvest" : "invalid";
       }
       case "unload":
       case "ferryTo":
@@ -212,18 +215,18 @@ function cursorIntent(gc: GameClient, x: number, y: number): CursorKind {
     if (engs && (tb.build < 65536 || tb.hp < def.hp)) return "repair";
     // semeurs sur un organe qui produit : ils l'aident
     if (aidable(gc, tb) && units.some((u) => gc.data!.units[u.kind].key === "sower")) return "assist";
-    if (def.cls === BClass.Belt && tb.owner === ui.me && units.some((u) => gc.data!.units[u.kind].key === "commander")) return "load";
+    if (def.cls === BClass.Belt && tb.owner === ui.me && harvestersOf(gc, units).length) return "load";
     if (canPickup(gc, def.cls, tb.build) && holdersOf(gc, units).length) return "load";
     if (carts && (canHaul(def.cls, tb.build) || (def.key === "t_hold" && tb.build >= 65536))) return "load";
   }
-  if (!tb && units.some((u) => gc.data!.units[u.kind].key === "commander")) {
+  if (!tb && harvestersOf(gc, units).length) {
     const s = spotAt(gc, Math.floor(g.x), Math.floor(g.z));
-    if (s && gc.harvestRecipe(s.kind) >= 0) return "harvest";
+    if (s && harvestersFor(gc, units, s.kind).length) return "harvest";
   }
-  // chenillard foreuse sur un gisement libre : il s'y rend et s'y déploie
-  if (!tb && units.some((u) => gc.data!.units[u.kind].key === "ch_drill")) {
+  // chenillard foreuse sur un gisement libre, chenillard générateur sur un geyser : il s'y rend et s'y déploie
+  if (!tb && units.some((u) => ["ch_drill", "ch_generator"].includes(gc.data!.units[u.kind].key))) {
     const s = spotAt(gc, Math.floor(g.x), Math.floor(g.z));
-    if (s && s.kind !== 250) return "harvest";
+    if (s && units.some((u) => gc.data!.units[u.kind].key === crawlerFor(s.kind))) return "harvest";
   }
   if (engs) {
     const f = gc.frame;
@@ -340,14 +343,14 @@ export function contextCommand(c: GameClient, x: number, y: number, queue: boole
       sfx.confirm();
       return;
     }
-    // commandant sur un de nos tapis : il s'y poste et récupère les objets qui passent (dans sa soute)
-    const cmdrs = units.filter((u) => c.data!.units[u.kind].key === "commander").map((u) => u.id);
-    if (def.cls === BClass.Belt && cmdrs.length) {
-      c.cmd(Ord.target(O.COLLECT, cmdrs, tb.ref, queue));
-      const rest = units.filter((u) => !cmdrs.includes(u.id));
+    // commandant ou ingénieurs sur un de nos tapis : ils s'y postent et récupèrent les objets qui passent (dans leur soute)
+    const collectors = harvestersOf(c, units);
+    if (def.cls === BClass.Belt && collectors.length) {
+      c.cmd(Ord.target(O.COLLECT, collectors, tb.ref, queue));
+      const rest = units.filter((u) => !collectors.includes(u.id));
       if (rest.length) c.cmd(Ord.move(rest, gx, gy, queue, false));
       c.scene?.addMarker(g.x, g.z, 0xffd060);
-      pushMessage("Commandant : récupération des objets du tapis (dans sa soute, ses drones les portent à un dépôt)", "info");
+      pushMessage("Collecte : les objets du tapis vont dans la soute (celle d'un ingénieur, ses drones la vident dans un dépôt)", "info");
       sfx.confirm();
       return;
     }
@@ -384,9 +387,9 @@ export function contextCommand(c: GameClient, x: number, y: number, queue: boole
       return;
     }
   }
-  // chenillard foreuse sur un gisement libre : il s'y rend et s'y déploie
-  if (!tb && drillDeployAt(c, units, g.x, g.z, queue)) return;
-  // commandant sur un gisement libre (sans extracteur) : récolte avec sa fonderie intégrée
+  // chenillard foreuse sur un gisement libre, chenillard générateur sur un geyser : il s'y rend et s'y déploie
+  if (!tb && crawlerDeployAt(c, units, g.x, g.z, queue)) return;
+  // commandant ou ingénieur sur un gisement libre (sans extracteur) : récolte (fonderie intégrée du commandant)
   if (!tb && harvestAt(c, units, g.x, g.z, queue, false)) return;
   // épave
   if (engs.length && c.frame) {
@@ -420,23 +423,35 @@ export function harvestRecipe(c: GameClient, raw: number): number {
   return !me || hasTech(me, c.data.recipes[r].tech) ? r : -1;
 }
 
+/** Sorte de gisement des geysers (`GEYSER` dans sim/src/data.rs). */
+const GEYSER = 250;
+
+/** Chenillard qui se déploie sur un gisement de cette sorte : le générateur sur un geyser, la foreuse ailleurs. */
+function crawlerFor(spotKind: number): string {
+  return spotKind === GEYSER ? "ch_generator" : "ch_drill";
+}
+
 /**
- * Transhumants : le chenillard foreuse sélectionné le plus proche du gisement libre sous (x, z) y roule et
- * s'y déploie (les autres unités s'y rendent). Faux s'il n'y a ni foreuse ni gisement là (pas un geyser).
+ * Transhumants : le chenillard foreuse sélectionné le plus proche du gisement libre sous (x, z) y roule et s'y
+ * déploie ; sur un geyser, le chenillard générateur (sa turbine à vapeur s'en sert). Les autres unités s'y rendent.
+ * Faux s'il n'y a pas de gisement là, ou pas de chenillard qui s'y déploie.
  */
-function drillDeployAt(c: GameClient, units: { id: number; kind: number; x: number; y: number }[], x: number, z: number, queue: boolean): boolean {
+function crawlerDeployAt(c: GameClient, units: { id: number; kind: number; x: number; y: number }[], x: number, z: number, queue: boolean): boolean {
   const spot = spotAt(c, Math.floor(x), Math.floor(z));
-  const drills = units.filter((u) => c.data!.units[u.kind].key === "ch_drill");
-  if (!spot || spot.kind === 250 || !drills.length) return false;
-  // centre du gisement (2 × 2 cases) : le chenillard s'y arrête, la foreuse le couvre
+  if (!spot) return false;
+  const key = crawlerFor(spot.kind);
+  const crawlers = units.filter((u) => c.data!.units[u.kind].key === key);
+  if (!crawlers.length) return false;
+  // centre du gisement (2 × 2 cases) : le chenillard s'y arrête, son module le couvre
   const cx = (spot.x + 1) * TILE;
   const cz = (spot.y + 1) * TILE;
-  const best = drills.reduce((a, b) => (Math.hypot(b.x - cx, b.y - cz) < Math.hypot(a.x - cx, a.y - cz) ? b : a));
+  const best = crawlers.reduce((a, b) => (Math.hypot(b.x - cx, b.y - cz) < Math.hypot(a.x - cx, a.y - cz) ? b : a));
   c.cmd(Ord.deployAt([best.id], cx, cz, queue));
   const rest = units.filter((u) => u.id !== best.id);
   if (rest.length) c.cmd(Ord.move(rest, Math.round(x * TILE), Math.round(z * TILE), queue, false));
   c.scene?.addMarker(spot.x + 1, spot.y + 1, 0xff9a3c);
-  pushMessage(`Chariot foreuse : il se rend sur le gisement de ${c.data!.items[spot.kind]?.name.toLowerCase() ?? "minerai"} et s'y déploie`, "info");
+  if (spot.kind === GEYSER) pushMessage("Chenillard générateur : il se rend sur le geyser et s'y déploie (avec la turbine à vapeur, il y produit sans combustible)", "info");
+  else pushMessage(`Chariot foreuse : il se rend sur le gisement de ${c.data!.items[spot.kind]?.name.toLowerCase() ?? "minerai"} et s'y déploie`, "info");
   sfx.confirm();
   return true;
 }
@@ -553,20 +568,45 @@ export function deliverSelected(c: GameClient, item: number, queue = false): voi
   sfx.confirm();
 }
 
+/**
+ * Demande de ravitaillement : les constructeurs à soute sélectionnés gardent `n` objets `item` dans leur soute (0 :
+ * retirer la demande) ; leurs drones et les relais les apportent (sim/src/ravitaillement.rs).
+ */
+export function requestSelected(c: GameClient, item: number, n: number): void {
+  if (!c.data) return;
+  const d = c.data;
+  const ids = c.selectedUnits().filter((u) => canRequest(d.units[u.kind])).map((u) => u.id);
+  if (!ids.length || item <= 0) return;
+  c.cmd(Ord.request(ids, item, n));
+  const what = d.items[item]?.name.toLowerCase() ?? "objet";
+  pushMessage(n > 0 ? `Demande : ${n} ${what} dans la soute` : `Demande retirée : ${what}`, "info");
+  sfx.confirm();
+}
+
 /** Commandants parmi les unités. */
 export function commandersOf(c: GameClient, units: { id: number; kind: number }[]): number[] {
   return units.filter((u) => c.data!.units[u.kind].key === "commander").map((u) => u.id);
 }
 
+/** Unités qui récoltent les gisements et collectent sur nos tapis : commandant, ingénieurs (game/harvest.ts). */
+export function harvestersOf(c: GameClient, units: { id: number; kind: number }[]): number[] {
+  return units.filter((u) => isHarvester(c.data!.units[u.kind])).map((u) => u.id);
+}
+
+/** Unités de `units` qui récoltent un gisement de `raw` (commandant : recette de fonderie recherchée ; ingénieurs : tout gisement). */
+function harvestersFor(c: GameClient, units: { id: number; kind: number }[], raw: number): number[] {
+  const me = c.frame?.players[ui.me];
+  return units.filter((u) => harvestYield(c.data!, c.data!.units[u.kind], raw, (t) => !me || hasTech(me, t))).map((u) => u.id);
+}
+
 /**
- * Ordre de récolte au point (x, z) de la carte pour les commandants de `units` (les autres unités s'y
- * rendent). Faux si rien n'est récoltable là ; `explain` dit alors pourquoi.
+ * Ordre de récolte au point (x, z) de la carte pour le commandant et les ingénieurs de `units` (les autres
+ * unités s'y rendent). Faux si rien n'est récoltable là ; `explain` dit alors pourquoi.
  */
 function harvestAt(c: GameClient, units: { id: number; kind: number; x: number; y: number }[], x: number, z: number, queue: boolean, explain: boolean): boolean {
   const tx = Math.floor(x);
   const tz = Math.floor(z);
   const spot = spotAt(c, tx, tz);
-  const cmdrs = commandersOf(c, units);
   const fail = (msg: string): boolean => {
     if (explain) {
       pushMessage(msg, "alert");
@@ -574,20 +614,29 @@ function harvestAt(c: GameClient, units: { id: number; kind: number; x: number; 
     }
     return false;
   };
-  if (!cmdrs.length) return fail("Récolte : sélectionnez votre commandant");
-  if (!spot) return fail("Récolte : cliquez sur un gisement de minerai de fer, de cuivre ou de silicium");
+  if (!harvestersOf(c, units).length) return fail("Récolte : sélectionnez votre commandant ou des ingénieurs");
+  if (!spot) return fail("Récolte : cliquez sur un gisement");
   const items = c.data!.items;
-  const r = c.harvestRecipe(spot.kind);
-  if (r < 0) {
+  const who = harvestersFor(c, units, spot.kind);
+  if (!who.length) {
+    // seul le commandant est choisi, et sa fonderie ne fond pas ce gisement (ou pas encore)
     const sr = smeltRecipe(c.data!, spot.kind);
-    return fail(sr < 0 ? `Récolte : la fonderie du commandant ne sait pas fondre ${items[spot.kind]?.name.toLowerCase() ?? "ce gisement"}` : `Récolte : la recette « ${items[c.data!.recipes[sr].output[0]]?.name} » n'est pas encore recherchée`);
+    return fail(sr < 0 ? `Récolte : la fonderie du commandant ne sait pas fondre ${items[spot.kind]?.name.toLowerCase() ?? "ce gisement"} (un ingénieur, lui, le récolte brut)` : `Récolte : la recette « ${items[c.data!.recipes[sr].output[0]]?.name} » n'est pas encore recherchée (un ingénieur, lui, le récolte brut)`);
   }
-  c.cmd(Ord.harvest(cmdrs, tx, tz, queue));
-  const rest = units.filter((u) => !cmdrs.includes(u.id));
+  c.cmd(Ord.harvest(who, tx, tz, queue));
+  const rest = units.filter((u) => !who.includes(u.id));
   if (rest.length) c.cmd(Ord.move(rest, Math.round(x * TILE), Math.round(z * TILE), queue, false));
   c.scene?.addMarker(x, z, 0xff9a3c);
-  const rec = c.data!.recipes[r];
-  pushMessage(`Commandant : récolte du ${items[spot.kind]?.name.toLowerCase()}, fondu en ${items[rec.output[0]]?.name.toLowerCase()} (versé au stock)`, "info");
+  const name = items[spot.kind]?.name.toLowerCase();
+  const cmdr = commandersOf(c, units).find((id) => who.includes(id)) !== undefined;
+  const engs = who.length - (cmdr ? 1 : 0);
+  const r = c.harvestRecipe(spot.kind);
+  pushMessage(
+    cmdr && r >= 0
+      ? `Récolte : ${name}, fondu en ${items[c.data!.recipes[r].output[0]]?.name.toLowerCase()} par le commandant${engs ? `, brut par ${engs > 1 ? `les ${engs} ingénieurs` : "l'ingénieur"}` : ""}`
+      : `Récolte : ${name} brut, dans la soute (ses drones la vident dans un dépôt)`,
+    "info",
+  );
   sfx.confirm();
   return true;
 }
@@ -667,22 +716,37 @@ export async function modeClick(c: GameClient, x: number, y: number, queue: bool
       const src = units.find((u) => (mode === "teleport" ? c.data!.units[u.kind].key === "commander" : c.data!.units[u.kind].key === "hyper_cruiser"));
       // saut hyperespace : seulement vers une de nos balises (alimentée, vérifié par la simulation)
       if (mode === "jump" && !(tb && tb.owner === ui.me && c.data!.buildings[tb.kind]?.cls === BClass.Beacon)) {
-        pushMessage("Saut hyperespace : cliquez sur une de vos balises d'hyperespace", "alert");
+        pushMessage(linkFailText(LINK_FAIL.NOT_TARGET, LINK_MECH.JUMP, 0, () => undefined), "alert");
         sfx.error();
         return;
       }
       if (src) c.cmd(Ord.special(src.id, gx, gy, tb ? tb.ref : 0));
       break;
     }
+    case "link":
+    case "transfer": {
+      // l'arrivée d'une liaison (gare, héliport, porte de transit, terrier, plateforme d'anneaux) : un bâtiment du bon
+      // type ; sinon le mode reste ouvert pour un autre clic. Les autres refus (chantier, propriétaire, distance,
+      // énergie, quatre trains déjà, dépôts trop pauvres) viennent de la simulation (EV.LINK_FAILED).
+      if (!ui.selBuilding) break;
+      const end = (b: { ref: number; kind: number }): LinkEnd => ({ ref: b.ref, cls: c.data!.buildings[b.kind]?.cls ?? -1, key: c.data!.buildings[b.kind]?.key ?? "" });
+      const src = end(ui.selBuilding);
+      const mech = sourceMech(src);
+      if (mech !== null && !targetFits(src, tb ? end(tb) : null)) {
+        pushMessage(linkFailText(LINK_FAIL.NOT_TARGET, mech, 0, () => undefined), "alert");
+        sfx.error();
+        return;
+      }
+      c.cmd(Ord.special(ui.selBuilding.ref, gx, gy, tb ? tb.ref : 0));
+      break;
+    }
     case "launch":
     case "fire":
-    case "transfer":
-    case "link":
       if (ui.selBuilding) c.cmd(Ord.special(ui.selBuilding.ref, gx, gy, tb ? tb.ref : 0));
       break;
     case "armoredTrain":
       if (!ui.selBuilding || !tb || tb.ref === ui.selBuilding.ref || c.data.buildings[tb.kind]?.cls !== BClass.Station) {
-        pushMessage("Train blindé : cliquez la gare d'arrivée (la vôtre ou celle d'un allié)", "alert");
+        pushMessage(linkFailText(LINK_FAIL.NOT_TARGET, LINK_MECH.ARMORED, 0, () => undefined), "alert");
         sfx.error();
         return;
       }
