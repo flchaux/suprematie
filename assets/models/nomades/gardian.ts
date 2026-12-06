@@ -1,5 +1,6 @@
 // Gardian des Transhumants (herder) : grand bipède d'assaut bâti de ferraille, plus lourd que le Bouvier mais articulé.
-// Jambes à genoux fléchis vers l'avant (pivots « jambe_d », « jambe_g », origine à la hanche) : cuisse et tibia
+// Jambes à genoux fléchis vers l'avant (pivots « jambe_d », « jambe_g », origine à la hanche ; « genou_d », « genou_g »
+// au genou, portés par la cuisse : jambeGenou, matin.ts) : cuisse et tibia
 // blindés de plaques superposées, genou de roue de tracteur, vérins de cuisse et de mollet, cuissard d'équipe au flanc,
 // pied à trois orteils et talon ; bassin bas à tablier de bâche, colonne et couronne de taille ; buste (pivot
 // « tourelle », sur l'axe) modelé droit puis penché de 7° : poitrine en V sur un ventre étroit, proue de deux plaques,
@@ -11,7 +12,7 @@
 // Repère : +x à droite, +y en haut, +z vers l'avant. Les pièces « si: » ne comptent pas dans la taille du modèle.
 import type { Part, Vec3 } from "../types.ts";
 import { q, allege, coffre, penche, penchePt, suit, surSeg } from "./commun.ts";
-import { cote, entre, porte } from "./matin.ts";
+import { entre, jambeGenou, porte } from "./matin.ts";
 import { variantesGardian } from "./variantes.ts";
 
 const fin = (p: Part): Part => ({ ...p, fine: true });
@@ -384,7 +385,7 @@ function radar(): Part[] {
 /** Modèle complet du Gardian. */
 export function gardian(): Part[] {
   const jambes = (pre: string, parts: () => Part[]): Part[] =>
-    ([["jambe_d", 1], ["jambe_g", -1]] as [string, number][]).flatMap(([nom, s]) => porte(`${pre}${nom}`, [q(HANCHE[0] * s), HANCHE[1], HANCHE[2]], parts().map((p) => cote(s, p))));
+    ([["jambe_d", 1], ["jambe_g", -1]] as [string, number][]).flatMap(([nom, s]) => jambeGenou(pre, nom, s, HANCHE, GENOU, parts()));
   return [
     ...jambes("", jambe),
     ...jambes("si:herder_drive#", verins),

@@ -1,4 +1,4 @@
-// colossus : mécha géant élancé. Jambes longues articulées (pivots jambe_d / jambe_g à la hanche) avec
+// colossus : mécha géant élancé. Jambes longues articulées (pivots jambe_d / jambe_g à la hanche, genou_d / genou_g au genou) avec
 // axes d'acier, genouillères profilées, vérins à tige polie, flexibles hydrauliques, pieds profilés à
 // orteils ; taille de guêpe sur couronne tournée ; buste en V à pans et plaques superposées, cœur lumineux
 // cerclé, évents latéraux ; épaulières à trois lames ; bras-canons à barillet et fûts d'acier tournés à
@@ -38,13 +38,15 @@ function cote(s: number, p: Part): Part {
 /** Profil latéral (z, y) du pied : semelle, cou-de-pied incliné, talon. */
 const PIED: [number, number][] = [[-0.34, 0], [0.47, 0], [0.47, 0.08], [0.3, 0.2], [-0.05, 0.27], [-0.3, 0.22], [-0.34, 0.12]];
 
-/** Jambe complète côté `s`, pivot à la hanche : cuisse, genou, tibia, cheville et pied. */
+/** Jambe complète côté `s`, pivot à la hanche : cuisse ; pivot au genou : genou, tibia, cheville et pied. */
 function jambe(s: 1 | -1): Part[] {
   const name = s > 0 ? "jambe_d" : "jambe_g";
+  const knee = s > 0 ? "genou_d" : "genou_g";
   const H: Vec3 = [0.6, 2.5, 0];
   const K: Vec3 = [0.66, 1.4, 0.2];
   const A: Vec3 = [0.72, 0.38, -0.02];
   const c = (color: ColorName): { color: ColorName; parent: string } => ({ color, parent: name });
+  const g = (color: ColorName): { color: ColorName; parent: string } => ({ color, parent: knee });
   const parts: Part[] = [
     // hanche (pivot) et plaques de hanche superposées
     { shape: "cylinder", sides: 12, radius: 0.2, height: 0.42, bevel: 0.03, pos: H, rot: [0, 0, 90], color: "steel", pivot: name },
@@ -60,31 +62,31 @@ function jambe(s: 1 | -1): Part[] {
     entre(add(H, [0.02, -0.12, -0.24]), add(lerp(H, K, 0.5), [0.02, 0, -0.2]), 0.065, 0, { shape: "cylinder", sides: 8, ...c("dark") }),
     entre(add(lerp(H, K, 0.45), [0.02, 0, -0.2]), add(K, [0.02, 0.1, -0.1]), 0.035, 0, { shape: "cylinder", sides: 6, ...c("steel") }),
     // flexible hydraulique (fin)
-    { shape: "tube", radius: 0.022, sides: 5, path: [[0.78, 2.35, -0.12], [0.84, 1.9, -0.18], [0.84, 1.45, -0.1], [0.84, 1.0, -0.2]], bend: 0.12, ...c("copper"), fine: true },
-    // genou : axe d'acier, genouillère profilée, voyant
-    { shape: "cylinder", sides: 10, radius: 0.17, height: 0.4, pos: K, rot: [0, 0, 90], ...c("steel") },
-    { shape: "extrude", profile: [[-0.08, -0.14], [0.06, -0.12], [0.12, 0.04], [0.02, 0.16], [-0.1, 0.12]], depth: 0.32, bevel: 0.03, pos: add(K, [0, 0.04, 0.2]), rot: [0, -90, 0], ...c("faction") },
-    { shape: "box", size: [0.12, 0.035, 0.03], pos: add(K, [0, 0.1, 0.33]), rot: [-30, 0, 0], ...c("amber") },
+    { shape: "tube", radius: 0.022, sides: 5, path: [[0.78, 2.35, -0.12], [0.84, 1.9, -0.18], [0.84, 1.5, -0.1]], bend: 0.12, ...c("copper"), fine: true },
+    // genou (pivot du tibia, porté par la cuisse) : axe d'acier, genouillère profilée, voyant ; tibia et pied plient avec lui
+    { shape: "cylinder", sides: 10, radius: 0.17, height: 0.4, pos: K, rot: [0, 0, 90], color: "steel", pivot: knee },
+    { shape: "extrude", profile: [[-0.08, -0.14], [0.06, -0.12], [0.12, 0.04], [0.02, 0.16], [-0.1, 0.12]], depth: 0.32, bevel: 0.03, pos: add(K, [0, 0.04, 0.2]), rot: [0, -90, 0], ...g("faction") },
+    { shape: "box", size: [0.12, 0.035, 0.03], pos: add(K, [0, 0.1, 0.33]), rot: [-30, 0, 0], ...g("amber") },
     // tibia : ossature, jambière à deux plaques, fente lumineuse, vérin de mollet, évents
-    entre(K, A, 0.28, 0.3, { shape: "box", ...c("dark") }),
-    entre(add(K, [0, -0.14, 0.18]), add(A, [0, 0.3, 0.18]), 0.36, 0.13, { shape: "bevel", ...c("light") }),
-    entre(add(lerp(K, A, 0.55), [0, 0, 0.25]), add(A, [0, 0.16, 0.24]), 0.3, 0.08, { shape: "box", ...c("faction") }),
-    entre(add(lerp(K, A, 0.18), [0, 0, 0.255]), add(lerp(K, A, 0.45), [0, 0, 0.255]), 0.05, 0.03, { shape: "box", ...c("glow") }),
-    entre(add(K, [0, -0.08, -0.2]), add(lerp(K, A, 0.55), [0, 0, -0.22]), 0.06, 0, { shape: "cylinder", sides: 6, ...c("dark"), fine: true }),
-    entre(add(lerp(K, A, 0.5), [0, 0, -0.22]), add(A, [0, 0.04, -0.2]), 0.032, 0, { shape: "cylinder", sides: 6, ...c("steel"), fine: true }),
-    { shape: "box", size: [0.04, 0.05, 0.18], pos: add(lerp(K, A, 0.32), [0.14, 0, 0]), ...c("black"), fine: true },
-    { shape: "box", size: [0.04, 0.05, 0.18], pos: add(lerp(K, A, 0.42), [0.14, 0, 0]), ...c("black"), fine: true },
+    entre(K, A, 0.28, 0.3, { shape: "box", ...g("dark") }),
+    entre(add(K, [0, -0.14, 0.18]), add(A, [0, 0.3, 0.18]), 0.36, 0.13, { shape: "bevel", ...g("light") }),
+    entre(add(lerp(K, A, 0.55), [0, 0, 0.25]), add(A, [0, 0.16, 0.24]), 0.3, 0.08, { shape: "box", ...g("faction") }),
+    entre(add(lerp(K, A, 0.18), [0, 0, 0.255]), add(lerp(K, A, 0.45), [0, 0, 0.255]), 0.05, 0.03, { shape: "box", ...g("glow") }),
+    entre(add(K, [0, -0.08, -0.2]), add(lerp(K, A, 0.55), [0, 0, -0.22]), 0.06, 0, { shape: "cylinder", sides: 6, ...g("dark"), fine: true }),
+    entre(add(lerp(K, A, 0.5), [0, 0, -0.22]), add(A, [0, 0.04, -0.2]), 0.032, 0, { shape: "cylinder", sides: 6, ...g("steel"), fine: true }),
+    { shape: "box", size: [0.04, 0.05, 0.18], pos: add(lerp(K, A, 0.32), [0.14, 0, 0]), ...g("black"), fine: true },
+    { shape: "box", size: [0.04, 0.05, 0.18], pos: add(lerp(K, A, 0.42), [0.14, 0, 0]), ...g("black"), fine: true },
     // cheville et pied profilé à orteils
-    { shape: "cylinder", sides: 10, radius: 0.13, height: 0.34, pos: A, rot: [0, 0, 90], ...c("steel") },
-    { shape: "extrude", profile: PIED, depth: 0.46, bevel: 0.03, pos: [0.72, 0, 0.08], rot: [0, -90, 0], ...c("dark") },
-    { shape: "bevel", size: [0.42, 0.1, 0.42], pos: [0.72, 0.25, 0.18], rot: [14, 0, 0], ...c("faction") },
-    { shape: "wedge", size: [0.2, 0.15, 0.42], pos: [0.84, 0.075, 0.62], rot: [0, 10, 0], ...c("dark") },
-    { shape: "wedge", size: [0.2, 0.15, 0.42], pos: [0.6, 0.075, 0.62], rot: [0, -10, 0], ...c("dark") },
-    { shape: "box", size: [0.5, 0.04, 0.84], pos: [0.72, 0.02, 0.12], ...c("rubber") },
-    { shape: "box", size: [0.22, 0.12, 0.34], pos: [0.72, 0.07, -0.42], ...c("steel") },
-    { shape: "box", size: [0.03, 0.04, 0.42], pos: [0.955, 0.12, 0.08], ...c("glow") },
-  ...[0.2, 0.42].map((z): Part => ({ shape: "box", size: [0.36, 0.02, 0.04], pos: [0.72, 0.3, z], rot: [14, 0, 0], ...c("dark"), fine: true })),
-  ...[0.3, 0.5].map((t): Part => ({ shape: "cylinder", sides: 6, radius: 0.022, height: 0.03, pos: add(lerp(K, A, t), [0.14, 0, 0.265]), rot: [90, 0, 0], ...c("steel"), fine: true })),
+    { shape: "cylinder", sides: 10, radius: 0.13, height: 0.34, pos: A, rot: [0, 0, 90], ...g("steel") },
+    { shape: "extrude", profile: PIED, depth: 0.46, bevel: 0.03, pos: [0.72, 0, 0.08], rot: [0, -90, 0], ...g("dark") },
+    { shape: "bevel", size: [0.42, 0.1, 0.42], pos: [0.72, 0.25, 0.18], rot: [14, 0, 0], ...g("faction") },
+    { shape: "wedge", size: [0.2, 0.15, 0.42], pos: [0.84, 0.075, 0.62], rot: [0, 10, 0], ...g("dark") },
+    { shape: "wedge", size: [0.2, 0.15, 0.42], pos: [0.6, 0.075, 0.62], rot: [0, -10, 0], ...g("dark") },
+    { shape: "box", size: [0.5, 0.04, 0.84], pos: [0.72, 0.02, 0.12], ...g("rubber") },
+    { shape: "box", size: [0.22, 0.12, 0.34], pos: [0.72, 0.07, -0.42], ...g("steel") },
+    { shape: "box", size: [0.03, 0.04, 0.42], pos: [0.955, 0.12, 0.08], ...g("glow") },
+  ...[0.2, 0.42].map((z): Part => ({ shape: "box", size: [0.36, 0.02, 0.04], pos: [0.72, 0.3, z], rot: [14, 0, 0], ...g("dark"), fine: true })),
+  ...[0.3, 0.5].map((t): Part => ({ shape: "cylinder", sides: 6, radius: 0.022, height: 0.03, pos: add(lerp(K, A, t), [0.14, 0, 0.265]), rot: [90, 0, 0], ...g("steel"), fine: true })),
   ];
   return parts.map((p) => cote(s, p));
 }

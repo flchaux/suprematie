@@ -4,13 +4,13 @@
 // colonne et couronne de taille ; buste (pivot « tourelle », sur l'axe) modelé droit puis penché de 14° vers l'avant :
 // cuve couchée en travers sous des plaques en proue, petite tête basse à œil unique, épaulières de trois lames, bloc
 // moteur et deux pots inclinés au dos ; bras qui descendent vers l'avant, avant-bras canons (pivot de frappe
-// « coup|… » au coude : ils remontent au tir). Le jeu balance chaque jambe d'une pièce autour de la hanche (un pivot
-// n'en porte pas un autre) : genoux fléchis et pieds longs pour que le pas se lise.
+// « coup|… » au coude : ils remontent au tir). Chaque jambe est découpée au genou (jambeGenou, matin.ts) : la cuisse
+// tourne à la hanche, le tibia (pivot « genou… ») plie au genou ; genoux fléchis et pieds longs pour que le pas se lise.
 // Équipements : arme, châssis, équipement (voir sim/src/ameliorations/table.rs et docs/spec/races.md).
 // Repère : +x à droite, +y en haut, +z vers l'avant. Les pièces « si: » ne comptent pas dans la taille du modèle.
 import type { Part, Vec3 } from "../types.ts";
 import { q, allege, coffre, penche, penchePt, suit, surSeg } from "./commun.ts";
-import { cote, entre, porte } from "./matin.ts";
+import { entre, jambeGenou, porte } from "./matin.ts";
 import { variantesBouvier } from "./variantes.ts";
 
 const fin = (p: Part): Part => ({ ...p, fine: true });
@@ -310,7 +310,7 @@ function telemetre(): Part[] {
 /** Modèle complet du Bouvier. */
 export function bouvier(): Part[] {
   const jambes = (pre: string, parts: () => Part[]): Part[] =>
-    ([["jambe_d", 1], ["jambe_g", -1]] as [string, number][]).flatMap(([nom, s]) => porte(`${pre}${nom}`, [q(HANCHE[0] * s), HANCHE[1], HANCHE[2]], parts().map((p) => cote(s, p))));
+    ([["jambe_d", 1], ["jambe_g", -1]] as [string, number][]).flatMap(([nom, s]) => jambeGenou(pre, nom, s, HANCHE, GENOU, parts()));
   return [
     ...jambes("", jambe),
     ...jambes("si:drover_servo#", servo),

@@ -49,6 +49,9 @@ export const KIT: Record<string, Part[]> = {
     { shape: "box", size: [1, 0.15, 1], pos: [0, 0.075, 0], color: "dark" },
     { shape: "box", size: [0.9, 0.1, 0.9], pos: [0, 0.2, 0], color: "metal" },
   ],
+  // Repère vide : origine d'un pivot sans pièce à lui, par exemple le genou d'une jambe découpée en cuisse et
+  // tibia ({ use: "axe", pos: genou, pivot: "genou_d" }, puis les pièces du tibia en parent: "genou_d")
+  axe: [],
   // Jambe de marcheur (verticale, pied en bas à l'origine)
   jambe: [
     { shape: "box", size: [0.22, 0.9, 0.22], pos: [0, 0.45, 0], color: "metal" },

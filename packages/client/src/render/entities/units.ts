@@ -7,6 +7,7 @@ import * as THREE from "three/webgpu";
 import { UNIT_WORDS, UF, Layer } from "@supreme/shared";
 import { condShown, depMatrix, strikePhase, variantOf, withTow, withVariant } from "../../models/generator.ts";
 import { BIRTH_TIME, birthScale, CHRYSALIS_STILL, chrysalisPose, eggPose, HUSK_LIFE, huskPose } from "../eggAnim.ts";
+import { GAIT_STILL, gaitAmp, halfStride, legAngles, stanceDrop, type LegAngles } from "../gait.ts";
 import { setTeamColor } from "../materials.ts";
 import { groundHeight, HSCALE } from "../terrain.ts";
 import type { Entities } from "../entities.ts";
@@ -28,6 +29,7 @@ const smooth = (t: number): number => t * t * (3 - 2 * t);
 /** Temporaires des passes (aucune allocation par image) : repère d'une pièce mobile, teinte d'une unité qui
  * passe une porte. */
 const PIV_BASE = new THREE.Matrix4();
+const LEG: LegAngles = { hip: 0, knee: 0 };
 const GHOST_TINT = new THREE.Color(0xa8e8ff);
 
 /** Unités de l'image : icône en vue stratégique ou au radar, sinon modèle animé et ses repères. */
@@ -113,8 +115,6 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     const per = Math.hypot(buf[o + 2] - buf[o + 4], buf[o + 3] - buf[o + 5]) / TILE; // cases par tick
     const vmax = Math.max(0.1, def.speed / 10); // cases par seconde
     const walk = Math.min(1, (per * 20) / vmax);
-    const stride = Math.max(0.4, km.height * 0.7);
-    st.phase += ((per * 20 * dt) / stride) * Math.PI;
     // chenillard des Transhumants : déploiement (15 s) ou repli (10 s) ; stabilisateurs sortis de 0 à 1
     const packing = (buf[o + 1] >>> 29) & 1 ? 1 : (buf[o + 1] >>> 30) & 1 ? 2 : 0;
     if (packing !== (st.pack ?? 0)) {
@@ -147,7 +147,14 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     }
     // jambes télescopiques : tout le modèle est rehaussé
     if (km.built.lift) for (const [k, h] of km.built.lift) if (has(k)) bob += h * km.scale;
-    if (walk > 0.05 && km.legs) bob += Math.abs(Math.sin(st.phase)) * 0.025 * km.height * walk;
+    // jambes : la phase avance de π par demi-pas, dont la longueur vient de la hauteur des hanches (le pied en
+    // appui reste posé : gait.ts) ; l'amplitude monte en marche et retombe à l'arrêt (pose de repos) ; le corps
+    // descend un peu au bout du pas, pour que le pied en appui touche le sol. Sans jambes (roue du droïde) :
+    // d'après la taille du modèle
+    const hipY = km.hipY + bob;
+    st.phase += ((per * 20 * dt) / (km.legs ? halfStride(hipY) : Math.max(0.4, km.height * 0.7))) * Math.PI;
+    const amp = (st.amp = gaitAmp(st.amp ?? 0, per > GAIT_STILL, dt));
+    if (amp > 0 && km.legs) bob -= stanceDrop(hipY, legAngles(st.phase, 1, amp, LEG).hip);
     tmpQ.setFromAxisAngle(UP, Math.PI / 2 - facing);
     // œuf de la Souche : il respire, s'agite avant d'éclore, puis ouvre ses lèvres (le temps restant tient
     // la place de l'angle de tourelle) ; organisme qui vient d'en sortir : il grandit
@@ -270,8 +277,13 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         const a = p.strike.rad * strikePhase(simT - (st.hit ?? -9), def.tier === 6 ? 1.1 : 0.4);
         tmpM2.multiply(p.strike.axis === "x" ? tmpM3.makeRotationX(a) : p.strike.axis === "y" ? tmpM3.makeRotationY(a) : tmpM3.makeRotationZ(a));
       } else if (p.leg !== 0) {
-        // jambes opposées (gauche / droite, avant / arrière) : balancement autour de la hanche
-        tmpM2.multiply(tmpM3.makeRotationX(Math.sin(st.phase + (p.leg > 1 ? Math.PI : 0)) * 0.55 * walk));
+        // jambes opposées (gauche / droite, avant / arrière) : la cuisse tourne à la hanche ; le tibia (pivot
+        // « genou… ») est porté par elle et plie au genou
+        legAngles(st.phase, p.leg, amp, LEG);
+        if (p.hip) {
+          tmpM2.makeTranslation(p.hip.x * og, p.hip.y * og, p.hip.z * og).multiply(tmpM3.makeRotationX(LEG.hip));
+          tmpM2.multiply(tmpM3.makeTranslation((p.origin.x - p.hip.x) * og, (p.origin.y - p.hip.y) * og, (p.origin.z - p.hip.z) * og)).multiply(tmpM3.makeRotationX(LEG.knee));
+        } else tmpM2.multiply(tmpM3.makeRotationX(LEG.hip));
       } else if (p.mode === 1) {
         // boule du droïde : elle roule (un tour par circonférence parcourue)
         tmpM2.multiply(tmpM3.makeRotationX(st.phase * 0.9));

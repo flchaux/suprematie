@@ -506,7 +506,7 @@ const beD = (r: number, a: number, y: number): Vec3 => app(BEM, pol(r, a, y));
 const BC: Vec3 = [0, 2.4, -1.4];
 const BCY = 0.84;
 const BCP: Prof = [[0, -2.4], [0.8, -2.2], [1.45, -1.5], [1.78, -0.4], [1.7, 0.8], [1.4, 1.7], [1.0, 2.5]];
-/** Jambe-pilier (pivot `name` à la hanche) : cuisse à plaque d'équipe, genou à ergot d'os, tibia à arête, pied griffu. */
+/** Jambe-pilier (pivot `name` à la hanche, « genou… » du même suffixe au genou) : cuisse à plaque d'équipe, genou à ergot d'os, tibia à arête, pied griffu. */
 function pilier(name: string, side: 1 | -1, hip: Vec3, knee: Vec3, foot: Vec3, r: number): Part[] {
   const X = (v: Vec3): Vec3 => [v[0] * side, v[1], v[2]];
   const [h, k, p] = [hip, knee, foot].map(X);
@@ -514,21 +514,23 @@ function pilier(name: string, side: 1 | -1, hip: Vec3, knee: Vec3, foot: Vec3, r
   const lt = Math.hypot(...thigh), ls = Math.hypot(...shin);
   const out: Vec3 = X([1, 0.25, 0]);
   const fw = Math.atan2(foot[0] - hip[0], foot[2] - hip[2]);
+  // genou : pivot du tibia (« genou… » du même suffixe), porté par la cuisse
+  const kn = name.replace(/^jambe/, "genou");
   return [
     bille(r * 1.4, h, 1, "rust", { pivot: name }),
     { shape: "cylinder", sides: 7, radius: r3(r * 1.2), radiusTop: r3(r * 0.85), height: r3(lt), pos: add(h, thigh, 0.5), rot: along(thigh), color: "black", parent: name, smooth: true },
     plaque(r * 1.6, add(add(h, thigh, 0.62), out, r * 0.6), add(out, [0, 1.1, 0]), thigh, [0.95, 0.34, 1.15], "faction", { parent: name }),
-    bille(r * 1.0, k, 1, "black", { parent: name }),
-    epine(add(k, unit(thigh), r * 0.5), add(unit(thigh), [0, 0.5, 0]), r * 0.55, r * 2.6, "dry", { parent: name }),
-    { shape: "cylinder", sides: 7, radius: r3(r * 0.9), radiusTop: r3(r * 0.55), height: r3(ls), pos: add(k, shin, 0.5), rot: along(shin), color: "black", parent: name, smooth: true },
-    plaque(r * 1.05, add(add(k, shin, 0.36), out, r * 0.66), out, shin, [0.85, 0.34, 1.6], "dry", { parent: name }),
-    bille(0.12, add(add(k, shin, 0.76), out, r * 0.56), [1, 1.6, 1], "acid", { parent: name, fine: true }),
-    bille(r * 0.85, add(p, [0, r * 0.35, 0]), [1.15, 0.75, 1.15], "rust", { parent: name, fine: true }),
+    bille(r * 1.0, k, 1, "black", { pivot: kn }),
+    epine(add(k, unit(thigh), r * 0.5), add(unit(thigh), [0, 0.5, 0]), r * 0.55, r * 2.6, "dry", { parent: kn }),
+    { shape: "cylinder", sides: 7, radius: r3(r * 0.9), radiusTop: r3(r * 0.55), height: r3(ls), pos: add(k, shin, 0.5), rot: along(shin), color: "black", parent: kn, smooth: true },
+    plaque(r * 1.05, add(add(k, shin, 0.36), out, r * 0.66), out, shin, [0.85, 0.34, 1.6], "dry", { parent: kn }),
+    bille(0.12, add(add(k, shin, 0.76), out, r * 0.56), [1, 1.6, 1], "acid", { parent: kn, fine: true }),
+    bille(r * 0.85, add(p, [0, r * 0.35, 0]), [1.15, 0.75, 1.15], "rust", { parent: kn, fine: true }),
     ...[-62, 0, 62, 180].map((da, i): Part => {
       const a = fw + da * D;
       const d: Vec3 = [Math.sin(a) * side, -0.32, Math.cos(a)];
       const from = add(p, [Math.sin(a) * side * r * 0.25, r * 0.4, Math.cos(a) * r * 0.25]);
-      return epine(from, d, r * 0.46, i === 3 ? r * 1.2 : r * 1.75, "dry", { parent: name });
+      return epine(from, d, r * 0.46, i === 3 ? r * 1.2 : r * 1.75, "dry", { parent: kn });
     }),
   ];
 }

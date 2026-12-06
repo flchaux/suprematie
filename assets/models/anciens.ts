@@ -10,7 +10,8 @@
 // Réplicateur : araignée faite de petits blocs argentés, cœur bleu lumineux, six pattes en blocs sur
 // pivots « jambe… » (marche en trépied).
 //
-// Disrupteur : fantassin-robot trapu à long fusil à bobines bleues (pivot « tourelle » : buste et arme).
+// Disrupteur : fantassin-robot trapu à long fusil à bobines bleues (pivot « tourelle » : buste et arme ; jambes à
+// pivots de hanche et de genou).
 //
 // Ruche : coque de vaisseau échouée faite de blocs, coutures lumineuses, blocs épars autour.
 // Ruine des Anciens : dalle de pierre claire, colonnes brisées, arche, piédestal ; l'EPPZ (pivot
@@ -142,9 +143,19 @@ const replicator: Model = {
 
 const disruptor: Model = {
   parts: [
-    // jambes courtes et bassin
-    { shape: "box", size: [0.18, 0.55, 0.22], pos: [0.2, 0.3, 0], color: "dark", mirror: true },
-    { shape: "box", size: [0.24, 0.08, 0.34], pos: [0.2, 0.04, 0.04], color: "metal", mirror: true },
+    // jambes courtes (pivots jambe_d / jambe_g à la hanche : cuisse ; genou_d / genou_g au genou : rotule,
+    // tibia et pied) et bassin
+    ...[1, -1].flatMap((s): Part[] => {
+      const pv = s > 0 ? "jambe_d" : "jambe_g";
+      const gv = s > 0 ? "genou_d" : "genou_g";
+      return [
+        { use: "axe", pos: [s * 0.2, 0.56, 0], pivot: pv },
+        { shape: "box", size: [0.18, 0.26, 0.22], pos: [s * 0.2, 0.45, 0], color: "dark", parent: pv },
+        { shape: "cylinder", sides: 8, radius: 0.09, height: 0.2, pos: [s * 0.2, 0.31, 0.01], rot: [0, 0, 90], color: "metal", pivot: gv },
+        { shape: "box", size: [0.16, 0.27, 0.2], pos: [s * 0.2, 0.16, 0], color: "dark", parent: gv },
+        { shape: "box", size: [0.24, 0.08, 0.34], pos: [s * 0.2, 0.04, 0.04], color: "metal", parent: gv },
+      ];
+    }),
     { shape: "bevel", size: [0.6, 0.2, 0.36], pos: [0, 0.66, 0], bevel: 0.04, color: "metal" },
     // buste, tête, fusil à bobines (tourelle)
     { shape: "bevel", size: [0.62, 0.5, 0.42], pos: [0, 1.0, 0], bevel: 0.06, color: "faction", pivot: "tourelle" },

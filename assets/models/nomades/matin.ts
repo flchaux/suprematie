@@ -1,5 +1,5 @@
 // Mâtin des Transhumants (mastiff) : quadrupède d'assaut bâti de ferraille. Poitrail large de bloc-moteur, dos en
-// dos d'âne, arrière-train fin, quatre pattes (pivots « jambe… » à la hanche), tête basse à godet de pelleteuse (pivot
+// dos d'âne, arrière-train fin, quatre pattes (pivots « jambe… » à la hanche, « genou… » au coude ou au jarret ; vérins de bond d'une pièce), tête basse à godet de pelleteuse (pivot
 // « tourelle » au cou, mâchoire inférieure en pivot de frappe « coup|… »), oreilles de tôle, queue de chaîne.
 // Équipements : arme, châssis, équipement (voir sim/src/ameliorations/table.rs et docs/spec/races.md) ; grammaire des
 // pivots « si: », « sauf: », « coup| » : parseCond (generator.ts) et render/entities/units.ts.
@@ -12,6 +12,24 @@ import { flancsMatin, variantesMatin } from "./variantes.ts";
 export function porte(pivot: string, axe: Vec3, parts: Part[]): Part[] {
   const coeur: Part = { shape: "box", size: [0.02, 0.02, 0.02], pos: axe, color: "dark", pivot };
   return [coeur, ...parts.map((p): Part => ({ ...p, pivot }))];
+}
+
+/**
+ * Jambe du côté `s` (1 : droite, -1 : gauche ; pièces décrites côté droit) découpée au genou, pour que le jeu la plie
+ * (render/gait.ts) : les pièces dont le centre est plus haut que le genou forment la cuisse, pivot `${pre}${nom}`
+ * (« jambe… », origine à la hanche) ; les autres, tibia et pied, le pivot « genou… » du même suffixe (origine au genou),
+ * porté par la cuisse. Une pièce qui enjambe le genou (vérin, durite) suit la moitié où est son centre.
+ */
+export function jambeGenou(pre: string, nom: string, s: number, hanche: Vec3, genou: Vec3, parts: Part[]): Part[] {
+  const cy = (p: Part): number => {
+    if (p.path) return p.path.reduce((a, v) => a + v[1], 0) / p.path.length;
+    const y = p.pos?.[1] ?? 0;
+    return p.shape === "extrude" && p.profile ? y + p.profile.reduce((a, v) => a + v[1], 0) / p.profile.length : y;
+  };
+  const sx = (v: Vec3): Vec3 => [q(v[0] * s), v[1], v[2]];
+  const haut = parts.filter((p) => cy(p) > genou[1] + 1e-3).map((p) => cote(s, p));
+  const bas = parts.filter((p) => cy(p) <= genou[1] + 1e-3).map((p) => cote(s, p));
+  return [...porte(`${pre}${nom}`, sx(hanche), haut), ...(bas.length ? porte(`${pre}${nom.replace(/^jambe/, "genou")}`, sx(genou), bas) : [])];
 }
 
 /** Pièce allongée de `a` à `b` (son axe y suit le segment) : boîte `w` x `d`, ou cylindre de rayon `w`. */
@@ -56,10 +74,16 @@ const PATTES: [string, Vec3, number, boolean][] = [
 ];
 
 /** Pattes d'origine : membres de poutrelle, roues d'articulation, grosses pattes à griffes d'acier. */
+/** Coude de la patte avant, jarret de la patte arrière (côté droit) : la patte plie là (pivot « genou… »). */
+const genouMatin = (avant: boolean): Vec3 => {
+  const [x, , z] = avant ? EPAULE : HANCHE;
+  return avant ? [q(x + 0.06), 0.66, q(z + 0.02)] : [q(x + 0.06), 0.72, q(z + 0.2)];
+};
+
 function patte(avant: boolean): Part[] {
   const [x, y, z] = avant ? EPAULE : HANCHE;
   // coude et cheville : la patte avant est droite et massive, l'arrière repliée en jarret
-  const K: Vec3 = avant ? [q(x + 0.06), 0.66, q(z + 0.02)] : [q(x + 0.06), 0.72, q(z + 0.2)];
+  const K: Vec3 = genouMatin(avant);
   const A: Vec3 = avant ? [q(x + 0.06), 0.16, q(z + 0.14)] : [q(x + 0.06), 0.2, q(z - 0.2)];
   const e = avant ? 1 : 0.82;
   return [
@@ -321,7 +345,7 @@ export function matin(): Part[] {
   return [
     ...corps(),
     ...PATTES.flatMap(([nom, o, s, avant]) => [
-      ...porte(`sauf:mastiff_leap#${nom}`, [q(o[0] * s), o[1], o[2]], patte(avant).map((p) => cote(s, p))),
+      ...jambeGenou("sauf:mastiff_leap#", nom, s, o, genouMatin(avant), patte(avant)),
       ...porte(`si:mastiff_leap#${nom}`, [q(o[0] * s), o[1], o[2]], ressort(avant).map((p) => cote(s, p))),
     ]),
     ...tete(),

@@ -1,6 +1,6 @@
 // Berger des Transhumants (shepherd) : marcheur géant de commandement, bâti de ferraille, voûté. Buste de chaudière à
 // foyer ambre (pivot « tourelle », sur l'axe), épaules de cabines de camion, houppelande de bâche, tête basse à câbles
-// pendants sous un dôme de capteurs à collerette, jambes de poutrelles guêtrées de toile (pivots « jambe_d », « jambe_g »),
+// pendants sous un dôme de capteurs à collerette, jambes de poutrelles guêtrées de toile (pivots « jambe_d », « jambe_g » à la hanche, « genou_d », « genou_g » au genou),
 // bras gauche à pince ; bras droit et mât émetteur (flèche de grue à couronne d'électrodes), qui tire les décharges d'arc,
 // en pivot « coup|… » à l'épaule : il le pointe vers sa cible à chaque tir.
 // Équipements : voir sim/src/ameliorations/table.rs et docs/spec/races.md ; jambes télescopiques modelées sous y = 0
@@ -9,13 +9,15 @@
 import type { Part, Vec3 } from "../types.ts";
 import { q, coffre } from "./commun.ts";
 import type { C } from "./commun.ts";
-import { cote, entre, porte } from "./matin.ts";
+import { entre, jambeGenou, porte } from "./matin.ts";
 import { couvertureBerger, variantesBerger } from "./variantes.ts";
 
 const fin = (p: Part): Part => ({ ...p, fine: true });
 
 // ——— Articulations ———
 const HANCHE: Vec3 = [0.6, 1.95, 0];
+/** Genou (roue de tracteur) et cheville de la jambe droite : la jambe plie au genou (pivot « genou… »). */
+const GENOU: Vec3 = [0.72, 1.12, 0.16];
 const AXE: Vec3 = [0, 2.4, 0];
 const EPAULE: Vec3 = [1.42, 3.42, 0.05];
 /** Axe du mât émetteur (x, z). */
@@ -42,7 +44,7 @@ function buste(x: number, h: number, d: number): Vec3 {
 
 function jambe(): Part[] {
   const H = HANCHE;
-  const K: Vec3 = [0.72, 1.12, 0.16];
+  const K = GENOU;
   const A: Vec3 = [0.76, 0.34, -0.04];
   return [
     { shape: "cylinder", sides: 10, radius: 0.32, height: 0.44, pos: H, rot: [0, 0, 90], color: "steel" },
@@ -398,7 +400,7 @@ function bouclier(): Part[] {
 /** Modèle complet du Berger. */
 export function berger(): Part[] {
   const jambes = (pre: string, parts: () => Part[]): Part[] =>
-    ([["jambe_d", 1], ["jambe_g", -1]] as [string, number][]).flatMap(([nom, s]) => porte(`${pre}${nom}`, [q(HANCHE[0] * s), HANCHE[1], HANCHE[2]], parts().map((p) => cote(s, p))));
+    ([["jambe_d", 1], ["jambe_g", -1]] as [string, number][]).flatMap(([nom, s]) => jambeGenou(pre, nom, s, HANCHE, GENOU, parts()));
   return [
     ...jambes("", jambe),
     ...bassin(),

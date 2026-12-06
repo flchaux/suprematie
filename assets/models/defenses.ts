@@ -289,23 +289,26 @@ const armored_wall_seg: Model = {
   ],
 };
 
-// minigun_robot : robot bipède trapu de la famille du robot de ligne (mêmes pivots : jambe_d, jambe_g, torse) ;
+// minigun_robot : robot bipède trapu de la famille du robot de ligne (mêmes pivots : jambe_d, jambe_g, genou_d, genou_g, torse) ;
 // jambes larges à genouillères d'équipe, torse massif à plastron clair, casque bas à visière, mitrailleuse rotative
 // à six canons au bras droit (moteur, couronnes, canons en couronne), caisse à munitions au dos avec bande de cuivre
 // vers l'arme ; pièces fines : filets des tibias, rivets, antenne
 const minigun_robot: Model = {
   parts: [
-    // jambes articulées (pivots à la hanche) et bassin
+    // jambes articulées (pivots à la hanche et au genou) et bassin
     ...[1, -1].flatMap((s): Part[] => {
       const pv = s > 0 ? "jambe_d" : "jambe_g";
+      const gv = s > 0 ? "genou_d" : "genou_g";
       const x = s * 0.19;
       return [
         { shape: "cylinder", sides: 8, radius: 0.085, height: 0.2, pos: [x, 0.64, 0], rot: [0, 0, 90], color: "steel", pivot: pv },
         { shape: "extrude", profile: [[-0.11, 0.4], [0.12, 0.4], [0.14, 0.52], [0.1, 0.63], [-0.1, 0.63], [-0.13, 0.52]], depth: 0.18, pos: [x, 0, 0], rot: [0, -90, 0], color: "metal", parent: pv },
-        { shape: "extrude", profile: [[0.03, 0.28], [0.17, 0.31], [0.18, 0.42], [0.09, 0.47], [0.01, 0.43]], depth: 0.21, pos: [x, 0, 0], rot: [0, -90, 0], color: "faction", parent: pv },
-        { shape: "extrude", profile: [[-0.13, 0.07], [0.15, 0.07], [0.15, 0.22], [0.07, 0.36], [-0.11, 0.36], [-0.15, 0.22]], depth: 0.22, bevel: 0.018, pos: [x, 0, 0.01], rot: [0, -90, 0], color: "light", parent: pv },
-        { shape: "extrude", profile: [[-0.15, 0], [0.25, 0], [0.26, 0.04], [0.15, 0.09], [-0.11, 0.095], [-0.16, 0.04]], depth: 0.27, pos: [x, 0, 0.01], rot: [0, -90, 0], color: "dark", parent: pv },
-        { shape: "box", size: [0.035, 0.12, 0.02], pos: [x, 0.19, 0.165], color: "glow", parent: pv, fine: true },
+        // genou (pivot du tibia) : genouillère, tibia, pied
+        { use: "axe", pos: [x, 0.39, 0.02], pivot: gv },
+        { shape: "extrude", profile: [[0.03, 0.28], [0.17, 0.31], [0.18, 0.42], [0.09, 0.47], [0.01, 0.43]], depth: 0.21, pos: [x, 0, 0], rot: [0, -90, 0], color: "faction", parent: gv },
+        { shape: "extrude", profile: [[-0.13, 0.07], [0.15, 0.07], [0.15, 0.22], [0.07, 0.36], [-0.11, 0.36], [-0.15, 0.22]], depth: 0.22, bevel: 0.018, pos: [x, 0, 0.01], rot: [0, -90, 0], color: "light", parent: gv },
+        { shape: "extrude", profile: [[-0.15, 0], [0.25, 0], [0.26, 0.04], [0.15, 0.09], [-0.11, 0.095], [-0.16, 0.04]], depth: 0.27, pos: [x, 0, 0.01], rot: [0, -90, 0], color: "dark", parent: gv },
+        { shape: "box", size: [0.035, 0.12, 0.02], pos: [x, 0.19, 0.165], color: "glow", parent: gv, fine: true },
       ];
     }),
     { shape: "extrude", profile: [[-0.26, 0.6], [0.26, 0.6], [0.28, 0.7], [0.2, 0.78], [-0.2, 0.78], [-0.28, 0.7]], depth: 0.3, color: "dark" },

@@ -1,11 +1,12 @@
 // Visualiseur : toutes les unités (ou tous les bâtiments) côte à côte, avec l'angle de caméra du jeu.
 // ?set=units|buildings|items|decor|vehicles  &only=clé1,clé2  &zoom=2 (plus près)  &lo (niveau de détail réduit)
 // &var=2 (variante 2 de chaque modèle : pièces « si:vN ») ou &var=all (chaque modèle une fois par variante, côte à côte)
-// &elev=15 (caméra basse, degrés) &pas=1 (jambes au bout de leur balancement, comme en marche à pleine vitesse ; 0,5 : à mi-course)
+// &elev=15 (caméra basse, degrés) &pas=1 (jambes au bout de leur balancement ; 0,5 : à mi-course, genou plié ; voir render/gait.ts)
 import * as THREE from "three/webgpu";
 import { buildModel, depMatrix, fallbackModel, condShown, parseCond, parseDep, parseStrike, PLAYER_COLORS, withHatches, withVariant } from "../../packages/client/src/models/generator.ts";
 import { RECEIVER_CLASSES } from "../../packages/shared/src/data.ts";
 import { teamInstancedMesh, setTeamColor, TEX_PER_TILE_UNIT, TEX_PER_TILE_BUILDING } from "../../packages/client/src/render/materials.ts";
+import { kneeHip, legAngles, legCode } from "../../packages/client/src/render/gait.ts";
 import { loadModelTextures, setTexturesEnabled } from "../../packages/client/src/render/textures.ts";
 import { UNIT_MODELS } from "../../assets/models/units.ts";
 import { BUILDING_MODELS } from "../../assets/models/buildings.ts";
@@ -144,14 +145,22 @@ if (set !== "decor") list.forEach((d, i) => {
     // œufs et chrysalides de la Souche : 1 fermé, 0,4 ouvert, 0 fané ; par défaut : fermé)
     const base = cond?.base ?? p.name;
     const steps = parseDep(base);
-    // jambes : au repos, ou au pas (?pas=1 : au bout du balancement d'un pas à pleine vitesse, jambe droite en
-    // arrière, gauche en avant) ; pièce qui frappe : portée par le haut du corps, elle tourne avec lui autour de l'axe de la tourelle
-    const leg = /^jambe/.test(base) ? (/_g\b|_g_|_g$/.test(base) !== /_ar/.test(base) ? -1 : 1) : 0;
+    // jambes : au repos, ou au pas (?pas=1 : phase d'un quart de cycle, au bout du balancement, jambe droite en
+    // arrière, gauche en avant ; 0,5 : à mi-course, jambe gauche levée genou plié ; voir render/gait.ts) ; un
+    // tibia (« genou… ») est porté par sa cuisse ; pièce qui frappe : portée par le haut du corps, elle tourne
+    // avec lui autour de l'axe de la tourelle
+    const leg = legCode(base);
+    const pas = Number(params.get("pas") ?? 0);
+    const ang = legAngles((pas * Math.PI) / 2, leg, pas ? 1 : 0, { hip: 0, knee: 0 });
+    const hipName = kneeHip(base);
+    const hip = hipName ? built.pivots.find((h) => (parseCond(h.name)?.base ?? h.name) === hipName)?.origin : undefined;
     const pose = steps
       ? depMatrix(steps, Number(params.get("dep") ?? (set === "units" && !d.key.startsWith("egg_") && !d.key.startsWith("chrysalis") ? 0 : 1)), 1)
-      : leg
-        ? new THREE.Matrix4().makeRotationX(leg * 0.55 * Number(params.get("pas") ?? 0))
-        : new THREE.Matrix4().makeRotationY(/^chenille_p/.test(base) || /^fixe/.test(cond?.base ?? "") ? 0 : 0.5);
+      : hip
+        ? new THREE.Matrix4().makeTranslation(hip.x - p.origin.x, hip.y - p.origin.y, hip.z - p.origin.z).multiply(new THREE.Matrix4().makeRotationX(ang.hip)).multiply(new THREE.Matrix4().makeTranslation(p.origin.x - hip.x, p.origin.y - hip.y, p.origin.z - hip.z)).multiply(new THREE.Matrix4().makeRotationX(ang.knee))
+        : leg
+          ? new THREE.Matrix4().makeRotationX(ang.hip)
+          : new THREE.Matrix4().makeRotationY(/^chenille_p/.test(base) || /^fixe/.test(cond?.base ?? "") ? 0 : 0.5);
     // droïde roulant : « boule » (roulé) ou pièces « deplie… » (déployé) selon ?dep, comme dans le jeu (par défaut : roulé)
     const fold = /^boule/.test(base) ? 1 - Number(params.get("dep") ?? 0) : /^deplie/.test(base) ? Number(params.get("dep") ?? 0) : 1;
     if (fold < 1) pose.scale(new THREE.Vector3(1, 1, 1).multiplyScalar(Math.max(0.001, fold)));
