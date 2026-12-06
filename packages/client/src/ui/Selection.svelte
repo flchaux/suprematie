@@ -804,13 +804,13 @@
       {:else if bdef.cls === BClass.Orbital}
         <div class="row">Charge : <b class="num">{Math.floor((info.charge / (60 * 20 * 1024)) * 100)} %</b> <button class="icon-btn primary" disabled={info.charge < 60 * 20 * 1024} onclick={() => client.setMode("fire")}><Icon name="target" size={14} /> Tirer</button></div>
       {:else if bdef.cls === BClass.Transfer}
-        <div class="row"><button class="icon-btn" disabled={info.cooldown > 0} onclick={() => client.setMode("transfer")}><Icon name="teleport" size={14} /> Transférer les unités proches</button>{#if info.cooldown > 0}<span class="dim num">{Math.ceil(info.cooldown / 20)} s</span>{/if}</div>
+        <div class="row"><button class="icon-btn" disabled={!mine || info.cooldown > 0} onclick={() => client.setMode("transfer")}><Icon name="teleport" size={14} /> Transférer les unités proches</button>{#if info.cooldown > 0}<span class="dim num">{Math.ceil(info.cooldown / 20)} s</span>{/if}</div>
       {:else if bdef.key === "burrow"}
         <!-- terrier de la Souche : sa sortie est un autre terrier du même réseau -->
-        <div class="row"><button class="icon-btn" onclick={() => client.setMode("link")} title="Puis cliquez un terrier du même réseau"><Icon name="link" size={14} /> Choisir la sortie</button></div>
+        <div class="row"><button class="icon-btn" disabled={!mine} onclick={() => client.setMode("link")} title="Puis cliquez un terrier du même réseau"><Icon name="link" size={14} /> Choisir la sortie</button></div>
         <div class="status {info.working ? 'good' : info.link >= 0 ? 'warn' : 'idle'}"><span class="led"></span>{info.working ? "Ouvert : clic droit dessus pour y envoyer des organismes" : info.link >= 0 ? "Fermé : sortie hors du réseau" : "Sans sortie"}</div>
       {:else if bdef.cls === BClass.Gate}
-        <div class="row"><button class="icon-btn" onclick={() => client.setMode("link")}><Icon name="link" size={14} /> Relier à une autre porte</button><button onclick={() => client.toggleBuilding()}>{info.enabled ? "Fermer" : "Ouvrir"}</button></div>
+        <div class="row"><button class="icon-btn" disabled={!mine} onclick={() => client.setMode("link")}><Icon name="link" size={14} /> Relier à une autre porte</button><button onclick={() => client.toggleBuilding()}>{info.enabled ? "Fermer" : "Ouvrir"}</button></div>
         <span class="dim small">{info.link >= 0 ? (info.working ? "Ouverte" : "Ouverture… (forte consommation)") : "Non reliée"}</span>
       {:else if bdef.cls === BClass.Shield}
         <div class="row">Bouclier : <b class="num">{info.shield}</b> <button onclick={() => client.toggleBuilding()}>{info.enabled ? "Couper" : "Activer"}</button></div>
@@ -949,8 +949,9 @@
         <div class="row wrap"><span class="kicker">{air ? "Drones" : "Trains"}</span>
           {#each info.carriers ?? [] as c}<span class="chip small" title={ui.names[c.owner] ?? ""}>{c.out ? "→" : "←"} {#if c.carsMax}<b>blindé</b> <span class="num">{c.cars}/{c.carsMax}</span> · {/if}{STATE[c.state] ?? ""} · <span class="num">{c.load}</span></span>{:else}<span class="dim small">aucun</span>{/each}</div>
         <div class="row">
-          <button class="icon-btn" onclick={() => client.setMode("link")}><Icon name="link" size={14} /> {air ? "Ajouter un drone vers…" : "Ajouter un train vers…"}</button>
-          {#if (info.carriers ?? []).some((c: { out: number }) => c.out)}<button class="ghost danger icon-btn" title="Retirer les véhicules partant d'ici" onclick={() => client.removeCarriers()}><Icon name="trash" size={14} /></button>{/if}
+          <!-- seul le propriétaire relie sa gare (sinon la simulation ignore l'ordre) -->
+          <button class="icon-btn" disabled={!mine} title={mine ? undefined : air ? "Seul le propriétaire de cet héliport peut y ajouter un drone" : "Seul le propriétaire de cette gare peut y ajouter un train"} onclick={() => client.setMode("link")}><Icon name="link" size={14} /> {air ? "Ajouter un drone vers…" : "Ajouter un train vers…"}</button>
+          {#if mine && (info.carriers ?? []).some((c: { out: number }) => c.out)}<button class="ghost danger icon-btn" title="Retirer les véhicules partant d'ici" onclick={() => client.removeCarriers()}><Icon name="trash" size={14} /></button>{/if}
         </div>
         {#if d.carriers?.[air ? 1 : 0]}<span class="dim small">Coût d'un {air ? "drone" : "train"} : <Cost cost={d.carriers[air ? 1 : 0].cost} have={info.reach ?? null} /></span>{/if}
         {#if !air && mine && armoredTech >= 0 && hasTechUI(armoredTech)}
