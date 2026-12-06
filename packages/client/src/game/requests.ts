@@ -52,3 +52,30 @@ export function requestableItems(d: GameData, race: number, lines: RequestLine[]
 export function lineState(l: RequestLine): "full" | "partial" | "empty" {
   return l.have >= l.want ? "full" : l.have > 0 ? "partial" : "empty";
 }
+
+/**
+ * Quantité proposée à l'ouverture du réglage d'un objet : la demande en cours, sinon 40 (ou moins s'il y en a moins
+ * à portée), ramenée au plafond.
+ */
+export function defaultQty(want: number, reach: number, cap: number): number {
+  if (want > 0) return clampRequest(want, cap);
+  return clampRequest(Math.min(40, reach > 0 ? reach : 40), cap);
+}
+
+/** Part de la demande déjà dans la soute, de 0 à 1 (jauge d'une tuile). */
+export function fill(l: RequestLine): number {
+  return l.want > 0 ? Math.min(1, l.have / l.want) : 0;
+}
+
+/**
+ * Tuiles « À portée » : les objets disponibles autour du constructeur (`reach`, par objet), puis, si `all`, les autres
+ * objets qu'on peut demander (à 0). Chaque tuile dit si l'objet est déjà demandé.
+ */
+export function reachTiles(reach: number[] | null | undefined, choices: number[], lines: RequestLine[], all: boolean): { item: number; n: number; asked: boolean }[] {
+  const asked = new Set(lines.map((l) => l.item));
+  const out: { item: number; n: number; asked: boolean }[] = [];
+  const seen = new Set<number>();
+  for (let i = 1; i < (reach?.length ?? 0); i++) if (reach![i] > 0) { out.push({ item: i, n: reach![i], asked: asked.has(i) }); seen.add(i); }
+  if (all) for (const it of choices) if (!seen.has(it)) out.push({ item: it, n: 0, asked: false });
+  return out;
+}
