@@ -107,6 +107,10 @@ export class SkirmishAI implements Bot {
    * coûte un objet qui manque, les chantiers ne le prennent pas), depuis quel tick ; après une attente trop longue,
    * plus d'amélioration avant `upgradeRest` */
   upgradeSave: [number, number][] = [];
+  /** chantier important qui épargne faute de ressources (engineers.ts, `startProject`) : ses besoins estimés (fer,
+   * cuivre, acier, engrenages, circuits), dernière décision où il attendait, depuis quand ; les usines lui laissent
+   * les plaques (factories.ts, `buildWaits`) */
+  buildSave: { name: string; est: number[]; tick: number; since: number } | null = null;
   upgradeSaveSince = 0;
   upgradeRest = 0;
   stats = { projectsDone: 0, projectsFailed: 0 };
