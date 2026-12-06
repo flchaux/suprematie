@@ -84,6 +84,8 @@ export class Intel {
   airToAir: number[];
   aaUnits: number[];
   aaTurrets: number[];
+  /** puissance au sol des bâtiments armés achevés (tourelles, bastions, nids, organes de défense) */
+  turrets: number[];
   eco: number[];
   /** puissance des navires (hors de l'armée de terre) */
   navy: number[];
@@ -104,6 +106,7 @@ export class Intel {
     this.airToAir = new Array(np).fill(0);
     this.aaUnits = new Array(np).fill(0);
     this.aaTurrets = new Array(np).fill(0);
+    this.turrets = new Array(np).fill(0);
     this.eco = new Array(np).fill(0);
     this.navy = new Array(np).fill(0);
     const kp = kindPowers(data);
@@ -138,7 +141,10 @@ export class Intel {
       const k = kp.buildings[b.kind];
       const L = this.layers[b.owner];
       const c = this.cell(b.x * TILE, b.y * TILE);
-      if (k.ground) L[T.Surface][c] += k.ground;
+      if (k.ground) {
+        L[T.Surface][c] += k.ground;
+        this.turrets[b.owner] += k.ground;
+      }
       if (k.aa) {
         L[T.AntiAir][c] += k.aa;
         this.aaTurrets[b.owner] += k.aa;

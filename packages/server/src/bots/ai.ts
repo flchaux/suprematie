@@ -38,7 +38,7 @@ import { newNavy, navyGoal, navyFactories, navyThink, type NavyState } from "./n
 import { newLanding, landingGoal, landingFactories, landingThink, type LandingState } from "./landing.ts";
 import { intelOf, teamBoard, T, type Intel, type TeamBoard } from "./intel.ts";
 import { landComponents } from "./land.ts";
-import { analyse } from "./strategy.ts";
+import { analyse, frontRally } from "./strategy.ts";
 import { engineers, builderUnits, type Project, type SpotState } from "./engineers.ts";
 import { engBuilders } from "./builders.ts";
 import { economy, mainGenUpgrade, type Crafter } from "./economy.ts";
@@ -78,6 +78,8 @@ export class SkirmishAI implements Bot {
   rng: number;
   enemyDir: [number, number] = [0, 0];
   rally: [number, number] = [0, 0];
+  /** module devant lequel l'armée se rassemble (`moveRally`) ; -1 : devant la base */
+  frontId = -1;
   turretsPlanned = 0;
   /** dépôts posés en plus de celui du module principal, et tick du dernier */
   extraDepots = 0;
@@ -104,6 +106,13 @@ export class SkirmishAI implements Bot {
   factoryLost = false;
   /** depuis ce tick, plus aucun chantier en cours faute de ressources (0 : non) */
   starvedSince = 0;
+  /** LOUD, économie à la demande : depuis ce tick, chacun de nos ingénieurs a un chantier (0 : un au moins est inactif,
+   * ou aucun ingénieur) ; au bout de 20 s, les usines en commandent un de plus (factories.ts) */
+  engBusySince = 0;
+  /** relevés de l'économie (factories.ts, `econSample`) : fer en stock des 4 dernières minutes, part des décisions de
+   * la dernière minute où toutes nos usines terrestres produisaient (et compteurs de la minute en cours), nombre de
+   * modules et tick de son dernier changement */
+  econ = { at: 0, iron: [] as number[], busy: 0, n: 0, share: 0, mods: 0, modAt: 0 };
   /** amélioration d'usine en vue (factoryUpgrades) : son coût, mis de côté (les usines ne lancent plus d'unité qui
    * coûte un objet qui manque, les chantiers ne le prennent pas), depuis quel tick ; après une attente trop longue,
    * plus d'amélioration avant `upgradeRest` */
@@ -384,6 +393,7 @@ export class SkirmishAI implements Bot {
       feedThink(this, out);
       arsenalThink(this, out);
     }
+    if (this.thinkN % 60 === 5) this.moveRally();
     if (this.thinkN % 2 === 1) {
       factories(this, out);
       navyFactories(this, out);
@@ -469,5 +479,16 @@ export class SkirmishAI implements Bot {
     const [bx, by] = this.baseCenter();
     const r = (this.baseRadius() - 8) * TILE;
     this.rally = [bx + this.enemyDir[0] * r, by + this.enemyDir[1] * r];
+  }
+
+  /** LOUD, produire près du front : toutes les 30 s, ralliement devant le module le plus proche de l'adversaire visé
+   * (`frontRally`) ; les usines y envoient alors leurs unités. */
+  moveRally(): void {
+    const { at, front } = frontRally(this);
+    this.frontId = front;
+    if (Math.hypot(at[0] - this.rally[0], at[1] - this.rally[1]) <= 3 * TILE) return;
+    this.log("ralliement", front < 0 ? "devant la base" : `devant le module ${front}`, Math.round(at[0] / TILE), Math.round(at[1] / TILE));
+    this.rally = at;
+    for (const fi of this.factoryInfo.values()) fi.rallied = false;
   }
 }

@@ -9,6 +9,7 @@ import type { SoucheState } from "./state.ts";
 import { thirstOf, waterLimited, waterRoom } from "./water.ts";
 import { fodderLaid, fodderValue, fodderWanted } from "./hearts.ts";
 import { kindPowers } from "../intel.ts";
+import { anticipate } from "../strategy.ts";
 
 const MIN = 1200;
 
@@ -32,6 +33,8 @@ export function soucheWeights(ai: SkirmishAI): Record<string, number> {
   const t = ai.ids.t;
   if (t.s_worms !== undefined && ai.has(t.s_worms)) w.burrower = (w.burrower ?? 0) + 1.2;
   if (t.s_hives !== undefined && ai.has(t.s_hives)) w.matron = (w.matron ?? 0) + 1;
+  // LOUD, l'anticipation : dards avant le premier avion, cracheurs à longue portée et pilonneurs devant des défenses fixes
+  anticipate(ai, w);
   return w;
 }
 

@@ -27,6 +27,8 @@ import { heartCenter } from "./growth.ts";
 import { feedHearts } from "./hearts.ts";
 import { newSouche, type SoucheState } from "./state.ts";
 import { leafWater } from "./water.ts";
+import { pickTarget, FRONT_GAIN } from "../strategy.ts";
+import { T as TL } from "../intel.ts";
 
 export type { SoucheState } from "./state.ts";
 export { souchePersona } from "./personas.ts";
@@ -96,10 +98,14 @@ function income(ai: SkirmishAI, S: SoucheState): void {
   S.seveTick = ai.tick;
 }
 
-/** Point de ralliement : un poteau poussé de notre terreau, à une douzaine de cases du cœur vers l'ennemi. */
+/**
+ * Point de ralliement : un poteau poussé de notre terreau, à une douzaine de cases du cœur vers l'ennemi. LOUD, produire
+ * près du front : le cœur est la graine-mère achevée la plus proche de l'adversaire visé, si elle en est à `FRONT_GAIN`
+ * cases plus près que la première et tenue (notre défense y vaut la menace), hors pression ; sinon la première.
+ */
 function updateRally(ai: SkirmishAI, S: SoucheState, T: Terrain, out: Cmd[]): void {
   S.lastRally = ai.tick;
-  const [hx, hy] = heartCenter(ai, T);
+  const [hx, hy] = frontHeart(ai, T) ?? heartCenter(ai, T);
   const [ex, ey] = ai.enemyDir;
   const want = Math.min(14, 6 + ai.tick / 1200);
   const gx = hx + ex * want;
@@ -123,6 +129,27 @@ function updateRally(ai: SkirmishAI, S: SoucheState, T: Terrain, out: Cmd[]): vo
     for (const h of T.hearts) if (!feeders.includes(h.ref)) out.push(rally(h.ref, nx, ny));
     S.rallied = new Set(T.hearts.map((h) => h.ref).filter((r) => !feeders.includes(r)));
   }
+}
+
+/** Graine-mère du front (`updateRally`), en cases ; null : la première. */
+function frontHeart(ai: SkirmishAI, T: Terrain): [number, number] | null {
+  const h0 = T.hearts[0];
+  const t = pickTarget(ai, true);
+  if (!h0 || t < 0 || ai.underPressure || ai.level === "facile") return null;
+  const [tx, ty] = ai.playerPos(t);
+  const far = (h: { x: number; y: number }) => Math.hypot((h.x + 1) * TILE - tx, (h.y + 1) * TILE - ty) / TILE;
+  let best: [number, number] | null = null;
+  let bd = far(h0) - FRONT_GAIN;
+  for (const h of T.hearts) {
+    const d = far(h);
+    if (h === h0 || h.build < BUILD_FULL || d >= bd) continue;
+    const x = (h.x + 1) * TILE;
+    const y = (h.y + 1) * TILE;
+    if (ai.enemySum(TL.Surface, x, y, 30) > ai.friendSum(TL.Surface, x, y, 30)) continue;
+    best = [h.x + 1, h.y + 1];
+    bd = d;
+  }
+  return best;
 }
 
 /** Sites à défendre : les graines-mères, et nos organes regroupés par carrés de 24 cases. */

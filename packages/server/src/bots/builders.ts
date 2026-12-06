@@ -158,10 +158,16 @@ export function engBuilders(ai: SkirmishAI, u: BotUnit): EngBuilder[] {
   const allBuilt = mods.every((m) => busDone(m));
   const planDone = mods.every((m) => m.full || (ai.pendingPlan.get(m)?.length ?? 0) === 0);
   const rich = ai.stock(it.iron_plate) > 600 && ai.stock(it.copper_plate) > 300;
-  // expansion : passé 24 minutes, un module de plus toutes les 8 minutes tant que les plans sont faits et que le fer
-  // suit (avant décembre 2026, quatre modules au plus, sept si riche : le bot ne construisait plus rien ensuite)
-  const late = planDone && ai.stock(it.iron_plate) > 200 && !ai.underPressure ? Math.max(0, Math.floor((ai.tick - 24 * 1200) / (8 * 1200)) + 1) : 0;
-  const maxMods = 1 + P.modules + (rich ? 3 : 0) + late;
+  // LOUD, une économie à la demande : un module de plus quand les plans sont faits, que nos usines terrestres ont produit
+  // sans arrêt la dernière minute (70 % des décisions) et que le fer monte (au-dessus de 200, et de 30 de plus qu'il y a 3
+  // minutes, ou au-dessus de 400), hors pression, 4 minutes au moins après le précédent (`econSample`). Avant le 6
+  // décembre 2026 : un de plus toutes les 8 minutes passé 24 minutes ; avant encore, quatre modules au plus, sept si
+  // riche, et le bot ne construisait plus rien ensuite.
+  const E = ai.econ;
+  const iron = ai.stock(it.iron_plate);
+  const rising = E.iron.length >= 4 && (E.iron[E.iron.length - 1] > E.iron[0] + 30 || iron > 400);
+  const grow = planDone && iron > 200 && !ai.underPressure && E.share >= 0.7 && rising && ai.tick - E.modAt > 4 * 1200;
+  const maxMods = Math.max(1 + P.modules + (rich ? 3 : 0), grow ? mods.length + 1 : 0);
   const coreDone = m0.slots.some((s) => s.type.startsWith("factory")) && !ai.projects.some((p) => p.module === m0 && p.name.startsWith("slot"));
   // le module technologique attend que l'usine soit placée (sinon le commandant, seul constructeur,
   // part poser un tapis loin de la base au lieu de l'usine qui donne les ingénieurs)

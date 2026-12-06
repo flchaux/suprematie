@@ -7,23 +7,28 @@
 // - attack  : marche en formation (rectangle face à l'objectif, corps à corps et résistants devant, tireurs
 //             derrière, à la vitesse du plus lent : sim/src/formation.rs) vers un point de regroupement
 //             (stage), attente que le peloton y soit rangé, puis assaut de l'objectif en formation ; jugement du combat à chaque décision (repli si l'ennemi local est trop fort) ;
-// - retreat : retour au point de ralliement, puis fusion avec les renforts ;
+// - retreat : retour au point de ralliement, puis fusion avec les renforts ; un peloton qui croise en route une attaque
+//             alliée la rejoint (LOUD : fusionner plutôt que rentrer), un peloton décimé aussi ;
 // - guard   : défense d'un point menacé (nos modules ou la base d'un allié) : un groupe à la mesure de la menace
 //             (deux fois, tourelles comprises) quitte le peloton en formation ; tout le peloton pour un commandant, ou
 //             tant qu'il est plus petit que la taille d'attaque ;
 // - raid    : petit groupe rapide sur des installations isolées et peu défendues ;
 // - chasseurs (une seule escadrille) : protection de nos installations, interception, escorte des bombardiers ;
-// - strike  : frappe aérienne sur les installations les moins protégées par l'antiaérien.
+// - strike  : frappe aérienne sur les installations les moins protégées par l'antiaérien ; près de l'objectif, une
+//             partie de l'escadrille vise l'antiaérien et les boucliers qui le couvrent (LOUD).
 // Les objectifs sont choisis sur les cartes de menace (intel.ts) : valeur économique / défense locale ; réexaminés en
-// route (`keepRatio`), et un point où l'on a échoué passe après les autres un moment (`setAside`).
+// route (`keepRatio`), et un point où l'on a échoué passe après les autres un moment (`setAside`). Un raid et un
+// peloton en repli contournent les cellules plus menacées qu'eux (`via`, paths.ts : chemins sûrs de LOUD) ; une
+// attaque va droit.
 import type { BotUnit, Cmd } from "@supreme/shared";
-import { move, moveFormation, target, O, Layer, BUILD_FULL } from "@supreme/shared";
+import { move, moveFormation, target, O, Layer, BUILD_FULL, BClass } from "@supreme/shared";
 import { TILE, dist2, unitsNear, type ViewIndex } from "./util.ts";
 import { T, kindPowers, type Distress } from "./intel.ts";
 import { isShip } from "./navy.ts";
 import { convoy, isTransport, landingOwns } from "./landing.ts";
 import { landNear } from "./land.ts";
 import { pickTarget, objective, postDistress, distressFor, distressList } from "./strategy.ts";
+import { route } from "./paths.ts";
 import type { SkirmishAI } from "./ai.ts";
 import { waterCapped } from "./souche/water.ts";
 
@@ -73,6 +78,15 @@ interface Platoon {
   /** garde partie du peloton en formation en réponse proportionnée (`answer`), et si elle a trouvé l'ennemi */
   answer?: boolean;
   engaged?: boolean;
+  /** chemin sûr (`via`) : points de passage restants vers `routeTo`, calculés au tick `routeAt` (null : aucun chemin
+   * sûr ; absent : pas encore calculé) */
+  route?: [number, number][] | null;
+  routeTo?: [number, number];
+  routeAt?: number;
+  /** attaque ou raid : plus grand effectif atteint, fusions comprises (seuil du repli « décimé ») */
+  top?: number;
+  /** frappe aérienne : parts de l'escadrille détachées sur l'antiaérien ou un bouclier de l'objectif (bâtiment, unités) */
+  flak?: { ref: number; ids: number[] }[];
 }
 
 const R_LOCAL = 26; // rayon (cases) du jugement local d'un combat
@@ -90,6 +104,12 @@ const SET_ASIDE = 4 * 1200;
 /** retard ajouté à la réponse d'un point harcelé, par garde partie pour rien (LOUD : 4 s, 8 fois au plus) */
 const KITE_DELAY = 80;
 const KITE_MAX = 8;
+/** distance (cases) à laquelle deux pelotons alliés se rejoignent : une attaque qui en croise une autre, un repli qui
+ * croise une attaque ; un peloton décimé cherche une attaque jusqu'à `JOIN_DECIMATED` */
+const JOIN_RANGE = 16;
+const JOIN_DECIMATED = 40;
+/** part d'une escadrille de frappe détachée sur l'antiaérien et les boucliers de l'objectif (LOUD : 30 % sur chacun) */
+const FLAK_SHARE = 0.3;
 
 /**
  * Rapport de force en dessous duquel un peloton abandonne en route l'objectif choisi au rapport `r0` (LOUD, plans
@@ -307,7 +327,12 @@ export class Army {
           this.merge(p, form, us);
           return;
         }
-        this.order(p, us, rx, ry, tick, out, true, 6, false);
+        // LOUD : fusionner plutôt que rentrer, une attaque alliée croisée en route est rejointe (si, ensemble, elles
+        // tiennent tête à l'ennemi autour d'elle)
+        if (this.join(ai, p, us, cx, cy, JOIN_RANGE, ctx, power)) return;
+        // par le chemin le plus sûr pour ce qu'il reste du peloton (aucun : tout droit)
+        const [wx, wy] = this.via(ai, p, cx, cy, rx, ry, power, tick) ?? [rx, ry];
+        this.order(p, us, wx, wy, tick, out, true, 6, false);
         return;
       }
     }
@@ -322,11 +347,16 @@ export class Army {
       p.ox = 0;
       p.lastOrder = -1e9;
     }
-    // peloton décimé : repli
-    if (us.length < Math.max(3, p.launched * 0.25)) {
+    // peloton décimé (LOUD : seuil mesuré à son plus grand effectif, renforts rejoints compris) : il rejoint une attaque
+    // alliée proche plutôt que de rentrer, sinon repli
+    p.top = Math.max(p.top ?? 0, p.launched, us.length);
+    if (us.length < Math.max(3, p.top * 0.25)) {
+      if (this.join(ai, p, us, cx, cy, JOIN_DECIMATED, ctx, power)) return;
       this.retreat(ai, p, tick, "décimé");
       return;
     }
+    // deux attaques alliées qui se croisent (renfort arrivé, groupes séparés en route) ne font plus qu'une
+    if (p.mission === "attack" && this.join(ai, p, us, cx, cy, JOIN_RANGE, ctx)) return;
     // peloton bloqué (point inaccessible, embouteillage) : d'abord droit sur l'objectif, puis repli
     if (p.movedAt === undefined || dist2(cx, cy, p.mx ?? 0, p.my ?? 0) > (4 * TILE) ** 2) {
       p.mx = cx;
@@ -423,12 +453,33 @@ export class Army {
         p.lastOrder = -1e9;
       } else {
         if (!p.stageSince && near.length > 0) p.stageSince = tick;
+        // (LOUD) un raid suit le chemin le plus sûr pour sa puissance, et renonce s'il n'y en a pas ; une attaque et ses
+        // renforts vont droit (avec des détours, recalculés toutes les 8 s quand l'armée ennemie bouge, les Industriels
+        // gagnaient 7 duels sur 16 contre les règles précédentes ; 10 en allant droit, 6 décembre 2026)
+        if (p.mission === "raid") {
+          const w = this.via(ai, p, cx, cy, p.sx, p.sy, power, tick);
+          if (!w) {
+            this.retreat(ai, p, tick, "chemin trop défendu");
+            return;
+          }
+          this.order(p, us, w[0], w[1], tick, out, false, 6, true, w[0] !== p.sx || w[1] !== p.sy ? w : [p.ox, p.oy]);
+          return;
+        }
         this.order(p, us, p.sx, p.sy, tick, out, false, 6, true, [p.ox, p.oy]);
         return;
       }
     }
+    // LOUD : un raid abandonne dès que l'étape suivante est plus dangereuse que lui (aucun chemin sûr jusqu'à l'objectif)
+    if (p.mission === "raid") {
+      const w = this.via(ai, p, cx, cy, p.ox, p.oy, power, tick);
+      if (!w) {
+        this.retreat(ai, p, tick, "chemin trop défendu");
+        return;
+      }
+      this.order(p, us, w[0], w[1], tick, out, false, 10, true, w);
+      return;
+    }
     this.order(p, us, p.ox, p.oy, tick, out, false, 10, true, [p.ox, p.oy]);
-    void ctx;
   }
 
   formLand(ai: SkirmishAI, p: Platoon, us: BotUnit[], power: number, tick: number, out: Cmd[]): void {
@@ -461,13 +512,22 @@ export class Army {
     if (!ready) return;
     const tgt = pickTarget(ai, !amphib);
     if (tgt < 0) return;
+    // une armée ennemie plus forte campe près de la formation : rien ne part, le jugement local du combat ferait reculer
+    // aussitôt le groupe (attaques lancées puis repliées toutes les 4 s, la taille d'attaque grossissant à chaque fois,
+    // graine 7304) ; si elle attaque nos installations, la défense s'en charge
+    if (ai.level !== "facile") {
+      const [fx, fy] = centroid(us);
+      if (ai.enemySum(T.Surface, fx, fy, R_LOCAL) > Math.max(power, ai.friendSum(T.Surface, fx, fy, R_LOCAL * 0.6)) * OUTMATCHED) return;
+    }
     // les renforts rejoignent l'attaque en cours sur la même cible
     // (pas un autre renfort, ni une attaque déjà décimée ; et un groupe assez gros pour arriver : des renforts de
     // deux à cinq unités partaient un à un vers une attaque à 200 cases et mouraient en route, graine 7304)
     const running = this.platoons.find((q) => q !== p && q.family === p.family && q.mission === "attack" && !q.reinf && q.targetPlayer === tgt && q.units.size >= Math.max(6, q.launched * 0.5));
     if (running && us.length >= Math.max(6, Math.ceil(this.attackSize / 4))) {
       const rc = centroid(us);
-      // seulement si le chemin est sûr : la puissance du groupe de renfort suffit
+      // seulement si le chemin est sûr : la puissance du groupe de renfort suffit contre la menace au milieu du trajet
+      // (exiger un chemin sûr au sens de `route`, budget sa puissance, en retenait trop : 9 duels sur 16 gagnés par les
+      // Industriels avec cette règle, 7 avec l'autre, 6 décembre 2026)
       const [qx, qy] = running.staged ? [running.ox, running.oy] : [running.sx, running.sy];
       if (ai.level === "facile" || ai.enemySum(T.Surface, (rc[0] + qx) / 2, (rc[1] + qy) / 2, R_LOCAL) < power) {
         const np = this.newPlatoon(p.family, "attack", tgt, tick);
@@ -625,18 +685,79 @@ export class Army {
 
   retreat(ai: SkirmishAI, p: Platoon, tick: number, why: string): void {
     const raid = p.mission === "raid";
+    // un renfort coupé de l'attaque qu'il rejoignait n'est pas une attaque repoussée : ni la cible ni l'objectif n'y
+    // sont pour rien (les replis d'une file de renforts devant une armée ennemie en campagne faisaient changer
+    // d'adversaire l'attaque engagée et grossir la taille d'attaque de 20 à 32 en une minute, graine 7304)
+    const reinf = !!p.reinf;
     p.mission = "retreat";
     p.since = tick;
     p.lastOrder = -1e9;
     p.staged = false;
     this.retreats++;
-    if (why.startsWith("ennemi") || why === "décimé" || why === "bloqué") this.repelled[p.targetPlayer] = (this.repelled[p.targetPlayer] ?? 0) + 1;
+    if (!reinf && (why.startsWith("ennemi") || why === "décimé" || why === "bloqué")) this.repelled[p.targetPlayer] = (this.repelled[p.targetPlayer] ?? 0) + 1;
     // LOUD : le point où l'on vient d'échouer passe après les autres au prochain choix
-    if (p.ox !== 0) this.setAside(p.ox, p.oy, tick);
+    if (p.ox !== 0 && !reinf) this.setAside(p.ox, p.oy, tick);
     // il faudra une armée un peu plus grosse la prochaine fois (pas pour un raid repoussé : le harcèlement de la
     // Souche part toutes les 90 s, et ses replis menaient la taille d'attaque au plafond, partie du 5 décembre 2026)
-    if (!raid) this.attackSize = Math.min(ai.persona.maxAttack, this.attackSize + Math.ceil(ai.persona.attackGrow / 2));
+    if (!raid && !reinf) this.attackSize = Math.min(ai.persona.maxAttack, this.attackSize + Math.ceil(ai.persona.attackGrow / 2));
     ai.log("repli du peloton", p.id, why);
+  }
+
+  /**
+   * LOUD, chemins sûrs : prochain point vers (gx, gy) pour un peloton de puissance `power`. Tout droit si la ligne droite
+   * ne passe par aucune cellule menacée au-delà de la moitié de sa puissance ; sinon par les points de passage du chemin
+   * le plus sûr (`route`, paths.ts), recalculé toutes les 8 s ou quand le but bouge. null : aucun chemin sûr (tous
+   * traversent une menace plus forte que le peloton).
+   */
+  via(ai: SkirmishAI, p: Platoon, cx: number, cy: number, gx: number, gy: number, power: number, tick: number): [number, number] | null {
+    if (ai.level === "facile") return [gx, gy];
+    if (p.route === undefined || !p.routeTo || dist2(p.routeTo[0], p.routeTo[1], gx, gy) > (8 * TILE) ** 2 || tick - (p.routeAt ?? 0) >= RECHECK) {
+      p.route = route(ai, cx, cy, gx, gy, power, p.family !== "amphib");
+      p.routeTo = [gx, gy];
+      p.routeAt = tick;
+    }
+    const r = p.route;
+    if (r === null) return null;
+    // points de passage atteints (à 10 cases) ou dépassés (le suivant est plus près de nous que de lui)
+    while (r.length && (dist2(cx, cy, r[0][0], r[0][1]) < (10 * TILE) ** 2 || (r.length > 1 && dist2(cx, cy, r[1][0], r[1][1]) < dist2(r[0][0], r[0][1], r[1][0], r[1][1])))) r.shift();
+    return r.length ? r[0] : [gx, gy];
+  }
+
+  /**
+   * LOUD, fusionner plutôt que rentrer : `p` rejoint l'attaque alliée (même famille) la plus proche à moins de `range`
+   * cases. Entre deux attaques (même adversaire), seule la plus petite rejoint la plus grande (à effectif égal, la plus
+   * ancienne garde la main) ; l'objectif et l'état de celle qui reçoit ne changent pas. `hold` (repli, peloton décimé :
+   * sa puissance) : seulement si les deux pelotons réunis tiennent tête à l'ennemi, autour de l'un comme de l'autre et
+   * sur deux fois le rayon du jugement local (puissance réunie au moins égale à la plus forte des deux menaces : la marge
+   * du jugement local en plus) ; sinon l'attaque reculait à son tour et rejoignait la suivante, replis en cascade le long
+   * d'une file de renforts (graine 7304 ; mesurée autour de l'attaque seule, la menace laissait passer la cascade : le
+   * centre du peloton réuni glissait vers l'ennemi, et l'armée qui poursuivait le repli arrivait 15 s plus tard). Vrai si
+   * `p` a rejoint un peloton.
+   */
+  join(ai: SkirmishAI, p: Platoon, us: BotUnit[], cx: number, cy: number, range: number, ctx: { units: (p: Platoon) => BotUnit[] }, hold?: number): boolean {
+    let best: Platoon | null = null;
+    let bd = (range * TILE) ** 2;
+    const here = hold === undefined ? 0 : ai.enemySum(T.Surface, cx, cy, R_LOCAL * 2);
+    for (const q of this.platoons) {
+      if (q === p || q.family !== p.family || q.mission !== "attack" || q.units.size === 0) continue;
+      if (p.mission === "attack" && (q.targetPlayer !== p.targetPlayer || q.units.size < us.length || (q.units.size === us.length && q.id > p.id))) continue;
+      const qs = ctx.units(q);
+      if (!qs.length) continue;
+      const [qx, qy] = centroid(qs);
+      const d = dist2(cx, cy, qx, qy);
+      if (d >= bd) continue;
+      if (hold !== undefined && Math.max(here, ai.enemySum(T.Surface, qx, qy, R_LOCAL * 2)) > hold + this.power(ai, qs, false)) continue;
+      bd = d;
+      best = q;
+    }
+    if (!best) return false;
+    this.merge(p, best, us);
+    best.top = Math.max(best.top ?? 0, best.launched, best.units.size);
+    // une attaque lancée en entier qui reçoit (ou devient) le gros de l'armée n'est plus un renfort
+    best.reinf = !!best.reinf && !!p.reinf;
+    best.lastOrder = -1e9;
+    ai.log("peloton", p.id, `(${p.mission}, ${us.length} unités)`, "rejoint le peloton", best.id);
+    return true;
   }
 
   /**
@@ -869,7 +990,61 @@ export class Army {
       }
       p.lastOrder = -1e9;
     }
-    this.order(p, us, p.ox, p.oy, tick, out, false, 8);
+    // LOUD : près de l'objectif, une part de l'escadrille attaque son antiaérien et une autre son bouclier
+    this.order(p, this.flak(ai, p, us, out), p.ox, p.oy, tick, out, false, 8);
+  }
+
+  /**
+   * LOUD, frappe aérienne : à moins de 40 cases de l'objectif, 30 % de l'escadrille (4 appareils au moins) attaquent le
+   * bâtiment antiaérien achevé le plus proche de l'objectif (à 16 cases au plus), 30 % un bouclier ; chaque part reste
+   * sur sa cible jusqu'à sa destruction (les plus proches de la cible y vont). Renvoie les unités qui frappent l'objectif.
+   */
+  flak(ai: SkirmishAI, p: Platoon, us: BotUnit[], out: Cmd[]): BotUnit[] {
+    const [cx, cy] = centroid(us);
+    if (ai.level === "facile" || us.length < 4 || dist2(cx, cy, p.ox, p.oy) > (40 * TILE) ** 2) {
+      p.flak = undefined;
+      return us;
+    }
+    const data = ai.ctx.data;
+    const kb = kindPowers(data).buildings;
+    const live = new Map(us.map((u) => [u.id, u]));
+    // parts dont la cible est détruite : leurs appareils reviennent à l'objectif
+    const parts = (p.flak ?? []).filter((e) => ai.ix.bref.has(e.ref)).map((e) => ({ ref: e.ref, ids: e.ids.filter((id) => live.has(id)) }));
+    const taken = new Set<number>();
+    for (const e of parts) for (const id of e.ids) taken.add(id);
+    // une part dont des appareils sont inactifs (cible manquée, demi-tour) : nouvel ordre
+    for (const e of parts) {
+      const idle = e.ids.filter((id) => live.get(id)?.nOrders === 0);
+      if (idle.length) out.push(target(O.ATTACK, idle, e.ref));
+    }
+    const n = Math.max(1, Math.round(us.length * FLAK_SHARE));
+    const isShield = (kind: number) => data.buildings[kind]?.cls === BClass.Shield;
+    for (const shield of [false, true]) {
+      if (parts.some((e) => isShield(ai.ix.bref.get(e.ref)?.kind ?? -1) === shield)) continue;
+      let best: { ref: number; x: number; y: number } | null = null;
+      let bd = (16 * TILE) ** 2;
+      for (const e of ai.enemyIds) {
+        for (const b of ai.ix.buildingsBy[e] ?? []) {
+          if (b.build < BUILD_FULL || (shield ? !isShield(b.kind) : !(kb[b.kind].aa > 0))) continue;
+          const x = b.x * TILE + TILE;
+          const y = b.y * TILE + TILE;
+          const d = dist2(x, y, p.ox, p.oy);
+          if (d < bd) {
+            bd = d;
+            best = { ref: b.ref, x, y };
+          }
+        }
+      }
+      if (!best) continue;
+      const b = best;
+      const go = us.filter((u) => !taken.has(u.id)).sort((a, c) => dist2(a.x, a.y, b.x, b.y) - dist2(c.x, c.y, b.x, b.y) || a.id - c.id).slice(0, n);
+      if (go.length >= us.length - taken.size) break;
+      for (const u of go) taken.add(u.id);
+      parts.push({ ref: b.ref, ids: go.map((u) => u.id) });
+      out.push(target(O.ATTACK, go.map((u) => u.id), b.ref));
+    }
+    p.flak = parts.filter((e) => e.ids.length > 0);
+    return us.filter((u) => !taken.has(u.id));
   }
 
   // ---------- Outils ----------

@@ -6,7 +6,7 @@ import type { BotBuilding } from "@supreme/shared";
 import type { Module, Slot } from "./layout.ts";
 import { arsenalDepot, pendingYard } from "./arsenal.ts";
 import { transports } from "./landing.ts";
-import { pickTarget } from "./strategy.ts";
+import { pickTarget, anticipate } from "./strategy.ts";
 import { engineerCount } from "./engineers.ts";
 import { moduleExt } from "./builders.ts";
 import { capTierFloor } from "./util.ts";
@@ -16,9 +16,15 @@ import type { SkirmishAI } from "./ai.ts";
 export function factories(ai: SkirmishAI, out: Cmd[]): void {
   const P = ai.persona;
   const data = ai.ctx.data;
-  // deux ingénieurs de plus par module ajouté (chantiers plus nombreux et plus loin)
-  const engTarget = Math.min(P.maxEngineers + 2 * Math.max(0, ai.planner.modules.length - 2), P.engineers + Math.floor(ai.tick / (6 * 1200)));
-  let engs = engineerCount(ai);
+  econSample(ai);
+  // LOUD, une économie à la demande : au-delà du nombre de départ de la personnalité, un ingénieur de plus seulement quand
+  // tous ont un chantier depuis 20 s (du travail attend), que les constructeurs ne manquent pas de ressources, et un
+  // seul à la fois (aucun autre en commande) ; plafond : celui de la personnalité, deux de plus par module ajouté
+  // (chantiers plus nombreux et plus loin). Avant décembre 2026 : un de plus toutes les 6 minutes.
+  const queued = engineersQueued(ai);
+  let engs = engineerCount(ai) + queued;
+  const demand = queued === 0 && ai.engBusySince > 0 && ai.tick - ai.engBusySince > ENG_BUSY && !ai.starvedSince;
+  const engTarget = Math.min(P.maxEngineers + 2 * Math.max(0, ai.planner.modules.length - 2), Math.max(P.engineers, demand ? engs + 1 : 0));
   let landArmy = 0;
   for (const u of ai.ix.unitsBy[ai.ctx.slot]) if (ai.combatKinds[u.kind] && data.units[u.kind].layer <= Layer.Hover) landArmy++;
   const weights = armyWeights(ai);
@@ -123,6 +129,47 @@ export function factories(ai: SkirmishAI, out: Cmd[]): void {
   }
 }
 
+/** Attente (ticks) avant de commander un ingénieur de plus quand tous ont un chantier (`factories`). */
+const ENG_BUSY = 400;
+
+/** Ingénieurs en commande dans nos usines (une unité à la fois par usine). */
+function engineersQueued(ai: SkirmishAI): number {
+  let n = 0;
+  for (const b of ai.ix.buildingsBy[ai.ctx.slot]) if (b.queue >= 1 && ai.factoryInfo.get(b.ref)?.front === ai.ids.u.eng1) n++;
+  return n;
+}
+
+/**
+ * Relevé de l'économie (LOUD, économie à la demande ; builders.ts s'en sert pour s'étendre) : à chaque décision, nos
+ * usines terrestres achevées produisent-elles toutes ; chaque minute, le fer en stock (4 derniers relevés) et la part
+ * des décisions de la minute où elles produisaient toutes ; le tick du dernier module ajouté.
+ */
+export function econSample(ai: SkirmishAI): void {
+  const E = ai.econ;
+  const data = ai.ctx.data;
+  let fac = 0;
+  let busy = 0;
+  for (const b of ai.ix.buildingsBy[ai.ctx.slot]) {
+    const d = data.buildings[b.kind];
+    if (d.cls !== 8 || d.factory !== 1 || b.build < BUILD_FULL) continue;
+    fac++;
+    if (b.queue >= 1 || b.working) busy++;
+  }
+  E.n++;
+  if (fac > 0 && busy === fac) E.busy++;
+  if (ai.planner.modules.length !== E.mods) {
+    E.mods = ai.planner.modules.length;
+    E.modAt = ai.tick;
+  }
+  if (ai.tick - E.at >= 1200) {
+    E.iron = [...E.iron.slice(-3), ai.stock(ai.ids.item.iron_plate)];
+    E.share = E.busy / E.n;
+    E.busy = 0;
+    E.n = 0;
+    E.at = ai.tick;
+  }
+}
+
 /**
  * Un chantier important épargne (fer ou cuivre insuffisants) : les usines ne lancent plus d'unité de combat, 3 minutes
  * au plus pour un même chantier. Sans cela l'armée prenait chaque plaque dès sa sortie : le fer restait vers 30 pendant
@@ -201,7 +248,8 @@ export function armyWeights(ai: SkirmishAI): Record<string, number> {
   const w: Record<string, number> = { ...ai.persona.army };
   // Turtle : passé 28 minutes, l'armée tourne à l'artillerie pour une poussée tardive (sa personnalité se voit au
   // comportement : lente, puis un siège)
-  if (ai.persona.name === "turtle" && ai.tick > 28 * 1200) for (const k of ["artillery", "rocket_battery", "siege_walker", "heavy_artillery"]) w[k] = (w[k] ?? 0) * 2 + 1;
+  const late = new Set(ai.persona.name === "turtle" && ai.tick > 28 * 1200 ? ["artillery", "rocket_battery", "siege_walker", "heavy_artillery"] : []);
+  for (const k of late) w[k] = (w[k] ?? 0) * 2 + 1;
   if (ai.level === "facile") return w;
   const r = Math.min(2.5, ai.airRatio);
   // antiaérien : chasseurs et antiaérien mobile, d'autant plus que l'aviation ennemie domine
@@ -241,6 +289,8 @@ export function armyWeights(ai: SkirmishAI): Record<string, number> {
     w.artillery = (w.artillery ?? 0) + 1;
     w.missile_launcher = (w.missile_launcher ?? 0) + 1;
   }
+  // LOUD, l'anticipation : antiaérien avant le premier avion, siège devant des défenses fixes plus fortes que l'armée
+  anticipate(ai, w, late);
   // forces et faiblesses (sim/src/familles.rs) : un type pèse plus s'il est efficace contre ce que l'ennemi aligne
   // (ions et canons contre les blindés, balles et feu contre la Souche), moins s'il l'est peu
   const mix = enemyMix(ai);

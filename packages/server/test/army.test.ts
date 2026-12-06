@@ -1,14 +1,17 @@
 // Pelotons des IA : ordres de marche en formation (comme le clic droit glissé du joueur) ; objectifs réexaminés en
-// route, points mis de côté, défense proportionnée (leçons de l'IA de LOUD).
+// route, points mis de côté, défense proportionnée, chemins sûrs, fusion des pelotons, frappes sur l'antiaérien,
+// anticipation (leçons de l'IA de LOUD).
 import { describe, it, expect, beforeAll } from "vitest";
 import { readFileSync } from "node:fs";
-import { O, TILE, Sim, parseBotDump, keyIndex } from "@supreme/shared";
-import type { BotUnit, Cmd, GameData, BotView, PlayerView } from "@supreme/shared";
+import { O, TILE, Sim, parseBotDump, keyIndex, BUILD_FULL } from "@supreme/shared";
+import type { BotUnit, BotBuilding, Cmd, GameData, BotView, PlayerView } from "@supreme/shared";
 import type { MapInfo } from "../src/bots/index.ts";
 import { SkirmishAI } from "../src/bots/ai.ts";
 import { Army, keepRatio } from "../src/bots/army.ts";
 import { indexView, capTierFloor } from "../src/bots/util.ts";
-import { intelOf, teamBoard, kindPowers, type Distress } from "../src/bots/intel.ts";
+import { intelOf, teamBoard, kindPowers, CELL, type Distress } from "../src/bots/intel.ts";
+import { route } from "../src/bots/paths.ts";
+import { anticipate, anticipationKinds, enemyAirFactories, AA_FLOOR } from "../src/bots/strategy.ts";
 
 const unit = (id: number, x: number, y: number, nOrders = 0): BotUnit => ({ id, x: x * TILE, y: y * TILE, nOrders }) as unknown as BotUnit;
 
@@ -213,5 +216,169 @@ describe("objectifs et défense des pelotons (LOUD)", () => {
     // une garde qui a trouvé l'ennemi efface le harcèlement
     army.kited(x, y, true, t);
     expect(army.kiteAt(x, y, t)).toBe(0);
+  });
+});
+
+/** Ajoute des bâtiments achevés à la vue de l'IA (renseignement et index recalculés). */
+function addBuildings(ai: SkirmishAI, list: { key: string; owner: number; x: number; y: number }[]): BotBuilding[] {
+  const kb = keyIndex(data.buildings);
+  const bs = list.map((b, i) => ({ ref: 0x40000000 + 100 + i, kind: kb[b.key], owner: b.owner, dir: 0, x: b.x, y: b.y, hp: data.buildings[kb[b.key]].hp, build: BUILD_FULL, working: false, stalled: false, unpowered: false, ammo: 0, charged: false, queue: 0, recipe: -1, level: 0, upgrading: false }) as BotBuilding);
+  const view: BotView = { ...ai.view, buildings: [...ai.view.buildings, ...bs] };
+  ai.view = view;
+  ai.ix = indexView(view);
+  ai.intel = intelOf(view, data, map.w, map.h);
+  return bs;
+}
+
+describe("chemins sûrs, fusion des pelotons, frappes et anticipation (LOUD)", () => {
+  it("contourne une masse ennemie plus forte que le peloton ; va droit quand la ligne est sûre", () => {
+    const [mx, my] = map.starts[0];
+    const [ex, ey] = map.starts[1];
+    const mine: [number, number][] = [];
+    for (let i = 0; i < 12; i++) mine.push([mx + (i % 4), my + Math.floor(i / 4)]);
+    const { ai } = face(mine, []);
+    expect(route(ai, mx * TILE, my * TILE, ex * TILE, ey * TILE, 600, true)).toEqual([]);
+    // 40 unités ennemies au milieu de la ligne droite
+    const cx = Math.round((mx + ex) / 2);
+    const cy = Math.round((my + ey) / 2);
+    const foes: [number, number][] = [];
+    for (let i = 0; i < 40; i++) foes.push([cx + (i % 8) - 4, cy + Math.floor(i / 8) - 2]);
+    const { ai: ai2 } = face(mine, foes);
+    const r = route(ai2, mx * TILE, my * TILE, ex * TILE, ey * TILE, 600, true);
+    expect(r).not.toBeNull();
+    expect((r as [number, number][]).length).toBeGreaterThan(0);
+    // aucun point de passage dans la cellule de la masse
+    for (const [x, y] of r as [number, number][]) expect(Math.max(Math.abs(x / TILE - cx), Math.abs(y / TILE - cy))).toBeGreaterThan(CELL);
+    // un peloton assez fort la traverse
+    expect(route(ai2, mx * TILE, my * TILE, ex * TILE, ey * TILE, 1e6, true)).toEqual([]);
+  });
+
+  it("deux attaques qui se croisent ne font plus qu'une, la plus petite rejoint la plus grande ; un repli rejoint une attaque croisée", () => {
+    const [mx, my] = map.starts[0];
+    const mine: [number, number][] = [];
+    for (let i = 0; i < 15; i++) mine.push([mx + 20 + (i % 5), my + 20 + Math.floor(i / 5)]);
+    const { ai, us, ctx } = face(mine, []);
+    const army = ai.army;
+    const big = army.newPlatoon("land", "attack", 1, ai.tick);
+    const small = army.newPlatoon("land", "attack", 1, ai.tick);
+    const back = army.newPlatoon("land", "retreat", 1, ai.tick);
+    army.merge(army.forming("land"), big, us.slice(0, 10));
+    army.merge(army.forming("land"), small, us.slice(10, 13));
+    army.merge(army.forming("land"), back, us.slice(13));
+    big.launched = 10;
+    small.launched = 3;
+    small.reinf = true;
+    army.platoons.push(big, small, back);
+    // la grande ne rejoint pas la petite
+    expect(army.join(ai, big, us.slice(0, 10), (mx + 22) * TILE, (my + 21) * TILE, 16, ctx)).toBe(false);
+    expect(army.join(ai, small, us.slice(10, 13), (mx + 22) * TILE, (my + 22) * TILE, 16, ctx)).toBe(true);
+    expect(big.units.size).toBe(13);
+    expect(big.top).toBe(13);
+    expect(big.reinf).toBe(false);
+    expect(army.join(ai, back, us.slice(13), (mx + 22) * TILE, (my + 22) * TILE, 16, ctx)).toBe(true);
+    expect(big.units.size).toBe(15);
+    // trop loin : pas de fusion
+    const lone = army.newPlatoon("land", "retreat", 1, ai.tick);
+    expect(army.join(ai, lone, [], (mx + 80) * TILE, (my + 80) * TILE, 16, ctx)).toBe(false);
+  });
+
+  it("un repli ne rejoint pas une attaque qui reculerait à son tour ; un renfort coupé n'est pas une attaque repoussée", () => {
+    // au milieu de la carte, loin des deux bases (le commandant compterait parmi les forces amies autour de l'attaque)
+    const mx = Math.round((map.starts[0][0] + map.starts[1][0]) / 2) - 20;
+    const my = Math.round((map.starts[0][1] + map.starts[1][1]) / 2) - 20;
+    const mine: [number, number][] = [];
+    for (let i = 0; i < 9; i++) mine.push([mx + 20 + (i % 3), my + 20 + Math.floor(i / 3)]);
+    const foes: [number, number][] = [];
+    for (let i = 0; i < 20; i++) foes.push([mx + 28 + (i % 5), my + 19 + Math.floor(i / 5)]);
+    const setup = (f: [number, number][]) => {
+      const { ai, us, ctx } = face(mine, f);
+      const army = ai.army;
+      const q = army.newPlatoon("land", "attack", 1, ai.tick);
+      const back = army.newPlatoon("land", "retreat", 1, ai.tick);
+      army.merge(army.forming("land"), q, us.slice(0, 6));
+      army.merge(army.forming("land"), back, us.slice(6));
+      q.launched = 6;
+      army.platoons.push(q, back);
+      return { ai, army, q, back, rest: us.slice(6), ctx, power: army.power(ai, us.slice(6), false) };
+    };
+    // 20 ennemis à 8 cases de l'attaque : à 9, elle reculerait aussitôt ; le repli continue vers la base
+    const a = setup(foes);
+    expect(a.army.join(a.ai, a.back, a.rest, (mx + 21) * TILE, (my + 22) * TILE, 16, a.ctx, a.power)).toBe(false);
+    expect(a.q.units.size).toBe(6);
+    // sans eux, il la rejoint
+    const b = setup([]);
+    expect(b.army.join(b.ai, b.back, b.rest, (mx + 21) * TILE, (my + 22) * TILE, 16, b.ctx, b.power)).toBe(true);
+    expect(b.q.units.size).toBe(9);
+    // un renfort coupé de l'attaque : ni taille d'attaque plus grosse, ni adversaire repoussé, ni objectif mis de côté
+    const { ai, army } = a;
+    const size = army.attackSize;
+    const r = army.newPlatoon("land", "attack", 1, ai.tick);
+    Object.assign(r, { ox: (mx + 100) * TILE, oy: (my + 100) * TILE, reinf: true });
+    army.retreat(ai, r, ai.tick, "ennemi 3000 contre 300");
+    expect(army.attackSize).toBe(size);
+    expect(army.repelled[1] ?? 0).toBe(0);
+    expect(army.setAsideNear(r.ox, r.oy, ai.tick)).toBe(false);
+    // une attaque repoussée, si
+    const m = army.newPlatoon("land", "attack", 1, ai.tick);
+    Object.assign(m, { ox: (mx + 100) * TILE, oy: (my + 100) * TILE });
+    army.retreat(ai, m, ai.tick, "ennemi 3000 contre 300");
+    expect(army.attackSize).toBeGreaterThan(size);
+    expect(army.repelled[1]).toBe(1);
+    expect(army.setAsideNear(m.ox, m.oy, ai.tick)).toBe(true);
+  });
+
+  it("près de l'objectif, 30 % de l'escadrille attaquent l'antiaérien, 30 % le bouclier ; le reste frappe l'objectif", () => {
+    const [ex, ey] = map.starts[1];
+    const { ai } = face([], []);
+    const [aa, sh] = addBuildings(ai, [
+      { key: "aa_turret", owner: 1, x: ex + 6, y: ey },
+      { key: "shield_gen", owner: 1, x: ex - 6, y: ey },
+    ]);
+    const army = ai.army;
+    const p = army.newPlatoon("strike", "strike", 1, ai.tick);
+    Object.assign(p, { ox: ex * TILE, oy: ey * TILE });
+    const birds: BotUnit[] = [];
+    for (let i = 0; i < 10; i++) birds.push(unit(100 + i, ex - 20 + (i % 5), ey + Math.floor(i / 5)));
+    const out: Cmd[] = [];
+    const rest = army.flak(ai, p, birds, out);
+    expect(rest).toHaveLength(4);
+    expect(out.map((c) => [c[0], c[2], c[3]])).toEqual([
+      [O.ATTACK, aa.ref, 3],
+      [O.ATTACK, sh.ref, 3],
+    ]);
+    // les parts restent sur leur cible ; loin de l'objectif, toute l'escadrille frappe l'objectif
+    expect(army.flak(ai, p, birds, [])).toHaveLength(4);
+    const far = birds.map((u) => ({ ...u, x: u.x - 80 * TILE }));
+    expect(army.flak(ai, p, far, [])).toHaveLength(10);
+  });
+
+  it("anticipation : l'antiaérien avant le premier avion, le siège devant des défenses fixes plus fortes que l'armée", () => {
+    const [mx, my] = map.starts[0];
+    const [ex, ey] = map.starts[1];
+    const K = anticipationKinds(data);
+    expect(K.aa[0]).toEqual(expect.arrayContaining(["mobile_aa", "flak"]));
+    expect(K.siege[0]).toEqual(expect.arrayContaining(["artillery", "missile_launcher", "heavy_artillery"]));
+    expect(K.aa[1]).toEqual(["dart"]);
+    expect(K.siege[2]).toEqual(["towed_gun"]);
+    const mine: [number, number][] = [];
+    for (let i = 0; i < 12; i++) mine.push([mx + (i % 4), my + 6 + Math.floor(i / 4)]);
+    const { ai } = face(mine, []);
+    const w: Record<string, number> = { artillery: 1.5, line_robot: 5 };
+    anticipate(ai, w);
+    expect(w).toEqual({ artillery: 1.5, line_robot: 5 });
+    addBuildings(ai, [
+      { key: "air_factory", owner: 1, x: ex + 10, y: ey + 10 },
+      { key: "heavy_turret", owner: 1, x: ex - 8, y: ey },
+      { key: "heavy_turret", owner: 1, x: ex + 8, y: ey },
+    ]);
+    expect(enemyAirFactories(ai)).toBe(1);
+    const w2: Record<string, number> = { artillery: 1.5, line_robot: 5 };
+    anticipate(ai, w2, new Set(["rocket_battery"]));
+    expect(w2.mobile_aa).toBe(AA_FLOOR);
+    expect(w2.flak).toBe(AA_FLOOR);
+    expect(w2.artillery).toBe(4);
+    expect(w2.missile_launcher).toBe(1);
+    expect(w2.rocket_battery).toBeUndefined();
+    expect(w2.line_robot).toBe(5);
   });
 });

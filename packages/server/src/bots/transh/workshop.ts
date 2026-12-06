@@ -8,6 +8,7 @@ import type { TranshAI } from "./ai.ts";
 import { assemblerRoles, chenillards, deploysOf, geyserFor, outposts, producible } from "./camp.ts";
 import { researchReserve } from "./research.ts";
 import { capTierFloor } from "../util.ts";
+import { anticipate } from "../strategy.ts";
 
 const MIN = 1200;
 
@@ -113,6 +114,8 @@ function troopOrder(ai: TranshAI): string[] {
   const weights: Record<string, number> = { ...ai.tp.troops };
   // aviation ennemie : de l'antiaérien
   if (ai.airRatio > 1) weights.harrow = (weights.harrow ?? 0) + 3 * Math.min(3, ai.airRatio);
+  // LOUD, l'anticipation : herses avant le premier avion, canons tractés devant des défenses fixes
+  anticipate(ai, weights);
   // le Berger demande une économie solide
   if (ai.tick < 18 * MIN) delete weights.shepherd;
   const l: [string, number][] = [];

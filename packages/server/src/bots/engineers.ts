@@ -2,12 +2,14 @@
 // de leur avancement, coûts et réserves, choix du prochain chantier parmi les builders (builders.ts),
 // recyclage des épaves et récolte du commandant quand il n'y a rien à construire.
 import type { BotUnit, Cmd } from "@supreme/shared";
-import { build, move, stop, target, harvest, O, smeltRecipe } from "@supreme/shared";
+import { build, move, stop, target, harvest, O, smeltRecipe, Layer } from "@supreme/shared";
 import { TILE, dist2 } from "./util.ts";
 import type { Module, Placement, Slot, CellSlot } from "./layout.ts";
 import { engBuilders } from "./builders.ts";
 import { stalled } from "./fuel.ts";
 import { trackWired } from "./power.ts";
+import { route } from "./paths.ts";
+import { kindPowers } from "./intel.ts";
 import type { SkirmishAI } from "./ai.ts";
 
 export interface Project {
@@ -138,6 +140,11 @@ export function engineers(ai: SkirmishAI, out: Cmd[]): void {
     }
     reclaim(ai, u, out);
   }
+  // LOUD, économie à la demande : tous nos ingénieurs ont-ils un chantier ? (au bout de 20 s, factories.ts en commande un
+  // de plus ; un ingénieur qui recycle ou attend est inactif)
+  const idle = builders.some((u) => u.id !== cmdId && !ai.busy.has(u.id));
+  if (idle || builders.every((u) => u.id === cmdId)) ai.engBusySince = 0;
+  else if (!ai.engBusySince) ai.engBusySince = ai.tick;
 }
 
 export function remaining(ai: SkirmishAI, p: Project): number {
@@ -260,6 +267,19 @@ export function issue(ai: SkirmishAI, p: Project, u: BotUnit, out: Cmd[]): void 
     cy = p.places[i].y;
   }
   let first = true;
+  // LOUD, chemins sûrs : un bâtisseur qui part loin (module éloigné) contourne les cellules où l'ennemi est présent, par
+  // des points de passage avant son premier chantier (budget : la moitié de sa puissance ; un ingénieur n'en a pas)
+  const p0 = order.length ? p.places[order[0]] : null;
+  if (p0 && ai.level !== "facile" && dist2(u.x, u.y, p0.x * TILE + TILE / 2, p0.y * TILE + TILE / 2) > (REMOTE_TRIP * TILE) ** 2) {
+    const d = ai.ctx.data.units[u.kind];
+    const r = route(ai, u.x, u.y, p0.x * TILE + TILE / 2, p0.y * TILE + TILE / 2, kindPowers(ai.ctx.data).units[u.kind].ground * 0.5, d.layer === Layer.Land);
+    if (r && r.length) {
+      for (const [wx, wy] of r) {
+        out.push(move([u], wx, wy, !first));
+        first = false;
+      }
+    }
+  }
   for (const i of order) {
     const pl = p.places[i];
     out.push(build([u.id], pl.kind, pl.x, pl.y, pl.dir, !first));
@@ -267,6 +287,9 @@ export function issue(ai: SkirmishAI, p: Project, u: BotUnit, out: Cmd[]): void 
   }
   p.lastIssue = ai.tick;
 }
+
+/** Trajet (cases) au-delà duquel un bâtisseur passe par un chemin sûr (`issue`). */
+const REMOTE_TRIP = 40;
 
 /** Coût total d'une liste de placements. */
 export function costOf(ai: SkirmishAI, places: Placement[]): number[] {
