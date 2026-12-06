@@ -74,6 +74,30 @@ export function techStatus(d: GameData, s: ResearchState, tech: number): TechSta
   return d.techs[tech].prereq.every((p) => met(d, s, p)) ? "available" : "locked";
 }
 
+/**
+ * Ce que devient la recherche quand on retire `tech` (bouton × de la bande, clic sur une recherche en file), comme
+ * l'ordre O_RESEARCH_QUEUE de la simulation : retirée de la file, ou annulée si elle est en cours (sa progression
+ * est perdue) ; les recherches de la file qui en dépendaient partent avec elle ; sans recherche en cours, la
+ * première de la file dont les prérequis sont acquis démarre. Sert à l'affichage immédiat, avant le relevé suivant.
+ */
+export function withoutResearch(d: GameData, s: ResearchState, tech: number): { current: number; queue: number[] } {
+  const cancel = s.current === tech && tech > 0;
+  if (!cancel && !s.queue.includes(tech)) return { current: s.current, queue: s.queue };
+  const current = cancel ? 0 : s.current;
+  const avail = new Set<number>(current ? [current] : []);
+  const ok = (q: number, extra: Set<number>) => d.techs[q].prereq.every((p) => met(d, s, p) || extra.has(p) || extra.has(d.techs[p].excl ?? -1));
+  const queue: number[] = [];
+  for (const q of s.queue) {
+    if (q !== tech && ok(q, avail)) {
+      avail.add(q);
+      queue.push(q);
+    }
+  }
+  if (current) return { current, queue };
+  const k = queue.findIndex((q) => ok(q, new Set()));
+  return k < 0 ? { current: 0, queue } : { current: queue[k], queue: queue.filter((_, i) => i !== k) };
+}
+
 /** Prérequis en clair : « Écailles ou Sève vive » pour une paire de mutations exclusives ; avec `tiers`, le
  * palier de chaque prérequis est ajouté (il est dans un autre onglet). */
 export function prereqText(d: GameData, prereq: number[], tiers = false): string {

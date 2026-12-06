@@ -63,18 +63,21 @@
     <div class="queue">
       {#if ui.research > 0}
         {@const t = d.techs[ui.research]}
-        <button class="chip cur" onclick={() => show(ui.research)} title="Recherche en cours : voir son onglet">
-          <span class="lab">En cours</span><b>{t.name}</b>
-          <span class="bar amber"><span style:width={(ui.researchProgress / t.count) * 100 + "%"}></span></span>
-          <span class="num pr">{ui.researchProgress}/{t.count}</span>
-        </button>
+        <span class="chip">
+          <button class="cur" onclick={() => show(ui.research)} title="Recherche en cours : voir son onglet">
+            <span class="lab">En cours</span><b>{t.name}</b>
+            <span class="bar amber"><span style:width={(ui.researchProgress / t.count) * 100 + "%"}></span></span>
+            <span class="num pr">{ui.researchProgress}/{t.count}</span>
+          </button>
+          <button class="rm" onclick={() => client.dropResearch(ui.research)} title="Annuler la recherche : sa progression est perdue, la suivante de la file démarre" disabled={ui.me < 0}><Icon name="close" size={11} /></button>
+        </span>
       {:else}
         <span class="idle dim">Aucune recherche en cours</span>
       {/if}
       {#each ui.researchQueue as q, n}
         <span class="chip">
           <button class="go" onclick={() => show(q)} title="Voir son onglet"><span class="qn num">{n + 1}</span>{d.techs[q].name}</button>
-          <button class="rm" onclick={() => client.queueResearch(q)} title="Retirer de la file"><Icon name="close" size={11} /></button>
+          <button class="rm" onclick={() => client.dropResearch(q)} title="Retirer de la file"><Icon name="close" size={11} /></button>
         </span>
       {/each}
       {#if ui.researchQueue.length > 1}<button class="ghost small clear" onclick={() => client.clearResearchQueue()}>Vider la file</button>{/if}
@@ -136,10 +139,10 @@
   .queue { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 30px; margin-bottom: 10px; flex-shrink: 0; }
   .idle { font-size: 12px; }
   .chip { display: inline-flex; align-items: stretch; font-size: 12px; }
-  .chip.cur { --b-bg: rgba(60, 44, 16, 0.8); --b-line: var(--amber); align-items: center; gap: 8px; padding: 4px 10px; }
-  .chip.cur .lab { font-size: 9.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--amber); }
-  .chip.cur .bar { width: 90px; }
-  .chip.cur .bar > span { display: block; height: 100%; background: var(--amber); box-shadow: 0 0 6px var(--amber); }
+  .chip .cur { --b-bg: rgba(60, 44, 16, 0.8); --b-line: var(--amber); display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px; }
+  .chip .cur .lab { font-size: 9.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--amber); }
+  .chip .cur .bar { width: 90px; }
+  .chip .cur .bar > span { display: block; height: 100%; background: var(--amber); box-shadow: 0 0 6px var(--amber); }
   .pr { font-size: 10.5px; color: var(--dim); }
   .chip .go { --b-line: rgba(255, 181, 71, 0.5); display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px 4px 5px; clip-path: none; }
   .chip .rm { --b-line: rgba(255, 181, 71, 0.5); padding: 4px 6px; margin-left: -1px; display: inline-grid; place-items: center; color: var(--dim); }

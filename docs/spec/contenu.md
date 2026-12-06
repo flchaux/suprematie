@@ -38,6 +38,14 @@ Six paliers de recherche, chacun avec son lot. Une recherche d'un palier demande
 
 Les quantités, les coûts et les durées de recherche sont fixés pendant l'équilibrage.
 
+File de recherche (`Player::research`, `research_queue` ; ordre `O_RESEARCH_QUEUE` = 22, [recherche]) :
+
+- Une recherche se paie au fil de la progression, pas au départ : chaque cycle d'un bâtiment de recherche consomme en commençant un lot de chaque palier (Industriels), de l'ADN (Souche) ou des relevés (Transhumants), et compte une unité à la fin (`tech_progress`). Une recherche en file n'a donc rien coûté.
+- L'ordre ajoute une recherche à la file (avec ses prérequis acquis, en cours ou plus tôt dans la file ; 16 au plus) ; sans recherche en cours, la première possible démarre. Sur une recherche déjà en file, il la retire. Sur la recherche en cours, il l'annule (décembre 2026 ; avant, il ne faisait rien). 0 vide la file.
+- Retirer ou annuler retire aussi de la file les recherches qui en dépendaient.
+- Annulation de la recherche en cours (`orders::cancel_current_research`) : sa progression repart de zéro (relancée plus tard, elle recommence au début) et la première recherche possible de la file démarre aussitôt. Rien n'est rendu, comme pour une recherche retirée de la file : les cycles déjà comptés sont perdus, ainsi que celui que chaque bâtiment de recherche avait commencé pour elle (il s'arrête tout de suite au lieu de finir un cycle inutile) ; les lots qui attendent dans un laboratoire y restent et servent à la recherche suivante. Test : `cancelling_the_current_research_loses_its_progress_and_starts_the_next` (`sim/src/tests.rs`).
+- Maj+clic (`O_RESEARCH`) lance une recherche tout de suite à la place de celle en cours, qui garde sa progression ; les bots n'utilisent que cet ordre, quand ils n'ont aucune recherche en cours.
+
 La recherche Production terrestre (`land_prod`, `T_LAND_PROD`) est acquise au départ (`races::start_stock`) : usine terrestre, drone ingénieur, robot de ligne, moto-glisseur et char léger se construisent sans laboratoire, pour que les Industriels aient une armée tôt. L'usine terrestre consomme 150 d'énergie (un générateur simple en fournit 400). Test : `industrials_start_with_land_production` (`sim/src/races_tests.rs`).
 
 ## Unités
