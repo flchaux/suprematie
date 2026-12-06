@@ -57,6 +57,11 @@ interface Platoon {
   mx?: number;
   my?: number;
   movedAt?: number;
+  /** renfort parti rejoindre une attaque (un autre renfort ne le rejoint pas : pas de chaîne de petits groupes) */
+  reinf?: boolean;
+  /** en formation : plus grand effectif atteint, et quand (armée qui ne grossit plus, `stalled`) */
+  peak?: number;
+  peakAt?: number;
 }
 
 const R_LOCAL = 26; // rayon (cases) du jugement local d'un combat
@@ -69,6 +74,9 @@ export class Army {
   airSize: number;
   attacks = 0;
   retreats = 0;
+  raids = 0;
+  /** dernier raid lancé (tick) */
+  lastRaid = -1e9;
   /** assauts repoussés par adversaire (indice du joueur -> nombre) : l'IA change de cible */
   repelled: Record<number, number> = {};
   /** menace sur nos installations (la plus forte), pour le commandant et la production */
@@ -350,22 +358,26 @@ export class Army {
     // Souche : l'eau plafonne l'armée. Quand la ponte n'a plus d'eau, le peloton ne grossira plus : il part dès la
     // taille de la première vague, au lieu d'attendre une taille que l'eau ne permet pas (partie du 5 décembre 2026 :
     // taille d'attaque à 70, 28 organismes en formation qui se desséchaient, plus rien pendant des dizaines de minutes)
-    const capped = !amphib && ai.souche !== null && waterCapped(ai, ai.souche);
-    const need = amphib ? Math.max(P.minAmphib ?? 6, this.attackSize >> 1) : capped ? Math.min(this.attackSize, P.firstAttack) : this.attackSize;
+    // (la Souche a sa propre règle : l'eau, seule limite de son armée, `waterCapped`)
+    const stall = !amphib && ai.souche === null && this.stalled(ai, p, us.length, tick);
+    const capped = (!amphib && ai.souche !== null && waterCapped(ai, ai.souche)) || stall;
+    const need = amphib ? Math.max(P.minAmphib ?? 6, this.attackSize >> 1) : stall ? Math.min(this.attackSize, us.length) : capped ? Math.min(this.attackSize, P.firstAttack) : this.attackSize;
     const delay = P.attackDelay * (ai.level === "facile" ? 1.6 : 1);
     const ready = tick >= delay || (ai.underPressure && us.length >= need * 2);
     if (!ready) return;
     const tgt = pickTarget(ai, !amphib);
     if (tgt < 0) return;
     // les renforts rejoignent l'attaque en cours sur la même cible
-    const running = this.platoons.find((q) => q !== p && q.family === p.family && q.mission === "attack" && q.targetPlayer === tgt && q.units.size > 0);
-    if (running && us.length >= 4) {
+    // (pas un autre renfort, ni une attaque déjà décimée ; et un groupe assez gros pour arriver : des renforts de
+    // deux à cinq unités partaient un à un vers une attaque à 200 cases et mouraient en route, graine 7304)
+    const running = this.platoons.find((q) => q !== p && q.family === p.family && q.mission === "attack" && !q.reinf && q.targetPlayer === tgt && q.units.size >= Math.max(6, q.launched * 0.5));
+    if (running && us.length >= Math.max(6, Math.ceil(this.attackSize / 4))) {
       const rc = centroid(us);
       // seulement si le chemin est sûr : la puissance du groupe de renfort suffit
       const [qx, qy] = running.staged ? [running.ox, running.oy] : [running.sx, running.sy];
       if (ai.level === "facile" || ai.enemySum(T.Surface, (rc[0] + qx) / 2, (rc[1] + qy) / 2, R_LOCAL) < power) {
         const np = this.newPlatoon(p.family, "attack", tgt, tick);
-        Object.assign(np, { ox: running.ox, oy: running.oy, sx: running.sx, sy: running.sy, staged: false, stageSince: 0, launched: us.length, launchPower: power });
+        Object.assign(np, { ox: running.ox, oy: running.oy, sx: running.sx, sy: running.sy, staged: false, stageSince: 0, launched: us.length, launchPower: power, reinf: true });
         // les renforts se regroupent sur le point de regroupement puis rejoignent l'assaut
         if (running.staged) {
           np.sx = qx;
@@ -433,11 +445,66 @@ export class Army {
     }
     if (!amphib && P.name === "rush" && this.attacks === 0 && us.length >= 6 && tick >= P.attackDelay * 0.6 && !this.platoons.some((q) => q.mission === "raid")) {
       // raid de harcèlement : petit groupe sur les installations isolées
-      const np = this.newPlatoon("land", "raid", tgt, tick);
-      np.launched = 6;
-      this.merge(p, np, us.slice(0, 6));
-      this.platoons.push(np);
+      this.raid(ai, p, us, tgt, 6, tick);
+      return;
     }
+    // second front (toutes les personnalités) : pendant que le gros se forme ou attaque, un petit groupe rapide va
+    // harceler les installations les moins défendues, toutes les 4 minutes (2 pour Rush)
+    const every = (P.name === "rush" ? 2 : 4) * 1200;
+    if (!amphib && ai.level !== "facile" && tick >= delay && tick - this.lastRaid > every && us.length >= 14 && !this.platoons.some((q) => q.mission === "raid")) {
+      this.raid(ai, p, us, tgt, Math.min(8, Math.max(5, us.length >> 2)), tick);
+    }
+  }
+
+  /** Détache les `n` unités les plus rapides du peloton `p` en raid sur l'adversaire le moins défendu. */
+  raid(ai: SkirmishAI, p: Platoon, us: BotUnit[], tgt: number, n: number, tick: number): void {
+    const units = ai.ctx.data.units;
+    const fast = us.slice().sort((a, b) => units[b.kind].speed - units[a.kind].speed || a.id - b.id).slice(0, n);
+    const power = this.power(ai, fast, false);
+    let best = tgt;
+    let bestDef = Infinity;
+    let obj: [number, number] | null = null;
+    for (const e of ai.enemyIds) {
+      if (!ai.reachable(e)) continue;
+      const o = objective(ai, e, power, true, 3);
+      if (!o) continue;
+      const d = ai.enemySum(T.Surface, o[0], o[1], R_LOCAL);
+      if (d < bestDef) {
+        bestDef = d;
+        best = e;
+        obj = o;
+      }
+    }
+    const np = this.newPlatoon("land", "raid", best, tick);
+    np.launched = fast.length;
+    if (obj) {
+      np.ox = obj[0];
+      np.oy = obj[1];
+      np.staged = true;
+    }
+    this.merge(p, np, fast);
+    this.platoons.push(np);
+    this.raids++;
+    this.lastRaid = tick;
+    ai.log("raid", np.id, "sur", best, fast.length, "unités");
+  }
+
+  /**
+   * L'armée en formation ne grossit plus depuis 3 minutes (usines sans ressources, sans eau, détruites) alors qu'elle
+   * compte déjà de quoi faire une première vague : attendre la taille d'attaque ne mènerait à rien, elle part avec ce
+   * qu'elle a (comme la Souche à court d'eau). Graine 7304 : 19 unités attendaient une taille de 42 pendant 40 minutes.
+   */
+  stalled(ai: SkirmishAI, p: Platoon, n: number, tick: number): boolean {
+    if (p.peak === undefined || n > p.peak) {
+      p.peak = n;
+      p.peakAt = tick;
+    }
+    if (n < p.peak - 4) {
+      // pertes en formation : on repart de l'effectif actuel
+      p.peak = n;
+      p.peakAt = tick;
+    }
+    return n >= Math.min(ai.persona.firstAttack, 10) && tick - (p.peakAt ?? tick) > 3 * 1200;
   }
 
   /** Point de regroupement : sur la ligne vers l'objectif, à distance de sa défense. */
