@@ -156,7 +156,7 @@ export function economy(ai: SkirmishAI, out: Cmd[]): void {
           if (g && g.fuel <= 0) ai.dryGens++;
         } else if (b.kind === ai.ids.b.depot) {
           const d = sim.infoBuilding(b.ref) as { stash: number[] } | null;
-          if (d && (d.stash[it.hydrocarbon] ?? 0) >= 120) ai.fuelDepots.push([b.x + 1, b.y + 1]);
+          if (d && (d.stash[it.hydrocarbon] ?? 0) + 5 * (d.stash[it.fuel] ?? 0) >= 120) ai.fuelDepots.push([b.x + 1, b.y + 1]);
         }
       }
     }

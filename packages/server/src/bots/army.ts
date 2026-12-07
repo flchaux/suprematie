@@ -525,13 +525,10 @@ export class Army {
     if (!ready) return;
     const tgt = pickTarget(ai, !amphib);
     if (tgt < 0) return;
-    // une armée ennemie plus forte campe près de la formation : rien ne part, le jugement local du combat ferait reculer
-    // aussitôt le groupe (attaques lancées puis repliées toutes les 4 s, la taille d'attaque grossissant à chaque fois,
-    // graine 7304) ; si elle attaque nos installations, la défense s'en charge
-    if (ai.level !== "facile") {
-      const [fx, fy] = centroid(us);
-      if (ai.enemySum(T.Surface, fx, fy, R_LOCAL) > Math.max(power, ai.friendSum(T.Surface, fx, fy, R_LOCAL * 0.6)) * OUTMATCHED) return;
-    }
+    // une armée ennemie plus forte que le groupe campe près de la formation : rien ne part, le jugement local du combat
+    // ferait reculer aussitôt le groupe (attaques lancées puis repliées toutes les 4 s, la taille d'attaque grossissant à
+    // chaque fois, graine 7304) ; si elle attaque nos installations, la défense s'en charge
+    if (this.pinned(ai, us, power)) return;
     // les renforts rejoignent l'attaque en cours sur la même cible
     // (pas un autre renfort, ni une attaque déjà décimée ; et un groupe assez gros pour arriver : des renforts de
     // deux à cinq unités partaient un à un vers une attaque à 200 cases et mouraient en route, graine 7304)
@@ -623,6 +620,21 @@ export class Army {
     if (!amphib && ai.level !== "facile" && tick >= delay && tick - this.lastRaid > every && us.length >= 14 && !this.platoons.some((q) => q.mission === "raid")) {
       this.raid(ai, p, us, tgt, Math.min(8, Math.max(5, us.length >> 2)), tick);
     }
+  }
+
+  /**
+   * Une armée ennemie plus forte que le groupe `us` (puissance `power`) campe près de lui, au sens du jugement local du
+   * combat : plus de 1,4 fois sa puissance sur le rayon du jugement local. Parti de la formation, il reculerait aussitôt.
+   * Contre la puissance du groupe seul : nos tourelles et nos autres forces autour du point de ralliement ne partent pas
+   * avec lui (comptées, elles laissaient partir des groupes que le jugement local repliait dès qu'ils s'en éloignaient :
+   * sur 687 lancements de 24 parties, cette règle en retient 14, dont 13 repliés en 1 à 13 s à 2 à 25 cases du
+   * ralliement, 7 décembre 2026). Les défenses fixes ennemies ne comptent pas : à portée du ralliement, elles
+   * retiendraient l'armée pour de bon (« Ne jamais rester figé »).
+   */
+  pinned(ai: SkirmishAI, us: BotUnit[], power: number): boolean {
+    if (ai.level === "facile") return false;
+    const [x, y] = centroid(us);
+    return ai.enemySum(T.Surface, x, y, R_LOCAL) - ai.enemySum(T.Fixed, x, y, R_LOCAL) > power * OUTMATCHED;
   }
 
   /** Détache les `n` unités les plus rapides du peloton `p` en raid sur l'adversaire le moins défendu. */

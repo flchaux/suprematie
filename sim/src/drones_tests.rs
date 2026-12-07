@@ -336,6 +336,30 @@ fn generator_drone_fetches_fuel_from_nearby_depot() {
     assert_eq!(has(&w.buildings[far].stash, HYDROCARBON), 50);
 }
 
+/// Un générateur prend le carburant raffiné avant l'hydrocarbure (`FUEL_ORDER`) : par son dépôt collé comme par
+/// son drone. L'hydrocarbure reste pour la raffinerie, qui en tire 2,5 fois plus d'énergie.
+#[test]
+fn generator_takes_refined_fuel_before_hydrocarbon() {
+    let mut w = world(1);
+    w.infinite_grid = false;
+    let g = place_building(&mut w, 0, B_GENERATOR, 100, 100, 0).unwrap();
+    complete_building(&mut w, g);
+    w.buildings[g].fuel = 0;
+    let glued = depot(&mut w, 0, 102, 100, &[(HYDROCARBON, 50), (FUEL, 50)]);
+    let g2 = place_building(&mut w, 0, B_GENERATOR, 100, 120, 0).unwrap();
+    complete_building(&mut w, g2);
+    w.buildings[g2].fuel = 0;
+    let near = depot(&mut w, 0, 112, 120, &[(HYDROCARBON, 50), (FUEL, 50)]);
+    for _ in 0..400 {
+        w.step(&[]);
+    }
+    for (gen, d) in [(g, glued), (g2, near)] {
+        assert!(w.buildings[gen].fuel >= FUEL_REFINED, "générateur ravitaillé : {}", w.buildings[gen].fuel);
+        assert!(has(&w.buildings[d].stash, FUEL) < 50, "carburant pris");
+        assert_eq!(has(&w.buildings[d].stash, HYDROCARBON), 50, "hydrocarbure laissé");
+    }
+}
+
 /// Sauvegarde sans numéro (« SUPR ») à la disposition de la version 2 : lue comme une version 2, puis
 /// convertie (la réserve devient un dépôt).
 #[test]

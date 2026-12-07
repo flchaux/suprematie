@@ -1,6 +1,6 @@
 // Pelotons des IA : ordres de marche en formation (comme le clic droit glissé du joueur) ; objectifs réexaminés en
 // route, points mis de côté, défense proportionnée, chemins sûrs, fusion des pelotons, frappes sur l'antiaérien,
-// anticipation (leçons de l'IA de LOUD).
+// anticipation (leçons de l'IA de LOUD) ; rien ne part d'une formation qu'une armée ennemie plus forte que le groupe tient.
 import { describe, it, expect, beforeAll } from "vitest";
 import { readFileSync } from "node:fs";
 import { O, TILE, Sim, parseBotDump, keyIndex, BUILD_FULL } from "@supreme/shared";
@@ -9,7 +9,7 @@ import type { MapInfo } from "../src/bots/index.ts";
 import { SkirmishAI } from "../src/bots/ai.ts";
 import { Army, keepRatio } from "../src/bots/army.ts";
 import { indexView, capTierFloor } from "../src/bots/util.ts";
-import { intelOf, teamBoard, kindPowers, CELL, type Distress } from "../src/bots/intel.ts";
+import { intelOf, teamBoard, kindPowers, CELL, T, type Distress } from "../src/bots/intel.ts";
 import { route } from "../src/bots/paths.ts";
 import { anticipate, anticipationKinds, enemyAirFactories, AA_FLOOR } from "../src/bots/strategy.ts";
 
@@ -325,6 +325,51 @@ describe("chemins sûrs, fusion des pelotons, frappes et anticipation (LOUD)", (
     expect(army.attackSize).toBeGreaterThan(size);
     expect(army.repelled[1]).toBe(1);
     expect(army.setAsideNear(m.ox, m.oy, ai.tick)).toBe(true);
+  });
+
+  it("rien ne part quand une armée ennemie plus forte que le groupe seul campe près de la formation ; des tourelles ennemies ne le retiennent pas", () => {
+    // notre formation (6 robots) devant notre départ, à côté de notre commandant
+    const [mx, my] = map.starts[0];
+    const mine: [number, number][] = [];
+    for (let i = 0; i < 6; i++) mine.push([mx + (i % 3), my + 6 + Math.floor(i / 3)]);
+    const foes: [number, number][] = [];
+    for (let i = 0; i < 12; i++) foes.push([mx + 16 + (i % 4), my + 6 + Math.floor(i / 4)]);
+    const turrets = [0, 3, 6, 9].map((d) => ({ key: "heavy_turret", owner: 1, x: mx + 10, y: my + d }));
+    const launch = (f: [number, number][], fixed: typeof turrets = []) => {
+      const { ai, us } = face(mine, f);
+      if (fixed.length) addBuildings(ai, fixed);
+      const army = ai.army;
+      const form = army.forming("land");
+      for (const u of us) {
+        form.units.add(u.id);
+        army.of.set(u.id, form);
+      }
+      // taille d'attaque 3 : deux fois plus nombreux, le groupe part même trop faible pour l'objectif
+      army.attackSize = 3;
+      const power = army.power(ai, us, false);
+      const x = us.reduce((s, u) => s + u.x, 0) / us.length;
+      const y = us.reduce((s, u) => s + u.y, 0) / us.length;
+      const pinned = army.pinned(ai, us, power);
+      army.formLand(ai, form, us, power, ai.tick, []);
+      return { enemy: ai.enemySum(T.Surface, x, y, 26), friends: ai.friendSum(T.Surface, x, y, 26 * 0.6), power, pinned, launched: army.platoons.some((q) => q.mission === "attack") };
+    };
+    // 12 robots ennemis à 16 cases : plus de 1,4 fois le groupe, moins que le groupe et notre commandant réunis (qui ne
+    // part pas avec lui : le jugement local le replierait dès sa sortie)
+    const a = launch(foes);
+    expect(a.enemy).toBeGreaterThan(a.power * 1.4);
+    expect(a.enemy).toBeLessThan(a.friends * 1.4);
+    expect(a.pinned).toBe(true);
+    expect(a.launched).toBe(false);
+    // sans eux, il part
+    const b = launch([]);
+    expect(b.pinned).toBe(false);
+    expect(b.launched).toBe(true);
+    // quatre tourelles lourdes ennemies à 10 cases, plus fortes que le groupe et notre commandant : elles ne s'en iront
+    // pas, il part quand même (« Ne jamais rester figé »)
+    const c = launch([], turrets);
+    expect(c.enemy).toBeGreaterThan(c.friends * 1.4);
+    expect(c.pinned).toBe(false);
+    expect(c.launched).toBe(true);
   });
 
   it("près de l'objectif, 30 % de l'escadrille attaquent l'antiaérien, 30 % le bouclier ; le reste frappe l'objectif", () => {

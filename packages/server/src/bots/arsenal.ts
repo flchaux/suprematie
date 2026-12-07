@@ -229,7 +229,8 @@ function refineryBuilder(ai: SkirmishAI, L: EngBuilder[]): void {
   const A = ai.arsenal;
   if (!ai.landing.wanted || !ai.has(ai.ids.t.hydrocarbons) || A.refTries >= 4 || A.refNext > ai.tick) return;
   if (A.refinery && ai.placementState({ kind: ai.ids.b.refinery, x: A.refinery.x, y: A.refinery.y, dir: 0 }) === 0 && !ai.projects.some((p) => p.name === "fuelref")) A.refinery = null;
-  if (A.refinery || mineCount(ai, ai.ids.item.hydrocarbon) > 0 || ai.stock(ai.ids.item.fuel) > 60) return;
+  // une raffinerie de mine de combustible (fuel.ts) fait déjà du carburant
+  if (A.refinery || mineCount(ai, ai.ids.item.hydrocarbon) > 0 || ai.stock(ai.ids.item.fuel) > 60 || Object.keys(ai.mineRefs).length > 0) return;
   L.push({ name: "fuelref", prio: 803, est: [14, 4, 8, 5, 4], make: () => makeRefinery(ai) });
 }
 
