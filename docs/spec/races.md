@@ -348,6 +348,17 @@ Les unités de combat produites par l'atelier (pisteur, cavalier, herse, canon t
 
 - **Duels à coût égal** (terrain plat, marche offensive) : 8 cavaliers battent 16 chars légers (66 % de PV restants ; 6 cavaliers en gardent 31 %) ; 8 pisteurs battent 8 chars légers (47 % restants) ; 4 béliers perdent contre 18 chars légers (le bélier est fait pour les bâtiments).
 
+### Mine IEM
+
+Code : `sim/src/mine.rs`. Tests : `sim/src/invasion_tests.rs` (`an_emp_mine_buries_and_paralyses_enemy_machines_only`, `a_buried_mine_is_hidden_from_close_enemies_and_rolls_unarmed`). Modèle : `empMine` dans `assets/models/tripode.ts`. Démo : `?demo=invasion` (trois mines du joueur 1 en travers de la route de cinq chars).
+
+- **Unité** (`emp_mine`, `U_EMP_MINE` = 123 ; palier 2, recherche Électronique nomade ; produite par l'atelier ; 160 PV, vitesse 3,6, sans arme ; 6 acier, 6 plaques de cuivre, 8 circuits, 10 s) : petite galette roulante. Elle roule jusqu'à sa place comme toute unité.
+- **Enfouie** : à l'arrêt depuis 2 s (`ARM_TICKS`, compté dans `UnitCold::reveal`, remis à plein dès qu'elle bouge), elle s'enfouit et est armée. Enfouie, elle est camouflée (`combat::cloaked`) et seule une vraie détection la voit (sonde déployée, sonar : bit 4 de la vision) ; la détection rapprochée, qui révèle un commando à quelques cases, ne la voit pas. Les ennemis ne peuvent donc ni la viser ni l'éviter sans détection. À l'écran, elle s'enfonce (bit 27 du mot d'unité : seul son dôme dépasse).
+- **Déclenchement** : une machine ennemie (pas un organisme : ni la Souche, ni les bêtes) au sol ou sur l'eau, ni portée, ni en vol (avion, drone, glisseur volant), à moins de deux cases et demie (`TRIGGER_R`). La faune mécanique (réplicateurs, tripodes) la déclenche aussi.
+- **Impulsion** : toutes les machines ennemies dans 6 cases (`EMP_R`, mêmes critères) et tous les bâtiments ennemis qui ne sont pas de la Souche sont paralysés 8 s (`EMP_STUN`, `UnitCold::stun`, `Building::stun` : une unité paralysée ne bouge ni ne tire, un bâtiment s'arrête), sans dégâts. Les organismes, les avions et les alliés ne sont pas touchés. La mine disparaît : ni explosion, ni épave, et elle ne compte pas comme une perte (`mine::spent`, `combat::kill_unit`) ; détruite par un tir avant de sauter, elle ne laisse pas d'épave non plus.
+- **Affichage** : événement `EV_EMP` (112 : x, y, rayon, joueur) : éclair bleu et onde électrique ; journal « Mine IEM déclenchée » pour son joueur. Toute machine paralysée (ions, arc du Berger, impulsion) crépite d'arcs électriques (`Effects.stunned`, drapeaux `UF.STUNNED` et `BF.STUNNED`).
+- **Bots** : les bots des Transhumants n'en produisent pas.
+
 ### Chariot bouclier
 
 Code : `sim/src/bouclier.rs`. Tests : `sim/src/bouclier_tests.rs`. Modèle : `assets/models/nomades/bouclier.ts`. Démo : `?demo=arche` (quatre chariots bouclier et quatre cavaliers nus sur la route du siège de chars), contrôle d'affichage `tools/e2e-bouclier.mjs` (WebGPU : `WEBGPU=1`, sous xvfb-run).

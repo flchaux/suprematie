@@ -441,7 +441,7 @@ macro_rules! w {
     };
 }
 
-pub const WEAPONS: [WeaponDef; 157] = [
+pub const WEAPONS: [WeaponDef; 158] = [
     w!(90, 22, 20, Bullet, 40, 0, M_SURF),                              // 0 canon du commandant
     w!(220, 26, 20, Plasma, 40, 256, M_SURF),                           // 1 canon renforcé
     w!(14, 14, 20, Blaster, 35, 0, M_SURF),                             // 2 robot de ligne
@@ -617,6 +617,8 @@ pub const WEAPONS: [WeaponDef; 157] = [
     w!(48, 16, 12, Blaster, 45, 0, M_SURF),                             // 154 droïde roulant nomade : laser simple
     w!(48, 16, 14, Blaster, 45, 0, M_SURF, salvo: 2),                   // 155 droïde roulant nomade : canons jumelés
     w!(120, 22, 22, Blaster, 55, 0, M_SURF),                            // 156 droïde roulant nomade : laser lourd
+    // invasion : rayon ardent du tripode (2 s, une seule cible : ni bâtiment ni commandant, voir invasion.rs)
+    w!(12, 18, 70, Laser, 0, 0, M_SURF | M_AIR, sustain: 40),           // 157 tripode : rayon ardent
 ];
 /// Armes des améliorations des Transhumants (indices dans WEAPONS).
 pub const W_SIEGE: u8 = 85;
@@ -793,7 +795,7 @@ pub const TECHS: [TechDef; 134] = [
     // ----- Transhumants : chaque unité de recherche coûte 3 × palier relevés (voir transhumants.rs) -----
     t!("t_heavy_shop", "Atelier lourd", 1, 10, 6, [], "Canon tracté, bélier", race: RACE_TRANSH),
     t!("t_refining", "Raffinage nomade", 1, 10, 6, [], "Chenillard raffinerie (carburant)", race: RACE_TRANSH),
-    t!("t_electronics", "Électronique nomade", 2, 20, 8, [], "Plaquettes, moteurs, processeurs ; droïde roulant nomade", race: RACE_TRANSH, also: T_ELECTRONICS),
+    t!("t_electronics", "Électronique nomade", 2, 20, 8, [], "Plaquettes, moteurs, processeurs ; droïde roulant nomade, mine IEM", race: RACE_TRANSH, also: T_ELECTRONICS),
     t!("t_bastion", "Bastion", 2, 15, 8, [58], "Chenillard bastion : tourelle lourde une fois déployé", race: RACE_TRANSH),
     t!("t_armor", "Blindage", 3, 25, 10, [60], "Chenillards et Arche : +50 % de points de vie", race: RACE_TRANSH),
     t!("t_crystal", "Cristal nomade", 4, 30, 12, [60], "Cristal raffiné, cellules d'énergie", race: RACE_TRANSH, also: T_CRYSTAL_REFINING),
@@ -1577,12 +1579,16 @@ pub const U_DROVER: u16 = 114;
 pub const U_HERDER: u16 = 115;
 pub const U_MINIGUN_ROBOT: u16 = 119;
 pub const U_DUNE_WORM: u16 = 121;
+pub const U_TRIPOD: u16 = 122;
+pub const U_EMP_MINE: u16 = 123;
+/// Rayon ardent du tripode (invasion.rs).
+pub const W_TRIPOD: u8 = 157;
 /// rayon (cases) de la bulle du brouilleur : les unités alliées dedans n'apparaissent pas au radar ennemi
 pub const JAM_RADIUS: i32 = 12;
 /// intercepteurs embarqués au plus par porte-avions
 pub const CARRIER_WING: u16 = 6;
 
-pub const UNITS: [UnitDef; 122] = [
+pub const UNITS: [UnitDef; 124] = [
     UnitDef { key: "commander", name: "Robot de commandement", hp: 12000, speed: 22, radius: 180, weapons: &[0], vision: 26, factory: FactoryKind::None, build_power: 20, drones: 4, supply: 30, hold: 100, tier: 0, commander: true, ..UD },
     UnitDef { key: "eng1", name: "Drone ingénieur", layer: Layer::Hover, hp: 300, speed: 40, radius: 100, cost: &[(IRON_PLATE, 6), (GEAR, 2), (CIRCUIT, 2)], build: 6, tech: 2, build_power: 10, drones: 2, supply: 25, hold: 40, altitude: 160, ..UD },
     UnitDef { key: "eng3", name: "Drone ingénieur avancé", layer: Layer::Hover, hp: 700, speed: 45, radius: 110, cost: &[(STEEL, 5), (CIRCUIT, 4), (ENGINE, 2)], build: 10, tech: 10, build_power: 25, drones: 3, supply: 35, hold: 80, tier: 3, altitude: 170, ..UD },
@@ -1743,6 +1749,12 @@ pub const UNITS: [UnitDef; 122] = [
     // ----- Faune : ver des dunes, créature du désert (voir ver.rs). Une unité seulement quand il est sorti du sable ;
     // immobile, sans arme (ses coups sont réglés par ver.rs) -----
     UnitDef { key: "dune_worm", name: "Ver des dunes", hp: 20000, speed: 0, radius: 900, vision: 12, factory: FactoryKind::None, tier: 4, ..UD },
+    // ----- Invasion : tripode venu du ciel, unité de la faune (voir invasion.rs). Son rayon ne vise ni les bâtiments
+    // ni les commandants -----
+    UnitDef { key: "tripod", name: "Tripode", hp: 7000, speed: 20, radius: 260, weapons: &[W_TRIPOD], vision: 24, factory: FactoryKind::None, tier: 4, ..UD },
+    // ----- Transhumants : mine à impulsion électromagnétique (voir mine.rs). Elle roule jusqu'à sa place, s'enfouit
+    // à l'arrêt, et paralyse les machines ennemies qui passent sur elle -----
+    UnitDef { key: "emp_mine", name: "Mine IEM", layer: Layer::Hover, hp: 160, speed: 36, radius: 90, vision: 8, cost: &[(STEEL, 6), (COPPER_PLATE, 6), (CIRCUIT, 8)], build: 10, tech: T_T_ELECTRONICS, tier: 2, race: RACE_TRANSH, ..UD },
 ];
 
 /// Vitesse d'une unité en sous-unités par tick.

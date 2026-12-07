@@ -161,6 +161,7 @@ export const UNITS = {
   beast_m: "a six-legged alien beetle beast with a segmented brown chitin carapace, rows of bone spines, big hooked mandibles, a red maw and glowing amber eyes",
   beast_l: "a huge six-legged alien beetle beast, a living organic creature and not a robot, warm dark brown and ochre chitin shoulder plates, curved ivory bone horns, crushing mandibles and glowing amber eyes, no metal parts and no cyan lights on it",
   dune_worm: "a giant segmented desert burrowing worm, a living organic creature and not a robot, its body arching up out of a crater of pale sand, ringed rust-brown and sandy hide with dark joints, a row of short dorsal fins, a broad rounded shovel-shaped snout with a horizontal slit mouth and two hooked side mandibles, small amber eyes on its cheeks, sand pouring off its head, no metal parts and no cyan lights on it",
+  tripod: "a tall alien war machine standing on three very long thin jointed metal legs: a wide flat lens-shaped polished steel hood high above the ground with a ring of small glowing acid-green slits and a row of green eyes at the front, dark underside with black cables hanging below, a heat-ray projector box with a glowing green lens on a folded arm at the front, disc feet with claws",
   roll_droid: "a bronze combat droid deployed on three arched legs with twin blasters, next to its rolled-up wheel form",
   replicator: "a small spider-like robot made of grey metal blocks with a glowing blue core and six blocky legs",
   disruptor: "a stocky robot soldier carrying a long rifle with glowing blue coils",
@@ -457,6 +458,7 @@ export const TRANSH_UNITS = {
   shepherd: "a giant hunched scrap-metal command walker: a boiler chest with a glowing amber firebox, truck-cab shoulders, a long tan canvas tarp coat, a low head with hanging cables under a sensor dome, girder legs wrapped in canvas, a claw left arm, a crane-jib right arm crowned with copper electrodes",
   t_shield_cart: "a small tracked shield projector cart: two short tracks, a low chassis, a closed cab at the front left, a generator box in the middle, an emitter mast with copper rings and a glowing cyan globe on top, capacitors lying at the back",
   t_roll_droid: "a rusty scrap-metal combat droid deployed on three thin arched legs, a domed head, two arms with twin blasters, a rolled sand-coloured tarp strapped on its curved back and a small pennant, next to its rolled-up closed armoured wheel form",
+  emp_mine: "a small round rolling landmine on four little rubber wheels: a low rusty disc body, a polished metal dome wound with two copper coils, a short antenna and a glowing cyan light on top, half sunk into the dirt with small sparks of blue electricity around it",
   mecano: "a squat scrap-metal mechanic droid on two short tracks: a barrel-shaped riveted rusty body, a small domed head with a single amber eye lens, two jointed manipulator arms with a clamp and a wrench, a copper tractor-beam emitter on a short mast at its back, a small dish ringed with copper coils around a glowing cyan core, toolboxes and a coiled cable",
 };
 

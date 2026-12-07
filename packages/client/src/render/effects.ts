@@ -658,6 +658,92 @@ export class Effects {
     }
   }
 
+  /**
+   * Invasion annoncée (par image) : le cylindre tombe du ciel en boule de feu vers (x, z), `k` de 0 (annonce) à 1
+   * (impact), traînée de fumée ; le bord de la zone (rayon `r`) luit au sol, de plus en plus vite.
+   */
+  podFall(x: number, z: number, r: number, k: number, dt: number): void {
+    if (dt <= 0) return;
+    const g = groundHeight(this.map, x, z);
+    // (trajectoire oblique : de haut et de loin, puis de plus en plus vite)
+    const f = 1 - k * k;
+    const px = x - 34 * f;
+    const pz = z - 22 * f;
+    const py = g + 90 * f + 0.5;
+    if (this.inView(px, pz, 6)) {
+      this.fire.spawn({ x: px, y: py, z: pz, life: 0.12, s0: 2.2, s1: 2.8, c0: [4, 2.6, 1.1] });
+      for (let i = 0, n = this.n(dt * 40); i < n; i++) {
+        this.fire.spawn({ x: px + rnd(-0.5, 0.5), y: py + rnd(-0.5, 0.5), z: pz + rnd(-0.5, 0.5), vx: rnd(-1, 1), vy: rnd(0, 2), vz: rnd(-1, 1), life: rnd(0.3, 0.6), s0: 1.1, s1: 0.3, c0: [3.6, 1.8, 0.5], c1: [1.4, 0.3, 0.05] });
+      }
+      for (let i = 0, n = this.n(dt * 26); i < n; i++) {
+        const gray = rnd(0.16, 0.26);
+        this.smoke.spawn({ x: px, y: py, z: pz, vx: rnd(-0.4, 0.4), vy: rnd(0, 0.5), vz: rnd(-0.4, 0.4), life: rnd(4, 7), s0: 1.2, s1: 4, c0: [gray, gray, gray], c1: [gray * 2, gray * 2, gray * 2], a: 0.55, drag: 0.4 });
+      }
+    }
+    if (!this.inView(x, z, r + 2)) return;
+    for (let i = 0, n = this.n(dt * (24 + 60 * k)); i < n; i++) {
+      const a = rnd(0, Math.PI * 2);
+      const bx = x + Math.cos(a) * r;
+      const bz = z + Math.sin(a) * r;
+      this.fire.spawn({ x: bx, y: groundHeight(this.map, bx, bz) + 0.15, z: bz, vy: rnd(0.2, 0.6), life: rnd(0.5, 0.9), s0: 0.45, s1: 0.15, c0: [3.2, 0.9, 0.3] });
+    }
+  }
+
+  /** Le cylindre de l'invasion frappe le sol en (x, z) : éclair, onde, cratère, gerbe de terre et de débris. */
+  podImpact(x: number, z: number): void {
+    this.explosion(x, z, 4, 3);
+    if (!this.inView(x, z, 14)) return;
+    const g = groundHeight(this.map, x, z);
+    this.waves.spawn(x, g + 0.25, z, 2, 26, 1.6, this.normalAt(x, z));
+    for (let i = 0, n = this.n(40); i < n; i++) {
+      const a = rnd(0, Math.PI * 2);
+      const sp = rnd(3, 9);
+      this.smoke.spawn({ x, y: g + 0.5, z, vx: Math.cos(a) * sp, vy: rnd(2, 8), vz: Math.sin(a) * sp, life: rnd(2, 4), s0: 1, s1: 3.6, c0: [0.36, 0.31, 0.25], c1: [0.5, 0.46, 0.4], a: 0.65, drag: 1, grav: -1.5 });
+    }
+    for (let i = 0, n = this.n(24); i < n; i++) this.debris.spawn(x + rnd(-1, 1), g + 0.3, z + rnd(-1, 1), rnd(4, 10), rnd(0.12, 0.3), pebble.setRGB(rnd(0.2, 0.32), rnd(0.18, 0.26), rnd(0.14, 0.2)));
+  }
+
+  /** Tripode qui s'élève et repart (par image) : jets verts sous la coque (x, y, z), poussière au sol. */
+  podLift(x: number, y: number, z: number, dt: number): void {
+    if (dt <= 0 || !this.inView(x, z, 4)) return;
+    for (let i = 0, n = this.n(dt * 50); i < n; i++) {
+      this.fire.spawn({ x: x + rnd(-0.5, 0.5), y, z: z + rnd(-0.5, 0.5), vy: rnd(-6, -3), life: rnd(0.2, 0.4), s0: 0.6, s1: 0.2, c0: [0.8, 3.6, 1.2], c1: [0.2, 1.2, 0.3] });
+    }
+    const g = groundHeight(this.map, x, z);
+    for (let i = 0, n = this.n(dt * 10); i < n; i++) {
+      const a = rnd(0, Math.PI * 2);
+      this.smoke.spawn({ x: x + Math.cos(a), y: g + 0.2, z: z + Math.sin(a), vx: Math.cos(a) * 3, vy: 0.4, vz: Math.sin(a) * 3, life: rnd(1, 2), s0: 0.6, s1: 2, c0: [0.45, 0.42, 0.37], a: 0.4, drag: 1.4 });
+    }
+  }
+
+  /** Mine IEM qui saute en (x, z) : éclair bleu, onde électrique jusqu'au rayon `r`, arcs au sol. */
+  emp(x: number, z: number, r: number): void {
+    if (!this.inView(x, z, r + 2)) return;
+    const g = groundHeight(this.map, x, z) + 0.3;
+    this.fire.spawn({ x, y: g + 0.4, z, life: 0.18, s0: 2.5, s1: 4, c0: [2.2, 3.4, 5] });
+    this.waves.spawn(x, g, z, 0.5, r * 2.2, 0.7, this.normalAt(x, z));
+    for (let i = 0, n = this.n(48); i < n; i++) {
+      const a = (i / 48) * Math.PI * 2 + rnd(-0.05, 0.05);
+      const sp = r * rnd(2.2, 2.8);
+      this.fire.spawn({ x, y: g + rnd(0, 0.4), z, vx: Math.cos(a) * sp, vy: rnd(0, 0.6), vz: Math.sin(a) * sp, life: 0.4, s0: 0.35, s1: 0.1, c0: [1.6, 2.8, 4.6], c1: [0.4, 0.9, 2.4], drag: 0.6 });
+    }
+  }
+
+  /** Machine paralysée (par image) : arcs électriques qui crépitent autour de (x, y, z), taille `size` (cases). */
+  stunned(x: number, y: number, z: number, size: number, dt: number): void {
+    if (dt <= 0 || !this.inView(x, z, size + 1)) return;
+    if (Math.random() > dt * 9 * this.quality * Math.min(3, 0.6 + size)) return;
+    const a = rnd(0, Math.PI * 2);
+    const d = size * rnd(0.2, 0.6);
+    const px = x + Math.cos(a) * d;
+    const pz = z + Math.sin(a) * d;
+    const py = y + rnd(0, size * 0.6);
+    this.fire.spawn({ x: px, y: py, z: pz, life: rnd(0.05, 0.1), s0: 0.4 + size * 0.15, s1: 0.2, c0: [2.4, 3.4, 5] });
+    for (let i = 0, n = this.n(4); i < n; i++) {
+      this.fire.spawn({ x: px, y: py, z: pz, vx: rnd(-2, 2), vy: rnd(-0.5, 2), vz: rnd(-2, 2), life: rnd(0.1, 0.25), s0: 0.1, s1: 0.03, c0: [2, 3.2, 5], grav: -6 });
+    }
+  }
+
   /** Le ver des dunes crève le sable (`big` 1) ou replonge (moins) : onde et gerbe de sable sur tout le cercle. */
   sandBurst(x: number, z: number, r: number, big = 1): void {
     if (!this.inView(x, z, r + 6)) return;

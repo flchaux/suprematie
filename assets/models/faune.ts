@@ -11,6 +11,7 @@
 // Nid : monticule de terre et de chitine percé de terriers, côtes d'os recourbées, grappes d'œufs ambrés
 // lumineux, plaques de carapace à la couleur de la faune.
 import type { Model, Part, Vec3 } from "./types.ts";
+import { tripode } from "./tripode.ts";
 
 const r3 = (v: number): number => +v.toFixed(3);
 
@@ -286,6 +287,8 @@ export const BEAST_MODELS: Record<string, Model> = {
   beast_m: mordeur(2),
   beast_l: mordeur(3),
   dune_worm: verDesDunes(),
+  // tripode de l'invasion (voir tripode.ts)
+  tripod: tripode,
 };
 
 export const NEST_MODELS: Record<string, Model> = {

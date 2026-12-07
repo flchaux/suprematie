@@ -101,7 +101,7 @@ export function startDemo(c: GameClient): void {
   // ?demo=arche : Arche à tourelles et bouclier, Arche nue à équiper, modules aménagés des Transhumants (joueur 0)
   // ?demo=relais : chaîne de relais logistiques qui ravitaille un chantier et une usine éloignés (joueur 0)
   // ?demo=journal : machines en panne d'ingrédients, recherche, chantiers et escarmouche (joueur 0), pour le journal
-  c.demoOrders = scene === "journal" || scene === "formation" || scene === "anciens" || scene === "ponte" || scene === "soif" || scene === "desert" || scene === "dunes" || scene === "essaim" || scene === "apprivoisement" || scene === "nomades" || scene === "gue" || scene === "robots" || scene === "mecano" || scene === "arche" || scene === "relais";
+  c.demoOrders = scene === "journal" || scene === "formation" || scene === "anciens" || scene === "ponte" || scene === "soif" || scene === "desert" || scene === "dunes" || scene === "invasion" || scene === "essaim" || scene === "apprivoisement" || scene === "nomades" || scene === "gue" || scene === "robots" || scene === "mecano" || scene === "arche" || scene === "relais";
   if (c.demoOrders) ui.me = 0;
   c.worker.postMessage({ type: "demo", wasmUrl: new URL("/sim.wasm", location.href).href, water, scene });
 }

@@ -53,7 +53,9 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   dans une sauvegarde plus ancienne.
 /// - 26 : vers des dunes et vibrations du sable (`Nature::dunes`, à la fin ; voir ver.rs) ; aucun ver dans une
 ///   sauvegarde plus ancienne.
-pub const VERSION: u32 = 26;
+/// - 27 : invasions de tripodes (`Nature::invasion`, à la fin ; voir invasion.rs) ; aucune invasion dans une
+///   sauvegarde plus ancienne.
+pub const VERSION: u32 = 27;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])

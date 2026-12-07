@@ -28,6 +28,13 @@ const WORM_DROP = 0.8;
 /** Ver des dunes : durées de la remontée et de la plongée (ticks, RISE_TICKS et DIVE_TICKS de sim/src/ver.rs). */
 const DUNE_RISE = 20;
 const DUNE_DIVE = 30;
+/** Tripode de l'invasion : il se déplie en sortant du cratère, puis s'élève pour repartir (ticks, UNFOLD_TICKS et
+ * LEAVE_TICKS de sim/src/invasion.rs) ; hauteur atteinte au bout de l'envol (cases). */
+const TRIPOD_UNFOLD = 40;
+const TRIPOD_LEAVE = 60;
+const TRIPOD_LIFT = 60;
+/** Mine IEM enfouie : enfoncement (part de sa hauteur). */
+const MINE_DEPTH = 0.75;
 const smooth = (t: number): number => t * t * (3 - 2 * t);
 /** Temporaires des passes (aucune allocation par image) : repère d'une pièce mobile, teinte d'une unité qui
  * passe une porte. */
@@ -140,7 +147,8 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     // (vérins rapides : deux fois moins long)
     const worm = def.key === "chasm_worm";
     const dune = def.key === "dune_worm";
-    const packLen = queen ? 60 : worm ? (packing === 1 ? WORM_DIVE : WORM_RISE) : dune ? (packing === 1 ? DUNE_DIVE : DUNE_RISE) : def.turret ? (packing === 1 ? 40 : 30) : (packing === 1 ? 300 : 200) / (packing && e.quickKeys.some(has) ? 2 : 1);
+    const tripod = def.key === "tripod";
+    const packLen = queen ? 60 : worm ? (packing === 1 ? WORM_DIVE : WORM_RISE) : dune ? (packing === 1 ? DUNE_DIVE : DUNE_RISE) : tripod ? (packing === 1 ? TRIPOD_LEAVE : TRIPOD_UNFOLD) : def.turret ? (packing === 1 ? 40 : 30) : (packing === 1 ? 300 : 200) / (packing && e.quickKeys.some(has) ? 2 : 1);
     const packT = packing ? Math.min(1, (f.tick - (st.packTick ?? f.tick) + alpha) / packLen) : 0;
     // animations décrites dans le modèle (pivots « dep|… ») : avancement 0 replié, 1 déployé
     let depP = packing === 1 ? packT : packing === 2 ? 1 - packT : def.turret && flags & UF.DEPLOYED ? 1 : 0;
@@ -196,6 +204,18 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         queenRoots(e, x, y, z, rootK, km.height, cslot(owner));
       }
     }
+    // tripode : il sort du cratère en se dressant (bit 30), ou s'élève dans le ciel en crachant des jets verts (bit 29)
+    if (tripod && packing === 2) {
+      bob -= (1 - smooth(packT)) * km.height * 0.85;
+      grow *= 0.7 + 0.3 * packT;
+    } else if (tripod && packing === 1) {
+      bob += packT * packT * TRIPOD_LIFT;
+      if (visible) fx.podLift(x, y + bob + km.height * 0.5, z, dt);
+    }
+    // mine IEM armée (camouflée, bit 27) : enfouie, seul son dôme dépasse
+    if (def.key === "emp_mine" && (buf[o + 1] >>> 27) & 1) bob -= MINE_DEPTH * km.height;
+    // machine paralysée (ions, impulsion) : arcs électriques qui crépitent
+    if (flags & UF.STUNNED && visible) fx.stunned(x, y + bob, z, Math.max(0.5, (def.radius * 2) / TILE), dt);
     // Reine qui apprivoise un nid : elle se dresse et se balance, des spores volent de sa tête vers le nid
     if (queen && buf[o + 8] >>> 24 === ORDER_TAME && (!enemy || visible)) {
       const tx = (buf[o + 8] & 0xfff) + 0.5;

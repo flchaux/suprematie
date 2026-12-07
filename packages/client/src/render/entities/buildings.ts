@@ -404,6 +404,8 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
       fx.burning(cx, y + km.height * 0.85, cz, (0.6 - frac) / 0.6, Math.max(def.w, def.h) * 0.45, dt);
     }
     const shown = !enemy || seen(cx, cz, 1);
+    // bâtiment paralysé (ions, impulsion) : arcs électriques qui crépitent
+    if (bflags & BF.STUNNED && shown && def.cls !== BClass.Belt) fx.stunned(cx, y, cz, Math.max(def.w, def.h) * 0.6, dt);
     // cheminées d'un bâtiment qui travaille : fumée de combustion ou vapeur (pièces « fumee » du modèle)
     const vents = km.built.vents;
     if (vents && dt > 0 && build >= 1 && upg === 0 && bflags & BF.WORKING && !(bflags & BF.UNPOWERED) && shown) {

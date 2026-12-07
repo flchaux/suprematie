@@ -51,6 +51,7 @@ export interface SimExports {
   desert_demo(): number;
   ver_demo(): number;
   dunes_demo(): number;
+  invasion_demo(): number;
   essaim_demo(): number;
   taming_demo(): number;
   lifts_demo(): number;
@@ -300,6 +301,10 @@ export class Sim {
   /** Démo du ver des dunes : une colonne de chars le réveille, il surgit sous elle (voir sim/src/stress.rs, dunes_demo). */
   dunesDemo(): number {
     return this.ex.dunes_demo() >>> 0;
+  }
+  /** Démo de l'invasion et de la mine IEM (voir sim/src/stress.rs, invasion_demo). */
+  invasionDemo(): number {
+    return this.ex.invasion_demo() >>> 0;
   }
   /** Démo des biomes interdits à la Souche : née au désert, terraformeurs au travail (voir sim/src/stress.rs, desert_demo). */
   desertDemo(): number {

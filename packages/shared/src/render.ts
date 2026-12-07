@@ -71,12 +71,23 @@ export const EV = {
   /** ver des dunes (sim/src/ver.rs) : (x, y, phase | rayon en cases << 4 | durée en ticks << 12, masque des joueurs
    * alertés) ; phases WORM_PHASE */
   WORM: 110,
+  /** invasion de tripodes (sim/src/invasion.rs) : (x, y, phase | rayon de la zone en cases << 4 | durée en ticks << 12,
+   * masque des joueurs qui ont des unités dans la zone, ou du tueur) ; phases INVASION_PHASE */
+  INVASION: 111,
+  /** mine IEM qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine) */
+  EMP: 112,
 } as const;
 /**
  * Phases de EV.WORM : présage (le sable ondule), frappe (il crève le sable), plongée, mort, présage retombé (les
  * proies se sont figées : il ne sort pas ; masque : les joueurs qui avaient une proie près du point).
  */
 export const WORM_PHASE = { WARN: 0, STRIKE: 1, DIVE: 2, DEATH: 3, CALM: 4 } as const;
+/**
+ * Phases de EV.INVASION : annonce (le cylindre tombe ; durée : ticks avant l'impact), impact (les tripodes se
+ * déplient), départ (ils s'élèvent), un tripode abattu (durée : fragments gagnés ; masque : le tueur), invasion
+ * repoussée (tous abattus).
+ */
+export const INVASION_PHASE = { FALL: 0, LAND: 1, LEAVE: 2, DEATH: 3, REPELLED: 4 } as const;
 
 /** Raisons de EV.LINK_FAILED (R_… dans sim/src/liaisons.rs). Détail : FULL, véhicules au plus par gare ; COST, objet |
  * quantité qui manque << 8 ; UNIT_CAP, plafond d'unités ; WAITS, liaison faite mais en attente (LINK_WAIT) ; RECHARGE,

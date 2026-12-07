@@ -1820,3 +1820,42 @@ pub fn mecano_demo() -> World {
     w.power_dirty = true;
     w
 }
+
+/// Démo de l'invasion et de la mine IEM (`?demo=invasion`, joueur 0, Industriels ; brouillard) : une plaine devant
+/// la base. Douze chars légers et six robots de ligne y attendent ; une invasion s'annonce au-dessus d'eux au bout
+/// de 3 s, le cylindre tombe 10 s plus tard et trois tripodes en sortent. Plus au sud, cinq chars roulent sur une
+/// ligne de trois mines IEM enfouies du joueur 1 (Transhumants), invisibles pour eux : la première qui saute les
+/// paralyse.
+pub fn invasion_demo() -> World {
+    let mut w = World::new(&[23, 512, 1, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 1, RACE_INDUS as i32, RACE_TRANSH as i32]);
+    let (sx, sy) = w.map.starts[0];
+    let dir = if sx < w.map.w / 2 { 1 } else { -1 };
+    let (x0, x1) = if dir > 0 { (sx + 16, sx + 90) } else { (sx - 90, sx - 16) };
+    let (y0, y1) = (sy - 40, sy + 40);
+    flat(&mut w, sx - 12, sy - 12, sx + 12, sy + 12);
+    flat(&mut w, x0, y0, x1, y1);
+    w.place_start_buildings();
+    w.nature.level = crate::nature::FAUNA_NORMAL;
+    crate::ver::ensure_owner(&mut w);
+    let mid = (x0 + x1) / 2;
+    let put = |w: &mut World, kind: u16, p: u8, tx: i32, ty: i32| -> usize { slot_of(w.spawn_unit(kind, p, tx * TILE + TILE / 2, ty * TILE + TILE / 2)) };
+    for i in 0..12 {
+        put(&mut w, U_LIGHT_TANK, 0, mid - 5 + (i % 4) * 3, sy - 14 + (i / 4) * 3);
+    }
+    for i in 0..6 {
+        put(&mut w, U_LINE_ROBOT, 0, mid - 4 + (i % 3) * 3, sy - 4 + (i / 3) * 2);
+    }
+    // les mines : une ligne en travers de la route des chars du sud, déjà enfouies
+    for k in 0..3 {
+        let m = put(&mut w, U_EMP_MINE, 1, mid + k * 2 - 2, sy + 30 + (k % 2) * 2);
+        w.units.cold[m].reveal = 0;
+    }
+    let (from, to) = if dir > 0 { (x0 + 2, x1 - 2) } else { (x1 - 2, x0 + 2) };
+    for i in 0..5 {
+        let s = put(&mut w, U_LIGHT_TANK, 0, from - dir * (i / 3) * 2, sy + 30 + (i % 3) * 2);
+        let (x, y) = (to * TILE + TILE / 2, w.units.y[s]);
+        w.units.cold[s].orders.push(Order::Move { x, y, gx: x, gy: y, attack: false, pace: 0, wait: 0 });
+    }
+    w.nature.invasion.next = w.tick + 60;
+    w
+}

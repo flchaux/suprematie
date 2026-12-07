@@ -196,6 +196,7 @@ addEventListener("message", async (e: MessageEvent) => {
   else if (m.scene === "desert") sim.desertDemo();
   else if (m.scene === "ver") sim.verDemo();
   else if (m.scene === "dunes") sim.dunesDemo();
+  else if (m.scene === "invasion") sim.invasionDemo();
   else if (m.scene === "apprivoisement") sim.tamingDemo();
   else if (m.scene === "essaim") sim.essaimDemo();
   else if (m.scene === "ascenseurs") sim.liftsDemo();

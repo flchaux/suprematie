@@ -33,6 +33,9 @@ export type JKind =
   | "gift"
   | "worm" // ver des dunes : présage sous nos unités
   | "wormKilled" // ver des dunes abattu
+  | "invasion" // invasion : un cylindre tombe sur nos unités
+  | "tripodKilled" // tripode abattu
+  | "empMine" // une de nos mines IEM a sauté
   | "ping";
 
 export type Severity = "alert" | "warn" | "good" | "info";
@@ -40,13 +43,13 @@ export type Severity = "alert" | "warn" | "good" | "info";
 export type Family = "combat" | "eco" | "other";
 
 const SEV: Record<JKind, Severity> = {
-  attack: "alert", cmdAttack: "alert", unitLost: "alert", buildingLost: "alert", nuke: "alert", orbital: "alert", fuelDry: "alert", eliminated: "alert", drying: "alert", worm: "alert",
+  attack: "alert", cmdAttack: "alert", unitLost: "alert", buildingLost: "alert", nuke: "alert", orbital: "alert", fuelDry: "alert", eliminated: "alert", drying: "alert", worm: "alert", invasion: "alert",
   factoryStalled: "warn", machineStalled: "warn", fuelLow: "warn", wellFloor: "warn", power: "warn", spent: "warn", water: "warn",
-  built: "good", research: "good", eppz: "good", tamed: "good", behemoth: "good", modDone: "good", shards: "good", gift: "good", wormKilled: "good",
-  ping: "info",
+  built: "good", research: "good", eppz: "good", tamed: "good", behemoth: "good", modDone: "good", shards: "good", gift: "good", wormKilled: "good", tripodKilled: "good",
+  ping: "info", empMine: "info",
 };
 const FAMILY: Record<JKind, Family> = {
-  attack: "combat", cmdAttack: "combat", unitLost: "combat", buildingLost: "combat", nuke: "combat", orbital: "combat", eliminated: "combat", behemoth: "combat", ping: "combat", worm: "combat", wormKilled: "combat",
+  attack: "combat", cmdAttack: "combat", unitLost: "combat", buildingLost: "combat", nuke: "combat", orbital: "combat", eliminated: "combat", behemoth: "combat", ping: "combat", worm: "combat", wormKilled: "combat", invasion: "combat", tripodKilled: "combat", empMine: "combat",
   factoryStalled: "eco", machineStalled: "eco", fuelLow: "eco", fuelDry: "eco", wellFloor: "eco", power: "eco", spent: "eco", water: "eco", drying: "eco", built: "eco", research: "eco", modDone: "eco", shards: "eco", eppz: "eco", tamed: "eco", gift: "eco",
 };
 export const severityOf = (k: JKind): Severity => SEV[k];
@@ -294,5 +297,11 @@ export function entryText(e: JEntry, nm: JNames): string {
       return n > 1 ? `Le sable tremble sous nos unités (×${n}) : un ver des dunes surgit` : "Le sable tremble sous nos unités : un ver des dunes surgit";
     case "wormKilled":
       return `Ver des dunes abattu : ${n} ${plural(n, "fragment", "fragments")} d'énergie`;
+    case "invasion":
+      return n > 1 ? `Des tripodes tombent du ciel sur nos unités (×${n})` : "Des tripodes tombent du ciel sur nos unités";
+    case "tripodKilled":
+      return `Tripode abattu : ${n} ${plural(n, "fragment", "fragments")} d'énergie`;
+    case "empMine":
+      return n > 1 ? `Mines IEM déclenchées (×${n})` : "Mine IEM déclenchée";
   }
 }

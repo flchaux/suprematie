@@ -11,7 +11,7 @@ pub const GROUND_TARGET: u32 = 0x8000_0000;
 pub const SPECIAL_BEAM: u8 = 3;
 
 #[inline]
-fn layer_mask(w: &World, s: usize) -> u8 {
+pub(crate) fn layer_mask(w: &World, s: usize) -> u8 {
     let d = udef(w.units.kind[s]);
     match d.layer {
         Layer::Land => M_LAND,
@@ -119,7 +119,7 @@ fn vis_at(w: &World, team: usize, x: i32, y: i32) -> u8 {
 /// Transhumants à l'arrêt sous son filet.
 #[inline]
 pub fn cloaked(w: &World, s: usize) -> bool {
-    (w.units.kind[s] == U_COMMANDO && w.units.cold[s].reveal == 0) || crate::essaim::buried(w, s) || crate::ameliorations::hidden(w, s)
+    (w.units.kind[s] == U_COMMANDO && w.units.cold[s].reveal == 0) || crate::essaim::buried(w, s) || crate::ameliorations::hidden(w, s) || crate::mine::armed(w, s)
 }
 
 /// Unité absente des radars ennemis : bombardier furtif, ou unité dans une bulle de brouillage alliée.
@@ -142,7 +142,10 @@ pub fn unit_seen(w: &World, team: u8, s: usize) -> bool {
         return visible(w, team, x, y, true);
     }
     let v = vis_at(w, team as usize, x, y);
-    if cloaked(w, s) {
+    if crate::mine::armed(w, s) {
+        // mine enfouie : seule une vraie détection la voit (sonde déployée, sonar), pas la détection rapprochée
+        v & 4 != 0
+    } else if cloaked(w, s) {
         v & (4 | VIS_NEAR) != 0
     } else if radar_stealth(w, s) {
         v & 1 != 0
@@ -171,6 +174,10 @@ fn unit_target_ok(w: &World, team: u8, wi: usize, t: usize, x: i32, y: i32) -> b
     if calm != 0 && w.team_of(calm - 1) == team {
         return false;
     }
+    // rayon du tripode : ni commandant, ni unité cachée (invasion.rs)
+    if wi == W_TRIPOD as usize && !crate::invasion::prey(w, t) {
+        return false;
+    }
     let wd = &WEAPONS[wi];
     let lm = layer_mask(w, t);
     if wd.mask & lm == 0 {
@@ -195,7 +202,8 @@ fn unit_target_ok(w: &World, team: u8, wi: usize, t: usize, x: i32, y: i32) -> b
 fn building_target_ok(w: &World, team: u8, wi: usize, b: usize, x: i32, y: i32) -> bool {
     let bb = &w.buildings[b];
     // une ruine des Anciens ne se vise pas (indestructible)
-    if !bb.alive || bb.hp <= 0 || w.team_of(bb.owner) == team || bb.kind == B_RUIN {
+    // (le rayon du tripode ne vise aucun bâtiment)
+    if !bb.alive || bb.hp <= 0 || w.team_of(bb.owner) == team || bb.kind == B_RUIN || wi == W_TRIPOD as usize {
         return false;
     }
     // nid qu'une Reine de notre équipe apprivoise : on l'épargne
@@ -814,6 +822,8 @@ pub fn damage_unit(w: &mut World, s: usize, dmg: i32, attacker: u8) {
             crate::nature::on_hit(w, x, y, id, attacker);
             if w.units.kind[s] == U_DUNE_WORM {
                 crate::ver::on_hit(w, id, attacker);
+            } else if w.units.kind[s] == U_TRIPOD {
+                crate::invasion::on_hit(w, id, attacker);
             }
         }
     }
@@ -1260,7 +1270,9 @@ fn kill_unit(w: &mut World, s: usize) {
     w.ev(EV_UNIT_DIED, x, y, kind as i32, owner as i32);
     // un œuf ou une chrysalide de la Souche crève sans exploser ; une unité avalée par un ver des dunes disparaît
     let swallowed = crate::ver::swallowed(w, s);
-    if !crate::ponte::is_egg(kind) && !crate::metamorphose::is_chrysalis(kind) && !swallowed {
+    // mine IEM qui a sauté : l'impulsion tient lieu d'explosion
+    let spent = crate::mine::spent(w, s);
+    if !crate::ponte::is_egg(kind) && !crate::metamorphose::is_chrysalis(kind) && !swallowed && !spent {
         // (un avion explose en vol : sa hauteur dans les bits 16 et suivants de la taille)
         w.ev(EV_EXPLOSION, x, y, (def.radius * 2) | (unit_height(kind) as i32) << 16, boom(if def.tier == 6 { 2 } else { 0 }, def.hp / 10));
     }
@@ -1281,10 +1293,12 @@ fn kill_unit(w: &mut World, s: usize) {
     w.units.alive[s] = false;
     w.units.free.push(s as u32);
     w.players[owner as usize].unit_count = w.players[owner as usize].unit_count.saturating_sub(1);
-    w.players[owner as usize].losses += 1;
+    if !spent {
+        w.players[owner as usize].losses += 1;
+    }
     // une bête de la faune ne laisse pas d'épave, un organisme de la Souche non plus
     // (unité de combat ou chariot des Transhumants : épave récupérable, que le mécano ramène, voir mecano.rs)
-    if (def.layer != Layer::Air || def.tier == 6) && w.team_of(owner) != crate::nature::NATURE_TEAM && !def.bio && !swallowed && !crate::mecano::drop_hulk(w, s, (def.radius / TILE + 1) as u8) {
+    if (def.layer != Layer::Air || def.tier == 6) && w.team_of(owner) != crate::nature::NATURE_TEAM && !def.bio && !swallowed && kind != U_EMP_MINE && !crate::mecano::drop_hulk(w, s, (def.radius / TILE + 1) as u8) {
         let rot = w.units.facing[s];
         w.spawn_wreck(x, y, def.cost, (def.radius / TILE + 1) as u8, kind + 1, rot);
     }

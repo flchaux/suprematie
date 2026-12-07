@@ -4,7 +4,7 @@
 // Méthodes de GameClient (client.ts) sorties en fonctions libres : le client est leur premier paramètre, `c`
 // (`gc` dans les fonctions qui ont déjà une variable `c`).
 import * as THREE from "three/webgpu";
-import { EV, BClass, Layer, RACE_TRANSH, WORM_PHASE } from "@supreme/shared";
+import { EV, BClass, Layer, RACE_TRANSH, WORM_PHASE, INVASION_PHASE } from "@supreme/shared";
 import type { Frame } from "@supreme/shared";
 import { groundHeight } from "../render/terrain.ts";
 import { explosionHeight, explosionRadius, flyHeight } from "../render/shotHeight.ts";
@@ -438,6 +438,46 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
           pushMessage(`Ver des dunes abattu : ${len} fragments d'énergie récupérés (surcadençage des machines, dans leur fiche)`, "good");
           sfx.confirm();
         }
+        break;
+      }
+      case EV.INVASION: {
+        // invasion de tripodes (sim/src/invasion.rs) : annonce, impact, départ, tripode abattu, invasion repoussée ;
+        // d : phase | rayon de la zone (cases) << 4 | durée << 12 ; e : joueurs qui ont des unités dans la zone, ou tueur
+        const x = a / TILE, z = c / TILE;
+        const phase = d & 15, r = (d >> 4) & 0xff, len = d >>> 12;
+        const mine = ui.me >= 0 && ((e >>> ui.me) & 1) !== 0;
+        if (phase === INVASION_PHASE.FALL) {
+          // (la boule de feu se voit de loin : on la montre partout)
+          sc.entities?.addPodFall(x, z, r, tick, tick + len);
+          if (mine) {
+            note(gc, { kind: "invasion", tick, x, z });
+            gc.alertPos = { x, z };
+            const k = keyOf("alert");
+            pushMessage(`Un cylindre tombe du ciel sur vos unités : des tripodes vont en sortir. Ils épargnent bâtiments et commandant, et repartent quand plus aucune unité n'est dans la zone${k ? ` (${k} pour y aller)` : ""}`, "alert");
+            sfx.alert();
+          }
+        } else if (phase === INVASION_PHASE.LAND) {
+          if (seen(x, z)) {
+            fx?.podImpact(x, z);
+            sfx.explosion(6, 3, near(x, z), pan(x, z), 3000);
+          }
+        } else if (phase === INVASION_PHASE.DEATH && mine) {
+          note(gc, { kind: "tripodKilled", tick, x, z, n: len });
+          pushMessage(`Tripode abattu : ${len} fragments d'énergie récupérés (surcadençage des machines, dans leur fiche)`, "good");
+          sfx.confirm();
+        } else if (phase === INVASION_PHASE.REPELLED && mine) {
+          pushMessage("Invasion repoussée : tous les tripodes sont abattus", "good");
+        }
+        break;
+      }
+      case EV.EMP: {
+        // mine IEM qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine)
+        const x = a / TILE, z = c / TILE;
+        if (seen(x, z)) {
+          fx?.emp(x, z, d);
+          sfx.explosion(1, 0, near(x, z), pan(x, z), 600);
+        }
+        if (e === ui.me) note(gc, { kind: "empMine", tick, x, z });
         break;
       }
       case EV.BURROW:

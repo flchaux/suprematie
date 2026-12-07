@@ -56,6 +56,8 @@ export const LOCOMOTION: Record<string, LocoSpec> = {
   beast_s: paw, beast_m: paw, beast_l: paw,
   // ver des dunes : son corps n'existe que hors du sable, immobile (son cratère et ses ondulations : effects.ts)
   dune_worm: { loco: "immobile" },
+  // tripode de l'invasion : trois pieds en disque à griffes
+  tripod: sole,
   // trains blindés : sur leurs rails
   armored_loco: { loco: "rail" }, flak_wagon: { loco: "rail" }, gun_wagon: { loco: "rail" },
   // Souche : organismes à pattes ; œufs et chrysalides immobiles
@@ -68,7 +70,7 @@ export const LOCOMOTION: Record<string, LocoSpec> = {
   ch_hold: tracks, ch_lab: tracks, ch_workshop: tracks, ch_bastion: tracks, mecano: { loco: "chenilles" }, rider: tracks, harrow: tracks,
   ram: tracks, towed_gun: tracks, turret_gun: tracks, turret_aa: tracks, turret_mortar: tracks,
   // Transhumants : buggy et chariots à roues
-  tracker: wheels, t_cart: { loco: "roues" }, t_shield_cart: { loco: "roues" },
+  tracker: wheels, t_cart: { loco: "roues" }, t_shield_cart: { loco: "roues" }, emp_mine: { loco: "roues" },
   // Transhumants : chien de fer, bipèdes d'assaut, marcheur géant
   mastiff: paw, drover: boot, herder: boot, shepherd: sole,
 };

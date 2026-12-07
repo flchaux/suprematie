@@ -30,6 +30,8 @@ pub mod map;
 pub mod mecano;
 pub mod nature;
 pub mod ver;
+pub mod invasion;
+pub mod mine;
 pub mod orders;
 pub mod plans;
 pub mod puits;
@@ -665,6 +667,16 @@ pub extern "C" fn dunes_demo() -> u32 {
     h
 }
 
+/// Démo de l'invasion et de la mine IEM : des tripodes tombent sur des chars, une ligne de mines paralyse une colonne
+/// (remplace le monde courant).
+#[no_mangle]
+pub extern "C" fn invasion_demo() -> u32 {
+    let w = stress::invasion_demo();
+    let h = w.hash();
+    WORLD.with(|x| *x.borrow_mut() = Some(w));
+    h
+}
+
 /// Démo des biomes interdits à la Souche : née au désert, terraformeurs au travail (remplace le monde courant).
 #[no_mangle]
 pub extern "C" fn desert_demo() -> u32 {
@@ -754,6 +766,8 @@ mod usines_tests;
 mod nature_tests;
 #[cfg(test)]
 mod ver_tests;
+#[cfg(test)]
+mod invasion_tests;
 #[cfg(test)]
 mod twin_preview_tests;
 #[cfg(test)]

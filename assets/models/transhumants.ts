@@ -25,6 +25,7 @@ import { annexesAtelier, annexesBastion, annexesGenerateur, annexesLaboratoire, 
 import { ameliorationsArche, CANON, FLAK, groupeArche, tourelleArche } from "./nomades/arche.ts";
 import { remorqueArche } from "./nomades/remorque.ts";
 import { droideRoulant } from "./anciens.ts";
+import { empMine } from "./tripode.ts";
 import { canonsDroideNomade, equipementDroideNomade } from "./nomades/droide.ts";
 import { matin } from "./nomades/matin.ts";
 import { berger, TELESCOPE } from "./nomades/berger.ts";
@@ -183,6 +184,8 @@ export const TRANSH_UNIT_MODELS: Record<string, Model> = nomades({
   t_shield_cart: { parts: chariotBouclier() },
   // mecano : droïde de l'atelier, émetteur de rayon tracteur sur le dos (voir nomades/mecano.ts)
   mecano: { parts: mecano() },
+  // emp_mine : mine IEM roulante (voir tripode.ts)
+  emp_mine: empMine,
   // t_roll_droid : le droïde roulant (voir anciens.ts) en métal rouillé ; déployé, une bâche roulée sanglée sur la
   // coque dorsale et un fanion d'équipe sur une antenne, comme les autres équipages nomades ; laser simple d'origine,
   // canons et équipement selon ses améliorations (nomades/droide.ts)

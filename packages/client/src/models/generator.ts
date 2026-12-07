@@ -763,9 +763,9 @@ export const BIG_UNIT = 1.4;
 
 /**
  * Unités dessinées plus grandes que leur rayon : le ver-gouffre, presque tout entier sous terre (seule sa partie
- * visible compte pour les collisions).
+ * visible compte pour les collisions) ; le tripode, dont seuls les pieds touchent le sol.
  */
-const LOOK_SCALE: Record<string, number> = { chasm_worm: 2.2 };
+const LOOK_SCALE: Record<string, number> = { chasm_worm: 2.2, tripod: 1.6 };
 
 /**
  * Taille d'une unité en jeu (cases) : la plus grande dimension au sol de son modèle mis à l'échelle. Un œuf garde

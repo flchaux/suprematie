@@ -184,6 +184,8 @@ export class Entities {
   beamList: { a: THREE.Vector3; b: THREE.Vector3; age: number; life: number; color: THREE.Color }[] = [];
   /** présages des vers des dunes en cours (cases, ticks ; voir addSandSign) */
   sandSigns: { x: number; z: number; r: number; t0: number; t1: number }[] = [];
+  /** Invasions annoncées (cylindres qui tombent) : point de chute et rayon de la zone (cases), ticks d'annonce et d'impact. */
+  podFalls: { x: number; z: number; r: number; t0: number; t1: number }[] = [];
   /** Positions monde interpolées des unités affichées (pour la sélection à la souris). */
   screen: UnitScreen[] = [];
   /** animation des unités (purement visuelle) : phase de pas, angle lissé du haut du corps */
@@ -655,6 +657,17 @@ export class Entities {
       }
       this.sandSigns.length = k;
     }
+    // ----- invasions annoncées : le cylindre tombe, le bord de la zone luit -----
+    if (this.podFalls.length) {
+      const t = f.tick - 1 + alpha;
+      let k = 0;
+      for (const s of this.podFalls) {
+        if (t >= s.t1) continue;
+        this.podFalls[k++] = s;
+        fx.podFall(s.x, s.z, s.r, Math.max(0, (t - s.t0) / (s.t1 - s.t0)), dt);
+      }
+      this.podFalls.length = k;
+    }
     // les passes de dessin, dans l'ordre (voir entities/) : chacune reprend les compteurs d'instances là où
     // la précédente les a laissés
     const ctx: FrameCtx = {
@@ -732,6 +745,11 @@ export class Entities {
   /** Présage d'un ver des dunes (centre et rayon en cases), du tick `t0` à la frappe, au tick `t1`. */
   addSandSign(x: number, z: number, r: number, t0: number, t1: number): void {
     if (this.sandSigns.length < 32) this.sandSigns.push({ x, z, r, t0, t1 });
+  }
+
+  /** Invasion annoncée : le cylindre tombe vers (x, z) (cases) du tick `t0` à l'impact, au tick `t1` ; zone de rayon `r`. */
+  addPodFall(x: number, z: number, r: number, t0: number, t1: number): void {
+    if (this.podFalls.length < 16) this.podFalls.push({ x, z, r, t0, t1 });
   }
 
   /** Présage retombé (les proies se sont figées) : le sable autour de (x, z) (cases) cesse de trembler. */

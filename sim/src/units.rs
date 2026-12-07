@@ -767,6 +767,7 @@ pub fn update_units(w: &mut World) {
             && match kind {
                 U_QUEEN => crate::essaim::tick_queen(w, s),
                 U_WORM => crate::essaim::tick_worm(w, s),
+                U_TRIPOD => crate::invasion::tick_pack(w, s),
                 _ => crate::transhumants::tick_unit(w, s),
             }
         {
@@ -1690,6 +1691,7 @@ fn special(w: &mut World, s: usize) {
             let c = &mut w.units.cold[s];
             c.reveal = c.reveal.saturating_sub(1);
         }
+        U_EMP_MINE => crate::mine::step(w, s),
         U_ROLL_DROID | U_T_ROLL_DROID => roll_droid_step(w, s),
         U_HEAVY_ARTY | U_DEPLOY_TURRET | U_TOWED_GUN => {
             let delay = if crate::ameliorations::quick(w.units.cold[s].mods) {
