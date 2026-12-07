@@ -6,6 +6,9 @@ import * as THREE from "three/webgpu";
 import { PROJ_WORDS, Layer } from "@supreme/shared";
 import { groundHeight, HSCALE } from "../terrain.ts";
 import { shotEndY, shotH0, shotH1 } from "../shotHeight.ts";
+import { blastStrength } from "../effects.ts";
+import { surfaceAt } from "../biomes.ts";
+import { SURFACE_STYLE } from "../marksData.ts";
 import { parseCond } from "../../models/generator.ts";
 import type { Entities } from "../entities.ts";
 import { TILE, sendInstances, tmpC, tmpM, tmpQ, tmpS, tmpV, tmpV2, type FrameCtx } from "./common.ts";
@@ -188,7 +191,20 @@ export function drawProjectiles(e: Entities, ctx: FrameCtx): void {
       }
     }
     const elapsed = buf[o + 4] & 0xffff;
-    if (elapsed >= 1 && elapsed <= tickDelta && special === 0 && pk !== 3 && pk !== 4) fx.muzzle(x0, ya, z0, pk, big);
+    if (elapsed >= 1 && elapsed <= tickDelta && special === 0 && pk !== 3 && pk !== 4) {
+      fx.muzzle(x0, ya, z0, pk, big);
+      // tir lourd depuis le sol : le souffle soulève la poussière sous la bouche, surtout vers l'avant
+      const bk = h0 > 0 || dist < 0.01 ? 0 : blastStrength(pk, w?.dmg ?? 0);
+      if (bk > 0) {
+        const bx = x0 + (dx / dist) * 0.6;
+        const bz = z0 + (dz / dist) * 0.6;
+        const surf = surfaceAt(e.map, bx, bz);
+        if (surf !== "eau") {
+          const st = SURFACE_STYLE[surf];
+          fx.blast(bx, bz, dx / dist, dz / dist, bk * (0.7 + 0.3 * Math.min(1, st.dustRate * 1.5)), st.dust);
+        }
+      }
+    }
     if (special || pk === 1 || pk === 2 || pk === 4 || pk === 11) fx.trail(x, y, z, special === 1 || special === 255 ? 2 : pk, dt, big);
   }
   e.proj.count = np;

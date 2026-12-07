@@ -16,6 +16,25 @@ const Z = new THREE.Vector3(0, 0, 1);
 const Y = new THREE.Vector3(0, 1, 0);
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
+/**
+ * Vent de la carte (cases par seconde, x puis z) : la fumée des cheminées, la poussière des véhicules et les
+ * particules d'ambiance dérivent dans ce sens. Affichage seul, le même partout.
+ */
+export const WIND: readonly [number, number] = [0.32, 0.14];
+/**
+ * Force du souffle au sol d'un tir (0 : aucun) selon le genre de projectile et ses dégâts : obus (de 0,8 pour
+ * l'artillerie légère à 2 pour la lourde), balles des gros canons (char, commandant), missiles tirés du sol (souffle
+ * arrière). Les armes à énergie et les petits calibres ne soulèvent rien.
+ */
+export function blastStrength(proj: number, dmg: number): number {
+  if (proj === 1) return 0.7 + Math.min(1.3, dmg / 500);
+  if (proj === 0) return dmg >= 40 ? 0.4 + Math.min(0.6, dmg / 300) : 0;
+  if (proj === 2) return 0.6;
+  return 0;
+}
+const blastC0: [number, number, number] = [0, 0, 0];
+const blastC1: [number, number, number] = [0, 0, 0];
+
 interface Spawn {
   x: number; y: number; z: number;
   vx?: number; vy?: number; vz?: number;
@@ -308,6 +327,12 @@ export class Effects {
   acidPool: DecalPool;
   private pools: { x: number; z: number; r: number; left: number; decal: number }[] = [];
   waves: DecalPool;
+  /**
+   * Particules d'ambiance des biomes (render/ambiance.ts) : réserves à part, pour qu'une neige épaisse ne
+   * chasse pas la fumée des combats de la réserve commune.
+   */
+  ambient: ParticlePool;
+  ambientGlow: ParticlePool;
   /** 1 : effets complets, 0.4 : réduits */
   quality = 1;
   /** zone vue (cases), avec marge : rien n'est créé en dehors */
@@ -326,11 +351,13 @@ export class Effects {
     this.scorch = new DecalPool(500, "scorch");
     this.waves = new DecalPool(64, "wave");
     this.acidPool = new DecalPool(220, "acid");
-    this.group.add(this.scorch.mesh, this.acidPool.mesh, this.debris.mesh, this.smoke.mesh, this.fire.mesh, this.waves.mesh);
+    this.ambient = new ParticlePool(2400, "smoke");
+    this.ambientGlow = new ParticlePool(500, "add");
+    this.group.add(this.scorch.mesh, this.acidPool.mesh, this.debris.mesh, this.smoke.mesh, this.ambient.mesh, this.fire.mesh, this.ambientGlow.mesh, this.waves.mesh);
   }
 
   get count(): number {
-    return this.fire.n + this.smoke.n;
+    return this.fire.n + this.smoke.n + this.ambient.n + this.ambientGlow.n;
   }
 
   inView(x: number, z: number, margin = 6): boolean {
@@ -719,6 +746,68 @@ export class Effects {
     }
   }
 
+  /**
+   * Cheminée d'un bâtiment qui travaille (par image) : fumée de combustion (`kind` « noire ») ou panache de
+   * vapeur, sortie de la bouche (x, y, z) de rayon `r` (cases), emportée par le vent.
+   */
+  chimney(x: number, y: number, z: number, kind: "noire" | "vapeur", r: number, dt: number): void {
+    if (!this.inView(x, z, 4)) return;
+    const steam = kind === "vapeur";
+    const rate = (steam ? 7 : 5) * Math.min(2.5, 0.6 + r * 6);
+    for (let i = 0, n = this.n(rate * dt); i < n; i++) {
+      const up = rnd(0.9, 1.5) * (steam ? 1.2 : 1);
+      const g = steam ? rnd(0.82, 0.95) : rnd(0.1, 0.18);
+      const g1 = steam ? g : g * 2.8;
+      this.smoke.spawn({
+        x: x + rnd(-0.4, 0.4) * r, y, z: z + rnd(-0.4, 0.4) * r,
+        vx: WIND[0] * rnd(1.2, 2.2), vy: up, vz: WIND[1] * rnd(1.2, 2.2),
+        life: steam ? rnd(2, 3.2) : rnd(2.8, 4.4), s0: r * 1.4, s1: r * (steam ? 7 : 6) + 0.5,
+        c0: [g, g, g * 1.02], c1: [g1, g1, g1], a: steam ? 0.42 : 0.6, drag: 0.15, grav: -0.12,
+      });
+    }
+  }
+
+  /**
+   * Chantier qui avance (par image) : éclairs et étincelles de soudure en un point (x, y, z) de la charpente,
+   * un peu de poussière au pied (gx, gz). `size` : taille du bâtiment (cases).
+   */
+  welding(x: number, y: number, z: number, gx: number, gz: number, size: number, dt: number): void {
+    if (!this.inView(x, z, 2)) return;
+    const q = this.quality;
+    if (Math.random() < dt * 5 * q * Math.min(2.5, 0.7 + size * 0.4)) {
+      this.fire.spawn({ x, y, z, life: rnd(0.05, 0.1), s0: 0.35, s1: 0.5, c0: [3.2, 3.6, 4.6] });
+      for (let i = 0, n = this.n(rnd(3, 7)); i < n; i++) {
+        this.fire.spawn({ x, y, z, vx: rnd(-1.6, 1.6), vy: rnd(0.2, 2.2), vz: rnd(-1.6, 1.6), life: rnd(0.35, 0.8), s0: 0.09, s1: 0.03, c0: [3.4, 2.2, 0.8], c1: [1.8, 0.4, 0.05], grav: -14 });
+      }
+      if (Math.random() < 0.4) this.smoke.spawn({ x, y, z, vx: WIND[0], vy: rnd(0.3, 0.6), vz: WIND[1], life: rnd(0.8, 1.4), s0: 0.1, s1: 0.45, c0: [0.55, 0.57, 0.6], a: 0.35, drag: 0.6 });
+    }
+    if (Math.random() < dt * 1.2 * q * Math.min(2, 0.5 + size * 0.3)) {
+      this.smoke.spawn({ x: gx, y: groundHeight(this.map, gx, gz) + 0.15, z: gz, vx: rnd(-0.4, 0.4) + WIND[0], vy: rnd(0.2, 0.5), vz: rnd(-0.4, 0.4) + WIND[1], life: rnd(1.6, 2.6), s0: 0.3, s1: 1.1, c0: [0.45, 0.42, 0.37], c1: [0.55, 0.53, 0.49], a: 0.3, drag: 1 });
+    }
+  }
+
+  /**
+   * Souffle d'un tir lourd au sol : anneau de poussière couleur du sol (`c`) soulevé sous la bouche (x, z),
+   * poussé surtout vers l'avant (dx, dz : direction du tir, normée), de force `k` (0,5 à 2).
+   */
+  blast(x: number, z: number, dx: number, dz: number, k: number, c: readonly [number, number, number]): void {
+    if (!this.inView(x, z, 2)) return;
+    const g = groundHeight(this.map, x, z) + 0.15;
+    // (couleurs recopiées par la réserve : les tableaux de travail servent à chaque appel)
+    const c0 = blastC0;
+    const c1 = blastC1;
+    for (let j = 0; j < 3; j++) {
+      c0[j] = c[j];
+      c1[j] = Math.min(1, c[j] * 1.15);
+    }
+    for (let i = 0, n = this.n(5 + 7 * k); i < n; i++) {
+      const a = rnd(0, Math.PI * 2);
+      const fwd = Math.max(0, Math.cos(a) * dx + Math.sin(a) * dz);
+      const sp = rnd(1.2, 2.4) * k * (0.5 + fwd);
+      this.smoke.spawn({ x: x + Math.cos(a) * 0.2, y: g, z: z + Math.sin(a) * 0.2, vx: Math.cos(a) * sp, vy: rnd(0.2, 0.6), vz: Math.sin(a) * sp, life: rnd(1.1, 2.2), s0: 0.3 * k + 0.15, s1: (1.1 + fwd * 0.8) * k + 0.4, c0, c1, a: 0.55, drag: 2.2, grav: 0.05 });
+    }
+  }
+
   /** Étincelles d'impact (rayon, bouclier). */
   sparks(x: number, y: number, z: number, color: [number, number, number], n = 5): void {
     if (!this.inView(x, z, 2)) return;
@@ -763,6 +852,8 @@ export class Effects {
   update(dt: number, camera: THREE.Camera): void {
     this.fire.update(dt, camera.quaternion, false);
     this.smoke.update(dt, camera.quaternion, true);
+    this.ambient.update(dt, camera.quaternion, true);
+    this.ambientGlow.update(dt, camera.quaternion, true);
     this.debris.update(dt);
     this.scorch.update(dt, (t) => (t > 0.7 ? (1 - t) / 0.3 : 1));
     this.waves.update(dt, (t) => (1 - t) * (1 - t));

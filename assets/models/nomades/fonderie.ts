@@ -76,8 +76,9 @@ export function fonderieNomade(chariot: boolean): Part[] {
     { shape: "cylinder", sides: 6, radius: 0.02, height: 0.1, pos: [hx, 2.53, hz], color: "metal", fine: true, ...t2 },
     { shape: "cone", sides: 6, radius: 0.17, height: 0.1, pos: [hx, 2.6, hz], color: "rust", ...t2 },
   );
-  // haubans de la cheminée dressée (fonderie déployée seulement)
+  // haubans de la cheminée dressée et sa fumée (fonderie déployée seulement)
   if (!chariot) {
+    p.push({ fumee: "noire", pos: [hx, 2.56, hz], radius: 0.09 });
     for (const [x, z] of [[-0.66, 0.5], [-0.66, -1.12], [0.2, -1.12]]) {
       p.push({ shape: "tube", radius: 0.008, sides: 3, path: [[hx, 2.2, hz], [x, 0.58, z]], color: "black", fine: true });
     }

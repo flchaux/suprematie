@@ -21,8 +21,9 @@ import { groundHeight, HSCALE, type MapData } from "./terrain.ts";
 import { applyFog, fogFactor } from "./fog.ts";
 import { surfaceAt } from "./biomes.ts";
 import { setWearTexture, wearOn } from "./marksShader.ts";
+import { WIND } from "./effects.ts";
 import {
-  CraterMemory, FOOT_CODE, LOCO_CODE, MarkRing, isJump, SURFACE_STYLE, WearMap, WEAR_CELL, footprint, locomotionOf, trackWidth,
+  CraterMemory, FOOT_CODE, LOCO_CODE, MarkRing, dustPerSecond, isJump, SURFACE_STYLE, WearMap, WEAR_CELL, footprint, locomotionOf, trackWidth,
   type Surface,
 } from "./marksData.ts";
 import type { Entities } from "./entities.ts";
@@ -278,11 +279,16 @@ interface Trail {
   side: number;
   seen: number;
   kind: number;
+  /** cap (radians, NaN : pas encore connu) et vitesse lissée (cases par seconde) : virages et démarrages */
+  h: number;
+  v: number;
 }
 
 /** bouffée de poussière ou de fumée (réutilisée : pas d'allocation par particule) */
 const puff = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 1, s0: 0.2, s1: 0.6, c0: [0, 0, 0] as [number, number, number], c1: [0, 0, 0] as [number, number, number], a: 0.5, drag: 1, grav: 0 };
 const EXHAUST: [number, number, number] = [0.08, 0.075, 0.07];
+/** gravillons projetés par les chenilles et les roues (couleur reprise du sol à chaque fois) */
+const gravel = new THREE.Color();
 const EXHAUST_END: [number, number, number] = [0.32, 0.31, 0.3];
 
 export class Marks {
@@ -415,26 +421,63 @@ export class Marks {
     this.nNew++;
   }
 
-  private dust(fx: FrameCtx["fx"], x: number, z: number, surf: Surface, size: number, vx: number, vz: number): void {
+  private dust(fx: FrameCtx["fx"], x: number, z: number, surf: Surface, size: number, vx: number, vz: number, plume = false): void {
     const st = SURFACE_STYLE[surf];
     const y = groundHeight(this.map, x, z) + 0.12;
     puff.x = x;
     puff.y = y;
     puff.z = z;
-    puff.vx = vx + (Math.random() - 0.5) * 0.6;
-    puff.vy = 0.25 + Math.random() * 0.35;
-    puff.vz = vz + (Math.random() - 0.5) * 0.6;
-    puff.life = 1.4 + Math.random() * 1.2;
+    // panache d'un véhicule : plus gros, plus haut et plus durable, emporté par le vent
+    puff.vx = vx + (Math.random() - 0.5) * 0.6 + (plume ? WIND[0] : 0);
+    puff.vy = plume ? 0.35 + Math.random() * 0.45 : 0.25 + Math.random() * 0.35;
+    puff.vz = vz + (Math.random() - 0.5) * 0.6 + (plume ? WIND[1] : 0);
+    puff.life = plume ? 2.5 + Math.random() * 2 : 1.4 + Math.random() * 1.2;
     puff.s0 = size * 0.5;
-    puff.s1 = size * (1.6 + Math.random());
+    puff.s1 = size * (plume ? 2.2 + Math.random() : 1.6 + Math.random());
     for (let k = 0; k < 3; k++) {
       puff.c0[k] = st.dust[k];
       puff.c1[k] = Math.min(1, st.dust[k] * 1.15);
     }
-    puff.a = surf === "neige" ? 0.55 : 0.42;
-    puff.drag = 1.4;
+    puff.a = (surf === "neige" ? 0.55 : 0.42) * (plume ? 0.9 : 1);
+    puff.drag = plume ? 0.9 : 1.4;
     puff.grav = 0.05;
     fx.smoke.spawn(puff);
+  }
+
+  /**
+   * Panache derrière un véhicule qui roule (par image, selon le temps et non la distance) : bouffées derrière
+   * chaque chenille ou roue, plus fortes dans les virages et au démarrage, et gravillons projetés sur les sols
+   * meubles. (nx, nz) : direction de la marche, `wid` : largeur de la trace.
+   */
+  private plume(fx: FrameCtx["fx"], tr: Trail, x: number, z: number, nx: number, nz: number, surf: Surface, r: number, wid: number, speed: number, dt: number, loco: "chenilles" | "roues" | "reptation", furrow: boolean): void {
+    const st = SURFACE_STYLE[surf];
+    const h = Math.atan2(nz, nx);
+    let turn = 0;
+    if (!Number.isNaN(tr.h)) {
+      let dh = h - tr.h;
+      if (dh > Math.PI) dh -= 2 * Math.PI;
+      else if (dh < -Math.PI) dh += 2 * Math.PI;
+      turn = Math.abs(dh) / Math.max(dt, 0.016);
+    }
+    tr.h = h;
+    const accel = Math.max(0, speed - tr.v) / Math.max(dt, 0.016);
+    tr.v += (speed - tr.v) * Math.min(1, dt * 4);
+    const rate = dustPerSecond(st.dustRate, speed, r, turn, accel, loco, furrow) * fx.quality;
+    let n = Math.floor(rate * dt) + (Math.random() < (rate * dt) % 1 ? 1 : 0);
+    const bx = x - nx * r * 0.9;
+    const bz = z - nz * r * 0.9;
+    const slip = turn > 0.6 ? 0.7 : 0.25;
+    while (n-- > 0) {
+      tr.side = -tr.side;
+      const off = tr.side * wid * (loco === "reptation" ? 0.15 : 0.38);
+      this.dust(fx, bx - nz * off, bz + nx * off, surf, 0.35 + r * 0.9, -nx * 0.5 - nz * tr.side * slip, -nz * 0.5 + nx * tr.side * slip, true);
+    }
+    // gravillons : sols meubles, véhicules à chenilles ou à roues qui roulent vite
+    if (loco !== "reptation" && st.dustRate >= 0.45 && Math.random() < dt * (loco === "chenilles" ? 2.5 : 1.5) * fx.quality * Math.min(1, speed / 1.5)) {
+      gravel.setRGB(st.dust[0] * 0.75, st.dust[1] * 0.75, st.dust[2] * 0.75);
+      const side = Math.random() < 0.5 ? -1 : 1;
+      fx.debris.spawn(bx - nz * side * wid * 0.4, groundHeight(this.map, bx, bz) + 0.1, bz + nx * side * wid * 0.4, 1.3, 0.045 + r * 0.03, gravel);
+    }
   }
 
   private smoke(fx: FrameCtx["fx"], x: number, y: number, z: number, size: number): void {
@@ -507,7 +550,7 @@ export class Marks {
       const id = buf[o] >>> 0;
       let tr = this.trails.get(id);
       if (!tr || tr.kind !== kind) {
-        tr = { lx: x, lz: z, s: 0, side: 1, seen: this.frame, kind };
+        tr = { lx: x, lz: z, s: 0, side: 1, seen: this.frame, kind, h: NaN, v: 0 };
         this.trails.set(id, tr);
       }
       // revue après une absence, ou saut (porte, téléportation) : on repart d'ici ; une image lente (plusieurs ticks
@@ -546,12 +589,18 @@ export class Marks {
         continue;
       }
       if (loco === LOCO.chenilles || loco === LOCO.roues || loco === LOCO.reptation) {
-        const seg = r > 1.2 ? SEG * 1.6 : SEG;
-        if (d < seg) continue;
         const surf = surfaceAt(this.map, x, z);
+        const lk = loco === LOCO.chenilles ? "chenilles" : loco === LOCO.roues ? "roues" : "reptation";
         // ver-gouffre sous terre : un large sillon de terre retournée (sa trace, même texture, deux fois plus large)
         const furrow = loco === LOCO.reptation && (((buf[o + 1] >> 16) & 0xff) & UF.DEPLOYED) !== 0;
-        const wid = furrow ? Math.min(3.6, r * 1.5) : trackWidth(r, loco === LOCO.chenilles ? "chenilles" : loco === LOCO.roues ? "roues" : "reptation");
+        const wid = furrow ? Math.min(3.6, r * 1.5) : trackWidth(r, lk);
+        // panache de poussière : au fil du temps, dans la direction du dernier tick
+        const tdx = cx - buf[o + 4];
+        const tdz = cz - buf[o + 5];
+        const tl = Math.hypot(tdx, tdz);
+        if (tl > 0 && dt > 0) this.plume(fx, tr, x, z, tdx / tl, tdz / tl, surf, r, wid, speed, dt, lk, furrow);
+        const seg = r > 1.2 ? SEG * 1.6 : SEG;
+        if (d < seg) continue;
         const k = loco === LOCO.chenilles ? K_TRACK : loco === LOCO.reptation ? K_CRAWL : this.grooves[kind] === 4 ? K_WHEEL4 : K_WHEEL2;
         const pitch = loco === LOCO.chenilles ? Math.max(0.06, wid * 0.13) : Math.max(0.05, wid * 0.16);
         // (le sillon : de la terre retournée, sombre, quel que soit le sol ; une trace sur l'herbe n'est que de l'herbe couchée)
@@ -559,13 +608,7 @@ export class Marks {
         tr.s = (tr.s + d) % 1000;
         tr.lx = x;
         tr.lz = z;
-        // poussière derrière le véhicule, fumée d'échappement
-        const st = SURFACE_STYLE[surf];
-        const bx = x - (ddx / d) * r;
-        const bz = z - (ddz / d) * r;
-        if (Math.random() < st.dustRate * q * Math.min(1, speed / 1.5) * (furrow ? 2 : loco === LOCO.chenilles ? 0.9 : 0.6)) {
-          this.dust(fx, bx + (Math.random() - 0.5) * wid, bz, surf, 0.25 + r * 0.7, -(ddx / d) * 0.6, -(ddz / d) * 0.6);
-        }
+        // fumée d'échappement (la poussière est dans le panache, plus haut)
         if (this.exhaust[kind] && Math.random() < 0.55 * q) {
           const km = e.unitMeshes[kind];
           this.smoke(fx, x - (ddx / d) * r * 0.8, groundHeight(this.map, x, z) + km.height * 0.75, z - (ddz / d) * r * 0.8, 0.25 + r * 0.6);

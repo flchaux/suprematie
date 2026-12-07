@@ -506,6 +506,7 @@ function lotACheminee(x: number, y: number, z: number, h: number, r: number, feu
     { shape: "lathe", sides: 12, pos: [x, lotAr(y + 0.12), z], color: "dark", profile: [[lotAr(r), 0], [lotAr(r * 0.82), lotAr(h - 0.1)], [lotAr(r * 1.08), lotAr(h - 0.04)], [lotAr(r * 1.08), h], [lotAr(r * 0.7), h], [lotAr(r * 0.7), lotAr(h - 0.03)], [0, lotAr(h - 0.03)]] },
     { shape: "cylinder", sides: 12, radius: lotAr(r * 0.72), height: 0.02, pos: [x, lotAr(y + 0.12 + h - 0.035), z], color: feu },
     { shape: "torus", radius: lotAr(r * 0.93), tube: 0.018, sides: 12, pos: [x, lotAr(y + 0.12 + h * 0.4), z], color: "metal", fine: true },
+    { fumee: "noire", pos: [x, lotAr(y + 0.12 + h), z], radius: lotAr(r * 0.7) },
   ];
 }
 
@@ -762,6 +763,8 @@ function generateurPrincipal(n: 1 | 2): Part[] {
     { shape: "cylinder", sides: 12, radius: 0.105, height: 0.06, pos: [-0.72,1.7,-1.22], color: "glow" },
     { shape: "cylinder", sides: 12, radius: 0.11, height: 0.14, pos: [-0.72,1.1,-1.22], color: "faction" },
     ...[[-1.1,2.38],[-0.72,2.08]].map(([x, y]): Part => ({ shape: "cylinder", sides: 6, radius: 0.1, height: 0.02, pos: [x,y,-1.22], color: "black" })),
+    { fumee: "noire", pos: [-1.1,2.42,-1.22], radius: 0.11 },
+    { fumee: "noire", pos: [-0.72,2.12,-1.22], radius: 0.09 },
     ...(n === 1 ? mastN1() : mastN2()),
     // transformateur à l'avant droit, ailettes, écran
     { shape: "bevel", size: [0.9,0.34,0.36], pos: [0.65,0.42,1.2], bevel: 0.04, color: "light" },
@@ -1200,6 +1203,7 @@ export const BUILDING_MODELS: Record<string, Model> = {
       // échappement coudé à l'arrière
       { shape: "tube", radius: 0.07, sides: 10, path: [[-0.38,0.95,-0.66],[-0.38,0.95,-0.84],[-0.38,1.3,-0.84]], bend: 0.12, color: "steel" },
       { shape: "torus", radius: 0.075, tube: 0.018, sides: 10, pos: [-0.38,1.26,-0.84], color: "dark", fine: true },
+      { fumee: "noire", pos: [-0.38,1.32,-0.84], radius: 0.07 },
       // bobine arrière : embase, enroulement de cuivre, anneaux lumineux, coiffe d'équipe, traversée isolante
       { shape: "cylinder", sides: 12, radius: 0.34, height: 0.06, bevel: 0.015, pos: [0.55,0.28,-0.45], color: "steel" },
       { shape: "cylinder", sides: 12, radius: 0.28, height: 0.88, pos: [0.55,0.75,-0.45], color: "copper" },
@@ -1249,6 +1253,7 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { shape: "lathe", sides: 10, pos: [-0.33,1.006,0.53], rot: [90,0,0], color: "steel", profile: [[0,0],[0.11,0],[0.11,0.04],[0.09,0.1],[0.045,0.14],[0,0.15]] },
       { shape: "sphere", radius: 0.045, pos: [-0.33,1.006,0.68], color: "amber" },
       { shape: "tube", radius: 0.075, sides: 10, path: [[-0.33,1.0,-0.72],[-0.33,1.0,-0.88],[-0.33,1.4,-0.88]], bend: 0.13, color: "steel" },
+      { fumee: "noire", pos: [-0.33,1.42,-0.88], radius: 0.075 },
       // radiateur à ailettes sur le carter, conduites
       { shape: "bevel", size: [0.5,0.16,0.62], pos: [-0.33,1.56,-0.22], bevel: 0.03, color: "dark" },
       ...[-0.2, -0.1, 0, 0.1, 0.2].map((dx): Part => ({ shape: "box", size: [0.04,0.12,0.56], pos: [-0.33 + dx,1.65,-0.22], color: "steel" })),
@@ -1312,6 +1317,7 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { shape: "cylinder", sides: 12, radius: 0.275, height: 0.14, pos: [-0.52,1.15,-0.56], color: "faction" },
       { shape: "torus", radius: 0.285, tube: 0.022, sides: 16, pos: [-0.52,0.98,-0.56], color: "glow" },
       { shape: "sphere", radius: 0.27, detail: 1, pos: [-0.52,1.86,-0.56], scale: [1,0.45,1], color: "light" },
+      { fumee: "vapeur", pos: [-0.52,1.9,-0.56], radius: 0.28 },
       { use: "echelle", pos: [-0.52,0.3,-0.23], scale: [0.7,1.2,1] },
       // haute bobine à cinq anneaux, sphère lumineuse
       { shape: "cylinder", sides: 12, radius: 0.32, height: 0.06, bevel: 0.015, pos: [0.55,0.28,-0.56], color: "steel" },
@@ -1325,6 +1331,7 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { shape: "cylinder", sides: 10, radius: 0.115, height: 0.2, pos: [0.03,1.9,-0.75], color: "faction" },
       ...[1.6, 2.1].map((y): Part => ({ shape: "cylinder", sides: 10, radius: 0.115, height: 0.05, pos: [0.03,y,-0.75], color: "glow" })),
       { shape: "cylinder", sides: 8, radius: 0.08, height: 0.02, pos: [0.03,2.3,-0.75], color: "black" },
+      { fumee: "noire", pos: [0.03,2.35,-0.75], radius: 0.08 },
       // câbles des turbines vers la bobine
       { shape: "tube", radius: 0.05, path: [[0.6,1.0,-0.2],[0.6,1.2,-0.3],[0.55,1.25,-0.3]], bend: 0.08, color: "rubber", fine: true },
       { shape: "tube", radius: 0.045, path: [[-0.3,1.0,-0.2],[-0.3,1.1,-0.4],[-0.36,1.1,-0.5]], bend: 0.08, color: "rubber", fine: true },

@@ -6,7 +6,7 @@
 // Transhumants (render/walkways.ts).
 import * as THREE from "three/webgpu";
 import type { GameData } from "@supreme/shared";
-import { BUILDING_WORDS, BF, BClass, NATURE_TEAM, pausableClass, upgradeOf } from "@supreme/shared";
+import { BUILDING_WORDS, BF, BClass, NATURE_TEAM, RACE_SOUCHE, pausableClass, upgradeOf } from "@supreme/shared";
 import { condShown } from "../../models/generator.ts";
 import { FLOOR_H, liftDash } from "../liftAnim.ts";
 import { barInView, broodOf, pipLayout, PIPS_PER_ROW, prodOf, siteBarOf, tameOf } from "../siteBars.ts";
@@ -23,6 +23,9 @@ import { DIAG_CLASSES, DIAG_PAUSED, SITE_BARS_MAX, pushSiteBar } from "./markers
 const TAME_SECONDS = 30;
 /** teinte d'un bâtiment en cours d'amélioration (chantier ambre) */
 const UPGRADE_TINT = new THREE.Color(0xffc266);
+/** orientation du bâtiment pour placer ses bouches de fumée (à part : tmpQ sert à d'autres pièces) */
+const ventQ = new THREE.Quaternion();
+const ventV = new THREE.Vector3();
 /** anneaux lumineux sur le mât d'un ascenseur de tapis, et leur course au-dessus du palier bas (cases) */
 const LIFT_DASHES = 3;
 const LIFT_DASH_Y0 = 0.1;
@@ -50,6 +53,7 @@ const TRESTLE = 0.42;
 
 /** Bâtiments de l'image : un premier parcours relève les voisinages (murs, racines, tapis au sol, répartiteurs, gisements recouverts), le second dessine. */
 export function drawBuildings(e: Entities, ctx: FrameCtx): void {
+  e.siteWork.sweep(ctx.simT);
   const { f, buf, me, myTeam, selected, strategic, iconScale, dt, viewRect, seen, teamOf, modOf, cslot, now, simT, camQ, fx } = ctx;
   let { nd, rings, bars, siteBars } = ctx;
   // ----- bâtiments -----
@@ -398,6 +402,29 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
     // bâtiment endommagé : fumée, puis flammes
     if (frac < 0.6 && build >= 1 && def.cls !== BClass.Belt && def.cls !== BClass.Inserter && (!enemy || seen(cx, cz, 1))) {
       fx.burning(cx, y + km.height * 0.85, cz, (0.6 - frac) / 0.6, Math.max(def.w, def.h) * 0.45, dt);
+    }
+    const shown = !enemy || seen(cx, cz, 1);
+    // cheminées d'un bâtiment qui travaille : fumée de combustion ou vapeur (pièces « fumee » du modèle)
+    const vents = km.built.vents;
+    if (vents && dt > 0 && build >= 1 && upg === 0 && bflags & BF.WORKING && !(bflags & BF.UNPOWERED) && shown) {
+      dirQuat(ventQ, orient);
+      for (let k = 0; k < vents.length; k++) {
+        const v = vents[k];
+        ventV.copy(v.pos).multiplyScalar(sc).applyQuaternion(ventQ);
+        fx.chimney(cx + ventV.x, y + v.pos.y * sy, cz + ventV.z, v.kind, v.r * sc, dt);
+      }
+    }
+    // chantier ou amélioration qui avance : soudure sur la charpente, poussière au pied (pas pour la Souche, qui pousse)
+    if ((build < 1 || upg > 0) && dt > 0 && shown && def.race !== RACE_SOUCHE && def.cls !== BClass.Belt && def.cls !== BClass.Inserter && def.cls !== BClass.Rail) {
+      if (e.siteWork.active(ref, build < 1 ? build : 1 + upg, simT)) {
+        const hw = def.w * 0.45;
+        const hd = def.h * 0.45;
+        const wx = cx + (Math.random() * 2 - 1) * hw;
+        const wz = cz + (Math.random() * 2 - 1) * hd;
+        const gx = cx + (Math.random() * 2 - 1) * hw;
+        const gz = cz + (Math.random() * 2 - 1) * hd;
+        fx.welding(wx, y + Math.random() * km.height * (build < 1 ? Math.max(0.08, build) : 1), wz, gx, gz, Math.max(def.w, def.h), dt);
+      }
     }
     // nid qu'une Reine apprivoise : animation, et barre violette sous ses points de vie
     const tame = tameOf(buf, o, def.key === "nest");

@@ -42,6 +42,7 @@ const geothermal: Model = {
     { shape: "cylinder", sides: 14, radius: 0.305, height: 0.14, pos: [0.15, 1.12, -0.95], color: "faction" },
     { shape: "torus", radius: 0.32, tube: 0.022, sides: 14, pos: [0.15, 0.82, -0.95], color: "glow" },
     { shape: "cylinder", sides: 10, radius: 0.29, height: 0.02, pos: [0.15, 1.82, -0.95], color: "black" },
+    { fumee: "vapeur", pos: [0.15, 1.87, -0.95], radius: 0.3 },
     { use: "echelle", pos: [0.15, 0.36, -0.6], scale: [0.6, 1.2, 1] },
     // salle des turbines à gauche : caisson, toit d'équipe, verrière, grille
     { shape: "bevel", size: [0.95, 0.7, 1.7], pos: [-0.98, 0.59, 0.25], bevel: 0.05, color: "dark" },

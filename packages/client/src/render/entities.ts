@@ -21,6 +21,8 @@ import { frameMods, BClass, Layer, NATURE_COLOR, NATURE_TEAM, RACE_TRANSH } from
 import { texture as tslTexture, uv, vec2, instancedBufferAttribute, normalView } from "three/tsl";
 import { buildingScale, buildingSize, buildModel, fallbackModel, PLAYER_COLORS, unitSize, withHatches } from "../models/generator.ts";
 import { FLOOR_H } from "./liftAnim.ts";
+import { updateAmbiance } from "./ambiance.ts";
+import { SiteWork } from "./siteWork.ts";
 import { TEX_PER_TILE_UNIT, TEX_PER_TILE_BUILDING } from "./materials.ts";
 import { HAB_UNIT } from "./habillage.ts";
 import { UNIT_MODELS } from "../../../../assets/models/units.ts";
@@ -204,6 +206,8 @@ export class Entities {
   modViews = new Map<number, ModView>();
   /** nids qu'une Reine apprivoise : avancement affiché (lissé) */
   taming = new Map<number, { k: number; at: number }>();
+  /** chantiers et améliorations : ceux qui avancent en ce moment (étincelles de soudure) */
+  siteWork = new SiteWork();
   /** trappes ouvertes des bâtiments qui reçoivent des objets (entrée cyan, sortie ambre) ; les fermées sont dans leur modèle */
   hatchFrame: THREE.InstancedMesh;
   hatchHole: THREE.InstancedMesh;
@@ -638,6 +642,8 @@ export class Entities {
         fx.steam(gx, groundHeight(this.map, gx, gz) + 0.3, gz, k, dt);
       }
     }
+    // ambiance du biome : sable, neige, cendres, pollen, brume
+    if (!strategic) updateAmbiance(fx, this.map, viewRect, this.pxWorld, simT, dt);
     // ----- présages des vers des dunes : le sable ondule et fume jusqu'à la frappe -----
     if (this.sandSigns.length) {
       const t = f.tick - 1 + alpha;

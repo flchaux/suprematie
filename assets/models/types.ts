@@ -67,6 +67,12 @@ export interface Part {
   mirror?: boolean; // ajoute la copie symétrique en x
   pivot?: string; // pièce mobile : le jeu la fait tourner autour de sa position
   parent?: string; // pièce portée par une pièce mobile
+  /**
+   * Bouche de fumée (cheminée, échappement, tour de refroidissement) : la pièce n'a pas de forme, sa position
+   * (`pos`) et son rayon (`radius`, défaut 0,12) marquent d'où sort la fumée quand le bâtiment travaille.
+   * « noire » : fumée de combustion, « vapeur » : panache blanc. Ignorée sous un pivot conditionnel (« si: »).
+   */
+  fumee?: "noire" | "vapeur";
 }
 
 export interface Model {

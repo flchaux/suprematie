@@ -75,6 +75,13 @@ export interface BuiltPivot {
   geometryLo?: THREE.BufferGeometry;
   origin: THREE.Vector3;
 }
+/** Bouche de fumée d'un modèle (pièce `fumee`) : genre, position et rayon en unités du modèle. */
+export interface Vent {
+  kind: "noire" | "vapeur";
+  pos: THREE.Vector3;
+  r: number;
+}
+
 export interface BuiltModel {
   body: THREE.BufferGeometry;
   /** jeu de matières du modèle (les trappes ajoutées après coup le reprennent) */
@@ -96,6 +103,8 @@ export interface BuiltModel {
    * puis (4 × `w` valeurs) la hauteur du haut de cette paroi (cases ; NaN si rien).
    */
   hatches?: Float32Array;
+  /** bouches de fumée (pièces `fumee` ; absent : aucune) */
+  vents?: Vent[];
 }
 
 const DEG = Math.PI / 180;
@@ -347,6 +356,8 @@ interface Flat {
   smooth?: boolean;
   /** pièce de détail fin, absente du niveau de détail réduit */
   fine?: boolean;
+  /** bouche de fumée (pièce `fumee`, sans géométrie) */
+  vent?: Vent;
 }
 
 /**
@@ -583,6 +594,11 @@ function flatten(parts: Part[], parentMatrix: THREE.Matrix4, out: Flat[], inheri
       const pivot = part.pivot ?? inherit.pivot;
       const parent = part.parent ?? inherit.parent;
       const fine = part.fine ?? inherit.fine;
+      if (part.fumee) {
+        // bouche de fumée : un point, pas de géométrie (gardée aussi au loin)
+        out.push({ geo: new THREE.BufferGeometry(), color: "metal", pivot, parent, vent: { kind: part.fumee, pos: new THREE.Vector3().setFromMatrixPosition(m), r: (part.radius ?? 0.12) * matScale(m) } });
+        continue;
+      }
       if (part.use) {
         const sub = KIT[part.use];
         if (!sub) continue;
@@ -671,6 +687,7 @@ interface Assembled {
   origins: Map<string, THREE.Vector3>;
   box: THREE.Box3;
   triangles: number;
+  vents: Vent[];
 }
 
 /** Assemble un modèle ; `lo` : niveau de détail réduit (sans pièces fines, formes rondes à moitié moins de côtés). */
@@ -710,7 +727,9 @@ function assemble(model: Model, lo: boolean, world = 0): Assembled {
   const merge = (geos: THREE.BufferGeometry[]) => (geos.length ? mergeGeometries(geos, false) ?? emptyGeometry() : emptyGeometry());
   const pivots = new Map<string, THREE.BufferGeometry>();
   for (const [name, geos] of pivotParts) pivots.set(name, merge(geos));
-  return { body: merge(bodyParts), pivots, origins, box, triangles };
+  // bouches de fumée : celles des pièces d'amélioration ou de variante (pivot conditionnel) sont ignorées
+  const vents = flats.filter((f) => f.vent && !parseCond(f.pivot ?? f.parent ?? "")).map((f) => f.vent!);
+  return { body: merge(bodyParts), pivots, origins, box, triangles, vents };
 }
 
 /** Le niveau de détail réduit n'est gardé que s'il économise au moins cette part des triangles. */
@@ -819,6 +838,7 @@ function buildModelAt(model: Model, world: number): BuiltModel {
   if (model.skin) built.skin = model.skin;
   if (model.lift) built.lift = Object.entries(model.lift);
   if (useLo) built.bodyLo = lo!.body;
+  if (hi.vents.length) built.vents = hi.vents;
   return built;
 }
 

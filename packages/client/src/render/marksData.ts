@@ -173,6 +173,18 @@ export function trackWidth(radius: number, loco: Locomotion): number {
   return clamp(radius * 1.7, 0.3, 6);
 }
 
+/**
+ * Bouffées de poussière par seconde derrière un véhicule : `surfRate` (dustRate du sol), `speed` (cases par
+ * seconde), `radius` (cases), `turn` (vitesse de virage, radians par seconde : la chenille dérape, les roues
+ * ripent), `accel` (cases par seconde², démarrage). Les chenilles en soulèvent le plus, puis la reptation et les
+ * roues ; le sillon d'un ver sous terre, deux fois plus. Avant la qualité des effets.
+ */
+export function dustPerSecond(surfRate: number, speed: number, radius: number, turn: number, accel: number, loco: Locomotion, furrow = false): number {
+  if (surfRate <= 0 || speed <= 0.05) return 0;
+  const base = loco === "chenilles" ? 7 : loco === "reptation" ? 5 : 4.5;
+  return surfRate * base * Math.min(1.3, speed / 1.8) * (0.6 + 0.8 * Math.min(2, radius)) * (1 + 0.8 * Math.min(2.5, turn) + 0.4 * Math.min(3, accel)) * (furrow ? 2 : 1);
+}
+
 function clamp(v: number, a: number, b: number): number {
   return Math.max(a, Math.min(b, v));
 }
