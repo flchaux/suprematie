@@ -812,6 +812,9 @@ pub fn damage_unit(w: &mut World, s: usize, dmg: i32, attacker: u8) {
         if w.team_of(o) == crate::nature::NATURE_TEAM && w.team_of(attacker) != crate::nature::NATURE_TEAM {
             let id = w.unit_id(s);
             crate::nature::on_hit(w, x, y, id, attacker);
+            if w.units.kind[s] == U_DUNE_WORM {
+                crate::ver::on_hit(w, id, attacker);
+            }
         }
     }
     if w.shooter != NONE {
@@ -1255,8 +1258,9 @@ fn kill_unit(w: &mut World, s: usize) {
     let (x, y) = (w.units.x[s], w.units.y[s]);
     let def = udef(kind);
     w.ev(EV_UNIT_DIED, x, y, kind as i32, owner as i32);
-    // un œuf ou une chrysalide de la Souche crève sans exploser
-    if !crate::ponte::is_egg(kind) && !crate::metamorphose::is_chrysalis(kind) {
+    // un œuf ou une chrysalide de la Souche crève sans exploser ; une unité avalée par un ver des dunes disparaît
+    let swallowed = crate::ver::swallowed(w, s);
+    if !crate::ponte::is_egg(kind) && !crate::metamorphose::is_chrysalis(kind) && !swallowed {
         // (un avion explose en vol : sa hauteur dans les bits 16 et suivants de la taille)
         w.ev(EV_EXPLOSION, x, y, (def.radius * 2) | (unit_height(kind) as i32) << 16, boom(if def.tier == 6 { 2 } else { 0 }, def.hp / 10));
     }
@@ -1280,7 +1284,7 @@ fn kill_unit(w: &mut World, s: usize) {
     w.players[owner as usize].losses += 1;
     // une bête de la faune ne laisse pas d'épave, un organisme de la Souche non plus
     // (unité de combat ou chariot des Transhumants : épave récupérable, que le mécano ramène, voir mecano.rs)
-    if (def.layer != Layer::Air || def.tier == 6) && w.team_of(owner) != crate::nature::NATURE_TEAM && !def.bio && !crate::mecano::drop_hulk(w, s, (def.radius / TILE + 1) as u8) {
+    if (def.layer != Layer::Air || def.tier == 6) && w.team_of(owner) != crate::nature::NATURE_TEAM && !def.bio && !swallowed && !crate::mecano::drop_hulk(w, s, (def.radius / TILE + 1) as u8) {
         let rot = w.units.facing[s];
         w.spawn_wreck(x, y, def.cost, (def.radius / TILE + 1) as u8, kind + 1, rot);
     }

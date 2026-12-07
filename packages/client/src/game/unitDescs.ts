@@ -56,6 +56,7 @@ export const UNIT_DESCS: Record<string, string> = {
   roll_droid: "Roule très vite en roue blindée, sans tirer ; dès qu'il s'arrête, se déplie sur trois pattes, tire de ses canons jumelés et s'entoure d'une petite bulle.",
   t_roll_droid: "Droïde roulant des Transhumants : roule vite sur terre et sur l'eau sans tirer ; à l'arrêt, se déplie et tire de son laser. Canons jumelés et bulle personnelle s'installent en améliorations.",
   replicator: "Dévore les bâtiments et s'y multiplie. Seuls armes à feu, obus, canon de rail et disrupteur le blessent.",
+  dune_worm: "Géant du désert : enfoui, il chasse ce qui fait vibrer le sable, grosses colonnes et unités rapides, et surgit sous elles après un présage. Ignore les Transhumants et les bâtiments ; trop blessé, il replonge.",
   disruptor: "Arme contre les réplicateurs et leurs ruches. Un vingtième des dégâts contre les autres unités, un cinquième contre les bâtiments.",
   minigun_robot: "Mitrailleuse rotative à cadence très rapide, moyenne portée. Fauche l'infanterie ; moitié moins efficace contre les blindés et les bâtiments.",
   heavy_tank: "Char très blindé à canon lourd, contre le sol et la mer. Lent.",

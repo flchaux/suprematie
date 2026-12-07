@@ -51,7 +51,9 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   dans une sauvegarde plus ancienne.
 /// - 25 : hauteur du départ et de l'arrivée des projectiles (`Projectile::h0`, `h1`, rendu seulement) ; au sol (0)
 ///   dans une sauvegarde plus ancienne.
-pub const VERSION: u32 = 25;
+/// - 26 : vers des dunes et vibrations du sable (`Nature::dunes`, à la fin ; voir ver.rs) ; aucun ver dans une
+///   sauvegarde plus ancienne.
+pub const VERSION: u32 = 26;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])

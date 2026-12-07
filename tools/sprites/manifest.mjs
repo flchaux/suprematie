@@ -160,6 +160,7 @@ export const UNITS = {
   beast_s: "a small six-legged alien beetle creature with a segmented brown chitin carapace, bone spines on its back, hooked mandibles and glowing amber eyes",
   beast_m: "a six-legged alien beetle beast with a segmented brown chitin carapace, rows of bone spines, big hooked mandibles, a red maw and glowing amber eyes",
   beast_l: "a huge six-legged alien beetle beast, a living organic creature and not a robot, warm dark brown and ochre chitin shoulder plates, curved ivory bone horns, crushing mandibles and glowing amber eyes, no metal parts and no cyan lights on it",
+  dune_worm: "a giant segmented desert burrowing worm, a living organic creature and not a robot, its body arching up out of a crater of pale sand, ringed rust-brown and sandy hide with dark joints, a row of short dorsal fins, a broad rounded shovel-shaped snout with a horizontal slit mouth and two hooked side mandibles, small amber eyes on its cheeks, sand pouring off its head, no metal parts and no cyan lights on it",
   roll_droid: "a bronze combat droid deployed on three arched legs with twin blasters, next to its rolled-up wheel form",
   replicator: "a small spider-like robot made of grey metal blocks with a glowing blue core and six blocky legs",
   disruptor: "a stocky robot soldier carrying a long rifle with glowing blue coils",

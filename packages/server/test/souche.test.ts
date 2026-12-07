@@ -3,7 +3,7 @@
 // sa partie reprend exactement d'une sauvegarde.
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { Sim, pack, parseBotDump, keyIndex, ORDER_DELAY, O, BUILD_FULL, TILE, setTech, hasTech, build } from "@supreme/shared";
+import { Sim, pack, parseBotDump, keyIndex, ORDER_DELAY, O, BUILD_FULL, TILE, setTech, hasTech, build, isFauna } from "@supreme/shared";
 import type { GameData, BotView, Cmd } from "@supreme/shared";
 import { createBot, type Bot, type MapInfo } from "../src/bots/index.ts";
 import { SkirmishAI } from "../src/bots/ai.ts";
@@ -86,8 +86,9 @@ function face(g: G, ai: SkirmishAI, view: BotView): void {
   ai.unitMap = null;
   ai.intel = intelOf(view, g.data, g.map.w, g.map.h);
   ai.board = teamBoard(g.sim, ai.me.team);
-  ai.enemyIds = view.players.map((_, i) => i).filter((i) => i !== ai.ctx.slot);
-  ai.hostileIds = ai.enemyIds.slice();
+  // comme observe (ai.ts) : la faune (propriétaire des vers des dunes) est hostile, pas un adversaire
+  ai.hostileIds = view.players.map((_, i) => i).filter((i) => i !== ai.ctx.slot);
+  ai.enemyIds = ai.hostileIds.filter((i) => !isFauna(view.players, i));
   ai.friendIds = [ai.ctx.slot];
 }
 

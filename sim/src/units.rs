@@ -599,7 +599,7 @@ pub fn update_units(w: &mut World) {
         // séparation un tick sur deux (poussée doublée), jamais pour les avions à voilure fixe ni les œufs
         // (immobiles : ce sont les autres qui s'en écartent)
         // (ni une tourelle d'Arche déployée, ni une remorque d'Arche, ni un fouisseur ou un ver-gouffre sous terre : on lui marche dessus)
-        let fixed = crate::ponte::is_egg(k) || crate::metamorphose::is_chrysalis(k) || crate::convoi::is_car(k) || crate::trains::is_rail_car(k) || crate::essaim::underground(w, s) || (w.units.cold[s].deployed && crate::ameliorations::is_turret(k)) || crate::convoi::towed_by(w, s).is_some();
+        let fixed = crate::ponte::is_egg(k) || crate::metamorphose::is_chrysalis(k) || crate::convoi::is_car(k) || crate::trains::is_rail_car(k) || crate::essaim::underground(w, s) || (w.units.cold[s].deployed && crate::ameliorations::is_turret(k)) || crate::convoi::towed_by(w, s).is_some() || k == U_DUNE_WORM;
         if fixed_wing(k) || fixed || (w.tick + s as u32) & 1 == 1 {
             continue;
         }
@@ -748,6 +748,10 @@ pub fn update_units(w: &mut World) {
                     c.shield = (c.shield + (max / full).max(1)).min(max);
                 }
             }
+        }
+        // ver des dunes sorti du sable : c'est ver.rs qui le mène (immobile, ses coups sont réglés là)
+        if kind == U_DUNE_WORM {
+            continue;
         }
         // voiture d'un train blindé : c'est le train qui la mène (trains.rs) ; elle n'obéit à aucun ordre et tire seule
         if crate::trains::is_rail_car(kind) {

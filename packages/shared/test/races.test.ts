@@ -55,7 +55,9 @@ describe("races", () => {
     const data = JSON.parse(s.dataJson()) as GameData;
     s.init(simParams(lobby([RACE_INDUS, RACE_SOUCHE, RACE_TRANSH])));
     s.step([]);
-    const f = parseFrame(s.render(0, 0, 512, 512, 2, -1, false));
+    const all = parseFrame(s.render(0, 0, 512, 512, 2, -1, false));
+    // (la carte a du désert : le joueur caché de la faune, propriétaire des vers des dunes, suit les trois joueurs)
+    const f = { ...all, players: all.players.slice(0, 3) };
     expect(f.players.map((p) => p.race)).toEqual([RACE_INDUS, RACE_SOUCHE, RACE_TRANSH]);
     // réserve de départ (400 sève, 150 sels), plus ce que la graine-mère vient de produire
     expect(f.players[1].seve).toBeGreaterThanOrEqual(400);

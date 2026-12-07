@@ -25,6 +25,9 @@ const WORM_RISE = 20;
 const WORM_SINK = 1.8;
 const WORM_PITCH = 1.6;
 const WORM_DROP = 0.8;
+/** Ver des dunes : durées de la remontée et de la plongée (ticks, RISE_TICKS et DIVE_TICKS de sim/src/ver.rs). */
+const DUNE_RISE = 20;
+const DUNE_DIVE = 30;
 const smooth = (t: number): number => t * t * (3 - 2 * t);
 /** Temporaires des passes (aucune allocation par image) : repère d'une pièce mobile, teinte d'une unité qui
  * passe une porte. */
@@ -136,7 +139,8 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     st.dep = (st.dep ?? depT) + Math.max(-depV, Math.min(depV, depT - (st.dep ?? depT)));
     // (vérins rapides : deux fois moins long)
     const worm = def.key === "chasm_worm";
-    const packLen = queen ? 60 : worm ? (packing === 1 ? WORM_DIVE : WORM_RISE) : def.turret ? (packing === 1 ? 40 : 30) : (packing === 1 ? 300 : 200) / (packing && e.quickKeys.some(has) ? 2 : 1);
+    const dune = def.key === "dune_worm";
+    const packLen = queen ? 60 : worm ? (packing === 1 ? WORM_DIVE : WORM_RISE) : dune ? (packing === 1 ? DUNE_DIVE : DUNE_RISE) : def.turret ? (packing === 1 ? 40 : 30) : (packing === 1 ? 300 : 200) / (packing && e.quickKeys.some(has) ? 2 : 1);
     const packT = packing ? Math.min(1, (f.tick - (st.packTick ?? f.tick) + alpha) / packLen) : 0;
     // animations décrites dans le modèle (pivots « dep|… ») : avancement 0 replié, 1 déployé
     let depP = packing === 1 ? packT : packing === 2 ? 1 - packT : def.turret && flags & UF.DEPLOYED ? 1 : 0;
@@ -243,6 +247,19 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
           const k = Math.random() * 1.6 - 0.6;
           fx.dirt(x + (hx - x) * k, z + (hz - z) * k, 1.1);
         }
+      }
+    }
+    // ver des dunes : il crève le sable en se dressant (remontée), se balance lentement dehors, puis s'enfonce tout
+    // droit (plongée) ; le sable jaillit tout autour pendant qu'il monte ou descend
+    if (dune) {
+      const under = packing === 1 ? packT : packing === 2 ? 1 - packT : 0;
+      bob -= smooth(under) * km.height * 1.05;
+      const side = tmpV2.set(-Math.sin(facing), 0, Math.cos(facing));
+      tmpQ.premultiply(tmpQ2.setFromAxisAngle(side, under === 0 ? 0.05 * Math.sin(simT * 1.3 + id) : -0.25 * under));
+      if (dt > 0 && packing && Math.random() < dt * 40) {
+        const a = Math.random() * Math.PI * 2;
+        const d = (0.4 + Math.random() * 0.8) * (def.radius / TILE);
+        fx.dirt(x + Math.cos(a) * d, z + Math.sin(a) * d, 2.4);
       }
     }
     const sc = km.scale * (0.05 + 0.95 * emerge) * grow;

@@ -47,6 +47,7 @@ import { factories, factoryUpgrades } from "./factories.ts";
 import { researchMgr } from "./research.ts";
 import { commander } from "./commander.ts";
 import { soucheThink, type SoucheState } from "./souche/index.ts";
+import { dodgeWorms } from "./worms.ts";
 
 // déplacés dans leur module, toujours importables d'ici
 export { landComponents };
@@ -367,6 +368,7 @@ export class SkirmishAI implements Bot {
     // Souche : sa propre boucle (souche/index.ts), avec la même armée, la même stratégie et le même renseignement
     if (souche) {
       soucheThink(this, out);
+      dodgeWorms(this, out);
       return out;
     }
     if (this.debug && this.thinkN % 120 === 1) {
@@ -410,6 +412,7 @@ export class SkirmishAI implements Bot {
       landingThink(this, out);
     }
     commander(this, out);
+    dodgeWorms(this, out);
     lap("armée");
     return out;
   }

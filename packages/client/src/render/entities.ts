@@ -180,6 +180,8 @@ export class Entities {
   beamCol: Float32Array;
   ghostGroup = new THREE.Group();
   beamList: { a: THREE.Vector3; b: THREE.Vector3; age: number; life: number; color: THREE.Color }[] = [];
+  /** présages des vers des dunes en cours (cases, ticks ; voir addSandSign) */
+  sandSigns: { x: number; z: number; r: number; t0: number; t1: number }[] = [];
   /** Positions monde interpolées des unités affichées (pour la sélection à la souris). */
   screen: UnitScreen[] = [];
   /** animation des unités (purement visuelle) : phase de pas, angle lissé du haut du corps */
@@ -636,6 +638,17 @@ export class Entities {
         fx.steam(gx, groundHeight(this.map, gx, gz) + 0.3, gz, k, dt);
       }
     }
+    // ----- présages des vers des dunes : le sable ondule et fume jusqu'à la frappe -----
+    if (this.sandSigns.length) {
+      const t = f.tick - 1 + alpha;
+      let k = 0;
+      for (const s of this.sandSigns) {
+        if (t >= s.t1) continue;
+        this.sandSigns[k++] = s;
+        if (!strategic) fx.sandSign(s.x, s.z, s.r, Math.max(0, (t - s.t0) / (s.t1 - s.t0)), dt);
+      }
+      this.sandSigns.length = k;
+    }
     // les passes de dessin, dans l'ordre (voir entities/) : chacune reprend les compteurs d'instances là où
     // la précédente les a laissés
     const ctx: FrameCtx = {
@@ -708,6 +721,11 @@ export class Entities {
     drawShields(this, ctx);
     this.updateFx(dt);
     void me;
+  }
+
+  /** Présage d'un ver des dunes (centre et rayon en cases), du tick `t0` à la frappe, au tick `t1`. */
+  addSandSign(x: number, z: number, r: number, t0: number, t1: number): void {
+    if (this.sandSigns.length < 32) this.sandSigns.push({ x, z, r, t0, t1 });
   }
 
   /** Explosion de rayon `r` ; `h` : hauteur au-dessus de la surface (cases) d'une explosion en vol (0 au sol). */

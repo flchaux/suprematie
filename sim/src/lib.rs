@@ -29,6 +29,7 @@ pub mod metamorphose;
 pub mod map;
 pub mod mecano;
 pub mod nature;
+pub mod ver;
 pub mod orders;
 pub mod plans;
 pub mod puits;
@@ -655,6 +656,15 @@ pub extern "C" fn ver_demo() -> u32 {
     h
 }
 
+/// Démo du ver des dunes : une colonne de chars réveille le ver, qui surgit sous elle (remplace le monde courant).
+#[no_mangle]
+pub extern "C" fn dunes_demo() -> u32 {
+    let w = stress::dunes_demo();
+    let h = w.hash();
+    WORLD.with(|x| *x.borrow_mut() = Some(w));
+    h
+}
+
 /// Démo des biomes interdits à la Souche : née au désert, terraformeurs au travail (remplace le monde courant).
 #[no_mangle]
 pub extern "C" fn desert_demo() -> u32 {
@@ -742,6 +752,8 @@ mod cracheurs_tests;
 mod usines_tests;
 #[cfg(test)]
 mod nature_tests;
+#[cfg(test)]
+mod ver_tests;
 #[cfg(test)]
 mod twin_preview_tests;
 #[cfg(test)]

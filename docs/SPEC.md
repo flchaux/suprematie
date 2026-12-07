@@ -26,7 +26,7 @@ La partie de référence, qui sert d'objectif de performance, réunit 8 joueurs,
 | [economie.md](spec/economie.md) | Ressources, transfert direct, machines jumelles, cadence et fragments, améliorations, usines, réserve, épaves, récolte du commandant | Production, bâtiments de fabrication, stock |
 | [energie.md](spec/energie.md) | Zones électriques, générateurs et combustible, consommation des tapis, géothermie, EPPZ | Électricité, générateurs |
 | [logistique.md](spec/logistique.md) | Forme et tracé des tapis, bras (prise et dépose, rotation), rails et trains, anneaux de transport, porte de transit | Tapis, bras, rails, transport d'unités |
-| [faune.md](spec/faune.md) | Nids, hordes, attaques, parades, réplicateurs | Faune, PNJ |
+| [faune.md](spec/faune.md) | Nids, hordes, attaques, parades, réplicateurs, ver des dunes | Faune, PNJ, créatures du désert |
 | [contenu.md](spec/contenu.md) | Arbre technologique, unités, déplacements en formation, bâtiments | Ajout ou équilibrage d'unités, de bâtiments, de recherches |
 | [architecture.md](spec/architecture.md) | Pile technique, architecture, simulation déterministe, algorithmes de performance, réseau, objectifs de performance | Architecture, réseau, simulation, performance |
 | [races.md](spec/races.md) | Races jouables : socle commun, Souche, Transhumants | Tout ce qui dépend de la race du joueur |

@@ -1,4 +1,4 @@
-// Faune sauvage (voir sim/src/nature.rs) : le mordeur, bête à six pattes, et son nid.
+// Faune sauvage (voir sim/src/nature.rs) : le mordeur, bête à six pattes, et son nid ; le ver des dunes (ver.rs).
 //
 // Mordeur : corps bas en trois parties (tête, thorax, abdomen annelé). Carapace en plaques chanfreinées
 // à la couleur de la faune (brun), ventre sombre, épines d'os le long du dos, tête à crête avec quatre
@@ -213,10 +213,79 @@ const nid: Model = {
   ],
 };
 
+/**
+ * Ver des dunes (voir sim/src/ver.rs), dressé hors du sable comme au moment où il surgit. Corps annelé qui
+ * monte d'un cratère de sable en se penchant vers l'avant : anneaux cuirassés couleur de sable, joints sombres,
+ * ventre clair ; grande crête de nageoires dorsales (il nage dans le sable). Tête en pelle : un large museau
+ * plat qui fend le sable, bordé de palpes, au-dessus d'une gueule en fente rouge que ferment deux crochets
+ * latéraux ; trois paires de petits yeux ambrés sur les joues.
+ */
+function verDesDunes(): Model {
+  const N = 8;
+  // ligne du corps : du cratère (y = 0) vers le haut, de plus en plus penchée vers l'avant (+z)
+  const P: Vec3[] = Array.from({ length: N + 1 }, (_, i): Vec3 => [0, r3(i * 0.78), r3(0.035 * i * i)]);
+  const parts: Part[] = [
+    // cratère : bourrelet de sable autour du corps, mottes éboulées
+    { shape: "torus", radius: 1.55, tube: 0.42, sides: 16, pos: [0, 0.1, 0.1], scale: [1, 0.55, 1], color: "dry" },
+    { shape: "sphere", radius: 2.0, detail: 1, pos: [0, -0.55, 0.1], scale: [1, 0.35, 1], color: "dry" },
+    ...([[1.9, 0.6, 0.3], [-1.7, -0.9, 0.36], [0.4, -2.0, 0.28], [-0.9, 1.7, 0.32], [1.4, -1.4, 0.24]] as Vec3[]).map(
+      ([x, z, r], i): Part => ({ shape: "sphere", radius: r, detail: 0, pos: [x, r3(r * 0.4), z], scale: [1.3, 0.6, 1.1], color: i % 2 ? "rock" : "dry", fine: i > 2 }),
+    ),
+  ];
+  for (let k = 0; k < N; k++) {
+    const a = P[k];
+    const b = P[k + 1];
+    const dy = b[1] - a[1];
+    const dz = b[2] - a[2];
+    const len = Math.hypot(dy, dz);
+    const tilt = r3((Math.atan2(dz, dy) * 180) / Math.PI);
+    const mid: Vec3 = [0, r3((a[1] + b[1]) / 2), r3((a[2] + b[2]) / 2)];
+    const r = r3(0.98 - 0.035 * k);
+    // anneau cuirassé, puis joint sombre au bas de l'anneau
+    parts.push({ shape: "cylinder", sides: 10, radius: r, radiusTop: r3(r * 0.95), height: r3(len * 0.94), pos: mid, rot: [tilt, 0, 0], color: k % 2 ? "rust" : "dry", smooth: false });
+    parts.push({ shape: "torus", radius: r3(r * 0.97), tube: 0.09, sides: 12, pos: a, rot: [tilt, 0, 0], color: "wood", fine: k > 5 });
+    // ventre clair (côté avant)
+    const t = Math.atan2(dz, dy);
+    parts.push({ shape: "box", size: [r3(r * 1.1), r3(len * 0.8), 0.14], pos: [0, r3(mid[1] - Math.sin(t) * r * 0.9), r3(mid[2] + Math.cos(t) * r * 0.9)], rot: [tilt, 0, 0], color: "rock" });
+    // nageoire dorsale (côté arrière), plus haute au milieu du corps
+    const h = r3(0.5 + 0.45 * Math.sin(((k + 0.5) / N) * Math.PI));
+    parts.push({ shape: "wedge", size: [0.12, h, r3(len * 0.9)], pos: [0, r3(mid[1] + Math.sin(t) * (r + h / 2)), r3(mid[2] - Math.cos(t) * (r + h / 2))], rot: [r3(tilt - 90), 0, 0], color: "faction" });
+    // plaques de flanc
+    if (k % 2 === 0) parts.push({ shape: "bevel", size: [0.16, r3(len * 0.7), r3(r * 0.9)], pos: [r3(r * 0.92), mid[1], mid[2]], rot: [tilt, 0, 0], color: "rust", bevel: 0.04, mirror: true });
+  }
+  // tête en pelle, au bout du corps, penchée vers l'avant
+  const H = P[N];
+  const hx = (dy: number, dz: number): Vec3 => [0, r3(H[1] + dy), r3(H[2] + dz)];
+  parts.push(
+    // crâne
+    { shape: "sphere", radius: 0.86, detail: 1, pos: hx(0.15, 0.25), scale: [1.05, 0.8, 1.15], color: "dry" },
+    // museau plat et large qui fend le sable
+    { shape: "sphere", radius: 1, detail: 1, pos: hx(0.4, 1.0), rot: [24, 0, 0], scale: [0.95, 0.3, 0.95], color: "rust" },
+    { shape: "wedge", size: [1.3, 0.24, 0.6], pos: hx(0.15, 1.75), rot: [32, 0, 0], color: "faction" },
+    // arête au milieu du museau
+    { shape: "box", size: [0.16, 0.16, 1.4], pos: hx(0.66, 0.95), rot: [24, 0, 0], color: "wood" },
+    // gueule en fente sous le museau, gorge rouge
+    { shape: "box", size: [1.3, 0.34, 0.9], pos: hx(-0.2, 1.1), rot: [24, 0, 0], color: "black" },
+    { shape: "box", size: [1.0, 0.18, 0.6], pos: hx(-0.25, 1.2), rot: [24, 0, 0], color: "red" },
+    // crochets latéraux qui ferment la gueule
+    { shape: "cone", sides: 5, radius: 0.16, height: 0.9, pos: [0.72, r3(H[1] - 0.35), r3(H[2] + 1.35)], rot: [100, 0, 35], color: "snow", mirror: true },
+    { shape: "cone", sides: 4, radius: 0.1, height: 0.5, pos: [0.45, r3(H[1] - 0.45), r3(H[2] + 1.6)], rot: [110, 0, 20], color: "snow", mirror: true, fine: true },
+    // palpes au bord du museau
+    { shape: "cone", sides: 4, radius: 0.06, height: 0.7, pos: [0.98, r3(H[1] + 0.25), r3(H[2] + 1.6)], rot: [70, 0, -40], color: "rust", mirror: true },
+    { shape: "cone", sides: 4, radius: 0.05, height: 0.55, pos: [0.6, r3(H[1] + 0.5), r3(H[2] + 2.05)], rot: [80, 0, -20], color: "rust", mirror: true, fine: true },
+    // yeux ambrés sur les joues
+    ...[0, 1, 2].map((i): Part => ({ shape: "sphere", radius: 0.1 - i * 0.015, detail: 0, pos: [r3(0.78 - i * 0.05), r3(H[1] + 0.2 - i * 0.12), r3(H[2] + 0.55 - i * 0.3)], color: "amber", mirror: true })),
+    // sable qui coule du museau
+    { shape: "sphere", radius: 0.22, detail: 0, pos: hx(0.62, 0.4), scale: [1.4, 0.5, 1], color: "dry", fine: true },
+  );
+  return { parts };
+}
+
 export const BEAST_MODELS: Record<string, Model> = {
   beast_s: mordeur(1),
   beast_m: mordeur(2),
   beast_l: mordeur(3),
+  dune_worm: verDesDunes(),
 };
 
 export const NEST_MODELS: Record<string, Model> = {

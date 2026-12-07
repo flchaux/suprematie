@@ -94,13 +94,14 @@ export function startDemo(c: GameClient): void {
   // ?demo=ponte : base de la Souche dont les graines-mères pondent en boucle ; on y joue le joueur 0
   // ?demo=apprivoisement : la Reine de la Souche charme un nid de mordeurs (joueur 0)
   // ?demo=desert : Souche née au désert, files de racines jusqu'à la lisière et deux terraformeurs au travail (joueur 0)
+  // ?demo=dunes : une colonne de chars réveille le ver des dunes, qui surgit sous elle ; une caravane passe (joueur 0)
   // ?demo=essaim : nouveaux organes et organismes de la Souche, Reine enracinée, flaques d'acide (joueur 0)
   // ?demo=gue : Arche, convoi, chenillards et chariots des Transhumants qui traversent un bras de mer (joueur 0)
   // ?demo=robots : Bergers et Mâtins des Transhumants, nus puis équipés, qui chargent une troupe (joueur 0)
   // ?demo=arche : Arche à tourelles et bouclier, Arche nue à équiper, modules aménagés des Transhumants (joueur 0)
   // ?demo=relais : chaîne de relais logistiques qui ravitaille un chantier et une usine éloignés (joueur 0)
   // ?demo=journal : machines en panne d'ingrédients, recherche, chantiers et escarmouche (joueur 0), pour le journal
-  c.demoOrders = scene === "journal" || scene === "formation" || scene === "anciens" || scene === "ponte" || scene === "soif" || scene === "desert" || scene === "essaim" || scene === "apprivoisement" || scene === "nomades" || scene === "gue" || scene === "robots" || scene === "mecano" || scene === "arche" || scene === "relais";
+  c.demoOrders = scene === "journal" || scene === "formation" || scene === "anciens" || scene === "ponte" || scene === "soif" || scene === "desert" || scene === "dunes" || scene === "essaim" || scene === "apprivoisement" || scene === "nomades" || scene === "gue" || scene === "robots" || scene === "mecano" || scene === "arche" || scene === "relais";
   if (c.demoOrders) ui.me = 0;
   c.worker.postMessage({ type: "demo", wasmUrl: new URL("/sim.wasm", location.href).href, water, scene });
 }

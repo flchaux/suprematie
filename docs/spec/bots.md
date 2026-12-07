@@ -76,11 +76,19 @@ Dossier `packages/server/src/bots/`. `ai.ts` ne garde que la classe `SkirmishAI`
 | `factories.ts` | Gestionnaire des usines : production, composition de l'armée, amélioration des usines (`factoryUpgrades`) |
 | `research.ts` | Gestionnaire de la recherche |
 | `commander.ts` | Mise à l'abri du commandant ; travailler ou se battre : un ennemi armé au sol à moins de 26 cases (rayon de la mise à l'abri ; canon : 22 cases, Arche : 24), le commandant (ou l'Arche) lâche son ouvrage (construction, assistance, recyclage, reconstruction automatique : ordre « Arrêt ») pour se défendre, et `engineers.ts` ne lui rend ses chantiers que 3 s après le départ de l'ennemi (`cmdFightUntil`). Les ennemis se reconnaissent à leurs armes, pas à `combatKinds` (celui des Transhumants ne liste que leurs propres unités) |
+| `worms.ts` | Ver des dunes (voir [faune.md](faune.md)) : esquive des présages (`dodgeWorms`), ralliement avancé hors du sable (`offSand`) |
 
 Autres modules : `army.ts` (pelotons), `intel.ts` (cartes de menace), `paths.ts` (chemins qui évitent la menace), `layout.ts` (tracé des modules et de l'arsenal), `personas.ts` (personnalités), ceux de la marine, des transports et de l'arsenal (plus bas), et les dossiers `souche/` et `transh/` (bots de la Souche et des Transhumants, plus bas). La fabrique (`index.ts`, `createBot`) donne le bot de la race du joueur (`BotContext.race`, à défaut lue dans la simulation) ; races qu'un bot sait jouer : `BOT_RACES` (`packages/shared/src/protocol.ts`), choisies par l'hôte au salon, ou au hasard (tirée au lancement, `resolveBotRaces`).
 
 - Un module de thème importe `SkirmishAI` avec `import type` : aucun import de `ai.ts` à l'exécution. `ai.ts` réexporte `landComponents` et `EngBuilder`.
 - Node exécute le TypeScript du serveur tel quel : un appel à une méthode ou à une fonction qui n'existe plus ne casse qu'à l'exécution. Après un déplacement de code ou une fusion de master, lancer `npx tsc --noEmit -p packages/server/tsconfig.json` (4 erreurs connues, aucune nouvelle).
+
+## Ver des dunes
+
+Le ver des dunes (voir [faune.md](faune.md)) frappe les colonnes au sol qui traversent le sable. Les bots des trois races le prennent en compte (`worms.ts`, 7 décembre 2026) :
+
+- Présages : la vue du bot (`BotView.worms`, mot 6 de l'en-tête de `bot_dump`) liste ceux en cours, centre, rayon de la frappe et ticks restants. À la fin de chaque décision (après le commandant, et après la boucle de la Souche), chaque unité au sol du bot à moins du rayon plus 3 cases du centre part droit vers l'extérieur, 5 cases au-delà du bord (`dodgeWorms`). L'ordre est redonné à chaque décision tant que le présage dure, et l'emporte sur ceux de l'armée ; l'armée reprend ses unités ensuite. Avions, navires, sous-marins, glisseurs hauts (altitude 100 et plus) et unités transportées ne bougent pas. Les Transhumants, que le ver ignore, ne s'écartent pas.
+- Ralliement avancé (`frontRally`, `strategy.ts`) : s'il tombe sur le sable (désert à terre), il est ramené vers le module qu'il couvre, à 6 cases de son bord au plus, là où le ver ne surgit pas (jamais à moins de 8 cases d'un bâtiment) : l'armée ne s'y rassemble pas en masse.
 
 ## Bot de la Souche
 

@@ -596,6 +596,36 @@ export class Effects {
     }
   }
 
+  /**
+   * Présage d'un ver des dunes : le sable ondule en cercles partis du centre et fume sur tout le cercle de la
+   * frappe, de plus en plus fort (`k` : 0 au début du présage, 1 à la frappe).
+   */
+  sandSign(x: number, z: number, r: number, k: number, dt: number): void {
+    if (dt <= 0 || !this.inView(x, z, r + 4)) return;
+    const g = groundHeight(this.map, x, z);
+    if (Math.random() < dt * (1.2 + 2.5 * k)) this.waves.spawn(x, g + 0.2, z, r * 0.3, r * 2.1, 1.3, this.normalAt(x, z));
+    for (let i = 0, n = this.n(dt * (14 + 40 * k)); i < n; i++) {
+      const a = rnd(0, Math.PI * 2);
+      const d = r * Math.sqrt(Math.random());
+      const px = x + Math.cos(a) * d;
+      const pz = z + Math.sin(a) * d;
+      this.smoke.spawn({ x: px, y: groundHeight(this.map, px, pz) + 0.1, z: pz, vx: rnd(-0.3, 0.3), vy: rnd(0.4, 1.4) * (0.6 + k), vz: rnd(-0.3, 0.3), life: rnd(0.8, 1.6), s0: 0.4, s1: 1.4 + k, c0: [0.62, 0.52, 0.36], c1: [0.72, 0.64, 0.5], a: 0.45, drag: 1.2, grav: -0.4 });
+    }
+  }
+
+  /** Le ver des dunes crève le sable (`big` 1) ou replonge (moins) : onde et gerbe de sable sur tout le cercle. */
+  sandBurst(x: number, z: number, r: number, big = 1): void {
+    if (!this.inView(x, z, r + 6)) return;
+    const g = groundHeight(this.map, x, z);
+    this.waves.spawn(x, g + 0.25, z, r * 0.4, r * 2.6 * big, 0.8, this.normalAt(x, z));
+    for (let i = 0, n = this.n(30 * big); i < n; i++) {
+      const a = rnd(0, Math.PI * 2);
+      const d = r * rnd(0.2, 0.7);
+      const sp = rnd(2, 6) * big;
+      this.smoke.spawn({ x: x + Math.cos(a) * d, y: g + 0.4, z: z + Math.sin(a) * d, vx: Math.cos(a) * sp, vy: rnd(3, 9) * big, vz: Math.sin(a) * sp, life: rnd(1.2, 2.4), s0: 0.8, s1: 2.6 * big, c0: [0.6, 0.5, 0.34], c1: [0.74, 0.66, 0.5], a: 0.6, drag: 1.1, grav: -2.5 });
+    }
+  }
+
   /** Éclair de départ d'un tir. */
   muzzle(x: number, y: number, z: number, proj: number, big: number): void {
     if (!this.inView(x, z, 2)) return;

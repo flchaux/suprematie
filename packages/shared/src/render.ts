@@ -68,7 +68,12 @@ export const EV = {
    * fret, train blindé, porte de transit, terrier, anneaux de transport, saut hyperespace, téléportation) : (joueur,
    * raison (LINK_FAIL), mécanique (LINK_MECH), détail) ; sim/src/liaisons.rs */
   LINK_FAILED: 102,
+  /** ver des dunes (sim/src/ver.rs) : (x, y, phase | rayon en cases << 4 | durée en ticks << 12, masque des joueurs
+   * alertés) ; phases WORM_PHASE */
+  WORM: 110,
 } as const;
+/** Phases de EV.WORM : présage (le sable ondule), frappe (il crève le sable), plongée, mort. */
+export const WORM_PHASE = { WARN: 0, STRIKE: 1, DIVE: 2, DEATH: 3 } as const;
 
 /** Raisons de EV.LINK_FAILED (R_… dans sim/src/liaisons.rs). Détail : FULL, véhicules au plus par gare ; COST, objet |
  * quantité qui manque << 8 ; UNIT_CAP, plafond d'unités ; WAITS, liaison faite mais en attente (LINK_WAIT) ; RECHARGE,
@@ -254,7 +259,9 @@ export function parseFrame(buf: Int32Array): Frame {
 export interface BotUnit { id: number; kind: number; owner: number; x: number; y: number; hp: number; lvl: number; order: number; nOrders: number; carried: boolean; cargo: number }
 export interface BotBuilding { ref: number; kind: number; owner: number; dir: number; x: number; y: number; hp: number; build: number; working: boolean; stalled: boolean; unpowered: boolean; ammo: number; charged: boolean; queue: number; recipe: number; /** niveau d'amélioration */ level: number; /** amélioration en cours */ upgrading: boolean }
 export interface BotWreck { ref: number; x: number; y: number; value: number }
-export interface BotView { tick: number; players: PlayerView[]; units: BotUnit[]; buildings: BotBuilding[]; wrecks: BotWreck[]; winner: number }
+/** Présage d'un ver des dunes (sim/src/ver.rs) : centre et rayon en sous-unités, ticks avant la frappe. */
+export interface WormWarning { x: number; y: number; r: number; left: number }
+export interface BotView { tick: number; players: PlayerView[]; units: BotUnit[]; buildings: BotBuilding[]; wrecks: BotWreck[]; winner: number; worms: WormWarning[] }
 
 export function parseBotDump(buf: Int32Array): BotView {
   const np = buf[1];
@@ -298,7 +305,9 @@ export function parseBotDump(buf: Int32Array): BotView {
   }
   const wrecks: BotWreck[] = [];
   for (let i = 0; i < buf[4]; i++, o += 4) wrecks.push({ ref: buf[o] >>> 0, x: buf[o + 1], y: buf[o + 2], value: buf[o + 3] });
-  return { tick: buf[0], players, units, buildings, wrecks, winner: buf[5] };
+  const worms: WormWarning[] = [];
+  for (let i = 0; i < buf[6]; i++, o += 4) worms.push({ x: buf[o], y: buf[o + 1], r: buf[o + 2], left: buf[o + 3] });
+  return { tick: buf[0], players, units, buildings, wrecks, winner: buf[5], worms };
 }
 
 /** Améliorations d'une unité ou d'un module : installées (une par emplacement, 0 : rien) et en cours d'installation (0 : aucune). */

@@ -4,7 +4,7 @@
 // Méthodes de GameClient (client.ts) sorties en fonctions libres : le client est leur premier paramètre, `c`
 // (`gc` dans les fonctions qui ont déjà une variable `c`).
 import * as THREE from "three/webgpu";
-import { EV, BClass, Layer, RACE_TRANSH } from "@supreme/shared";
+import { EV, BClass, Layer, RACE_TRANSH, WORM_PHASE } from "@supreme/shared";
 import type { Frame } from "@supreme/shared";
 import { groundHeight } from "../render/terrain.ts";
 import { explosionHeight, explosionRadius, flyHeight } from "../render/shotHeight.ts";
@@ -408,6 +408,33 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
       case EV.DIGEST: {
         const x = a / TILE, z = c / TILE;
         if (seen(x, z)) fx?.digest(x, z, (d & 0xffff) + 1, ((d >>> 16) & 0xffff) + 1);
+        break;
+      }
+      case EV.WORM: {
+        // ver des dunes (sim/src/ver.rs) : présage, frappe, plongée, mort ; d : phase | rayon (cases) << 4 | durée << 12,
+        // e : joueurs alertés (présage) ou tueur (mort)
+        const x = a / TILE, z = c / TILE;
+        const phase = d & 15, r = (d >> 4) & 0xff, len = d >>> 12;
+        const mine = ui.me >= 0 && ((e >>> ui.me) & 1) !== 0;
+        if (phase === WORM_PHASE.WARN) {
+          if (seen(x, z) || mine) sc.entities?.addSandSign(x, z, r, tick, tick + len);
+          if (mine) {
+            note(gc, { kind: "worm", tick, x, z });
+            gc.alertPos = { x, z };
+            const k = keyOf("alert");
+            pushMessage(`Le sable tremble : un ver des dunes va surgir sous vos unités, écartez-les${k ? ` (${k} pour y aller)` : ""}`, "alert");
+            sfx.error();
+          }
+        } else if (phase === WORM_PHASE.STRIKE || phase === WORM_PHASE.DIVE) {
+          if (seen(x, z)) {
+            fx?.sandBurst(x, z, r, phase === WORM_PHASE.STRIKE ? 1 : 0.6);
+            if (phase === WORM_PHASE.STRIKE) sfx.explosion(r, 2, near(x, z), pan(x, z), 1500);
+          }
+        } else if (phase === WORM_PHASE.DEATH && mine) {
+          note(gc, { kind: "wormKilled", tick, x, z, n: len });
+          pushMessage(`Ver des dunes abattu : ${len} fragments d'énergie récupérés (surcadençage des machines, dans leur fiche)`, "good");
+          sfx.confirm();
+        }
         break;
       }
       case EV.BURROW:

@@ -813,6 +813,51 @@ pub fn ver_demo() -> World {
     w
 }
 
+/// Démo du ver des dunes (`?demo=dunes`, joueur 0, Industriels) : une plaine de sable de 64 × 64 cases devant la
+/// base, un ver enfoui en son milieu (réveillé : les cinq minutes de sommeil sont passées). Quinze chars légers la
+/// traversent à pleine vitesse : le ver les entend, chasse, prévient (présage) et surgit sous la colonne. Une caravane
+/// de Transhumants (joueur 1) passe plus au sud sans qu'il s'en soucie.
+pub fn dunes_demo() -> World {
+    let mut w = World::new(&[19, 512, 1, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 0, RACE_INDUS as i32, RACE_TRANSH as i32]);
+    let (sx, sy) = w.map.starts[0];
+    let dir = if sx < w.map.w / 2 { 1 } else { -1 };
+    // plaine : de 16 à 80 cases du départ, vers le centre de la carte
+    let (x0, x1) = if dir > 0 { (sx + 16, sx + 80) } else { (sx - 80, sx - 16) };
+    let (y0, y1) = (sy - 32, sy + 32);
+    flat(&mut w, sx - 12, sy - 12, sx + 12, sy + 12);
+    flat(&mut w, x0, y0, x1, y1);
+    w.place_start_buildings();
+    for y in y0.max(1)..y1.min(w.map.h - 1) {
+        for x in x0.max(1)..x1.min(w.map.w - 1) {
+            let i = w.map.idx(x, y);
+            w.biomes.cell[i] = crate::biomes::DESERT;
+        }
+    }
+    w.tick = w.tick.max(crate::ver::DORMANT_UNTIL);
+    crate::ver::ensure_owner(&mut w);
+    let cells = (w.map.w / crate::ver::VCELL * (w.map.h / crate::ver::VCELL)) as usize;
+    w.nature.dunes.vib.resize(cells, 0);
+    let mid = (x0 + x1) / 2;
+    w.nature.dunes.worms.push(crate::ver::new_worm(mid, sy - 6, u32::MAX));
+    // la colonne : trois rangs de cinq, partie du bord proche, vers le bord lointain
+    let (from, to) = if dir > 0 { (x0 + 2, x1 + 4) } else { (x1 - 2, x0 - 4) };
+    let go = |w: &mut World, kind: u16, p: u8, tx: i32, ty: i32, gx: i32| {
+        let id = w.spawn_unit(kind, p, tx * TILE + TILE / 2, ty * TILE + TILE / 2);
+        if let Some(s) = w.unit(id) {
+            let (x, y) = (gx * TILE + TILE / 2, ty * TILE + TILE / 2);
+            w.units.cold[s].orders.push(Order::Move { x, y, gx: x, gy: y, attack: false, pace: 0, wait: 0 });
+        }
+    };
+    for i in 0..15 {
+        go(&mut w, U_LIGHT_TANK, 0, from - dir * (i / 5) * 2, sy - 10 + (i % 5) * 2, to);
+    }
+    // la caravane, 26 cases plus au sud
+    for (i, kind) in [U_DROVER, U_HERDER, U_DROVER, U_HERDER].into_iter().enumerate() {
+        go(&mut w, kind, 1, from - dir * i as i32 * 3, sy + 22, to);
+    }
+    w
+}
+
 /// Démo de la Souche, suite (?demo=essaim) : autour de la graine-mère du joueur 0, tous les nouveaux organes
 /// (rhizome, ronces, deux terriers reliés, panse et ses épaves, sporange, cocon qui mûrit, frayère sur un
 /// lac, ganglion, glande à fiel, dôme de membrane), les organismes des paliers supérieurs en second rang au nord, la Reine qui s'enracine, des racines qui étranglent une fonderie ennemie, un exemplaire de chaque

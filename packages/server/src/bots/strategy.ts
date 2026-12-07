@@ -7,6 +7,7 @@ import { TILE, dist2 } from "./util.ts";
 import { T, kindPowers, type Distress } from "./intel.ts";
 import { landComponents, landNear } from "./land.ts";
 import type { SkirmishAI } from "./ai.ts";
+import { offSand } from "./worms.ts";
 
 /** Adversaire à attaquer : le plus proche encore en vie. */
 /**
@@ -247,7 +248,9 @@ export function frontRally(ai: SkirmishAI): { at: [number, number]; front: numbe
   const y = best.cy * TILE + TILE / 2;
   const n = Math.hypot(tx - x, ty - y) || 1;
   const off = (best.L / 2 + 14) * TILE;
-  return { at: landNear(ai, x + ((tx - x) / n) * off, y + ((ty - y) / n) * off, x, y), front: best.id };
+  // ver des dunes : pas de rassemblement sur le sable (worms.ts)
+  const at = landNear(ai, x + ((tx - x) / n) * off, y + ((ty - y) / n) * off, x, y);
+  return { at: offSand(ai, at, x, y, (best.L / 2) * TILE), front: best.id };
 }
 
 /** Durée (ticks) après laquelle un appel à l'aide qui n'est plus renouvelé est oublié. */

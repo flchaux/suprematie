@@ -16,8 +16,8 @@ beforeAll(async () => {
 });
 
 describe("données", () => {
-  it("contient 119 unités (65 des Industriels et de la faune, dont les trois voitures du train blindé, 28 de la Souche dont 3 œufs, 2 chrysalides et 3 géants, 26 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier, le mécano, le Bouvier et le Gardian), 86 bâtiments (53 dont le relais logistique, 22 dont le terraformeur, 11 : neuf modules, le poteau nomade et le groupe de l'Arche) et 131 recherches (50, 48, 33)", () => {
-    expect(data.units.length).toBe(121);
+  it("contient 122 unités (des Industriels et de la faune, dont les trois voitures du train blindé et le ver des dunes, 28 de la Souche dont 3 œufs, 2 chrysalides et 3 géants, 26 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier, le mécano, le Bouvier et le Gardian), 86 bâtiments (53 dont le relais logistique, 22 dont le terraformeur, 11 : neuf modules, le poteau nomade et le groupe de l'Arche) et 131 recherches (50, 48, 33)", () => {
+    expect(data.units.length).toBe(122);
     expect(data.buildings.length).toBe(91);
     expect(data.buildings.filter((b) => b.race === 1).length).toBe(22);
     expect(data.buildings.filter((b) => b.race === 2).length).toBe(11);
@@ -210,7 +210,8 @@ describe("simulation", () => {
     a.init(params);
     a.step([]);
     const f = parseFrame(a.render(0, 0, 512, 512, 2, 0, true));
-    expect(f.players.length).toBe(2);
+    // deux joueurs, plus le joueur caché de la faune (la carte a du désert : il possède les vers des dunes)
+    expect(f.players.length).toBe(3);
     expect(f.nUnits).toBe(2);
     expect(f.vis?.length).toBe(128 * 128);
     expect(f.buf[f.unitOff + 1] & 0xff).toBe(0);

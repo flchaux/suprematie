@@ -709,6 +709,12 @@ pub fn bot_dump(w: &World) -> Vec<i32> {
     }
     out[4] = nw;
     out[5] = w.winner;
+    // présages des vers des dunes (ver.rs) : x, y, rayon (sous-unités), ticks restants
+    let warns = crate::ver::warnings(w);
+    out[6] = warns.len() as i32;
+    for a in warns {
+        out.extend_from_slice(&a);
+    }
     out
 }
 

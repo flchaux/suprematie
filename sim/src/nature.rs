@@ -195,6 +195,8 @@ pub struct Nature {
     pub breed: Vec<Breed>,
     /// nids greffés (apprivoisés par la Souche)
     pub dens: Vec<Den>,
+    /// vers des dunes et vibrations du sable (voir ver.rs) ; présents même sans faune
+    pub dunes: crate::ver::Dunes,
 }
 
 /// Réplicateur à faire naître (bâtiment dévoré) : position et réplicateur auteur.
@@ -205,7 +207,7 @@ pub struct Breed {
     pub author: u32,
 }
 crate::ser_struct!(Breed { x, y, author });
-crate::ser_struct!(Nature { level, owner, nests, raids, next_expand, max_nests, max_beasts; since 2: ruins, breed; since 5: dens });
+crate::ser_struct!(Nature { level, owner, nests, raids, next_expand, max_nests, max_beasts; since 2: ruins, breed; since 5: dens; since 26: dunes });
 
 impl Nature {
     pub fn new(level: u8, owner: u8, map_w: i32) -> Nature {

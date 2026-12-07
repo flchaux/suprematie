@@ -54,6 +54,8 @@ export const LOCOMOTION: Record<string, LocoSpec> = {
   roll_droid: { loco: "reptation" }, t_roll_droid: { loco: "reptation" }, replicator: claw,
   // faune : bêtes à pattes
   beast_s: paw, beast_m: paw, beast_l: paw,
+  // ver des dunes : son corps n'existe que hors du sable, immobile (son cratère et ses ondulations : effects.ts)
+  dune_worm: { loco: "immobile" },
   // trains blindés : sur leurs rails
   armored_loco: { loco: "rail" }, flak_wagon: { loco: "rail" }, gun_wagon: { loco: "rail" },
   // Souche : organismes à pattes ; œufs et chrysalides immobiles

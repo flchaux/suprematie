@@ -31,6 +31,8 @@ export type JKind =
   | "modDone"
   | "shards"
   | "gift"
+  | "worm" // ver des dunes : présage sous nos unités
+  | "wormKilled" // ver des dunes abattu
   | "ping";
 
 export type Severity = "alert" | "warn" | "good" | "info";
@@ -38,13 +40,13 @@ export type Severity = "alert" | "warn" | "good" | "info";
 export type Family = "combat" | "eco" | "other";
 
 const SEV: Record<JKind, Severity> = {
-  attack: "alert", cmdAttack: "alert", unitLost: "alert", buildingLost: "alert", nuke: "alert", orbital: "alert", fuelDry: "alert", eliminated: "alert", drying: "alert",
+  attack: "alert", cmdAttack: "alert", unitLost: "alert", buildingLost: "alert", nuke: "alert", orbital: "alert", fuelDry: "alert", eliminated: "alert", drying: "alert", worm: "alert",
   factoryStalled: "warn", machineStalled: "warn", fuelLow: "warn", wellFloor: "warn", power: "warn", spent: "warn", water: "warn",
-  built: "good", research: "good", eppz: "good", tamed: "good", behemoth: "good", modDone: "good", shards: "good", gift: "good",
+  built: "good", research: "good", eppz: "good", tamed: "good", behemoth: "good", modDone: "good", shards: "good", gift: "good", wormKilled: "good",
   ping: "info",
 };
 const FAMILY: Record<JKind, Family> = {
-  attack: "combat", cmdAttack: "combat", unitLost: "combat", buildingLost: "combat", nuke: "combat", orbital: "combat", eliminated: "combat", behemoth: "combat", ping: "combat",
+  attack: "combat", cmdAttack: "combat", unitLost: "combat", buildingLost: "combat", nuke: "combat", orbital: "combat", eliminated: "combat", behemoth: "combat", ping: "combat", worm: "combat", wormKilled: "combat",
   factoryStalled: "eco", machineStalled: "eco", fuelLow: "eco", fuelDry: "eco", wellFloor: "eco", power: "eco", spent: "eco", water: "eco", drying: "eco", built: "eco", research: "eco", modDone: "eco", shards: "eco", eppz: "eco", tamed: "eco", gift: "eco",
 };
 export const severityOf = (k: JKind): Severity => SEV[k];
@@ -288,5 +290,9 @@ export function entryText(e: JEntry, nm: JNames): string {
       return `Renforts : ${n} ${plural(n, "unité reçue", "unités reçues")} de ${nm.player(e.who)}`;
     case "ping":
       return `${nm.player(e.who)} signale un point${n > 1 ? ` (×${n})` : ""}`;
+    case "worm":
+      return n > 1 ? `Le sable tremble sous nos unités (×${n}) : un ver des dunes surgit` : "Le sable tremble sous nos unités : un ver des dunes surgit";
+    case "wormKilled":
+      return `Ver des dunes abattu : ${n} ${plural(n, "fragment", "fragments")} d'énergie`;
   }
 }

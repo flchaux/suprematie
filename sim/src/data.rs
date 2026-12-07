@@ -1576,12 +1576,13 @@ pub const U_MECANO: u16 = 108;
 pub const U_DROVER: u16 = 114;
 pub const U_HERDER: u16 = 115;
 pub const U_MINIGUN_ROBOT: u16 = 119;
+pub const U_DUNE_WORM: u16 = 121;
 /// rayon (cases) de la bulle du brouilleur : les unités alliées dedans n'apparaissent pas au radar ennemi
 pub const JAM_RADIUS: i32 = 12;
 /// intercepteurs embarqués au plus par porte-avions
 pub const CARRIER_WING: u16 = 6;
 
-pub const UNITS: [UnitDef; 121] = [
+pub const UNITS: [UnitDef; 122] = [
     UnitDef { key: "commander", name: "Robot de commandement", hp: 12000, speed: 22, radius: 180, weapons: &[0], vision: 26, factory: FactoryKind::None, build_power: 20, drones: 4, supply: 30, hold: 100, tier: 0, commander: true, ..UD },
     UnitDef { key: "eng1", name: "Drone ingénieur", layer: Layer::Hover, hp: 300, speed: 40, radius: 100, cost: &[(IRON_PLATE, 6), (GEAR, 2), (CIRCUIT, 2)], build: 6, tech: 2, build_power: 10, drones: 2, supply: 25, hold: 40, altitude: 160, ..UD },
     UnitDef { key: "eng3", name: "Drone ingénieur avancé", layer: Layer::Hover, hp: 700, speed: 45, radius: 110, cost: &[(STEEL, 5), (CIRCUIT, 4), (ENGINE, 2)], build: 10, tech: 10, build_power: 25, drones: 3, supply: 35, hold: 80, tier: 3, altitude: 170, ..UD },
@@ -1739,6 +1740,9 @@ pub const UNITS: [UnitDef; 121] = [
     // (is_roll_droid), amphibie, chiffré comme les unités de l'atelier (coût ×2, durée ×1,5, PV ×2,2). Il sort nu :
     // laser simple, sans bulle ; canons jumelés, bulle personnelle… sont des améliorations (ameliorations/table.rs) -----
     UnitDef { key: "t_roll_droid", name: "Droïde roulant nomade", layer: Layer::Hover, hp: 1430, speed: 72, radius: 110, weapons: &[W_T_ROLL_DROID], cost: &[(STEEL, 10), (CIRCUIT, 8), (ENGINE, 2)], build: 14, tech: T_T_ELECTRONICS, tier: 2, race: RACE_TRANSH, ..UD },
+    // ----- Faune : ver des dunes, créature du désert (voir ver.rs). Une unité seulement quand il est sorti du sable ;
+    // immobile, sans arme (ses coups sont réglés par ver.rs) -----
+    UnitDef { key: "dune_worm", name: "Ver des dunes", hp: 20000, speed: 0, radius: 900, vision: 12, factory: FactoryKind::None, tier: 4, ..UD },
 ];
 
 /// Vitesse d'une unité en sous-unités par tick.

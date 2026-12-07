@@ -1087,6 +1087,7 @@ impl World {
         crate::buildings::rebuild_power(self);
         crate::souche::endow_start(self);
         crate::nature::place_initial_nests(self);
+        crate::ver::place_worms(self);
     }
 
     pub fn team_of(&self, p: u8) -> u8 {
@@ -1336,6 +1337,7 @@ impl World {
         crate::drones::plan(self);
         crate::belts::update_belts(self);
         crate::nature::update(self);
+        crate::ver::update(self);
         crate::troupeau::begin_tick(self);
         crate::units::update_units(self);
         crate::essaim::update_units(self);
@@ -1491,6 +1493,7 @@ impl World {
             h.add_i32(c.y);
         }
         crate::nature::hash_into(self, &mut h);
+        crate::ver::hash_into(self, &mut h);
         crate::ameliorations::hash_into(self, &mut h);
         h.finish32()
     }
