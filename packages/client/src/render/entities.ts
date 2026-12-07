@@ -728,6 +728,11 @@ export class Entities {
     if (this.sandSigns.length < 32) this.sandSigns.push({ x, z, r, t0, t1 });
   }
 
+  /** Présage retombé (les proies se sont figées) : le sable autour de (x, z) (cases) cesse de trembler. */
+  calmSandSign(x: number, z: number): void {
+    this.sandSigns = this.sandSigns.filter((s) => Math.abs(s.x - x) > 1 || Math.abs(s.z - z) > 1);
+  }
+
   /** Explosion de rayon `r` ; `h` : hauteur au-dessus de la surface (cases) d'une explosion en vol (0 au sol). */
   addExplosion(x: number, z: number, r: number, kind: number, h = 0): void {
     this.effects.explosion(x, z, r, kind, h);

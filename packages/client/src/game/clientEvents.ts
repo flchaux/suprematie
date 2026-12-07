@@ -422,7 +422,7 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
             note(gc, { kind: "worm", tick, x, z });
             gc.alertPos = { x, z };
             const k = keyOf("alert");
-            pushMessage(`Le sable tremble : un ver des dunes va surgir sous vos unités, écartez-les${k ? ` (${k} pour y aller)` : ""}`, "alert");
+            pushMessage(`Le sable tremble : un ver des dunes va surgir sous vos unités. Immobilisez-les ou sortez-les du cercle${k ? ` (${k} pour y aller)` : ""}`, "alert");
             sfx.error();
           }
         } else if (phase === WORM_PHASE.STRIKE || phase === WORM_PHASE.DIVE) {
@@ -430,6 +430,9 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
             fx?.sandBurst(x, z, r, phase === WORM_PHASE.STRIKE ? 1 : 0.6);
             if (phase === WORM_PHASE.STRIKE) sfx.explosion(r, 2, near(x, z), pan(x, z), 1500);
           }
+        } else if (phase === WORM_PHASE.CALM) {
+          sc.entities?.calmSandSign(x, z);
+          if (mine) pushMessage("Le sable se calme : le ver guette sous vos unités immobiles, il surgira si elles bougent", "info");
         } else if (phase === WORM_PHASE.DEATH && mine) {
           note(gc, { kind: "wormKilled", tick, x, z, n: len });
           pushMessage(`Ver des dunes abattu : ${len} fragments d'énergie récupérés (surcadençage des machines, dans leur fiche)`, "good");
