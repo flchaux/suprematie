@@ -49,6 +49,9 @@ export function researchMgr(ai: SkirmishAI, out: Cmd[]): void {
     if (ai.anyUnreachable()) urgent.push("electronics", "hydrocarbons", "mobile_artillery", "assault", "heavy_air");
     if (ai.landRatio > 1.5) urgent.push("heavy_turret");
   }
+  // courant insuffisant (Industriels) : Hydrocarbures d'abord, qui permet de raffiner l'hydrocarbure des mines en
+  // carburant (2,5 fois plus d'énergie par hydrocarbure, fuel.ts `mineRefineryBuilder`)
+  if ((ai.ctx.race ?? 0) === 0 && ai.tick >= 2400 && ai.me.powerProd < ai.me.powerUse * 0.9) urgent.unshift("hydrocarbons");
   // l'antiaérien passe avant la marine et les transports quand l'aviation ennemie domine
   const first = [...navyResearch(ai).first, ...landingResearch(ai).first];
   // liste épuisée (ou rien d'abordable dedans) : toute autre recherche de notre race, du palier le plus bas

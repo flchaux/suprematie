@@ -9,7 +9,7 @@
 import { BUILD_FULL, type BotBuilding } from "@supreme/shared";
 import type { Module, Placement, Pole } from "./layout.ts";
 import { newProject, type Project } from "./engineers.ts";
-import { gensGlued, mainPylons, wellValue } from "./fuel.ts";
+import { gensGlued, mainPylons, mineKw, fuelUnits } from "./fuel.ts";
 import type { EngBuilder } from "./builders.ts";
 import type { SkirmishAI } from "./ai.ts";
 
@@ -112,7 +112,6 @@ const GEN_KW = 400;
  * puits (1 000 kW × valeur, voir fuel.ts) ; tout autre dépôt qui garde au moins 60 hydrocarbures, deux générateurs.
  */
 function fuelStores(ai: SkirmishAI): { b: BotBuilding; kw: number }[] {
-  const hc = ai.ids.item.hydrocarbon;
   const out: { b: BotBuilding; kw: number }[] = [];
   for (const b of ai.ix.buildingsBy[ai.ctx.slot]) {
     if (b.kind !== ai.ids.b.depot || b.build < BUILD_FULL) continue;
@@ -121,11 +120,11 @@ function fuelStores(ai: SkirmishAI): { b: BotBuilding; kw: number }[] {
       return Math.abs(b.x - s.x) <= 2 && Math.abs(b.y - s.y) <= 2;
     });
     if (mine !== undefined) {
-      out.push({ b, kw: 1000 * wellValue(ai, mine) });
+      out.push({ b, kw: mineKw(ai, mine) });
       continue;
     }
     const st = (ai.ctx.sim.infoBuilding(b.ref) as { stash: number[] } | null)?.stash;
-    if ((st?.[hc] ?? 0) >= 60) out.push({ b, kw: 2 * GEN_KW });
+    if (st && fuelUnits((i) => st[i] ?? 0, ai) >= 60) out.push({ b, kw: 2 * GEN_KW });
   }
   return out;
 }

@@ -34,6 +34,7 @@ import { Planner, type Module, type Placement, type Slot } from "./layout.ts";
 import { PERSONAS, type Persona } from "./personas.ts";
 import { Army } from "./army.ts";
 import { newArsenal, arsenalThink, type ArsenalState } from "./arsenal.ts";
+import { mineRefineThink } from "./fuel.ts";
 import { newNavy, navyGoal, navyFactories, navyThink, type NavyState } from "./navy.ts";
 import { newLanding, landingGoal, landingFactories, landingThink, type LandingState } from "./landing.ts";
 import { intelOf, teamBoard, T, type Intel, type TeamBoard } from "./intel.ts";
@@ -164,6 +165,10 @@ export class SkirmishAI implements Bot {
   wellsAt = -1e9;
   /** centrales avancées : générateurs posés à la mine de combustible de chaque gisement (fuel.ts) */
   fuelPlants: Record<number, number> = {};
+  /** raffineries de carburant posées aux mines de combustible, par gisement (fuel.ts, `mineRefineryBuilder`) */
+  mineRefs: Record<number, { x: number; y: number }> = {};
+  /** gisement où la raffinerie n'a pas trouvé de place : pas de nouvel essai avant ce tick */
+  mineRefNext: Record<number, number> = {};
   // marine et transports : données simples (sauvegardées telles quelles ; absentes d'une vieille sauvegarde,
   // elles gardent leur valeur de départ)
   arsenal: ArsenalState = newArsenal();
@@ -392,6 +397,7 @@ export class SkirmishAI implements Bot {
       economy(this, out);
       feedThink(this, out);
       arsenalThink(this, out);
+      mineRefineThink(this, out);
     }
     if (this.thinkN % 60 === 5) this.moveRally();
     if (this.thinkN % 2 === 1) {

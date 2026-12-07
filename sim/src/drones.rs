@@ -858,7 +858,7 @@ fn plan_generator(w: &mut World, b: usize, fl: &Flights, rb: &mut RelayBusy) {
     let near = stores_near(w, owner, x, y, NEAR_SUPPLY * TILE);
     let all = if relays { supply_stores(w, owner, x, y, NEAR_SUPPLY * TILE, RELAY_RANGE * TILE) } else { Vec::new() };
     let mut want = [0u32; N];
-    for it in [HYDROCARBON, FUEL, ENERGY_CELL] {
+    for it in crate::buildings::FUEL_ORDER {
         let e = crate::buildings::fuel_energy(kind, it);
         if e > 0 && room >= e && near.iter().chain(all.iter()).any(|&(_, st)| st.has(w, it) > 0) {
             want[it as usize] = (room / e) as u32;

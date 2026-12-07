@@ -30,6 +30,10 @@ pub fn fuel_for(bb: &Building, item: u8) -> i32 {
     }
 }
 
+/// Combustibles dans l'ordre où un générateur les prend (dépôt collé, drone, relais, chariot) : le plus riche
+/// d'abord. Le carburant raffiné passe avant l'hydrocarbure brut, que la raffinerie peut encore valoriser.
+pub const FUEL_ORDER: [u8; 3] = [ENERGY_CELL, FUEL, HYDROCARBON];
+
 /// Objet combustible (hydrocarbure, carburant, cellule d'énergie) : le tapis ou le bras qui le
 /// transporte est alimenté par lui et ne s'arrête pas, même hors zone électrique.
 #[inline]
@@ -83,7 +87,7 @@ pub(super) fn feed_generator_from_depot(w: &mut World, b: usize) {
     if depots.is_empty() {
         return;
     }
-    for it in [HYDROCARBON, FUEL, ENERGY_CELL] {
+    for it in FUEL_ORDER {
         let e = fuel_for(&w.buildings[b], it);
         if e <= 0 || w.buildings[b].fuel + e > tank_of(&w.buildings[b]) {
             continue;

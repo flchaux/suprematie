@@ -1,5 +1,5 @@
 // Combustible des générateurs : dépôts collés aux générateurs et mines de combustible (builders et chantiers).
-import { BUILD_FULL, type BotBuilding } from "@supreme/shared";
+import { BUILD_FULL, setRecipe, type BotBuilding, type Cmd } from "@supreme/shared";
 import { landComponents } from "./land.ts";
 import { newProject, type Project, type SpotState } from "./engineers.ts";
 import type { EngBuilder } from "./builders.ts";
@@ -32,6 +32,31 @@ export function wellValue(ai: SkirmishAI, i: number): number {
   return ((ai.ctx.map.spots[i]?.purity || 100) / 100) * rate;
 }
 
+/** Hydrocarbure que traite une raffinerie (1 par seconde, 2 par carburant en 2 s), compté en kW brûlés bruts. */
+const REFINERY_KW = 1500;
+/** Un carburant (2 hydrocarbures) donne 5 fois l'énergie d'un hydrocarbure : 2,5 fois plus par hydrocarbure. */
+const REFINE_GAIN = 2.5;
+
+/** Combustible en réserve, compté en hydrocarbures (un carburant en vaut 5 au générateur). */
+export function fuelUnits(stash: (i: number) => number, ai: SkirmishAI): number {
+  return stash(ai.ids.item.hydrocarbon) + 5 * stash(ai.ids.item.fuel);
+}
+
+/** La raffinerie de la mine de combustible `i` est achevée. */
+export function mineRefined(ai: SkirmishAI, i: number): boolean {
+  const r = ai.mineRefs[i];
+  return !!r && ai.placementState({ kind: ai.ids.b.refinery, x: r.x, y: r.y, dir: 0 }) === 3;
+}
+
+/** kW que rend la mine `i` : son puits (1 000 kW sur un puits plein normal) ; raffiné, 2,5 fois plus pour ce que sa
+ * raffinerie traite, le surplus brûlé brut. */
+export function mineKw(ai: SkirmishAI, i: number): number {
+  const well = 1000 * wellValue(ai, i);
+  if (!mineRefined(ai, i)) return well;
+  const r = Math.min(well, REFINERY_KW);
+  return r * REFINE_GAIN + (well - r);
+}
+
 /** Ce que brûle un générateur de base d'une centrale avancée (kW). */
 const PLANT_GEN_KW = 400;
 
@@ -40,7 +65,7 @@ const PLANT_GEN_KW = 400;
 export function fuelCapacity(ai: SkirmishAI): number {
   let kw = 0;
   for (const i of ai.fuelMines) {
-    const well = 1000 * wellValue(ai, i);
+    const well = mineKw(ai, i);
     const gens = ai.fuelPlants[i] ?? 0;
     kw += gens > 0 ? Math.min(well, gens * PLANT_GEN_KW) : well;
   }
@@ -55,9 +80,9 @@ export function fuelWeak(ai: SkirmishAI): boolean {
 
 /** La réserve d'hydrocarbure est restée presque vide ces 30 dernières secondes. */
 export function fuelShort(ai: SkirmishAI): boolean {
-  const hc = ai.ids.item.hydrocarbon;
-  if (ai.tick < 2400 || ai.stock(hc) >= 6) return false;
-  return ai.stockHist.every((h) => h[hc] < 6);
+  const it = ai.ids.item;
+  if (ai.tick < 2400 || fuelUnits((i) => ai.stock(i), ai) >= 6) return false;
+  return ai.stockHist.every((h) => (h[it.hydrocarbon] ?? 0) + 5 * (h[it.fuel] ?? 0) < 6);
 }
 
 /** Mines de combustible en place ou en chantier (une mine détruite libère son gisement). */
@@ -69,6 +94,7 @@ export function fuelMineCount(ai: SkirmishAI): number {
     if (st === 1 || st === 3) return true;
     if (s.st === 1) s.st = 0;
     delete ai.fuelPlants[i];
+    delete ai.mineRefs[i];
     return false;
   });
   return ai.fuelMines.length;
@@ -184,6 +210,7 @@ export function fuelBuilders(ai: SkirmishAI, L: EngBuilder[]): void {
   const me = ai.ctx.slot;
   const data = ai.ctx.data;
   rescueBuilder(ai, L);
+  mineRefineryBuilder(ai, L);
   const dep = ai.ids.b.depot;
   // générateurs sans dépôt collé (construit ou prévu) : le générateur principal d'abord
   const depots: [number, number][] = [];
@@ -229,7 +256,7 @@ export function fuelBuilders(ai: SkirmishAI, L: EngBuilder[]): void {
   if (short) want = Math.max(want, n + 1);
   // assez d'hydrocarbure en réserve : pas de mine de plus, sauf si l'énergie manque (cette réserve peut dormir dans le
   // dépôt d'une centrale avancée, hors de portée des drones des générateurs de la base)
-  const plenty = ai.stock(ai.ids.item.hydrocarbon) > 150 && ai.dryGens < 2 && !(weak && ai.me.powerProd < ai.me.powerUse * 0.9) && !short;
+  const plenty = fuelUnits((i) => ai.stock(i), ai) > 150 && ai.dryGens < 2 && !(weak && ai.me.powerProd < ai.me.powerUse * 0.9) && !short;
   if (n >= Math.min(want, MAX_FUEL_MINES) || (n > 0 && plenty)) return;
   L.push({ name: "fuel", prio: n === 0 ? 995 : short || fuelWeak(ai) ? 950 : 770, remote: n > 0, est: [18, 5], make: () => makeFuelMine(ai, n) });
 }
@@ -313,4 +340,78 @@ export function makeFuelMine(ai: SkirmishAI, n: number): Project | null {
     return p;
   }
   return null;
+}
+
+// ---------- Raffinage ----------
+// Un carburant (2 hydrocarbures) vaut 5 hydrocarbures au générateur, qui le prend avant l'hydrocarbure brut (sim
+// `FUEL_ORDER`) : une raffinerie posée au dépôt d'une mine de combustible (un bras l'en alimente, un autre y remet le
+// carburant) tire 2,5 fois plus d'énergie du même puits. Une par mine, la plus riche d'abord, dès la recherche
+// Hydrocarbures faite.
+
+/** Raffinerie de l'arsenal déjà posée sur le dépôt de la mine `i` (arsenal.ts, `makeRefinery`). */
+function arsenalRefineryAt(ai: SkirmishAI, i: number): { x: number; y: number } | null {
+  const r = ai.arsenal.refinery;
+  const s = ai.spots[i];
+  return r && Math.abs(r.x - s.x) <= 6 && Math.abs(r.y - s.y) <= 6 ? r : null;
+}
+
+/** Dépôt achevé collé devant l'extracteur de la mine (sx, sy). */
+function mineDepot(ai: SkirmishAI, sx: number, sy: number): BotBuilding | null {
+  return ai.ix.buildingsBy[ai.ctx.slot].find((b) => b.kind === ai.ids.b.depot && b.build >= BUILD_FULL && Math.abs(b.x - sx) + Math.abs(b.y - sy) === 2 && (b.x === sx || b.y === sy)) ?? null;
+}
+
+function mineRefineryBuilder(ai: SkirmishAI, L: EngBuilder[]): void {
+  if ((ai.ctx.race ?? 0) !== 0 || !ai.has(ai.ids.t.hydrocarbons) || ai.projects.some((p) => p.name === "mineref")) return;
+  const ref = ai.ids.b.refinery;
+  for (const k of Object.keys(ai.mineRefs)) {
+    const i = Number(k);
+    const r = ai.mineRefs[i];
+    if (!ai.fuelMines.includes(i) || ai.placementState({ kind: ref, x: r.x, y: r.y, dir: 0 }) === 0) delete ai.mineRefs[i];
+  }
+  const cand: number[] = [];
+  for (const i of ai.fuelMines) {
+    if (ai.mineRefs[i] || (ai.mineRefNext[i] ?? 0) > ai.tick) continue;
+    const a = arsenalRefineryAt(ai, i);
+    if (a) {
+      ai.mineRefs[i] = a;
+      continue;
+    }
+    const s = ai.spots[i];
+    if (ai.placementState({ kind: ai.ids.b.extractor, x: s.x, y: s.y, dir: 0 }) === 3 && mineDepot(ai, s.x, s.y) && wellValue(ai, i) >= 0.3) cand.push(i);
+  }
+  if (!cand.length) return;
+  cand.sort((a, b) => wellValue(ai, b) - wellValue(ai, a) || a - b);
+  // l'énergie manque : la raffinerie rend plus vite qu'une mine neuve, loin
+  const low = ai.me.powerProd < ai.me.powerUse * 0.9;
+  L.push({ name: "mineref", prio: low ? 955 : 790, remote: true, est: [14, 4, 8, 5, 4], make: () => makeMineRefinery(ai, cand) });
+}
+
+function makeMineRefinery(ai: SkirmishAI, cand: number[]): Project | null {
+  for (const i of cand) {
+    const s = ai.spots[i];
+    const dep = mineDepot(ai, s.x, s.y);
+    const places = dep ? ai.planner.planMineRefinery(s.x, s.y, dep.x, dep.y) : null;
+    if (!places) {
+      ai.mineRefNext[i] = ai.tick + 6000;
+      continue;
+    }
+    ai.mineRefs[i] = { x: places[0].x, y: places[0].y };
+    ai.log("raffinerie de carburant à la mine du puits", i, "valeur", wellValue(ai, i).toFixed(2));
+    return newProject(ai, "mineref", places, { remote: true });
+  }
+  return null;
+}
+
+/** Recette des raffineries des mines : carburant. */
+export function mineRefineThink(ai: SkirmishAI, out: Cmd[]): void {
+  const ref = ai.ids.b.refinery;
+  for (const k of Object.keys(ai.mineRefs)) {
+    const r = ai.mineRefs[Number(k)];
+    const id = ai.ctx.sim.buildingAt(r.x, r.y);
+    const b = id ? ai.ix.bref.get(id) : undefined;
+    if (!b || b.owner !== ai.ctx.slot || b.kind !== ref || b.build < BUILD_FULL || b.recipe === ai.ids.r.fuel) continue;
+    if (ai.tick - (ai.arsenal.lastRecipe[b.ref] ?? -1e9) <= 100) continue;
+    out.push(setRecipe(b.ref, ai.ids.r.fuel));
+    ai.arsenal.lastRecipe[b.ref] = ai.tick;
+  }
 }
