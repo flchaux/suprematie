@@ -378,3 +378,40 @@ fn twin_row_hands_output_along_to_the_only_outlet() {
     assert!(ma + 3 >= mc, "la première usine ralentit : {ma} contre {mc}");
     assert_eq!(on_belt + outs, ma + mb + mc, "rien ne se perd ni ne se duplique");
 }
+
+// ---------- Laboratoires : lots de données partagés le long d'une ligne ----------
+
+/// Ligne de quatre laboratoires collés, nourrie par un seul tapis qui finit dans le premier : les lots
+/// passent de proche en proche jusqu'au dernier, et tous avancent la recherche (palier 2 : deux sortes de
+/// lots), sans perte ni duplication.
+#[test]
+fn lab_row_fed_from_one_side_shares_packs() {
+    let mut w = world();
+    let labs: Vec<usize> = (0..4).map(|k| put(&mut w, B_LAB, 100 + 2 * k, 100, 0)).collect();
+    assert_eq!(twins_of(&w, labs[1]), vec![labs[0], labs[2]]);
+    let t = (1..TECHS.len()).find(|&t| TECHS[t].race == RACE_INDUS && TECHS[t].tier == 2).unwrap() as u8;
+    // recherche déjà acquise : les laboratoires y travaillent sans fin (rien ne la termine)
+    w.players[0].researched.set(t);
+    w.players[0].research = t;
+    let belt = feed_belt_into_a(&mut w);
+    let line = w.buildings[belt].line as usize;
+    assert!(own_feed(&w, labs[0]) && !own_feed(&w, labs[1]));
+    let mut c = Crafts::new(labs.len());
+    let mut injected = 0u32;
+    for i in 0..6000u32 {
+        if crate::belts::put_on_belt(&mut w, belt, PACK1 + (i % 2) as u8) {
+            injected += 1;
+        }
+        w.step(&[]);
+        c.watch(&w, &labs);
+    }
+    let held: u32 = labs.iter().map(|&l| w.buildings[l].inv[..2].iter().map(|&x| x as u32).sum::<u32>()).sum();
+    let busy: u32 = labs.iter().map(|&l| w.buildings[l].working as u32).sum();
+    let used = 2 * (c.made.iter().sum::<u32>() + busy);
+    let left = w.belts.lines[line].items.len() as u32;
+    println!("recherches {:?}, lots en stock {held}, sur le tapis {left}, posés {injected}", c.made);
+    for (k, &m) in c.made.iter().enumerate() {
+        assert!(m >= 3, "le laboratoire {k} de la ligne ne reçoit rien : {:?}", c.made);
+    }
+    assert_eq!(used + held + left, injected, "rien ne se perd ni ne se duplique");
+}
