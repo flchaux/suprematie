@@ -24,9 +24,11 @@ export const T = {
   Air: 2,
   /** valeur économique des bâtiments (coût) */
   Eco: 3,
+  /** défenses fixes : la part de `Surface` qui vient des bâtiments armés achevés (tourelles, bastions, nids, organes) */
+  Fixed: 4,
 } as const;
 export type T = (typeof T)[keyof typeof T];
-const NL = 4;
+const NL = 5;
 
 interface KindPower {
   ground: number; // puissance contre le sol
@@ -143,6 +145,7 @@ export class Intel {
       const c = this.cell(b.x * TILE, b.y * TILE);
       if (k.ground) {
         L[T.Surface][c] += k.ground;
+        L[T.Fixed][c] += k.ground;
         this.turrets[b.owner] += k.ground;
       }
       if (k.aa) {
