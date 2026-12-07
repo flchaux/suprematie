@@ -47,6 +47,8 @@ pub const THRASH_AT: [u32; 2] = [40, 80];
 pub const REST_MIN: u32 = 400;
 pub const REST_MAX: u32 = 800;
 pub const ABORT_REST: u32 = 100;
+/// présage retombé : il guette sous le point, à l'écoute, au plus 15 s (puis se repose)
+pub const LURK_TICKS: u32 = 300;
 pub const WOUNDED_REST: u32 = 2400;
 pub const FLEE_TICKS: u32 = 200;
 /// Remontée sans proie : toutes les 2 à 4 minutes.
@@ -86,6 +88,8 @@ pub const PH_WARN: i32 = 0;
 pub const PH_STRIKE: i32 = 1;
 pub const PH_DIVE: i32 = 2;
 pub const PH_DEATH: i32 = 3;
+/// présage retombé : les proies du cercle se sont immobilisées, il ne sort pas
+pub const PH_CALM: i32 = 4;
 
 /// États d'un ver.
 pub const S_PROWL: u8 = 0;
@@ -580,6 +584,10 @@ fn update_worm(w: &mut World, k: usize, hear: bool) {
                 }
                 return;
             }
+            // proies immobiles : il guette dessous, sans prévenir, jusqu'à ce qu'elles bougent (ou que la piste se taise)
+            if still_prey(w, m.x, m.y, PREY_R) {
+                return;
+            }
             // en avant de la colonne, sinon sur elle
             match aim(w, m.x, m.y) {
                 Some(((ax, ay), _)) if strike_allowed(w, ax, ay) => warn(w, k, ax, ay),
@@ -589,7 +597,13 @@ fn update_worm(w: &mut World, k: usize, hear: bool) {
         }
         S_WARN => {
             if tick >= m.until {
-                rise(w, k);
+                // il ne sort que si le mouvement continue : des proies à portée d'écoute (PREY_R), toutes immobiles,
+                // le retiennent ; sans proie (colonne loin, remontée d'elle-même), il sort
+                if still_prey(w, m.x, m.y, PREY_R) {
+                    calm(w, k);
+                } else {
+                    rise(w, k);
+                }
             }
         }
         S_RISE | S_UP | S_DIVE => surfaced(w, k),
@@ -685,6 +699,24 @@ pub fn warn(w: &mut World, k: usize, x: i32, y: i32) {
     m.ty = y;
     let mask = players_near(w, x, y, ALERT_R);
     w.ev(EV_WORM, x, y, PH_WARN | STRIKE_R << 4 | (WARN_TICKS as i32) << 12, mask);
+}
+
+/// Des proies à moins de `r` cases du point, et aucune ne bouge (aucun bruit au dernier tick) ?
+pub fn still_prey(w: &World, x: i32, y: i32, r: i32) -> bool {
+    let list = preys_near(w, x, y, r);
+    !list.is_empty() && list.iter().all(|&s| noise(w, s) == 0)
+}
+
+/// Le présage retombe : les proies se sont figées. Il reste dessous et guette (chasse sur place, LURK_TICKS au plus) :
+/// qu'une proie bouge et il prévient de nouveau ; que la piste se taise et il repart rôder.
+fn calm(w: &mut World, k: usize) {
+    let (x, y) = (w.nature.dunes.worms[k].x, w.nature.dunes.worms[k].y);
+    let mask = players_near(w, x, y, ALERT_R);
+    w.ev(EV_WORM, x, y, PH_CALM | STRIKE_R << 4, mask);
+    set_state(w, k, S_HUNT, LURK_TICKS);
+    let m = &mut w.nature.dunes.worms[k];
+    m.tx = x;
+    m.ty = y;
 }
 
 /// Il crève le sable : le corps apparaît (unité de la faune) et la frappe a lieu.

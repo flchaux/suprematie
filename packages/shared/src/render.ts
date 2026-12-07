@@ -72,8 +72,11 @@ export const EV = {
    * alertés) ; phases WORM_PHASE */
   WORM: 110,
 } as const;
-/** Phases de EV.WORM : présage (le sable ondule), frappe (il crève le sable), plongée, mort. */
-export const WORM_PHASE = { WARN: 0, STRIKE: 1, DIVE: 2, DEATH: 3 } as const;
+/**
+ * Phases de EV.WORM : présage (le sable ondule), frappe (il crève le sable), plongée, mort, présage retombé (les
+ * proies se sont figées : il ne sort pas ; masque : les joueurs qui avaient une proie près du point).
+ */
+export const WORM_PHASE = { WARN: 0, STRIKE: 1, DIVE: 2, DEATH: 3, CALM: 4 } as const;
 
 /** Raisons de EV.LINK_FAILED (R_… dans sim/src/liaisons.rs). Détail : FULL, véhicules au plus par gare ; COST, objet |
  * quantité qui manque << 8 ; UNIT_CAP, plafond d'unités ; WAITS, liaison faite mais en attente (LINK_WAIT) ; RECHARGE,

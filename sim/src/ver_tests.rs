@@ -4,7 +4,7 @@
 use crate::biomes::{DESERT, PRAIRIE};
 use crate::data::*;
 use crate::fixed::{dist2, TILE};
-use crate::orders::O_MOVE;
+use crate::orders::{O_MOVE, O_STOP};
 use crate::ver::*;
 use crate::world::*;
 
@@ -69,6 +69,24 @@ fn go(w: &mut World, p: u8, list: &[usize], tx: i32, ty: i32) {
     let mut data = vec![cmd.len() as i32];
     data.extend(cmd);
     w.step(&data);
+}
+
+/// Arrêt des unités `list` du joueur `p`.
+fn stop(w: &mut World, p: u8, list: &[usize]) {
+    let mut cmd = vec![O_STOP, p as i32, list.len() as i32];
+    cmd.extend(list.iter().map(|&s| w.unit_id(s) as i32));
+    let mut data = vec![cmd.len() as i32];
+    data.extend(cmd);
+    w.step(&data);
+}
+
+/// Leurre : une flak mobile du joueur 0 (elle ne tire que sur les avions) qui passe près du point de frappe (tx, ty)
+/// (cases) pendant le présage, à 5 cases du centre, et roule encore à la fin : le ver ne sort que si une proie bouge.
+fn decoy(w: &mut World, tx: i32, ty: i32) -> usize {
+    let kind = UNITS.iter().position(|u| u.key == "mobile_aa").unwrap() as u16;
+    let s = unit(w, kind, 0, tx - 5, ty - 10);
+    go(w, 0, &[s], tx - 5, ty + 40);
+    s
 }
 
 /// Colonne de `n` unités du joueur `p`, en rangs de 5 (1,5 case d'écart), dont le premier rang est en (tx, ty).
@@ -152,6 +170,52 @@ fn a_small_slow_troop_crosses_but_a_big_fast_column_wakes_the_worm() {
 }
 
 #[test]
+fn a_column_that_freezes_holds_the_worm_back() {
+    // quinze chars réveillent le ver ; au présage, la colonne s'arrête net
+    let mut w = world();
+    let k = add_worm(&mut w, C, C - 25);
+    let tanks = column(&mut w, U_LIGHT_TANK, 0, 15, C - 50, C);
+    go(&mut w, 0, &tanks, C + 50, C);
+    let state = |w: &World| w.nature.dunes.worms[k].state;
+    let mut warned = false;
+    for _ in 0..800 {
+        w.step(&[]);
+        if state(&w) == S_WARN {
+            warned = true;
+            break;
+        }
+    }
+    assert!(warned, "pas de présage");
+    stop(&mut w, 0, &tanks);
+    // le présage retombe : il ne sort pas, le joueur l'apprend, aucun char n'est touché
+    let mut calm = false;
+    for _ in 0..WARN_TICKS + 20 {
+        w.step(&[]);
+        calm |= w.events.chunks(5).any(|e| e[0] == EV_WORM && e[3] & 15 == PH_CALM && e[4] & 1 != 0);
+        assert!(!matches!(state(&w), S_RISE | S_UP), "il sort sous une colonne immobile");
+    }
+    assert!(calm, "pas d'événement de présage retombé pour le joueur 0");
+    assert_eq!(state(&w), S_HUNT, "il ne guette pas sous la colonne");
+    assert!(tanks.iter().all(|&s| w.units.alive[s] && w.units.hp[s] == udef(U_LIGHT_TANK).hp));
+    // tant qu'elle reste figée, il guette sans prévenir de nouveau
+    for _ in 0..100 {
+        w.step(&[]);
+        assert_eq!(state(&w), S_HUNT, "il bouge sous une colonne immobile");
+    }
+    // elle repart : nouveau présage, et cette fois il surgit
+    go(&mut w, 0, &tanks, C + 50, C);
+    let mut rose = false;
+    for _ in 0..400 {
+        w.step(&[]);
+        if w.nature.dunes.worms[k].body != NONE {
+            rose = true;
+            break;
+        }
+    }
+    assert!(rose, "il ne surgit pas sous la colonne repartie");
+}
+
+#[test]
 fn the_worm_rises_strikes_and_dives() {
     let mut w = world();
     let k = add_worm(&mut w, C, C);
@@ -159,7 +223,7 @@ fn the_worm_rises_strikes_and_dives() {
     let tank = unit(&mut w, U_LIGHT_TANK, 0, C + 5, C);
     let far = unit(&mut w, U_LINE_ROBOT, 0, C + 12, C);
     let robot_id = w.unit_id(robot);
-    steps(&mut w, 1);
+    decoy(&mut w, C, C);
     let (x, y) = (C * TILE + TILE / 2, C * TILE + TILE / 2);
     warn(&mut w, k, x, y);
     assert_eq!(w.nature.dunes.worms[k].state, S_WARN);
@@ -221,6 +285,7 @@ fn the_worm_ignores_the_transhumants() {
     }
     // pris dans la frappe, ils sont épargnés ; le char des Industriels, lui, est touché
     let (x, y) = (w.units.x[drover], w.units.y[drover]);
+    decoy(&mut w, x.div_euclid(TILE), y.div_euclid(TILE));
     warn(&mut w, k, x, y);
     assert!(w.events.chunks(5).any(|e| e[0] == EV_WORM && e[4] & 4 == 0), "le joueur Transhumant n'est pas alerté");
     steps(&mut w, WARN_TICKS + RISE_TICKS + SURFACE_TICKS);
@@ -246,6 +311,7 @@ fn the_commander_and_the_queen_survive_the_strike() {
     steps(&mut w, 1);
     let (full_c, full_q) = (w.units.hp[cmd], w.units.hp[queen]);
     assert_eq!((full_c, full_q), (w.max_hp(cmd), w.max_hp(queen)));
+    decoy(&mut w, C, C);
     warn(&mut w, k, C * TILE + TILE / 2, C * TILE + TILE / 2);
     // toute la sortie : frappe et deux coups de queue
     steps(&mut w, WARN_TICKS + RISE_TICKS + SURFACE_TICKS + DIVE_TICKS + 2);

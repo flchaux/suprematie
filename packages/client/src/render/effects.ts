@@ -14,6 +14,8 @@ const tmpS = new THREE.Vector3();
 const tmpN = new THREE.Vector3();
 const Z = new THREE.Vector3(0, 0, 1);
 const Y = new THREE.Vector3(0, 1, 0);
+/** caillou qui tressaute sur le sable d'un présage (couleur recopiée par la réserve des débris) */
+const pebble = new THREE.Color();
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
 /**
@@ -625,7 +627,8 @@ export class Effects {
 
   /**
    * Présage d'un ver des dunes : le sable ondule en cercles partis du centre et fume sur tout le cercle de la
-   * frappe, de plus en plus fort (`k` : 0 au début du présage, 1 à la frappe).
+   * frappe, le sol vibre (grains de sable et petits cailloux qui sautillent), de plus en plus fort (`k` : 0 au début
+   * du présage, 1 à la frappe).
    */
   sandSign(x: number, z: number, r: number, k: number, dt: number): void {
     if (dt <= 0 || !this.inView(x, z, r + 4)) return;
@@ -637,6 +640,21 @@ export class Effects {
       const px = x + Math.cos(a) * d;
       const pz = z + Math.sin(a) * d;
       this.smoke.spawn({ x: px, y: groundHeight(this.map, px, pz) + 0.1, z: pz, vx: rnd(-0.3, 0.3), vy: rnd(0.4, 1.4) * (0.6 + k), vz: rnd(-0.3, 0.3), life: rnd(0.8, 1.6), s0: 0.4, s1: 1.4 + k, c0: [0.62, 0.52, 0.36], c1: [0.72, 0.64, 0.5], a: 0.45, drag: 1.2, grav: -0.4 });
+    }
+    // le sol vibre : grains de sable qui sautillent et petits cailloux qui tressautent sur tout le cercle, de plus en plus
+    for (let i = 0, n = this.n(dt * (30 + 90 * k)); i < n; i++) {
+      const a = rnd(0, Math.PI * 2);
+      const d = r * Math.sqrt(Math.random());
+      const px = x + Math.cos(a) * d;
+      const pz = z + Math.sin(a) * d;
+      this.smoke.spawn({ x: px, y: groundHeight(this.map, px, pz) + 0.04, z: pz, vx: rnd(-0.15, 0.15), vy: rnd(0.8, 1.6) * (0.7 + 0.6 * k), vz: rnd(-0.15, 0.15), life: rnd(0.25, 0.4), s0: 0.07, s1: 0.05, c0: [0.66, 0.56, 0.4], a: 0.9, grav: -9 });
+    }
+    for (let i = 0, n = this.n(dt * (4 + 14 * k)); i < n; i++) {
+      const a = rnd(0, Math.PI * 2);
+      const d = r * Math.sqrt(Math.random());
+      const px = x + Math.cos(a) * d;
+      const pz = z + Math.sin(a) * d;
+      this.debris.spawn(px, groundHeight(this.map, px, pz) + 0.03, pz, rnd(0.5, 0.9) * (0.7 + 0.6 * k), rnd(0.05, 0.1), pebble.setRGB(rnd(0.32, 0.45), rnd(0.28, 0.38), rnd(0.2, 0.28)));
     }
   }
 
