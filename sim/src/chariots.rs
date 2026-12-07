@@ -510,7 +510,7 @@ fn demand(w: &World, s: usize, h: Store, b: usize) -> Vec<(u8, u16)> {
         BClass::Crafter => {}
         BClass::Power => {
             let room = (buildings::tank_of(bb) - bb.fuel).max(0);
-            return [HYDROCARBON, FUEL, ENERGY_CELL]
+            return buildings::FUEL_ORDER
                 .into_iter()
                 .find(|&it| buildings::fuel_for(bb, it) > 0 && h.has(w, it) > 0)
                 .map(|it| (it, (room / buildings::fuel_for(bb, it).max(1)).min(cap as i32) as u16))
