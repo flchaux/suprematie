@@ -327,6 +327,7 @@ fn share_inputs(w: &mut World, b: usize, twins: &[usize]) {
         }
     };
     let factory = w.buildings[b].def().class == BClass::Factory;
+    let lab = w.buildings[b].def().class == BClass::Lab;
     let get = |bb: &Building, j: usize| if factory { factory_has(bb, j as u8) } else { bb.inv[j] };
     // à l'arrêt faute d'ingrédients, et pas parce que ses produits ne partent pas
     let idle = |bb: &Building| {
@@ -334,17 +335,33 @@ fn share_inputs(w: &mut World, b: usize, twins: &[usize]) {
     };
     // fournisseurs propres, calculés à la demande (un parcours du pourtour)
     let mut b_feed: Option<bool> = None;
+    // laboratoires : distance à un laboratoire nourri, calculée à la demande
+    let mut b_hops: Option<Option<usize>> = None;
     for &c in twins {
         let mut c_feed: Option<bool> = None;
+        let mut c_hops: Option<Option<usize>> = None;
         for &(j, it, need) in &slots {
             let (mine, theirs) = (get(&w.buildings[b], j), get(&w.buildings[c], j));
-            let (from, to, have, gap) = if mine >= theirs + 2 {
+            let (from, to, have, gap) = if mine > theirs {
                 (b, c, theirs, mine - theirs)
-            } else if theirs >= mine + 2 {
+            } else if theirs > mine {
                 (c, b, mine, theirs - mine)
             } else {
                 continue;
             };
+            // écart d'un seul objet : seulement le long d'une ligne de laboratoires, vers celui qui est plus loin
+            // d'un laboratoire nourri (voir `feed_hops`)
+            if gap < 2 {
+                if !lab || have >= LAB_HOLD || !(w.buildings[from].working || have + gap > need) {
+                    continue;
+                }
+                let hb = *b_hops.get_or_insert_with(|| feed_hops(w, b));
+                let hc = *c_hops.get_or_insert_with(|| feed_hops(w, c));
+                let (hf, ht) = if from == b { (hb, hc) } else { (hc, hb) };
+                if !hf.is_some_and(|f| ht.is_some_and(|t| f < t)) {
+                    continue;
+                }
+            }
             let fed = if to == b { *b_feed.get_or_insert_with(|| own_feed(w, b)) } else { *c_feed.get_or_insert_with(|| own_feed(w, c)) };
             let mut k = if !fed {
                 1
@@ -353,6 +370,9 @@ fn share_inputs(w: &mut World, b: usize, twins: &[usize]) {
             } else {
                 continue;
             };
+            if k == 0 {
+                continue;
+            }
             if factory {
                 k = k.min(factory_room(&w.buildings[to], it));
                 if k == 0 {
@@ -367,6 +387,38 @@ fn share_inputs(w: &mut World, b: usize, twins: &[usize]) {
             w.buildings[to].wake = 0;
         }
     }
+}
+
+/// Lots de chaque sorte qu'un laboratoire prend par ses bras et ses tapis (voir `accepts`).
+pub(super) const LAB_HOLD: u16 = 2;
+
+/**
+ * Ligne de laboratoires : nombre de jumelles à traverser depuis `b` pour atteindre un laboratoire qui a ses
+ * propres fournisseurs (`own_feed` ; 0 pour `b` lui-même), parcours en largeur de `MAX_ROW` machines au plus.
+ * Un laboratoire ne prend que `LAB_HOLD` lots de chaque sorte, si bien que l'écart de 2 exigé entre jumelles
+ * ne dépasserait jamais la voisine du laboratoire nourri. À un objet d'écart, un lot passe donc encore d'un
+ * laboratoire à une voisine plus loin du fournisseur : il ne coule que dans ce sens (jamais d'aller-retour),
+ * et seulement si la donneuse n'en a pas besoin tout de suite (elle travaille déjà, ou en a plus que sa
+ * recherche n'en prend). `None` : aucun laboratoire nourri dans la ligne.
+ */
+fn feed_hops(w: &World, b: usize) -> Option<usize> {
+    let mut seen: Vec<(usize, usize)> = vec![(b, 0)];
+    let mut v = [0usize; MAX_TWINS];
+    let mut i = 0;
+    while i < seen.len() {
+        let (m, d) = seen[i];
+        i += 1;
+        if own_feed(w, m) {
+            return Some(d);
+        }
+        let n = twins_into(w, m, &mut v);
+        for &c in &v[..n] {
+            if seen.len() < MAX_ROW && !seen.iter().any(|s| s.0 == c) {
+                seen.push((c, d + 1));
+            }
+        }
+    }
+    None
 }
 
 /// Sorties propres d'un fabricant pour son produit `it` : ses bras, ses tapis de sortie et les voisins
