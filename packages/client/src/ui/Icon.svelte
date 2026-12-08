@@ -3,6 +3,11 @@
   // Les icônes d'objets, de bâtiments et d'unités sont des images générées (voir sprites.ts).
   export const ICONS: Record<string, string> = {
     stop: '<rect x="6" y="6" width="12" height="12"/>',
+    // postures de combat (game/stances.ts) : viseur, drapeau planté, bouclier qui renvoie, viseur barré
+    stance_fire: '<circle cx="12" cy="12" r="6.5"/><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5"/><circle cx="12" cy="12" r="1"/>',
+    stance_hold: '<path d="M7 21V3.5"/><path d="M7 4h10l-2.5 3.5L17 11H7"/><path d="M3.5 21h7"/>',
+    stance_return: '<path d="M11 3.5 4.5 6v5.5c0 4.2 2.8 7.4 6.5 8.5"/><path d="M13 12.5h8M18 9.5l3 3-3 3"/>',
+    stance_cease: '<circle cx="12" cy="12" r="6.5"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/><path d="M4.5 4.5l15 15"/>',
     journal: '<rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M8 8h8M8 12h8M8 16h5"/>',
     recipe: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h3M8 12h3M8 16h3"/><path d="M14 8l2 2 2-2M14 14h4"/>',
     attack: '<path d="M4 20 14 10"/><path d="M12 4h8v8"/><path d="M20 4 11 13"/><path d="M6 14l4 4"/>',

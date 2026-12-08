@@ -35,6 +35,7 @@ pub mod invasion;
 pub mod mine;
 pub mod orders;
 pub mod plans;
+pub mod postures;
 pub mod priorite;
 pub mod puits;
 pub mod ponte;
@@ -178,6 +179,19 @@ pub extern "C" fn unit_orders(n_bytes: u32) -> *const u8 {
         (0..n).map(|i| u32::from_le_bytes([b[i * 4], b[i * 4 + 1], b[i * 4 + 2], b[i * 4 + 3]])).collect()
     });
     let v = with_world(|w| render::unit_orders(w, &ids), Vec::new());
+    set_out_i32(&v)
+}
+
+/// Postures de combat des unités et bâtiments dont les références (u32) sont dans le tampon d'entrée : une par
+/// référence, -1 pour ce qui n'en prend pas (voir render::stances).
+#[no_mangle]
+pub extern "C" fn stances(n_bytes: u32) -> *const u8 {
+    let refs: Vec<u32> = INBUF.with(|b| {
+        let b = b.borrow();
+        let n = (n_bytes as usize).min(b.len()) / 4;
+        (0..n).map(|i| u32::from_le_bytes([b[i * 4], b[i * 4 + 1], b[i * 4 + 2], b[i * 4 + 3]])).collect()
+    });
+    let v = with_world(|w| render::stances(w, &refs), Vec::new());
     set_out_i32(&v)
 }
 
@@ -834,6 +848,8 @@ mod pause_tests;
 mod sorties_tests;
 #[cfg(test)]
 mod plans_tests;
+#[cfg(test)]
+mod postures_tests;
 pub mod stress;
 #[cfg(test)]
 mod ameliorations_tests;

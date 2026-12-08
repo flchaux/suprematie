@@ -1114,6 +1114,28 @@ pub fn unit_orders(w: &World, ids: &[u32]) -> Vec<i32> {
     out
 }
 
+/// Postures de combat (fiche de sélection, voir postures.rs) : pour chaque référence demandée, la posture de l'unité
+/// ou du bâtiment (0 à 3), -1 pour un bâtiment qui n'en prend pas (ni défense ni usine) ou une référence inconnue.
+pub fn stances(w: &World, refs: &[u32]) -> Vec<i32> {
+    refs.iter()
+        .take(2000)
+        .map(|&r| {
+            if let Some(s) = w.unit(r) {
+                crate::postures::unit_stance(w, s) as i32
+            } else if let Some(b) = w.building(r) {
+                let bb = &w.buildings[b];
+                if crate::postures::building_takes(bb, crate::postures::STANCE_FIRE) {
+                    (bb.stance & crate::postures::STANCE_MASK) as i32
+                } else {
+                    -1
+                }
+            } else {
+                -1
+            }
+        })
+        .collect()
+}
+
 /// Constructions prévues d'un joueur : ordres de construction pas encore commencés (pas de chantier
 /// posé) et bâtiments à reconstruire, sans doublon (voir plans::plans_of). Par bâtiment : type, x, y (cases),
 /// octet de direction (bits 0-1 : direction ; les autres, de la pose : remplacement, niveau, sorties).
