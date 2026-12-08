@@ -12,6 +12,7 @@ import { SOUCHE_ORGAN_MODELS } from "./souche-organes.ts";
 import { SOUCHE_TIER_BUILDING_MODELS } from "./souche-paliers.ts";
 import { TRANSH_BUILDING_MODELS } from "./transhumants.ts";
 import { DEFENSE_BUILDING_MODELS } from "./defenses.ts";
+import { WALL_BUILDING_MODELS } from "./murs.ts";
 
 /** Socle chanfreiné de w x d cases (dessus à y = 0.25), sans dépasser de l'emprise. 88 triangles. */
 function socle(w: number, d = w): Part[] {
@@ -2638,6 +2639,7 @@ export const BUILDING_MODELS: Record<string, Model> = {
   ...TRANSH_BUILDING_MODELS,
   // défenses : lance-flammes, ions, laser, station de réparation, mur blindé (voir defenses.ts)
   ...DEFENSE_BUILDING_MODELS,
+  ...WALL_BUILDING_MODELS,
 };
 
 /**

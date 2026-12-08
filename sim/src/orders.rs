@@ -116,6 +116,9 @@ pub const O_SET_PRIORITY: i32 = 81;
 /// Posture de combat : [posture (0 Feu à volonté, 1 Tenir la position, 2 Riposter, 3 Halte au feu), n, unités ou
 /// bâtiments…] ; une défense prend 0, 2 ou 3, une usine les quatre pour ses unités neuves (voir postures::set).
 pub const O_STANCE: i32 = 82;
+/// Lancer d'un coup l'amélioration de plusieurs bâtiments (ligne de murs sélectionnée) : [n, réf.…]. Chacun est
+/// payé à son tour (comme O_UPGRADE) ; un bâtiment déjà en amélioration est laissé tel quel (jamais d'annulation).
+pub const O_UPGRADE_ALL: i32 = 83;
 
 /// Organismes de la Souche : se sacrifier dans une graine-mère en croissance : [drapeaux (bit 0 en file), réf. de
 /// la graine-mère, n, unités…] (voir souche::sacrifice).
@@ -1059,6 +1062,16 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                 if let Some(b) = own_building(w, p, c.next()) {
                     if w.buildings[b].kind == B_LEAVES {
                         w.buildings[b].lot = pct + 1;
+                    }
+                }
+            }
+        }
+        O_UPGRADE_ALL => {
+            let n = c.next().clamp(0, 4096);
+            for _ in 0..n {
+                if let Some(b) = own_building(w, p, c.next()) {
+                    if w.buildings[b].upgrade == 0 {
+                        crate::buildings::upgrade(w, b);
                     }
                 }
             }

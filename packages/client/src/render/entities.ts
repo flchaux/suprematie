@@ -78,6 +78,8 @@ export class Entities {
   wallSeg: KindMesh | null = null;
   /** pan du mur blindé (à l'échelle de son poteau) */
   armoredWallSeg: KindMesh | null = null;
+  /** pan du mur réactif (troisième niveau des murs) */
+  reactiveWallSeg: KindMesh | null = null;
   /** Souche : tronçon de racine, du centre de la case vers un voisin relié (comme les pans de mur) */
   rootSeg: KindMesh | null = null;
   /** Souche : pan de ronce entre deux ronces voisines du même camp */
@@ -296,6 +298,7 @@ export class Entities {
       // segment de mur : à l'échelle du poteau (construits ensemble, à la demande)
       if (b.key === "wall" && !this.wallSeg && BUILDING_MODELS.wall_seg) this.wallSeg = new KindMesh(this.group, () => buildModel(BUILDING_MODELS.wall_seg), () => km.scale, TEX_PER_TILE_BUILDING, true, hab);
       if (b.key === "armored_wall" && !this.armoredWallSeg && BUILDING_MODELS.armored_wall_seg) this.armoredWallSeg = new KindMesh(this.group, () => buildModel(BUILDING_MODELS.armored_wall_seg), () => km.scale, TEX_PER_TILE_BUILDING, true, hab);
+      if (b.key === "reactive_wall" && !this.reactiveWallSeg && BUILDING_MODELS.reactive_wall_seg) this.reactiveWallSeg = new KindMesh(this.group, () => buildModel(BUILDING_MODELS.reactive_wall_seg), () => km.scale, TEX_PER_TILE_BUILDING, true, hab);
       if (b.key === "bramble" && !this.brambleSeg && BUILDING_MODELS.bramble_seg) this.brambleSeg = new KindMesh(this.group, () => buildModel(BUILDING_MODELS.bramble_seg), () => km.scale, TEX_PER_TILE_BUILDING, true, hab);
       if (b.key === "root" && !this.rootSeg && BUILDING_MODELS.root_seg) this.rootSeg = new KindMesh(this.group, () => buildModel(BUILDING_MODELS.root_seg), () => km.scale, TEX_PER_TILE_BUILDING, true, hab);
       if (b.cls === BClass.Extractor && !this.chute && BUILDING_MODELS.goulotte) this.chute = new KindMesh(this.group, buildModel(BUILDING_MODELS.goulotte), 1, TEX_PER_TILE_BUILDING, true, hab);
@@ -546,6 +549,7 @@ export class Entities {
     for (const l of this.levelMeshes.values()) all.push(...l);
     if (this.wallSeg) all.push(this.wallSeg);
     if (this.armoredWallSeg) all.push(this.armoredWallSeg);
+    if (this.reactiveWallSeg) all.push(this.reactiveWallSeg);
     if (this.rootSeg) all.push(this.rootSeg);
     if (this.brambleSeg) all.push(this.brambleSeg);
     for (const m of [this.liftMast, this.liftTray, ...this.beltQuays.values()]) if (m) all.push(m);
@@ -565,7 +569,7 @@ export class Entities {
 
   /** Niveau de détail réduit pour tous les modèles (pièces fines retirées), selon la distance de la caméra. */
   setDetail(lo: boolean): void {
-    const all: (KindMesh | null)[] = [...this.unitMeshes, ...this.buildingMeshes, this.wallSeg, this.armoredWallSeg, this.rootSeg, this.brambleSeg, this.chute, this.liftMast, this.liftTray, ...this.beltQuays.values()];
+    const all: (KindMesh | null)[] = [...this.unitMeshes, ...this.buildingMeshes, this.wallSeg, this.armoredWallSeg, this.reactiveWallSeg, this.rootSeg, this.brambleSeg, this.chute, this.liftMast, this.liftTray, ...this.beltQuays.values()];
     for (const l of this.levelMeshes.values()) all.push(...l);
     for (const l of this.beltCurves.values()) all.push(...l);
     for (const l of this.beltJunctions.values()) all.push(...l);
@@ -609,6 +613,7 @@ export class Entities {
     for (const m of this.railCurves.values()) m.begin();
     this.wallSeg?.begin();
     this.armoredWallSeg?.begin();
+    this.reactiveWallSeg?.begin();
     this.rootSeg?.begin();
     this.brambleSeg?.begin();
     this.chute?.begin();
@@ -704,6 +709,7 @@ export class Entities {
     for (const m of this.railCurves.values()) m.end();
     this.wallSeg?.end();
     this.armoredWallSeg?.end();
+    this.reactiveWallSeg?.end();
     this.rootSeg?.end();
     this.brambleSeg?.end();
     this.chute?.end();

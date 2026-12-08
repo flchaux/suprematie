@@ -348,6 +348,8 @@ export class GameClient {
   toggleBuilding(): void { Buildings.toggleBuilding(this); }
   tacFreeFire(): void { Buildings.tacFreeFire(this); }
   upgradeBuilding(): void { Buildings.upgradeBuilding(this); }
+  wallPlan(): ReturnType<typeof Buildings.wallPlan> { return Buildings.wallPlan(this); }
+  upgradeSelectedWalls(): void { Buildings.upgradeSelectedWalls(this); }
   setWater(pct: number): void { Buildings.setWater(this, pct); }
   setSplit(mode: number): void { Buildings.setSplit(this, mode); }
   setClock(clock: number): void { Buildings.setClock(this, clock); }

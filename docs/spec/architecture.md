@@ -94,6 +94,7 @@ Code des bâtiments : `sim/src/buildings.rs` est une façade (boucle `update_bui
 | `usine.rs` | Usines d'unités : réserve de composants, production de la file |
 | `niveaux.rs` | Améliorations sur place (`upgrade`) |
 | `speciaux.rs` | Bouclier, munitions (silo, antimissile), porte de transit |
+| `murs.rs` | Portails : passage de l'équipe (`gate_lets`), ouverture des battants |
 
 Données tirées de la carte générée, dérivées et jamais sauvegardées, recalculées à la création comme au chargement : biomes (`sim/src/biomes.rs`, en entiers ; repliés pour les cartes dessinées, `sim/src/cartes.rs` ; le client les lit par l'export `map_biomes` au lieu de les calculer, et la Souche en tire une règle), nappes phréatiques (`sim/src/eau.rs`). Ce qui en change en jeu est sauvegardé à part (cases terraformées `World::terra`, eau tirée `World::drawn`).
 
@@ -106,6 +107,10 @@ Ces choix d'algorithmes pèsent plus sur la performance que le langage. Ils sont
 - Les unités se déplacent avec des champs de flux (flow fields), calculés par secteur de carte et partagés par toutes les unités qui vont au même endroit. Seuls les secteurs où un bâtiment a été posé ou détruit sont recalculés.
   - Dans un secteur, chaque case de sortie vers un secteur plus proche du but coûte sa distance octile au but : une unité quitte son secteur du côté de sa destination, pas par le bord le plus proche.
   - Le champ ne donne que 8 directions. Quand la ligne droite vers la destination passe entre deux directions qui sont toutes deux sur un plus court chemin, l'unité suit la ligne droite au lieu d'avancer en escalier.
+- Portails (murs que franchit l'équipe de leur joueur, voir « Murs et portails » dans [contenu.md](contenu.md)) : la case d'un portail reste bloquante dans la carte (`Map::pass`), donc hors des régions et identique pour tous. Chaque portail terminé devient un nœud de plus du graphe des régions des classes terrestre et glisseur (`Nav::gates`, nœud `base() + rang`), relié aux régions de ses quatre cases voisines et aux portails voisins de la même équipe ; il est retiré puis relié de nouveau à chaque recalcul de secteurs (`process_dirty`), et reconstruit après une restauration (`rebuild_gates`, rien de sauvegardé).
+  - Équipe dans la clé du but (`goal_key`, bits 41 à 50 : équipe + 1) : le parcours du graphe d'un but ne traverse que les portails de son équipe, et son champ fin compte leurs cases comme libres, à la distance de leur nœud. Une équipe sans portail garde des buts sans équipe (bits à 0) : même clé, même calcul et mêmes champs partagés qu'avant les portails, d'où un coût nul pour la partie de référence. À son premier portail, ses unités terrestres oublient leur but sans équipe et en reprennent un à son nom au tick suivant. Les buts navals restent sans équipe.
+  - Déplacement : `units::try_move` laisse entrer une unité terrestre ou glisseur sur la case d'un portail terminé de son équipe (`buildings::gate_lets`, regardé seulement quand la case est bloquante) ; une unité sur un portail de son équipe n'est pas repoussée hors de la case.
+  - Coût mesuré (skill `comparer-perf`, `stress.ts 1400`, partie de référence sans portail, trois passages en alternance, charge de 5 à 7) : avant 14,2, 13,9 et 14,6 ms par tick, après 15,2, 14,8 et 14,0 : écart moyen (+3 %) plus petit que la dispersion d'une même version. Une partie sans portail fait exactement le même calcul qu'avant (mêmes clés de buts, mêmes champs).
 - La recherche de cibles passe par une grille spatiale : une unité ne cherche ses cibles que dans les cases voisines.
 - Les données sont rangées en tableaux contigus par type d'entité, une colonne par propriété, et pas en objets dispersés en mémoire.
 

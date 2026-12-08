@@ -43,11 +43,34 @@ fn from_air(w: &World, src: u32, wd: &WeaponDef) -> bool {
 /// Tir direct (balle, plasma, trait, rail, rayon instantané) : un mur ennemi sur sa trajectoire l'arrête.
 /// Obus, missiles, bombes et torpilles passent par-dessus ; rien n'arrête un tir depuis ou vers le ciel.
 fn wall_blocks(w: &World, src: u32, t: u32, wd: &WeaponDef) -> bool {
-    matches!(wd.proj, Proj::Bullet | Proj::Plasma | Proj::Ion | Proj::Laser | Proj::Blaster | Proj::Rail | Proj::Beam)
-        && wd.sustain == 0
+    direct_fire(wd)
         && wd.mask != M_AIR
         && !w.unit(src).is_some_and(|s| udef(w.units.kind[s]).layer == Layer::Air)
         && !w.unit(t).is_some_and(|s| udef(w.units.kind[s]).layer == Layer::Air)
+}
+
+/// Arme à tir direct (balle, plasma, ions, trait, rail, rayon instantané) : celles qu'un mur arrête.
+#[inline]
+fn direct_fire(wd: &WeaponDef) -> bool {
+    matches!(wd.proj, Proj::Bullet | Proj::Plasma | Proj::Ion | Proj::Laser | Proj::Blaster | Proj::Rail | Proj::Beam) && wd.sustain == 0
+}
+
+/// Mur ou portail réactif touché par un tir direct (`dmg` : dégâts subis) : REFLECT_PCT % reviennent à l'unité
+/// ennemie qui a tiré (`owner` : joueur du mur). Obus, missiles, bombes, rayons prolongés et morsures : rien.
+fn reflect(w: &mut World, dmg: i32, owner: u8) {
+    if dmg * REFLECT_PCT < 100 || !WEAPONS.get(w.hit_weapon as usize).is_some_and(direct_fire) {
+        return;
+    }
+    let Some(k) = w.unit(w.shooter) else { return };
+    if w.team_of(w.units.owner[k]) == w.team_of(owner) {
+        return;
+    }
+    let (shooter, weapon) = (w.shooter, w.hit_weapon);
+    w.shooter = NONE;
+    w.hit_weapon = 255;
+    damage_unit(w, k, dmg * REFLECT_PCT / 100, owner);
+    w.shooter = shooter;
+    w.hit_weapon = weapon;
 }
 
 /// Premier mur terminé d'une autre équipe que `team` sur le segment (x0, y0) -> (x1, y1), par pas d'une
@@ -886,6 +909,11 @@ pub fn damage_building(w: &mut World, b: usize, dmg: i32, attacker: u8) {
         crate::essaim::thorns(w, dmg, o);
     }
     let dmg = crate::ameliorations::building_armor(&w.buildings[b], dmg);
+    // mur ou portail réactif : une part du tir direct revient au tireur
+    if is_reactive_wall(w.buildings[b].kind) && w.buildings[b].complete() {
+        let o = w.buildings[b].owner;
+        reflect(w, dmg, o);
+    }
     let bb = &mut w.buildings[b];
     bb.hp -= dmg;
     if bb.hp <= 0 {

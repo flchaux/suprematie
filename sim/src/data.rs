@@ -754,7 +754,7 @@ pub const TECHS: [TechDef; 140] = [
     t!("none", "Base", 0, 0, 0, [], ""),
     t!("automation", "Automatisation", 1, 10, 5, [], "Bras long, rail et gare, répartiteur ; améliorations : extracteur, générateur et dépôt"),
     t!("land_prod", "Production terrestre", 1, 15, 5, [], "Usine terrestre, drone ingénieur, robot de ligne, moto-glisseur, char léger"),
-    t!("light_defense", "Défense légère", 1, 10, 5, [], "Tourelle légère, mur, radar"),
+    t!("light_defense", "Défense légère", 1, 10, 5, [], "Tourelle légère, mur, portail, radar"),
     t!("electronics", "Électronique", 2, 20, 8, [1], "Usine aérienne, avion éclaireur, intercepteur, planeur d'attaque, transport, héliport de fret ; extracteur et générateur niveau 3, zone du générateur principal +50 %"),
     t!("hydrocarbons", "Hydrocarbures", 2, 20, 8, [1], "Raffinerie, centrale à hydrocarbure"),
     t!("mobile_artillery", "Artillerie mobile", 2, 20, 8, [2], "Artillerie mobile, DCA mobile, sonde de détection"),
@@ -765,7 +765,7 @@ pub const TECHS: [TechDef; 140] = [
     t!("naval", "Marine", 3, 30, 10, [4], "Usine navale, frégate, sous-marin"),
     t!("assault", "Assaut", 3, 35, 10, [6], "Marcheur d'assaut, char glisseur, lance-missiles mobile, Gardien, lance-roquettes à saturation, disrupteur"),
     t!("heavy_air", "Aviation lourde", 3, 35, 10, [4], "Canonnière, bombardier, bombardier torpilleur, transport lourd"),
-    t!("heavy_turret", "Tourelle lourde", 3, 25, 10, [3], "Tourelle lourde, tourelle mobile déployable, mur blindé, défense antimissile tactique"),
+    t!("heavy_turret", "Tourelle lourde", 3, 25, 10, [3], "Tourelle lourde, tourelle mobile déployable, mur et portail blindés ; amélioration des murs et portails, défense antimissile tactique"),
     t!("shields", "Boucliers", 4, 40, 12, [9], "Générateur de bouclier mobile et fixe"),
     t!("ions", "Canons à ions", 4, 40, 12, [12], "Canon à ions mobile, tourelle à ions"),
     t!("drones", "Drones guidés", 4, 40, 12, [12], "Lanceur de drones guidés"),
@@ -774,7 +774,7 @@ pub const TECHS: [TechDef; 140] = [
     t!("crystal_refining", "Raffinage du cristal", 4, 40, 12, [9], "Cristal raffiné, cellules d'énergie, lots 5 et 6"),
     t!("superiority", "Supériorité aérienne", 4, 40, 12, [13], "Chasseur de supériorité"),
     t!("destroyer", "Escorte navale", 4, 40, 12, [11], "Destroyer, croiseur antiaérien"),
-    t!("fixed_artillery", "Artillerie fixe", 4, 45, 12, [14], "Artillerie fixe"),
+    t!("fixed_artillery", "Artillerie fixe", 4, 45, 12, [14], "Artillerie fixe, mur et portail réactifs"),
     t!("cmd_shield", "Bouclier du commandant", 4, 30, 12, [15], "Bouclier personnel du robot de commandement"),
     t!("shock", "Assaut lourd", 5, 60, 15, [18], "Robot de choc, char lourd"),
     t!("heavy_artillery", "Artillerie lourde", 5, 60, 15, [6, 20], "Artillerie lourde mobile"),
@@ -1275,12 +1275,37 @@ pub const B_ION_TURRET: u16 = 87;
 pub const B_LASER_TURRET: u16 = 88;
 pub const B_REPAIR_STATION: u16 = 89;
 pub const B_ARMORED_WALL: u16 = 90;
-pub const B_TAC_LAUNCHER: u16 = 91;
-pub const B_TAC_DEFENSE: u16 = 92;
+/// Portails : segments de mur que les unités terrestres de l'équipe franchissent (voir buildings/murs.rs, flow.rs).
+pub const B_WALL_GATE: u16 = 91;
+pub const B_ARMORED_GATE: u16 = 92;
+/// Mur et portail réactifs : troisième niveau des murs (voir REFLECT_PCT).
+pub const B_REACTIVE_WALL: u16 = 93;
+pub const B_REACTIVE_GATE: u16 = 94;
+pub const B_TAC_LAUNCHER: u16 = 95;
+pub const B_TAC_DEFENSE: u16 = 96;
+/// Recherche « Artillerie fixe » (palier 4) : elle ouvre aussi le mur et le portail réactifs.
+pub const T_FIXED_ARTILLERY: u8 = 23;
+/// Mur ou portail réactif : part (%) des dégâts d'un tir direct reçu qui revient à l'unité qui a tiré.
+pub const REFLECT_PCT: i32 = 25;
+/// Améliorations des murs et des portails sur place : (type actuel, type visé, durée en secondes). Le coût et la
+/// recherche sont ceux du bâtiment visé ; les points de vie gardent leur proportion.
+pub const WALL_UPGRADES: [(u16, u16, u16); 4] = [(B_WALL, B_ARMORED_WALL, 3), (B_ARMORED_WALL, B_REACTIVE_WALL, 5), (B_WALL_GATE, B_ARMORED_GATE, 4), (B_ARMORED_GATE, B_REACTIVE_GATE, 6)];
+
+/// Portail (les trois niveaux) : un mur que franchissent les unités terrestres de l'équipe de son joueur.
+#[inline]
+pub fn is_wall_gate(kind: u16) -> bool {
+    matches!(kind, B_WALL_GATE | B_ARMORED_GATE | B_REACTIVE_GATE)
+}
+
+/// Mur ou portail réactif : il renvoie une part des tirs directs (REFLECT_PCT).
+#[inline]
+pub fn is_reactive_wall(kind: u16) -> bool {
+    matches!(kind, B_REACTIVE_WALL | B_REACTIVE_GATE)
+}
 /// Station de réparation : rayon (cases) ; elle rend 1 % des points de vie par seconde (sans cumul entre stations).
 pub const REPAIR_RANGE: i32 = 10;
 
-pub const BUILDINGS: [BuildingDef; 93] = [
+pub const BUILDINGS: [BuildingDef; 97] = [
     BuildingDef { key: "extractor", name: "Extracteur", size: (2, 2), hp: 800, power_use: 90, cost: &[(IRON_PLATE, 10), (COPPER_PLATE, 5)], build: 4, class: BClass::Extractor, deposit: 255, ..BD },
     BuildingDef { key: "belt1", name: "Tapis roulant", hp: 60, cost: &[(IRON_PLATE, 1)], build: 1, power_use: 1, class: BClass::Belt, speed: 24, passable: true, vision: 0, ..BD },
     BuildingDef { key: "belt2", name: "Tapis rapide", hp: 80, cost: &[(IRON_PLATE, 1), (GEAR, 1)], build: 1, tech: 8, power_use: 2, class: BClass::Belt, speed: 48, passable: true, vision: 0, ..BD },
@@ -1393,6 +1418,11 @@ pub const BUILDINGS: [BuildingDef; 93] = [
     BuildingDef { key: "laser_turret", name: "Tourelle laser", size: (2, 2), hp: 7000, power_use: 600, cost: &[(STEEL, 30), (COMPOSITE, 12), (PROCESSOR, 10), (REFINED_CRYSTAL, 8)], build: 24, tech: T_LASER_TURRET, class: BClass::Turret, weapon: W_LASER_TURRET as i16, vision: 38, ..BD },
     BuildingDef { key: "repair_station", name: "Station de réparation", size: (2, 2), hp: 1800, power_use: 200, cost: &[(STEEL, 12), (GEAR, 6), (CIRCUIT, 8)], build: 10, tech: T_ENGINEER3, class: BClass::Repair, vision: 12, ..BD },
     BuildingDef { key: "armored_wall", name: "Mur blindé", hp: 5000, cost: &[(STEEL, 4)], build: 3, tech: T_HEAVY_TURRET, class: BClass::Wall, vision: 0, ..BD },
+    // ----- Industriels : portails (murs que l'équipe franchit, voir buildings/murs.rs) et troisième niveau des murs -----
+    BuildingDef { key: "wall_gate", name: "Portail", hp: 1500, cost: &[(IRON_PLATE, 6), (GEAR, 2)], build: 2, tech: 3, class: BClass::Wall, vision: 0, ..BD },
+    BuildingDef { key: "armored_gate", name: "Portail blindé", hp: 5000, cost: &[(STEEL, 6), (GEAR, 2)], build: 4, tech: T_HEAVY_TURRET, class: BClass::Wall, vision: 0, ..BD },
+    BuildingDef { key: "reactive_wall", name: "Mur réactif", hp: 7000, cost: &[(STEEL, 6), (AMMO, 2)], build: 5, tech: T_FIXED_ARTILLERY, class: BClass::Wall, vision: 0, ..BD },
+    BuildingDef { key: "reactive_gate", name: "Portail réactif", hp: 7000, cost: &[(STEEL, 8), (AMMO, 2), (GEAR, 2)], build: 6, tech: T_FIXED_ARTILLERY, class: BClass::Wall, vision: 0, ..BD },
     // ----- Industriels : missiles tactiques et leur parade (voir missiles.rs) -----
     BuildingDef { key: "tac_launcher", name: "Lanceur de missiles tactiques", size: (2, 2), hp: 3500, power_use: 150, cost: &[(STEEL, 30), (PROCESSOR, 12), (COMPOSITE, 10)], build: 25, tech: T_TACTICAL_MISSILES, class: BClass::TacLauncher, weapon: W_TAC_MISSILE as i16, vision: 20, ..BD },
     BuildingDef { key: "tac_defense", name: "Défense antimissile tactique", hp: 1200, power_use: 50, cost: &[(STEEL, 6), (CIRCUIT, 4)], build: 5, tech: T_HEAVY_TURRET, class: BClass::TacDefense, vision: 14, ..BD },
@@ -1980,8 +2010,10 @@ pub fn data_json() -> String {
     let broods: Vec<String> = BROOD_LEVELS.iter().map(|l| format!("{{\"litters\":{},\"cost\":{},\"tech\":{},\"time\":{}}}", l.litters, cost_js(l.cost), l.tech, l.time)).collect();
     let flv: Vec<String> = FACTORY_LEVELS.iter().map(|ls| format!("[{}]", ls.iter().map(|l| format!("{{\"speed\":{},\"cost\":{},\"tech\":{},\"time\":{}}}", l.speed, cost_js(l.cost), l.tech, l.time)).collect::<Vec<_>>().join(","))).collect();
     let asm: Vec<String> = ASSEMBLER_UPGRADES.iter().map(|u| format!("[{},{},{}]", u.0, u.1, u.2)).collect();
+    let wup: Vec<String> = WALL_UPGRADES.iter().map(|u| format!("[{},{},{}]", u.0, u.1, u.2)).collect();
+    let wgates: Vec<String> = (0..BUILDINGS.len() as u16).filter(|&k| is_wall_gate(k)).map(|k| k.to_string()).collect();
     s.push_str(&format!(
-        "],\"missileCost\":{},\"interceptorCost\":{},\"tacMissile\":{{\"cost\":{},\"time\":{},\"stock\":{},\"drones\":{},\"defenseRange\":{},\"defenseCooldown\":{}}},\"carriers\":[{}],\"extractorLevels\":[{}],\"furnaceLevels\":[{}],\"generatorLevels\":[{}],\"mainGeneratorLevels\":[{}],\"broodLevels\":[{}],\"deepBrood\":{},\"assemblerUpgrades\":[{}],\"factoryLevels\":[[],{}],\"depot\":{{\"cap\":[{},{}],\"upgradeCost\":{},\"upgradeTech\":{},\"upgradeTime\":{},\"maxFilters\":{},\"droneCap\":{},\"droneSpeed\":{},\"factoryDrones\":{},\"factorySupply\":{},\"near\":{},\"relayRange\":{},\"relayLink\":{},\"relayDrones\":{}}},\"fuel\":{{\"hydrocarbon\":{},\"refined\":{},\"cell\":{},\"tankUnits\":{}}}}}",
+        "],\"missileCost\":{},\"interceptorCost\":{},\"tacMissile\":{{\"cost\":{},\"time\":{},\"stock\":{},\"drones\":{},\"defenseRange\":{},\"defenseCooldown\":{}}},\"carriers\":[{}],\"extractorLevels\":[{}],\"furnaceLevels\":[{}],\"generatorLevels\":[{}],\"mainGeneratorLevels\":[{}],\"broodLevels\":[{}],\"deepBrood\":{},\"assemblerUpgrades\":[{}],\"wallUpgrades\":[{}],\"wallGates\":[{}],\"reflectPct\":{},\"gateOpenTicks\":{},\"factoryLevels\":[[],{}],\"depot\":{{\"cap\":[{},{}],\"upgradeCost\":{},\"upgradeTech\":{},\"upgradeTime\":{},\"maxFilters\":{},\"droneCap\":{},\"droneSpeed\":{},\"factoryDrones\":{},\"factorySupply\":{},\"near\":{},\"relayRange\":{},\"relayLink\":{},\"relayDrones\":{}}},\"fuel\":{{\"hydrocarbon\":{},\"refined\":{},\"cell\":{},\"tankUnits\":{}}}}}",
         cost_js(MISSILE_COST),
         cost_js(INTERCEPTOR_COST),
         cost_js(TAC_MISSILE_COST),
@@ -1998,6 +2030,10 @@ pub fn data_json() -> String {
         broods.join(","),
         crate::ponte::DEEP_BROOD,
         asm.join(","),
+        wup.join(","),
+        wgates.join(","),
+        REFLECT_PCT,
+        crate::buildings::GATE_OPEN_TICKS,
         flv.join(","),
         DEPOT_CAP[0],
         DEPOT_CAP[1],

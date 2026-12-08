@@ -12,6 +12,7 @@ import type { GameClient } from "./client.ts";
 import { TILE, O } from "./clientConsts.ts";
 import { labKinds, labQuery, type LabCount } from "./labs.ts";
 import { withoutResearch } from "./research.ts";
+import { wallUpgradePlan, type WallPlan } from "./wallUpgrade.ts";
 
 /** Nos bâtiments de production terminés de la sélection, qu'on peut mettre en pause ou relancer. */
 export function pausableSelection(c: GameClient): { ref: number; paused: boolean }[] {
@@ -32,6 +33,22 @@ export function togglePauseSelected(c: GameClient): void {
   sfx.click();
 }
 
+/** Murs et portails de la sélection qu'on peut améliorer d'un coup, et ce qui reste de côté (wallUpgrade.ts). */
+export function wallPlan(c: GameClient): WallPlan | null {
+  const d = c.data;
+  if (!d || ui.selBuildings.length < 2) return null;
+  const p = wallUpgradePlan(d, ui.selBuildings, ui.me, hasTechUI);
+  return p.refs.length || p.busy || p.locked ? p : null;
+}
+/** Lance d'un coup l'amélioration des murs et portails sélectionnés (ordre UPGRADE_ALL : jamais d'annulation). */
+export function upgradeSelectedWalls(c: GameClient): void {
+  const p = c.wallPlan();
+  if (!p || !p.refs.length) return;
+  c.cmd(Ord.upgradeAll(p.refs));
+  const refs = new Set(p.refs);
+  ui.selBuildings = ui.selBuildings.map((b) => (refs.has(b.ref) ? { ...b, upg: true } : b));
+  sfx.confirm();
+}
 /** Nos bâtiments consommateurs de la sélection (terminés ou en chantier), qui prennent une priorité, et leur priorité. */
 export function prioritySelection(c: GameClient): { ref: number; prio: number }[] {
   return ui.selBuildings.filter((b) => b.owner === ui.me && c.data?.buildings[b.kind] && prioritySettable(c.data.buildings[b.kind])).map((b) => ({ ref: b.ref, prio: b.prio ?? 0 }));

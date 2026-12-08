@@ -14,7 +14,8 @@
 //! - `production` : extracteur, fabricants, laboratoire, cadence ;
 //! - `usine` : usines d'unités ;
 //! - `niveaux` : améliorations sur place ;
-//! - `speciaux` : bouclier, munitions, porte de transit.
+//! - `speciaux` : bouclier, munitions, porte de transit ;
+//! - `murs` : portails (passage de l'équipe, ouverture des battants).
 //!
 //! Chaque module commence par `use super::*;` : il voit les imports ci-dessous et les éléments des autres
 //! modules (ceux qui servent hors de leur module sont `pub(super)`).
@@ -29,6 +30,7 @@ mod debits;
 mod depot;
 mod energie;
 mod jumelles;
+mod murs;
 mod niveaux;
 mod objets;
 mod pose;
@@ -41,6 +43,7 @@ pub use self::debits::*;
 pub use self::depot::*;
 pub use self::energie::*;
 pub use self::jumelles::*;
+pub use self::murs::*;
 pub use self::niveaux::*;
 pub use self::objets::*;
 pub use self::pose::*;
@@ -135,6 +138,13 @@ pub fn update_buildings(w: &mut World) {
             if brood && w.buildings[b].upgrade > 0 {
                 w.buildings[b].wake = 0;
             }
+            // portail : il reste en service (ses battants s'ouvrent devant son équipe)
+            if is_wall_gate(w.buildings[b].kind) {
+                tick_wall_gate(w, b);
+                if w.buildings[b].upgrade > 0 {
+                    w.buildings[b].wake = 0;
+                }
+            }
             continue;
         }
         if paused(bb) {
@@ -152,6 +162,8 @@ pub fn update_buildings(w: &mut World) {
             }
             BClass::Depot => tick_depot(w, b),
             BClass::Organ => crate::souche::tick_organ(w, b),
+            // portail des Industriels : ses battants s'ouvrent devant son équipe
+            BClass::Wall if is_wall_gate(bb.kind) => tick_wall_gate(w, b),
             // racine, rhizome et ronce de la Souche (les relais et les murs des Industriels n'ont pas de tick)
             BClass::Pylon | BClass::Wall => crate::souche::tick_root(w, b),
             BClass::Belt if bb.def().collect => tick_collector(w, b),

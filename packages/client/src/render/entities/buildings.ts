@@ -9,6 +9,7 @@ import type { GameData } from "@supreme/shared";
 import { BUILDING_WORDS, BF, BClass, NATURE_TEAM, RACE_SOUCHE, pausableClass, upgradeOf } from "@supreme/shared";
 import { condShown } from "../../models/generator.ts";
 import { FLOOR_H, liftDash } from "../liftAnim.ts";
+import { gateAxis, gateOpen, leafAngle } from "../gateAnim.ts";
 import { barInView, broodOf, pipLayout, PIPS_PER_ROW, prodOf, siteBarOf, tameOf } from "../siteBars.ts";
 import { setTeamColor, setAccentColor } from "../materials.ts";
 import { ASCENSEUR_MAT } from "../../../../../assets/models/buildings.ts";
@@ -78,6 +79,10 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
   };
   // murs : case -> équipe, pour relier chaque mur à ses voisins du même camp par des pans fins
   const walls = new Map<number, number>();
+  // portails (types) et ouverture complète de leurs battants (ticks), fraction du tick en cours
+  const gateKinds = e.data.wallGates ?? [];
+  const gateSteps = e.data.gateOpenTicks ?? 8;
+  const alpha = Math.max(0, Math.min(1, simT * 20 - f.tick + 1));
   // racines : case -> joueur + 1, pour relier chaque racine aux racines et graines-mères collées
   const rootCells = new Map<number, number>();
   // tapis du sol terminés : case -> direction (goulottes des extracteurs)
@@ -163,6 +168,12 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
     const railShape = def.cls === BClass.Rail ? buf[o + 5] & 7 : 0;
     const railCurve = railShape >= 1 && railShape <= 4 ? e.railCurves.get(kind) : undefined;
     if (railCurve) dir = (railShape + 2) & 3;
+    // portail : tourné le long de sa ligne de mur (murs voisins du même camp), battants ouverts d'après la simulation
+    const gate = def.cls === BClass.Wall && gateKinds.includes(kind);
+    if (gate) {
+      const team = teamOf(owner);
+      dir = gateAxis((dx, dz) => bx + dx >= 0 && bz + dz >= 0 && walls.get(((bx + dx) | ((bz + dz) << 16)) >>> 0) === team);
+    }
     // tapis surélevé (bits 28-29) ; montée ou descente vers le niveau des bits 3-4 du mot auxiliaire :
     // la case est un ascenseur, dessiné par son mât (du palier bas au palier haut) et ses quais à la place du tapis
     const floor = def.cls === BClass.Belt ? (buf[o + 1] >>> 28) & 3 : 0;
@@ -317,8 +328,9 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
         rseg.n++;
       }
     }
-    const seg = def.key === "bramble" ? e.brambleSeg : def.key === "armored_wall" ? (e.armoredWallSeg ?? e.wallSeg) : e.wallSeg;
-    if (def.cls === BClass.Wall && seg) {
+    const seg = def.key === "bramble" ? e.brambleSeg : def.key === "armored_wall" ? (e.armoredWallSeg ?? e.wallSeg) : def.key === "reactive_wall" ? (e.reactiveWallSeg ?? e.armoredWallSeg ?? e.wallSeg) : e.wallSeg;
+    // (un portail n'a pas de pans : ses piliers vont jusqu'aux bords de sa case, où arrivent ceux des murs voisins)
+    if (def.cls === BClass.Wall && seg && !gate) {
       // un pan vers chaque voisin (est, sud, ouest, nord) qui est un mur du même camp
       const team = teamOf(owner);
       const ys = def.water ? e.map.waterLevel * HSCALE : y;
@@ -338,12 +350,15 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
     const ore = def.cls === BClass.Extractor ? oreTint(buf[o + 5] & 0xff, e.data) : null;
     const has = modOf(buf[o] >>> 0);
     if (ore) setAccentColor(km.body!, km.n, ore);
+    // portail : ouverture des battants (0 à 1), du tick précédent au tick courant
+    const open = gate && build >= 1 ? gateOpen(buf[o + 5], (bflags & BF.WORKING) !== 0, alpha, gateSteps) : 0;
     for (const p of km.pivots) {
       // pièce d'une amélioration qui n'est pas installée : pas dessinée
       if (!condShown(p.cond, has)) continue;
       const at = p.cond ? p.n++ : km.n;
       let rot = 0;
       if (p.fixed) rot = 0;
+      else if (gate) rot = leafAngle(p.leaf, open);
       else if (def.cls === BClass.Turret || def.cls === BClass.TacDefense) rot = Math.PI / 2 - (buf[o + 5] & 0xffff) * ANG - (Math.PI / 2 - (dir * Math.PI) / 2);
       // lanceur de missiles tactiques : stock (bits 0-7), orientation (bits 8-23)
       else if (def.cls === BClass.TacLauncher) rot = Math.PI / 2 - ((buf[o + 5] >>> 8) & 0xffff) * ANG - (Math.PI / 2 - (dir * Math.PI) / 2);

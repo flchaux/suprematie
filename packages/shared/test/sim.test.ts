@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { readFileSync } from "node:fs";
 import { Sim } from "../src/sim.ts";
-import { pack, move, build, research, O, validCmd, target, setPause } from "../src/orders.ts";
+import { pack, move, build, research, O, validCmd, target, setPause, upgradeAll } from "../src/orders.ts";
 import { parseFrame, parseBotDump, UNIT_WORDS, hasTech, setTech, MAX_TECHS } from "../src/render.ts";
 import type { GameData } from "../src/data.ts";
 
@@ -16,9 +16,13 @@ beforeAll(async () => {
 });
 
 describe("données", () => {
-  it("contient 124 unités (des Industriels et de la faune, dont les trois voitures du train blindé, le ver des dunes et le tripode, 28 de la Souche dont 3 œufs, 2 chrysalides et 3 géants, 28 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier, le mécano, le Bouvier, le Gardian et la mine IEM), 86 bâtiments (53 dont le relais logistique, 22 dont le terraformeur, 11 : neuf modules, le poteau nomade et le groupe de l'Arche) et 138 recherches (57 dont les cinq Forage profond, 48, 33)", () => {
+  it("contient 124 unités (des Industriels et de la faune, dont les trois voitures du train blindé, le ver des dunes et le tripode, 28 de la Souche dont 3 œufs, 2 chrysalides et 3 géants, 28 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier, le mécano, le Bouvier, le Gardian et la mine IEM), 97 bâtiments (64 dont le relais logistique, les portails, les murs réactifs et les deux bâtiments des missiles tactiques, 22 dont le terraformeur, 11 : neuf modules, le poteau nomade et le groupe de l'Arche) et 140 recherches (59 dont les cinq Forage profond et Missiles tactiques, 48, 33)", () => {
     expect(data.units.length).toBe(124);
-    expect(data.buildings.length).toBe(93);
+    expect(data.buildings.length).toBe(97);
+    // murs et portails : trois niveaux, améliorés sur place ; les portails sont repérés par leur type
+    const bk = (i: number) => data.buildings[i].key;
+    expect((data.wallUpgrades ?? []).map(([a, b]) => [bk(a), bk(b)])).toEqual([["wall", "armored_wall"], ["armored_wall", "reactive_wall"], ["wall_gate", "armored_gate"], ["armored_gate", "reactive_gate"]]);
+    expect((data.wallGates ?? []).map(bk)).toEqual(["wall_gate", "armored_gate", "reactive_gate"]);
     expect(data.buildings.filter((b) => b.race === 1).length).toBe(22);
     expect(data.buildings.filter((b) => b.race === 2).length).toBe(11);
     expect(data.techs.length).toBe(140);
@@ -102,6 +106,9 @@ describe("ordres", () => {
     pack(1, setPause([0x40000005, 0x40000009], true), out);
     expect(out).toEqual([6, O.SET_PAUSE, 1, 1, 2, 0x40000005, 0x40000009]);
     expect(setPause([7], false)).toEqual([O.SET_PAUSE, 0, 1, 7]);
+  });
+  it("amélioration d'une ligne de murs : [n, réf…]", () => {
+    expect(upgradeAll([0x40000005, 0x40000009])).toEqual([O.UPGRADE_ALL, 2, 0x40000005, 0x40000009]);
   });
   it("rejette les ordres mal formés", () => {
     expect(validCmd([1, 2, 3])).toBe(true);
