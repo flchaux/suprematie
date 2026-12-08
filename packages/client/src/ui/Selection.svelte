@@ -1361,7 +1361,7 @@
         {/if}
         {#if has("tracker") && ui.race === 2}
           {@const gb = ui.unitInfo?.guerilla}
-          {#if gb?.beaconsMax !== undefined || total > 1}<button class="cmd" class:off={!!gb && gb.beaconsMax !== undefined && (gb.beacons ?? 0) >= gb.beaconsMax} onclick={() => client.startBeacon()} title={`Planter une balise sismique : enfouie, elle détecte à 10 cases les unités camouflées et les mines ; gratuite${gb?.beaconsMax !== undefined ? ` (${gb.beacons} / ${gb.beaconsMax})` : ""}`}><Icon name="beacon" size={17} /><span class="key">{keyOf("plantBeacon")}</span></button>{/if}
+          {#if gb?.beaconsMax !== undefined || (total > 1 && hasTechUI(d.buildings.find((b) => b.key === "t_beacon")?.tech ?? 0))}<button class="cmd" class:off={!!gb && gb.beaconsMax !== undefined && (gb.beacons ?? 0) >= gb.beaconsMax} onclick={() => client.startBeacon()} title={`Planter une balise sismique : enfouie, elle détecte à 10 cases les unités camouflées et les mines ; gratuite${gb?.beaconsMax !== undefined ? ` (${gb.beacons} / ${gb.beaconsMax})` : ""}`}><Icon name="beacon" size={17} /><span class="key">{keyOf("plantBeacon")}</span></button>{/if}
         {/if}
         {#if smokeSel}
           {@const left = ui.unitInfo?.guerilla?.smoke ?? 0}

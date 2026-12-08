@@ -3,7 +3,7 @@
 //
 // Fonctions qui reçoivent le client en premier paramètre (voir client.ts).
 import * as Ord from "@supreme/shared/orders.ts";
-import { ui, pushMessage } from "./state.svelte.ts";
+import { ui, pushMessage, hasTechUI } from "./state.svelte.ts";
 import { sfx } from "../audio/sound.ts";
 import type { GameClient } from "./client.ts";
 import { TILE } from "./clientConsts.ts";
@@ -53,13 +53,15 @@ export function startBeacon(c: GameClient): void {
   const ids = selectedOf(c, "tracker");
   const kind = c.data?.buildings.findIndex((b) => b.key === "t_beacon") ?? -1;
   if (!ids.length || kind < 0 || ui.selForeign >= 0) return;
-  const g = ui.unitInfo?.guerilla;
-  if (!g || g.beaconsMax === undefined) {
-    pushMessage("Planter une balise : il faut d'abord la recherche Balises sismiques", "alert");
+  const tech = c.data?.buildings[kind]?.tech ?? 0;
+  if (tech && !hasTechUI(tech)) {
+    pushMessage(`Planter une balise : il faut d'abord la recherche ${c.data?.techs[tech]?.name ?? ""}`, "alert");
     sfx.error();
     return;
   }
-  if ((g.beacons ?? 0) >= g.beaconsMax) {
+  // (fiche d'un seul pisteur : balises du joueur et plafond ; plusieurs : la simulation refuse au plafond)
+  const g = ui.unitInfo?.guerilla;
+  if (g?.beaconsMax !== undefined && (g.beacons ?? 0) >= g.beaconsMax) {
     pushMessage(`Vous avez déjà ${g.beaconsMax} balises sismiques : il n'en tient pas plus`, "alert");
     sfx.error();
     return;
@@ -74,7 +76,7 @@ export function startBeacon(c: GameClient): void {
   c.beltForced = false;
   sfx.click();
   c.updateGhost();
-  pushMessage(`Planter une balise (${g.beacons ?? 0} / ${g.beaconsMax}) : le pisteur le plus proche y va et la plante en 2 s · Maj+clic : en planter d'autres`, "info");
+  pushMessage(`Planter une balise${g?.beaconsMax !== undefined ? ` (${g.beacons ?? 0} / ${g.beaconsMax})` : ""} : le pisteur le plus proche y va et la plante en 2 s · Maj+clic : en planter d'autres`, "info");
 }
 
 /** Clic en mode placement de la balise : le pisteur le plus proche va la planter. */
