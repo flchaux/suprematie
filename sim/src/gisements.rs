@@ -8,7 +8,7 @@
 //!   des Transhumants ne l'entame pas (elle a son usure, qui se reconstitue : transhumants.rs) ; la Souche n'extrait
 //!   pas de minerai (la racine saline tire des sels, sans rien prendre au gisement).
 //! - Vide pour ce joueur : son extracteur s'arrête (sans consommer d'électricité), sa récolte cesse.
-//! - Débit : un extracteur des Industriels tire le minerai `ORE_SPEED` ‰ plus vite qu'avant (1 250 : +25 %) ;
+//! - Débit : un extracteur des Industriels tire le minerai `ORE_SPEED` ‰ de son ancien débit (1 200 : +20 %) ;
 //!   l'hydrocarbure garde sa règle de puits (puits.rs) et sa vitesse.
 //! - État : unités tirées de chaque gisement, dans le même tableau que les puits (`World::wells`, indice de
 //!   `map.spots`) : sauvegardé et compté dans le hash sans changer de format. Un gisement vidé par le joueur qui a
@@ -20,8 +20,9 @@ use crate::world::*;
 
 /// Réserve d'un gisement de minerai normal selon le niveau de Forage profond (0 à 5) ; elle suit la pureté.
 pub const ORE_RESERVE: [u32; 6] = [800, 1200, 1700, 2400, 3300, 4500];
-/// Débit (‰) d'un extracteur des Industriels sur un gisement de minerai non vide (+25 %).
-pub const ORE_SPEED: u32 = 1250;
+/// Débit (‰) d'un extracteur des Industriels sur un gisement de minerai non vide (+20 % ; +25 % donnait au rush des
+/// Industriels son armée une minute plus tôt sur les gisements impurs de départ, graine 7102).
+pub const ORE_SPEED: u32 = 1200;
 /// Recherches Forage profond I à V, une par palier (indices dans `TECHS`).
 pub const T_DEEP: [u8; 5] = [T_DEEP_MINING1, T_DEEP_MINING1 + 1, T_DEEP_MINING1 + 2, T_DEEP_MINING1 + 3, T_DEEP_MINING1 + 4];
 /// Gisement de minerai vidé : [joueur qui a tiré la dernière unité, x, y (centre, sous-unités), indice du gisement]

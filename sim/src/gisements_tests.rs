@@ -1,4 +1,4 @@
-//! Tests des gisements de minerai qui s'épuisent (voir gisements.rs) : l'extracteur des Industriels tire 25 % plus
+//! Tests des gisements de minerai qui s'épuisent (voir gisements.rs) : l'extracteur des Industriels tire 20 % plus
 //! vite, chaque unité entame le gisement, l'extracteur s'arrête une fois vide (et le signale), Forage profond agrandit
 //! les gisements, même entamés ; la récolte s'épuise de même ; la foreuse nomade des Transhumants n'y touche pas.
 
@@ -62,7 +62,7 @@ fn run(w: &mut World, b: usize, n: u32) -> (u32, u32) {
     (w.players[0].produced[it] - p0, empty)
 }
 
-/// Sur un gisement de minerai, l'extracteur des Industriels sort 25 % de plus qu'avant (5/6 d'unité par seconde au
+/// Sur un gisement de minerai, l'extracteur des Industriels sort 20 % de plus qu'avant (0,8 unité par seconde au
 /// lieu de 2/3) ; chaque unité entame le gisement, et la fiche et l'export le disent.
 #[test]
 fn extractor_is_faster_and_draws_the_ore() {
@@ -71,7 +71,7 @@ fn extractor_is_faster_and_draws_the_ore() {
     assert_eq!(w.buildings[e].link, iron, "l'extracteur garde son gisement");
     assert_eq!(gisements::rate_of(&w, e), ORE_SPEED);
     let (n, empty) = run(&mut w, e, 1200);
-    assert!((49..=50).contains(&n), "5/6 d'unité par seconde pendant 60 s : {n}");
+    assert!((47..=48).contains(&n), "0,8 unité par seconde pendant 60 s : {n}");
     assert_eq!(empty, 0);
     assert_eq!(puits::drawn(&w, iron), n, "chaque unité entame le gisement");
     assert_eq!(gisements::left(&w, iron, 0), ORE_RESERVE[0] - n);
@@ -79,8 +79,8 @@ fn extractor_is_faster_and_draws_the_ore() {
     assert_eq!(&lv[iron as usize * 2..iron as usize * 2 + 2], &[(ORE_RESERVE[0] - n) as i32, ORE_RESERVE[0] as i32]);
     let info = crate::render::info_building(&w, w.building_ref(e));
     assert!(info.contains(&format!("\"ore\":[{},{},{}]", ORE_RESERVE[0] - n, ORE_RESERVE[0], iron)), "fiche de l'extracteur : {info}");
-    // débit affiché : 50 par minute (dixièmes : 500)
-    assert_eq!(crate::buildings::flow_max(&w, e), 500);
+    // débit affiché : 48 par minute (dixièmes : 480)
+    assert_eq!(crate::buildings::flow_max(&w, e), 480);
 }
 
 /// Un gisement vide arrête l'extracteur (sans électricité), une seule fois signalé à son joueur ; le gisement ne

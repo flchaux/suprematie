@@ -5,7 +5,7 @@ import { arsenalPacks } from "./arsenal.ts";
 import { navyResearch } from "./navy.ts";
 import { landingResearch } from "./landing.ts";
 import { availableAt } from "./factories.ts";
-import { deepWanted } from "./mines.ts";
+import { deepWanted, DEEP_KEYS } from "./mines.ts";
 import type { SkirmishAI } from "./ai.ts";
 
 /** La recherche a-t-elle encore besoin de lots de ce palier ? */
@@ -60,7 +60,8 @@ export function researchMgr(ai: SkirmishAI, out: Cmd[]): void {
   const first = [...navyResearch(ai).first, ...landingResearch(ai).first];
   // liste épuisée (ou rien d'abordable dedans) : toute autre recherche de notre race, du palier le plus bas
   // d'abord (fin de partie : le laboratoire ne reste plus inactif)
-  const rest = techs.map((td, i) => ({ td, i })).filter(({ td, i }) => i > 0 && !td.race).sort((a, b) => a.td.tier - b.td.tier || a.i - b.i).map(({ td }) => td.key);
+  // (sauf Forage profond : il ne vient que quand nos mines baissent, `deepWanted`, sans prendre de lots pour rien)
+  const rest = techs.map((td, i) => ({ td, i })).filter(({ td, i }) => i > 0 && !td.race && !DEEP_KEYS.includes(td.key)).sort((a, b) => a.td.tier - b.td.tier || a.i - b.i).map(({ td }) => td.key);
   for (const k of [...(ai.airRatio > 0.5 ? urgent : []), ...first, ...urgent, ...researchList(ai), ...rest]) {
     const t = ai.ids.t[k];
     if (t === undefined || ai.has(t)) continue;

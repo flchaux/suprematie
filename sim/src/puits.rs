@@ -66,7 +66,7 @@ pub fn rate(w: &World, i: u32) -> u32 {
 }
 
 /// Débit (‰) du gisement sous l'extracteur `b` (son gisement est dans `link`) : puits d'hydrocarbure selon sa réserve,
-/// gisement de minerai selon gisements.rs (+25 %, 0 s'il est vide) ; 1 000 ailleurs.
+/// gisement de minerai selon gisements.rs (+20 %, 0 s'il est vide) ; 1 000 ailleurs.
 #[inline]
 pub fn rate_of(w: &World, b: usize) -> u32 {
     let bb = &w.buildings[b];

@@ -849,7 +849,7 @@
         {#if info.build >= 65536}
           <div class="row small" title="Dernière minute, par rapport au maximum"><span class="kicker">Débit</span> <Item id={info.recipe} size={16} /> <b class="num">{fmt1(fnow)}</b> /min sur la dernière minute · <span class="num pct" class:good={pct >= 90} class:warn={pct < 50}>{pct} %</span> <span class="dim">du max</span></div>
           <div class="perfbar"><span style:width={pct + "%"}></span></div>
-          <div class="row small" title={m ? `Vitesse${m.lv ? ` × ${fmtX(m.speed)} (niveau ${m.lv})` : ""} × ${fmtX(m.purity)} (pureté) × ${fmtX(m.clock)} (cadence)${info.well ? ` × ${fmtX((info.well as number[])[1] / 1000)} (réserve du puits)` : ""}${info.ore ? ((info.ore as number[])[0] > 0 ? " × 1,25 (minerai)" : " × 0 (gisement épuisé)") : ""}` : ""}><span class="kicker">Au maximum</span> <span class="pm good"><Item id={info.recipe} size={14} />+{fmt1(fmax)}</span><span class="dim"> /min</span></div>
+          <div class="row small" title={m ? `Vitesse${m.lv ? ` × ${fmtX(m.speed)} (niveau ${m.lv})` : ""} × ${fmtX(m.purity)} (pureté) × ${fmtX(m.clock)} (cadence)${info.well ? ` × ${fmtX((info.well as number[])[1] / 1000)} (réserve du puits)` : ""}${info.ore ? ((info.ore as number[])[0] > 0 ? " × 1,2 (minerai)" : " × 0 (gisement épuisé)") : ""}` : ""}><span class="kicker">Au maximum</span> <span class="pm good"><Item id={info.recipe} size={14} />+{fmt1(fmax)}</span><span class="dim"> /min</span></div>
         {/if}
       {:else if bdef.cls === BClass.Belt && bdef.collect}
         <div class="row"><span class="kicker">Surplus mis en dépôt</span> <span class="num">{info.out ?? 0}</span></div>

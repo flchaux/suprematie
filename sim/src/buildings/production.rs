@@ -48,7 +48,7 @@ pub(super) fn tick_extractor(w: &mut World, b: usize) {
     }
     let lvl = &EXTRACTOR_LEVELS[(w.buildings[b].level as usize).min(EXTRACTOR_LEVELS.len() - 1)];
     // puits d'hydrocarbure : le débit suit la réserve du gisement (100 % à 25 %, voir puits.rs) ; gisement de
-    // minerai : +25 %, rien une fois vide (gisements.rs)
+    // minerai : +20 %, rien une fois vide (gisements.rs)
     let well = crate::puits::rate_of(w, b);
     if well == 0 {
         // gisement vide : l'extracteur s'arrête, sans consommer d'électricité ; il repart si une recherche de Forage
