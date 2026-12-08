@@ -113,6 +113,8 @@ export const ui = $state({
   /** plusieurs unités d'un seul type : somme de leurs points de vie maximaux (0 : pas encore connue ; refreshGroupHp) */
   groupMaxHp: 0,
   groupMods: null as null | { info: ModInfo; refs: number[] },
+  /** postures de combat présentes dans la sélection (bit k : posture k, voir game/stances.ts ; 0 : aucune) */
+  stances: 0,
   canBuild: false,
   mode: "" as string,
   buildKind: -1,

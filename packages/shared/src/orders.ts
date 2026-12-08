@@ -78,6 +78,8 @@ export const O = {
   MOVE_PLANS: 79,
   /** commandant, ingénieurs : demande de ravitaillement, quantité d'un objet à garder dans la soute (0 : retirer) : [objet, quantité, n, unités…] */
   REQUEST: 80,
+  /** posture de combat : [posture (STANCE), n, unités ou bâtiments…] ; une défense prend FIRE, RETURN ou CEASE, une usine les quatre (pour ses unités neuves) */
+  STANCE: 81,
   KIT_SET: 67,
   KIT_ACTIVE: 68,
   KIT_APPLY: 69,
@@ -383,6 +385,12 @@ export function water(refs: number[], pct: number): Cmd {
   return [O.WATER, Math.max(0, Math.min(200, Math.round(pct))), refs.length, ...refs.map((r) => r | 0)];
 }
 /** Met en pause (ou relance) des extracteurs, fabricants et usines d'unités. */
+/** Postures de combat (sim/src/postures.rs) : Feu à volonté (par défaut), Tenir la position, Riposter, Halte au feu. */
+export const STANCE = { FIRE: 0, HOLD: 1, RETURN: 2, CEASE: 3 } as const;
+/** Posture de combat d'unités et de bâtiments (défenses, usines). */
+export function setStance(refs: number[], stance: number): Cmd {
+  return [O.STANCE, stance | 0, refs.length, ...refs.map((r) => r | 0)];
+}
 export function setPause(refs: number[], on: boolean): Cmd {
   return [O.SET_PAUSE, on ? 1 : 0, refs.length, ...refs.map((r) => r | 0)];
 }

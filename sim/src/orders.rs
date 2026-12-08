@@ -111,6 +111,9 @@ pub const O_MOVE_PLANS: i32 = 79;
 /// Demande de ravitaillement d'un constructeur à soute (commandant, ingénieurs) : [objet, quantité (0 : retirer la
 /// demande), n, unités…] ; la quantité est ramenée à la place de la soute (voir ravitaillement::set_request).
 pub const O_REQUEST: i32 = 80;
+/// Posture de combat : [posture (0 Feu à volonté, 1 Tenir la position, 2 Riposter, 3 Halte au feu), n, unités ou
+/// bâtiments…] ; une défense prend 0, 2 ou 3, une usine les quatre pour ses unités neuves (voir postures::set).
+pub const O_STANCE: i32 = 81;
 
 /// Organismes de la Souche : se sacrifier dans une graine-mère en croissance : [drapeaux (bit 0 en file), réf. de
 /// la graine-mère, n, unités…] (voir souche::sacrifice).
@@ -946,6 +949,11 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                     }
                 }
             }
+        }
+        O_STANCE => {
+            let k = c.next();
+            let refs = units_list(&mut c);
+            crate::postures::set(w, p, k, &refs);
         }
         O_CANCEL_PLAN => cancel_plan(w, p, c.next(), c.next()),
         O_MOVE_PLANS => {

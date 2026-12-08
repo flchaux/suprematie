@@ -228,7 +228,7 @@ fn building_target_ok(w: &World, team: u8, wi: usize, b: usize, x: i32, y: i32) 
     visible(w, team, cx, cy, false)
 }
 
-fn target_ok(w: &World, team: u8, wi: usize, t: u32, x: i32, y: i32) -> bool {
+pub(crate) fn target_ok(w: &World, team: u8, wi: usize, t: u32, x: i32, y: i32) -> bool {
     if t & GROUND_TARGET != 0 && t != NONE {
         let tx = ((t & 0xfff) as i32) * TILE + TILE / 2;
         let ty = (((t >> 12) & 0xfff) as i32) * TILE + TILE / 2;
@@ -537,6 +537,8 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
     // Transhumants : armes selon les améliorations ; surcharge de l'Arche : cadence +50 %
     let (wl, wn) = crate::ameliorations::weapons_of(w, s);
     let boost = kind == U_ARK && w.tick & 1 == 1 && crate::ameliorations::boosted(w, s);
+    // posture (postures.rs) : Halte au feu ne tire que sur la cible imposée, Riposter que sur un agresseur récent
+    let stance = crate::postures::unit_stance(w, s);
     for (i, &weapon) in wl.iter().enumerate().take(wn) {
         let mut wi = weapon as usize;
         if upgraded && i == 0 {
@@ -553,10 +555,12 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
         let mut t = NONE;
         if forced != NONE && target_ok(w, team, wi, forced, x, y) {
             t = forced;
+        } else if stance == crate::postures::STANCE_CEASE {
+            // rien d'elle-même
         } else if cur != NONE && !(w.tick + s as u32).is_multiple_of(10) && target_ok(w, team, wi, cur, x, y) {
             t = cur;
         } else if (w.tick + s as u32).is_multiple_of(5) || cur != NONE {
-            t = find_target(w, team, wi, x, y);
+            t = crate::postures::auto_target(w, stance, team, wi, x, y);
         }
         if calm != 0 && t != NONE && calmed(w, t, calm) {
             t = NONE;
@@ -664,10 +668,14 @@ pub fn building_weapon(w: &mut World, b: usize) {
         w.buildings[b].cooldown -= 1;
     }
     let cur = w.buildings[b].target;
-    let t = if cur != NONE && !(w.tick + b as u32).is_multiple_of(10) && target_ok(w, team, wi, cur, x, y) {
+    // posture (postures.rs) : Halte au feu se tait, Riposter ne tire que sur un agresseur récent
+    let stance = w.buildings[b].stance & crate::postures::STANCE_MASK;
+    let t = if stance == crate::postures::STANCE_CEASE {
+        NONE
+    } else if cur != NONE && !(w.tick + b as u32).is_multiple_of(10) && target_ok(w, team, wi, cur, x, y) {
         cur
     } else if (w.tick + b as u32).is_multiple_of(5) || cur != NONE {
-        find_target(w, team, wi, x, y)
+        crate::postures::auto_target(w, stance, team, wi, x, y)
     } else {
         NONE
     };
@@ -815,6 +823,7 @@ pub fn damage_unit(w: &mut World, s: usize, dmg: i32, attacker: u8) {
     }
     w.units.hp[s] -= dmg;
     if raw > 0 {
+        crate::postures::note_unit_hit(w, s);
         let (o, x, y) = (w.units.owner[s], w.units.x[s], w.units.y[s]);
         w.note_attacked(o, attacker, x, y, crate::races::is_commander(w.units.kind[s]));
         if w.team_of(o) == crate::nature::NATURE_TEAM && w.team_of(attacker) != crate::nature::NATURE_TEAM {
@@ -857,6 +866,7 @@ pub fn damage_building(w: &mut World, b: usize, dmg: i32, attacker: u8) {
     // ruche des réplicateurs : seul le disrupteur la blesse ; un coup sans effet l'alerte quand même
     let mut dmg = crate::nature::replicator_damage(w, w.buildings[b].kind == B_HIVE, true, dmg);
     if raw > 0 {
+        crate::postures::note_building_hit(w, b);
         let (cx, cy) = w.buildings[b].center();
         let o = w.buildings[b].owner;
         w.note_attacked(o, attacker, cx, cy, false);

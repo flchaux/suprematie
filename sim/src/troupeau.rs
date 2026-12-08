@@ -122,6 +122,11 @@ pub fn closes_in(w: &World, s: usize) -> bool {
 /// Chasse d'un Mâtin : la proie qu'il poursuit ce tick (il va vers elle), ou NONE : il suit ses ordres.
 /// La proie est gardée dans `UnitCold::work` (0 : aucune).
 pub fn chase(w: &mut World, s: usize) -> u32 {
+    // posture : Tenir la position et Halte au feu ne chassent pas, Riposter ne chasse que ses agresseurs (postures.rs)
+    let stance = crate::postures::unit_stance(w, s);
+    if matches!(stance, crate::postures::STANCE_HOLD | crate::postures::STANCE_CEASE) {
+        return drop_prey(w, s);
+    }
     let (x, y) = (w.units.x[s], w.units.y[s]);
     let (hunt, from) = match w.units.cold[s].orders.first() {
         None => (HUNT_IDLE, None),
@@ -136,7 +141,7 @@ pub fn chase(w: &mut World, s: usize) -> u32 {
     let near = |w: &World, t: u32, r: i32| w.ref_pos(t).filter(|&(tx, ty)| dist2(x, y, tx, ty) <= (r * TILE) as i64 * (r * TILE) as i64);
     if (w.tick + s as u32).is_multiple_of(5) {
         // le grappin porte plus loin que la chasse : son viseur sert à repérer la proie la plus proche
-        let t = crate::combat::find_target(w, team, W_MASTIFF_GRAPPLE as usize, x, y);
+        let t = crate::postures::auto_target(w, stance, team, W_MASTIFF_GRAPPLE as usize, x, y);
         let keep = t != NONE && near(w, t, hunt).is_some();
         if !keep {
             return drop_prey(w, s);
@@ -308,6 +313,8 @@ fn bay(w: &mut World, s: usize) {
     let id = w.spawn_unit(U_MASTIFF, owner, fx, fy);
     let d = slot_of(id);
     w.units.facing[d] = w.units.facing[s];
+    let stance = w.units.cold[s].stance;
+    crate::postures::give(w, d, stance);
     w.units.cold[d].parent = master;
     w.units.cold[d].orders.push(Order::Assist { target: master });
 }

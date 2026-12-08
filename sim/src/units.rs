@@ -846,6 +846,8 @@ fn run_order(w: &mut World, s: usize) -> u32 {
         idle(w, s);
         return NONE;
     };
+    // Tenir la position : sa place sera là où s'achèvent ses ordres
+    crate::postures::leave_post(w, s);
     let kind = w.units.kind[s];
     let def = udef(kind);
     let owner = w.units.owner[s];
@@ -1394,7 +1396,9 @@ fn run_order(w: &mut World, s: usize) -> u32 {
 
 fn idle(w: &mut World, s: usize) {
     let kind = w.units.kind[s];
-    if fixed_wing(kind) {
+    if w.units.cold[s].stance & crate::postures::STANCE_MASK == crate::postures::STANCE_HOLD && !fixed_wing(kind) {
+        crate::postures::hold_post(w, s);
+    } else if fixed_wing(kind) {
         // les avions tournent en rond au-dessus de leur position
         let a = w.units.facing[s].wrapping_add(900);
         w.units.facing[s] = a;
@@ -1686,6 +1690,8 @@ fn special(w: &mut World, s: usize) {
                     let pid = w.unit_id(s);
                     let id = w.spawn_unit(child, owner as u8, fx, fy);
                     let cs = slot_of(id);
+                    let stance = w.units.cold[s].stance;
+                    crate::postures::give(w, cs, stance);
                     w.units.cold[cs].parent = pid;
                     w.units.cold[cs].orders.push(Order::Assist { target: pid });
                 }

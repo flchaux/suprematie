@@ -155,6 +155,8 @@ export class GameClient {
   // fiches de la sélection : date de la dernière requête (clientUiSync.ts)
   unitInfoAt = 0;
   groupModsAt = 0;
+  /** dernier ordre de posture envoyé (performance.now()) : l'allumage local des boutons prime un instant */
+  stancesSentAt = 0;
   /** somme des PV maximaux du groupe sélectionné : composition interrogée et quand (clientUiSync.refreshGroupHp) */
   groupHpKey = "";
   groupHpAt = 0;
@@ -310,6 +312,7 @@ export class GameClient {
   deliverSelected(item: number, queue = false): void { Orders.deliverSelected(this, item, queue); }
   requestSelected(item: number, n: number): void { Orders.requestSelected(this, item, n); }
   stopSelected(): void { Orders.stopSelected(this); }
+  setStanceSelected(k: number): void { Orders.setStanceSelected(this, k); }
   deploySelected(): void { Orders.deploySelected(this); }
   metamorphSelected(): void { Orders.metamorphSelected(this); }
   towSelected(): boolean { return Orders.towSelected(this); }

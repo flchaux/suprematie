@@ -533,8 +533,16 @@ pub struct UnitCold {
     /// constructeur à soute (commandant, ingénieurs) : demandes de ravitaillement du joueur, (objet, quantité) par
     /// objet croissant ; ses drones et les relais tiennent la soute à ces quantités (voir ravitaillement.rs)
     pub requests: Vec<(u8, u16)>,
+    /// posture de combat (bits 0-1 : STANCE_FIRE, STANCE_HOLD, STANCE_RETURN, STANCE_CEASE ; bit STANCE_BACK : en
+    /// train de revenir à sa place ; voir combat.rs, « Postures »)
+    pub stance: u8,
+    /// Tenir la position : place tenue (sous-unités ; [NO_POST, 0] : à prendre là où elle s'arrête)
+    pub post: [i32; 2],
+    /// dernier agresseur ennemi (unité ou bâtiment qui l'a blessée ; 0 : aucun) et son tick (Riposter)
+    pub hit_by: u32,
+    pub hit_tick: u32,
 }
-crate::ser_struct!(UnitCold { orders, turret, cooldown, wtarget, stun, shield, shield_down, goal, stuck, best_dist, carried_by, cargo, deployed, timer, parent, children, work, flags, salvo_left, ready_tick, noprog, xp, lvl, last_hit, reveal; since 2: warp; since 3: pack, pack_recipe, pack_fuel; since 4: hold, supply_at; since 5: calm; since 8: mods, mod_job, mod_left; since 11: want; since 12: aboard; since 19: camp; since 24: requests });
+crate::ser_struct!(UnitCold { orders, turret, cooldown, wtarget, stun, shield, shield_down, goal, stuck, best_dist, carried_by, cargo, deployed, timer, parent, children, work, flags, salvo_left, ready_tick, noprog, xp, lvl, last_hit, reveal; since 2: warp; since 3: pack, pack_recipe, pack_fuel; since 4: hold, supply_at; since 5: calm; since 8: mods, mod_job, mod_left; since 11: want; since 12: aboard; since 19: camp; since 24: requests; since 28: stance, post, hit_by, hit_tick });
 
 /// Niveau de vétérance maximal ; chaque niveau : +10 % de points de vie, +5 % de dégâts.
 pub const MAX_LVL: u8 = 5;
@@ -642,11 +650,17 @@ pub struct Building {
     /// Souche, graine-mère et terraformeur : curseur de la terraformation (rang dans biomes::order de la
     /// prochaine case à regarder)
     pub terra: u16,
+    /// posture de combat d'une défense (STANCE_FIRE, STANCE_RETURN, STANCE_CEASE), ou donnée par une usine à ses
+    /// unités neuves (les quatre) ; voir combat.rs, « Postures »
+    pub stance: u8,
+    /// dernier agresseur ennemi (unité ou bâtiment qui l'a endommagé ; 0 : aucun) et son tick (Riposter)
+    pub hit_by: u32,
+    pub hit_tick: u32,
 }
 crate::ser_struct!(Building {
     alive, gen, kind, owner, dir, x, y, hp, build, paid, net, wake, recipe, inv, out, progress, working, hand, phase, timer, line, line_idx,
     queue, repeat, rally, cooldown, target, turret, shield, shield_down, link, charge, ammo, stun, enabled, watchers, stalled, tech, stash,
-    share, pass, vpass, level, floor, upgrade, filters, flow, flow_at, turn, lot, fuel, fuel_alert, split; since 2: clock, shards, purity; since 8: mods, mod_job, mod_left, mod_n; since 11: kit; since 16: fix, mech_at; since 18: terra
+    share, pass, vpass, level, floor, upgrade, filters, flow, flow_at, turn, lot, fuel, fuel_alert, split; since 2: clock, shards, purity; since 8: mods, mod_job, mod_left, mod_n; since 11: kit; since 16: fix, mech_at; since 18: terra; since 28: stance, hit_by, hit_tick
 });
 
 impl Building {
@@ -1148,7 +1162,7 @@ impl World {
         u.py[slot] = y;
         u.facing[slot] = 16384;
         u.hp[slot] = def.hp;
-        u.cold[slot] = UnitCold { wtarget: [NONE; 2], carried_by: NONE, parent: NONE, last_hit: NONE, supply_at: NONE, shield: def.shield_hp, best_dist: i32::MAX, ..UnitCold::default() };
+        u.cold[slot] = UnitCold { wtarget: [NONE; 2], carried_by: NONE, parent: NONE, last_hit: NONE, supply_at: NONE, shield: def.shield_hp, best_dist: i32::MAX, post: [crate::postures::NO_POST, 0], ..UnitCold::default() };
         if kind == U_COMMANDER {
             // le bouclier personnel vient de la recherche
             u.cold[slot].shield = 0;
@@ -1396,6 +1410,10 @@ impl World {
                 if u.cold[s].want != 0 {
                     h.add(u.cold[s].want as u64);
                 }
+                // posture de combat (Feu à volonté : rien d'ajouté, hash inchangé)
+                if u.cold[s].stance != 0 {
+                    h.add(u.cold[s].stance as u64 | 1 << 48);
+                }
                 // chenillard : navettes ou file à bord
                 for &(a, b) in &u.cold[s].aboard {
                     h.add(a as u64 | (b as u64) << 32);
@@ -1422,6 +1440,9 @@ impl World {
                 }
                 if b.kit != 0 {
                     h.add(b.kit as u64);
+                }
+                if b.stance != 0 {
+                    h.add(b.stance as u64 | 1 << 48);
                 }
             }
         }

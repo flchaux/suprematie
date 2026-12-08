@@ -55,7 +55,9 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   sauvegarde plus ancienne.
 /// - 27 : invasions de tripodes (`Nature::invasion`, à la fin ; voir invasion.rs) ; aucune invasion dans une
 ///   sauvegarde plus ancienne.
-pub const VERSION: u32 = 27;
+/// - 28 : postures de combat (`UnitCold::stance`, `post`, `hit_by`, `hit_tick` ; `Building::stance`, `hit_by`,
+///   `hit_tick`, à la fin des structures) ; Feu à volonté, sans agresseur, dans une sauvegarde plus ancienne.
+pub const VERSION: u32 = 28;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])

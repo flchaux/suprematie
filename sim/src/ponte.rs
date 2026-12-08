@@ -352,6 +352,10 @@ pub fn lay_egg(w: &mut World, owner: u8, kind: u16, x: i32, y: i32, rally: Optio
     c.xp = 0;
     c.timer = incubation(kind).min(u16::MAX as u32) as u16;
     c.parent = parent;
+    // posture que la couveuse donne à ses organismes (postures.rs), gardée par l'œuf jusqu'à l'éclosion
+    let stance = w.building(parent).map_or(0, |b| w.buildings[b].stance);
+    let c = &mut w.units.cold[s];
+    c.stance = stance & crate::postures::STANCE_MASK;
     // la portée, reconnue à son tick de ponte (jamais 0)
     c.pack_fuel = tick as i32 + 1;
     c.orders.extend(order);
@@ -443,6 +447,7 @@ pub fn hatch(w: &mut World, s: usize) {
     let (x, y, facing) = (w.units.x[s], w.units.y[s], w.units.facing[s]);
     let (hp, max) = (w.units.hp[s].max(0) as i64, w.max_hp(s).max(1) as i64);
     let orders = std::mem::take(&mut w.units.cold[s].orders);
+    let stance = w.units.cold[s].stance;
     w.units.alive[s] = false;
     w.units.free.push(s as u32);
     let pl = &mut w.players[owner as usize];
@@ -452,6 +457,7 @@ pub fn hatch(w: &mut World, s: usize) {
     let n = slot_of(id);
     w.units.facing[n] = facing;
     w.units.cold[n].orders = orders;
+    crate::postures::give(w, n, stance);
     let full = w.units.hp[n] as i64;
     w.units.hp[n] = (full * (hp * 1000 / max).clamp(HATCH_MIN_HP, 1000) / 1000).max(1) as i32;
     w.ev(EV_HATCH, x, y, egg as i32 | (kind as i32) << 8, owner as i32 | (facing as i32) << 8);
