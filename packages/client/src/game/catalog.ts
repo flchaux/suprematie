@@ -9,8 +9,8 @@ export const BUILD_CATS: [string, string, string[]][] = [
   ["Transport", "unload", ["warehouse", "logistic_relay", "rail", "station", "cargo_pad", "roboport", "gift_portal"]],
   ["Énergie", "energy", ["main_generator", "generator", "pylon", "hydro_plant", "crystal_reactor", "geothermal", "eppz_socket"]],
   ["Usines", "factory", ["land_factory", "air_factory", "naval_factory", "gantry"]],
-  ["Défense", "defense", ["radar", "wall", "armored_wall", "light_turret", "flame_turret", "aa_turret", "heavy_turret", "ion_turret", "laser_turret", "fixed_artillery"]],
-  ["Spécial", "special", ["shield_gen", "repair_station", "antimissile", "transfer", "gate", "area_shield", "missile_silo", "beacon", "orbital"]],
+  ["Défense", "defense", ["wall", "wall_gate", "armored_wall", "light_turret", "flame_turret", "aa_turret", "heavy_turret", "ion_turret", "laser_turret", "fixed_artillery"]],
+  ["Spécial", "special", ["shield_gen", "repair_station", "antimissile", "transfer", "gate", "area_shield", "missile_silo", "beacon", "orbital", "radar"]],
 ];
 
 /** Menu de construction de la Souche : organes posés sur le terreau de ses racines. */

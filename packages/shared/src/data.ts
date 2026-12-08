@@ -137,6 +137,15 @@ export interface GameData {
   /** Portées de plus par graine-mère avec la mutation Couvée profonde (bit 30 du mot 5 d'une couveuse). */
   deepBrood?: number;
   assemblerUpgrades?: [number, number, number][];
+  /** améliorations des murs et des portails sur place (mur → blindé → réactif) : [type actuel, type visé, durée (s)] ;
+   * coût et recherche du type visé */
+  wallUpgrades?: [number, number, number][];
+  /** types des portails (murs que franchit l'équipe de leur joueur) */
+  wallGates?: number[];
+  /** mur ou portail réactif : part (%) des dégâts d'un tir direct renvoyée au tireur */
+  reflectPct?: number;
+  /** portail : ouverture complète des battants, en ticks (mot auxiliaire du portail : 0 à cette valeur) */
+  gateOpenTicks?: number;
   /** niveaux des usines d'unités des Industriels, par genre d'usine (1 terrestre, 2 aérienne, 3 navale ; vide : aucun) :
    * vitesse de production en %, coût, recherche et durée (s) du passage à ce niveau */
   factoryLevels?: { speed: number; cost: [number, number][]; tech: number; time: number }[][];

@@ -122,6 +122,7 @@ fn build_reference(verbose: bool) -> World {
         }
     }
     w.nav = crate::flow::Nav::new(&w.map);
+    crate::flow::rebuild_gates(&mut w);
     crate::flow::rebuild_goal_refs(&mut w);
     if verbose {
         #[cfg(test)]

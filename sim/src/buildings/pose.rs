@@ -63,15 +63,17 @@ fn replaces_belts(_class: BClass) -> bool {
     true
 }
 
-/// Bâtiment (indice) remplaçable sur la case `i` par une pose logistique du joueur `owner`.
-fn replaceable_at(w: &World, owner: u8, i: usize) -> Option<usize> {
+/// Bâtiment (indice) remplaçable sur la case `i` par une pose du joueur `owner` d'un bâtiment `kind` : ses tapis et
+/// tapis de contrôle ; pour un portail, aussi ses murs des Industriels (le portail prend la place d'un pan de mur).
+fn replaceable_at(w: &World, owner: u8, i: usize, kind: u16) -> Option<usize> {
     let o = w.map.occ[i];
     if o == 0 {
         return None;
     }
     let b = (o - 1) as usize;
     let bb = &w.buildings[b];
-    (bb.alive && bb.owner == owner && matches!(bb.def().class, BClass::Belt | BClass::Router)).then_some(b)
+    let wall = is_wall_gate(kind) && bb.def().class == BClass::Wall && bb.def().race == RACE_INDUS && !is_wall_gate(bb.kind);
+    (bb.alive && bb.owner == owner && (wall || matches!(bb.def().class, BClass::Belt | BClass::Router))).then_some(b)
 }
 
 /// Fantômes au plus par joueur (les plus anciens sont oubliés au-delà).
@@ -205,7 +207,7 @@ pub fn clear_for_replace(w: &mut World, owner: u8, kind: u16, x: i32, y: i32, di
             if !w.map.inside(tx, ty) {
                 return None;
             }
-            if let Some(b) = replaceable_at(w, owner, w.map.idx(tx, ty)) {
+            if let Some(b) = replaceable_at(w, owner, w.map.idx(tx, ty), kind) {
                 if !found.contains(&b) {
                     found.push(b);
                 }
@@ -318,7 +320,7 @@ fn can_place_with(w: &World, owner: u8, kind: u16, x: i32, y: i32, dir: u8, terr
             let i = w.map.idx(tx, ty);
             if w.map.occ[i] != 0 {
                 // pose logistique du joueur : ses tapis et tapis de contrôle peuvent être remplacés
-                if replace && replaceable_at(w, owner, i).is_some() {
+                if replace && replaceable_at(w, owner, i, kind).is_some() {
                     continue;
                 }
                 return false;
@@ -443,7 +445,7 @@ pub fn place_building(w: &mut World, owner: u8, kind: u16, x: i32, y: i32, dir: 
         w.grid.add_building(slot as u32, x, y, bw, bh, team);
     }
     // la Souche : chaque organe pousse seul (voir souche::grow), il a donc un tick
-    if needs_tick(def.class) || def.collect || def.race == RACE_SOUCHE {
+    if needs_tick(def.class) || def.collect || def.race == RACE_SOUCHE || is_wall_gate(kind) {
         if let Err(p) = w.active.binary_search(&(slot as u32)) {
             w.active.insert(p, slot as u32);
         }
@@ -511,6 +513,11 @@ pub fn complete_building(w: &mut World, b: usize) {
     if kind == B_T_WORKSHOP {
         crate::mecano::shop_ready(w, b);
     }
+    // portail : son équipe le franchit (graphe des régions, voir flow.rs)
+    if is_wall_gate(kind) {
+        let team = w.team_of(owner);
+        crate::flow::add_gate(w, x, y, team);
+    }
 }
 
 pub fn remove_building(w: &mut World, b: usize, with_wreck: bool) {
@@ -527,6 +534,9 @@ pub fn remove_building(w: &mut World, b: usize, with_wreck: bool) {
         crate::mecano::shop_gone(w, b);
     }
     crate::drones::store_removed(w, b);
+    if is_wall_gate(kind) {
+        crate::flow::remove_gate(w, x, y);
+    }
     w.buildings[b].alive = false;
     for ty in y..y + bh {
         for tx in x..x + bw {

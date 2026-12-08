@@ -366,6 +366,8 @@ fn building_words(w: &World, b: usize, broods: &[(u32, u32)], out: &mut Vec<i32>
         }
         // répartiteur : ses sorties, comme un niveau (modèles splitter_n2 et splitter_n3)
         BClass::Router if bb.kind == B_SPLITTER => ((bb.split as i32) << 24, 0),
+        // portail : ouverture des battants (0 fermé à buildings::GATE_OPEN_TICKS ouvert ; bit 1 des drapeaux : il s'ouvre)
+        BClass::Wall if is_wall_gate(bb.kind) => (bb.phase as i32, 0),
         _ => (0, 0),
     };
     out.extend_from_slice(&[

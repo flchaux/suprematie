@@ -372,6 +372,7 @@ fn rebuild(mut w: World) -> World {
         }
     }
     w.nav = Nav::new(&w.map);
+    crate::flow::rebuild_gates(&mut w);
     crate::flow::rebuild_goal_refs(&mut w);
     crate::drones::rebuild_stores(&mut w);
     crate::ameliorations::rebuild_arks(&mut w);

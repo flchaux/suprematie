@@ -78,6 +78,8 @@ export const O = {
   MOVE_PLANS: 79,
   /** commandant, ingénieurs : demande de ravitaillement, quantité d'un objet à garder dans la soute (0 : retirer) : [objet, quantité, n, unités…] */
   REQUEST: 80,
+  /** améliorer d'un coup plusieurs bâtiments (ligne de murs) : [n, réf.…] ; jamais d'annulation */
+  UPGRADE_ALL: 81,
   KIT_SET: 67,
   KIT_ACTIVE: 68,
   KIT_APPLY: 69,
@@ -334,6 +336,10 @@ export function cancelGhosts(x0: number, y0: number, x1: number, y1: number): Cm
 }
 export function upgrade(ref: number): Cmd {
   return [O.UPGRADE, ref | 0];
+}
+/** Lance l'amélioration de chacun des bâtiments `refs` qui n'en a pas en cours (ligne de murs sélectionnée). */
+export function upgradeAll(refs: number[]): Cmd {
+  return [O.UPGRADE_ALL, refs.length, ...refs.map((r) => r | 0)];
 }
 export function setSplit(ref: number, mode: number): Cmd {
   return [O.SET_SPLIT, ref | 0, Math.max(0, Math.min(2, mode | 0))];

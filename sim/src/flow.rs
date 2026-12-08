@@ -2,6 +2,14 @@
 //! par toutes les unités qui vont au même endroit. Un graphe de régions (composantes connexes
 //! par secteur) donne la distance de chaque région au but ; le champ fin d'un secteur n'est
 //! calculé que lorsqu'une unité s'y trouve. Seuls les secteurs modifiés sont recalculés.
+//!
+//! Portails (murs que franchissent les unités terrestres de l'équipe de leur joueur, voir buildings/murs.rs) :
+//! leur case est bloquante dans la carte, donc hors de toute région. Chaque portail terminé est un nœud de plus
+//! du graphe des régions des classes terrestre et glisseur (`Nav::gates`), relié aux régions de ses cases
+//! voisines et aux portails voisins de la même équipe. Le but d'une unité dont l'équipe a des portails porte cette
+//! équipe (clé) : son parcours du graphe ne traverse que ses portails, et son champ fin compte leurs cases comme
+//! libres. Une équipe sans portail garde des buts sans équipe, partagés comme avant (même clé, même calcul) ; à son
+//! premier portail, ses unités terrestres oublient leur but et en reprennent un à son nom.
 
 use crate::map::{Map, P_HOVER, P_LAND, P_NAVAL};
 use crate::world::World;
@@ -20,19 +28,44 @@ pub struct Goal {
     pub fields: BTreeMap<u32, Vec<u16>>,
 }
 
+/// Portail terminé : sa case et l'équipe de son joueur + 1.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct GateTile {
+    pub tile: u32,
+    pub team: u16,
+}
+
 pub struct Nav {
     pub sw: i32,
     pub sh: i32,
     pub region: [Vec<u8>; 3],
     pub nreg: [Vec<u8>; 3],
+    /// Graphe des régions : nœud `secteur * MAXREG + région`, puis (classes terrestre et glisseur) un nœud par
+    /// portail de `gates`, `base() + rang`.
     pub adj: [Vec<Vec<u32>>; 3],
     pub goals: BTreeMap<u64, Goal>,
     pub dirty: Vec<u32>,
+    /// Portails reliés au graphe, triés par case.
+    pub gates: Vec<GateTile>,
+    /// Portails à jour (posés ou détruits depuis), reliés au prochain `process_dirty`.
+    pub gates_next: Vec<GateTile>,
+    /// Nombre de portails de `gates_next` par équipe + 1.
+    pub gate_count: Vec<u32>,
 }
 
+/// Classes de déplacement qui franchissent les portails : terrestre et glisseur.
+pub const GATE_CLASSES: usize = 2;
+
+/// Clé d'un but : classe, case, et l'équipe + 1 de l'unité (0 : aucune, but qui ne traverse aucun portail).
 #[inline]
-pub fn goal_key(class: u8, tile: usize) -> u64 {
-    ((class as u64) << 32) | tile as u64 | (1u64 << 40)
+pub fn goal_key(class: u8, tile: usize, team: u16) -> u64 {
+    ((class as u64) << 32) | tile as u64 | (1u64 << 40) | ((team as u64 & 0x3ff) << 41)
+}
+
+/// Équipe + 1 d'un but (0 : aucune).
+#[inline]
+pub fn key_team(key: u64) -> u16 {
+    ((key >> 41) & 0x3ff) as u16
 }
 
 impl Nav {
@@ -49,6 +82,9 @@ impl Nav {
             adj: [vec![Vec::new(); ns * MAXREG], vec![Vec::new(); ns * MAXREG], vec![Vec::new(); ns * MAXREG]],
             goals: BTreeMap::new(),
             dirty: Vec::new(),
+            gates: Vec::new(),
+            gates_next: Vec::new(),
+            gate_count: vec![0; 257],
         };
         for c in 0..3 {
             for s in 0..ns as i32 {
@@ -175,7 +211,66 @@ impl Nav {
         }
     }
 
-    fn bfs(&self, map: &Map, c: usize, tile: usize) -> Vec<u16> {
+    /// Premier nœud de portail (nombre de nœuds des régions).
+    #[inline]
+    pub fn base(&self) -> usize {
+        (self.sw * self.sh) as usize * MAXREG
+    }
+
+    /// Rang dans `gates` du portail de l'équipe `team` (+ 1) sur la case `i`.
+    #[inline]
+    fn gate_of(&self, i: usize, team: u16) -> Option<usize> {
+        if team == 0 || self.gates.is_empty() {
+            return None;
+        }
+        self.gates.binary_search_by_key(&(i as u32), |g| g.tile).ok().filter(|&g| self.gates[g].team == team)
+    }
+
+    /// Retire du graphe les nœuds des portails.
+    fn unlink_gates(&mut self) {
+        let base = self.base();
+        for c in 0..GATE_CLASSES {
+            for g in 0..self.gates.len() {
+                let node = (base + g) as u32;
+                let old = std::mem::take(&mut self.adj[c][base + g]);
+                for o in old {
+                    let v = &mut self.adj[c][o as usize];
+                    if let Ok(i) = v.binary_search(&node) {
+                        v.remove(i);
+                    }
+                }
+            }
+            self.adj[c].truncate(base);
+        }
+    }
+
+    /// Ajoute au graphe un nœud par portail de `gates`, relié aux régions de ses quatre cases voisines et aux
+    /// portails voisins de la même équipe.
+    fn link_gates(&mut self, map: &Map) {
+        let base = self.base();
+        for c in 0..GATE_CLASSES {
+            self.adj[c].resize(base + self.gates.len(), Vec::new());
+            for g in 0..self.gates.len() {
+                let t = self.gates[g].tile as i32;
+                let (x, y) = (t % map.w, t / map.w);
+                for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    let (nx, ny) = (x + dx, y + dy);
+                    if !map.inside(nx, ny) {
+                        continue;
+                    }
+                    if let Some(n) = self.node_at(map, c, nx, ny) {
+                        self.add_edge(c, (base + g) as u32, n);
+                    } else if let Some(h) = self.gate_of((ny * map.w + nx) as usize, self.gates[g].team) {
+                        self.add_edge(c, (base + g) as u32, (base + h) as u32);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Distances (en nœuds) de chaque nœud au but `tile`, pour l'équipe `team` (+ 1) : seuls ses portails se traversent.
+    fn bfs(&self, map: &Map, c: usize, tile: usize, team: u16) -> Vec<u16> {
+        let base = self.base();
         let mut dist = vec![INF; self.adj[c].len()];
         let x = tile as i32 % map.w;
         let y = tile as i32 / map.w;
@@ -188,6 +283,9 @@ impl Nav {
         while let Some(n) = q.pop_front() {
             let d = dist[n as usize];
             for &m in &self.adj[c][n as usize] {
+                if m as usize >= base && self.gates[m as usize - base].team != team {
+                    continue;
+                }
                 if dist[m as usize] == INF {
                     dist[m as usize] = d + 1;
                     q.push_back(m);
@@ -198,17 +296,19 @@ impl Nav {
     }
 }
 
-/// Inscrit une unité sur un but ; renvoie la clé.
-pub fn acquire_goal(w: &mut World, class: u8, x: i32, y: i32) -> u64 {
+/// Inscrit une unité de l'équipe `team` sur un but ; renvoie la clé. Les classes terrestre et glisseur ont un
+/// but par équipe (ses portails) ; les navires partagent le leur entre équipes.
+pub fn acquire_goal(w: &mut World, class: u8, x: i32, y: i32, team: u8) -> u64 {
     let tx = x.clamp(0, w.map.w - 1);
     let ty = y.clamp(0, w.map.h - 1);
     let tile = passable_near(&w.map, class as usize, tx, ty);
-    let key = goal_key(class, tile);
+    let team = if (class as usize) < GATE_CLASSES && w.nav.gate_count[team as usize + 1] > 0 { team as u16 + 1 } else { 0 };
+    let key = goal_key(class, tile, team);
     if let Some(g) = w.nav.goals.get_mut(&key) {
         g.refs += 1;
         return key;
     }
-    let dist = w.nav.bfs(&w.map, class as usize, tile);
+    let dist = w.nav.bfs(&w.map, class as usize, tile, team);
     w.nav.goals.insert(key, Goal { refs: 1, dist, fields: BTreeMap::new() });
     key
 }
@@ -272,6 +372,61 @@ pub fn mark_dirty(w: &mut World, x: i32, y: i32, bw: i32, bh: i32) {
     }
 }
 
+/// Portail terminé de l'équipe `team` sur la case (x, y) : relié au graphe au prochain `process_dirty`.
+pub fn add_gate(w: &mut World, x: i32, y: i32, team: u8) {
+    let tile = w.map.idx(x, y) as u32;
+    let g = GateTile { tile, team: team as u16 + 1 };
+    match w.nav.gates_next.binary_search_by_key(&tile, |g| g.tile) {
+        Ok(i) => {
+            let old = w.nav.gates_next[i].team as usize;
+            w.nav.gate_count[old] -= 1;
+            w.nav.gates_next[i] = g;
+        }
+        Err(i) => w.nav.gates_next.insert(i, g),
+    }
+    w.nav.gate_count[g.team as usize] += 1;
+    if w.nav.gate_count[g.team as usize] == 1 {
+        // premier portail de l'équipe : ses unités terrestres oublient leur but sans équipe (le suivant la portera)
+        for s in 0..w.units.alive.len() {
+            let key = w.units.cold[s].goal;
+            if w.units.alive[s] && key != 0 && key_team(key) == 0 && (((key >> 32) & 0xff) as usize) < GATE_CLASSES && w.team_of(w.units.owner[s]) == team {
+                release_goal(w, key);
+                w.units.cold[s].goal = 0;
+            }
+        }
+    }
+    mark_dirty(w, x, y, 1, 1);
+}
+
+/// Portail détruit, démonté ou remplacé sur la case (x, y).
+pub fn remove_gate(w: &mut World, x: i32, y: i32) {
+    let tile = w.map.idx(x, y) as u32;
+    if let Ok(i) = w.nav.gates_next.binary_search_by_key(&tile, |g| g.tile) {
+        let g = w.nav.gates_next.remove(i);
+        w.nav.gate_count[g.team as usize] -= 1;
+        mark_dirty(w, x, y, 1, 1);
+    }
+}
+
+/// Après une restauration (graphe neuf) : relie les portails terminés de la partie.
+pub fn rebuild_gates(w: &mut World) {
+    let mut next: Vec<GateTile> = Vec::new();
+    for bb in &w.buildings {
+        if bb.alive && bb.complete() && crate::data::is_wall_gate(bb.kind) {
+            next.push(GateTile { tile: w.map.idx(bb.x, bb.y) as u32, team: w.team_of(bb.owner) as u16 + 1 });
+        }
+    }
+    next.sort_unstable_by_key(|g| g.tile);
+    w.nav.gate_count = vec![0; 257];
+    for g in &next {
+        w.nav.gate_count[g.team as usize] += 1;
+    }
+    w.nav.unlink_gates();
+    w.nav.gates = next.clone();
+    w.nav.gates_next = next;
+    w.nav.link_gates(&w.map);
+}
+
 pub fn process_dirty(w: &mut World) {
     if w.nav.dirty.is_empty() {
         return;
@@ -279,16 +434,49 @@ pub fn process_dirty(w: &mut World) {
     let mut d = std::mem::take(&mut w.nav.dirty);
     d.sort_unstable();
     d.dedup();
+    // portails : retirés du graphe avant le calcul des secteurs, reliés de nouveau ensuite (les régions changent)
+    let gates_changed = w.nav.gates != w.nav.gates_next;
+    let had_gates = !w.nav.gates.is_empty() || gates_changed;
+    if had_gates {
+        w.nav.unlink_gates();
+    }
     for &s in &d {
         w.nav.refresh_sector(&w.map, s as i32);
     }
+    if had_gates {
+        if gates_changed {
+            w.nav.gates = w.nav.gates_next.clone();
+        }
+        w.nav.link_gates(&w.map);
+    }
     let sw = w.nav.sw;
     let sh = w.nav.sh;
+    let base = w.nav.base();
     let keys: Vec<u64> = w.nav.goals.keys().copied().collect();
     for key in keys {
         let class = ((key >> 32) & 0xff) as usize;
         let tile = (key & 0xffff_ffff) as usize;
-        let nd = w.nav.bfs(&w.map, class, tile);
+        let team = key_team(key);
+        let nd = w.nav.bfs(&w.map, class, tile, team);
+        // portails de l'équipe du but dont la distance change (ou tous, si la liste a changé) : leur case est lue par
+        // le champ de leur secteur et des secteurs autour
+        let mut gate_secs: Vec<u32> = Vec::new();
+        if class < GATE_CLASSES && team != 0 {
+            let old = &w.nav.goals[&key].dist;
+            for (k, gt) in w.nav.gates.iter().enumerate() {
+                if gt.team == team && (gates_changed || old.get(base + k) != nd.get(base + k)) {
+                    let (gx, gy) = (gt.tile as i32 % w.map.w / SEC, gt.tile as i32 / w.map.w / SEC);
+                    for dy in -1..=1 {
+                        for dx in -1..=1 {
+                            let (nx, ny) = (gx + dx, gy + dy);
+                            if nx >= 0 && ny >= 0 && nx < sw && ny < sh {
+                                gate_secs.push((ny * sw + nx) as u32);
+                            }
+                        }
+                    }
+                }
+            }
+        }
         let g = w.nav.goals.get_mut(&key).expect("but présent");
         let mut drop: Vec<u32> = Vec::new();
         for &s in &d {
@@ -311,7 +499,7 @@ pub fn process_dirty(w: &mut World) {
                 }
             }
         }
-        for s in drop2 {
+        for s in drop2.into_iter().chain(gate_secs) {
             g.fields.remove(&s);
         }
         g.dist = nd;
@@ -336,7 +524,10 @@ fn octile(ax: i32, ay: i32, bx: i32, by: i32) -> u32 {
 /// distance octile de la case voisine au but : l'unité quitte son secteur du côté du but, et pas
 /// par le bord le plus proche (avec un coût uniforme sur tout le bord, une unité au bord droit
 /// d'un secteur envoyée loin à gauche et un peu plus bas partait d'abord en diagonale vers la droite).
-fn compute_field(nav: &Nav, map: &Map, class: usize, goal_tile: usize, dist: &[u16], s: i32) -> Vec<u16> {
+///
+/// `team` (équipe + 1 du but, 0 : aucune) : les cases de ses portails comptent comme libres, à la distance de leur nœud.
+#[allow(clippy::too_many_arguments)]
+fn compute_field(nav: &Nav, map: &Map, class: usize, goal_tile: usize, dist: &[u16], s: i32, team: u16) -> Vec<u16> {
     // le secteur et l'anneau d'une case qui l'entoure, en coordonnées locales (1..=ww, 1..=hh pour le secteur)
     const L: i32 = SEC + 2;
     const N: usize = (L * L) as usize;
@@ -357,6 +548,12 @@ fn compute_field(nav: &Nav, map: &Map, class: usize, goal_tile: usize, dist: &[u
             }
             let i = (y * map.w + x) as usize;
             if map.pass[i] & mask == 0 {
+                // portail de l'équipe du but : libre, à la distance de son nœud
+                if let Some(g) = nav.gate_of(i, team).filter(|_| class < GATE_CLASSES) {
+                    let k = (ly * L + lx) as usize;
+                    pass[k] = true;
+                    nd[k] = dist.get(nav.base() + g).copied().unwrap_or(INF);
+                }
                 continue;
             }
             let k = (ly * L + lx) as usize;
@@ -480,7 +677,7 @@ pub fn flow_cell(w: &mut World, key: u64, x: i32, y: i32) -> (u8, u8) {
     let nav = &mut w.nav;
     let Some(g) = nav.goals.get(&key) else { return (NO_DIR, 0) };
     if !g.fields.contains_key(&s) {
-        let f = compute_field(nav, &w.map, class, tile, &g.dist, s as i32);
+        let f = compute_field(nav, &w.map, class, tile, &g.dist, s as i32, key_team(key));
         if let Some(g) = nav.goals.get_mut(&key) {
             g.fields.insert(s, f);
         }
@@ -504,9 +701,11 @@ pub fn reachable(w: &World, key: u64, x: i32, y: i32) -> bool {
     if !w.map.inside(x, y) {
         return false;
     }
-    let r = w.nav.region[class][(y * w.map.w + x) as usize];
+    let i = (y * w.map.w + x) as usize;
+    let r = w.nav.region[class][i];
     if r == 255 {
-        return false;
+        // sur un portail de son équipe
+        return class < GATE_CLASSES && w.nav.gate_of(i, key_team(key)).is_some_and(|k| g.dist.get(w.nav.base() + k).is_some_and(|&d| d != INF));
     }
     let s = (y / SEC) * w.nav.sw + x / SEC;
     g.dist[s as usize * MAXREG + r as usize] != INF
@@ -522,7 +721,7 @@ pub fn rebuild_goal_refs(w: &mut World) {
         } else {
             let class = ((key >> 32) & 0xff) as usize;
             let tile = (key & 0xffff_ffff) as usize;
-            let dist = w.nav.bfs(&w.map, class, tile);
+            let dist = w.nav.bfs(&w.map, class, tile, key_team(key));
             w.nav.goals.insert(key, Goal { refs: 1, dist, fields: BTreeMap::new() });
         }
     }

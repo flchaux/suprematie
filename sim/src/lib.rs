@@ -868,3 +868,5 @@ mod portee_min_tests;
 mod puits_tests;
 #[cfg(test)]
 mod appoint_tests;
+#[cfg(test)]
+mod murs_tests;

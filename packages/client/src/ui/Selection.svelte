@@ -28,6 +28,7 @@
   import { unitStats, fmtStat, fmtRange } from "../game/unitStats.ts";
   import UnitStats from "./UnitStats.svelte";
   import Requests from "./Requests.svelte";
+  import { wallGain, wallUpgradeOf } from "../game/wallUpgrade.ts";
   /** geyser : « gisement » de vapeur, pour la centrale géothermique (voir sim/src/data.rs) */
   const GEYSER = 250;
 
@@ -152,6 +153,12 @@
       if (!n) return null;
       return { label: `Améliorer au niveau ${l + 2}`, cost: n.cost, tech: n.tech, time: n.time, gain: `vitesse ×${(n.speed / 100).toFixed(1)}, ${Math.round((bdef.powerUse * n.power) / 100)} kW` };
     }
+    // mur, portail : modèle suivant (blindé, puis réactif)
+    const wu = sb ? wallUpgradeOf(d, sb.kind) : null;
+    if (wu) {
+      const to = d.buildings[wu[0]];
+      return { label: `Améliorer en ${to.name}`, cost: to.cost, tech: to.tech, time: wu[1], gain: wallGain(d, sb!.kind, wu[0]) };
+    }
     const u = (d.assemblerUpgrades ?? []).find((x) => x[0] === sb?.kind);
     if (!u) return null;
     const to = d.buildings[u[1]];
@@ -202,6 +209,8 @@
   const canPause = $derived(!!info && !!bdef && mine && info.build >= 65536 && pausableClass(bdef.cls));
   /** sélection de plusieurs bâtiments : nos machines et usines terminées, et leur état de pause */
   const pausables = $derived(client.pausableSelection());
+  // murs et portails de la sélection à améliorer d'un coup
+  const wallPlan = $derived(ui.selBuildings.length > 1 ? client.wallPlan() : null);
   // Transhumants : nos modules sélectionnés qui se replient (dépend de ui.selBuildings)
   const foldables = $derived(ui.selBuildings.length ? client.foldableSelection() : []);
   const paused = $derived(!!info && !!bdef && pausableClass(bdef.cls) && info.enabled === false);
@@ -304,6 +313,7 @@
     if (layer && d.broodLevels?.[lv]) return `niveau ${lv + 1} sur ${d.broodLevels.length} : ${d.broodLevels[lv].litters} portées à la fois`;
     if (factoryLevels[lv]) return `niveau ${lv + 1} sur ${factoryLevels.length} : production ×${fmtX(factoryLevels[lv].speed / 100)}`;
     if (bdef.key === "generator" && d.generatorLevels?.[lv]) return `niveau ${lv + 1} sur ${d.generatorLevels.length} : ${d.generatorLevels[lv].prod} kW`;
+    if (bdef.cls === BClass.Wall && sb && wallUpgradeOf(d, sb.kind)) return `${bdef.name}, ${bdef.hp} points de vie`;
     return "";
   });
   /** cadence possible : de 10 à 250 %, avec assez de fragments (ceux de la machine et ceux en réserve) */
@@ -1025,6 +1035,21 @@
       {/each}
     </div>
     {#if ui.groupMods}<Upgrades mi={ui.groupMods.info} refs={ui.groupMods.refs} />{/if}
+    {#if wallPlan}
+      {@const wp = wallPlan}
+      <!-- murs et portails : toute la ligne s'améliore d'un coup (ordre UPGRADE_ALL, jamais d'annulation) -->
+      <div class="upgrade">
+        <div class="tip upcard">
+          <button class="icon-btn" disabled={!wp.refs.length} onclick={() => client.upgradeSelectedWalls()}><Icon name={wp.refs.length ? "plus" : "lock"} size={14} /> {wp.refs.length ? `Améliorer ${wp.refs.length > 1 ? `les ${wp.refs.length} murs` : "le mur"} (${wp.targets.join(", ")})` : "Améliorer les murs"}</button>
+          <div class="tt">
+            <b>Amélioration des murs sélectionnés</b><br />
+            {#if wp.refs.length}<span class="dim">En :</span> {wp.targets.join(", ")}<br /><span class="dim">Chantier :</span> <span class="num">{wp.time}</span> s chacun, les murs restent debout<br /><span class="dim">Coût total (pris pour chacun dans les dépôts à 30 cases, le réseau des relais et les bases de robots qui le couvrent ; ceux qui ne trouvent pas de quoi payer restent tels quels) :</span> <Cost cost={wp.cost} have={ui.stock} /><br />{/if}
+            {#if wp.busy}<span class="dim"><span class="num">{wp.busy}</span> déjà en amélioration</span><br />{/if}
+            {#if wp.locked}<span class="bad"><Icon name="lock" size={12} /> <span class="num">{wp.locked}</span> en attente de la recherche {d.techs[wp.tech]?.name}</span>{/if}
+          </div>
+        </div>
+      </div>
+    {/if}
     {#if pausables.length}
       {@const pl = pausables}
       {@const all = pl.every((b) => b.paused)}

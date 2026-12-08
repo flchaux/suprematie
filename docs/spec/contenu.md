@@ -309,9 +309,11 @@ Les bâtiments de production viennent de Factorio, les bâtiments militaires de 
 | Portique expérimental | Construit les unités expérimentales | 6 |
 | Radar | Détecte les unités dans un large rayon | 1 |
 | Mur | Bloque le passage et les tirs directs | 1 |
+| Portail | Pan de mur que franchissent les unités terrestres de son équipe, jamais l'ennemi | 1 |
 | Tourelle légère | Défense contre les unités terrestres légères | 1 |
 | Tourelle antiaérienne | Défense contre les appareils | 2 |
 | Mur blindé | Mur de 5 000 points de vie (le mur simple en a 1 500) | 3 |
+| Mur réactif, portail réactif | Troisième niveau des murs et des portails : renvoie au tireur un quart des tirs directs reçus | 4 |
 | Tourelle lance-flammes | Contre les essaims, de près : jet de flammes en zone, portée 15 | 2 |
 | Tourelle lourde | Défense contre les unités blindées | 3 |
 | Station de réparation | Répare les unités et bâtiments proches | 3 |
@@ -319,6 +321,27 @@ Les bâtiments de production viennent de Factorio, les bâtiments militaires de 
 | Tourelle à ions | Paralyse les unités et bâtiments d'une zone | 4 |
 | Générateur de bouclier fixe | Bouclier qui protège les bâtiments proches | 4 |
 | Tourelle laser | Rayon continu contre les unités lourdes | 5 |
+
+#### Murs et portails
+
+Les murs des Industriels ont trois niveaux, les portails les mêmes (décembre 2026). Tests : `sim/src/murs_tests.rs`, `packages/client/test/wallUpgrade.test.ts`.
+
+| Niveau | Mur | Portail | Recherche | Points de vie |
+| --- | --- | --- | --- | --- |
+| 1 | Mur : 3 plaques de fer, 1 s | Portail : 6 plaques de fer, 2 engrenages, 2 s | Défense légère (1) | 1 500 |
+| 2 | Mur blindé : 4 acier, 3 s | Portail blindé : 6 acier, 2 engrenages, 4 s | Tourelle lourde (3) | 5 000 |
+| 3 | Mur réactif : 6 acier, 2 munitions, 5 s | Portail réactif : 8 acier, 2 munitions, 2 engrenages, 6 s | Artillerie fixe (4) | 7 000 |
+
+- **Portail** (`wall_gate`, `armored_gate`, `reactive_gate` ; `data::is_wall_gate`, code dans `sim/src/buildings/murs.rs`) : idée des dépôts qu'on abaisse dans StarCraft. Un segment de mur (classe `Wall` : il arrête les tirs directs ennemis et compte comme un mur pour les pans dessinés entre voisins) que les unités terrestres et les glisseurs de l'équipe de son joueur (alliés compris) franchissent ; un ennemi ne passe jamais, portail ouvert ou fermé. Les navires et les avions ne sont pas concernés. Un chantier de portail bloque comme un mur ; le passage s'ouvre à la fin du chantier.
+  - Pose : seul (clic) ou dans une ligne glissée, comme un mur ; posé par le joueur sur un pan de son propre mur des Industriels (pose avec remplacement, comme sur un tapis), il le remplace : le pan est démonté et son coût rendu. Ni un mur ni un autre bâtiment ne remplacent un mur. Le portail posé est du niveau 1, quel que soit le mur remplacé.
+  - Ouverture (affichage) : le portail s'ouvre quand une unité terrestre de son équipe est à moins de 3 cases (`GATE_SENSE`), reste ouvert 1 s après son départ (`GATE_HOLD`), et ses battants s'ouvrent ou se ferment en 8 ticks (`GATE_OPEN_TICKS`) ; état gardé dans `Building::timer` et `phase` (champs existants, pas de changement de version), `working` vrai pendant l'ouverture. Image : mot auxiliaire (aux1) = ouverture (0 à 8), drapeau « en marche ». Sans unité de son équipe autour, il ne regarde que tous les 4 ticks. L'ouverture ne change rien au passage : il est réglé par l'équipe seule.
+  - Tirs : ouvert ou fermé, le portail arrête les tirs directs ennemis comme un mur (les battants restent dans l'embrasure).
+  - Recherche de chemin : voir « Portails » dans [architecture.md](architecture.md).
+- **Amélioration sur place** (`WALL_UPGRADES`, `sim/src/data.rs` ; ordre `O_UPGRADE` comme l'assembleur) : mur → mur blindé → mur réactif, portail → portail blindé → portail réactif. Le coût et la recherche sont ceux du modèle visé, payés aussitôt dans les dépôts à portée (paiements immédiats, voir [economie.md](economie.md)) ; le mur reste debout et bloque pendant le chantier, un portail reste franchissable par son équipe et s'ouvre toujours ; les points de vie gardent leur proportion. Le mur blindé se construit aussi directement (menu).
+  - Toute une ligne : plusieurs murs ou portails sélectionnés s'améliorent d'un coup (bouton de la fiche de sélection multiple ; ordre `O_UPGRADE_ALL` = 81 : n, références). Chacun est payé à son tour, dans l'ordre de la sélection, tant que les dépôts à sa portée suffisent ; les autres restent tels quels. Un mur déjà en amélioration est laissé tel quel (l'ordre n'annule jamais, contrairement à `O_UPGRADE`). La fiche donne le coût total, le nombre déjà en amélioration et celui qui attend une recherche.
+- **Mur réactif** (troisième niveau, plaques explosives) : 25 % (`REFLECT_PCT`) des dégâts de chaque tir direct ennemi qu'il reçoit (balles, plasma, ions, traits, rails, rayons instantanés ; ceux qu'il arrête sur la trajectoire comme ceux qui le visent) reviennent à l'unité qui a tiré. Obus, missiles, bombes, rayons prolongés et morsures : rien (l'artillerie reste la réponse aux murs). Choix : la régénération lente demandait un tick par mur endommagé et doublait la station de réparation ; le renvoi ne coûte rien hors des coups reçus et punit les tireurs au contact, qui sont ceux qu'un mur doit arrêter. Mesure (`a_reactive_wall_returns_a_quarter_of_direct_fire`) : un char léger qui tire 20 s sur un mur réactif perd un quart des dégâts qu'il lui fait ; sur un mur blindé, rien.
+- Races : la ronce de la Souche reste son mur vivant (ni portail ni amélioration) ; les Transhumants ne construisent pas de murs (pas de portail). Les bots ne construisent pas de murs : aucun portail à laisser.
+- Interface : menu Défense : mur, portail, mur blindé, puis les tourelles (le radar passe en dernier dans l'onglet Spécial). Le jeu tourne le modèle du portail le long de sa ligne (murs voisins du même camp) et fait pivoter ses deux battants (pivots « battant_g » et « battant_d », un quart de tour vers l'arrière) d'après l'ouverture, glissée entre deux ticks (`render/gateAnim.ts`). Modèles : `assets/models/murs.ts` (portails, mur réactif et son pan).
 
 #### Défenses des paliers 2 à 5
 

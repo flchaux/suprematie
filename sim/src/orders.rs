@@ -111,6 +111,9 @@ pub const O_MOVE_PLANS: i32 = 79;
 /// Demande de ravitaillement d'un constructeur à soute (commandant, ingénieurs) : [objet, quantité (0 : retirer la
 /// demande), n, unités…] ; la quantité est ramenée à la place de la soute (voir ravitaillement::set_request).
 pub const O_REQUEST: i32 = 80;
+/// Lancer d'un coup l'amélioration de plusieurs bâtiments (ligne de murs sélectionnée) : [n, réf.…]. Chacun est
+/// payé à son tour (comme O_UPGRADE) ; un bâtiment déjà en amélioration est laissé tel quel (jamais d'annulation).
+pub const O_UPGRADE_ALL: i32 = 81;
 
 /// Organismes de la Souche : se sacrifier dans une graine-mère en croissance : [drapeaux (bit 0 en file), réf. de
 /// la graine-mère, n, unités…] (voir souche::sacrifice).
@@ -1049,6 +1052,16 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                 if let Some(b) = own_building(w, p, c.next()) {
                     if w.buildings[b].kind == B_LEAVES {
                         w.buildings[b].lot = pct + 1;
+                    }
+                }
+            }
+        }
+        O_UPGRADE_ALL => {
+            let n = c.next().clamp(0, 4096);
+            for _ in 0..n {
+                if let Some(b) = own_building(w, p, c.next()) {
+                    if w.buildings[b].upgrade == 0 {
+                        crate::buildings::upgrade(w, b);
                     }
                 }
             }

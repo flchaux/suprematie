@@ -260,7 +260,8 @@ pub fn steer_paced(w: &mut World, s: usize, tx: i32, ty: i32, gx: i32, gy: i32, 
         let far = d > 5 * TILE && (form || (tx == gx && ty == gy) || dist(x, y, gx, gy) > dist(tx, ty, gx, gy) + 5 * TILE);
         if far {
             if w.units.cold[s].goal == 0 {
-                let key = flow::acquire_goal(w, class, gx / TILE, gy / TILE);
+                let team = w.team_of(w.units.owner[s]);
+                let key = flow::acquire_goal(w, class, gx / TILE, gy / TILE, team);
                 w.units.cold[s].goal = key;
             }
             let key = w.units.cold[s].goal;
@@ -363,13 +364,16 @@ fn try_move(w: &mut World, s: usize, vx: i32, vy: i32) {
         return;
     }
     let m = pass_mask(layer);
-    let cur_ok = w.map.passable(x / TILE, y / TILE, m);
-    if w.map.passable(nx / TILE, ny / TILE, m) || !cur_ok {
+    // portail : seules les unités terrestres (et glisseurs) de son équipe le franchissent (buildings::gate_lets)
+    let owner = w.units.owner[s];
+    let ok = |w: &World, tx: i32, ty: i32| w.map.passable(tx, ty, m) || (m != P_NAVAL && buildings::gate_lets(w, tx, ty, w.team_of(owner)));
+    let cur_ok = ok(w, x / TILE, y / TILE);
+    if ok(w, nx / TILE, ny / TILE) || !cur_ok {
         w.units.x[s] = nx;
         w.units.y[s] = ny;
-    } else if w.map.passable(nx / TILE, y / TILE, m) {
+    } else if ok(w, nx / TILE, y / TILE) {
         w.units.x[s] = nx;
-    } else if w.map.passable(x / TILE, ny / TILE, m) {
+    } else if ok(w, x / TILE, ny / TILE) {
         w.units.y[s] = ny;
     }
 }
@@ -817,7 +821,7 @@ pub fn update_units(w: &mut World) {
         if def.layer != Layer::Air {
             let m = pass_mask(def.layer);
             let (x, y) = (w.units.x[s], w.units.y[s]);
-            if !w.map.passable(x / TILE, y / TILE, m) {
+            if !w.map.passable(x / TILE, y / TILE, m) && !(m != P_NAVAL && buildings::gate_lets(w, x / TILE, y / TILE, w.team_of(w.units.owner[s]))) {
                 let (fx, fy) = buildings::free_spot_near(w, x, y, m);
                 let ddx = (fx - x).clamp(-64, 64);
                 let ddy = (fy - y).clamp(-64, 64);
