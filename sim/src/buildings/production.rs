@@ -255,7 +255,8 @@ fn tick_crafter_work(w: &mut World, b: usize) {
     }
     let speed = crafter_speed(&w.buildings[b]);
     let use_ = crafter_power(&w.buildings[b]);
-    let s = use_power(w, b, use_);
+    // raffinerie, usine chimique : le combustible reçu en surplus complète le réseau (`use_power_fueled`)
+    let s = use_power_fueled(w, b, use_);
     let bb = &mut w.buildings[b];
     bb.progress += speed * s as u32;
     if bb.progress >= rec.time as u32 * RECIPE_SCALE {

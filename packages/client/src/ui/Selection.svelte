@@ -216,7 +216,9 @@
     if (info.upgrade > 0) return { text: `Amélioration en cours ${Math.floor(info.upgrade / 10)} % (${bdef.key === "main_generator" ? "toujours en service" : layer ? "elle pond toujours" : "arrêté"} pendant le chantier)`, kind: "build" };
     // un extracteur sur un gisement d'hydrocarbure n'a pas besoin d'électricité
     const powered = bdef.powerUse > 0 && !(bdef.cls === BClass.Extractor && info.recipe === HYDROCARBON);
-    if (powered && !info.net) return { text: "Hors zone électrique : rapprochez-le d'un générateur ou d'un relais", kind: "warn" };
+    // appoint : il brûle le combustible reçu en trop (hydrocarbure, carburant, cellule d'énergie ; sim use_power_fueled)
+    if (powered && info.fuelPower === 2) return { text: info.net ? "Réseau insuffisant : complété par le combustible qu'il reçoit en trop" : "Hors zone : alimenté par le combustible qu'il reçoit en trop", kind: "good" };
+    if (powered && !info.net) return { text: "Hors zone électrique : rapprochez-le d'un générateur ou d'un relais" + (info.fuelPower === 1 ? ", ou livrez-lui plus de combustible qu'il n'en consomme" : ""), kind: "warn" };
     if (powered && info.sat < 512) return { text: info.sat === 0 ? "Sans courant : plus de combustible dans la zone" : `Sous-alimenté (${Math.round((info.sat / 1024) * 100)} %) : pas assez d'énergie`, kind: "warn" };
     // module des Transhumants : amélioration en cours d'installation
     if (info.transh?.mods?.job) return { text: `Installation d'une amélioration${bdef.cls === BClass.Depot || bdef.cls === BClass.Power ? " (toujours en service)" : " : à l'arrêt jusqu'à la fin"}`, kind: "build" };
