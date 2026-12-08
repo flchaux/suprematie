@@ -40,7 +40,8 @@ export class CommandOverlay {
   private lines: THREE.LineSegments;
   private pos: Float32Array;
   private col: Float32Array;
-  private marks: THREE.InstancedMesh;
+  /** repères des étapes (anneau au sol) ; forme et matériau repris par les navettes (ferries.ts) */
+  readonly marks: THREE.InstancedMesh;
   /** files d'ordres reçues : id → [x, y (unité), étapes (code, x, y)] */
   private orders: { id: number; x: number; y: number; steps: [number, number, number][] }[] = [];
 
