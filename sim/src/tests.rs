@@ -72,10 +72,10 @@ fn production_chain_reaches_tier3_packs() {
         spot(&mut w, kind, *x, y + 1);
         put(&mut w, B_EXTRACTOR, *x, y + 1, 3);
     }
+    // quatre extracteurs de fer à 0,8 unité par seconde (+20 % sur le minerai, gisements.rs) : 3,2 par seconde, autant
+    // que les cinq d'avant à 2/3 ; un de plus remplissait de minerai le dépôt du bout (600) vers 5 min et figeait le tapis
     spot(&mut w, IRON_ORE, 115, y + 1);
     put(&mut w, B_EXTRACTOR, 115, y + 1, 3);
-    spot(&mut w, IRON_ORE, 118, y + 1);
-    put(&mut w, B_EXTRACTOR, 118, y + 1, 3);
     // fonderies au-dessus, avec bras d'entrée et de sortie
     let mut furnace = |w: &mut World, x: i32, recipe: &str| {
         let b = put(w, B_FURNACE, x, y - 3, 0);
