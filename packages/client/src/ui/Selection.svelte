@@ -25,6 +25,7 @@
   import { BIOMES, BIOME_NAMES } from "../render/biomes.ts";
   import { fixedSelPanel } from "../game/selPanel.ts";
   import { isHarvester } from "../game/harvest.ts";
+  import { ferryText } from "../game/ferryRoutes.ts";
   import { unitStats, fmtStat, fmtRange } from "../game/unitStats.ts";
   import UnitStats from "./UnitStats.svelte";
   import Requests from "./Requests.svelte";
@@ -1292,13 +1293,14 @@
           <button class="cmd" class:off={dens.have >= dens.max} onclick={() => client.tameMode()} title="Apprivoiser un nid ({dens.have} / {dens.max}) : 30 s tout près, sans frapper"><Icon name="tame" size={17} /><span class="key">{keyOf("tame")}</span></button>
         {/if}
         {#if morphs}<button class="cmd" class:off={!!morphWhy} onclick={() => client.metamorphSelected()} title={morphWhy ? `${morphWhy}\n${morphTitle}` : morphTitle}><Icon name="dna" size={17} /></button>{/if}
-        {#if anyFerry}<button class="cmd" onclick={() => client.setMode("ferryFrom")} title="Navette : allers-retours entre deux points"><Icon name="ferry" size={17} /><span class="key">{keyOf("ferry")}</span></button>{/if}
+        {#if anyFerry}<button class="cmd" class:on={!!ui.ferryInfo} onclick={() => client.setMode("ferryFrom")} title="Navette : allers-retours entre deux points"><Icon name="ferry" size={17} /><span class="key">{keyOf("ferry")}</span></button>{/if}
         {#if d && kinds.some((k) => isHarvester(d.units[k]))}<button class="cmd" onclick={() => client.setMode("harvest")} title="Récolter un gisement (le commandant fond le minerai, un ingénieur le garde brut)"><Icon name="harvest" size={17} /><span class="key">{keyOf("harvest")}</span></button>{/if}
         {#if has("commander") && hasTechUI(35)}<button class="cmd" onclick={() => client.setMode("teleport")} title="Téléportation"><Icon name="teleport" size={17} /></button>{/if}
         {#if has("hyper_cruiser")}<button class="cmd" onclick={() => client.setMode("jump")} title="Saut hyperespace"><Icon name="jump" size={17} /></button>{/if}
       </div>
     {/if}
     {#if anyEng}<span class="dim small">{ui.race === 2 ? "" : "Choisissez un bâtiment à droite. "}Clic droit sur une épave : recycler.</span>{/if}
+    {#if ui.ferryInfo && ui.me >= 0}<span class="dim small" title="Route au sol : cercle cyan d'embarquement (8 cases), carré ambre de débarquement, flèches dans le sens du trajet">{ferryText(ui.ferryInfo)}</span>{/if}
   </div>
 {:else if ui.selPlan && d}
   <!-- construction prévue (fantôme), ou plusieurs : on peut les annuler ou les déplacer (Maj + glisser) -->

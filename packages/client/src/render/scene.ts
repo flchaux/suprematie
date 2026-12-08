@@ -25,6 +25,8 @@ import { Cables } from "./cables.ts";
 import { worldPerPixel } from "./siteBars.ts";
 import { RANGE_COLORS, RangeRings, type Circle, type RangeKind } from "./ranges.ts";
 import { Pings } from "./pings.ts";
+import { FerryView } from "./ferries.ts";
+import type { FerryDraw } from "../game/ferryRoutes.ts";
 import { SUN_DIR } from "./habillage.ts";
 
 const PAD_OK = new THREE.Color(0.2, 0.75, 0.35);
@@ -97,6 +99,9 @@ export class GameScene {
   pings: Pings | null = null;
   /** cercles à tracer (null : aucun) */
   rangeCircles: Record<RangeKind, Circle[]> | null = null;
+  /** navettes de transport de l'équipe et aperçu de la pose (game/clientFerries.ts) */
+  ferries: FerryView | null = null;
+  ferryRoutes: FerryDraw[] = [];
   // soleil chaud ; l'ambiance (ciel et environnement réfléchi) est froide : ombres bleutées
   sun = new THREE.DirectionalLight(0xffe2b8, 2.6);
   /** direction vers le soleil (normalisée) */
@@ -313,6 +318,10 @@ export class GameScene {
     this.scene.add(this.ranges.mesh, this.pings.group, this.logi.mesh);
     this.overlay = new CommandOverlay(data, map);
     this.scene.add(this.overlay.group);
+    // navettes : matériaux des cercles de portée, des flèches de formation, des cadres de bras et des repères d'ordres
+    if (this.ferries) this.scene.remove(this.ferries.group);
+    this.ferries = new FerryView(map, { ribbon: this.ranges.mesh.material as THREE.Material, arrow: this.formArrows, ring: this.overlay.marks, square: this.armPads });
+    this.scene.add(this.ferries.group);
     this.entities = new Entities(data, map);
     this.entities.warmUp();
     this.entities.camera = this.camera;
@@ -803,10 +812,13 @@ export class GameScene {
     if (this.markers.instanceColor) this.markers.instanceColor.needsUpdate = true;
     if (this.overlay && this.entities) {
       let idx: Map<number, { x: number; y: number; z: number }> | null = null;
-      this.overlay.update(this.showOrders, (id) => {
+      const pos = (id: number) => {
         if (!idx) idx = new Map(this.entities.screen.map((u) => [u.id, u]));
         return idx.get(id);
-      });
+      };
+      this.overlay.update(this.showOrders, pos);
+      // navettes : flèches au temps de la simulation (figées en pause)
+      this.ferries?.update(this.ferryRoutes, frame ? (frame.tick - 1 + alpha) / 20 : 0, px, pos);
     }
     this.renderer.info.reset();
     const chain = this.post ? this.pipeline(this.gfx.bloom, this.gfx.ao !== false) : null;
