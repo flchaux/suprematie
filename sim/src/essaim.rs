@@ -513,6 +513,8 @@ pub fn hive_lay(w: &mut World, s: usize) {
     let d = slot_of(id);
     let facing = w.units.facing[s];
     w.units.facing[d] = facing;
+    let stance = w.units.cold[s].stance;
+    crate::postures::give(w, d, stance);
     w.units.cold[d].parent = mother;
     w.units.cold[d].orders.push(Order::Assist { target: mother });
     // même éclosion qu'un œuf pondu par une graine-mère (coque qui se fane, petit qui sort en grandissant)

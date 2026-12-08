@@ -455,9 +455,10 @@ fn out(w: &mut World, b: usize, h: &Hulk) {
     let (bw, bh) = bb.size();
     let (fx, fy) = crate::buildings::front_tile(bb.x, bb.y, bw, bh, bb.dir);
     let (sx, sy) = (fx * TILE + TILE / 2, fy * TILE + TILE / 2);
-    let (rally, dir) = (bb.rally, bb.dir);
+    let (rally, dir, stance) = (bb.rally, bb.dir, bb.stance);
     let id = w.spawn_unit(h.kind, h.owner, sx, sy);
     let Some(s) = w.unit(id) else { return };
+    crate::postures::give(w, s, stance);
     w.units.facing[s] = crate::buildings::bb_dir_angle(dir) as u16;
     let (mods, lost) = lose_one(&mut w.rng, h.mods);
     let c = &mut w.units.cold[s];

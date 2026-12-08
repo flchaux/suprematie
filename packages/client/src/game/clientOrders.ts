@@ -16,6 +16,7 @@ import { canRequest } from "./requests.ts";
 import { linkFailText, sourceMech, targetFits, type LinkEnd } from "./linkFail.ts";
 import { startDeploy, resetLine } from "./clientPlacement.ts";
 import { FERRY_MIN_GAP, ferryRefusal } from "./ferryRoutes.ts";
+import { stanceBuilding } from "./stances.ts";
 
 // ---------- navette de transport ----------
 /** Clic des modes de la navette : l'embarquement, puis le débarquement. */
@@ -798,6 +799,23 @@ export function gatherSelected(c: GameClient, queue = false): void {
 export function untowSelected(c: GameClient): void {
   const ids = chenillardsOf(c, c.selectedUnits());
   if (ids.length) c.cmd(Ord.stop(ids));
+  sfx.click();
+}
+/** Ce qui prend une posture dans la sélection : nos unités, nos défenses et nos usines (sim/src/postures.rs). */
+export function stanceRefs(c: GameClient): number[] {
+  const d = c.data;
+  if (!d || ui.me < 0) return [];
+  const refs = c.selectedUnits().map((u) => u.id);
+  for (const b of ui.selBuildings) if (b.owner === ui.me && d.buildings[b.kind] && stanceBuilding(d.buildings[b.kind])) refs.push(b.ref);
+  return refs.slice(0, 2000);
+}
+/** Posture de combat de la sélection (boutons de la fiche, raccourcis) ; allumée tout de suite, la simulation suit. */
+export function setStanceSelected(c: GameClient, k: number): void {
+  const refs = stanceRefs(c);
+  if (!refs.length) return;
+  c.cmd(Ord.setStance(refs, k));
+  ui.stances = 1 << k;
+  c.stancesSentAt = performance.now();
   sfx.click();
 }
 export function stopSelected(c: GameClient): void {

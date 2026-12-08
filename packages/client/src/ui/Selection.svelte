@@ -30,6 +30,7 @@
   import UnitStats from "./UnitStats.svelte";
   import Requests from "./Requests.svelte";
   import { PRIO_BUTTONS, priorityNote, prioritySummary } from "../game/priority.ts";
+  import { STANCES, STANCE_HOLD, stanceBuilding, stanceTitle, stanceUnit } from "../game/stances.ts";
   /** geyser : « gisement » de vapeur, pour la centrale géothermique (voir sim/src/data.rs) */
   const GEYSER = 250;
 
@@ -204,6 +205,11 @@
   const canPause = $derived(!!info && !!bdef && mine && info.build >= 65536 && pausableClass(bdef.cls));
   /** sélection de plusieurs bâtiments : nos machines et usines terminées, et leur état de pause */
   const pausables = $derived(client.pausableSelection());
+  // postures de combat (game/stances.ts) : unités armées ; nos défenses et nos usines parmi les bâtiments choisis
+  const armedSel = $derived(!!d && kinds.some((k) => stanceUnit(d.units[k])));
+  const stanceBs = $derived(d && ui.me >= 0 ? ui.selBuildings.filter((b) => b.owner === ui.me && !!d.buildings[b.kind] && stanceBuilding(d.buildings[b.kind])) : []);
+  const stanceFactory = $derived(!!d && stanceBs.some((b) => d.buildings[b.kind].cls === BClass.Factory));
+  const stanceOnlyFactories = $derived(!!d && stanceBs.length > 0 && stanceBs.every((b) => d.buildings[b.kind].cls === BClass.Factory && d.buildings[b.kind].weapon < 0));
   // Transhumants : nos modules sélectionnés qui se replient (dépend de ui.selBuildings)
   const foldables = $derived(ui.selBuildings.length ? client.foldableSelection() : []);
   const paused = $derived(!!info && !!bdef && pausableClass(bdef.cls) && info.enabled === false);
@@ -379,6 +385,18 @@
   {#if m}<span class="matchup small"><b>{m.cat}</b>{#if m.good.length}{" · "}<span class="mg">efficace contre {m.good.join(", ")}</span>{/if}{#if m.bad.length}{" · "}<span class="mb">peu efficace contre {m.bad.join(", ")}</span>{/if}</span>{/if}
 {/snippet}
 
+<!-- postures de combat : un bouton allumé par posture présente dans la sélection ; Tenir la position pour les unités et
+     les usines (unités neuves) -->
+{#snippet stanceRow(hold: boolean, factory: boolean)}
+  <div class="cmds stances" role="group" aria-label="Posture de combat">
+    {#each STANCES as s (s.k)}
+      {#if hold || s.k !== STANCE_HOLD}
+        {@const lit = (ui.stances & (1 << s.k)) !== 0}
+        <button class="cmd" class:on={lit} aria-pressed={lit} title={stanceTitle(s, factory)} onclick={() => client.setStanceSelected(s.k)}><Icon name={s.icon} size={17} /><span class="key">{keyOf(s.id)}</span></button>
+      {/if}
+    {/each}
+  </div>
+{/snippet}
 {#if sb && bdef && d}
   <!-- taille fixe (usine, machine qui produit, barre de progression) : l'en-tête reste, le reste défile -->
   <div class="panel sel" class:fixed>
@@ -410,6 +428,7 @@
         {/each}
       </div>
     {/if}
+    {#if stanceBs.length}{@render stanceRow(stanceFactory, stanceOnlyFactories)}{/if}
     {#if nest && nest.length && nest[0] === -1}
       <!-- nid greffé (apprivoisé par une Reine de la Souche) -->
       {@const [, brood, cap, next, have, lim] = nest}
@@ -1076,6 +1095,7 @@
         {/each}
       </div>
     {/if}
+    {#if stanceBs.length}{@render stanceRow(stanceFactory, stanceOnlyFactories)}{/if}
     {#if foldables.length || own.length > foldables.length}
       {@const nd = own.length - foldables.length}
       <div class="row">
@@ -1308,6 +1328,7 @@
         {#if has("commander") && hasTechUI(35)}<button class="cmd" onclick={() => client.setMode("teleport")} title="Téléportation"><Icon name="teleport" size={17} /></button>{/if}
         {#if has("hyper_cruiser")}<button class="cmd" onclick={() => client.setMode("jump")} title="Saut hyperespace"><Icon name="jump" size={17} /></button>{/if}
       </div>
+      {#if armedSel}{@render stanceRow(true, false)}{/if}
     {/if}
     {#if anyEng}<span class="dim small">{ui.race === 2 ? "" : "Choisissez un bâtiment à droite. "}Clic droit sur une épave : recycler.</span>{/if}
     {#if ui.ferryInfo && ui.me >= 0}<span class="dim small" title="Route au sol : cercle cyan d'embarquement (8 cases), carré ambre de débarquement, flèches dans le sens du trajet">{ferryText(ui.ferryInfo)}</span>{/if}
@@ -1520,6 +1541,7 @@
   .cmd.off { opacity: 0.45; }
   .cmd.on { color: var(--accent-ink, #04121a); }
   .cmd .key { position: absolute; right: 2px; top: 1px; font-size: 8.5px; border: none; padding: 0; opacity: 0.7; }
+  .stances { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
   .sel :global(.key:empty) { display: none; }
   @keyframes blink { 50% { opacity: 0.3; } }
   .turn .icon-btn { padding: 3px 9px; }

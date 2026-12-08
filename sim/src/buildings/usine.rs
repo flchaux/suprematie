@@ -168,6 +168,9 @@ pub(super) fn tick_factory(w: &mut World, b: usize) {
             let id = w.spawn_unit(kind, owner as u8, sx, sy);
             let s = slot_of(id);
             w.units.facing[s] = (bb_dir_angle(w.buildings[b].dir)) as u16;
+            // posture que l'usine donne à ses unités neuves (postures.rs)
+            let stance = w.buildings[b].stance;
+            crate::postures::give(w, s, stance);
             // cour de rodage (Transhumants) : premier niveau de vétérance
             if crate::ameliorations::fit(&w.buildings[b]) == crate::ameliorations::M_SHOP_VETS && !def.weapons.is_empty() {
                 w.units.cold[s].lvl = 1;

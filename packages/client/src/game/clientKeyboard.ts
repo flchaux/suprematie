@@ -18,6 +18,7 @@ import type { GameClient } from "./client.ts";
 import { selectAllArmy } from "./clientSelection.ts";
 import { harvestersOf } from "./clientOrders.ts";
 import { rotatableSelection } from "./clientBuildings.ts";
+import { STANCES } from "./stances.ts";
 import { syncJournal } from "./clientEvents.ts";
 import { setPlanSel } from "./clientPlans.ts";
 
@@ -105,6 +106,8 @@ export function runAction(c: GameClient, id: string, shift = false): void {
   }
   if (id.startsWith("camGo")) return c.recallBookmark(Number(id.slice(5)) - 1);
   if (id.startsWith("camSave")) return c.saveBookmark(Number(id.slice(7)) - 1);
+  const stance = STANCES.find((s) => s.id === id);
+  if (stance) return c.setStanceSelected(stance.k);
   switch (id) {
     case "attackMove":
       if (c.selected.size) c.setMode("attackMove");

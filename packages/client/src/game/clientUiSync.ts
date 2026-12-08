@@ -17,6 +17,8 @@ import { setMusicRace } from "../audio/music.ts";
 import { quickCounts, scanQuick } from "./quickSelect.ts";
 import { refreshQuickFactories } from "./clientSelection.ts";
 import { selectionLosses } from "./fogMemory.ts";
+import { stanceRefs } from "./clientOrders.ts";
+import { stanceMask } from "./stances.ts";
 
 /** Barre des ressources : économie de la zone électrique au centre de l'écran (4 fois par seconde au plus,
  * une requête à la fois). */
@@ -207,6 +209,7 @@ export function updateUi(c: GameClient): void {
   else ui.unitInfo = null;
   refreshGroupHp(c);
   refreshGroupMods(c);
+  refreshStances(c);
   ui.canBuild = ui.selUnits.some((g) => c.data!.units[g.kind].buildPower > 0) && ui.me >= 0 && ui.selForeign < 0;
   if (!ui.canBuild && kb.buildStep) kb.buildStep = "";
   if (selB) {
@@ -294,6 +297,23 @@ export function refreshGroupHp(c: GameClient): void {
   void Promise.all(lvls.map(([, , id]) => c.query<{ maxHp: number } | null>("unit", [id]))).then((rs) => {
     if (c.groupHpKey !== key || rs.some((r) => !r)) return;
     ui.groupMaxHp = rs.reduce((t, r, i) => t + r!.maxHp * lvls[i][1], 0);
+  });
+}
+
+/** Postures de combat de la sélection (boutons allumés) : masque des postures présentes, redemandé à chaque mise à
+ * jour de la fiche (quatre fois par seconde) ; juste après un ordre de posture, l'allumage local prime un instant. */
+export function refreshStances(c: GameClient): void {
+  const refs = stanceRefs(c);
+  if (!refs.length) {
+    if (ui.stances) ui.stances = 0;
+    return;
+  }
+  if (performance.now() - c.stancesSentAt < 600) return;
+  const key = refs.join(",");
+  void c.query<number[] | null>("stances", refs).then((r) => {
+    if (stanceRefs(c).join(",") !== key || performance.now() - c.stancesSentAt < 600) return;
+    const m = stanceMask(r ?? []);
+    if (m !== ui.stances) ui.stances = m;
   });
 }
 

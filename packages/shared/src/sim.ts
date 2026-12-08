@@ -66,6 +66,7 @@ export interface SimExports {
   mecano_demo(): number;
   arche_demo(): number;
   unit_orders(nBytes: number): number;
+  stances(nBytes: number): number;
   planned_builds(player: number): number;
   plan_move_preview(nBytes: number): number;
   research_queue(player: number): number;
@@ -158,6 +159,11 @@ export class Sim {
   unitOrders(ids: number[]): Int32Array {
     const b = new Uint8Array(new Uint32Array(ids.map((x) => x >>> 0)).buffer);
     return this.outI32(this.ex.unit_orders(this.writeBytes(b)));
+  }
+  /** Postures de combat des unités et bâtiments demandés : une par référence (0 à 3), -1 s'il n'en prend pas. */
+  stances(refs: number[]): Int32Array {
+    const b = new Uint8Array(new Uint32Array(refs.map((x) => x >>> 0)).buffer);
+    return this.outI32(this.ex.stances(this.writeBytes(b)));
   }
   /** Constructions prévues d'un joueur : type, x, y, direction. */
   /** Événements du dernier tick (5 mots chacun, comme dans le tampon de rendu). */

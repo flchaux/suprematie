@@ -306,10 +306,15 @@ fn deploy(w: &mut World, s: usize) {
     let stock = std::mem::take(&mut w.units.cold[s].hold);
     let aboard = std::mem::take(&mut w.units.cold[s].aboard);
     let (mods, mod_job, mod_left) = (w.units.cold[s].mods, w.units.cold[s].mod_job, w.units.cold[s].mod_left);
+    let stance = w.units.cold[s].stance & crate::postures::STANCE_MASK;
     vanish(w, s);
     buildings::complete_building(w, b);
     let def = bdef(bkind);
     let bb = &mut w.buildings[b];
+    // posture du module (atelier : celle de ses unités neuves ; voir postures.rs)
+    if crate::postures::building_takes(bb, stance) {
+        bb.stance = stance;
+    }
     // (au-delà de ses emplacements, pour une soute : équipements des chariots rentrés, voir stow_carts)
     let own = crate::ameliorations::own_mods(kind, mods);
     bb.mods = own;
@@ -624,6 +629,8 @@ pub fn fold(w: &mut World, b: usize) -> Option<u32> {
             list.push((NONE, 1));
         }
     }
+    // posture du module, gardée par le chenillard (postures.rs)
+    let stance = w.buildings[b].stance;
     // fragments d'énergie : rendus au joueur
     w.players[owner].shards += w.buildings[b].shards as u32;
     w.buildings[b].shards = 0;
@@ -664,6 +671,7 @@ pub fn fold(w: &mut World, b: usize) -> Option<u32> {
     let (x, y) = buildings::free_spot_near(w, cx, cy, m);
     let id = w.spawn_unit(ukind, owner as u8, x, y);
     if let Some(s) = w.unit(id) {
+        crate::postures::give(w, s, stance);
         let max = w.max_hp(s);
         let c = &mut w.units.cold[s];
         c.pack = PACK_FOLDING;
