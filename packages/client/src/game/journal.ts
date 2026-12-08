@@ -37,6 +37,7 @@ export type JKind =
   | "invasion" // invasion : un cylindre tombe sur nos unités
   | "tripodKilled" // tripode abattu
   | "empMine" // une de nos mines IEM a sauté
+  | "shapedMine" // une de nos mines à charge creuse a sauté
   | "ping";
 
 export type Severity = "alert" | "warn" | "good" | "info";
@@ -47,10 +48,10 @@ const SEV: Record<JKind, Severity> = {
   attack: "alert", cmdAttack: "alert", unitLost: "alert", buildingLost: "alert", nuke: "alert", orbital: "alert", fuelDry: "alert", eliminated: "alert", drying: "alert", worm: "alert", invasion: "alert",
   factoryStalled: "warn", machineStalled: "warn", fuelLow: "warn", wellFloor: "warn", oreEmpty: "warn", power: "warn", spent: "warn", water: "warn",
   built: "good", research: "good", eppz: "good", tamed: "good", behemoth: "good", modDone: "good", shards: "good", gift: "good", wormKilled: "good", tripodKilled: "good",
-  ping: "info", empMine: "info",
+  ping: "info", empMine: "info", shapedMine: "info",
 };
 const FAMILY: Record<JKind, Family> = {
-  attack: "combat", cmdAttack: "combat", unitLost: "combat", buildingLost: "combat", nuke: "combat", orbital: "combat", eliminated: "combat", behemoth: "combat", ping: "combat", worm: "combat", wormKilled: "combat", invasion: "combat", tripodKilled: "combat", empMine: "combat",
+  attack: "combat", cmdAttack: "combat", unitLost: "combat", buildingLost: "combat", nuke: "combat", orbital: "combat", eliminated: "combat", behemoth: "combat", ping: "combat", worm: "combat", wormKilled: "combat", invasion: "combat", tripodKilled: "combat", empMine: "combat", shapedMine: "combat",
   factoryStalled: "eco", machineStalled: "eco", fuelLow: "eco", fuelDry: "eco", wellFloor: "eco", oreEmpty: "eco", power: "eco", spent: "eco", water: "eco", drying: "eco", built: "eco", research: "eco", modDone: "eco", shards: "eco", eppz: "eco", tamed: "eco", gift: "eco",
 };
 export const severityOf = (k: JKind): Severity => SEV[k];
@@ -304,6 +305,8 @@ export function entryText(e: JEntry, nm: JNames): string {
       return n > 1 ? `Des tripodes tombent du ciel sur nos unités (×${n})` : "Des tripodes tombent du ciel sur nos unités";
     case "tripodKilled":
       return `Tripode abattu : ${n} ${plural(n, "fragment", "fragments")} d'énergie`;
+    case "shapedMine":
+      return n > 1 ? `Mines à charge creuse déclenchées (×${n})` : "Mine à charge creuse déclenchée";
     case "empMine":
       return n > 1 ? `Mines IEM déclenchées (×${n})` : "Mine IEM déclenchée";
   }

@@ -119,6 +119,15 @@ pub const O_STANCE: i32 = 82;
 /// Lancer d'un coup l'amélioration de plusieurs bâtiments (ligne de murs sélectionnée) : [n, réf.…]. Chacun est
 /// payé à son tour (comme O_UPGRADE) ; un bâtiment déjà en amélioration est laissé tel quel (jamais d'annulation).
 pub const O_UPGRADE_ALL: i32 = 83;
+/// Transhumants, chariots mineurs : poser des mines le long d'un tracé : [drapeaux (bit 0 en file), ax, ay, bx, by
+/// (sous-unités), n, unités…] (voir guerilla::lay_step).
+pub const O_LAY_MINES: i32 = 86;
+/// Transhumants, pisteurs : planter une balise sismique : [drapeaux (bit 0 en file), x, y (cases), n, unités…] ; le
+/// pisteur de la liste le plus proche du point y va (voir guerilla::plant_step).
+pub const O_PLANT_BEACON: i32 = 87;
+/// Transhumants : lancer les fumigènes : [n, unités…] (celles qui en portent et dont la recharge est finie ; voir
+/// guerilla::smoke).
+pub const O_SMOKE: i32 = 88;
 
 /// Organismes de la Souche : se sacrifier dans une graine-mère en croissance : [drapeaux (bit 0 en file), réf. de
 /// la graine-mère, n, unités…] (voir souche::sacrifice).
@@ -818,6 +827,47 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                         crate::chariots::rehome(w, s, crate::drones::Store::U(a));
                         give(w, s, q, Order::Haul { site, feed: false });
                     }
+                }
+            }
+        }
+        O_LAY_MINES => {
+            let q = c.next() & 1 != 0;
+            let (mx, my) = (w.map.w * TILE - 1, w.map.h * TILE - 1);
+            let (ax, ay) = (c.next().clamp(0, mx), c.next().clamp(0, my));
+            let (bx, by) = (c.next().clamp(0, mx), c.next().clamp(0, my));
+            for id in units_list(&mut c) {
+                if let Some(s) = own_unit(w, p, id) {
+                    if w.units.kind[s] == U_T_MINE_CART {
+                        give(w, s, q, Order::LayMines { ax, ay, bx, by, k: 0 });
+                    }
+                }
+            }
+        }
+        O_PLANT_BEACON => {
+            let q = c.next() & 1 != 0;
+            let (x, y) = (c.next().clamp(0, w.map.w - 1), c.next().clamp(0, w.map.h - 1));
+            if !w.players[p as usize].has_tech(T_T_BEACONS) {
+                return;
+            }
+            // le pisteur le plus proche du point (à égalité, la plus petite case)
+            let (px, py) = (x * TILE + TILE / 2, y * TILE + TILE / 2);
+            let mut best: Option<(i64, usize)> = None;
+            for id in units_list(&mut c) {
+                if let Some(s) = own_unit(w, p, id) {
+                    let d = crate::fixed::dist2(px, py, w.units.x[s], w.units.y[s]);
+                    if w.units.kind[s] == U_TRACKER && best.is_none_or(|b| (d, s) < b) {
+                        best = Some((d, s));
+                    }
+                }
+            }
+            if let Some((_, s)) = best {
+                give(w, s, q, Order::PlantBeacon { x, y });
+            }
+        }
+        O_SMOKE => {
+            for id in units_list(&mut c) {
+                if let Some(s) = own_unit(w, p, id) {
+                    crate::guerilla::smoke(w, s);
                 }
             }
         }

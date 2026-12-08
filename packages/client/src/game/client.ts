@@ -37,6 +37,7 @@ import * as Placement from "./clientPlacement.ts";
 import * as Buildings from "./clientBuildings.ts";
 import * as Minimap from "./clientMinimap.ts";
 import * as Plans from "./clientPlans.ts";
+import * as Guerilla from "./clientGuerilla.ts";
 import type { Plan } from "./planMove.ts";
 import type { QuickId, QuickLast, QuickThing } from "./quickSelect.ts";
 
@@ -132,6 +133,9 @@ export class GameClient {
   ferryFrom: { x: number; z: number } | null = null;
   /** navettes de l'équipe (clientFerries.ts) : routes relevées, bouts de chaque transport, transport survolé, dates */
   ferry: FerryState = newFerryState();
+  // Transhumants : premier point du tracé des mines (clientGuerilla.ts), pisteurs qui vont planter une balise
+  minesFrom: { x: number; z: number } | null = null;
+  beaconUnits: number[] = [];
 
   // formation au clic droit glissé (clientMouse.ts)
   /** Clic droit glissé : point visé et angle choisi (radians, atan2(dz, dx)), null tant que le geste est trop court. */
@@ -321,6 +325,11 @@ export class GameClient {
   towSelected(): boolean { return Orders.towSelected(this); }
   untowSelected(): void { Orders.untowSelected(this); }
   gatherSelected(): void { Orders.gatherSelected(this); }
+
+  // ---------- clientGuerilla.ts : chariot mineur, balise sismique, fumigènes ----------
+  minesMode(): void { Guerilla.minesMode(this); }
+  startBeacon(): void { Guerilla.startBeacon(this); }
+  smokeSelected(): void { Guerilla.smokeSelected(this); }
 
   // ---------- clientPlacement.ts : mode construction et pose ----------
   startPole(): void { Placement.startPole(this); }

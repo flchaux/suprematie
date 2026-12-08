@@ -729,6 +729,38 @@ export class Effects {
     }
   }
 
+  /** Fumigènes lancés en (x, z) : bouffée grise qui s'étale jusqu'au rayon `r` (cases). */
+  smokeBurst(x: number, z: number, r: number): void {
+    if (!this.inView(x, z, r + 2)) return;
+    const g = groundHeight(this.map, x, z) + 0.3;
+    for (let i = 0, n = this.n(36); i < n; i++) {
+      const a = rnd(0, Math.PI * 2);
+      const sp = r * rnd(0.5, 1.1);
+      const gray = rnd(0.5, 0.66);
+      this.smoke.spawn({ x, y: g + rnd(0, 0.5), z, vx: Math.cos(a) * sp, vy: rnd(0.3, 1.2), vz: Math.sin(a) * sp, life: rnd(1.6, 2.6), s0: 0.6, s1: rnd(2.2, 3.2), c0: [gray, gray, gray * 1.02], c1: [gray + 0.08, gray + 0.08, gray + 0.09], a: 0.7, drag: 1.4 });
+    }
+  }
+
+  /**
+   * Nuage de fumigènes (par image) : volutes grises qui roulent au ras du sol sur le disque de rayon `r` (cases)
+   * centré en (x, z) ; `k` : part de sa durée qui reste (1 au lancement, 0 à la fin), il s'éclaircit en se dissipant.
+   */
+  smokeCloud(x: number, z: number, r: number, k: number, dt: number): void {
+    if (dt <= 0 || !this.inView(x, z, r + 2)) return;
+    for (let i = 0, n = this.n(dt * (10 + 26 * k)); i < n; i++) {
+      const a = rnd(0, Math.PI * 2);
+      const d = r * Math.sqrt(Math.random()) * 0.92;
+      const px = x + Math.cos(a) * d;
+      const pz = z + Math.sin(a) * d;
+      const gray = rnd(0.52, 0.68);
+      this.smoke.spawn({
+        x: px, y: groundHeight(this.map, px, pz) + rnd(0.2, 0.9), z: pz,
+        vx: WIND[0] * rnd(0.2, 0.5) + rnd(-0.25, 0.25), vy: rnd(0.05, 0.3), vz: WIND[1] * rnd(0.2, 0.5) + rnd(-0.25, 0.25),
+        life: rnd(1.8, 3), s0: rnd(1.2, 1.8), s1: rnd(2.6, 3.6), c0: [gray, gray, gray * 1.02], c1: [gray + 0.06, gray + 0.06, gray + 0.07], a: 0.35 + 0.3 * k, drag: 0.8,
+      });
+    }
+  }
+
   /** Machine paralysée (par image) : arcs électriques qui crépitent autour de (x, y, z), taille `size` (cases). */
   stunned(x: number, y: number, z: number, size: number, dt: number): void {
     if (dt <= 0 || !this.inView(x, z, size + 1)) return;

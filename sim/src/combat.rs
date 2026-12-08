@@ -138,11 +138,23 @@ fn vis_at(w: &World, team: usize, x: i32, y: i32) -> u8 {
     w.vis.get(team).map(|v| v[(cy * vw + cx) as usize]).unwrap_or(0)
 }
 
-/// Commando furtif camouflé (il n'a pas tiré depuis quelques secondes), fouisseur de la Souche enterré, ou unité des
-/// Transhumants à l'arrêt sous son filet.
+/// Commando furtif camouflé (il n'a pas tiré depuis quelques secondes), fouisseur de la Souche enterré, unité des
+/// Transhumants à l'arrêt sous son filet, mine enfouie, ou toute unité dans un nuage de fumigènes.
 #[inline]
 pub fn cloaked(w: &World, s: usize) -> bool {
-    (w.units.kind[s] == U_COMMANDO && w.units.cold[s].reveal == 0) || crate::essaim::buried(w, s) || crate::ameliorations::hidden(w, s) || crate::mine::armed(w, s)
+    (w.units.kind[s] == U_COMMANDO && w.units.cold[s].reveal == 0) || crate::essaim::buried(w, s) || crate::ameliorations::hidden(w, s) || crate::mine::armed(w, s) || crate::guerilla::in_smoke(w, s)
+}
+
+/// Bâtiment caché à l'équipe `team` : balise sismique ennemie (enfouie) qu'aucune vraie détection de l'équipe ne
+/// couvre (bit 4 de la vision, comme une mine enfouie).
+#[inline]
+pub fn building_hidden(w: &World, team: u8, b: usize) -> bool {
+    let bb = &w.buildings[b];
+    if bb.kind != B_T_BEACON || w.team_of(bb.owner) == team || omniscient(w, team) {
+        return false;
+    }
+    let (cx, cy) = bb.center();
+    vis_at(w, team as usize, cx, cy) & 4 == 0
 }
 
 /// Unité absente des radars ennemis : bombardier furtif, ou unité dans une bulle de brouillage alliée.
@@ -248,7 +260,7 @@ fn building_target_ok(w: &World, team: u8, wi: usize, b: usize, x: i32, y: i32) 
     if too_close(wd, d2) {
         return false;
     }
-    visible(w, team, cx, cy, false)
+    visible(w, team, cx, cy, false) && !building_hidden(w, team, b)
 }
 
 pub(crate) fn target_ok(w: &World, team: u8, wi: usize, t: u32, x: i32, y: i32) -> bool {
@@ -1337,7 +1349,7 @@ fn kill_unit(w: &mut World, s: usize) {
     }
     // une bête de la faune ne laisse pas d'épave, un organisme de la Souche non plus
     // (unité de combat ou chariot des Transhumants : épave récupérable, que le mécano ramène, voir mecano.rs)
-    if (def.layer != Layer::Air || def.tier == 6) && w.team_of(owner) != crate::nature::NATURE_TEAM && !def.bio && !swallowed && kind != U_EMP_MINE && !crate::mecano::drop_hulk(w, s, (def.radius / TILE + 1) as u8) {
+    if (def.layer != Layer::Air || def.tier == 6) && w.team_of(owner) != crate::nature::NATURE_TEAM && !def.bio && !swallowed && !crate::mine::is_mine(kind) && !crate::mecano::drop_hulk(w, s, (def.radius / TILE + 1) as u8) {
         let rot = w.units.facing[s];
         w.spawn_wreck(x, y, def.cost, (def.radius / TILE + 1) as u8, kind + 1, rot);
     }
@@ -1506,6 +1518,15 @@ pub fn update_visibility(w: &mut World) {
             continue;
         }
         let def = bb.def();
+        // balise sismique des Transhumants : vraie détection (bit 4), rien d'autre
+        if bb.kind == B_T_BEACON {
+            let team = w.players[bb.owner as usize].team as usize;
+            if bb.complete() && team < w.vis.len() {
+                let (x, y) = bb.center();
+                stamp(&mut w.vis[team], x, y, crate::guerilla::BEACON_DETECT, 4);
+            }
+            continue;
+        }
         let mod_radar = if bb.mods != 0 && bb.complete() { crate::ameliorations::building_radar(bb) } else { 0 };
         if def.vision == 0 && def.radar == 0 && mod_radar == 0 {
             continue;

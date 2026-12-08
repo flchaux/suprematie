@@ -319,6 +319,13 @@ pub enum Order {
     /// foyer (soute ou Arche) dont il rapporte la sortie ; bâtiment visé dans `UnitCold::work` (voir
     /// chariots::gather_step)
     Gather,
+    /// chariot mineur des Transhumants : rouler le long du tracé A → B (sous-unités) et lâcher une mine à charge
+    /// creuse tous les `guerilla::DROP_GAP` cases ; `k` : rang de la prochaine mine sur le tracé (voir
+    /// guerilla::lay_step)
+    LayMines { ax: i32, ay: i32, bx: i32, by: i32, k: u16 },
+    /// pisteur des Transhumants : rouler jusqu'à la case (x, y) et y planter une balise sismique (voir
+    /// guerilla::plant_step)
+    PlantBeacon { x: i32, y: i32 },
 }
 
 impl Order {
@@ -350,6 +357,8 @@ impl Order {
             Order::Sacrifice { .. } => 24,
             Order::Tow { .. } => 25,
             Order::Gather => 26,
+            Order::LayMines { .. } => 27,
+            Order::PlantBeacon { .. } => 28,
         }
     }
 }
@@ -408,6 +417,17 @@ impl Ser for Order {
             }
             // (bâtiment visé dans UnitCold::work, déjà sauvegardé)
             Order::Gather => {}
+            Order::LayMines { ax, ay, bx, by, k } => {
+                ax.ser(w);
+                ay.ser(w);
+                bx.ser(w);
+                by.ser(w);
+                k.ser(w);
+            }
+            Order::PlantBeacon { x, y } => {
+                x.ser(w);
+                y.ser(w);
+            }
         }
     }
     fn de(r: &mut crate::ser::R) -> Self {
@@ -449,6 +469,8 @@ impl Ser for Order {
             24 => Order::Sacrifice { target: u(r) },
             25 => Order::Tow { ark: u(r) },
             26 => Order::Gather,
+            27 => Order::LayMines { ax: i(r), ay: i(r), bx: i(r), by: i(r), k: u16::de(r) },
+            28 => Order::PlantBeacon { x: i(r), y: i(r) },
             _ => Order::Enter { target: u(r) },
         }
     }
@@ -541,8 +563,12 @@ pub struct UnitCold {
     /// dernier agresseur ennemi (unité ou bâtiment qui l'a blessée ; 0 : aucun) et son tick (Riposter)
     pub hit_by: u32,
     pub hit_tick: u32,
+    /// chariot mineur : mines à charge creuse à bord (0 à guerilla::CART_MINES)
+    pub mines: u8,
+    /// fumigènes : tick où l'unité pourra lancer son prochain nuage (0 : prête ; voir guerilla.rs)
+    pub smoke_at: u32,
 }
-crate::ser_struct!(UnitCold { orders, turret, cooldown, wtarget, stun, shield, shield_down, goal, stuck, best_dist, carried_by, cargo, deployed, timer, parent, children, work, flags, salvo_left, ready_tick, noprog, xp, lvl, last_hit, reveal; since 2: warp; since 3: pack, pack_recipe, pack_fuel; since 4: hold, supply_at; since 5: calm; since 8: mods, mod_job, mod_left; since 11: want; since 12: aboard; since 19: camp; since 24: requests; since 29: stance, post, hit_by, hit_tick });
+crate::ser_struct!(UnitCold { orders, turret, cooldown, wtarget, stun, shield, shield_down, goal, stuck, best_dist, carried_by, cargo, deployed, timer, parent, children, work, flags, salvo_left, ready_tick, noprog, xp, lvl, last_hit, reveal; since 2: warp; since 3: pack, pack_recipe, pack_fuel; since 4: hold, supply_at; since 5: calm; since 8: mods, mod_job, mod_left; since 11: want; since 12: aboard; since 19: camp; since 24: requests; since 29: stance, post, hit_by, hit_tick; since 30: mines, smoke_at });
 
 /// Niveau de vétérance maximal ; chaque niveau : +10 % de points de vie, +5 % de dégâts.
 pub const MAX_LVL: u8 = 5;
@@ -940,6 +966,8 @@ pub struct World {
     /// de la prochaine (voir mecano.rs)
     pub hulks: Vec<crate::mecano::Hulk>,
     pub hulk_seq: u32,
+    /// Transhumants : nuages de fumigènes, par fin croissante (voir guerilla.rs ; sauvegardés, format 30)
+    pub smokes: Vec<crate::guerilla::Smoke>,
 }
 
 impl World {
@@ -1078,6 +1106,7 @@ impl World {
             tnets: crate::transfert::TNets { dirty: true, ..Default::default() },
             hulks: Vec::new(),
             hulk_seq: 0,
+            smokes: Vec::new(),
         };
         w.wear = vec![0; w.map.spots.len()];
         for p in 0..np {
@@ -1376,6 +1405,7 @@ impl World {
         crate::souche::regen_organs(self);
         crate::transhumants::update(self);
         crate::mecano::update(self);
+        crate::guerilla::update(self);
         crate::ameliorations::update(self);
         crate::combat::update_projectiles(self);
         crate::logistics::update_carriers(self);
@@ -1425,6 +1455,10 @@ impl World {
                 }
                 if u.cold[s].want != 0 {
                     h.add(u.cold[s].want as u64);
+                }
+                // chariot mineur, fumigènes (hash inchangé sans eux)
+                if u.cold[s].mines != 0 || u.cold[s].smoke_at != 0 {
+                    h.add(u.cold[s].mines as u64 | (u.cold[s].smoke_at as u64) << 8 | 1 << 56);
                 }
                 // posture de combat (Feu à volonté : rien d'ajouté, hash inchangé)
                 if u.cold[s].stance != 0 {
@@ -1539,6 +1573,7 @@ impl World {
         crate::ver::hash_into(self, &mut h);
         crate::invasion::hash_into(self, &mut h);
         crate::ameliorations::hash_into(self, &mut h);
+        crate::guerilla::hash_into(self, &mut h);
         h.finish32()
     }
 }

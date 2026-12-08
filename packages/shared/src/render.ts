@@ -1,7 +1,7 @@
 // Lecture du tampon de rendu produit par la simulation (voir sim/src/render.rs).
 import { NATURE_TEAM } from "./data.ts";
 
-export const HEADER = 18;
+export const HEADER = 19;
 export const NUM_ITEMS = 33;
 /** Recherches possibles (sim/src/world.rs, `MAX_TECHS`) : mots de 32 bits des recherches acquises d'un joueur. */
 export const MAX_TECHS = 256;
@@ -19,6 +19,8 @@ export const SHIELD_WORDS = 4;
 export const CARRIER_WORDS = 5;
 /** Transhumants : améliorations d'une unité ou d'un module */
 export const MOD_WORDS = 3;
+/** Nuage de fumigènes des Transhumants (sim/src/guerilla.rs) : x, y (sous-unités), rayon (cases) | joueur << 8, ticks restants | durée << 16. */
+export const SMOKE_WORDS = 4;
 
 export const EV = {
   /** EXPLOSION : x, y, rayon, genre (bits 0-7) | puissance (bits 8 et suivants : dégâts ou points de vie détruits) */
@@ -76,6 +78,11 @@ export const EV = {
   INVASION: 111,
   /** mine IEM qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine) */
   EMP: 112,
+  /** mine à charge creuse qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine) ; l'explosion
+   * elle-même est un EXPLOSION */
+  SHAPED_MINE: 116,
+  /** fumigènes lancés (sim/src/guerilla.rs) : (x, y, rayon en cases, joueur) ; le nuage est dans l'image (smokes) */
+  SMOKE: 117,
   /** gisement de minerai vidé (son extracteur s'arrête) : (joueur qui a tiré la dernière unité, x, y du centre du
    * gisement, indice du gisement ; sim/src/gisements.rs) */
   ORE_EMPTY: 113,
@@ -175,6 +182,8 @@ export interface Frame {
   nCarriers: number; carrierOff: number;
   /** améliorations des Transhumants : référence (unité ou bâtiment), emplacements 0 à 3 (un octet chacun), emplacement 4 | en cours << 8 */
   nMods: number; modOff: number;
+  /** nuages de fumigènes des Transhumants (SMOKE_WORDS mots chacun) */
+  nSmokes: number; smokeOff: number;
   buildingsVersion: number;
   /** Souche : cases d'herbe mangées (le sol se redemande quand ce nombre change) */
   soilN: number;
@@ -255,6 +264,7 @@ export function parseFrame(buf: Int32Array): Frame {
     nShields: buf[13], shieldOff: 0,
     nCarriers: buf[14], carrierOff: 0,
     nMods: buf[15], modOff: 0,
+    nSmokes: buf[18], smokeOff: 0,
     buildingsVersion: buf[9], soilN: buf[16], terraN: buf[17], winner: buf[10], vis: null, visW: buf[12],
   };
   o += f.nUnits * UNIT_WORDS;
@@ -274,6 +284,8 @@ export function parseFrame(buf: Int32Array): Frame {
   o += f.nCarriers * CARRIER_WORDS;
   f.modOff = o;
   o += f.nMods * MOD_WORDS;
+  f.smokeOff = o;
+  o += f.nSmokes * SMOKE_WORDS;
   if (buf[11]) {
     f.vis = new Uint8Array(buf.buffer, buf.byteOffset + o * 4, f.visW * f.visW);
   }

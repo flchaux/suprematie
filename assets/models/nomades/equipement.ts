@@ -8,6 +8,7 @@
 import type { Part, Vec3 } from "../types.ts";
 import { q, incl, fut, chenille, coffre, recul, reculIncl } from "./commun.ts";
 import type { C } from "./commun.ts";
+import { lancePots } from "./guerilla.ts";
 
 /** Pivots des pièces d'origine, cachées par un choix qui les remplace. */
 export const ARME_PISTEUR = "sauf:tracker_gun+tracker_rocket#tourelle";
@@ -231,6 +232,8 @@ export function equipementPisteur(): Part[] {
       { shape: "box", size: [0.34, 0.34, 0.12], pos: [0, 2.36, -0.3], color: "faction" },
       { shape: "cylinder", sides: 8, radius: 0.13, height: 0.1, pos: [0, 2.36, -1.06], rot: [90, 0, 0], color: "dark", fine: true },
     ]),
+    // fumigènes : lance-pots sur les flancs, à l'arrière de la caisse
+    ...lancePots("si:tracker_smoke#fixe_fumigenes", 0.4, 1.1, -0.42),
   ];
 }
 
@@ -312,6 +315,8 @@ export function equipementCavalier(): Part[] {
     ...groupe("si:rider_engine#fixe_moteur", moteur(0.58, -0.86, 0.62, 0.36)),
     ...groupe("si:rider_repair#fixe_atelier", atelier),
     ...groupe("si:rider_loot#fixe_butin", butin),
+    // fumigènes : lance-pots aux coins avant de la caisse
+    ...lancePots("si:rider_smoke#fixe_fumigenes", 0.62, 0.86, 0.5, 1.3),
   ];
 }
 

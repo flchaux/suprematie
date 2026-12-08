@@ -750,7 +750,7 @@ pub const T_LOGISTICS3: u8 = 31;
 /// Forage profond I (les quatre suivants à la suite, voir gisements.rs)
 pub const T_DEEP_MINING1: u8 = 134;
 
-pub const TECHS: [TechDef; 140] = [
+pub const TECHS: [TechDef; 142] = [
     t!("none", "Base", 0, 0, 0, [], ""),
     t!("automation", "Automatisation", 1, 10, 5, [], "Bras long, rail et gare, répartiteur ; améliorations : extracteur, générateur et dépôt"),
     t!("land_prod", "Production terrestre", 1, 15, 5, [], "Usine terrestre, drone ingénieur, robot de ligne, moto-glisseur, char léger"),
@@ -904,7 +904,13 @@ pub const TECHS: [TechDef; 140] = [
     t!("deep_mining5", "Forage profond V", 5, 45, 15, [T_DEEP_MINING1 + 3, T_CRYSTAL_REFINING], "Gisements de minerai : 4 500 unités (gisement normal), y compris ceux déjà entamés"),
     // ----- Industriels, suite : missiles tactiques (voir missiles.rs) -----
     t!("tactical_missiles", "Missiles tactiques", 4, 45, 12, [T_ASSAULT], "Lanceur de missiles tactiques"),
+    // ----- Transhumants : outils de guérilla (voir guerilla.rs ; la mine à charge creuse vient de l'Atelier lourd) -----
+    t!("t_minefields", "Champs de mines", 3, 18, 10, [T_T_HEAVY_SHOP, T_T_ELECTRONICS], "Chariot mineur : pose une ligne de mines à charge creuse et se recharge au camp", race: RACE_TRANSH),
+    t!("t_beacons", "Balises sismiques", 2, 12, 8, [T_T_HEAVY_SHOP], "Le pisteur plante des balises enfouies qui détectent les unités camouflées et les mines à 10 cases", race: RACE_TRANSH),
 ];
+/// Transhumants : Champs de mines (chariot mineur) et Balises sismiques (le pisteur les plante ; voir guerilla.rs).
+pub const T_T_MINEFIELDS: u8 = 140;
+pub const T_T_BEACONS: u8 = 141;
 /// Missiles tactiques (lanceur fixe)
 pub const T_TACTICAL_MISSILES: u8 = 139;
 const _: () = assert!(TECHS.len() <= crate::world::MAX_TECHS, "trop de recherches pour world::Techs");
@@ -1250,6 +1256,8 @@ pub const B_T_WORKSHOP: u16 = 68;
 pub const B_T_BASTION: u16 = 69;
 /// poteau relais planté par un générateur nomade (voir transhumants::plant_pole)
 pub const B_T_POLE: u16 = 70;
+/// balise sismique plantée par le pisteur (voir guerilla.rs)
+pub const B_T_BEACON: u16 = 97;
 /// relais logistique (voir drones.rs, « Relais logistiques »)
 pub const B_RELAY: u16 = 71;
 // Souche, suite (voir souche.rs)
@@ -1305,7 +1313,7 @@ pub fn is_reactive_wall(kind: u16) -> bool {
 /// Station de réparation : rayon (cases) ; elle rend 1 % des points de vie par seconde (sans cumul entre stations).
 pub const REPAIR_RANGE: i32 = 10;
 
-pub const BUILDINGS: [BuildingDef; 97] = [
+pub const BUILDINGS: [BuildingDef; 98] = [
     BuildingDef { key: "extractor", name: "Extracteur", size: (2, 2), hp: 800, power_use: 90, cost: &[(IRON_PLATE, 10), (COPPER_PLATE, 5)], build: 4, class: BClass::Extractor, deposit: 255, ..BD },
     BuildingDef { key: "belt1", name: "Tapis roulant", hp: 60, cost: &[(IRON_PLATE, 1)], build: 1, power_use: 1, class: BClass::Belt, speed: 24, passable: true, vision: 0, ..BD },
     BuildingDef { key: "belt2", name: "Tapis rapide", hp: 80, cost: &[(IRON_PLATE, 1), (GEAR, 1)], build: 1, tech: 8, power_use: 2, class: BClass::Belt, speed: 48, passable: true, vision: 0, ..BD },
@@ -1426,6 +1434,9 @@ pub const BUILDINGS: [BuildingDef; 97] = [
     // ----- Industriels : missiles tactiques et leur parade (voir missiles.rs) -----
     BuildingDef { key: "tac_launcher", name: "Lanceur de missiles tactiques", size: (2, 2), hp: 3500, power_use: 150, cost: &[(STEEL, 30), (PROCESSOR, 12), (COMPOSITE, 10)], build: 25, tech: T_TACTICAL_MISSILES, class: BClass::TacLauncher, weapon: W_TAC_MISSILE as i16, vision: 20, ..BD },
     BuildingDef { key: "tac_defense", name: "Défense antimissile tactique", hp: 1200, power_use: 50, cost: &[(STEEL, 6), (CIRCUIT, 4)], build: 5, tech: T_HEAVY_TURRET, class: BClass::TacDefense, vision: 14, ..BD },
+    // ----- Transhumants : balise sismique, plantée par le pisteur (voir guerilla.rs). Gratuite, enfouie, sans
+    // électricité ; vraie détection de BEACON_DETECT cases ; hors du réseau de transfert -----
+    BuildingDef { key: "t_beacon", name: "Balise sismique", hp: 200, cost: &[], build: 1, tech: T_T_BEACONS, class: BClass::Radar, vision: 0, passable: true, race: RACE_TRANSH, ..BD },
 ];
 
 /// Rayon d'action d'une base de robots (cases) et nombre de robots par base.
@@ -1660,6 +1671,8 @@ pub const U_MINIGUN_ROBOT: u16 = 119;
 pub const U_DUNE_WORM: u16 = 121;
 pub const U_TRIPOD: u16 = 122;
 pub const U_EMP_MINE: u16 = 123;
+pub const U_T_SHAPED_MINE: u16 = 124;
+pub const U_T_MINE_CART: u16 = 125;
 /// Rayon ardent du tripode (invasion.rs).
 pub const W_TRIPOD: u8 = 157;
 /// rayon (cases) de la bulle du brouilleur : les unités alliées dedans n'apparaissent pas au radar ennemi
@@ -1667,7 +1680,7 @@ pub const JAM_RADIUS: i32 = 12;
 /// intercepteurs embarqués au plus par porte-avions
 pub const CARRIER_WING: u16 = 6;
 
-pub const UNITS: [UnitDef; 124] = [
+pub const UNITS: [UnitDef; 126] = [
     UnitDef { key: "commander", name: "Robot de commandement", hp: 12000, speed: 22, radius: 180, weapons: &[0], vision: 26, factory: FactoryKind::None, build_power: 20, drones: 4, supply: 30, hold: 100, tier: 0, commander: true, ..UD },
     UnitDef { key: "eng1", name: "Drone ingénieur", layer: Layer::Hover, hp: 300, speed: 40, radius: 100, cost: &[(IRON_PLATE, 6), (GEAR, 2), (CIRCUIT, 2)], build: 6, tech: 2, build_power: 10, drones: 2, supply: 25, hold: 40, altitude: 160, ..UD },
     UnitDef { key: "eng3", name: "Drone ingénieur avancé", layer: Layer::Hover, hp: 700, speed: 45, radius: 110, cost: &[(STEEL, 5), (CIRCUIT, 4), (ENGINE, 2)], build: 10, tech: 10, build_power: 25, drones: 3, supply: 35, hold: 80, tier: 3, altitude: 170, ..UD },
@@ -1834,6 +1847,11 @@ pub const UNITS: [UnitDef; 124] = [
     // ----- Transhumants : mine à impulsion électromagnétique (voir mine.rs). Elle roule jusqu'à sa place, s'enfouit
     // à l'arrêt, et paralyse les machines ennemies qui passent sur elle -----
     UnitDef { key: "emp_mine", name: "Mine IEM", layer: Layer::Hover, hp: 160, speed: 36, radius: 90, vision: 8, cost: &[(STEEL, 6), (COPPER_PLATE, 6), (CIRCUIT, 8)], build: 10, tech: T_T_ELECTRONICS, tier: 2, race: RACE_TRANSH, ..UD },
+    // ----- Transhumants : outils de guérilla. Mine à charge creuse (la galette de la mine IEM, mine.rs) : elle saute
+    // sous l'unité ennemie au sol qui passe, organismes compris ; chariot mineur (guerilla.rs) : il en porte six,
+    // les pose en ligne et se recharge au camp -----
+    UnitDef { key: "t_shaped_mine", name: "Mine à charge creuse", layer: Layer::Hover, hp: 160, speed: 36, radius: 90, vision: 8, cost: &[(STEEL, 6), (AMMO, 6), (CIRCUIT, 4)], build: 10, tech: T_T_HEAVY_SHOP, tier: 2, race: RACE_TRANSH, ..UD },
+    UnitDef { key: "t_mine_cart", name: "Chariot mineur", layer: Layer::Hover, hp: 1200, speed: 26, radius: 160, vision: 16, cost: &[(STEEL, 20), (GEAR, 12), (CIRCUIT, 12), (AMMO, 10)], build: 32, tech: T_T_MINEFIELDS, tier: 3, race: RACE_TRANSH, ..UD },
 ];
 
 /// Vitesse d'une unité en sous-unités par tick.

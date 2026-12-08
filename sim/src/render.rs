@@ -5,13 +5,15 @@ use crate::data::*;
 use crate::fixed::TILE;
 use crate::world::*;
 
-pub const HEADER: usize = 18;
+pub const HEADER: usize = 19;
 /// ... + plafond total des dépôts, fragments, EPPZ, race, recherches 64 à 127, réserves de la Souche, entretien en eau
 /// (besoin, apport, secondes de manque), recherches 128 à 255 (quatre mots de 32 bits)
 pub const PLAYER_WORDS: usize = 13 + 4 * NUM_ITEMS + 13 + 2 * (TECH_WORDS - 2);
 pub const CARRIER_WORDS: usize = 5;
 /// Transhumants : améliorations d'une unité ou d'un module.
 pub const MOD_WORDS: usize = 3;
+/// Mots d'un nuage de fumigènes : x, y (sous-unités), rayon (cases) | joueur << 8, ticks restants | durée << 16.
+pub const SMOKE_WORDS: usize = 4;
 pub const UNIT_WORDS: usize = 9;
 pub const BUILDING_WORDS: usize = 8;
 
@@ -155,6 +157,8 @@ fn unit_words(w: &World, s: usize, out: &mut Vec<i32>) {
                 Order::Ferry { ax, ay, bx, by } => if crate::units::ferry_loaded(w, s) { (bx, by) } else { (ax, ay) },
                 Order::Harvest { x, y } => (x * TILE + TILE / 2, y * TILE + TILE / 2),
                 Order::DeployAt { x, y, .. } => (x, y),
+                Order::LayMines { bx, by, .. } => (bx, by),
+                Order::PlantBeacon { x, y } => (x * TILE + TILE / 2, y * TILE + TILE / 2),
                 Order::Deliver { item } => crate::drones::deliver_target(w, s, item).map_or((w.units.x[s], w.units.y[s]), |(_, st)| st.pos(w)),
             };
             ((tx / TILE) & 0xfff) | (((ty / TILE) & 0xfff) << 12) | ((o.code() as i32) << 24)
@@ -430,6 +434,10 @@ pub fn render_pinned(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32,
         if !bb.alive || bb.x < mx0 || bb.y < my0 || bb.x > mx1 || bb.y > my1 {
             continue;
         }
+        // balise sismique ennemie enfouie, qu'aucune vraie détection de l'équipe ne couvre
+        if viewer_team.is_some_and(|t| crate::combat::building_hidden(w, t, b)) {
+            continue;
+        }
         let small = matches!(bb.def().class, BClass::Belt | BClass::Inserter | BClass::Pylon | BClass::Wall);
         if detail == 0 && small {
             continue;
@@ -440,6 +448,9 @@ pub fn render_pinned(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32,
     // bâtiments épinglés que la boucle de la zone n'a pas pris (références distinctes : la sélection du client)
     for &r in pins {
         let Some(b) = w.building(r) else { continue };
+        if viewer_team.is_some_and(|t| crate::combat::building_hidden(w, t, b)) {
+            continue;
+        }
         let bb = &w.buildings[b];
         let small = matches!(bb.def().class, BClass::Belt | BClass::Inserter | BClass::Pylon | BClass::Wall);
         let taken = bb.x >= mx0 && bb.y >= my0 && bb.x <= mx1 && bb.y <= my1 && !(detail == 0 && small);
@@ -578,6 +589,11 @@ pub fn render_pinned(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32,
         }
     }
     out[15] = nm;
+    // Transhumants : nuages de fumigènes (tous : la fumée se voit ; le client les montre là où il voit)
+    for c in &w.smokes {
+        out.extend_from_slice(&[c.x, c.y, crate::guerilla::SMOKE_R | (c.owner as i32) << 8, (c.until.saturating_sub(w.tick) as i32).min(0xffff) | (crate::guerilla::SMOKE_TICKS as i32) << 16]);
+    }
+    out[18] = w.smokes.len() as i32;
     // Souche : cases d'herbe mangées (le client redemande le sol quand ce nombre change, voir soil::layer)
     out[16] = w.soil_n as i32;
     // Souche : cases terraformées (le client redemande la couche quand ce nombre change, voir biomes::terra_layer)
@@ -636,6 +652,9 @@ pub fn map_buildings(w: &World, player: i32) -> Vec<i32> {
         }
         // centre comme au rendu du client : x + largeur / 2 (en demi-cases)
         let own = team.is_some_and(|t| w.team_of(bb.owner) == t);
+        if team.is_some_and(|t| crate::combat::building_hidden(w, t, b)) {
+            continue;
+        }
         if !own && !seen((2 * bb.x + def.size.0 as i32) / 2, (2 * bb.y + def.size.1 as i32) / 2) {
             continue;
         }
@@ -946,7 +965,7 @@ pub fn info_unit(w: &World, id: u32) -> String {
     let reach = if d.drones > 0 { js_list(crate::drones::in_reach(w, w.units.owner[s], w.units.x[s], w.units.y[s], d.supply * TILE, Some(crate::drones::Store::U(s))).iter()) } else { "[]".into() };
     let drones = w.carriers.iter().filter(|k| k.alive && k.kind == crate::drones::DRONE && k.a == id && k.relay == 0).count();
     format!(
-        "{{\"kind\":{},\"owner\":{},\"hp\":{},\"shield\":{},\"orders\":{},\"cargo\":{},\"deployed\":{},\"ready\":{},\"children\":{},\"xp\":{},\"lvl\":{},\"maxHp\":{},\"cloaked\":{},\"radarStealth\":{},\"harvest\":{},\"hold\":{},\"reach\":{},\"drones\":{},\"loading\":{},\"pack\":{},\"packLeft\":{},\"pickup\":{},\"deliver\":{},\"mods\":{},\"egg\":{},\"soil\":{},\"tame\":{},\"tow\":{},\"morph\":{},\"thirst\":{},\"home\":{},\"requests\":{}}}",
+        "{{\"kind\":{},\"owner\":{},\"hp\":{},\"shield\":{},\"orders\":{},\"cargo\":{},\"deployed\":{},\"ready\":{},\"children\":{},\"xp\":{},\"lvl\":{},\"maxHp\":{},\"cloaked\":{},\"radarStealth\":{},\"harvest\":{},\"hold\":{},\"reach\":{},\"drones\":{},\"loading\":{},\"pack\":{},\"packLeft\":{},\"pickup\":{},\"deliver\":{},\"mods\":{},\"egg\":{},\"soil\":{},\"tame\":{},\"tow\":{},\"morph\":{},\"thirst\":{},\"home\":{},\"requests\":{},\"guerilla\":{}}}",
         w.units.kind[s],
         w.units.owner[s],
         w.units.hp[s],
@@ -986,7 +1005,9 @@ pub fn info_unit(w: &World, id: u32) -> String {
         // chariot de convoi des Transhumants : son foyer (référence de la soute ou identifiant de l'Arche ; 0 : aucun)
         if w.units.kind[s] == U_T_CART && crate::drones::Store::resolve(w, c.parent).is_some() { c.parent } else { 0 },
         // demandes de ravitaillement : [objet, quantité, …] (null : l'unité ne peut pas en recevoir)
-        if crate::ravitaillement::can_request(w, s) { js_list(c.requests.iter().flat_map(|&(it, n)| [it as u32, n as u32])) } else { "null".into() }
+        if crate::ravitaillement::can_request(w, s) { js_list(c.requests.iter().flat_map(|&(it, n)| [it as u32, n as u32])) } else { "null".into() },
+        // Transhumants : mines du chariot mineur, balises du pisteur, recharge des fumigènes (guerilla::info)
+        crate::guerilla::info(w, s)
     )
 }
 
@@ -1080,6 +1101,8 @@ fn order_point(w: &World, s: usize, o: &Order) -> Option<(i32, i32)> {
         Order::Ferry { ax, ay, .. } => Some((ax, ay)),
         Order::Harvest { x, y } => Some((x * TILE + TILE / 2, y * TILE + TILE / 2)),
         Order::DeployAt { x, y, .. } => Some((x, y)),
+        Order::LayMines { ax, ay, .. } => Some((ax, ay)),
+        Order::PlantBeacon { x, y } => Some((x * TILE + TILE / 2, y * TILE + TILE / 2)),
         Order::Deliver { item } => crate::drones::deliver_target(w, s, item).map(|(_, st)| st.pos(w)),
     }
 }
@@ -1104,7 +1127,7 @@ pub fn unit_orders(w: &World, ids: &[u32]) -> Vec<i32> {
                 pts.push((o.code(), x, y));
             }
             // navette : les deux bouts (embarquement, puis débarquement)
-            if let Order::Ferry { bx, by, .. } = *o {
+            if let Order::Ferry { bx, by, .. } | Order::LayMines { bx, by, .. } = *o {
                 pts.push((o.code(), bx, by));
             }
         }

@@ -53,6 +53,9 @@ export const ACTIONS: ActionDef[] = [
   { id: "unload", label: "Décharger", group: "Ordres", ctx: "units" },
   { id: "tame", label: "Apprivoiser un nid de mordeurs (Reine de la Souche)", group: "Ordres", ctx: "units" },
   { id: "ferry", label: "Navette de transport : cliquez l'embarquement, puis le débarquement", group: "Ordres", ctx: "units" },
+  { id: "layMines", label: "Poser des mines (chariot mineur des Transhumants) : cliquez le début, puis la fin du tracé", group: "Ordres", ctx: "units" },
+  { id: "plantBeacon", label: "Planter une balise sismique (pisteur des Transhumants)", group: "Ordres", ctx: "units" },
+  { id: "smoke", label: "Fumigènes (pisteur ou cavalier équipé des Transhumants)", group: "Ordres", ctx: "units" },
   { id: "stanceFire", label: "Posture : feu à volonté (unités, défenses ; usine : ses unités neuves)", group: "Ordres", ctx: "global" },
   { id: "stanceHold", label: "Posture : tenir la position (unités ; usine : ses unités neuves)", group: "Ordres", ctx: "global" },
   { id: "stanceReturn", label: "Posture : riposter (unités, défenses ; usine : ses unités neuves)", group: "Ordres", ctx: "global" },
@@ -195,6 +198,10 @@ export function defaultBindings(layout: Layout): Record<string, Chord[]> {
     unload: k("u"),
     tame: k("n"),
     ferry: k("u", { shift: true }),
+    // Transhumants : M comme mines, B comme balise, N comme nuage (avec Maj)
+    layMines: k("m", { shift: true }),
+    plantBeacon: k("b", { shift: true }),
+    smoke: k("n", { shift: true }),
     // postures : Maj + L (feu Libre), T (Tenir), R (Riposter), H (Halte au feu)
     stanceFire: k("l", { shift: true }),
     stanceHold: k("t", { shift: true }),

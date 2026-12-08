@@ -9,11 +9,14 @@ import { assemblerRoles, chenillards, deploysOf, geyserFor, outposts, producible
 import { researchReserve } from "./research.ts";
 import { capTierFloor } from "../util.ts";
 import { anticipate } from "../strategy.ts";
+import { mineCartsWanted } from "./guerilla.ts";
 
 const MIN = 1200;
 
 /** Équipement des gabarits (arme, châssis, équipement, épaules), par type d'unité. */
 export const KITS: Record<string, string[]> = {
+  // pisteur : fumigènes (Guerre de mouvement) pour s'échapper, éclaireurs compris
+  tracker: ["", "", "tracker_smoke"],
   rider: ["rider_twin", "rider_plate", "rider_repair"],
   harrow: ["harrow_long", "harrow_plate", ""],
   towed_gun: ["gun_long", "gun_plate", ""],
@@ -62,6 +65,9 @@ export function econWants(ai: TranshAI): [string, number][] {
   if (m > 8) w.push(["ch_furnace", 14], ["ch_workshop", 3], ["ch_furnace", 15]);
   if (m > 10) w.push(["ch_assembler", asm(5)], ["ch_furnace", 16]);
   if (m > 13) w.push(["ch_assembler", asm(6)], ["ch_furnace", 18]);
+  // chariots mineurs (Champs de mines) : lignes de mines sur l'approche (guerilla.ts)
+  const carts = mineCartsWanted(ai);
+  if (carts && !ai.underPressure) w.push(["t_mine_cart", carts]);
   // passé 15 minutes, le campement continue de grandir tant qu'il n'est pas menacé : une foreuse (avant-poste) et deux
   // fonderies de plus toutes les 5 minutes, un atelier de plus toutes les 10 (avant décembre 2026, il restait figé
   // vers 15 minutes : 7 foreuses, 18 fonderies, 3 ateliers, et ne produisait plus que des troupes)
@@ -239,8 +245,10 @@ export function kitsThink(ai: TranshAI, out: Cmd[]): void {
   const modIx = new Map(mods.map((m, i) => [m.key, i]));
   const rel = ai.ids.item.releves;
   const spare = ai.stock(rel) - researchReserve(ai);
-  for (const [key, set] of Object.entries(KITS)) {
+  for (const [key, kit] of Object.entries(KITS)) {
     if (!ai.tp.troops[key] || !unitOk(ai, key)) continue;
+    // Rush : fumigènes plutôt que le bras de réparation sur ses cavaliers (il attaque tôt et se replie)
+    const set = key === "rider" && ai.tp.name === "rush" ? [kit[0], kit[1], "rider_smoke"] : kit;
     const kind = ai.ids.u[key];
     const ids = set.map((k) => {
       const i = k ? modIx.get(k) : undefined;

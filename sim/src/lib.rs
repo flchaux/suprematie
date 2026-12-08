@@ -34,6 +34,7 @@ pub mod nature;
 pub mod ver;
 pub mod invasion;
 pub mod mine;
+pub mod guerilla;
 pub mod orders;
 pub mod plans;
 pub mod postures;
@@ -799,6 +800,8 @@ mod nature_tests;
 mod ver_tests;
 #[cfg(test)]
 mod invasion_tests;
+#[cfg(test)]
+mod guerilla_tests;
 #[cfg(test)]
 mod twin_preview_tests;
 #[cfg(test)]

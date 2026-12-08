@@ -197,6 +197,13 @@
   const recipes = $derived(allRecipes.filter(({ r }) => hasTechUI(r.tech)));
   const lockedRecipes = $derived(allRecipes.length - recipes.length);
   const total = $derived(ui.selUnits.reduce((s, g) => s + g.count, 0));
+  /** Transhumants : bouton « Fumigènes » (une unité : elle en porte ; plusieurs : un type qui peut en porter, recherche faite) */
+  const smokeSel = $derived.by(() => {
+    if (!d || ui.race !== 2 || ui.me < 0) return false;
+    if (total === 1) return ui.unitInfo?.guerilla?.smoke !== undefined;
+    const sm = d.mods.filter((m) => m.icon === "mod_smoke");
+    return sm.some((m) => kinds.includes(m.host) && hasTechUI(m.tech));
+  });
   /** bâtiments sélectionnés regroupés par type, dans l'ordre des types */
   const groupByKind = (list: { ref: number; kind: number; owner: number }[]) => {
     const m = new Map<number, { ref: number; kind: number; owner: number }[]>();
@@ -1348,6 +1355,18 @@
           <button class="cmd" class:off={dens.have >= dens.max} onclick={() => client.tameMode()} title="Apprivoiser un nid ({dens.have} / {dens.max}) : 30 s tout près, sans frapper"><Icon name="tame" size={17} /><span class="key">{keyOf("tame")}</span></button>
         {/if}
         {#if morphs}<button class="cmd" class:off={!!morphWhy} onclick={() => client.metamorphSelected()} title={morphWhy ? `${morphWhy}\n${morphTitle}` : morphTitle}><Icon name="dna" size={17} /></button>{/if}
+        {#if has("t_mine_cart")}
+          {@const gm = ui.unitInfo?.guerilla}
+          <button class="cmd" class:off={total === 1 && (gm?.mines ?? 0) === 0} onclick={() => client.minesMode()} title={`Poser des mines : cliquez le début, puis la fin du tracé ; une mine à charge creuse toutes les trois cases, tant qu'il en a (Maj : en file)${total === 1 && gm ? `\nÀ bord : ${gm.mines} / ${gm.minesMax}` : ""}\nRecharge à l'arrêt près d'une soute, de l'Arche ou d'un atelier : une mine toutes les 5 s, payée sur place`}><Icon name="mine" size={17} /><span class="key">{keyOf("layMines")}</span></button>
+        {/if}
+        {#if has("tracker") && ui.race === 2}
+          {@const gb = ui.unitInfo?.guerilla}
+          {#if gb?.beaconsMax !== undefined || total > 1}<button class="cmd" class:off={!!gb && gb.beaconsMax !== undefined && (gb.beacons ?? 0) >= gb.beaconsMax} onclick={() => client.startBeacon()} title={`Planter une balise sismique : enfouie, elle détecte à 10 cases les unités camouflées et les mines ; gratuite${gb?.beaconsMax !== undefined ? ` (${gb.beacons} / ${gb.beaconsMax})` : ""}`}><Icon name="beacon" size={17} /><span class="key">{keyOf("plantBeacon")}</span></button>{/if}
+        {/if}
+        {#if smokeSel}
+          {@const left = ui.unitInfo?.guerilla?.smoke ?? 0}
+          <button class="cmd" class:off={total === 1 && left > 0} onclick={() => client.smokeSelected()} title={`Fumigènes : un nuage de 6 cases pendant 10 s ; tout ce qui s'y trouve n'est vu que de près ou par une vraie détection. Aussi de lui-même sous 40 % de points de vie (sauf en Halte au feu) ; recharge 40 s${total === 1 && left > 0 ? `\nPrêts dans ${Math.ceil(left / 20)} s` : ""}`}><Icon name="mod_smoke" size={17} /><span class="key">{keyOf("smoke")}</span></button>
+        {/if}
         {#if anyFerry}<button class="cmd" class:on={!!ui.ferryInfo} onclick={() => client.setMode("ferryFrom")} title="Navette : allers-retours entre deux points"><Icon name="ferry" size={17} /><span class="key">{keyOf("ferry")}</span></button>{/if}
         {#if d && kinds.some((k) => isHarvester(d.units[k]))}<button class="cmd" onclick={() => client.setMode("harvest")} title="Récolter un gisement (le commandant fond le minerai, un ingénieur le garde brut)"><Icon name="harvest" size={17} /><span class="key">{keyOf("harvest")}</span></button>{/if}
         {#if has("commander") && hasTechUI(35)}<button class="cmd" onclick={() => client.setMode("teleport")} title="Téléportation"><Icon name="teleport" size={17} /></button>{/if}
@@ -1356,6 +1375,10 @@
       {#if armedSel}{@render stanceRow(true, false)}{/if}
     {/if}
     {#if anyEng}<span class="dim small">{ui.race === 2 ? "" : "Choisissez un bâtiment à droite. "}Clic droit sur une épave : recycler.</span>{/if}
+    {#if has("t_mine_cart") && total === 1 && ui.unitInfo?.guerilla?.minesMax}
+      {@const gm = ui.unitInfo.guerilla}
+      <span class="small" title="Mines à charge creuse à bord ; à l'arrêt près d'une soute, de l'Arche ou d'un atelier, il en recharge une toutes les 5 s, payée sur place"><Icon name="mine" size={13} /> Mines à bord : <b class="num">{gm.mines} / {gm.minesMax}</b>{#if (gm.reload ?? -1) >= 0}<span class="dim"> · recharge {Math.min(100, gm.reload ?? 0)} % (5 s par mine)</span>{/if}</span>
+    {/if}
     {#if ui.ferryInfo && ui.me >= 0}<span class="dim small" title="Route au sol : cercle cyan d'embarquement (8 cases), carré ambre de débarquement, flèches dans le sens du trajet">{ferryText(ui.ferryInfo)}</span>{/if}
   </div>
 {:else if ui.selPlan && d}

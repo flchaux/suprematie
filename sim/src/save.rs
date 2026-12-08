@@ -60,7 +60,10 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   sauvegarde plus ancienne.
 /// - 29 : postures de combat (`UnitCold::stance`, `post`, `hit_by`, `hit_tick` ; `Building::stance`, `hit_by`,
 ///   `hit_tick`, à la fin des structures) ; Feu à volonté, sans agresseur, dans une sauvegarde plus ancienne.
-pub const VERSION: u32 = 29;
+/// - 30 : outils de guérilla des Transhumants : mines à bord du chariot mineur et recharge des fumigènes
+///   (`UnitCold::mines`, `smoke_at`, à la fin), nuages de fumigènes (`World::smokes`, à la fin du fichier ; voir
+///   guerilla.rs) ; rien de tout cela dans une sauvegarde plus ancienne.
+pub const VERSION: u32 = 30;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])
@@ -122,6 +125,9 @@ pub fn write(w: &World, version: u32, team_stock: &[[i32; crate::data::NUM_ITEMS
     }
     if version >= 23 {
         w.wells.ser(&mut o);
+    }
+    if version >= 30 {
+        w.smokes.ser(&mut o);
     }
     o.buf
 }
@@ -237,6 +243,9 @@ fn read_world(r: &mut R) -> Option<(World, Vec<[i32; crate::data::NUM_ITEMS]>)> 
         w.wells = Ser::de(r);
     } else {
         crate::puits::link_extractors(&mut w);
+    }
+    if r.version >= 30 {
+        w.smokes = Ser::de(r);
     }
     Some((w, team_stock))
 }

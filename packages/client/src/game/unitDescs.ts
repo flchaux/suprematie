@@ -58,6 +58,8 @@ export const UNIT_DESCS: Record<string, string> = {
   replicator: "Dévore les bâtiments et s'y multiplie. Seuls armes à feu, obus, canon de rail et disrupteur le blessent.",
   tripod: "Marcheur tombé du ciel : son rayon ardent ne vise que les unités, jamais les bâtiments ni le commandant. Repart quand plus aucune unité n'est dans sa zone ; abattu, il donne des fragments d'énergie.",
   emp_mine: "Mine des Transhumants : roule jusqu'à sa place et s'enfouit à l'arrêt. Une machine ennemie qui passe dessus la fait sauter et paralyse 8 s les machines et bâtiments ennemis alentour ; la Souche n'y est pas sensible.",
+  t_shaped_mine: "Mine des Transhumants : roule jusqu'à sa place et s'enfouit à l'arrêt. Elle saute sous l'unité ennemie au sol qui passe, organismes compris, et blesse aussi ses voisines ennemies.",
+  t_mine_cart: "Chariot des Transhumants qui emporte six mines à charge creuse et les pose le long d'un tracé. Il se recharge à l'arrêt près d'une soute, de l'Arche ou d'un atelier.",
   dune_worm: "Géant du désert : enfoui, il chasse ce qui fait vibrer le sable, grosses colonnes et unités rapides, et surgit sous elles après un présage. Ignore les Transhumants et les bâtiments ; trop blessé, il replonge.",
   disruptor: "Arme contre les réplicateurs et leurs ruches. Un vingtième des dégâts contre les autres unités, un cinquième contre les bâtiments.",
   minigun_robot: "Mitrailleuse rotative à cadence très rapide, moyenne portée. Fauche l'infanterie ; moitié moins efficace contre les blindés et les bâtiments.",

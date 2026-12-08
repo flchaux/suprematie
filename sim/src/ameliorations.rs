@@ -358,6 +358,7 @@ pub fn tick_unit(w: &mut World, s: usize) {
         c.reveal = if moving { c.reveal.max(NET_REST) } else { c.reveal.saturating_sub(1) };
     }
     crate::troupeau::tick(w, s);
+    crate::guerilla::auto_smoke(w, s);
     if w.tick.is_multiple_of(20) {
         let k: i64 = fitted(w.units.cold[s].mods).map(|d| d.regen as i64).sum();
         let max = w.max_hp(s);

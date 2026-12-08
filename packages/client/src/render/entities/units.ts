@@ -212,8 +212,8 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       bob += packT * packT * TRIPOD_LIFT;
       if (visible) fx.podLift(x, y + bob + km.height * 0.5, z, dt);
     }
-    // mine IEM armée (camouflée, bit 27) : enfouie, seul son dôme dépasse
-    if (def.key === "emp_mine" && (buf[o + 1] >>> 27) & 1) bob -= MINE_DEPTH * km.height;
+    // mine IEM ou à charge creuse armée (camouflée, bit 27) : enfouie, seul son dôme dépasse
+    if ((def.key === "emp_mine" || def.key === "t_shaped_mine") && (buf[o + 1] >>> 27) & 1) bob -= MINE_DEPTH * km.height;
     // machine paralysée (ions, impulsion) : arcs électriques qui crépitent
     if (flags & UF.STUNNED && visible) fx.stunned(x, y + bob, z, Math.max(0.5, (def.radius * 2) / TILE), dt);
     // Reine qui apprivoise un nid : elle se dresse et se balance, des spores volent de sa tête vers le nid

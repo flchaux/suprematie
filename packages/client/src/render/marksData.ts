@@ -71,6 +71,7 @@ export const LOCOMOTION: Record<string, LocoSpec> = {
   ram: tracks, towed_gun: tracks, turret_gun: tracks, turret_aa: tracks, turret_mortar: tracks,
   // Transhumants : buggy et chariots à roues
   tracker: wheels, t_cart: { loco: "roues" }, t_shield_cart: { loco: "roues" }, emp_mine: { loco: "roues" },
+  t_shaped_mine: { loco: "roues" }, t_mine_cart: { loco: "roues" },
   // Transhumants : chien de fer, bipèdes d'assaut, marcheur géant
   mastiff: paw, drover: boot, herder: boot, shepherd: sole,
 };

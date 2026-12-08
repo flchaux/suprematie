@@ -16,19 +16,19 @@ beforeAll(async () => {
 });
 
 describe("données", () => {
-  it("contient 124 unités (des Industriels et de la faune, dont les trois voitures du train blindé, le ver des dunes et le tripode, 28 de la Souche dont 3 œufs, 2 chrysalides et 3 géants, 28 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier, le mécano, le Bouvier, le Gardian et la mine IEM), 97 bâtiments (64 dont le relais logistique, les portails, les murs réactifs et les deux bâtiments des missiles tactiques, 22 dont le terraformeur, 11 : neuf modules, le poteau nomade et le groupe de l'Arche) et 140 recherches (59 dont les cinq Forage profond et Missiles tactiques, 48, 33)", () => {
-    expect(data.units.length).toBe(124);
-    expect(data.buildings.length).toBe(97);
+  it("contient 126 unités (des Industriels et de la faune, dont les trois voitures du train blindé, le ver des dunes et le tripode, 28 de la Souche dont 3 œufs, 2 chrysalides et 3 géants, 30 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier, le mécano, le Bouvier, le Gardian, la mine IEM, la mine à charge creuse et le chariot mineur), 98 bâtiments (64 dont le relais logistique, les portails, les murs réactifs et les deux bâtiments des missiles tactiques, 22 dont le terraformeur, 12 : neuf modules, le poteau nomade, le groupe de l'Arche et la balise sismique) et 142 recherches (59 dont les cinq Forage profond et Missiles tactiques, 48, 35)", () => {
+    expect(data.units.length).toBe(126);
+    expect(data.buildings.length).toBe(98);
     // murs et portails : trois niveaux, améliorés sur place ; les portails sont repérés par leur type
     const bk = (i: number) => data.buildings[i].key;
     expect((data.wallUpgrades ?? []).map(([a, b]) => [bk(a), bk(b)])).toEqual([["wall", "armored_wall"], ["armored_wall", "reactive_wall"], ["wall_gate", "armored_gate"], ["armored_gate", "reactive_gate"]]);
     expect((data.wallGates ?? []).map(bk)).toEqual(["wall_gate", "armored_gate", "reactive_gate"]);
     expect(data.buildings.filter((b) => b.race === 1).length).toBe(22);
-    expect(data.buildings.filter((b) => b.race === 2).length).toBe(11);
-    expect(data.techs.length).toBe(140);
+    expect(data.buildings.filter((b) => b.race === 2).length).toBe(12);
+    expect(data.techs.length).toBe(142);
     expect(data.techs.filter((t) => !t.race).length).toBe(59);
     expect(data.techs.filter((t) => t.key.startsWith("deep_mining")).map((t) => t.tier)).toEqual([1, 2, 3, 4, 5]);
-    expect(data.techs.filter((t) => t.race === 2).length).toBe(33);
+    expect(data.techs.filter((t) => t.race === 2).length).toBe(35);
     expect(data.techs.filter((t) => t.race === 1).length).toBe(48);
     expect(data.races.map((r) => r.key)).toEqual(["industriels", "souche", "transhumants"]);
     expect(data.units.filter((u) => u.race === 1).length).toBe(28);
@@ -50,7 +50,7 @@ describe("données", () => {
     // entretien en eau (centièmes par minute) : selon la taille ; la Reine, les semeurs, les œufs ne boivent pas
     expect(["gnawer", "shell", "behemoth", "queen", "sower", "egg_s", "light_tank"].map((k) => data.units.find((u) => u.key === k)?.thirst)).toEqual([400, 1975, 25600, 0, 0, 0, 0]);
     expect(data.units.filter((u) => u.litter > 0).map((u) => [u.key, u.litter])).toEqual([["sower", 3], ["gnawer", 6], ["spitter", 4], ["shell", 3], ["vine", 4], ["membrane", 3], ["burster", 5], ["dart", 4], ["burrower", 4], ["nurse", 3], ["hornet", 4], ["great_spitter", 3], ["strangler", 3], ["crusher", 3], ["ray", 3], ["matron", 3], ["pounder", 3]]);
-    expect(data.units.filter((u) => u.race === 2).length).toBe(28);
+    expect(data.units.filter((u) => u.race === 2).length).toBe(30);
     // tourelles de l'Arche : aucune usine ne les produit, elles ne reçoivent pas d'ordres
     expect(data.units.filter((u) => u.turret).map((u) => [u.key, u.factory])).toEqual([["turret_gun", 0], ["turret_aa", 0], ["turret_mortar", 0]]);
     expect(data.units.filter((u) => u.car).map((u) => [u.key, u.factory])).toEqual([["ark_car", 0]]);

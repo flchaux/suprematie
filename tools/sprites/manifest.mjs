@@ -432,6 +432,7 @@ export const TRANSH_BUILDINGS = {
   t_bastion: "a deployed nomad heavy gun bastion: a tracked carrier on stabilizer legs, a large faceted armored turret raised on a telescopic column with a long heavy cannon, sandbags and ammunition crates",
   t_pole: "a portable electric relay mast: a tripod of three wooden poles tied together near the top, a two-stage telescopic steel mast rising from the tripod, a crossbar with white ceramic insulators, three thin cables anchored to small ground pegs, a small pennant on top, an amber lamp",
   ark_dock: "a small portable power generator set on skids, a boxy engine with an exhaust pipe, a power socket box with a coiled cable, a short mast with an amber lantern",
+  t_beacon: "a small seismic sensor stake planted almost flush in the dirt: a round rusty steel plate on the ground with three anchor feet, a low copper bell-shaped geophone ringed with iron, a short steel mast with a colored band, a thin whip antenna and a small glowing cyan diode, a canvas bag and a clod of earth beside it",
 };
 
 /**
@@ -466,6 +467,8 @@ export const TRANSH_UNITS = {
   t_shield_cart: "a small tracked shield projector cart: two short tracks, a low chassis, a closed cab at the front left, a generator box in the middle, an emitter mast with copper rings and a glowing cyan globe on top, capacitors lying at the back",
   t_roll_droid: "a rusty scrap-metal combat droid deployed on three thin arched legs, a domed head, two arms with twin blasters, a rolled sand-coloured tarp strapped on its curved back and a small pennant, next to its rolled-up closed armoured wheel form",
   emp_mine: "a small round rolling landmine on four little rubber wheels: a low rusty disc body, a polished metal dome wound with two copper coils, a short antenna and a glowing cyan light on top, half sunk into the dirt with small sparks of blue electricity around it",
+  t_shaped_mine: "a small round rolling landmine on four little rubber wheels: a low rusty disc body topped by an upside-down steel shaped-charge cone ringed with iron bands, a bolted sheet-metal lid, three rusty fins, a small red detonator box with a short antenna and an amber light, half sunk into the dirt",
+  t_mine_cart: "a small tracked minelayer cart: two short tracks, a low chassis, a driver seat with handlebars under a tan canvas awning at the front, a steel rack on the deck holding two stacks of round rusty landmines strapped down, a tilted chute at the back where mines drop to the ground, a small pennant and an amber lantern",
   mecano: "a squat scrap-metal mechanic droid on two short tracks: a barrel-shaped riveted rusty body, a small domed head with a single amber eye lens, two jointed manipulator arms with a clamp and a wrench, a copper tractor-beam emitter on a short mast at its back, a small dish ringed with copper coils around a glowing cyan core, toolboxes and a coiled cable",
 };
 

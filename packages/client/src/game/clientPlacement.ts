@@ -20,6 +20,7 @@ import { BIOME_NAMES, biomeMap } from "../render/biomes.ts";
 export function startDeploy(c: GameClient, list: { id: number; kind: number }[]): void {
   if (ui.mode === "copy" || ui.mode === "paste") c.cancelMode();
   c.poleGen = null;
+  c.beaconUnits = [];
   c.deployUnits = list;
   ui.buildKind = c.data!.units[list[0].kind].deploys;
   ui.mode = "build";
@@ -60,6 +61,7 @@ export function startPole(c: GameClient): void {
   if (!sel || !info?.transh?.poles || kind < 0) return;
   if (ui.mode === "copy" || ui.mode === "paste") c.cancelMode();
   c.deployUnits = [];
+  c.beaconUnits = [];
   const t = info.transh;
   c.poleGen = { ref: sel.ref, cx: t.at[0] + 1, cy: t.at[1] + 1, poles: [...t.poles], reach: t.poleReach, max: t.polesMax };
   if (c.poleGen.poles.length >= c.poleGen.max) {
@@ -108,6 +110,7 @@ export function startBuild(c: GameClient, kind: number): void {
   if (ui.mode === "copy" || ui.mode === "paste") c.cancelMode();
   c.deployUnits = [];
   c.poleGen = null;
+  c.beaconUnits = [];
   ui.buildKind = kind;
   ui.mode = "build";
   resetLine(c);
@@ -252,7 +255,7 @@ export async function updateGhost(gc: GameClient): Promise<void> {
   // machines qui peuvent se jumeler : une rangée se pose en glissant
   const machine = isMachine(def.cls);
   // placement d'un module de chenillard : un seul fantôme, pas de file
-  const lineable = !gc.deployUnits.length && !gc.poleGen && (def.cls === BClass.Belt || def.cls === BClass.Rail || def.cls === BClass.Wall || (def.cls === BClass.Pylon && def.key !== "rhizome") || machine);
+  const lineable = !gc.deployUnits.length && !gc.poleGen && !gc.beaconUnits.length && (def.cls === BClass.Belt || def.cls === BClass.Rail || def.cls === BClass.Wall || (def.cls === BClass.Pylon && def.key !== "rhizome") || machine);
   const isBelt = def.cls === BClass.Belt;
   const belts = isBelt ? beltTiles(gc) : new Map<number, { dir: number; owner: number }>();
   const splitters = isBelt ? splitterTiles(gc) : new Map<number, { dir: number; outs: number; owner: number }>();
@@ -380,7 +383,9 @@ export async function updateGhost(gc: GameClient): Promise<void> {
   const wpn = def.weapon >= 0 ? gc.data.weapons[def.weapon] : null;
   // portée : arme, radar, bouclier ; relais logistique, base de robots : sa zone (dépôts du réseau, destinations servies)
   const relayR = def.cls === BClass.Relay ? (gc.data.depot?.relayRange ?? 0) : def.cls === BClass.Roboport ? (gc.logiNet?.robot ?? 25) : 0;
-  gc.scene.showRange(cur.x + def.w / 2, cur.y + def.h / 2, wpn ? wpn.range : def.radar || def.shieldR || relayR || grassR, wpn?.minRange ?? 0);
+  // balise sismique : sa détection (BEACON_DETECT de sim/src/guerilla.rs)
+  const detectR = def.key === "t_beacon" ? 10 : 0;
+  gc.scene.showRange(cur.x + def.w / 2, cur.y + def.h / 2, wpn ? wpn.range : def.radar || def.shieldR || relayR || grassR || detectR, wpn?.minRange ?? 0);
 }
 
 export function placeBuildings(gc: GameClient, shift: boolean): void {

@@ -19,6 +19,7 @@ import { clickSelect, boxSelect, ownedUnitAt } from "./clientSelection.ts";
 import { startPlanDrag, movePlanDrag, endPlanDrag } from "./clientPlans.ts";
 import { contextCommand, modeClick } from "./clientOrders.ts";
 import { placeDeploy, placePole, snapBuild, placeBuildings } from "./clientPlacement.ts";
+import { placeBeacon } from "./clientGuerilla.ts";
 import { reclaimArea } from "./clientBuildings.ts";
 
 // ---------- entrées ----------
@@ -214,6 +215,7 @@ function onUp(c: GameClient, e: PointerEvent): void {
     if (ui.mode === "build") {
       if (c.deployUnits.length) placeDeploy(c, e.shiftKey);
       else if (c.poleGen) placePole(c, e.shiftKey);
+      else if (c.beaconUnits.length) placeBeacon(c, e.shiftKey);
       else placeBuildings(c, e.shiftKey);
       return;
     }

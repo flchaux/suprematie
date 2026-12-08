@@ -92,6 +92,8 @@
     tame: ["tame", "Apprivoiser : cliquez un nid de mordeurs sauvage ; la Reine s'en approche et le charme en 30 s"],
     ferryFrom: ["ferry", "Navette : cliquez le point d'embarquement (les unités de combat qui y attendent sont prises)"],
     ferryTo: ["ferry", "Navette : cliquez le point de débarquement"],
+    minesFrom: ["mine", "Champ de mines : cliquez le début du tracé"],
+    minesTo: ["mine", "Champ de mines : cliquez la fin du tracé (une mine toutes les trois cases, tant qu'il en a)"],
     ping: ["ping", "Ping : cliquez le point à signaler à votre équipe, sur la carte ou la minicarte"],
     teleport: ["teleport", "Téléportation : cliquez la destination"],
     jump: ["jump", "Saut hyperespace : cliquez une balise"],

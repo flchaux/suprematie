@@ -142,6 +142,15 @@ export function runAction(c: GameClient, id: string, shift = false): void {
     case "ferry":
       if (ui.selUnits.some((g) => c.data!.units[g.kind].carry > 0 && c.data!.units[g.kind].layer === Layer.Air) && ui.selForeign < 0) c.setMode("ferryFrom");
       break;
+    case "layMines":
+      c.minesMode();
+      break;
+    case "plantBeacon":
+      c.startBeacon();
+      break;
+    case "smoke":
+      c.smokeSelected();
+      break;
     case "ping": {
       const g = c.mouse.inside ? c.groundAt(c.mouse.x, c.mouse.y) : null;
       if (g) c.sendPing(g.x, g.z);

@@ -17,7 +17,7 @@
 //   hatches.ts      trappes ouvertes et conduites des machines jumelles
 import * as THREE from "three/webgpu";
 import type { GameData, Frame, ModView } from "@supreme/shared";
-import { frameMods, BClass, Layer, NATURE_COLOR, NATURE_TEAM, RACE_TRANSH } from "@supreme/shared";
+import { frameMods, BClass, Layer, NATURE_COLOR, NATURE_TEAM, RACE_TRANSH, SMOKE_WORDS } from "@supreme/shared";
 import { texture as tslTexture, uv, vec2, instancedBufferAttribute, normalView } from "three/tsl";
 import { buildingScale, buildingSize, buildModel, fallbackModel, PLAYER_COLORS, unitSize, withHatches } from "../models/generator.ts";
 import { FLOOR_H } from "./liftAnim.ts";
@@ -672,6 +672,17 @@ export class Entities {
         fx.podFall(s.x, s.z, s.r, Math.max(0, (t - s.t0) / (s.t1 - s.t0)), dt);
       }
       this.podFalls.length = k;
+    }
+    // ----- fumigènes des Transhumants : un nuage gris sur chaque disque encore actif (image : smokes), là où l'on voit -----
+    if (!strategic && f.nSmokes) {
+      for (let i = 0, o = f.smokeOff; i < f.nSmokes; i++, o += SMOKE_WORDS) {
+        const sx = buf[o] / TILE;
+        const sz = buf[o + 1] / TILE;
+        if (!spectator && !seen(sx, sz, 1)) continue;
+        const left = buf[o + 3] & 0xffff;
+        const total = Math.max(1, buf[o + 3] >>> 16);
+        fx.smokeCloud(sx, sz, buf[o + 2] & 0xff, Math.min(1, left / total), dt);
+      }
     }
     // les passes de dessin, dans l'ordre (voir entities/) : chacune reprend les compteurs d'instances là où
     // la précédente les a laissés

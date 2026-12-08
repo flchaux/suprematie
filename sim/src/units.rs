@@ -585,7 +585,7 @@ fn marching(units: &Units, s: usize) -> bool {
     match c.orders.first() {
         Some(Order::Move { attack, .. }) => !attack || c.wtarget[0] == NONE,
         Some(Order::Patrol { .. } | Order::Attack { .. }) => c.wtarget[0] == NONE,
-        Some(Order::Enter { .. } | Order::DeployAt { .. } | Order::Haul { .. } | Order::Tow { .. } | Order::Gather) => true,
+        Some(Order::Enter { .. } | Order::DeployAt { .. } | Order::Haul { .. } | Order::Tow { .. } | Order::Gather | Order::LayMines { .. } | Order::PlantBeacon { .. }) => true,
         _ => false,
     }
 }
@@ -603,7 +603,8 @@ pub fn update_units(w: &mut World) {
         // séparation un tick sur deux (poussée doublée), jamais pour les avions à voilure fixe ni les œufs
         // (immobiles : ce sont les autres qui s'en écartent)
         // (ni une tourelle d'Arche déployée, ni une remorque d'Arche, ni un fouisseur ou un ver-gouffre sous terre : on lui marche dessus)
-        let fixed = crate::ponte::is_egg(k) || crate::metamorphose::is_chrysalis(k) || crate::convoi::is_car(k) || crate::trains::is_rail_car(k) || crate::essaim::underground(w, s) || (w.units.cold[s].deployed && crate::ameliorations::is_turret(k)) || crate::convoi::towed_by(w, s).is_some() || k == U_DUNE_WORM;
+        // (ni une mine enfouie : on roule dessus, elle ne bouge pas)
+        let fixed = crate::ponte::is_egg(k) || crate::metamorphose::is_chrysalis(k) || crate::convoi::is_car(k) || crate::trains::is_rail_car(k) || crate::essaim::underground(w, s) || (w.units.cold[s].deployed && crate::ameliorations::is_turret(k)) || crate::convoi::towed_by(w, s).is_some() || k == U_DUNE_WORM || crate::mine::armed(w, s);
         if fixed_wing(k) || fixed || (w.tick + s as u32) & 1 == 1 {
             continue;
         }
@@ -619,7 +620,7 @@ pub fn update_units(w: &mut World) {
         let mut py = 0i64;
         let units = &w.units;
         w.grid.fine.query(x, y, r + 200, |o| {
-            if o == s || (crate::essaim::burrows(units.kind[o]) && units.cold[o].deployed) {
+            if o == s || (crate::essaim::burrows(units.kind[o]) && units.cold[o].deployed) || (crate::mine::is_mine(units.kind[o]) && units.cold[o].reveal == 0) {
                 return;
             }
             // l'Arche et ses remorques, et les chenillards qui s'y attellent : c'est elle qui les place (voir convoi.rs)
@@ -889,6 +890,11 @@ fn run_order(w: &mut World, s: usize) -> u32 {
                 return NONE;
             };
             if w.wreck(target).is_some() {
+                pop_order(w, s);
+                return NONE;
+            }
+            // balise sismique ennemie enfouie, qu'aucune vraie détection de l'équipe ne couvre : rien à viser
+            if w.building(target).is_some_and(|b| crate::combat::building_hidden(w, w.team_of(owner), b)) {
                 pop_order(w, s);
                 return NONE;
             }
@@ -1341,6 +1347,14 @@ fn run_order(w: &mut World, s: usize) -> u32 {
             ferry_step(w, s, ax, ay, bx, by);
             NONE
         }
+        Order::LayMines { ax, ay, bx, by, k } => {
+            crate::guerilla::lay_step(w, s, ax, ay, bx, by, k);
+            NONE
+        }
+        Order::PlantBeacon { x, y } => {
+            crate::guerilla::plant_step(w, s, x, y);
+            NONE
+        }
         Order::Tow { ark } => {
             // attelé, il ne passe pas ici (c'est l'Arche qui le mène, voir update_units)
             if !crate::convoi::tow_step(w, s, ark) {
@@ -1708,7 +1722,8 @@ fn special(w: &mut World, s: usize) {
             let c = &mut w.units.cold[s];
             c.reveal = c.reveal.saturating_sub(1);
         }
-        U_EMP_MINE => crate::mine::step(w, s),
+        U_EMP_MINE | U_T_SHAPED_MINE => crate::mine::step(w, s),
+        U_T_MINE_CART => crate::guerilla::cart_step(w, s),
         U_ROLL_DROID | U_T_ROLL_DROID => roll_droid_step(w, s),
         U_HEAVY_ARTY | U_DEPLOY_TURRET | U_TOWED_GUN => {
             let delay = if crate::ameliorations::quick(w.units.cold[s].mods) {

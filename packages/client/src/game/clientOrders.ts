@@ -17,6 +17,7 @@ import { linkFailText, sourceMech, targetFits, type LinkEnd } from "./linkFail.t
 import { startDeploy, resetLine } from "./clientPlacement.ts";
 import { FERRY_MIN_GAP, ferryRefusal } from "./ferryRoutes.ts";
 import { stanceBuilding } from "./stances.ts";
+import { minesClick } from "./clientGuerilla.ts";
 
 // ---------- navette de transport ----------
 /** Clic des modes de la navette : l'embarquement, puis le débarquement. */
@@ -57,6 +58,8 @@ export function cancelMode(c: GameClient): void {
   c.deployUnits = [];
   c.poleGen = null;
   c.ferryFrom = null;
+  c.minesFrom = null;
+  c.beaconUnits = [];
   ui.mode = "";
   ui.buildKind = -1;
   ui.lineCost = null;
@@ -693,6 +696,10 @@ export async function modeClick(c: GameClient, x: number, y: number, queue: bool
     case "ferryFrom":
     case "ferryTo":
       c.ferryClick(g.x, g.z, queue);
+      return;
+    case "minesFrom":
+    case "minesTo":
+      minesClick(c, g.x, g.z, queue);
       return;
     case "ping":
       c.sendPing(g.x, g.z);

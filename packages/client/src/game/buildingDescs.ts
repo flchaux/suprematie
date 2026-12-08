@@ -100,4 +100,5 @@ export const BUILDING_DESCS: Record<string, string> = {
   t_bastion: "Tourelle lourde à canon cinétique.",
   ark_dock: "Petit générateur sans combustible, posé par l'Arche à l'arrêt.",
   t_pole: "Agrandit la zone du générateur nomade, qui le rembarque au repli.",
+  t_beacon: "Balise enfouie plantée par le pisteur : elle détecte à 10 cases les unités camouflées et les mines, et reste invisible sans détection.",
 };

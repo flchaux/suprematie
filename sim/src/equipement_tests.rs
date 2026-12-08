@@ -576,7 +576,8 @@ fn heavy_plates_engines_and_sensors_have_their_own_research() {
     let combat = |d: &ModDef| [U_TRACKER, U_RIDER, U_HARROW, U_TOWED_GUN, U_RAM, U_MASTIFF, U_DROVER, U_HERDER, U_SHEPHERD].contains(&d.host);
     assert!(!MODS.iter().any(|d| combat(d) && (d.tech == T_T_ARMOR || d.tech == T_T_DRIVE)));
     let recon: Vec<&str> = MODS.iter().filter(|d| combat(d) && d.tech == T_T_RECON).map(|d| d.key).collect();
-    assert_eq!(recon, ["tracker_net", "gun_net", "herder_radar"]);
+    // (famille Camouflage : filets, mât radar du Gardian, fumigènes du pisteur et du cavalier)
+    assert_eq!(recon, ["tracker_net", "gun_net", "herder_radar", "tracker_smoke", "rider_smoke"]);
     // sur une unité : verrouillé avec l'ancienne recherche, ouvert avec la nouvelle
     let r = spawn(&mut w, U_RIDER, 258, 255);
     let mm = spawn(&mut w, U_MASTIFF, 262, 255);

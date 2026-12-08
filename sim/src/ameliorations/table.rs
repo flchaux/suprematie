@@ -274,6 +274,9 @@ pub const M_DROID_MOTOR: u8 = 154;
 pub const M_DROID_SHIELD: u8 = 155;
 pub const M_DROID_QUICK: u8 = 156;
 pub const M_DROID_REPAIR: u8 = 157;
+// fumigènes du pisteur et du cavalier (famille Camouflage ; voir guerilla.rs)
+pub const M_TRACKER_SMOKE: u8 = 158;
+pub const M_RIDER_SMOKE: u8 = 159;
 
 /// Valeurs communes à toutes les améliorations (premier palier, sans recherche).
 const MD: ModDef = ModDef {
@@ -317,7 +320,7 @@ macro_rules! md {
 /// Les améliorations ; l'indice est sauvegardé : toute nouvelle amélioration va à la fin. (Un `static` : la table dépasse
 /// la taille au-delà de laquelle Clippy refuse un tableau `const`, copié à chaque usage.)
 #[rustfmt::skip]
-pub static MODS: [ModDef; 158] = [
+pub static MODS: [ModDef; 160] = [
     MD,
     // ----- Arche : armement (remplace le canon d'origine : 120 dégâts par seconde à 24 cases) -----
     md!(U_ARK, SLOT_ARM, "ark_w_siege", "Canon lourd", "mod_gun", T_T_ARMORY, 40, 20, [(STEEL, 24), (GEAR, 12), (AMMO, 6)], "Remplace le canon : 164 dégâts/s en zone, portée 42 cases, pas à moins de 5."),
@@ -494,4 +497,7 @@ pub static MODS: [ModDef; 158] = [
     md!(U_T_ROLL_DROID, SLOT_KIT, "t_droid_shield", "Bulle personnelle", "mod_shield", T_T_BUBBLE, 20, 8, [(STEEL, 4), (CIRCUIT, 6)], "Bulle de 3/4 de case qui n'entoure que lui, 1 320 points, levée seulement déployé. Brisée, elle revient après 10 s."; shield: (1, 1320)),
     md!(U_T_ROLL_DROID, SLOT_KIT, "t_droid_quick", "Déploiement éclair", "mod_piston", T_T_ENGINES, 12, 4, [(GEAR, 4), (CIRCUIT, 2)], "Se déplie en 0,3 s au lieu de 0,6 s."),
     md!(U_T_ROLL_DROID, SLOT_KIT, "t_droid_repair", "Bras de réparation", "mod_repair", T_T_FIELD_REPAIR, 10, 4, [(GEAR, 2), (CIRCUIT, 2)], "Regagne 1 % de ses points de vie par seconde."; regen: 10),
+    // ----- fumigènes (famille Camouflage, Guerre de mouvement ; voir guerilla.rs) -----
+    md!(U_TRACKER, SLOT_KIT, "tracker_smoke", "Fumigènes", "mod_smoke", T_T_RECON, 10, 4, [(AMMO, 4), (COPPER_PLATE, 4)], "Nuage de 6 cases pendant 10 s : tout ce qui s'y trouve est camouflé. Bouton ou sous 40 % de points de vie ; recharge 40 s."),
+    md!(U_RIDER, SLOT_KIT, "rider_smoke", "Fumigènes", "mod_smoke", T_T_RECON, 12, 4, [(AMMO, 4), (COPPER_PLATE, 4)], "Nuage de 6 cases pendant 10 s : tout ce qui s'y trouve est camouflé. Bouton ou sous 40 % de points de vie ; recharge 40 s."),
 ];

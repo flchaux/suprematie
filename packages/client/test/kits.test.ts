@@ -35,11 +35,13 @@ describe("gabarits d'équipement", () => {
     expect(kitApply([1, 2, 3, 0], [7])).toEqual([O.KIT_APPLY, 1, 2, 3, 1, 7, 0]);
   });
 
-  it("chaque emplacement propose deux ou trois choix, tous du bon type et du bon emplacement", () => {
+  it("chaque emplacement propose deux ou trois choix (quatre pour l'équipement du pisteur), tous du bon type et du bon emplacement", () => {
     for (const k of ["tracker", "rider", "harrow", "towed_gun", "ram"])
       for (let sl = 0; sl < 3; sl++) {
         const list = kitChoices(d, unit(k), sl);
-        expect(list.length === 2 || list.length === 3, `${k} ${sl}`).toBe(true);
+        // pisteur : mât radar, filet, optique et fumigènes
+        const max = k === "tracker" && sl === 2 ? 4 : 3;
+        expect(list.length >= 2 && list.length <= max, `${k} ${sl}`).toBe(true);
         expect(list.every(({ m }) => m.slot === sl && d.units[m.host].key === k)).toBe(true);
       }
   });

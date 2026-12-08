@@ -26,6 +26,7 @@ import { ameliorationsArche, CANON, FLAK, groupeArche, tourelleArche } from "./n
 import { remorqueArche } from "./nomades/remorque.ts";
 import { droideRoulant } from "./anciens.ts";
 import { empMine } from "./tripode.ts";
+import { baliseSismique, chariotMineur, mineCreuse } from "./nomades/guerilla.ts";
 import { canonsDroideNomade, equipementDroideNomade } from "./nomades/droide.ts";
 import { matin } from "./nomades/matin.ts";
 import { berger, TELESCOPE } from "./nomades/berger.ts";
@@ -71,6 +72,8 @@ export const TRANSH_BUILDING_MODELS: Record<string, Model> = nomades({
   t_bastion: { parts: [...bastionNomade(false), ...annexesBastion(false)] },
   // t_pole : poteau relais planté par le générateur nomade (voir nomades/poteau.ts)
   t_pole: { parts: poteauNomade() },
+  // t_beacon : balise sismique plantée par le pisteur, presque à ras du sol (voir nomades/guerilla.ts)
+  t_beacon: { parts: baliseSismique() },
   // ark_dock : groupe électrogène posé par l'Arche à l'arrêt (voir nomades/arche.ts)
   ark_dock: { parts: groupeArche() },
 });
@@ -186,6 +189,10 @@ export const TRANSH_UNIT_MODELS: Record<string, Model> = nomades({
   mecano: { parts: mecano() },
   // emp_mine : mine IEM roulante (voir tripode.ts)
   emp_mine: empMine,
+  // t_shaped_mine : mine à charge creuse, la galette de la mine IEM coiffée d'un cône renversé (nomades/guerilla.ts)
+  t_shaped_mine: mineCreuse,
+  // t_mine_cart : chariot mineur, râtelier de six mines et goulotte de largage (nomades/guerilla.ts)
+  t_mine_cart: { parts: chariotMineur() },
   // t_roll_droid : le droïde roulant (voir anciens.ts) en métal rouillé ; déployé, une bâche roulée sanglée sur la
   // coque dorsale et un fanion d'équipe sur une antenne, comme les autres équipages nomades ; laser simple d'origine,
   // canons et équipement selon ses améliorations (nomades/droide.ts)

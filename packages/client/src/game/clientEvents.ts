@@ -489,6 +489,20 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         if (e === ui.me) note(gc, { kind: "empMine", tick, x, z });
         break;
       }
+      case EV.SHAPED_MINE: {
+        // mine à charge creuse qui saute (sim/src/mine.rs) : l'explosion arrive par EV.EXPLOSION ; ici, le journal
+        if (e === ui.me) note(gc, { kind: "shapedMine", tick, x: a / TILE, z: c / TILE });
+        break;
+      }
+      case EV.SMOKE: {
+        // fumigènes lancés (sim/src/guerilla.rs) : bouffée de départ ; le nuage lui-même vient de l'image (smokes)
+        const x = a / TILE, z = c / TILE;
+        if (seen(x, z)) {
+          fx?.smokeBurst(x, z, d);
+          sfx.explosion(0, 0, near(x, z) * 0.5, pan(x, z), 300);
+        }
+        break;
+      }
       case EV.BURROW:
         // passage d'un terrier : la terre se soulève aux deux bouts
         if (seen(a / TILE, c / TILE)) fx?.dirt(a / TILE, c / TILE);

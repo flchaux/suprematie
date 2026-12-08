@@ -104,6 +104,11 @@
     mod_steam: '<path d="M3 21h18"/><path d="M6 21v-5a6 6 0 0 1 12 0v5"/><path d="M9 9c-1.500-1.500 1.500-2.500 0-5M12 8c-1.500-1.500 1.500-2.500 0-5M15 9c-1.500-1.500 1.500-2.500 0-5"/>',
     mod_yield: '<circle cx="12" cy="12" r="8"/><path d="M12 8v8M8 12h8"/>',
     mod_vet: '<path d="M12 3 15 9.500 22 10l-5 4.500 1.500 7L12 18l-6.500 3.500L7 14.500 2 10l7-.5z"/>',
+    // fumigènes : boîte au sol d'où roulent trois volutes
+    mod_smoke: '<rect x="9" y="16" width="6" height="5"/><path d="M12 16v-2"/><path d="M12 12a3 3 0 1 1 3-3 3 3 0 1 1 4 4.500"/><path d="M9 11a3 3 0 1 1-4 2.500"/>',
+    // guérilla des Transhumants : mine (galette et antenne), balise sismique (piquet et ondes)
+    mine: '<path d="M4 16h16l-2-4H6z"/><path d="M8 12a4 4 0 0 1 8 0"/><path d="M12 8V4M14 3l-2 1"/>',
+    beacon: '<path d="M12 21V9"/><path d="M9 21h6"/><circle cx="12" cy="7" r="2"/><path d="M7 4a7 7 0 0 0 0 6M17 4a7 7 0 0 1 0 6M4 2a11 11 0 0 0 0 10M20 2a11 11 0 0 1 0 10"/>',
     // robots des Transhumants
     mod_jaw: '<path d="M3 6h13l5 4-5 2H3z"/><path d="M6 12v2M10 12v2M14 12v2"/><path d="M3 18h11l4-3"/>',
     mod_hook: '<path d="M3 3l8 8"/><path d="M11 11l8-3M11 11l-3 8"/><path d="M15 15a5 5 0 0 0 6 4"/>',

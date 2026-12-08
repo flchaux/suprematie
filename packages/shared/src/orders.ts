@@ -84,6 +84,12 @@ export const O = {
   STANCE: 82,
   /** améliorer d'un coup plusieurs bâtiments (ligne de murs) : [n, réf.…] ; jamais d'annulation */
   UPGRADE_ALL: 83,
+  /** Transhumants, chariots mineurs : poser des mines le long d'un tracé : [drapeaux (1 : en file), ax, ay, bx, by (sous-unités), n, unités…] */
+  LAY_MINES: 86,
+  /** Transhumants, pisteurs : planter une balise sismique : [drapeaux (1 : en file), x, y (cases), n, unités…] (le plus proche y va) */
+  PLANT_BEACON: 87,
+  /** Transhumants : lancer les fumigènes : [n, unités…] */
+  SMOKE: 88,
   KIT_SET: 67,
   KIT_ACTIVE: 68,
   KIT_APPLY: 69,
@@ -386,6 +392,18 @@ export function adapt(family: number): Cmd {
 }
 /** Souche : consommation d'eau de frondaisons (0 à 200 %). */
 /** Souche : métamorphose, les organismes se mettent en cocon et mûrissent en leur forme supérieure. */
+/** Transhumants : les chariots mineurs posent leurs mines le long du tracé A → B (sous-unités). */
+export function layMines(ids: number[], ax: number, ay: number, bx: number, by: number, queue = false): Cmd {
+  return [O.LAY_MINES, queue ? 1 : 0, ax | 0, ay | 0, bx | 0, by | 0, ids.length, ...ids.map((v) => v | 0)];
+}
+/** Transhumants : le pisteur de la liste le plus proche plante une balise sismique sur la case (x, y). */
+export function plantBeacon(ids: number[], x: number, y: number, queue = false): Cmd {
+  return [O.PLANT_BEACON, queue ? 1 : 0, x | 0, y | 0, ids.length, ...ids.map((v) => v | 0)];
+}
+/** Transhumants : les unités qui portent des fumigènes (recharge finie) lancent un nuage. */
+export function launchSmoke(ids: number[]): Cmd {
+  return [O.SMOKE, ids.length, ...ids.map((v) => v | 0)];
+}
 export function metamorph(ids: number[]): Cmd {
   return [O.METAMORPH, ids.length, ...ids.map((x) => x | 0)];
 }
