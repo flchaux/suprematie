@@ -148,8 +148,12 @@ export const ui = $state({
   bottleTip: null as { x: number; y: number; name: string; cause: string; state: number } | null,
   /** répartiteur à poser : sorties (0 : les trois, 1 : gauche et avant, 2 : droite et avant) */
   buildSplit: 0,
-  /** vue électrique (touche maintenue) */
+  /** vue électrique (touche maintenue, ou bouton de la mini-carte) */
   powerView: false,
+  /** vue électrique laissée affichée par le bouton de la mini-carte */
+  powerToggle: false,
+  /** réseau électrique du bâtiment sélectionné seul (game/clientPower.ts) : zones, générateurs, relais, machines */
+  powerSel: null as null | { id: number; color: number; prod: number; demand: number; cap: number; sat: number; autonomy: number; dead: boolean; roots?: boolean; gens: number; relays: number; machines: number; belts: number },
   /** réseaux électriques de l'équipe (légende de la vue électrique) */
   /** économie de la zone électrique au centre de l'écran (barre des ressources ; null : pas encore reçue) ;
    * `color` : couleur de la zone dans la vue électrique ; `at` : case demandée */

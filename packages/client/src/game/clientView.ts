@@ -18,6 +18,7 @@ import { queryZone, refreshUnitInfo, refreshGroupMods } from "./clientUiSync.ts"
 import { refreshPlanned } from "./clientPlans.ts";
 import { drawMinimap, refreshMapSight, syncGhosts } from "./clientMinimap.ts";
 import { paintLogiView, updateLogiView } from "./clientLogi.ts";
+import { paintPowerSel, updatePowerSel } from "./clientPower.ts";
 import { GS_COUNT, countStates, machineCause, machineState } from "../render/bottlenecks.ts";
 
 // mode test : pas de rendu 3D (tests automatisés dans Chrome sans GPU)
@@ -90,14 +91,16 @@ export function loop(gc: GameClient, now: number): void {
     }
   }
   // zones électriques : vue électrique (touche maintenue) ou pose d'un bâtiment qui consomme ou alimente
-  const pv = keymap.held("powerView", gc.keys);
+  // (touche maintenue, ou bouton de la mini-carte qui la laisse affichée)
+  const pv = keymap.held("powerView", gc.keys) || ui.powerToggle;
   if (pv !== ui.powerView) ui.powerView = pv;
   const placing = ui.mode === "build" && ui.buildKind >= 0 ? gc.data?.buildings[ui.buildKind] : undefined;
   // Souche : tout organe se pose sur le terreau, montré comme les zones électriques
   const placingPower = !!placing && (placing.supply > 0 || placing.powerUse > 0 || (placing.race ?? 0) === 1);
   const showZones = pv || placingPower;
   // les zones servent aussi à la mini-carte et aux jauges : requête toutes les 2 s, toutes les 0,4 s affichées
-  if (gc.frame && ui.me >= 0 && now - gc.lastZonesQuery > (showZones ? 400 : 2000)) {
+  // (réseau d'un bâtiment électrique sélectionné : aussi toutes les 0,4 s)
+  if (gc.frame && ui.me >= 0 && now - gc.lastZonesQuery > (showZones || ui.powerSel ? 400 : 2000)) {
     gc.lastZonesQuery = now;
     void gc.query<PowerZones | null>("powerZones", [ui.me]).then((z) => {
       if (!z || !gc.data) return;
@@ -114,14 +117,16 @@ export function loop(gc: GameClient, now: number): void {
       }
     });
   }
-  // réseau logistique du relais, du dépôt ou de la base sélectionné (ou en cours de pose)
+  // réseau logistique du relais, du dépôt ou de la base sélectionné (ou en cours de pose) ; réseau électrique
+  // du bâtiment électrique sélectionné
   updateLogiView(gc, now);
+  updatePowerSel(gc);
   if (showZones && sc.power && gc.frame) {
     const preview = placing && placing.supply > 0 ? gc.ghostCells.map((c) => ({ x: c.x, y: c.y, w: c.dir & 1 ? placing.h : placing.w, h: c.dir & 1 ? placing.w : placing.h, s: placing.supply })) : [];
     sc.power.show(preview, pv);
     gc.lastPowerShow = now;
     gc.logiPainted = false;
-  } else if (paintLogiView(gc)) {
+  } else if (paintLogiView(gc) || paintPowerSel(gc)) {
     gc.lastPowerShow = now;
   } else if (gc.lastPowerShow) {
     gc.lastPowerShow = 0;

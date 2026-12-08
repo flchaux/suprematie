@@ -794,6 +794,8 @@ mod anciens_tests;
 #[cfg(test)]
 mod main_gen_tests;
 #[cfg(test)]
+mod energie_tests;
+#[cfg(test)]
 mod drones_tests;
 #[cfg(test)]
 mod relays_tests;

@@ -814,28 +814,44 @@ pub fn info_building(w: &World, r: u32) -> String {
 
 /// Zones électriques des joueurs de l'équipe de `player` (vue électrique, mini-carte, pose) :
 /// `nets` : [id, joueur, production, demande, puissance installée, satisfaction, combustible total,
-/// autonomie en s (-1 : rien ne brûle), 0] ; réseau de racines de la Souche : [id, joueur, sève, sels,
-/// plafond, 1024, 0, -1, 1] ; `poles` : [x, y, largeur, hauteur, portée d'alimentation,
+/// autonomie en s (-1 : rien ne brûle), 0, machines, cases de tapis] ; réseau de racines de la Souche : [id, joueur, sève, sels,
+/// plafond, 1024, 0, -1, 1, organes, 0] (machines : bâtiments du réseau qui consomment, hors tapis ; Souche : ses
+/// bâtiments qui ne sont pas des poteaux) ; `poles` : [x, y, largeur, hauteur, portée d'alimentation,
 /// réseau (0 : aucun), genre (0 relais, 1 générateur), combustible en millièmes du réservoir (-1 : relais),
 /// joueur, référence, type de bâtiment, portée de liaison]. Portée et liaison suivent le niveau (générateur
 /// principal amélioré). Un générateur à sec garde sa portée mais n'a pas de réseau.
 pub fn power_zones(w: &World, player: i32) -> String {
     let team = if player >= 0 && (player as usize) < w.players.len() { Some(w.players[player as usize].team) } else { None };
     let mine = |o: u8| team.is_none_or(|t| w.team_of(o) == t);
+    // membres de chaque réseau (vue du réseau d'un bâtiment sélectionné) : machines qui consomment, cases de tapis
+    let mut machines = vec![0u32; w.nets.len()];
+    let mut belts = vec![0u32; w.nets.len()];
+    for bb in &w.buildings {
+        let n = bb.net as usize;
+        if !bb.alive || n == 0 || n >= w.nets.len() {
+            continue;
+        }
+        let def = bb.def();
+        if def.class == BClass::Belt {
+            belts[n] += 1;
+        } else if def.power_use > 0 || (def.race == crate::data::RACE_SOUCHE && def.supply == 0) {
+            machines[n] += 1;
+        }
+    }
     let mut nets = Vec::new();
     for (i, n) in w.nets.iter().enumerate().skip(1) {
         if n.unlimited || !mine(n.owner) {
             continue;
         }
-        // Souche : réseau de racines, [id, joueur, sève, sels, plafond, 1024, 0, -1, 1] (à sec : sans sève)
+        // Souche : réseau de racines, [id, joueur, sève, sels, plafond, 1024, 0, -1, 1, organes, 0] (à sec : sans sève)
         if w.players.get(n.owner as usize).is_some_and(|p| p.race == crate::data::RACE_SOUCHE) {
-            nets.push(format!("[{},{},{},{},{},1024,0,-1,1]", i, n.owner, n.seve, n.sels, n.store));
+            nets.push(format!("[{},{},{},{},{},1024,0,-1,1,{},0]", i, n.owner, n.seve, n.sels, n.store, machines[i]));
             continue;
         }
         let fuel: i64 = n.gens.iter().map(|&g| w.buildings[g as usize].fuel.max(0) as i64).sum();
         let burn = n.demand.min(n.prod) as i64;
         let autonomy = if burn > 0 { fuel / burn / 20 } else { -1 };
-        nets.push(format!("[{},{},{},{},{},{},{},{},0]", i, n.owner, n.prod, n.demand, n.cap, n.sat, fuel, autonomy));
+        nets.push(format!("[{},{},{},{},{},{},{},{},0,{},{}]", i, n.owner, n.prod, n.demand, n.cap, n.sat, fuel, autonomy, machines[i], belts[i]));
     }
     let mut poles = Vec::new();
     for (b, bb) in w.buildings.iter().enumerate() {

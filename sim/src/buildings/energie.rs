@@ -160,6 +160,13 @@ pub fn connect_of(bb: &Building) -> i32 {
     }
 }
 
+/// Zone d'alimentation d'un poteau, en cases : [x0, x1[ × [y0, y1[ (emprise élargie de `supply_of`).
+pub fn zone_rect(bb: &Building) -> (i32, i32, i32, i32) {
+    let (w, h) = bb.size();
+    let s = supply_of(bb);
+    (bb.x - s, bb.y - s, bb.x + w + s, bb.y + h + s)
+}
+
 /// Plus grand rayon de zone possible, niveaux compris (rayon de recherche des poteaux).
 pub fn max_supply() -> i32 {
     let lv = MAIN_GENERATOR_LEVELS.iter().map(|l| l.supply).max().unwrap_or(0);
@@ -226,16 +233,21 @@ pub fn rebuild_power(w: &mut World) {
                 }
             }
         }
-        for i in 0..poles.len() {
-            if souche {
-                break;
-            }
-            let (ax, ay) = w.buildings[poles[i]].center();
-            let ca = connect_of(&w.buildings[poles[i]]);
-            for j in (i + 1)..poles.len() {
-                let (bx, by) = w.buildings[poles[j]].center();
-                let r = ca.min(connect_of(&w.buildings[poles[j]])) * TILE;
-                if crate::fixed::dist2(ax, ay, bx, by) <= (r as i64) * (r as i64) {
+        // deux poteaux sont reliés quand leurs zones ont au moins une case commune, ou quand leurs centres sont
+        // à portée de liaison (la plus petite des deux). Sans le premier test, un relais posé dans le coin
+        // d'une grande zone (générateur principal : 18 ou 27 cases, liaison du relais : 22) restait à part :
+        // il y prenait le réseau du générateur, mais ce qu'il couvrait au-delà formait un réseau sans production.
+        // (centre, portée de liaison et zone de chaque poteau, calculés une fois)
+        let geo: Vec<((i32, i32), i32, (i32, i32, i32, i32))> = if souche {
+            Vec::new()
+        } else {
+            poles.iter().map(|&p| (w.buildings[p].center(), connect_of(&w.buildings[p]), zone_rect(&w.buildings[p]))).collect()
+        };
+        for (i, &((ax, ay), ca, za)) in geo.iter().enumerate() {
+            for (j, &((bx, by), cb, zb)) in geo.iter().enumerate().skip(i + 1) {
+                let r = ca.min(cb) * TILE;
+                let overlap = za.0 < zb.2 && zb.0 < za.2 && za.1 < zb.3 && zb.1 < za.3;
+                if overlap || crate::fixed::dist2(ax, ay, bx, by) <= (r as i64) * (r as i64) {
                     let (ra, rb) = (find(&mut parent, i), find(&mut parent, j));
                     if ra != rb {
                         let (lo, hi) = if ra < rb { (ra, rb) } else { (rb, ra) };
