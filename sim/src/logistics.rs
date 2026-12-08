@@ -810,6 +810,8 @@ pub fn tick_roboport(w: &mut World, b: usize) {
     w.grid.query_buildings(cx, cy, r, |o| cands.push(o));
     cands.sort_unstable();
     cands.dedup();
+    // priorités (priorite.rs) : les robots servent d'abord les machines prioritaires, l'ordre d'avant à priorité égale
+    crate::priorite::sort_by_rank(w, &mut cands);
     let cap = CARRIERS[2].capacity;
     idle.reverse();
     for o in cands {

@@ -815,6 +815,17 @@ pub fn plan(w: &mut World) {
     }
     let fl = flights(w);
     let mut rb = relay_busy(w);
+    // priorités (priorite.rs) : usines et générateurs de priorité haute d'abord (avant les constructeurs), puis les
+    // constructeurs, les bâtiments normaux, enfin ceux de priorité basse ; l'ordre d'avant à priorité égale
+    let mut low: Vec<usize> = Vec::new();
+    for i in 0..w.active.len() {
+        let b = w.active[i] as usize;
+        match w.buildings[b].prio {
+            crate::priorite::PRIO_HIGH => plan_building(w, b, &fl, &mut rb),
+            crate::priorite::PRIO_LOW => low.push(b),
+            _ => {}
+        }
+    }
     for s in 0..w.units.alive.len() {
         if !w.units.alive[s] || udef(w.units.kind[s]).drones == 0 {
             continue;
@@ -823,20 +834,30 @@ pub fn plan(w: &mut World) {
     }
     for i in 0..w.active.len() {
         let b = w.active[i] as usize;
-        let bb = &w.buildings[b];
-        if !bb.alive || !bb.complete() {
-            continue;
+        if w.buildings[b].prio == crate::priorite::PRIO_NORMAL {
+            plan_building(w, b, &fl, &mut rb);
         }
-        // les Transhumants n'ont pas de drones : tout passe par contact (réseau de transfert) ou par les chariots
-        if bb.def().race == RACE_TRANSH {
-            continue;
-        }
-        match bb.def().class {
-            BClass::Factory if !bb.queue.is_empty() && !crate::buildings::paused(bb) => plan_factory(w, b, &fl, &mut rb),
-            BClass::TacLauncher if bb.ammo < TAC_MISSILE_STOCK => plan_launcher(w, b, &fl, &mut rb),
-            BClass::Power if !crate::buildings::fuelless(bb.kind) && bb.fuel * 2 <= crate::buildings::tank_of(bb) => plan_generator(w, b, &fl, &mut rb),
-            _ => {}
-        }
+    }
+    for b in low {
+        plan_building(w, b, &fl, &mut rb);
+    }
+}
+
+/// Départs des drones d'une usine, d'un générateur ou d'un lanceur de missiles tactiques (et des relais qui les couvrent).
+fn plan_building(w: &mut World, b: usize, fl: &Flights, rb: &mut RelayBusy) {
+    let bb = &w.buildings[b];
+    if !bb.alive || !bb.complete() {
+        return;
+    }
+    // les Transhumants n'ont pas de drones : tout passe par contact (réseau de transfert) ou par les chariots
+    if bb.def().race == RACE_TRANSH {
+        return;
+    }
+    match bb.def().class {
+        BClass::Factory if !bb.queue.is_empty() && !crate::buildings::paused(bb) => plan_factory(w, b, fl, rb),
+        BClass::TacLauncher if bb.ammo < TAC_MISSILE_STOCK => plan_launcher(w, b, fl, rb),
+        BClass::Power if !crate::buildings::fuelless(bb.kind) && bb.fuel * 2 <= crate::buildings::tank_of(bb) => plan_generator(w, b, fl, rb),
+        _ => {}
     }
 }
 

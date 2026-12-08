@@ -13,6 +13,7 @@ import { PING_TIME } from "../render/pings.ts";
 import type { GameClient } from "./client.ts";
 import { TILE } from "./clientConsts.ts";
 import { parseMapBuildings, type MapBuilding } from "./fogMemory.ts";
+import { FERRY_R } from "./ferryRoutes.ts";
 
 /** La mémoire des bâtiments ennemis sert-elle ? (pas en spectateur, ni dans un replay, ni sans brouillard) */
 function remembering(): boolean {
@@ -187,6 +188,27 @@ export function drawMinimap(gc: GameClient): void {
       ctx.strokeRect(b.x * k - 0.5, b.y * k - 0.5, w + 1, h + 1);
     }
   }
+  // navettes de l'équipe : route de A à B (nette si un de ses transports est sélectionné ou survolé), cercle
+  // d'embarquement, carré de débarquement ; aperçu de la pose (rouge si refusée)
+  for (const r of gc.scene?.ferryRoutes ?? []) {
+    ctx.globalAlpha = r.hi ? 1 : 0.55;
+    ctx.lineWidth = r.hi ? 1.5 : 1;
+    ctx.strokeStyle = r.bad ? "#ff4d4d" : "#58d8ff";
+    ctx.beginPath();
+    ctx.arc(r.ax * k, r.az * k, Math.max(2.5, FERRY_R * k), 0, Math.PI * 2);
+    ctx.stroke();
+    if (r.onlyA) continue;
+    ctx.strokeStyle = r.bad ? "#ff4d4d" : "#c07dff";
+    ctx.setLineDash([3, 2]);
+    ctx.beginPath();
+    ctx.moveTo(r.ax * k, r.az * k);
+    ctx.lineTo(r.bx * k, r.bz * k);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = r.bad ? "#ff4d4d" : "#ffb347";
+    ctx.fillRect(r.bx * k - 2.5, r.bz * k - 2.5, 5, 5);
+  }
+  ctx.globalAlpha = 1;
   for (let i = 0, o = f.unitOff; i < f.nUnits; i++, o += UNIT_WORDS) {
     const owner = (f.buf[o + 1] >> 8) & 0xff;
     const x = f.buf[o + 2] / TILE;

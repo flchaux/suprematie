@@ -274,7 +274,7 @@ const ARM_MIN_SAT: i32 = 256;
 /// Le bras `c` a-t-il assez de courant pour travailler (même seuil que `tick_inserter`) ?
 fn arm_powered(w: &World, c: usize) -> bool {
     let n = w.buildings[c].net as usize;
-    n != 0 && n < w.nets.len() && w.nets[n].sat >= ARM_MIN_SAT
+    n != 0 && n < w.nets.len() && crate::priorite::class_sat(&w.nets[n], crate::priorite::PRIO_NORMAL) >= ARM_MIN_SAT
 }
 
 /// La sortie `c` de `sb` (bras, tapis ou voisin collé) peut-elle recevoir l'objet `it` maintenant (0 : un
@@ -304,10 +304,20 @@ fn next_outlet(w: &World, sb: usize, outs: &[usize], me: Option<usize>) -> Optio
     }
     let weights = share_weights(w, outs);
     let v = w.buildings[sb].vpass;
-    let mut best: Option<(usize, u64, u64)> = None;
+    // priorités (priorite.rs) : un voisin collé (transfert direct) de priorité haute passe devant les autres sorties,
+    // un de priorité basse derrière ; bras et tapis sont de rang normal. À rang égal, le compteur, comme avant.
+    let rank = |c: usize| {
+        let cb = &w.buildings[c];
+        if matches!(cb.def().class, BClass::Inserter | BClass::Belt) {
+            1
+        } else {
+            crate::priorite::rank(cb)
+        }
+    };
+    let mut best: Option<(usize, (u8, u64), u64)> = None;
     for (i, &c) in outs.iter().enumerate() {
         // le compteur d'abord : une sortie qui ne passerait pas devant n'a pas à être examinée
-        let k = w.buildings[c].pass.max(v);
+        let k = (rank(c), w.buildings[c].pass.max(v));
         if best.is_some_and(|(_, bk, _)| k >= bk) {
             continue;
         }

@@ -17,7 +17,7 @@ import { LevelNeighbours, markBeltLevel, markGroundTile, occupiedBelow, sideFeed
 import type { Entities } from "../entities.ts";
 import { ANG, TAME_RING, UP, dirQuat, tmpC, tmpM, tmpM2, tmpQ, tmpQ2, tmpQ3, tmpS, tmpV, tmpV2, type FrameCtx } from "./common.ts";
 import type { KindMesh } from "./kindMesh.ts";
-import { DIAG_CLASSES, DIAG_PAUSED, SITE_BARS_MAX, pushSiteBar } from "./markers.ts";
+import { DIAG_CLASSES, DIAG_PAUSED, DIAG_PRIO_HIGH, DIAG_PRIO_LOW, SITE_BARS_MAX, pushSiteBar } from "./markers.ts";
 
 /** durée de l'apprivoisement (nature::TAME_TICKS), en secondes */
 const TAME_SECONDS = 30;
@@ -381,6 +381,7 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
     const hp = buf[o + 3];
     const frac = Math.max(0, Math.min(1, hp / def.hp));
     // diagnostic (nos bâtiments) : icône si le problème dure plus de 2 s
+    const diagAt = nd;
     if (owner === me && build >= 1 && DIAG_CLASSES.has(def.cls)) {
       // en pause (bâtiment de production, BF.ENABLED éteint) : signe de pause, tout de suite
       const paused = pausableClass(def.cls) && !(bflags & BF.ENABLED);
@@ -400,6 +401,16 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
           nd++;
         }
       }
+    }
+    // priorité haute ou basse (mot 1, bits 30-31) : chevrons sur nos bâtiments sélectionnés, et sur tous dans le
+    // calque des goulots ; au-dessus de l'icône de diagnostic s'il y en a une
+    const prio = (buf[o + 1] >>> 30) & 3;
+    if (prio && owner === me && (e.bottlenecks || selected.has(ref)) && nd < 2000) {
+      const s = Math.max(0.9, Math.min(3, iconScale * 0.9));
+      tmpM.compose(tmpV.set(cx, y + km.top + 0.9 * s + (nd > diagAt ? s : 0), cz), camQ, tmpS.set(s * 0.8, s * 0.8, s * 0.8));
+      e.diag.setMatrixAt(nd, tmpM);
+      (e.diagIcon.array as Float32Array)[nd] = prio === 1 ? DIAG_PRIO_HIGH : DIAG_PRIO_LOW;
+      nd++;
     }
     // bâtiment endommagé : fumée, puis flammes
     if (frac < 0.6 && build >= 1 && def.cls !== BClass.Belt && def.cls !== BClass.Inserter && (!enemy || seen(cx, cz, 1))) {

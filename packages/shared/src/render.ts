@@ -116,6 +116,11 @@ export function upgradeOf(buf: Int32Array, o: number): number {
   return buf[o + 7] & 0xffff;
 }
 
+/** Mot 1 d'un bâtiment, bits 30-31 : sa priorité (0 normale, 1 haute, 2 basse ; voir `PRIO`, sim/src/priorite.rs). */
+export function prioOf(buf: Int32Array, o: number): number {
+  return (buf[o + 1] >>> 30) & 3;
+}
+
 /**
  * Mot 7 d'un bâtiment (hors tapis), bits 16-23 : l'objet qui lui manque (entrée manquante, `BF.NO_INPUT`) :
  * ingrédient d'un fabricant, composant d'une usine, lot de données d'un laboratoire des Industriels, sève d'un

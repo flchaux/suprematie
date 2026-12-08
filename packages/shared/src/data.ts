@@ -156,6 +156,29 @@ export const BClass = {
 export function pausableClass(cls: number): boolean {
   return cls === BClass.Extractor || cls === BClass.Crafter || cls === BClass.Factory;
 }
+/** Priorités d'un bâtiment consommateur (ordre SET_PRIORITY ; sim/src/priorite.rs). */
+export const PRIO = { NORMAL: 0, HIGH: 1, LOW: 2 } as const;
+/**
+ * Bâtiments qui prennent une priorité (comme priorite::settable, à peu près : la simulation ignore les autres) :
+ * fabricants, usines, laboratoires, silos, générateurs à combustible, et tout bâtiment qui consomme de l'électricité.
+ */
+export function prioritySettable(def: { cls: number; powerUse: number; powerProd: number; key: string }): boolean {
+  switch (def.cls) {
+    case BClass.Crafter:
+    case BClass.Factory:
+    case BClass.Lab:
+    case BClass.Silo:
+    case BClass.AntiMissile:
+      return true;
+    case BClass.Power:
+      return def.powerProd > 0 && def.key !== "geothermal" && def.key !== "eppz_socket" && def.key !== "ark_dock";
+    case BClass.Belt:
+    case BClass.Inserter:
+      return false;
+    default:
+      return def.powerUse > 0;
+  }
+}
 /**
  * Bras tourné vers `dir` (0 est, 1 sud, 2 ouest, 3 nord), rotation `turn` en quarts de tour (1 à 3 ; 0 vaut 2) :
  * il prend toujours derrière lui (`dir + 2`) et dépose devant (½ tour), à sa droite (¼) ou à sa gauche (¾).

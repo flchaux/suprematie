@@ -23,6 +23,7 @@ import { Journal } from "./journal.ts";
 import type { MenuRole } from "./gameMenu.ts";
 import type { LabCount } from "./labs.ts";
 import { BuildingMemory, type MapSight } from "./fogMemory.ts";
+import { newFerryState, type FerryState } from "./ferryRoutes.ts";
 import * as Net from "./clientNet.ts";
 import * as Sim from "./clientSim.ts";
 import * as View from "./clientView.ts";
@@ -129,6 +130,8 @@ export class GameClient {
 
   // navette de transport : point d'embarquement choisi (clientOrders.ts)
   ferryFrom: { x: number; z: number } | null = null;
+  /** navettes de l'équipe (clientFerries.ts) : routes relevées, bouts de chaque transport, transport survolé, dates */
+  ferry: FerryState = newFerryState();
 
   // formation au clic droit glissé (clientMouse.ts)
   /** Clic droit glissé : point visé et angle choisi (radians, atan2(dz, dx)), null tant que le geste est trop court. */
@@ -324,6 +327,8 @@ export class GameClient {
 
   // ---------- clientBuildings.ts : ordres aux bâtiments, recherche, démolition et recyclage ----------
   pausableSelection(): { ref: number; paused: boolean }[] { return Buildings.pausableSelection(this); }
+  prioritySelection(): { ref: number; prio: number }[] { return Buildings.prioritySelection(this); }
+  setPrioritySelected(prio: number): void { Buildings.setPrioritySelected(this, prio); }
   togglePauseSelected(): void { Buildings.togglePauseSelected(this); }
   hitchCart(): void { Buildings.hitchCart(this); }
   packSelected(): void { Buildings.packSelected(this); }
