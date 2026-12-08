@@ -227,3 +227,39 @@ fn the_defense_only_shoots_enemy_tactical_missiles() {
     assert_eq!(check(0, 46, true), 0, "roquettes à saturation");
     assert_eq!(check(0, 26, true), 0, "missiles antiaériens");
 }
+
+/// Postures (postures.rs) : en Halte au feu, le lanceur ne tire pas de lui-même mais obéit à la cible désignée ; en
+/// Riposter, il ne vise qu'un agresseur récent. La défense antimissile tactique n'a pas de posture (elle ne vise que
+/// des missiles).
+#[test]
+fn the_launcher_follows_its_stance() {
+    let mut w = world();
+    let l = launcher(&mut w);
+    let far = put(&mut w, 1, B_HEAVY_TURRET, 135, 100);
+    let lref = w.building_ref(l) as i32;
+    let d = put(&mut w, 0, B_TAC_DEFENSE, 30, 100);
+    let dref = w.building_ref(d) as i32;
+    w.step(&[6, crate::orders::O_STANCE, 0, crate::postures::STANCE_CEASE as i32, 2, lref, dref]);
+    assert_eq!(w.buildings[l].stance & crate::postures::STANCE_MASK, crate::postures::STANCE_CEASE);
+    assert_eq!(w.buildings[d].stance, 0, "la défense ne prend pas de posture");
+    for _ in 0..60 {
+        w.step(&[]);
+    }
+    assert_eq!(missiles(&w, W_TAC_MISSILE), 0, "Halte au feu : rien de lui-même");
+    let fref = w.building_ref(far);
+    w.step(&[6, crate::orders::O_SPECIAL, 0, lref, 136 * TILE, 101 * TILE, fref as i32]);
+    for _ in 0..30 {
+        w.step(&[]);
+    }
+    assert!(missiles(&w, W_TAC_MISSILE) >= 1, "la cible désignée, oui");
+    // Riposter : rien tant que personne n'a frappé l'équipe
+    let mut w = world();
+    let l = launcher(&mut w);
+    put(&mut w, 1, B_HEAVY_TURRET, 135, 100);
+    let lref = w.building_ref(l) as i32;
+    w.step(&[5, crate::orders::O_STANCE, 0, crate::postures::STANCE_RETURN as i32, 1, lref]);
+    for _ in 0..60 {
+        w.step(&[]);
+    }
+    assert_eq!(missiles(&w, W_TAC_MISSILE), 0, "Riposter : aucun agresseur");
+}

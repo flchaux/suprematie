@@ -4,7 +4,7 @@
 //! fois, les missiles tactiques ennemis (`data::tactical_missile` : lanceur, lance-missiles mobile, croiseur
 //! lance-missiles) qui passent dans son rayon.
 
-use crate::combat::{find_target, fire, target_ok, GROUND_TARGET};
+use crate::combat::{fire, target_ok, GROUND_TARGET};
 use crate::data::*;
 use crate::fixed::{dist2, TILE};
 use crate::world::*;
@@ -97,7 +97,8 @@ pub fn tick_launcher(w: &mut World, b: usize) {
 }
 
 /// Tir du lanceur : la cible désignée par le joueur (`link` : unité, bâtiment ou point au sol) si elle est à portée,
-/// sinon l'ennemi le plus proche à portée, bâtiments d'abord (cherché toutes les 10 ticks) ; un missile du stock, puis
+/// sinon, selon sa posture (`postures::auto_target`), l'ennemi le plus proche à portée, bâtiments d'abord (cherché
+/// toutes les 10 ticks), un agresseur récent (Riposter) ou rien (Halte au feu) ; un missile du stock, puis
 /// `cooldown` de l'arme. Un point au sol désigné reçoit un seul missile.
 fn tac_launcher(w: &mut World, b: usize) {
     if w.buildings[b].ammo == 0 {
@@ -116,12 +117,17 @@ fn tac_launcher(w: &mut World, b: usize) {
     let forced = w.buildings[b].link;
     let cur = w.buildings[b].target;
     let search = (w.tick + b as u32).is_multiple_of(10);
+    // posture (postures.rs) : la cible désignée est toujours obéie ; d'elle-même, Halte au feu se tait et Riposter ne
+    // vise qu'un agresseur récent
+    let stance = w.buildings[b].stance & crate::postures::STANCE_MASK;
     let t = if forced != NONE && target_ok(w, team, wi, forced, x, y) {
         forced
+    } else if stance == crate::postures::STANCE_CEASE {
+        NONE
     } else if cur != NONE && cur != forced && !search && target_ok(w, team, wi, cur, x, y) {
         cur
     } else if search {
-        find_target(w, team, wi, x, y)
+        crate::postures::auto_target(w, stance, team, wi, x, y)
     } else {
         NONE
     };
