@@ -125,7 +125,11 @@ export function drawProjectiles(e: Entities, ctx: FrameCtx): void {
     const dz = z1 - z0;
     // hauteur et pente de la trajectoire : y(t) et dy/dt (pour orienter le projectile selon sa course)
     let arc = 1.2;
+    // missile tactique (lanceur, lance-missiles mobile, croiseur) : haute cloche parabolique, la même que celle de la
+    // simulation (missiles::arc_peak, hauteur de l'interception)
+    const tac = special === 0 && w?.tactical === true;
     if (pk === 1 || special === 1 || special === 255) arc = Math.min(60, dist * 0.35); // obus, missile stratégique
+    else if (tac) arc = Math.min(24, dist * 0.3);
     else if (pk === 2) arc = Math.min(8, dist * 0.15);
     else if (pk === 3 || pk === 4) arc = 0;
     else if (pk === 14) arc = 0.15; // dard : presque droit
@@ -134,7 +138,10 @@ export function drawProjectiles(e: Entities, ctx: FrameCtx): void {
     const yb = shotEndY(gy1, water, h1);
     let y = ya + (yb - ya) * tt + Math.sin(Math.PI * tt) * arc;
     let vy = yb - ya + Math.PI * Math.cos(Math.PI * tt) * arc;
-    if (pk === 3) {
+    if (tac) {
+      y = ya + (yb - ya) * tt + 4 * tt * (1 - tt) * arc;
+      vy = yb - ya + 4 * (1 - 2 * tt) * arc;
+    } else if (pk === 3) {
       // bombe : tombe en avançant, de l'altitude du bombardier
       const top = h0 > 0 ? ya - gy1 - 0.5 : 12;
       y = gy1 + top * (1 - tt) + 0.5;
@@ -155,7 +162,7 @@ export function drawProjectiles(e: Entities, ctx: FrameCtx): void {
     const ux = tmpV.x;
     const uy = tmpV.y;
     const uz = tmpV.z;
-    const big = special === 1 || special === 255 ? 3 : special === 2 ? 2 : w && w.aoe > 600 ? 1.8 : 1;
+    const big = special === 1 || special === 255 ? 3 : special === 2 ? 2 : w && w.aoe > 600 ? 1.8 : tac ? 1.6 : 1;
     const look = special === 0 ? PROJ_LOOKS[pk] : undefined;
     if (special === 2) {
       // frappe orbitale : colonne d'énergie qui tombe du ciel
@@ -164,7 +171,7 @@ export function drawProjectiles(e: Entities, ctx: FrameCtx): void {
     } else if (look?.slug || special === 1 || special === 255) {
       // projectile matériel : ogive orientée selon la course, et sa lueur (traceur, propulseur, culot chaud)
       const L = look ?? PROJ_LOOKS[2]!;
-      const sz = special ? 3.2 : L.grow ? Math.min(big, 1.4) : 1;
+      const sz = special ? 3.2 : tac ? 2.2 : L.grow ? Math.min(big, 1.4) : 1;
       if (nk < 6000) {
         tmpM.compose(tmpV.set(x, y, z), tmpQ, tmpS.set(L.slug![0] * sz, L.slug![0] * sz, L.slug![1] * sz));
         e.slugs.setMatrixAt(nk, tmpM);

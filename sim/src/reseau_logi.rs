@@ -139,7 +139,7 @@ pub fn net_view(w: &World, p: u8, sel: Option<usize>) -> Option<NetView> {
         // les deux : amélioration payée dans le réseau
         let upgradable = class != BClass::Depot && crate::buildings::upgrade_spec(bb).is_some();
         let relay_dest = upgradable || class == BClass::Factory || (class == BClass::Power && !crate::buildings::fuelless(bb.kind));
-        let robot_dest = upgradable || matches!(class, BClass::Crafter | BClass::Factory | BClass::Lab | BClass::Silo | BClass::AntiMissile | BClass::Extractor);
+        let robot_dest = upgradable || matches!(class, BClass::Crafter | BClass::Factory | BClass::Lab | BClass::Silo | BClass::AntiMissile | BClass::TacLauncher | BClass::Extractor);
         if !relay_dest && !robot_dest {
             continue;
         }

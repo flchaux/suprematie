@@ -338,6 +338,7 @@ export class GameClient {
   dropResearch(t: number): void { Buildings.dropResearch(this, t); }
   adapt(family: number): void { Buildings.adapt(this, family); }
   toggleBuilding(): void { Buildings.toggleBuilding(this); }
+  tacFreeFire(): void { Buildings.tacFreeFire(this); }
   upgradeBuilding(): void { Buildings.upgradeBuilding(this); }
   setWater(pct: number): void { Buildings.setWater(this, pct); }
   setSplit(mode: number): void { Buildings.setSplit(this, mode); }

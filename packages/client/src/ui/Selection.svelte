@@ -809,6 +809,16 @@
       {:else if bdef.cls === BClass.AntiMissile}
         <div class="row">Intercepteurs : <b class="num">{info.ammo}/3</b></div>
         <div class="row"><span class="kicker">Composants</span>{#each d.interceptorCost as [it, n], j}<Item id={it} n={info.inv[j]} need={n} size={16} />{/each}</div>
+      {:else if bdef.cls === BClass.TacLauncher && d.tacMissile}
+        <!-- lanceur de missiles tactiques : stock, fabrication du suivant, cible désignée -->
+        {@const tm = d.tacMissile}
+        <div class="row">Missiles : <b class="num">{info.ammo}/{tm.stock}</b> <button class="icon-btn primary" disabled={!mine} onclick={() => client.setMode("launch")} title="Puis cliquez une unité, un bâtiment ennemi ou un point du sol (de {d.weapons[bdef.weapon]?.minRange ?? 0} à {d.weapons[bdef.weapon]?.range ?? 0} cases)"><Icon name="target" size={14} /> Désigner une cible</button>{#if info.link !== -1}<button class="icon-btn" disabled={!mine} onclick={() => client.tacFreeFire()}>Tir libre</button>{/if}</div>
+        <div class="prodbar" class:off={!info.working} title="Missile en cours : {Math.floor(Math.min(1, info.progress / (tm.time * 100 * 1024)) * 100)} %"><span style:width={(info.working ? Math.min(1, info.progress / (tm.time * 100 * 1024)) : 0) * 100 + "%"}></span></div>
+        <div class="row"><span class="kicker">Composants</span>{#each tm.cost as [it, n], j}<Item id={it} n={info.inv[j]} need={n} size={16} />{/each}</div>
+        <span class="dim small">{info.link !== -1 ? "Cible désignée : tire dessus dès qu'elle est à portée." : "Tir libre : bâtiments ennemis d'abord."} Un missile par seconde au plus.</span>
+      {:else if bdef.cls === BClass.TacDefense && d.tacMissile}
+        <div class="status {!info.working ? 'warn' : info.cooldown > 0 ? 'idle' : 'good'}"><span class="led"></span>{!info.working ? "Sans énergie" : info.cooldown > 0 ? `Recharge : ${Math.ceil(info.cooldown / 20)} s` : "Prête"}</div>
+        <span class="dim small">Abat un missile tactique ennemi à {d.tacMissile.defenseRange} cases, puis recharge {d.tacMissile.defenseCooldown / 20} s.</span>
       {:else if bdef.cls === BClass.Orbital}
         <div class="row">Charge : <b class="num">{Math.floor((info.charge / (60 * 20 * 1024)) * 100)} %</b> <button class="icon-btn primary" disabled={info.charge < 60 * 20 * 1024} onclick={() => client.setMode("fire")}><Icon name="target" size={14} /> Tirer</button></div>
       {:else if bdef.cls === BClass.Transfer}

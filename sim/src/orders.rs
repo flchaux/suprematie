@@ -1162,6 +1162,7 @@ fn special(w: &mut World, p: u8, src: u32, x: i32, y: i32, target: u32) {
             w.projectiles.push(Projectile { weapon: 37, owner: p, x0: x, y0: y, tx: x, ty: y, target: NONE, t: 0, total: 40, dmg: 6000, aoe: 6 * TILE, special: 2, src: NONE, ..Default::default() });
             w.ev(EV_ORBITAL, p as i32, x, y, 40);
         }
+        BClass::TacLauncher => crate::missiles::order(w, b, x, y, target),
         BClass::Transfer => crate::liaisons::start_rings(w, p, b, target),
         BClass::Gate => crate::liaisons::link_gate(w, p, b, target),
         _ => {}

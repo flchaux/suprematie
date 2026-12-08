@@ -154,6 +154,18 @@ export function engBuilders(ai: SkirmishAI, u: BotUnit): EngBuilder[] {
     if (rs !== undefined && ai.level !== "facile" && ai.has(ai.ids.t.engineer3) && ai.repairPlanned < Math.min(3, Math.floor(ai.turretsPlanned / 5)) && ai.stock(it.steel) > 40 && ai.stock(it.circuit) > 20) {
       L.push({ name: "repair", prio: 530 + P.defenseBias, est: [0, 0, 12, 6, 8], make: () => makeTurret(ai, rs) });
     }
+    // défense antimissile tactique : dès qu'un adversaire a des missiles tactiques (lanceurs, lance-missiles mobiles,
+    // croiseurs lance-missiles) ; deux, plus une par paire de tireurs vus, six au plus
+    const tmd = ai.ids.b.tac_defense;
+    const tac = enemyTacticalMissiles(ai);
+    if (tmd !== undefined && tac > 0 && ai.level !== "facile" && ai.has(ai.ids.t.heavy_turret) && ai.tacDefensePlanned < Math.min(6, 2 + Math.floor(tac / 2)) && ai.stock(it.steel) > 12 && ai.stock(it.circuit) > 8) {
+      L.push({ name: "tac_defense", prio: (threatened ? 820 : 640) + P.defenseBias, est: [0, 0, 6, 0, 4], make: () => makeTurret(ai, tmd) });
+    }
+  }
+  // lanceur de missiles tactiques : en fin de partie (après 25 minutes), selon la personnalité
+  const tl = ai.ids.b.tac_launcher;
+  if (tl !== undefined && ai.level !== "facile" && ai.tacLaunchersPlanned < (P.tacLaunchers ?? 0) && ai.tick > 25 * 1200 && ai.has(ai.ids.t.tactical_missiles) && ai.stock(it.steel) > 80 && ai.stock(it.processor) > 30 && ai.stock(it.composite) > 20) {
+    L.push({ name: "tac_launcher", prio: 540 + Math.floor(P.defenseBias / 2), est: [0, 0, 30, 0, 0], make: () => makeTurret(ai, tl) });
   }
   // module supplémentaire
   const allBuilt = mods.every((m) => busDone(m));
@@ -394,6 +406,23 @@ export function makeExtractor(ai: SkirmishAI, m: Module, ore: number): Project |
   return null;
 }
 
+/**
+ * Missiles tactiques des adversaires que nous voyons : lance-missiles mobiles et croiseurs lance-missiles, et deux par
+ * lanceur fixe (achevé ou en chantier).
+ */
+export function enemyTacticalMissiles(ai: SkirmishAI): number {
+  const d = ai.ctx.data;
+  let n = 0;
+  for (const e of ai.enemyIds) {
+    for (const u of ai.ix.unitsBy[e] ?? []) {
+      const k = d.units[u.kind]?.key;
+      if (k === "missile_launcher" || k === "missile_cruiser") n++;
+    }
+    for (const b of ai.ix.buildingsBy[e] ?? []) if (d.buildings[b.kind]?.key === "tac_launcher") n += 2;
+  }
+  return n;
+}
+
 /** Coût estimé (fer, cuivre, acier, engrenages, circuits) des tourelles au sol. */
 const TURRET_EST = new Map<string, number[]>([
   ["light_turret", [12, 0, 0, 4, 2]],
@@ -445,17 +474,23 @@ export function makeTurret(ai: SkirmishAI, kind: number): Project | null {
     if (dn > 1) dir = [dx / dn, dy / dn];
   }
   const repair = kind === ai.ids.b.repair_station;
-  const n = repair ? ai.repairPlanned * 5 : ai.turretsPlanned;
+  // défense antimissile tactique : au milieu des défenses, entre elles ; lanceur de missiles tactiques : à l'abri, près du
+  // centre du module (sa portée est longue)
+  const tmd = kind === ai.ids.b.tac_defense;
+  const tl = kind === ai.ids.b.tac_launcher;
+  const n = repair ? ai.repairPlanned * 5 : tmd ? ai.tacDefensePlanned * 3 + 1 : tl ? ai.tacLaunchersPlanned * 5 + 2 : ai.turretsPlanned;
   if (kind === ai.ids.b.aa_turret) ai.turretsAA++;
   // anneau orienté vers la menace (l'antiaérien plus près du centre, la station de réparation entre les deux)
   const base = Math.atan2(dir[1], dir[0]);
   const spread = [0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.3, -2.3, 3.1][n % 10];
   const a = base + spread + (Math.floor(n / 10) * 0.25);
-  const r = (kind === ai.ids.b.aa_turret ? m.L / 2 + 2 : repair ? m.L / 2 + 6 : m.L / 2 + 10) + Math.floor(n / 10) * 4;
+  const r = (kind === ai.ids.b.aa_turret || tl ? m.L / 2 + 2 : repair || tmd ? m.L / 2 + 6 : m.L / 2 + 10) + Math.floor(n / 10) * 4;
   const tx = Math.round(m.cx + Math.cos(a) * r);
   const ty = Math.round(m.cy + Math.sin(a) * r);
   const pos = ai.planner.findFree(kind, tx, ty, 0, 8, 1);
   if (repair) ai.repairPlanned++;
+  else if (tmd) ai.tacDefensePlanned++;
+  else if (tl) ai.tacLaunchersPlanned++;
   else ai.turretsPlanned++;
   if (!pos) return null;
   ai.planner.mark(pos[0], pos[1], 2, 2);
@@ -469,7 +504,7 @@ export function makeTurret(ai: SkirmishAI, kind: number): Project | null {
       places.unshift({ kind: pyl, x: pp[0], y: pp[1], dir: 0, tag: "turret" });
     }
   }
-  return newProject(ai, repair ? "repair" : "turret", places);
+  return newProject(ai, repair ? "repair" : tmd ? "tac_defense" : tl ? "tac_launcher" : "turret", places);
 }
 
 export function makeModule(ai: SkirmishAI): Project | null {

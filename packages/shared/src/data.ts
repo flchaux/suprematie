@@ -2,7 +2,7 @@
 
 export interface ItemDef { key: string; name: string; color: number }
 export interface RecipeDef { key: string; crafter: number; inputs: [number, number][]; output: [number, number]; time: number; tech: number }
-export interface WeaponDef { dmg: number; range: number; cooldown: number; proj: number; aoe: number; mask: number; salvo: number; /** rayon prolongé : durée en ticks, dégâts infligés à chaque tick (0 : tir ordinaire) */ sustain: number; /** portée minimale (cases) */ minRange?: number; /** famille de l'arme (indice dans `GameData.families.fam`, sim/src/familles.rs) */ fam?: number }
+export interface WeaponDef { dmg: number; range: number; cooldown: number; proj: number; aoe: number; mask: number; salvo: number; /** rayon prolongé : durée en ticks, dégâts infligés à chaque tick (0 : tir ordinaire) */ sustain: number; /** portée minimale (cases) */ minRange?: number; /** famille de l'arme (indice dans `GameData.families.fam`, sim/src/familles.rs) */ fam?: number; /** missile tactique, que la défense antimissile tactique abat en vol (data::tactical_missile) */ tactical?: boolean }
 export interface TechDef {
   key: string; name: string; tier: number; count: number; time: number; prereq: number[]; desc: string;
   /** race qui peut la rechercher ; choix exclusif (Souche) : recherche qu'elle interdit (0 : aucune) */
@@ -118,6 +118,9 @@ export interface GameData {
   /** rayon de l'Arche selon ses tronçons (0 à 3) */
   arkRadii: number[];
   missileCost: [number, number][]; interceptorCost: [number, number][];
+  /** missiles tactiques (sim/src/missiles.rs) : composants d'un missile, durée de fabrication (ticks), stock du lanceur, ses
+   * drones ; rayon (cases) et recharge (ticks) de la défense antimissile tactique */
+  tacMissile?: { cost: [number, number][]; time: number; stock: number; drones: number; defenseRange: number; defenseCooldown: number };
   /** niveaux d'un extracteur : vitesse et consommation en % du niveau 0, coût et recherche du passage à ce niveau */
   /** combustible des générateurs : énergie par unité (kW × ticks) et taille du réservoir (unités) */
   fuel?: { hydrocarbon: number; refined: number; cell: number; tankUnits: number };
@@ -147,7 +150,7 @@ export interface GameData {
 export const BClass = {
   Extractor: 0, Belt: 1, Inserter: 2, Crafter: 3, Lab: 4, Depot: 5, Power: 6, Pylon: 7, Factory: 8, Radar: 9, Wall: 10,
   Turret: 11, Shield: 12, Transfer: 13, Gate: 14, Silo: 15, AntiMissile: 16, Beacon: 17, Orbital: 18,
-  Warehouse: 19, Rail: 20, Station: 21, CargoPad: 22, Router: 23, Portal: 24, Roboport: 25, Nest: 26, Ruin: 27, Organ: 28, Relay: 29, Repair: 30,
+  Warehouse: 19, Rail: 20, Station: 21, CargoPad: 22, Router: 23, Portal: 24, Roboport: 25, Nest: 26, Ruin: 27, Organ: 28, Relay: 29, Repair: 30, TacLauncher: 31, TacDefense: 32,
 } as const;
 /** Bâtiments qu'on peut mettre en pause (ordre SET_PAUSE) : extracteurs, fabricants, usines d'unités (comme buildings::pausable). */
 export function pausableClass(cls: number): boolean {
@@ -175,7 +178,7 @@ export const NATURE_TEAM = 8;
 /** Couleur des bêtes et des nids de la faune (brun de terre, distinct des 8 couleurs de joueur). */
 export const NATURE_COLOR = 0x8f6a4a;
 /** Bâtiments qui reçoivent des objets (tapis, bras, transfert direct) : leurs modèles portent des trappes. */
-export const RECEIVER_CLASSES: ReadonlySet<number> = new Set<number>([BClass.Crafter, BClass.Lab, BClass.Depot, BClass.Factory, BClass.Silo, BClass.AntiMissile, BClass.Warehouse, BClass.Station, BClass.CargoPad, BClass.Power]);
+export const RECEIVER_CLASSES: ReadonlySet<number> = new Set<number>([BClass.Crafter, BClass.Lab, BClass.Depot, BClass.Factory, BClass.Silo, BClass.AntiMissile, BClass.TacLauncher, BClass.Warehouse, BClass.Station, BClass.CargoPad, BClass.Power]);
 export const Layer = { Land: 0, Hover: 1, Naval: 2, Sub: 3, Air: 4 } as const;
 export const Factory = { None: 0, Land: 1, Air: 2, Naval: 3, Exp: 4 } as const;
 export const RECIPE_NONE = 255;

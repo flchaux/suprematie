@@ -723,6 +723,7 @@ fn need_of(w: &World, b: usize, px: i32, py: i32) -> Option<(u8, u16)> {
         }
         BClass::Silo => MISSILE_COST.iter().enumerate().map(|(j, &(it, n))| (it, n.saturating_sub(bb.inv[j]))).collect(),
         BClass::AntiMissile => INTERCEPTOR_COST.iter().enumerate().map(|(j, &(it, n))| (it, n.saturating_sub(bb.inv[j]))).collect(),
+        BClass::TacLauncher => TAC_MISSILE_COST.iter().enumerate().map(|(j, &(it, n))| (it, n.saturating_sub(bb.inv[j]))).collect(),
         _ => Vec::new(),
     };
     let owner = bb.owner;

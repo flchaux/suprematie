@@ -2180,6 +2180,72 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { shape: "tube", radius: 0.025, path: [[0.0,0.98,-0.42],[0.0,1.6,-0.42],[0.0,2.0,-0.4]], color: "copper", parent: "tourelle", fine: true },
     ],
   },
+  // tac_launcher : dalle de béton à blocs d'angle sombres et anneau lumineux, affût tournant d'acier (plateau d'équipe)
+  // portant un caisson clair incliné de quatre tubes de lancement aux ogives claires à pointe rouge, bandeau d'équipe,
+  // vérins de pointage, radar de conduite de tir ; pièces fines : feux, pointes des ogives, câble
+  tac_launcher: {
+    parts: [
+      ...socle(2),
+      ...filets(2),
+      { shape: "bevel", size: [1.7,0.2,1.7], pos: [0,0.35,0], bevel: 0.08, color: "concrete" },
+      { shape: "bevel", size: [0.36,0.32,0.36], pos: [0.72,0.4,0.72], bevel: 0.05, color: "dark", mirror: true },
+      { shape: "bevel", size: [0.36,0.32,0.36], pos: [0.72,0.4,-0.72], bevel: 0.05, color: "dark", mirror: true },
+      { shape: "box", size: [0.2,0.04,0.03], pos: [0.72,0.5,0.9], color: "amber", mirror: true },
+      { shape: "torus", radius: 0.64, tube: 0.025, sides: 16, pos: [0,0.46,0], color: "glow" },
+      // affût tournant
+      { shape: "cylinder", sides: 16, radius: 0.6, height: 0.16, bevel: 0.03, pos: [0,0.53,0], color: "steel", pivot: "tourelle" },
+      { shape: "bevel", size: [1.0,0.2,1.0], pos: [0,0.7,-0.05], bevel: 0.05, color: "dark", parent: "tourelle" },
+      { shape: "bevel", size: [0.9,0.05,0.9], pos: [0,0.82,-0.05], bevel: 0.02, color: "faction", parent: "tourelle" },
+      // berceau : deux flasques et l'axe de pointage
+      { shape: "bevel", size: [0.08,0.5,0.6], pos: [0.5,1.0,-0.1], bevel: 0.02, color: "steel", mirror: true, parent: "tourelle" },
+      { shape: "cylinder", sides: 10, radius: 0.07, height: 1.1, pos: [0,1.1,-0.15], rot: [0,0,90], color: "dark", parent: "tourelle" },
+      // caisson incliné (35°) et ses tubes
+      { shape: "bevel", size: [0.86,0.6,1.5], pos: [0,1.2,0.05], rot: [-35,0,0], bevel: 0.05, color: "light", parent: "tourelle" },
+      { shape: "bevel", size: [0.88,0.62,0.16], pos: [0.0,1.315,0.214], rot: [-35,0,0], bevel: 0.02, color: "faction", parent: "tourelle" },
+      { shape: "bevel", size: [0.88,0.62,0.08], pos: [0.0,0.942,-0.319], rot: [-35,0,0], bevel: 0.02, color: "dark", parent: "tourelle" },
+      { shape: "box", size: [0.03,0.04,0.9], pos: [0.44,1.2,0.05], rot: [-35,0,0], color: "glow", mirror: true, parent: "tourelle" },
+      { shape: "cylinder", sides: 12, radius: 0.13, height: 0.08, pos: [0.2,1.762,0.609], rot: [55,0,0], color: "dark", parent: "tourelle" },
+      { shape: "sphere", radius: 0.1, pos: [0.2,1.774,0.625], color: "light", parent: "tourelle" },
+      { shape: "cylinder", sides: 8, radius: 0.105, height: 0.02, pos: [0.2,1.791,0.65], rot: [55,0,0], color: "red", parent: "tourelle", fine: true },
+      { shape: "cylinder", sides: 12, radius: 0.13, height: 0.08, pos: [-0.2,1.762,0.609], rot: [55,0,0], color: "dark", parent: "tourelle" },
+      { shape: "sphere", radius: 0.1, pos: [-0.2,1.774,0.625], color: "light", parent: "tourelle" },
+      { shape: "cylinder", sides: 8, radius: 0.105, height: 0.02, pos: [-0.2,1.791,0.65], rot: [55,0,0], color: "red", parent: "tourelle", fine: true },
+      { shape: "cylinder", sides: 12, radius: 0.13, height: 0.08, pos: [0.2,1.533,0.769], rot: [55,0,0], color: "dark", parent: "tourelle" },
+      { shape: "sphere", radius: 0.1, pos: [0.2,1.544,0.786], color: "light", parent: "tourelle" },
+      { shape: "cylinder", sides: 8, radius: 0.105, height: 0.02, pos: [0.2,1.561,0.81], rot: [55,0,0], color: "red", parent: "tourelle", fine: true },
+      { shape: "cylinder", sides: 12, radius: 0.13, height: 0.08, pos: [-0.2,1.533,0.769], rot: [55,0,0], color: "dark", parent: "tourelle" },
+      { shape: "sphere", radius: 0.1, pos: [-0.2,1.544,0.786], color: "light", parent: "tourelle" },
+      { shape: "cylinder", sides: 8, radius: 0.105, height: 0.02, pos: [-0.2,1.561,0.81], rot: [55,0,0], color: "red", parent: "tourelle", fine: true },
+      // vérins de pointage
+      { shape: "tube", radius: 0.045, path: [[0.3,0.84,0.3],[0.3,1.212,0.591]], color: "steel", mirror: true, parent: "tourelle" },
+      // radar de conduite de tir à l'arrière
+      { shape: "cylinder", sides: 8, radius: 0.04, height: 0.55, pos: [-0.38,1.05,-0.5], color: "steel", parent: "tourelle" },
+      { shape: "cylinder", sides: 12, radius: 0.16, height: 0.03, pos: [-0.38,1.36,-0.47], rot: [70,0,0], color: "light", parent: "tourelle" },
+      { shape: "sphere", radius: 0.035, pos: [-0.38,1.37,-0.4], color: "amber", parent: "tourelle", fine: true },
+      { shape: "tube", radius: 0.02, path: [[0.38,0.84,-0.5],[0.38,0.84,-0.3],[0.38,0.913,-0.36]], color: "copper", parent: "tourelle", fine: true },
+    ],
+  },
+  // tac_defense : petit socle à dalle ronde de béton et anneau lumineux, tête tournante claire (dessus d'équipe)
+  // portant deux canons courts et un capteur à parabole ; pièces fines : bouches, voyant
+  tac_defense: {
+    parts: [
+      ...socle(1),
+      { shape: "cylinder", sides: 12, radius: 0.4, height: 0.14, bevel: 0.03, pos: [0,0.32,0], color: "concrete" },
+      { shape: "torus", radius: 0.38, tube: 0.018, sides: 12, pos: [0,0.36,0], color: "glow" },
+      { shape: "cylinder", sides: 12, radius: 0.18, height: 0.24, pos: [0,0.5,0], color: "steel" },
+      // tête tournante
+      { shape: "cylinder", sides: 12, radius: 0.24, height: 0.08, pos: [0,0.64,0], color: "dark", pivot: "tourelle" },
+      { shape: "bevel", size: [0.42,0.24,0.4], pos: [0,0.8,0], bevel: 0.05, color: "light", parent: "tourelle" },
+      { shape: "bevel", size: [0.36,0.04,0.32], pos: [0,0.93,-0.01], bevel: 0.015, color: "faction", parent: "tourelle" },
+      { shape: "cylinder", sides: 10, radius: 0.04, height: 0.36, pos: [0.09,0.82,0.36], rot: [90,0,0], color: "steel", mirror: true, parent: "tourelle" },
+      { shape: "cylinder", sides: 10, radius: 0.05, height: 0.05, pos: [0.09,0.82,0.54], rot: [90,0,0], color: "dark", mirror: true, parent: "tourelle", fine: true },
+      { shape: "box", size: [0.03,0.03,0.2], pos: [0.215,0.82,0.02], color: "glow", mirror: true, parent: "tourelle" },
+      // capteur à parabole
+      { shape: "cylinder", sides: 6, radius: 0.025, height: 0.16, pos: [0,1.0,-0.14], color: "steel", parent: "tourelle" },
+      { shape: "cylinder", sides: 12, radius: 0.13, height: 0.025, pos: [0,1.1,-0.12], rot: [60,0,0], color: "light", parent: "tourelle" },
+      { shape: "sphere", radius: 0.025, pos: [0,1.12,-0.07], color: "amber", parent: "tourelle", fine: true },
+    ],
+  },
   // beacon : socle étagé de béton à anneau lumineux, quatre contreforts clairs profilés, colonne tournée à bandeau
   // d'équipe, disque lumineux à anneaux, feu tournant (feu) à faisceau et volets ; pièces fines : boulons, câbles
   beacon: {

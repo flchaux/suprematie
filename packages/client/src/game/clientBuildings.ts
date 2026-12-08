@@ -170,6 +170,10 @@ export function adapt(c: GameClient, family: number): void {
 export function toggleBuilding(c: GameClient): void {
   if (ui.selBuilding) c.cmd(Ord.toggle(ui.selBuilding.ref));
 }
+/** Lanceur de missiles tactiques sélectionné : oublie la cible désignée et revient au tir libre (ordre sur lui-même). */
+export function tacFreeFire(c: GameClient): void {
+  if (ui.selBuilding) c.cmd(Ord.special(ui.selBuilding.ref, 0, 0, ui.selBuilding.ref));
+}
 /** Part de la sortie de sa source prise par le bras sélectionné (%, 0 : automatique). */
 /** Améliore le bâtiment sélectionné d'un niveau (extracteur). */
 export function upgradeBuilding(c: GameClient): void {

@@ -441,7 +441,7 @@ macro_rules! w {
     };
 }
 
-pub const WEAPONS: [WeaponDef; 158] = [
+pub const WEAPONS: [WeaponDef; 159] = [
     w!(90, 22, 20, Bullet, 40, 0, M_SURF),                              // 0 canon du commandant
     w!(220, 26, 20, Plasma, 40, 256, M_SURF),                           // 1 canon renforcé
     w!(14, 14, 20, Blaster, 35, 0, M_SURF),                             // 2 robot de ligne
@@ -620,7 +620,22 @@ pub const WEAPONS: [WeaponDef; 158] = [
     w!(120, 22, 22, Blaster, 55, 0, M_SURF),                            // 156 droïde roulant nomade : laser lourd
     // invasion : rayon ardent du tripode (2 s, une seule cible : ni bâtiment ni commandant, voir invasion.rs)
     w!(12, 18, 70, Laser, 0, 0, M_SURF | M_AIR, sustain: 40),           // 157 tripode : rayon ardent
+    // lanceur de missiles tactiques (bâtiment) : un missile de son stock par seconde au plus, en cloche, bâtiments d'abord
+    w!(1200, 100, 20, Missile, 15, 256, M_SURF, prefer_buildings: true, min_range: 30), // 158 missile tactique
 ];
+/// Missiles tactiques : lance-missiles mobile, croiseur lance-missiles, lanceur de missiles tactiques (bâtiment). Ce
+/// sont les seuls tirs que la défense antimissile tactique abat (`tactical_missile`).
+pub const W_MISSILE_LAUNCHER: u8 = 9;
+pub const W_MISSILE_CRUISER: u8 = 25;
+pub const W_TAC_MISSILE: u8 = 158;
+
+/// Le tir de cette arme est-il un missile tactique, que la défense antimissile tactique peut abattre en vol ? Ni obus,
+/// ni roquettes à saturation, ni missiles antiaériens, ni le missile stratégique (qui n'est pas une arme de la table).
+/// Aucune autre race n'a d'arme du même genre (le boulet de fiel du pilonneur est un crachat, pas un missile).
+#[inline]
+pub fn tactical_missile(weapon: u8) -> bool {
+    matches!(weapon, W_MISSILE_LAUNCHER | W_MISSILE_CRUISER | W_TAC_MISSILE)
+}
 /// Armes des améliorations des Transhumants (indices dans WEAPONS).
 pub const W_SIEGE: u8 = 85;
 pub const W_FLAME: u8 = 86;
@@ -735,7 +750,7 @@ pub const T_LOGISTICS3: u8 = 31;
 /// Forage profond I (les quatre suivants à la suite, voir gisements.rs)
 pub const T_DEEP_MINING1: u8 = 134;
 
-pub const TECHS: [TechDef; 139] = [
+pub const TECHS: [TechDef; 140] = [
     t!("none", "Base", 0, 0, 0, [], ""),
     t!("automation", "Automatisation", 1, 10, 5, [], "Bras long, rail et gare, répartiteur ; améliorations : extracteur, générateur et dépôt"),
     t!("land_prod", "Production terrestre", 1, 15, 5, [], "Usine terrestre, drone ingénieur, robot de ligne, moto-glisseur, char léger"),
@@ -750,7 +765,7 @@ pub const TECHS: [TechDef; 139] = [
     t!("naval", "Marine", 3, 30, 10, [4], "Usine navale, frégate, sous-marin"),
     t!("assault", "Assaut", 3, 35, 10, [6], "Marcheur d'assaut, char glisseur, lance-missiles mobile, Gardien, lance-roquettes à saturation, disrupteur"),
     t!("heavy_air", "Aviation lourde", 3, 35, 10, [4], "Canonnière, bombardier, bombardier torpilleur, transport lourd"),
-    t!("heavy_turret", "Tourelle lourde", 3, 25, 10, [3], "Tourelle lourde, tourelle mobile déployable, mur blindé"),
+    t!("heavy_turret", "Tourelle lourde", 3, 25, 10, [3], "Tourelle lourde, tourelle mobile déployable, mur blindé, défense antimissile tactique"),
     t!("shields", "Boucliers", 4, 40, 12, [9], "Générateur de bouclier mobile et fixe"),
     t!("ions", "Canons à ions", 4, 40, 12, [12], "Canon à ions mobile, tourelle à ions"),
     t!("drones", "Drones guidés", 4, 40, 12, [12], "Lanceur de drones guidés"),
@@ -887,7 +902,11 @@ pub const TECHS: [TechDef; 139] = [
     t!("deep_mining3", "Forage profond III", 3, 25, 10, [T_DEEP_MINING1 + 1, T_ELECTRONICS], "Gisements de minerai : 2 400 unités (gisement normal), y compris ceux déjà entamés"),
     t!("deep_mining4", "Forage profond IV", 4, 35, 12, [T_DEEP_MINING1 + 2, T_CHEMISTRY], "Gisements de minerai : 3 300 unités (gisement normal), y compris ceux déjà entamés"),
     t!("deep_mining5", "Forage profond V", 5, 45, 15, [T_DEEP_MINING1 + 3, T_CRYSTAL_REFINING], "Gisements de minerai : 4 500 unités (gisement normal), y compris ceux déjà entamés"),
+    // ----- Industriels, suite : missiles tactiques (voir missiles.rs) -----
+    t!("tactical_missiles", "Missiles tactiques", 4, 45, 12, [T_ASSAULT], "Lanceur de missiles tactiques"),
 ];
+/// Missiles tactiques (lanceur fixe)
+pub const T_TACTICAL_MISSILES: u8 = 139;
 const _: () = assert!(TECHS.len() <= crate::world::MAX_TECHS, "trop de recherches pour world::Techs");
 /// Recherches qui débloquent des améliorations des Transhumants (indices dans TECHS).
 pub const T_T_ARMORY: u8 = 80;
@@ -1060,6 +1079,11 @@ pub enum BClass {
     Relay,
     /// Station de réparation : répare les unités et les bâtiments de son joueur autour d'elle (voir buildings/speciaux.rs).
     Repair,
+    /// Lanceur de missiles tactiques : fabrique ses missiles (stock de `TAC_MISSILE_STOCK`) et les tire seul (voir
+    /// missiles::tick_launcher).
+    TacLauncher,
+    /// Défense antimissile tactique : abat en vol les missiles tactiques ennemis (voir missiles::tac_defense).
+    TacDefense,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1251,10 +1275,12 @@ pub const B_ION_TURRET: u16 = 87;
 pub const B_LASER_TURRET: u16 = 88;
 pub const B_REPAIR_STATION: u16 = 89;
 pub const B_ARMORED_WALL: u16 = 90;
+pub const B_TAC_LAUNCHER: u16 = 91;
+pub const B_TAC_DEFENSE: u16 = 92;
 /// Station de réparation : rayon (cases) ; elle rend 1 % des points de vie par seconde (sans cumul entre stations).
 pub const REPAIR_RANGE: i32 = 10;
 
-pub const BUILDINGS: [BuildingDef; 91] = [
+pub const BUILDINGS: [BuildingDef; 93] = [
     BuildingDef { key: "extractor", name: "Extracteur", size: (2, 2), hp: 800, power_use: 90, cost: &[(IRON_PLATE, 10), (COPPER_PLATE, 5)], build: 4, class: BClass::Extractor, deposit: 255, ..BD },
     BuildingDef { key: "belt1", name: "Tapis roulant", hp: 60, cost: &[(IRON_PLATE, 1)], build: 1, power_use: 1, class: BClass::Belt, speed: 24, passable: true, vision: 0, ..BD },
     BuildingDef { key: "belt2", name: "Tapis rapide", hp: 80, cost: &[(IRON_PLATE, 1), (GEAR, 1)], build: 1, tech: 8, power_use: 2, class: BClass::Belt, speed: 48, passable: true, vision: 0, ..BD },
@@ -1367,6 +1393,9 @@ pub const BUILDINGS: [BuildingDef; 91] = [
     BuildingDef { key: "laser_turret", name: "Tourelle laser", size: (2, 2), hp: 7000, power_use: 600, cost: &[(STEEL, 30), (COMPOSITE, 12), (PROCESSOR, 10), (REFINED_CRYSTAL, 8)], build: 24, tech: T_LASER_TURRET, class: BClass::Turret, weapon: W_LASER_TURRET as i16, vision: 38, ..BD },
     BuildingDef { key: "repair_station", name: "Station de réparation", size: (2, 2), hp: 1800, power_use: 200, cost: &[(STEEL, 12), (GEAR, 6), (CIRCUIT, 8)], build: 10, tech: T_ENGINEER3, class: BClass::Repair, vision: 12, ..BD },
     BuildingDef { key: "armored_wall", name: "Mur blindé", hp: 5000, cost: &[(STEEL, 4)], build: 3, tech: T_HEAVY_TURRET, class: BClass::Wall, vision: 0, ..BD },
+    // ----- Industriels : missiles tactiques et leur parade (voir missiles.rs) -----
+    BuildingDef { key: "tac_launcher", name: "Lanceur de missiles tactiques", size: (2, 2), hp: 3500, power_use: 150, cost: &[(STEEL, 30), (PROCESSOR, 12), (COMPOSITE, 10)], build: 25, tech: T_TACTICAL_MISSILES, class: BClass::TacLauncher, weapon: W_TAC_MISSILE as i16, vision: 20, ..BD },
+    BuildingDef { key: "tac_defense", name: "Défense antimissile tactique", hp: 1200, power_use: 50, cost: &[(STEEL, 6), (CIRCUIT, 4)], build: 5, tech: T_HEAVY_TURRET, class: BClass::TacDefense, vision: 14, ..BD },
 ];
 
 /// Rayon d'action d'une base de robots (cases) et nombre de robots par base.
@@ -1396,6 +1425,17 @@ pub const CARRIERS: [CarrierDef; 3] = [
 /// Missile stratégique : composants livrés au silo par des bras.
 pub const MISSILE_COST: &[(u8, u16)] = &[(COMPOSITE, 20), (PROCESSOR, 20), (REFINED_CRYSTAL, 10)];
 pub const INTERCEPTOR_COST: &[(u8, u16)] = &[(PROCESSOR, 5), (COMPOSITE, 5)];
+/// Missile tactique : composants livrés au lanceur (drones de son dépôt, bras, tapis, robots), fabriqué en
+/// `TAC_MISSILE_TIME` ticks à pleine énergie ; le lanceur en garde `TAC_MISSILE_STOCK` au plus.
+pub const TAC_MISSILE_COST: &[(u8, u16)] = &[(STEEL, 3), (AMMO, 4), (PROCESSOR, 2)];
+pub const TAC_MISSILE_TIME: u32 = 300;
+pub const TAC_MISSILE_STOCK: u16 = 4;
+/// Drones du lanceur qui vont chercher les composants dans les dépôts proches (`FACTORY_SUPPLY` cases).
+pub const TAC_LAUNCHER_DRONES: u8 = 2;
+/// Défense antimissile tactique : rayon (cases) où elle abat un missile tactique ennemi, et recharge (ticks) entre
+/// deux interceptions.
+pub const TAC_DEFENSE_RANGE: i32 = 12;
+pub const TAC_DEFENSE_COOLDOWN: u16 = 40;
 
 // ---------- Unités ----------
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -1883,8 +1923,8 @@ pub fn data_json() -> String {
             s.push(',');
         }
         s.push_str(&format!(
-            "{{\"dmg\":{},\"range\":{},\"cooldown\":{},\"proj\":{},\"aoe\":{},\"mask\":{},\"salvo\":{},\"sustain\":{},\"minRange\":{},\"fam\":{}}}",
-            w.dmg, w.range, w.cooldown, w.proj as u8, w.aoe, w.mask, w.salvo, w.sustain, w.min_range, crate::familles::family(i as u8).map_or(-1, |f| f as i32)
+            "{{\"dmg\":{},\"range\":{},\"cooldown\":{},\"proj\":{},\"aoe\":{},\"mask\":{},\"salvo\":{},\"sustain\":{},\"minRange\":{},\"fam\":{},\"tactical\":{}}}",
+            w.dmg, w.range, w.cooldown, w.proj as u8, w.aoe, w.mask, w.salvo, w.sustain, w.min_range, crate::familles::family(i as u8).map_or(-1, |f| f as i32), tactical_missile(i as u8)
         ));
     }
     s.push_str("],\"techs\":[");
@@ -1941,9 +1981,15 @@ pub fn data_json() -> String {
     let flv: Vec<String> = FACTORY_LEVELS.iter().map(|ls| format!("[{}]", ls.iter().map(|l| format!("{{\"speed\":{},\"cost\":{},\"tech\":{},\"time\":{}}}", l.speed, cost_js(l.cost), l.tech, l.time)).collect::<Vec<_>>().join(","))).collect();
     let asm: Vec<String> = ASSEMBLER_UPGRADES.iter().map(|u| format!("[{},{},{}]", u.0, u.1, u.2)).collect();
     s.push_str(&format!(
-        "],\"missileCost\":{},\"interceptorCost\":{},\"carriers\":[{}],\"extractorLevels\":[{}],\"furnaceLevels\":[{}],\"generatorLevels\":[{}],\"mainGeneratorLevels\":[{}],\"broodLevels\":[{}],\"deepBrood\":{},\"assemblerUpgrades\":[{}],\"factoryLevels\":[[],{}],\"depot\":{{\"cap\":[{},{}],\"upgradeCost\":{},\"upgradeTech\":{},\"upgradeTime\":{},\"maxFilters\":{},\"droneCap\":{},\"droneSpeed\":{},\"factoryDrones\":{},\"factorySupply\":{},\"near\":{},\"relayRange\":{},\"relayLink\":{},\"relayDrones\":{}}},\"fuel\":{{\"hydrocarbon\":{},\"refined\":{},\"cell\":{},\"tankUnits\":{}}}}}",
+        "],\"missileCost\":{},\"interceptorCost\":{},\"tacMissile\":{{\"cost\":{},\"time\":{},\"stock\":{},\"drones\":{},\"defenseRange\":{},\"defenseCooldown\":{}}},\"carriers\":[{}],\"extractorLevels\":[{}],\"furnaceLevels\":[{}],\"generatorLevels\":[{}],\"mainGeneratorLevels\":[{}],\"broodLevels\":[{}],\"deepBrood\":{},\"assemblerUpgrades\":[{}],\"factoryLevels\":[[],{}],\"depot\":{{\"cap\":[{},{}],\"upgradeCost\":{},\"upgradeTech\":{},\"upgradeTime\":{},\"maxFilters\":{},\"droneCap\":{},\"droneSpeed\":{},\"factoryDrones\":{},\"factorySupply\":{},\"near\":{},\"relayRange\":{},\"relayLink\":{},\"relayDrones\":{}}},\"fuel\":{{\"hydrocarbon\":{},\"refined\":{},\"cell\":{},\"tankUnits\":{}}}}}",
         cost_js(MISSILE_COST),
         cost_js(INTERCEPTOR_COST),
+        cost_js(TAC_MISSILE_COST),
+        TAC_MISSILE_TIME,
+        TAC_MISSILE_STOCK,
+        TAC_LAUNCHER_DRONES,
+        TAC_DEFENSE_RANGE,
+        TAC_DEFENSE_COOLDOWN,
         carriers.join(","),
         levels.join(","),
         furn.join(","),

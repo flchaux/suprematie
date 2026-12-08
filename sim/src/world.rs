@@ -845,6 +845,8 @@ pub struct World {
     pub vis: Vec<Vec<u8>>,
     pub vis_w: i32,
     pub shields: Vec<(i32, i32, i32, u8, u32)>,
+    /// missiles tactiques en vol de ce tick (indices dans `projectiles`, croissants ; voir missiles::collect_tactical)
+    pub tac_missiles: Vec<u32>,
     pub events: Vec<i32>,
     pub dead_units: Vec<u32>,
     pub dead_buildings: Vec<u32>,
@@ -1015,6 +1017,7 @@ impl World {
             vis: vec![vec![0u8; (vis_w * vis_w) as usize]; n_teams as usize],
             vis_w,
             shields: Vec::new(),
+            tac_missiles: Vec::new(),
             events: Vec::new(),
             dead_units: Vec::new(),
             dead_buildings: Vec::new(),
@@ -1329,6 +1332,7 @@ impl World {
         let teams: Vec<u8> = self.players.iter().map(|p| p.team).collect();
         self.grid.rebuild_units(&self.units, &teams);
         crate::combat::collect_shields(self);
+        crate::missiles::collect_tactical(self);
         crate::soil::ensure(self);
         crate::eau::ensure(self);
         crate::essaim::refresh_royal(self);

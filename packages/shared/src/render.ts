@@ -79,6 +79,9 @@ export const EV = {
   /** gisement de minerai vidé (son extracteur s'arrête) : (joueur qui a tiré la dernière unité, x, y du centre du
    * gisement, indice du gisement ; sim/src/gisements.rs) */
   ORE_EMPTY: 113,
+  /** missile tactique abattu en vol par une défense antimissile tactique (sim/src/missiles.rs) : (case x | case y << 16 de la
+   * défense, x, y du missile, sa hauteur au-dessus du sol en 1/256 de case) */
+  TAC_INTERCEPT: 114,
 } as const;
 /**
  * Phases de EV.WORM : présage (le sable ondule), frappe (il crève le sable), plongée, mort, présage retombé (les

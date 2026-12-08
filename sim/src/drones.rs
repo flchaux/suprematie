@@ -833,6 +833,7 @@ pub fn plan(w: &mut World) {
         }
         match bb.def().class {
             BClass::Factory if !bb.queue.is_empty() && !crate::buildings::paused(bb) => plan_factory(w, b, &fl, &mut rb),
+            BClass::TacLauncher if bb.ammo < TAC_MISSILE_STOCK => plan_launcher(w, b, &fl, &mut rb),
             BClass::Power if !crate::buildings::fuelless(bb.kind) && bb.fuel * 2 <= crate::buildings::tank_of(bb) => plan_generator(w, b, &fl, &mut rb),
             _ => {}
         }
@@ -1071,6 +1072,36 @@ fn plan_factory(w: &mut World, b: usize, fl: &Flights, rb: &mut RelayBusy) {
     }
 }
 
+/// Lanceur de missiles tactiques dont le stock n'est pas plein : ses drones (`TAC_LAUNCHER_DRONES`) vont chercher les
+/// composants du prochain missile qui lui manquent dans les dépôts à moins de FACTORY_SUPPLY cases ; les relais qui le
+/// couvrent apportent le reste.
+fn plan_launcher(w: &mut World, b: usize, fl: &Flights, rb: &mut RelayBusy) {
+    let home = w.building_ref(b);
+    let (busy, incoming) = home_flights(fl, home);
+    let mut free = (TAC_LAUNCHER_DRONES as usize).saturating_sub(busy);
+    let relays = has_relay(w, w.buildings[b].owner);
+    if free == 0 && !relays {
+        return;
+    }
+    let mut want = [0u32; N];
+    let mut any = false;
+    for (j, &(it, n)) in TAC_MISSILE_COST.iter().enumerate() {
+        let wt = (n as u32).saturating_sub(w.buildings[b].inv[j] as u32 + incoming[it as usize]);
+        want[it as usize] = wt;
+        any |= wt > 0;
+    }
+    if !any {
+        return;
+    }
+    let owner = w.buildings[b].owner;
+    let (x, y) = w.buildings[b].center();
+    let near = stores_near(w, owner, x, y, FACTORY_SUPPLY * TILE);
+    fetch(w, owner, home, x, y, &near, &mut want, &mut free);
+    if relays {
+        relay_fetch(w, owner, home, x, y, None, rb, &mut want);
+    }
+}
+
 // ---------- vol ----------
 
 /// Position actuelle du constructeur `home` (unité ou bâtiment), s'il existe encore.
@@ -1234,6 +1265,14 @@ pub fn site_missing(w: &World, b: usize) -> Vec<(u8, u32, u32)> {
                 if miss > 0 {
                     out.push((it, miss, reach_amount(w, bb.owner, x, y, FACTORY_SUPPLY * TILE, it)));
                 }
+            }
+        }
+    } else if bb.def().class == BClass::TacLauncher && bb.ammo < TAC_MISSILE_STOCK && !bb.working {
+        // lanceur de missiles tactiques : composants du prochain missile
+        for (j, &(it, n)) in TAC_MISSILE_COST.iter().enumerate() {
+            let miss = (n as u32).saturating_sub(bb.inv[j] as u32);
+            if miss > 0 {
+                out.push((it, miss, reach_amount(w, bb.owner, x, y, FACTORY_SUPPLY * TILE, it)));
             }
         }
     }

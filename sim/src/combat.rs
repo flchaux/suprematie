@@ -228,7 +228,7 @@ fn building_target_ok(w: &World, team: u8, wi: usize, b: usize, x: i32, y: i32) 
     visible(w, team, cx, cy, false)
 }
 
-fn target_ok(w: &World, team: u8, wi: usize, t: u32, x: i32, y: i32) -> bool {
+pub(crate) fn target_ok(w: &World, team: u8, wi: usize, t: u32, x: i32, y: i32) -> bool {
     if t & GROUND_TARGET != 0 && t != NONE {
         let tx = ((t & 0xfff) as i32) * TILE + TILE / 2;
         let ty = (((t >> 12) & 0xfff) as i32) * TILE + TILE / 2;
@@ -326,7 +326,7 @@ pub fn unit_height(kind: u16) -> i16 {
     }
 }
 
-fn target_point(w: &World, t: u32) -> Option<(i32, i32)> {
+pub(crate) fn target_point(w: &World, t: u32) -> Option<(i32, i32)> {
     if t & GROUND_TARGET != 0 && t != NONE {
         return Some((((t & 0xfff) as i32) * TILE + TILE / 2, (((t >> 12) & 0xfff) as i32) * TILE + TILE / 2));
     }
@@ -361,7 +361,7 @@ fn lead_point(w: &World, t: u32, x: i32, y: i32, tx: i32, ty: i32, per_tick: i32
 }
 
 /// Tire avec l'arme `wi` depuis (x, y) sur la cible `t`.
-fn fire(w: &mut World, owner: u8, wi: usize, x: i32, y: i32, t: u32, dmg_mult: i32, src: u32) {
+pub(crate) fn fire(w: &mut World, owner: u8, wi: usize, x: i32, y: i32, t: u32, dmg_mult: i32, src: u32) {
     let Some((tx, ty)) = target_point(w, t) else { return };
     let wd = &WEAPONS[wi];
     let dmg = wd.dmg * dmg_mult / 100;
@@ -1004,7 +1004,8 @@ pub fn update_projectiles(w: &mut World) {
         }
         p.t += 1;
         let homing = p.special == 0 && matches!(WEAPONS[p.weapon as usize].proj, Proj::Missile | Proj::Torpedo);
-        if homing {
+        // (un tir au sol garde son point : sa référence n'est ni une unité ni un bâtiment)
+        if homing && p.target & GROUND_TARGET == 0 {
             if let Some((tx, ty)) = w.ref_pos(p.target) {
                 p.tx = tx;
                 p.ty = ty;

@@ -53,6 +53,7 @@ pub fn accepts(w: &World, b: usize, item: u8) -> bool {
         BClass::Factory => factory_room(bb, item) > 0,
         BClass::Silo => cost_slot(MISSILE_COST, item).is_some_and(|j| bb.inv[j] < MISSILE_COST[j].1),
         BClass::AntiMissile => cost_slot(INTERCEPTOR_COST, item).is_some_and(|j| bb.inv[j] < INTERCEPTOR_COST[j].1),
+        BClass::TacLauncher => cost_slot(TAC_MISSILE_COST, item).is_some_and(|j| bb.inv[j] < TAC_MISSILE_COST[j].1),
         _ => false,
     }
 }
@@ -110,6 +111,11 @@ pub fn insert_item(w: &mut World, b: usize, item: u8) {
         }
         BClass::AntiMissile => {
             if let Some(j) = cost_slot(INTERCEPTOR_COST, item) {
+                w.buildings[b].inv[j] += 1;
+            }
+        }
+        BClass::TacLauncher => {
+            if let Some(j) = cost_slot(TAC_MISSILE_COST, item) {
                 w.buildings[b].inv[j] += 1;
             }
         }

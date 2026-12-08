@@ -569,6 +569,21 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         sc.entities?.addBeam(new THREE.Vector3(a / TILE, groundHeight(gc.map!, a / TILE, c / TILE) + 2, c / TILE), new THREE.Vector3(d / TILE, 40, e / TILE), 0x80ffff, 0.6);
         pushMessage("Missile intercepté", "good");
         break;
+      case EV.TAC_INTERCEPT: {
+        // missile tactique abattu : trait de la défense (case x | case y << 16) au missile, éclat en l'air à sa hauteur
+        const bx = (a & 0xffff) + 0.5;
+        const bz = (a >>> 16) + 0.5;
+        const mx = c / TILE;
+        const mz = d / TILE;
+        if (!seen(bx, bz) && !seen(mx, mz)) break;
+        const h = 1 + e / TILE;
+        const my = groundHeight(gc.map!, mx, mz) + h;
+        sc.entities?.addBeam(new THREE.Vector3(bx, groundHeight(gc.map!, bx, bz) + 1.3, bz), new THREE.Vector3(mx, my, mz), 0x9fe8ff, 0.25);
+        sc.entities?.addExplosion(mx, mz, 1.1, 0, h);
+        fx?.sparks(mx, my, mz, [3.2, 2.2, 1], 8);
+        sfx.explosion(1.1, 0, Math.max(near(bx, bz), near(mx, mz)), pan(mx, mz), 300);
+        break;
+      }
       case EV.SHIELD_HIT:
         if (Math.random() < 0.4 && seen(a / TILE, c / TILE)) fx?.sparks(a / TILE, groundHeight(gc.map!, a / TILE, c / TILE) + 1, c / TILE, [1.2, 2.6, 4], 3);
         break;

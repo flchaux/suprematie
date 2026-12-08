@@ -60,7 +60,7 @@ pub fn takers_of(w: &World, sb: usize) -> Vec<usize> {
 
 /// Bâtiments qui reçoivent directement les produits d'un voisin collé (transfert direct, sans bras).
 fn direct_receiver(c: BClass) -> bool {
-    matches!(c, BClass::Depot | BClass::Warehouse | BClass::Station | BClass::CargoPad | BClass::Crafter | BClass::Lab | BClass::Factory | BClass::Silo | BClass::AntiMissile | BClass::Power)
+    matches!(c, BClass::Depot | BClass::Warehouse | BClass::Station | BClass::CargoPad | BClass::Crafter | BClass::Lab | BClass::Factory | BClass::Silo | BClass::AntiMissile | BClass::TacLauncher | BClass::Power)
 }
 
 /// Bâtiments qui donnent directement leurs produits à un voisin collé.

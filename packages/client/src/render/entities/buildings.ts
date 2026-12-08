@@ -344,7 +344,9 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
       const at = p.cond ? p.n++ : km.n;
       let rot = 0;
       if (p.fixed) rot = 0;
-      else if (def.cls === BClass.Turret) rot = Math.PI / 2 - (buf[o + 5] & 0xffff) * ANG - (Math.PI / 2 - (dir * Math.PI) / 2);
+      else if (def.cls === BClass.Turret || def.cls === BClass.TacDefense) rot = Math.PI / 2 - (buf[o + 5] & 0xffff) * ANG - (Math.PI / 2 - (dir * Math.PI) / 2);
+      // lanceur de missiles tactiques : stock (bits 0-7), orientation (bits 8-23)
+      else if (def.cls === BClass.TacLauncher) rot = Math.PI / 2 - ((buf[o + 5] >>> 8) & 0xffff) * ANG - (Math.PI / 2 - (dir * Math.PI) / 2);
       else if (def.cls === BClass.Inserter) {
         const phase = (buf[o + 5] >> 8) & 0xff;
         const timer = (buf[o + 5] >> 16) & 0xff;

@@ -6,7 +6,7 @@
 // Puissance d'une unité : racine de (points de vie x dégâts par seconde). Pour deux groupes qui se
 // battent, le rapport des sommes de ces puissances donne une bonne idée de l'issue (loi de Lanchester).
 import type { BotView, GameData } from "@supreme/shared";
-import { Layer, BUILD_FULL } from "@supreme/shared";
+import { Layer, BUILD_FULL, BClass } from "@supreme/shared";
 import { TILE } from "./util.ts";
 
 export const CELL = 16; // cases par cellule de renseignement
@@ -59,7 +59,9 @@ export function kindPowers(data: GameData): { units: KindPower[]; buildings: Kin
   });
   const buildings = data.buildings.map((b) => {
     const w = b.weapon >= 0 ? data.weapons[b.weapon] : null;
-    const d = w ? dps(w) : 0;
+    // lanceur de missiles tactiques : sa cadence soutenue est celle de sa fabrication, pas celle de son arme
+    const tac = b.cls === BClass.TacLauncher && data.tacMissile ? data.tacMissile : null;
+    const d = w ? (tac ? (w.dmg * TICKS_PER_S) / Math.max(1, tac.time) : dps(w)) : 0;
     return { ground: w && w.mask & M_GROUND ? Math.sqrt(b.hp * d) : 0, aa: w && w.mask & M_AIR ? Math.sqrt(b.hp * d) : 0, air: false };
   });
   // valeur économique : coût total ; les tapis, bras, pylônes et murs ne comptent presque pas

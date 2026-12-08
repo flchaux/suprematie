@@ -31,8 +31,8 @@ Six paliers de recherche, chacun avec son lot. Une recherche d'un palier demande
 | --- | --- | --- | --- |
 | 1 | Données mécaniques | engrenages, plaques de cuivre | assembleurs, tourelle légère, radar, rail et gare |
 | 2 | Données électroniques | circuits, bras | usine aérienne, centrale à hydrocarbure, artillerie mobile, appareils légers, robot mitrailleur, tourelle lance-flammes |
-| 3 | Données militaires | munitions, acier | usine navale, marcheurs d'assaut, chars glisseurs, canonnières, bombardiers, trains blindés, station de réparation, mur blindé |
-| 4 | Données avancées | processeurs, composites | boucliers, canons à ions (et tourelle à ions), marcheurs de siège, plateforme de transfert, raffinage du cristal |
+| 3 | Données militaires | munitions, acier | usine navale, marcheurs d'assaut, chars glisseurs, canonnières, bombardiers, trains blindés, station de réparation, mur blindé, défense antimissile tactique |
+| 4 | Données avancées | processeurs, composites | boucliers, canons à ions (et tourelle à ions), marcheurs de siège, plateforme de transfert, raffinage du cristal, lanceur de missiles tactiques |
 | 5 | Données cristallines | cristal raffiné, processeurs | robots de choc et char lourd, porte de transit, bouclier de zone, missile stratégique, réacteur à cristal, tourelle laser |
 | 6 | Données orbitales | cellules d'énergie, composites, processeurs | portique expérimental et unités expérimentales, canon orbital |
 
@@ -225,6 +225,7 @@ Les armes qui tirent en cloche (obus d'artillerie, mortiers, crachats en cloche,
 | Artillerie fixe | Industriels | 150 | 45 |
 | Lance-missiles mobile (missiles tactiques) | Industriels | 60 | 15 |
 | Croiseur lance-missiles | Industriels | 90 | 22 |
+| Lanceur de missiles tactiques (bâtiment) | Industriels | 100 | 30 |
 | Wagon canon (obusier) | Industriels | 42 | 10 |
 | Lance-roquettes à saturation | Industriels | 34 | 6 |
 | Lanceur de drones guidés (au sol seulement) | Industriels | 30 | 4 |
@@ -312,10 +313,12 @@ Les bâtiments de production viennent de Factorio, les bâtiments militaires de 
 | Tourelle légère | Défense contre les unités terrestres légères | 1 |
 | Tourelle antiaérienne | Défense contre les appareils | 2 |
 | Mur blindé | Mur de 5 000 points de vie (le mur simple en a 1 500) | 3 |
+| Défense antimissile tactique | Abat en vol les missiles tactiques ennemis | 3 |
 | Tourelle lance-flammes | Contre les essaims, de près : jet de flammes en zone, portée 15 | 2 |
 | Tourelle lourde | Défense contre les unités blindées | 3 |
 | Station de réparation | Répare les unités et bâtiments proches | 3 |
 | Artillerie fixe | Tir à longue portée sur les bases adverses | 4 |
+| Lanceur de missiles tactiques | Missiles lents à longue portée, contre les bâtiments ; ils s'abattent en vol | 4 |
 | Tourelle à ions | Paralyse les unités et bâtiments d'une zone | 4 |
 | Générateur de bouclier fixe | Bouclier qui protège les bâtiments proches | 4 |
 | Tourelle laser | Rayon continu contre les unités lourdes | 5 |
@@ -338,6 +341,23 @@ Chaque palier a sa défense, avec un rôle à elle : tourelle légère (1), anti
 - L'arme d'un bâtiment est un `i16` (les indices d'armes dépassent 127).
 - Équilibre (`early_waves_against_the_new_defenses`, une défense seule contre une vague du palier 1) : 12 robots de ligne qui chargent la tourelle lance-flammes sont tous brûlés ; 3 chars légers la détruisent sans perte, hors de sa portée ; 8 robots et 2 chars la détruisent en perdant les 8 robots (la tourelle légère, elle, tombe en 9 s après un seul robot abattu). La tourelle à ions seule ne tue rien : elle sert les autres défenses. La tourelle laser seule tient contre 8 robots et 2 chars et les abat tous en 37 s. Dans les parties de bots (`ai-check`, graines 7001 et 7102, 45 min, AIx 100 ou 300), les bots ne dépassent pas le palier 1 : jalons identiques à ceux d'avant ces ajouts.
 - Tests : `sim/src/defenses_tests.rs`, `packages/server/test/defenses.test.ts`.
+
+#### Missiles tactiques
+
+Outil de siège entre l'artillerie et le missile stratégique, qui se pare (Supreme Commander : Forged Alliance, lanceur de missiles tactiques et défense antimissile tactique). Code : `sim/src/missiles.rs` ; tests : `sim/src/missiles_tests.rs`.
+
+| Bâtiment | Palier, recherche | Coût | Chiffres |
+| --- | --- | --- | --- |
+| Lanceur de missiles tactiques (`tac_launcher`, 2 × 2) | 4, Missiles tactiques (après Assaut ; 45 unités, 12 s) | 30 acier, 12 processeurs, 10 composites ; 25 s | 3 500 PV, 150 d'énergie ; portée 30 à 100 ; 1 200 dégâts (explosifs : 1 500 contre un bâtiment) sur une case ; un missile par seconde au plus, stock de 4 |
+| Défense antimissile tactique (`tac_defense`, 1 × 1) | 3, Tourelle lourde | 6 acier, 4 circuits ; 5 s | 1 200 PV, 50 d'énergie ; rayon 12, un missile abattu toutes les 2 s |
+
+- **Missile** (arme 158, `W_TAC_MISSILE`, famille explosifs) : 15 cases par seconde, 2 à 7 s de vol de 30 à 100 cases, en cloche (flèche de 30 % de la distance, 24 cases au plus, `missiles::arc_peak`). Guidé sur une unité ou un bâtiment ; un tir au sol garde son point.
+- **Fabrication** (`BClass::TacLauncher`) : comme le silo, le lanceur fabrique ses missiles avec ce qu'on lui livre (3 acier, 4 munitions, 2 processeurs par missile ; 15 s à pleine énergie, `TAC_MISSILE_COST`, `TAC_MISSILE_TIME`) et en garde 4 au plus (`TAC_MISSILE_STOCK`). Deux drones à lui (`TAC_LAUNCHER_DRONES`) vont chercher les composants du missile suivant dans les dépôts à 20 cases, comme une usine ; bras, tapis, transfert direct et robots logistiques le servent aussi. Sans énergie, rien ne se fabrique ; les missiles prêts partent quand même.
+- **Tir** : seul, sur l'ennemi le plus proche à portée, bâtiments d'abord (murs et relais en dernier), hors de la zone morte ; ou sur la cible que désigne le joueur (ordre `O_SPECIAL` : unité ou bâtiment ennemi, visé dès qu'il est à portée et jusqu'à sa destruction ; un point du sol à portée reçoit un seul missile ; un point hors de portée ou dans la zone morte est refusé ; l'ordre sur le lanceur lui-même rend le tir libre). Cible désignée gardée dans `Building::link` (aucun champ sauvegardé de plus). Un stock plein part en une salve d'un missile par seconde : c'est ce qui sature une défense.
+- **Défense** (`BClass::TacDefense`) : alimentée, elle abat le missile tactique ennemi dont la position du tick est dans son rayon de 12 cases (`TAC_DEFENSE_RANGE`), celui qui est le plus près de son impact, puis recharge 2 s (`TAC_DEFENSE_COOLDOWN`). Elle abat les missiles du lanceur, du lance-missiles mobile (arme 9) et du croiseur lance-missiles (arme 25) : `data::tactical_missile`. Ni obus, ni roquettes à saturation, ni missiles antiaériens, ni le missile stratégique (c'est la défense antimissile qui l'abat). Aucune autre race n'a d'arme du même genre : le boulet de fiel du pilonneur (Souche) est un crachat. Une défense ne parcourt que la liste des missiles tactiques en vol du tick (`World::tac_missiles`, dérivée, refaite avant les bâtiments).
+- **Équilibre** (`one_defense_stops_a_lone_missile_but_not_a_salvo_of_four`) : un missile seul contre une défense est abattu ; une salve de quatre (un par seconde) passe en partie : la défense (recharge 2 s) en abat deux, les deux autres frappent ; deux défenses les abattent tous. Le lanceur détruit d'un missile un bâtiment de production (800 PV), en deux une tourelle légère (2 200), en quatre une tourelle lourde (5 000) ; le lance-missiles mobile (260 dégâts) sert contre les défenses légères. Portée entre le lance-missiles mobile (60) et l'artillerie fixe (150), zone morte de 30 % comme l'artillerie lourde.
+- **Bots** (Industriels) : deux défenses antimissile tactiques, plus une par paire de tireurs vus (lance-missiles mobiles, croiseurs lance-missiles, et deux par lanceur fixe), six au plus, dès qu'un adversaire en a et que Tourelle lourde est faite (`enemyTacticalMissiles`, `builders.ts`), placées entre les défenses du module menacé. Missiles tactiques est en fin de liste de recherche de l'adaptatif, de la tortue et de la technologie ; la tortue pose deux lanceurs après 25 minutes (`Persona.tacLaunchers`), près du centre du module. Dans les cartes de menace, le lanceur compte pour sa cadence soutenue (un missile par fabrication), pas pour celle de son arme.
+- **Affichage** : missile en haute cloche (la même que la simulation) avec sa flamme et sa traînée, explosion à l'impact ; interception (`EV_TAC_INTERCEPT` : case de la défense, position et hauteur du missile) : trait de la défense au missile, éclat et étincelles en l'air ; la tête de la défense et l'affût du lanceur se tournent vers leur cible. Fiche du lanceur : stock (« Missiles : 3/4 »), fabrication du suivant, composants, bouton « Désigner une cible » (puis clic) et « Tir libre » ; fiche de la défense : prête ou en recharge. Menu : le lanceur dans l'onglet Défense (onzième, sans touche), la défense dans l'onglet Spécial (touche 0).
 
 ### Bâtiments spéciaux
 

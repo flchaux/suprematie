@@ -742,7 +742,15 @@ export async function modeClick(c: GameClient, x: number, y: number, queue: bool
     }
     case "launch":
     case "fire":
-      if (ui.selBuilding) c.cmd(Ord.special(ui.selBuilding.ref, gx, gy, tb ? tb.ref : 0));
+      if (!ui.selBuilding) break;
+      // lanceur de missiles tactiques : une unité ou un bâtiment ennemi visé (-1 : le point du sol, refusé par la
+      // simulation s'il est hors de portée ou dans la zone morte)
+      if (c.data.buildings[ui.selBuilding.kind]?.cls === BClass.TacLauncher) {
+        const foe = tu && tu.owner !== ui.me ? tu.id : tb && tb.owner !== ui.me ? tb.ref : -1;
+        c.cmd(Ord.special(ui.selBuilding.ref, gx, gy, foe));
+        break;
+      }
+      c.cmd(Ord.special(ui.selBuilding.ref, gx, gy, tb ? tb.ref : 0));
       break;
     case "armoredTrain":
       if (!ui.selBuilding || !tb || tb.ref === ui.selBuilding.ref || c.data.buildings[tb.kind]?.cls !== BClass.Station) {

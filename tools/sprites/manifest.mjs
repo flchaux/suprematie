@@ -105,6 +105,9 @@ export const BUILDINGS = {
   antimissile: "an anti-missile defense launcher with vertical interceptor tubes",
   beacon: "a hyperspace navigation beacon antenna emitting a light pulse",
   orbital: "an orbital cannon uplink station with a huge vertical cannon pointing to the sky",
+  // missiles tactiques (docs/spec/contenu.md, « Missiles tactiques »)
+  tac_launcher: "a fixed tactical missile launcher: a rotating armored mount on a concrete pad carrying a tilted box of four launch tubes, white missile noses with red tips peeking out, a small fire-control radar dish",
+  tac_defense: "a small point-defense turret against missiles: a compact rotating head with two short barrels and a small radar dish, on a round concrete base",
 };
 
 export const UNITS = {

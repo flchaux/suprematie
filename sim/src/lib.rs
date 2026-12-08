@@ -27,6 +27,7 @@ pub mod grid;
 pub mod liaisons;
 pub mod logistics;
 pub mod metamorphose;
+pub mod missiles;
 pub mod map;
 pub mod mecano;
 pub mod nature;
@@ -739,6 +740,8 @@ pub extern "C" fn game_winner() -> i32 {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod missiles_tests;
 #[cfg(test)]
 mod gisements_tests;
 #[cfg(test)]

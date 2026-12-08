@@ -175,6 +175,11 @@ pub fn update_buildings(w: &mut World) {
                 tick_ammo_builder(w, b, INTERCEPTOR_COST, 3, 400);
                 crate::combat::antimissile(w, b);
             }
+            BClass::TacLauncher => {
+                tick_ammo_builder(w, b, TAC_MISSILE_COST, TAC_MISSILE_STOCK, TAC_MISSILE_TIME);
+                crate::missiles::tick_launcher(w, b);
+            }
+            BClass::TacDefense => crate::missiles::tac_defense(w, b),
             // générateur : alimenté par un dépôt collé (et amélioration, voir upgrade)
             BClass::Power => tick_generator(w, b),
             BClass::Orbital => {

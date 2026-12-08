@@ -38,6 +38,8 @@ export interface Persona {
   naval: number;
   /** Transports voulus quand un débarquement peut servir. */
   transports: number;
+  /** Lanceurs de missiles tactiques voulus en fin de partie (recherche Missiles tactiques faite ; 0 ou absent : aucun). */
+  tacLaunchers?: number;
 }
 
 const MIN = 1200;
@@ -71,7 +73,7 @@ export const PERSONAS: Record<string, Persona> = {
     opening: OPENING,
     plan0: MAIN,
     planN: [TECH_PLAN, AIR_PLAN, ARMY_PLAN, AIR_PLAN, ARMY_PLAN],
-    research: ["land_prod", "automation", "electronics", "hydrocarbons", "light_defense", "mobile_artillery", "rotary_guns", "aa_turret", "heavy_air", "assault", "heavy_turret", "flamers", "engineer3", "chemistry", "shields", "siege_walker", "cmd_shield"],
+    research: ["land_prod", "automation", "electronics", "hydrocarbons", "light_defense", "mobile_artillery", "rotary_guns", "aa_turret", "heavy_air", "assault", "heavy_turret", "flamers", "engineer3", "chemistry", "shields", "siege_walker", "cmd_shield", "tactical_missiles"],
     army: { line_robot: 5, minigun_robot: 2, light_tank: 2, artillery: 1.5, assault_walker: 2, guardian: 1.5, rocket_battery: 1, siege_walker: 1.5, ion_cannon: 0.5, glider: 3, gunship: 2 },
     engineers: 4,
     maxEngineers: 7,
@@ -115,7 +117,7 @@ export const PERSONAS: Record<string, Persona> = {
     opening: OPENING,
     plan0: MAIN,
     planN: [TECH_PLAN, AIR_PLAN, ARMY_PLAN, AIR_PLAN],
-    research: ["land_prod", "light_defense", "automation", "electronics", "hydrocarbons", "aa_turret", "flamers", "mobile_artillery", "heavy_turret", "rotary_guns", "heavy_air", "assault", "engineer3", "chemistry", "shields", "fixed_artillery", "ions", "siege_walker", "cmd_shield", "crystal_refining", "laser_turret"],
+    research: ["land_prod", "light_defense", "automation", "electronics", "hydrocarbons", "aa_turret", "flamers", "mobile_artillery", "heavy_turret", "rotary_guns", "heavy_air", "assault", "engineer3", "chemistry", "shields", "fixed_artillery", "ions", "siege_walker", "cmd_shield", "crystal_refining", "laser_turret", "tactical_missiles"],
     army: { line_robot: 4, minigun_robot: 1.5, light_tank: 2, artillery: 2, assault_walker: 2, guardian: 2, rocket_battery: 1, deploy_turret: 1.5, siege_walker: 2, glider: 3, gunship: 2 },
     engineers: 4,
     maxEngineers: 8,
@@ -132,13 +134,14 @@ export const PERSONAS: Record<string, Persona> = {
     defenseBias: 150,
     naval: 0.6,
     transports: 2,
+    tacLaunchers: 2,
   },
   tech: {
     name: "tech",
     opening: OPENING,
     plan0: MAIN,
     planN: [TECH_PLAN, AIR_PLAN, TECH2_PLAN, ARMY_PLAN, AIR_PLAN],
-    research: ["land_prod", "automation", "electronics", "hydrocarbons", "light_defense", "mobile_artillery", "rotary_guns", "assault", "chemistry", "engineer3", "heavy_turret", "crystal_refining", "shields", "siege_walker", "ions", "drones", "cmd_shield", "shock", "heavy_artillery", "heavy_aa", "cmd_cannon", "logistics2", "aa_turret", "laser_turret", "strategic", "area_shield", "experimental", "colossus", "spider"],
+    research: ["land_prod", "automation", "electronics", "hydrocarbons", "light_defense", "mobile_artillery", "rotary_guns", "assault", "chemistry", "engineer3", "heavy_turret", "crystal_refining", "shields", "siege_walker", "ions", "drones", "cmd_shield", "shock", "heavy_artillery", "heavy_aa", "cmd_cannon", "logistics2", "aa_turret", "laser_turret", "strategic", "area_shield", "experimental", "colossus", "spider", "tactical_missiles"],
     army: { line_robot: 3, minigun_robot: 1, light_tank: 2, artillery: 2, assault_walker: 2, rocket_battery: 1.5, siege_walker: 3, ion_cannon: 1, drone_launcher: 1, shock_robot: 3, heavy_tank: 2, heavy_artillery: 1, glider: 3, gunship: 2, stealth_bomber: 1 },
     engineers: 4,
     maxEngineers: 8,

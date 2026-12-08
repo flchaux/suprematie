@@ -36,6 +36,8 @@ export const BUILDING_DESCS: Record<string, string> = {
   laser_turret: "Rayon continu à longue portée, contre le sol et la mer. Fond les unités lourdes. Très gourmande en énergie.",
   repair_station: "Répare vos unités et bâtiments proches. Les stations ne se cumulent pas. Demande de l'énergie.",
   armored_wall: "Mur plus épais : plus de trois fois plus résistant que le mur simple.",
+  tac_launcher: "Fabrique ses missiles et en garde quatre ; les tire seul, bâtiments d'abord, ou sur la cible désignée. Portée 30 à 100 ; une défense antimissile tactique peut les abattre.",
+  tac_defense: "Abat les missiles tactiques ennemis qui passent dans un rayon de 12 cases, un toutes les 2 s : une salve la sature. Alimentée.",
   fixed_artillery: "Très longue portée, contre le sol et la mer ; ne tire pas de près. Demande de l'énergie.",
   shield_gen: "Bulle qui arrête les tirs venus de l'extérieur, sauf missile stratégique et frappe orbitale. Alimentée, elle se recharge.",
   transfer: "Échange les unités terrestres de deux plateformes reliées, à 60 cases au plus.",

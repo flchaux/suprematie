@@ -84,6 +84,9 @@ export class SkirmishAI implements Bot {
   /** module devant lequel l'armée se rassemble (`moveRally`) ; -1 : devant la base */
   frontId = -1;
   turretsPlanned = 0;
+  /** défenses antimissile tactiques et lanceurs de missiles tactiques prévus (builders.ts) */
+  tacDefensePlanned = 0;
+  tacLaunchersPlanned = 0;
   /** dépôts posés en plus de celui du module principal, et tick du dernier */
   extraDepots = 0;
   lastDepot = -1e9;

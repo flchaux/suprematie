@@ -332,6 +332,9 @@ fn building_words(w: &World, b: usize, broods: &[(u32, u32)], out: &mut Vec<i32>
         BClass::Inserter => (bb.hand as i32 | (bb.phase as i32) << 8 | (bb.timer as i32) << 16, crate::buildings::arm_turn(bb) as i32),
         BClass::Lab => (bb.tech as i32, (bb.progress / 1024) as i32),
         BClass::Silo | BClass::AntiMissile => (bb.ammo as i32, (bb.progress / 1024) as i32),
+        // lanceur de missiles tactiques : stock et orientation ; défense antimissile tactique : orientation, recharge
+        BClass::TacLauncher => (bb.ammo as i32 | (bb.turret as i32) << 8, (bb.progress / 1024) as i32),
+        BClass::TacDefense => (bb.turret as i32, bb.cooldown as i32),
         BClass::Orbital => ((bb.charge as u64 * 1000 / (60 * 20 * 1024)) as i32, 0),
         BClass::Shield => (bb.shield, bb.shield_down as i32),
         BClass::Gate => (bb.link as i32, bb.charge as i32),
