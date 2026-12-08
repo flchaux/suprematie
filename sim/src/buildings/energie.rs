@@ -237,17 +237,15 @@ pub fn rebuild_power(w: &mut World) {
         // à portée de liaison (la plus petite des deux). Sans le premier test, un relais posé dans le coin
         // d'une grande zone (générateur principal : 18 ou 27 cases, liaison du relais : 22) restait à part :
         // il y prenait le réseau du générateur, mais ce qu'il couvrait au-delà formait un réseau sans production.
-        for i in 0..poles.len() {
-            if souche {
-                break;
-            }
-            let (ax, ay) = w.buildings[poles[i]].center();
-            let ca = connect_of(&w.buildings[poles[i]]);
-            let za = zone_rect(&w.buildings[poles[i]]);
-            for j in (i + 1)..poles.len() {
-                let (bx, by) = w.buildings[poles[j]].center();
-                let r = ca.min(connect_of(&w.buildings[poles[j]])) * TILE;
-                let zb = zone_rect(&w.buildings[poles[j]]);
+        // (centre, portée de liaison et zone de chaque poteau, calculés une fois)
+        let geo: Vec<((i32, i32), i32, (i32, i32, i32, i32))> = if souche {
+            Vec::new()
+        } else {
+            poles.iter().map(|&p| (w.buildings[p].center(), connect_of(&w.buildings[p]), zone_rect(&w.buildings[p]))).collect()
+        };
+        for (i, &((ax, ay), ca, za)) in geo.iter().enumerate() {
+            for (j, &((bx, by), cb, zb)) in geo.iter().enumerate().skip(i + 1) {
+                let r = ca.min(cb) * TILE;
                 let overlap = za.0 < zb.2 && zb.0 < za.2 && za.1 < zb.3 && zb.1 < za.3;
                 if overlap || crate::fixed::dist2(ax, ay, bx, by) <= (r as i64) * (r as i64) {
                     let (ra, rb) = (find(&mut parent, i), find(&mut parent, j));
