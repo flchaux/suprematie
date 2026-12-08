@@ -64,9 +64,12 @@ pub(super) fn twins_into(w: &World, b: usize, v: &mut [usize; MAX_TWINS]) -> usi
         crate::transfert::sort_by_hops(w, b, &mut all);
         n = all.len().min(MAX_TWINS);
         v[..n].copy_from_slice(&all[..n]);
+        crate::priorite::sort_by_rank(w, &mut v[..n]);
         return n;
     }
     v[..n].sort_unstable();
+    // priorités (priorite.rs) : les jumelles prioritaires d'abord, l'ordre d'avant à priorité égale
+    crate::priorite::sort_by_rank(w, &mut v[..n]);
     n
 }
 
@@ -102,7 +105,27 @@ pub(super) fn share_fuel(w: &mut World, b: usize, twins: &[usize]) {
     let mut b_feed: Option<bool> = None;
     for &c in twins {
         let (mine, theirs) = (w.buildings[b].fuel, w.buildings[c].fuel);
-        let (from, to, have) = if mine >= theirs + 2 * unit {
+        // priorités (priorite.rs) : le moins prioritaire donne une unité au plus prioritaire qui n'en a plus que 2
+        // (sans écart exigé) ; le plus prioritaire ne donne qu'en gardant 2 unités
+        let (rb, rc) = (crate::priorite::rank(&w.buildings[b]), crate::priorite::rank(&w.buildings[c]));
+        let (from, to, have) = if rb != rc {
+            let (hi, lo) = if rb < rc { (b, c) } else { (c, b) };
+            let (fh, fl) = (w.buildings[hi].fuel, w.buildings[lo].fuel);
+            if fh < 2 * unit && fl >= unit && fh + unit <= tank_of(&w.buildings[hi]) && !crate::ameliorations::steam(&w.buildings[hi]) {
+                w.buildings[lo].fuel -= unit;
+                w.buildings[hi].fuel += unit;
+                refueled(&mut w.buildings[hi]);
+                if fh <= 0 {
+                    w.power_dirty = true;
+                }
+                continue;
+            }
+            if fh >= fl + 2 * unit && fh - unit >= 2 * unit {
+                (hi, lo, fl)
+            } else {
+                continue;
+            }
+        } else if mine >= theirs + 2 * unit {
             (b, c, theirs)
         } else if theirs >= mine + 2 * unit {
             (c, b, mine)
@@ -340,8 +363,45 @@ fn share_inputs(w: &mut World, b: usize, twins: &[usize]) {
     for &c in twins {
         let mut c_feed: Option<bool> = None;
         let mut c_hops: Option<Option<usize>> = None;
+        let (rb, rc) = (crate::priorite::rank(&w.buildings[b]), crate::priorite::rank(&w.buildings[c]));
         for &(j, it, need) in &slots {
             let (mine, theirs) = (get(&w.buildings[b], j), get(&w.buildings[c], j));
+            // priorités (priorite.rs) : entre jumelles de priorités différentes, la moins prioritaire donne à l'autre de
+            // quoi lancer une fabrication dès qu'il lui en manque (sans écart exigé) ; la plus prioritaire ne donne
+            // qu'en gardant deux fabrications
+            if rb != rc {
+                let (hi, lo, hv, lv) = if rb < rc { (b, c, mine, theirs) } else { (c, b, theirs, mine) };
+                let (from, to, mut k) = if hv < need && lv > 0 {
+                    (lo, hi, (need - hv).min(lv))
+                } else if hv >= lv + 2 && hv > 2 * need {
+                    let fed = if lo == b { *b_feed.get_or_insert_with(|| own_feed(w, b)) } else { *c_feed.get_or_insert_with(|| own_feed(w, c)) };
+                    let k = if !fed {
+                        1
+                    } else if lv < need && idle(&w.buildings[lo]) {
+                        (need - lv).min((hv - lv) / 2)
+                    } else {
+                        0
+                    };
+                    (hi, lo, k.min(hv - 2 * need))
+                } else {
+                    continue;
+                };
+                if factory {
+                    k = k.min(factory_room(&w.buildings[to], it));
+                }
+                if k == 0 {
+                    continue;
+                }
+                if factory {
+                    w.buildings[from].stash[j] -= k;
+                    factory_put(&mut w.buildings[to], it, k);
+                } else {
+                    w.buildings[from].inv[j] -= k;
+                    w.buildings[to].inv[j] += k;
+                }
+                w.buildings[to].wake = 0;
+                continue;
+            }
             let (from, to, have, gap) = if mine > theirs {
                 (b, c, theirs, mine - theirs)
             } else if theirs > mine {

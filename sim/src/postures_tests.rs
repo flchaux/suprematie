@@ -275,7 +275,7 @@ fn a_factory_gives_its_stance_to_new_units() {
     assert_eq!(unit_stance(&w, s), STANCE_HOLD);
 }
 
-/// Les postures et les agresseurs notés passent la sauvegarde ; une sauvegarde de la version 27 se relit en Feu à
+/// Les postures et les agresseurs notés passent la sauvegarde ; une sauvegarde de la version 28 se relit en Feu à
 /// volonté. La posture compte dans l'empreinte de la partie.
 #[test]
 fn stances_survive_a_snapshot() {
@@ -292,7 +292,7 @@ fn stances_survive_a_snapshot() {
     assert_eq!(unit_stance(&other, s), STANCE_HOLD);
     assert_eq!(other.units.cold[s].post, w.units.cold[s].post);
     assert_eq!(other.hash(), w.hash());
-    let old = crate::save::restore(&crate::save::write(&w, 27, &[])).expect("sauvegarde de la version 27");
+    let old = crate::save::restore(&crate::save::write(&w, 28, &[])).expect("sauvegarde de la version 28");
     assert_eq!((old.buildings[tb].stance, unit_stance(&old, s)), (STANCE_FIRE, STANCE_FIRE));
     assert_ne!(old.hash(), w.hash(), "la posture compte dans l'empreinte");
 }

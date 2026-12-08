@@ -275,7 +275,7 @@ Les armes qui tirent en cloche (obus d'artillerie, mortiers, crachats en cloche,
 
 ### Postures de combat
 
-Idée de Supreme Commander et de StarCraft. Chaque unité a une posture, que le joueur règle sur une sélection (ordre `O_STANCE` = 81 : [posture, n, unités ou bâtiments…] ; `sim/src/postures.rs`). Toutes les races jouables, et les bots, qui n'en changent pas (ils restent en Feu à volonté).
+Idée de Supreme Commander et de StarCraft. Chaque unité a une posture, que le joueur règle sur une sélection (ordre `O_STANCE` = 82 : [posture, n, unités ou bâtiments…] ; `sim/src/postures.rs`). Toutes les races jouables, et les bots, qui n'en changent pas (ils restent en Feu à volonté).
 
 - Comportement de toujours (vérifié dans le code avant de concevoir) : une unité sans ordre ne quitte jamais sa place pour poursuivre ; elle tire sur ce qui entre à sa portée (`combat::find_target`, la cible tirable la plus proche, unités avant bâtiments). En attaque-déplacement et en patrouille, elle s'arrête tant qu'elle a une cible à portée, puis repart. Seul le Mâtin chasse (`troupeau::chase`) : sans ordre, en marche offensive, en patrouille ou en escorte, il court sus à ce qui approche.
 - Feu à volonté (0, par défaut) : ce comportement, inchangé. Une partie où personne ne touche aux postures se joue exactement comme avant (même empreinte de partie : la posture ne compte dans l'empreinte que si elle n'est pas Feu à volonté).
@@ -288,7 +288,7 @@ Idée de Supreme Commander et de StarCraft. Chaque unité a une posture, que le 
 - Tourelles d'Arche : celle de leur Arche. Unités nées d'une unité (robots de la forteresse, planeurs, intercepteurs, rongeurs de la ruche, Mâtins du Berger) : celle de leur parent à la naissance.
 - Défenses fixes : Feu à volonté, Riposter ou Halte au feu (embuscade : la défense se tait jusqu'à ce que le joueur la repasse en Feu à volonté) ; Tenir la position ne les concerne pas (refusé). La défense antimissile et les boucliers ne dépendent pas de la posture.
 - Usines (toutes les races : usines, couveuses de la Souche, ateliers des Transhumants) : elles prennent les quatre postures, qu'elles donnent à leurs unités neuves, comme le point de ralliement (l'œuf d'une couveuse la garde jusqu'à l'éclosion ; l'atelier la donne aussi à l'unité qu'il répare ; un module replié en chenillard la garde). L'atelier embarqué de l'Arche n'en donne pas (Feu à volonté).
-- Sauvegarde : version 28 (`UnitCold::stance`, `post`, `hit_by`, `hit_tick` ; `Building::stance`, `hit_by`, `hit_tick`, à la fin des structures) ; une sauvegarde plus ancienne se relit en Feu à volonté, sans agresseur noté.
+- Sauvegarde : version 29 (`UnitCold::stance`, `post`, `hit_by`, `hit_tick` ; `Building::stance`, `hit_by`, `hit_tick`, à la fin des structures) ; une sauvegarde plus ancienne se relit en Feu à volonté, sans agresseur noté.
 - Interface : voir [rendu.md](rendu.md) (boutons de la fiche de sélection, Maj + L, T, R, H). Tests : `sim/src/postures_tests.rs`, `packages/client/test/stances.test.ts`.
 
 ## Bâtiments

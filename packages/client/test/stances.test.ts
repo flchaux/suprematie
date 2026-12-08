@@ -31,8 +31,8 @@ describe("postures", () => {
   });
 
   it("ordre : [O.STANCE, posture, n, références…]", () => {
-    expect(O.STANCE).toBe(81);
-    expect(setStance([5, (1 << 30) | 7], STANCE.RETURN)).toEqual([81, 2, 2, 5, (1 << 30) | 7]);
+    expect(O.STANCE).toBe(82);
+    expect(setStance([5, (1 << 30) | 7], STANCE.RETURN)).toEqual([82, 2, 2, 5, (1 << 30) | 7]);
   });
 
   it("raccourcis : Maj + L, T, R, H, sans conflit, en AZERTY comme en QWERTY", () => {

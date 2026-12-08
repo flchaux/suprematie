@@ -15,6 +15,7 @@ import { harvestYield, isHarvester } from "./harvest.ts";
 import { canRequest } from "./requests.ts";
 import { linkFailText, sourceMech, targetFits, type LinkEnd } from "./linkFail.ts";
 import { startDeploy, resetLine } from "./clientPlacement.ts";
+import { FERRY_MIN_GAP, ferryRefusal } from "./ferryRoutes.ts";
 import { stanceBuilding } from "./stances.ts";
 
 // ---------- navette de transport ----------
@@ -31,8 +32,10 @@ export function ferryClick(c: GameClient, x: number, z: number, queue: boolean):
   const a = c.ferryFrom;
   if (!a) return c.cancelMode();
   const ids = c.selectedUnits().filter((u) => c.data!.units[u.kind].carry > 0 && c.data!.units[u.kind].layer === Layer.Air).map((u) => u.id);
-  if (Math.hypot(x - a.x, z - a.z) <= 17) {
-    pushMessage("Navette : le débarquement doit être à plus de 17 cases de l'embarquement", "alert");
+  // mêmes règles que l'aperçu rouge de la route (ferryRoutes.ts, `units::ferry_ok`)
+  const why = ferryRefusal(c.map, a.x, a.z, x, z);
+  if (why) {
+    pushMessage(why === "near" ? `Navette : le débarquement doit être à plus de ${FERRY_MIN_GAP} cases de l'embarquement` : "Navette : pas de terre ferme près de ce point", "alert");
     sfx.error();
     return;
   }
@@ -175,8 +178,9 @@ function cursorIntent(gc: GameClient, x: number, y: number): CursorKind {
         return s && harvestersFor(gc, gc.selectedUnits(), s.kind).length ? "harvest" : "invalid";
       }
       case "unload":
-      case "ferryTo":
         return "unload";
+      case "ferryTo":
+        return gc.ferryFrom && ferryRefusal(gc.map, gc.ferryFrom.x, gc.ferryFrom.z, g.x, g.z) ? "invalid" : "unload";
       case "tame":
         return wildNestAt(gc, g.x, g.z) ? "load" : "invalid";
       case "ferryFrom":

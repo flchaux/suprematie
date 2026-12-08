@@ -542,7 +542,7 @@ pub struct UnitCold {
     pub hit_by: u32,
     pub hit_tick: u32,
 }
-crate::ser_struct!(UnitCold { orders, turret, cooldown, wtarget, stun, shield, shield_down, goal, stuck, best_dist, carried_by, cargo, deployed, timer, parent, children, work, flags, salvo_left, ready_tick, noprog, xp, lvl, last_hit, reveal; since 2: warp; since 3: pack, pack_recipe, pack_fuel; since 4: hold, supply_at; since 5: calm; since 8: mods, mod_job, mod_left; since 11: want; since 12: aboard; since 19: camp; since 24: requests; since 28: stance, post, hit_by, hit_tick });
+crate::ser_struct!(UnitCold { orders, turret, cooldown, wtarget, stun, shield, shield_down, goal, stuck, best_dist, carried_by, cargo, deployed, timer, parent, children, work, flags, salvo_left, ready_tick, noprog, xp, lvl, last_hit, reveal; since 2: warp; since 3: pack, pack_recipe, pack_fuel; since 4: hold, supply_at; since 5: calm; since 8: mods, mod_job, mod_left; since 11: want; since 12: aboard; since 19: camp; since 24: requests; since 29: stance, post, hit_by, hit_tick });
 
 /// Niveau de vétérance maximal ; chaque niveau : +10 % de points de vie, +5 % de dégâts.
 pub const MAX_LVL: u8 = 5;
@@ -650,6 +650,8 @@ pub struct Building {
     /// Souche, graine-mère et terraformeur : curseur de la terraformation (rang dans biomes::order de la
     /// prochaine case à regarder)
     pub terra: u16,
+    /// priorité du bâtiment consommateur (0 normale, 1 haute, 2 basse ; voir priorite.rs)
+    pub prio: u8,
     /// posture de combat d'une défense (STANCE_FIRE, STANCE_RETURN, STANCE_CEASE), ou donnée par une usine à ses
     /// unités neuves (les quatre) ; voir combat.rs, « Postures »
     pub stance: u8,
@@ -660,7 +662,7 @@ pub struct Building {
 crate::ser_struct!(Building {
     alive, gen, kind, owner, dir, x, y, hp, build, paid, net, wake, recipe, inv, out, progress, working, hand, phase, timer, line, line_idx,
     queue, repeat, rally, cooldown, target, turret, shield, shield_down, link, charge, ammo, stun, enabled, watchers, stalled, tech, stash,
-    share, pass, vpass, level, floor, upgrade, filters, flow, flow_at, turn, lot, fuel, fuel_alert, split; since 2: clock, shards, purity; since 8: mods, mod_job, mod_left, mod_n; since 11: kit; since 16: fix, mech_at; since 18: terra; since 28: stance, hit_by, hit_tick
+    share, pass, vpass, level, floor, upgrade, filters, flow, flow_at, turn, lot, fuel, fuel_alert, split; since 2: clock, shards, purity; since 8: mods, mod_job, mod_left, mod_n; since 11: kit; since 16: fix, mech_at; since 18: terra; since 28: prio; since 29: stance, hit_by, hit_tick
 });
 
 impl Building {
@@ -780,8 +782,18 @@ pub struct Net {
     pub sels: i32,
     pub store: i32,
     pub eau: i32,
+    /// priorités (voir priorite.rs) : demande des bâtiments de priorité haute et basse en cours de cumul (comprise dans
+    /// `demand_next`), celle du tick précédent, et satisfaction de chaque classe (haute, normale, basse ; 0..1024).
+    /// Sans demande haute ni basse, chacun reçoit `sat`, comme avant.
+    pub dnext_hi: i32,
+    pub dnext_lo: i32,
+    pub dem_hi: i32,
+    pub dem_lo: i32,
+    pub sat_hi: i32,
+    pub sat_mid: i32,
+    pub sat_lo: i32,
 }
-crate::ser_struct!(Net { prod, demand, demand_next, sat, owner, gens, cap, unlimited, belt_demand; since 3: seve, sels, store; since 14: eau });
+crate::ser_struct!(Net { prod, demand, demand_next, sat, owner, gens, cap, unlimited, belt_demand; since 3: seve, sels, store; since 14: eau; since 28: dnext_hi, dnext_lo, dem_hi, dem_lo, sat_hi, sat_mid, sat_lo });
 
 // Événements pour le rendu (non hachés, non sérialisés)
 pub const EV_BEAM: i32 = 2;
@@ -1440,6 +1452,10 @@ impl World {
                 }
                 if b.kit != 0 {
                     h.add(b.kit as u64);
+                }
+                // priorité posée (normale : rien d'ajouté, hash inchangé)
+                if b.prio != 0 {
+                    h.add(b.prio as u64 | 1 << 40);
                 }
                 if b.stance != 0 {
                     h.add(b.stance as u64 | 1 << 48);

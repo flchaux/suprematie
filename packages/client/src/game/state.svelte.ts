@@ -92,7 +92,7 @@ export const ui = $state({
   selBuilding: null as null | { ref: number; kind: number; owner: number; prod?: number },
   /** tous les bâtiments sélectionnés (plusieurs : pause, repli des modules des Transhumants, démolition) */
   /** bâtiments sélectionnés ; `paused` : en pause (bâtiment de production), `built` : chantier terminé */
-  selBuildings: [] as { ref: number; kind: number; owner: number; paused?: boolean; built?: boolean }[],
+  selBuildings: [] as { ref: number; kind: number; owner: number; paused?: boolean; built?: boolean; prio?: number }[],
   /** unités sélectionnées appartenant à un autre joueur : fiche de statistiques, sans ordres */
   selForeign: -1,
   /** gisement sélectionné (clic sur un gisement libre ou exploité) */
@@ -150,6 +150,9 @@ export const ui = $state({
   bottleTip: null as { x: number; y: number; name: string; cause: string; state: number } | null,
   /** répartiteur à poser : sorties (0 : les trois, 1 : gauche et avant, 2 : droite et avant) */
   buildSplit: 0,
+  /** navettes des transports sélectionnés (game/clientFerries.ts) : routes, transports par phase (attente à
+   * l'embarquement, en route, retour), unités qui attendent à l'embarquement ; null : aucun en navette */
+  ferryInfo: null as null | { routes: number; transports: number; wait: number; go: number; back: number; waiting: number },
   /** vue électrique (touche maintenue, ou bouton de la mini-carte) */
   powerView: false,
   /** vue électrique laissée affichée par le bouton de la mini-carte */

@@ -78,8 +78,10 @@ export const O = {
   MOVE_PLANS: 79,
   /** commandant, ingénieurs : demande de ravitaillement, quantité d'un objet à garder dans la soute (0 : retirer) : [objet, quantité, n, unités…] */
   REQUEST: 80,
+  /** priorité de bâtiments consommateurs : [priorité (0 normale, 1 haute, 2 basse), n, réf…] (sim/src/priorite.rs) */
+  SET_PRIORITY: 81,
   /** posture de combat : [posture (STANCE), n, unités ou bâtiments…] ; une défense prend FIRE, RETURN ou CEASE, une usine les quatre (pour ses unités neuves) */
-  STANCE: 81,
+  STANCE: 82,
   KIT_SET: 67,
   KIT_ACTIVE: 68,
   KIT_APPLY: 69,
@@ -393,6 +395,10 @@ export function setStance(refs: number[], stance: number): Cmd {
 }
 export function setPause(refs: number[], on: boolean): Cmd {
   return [O.SET_PAUSE, on ? 1 : 0, refs.length, ...refs.map((r) => r | 0)];
+}
+/** Priorité de bâtiments consommateurs (0 normale, 1 haute, 2 basse) : qui est servi d'abord quand les ressources manquent. */
+export function setPriority(refs: number[], prio: number): Cmd {
+  return [O.SET_PRIORITY, Math.max(0, Math.min(2, prio | 0)), refs.length, ...refs.map((r) => r | 0)];
 }
 export function toggle(ref: number): Cmd {
   return [O.TOGGLE, ref | 0];
