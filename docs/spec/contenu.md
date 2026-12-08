@@ -214,7 +214,7 @@ Règles de protection :
 
 Les armes qui tirent en cloche (obus d'artillerie, mortiers, crachats en cloche, missiles et roquettes) ont une zone morte : une cible au sol ou sur l'eau plus proche que leur portée minimale (`WeaponDef::min_range`, en cases, de centre à centre) n'est pas tirable. Une cible en vol n'en a pas (les drones guidés touchent un avion au-dessus d'eux) ; les armes antiaériennes et les intercepteurs n'en ont aucune. Le tir au sol obéit à la même règle.
 
-- Valeurs : de 25 à 33 % de la portée pour l'artillerie lourde, les mortiers et les lance-missiles ; de 13 à 18 % pour les roquettes légères, le cracheur et les drones guidés ; 11 à 12 % pour les deux canons à tir tendu de gros calibre (canons de rail du cuirassé, canon lourd de l'Arche, qui reste son arme principale).
+- Valeurs : de 25 à 33 % de la portée pour l'artillerie lourde, les mortiers et les lance-missiles ; de 13 à 18 % pour les roquettes légères et les drones guidés ; de 21 à 29 % pour le cracheur, à courte portée (14 à 19 cases selon l'expérience) ; 11 à 12 % pour les deux canons à tir tendu de gros calibre (canons de rail du cuirassé, canon lourd de l'Arche, qui reste son arme principale).
 
 | Arme | Race | Portée | Minimale |
 | --- | --- | --- | --- |
@@ -230,7 +230,7 @@ Les armes qui tirent en cloche (obus d'artillerie, mortiers, crachats en cloche,
 | Pilonneur (boulet de fiel) | Souche | 70 | 21 |
 | Sporange (défense) | Souche | 75 | 22 |
 | Grand cracheur | Souche | 36 | 9 |
-| Cracheur | Souche | 26 | 4 |
+| Cracheur | Souche | 14 à 19 | 4 |
 | Canon tracté ; à obus à grappe ; à chargeur | Transhumants | 40 | 10 |
 | Canon tracté à tube allongé | Transhumants | 54 | 14 |
 | Mortier lourd du Berger | Transhumants | 50 | 14 |
@@ -274,6 +274,8 @@ Les armes qui tirent en cloche (obus d'artillerie, mortiers, crachats en cloche,
 ## Bâtiments
 
 Les bâtiments de production viennent de Factorio, les bâtiments militaires de Supreme Commander, et les bâtiments spéciaux reprennent des mécaniques de Stargate et de Star Wars. Le palier 0 signifie disponible dès le départ.
+
+- **Solidité des Industriels** (8 décembre 2026) : leur base est fixe, elle doit tenir le temps que les défenses répondent. Points de vie doublés pour la production et l'énergie : extracteur 800 (400 avant), fonderie 800 (350), assembleurs 800, 1 200 et 1 600 (400, 600, 800), raffinerie et usine chimique 1 200 (600), laboratoire 800 (400), dépôt 1 000 (500), générateur 1 000 (500), centrale à hydrocarbure 2 400 (1 200), relais 300 (150), relais logistique 1 200 (600), radar 600 (300) ; tourelle légère 2 200 (1 500), tourelle antiaérienne 2 000 (1 400). Tapis, bras, usines et autres défenses sont inchangés. Mesure (`cracheurs_tests.rs`, scène de huit cracheurs recrues) : un assembleur ou une fonderie tombait en une seule volée (moins d'une seconde après le premier impact) ; il en faut deux, et une tourelle légère à 4 cases a le temps de tirer. Un cracheur touche un bâtiment pour 52 points (42, +25 % de l'acide contre les bâtiments).
 
 ### Production et énergie
 

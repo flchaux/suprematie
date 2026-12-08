@@ -512,7 +512,7 @@ pub const WEAPONS: [WeaponDef; 158] = [
     // ----- Souche (voir souche.rs) : morsures et crachats -----
     w!(120, 18, 30, Spit, 18, 128, M_SURF | M_AIR),                     // 62 crachat de la Reine
     w!(15, 1, 14, Bite, 0, 0, M_LAND),                                  // 63 rongeur
-    w!(42, 16, 50, Spit, 16, 320, M_SURF, min_range: 4),                // 64 cracheur (acide en cloche ; recrue, voir W_SPITTER_VET)
+    w!(42, 14, 50, Spit, 16, 320, M_SURF, min_range: 4),                // 64 cracheur (acide en cloche ; recrue, voir W_SPITTER_VET)
     w!(84, 2, 24, Bite, 0, 0, M_LAND),                                 // 65 carapace
     w!(6, 7, 80, Spit, 30, 0, M_LAND, stun: 50),                        // 66 liane : enlace et immobilise
     w!(40, 22, 18, Spit, 30, 0, M_SURF | M_AIR),                        // 67 épine (défense)
@@ -607,12 +607,13 @@ pub const WEAPONS: [WeaponDef; 158] = [
     w!(10, 15, 60, Fire, 0, 384, M_SURF, sustain: 40),                  // 146 tourelle lance-flammes (2 s)
     w!(20, 26, 100, Ion, 30, 512, M_SURF, stun: 50),                    // 147 tourelle à ions : décharge paralysante
     w!(40, 36, 80, Laser, 0, 64, M_SURF, sustain: 40),                  // 148 tourelle laser (2 s)
-    // cracheur vétéran : la même arme, 2 cases de portée de plus par niveau (voir spitter_weapon)
-    w!(42, 18, 50, Spit, 16, 320, M_SURF, min_range: 4),                // 149 cracheur, niveau 1
-    w!(42, 20, 50, Spit, 16, 320, M_SURF, min_range: 4),                // 150 cracheur, niveau 2
-    w!(42, 22, 50, Spit, 16, 320, M_SURF, min_range: 4),                // 151 cracheur, niveau 3
-    w!(42, 24, 50, Spit, 16, 320, M_SURF, min_range: 4),                // 152 cracheur, niveau 4
-    w!(42, 26, 50, Spit, 16, 320, M_SURF, min_range: 4),                // 153 cracheur, niveau 5
+    // cracheur vétéran : la même arme, 1 case de portée de plus par niveau, toujours moins que la tourelle légère
+    // (22 cases ; voir spitter_weapon)
+    w!(42, 15, 50, Spit, 16, 320, M_SURF, min_range: 4),                // 149 cracheur, niveau 1
+    w!(42, 16, 50, Spit, 16, 320, M_SURF, min_range: 4),                // 150 cracheur, niveau 2
+    w!(42, 17, 50, Spit, 16, 320, M_SURF, min_range: 4),                // 151 cracheur, niveau 3
+    w!(42, 18, 50, Spit, 16, 320, M_SURF, min_range: 4),                // 152 cracheur, niveau 4
+    w!(42, 19, 50, Spit, 16, 320, M_SURF, min_range: 4),                // 153 cracheur, niveau 5
     // droïde roulant des Transhumants (déployé) : laser simple d'origine, puis ses améliorations d'arme
     w!(48, 16, 12, Blaster, 45, 0, M_SURF),                             // 154 droïde roulant nomade : laser simple
     w!(48, 16, 14, Blaster, 45, 0, M_SURF, salvo: 2),                   // 155 droïde roulant nomade : canons jumelés
@@ -680,8 +681,8 @@ pub const W_MINIGUN: u8 = 145;
 pub const W_FLAME_TURRET: u8 = 146;
 pub const W_ION_TURRET: u8 = 147;
 pub const W_LASER_TURRET: u8 = 148;
-/// Cracheur (Souche) : arme de la recrue (16 cases), puis une arme par niveau de vétérance, à partir de
-/// `W_SPITTER_VET` (niveau 1, 18 cases) jusqu'au niveau 5 (26 cases).
+/// Cracheur (Souche) : arme de la recrue (14 cases), puis une arme par niveau de vétérance, à partir de
+/// `W_SPITTER_VET` (niveau 1, 15 cases) jusqu'au niveau 5 (19 cases : moins que la tourelle légère, 22).
 pub const W_SPITTER: u8 = 64;
 pub const W_SPITTER_VET: u8 = 149;
 /// Arme du cracheur au niveau de vétérance `lvl` (0 : recrue).
@@ -1246,30 +1247,30 @@ pub const B_ARMORED_WALL: u16 = 90;
 pub const REPAIR_RANGE: i32 = 10;
 
 pub const BUILDINGS: [BuildingDef; 91] = [
-    BuildingDef { key: "extractor", name: "Extracteur", size: (2, 2), hp: 400, power_use: 90, cost: &[(IRON_PLATE, 10), (COPPER_PLATE, 5)], build: 4, class: BClass::Extractor, deposit: 255, ..BD },
+    BuildingDef { key: "extractor", name: "Extracteur", size: (2, 2), hp: 800, power_use: 90, cost: &[(IRON_PLATE, 10), (COPPER_PLATE, 5)], build: 4, class: BClass::Extractor, deposit: 255, ..BD },
     BuildingDef { key: "belt1", name: "Tapis roulant", hp: 60, cost: &[(IRON_PLATE, 1)], build: 1, power_use: 1, class: BClass::Belt, speed: 24, passable: true, vision: 0, ..BD },
     BuildingDef { key: "belt2", name: "Tapis rapide", hp: 80, cost: &[(IRON_PLATE, 1), (GEAR, 1)], build: 1, tech: 8, power_use: 2, class: BClass::Belt, speed: 48, passable: true, vision: 0, ..BD },
     BuildingDef { key: "belt3", name: "Tapis express", hp: 100, cost: &[(STEEL, 1), (GEAR, 1)], build: 1, tech: T_LOGISTICS3, power_use: 3, class: BClass::Belt, speed: 72, passable: true, vision: 0, ..BD },
     BuildingDef { key: "inserter", name: "Bras", hp: 80, power_use: 15, cost: &[(IRON_PLATE, 2), (COPPER_PLATE, 1)], build: 1, class: BClass::Inserter, passable: true, vision: 0, ..BD },
-    BuildingDef { key: "furnace", name: "Fonderie", size: (2, 2), hp: 350, power_use: 90, cost: &[(IRON_PLATE, 8), (COPPER_PLATE, 2)], build: 3, class: BClass::Crafter, crafter: Crafter::Furnace, ..BD },
-    BuildingDef { key: "assembler1", name: "Assembleur", size: (2, 2), hp: 400, power_use: 75, cost: &[(IRON_PLATE, 10), (COPPER_PLATE, 6)], build: 4, class: BClass::Crafter, speed: 75, ..BD },
-    BuildingDef { key: "assembler2", name: "Assembleur rapide", size: (2, 2), hp: 600, power_use: 150, cost: &[(STEEL, 6), (GEAR, 5), (CIRCUIT, 3)], build: 6, tech: 8, class: BClass::Crafter, speed: 125, ..BD },
-    BuildingDef { key: "assembler3", name: "Assembleur avancé", size: (2, 2), hp: 800, power_use: 250, cost: &[(STEEL, 8), (PROCESSOR, 3), (COMPOSITE, 2)], build: 8, tech: T_LOGISTICS3, class: BClass::Crafter, speed: 200, ..BD },
-    BuildingDef { key: "refinery", name: "Raffinerie", size: (2, 2), hp: 600, power_use: 200, cost: &[(STEEL, 8), (GEAR, 5), (CIRCUIT, 4)], build: 8, tech: 5, class: BClass::Crafter, crafter: Crafter::Refinery, ..BD },
-    BuildingDef { key: "chemical", name: "Usine chimique", size: (2, 2), hp: 600, power_use: 200, cost: &[(STEEL, 8), (GEAR, 6), (CIRCUIT, 5)], build: 8, tech: 9, class: BClass::Crafter, crafter: Crafter::Chemical, ..BD },
-    BuildingDef { key: "lab", name: "Laboratoire", size: (2, 2), hp: 400, power_use: 60, cost: &[(IRON_PLATE, 10), (COPPER_PLATE, 10)], build: 4, class: BClass::Lab, ..BD },
-    BuildingDef { key: "depot", name: "Dépôt", size: (2, 2), hp: 500, cost: &[(IRON_PLATE, 8)], build: 2, class: BClass::Depot, ..BD },
-    BuildingDef { key: "generator", name: "Générateur", size: (2, 2), hp: 500, power_prod: 400, cost: &[(IRON_PLATE, 10), (COPPER_PLATE, 8)], build: 4, class: BClass::Power, supply: 8, connect: 20, ..BD },
-    BuildingDef { key: "pylon", name: "Relais", hp: 150, cost: &[(IRON_PLATE, 2), (COPPER_PLATE, 2)], build: 1, class: BClass::Pylon, supply: 7, connect: 22, vision: 0, ..BD },
-    BuildingDef { key: "hydro_plant", name: "Centrale à hydrocarbure", size: (2, 2), hp: 1200, power_prod: 2500, cost: &[(STEEL, 10), (GEAR, 8), (CIRCUIT, 5)], build: 10, tech: 5, class: BClass::Power, supply: 10, connect: 22, ..BD },
+    BuildingDef { key: "furnace", name: "Fonderie", size: (2, 2), hp: 800, power_use: 90, cost: &[(IRON_PLATE, 8), (COPPER_PLATE, 2)], build: 3, class: BClass::Crafter, crafter: Crafter::Furnace, ..BD },
+    BuildingDef { key: "assembler1", name: "Assembleur", size: (2, 2), hp: 800, power_use: 75, cost: &[(IRON_PLATE, 10), (COPPER_PLATE, 6)], build: 4, class: BClass::Crafter, speed: 75, ..BD },
+    BuildingDef { key: "assembler2", name: "Assembleur rapide", size: (2, 2), hp: 1200, power_use: 150, cost: &[(STEEL, 6), (GEAR, 5), (CIRCUIT, 3)], build: 6, tech: 8, class: BClass::Crafter, speed: 125, ..BD },
+    BuildingDef { key: "assembler3", name: "Assembleur avancé", size: (2, 2), hp: 1600, power_use: 250, cost: &[(STEEL, 8), (PROCESSOR, 3), (COMPOSITE, 2)], build: 8, tech: T_LOGISTICS3, class: BClass::Crafter, speed: 200, ..BD },
+    BuildingDef { key: "refinery", name: "Raffinerie", size: (2, 2), hp: 1200, power_use: 200, cost: &[(STEEL, 8), (GEAR, 5), (CIRCUIT, 4)], build: 8, tech: 5, class: BClass::Crafter, crafter: Crafter::Refinery, ..BD },
+    BuildingDef { key: "chemical", name: "Usine chimique", size: (2, 2), hp: 1200, power_use: 200, cost: &[(STEEL, 8), (GEAR, 6), (CIRCUIT, 5)], build: 8, tech: 9, class: BClass::Crafter, crafter: Crafter::Chemical, ..BD },
+    BuildingDef { key: "lab", name: "Laboratoire", size: (2, 2), hp: 800, power_use: 60, cost: &[(IRON_PLATE, 10), (COPPER_PLATE, 10)], build: 4, class: BClass::Lab, ..BD },
+    BuildingDef { key: "depot", name: "Dépôt", size: (2, 2), hp: 1000, cost: &[(IRON_PLATE, 8)], build: 2, class: BClass::Depot, ..BD },
+    BuildingDef { key: "generator", name: "Générateur", size: (2, 2), hp: 1000, power_prod: 400, cost: &[(IRON_PLATE, 10), (COPPER_PLATE, 8)], build: 4, class: BClass::Power, supply: 8, connect: 20, ..BD },
+    BuildingDef { key: "pylon", name: "Relais", hp: 300, cost: &[(IRON_PLATE, 2), (COPPER_PLATE, 2)], build: 1, class: BClass::Pylon, supply: 7, connect: 22, vision: 0, ..BD },
+    BuildingDef { key: "hydro_plant", name: "Centrale à hydrocarbure", size: (2, 2), hp: 2400, power_prod: 2500, cost: &[(STEEL, 10), (GEAR, 8), (CIRCUIT, 5)], build: 10, tech: 5, class: BClass::Power, supply: 10, connect: 22, ..BD },
     BuildingDef { key: "land_factory", name: "Usine terrestre", size: (3, 3), hp: 4000, power_use: 150, cost: &[(IRON_PLATE, 30), (GEAR, 10), (COPPER_PLATE, 10)], build: 15, tech: 2, class: BClass::Factory, factory: FactoryKind::Land, vision: 12, ..BD },
     BuildingDef { key: "air_factory", name: "Usine aérienne", size: (3, 3), hp: 4000, power_use: 500, cost: &[(STEEL, 20), (CIRCUIT, 15), (GEAR, 10)], build: 20, tech: 4, class: BClass::Factory, factory: FactoryKind::Air, vision: 12, ..BD },
     BuildingDef { key: "naval_factory", name: "Usine navale", size: (3, 3), hp: 5000, power_use: 500, cost: &[(STEEL, 30), (CIRCUIT, 15), (ENGINE, 5)], build: 20, tech: 11, class: BClass::Factory, factory: FactoryKind::Naval, water: true, vision: 14, ..BD },
     BuildingDef { key: "gantry", name: "Portique expérimental", size: (5, 5), hp: 15000, power_use: 1500, cost: &[(STEEL, 100), (PROCESSOR, 40), (COMPOSITE, 40)], build: 60, tech: 36, class: BClass::Factory, factory: FactoryKind::Exp, vision: 14, ..BD },
-    BuildingDef { key: "radar", name: "Radar", size: (2, 2), hp: 300, power_use: 100, cost: &[(IRON_PLATE, 10), (CIRCUIT, 5)], build: 4, tech: 3, class: BClass::Radar, radar: 70, vision: 10, ..BD },
+    BuildingDef { key: "radar", name: "Radar", size: (2, 2), hp: 600, power_use: 100, cost: &[(IRON_PLATE, 10), (CIRCUIT, 5)], build: 4, tech: 3, class: BClass::Radar, radar: 70, vision: 10, ..BD },
     BuildingDef { key: "wall", name: "Mur", hp: 1500, cost: &[(IRON_PLATE, 3)], build: 1, tech: 3, class: BClass::Wall, vision: 0, ..BD },
-    BuildingDef { key: "light_turret", name: "Tourelle légère", size: (2, 2), hp: 1500, cost: &[(IRON_PLATE, 12), (GEAR, 4), (CIRCUIT, 2)], build: 5, tech: 3, class: BClass::Turret, weapon: 33, vision: 24, ..BD },
-    BuildingDef { key: "aa_turret", name: "Tourelle antiaérienne", size: (2, 2), hp: 1400, cost: &[(STEEL, 8), (CIRCUIT, 4)], build: 6, tech: 7, class: BClass::Turret, weapon: 34, vision: 34, ..BD },
+    BuildingDef { key: "light_turret", name: "Tourelle légère", size: (2, 2), hp: 2200, cost: &[(IRON_PLATE, 12), (GEAR, 4), (CIRCUIT, 2)], build: 5, tech: 3, class: BClass::Turret, weapon: 33, vision: 24, ..BD },
+    BuildingDef { key: "aa_turret", name: "Tourelle antiaérienne", size: (2, 2), hp: 2000, cost: &[(STEEL, 8), (CIRCUIT, 4)], build: 6, tech: 7, class: BClass::Turret, weapon: 34, vision: 34, ..BD },
     BuildingDef { key: "heavy_turret", name: "Tourelle lourde", size: (2, 2), hp: 5000, cost: &[(STEEL, 20), (AMMO, 10), (CIRCUIT, 5)], build: 10, tech: 14, class: BClass::Turret, weapon: 35, vision: 30, ..BD },
     BuildingDef { key: "fixed_artillery", name: "Artillerie fixe", size: (2, 2), hp: 4000, power_use: 100, cost: &[(STEEL, 40), (AMMO, 20), (PROCESSOR, 10)], build: 20, tech: 23, class: BClass::Turret, weapon: 36, vision: 20, ..BD },
     BuildingDef { key: "shield_gen", name: "Générateur de bouclier", size: (2, 2), hp: 1500, power_use: 400, cost: &[(STEEL, 15), (PROCESSOR, 8)], build: 10, tech: 15, class: BClass::Shield, shield_r: 14, shield_hp: 8000, ..BD },
@@ -1330,7 +1331,7 @@ pub const BUILDINGS: [BuildingDef; 91] = [
     BuildingDef { key: "t_bastion", name: "Bastion", size: (2, 2), hp: 4000, cost: &[(STEEL, 24), (AMMO, 10), (CIRCUIT, 6)], build: 16, class: BClass::Turret, weapon: 74, vision: 30, race: RACE_TRANSH, ..BD },
     BuildingDef { key: "t_pole", name: "Poteau nomade", hp: 200, cost: &[], build: 1, class: BClass::Pylon, supply: 6, connect: 13, vision: 0, race: RACE_TRANSH, ..BD },
     // relais logistique (Industriels) : sans énergie ; zone de RELAY_RANGE cases, reliés à RELAY_LINK cases
-    BuildingDef { key: "logistic_relay", name: "Relais logistique", size: (2, 2), hp: 600, cost: &[(IRON_PLATE, 20), (GEAR, 10), (CIRCUIT, 10)], build: 8, tech: T_AUTOMATION, class: BClass::Relay, vision: 10, ..BD },
+    BuildingDef { key: "logistic_relay", name: "Relais logistique", size: (2, 2), hp: 1200, cost: &[(IRON_PLATE, 20), (GEAR, 10), (CIRCUIT, 10)], build: 8, tech: T_AUTOMATION, class: BClass::Relay, vision: 10, ..BD },
     // ----- Souche, suite : mur vivant, gros nœud de racines, passage souterrain, digesteur d'épaves, mortier, organe d'eau, métamorphose -----
     BuildingDef { key: "bramble", name: "Ronce", hp: 1200, cost: &[(SEVE, 12)], build: 2, tech: T_S_BRAMBLES, class: BClass::Wall, vision: 0, race: RACE_SOUCHE, ..BD },
     BuildingDef { key: "rhizome", name: "Rhizome", size: (2, 2), hp: 1500, cost: &[(SEVE, 80), (SELS, 30)], build: 10, tech: T_S_BRAMBLES, class: BClass::Pylon, supply: 7, connect: 5, vision: 8, race: RACE_SOUCHE, ..BD },
