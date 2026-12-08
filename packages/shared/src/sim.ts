@@ -404,6 +404,7 @@ export interface LogiNet {
 }
 
 export interface PowerZones {
-  nets: [number, number, number, number, number, number, number, number][];
+  /** [id, joueur, production, demande, installée, satisfaction, combustible, autonomie s, racines (1), machines, cases de tapis] */
+  nets: [number, number, number, number, number, number, number, number, number?, number?, number?][];
   poles: [number, number, number, number, number, number, number, number, number, number, number, number?][];
 }
