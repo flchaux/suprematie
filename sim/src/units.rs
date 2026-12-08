@@ -1258,6 +1258,12 @@ fn run_order(w: &mut World, s: usize) -> u32 {
             }
             // pureté du gisement récolté ; puits d'hydrocarbure : le débit suit sa réserve (voir puits.rs)
             let well = if raw == HYDROCARBON { crate::puits::spot_at(&w.map, x, y) } else { NONE };
+            // gisement de minerai : il s'épuise (gisements.rs) ; vide pour ce joueur, la récolte cesse
+            let ore = if raw == HYDROCARBON { NONE } else { crate::puits::spot_at(&w.map, x, y) };
+            if crate::gisements::left(w, ore, owner) == 0 {
+                pop_order(w, s);
+                return NONE;
+            }
             let mult = w.players[o].res_mult.max(1) as u32 * w.map.purity_under(x, y, 1, 1) / 100 * crate::puits::rate(w, well) / 1000;
             let need = cycle * 100;
             let c = &mut w.units.cold[s];
@@ -1270,6 +1276,7 @@ fn run_order(w: &mut World, s: usize) -> u32 {
                 w.players[o].produced[out as usize] += n as u32;
                 // toute unité tirée d'un puits entame sa réserve
                 crate::puits::draw(w, well, owner);
+                crate::gisements::draw(w, ore, owner);
             }
             NONE
         }

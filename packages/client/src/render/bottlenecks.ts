@@ -102,6 +102,7 @@ export function machineCause(buf: Int32Array, o: number, def: BuildingDef, data:
       const it = missingItemOf(buf, o);
       if (it >= 0 && data.items[it]) return "Attend : " + lower(data.items[it].name);
       if (def.cls === BClass.Power) return "Attend : combustible";
+      if (def.cls === BClass.Extractor) return "Gisement épuisé";
       if (def.cls === BClass.Organ) return "Plus d'herbe autour";
       if (def.cls === BClass.Lab) return souche ? "Attend : ADN ou sève" : def.race === RACE_TRANSH ? "Attend : relevés" : "Attend : lots de données";
       if (def.cls === BClass.Factory && souche) return "Hors du réseau de racines";

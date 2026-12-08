@@ -232,6 +232,8 @@ fn building_words(w: &World, b: usize, broods: &[(u32, u32)], out: &mut Vec<i32>
                 }
             }
             BClass::Extractor if bb.out >= 5 => flags |= 64,
+            // gisement de minerai vide (gisements.rs) : entrée manquante, sans objet précis (« Gisement épuisé »)
+            BClass::Extractor if crate::gisements::rate_of(w, b) == 0 => flags |= 32,
             BClass::Lab if !bb.working => {
                 if let Some(t) = w.players.get(bb.owner as usize).map(|p| p.research).filter(|&t| t != 0) {
                     flags |= 32;
@@ -859,8 +861,13 @@ pub fn power_zones(w: &World, player: i32) -> String {
 
 /// Champs de fiche propres à une race : réserve du réseau (Souche), chenillard et usure (Transhumants).
 /// Extracteur sur un puits d'hydrocarbure : `,"well":[réserve restante ‰, débit ‰, indice du gisement]` (voir puits.rs).
+/// Extracteur des Industriels sur un gisement de minerai : `,"ore":[minerai restant, contenu total, indice du gisement]`
+/// (unités, au niveau de Forage profond de son joueur ; voir gisements.rs).
 fn well_info(w: &World, b: usize) -> String {
     let bb = &w.buildings[b];
+    if bb.def().class == BClass::Extractor && bb.kind != B_T_DRILL && crate::gisements::is_ore(&w.map, bb.link) {
+        return format!(",\"ore\":[{},{},{}]", crate::gisements::left(w, bb.link, bb.owner), crate::gisements::reserve(w, bb.link, bb.owner), bb.link);
+    }
     if bb.def().class != BClass::Extractor || bb.recipe != HYDROCARBON || !crate::puits::is_well(&w.map, bb.link) {
         return String::new();
     }

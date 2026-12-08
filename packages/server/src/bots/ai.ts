@@ -35,6 +35,7 @@ import { PERSONAS, type Persona } from "./personas.ts";
 import { Army } from "./army.ts";
 import { newArsenal, arsenalThink, type ArsenalState } from "./arsenal.ts";
 import { mineRefineThink } from "./fuel.ts";
+import { mineUpkeep } from "./mines.ts";
 import { newNavy, navyGoal, navyFactories, navyThink, type NavyState } from "./navy.ts";
 import { newLanding, landingGoal, landingFactories, landingThink, type LandingState } from "./landing.ts";
 import { intelOf, teamBoard, T, type Intel, type TeamBoard } from "./intel.ts";
@@ -164,6 +165,11 @@ export class SkirmishAI implements Bot {
   /** puits d'hydrocarbure : réserve et débit (‰) par gisement, relus toutes les 10 s (fuel.ts, `wellLevels`) */
   wells: Int32Array | null = null;
   wellsAt = -1e9;
+  /** gisements de minerai : restant et contenu total (unités) par gisement, relus toutes les 10 s (mines.ts, `oreLevels`) */
+  ores: Int32Array | null = null;
+  oresAt = -1e9;
+  /** dernier passage de `mineUpkeep` (mines épuisées) */
+  minesAt = -1e9;
   /** centrales avancées : générateurs posés à la mine de combustible de chaque gisement (fuel.ts) */
   fuelPlants: Record<number, number> = {};
   /** raffineries de carburant posées aux mines de combustible, par gisement (fuel.ts, `mineRefineryBuilder`) */
@@ -393,6 +399,7 @@ export class SkirmishAI implements Bot {
       if (t1 - t0 > 15) console.log(`[J${this.ctx.slot} t${this.tick}] lent : ${name} ${(t1 - t0).toFixed(1)} ms`);
       t0 = t1;
     };
+    mineUpkeep(this);
     engineers(this, out);
     lap("ingénieurs");
     if (this.thinkN % 2 === 0) {

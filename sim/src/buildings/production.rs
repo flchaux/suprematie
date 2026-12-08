@@ -47,6 +47,17 @@ pub(super) fn tick_extractor(w: &mut World, b: usize) {
         }
     }
     let lvl = &EXTRACTOR_LEVELS[(w.buildings[b].level as usize).min(EXTRACTOR_LEVELS.len() - 1)];
+    // puits d'hydrocarbure : le débit suit la réserve du gisement (100 % à 25 %, voir puits.rs) ; gisement de
+    // minerai : +25 %, rien une fois vide (gisements.rs)
+    let well = crate::puits::rate_of(w, b);
+    if well == 0 {
+        // gisement vide : l'extracteur s'arrête, sans consommer d'électricité ; il repart si une recherche de Forage
+        // profond le rouvre (relu toutes les 2 s)
+        let bb = &mut w.buildings[b];
+        bb.working = false;
+        bb.wake = w.tick + 40;
+        return;
+    }
     // sur un gisement d'hydrocarbure, l'extracteur fonctionne sans électricité
     let need = power_need(&w.buildings[b]);
     let s = if need == 0 { 1024 } else { use_power(w, b, need) };
@@ -55,8 +66,6 @@ pub(super) fn tick_extractor(w: &mut World, b: usize) {
     let purity = purity_of(&w.buildings[b]);
     // foreuse nomade des Transhumants : six fois plus vite sur un gisement neuf (DRILL_FRESH), moins l'usure du gisement
     let nomad = if w.buildings[b].kind == B_T_DRILL { crate::transhumants::drill_speed(w, b) } else { 1000 };
-    // puits d'hydrocarbure : le débit suit la réserve du gisement (100 % à 25 %, voir puits.rs)
-    let well = crate::puits::rate_of(w, b);
     let k = if well == 1000 { nomad } else { nomad * well / 1000 };
     let bb = &mut w.buildings[b];
     bb.working = s > 0;
@@ -69,9 +78,12 @@ pub(super) fn tick_extractor(w: &mut World, b: usize) {
         flow_add(bb, w.tick, 1);
         let it = bb.recipe as usize;
         w.players[owner].produced[it] += 1;
+        let spot = bb.link;
         if it == HYDROCARBON as usize {
-            let spot = bb.link;
             crate::puits::draw(w, spot, owner as u8);
+        } else if bb.kind != B_T_DRILL {
+            // minerai : l'extracteur des Industriels entame le gisement (la foreuse nomade a son usure)
+            crate::gisements::draw(w, spot, owner as u8);
         }
     }
 }

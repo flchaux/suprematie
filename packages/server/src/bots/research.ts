@@ -5,6 +5,7 @@ import { arsenalPacks } from "./arsenal.ts";
 import { navyResearch } from "./navy.ts";
 import { landingResearch } from "./landing.ts";
 import { availableAt } from "./factories.ts";
+import { deepWanted } from "./mines.ts";
 import type { SkirmishAI } from "./ai.ts";
 
 /** La recherche a-t-elle encore besoin de lots de ce palier ? */
@@ -52,6 +53,9 @@ export function researchMgr(ai: SkirmishAI, out: Cmd[]): void {
   // courant insuffisant (Industriels) : Hydrocarbures d'abord, qui permet de raffiner l'hydrocarbure des mines en
   // carburant (2,5 fois plus d'énergie par hydrocarbure, fuel.ts `mineRefineryBuilder`)
   if ((ai.ctx.race ?? 0) === 0 && ai.tick >= 2400 && ai.me.powerProd < ai.me.powerUse * 0.9) urgent.unshift("hydrocarbons");
+  // nos mines baissent (ou l'une est épuisée) : Forage profond suivant, qui agrandit aussi les gisements entamés
+  const deep = (ai.ctx.race ?? 0) === 0 ? deepWanted(ai) : null;
+  if (deep) urgent.push(deep);
   // l'antiaérien passe avant la marine et les transports quand l'aviation ennemie domine
   const first = [...navyResearch(ai).first, ...landingResearch(ai).first];
   // liste épuisée (ou rien d'abordable dedans) : toute autre recherche de notre race, du palier le plus bas

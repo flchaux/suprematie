@@ -569,6 +569,12 @@
         <div class="row small" title="Puits d'hydrocarbure : chaque unité tirée entame la réserve ; le débit suit la réserve, de 100 % à 25 % (plancher, gardé pour toujours)"><span class="kicker">Réserve</span> <b class="num">{Math.round(wl[0] / 10)} %</b><span class="dim num">· débit {Math.round(wl[1] / 10)} %</span></div>
         {#if wl[0] <= 0}<div class="status warn"><span class="led"></span>Puits au plancher : 25 % du débit pour toujours. Un puits neuf rendrait quatre fois plus.</div>{/if}
       {/if}
+      {#if info.ore}
+        {@const or = info.ore as number[]}
+        <div class="row small" title="Gisement de minerai : chaque unité extraite ou récoltée l'entame ; vide, l'extracteur s'arrête. Chaque recherche Forage profond (une par palier) l'agrandit, même entamé"><span class="kicker">Gisement</span> <b class="num" class:bad={or[0] <= 0}>{or[0].toLocaleString("fr-FR")}</b><span class="dim num"> sur {or[1].toLocaleString("fr-FR")} · {or[1] > 0 ? Math.round((or[0] / or[1]) * 100) : 0} %</span></div>
+        <div class="upbar"><span style="width: {or[1] > 0 ? Math.min(100, (or[0] / or[1]) * 100) : 0}%"></span></div>
+        {#if or[0] <= 0}<div class="status warn"><span class="led"></span>Gisement épuisé : l'extracteur est à l'arrêt. Ouvrez un autre gisement, ou creusez plus profond (Forage profond).</div>{/if}
+      {/if}
       {#if (bdef.key === "geothermal" || info.transh?.steam) && info.build >= 65536}
         {@const out = info.genOut ?? 0}
         {@const purity = info.transh?.steam ? info.transh.geyser : info.purity || 100}
@@ -843,7 +849,7 @@
         {#if info.build >= 65536}
           <div class="row small" title="Dernière minute, par rapport au maximum"><span class="kicker">Débit</span> <Item id={info.recipe} size={16} /> <b class="num">{fmt1(fnow)}</b> /min sur la dernière minute · <span class="num pct" class:good={pct >= 90} class:warn={pct < 50}>{pct} %</span> <span class="dim">du max</span></div>
           <div class="perfbar"><span style:width={pct + "%"}></span></div>
-          <div class="row small" title={m ? `Vitesse${m.lv ? ` × ${fmtX(m.speed)} (niveau ${m.lv})` : ""} × ${fmtX(m.purity)} (pureté) × ${fmtX(m.clock)} (cadence)${info.well ? ` × ${fmtX((info.well as number[])[1] / 1000)} (réserve du puits)` : ""}` : ""}><span class="kicker">Au maximum</span> <span class="pm good"><Item id={info.recipe} size={14} />+{fmt1(fmax)}</span><span class="dim"> /min</span></div>
+          <div class="row small" title={m ? `Vitesse${m.lv ? ` × ${fmtX(m.speed)} (niveau ${m.lv})` : ""} × ${fmtX(m.purity)} (pureté) × ${fmtX(m.clock)} (cadence)${info.well ? ` × ${fmtX((info.well as number[])[1] / 1000)} (réserve du puits)` : ""}${info.ore ? ((info.ore as number[])[0] > 0 ? " × 1,25 (minerai)" : " × 0 (gisement épuisé)") : ""}` : ""}><span class="kicker">Au maximum</span> <span class="pm good"><Item id={info.recipe} size={14} />+{fmt1(fmax)}</span><span class="dim"> /min</span></div>
         {/if}
       {:else if bdef.cls === BClass.Belt && bdef.collect}
         <div class="row"><span class="kicker">Surplus mis en dépôt</span> <span class="num">{info.out ?? 0}</span></div>
@@ -1285,7 +1291,7 @@
       <div class="ht">
         <div class="kicker">{dep.kind === GEYSER ? "Source de vapeur" : "Gisement"}</div>
         <b class="title">{dep.kind === GEYSER ? "Geyser" : (d.items[dep.kind]?.name ?? "?")}</b>
-        <span class="dim small">{ui.selWell ? "Puits : s'épuise jusqu'au quart de son débit" : "Inépuisable"} · case {dep.x}, {dep.y}</span>
+        <span class="dim small">{ui.selWell ? "Puits : s'épuise jusqu'au quart de son débit" : ui.selOre ? (ui.selOre.left <= 0 ? "Épuisé" : "S'épuise") : "Inépuisable"} · case {dep.x}, {dep.y}</span>
       </div>
     </div>
     <div class="row"><span class="kicker">Pureté</span> <b class="purity p{dep.purity}">{dep.purity >= 200 ? "Pur" : dep.purity <= 50 ? "Impur" : "Normal"}</b><span class="dim small num">· rendement ×{(dep.purity / 100).toLocaleString("fr-FR")}</span></div>
@@ -1293,6 +1299,11 @@
       {@const wl = ui.selWell}
       <div class="row" title="Chaque unité tirée entame la réserve ; le débit suit la réserve, de 100 % à 25 % (plancher, gardé pour toujours)"><span class="kicker">Réserve</span> <b class="num">{Math.round(wl.left / 10)} %</b><span class="dim small num">· débit {Math.round(wl.rate / 10)} %</span></div>
       {#if wl.left <= 0}<div class="status warn"><span class="led"></span>Puits au plancher : 25 % de son débit, pour toujours. Cherchez des puits neufs, surtout en zone disputée.</div>{/if}
+    {/if}
+    {#if ui.selOre}
+      {@const or = ui.selOre}
+      <div class="row" title="Chaque unité extraite par un extracteur ou récoltée l'entame ; vide, l'extracteur s'arrête. Chaque recherche Forage profond (une par palier) l'agrandit, même entamé. La foreuse nomade des Transhumants ne l'entame pas"><span class="kicker">Reste</span> <b class="num" class:bad={or.left <= 0}>{or.left.toLocaleString("fr-FR")}</b><span class="dim small num"> sur {or.total.toLocaleString("fr-FR")} · {or.total > 0 ? Math.round((or.left / or.total) * 100) : 0} %</span></div>
+      {#if or.left <= 0}<div class="status warn"><span class="led"></span>Gisement épuisé : un extracteur n'en tire plus rien. Forage profond le rouvrirait.</div>{/if}
     {/if}
     {#if depUser}
       <div class="status {depUser.owner === ui.me ? 'good' : 'warn'}"><span class="led"></span>Exploité par {depUser.owner === ui.me ? "vous" : (ui.names[depUser.owner] ?? "un autre joueur")} ({d.buildings[depUser.kind]?.name})</div>

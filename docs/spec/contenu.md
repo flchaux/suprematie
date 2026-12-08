@@ -38,6 +38,8 @@ Six paliers de recherche, chacun avec son lot. Une recherche d'un palier demande
 
 Les quantités, les coûts et les durées de recherche sont fixés pendant l'équilibrage.
 
+Forage profond I à V, une recherche par palier de 1 à 5 : chacune agrandit les gisements de minerai, même entamés (800 unités pour un gisement normal, puis 1 200, 1 700, 2 400, 3 300 et 4 500). Voir « Gisements qui s'épuisent » dans [economie.md](economie.md).
+
 File de recherche (`Player::research`, `research_queue` ; ordre `O_RESEARCH_QUEUE` = 22, [recherche]) :
 
 - Une recherche se paie au fil de la progression, pas au départ : chaque cycle d'un bâtiment de recherche consomme en commençant un lot de chaque palier (Industriels), de l'ADN (Souche) ou des relevés (Transhumants), et compte une unité à la fin (`tech_progress`). Une recherche en file n'a donc rien coûté.

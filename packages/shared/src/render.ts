@@ -76,6 +76,9 @@ export const EV = {
   INVASION: 111,
   /** mine IEM qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine) */
   EMP: 112,
+  /** gisement de minerai vidé (son extracteur s'arrête) : (joueur qui a tiré la dernière unité, x, y du centre du
+   * gisement, indice du gisement ; sim/src/gisements.rs) */
+  ORE_EMPTY: 113,
 } as const;
 /**
  * Phases de EV.WORM : présage (le sable ondule), frappe (il crève le sable), plongée, mort, présage retombé (les

@@ -9,7 +9,7 @@ type In =
   | { type: "snapshot"; wasmUrl: string; tick: number; data: Uint8Array }
   | { type: "tick"; tick: number; orders: number[] }
   | { type: "view"; x0: number; y0: number; x1: number; y1: number; detail: number; player: number; pins?: number[] }
-  | { type: "query"; reqId: number; q: "building" | "unit" | "canPlace" | "buildingAt" | "canPlaceMany" | "lineCost" | "soil" | "terra" | "soilPreview" | "twinPreview" | "formation" | "reachStock" | "wreckAt" | "orders" | "planned" | "researchQueue" | "powerZones" | "logiNet" | "zoneEconomy" | "beltPath" | "labs" | "planMove" | "wells" | "quickFactories" | "mapBuildings"; a: number[] }
+  | { type: "query"; reqId: number; q: "building" | "unit" | "canPlace" | "buildingAt" | "canPlaceMany" | "lineCost" | "soil" | "terra" | "soilPreview" | "twinPreview" | "formation" | "reachStock" | "wreckAt" | "orders" | "planned" | "researchQueue" | "powerZones" | "logiNet" | "zoneEconomy" | "beltPath" | "labs" | "planMove" | "wells" | "ores" | "quickFactories" | "mapBuildings"; a: number[] }
   | { type: "replay"; speed: number }
   | { type: "replayEnd"; tick: number }
   | { type: "pause"; paused: boolean }
@@ -139,6 +139,7 @@ onmessage = async (e: MessageEvent<In>) => {
       else if (m.q === "planMove") result = sim.planMovePreview(m.a);
       else if (m.q === "researchQueue") result = Array.from(sim.researchQueue(m.a[0]));
       else if (m.q === "wells") result = Array.from(sim.wellLevels());
+      else if (m.q === "ores") result = Array.from(sim.oreLevels(m.a[0]));
       else if (m.q === "powerZones") result = sim.powerZones(m.a[0]);
       else if (m.q === "logiNet") result = sim.logiNet(m.a[0], m.a[1]);
       else if (m.q === "zoneEconomy") result = sim.zoneEconomy(m.a[0], m.a[1], m.a[2]);

@@ -16,12 +16,14 @@ beforeAll(async () => {
 });
 
 describe("données", () => {
-  it("contient 124 unités (des Industriels et de la faune, dont les trois voitures du train blindé, le ver des dunes et le tripode, 28 de la Souche dont 3 œufs, 2 chrysalides et 3 géants, 28 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier, le mécano, le Bouvier, le Gardian et la mine IEM), 86 bâtiments (53 dont le relais logistique, 22 dont le terraformeur, 11 : neuf modules, le poteau nomade et le groupe de l'Arche) et 131 recherches (50, 48, 33)", () => {
+  it("contient 124 unités (des Industriels et de la faune, dont les trois voitures du train blindé, le ver des dunes et le tripode, 28 de la Souche dont 3 œufs, 2 chrysalides et 3 géants, 28 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier, le mécano, le Bouvier, le Gardian et la mine IEM), 86 bâtiments (53 dont le relais logistique, 22 dont le terraformeur, 11 : neuf modules, le poteau nomade et le groupe de l'Arche) et 138 recherches (57 dont les cinq Forage profond, 48, 33)", () => {
     expect(data.units.length).toBe(124);
     expect(data.buildings.length).toBe(91);
     expect(data.buildings.filter((b) => b.race === 1).length).toBe(22);
     expect(data.buildings.filter((b) => b.race === 2).length).toBe(11);
-    expect(data.techs.length).toBe(134);
+    expect(data.techs.length).toBe(139);
+    expect(data.techs.filter((t) => !t.race).length).toBe(58);
+    expect(data.techs.filter((t) => t.key.startsWith("deep_mining")).map((t) => t.tier)).toEqual([1, 2, 3, 4, 5]);
     expect(data.techs.filter((t) => t.race === 2).length).toBe(33);
     expect(data.techs.filter((t) => t.race === 1).length).toBe(48);
     expect(data.races.map((r) => r.key)).toEqual(["industriels", "souche", "transhumants"]);

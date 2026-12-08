@@ -157,6 +157,15 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         // (seule « Énergie insuffisante » s'affiche : energyAlerts.ts)
         if (a === ui.me) note(gc, { kind: type === EV.FUEL_DRY ? "fuelDry" : "fuelLow", tick, x: c / TILE, z: d / TILE, sub: e });
         break;
+      case EV.ORE_EMPTY:
+        // gisement de minerai vidé : son extracteur s'arrête ; message à l'écran et journal (sim gisements.rs)
+        if (a === ui.me) {
+          const kind = gc.map?.spots[e]?.kind ?? -1;
+          note(gc, { kind: "oreEmpty", tick, x: c / TILE, z: d / TILE, item: kind });
+          const name = (gc.data?.items[kind]?.name ?? "minerai").toLowerCase();
+          pushMessage(`Gisement épuisé (${name}) : son extracteur s'arrête. Ouvrez-en un autre, ou creusez plus profond (Forage profond)`, "alert");
+        }
+        break;
       case EV.WELL_FLOOR:
         // puits d'hydrocarbure au plancher : journal seulement, pas de message à l'écran
         if (a === ui.me) note(gc, { kind: "wellFloor", tick, x: c / TILE, z: d / TILE });

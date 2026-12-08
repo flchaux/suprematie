@@ -2,8 +2,9 @@
 //!
 //! - Chaque gisement d'hydrocarbure a une réserve : `WELL_RESERVE` unités pour un gisement normal, × sa pureté
 //!   (impur 375, normal 750, pur 1 500). Toute unité tirée du gisement l'entame : extracteur, foreuse nomade des
-//!   Transhumants, récolte d'un ingénieur (ou d'un commandant, s'il savait récolter l'hydrocarbure). Les autres
-//!   gisements (fer, cuivre, silicium, cristal, geysers) ne s'épuisent pas.
+//!   Transhumants, récolte d'un ingénieur (ou d'un commandant, s'il savait récolter l'hydrocarbure). Les gisements de
+//!   minerai (fer, cuivre, silicium, cristal) s'épuisent autrement (gisements.rs, même tableau `World::wells`) ; les
+//!   geysers jamais.
 //! - Débit (‰) : `WELL_FLOOR` + (1 000 − `WELL_FLOOR`) × réserve restante / réserve initiale, de 100 % (plein) à
 //!   25 % (vide), puis 25 % pour toujours : le puits ne tarit jamais. Il multiplie la pureté, le niveau et la cadence de
 //!   l'extracteur. Avec ce débit linéaire en la réserve, le débit décroît en exponentielle : la moitié du débit au bout
@@ -64,11 +65,15 @@ pub fn rate(w: &World, i: u32) -> u32 {
     WELL_FLOOR + (1000 - WELL_FLOOR) * (r - drawn(w, i).min(r)) / r
 }
 
-/// Débit (‰) du puits sous l'extracteur `b` (son gisement est dans `link`) ; 1 000 ailleurs.
+/// Débit (‰) du gisement sous l'extracteur `b` (son gisement est dans `link`) : puits d'hydrocarbure selon sa réserve,
+/// gisement de minerai selon gisements.rs (+25 %, 0 s'il est vide) ; 1 000 ailleurs.
 #[inline]
 pub fn rate_of(w: &World, b: usize) -> u32 {
     let bb = &w.buildings[b];
-    if bb.recipe != HYDROCARBON || bb.def().class != BClass::Extractor {
+    if bb.recipe != HYDROCARBON {
+        return crate::gisements::rate_of(w, b);
+    }
+    if bb.def().class != BClass::Extractor {
         return 1000;
     }
     rate(w, bb.link)

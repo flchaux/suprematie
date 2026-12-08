@@ -22,6 +22,7 @@ pub mod fixed;
 pub mod flow;
 pub mod formation;
 pub mod gabarits;
+pub mod gisements;
 pub mod grid;
 pub mod liaisons;
 pub mod logistics;
@@ -216,6 +217,14 @@ pub extern "C" fn map_info() -> *const u8 {
 #[no_mangle]
 pub extern "C" fn well_levels() -> *const u8 {
     let v = with_world(|w| puits::levels(w), Vec::new());
+    set_out_i32(&v)
+}
+
+/// Gisements de minerai pour le joueur `p` : par gisement (ordre de `map_info`), minerai restant et contenu total à
+/// son niveau de Forage profond (unités ; -1, -1 : ne s'épuise pas ainsi ; voir gisements.rs).
+#[no_mangle]
+pub extern "C" fn ore_levels(p: i32) -> *const u8 {
+    let v = with_world(|w| gisements::levels(w, p.clamp(0, 255) as u8), Vec::new());
     set_out_i32(&v)
 }
 
@@ -730,6 +739,8 @@ pub extern "C" fn game_winner() -> i32 {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod gisements_tests;
 #[cfg(test)]
 mod ravitaillement_tests;
 #[cfg(test)]

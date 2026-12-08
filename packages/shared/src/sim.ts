@@ -13,6 +13,7 @@ export interface SimExports {
   data_json(): number;
   map_info(): number;
   well_levels(): number;
+  ore_levels(p: number): number;
   map_heights(): number;
   map_biomes(): number;
   bot_dump(): number;
@@ -140,6 +141,11 @@ export class Sim {
   /** Puits d'hydrocarbure : par gisement (ordre de `mapInfo`), réserve restante et débit en ‰ (sim puits.rs). */
   wellLevels(): Int32Array {
     return this.outI32(this.ex.well_levels());
+  }
+  /** Gisements de minerai pour le joueur `p` : par gisement (ordre de `mapInfo`), minerai restant et contenu total à son
+   * niveau de Forage profond (unités ; -1, -1 : ne s'épuise pas ainsi ; sim gisements.rs). */
+  oreLevels(p: number): Int32Array {
+    return this.outI32(this.ex.ore_levels(p));
   }
   mapHeights(): Uint8Array {
     return this.outBytes(this.ex.map_heights());

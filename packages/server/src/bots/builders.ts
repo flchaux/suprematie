@@ -15,6 +15,7 @@ import { newProject, busProject, type Project, type SpotState } from "./engineer
 import { fuelShort, fuelWeak, fuelBuilders } from "./fuel.ts";
 import { planPowerGen, repowerBuilder } from "./power.ts";
 import { feedBuilders } from "./feed.ts";
+import { oreOpen } from "./mines.ts";
 import type { SkirmishAI } from "./ai.ts";
 
 export interface EngBuilder {
@@ -346,7 +347,7 @@ export function makeExtractor(ai: SkirmishAI, m: Module, ore: number): Project |
   const hx = ai.planner.wx(m, 0, 0);
   const hy = ai.planner.wy(m, 0, 0);
   const cand = ai.spots
-    .filter((s) => s.kind === ore && s.st === 0 && s.next <= ai.tick && Math.hypot(s.x - m.cx, s.y - m.cy) < m.L / 2 + (ore === ai.ids.item.hydrocarbon ? 50 : m.id === 0 ? (ore === ai.ids.item.iron_ore && moduleExt(ai, m, ore) < 3 && ai.stock(ai.ids.item.iron_plate) < 120 && ai.tick > 6000 ? 60 : 34) : ore === ai.ids.item.iron_ore ? 60 : 40))
+    .filter((s) => s.kind === ore && s.st === 0 && s.next <= ai.tick && oreOpen(ai, s) && Math.hypot(s.x - m.cx, s.y - m.cy) < m.L / 2 + (ore === ai.ids.item.hydrocarbon ? 50 : m.id === 0 ? (ore === ai.ids.item.iron_ore && moduleExt(ai, m, ore) < 3 && ai.stock(ai.ids.item.iron_plate) < 120 && ai.tick > 6000 ? 60 : 34) : ore === ai.ids.item.iron_ore ? 60 : 40))
     .map((s) => ({ s, d: Math.hypot(s.x - hx, s.y - hy) }))
     .sort((a, b) => a.d - b.d);
   for (const { s } of cand.slice(0, 3)) {
@@ -374,6 +375,8 @@ export function makeExtractor(ai: SkirmishAI, m: Module, ore: number): Project |
       continue;
     }
     s.st = 1;
+    // mine du tapis principal : une mine épuisée y rend sa place (mines.ts)
+    (s as SpotState & { bus?: boolean }).bus = !toDepot;
     if (!toDepot) ai.busMines.set(m.id * 100 + ore, busMines + 1);
     for (const pl of places) {
       const bd = ai.ctx.data.buildings[pl.kind];
@@ -500,7 +503,7 @@ export function makeModule(ai: SkirmishAI): Project | null {
   const comp = landComponents(ai.ctx.map);
   const homeComp = comp[hy * ai.ctx.map.w + hx];
   const cands = ai.spots
-    .filter((s) => s.st === 0 && (s.kind === it.iron_ore || s.kind === it.copper_ore))
+    .filter((s) => s.st === 0 && (s.kind === it.iron_ore || s.kind === it.copper_ore) && oreOpen(ai, s))
     .map((s) => {
       const d = Math.hypot(s.x - hx, s.y - hy);
       const toward = ((s.x - hx) * ai.enemyDir[0] + (s.y - hy) * ai.enemyDir[1]) / (d || 1);
@@ -508,7 +511,7 @@ export function makeModule(ai: SkirmishAI): Project | null {
       let dens = 0;
       let hydro = false;
       for (const o of ai.spots) {
-        if (o === s || o.st !== 0 || Math.abs(o.x - s.x) >= 30 || Math.abs(o.y - s.y) >= 30) continue;
+        if (o === s || o.st !== 0 || Math.abs(o.x - s.x) >= 30 || Math.abs(o.y - s.y) >= 30 || !oreOpen(ai, o)) continue;
         dens += o.kind === it.iron_ore ? 2 : o.kind === it.copper_ore ? 1 : 0;
         if (o.kind === it.hydrocarbon) hydro = true;
       }

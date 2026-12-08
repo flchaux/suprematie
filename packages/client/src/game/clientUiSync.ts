@@ -217,11 +217,21 @@ export function updateUi(c: GameClient): void {
   if (ui.gameOver === null && f.winner !== -1 && ui.replay) ui.gameOver = { winner: f.winner, replay: "", won: false };
 }
 
-/** Gisement sélectionné : réserve et débit d'un puits d'hydrocarbure (sim puits.rs) ; null pour les autres gisements. */
+/** Gisement sélectionné : réserve et débit d'un puits d'hydrocarbure (sim puits.rs), minerai restant d'un gisement de
+ * minerai (sim gisements.rs) ; null pour les autres. */
 function refreshWell(c: GameClient): void {
   const dep = ui.selDeposit;
   const spots = c.map?.spots;
-  const i = dep && spots && c.data?.items[dep.kind]?.key === "hydrocarbon" ? spots.findIndex((s) => s.x === dep.x && s.y === dep.y) : -1;
+  const key = dep ? c.data?.items[dep.kind]?.key : undefined;
+  const ore = key === "iron_ore" || key === "copper_ore" || key === "silicon" || key === "crystal";
+  const j = dep && spots && ore ? spots.findIndex((s) => s.x === dep.x && s.y === dep.y) : -1;
+  if (j < 0) ui.selOre = null;
+  else
+    void c.query<number[] | null>("ores", [Math.max(0, ui.me)]).then((r) => {
+      if (ui.selDeposit !== dep) return;
+      ui.selOre = r && r.length >= 2 * j + 2 && r[2 * j + 1] >= 0 ? { left: r[2 * j], total: r[2 * j + 1] } : null;
+    });
+  const i = dep && spots && key === "hydrocarbon" ? spots.findIndex((s) => s.x === dep.x && s.y === dep.y) : -1;
   if (i < 0) {
     ui.selWell = null;
     return;

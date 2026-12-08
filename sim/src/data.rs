@@ -731,8 +731,10 @@ pub const T_CMD_SHIELD: u8 = 24;
 pub const T_CMD_CANNON: u8 = 34;
 pub const T_CMD_TELEPORT: u8 = 35;
 pub const T_LOGISTICS3: u8 = 31;
+/// Forage profond I (les quatre suivants à la suite, voir gisements.rs)
+pub const T_DEEP_MINING1: u8 = 134;
 
-pub const TECHS: [TechDef; 134] = [
+pub const TECHS: [TechDef; 139] = [
     t!("none", "Base", 0, 0, 0, [], ""),
     t!("automation", "Automatisation", 1, 10, 5, [], "Bras long, rail et gare, répartiteur ; améliorations : extracteur, générateur et dépôt"),
     t!("land_prod", "Production terrestre", 1, 15, 5, [], "Usine terrestre, drone ingénieur, robot de ligne, moto-glisseur, char léger"),
@@ -878,6 +880,12 @@ pub const TECHS: [TechDef; 134] = [
     t!("rotary_guns", "Armes rotatives", 2, 20, 8, [2], "Robot mitrailleur"),
     t!("flamers", "Lance-flammes", 2, 20, 8, [5], "Tourelle lance-flammes"),
     t!("laser_turret", "Tourelle laser", 5, 60, 15, [14, 20], "Tourelle laser"),
+    // ----- Industriels, suite : Forage profond, une recherche par palier (voir gisements.rs) -----
+    t!("deep_mining1", "Forage profond I", 1, 10, 5, [], "Gisements de minerai : 1 200 unités au lieu de 800 (gisement normal), y compris ceux déjà entamés"),
+    t!("deep_mining2", "Forage profond II", 2, 15, 8, [T_DEEP_MINING1, T_AUTOMATION], "Gisements de minerai : 1 700 unités (gisement normal), y compris ceux déjà entamés"),
+    t!("deep_mining3", "Forage profond III", 3, 25, 10, [T_DEEP_MINING1 + 1, T_ELECTRONICS], "Gisements de minerai : 2 400 unités (gisement normal), y compris ceux déjà entamés"),
+    t!("deep_mining4", "Forage profond IV", 4, 35, 12, [T_DEEP_MINING1 + 2, T_CHEMISTRY], "Gisements de minerai : 3 300 unités (gisement normal), y compris ceux déjà entamés"),
+    t!("deep_mining5", "Forage profond V", 5, 45, 15, [T_DEEP_MINING1 + 3, T_CRYSTAL_REFINING], "Gisements de minerai : 4 500 unités (gisement normal), y compris ceux déjà entamés"),
 ];
 const _: () = assert!(TECHS.len() <= crate::world::MAX_TECHS, "trop de recherches pour world::Techs");
 /// Recherches qui débloquent des améliorations des Transhumants (indices dans TECHS).

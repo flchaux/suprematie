@@ -7,6 +7,7 @@ import { TILE, dist2 } from "./util.ts";
 import type { Module, Placement, Slot, CellSlot } from "./layout.ts";
 import { engBuilders } from "./builders.ts";
 import { stalled } from "./fuel.ts";
+import { oreLeft } from "./mines.ts";
 import { trackWired } from "./power.ts";
 import { route } from "./paths.ts";
 import { kindPowers } from "./intel.ts";
@@ -458,6 +459,8 @@ export function harvestIdle(ai: SkirmishAI, u: BotUnit, out: Cmd[]): boolean {
     if ((s.st !== 0 && !(dark && s.st === 1)) || ai.projects.some((p) => p.spot === s)) continue;
     const r = smeltRecipe(ai.ctx.data, s.kind);
     if (r < 0 || !ai.has(ai.ctx.data.recipes[r].tech)) continue;
+    // gisement épuisé pour nous : la récolte n'en tire plus rien (mines.ts)
+    if (oreLeft(ai, s) === 0) continue;
     if (dist2(s.x * TILE, s.y * TILE, bx, by) > (30 * TILE) ** 2) continue;
     if (!dark && ai.ctx.sim.tileInfo(s.x, s.y) > 0) continue;
     // le produit le plus rare d'abord, puis le plus proche

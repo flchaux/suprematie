@@ -99,6 +99,9 @@ export const ui = $state({
   selDeposit: null as null | { kind: number; x: number; y: number; purity: number },
   /** puits d'hydrocarbure sélectionné : réserve restante et débit, en ‰ (sim puits.rs ; requête `wells`) */
   selWell: null as null | { left: number; rate: number },
+  /** gisement de minerai sélectionné : minerai restant et contenu total à notre niveau de Forage profond (sim
+   * gisements.rs ; requête `ores`) */
+  selOre: null as null | { left: number; total: number },
   /** construction prévue sélectionnée (fantôme : ordre non commencé ou bâtiment à reconstruire) */
   selPlan: null as null | { kind: number; x: number; y: number; dir: number },
   /** constructions prévues sélectionnées (Maj + clic, cadre) ; `selPlan` est la première. Maj + glisser les déplace */

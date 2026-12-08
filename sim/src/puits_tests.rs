@@ -1,5 +1,5 @@
 //! Tests des puits d'hydrocarbure qui faiblissent (voir puits.rs) : le débit suit la réserve jusqu'au plancher,
-//! toute unité tirée l'entame (extracteur, foreuse nomade, récolte), les autres gisements ne s'épuisent pas, la
+//! toute unité tirée l'entame (extracteur, foreuse nomade, récolte), les autres gisements ne sont pas des puits, la
 //! réserve est sauvegardée, et la carte place des puits en zone disputée.
 
 use crate::data::*;
@@ -169,16 +169,16 @@ fn nomad_drill_draws_from_the_well() {
     assert_eq!(puits::drawn(&w, oil), n, "et entame la réserve");
 }
 
-/// Le fer (comme le cuivre, le silicium, le cristal et les geysers) ne s'épuise pas.
+/// Le fer (comme le cuivre, le silicium, le cristal et les geysers) n'est pas un puits : il ne faiblit pas jusqu'à un
+/// plancher (il s'épuise autrement, voir gisements.rs et gisements_tests.rs).
 #[test]
-fn iron_never_runs_out() {
+fn iron_is_not_a_well() {
     let (mut w, _, iron) = world();
     let e = extractor(&mut w, 100, 100);
     assert_eq!(w.buildings[e].link, iron);
     let (a, _) = run(&mut w, e, 3000);
     let (b, _) = run(&mut w, e, 3000);
-    assert!(a >= 95 && a.abs_diff(b) <= 1, "débit constant : {a} puis {b}");
-    assert_eq!(puits::drawn(&w, iron), 0);
+    assert!(a >= 95 && a.abs_diff(b) <= 1, "débit constant tant qu'il reste du minerai : {a} puis {b}");
     assert_eq!(puits::rate(&w, iron), 1000);
     assert_eq!(puits::reserve(&w.map, iron), 0);
     let levels = puits::levels(&w);

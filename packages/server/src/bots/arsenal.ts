@@ -16,6 +16,7 @@ import { landComponents } from "./land.ts";
 import { newProject } from "./engineers.ts";
 import { slotKind, slotRecipe, slotEst, slotAvailable, hasFactorySlot } from "./builders.ts";
 import { researchWants } from "./research.ts";
+import { oreOpen, dryAt } from "./mines.ts";
 import type { SkirmishAI, EngBuilder } from "./ai.ts";
 
 /** Ateliers de la rangée centrale ; les câbles vont droit à l'atelier de circuits collé (voir planArsenal). */
@@ -308,7 +309,7 @@ function makeArsenal(ai: SkirmishAI) {
   const reach = ai.planner.linkReach(mx, my, 95);
   let any = false;
   // sans liaison, il faut au moins deux gisements de fer à soi
-  const mines = ai.spots.filter((s) => s.kind === ai.ids.item.iron_ore && s.st === 0 && Math.hypot(s.x - hx, s.y - hy) < 60 && comp[s.y * ai.ctx.map.w + s.x] === homeComp).length;
+  const mines = ai.spots.filter((s) => s.kind === ai.ids.item.iron_ore && s.st === 0 && oreOpen(ai, s) && Math.hypot(s.x - hx, s.y - hy) < 60 && comp[s.y * ai.ctx.map.w + s.x] === homeComp).length;
   const weight = (x: number, y: number, tx: number, ty: number): number => {
     if (x < 1 || y < 1 || x >= ai.ctx.map.w - 1 || y >= ai.ctx.map.h - 1 || comp[y * ai.ctx.map.w + x] !== homeComp) return Infinity;
     // près du dépôt principal (le tapis qui l'alimente), puis près de la côte ; pas vers l'ennemi
@@ -460,7 +461,7 @@ function makeMine(ai: SkirmishAI, ore: number) {
   const smelt = ore === it.iron_ore || ore === it.copper_ore;
   const cand = ai.spots
     .map((s, i) => ({ s, i, d: Math.hypot(s.x - dx, s.y - dy) }))
-    .filter((c) => c.s.kind === ore && c.s.st === 0 && c.s.next <= ai.tick && c.d < 62 && comp[c.s.y * w + c.s.x] === home)
+    .filter((c) => c.s.kind === ore && c.s.st === 0 && c.s.next <= ai.tick && oreOpen(ai, c.s) && c.d < 62 && comp[c.s.y * w + c.s.x] === home)
     .sort((a, b) => a.d - b.d);
   lockFronts(ai);
   for (const { s, i, d } of cand.slice(0, 3)) {
@@ -640,7 +641,8 @@ function upgrades(ai: SkirmishAI, dep: BotBuilding, out: Cmd[]): void {
   const near = ai.ix.buildingsBy[ai.ctx.slot].filter((b) => b.build >= BUILD_FULL && Math.hypot(b.x - dep.x, b.y - dep.y) <= reach);
   if (near.some((b) => b.upgrading && b.kind !== ai.ids.b.depot)) return;
   const ext = near.filter((b) => b.kind === ai.ids.b.extractor && b.level === 0);
-  const iron = ext.find((b) => b.recipe === it.iron_ore);
+  // pas d'amélioration sur un gisement épuisé (mines.ts)
+  const iron = ext.find((b) => b.recipe === it.iron_ore && !dryAt(ai, b.x, b.y));
   // une fonderie collée à un extracteur déjà amélioré
   const furnace = near.find((b) => b.kind === ai.ids.b.furnace && b.level === 0 && b.recipe === ai.ids.r.iron_plate && near.some((e) => e.kind === ai.ids.b.extractor && e.level > 0 && Math.abs(e.x - b.x) <= 2 && Math.abs(e.y - b.y) <= 2));
   const hydro = ai.dryGens > 0 ? ext.find((b) => b.recipe === it.hydrocarbon) : undefined;
