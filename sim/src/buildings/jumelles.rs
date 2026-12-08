@@ -373,7 +373,7 @@ fn share_inputs(w: &mut World, b: usize, twins: &[usize]) {
                 let (hi, lo, hv, lv) = if rb < rc { (b, c, mine, theirs) } else { (c, b, theirs, mine) };
                 let (from, to, mut k) = if hv < need && lv > 0 {
                     (lo, hi, (need - hv).min(lv))
-                } else if hv >= lv + 2 && hv >= 2 * need + 1 {
+                } else if hv >= lv + 2 && hv > 2 * need {
                     let fed = if lo == b { *b_feed.get_or_insert_with(|| own_feed(w, b)) } else { *c_feed.get_or_insert_with(|| own_feed(w, c)) };
                     let k = if !fed {
                         1
