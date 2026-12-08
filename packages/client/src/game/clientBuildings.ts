@@ -4,7 +4,7 @@
 // Méthodes de GameClient (client.ts) sorties en fonctions libres : le client est leur premier paramètre, `c`
 // (`gc` dans les fonctions qui ont déjà une variable `c`).
 import * as Ord from "@supreme/shared/orders.ts";
-import { UNIT_WORDS, BUILDING_WORDS, WRECK_WORDS, UF, BClass, pausableClass } from "@supreme/shared";
+import { UNIT_WORDS, BUILDING_WORDS, WRECK_WORDS, UF, BClass, pausableClass, prioritySettable } from "@supreme/shared";
 import { groundHeight } from "../render/terrain.ts";
 import { ui, pushMessage, hasTechUI } from "./state.svelte.ts";
 import { sfx } from "../audio/sound.ts";
@@ -48,6 +48,23 @@ export function upgradeSelectedWalls(c: GameClient): void {
   const refs = new Set(p.refs);
   ui.selBuildings = ui.selBuildings.map((b) => (refs.has(b.ref) ? { ...b, upg: true } : b));
   sfx.confirm();
+}
+/** Nos bâtiments consommateurs de la sélection (terminés ou en chantier), qui prennent une priorité, et leur priorité. */
+export function prioritySelection(c: GameClient): { ref: number; prio: number }[] {
+  return ui.selBuildings.filter((b) => b.owner === ui.me && c.data?.buildings[b.kind] && prioritySettable(c.data.buildings[b.kind])).map((b) => ({ ref: b.ref, prio: b.prio ?? 0 }));
+}
+/**
+ * Boutons de priorité (haute, normale, basse) : la pose sur tous les bâtiments consommateurs sélectionnés.
+ * L'état affiché suit tout de suite, la simulation confirme ensuite.
+ */
+export function setPrioritySelected(c: GameClient, prio: number): void {
+  const l = c.prioritySelection();
+  if (!l.length) return;
+  c.cmd(Ord.setPriority(l.map((b) => b.ref), prio));
+  const refs = new Set(l.map((b) => b.ref));
+  ui.selBuildings = ui.selBuildings.map((b) => (refs.has(b.ref) ? { ...b, prio } : b));
+  if (ui.buildingInfo && ui.selBuilding && refs.has(ui.selBuilding.ref)) ui.buildingInfo = { ...ui.buildingInfo, prio };
+  sfx.click();
 }
 
 /** Transhumants : la soute sélectionnée, ou l'Arche sélectionnée seule, attelle un chariot de convoi. */

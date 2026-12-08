@@ -19,6 +19,7 @@ import { refreshPlanned } from "./clientPlans.ts";
 import { drawMinimap, refreshMapSight, syncGhosts } from "./clientMinimap.ts";
 import { paintLogiView, updateLogiView } from "./clientLogi.ts";
 import { paintPowerSel, updatePowerSel } from "./clientPower.ts";
+import { updateFerries } from "./clientFerries.ts";
 import { GS_COUNT, countStates, machineCause, machineState } from "../render/bottlenecks.ts";
 
 // mode test : pas de rendu 3D (tests automatisés dans Chrome sans GPU)
@@ -166,6 +167,8 @@ export function loop(gc: GameClient, now: number): void {
     // fantômes sélectionnés disparus (chantier posé, annulé…) : fiche refermée
     void gc.query<Int32Array | null>("planned", [ui.me]).then((r) => refreshPlanned(gc, r ?? []));
   }
+  // navettes de transport de l'équipe (sans touche maintenue) et aperçu de leur pose
+  updateFerries(gc, now);
   sc.rangeCircles = ui.gfx.ranges === false ? null : selectionRanges(gc, now);
   // bâtiments vus sur toute la carte (minicarte) et mémoire des bâtiments ennemis, deux fois par seconde
   if (gc.frame && now - gc.mapSightAt > 500) void refreshMapSight(gc);

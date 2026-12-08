@@ -55,7 +55,10 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   sauvegarde plus ancienne.
 /// - 27 : invasions de tripodes (`Nature::invasion`, à la fin ; voir invasion.rs) ; aucune invasion dans une
 ///   sauvegarde plus ancienne.
-pub const VERSION: u32 = 27;
+/// - 28 : priorité des bâtiments consommateurs (`Building::prio`, ordre `O_SET_PRIORITY`) et demandes et
+///   satisfactions par priorité des zones électriques (`Net`, voir priorite.rs) ; normale partout dans une
+///   sauvegarde plus ancienne.
+pub const VERSION: u32 = 28;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])

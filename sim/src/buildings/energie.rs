@@ -93,7 +93,9 @@ pub(super) fn feed_generator_from_depot(w: &mut World, b: usize) {
             continue;
         }
         // le premier dépôt collé (plus petit indice ; Transhumants : la soute du réseau la plus proche) qui en a
-        if let Some(&d) = depots.iter().find(|&&d| crate::drones::has(&w.buildings[d].stash, it) > 0) {
+        // priorités (priorite.rs) : un dépôt qui n'a plus de quoi servir tous ses générateurs garde ses dernières
+        // unités pour les plus prioritaires (`depot_keeps`)
+        if let Some(&d) = depots.iter().find(|&&d| crate::drones::has(&w.buildings[d].stash, it) > depot_keeps(w, d, b, it)) {
             crate::drones::take(&mut w.buildings[d].stash, it, 1);
             if w.buildings[b].fuel <= 0 {
                 w.power_dirty = true;
@@ -103,6 +105,50 @@ pub(super) fn feed_generator_from_depot(w: &mut World, b: usize) {
             break;
         }
     }
+}
+
+/// Unités de combustible `it` que le dépôt `d` garde pour les générateurs plus prioritaires que `b` qui le touchent
+/// (Transhumants : de son réseau de transfert) et en veulent (place dans leur réservoir). 0 sans priorité : rien ne
+/// change. Le calcul (pourtour du dépôt) n'est fait que si le dépôt en a peu, au plus autant que de voisins possibles.
+fn depot_keeps(w: &World, d: usize, b: usize, it: u8) -> u16 {
+    let me = crate::priorite::rank(&w.buildings[b]);
+    if me == 0 {
+        return 0;
+    }
+    let has = crate::drones::has(&w.buildings[d].stash, it) as usize;
+    let db = &w.buildings[d];
+    let (dw, dh) = db.size();
+    let net = crate::transfert::members(w, d);
+    if has > 2 * (dw + dh) as usize + net.len() {
+        return 0;
+    }
+    let wants = |g: usize| {
+        let gb = &w.buildings[g];
+        g != b && gb.alive && gb.complete() && gb.owner == db.owner && gb.def().class == BClass::Power && crate::priorite::rank(gb) < me && {
+            let e = fuel_for(gb, it);
+            e > 0 && gb.fuel + e <= tank_of(gb)
+        }
+    };
+    let mut seen: Vec<usize> = Vec::new();
+    for ty in db.y - 1..=db.y + dh {
+        for tx in db.x - 1..=db.x + dw {
+            if !on_face(db.x, db.y, dw, dh, tx, ty) || !w.map.inside(tx, ty) {
+                continue;
+            }
+            let o = w.map.occ[w.map.idx(tx, ty)];
+            if o != 0 && wants((o - 1) as usize) && !seen.contains(&((o - 1) as usize)) {
+                seen.push((o - 1) as usize);
+            }
+        }
+    }
+    if net.len() > 1 {
+        for &g in net {
+            if wants(g as usize) && !seen.contains(&(g as usize)) {
+                seen.push(g as usize);
+            }
+        }
+    }
+    seen.len() as u16
 }
 
 /// Réserve du générateur nomade des Transhumants à sec, et groupe de base de l'Arche au repos (kW) : ce peu sans
@@ -360,6 +406,7 @@ pub fn power_tick(w: &mut World) {
             n.demand_next = 0;
             n.prod = n.demand;
             n.sat = 1024;
+            (n.dem_hi, n.dem_lo, n.dnext_hi, n.dnext_lo) = (0, 0, 0, 0);
             continue;
         }
         let gens = std::mem::take(&mut w.nets[ni].gens);
@@ -404,6 +451,18 @@ pub fn power_tick(w: &mut World) {
         n.demand = demand as i32;
         n.demand_next = 0;
         n.sat = if demand <= 0 { 1024 } else { ((cap * 1024 / demand) as i32).min(1024) };
+        // priorités (priorite.rs) : la puissance va d'abord aux bâtiments de priorité haute, puis aux normaux (tapis
+        // compris), puis aux bas ; sans demande haute ni basse, `class_sat` rend `sat`, comme avant
+        let (dh, dl) = (n.dnext_hi as i64, n.dnext_lo as i64);
+        (n.dem_hi, n.dem_lo, n.dnext_hi, n.dnext_lo) = (dh as i32, dl as i32, 0, 0);
+        if dh > 0 || dl > 0 {
+            let part = |avail: i64, d: i64| if d <= 0 { 1024 } else { ((avail.max(0) * 1024 / d) as i32).min(1024) };
+            let dm = (demand - dh - dl).max(0);
+            n.sat_hi = part(cap, dh);
+            let left = (cap - dh).max(0);
+            n.sat_mid = part(left, dm);
+            n.sat_lo = part(left - dm, dl);
+        }
         let (prod, dem, owner) = (n.prod, n.demand, n.owner as usize);
         if let Some(p) = w.players.get_mut(owner) {
             p.power_prod += prod;
@@ -419,8 +478,16 @@ pub fn use_power(w: &mut World, b: usize, amount: i32) -> i32 {
     if n == 0 || n >= w.nets.len() {
         return 0;
     }
-    w.nets[n].demand_next += amount;
-    w.nets[n].sat
+    let prio = w.buildings[b].prio;
+    let net = &mut w.nets[n];
+    net.demand_next += amount;
+    // priorités (priorite.rs) : la demande haute ou basse est comptée à part, chacun reçoit la satisfaction de sa classe
+    match prio {
+        crate::priorite::PRIO_NORMAL => {}
+        crate::priorite::PRIO_HIGH => net.dnext_hi += amount,
+        _ => net.dnext_lo += amount,
+    }
+    crate::priorite::class_sat(net, prio)
 }
 
 // ---------- Appoint au combustible reçu ----------
@@ -506,7 +573,7 @@ pub fn fuel_power_state(w: &World, b: usize) -> u8 {
     if bb.def().class == BClass::Power || power_need(bb) <= 0 || !fuel_backed(bb) {
         return 0;
     }
-    let sat = if bb.net == 0 { 0 } else { w.nets.get(bb.net as usize).map_or(0, |n| n.sat) };
+    let sat = if bb.net == 0 { 0 } else { w.nets.get(bb.net as usize).map_or(0, |n| crate::priorite::class_sat(n, bb.prio)) };
     if bb.working && sat < 1024 && (bb.fuel > 0 || fuel_surplus(bb).is_some()) {
         2
     } else {

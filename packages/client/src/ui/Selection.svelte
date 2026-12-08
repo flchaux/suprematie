@@ -25,10 +25,12 @@
   import { BIOMES, BIOME_NAMES } from "../render/biomes.ts";
   import { fixedSelPanel } from "../game/selPanel.ts";
   import { isHarvester } from "../game/harvest.ts";
+  import { ferryText } from "../game/ferryRoutes.ts";
   import { unitStats, fmtStat, fmtRange } from "../game/unitStats.ts";
   import UnitStats from "./UnitStats.svelte";
   import Requests from "./Requests.svelte";
   import { wallGain, wallUpgradeOf } from "../game/wallUpgrade.ts";
+  import { PRIO_BUTTONS, priorityNote, prioritySummary } from "../game/priority.ts";
   /** geyser : « gisement » de vapeur, pour la centrale géothermique (voir sim/src/data.rs) */
   const GEYSER = 250;
 
@@ -214,8 +216,12 @@
   // Transhumants : nos modules sélectionnés qui se replient (dépend de ui.selBuildings)
   const foldables = $derived(ui.selBuildings.length ? client.foldableSelection() : []);
   const paused = $derived(!!info && !!bdef && pausableClass(bdef.cls) && info.enabled === false);
+  /** bâtiment consommateur à nous qui prend une priorité (sim priorite::settable) */
+  const canPrio = $derived(!!info && mine && !!info.prioOk);
+  /** sélection de plusieurs bâtiments : nos bâtiments consommateurs et leur priorité */
+  const prioritizable = $derived(client.prioritySelection());
   // diagnostic : ce qui bloque le bâtiment, en clair
-  const status = $derived.by(() => {
+  const baseStatus = $derived.by(() => {
     // nid de la faune : son état (horde, risque d'attaque) a sa propre ligne
     if (!info || !bdef || !d || bdef.cls === BClass.Nest) return { text: "", kind: "" };
     if (info.build >= 65536 && info.souche?.soil?.spent) return { text: "Lente : l'herbe est loin, plantez-en au bord du terreau", kind: "warn" };
@@ -228,6 +234,8 @@
     // appoint : il brûle le combustible reçu en trop (hydrocarbure, carburant, cellule d'énergie ; sim use_power_fueled)
     if (powered && info.fuelPower === 2) return { text: info.net ? "Réseau insuffisant : complété par le combustible qu'il reçoit en trop" : "Hors zone : alimenté par le combustible qu'il reçoit en trop", kind: "good" };
     if (powered && !info.net) return { text: "Hors zone électrique : rapprochez-le d'un générateur ou d'un relais" + (info.fuelPower === 1 ? ", ou livrez-lui plus de combustible qu'il n'en consomme" : ""), kind: "warn" };
+    // priorité : la zone manque d'énergie et la sert d'abord aux bâtiments plus prioritaires
+    if (powered && info.prioWhy === 1) return { text: priorityNote(info), kind: "warn" };
     if (powered && info.sat < 512) return { text: info.sat === 0 ? "Sans courant : plus de combustible dans la zone" : `Sous-alimenté (${Math.round((info.sat / 1024) * 100)} %) : pas assez d'énergie`, kind: "warn" };
     // module des Transhumants : amélioration en cours d'installation
     if (info.transh?.mods?.job) return { text: `Installation d'une amélioration${bdef.cls === BClass.Depot || bdef.cls === BClass.Power ? " (toujours en service)" : " : à l'arrêt jusqu'à la fin"}`, kind: "build" };
@@ -259,6 +267,12 @@
     const perf = info.flowMax > 0 && (bdef.cls === BClass.Crafter || bdef.cls === BClass.Extractor) ? Math.min(100, Math.round((info.flow / info.flowMax) * 100)) : null;
     const perfTxt = perf !== null ? ` · ${perf} % de performance sur la dernière minute` : "";
     return info.working ? { text: "En marche" + perfTxt + low, kind: low || (perf !== null && perf < 50) ? "warn" : "good" } : { text: "En attente" + low, kind: "idle" };
+  });
+  // diagnostic, avec ce que la priorité basse y change (drones, relais et voisins servent d'abord les autres)
+  const status = $derived.by(() => {
+    const st = baseStatus;
+    if (!info || info.prioWhy !== 2 || st.kind !== "warn") return st;
+    return { text: `${st.text} · ${priorityNote(info)}`, kind: st.kind };
   });
   /** Débit d'un fabricant : objets par minute à pleine vitesse, et au niveau d'énergie actuel. */
   const rate = $derived.by(() => {
@@ -396,6 +410,14 @@
         {#if canPause}
           <button class="icon-btn pausebtn" class:resume={paused} title={paused ? "Relancer" : "Mettre en pause, contenu gardé"} onclick={() => client.togglePauseSelected()}><Icon name={paused ? "play" : "pause"} size={13} /> {paused ? "Reprendre" : "Pause"} {#if keyOf("pauseBuilding")}<span class="key">{keyOf("pauseBuilding")}</span>{/if}</button>
         {/if}
+      </div>
+    {/if}
+    {#if canPrio}
+      <div class="prioline small">
+        <span class="dim">Priorité</span>
+        {#each PRIO_BUTTONS as p (p.prio)}
+          <button class="icon-btn priobtn" class:on={(info?.prio ?? 0) === p.prio} class:hi={p.prio === 1} class:lo={p.prio === 2} title={p.title} onclick={() => client.setPrioritySelected(p.prio)}>{p.prio === 1 ? "▲ " : p.prio === 2 ? "▼ " : ""}{p.label}</button>
+        {/each}
       </div>
     {/if}
     {#if nest && nest.length && nest[0] === -1}
@@ -1059,6 +1081,16 @@
         <button class="icon-btn pausebtn" class:resume={all} title={all ? "Tout relancer" : "Tout mettre en pause, contenu gardé"} onclick={() => client.togglePauseSelected()}><Icon name={all ? "play" : "pause"} size={13} /> {all ? "Tout reprendre" : "Tout mettre en pause"} {#if keyOf("pauseBuilding")}<span class="key">{keyOf("pauseBuilding")}</span>{/if}</button>
       </div>
     {/if}
+    {#if prioritizable.length}
+      {@const pz = prioritizable}
+      {@const same = pz.every((b) => b.prio === pz[0].prio) ? pz[0].prio : -1}
+      <div class="prioline small">
+        <span class="dim" title={prioritySummary(pz) || "toutes en priorité normale"}>Priorité ({pz.length})</span>
+        {#each PRIO_BUTTONS as p (p.prio)}
+          <button class="icon-btn priobtn" class:on={same === p.prio} class:hi={p.prio === 1} class:lo={p.prio === 2} title={p.title} onclick={() => client.setPrioritySelected(p.prio)}>{p.prio === 1 ? "▲ " : p.prio === 2 ? "▼ " : ""}{p.label}</button>
+        {/each}
+      </div>
+    {/if}
     {#if foldables.length || own.length > foldables.length}
       {@const nd = own.length - foldables.length}
       <div class="row">
@@ -1286,13 +1318,14 @@
           <button class="cmd" class:off={dens.have >= dens.max} onclick={() => client.tameMode()} title="Apprivoiser un nid ({dens.have} / {dens.max}) : 30 s tout près, sans frapper"><Icon name="tame" size={17} /><span class="key">{keyOf("tame")}</span></button>
         {/if}
         {#if morphs}<button class="cmd" class:off={!!morphWhy} onclick={() => client.metamorphSelected()} title={morphWhy ? `${morphWhy}\n${morphTitle}` : morphTitle}><Icon name="dna" size={17} /></button>{/if}
-        {#if anyFerry}<button class="cmd" onclick={() => client.setMode("ferryFrom")} title="Navette : allers-retours entre deux points"><Icon name="ferry" size={17} /><span class="key">{keyOf("ferry")}</span></button>{/if}
+        {#if anyFerry}<button class="cmd" class:on={!!ui.ferryInfo} onclick={() => client.setMode("ferryFrom")} title="Navette : allers-retours entre deux points"><Icon name="ferry" size={17} /><span class="key">{keyOf("ferry")}</span></button>{/if}
         {#if d && kinds.some((k) => isHarvester(d.units[k]))}<button class="cmd" onclick={() => client.setMode("harvest")} title="Récolter un gisement (le commandant fond le minerai, un ingénieur le garde brut)"><Icon name="harvest" size={17} /><span class="key">{keyOf("harvest")}</span></button>{/if}
         {#if has("commander") && hasTechUI(35)}<button class="cmd" onclick={() => client.setMode("teleport")} title="Téléportation"><Icon name="teleport" size={17} /></button>{/if}
         {#if has("hyper_cruiser")}<button class="cmd" onclick={() => client.setMode("jump")} title="Saut hyperespace"><Icon name="jump" size={17} /></button>{/if}
       </div>
     {/if}
     {#if anyEng}<span class="dim small">{ui.race === 2 ? "" : "Choisissez un bâtiment à droite. "}Clic droit sur une épave : recycler.</span>{/if}
+    {#if ui.ferryInfo && ui.me >= 0}<span class="dim small" title="Route au sol : cercle cyan d'embarquement (8 cases), carré ambre de débarquement, flèches dans le sens du trajet">{ferryText(ui.ferryInfo)}</span>{/if}
   </div>
 {:else if ui.selPlan && d}
   <!-- construction prévue (fantôme), ou plusieurs : on peut les annuler ou les déplacer (Maj + glisser) -->
@@ -1385,6 +1418,12 @@
   .status.paused .led { background: #9fc6ff; box-shadow: 0 0 8px #9fc6ff; }
   .stline { display: flex; align-items: center; gap: 8px; }
   .stline .status { flex: 1; min-width: 0; }
+  .prioline { display: flex; align-items: center; gap: 4px; margin: 4px 0; }
+  .prioline .dim { margin-right: 4px; }
+  .priobtn { font-size: 11px; padding: 2px 7px; opacity: 0.7; }
+  .priobtn.on { opacity: 1; --b-line: rgba(255, 255, 255, 0.7); }
+  .priobtn.on.hi { color: #ffd36b; --b-line: rgba(255, 211, 107, 0.8); }
+  .priobtn.on.lo { color: #8fb3d9; --b-line: rgba(143, 179, 217, 0.8); }
   .pausebtn { flex-shrink: 0; font-size: 11px; padding: 3px 8px; white-space: nowrap; }
   .pausebtn.resume { color: #9fc6ff; --b-line: rgba(159, 198, 255, 0.6); }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

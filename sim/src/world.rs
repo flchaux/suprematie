@@ -642,11 +642,13 @@ pub struct Building {
     /// Souche, graine-mère et terraformeur : curseur de la terraformation (rang dans biomes::order de la
     /// prochaine case à regarder)
     pub terra: u16,
+    /// priorité du bâtiment consommateur (0 normale, 1 haute, 2 basse ; voir priorite.rs)
+    pub prio: u8,
 }
 crate::ser_struct!(Building {
     alive, gen, kind, owner, dir, x, y, hp, build, paid, net, wake, recipe, inv, out, progress, working, hand, phase, timer, line, line_idx,
     queue, repeat, rally, cooldown, target, turret, shield, shield_down, link, charge, ammo, stun, enabled, watchers, stalled, tech, stash,
-    share, pass, vpass, level, floor, upgrade, filters, flow, flow_at, turn, lot, fuel, fuel_alert, split; since 2: clock, shards, purity; since 8: mods, mod_job, mod_left, mod_n; since 11: kit; since 16: fix, mech_at; since 18: terra
+    share, pass, vpass, level, floor, upgrade, filters, flow, flow_at, turn, lot, fuel, fuel_alert, split; since 2: clock, shards, purity; since 8: mods, mod_job, mod_left, mod_n; since 11: kit; since 16: fix, mech_at; since 18: terra; since 28: prio
 });
 
 impl Building {
@@ -766,8 +768,18 @@ pub struct Net {
     pub sels: i32,
     pub store: i32,
     pub eau: i32,
+    /// priorités (voir priorite.rs) : demande des bâtiments de priorité haute et basse en cours de cumul (comprise dans
+    /// `demand_next`), celle du tick précédent, et satisfaction de chaque classe (haute, normale, basse ; 0..1024).
+    /// Sans demande haute ni basse, chacun reçoit `sat`, comme avant.
+    pub dnext_hi: i32,
+    pub dnext_lo: i32,
+    pub dem_hi: i32,
+    pub dem_lo: i32,
+    pub sat_hi: i32,
+    pub sat_mid: i32,
+    pub sat_lo: i32,
 }
-crate::ser_struct!(Net { prod, demand, demand_next, sat, owner, gens, cap, unlimited, belt_demand; since 3: seve, sels, store; since 14: eau });
+crate::ser_struct!(Net { prod, demand, demand_next, sat, owner, gens, cap, unlimited, belt_demand; since 3: seve, sels, store; since 14: eau; since 28: dnext_hi, dnext_lo, dem_hi, dem_lo, sat_hi, sat_mid, sat_lo });
 
 // Événements pour le rendu (non hachés, non sérialisés)
 pub const EV_BEAM: i32 = 2;
@@ -1422,6 +1434,10 @@ impl World {
                 }
                 if b.kit != 0 {
                     h.add(b.kit as u64);
+                }
+                // priorité posée (normale : rien d'ajouté, hash inchangé)
+                if b.prio != 0 {
+                    h.add(b.prio as u64 | 1 << 40);
                 }
             }
         }

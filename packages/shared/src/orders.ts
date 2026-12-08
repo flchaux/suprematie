@@ -78,8 +78,10 @@ export const O = {
   MOVE_PLANS: 79,
   /** commandant, ingénieurs : demande de ravitaillement, quantité d'un objet à garder dans la soute (0 : retirer) : [objet, quantité, n, unités…] */
   REQUEST: 80,
+  /** priorité de bâtiments consommateurs : [priorité (0 normale, 1 haute, 2 basse), n, réf…] (sim/src/priorite.rs) */
+  SET_PRIORITY: 81,
   /** améliorer d'un coup plusieurs bâtiments (ligne de murs) : [n, réf.…] ; jamais d'annulation */
-  UPGRADE_ALL: 81,
+  UPGRADE_ALL: 82,
   KIT_SET: 67,
   KIT_ACTIVE: 68,
   KIT_APPLY: 69,
@@ -391,6 +393,10 @@ export function water(refs: number[], pct: number): Cmd {
 /** Met en pause (ou relance) des extracteurs, fabricants et usines d'unités. */
 export function setPause(refs: number[], on: boolean): Cmd {
   return [O.SET_PAUSE, on ? 1 : 0, refs.length, ...refs.map((r) => r | 0)];
+}
+/** Priorité de bâtiments consommateurs (0 normale, 1 haute, 2 basse) : qui est servi d'abord quand les ressources manquent. */
+export function setPriority(refs: number[], prio: number): Cmd {
+  return [O.SET_PRIORITY, Math.max(0, Math.min(2, prio | 0)), refs.length, ...refs.map((r) => r | 0)];
 }
 export function toggle(ref: number): Cmd {
   return [O.TOGGLE, ref | 0];
