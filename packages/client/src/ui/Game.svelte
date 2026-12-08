@@ -120,6 +120,7 @@
       <div class="panel minimap">
         <canvas bind:this={mini} width="220" height="220"></canvas>
         <button class="pingbtn bottlebtn" class:on={ui.bottleneckView} title={`Calque des goulots : machines en marche, en attente, bloquées, sans énergie ou en pause${keyOf("bottleneckView") ? ` (${keyOf("bottleneckView")})` : ""}`} onclick={() => (ui.bottleneckView = !ui.bottleneckView)}><Icon name="bottleneck" size={15} /></button>
+        {#if ui.me >= 0}<button class="pingbtn powerbtn" class:on={ui.powerToggle} title={`${ui.race === 1 ? "Vue des racines" : "Vue électrique"} : zones par réseau, zones mortes, liaisons, production et autonomie (afficher / masquer${keyOf("powerView") ? ` ; ${keyOf("powerView")} maintenu : le temps de l'appui` : ""}). Sélectionner un générateur, un relais ou une machine montre son seul réseau.`} onclick={() => (ui.powerToggle = !ui.powerToggle)}><Icon name="power" size={15} /></button>{/if}
         {#if ui.me >= 0}<button class="pingbtn" class:on={ui.mode === "ping"} title={`Ping : signaler un point à votre équipe${keyOf("ping") ? ` (${keyOf("ping")} : sous la souris)` : ""}, ou Alt+clic`} onclick={() => (ui.mode === "ping" ? client.cancelMode() : client.setMode("ping"))}><Icon name="ping" size={15} /></button>{/if}
         <span class="corner tl"></span><span class="corner br"></span>
       </div>
@@ -188,6 +189,16 @@
         <span><i style="background:#ffa62b"></i>relais (chantiers, usines, générateurs, améliorations)</span>
         <span><i style="background:#3fe0b8"></i>robots (machines, améliorations)</span>
         {#if ui.logiNet.bare}<span><i style="background:transparent;border:2px solid #ff4a3d"></i>sans réseau à portée <b class="num">{ui.logiNet.bare}</b></span>{/if}
+      </div>
+    {/if}
+    {#if ui.powerSel && !ui.powerView && !ui.logisticsView && !ui.bottleneckView && !ui.logiNet}
+      {@const n = ui.powerSel}
+      <div class="logilegend panel">
+        <span class="kicker">{n.roots ? "Réseau de racines" : "Réseau électrique"}</span>
+        <span><i style:background={n.dead ? "#ff4a3d" : "#" + n.color.toString(16).padStart(6, "0")}></i>{#if n.roots}<span class="num">sève {n.prod} · sels {n.demand}&nbsp;/&nbsp;{n.cap}</span>{:else if n.dead}<b class="bad">sans production</b> <span class="num">· {n.demand}&nbsp;kW demandés</span>{:else}<span class="num">{n.demand}&nbsp;/&nbsp;{n.prod}&nbsp;kW</span>{#if n.sat < 1024}<b class="bad num">&nbsp;· {Math.round((n.sat / 1024) * 100)}&nbsp;% servis</b>{/if}{/if}</span>
+        {#if !n.roots && !n.dead}<span class="num" class:warn={n.autonomy >= 0 && n.autonomy < 60}>{n.autonomy < 0 ? "rien ne brûle" : "autonomie " + (n.autonomy >= 120 ? Math.round(n.autonomy / 60) + " min" : n.autonomy + " s")}</span>{/if}
+        <span class="sep"></span>
+        <span class="num">{#if !n.roots}{n.gens} générateur{n.gens > 1 ? "s" : ""} · {/if}{n.relays} {n.roots ? "racine" : "relais"}{n.roots && n.relays > 1 ? "s" : ""} · {n.machines} {n.roots ? "organe" : "machine"}{n.machines > 1 ? "s" : ""}{#if n.belts} · {n.belts} case{n.belts > 1 ? "s" : ""} de tapis{/if}</span>
       </div>
     {/if}
     {#if ui.bottleneckView}
@@ -294,6 +305,8 @@
   .floorbadge { position: absolute; left: 50%; top: calc(var(--topbar-h, 48px) + 102px); transform: translateX(-50%); padding: 6px 12px; font-size: 12px; z-index: 6; pointer-events: none; white-space: nowrap; }
   .logilegend { position: absolute; left: 50%; top: calc(var(--topbar-h, 48px) + 16px); transform: translateX(-50%); display: flex; gap: 10px; align-items: center; padding: 6px 12px; font-size: 11.5px; z-index: 7; pointer-events: none; white-space: nowrap; }
   .logilegend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  .logilegend .bad { color: var(--bad); }
+  .logilegend .warn { color: var(--amber); }
   .logilegend .sep { width: 1px; height: 14px; background: var(--line); }
   .bottlelegend { position: absolute; left: 16px; top: calc(var(--topbar-h, 48px) + 16px); display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; font-size: 11.5px; z-index: 7; pointer-events: none; white-space: nowrap; min-width: 170px; }
   .bottlelegend.shift { left: 330px; }
@@ -302,6 +315,8 @@
   .bottlelegend b { margin-left: auto; padding-left: 12px; }
   .bottletip { position: absolute; display: flex; flex-direction: column; gap: 2px; padding: 5px 9px; font-size: 12px; z-index: 8; pointer-events: none; white-space: nowrap; }
   .bottlebtn { top: 38px; }
+  .powerbtn { top: 68px; }
+  .powerbtn.on { color: #3ef0ff; border-color: #3ef0ff; }
   .bottlebtn.on { color: #3fd25a; border-color: #3fd25a; }
   .powerlegend { position: absolute; left: 16px; top: calc(var(--topbar-h, 48px) + 16px); display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; font-size: 11.5px; z-index: 7; pointer-events: none; max-width: 300px; }
   .powerlegend i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }

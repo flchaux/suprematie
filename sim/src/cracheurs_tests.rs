@@ -1,5 +1,7 @@
-//! Tests : portée du cracheur (Souche) selon sa vétérance (data::spitter_weapon, ameliorations::weapons_of).
+//! Tests : portée du cracheur (Souche) selon sa vétérance (data::spitter_weapon, ameliorations::weapons_of), qui
+//! reste en deçà de la tourelle légère ; solidité des bâtiments des Industriels face aux cracheurs.
 
+use crate::buildings::{complete_building, place_building};
 use crate::data::*;
 use crate::fixed::TILE;
 use crate::world::*;
@@ -20,7 +22,7 @@ fn world() -> World {
     w
 }
 
-/// Recrue : 16 cases (moins que sa vision, 22) ; 2 de plus par niveau, 26 au niveau 5 (sa portée d'avant).
+/// Recrue : 14 cases (moins que sa vision, 22) ; 1 de plus par niveau, 19 au niveau 5.
 #[test]
 fn the_spitter_range_grows_with_veterancy() {
     let mut w = world();
@@ -32,7 +34,7 @@ fn the_spitter_range_grows_with_veterancy() {
         let (v, n) = crate::ameliorations::weapons_of(&w, s);
         assert_eq!(n, 1);
         let wd = &WEAPONS[v[0] as usize];
-        assert_eq!(wd.range, 16 + 2 * lvl as i32, "niveau {lvl}");
+        assert_eq!(wd.range, 14 + lvl as i32, "niveau {lvl}");
         assert_eq!(crate::ameliorations::attack_range(&w, s, NONE), wd.range);
         // la même arme sinon : dégâts, cadence, zone, portée minimale, famille, flaque d'acide
         let base = &WEAPONS[W_SPITTER as usize];
@@ -43,7 +45,7 @@ fn the_spitter_range_grows_with_veterancy() {
     assert!(!is_spitter_weapon(W_GREAT_SPIT) && !is_spitter_weapon(W_SPITTER_VET + MAX_LVL));
 }
 
-/// En jeu : un char à 20 cases est hors de portée d'une recrue, à portée d'un cracheur de niveau 3 (22 cases).
+/// En jeu : un char à 16 cases est hors de portée d'une recrue (14), à portée d'un cracheur de niveau 3 (17 cases).
 #[test]
 fn a_veteran_spitter_outranges_a_recruit() {
     for (lvl, fires) in [(0u8, false), (3, true)] {
@@ -51,7 +53,7 @@ fn a_veteran_spitter_outranges_a_recruit() {
         let sp = w.spawn_unit(U_SPITTER, 0, 100 * TILE, 100 * TILE);
         let s = w.unit(sp).unwrap();
         w.units.cold[s].lvl = lvl;
-        let tank = w.spawn_unit(U_LIGHT_TANK, 1, 120 * TILE, 100 * TILE);
+        let tank = w.spawn_unit(U_LIGHT_TANK, 1, 116 * TILE, 100 * TILE);
         let t = w.unit(tank).unwrap();
         w.units.cold[t].stun = 10_000;
         let full = w.units.hp[t];
@@ -61,5 +63,61 @@ fn a_veteran_spitter_outranges_a_recruit() {
         // la recrue ne s'approche pas d'elle-même (pas d'ordre) : elle reste hors de portée
         let hit = w.unit(tank).is_none_or(|t| w.units.hp[t] < full);
         assert_eq!(hit, fires, "niveau {lvl}");
+    }
+}
+
+fn put(w: &mut World, owner: u8, kind: u16, x: i32, y: i32) -> usize {
+    w.players[owner as usize].researched = Techs([u64::MAX; TECH_WORDS]);
+    let b = place_building(w, owner, kind, x, y, 0).unwrap();
+    complete_building(w, b);
+    b
+}
+
+/// Même vétéran, le cracheur ne dépasse pas la tourelle légère : il vise un bâtiment de 2 × 2 cases à sa portée plus
+/// une case (de centre à centre), la tourelle l'atteint à sa portée plus le rayon du cracheur.
+#[test]
+fn no_spitter_outranges_the_light_turret() {
+    let turret = WEAPONS[bdef(B_LIGHT_TURRET).weapon as usize].range * TILE + udef(U_SPITTER).radius;
+    for lvl in 0..=MAX_LVL {
+        let reach = (WEAPONS[spitter_weapon(lvl) as usize].range + 1) * TILE;
+        assert!(reach + TILE <= turret, "niveau {lvl} : {reach} contre {turret}");
+    }
+}
+
+/// En jeu : quatre cracheurs de niveau 5 qui attaquent une tourelle légère sont pris sous son feu (avant : 26 cases,
+/// ils la détruisaient sans prendre un coup).
+#[test]
+fn the_light_turret_hits_veteran_spitters_attacking_it() {
+    let mut w = world();
+    let t = put(&mut w, 1, B_LIGHT_TURRET, 130, 100);
+    let mut ids = vec![];
+    for k in 0..4 {
+        let id = w.spawn_unit(U_SPITTER, 0, 100 * TILE, (96 + 2 * k) * TILE);
+        let s = w.unit(id).unwrap();
+        w.units.cold[s].lvl = MAX_LVL;
+        w.units.hp[s] = w.max_hp(s);
+        ids.push(id);
+    }
+    let full: i32 = ids.iter().map(|&i| w.units.hp[w.unit(i).unwrap()]).sum();
+    let mut cmd = vec![0, crate::orders::O_ATTACK, 0, 0, w.building_ref(t) as i32, ids.len() as i32];
+    cmd.extend(ids.iter().map(|&i| i as i32));
+    cmd[0] = cmd.len() as i32 - 1;
+    w.step(&cmd);
+    for _ in 0..600 {
+        w.step(&[]);
+    }
+    assert!(w.buildings[t].hp < bdef(B_LIGHT_TURRET).hp, "les cracheurs ont tiré");
+    let left: i32 = ids.iter().filter_map(|&i| w.unit(i)).map(|s| w.units.hp[s]).sum();
+    assert!(left < full, "la tourelle a riposté");
+}
+
+/// Une volée de huit cracheurs recrues (deux portées) ne suffit plus à abattre un bâtiment de production des
+/// Industriels (avant : 400 PV pour l'assembleur, 350 pour la fonderie, tombés en une volée).
+#[test]
+fn one_volley_of_spitters_no_longer_razes_a_factory_building() {
+    let wd = &WEAPONS[W_SPITTER as usize];
+    let hit = crate::familles::apply(W_SPITTER, crate::familles::Cat::Batiment, wd.dmg);
+    for kind in [B_EXTRACTOR, B_FURNACE, B_ASSEMBLER1, B_LAB, B_DEPOT, B_GENERATOR] {
+        assert!(bdef(kind).hp > 8 * hit, "{} : {} PV", bdef(kind).key, bdef(kind).hp);
     }
 }
