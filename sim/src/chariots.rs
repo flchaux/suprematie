@@ -825,7 +825,7 @@ pub fn reserved_at(w: &World, st: Store) -> [u16; NUM_ITEMS] {
 pub fn feed_crafters(w: &mut World, b: usize) {
     // les fabricants et les ateliers de son réseau de transfert (collés, ou reliés par d'autres bâtiments), les plus
     // proches d'abord
-    let near: Vec<usize> = crate::transfert::linked(w, b)
+    let mut near: Vec<usize> = crate::transfert::linked(w, b)
         .into_iter()
         .filter(|&o| {
             let ob = &w.buildings[o];
@@ -839,6 +839,8 @@ pub fn feed_crafters(w: &mut World, b: usize) {
     if near.is_empty() {
         return;
     }
+    // priorités (priorite.rs) : les bâtiments prioritaires d'abord, l'ordre d'avant à priorité égale
+    crate::priorite::sort_by_rank(w, &mut near);
     let keep = reserved(w, b);
     // palan : deux objets au lieu d'un
     let rounds = if crate::ameliorations::spec(&w.buildings[b]) == crate::ameliorations::M_HOLD_CRANE { 2 } else { 1 };

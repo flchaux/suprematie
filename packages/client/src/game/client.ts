@@ -324,6 +324,8 @@ export class GameClient {
 
   // ---------- clientBuildings.ts : ordres aux bâtiments, recherche, démolition et recyclage ----------
   pausableSelection(): { ref: number; paused: boolean }[] { return Buildings.pausableSelection(this); }
+  prioritySelection(): { ref: number; prio: number }[] { return Buildings.prioritySelection(this); }
+  setPrioritySelected(prio: number): void { Buildings.setPrioritySelected(this, prio); }
   togglePauseSelected(): void { Buildings.togglePauseSelected(this); }
   hitchCart(): void { Buildings.hitchCart(this); }
   packSelected(): void { Buildings.packSelected(this); }

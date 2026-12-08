@@ -35,6 +35,7 @@ pub mod invasion;
 pub mod mine;
 pub mod orders;
 pub mod plans;
+pub mod priorite;
 pub mod puits;
 pub mod ponte;
 pub mod races;
@@ -739,6 +740,8 @@ pub extern "C" fn game_winner() -> i32 {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod priorite_tests;
 #[cfg(test)]
 mod gisements_tests;
 #[cfg(test)]
