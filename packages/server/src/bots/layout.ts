@@ -1470,7 +1470,7 @@ export class Planner {
 
   /**
    * Raffinerie sur le dépôt d'une mine de combustible (extracteur en (sx, sy)) : un bras l'alimente depuis ce
-   * dépôt, un autre y remet le carburant, où les drones et les relais logistiques viennent le prendre.
+   * dépôt, un autre y remet le carburant, où les drones et les relais logistiques viennent le prendre. Hors réseau.
    */
   planMineRefinery(sx: number, sy: number, dx: number, dy: number): Placement[] | null {
     const ins = this.ids.b.inserter;
@@ -1498,13 +1498,9 @@ export class Planner {
       this.mark(o.rx, o.ry, 2, P_BLD);
       this.mark(o.a[0], o.a[1], 1, P_BLD);
       this.mark(o.b[0], o.b[1], 1, P_BLD);
-      return this.robust(() => {
-        for (const p of places.slice()) {
-          const s = this.ids.data.buildings[p.kind].w;
-          places.push(...this.ensurePower(p.x, p.y, s, s));
-        }
-        return places;
-      });
+      // ni relais ni générateur : la raffinerie brûle l'hydrocarbure qu'elle reçoit en trop quand le courant manque,
+      // et ses bras, qui portent du combustible, en sont alimentés (sim use_power_fueled, docs/spec/energie.md)
+      return places;
     }
     return this.fail("pas de place pour la raffinerie");
   }

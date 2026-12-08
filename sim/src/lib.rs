@@ -866,3 +866,5 @@ mod fonte_mixte_tests;
 mod portee_min_tests;
 #[cfg(test)]
 mod puits_tests;
+#[cfg(test)]
+mod appoint_tests;

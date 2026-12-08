@@ -75,7 +75,7 @@ export const UNIT_DESCS: Record<string, string> = {
   queen: "Plante les organes, apprivoise les nids et s'enracine pour nourrir son réseau. Sa mort vous élimine.",
   sower: "Plante et soigne les organes. Clic droit sur un organe qui produit : il l'aide, chaque semeur un peu moins que le précédent. Sans arme.",
   gnawer: "Rapide et bon marché, au corps-à-corps contre le sol. Craint le feu.",
-  spitter: "Artillerie d'acide, à dégâts de zone ; ne tire pas tout près. Sa portée grandit avec l'expérience.",
+  spitter: "Artillerie d'acide à courte portée, à dégâts de zone ; ne tire pas tout près. Sa portée grandit un peu avec l'expérience, sans dépasser celle de la tourelle légère.",
   shell: "Très résistante, mord fort au corps-à-corps.",
   vine: "Immobilise une unité au sol.",
   membrane: "Volant : spores à dégâts de zone sur le sol.",

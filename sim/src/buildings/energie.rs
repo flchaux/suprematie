@@ -423,6 +423,97 @@ pub fn use_power(w: &mut World, b: usize, amount: i32) -> i32 {
     w.nets[n].sat
 }
 
+// ---------- Appoint au combustible reçu ----------
+//
+// Une machine ou une usine qui reçoit du combustible (hydrocarbure, carburant, cellule d'énergie) pour sa recette
+// ou sa file brûle ce qui dépasse son prochain lot quand le réseau ne lui donne pas toute sa puissance, hors zone
+// comprise. Le réseau d'abord : le combustible brûlé est perdu pour la production.
+
+/// Énergie (kW × ticks) que donne un combustible brûlé en appoint par le bâtiment qui le reçoit : le rendement
+/// d'un générateur (`FUEL_HYDROCARBON`, `FUEL_REFINED`, `FUEL_CELL` du réacteur à cristal).
+#[inline]
+pub fn backup_energy(item: u8) -> i32 {
+    match item {
+        HYDROCARBON => FUEL_HYDROCARBON,
+        FUEL => FUEL_REFINED,
+        ENERGY_CELL => FUEL_CELL,
+        _ => 0,
+    }
+}
+
+/// Combustible et quantité que le bâtiment `bb` reçoit, et ce qu'il en garde pour son prochain lot : fabricant
+/// (case de sa recette, `input_need`) ou usine d'unités (`factory_lot`).
+fn fuel_held(bb: &Building, it: u8) -> Option<(u16, u16)> {
+    match bb.def().class {
+        BClass::Crafter if bb.recipe != RECIPE_NONE => {
+            let r = &RECIPES[bb.recipe as usize];
+            let j = r.inputs.iter().position(|x| x.0 == it)?;
+            Some((bb.inv[j], input_need(bb.kind, r.inputs[j])))
+        }
+        BClass::Factory => {
+            let lot = factory_lot(bb, it);
+            (lot > 0).then(|| (factory_has(bb, it), lot))
+        }
+        _ => None,
+    }
+}
+
+/// Combustible en surplus dans le bâtiment `bb` : il en a plus qu'il ne lui en faut pour son prochain lot. Le
+/// plus riche d'abord, comme un générateur (`FUEL_ORDER`).
+pub fn fuel_surplus(bb: &Building) -> Option<u8> {
+    FUEL_ORDER.into_iter().find(|&it| fuel_held(bb, it).is_some_and(|(has, keep)| has > keep))
+}
+
+/// Le bâtiment `bb` reçoit un combustible pour sa recette ou sa file : il peut s'en servir en appoint.
+pub fn fuel_backed(bb: &Building) -> bool {
+    FUEL_ORDER.into_iter().any(|it| fuel_held(bb, it).is_some())
+}
+
+/// Consomme l'énergie du bâtiment pour ce tick (`use_power`) et, pour ce que le réseau ne donne pas, brûle le
+/// combustible en surplus qu'il a reçu (`fuel_surplus`, une unité à la fois, l'énergie gardée dans `fuel`) ;
+/// renvoie la satisfaction (0..1024).
+pub fn use_power_fueled(w: &mut World, b: usize, need: i32) -> i32 {
+    let s = use_power(w, b, need);
+    if s >= 1024 || need <= 0 {
+        return s;
+    }
+    let missing = ((need as i64 * (1024 - s) as i64 + 1023) / 1024) as i32;
+    let bb = &mut w.buildings[b];
+    while bb.fuel < missing {
+        let Some(it) = fuel_surplus(bb) else { break };
+        if bb.def().class == BClass::Factory {
+            bb.stash[it as usize] -= 1;
+        } else {
+            let j = RECIPES[bb.recipe as usize].inputs.iter().position(|x| x.0 == it).unwrap_or(0);
+            bb.inv[j] -= 1;
+        }
+        bb.fuel += backup_energy(it);
+    }
+    if bb.fuel >= missing {
+        bb.fuel -= missing;
+        1024
+    } else {
+        let extra = (bb.fuel as i64 * 1024 / need as i64) as i32;
+        bb.fuel = 0;
+        (s + extra).min(1024)
+    }
+}
+
+/// Fiche : 0 le bâtiment ne reçoit pas de combustible, 1 il peut s'en servir en appoint, 2 il s'en sert en ce
+/// moment (réseau absent ou insuffisant, production en cours, combustible en réserve ou en surplus).
+pub fn fuel_power_state(w: &World, b: usize) -> u8 {
+    let bb = &w.buildings[b];
+    if bb.def().class == BClass::Power || power_need(bb) <= 0 || !fuel_backed(bb) {
+        return 0;
+    }
+    let sat = if bb.net == 0 { 0 } else { w.nets.get(bb.net as usize).map_or(0, |n| n.sat) };
+    if bb.working && sat < 1024 && (bb.fuel > 0 || fuel_surplus(bb).is_some()) {
+        2
+    } else {
+        1
+    }
+}
+
 /// Production d'un générateur en ce moment (kW) : sa puissance nominale, ou, pour une centrale
 /// géothermique et un générateur nomade à turbine à vapeur sur un geyser, celle du geyser.
 pub fn gen_prod(w: &World, bb: &Building) -> i32 {
