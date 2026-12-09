@@ -91,9 +91,35 @@ Narrator », française, nette et posée), première prise de deux :
 | `eau.mp3` | « Eau insuffisante. » (Souche : l'eau ne couvre plus l'entretien des organismes) |
 | `dessechement.mp3` | « Alerte. Nos organismes se dessèchent. » (Souche : réserve d'eau vide au-delà du délai de grâce) |
 
+Lignes ajoutées le 9 décembre 2026 (même voix, une prise) :
+
+| Fichier | Texte |
+|---|---|
+| `ver.mp3` | « Alerte. Vibrations dans le sable. » (présage du ver des dunes sous nos unités) |
+| `missile.mp3` | « Alerte. Lancement de missile détecté. » (missile stratégique ennemi) |
+| `orbitale.mp3` | « Alerte. Frappe orbitale imminente. » (canon orbital ennemi) |
+| `gisement.mp3` | « Gisement épuisé. » |
+| `gisement-bas.mp3` | « Gisement presque épuisé. » (15 % restants) |
+| `allie.mp3` | « Allié attaqué. » |
+| `signal.mp3` | « Signal allié. » (ping d'un allié) |
+| `tripodes.mp3` | « Alerte. Invasion de tripodes détectée. » |
+
+Une voix par race (9 décembre 2026, modèle `eleven_v4`, une prise par ligne), mêmes textes ; le commandant est nommé
+selon la race. Une ligne absente d'un dossier prend la voix des Industriels (`voiceUrl` dans `voice.ts`).
+
+- `souche/` : voix « Valentin - French ASMR Voice & Whisper », française, chuchotée (texte précédé de la balise
+  `[whispering]`). `commandant.mp3` : « Alerte. La Reine est attaquée. » ; puis `attaque`, `recherche`, `energie`,
+  `eau`, `dessechement`, `ver`, `missile`, `orbitale`, `allie`, `signal`, `tripodes` (pas de gisement : la Souche
+  n'extrait pas de minerai).
+- `transhumants/` : voix « Céline | Chaleureuse et immersive », française. `commandant.mp3` : « Alerte. L'Arche est
+  attaquée. » ; puis `attaque`, `recherche`, `energie`, `missile`, `orbitale`, `allie`, `signal`, `tripodes` (ni eau,
+  ni ver des dunes, qui les ignore, ni gisement qui s'épuise).
+
 Traitement : silences de début et de fin coupés, volume normalisé à −16 LUFS, MP3 mono 64 kb/s :
 
     ffmpeg -i prise.mp3 -af "silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse,loudnorm=I=-16:TP=-1.5:LRA=7" -ac 1 -b:a 64k sortie.mp3
 
-Le timbre légèrement robotique est ajouté à la lecture (`packages/client/src/audio/voice.ts` : modulation en anneau
+Le timbre de chaque race est ajouté à la lecture (`voice.ts`) : chœur de chuchotements pour la Souche (copies
+retardées de 21 et 34 ms qui ondulent, graves relevés, +3,5 dB), radio de caravane pour les Transhumants (bande
+320 Hz – 3,4 kHz, présence à 1,8 kHz, saturation douce, souffle d'ouverture de 70 ms). Celui des Industriels, légèrement robotique : modulation en anneau
 discrète à 45 Hz, filtre en peigne de 6 ms, bande 220 Hz – 5,2 kHz), ce qui permet de le doser sans régénérer les voix.

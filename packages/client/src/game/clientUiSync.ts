@@ -14,6 +14,7 @@ import type { GameClient } from "./client.ts";
 import { TILE } from "./clientConsts.ts";
 import { prodOf } from "../render/siteBars.ts";
 import { setMusicRace } from "../audio/music.ts";
+import { setVoiceRace } from "../audio/voice.ts";
 import { quickCounts, scanQuick } from "./quickSelect.ts";
 import { refreshQuickFactories } from "./clientSelection.ts";
 import { selectionLosses } from "./fogMemory.ts";
@@ -97,6 +98,7 @@ export function updateUi(c: GameClient): void {
     if (me.researched.length !== ui.researched.length || me.researched.some((x, k) => x !== ui.researched[k])) ui.researched = me.researched;
     ui.race = me.race;
     setMusicRace(me.race);
+    setVoiceRace(me.race);
     ui.seve = me.seve;
     ui.sels = me.sels;
     ui.store = me.store;

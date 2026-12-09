@@ -4,7 +4,7 @@
 // Méthodes de GameClient (client.ts) sorties en fonctions libres : le client est leur premier paramètre, `c`
 // (`gc` dans les fonctions qui ont déjà une variable `c`).
 import * as THREE from "three/webgpu";
-import { EV, BClass, Layer, RACE_TRANSH, WORM_PHASE, INVASION_PHASE } from "@supreme/shared";
+import { EV, BClass, Layer, RACE_TRANSH, WORM_PHASE, INVASION_PHASE, ORE_LOW_FLAG } from "@supreme/shared";
 import type { Frame } from "@supreme/shared";
 import { groundHeight } from "../render/terrain.ts";
 import { explosionHeight, explosionRadius, flyHeight } from "../render/shotHeight.ts";
@@ -35,6 +35,7 @@ export function showPing(c: GameClient, slot: number, x: number, z: number): voi
   sfx.ping();
   c.alertPos = { x, z };
   if (slot !== ui.me) {
+    say("signal");
     note(c, { kind: "ping", tick: f.tick, x, z, who: slot });
     syncJournal(c);
     const k = keyOf("alert");
@@ -145,7 +146,7 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         if (a === ui.me) {
           note(gc, { kind: e === 1 ? "cmdAttack" : "attack", tick, x: c / TILE, z: d / TILE });
           onAttacked(gc, c / TILE, d / TILE, e === 1);
-        }
+        } else if (myTeam >= 0 && !ui.spectator && f.players[a]?.team === myTeam) onAllyAttacked(gc, a, tick, c / TILE, d / TILE);
         break;
       case EV.MACHINE_STALLED:
         // fabricant à l'arrêt faute d'ingrédient depuis 30 s : journal seulement (pas de message)
@@ -158,12 +159,20 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         if (a === ui.me) note(gc, { kind: type === EV.FUEL_DRY ? "fuelDry" : "fuelLow", tick, x: c / TILE, z: d / TILE, sub: e });
         break;
       case EV.ORE_EMPTY:
-        // gisement de minerai vidé : son extracteur s'arrête ; message à l'écran et journal (sim gisements.rs)
+        // gisement de minerai vidé (son extracteur s'arrête) ou presque vide (e : indice | ORE_LOW_FLAG, 15 % restants) ;
+        // message à l'écran, journal et annonce vocale (au plus une par minute) ; sim gisements.rs
         if (a === ui.me) {
-          const kind = gc.map?.spots[e]?.kind ?? -1;
-          note(gc, { kind: "oreEmpty", tick, x: c / TILE, z: d / TILE, item: kind });
+          const low = (e & ORE_LOW_FLAG) !== 0;
+          const kind = gc.map?.spots[e & ~ORE_LOW_FLAG]?.kind ?? -1;
+          note(gc, { kind: low ? "oreLow" : "oreEmpty", tick, x: c / TILE, z: d / TILE, item: kind });
           const name = (gc.data?.items[kind]?.name ?? "minerai").toLowerCase();
-          pushMessage(`Gisement épuisé (${name}) : son extracteur s'arrête. Ouvrez-en un autre, ou creusez plus profond (Forage profond)`, "alert");
+          if (low) pushMessage(`Gisement presque épuisé (${name}) : préparez-en un autre, ou creusez plus profond (Forage profond)`, "info");
+          else pushMessage(`Gisement épuisé (${name}) : son extracteur s'arrête. Ouvrez-en un autre, ou creusez plus profond (Forage profond)`, "alert");
+          const now = performance.now();
+          if (now - gc.lastOreVoice > 60000) {
+            gc.lastOreVoice = now;
+            say(low ? "gisementBas" : "gisement");
+          }
         }
         break;
       case EV.WELL_FLOOR:
@@ -279,11 +288,13 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
       case EV.NUKE:
         note(gc, { kind: "nuke", tick, x: c / TILE, z: d / TILE, who: a });
         sfx.nuke();
+        if (myTeam >= 0 && !ui.spectator && f.players[a]?.team !== myTeam) say("missile");
         pushMessage(a === ui.me ? "Missile stratégique lancé" : "ALERTE : missile stratégique ennemi lancé !", "alert");
         gc.alertPos = { x: c / TILE, z: d / TILE };
         break;
       case EV.ORBITAL:
         note(gc, { kind: "orbital", tick, who: a });
+        if (myTeam >= 0 && !ui.spectator && f.players[a]?.team !== myTeam) say("orbitale");
         pushMessage(a === ui.me ? "Frappe orbitale en cours" : "ALERTE : frappe orbitale !", "alert");
         break;
       case EV.ELIMINATED:
@@ -433,6 +444,10 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
             const k = keyOf("alert");
             pushMessage(`Le sable tremble : un ver des dunes va surgir sous vos unités. Immobilisez-les ou sortez-les du cercle${k ? ` (${k} pour y aller)` : ""}`, "alert");
             sfx.error();
+            if (performance.now() - gc.lastWormVoice > 20000) {
+              gc.lastWormVoice = performance.now();
+              say("ver");
+            }
           }
         } else if (phase === WORM_PHASE.STRIKE || phase === WORM_PHASE.DIVE) {
           if (seen(x, z)) {
@@ -464,6 +479,10 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
             const k = keyOf("alert");
             pushMessage(`Un cylindre tombe du ciel sur vos unités : des tripodes vont en sortir. Ils épargnent bâtiments et commandant, et repartent quand plus aucune unité n'est dans la zone${k ? ` (${k} pour y aller)` : ""}`, "alert");
             sfx.alert();
+            if (performance.now() - gc.lastInvasionVoice > 20000) {
+              gc.lastInvasionVoice = performance.now();
+              say("tripodes");
+            }
           }
         } else if (phase === INVASION_PHASE.LAND) {
           if (seen(x, z)) {
@@ -618,6 +637,22 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
     gc.powerWasLow = low;
   }
   syncJournal(gc);
+}
+
+/**
+ * Un allié est attaqué (son événement d'attaque, au plus toutes les 2 s) : annonce vocale, message et journal, sauf
+ * si une attaque d'allié a déjà été signalée sans interruption (délai de 30 s remis à zéro à chaque dégât).
+ */
+function onAllyAttacked(c: GameClient, who: number, tick: number, x: number, z: number): void {
+  const now = performance.now();
+  if (now - c.lastAllyHit > 30000) {
+    note(c, { kind: "allyAttack", tick, x, z, who });
+    const k = keyOf("alert");
+    say("allie");
+    pushMessage(`${ui.names[who] ?? "Un allié"} est attaqué${k ? ` (${k} pour y aller)` : ""}`, "info");
+    c.alertPos = { x, z };
+  }
+  c.lastAllyHit = now;
 }
 
 /** Bâtiments trop nombreux pour que leur fin de chantier aille au journal. */

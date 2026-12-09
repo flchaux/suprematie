@@ -4,7 +4,7 @@
 
 use crate::data::*;
 use crate::fixed::TILE;
-use crate::gisements::{self, EV_ORE_EMPTY, ORE_RESERVE, ORE_SPEED, T_DEEP};
+use crate::gisements::{self, EV_ORE_EMPTY, ORE_LOW_FLAG, ORE_LOW_PCT, ORE_RESERVE, ORE_SPEED, T_DEEP};
 use crate::orders::O_HARVEST;
 use crate::puits;
 use crate::world::*;
@@ -49,7 +49,7 @@ fn extractor(w: &mut World, x: i32, y: i32) -> usize {
 }
 
 /// `n` ticks ; les produits de l'extracteur `b` sont retirés à mesure. Rend les unités extraites et le nombre
-/// d'événements « gisement épuisé ».
+/// d'événements « gisement épuisé » (sans les « presque épuisé »).
 fn run(w: &mut World, b: usize, n: u32) -> (u32, u32) {
     let it = w.buildings[b].recipe as usize;
     let p0 = w.players[0].produced[it];
@@ -57,7 +57,7 @@ fn run(w: &mut World, b: usize, n: u32) -> (u32, u32) {
     for _ in 0..n {
         w.step(&[]);
         w.buildings[b].out = 0;
-        empty += w.events.chunks(5).filter(|e| e[0] == EV_ORE_EMPTY).count() as u32;
+        empty += w.events.chunks(5).filter(|e| e[0] == EV_ORE_EMPTY && e[4] & ORE_LOW_FLAG == 0).count() as u32;
     }
     (w.players[0].produced[it] - p0, empty)
 }
@@ -102,6 +102,34 @@ fn empty_deposit_stops_the_extractor() {
     assert!(w.buildings[e].wake > w.tick, "il dort et relit son gisement de temps en temps");
     let (n, empty) = run(&mut w, e, 2400);
     assert_eq!((n, empty), (0, 0), "plus rien ensuite");
+}
+
+/// À `ORE_LOW_PCT` % de son contenu, le gisement est signalé presque épuisé, une fois, à son joueur (même événement,
+/// indice marqué `ORE_LOW_FLAG`) ; puis vide.
+#[test]
+fn nearly_empty_deposit_is_announced_once() {
+    let (mut w, iron, _) = world();
+    let e = extractor(&mut w, 100, 100);
+    let low = ORE_RESERVE[0] * ORE_LOW_PCT / 100;
+    w.wells.resize(w.map.spots.len(), 0);
+    w.wells[iron as usize] = ORE_RESERVE[0] - low - 5;
+    let mut lows = Vec::new();
+    let mut empties = 0;
+    for _ in 0..12000 {
+        w.step(&[]);
+        w.buildings[e].out = 0;
+        for ev in w.events.chunks(5).filter(|ev| ev[0] == EV_ORE_EMPTY) {
+            assert_eq!(ev[1], 0, "signalé au joueur qui extrait");
+            if ev[4] & ORE_LOW_FLAG != 0 {
+                assert_eq!(ev[4] & !ORE_LOW_FLAG, iron as i32, "indice du gisement");
+                lows.push(gisements::left(&w, iron, 0));
+            } else {
+                empties += 1;
+            }
+        }
+    }
+    assert_eq!(lows, vec![low], "un seul « presque épuisé », à {low} unités restantes");
+    assert_eq!(empties, 1, "puis « épuisé »");
 }
 
 /// Forage profond : une recherche par palier, chacune agrandit les gisements (même entamés). Un extracteur arrêté

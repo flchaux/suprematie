@@ -25,8 +25,13 @@ pub const ORE_RESERVE: [u32; 6] = [800, 1200, 1700, 2400, 3300, 4500];
 pub const ORE_SPEED: u32 = 1200;
 /// Recherches Forage profond I à V, une par palier (indices dans `TECHS`).
 pub const T_DEEP: [u8; 5] = [T_DEEP_MINING1, T_DEEP_MINING1 + 1, T_DEEP_MINING1 + 2, T_DEEP_MINING1 + 3, T_DEEP_MINING1 + 4];
-/// Gisement de minerai vidé : [joueur qui a tiré la dernière unité, x, y (centre, sous-unités), indice du gisement]
+/// Gisement de minerai vidé : [joueur qui a tiré la dernière unité, x, y (centre, sous-unités), indice du gisement] ;
+/// presque vide (`ORE_LOW_PCT` % restants) : le même événement, indice | `ORE_LOW_FLAG`.
 pub const EV_ORE_EMPTY: i32 = 113;
+/// Part restante (%) à laquelle un gisement de minerai est signalé presque épuisé au joueur qui l'entame.
+pub const ORE_LOW_PCT: u32 = 15;
+/// Drapeau ajouté à l'indice du gisement dans `EV_ORE_EMPTY` : presque épuisé (pas encore vide).
+pub const ORE_LOW_FLAG: i32 = 1 << 24;
 
 /// Le gisement `i` est-il un gisement de minerai qui s'épuise (fer, cuivre, silicium, cristal) ?
 #[inline]
@@ -73,7 +78,8 @@ pub fn rate_of(w: &World, b: usize) -> u32 {
 }
 
 /// Une unité de minerai tirée du gisement `i` par le joueur `owner` (rien si ce n'est pas un gisement de minerai,
-/// ou s'il est vide pour ce joueur). Le gisement qui vient d'être vidé le signale à ce joueur.
+/// ou s'il est vide pour ce joueur). Le gisement qui vient d'être vidé, ou de passer à `ORE_LOW_PCT` % de son
+/// contenu, le signale à ce joueur.
 pub fn draw(w: &mut World, i: u32, owner: u8) {
     let r = reserve(w, i, owner);
     if r == 0 {
@@ -87,10 +93,16 @@ pub fn draw(w: &mut World, i: u32, owner: u8) {
         return;
     }
     w.wells[k] += 1;
-    if w.wells[k] == r {
-        let s = w.map.spots[k];
-        w.ev(EV_ORE_EMPTY, owner as i32, (s.x + 1) * crate::fixed::TILE, (s.y + 1) * crate::fixed::TILE, i as i32);
-    }
+    let left = r - w.wells[k];
+    let flag = if left == 0 {
+        0
+    } else if left == r * ORE_LOW_PCT / 100 {
+        ORE_LOW_FLAG
+    } else {
+        return;
+    };
+    let s = w.map.spots[k];
+    w.ev(EV_ORE_EMPTY, owner as i32, (s.x + 1) * crate::fixed::TILE, (s.y + 1) * crate::fixed::TILE, i as i32 | flag);
 }
 
 /// État des gisements de minerai pour le joueur `p` (interface, bots) : par gisement (ordre de `map.spots`), minerai

@@ -84,12 +84,14 @@ export const EV = {
   /** fumigènes lancés (sim/src/guerilla.rs) : (x, y, rayon en cases, joueur) ; le nuage est dans l'image (smokes) */
   SMOKE: 117,
   /** gisement de minerai vidé (son extracteur s'arrête) : (joueur qui a tiré la dernière unité, x, y du centre du
-   * gisement, indice du gisement ; sim/src/gisements.rs) */
+   * gisement, indice du gisement ; sim/src/gisements.rs) ; presque vide (15 % restants) : indice | ORE_LOW_FLAG */
   ORE_EMPTY: 113,
   /** missile tactique abattu en vol par une défense antimissile tactique (sim/src/missiles.rs) : (case x | case y << 16 de la
    * défense, x, y du missile, sa hauteur au-dessus du sol en 1/256 de case) */
   TAC_INTERCEPT: 114,
 } as const;
+/** Drapeau de l'indice du gisement dans EV.ORE_EMPTY : presque épuisé, pas encore vide (sim gisements.rs). */
+export const ORE_LOW_FLAG = 1 << 24;
 /**
  * Phases de EV.WORM : présage (le sable ondule), frappe (il crève le sable), plongée, mort, présage retombé (les
  * proies se sont figées : il ne sort pas ; masque : les joueurs qui avaient une proie près du point).

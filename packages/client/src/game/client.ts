@@ -202,6 +202,12 @@ export class GameClient {
   /** dernier dégât subi (base, commandant) : l'annonce ne revient qu'après un répit sans dégât */
   lastBaseHit = -1e9;
   lastCmdHit = -1e9;
+  /** dernier dégât subi par un allié (l'annonce « Allié attaqué » revient après 30 s de répit) */
+  lastAllyHit = -1e9;
+  /** dernières annonces vocales : gisement (épuisé ou presque), présage du ver, invasion (performance.now()) */
+  lastOreVoice = -1e9;
+  lastWormVoice = -1e9;
+  lastInvasionVoice = -1e9;
   lastPowerAlert = -1e9;
   /** Souche : dernières annonces de l'eau insuffisante et du dessèchement (performance.now()) */
   lastWaterAlert = -1e9;
