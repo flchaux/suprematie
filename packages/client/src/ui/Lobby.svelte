@@ -5,6 +5,7 @@
   import Icon from "./Icon.svelte";
   import MapPreview from "./MapPreview.svelte";
   import { sprite } from "./sprites.ts";
+  import { saveRows } from "../game/saveList.ts";
   import type { SaveMeta, Fauna } from "@supreme/shared";
   import { FAUNA_LEVELS, FAUNA_NAMES, RACE_NAMES, BOT_RACES, RACE_RANDOM, startOrder, DRAWN_MAPS, validMapId, mapName } from "@supreme/shared";
   const RACE_DESC = [
@@ -76,6 +77,7 @@
     client.lobbyAction("deleteSave", { id: m.id });
     saves = saves.filter((x) => x.id !== m.id);
   }
+  const saveList = $derived(saveRows(saves));
   const loaded = $derived(lobby?.save ?? null);
   const editable = $derived(isHost && !!lobby && !lobby.running && !loaded);
   const missing = $derived(lobby && loaded ? lobby.players.filter((p) => !p.bot && !p.connected).length : 0);
@@ -265,18 +267,22 @@
       </footer>
       {#if showSaves}
         <div class="panel saves"><div class="in">
-          {#each saves as m (m.id)}
-            <div class="save" class:cur={loaded?.id === m.id}>
+          {#each saveList as { meta: m, older } (m.id)}
+            <div class="save" class:cur={loaded?.id === m.id} class:older>
               <div class="grow">
-                <b>{m.name}</b>
-                <div class="dim small">{fmtDate(m.savedAt)} · minute <span class="num">{minutes(m.tick)}</span> · {m.mapSize === 1024 ? "20 km" : "10 km"}{validMapId(m.mapId) ? ", " + mapName(m.mapId) : m.water ? ", eau" : ""} · {m.players.map((p) => p.name).join(", ")} · {m.players.filter((p) => !p.bot).length} joueur{m.players.filter((p) => !p.bot).length > 1 ? "s" : ""}</div>
+                {#if older}
+                  <div class="small">Automatique précédente · {fmtDate(m.savedAt)} · minute <span class="num">{minutes(m.tick)}</span></div>
+                {:else}
+                  <b>{m.name}</b>
+                  <div class="dim small">{fmtDate(m.savedAt)} · minute <span class="num">{minutes(m.tick)}</span> · {m.mapSize === 1024 ? "20 km" : "10 km"}{validMapId(m.mapId) ? ", " + mapName(m.mapId) : m.water ? ", eau" : ""} · {m.players.map((p) => p.name).join(", ")} · {m.players.filter((p) => !p.bot).length} joueur{m.players.filter((p) => !p.bot).length > 1 ? "s" : ""}</div>
+                {/if}
               </div>
               {#if isHost && !lobby.running}
                 <button class="icon-btn" disabled={loaded?.id === m.id} onclick={() => loadSave(m.id)}><Icon name="upload" size={13} /> Charger</button>
                 <button class="ghost danger icon-btn" title="Supprimer" disabled={loaded?.id === m.id} onclick={() => removeSave(m)}><Icon name="trash" size={14} /></button>
               {/if}
             </div>
-          {:else}<span class="dim">Aucune sauvegarde. En partie : panneau Statistiques (O), bouton Sauvegarder ; une sauvegarde automatique est faite toutes les 5 minutes de jeu.</span>{/each}
+          {:else}<span class="dim">Aucune sauvegarde. En partie : panneau Statistiques (O), bouton Sauvegarder ; une sauvegarde automatique est faite toutes les 5 minutes de jeu (les trois dernières de chaque partie sont gardées).</span>{/each}
           {#if !isHost && saves.length}<p class="dim small">Seul l'hôte peut charger une sauvegarde.</p>{/if}
         </div></div>
       {/if}
@@ -341,6 +347,7 @@
   .saves .in { display: flex; flex-direction: column; gap: 6px; max-height: 256px; overflow: auto; }
   .save { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border: 1px solid rgba(255, 255, 255, 0.05); }
   .save.cur { border-color: var(--amber); }
+  .save.older { margin-left: 18px; padding-top: 3px; padding-bottom: 3px; color: var(--dim); }
   .side .launch:disabled { opacity: 0.45; filter: grayscale(0.8); cursor: not-allowed; box-shadow: none; }
   .replays .in { display: flex; flex-wrap: wrap; gap: 6px; max-height: 176px; overflow: auto; }
   @keyframes rise { from { opacity: 0; transform: translateY(10px); } }

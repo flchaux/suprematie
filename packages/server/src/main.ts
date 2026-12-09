@@ -8,7 +8,7 @@ import { WebSocketServer, WebSocket } from "ws";
 import type { LobbyState, LobbyPlayer, ClientMsg, SaveMeta, Fauna } from "@supreme/shared";
 import { FAUNA_LEVELS, RACE_COUNT, RACE_RANDOM, BOT_RACES, startOrder, validMapId, mapName } from "@supreme/shared";
 import { Game, type Peer } from "./game.ts";
-import { listSaves, readSave, readSaveMeta, deleteSave, validSaveId } from "./saves.ts";
+import { listSaves, readSave, readSaveMeta, deleteSave, validSaveId, markRunning, clearRunning, readRunning, resumeSave } from "./saves.ts";
 import { PERSONALITIES } from "./bots/index.ts";
 import { markAllowed, markPeers, markPoint, type MarkPeer } from "./mark.ts";
 
@@ -181,6 +181,7 @@ function resetLobby(): void {
   leaving.clear();
   game?.stop();
   game = null;
+  clearRunning(DATA);
   lobby.running = false;
   lobby.save = null;
   preLoad = null;
@@ -319,6 +320,7 @@ async function startGame(): Promise<void> {
     peers: () => [...clients],
     log,
     onEnd: (winner, replay) => {
+      clearRunning(DATA);
       broadcast({ t: "end", winner, replay: `/replays/${replay}`, stats: game?.history });
       endTimer = setTimeout(resetLobby, 30000);
     },
@@ -335,6 +337,8 @@ async function startGame(): Promise<void> {
     sendLobby();
     return;
   }
+  // noté jusqu'à la fin de la partie : un redémarrage du service d'ici là la remet dans le salon (voir plus bas)
+  markRunning(DATA, { group: game.autoGroup, from: lobby.save?.id ?? null });
   if (save) for (const c of clients) game.sendSnapshot(c);
   else for (const c of clients) c.send({ t: "start", start: game.startInfo(c.slot) });
   log(save ? "partie reprise" : "partie lancée", lobby.players.map((p) => p.name).join(", "), "carte", lobby.mapSize, mapName(lobby.mapId), save ? "tick " + game.tick : "");
@@ -449,13 +453,17 @@ wss.on("connection", (ws, req) => {
         const s = msg.slot ?? -1;
         if (msg.action === "loadSave") {
           const meta = validSaveId(msg.id) ? readSaveMeta(SAVES, msg.id) : null;
-          if (meta) loadSaveInLobby(meta);
+          if (meta) {
+            loadSaveInLobby(meta);
+            clearRunning(DATA);
+          }
           else client.send({ t: "error", message: "Sauvegarde introuvable" });
           sendLobby();
           return;
         }
         if (msg.action === "unloadSave") {
           if (lobby.save) unloadSave();
+          clearRunning(DATA);
           sendLobby();
           return;
         }
@@ -588,6 +596,21 @@ for (const sig of ["SIGTERM", "SIGINT"] as const) {
     if (game && !game.ended && lobby.running) game.save("", true);
     process.exit(0);
   });
+}
+
+// démarrage après un arrêt du service pendant une partie (redémarrage, panne) : la partie est chargée dans le
+// salon, depuis sa sauvegarde automatique la plus récente qui se lit (sinon la suivante) ; les joueurs reprennent
+// leur place en se reconnectant, l'hôte relance
+{
+  const running = readRunning(DATA);
+  const save = running ? resumeSave(SAVES, running.group, running.from) : null;
+  if (save) {
+    loadSaveInLobby(save.meta);
+    log("partie interrompue chargée dans le salon", save.meta.id, "tick", save.meta.tick);
+  } else if (running) {
+    log("partie interrompue sans sauvegarde lisible", running.group);
+    clearRunning(DATA);
+  }
 }
 
 server.listen(PORT, "127.0.0.1", () => log(`serveur prêt sur le port ${PORT}`));

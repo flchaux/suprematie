@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { Sim, pack, validCmd, parseBotDump, ORDER_DELAY, HASH_EVERY, TICK_MS, GAME_SPEEDS, simParams, resolveBotRaces, racesFromParams, validMapId } from "@supreme/shared";
 import type { LobbyState, GameStart, GameData, Cmd, SaveMeta, BotView, StatSample } from "@supreme/shared";
 import { createBot, type Bot, type MapInfo } from "./bots/index.ts";
-import { writeSave, pruneAutosaves, type SaveData } from "./saves.ts";
+import { writeSave, pruneAutosaves, autoGroup, autosaveId, type SaveData } from "./saves.ts";
 import { StatsCalc, STATS_EVERY, visibleSample } from "./stats.ts";
 
 export interface Peer {
@@ -26,7 +26,6 @@ export interface GameHooks {
 const BOT_EVERY = 10;
 const MAX_LEAD = 30; // ticks d'avance maximum sur le client le plus lent (1,5 s)
 const AUTOSAVE_EVERY = 6000; // ticks (5 minutes de jeu)
-const AUTOSAVES_KEPT = 5;
 
 export class Game {
   sim!: Sim;
@@ -55,8 +54,11 @@ export class Game {
   hooks: GameHooks;
   wasmPath: string;
   dataDir: string;
-  /** identifiant de la sauvegarde automatique de cette partie (une seule, remplacée à chaque fois) */
-  autoId = "auto-" + new Date().toISOString().replace(/[^0-9]/g, "").slice(0, 14);
+  /**
+   * partie des sauvegardes automatiques (roulement des AUTOSAVES_PER_GAME plus récentes, voir saves.ts) ; une
+   * partie reprise d'une sauvegarde automatique continue le roulement de celle-ci
+   */
+  autoGroup = "auto-" + new Date().toISOString().replace(/[^0-9]/g, "").slice(0, 14);
   lastSave = 0;
   /** relevés statistiques (toutes les STATS_EVERY ticks, plus un relevé final) */
   history: StatSample[] = [];
@@ -83,6 +85,7 @@ export class Game {
       this.replay = save.replay;
       this.pending = save.pending.filter((p) => validCmd(p.cmd));
       this.history = save.stats ?? [];
+      if (save.meta.auto) this.autoGroup = autoGroup(save.meta.id);
     } else {
       this.sim.init(this.params);
     }
@@ -307,7 +310,7 @@ export class Game {
       const now = new Date();
       const min = Math.floor(this.tick / 1200);
       const humans = this.lobby.players.filter((p) => !p.bot).map((p) => p.name);
-      const id = auto ? this.autoId : "s-" + now.toISOString().replace(/[^0-9]/g, "").slice(0, 17);
+      const id = auto ? autosaveId(this.autoGroup, this.tick) : "s-" + now.toISOString().replace(/[^0-9]/g, "").slice(0, 17);
       const meta: SaveMeta = {
         id,
         name: `${auto ? "Automatique" : "Sauvegarde"} · ${humans.join(", ") || "IA seules"} · ${min} min`,
@@ -326,7 +329,7 @@ export class Game {
       const data: SaveData = { version: 1, meta, params: this.params, snapshot: Buffer.from(this.sim.snapshot()).toString("base64"), bots, pending: this.pending, replay: this.replay, stats: this.history };
       const dir = this.dataDir + "/saves";
       writeSave(dir, data);
-      if (auto) pruneAutosaves(dir, AUTOSAVES_KEPT);
+      if (auto) pruneAutosaves(dir);
       this.lastSave = this.tick;
       this.hooks.log(auto ? "sauvegarde automatique" : "sauvegarde", id, "tick", this.tick, by);
       this.hooks.onSaved?.(meta, by);
