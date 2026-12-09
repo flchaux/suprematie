@@ -53,6 +53,9 @@
     alert: '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.5"/>',
     team: '<path d="M12 3 20 7v6c0 4-3.4 7.2-8 8-4.6-.8-8-4-8-8V7z"/><path d="M12 8v8M8 12h8"/>',
     bot: '<rect x="5" y="8" width="14" height="11"/><path d="M12 4v4"/><circle cx="12" cy="3.5" r="1"/><path d="M9 13h.5M14.5 13h.5"/><path d="M9.5 16.5h5"/>',
+    // calques de la minicarte (game/layers.ts) : gisement (pierre taillée et éclats), terrain (relief et falaise)
+    ore: '<path d="M4 17l3-7 5-3 6 3 2 7-6 3z"/><path d="M7 10l5 3 6-3M12 13v7"/><path d="M17 3l1 2M20 5l-2 1"/>',
+    terrain: '<path d="M2 19l6-10 4 6 3-4 7 8z"/><path d="M8 9l1.5 4M15 11l1 3"/><path d="M2 21h20"/>',
     map: '<path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/>',
     water: '<path d="M12 3c3.5 4.5 6 7.7 6 11a6 6 0 0 1-12 0c0-3.3 2.5-6.5 6-11z"/>',
     seed: '<path d="M4 12h16M12 4v16"/><circle cx="12" cy="12" r="8"/>',

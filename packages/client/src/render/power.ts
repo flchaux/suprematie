@@ -5,6 +5,7 @@
 import * as THREE from "three/webgpu";
 import { texture, positionWorld, vec2, vec3, mix, uniform, float, step, fract } from "three/tsl";
 import type { PowerZones } from "@supreme/shared";
+import { isEdge, type LayerClass } from "../game/layers.ts";
 
 type N = ReturnType<typeof float>;
 
@@ -117,6 +118,8 @@ export class PowerCoverage {
   private shownNet = -1;
   private version = 0;
   private shownVersion = -1;
+  /** change à chaque écriture de la texture : un calque (game/clientLayers.ts) sait si sa peinture y est encore */
+  stamp = 0;
 
   constructor(w: number, h: number, group: THREE.Object3D) {
     this.w = w;
@@ -273,6 +276,7 @@ export class PowerCoverage {
     const d = this.data;
     for (const p of preview) this.rect(p.x, p.y, p.w, p.h, p.s, (i) => { d[i * 4] = 180; d[i * 4 + 1] = 240; d[i * 4 + 2] = 255; d[i * 4 + 3] = A_PREVIEW; });
     this.tex.needsUpdate = true;
+    this.stamp++;
     powerShow.value = 1;
     this.shownNet = -1;
     this.setLinks(-1);
@@ -301,12 +305,43 @@ export class PowerCoverage {
       }
     }
     this.tex.needsUpdate = true;
+    this.stamp++;
     powerShow.value = 1;
     this.shownNet = -1;
     this.lines.visible = false;
   }
 
+  /**
+   * Calque de surimpression (game/layers.ts) : une classe par case (0 : rien), sa couleur ; bord (case voisine d'une
+   * autre classe) en liseré, intérieur teinté, classes hachurées en hachures, classes « bord seulement » sans
+   * intérieur. Renvoie la marque de cette écriture (`stamp`).
+   */
+  paintClasses(cells: Uint8Array, classes: readonly LayerClass[]): number {
+    const d = this.data;
+    d.fill(0);
+    const w = this.w, h = this.h;
+    if (cells.length === w * h) {
+      for (let i = 0; i < cells.length; i++) {
+        const k = cells[i];
+        if (!k) continue;
+        const cl = classes[k];
+        if (!cl) continue;
+        const edge = isEdge(cells, w, h, i);
+        if (cl.edgeOnly && !edge) continue;
+        const c = cl.color;
+        d[i * 4] = (c >> 16) & 255; d[i * 4 + 1] = (c >> 8) & 255; d[i * 4 + 2] = c & 255;
+        d[i * 4 + 3] = cl.hatch ? A_DEAD : edge ? A_EDGE : A_FILL;
+      }
+    }
+    this.tex.needsUpdate = true;
+    powerShow.value = 1;
+    this.shownNet = -1;
+    this.lines.visible = false;
+    return ++this.stamp;
+  }
+
   hide(): void {
+    this.stamp++;
     powerShow.value = 0;
     this.shownNet = -1;
     this.lines.visible = false;

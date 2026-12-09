@@ -91,6 +91,12 @@ export const ACTIONS: ActionDef[] = [
   { id: "journal", label: "Journal des événements (clic sur une ligne : y aller)", group: "Interface", ctx: "global" },
   { id: "logisticsView", label: "Vue logistique (maintenir) : remplissage des tapis, bâtiments bloqués, affamés ou sans énergie", group: "Interface", ctx: "global", held: true, shiftFree: true },
   { id: "bottleneckView", label: "Calque des goulots (afficher / masquer) : machines en marche, en attente d'une entrée, bloquées, sans énergie ou en pause", group: "Interface", ctx: "global" },
+  { id: "powerLayer", label: "Calque électrique (afficher / masquer) : zones par réseau, zones mortes, liaisons, production et autonomie", group: "Interface", ctx: "global" },
+  { id: "logisticsLayer", label: "Calque logistique (afficher / masquer) : tous vos réseaux de relais et de robots, bâtiments sans réseau à portée", group: "Interface", ctx: "global" },
+  { id: "oresLayer", label: "Calque des gisements (afficher / masquer) : minerai restant, puits qui faiblissent", group: "Interface", ctx: "global" },
+  { id: "defenseLayer", label: "Calque de défense (afficher / masquer) : portée de vos défenses, bâtiments à découvert, défenses ennemies connues", group: "Interface", ctx: "global" },
+  { id: "intelLayer", label: "Calque du renseignement (afficher / masquer) : vision, radar, détection, brouillage, terres inexplorées", group: "Interface", ctx: "global" },
+  { id: "terrainLayer", label: "Calque du terrain (afficher / masquer) : falaises, eau, gisements, sable du ver des dunes", group: "Interface", ctx: "global" },
   { id: "powerView", label: "Vue électrique (maintenir) : zones par réseau, zones mortes, liaisons, production et autonomie", group: "Interface", ctx: "global", held: true, shiftFree: true },
   { id: "help", label: "Aide", group: "Interface", ctx: "global" },
   { id: "chat", label: "Discussion", group: "Interface", ctx: "global" },
@@ -242,6 +248,14 @@ export function defaultBindings(layout: Layout): Record<string, Chord[]> {
     powerView: k("k"),
     // G comme goulots (G seul : escorter)
     bottleneckView: k("g", { shift: true }),
+    // autres calques du sélecteur de la minicarte : Alt + une lettre (Maj + K et Maj + J restent aux vues maintenues ;
+    // ni E, F ni D, que Chrome garde avec Alt) : K électricité, J logistique, M minerai, O ouvrages, V vision, T terrain
+    powerLayer: k("k", { alt: true }),
+    logisticsLayer: k("j", { alt: true }),
+    oresLayer: k("m", { alt: true }),
+    defenseLayer: k("o", { alt: true }),
+    intelLayer: k("v", { alt: true }),
+    terrainLayer: k("t", { alt: true }),
     help: [named("F1"), ...k("h")],
     chat: [named("Enter")],
     // F3 sert aux marque-pages : les performances passent sur F9

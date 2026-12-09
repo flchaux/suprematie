@@ -14,6 +14,7 @@ import type { GameClient } from "./client.ts";
 import { TILE } from "./clientConsts.ts";
 import { parseMapBuildings, type MapBuilding } from "./fogMemory.ts";
 import { FERRY_R } from "./ferryRoutes.ts";
+import { layerMiniCanvas } from "./clientLayers.ts";
 
 /** La mémoire des bâtiments ennemis sert-elle ? (pas en spectateur, ni dans un replay, ni sans brouillard) */
 function remembering(): boolean {
@@ -141,10 +142,13 @@ export function drawMinimap(gc: GameClient): void {
   const vis = f.vis;
   const vw = f.visW;
   const seen = (x: number, z: number, bit: number) => ui.spectator || !ui.fog || !vis || (vis[Math.min(vw - 1, (z / 4) | 0) * vw + Math.min(vw - 1, (x / 4) | 0)] & bit) !== 0;
+  // calque choisi dans le sélecteur (gisements, défense, renseignement, terrain) : à la place des zones électriques
+  const layer = layerMiniCanvas(gc, S);
+  if (layer) ctx.drawImage(layer, 0, 0);
   // zones électriques de l'équipe : aplats par réseau, zones mortes en rouge
   const zones = gc.zones;
   const hex = (c: number) => "#" + c.toString(16).padStart(6, "0");
-  if (zones && gc.scene?.power) {
+  if (zones && gc.scene?.power && !layer) {
     const colors = gc.scene.power.colorOf;
     ctx.globalAlpha = 0.22;
     for (const p of zones.poles) {

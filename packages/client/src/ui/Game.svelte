@@ -20,6 +20,8 @@
   import { keyOf } from "../game/keys.svelte.ts";
   import { GS_CSS, GS_LABEL } from "../render/bottlenecks.ts";
   import Plans from "./Plans.svelte";
+  import LayerBar from "./LayerBar.svelte";
+  import { cssColor, layerDef } from "../game/layers.ts";
   import { plans } from "../game/plans.svelte.ts";
   import { placeMessages, type Box } from "../game/msgPlace.ts";
 
@@ -120,9 +122,8 @@
     <TopBar />
     <div class="bottom" bind:this={bottomBar}>
       <div class="panel minimap">
+        <LayerBar />
         <canvas bind:this={mini} width="220" height="220"></canvas>
-        <button class="pingbtn bottlebtn" class:on={ui.bottleneckView} title={`Calque des goulots : machines en marche, en attente, bloquées, sans énergie ou en pause${keyOf("bottleneckView") ? ` (${keyOf("bottleneckView")})` : ""}`} onclick={() => (ui.bottleneckView = !ui.bottleneckView)}><Icon name="bottleneck" size={15} /></button>
-        {#if ui.me >= 0}<button class="pingbtn powerbtn" class:on={ui.powerToggle} title={`${ui.race === 1 ? "Vue des racines" : "Vue électrique"} : zones par réseau, zones mortes, liaisons, production et autonomie (afficher / masquer${keyOf("powerView") ? ` ; ${keyOf("powerView")} maintenu : le temps de l'appui` : ""}). Sélectionner un générateur, un relais ou une machine montre son seul réseau.`} onclick={() => (ui.powerToggle = !ui.powerToggle)}><Icon name="power" size={15} /></button>{/if}
         {#if ui.me >= 0}<button class="pingbtn" class:on={ui.mode === "ping"} title={`Ping : signaler un point à votre équipe${keyOf("ping") ? ` (${keyOf("ping")} : sous la souris)` : ""}, ou Alt+clic`} onclick={() => (ui.mode === "ping" ? client.cancelMode() : client.setMode("ping"))}><Icon name="ping" size={15} /></button>{/if}
         <span class="corner tl"></span><span class="corner br"></span>
       </div>
@@ -185,7 +186,7 @@
         <span><i style="background:#ff3b2e"></i>sortie bloquée</span><span><i style="background:#f0a020"></i>entrée manquante</span><span><i style="background:#b060ff"></i>énergie</span><span><i style="background:#3a9a52"></i>en marche</span>
       </div>
     {/if}
-    {#if ui.logiNet && !ui.logisticsView && !ui.bottleneckView}
+    {#if ui.logiNet && !ui.logisticsView && !ui.bottleneckView && !ui.layerShown && !ui.powerView}
       <div class="logilegend panel">
         <span class="kicker">Réseau logistique</span>
         <span><i style="background:#ffa62b"></i>relais (chantiers, usines, générateurs, améliorations)</span>
@@ -193,7 +194,24 @@
         {#if ui.logiNet.bare}<span><i style="background:transparent;border:2px solid #ff4a3d"></i>sans réseau à portée <b class="num">{ui.logiNet.bare}</b></span>{/if}
       </div>
     {/if}
-    {#if ui.powerSel && !ui.powerView && !ui.logisticsView && !ui.bottleneckView && !ui.logiNet}
+    {#if ui.layer === "logistics" && !ui.logiNet && !ui.powerView}
+      <div class="logilegend panel"><span class="kicker">Calque logistique</span><span class="dim">Aucun relais logistique ni base de robots</span></div>
+    {/if}
+    {#if ui.layerShown && ui.layerLegend && (ui.layer === "ores" || ui.layer === "defense" || ui.layer === "intel" || ui.layer === "terrain")}
+      {@const d = layerDef(ui.layer)}
+      <div class="layerlegend panel">
+        <span class="kicker">Calque : {d.name}{#if keyOf(d.action)} <span class="key">{keyOf(d.action)}</span>{/if}</span>
+        {#each ui.layerLegend.rows as r}
+          <span class="row" class:dim={r.zero}><i class:hatch={r.hatch} class:edge={r.edge} style:--c={cssColor(r.color)}></i><span class="lbl">{r.label}</span><b class="num">{r.value}</b></span>
+        {/each}
+        {#if ui.layerLegend.note}<span class="dim small note">{ui.layerLegend.note}</span>{/if}
+      </div>
+      {#if ui.layerTip}
+        {@const t = ui.layerTip}
+        <div class="bottletip panel" style:left={`${t.x + 18}px`} style:top={`${t.y + 18}px`}><b style:color={cssColor(t.color)}>{t.title}</b>{#if t.text}<span>{t.text}</span>{/if}</div>
+      {/if}
+    {/if}
+    {#if ui.powerSel && !ui.powerView && !ui.logisticsView && !ui.bottleneckView && !ui.logiNet && !ui.layerShown}
       {@const n = ui.powerSel}
       <div class="logilegend panel">
         <span class="kicker">{n.roots ? "Réseau de racines" : "Réseau électrique"}</span>
@@ -264,7 +282,8 @@
   .arkpanel { padding: 9px 4px 9px 11px; min-width: 0; flex-shrink: 0; width: min(600px, calc(100vw - 545px)); height: var(--fixed-panel-h); display: flex; flex-direction: column; }
   .arkscroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; padding-right: 5px; }
   @media (max-width: 1080px) { .arkpanel :global(.mods.wide) { flex-direction: column; } .arkpanel :global(.wide .opts) { flex-wrap: wrap; } }
-  .pingbtn { position: absolute; right: 8px; top: 8px; width: 26px; height: 26px; display: grid; place-items: center; padding: 0; background: rgba(5, 10, 16, 0.75); border: 1px solid var(--line); color: var(--accent); cursor: pointer; }
+  /* sous la rangée des calques (LayerBar) */
+  .pingbtn { position: absolute; right: 8px; top: 43px; width: 26px; height: 26px; display: grid; place-items: center; padding: 0; background: rgba(5, 10, 16, 0.75); border: 1px solid var(--line); color: var(--accent); cursor: pointer; }
   .pingbtn:hover, .pingbtn.on { color: var(--amber); border-color: var(--amber); }
   .minimap { position: relative; padding: 5px; line-height: 0; flex-shrink: 0; }
   .minimap canvas { width: 220px; height: 220px; cursor: crosshair; image-rendering: pixelated; }
@@ -316,10 +335,14 @@
   .bottlelegend i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 6px; }
   .bottlelegend b { margin-left: auto; padding-left: 12px; }
   .bottletip { position: absolute; display: flex; flex-direction: column; gap: 2px; padding: 5px 9px; font-size: 12px; z-index: 8; pointer-events: none; white-space: nowrap; }
-  .bottlebtn { top: 38px; }
-  .powerbtn { top: 68px; }
-  .powerbtn.on { color: #3ef0ff; border-color: #3ef0ff; }
-  .bottlebtn.on { color: #3fd25a; border-color: #3fd25a; }
+  .layerlegend { position: absolute; left: 16px; top: calc(var(--topbar-h, 48px) + 16px); display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; font-size: 11.5px; z-index: 7; pointer-events: none; max-width: 380px; }
+  .layerlegend .row { display: flex; align-items: center; gap: 0; }
+  .layerlegend .lbl { flex: 1; }
+  .layerlegend i { display: inline-block; flex-shrink: 0; width: 11px; height: 11px; border-radius: 2px; margin-right: 6px; background: var(--c); }
+  .layerlegend i.hatch { background: repeating-linear-gradient(45deg, var(--c) 0 3px, transparent 3px 6px); border: 1px solid var(--c); }
+  .layerlegend i.edge { background: transparent; border: 2px solid var(--c); }
+  .layerlegend b { padding-left: 12px; white-space: nowrap; }
+  .layerlegend .note { white-space: normal; margin-top: 2px; }
   .powerlegend { position: absolute; left: 16px; top: calc(var(--topbar-h, 48px) + 16px); display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; font-size: 11.5px; z-index: 7; pointer-events: none; max-width: 300px; }
   .powerlegend i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
   .powerlegend .deadsw { background: repeating-linear-gradient(45deg, #ff4a3d 0 3px, transparent 3px 6px); border: 1px solid #ff4a3d; }

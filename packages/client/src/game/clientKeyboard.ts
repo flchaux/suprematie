@@ -6,6 +6,8 @@
 import * as Ord from "@supreme/shared/orders.ts";
 import { BClass, Layer, hasTech } from "@supreme/shared";
 import { ui, pushMessage } from "./state.svelte.ts";
+import { toggleLayer } from "./clientLayers.ts";
+import { LAYERS, layerAvailable } from "./layers.ts";
 import { sfx } from "../audio/sound.ts";
 import { keymap, kb, keysChanged } from "./keys.svelte.ts";
 import { groupKey, digitOf, isModifierCode, actionDef } from "./keymap.ts";
@@ -245,8 +247,18 @@ export function runAction(c: GameClient, id: string, shift = false): void {
       ui.showRecipes = !ui.showRecipes;
       break;
     case "bottleneckView":
-      ui.bottleneckView = !ui.bottleneckView;
+      toggleLayer("bottleneck");
       break;
+    case "powerLayer":
+    case "logisticsLayer":
+    case "oresLayer":
+    case "defenseLayer":
+    case "intelLayer":
+    case "terrainLayer": {
+      const l = LAYERS.find((x) => x.action === id);
+      if (l && layerAvailable(l.id, ui.me >= 0, ui.race)) toggleLayer(l.id);
+      break;
+    }
     case "journal":
       ui.showJournal = !ui.showJournal;
       syncJournal(c);
