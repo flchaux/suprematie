@@ -840,12 +840,17 @@ pub fn update_units(w: &mut World) {
 
 /// Exécute l'ordre courant. Renvoie la cible imposée aux armes (ou NONE).
 fn run_order(w: &mut World, s: usize) -> u32 {
-    // Mâtin : il court sus à l'ennemi qui approche
-    if w.units.kind[s] == U_MASTIFF {
-        let prey = crate::troupeau::chase(w, s);
-        if prey != NONE {
-            return prey;
-        }
+    // Mâtin : il court sus à l'ennemi qui approche ; organismes au corps-à-corps de même (morsure.rs)
+    let kind = w.units.kind[s];
+    let prey = if kind == U_MASTIFF {
+        crate::troupeau::chase(w, s)
+    } else if crate::morsure::melee(kind) {
+        crate::morsure::chase(w, s)
+    } else {
+        NONE
+    };
+    if prey != NONE {
+        return prey;
     }
     let Some(&o) = w.units.cold[s].orders.first() else {
         idle(w, s);
@@ -853,7 +858,6 @@ fn run_order(w: &mut World, s: usize) -> u32 {
     };
     // Tenir la position : sa place sera là où s'achèvent ses ordres
     crate::postures::leave_post(w, s);
-    let kind = w.units.kind[s];
     let def = udef(kind);
     let owner = w.units.owner[s];
     match o {

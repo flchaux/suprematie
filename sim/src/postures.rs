@@ -140,13 +140,18 @@ pub fn note_building_hit(w: &mut World, b: usize) {
 /// Riposter : cible de l'arme `wi` en (x, y) pour l'équipe `team` : l'agresseur récent (moins de RIPOSTE_TICKS) le
 /// plus proche, tirable, d'une unité ou d'un bâtiment de l'équipe à moins de RIPOSTE_R cases (le tireur compris).
 pub fn riposte_target(w: &World, team: u8, wi: usize, x: i32, y: i32) -> u32 {
+    riposte_within(w, team, wi, x, y, WEAPONS[wi].range)
+}
+
+/// Riposter, à `range` cases au lieu de la portée de l'arme (unité au corps-à-corps qui va au contact, morsure.rs).
+pub fn riposte_within(w: &World, team: u8, wi: usize, x: i32, y: i32, range: i32) -> u32 {
     let tick = w.tick;
     let r = RIPOSTE_R * TILE;
     let r2 = (r as i64) * (r as i64);
     let mine = crate::grid::team_bit(team);
     let mut best = (i64::MAX, NONE);
     let mut pick = |w: &World, by: u32, at: u32| {
-        if by == 0 || tick.wrapping_sub(at) > RIPOSTE_TICKS || !crate::combat::target_ok(w, team, wi, by, x, y) {
+        if by == 0 || tick.wrapping_sub(at) > RIPOSTE_TICKS || !crate::combat::target_within(w, team, wi, by, x, y, range) {
             return;
         }
         let Some((tx, ty)) = w.ref_pos(by) else { return };

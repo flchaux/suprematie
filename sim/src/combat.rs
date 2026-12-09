@@ -196,8 +196,9 @@ pub fn too_close(wd: &WeaponDef, d2: i64) -> bool {
     wd.min_range > 0 && d2 < ((wd.min_range * TILE) as i64).pow(2)
 }
 
-/// Une unité ennemie est-elle une cible valide pour cette arme ?
-fn unit_target_ok(w: &World, team: u8, wi: usize, t: usize, x: i32, y: i32) -> bool {
+/// Une unité ennemie est-elle une cible valide pour cette arme, à `range` cases (sa portée, ou plus loin pour une
+/// unité au corps-à-corps qui va au contact : voir morsure.rs) ?
+fn unit_target_ok(w: &World, team: u8, wi: usize, t: usize, x: i32, y: i32, range: i32) -> bool {
     if !w.units.alive[t] || w.units.cold[t].carried_by != NONE || w.units.hp[t] <= 0 {
         return false;
     }
@@ -219,7 +220,7 @@ fn unit_target_ok(w: &World, team: u8, wi: usize, t: usize, x: i32, y: i32) -> b
         return false;
     }
     let (tx, ty) = (w.units.x[t], w.units.y[t]);
-    let r = wd.range * TILE + crate::ameliorations::radius(&w.units, t);
+    let r = range * TILE + crate::ameliorations::radius(&w.units, t);
     let d2 = dist2(x, y, tx, ty);
     if d2 > (r as i64) * (r as i64) {
         return false;
@@ -234,7 +235,7 @@ fn unit_target_ok(w: &World, team: u8, wi: usize, t: usize, x: i32, y: i32) -> b
     unit_seen(w, team, t)
 }
 
-fn building_target_ok(w: &World, team: u8, wi: usize, b: usize, x: i32, y: i32) -> bool {
+fn building_target_ok(w: &World, team: u8, wi: usize, b: usize, x: i32, y: i32, range: i32) -> bool {
     let bb = &w.buildings[b];
     // une ruine des Anciens ne se vise pas (indestructible)
     // (le rayon du tripode ne vise aucun bâtiment)
@@ -252,7 +253,7 @@ fn building_target_ok(w: &World, team: u8, wi: usize, b: usize, x: i32, y: i32) 
     }
     let (cx, cy) = bb.center();
     let (bw, bh) = bb.size();
-    let r = wd.range * TILE + bw.max(bh) * TILE / 2;
+    let r = range * TILE + bw.max(bh) * TILE / 2;
     let d2 = dist2(x, y, cx, cy);
     if d2 > (r as i64) * (r as i64) {
         return false;
@@ -275,24 +276,34 @@ pub(crate) fn target_ok(w: &World, team: u8, wi: usize, t: u32, x: i32, y: i32) 
         let d2 = dist2(x, y, tx, ty);
         return d2 <= (r as i64) * (r as i64) && !too_close(wd, d2);
     }
+    target_within(w, team, wi, t, x, y, WEAPONS[wi].range)
+}
+
+/// Unité ou bâtiment `t` : cible valide de l'arme `wi` à `range` cases au lieu de sa portée.
+pub(crate) fn target_within(w: &World, team: u8, wi: usize, t: u32, x: i32, y: i32, range: i32) -> bool {
     if let Some(u) = w.unit(t) {
-        return unit_target_ok(w, team, wi, u, x, y);
+        return unit_target_ok(w, team, wi, u, x, y, range);
     }
     if let Some(b) = w.building(t) {
-        return building_target_ok(w, team, wi, b, x, y);
+        return building_target_ok(w, team, wi, b, x, y, range);
     }
     false
 }
 
 pub(crate) fn find_target(w: &World, team: u8, wi: usize, x: i32, y: i32) -> u32 {
+    find_target_within(w, team, wi, x, y, WEAPONS[wi].range)
+}
+
+/// Cible la plus proche de l'arme `wi` à `range` cases au lieu de sa portée (mêmes préférences que `find_target`).
+pub(crate) fn find_target_within(w: &World, team: u8, wi: usize, x: i32, y: i32, range: i32) -> u32 {
     let wd = &WEAPONS[wi];
-    let r = wd.range * TILE;
+    let r = range * TILE;
     let mut best = NONE;
     let mut best_d = i64::MAX;
     let enemies = !crate::grid::team_bit(team);
     if !wd.prefer_buildings {
         w.grid.coarse.query_teams(x, y, r + 1024, enemies, |o| {
-            if unit_target_ok(w, team, wi, o, x, y) {
+            if unit_target_ok(w, team, wi, o, x, y, range) {
                 let d = dist2(x, y, w.units.x[o], w.units.y[o]);
                 if d < best_d {
                     best_d = d;
@@ -308,7 +319,7 @@ pub(crate) fn find_target(w: &World, team: u8, wi: usize, x: i32, y: i32) -> u32
         let mut bb = NONE;
         let mut bd = i64::MAX;
         w.grid.query_buildings_teams(x, y, r + 4 * TILE, enemies, |b| {
-            if building_target_ok(w, team, wi, b, x, y) {
+            if building_target_ok(w, team, wi, b, x, y, range) {
                 let (cx, cy) = w.buildings[b].center();
                 let mut d = dist2(x, y, cx, cy);
                 if matches!(w.buildings[b].def().class, BClass::Wall | BClass::Pylon) {
@@ -326,7 +337,7 @@ pub(crate) fn find_target(w: &World, team: u8, wi: usize, x: i32, y: i32) -> u32
     }
     if wd.prefer_buildings {
         w.grid.coarse.query_teams(x, y, r + 1024, enemies, |o| {
-            if unit_target_ok(w, team, wi, o, x, y) {
+            if unit_target_ok(w, team, wi, o, x, y, range) {
                 let d = dist2(x, y, w.units.x[o], w.units.y[o]);
                 if d < best_d {
                     best_d = d;

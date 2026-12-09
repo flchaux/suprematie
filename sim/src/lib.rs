@@ -27,6 +27,7 @@ pub mod grid;
 pub mod liaisons;
 pub mod logistics;
 pub mod metamorphose;
+pub mod morsure;
 pub mod missiles;
 pub mod map;
 pub mod mecano;
@@ -798,6 +799,8 @@ mod usines_tests;
 mod nature_tests;
 #[cfg(test)]
 mod ver_tests;
+#[cfg(test)]
+mod morsure_tests;
 #[cfg(test)]
 mod invasion_tests;
 #[cfg(test)]
