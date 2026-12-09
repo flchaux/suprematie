@@ -14,6 +14,7 @@ import type { GameClient } from "./client.ts";
 import { loop } from "./clientView.ts";
 import { handleEvents } from "./clientEvents.ts";
 import { buildMinimapBase } from "./clientMinimap.ts";
+import { newLayerCache } from "./clientLayers.ts";
 
 /** Nouvelle simulation : rien de la vue de la carte ni de la mémoire des bâtiments ennemis de la précédente. */
 function resetSight(c: GameClient): void {
@@ -25,6 +26,7 @@ function resetSight(c: GameClient): void {
   c.ghostsVersion = -1;
   c.ghostsVis = null;
   c.scene?.overlay?.setRemembered([]);
+  c.layers = newLayerCache();
 }
 
 // ---------- démarrage ----------

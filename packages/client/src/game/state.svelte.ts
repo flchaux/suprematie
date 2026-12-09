@@ -3,6 +3,7 @@ import type { GameData, LobbyState, ModInfo, StatSample, ZoneEconomy } from "@su
 import { DEFAULT_GFX, type GfxSettings } from "../render/gfx.ts";
 import type { UnitTab } from "./shopTabs.ts";
 import type { QuickId } from "./quickSelect.ts";
+import type { GroundLayer, LegendRow } from "./layers.ts";
 
 export interface SelUnitGroup {
   kind: number; count: number; ids: number[]; /** vétérance la plus haute du groupe */ lvl?: number;
@@ -155,8 +156,14 @@ export const ui = $state({
   ferryInfo: null as null | { routes: number; transports: number; wait: number; go: number; back: number; waiting: number },
   /** vue électrique (touche maintenue, ou bouton de la mini-carte) */
   powerView: false,
-  /** vue électrique laissée affichée par le bouton de la mini-carte */
-  powerToggle: false,
+  /** calque du sol choisi dans le sélecteur de la minicarte (game/layers.ts ; "power" : vue électrique laissée
+   * affichée) ; le calque des goulots est `bottleneckView` */
+  layer: "" as GroundLayer | "",
+  /** calque peint au sol (gisements, défense, renseignement, terrain) affiché à cette image */
+  layerShown: false,
+  /** légende de ce calque, et infobulle du point survolé */
+  layerLegend: null as null | { rows: LegendRow[]; note: string },
+  layerTip: null as null | { x: number; y: number; title: string; text: string; color: number },
   /** réseau électrique du bâtiment sélectionné seul (game/clientPower.ts) : zones, générateurs, relais, machines */
   powerSel: null as null | { id: number; color: number; prod: number; demand: number; cap: number; sat: number; autonomy: number; dead: boolean; roots?: boolean; gens: number; relays: number; machines: number; belts: number },
   /** réseaux électriques de l'équipe (légende de la vue électrique) */

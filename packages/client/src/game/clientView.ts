@@ -19,6 +19,7 @@ import { refreshPlanned } from "./clientPlans.ts";
 import { drawMinimap, refreshMapSight, syncGhosts } from "./clientMinimap.ts";
 import { paintLogiView, updateLogiView } from "./clientLogi.ts";
 import { paintPowerSel, updatePowerSel } from "./clientPower.ts";
+import { paintLayer, updateLayers } from "./clientLayers.ts";
 import { updateFerries } from "./clientFerries.ts";
 import { GS_COUNT, countStates, machineCause, machineState } from "../render/bottlenecks.ts";
 
@@ -93,7 +94,7 @@ export function loop(gc: GameClient, now: number): void {
   }
   // zones électriques : vue électrique (touche maintenue) ou pose d'un bâtiment qui consomme ou alimente
   // (touche maintenue, ou bouton de la mini-carte qui la laisse affichée)
-  const pv = keymap.held("powerView", gc.keys) || ui.powerToggle;
+  const pv = keymap.held("powerView", gc.keys) || ui.layer === "power";
   if (pv !== ui.powerView) ui.powerView = pv;
   const placing = ui.mode === "build" && ui.buildKind >= 0 ? gc.data?.buildings[ui.buildKind] : undefined;
   // Souche : tout organe se pose sur le terreau, montré comme les zones électriques
@@ -122,17 +123,23 @@ export function loop(gc: GameClient, now: number): void {
   // du bâtiment électrique sélectionné
   updateLogiView(gc, now);
   updatePowerSel(gc);
+  // calque choisi dans le sélecteur (gisements, défense, renseignement, terrain) : après la vue électrique et la
+  // pose d'un bâtiment logistique, avant le réseau du bâtiment sélectionné
+  updateLayers(gc, now);
+  let layerShown = false;
+  const showLayer = (): boolean => (layerShown = paintLayer(gc));
   if (showZones && sc.power && gc.frame) {
     const preview = placing && placing.supply > 0 ? gc.ghostCells.map((c) => ({ x: c.x, y: c.y, w: c.dir & 1 ? placing.h : placing.w, h: c.dir & 1 ? placing.w : placing.h, s: placing.supply })) : [];
     sc.power.show(preview, pv);
     gc.lastPowerShow = now;
     gc.logiPainted = false;
-  } else if (paintLogiView(gc) || paintPowerSel(gc)) {
+  } else if ((ui.mode === "build" && paintLogiView(gc)) || showLayer() || paintLogiView(gc) || paintPowerSel(gc)) {
     gc.lastPowerShow = now;
   } else if (gc.lastPowerShow) {
     gc.lastPowerShow = 0;
     sc.power?.hide();
   }
+  if (layerShown !== ui.layerShown) ui.layerShown = layerShown;
   // vue logistique : tant que la touche est maintenue
   const logi = keymap.held("logisticsView", gc.keys);
   if (logi !== ui.logisticsView) ui.logisticsView = logi;

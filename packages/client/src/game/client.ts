@@ -23,6 +23,8 @@ import { Journal } from "./journal.ts";
 import type { MenuRole } from "./gameMenu.ts";
 import type { LabCount } from "./labs.ts";
 import { BuildingMemory, type MapSight } from "./fogMemory.ts";
+import { newLayerCache, toggleLayer, type LayerCache } from "./clientLayers.ts";
+import type { LayerId } from "./layers.ts";
 import { newFerryState, type FerryState } from "./ferryRoutes.ts";
 import * as Net from "./clientNet.ts";
 import * as Sim from "./clientSim.ts";
@@ -222,6 +224,8 @@ export class GameClient {
   logiGhost = "";
   logiLayout: LogiLayout | null = null;
   logiPainted = false;
+  /** calques de surimpression peints au sol (clientLayers.ts) */
+  layers: LayerCache = newLayerCache();
   lastPlannedQuery = 0;
   gifts = new Map<string, number>();
   giftTimer = 0;
@@ -379,6 +383,8 @@ export class GameClient {
 
   // ---------- clientMinimap.ts : minicarte ----------
   attachMinimap(c: HTMLCanvasElement): void { Minimap.attachMinimap(this, c); }
+  /** calque du sélecteur de la minicarte : l'afficher ou le masquer (game/layers.ts) */
+  toggleLayer(id: LayerId): void { toggleLayer(id); }
 
   // ---------- réglages mémorisés dans le navigateur ----------
   iconDistance(): number {

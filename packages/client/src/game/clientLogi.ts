@@ -8,20 +8,24 @@ import { coveredCells, logiLayout, LOGI_COLOR, ROBOT_COLOR } from "../render/log
 
 const LOGI_CLASSES: number[] = [BClass.Relay, BClass.Depot, BClass.Warehouse, BClass.Roboport];
 
-/** Bâtiment dont on montre le réseau : sa référence, 0 pendant la pose d'un bâtiment logistique, null : rien. */
+/**
+ * Bâtiment dont on montre le réseau : sa référence, 0 (tous nos réseaux) pendant la pose d'un bâtiment logistique ou
+ * quand le calque « Logistique » est choisi, null : rien.
+ */
 export function logiTarget(gc: GameClient): number | null {
   const data = gc.data;
   // (spectateur : ui.me < 0 ; une démo jouée comme le joueur 0 garde ui.spectator)
   if (!data || ui.me < 0) return null;
+  const all = ui.layer === "logistics" ? 0 : null;
   if (ui.mode === "build" && ui.buildKind >= 0) {
     const def = data.buildings[ui.buildKind];
-    return def && LOGI_CLASSES.includes(def.cls) ? 0 : null;
+    return def && LOGI_CLASSES.includes(def.cls) ? 0 : all;
   }
-  if (ui.selBuildings.length !== 1 || ui.selUnits.length) return null;
+  if (ui.selBuildings.length !== 1 || ui.selUnits.length) return all;
   const b = ui.selBuildings[0];
   const def = data.buildings[b.kind];
-  if (!def || !LOGI_CLASSES.includes(def.cls) || b.built === false) return null;
-  return b.owner === ui.me || def.cls === BClass.Warehouse ? b.ref >>> 0 : null;
+  if (!def || !LOGI_CLASSES.includes(def.cls) || b.built === false) return all;
+  return b.owner === ui.me || def.cls === BClass.Warehouse ? b.ref >>> 0 : all;
 }
 
 /** Relit le réseau montré et refait la disposition quand elle change (à chaque image). */
@@ -52,7 +56,7 @@ export function updateLogiView(gc: GameClient, now: number): void {
     });
   }
   // pose d'un relais : liaisons qu'il formerait (centre du premier fantôme)
-  const def = target === 0 && gc.data ? gc.data.buildings[ui.buildKind] : undefined;
+  const def = target === 0 && ui.mode === "build" && gc.data ? gc.data.buildings[ui.buildKind] : undefined;
   const cell = def?.cls === BClass.Relay ? gc.ghostCells[0] : undefined;
   const ghost = cell && def ? { x: cell.x + def.w / 2, z: cell.y + def.h / 2 } : null;
   const gkey = ghost ? `${ghost.x},${ghost.z}` : "";
