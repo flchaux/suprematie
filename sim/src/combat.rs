@@ -52,7 +52,7 @@ fn wall_blocks(w: &World, src: u32, t: u32, wd: &WeaponDef) -> bool {
 /// Arme à tir direct (balle, plasma, ions, trait, rail, rayon instantané) : celles qu'un mur arrête.
 #[inline]
 fn direct_fire(wd: &WeaponDef) -> bool {
-    matches!(wd.proj, Proj::Bullet | Proj::Plasma | Proj::Ion | Proj::Laser | Proj::Blaster | Proj::Rail | Proj::Beam) && wd.sustain == 0
+    matches!(wd.proj, Proj::Bullet | Proj::Plasma | Proj::Ion | Proj::Laser | Proj::TwinLaser | Proj::Blaster | Proj::Rail | Proj::Beam) && wd.sustain == 0
 }
 
 /// Mur ou portail réactif touché par un tir direct (`dmg` : dégâts subis) : REFLECT_PCT % reviennent à l'unité
@@ -480,7 +480,7 @@ pub(crate) fn fire(w: &mut World, owner: u8, wi: usize, x: i32, y: i32, t: u32, 
         return;
     }
     let per_tick = (wd.speed * TILE / 20).max(1);
-    // une salve dispersée (roquettes à saturation) n'est pas guidée : chaque roquette tombe à son point
+    // une salve dispersée n'est pas guidée au départ : chaque projectile vise son point (une roquette ne l'est jamais)
     let homing = (wd.proj == crate::data::Proj::Missile || wd.proj == crate::data::Proj::Torpedo) && wd.spread == 0;
     // visée anticipée : un projectile non guidé vise l'endroit où sera une unité en mouvement à son arrivée
     let (tx, ty) = if homing { (tx, ty) } else { lead_point(w, t, x, y, tx, ty, per_tick) };
@@ -1064,7 +1064,9 @@ pub fn update_projectiles(w: &mut World) {
             continue;
         }
         p.t += 1;
-        let homing = p.special == 0 && matches!(WEAPONS[p.weapon as usize].proj, Proj::Missile | Proj::Torpedo);
+        // (en vol, une roquette se recale sur l'unité ou le bâtiment visé comme un missile : comportement d'avant
+        // Proj::Rocket, gardé pour ne pas changer l'équilibre des salves)
+        let homing = p.special == 0 && matches!(WEAPONS[p.weapon as usize].proj, Proj::Missile | Proj::Rocket | Proj::Torpedo);
         // (un tir au sol garde son point : sa référence n'est ni une unité ni un bâtiment)
         if homing && p.target & GROUND_TARGET == 0 {
             if let Some((tx, ty)) = w.ref_pos(p.target) {

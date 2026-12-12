@@ -124,13 +124,15 @@ export class Entities {
   cartLoads: { m: THREE.Matrix4; item: number; n: number; scale: number }[] = [];
   nCartLoads = 0;
   proj: THREE.InstancedMesh;
+  /** gouttes de plasma : cœur lumineux en goutte, pointe arrière, orienté selon la course (même matériau que `proj`) */
+  drops: THREE.InstancedMesh;
   /** projectiles cinétiques (balles, obus) : métal éclairé, pas de halo */
   slugs: THREE.InstancedMesh;
   /** rayons prolongés : cœur clair et halo coloré (cylindres étirés de la source à la cible) */
   beamCore: THREE.InstancedMesh;
   beamGlow: THREE.InstancedMesh;
   /** origine des rayons prolongés par arme : hauteur et avancée (vers la cible) du pivot « laser » */
-  beamFrom = new Map<number, { h: number; fwd: number; air: boolean; big: number }>();
+  beamFrom = new Map<number, { h: number; fwd: number; air: boolean; big: number; side: number }>();
   effects: Effects;
   marks: Marks;
   camera: THREE.Camera | null = null;
@@ -315,6 +317,17 @@ export class Entities {
     this.proj.frustumCulled = false;
     this.proj.setColorAt(0, new THREE.Color());
     this.group.add(this.proj);
+    // goutte de plasma : tête ronde en avant (+z), pointe effilée en arrière, de longueur 1 et de diamètre 1 ; même
+    // matériau que les lueurs (un seul shader), la couleur et l'intensité passent par la couleur d'instance
+    const drop = new THREE.LatheGeometry(
+      [[0, -0.5], [0.06, -0.4], [0.14, -0.26], [0.25, -0.1], [0.36, 0.06], [0.44, 0.18], [0.49, 0.29], [0.5, 0.35], [0.47, 0.42], [0.37, 0.475], [0.2, 0.497], [0, 0.5]].map(([r, y]) => new THREE.Vector2(r, y)),
+      12,
+    ).rotateX(Math.PI / 2);
+    this.drops = new THREE.InstancedMesh(drop, glowMat, 4000);
+    this.drops.count = 0;
+    this.drops.frustumCulled = false;
+    this.drops.setColorAt(0, new THREE.Color());
+    this.group.add(this.drops);
     // projectiles matériels (balles, obus, missiles, bombes, torpilles) : ogive d'axe +z, pointe en avant,
     // de longueur 1 et de diamètre 1
     const ogive = new THREE.LatheGeometry(

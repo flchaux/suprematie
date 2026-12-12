@@ -371,7 +371,7 @@ export const sfx = {
     if (!throttle(key, held ? 350 : spec.rapid ? 45 : 65)) return;
     const m = shotMix(spec);
     const shots = held ? 1 : Math.min(5, Math.max(1, w.salvo));
-    const gap = spec.proj === 2 ? 0.085 : 0.06;
+    const gap = spec.proj === 2 || spec.proj === 15 ? 0.085 : 0.06;
     for (let i = 0; i < shots; i++) {
       const r = take(key, m, { kind: "shot", spec });
       if (!r) return;

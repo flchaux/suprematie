@@ -1215,7 +1215,8 @@ pub fn anciens_demo() -> World {
 
 /// Galerie des projectiles : une rangée par arme, chaque tireur bombarde le sol à 20 cases devant lui
 /// (rien ne riposte) ; des transports adverses immobiles servent de cibles aux armes antiaériennes (dont le
-/// dard de la Souche).
+/// dard de la Souche). En bas, une tourelle laser (double laser continu) et une tourelle lourde (plasma) tirent
+/// sur une araignée adverse paralysée.
 /// Les navires sont posés à terre : ils ne bougent pas mais tirent.
 pub fn projectiles_demo() -> World {
     let mut w = World::new(&[11, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
@@ -1245,6 +1246,18 @@ pub fn projectiles_demo() -> World {
     }
     w.spawn_unit(28, 0, (x0 - 6) * TILE, (y0 + 100) * TILE);
     w.spawn_unit(27, 1, (x0 + 4) * TILE, (y0 + 100) * TILE);
+    // défenses fixes : double laser et plasma, sur une cible qui ne riposte pas (Tourelle laser : recherche 133)
+    w.players[0].researched[(T_LASER_TURRET / 64) as usize] |= 1 << (T_LASER_TURRET % 64);
+    flat(&mut w, x0 - 10, y0 + 106, x0 + 40, y0 + 124);
+    for (k, kind) in [B_LASER_TURRET, B_HEAVY_TURRET].into_iter().enumerate() {
+        if let Some(b) = place_building(&mut w, 0, kind, x0, y0 + 110 + k as i32 * 6, 0) {
+            complete_building(&mut w, b);
+        }
+    }
+    let id = w.spawn_unit(U_SPIDER, 1, (x0 + 18) * TILE, (y0 + 114) * TILE);
+    if let Some(s) = w.unit(id) {
+        w.units.cold[s].stun = 60000;
+    }
     w
 }
 

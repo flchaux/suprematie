@@ -93,7 +93,10 @@ describe("souffle des tirs au sol", () => {
     expect(blastStrength(0, 45)).toBeGreaterThan(0);
     expect(blastStrength(0, 22)).toBe(0);
     expect(blastStrength(2, 260)).toBeGreaterThan(0);
-    for (const proj of [3, 4, 5, 6, 7, 8, 10, 11]) expect(blastStrength(proj, 500), `proj ${proj}`).toBe(0);
+    // roquette : un souffle arrière, plus léger que celui d'un missile
+    expect(blastStrength(15, 45)).toBeGreaterThan(0);
+    expect(blastStrength(15, 45)).toBeLessThan(blastStrength(2, 260));
+    for (const proj of [3, 4, 5, 6, 7, 8, 10, 11, 16]) expect(blastStrength(proj, 500), `proj ${proj}`).toBe(0);
   });
 });
 

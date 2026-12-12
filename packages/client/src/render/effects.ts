@@ -25,15 +25,29 @@ const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 export const WIND: readonly [number, number] = [0.32, 0.14];
 /**
  * Force du souffle au sol d'un tir (0 : aucun) selon le genre de projectile et ses dégâts : obus (de 0,8 pour
- * l'artillerie légère à 2 pour la lourde), balles des gros canons (char, commandant), missiles tirés du sol (souffle
- * arrière). Les armes à énergie et les petits calibres ne soulèvent rien.
+ * l'artillerie légère à 2 pour la lourde), balles des gros canons (char, commandant), missiles et roquettes tirés du
+ * sol (souffle arrière). Les armes à énergie et les petits calibres ne soulèvent rien.
  */
 export function blastStrength(proj: number, dmg: number): number {
   if (proj === 1) return 0.7 + Math.min(1.3, dmg / 500);
   if (proj === 0) return dmg >= 40 ? 0.4 + Math.min(0.6, dmg / 300) : 0;
   if (proj === 2) return 0.6;
+  if (proj === 15) return 0.4;
   return 0;
 }
+/** Couleurs de l'impact du double laser : éclair cyan-blanc, étincelles qui grésillent (début, fin). */
+const TWIN_FLASH: [number, number, number] = [2.2, 3.4, 4];
+const TWIN_SPARK0: [number, number, number] = [2.6, 3.6, 4];
+const TWIN_SPARK1: [number, number, number] = [0.5, 1.5, 2.4];
+const BEAM_FIRE: [number, number, number] = [2.4, 1.1, 0.25];
+const BEAM_LASER: [number, number, number] = [2.4, 0.5, 0.45];
+const BURNT: [number, number, number] = [0.35, 0.33, 0.32];
+/** Fumée des roquettes (début, fin) et étincelles cyan de la traîne d'une goutte de plasma. */
+const ROCKET_SMOKE0: [number, number, number] = [0.78, 0.76, 0.72];
+const ROCKET_SMOKE1: [number, number, number] = [0.6, 0.6, 0.6];
+const ROCKET_FLAME: [number, number, number] = [4, 2.2, 0.8];
+const PLASMA_MOTE0: [number, number, number] = [1.2, 3.6, 4];
+const PLASMA_MOTE1: [number, number, number] = [0.1, 0.7, 1.2];
 const blastC0: [number, number, number] = [0, 0, 0];
 const blastC1: [number, number, number] = [0, 0, 0];
 
@@ -795,21 +809,31 @@ export class Effects {
     const colors: Record<number, [number, number, number]> = { 5: [1.5, 3.5, 4], 6: [1.4, 4, 4], 7: [2, 2.4, 5], 8: [4, 1, 1], 11: [2.4, 3.6, 5], 14: [1.8, 3.6, 0.9] };
     const c = colors[proj] ?? [4, 3, 1.6];
     this.fire.spawn({ x, y, z, life: 0.07, s0: 0.55 * big, s1: 0.9 * big, c0: c });
-    if (proj === 1 || proj === 2) {
-      // fumée de départ des obus et missiles
+    if (proj === 1 || proj === 2 || proj === 15) {
+      // fumée de départ des obus, missiles et roquettes
       this.smoke.spawn({ x, y, z, vy: 0.6, life: rnd(0.7, 1.2), s0: 0.3 * big, s1: 1.0 * big, c0: [0.4, 0.4, 0.4], c1: [0.6, 0.6, 0.6], a: 0.5, drag: 1 });
     }
   }
 
   /**
-   * Rayon prolongé (appelé à chaque image) : étincelles et lueur au point d'impact ; pour le souffle
-   * de feu (proj 10), flammes projetées le long du rayon.
+   * Rayon prolongé (appelé à chaque image, une fois par rayon) : étincelles et lueur au point d'impact ; pour le
+   * souffle de feu (proj 10), flammes projetées le long du rayon ; pour le double laser (proj 16), un impact qui
+   * grésille : éclair cyan irrégulier et gerbes d'étincelles brèves.
    */
   beam(ax: number, ay: number, az: number, bx: number, by: number, bz: number, proj: number, dt: number, big: number): void {
     if (!this.inView(bx, bz, 4) && !this.inView(ax, az, 4)) return;
+    if (proj === 16) {
+      this.fire.spawn({ x: bx, y: by, z: bz, life: 0.06, s0: rnd(0.2, 0.45) * big, s1: 0.55 * big, c0: TWIN_FLASH });
+      for (let i = 0, n = this.n(dt * 70); i < n; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const sp = rnd(2.5, 7);
+        this.fire.spawn({ x: bx, y: by, z: bz, vx: Math.cos(a) * sp, vy: rnd(1.5, 6), vz: Math.sin(a) * sp, life: rnd(0.1, 0.28), s0: 0.11 * big, s1: 0.03, c0: TWIN_SPARK0, c1: TWIN_SPARK1, grav: -16, drag: 1.2 });
+      }
+      if (Math.random() < dt * 18 * this.quality) this.smoke.spawn({ x: bx, y: by, z: bz, vy: 0.8, life: rnd(0.5, 0.9), s0: 0.2 * big, s1: 0.8 * big, c0: BURNT, a: 0.35, drag: 1 });
+      return;
+    }
     const fire = proj === 10;
-    const c: [number, number, number] = fire ? [2.4, 1.1, 0.25] : [2.4, 0.5, 0.45];
-    this.fire.spawn({ x: bx, y: by, z: bz, life: 0.08, s0: 0.4 * big, s1: 0.7 * big, c0: c });
+    this.fire.spawn({ x: bx, y: by, z: bz, life: 0.08, s0: 0.4 * big, s1: 0.7 * big, c0: fire ? BEAM_FIRE : BEAM_LASER });
     if (fire) {
       const n = Math.ceil(dt * 50 * this.quality);
       const dx = bx - ax;
@@ -835,14 +859,23 @@ export class Effects {
       if (Math.random() < dt * 20 * this.quality) this.smoke.spawn({ x: bx, y: by + 0.3, z: bz, vy: 0.8, life: rnd(0.8, 1.4), s0: 0.6 * big, s1: 2 * big, c0: [0.25, 0.22, 0.2], c1: [0.4, 0.4, 0.4], a: 0.45, drag: 1 });
     } else if (Math.random() < dt * 30 * this.quality) {
       // laser : fumée de la surface brûlée
-      this.smoke.spawn({ x: bx, y: by, z: bz, vy: 0.7, life: rnd(0.5, 0.9), s0: 0.2 * big, s1: 0.8 * big, c0: [0.35, 0.33, 0.32], a: 0.4, drag: 1 });
+      this.smoke.spawn({ x: bx, y: by, z: bz, vy: 0.7, life: rnd(0.5, 0.9), s0: 0.2 * big, s1: 0.8 * big, c0: BURNT, a: 0.4, drag: 1 });
     }
   }
 
   /** Traînée d'un projectile (appelée à chaque image). */
   trail(x: number, y: number, z: number, proj: number, dt: number, big: number): void {
     if (!this.inView(x, z, 2)) return;
-    if (proj === 2 || (proj !== 1 && big > 1.5)) {
+    if (proj === 15) {
+      // roquette : épais sillage de fumée claire qui s'attarde et s'élargit, petite flamme
+      for (let i = 0, n = this.n(dt * 35); i < n; i++) {
+        this.smoke.spawn({ x: x + rnd(-0.04, 0.04), y: y + rnd(-0.04, 0.04), z: z + rnd(-0.04, 0.04), vy: 0.25, life: rnd(0.7, 1.2), s0: 0.12, s1: 0.55, c0: ROCKET_SMOKE0, c1: ROCKET_SMOKE1, a: 0.5, drag: 1.5 });
+      }
+      this.fire.spawn({ x, y, z, life: 0.04, s0: 0.24, s1: 0.14, c0: ROCKET_FLAME });
+    } else if (proj === 6) {
+      // goutte de plasma : quelques étincelles cyan qui s'éteignent vite derrière elle
+      if (Math.random() < dt * 24 * this.quality) this.fire.spawn({ x, y, z, vy: 0.3, life: rnd(0.12, 0.22), s0: 0.14 * big, s1: 0.02, c0: PLASMA_MOTE0, c1: PLASMA_MOTE1 });
+    } else if (proj === 2 || (proj !== 1 && big > 1.5)) {
       // missile : flamme + fumée
       if (Math.random() < dt * 60 * this.quality) {
         this.smoke.spawn({ x: x + rnd(-0.05, 0.05), y, z: z + rnd(-0.05, 0.05), vy: 0.2, life: rnd(0.6, 1.1) * big, s0: 0.18 * big, s1: 0.65 * big, c0: [0.7, 0.68, 0.65], c1: [0.55, 0.55, 0.55], a: 0.55, drag: 1.5 });

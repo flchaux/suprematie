@@ -2213,6 +2213,10 @@ fn projectiles_demo_fires_every_projectile_kind() {
     }
     println!("familles de projectiles : {:?}", kinds);
     assert!(kinds.len() >= 10, "presque toutes les familles tirent : {:?}", kinds);
+    // roquettes (lance-roquettes à saturation), double laser (colosse, tourelle laser), plasma (tourelle lourde…)
+    for k in [Proj::Rocket, Proj::TwinLaser, Proj::Plasma] {
+        assert!(kinds.contains(&(k as u8)), "la démo tire des projectiles de genre {} : {:?}", k as u8, kinds);
+    }
 }
 
 #[test]

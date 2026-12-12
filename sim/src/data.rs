@@ -402,6 +402,14 @@ pub enum Proj {
     Spit = 13,
     /// dard de la Souche : aiguille organique rapide, tirée droit (trait fin vert) ; famille acide comme le crachat
     Dart = 14,
+    /// roquette non guidée, tirée en salve dispersée (lance-roquettes à saturation, nacelles et roquettes des
+    /// Transhumants) : petite ogive à traînée de fumée. La simulation la traite comme `Missile` (famille explosifs,
+    /// en cloche, par-dessus les murs) ; elle n'est jamais un missile tactique (`tactical_missile` : la défense
+    /// antimissile tactique ne l'abat pas)
+    Rocket = 15,
+    /// double laser continu : deux rayons parallèles tenus sur la cible (`sustain`), tirés des deux canons (colosse,
+    /// tourelle laser). La simulation le traite comme `Laser` ; seul l'affichage et le son diffèrent
+    TwinLaser = 16,
 }
 
 pub const M_LAND: u8 = 1;
@@ -470,7 +478,7 @@ pub const WEAPONS: [WeaponDef; 159] = [
     w!(320, 90, 160, Missile, 16, 512, M_SURF, prefer_buildings: true, min_range: 22), // 25 croiseur missiles
     w!(40, 34, 8, Missile, 40, 0, M_AIR),                               // 26 croiseur AA
     w!(45, 32, 80, Laser, 0, 128, M_SURF, sustain: 60),                 // 27 laser araignée (3 s)
-    w!(45, 28, 66, Laser, 0, 128, M_SURF, sustain: 50),                 // 28 laser colosse (2,5 s)
+    w!(45, 28, 66, TwinLaser, 0, 128, M_SURF, sustain: 50),             // 28 double laser du colosse (2,5 s, un rayon par bras-canon)
     w!(180, 30, 40, Plasma, 35, 384, M_SURF, salvo: 2),                 // 29 forteresse
     w!(160, 4, 20, Bomb, 8, 640, M_SURF),                               // 30 vaisseau-mère
     w!(280, 40, 30, Laser, 60, 384, M_SURF, salvo: 2),                  // 31 croiseur hyperespace
@@ -488,7 +496,7 @@ pub const WEAPONS: [WeaponDef; 159] = [
     w!(140, 44, 24, Blaster, 50, 192, M_SURF, salvo: 4),                // 43 batteries du cuirassé stellaire
     w!(40, 32, 6, Blaster, 70, 0, M_AIR, salvo: 2),                     // 44 défense AA du cuirassé stellaire
     w!(80, 22, 24, Bullet, 40, 0, M_SURF),                              // 45 canon du Gardien
-    w!(45, 34, 240, Missile, 16, 256, M_SURF, salvo: 16, spread: 900, min_range: 6), // 46 roquettes à saturation
+    w!(45, 34, 240, Rocket, 16, 256, M_SURF, salvo: 16, spread: 900, min_range: 6), // 46 roquettes à saturation
     w!(18, 12, 14, Blaster, 40, 0, M_SURF),                             // 47 fusil du commando
     w!(450, 2, 300, Plasma, 20, 160, M_LAND, prefer_buildings: true),   // 48 charge du commando
     w!(240, 40, 50, Plasma, 40, 256, M_SURF),                           // 49 tourelle mobile déployée
@@ -538,7 +546,7 @@ pub const WEAPONS: [WeaponDef; 159] = [
     // améliorations des Transhumants (voir ameliorations.rs)
     w!(360, 42, 44, Shell, 24, 320, M_SURF, min_range: 5),              // 85 Arche : canon lourd
     w!(14, 13, 60, Fire, 0, 448, M_SURF, sustain: 40),                  // 86 Arche : lance-flammes (2 s)
-    w!(70, 36, 120, Missile, 18, 224, M_SURF, salvo: 12, spread: 700, min_range: 6), // 87 Arche : roquettes
+    w!(70, 36, 120, Rocket, 18, 224, M_SURF, salvo: 12, spread: 700, min_range: 6), // 87 Arche : roquettes
     w!(900, 52, 100, Rail, 120, 0, M_SURF),                             // 88 Arche : canon à rail
     w!(48, 40, 8, Bullet, 60, 256, M_AIR),                              // 89 Arche : batterie antiaérienne
     w!(10, 18, 5, Bullet, 45, 0, M_SURF),                               // 90 tourelle mitrailleuse
@@ -551,7 +559,7 @@ pub const WEAPONS: [WeaponDef; 159] = [
     w!(144, 54, 65, Shell, 16, 384, M_SURF, min_range: 14),             // 97 canon tracté à tube allongé
     w!(72, 40, 65, Shell, 14, 384, M_SURF, salvo: 3, spread: 500, min_range: 10), // 98 canon tracté à obus à grappe
     w!(28, 14, 7, Bullet, 40, 0, M_SURF),                               // 99 pisteur à mitrailleuse lourde
-    w!(35, 22, 50, Missile, 18, 160, M_SURF, salvo: 4, spread: 300, min_range: 3), // 100 pisteur à nacelles de roquettes
+    w!(35, 22, 50, Rocket, 18, 160, M_SURF, salvo: 4, spread: 300, min_range: 3), // 100 pisteur à nacelles de roquettes
     w!(112, 28, 28, Bullet, 48, 0, M_SURF),                             // 101 cavalier à canon long
     w!(13, 8, 50, Fire, 0, 320, M_SURF, sustain: 34),                   // 102 cavalier à lance-flammes
     w!(64, 34, 44, Missile, 30, 200, M_AIR, salvo: 4),                  // 103 herse à missiles
@@ -591,12 +599,12 @@ pub const WEAPONS: [WeaponDef; 159] = [
     w!(105, 22, 10, Bullet, 45, 0, M_SURF, salvo: 2),                   // 132 bouvier : canons jumelés des avant-bras
     w!(80, 18, 6, Bullet, 50, 0, M_SURF, salvo: 2),                     // 133 bouvier : canons rotatifs
     w!(520, 26, 30, Shell, 24, 256, M_SURF, prefer_buildings: true),    // 134 bouvier : canon de brèche
-    w!(60, 30, 80, Missile, 20, 192, M_SURF, salvo: 6, spread: 300, min_range: 4), // 135 bouvier : nacelles de roquettes (en plus)
+    w!(60, 30, 80, Rocket, 20, 192, M_SURF, salvo: 6, spread: 300, min_range: 4), // 135 bouvier : nacelles de roquettes (en plus)
     w!(420, 28, 24, Shell, 26, 192, M_SURF, salvo: 2),                  // 136 gardian : canons de rempart
     w!(1500, 44, 40, Rail, 120, 0, M_SURF),                             // 137 gardian : canon à rail
     w!(120, 24, 5, Bullet, 50, 0, M_SURF, salvo: 2),                    // 138 gardian : canons-revolvers
     w!(40, 12, 50, Fire, 0, 384, M_SURF, sustain: 34),                  // 139 gardian : lance-flammes lourd
-    w!(70, 34, 100, Missile, 20, 224, M_SURF, salvo: 8, spread: 400, min_range: 5), // 140 gardian : roquettes d'épaule (en plus)
+    w!(70, 34, 100, Rocket, 20, 224, M_SURF, salvo: 8, spread: 400, min_range: 5), // 140 gardian : roquettes d'épaule (en plus)
     w!(30, 30, 8, Bullet, 50, 256, M_AIR, salvo: 2),                    // 141 gardian : affût antiaérien d'épaule (en plus)
     w!(600, 44, 80, Shell, 14, 448, M_SURF, min_range: 12),             // 142 gardian : mortier d'épaule (en plus)
     // Souche : géants de fin de partie (voir docs/spec/races.md, « Géants de la Souche »)
@@ -606,7 +614,7 @@ pub const WEAPONS: [WeaponDef; 159] = [
     w!(7, 18, 3, Bullet, 60, 0, M_SURF),                                // 145 robot mitrailleur : mitrailleuse rotative (antipersonnel)
     w!(10, 15, 60, Fire, 0, 384, M_SURF, sustain: 40),                  // 146 tourelle lance-flammes (2 s)
     w!(20, 26, 100, Ion, 30, 512, M_SURF, stun: 50),                    // 147 tourelle à ions : décharge paralysante
-    w!(40, 36, 80, Laser, 0, 64, M_SURF, sustain: 40),                  // 148 tourelle laser (2 s)
+    w!(40, 36, 80, TwinLaser, 0, 64, M_SURF, sustain: 40),              // 148 tourelle laser : double laser continu (2 s)
     // cracheur vétéran : la même arme, 1 case de portée de plus par niveau, toujours moins que la tourelle légère
     // (22 cases ; voir spitter_weapon)
     w!(42, 15, 50, Spit, 16, 320, M_SURF, min_range: 4),                // 149 cracheur, niveau 1
