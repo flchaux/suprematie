@@ -6,6 +6,7 @@ import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeom
 import { ConvexGeometry } from "three/addons/geometries/ConvexGeometry.js";
 import type { Model, Part, ColorName } from "../../../../assets/models/types.ts";
 import { KIT } from "../../../../assets/models/kit.ts";
+import { capsuleProfile, gearGeometry, grilleGeometry, loftGeometry, trussGeometry } from "./shapes.ts";
 
 export const PALETTE: Record<ColorName, number> = {
   faction: 0xffffff,
@@ -228,7 +229,8 @@ function tubeGeometry(path: [number, number, number][], radius: number, sides: n
 
 /**
  * Pièce pour le niveau de détail réduit : formes rondes à moitié moins de côtés (au moins 6, 4 pour un
- * tuyau), cylindres et profils extrudés sans chanfrein.
+ * tuyau, coudé d'un seul pan), blocs, cylindres et profils extrudés sans chanfrein, sphères d'une finesse de moins ; grilles réduites à leur
+ * cadre, treillis et couronnes dentées à moitié moins de travées et de dents.
  */
 function coarser(part: Part): Part {
   switch (part.shape) {
@@ -241,12 +243,32 @@ function coarser(part: Part): Part {
       return { ...part, bevel: 0, sides: (part.sides ?? 6) > 8 ? Math.max(6, Math.round((part.sides ?? 6) / 2)) : part.sides };
     case "extrude":
       return { ...part, bevel: 0 };
+    case "bevel":
+      // bloc chanfreiné : un bloc (12 triangles au lieu de 44)
+      return { ...part, shape: "box" };
     case "tube":
-      return { ...part, sides: 4 };
+      // et des coudes en un pan (au lieu de trois)
+      return { ...part, sides: 4, bendSteps: 1 };
+    case "loft":
+    case "capsule":
+      return { ...part, sides: Math.max(part.shape === "loft" ? 4 : 6, 2 * Math.round((part.sides ?? DEFAULT_SIDES[part.shape]) / 4)) };
+    case "grille":
+      // de loin : le cadre seul, sur le fond sombre de la niche
+      return { ...part, count: 0 };
+    case "truss":
+      return { ...part, count: Math.max(1, Math.round((part.count ?? 4) / 2)) };
+    case "gear":
+      return { ...part, count: Math.max(6, Math.round((part.count ?? 12) / 2)) };
+    case "sphere":
+      // une finesse de moins (80 faces : 20 ; 320 : 80)
+      return (part.detail ?? 0) > 0 ? { ...part, detail: (part.detail ?? 0) - 1 } : part;
     default:
       return part;
   }
 }
+
+/** Côtés par défaut des formes composées. */
+const DEFAULT_SIDES = { loft: 12, capsule: 12 };
 
 /**
  * Grosses unités (voir buildModel, `size`) : longueur visée d'une facette des formes rondes, en cases du monde.
@@ -291,6 +313,15 @@ function finer(part: Part, k: number): Part {
     case "cone":
       if (!isSmooth(part)) return part;
       return { ...part, sides: need(Math.max(part.radius ?? 0.5, part.radiusTop ?? 0), part.sides ?? 6) };
+    case "capsule":
+      return { ...part, sides: need(part.radius ?? 0.5, part.sides ?? DEFAULT_SIDES.capsule) };
+    case "loft": {
+      // sections arrondies seulement : un loft presque carré garde ses pans
+      if ((part.round ?? 2) > 3 || !isSmooth(part)) return part;
+      let r = 0;
+      for (const [, hw, hh] of part.sections ?? []) r = Math.max(r, hw, hh);
+      return { ...part, sides: 2 * Math.round(need(r, part.sides ?? DEFAULT_SIDES.loft) / 2) };
+    }
     case "sphere": {
       const r = (part.radius ?? 0.5) * k;
       const d = r >= SPHERE_R2 ? 2 : r >= SPHERE_R1 ? 1 : 0;
@@ -332,6 +363,24 @@ function shapeGeometry(part: Part): THREE.BufferGeometry {
     }
     case "sphere":
       return new THREE.IcosahedronGeometry(part.radius ?? 0.5, Math.max(0, Math.min(2, part.detail ?? 0)));
+    case "loft":
+      return loftGeometry(part.sections ?? [], part.sides ?? DEFAULT_SIDES.loft, part.round ?? 2);
+    case "capsule": {
+      const n = part.sides ?? DEFAULT_SIDES.capsule;
+      return latheGeometry(capsuleProfile(part.radius ?? 0.25, part.height ?? 1, Math.max(2, Math.round(n / 4))), n);
+    }
+    case "grille": {
+      const s = part.size ?? [1, 1, 0.1];
+      return grilleGeometry(s[0], s[1], s[2], part.count ?? 4, part.bevel ?? Math.min(s[0], s[1]) * 0.12);
+    }
+    case "truss": {
+      const s = part.size ?? [0.3, 0.3, 2];
+      return trussGeometry(s[0], s[1], s[2], part.count ?? 4, part.radius ?? Math.min(s[0], s[1]) * 0.08, part.sides === 3 ? 3 : 4);
+    }
+    case "gear": {
+      const r = part.radius ?? 0.5;
+      return gearGeometry(r, part.inner ?? r * 0.6, part.height ?? 0.1, part.count ?? 12, part.tooth ?? r * 0.15);
+    }
     case "bevel": {
       const s = part.size ?? [1, 1, 1];
       return bevelGeometry(s[0], s[1], s[2], part.bevel ?? Math.min(s[0], s[1], s[2]) * 0.18);
@@ -377,13 +426,13 @@ function partVolume(part: Part, m: THREE.Matrix4, local?: THREE.Box3): Vol | und
   let hx = 0.5, hy = 0.5, hz = 0.5;
   let round: 0 | 1 | 2 = 0;
   // tuyaux et anneaux : volume creux ou mince, ils n'assombrissent pas leurs voisins
-  if (part.shape === "tube" || part.shape === "torus") return undefined;
-  if ((part.shape === "lathe" || part.shape === "extrude") && local) {
+  if (part.shape === "tube" || part.shape === "torus" || part.shape === "truss" || part.shape === "grille") return undefined;
+  if ((part.shape === "lathe" || part.shape === "extrude" || part.shape === "loft" || part.shape === "capsule" || part.shape === "gear") && local) {
     // volume pris dans la boîte locale de la forme (cylindre pour le profil tourné)
     const c = local.getCenter(new THREE.Vector3());
     const sz = local.getSize(new THREE.Vector3());
     const mc = m.clone().multiply(new THREE.Matrix4().makeTranslation(c.x, c.y, c.z));
-    const r: 0 | 1 = part.shape === "lathe" ? 1 : 0;
+    const r: 0 | 1 = part.shape === "lathe" || part.shape === "capsule" || part.shape === "gear" ? 1 : 0;
     const box = new THREE.Box3(new THREE.Vector3(-sz.x / 2, -sz.y / 2, -sz.z / 2), new THREE.Vector3(sz.x / 2, sz.y / 2, sz.z / 2)).applyMatrix4(mc);
     return { inv: mc.invert(), hx: sz.x / 2, hy: sz.y / 2, hz: sz.z / 2, round: r, box };
   }
@@ -578,9 +627,24 @@ function matScale(m: THREE.Matrix4): number {
   return Math.sqrt(Math.max(e[0] * e[0] + e[1] * e[1] + e[2] * e[2], e[4] * e[4] + e[5] * e[5] + e[6] * e[6], e[8] * e[8] + e[9] * e[9] + e[10] * e[10]));
 }
 
+/**
+ * Matrice de la copie `copy` d'une pièce répétée (`repeat`) : décalée de copy x step, puis tournée de copy x turn
+ * degrés autour de l'axe y du parent ; la symétrie `mirror` reflète toute la rangée.
+ */
+function copyMatrix(part: Part, copy: number, mirror: boolean): THREE.Matrix4 {
+  const m = partMatrix(part, false);
+  const r = part.repeat;
+  if (r && copy > 0) {
+    const st = r.step ?? [0, 0, 0];
+    m.premultiply(new THREE.Matrix4().makeRotationY((r.turn ?? 0) * copy * DEG));
+    m.premultiply(new THREE.Matrix4().makeTranslation(st[0] * copy, st[1] * copy, st[2] * copy));
+  }
+  return mirror ? m.premultiply(MIRROR_X) : m;
+}
+
 function isSmooth(part: Part): boolean {
   if (part.smooth !== undefined) return part.smooth;
-  if (part.shape === "lathe" || part.shape === "tube" || part.shape === "torus") return true;
+  if (part.shape === "lathe" || part.shape === "tube" || part.shape === "torus" || part.shape === "loft" || part.shape === "capsule") return true;
   return (part.shape === "cylinder" || part.shape === "cone") && (part.sides ?? 6) >= 10;
 }
 
@@ -589,8 +653,11 @@ function flatten(parts: Part[], parentMatrix: THREE.Matrix4, out: Flat[], inheri
   for (const part of parts) {
     if (lo && (part.fine ?? inherit.fine)) continue;
     const variants = part.mirror ? [false, true] : [false];
-    for (const mirror of variants) {
-      const m = new THREE.Matrix4().multiplyMatrices(parentMatrix, partMatrix(part, mirror));
+    const copies = Math.max(1, Math.floor(part.repeat?.count ?? 1));
+    for (let i = 0; i < copies * variants.length; i++) {
+      const mirror = variants[i % variants.length];
+      const copy = Math.floor(i / variants.length);
+      const m = new THREE.Matrix4().multiplyMatrices(parentMatrix, copyMatrix(part, copy, mirror));
       const pivot = part.pivot ?? inherit.pivot;
       const parent = part.parent ?? inherit.parent;
       const fine = part.fine ?? inherit.fine;
@@ -604,7 +671,7 @@ function flatten(parts: Part[], parentMatrix: THREE.Matrix4, out: Flat[], inheri
         if (!sub) continue;
         flatten(sub, m, out, { pivot, parent, color: part.color ?? inherit.color, fine }, depth + 1, lo, world);
         // la position du pivot d'un sous-ensemble est son origine
-        if (part.pivot && !mirror) {
+        if (part.pivot && !mirror && copy === 0) {
           out.push({ geo: new THREE.BufferGeometry(), color: "metal", pivot: part.pivot, pivotPos: new THREE.Vector3().setFromMatrixPosition(m) });
         }
         continue;
@@ -631,7 +698,7 @@ function flatten(parts: Part[], parentMatrix: THREE.Matrix4, out: Flat[], inheri
         g = toCreasedNormals(g, lo ? CREASE_LO : CREASE);
       }
       const f: Flat = { geo: g, color: inherit.color && !part.color ? inherit.color : part.color ?? inherit.color ?? "metal", pivot, parent, vol: partVolume(part, m, local), smooth, fine };
-      if (part.pivot && !mirror) f.pivotPos = new THREE.Vector3().setFromMatrixPosition(m);
+      if (part.pivot && !mirror && copy === 0) f.pivotPos = new THREE.Vector3().setFromMatrixPosition(m);
       out.push(f);
     }
   }
@@ -739,9 +806,10 @@ const LOD_MIN_SAVING = 0.15;
 function hasDetail(parts: Part[], depth = 0): boolean {
   if (depth > 4) return false;
   return parts.some((p) => {
-    if (p.fine) return true;
+    if (p.fine || p.shape === "bevel") return true;
     if (p.use) return hasDetail(KIT[p.use] ?? [], depth + 1);
-    if (p.shape === "lathe" || p.shape === "torus" || p.shape === "tube") return true;
+    if (p.shape === "lathe" || p.shape === "torus" || p.shape === "tube" || p.shape === "loft" || p.shape === "capsule") return true;
+    if (p.shape === "grille" || p.shape === "truss" || p.shape === "gear" || (p.shape === "sphere" && (p.detail ?? 0) > 0)) return true;
     if (p.shape === "extrude" && (p.bevel ?? 0) > 0) return true;
     return (p.shape === "cylinder" || p.shape === "cone") && ((p.sides ?? 6) > 8 || (p.bevel ?? 0) > 0);
   });

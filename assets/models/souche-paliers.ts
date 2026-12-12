@@ -59,11 +59,11 @@ const greatSpitter: Model = {
     plaque(0.26, [0.56, 0.72, -0.5], [1, 0.5, -0.2], [0, 0, 1], [0.8, 0.35, 1.2], "black", { mirror: true, fine: true }),
     ...GS_SACS.flatMap(([o, k], i) => sac(o, k, i > 0)),
     // côtes noires qui serrent les sacs
-    ...[-1, 1].map((s): Part => ({ shape: "tube", radius: 0.06, sides: 5, path: [[s * 0.6, 0.86, 0.1], [s * 0.72, 1.4, -0.3], [s * 0.36, 1.72, -0.66], [0, 1.8, -0.7]], bend: 0.2, color: "black", fine: s < 0 })),
+    ...[-1, 1].map((s): Part => ({ shape: "tube", radius: 0.06, sides: 5, path: [[s * 0.6, 0.86, 0.1], [s * 0.72, 1.4, -0.3], [s * 0.36, 1.72, -0.66], [0, 1.8, -0.7]], bend: 0.2, color: "black", fine: true })),
     // cou et tête
     bille(0.26, [0, 0.92, 0.48], 1, "leaf_dark", { pivot: "tourelle" }),
     { shape: "tube", radius: 0.15, sides: 8, path: [[0, 0.92, 0.48], [0, 1.45, 0.66], [0, 1.76, 0.9], [0, 1.8, 1.18]], bend: 0.3, color: "leaf_dark", ...TOUR },
-    ...[0.62, 0.78, 0.95].map((z, i): Part => ({ shape: "torus", radius: 0.16, tube: 0.04, sides: 10, pos: [0, 1.2 + i * 0.22, z], rot: [70 - i * 20, 0, 0], color: "black", ...TOUR, fine: i === 1 })),
+    ...[0.62, 0.78, 0.95].map((z, i): Part => ({ shape: "torus", radius: 0.16, tube: 0.04, sides: 10, pos: [0, 1.2 + i * 0.22, z], rot: [70 - i * 20, 0, 0], color: "black", ...TOUR, fine: i > 0 })),
     ...[[0, 1.4, 0.6], [0, 1.66, 0.76]].map((p): Part => ({ shape: "cone", sides: 4, radius: 0.05, height: 0.24, pos: add(p as Vec3, [0, 0.14, -0.05]), rot: along([0, 1, -0.6]), color: "dry", ...TOUR, fine: true })),
     // col en double éventail
     ...[-120, -90, -60, -30, 0, 30, 60, 90, 120].flatMap((a, i): Part[] => {

@@ -16,11 +16,19 @@ export type ColorName =
 // crystal a un léger éclat propre.
 
 export interface Part {
-  /** Forme de base. */
-  shape?: "box" | "bevel" | "cylinder" | "cone" | "wedge" | "sphere" | "lathe" | "extrude" | "tube" | "torus";
+  /**
+   * Forme de base. Formes composées (packages/client/src/models/shapes.ts) : `loft` (coque par sections, voir
+   * `sections`) ; `capsule` (rayon `radius`, hauteur totale `height` bouts compris, axe y) ; `grille` (persiennes face à
+   * +z dans `size` : cadre de largeur `bevel`, défaut 12 % du plus petit côté, 0 sans cadre, et `count` lames
+   * inclinées) ; `truss` (poutre en treillis le long de z dans `size`, `sides` 3 : section triangulaire, ou 4, défaut ;
+   * `count` travées, barres de demi-largeur `radius`) ; `gear` (couronne dentée d'axe y : rayon `radius` au sommet
+   * des dents, épaisseur `height`, `count` dents de profondeur `tooth`, trou `inner`).
+   */
+  shape?: "box" | "bevel" | "cylinder" | "cone" | "wedge" | "sphere" | "lathe" | "extrude" | "tube" | "torus"
+    | "loft" | "capsule" | "grille" | "truss" | "gear";
   /** Ou un sous-ensemble réutilisable du kit (voir kit.ts). */
   use?: string;
-  size?: Vec3; // box, bevel, wedge
+  size?: Vec3; // box, bevel, wedge ; grille (largeur, hauteur, profondeur) ; truss (largeur, hauteur, longueur le long de z)
   /**
    * bevel : largeur du chanfrein de toutes les arêtes (défaut : 18 % de la plus petite dimension).
    * cylinder et extrude : chanfrein des arêtes des deux faces (défaut : aucun).
@@ -50,13 +58,37 @@ export interface Part {
    * loin (niveau de détail réduit). Hérité par les pièces d'un sous-ensemble `use`.
    */
   fine?: boolean;
+  /**
+   * loft : coque profilée le long de z, par sections (z, demi-largeur, demi-hauteur, hauteur du centre facultative),
+   * de l'arrière vers l'avant ; chaque section est une superellipse à `sides` points (défaut 12), reliée à la
+   * suivante, bouchée aux deux bouts. Une section de demi-largeur ou de demi-hauteur nulle fait une pointe ou une arête.
+   * Fuselages, carènes, torses, capots, cuisses : bien plus de volume qu'un bloc pour 2·sides triangles par tronçon.
+   */
+  sections?: [number, number, number, number?][];
+  /** loft : forme des sections, 2 ellipse (défaut), 3 à 4 rectangle aux coins arrondis, 8 et plus presque carré */
+  round?: number;
+  /**
+   * grille : nombre de lames (défaut 4 ; 0 : cadre seul) ; truss : nombre de travées (défaut 4) ;
+   * gear : nombre de dents (défaut 12).
+   */
+  count?: number;
+  /** gear : rayon du trou central (défaut : 0,6 x radius ; 0 : disque plein) */
+  inner?: number;
+  /** gear : profondeur des dents (défaut : 0,15 x radius) */
+  tooth?: number;
+  /**
+   * Répétition de la pièce (ou du sous-ensemble) : `count` copies, la copie i décalée de i x `step` puis tournée de
+   * i x `turn` degrés autour de l'axe y du parent (par son origine : une pièce posée au rayon r fait le tour).
+   * Rangées de rivets, de lames, de hublots, couronnes de tubes. Seule la première copie porte l'origine d'un pivot.
+   */
+  repeat?: { count: number; step?: Vec3; turn?: number };
   /** sphere : finesse (0 : 20 faces, 1 : 80 faces, 2 : 320 faces) */
   detail?: number;
   /** torus : côtés de la section du tube (défaut : le quart de `sides`) */
   tubeSides?: number;
   /** tube : points par coude (défaut 3 ; le générateur en met 6 aux grosses unités) */
   bendSteps?: number;
-  radius?: number; // cylinder (bas), cone, sphere, tube, torus
+  radius?: number; // cylinder (bas), cone, sphere, tube, torus, capsule, gear (sommet des dents) ; truss : demi-largeur des barres
   radiusTop?: number; // cylinder (haut), par défaut = radius
   height?: number; // cylinder, cone
   sides?: number; // cylinder, cone : 5, 6 ou 8 (défaut 6) ; 3 ou 4 pour les brins fins des décorations ; lathe, torus : 16 ; tube : 8
