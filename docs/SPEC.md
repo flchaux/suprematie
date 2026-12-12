@@ -11,7 +11,7 @@ Le projet est un jeu de stratégie en temps réel multijoueur, jouable dans le n
 - Les joueurs extraient des ressources, construisent des chaînes de production reliées par des tapis roulants et produisent des armées qui s'affrontent sur la même carte.
 - Une partie réunit jusqu'à 8 joueurs, humains ou bots. Les bots reprennent le fonctionnement de l'IA d'escarmouche de Supreme Commander.
 - Le jeu a trois races jouables : les Industriels, la Souche et les Transhumants (voir [races.md](spec/races.md)).
-- Le jeu se lance depuis un lien, sans installation et sans compte. Il est prévu pour Chrome uniquement. Il reste privé, hébergé sur le VPS, et le serveur n'héberge qu'une partie à la fois.
+- Le jeu se lance depuis un lien, sans installation et sans compte. Il est prévu pour Chrome uniquement. Il reste privé (code d'invitation), hébergé sur le VPS, et le serveur n'héberge qu'une partie à la fois. Seul le visualiseur de modèles (`/visualiseur`) est public, avec les fichiers qu'il charge (`packages/server/src/public.ts`).
 - Il n'y a pas de mods ni de version Steam.
 - Le style visuel est en 3D avec peu de polygones, en vue de dessus inclinable, avec un zoom continu de l'unité à la carte entière.
 - Claude écrit tout le code avec Claude Code. Le porteur du projet relit, teste et décide.

@@ -1,5 +1,6 @@
 // Serveur : fichiers du jeu, lobby, relais WebSocket. Une seule partie à la fois.
-// Accès privé : https://<hôte>/?k=<code>. Le code est dans data/key.txt (créé au premier lancement).
+// Accès privé : https://<hôte>/?k=<code>. Le code est dans data/key.txt (créé au premier lancement). Seul le
+// visualiseur de modèles (/visualiseur) est public (public.ts).
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFileSync, existsSync, statSync, mkdirSync, writeFileSync, readdirSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
@@ -11,6 +12,7 @@ import { Game, type Peer } from "./game.ts";
 import { listSaves, readSave, readSaveMeta, deleteSave, validSaveId, markRunning, clearRunning, readRunning, resumeSave } from "./saves.ts";
 import { PERSONALITIES } from "./bots/index.ts";
 import { markAllowed, markPeers, markPoint, type MarkPeer } from "./mark.ts";
+import { publicPath } from "./public.ts";
 
 const ROOT = new URL("../../..", import.meta.url).pathname;
 const DIST = process.env.SUPREME_DIST ?? join(ROOT, "packages/client/dist");
@@ -59,14 +61,20 @@ const server = createServer((req, res) => {
   const url = new URL(req.url ?? "/", "http://x");
   const qk = url.searchParams.get("k");
   const authed = keyOk(qk) || keyOk(cookieKey(req));
-  if (!authed) return deny(res);
+  let path: string;
+  try {
+    path = decodeURIComponent(url.pathname);
+  } catch {
+    return deny(res);
+  }
+  // sans code : seulement le visualiseur de modèles et ce qu'il charge (public.ts)
+  if (!authed && !publicPath(path)) return deny(res);
   const headers: Record<string, string> = {
     "cross-origin-opener-policy": "same-origin",
     "cross-origin-embedder-policy": "require-corp",
     "x-content-type-options": "nosniff",
   };
   if (keyOk(qk)) headers["set-cookie"] = `sk=${encodeURIComponent(KEY)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=31536000`;
-  let path = decodeURIComponent(url.pathname);
   if (path === "/api/status") {
     res.writeHead(200, { ...headers, "content-type": "application/json" });
     res.end(JSON.stringify({ lobby: publicLobby(), game: game?.stats() ?? null }));
@@ -96,6 +104,12 @@ const server = createServer((req, res) => {
     if (!file.startsWith(DIST)) return deny(res);
   }
   if (!existsSync(file) || !statSync(file).isFile()) {
+    // sans code, un fichier absent n'ouvre pas le jeu à sa place
+    if (!authed) {
+      res.writeHead(404);
+      res.end("introuvable");
+      return;
+    }
     file = join(DIST, "index.html");
     if (!existsSync(file)) {
       res.writeHead(404);
