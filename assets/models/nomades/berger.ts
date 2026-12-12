@@ -7,10 +7,12 @@
 // (`lift`).
 // Repère : +x à droite, +y en haut, +z vers l'avant. Les pièces « si: » ne comptent pas dans la taille du modèle.
 import type { Part, Vec3 } from "../types.ts";
-import { q, coffre } from "./commun.ts";
+import { q, coffre, surSeg } from "./commun.ts";
 import type { C } from "./commun.ts";
 import { entre, jambeGenou, porte } from "./matin.ts";
 import { couvertureBerger, variantesBerger } from "./variantes.ts";
+import { dansPiece, deplie, rivets } from "./bouvier.ts";
+import { aeration, antenne as fouet, boulons, faisceau, phare, verin } from "../details.ts";
 
 const fin = (p: Part): Part => ({ ...p, fine: true });
 
@@ -46,11 +48,23 @@ function jambe(): Part[] {
   const H = HANCHE;
   const K = GENOU;
   const A: Vec3 = [0.76, 0.34, -0.04];
+  const cuissard: Part = { shape: "box", size: [0.46, 0.5, 0.07], pos: [0.68, 1.6, 0.34], rot: [-10, 0, 0], color: "faction" };
   return [
     { shape: "cylinder", sides: 10, radius: 0.32, height: 0.44, pos: H, rot: [0, 0, 90], color: "steel" },
     entre(H, K, 0.44, 0.5, { shape: "box", color: "rust" }),
-    { shape: "box", size: [0.46, 0.5, 0.07], pos: [0.68, 1.6, 0.34], rot: [-10, 0, 0], color: "faction" },
+    cuissard,
     { shape: "box", size: [0.07, 0.56, 0.36], pos: [0.93, 1.6, 0.06], color: "metal", fine: true },
+    // finitions : rivets du cuissard, de la plaque de flanc et du patin ; crampons du pneu du genou ; sangles noires
+    // des guêtres ; vérins du cou-de-pied
+    ...deplie(rivets(cuissard, [0.19, 0.2, 0.037], [0.19, -0.2, 0.037], 3, 0.02)),
+    ...deplie(rivets(cuissard, [-0.19, 0.2, 0.037], [-0.19, -0.2, 0.037], 3, 0.02)),
+    ...boulons([0.97, 1.82, -0.08], [0.97, 1.38, -0.08], 3, "x", 0.02),
+    ...boulons([0.97, 1.82, 0.2], [0.97, 1.38, 0.2], 3, "x", 0.02),
+    { shape: "gear", radius: 0.38, inner: 0.27, height: 0.4, count: 14, tooth: 0.07, pos: K, rot: [0, 0, 90], color: "rubber", fine: true },
+    ...[0.56, 0.66].map((t): Part => entre(surSeg(K, A, t), surSeg(K, A, t + 0.06), 0.385, 0, { shape: "cylinder", sides: 7, color: "black", fine: true })),
+    ...verin([0.6, 0.72, 0.3], [0.62, 0.32, 0.62], 0.05),
+    ...verin([0.94, 0.72, 0.3], [0.94, 0.32, 0.62], 0.05),
+    ...boulons([1.145, 0.18, -0.36], [1.145, 0.18, 0.6], 5, "x", 0.022),
     // genou : roue de tracteur
     { shape: "cylinder", sides: 10, radius: 0.32, height: 0.46, pos: K, rot: [0, 0, 90], color: "rubber" },
     { shape: "cylinder", sides: 6, radius: 0.16, height: 0.54, pos: K, rot: [0, 0, 90], color: "hazard", fine: true },
@@ -77,6 +91,11 @@ function bassin(): Part[] {
     { shape: "box", size: [0.72, 0.12, 0.07], pos: [0, 1.4, 0.605], rot: [-8, 0, 0], color: "faction", fine: true },
     { shape: "box", size: [0.86, 0.96, 0.06], pos: [0, 1.68, -0.56], rot: [8, 0, 0], color: "dry" },
     ...coffre([0.84, 1.98, -0.1], [0.28, 0.34, 0.5], "wood").map((p): Part => ({ ...p, mirror: true })),
+    // finitions : rivets de la ceinture, lanterne et bidon accrochés aux coffres, cordages des tabliers
+    ...boulons([-0.66, 2.24, 0.525], [0.66, 2.24, 0.525], 7, "z", 0.022),
+    ...phare([0.84, 1.98, 0.2], 0.06, 1, "amber"),
+    { shape: "capsule", radius: 0.1, height: 0.36, sides: 8, pos: [-0.84, 1.96, 0.26], color: "red", fine: true },
+    ...[-0.3, 0.3].map((x): Part => fin({ shape: "tube", radius: 0.018, sides: 4, path: [[x, 2.13, 0.54], [q(x * 1.1), 1.8, 0.62], [q(x * 0.9), 1.42, 0.66]], color: "wood" })),
   ];
 }
 
@@ -86,12 +105,54 @@ function torse(): Part[] {
     shape: "tube", radius: 0.075, sides: 4, bend: 0.05, color: (["steel", "rust", "light", "steel", "copper", "steel"] as C[])[i], fine: i === 1 || i === 4,
     path: [[x, 3.78, 1.02], [q(x * 1.25), 3.2, 1.16], [q(x * 0.8), q(2.72 + (i % 3) * 0.14), 1.06]],
   }));
+  const foyer: Part = { shape: "box", size: [0.82, 0.6, 0.14], pos: buste(0, 0.78, 0.9), rot: [14, 0, 0], color: "dark" };
+  const cabine: Part = { shape: "bevel", size: [0.86, 0.64, 1.0], pos: [1.34, 3.56, 0.02], rot: [0, 0, -8], bevel: 0.08, color: "metal", mirror: true };
+  const toit: Part = { shape: "box", size: [0.84, 0.1, 0.92], pos: [1.38, 3.91, 0.02], rot: [0, 0, -8], color: "faction", mirror: true };
+  const bandeau: Part = { shape: "cylinder", sides: 10, radius: 0.61, radiusTop: 0.58, height: 0.16, pos: [0, 4.52, 0.65], rot: [10, 0, 0], color: "faction" };
+  const brasG = entre([-1.48, 3.36, 0.02], [-1.64, 2.56, -0.04], 0.36, 0.38, { shape: "box", color: "rust" });
+  /** Manomètre plaqué sur la chaudière : boîtier, cadran clair, aiguille. */
+  const manometre = (x: number, h: number, d: number): Part[] => [
+    { shape: "cylinder", sides: 8, radius: 0.1, height: 0.06, pos: buste(x, h, d), rot: [104, 0, 0], color: "dark", fine: true },
+    { shape: "cylinder", sides: 8, radius: 0.08, height: 0.02, pos: buste(x, h, q(d + 0.035)), rot: [104, 0, 0], color: "light", fine: true },
+    { shape: "box", size: [0.012, 0.07, 0.012], pos: buste(q(x + 0.015), q(h + 0.02), q(d + 0.05)), rot: [14, 0, -30], color: "red", fine: true },
+  ];
   return porte("tourelle", AXE, [
+    // finitions : rivets de la chaudière (au-dessus et au-dessous des cercles de cuivre), du foyer, des toits de cabine et
+    // du bandeau du dôme ; manomètres ; conduites de vapeur vers les cabines ; calandres, portières et vitres de
+    // cabine ; antenne et projecteur sur les toits ; antennes du dôme ; frettes de la cheminée ; vérin et rivets du
+    // bras gauche
+    ...[0.52, 1.1].flatMap((h) => [35, 50, 65, 80].map((a): Part => {
+      const r = (a * Math.PI) / 180;
+      return { shape: "box", size: [0.044, 0.044, 0.044], pos: buste(q(Math.sin(r) * 0.95), h, q(Math.cos(r) * 0.95)), rot: [14, a, 0], color: "steel", mirror: true, fine: true };
+    })),
+    rivets(foyer, [-0.36, 0.26, 0.072], [0.36, 0.26, 0.072], 5, 0.022),
+    rivets(foyer, [-0.36, -0.26, 0.072], [0.36, -0.26, 0.072], 5, 0.022),
+    ...manometre(-0.55, 1.05, 0.77),
+    ...manometre(-0.66, 0.74, 0.68),
+    ...faisceau([buste(0.62, 0.45, 0.68), buste(0.85, 1.0, 0.45), [1.0, 3.3, 0.3]], 2, 0.035, 0.08, [0, 0, 1], "copper", { mirror: true, fine: true, sides: 4 }),
+    ...aeration(dansPiece(cabine, [0, -0.15, 0.5]), [0.3, 0.12, 0.03], 4, cabine.rot, "steel", { mirror: true, fine: true }),
+    { shape: "box", size: [0.02, 0.3, 0.46], pos: dansPiece(cabine, [0.432, -0.1, -0.02]), rot: cabine.rot, color: "rust", mirror: true, fine: true },
+    { shape: "box", size: [0.02, 0.15, 0.32], pos: dansPiece(cabine, [0.432, 0.15, 0.04]), rot: cabine.rot, color: "glass", mirror: true },
+    { shape: "box", size: [0.03, 0.03, 0.1], pos: dansPiece(cabine, [0.445, -0.05, 0.12]), rot: cabine.rot, color: "steel", mirror: true, fine: true },
+    rivets(toit, [0.36, 0.052, -0.4], [0.36, 0.052, 0.4], 5, 0.02),
+    ...fouet([1.5, 3.94, -0.3], 0.7, "amber"),
+    { shape: "box", size: [0.1, 0.08, 0.1], pos: [-1.3, 4.0, 0.3], color: "dark", fine: true },
+    ...phare([-1.3, 4.12, 0.3], 0.08, 1, "glow"),
+    ...[-90, -60, -30, 0, 30, 60, 90].map((a): Part => {
+      const r = (a * Math.PI) / 180;
+      return { shape: "box", size: [0.04, 0.04, 0.04], pos: dansPiece(bandeau, [q(Math.sin(r) * 0.6), 0, q(Math.cos(r) * 0.6)]), rot: [10, a, 0], color: "steel", fine: true };
+    }),
+    ...fouet([0.24, 4.95, 0.5], 0.42, "glow"),
+    ...fouet([-0.24, 4.95, 0.5], 0.3, "amber"),
+    { shape: "cylinder", sides: 6, radius: 0.19, height: 0.05, pos: [0.5, 3.6, -0.78], color: "rust", fine: true, repeat: { count: 2, step: [0, 0.6, 0] } },
+    ...verin([-1.52, 3.12, 0.2], [-1.6, 2.24, 0.3], 0.05),
+    rivets(brasG, [0.13, 0.28, 0.195], [0.13, -0.28, 0.195], 3, 0.02),
+    rivets(brasG, [-0.13, 0.28, 0.195], [-0.13, -0.28, 0.195], 3, 0.02),
     // chaudière penchée, cerclée de cuivre
     { shape: "lathe", sides: 12, profile: [[0, -0.1], [0.62, -0.1], [0.8, 0.12], [0.94, 0.6], [0.94, 1.2], [0.78, 1.5], [0.4, 1.64], [0, 1.66]], pos: [0, 2.35, -0.1], rot: [14, 0, 0], color: "rust" },
     ...[0.42, 1.2].map((h): Part => ({ shape: "torus", radius: 0.94, tube: 0.06, sides: 12, pos: buste(0, h, 0), rot: [14, 0, 0], color: "copper" })),
     // foyer : cadre, grille ambre, porte
-    { shape: "box", size: [0.82, 0.6, 0.14], pos: buste(0, 0.78, 0.9), rot: [14, 0, 0], color: "dark" },
+    foyer,
     ...[-0.22, 0, 0.22].map((x): Part => ({ shape: "box", size: [0.13, 0.4, 0.06], pos: buste(x, 0.78, 0.97), rot: [14, 0, 0], color: "amber" })),
     { shape: "cylinder", sides: 8, radius: 0.12, height: 0.08, pos: buste(0.56, 1.1, 0.8), rot: [104, 0, 0], color: "light", fine: true },
     // plaques rapiécées
@@ -105,8 +166,8 @@ function torse(): Part[] {
     { shape: "cylinder", sides: 8, radius: 0.26, radiusTop: 0.2, height: 0.2, pos: [0.5, 4.78, -0.78], color: "rust" },
     { shape: "cylinder", sides: 5, radius: 0.16, height: 0.05, pos: [0.5, 4.89, -0.78], color: "amber" },
     // cabines de camion aux épaules : toit du joueur, pare-brise, phares, pare-chocs
-    { shape: "bevel", size: [0.86, 0.64, 1.0], pos: [1.34, 3.56, 0.02], rot: [0, 0, -8], bevel: 0.08, color: "metal", mirror: true },
-    { shape: "box", size: [0.84, 0.1, 0.92], pos: [1.38, 3.91, 0.02], rot: [0, 0, -8], color: "faction", mirror: true },
+    cabine,
+    toit,
     { shape: "box", size: [0.62, 0.26, 0.06], pos: [1.35, 3.64, 0.53], rot: [0, 0, -8], color: "glass", mirror: true },
     { shape: "box", size: [0.2, 0.14, 0.06], pos: [1.6, 3.38, 0.54], color: "amber", mirror: true },
     { shape: "box", size: [0.16, 0.13, 0.06], pos: [1.08, 3.42, 0.54], color: "amber", mirror: true, fine: true },
@@ -122,11 +183,11 @@ function torse(): Part[] {
     { shape: "lathe", sides: 14, profile: [[0, -0.06], [0.8, -0.1], [0.86, -0.04], [0.78, 0.04], [0.58, 0.1], [0, 0.1]], pos: [0, 4.36, 0.62], rot: [10, 0, 0], color: "dark" },
     { shape: "lathe", sides: 10, profile: [[0.58, 0.04], [0.52, 0.42], [0.36, 0.58], [0.12, 0.64], [0, 0.6]], pos: [0, 4.36, 0.62], rot: [10, 0, 0], color: "metal" },
     { shape: "box", size: [0.56, 0.09, 0.08], pos: [0, 4.72, 1.1], rot: [24, 0, 0], color: "glow" },
-    { shape: "cylinder", sides: 10, radius: 0.61, radiusTop: 0.58, height: 0.16, pos: [0, 4.52, 0.65], rot: [10, 0, 0], color: "faction" },
+    bandeau,
     { shape: "box", size: [0.42, 0.04, 0.3], pos: [0.66, 4.36, 0.95], rot: [12, 24, 2], color: "hazard", fine: true },
     { shape: "box", size: [0.36, 0.04, 0.36], pos: [-0.72, 4.42, 0.42], rot: [8, -16, -2], color: "copper", fine: true },
     // bras gauche : membres de poutrelle, pince à trois doigts
-    entre([-1.48, 3.36, 0.02], [-1.64, 2.56, -0.04], 0.36, 0.38, { shape: "box", color: "rust" }),
+    brasG,
     { shape: "cylinder", sides: 6, radius: 0.25, height: 0.44, pos: [-1.64, 2.54, -0.04], rot: [0, 0, 90], color: "steel" },
     entre([-1.64, 2.54, -0.04], [-1.56, 1.78, 0.4], 0.32, 0.34, { shape: "box", color: "metal" }),
     entre([-1.62, 2.34, 0.06], [-1.6, 2.1, 0.2], 0.27, 0, { shape: "cylinder", sides: 6, color: "faction" }),
@@ -141,8 +202,15 @@ function torse(): Part[] {
  * paralysant). */
 function brasDroit(): Part[] {
   const bandes = [0.75, 1.65, 3.15, 3.95];
+  const bras = entre([1.5, 3.36, 0.05], [1.72, 2.64, 0.02], 0.36, 0.38, { shape: "box", color: "rust" });
   return porte(`${FRAPPE}#bras`, EPAULE, [
-    entre([1.5, 3.36, 0.05], [1.72, 2.64, 0.02], 0.36, 0.38, { shape: "box", color: "rust" }),
+    bras,
+    // finitions : treillis de grue autour du mât, rivets du bras et de la main, flexible du bras à la main
+    { shape: "truss", size: [0.32, 0.32, 3.4], sides: 4, count: 10, radius: 0.018, pos: [HX, 2.75, HZ], rot: [-90, 0, 0], color: "steel", fine: true },
+    rivets(bras, [0.13, 0.26, 0.195], [0.13, -0.26, 0.195], 3, 0.02),
+    rivets(bras, [-0.13, 0.26, 0.195], [-0.13, -0.26, 0.195], 3, 0.02),
+    ...boulons([q(HX - 0.15), 2.5, q(HZ + 0.215)], [q(HX + 0.15), 2.5, q(HZ + 0.215)], 3, "z", 0.022),
+    fin({ shape: "tube", radius: 0.035, sides: 4, path: [[1.72, 3.2, -0.18], [1.9, 2.7, -0.1], [HX, 2.45, q(HZ - 0.22)]], color: "rubber" }),
     { shape: "cylinder", sides: 6, radius: 0.25, height: 0.44, pos: [1.72, 2.62, 0.02], rot: [0, 0, 90], color: "steel" },
     entre([1.72, 2.62, 0.02], [HX, 2.42, 0.82], 0.32, 0.32, { shape: "box", color: "metal" }),
     entre([1.74, 2.58, 0.24], [1.77, 2.52, 0.46], 0.27, 0, { shape: "cylinder", sides: 6, color: "faction" }),

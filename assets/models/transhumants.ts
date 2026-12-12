@@ -30,7 +30,8 @@ import { baliseSismique, chariotMineur, mineCreuse } from "./nomades/guerilla.ts
 import { canonsDroideNomade, equipementDroideNomade } from "./nomades/droide.ts";
 import { matin } from "./nomades/matin.ts";
 import { berger, TELESCOPE } from "./nomades/berger.ts";
-import { bouvier } from "./nomades/bouvier.ts";
+import { bouvier, rivets } from "./nomades/bouvier.ts";
+import { aeration, antenne, boulons, cable, joints } from "./details.ts";
 import { gardian } from "./nomades/gardian.ts";
 import {
   ARME_CANON, ARME_CAVALIER, ARME_HERSE, ARME_PISTEUR, BOUCLIER_CANON, COFFRE_HERSE, DENTS_BELIER, PLAGE_CAVALIER, POUPE_BELIER,
@@ -109,6 +110,16 @@ function timonChenillard(hl: number, hw: number, bout: number): Part[] {
   ];
 }
 
+/** Projecteur de l'Arche tourné vers l'avant : boîtier à facettes, verre lumineux, visière (moins cher qu'un phare tourné). */
+function projecteur(pos: Vec3, r: number, glow: C, mirror = false): Part[] {
+  const [x, y, z] = pos;
+  return [
+    { shape: "cylinder", sides: 8, radius: q(r * 1.2), height: q(r * 1.4), pos: [x, y, q(z - r * 0.5)], rot: [90, 0, 0], color: "steel", mirror, fine: true },
+    { shape: "cylinder", sides: 8, radius: r, height: 0.01, pos: [x, y, q(z + r * 0.22)], rot: [90, 0, 0], color: glow, mirror },
+    { shape: "box", size: [q(r * 2.6), q(r * 0.18), q(r * 0.7)], pos: [x, q(y + r * 1.25), q(z + r * 0.1)], color: "dark", mirror, fine: true },
+  ];
+}
+
 export const TRANSH_UNIT_MODELS: Record<string, Model> = nomades({
   // ark : l'Arche, chenillard-ville ; quatre trains de chenilles larges sous une caisse longue à jupes d'équipe,
   // tourelle de proue à canon (pivot « tourelle »), passerelle à fente vitrée, rangée de tentes sur arceaux et
@@ -148,7 +159,7 @@ export const TRANSH_UNIT_MODELS: Record<string, Model> = nomades({
       { shape: "cylinder", sides: 6, radius: 0.16, height: 0.03, pos: [-0.75, 2.12, -0.68], color: "rust" },
       // grue couchée le long du flanc droit
       { shape: "cylinder", sides: 8, radius: 0.13, height: 0.24, pos: [0.82, 1.09, -2.0], color: "dark" },
-      { shape: "box", size: [0.12, 0.12, 1.7], pos: [0.86, 1.24, -1.1], rot: [3, 0, 0], color: "faction" },
+      { shape: "truss", size: [0.14, 0.14, 1.7], sides: 3, count: 6, radius: 0.014, pos: [0.86, 1.24, -1.1], rot: [3, 0, 0], color: "faction" },
       { shape: "box", size: [0.1, 0.16, 0.12], pos: [0.86, 1.18, -0.24], color: "hazard" },
       // tourelle antiaérienne arrière (pivot) : socle, caisse, deux fûts relevés
       { shape: "cylinder", sides: 10, radius: 0.3, height: 0.14, pos: [0, 1.04, -2.02], color: "steel", pivot: FLAK },
@@ -164,6 +175,46 @@ export const TRANSH_UNIT_MODELS: Record<string, Model> = nomades({
       { shape: "cylinder", sides: 6, radius: 0.025, height: 1.5, pos: [-0.45, 2.2, 0.75], color: "steel", fine: true },
       { shape: "box", size: [0.02, 0.22, 0.38], pos: [-0.45, 2.8, 0.56], color: "faction", fine: true },
       { shape: "sphere", radius: 0.04, pos: [-0.45, 2.96, 0.75], color: "amber", fine: true },
+      // ——— finitions (formes composées) ———
+      // couronnes dentées des deux tourelles, sur le pont
+      { shape: "gear", radius: 0.53, inner: 0.42, height: 0.05, count: 14, tooth: 0.05, pos: [0, 0.99, 1.7], color: "dark", fine: true },
+      { shape: "gear", radius: 0.36, inner: 0.27, height: 0.05, count: 10, tooth: 0.045, pos: [0, 0.99, -2.02], color: "dark", fine: true },
+      // pont : joints des tôles en travers, rivets des bords, trappe à volant à l'avant gauche
+      joints([-1.0, 0.975, 2.1], [1.0, 0.975, 2.1], 6, [0, 0, -0.8], 0.014),
+      ...boulons([1.0, 0.975, 2.05], [1.0, 0.975, -2.15], 6, "y", 0.02, { mirror: true }),
+      { shape: "cylinder", sides: 8, radius: 0.16, height: 0.04, pos: [-0.7, 0.99, 2.05], color: "metal" },
+      { shape: "box", size: [0.2, 0.03, 0.03], pos: [-0.7, 1.02, 2.05], color: "steel", fine: true },
+      // proue : phares, tôles rapportées sur le plan incliné
+      ...projecteur([0.45, 0.8, 2.37], 0.06, "amber", true),
+      { shape: "box", size: [0.42, 0.24, 0.03], pos: [0.0, 0.7, 2.4], rot: [-22, 0, 0], color: "rust", fine: true },
+      // tourelle de proue : rivets du toit, épiscopes, tourelleau, lance-fumigènes, frettes du fût
+      ...[-0.21, 0.21].map((z): Part => ({ ...rivets({ shape: "box", pos: [0, 1.43, 1.64] }, [-0.21, 0.02, z], [0.21, 0.02, z], 4, 0.018), parent: CANON })),
+      { shape: "cylinder", sides: 8, radius: 0.1, height: 0.06, pos: [-0.14, 1.47, 1.56], color: "metal", parent: CANON },
+      { shape: "box", size: [0.07, 0.05, 0.05], pos: [0.16, 1.47, 1.86], color: "glass", parent: CANON, fine: true, repeat: { count: 2, step: [-0.32, 0, 0] } },
+      { shape: "cylinder", sides: 6, radius: 0.032, height: 0.14, pos: [0.4, 1.32, 1.84], rot: [-30, 0, 0], color: "dark", parent: CANON, fine: true, mirror: true, repeat: { count: 2, step: [0, 0.08, -0.05] } },
+      // passerelle : grilles des flancs, rivets du toit, antenne fouet, projecteur, rambarde
+      ...aeration([0.852, 1.18, 0.85], [0.36, 0.2, 0.03], 4, [0, 90, 0], "steel", { mirror: true, fine: true }),
+      ...boulons([0.86, 1.545, 0.56], [0.86, 1.545, 1.14], 4, "y", 0.018, { mirror: true }),
+      ...antenne([0.75, 1.54, 0.62], 0.8, "amber"),
+      { shape: "box", size: [0.1, 0.08, 0.1], pos: [-0.62, 1.58, 1.1], color: "dark", fine: true },
+      ...projecteur([-0.62, 1.68, 1.12], 0.06, "glow"),
+      cable([[-0.86, 1.54, 0.55], [-0.86, 1.68, 0.55], [-0.86, 1.68, 1.15], [-0.86, 1.54, 1.15]], 0.012, "steel"),
+      // tentes : haubans jusqu'au pont
+      ...([[-0.3, -0.05, 0.62, 0.66], [0, -1.22, 0.86, 0.74]] as const).flatMap(([cx, z, rx, ry]) => [1, -1].flatMap((s) => [0.3, -0.3].map((dz) => cable([[q(cx + s * rx * 0.77), q(0.97 + ry * 0.64), q(z + dz)], [q(cx + s * (rx + 0.08)), 0.975, q(z + dz)]], 0.01, "dry")))),
+      // cheminées : frettes ; grue : poulie, câble, crochet
+      { shape: "cylinder", sides: 6, radius: 0.125, height: 0.04, pos: [0.62, 1.5, 0.38], color: "rust", fine: true, repeat: { count: 2, step: [0, 0.5, 0] } },
+      { shape: "cylinder", sides: 6, radius: 0.105, height: 0.04, pos: [-0.75, 1.4, -0.68], color: "rust", fine: true, repeat: { count: 2, step: [0, 0.4, 0] } },
+      { shape: "cylinder", sides: 8, radius: 0.07, height: 0.05, pos: [0.86, 1.28, -0.26], rot: [0, 0, 90], color: "steel", fine: true },
+      cable([[0.86, 1.21, -0.24], [0.86, 1.06, -0.16]], 0.008, "black"),
+      { shape: "box", size: [0.02, 0.06, 0.05], pos: [0.86, 1.03, -0.15], color: "steel", fine: true },
+      // pont avant : fûts de carburant cerclés à droite, roue de rechange et caisse à gauche
+      { shape: "cylinder", sides: 8, radius: 0.1, height: 0.26, pos: [0.82, 1.1, 1.36], color: "red", repeat: { count: 2, step: [0, 0, 0.23] } },
+      { shape: "cylinder", sides: 8, radius: 0.104, height: 0.02, pos: [0.82, 1.15, 1.36], color: "dark", fine: true, repeat: { count: 2, step: [0, 0, 0.23] } },
+      { shape: "cylinder", sides: 10, radius: 0.18, height: 0.08, pos: [-0.8, 1.02, 1.55], color: "rubber" },
+      { shape: "cylinder", sides: 6, radius: 0.09, height: 0.09, pos: [-0.8, 1.02, 1.55], color: "steel", fine: true },
+      // haubans du mât
+      cable([[-0.45, 2.7, 0.75], [-0.84, 1.55, 1.12]], 0.008, "steel"),
+      cable([[-0.45, 2.7, 0.75], [-0.1, 1.55, 0.58]], 0.008, "steel"),
       // améliorations installées : gaillard, bloc arrière, encorbellements (pivots « si:… », voir nomades/arche.ts)
       ...ameliorationsArche(),
     ],
