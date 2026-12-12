@@ -7,6 +7,7 @@
 // (pivot « laser », origine des rayons) sur dôme d'acier : tube de focalisation tourné à bagues, lentille,
 // condensateurs, ailettes de refroidissement. Pièces fines : flexibles, boulons, lames, antennes, palpes.
 import type { Model, Part, Vec3 } from "../types.ts";
+import { aeration, plaques } from "../details.ts";
 
 const r3 = (v: number): number => +v.toFixed(3);
 
@@ -65,6 +66,7 @@ function cote(p: Part, side: 1 | -1): Part {
   const pos = p.pos ?? [0, 0, 0];
   const rot = p.rot ?? [0, 0, 0];
   const q: Part = { ...p, pos: [-pos[0], pos[1], pos[2]], rot: [rot[0], -rot[1], -rot[2]] };
+  if (p.repeat?.step) q.repeat = { ...p.repeat, step: [-p.repeat.step[0], p.repeat.step[1], p.repeat.step[2]] };
   if (p.path) {
     q.path = p.path.map((v) => [-v[0], v[1], v[2]] as Vec3);
     delete q.pos;
@@ -107,6 +109,11 @@ function patte(name: string, side: 1 | -1, hip: Vec3, yaw: number): Part[] {
     sur(tarse, 0, 0, 0, { shape: "lathe", sides: 6, color: "light", profile: [[0.075, -0.04], [0.06, 0.16], [0.03, 1.3]] }, "tube"),
     sur(tarse, 0.12, 0, 0, { shape: "torus", radius: 0.075, tube: 0.015, sides: 8, color: "dark", fine: true }, "tube"),
     sur(griffe, 0.5, 0, 0, { shape: "cone", sides: 5, radius: 0.06, height: 0.3, color: "dark" }, "tube"),
+    // finitions : moyeux dentés de la hanche et du genou, rivets du fémur et du tibia (rangées le long du segment)
+    ...[0.18].map((lat) => sur(coxa, 0, 0, lat, { shape: "gear", radius: 0.22, inner: 0.1, height: 0.035, count: 10, tooth: 0.04, color: "dark", fine: true }, "moyeu")),
+    ...[0.16].map((lat) => sur(tibia, 0, 0, lat, { shape: "gear", radius: 0.155, inner: 0.07, height: 0.03, count: 10, tooth: 0.03, color: "dark", fine: true }, "moyeu")),
+    sur(femur, 0.1, 0.09, 0.115, { shape: "box", size: [0.035, 0.035, 0.025], color: "steel", fine: true, repeat: { count: 6, step: femur.d.map((v) => r3(v * 0.14)) as Vec3 } }, "long"),
+    sur(tibia, 0.06, 0.06, 0.085, { shape: "box", size: [0.03, 0.03, 0.02], color: "steel", fine: true, repeat: { count: 6, step: tibia.d.map((v) => r3(v * 0.13)) as Vec3 } }, "long"),
   ];
   return parts.map((p, i) => cote(i === 0 ? p : { ...p, parent: name }, side));
 }
@@ -184,5 +191,16 @@ export const spider: Model = {
     ...[0.06, 0.58].map((z): Part => ({ shape: "cylinder", sides: 8, radius: 0.085, height: 0.05, pos: [0.3, 3.24, z], rot: [90, 0, 0], color: "steel", parent: "laser", mirror: true, fine: true })),
     ...[-0.5, -0.6, -0.7, -0.8, -0.9].map((z, i): Part => ({ shape: "box", size: [0.7, 0.3, 0.035], pos: [0, 3.05, z], color: "dark", parent: "laser", ...(i % 2 ? { fine: true } : {}) })),
     { shape: "box", size: [0.07, 0.05, 0.05], pos: [0.2, 3.33, 0.18], color: "amber", parent: "laser", mirror: true },
+    // ----- finitions (formes composées) -----
+    // couronnes dentées : couronne des hanches et pied de l'émetteur (fixe)
+    { shape: "gear", radius: 0.99, inner: 0.86, height: 0.05, count: 28, tooth: 0.06, pos: [0, 1.94, 0], color: "dark" },
+    { shape: "gear", radius: 0.8, inner: 0.62, height: 0.04, count: 24, tooth: 0.06, pos: [0, 2.39, 0], color: "steel", fine: true },
+    // abdomen : écailles de blindage en tuiles sur les flancs, grilles sous les plaques dorsales, rivets
+    ...plaques([0.67, 2.32, -1.3], [0.06, 0.2, 0.42], 4, [0, -0.02, -0.38], [1, 0, 0], 0.008, [0, 0, -14], "faction", { mirror: true }),
+    ...aeration([0.4, 2.27, -2.84], [0.32, 0.16, 0.04], 3, [0, 180, 0], "steel", { mirror: true }),
+    { shape: "box", size: [0.035, 0.025, 0.035], pos: [0.5, 2.56, -1.05], color: "steel", mirror: true, fine: true, repeat: { count: 6, step: [0, -0.012, -0.3] } },
+    // tête : grilles des joues, carapace à rivets
+    ...aeration([0.435, 1.97, 1.2], [0.36, 0.16, 0.04], 3, [0, 90, 0], "steel", { mirror: true, fine: true }),
+    { shape: "box", size: [0.03, 0.025, 0.03], pos: [0.3, 2.31, 1.0], color: "steel", mirror: true, fine: true, repeat: { count: 4, step: [0, 0.01, 0.13] } },
   ],
 };

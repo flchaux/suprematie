@@ -7,6 +7,7 @@
 // antennes ; gradin intérieur à hublots, coupole vitrée nervurée et flèche à émetteur tournant
 // (« emetteur »). Pièces fines : grilles, boulons, antennes, freins de bouche, nervures du ventre.
 import type { Model, Part } from "../types.ts";
+import { aeration } from "../details.ts";
 
 const r3 = (v: number) => +v.toFixed(3);
 
@@ -175,5 +176,17 @@ export const mothership: Model = {
     { shape: "tube", radius: 0.025, sides: 5, path: [[0, 3.1, 0], [0, 3.56, 0]], color: "light", parent: "emetteur", fine: true },
     { shape: "torus", radius: 0.1, tube: 0.015, sides: 12, pos: [0, 3.35, 0], color: "glow", parent: "emetteur", fine: true },
     { shape: "sphere", radius: 0.07, pos: [0, 3.6, 0], color: "amber", parent: "emetteur" },
+    // ----- finitions (formes composées ; repeat.start : angle de +z vers +x, soit 90 - t dans la convention d'`autour`) -----
+    // glacis : joints circulaires des panneaux, rivets de part et d'autre des nervures, grilles dans les secteurs libres
+    ...[[4.05, 1.21], [3.55, 1.326]].map(([r, y]): Part => ({ shape: "torus", radius: r, tube: 0.012, sides: 32, tubeSides: 3, pos: [0, y, 0], color: "dark", fine: true })),
+    ...[[4.22, 1.172], [3.95, 1.247], [3.7, 1.297]].flatMap(([r, y]) => [-1.6, 1.6].map((d): Part => ({ shape: "box", size: [0.035, 0.025, 0.035], pos: [0, y, r], rot: [16.5, 0, 0], color: "steel", fine: true, repeat: { count: 16, turn: 22.5, start: d } }))),
+    ...aeration([0, 1.33, 3.55], [0.42, 0.34, 0.05], 4, [-73.5, 0, 0], "steel", { repeat: { count: 4, turn: 90, start: 11.25 } }),
+    // pont : couronnes dentées sous les six tourelles, joints rayonnants entre elles
+    { shape: "gear", radius: 0.33, inner: 0.25, height: 0.035, count: 14, tooth: 0.04, pos: [0, 1.445, 3.0], color: "dark", fine: true, repeat: { count: 6, turn: 60, start: 30 } },
+    { shape: "box", size: [0.66, 0.01, 0.016], pos: [2.95, 1.436, 0], color: "dark", fine: true, repeat: { count: 12, turn: 30, start: 15 } },
+    // gradin : rivets au pied des nervures ; coupole : deux cerclages d'acier
+    { shape: "box", size: [0.04, 0.03, 0.04], pos: [0, 1.57, 2.3], color: "steel", fine: true, repeat: { count: 24, turn: 15, start: 7.5 } },
+    { shape: "torus", radius: 1.31, tube: 0.028, sides: 32, pos: [0, 2.41, 0], color: "steel" },
+    { shape: "torus", radius: 0.86, tube: 0.024, sides: 24, pos: [0, 2.655, 0], color: "steel", fine: true },
   ],
 };

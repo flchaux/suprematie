@@ -1,7 +1,7 @@
 // Descriptions des unités. Clé = clé de l'unité dans les données du jeu (sim/src/data.rs).
 // Généré depuis des descriptions de pièces simples (voir types.ts et kit.ts) ; aucune géométrie brute.
 import type { Model, Part, Vec3 } from "./types.ts";
-import { boulons, cable, caisse, echappement, frettes, phare, verin } from "./details.ts";
+import { aeration, antenne, boulons, cable, caisse, echappement, faisceau, frettes, joints, phare, plaques, verin } from "./details.ts";
 import { colossus } from "./experimentales/colossus.ts";
 import { dragon } from "./experimentales/dragon.ts";
 import { fortress } from "./experimentales/fortress.ts";
@@ -114,6 +114,14 @@ function lcJambeCommandant(s: number): Part[] {
     { shape: "wedge", size: [0.12, 0.12, 0.2], pos: [x, 0.08, -0.36], rot: [0, 180, 0], color: "steel", parent: gv, fine: true },
     { shape: "box", size: [0.38, 0.04, 0.84], pos: [x, 0.02, 0.1], color: "rubber", parent: gv, fine: true },
     { shape: "box", size: [0.08, 0.03, 0.03], pos: [x, 0.17, 0.25], color: "amber", parent: gv, fine: true },
+    // finitions : cuissard en trois plaques superposées, moyeux dentés de la hanche et du genou, grille du mollet,
+    // rivets du tibia, flexibles de cuivre le long de la cuisse
+    ...plaques([s * 0.535, 1.27, 0.05], [0.05, 0.16, 0.24], 3, [0, -0.13, 0.012], [s, 0, 0], 0.01, [0, 0, s * 4], "light", { parent: pv }),
+    { shape: "gear", radius: 0.15, inner: 0.07, height: 0.035, count: 10, tooth: 0.03, pos: [s * 0.555, 1.42, 0], rot: [0, 0, 90], color: "dark", parent: pv, fine: true },
+    { shape: "gear", radius: 0.115, inner: 0.05, height: 0.03, count: 10, tooth: 0.025, pos: [s * 0.575, 0.74, 0], rot: [0, 0, 90], color: "dark", parent: gv, fine: true },
+    ...aeration([x, 0.46, -0.215], [0.16, 0.16, 0.04], 4, [0, 180, 0], "steel", { parent: gv, fine: true }),
+    ...boulons([s * 0.535, 0.3, 0.08], [s * 0.535, 0.62, 0.08], 4, "x", 0.012, { parent: gv }),
+    ...faisceau([[x - s * 0.06, 1.34, -0.12], [x - s * 0.06, 1.1, -0.15], [x - s * 0.06, 0.86, -0.1]], 2, 0.014, 0.035, [1, 0, 0], "copper", { parent: pv, fine: true }),
   ];
 }
 
@@ -202,6 +210,31 @@ export const UNIT_MODELS: Record<string, Model> = {
       { shape: "tube", radius: 0.012, sides: 4, path: [[-0.18, 2.48, -0.5], [-0.2, 3.25, -0.56]], color: "light", parent: "torse", fine: true },
       { shape: "sphere", radius: 0.045, pos: [-0.2, 3.28, -0.56], color: "glow", parent: "torse", fine: true },
       ...phare([0.36, 2.48, 0.32], 0.04, 1, "glow", { mirror: true, parent: "torse" }),
+      // ——— finitions (formes composées) ———
+      // couronne dentée de la taille, sous le torse
+      { shape: "gear", radius: 0.3, inner: 0.2, height: 0.05, count: 16, tooth: 0.04, pos: [0, 1.79, 0], color: "steel", fine: true },
+      // flancs du torse : plaques d'armure en tuiles, joints des panneaux de la poitrine, rivets
+      ...plaques([0.56, 2.36, 0.02], [0.05, 0.12, 0.56], 3, [-0.012, -0.11, 0], [1, 0, 0], 0.008, [0, 0, -10], "light", { mirror: true, parent: "torse" }),
+      joints([-0.36, 2.1, 0.425], [0.36, 2.1, 0.425], 2, [0, -0.1, -0.01], 0.012, "black", { parent: "torse" }),
+      joints([0, 1.78, 0.41], [0, 2.14, 0.41], 1, [0, 0, 0], 0.014, "black", { parent: "torse" }),
+      ...boulons([0.42, 2.46, 0.36], [0.42, 1.98, 0.36], 4, "z", 0.014, { parent: "torse", mirror: true }),
+      // sac dorsal : carénage profilé, grille d'aération, deux réservoirs en capsule cerclés, antenne fouet, faisceau
+      // de cuivre vers les épaules
+      { shape: "loft", sides: 10, round: 3, sections: [[-0.7, 0.05, 0.08, 2.0], [-0.66, 0.2, 0.15, 2.04], [-0.56, 0.25, 0.18, 2.08], [-0.42, 0.22, 0.16, 2.1]], color: "faction", parent: "torse" },
+      ...aeration([0, 2.32, -0.6], [0.4, 0.2, 0.05], 5, [-12, 180, 0], "steel", { parent: "torse" }),
+      { shape: "capsule", radius: 0.075, height: 0.5, sides: 10, pos: [0.39, 2.12, -0.5], color: "steel", mirror: true, parent: "torse" },
+      { shape: "torus", radius: 0.08, tube: 0.012, sides: 10, pos: [0.39, 2.0, -0.5], color: "dark", mirror: true, parent: "torse", fine: true, repeat: { count: 2, step: [0, 0.24, 0] } },
+      ...antenne([0.2, 2.48, -0.44], 0.5, "amber", { parent: "torse" }),
+      ...faisceau([[0.12, 2.47, -0.36], [0.3, 2.52, -0.2], [0.6, 2.45, -0.06]], 3, 0.016, 0.04, [0, 0, 1], "copper", { mirror: true, parent: "torse", fine: true }),
+      // épaulières : seconde plaque en tuile, rivets du bord
+      ...plaques([0.86, 2.47, 0.0], [0.3, 0.05, 0.42], 2, [0.06, -0.04, 0], [0, 1, 0], 0.01, [0, 0, -14], "light", { mirror: true, parent: "torse" }),
+      ...boulons([1.02, 2.35, -0.2], [1.02, 2.35, 0.2], 4, "x", 0.014, { mirror: true, parent: "torse" }),
+      // canon à bobines : manchon profilé et ailettes de refroidissement autour du fût
+      { shape: "loft", sides: 10, round: 2.5, sections: [[0.52, 0.12, 0.11, 1.74], [0.62, 0.13, 0.12, 1.74], [0.78, 0.1, 0.1, 1.74]], pos: [1.1, 0, 0], color: "faction", parent: "torse" },
+      { shape: "box", size: [0.2, 0.2, 0.014], pos: [1.1, 1.74, 1.24], rot: [0, 0, 45], color: "steel", parent: "torse", fine: true, repeat: { count: 5, step: [0, 0, 0.055] } },
+      // bras gauche : grille du boîtier et flexibles vers l'outil
+      ...aeration([-1.255, 1.74, -0.06], [0.18, 0.12, 0.04], 3, [0, -90, 0], "steel", { parent: "torse", fine: true }),
+      ...faisceau([[-1.0, 1.84, -0.1], [-1.0, 1.86, 0.2], [-1.06, 1.8, 0.4]], 2, 0.016, 0.05, [1, 0, 0], "rubber", { parent: "torse", fine: true }),
     ],
   },
   // eng1 : drone ingénieur, coque blindée en galet, pince à gauche, outil laser à droite, deux rotors latéraux

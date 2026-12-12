@@ -628,16 +628,17 @@ function matScale(m: THREE.Matrix4): number {
 }
 
 /**
- * Matrice de la copie `copy` d'une pièce répétée (`repeat`) : décalée de copy x step, puis tournée de copy x turn
+ * Matrice de la copie `copy` d'une pièce répétée (`repeat`) : décalée de copy x step, puis tournée de start + copy x turn
  * degrés autour de l'axe y du parent ; la symétrie `mirror` reflète toute la rangée.
  */
 function copyMatrix(part: Part, copy: number, mirror: boolean): THREE.Matrix4 {
   const m = partMatrix(part, false);
   const r = part.repeat;
-  if (r && copy > 0) {
+  if (r) {
     const st = r.step ?? [0, 0, 0];
-    m.premultiply(new THREE.Matrix4().makeRotationY((r.turn ?? 0) * copy * DEG));
-    m.premultiply(new THREE.Matrix4().makeTranslation(st[0] * copy, st[1] * copy, st[2] * copy));
+    const a = (r.start ?? 0) + (r.turn ?? 0) * copy;
+    if (a) m.premultiply(new THREE.Matrix4().makeRotationY(a * DEG));
+    if (copy > 0) m.premultiply(new THREE.Matrix4().makeTranslation(st[0] * copy, st[1] * copy, st[2] * copy));
   }
   return mirror ? m.premultiply(MIRROR_X) : m;
 }

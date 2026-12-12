@@ -80,8 +80,11 @@ export interface Part {
    * Répétition de la pièce (ou du sous-ensemble) : `count` copies, la copie i décalée de i x `step` puis tournée de
    * i x `turn` degrés autour de l'axe y du parent (par son origine : une pièce posée au rayon r fait le tour).
    * Rangées de rivets, de lames, de hublots, couronnes de tubes. Seule la première copie porte l'origine d'un pivot.
+   * `start` : angle (degrés) dont toutes les copies, la première comprise, tournent d'abord autour de l'axe y du parent
+   * (`count` 1 : une pièce inclinée par `rot` puis tournée autour de l'axe du modèle, ce que l'ordre XYZ de `rot` ne
+   * permet pas). Les angles vont de +z vers +x.
    */
-  repeat?: { count: number; step?: Vec3; turn?: number };
+  repeat?: { count: number; step?: Vec3; turn?: number; start?: number };
   /** sphere : finesse (0 : 20 faces, 1 : 80 faces, 2 : 320 faces) */
   detail?: number;
   /** torus : côtés de la section du tube (défaut : le quart de `sides`) */

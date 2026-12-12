@@ -5,6 +5,7 @@
 // frein de bouche ; tête profilée à visière cyan et antennes ; sac dorsal à tuyère tournée, ailettes,
 // cheminées et câbles. Pièces fines : boulons, flexibles, antennes, lames d'évents, ogives de missiles.
 import type { ColorName, Model, Part, Vec3 } from "../types.ts";
+import { aeration, antenne, plaques } from "../details.ts";
 
 const r3 = (v: number): number => +v.toFixed(3);
 const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -87,6 +88,11 @@ function jambe(s: 1 | -1): Part[] {
     { shape: "box", size: [0.03, 0.04, 0.42], pos: [0.955, 0.12, 0.08], ...g("glow") },
   ...[0.2, 0.42].map((z): Part => ({ shape: "box", size: [0.36, 0.02, 0.04], pos: [0.72, 0.3, z], rot: [14, 0, 0], ...g("dark"), fine: true })),
   ...[0.3, 0.5].map((t): Part => ({ shape: "cylinder", sides: 6, radius: 0.022, height: 0.03, pos: add(lerp(K, A, t), [0.14, 0, 0.265]), rot: [90, 0, 0], ...g("steel"), fine: true })),
+    // finitions : moyeux dentés de la hanche et du genou (côté extérieur), cuissard en tuiles, rivets du tibia
+    { shape: "gear", radius: 0.24, inner: 0.12, height: 0.04, count: 12, tooth: 0.045, pos: add(H, [0.23, 0, 0]), rot: [0, 0, 90], ...c("dark"), fine: true },
+    { shape: "gear", radius: 0.2, inner: 0.1, height: 0.035, count: 12, tooth: 0.04, pos: add(K, [0.21, 0, 0]), rot: [0, 0, 90], ...g("dark"), fine: true },
+    ...plaques([0.66, 2.12, 0.33], [0.3, 0.2, 0.05], 3, [0.012, -0.22, 0.04], [0, 0, 1], 0.012, [-4, 0, 0], "faction", { parent: name }),
+    { shape: "box", size: [0.03, 0.03, 0.025], pos: add(lerp(K, A, 0.2), [0.16, 0, 0.26]), ...g("steel"), fine: true, repeat: { count: 4, step: [0.006, -0.12, -0.03] } },
   ];
   return parts.map((p) => cote(s, p));
 }
@@ -113,6 +119,8 @@ const bassin: Part[] = [
   { shape: "box", size: [0.2, 0.03, 0.03], pos: [0, 2.52, 0.455], rot: [10, 0, 0], color: "glow" },
   { shape: "lathe", sides: 12, color: "steel", profile: [[0.3, 2.77], [0.3, 2.82], [0.22, 2.86], [0.2, 2.9], [0.2, 3.03]] },
   { shape: "torus", radius: 0.21, tube: 0.025, sides: 12, pos: [0, 2.96, 0], color: "dark", fine: true },
+  // couronne dentée de la taille
+  { shape: "gear", radius: 0.38, inner: 0.27, height: 0.05, count: 18, tooth: 0.05, pos: [0, 2.8, 0], color: "steel" },
 ];
 
 /** Profil de face (x, y) du haut du buste en V, extrudé en profondeur. */
@@ -169,6 +177,13 @@ const buste: Part[] = [
   { shape: "lathe", sides: 8, pos: [0.32, 4.26, -0.69], rot: [-15, 0, 0], color: "steel", mirror: true, parent: T, profile: [[0.08, 0], [0.08, 0.32], [0.095, 0.35], [0.095, 0.42], [0.06, 0.42]] },
   { shape: "cylinder", sides: 8, radius: 0.06, height: 0.03, pos: [0.32, 4.655, -0.79], rot: [-15, 0, 0], color: "glow", mirror: true, parent: T },
   { shape: "tube", radius: 0.03, sides: 5, path: [[0.15, 3.6, -0.82], [0.18, 3.35, -0.6], [0.2, 3.22, -0.25]], bend: 0.12, color: "black", mirror: true, parent: T, fine: true },
+  // finitions : flancs du buste en tuiles, rivets du plastron, réservoirs en capsule et grilles du sac, antenne fouet
+  ...plaques([0.83, 4.4, 0.25], [0.06, 0.12, 0.34], 3, [0.005, -0.13, 0.0], [1, 0, 0], 0.008, [0, 0, -8], "light", { mirror: true, parent: T }),
+  { shape: "box", size: [0.035, 0.035, 0.025], pos: [0.36, 4.33, 0.56], color: "steel", mirror: true, parent: T, fine: true, repeat: { count: 4, step: [0, -0.12, 0.012] } },
+  { shape: "capsule", radius: 0.09, height: 0.62, sides: 10, pos: [0.55, 4.0, -0.62], color: "steel", mirror: true, parent: T },
+  { shape: "torus", radius: 0.095, tube: 0.014, sides: 10, pos: [0.55, 3.86, -0.62], color: "dark", mirror: true, parent: T, fine: true, repeat: { count: 2, step: [0, 0.28, 0] } },
+  ...aeration([0, 4.12, -0.83], [0.46, 0.2, 0.05], 4, [0, 180, 0], "steel", { parent: T }),
+  ...antenne([-0.36, 4.47, -0.6], 0.6, "amber", { parent: T }),
 ];
 
 /** Contour (vue de face) d'un fût de canon : manchon, tube, frein de bouche. */
@@ -213,6 +228,11 @@ const bras: Part[] = [
   { shape: "cylinder", sides: 10, radius: 0.13, height: 0.06, pos: [1.72, 3.06, 1.95], rot: [90, 0, 0], color: "dark", mirror: true, parent: T },
   { shape: "cylinder", sides: 8, radius: 0.07, height: 0.04, pos: [1.72, 3.06, 1.98], rot: [90, 0, 0], color: "glow", mirror: true, parent: T },
   { shape: "cylinder", sides: 6, radius: 0.045, height: 0.7, pos: [1.72, 2.84, 1.2], rot: [90, 0, 0], color: "steel", mirror: true, parent: T },
+  // finitions : ailettes de refroidissement des fûts, couronne dentée du barillet, épaulières en tuiles, grille du caisson
+  { shape: "box", size: [0.26, 0.26, 0.02], pos: [1.72, 3.06, 1.22], rot: [0, 0, 45], color: "steel", mirror: true, parent: T, fine: true, repeat: { count: 5, step: [0, 0, 0.09] } },
+  { shape: "gear", radius: 0.24, inner: 0.14, height: 0.05, count: 14, tooth: 0.045, pos: [2.0, 3.02, -0.12], rot: [0, 0, 90], color: "steel", mirror: true, parent: T },
+  ...plaques([1.25, 4.64, 0.0], [0.5, 0.05, 0.86], 2, [0.12, -0.05, 0], [0, 1, 0], 0.012, [0, 0, -18], "light", { mirror: true, parent: T }),
+  ...aeration([1.72, 3.05, -0.205], [0.3, 0.26, 0.04], 4, [0, 180, 0], "steel", { mirror: true, parent: T, fine: true }),
 ];
 
 export const colossus: Model = {

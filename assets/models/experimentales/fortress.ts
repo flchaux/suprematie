@@ -7,6 +7,7 @@
 // deux tourelles secondaires (tourelle2, tourelle3). Pièces fines : lames des grilles, boulons,
 // flexibles, antennes, lance-fumigènes.
 import type { ColorName, Model, Part, Vec3 } from "../types.ts";
+import { aeration, joints } from "../details.ts";
 
 const r3 = (v: number): number => +v.toFixed(3);
 const DEG = 180 / Math.PI;
@@ -104,6 +105,12 @@ function patte(name: string, sx: 1 | -1, sz: 1 | -1): Part[] {
     pied(-55),
     pied(0),
     pied(55),
+    // finitions : moyeux dentés aux deux bouts des axes de hanche et de genou, rivets de la cuisse
+    ...[1, -1].flatMap((k): Part[] => [
+      { shape: "gear", radius: 0.32, inner: 0.17, height: 0.04, count: 14, tooth: 0.05, pos: v3(add(H, perp, k * 0.3)), rot: [0, r3(yaw + 90), 90], ...c("dark"), fine: true },
+      { shape: "gear", radius: 0.27, inner: 0.13, height: 0.035, count: 12, tooth: 0.045, pos: v3(add(K, perp, k * 0.29)), rot: [0, r3(yaw + 90), 90], ...c("dark"), fine: true },
+    ]),
+    ...[0.3, 0.45, 0.6, 0.75, 0.9].map((t): Part => seg(H, K, 0.03, 0.04, { shape: "box", color: "steel", parent: name, fine: true }, 0.265, t, t + 0.035)),
   ];
   return parts;
 }
@@ -123,6 +130,8 @@ function tourelleSec(name: string, x: number, z: number): Part[] {
     p({ shape: "lathe", sides: 8, pos: [r3(x + 0.09), 3.46, r3(z + 0.45)], rot: [90, 0, 0], color: "steel", profile: [[0.05, 0], [0.05, 0.75], [0.065, 0.78], [0.065, 0.9]] }),
     p({ shape: "lathe", sides: 8, pos: [r3(x - 0.09), 3.46, r3(z + 0.45)], rot: [90, 0, 0], color: "steel", profile: [[0.05, 0], [0.05, 0.75], [0.065, 0.78], [0.065, 0.9]] }),
     p({ shape: "box", size: [0.06, 0.05, 0.05], pos: [r3(x + 0.15), 3.72, r3(z - 0.2)], color: "amber", fine: true }),
+    // couronne dentée fixe sous la tourelle
+    { shape: "gear", radius: 0.48, inner: 0.38, height: 0.05, count: 16, tooth: 0.05, pos: [x, 3.18, z], color: "dark", fine: true },
   ];
 }
 
@@ -232,5 +241,18 @@ export const fortress: Model = {
     // tourelles secondaires
     ...tourelleSec("tourelle2", 1.3, -0.35),
     ...tourelleSec("tourelle3", -1.3, -0.35),
+    // ----- finitions (formes composées) -----
+    // couronne dentée de la tourelle principale, sur la coque
+    { shape: "gear", radius: 1.04, inner: 0.9, height: 0.06, count: 36, tooth: 0.07, pos: [0, 3.17, 0.85], color: "dark" },
+    // joints des panneaux du pont et rivets du bord
+    joints([-1.45, 3.153, 1.55], [1.45, 3.153, 1.55], 2, [0, 0, -1.9], 0.016, "dark"),
+    joints([1.15, 3.153, -1.75], [1.15, 3.153, 1.75], 2, [-2.3, 0, 0], 0.016, "dark"),
+    { shape: "box", size: [0.035, 0.025, 0.035], pos: [1.5, 3.155, -1.7], color: "steel", mirror: true, fine: true, repeat: { count: 12, step: [0, 0, 0.3] } },
+    // ailettes de refroidissement des fûts, rivets du toit de la tourelle
+    { shape: "box", size: [0.3, 0.3, 0.025], pos: [0.32, 3.62, 2.42], rot: [0, 0, 45], color: "steel", mirror: true, parent: TP, fine: true, repeat: { count: 5, step: [0, 0, 0.1] } },
+    { shape: "box", size: [0.04, 0.03, 0.04], pos: [0.62, 3.99, -0.1], color: "steel", mirror: true, parent: TP, fine: true, repeat: { count: 6, step: [0, 0, 0.3] } },
+    // château : grilles d'aération sur les flancs, persiennes du bloc moteur
+    ...aeration([0.605, 4.08, -1.55], [0.42, 0.18, 0.04], 4, [0, 90, 0], "steel", { mirror: true }),
+    ...aeration([0, 2.6, -2.3], [0.6, 0.3, 0.05], 5, [0, 180, 0], "steel"),
   ],
 };

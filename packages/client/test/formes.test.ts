@@ -146,6 +146,10 @@ describe("formes composées", () => {
     expect(cercle.triangles).toBe(48);
     expect(cercle.box.min.z).toBeCloseTo(-2.1, 5);
     expect(cercle.box.max.z).toBeCloseTo(2.1, 5);
+    // départ : la pièce (inclinée par rot) tourne d'abord autour de l'axe y, de +z vers +x
+    const tourne = buildModel(one({ shape: "box", size: [0.2, 0.2, 0.4], pos: [0, 0.1, 2], rot: [30, 0, 0], repeat: { count: 1, start: 90 } }));
+    expect(tourne.box.min.x).toBeGreaterThan(1.7);
+    expect(tourne.box.max.z - tourne.box.min.z).toBeCloseTo(0.2, 4);
     const sym = buildModel(one({ shape: "box", size: [0.2, 0.2, 0.2], pos: [1, 0.1, 0], mirror: true, repeat: { count: 3, step: [0, 0, 0.5] } }));
     expect(sym.triangles).toBe(72);
     const piv = buildModel({ parts: [{ shape: "box", size: [0.2, 0.2, 0.2], pos: [1, 0.1, 0], pivot: "tourelle", repeat: { count: 3, step: [0, 0, 1] } }] });
