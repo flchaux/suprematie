@@ -259,10 +259,10 @@ pub fn unit_armor(w: &World, s: usize, dmg: i32) -> i32 {
         U_ARK => match at(mods, SLOT_HULL) {
             M_PLATE1 => 85,
             M_PLATE2 => 70,
-            M_REACTIVE if WEAPONS.get(w.hit_weapon as usize).is_some_and(|d| matches!(d.proj, Proj::Shell | Proj::Missile | Proj::Bomb | Proj::Fire)) => 50,
+            M_REACTIVE if WEAPONS.get(w.hit_weapon as usize).is_some_and(|d| matches!(d.proj, Proj::Shell | Proj::Missile | Proj::Rocket | Proj::Bomb | Proj::Fire)) => 50,
             _ => 100,
         },
-        U_MASTIFF | U_SHEPHERD | U_DROVER | U_HERDER if crate::troupeau::blast_guard(mods) && WEAPONS.get(w.hit_weapon as usize).is_some_and(|d| matches!(d.proj, Proj::Shell | Proj::Missile | Proj::Bomb)) => crate::troupeau::BLAST_PCT,
+        U_MASTIFF | U_SHEPHERD | U_DROVER | U_HERDER if crate::troupeau::blast_guard(mods) && WEAPONS.get(w.hit_weapon as usize).is_some_and(|d| matches!(d.proj, Proj::Shell | Proj::Missile | Proj::Rocket | Proj::Bomb)) => crate::troupeau::BLAST_PCT,
         U_CH_HOLD if has(mods, M_HOLD_ARMOR) => 50,
         U_CH_HOLD => 100,
         _ => (100 - fitted(mods).map(|d| d.armor as i64).sum::<i64>()).max(10),

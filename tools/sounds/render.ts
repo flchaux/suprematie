@@ -92,7 +92,7 @@ function convolve(x: Float32Array, h: Float32Array): Float32Array {
   return y;
 }
 
-const PROJ = ["balle", "obus", "missile", "bombe", "torpille", "orbital", "plasma", "ions", "laser", "blaster", "feu", "rail", "morsure", "crachat", "dard"];
+const PROJ = ["balle", "obus", "missile", "bombe", "torpille", "orbital", "plasma", "ions", "laser", "blaster", "feu", "rail", "morsure", "crachat", "dard", "roquette", "double-laser"];
 type Weapon = { proj: number; dmg: number; aoe: number; cooldown: number; sustain: number; salvo: number };
 const weapons = data.weapons as Weapon[];
 
@@ -164,7 +164,7 @@ const fire = (t: number, wi: number, near = 1, pan = 0): void => {
   const spec = shotSpec(w);
   const mix = shotMix(spec);
   const n = spec.sustain > 0 ? 1 : Math.min(5, Math.max(1, w.salvo));
-  for (let i = 0; i < n; i++) place(t + i * (spec.proj === 2 ? 0.085 : 0.06) * rnd.range(0.8, 1.2), shot(spec, Math.floor(rnd.next() * mix.variants), ""), mix, near, pan, rnd.range(0.96, 1.04));
+  for (let i = 0; i < n; i++) place(t + i * (spec.proj === 2 || spec.proj === 15 ? 0.085 : 0.06) * rnd.range(0.8, 1.2), shot(spec, Math.floor(rnd.next() * mix.variants), ""), mix, near, pan, rnd.range(0.96, 1.04));
 };
 const explode = (t: number, cls: number, near = 1, pan = 0): void => place(t, boom(cls, Math.floor(rnd.next() * BOOM_MIX[cls].variants)), BOOM_MIX[cls], near, pan, rnd.range(0.94, 1.06));
 

@@ -260,8 +260,8 @@ pub const ADAPT_PCT: i32 = 20;
 pub fn family(weapon: u8) -> Option<usize> {
     Some(match WEAPONS.get(weapon as usize)?.proj {
         Proj::Bullet | Proj::Rail => 0,
-        Proj::Shell | Proj::Missile | Proj::Bomb | Proj::Torpedo => 1,
-        Proj::Beam | Proj::Plasma | Proj::Ion | Proj::Laser | Proj::Blaster => 2,
+        Proj::Shell | Proj::Missile | Proj::Rocket | Proj::Bomb | Proj::Torpedo => 1,
+        Proj::Beam | Proj::Plasma | Proj::Ion | Proj::Laser | Proj::TwinLaser | Proj::Blaster => 2,
         Proj::Fire => 3,
         Proj::Bite | Proj::Spit | Proj::Dart => 4,
     })

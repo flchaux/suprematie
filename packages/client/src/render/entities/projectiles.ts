@@ -1,6 +1,6 @@
-// Rendu des entités, passe des projectiles : ogives matérielles (balles, obus, missiles, bombes,
-// torpilles) et leur lueur, traits d'énergie (cœur et halo), frappe orbitale, rayons prolongés de la
-// source à la cible ; éclairs de départ et traînées (effects.ts). Un bout de tir en vol (avion qui tire, avion visé)
+// Rendu des entités, passe des projectiles : ogives matérielles (balles, obus, missiles, roquettes, bombes,
+// torpilles) et leur lueur, traits d'énergie (cœur et halo), gouttes de plasma, frappe orbitale, rayons prolongés
+// de la source à la cible (doubles pour le double laser) ; éclairs de départ et traînées (effects.ts). Un bout de tir en vol (avion qui tire, avion visé)
 // est à l'altitude que porte l'image (shotHeight.ts).
 import * as THREE from "three/webgpu";
 import { PROJ_WORDS, Layer } from "@supreme/shared";
@@ -13,8 +13,19 @@ import { parseCond } from "../../models/generator.ts";
 import type { Entities } from "../entities.ts";
 import { TILE, sendInstances, tmpC, tmpM, tmpQ, tmpS, tmpV, tmpV2, type FrameCtx } from "./common.ts";
 
-const PROJ_COLORS: Record<number, number> = { 0: 0xffd27a, 1: 0xffb050, 2: 0xff7050, 3: 0x404040, 4: 0x9fd0ff, 5: 0x7fffff, 6: 0x7dfcff, 7: 0x9db7ff, 8: 0xff5050, 9: 0xff2a2a, 10: 0xff9030, 11: 0xc8ecff, 13: 0x9adf3a, 14: 0xd2ff6e };
+const PROJ_COLORS: Record<number, number> = { 0: 0xffd27a, 1: 0xffb050, 2: 0xff7050, 3: 0x404040, 4: 0x9fd0ff, 5: 0x7fffff, 6: 0x7dfcff, 7: 0x9db7ff, 8: 0xff5050, 9: 0xff2a2a, 10: 0xff9030, 11: 0xc8ecff, 13: 0x9adf3a, 14: 0xd2ff6e, 15: 0xffa050, 16: 0x60e8ff };
+/** Genres de projectile (Proj dans sim/src/data.rs) qui ont un dessin à eux. */
+const P_PLASMA = 6;
+const P_ROCKET = 15;
+const P_TWIN_LASER = 16;
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
+/**
+ * Bouches du double laser, en unités du modèle : [écart de chaque bouche à l'axe, hauteur, avancée]. Colosse : bouts
+ * des deux bras-canons ; tourelle laser : de part et d'autre de la lentille du focalisateur (un seul fût au modèle).
+ */
+const TWIN_MUZZLES: Record<string, [number, number, number]> = { colossus: [1.87, 2.86, 1.98], laser_turret: [0.14, 1.12, 0.98] };
+/** Écart des deux rayons à l'arrivée (cases, de part et d'autre du point visé) : ils convergent un peu sur la cible. */
+const TWIN_HIT_SPREAD = 0.18;
 /**
  * Apparence de chaque famille de projectiles (en cases).
  * - matériels : slug = [diamètre, longueur] de l'ogive, color = teinte du métal, grow = grossit un peu pour
@@ -30,6 +41,8 @@ interface ProjLook {
   tail?: [number, number, number, number, number];
   core?: [number, number];
   halo?: [number, number];
+  /** goutte (plasma) : [diamètre, longueur] du cœur en goutte orienté selon la course, à la place de `core` */
+  drop?: [number, number];
   k?: number;
 }
 const PROJ_LOOKS: Record<number, ProjLook> = {
@@ -39,7 +52,8 @@ const PROJ_LOOKS: Record<number, ProjLook> = {
   3: { slug: [0.13, 0.36], color: 0x3c4232, grow: true },
   4: { slug: [0.08, 0.42], color: 0x2e353c, tail: [0.05, 0.12, 0.02, 0x9fd0ff, 1.4] },
   5: { color: 0x7fffff, core: [0.18, 0.3], halo: [0.45, 0.6], k: 2.8 },
-  6: { color: 0x7dfcff, core: [0.15, 0.24], halo: [0.38, 0.48], k: 2.8 },
+  // plasma : goutte lumineuse (tête ronde devant, pointe derrière), halo rond et courte traînée
+  6: { color: 0x7dfcff, drop: [0.2, 0.46], halo: [0.46, 0.56], k: 3, tail: [0.07, 0.6, 0.02, 0x3fd8ff, 1.1] },
   7: { color: 0x9db7ff, core: [0.17, 0.2], halo: [0.48, 0.5], k: 2.6 },
   8: { color: 0xff5050, core: [0.05, 1.1], halo: [0.15, 1.3], k: 3.2 },
   9: { color: 0xff2a2a, core: [0.045, 0.9], halo: [0.14, 1.05], k: 3.4 },
@@ -48,15 +62,18 @@ const PROJ_LOOKS: Record<number, ProjLook> = {
   13: { color: 0x9adf3a, core: [0.16, 0.22], halo: [0.42, 0.5], k: 2 },
   // dard de la Souche : aiguille fine et vive, tirée droit, suivie d'une courte trace verte qui s'efface
   14: { color: 0xd2ff6e, core: [0.035, 0.85], halo: [0.1, 1.05], k: 3.4, tail: [0.055, 1.7, 0.55, 0x78e030, 0.8] },
+  // roquette : petite ogive grise, plus fine qu'un missile, et sa flamme (la fumée : effects.ts, trail)
+  15: { slug: [0.05, 0.24], color: 0x9aa0a6, tail: [0.07, 0.2, 0.05, 0xffa850, 3.2] },
 };
 
 /** Projectiles de l'image. */
 export function drawProjectiles(e: Entities, ctx: FrameCtx): void {
-  const { f, buf, alpha, dt, spectator, seen, now, fx, tickDelta } = ctx;
+  const { f, buf, alpha, dt, spectator, seen, simT, fx, tickDelta } = ctx;
   // ----- projectiles -----
   let np = 0;
   let nk = 0;
   let nb = 0;
+  let nd = 0;
   let o = f.projOff;
   for (let i = 0; i < f.nProj && np < 8000; i++, o += PROJ_WORDS) {
     const t = ((buf[o + 4] & 0xffff) + alpha) / Math.max(1, (buf[o + 4] >>> 16) & 0xffff);
@@ -67,8 +84,8 @@ export function drawProjectiles(e: Entities, ctx: FrameCtx): void {
     const x1 = buf[o + 2] / TILE;
     const z1 = buf[o + 3] / TILE;
     const tt = Math.min(1, t);
-    const x = x0 + (x1 - x0) * tt;
-    const z = z0 + (z1 - z0) * tt;
+    let x = x0 + (x1 - x0) * tt;
+    let z = z0 + (z1 - z0) * tt;
     if (!spectator && !seen(x, z, 1) && !seen(x0, z0, 1)) continue;
     const w = e.data.weapons[wi];
     // hauteur du départ et de l'arrivée au-dessus de la surface (cases) : 0 au sol
@@ -100,20 +117,29 @@ export function drawProjectiles(e: Entities, ctx: FrameCtx): void {
       const fire = w?.proj === 10;
       const life = (buf[o + 4] & 0xffff) + alpha;
       const total = Math.max(1, (buf[o + 4] >>> 16) & 0xffff);
-      // montée et extinction en quelques ticks, scintillement
+      // montée et extinction en quelques ticks, scintillement (au temps de la simulation : figé en pause)
       const ramp = Math.min(1, life / 3, (total - life + 1) / 3);
-      const flick = 1 + 0.18 * Math.sin(now / 23 + i * 1.7) + 0.08 * Math.sin(now / 7 + i);
+      const flick = 1 + 0.18 * Math.sin(simT * 43.5 + i * 1.7) + 0.08 * Math.sin(simT * 143 + i);
+      if (w?.proj === P_TWIN_LASER) {
+        // double laser : deux rayons cyan presque parallèles, un par bouche, de part et d'autre de l'axe du tir
+        if (nb + 2 > 400) continue;
+        const px = -(z1 - z0) / d0;
+        const pz = (x1 - x0) / d0;
+        const hit = Math.min(src.side, TWIN_HIT_SPREAD);
+        for (let sd = -1; sd <= 1; sd += 2) {
+          // les deux rayons battent à contretemps
+          const r = 0.045 * src.big * Math.max(0.15, ramp) * (flick + 0.12 * sd * Math.sin(simT * 61 + i));
+          const sx = ax + px * src.side * sd;
+          const sz = az + pz * src.side * sd;
+          const hx = x1 + px * hit * sd;
+          const hz = z1 + pz * hit * sd;
+          nb = beamTube(e, nb, sx, ay, sz, hx, by, hz, r, 0.9, 1.9, 2.2, 0.08, 0.6, 1.4);
+          fx.beam(sx, ay, sz, hx, by, hz, P_TWIN_LASER, dt, src.big);
+        }
+        continue;
+      }
       const r = (fire ? 0.16 : 0.05) * src.big * Math.max(0.15, ramp) * flick;
-      tmpV.set(x1 - ax, by - ay, z1 - az);
-      const len = tmpV.length();
-      tmpQ.setFromUnitVectors(new THREE.Vector3(0, 0, 1), tmpV.normalize());
-      tmpM.compose(tmpV.set(ax, ay, az), tmpQ, tmpS.set(r * 0.5, r * 0.5, len));
-      e.beamCore.setMatrixAt(nb, tmpM);
-      e.beamCore.setColorAt(nb, fire ? tmpC.setRGB(1.9, 1.1, 0.4) : tmpC.setRGB(2.0, 0.9, 0.9));
-      tmpM.compose(tmpV.set(ax, ay, az), tmpQ, tmpS.set(r * 1.8, r * 1.8, len));
-      e.beamGlow.setMatrixAt(nb, tmpM);
-      e.beamGlow.setColorAt(nb, fire ? tmpC.setRGB(1.2, 0.35, 0.05) : tmpC.setRGB(1.3, 0.1, 0.1));
-      nb++;
+      nb = fire ? beamTube(e, nb, ax, ay, az, x1, by, z1, r, 1.9, 1.1, 0.4, 1.2, 0.35, 0.05) : beamTube(e, nb, ax, ay, az, x1, by, z1, r, 2.0, 0.9, 0.9, 1.3, 0.1, 0.1);
       fx.beam(ax, ay, az, x1, by, z1, w?.proj ?? 8, dt, src.big);
       continue;
     }
@@ -130,7 +156,7 @@ export function drawProjectiles(e: Entities, ctx: FrameCtx): void {
     const tac = special === 0 && w?.tactical === true;
     if (pk === 1 || special === 1 || special === 255) arc = Math.min(60, dist * 0.35); // obus, missile stratégique
     else if (tac) arc = Math.min(24, dist * 0.3);
-    else if (pk === 2) arc = Math.min(8, dist * 0.15);
+    else if (pk === 2 || pk === P_ROCKET) arc = Math.min(8, dist * 0.15);
     else if (pk === 3 || pk === 4) arc = 0;
     else if (pk === 14) arc = 0.15; // dard : presque droit
     // départ et arrivée : une case au-dessus du sol, ou à l'altitude de l'avion qui tire ou qui est visé
@@ -155,7 +181,28 @@ export function drawProjectiles(e: Entities, ctx: FrameCtx): void {
       y = gy1 + 60 * (1 - tt);
       vy = -60;
     }
-    tmpV.set(dx, vy, dz);
+    let vx = dx;
+    let vz = dz;
+    if (pk === P_ROCKET && special === 0 && dist > 0.01) {
+      // roquette non guidée : chacune de la salve s'écarte un peu de la ligne droite, de côté et en hauteur, d'une
+      // quantité tirée de son départ et de sa durée de vol (fixes pour un projectile : pas de saut d'une image à l'autre)
+      let h = Math.imul(buf[o] + 0x632be5ab, 0x9e3779b1) ^ Math.imul(buf[o + 1] + ((buf[o + 4] >>> 16) & 0xffff) * 977, 0x85ebca6b);
+      h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+      h ^= h >>> 12;
+      const side = ((h & 0xffff) / 0x8000 - 1) * Math.min(0.6, dist * 0.03);
+      const lift = (((h >>> 16) & 0xffff) / 0x8000 - 1) * Math.min(0.4, dist * 0.02);
+      const sn = Math.sin(Math.PI * tt);
+      const ds = Math.PI * Math.cos(Math.PI * tt);
+      const px = -dz / dist;
+      const pz = dx / dist;
+      x += px * side * sn;
+      z += pz * side * sn;
+      y += lift * sn;
+      vx += px * side * ds;
+      vz += pz * side * ds;
+      vy += lift * ds;
+    }
+    tmpV.set(vx, vy, vz);
     if (tmpV.lengthSq() < 1e-6) tmpV.set(0, -1, 0);
     tmpQ.setFromUnitVectors(Z_AXIS, tmpV.normalize());
     // vecteur unitaire de la course (pour placer flamme et traceur derrière le projectile)
@@ -181,13 +228,33 @@ export function drawProjectiles(e: Entities, ctx: FrameCtx): void {
       if (L.tail) {
         const [r, len, back, col, k] = L.tail;
         const off = (L.slug![1] * 0.5 + back) * sz;
-        const pulse = pk === 2 || special ? 0.8 + 0.4 * Math.sin(now / 17 + i * 2.3) : 1;
+        const pulse = pk === 2 || pk === P_ROCKET || special ? 0.8 + 0.4 * Math.sin(simT * 59 + i * 2.3) : 1;
         np = glow(e, np, x - ux * off, y - uy * off, z - uz * off, r * sz * pulse, r * sz * pulse, len * sz, col, k);
+      }
+    } else if (look?.drop) {
+      // plasma : goutte lumineuse orientée selon la course (tête devant), point blanc à la tête, halo rond, courte traînée
+      const [dd, dl] = look.drop;
+      const k = look.k ?? 3;
+      const col = PROJ_COLORS[pk] ?? look.color;
+      const pulse = 0.92 + 0.1 * Math.sin(simT * 31 + i * 1.9);
+      if (nd < 4000) {
+        tmpM.compose(tmpV2.set(x, y, z), tmpQ, tmpS.set(dd * big * pulse, dd * big * pulse, dl * big));
+        e.drops.setMatrixAt(nd, tmpM);
+        e.drops.setColorAt(nd, tmpC.setHex(col).multiplyScalar(k));
+        nd++;
+      }
+      const head = dl * 0.2 * big;
+      np = glow(e, np, x + ux * head, y + uy * head, z + uz * head, dd * 0.55 * big, dd * 0.55 * big, dd * 0.6 * big, 0xe8ffff, 3.4);
+      np = glow(e, np, x, y, z, look.halo![0] * big * pulse, look.halo![0] * big * pulse, look.halo![1] * big, col, k * 0.22);
+      if (look.tail) {
+        const [r, len, back, tc, tk] = look.tail;
+        const off = (dl * 0.5 + back + len * 0.5) * big;
+        np = glow(e, np, x - ux * off, y - uy * off, z - uz * off, r * big, r * big, len * big, tc, tk);
       }
     } else {
       // énergie : cœur fin et lumineux + halo large et pâle
       const L: ProjLook = look ?? { core: [0.12, 0.3], halo: [0.32, 0.45], color: 0xffe070, k: 2.6 };
-      const pulse = pk === 7 ? 0.85 + 0.25 * Math.sin(now / 40 + i * 1.3) : 1;
+      const pulse = pk === 7 ? 0.85 + 0.25 * Math.sin(simT * 25 + i * 1.3) : 1;
       const col = special ? 0xffe070 : (PROJ_COLORS[pk] ?? 0xffffff);
       np = glow(e, np, x, y, z, L.core![0] * big * pulse, L.core![0] * big * pulse, L.core![1] * big, col, L.k ?? 2.6);
       np = glow(e, np, x, y, z, L.halo![0] * big * pulse, L.halo![0] * big * pulse, L.halo![1] * big, col, (L.k ?? 2.6) * 0.22);
@@ -212,16 +279,36 @@ export function drawProjectiles(e: Entities, ctx: FrameCtx): void {
         }
       }
     }
-    if (special || pk === 1 || pk === 2 || pk === 4 || pk === 11) fx.trail(x, y, z, special === 1 || special === 255 ? 2 : pk, dt, big);
+    if (special || pk === 1 || pk === 2 || pk === 4 || pk === 11 || pk === P_ROCKET || pk === P_PLASMA) fx.trail(x, y, z, special === 1 || special === 255 ? 2 : pk, dt, big);
   }
   e.proj.count = np;
   sendInstances(e.proj, true);
+  e.drops.count = nd;
+  sendInstances(e.drops, true);
   e.slugs.count = nk;
   sendInstances(e.slugs, true);
   for (const m of [e.beamCore, e.beamGlow]) {
     m.count = nb;
     sendInstances(m, true);
   }
+}
+
+/**
+ * Un rayon prolongé de (ax, ay, az) à (bx, by, bz), de rayon `r` : cœur clair (couleur c) et halo (couleur g), cylindres
+ * étirés ; renvoie le nouveau compte.
+ */
+function beamTube(e: Entities, n: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number, r: number, cr: number, cg: number, cb: number, gr: number, gg: number, gb: number): number {
+  tmpV.set(bx - ax, by - ay, bz - az);
+  const len = tmpV.length();
+  if (len < 1e-4) return n;
+  tmpQ.setFromUnitVectors(Z_AXIS, tmpV.normalize());
+  tmpM.compose(tmpV.set(ax, ay, az), tmpQ, tmpS.set(r * 0.5, r * 0.5, len));
+  e.beamCore.setMatrixAt(n, tmpM);
+  e.beamCore.setColorAt(n, tmpC.setRGB(cr, cg, cb));
+  tmpM.compose(tmpV.set(ax, ay, az), tmpQ, tmpS.set(r * 1.8, r * 1.8, len));
+  e.beamGlow.setMatrixAt(n, tmpM);
+  e.beamGlow.setColorAt(n, tmpC.setRGB(gr, gg, gb));
+  return n + 1;
 }
 
 /** Une lueur (ellipsoïde additif d'axe la course courante, tmpQ) ; renvoie le nouveau compte. */
@@ -235,19 +322,29 @@ function glow(e: Entities, n: number, x: number, y: number, z: number, sx: numbe
 
 /**
  * Origine d'un rayon prolongé de l'arme `wi` : pivot « laser » du modèle de l'unité qui la porte
- * (hauteur et avancée vers la cible, à l'échelle), sinon aux trois cinquièmes de sa hauteur.
+ * (hauteur et avancée vers la cible, à l'échelle), sinon aux trois cinquièmes de sa hauteur. Double laser : bouches
+ * de TWIN_MUZZLES, `side` étant l'écart de chacune à l'axe du tir (cases ; 0 pour un rayon simple).
  */
-function beamSource(e: Entities, wi: number): { h: number; fwd: number; air: boolean; big: number } {
+function beamSource(e: Entities, wi: number): { h: number; fwd: number; air: boolean; big: number; side: number } {
   let s = e.beamFrom.get(wi);
   if (s) return s;
   // arme d'amélioration : son porteur ; lance-flammes de l'Arche : depuis sa tourelle de proue
   const ark = e.data.units.findIndex((u) => u.key === "ark");
   const mod = e.data.mods.find((m) => m.weapon[1] === wi);
   const own = e.data.units.findIndex((u) => u.weapons.includes(wi));
+  // arme d'un bâtiment (tourelle laser, tourelle lance-flammes) : depuis sa tête, pas depuis l'Arche
+  const bi = own < 0 && !mod ? e.data.buildings.findIndex((b) => b.weapon === wi) : -1;
+  if (bi >= 0) {
+    const km = e.buildingMeshes[bi];
+    const twin = TWIN_MUZZLES[e.data.buildings[bi].key];
+    s = twin ? { h: twin[1] * km.scale, fwd: twin[2] * km.scale, air: false, big: 1, side: twin[0] * km.scale } : { h: km.height * 0.6, fwd: 0, air: false, big: 1, side: 0 };
+    e.beamFrom.set(wi, s);
+    return s;
+  }
   const kind = own >= 0 ? own : (mod?.host ?? ark);
   if (kind === ark && own < 0 && ark >= 0) {
     const k = e.unitMeshes[ark].scale;
-    s = { h: 1.26 * k, fwd: 2.8 * k, air: false, big: 1 };
+    s = { h: 1.26 * k, fwd: 2.8 * k, air: false, big: 1, side: 0 };
     e.beamFrom.set(wi, s);
     return s;
   }
@@ -261,7 +358,9 @@ function beamSource(e: Entities, wi: number): { h: number; fwd: number; air: boo
   // (arme d'amélioration sans pivot : depuis l'avant du porteur)
   const fwd = piv ? Math.hypot(piv.origin.x, piv.origin.z) * km!.scale : own < 0 && def ? (def.radius / TILE) * 0.9 : 0;
   const air = def ? def.layer === Layer.Air || def.layer === Layer.Hover : false;
-  s = { h, fwd, air, big: def && def.tier === 6 ? 1.5 : 1 };
+  const big = def && def.tier === 6 ? 1.5 : 1;
+  const twin = def && km ? TWIN_MUZZLES[def.key] : undefined;
+  s = twin ? { h: twin[1] * km!.scale, fwd: twin[2] * km!.scale, air, big, side: twin[0] * km!.scale } : { h, fwd, air, big, side: 0 };
   e.beamFrom.set(wi, s);
   return s;
 }
