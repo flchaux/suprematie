@@ -419,6 +419,11 @@ function nageoire(name: string, side: 1 | -1, hip: Vec3, yaw: number, back: numb
       const d = sub(at(x, y), w);
       return epine(w, d, 0.1 * s, r3(Math.hypot(...d)), "dry", { parent: name, fine: true }, 4);
     }),
+    // veines de sève sur le dessus de la palme
+    ...([[[0.0, -0.02], [0.6, -0.12], [1.2, 0.04], [1.72, 0.0]], [[0.2, 0.08], [0.6, 0.34], [0.92, 0.42]]] as [number, number][][]).map((pts): Part => {
+      const up = app(m, [0, 0, 1])[1] >= 0 ? 1 : -1;
+      return { shape: "tube", radius: r3(0.028 * s), sides: 4, bend: 0, path: pts.map(([x, y]) => add(at(x, y), app(m, [0, 0, up * 0.045 * s]))), color: "acid", parent: name, fine: true };
+    }),
   ];
 }
 /** Balane (évent) : petit cratère à bouche lumineuse, dressé selon `d`. */
@@ -445,6 +450,7 @@ const leviathan: Model = {
     // récif : boucliers latéraux, coraux, balanes
     ...([[48, 0.95, 0.52], [46, -0.35, 0.56], [48, -1.5, 0.42]] as [number, number, number][]).map(([a, z, r], i): Part => plaque(r, le(a, z, 0.16), leN(a), [0, 0, 1], [0.9, 0.3, 1.1], i === 1 ? "faction" : "wood", { mirror: true, fine: i === 2 })),
     ...([[46, 0.34, 0.26, 0.56], [44, -0.98, 0.22, 0.5]] as [number, number, number, number][]).flatMap(([a, z, r, h]) => balane(le(a, z, 0.1), add(leN(a), [0, 0.3, -0.25]), r, h, { mirror: true, fine: z < 0 })),
+    ...([[30, -1.95, 0.16, 0.34], [34, 0.85, 0.14, 0.3]] as [number, number, number, number][]).flatMap(([a, z, r, h]) => balane(le(a, z, 0.12), add(leN(a), [0, 0.4, -0.2]), r, h, { mirror: true, fine: true })),
     ...([[64, 1.0], [62, -1.2]] as [number, number][]).flatMap(([a, z], i): Part[] => {
       const q = le(a, z, 0.08);
       return [
@@ -454,11 +460,23 @@ const leviathan: Model = {
     }),
     // ouïes lumineuses
     ...[1.66, 2.02].map((z): Part => bille(0.3, V(leR(z) * 0.97, 1.08, z), [0.25, 1.1, 0.4], "acid", { mirror: true, rot: [20, 0, 0], fine: z > 2 })),
+    // échine continue (coque loft) sous les boucliers, petites épines entre les grandes
+    { shape: "loft", sides: 8, round: 2.2, sections: [-2.7, -2.0, -1.0, 0.1, 1.0, 1.55].map((z): [number, number, number, number] => [z, r3(0.24 - Math.abs(z + 0.5) * 0.03), 0.15, r3(le(0, z)[1] + 0.1)]), color: "black" },
+    ...[0.38, -0.77, -1.82].map((z): Part => epine(le(0, z, 0.12), [0, 1, -0.6], 0.08, 0.45, "dry", { fine: true }, 4)),
+    // écailles ventrales en tuiles, ligne latérale de pores de sève, glandes en capsule, opercules des ouïes
+    ...[0.45, 0.05, -0.35, -0.75, -1.15].map((z, i): Part => plaque(0.3, le(118, z, 0.02), leN(118), [0, -0.12, 1], [1.0, 0.3, 1.5], "black", { mirror: true, fine: i % 2 === 1 })),
+    ...[0.42, 0.12, -0.18, -0.48, -0.78, -2.25, -2.55].map((z): Part => bille(0.05, le(95, z, 0.01), [0.6, 1, 1], "acid", { mirror: true, fine: true })),
+    { shape: "capsule", radius: 0.13, height: 0.6, sides: 10, pos: le(105, -0.34, -0.02), rot: [90, 0, 0], color: "acid", mirror: true },
+    { shape: "torus", radius: 0.125, tube: 0.03, sides: 10, pos: le(105, -0.1, -0.01), rot: [90, 0, 0], color: "black", mirror: true, fine: true, repeat: { count: 2, step: [0, 0, -0.48] } },
+    ...[1.66, 2.02].map((z, i): Part => plaque(0.28, V(leR(z + 0.14) * 0.98, 1.12, z + 0.15), [1, 0.1, -0.45], [0, 1, 0], [0.45, 0.3, 1.25], "black", { mirror: true, fine: i > 0 })),
     // queue et palme
     ...effile([[0, 1.1, -2.9], [0, 0.84, -3.6], [0, 0.6, -4.2]], 0.66, 0.36, "leaf_dark", {}, "black", 8),
     plaque(0.52, [0, 1.62, -3.1], [0, 1, -0.5], [0, 0.5, 1], [0.95, 0.32, 1.0], "faction"),
     { shape: "extrude", profile: [[0, 0.5], [0.6, 0.12], [1.35, -0.2], [1.85, -0.8], [1.3, -0.62], [0.85, -0.86], [0.45, -0.56], [0, -0.7]], depth: 0.09, pos: [0, 0.62, -3.9], rot: eul(mul(Rx(6), Rx(90))), color: "rust", mirror: true },
     ...[[1.9, -0.75], [0.9, -0.95]].map(([x, z], i): Part => epine([0.05, 0.64, -3.75], [x, -0.08, z - 0.15], 0.13, r3(Math.hypot(x, z + 0.15) + 0.2 - i * 0.1), "dry", { mirror: true }, 4)),
+    // bourrelets et épines de la queue
+    ...[0.35, 0.7].map((t): Part => ({ shape: "torus", radius: r3(0.66 - 0.3 * t), tube: 0.06, sides: 12, pos: V(0, 1.1 - 0.26 * t, -2.9 - 0.7 * t), rot: along([0, -0.26, -0.7]), color: "black", fine: true })),
+    ...[-3.45, -3.8].map((z, i): Part => epine(V(0, 1.47 - (z + 3.45) * 0.4, z), [0, 1, -0.8], 0.07 - i * 0.01, 0.32, "dry", { fine: true }, 4)),
     // nageoires-pattes
     ...nageoire("jambe_av_d", 1, [1.42, 0.92, 1.1], -14, 52, 1.16),
     ...nageoire("jambe_av_g", -1, [1.42, 0.92, 1.1], -14, 52, 1.16),
@@ -485,6 +503,11 @@ const leviathan: Model = {
     // leurres de sève
     ...corne([[0.4, 2.2, 2.8], [0.66, 3.0, 3.0], [0.74, 3.2, 3.8], [0.66, 2.86, 4.3]], 0.07, 1, "black", { parent: "tourelle", mirror: true, fine: true }, undefined, 0.3),
     bille(0.2, [0.66, 2.76, 4.3], [1, 1.2, 1], "acid", { parent: "tourelle", mirror: true, fine: true }),
+    // petits crocs entre les grands (haut et bas), barbillons, écailles du crâne
+    ...[24, 50].map((a): Part => epine(V(Math.sin(a * D) * 0.98, 1.36, 2.98 + Math.cos(a * D) * 1.3), [0, -1, 0.15], 0.05, 0.26, "dry", { parent: "tourelle", mirror: true, fine: true }, 4)),
+    ...[28, 52, 75].map((a): Part => epine(V(Math.sin(a * D) * 1.1, 1.06, 2.98 + Math.cos(a * D) * 1.44), [Math.sin(a * D) * 0.3, 1, 0.1], 0.05, 0.24, "dry", { parent: "tourelle", mirror: true, fine: true }, 4)),
+    ...corne([[0.62, 0.42, 3.7], [0.76, 0.16, 3.86], [0.84, 0.06, 3.62]], 0.045, 2, "rust", { parent: "tourelle", mirror: true, fine: true }, "dry", 0.5),
+    ...[2.5, 2.2].map((z, i): Part => plaque(0.32 - i * 0.04, V(0.92 - i * 0.04, 1.84 - i * 0.06, z), [1, 0.9, -0.1], [0, 0, 1], [0.9, 0.3, 1.25], "black", { parent: "tourelle", mirror: true, fine: i > 0 })),
   ],
 };
 

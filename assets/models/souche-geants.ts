@@ -10,7 +10,7 @@
 // Pivots : pattes « jambe… » (trépied alterné) ; « tourelle » (bouche à feu du pilonneur, tête de la ruche, avant
 // dressé du ver) ; anneaux « ondule… » du corps du ver couché au sol (de la nuque vers la queue).
 import type { ColorName, Model, Part, Vec3 } from "./types.ts";
-import { D, add, along, bille, blob, corne, cross, effile, eul, frame, lame, meridien, oeuf, plaque, pol, r3, sixPattes, sub, unit, V, vivants, yeux } from "./souche.ts";
+import { D, add, along, bille, blob, chaine, corne, courbe, cross, effile, eul, frame, lame, meridien, oeuf, plaque, pol, r3, sixPattes, sub, unit, V, vivants, yeux } from "./souche.ts";
 
 type Prof = [number, number][];
 
@@ -51,16 +51,59 @@ const PO0: Vec3 = [0, 1.45, -0.9];
 const FUT: Vec3[] = [[0, 1.95, 0.05], [0, 2.45, 0.32], [0, 2.95, 0.72], [0, 3.3, 1.18]];
 const BOUCHE: Vec3 = FUT[3];
 const BOUCHE_D = unit(sub(FUT[3], FUT[2]));
+/** Hauteur du dos du pilonneur (corps ellipsoïde) en (x, z). */
+const poY = (x: number, z: number): number => 1.22 + 0.78 * Math.sqrt(Math.max(0, 1 - x * x - ((z + 0.1) / 1.55) ** 2));
+/** Point du flanc droit du pilonneur à la hauteur `y` et à l'abscisse `z`, décalé de `off` vers l'extérieur. */
+const poF = (y: number, z: number, off = 0): Vec3 => V(Math.sqrt(Math.max(0, 1 - ((y - 1.22) / 0.78) ** 2 - ((z + 0.1) / 1.55) ** 2)) + off, y, z);
+/**
+ * Bande de carapace en travers du dos (coque `loft` couchée le long de x) : épouse le dos à l'abscisse `z`, de -X à X,
+ * plus épaisse au milieu ; bord arrière relevé de `tilt` degrés, pour que chaque bande chevauche la suivante.
+ */
+function bandeDos(z: number, X: number, d: number, t: number, color: ColorName, extra: Partial<Part> = {}, tilt = 7): Part {
+  const y0 = poY(0, z);
+  const sections = [-1, -0.8, -0.5, 0, 0.5, 0.8, 1].map((u): [number, number, number, number] => {
+    const x = u * X;
+    const k = 1 - 0.45 * u * u;
+    return [r3(x), r3(d * (1 - 0.3 * u * u)), r3(t * k), r3(poY(x * 0.97, z) + t * 0.55 - y0)];
+  });
+  return { shape: "loft", sides: 10, round: 2.4, sections, pos: [0, r3(y0), z], rot: [tilt, 90, 0], color, ...extra };
+}
+/** Plaques de cuisse (chitine d'équipe) des six pattes du pilonneur, portées par leur pivot. */
+const PO_HIPS: [Vec3, number, string][] = [[[0.85, 1.0, 0.8], -32, "jambe_t"], [[0.95, 0.98, -0.1], 0, "jambe_ar_m"], [[0.85, 0.98, -1.0], 32, "jambe_q"]];
+const cuissards = (): Part[] => PO_HIPS.flatMap(([hip, yaw, nm], i) => ([1, -1] as const).flatMap((s): Part[] => {
+  const [h, k] = chaine(hip, yaw, [[28, 0.55]]).map((p): Vec3 => [p[0] * s, p[1], p[2]]);
+  const f = sub(k, h);
+  const mid = add(add(h, f, 0.55), [0.04 * s, 0.15, 0]);
+  const parent = `${nm}_${s > 0 ? "d" : "g"}`;
+  return [
+    plaque(0.24, mid, [0.35 * s, 1, 0], f, [0.95, 0.38, 1.35], i === 1 ? "black" : "faction", { parent, fine: i === 1 }),
+    epine(add(mid, [0, 0.07, 0]), add(f, [0, 0.9, 0], 0.5), 0.05, 0.22, "dry", { parent, fine: true }, 4),
+  ];
+}));
 const pounder: Model = {
   parts: [
     // corps voûté et ventre
     blob(1.0, [0, 1.22, -0.1], [1.0, 0.78, 1.55], "rust"),
     blob(0.7, [0, 0.82, 0.1], [1.15, 0.6, 1.5], "leaf_dark"),
-    // dos de plaques
+    // dos : bandes de carapace segmentée qui se chevauchent (et la nuque), plaques de flanc
     ...[0.75, 0.25, -0.25].flatMap((z, i): Part[] => [
-      plaque(0.5, [0, 1.92 - Math.abs(z) * 0.12, z], [0, 1, -z * 0.3], [0, 0, 1], [1.4, 0.32, 0.9], i % 2 ? "faction" : "black"),
+      bandeDos(z, 0.84, 0.29, 0.1, i % 2 ? "faction" : "black"),
       plaque(0.36, [0.72, 1.5, z], [0.85, 0.55, 0], [0, 0, 1], [1, 0.32, 1.1], i % 2 ? "black" : "faction", { mirror: true, fine: i === 2 }),
+      epine(poF(poY(0.62, z) + 0.06, z - 0.08, 0) as Vec3, [0.7, 1, -0.5], 0.05, 0.3, "dry", { mirror: true, fine: i !== 1 }, 4),
     ]),
+    bandeDos(1.12, 0.62, 0.2, 0.08, "black", { fine: true }),
+    // nuque : bourrelets de chair entre la tête et le dos
+    blob(0.3, [0, 1.38, 1.18], [1.5, 0.55, 0.7], "rust", { fine: true }),
+    // flancs de la croupe : côtes d'os, glandes à fiel en capsule à lèvres noires
+    ...[-0.7, -1.08].map((z): Part => ({ shape: "tube", radius: 0.05, sides: 5, path: [poF(1.78, z, 0.02), poF(1.45, z, 0.05), poF(1.08, z - 0.05, 0.03)], bend: 0.2, color: "dry", mirror: true, fine: true })),
+    { shape: "capsule", radius: 0.17, height: 0.62, sides: 10, pos: [0.7, 1.58, -0.95], rot: [90, 0, 0], color: "acid", mirror: true },
+    { shape: "torus", radius: 0.15, tube: 0.035, sides: 10, pos: [0.7, 1.58, -0.7], rot: [90, 0, 0], color: "black", mirror: true, fine: true, repeat: { count: 2, step: [0, 0, -0.5] } },
+    { shape: "capsule", radius: 0.11, height: 0.38, sides: 8, pos: [0.56, 1.3, -1.42], rot: [90, 0, 0], color: "acid", mirror: true, fine: true },
+    // pores de sève le long du bas des flancs, entre les pattes
+    bille(0.045, poF(1.2, 0.42, -0.01), [0.6, 1, 1], "acid", { mirror: true, fine: true, repeat: { count: 2, step: [0, 0.12, -0.12] } }),
+    bille(0.045, poF(1.22, -0.5, -0.01), [0.6, 1, 1], "acid", { mirror: true, fine: true, repeat: { count: 2, step: [0, 0.12, -0.12] } }),
+    // plaques de cuisse
+    ...cuissards(),
     // poche de fiel
     { shape: "lathe", sides: 16, profile: POCHE, pos: PO0, color: "acid" },
     ...[0, 60, 120, 180, 240, 300].map((a, i) => meridien(POCHE, PO0, a + 30, 0.02, 1, 5, 0.07, "black", { fine: i % 2 === 1 })),
@@ -74,6 +117,22 @@ const pounder: Model = {
       const k = Math.min(2, Math.floor(t * 3));
       const p = add(FUT[k], sub(FUT[k + 1], FUT[k]), t * 3 - k);
       return { shape: "torus", radius: 0.31, tube: 0.07, sides: 12, pos: p, rot: along(sub(FUT[k + 1], FUT[k])), color: "black", ...TOUR, fine: i === 1 };
+    }),
+    // bourrelets de chair entre les anneaux, veines de fiel au dos du fût
+    ...[0.08, 0.33, 0.58, 0.83].map((t): Part => {
+      const k = Math.min(2, Math.floor(t * 3));
+      const p = add(FUT[k], sub(FUT[k + 1], FUT[k]), t * 3 - k);
+      return { shape: "torus", radius: 0.29, tube: 0.045, sides: 12, pos: p, rot: along(sub(FUT[k + 1], FUT[k])), color: "rust", ...TOUR, fine: true };
+    }),
+    ...[[1, 0.036, 0], [-1, 0.026, 1]].map(([s, r, i]): Part => {
+      const c = courbe(FUT, 8);
+      return {
+        shape: "tube", radius: r, sides: 5, bend: 0.06, color: "acid", ...TOUR, fine: i > 0,
+        path: c.slice(i, 7 - i).map((p, j): Vec3 => {
+          const d = unit(sub(c[Math.min(7, i + j + 1)], c[Math.max(0, i + j - 1)]));
+          return add(add(p, [0, d[2], -d[1]], 0.275), [s * (0.05 + 0.08 * Math.sin((j + i) * 1.9)), 0, 0]);
+        }),
+      };
     }),
     { shape: "lathe", sides: 14, profile: [[0.3, -0.1], [0.42, 0.1], [0.5, 0.28], [0.44, 0.34]], pos: BOUCHE, rot: along(BOUCHE_D), color: "black", ...TOUR },
     { shape: "torus", radius: 0.45, tube: 0.08, sides: 14, pos: add(BOUCHE, BOUCHE_D, 0.32), rot: along(BOUCHE_D), color: "faction", ...TOUR },
@@ -92,8 +151,15 @@ const pounder: Model = {
     yeux(0.26, 1.12, 1.95, 0.06),
     yeux(0.4, 1.0, 1.85, 0.045, "amber", { fine: true }),
     bille(0.18, [0, 0.82, 1.98], [1.4, 0.6, 0.8], "acid"),
-    // queue courte
+    // crocs autour de la gueule, joues de chitine, arcade d'os
+    epine([-0.18, 0.95, 1.97], [0, -1, 0.25], 0.035, 0.16, "dry", { fine: true, repeat: { count: 4, step: [0.12, 0, 0] } }, 4),
+    epine([-0.12, 0.7, 1.95], [0, 1, 0.3], 0.03, 0.12, "dry", { fine: true, repeat: { count: 3, step: [0.12, 0, 0] } }, 4),
+    plaque(0.26, [0.4, 1.0, 1.66], [1, 0.25, 0.35], [0, -0.3, 1], [0.8, 0.35, 1.2], "black", { mirror: true }),
+    { shape: "tube", radius: 0.045, sides: 5, path: [[0.12, 1.22, 1.96], [0.26, 1.2, 1.9], [0.36, 1.13, 1.78]], bend: 0.1, color: "dry", mirror: true, fine: true },
+    // queue courte, bourrelets et épines
     ...effile([[0, 1.0, -1.55], [0, 0.85, -2.0], [0, 0.6, -2.3]], 0.3, 0.16, "black"),
+    { shape: "torus", radius: 0.26, tube: 0.05, sides: 10, pos: [0, 0.94, -1.76], rot: [70, 0, 0], color: "rust", fine: true },
+    epine([0, 1.22, -1.7], [0, 1, -0.9], 0.05, 0.24, "dry", { fine: true, repeat: { count: 2, step: [0, -0.2, -0.3] } }, 4),
     // six pattes trapues
     ...sixPattes([[0.85, 1.0, 0.8], [0.95, 0.98, -0.1], [0.85, 0.98, -1.0]], [-32, 0, 32], [[28, 0.55], [-80, 0]], 0.17, "black", "rust", "dry", "dry"),
   ],
