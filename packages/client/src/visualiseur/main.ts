@@ -2,10 +2,10 @@
 // race, avec ses caractéristiques tirées des tables de la simulation (dataJson). Page à part, sans lien depuis le jeu.
 // L'adresse garde le choix (#units/clé, #buildings/clé). Construction des modèles : comme tools/viewer/main.ts.
 import * as THREE from "three/webgpu";
-import { Sim, RECEIVER_CLASSES, NATURE_COLOR, type GameData, type BuildingDef, type UnitDef } from "@supreme/shared";
-import { buildingSize, buildModel, depMatrix, fallbackModel, condShown, parseCond, parseDep, PLAYER_COLORS, PLAYER_COLOR_NAMES, unitSize, withHatches, withVariant } from "../models/generator.ts";
+import { Sim, BClass, RECEIVER_CLASSES, NATURE_COLOR, type GameData, type BuildingDef, type UnitDef } from "@supreme/shared";
+import { buildingSize, buildModel, fallbackModel, condShown, PLAYER_COLORS, PLAYER_COLOR_NAMES, unitSize, withHatches, withVariant, type BuiltModel } from "../models/generator.ts";
 import { teamInstancedMesh, setTeamColor, TEX_PER_TILE_UNIT, TEX_PER_TILE_BUILDING } from "../render/materials.ts";
-import { kneeHip, legAngles, legCode } from "../render/gait.ts";
+import { sendInstances } from "../render/entities/common.ts";
 import { loadModelTextures } from "../render/textures.ts";
 import { UNIT_MODELS } from "../../../../assets/models/units.ts";
 import { BUILDING_MODELS } from "../../../../assets/models/buildings.ts";
@@ -14,6 +14,7 @@ import { UNIT_DESCS } from "../game/unitDescs.ts";
 import { BUILDING_DESCS } from "../game/buildingDescs.ts";
 import { sprite } from "../ui/sprites.ts";
 import { entryOrder, type Entry } from "./entries.ts";
+import { animState, animsFor, bodyDrop, pivotMatrix, pivotRoles, strideOf, type AnimKey, type PivotRole } from "./animate.ts";
 
 type Set = "units" | "buildings";
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -124,44 +125,47 @@ function showModel(e: Entry): void {
   const box = new THREE.Vector3();
   built.box.getSize(box);
   const s = target / Math.max(box.x, box.z, 0.01);
-  const root = new THREE.Matrix4().makeScale(s, s, s);
   const fauna = key.startsWith("beast_") || key === "nest";
   const color = new THREE.Color(fauna ? NATURE_COLOR : PLAYER_COLORS[colorIdx]);
   const texScale = s * (e.set === "units" || b?.race === 2 ? TEX_PER_TILE_UNIT : TEX_PER_TILE_BUILDING);
   const body = teamInstancedMesh(built.body, 1, texScale);
   body.mesh.count = 1;
-  body.mesh.setMatrixAt(0, root);
   setTeamColor(body, 0, color);
   turntable.add(body.mesh);
-  let hasDep = false;
-  for (const p of built.pivots) {
-    const cond = parseCond(p.name);
-    if (!condShown(cond, withVariant(() => false, Math.min(built.variants - 1, variant)))) continue;
-    const base = cond?.base ?? p.name;
-    const steps = parseDep(base);
-    if (steps || /^boule|^deplie/.test(base)) hasDep = true;
-    const leg = legCode(base);
-    const ang = legAngles(0, leg, 0, { hip: 0, knee: 0 });
-    const hipName = kneeHip(base);
-    const hip = hipName ? built.pivots.find((h) => (parseCond(h.name)?.base ?? h.name) === hipName)?.origin : undefined;
-    // pose de repos : déploiement réglé, jambes droites, tourelles et canons dans l'axe
-    const pose = steps
-      ? depMatrix(steps, dep, 1)
-      : hip
-        ? new THREE.Matrix4().makeTranslation(hip.x - p.origin.x, hip.y - p.origin.y, hip.z - p.origin.z).multiply(new THREE.Matrix4().makeRotationX(ang.hip)).multiply(new THREE.Matrix4().makeTranslation(p.origin.x - hip.x, p.origin.y - hip.y, p.origin.z - hip.z)).multiply(new THREE.Matrix4().makeRotationX(ang.knee))
-        : leg
-          ? new THREE.Matrix4().makeRotationX(ang.hip)
-          : new THREE.Matrix4();
-    // droïde roulant : roulé (« boule ») ou déployé (« deplie… ») selon le déploiement
-    const fold = /^boule/.test(base) ? 1 - dep : /^deplie/.test(base) ? dep : 1;
-    if (fold < 1) pose.scale(new THREE.Vector3(1, 1, 1).multiplyScalar(Math.max(0.001, fold)));
-    const m = root.clone().multiply(new THREE.Matrix4().makeTranslation(p.origin.x, p.origin.y, p.origin.z)).multiply(pose);
+  const roles = pivotRoles(built);
+  const shown = withVariant(() => false, Math.min(built.variants - 1, variant));
+  const pieces: Piece[] = [];
+  built.pivots.forEach((p, i) => {
+    const role = roles[i];
+    if (!condShown(role.cond, shown)) return;
     const pm = teamInstancedMesh(p.geometry, 1, texScale);
     pm.mesh.count = 1;
-    pm.mesh.setMatrixAt(0, m);
     setTeamColor(pm, 0, color);
     turntable.add(pm.mesh);
-  }
+    pieces.push({ mesh: pm.mesh, role });
+  });
+  const shownRoles = pieces.map((pc) => pc.role);
+  const u = e.set === "units" ? data.units[e.index] : null;
+  model = {
+    built,
+    s,
+    body: body.mesh,
+    pieces,
+    roles: shownRoles,
+    building: !!b,
+    turretAt: roles.find((r) => r.name === "tourelle")?.origin ?? new THREE.Vector3(),
+    speed: u ? u.speed / 10 : 0,
+    stride: strideOf(shownRoles, built, s),
+    strikeT: u?.tier === 6 ? 1.1 : 0.4,
+  };
+  const hasDep = shownRoles.some((r) => r.dep || r.mode === 1 || r.mode === 2 || r.mode === 3);
+  // animations que ce modèle sait jouer : la précédente si elle existe encore, sinon le repos
+  const anims = animsFor(shownRoles, b ? { turret: b.cls === BClass.Turret || b.cls === BClass.TacDefense || b.cls === BClass.TacLauncher } : null);
+  const aSel = $<HTMLSelectElement>("anim");
+  aSel.innerHTML = anims.map((a) => `<option value="${a.key}">${a.label}</option>`).join("");
+  if (!anims.some((a) => a.key === animKey)) animKey = "rest";
+  aSel.value = animKey;
+  poseModel();
   // cadrage : la caméra recule selon la taille du modèle
   const scaled = box.clone().multiplyScalar(s);
   const radius = Math.max(0.5, Math.hypot(scaled.x, scaled.y, scaled.z) / 2);
@@ -180,6 +184,43 @@ function showModel(e: Entry): void {
   vSel.value = String(Math.min(variant, built.variants - 1));
   stats.dataset.tris = String(built.triangles);
 }
+
+// --- animation ---
+interface Piece { mesh: THREE.InstancedMesh; role: PivotRole }
+let model: { built: BuiltModel; s: number; body: THREE.InstancedMesh; pieces: Piece[]; roles: PivotRole[]; building: boolean; turretAt: THREE.Vector3; speed: number; stride: number; strikeT: number } | null = null;
+let animKey: AnimKey = "rest";
+let playing = true;
+let animT = 0;
+const tmpRoot = new THREE.Matrix4();
+const tmpPiv = new THREE.Matrix4();
+const tmpM = new THREE.Matrix4();
+/** Pose le modèle à l'instant `animT` de l'animation choisie (les pièces « rotor »… tournent toujours). */
+function poseModel(): void {
+  if (!model) return;
+  const st = animState(animKey, animT, { dep0: dep, speed: model.speed, stride: model.stride, strikeT: model.strikeT });
+  // marche : le corps descend un peu au bout du pas, pour que le pied en appui touche le sol
+  tmpRoot.makeScale(model.s, model.s, model.s).multiply(tmpM.makeTranslation(0, -bodyDrop(model.roles, model.built, st), 0));
+  model.body.setMatrixAt(0, tmpRoot);
+  sendInstances(model.body);
+  for (const pc of model.pieces) {
+    pivotMatrix(pc.role, st, model.s, model.turretAt, model.building, tmpPiv);
+    pc.mesh.setMatrixAt(0, tmpM.copy(tmpRoot).multiply(tmpPiv));
+    sendInstances(pc.mesh);
+  }
+  if (animKey === "deploy") $<HTMLInputElement>("dep").value = String(st.dep);
+}
+const playBtn = $<HTMLButtonElement>("play");
+function setPlaying(on: boolean): void {
+  playing = on;
+  playBtn.textContent = on ? "⏸ Pause" : "▶ Jouer";
+}
+$<HTMLSelectElement>("anim").onchange = (ev) => {
+  animKey = (ev.target as HTMLSelectElement).value as AnimKey;
+  animT = 0;
+  setPlaying(true);
+};
+playBtn.onclick = () => setPlaying(!playing);
+setPlaying(true);
 
 // --- caractéristiques ---
 const stats = $<HTMLElement>("stats");
@@ -331,7 +372,11 @@ window.addEventListener("keydown", (ev: KeyboardEvent) => {
 });
 $<HTMLInputElement>("dep").oninput = (ev) => {
   dep = Number((ev.target as HTMLInputElement).value);
-  if (current) showModel(current);
+  if (animKey === "deploy") {
+    animKey = "rest";
+    $<HTMLSelectElement>("anim").value = "rest";
+  }
+  poseModel();
 };
 $<HTMLSelectElement>("variant").onchange = (ev) => {
   variant = Number((ev.target as HTMLSelectElement).value);
@@ -359,8 +404,13 @@ fromHash();
 let last = performance.now();
 void renderer.setAnimationLoop(() => {
   const now = performance.now();
-  if (spin.checked && !pointers.size) yaw -= ((now - last) / 1000) * 0.35;
+  const dt = Math.min(0.1, (now - last) / 1000);
+  if (spin.checked && !pointers.size) yaw -= dt * 0.35;
   last = now;
+  if (playing) {
+    animT += dt;
+    poseModel();
+  }
   const cp = Math.cos(pitch);
   camera.position.set(dist * cp * Math.sin(yaw), aimY + dist * Math.sin(pitch), dist * cp * Math.cos(yaw));
   camera.lookAt(0, aimY, 0);
