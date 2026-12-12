@@ -33,7 +33,7 @@ export const BUILDING_DESCS: Record<string, string> = {
   heavy_turret: "Plasma à dégâts de zone, contre le sol et la mer. Sans énergie.",
   flame_turret: "Jet de flammes en zone, courte portée, contre le sol et la mer. Brûle surtout les organismes. Sans énergie.",
   ion_turret: "Décharge en zone qui paralyse unités et bâtiments quelques secondes, sans grands dégâts. Demande de l'énergie.",
-  laser_turret: "Rayon continu à longue portée, contre le sol et la mer. Fond les unités lourdes. Très gourmande en énergie.",
+  laser_turret: "Double laser continu à longue portée, contre le sol et la mer. Fond les unités lourdes. Très gourmande en énergie.",
   repair_station: "Répare vos unités et bâtiments proches. Les stations ne se cumulent pas. Demande de l'énergie.",
   armored_wall: "Mur plus épais : plus de trois fois plus résistant que le mur simple. S'améliore en mur réactif.",
   wall_gate: "Pan de mur que vos unités terrestres et celles de vos alliés franchissent ; il reste fermé aux ennemis. Se pose aussi sur un pan de votre mur.",

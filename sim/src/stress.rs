@@ -1246,7 +1246,8 @@ pub fn projectiles_demo() -> World {
     }
     w.spawn_unit(28, 0, (x0 - 6) * TILE, (y0 + 100) * TILE);
     w.spawn_unit(27, 1, (x0 + 4) * TILE, (y0 + 100) * TILE);
-    // défenses fixes : double laser et plasma, sur une cible qui ne riposte pas
+    // défenses fixes : double laser et plasma, sur une cible qui ne riposte pas (Tourelle laser : recherche 133)
+    w.players[0].researched[(T_LASER_TURRET / 64) as usize] |= 1 << (T_LASER_TURRET % 64);
     flat(&mut w, x0 - 10, y0 + 106, x0 + 40, y0 + 124);
     for (k, kind) in [B_LASER_TURRET, B_HEAVY_TURRET].into_iter().enumerate() {
         if let Some(b) = place_building(&mut w, 0, kind, x0, y0 + 110 + k as i32 * 6, 0) {
