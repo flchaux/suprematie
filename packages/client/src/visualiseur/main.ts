@@ -1,0 +1,368 @@
+// Visualiseur en ligne (/visualiseur) : un modèle 3D d'unité ou de bâtiment à la fois, choisi dans une liste rangée par
+// race, avec ses caractéristiques tirées des tables de la simulation (dataJson). Page à part, sans lien depuis le jeu.
+// L'adresse garde le choix (#units/clé, #buildings/clé). Construction des modèles : comme tools/viewer/main.ts.
+import * as THREE from "three/webgpu";
+import { Sim, RECEIVER_CLASSES, NATURE_COLOR, type GameData, type BuildingDef, type UnitDef } from "@supreme/shared";
+import { buildingSize, buildModel, depMatrix, fallbackModel, condShown, parseCond, parseDep, PLAYER_COLORS, PLAYER_COLOR_NAMES, unitSize, withHatches, withVariant } from "../models/generator.ts";
+import { teamInstancedMesh, setTeamColor, TEX_PER_TILE_UNIT, TEX_PER_TILE_BUILDING } from "../render/materials.ts";
+import { kneeHip, legAngles, legCode } from "../render/gait.ts";
+import { loadModelTextures } from "../render/textures.ts";
+import { UNIT_MODELS } from "../../../../assets/models/units.ts";
+import { BUILDING_MODELS } from "../../../../assets/models/buildings.ts";
+import { unitStats, targetsOf, fmtStat, fmtSecs, fmtTiles, fmtRange, fmtShot, TICKS_PER_SEC, type WeaponStats } from "../game/unitStats.ts";
+import { UNIT_DESCS } from "../game/unitDescs.ts";
+import { BUILDING_DESCS } from "../game/buildingDescs.ts";
+import { sprite } from "../ui/sprites.ts";
+import { entryOrder, type Entry } from "./entries.ts";
+
+type Set = "units" | "buildings";
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+const sim = await Sim.load(await (await fetch(new URL("/sim.wasm", location.href).href)).arrayBuffer());
+const data = JSON.parse(sim.dataJson()) as GameData;
+
+const view = $<HTMLDivElement>("view");
+// ?webgl : WebGL 2 forcé (comme le jeu ; navigateurs sans WebGPU fiable)
+const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL: new URLSearchParams(location.search).has("webgl") });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+view.appendChild(renderer.domElement);
+await renderer.init();
+await loadModelTextures();
+$("loading").remove();
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x26303a);
+scene.add(new THREE.HemisphereLight(0xdde8ff, 0x3a3428, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+sun.position.set(-3, 6, 4);
+scene.add(sun);
+const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 500);
+// le modèle tourne sur un plateau ; la grille marque les cases du jeu
+const turntable = new THREE.Group();
+scene.add(turntable);
+let grid: THREE.GridHelper | null = null;
+
+// --- état ---
+let set: Set = "units";
+let entries: Entry[] = [];
+let current: Entry | null = null;
+let colorIdx = 0;
+let dep = 0;
+let variant = 0;
+
+// --- caméra en orbite (glisser, molette, pincer) ---
+let yaw = -0.6;
+let pitch = Math.atan2(0.82, 0.62);
+let dist = 6;
+let fitDist = 6;
+let aimY = 0;
+const pointers = new Map<number, { x: number; y: number }>();
+let pinch = 0;
+view.addEventListener("pointerdown", (e) => {
+  view.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  view.style.cursor = "grabbing";
+});
+view.addEventListener("pointermove", (e) => {
+  const p = pointers.get(e.pointerId);
+  if (!p) return;
+  if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    p.x = e.clientX;
+    p.y = e.clientY;
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (pinch) dist = clampDist(dist * (pinch / d));
+    pinch = d;
+    return;
+  }
+  yaw -= (e.clientX - p.x) * 0.008;
+  pitch = Math.min(1.45, Math.max(0.05, pitch + (e.clientY - p.y) * 0.006));
+  p.x = e.clientX;
+  p.y = e.clientY;
+});
+const release = (e: PointerEvent) => {
+  pointers.delete(e.pointerId);
+  pinch = 0;
+  view.style.cursor = "grab";
+};
+view.addEventListener("pointerup", release);
+view.addEventListener("pointercancel", release);
+view.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  dist = clampDist(dist * Math.exp(e.deltaY * 0.001));
+}, { passive: false });
+const clampDist = (d: number) => Math.min(fitDist * 4, Math.max(fitDist * 0.25, d));
+
+function resize(): void {
+  const w = view.clientWidth;
+  const h = view.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / Math.max(1, h);
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(view);
+resize();
+
+// --- construction du modèle ---
+function sizeOf(e: Entry): { size: number; game: number } {
+  if (e.set === "units") {
+    const u = data.units[e.index];
+    return { size: Math.max(0.6, (u.radius * 2.4) / 256), game: unitSize(u) };
+  }
+  const b = data.buildings[e.index];
+  return { size: Math.max(b.w, b.h) * Math.max(1, b.reach ?? 1), game: buildingSize(b.w) };
+}
+
+function showModel(e: Entry): void {
+  turntable.clear();
+  const key = e.key;
+  const desc = e.set === "units" ? UNIT_MODELS[key] : BUILDING_MODELS[key];
+  const { size: target, game } = sizeOf(e);
+  const bare = buildModel(desc ?? fallbackModel(), game);
+  const b = e.set === "buildings" ? data.buildings[e.index] : null;
+  const built = b && RECEIVER_CLASSES.has(b.cls) && b.w === b.h && b.w > 1 ? withHatches(bare, b.w) : bare;
+  const box = new THREE.Vector3();
+  built.box.getSize(box);
+  const s = target / Math.max(box.x, box.z, 0.01);
+  const root = new THREE.Matrix4().makeScale(s, s, s);
+  const fauna = key.startsWith("beast_") || key === "nest";
+  const color = new THREE.Color(fauna ? NATURE_COLOR : PLAYER_COLORS[colorIdx]);
+  const texScale = s * (e.set === "units" || b?.race === 2 ? TEX_PER_TILE_UNIT : TEX_PER_TILE_BUILDING);
+  const body = teamInstancedMesh(built.body, 1, texScale);
+  body.mesh.count = 1;
+  body.mesh.setMatrixAt(0, root);
+  setTeamColor(body, 0, color);
+  turntable.add(body.mesh);
+  let hasDep = false;
+  for (const p of built.pivots) {
+    const cond = parseCond(p.name);
+    if (!condShown(cond, withVariant(() => false, Math.min(built.variants - 1, variant)))) continue;
+    const base = cond?.base ?? p.name;
+    const steps = parseDep(base);
+    if (steps || /^boule|^deplie/.test(base)) hasDep = true;
+    const leg = legCode(base);
+    const ang = legAngles(0, leg, 0, { hip: 0, knee: 0 });
+    const hipName = kneeHip(base);
+    const hip = hipName ? built.pivots.find((h) => (parseCond(h.name)?.base ?? h.name) === hipName)?.origin : undefined;
+    // pose de repos : déploiement réglé, jambes droites, tourelles et canons dans l'axe
+    const pose = steps
+      ? depMatrix(steps, dep, 1)
+      : hip
+        ? new THREE.Matrix4().makeTranslation(hip.x - p.origin.x, hip.y - p.origin.y, hip.z - p.origin.z).multiply(new THREE.Matrix4().makeRotationX(ang.hip)).multiply(new THREE.Matrix4().makeTranslation(p.origin.x - hip.x, p.origin.y - hip.y, p.origin.z - hip.z)).multiply(new THREE.Matrix4().makeRotationX(ang.knee))
+        : leg
+          ? new THREE.Matrix4().makeRotationX(ang.hip)
+          : new THREE.Matrix4();
+    // droïde roulant : roulé (« boule ») ou déployé (« deplie… ») selon le déploiement
+    const fold = /^boule/.test(base) ? 1 - dep : /^deplie/.test(base) ? dep : 1;
+    if (fold < 1) pose.scale(new THREE.Vector3(1, 1, 1).multiplyScalar(Math.max(0.001, fold)));
+    const m = root.clone().multiply(new THREE.Matrix4().makeTranslation(p.origin.x, p.origin.y, p.origin.z)).multiply(pose);
+    const pm = teamInstancedMesh(p.geometry, 1, texScale);
+    pm.mesh.count = 1;
+    pm.mesh.setMatrixAt(0, m);
+    setTeamColor(pm, 0, color);
+    turntable.add(pm.mesh);
+  }
+  // cadrage : la caméra recule selon la taille du modèle
+  const scaled = box.clone().multiplyScalar(s);
+  const radius = Math.max(0.5, Math.hypot(scaled.x, scaled.y, scaled.z) / 2);
+  fitDist = radius / Math.sin((camera.fov * Math.PI) / 360) * 1.15;
+  dist = fitDist;
+  aimY = scaled.y * 0.35;
+  if (grid) scene.remove(grid);
+  const cells = Math.max(4, Math.ceil(Math.max(scaled.x, scaled.z) * 1.6) | 1);
+  grid = new THREE.GridHelper(cells, cells, 0x4a5a6c, 0x334050);
+  grid.position.y = 0.002;
+  scene.add(grid);
+  $("depRow").hidden = !hasDep;
+  const vSel = $<HTMLSelectElement>("variant");
+  $("varRow").hidden = built.variants <= 1;
+  if (vSel.options.length !== built.variants) vSel.innerHTML = Array.from({ length: built.variants }, (_, i) => `<option value="${i}">${i + 1}</option>`).join("");
+  vSel.value = String(Math.min(variant, built.variants - 1));
+  stats.dataset.tris = String(built.triangles);
+}
+
+// --- caractéristiques ---
+const stats = $<HTMLElement>("stats");
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+const row = (k: string, v: string) => `<tr><td>${k}</td><td class="num">${v}</td></tr>`;
+function costHtml(cost: [number, number][]): string {
+  if (!cost.length) return `<span class="sub">gratuit</span>`;
+  return `<div class="cost">${cost
+    .map(([it, n]) => {
+      const item = data.items[it];
+      const img = sprite("items", item?.key);
+      return `<span title="${esc(item?.name ?? "")}">${img ? `<img src="${img}" alt="" />` : ""}<b class="num">${n}</b> ${esc(item?.name ?? "?")}</span>`;
+    })
+    .join("")}</div>`;
+}
+function weaponHtml(w: WeaponStats): string {
+  const parts = [
+    `<b>${w.count > 1 ? `${w.count} × ` : ""}${esc(w.fam || "Arme")}</b> · ${esc(w.targets)}`,
+    `${fmtShot(w)} dégâts toutes les ${fmtSecs(w.every)} · <b>${fmtStat(w.dps)}</b> dégâts/s`,
+    `portée ${fmtRange(w.range, w.minRange)}${w.aoe ? ` · zone ${fmtTiles(w.aoe)}` : ""}`,
+  ];
+  return `<div class="weapon num">${parts.join("<br />")}</div>`;
+}
+function buildingWeapon(b: BuildingDef): WeaponStats | null {
+  const w = b.weapon >= 0 ? data.weapons[b.weapon] : undefined;
+  if (!w) return null;
+  const every = Math.max(1, w.cooldown) / TICKS_PER_SEC;
+  const perShot = w.dmg * Math.max(1, w.salvo) * Math.max(1, w.sustain);
+  return { fam: (w.fam !== undefined && w.fam >= 0 ? data.families?.fam[w.fam] : "") ?? "", count: 1, perShot, salvo: Math.max(1, w.salvo), every, dps: perShot / every, range: w.range, minRange: w.minRange ?? 0, aoe: w.aoe / 256, targets: targetsOf(w.mask) };
+}
+const techName = (t: number) => (t > 0 && data.techs[t] ? data.techs[t].name : "");
+const raceName = (r: number) => data.races[r]?.name ?? "";
+function factoryName(u: UnitDef): string {
+  const f = data.buildings.find((b) => b.factory === u.factory && b.factory > 0 && (b.race ?? 0) === (u.race ?? 0));
+  return f?.name ?? "";
+}
+
+function showStats(e: Entry): void {
+  const icon = sprite(e.set, e.key);
+  let html = "";
+  if (e.set === "units") {
+    const u = data.units[e.index];
+    const st = unitStats(data, e.index);
+    const tags = [raceName(u.race), u.tier ? `palier ${u.tier}` : "", u.commander ? "commandant" : "", st.cat].filter(Boolean).join(" · ");
+    html += `<div class="title">${icon ? `<img src="${icon}" alt="" />` : ""}<div><h2>${esc(u.name)}</h2><div class="sub">${esc(tags)}</div></div></div>`;
+    if (UNIT_DESCS[u.key]) html += `<p class="desc">${esc(UNIT_DESCS[u.key])}</p>`;
+    html += `<h3>Caractéristiques</h3><table>`;
+    html += row("Points de vie", fmtStat(st.hp));
+    html += row("Vitesse", st.speed ? `${fmtStat(st.speed)} cases/s` : "immobile");
+    html += row("Vision", fmtTiles(st.vision));
+    if (st.radar) html += row("Radar", fmtTiles(st.radar));
+    if (st.shieldR) html += row("Bouclier", `rayon ${fmtTiles(st.shieldR)}`);
+    if (st.weapons.length) html += row("Dégâts par seconde", fmtStat(st.dps));
+    if (st.range) html += row("Portée", fmtRange(st.range, st.minRange));
+    if (u.buildPower) html += row("Puissance de construction", fmtStat(u.buildPower));
+    if (u.hold) html += row("Cale", `${u.hold} objets`);
+    html += `</table>`;
+    if (st.weapons.length) html += `<h3>Armes</h3>${st.weapons.map(weaponHtml).join("")}`;
+    if (st.good.length || st.bad.length) {
+      html += `<h3>Forces et faiblesses</h3>`;
+      if (st.good.length) html += `<div class="good">Efficace contre : ${esc(st.good.join(", "))}</div>`;
+      if (st.bad.length) html += `<div class="bad">Vulnérable à : ${esc(st.bad.join(", "))}</div>`;
+    }
+    html += `<h3>Production</h3>${costHtml(u.cost)}<table>`;
+    if (u.build) html += row(u.litter ? "Ponte" : "Durée", u.litter ? `${u.litter} par ponte, ${u.build} s` : fmtSecs(u.build));
+    const fac = factoryName(u);
+    if (fac) html += row("Produite par", esc(fac));
+    if (techName(u.tech)) html += row("Recherche", esc(techName(u.tech)));
+    html += `</table>`;
+  } else {
+    const b = data.buildings[e.index];
+    const tags = [raceName(b.race), `${b.w} × ${b.h} cases`].filter(Boolean).join(" · ");
+    html += `<div class="title">${icon ? `<img src="${icon}" alt="" />` : ""}<div><h2>${esc(b.name)}</h2><div class="sub">${esc(tags)}</div></div></div>`;
+    if (BUILDING_DESCS[b.key]) html += `<p class="desc">${esc(BUILDING_DESCS[b.key])}</p>`;
+    html += `<h3>Caractéristiques</h3><table>`;
+    html += row("Points de vie", fmtStat(b.hp));
+    if (b.powerUse) html += row("Consommation", `${fmtStat(b.powerUse)} kW`);
+    if (b.powerProd) html += row("Production d'énergie", `${fmtStat(b.powerProd)} kW`);
+    if (b.radar) html += row("Radar", fmtTiles(b.radar));
+    if (b.shieldR) html += row("Bouclier", `rayon ${fmtTiles(b.shieldR)}`);
+    if (b.supply) html += row("Zone de ravitaillement", fmtTiles(b.supply));
+    if (b.passable) html += row("Franchissable", "oui");
+    html += `</table>`;
+    const w = buildingWeapon(b);
+    if (w) html += `<h3>Arme</h3>${weaponHtml(w)}`;
+    html += `<h3>Construction</h3>${costHtml(b.cost)}<table>`;
+    if (b.build) html += row("Travail", `${fmtSecs(b.build)} (puissance 10)`);
+    if (techName(b.tech)) html += row("Recherche", esc(techName(b.tech)));
+    html += `</table>`;
+  }
+  html += `<h3>Modèle</h3><table>${row("Clé", `<code>${esc(e.key)}</code>`)}${row("Triangles", fmtStat(Number(stats.dataset.tris ?? 0)))}</table>`;
+  stats.innerHTML = html;
+}
+
+// --- sélecteur ---
+const pick = $<HTMLSelectElement>("pick");
+const q = $<HTMLInputElement>("q");
+function fillList(): void {
+  const filter = q.value.trim().toLowerCase();
+  const shown = entries.filter((e) => !filter || e.name.toLowerCase().includes(filter) || e.key.includes(filter));
+  const groups = new Map<string, Entry[]>();
+  for (const e of shown) {
+    const g = groups.get(e.group) ?? [];
+    g.push(e);
+    groups.set(e.group, g);
+  }
+  pick.innerHTML = [...groups]
+    .map(([g, list]) => `<optgroup label="${esc(g)}">${list.map((e) => `<option value="${esc(e.key)}">${esc(e.name)}</option>`).join("")}</optgroup>`)
+    .join("");
+  if (current && shown.includes(current)) pick.value = current.key;
+}
+function select(e: Entry | undefined): void {
+  if (!e) return;
+  current = e;
+  dep = e.set === "units" && !e.key.startsWith("egg_") && !e.key.startsWith("chrysalis") ? 0 : 1;
+  $<HTMLInputElement>("dep").value = String(dep);
+  variant = 0;
+  showModel(e);
+  showStats(e);
+  if (pick.value !== e.key) pick.value = e.key;
+  history.replaceState(null, "", `#${e.set}/${e.key}`);
+}
+function setSet(s: Set, key?: string): void {
+  set = s;
+  for (const b of document.querySelectorAll<HTMLButtonElement>("#sets button")) b.classList.toggle("on", b.dataset.set === s);
+  entries = entryOrder(data, s);
+  current = null;
+  fillList();
+  select(entries.find((e) => e.key === key) ?? entries.find((e) => e.key === pick.value) ?? entries[0]);
+}
+function step(dir: number): void {
+  const opts = [...pick.options];
+  const i = opts.findIndex((o) => o.value === current?.key);
+  const next = opts[(i + dir + opts.length) % opts.length];
+  if (next) select(entries.find((e) => e.key === next.value));
+}
+for (const b of document.querySelectorAll<HTMLButtonElement>("#sets button")) b.onclick = () => setSet(b.dataset.set as Set);
+pick.onchange = () => select(entries.find((e) => e.key === pick.value));
+q.oninput = () => {
+  fillList();
+  if (!current || ![...pick.options].some((o) => o.value === current?.key)) select(entries.find((e) => e.key === pick.options[0]?.value));
+};
+$("prev").onclick = () => step(-1);
+$("next").onclick = () => step(1);
+window.addEventListener("keydown", (ev: KeyboardEvent) => {
+  if (ev.target instanceof HTMLInputElement && ev.target.type === "search") return;
+  if (ev.key === "ArrowLeft") step(-1);
+  else if (ev.key === "ArrowRight") step(1);
+});
+$<HTMLInputElement>("dep").oninput = (ev) => {
+  dep = Number((ev.target as HTMLInputElement).value);
+  if (current) showModel(current);
+};
+$<HTMLSelectElement>("variant").onchange = (ev) => {
+  variant = Number((ev.target as HTMLSelectElement).value);
+  if (current) showModel(current);
+};
+$("colors").innerHTML = PLAYER_COLORS.map((c, i) => `<button title="${PLAYER_COLOR_NAMES[i]}" style="background:#${c.toString(16).padStart(6, "0")}" data-i="${i}"${i === 0 ? ' class="on"' : ""}></button>`).join("");
+for (const b of document.querySelectorAll<HTMLButtonElement>("#colors button")) {
+  b.onclick = () => {
+    colorIdx = Number(b.dataset.i);
+    for (const o of document.querySelectorAll("#colors button")) o.classList.toggle("on", o === b);
+    if (current) showModel(current);
+  };
+}
+const spin = $<HTMLInputElement>("spin");
+
+// adresse : #units/clé ou #buildings/clé (lien direct vers un modèle)
+function fromHash(): void {
+  const [hashSet, hashKey] = location.hash.slice(1).split("/");
+  setSet(hashSet === "buildings" ? "buildings" : "units", hashKey);
+}
+window.addEventListener("hashchange", fromHash);
+fromHash();
+
+// --- rendu ---
+let last = performance.now();
+void renderer.setAnimationLoop(() => {
+  const now = performance.now();
+  if (spin.checked && !pointers.size) yaw -= ((now - last) / 1000) * 0.35;
+  last = now;
+  const cp = Math.cos(pitch);
+  camera.position.set(dist * cp * Math.sin(yaw), aimY + dist * Math.sin(pitch), dist * cp * Math.cos(yaw));
+  camera.lookAt(0, aimY, 0);
+  renderer.render(scene, camera);
+});

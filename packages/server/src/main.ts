@@ -90,6 +90,8 @@ const server = createServer((req, res) => {
     if (!file.startsWith(join(DATA, "replays"))) return deny(res);
   } else {
     if (path === "/") path = "/index.html";
+    // visualiseur de modèles en ligne (page à part du client, voir packages/client/visualiseur.html)
+    if (path === "/visualiseur" || path === "/visualiseur/") path = "/visualiseur.html";
     file = normalize(join(DIST, path));
     if (!file.startsWith(DIST)) return deny(res);
   }
