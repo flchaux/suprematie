@@ -5,9 +5,9 @@
 // « hélice »… tournent toujours, comme en jeu. Module pur : testé dans packages/client/test/visualiseur.test.ts.
 import * as THREE from "three/webgpu";
 import { depMatrix, parseCond, parseDep, parseRecoil, parseStrike, parseWheel, recoilPhase, strikePhase, wheelAngle, type BuiltModel, type DepStep, type PivotCond, type Recoil, type Strike } from "../models/generator.ts";
-import { ankleKnee, halfStride, isHip, kneeHip, legAngles, legCode, splayAngles, splayStride, stanceDrop, stepSurge, surgeCadence, surgeMax, type LegAngles, type Splay, type SplayAngles } from "../render/gait.ts";
+import { ankleKnee, halfStride, isHip, kneeHip, legAngles, legFold, type LegFold, legCode, splayAngles, splayStride, stanceDrop, stepSurge, surgeCadence, surgeMax, type LegAngles, type Splay, type SplayAngles } from "../render/gait.ts";
 import { splayLegs, splayMatrix } from "../render/splayLegs.ts";
-import { legMatrix } from "../render/legChain.ts";
+import { kneelDrop, legFolds, legMatrix } from "../render/legChain.ts";
 import { leafAngle } from "../render/gateAnim.ts";
 
 export type AnimKey = "rest" | "move" | "aim" | "fire" | "deploy" | "work" | "open";
@@ -22,6 +22,10 @@ export interface PivotRole {
   hip: THREE.Vector3 | null;
   /** cheville : origine de son tibia (« genou… »), null sinon */
   knee: THREE.Vector3 | null;
+  /** jambe à cheville : cuisse et tibia vus de côté (agenouillement, gait.ts legFold), null sinon */
+  fold: LegFold | null;
+  /** descente du corps du modèle agenouillé (unités du modèle, legChain.ts kneelDrop) ; 0 s'il ne s'agenouille pas */
+  kneel: number;
   wave: number;
   /** droïde roulant : 1 boule, 2 pièces déployées, 3 tourelle déployée ; 4 EPPZ d'une ruine */
   mode: number;
@@ -40,6 +44,8 @@ export interface PivotRole {
 
 export function pivotRoles(built: BuiltModel): PivotRole[] {
   const splays = splayLegs(built);
+  const folds = legFolds(built);
+  const kneel = kneelDrop(built);
   return built.pivots.map((p) => {
     const cond = parseCond(p.name);
     const name = cond?.base ?? p.name;
@@ -54,6 +60,8 @@ export function pivotRoles(built: BuiltModel): PivotRole[] {
       leg: legCode(name),
       hip: hipP ? hipP.origin.clone() : null,
       knee: kneeP ? kneeP.origin.clone() : null,
+      fold: folds.get(name) ?? null,
+      kneel,
       wave: Number(/^ondule(\d+)/.exec(p.name)?.[1] ?? 0),
       mode: /^boule/.test(name) ? 1 : /^deplie_tourelle/.test(name) ? 3 : /^deplie/.test(name) ? 2 : /^eppz/.test(name) ? 4 : 0,
       slide: Number(/^chenille_p([\d.]+)/.exec(name)?.[1] ?? 0),
@@ -160,9 +168,11 @@ export function strideOf(roles: PivotRole[], built: BuiltModel, s: number): numb
 /** Enfoncement du corps au bout du pas (unités du modèle), pour que le pied en appui touche le sol. */
 export function bodyDrop(roles: PivotRole[], built: BuiltModel, st: AnimState): number {
   const hipY = hipHeight(roles, built);
+  // Porte-faix agenouillé (déploiement) : le ventre descend jusqu'au sol
+  const k = kneelOf(roles, st);
   // (pattes écartées : le pied en appui balaie à hauteur constante)
-  if (!hipY || !st.amp || roles.some((r) => r.splay)) return 0;
-  return stanceDrop(hipY, legAngles(st.phase, 1, st.amp, LEG).hip);
+  if (!hipY || !st.amp || roles.some((r) => r.splay)) return k;
+  return k + stanceDrop(hipY, legAngles(st.phase, 1, st.amp, LEG).hip);
 }
 
 /**
@@ -176,7 +186,15 @@ export function bodySurge(roles: PivotRole[], st: AnimState, stride: number, s: 
   return k ? (stepSurge(st.phase) * stride * st.amp * k * surgeCadence(Math.max(0.8, speed) / Math.max(0.05, stride))) / s : 0;
 }
 
+/** Descente du corps agenouillé au déploiement `st.dep` (adoucie comme en jeu), unités du modèle. */
+function kneelOf(roles: PivotRole[], st: AnimState): number {
+  const k = roles.find((r) => r.kneel > 0)?.kneel ?? 0;
+  const t = Math.max(0, Math.min(1, st.dep));
+  return k * t * t * (3 - 2 * t);
+}
+
 const LEG: LegAngles = { hip: 0, knee: 0 };
+const FOLD: LegAngles = { hip: 0, knee: 0 };
 const SPLAY: SplayAngles = { sweep: 0, lift: 0, knee: 0 };
 const M = new THREE.Matrix4();
 
@@ -212,7 +230,14 @@ export function pivotMatrix(r: PivotRole, st: AnimState, s: number, turretAt: TH
     out.identity();
     splayMatrix(out, o, r.hip, r.splay, splayAngles(st.phase, r.leg, st.amp, SPLAY), 1);
   } else if (r.leg !== 0) {
-    legMatrix(out, o, r.hip, r.knee, legAngles(st.phase, r.leg, st.amp, LEG), 1);
+    legAngles(st.phase, r.leg, st.amp, LEG);
+    if (r.fold && r.kneel > 0 && st.dep > 0) {
+      const t = Math.min(1, st.dep);
+      legFold(r.fold, r.kneel * t * t * (3 - 2 * t), FOLD);
+      LEG.hip += FOLD.hip;
+      LEG.knee += FOLD.knee;
+    }
+    legMatrix(out, o, r.hip, r.knee, LEG, 1);
   } else if (r.mode === 1) {
     out.multiply(M.makeRotationX(st.phase * 0.9));
   } else if (r.mode === 2) {

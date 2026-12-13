@@ -3,9 +3,10 @@
 import { describe, it, expect } from "vitest";
 import { buildModel, parseCond } from "../src/models/generator.ts";
 import * as THREE from "three/webgpu";
-import { ankleKnee, GAIT_RAMP, HIP_SWING, gaitAmp, halfStride, kneeHip, legAngles, legCode, splayAngles, splayStride, splaySurge, SPLAY_SURGE, stanceDrop, type LegAngles } from "../src/render/gait.ts";
+import { ankleKnee, legFold, GAIT_RAMP, HIP_SWING, gaitAmp, halfStride, kneeHip, legAngles, legCode, splayAngles, splayStride, splaySurge, SPLAY_SURGE, stanceDrop, type LegAngles } from "../src/render/gait.ts";
 import { FOOT_EPS, splayLegs, splayMatrix } from "../src/render/splayLegs.ts";
-import { legMatrix } from "../src/render/legChain.ts";
+import { kneelDrop, legFolds, legMatrix } from "../src/render/legChain.ts";
+import { depMatrix, parseDep } from "../src/models/generator.ts";
 import { UNIT_MODELS } from "../../../assets/models/units.ts";
 
 const ang = (): LegAngles => ({ hip: 0, knee: 0 });
@@ -264,5 +265,72 @@ describe.each(["mastodon", "hauler"])("jambes à cheville : %s", (key) => {
       expect(drift, k).toBeLessThan(step * 0.25);
       expect(rise, k).toBeGreaterThan(0.4);
     }
+  });
+});
+
+describe("Porte-faix qui débarque : il s'agenouille, puis la rampe s'abaisse", () => {
+  const built = buildModel(UNIT_MODELS.hauler);
+  const pivot = (n: string) => built.pivots.find((p) => base(p.name) === n)!;
+  const folds = legFolds(built);
+  const drop = kneelDrop(built);
+  const y0 = built.box.min.y;
+  /** Point le plus bas d'une géométrie de pivot transformée par `m`, et centre de ses points les plus bas. */
+  const lowest = (g: THREE.BufferGeometry, m: THREE.Matrix4) => {
+    const pos = g.getAttribute("position");
+    const v = new THREE.Vector3();
+    let fy = Infinity;
+    for (let i = 0; i < pos.count; i++) fy = Math.min(fy, v.fromBufferAttribute(pos, i).applyMatrix4(m).y);
+    const c = new THREE.Vector3();
+    let n = 0;
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(m);
+      if (v.y > fy + FOOT_EPS) continue;
+      c.add(v);
+      n++;
+    }
+    return c.divideScalar(n);
+  };
+
+  it("le ventre descend presque jusqu'au sol ; seules ses jambes à cheville se plient", () => {
+    expect(drop).toBeGreaterThan(1.5);
+    expect(folds.size).toBe(12);
+    expect(kneelDrop(buildModel(UNIT_MODELS.spider))).toBe(0);
+  });
+
+  it("pendant l'agenouillement, chaque pied reste posé à sa place, à plat", () => {
+    for (const k of ["av_d", "av_g", "ar_d", "ar_g"]) {
+      const hip = pivot(`jambe_${k}`);
+      const knee = pivot(`genou_${k}`);
+      const ankle = pivot(`cheville_${k}`);
+      const rest = lowest(ankle.geometry, legMatrix(new THREE.Matrix4(), ankle.origin, hip.origin, knee.origin, ang(), 1));
+      for (const t of [0.25, 0.5, 0.75, 1]) {
+        const a = legFold(folds.get(`cheville_${k}`)!, drop * t, ang());
+        const m = legMatrix(new THREE.Matrix4(), ankle.origin, hip.origin, knee.origin, a, 1);
+        expect(new THREE.Vector3(0, 1, 0).transformDirection(m).y, `${k} ${t}`).toBeGreaterThan(0.9999);
+        // le corps est descendu de drop·t : le pied, lui, ne bouge pas
+        const f = lowest(ankle.geometry, m).add(new THREE.Vector3(0, -drop * t, 0));
+        expect(f.distanceTo(rest), `${k} ${t}`).toBeLessThan(0.01);
+      }
+    }
+  });
+
+  it("agenouillé, la rampe ouverte touche le sol ; fermée, elle remonte contre la porte", () => {
+    const ramp = built.pivots.find((p) => /#rampe$/.test(p.name))!;
+    const steps = parseDep(ramp.name)!;
+    const at = (p: number) => new THREE.Matrix4().makeTranslation(ramp.origin.x, ramp.origin.y - drop, ramp.origin.z).multiply(depMatrix(steps, p, 1));
+    const pos = ramp.geometry.getAttribute("position");
+    const v = new THREE.Vector3();
+    let low = Infinity;
+    let back = Infinity;
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(at(1));
+      low = Math.min(low, v.y);
+      back = Math.min(back, v.z);
+    }
+    expect(Math.abs(low - y0)).toBeLessThan(0.15);
+    expect(back).toBeLessThan(built.body.boundingBox!.min.z - 0.8);
+    let closedBack = Infinity;
+    for (let i = 0; i < pos.count; i++) closedBack = Math.min(closedBack, v.fromBufferAttribute(pos, i).applyMatrix4(at(0)).z);
+    expect(closedBack).toBeGreaterThan(built.body.boundingBox!.min.z - 0.2);
   });
 });

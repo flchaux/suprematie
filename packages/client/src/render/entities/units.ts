@@ -7,7 +7,7 @@ import * as THREE from "three/webgpu";
 import { UNIT_WORDS, UF, Layer } from "@supreme/shared";
 import { condShown, depMatrix, recoilPhase, strikePhase, unitSize, variantOf, wheelAngle, withTow, withVariant } from "../../models/generator.ts";
 import { BIRTH_TIME, birthScale, CHRYSALIS_STILL, chrysalisPose, eggPose, HUSK_LIFE, huskPose } from "../eggAnim.ts";
-import { footfalls, GAIT_STILL, gaitAmp, halfStride, legAngles, splayAngles, splayStride, stanceDrop, stepSurge, stepWeight, surgeCadence, type LegAngles, type SplayAngles } from "../gait.ts";
+import { footfalls, GAIT_STILL, gaitAmp, halfStride, KNEEL_TIME, legAngles, legFold, splayAngles, splayStride, stanceDrop, stepSurge, stepWeight, surgeCadence, type LegAngles, type SplayAngles } from "../gait.ts";
 import { splayMatrix } from "../splayLegs.ts";
 import { legMatrix } from "../legChain.ts";
 import { setTeamColor } from "../materials.ts";
@@ -42,6 +42,7 @@ const smooth = (t: number): number => t * t * (3 - 2 * t);
  * passe une porte. */
 const PIV_BASE = new THREE.Matrix4();
 const LEG: LegAngles = { hip: 0, knee: 0 };
+const FOLD: LegAngles = { hip: 0, knee: 0 };
 const SPLAY: SplayAngles = { sweep: 0, lift: 0, knee: 0 };
 const GHOST_TINT = new THREE.Color(0xa8e8ff);
 
@@ -145,7 +146,8 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     // pendant le délai de la simulation (bit 29, « se déploie » : ROLL_DEPLOY_TICKS, 0,6 s ; 0,3 s avec le
     // déploiement éclair du droïde nomade) et se replie en 0,3 s
     const depT = flags & UF.DEPLOYED || (buf[o + 1] >>> 29) & 1 ? 1 : 0;
-    const depV = depT > (st.dep ?? depT) ? dt / (has("t_droid_quick") ? 0.3 : 0.6) : dt / 0.3;
+    // (Porte-faix qui débarque : il s'agenouille en KNEEL_TIME, le temps de la simulation, et se relève de même)
+    const depV = km.kneel > 0 ? dt / KNEEL_TIME : depT > (st.dep ?? depT) ? dt / (has("t_droid_quick") ? 0.3 : 0.6) : dt / 0.3;
     st.dep = (st.dep ?? depT) + Math.max(-depV, Math.min(depV, depT - (st.dep ?? depT)));
     // (vérins rapides : deux fois moins long)
     const worm = def.key === "chasm_worm";
@@ -154,7 +156,11 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     const packLen = queen ? 60 : worm ? (packing === 1 ? WORM_DIVE : WORM_RISE) : dune ? (packing === 1 ? DUNE_DIVE : DUNE_RISE) : tripod ? (packing === 1 ? TRIPOD_LEAVE : TRIPOD_UNFOLD) : def.turret ? (packing === 1 ? 40 : 30) : (packing === 1 ? 300 : 200) / (packing && e.quickKeys.some(has) ? 2 : 1);
     const packT = packing ? Math.min(1, (f.tick - (st.packTick ?? f.tick) + alpha) / packLen) : 0;
     // animations décrites dans le modèle (pivots « dep|… ») : avancement 0 replié, 1 déployé
-    let depP = packing === 1 ? packT : packing === 2 ? 1 - packT : def.turret && flags & UF.DEPLOYED ? 1 : 0;
+    let depP = packing === 1 ? packT : packing === 2 ? 1 - packT : km.kneel > 0 ? (st.dep ?? 0) : def.turret && flags & UF.DEPLOYED ? 1 : 0;
+    // Porte-faix qui débarque : les jambes plient, le ventre descend jusqu'au sol (pieds posés, à plat), puis la rampe
+    // de la soute s'abaisse (pivot « dep|… » du modèle, sur la fin de l'avancement)
+    const kneel = km.kneel > 0 ? smooth(st.dep ?? 0) * km.kneel : 0;
+    bob -= kneel;
     // frappe ou tir (mâchoire, mât émetteur, mortier) : part au tick où l'unité tire ou mord
     if (flags & UF.FIRING && st.hitTick !== f.tick) {
       st.hitTick = f.tick;
@@ -361,7 +367,13 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         // jambes opposées (gauche / droite, avant / arrière) : la cuisse tourne à la hanche ; le tibia (pivot
         // « genou… ») est porté par elle et plie au genou ; la cheville (« cheville… »), portée par le tibia, garde
         // la semelle à plat (render/legChain.ts)
-        legMatrix(tmpM2, p.origin, p.hip, p.knee, legAngles(st.phase, p.leg, amp, LEG), og);
+        legAngles(st.phase, p.leg, amp, LEG);
+        if (kneel > 0 && p.fold) {
+          legFold(p.fold, kneel / km.scale, FOLD);
+          LEG.hip += FOLD.hip;
+          LEG.knee += FOLD.knee;
+        }
+        legMatrix(tmpM2, p.origin, p.hip, p.knee, LEG, og);
       } else if (p.mode === 1) {
         // boule du droïde : elle roule (un tour par circonférence parcourue)
         tmpM2.multiply(tmpM3.makeRotationX(st.phase * 0.9));

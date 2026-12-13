@@ -1,10 +1,11 @@
 // hauler : Porte-faix (expérimentale). Marcheur de transport d'assaut : coque ventrue et basse en loft arrondi, comme un
 // wagon blindé, ceinturée de bandes de renfort ; passerelle vitrée large et basse intégrée au nez (caisson à vitres en
-// façade et sur les côtés, montants, visière, projecteurs) ; soute arrière fermée par une rampe à charnière et vérins, bandes de danger ;
+// façade et sur les côtés, montants, visière, projecteurs) ; soute arrière à porte éclairée, fermée par une rampe à charnière qui s'abaisse au débarquement ;
 // nacelles de roquettes sur les flancs ; tourelle dorsale de mitrailleuses jumelées (pivot « tourelle ») à bouclier et
 // caisse à munitions ; cheminées, rambardes, antennes. Quatre jambes lourdes à cheville sous les flancs (jambeLourde du
 // Mastodonte : cuisse « jambe… », tibia « genou… », pied « cheville… » qui reste à plat), plus courtes et trapues ;
-// marche au trot (avant droite avec arrière gauche).
+// marche au trot (avant droite avec arrière gauche). Pour débarquer, il s'agenouille : les jambes plient, le ventre se
+// pose (render/legChain.ts, kneelDrop), puis la rampe s'abaisse.
 import type { Model, Part, Vec3 } from "../types.ts";
 import { antenne, boulons, cable, phare } from "../details.ts";
 import { jambeLourde } from "./mastodon.ts";
@@ -17,6 +18,30 @@ const HY = 2.45;
 const HZ = 1.6;
 
 const jambe = (nom: string, z: number, s: 1 | -1): Part[] => jambeLourde(nom, [HX, HY, z], [1.46, 1.45, r3(z + 0.28)], [1.46, 0.42, z], s);
+
+/** Charnière de la rampe arrière (bas de la porte de la soute) et nom de son pivot. */
+const CHARNIERE: Vec3 = [0, 2.26, -2.38];
+/**
+ * Rampe : modélisée ouverte, abaissée de 88° vers l'arrière autour de sa charnière (pente vers le sol quand le
+ * Porte-faix est agenouillé) ; repliée, elle remonte de 88° contre la porte, sur la seconde moitié de l'agenouillement.
+ */
+const RAMPE_DEG = 88;
+const RAMPE = `dep|r:x,${RAMPE_DEG}:0.55:1#rampe`;
+
+/** Pièce de la rampe donnée fermée, ramenée à la pose ouverte (tournée de -RAMPE_DEG autour de la charnière). */
+function ouverte(p: Part): Part {
+  const t = (-RAMPE_DEG * Math.PI) / 180;
+  const [x, y, z] = p.pos ?? [0, 0, 0];
+  const dy = y - CHARNIERE[1];
+  const dz = z - CHARNIERE[2];
+  const rot = p.rot ?? [0, 0, 0];
+  return {
+    ...p,
+    pos: [x, r3(CHARNIERE[1] + dy * Math.cos(t) - dz * Math.sin(t)), r3(CHARNIERE[2] + dy * Math.sin(t) + dz * Math.cos(t))],
+    rot: [rot[0] - RAMPE_DEG, rot[1], rot[2]],
+    parent: RAMPE,
+  };
+}
 
 export const hauler: Model = {
   parts: [
@@ -38,11 +63,14 @@ export const hauler: Model = {
     { shape: "box", size: [1.2, 0.03, 0.03], pos: [0, 3.12, 2.5], color: "glow", fine: true },
     ...phare([0.42, 2.82, 2.5], 0.08, 1, "glow", { mirror: true }),
     ...phare([0.75, 2.9, 2.32], 0.06, 1, "amber", { mirror: true }),
-    // ----- soute arrière : rampe à charnière, vérins, bandes de danger, feux -----
-    { shape: "bevel", size: [1.6, 1.25, 0.12], pos: [0, 2.85, -2.5], rot: [-14, 0, 0], color: "light" },
-    { shape: "cylinder", sides: 10, radius: 0.1, height: 1.5, pos: [0, 2.26, -2.38], rot: [0, 0, 90], color: "steel" },
-    ...[-0.5, -0.17, 0.17, 0.5].map((x): Part => ({ shape: "box", size: [0.14, 1.0, 0.02], pos: [x, 2.85, -2.57], rot: [-14, 0, 20], color: "hazard", fine: true })),
-    { shape: "tube", radius: 0.035, sides: 6, path: [[0.72, 3.3, -2.35], [0.72, 2.7, -2.5]], color: "steel", mirror: true, fine: true },
+    // ----- soute arrière : porte sombre éclairée, rampe à charnière (pivot « dep|… » : elle s'abaisse quand le
+    // Porte-faix, agenouillé, débarque ; modélisée ouverte, voir RAMPE), bandes de danger, feux -----
+    { shape: "box", size: [1.36, 1.0, 0.06], pos: [0, 2.85, -2.47], rot: [-14, 0, 0], color: "black" },
+    { shape: "box", size: [0.9, 0.05, 0.04], pos: [0, 3.3, -2.43], rot: [-14, 0, 0], color: "amber" },
+    { shape: "cylinder", sides: 10, radius: 0.1, height: 1.5, pos: CHARNIERE, rot: [0, 0, 90], color: "steel", pivot: RAMPE },
+    ouverte({ shape: "bevel", size: [1.6, 1.25, 0.12], pos: [0, 2.85, -2.5], rot: [-14, 0, 0], color: "light" }),
+    ...[-0.5, -0.17, 0.17, 0.5].map((x): Part => ouverte({ shape: "box", size: [0.14, 1.0, 0.02], pos: [x, 2.85, -2.57], rot: [-14, 0, 20], color: "hazard", fine: true })),
+    ...[-0.6, 0.6].map((x): Part => ouverte({ shape: "box", size: [0.06, 1.1, 0.05], pos: [x, 2.85, -2.58], rot: [-14, 0, 0], color: "steel" })),
     { shape: "box", size: [0.14, 0.08, 0.04], pos: [0.86, 3.45, -2.38], color: "red", mirror: true },
     // ----- nacelles de roquettes des flancs : caisson, tubes, glissière -----
     ...[1, -1].flatMap((s): Part[] => [

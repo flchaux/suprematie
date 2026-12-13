@@ -226,3 +226,45 @@ export function gaitAmp(amp: number, moving: boolean, dt: number): number {
   const k = dt / GAIT_RAMP;
   return moving ? Math.min(1, amp + k) : Math.max(0, amp - k);
 }
+
+/** Jambe à cheville vue de côté (unités du modèle) : cuisse de la hanche au genou (y, z), tibia du genou à la cheville. */
+export interface LegFold {
+  ty: number;
+  tz: number;
+  sy: number;
+  sz: number;
+}
+
+/** Angle d'un vecteur (y, z) autour de l'axe x, dans le sens de `makeRotationX` (de +y vers +z). */
+const angX = (y: number, z: number): number => Math.atan2(z, y);
+
+/**
+ * Agenouillement d'une jambe à cheville (Porte-faix qui débarque) : angles de hanche et de genou, en plus de la pose de
+ * repos, pour que la cheville monte de `d` vers la hanche sans avancer ni reculer (le corps descend de `d`, le pied
+ * reste posé ; la cheville, qui tourne de −(hanche + genou), le garde à plat). Le genou plie du côté où il est au repos
+ * (en avant) ; `d` est borné pour que la jambe reste réalisable.
+ */
+export function legFold(f: LegFold, d: number, out: LegAngles): LegAngles {
+  const l1 = Math.hypot(f.ty, f.tz);
+  const l2 = Math.hypot(f.sy, f.sz);
+  const ay0 = f.ty + f.sy;
+  const az = f.tz + f.sz;
+  // cheville relevée de d (ay0 est négatif : la cheville est sous la hanche), distance bornée à ce que la jambe atteint
+  const ay = Math.min(ay0 + Math.max(0, d), -1e-3);
+  const D = Math.min(l1 + l2 - 1e-4, Math.max(Math.abs(l1 - l2) + 1e-4, Math.hypot(ay, az)));
+  const phiA = angX(ay, az);
+  const alpha = Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + D * D - l2 * l2) / (2 * l1 * D))));
+  // côté du genou au repos par rapport à la droite hanche-cheville
+  const side = Math.sign(angX(f.ty, f.tz) - angX(ay0, az)) || 1;
+  const phiT = phiA + side * alpha;
+  const ky = l1 * Math.cos(phiT);
+  const kz = l1 * Math.sin(phiT);
+  const sx = (D / Math.hypot(ay, az)) * ay - ky;
+  const szz = (D / Math.hypot(ay, az)) * az - kz;
+  out.hip = phiT - angX(f.ty, f.tz);
+  out.knee = angX(sx, szz) - angX(f.sy, f.sz) - out.hip;
+  return out;
+}
+
+/** Durée de l'agenouillement du Porte-faix (secondes, HAULER_KNEEL de la simulation) et de son relèvement. */
+export const KNEEL_TIME = 1.5;

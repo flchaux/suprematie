@@ -1341,8 +1341,7 @@ fn run_order(w: &mut World, s: usize) -> u32 {
             NONE
         }
         Order::Unload { x, y } => {
-            if steer(w, s, x, y, x, y, TILE) || dist(w.units.x[s], w.units.y[s], x, y) < 2 * TILE {
-                unload_all(w, s);
+            if (steer(w, s, x, y, x, y, TILE) || dist(w.units.x[s], w.units.y[s], x, y) < 2 * TILE) && kneel_unload(w, s) {
                 pop_order(w, s);
             }
             NONE
@@ -1530,8 +1529,7 @@ fn ferry_step(w: &mut World, s: usize, ax: i32, ay: i32, bx: i32, by: i32) {
     let (x, y) = (w.units.x[s], w.units.y[s]);
     w.units.cold[s].stuck = 0;
     if ferry_loaded(w, s) {
-        if steer(w, s, bx, by, bx, by, TILE) || dist(x, y, bx, by) < 2 * TILE {
-            unload_all(w, s);
+        if (steer(w, s, bx, by, bx, by, TILE) || dist(x, y, bx, by) < 2 * TILE) && kneel_unload(w, s) {
             clear_goal(w, s);
             w.units.cold[s].timer = 0;
         }
@@ -1591,6 +1589,34 @@ fn ferry_step(w: &mut World, s: usize, ax: i32, ay: i32, bx: i32, by: i32) {
             w.units.cold[s].timer = 1;
         }
     }
+}
+
+/// Porte-faix : ticks pendant lesquels il s'agenouille (jambes pliées, ventre au sol) avant que la rampe s'ouvre et que
+/// ses passagers débarquent (1,5 s).
+pub const HAULER_KNEEL: u16 = 30;
+
+/// Porte-faix en train de s'agenouiller pour débarquer : pas encore posé, et son compte de ticks a commencé (bits 1 et
+/// suivants de `UnitCold::timer`, le bit 0 restant à la navette ; ordre de débarquement ou navette chargée au point B).
+pub fn kneeling(w: &World, s: usize) -> bool {
+    let c = &w.units.cold[s];
+    w.units.kind[s] == U_HAULER && !c.deployed && c.timer >= 2 && (c.timer & 1 == 1 || matches!(c.orders.first(), Some(Order::Unload { .. })))
+}
+
+/// Débarque tout le chargement au point d'arrivée ; vrai quand c'est fait. Le Porte-faix s'agenouille d'abord
+/// (HAULER_KNEEL ticks), puis débarque et reste posé (`deployed`) jusqu'à ce qu'il reparte ; les autres transports
+/// débarquent tout de suite.
+fn kneel_unload(w: &mut World, s: usize) -> bool {
+    if w.units.kind[s] == U_HAULER && !w.units.cold[s].deployed && !w.units.cold[s].cargo.is_empty() {
+        let c = &mut w.units.cold[s];
+        c.timer += 2;
+        if c.timer >> 1 < HAULER_KNEEL {
+            return false;
+        }
+        c.deployed = true;
+        c.timer = 0;
+    }
+    unload_all(w, s);
+    true
 }
 
 pub fn unload_all(w: &mut World, carrier: usize) {

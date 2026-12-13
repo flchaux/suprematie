@@ -2393,3 +2393,47 @@ fn transport_ferry_shuttles_waiting_units() {
     assert!(crate::fixed::dist(w.units.x[e], w.units.y[e], a.0, a.1) < 8 * TILE, "l'ingénieur reste");
     assert!(matches!(w.units.cold[t].orders.first(), Some(Order::Ferry { .. })), "la navette continue");
 }
+
+/// Porte-faix : arrivé au point de débarquement, il s'agenouille 1,5 s (passagers encore à bord, le rendu le voit),
+/// puis débarque tout et reste posé ; il se relève dès qu'il repart. Le marcheur de siège, lui, débarque aussitôt.
+#[test]
+fn hauler_kneels_before_unloading() {
+    let mut w = world(&[0]);
+    flatten(&mut w, 80, 90, 140, 130);
+    let (x, y) = (110 * TILE, 110 * TILE);
+    let h = w.spawn_unit(U_HAULER, 0, x, y);
+    let s = w.unit(h).unwrap();
+    let riders: Vec<u32> = (0..3).map(|i| w.spawn_unit(U_LINE_ROBOT, 0, x + (i - 1) * 2 * TILE, y + 6 * TILE)).collect();
+    for &r in &riders {
+        let t = w.unit(r).unwrap();
+        crate::units::load_unit(&mut w, s, t);
+    }
+    assert_eq!(w.units.cold[s].cargo.len(), 3);
+    w.units.cold[s].orders.push(Order::Unload { x, y });
+    for i in 1..crate::units::HAULER_KNEEL {
+        w.step(&[]);
+        assert_eq!(w.units.cold[s].cargo.len(), 3, "tick {i} : encore agenouillé, passagers à bord");
+        assert!(crate::units::kneeling(&w, s), "tick {i}");
+    }
+    w.step(&[]);
+    assert!(w.units.cold[s].cargo.is_empty(), "débarqués");
+    assert!(w.units.cold[s].deployed && !crate::units::kneeling(&w, s), "posé au sol");
+    assert!(w.units.cold[s].orders.is_empty());
+    for &r in &riders {
+        let t = w.unit(r).unwrap();
+        assert_eq!(w.units.cold[t].carried_by, NONE);
+    }
+    // il repart : il se relève
+    w.units.cold[s].orders.push(Order::Move { x: x + 20 * TILE, y, gx: x + 20 * TILE, gy: y, attack: false, pace: 0, wait: 0 });
+    w.step(&[]);
+    assert!(!w.units.cold[s].deployed, "relevé pour marcher");
+    // le marcheur de siège débarque sans s'agenouiller
+    let sw = w.spawn_unit(U_SIEGE_WALKER, 0, 95 * TILE, 100 * TILE);
+    let sw = w.unit(sw).unwrap();
+    let r = w.spawn_unit(U_LINE_ROBOT, 0, 95 * TILE, 104 * TILE);
+    let r = w.unit(r).unwrap();
+    crate::units::load_unit(&mut w, sw, r);
+    w.units.cold[sw].orders.push(Order::Unload { x: 95 * TILE, y: 100 * TILE });
+    w.step(&[]);
+    assert!(w.units.cold[sw].cargo.is_empty() && !w.units.cold[sw].deployed);
+}

@@ -6,8 +6,8 @@ import * as THREE from "three/webgpu";
 import { buildingSize, buildModel, depMatrix, fallbackModel, condShown, parseCond, parseDep, parseRecoil, parseStrike, parseWheel, PLAYER_COLORS, unitSize, withHatches, withVariant } from "../../packages/client/src/models/generator.ts";
 import { RECEIVER_CLASSES } from "../../packages/shared/src/data.ts";
 import { teamInstancedMesh, setTeamColor, TEX_PER_TILE_UNIT, TEX_PER_TILE_BUILDING } from "../../packages/client/src/render/materials.ts";
-import { ankleKnee, kneeHip, legAngles, legCode, splayAngles } from "../../packages/client/src/render/gait.ts";
-import { legMatrix } from "../../packages/client/src/render/legChain.ts";
+import { ankleKnee, kneeHip, legAngles, legCode, legFold, splayAngles } from "../../packages/client/src/render/gait.ts";
+import { kneelDrop, legFolds, legMatrix } from "../../packages/client/src/render/legChain.ts";
 import { splayLegs, splayMatrix } from "../../packages/client/src/render/splayLegs.ts";
 import { loadModelTextures, setTexturesEnabled } from "../../packages/client/src/render/textures.ts";
 import { UNIT_MODELS } from "../../assets/models/units.ts";
@@ -124,7 +124,11 @@ if (set !== "decor") list.forEach((d, i) => {
   const s = target / Math.max(size.x, size.z, 0.01);
   const x = (i % cols) * cell;
   const z = Math.floor(i / cols) * cell;
-  const root = new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -0.6 + (Number(params.get("rot") ?? 0) * Math.PI) / 180, 0)), new THREE.Vector3(s, s, s));
+  // ?dep=1 : Porte-faix agenouillé (jambes à cheville pliées, ventre au sol ; render/legChain.ts), comme en jeu
+  const depK = Math.max(0, Math.min(1, Number(params.get("dep") ?? 0)));
+  const kneel = kneelDrop(bare) * depK * depK * (3 - 2 * depK);
+  const folds = legFolds(bare);
+  const root = new THREE.Matrix4().compose(new THREE.Vector3(x, -kneel * s, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -0.6 + (Number(params.get("rot") ?? 0) * Math.PI) / 180, 0)), new THREE.Vector3(s, s, s));
   // la faune (mordeurs, nid) a sa propre couleur, brune
   const fauna = d.key.startsWith("beast_") || d.key === "nest";
   const color = new THREE.Color(set === "items" ? itemColor(d.key) : fauna ? NATURE_COLOR : PLAYER_COLORS[i % 8]);
@@ -157,6 +161,12 @@ if (set !== "decor") list.forEach((d, i) => {
     const leg = legCode(base);
     const pas = Number(params.get("pas") ?? 0);
     const ang = legAngles((pas * Math.PI) / 2, leg, pas ? 1 : 0, { hip: 0, knee: 0 });
+    const lf = folds.get(base);
+    if (lf && kneel > 0) {
+      const f = legFold(lf, kneel, { hip: 0, knee: 0 });
+      ang.hip += f.hip;
+      ang.knee += f.knee;
+    }
     const hipName = kneeHip(base);
     const hip = hipName ? built.pivots.find((h) => (parseCond(h.name)?.base ?? h.name) === hipName)?.origin : undefined;
     const kneeName = ankleKnee(base);

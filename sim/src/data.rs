@@ -1686,6 +1686,7 @@ pub const U_HERDER: u16 = 115;
 pub const U_MINIGUN_ROBOT: u16 = 119;
 pub const U_DUNE_WORM: u16 = 121;
 pub const U_TRIPOD: u16 = 122;
+pub const U_HAULER: u16 = 127;
 pub const U_EMP_MINE: u16 = 123;
 pub const U_T_SHAPED_MINE: u16 = 124;
 pub const U_T_MINE_CART: u16 = 125;
