@@ -1,4 +1,4 @@
-//! Tests de l'invasion (invasion.rs) et de la mine IEM (mine.rs) : calendrier, point de chute, bâtiments et
+//! Tests de l'invasion (invasion.rs) et de la mine IEM (mine.rs) : paliers de progression, point de chute, bâtiments et
 //! commandants épargnés, départ quand la zone se vide, fragments, sauvegarde ; mine enfouie, invisible, qui
 //! paralyse les machines ennemies et laisse passer les organismes.
 
@@ -6,7 +6,7 @@ use crate::buildings::{complete_building, place_building};
 use crate::data::*;
 use crate::fixed::{dist2, TILE};
 use crate::invasion::*;
-use crate::nature::{FAUNA_AGGRESSIVE, FAUNA_NORMAL};
+use crate::nature::{FAUNA_AGGRESSIVE, FAUNA_NORMAL, FAUNA_PEACEFUL};
 use crate::orders::O_MOVE;
 use crate::world::*;
 
@@ -14,7 +14,8 @@ use crate::world::*;
 const C: i32 = 256;
 
 /// Partie à trois (Industriels, Souche, Transhumants) sans nids ; plaine plate de 120 × 120 cases au centre de la
-/// carte, loin des départs ; invasions réglées comme en faune normale, sans date (`next` = 0).
+/// carte, loin des départs ; faune normale, mais aucun examen des paliers prévu (`next` = 0 : voir `invade_now` et
+/// `invasion::init`).
 fn world() -> World {
     let mut w = World::new(&[4242, 512, 0, 3, 0, 0, 100, 100, 1, 0, 100, 100, 2, 0, 100, 100, 0, 1, RACE_INDUS as i32, RACE_SOUCHE as i32, RACE_TRANSH as i32]);
     w.infinite_grid = true;
@@ -72,8 +73,23 @@ fn go(w: &mut World, p: u8, list: &[usize], tx: i32, ty: i32) {
     w.step(&data);
 }
 
-/// L'invasion s'annonce au tick suivant ; renvoie le tick d'annonce.
+/// Donne au joueur `p` les recherches du palier `k` : les premières de sa race, par indice croissant.
+fn research_to(w: &mut World, p: u8, k: u32) {
+    let race = w.players[p as usize].race;
+    let rule = RESEARCH[race as usize];
+    let mut t = 1;
+    while research_done(w, p) < rule.first + (k - 1) * rule.step {
+        if TECHS[t].race == race {
+            w.players[p as usize].researched.set(t as u8);
+        }
+        t += 1;
+    }
+}
+
+/// Le joueur 0 atteint le premier palier et les paliers sont examinés au tick suivant : l'invasion s'annonce ;
+/// renvoie le tick d'annonce.
 fn invade_now(w: &mut World) -> u32 {
+    research_to(w, 0, 1);
     w.nature.invasion.next = w.tick + 1;
     steps(w, 2);
     assert_eq!(w.nature.invasion.landings.len(), 1, "une zone annoncée");
@@ -90,20 +106,162 @@ fn events(w: &World, code: i32) -> Vec<[i32; 5]> {
 }
 
 #[test]
-fn the_schedule_follows_the_fauna_setting() {
+fn the_stages_follow_the_race_and_the_fauna_setting() {
+    let (indus, souche, transh) = (RACE_INDUS as usize, RACE_SOUCHE as usize, RACE_TRANSH as usize);
+    // recherches : Industriels 8 puis 8 de plus, Souche 12 puis 7, Transhumants 20 puis 5
+    assert_eq!([7, 8, 15, 16, 60].map(|v| stage_of(v, RESEARCH[indus], 100)), [0, 1, 1, 2, 7]);
+    assert_eq!([11, 12, 18, 19].map(|v| stage_of(v, RESEARCH[souche], 100)), [0, 1, 1, 2]);
+    assert_eq!([19, 20, 24, 25, 35].map(|v| stage_of(v, RESEARCH[transh], 100)), [0, 1, 1, 2, 4]);
+    // énergie (Industriels, Transhumants) ou eau (Souche), armée
+    assert_eq!([7999, 8000, 16000].map(|v| stage_of(v, ECONOMY[indus], 100)), [0, 1, 2]);
+    assert_eq!([59_999, 60_000, 120_000].map(|v| stage_of(v, ECONOMY[souche], 100)), [0, 1, 2]);
+    assert_eq!([5999, 6000, 12000].map(|v| stage_of(v, ECONOMY[transh], 100)), [0, 1, 2]);
+    assert_eq!([41_999, 42_000, 55_999, 56_000].map(|v| stage_of(v, ARMY, 100)), [0, 1, 1, 2]);
+    // faune paisible : seuils à 125 % ; agressive : à 75 %
+    assert_eq!((level_pct(FAUNA_PEACEFUL), level_pct(FAUNA_NORMAL), level_pct(FAUNA_AGGRESSIVE)), (125, 100, 75));
+    assert_eq!([9, 10, 19, 20].map(|v| stage_of(v, RESEARCH[indus], 125)), [0, 1, 1, 2]);
+    assert_eq!([5, 6, 11, 12].map(|v| stage_of(v, RESEARCH[indus], 75)), [0, 1, 1, 2]);
+    // tripodes : 2 + palier, un de plus en agressive, 6 au plus
+    assert_eq!([1, 2, 4, 9].map(|k| pods_of(k, FAUNA_NORMAL)), [3, 4, 6, 6]);
+    assert_eq!(pods_of(1, FAUNA_AGGRESSIVE), 4);
+    // le palier d'un joueur est le plus haut de ses critères ; l'énergie ne compte pas pour la Souche, ni l'eau
+    // pour les autres
     let mut w = world();
+    assert_eq!([0, 1, 2].map(|p| stage(&w, p, 0)), [0, 0, 0]);
+    w.players[0].power_prod = 16000;
+    w.players[1].power_prod = 16000;
+    w.players[2].thirst.supply = 120_000;
+    assert_eq!([0, 1, 2].map(|p| stage(&w, p, 0)), [2, 0, 0]);
+    w.players[1].thirst.supply = 60_000;
+    w.players[2].power_prod = 6000;
+    assert_eq!([0, 1, 2].map(|p| stage(&w, p, 0)), [2, 1, 1]);
+    research_to(&mut w, 1, 3);
+    assert_eq!(research_done(&w, 1), 26);
+    assert_eq!(stage(&w, 1, 0), 3);
+    assert_eq!(stage(&w, 2, 70_000), 3, "armée");
+    // la recherche de départ des Industriels ne compte pas, ni la recherche d'une autre race
+    w.players[0].power_prod = 0;
+    crate::races::start_stock(&mut w.players[0]);
+    assert!(w.players[0].has_tech(T_LAND_PROD));
+    w.players[0].researched.set((1..TECHS.len()).find(|&t| TECHS[t].race == RACE_SOUCHE).unwrap() as u8);
+    assert_eq!(research_done(&w, 0), 0);
+    // début de partie : examen dès le premier contrôle ; sans faune : jamais
     crate::invasion::init(&mut w);
-    assert_eq!(w.nature.invasion.next, first(FAUNA_NORMAL));
-    assert_eq!(first(FAUNA_NORMAL), 25 * 60 * 20);
-    w.nature.level = FAUNA_AGGRESSIVE;
-    crate::invasion::init(&mut w);
-    assert_eq!(w.nature.invasion.next, 18 * 60 * 20);
-    // sans faune : jamais
+    assert_eq!(w.nature.invasion.next, CHECK);
     let mut w = World::new(&[4242, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 1]);
     w.place_start_buildings();
     assert_eq!(w.nature.invasion.next, 0);
     steps(&mut w, 40);
     assert!(w.nature.invasion.landings.is_empty());
+}
+
+#[test]
+fn no_wave_falls_before_the_first_stage_however_long_the_game() {
+    let mut w = world();
+    crate::invasion::init(&mut w);
+    // des proies chez les trois joueurs, mais personne n'a ni recherche, ni énergie, ni eau, ni grosse armée
+    group(&mut w, U_LIGHT_TANK, 0, 15, C, C);
+    group(&mut w, U_GNAWER, 1, 10, C - 40, C - 40);
+    group(&mut w, U_LINE_ROBOT, 2, 10, C + 40, C + 40);
+    // une recherche de moins que le premier palier pour chacun
+    for p in 0..3u8 {
+        research_to(&mut w, p, 1);
+        let last = (1..TECHS.len()).rev().find(|&t| TECHS[t].race == w.players[p as usize].race && w.players[p as usize].researched.has(t as u8)).unwrap();
+        w.players[p as usize].researched.0[last / 64] &= !(1u64 << (last % 64));
+        assert_eq!(stage(&w, p, army_hp(&w)[p as usize]), 0);
+    }
+    // 45 minutes : l'ancien minuteur aurait annoncé la première vague à la 25e
+    for _ in 0..45 * 1200 {
+        w.step(&[]);
+        assert!(events(&w, EV_INVASION).is_empty(), "invasion au tick {}", w.tick);
+    }
+    assert_eq!(w.nature.invasion.wave, 0);
+    assert!(w.nature.invasion.landings.is_empty() && tripods(&w).is_empty());
+    assert_eq!(w.nature.invasion.seen, vec![0; w.players.len()]);
+}
+
+#[test]
+fn a_wave_falls_on_the_player_who_reaches_a_stage_not_on_the_biggest_army() {
+    let mut w = world();
+    crate::invasion::init(&mut w);
+    group(&mut w, U_LIGHT_TANK, 0, 15, C, C);
+    group(&mut w, U_GNAWER, 1, 4, C - 40, C - 40);
+    steps(&mut w, 3 * CHECK);
+    assert_eq!(w.nature.invasion.wave, 0);
+    // la Souche (joueur 1) finit sa douzième recherche : la vague est pour elle, annoncée au contrôle suivant
+    research_to(&mut w, 1, 1);
+    let mut fall = None;
+    for _ in 0..=CHECK {
+        w.step(&[]);
+        if let Some(e) = events(&w, EV_INVASION).first() {
+            fall = Some(*e);
+            break;
+        }
+    }
+    let e = fall.expect("annonce dans les 5 s");
+    assert_eq!(e[3] & 15, PH_FALL);
+    assert_eq!(e[4], 1 << 1, "seule la Souche est alertée");
+    let l = w.nature.invasion.landings[0].clone();
+    assert!(dist2(l.x, l.y, (C - 37) * TILE, (C - 40) * TILE) <= ((6 * TILE) as i64).pow(2), "chute sur les rongeurs : {:?}", (l.x / TILE, l.y / TILE));
+    assert_eq!((w.nature.invasion.wave, &w.nature.invasion.seen[..3]), (1, &[0u16, 1, 0][..]));
+    let t0 = w.tick;
+    until(&mut w, t0 + FALL_TICKS + 1);
+    assert_eq!(tripods(&w).len(), 3, "premier palier : trois tripodes");
+    // son palier est payé : plus rien pour elle, et rien pour les chars du joueur 0, qui n'a franchi aucun palier
+    steps(&mut w, 2 * GAP);
+    assert_eq!(w.nature.invasion.wave, 1);
+}
+
+#[test]
+fn a_big_army_reaches_a_stage_without_any_research() {
+    let mut w = world();
+    crate::invasion::init(&mut w);
+    // 76 chars légers : 41 800 PV, juste sous le garde-fou ; le commandant et les ingénieurs ne comptent pas
+    group(&mut w, U_LIGHT_TANK, 0, 76, C - 5, C - 15);
+    unit(&mut w, U_COMMANDER, 0, C + 12, C);
+    unit(&mut w, U_ENG1, 0, C + 14, C);
+    assert_eq!(army_hp(&w)[0], 76 * 550);
+    steps(&mut w, 3 * CHECK);
+    assert_eq!(w.nature.invasion.wave, 0);
+    // le 77e : 42 350 PV, palier 1
+    unit(&mut w, U_LIGHT_TANK, 0, C + 10, C);
+    assert_eq!(stage(&w, 0, army_hp(&w)[0]), 1);
+    steps(&mut w, CHECK + 1);
+    assert_eq!((w.nature.invasion.wave, w.nature.invasion.seen[0]), (1, 1));
+}
+
+#[test]
+fn stages_crossed_at_once_are_paid_one_wave_at_a_time() {
+    let mut w = world();
+    crate::invasion::init(&mut w);
+    group(&mut w, U_LINE_ROBOT, 0, 5, C, C);
+    group(&mut w, U_GNAWER, 1, 5, C - 45, C - 45);
+    // le joueur 0 a franchi trois paliers d'un coup, la Souche un seul
+    research_to(&mut w, 0, 3);
+    research_to(&mut w, 1, 1);
+    until(&mut w, CHECK + 1);
+    // une seule annonce par examen : le joueur 0 d'abord, la Souche une minute plus tard
+    assert_eq!((w.nature.invasion.wave, &w.nature.invasion.seen[..2]), (1, &[1u16, 0][..]));
+    assert_eq!(w.nature.invasion.landings[0].n, 3);
+    until(&mut w, CHECK + GAP);
+    assert_eq!(w.nature.invasion.wave, 1);
+    until(&mut w, CHECK + GAP + 1);
+    assert_eq!((w.nature.invasion.wave, &w.nature.invasion.seen[..2]), (2, &[1u16, 1][..]));
+    // le deuxième palier du joueur 0 attend le délai minimal (14 à 18 min en faune normale)
+    let ready = w.nature.invasion.ready[0];
+    let (lo, hi) = interval(FAUNA_NORMAL);
+    assert!(ready >= CHECK + lo && ready < CHECK + hi, "délai : {ready}");
+    // d'ici là, les tripodes sont abattus et les robots remplacés
+    until(&mut w, CHECK + GAP + FALL_TICKS + 2);
+    for s in tripods(&w) {
+        crate::combat::damage_unit(&mut w, s, 100_000, 2);
+    }
+    until(&mut w, ready - 1);
+    assert_eq!((w.nature.invasion.wave, w.nature.invasion.seen[0]), (2, 1), "rien avant le délai");
+    group(&mut w, U_LINE_ROBOT, 0, 5, C + 20, C);
+    steps(&mut w, CHECK + 1);
+    assert_eq!((w.nature.invasion.wave, w.nature.invasion.seen[0]), (3, 2));
+    assert_eq!(w.nature.invasion.landings.last().unwrap().n, 4, "deuxième palier : quatre tripodes");
 }
 
 #[test]
@@ -222,9 +380,20 @@ fn invasions_survive_a_snapshot() {
     assert_eq!(r.hash(), w.hash());
     assert_eq!(r.nature.invasion.landings.len(), 1);
     assert_eq!(r.nature.invasion.landings[0].pods, w.nature.invasion.landings[0].pods);
+    // paliers payés et délai par joueur (format 31)
+    assert_eq!(w.nature.invasion.seen[0], 1);
+    assert!(w.nature.invasion.ready[0] > w.tick);
+    assert_eq!((&r.nature.invasion.seen, &r.nature.invasion.ready), (&w.nature.invasion.seen, &w.nature.invasion.ready));
     for _ in 0..300 {
         assert_eq!(w.step(&[]), r.step(&[]));
     }
+    // une sauvegarde du format 30 n'a pas ces champs : aucun palier payé, et la partie continue
+    let mut old = crate::save::restore(&crate::save::write(&w, 30, &[])).expect("relecture du format 30");
+    assert!(old.nature.invasion.seen.is_empty() && old.nature.invasion.ready.is_empty());
+    assert_eq!(old.nature.invasion.landings.len(), 1);
+    old.nature.invasion.next = old.tick + 1;
+    steps(&mut old, 2);
+    assert_eq!(old.nature.invasion.seen.len(), old.players.len());
 }
 
 // ---------- Mine IEM ----------

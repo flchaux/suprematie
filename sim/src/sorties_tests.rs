@@ -422,7 +422,7 @@ fn surplus_arm_takes_only_stopped_items_on_a_belt() {
 }
 
 /// L'ordre ne règle que les bras ; le réglage est sauvegardé, compté dans le hash, et absent d'une sauvegarde
-/// d'avant la version 31.
+/// d'avant la version 32.
 #[test]
 fn surplus_setting_is_saved_and_only_for_arms() {
     let (mut w, d, arm, _) = stock_and_arm(B_DEPOT);
@@ -440,7 +440,7 @@ fn surplus_setting_is_saved_and_only_for_arms() {
     let w2 = crate::save::restore(&crate::save::snapshot(&w)).expect("sauvegarde lue");
     assert_eq!((w2.buildings[arm].surplus, w2.buildings[arm].keep), (true, 250));
     assert_eq!(w2.hash(), w.hash());
-    let old = crate::save::restore(&crate::save::write(&w, 30, &[])).expect("sauvegarde du format 30 lue");
+    let old = crate::save::restore(&crate::save::write(&w, 31, &[])).expect("sauvegarde du format 31 lue");
     assert_eq!((old.buildings[arm].surplus, old.buildings[arm].keep), (false, 0), "prise ordinaire dans une sauvegarde plus ancienne");
     // le hash distingue le réglage et la réserve ; en prise ordinaire, rien n'y est ajouté (la réserve gardée non plus)
     let h = w.hash();
