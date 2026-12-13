@@ -596,10 +596,11 @@ export class Effects {
 
   /**
    * Rayon prolongé (appelé à chaque image, une fois par rayon) : étincelles et lueur au point d'impact ; pour le
-   * souffle de feu (proj 10), flammes projetées le long du rayon ; pour le double laser (proj 16), un impact qui
-   * grésille : éclair cyan irrégulier et gerbes d'étincelles brèves.
+   * souffle de feu (proj 10), le jet entier, fait de flammes projetées le long du rayon (aucun tube n'est dessiné),
+   * de débit `k` (0 à 1 : montée et extinction du tir) ; pour le double laser (proj 16), un impact qui grésille :
+   * éclair cyan irrégulier et gerbes d'étincelles brèves.
    */
-  beam(ax: number, ay: number, az: number, bx: number, by: number, bz: number, proj: number, dt: number, big: number): void {
+  beam(ax: number, ay: number, az: number, bx: number, by: number, bz: number, proj: number, dt: number, big: number, k = 1): void {
     if (!this.inView(bx, bz, 4) && !this.inView(ax, az, 4)) return;
     if (proj === 16) {
       this.fire.spawn({ x: bx, y: by, z: bz, life: 0.06, s0: rnd(0.2, 0.45) * big, s1: 0.55 * big, c0: TWIN_FLASH });
@@ -619,18 +620,28 @@ export class Effects {
       const dx = bx - ax;
       const dy = by - ay;
       const dz = bz - az;
-      for (let i = 0, n = this.n(dt * 46); i < n; i++) {
+      // (le jet s'évase : chaque bouffée s'écarte un peu de l'axe)
+      for (let i = 0, n = this.n(dt * 85 * k); i < n; i++) {
         const t = Math.random() * 0.3;
         const life = rnd(0.32, 0.5);
         const sp = ((1 - t) / life) * rnd(0.85, 1.05);
         const p = flameAt(ax + dx * t + rnd(-0.08, 0.08) * big, ay + dy * t + rnd(-0.08, 0.08) * big, az + dz * t + rnd(-0.08, 0.08) * big);
-        p.vx = dx * sp; p.vy = dy * sp + 0.5; p.vz = dz * sp;
-        p.life = life; p.s0 = 0.22 * big; p.s1 = rnd(0.9, 1.4) * big;
+        p.vx = dx * sp + rnd(-0.9, 0.9) * big; p.vy = dy * sp + rnd(-0.2, 1.1) * big; p.vz = dz * sp + rnd(-0.9, 0.9) * big;
+        p.life = life; p.s0 = 0.3 * big; p.s1 = rnd(1.1, 1.7) * big;
+        this.flames.spawn(p);
+      }
+      // langues de feu qui se détachent du jet et montent, sur toute sa longueur (plus grandes vers le bout)
+      for (let i = 0, n = this.n(dt * 26 * k); i < n; i++) {
+        const t = 0.15 + Math.random() * 0.85;
+        const w = (0.25 + 0.4 * t) * rnd(0.8, 1.2) * big;
+        const p = flameAt(ax + dx * t + rnd(-0.2, 0.2) * big, ay + dy * t - 0.15 * big, az + dz * t + rnd(-0.2, 0.2) * big);
+        p.vx = dx * 0.4; p.vy = rnd(0.6, 1.4); p.vz = dz * 0.4;
+        p.life = rnd(0.3, 0.55); p.s0 = w; p.s1 = w * 0.55; p.a = 0.9; p.tall = rnd(1.4, 2.2); p.shape = 1; p.drag = 3;
         this.flames.spawn(p);
       }
       // au bout : ce qui est touché s'embrase
-      for (let i = 0, n = this.n(dt * 9); i < n; i++) {
-        const w = rnd(0.35, 0.6) * big;
+      for (let i = 0, n = this.n(dt * 14 * k); i < n; i++) {
+        const w = rnd(0.4, 0.7) * big;
         const p = flameAt(bx + rnd(-0.3, 0.3) * big, by - 0.3, bz + rnd(-0.3, 0.3) * big);
         p.vy = rnd(0.5, 1); p.life = rnd(0.35, 0.6); p.s0 = w; p.s1 = w * 0.55; p.a = 0.9; p.tall = rnd(1.5, 2.3); p.shape = 1;
         this.flames.spawn(p);

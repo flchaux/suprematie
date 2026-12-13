@@ -231,9 +231,14 @@ export function drawProjectiles(e: ProjHost, ctx: ProjCtx): void {
         }
         continue;
       }
-      // (souffle de feu : un mince filet de combustible, le jet lui-même est fait de flammes, Effects.beam)
-      const r = (fire ? 0.08 : 0.05) * src.big * Math.max(0.15, ramp) * flick;
-      nb = fire ? beamTube(e, nb, ax, ay, az, x1, by, z1, r, 1.9, 1.1, 0.4, 1.2, 0.35, 0.05) : beamTube(e, nb, ax, ay, az, x1, by, z1, r, 2.0, 0.9, 0.9, 1.3, 0.1, 0.1);
+      // souffle de feu : pas de tube (il faisait un trait de laser au milieu des flammes), le jet n'est fait que de
+      // flammes, plus ou moins fournies selon la montée et l'extinction du tir (Effects.beam)
+      if (fire) {
+        fx.beam(ax, ay, az, x1, by, z1, 10, dt, src.big, ramp);
+        continue;
+      }
+      const r = 0.05 * src.big * Math.max(0.15, ramp) * flick;
+      nb = beamTube(e, nb, ax, ay, az, x1, by, z1, r, 2.0, 0.9, 0.9, 1.3, 0.1, 0.1);
       fx.beam(ax, ay, az, x1, by, z1, w?.proj ?? 8, dt, src.big);
       continue;
     }
