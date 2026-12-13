@@ -1,6 +1,6 @@
 // Constructions prévues (fantômes) : sélection et déplacement au Maj + glisser (logique de game/planMove.ts).
 import { describe, it, expect } from "vitest";
-import { addPlans, dragGroup, dragOffset, planAt, plansOf, previewArgs, previewGroups, shiftPlannedList, shiftPlans, togglePlan, type Plan } from "../src/game/planMove.ts";
+import { addPlans, dragGroup, dragOffset, planAt, planMoveCursor, plansOf, previewArgs, previewGroups, shiftPlannedList, shiftPlans, togglePlan, type Plan } from "../src/game/planMove.ts";
 import * as Ord from "@supreme/shared/orders.ts";
 
 // type 1 : 2 x 2 ; type 2 : 3 x 1 (couché à la direction 1 ou 3)
@@ -65,5 +65,19 @@ describe("fantômes : déplacement", () => {
   it("requête d'aperçu et ordre : l'octet de direction complet, comme la simulation l'a donné", () => {
     expect(previewArgs(3, -2, 5, [depot, belt])).toEqual([3, -2, 5, 1, 10, 10, 0, 2, 30, 30, belt.dir]);
     expect(Ord.movePlans(-2, 5, [depot, belt])).toEqual([Ord.O.MOVE_PLANS, -2, 5, 2, 1, 10, 10, 0, 2, 30, 30, belt.dir]);
+  });
+});
+
+describe("fantômes : curseur", () => {
+  const base = { dragging: false, shift: true, mode: "", ownUnit: false, overPlan: true };
+  it("quadruple flèche avec Maj au-dessus d'un fantôme, et pendant tout le glisser", () => {
+    expect(planMoveCursor(base)).toBe(true);
+    expect(planMoveCursor({ ...base, shift: false, overPlan: false, dragging: true })).toBe(true);
+  });
+  it("pas sans Maj, hors d'un fantôme, en mode, ni sur une de nos unités (Maj + clic la prend)", () => {
+    expect(planMoveCursor({ ...base, shift: false })).toBe(false);
+    expect(planMoveCursor({ ...base, overPlan: false })).toBe(false);
+    expect(planMoveCursor({ ...base, mode: "build" })).toBe(false);
+    expect(planMoveCursor({ ...base, ownUnit: true })).toBe(false);
   });
 });

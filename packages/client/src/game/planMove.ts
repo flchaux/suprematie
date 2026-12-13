@@ -96,3 +96,11 @@ export function previewArgs(me: number, dx: number, dy: number, plans: Plan[]): 
   for (const p of plans) a.push(p.kind, p.x, p.y, p.dir);
   return a;
 }
+
+/**
+ * Curseur « déplacer » (quadruple flèche) : pendant un glisser de fantômes, ou Maj tenue au-dessus d'un de nos
+ * fantômes hors de tout mode, sans une de nos unités sous la souris (Maj + clic la prendrait alors).
+ */
+export function planMoveCursor(s: { dragging: boolean; shift: boolean; mode: string; ownUnit: boolean; overPlan: boolean }): boolean {
+  return s.dragging || (s.shift && !s.mode && !s.ownUnit && s.overPlan);
+}

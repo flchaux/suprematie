@@ -11,6 +11,8 @@ import { sfx } from "../audio/sound.ts";
 import type { GameClient } from "./client.ts";
 import { TILE, O } from "./clientConsts.ts";
 import { ownedUnitAt, spotAt } from "./clientSelection.ts";
+import { planUnder } from "./clientPlans.ts";
+import { planMoveCursor } from "./planMove.ts";
 import { harvestYield, isHarvester } from "./harvest.ts";
 import { startDeploy, resetLine } from "./clientPlacement.ts";
 
@@ -146,6 +148,8 @@ export function updateCursor(c: GameClient, force = false): void {
  */
 function cursorIntent(gc: GameClient, x: number, y: number): CursorKind {
   if (gc.middle.active) return "grab";
+  // fantôme saisi (Maj + glisser) : quadruple flèche jusqu'au relâchement
+  if (gc.planDrag) return "movePlan";
   if (gc.mouse.down && gc.mouse.button === 2 && gc.mouse.dragging) return gc.formStart ? "move" : "grab";
   if (!gc.data || !gc.frame) return "default";
   const mode = ui.mode;
@@ -186,6 +190,9 @@ function cursorIntent(gc: GameClient, x: number, y: number): CursorKind {
         return "target";
     }
   }
+  // Maj au-dessus d'un de nos fantômes : le glisser le déplacera
+  const shift = gc.keys.has("ShiftLeft") || gc.keys.has("ShiftRight");
+  if (playing && shift && planMoveCursor({ dragging: false, shift, mode: "", ownUnit: !!unit && mine(unit.owner), overPlan: !!planUnder(gc, Math.floor(g.x), Math.floor(g.z)) })) return "movePlan";
   const units = playing ? gc.selectedUnits() : [];
   if (!units.length) {
     // rien de sélectionné (ou spectateur) : ce qui peut être sélectionné sous la souris

@@ -22,7 +22,9 @@ export type CursorKind =
   | "rally"
   | "build"
   | "invalid"
-  | "grab";
+  | "grab"
+  /** déplacer une construction prévue (Maj sur un fantôme, puis pendant le glisser) */
+  | "movePlan";
 
 const OUT = "#05090e";
 /** côté de l'image d'une flèche avec son symbole, en pixels CSS (viseurs : 32) */
@@ -31,6 +33,9 @@ const SIZE = 64;
  *  de la flèche dont la pointe (point actif) reste en (3, 2) */
 const icon = (inner: string): string => `<g transform="translate(32 32) scale(2) translate(-23 -23)">${inner}</g>`;
 const ARROW = "M3 2 L3 24 L9 18.5 L13 28 L17.5 26 L13.5 16.8 L21.5 16.8 Z";
+
+/** quadruple flèche (déplacement) sur la trame de 32, centrée en (16, 16) */
+const MOVE4 = "M16 2.5 L21 8 H17.6 V14.4 H24 V11 L29.5 16 L24 21 V17.6 H17.6 V24 H21 L16 29.5 L11 24 H14.4 V17.6 H8 V21 L2.5 16 L8 11 V14.4 H14.4 V8 H11 Z";
 
 const arrow = (fill: string, extra = ""): string =>
   `<path d="${ARROW}" fill="${fill}" stroke="${OUT}" stroke-width="1.6" stroke-linejoin="round"/>${extra}`;
@@ -75,6 +80,13 @@ const SVG: Record<Exclude<CursorKind, "grab">, [string, number, number, number?]
   ping: [`<circle cx="16" cy="16" r="10" fill="none" stroke="${OUT}" stroke-width="4"/><circle cx="16" cy="16" r="10" fill="none" stroke="#ffc247" stroke-width="2"/><circle cx="16" cy="16" r="3.5" fill="#ffc247" stroke="${OUT}" stroke-width="1.4"/>`, 16, 16, 32],
   rally: [arrow("#5dff8f", badge("#5dff8f", `<path d="M21 27.5v-9M21 18.8h5.5l-1.5 2 1.5 2H21" fill="${OUT}" stroke="${OUT}" stroke-width="1.4" stroke-linejoin="round"/>`)), 3, 2],
   build: [arrow("#3ef0ff", badge("#3ef0ff", `<path d="M23 19.5v7M19.5 23h7" stroke="${OUT}" stroke-width="2.2" stroke-linecap="round"/>`)), 3, 2],
+  // quadruple flèche, centrée (point actif au milieu), bleu des fantômes
+  movePlan: [
+    `<path d="${MOVE4}" fill="none" stroke="${OUT}" stroke-width="3.2" stroke-linejoin="round"/><path d="${MOVE4}" fill="#58d8ff"/>`,
+    16,
+    16,
+    32,
+  ],
   invalid: [
     `<circle cx="16" cy="16" r="10" fill="none" stroke="${OUT}" stroke-width="5.5"/><circle cx="16" cy="16" r="10" fill="none" stroke="#ff4b4b" stroke-width="3"/>` +
       `<line x1="9" y1="23" x2="23" y2="9" stroke="${OUT}" stroke-width="5.5"/><line x1="9" y1="23" x2="23" y2="9" stroke="#ff4b4b" stroke-width="3"/>`,
@@ -103,6 +115,7 @@ const FALLBACK: Record<CursorKind, string> = {
   build: "copy",
   invalid: "not-allowed",
   grab: "grabbing",
+  movePlan: "move",
 };
 
 const cache = new Map<CursorKind, string>();
