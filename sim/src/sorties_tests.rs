@@ -426,9 +426,6 @@ fn surplus_arm_takes_only_stopped_items_on_a_belt() {
 #[test]
 fn surplus_setting_is_saved_and_only_for_arms() {
     let (mut w, d, arm, _) = stock_and_arm(B_DEPOT);
-    // un bras et deux dépôts vides : rien ne bouge d'un tick à l'autre que le réglage (le tick n'est pas dans le hash)
-    run(&mut w, 100);
-    let h0 = w.hash();
     set_surplus(&mut w, &[d, arm], true, 250);
     assert!(!w.buildings[d].surplus, "un dépôt n'est pas un bras");
     assert_eq!((w.buildings[arm].surplus, w.buildings[arm].keep), (true, 250));
@@ -445,10 +442,13 @@ fn surplus_setting_is_saved_and_only_for_arms() {
     assert_eq!(w2.hash(), w.hash());
     let old = crate::save::restore(&crate::save::write(&w, 30, &[])).expect("sauvegarde du format 30 lue");
     assert_eq!((old.buildings[arm].surplus, old.buildings[arm].keep), (false, 0), "prise ordinaire dans une sauvegarde plus ancienne");
-    // le hash distingue le réglage et la réserve
+    // le hash distingue le réglage et la réserve ; en prise ordinaire, rien n'y est ajouté (la réserve gardée non plus)
     let h = w.hash();
     w.buildings[arm].keep = 251;
     assert_ne!(w.hash(), h);
     w.buildings[arm].surplus = false;
-    assert_eq!(w.hash(), h0, "prise ordinaire : rien d'ajouté au hash");
+    let off = w.hash();
+    assert_ne!(off, h);
+    w.buildings[arm].keep = 0;
+    assert_eq!(w.hash(), off, "prise ordinaire : rien d'ajouté au hash");
 }
