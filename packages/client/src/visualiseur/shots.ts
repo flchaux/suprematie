@@ -26,6 +26,8 @@ export interface Shot {
   /** hauteur du départ et de l'arrivée au-dessus de la surface (1/256 de case) */
   h0: number;
   h1: number;
+  /** type de l'unité qui tire (bouche de l'arme : render/muzzles.ts) ; -1 : aucune */
+  shooter: number;
 }
 
 /** L'arme ne vise que les avions : la cible du stand vole alors. */
@@ -42,10 +44,11 @@ export function inReach(w: WeaponDef, d: number): boolean {
  * Tirs de l'arme `wi` depuis (x, y) vers (tx, ty), comme combat::fire : un rayon prolongé de `sustain` ticks, ou une
  * salve de `salvo` projectiles dont la durée de vol suit la vitesse de l'arme (chacun un tick plus tard que le
  * précédent), dispersés de `spread` (ou de 96/256 de case à partir du deuxième). Morsure et rayon instantané : aucun.
- * `h1` : hauteur de la cible au-dessus de la surface (1/256 de case). `rnd` : nombre entre 0 et 1.
+ * `h1` : hauteur de la cible au-dessus de la surface (1/256 de case). `rnd` : nombre entre 0 et 1. `shooter` : type de
+ * l'unité qui tire (-1 : aucune), d'où part le tir (bouche de l'arme).
  */
-export function fireWeapon(w: WeaponDef, wi: number, x: number, y: number, tx: number, ty: number, h1: number, rnd: () => number): Shot[] {
-  if (w.sustain > 0) return [{ x0: x, y0: y, tx, ty, t: 0, total: w.sustain, weapon: wi, special: SPECIAL_BEAM, h0: 0, h1 }];
+export function fireWeapon(w: WeaponDef, wi: number, x: number, y: number, tx: number, ty: number, h1: number, rnd: () => number, shooter = -1): Shot[] {
+  if (w.sustain > 0) return [{ x0: x, y0: y, tx, ty, t: 0, total: w.sustain, weapon: wi, special: SPECIAL_BEAM, h0: 0, h1, shooter }];
   const speed = w.speed ?? 0;
   if (w.proj === P_BITE || speed <= 0) return [];
   const perTick = Math.max(1, Math.trunc((speed * TILE) / 20));
@@ -64,7 +67,7 @@ export function fireWeapon(w: WeaponDef, wi: number, x: number, y: number, tx: n
     }
     const d = Math.hypot(ax - x, ay - y);
     const total = Math.min(600, Math.max(1, Math.trunc(d / perTick))) + k;
-    out.push({ x0: x, y0: y, tx: ax, ty: ay, t: 0, total, weapon: wi, special: 0, h0: 0, h1 });
+    out.push({ x0: x, y0: y, tx: ax, ty: ay, t: 0, total, weapon: wi, special: 0, h0: 0, h1, shooter });
   }
   return out;
 }
@@ -80,7 +83,7 @@ export function writeShots(shots: readonly Shot[], buf: Int32Array, words: numbe
     buf[o + 2] = p.tx;
     buf[o + 3] = p.ty;
     buf[o + 4] = p.t | (p.total << 16);
-    buf[o + 5] = p.weapon | (p.special << 16);
+    buf[o + 5] = p.weapon | (p.special << 16) | ((p.shooter + 1) << 24);
     buf[o + 6] = (p.h0 & 0xffff) | (p.h1 << 16);
   }
   return n;

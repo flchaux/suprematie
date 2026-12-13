@@ -11,8 +11,18 @@ export const PLAYER_WORDS = 13 + 4 * NUM_ITEMS + 13 + (TECH_WORDS32 - 4);
 export const UNIT_WORDS = 9;
 export const BUILDING_WORDS = 8;
 export const ITEM_WORDS = 3;
-/** projectile : départ, arrivée, avancement | durée, arme | joueur | spécial, hauteurs du départ | de l'arrivée (1/256 de case) */
+/**
+ * projectile : départ, arrivée, avancement | durée, arme | joueur | spécial | type du tireur + 1 (0 : aucun ; voir
+ * `projShooter`), hauteurs du départ | de l'arrivée (1/256 de case)
+ */
 export const PROJ_WORDS = 7;
+/**
+ * Type d'unité qui a tiré le projectile dont le mot 5 est `word` (bits 24-31, moins 1) ; -1 : bâtiment, arme spéciale ou
+ * tireur disparu.
+ */
+export function projShooter(word: number): number {
+  return ((word >>> 24) & 0xff) - 1;
+}
 export const EVENT_WORDS = 5;
 export const WRECK_WORDS = 6;
 export const SHIELD_WORDS = 4;

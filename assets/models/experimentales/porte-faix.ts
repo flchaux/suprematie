@@ -44,6 +44,11 @@ function ouverte(p: Part): Part {
 }
 
 export const hauler: Model = {
+  // bouches : mitrailleuses jumelées de la tourelle, tubes des nacelles de roquettes des flancs
+  muzzles: {
+    "0": [[0.12, 4.12, 0.88], [-0.12, 4.12, 0.88]],
+    "1": [[1.18, 3.4, 0.7], [-1.42, 3.58, 0.7], [1.42, 3.58, 0.7], [-1.18, 3.4, 0.7], [1.3, 3.58, 0.7], [-1.3, 3.4, 0.7]],
+  },
   parts: [
     // ----- coque ventrue, ventre, bandes de renfort, plaques de flanc -----
     { shape: "loft", sides: 18, round: 2.6, color: "faction", sections: [[-2.5, 0.95, 0.55, 2.98], [-2.2, 1.18, 0.78, 2.98], [0.8, 1.22, 0.85, 3.0], [1.9, 1.1, 0.72, 2.96], [2.55, 0.72, 0.42, 2.88]] },

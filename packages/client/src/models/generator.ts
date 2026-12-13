@@ -106,6 +106,8 @@ export interface BuiltModel {
   hatches?: Float32Array;
   /** bouches de fumée (pièces `fumee` ; absent : aucune) */
   vents?: Vent[];
+  /** bouches des armes données par le modèle (Model.muzzles), absent sinon (calculées : render/muzzles.ts) */
+  muzzles?: Model["muzzles"];
 }
 
 const DEG = Math.PI / 180;
@@ -906,6 +908,7 @@ function buildModelAt(model: Model, world: number): BuiltModel {
   const built: BuiltModel = { body: hi.body, pivots, box, triangles: hi.triangles, trianglesLo: useLo ? lo!.triangles : hi.triangles, variants };
   if (model.skin) built.skin = model.skin;
   if (model.lift) built.lift = Object.entries(model.lift);
+  if (model.muzzles) built.muzzles = model.muzzles;
   if (useLo) built.bodyLo = lo!.body;
   if (hi.vents.length) built.vents = hi.vents;
   return built;

@@ -132,4 +132,10 @@ export interface Model {
    * la sienne d'après son identifiant (variantOf, generator.ts). Absent : 4 si le modèle a des pièces de variante, 1 sinon.
    */
   variants?: number;
+  /**
+   * Bouches des armes (départ visible des tirs), en unités du modèle, tourelle tournée vers l'avant (+z) : par rang de
+   * l'arme dans la définition de l'unité (« 0 », « 1 »…) ou par clé d'amélioration qui donne une arme. Plusieurs
+   * bouches : les canons tirent chacun leur tour. Absent : calculées d'après le modèle (render/muzzles.ts).
+   */
+  muzzles?: Record<string, Vec3[]>;
 }

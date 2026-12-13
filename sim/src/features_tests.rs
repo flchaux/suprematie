@@ -2437,3 +2437,18 @@ fn hauler_kneels_before_unloading() {
     w.step(&[]);
     assert!(w.units.cold[sw].cargo.is_empty() && !w.units.cold[sw].deployed);
 }
+
+/// Projectile dans l'image : le mot 5 porte le type de l'unité qui a tiré (+ 1, bits 24-31), d'où le rendu fait partir le
+/// tir de la bouche de son arme ; 0 sans tireur (bâtiment, arme spéciale). Le type doit tenir sur 8 bits avec ce + 1.
+#[test]
+fn projectile_words_carry_the_shooter_kind() {
+    let mut w = world(&[0]);
+    let id = w.spawn_unit(U_LIGHT_TANK, 0, 100 * TILE, 100 * TILE);
+    let mut p = Projectile { weapon: 4, owner: 0, x0: 0, y0: 0, tx: TILE, ty: 0, target: NONE, t: 0, total: 10, dmg: 0, aoe: 0, special: 0, src: id, h0: 0, h1: 0 };
+    let words = crate::render::proj_words(&w, &p);
+    assert_eq!((words[5] >> 24) & 0xff, U_LIGHT_TANK as i32 + 1);
+    assert_eq!(words[5] & 0xffffff, 4, "arme, joueur et spécial inchangés");
+    p.src = NONE;
+    assert_eq!((crate::render::proj_words(&w, &p)[5] >> 24) & 0xff, 0);
+    assert!(UNITS.len() < 255);
+}
