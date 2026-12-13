@@ -173,6 +173,21 @@ describe("lance-flammes et explosions", () => {
     expect(maxX).toBeLessThan(27.5);
   });
 
+  it("le jet est fourni (bouffées et langues), et son débit suit la montée du tir", () => {
+    const jet = (k: number): number => {
+      const fx = new Effects(flatMap());
+      for (let t = 0; t < 1; t += 1 / 30) {
+        fx.beam(20, 4, 32, 26, 4, 32, 10, 1 / 30, 1, k);
+        fx.update(1 / 30, camera);
+      }
+      return fx.flames.n;
+    };
+    const full = jet(1);
+    expect(full).toBeGreaterThan(30);
+    expect(full).toBeLessThan(90);
+    expect(jet(0.33)).toBeLessThan(full * 0.6);
+  });
+
   it("une explosion fait ses boules de feu dans la réserve des flammes", () => {
     const fx = new Effects(flatMap());
     fx.explosion(32, 32, 2, 1);
