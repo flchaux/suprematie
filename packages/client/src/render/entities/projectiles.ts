@@ -231,7 +231,8 @@ export function drawProjectiles(e: ProjHost, ctx: ProjCtx): void {
         }
         continue;
       }
-      const r = (fire ? 0.16 : 0.05) * src.big * Math.max(0.15, ramp) * flick;
+      // (souffle de feu : un mince filet de combustible, le jet lui-même est fait de flammes, Effects.beam)
+      const r = (fire ? 0.08 : 0.05) * src.big * Math.max(0.15, ramp) * flick;
       nb = fire ? beamTube(e, nb, ax, ay, az, x1, by, z1, r, 1.9, 1.1, 0.4, 1.2, 0.35, 0.05) : beamTube(e, nb, ax, ay, az, x1, by, z1, r, 2.0, 0.9, 0.9, 1.3, 0.1, 0.1);
       fx.beam(ax, ay, az, x1, by, z1, w?.proj ?? 8, dt, src.big);
       continue;

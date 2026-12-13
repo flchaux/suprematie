@@ -494,7 +494,8 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       e.bars.setColorAt(bars, m & CHRYSALIS_STILL ? tmpC.setRGB(0.45, 0.45, 0.42) : tmpC.setRGB(0.55, 1, 0.2));
       bars++;
     }
-    if (frac < 0.4 && def.radius >= 200) fx.burning(x, y + km.height * 0.8, z, 1 - frac / 0.4, def.radius / TILE, dt);
+    // grosse unité endommagée : fumée, puis foyers qui s'allument un à un (places fixes, tirées de son identifiant)
+    if (frac < 0.4 && def.radius >= 200) fx.burning(id, x, y, z, km.height, def.radius / TILE, 1 - frac / 0.4, dt);
     // rayon de construction des ingénieurs (pas de la Souche : ses ouvriers travaillent sur place, voir plus haut)
     if (flags & UF.WORKING && !digging) {
       const aux = buf[o + 8];

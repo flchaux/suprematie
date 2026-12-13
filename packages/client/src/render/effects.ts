@@ -1,22 +1,65 @@
 // Effets visuels de combat (purement graphiques, hors simulation) : boules de feu, étincelles, fumée,
-// débris, traces de brûlure au sol, ondes de choc, éclairs de tir, traînées de missiles, bâtiments en feu.
-// Particules : pools en tableaux plats, affichées en un InstancedMesh par pool, face à la caméra.
+// débris, traces de brûlure au sol, ondes de choc, éclairs de tir, traînées de missiles, bâtiments en feu,
+// foyers qui brûlent après une destruction. Les réserves de particules et leurs shaders sont dans fxPools.ts.
 import * as THREE from "three/webgpu";
-import { instancedBufferAttribute, uv, float, length, mix, mx_noise_float, vec3, smoothstep, pow, uniform } from "three/tsl";
 import { groundHeight, type MapData } from "./terrain.ts";
-import { sendInstances, sendRange } from "./entities/common.ts";
+import { ParticlePool, DebrisPool, DecalPool, acidTime, type Spawn } from "./fxPools.ts";
 
-const tmpM = new THREE.Matrix4();
-const tmpQ = new THREE.Quaternion();
-const tmpQ2 = new THREE.Quaternion();
-const tmpV = new THREE.Vector3();
-const tmpS = new THREE.Vector3();
 const tmpN = new THREE.Vector3();
-const Z = new THREE.Vector3(0, 0, 1);
-const Y = new THREE.Vector3(0, 1, 0);
 /** caillou qui tressaute sur le sable d'un présage (couleur recopiée par la réserve des débris) */
 const pebble = new THREE.Color();
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+
+/** Dégâts (0 à 1) à partir desquels le premier foyer d'un bâtiment ou d'une unité s'allume ; avant : fumée seule. */
+export const FLAME_AT = 0.3;
+/** Nombre de foyers d'une entité de demi-largeur `r` (cases) quand elle est près d'être détruite. */
+export function hearthCount(r: number): number {
+  return Math.max(2, Math.min(5, Math.round(1 + r * 1.3)));
+}
+/** Dégâts (0 à 1) à partir desquels le foyer `k` (0 : le premier) d'une entité à `n` foyers s'allume. */
+export function hearthAt(k: number, n: number): number {
+  return FLAME_AT + ((0.92 - FLAME_AT) * k) / n;
+}
+/**
+ * Place du foyer `k` d'une entité, tirée de son identifiant `seed` (toujours la même : le feu ne saute pas d'une
+ * image à l'autre) : `out` reçoit x et z en demi-largeurs depuis le centre, puis la hauteur en fraction de celle
+ * du modèle. Le premier foyer est près du centre, au sommet ; les autres s'écartent, plus bas (un toit descend
+ * vers ses bords : un foyer un peu enfoncé dans le modèle vaut mieux qu'un foyer qui flotte).
+ */
+export function hearthSpot(seed: number, k: number, out: Float32Array | number[]): void {
+  let h = Math.imul(seed ^ Math.imul(k + 1, 0x9e3779b1), 0x85ebca6b);
+  h ^= h >>> 15;
+  h = Math.imul(h, 0xc2b2ae35);
+  h ^= h >>> 13;
+  const a = ((h & 0xffff) / 65536) * 0.9 + k * 2.4 + (seed & 0xff) * 0.0245;
+  const u = ((h >>> 16) & 0xff) / 255;
+  const d = k === 0 ? 0.15 * u : 0.3 + 0.35 * u;
+  out[0] = Math.cos(a) * d;
+  out[1] = Math.sin(a) * d;
+  out[2] = 0.9 - 0.5 * d;
+}
+/** foyers qui brûlent encore après une destruction (au plus) : x, y, z, taille, secondes restantes, durée */
+const FIRE_MAX = 96;
+const FIRE_S = 6;
+const SPOT = new Float32Array(3);
+/** particule de travail des foyers (réutilisée : la réserve recopie ses valeurs, pas d'allocation par particule) */
+const P: Required<Spawn> = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 1, s0: 1, s1: 1, c0: [1, 1, 1], c1: [1, 1, 1], a: 1, drag: 0, grav: 0, tall: 1, shape: 0, cr: 1 };
+/** Remet la particule de travail à (x, y, z), immobile, d'une seule couleur, sans frein ni forme. */
+function at(x: number, y: number, z: number, r: number, g: number, b: number): Required<Spawn> {
+  P.x = x; P.y = y; P.z = z;
+  P.vx = 0; P.vy = 0; P.vz = 0;
+  P.c0[0] = P.c1[0] = r; P.c0[1] = P.c1[1] = g; P.c0[2] = P.c1[2] = b;
+  P.a = 1; P.drag = 0; P.grav = 0; P.tall = 1; P.shape = 0; P.cr = 1;
+  return P;
+}
+/** Flamme de travail : teinte un peu différente d'une flamme à l'autre (plus ou moins vive, plus ou moins jaune). */
+function flameAt(x: number, y: number, z: number): Required<Spawn> {
+  const v = rnd(0.8, 1.05);
+  return at(x, y, z, v, v * rnd(0.85, 1), v * rnd(0.65, 1.1));
+}
+/** lueur au sol d'un feu : elle monte puis retombe, plusieurs se chevauchent (vacillement) */
+const glowFade = (t: number): number => Math.sin(Math.PI * t);
+
 
 /**
  * Vent de la carte (cases par seconde, x puis z) : la fumée des cheminées, la poussière des véhicules et les
@@ -51,292 +94,18 @@ const PLASMA_MOTE1: [number, number, number] = [0.1, 0.7, 1.2];
 const blastC0: [number, number, number] = [0, 0, 0];
 const blastC1: [number, number, number] = [0, 0, 0];
 
-interface Spawn {
-  x: number; y: number; z: number;
-  vx?: number; vy?: number; vz?: number;
-  life: number; s0: number; s1: number;
-  /** couleur de début et de fin (peut dépasser 1 pour le halo) */
-  c0: [number, number, number]; c1?: [number, number, number];
-  a?: number; drag?: number; grav?: number;
-}
-
-/** Pool de particules en panneaux tournés vers la caméra. */
-class ParticlePool {
-  n = 0;
-  cursor = 0;
-  alive: Uint8Array;
-  f: Float32Array; // 20 valeurs par particule
-  mesh: THREE.InstancedMesh;
-  col: THREE.InstancedBufferAttribute;
-  pa: THREE.InstancedBufferAttribute; // alpha, graine
-  static S = 20;
-  constructor(public max: number, kind: "add" | "smoke") {
-    this.alive = new Uint8Array(max);
-    this.f = new Float32Array(max * ParticlePool.S);
-    this.col = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
-    this.pa = new THREE.InstancedBufferAttribute(new Float32Array(max * 2), 2).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
-    const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: kind === "add" ? THREE.AdditiveBlending : THREE.NormalBlending });
-    const pa = instancedBufferAttribute(this.pa, "vec2");
-    const d = length(uv().sub(0.5)).mul(2);
-    const disc = float(1).sub(d).clamp(0, 1);
-    if (kind === "add") {
-      mat.colorNode = instancedBufferAttribute(this.col, "vec3");
-      mat.opacityNode = pow(disc, 1.6).mul(pa.x);
-    } else {
-      // bouffée de fumée : disque irrégulier par un bruit propre à chaque particule
-      const nz = mx_noise_float(vec3(uv().mul(3.2), pa.y));
-      mat.colorNode = instancedBufferAttribute(this.col, "vec3").mul(nz.mul(0.18).add(0.95));
-      mat.opacityNode = smoothstep(0.0, 0.55, disc.mul(nz.mul(0.45).add(0.8))).mul(pa.x);
-    }
-    this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, max);
-    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.mesh.frustumCulled = false;
-    this.mesh.count = 0;
-    this.mesh.renderOrder = kind === "add" ? 3 : 2;
-  }
-  spawn(p: Spawn): void {
-    // anneau : on écrase la plus ancienne si le pool est plein
-    const i = this.cursor;
-    this.cursor = (this.cursor + 1) % this.max;
-    if (!this.alive[i]) this.n++;
-    this.alive[i] = 1;
-    const f = this.f;
-    const o = i * ParticlePool.S;
-    const c1 = p.c1 ?? p.c0;
-    f[o] = p.x; f[o + 1] = p.y; f[o + 2] = p.z;
-    f[o + 3] = p.vx ?? 0; f[o + 4] = p.vy ?? 0; f[o + 5] = p.vz ?? 0;
-    f[o + 6] = 0; f[o + 7] = p.life; f[o + 8] = p.s0; f[o + 9] = p.s1;
-    f[o + 10] = p.c0[0]; f[o + 11] = p.c0[1]; f[o + 12] = p.c0[2];
-    f[o + 13] = c1[0]; f[o + 14] = c1[1]; f[o + 15] = c1[2];
-    f[o + 16] = p.a ?? 1; f[o + 17] = p.drag ?? 0; f[o + 18] = p.grav ?? 0;
-    f[o + 19] = Math.random() * Math.PI * 2;
-  }
-  update(dt: number, camQ: THREE.Quaternion, fadeIn: boolean): void {
-    const f = this.f;
-    const col = this.col.array as Float32Array;
-    const pa = this.pa.array as Float32Array;
-    let k = 0;
-    for (let i = 0; i < this.max; i++) {
-      if (!this.alive[i]) continue;
-      const o = i * ParticlePool.S;
-      const age = (f[o + 6] += dt);
-      const life = f[o + 7];
-      if (age >= life) {
-        this.alive[i] = 0;
-        this.n--;
-        continue;
-      }
-      const t = age / life;
-      const drag = Math.max(0, 1 - f[o + 17] * dt);
-      f[o + 3] *= drag;
-      f[o + 5] *= drag;
-      f[o + 4] = f[o + 4] * drag + f[o + 18] * dt;
-      f[o + 0] += f[o + 3] * dt;
-      f[o + 1] += f[o + 4] * dt;
-      f[o + 2] += f[o + 5] * dt;
-      const s = f[o + 8] + (f[o + 9] - f[o + 8]) * Math.sqrt(t);
-      const rot = f[o + 19] + age * 0.6;
-      tmpQ2.setFromAxisAngle(Z, rot);
-      tmpQ.copy(camQ).multiply(tmpQ2);
-      tmpM.compose(tmpV.set(f[o], f[o + 1], f[o + 2]), tmpQ, tmpS.set(s, s, s));
-      this.mesh.setMatrixAt(k, tmpM);
-      col[k * 3] = f[o + 10] + (f[o + 13] - f[o + 10]) * t;
-      col[k * 3 + 1] = f[o + 11] + (f[o + 14] - f[o + 11]) * t;
-      col[k * 3 + 2] = f[o + 12] + (f[o + 15] - f[o + 12]) * t;
-      // fondu : la fumée apparaît puis s'efface, le feu s'éteint
-      const fade = fadeIn ? Math.min(1, t * 6) * (1 - t) * (1 - t) : (1 - t) * (1 - t * 0.5);
-      pa[k * 2] = f[o + 16] * fade;
-      pa[k * 2 + 1] = (i % 97) * 1.37;
-      k++;
-    }
-    this.mesh.count = k;
-    // seulement les particules vivantes (la réserve en compte des milliers)
-    sendInstances(this.mesh);
-    if (k) {
-      sendRange(this.col, k * 3);
-      sendRange(this.pa, k * 2);
-    }
-  }
-}
-
-/** Petits objets solides animés (débris) : chute, rebond, rotation. */
-class DebrisPool {
-  cursor = 0;
-  alive: Uint8Array;
-  f: Float32Array; // x y z vx vy vz age life size rx ry rz wx wy wz
-  mesh: THREE.InstancedMesh;
-  static S = 15;
-  /** ombres portées des débris (coupées en ombres économiques) */
-  shadows = true;
-  constructor(public max: number, public map: MapData) {
-    this.alive = new Uint8Array(max);
-    this.f = new Float32Array(max * DebrisPool.S);
-    const g = new THREE.BoxGeometry(1, 0.55, 0.8);
-    this.mesh = new THREE.InstancedMesh(g, new THREE.MeshStandardNodeMaterial({ roughness: 0.8, metalness: 0.35 }), max);
-    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.mesh.frustumCulled = false;
-    this.mesh.castShadow = true;
-    this.mesh.count = 0;
-    this.mesh.setColorAt(0, new THREE.Color());
-  }
-  spawn(x: number, y: number, z: number, speed: number, size: number, color: THREE.Color): void {
-    const i = this.cursor;
-    this.cursor = (this.cursor + 1) % this.max;
-    this.alive[i] = 1;
-    const o = i * DebrisPool.S;
-    const f = this.f;
-    const a = Math.random() * Math.PI * 2;
-    const h = rnd(0.3, 1) * speed;
-    f[o] = x; f[o + 1] = y; f[o + 2] = z;
-    f[o + 3] = Math.cos(a) * h; f[o + 4] = rnd(0.8, 1.6) * speed; f[o + 5] = Math.sin(a) * h;
-    f[o + 6] = 0; f[o + 7] = rnd(2.5, 4.5); f[o + 8] = size;
-    f[o + 9] = rnd(0, 6); f[o + 10] = rnd(0, 6); f[o + 11] = rnd(0, 6);
-    f[o + 12] = rnd(-9, 9); f[o + 13] = rnd(-9, 9); f[o + 14] = rnd(-9, 9);
-    this.mesh.setColorAt(i, color);
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
-  }
-  update(dt: number): number {
-    const f = this.f;
-    let top = 0;
-    const e = new THREE.Euler();
-    for (let i = 0; i < this.max; i++) {
-      const o = i * DebrisPool.S;
-      if (this.alive[i]) {
-        const age = (f[o + 6] += dt);
-        if (age >= f[o + 7]) this.alive[i] = 0;
-      }
-      if (!this.alive[i]) {
-        // instance vide (on garde l'ordre des couleurs : une instance par case du pool)
-        tmpM.makeScale(0, 0, 0);
-        this.mesh.setMatrixAt(i, tmpM);
-        continue;
-      }
-      top = i + 1;
-      const g = groundHeight(this.map, f[o], f[o + 2]) + f[o + 8] * 0.25;
-      if (f[o + 1] > g || f[o + 4] > 0) {
-        f[o + 4] -= 22 * dt;
-        f[o] += f[o + 3] * dt;
-        f[o + 1] += f[o + 4] * dt;
-        f[o + 2] += f[o + 5] * dt;
-        f[o + 9] += f[o + 12] * dt;
-        f[o + 10] += f[o + 13] * dt;
-        f[o + 11] += f[o + 14] * dt;
-        if (f[o + 1] < g) {
-          // rebond amorti puis immobilisation
-          f[o + 1] = g;
-          f[o + 4] = Math.abs(f[o + 4]) * 0.3 < 1.2 ? 0 : -f[o + 4] * 0.3;
-          f[o + 3] *= 0.5;
-          f[o + 5] *= 0.5;
-          f[o + 12] *= 0.4;
-          f[o + 13] *= 0.4;
-          f[o + 14] *= 0.4;
-        }
-      }
-      const t = f[o + 6] / f[o + 7];
-      const s = f[o + 8] * (t > 0.8 ? (1 - t) * 5 : 1);
-      tmpQ.setFromEuler(e.set(f[o + 9], f[o + 10], f[o + 11]));
-      tmpM.compose(tmpV.set(f[o], f[o + 1], f[o + 2]), tmpQ, tmpS.set(s, s, s));
-      this.mesh.setMatrixAt(i, tmpM);
-    }
-    this.mesh.count = top;
-    // sans débris, pas d'ombre : la passe d'ombre saute le maillage
-    this.mesh.castShadow = this.shadows && top > 0;
-    sendInstances(this.mesh);
-    return top;
-  }
-}
-
-/** horloge des nappes d'acide (bouillonnement) */
-const acidTime = uniform(0);
-
-/** Disques plats posés sur le sol : traces de brûlure et ondes de choc. */
-class DecalPool {
-  cursor = 0;
-  f: Float32Array; // x y z size0 size1 age life nx ny nz
-  alive: Uint8Array;
-  mesh: THREE.InstancedMesh;
-  pa: THREE.InstancedBufferAttribute;
-  static S = 10;
-  constructor(public max: number, kind: "scorch" | "wave" | "acid") {
-    this.alive = new Uint8Array(max);
-    this.f = new Float32Array(max * DecalPool.S);
-    this.pa = new THREE.InstancedBufferAttribute(new Float32Array(max * 2), 2).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
-    const pa = instancedBufferAttribute(this.pa, "vec2");
-    const d = length(uv().sub(0.5)).mul(2);
-    const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    if (kind === "scorch") {
-      const nz = mx_noise_float(vec3(uv().mul(5), pa.y));
-      mat.colorNode = vec3(0.05, 0.04, 0.035);
-      mat.opacityNode = smoothstep(1.0, 0.35, d.add(nz.mul(0.25))).mul(pa.x).mul(0.75);
-    } else if (kind === "acid") {
-      // nappe d'acide : bord déchiqueté, croûte sombre, sève vive qui bouillonne au cœur
-      const p = uv().mul(6);
-      const edge = mx_noise_float(vec3(p, pa.y));
-      const boil = mx_noise_float(vec3(p.mul(1.7), pa.y.add(acidTime)));
-      const bubble = smoothstep(0.42, 0.62, mx_noise_float(vec3(p.mul(3.1), pa.y.sub(acidTime.mul(1.6)))));
-      const r = d.add(edge.mul(0.28));
-      const core = smoothstep(0.95, 0.45, r);
-      mat.colorNode = mix(vec3(0.05, 0.09, 0.01), vec3(0.34, 0.95, 0.09), smoothstep(-0.25, 0.55, boil).mul(core)).add(vec3(0.5, 1.1, 0.15).mul(bubble).mul(core));
-      mat.opacityNode = smoothstep(1.0, 0.82, r).mul(pa.x).mul(0.82);
-    } else {
-      mat.blending = THREE.AdditiveBlending;
-      mat.colorNode = vec3(2.2, 1.7, 1.1);
-      mat.opacityNode = smoothstep(0.7, 0.92, d).mul(smoothstep(1.0, 0.94, d)).mul(pa.x);
-    }
-    this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat, max);
-    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.mesh.frustumCulled = false;
-    this.mesh.count = 0;
-    this.mesh.renderOrder = kind === "scorch" ? 1 : kind === "acid" ? 2 : 3;
-  }
-  /** Prolonge le disque `i` (toujours le même) : `life` secondes encore. */
-  extend(i: number, life: number): void {
-    if (!this.alive[i]) return;
-    const o = i * DecalPool.S;
-    this.f[o + 3] = this.f[o + 4];
-    this.f[o + 6] = this.f[o + 5] + life;
-  }
-  spawn(x: number, y: number, z: number, s0: number, s1: number, life: number, normal: THREE.Vector3): number {
-    const i = this.cursor;
-    this.cursor = (this.cursor + 1) % this.max;
-    this.alive[i] = 1;
-    const o = i * DecalPool.S;
-    const f = this.f;
-    f[o] = x; f[o + 1] = y; f[o + 2] = z; f[o + 3] = s0; f[o + 4] = s1; f[o + 5] = 0; f[o + 6] = life;
-    f[o + 7] = normal.x; f[o + 8] = normal.y; f[o + 9] = normal.z;
-    return i;
-  }
-  update(dt: number, fade: (t: number) => number): void {
-    const f = this.f;
-    const pa = this.pa.array as Float32Array;
-    let k = 0;
-    for (let i = 0; i < this.max; i++) {
-      if (!this.alive[i]) continue;
-      const o = i * DecalPool.S;
-      const age = (f[o + 5] += dt);
-      if (age >= f[o + 6]) {
-        this.alive[i] = 0;
-        continue;
-      }
-      const t = age / f[o + 6];
-      const s = f[o + 3] + (f[o + 4] - f[o + 3]) * Math.sqrt(t);
-      tmpQ.setFromUnitVectors(Y, tmpN.set(f[o + 7], f[o + 8], f[o + 9]));
-      tmpM.compose(tmpV.set(f[o], f[o + 1], f[o + 2]), tmpQ, tmpS.set(s, 1, s));
-      this.mesh.setMatrixAt(k, tmpM);
-      pa[k * 2] = fade(t);
-      pa[k * 2 + 1] = (i % 53) * 2.1;
-      k++;
-    }
-    this.mesh.count = k;
-    sendInstances(this.mesh);
-    if (k) sendRange(this.pa, k * 2);
-  }
-}
 
 export class Effects {
   group = new THREE.Group();
   fire: ParticlePool;
+  /** flammes : langues de feu et boules de feu, au dégradé de chaleur (fxPools.ts) */
+  flames: ParticlePool;
   smoke: ParticlePool;
+  /** lueur des feux sur le sol */
+  glow: DecalPool;
+  /** foyers laissés par les destructions (`ignite`) */
+  private fires = new Float32Array(FIRE_MAX * FIRE_S);
+  private fireCursor = 0;
   debris: DebrisPool;
   scorch: DecalPool;
   /** nappes d'acide de la Souche : (x, z, rayon, secondes restantes) pour les bulles et les vapeurs */
@@ -362,18 +131,20 @@ export class Effects {
 
   constructor(public map: MapData) {
     this.fire = new ParticlePool(7000, "add");
-    this.smoke = new ParticlePool(6000, "smoke");
+    this.flames = new ParticlePool(6000, "flame");
+    this.smoke = new ParticlePool(8000, "smoke");
+    this.glow = new DecalPool(400, "glow");
     this.debris = new DebrisPool(1500, map);
     this.scorch = new DecalPool(500, "scorch");
     this.waves = new DecalPool(64, "wave");
     this.acidPool = new DecalPool(220, "acid");
     this.ambient = new ParticlePool(2400, "smoke");
     this.ambientGlow = new ParticlePool(500, "add");
-    this.group.add(this.scorch.mesh, this.acidPool.mesh, this.debris.mesh, this.smoke.mesh, this.ambient.mesh, this.fire.mesh, this.ambientGlow.mesh, this.waves.mesh);
+    this.group.add(this.scorch.mesh, this.acidPool.mesh, this.glow.mesh, this.debris.mesh, this.smoke.mesh, this.ambient.mesh, this.fire.mesh, this.flames.mesh, this.ambientGlow.mesh, this.waves.mesh);
   }
 
   get count(): number {
-    return this.fire.n + this.smoke.n + this.ambient.n + this.ambientGlow.n;
+    return this.fire.n + this.flames.n + this.smoke.n + this.ambient.n + this.ambientGlow.n;
   }
 
   inView(x: number, z: number, margin = 6): boolean {
@@ -411,12 +182,12 @@ export class Effects {
     for (let i = 0; i < nf; i++) {
       const a = Math.random() * Math.PI * 2;
       const sp = rnd(0.4, 1.6) * r * (huge ? 0.6 : 1.4);
-      this.fire.spawn({
-        x: x + rnd(-0.3, 0.3) * r, y: y + rnd(0, 0.4) * r, z: z + rnd(-0.3, 0.3) * r,
-        vx: Math.cos(a) * sp, vy: rnd(0.5, 1.5) * r * (huge ? 1.6 : 1), vz: Math.sin(a) * sp,
-        life: rnd(0.35, 0.75) * (huge ? 3 : big ? 1.4 : 1), s0: r * rnd(0.4, 0.7), s1: r * rnd(1.0, 1.5),
-        c0: [3.2, 2.0, 0.7], c1: [1.2, 0.25, 0.05], drag: 2.5, grav: huge ? 3 : 0,
-      });
+      // (réserve des flammes : boule turbulente qui refroidit du blanc-jaune au rouge sombre et se déchire)
+      const p = flameAt(x + rnd(-0.3, 0.3) * r, y + rnd(0, 0.4) * r, z + rnd(-0.3, 0.3) * r);
+      p.vx = Math.cos(a) * sp; p.vy = rnd(0.5, 1.5) * r * (huge ? 1.6 : 1); p.vz = Math.sin(a) * sp;
+      p.life = rnd(0.45, 0.95) * (huge ? 3 : big ? 1.4 : 1); p.s0 = r * rnd(0.5, 0.8); p.s1 = r * rnd(1.1, 1.7);
+      p.drag = 2.5; p.grav = huge ? 3 : 0;
+      this.flames.spawn(p);
     }
     // étincelles
     const ns = this.n(Math.min(30, 4 + r * 5));
@@ -451,8 +222,16 @@ export class Effects {
     if (!marked && g > this.map.waterLevel * 0.08 + 0.02 && r >= 0.45) this.scorch.spawn(x, g + 0.06, z, r * 1.5, r * 1.7, huge ? 90 : 30, this.normalAt(x, z));
   }
 
-  /** Débris d'une unité ou d'un bâtiment détruit. */
-  wreckage(x: number, z: number, size: number, color: THREE.Color, building: boolean, h = 0): void {
+  /** Débris d'une unité ou d'un bâtiment détruit, et foyers qui brûlent encore un moment à sa place. */
+  wreckage(x: number, z: number, size: number, color: THREE.Color, building: boolean, h = 0, burns = true): void {
+    // ce qui reste brûle un moment (noté même hors de la zone vue : on peut y revenir) ; rien pour un appareil
+    // abattu en vol, ni pour ce qui est vivant (`burns` faux)
+    if (burns && h <= 0) {
+      if (building) {
+        for (let i = 0, n = Math.max(1, Math.min(4, Math.round(size * 0.8))); i < n; i++) this.ignite(x + rnd(-0.32, 0.32) * size, z + rnd(-0.32, 0.32) * size, 0.2, Math.min(1.5, 0.6 + size * 0.15), rnd(14, 26));
+        // (une unité : le feu sort du haut de la carcasse, un peu de côté)
+      } else this.ignite(x + rnd(-0.15, 0.15) * size, z + rnd(-0.15, 0.15) * size, 0.2 + Math.min(0.9, size * 0.3), Math.min(1.3, 0.3 + size * 0.3), rnd(6, 10) + size * 3);
+    }
     if (!this.inView(x, z)) return;
     // (un avion abattu : les débris partent de son altitude `h` et retombent)
     const g = (h > 0 ? Math.max(groundHeight(this.map, x, z), this.map.waterLevel * 0.08) + h : groundHeight(this.map, x, z)) + 0.3;
@@ -835,26 +614,26 @@ export class Effects {
     const fire = proj === 10;
     this.fire.spawn({ x: bx, y: by, z: bz, life: 0.08, s0: 0.4 * big, s1: 0.7 * big, c0: fire ? BEAM_FIRE : BEAM_LASER });
     if (fire) {
-      const n = Math.ceil(dt * 50 * this.quality);
+      // jet : bouffées de feu parties de la bouche, qui parcourent le rayon en grossissant et en refroidissant
+      // (blanc-jaune à la bouche, orange puis rouge au bout)
       const dx = bx - ax;
       const dy = by - ay;
       const dz = bz - az;
-      for (let i = 0; i < n; i++) {
-        const t = Math.random();
-        const sp = rnd(0.6, 1.4);
-        this.fire.spawn({
-          x: ax + dx * t + rnd(-0.2, 0.2) * big,
-          y: ay + dy * t + rnd(-0.2, 0.2) * big,
-          z: az + dz * t + rnd(-0.2, 0.2) * big,
-          vx: dx * 0.25 * sp,
-          vy: dy * 0.25 * sp + 0.4,
-          vz: dz * 0.25 * sp,
-          life: rnd(0.18, 0.35),
-          s0: (0.15 + t * 0.45) * big,
-          s1: (0.35 + t * 0.9) * big,
-          c0: [2.2, 1.1, 0.3],
-          c1: [1.4, 0.35, 0.05],
-        });
+      for (let i = 0, n = this.n(dt * 46); i < n; i++) {
+        const t = Math.random() * 0.3;
+        const life = rnd(0.32, 0.5);
+        const sp = ((1 - t) / life) * rnd(0.85, 1.05);
+        const p = flameAt(ax + dx * t + rnd(-0.08, 0.08) * big, ay + dy * t + rnd(-0.08, 0.08) * big, az + dz * t + rnd(-0.08, 0.08) * big);
+        p.vx = dx * sp; p.vy = dy * sp + 0.5; p.vz = dz * sp;
+        p.life = life; p.s0 = 0.22 * big; p.s1 = rnd(0.9, 1.4) * big;
+        this.flames.spawn(p);
+      }
+      // au bout : ce qui est touché s'embrase
+      for (let i = 0, n = this.n(dt * 9); i < n; i++) {
+        const w = rnd(0.35, 0.6) * big;
+        const p = flameAt(bx + rnd(-0.3, 0.3) * big, by - 0.3, bz + rnd(-0.3, 0.3) * big);
+        p.vy = rnd(0.5, 1); p.life = rnd(0.35, 0.6); p.s0 = w; p.s1 = w * 0.55; p.a = 0.9; p.tall = rnd(1.5, 2.3); p.shape = 1;
+        this.flames.spawn(p);
       }
       if (Math.random() < dt * 20 * this.quality) this.smoke.spawn({ x: bx, y: by + 0.3, z: bz, vy: 0.8, life: rnd(0.8, 1.4), s0: 0.6 * big, s1: 2 * big, c0: [0.25, 0.22, 0.2], c1: [0.4, 0.4, 0.4], a: 0.45, drag: 1 });
     } else if (Math.random() < dt * 30 * this.quality) {
@@ -893,16 +672,119 @@ export class Effects {
     }
   }
 
-  /** Fumée (et flammes si très endommagé) au-dessus d'un bâtiment ou d'une grosse unité. */
-  burning(x: number, y: number, z: number, damage: number, size: number, dt: number): void {
-    if (!this.inView(x, z, 2)) return;
-    const rate = damage * 10 * this.quality * Math.min(3, 0.6 + size * 0.5);
-    if (Math.random() < rate * dt) {
-      const gray = rnd(0.08, 0.16);
-      this.smoke.spawn({ x: x + rnd(-0.3, 0.3) * size, y, z: z + rnd(-0.3, 0.3) * size, vx: rnd(-0.2, 0.2) + 0.25, vy: rnd(1, 1.8), vz: rnd(-0.2, 0.2) + 0.1, life: rnd(2.2, 3.5), s0: 0.3 * size + 0.2, s1: 1.1 * size + 0.6, c0: [gray, gray, gray], c1: [gray * 2.6, gray * 2.6, gray * 2.6], a: 0.7, drag: 0.3 });
+  /**
+   * Bâtiment ou grosse unité endommagé (par image). Des foyers à des places fixes, tirées de l'identifiant `seed`,
+   * s'allument l'un après l'autre à mesure que les dégâts `damage` (0 à 1) montent : d'abord un filet de fumée
+   * grise, puis le premier foyer (FLAME_AT), puis les autres, chacun de plus en plus fort ; lueur au sol autour.
+   * (x, y, z) : pied de l'entité ; `h` : sa hauteur ; `r` : sa demi-largeur (cases).
+   */
+  burning(seed: number, x: number, y: number, z: number, h: number, r: number, damage: number, dt: number): void {
+    if (dt <= 0 || !this.inView(x, z, 2)) return;
+    const n = hearthCount(r);
+    const sz = Math.min(1.9, 0.55 + r * 0.42);
+    let lit = 0;
+    for (let k = 0; k < n; k++) {
+      const from = hearthAt(k, n);
+      if (k > 0 && damage < from) break;
+      hearthSpot(seed, k, SPOT);
+      const px = x + SPOT[0] * r;
+      const py = y + SPOT[2] * h;
+      const pz = z + SPOT[1] * r;
+      if (damage < from) {
+        this.wisp(px, py, pz, sz, 0.25 + (0.75 * damage) / from, dt);
+        break;
+      }
+      const q = Math.min(1, 0.35 + (damage - from) * 2.6);
+      // (les foyers secondaires sont plus petits et fument moins : la colonne de fumée vient surtout du premier)
+      this.hearth(px, py, pz, k === 0 ? sz : sz * 0.8, q, k === 0 ? 1 : 0.5, dt);
+      lit += q;
     }
-    if (damage > 0.55 && Math.random() < rate * dt * 1.3) {
-      this.fire.spawn({ x: x + rnd(-0.3, 0.3) * size, y: y - 0.2, z: z + rnd(-0.3, 0.3) * size, vy: rnd(0.8, 1.6), life: rnd(0.3, 0.6), s0: 0.25 * size + 0.15, s1: 0.1, c0: [3, 1.6, 0.4], c1: [1.5, 0.3, 0.05] });
+    if (lit > 0) this.fireGlow(x, y, z, r * 2.6 + 2.5, Math.min(0.85, 0.3 + lit * 0.18), dt);
+  }
+
+  /**
+   * Un foyer (par image), de taille `sz` (cases) et de force `q` (0 à 1) : langues de feu qui montent, lueur du
+   * cœur, braises emportées par le vent, fumée éclairée par les flammes au départ, qui noircit et grossit en
+   * montant. `smoke` : part de fumée (1 : colonne complète).
+   */
+  private hearth(x: number, y: number, z: number, sz: number, q: number, smoke: number, dt: number): void {
+    for (let i = 0, n = this.n((6 + 8 * q) * dt); i < n; i++) {
+      const w = sz * rnd(0.4, 0.68) * (0.6 + 0.4 * q);
+      const p = flameAt(x + rnd(-0.22, 0.22) * sz, y - 0.08 * sz, z + rnd(-0.22, 0.22) * sz);
+      p.vx = WIND[0] * rnd(0.4, 1.2); p.vy = rnd(0.5, 1.1) * sz; p.vz = WIND[1] * rnd(0.4, 1.2);
+      p.life = rnd(0.45, 0.9); p.s0 = w; p.s1 = w * 0.55; p.a = 0.9; p.tall = rnd(1.5, 2.5); p.shape = 1;
+      this.flames.spawn(p);
+    }
+    if (Math.random() < 4 * this.quality * dt) {
+      const p = at(x, y + 0.25 * sz, z, 1.5, 0.55, 0.12);
+      p.life = rnd(0.35, 0.6); p.s0 = 1.3 * sz; p.s1 = 1.8 * sz; p.a = 0.3 * q;
+      this.fire.spawn(p);
+    }
+    for (let i = 0, n = this.n((1.5 + 3.5 * q) * dt); i < n; i++) {
+      const p = at(x + rnd(-0.25, 0.25) * sz, y + rnd(0.1, 0.6) * sz, z + rnd(-0.25, 0.25) * sz, 3.6, 2.0, 0.6);
+      p.c1[0] = 1.8; p.c1[1] = 0.3; p.c1[2] = 0.04;
+      p.vx = WIND[0] * rnd(0.5, 2) + rnd(-0.5, 0.5); p.vy = rnd(1.4, 3.2); p.vz = WIND[1] * rnd(0.5, 2) + rnd(-0.5, 0.5);
+      p.life = rnd(1.1, 2.4); p.s0 = rnd(0.09, 0.15); p.s1 = 0.03; p.drag = 0.7; p.grav = 0.5;
+      this.fire.spawn(p);
+    }
+    for (let i = 0, n = this.n((1.6 + 2.2 * q) * smoke * dt); i < n; i++) {
+      const lit = rnd(0.75, 1.1);
+      const soot = rnd(0.05, 0.1);
+      const p = at(x + rnd(-0.2, 0.2) * sz, y + rnd(0.5, 1.1) * sz, z + rnd(-0.2, 0.2) * sz, 0.5 * lit, 0.24 * lit, 0.09 * lit);
+      p.c1[0] = soot; p.c1[1] = soot; p.c1[2] = soot * 1.05;
+      p.vx = WIND[0] * rnd(0.8, 1.8) + rnd(-0.15, 0.15); p.vy = rnd(1.2, 2); p.vz = WIND[1] * rnd(0.8, 1.8) + rnd(-0.15, 0.15);
+      p.life = rnd(2.6, 4.2); p.s0 = 0.45 * sz + 0.1; p.s1 = 1.7 * sz + 0.7; p.a = 0.5 + 0.3 * q; p.drag = 0.25; p.cr = 3.5;
+      this.smoke.spawn(p);
+    }
+  }
+
+  /** Filet de fumée grise (par image) d'un feu qui couve ou qui s'éteint, de force `k` (0 à 1). */
+  private wisp(x: number, y: number, z: number, sz: number, k: number, dt: number): void {
+    if (Math.random() > (1.2 + 5 * k) * this.quality * dt) return;
+    const g = rnd(0.16, 0.26);
+    const p = at(x + rnd(-0.15, 0.15) * sz, y, z + rnd(-0.15, 0.15) * sz, g, g, g);
+    p.c1[0] = p.c1[1] = p.c1[2] = g * 1.9;
+    p.vx = WIND[0] * rnd(0.8, 1.6) + rnd(-0.15, 0.15); p.vy = rnd(1, 1.7); p.vz = WIND[1] * rnd(0.8, 1.6) + rnd(-0.15, 0.15);
+    p.life = rnd(2, 3.2); p.s0 = 0.2 * sz + 0.12; p.s1 = 0.9 * sz + 0.4; p.a = 0.35 + 0.25 * k; p.drag = 0.3;
+    this.smoke.spawn(p);
+  }
+
+  /** Lueur d'un feu sur le sol (par image) : taches orangées brèves qui se chevauchent, de diamètre `size`. */
+  private fireGlow(x: number, y: number, z: number, size: number, gain: number, dt: number): void {
+    if (Math.random() > 3.2 * dt) return;
+    const g = Math.max(groundHeight(this.map, x, z), this.map.waterLevel * 0.08);
+    // (un appareil en vol n'éclaire pas le sol)
+    if (y - g > 1.5) return;
+    this.glow.spawn(x, g + 0.07, z, size * rnd(0.85, 1), size * rnd(1, 1.15), rnd(0.5, 0.9), this.normalAt(x, z), gain * rnd(0.6, 1));
+  }
+
+  /**
+   * Laisse en (x, z), à `up` cases du sol, un foyer de taille `sz` (cases) qui brûle `secs` secondes en
+   * faiblissant, puis fume et s'éteint.
+   */
+  ignite(x: number, z: number, up: number, sz: number, secs: number): void {
+    const g = groundHeight(this.map, x, z);
+    // (sous l'eau : rien ne brûle ; une carte sèche n'a pas d'eau, même au plus bas)
+    if (this.map.waterLevel > 0 && g < this.map.waterLevel * 0.08 + 0.02) return;
+    const f = this.fires;
+    const o = this.fireCursor * FIRE_S;
+    this.fireCursor = (this.fireCursor + 1) % FIRE_MAX;
+    f[o] = x; f[o + 1] = g + up; f[o + 2] = z; f[o + 3] = sz; f[o + 4] = secs; f[o + 5] = secs;
+  }
+
+  /** Foyers laissés par les destructions : le feu faiblit, puis il ne reste qu'un filet de fumée. */
+  private updateFires(dt: number): void {
+    const f = this.fires;
+    for (let o = 0; o < f.length; o += FIRE_S) {
+      if (f[o + 4] <= 0) continue;
+      const left = (f[o + 4] -= dt);
+      if (left <= 0 || !this.inView(f[o], f[o + 2], 2)) continue;
+      const k = left / f[o + 5];
+      if (k > 0.3) {
+        const q = (k - 0.3) / 0.7;
+        this.hearth(f[o], f[o + 1], f[o + 2], f[o + 3] * (0.6 + 0.4 * q), q, 0.7, dt);
+        this.fireGlow(f[o], f[o + 1], f[o + 2], f[o + 3] * 3 + 1.5, 0.15 + 0.25 * q, dt);
+      } else this.wisp(f[o], f[o + 1], f[o + 2], f[o + 3], k / 0.3, dt);
     }
   }
 
@@ -994,7 +876,9 @@ export class Effects {
     if (!this.inView(x, z, 2)) return;
     const q = this.quality;
     if (Math.random() < 14 * q * dt) {
-      this.fire.spawn({ x: x + rnd(-0.06, 0.06), y, z: z + rnd(-0.06, 0.06), vy: rnd(0.4, 1), life: rnd(0.2, 0.4), s0: 0.2, s1: 0.05, c0: [3, 1.5, 0.35], c1: [1.6, 0.35, 0.05] });
+      const p = flameAt(x + rnd(-0.06, 0.06), y - 0.05, z + rnd(-0.06, 0.06));
+      p.vy = rnd(0.3, 0.7); p.life = rnd(0.25, 0.45); p.s0 = 0.2; p.s1 = 0.1; p.tall = rnd(1.7, 2.4); p.shape = 1;
+      this.flames.spawn(p);
     }
     if (Math.random() < 3 * q * dt) {
       const g = rnd(0.12, 0.2);
@@ -1019,8 +903,11 @@ export class Effects {
   }
 
   update(dt: number, camera: THREE.Camera): void {
+    this.updateFires(dt);
     this.fire.update(dt, camera.quaternion, false);
+    this.flames.update(dt, camera.quaternion, false);
     this.smoke.update(dt, camera.quaternion, true);
+    this.glow.update(dt, glowFade);
     this.ambient.update(dt, camera.quaternion, true);
     this.ambientGlow.update(dt, camera.quaternion, true);
     this.debris.update(dt);
