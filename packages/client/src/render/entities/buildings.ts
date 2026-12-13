@@ -430,9 +430,9 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
       (e.diagIcon.array as Float32Array)[nd] = prio === 1 ? DIAG_PRIO_HIGH : DIAG_PRIO_LOW;
       nd++;
     }
-    // bâtiment endommagé : fumée, puis flammes
+    // bâtiment endommagé : fumée, puis foyers qui s'allument un à un (places fixes, tirées de son identifiant)
     if (frac < 0.6 && build >= 1 && def.cls !== BClass.Belt && def.cls !== BClass.Inserter && (!enemy || seen(cx, cz, 1))) {
-      fx.burning(cx, y + km.height * 0.85, cz, (0.6 - frac) / 0.6, Math.max(def.w, def.h) * 0.45, dt);
+      fx.burning(ref, cx, y, cz, km.height, Math.max(def.w, def.h) * 0.5, (0.6 - frac) / 0.6, dt);
     }
     const shown = !enemy || seen(cx, cz, 1);
     // bâtiment paralysé (ions, impulsion) : arcs électriques qui crépitent
