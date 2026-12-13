@@ -208,8 +208,8 @@ describe.each(Object.entries(SPLAYED))("pattes écartées articulées : %s", (ke
   });
 });
 
-describe("jambes à cheville : Mastodonte", () => {
-  const built = buildModel(UNIT_MODELS.mastodon);
+describe.each(["mastodon", "hauler"])("jambes à cheville : %s", (key) => {
+  const built = buildModel(UNIT_MODELS[key]);
   const pivot = (n: string) => built.pivots.find((p) => base(p.name) === n)!;
   const LEGS = ["av_d", "av_g", "ar_d", "ar_g"];
 

@@ -129,7 +129,7 @@ pub fn fixed_wing(kind: u16) -> bool {
 pub fn legged(kind: u16) -> bool {
     matches!(
         udef(kind).key,
-        "behemoth" | "commander" | "line_robot" | "assault_walker" | "siege_walker" | "shock_robot" | "heavy_artillery" | "spider" | "colossus" | "fortress" | "mastodon" | "beast_s" | "beast_m" | "beast_l" | "mastiff" | "shepherd"
+        "behemoth" | "commander" | "line_robot" | "assault_walker" | "siege_walker" | "shock_robot" | "heavy_artillery" | "spider" | "colossus" | "fortress" | "mastodon" | "hauler" | "beast_s" | "beast_m" | "beast_l" | "mastiff" | "shepherd"
     )
 }
 
