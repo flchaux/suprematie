@@ -14,7 +14,7 @@ import { UNIT_DESCS } from "../game/unitDescs.ts";
 import { BUILDING_DESCS } from "../game/buildingDescs.ts";
 import { sprite } from "../ui/sprites.ts";
 import { entryOrder, type Entry } from "./entries.ts";
-import { animState, animsFor, bodyDrop, pivotMatrix, pivotRoles, strideOf, type AnimKey, type PivotRole } from "./animate.ts";
+import { animState, animsFor, bodyDrop, bodySurge, pivotMatrix, pivotRoles, strideOf, type AnimKey, type PivotRole } from "./animate.ts";
 import { Stand } from "./stand.ts";
 import { sfx } from "../audio/sound.ts";
 
@@ -288,7 +288,8 @@ function poseModel(): void {
     st.torso = 0;
   }
   // marche : le corps descend un peu au bout du pas, pour que le pied en appui touche le sol
-  tmpRoot.makeScale(model.s, model.s, model.s).multiply(tmpM.makeTranslation(0, -bodyDrop(model.roles, model.built, st), 0));
+  // pattes écartées : le corps avance par poussées
+  tmpRoot.makeScale(model.s, model.s, model.s).multiply(tmpM.makeTranslation(0, -bodyDrop(model.roles, model.built, st), bodySurge(model.roles, st, model.stride, model.s)));
   model.body.setMatrixAt(0, tmpRoot);
   sendInstances(model.body);
   for (const pc of model.pieces) {

@@ -3,7 +3,7 @@
 import { describe, it, expect } from "vitest";
 import { buildModel, parseCond } from "../src/models/generator.ts";
 import * as THREE from "three/webgpu";
-import { GAIT_RAMP, HIP_SWING, gaitAmp, halfStride, kneeHip, legAngles, legCode, splayAngles, splayStride, stanceDrop, type LegAngles } from "../src/render/gait.ts";
+import { GAIT_RAMP, HIP_SWING, gaitAmp, halfStride, kneeHip, legAngles, legCode, splayAngles, splayStride, splaySurge, SPLAY_SURGE, stanceDrop, type LegAngles } from "../src/render/gait.ts";
 import { splayLegs, splayMatrix } from "../src/render/splayLegs.ts";
 import { UNIT_MODELS } from "../../../assets/models/units.ts";
 
@@ -125,24 +125,43 @@ describe("pattes écartées (araignée de siège)", () => {
       const foot = new THREE.Vector3(pos.getX(fi), pos.getY(fi), pos.getZ(fi));
       const leg = legCode(`patte_${nom}`);
       let drift = 0;
+      let flat = 0;
       let rise = 0;
       let z0: number | null = null;
+      let f0: number | null = null;
       for (let i = 0; i <= 64; i++) {
         // un demi-pas d'appui (cos > 0 : de -π/2 à π/2 pour la phase 1), puis le retour
         const p = -Math.PI / 2 + (i / 64) * 2 * Math.PI - (leg > 1 ? Math.PI : 0);
         const m = splayMatrix(new THREE.Matrix4(), knee.origin, hip.origin, s, splayAngles(p, leg, 1, { sweep: 0, lift: 0, knee: 0 }), 1);
         const w = foot.clone().applyMatrix4(m);
-        // le corps avance de `step` par demi-pas (π de phase)
-        const z = w.z + (p / Math.PI) * step;
+        // le corps avance de `step` par demi-pas (π de phase), par poussées (splaySurge) ; `flat` : à vitesse constante
+        const z = w.z + (p / Math.PI + splaySurge(p)) * step;
+        const zf = w.z + (p / Math.PI) * step;
         if (i <= 32) {
           expect(Math.abs(w.y - y0)).toBeLessThan(0.02);
           z0 ??= z;
+          f0 ??= zf;
           drift = Math.max(drift, Math.abs(z - z0));
+          flat = Math.max(flat, Math.abs(zf - f0));
         } else rise = Math.max(rise, w.y - y0);
       }
-      // sans balayage, le pied glisserait d'un demi-pas entier
-      expect(drift).toBeLessThan(step * 0.3);
+      // sans balayage, le pied glisserait d'un demi-pas entier ; le corps qui avance par poussées suit le pied posé
+      // mieux qu'à vitesse constante
+      expect(drift).toBeLessThan(step * 0.16);
+      expect(drift).toBeLessThan(flat * 0.8);
       expect(rise).toBeGreaterThan(0.3);
     }
+  });
+
+  it("le corps avance par poussées : vite au milieu de l'appui, presque arrêté à la relève, à sa place en moyenne", () => {
+    // vitesse du corps, en demi-pas par π de phase (1 : vitesse de la simulation)
+    const v = (p: number) => 1 + (Math.PI * (splaySurge(p + 1e-4) - splaySurge(p - 1e-4))) / 2e-4;
+    expect(v(0)).toBeCloseTo(1 + SPLAY_SURGE * (Math.PI / 2 - 1), 3);
+    expect(v(Math.PI)).toBeCloseTo(v(0), 3);
+    expect(v(Math.PI / 2 - 0.01)).toBeLessThan(0.2);
+    expect(v(0) / v(Math.PI / 2 - 0.01)).toBeGreaterThan(5);
+    // à chaque relève et au milieu de chaque appui, le corps est à la position de la simulation ; jamais loin
+    for (const p of [0, Math.PI / 2, Math.PI, -Math.PI / 2, 7 * Math.PI]) expect(Math.abs(splaySurge(p))).toBeLessThan(1e-9);
+    for (let i = 0; i < 100; i++) expect(Math.abs(splaySurge(i * 0.137))).toBeLessThan(0.12);
   });
 });

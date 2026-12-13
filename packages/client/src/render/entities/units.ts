@@ -7,7 +7,7 @@ import * as THREE from "three/webgpu";
 import { UNIT_WORDS, UF, Layer } from "@supreme/shared";
 import { condShown, depMatrix, recoilPhase, strikePhase, variantOf, wheelAngle, withTow, withVariant } from "../../models/generator.ts";
 import { BIRTH_TIME, birthScale, CHRYSALIS_STILL, chrysalisPose, eggPose, HUSK_LIFE, huskPose } from "../eggAnim.ts";
-import { GAIT_STILL, gaitAmp, halfStride, legAngles, splayAngles, splayStride, stanceDrop, type LegAngles, type SplayAngles } from "../gait.ts";
+import { GAIT_STILL, gaitAmp, halfStride, legAngles, splayAngles, splayStride, splaySurge, stanceDrop, type LegAngles, type SplayAngles } from "../gait.ts";
 import { splayMatrix } from "../splayLegs.ts";
 import { setTeamColor } from "../materials.ts";
 import { groundHeight, HSCALE } from "../terrain.ts";
@@ -170,6 +170,9 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     const amp = (st.amp = gaitAmp(st.amp ?? 0, per > GAIT_STILL, dt));
     // (pattes écartées : le pied en appui balaie à hauteur constante, le corps ne descend pas)
     if (amp > 0 && km.legs && !km.splayed) bob -= stanceDrop(hipY, legAngles(st.phase, 1, amp, LEG).hip);
+    // pattes écartées : le corps avance par poussées, au rythme des pattes posées, de part et d'autre de la position
+    // de la simulation (gait.ts, splaySurge)
+    const surge = amp > 0 && km.legs && km.splayed ? splaySurge(st.phase) * splayStride(hipY) * amp : 0;
     tmpQ.setFromAxisAngle(UP, Math.PI / 2 - facing);
     // œuf de la Souche : il respire, s'agite avant d'éclore, puis ouvre ses lèvres (le temps restant tient
     // la place de l'angle de tourelle) ; organisme qui vient d'en sortir : il grandit
@@ -288,7 +291,7 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     const sc = km.scale * (0.05 + 0.95 * emerge) * grow;
     // les origines des pivots sont à l'échelle du modèle : elles suivent l'unité quand elle grandit
     const og = sc / km.scale;
-    tmpM.compose(tmpV.set(x, y + bob, z), tmpQ, tmpS.set(sc, sc, sc));
+    tmpM.compose(tmpV.set(x + Math.cos(facing) * surge, y + bob, z + Math.sin(facing) * surge), tmpQ, tmpS.set(sc, sc, sc));
     km.body!.mesh.setMatrixAt(km.n, tmpM);
     setTeamColor(km.body!, km.n, emerge < 1 ? tmpC.copy(col).lerp(GHOST_TINT, 1 - emerge) : col);
     if (cart && buf[o + 6] >>> 16 !== 0) cartLoad(e, tmpM, buf[o + 6] >>> 16, sc);

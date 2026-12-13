@@ -5,7 +5,7 @@
 // « hélice »… tournent toujours, comme en jeu. Module pur : testé dans packages/client/test/visualiseur.test.ts.
 import * as THREE from "three/webgpu";
 import { depMatrix, parseCond, parseDep, parseRecoil, parseStrike, parseWheel, recoilPhase, strikePhase, wheelAngle, type BuiltModel, type DepStep, type PivotCond, type Recoil, type Strike } from "../models/generator.ts";
-import { halfStride, isHip, kneeHip, legAngles, legCode, splayAngles, splayStride, stanceDrop, type LegAngles, type Splay, type SplayAngles } from "../render/gait.ts";
+import { halfStride, isHip, kneeHip, legAngles, legCode, splayAngles, splayStride, splaySurge, stanceDrop, type LegAngles, type Splay, type SplayAngles } from "../render/gait.ts";
 import { splayLegs, splayMatrix } from "../render/splayLegs.ts";
 import { leafAngle } from "../render/gateAnim.ts";
 
@@ -157,6 +157,14 @@ export function bodyDrop(roles: PivotRole[], built: BuiltModel, st: AnimState): 
   // (pattes écartées : le pied en appui balaie à hauteur constante)
   if (!hipY || !st.amp || roles.some((r) => r.splay)) return 0;
   return stanceDrop(hipY, legAngles(st.phase, 1, st.amp, LEG).hip);
+}
+
+/**
+ * Avance du corps (unités du modèle, vers l'avant) d'un modèle à pattes écartées : par poussées, au rythme des pattes
+ * posées, comme en jeu (gait.ts, splaySurge) ; `stride` : demi-pas (cases), `s` : échelle du modèle (cases par unité).
+ */
+export function bodySurge(roles: PivotRole[], st: AnimState, stride: number, s: number): number {
+  return st.amp && roles.some((r) => r.splay) ? (splaySurge(st.phase) * stride * st.amp) / s : 0;
 }
 
 const LEG: LegAngles = { hip: 0, knee: 0 };

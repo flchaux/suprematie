@@ -63,6 +63,25 @@ export const SPLAY_MAX = 0.75;
  */
 export const SPLAY_STRIDE = 0.6;
 
+/**
+ * Part du déplacement d'une unité à pattes écartées qui suit l'élan des pattes posées : 0, le corps avance à vitesse
+ * constante (celle de la simulation) ; 1, il avance exactement à la vitesse où les pieds posés reculent (au plus vite
+ * au milieu de la poussée, arrêté quand les deux trépieds se relaient). Un peu moins de 1 : il ralentit sans s'arrêter.
+ */
+export const SPLAY_SURGE = 0.85;
+
+/**
+ * Avance du corps d'une unité à pattes écartées sur sa position de la simulation, en demi-pas (multiplier par
+ * `splayStride` et par l'amplitude de marche), à la phase `phase`. Le pied posé recule à une vitesse en |cos phase| :
+ * le corps qui le suit avance de (π/2)·|cos| demi-pas par π de phase au lieu de 1. L'écart, (π/2)·sin p − p sur
+ * chaque demi-pas p ∈ [−π/2, π/2], revient à 0 à chaque relève : en moyenne, l'unité est où la simulation la met
+ * (±0,11 demi-pas au plus).
+ */
+export function splaySurge(phase: number): number {
+  const p = phase - Math.PI * Math.round(phase / Math.PI);
+  return (SPLAY_SURGE / Math.PI) * ((Math.PI / 2) * Math.sin(p) - p);
+}
+
 /** Distance parcourue pendant un demi-pas, pour des pattes écartées dont les hanches sont à `hipY` du sol. */
 export function splayStride(hipY: number): number {
   return halfStride(hipY) * SPLAY_STRIDE;
