@@ -6,7 +6,8 @@ import * as THREE from "three/webgpu";
 import { buildingSize, buildModel, depMatrix, fallbackModel, condShown, parseCond, parseDep, parseRecoil, parseStrike, parseWheel, PLAYER_COLORS, unitSize, withHatches, withVariant } from "../../packages/client/src/models/generator.ts";
 import { RECEIVER_CLASSES } from "../../packages/shared/src/data.ts";
 import { teamInstancedMesh, setTeamColor, TEX_PER_TILE_UNIT, TEX_PER_TILE_BUILDING } from "../../packages/client/src/render/materials.ts";
-import { kneeHip, legAngles, legCode, splayAngles } from "../../packages/client/src/render/gait.ts";
+import { ankleKnee, kneeHip, legAngles, legCode, splayAngles } from "../../packages/client/src/render/gait.ts";
+import { legMatrix } from "../../packages/client/src/render/legChain.ts";
 import { splayLegs, splayMatrix } from "../../packages/client/src/render/splayLegs.ts";
 import { loadModelTextures, setTexturesEnabled } from "../../packages/client/src/render/textures.ts";
 import { UNIT_MODELS } from "../../assets/models/units.ts";
@@ -158,6 +159,8 @@ if (set !== "decor") list.forEach((d, i) => {
     const ang = legAngles((pas * Math.PI) / 2, leg, pas ? 1 : 0, { hip: 0, knee: 0 });
     const hipName = kneeHip(base);
     const hip = hipName ? built.pivots.find((h) => (parseCond(h.name)?.base ?? h.name) === hipName)?.origin : undefined;
+    const kneeName = ankleKnee(base);
+    const knee = kneeName ? built.pivots.find((h) => (parseCond(h.name)?.base ?? h.name) === kneeName)?.origin : undefined;
     // canon qui recule (« recul|… ») : ?recul=1 au plus loin (par défaut : en batterie) ; il vise comme une tourelle
     const recoil = parseRecoil(base);
     const recul = Number(params.get("recul") ?? 0);
@@ -167,7 +170,7 @@ if (set !== "decor") list.forEach((d, i) => {
       : steps
       ? depMatrix(steps, Number(params.get("dep") ?? (set === "units" && !d.key.startsWith("egg_") && !d.key.startsWith("chrysalis") ? 0 : 1)), 1)
       : hip
-        ? new THREE.Matrix4().makeTranslation(hip.x - p.origin.x, hip.y - p.origin.y, hip.z - p.origin.z).multiply(new THREE.Matrix4().makeRotationX(ang.hip)).multiply(new THREE.Matrix4().makeTranslation(p.origin.x - hip.x, p.origin.y - hip.y, p.origin.z - hip.z)).multiply(new THREE.Matrix4().makeRotationX(ang.knee))
+        ? legMatrix(new THREE.Matrix4(), p.origin, hip, knee ?? null, ang, 1).premultiply(new THREE.Matrix4().makeTranslation(-p.origin.x, -p.origin.y, -p.origin.z))
         : leg
           ? new THREE.Matrix4().makeRotationX(ang.hip)
           : recoil

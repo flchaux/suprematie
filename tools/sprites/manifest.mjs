@@ -149,6 +149,7 @@ export const UNITS = {
   spider: "a gigantic experimental spider walker with eight legs and a glowing laser emitter dome at the centre of its body",
   colossus: "a gigantic experimental humanoid colossus robot",
   fortress: "a gigantic experimental walking fortress with many turrets",
+  mastodon: "a gigantic experimental armored tank hull with a twin-howitzer turret on top, carried high on four tall articulated hydraulic legs with round flat feet",
   mothership: "a gigantic experimental flying saucer mothership",
   hyper_cruiser: "a gigantic experimental hyperspace cruiser starship",
   roach: "a gigantic experimental armoured tank shaped like a cockroach, segmented glossy carapace with wing covers, six jointed legs, long antennae, twin mandible cannons at the front",

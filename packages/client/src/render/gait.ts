@@ -4,7 +4,8 @@
 // Pivots des modèles : « jambe… » (cuisse, tourne à la hanche autour de l'axe x du modèle) et, s'il y en a,
 // « genou… » du même suffixe (tibia et pied, portés par la cuisse : « genou_d » suit « jambe_d »). Un angle
 // positif autour de x envoie le bas de la pièce vers l'arrière (-z) : hanche positive, pied en arrière ; genou
-// positif, tibia replié vers l'arrière (genou humain).
+// positif, tibia replié vers l'arrière (genou humain). Un pied à semelle peut avoir son pivot « cheville… » du même
+// suffixe, porté par le tibia : il tourne de −(hanche + genou), la semelle reste à plat (Mastodonte).
 //
 // Pattes écartées sur le côté (araignée) : « patte… » (hanche et cuisse) et « pgenou… » du même suffixe (tibia et
 // pied, portés par la cuisse : « pgenou_d1 » suit « patte_d1 »). La hanche balaie autour de l'axe vertical (pied vers
@@ -29,7 +30,7 @@ export const GAIT_STILL = 0.002;
  * n'est pas une jambe. Même règle pour « genou… », qui suit sa cuisse.
  */
 export function legCode(name: string): number {
-  if (!/^(jambe|genou|patte|pgenou)/.test(name)) return 0;
+  if (!/^(jambe|genou|cheville|patte|pgenou)/.test(name)) return 0;
   return 1 + (Number(/_g\b|_g_|_g$/.test(name)) ^ Number(/_ar/.test(name)));
 }
 
@@ -38,7 +39,12 @@ export function legCode(name: string): number {
  * pivot n'est pas un genou.
  */
 export function kneeHip(name: string): string | null {
-  return /^genou/.test(name) ? name.replace(/^genou/, "jambe") : /^pgenou/.test(name) ? name.replace(/^pgenou/, "patte") : null;
+  return /^(genou|cheville)/.test(name) ? name.replace(/^(genou|cheville)/, "jambe") : /^pgenou/.test(name) ? name.replace(/^pgenou/, "patte") : null;
+}
+
+/** Nom du tibia qui porte cette cheville (« cheville_av_d » → « genou_av_d »), null si le pivot n'est pas une cheville. */
+export function ankleKnee(name: string): string | null {
+  return /^cheville/.test(name) ? name.replace(/^cheville/, "genou") : null;
 }
 
 /** Pivot d'une cuisse (« jambe… » ou « patte… »), dont la hauteur fait la longueur du pas. */

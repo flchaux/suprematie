@@ -3,8 +3,9 @@
 import { describe, it, expect } from "vitest";
 import { buildModel, parseCond } from "../src/models/generator.ts";
 import * as THREE from "three/webgpu";
-import { GAIT_RAMP, HIP_SWING, gaitAmp, halfStride, kneeHip, legAngles, legCode, splayAngles, splayStride, splaySurge, SPLAY_SURGE, stanceDrop, type LegAngles } from "../src/render/gait.ts";
+import { ankleKnee, GAIT_RAMP, HIP_SWING, gaitAmp, halfStride, kneeHip, legAngles, legCode, splayAngles, splayStride, splaySurge, SPLAY_SURGE, stanceDrop, type LegAngles } from "../src/render/gait.ts";
 import { FOOT_EPS, splayLegs, splayMatrix } from "../src/render/splayLegs.ts";
+import { legMatrix } from "../src/render/legChain.ts";
 import { UNIT_MODELS } from "../../../assets/models/units.ts";
 
 const ang = (): LegAngles => ({ hip: 0, knee: 0 });
@@ -203,6 +204,65 @@ describe.each(Object.entries(SPLAYED))("pattes écartées articulées : %s", (ke
       expect(drift, `${key} ${nom}`).toBeLessThan(step * 0.16);
       expect(drift, `${key} ${nom}`).toBeLessThan(flat * 0.8);
       expect(rise, `${key} ${nom}`).toBeGreaterThan(minRise);
+    }
+  });
+});
+
+describe("jambes à cheville : Mastodonte", () => {
+  const built = buildModel(UNIT_MODELS.mastodon);
+  const pivot = (n: string) => built.pivots.find((p) => base(p.name) === n)!;
+  const LEGS = ["av_d", "av_g", "ar_d", "ar_g"];
+
+  it("lit la cheville : même phase que sa cuisse, portée par son tibia", () => {
+    expect([legCode("cheville_av_d"), legCode("cheville_av_g"), legCode("cheville_ar_d"), legCode("cheville_ar_g")]).toEqual([1, 2, 2, 1]);
+    expect([kneeHip("cheville_ar_g"), ankleKnee("cheville_ar_g"), ankleKnee("genou_ar_g")]).toEqual(["jambe_ar_g", "genou_ar_g", null]);
+    for (const k of LEGS) for (const n of ["jambe", "genou", "cheville"]) expect(pivot(`${n}_${k}`), `${n}_${k}`).toBeDefined();
+  });
+
+  it("la semelle reste à plat ; le pied en appui touche le sol et ne glisse pas ; au retour, il se lève", () => {
+    const y0 = built.box.min.y;
+    const hips = LEGS.map((k) => pivot(`jambe_${k}`));
+    const hipY = hips.reduce((a, p) => a + p.origin.y - y0, 0) / hips.length;
+    const step = halfStride(hipY);
+    for (const k of LEGS) {
+      const hip = pivot(`jambe_${k}`);
+      const knee = pivot(`genou_${k}`);
+      const ankle = pivot(`cheville_${k}`);
+      const leg = legCode(`jambe_${k}`);
+      // pied : centre de la semelle (points les plus bas de la cheville), dans le repère de la cheville
+      const pos = ankle.geometry.getAttribute("position");
+      let fy = Infinity;
+      for (let i = 0; i < pos.count; i++) fy = Math.min(fy, pos.getY(i));
+      const foot = new THREE.Vector3();
+      let n = 0;
+      for (let i = 0; i < pos.count; i++) {
+        if (pos.getY(i) > fy + FOOT_EPS) continue;
+        foot.add(new THREE.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i)));
+        n++;
+      }
+      foot.divideScalar(n);
+      let rise = 0;
+      let z0: number | null = null;
+      let drift = 0;
+      for (let i = 0; i <= 64; i++) {
+        const p = -Math.PI / 2 + (i / 64) * 2 * Math.PI - (leg > 1 ? Math.PI : 0);
+        const a = legAngles(p, leg, 1, ang());
+        const m = legMatrix(new THREE.Matrix4(), ankle.origin, hip.origin, knee.origin, a, 1);
+        // semelle à plat : l'axe vertical du pied reste vertical
+        const up = new THREE.Vector3(0, 1, 0).transformDirection(m);
+        expect(up.y, `${k} ${i}`).toBeGreaterThan(0.9999);
+        const w = foot.clone().applyMatrix4(m);
+        // le corps descend de stanceDrop pendant l'appui (render/entities/units.ts) et avance de `step` par demi-pas
+        const y = w.y - stanceDrop(hipY, legAngles(p, 1, 1, ang()).hip);
+        const z = w.z + (p / Math.PI) * step;
+        if (i <= 32) {
+          expect(Math.abs(y - y0), `${k} ${i}`).toBeLessThan(0.12);
+          z0 ??= z;
+          drift = Math.max(drift, Math.abs(z - z0));
+        } else rise = Math.max(rise, y - y0);
+      }
+      expect(drift, k).toBeLessThan(step * 0.25);
+      expect(rise, k).toBeGreaterThan(0.4);
     }
   });
 });
