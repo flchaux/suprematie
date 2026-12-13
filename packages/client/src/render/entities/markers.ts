@@ -6,6 +6,7 @@ import type { Frame } from "@supreme/shared";
 import { BUILDING_WORDS, ITEM_WORDS, BF, BClass, PACK1 } from "@supreme/shared";
 import { FLOOR_H } from "../liftAnim.ts";
 import { siteBarSize, type SiteBar } from "../siteBars.ts";
+import { DIAG_DEPLETED, DIAG_ICONS, DIAG_PAUSED, DIAG_PRIO_HIGH, DIAG_PRIO_LOW } from "../diagIcons.ts";
 import { groundHeight, HSCALE } from "../terrain.ts";
 import { sprite } from "../../ui/sprites.ts";
 import type { Entities } from "../entities.ts";
@@ -52,15 +53,9 @@ export function pushSiteBar(e: Entities, n: number, sb: SiteBar, cx: number, y: 
 /** Bâtiments qui affichent une icône de diagnostic. */
 export const DIAG_CLASSES = new Set<number>([BClass.Crafter, BClass.Extractor, BClass.Lab, BClass.Factory, BClass.Station, BClass.CargoPad, BClass.Turret, BClass.Radar, BClass.Shield, BClass.Organ]);
 
-/** Nombre d'icônes de l'atlas de diagnostic, celle de la pause et celles des priorités haute et basse. */
-export const DIAG_ICONS = 7;
-export const DIAG_PAUSED = 4;
-export const DIAG_PRIO_HIGH = 5;
-export const DIAG_PRIO_LOW = 6;
-
 /**
  * Atlas des icônes de diagnostic : sans énergie, entrée manquante, sortie bloquée, énergie faible, en pause, priorité
- * haute (chevrons dorés vers le haut), priorité basse (chevron bleu vers le bas).
+ * haute (chevrons dorés vers le haut), priorité basse (chevron bleu vers le bas), gisement épuisé (croix rouge).
  */
 export function diagAtlas(): THREE.Texture {
   const c = document.createElement("canvas");
@@ -150,6 +145,17 @@ export function diagAtlas(): THREE.Texture {
     chevron(DIAG_PRIO_HIGH, 40, true, "#ffd36b");
     disc(DIAG_PRIO_LOW, "#8fb3d9");
     chevron(DIAG_PRIO_LOW, 32, false, "#8fb3d9");
+    // gisement épuisé : croix rouge (l'extracteur ne repartira pas sans un autre gisement ou Forage profond)
+    disc(DIAG_DEPLETED, "#ff4d4d");
+    g.strokeStyle = "#ff4d4d";
+    g.lineWidth = 7;
+    g.lineCap = "round";
+    g.beginPath();
+    g.moveTo(DIAG_DEPLETED * 64 + 20, 20);
+    g.lineTo(DIAG_DEPLETED * 64 + 44, 44);
+    g.moveTo(DIAG_DEPLETED * 64 + 44, 20);
+    g.lineTo(DIAG_DEPLETED * 64 + 20, 44);
+    g.stroke();
   }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
