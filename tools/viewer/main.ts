@@ -6,7 +6,8 @@ import * as THREE from "three/webgpu";
 import { buildingSize, buildModel, depMatrix, fallbackModel, condShown, parseCond, parseDep, parseRecoil, parseStrike, parseWheel, PLAYER_COLORS, unitSize, withHatches, withVariant } from "../../packages/client/src/models/generator.ts";
 import { RECEIVER_CLASSES } from "../../packages/shared/src/data.ts";
 import { teamInstancedMesh, setTeamColor, TEX_PER_TILE_UNIT, TEX_PER_TILE_BUILDING } from "../../packages/client/src/render/materials.ts";
-import { kneeHip, legAngles, legCode } from "../../packages/client/src/render/gait.ts";
+import { kneeHip, legAngles, legCode, splayAngles } from "../../packages/client/src/render/gait.ts";
+import { splayLegs, splayMatrix } from "../../packages/client/src/render/splayLegs.ts";
 import { loadModelTextures, setTexturesEnabled } from "../../packages/client/src/render/textures.ts";
 import { UNIT_MODELS } from "../../assets/models/units.ts";
 import { BUILDING_MODELS } from "../../assets/models/buildings.ts";
@@ -135,6 +136,8 @@ if (set !== "decor") list.forEach((d, i) => {
   body.mesh.setMatrixAt(0, root);
   setTeamColor(body, 0, color);
   scene.add(body.mesh);
+  // pattes écartées (« patte… ») : balayage, levée et genou (render/splayLegs.ts)
+  const splays = splayLegs(built);
   for (const p of built.pivots) {
     // ?mods=ark_w_rail,ark_shield2 : améliorations installées (pivots « si:… » et « sauf:… ») ; ?var=2 : variante
     const cond = parseCond(p.name);
@@ -158,7 +161,10 @@ if (set !== "decor") list.forEach((d, i) => {
     // canon qui recule (« recul|… ») : ?recul=1 au plus loin (par défaut : en batterie) ; il vise comme une tourelle
     const recoil = parseRecoil(base);
     const recul = Number(params.get("recul") ?? 0);
-    const pose = steps
+    const splay = splays.get(base);
+    const pose = splay
+      ? splayMatrix(new THREE.Matrix4(), p.origin, hip ?? null, splay, splayAngles((pas * Math.PI) / 2, leg, pas ? 1 : 0, { sweep: 0, lift: 0, knee: 0 }), 1).premultiply(new THREE.Matrix4().makeTranslation(-p.origin.x, -p.origin.y, -p.origin.z))
+      : steps
       ? depMatrix(steps, Number(params.get("dep") ?? (set === "units" && !d.key.startsWith("egg_") && !d.key.startsWith("chrysalis") ? 0 : 1)), 1)
       : hip
         ? new THREE.Matrix4().makeTranslation(hip.x - p.origin.x, hip.y - p.origin.y, hip.z - p.origin.z).multiply(new THREE.Matrix4().makeRotationX(ang.hip)).multiply(new THREE.Matrix4().makeTranslation(p.origin.x - hip.x, p.origin.y - hip.y, p.origin.z - hip.z)).multiply(new THREE.Matrix4().makeRotationX(ang.knee))

@@ -5,6 +5,13 @@
 // « genou… » du même suffixe (tibia et pied, portés par la cuisse : « genou_d » suit « jambe_d »). Un angle
 // positif autour de x envoie le bas de la pièce vers l'arrière (-z) : hanche positive, pied en arrière ; genou
 // positif, tibia replié vers l'arrière (genou humain).
+//
+// Pattes écartées sur le côté (araignée) : « patte… » (hanche et cuisse) et « pgenou… » du même suffixe (tibia et
+// pied, portés par la cuisse : « pgenou_d1 » suit « patte_d1 »). La hanche balaie autour de l'axe vertical (pied vers
+// l'arrière pendant l'appui) et lève la patte pendant le retour, autour de l'axe horizontal perpendiculaire à la
+// patte ; le genou s'ouvre un peu pendant le retour (le tibia s'écarte, la pointe se relève) et se referme pour
+// l'appui (`splayAngles`, `splayOf`). Un genou haut au-dessus d'un tibia presque vertical : le replier vers le corps
+// tirerait le pied sous la coque sans le lever.
 
 /** Balancement de la hanche au bout du pas (radians). */
 export const HIP_SWING = 0.42;
@@ -22,13 +29,96 @@ export const GAIT_STILL = 0.002;
  * n'est pas une jambe. Même règle pour « genou… », qui suit sa cuisse.
  */
 export function legCode(name: string): number {
-  if (!/^(jambe|genou)/.test(name)) return 0;
+  if (!/^(jambe|genou|patte|pgenou)/.test(name)) return 0;
   return 1 + (Number(/_g\b|_g_|_g$/.test(name)) ^ Number(/_ar/.test(name)));
 }
 
-/** Nom de la cuisse qui porte ce genou (« genou_av_d » → « jambe_av_d »), null si le pivot n'est pas un genou. */
+/**
+ * Nom de la cuisse qui porte ce genou (« genou_av_d » → « jambe_av_d », « pgenou_d1 » → « patte_d1 »), null si le
+ * pivot n'est pas un genou.
+ */
 export function kneeHip(name: string): string | null {
-  return /^genou/.test(name) ? name.replace(/^genou/, "jambe") : null;
+  return /^genou/.test(name) ? name.replace(/^genou/, "jambe") : /^pgenou/.test(name) ? name.replace(/^pgenou/, "patte") : null;
+}
+
+/** Pivot d'une cuisse (« jambe… » ou « patte… »), dont la hauteur fait la longueur du pas. */
+export function isHip(name: string): boolean {
+  return /^(jambe|patte)/.test(name);
+}
+
+/** Pivot d'une patte écartée (« patte… ») ou de son genou (« pgenou… »). */
+export function isSplay(name: string): boolean {
+  return /^(patte|pgenou)/.test(name);
+}
+
+/** Levée d'une patte écartée au milieu du retour, autour de l'axe horizontal perpendiculaire à la patte (radians). */
+export const SPLAY_LIFT = 0.34;
+/** Ouverture du genou d'une patte écartée au milieu du retour (radians, tibia écarté, pointe relevée). */
+export const SPLAY_KNEE = 0.22;
+/** Balayage d'une patte écartée au plus (radians) : une patte courte ou tournée vers l'avant balaie plus. */
+export const SPLAY_MAX = 0.75;
+/**
+ * Pas des pattes écartées, en part de celui d'une jambe de même hauteur (`halfStride`) : des pas plus courts et plus
+ * rapides, sans quoi les pattes voisines se croiseraient au bout du balayage.
+ */
+export const SPLAY_STRIDE = 0.6;
+
+/** Distance parcourue pendant un demi-pas, pour des pattes écartées dont les hanches sont à `hipY` du sol. */
+export function splayStride(hipY: number): number {
+  return halfStride(hipY) * SPLAY_STRIDE;
+}
+
+/** Une patte écartée : axe de levée (horizontal, unitaire), sens et amplitude du balayage autour de la verticale. */
+export interface Splay {
+  ax: number;
+  az: number;
+  /** angle du balayage autour de y quand le pied est au plus en arrière (signe compris, radians) */
+  sweep: number;
+}
+
+/**
+ * Patte écartée d'après le modèle : hanche (x, z), genou (x, z ; la hanche elle-même s'il n'y en a pas) et pied (x, z),
+ * en unités du modèle ; `hipY` : hauteur moyenne des hanches au-dessus du pied, qui donne la longueur du pas
+ * (`splayStride`). Le balayage est réglé pour que le pied en appui recule d'un demi-pas, autant que le corps avance :
+ * il reste posé. L'axe de levée est perpendiculaire à la patte (de la hanche vers le genou), orienté pour que
+ * l'extérieur monte quand l'angle est positif.
+ */
+export function splayOf(hx: number, hz: number, kx: number, kz: number, fx: number, fz: number, hipY: number): Splay {
+  let ux = kx - hx;
+  let uz = kz - hz;
+  if (Math.hypot(ux, uz) < 1e-6) {
+    ux = hx;
+    uz = hz;
+  }
+  const ul = Math.hypot(ux, uz) || 1;
+  ux /= ul;
+  uz /= ul;
+  // pied à la distance r de la hanche : un balayage θ le déplace de r·θ le long de la tangente (uz, -ux), dont la
+  // composante vers l'arrière est |ux|
+  const r = Math.max(0.05, Math.hypot(fx - hx, fz - hz));
+  const back = Math.max(0.3, Math.abs(ux));
+  const sweep = Math.min(SPLAY_MAX, Math.asin(Math.min(0.95, (splayStride(hipY) / 2) / (r * back))));
+  return { ax: -uz, az: ux, sweep: ux >= 0 ? sweep : -sweep };
+}
+
+/** Angles d'une patte écartée : part du balayage (-1 à 1), levée de la hanche et ouverture du genou (radians). */
+export interface SplayAngles {
+  sweep: number;
+  lift: number;
+  knee: number;
+}
+
+/**
+ * Pose d'une patte écartée à la phase `phase`, mêmes règles que `legAngles` : appui quand le pied recule (cos > 0),
+ * patte posée, genou au repos ; retour quand il avance, patte levée et genou ouvert, au plus fort au milieu.
+ */
+export function splayAngles(phase: number, leg: number, amp: number, out: SplayAngles): SplayAngles {
+  const p = phase + (leg > 1 ? Math.PI : 0);
+  const c = Math.cos(p);
+  out.sweep = Math.sin(p) * amp;
+  out.lift = (c < 0 ? -c * SPLAY_LIFT : 0) * amp;
+  out.knee = (c < 0 ? -c * SPLAY_KNEE : 0) * amp;
+  return out;
 }
 
 /** Angles d'une jambe : hanche et genou (radians). */

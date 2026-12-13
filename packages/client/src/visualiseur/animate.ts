@@ -5,7 +5,8 @@
 // « hélice »… tournent toujours, comme en jeu. Module pur : testé dans packages/client/test/visualiseur.test.ts.
 import * as THREE from "three/webgpu";
 import { depMatrix, parseCond, parseDep, parseRecoil, parseStrike, parseWheel, recoilPhase, strikePhase, wheelAngle, type BuiltModel, type DepStep, type PivotCond, type Recoil, type Strike } from "../models/generator.ts";
-import { halfStride, kneeHip, legAngles, legCode, stanceDrop, type LegAngles } from "../render/gait.ts";
+import { halfStride, isHip, kneeHip, legAngles, legCode, splayAngles, splayStride, stanceDrop, type LegAngles, type Splay, type SplayAngles } from "../render/gait.ts";
+import { splayLegs, splayMatrix } from "../render/splayLegs.ts";
 import { leafAngle } from "../render/gateAnim.ts";
 
 export type AnimKey = "rest" | "move" | "aim" | "fire" | "deploy" | "work" | "open";
@@ -30,9 +31,12 @@ export interface PivotRole {
   wheel: number;
   /** battant de portail : 1 gond à gauche, -1 à droite, 0 sinon */
   leaf: number;
+  /** patte écartée (« patte… », « pgenou… »), null sinon */
+  splay: Splay | null;
 }
 
 export function pivotRoles(built: BuiltModel): PivotRole[] {
+  const splays = splayLegs(built);
   return built.pivots.map((p) => {
     const cond = parseCond(p.name);
     const name = cond?.base ?? p.name;
@@ -54,6 +58,7 @@ export function pivotRoles(built: BuiltModel): PivotRole[] {
       recoil: parseRecoil(name),
       wheel: parseWheel(name),
       leaf: /^battant_g/.test(name) ? 1 : /^battant_d/.test(name) ? -1 : 0,
+      splay: splays.get(name) ?? null,
     };
   });
 }
@@ -136,24 +141,26 @@ export function animState(key: AnimKey, t: number, opts: { dep0: number; speed: 
 
 /** Hauteur moyenne des hanches au-dessus du pied du modèle (unités du modèle ; 0 sans jambes). */
 export function hipHeight(roles: PivotRole[], built: BuiltModel): number {
-  const hips = roles.filter((r) => /^jambe/.test(r.name));
+  const hips = roles.filter((r) => isHip(r.name));
   return hips.length ? Math.max(0.01, hips.reduce((a, r) => a + r.origin.y - built.box.min.y, 0) / hips.length) : 0;
 }
 
 /** Distance d'un demi-pas (cases) pour un modèle à l'échelle `s` : d'après les hanches, sinon la hauteur. */
 export function strideOf(roles: PivotRole[], built: BuiltModel, s: number): number {
   const hipY = hipHeight(roles, built) * s;
-  return hipY > 0 ? halfStride(hipY) : Math.max(0.4, (built.box.max.y - built.box.min.y) * s * 0.7);
+  return hipY > 0 ? (roles.some((r) => r.splay) ? splayStride(hipY) : halfStride(hipY)) : Math.max(0.4, (built.box.max.y - built.box.min.y) * s * 0.7);
 }
 
 /** Enfoncement du corps au bout du pas (unités du modèle), pour que le pied en appui touche le sol. */
 export function bodyDrop(roles: PivotRole[], built: BuiltModel, st: AnimState): number {
   const hipY = hipHeight(roles, built);
-  if (!hipY || !st.amp) return 0;
+  // (pattes écartées : le pied en appui balaie à hauteur constante)
+  if (!hipY || !st.amp || roles.some((r) => r.splay)) return 0;
   return stanceDrop(hipY, legAngles(st.phase, 1, st.amp, LEG).hip);
 }
 
 const LEG: LegAngles = { hip: 0, knee: 0 };
+const SPLAY: SplayAngles = { sweep: 0, lift: 0, knee: 0 };
 const M = new THREE.Matrix4();
 
 /**
@@ -184,6 +191,9 @@ export function pivotMatrix(r: PivotRole, st: AnimState, s: number, turretAt: TH
     if (k > 0) out.multiply(M.makeTranslation(r.recoil.x * k, r.recoil.y * k, r.recoil.z * k));
   } else if (r.wheel > 0) {
     out.multiply(M.makeRotationX(wheelAngle(st.dist, r.wheel * s)));
+  } else if (r.splay) {
+    out.identity();
+    splayMatrix(out, o, r.hip, r.splay, splayAngles(st.phase, r.leg, st.amp, SPLAY), 1);
   } else if (r.leg !== 0) {
     legAngles(st.phase, r.leg, st.amp, LEG);
     if (r.hip) {

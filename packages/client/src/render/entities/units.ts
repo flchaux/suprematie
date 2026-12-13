@@ -7,7 +7,8 @@ import * as THREE from "three/webgpu";
 import { UNIT_WORDS, UF, Layer } from "@supreme/shared";
 import { condShown, depMatrix, recoilPhase, strikePhase, variantOf, wheelAngle, withTow, withVariant } from "../../models/generator.ts";
 import { BIRTH_TIME, birthScale, CHRYSALIS_STILL, chrysalisPose, eggPose, HUSK_LIFE, huskPose } from "../eggAnim.ts";
-import { GAIT_STILL, gaitAmp, halfStride, legAngles, stanceDrop, type LegAngles } from "../gait.ts";
+import { GAIT_STILL, gaitAmp, halfStride, legAngles, splayAngles, splayStride, stanceDrop, type LegAngles, type SplayAngles } from "../gait.ts";
+import { splayMatrix } from "../splayLegs.ts";
 import { setTeamColor } from "../materials.ts";
 import { groundHeight, HSCALE } from "../terrain.ts";
 import type { Entities } from "../entities.ts";
@@ -40,6 +41,7 @@ const smooth = (t: number): number => t * t * (3 - 2 * t);
  * passe une porte. */
 const PIV_BASE = new THREE.Matrix4();
 const LEG: LegAngles = { hip: 0, knee: 0 };
+const SPLAY: SplayAngles = { sweep: 0, lift: 0, knee: 0 };
 const GHOST_TINT = new THREE.Color(0xa8e8ff);
 
 /** Unités de l'image : icône en vue stratégique ou au radar, sinon modèle animé et ses repères. */
@@ -164,9 +166,10 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     // descend un peu au bout du pas, pour que le pied en appui touche le sol. Sans jambes (roue du droïde) :
     // d'après la taille du modèle
     const hipY = km.hipY + bob;
-    st.phase += ((per * 20 * dt) / (km.legs ? halfStride(hipY) : Math.max(0.4, km.height * 0.7))) * Math.PI;
+    st.phase += ((per * 20 * dt) / (km.legs ? (km.splayed ? splayStride(hipY) : halfStride(hipY)) : Math.max(0.4, km.height * 0.7))) * Math.PI;
     const amp = (st.amp = gaitAmp(st.amp ?? 0, per > GAIT_STILL, dt));
-    if (amp > 0 && km.legs) bob -= stanceDrop(hipY, legAngles(st.phase, 1, amp, LEG).hip);
+    // (pattes écartées : le pied en appui balaie à hauteur constante, le corps ne descend pas)
+    if (amp > 0 && km.legs && !km.splayed) bob -= stanceDrop(hipY, legAngles(st.phase, 1, amp, LEG).hip);
     tmpQ.setFromAxisAngle(UP, Math.PI / 2 - facing);
     // œuf de la Souche : il respire, s'agite avant d'éclore, puis ouvre ses lèvres (le temps restant tient
     // la place de l'angle de tourelle) ; organisme qui vient d'en sortir : il grandit
@@ -322,6 +325,11 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       } else if (p.wheel > 0) {
         // roue : elle tourne avec la distance parcourue
         tmpM2.multiply(tmpM3.makeRotationX(wheelAngle(st.dist ?? 0, p.wheel * sc)));
+      } else if (p.splay) {
+        // patte écartée : la hanche balaie autour de la verticale et lève la patte pendant le retour ; le genou,
+        // porté par elle, s'ouvre et relève la pointe (render/splayLegs.ts)
+        tmpM2.identity();
+        splayMatrix(tmpM2, p.origin, p.hip, p.splay, splayAngles(st.phase, p.leg, amp, SPLAY), og);
       } else if (p.leg !== 0) {
         // jambes opposées (gauche / droite, avant / arrière) : la cuisse tourne à la hanche ; le tibia (pivot
         // « genou… ») est porté par elle et plie au genou

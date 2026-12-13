@@ -2,7 +2,9 @@
 // pas, retour à la pose de repos à l'arrêt ; modèles : chaque genou a sa cuisse, les marcheurs et robots ont des genoux.
 import { describe, it, expect } from "vitest";
 import { buildModel, parseCond } from "../src/models/generator.ts";
-import { GAIT_RAMP, HIP_SWING, gaitAmp, halfStride, kneeHip, legAngles, legCode, stanceDrop, type LegAngles } from "../src/render/gait.ts";
+import * as THREE from "three/webgpu";
+import { GAIT_RAMP, HIP_SWING, gaitAmp, halfStride, kneeHip, legAngles, legCode, splayAngles, splayStride, stanceDrop, type LegAngles } from "../src/render/gait.ts";
+import { splayLegs, splayMatrix } from "../src/render/splayLegs.ts";
 import { UNIT_MODELS } from "../../../assets/models/units.ts";
 
 const ang = (): LegAngles => ({ hip: 0, knee: 0 });
@@ -78,6 +80,69 @@ describe("modèles à genoux", () => {
       expect(hips.length, key).toBeGreaterThanOrEqual(2);
       // chaque jambe (hors vérins de bond du Mâtin) a son genou
       for (const h of new Set(hips)) expect(knees, `${key} ${h}`).toContain(h.replace(/^jambe/, "genou"));
+    }
+  });
+});
+
+describe("pattes écartées (araignée de siège)", () => {
+  const built = buildModel(UNIT_MODELS.spider);
+  const splays = splayLegs(built);
+  const pivot = (n: string) => built.pivots.find((p) => base(p.name) === n)!;
+
+  it("lit les pivots « patte… » et « pgenou… » : six pattes, chacune avec son genou", () => {
+    expect([legCode("patte_d1"), legCode("pgenou_d2_ar"), legCode("patte_g_1"), kneeHip("pgenou_g_3")]).toEqual([1, 2, 2, "patte_g_3"]);
+    const hips = built.pivots.map((p) => base(p.name)).filter((n) => /^patte/.test(n));
+    expect(hips.length).toBe(6);
+    for (const h of hips) {
+      expect(splays.get(h)).toBeTruthy();
+      expect(splays.get(h.replace(/^patte/, "pgenou"))).toBe(splays.get(h));
+    }
+  });
+
+  it("au repos, rien ne bouge ; en marche, levée et genou seulement pendant le retour", () => {
+    expect(splayAngles(1.2, 1, 0, { sweep: 0, lift: 0, knee: 0 })).toEqual({ sweep: 0, lift: 0, knee: 0 });
+    for (let i = 0; i < 32; i++) {
+      const p = (i / 32) * 2 * Math.PI;
+      const a = splayAngles(p, 1, 1, { sweep: 0, lift: 0, knee: 0 });
+      if (Math.cos(p) >= 0) expect([a.lift, a.knee]).toEqual([0, 0]);
+      else expect(a.lift).toBeGreaterThan(0);
+    }
+  });
+
+  it("le pied en appui reste au sol et glisse à peine ; au retour, il se lève", () => {
+    const y0 = built.box.min.y;
+    const hips = built.pivots.filter((p) => /^(jambe|patte)/.test(base(p.name)));
+    const hipY = hips.reduce((a, p) => a + p.origin.y - y0, 0) / hips.length;
+    const step = splayStride(hipY);
+    for (const nom of ["d1", "d2_ar", "d3", "g_1"]) {
+      const hip = pivot(`patte_${nom}`);
+      const knee = pivot(`pgenou_${nom}`);
+      const s = splays.get(`patte_${nom}`)!;
+      // pied : le point le plus bas du tibia, dans le repère du genou
+      const pos = knee.geometry.getAttribute("position");
+      let fi = 0;
+      for (let i = 1; i < pos.count; i++) if (pos.getY(i) < pos.getY(fi)) fi = i;
+      const foot = new THREE.Vector3(pos.getX(fi), pos.getY(fi), pos.getZ(fi));
+      const leg = legCode(`patte_${nom}`);
+      let drift = 0;
+      let rise = 0;
+      let z0: number | null = null;
+      for (let i = 0; i <= 64; i++) {
+        // un demi-pas d'appui (cos > 0 : de -π/2 à π/2 pour la phase 1), puis le retour
+        const p = -Math.PI / 2 + (i / 64) * 2 * Math.PI - (leg > 1 ? Math.PI : 0);
+        const m = splayMatrix(new THREE.Matrix4(), knee.origin, hip.origin, s, splayAngles(p, leg, 1, { sweep: 0, lift: 0, knee: 0 }), 1);
+        const w = foot.clone().applyMatrix4(m);
+        // le corps avance de `step` par demi-pas (π de phase)
+        const z = w.z + (p / Math.PI) * step;
+        if (i <= 32) {
+          expect(Math.abs(w.y - y0)).toBeLessThan(0.02);
+          z0 ??= z;
+          drift = Math.max(drift, Math.abs(z - z0));
+        } else rise = Math.max(rise, w.y - y0);
+      }
+      // sans balayage, le pied glisserait d'un demi-pas entier
+      expect(drift).toBeLessThan(step * 0.3);
+      expect(rise).toBeGreaterThan(0.3);
     }
   });
 });
