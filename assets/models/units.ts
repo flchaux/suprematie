@@ -8,6 +8,7 @@ import { dragon } from "./experimentales/dragon.ts";
 import { fortress } from "./experimentales/fortress.ts";
 import { mastodon } from "./experimentales/mastodon.ts";
 import { hauler } from "./experimentales/porte-faix.ts";
+import { flameTank } from "./char-incendiaire.ts";
 import { hyper_cruiser } from "./experimentales/hyper_cruiser.ts";
 import { mothership } from "./experimentales/mothership.ts";
 import { roach } from "./experimentales/roach.ts";
@@ -1636,6 +1637,7 @@ export const UNIT_MODELS: Record<string, Model> = {
   // guardian : char moyen de ligne, glacis avant très épais couvert de blindage réactif, tourelle trapue à canon
   // moyen ; chenilles détaillées, garde-chenilles, tourelle à pans à tourelleau, fût d'acier à évacuateur et
   // frein de bouche ; pièces fines : boulons des briques réactives, grilles, lance-fumigènes
+  flame_tank: flameTank,
   guardian: {
     parts: [
       { use: "chenille_d", pos: [1.02, 0, 0], scale: [1.0, 1.04, 1.13], mirror: true },

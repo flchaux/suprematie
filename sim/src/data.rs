@@ -449,7 +449,7 @@ macro_rules! w {
     };
 }
 
-pub const WEAPONS: [WeaponDef; 163] = [
+pub const WEAPONS: [WeaponDef; 164] = [
     w!(90, 22, 20, Bullet, 40, 0, M_SURF),                              // 0 canon du commandant
     w!(220, 26, 20, Plasma, 40, 256, M_SURF),                           // 1 canon renforcé
     w!(14, 14, 20, Blaster, 35, 0, M_SURF),                             // 2 robot de ligne
@@ -634,6 +634,7 @@ pub const WEAPONS: [WeaponDef; 163] = [
     w!(26, 20, 8, Bullet, 50, 0, M_SURF | M_AIR, salvo: 2),            // 160 Mastodonte : mitrailleuses de flanc
     w!(40, 22, 10, Bullet, 45, 0, M_SURF, salvo: 2),                   // 161 Porte-faix : mitrailleuses jumelées de la tourelle
     w!(50, 30, 160, Rocket, 18, 192, M_SURF, salvo: 8, spread: 600, min_range: 4), // 162 Porte-faix : nacelles de roquettes des flancs
+    w!(9, 10, 54, Fire, 0, 320, M_SURF, sustain: 30),                   // 163 char incendiaire : lance-flammes de tourelle (1,5 s)
 ];
 /// Missiles tactiques : lance-missiles mobile, croiseur lance-missiles, lanceur de missiles tactiques (bâtiment). Ce
 /// sont les seuls tirs que la défense antimissile tactique abat (`tactical_missile`).
@@ -762,7 +763,7 @@ pub const T_LOGISTICS3: u8 = 31;
 /// Forage profond I (les quatre suivants à la suite, voir gisements.rs)
 pub const T_DEEP_MINING1: u8 = 134;
 
-pub const TECHS: [TechDef; 144] = [
+pub const TECHS: [TechDef; 145] = [
     t!("none", "Base", 0, 0, 0, [], ""),
     t!("automation", "Automatisation", 1, 10, 5, [], "Bras long, rail et gare, répartiteur ; améliorations : extracteur, générateur et dépôt"),
     t!("land_prod", "Production terrestre", 1, 15, 5, [], "Usine terrestre, drone ingénieur, robot de ligne, moto-glisseur, char léger"),
@@ -921,6 +922,7 @@ pub const TECHS: [TechDef; 144] = [
     t!("t_beacons", "Balises sismiques", 2, 12, 8, [T_T_HEAVY_SHOP], "Le pisteur plante des balises enfouies qui détectent les unités camouflées et les mines à 10 cases", race: RACE_TRANSH),
     t!("mastodon", "Mastodonte", 6, 65, 15, [36], "Mastodonte"),
     t!("hauler", "Porte-faix", 6, 55, 15, [36], "Porte-faix : marcheur de transport d'assaut"),
+    t!("incendiary", "Chars incendiaires", 3, 30, 10, [T_FLAMERS, T_ASSAULT], "Char incendiaire : lance-flammes sur chenilles"),
 ];
 /// Transhumants : Champs de mines (chariot mineur) et Balises sismiques (le pisteur les plante ; voir guerilla.rs).
 pub const T_T_MINEFIELDS: u8 = 140;
@@ -1038,6 +1040,8 @@ pub const T_FLAMERS: u8 = 132;
 pub const T_LASER_TURRET: u8 = 133;
 pub const T_MASTODON: u8 = 142;
 pub const T_HAULER: u8 = 143;
+/// Chars incendiaires (palier 3, après Lance-flammes et Assaut) : char incendiaire.
+pub const T_INCENDIARY: u8 = 144;
 /// Sous-marin chasseur : sonar de 30 cases, comme les grands navires (voir combat::update_visibility).
 pub const U_HUNTER_SUB: u16 = 101;
 /// Chrysalides de la Souche (voir metamorphose.rs).
@@ -1697,7 +1701,7 @@ pub const JAM_RADIUS: i32 = 12;
 /// intercepteurs embarqués au plus par porte-avions
 pub const CARRIER_WING: u16 = 6;
 
-pub const UNITS: [UnitDef; 128] = [
+pub const UNITS: [UnitDef; 129] = [
     UnitDef { key: "commander", name: "Robot de commandement", hp: 12000, speed: 22, radius: 180, weapons: &[0], vision: 26, factory: FactoryKind::None, build_power: 20, drones: 4, supply: 30, hold: 100, tier: 0, commander: true, ..UD },
     UnitDef { key: "eng1", name: "Drone ingénieur", layer: Layer::Hover, hp: 300, speed: 40, radius: 100, cost: &[(IRON_PLATE, 6), (GEAR, 2), (CIRCUIT, 2)], build: 6, tech: 2, build_power: 10, drones: 2, supply: 25, hold: 40, altitude: 160, ..UD },
     UnitDef { key: "eng3", name: "Drone ingénieur avancé", layer: Layer::Hover, hp: 700, speed: 45, radius: 110, cost: &[(STEEL, 5), (CIRCUIT, 4), (ENGINE, 2)], build: 10, tech: 10, build_power: 25, drones: 3, supply: 35, hold: 80, tier: 3, altitude: 170, ..UD },
@@ -1871,6 +1875,9 @@ pub const UNITS: [UnitDef; 128] = [
     UnitDef { key: "t_mine_cart", name: "Chariot mineur", layer: Layer::Hover, hp: 1200, speed: 26, radius: 160, vision: 16, cost: &[(STEEL, 20), (GEAR, 12), (CIRCUIT, 12), (AMMO, 10)], build: 32, tech: T_T_MINEFIELDS, tier: 3, race: RACE_TRANSH, ..UD },
     UnitDef { key: "mastodon", name: "Mastodonte", hp: 46000, speed: 18, radius: 760, weapons: &[159, 160], vision: 36, cost: &[(STEEL, 260), (PROCESSOR, 80), (COMPOSITE, 120), (ENERGY_CELL, 45)], build: 135, tech: T_MASTODON, factory: FactoryKind::Exp, tier: 6, ..UD },
     UnitDef { key: "hauler", name: "Porte-faix", hp: 30000, speed: 20, radius: 700, weapons: &[161, 162], carry: 12, vision: 32, cost: &[(STEEL, 180), (PROCESSOR, 50), (COMPOSITE, 80), (ENERGY_CELL, 25)], build: 100, tech: T_HAULER, factory: FactoryKind::Exp, tier: 6, ..UD },
+    // Char incendiaire (palier 3) : lance-flammes de courte portée sur chenilles, contre l'infanterie, les organismes et
+    // les essaims (famille Feu : moitié moins contre les blindés et les bâtiments)
+    UnitDef { key: "flame_tank", name: "Char incendiaire", hp: 1400, speed: 26, radius: 150, weapons: &[163], cost: &[(STEEL, 6), (FUEL, 6), (GEAR, 3), (CIRCUIT, 2)], build: 10, tech: T_INCENDIARY, tier: 3, ..UD },
 ];
 
 /// Vitesse d'une unité en sous-unités par tick.
