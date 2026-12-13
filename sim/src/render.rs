@@ -198,6 +198,10 @@ fn upgrade_permille(bb: &Building) -> i32 {
     }
 }
 
+/// Mot 7 d'un bâtiment, bits 16-23 (objet qui manque + 1) : valeur réservée d'un extracteur dont le gisement de
+/// minerai est vide (aucun objet n'a cet indice ; `MISSING_DEPLETED` dans packages/shared/src/render.ts).
+pub const MISSING_DEPLETED: i32 = 0xff;
+
 /// `broods` : portées en train de couver par couveuse (ponte::litter_counts).
 fn building_words(w: &World, b: usize, broods: &[(u32, u32)], out: &mut Vec<i32>) {
     let bb = &w.buildings[b];
@@ -221,7 +225,8 @@ fn building_words(w: &World, b: usize, broods: &[(u32, u32)], out: &mut Vec<i32>
         flags |= 16;
     }
     // diagnostics pour l'interface : 32 entrée manquante, 64 sortie bloquée, 128 énergie insuffisante ;
-    // `missing` : l'objet qui manque + 1 (0 : aucun, ou pas d'objet précis), mot 7 bits 16-23 (calque des goulots)
+    // `missing` : l'objet qui manque + 1 (0 : aucun, ou pas d'objet précis ; MISSING_DEPLETED : gisement épuisé),
+    // mot 7 bits 16-23 (calque des goulots, icône de diagnostic)
     let mut missing = 0i32;
     if bb.complete() {
         match def.class {
@@ -237,8 +242,11 @@ fn building_words(w: &World, b: usize, broods: &[(u32, u32)], out: &mut Vec<i32>
                 }
             }
             BClass::Extractor if bb.out >= 5 => flags |= 64,
-            // gisement de minerai vide (gisements.rs) : entrée manquante, sans objet précis (« Gisement épuisé »)
-            BClass::Extractor if crate::gisements::rate_of(w, b) == 0 => flags |= 32,
+            // gisement de minerai vide (gisements.rs) : entrée manquante, marquée « gisement épuisé » (croix rouge)
+            BClass::Extractor if crate::gisements::rate_of(w, b) == 0 => {
+                flags |= 32;
+                missing = MISSING_DEPLETED;
+            }
             BClass::Lab if !bb.working => {
                 if let Some(t) = w.players.get(bb.owner as usize).map(|p| p.research).filter(|&t| t != 0) {
                     flags |= 32;
