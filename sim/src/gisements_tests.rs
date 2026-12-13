@@ -62,6 +62,20 @@ fn run(w: &mut World, b: usize, n: u32) -> (u32, u32) {
     (w.players[0].produced[it] - p0, empty)
 }
 
+/// Diagnostic du bâtiment `b` dans l'image : drapeaux d'entrée manquante et de sortie bloquée (32, 64), et mot 7,
+/// bits 16-23 (objet qui manque + 1, ou `MISSING_DEPLETED`).
+fn diag(w: &World, b: usize) -> (i32, i32) {
+    use crate::render::{render, BUILDING_WORDS, HEADER, PLAYER_WORDS, UNIT_WORDS};
+    let buf = render(w, 0, 0, w.map.w, w.map.h, 2, 0, false);
+    let off = HEADER + buf[2] as usize * PLAYER_WORDS + buf[3] as usize * UNIT_WORDS;
+    let r = w.building_ref(b) as i32;
+    (0..buf[4] as usize)
+        .map(|i| off + i * BUILDING_WORDS)
+        .find(|&o| buf[o] == r)
+        .map(|o| ((buf[o + 1] >> 20) & (32 | 64), (buf[o + 7] >> 16) & 0xff))
+        .expect("bâtiment absent de l'image")
+}
+
 /// Sur un gisement de minerai, l'extracteur des Industriels sort 20 % de plus qu'avant (0,8 unité par seconde au
 /// lieu de 2/3) ; chaque unité entame le gisement, et la fiche et l'export le disent.
 #[test]
@@ -73,6 +87,7 @@ fn extractor_is_faster_and_draws_the_ore() {
     let (n, empty) = run(&mut w, e, 1200);
     assert!((47..=48).contains(&n), "0,8 unité par seconde pendant 60 s : {n}");
     assert_eq!(empty, 0);
+    assert_eq!(diag(&w, e), (0, 0), "en marche : aucun diagnostic");
     assert_eq!(puits::drawn(&w, iron), n, "chaque unité entame le gisement");
     assert_eq!(gisements::left(&w, iron, 0), ORE_RESERVE[0] - n);
     let lv = gisements::levels(&w, 0);
@@ -100,6 +115,8 @@ fn empty_deposit_stops_the_extractor() {
     assert!(!w.buildings[e].working, "l'extracteur est à l'arrêt");
     assert_eq!(crate::buildings::flow_max(&w, e), 0, "débit maximal nul");
     assert!(w.buildings[e].wake > w.tick, "il dort et relit son gisement de temps en temps");
+    // dans l'image : entrée manquante, marquée « gisement épuisé » (le client y met une croix rouge)
+    assert_eq!(diag(&w, e), (32, crate::render::MISSING_DEPLETED));
     let (n, empty) = run(&mut w, e, 2400);
     assert_eq!((n, empty), (0, 0), "plus rien ensuite");
 }

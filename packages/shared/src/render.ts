@@ -146,13 +146,23 @@ export function prioOf(buf: Int32Array, o: number): number {
   return (buf[o + 1] >>> 30) & 3;
 }
 
+/** Mot 7 d'un bâtiment, bits 16-23 : valeur réservée d'un extracteur dont le gisement de minerai est vide
+ * (MISSING_DEPLETED dans sim/src/render.rs). */
+export const MISSING_DEPLETED = 0xff;
+
 /**
  * Mot 7 d'un bâtiment (hors tapis), bits 16-23 : l'objet qui lui manque (entrée manquante, `BF.NO_INPUT`) :
  * ingrédient d'un fabricant, composant d'une usine, lot de données d'un laboratoire des Industriels, sève d'un
- * ganglion ; -1 : aucun, ou pas d'objet précis.
+ * ganglion ; -1 : aucun, ou pas d'objet précis (gisement épuisé : `depletedOf`).
  */
 export function missingItemOf(buf: Int32Array, o: number): number {
-  return ((buf[o + 7] >>> 16) & 0xff) - 1;
+  const m = (buf[o + 7] >>> 16) & 0xff;
+  return m === MISSING_DEPLETED ? -1 : m - 1;
+}
+
+/** Extracteur arrêté parce que son gisement de minerai est vide (avec `BF.NO_INPUT`). */
+export function depletedOf(buf: Int32Array, o: number): boolean {
+  return ((buf[o + 7] >>> 16) & 0xff) === MISSING_DEPLETED;
 }
 
 export interface PlayerView {
