@@ -5,6 +5,7 @@ import { aeration, antenne, boulons, cable, caisse, echappement, faisceau, frett
 import { colossus } from "./experimentales/colossus.ts";
 import { dragon } from "./experimentales/dragon.ts";
 import { fortress } from "./experimentales/fortress.ts";
+import { mastodon } from "./experimentales/mastodon.ts";
 import { hyper_cruiser } from "./experimentales/hyper_cruiser.ts";
 import { mothership } from "./experimentales/mothership.ts";
 import { roach } from "./experimentales/roach.ts";
@@ -2139,6 +2140,7 @@ export const UNIT_MODELS: Record<string, Model> = {
   star_cruiser,
   colossus,
   fortress,
+  mastodon,
   mothership,
   hyper_cruiser,
   // variantes des paliers supérieurs (voir paliers-terre-mer.ts et paliers-air.ts)

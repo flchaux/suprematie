@@ -3,7 +3,7 @@
 import * as THREE from "three/webgpu";
 import { modelTop, parseCond, parseDep, parseRecoil, parseStrike, parseWheel, type buildModel, type DepStep, type PivotCond, type Recoil, type Strike } from "../../models/generator.ts";
 import { teamGeometry, teamInstancedMesh, type TeamMesh } from "../materials.ts";
-import { isHip, kneeHip, legCode, surgeMax, type Splay } from "../gait.ts";
+import { ankleKnee, isHip, kneeHip, legCode, surgeMax, type Splay } from "../gait.ts";
 import { splayLegs } from "../splayLegs.ts";
 import { sendRange } from "./common.ts";
 
@@ -16,7 +16,7 @@ export type Built = ReturnType<typeof buildModel>;
  */
 export class KindMesh {
   body: TeamMesh | null = null;
-  pivots: { tm: TeamMesh; /** instances de cette image, pour une pièce d'amélioration (les autres : `n` du modèle) */ n: number; origin: THREE.Vector3; spin: boolean; leg: number; wave: number; mode: number; slide: number; dep: DepStep[] | null; cond: PivotCond | null; fixed: boolean; strike: Strike | null; /** recul d'un canon (« recul|x,y,z#… »), null sinon */ recoil: Recoil | null; /** roue (« roue|R#… ») : son rayon, 0 sinon */ wheel: number; /** pivot « tourelle » (haut du corps) */ tur: boolean; /** genou : origine de sa cuisse (pivot « jambe… » du même suffixe, à l'échelle), null sinon */ hip: THREE.Vector3 | null; /** battant de portail : 1 « battant_g » (gond à gauche), -1 « battant_d », 0 sinon */ leaf: number; /** patte écartée (« patte… », « pgenou… », gait.ts), null sinon */ splay: Splay | null }[] = [];
+  pivots: { tm: TeamMesh; /** instances de cette image, pour une pièce d'amélioration (les autres : `n` du modèle) */ n: number; origin: THREE.Vector3; spin: boolean; leg: number; wave: number; mode: number; slide: number; dep: DepStep[] | null; cond: PivotCond | null; fixed: boolean; strike: Strike | null; /** recul d'un canon (« recul|x,y,z#… »), null sinon */ recoil: Recoil | null; /** roue (« roue|R#… ») : son rayon, 0 sinon */ wheel: number; /** pivot « tourelle » (haut du corps) */ tur: boolean; /** genou ou cheville : origine de sa cuisse (pivot « jambe… » du même suffixe, à l'échelle), null sinon */ hip: THREE.Vector3 | null; /** cheville : origine de son tibia (« genou… », à l'échelle), null sinon */ knee: THREE.Vector3 | null; /** battant de portail : 1 « battant_g » (gond à gauche), -1 « battant_d », 0 sinon */ leaf: number; /** patte écartée (« patte… », « pgenou… », gait.ts), null sinon */ splay: Splay | null }[] = [];
   /** axe du haut du corps (origine du pivot « tourelle », à l'échelle) : les pivots de frappe tournent autour */
   turretAt = new THREE.Vector3();
   cap = 0;
@@ -125,6 +125,8 @@ export class KindMesh {
       const leg = legCode(name);
       const hipName = kneeHip(name);
       const hipP = hipName ? this.built.pivots.find((h) => (parseCond(h.name)?.base ?? h.name) === hipName) : undefined;
+      const kneeName = ankleKnee(name);
+      const kneeP = kneeName ? this.built.pivots.find((h) => (parseCond(h.name)?.base ?? h.name) === kneeName) : undefined;
       // anneau d'un corps qui ondule (« ondule1 », « ondule2 »… de la tête vers la queue), 0 sinon
       const wave = Number(/^ondule(\d+)/.exec(p.name)?.[1] ?? 0);
       // droïde roulant : 1 « boule » (roulé), 2 « deplie… » (déployé), 3 « deplie_tourelle » (déployé, vise), aussi
@@ -134,7 +136,7 @@ export class KindMesh {
       // « chenille_p0.25 » : crampons du brin supérieur d'une chenille, qui glissent vers l'avant quand l'unité
       // roule, d'un pas (0,25 unité du modèle) par période ; 0 sinon
       const slide = Number(/^chenille_p([\d.]+)/.exec(name)?.[1] ?? 0);
-      return { tm, n: 0, origin: p.origin.clone().multiplyScalar(this.scale), spin: /rotor|helice|foret|radar|cristal|feu/.test(name) || (!cond && /emetteur/.test(name)), leg, wave, mode, slide, dep: parseDep(name), cond, fixed: !!cond && /^fixe/.test(name), strike: parseStrike(name), recoil: parseRecoil(name), wheel: parseWheel(name), tur: name === "tourelle", hip: hipP ? hipP.origin.clone().multiplyScalar(this.scale) : null, leaf: /^battant_g/.test(name) ? 1 : /^battant_d/.test(name) ? -1 : 0, splay: splays.get(name) ?? null };
+      return { tm, n: 0, origin: p.origin.clone().multiplyScalar(this.scale), spin: /rotor|helice|foret|radar|cristal|feu/.test(name) || (!cond && /emetteur/.test(name)), leg, wave, mode, slide, dep: parseDep(name), cond, fixed: !!cond && /^fixe/.test(name), strike: parseStrike(name), recoil: parseRecoil(name), wheel: parseWheel(name), tur: name === "tourelle", hip: hipP ? hipP.origin.clone().multiplyScalar(this.scale) : null, knee: kneeP ? kneeP.origin.clone().multiplyScalar(this.scale) : null, leaf: /^battant_g/.test(name) ? 1 : /^battant_d/.test(name) ? -1 : 0, splay: splays.get(name) ?? null };
     });
     const tur = this.built.pivots.find((p) => (parseCond(p.name)?.base ?? p.name) === "tourelle");
     this.turretAt.copy(tur?.origin ?? this.turretAt.set(0, 0, 0)).multiplyScalar(this.scale);

@@ -9,6 +9,7 @@ import { condShown, depMatrix, recoilPhase, strikePhase, unitSize, variantOf, wh
 import { BIRTH_TIME, birthScale, CHRYSALIS_STILL, chrysalisPose, eggPose, HUSK_LIFE, huskPose } from "../eggAnim.ts";
 import { footfalls, GAIT_STILL, gaitAmp, halfStride, legAngles, splayAngles, splayStride, stanceDrop, stepSurge, stepWeight, surgeCadence, type LegAngles, type SplayAngles } from "../gait.ts";
 import { splayMatrix } from "../splayLegs.ts";
+import { legMatrix } from "../legChain.ts";
 import { setTeamColor } from "../materials.ts";
 import { groundHeight, HSCALE } from "../terrain.ts";
 import type { Entities } from "../entities.ts";
@@ -358,12 +359,9 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         splayMatrix(tmpM2, p.origin, p.hip, p.splay, splayAngles(st.phase, p.leg, amp, SPLAY), og);
       } else if (p.leg !== 0) {
         // jambes opposées (gauche / droite, avant / arrière) : la cuisse tourne à la hanche ; le tibia (pivot
-        // « genou… ») est porté par elle et plie au genou
-        legAngles(st.phase, p.leg, amp, LEG);
-        if (p.hip) {
-          tmpM2.makeTranslation(p.hip.x * og, p.hip.y * og, p.hip.z * og).multiply(tmpM3.makeRotationX(LEG.hip));
-          tmpM2.multiply(tmpM3.makeTranslation((p.origin.x - p.hip.x) * og, (p.origin.y - p.hip.y) * og, (p.origin.z - p.hip.z) * og)).multiply(tmpM3.makeRotationX(LEG.knee));
-        } else tmpM2.multiply(tmpM3.makeRotationX(LEG.hip));
+        // « genou… ») est porté par elle et plie au genou ; la cheville (« cheville… »), portée par le tibia, garde
+        // la semelle à plat (render/legChain.ts)
+        legMatrix(tmpM2, p.origin, p.hip, p.knee, legAngles(st.phase, p.leg, amp, LEG), og);
       } else if (p.mode === 1) {
         // boule du droïde : elle roule (un tour par circonférence parcourue)
         tmpM2.multiply(tmpM3.makeRotationX(st.phase * 0.9));

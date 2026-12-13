@@ -5,8 +5,9 @@
 // « hélice »… tournent toujours, comme en jeu. Module pur : testé dans packages/client/test/visualiseur.test.ts.
 import * as THREE from "three/webgpu";
 import { depMatrix, parseCond, parseDep, parseRecoil, parseStrike, parseWheel, recoilPhase, strikePhase, wheelAngle, type BuiltModel, type DepStep, type PivotCond, type Recoil, type Strike } from "../models/generator.ts";
-import { halfStride, isHip, kneeHip, legAngles, legCode, splayAngles, splayStride, stanceDrop, stepSurge, surgeCadence, surgeMax, type LegAngles, type Splay, type SplayAngles } from "../render/gait.ts";
+import { ankleKnee, halfStride, isHip, kneeHip, legAngles, legCode, splayAngles, splayStride, stanceDrop, stepSurge, surgeCadence, surgeMax, type LegAngles, type Splay, type SplayAngles } from "../render/gait.ts";
 import { splayLegs, splayMatrix } from "../render/splayLegs.ts";
+import { legMatrix } from "../render/legChain.ts";
 import { leafAngle } from "../render/gateAnim.ts";
 
 export type AnimKey = "rest" | "move" | "aim" | "fire" | "deploy" | "work" | "open";
@@ -19,6 +20,8 @@ export interface PivotRole {
   origin: THREE.Vector3;
   leg: number;
   hip: THREE.Vector3 | null;
+  /** cheville : origine de son tibia (« genou… »), null sinon */
+  knee: THREE.Vector3 | null;
   wave: number;
   /** droïde roulant : 1 boule, 2 pièces déployées, 3 tourelle déployée ; 4 EPPZ d'une ruine */
   mode: number;
@@ -42,12 +45,15 @@ export function pivotRoles(built: BuiltModel): PivotRole[] {
     const name = cond?.base ?? p.name;
     const hipName = kneeHip(name);
     const hipP = hipName ? built.pivots.find((h) => (parseCond(h.name)?.base ?? h.name) === hipName) : undefined;
+    const kneeName = ankleKnee(name);
+    const kneeP = kneeName ? built.pivots.find((h) => (parseCond(h.name)?.base ?? h.name) === kneeName) : undefined;
     return {
       name,
       cond,
       origin: p.origin.clone(),
       leg: legCode(name),
       hip: hipP ? hipP.origin.clone() : null,
+      knee: kneeP ? kneeP.origin.clone() : null,
       wave: Number(/^ondule(\d+)/.exec(p.name)?.[1] ?? 0),
       mode: /^boule/.test(name) ? 1 : /^deplie_tourelle/.test(name) ? 3 : /^deplie/.test(name) ? 2 : /^eppz/.test(name) ? 4 : 0,
       slide: Number(/^chenille_p([\d.]+)/.exec(name)?.[1] ?? 0),
@@ -206,11 +212,7 @@ export function pivotMatrix(r: PivotRole, st: AnimState, s: number, turretAt: TH
     out.identity();
     splayMatrix(out, o, r.hip, r.splay, splayAngles(st.phase, r.leg, st.amp, SPLAY), 1);
   } else if (r.leg !== 0) {
-    legAngles(st.phase, r.leg, st.amp, LEG);
-    if (r.hip) {
-      out.makeTranslation(r.hip.x, r.hip.y, r.hip.z).multiply(M.makeRotationX(LEG.hip));
-      out.multiply(M.makeTranslation(o.x - r.hip.x, o.y - r.hip.y, o.z - r.hip.z)).multiply(M.makeRotationX(LEG.knee));
-    } else out.multiply(M.makeRotationX(LEG.hip));
+    legMatrix(out, o, r.hip, r.knee, legAngles(st.phase, r.leg, st.amp, LEG), 1);
   } else if (r.mode === 1) {
     out.multiply(M.makeRotationX(st.phase * 0.9));
   } else if (r.mode === 2) {
