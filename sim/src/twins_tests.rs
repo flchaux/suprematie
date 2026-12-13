@@ -415,3 +415,53 @@ fn lab_row_fed_from_one_side_shares_packs() {
     }
     assert_eq!(used + held + left, injected, "rien ne se perd ni ne se duplique");
 }
+
+// ---------- Longue rangée : le débit du partage ne dépend pas de sa longueur ----------
+
+/// Six fonderies d'acier puis douze fonderies de plaques, collées en une rangée : seule la fonderie de plaques
+/// du milieu livre à l'acier (transfert direct), les autres lui remettent leurs plaques de proche en proche, et
+/// l'acier se les partage de proche en proche aussi. Les plaques produites (12 × 1 / 40 ticks) dépassent ce que
+/// l'acier consomme (6 × 5 / 160 ticks) : aucune fonderie d'acier ne doit manquer de plaques, même la plus
+/// éloignée (avec un seul objet par passage, elle ne tournait jamais), et rien ne se perd ni ne se duplique.
+#[test]
+fn long_twin_row_feeds_its_far_end() {
+    const STEEL: usize = 6;
+    const TICKS: u32 = 12_000;
+    let mut w = world();
+    let ms: Vec<usize> = (0..18).map(|k| put(&mut w, B_FURNACE, 90 + 2 * k, 100, 0)).collect();
+    let recipe = |key: &str| RECIPES.iter().position(|r| r.key == key).unwrap() as i32;
+    for (k, &m) in ms.iter().enumerate() {
+        let id = w.building_ref(m) as i32;
+        w.step(&[4, crate::orders::O_SET_RECIPE, 0, id, recipe(if k < STEEL { "steel" } else { "iron_plate" })]);
+    }
+    assert_eq!(twins_of(&w, ms[0]), vec![ms[1]]);
+    assert_eq!(twins_of(&w, ms[STEEL]), vec![ms[STEEL + 1]], "acier et plaques ne sont pas jumelles");
+    assert!(own_feed(&w, ms[STEEL - 1]) && !own_feed(&w, ms[0]));
+    let mut c = Crafts::new(ms.len());
+    let mut busy = vec![0u32; ms.len()];
+    for _ in 0..TICKS {
+        // minerai à volonté dans les fonderies de plaques, acier retiré à mesure (comme par des bras)
+        for &m in &ms[STEEL..] {
+            while accepts(&w, m, IRON_ORE) {
+                insert_item(&mut w, m, IRON_ORE);
+            }
+        }
+        for &m in &ms[..STEEL] {
+            w.buildings[m].out = 0;
+        }
+        w.step(&[]);
+        c.watch(&w, &ms);
+        for (k, &m) in ms.iter().enumerate() {
+            busy[k] += w.buildings[m].working as u32;
+        }
+    }
+    let pct: Vec<u32> = busy.iter().map(|&t| t * 100 / TICKS).collect();
+    println!("fabrications {:?}, % du temps en marche {:?}", c.made, pct);
+    for k in 0..STEEL {
+        assert!(pct[k] >= 90, "la fonderie d'acier {k} manque de plaques : en marche {} % du temps ({:?})", pct[k], pct);
+    }
+    let made: u32 = c.made[STEEL..].iter().sum();
+    let held: u32 = ms[..STEEL].iter().map(|&m| w.buildings[m].inv[0] as u32).sum::<u32>() + ms[STEEL..].iter().map(|&m| w.buildings[m].out as u32).sum::<u32>();
+    let used: u32 = 5 * ms[..STEEL].iter().enumerate().map(|(k, &m)| c.made[k] + w.buildings[m].working as u32).sum::<u32>();
+    assert_eq!(held + used, made, "rien ne se perd ni ne se duplique");
+}

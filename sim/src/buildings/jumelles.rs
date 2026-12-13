@@ -329,8 +329,8 @@ pub fn input_feeds(w: &World, b: usize) -> Vec<u8> {
 /**
  * Ingrédients partagés avec les jumelles : pour chaque ingrédient, de la mieux pourvue vers l'autre,
  * seulement quand l'écart atteint 2 (jamais d'aller-retour : le transfert réduit l'écart).
- * - Une jumelle sans fournisseur propre (`own_feed`) s'équilibre avec ses voisines, un objet par passage :
- *   un seul tapis suffit pour une rangée.
+ * - Une jumelle sans fournisseur propre (`own_feed`) s'équilibre avec ses voisines, de la moitié de l'écart
+ *   à chaque passage : un seul tapis suffit pour une rangée, aussi longue soit-elle.
  * - Une jumelle qui a ses bras ou ses tapis se sert d'abord chez eux : elle ne prend chez ses voisines
  *   que si elle est à l'arrêt faute de cet ingrédient, juste de quoi lancer une fabrication.
  */
@@ -424,7 +424,9 @@ fn share_inputs(w: &mut World, b: usize, twins: &[usize]) {
             }
             let fed = if to == b { *b_feed.get_or_insert_with(|| own_feed(w, b)) } else { *c_feed.get_or_insert_with(|| own_feed(w, c)) };
             let mut k = if !fed {
-                1
+                // la moitié de l'écart d'un coup (un seul objet à un objet d'écart, ligne de laboratoires) : le débit
+                // d'une rangée ne dépend pas de sa longueur, et la donneuse en garde toujours au moins autant
+                (gap / 2).max(1)
             } else if have < need && idle(&w.buildings[to]) {
                 (need - have).min(gap / 2)
             } else {
@@ -503,8 +505,8 @@ fn own_outlets(w: &World, b: usize, it: u8) -> (bool, bool) {
  * Produits finis remis aux jumelles, en dernier recours : une machine les donne à une voisine seulement
  * si aucune de ses propres sorties (bras, tapis, voisin collé) n'est prête et qu'elle n'en a aucune ou
  * qu'elle est pleine (elle ne lancerait plus de fabrication). La voisine les prend seulement si une de
- * ses propres sorties est prête et qu'elle n'a presque rien en attente (moins d'une fabrication) : sa
- * production passe avant, et elle ne les rend jamais (elle a une sortie prête, la donneuse n'en a pas).
+ * ses propres sorties est prête, et seulement jusqu'à garder la place d'une de ses fabrications (`twin_room`) :
+ * sa production passe avant, et elle ne les rend jamais (elle a une sortie prête, la donneuse n'en a pas).
  * Renvoie vrai si `b` garde des produits qu'il voudrait remettre à une jumelle.
  */
 fn share_outputs(w: &mut World, b: usize, twins: &[usize]) -> bool {
@@ -518,22 +520,25 @@ fn share_outputs(w: &mut World, b: usize, twins: &[usize]) -> bool {
     if w.buildings[b].out > 0 {
         b_outs = Some(own_outlets(w, b, it));
     }
+    // place d'une receveuse pour les produits d'une jumelle : son plafond moins une fabrication, qu'elle garde
+    // pour la sienne
+    let room = |out: u16| twin_room(on).saturating_sub(out);
     let mut waiting = false;
     for &c in twins {
         let (bo, co) = (w.buildings[b].out, w.buildings[c].out);
         let (g, r) = if b_outs.is_some_and(|o| stuck(bo, o)) {
             waiting = true;
-            // receveuse : presque rien en attente et une sortie propre prête
-            if co >= on || !own_outlets(w, c, it).1 {
+            // receveuse : de la place et une sortie propre prête
+            if room(co) == 0 || !own_outlets(w, c, it).1 {
                 continue;
             }
             (b, c)
-        } else if co > 0 && bo < on && stuck(co, own_outlets(w, c, it)) && b_outs.get_or_insert_with(|| own_outlets(w, b, it)).1 {
+        } else if co > 0 && room(bo) > 0 && stuck(co, own_outlets(w, c, it)) && b_outs.get_or_insert_with(|| own_outlets(w, b, it)).1 {
             (c, b)
         } else {
             continue;
         };
-        let k = w.buildings[g].out.min(on - w.buildings[r].out);
+        let k = w.buildings[g].out.min(room(w.buildings[r].out));
         w.buildings[g].out -= k;
         w.buildings[r].out += k;
         // la donneuse peut relancer une fabrication, la receveuse pose les produits sur ses sorties
@@ -542,12 +547,12 @@ fn share_outputs(w: &mut World, b: usize, twins: &[usize]) -> bool {
         wake_watchers(w, r);
     }
     // rangée de jumelles : toujours bloquée, sans jumelle collée qui ait une sortie prête, elle remet ses produits à
-    // la jumelle qui la rapproche d'une sortie prête (`relay_toward_outlet`), si celle-ci n'a presque rien en
-    // attente ; de proche en proche, ils atteignent la machine qui a la sortie
+    // la jumelle qui la rapproche d'une sortie prête (`relay_toward_outlet`), si celle-ci a de la place ; de
+    // proche en proche, ils atteignent la machine qui a la sortie
     if b_outs.is_some_and(|o| stuck(w.buildings[b].out, o)) {
         if let Some(r) = relay_toward_outlet(w, b, it, twins) {
-            if w.buildings[r].out < on {
-                let k = w.buildings[b].out.min(on - w.buildings[r].out);
+            if room(w.buildings[r].out) > 0 {
+                let k = w.buildings[b].out.min(room(w.buildings[r].out));
                 w.buildings[b].out -= k;
                 w.buildings[r].out += k;
                 w.buildings[b].wake = 0;
@@ -557,6 +562,13 @@ fn share_outputs(w: &mut World, b: usize, twins: &[usize]) -> bool {
         }
     }
     waiting && b_outs.is_some_and(|o| stuck(w.buildings[b].out, o))
+}
+
+/// Produits d'une jumelle qu'une machine garde au plus en attente (`on` : produits d'une fabrication) : son
+/// plafond de sortie moins une fabrication, pour que la sienne se pose toujours. Plusieurs produits passent
+/// donc à chaque passage : le débit d'une rangée de jumelles ne dépend pas de sa longueur.
+pub(super) fn twin_room(on: u16) -> u16 {
+    crafter_out_cap(on) - on
 }
 
 /// Au plus tant de machines parcourues pour trouver une sortie le long d'une rangée de jumelles.
