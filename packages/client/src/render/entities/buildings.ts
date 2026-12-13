@@ -6,7 +6,7 @@
 // Transhumants (render/walkways.ts).
 import * as THREE from "three/webgpu";
 import type { GameData } from "@supreme/shared";
-import { BUILDING_WORDS, BF, BClass, NATURE_TEAM, RACE_SOUCHE, pausableClass, upgradeOf } from "@supreme/shared";
+import { BUILDING_WORDS, BF, BClass, NATURE_TEAM, RACE_SOUCHE, depletedOf, pausableClass, upgradeOf } from "@supreme/shared";
 import { condShown, doorMatrix } from "../../models/generator.ts";
 import { doorAt } from "../sorties.ts";
 import { FLOOR_H, liftDash } from "../liftAnim.ts";
@@ -19,7 +19,8 @@ import { LevelNeighbours, markBeltLevel, markGroundTile, occupiedBelow, sideFeed
 import type { Entities } from "../entities.ts";
 import { ANG, TAME_RING, UP, dirQuat, tmpC, tmpM, tmpM2, tmpQ, tmpQ2, tmpQ3, tmpS, tmpV, tmpV2, type FrameCtx } from "./common.ts";
 import type { KindMesh } from "./kindMesh.ts";
-import { DIAG_CLASSES, DIAG_PAUSED, DIAG_PRIO_HIGH, DIAG_PRIO_LOW, SITE_BARS_MAX, pushSiteBar } from "./markers.ts";
+import { DIAG_CLASSES, SITE_BARS_MAX, pushSiteBar } from "./markers.ts";
+import { DIAG_PRIO_HIGH, DIAG_PRIO_LOW, diagIconOf } from "../diagIcons.ts";
 
 /** durée de l'apprivoisement (nature::TAME_TICKS), en secondes */
 const TAME_SECONDS = 30;
@@ -403,7 +404,8 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
     if (owner === me && build >= 1 && DIAG_CLASSES.has(def.cls)) {
       // en pause (bâtiment de production, BF.ENABLED éteint) : signe de pause, tout de suite
       const paused = pausableClass(def.cls) && !(bflags & BF.ENABLED);
-      const icon = paused ? DIAG_PAUSED : bflags & BF.UNPOWERED ? 0 : bflags & BF.NO_INPUT ? 1 : bflags & BF.OUT_BLOCKED ? 2 : bflags & BF.LOW_POWER ? 3 : -1;
+      // gisement épuisé (extracteur) : croix rouge, pas l'icône d'entrée manquante
+      const icon = diagIconOf(bflags, paused, def.cls === BClass.Extractor && depletedOf(buf, o));
       const ref = buf[o] >>> 0;
       if (icon < 0) e.diagSince.delete(ref);
       else {

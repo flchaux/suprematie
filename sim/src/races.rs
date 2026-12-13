@@ -25,14 +25,23 @@ pub fn is_commander(kind: u16) -> bool {
 /// Industriels ou la soute repliée des Transhumants ; ceux de la Souche, dans son réseau).
 pub fn start_stock(p: &mut Player) {
     p.purse = [0; NUM_ITEMS];
-    if p.race == RACE_INDUS {
-        // les Industriels ont l'usine terrestre et leurs premières unités dès le départ, sans laboratoire
-        p.researched.set(T_LAND_PROD);
+    for (k, word) in start_techs(p.race).0.iter().enumerate() {
+        p.researched.0[k] |= word;
     }
     if p.race == RACE_TRANSH {
         // les Transhumants recherchent par relevés : quelques-uns pour lancer la première étude
         p.purse[RELEVES as usize] = 20;
     }
+}
+
+/// Recherches acquises au départ par une race, en plus de la recherche 0 : les Industriels ont l'usine terrestre et
+/// leurs premières unités sans laboratoire.
+pub fn start_techs(race: u8) -> crate::world::Techs {
+    let mut t = crate::world::Techs::NONE;
+    if race == RACE_INDUS {
+        t.set(T_LAND_PROD);
+    }
+    t
 }
 
 /// Monnaie de race (ADN, relevés) : un compte du joueur (`Player::purse`), pas un objet en dépôt.

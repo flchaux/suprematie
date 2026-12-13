@@ -1837,7 +1837,8 @@ pub fn mecano_demo() -> World {
 
 /// Démo de l'invasion et de la mine IEM (`?demo=invasion`, joueur 0, Industriels ; brouillard) : une plaine devant
 /// la base. Douze chars légers et six robots de ligne y attendent ; une invasion s'annonce au-dessus d'eux au bout
-/// de 3 s, le cylindre tombe 10 s plus tard et trois tripodes en sortent. Plus au sud, cinq chars roulent sur une
+/// de 3 s (le joueur 0 a les recherches du premier palier), le cylindre tombe 10 s plus tard et trois tripodes en
+/// sortent. Plus au sud, cinq chars roulent sur une
 /// ligne de trois mines IEM enfouies du joueur 1 (Transhumants), invisibles pour eux : la première qui saute les
 /// paralyse.
 pub fn invasion_demo() -> World {
@@ -1869,6 +1870,15 @@ pub fn invasion_demo() -> World {
         let s = put(&mut w, U_LIGHT_TANK, 0, from - dir * (i / 3) * 2, sy + 30 + (i % 3) * 2);
         let (x, y) = (to * TILE + TILE / 2, w.units.y[s]);
         w.units.cold[s].orders.push(Order::Move { x, y, gx: x, gy: y, attack: false, pace: 0, wait: 0 });
+    }
+    // premier palier des invasions : assez de recherches des Industriels pour le joueur 0 (voir invasion.rs)
+    let need = crate::invasion::RESEARCH[RACE_INDUS as usize].first;
+    let mut t = 1;
+    while crate::invasion::research_done(&w, 0) < need {
+        if TECHS[t].race == RACE_INDUS {
+            w.players[0].set_tech(t as u8);
+        }
+        t += 1;
     }
     w.nature.invasion.next = w.tick + 60;
     w

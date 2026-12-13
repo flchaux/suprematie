@@ -1,11 +1,12 @@
 //! Invasion : des tripodes tombent du ciel (voir docs/spec/faune.md, « Invasion »).
 //!
-//! À heures tirées (d'après le réglage de la faune), un cylindre s'annonce au-dessus du plus gros groupe d'unités d'un
-//! joueur, chacun son tour. Il tombe FALL_TICKS plus tard ; des tripodes en sortent et chassent les unités de la zone
-//! (ZONE_R cases autour du point de chute). Leur rayon ne vise ni les bâtiments ni les commandants (robot de
-//! commandement, Reine, Arche) : il ne détruit que des unités. Quand plus aucune unité qu'ils peuvent viser n'est
-//! dans la zone depuis EMPTY_TICKS, ils repartent dans le ciel. Tué, un tripode donne des fragments d'énergie au
-//! joueur qui l'a frappé en dernier.
+//! Pas de minuteur : une vague tombe sur un joueur quand il franchit un palier de progression (recherches faites,
+//! énergie produite ou eau des puits, armée), jamais avant. Un cylindre s'annonce au-dessus de son plus gros groupe
+//! d'unités, tombe FALL_TICKS plus tard ; des tripodes en sortent et chassent les unités de la zone (ZONE_R cases
+//! autour du point de chute). Leur rayon ne vise ni les bâtiments ni les commandants (robot de commandement, Reine,
+//! Arche) : il ne détruit que des unités. Quand plus aucune unité qu'ils peuvent viser n'est dans la zone depuis
+//! EMPTY_TICKS, ils repartent dans le ciel. Tué, un tripode donne des fragments d'énergie au joueur qui l'a frappé
+//! en dernier.
 //!
 //! Les tripodes appartiennent au joueur caché de la faune ; pas d'invasion sans faune. Tirages : générateur à graine
 //! de la partie (`World::rng`).
@@ -29,12 +30,14 @@ pub const EMPTY_TICKS: u16 = 100;
 pub const THINK: u32 = 10;
 /// Fragments d'énergie pour un tripode abattu.
 pub const BOUNTY: u32 = 2;
-/// Tripodes par vague : 2 + numéro de la vague (une de plus en faune agressive), MAX_PODS au plus.
+/// Tripodes par vague : 2 + palier du joueur visé (un de plus en faune agressive), MAX_PODS au plus (`pods_of`).
 pub const MAX_PODS: u32 = 6;
 /// Maille de recherche du point de chute (cases).
 const CELL: i32 = 16;
-/// Personne à viser : nouvel essai une minute plus tard.
-const RETRY: u32 = 1200;
+/// Les paliers des joueurs sont réexaminés toutes les 5 s.
+pub const CHECK: u32 = 100;
+/// Une minute au moins entre deux annonces, quels que soient les joueurs visés.
+pub const GAP: u32 = 1200;
 
 /// Événement EV_INVASION : x, y, phase | rayon de la zone (cases) << 4 | durée (ticks) << 12, masque des joueurs.
 pub const EV_INVASION: i32 = 111;
@@ -76,26 +79,22 @@ crate::ser_struct!(Landing { x, y, state, until, empty, n, pods, foes });
 /// Invasions de la partie.
 #[derive(Clone, Default)]
 pub struct Invasion {
-    /// prochaine annonce (tick) ; 0 : jamais (pas de faune, ou sauvegarde plus ancienne)
+    /// prochain examen des paliers (tick) ; 0 : jamais (pas de faune, ou sauvegarde d'avant le format 27)
     pub next: u32,
-    /// vagues déjà annoncées
+    /// vagues déjà annoncées, tous joueurs confondus
     pub wave: u16,
-    /// prochain joueur visé (tour de rôle)
+    /// premier joueur examiné (tour de rôle entre ceux qui ont un palier à payer)
     pub turn: u8,
     pub landings: Vec<Landing>,
+    /// par joueur : vagues déjà tombées sur lui, c'est-à-dire paliers déjà payés
+    pub seen: Vec<u16>,
+    /// par joueur : pas de nouvelle vague sur lui avant ce tick (délai minimal entre deux vagues)
+    pub ready: Vec<u32>,
 }
-crate::ser_struct!(Invasion { next, wave, turn, landings });
+crate::ser_struct!(Invasion { next, wave, turn, landings; since 31: seen, ready });
 
-/// Première invasion (ticks) selon le réglage de la faune : paisible 35 min, normale 25, agressive 18.
-pub fn first(level: u8) -> u32 {
-    match level {
-        FAUNA_PEACEFUL => 42000,
-        FAUNA_AGGRESSIVE => 21600,
-        _ => 30000,
-    }
-}
-
-/// Écart entre deux invasions (ticks, bornes du tirage) : paisible 20 à 25 min, normale 14 à 18, agressive 10 à 13.
+/// Délai minimal entre deux vagues sur le même joueur (ticks, bornes du tirage) : paisible 20 à 25 min, normale
+/// 14 à 18, agressive 10 à 13. Plusieurs paliers franchis d'un coup se paient donc un par un.
 pub fn interval(level: u8) -> (u32, u32) {
     match level {
         FAUNA_PEACEFUL => (24000, 30000),
@@ -104,10 +103,97 @@ pub fn interval(level: u8) -> (u32, u32) {
     }
 }
 
-/// Début de partie : la première invasion est fixée (rien sans faune).
+// ---------- Paliers ----------
+
+/// Un critère de progression : le palier 1 est atteint à `first`, puis un palier de plus tous les `step`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Rule {
+    pub first: u32,
+    pub step: u32,
+}
+
+/// Recherches de sa race faites par le joueur (sans celles du départ) : Industriels 8 puis 8 de plus par palier,
+/// Souche 12 puis 7, Transhumants 20 puis 5. Les arbres n'ont ni la même taille ni le même prix : à la même minute,
+/// un Transhumant a fait deux à trois fois plus de recherches qu'un Industriel.
+pub const RESEARCH: [Rule; 3] = [Rule { first: 8, step: 8 }, Rule { first: 12, step: 7 }, Rule { first: 20, step: 5 }];
+/// Économie : énergie produite (Industriels 8 000 par palier, Transhumants 6 000) ou, pour la Souche qui n'a pas
+/// d'électricité, eau apportée par ses puits et ses sources (60 000 centièmes, soit 600 d'eau par minute).
+pub const ECONOMY: [Rule; 3] = [Rule { first: 8000, step: 8000 }, Rule { first: 60000, step: 60000 }, Rule { first: 6000, step: 6000 }];
+/// Garde-fou, armée : PV cumulés des unités armées du joueur (hors commandant). Palier 1 à 42 000 (deux fois les PV
+/// des trois tripodes de la première vague), puis 14 000 de plus (deux tripodes) par palier. Qui masse une armée
+/// sans chercher ni s'étendre franchit donc les paliers quand même.
+pub const ARMY: Rule = Rule { first: 42000, step: 14000 };
+
+/// Réglage de la faune : tous les seuils valent ce pourcentage (paisible 125, normale 100, agressive 75).
+pub fn level_pct(level: u8) -> u32 {
+    match level {
+        FAUNA_PEACEFUL => 125,
+        FAUNA_AGGRESSIVE => 75,
+        _ => 100,
+    }
+}
+
+/// Palier atteint par la valeur `v` d'un critère (0 : aucun), les seuils valant `pct` % (arrondis au-dessus).
+pub fn stage_of(v: u32, rule: Rule, pct: u32) -> u16 {
+    let scale = |x: u32| ((x as u64 * pct as u64).div_ceil(100)).max(1);
+    let (first, step) = (scale(rule.first), scale(rule.step));
+    if (v as u64) < first {
+        return 0;
+    }
+    (1 + (v as u64 - first) / step).min(u16::MAX as u64) as u16
+}
+
+/// Recherches de sa race acquises par le joueur `p`, sans celles qu'il avait au départ.
+pub fn research_done(w: &World, p: u8) -> u32 {
+    let pl = &w.players[p as usize];
+    let start = crate::races::start_techs(pl.race);
+    (1..TECHS.len()).filter(|&t| TECHS[t].race == pl.race && pl.researched.has(t as u8) && !start.has(t as u8)).count() as u32
+}
+
+/// Économie du joueur `p` : énergie produite, ou eau apportée (centièmes par minute) pour la Souche.
+pub fn economy(w: &World, p: u8) -> u32 {
+    let pl = &w.players[p as usize];
+    if pl.race == RACE_SOUCHE {
+        pl.thirst.supply
+    } else {
+        pl.power_prod.max(0) as u32
+    }
+}
+
+/// PV cumulés (PV de la fiche) des unités armées de chaque joueur, hors commandants ; portées ou cachées, elles
+/// comptent quand même.
+pub fn army_hp(w: &World) -> Vec<u32> {
+    let mut out = vec![0u32; w.players.len()];
+    for s in 0..w.units.alive.len() {
+        let o = w.units.owner[s] as usize;
+        if !w.units.alive[s] || w.units.hp[s] <= 0 || o >= out.len() {
+            continue;
+        }
+        let def = udef(w.units.kind[s]);
+        if !def.commander && !def.weapons.is_empty() {
+            out[o] = out[o].saturating_add(def.hp.max(0) as u32);
+        }
+    }
+    out
+}
+
+/// Palier de progression du joueur `p` : le plus haut de ses trois critères (recherches, économie, armée).
+/// `army` : PV de son armée (`army_hp`).
+pub fn stage(w: &World, p: u8, army: u32) -> u16 {
+    let pct = level_pct(w.nature.level);
+    let race = (w.players[p as usize].race as usize).min(2);
+    stage_of(research_done(w, p), RESEARCH[race], pct).max(stage_of(economy(w, p), ECONOMY[race], pct)).max(stage_of(army, ARMY, pct))
+}
+
+/// Tripodes de la vague du palier `k` : 2 + k (un de plus en faune agressive), MAX_PODS au plus.
+pub fn pods_of(k: u16, level: u8) -> u8 {
+    (2 + k as u32 + (level == FAUNA_AGGRESSIVE) as u32).min(MAX_PODS) as u8
+}
+
+/// Début de partie : les paliers sont examinés dès le premier contrôle (rien sans faune).
 pub fn init(w: &mut World) {
     let level = w.nature.level;
-    w.nature.invasion.next = if level == FAUNA_NONE { 0 } else { first(level) };
+    w.nature.invasion.next = if level == FAUNA_NONE { 0 } else { CHECK };
 }
 
 /// Indice du joueur de la faune, s'il existe.
@@ -224,14 +310,23 @@ pub fn update(w: &mut World) {
     }
 }
 
-/// Une vague s'annonce au-dessus du joueur suivant qui a des unités à terre.
+/// Examen des paliers : une vague s'annonce au-dessus du premier joueur, à partir de `turn`, qui a franchi un palier
+/// pas encore payé, dont le délai depuis sa dernière vague est passé et qui a des unités à terre. Une seule annonce
+/// par examen, puis GAP ticks sans annonce ; sans annonce, nouvel examen CHECK ticks plus tard.
 fn announce(w: &mut World) {
     let np = w.players.len();
-    let start = w.nature.invasion.turn as usize;
+    let inv = &mut w.nature.invasion;
+    inv.seen.resize(np, 0);
+    inv.ready.resize(np, 0);
+    let start = inv.turn as usize;
+    let army = army_hp(w);
     let mut found = None;
     for i in 0..np {
         let p = (start + i) % np;
-        if !w.players[p].alive || w.players[p].team == NATURE_TEAM {
+        if !w.players[p].alive || w.players[p].team == NATURE_TEAM || w.tick < w.nature.invasion.ready[p] {
+            continue;
+        }
+        if stage(w, p as u8, army[p]) <= w.nature.invasion.seen[p] {
             continue;
         }
         if let Some(pt) = target_point(w, p as u8) {
@@ -241,18 +336,19 @@ fn announce(w: &mut World) {
     }
     let level = w.nature.level;
     let Some((p, (x, y))) = found else {
-        w.nature.invasion.next = w.tick + RETRY;
+        w.nature.invasion.next = w.tick + CHECK;
         return;
     };
+    let (lo, hi) = interval(level);
+    let ready = w.tick + lo + w.rng.below(hi - lo);
+    let (next, until) = (w.tick + GAP, w.tick + FALL_TICKS);
     let inv = &mut w.nature.invasion;
     inv.turn = ((p + 1) % np) as u8;
     inv.wave = inv.wave.saturating_add(1);
-    let n = (2 + inv.wave as u32 + (level == FAUNA_AGGRESSIVE) as u32).min(MAX_PODS) as u8;
-    let (lo, hi) = interval(level);
-    let next = w.tick + lo + w.rng.below(hi - lo);
-    let until = w.tick + FALL_TICKS;
-    let inv = &mut w.nature.invasion;
+    inv.seen[p] += 1;
+    inv.ready[p] = ready;
     inv.next = next;
+    let n = pods_of(inv.seen[p], level);
     inv.landings.push(Landing { x, y, state: L_FALL, until, n, ..Landing::default() });
     let mask = players_near(w, x, y);
     w.ev(EV_INVASION, x, y, PH_FALL | ZONE_R << 4 | (FALL_TICKS as i32) << 12, mask);
@@ -430,6 +526,9 @@ pub fn hash_into(w: &World, h: &mut crate::ser::Hasher) {
         return;
     }
     h.add(inv.next as u64 | (inv.wave as u64) << 32 | (inv.turn as u64) << 48);
+    for (&n, &t) in inv.seen.iter().zip(&inv.ready) {
+        h.add(n as u64 | (t as u64) << 16);
+    }
     for l in &inv.landings {
         h.add_i32(l.x);
         h.add_i32(l.y);
