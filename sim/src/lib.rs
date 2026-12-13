@@ -50,6 +50,7 @@ pub mod rng;
 pub mod save;
 pub mod ser;
 pub mod soil;
+pub mod sorties;
 pub mod souche;
 pub mod transfert;
 pub mod trains;

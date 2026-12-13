@@ -1,7 +1,7 @@
 // mothership : Vaisseau-mère, soucoupe géante.
 // Coque fine en gradins tournés : ventre d'acier à nervures lumineuses, réacteurs de sustentation et
 // projecteur de rayon tracteur cerclé ; jante d'acier à liseré lumineux percée de huit baies de hangar
-// (portes entrouvertes, feux ambre) ; glacis aux couleurs du joueur à nervures radiales, panneaux alternés,
+// (deux volets « porte|… » chacune, feux ambre) ; glacis aux couleurs du joueur à nervures radiales, panneaux alternés,
 // grilles de radiateurs et trappes ; pont circulaire à anneau lumineux et collecteur de cuivre portant six
 // tourelles pivotantes à pans (« tourelle1 »…« tourelle6 »), deux plateformes d'appontage et quatre
 // antennes ; gradin intérieur à hublots, coupole vitrée nervurée et flèche à émetteur tournant
@@ -68,13 +68,30 @@ function antenne(t: number, parabole: boolean): Part[] {
   return out;
 }
 
-/** Baie de hangar dans la jante (angle `t`) : niche sombre, fond lumineux, deux portes entrouvertes. */
-function baie(t: number): Part[] {
+/** Angles des huit baies de hangar de la jante (convention d'`autour`). */
+const BAIES = [270, 315, 0, 45, 90, 135, 180, 225];
+
+/**
+ * Baie de hangar dans la jante (angle `t`, rang `i`) : ouverture noire à rampe lumineuse, fermée par deux volets
+ * (pivots « porte|… ») à gond haut et bas, qui s'ouvrent vers l'extérieur quand un planeur sort. Un volet tourne autour
+ * de l'axe tangent de la baie : rotation de la baie (`r:y`, toujours entière, bornes 1:1), rotation autour de z,
+ * rotation inverse.
+ */
+function baie(t: number, i: number): Part[] {
+  const volet = (deg: number, k: string): string => `porte|r:y,${t}:1:1|r:z,${deg}|r:y,${-t}:1:1#baie${i}${k}`;
+  const haut = volet(100, "h");
+  const bas = volet(-100, "b");
   return [
-    ...autour(1, 4.4, 0.97, { shape: "box", size: [0.16, 0.22, 0.95], color: "dark" }, t),
-    ...autour(1, 4.43, 0.97, { shape: "box", size: [0.06, 0.12, 0.7], color: "glow" }, t),
-    ...autour(1, 4.47, 1.05, { shape: "box", size: [0.05, 0.05, 0.98], color: "light", fine: true }, t, -25),
-    ...autour(1, 4.47, 0.89, { shape: "box", size: [0.05, 0.05, 0.98], color: "light", fine: true }, t, 25),
+    ...autour(1, 4.515, 0.97, { shape: "box", size: [0.02, 0.21, 0.86], color: "black" }, t),
+    ...autour(1, 4.527, 1.045, { shape: "box", size: [0.01, 0.03, 0.62], color: "glow" }, t),
+    ...autour(1, 4.527, 0.895, { shape: "box", size: [0.01, 0.02, 0.62], color: "amber", fine: true }, t),
+    // volet haut (gond en haut) et volet bas (gond en bas), fermés
+    ...autour(1, 4.545, 1.08, { shape: "box", size: [0.025, 0.025, 0.92], color: "steel", pivot: haut }, t),
+    ...autour(1, 4.545, 1.0275, { shape: "box", size: [0.03, 0.105, 0.9], color: "light", parent: haut }, t),
+    ...autour(1, 4.562, 1.0, { shape: "box", size: [0.008, 0.02, 0.7], color: "faction", parent: haut, fine: true }, t),
+    ...autour(1, 4.545, 0.86, { shape: "box", size: [0.025, 0.025, 0.92], color: "steel", pivot: bas }, t),
+    ...autour(1, 4.545, 0.9125, { shape: "box", size: [0.03, 0.105, 0.9], color: "light", parent: bas }, t),
+    ...autour(1, 4.562, 0.94, { shape: "box", size: [0.008, 0.02, 0.7], color: "faction", parent: bas, fine: true }, t),
   ];
 }
 
@@ -113,6 +130,12 @@ function sustentation(t: number): Part[] {
 }
 
 export const mothership: Model = {
+  // chemins des planeurs, un par baie : du fond de la baie, dans la coque, par ses volets, jusqu'au-delà de la jante
+  // (l'appareil gagne ensuite son altitude)
+  exits: BAIES.map((t) => [3.9, 4.53, 5.3].map((r): [number, number, number] => {
+    const [x, z] = pt(r, t);
+    return [x, 0.97, z];
+  })),
   parts: [
     // ----- ventre : coque d'acier, projecteur de rayon tracteur, nervures lumineuses -----
     { shape: "lathe", sides: 24, color: "steel", profile: [[0.62, 0.12], [1.2, 0.16], [2.05, 0.34], [4.4, 0.86]] },
@@ -127,7 +150,7 @@ export const mothership: Model = {
     { shape: "lathe", sides: 32, color: "steel", profile: [[4.38, 0.84], [4.46, 0.86], [4.47, 0.9]] },
     { shape: "cylinder", sides: 32, radius: 4.49, height: 0.05, pos: [0, 0.925, 0], color: "glow" },
     { shape: "lathe", sides: 32, color: "steel", profile: [[4.47, 0.95], [4.5, 0.97], [4.5, 1.02], [4.45, 1.07], [4.38, 1.08]] },
-    ...[270, 315, 0, 45, 90, 135, 180, 225].flatMap((t) => baie(t)),
+    ...BAIES.flatMap((t, i) => baie(t, i)),
     ...autour(8, 4.32, 1.1, { shape: "box", size: [0.12, 0.07, 0.12], color: "amber" }, 292.5),
     ...autour(16, 4.47, 0.965, { shape: "box", size: [0.04, 0.05, 0.05], color: "dark", fine: true }, 11.25),
     // ----- glacis : coque d'équipe, nervures radiales, panneaux alternés, grilles et trappes -----

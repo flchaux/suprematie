@@ -581,6 +581,10 @@ pub(crate) fn spawn_beast(w: &mut World, i: usize, kind: u16) -> bool {
     if let Some(s) = w.unit(id) {
         w.units.facing[s] = a;
     }
+    // elle sort de la gueule du nid (rendu seul)
+    if let Some(b) = w.building(w.nature.nests[i].b) {
+        crate::sorties::from_building(w, id, b);
+    }
     w.nature.nests[i].horde.push(id);
     true
 }

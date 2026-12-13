@@ -7,7 +7,8 @@
 import * as THREE from "three/webgpu";
 import type { GameData } from "@supreme/shared";
 import { BUILDING_WORDS, BF, BClass, NATURE_TEAM, RACE_SOUCHE, pausableClass, upgradeOf } from "@supreme/shared";
-import { condShown } from "../../models/generator.ts";
+import { condShown, doorMatrix } from "../../models/generator.ts";
+import { doorAt } from "../sorties.ts";
 import { FLOOR_H, liftDash } from "../liftAnim.ts";
 import { gateAxis, gateOpen, leafAngle } from "../gateAnim.ts";
 import { barInView, broodOf, pipLayout, PIPS_PER_ROW, prodOf, siteBarOf, tameOf } from "../siteBars.ts";
@@ -352,12 +353,14 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
     if (ore) setAccentColor(km.body!, km.n, ore);
     // portail : ouverture des battants (0 à 1), du tick précédent au tick courant
     const open = gate && build >= 1 ? gateOpen(buf[o + 5], (bflags & BF.WORKING) !== 0, alpha, gateSteps) : 0;
+    // portes du modèle (« porte|… ») : ouvertes quand une unité sort du bâtiment ou y rentre (render/sorties.ts)
+    const doorK = km.hasDoor && e.doors.length ? doorAt(e.doors, kind, false, cx, cz, simT, 0.6) : 0;
     for (const p of km.pivots) {
       // pièce d'une amélioration qui n'est pas installée : pas dessinée
       if (!condShown(p.cond, has)) continue;
       const at = p.cond ? p.n++ : km.n;
       let rot = 0;
-      if (p.fixed) rot = 0;
+      if (p.fixed || p.door) rot = 0;
       else if (gate) rot = leafAngle(p.leaf, open);
       else if (def.cls === BClass.Turret || def.cls === BClass.TacDefense) rot = Math.PI / 2 - (buf[o + 5] & 0xffff) * ANG - (Math.PI / 2 - (dir * Math.PI) / 2);
       // lanceur de missiles tactiques : stock (bits 0-7), orientation (bits 8-23)
@@ -376,7 +379,7 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
       const gone = p.mode === 4 && !(bflags & BF.WORKING) ? 0.001 : 1;
       const bobY = p.mode === 4 ? Math.sin(performance.now() / 500) * 0.06 : 0;
       tmpM2.makeTranslation(p.origin.x, p.origin.y * (sy / sc) + bobY, p.origin.z);
-      tmpM2.multiply(new THREE.Matrix4().makeRotationY(rot));
+      tmpM2.multiply(p.door ? doorMatrix(p.door, doorK, sc) : new THREE.Matrix4().makeRotationY(rot));
       tmpM2.scale(tmpS.set(sc * gone, sy * gone, sc * gone));
       const base = new THREE.Matrix4().compose(tmpV.set(cx, def.water ? e.map.waterLevel * HSCALE : y, cz), tmpQ, tmpS.set(1, 1, 1));
       base.multiply(tmpM2);

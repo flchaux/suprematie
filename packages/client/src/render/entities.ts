@@ -29,11 +29,12 @@ import { UNIT_MODELS } from "../../../../assets/models/units.ts";
 import { BUILDING_MODELS } from "../../../../assets/models/buildings.ts";
 import { VEHICLE_MODELS } from "../../../../assets/models/vehicles.ts";
 import { groundHeight, HSCALE, type MapData } from "./terrain.ts";
+import { buildingYaw, exitPaths, exitTime, pathIndex, pathLength, unitYaw, worldPath, type Boarding, type Door, type Emerging } from "./sorties.ts";
 import { Effects } from "./effects.ts";
 import { Marks } from "./marks.ts";
 import { TILE, sendInstances, sendRange, tmpQ, type FrameCtx } from "./entities/common.ts";
 import { KindMesh, type Built } from "./entities/kindMesh.ts";
-import { drawUnits, drawGhosts, drawHusks } from "./entities/units.ts";
+import { drawUnits, drawGhosts, drawHusks, drawBoarding } from "./entities/units.ts";
 import { drawBuildings } from "./entities/buildings.ts";
 import { drawWells, WELLS_MAX } from "./entities/wells.ts";
 import { drawCarriers, drawItems, type Lift } from "./entities/cargo.ts";
@@ -204,13 +205,21 @@ export class Entities {
    */
   steps = Array.from({ length: 24 }, () => ({ x: 0, z: 0, w: 0, metal: true }));
   nSteps = 0;
-  anim = new Map<number, { phase: number; /** poses de pied comptées (gait.ts, footfalls) */ steps?: number; /** enveloppe de marche (0 repos, 1 marche ; gait.ts) */ amp?: number; torso: number; seen: number; dep?: number; lx?: number; lz?: number; warp?: number; dist?: number; pack?: number; packTick?: number; born?: number; hit?: number; hitTick?: number; kind?: number }>();
+  anim = new Map<number, { phase: number; /** poses de pied comptées (gait.ts, footfalls) */ steps?: number; /** enveloppe de marche (0 repos, 1 marche ; gait.ts) */ amp?: number; torso: number; seen: number; dep?: number; lx?: number; lz?: number; warp?: number; dist?: number; pack?: number; packTick?: number; born?: number; hit?: number; hitTick?: number; kind?: number; /** joueur, orientation (radians) et hauteur dessinée : pour la dessiner encore quand elle monte à bord (sorties.ts) */ owner?: number; face?: number; ly?: number }>();
   /** éclosions récentes (t0 : temps de simulation, s) : l'organisme qui apparaît là sort de son œuf */
   hatches: { x: number; z: number; t0: number }[] = [];
   /** coques vides des œufs éclos : elles se fanent puis rentrent dans le sol (voir eggAnim.ts) */
   husks: { kind: number; owner: number; x: number; z: number; facing: number; t0: number }[] = [];
   /** unités qui viennent de disparaître (porte, anneaux, téléportation) : elles s'effacent sur place */
   ghosts: { kind: number; col: THREE.Color; x: number; y: number; z: number; facing: number; t0: number; fwd: number }[] = [];
+  /** unités qui sortent de leur source (usine, couveuse, transport…), par identifiant (render/sorties.ts) */
+  emerging = new Map<number, Emerging & { rank: number; door: Door | null; /** œuf : gerbe de sève déjà lâchée à la bouche */ splash?: boolean }>();
+  /** unités qui montent à bord (disparues de l'image) : dessinées le long du chemin inverse */
+  boarding: Boarding[] = [];
+  /** portes ouvertes des sources de ces sorties et entrées */
+  doors: Door[] = [];
+  /** dernière sortie annoncée (même source, même tick : les suivantes attendent leur tour) */
+  private lastExit = { key: "", tick: -1, n: 0 };
   animFrame = 0;
   /** améliorations des Transhumants : clé → indice */
   private modIds: Map<string, number>;
@@ -482,6 +491,67 @@ export class Entities {
     if (this.husks.length < 400 && this.unitMeshes[kind]) this.husks.push({ kind, owner, x, z, facing, t0 });
   }
 
+  /**
+   * Source d'une sortie ou d'une entrée (mot « source » des événements UNIT_OUT et UNIT_IN : type, unité ou bâtiment,
+   * orientation ; centre (x, z) en cases) : son modèle, son repère et ses chemins de sortie dans le monde.
+   */
+  private exitSource(src: number, x: number, z: number): { kind: number; unit: boolean; paths: { x: number; y: number; z: number }[][]; yaw: number; y: number; scale: number } | null {
+    const kind = src & 0xff;
+    const unit = ((src >> 8) & 1) === 1;
+    const orient = (src >>> 16) & 0xffff;
+    const km = unit ? this.unitMeshes[kind] : this.buildingMeshes[kind];
+    if (!km) return null;
+    const water = this.map.waterLevel * HSCALE;
+    let y: number;
+    if (unit) {
+      const def = this.data.units[kind];
+      // transport qui débarque : posé au sol (appareil atterri, Porte-faix agenouillé)
+      if (def.carry > 0) y = Math.max(groundHeight(this.map, x, z), def.layer === Layer.Air ? water : -Infinity) - km.kneel;
+      else y = this.unitHeight(kind, x, z);
+    } else y = this.data.buildings[kind].water ? water : groundHeight(this.map, x, z);
+    const yaw = unit ? unitYaw((orient * Math.PI * 2) / 65536) : buildingYaw(orient & 3);
+    return { kind, unit, paths: exitPaths(km.built, unit), yaw, y, scale: km.scale };
+  }
+
+  /**
+   * Une unité (`id`) sort d'une source (`src`, centre en (sx, sy), unités de la simulation) au tick `tick` : elle partira
+   * du fond de la source et suivra son chemin de sortie (render/sorties.ts) ; sa porte s'ouvre. Plusieurs au même tick
+   * (passagers, portée d'œufs) : chacune son tour.
+   */
+  addEmerge(id: number, src: number, sx: number, sy: number, tick: number): void {
+    const x = sx / TILE, z = sy / TILE;
+    const s = this.exitSource(src, x, z);
+    if (!s) return;
+    const key = `${src}|${sx}|${sy}`;
+    if (this.lastExit.key === key && this.lastExit.tick === tick) this.lastExit.n++;
+    else this.lastExit = { key, tick, n: 0 };
+    const path = s.paths[pathIndex(id, s.paths.length)];
+    const t0 = (tick - 1) / 20;
+    const door: Door = { kind: s.kind, unit: s.unit, x, z, t0, t1: t0 + 1 };
+    if (this.doors.length < 400) this.doors.push(door);
+    if (this.emerging.size < 2000) this.emerging.set(id >>> 0, { t0, delay: 0, dur: -1, pts: worldPath(path, x, s.y, z, s.yaw, s.scale), egg: false, rank: this.lastExit.n, door });
+  }
+
+  /**
+   * Une unité (`id`) monte à bord d'une source (`src`, centre en (sx, sy)) au tick `tick` : elle disparaît de l'image ;
+   * on la dessine encore, de sa place jusqu'au fond de la source par le chemin de sortie pris à l'envers.
+   */
+  addBoard(id: number, src: number, sx: number, sy: number, tick: number): void {
+    const st = this.anim.get(id >>> 0);
+    if (!st || st.lx === undefined || st.lz === undefined || st.kind === undefined) return;
+    const x = sx / TILE, z = sy / TILE;
+    const s = this.exitSource(src, x, z);
+    if (!s) return;
+    const path = worldPath(s.paths[pathIndex(id, s.paths.length)], x, s.y, z, s.yaw, s.scale);
+    const pts = [st.lx, st.ly ?? this.unitHeight(st.kind, st.lx, st.lz), st.lz];
+    for (let i = path.length - 3; i >= 0; i -= 3) pts.push(path[i], path[i + 1], path[i + 2]);
+    const def = this.data.units[st.kind];
+    const t0 = (tick - 1) / 20;
+    const dur = exitTime(pathLength(pts), def.speed / 10, false);
+    if (this.doors.length < 400) this.doors.push({ kind: s.kind, unit: s.unit, x, z, t0, t1: t0 + dur });
+    if (this.boarding.length < 400) this.boarding.push({ id: id >>> 0, kind: st.kind, owner: st.owner ?? 0, facing: st.face ?? 0, t0, delay: 0, dur, pts, egg: false });
+  }
+
   /** Une unité qui apparaît là (cocon ouvert) grandit comme si elle sortait d'un œuf. */
   addBirth(x: number, z: number, tick: number): void {
     this.hatches.push({ x, z, t0: tick / 20 });
@@ -680,6 +750,7 @@ export class Entities {
     drawUnits(this, ctx);
     this.marks.update(this, ctx);
     drawGhosts(this, ctx);
+    drawBoarding(this, ctx);
     drawHusks(this, ctx);
     drawBuildings(this, ctx);
     drawWells(this, ctx);

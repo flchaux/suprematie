@@ -3,12 +3,13 @@
 // &var=2 (variante 2 de chaque modèle : pièces « si:vN ») ou &var=all (chaque modèle une fois par variante, côte à côte)
 // &elev=15 (caméra basse, degrés) &pas=1 (jambes au bout de leur balancement ; 0,5 : à mi-course, genou plié ; voir render/gait.ts) &recul=1 (canons « recul|… » au plus loin)
 import * as THREE from "three/webgpu";
-import { buildingSize, buildModel, depMatrix, fallbackModel, condShown, parseCond, parseDep, parseRecoil, parseStrike, parseWheel, PLAYER_COLORS, unitSize, withHatches, withVariant } from "../../packages/client/src/models/generator.ts";
+import { buildingSize, buildModel, depMatrix, doorMatrix, fallbackModel, condShown, parseCond, parseDep, parseDoor, parseRecoil, parseStrike, parseWheel, PLAYER_COLORS, unitSize, withHatches, withVariant } from "../../packages/client/src/models/generator.ts";
 import { RECEIVER_CLASSES } from "../../packages/shared/src/data.ts";
 import { teamInstancedMesh, setTeamColor, TEX_PER_TILE_UNIT, TEX_PER_TILE_BUILDING } from "../../packages/client/src/render/materials.ts";
 import { ankleKnee, kneeHip, legAngles, legCode, legFold, splayAngles } from "../../packages/client/src/render/gait.ts";
 import { kneelDrop, legFolds, legMatrix } from "../../packages/client/src/render/legChain.ts";
 import { muzzlesOf } from "../../packages/client/src/render/muzzles.ts";
+import { exitPaths } from "../../packages/client/src/render/sorties.ts";
 import { splayLegs, splayMatrix } from "../../packages/client/src/render/splayLegs.ts";
 import { loadModelTextures, setTexturesEnabled } from "../../packages/client/src/render/textures.ts";
 import { UNIT_MODELS } from "../../assets/models/units.ts";
@@ -24,6 +25,9 @@ const params = new URLSearchParams(location.search);
 /** ?bouches : marque les bouches des armes et tourne les tourelles droit devant (sinon de 0,5 radian) */
 const BOUCHES = params.has("bouches");
 const AIM = BOUCHES ? 0 : 0.5;
+/** ?sorties : trace les chemins de sortie (render/sorties.ts : du fond, vert, jusqu'au pied de la porte, rouge) ; ?porte=1 : portes ouvertes */
+const SORTIES = params.has("sorties");
+const PORTE = Math.max(0, Math.min(1, Number(params.get("porte") ?? 0)));
 const set = params.get("set") ?? "units";
 const only = params.get("only")?.split(",");
 const defs: { key: string; name: string; size: number; w: number; h: number; cls?: number }[] =
@@ -158,6 +162,7 @@ if (set !== "decor") list.forEach((d, i) => {
     // œufs et chrysalides de la Souche : 1 fermé, 0,4 ouvert, 0 fané ; par défaut : fermé)
     const base = cond?.base ?? p.name;
     const steps = parseDep(base);
+    const door = parseDoor(base);
     // jambes : au repos, ou au pas (?pas=1 : phase d'un quart de cycle, au bout du balancement, jambe droite en
     // arrière, gauche en avant ; 0,5 : à mi-course, jambe gauche levée genou plié ; voir render/gait.ts) ; un
     // tibia (« genou… ») est porté par sa cuisse ; pièce qui frappe : portée par le haut du corps, elle tourne
@@ -179,7 +184,9 @@ if (set !== "decor") list.forEach((d, i) => {
     const recoil = parseRecoil(base);
     const recul = Number(params.get("recul") ?? 0);
     const splay = splays.get(base);
-    const pose = splay
+    const pose = door
+      ? doorMatrix(door, PORTE, 1)
+      : splay
       ? splayMatrix(new THREE.Matrix4(), p.origin, hip ?? null, splay, splayAngles((pas * Math.PI) / 2, leg, pas ? 1 : 0, { sweep: 0, lift: 0, knee: 0 }), 1).premultiply(new THREE.Matrix4().makeTranslation(-p.origin.x, -p.origin.y, -p.origin.z))
       : steps
       ? depMatrix(steps, Number(params.get("dep") ?? (set === "units" && !d.key.startsWith("egg_") && !d.key.startsWith("chrysalis") ? 0 : 1)), 1)
@@ -221,6 +228,27 @@ if (set !== "decor") list.forEach((d, i) => {
         scene.add(ball);
       }
     });
+  }
+  // ?sorties : chemins de sortie, du fond (vert) au pied de la porte (rouge)
+  if (SORTIES) {
+    const r = 0.03 * Math.max(size.x, size.z);
+    for (const path of exitPaths(built, set === "units")) {
+      path.forEach((q, k) => {
+        const t = path.length > 1 ? k / (path.length - 1) : 1;
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), new THREE.MeshBasicNodeMaterial({ color: new THREE.Color(0x20ff40).lerp(new THREE.Color(0xff2020), t), depthTest: false }));
+        ball.renderOrder = 10;
+        ball.position.set(q.x, q.y, q.z).applyMatrix4(root);
+        scene.add(ball);
+        if (k === 0) return;
+        const a = new THREE.Vector3(path[k - 1].x, path[k - 1].y, path[k - 1].z).applyMatrix4(root);
+        const b = new THREE.Vector3(q.x, q.y, q.z).applyMatrix4(root);
+        const rod = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.35, r * 0.35, a.distanceTo(b), 6), new THREE.MeshBasicNodeMaterial({ color: 0xffe020, depthTest: false }));
+        rod.renderOrder = 10;
+        rod.position.copy(a).add(b).multiplyScalar(0.5);
+        rod.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+        scene.add(rod);
+      });
+    }
   }
   placed.push({ pos: new THREE.Vector3(x, 0, z + cell * 0.38), name: d.name + (desc ? "" : " (manquant)") + (built.bodyLo && !lo ? ` (loin ${built.trianglesLo})` : ""), tri });
 });

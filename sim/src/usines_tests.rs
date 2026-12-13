@@ -234,3 +234,32 @@ fn naval_and_experimental_factories() {
 fn kind_b(key: &str) -> u16 {
     BUILDINGS.iter().position(|b| b.key == key).unwrap_or_else(|| panic!("bâtiment {key}")) as u16
 }
+
+/// Une unité neuve sort visiblement de son usine : la simulation l'annonce (`EV_UNIT_OUT` : identifiant de l'unité, type
+/// et orientation de l'usine, son centre), le client la fait sortir par la porte du modèle.
+#[test]
+fn new_units_announce_their_way_out_of_the_factory() {
+    use crate::sorties::EV_UNIT_OUT;
+    let mut w = world();
+    let f = land_factory(&mut w);
+    let robot = kind("line_robot");
+    for &(it, n) in udef(robot).cost {
+        factory_put(&mut w.buildings[f], it, n * 2);
+    }
+    queue(&mut w, f, robot, 1);
+    let mut seen = None;
+    for _ in 0..2000 {
+        w.step(&[]);
+        if let Some(e) = w.events.chunks(5).find(|e| e[0] == EV_UNIT_OUT) {
+            seen = Some([e[1], e[2], e[3], e[4]]);
+            break;
+        }
+    }
+    let [id, src, x, y] = seen.expect("sortie annoncée");
+    let s = w.unit(id as u32).expect("l'unité annoncée existe");
+    assert_eq!(w.units.kind[s], robot);
+    assert_eq!(src & 0xff, B_LAND_FACTORY as i32 & 0xff, "type de l'usine");
+    assert_eq!(src >> 8 & 1, 0, "source : un bâtiment");
+    assert_eq!(src >> 16 & 3, w.buildings[f].dir as i32, "orientation de l'usine");
+    assert_eq!((x, y), w.buildings[f].center());
+}

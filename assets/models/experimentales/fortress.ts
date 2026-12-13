@@ -8,6 +8,7 @@
 // flexibles, antennes, lance-fumigènes.
 import type { ColorName, Model, Part, Vec3 } from "../types.ts";
 import { aeration, joints } from "../details.ts";
+import { penteSol, piedRampe, rampe } from "../rampes.ts";
 
 const r3 = (v: number): number => +v.toFixed(3);
 const DEG = 180 / Math.PI;
@@ -166,8 +167,43 @@ const FUT: [number, number][] = [[0.17, 0.45], [0.12, 0.5], [0.12, 1.15], [0.155
 
 const TP = "tourelle";
 
+/**
+ * Soute arrière (un robot de ligne en descend) : charnière de la rampe, au bas de l'ouverture ; longueur et pente de la
+ * rampe. Rangée à plat dans la coque basse (de la charnière vers l'avant), la rampe recule de sa longueur par
+ * l'ouverture, puis bascule jusqu'au sol (pivot « porte|… », modélisé fermé).
+ */
+const SOUTE: Vec3 = [0, 1.62, -2.15];
+const RAMPE_L = 2.4;
+const RAMPE_A = penteSol(SOUTE[1] - 0.06, RAMPE_L);
+const RAMPE = `porte|r:x,${-RAMPE_A}:0:0.4|t:0,0,${-RAMPE_L}:0.35:0.75#rampe`;
+/** Trappe de la soute : charnière en haut de l'ouverture, elle se relève vers l'arrière avant que la rampe sorte. */
+const TRAPPE_C: Vec3 = [0, 2.21, -2.215];
+const TRAPPE = "porte|r:x,85:0.7:1#trappe";
+
+/** Soute arrière : caisson sombre, ouverture noire éclairée, trappe à bandes de danger, rampe rangée. */
+function soute(): Part[] {
+  const t = (p: Part): Part => ({ ...p, parent: TRAPPE });
+  return [
+    { shape: "bevel", size: [1.3, 0.74, 0.42], pos: [0, 1.88, -1.98], bevel: 0.05, color: "dark" },
+    { shape: "box", size: [0.92, 0.56, 0.02], pos: [0, 1.88, -2.195], color: "black" },
+    { shape: "box", size: [0.6, 0.035, 0.02], pos: [0, 2.12, -2.205], color: "amber" },
+    { shape: "box", size: [0.1, 0.72, 0.06], pos: [0.56, 1.88, -2.19], color: "steel", mirror: true },
+    { shape: "cylinder", sides: 8, radius: 0.035, height: 1.04, pos: TRAPPE_C, rot: [0, 0, 90], color: "steel", pivot: TRAPPE },
+    t({ shape: "bevel", size: [1.0, 0.62, 0.05], pos: [0, 1.89, -2.24], bevel: 0.015, color: "light" }),
+    ...[-0.3, -0.1, 0.1, 0.3].map((x): Part => t({ shape: "box", size: [0.09, 0.5, 0.012], pos: [x, 1.88, -2.268], rot: [0, 0, 25], color: "hazard", fine: true })),
+    t({ shape: "box", size: [0.8, 0.04, 0.04], pos: [0, 1.64, -2.28], color: "dark" }),
+    t({ shape: "box", size: [0.07, 0.05, 0.03], pos: [0.38, 2.1, -2.275], color: "red", fine: true }),
+    // rampe rangée : pièces données à plat de son bout (à la charnière une fois sortie) vers l'avant
+    { use: "axe", pos: SOUTE, pivot: RAMPE },
+    ...rampe([SOUTE[0], SOUTE[1], SOUTE[2] + RAMPE_L], 0, RAMPE_L, 0.9, RAMPE, 0.06),
+  ];
+}
+
 export const fortress: Model = {
+  // chemin du robot de ligne : du fond de la coque basse, par la soute arrière, le long de la rampe jusqu'au sol
+  exits: [[[0, 1.72, 0.3], [0, 1.7, -2.15], piedRampe([0, 1.7, -2.15], RAMPE_A, RAMPE_L), [0, 0, -4.4]]],
   parts: [
+    ...soute(),
     ...patte("d1", 1, 1),
     ...patte("g_1", -1, 1),
     ...patte("d2_ar", 1, -1),

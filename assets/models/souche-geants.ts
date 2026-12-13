@@ -10,7 +10,7 @@
 // Pivots : pattes articulées, cuisse « patte… » et tibia « pgenou… » (trépied alterné) ; « tourelle » (bouche à feu du pilonneur, tête de la ruche, avant
 // dressé du ver) ; anneaux « ondule… » du corps du ver couché au sol (de la nuque vers la queue).
 import type { ColorName, Model, Part, Vec3 } from "./types.ts";
-import { D, SIX_PATTES, add, along, bille, blob, chaine, corne, courbe, cross, effile, eul, frame, lame, meridien, oeuf, plaque, pol, r3, sixPattes, sub, unit, V, vivants, yeux } from "./souche.ts";
+import { D, SIX_PATTES, add, along, bille, blob, chaine, corne, courbe, cross, effile, eul, frame, lame, levres, meridien, oeuf, plaque, pol, r3, sixPattes, sub, unit, V, vivants, yeux } from "./souche.ts";
 
 type Prof = [number, number][];
 
@@ -171,7 +171,8 @@ const pounder: Model = {
 
 // ruche vivante : haut dôme d'écorce porté très haut sur six longues pattes arquées ; rangées d'alvéoles lumineuses
 // cerclées de chitine, deux bandes d'équipe, côtes noires ; au sommet, une couronne de plaques d'équipe et trois
-// cheminées d'où sort la sève ; sous le dôme, un abdomen pondeur de chair qui porte une grappe d'œufs ; à l'avant, la
+// cheminées d'où sort la sève ; sous le dôme, un abdomen pondeur de chair qui porte une grappe d'œufs et dépasse
+// à l'arrière en une poche de mise bas (orifice à quatre lèvres « porte|… », d'où naissent les rongeurs) ; à l'avant, la
 // tête de la matrone (pivot « tourelle ») sous sa collerette d'équipe
 const DOME: Prof = [[0, 0], [1.1, 0.04], [1.5, 0.4], [1.62, 0.92], [1.46, 1.42], [1.08, 1.82], [0.56, 2.06], [0, 2.12]];
 const DO0: Vec3 = [0, 1.75, -0.25];
@@ -222,6 +223,12 @@ const hive: Model = {
     ...oeuf([0.34, 0.5, -0.92], 0.7, "rust"),
     ...oeuf([-0.3, 0.48, -1.6], 0.7, "rust").map((p): Part => ({ ...p, fine: true })),
     { shape: "tube", radius: 0.08, sides: 5, path: [[0, 0.95, -1.15], [0.05, 0.75, -1.2], [0, 0.65, -1.25]], bend: 0, color: "acid" },
+    // poche de mise bas : dernier anneau de l'abdomen, qui dépasse du dôme vers l'arrière ; au bout, l'orifice à quatre
+    // lèvres qui s'ouvrent quand naît un rongeur
+    blob(0.42, [0, 1.1, -1.98], [0.78, 0.72, 1.0], "rust"),
+    { shape: "torus", radius: 0.32, tube: 0.055, sides: 12, pos: [0, 1.1, -1.85], rot: [90, 0, 0], scale: [1, 0.9, 1], color: "faction" },
+    plaque(0.3, [0, 1.36, -2.02], [0, 1, -0.2], [0, 0, 1], [0.9, 0.25, 1.1], "black"),
+    ...levres("mise_bas", [0, 1.06, -2.34], [0, 0, -1], [0, 1, 0], 4, 0.25, 0.24, [75, 55, 50, 55], ["faction", "rust"], "black"),
     // vrilles nourricières sous le dôme
     ...fin([[0.8, 0.2], [0.6, -0.6], [-0.2, 0.5]].map(([x, z]): Part => ({ shape: "tube", radius: 0.05, sides: 4, path: [[x, 1.55, z], [x * 1.1, 1.0, z + 0.1], [x * 0.9, 0.7, z + 0.15]], bend: 0, color: "rust", mirror: true }))),
     // tête de matrone et collerette
@@ -239,6 +246,8 @@ const hive: Model = {
     // six longues pattes arquées
     ...sixPattes([[1.05, 1.95, 0.8], [1.35, 1.95, -0.2], [1.05, 1.95, -1.15]], [-40, 0, 40], [[42, 0.95], [-28, 0.7], [-82, 0]], 0.2, "black", "rust", "dry", "dry", true),
   ],
+  // les rongeurs naissent dans l'abdomen, sortent par l'orifice arrière et se laissent tomber derrière la ruche
+  exits: [[[0, 1.22, -1.3], [0, 1.1, -1.98], [0, 1.06, -2.36], [0, 0.95, -2.75], [0, 0, -3.15]]],
 };
 
 // =====================================================================================================

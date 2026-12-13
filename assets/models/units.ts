@@ -2,6 +2,7 @@
 // Généré depuis des descriptions de pièces simples (voir types.ts et kit.ts) ; aucune géométrie brute.
 import type { Model, Part, Vec3 } from "./types.ts";
 import { aeration, antenne, boulons, cable, caisse, echappement, faisceau, frettes, joints, phare, plaques, verin } from "./details.ts";
+import { penteSol, piedRampe, pivoteX, rampe } from "./rampes.ts";
 import { colossus } from "./experimentales/colossus.ts";
 import { dragon } from "./experimentales/dragon.ts";
 import { fortress } from "./experimentales/fortress.ts";
@@ -813,8 +814,25 @@ export const UNIT_MODELS: Record<string, Model> = {
   },
   // siege_walker : grand quadrupède de siège, tourelle portant deux affûts lourds à double canon ; pattes à cuisses
   // claires profilées, genoux d'acier à genouillère d'équipe, tibias sombres, pieds à semelle ; tourelle à pans,
-  // affûts clairs, fûts d'acier à frein de bouche ; pièces fines : vérins, grilles
-  siege_walker: {
+  // affûts clairs, fûts d'acier à frein de bouche ; pièces fines : vérins, grilles. Transport : une trappe
+  // arrière se relève, puis une rampe rangée dans la caisse en sort et s'abaisse jusqu'au sol (pivots « dep|… »,
+  // modélisés ouverts : ils suivent la pose avant le débarquement, render/entities/units.ts)
+  siege_walker: ((): Model => {
+    // rampe : charnière au bas de la paroi arrière ; rangée à plat dans la caisse (glissée de sa longueur vers
+    // l'avant), elle recule, puis bascule jusqu'au sol
+    const H: Vec3 = [0, 1.44, -1.04];
+    const L = 1.95;
+    const a = penteSol(H[1] - 0.05, L);
+    const sa = Math.sin((a * Math.PI) / 180);
+    const ca = Math.cos((a * Math.PI) / 180);
+    const R = `dep|r:x,${a}:0.62:1|t:0,${+(L * sa).toFixed(3)},${+(L * ca).toFixed(3)}:0.3:0.62#rampe`;
+    // trappe : charnière en haut de la paroi arrière, relevée vers l'arrière d'abord
+    const T: Vec3 = [0, 1.82, -1.07];
+    const TR = "dep|r:x,-95:0:0.3#trappe";
+    const trappe = (p: Part): Part => pivoteX(p, T, 95, TR);
+    return {
+    // chemin : du fond de la caisse, par la trappe, le long de la rampe jusqu'au sol derrière
+    exits: [[[0, 1.47, 0.5], [0, 1.47, -1.04], piedRampe([0, 1.47, -1.04], a, L), [0, 0, -2.85]]],
     parts: [
       // pattes (pivots « jambe_av_d »… à la hanche, « genou_av_d »… au genou ; trot en diagonale)
       ...[0.85, -0.85].flatMap((z) => [1, -1].flatMap((s): Part[] => {
@@ -883,8 +901,18 @@ export const UNIT_MODELS: Record<string, Model> = {
       { shape: "cylinder", sides: 10, radius: 0.05, height: 0.7, pos: [1.08, 2.35, 1.3], rot: [90, 0, 0], color: "metal", mirror: true, parent: "tourelle", fine: true },
       ...caisse([1.42, 2.4, -0.45], [0.18, 0.3, 0.5], "dark", { mirror: true, parent: "tourelle" }),
       cable([[1.36, 2.55, -0.25], [1.32, 2.68, -0.05], [1.2, 2.66, 0.2]], 0.03, "metal", { mirror: true, parent: "tourelle" }),
+      // soute arrière : ouverture sombre éclairée, trappe relevable à bandes de danger, rampe coulissante
+      { shape: "box", size: [0.62, 0.34, 0.02], pos: [0, 1.61, -1.05], color: "black" },
+      { shape: "box", size: [0.4, 0.025, 0.02], pos: [0, 1.76, -1.058], color: "amber" },
+      { shape: "cylinder", sides: 8, radius: 0.03, height: 0.7, pos: T, rot: [0, 0, 90], color: "steel", pivot: TR },
+      trappe({ shape: "bevel", size: [0.68, 0.38, 0.04], pos: [0, 1.62, -1.09], bevel: 0.012, color: "faction" }),
+      ...[-0.2, 0, 0.2].map((x): Part => trappe({ shape: "box", size: [0.08, 0.3, 0.012], pos: [x, 1.62, -1.112], rot: [0, 0, 25], color: "hazard", fine: true })),
+      trappe({ shape: "box", size: [0.5, 0.03, 0.03], pos: [0, 1.48, -1.115], color: "dark" }),
+      { use: "axe", pos: H, pivot: R },
+      ...rampe(H, -a, L, 0.6, R, 0.05),
     ],
-  },
+    };
+  })(),
   // shock_robot : robot de choc trapu, casque clair à visière cyan, épaulières massives, poings électrifiés ;
   // jambes profilées à genoux d'acier, torse à pans à cœur lumineux, sac dorsal à condensateurs, bobines de
   // cuivre aux poignets ; pièces fines : vérins, jointures, grilles, bobines du dos
@@ -1110,8 +1138,17 @@ export const UNIT_MODELS: Record<string, Model> = {
     ],
   },
   // transport : soute massive profilée à rampe arrière, nez clair vitré, dos d'équipe, quatre nacelles carénées
-  // à rotor, anneau lumineux et moyeu ; pièces fines : hublots, grilles, marchepieds, feux
-  transport: {
+  // à rotor, anneau lumineux et moyeu ; pièces fines : hublots, grilles, marchepieds, feux. La rampe (pivot
+  // « dep|… », modélisée ouverte, posée au sol) ferme la soute en vol, relevée contre la paroi arrière ; elle
+  // s'abaisse à la fin de l'atterrissage, avant le débarquement (render/entities/units.ts)
+  transport: ((): Model => {
+    const H: Vec3 = [0, 0.45, -1.86];
+    const L = 0.82;
+    const a = penteSol(H[1] - 0.04, L);
+    const R = `dep|r:x,${+(90 + a).toFixed(2)}:0.8:1#rampe`;
+    return {
+    // chemin : du fond de la soute, par la porte arrière, le long de la rampe jusqu'au sol derrière
+    exits: [[[0, 0.47, 0.9], [0, 0.47, -1.6], [0, 0.49, -1.86], piedRampe([0, 0.49, -1.86], a, L), [0, 0, -2.85]]],
     parts: [
       // soute : profil latéral à nez incliné, nez clair, verrière
       { shape: "extrude", profile: [[-1.75,0.42],[1.5,0.42],[1.5,1.28],[-1.75,1.28]], depth: 1.5, bevel: 0.06, rot: [0,-90,0], color: "dark" },
@@ -1127,10 +1164,12 @@ export const UNIT_MODELS: Record<string, Model> = {
       { shape: "box", size: [0.08,0.04,0.05], pos: [0.5,1.4,0.6], color: "amber", mirror: true },
       ...[0.9, 0.4, -0.1, -0.6].map((z): Part => ({ shape: "cylinder", sides: 6, radius: 0.055, height: 0.02, pos: [0.755,0.95,z], rot: [0,0,90], color: "glass", mirror: true, fine: true })),
       { shape: "box", size: [0.03,0.04,2.4], pos: [0.76,0.62,-0.2], color: "glow", mirror: true },
-      // rampe arrière à nervures
-      { shape: "box", size: [1.0,0.06,0.8], pos: [0,0.42,-1.95], rot: [-25,0,0], color: "steel" },
-      ...[-0.3, 0, 0.3].map((x): Part => ({ shape: "box", size: [0.04,0.03,0.75], pos: [x,0.46,-1.95], rot: [-25,0,0], color: "dark", fine: true })),
-      { shape: "cylinder", sides: 8, radius: 0.05, height: 1.1, pos: [0,0.6,-1.6], rot: [0,0,90], color: "dark", fine: true },
+      // soute arrière : ouverture sombre éclairée, cadre, charnière (pivot) et rampe à nervures
+      { shape: "box", size: [0.84,0.72,0.02], pos: [0,0.86,-1.825], color: "black" },
+      { shape: "box", size: [0.6,0.03,0.02], pos: [0,1.17,-1.835], color: "amber" },
+      { shape: "box", size: [0.06,0.8,0.05], pos: [0.48,0.86,-1.83], color: "light", mirror: true },
+      { shape: "cylinder", sides: 8, radius: 0.04, height: 1.0, pos: H, rot: [0,0,90], color: "dark", pivot: R },
+      ...rampe(H, -a, L, 0.9, R),
       // ailerons porteurs vers les nacelles
       { shape: "bevel", size: [2.4,0.12,0.32], pos: [0,1.0,0.95], bevel: 0.04, color: "metal" },
       { shape: "bevel", size: [2.4,0.12,0.32], pos: [0,1.0,-0.95], bevel: 0.04, color: "metal" },
@@ -1153,7 +1192,8 @@ export const UNIT_MODELS: Record<string, Model> = {
       { shape: "cone", sides: 8, radius: 0.07, height: 0.1, pos: [-1.45,1.32,-0.95], color: "steel", parent: "rotor4" },
       { shape: "sphere", radius: 0.035, pos: [2.0,1.1,0.95], color: "amber", mirror: true, fine: true },
     ],
-  },
+    };
+  })(),
   // gunship : canonnière au fuselage profilé et verrière, poutre de queue à dérives d'équipe, deux grands
   // rotors carénés à anneau lumineux, nacelles moteur dorsales, tourelle de menton, paniers de roquettes ;
   // pièces fines : patins, tubes du canon, pointes des roquettes, feux de position
@@ -1889,8 +1929,17 @@ export const UNIT_MODELS: Record<string, Model> = {
     ],
   },
   // heavy_transport : grand transport volant blindé, soute profilée à rampe, nez clair vitré, flancs clairs à
-  // filet cyan, quatre nacelles carénées à rotor, tourelle antiaérienne dorsale à deux tubes
-  heavy_transport: {
+  // filet cyan, quatre nacelles carénées à rotor, tourelle antiaérienne dorsale à deux tubes. La rampe (pivot
+  // « dep|… », modélisée ouverte, posée au sol) ferme la soute en vol, relevée contre la paroi arrière ; elle
+  // s'abaisse à la fin de l'atterrissage, avant le débarquement
+  heavy_transport: ((): Model => {
+    const H: Vec3 = [0, 0.48, -2.17];
+    const L = 1.02;
+    const a = penteSol(H[1] - 0.04, L);
+    const R = `dep|r:x,${+(90 + a).toFixed(2)}:0.8:1#rampe`;
+    return {
+    // chemin : du fond de la soute, par la porte arrière, le long de la rampe jusqu'au sol derrière
+    exits: [[[0, 0.5, 1.0], [0, 0.5, -1.9], [0, 0.52, -2.17], piedRampe([0, 0.52, -2.17], a, L), [0, 0, -3.4]]],
     parts: [
       // soute, nez, verrière
       { shape: "extrude", profile: [[-2.05,0.45],[1.6,0.45],[1.6,1.55],[-2.05,1.55]], depth: 2.0, bevel: 0.08, rot: [0,-90,0], color: "dark" },
@@ -1908,9 +1957,12 @@ export const UNIT_MODELS: Record<string, Model> = {
       { shape: "box", size: [0.42,0.025,0.04], pos: [0,1.68,-1.4], color: "glow" },
       ...[-0.3, -0.45, -0.6].map((z): Part => ({ shape: "box", size: [0.9,0.012,0.05], pos: [0,1.675,z], color: "black", fine: true })),
       { shape: "box", size: [0.08,0.05,0.05], pos: [0.6,1.7,0.9], color: "amber", mirror: true },
-      // rampe arrière
-      { shape: "box", size: [1.4,0.08,1.0], pos: [0,0.48,-2.35], rot: [-25,0,0], color: "steel" },
-      ...[-0.45, 0, 0.45].map((x): Part => ({ shape: "box", size: [0.05,0.03,0.95], pos: [x,0.52,-2.35], rot: [-25,0,0], color: "dark", fine: true })),
+      // soute arrière : ouverture sombre éclairée, cadre, charnière (pivot) et rampe à nervures
+      { shape: "box", size: [1.16,0.94,0.02], pos: [0,1.0,-2.145], color: "black" },
+      { shape: "box", size: [0.8,0.035,0.02], pos: [0,1.4,-2.155], color: "amber" },
+      { shape: "box", size: [0.08,1.04,0.06], pos: [0.7,1.0,-2.15], color: "light", mirror: true },
+      { shape: "cylinder", sides: 8, radius: 0.05, height: 1.36, pos: H, rot: [0,0,90], color: "dark", pivot: R },
+      ...rampe(H, -a, L, 1.26, R, 0.06),
       // poutres et nacelles carénées
       { shape: "box", size: [3.0,0.16,0.36], pos: [0,1.1,1.1], color: "steel" },
       { shape: "box", size: [3.0,0.16,0.36], pos: [0,1.1,-1.3], color: "steel" },
@@ -1940,11 +1992,12 @@ export const UNIT_MODELS: Record<string, Model> = {
       { shape: "cylinder", sides: 8, radius: 0.04, height: 0.06, pos: [0.1,1.93,1.22], rot: [90,0,0], color: "dark", mirror: true, parent: "tourelle", fine: true },
       { shape: "tube", radius: 0.01, sides: 4, path: [[-0.18,2.04,0.35],[-0.18,2.07,0.2]], color: "light", parent: "tourelle", fine: true },
     ],
-  },
+    };
+  })(),
   // carrier : porte-avions, coque sombre à filet cyan, pont d'envol oblique débordant bordé d'équipe, balisage
   // ambre et cyan, catapultes, îlot clair à tribord (passerelle d'équipe vitrée, cheminée, mât, radar tournant,
   // radôme), trois avions garés à bâbord, tourelle antiaérienne avant, affût arrière
-  carrier: (() => {
+  carrier: ((): Model => {
     // contour de coque vu de dessus (x, z) : poupe arrondie, étrave effilée
     const coque = (w: number, zs: number, zb: number, lb: number): [number, number][] => {
       const d: [number, number][] = [[0.78 * w, zs], [0.96 * w, zs + 0.18 * w], [w, zs + 0.5 * w], [w, zb - lb]];
@@ -1957,7 +2010,26 @@ export const UNIT_MODELS: Record<string, Model> = {
       { shape: "extrude", profile: [[-0.13,-0.3],[0,-0.2],[0.13,-0.3],[0.13,-0.36],[-0.13,-0.36]], depth: 0.02, pos: [-0.85,0.8,z], rot: [90,0,0], color: "light", fine: true },
       { shape: "box", size: [0.05,0.025,0.12], pos: [-0.85,0.82,z + 0.12], color: "glass", fine: true },
     ];
+    // trappe d'ascenseur du hangar (centre cx, cz) : puits noir, deux vantaux sombres à bord de danger, à gonds sur
+    // les bords x, qui se relèvent de 105° (s = 1 : gond à gauche)
+    const trappe = (cx: number, cz: number, k: string): Part[] => [
+      { shape: "box", size: [0.48,0.012,0.48], pos: [cx,0.714,cz], color: "black" },
+      ...[1, -1].flatMap((s): Part[] => {
+        const pv = `porte|r:z,${s * 105}#trappe_${k}${s > 0 ? "g" : "d"}`;
+        return [
+          { shape: "cylinder", sides: 6, radius: 0.018, height: 0.5, pos: [+(cx - s * 0.25).toFixed(3),0.728,cz], rot: [90,0,0], color: "steel", pivot: pv },
+          { shape: "box", size: [0.245,0.024,0.5], pos: [+(cx - s * 0.1275).toFixed(3),0.728,cz], color: "dark", parent: pv },
+          { shape: "box", size: [0.03,0.026,0.46], pos: [+(cx - s * 0.03).toFixed(3),0.729,cz], color: "hazard", parent: pv, fine: true },
+        ];
+      }),
+    ];
     return {
+      // chemins des avions : du hangar, par la trappe d'un ascenseur, sur le pont jusqu'à une catapulte, le long du
+      // pont d'envol jusqu'à l'étrave, puis un peu au-dessus (décollage)
+      exits: [
+        [[-0.9,0.35,-0.6], [-0.9,0.76,-0.6], [-0.2,0.76,0.2], [-0.2,0.76,1.5], [-0.2,0.8,3.0], [-0.2,1.2,3.95]],
+        [[0.85,0.35,-2.3], [0.85,0.76,-2.3], [0.25,0.76,-1.9], [0.2,0.76,1.5], [0.2,0.8,3.0], [0.2,1.2,3.95]],
+      ],
       parts: [
         // coque, listeau, filet de flottaison, appuis du pont débordant
         { shape: "extrude", profile: coque(0.98, -3.6, 3.6, 1.8), depth: 0.62, bevel: 0.06, pos: [0,0.31,0], rot: [90,0,0], color: "dark" },
@@ -1977,8 +2049,9 @@ export const UNIT_MODELS: Record<string, Model> = {
         ...[-0.32, -0.16, 0, 0.16, 0.32].map((x): Part => ({ shape: "box", size: [0.08,0.015,0.2], pos: [x,0.718,-3.62], color: "hazard", fine: true })),
         { shape: "box", size: [0.025,0.015,1.4], pos: [0.2,0.718,2.3], color: "black", fine: true },
         { shape: "box", size: [0.025,0.015,1.4], pos: [-0.2,0.718,2.3], color: "black", fine: true },
-        { shape: "box", size: [0.5,0.012,0.5], pos: [0.85,0.716,-2.3], color: "dark", fine: true },
-        { shape: "box", size: [0.5,0.012,0.5], pos: [-0.9,0.716,-0.6], color: "dark", fine: true },
+        // trappes des deux ascenseurs du hangar (pivots « porte|… » : leurs vantaux se relèvent quand un avion sort)
+        ...trappe(0.85, -2.3, "a"),
+        ...trappe(-0.9, -0.6, "b"),
         // îlot à tribord : bloc clair, passerelle d'équipe vitrée, cheminée, mât, radar tournant, radôme
         { shape: "extrude", profile: [[0.78,-1.4],[1.22,-1.4],[1.24,0.2],[0.95,0.2],[0.78,-0.05]], depth: 0.75, bevel: 0.03, pos: [0,1.08,0], rot: [90,0,0], color: "light" },
         { shape: "bevel", size: [0.44,0.4,0.9], pos: [1.0,1.66,-0.5], bevel: 0.05, color: "faction" },

@@ -108,6 +108,8 @@ export interface BuiltModel {
   vents?: Vent[];
   /** bouches des armes données par le modèle (Model.muzzles), absent sinon (calculées : render/muzzles.ts) */
   muzzles?: Model["muzzles"];
+  /** chemins de sortie donnés par le modèle (Model.exits), absent sinon (render/sorties.ts) */
+  exits?: Model["exits"];
 }
 
 const DEG = Math.PI / 180;
@@ -909,6 +911,7 @@ function buildModelAt(model: Model, world: number): BuiltModel {
   if (model.skin) built.skin = model.skin;
   if (model.lift) built.lift = Object.entries(model.lift);
   if (model.muzzles) built.muzzles = model.muzzles;
+  if (model.exits) built.exits = model.exits;
   if (useLo) built.bodyLo = lo!.body;
   if (hi.vents.length) built.vents = hi.vents;
   return built;
@@ -1092,6 +1095,22 @@ export function depMatrix(steps: DepStep[], p: number, scale: number): THREE.Mat
   }
   if (ox || oy || oz) m.multiply(new THREE.Matrix4().makeTranslation(ox * scale, oy * scale, oz * scale));
   return m;
+}
+
+/**
+ * Porte : pivot « porte|r:x,-85|t:0,1.2,0#nom », modélisé fermé ; ouverte (1), la pièce est tournée et décalée des
+ * étapes données (mêmes étapes que « dep|… » ; sans bornes, elles vont de 0 à 1, adoucies ; avec bornes t0:t1, une
+ * étape se fait pendant que l'ouverture va de 1 - t1 à 1 - t0). Elle s'ouvre quand une unité sort de son modèle ou y
+ * entre (render/sorties.ts).
+ */
+export function parseDoor(name: string): DepStep[] | null {
+  if (!name.startsWith("porte|")) return null;
+  const segs = name.split("#")[0].split("|").slice(1).map((seg) => (seg.split(":").length >= 4 ? seg : seg + ":0:1"));
+  return parseDep("dep|" + segs.join("|"));
+}
+/** Transformation d'une porte ouverte de `open` (0 fermée, 1 ouverte), autour de l'origine de son pivot. */
+export function doorMatrix(steps: DepStep[], open: number, scale: number): THREE.Matrix4 {
+  return depMatrix(steps, 1 - open, scale);
 }
 
 /** Part de l'emprise couverte par un bâtiment de plusieurs cases (marge pour distinguer les voisins). */

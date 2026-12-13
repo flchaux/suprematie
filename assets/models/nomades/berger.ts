@@ -42,6 +42,15 @@ function buste(x: number, h: number, d: number): Vec3 {
   return [x, q(2.35 + Math.cos(a) * h - Math.sin(a) * d), q(-0.1 + Math.sin(a) * h + Math.cos(a) * d)];
 }
 
+/** Tablier arrière du bassin (corps fixe, ne tourne pas avec le buste) : trappe relevée de 75° vers l'arrière. */
+const TABLIER = "porte|r:x,75#tablier_ar";
+
+/**
+ * Sortie des Mâtins (render/sorties.ts) : du dedans du bassin, sous le tablier arrière relevé, entre les jambes, puis
+ * un saut jusqu'au sol derrière le Berger.
+ */
+export const SORTIE_BERGER: Vec3[][] = [[[0, 2.0, -0.1], [0, 1.8, -0.75], [0, 1.15, -1.3], [0, 0, -1.8]]];
+
 // ——— Modèle d'origine ———
 
 function jambe(): Part[] {
@@ -89,7 +98,9 @@ function bassin(): Part[] {
     // tabliers de bâche, outils à la ceinture
     { shape: "box", size: [0.72, 0.86, 0.06], pos: [0, 1.72, 0.56], rot: [-8, 0, 0], color: "dry" },
     { shape: "box", size: [0.72, 0.12, 0.07], pos: [0, 1.4, 0.605], rot: [-8, 0, 0], color: "faction", fine: true },
-    { shape: "box", size: [0.86, 0.96, 0.06], pos: [0, 1.68, -0.56], rot: [8, 0, 0], color: "dry" },
+    // tablier arrière : trappe de bâche, charnière au bord haut, qui se relève vers l'arrière quand un Mâtin sort
+    { use: "axe", pos: [0, 2.155, -0.493], pivot: TABLIER },
+    { shape: "box", size: [0.86, 0.96, 0.06], pos: [0, 1.68, -0.56], rot: [8, 0, 0], color: "dry", parent: TABLIER },
     ...coffre([0.84, 1.98, -0.1], [0.28, 0.34, 0.5], "wood").map((p): Part => ({ ...p, mirror: true })),
     // finitions : rivets de la ceinture, lanterne et bidon accrochés aux coffres, cordages des tabliers
     ...boulons([-0.66, 2.24, 0.525], [0.66, 2.24, 0.525], 7, "z", 0.022),

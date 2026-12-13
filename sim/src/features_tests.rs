@@ -2394,8 +2394,45 @@ fn transport_ferry_shuttles_waiting_units() {
     assert!(matches!(w.units.cold[t].orders.first(), Some(Order::Ferry { .. })), "la navette continue");
 }
 
+/// Embarquement et débarquement visibles : l'unité qui monte à bord l'annonce (`EV_UNIT_IN`, source : le transport) ; au
+/// débarquement, les passagers sont posés derrière le transport (sa porte arrière), tournés vers l'arrière, et chacun
+/// annonce sa sortie (`EV_UNIT_OUT`).
+#[test]
+fn passengers_board_and_leave_through_the_rear_door() {
+    use crate::sorties::{EV_UNIT_IN, EV_UNIT_OUT};
+    let mut w = world(&[0]);
+    flatten(&mut w, 80, 80, 140, 140);
+    let (x, y) = (110 * TILE, 110 * TILE);
+    let h = w.spawn_unit(U_HAULER, 0, x, y);
+    let s = w.unit(h).unwrap();
+    // tourné vers +x : sa porte arrière donne vers -x
+    w.units.facing[s] = 0;
+    let riders: Vec<u32> = (0..6).map(|i| w.spawn_unit(U_LINE_ROBOT, 0, x + (i - 3) * TILE, y + 6 * TILE)).collect();
+    w.events.clear();
+    for &r in &riders {
+        let t = w.unit(r).unwrap();
+        crate::units::load_unit(&mut w, s, t);
+    }
+    let boards: Vec<i32> = w.events.chunks(5).filter(|e| e[0] == EV_UNIT_IN).map(|e| e[1]).collect();
+    assert_eq!(boards, riders.iter().map(|&r| r as i32).collect::<Vec<_>>());
+    assert!(w.events.chunks(5).filter(|e| e[0] == EV_UNIT_IN).all(|e| e[2] & 0xff == U_HAULER as i32 & 0xff && e[2] >> 8 & 1 == 1));
+    w.units.cold[s].orders.push(Order::Unload { x, y });
+    let mut out = 0;
+    for _ in 0..crate::units::UNLOAD_TICKS + 2 {
+        w.step(&[]);
+        out += w.events.chunks(5).filter(|e| e[0] == EV_UNIT_OUT && e[2] & 0xff == U_HAULER as i32 & 0xff).count();
+    }
+    assert_eq!(out, riders.len(), "chaque passager sort par la soute");
+    let (hx, hr) = (w.units.x[s], udef(U_HAULER).radius);
+    for &r in &riders {
+        let t = w.unit(r).unwrap();
+        assert!(w.units.x[t] <= hx - hr, "derrière le transport : {} contre {}", w.units.x[t], hx - hr);
+        assert_eq!(w.units.facing[t], 32768, "tourné vers l'arrière");
+    }
+}
+
 /// Porte-faix : arrivé au point de débarquement, il s'agenouille 1,5 s (passagers encore à bord, le rendu le voit),
-/// puis débarque tout et reste posé ; il se relève dès qu'il repart. Le marcheur de siège, lui, débarque aussitôt.
+/// puis débarque tout et reste posé ; il se relève dès qu'il repart. Les autres transports se posent de même.
 #[test]
 fn hauler_kneels_before_unloading() {
     let mut w = world(&[0]);
@@ -2410,7 +2447,7 @@ fn hauler_kneels_before_unloading() {
     }
     assert_eq!(w.units.cold[s].cargo.len(), 3);
     w.units.cold[s].orders.push(Order::Unload { x, y });
-    for i in 1..crate::units::HAULER_KNEEL {
+    for i in 1..crate::units::UNLOAD_TICKS {
         w.step(&[]);
         assert_eq!(w.units.cold[s].cargo.len(), 3, "tick {i} : encore agenouillé, passagers à bord");
         assert!(crate::units::kneeling(&w, s), "tick {i}");
@@ -2427,15 +2464,22 @@ fn hauler_kneels_before_unloading() {
     w.units.cold[s].orders.push(Order::Move { x: x + 20 * TILE, y, gx: x + 20 * TILE, gy: y, attack: false, pace: 0, wait: 0 });
     w.step(&[]);
     assert!(!w.units.cold[s].deployed, "relevé pour marcher");
-    // le marcheur de siège débarque sans s'agenouiller
-    let sw = w.spawn_unit(U_SIEGE_WALKER, 0, 95 * TILE, 100 * TILE);
-    let sw = w.unit(sw).unwrap();
-    let r = w.spawn_unit(U_LINE_ROBOT, 0, 95 * TILE, 104 * TILE);
-    let r = w.unit(r).unwrap();
-    crate::units::load_unit(&mut w, sw, r);
-    w.units.cold[sw].orders.push(Order::Unload { x: 95 * TILE, y: 100 * TILE });
-    w.step(&[]);
-    assert!(w.units.cold[sw].cargo.is_empty() && !w.units.cold[sw].deployed);
+    // le marcheur de siège et les transports aériens se posent aussi avant de débarquer
+    for (k, carrier) in [U_SIEGE_WALKER, U_TRANSPORT, U_HEAVY_TRANSPORT].into_iter().enumerate() {
+        let cx = (88 + 10 * k as i32) * TILE;
+        let c = w.spawn_unit(carrier, 0, cx, 100 * TILE);
+        let c = w.unit(c).unwrap();
+        let r = w.spawn_unit(U_LINE_ROBOT, 0, cx, 104 * TILE);
+        let r = w.unit(r).unwrap();
+        crate::units::load_unit(&mut w, c, r);
+        w.units.cold[c].orders.push(Order::Unload { x: cx, y: 100 * TILE });
+        w.step(&[]);
+        assert!(!w.units.cold[c].cargo.is_empty() && crate::units::kneeling(&w, c), "{carrier} : il se pose d'abord");
+        for _ in 1..crate::units::UNLOAD_TICKS {
+            w.step(&[]);
+        }
+        assert!(w.units.cold[c].cargo.is_empty() && w.units.cold[c].deployed, "{carrier} : posé, débarqué");
+    }
 }
 
 /// Projectile dans l'image : le mot 5 porte le type de l'unité qui a tiré (+ 1, bits 24-31), d'où le rendu fait partir le

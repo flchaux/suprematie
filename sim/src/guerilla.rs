@@ -151,6 +151,7 @@ fn drop_mine(w: &mut World, s: usize, x: i32, y: i32) {
     if let Some(m) = w.unit(id) {
         w.units.cold[m].reveal = crate::mine::ARM_TICKS;
     }
+    crate::sorties::from_unit(w, id, s);
     w.units.cold[s].mines -= 1;
 }
 
