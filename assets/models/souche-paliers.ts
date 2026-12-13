@@ -8,7 +8,7 @@
 // tentacules en éventail, le broyeur un dôme de plaques épaisses et une gueule à mâchoires broyeuses, la raie de
 // grandes ailes plates et une queue à dard, la matrone l'abdomen à mamelles de la nourrice sous une collerette.
 //
-// Pivots : pattes « jambe… » (trépied alterné, quatre pattes au trot) ; « tourelle » (cou du grand cracheur,
+// Pivots : pattes « jambe… » (trépied alterné, quatre pattes au trot ; broyeur et matrone : cuisse « patte… » et tibia « pgenou… ») ; « tourelle » (cou du grand cracheur,
 // tentacules de l'étrangleur, tête du broyeur et de la matrone, gueule de la glande à fiel) ; lobes « lobes » du
 // ganglion, qui tournent quand il travaille. La raie n'a pas de pivot : le jeu n'anime pas ses ailes.
 //
@@ -16,7 +16,7 @@
 // membrane (le jeu dessine lui-même la bulle de son bouclier).
 import type { ColorName, Model, Part, Vec3 } from "./types.ts";
 import { SOUCHE_GIANT_MODELS } from "./souche-geants.ts";
-import { D, Rx, add, along, app, bille, blob, chaine, corne, effile, eul, feuille, frame, grappe, lame, meridien, plaque, pol, r3, racine, sixPattes, sub, tentacule, tertre, unit, V, vivants, yeux } from "./souche.ts";
+import { D, Rx, SIX_PATTES, add, along, app, bille, blob, chaine, corne, effile, eul, feuille, frame, grappe, lame, meridien, plaque, pol, r3, racine, sixPattes, sub, tentacule, tertre, unit, V, vivants, yeux } from "./souche.ts";
 
 type Prof = [number, number][];
 
@@ -172,12 +172,12 @@ function bandeDome(z: number, rho: number, d: number, t: number, color: ColorNam
   });
   return { shape: "loft", sides: 10, round: 2.4, sections, pos: [0, r3(y0), z], rot: [tilt, 90, 0], color, ...extra };
 }
-/** Plaques de genou (chitine) des six pattes du broyeur, portées par leur pivot. */
-const BR_HIPS: [Vec3, number, string][] = [[[0.85, 0.6, 0.62], -35, "jambe_t"], [[0.95, 0.6, -0.1], 0, "jambe_ar_m"], [[0.85, 0.6, -0.8], 35, "jambe_q"]];
-const genouilleres = (): Part[] => BR_HIPS.flatMap(([hip, yaw, nm], i) => ([1, -1] as const).flatMap((s): Part[] => {
+/** Plaques de genou (chitine) des six pattes du broyeur, portées par leur tibia (« pgenou… » : elles couvrent le genou). */
+const BR_HIPS: [Vec3, number][] = [[[0.85, 0.6, 0.62], -35], [[0.95, 0.6, -0.1], 0], [[0.85, 0.6, -0.8], 35]];
+const genouilleres = (): Part[] => BR_HIPS.flatMap(([hip, yaw], i) => ([1, -1] as const).flatMap((s): Part[] => {
   const [h, k] = chaine(hip, yaw, [[14, 0.36]]).map((p): Vec3 => [p[0] * s, p[1], p[2]]);
   const f = sub(k, h);
-  const parent = `${nm}_${s > 0 ? "d" : "g"}`;
+  const parent = `pgenou_${SIX_PATTES[i][s > 0 ? 0 : 1]}`;
   return [
     plaque(0.2, add(k, [0.02 * s, 0.14, 0]), [0.5 * s, 1, 0], f, [1, 0.4, 1.1], i === 1 ? "faction" : "black", { parent, fine: i !== 1 }),
     epine(add(k, [0.05 * s, 0.2, 0]), add(f, [0, 1.2, 0], 0.6), 0.045, 0.2, "dry", { parent, fine: true }, 4),
@@ -232,7 +232,7 @@ const crusher: Model = {
     epine([0, 1.06, 1.56], [0, 1, -0.4], 0.045, 0.2, "dry", { ...TOUR, fine: true, repeat: { count: 2, step: [0, -0.01, -0.14] } }, 4),
     epine([-0.2, 0.69, 1.84], [0, -1, 0.3], 0.03, 0.13, "dry", { ...TOUR, fine: true, repeat: { count: 5, step: [0.1, 0, 0] } }, 4),
     ...corne([[0.2, 0.46, 1.62], [0.3, 0.34, 1.84], [0.28, 0.24, 1.98]], 0.04, 2, "black", { ...TOUR, mirror: true, fine: true }, "dry"),
-    ...sixPattes([[0.85, 0.6, 0.62], [0.95, 0.6, -0.1], [0.85, 0.6, -0.8]], [-35, 0, 35], [[14, 0.36], [-82, 0]], 0.17, "black", "rust", "dry", "dry"),
+    ...sixPattes([[0.85, 0.6, 0.62], [0.95, 0.6, -0.1], [0.85, 0.6, -0.8]], [-35, 0, 35], [[14, 0.36], [-82, 0]], 0.17, "black", "rust", "dry", "dry", true),
   ],
 };
 
@@ -325,7 +325,7 @@ const matron: Model = {
     yeux(0.2, 1.14, 1.14, 0.038, "amber", { ...TOUR, fine: true }),
     { shape: "torus", radius: 0.1, tube: 0.045, sides: 10, pos: [0, 1.02, 1.28], rot: [80, 0, 0], color: "rust", ...TOUR },
     bille(0.08, [0, 1.02, 1.29], [1.1, 1, 0.6], "acid", TOUR),
-    ...sixPattes([[0.38, 0.8, 0.4], [0.52, 0.76, -0.2], [0.5, 0.76, -0.86]], [-44, 0, 34], [[30, 0.5], [-74, 0]], 0.09, "black", "rust", "dry", "dry"),
+    ...sixPattes([[0.38, 0.8, 0.4], [0.52, 0.76, -0.2], [0.5, 0.76, -0.86]], [-44, 0, 34], [[30, 0.5], [-74, 0]], 0.09, "black", "rust", "dry", "dry", true),
   ],
 };
 

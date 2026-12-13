@@ -4,7 +4,7 @@ import { describe, it, expect } from "vitest";
 import { buildModel, parseCond } from "../src/models/generator.ts";
 import * as THREE from "three/webgpu";
 import { GAIT_RAMP, HIP_SWING, gaitAmp, halfStride, kneeHip, legAngles, legCode, splayAngles, splayStride, splaySurge, SPLAY_SURGE, stanceDrop, type LegAngles } from "../src/render/gait.ts";
-import { splayLegs, splayMatrix } from "../src/render/splayLegs.ts";
+import { FOOT_EPS, splayLegs, splayMatrix } from "../src/render/splayLegs.ts";
 import { UNIT_MODELS } from "../../../assets/models/units.ts";
 
 const ang = (): LegAngles => ({ hip: 0, knee: 0 });
@@ -87,7 +87,6 @@ describe("modèles à genoux", () => {
 describe("pattes écartées (araignée de siège)", () => {
   const built = buildModel(UNIT_MODELS.spider);
   const splays = splayLegs(built);
-  const pivot = (n: string) => built.pivots.find((p) => base(p.name) === n)!;
 
   it("lit les pivots « patte… » et « pgenou… » : six pattes, chacune avec son genou", () => {
     expect([legCode("patte_d1"), legCode("pgenou_d2_ar"), legCode("patte_g_1"), kneeHip("pgenou_g_3")]).toEqual([1, 2, 2, "patte_g_3"]);
@@ -109,20 +108,74 @@ describe("pattes écartées (araignée de siège)", () => {
     }
   });
 
+  it("le corps avance par poussées : vite au milieu de l'appui, presque arrêté à la relève, à sa place en moyenne", () => {
+    // vitesse du corps, en demi-pas par π de phase (1 : vitesse de la simulation)
+    const v = (p: number) => 1 + (Math.PI * (splaySurge(p + 1e-4) - splaySurge(p - 1e-4))) / 2e-4;
+    expect(v(0)).toBeCloseTo(1 + SPLAY_SURGE * (Math.PI / 2 - 1), 3);
+    expect(v(Math.PI)).toBeCloseTo(v(0), 3);
+    expect(v(Math.PI / 2 - 0.01)).toBeLessThan(0.2);
+    expect(v(0) / v(Math.PI / 2 - 0.01)).toBeGreaterThan(5);
+    // à chaque relève et au milieu de chaque appui, le corps est à la position de la simulation ; jamais loin
+    for (const p of [0, Math.PI / 2, Math.PI, -Math.PI / 2, 7 * Math.PI]) expect(Math.abs(splaySurge(p))).toBeLessThan(1e-9);
+    for (let i = 0; i < 100; i++) expect(Math.abs(splaySurge(i * 0.137))).toBeLessThan(0.12);
+  });
+});
+
+/**
+ * Unités à pattes écartées articulées (cuisse « patte… », tibia « pgenou… ») : suffixes de leurs pattes, et levée
+ * minimale du pied au milieu du retour (unités du modèle).
+ */
+const SPLAYED: Record<string, { legs: string[]; rise: number }> = {
+  spider: { legs: ["d1", "d2_ar", "d3", "g_1", "g_2_ar", "g_3"], rise: 0.3 },
+  roach: { legs: ["d1", "d2_ar", "d3", "g_1", "g_2_ar", "g_3"], rise: 0.4 },
+  fortress: { legs: ["d1", "g_1", "d2_ar", "g_2_ar"], rise: 0.4 },
+  replicator: { legs: ["t_d", "t_g", "ar_m_d", "ar_m_g", "q_d", "q_g"], rise: 0.15 },
+  crusher: { legs: ["t_d", "t_g", "ar_m_d", "ar_m_g", "q_d", "q_g"], rise: 0.1 },
+  matron: { legs: ["t_d", "t_g", "ar_m_d", "ar_m_g", "q_d", "q_g"], rise: 0.2 },
+  pounder: { legs: ["t_d", "t_g", "ar_m_d", "ar_m_g", "q_d", "q_g"], rise: 0.2 },
+  hive: { legs: ["t_d", "t_g", "ar_m_d", "ar_m_g", "q_d", "q_g"], rise: 0.5 },
+};
+
+describe.each(Object.entries(SPLAYED))("pattes écartées articulées : %s", (key, { legs, rise: minRise }) => {
+  const built = buildModel(UNIT_MODELS[key]);
+  const splays = splayLegs(built);
+  const pivot = (n: string) => built.pivots.find((p) => base(p.name) === n)!;
+
+  it("chaque patte a sa cuisse et son genou, à la phase de son suffixe, et plus de pivot « jambe… »", () => {
+    const names = built.pivots.map((p) => base(p.name));
+    expect(names.filter((n) => /^patte/.test(n)).sort()).toEqual(legs.map((k) => `patte_${k}`).sort());
+    expect(names.filter((n) => /^(jambe|genou)/.test(n))).toEqual([]);
+    for (const k of legs) {
+      expect(names, `${key} ${k}`).toContain(`pgenou_${k}`);
+      expect(splays.get(`pgenou_${k}`), `${key} ${k}`).toBe(splays.get(`patte_${k}`));
+      // genou au-dessus de la hanche ou presque : c'est le haut de la patte
+      expect(pivot(`pgenou_${k}`).origin.y, `${key} ${k}`).toBeGreaterThan(pivot(`patte_${k}`).origin.y - 0.05);
+    }
+    // marche en trépied (six pattes) ou trot en diagonale (quatre) : autant de pattes à chaque phase
+    expect(legs.filter((k) => legCode(`patte_${k}`) === 1).length).toBe(legs.length / 2);
+  });
+
   it("le pied en appui reste au sol et glisse à peine ; au retour, il se lève", () => {
     const y0 = built.box.min.y;
     const hips = built.pivots.filter((p) => /^(jambe|patte)/.test(base(p.name)));
     const hipY = hips.reduce((a, p) => a + p.origin.y - y0, 0) / hips.length;
     const step = splayStride(hipY);
-    for (const nom of ["d1", "d2_ar", "d3", "g_1"]) {
+    for (const nom of legs) {
       const hip = pivot(`patte_${nom}`);
       const knee = pivot(`pgenou_${nom}`);
       const s = splays.get(`patte_${nom}`)!;
-      // pied : le point le plus bas du tibia, dans le repère du genou
+      // pied : centre des points les plus bas du tibia (toute la semelle), dans le repère du genou
       const pos = knee.geometry.getAttribute("position");
-      let fi = 0;
-      for (let i = 1; i < pos.count; i++) if (pos.getY(i) < pos.getY(fi)) fi = i;
-      const foot = new THREE.Vector3(pos.getX(fi), pos.getY(fi), pos.getZ(fi));
+      let fy = Infinity;
+      for (let i = 0; i < pos.count; i++) fy = Math.min(fy, pos.getY(i));
+      const foot = new THREE.Vector3();
+      let n = 0;
+      for (let i = 0; i < pos.count; i++) {
+        if (pos.getY(i) > fy + FOOT_EPS) continue;
+        foot.add(new THREE.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i)));
+        n++;
+      }
+      foot.divideScalar(n);
       const leg = legCode(`patte_${nom}`);
       let drift = 0;
       let flat = 0;
@@ -147,21 +200,9 @@ describe("pattes écartées (araignée de siège)", () => {
       }
       // sans balayage, le pied glisserait d'un demi-pas entier ; le corps qui avance par poussées suit le pied posé
       // mieux qu'à vitesse constante
-      expect(drift).toBeLessThan(step * 0.16);
-      expect(drift).toBeLessThan(flat * 0.8);
-      expect(rise).toBeGreaterThan(0.3);
+      expect(drift, `${key} ${nom}`).toBeLessThan(step * 0.16);
+      expect(drift, `${key} ${nom}`).toBeLessThan(flat * 0.8);
+      expect(rise, `${key} ${nom}`).toBeGreaterThan(minRise);
     }
-  });
-
-  it("le corps avance par poussées : vite au milieu de l'appui, presque arrêté à la relève, à sa place en moyenne", () => {
-    // vitesse du corps, en demi-pas par π de phase (1 : vitesse de la simulation)
-    const v = (p: number) => 1 + (Math.PI * (splaySurge(p + 1e-4) - splaySurge(p - 1e-4))) / 2e-4;
-    expect(v(0)).toBeCloseTo(1 + SPLAY_SURGE * (Math.PI / 2 - 1), 3);
-    expect(v(Math.PI)).toBeCloseTo(v(0), 3);
-    expect(v(Math.PI / 2 - 0.01)).toBeLessThan(0.2);
-    expect(v(0) / v(Math.PI / 2 - 0.01)).toBeGreaterThan(5);
-    // à chaque relève et au milieu de chaque appui, le corps est à la position de la simulation ; jamais loin
-    for (const p of [0, Math.PI / 2, Math.PI, -Math.PI / 2, 7 * Math.PI]) expect(Math.abs(splaySurge(p))).toBeLessThan(1e-9);
-    for (let i = 0; i < 100; i++) expect(Math.abs(splaySurge(i * 0.137))).toBeLessThan(0.12);
   });
 });

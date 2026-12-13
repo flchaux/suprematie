@@ -8,7 +8,7 @@
 // cible) ; ils sortent quand il se déploie, la roue rentre.
 //
 // Réplicateur : araignée faite de petits blocs argentés, cœur bleu lumineux, six pattes en blocs sur
-// pivots « jambe… » (marche en trépied).
+// pivots « patte… » (cuisse) et « pgenou… » (tibia, porté par la cuisse ; marche en trépied).
 //
 // Disrupteur : fantassin-robot trapu à long fusil à bobines bleues (pivot « tourelle » : buste et arme ; jambes à
 // pivots de hanche et de genou).
@@ -105,18 +105,23 @@ const roll_droid = droideRoulant("copper");
 
 // ---------- Réplicateur ----------
 
-/** Patte en blocs du réplicateur, hanche en (±x, y, z), pivot `name`. */
-function patteBloc(name: string, side: 1 | -1, z: number, yaw: number): Part[] {
+/**
+ * Patte en blocs du réplicateur, hanche en (±x, y, z) : cuisse « patte_<k> » (bloc de hanche et cuisse) et tibia
+ * « pgenou_<k> » porté par elle, du bloc du genou au pied (render/gait.ts).
+ */
+function patteBloc(k: string, side: 1 | -1, z: number, yaw: number): Part[] {
   const s = side;
   const c = Math.cos(rad(yaw));
   const sn = Math.sin(rad(yaw));
   const p = (d: number, y: number): [number, number, number] => [r3(s * (0.3 + d * c)), y, r3(z + d * sn)];
+  const hanche = `patte_${k}`;
+  const genou = `pgenou_${k}`;
   return [
-    { shape: "box", size: [0.14, 0.14, 0.14], pos: p(0, 0.55), color: "steel", pivot: name },
-    { shape: "box", size: [0.42, 0.1, 0.1], pos: p(0.24, 0.66), rot: [0, -s * yaw, s * -24], color: "metal", parent: name },
-    { shape: "box", size: [0.12, 0.12, 0.12], pos: p(0.46, 0.74), color: "steel", parent: name },
-    { shape: "box", size: [0.09, 0.62, 0.09], pos: p(0.58, 0.42), rot: [0, 0, s * 14], color: "metal", parent: name },
-    { shape: "box", size: [0.11, 0.08, 0.11], pos: p(0.64, 0.08), color: "dark", parent: name },
+    { shape: "box", size: [0.14, 0.14, 0.14], pos: p(0, 0.55), color: "steel", pivot: hanche },
+    { shape: "box", size: [0.42, 0.1, 0.1], pos: p(0.24, 0.66), rot: [0, -s * yaw, s * -24], color: "metal", parent: hanche },
+    { shape: "box", size: [0.12, 0.12, 0.12], pos: p(0.46, 0.74), color: "steel", pivot: genou },
+    { shape: "box", size: [0.09, 0.62, 0.09], pos: p(0.58, 0.42), rot: [0, 0, s * 14], color: "metal", parent: genou },
+    { shape: "box", size: [0.11, 0.08, 0.11], pos: p(0.64, 0.08), color: "dark", parent: genou },
   ];
 }
 
@@ -133,12 +138,12 @@ const replicator: Model = {
     { shape: "box", size: [0.3, 0.06, 0.5], pos: [0, 0.46, 0], color: "dark" },
     // pinces avant
     { shape: "box", size: [0.06, 0.06, 0.32], pos: [0.12, 0.5, 0.74], rot: [0, -16, 0], color: "light", mirror: true },
-    ...patteBloc("jambe_t_d", 1, 0.25, 25),
-    ...patteBloc("jambe_t_g", -1, 0.25, 25),
-    ...patteBloc("jambe_ar_m_d", 1, 0, 0),
-    ...patteBloc("jambe_ar_m_g", -1, 0, 0),
-    ...patteBloc("jambe_q_d", 1, -0.25, -25),
-    ...patteBloc("jambe_q_g", -1, -0.25, -25),
+    ...patteBloc("t_d", 1, 0.25, 25),
+    ...patteBloc("t_g", -1, 0.25, 25),
+    ...patteBloc("ar_m_d", 1, 0, 0),
+    ...patteBloc("ar_m_g", -1, 0, 0),
+    ...patteBloc("q_d", 1, -0.25, -25),
+    ...patteBloc("q_g", -1, -0.25, -25),
   ],
 };
 
