@@ -7,9 +7,12 @@ import { isHip, kneeHip, splayOf, type Splay, type SplayAngles } from "./gait.ts
 
 const base = (n: string): string => parseCond(n)?.base ?? n;
 
+/** Écart de hauteur (unités du modèle) en deçà duquel un sommet compte parmi les plus bas de la patte : le pied. */
+export const FOOT_EPS = 0.005;
+
 /**
  * Réglage de chaque patte écartée du modèle, par nom de pivot (cuisse « patte… » et son genou « pgenou… ») : le pied est
- * le point le plus bas de la patte (géométries des deux pivots, rapportées à leur origine).
+ * le centre des points les plus bas de la patte (géométries des deux pivots, rapportées à leur origine).
  */
 export function splayLegs(built: BuiltModel): Map<string, Splay> {
   const out = new Map<string, Splay>();
@@ -21,20 +24,28 @@ export function splayLegs(built: BuiltModel): Map<string, Splay> {
     const name = base(h.name);
     if (!/^patte/.test(name)) continue;
     const knee = built.pivots.find((k) => kneeHip(base(k.name)) === name);
+    const legs = knee ? [h, knee] : [h];
     let fy = Infinity;
-    let fx = h.origin.x;
-    let fz = h.origin.z;
-    for (const p of knee ? [h, knee] : [h]) {
+    for (const p of legs) {
+      const pos = p.geometry.getAttribute("position");
+      for (let i = 0; i < pos.count; i++) fy = Math.min(fy, pos.getY(i) + p.origin.y);
+    }
+    // pied : centre des sommets les plus bas (une semelle plate en a tout un cercle ; un seul d'entre eux, au bord,
+    // fausserait la direction du pied d'une grosse semelle)
+    let fx = 0;
+    let fz = 0;
+    let n = 0;
+    for (const p of legs) {
       const pos = p.geometry.getAttribute("position");
       for (let i = 0; i < pos.count; i++) {
-        const y = pos.getY(i) + p.origin.y;
-        if (y < fy) {
-          fy = y;
-          fx = pos.getX(i) + p.origin.x;
-          fz = pos.getZ(i) + p.origin.z;
-        }
+        if (pos.getY(i) + p.origin.y > fy + FOOT_EPS) continue;
+        fx += pos.getX(i) + p.origin.x;
+        fz += pos.getZ(i) + p.origin.z;
+        n++;
       }
     }
+    fx = n ? fx / n : h.origin.x;
+    fz = n ? fz / n : h.origin.z;
     const k = knee?.origin ?? h.origin;
     const s = splayOf(h.origin.x, h.origin.z, k.x, k.z, fx, fz, hipY);
     out.set(name, s);

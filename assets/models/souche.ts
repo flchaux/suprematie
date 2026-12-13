@@ -13,7 +13,8 @@
 // bulbe, couveuse, matrice, épine (tourelle « tourelle »), floraison (corolle « radar »).
 // Hors tourelles, le jeu fait tourner lentement les pivots d'un bâtiment au travail (hélice de la matrice).
 //
-// Unités : bêtes à pattes sur pivots « jambe… » (trépied alterné, voir faune.ts), tête ou cou sur pivot
+// Unités : bêtes à pattes sur pivots « jambe… » (trépied alterné, voir faune.ts) ; les grosses (broyeur, matrone,
+// pilonneur, ruche errante) ont des pattes articulées, cuisse « patte… » et tibia « pgenou… » (`sixPattes`, `art`) ; tête ou cou sur pivot
 // « tourelle » quand l'arme vise (reine, cracheur, carapace, liane). Le planeur n'a pas de pivot : le jeu
 // n'anime pas les ailes.
 import type { ColorName, Model, Part, Vec3 } from "./types.ts";
@@ -141,8 +142,11 @@ export function chaine(from: Vec3, yaw: number, segs: [number, number][]): Vec3[
 /**
  * Patte (côté droit si `side` = 1, gauche si -1) : articulation ronde sur le pivot `name` à la hanche,
  * tube coudé, griffe au bout. Les pivots « jambe… » se balancent en marchant (voir faune.ts).
+ * Avec `genou`, patte articulée (render/gait.ts) : `name` est la cuisse « patte… » (articulation de hanche, premier
+ * segment, ergot) et `genou` le tibia « pgenou… », porté par elle, du genou (premier coude, le point le plus haut)
+ * à la griffe ; un petit moyeu de la couleur de la patte porte l'origine du genou et couvre la jointure.
  */
-export function patte(name: string, side: 1 | -1, hip: Vec3, yaw: number, segs: [number, number][], r: number, color: ColorName, joint: ColorName, claw: ColorName = "dry", spur?: ColorName): Part[] {
+export function patte(name: string, side: 1 | -1, hip: Vec3, yaw: number, segs: [number, number][], r: number, color: ColorName, joint: ColorName, claw: ColorName = "dry", spur?: ColorName, genou?: string): Part[] {
   // dernier segment de longueur 0 : allongé pour que la griffe touche le sol (y = 0)
   const last0 = segs[segs.length - 1];
   if (last0[1] === 0) {
@@ -158,18 +162,33 @@ export function patte(name: string, side: 1 | -1, hip: Vec3, yaw: number, segs: 
   const l0 = Math.hypot(...d0);
   const out: Part[] = [
     { shape: "cylinder", sides: 5, radius: r * 1.6, radiusTop: r * 1.2, height: r * 3, pos: add(pts[0], d0, (r * 0.8) / l0), rot: along(d0), color: joint, pivot: name },
-    { shape: "tube", radius: r, sides: 5, path: pts, bend: 0, color, parent: name },
-    { shape: "cone", sides: 5, radius: r * 0.9, height: r * 3, pos: add(last, dir, (r * 1.2) / l), rot: along(dir), color: claw, parent: name },
   ];
-  // ergot d'os au genou, dans le prolongement de la cuisse
+  if (genou) {
+    // cuisse jusqu'au genou ; moyeu du genou (pivot, axe horizontal en travers du plan de la patte) ; tibia
+    const ay = yaw * D;
+    out.push(
+      { shape: "tube", radius: r, sides: 5, path: pts.slice(0, 2), bend: 0, color, parent: name },
+      { shape: "cylinder", sides: 6, radius: r * 1.1, height: r * 2.2, pos: pts[1], rot: along([Math.sin(ay) * side, 0, Math.cos(ay)]), color, pivot: genou },
+      { shape: "tube", radius: r, sides: 5, path: pts.slice(1), bend: 0, color, parent: genou },
+    );
+  } else out.push({ shape: "tube", radius: r, sides: 5, path: pts, bend: 0, color, parent: name });
+  out.push({ shape: "cone", sides: 5, radius: r * 0.9, height: r * 3, pos: add(last, dir, (r * 1.2) / l), rot: along(dir), color: claw, parent: genou ?? name });
+  // ergot d'os au genou, dans le prolongement de la cuisse (porté par la cuisse)
   if (spur) out.push({ shape: "cone", sides: 4, radius: r * 0.8, height: r * 4, pos: add(pts[1], d0, (r * 2) / l0), rot: along(d0), color: spur, parent: name, fine: true });
   return out;
 }
 
-/** Six pattes en trépied alterné (avant droite, milieu gauche, arrière droite ensemble). */
-export function sixPattes(hips: [Vec3, Vec3, Vec3], yaws: [number, number, number], segs: [number, number][], r: number, color: ColorName, joint: ColorName, claw?: ColorName, spur?: ColorName): Part[] {
-  const names = [["jambe_t_d", "jambe_t_g"], ["jambe_ar_m_d", "jambe_ar_m_g"], ["jambe_q_d", "jambe_q_g"]];
-  return names.flatMap(([d, g], i) => [...patte(d, 1, hips[i], yaws[i], segs, r, color, joint, claw, spur), ...patte(g, -1, hips[i], yaws[i], segs, r, color, joint, claw, spur)]);
+/** Suffixes des six pattes, par paire (droite, gauche) de l'avant vers l'arrière : « _ar » décale le milieu d'un demi-pas. */
+export const SIX_PATTES: [string, string][] = [["t_d", "t_g"], ["ar_m_d", "ar_m_g"], ["q_d", "q_g"]];
+
+/**
+ * Six pattes en trépied alterné (avant droite, milieu gauche, arrière droite ensemble), pivots « jambe_t_d »… d'un
+ * bloc ; avec `art`, pattes articulées : cuisse « patte_t_d »… et tibia « pgenou_t_d »… (voir `patte`).
+ */
+export function sixPattes(hips: [Vec3, Vec3, Vec3], yaws: [number, number, number], segs: [number, number][], r: number, color: ColorName, joint: ColorName, claw?: ColorName, spur?: ColorName, art = false): Part[] {
+  const leg = (k: string, side: 1 | -1, i: number): Part[] =>
+    art ? patte(`patte_${k}`, side, hips[i], yaws[i], segs, r, color, joint, claw, spur, `pgenou_${k}`) : patte(`jambe_${k}`, side, hips[i], yaws[i], segs, r, color, joint, claw, spur);
+  return SIX_PATTES.flatMap(([d, g], i) => [...leg(d, 1, i), ...leg(g, -1, i)]);
 }
 
 /** Quatre pattes au trot (diagonales ensemble). */

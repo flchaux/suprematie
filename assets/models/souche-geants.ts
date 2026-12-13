@@ -7,10 +7,10 @@
 // largeur au sol : ce sont la hauteur et la silhouette qui font le géant (bouche à feu dressée, dôme haut sur pattes,
 // avant du ver levé).
 //
-// Pivots : pattes « jambe… » (trépied alterné) ; « tourelle » (bouche à feu du pilonneur, tête de la ruche, avant
+// Pivots : pattes articulées, cuisse « patte… » et tibia « pgenou… » (trépied alterné) ; « tourelle » (bouche à feu du pilonneur, tête de la ruche, avant
 // dressé du ver) ; anneaux « ondule… » du corps du ver couché au sol (de la nuque vers la queue).
 import type { ColorName, Model, Part, Vec3 } from "./types.ts";
-import { D, add, along, bille, blob, chaine, corne, courbe, cross, effile, eul, frame, lame, meridien, oeuf, plaque, pol, r3, sixPattes, sub, unit, V, vivants, yeux } from "./souche.ts";
+import { D, SIX_PATTES, add, along, bille, blob, chaine, corne, courbe, cross, effile, eul, frame, lame, meridien, oeuf, plaque, pol, r3, sixPattes, sub, unit, V, vivants, yeux } from "./souche.ts";
 
 type Prof = [number, number][];
 
@@ -68,13 +68,13 @@ function bandeDos(z: number, X: number, d: number, t: number, color: ColorName, 
   });
   return { shape: "loft", sides: 10, round: 2.4, sections, pos: [0, r3(y0), z], rot: [tilt, 90, 0], color, ...extra };
 }
-/** Plaques de cuisse (chitine d'équipe) des six pattes du pilonneur, portées par leur pivot. */
-const PO_HIPS: [Vec3, number, string][] = [[[0.85, 1.0, 0.8], -32, "jambe_t"], [[0.95, 0.98, -0.1], 0, "jambe_ar_m"], [[0.85, 0.98, -1.0], 32, "jambe_q"]];
-const cuissards = (): Part[] => PO_HIPS.flatMap(([hip, yaw, nm], i) => ([1, -1] as const).flatMap((s): Part[] => {
+/** Plaques de cuisse (chitine d'équipe) des six pattes du pilonneur, portées par leur cuisse (« patte… »). */
+const PO_HIPS: [Vec3, number][] = [[[0.85, 1.0, 0.8], -32], [[0.95, 0.98, -0.1], 0], [[0.85, 0.98, -1.0], 32]];
+const cuissards = (): Part[] => PO_HIPS.flatMap(([hip, yaw], i) => ([1, -1] as const).flatMap((s): Part[] => {
   const [h, k] = chaine(hip, yaw, [[28, 0.55]]).map((p): Vec3 => [p[0] * s, p[1], p[2]]);
   const f = sub(k, h);
   const mid = add(add(h, f, 0.55), [0.04 * s, 0.15, 0]);
-  const parent = `${nm}_${s > 0 ? "d" : "g"}`;
+  const parent = `patte_${SIX_PATTES[i][s > 0 ? 0 : 1]}`;
   return [
     plaque(0.24, mid, [0.35 * s, 1, 0], f, [0.95, 0.38, 1.35], i === 1 ? "black" : "faction", { parent, fine: i === 1 }),
     epine(add(mid, [0, 0.07, 0]), add(f, [0, 0.9, 0], 0.5), 0.05, 0.22, "dry", { parent, fine: true }, 4),
@@ -161,7 +161,7 @@ const pounder: Model = {
     { shape: "torus", radius: 0.26, tube: 0.05, sides: 10, pos: [0, 0.94, -1.76], rot: [70, 0, 0], color: "rust", fine: true },
     epine([0, 1.22, -1.7], [0, 1, -0.9], 0.05, 0.24, "dry", { fine: true, repeat: { count: 2, step: [0, -0.2, -0.3] } }, 4),
     // six pattes trapues
-    ...sixPattes([[0.85, 1.0, 0.8], [0.95, 0.98, -0.1], [0.85, 0.98, -1.0]], [-32, 0, 32], [[28, 0.55], [-80, 0]], 0.17, "black", "rust", "dry", "dry"),
+    ...sixPattes([[0.85, 1.0, 0.8], [0.95, 0.98, -0.1], [0.85, 0.98, -1.0]], [-32, 0, 32], [[28, 0.55], [-80, 0]], 0.17, "black", "rust", "dry", "dry", true),
   ],
 };
 
@@ -237,7 +237,7 @@ const hive: Model = {
     { shape: "torus", radius: 0.17, tube: 0.07, sides: 10, pos: add(HT, [0, -0.14, 0.92]), rot: [80, 0, 0], color: "rust", ...TOUR },
     bille(0.13, add(HT, [0, -0.14, 0.93]), [1.1, 1, 0.6], "acid", TOUR),
     // six longues pattes arquées
-    ...sixPattes([[1.05, 1.95, 0.8], [1.35, 1.95, -0.2], [1.05, 1.95, -1.15]], [-40, 0, 40], [[42, 0.95], [-28, 0.7], [-82, 0]], 0.2, "black", "rust", "dry", "dry"),
+    ...sixPattes([[1.05, 1.95, 0.8], [1.35, 1.95, -0.2], [1.05, 1.95, -1.15]], [-40, 0, 40], [[42, 0.95], [-28, 0.7], [-82, 0]], 0.2, "black", "rust", "dry", "dry", true),
   ],
 };
 
