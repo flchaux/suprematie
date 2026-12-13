@@ -29,6 +29,8 @@
   .anim { display: flex; gap: 6px; }
   .anim select { flex: 1; padding: 4px 6px; }
   .anim .nav { padding: 4px 10px; white-space: nowrap; }
+  .fire { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line); padding-top: 6px; }
+  .fire select { padding: 4px 6px; max-width: 220px; }
   .swatches button { width: 18px; height: 18px; border-radius: 4px; border: 2px solid transparent; cursor: pointer; padding: 0; }
   .swatches button.on { border-color: #fff; }
   aside { background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; padding: 14px 16px 24px; }
@@ -77,8 +79,14 @@
       <label id="varRow" hidden>Variante <select id="variant"></select></label>
       <div class="anim"><select id="anim" title="Animation"></select><button id="play" class="nav">▶ Jouer</button></div>
       <label><input type="checkbox" id="spin" checked /> Rotation</label>
+      <div id="fireRow" class="fire" hidden>
+        <label><input type="checkbox" id="fire" /> Tirer sur une cible</label>
+        <select id="gun" title="Arme"></select>
+        <label id="rangeRow" hidden>Distance <input type="range" id="range" min="1" max="20" step="1" value="10" /> <span id="rangeOut" class="num"></span></label>
+        <label><input type="checkbox" id="sound" checked /> Son</label>
+      </div>
     </div>
-    <div id="hint">Glisser : tourner · molette ou pincer : zoomer</div>
+    <div id="hint">Glisser : tourner · molette ou pincer : zoomer (de très près à très loin)</div>
   </div>
   <aside id="stats"></aside>
 </main>

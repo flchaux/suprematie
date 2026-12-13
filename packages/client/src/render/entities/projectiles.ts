@@ -3,15 +3,78 @@
 // de la source à la cible (doubles pour le double laser) ; éclairs de départ et traînées (effects.ts). Un bout de tir en vol (avion qui tire, avion visé)
 // est à l'altitude que porte l'image (shotHeight.ts).
 import * as THREE from "three/webgpu";
-import { PROJ_WORDS, Layer } from "@supreme/shared";
-import { groundHeight, HSCALE } from "../terrain.ts";
+import { normalView } from "three/tsl";
+import { PROJ_WORDS, Layer, type Frame, type GameData } from "@supreme/shared";
+import { groundHeight, HSCALE, type MapData } from "../terrain.ts";
 import { shotEndY, shotH0, shotH1 } from "../shotHeight.ts";
 import { blastStrength } from "../effects.ts";
 import { surfaceAt } from "../biomes.ts";
 import { SURFACE_STYLE } from "../marksData.ts";
 import { parseCond } from "../../models/generator.ts";
-import type { Entities } from "../entities.ts";
 import { TILE, sendInstances, tmpC, tmpM, tmpQ, tmpS, tmpV, tmpV2, type FrameCtx } from "./common.ts";
+
+/** Modèle d'une sorte d'unité ou de bâtiment, tel que les rayons le lisent (KindMesh, ou le stand de tir du visualiseur). */
+export interface ProjModel {
+  readonly scale: number;
+  readonly height: number;
+  readonly built: { readonly pivots: readonly { readonly name: string; readonly origin: THREE.Vector3 }[] };
+}
+/** Maillages des projectiles (ceux d'`Entities`, ou ceux du stand de tir du visualiseur). */
+export interface ProjMeshes {
+  proj: THREE.InstancedMesh;
+  drops: THREE.InstancedMesh;
+  slugs: THREE.InstancedMesh;
+  beamCore: THREE.InstancedMesh;
+  beamGlow: THREE.InstancedMesh;
+}
+/** Ce que la passe des projectiles lit de son hôte : `Entities` en partie, ou le stand de tir du visualiseur. */
+export interface ProjHost extends ProjMeshes {
+  data: GameData;
+  map: MapData;
+  /** origine des rayons prolongés par arme (cache de beamSource) */
+  beamFrom: Map<number, { h: number; fwd: number; air: boolean; big: number; side: number }>;
+  unitMeshes: readonly ProjModel[];
+  buildingMeshes: readonly ProjModel[];
+  unitHeight(kind: number, x: number, z: number): number;
+}
+/** Ce que la passe des projectiles lit de l'image. */
+export type ProjCtx = Pick<FrameCtx, "buf" | "alpha" | "dt" | "spectator" | "seen" | "simT" | "fx" | "tickDelta"> & { f: Pick<Frame, "projOff" | "nProj"> };
+
+/**
+ * Crée les maillages des projectiles. Lueurs (couleurs au-delà de 1 : halo) : ellipsoïde d'axe +z, de diamètre 1 ;
+ * chaque trait d'énergie est dessiné deux fois, un cœur fin et très lumineux et un halo large et pâle ; bord adouci :
+ * l'éclat décroît vers la silhouette (face tournée vers la caméra pleine, bord nul).
+ */
+export function projectileMeshes(): ProjMeshes {
+  const basic = (opts: Record<string, unknown>) => new THREE.MeshBasicNodeMaterial(opts);
+  const glowMat = basic({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+  glowMat.opacityNode = normalView.z.abs().pow(1.6);
+  const proj = new THREE.InstancedMesh(new THREE.SphereGeometry(0.5, 14, 10), glowMat, 8000);
+  // goutte de plasma : tête ronde en avant (+z), pointe effilée en arrière, de longueur 1 et de diamètre 1 ; même
+  // matériau que les lueurs (un seul shader), la couleur et l'intensité passent par la couleur d'instance
+  const drop = new THREE.LatheGeometry(
+    [[0, -0.5], [0.06, -0.4], [0.14, -0.26], [0.25, -0.1], [0.36, 0.06], [0.44, 0.18], [0.49, 0.29], [0.5, 0.35], [0.47, 0.42], [0.37, 0.475], [0.2, 0.497], [0, 0.5]].map(([r, y]) => new THREE.Vector2(r, y)),
+    12,
+  ).rotateX(Math.PI / 2);
+  const drops = new THREE.InstancedMesh(drop, glowMat, 4000);
+  // projectiles matériels (balles, obus, missiles, bombes, torpilles) : ogive d'axe +z, pointe en avant,
+  // de longueur 1 et de diamètre 1
+  const ogive = new THREE.LatheGeometry(
+    [[0, -0.5], [0.4, -0.5], [0.5, -0.4], [0.5, 0.08], [0.44, 0.24], [0.3, 0.4], [0.12, 0.48], [0, 0.5]].map(([r, y]) => new THREE.Vector2(r, y)),
+    12,
+  ).rotateX(Math.PI / 2);
+  const slugs = new THREE.InstancedMesh(ogive, new THREE.MeshStandardNodeMaterial({ color: 0xffffff, metalness: 0.6, roughness: 0.4 }), 6000);
+  // cylindre d'axe +z, de z = 0 à z = 1
+  const tube = new THREE.CylinderGeometry(1, 1, 1, 10, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5);
+  const beamCore = new THREE.InstancedMesh(tube, basic({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 400);
+  const beamGlow = new THREE.InstancedMesh(tube, basic({ transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), 400);
+  for (const m of [proj, drops, slugs, beamCore, beamGlow]) {
+    m.count = 0;
+    m.frustumCulled = false;
+    m.setColorAt(0, new THREE.Color());
+  }
+  return { proj, drops, slugs, beamCore, beamGlow };
+}
 
 const PROJ_COLORS: Record<number, number> = { 0: 0xffd27a, 1: 0xffb050, 2: 0xff7050, 3: 0x404040, 4: 0x9fd0ff, 5: 0x7fffff, 6: 0x7dfcff, 7: 0x9db7ff, 8: 0xff5050, 9: 0xff2a2a, 10: 0xff9030, 11: 0xc8ecff, 13: 0x9adf3a, 14: 0xd2ff6e, 15: 0xffa050, 16: 0x60e8ff };
 /** Genres de projectile (Proj dans sim/src/data.rs) qui ont un dessin à eux. */
@@ -67,7 +130,7 @@ const PROJ_LOOKS: Record<number, ProjLook> = {
 };
 
 /** Projectiles de l'image. */
-export function drawProjectiles(e: Entities, ctx: FrameCtx): void {
+export function drawProjectiles(e: ProjHost, ctx: ProjCtx): void {
   const { f, buf, alpha, dt, spectator, seen, simT, fx, tickDelta } = ctx;
   // ----- projectiles -----
   let np = 0;
@@ -297,7 +360,7 @@ export function drawProjectiles(e: Entities, ctx: FrameCtx): void {
  * Un rayon prolongé de (ax, ay, az) à (bx, by, bz), de rayon `r` : cœur clair (couleur c) et halo (couleur g), cylindres
  * étirés ; renvoie le nouveau compte.
  */
-function beamTube(e: Entities, n: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number, r: number, cr: number, cg: number, cb: number, gr: number, gg: number, gb: number): number {
+function beamTube(e: ProjMeshes, n: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number, r: number, cr: number, cg: number, cb: number, gr: number, gg: number, gb: number): number {
   tmpV.set(bx - ax, by - ay, bz - az);
   const len = tmpV.length();
   if (len < 1e-4) return n;
@@ -312,7 +375,7 @@ function beamTube(e: Entities, n: number, ax: number, ay: number, az: number, bx
 }
 
 /** Une lueur (ellipsoïde additif d'axe la course courante, tmpQ) ; renvoie le nouveau compte. */
-function glow(e: Entities, n: number, x: number, y: number, z: number, sx: number, sy: number, sz: number, color: number, k: number): number {
+function glow(e: ProjMeshes, n: number, x: number, y: number, z: number, sx: number, sy: number, sz: number, color: number, k: number): number {
   if (n >= 8000) return n;
   tmpM.compose(tmpV2.set(x, y, z), tmpQ, tmpS.set(sx, sy, sz));
   e.proj.setMatrixAt(n, tmpM);
@@ -325,7 +388,7 @@ function glow(e: Entities, n: number, x: number, y: number, z: number, sx: numbe
  * (hauteur et avancée vers la cible, à l'échelle), sinon aux trois cinquièmes de sa hauteur. Double laser : bouches
  * de TWIN_MUZZLES, `side` étant l'écart de chacune à l'axe du tir (cases ; 0 pour un rayon simple).
  */
-function beamSource(e: Entities, wi: number): { h: number; fwd: number; air: boolean; big: number; side: number } {
+function beamSource(e: ProjHost, wi: number): { h: number; fwd: number; air: boolean; big: number; side: number } {
   let s = e.beamFrom.get(wi);
   if (s) return s;
   // arme d'amélioration : son porteur ; lance-flammes de l'Arche : depuis sa tourelle de proue
@@ -366,7 +429,7 @@ function beamSource(e: Entities, wi: number): { h: number; fwd: number; air: boo
 }
 
 /** Hauteur de l'unité qui porte l'arme `wi` (rayons tirés depuis les airs, ou par un amphibie). */
-function unitHeightAt(e: Entities, wi: number, x: number, z: number): number {
+function unitHeightAt(e: ProjHost, wi: number, x: number, z: number): number {
   const own = e.data.units.findIndex((u) => u.weapons.includes(wi));
   const kind = own >= 0 ? own : (e.data.mods.find((m) => m.weapon[1] === wi)?.host ?? -1);
   return kind >= 0 ? e.unitHeight(kind, x, z) : groundHeight(e.map, x, z);

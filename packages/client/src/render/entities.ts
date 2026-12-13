@@ -18,7 +18,7 @@
 import * as THREE from "three/webgpu";
 import type { GameData, Frame, ModView } from "@supreme/shared";
 import { frameMods, BClass, Layer, NATURE_COLOR, NATURE_TEAM, RACE_TRANSH, SMOKE_WORDS } from "@supreme/shared";
-import { texture as tslTexture, uv, vec2, instancedBufferAttribute, normalView } from "three/tsl";
+import { texture as tslTexture, uv, vec2, instancedBufferAttribute } from "three/tsl";
 import { buildingScale, buildingSize, buildModel, fallbackModel, PLAYER_COLORS, unitSize, withHatches } from "../models/generator.ts";
 import { FLOOR_H } from "./liftAnim.ts";
 import { updateAmbiance } from "./ambiance.ts";
@@ -37,7 +37,7 @@ import { drawUnits, drawGhosts, drawHusks } from "./entities/units.ts";
 import { drawBuildings } from "./entities/buildings.ts";
 import { drawWells, WELLS_MAX } from "./entities/wells.ts";
 import { drawCarriers, drawItems, type Lift } from "./entities/cargo.ts";
-import { drawProjectiles } from "./entities/projectiles.ts";
+import { drawProjectiles, projectileMeshes } from "./entities/projectiles.ts";
 import { drawWrecks } from "./entities/wrecks.ts";
 import { drawShields, shieldMaterial, vortexMaterial } from "./entities/energyFx.ts";
 import { diagAtlas, DIAG_ICONS, SITE_BARS_MAX, updateLogistics, updateLogos } from "./entities/markers.ts";
@@ -307,48 +307,9 @@ export class Entities {
     }
     const basic = (opts: Record<string, unknown>) => new THREE.MeshBasicNodeMaterial(opts);
     this.itemColors = data.items.map((it) => new THREE.Color(it.color ?? 0xffffff));
-    // projectiles lumineux (couleurs au-delà de 1 : halo) : ellipsoïde d'axe +z, de diamètre 1 ; chaque
-    // trait d'énergie est dessiné deux fois, un cœur fin et très lumineux et un halo large et pâle
-    // bord adouci : l'éclat décroît vers la silhouette (face tournée vers la caméra pleine, bord nul)
-    const glowMat = basic({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-    glowMat.opacityNode = normalView.z.abs().pow(1.6);
-    this.proj = new THREE.InstancedMesh(new THREE.SphereGeometry(0.5, 14, 10), glowMat, 8000);
-    this.proj.count = 0;
-    this.proj.frustumCulled = false;
-    this.proj.setColorAt(0, new THREE.Color());
-    this.group.add(this.proj);
-    // goutte de plasma : tête ronde en avant (+z), pointe effilée en arrière, de longueur 1 et de diamètre 1 ; même
-    // matériau que les lueurs (un seul shader), la couleur et l'intensité passent par la couleur d'instance
-    const drop = new THREE.LatheGeometry(
-      [[0, -0.5], [0.06, -0.4], [0.14, -0.26], [0.25, -0.1], [0.36, 0.06], [0.44, 0.18], [0.49, 0.29], [0.5, 0.35], [0.47, 0.42], [0.37, 0.475], [0.2, 0.497], [0, 0.5]].map(([r, y]) => new THREE.Vector2(r, y)),
-      12,
-    ).rotateX(Math.PI / 2);
-    this.drops = new THREE.InstancedMesh(drop, glowMat, 4000);
-    this.drops.count = 0;
-    this.drops.frustumCulled = false;
-    this.drops.setColorAt(0, new THREE.Color());
-    this.group.add(this.drops);
-    // projectiles matériels (balles, obus, missiles, bombes, torpilles) : ogive d'axe +z, pointe en avant,
-    // de longueur 1 et de diamètre 1
-    const ogive = new THREE.LatheGeometry(
-      [[0, -0.5], [0.4, -0.5], [0.5, -0.4], [0.5, 0.08], [0.44, 0.24], [0.3, 0.4], [0.12, 0.48], [0, 0.5]].map(([r, y]) => new THREE.Vector2(r, y)),
-      12,
-    ).rotateX(Math.PI / 2);
-    this.slugs = new THREE.InstancedMesh(ogive, new THREE.MeshStandardNodeMaterial({ color: 0xffffff, metalness: 0.6, roughness: 0.4 }), 6000);
-    this.slugs.count = 0;
-    this.slugs.frustumCulled = false;
-    this.slugs.setColorAt(0, new THREE.Color());
-    this.group.add(this.slugs);
-    // cylindre d'axe +z, de z = 0 à z = 1
-    const tube = new THREE.CylinderGeometry(1, 1, 1, 10, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5);
-    this.beamCore = new THREE.InstancedMesh(tube, basic({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 400);
-    this.beamGlow = new THREE.InstancedMesh(tube, basic({ transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), 400);
-    for (const m of [this.beamCore, this.beamGlow]) {
-      m.count = 0;
-      m.frustumCulled = false;
-      m.setColorAt(0, new THREE.Color());
-      this.group.add(m);
-    }
+    // projectiles : lueurs, gouttes de plasma, ogives, rayons prolongés (entities/projectiles.ts)
+    ({ proj: this.proj, drops: this.drops, slugs: this.slugs, beamCore: this.beamCore, beamGlow: this.beamGlow } = projectileMeshes());
+    this.group.add(this.proj, this.drops, this.slugs, this.beamCore, this.beamGlow);
     this.levelPips = new THREE.InstancedMesh(new THREE.BoxGeometry(0.34, 0.08, 0.06), new THREE.MeshBasicNodeMaterial({ color: new THREE.Color(0xffb547).multiplyScalar(1.8) }), 2000);
     this.levelPips.count = 0;
     this.levelPips.frustumCulled = false;

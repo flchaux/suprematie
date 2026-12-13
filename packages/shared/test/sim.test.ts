@@ -16,6 +16,12 @@ beforeAll(async () => {
 });
 
 describe("données", () => {
+  it("donne la vitesse et la dispersion de chaque arme (stand de tir du visualiseur)", () => {
+    expect([data.weapons[0].speed, data.weapons[0].spread]).toEqual([40, 0]);
+    // roquettes à saturation : 16 cases/s, dispersées de 900/256 de case
+    expect([data.weapons[46].speed, data.weapons[46].spread, data.weapons[46].salvo]).toEqual([16, 900, 16]);
+    expect(data.weapons.every((w) => typeof w.speed === "number" && typeof w.spread === "number")).toBe(true);
+  });
   it("contient 126 unités (des Industriels et de la faune, dont les trois voitures du train blindé, le ver des dunes et le tripode, 28 de la Souche dont 3 œufs, 2 chrysalides et 3 géants, 30 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier, le mécano, le Bouvier, le Gardian, la mine IEM, la mine à charge creuse et le chariot mineur), 98 bâtiments (64 dont le relais logistique, les portails, les murs réactifs et les deux bâtiments des missiles tactiques, 22 dont le terraformeur, 12 : neuf modules, le poteau nomade, le groupe de l'Arche et la balise sismique) et 142 recherches (59 dont les cinq Forage profond et Missiles tactiques, 48, 35)", () => {
     expect(data.units.length).toBe(126);
     expect(data.buildings.length).toBe(98);

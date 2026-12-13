@@ -15,6 +15,8 @@ import { BUILDING_DESCS } from "../game/buildingDescs.ts";
 import { sprite } from "../ui/sprites.ts";
 import { entryOrder, type Entry } from "./entries.ts";
 import { animState, animsFor, bodyDrop, pivotMatrix, pivotRoles, strideOf, type AnimKey, type PivotRole } from "./animate.ts";
+import { Stand } from "./stand.ts";
+import { sfx } from "../audio/sound.ts";
 
 type Set = "units" | "buildings";
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -37,11 +39,18 @@ scene.add(new THREE.HemisphereLight(0xdde8ff, 0x3a3428, 1.6));
 const sun = new THREE.DirectionalLight(0xffffff, 2.2);
 sun.position.set(-3, 6, 4);
 scene.add(sun);
-const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 500);
+const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 5000);
 // le modèle tourne sur un plateau ; la grille marque les cases du jeu
 const turntable = new THREE.Group();
 scene.add(turntable);
 let grid: THREE.GridHelper | null = null;
+// au loin : une ligne toutes les 10 cases, jusqu'au bout des plus grandes portées
+const farGrid = new THREE.GridHelper(600, 60, 0x3a4756, 0x2e3946);
+farGrid.position.y = 0.001;
+scene.add(farGrid);
+// stand de tir : le modèle tire sur une cible posée devant lui, avec les projectiles du jeu
+const stand = new Stand(data);
+scene.add(stand.group);
 
 // --- état ---
 let set: Set = "units";
@@ -57,6 +66,8 @@ let pitch = Math.atan2(0.82, 0.62);
 let dist = 6;
 let fitDist = 6;
 let aimY = 0;
+/** point visé par la caméra, le long de l'axe du tir (cases) : 0 sur le modèle, au milieu du tir au stand */
+let aimZ = 0;
 const pointers = new Map<number, { x: number; y: number }>();
 let pinch = 0;
 view.addEventListener("pointerdown", (e) => {
@@ -92,7 +103,8 @@ view.addEventListener("wheel", (e) => {
   e.preventDefault();
   dist = clampDist(dist * Math.exp(e.deltaY * 0.001));
 }, { passive: false });
-const clampDist = (d: number) => Math.min(fitDist * 4, Math.max(fitDist * 0.25, d));
+// (on peut reculer loin : jusqu'à voir un tir à grande portée en entier)
+const clampDist = (d: number) => Math.min(Math.max(fitDist * 40, 400), Math.max(fitDist * 0.25, d));
 
 function resize(): void {
   const w = view.clientWidth;
@@ -183,7 +195,79 @@ function showModel(e: Entry): void {
   if (vSel.options.length !== built.variants) vSel.innerHTML = Array.from({ length: built.variants }, (_, i) => `<option value="${i}">${i + 1}</option>`).join("");
   vSel.value = String(Math.min(variant, built.variants - 1));
   stats.dataset.tris = String(built.triangles);
+  setGuns(u ? u.weapons : b && b.weapon >= 0 ? [b.weapon] : []);
 }
+
+// --- stand de tir ---
+const fireOn = $<HTMLInputElement>("fire");
+const gunSel = $<HTMLSelectElement>("gun");
+const rangeIn = $<HTMLInputElement>("range");
+const rangeOut = $<HTMLElement>("rangeOut");
+const soundOn = $<HTMLInputElement>("sound");
+let guns: number[] = [];
+/** secondes depuis le dernier tir (recul et coups des pièces) */
+let shotAge = 9;
+function gunName(wi: number): string {
+  const w = data.weapons[wi];
+  const fam = w.fam !== undefined && w.fam >= 0 ? data.families?.fam[w.fam] : "";
+  return `${fam || "Arme"} · ${fmtTiles(w.range)}`;
+}
+function setGuns(list: number[]): void {
+  guns = list;
+  $("fireRow").hidden = !list.length;
+  const distinct = [...new Set(list)];
+  gunSel.innerHTML = (distinct.length > 1 ? `<option value="-1">Toutes les armes</option>` : "") + distinct.map((wi) => `<option value="${wi}">${esc(gunName(wi))}</option>`).join("");
+  gunSel.hidden = !list.length;
+  aimGuns(true);
+  if (!list.length) setFire(false);
+}
+/** Armes du choix courant ; `reset` : distance remise aux trois quarts de la portée. */
+function aimGuns(reset: boolean): void {
+  const wi = Number(gunSel.value);
+  stand.setWeapons(wi >= 0 ? guns.filter((g) => g === wi) : guns);
+  const { min, max } = stand.reach();
+  rangeIn.min = String(min);
+  rangeIn.max = String(Math.max(min, max));
+  if (reset || Number(rangeIn.value) > max || Number(rangeIn.value) < min) rangeIn.value = String(Math.max(min, Math.round(max * 0.75)));
+  setRange(Number(rangeIn.value));
+}
+function setRange(d: number): void {
+  stand.setDist(d);
+  rangeOut.textContent = `${d} cases${stand.firing() ? "" : " (hors de portée)"}`;
+  frameShot();
+}
+/** Cadrage du tir : le modèle et la cible dans le champ. */
+function frameShot(): void {
+  if (!stand.on) {
+    aimZ = 0;
+    return;
+  }
+  aimZ = stand.dist / 2;
+  const half = stand.dist / 2 + Math.max(1, fitDist * 0.3);
+  dist = clampDist(Math.max(fitDist, (half / Math.sin((camera.fov * Math.PI) / 360)) * 1.1));
+}
+function setFire(on: boolean): void {
+  fireOn.checked = on;
+  stand.setOn(on);
+  $("rangeRow").hidden = !on;
+  if (on) {
+    spin.checked = false;
+    yaw = -Math.PI / 2 + 0.35;
+    pitch = 0.5;
+  }
+  frameShot();
+  if (!on && current) dist = fitDist;
+}
+fireOn.onchange = () => setFire(fireOn.checked);
+gunSel.onchange = () => aimGuns(true);
+rangeIn.oninput = () => setRange(Number(rangeIn.value));
+stand.onFire = (w) => {
+  shotAge = 0;
+  if (soundOn.checked) sfx.fire(w, 0.8, 0);
+};
+stand.onHit = (r, kind, power) => {
+  if (soundOn.checked) sfx.explosion(r, kind, Math.max(0.15, 0.7 - stand.dist / 120), 0, power);
+};
 
 // --- animation ---
 interface Piece { mesh: THREE.InstancedMesh; role: PivotRole }
@@ -198,6 +282,11 @@ const tmpM = new THREE.Matrix4();
 function poseModel(): void {
   if (!model) return;
   const st = animState(animKey, animT, { dep0: dep, speed: model.speed, stride: model.stride, strikeT: model.strikeT });
+  // au stand : recul et coups au rythme des tirs, tourelle vers la cible (devant)
+  if (stand.on && animKey !== "move" && animKey !== "deploy") {
+    st.hitAge = shotAge;
+    st.torso = 0;
+  }
   // marche : le corps descend un peu au bout du pas, pour que le pied en appui touche le sol
   tmpRoot.makeScale(model.s, model.s, model.s).multiply(tmpM.makeTranslation(0, -bodyDrop(model.roles, model.built, st), 0));
   model.body.setMatrixAt(0, tmpRoot);
@@ -407,12 +496,21 @@ void renderer.setAnimationLoop(() => {
   const dt = Math.min(0.1, (now - last) / 1000);
   if (spin.checked && !pointers.size) yaw -= dt * 0.35;
   last = now;
-  if (playing) {
-    animT += dt;
+  shotAge += dt;
+  if (playing || stand.on) {
+    if (playing) animT += dt;
     poseModel();
   }
   const cp = Math.cos(pitch);
-  camera.position.set(dist * cp * Math.sin(yaw), aimY + dist * Math.sin(pitch), dist * cp * Math.cos(yaw));
-  camera.lookAt(0, aimY, 0);
+  camera.position.set(dist * cp * Math.sin(yaw), aimY + dist * Math.sin(pitch), aimZ + dist * cp * Math.cos(yaw));
+  camera.lookAt(0, aimY, aimZ);
+  // plans de coupe suivant le recul : de près comme de très loin
+  const near = Math.max(0.01, dist * 0.004);
+  if (Math.abs(camera.near - near) > near * 0.2) {
+    camera.near = near;
+    camera.far = Math.max(500, dist * 30);
+    camera.updateProjectionMatrix();
+  }
+  stand.update(dt, camera);
   renderer.render(scene, camera);
 });
