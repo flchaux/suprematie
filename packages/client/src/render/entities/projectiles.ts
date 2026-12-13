@@ -11,6 +11,7 @@ import { blastStrength } from "../effects.ts";
 import { surfaceAt } from "../biomes.ts";
 import { SURFACE_STYLE } from "../marksData.ts";
 import { parseCond } from "../../models/generator.ts";
+import { SPIDER_MUZZLE } from "../../../../../assets/models/experimentales/spider.ts";
 import { TILE, sendInstances, tmpC, tmpM, tmpQ, tmpS, tmpV, tmpV2, type FrameCtx } from "./common.ts";
 
 /** Modèle d'une sorte d'unité ou de bâtiment, tel que les rayons le lisent (KindMesh, ou le stand de tir du visualiseur). */
@@ -83,10 +84,12 @@ const P_ROCKET = 15;
 const P_TWIN_LASER = 16;
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 /**
- * Bouches du double laser, en unités du modèle : [écart de chaque bouche à l'axe, hauteur, avancée]. Colosse : bouts
- * des deux bras-canons ; tourelle laser : de part et d'autre de la lentille du focalisateur (un seul fût au modèle).
+ * Bouches des rayons prolongés tirés au bout d'un fût, en unités du modèle : [écart de chaque bouche à l'axe, hauteur,
+ * avancée]. Double laser (écart non nul) : colosse, bouts des deux bras-canons ; tourelle laser, de part et d'autre de
+ * la lentille du focalisateur (un seul fût au modèle). Rayon simple (écart 0) : araignée de siège, bouche du long
+ * canon de sa tourelle (SPIDER_MUZZLE, assets/models/experimentales/spider.ts).
  */
-const TWIN_MUZZLES: Record<string, [number, number, number]> = { colossus: [1.87, 2.86, 1.98], laser_turret: [0.14, 1.12, 0.98] };
+const TWIN_MUZZLES: Record<string, [number, number, number]> = { colossus: [1.87, 2.86, 1.98], laser_turret: [0.14, 1.12, 0.98], spider: [SPIDER_MUZZLE[0], SPIDER_MUZZLE[1], SPIDER_MUZZLE[2]] };
 /** Écart des deux rayons à l'arrivée (cases, de part et d'autre du point visé) : ils convergent un peu sur la cible. */
 const TWIN_HIT_SPREAD = 0.18;
 /**

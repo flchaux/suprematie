@@ -81,6 +81,24 @@ describe("stand de tir : rendu", () => {
     expect(r.beams).toBeGreaterThanOrEqual(2);
   });
 
+  it("araignée de siège : le rayon part de la bouche de son long canon, pas du centre", () => {
+    const stand = new Stand(data);
+    stand.setWeapons([unit("spider").weapons[0]]);
+    stand.setDist(20);
+    stand.setOn(true);
+    const inner = stand.group.children[0];
+    const core = inner.children.filter((c): c is THREE.InstancedMesh => c instanceof THREE.InstancedMesh)[3];
+    for (let i = 0; i < 20 && core.count === 0; i++) stand.update(1 / 20, camera);
+    expect(core.count).toBe(1);
+    const m = new THREE.Matrix4();
+    core.getMatrixAt(0, m);
+    const a = new THREE.Vector3().setFromMatrixPosition(m).add(inner.position);
+    // le tireur est à l'origine, la cible devant lui (+z) : la bouche est loin devant le centre et en hauteur
+    expect(Math.abs(a.x)).toBeLessThan(0.01);
+    expect(a.z).toBeGreaterThan(2);
+    expect(a.y).toBeGreaterThan(1.5);
+  });
+
   it("plasma : gouttes ; hors de portée : aucun tir", () => {
     expect(run([1], 20, 2).drops).toBeGreaterThan(0);
     const far = run([1], 40, 2);

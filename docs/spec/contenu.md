@@ -169,7 +169,7 @@ Comme dans Supreme Commander, une usine d'unités des Industriels (terrestre, a�
 
 | Unité | Rôle | Inspiration |
 | --- | --- | --- |
-| Araignée de siège | Marcheur à huit pattes, rayon laser prolongé (3 s) tiré depuis le centre de son corps | Supreme Commander (araignée expérimentale) |
+| Araignée de siège | Marcheur à six pattes hautes, rayon laser prolongé (3 s) tiré par le long canon de sa tourelle dorsale | Supreme Commander (araignée expérimentale) |
 | Colosse | Robot humanoïde géant, écrase les unités et tire au double laser continu (un rayon par bras-canon) | Supreme Commander (colosse expérimental) |
 | Forteresse marchante | Marcheur géant qui produit des unités terrestres en avançant, protégé par un bouclier | Supreme Commander (usine mobile), Star Wars (marcheurs géants) |
 | Vaisseau-mère | Vaisseau volant géant qui lâche des escadrilles de planeurs d'attaque et bombarde le sol | Stargate (vaisseaux-mères), Supreme Commander (soucoupe expérimentale) |
