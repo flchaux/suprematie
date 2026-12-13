@@ -7,11 +7,16 @@ import { BUILD_FULL, factoryQueue, kitActive, kitSet } from "@supreme/shared";
 import type { TranshAI } from "./ai.ts";
 import { assemblerRoles, chenillards, deploysOf, geyserFor, outposts, producible } from "./camp.ts";
 import { researchReserve } from "./research.ts";
+import { capTierFloor } from "../util.ts";
+import { anticipate } from "../strategy.ts";
+import { mineCartsWanted } from "./guerilla.ts";
 
 const MIN = 1200;
 
 /** Équipement des gabarits (arme, châssis, équipement, épaules), par type d'unité. */
 export const KITS: Record<string, string[]> = {
+  // pisteur : fumigènes (Guerre de mouvement) pour s'échapper, éclaireurs compris
+  tracker: ["", "", "tracker_smoke"],
   rider: ["rider_twin", "rider_plate", "rider_repair"],
   harrow: ["harrow_long", "harrow_plate", ""],
   towed_gun: ["gun_long", "gun_plate", ""],
@@ -20,6 +25,7 @@ export const KITS: Record<string, string[]> = {
   drover: ["drover_rotary", "drover_plate", "drover_repair"],
   herder: ["herder_revolver", "herder_plate", "herder_nanites", "herder_rockets"],
   shepherd: ["shepherd_arc", "shepherd_reactive", "shepherd_relay"],
+  t_roll_droid: ["t_droid_twin", "t_droid_plate", "t_droid_shield"],
 };
 
 type Cost = [number, number][];
@@ -59,6 +65,16 @@ export function econWants(ai: TranshAI): [string, number][] {
   if (m > 8) w.push(["ch_furnace", 14], ["ch_workshop", 3], ["ch_furnace", 15]);
   if (m > 10) w.push(["ch_assembler", asm(5)], ["ch_furnace", 16]);
   if (m > 13) w.push(["ch_assembler", asm(6)], ["ch_furnace", 18]);
+  // chariots mineurs (Champs de mines) : lignes de mines sur l'approche (guerilla.ts)
+  const carts = mineCartsWanted(ai);
+  if (carts && !ai.underPressure) w.push(["t_mine_cart", carts]);
+  // passé 15 minutes, le campement continue de grandir tant qu'il n'est pas menacé : une foreuse (avant-poste) et deux
+  // fonderies de plus toutes les 5 minutes, un atelier de plus toutes les 10 (avant décembre 2026, il restait figé
+  // vers 15 minutes : 7 foreuses, 18 fonderies, 3 ateliers, et ne produisait plus que des troupes)
+  if (m > 15 && !ai.underPressure) {
+    const k = Math.floor((m - 15) / 5) + 1;
+    w.push(["ch_drill", 7 + k], ["ch_hold", 1 + Math.max(2, outs)], ["ch_furnace", 18 + 2 * k], ["ch_workshop", Math.min(6, 3 + Math.floor((m - 15) / 10) + 1)]);
+  }
   return w;
 }
 
@@ -104,6 +120,8 @@ function troopOrder(ai: TranshAI): string[] {
   const weights: Record<string, number> = { ...ai.tp.troops };
   // aviation ennemie : de l'antiaérien
   if (ai.airRatio > 1) weights.harrow = (weights.harrow ?? 0) + 3 * Math.min(3, ai.airRatio);
+  // LOUD, l'anticipation : herses avant le premier avion, canons tractés devant des défenses fixes
+  anticipate(ai, weights);
   // le Berger demande une économie solide
   if (ai.tick < 18 * MIN) delete weights.shepherd;
   const l: [string, number][] = [];
@@ -114,7 +132,13 @@ function troopOrder(ai: TranshAI): string[] {
     const have = ai.unitsOf(key).length + pendingOf(ai, key);
     l.push([key, (have + 1) / wt]);
   }
-  return l.sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : 1)).map((e) => e[0]);
+  // près du plafond d'unités, plus de petits paliers (LOUD, comme les usines des Industriels)
+  const tier = (key: string) => ai.ctx.data.units[ai.ids.u[key]].tier;
+  const floor = capTierFloor(ai.me.unitCount, l.reduce((m, [key]) => Math.max(m, tier(key)), 0));
+  return l
+    .filter(([key]) => tier(key) >= floor)
+    .sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : 1))
+    .map((e) => e[0]);
 }
 
 function queue(ai: TranshAI, shop: BotBuilding, key: string, out: Cmd[]): void {
@@ -146,23 +170,29 @@ export function workshopThink(ai: TranshAI, out: Cmd[]): void {
 }
 
 /** Armée plus petite que la première attaque de la personnalité, à une unité près : ses unités passent avant les
- * améliorations. */
+ * améliorations et avant les modules qui ne sont pas critiques (voir `choose`). */
 function armyShort(ai: TranshAI): boolean {
   return armyCount(ai) < ai.tp.firstAttack - 1;
 }
 
+/** Chenillard : il se déploie en module. */
+function isModule(ai: TranshAI, key: string): boolean {
+  return ai.ctx.data.units[ai.ids.u[key]].deploys >= 0;
+}
+
 /** Peut-on payer ce type ? Une unité de combat laisse aussi de quoi payer l'amélioration attendue (upgrades.ts), sauf
- * tant que l'armée est trop petite. */
-function payable(ai: TranshAI, key: string): boolean {
+ * tant que l'armée est trop petite ; un module laisse `keep` (le coût de la première unité de combat, voir `choose`). */
+function payable(ai: TranshAI, key: string, keep: Cost | null): boolean {
   const cost = costOf(ai, key);
-  const save = ai.modSave;
-  if (!save || ai.ctx.data.units[ai.ids.u[key]].deploys >= 0 || armyShort(ai)) return ai.affords(cost);
+  const extra = isModule(ai, key) ? keep : ai.modSave && !armyShort(ai) ? ai.modSave.cost : null;
+  if (!extra) return ai.affords(cost);
   const sum = new Map<number, number>();
-  for (const [it, n] of [...cost, ...save.cost]) sum.set(it, (sum.get(it) ?? 0) + n);
+  for (const [it, n] of [...cost, ...extra]) sum.set(it, (sum.get(it) ?? 0) + n);
   return ai.affords([...sum]);
 }
 
-function choose(ai: TranshAI, idle: boolean): string | null {
+/** Unité que l'atelier met en file (chenillard ou unité de combat), ou null ; `idle` : sa file est vide. */
+export function choose(ai: TranshAI, idle: boolean): string | null {
   const army = armyCount(ai);
   const wanted = econWants(ai)
     .filter(([k, n]) => unitOk(ai, k) && haveOf(ai, k) < n && costOf(ai, k).every(([it]) => producible(ai, it)))
@@ -175,26 +205,37 @@ function choose(ai: TranshAI, idle: boolean): string | null {
   if (ai.scoutGoal.size < ai.tp.scouts && ai.tick > 2 * MIN && unitOk(ai, "tracker") && pendingOf(ai, "tracker") === 0 && ai.affords(costOf(ai, "tracker"))) return "tracker";
   const troops = troopOrder(ai);
   let order: string[];
+  // ce que les modules laissent dans la soute : le coût de la première unité de combat (null : rien)
+  let keep: Cost | null = null;
   // tant que l'économie de base n'est pas en place (fonderies), elle passe avant l'armée, sauf sous la menace ;
   // ensuite, une unité de combat pour un module
   const base = haveOf(ai, "ch_furnace") >= ai.tp.armyFirst;
   if (threatened) order = [...troops, ...wanted];
   else if (critical || !base) order = [...wanted, ...troops];
-  else if (ai.shopToggle++ % 2 === 0) order = [...wanted, ...troops];
-  else order = [...troops, ...wanted];
+  else {
+    order = ai.shopToggle++ % 2 === 0 ? [...wanted, ...troops] : [...troops, ...wanted];
+    // armée trop petite : un module laisse de quoi payer la première unité de combat, comme une unité de combat laisse
+    // l'amélioration attendue. Sans cela, quand elle n'était pas payable, un module bon marché passait à sa place, puis
+    // en premier à l'appel suivant : les modules prenaient fer, cuivre et engrenages à mesure qu'ils rentraient, et le
+    // cavalier (acier, engrenages, circuits) ne devenait jamais payable (graine 7001, J0 Rush, décembre 2026 : quatre
+    // unités de combat de 7 à 18 minutes, sans aucune perte, campement passé de 31 à 47 bâtiments)
+    if (troops.length && armyShort(ai)) keep = costOf(ai, troops[0]);
+  }
   const first = order[0];
   if (!first) return null;
-  if (payable(ai, first)) {
+  if (payable(ai, first, keep)) {
     ai.saving = null;
     return first;
   }
   // une unité chère qu'on ne peut pas encore payer : on l'attend un peu, puis ce qui est payable, dans l'ordre
   const big = costOf(ai, first).reduce((a, [, n]) => a + n, 0) > 45;
   if (!ai.saving || ai.saving.key !== first) ai.saving = { key: first, since: ai.tick };
-  if (!big || ai.tick - ai.saving.since > 400) for (const alt of order) if (alt !== first && payable(ai, alt)) return alt;
+  if (!big || ai.tick - ai.saving.since > 400) for (const alt of order) if (alt !== first && payable(ai, alt, keep)) return alt;
   // rien de payable : l'atelier met quand même la première en file, sans quoi les fabricants prendraient tout
-  // (la soute garde à l'atelier ce qui manque à la prochaine unité de sa file)
-  return idle && !(ai.modSave && ai.ctx.data.units[ai.ids.u[first]].deploys < 0 && !armyShort(ai)) ? first : null;
+  // (la soute garde à l'atelier ce qui manque à la prochaine unité de sa file) ; quand les modules laissent son coût à
+  // la première unité de combat, c'est elle qui passe, pas un module
+  const head = keep && isModule(ai, first) ? troops[0] : first;
+  return idle && !(ai.modSave && !isModule(ai, head) && !armyShort(ai)) ? head : null;
 }
 
 /** Gabarits d'équipement : enregistrés dès que la recherche les permet, actifs quand les relevés suffisent. */
@@ -204,8 +245,10 @@ export function kitsThink(ai: TranshAI, out: Cmd[]): void {
   const modIx = new Map(mods.map((m, i) => [m.key, i]));
   const rel = ai.ids.item.releves;
   const spare = ai.stock(rel) - researchReserve(ai);
-  for (const [key, set] of Object.entries(KITS)) {
+  for (const [key, kit] of Object.entries(KITS)) {
     if (!ai.tp.troops[key] || !unitOk(ai, key)) continue;
+    // Rush : fumigènes plutôt que le bras de réparation sur ses cavaliers (il attaque tôt et se replie)
+    const set = key === "rider" && ai.tp.name === "rush" ? [kit[0], kit[1], "rider_smoke"] : kit;
     const kind = ai.ids.u[key];
     const ids = set.map((k) => {
       const i = k ? modIx.get(k) : undefined;

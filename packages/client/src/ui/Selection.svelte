@@ -5,7 +5,7 @@
   import { UNIT_DESCS } from "../game/unitDescs.ts";
   import { BUILDING_DESCS } from "../game/buildingDescs.ts";
   import { client } from "../game/client.ts";
-  import { BClass, RECIPE_NONE, ADN, SEVE, SELS, EAU, PACK1, HYDROCARBON, ENERGY_CELL, RACE_TRANSH, LAST_RAW, pausableClass, recipeIn } from "@supreme/shared";
+  import { unitMatchup, BClass, RECIPE_NONE, ADN, SEVE, SELS, EAU, PACK1, HYDROCARBON, ENERGY_CELL, RACE_TRANSH, LAST_RAW, pausableClass, recipeIn } from "@supreme/shared";
   import { recipeOfRace } from "../game/research.ts";
   import { recipeSheet, type CrafterInfo } from "../game/recipeSheet.ts";
   import Item from "./Item.svelte";
@@ -25,6 +25,13 @@
   import { BIOMES, BIOME_NAMES } from "../render/biomes.ts";
   import { fixedSelPanel } from "../game/selPanel.ts";
   import { isHarvester } from "../game/harvest.ts";
+  import { ferryText } from "../game/ferryRoutes.ts";
+  import { unitStats, fmtStat, fmtRange } from "../game/unitStats.ts";
+  import UnitStats from "./UnitStats.svelte";
+  import Requests from "./Requests.svelte";
+  import { wallGain, wallUpgradeOf } from "../game/wallUpgrade.ts";
+  import { PRIO_BUTTONS, priorityNote, prioritySummary } from "../game/priority.ts";
+  import { STANCES, STANCE_HOLD, stanceBuilding, stanceTitle, stanceUnit } from "../game/stances.ts";
   /** geyser : « gisement » de vapeur, pour la centrale géothermique (voir sim/src/data.rs) */
   const GEYSER = 250;
 
@@ -149,6 +156,12 @@
       if (!n) return null;
       return { label: `Améliorer au niveau ${l + 2}`, cost: n.cost, tech: n.tech, time: n.time, gain: `vitesse ×${(n.speed / 100).toFixed(1)}, ${Math.round((bdef.powerUse * n.power) / 100)} kW` };
     }
+    // mur, portail : modèle suivant (blindé, puis réactif)
+    const wu = sb ? wallUpgradeOf(d, sb.kind) : null;
+    if (wu) {
+      const to = d.buildings[wu[0]];
+      return { label: `Améliorer en ${to.name}`, cost: to.cost, tech: to.tech, time: wu[1], gain: wallGain(d, sb!.kind, wu[0]) };
+    }
     const u = (d.assemblerUpgrades ?? []).find((x) => x[0] === sb?.kind);
     if (!u) return null;
     const to = d.buildings[u[1]];
@@ -184,6 +197,13 @@
   const recipes = $derived(allRecipes.filter(({ r }) => hasTechUI(r.tech)));
   const lockedRecipes = $derived(allRecipes.length - recipes.length);
   const total = $derived(ui.selUnits.reduce((s, g) => s + g.count, 0));
+  /** Transhumants : bouton « Fumigènes » (une unité : elle en porte ; plusieurs : un type qui peut en porter, recherche faite) */
+  const smokeSel = $derived.by(() => {
+    if (!d || ui.race !== 2 || ui.me < 0) return false;
+    if (total === 1) return ui.unitInfo?.guerilla?.smoke !== undefined;
+    const sm = d.mods.filter((m) => m.icon === "mod_smoke");
+    return sm.some((m) => kinds.includes(m.host) && hasTechUI(m.tech));
+  });
   /** bâtiments sélectionnés regroupés par type, dans l'ordre des types */
   const groupByKind = (list: { ref: number; kind: number; owner: number }[]) => {
     const m = new Map<number, { ref: number; kind: number; owner: number }[]>();
@@ -199,11 +219,22 @@
   const canPause = $derived(!!info && !!bdef && mine && info.build >= 65536 && pausableClass(bdef.cls));
   /** sélection de plusieurs bâtiments : nos machines et usines terminées, et leur état de pause */
   const pausables = $derived(client.pausableSelection());
+  // murs et portails de la sélection à améliorer d'un coup
+  const wallPlan = $derived(ui.selBuildings.length > 1 ? client.wallPlan() : null);
+  // postures de combat (game/stances.ts) : unités armées ; nos défenses et nos usines parmi les bâtiments choisis
+  const armedSel = $derived(!!d && kinds.some((k) => stanceUnit(d.units[k])));
+  const stanceBs = $derived(d && ui.me >= 0 ? ui.selBuildings.filter((b) => b.owner === ui.me && !!d.buildings[b.kind] && stanceBuilding(d.buildings[b.kind])) : []);
+  const stanceFactory = $derived(!!d && stanceBs.some((b) => d.buildings[b.kind].cls === BClass.Factory));
+  const stanceOnlyFactories = $derived(!!d && stanceBs.length > 0 && stanceBs.every((b) => d.buildings[b.kind].cls === BClass.Factory && d.buildings[b.kind].weapon < 0));
   // Transhumants : nos modules sélectionnés qui se replient (dépend de ui.selBuildings)
   const foldables = $derived(ui.selBuildings.length ? client.foldableSelection() : []);
   const paused = $derived(!!info && !!bdef && pausableClass(bdef.cls) && info.enabled === false);
+  /** bâtiment consommateur à nous qui prend une priorité (sim priorite::settable) */
+  const canPrio = $derived(!!info && mine && !!info.prioOk);
+  /** sélection de plusieurs bâtiments : nos bâtiments consommateurs et leur priorité */
+  const prioritizable = $derived(client.prioritySelection());
   // diagnostic : ce qui bloque le bâtiment, en clair
-  const status = $derived.by(() => {
+  const baseStatus = $derived.by(() => {
     // nid de la faune : son état (horde, risque d'attaque) a sa propre ligne
     if (!info || !bdef || !d || bdef.cls === BClass.Nest) return { text: "", kind: "" };
     if (info.build >= 65536 && info.souche?.soil?.spent) return { text: "Lente : l'herbe est loin, plantez-en au bord du terreau", kind: "warn" };
@@ -213,7 +244,11 @@
     if (info.upgrade > 0) return { text: `Amélioration en cours ${Math.floor(info.upgrade / 10)} % (${bdef.key === "main_generator" ? "toujours en service" : layer ? "elle pond toujours" : "arrêté"} pendant le chantier)`, kind: "build" };
     // un extracteur sur un gisement d'hydrocarbure n'a pas besoin d'électricité
     const powered = bdef.powerUse > 0 && !(bdef.cls === BClass.Extractor && info.recipe === HYDROCARBON);
-    if (powered && !info.net) return { text: "Hors zone électrique : rapprochez-le d'un générateur ou d'un relais", kind: "warn" };
+    // appoint : il brûle le combustible reçu en trop (hydrocarbure, carburant, cellule d'énergie ; sim use_power_fueled)
+    if (powered && info.fuelPower === 2) return { text: info.net ? "Réseau insuffisant : complété par le combustible qu'il reçoit en trop" : "Hors zone : alimenté par le combustible qu'il reçoit en trop", kind: "good" };
+    if (powered && !info.net) return { text: "Hors zone électrique : rapprochez-le d'un générateur ou d'un relais" + (info.fuelPower === 1 ? ", ou livrez-lui plus de combustible qu'il n'en consomme" : ""), kind: "warn" };
+    // priorité : la zone manque d'énergie et la sert d'abord aux bâtiments plus prioritaires
+    if (powered && info.prioWhy === 1) return { text: priorityNote(info), kind: "warn" };
     if (powered && info.sat < 512) return { text: info.sat === 0 ? "Sans courant : plus de combustible dans la zone" : `Sous-alimenté (${Math.round((info.sat / 1024) * 100)} %) : pas assez d'énergie`, kind: "warn" };
     // module des Transhumants : amélioration en cours d'installation
     if (info.transh?.mods?.job) return { text: `Installation d'une amélioration${bdef.cls === BClass.Depot || bdef.cls === BClass.Power ? " (toujours en service)" : " : à l'arrêt jusqu'à la fin"}`, kind: "build" };
@@ -245,6 +280,12 @@
     const perf = info.flowMax > 0 && (bdef.cls === BClass.Crafter || bdef.cls === BClass.Extractor) ? Math.min(100, Math.round((info.flow / info.flowMax) * 100)) : null;
     const perfTxt = perf !== null ? ` · ${perf} % de performance sur la dernière minute` : "";
     return info.working ? { text: "En marche" + perfTxt + low, kind: low || (perf !== null && perf < 50) ? "warn" : "good" } : { text: "En attente" + low, kind: "idle" };
+  });
+  // diagnostic, avec ce que la priorité basse y change (drones, relais et voisins servent d'abord les autres)
+  const status = $derived.by(() => {
+    const st = baseStatus;
+    if (!info || info.prioWhy !== 2 || st.kind !== "warn") return st;
+    return { text: `${st.text} · ${priorityNote(info)}`, kind: st.kind };
   });
   /** Débit d'un fabricant : objets par minute à pleine vitesse, et au niveau d'énergie actuel. */
   const rate = $derived.by(() => {
@@ -299,6 +340,7 @@
     if (layer && d.broodLevels?.[lv]) return `niveau ${lv + 1} sur ${d.broodLevels.length} : ${d.broodLevels[lv].litters} portées à la fois`;
     if (factoryLevels[lv]) return `niveau ${lv + 1} sur ${factoryLevels.length} : production ×${fmtX(factoryLevels[lv].speed / 100)}`;
     if (bdef.key === "generator" && d.generatorLevels?.[lv]) return `niveau ${lv + 1} sur ${d.generatorLevels.length} : ${d.generatorLevels[lv].prod} kW`;
+    if (bdef.cls === BClass.Wall && sb && wallUpgradeOf(d, sb.kind)) return `${bdef.name}, ${bdef.hp} points de vie`;
     return "";
   });
   /** cadence possible : de 10 à 250 %, avec assez de fragments (ceux de la machine et ceux en réserve) */
@@ -326,13 +368,6 @@
   const NI = $derived(d?.items.length ?? 27);
   const stashList = (recv: boolean) => (info?.stash?.length ? (info.stash as number[]).slice(recv ? NI : 0, recv ? 2 * NI : NI).map((n, i) => ({ i, n })).filter((x) => x.i > 0 && x.n > 0) : []);
   const hpf = $derived(info && bdef ? info.hp / bdef.hp : 1);
-  /** Statistiques d'un type d'unité (fiche d'une unité étrangère) : portée (cases), dégâts par seconde, vitesse (cases/s). */
-  const unitStats = (k: number) => {
-    const u = d!.units[k];
-    const ws = u.weapons.map((i) => d!.weapons[i]).filter(Boolean);
-    const dps = ws.reduce((t, w) => t + (w.dmg * Math.max(1, w.salvo) * Math.max(1, w.sustain) * 20) / Math.max(1, w.cooldown), 0);
-    return { u, range: ws.length ? Math.max(...ws.map((w) => w.range)) : 0, dps, speed: (u.speed * 20) / 256 };
-  };
   /** la faune est le propriétaire caché qui suit les vrais joueurs */
   const isFauna = (o: number) => ui.players.length > 0 && o >= ui.players.length;
   const ownerName = (o: number) => (isFauna(o) ? "Faune" : (ui.names[o] ?? ""));
@@ -361,6 +396,24 @@
   });
 </script>
 
+<!-- catégorie de l'unité et forces et faiblesses de ses armes (sim/src/familles.rs) -->
+{#snippet matchup(k: number)}
+  {@const m = d ? unitMatchup(d, k) : null}
+  {#if m}<span class="matchup small"><b>{m.cat}</b>{#if m.good.length}{" · "}<span class="mg">efficace contre {m.good.join(", ")}</span>{/if}{#if m.bad.length}{" · "}<span class="mb">peu efficace contre {m.bad.join(", ")}</span>{/if}</span>{/if}
+{/snippet}
+
+<!-- postures de combat : un bouton allumé par posture présente dans la sélection ; Tenir la position pour les unités et
+     les usines (unités neuves) -->
+{#snippet stanceRow(hold: boolean, factory: boolean)}
+  <div class="cmds stances" role="group" aria-label="Posture de combat">
+    {#each STANCES as s (s.k)}
+      {#if hold || s.k !== STANCE_HOLD}
+        {@const lit = (ui.stances & (1 << s.k)) !== 0}
+        <button class="cmd" class:on={lit} aria-pressed={lit} title={stanceTitle(s, factory)} onclick={() => client.setStanceSelected(s.k)}><Icon name={s.icon} size={17} /><span class="key">{keyOf(s.id)}</span></button>
+      {/if}
+    {/each}
+  </div>
+{/snippet}
 {#if sb && bdef && d}
   <!-- taille fixe (usine, machine qui produit, barre de progression) : l'en-tête reste, le reste défile -->
   <div class="panel sel" class:fixed>
@@ -384,6 +437,15 @@
         {/if}
       </div>
     {/if}
+    {#if canPrio}
+      <div class="prioline small">
+        <span class="dim">Priorité</span>
+        {#each PRIO_BUTTONS as p (p.prio)}
+          <button class="icon-btn priobtn" class:on={(info?.prio ?? 0) === p.prio} class:hi={p.prio === 1} class:lo={p.prio === 2} title={p.title} onclick={() => client.setPrioritySelected(p.prio)}>{p.prio === 1 ? "▲ " : p.prio === 2 ? "▼ " : ""}{p.label}</button>
+        {/each}
+      </div>
+    {/if}
+    {#if stanceBs.length}{@render stanceRow(stanceFactory, stanceOnlyFactories)}{/if}
     {#if nest && nest.length && nest[0] === -1}
       <!-- nid greffé (apprivoisé par une Reine de la Souche) -->
       {@const [, brood, cap, next, have, lim] = nest}
@@ -561,6 +623,17 @@
       {/if}
       {#if info.purity}
         <div class="row small"><span class="kicker">Pureté</span> <b class="purity p{info.purity}">{info.purity >= 200 ? "Pur" : info.purity <= 50 ? "Impur" : "Normal"}</b><span class="dim num">· rendement ×{(info.purity / 100).toLocaleString("fr-FR")}</span></div>
+      {/if}
+      {#if info.well}
+        {@const wl = info.well as number[]}
+        <div class="row small" title="Puits d'hydrocarbure : chaque unité tirée entame la réserve ; le débit suit la réserve, de 100 % à 25 % (plancher, gardé pour toujours)"><span class="kicker">Réserve</span> <b class="num">{Math.round(wl[0] / 10)} %</b><span class="dim num">· débit {Math.round(wl[1] / 10)} %</span></div>
+        {#if wl[0] <= 0}<div class="status warn"><span class="led"></span>Puits au plancher : 25 % du débit pour toujours. Un puits neuf rendrait quatre fois plus.</div>{/if}
+      {/if}
+      {#if info.ore}
+        {@const or = info.ore as number[]}
+        <div class="row small" title="Gisement de minerai : chaque unité extraite ou récoltée l'entame ; vide, l'extracteur s'arrête. Chaque recherche Forage profond (une par palier) l'agrandit, même entamé"><span class="kicker">Gisement</span> <b class="num" class:bad={or[0] <= 0}>{or[0].toLocaleString("fr-FR")}</b><span class="dim num"> sur {or[1].toLocaleString("fr-FR")} · {or[1] > 0 ? Math.round((or[0] / or[1]) * 100) : 0} %</span></div>
+        <div class="upbar"><span style="width: {or[1] > 0 ? Math.min(100, (or[0] / or[1]) * 100) : 0}%"></span></div>
+        {#if or[0] <= 0}<div class="status warn"><span class="led"></span>Gisement épuisé : l'extracteur est à l'arrêt. Ouvrez un autre gisement, ou creusez plus profond (Forage profond).</div>{/if}
       {/if}
       {#if (bdef.key === "geothermal" || info.transh?.steam) && info.build >= 65536}
         {@const out = info.genOut ?? 0}
@@ -746,7 +819,7 @@
                 {#if !ok}<span class="lk"><Icon name="lock" size={12} /></span>{/if}
                 {#if hk}<span class="hk key">{hk}</span>{/if}
               </button>
-              <div class="tt"><b>{u.name}</b><br />{#if UNIT_DESCS[u.key]}<span class="udesc">{UNIT_DESCS[u.key]}</span><br />{/if}{#if !hasTechUI(u.tech)}<span class="bad"><Icon name="lock" size={12} /> Recherche : {d.techs[u.tech].name}</span><br />{/if}{#if lowLevel}<span class="bad"><Icon name="lock" size={12} /> Usine de niveau {(u.flevel ?? 0) + 1} requise : améliorez l'usine</span><br />{/if}{#if hasTechUI(u.tech) && arkFull}<span class="bad"><Icon name="lock" size={12} /> {info.transh.arks[2]} Arches au plus : {info.transh.arks[0]} en jeu, {info.transh.arks[1] - info.transh.arks[0]} en file</span><br />{/if}
+              <div class="tt"><b>{u.name}</b><br />{#if UNIT_DESCS[u.key]}<span class="udesc">{UNIT_DESCS[u.key]}</span>{/if}{@render matchup(i)}{#if !hasTechUI(u.tech)}<span class="bad"><Icon name="lock" size={12} /> Recherche : {d.techs[u.tech].name}</span><br />{/if}{#if lowLevel}<span class="bad"><Icon name="lock" size={12} /> Usine de niveau {(u.flevel ?? 0) + 1} requise : améliorez l'usine</span><br />{/if}{#if hasTechUI(u.tech) && arkFull}<span class="bad"><Icon name="lock" size={12} /> {info.transh.arks[2]} Arches au plus : {info.transh.arks[0]} en jeu, {info.transh.arks[1] - info.transh.arks[0]} en file</span><br />{/if}
                 <span class="num">PV {u.hp} · {(u.speed / 10).toFixed(1)} c/s · {u.litter ? `éclosion en ${10 + 2 * u.build} s` : `${u.build} s`}</span><br />
                 {#if u.litter}<span class="good">Portée de {u.litter} œufs{brood ? `, ${brood.max} portées à la fois` : ""}</span><br /><span class="dim">La portée, en tout :</span> <Cost cost={u.cost.map(([it, n]): [number, number] => [it, n * u.litter])} have={info.souche ? upgHave : undefined} />{:else}<Cost cost={u.cost} have={(bdef.race ?? 0) === 0 ? info.reach : undefined} />{/if}</div>
             </div>
@@ -794,16 +867,26 @@
       {:else if bdef.cls === BClass.AntiMissile}
         <div class="row">Intercepteurs : <b class="num">{info.ammo}/3</b></div>
         <div class="row"><span class="kicker">Composants</span>{#each d.interceptorCost as [it, n], j}<Item id={it} n={info.inv[j]} need={n} size={16} />{/each}</div>
+      {:else if bdef.cls === BClass.TacLauncher && d.tacMissile}
+        <!-- lanceur de missiles tactiques : stock, fabrication du suivant, cible désignée -->
+        {@const tm = d.tacMissile}
+        <div class="row">Missiles : <b class="num">{info.ammo}/{tm.stock}</b> <button class="icon-btn primary" disabled={!mine} onclick={() => client.setMode("launch")} title="Puis cliquez une unité, un bâtiment ennemi ou un point du sol (de {d.weapons[bdef.weapon]?.minRange ?? 0} à {d.weapons[bdef.weapon]?.range ?? 0} cases)"><Icon name="target" size={14} /> Désigner une cible</button>{#if info.link !== -1}<button class="icon-btn" disabled={!mine} onclick={() => client.tacFreeFire()}>Tir libre</button>{/if}</div>
+        <div class="prodbar" class:off={!info.working} title="Missile en cours : {Math.floor(Math.min(1, info.progress / (tm.time * 100 * 1024)) * 100)} %"><span style:width={(info.working ? Math.min(1, info.progress / (tm.time * 100 * 1024)) : 0) * 100 + "%"}></span></div>
+        <div class="row"><span class="kicker">Composants</span>{#each tm.cost as [it, n], j}<Item id={it} n={info.inv[j]} need={n} size={16} />{/each}</div>
+        <span class="dim small">{info.link !== -1 ? "Cible désignée : tire dessus dès qu'elle est à portée." : "Tir libre : bâtiments ennemis d'abord."} Un missile par seconde au plus.</span>
+      {:else if bdef.cls === BClass.TacDefense && d.tacMissile}
+        <div class="status {!info.working ? 'warn' : info.cooldown > 0 ? 'idle' : 'good'}"><span class="led"></span>{!info.working ? "Sans énergie" : info.cooldown > 0 ? `Recharge : ${Math.ceil(info.cooldown / 20)} s` : "Prête"}</div>
+        <span class="dim small">Abat un missile tactique ennemi à {d.tacMissile.defenseRange} cases, puis recharge {d.tacMissile.defenseCooldown / 20} s.</span>
       {:else if bdef.cls === BClass.Orbital}
         <div class="row">Charge : <b class="num">{Math.floor((info.charge / (60 * 20 * 1024)) * 100)} %</b> <button class="icon-btn primary" disabled={info.charge < 60 * 20 * 1024} onclick={() => client.setMode("fire")}><Icon name="target" size={14} /> Tirer</button></div>
       {:else if bdef.cls === BClass.Transfer}
-        <div class="row"><button class="icon-btn" disabled={info.cooldown > 0} onclick={() => client.setMode("transfer")}><Icon name="teleport" size={14} /> Transférer les unités proches</button>{#if info.cooldown > 0}<span class="dim num">{Math.ceil(info.cooldown / 20)} s</span>{/if}</div>
+        <div class="row"><button class="icon-btn" disabled={!mine || info.cooldown > 0} onclick={() => client.setMode("transfer")}><Icon name="teleport" size={14} /> Transférer les unités proches</button>{#if info.cooldown > 0}<span class="dim num">{Math.ceil(info.cooldown / 20)} s</span>{/if}</div>
       {:else if bdef.key === "burrow"}
         <!-- terrier de la Souche : sa sortie est un autre terrier du même réseau -->
-        <div class="row"><button class="icon-btn" onclick={() => client.setMode("link")} title="Puis cliquez un terrier du même réseau"><Icon name="link" size={14} /> Choisir la sortie</button></div>
+        <div class="row"><button class="icon-btn" disabled={!mine} onclick={() => client.setMode("link")} title="Puis cliquez un terrier du même réseau"><Icon name="link" size={14} /> Choisir la sortie</button></div>
         <div class="status {info.working ? 'good' : info.link >= 0 ? 'warn' : 'idle'}"><span class="led"></span>{info.working ? "Ouvert : clic droit dessus pour y envoyer des organismes" : info.link >= 0 ? "Fermé : sortie hors du réseau" : "Sans sortie"}</div>
       {:else if bdef.cls === BClass.Gate}
-        <div class="row"><button class="icon-btn" onclick={() => client.setMode("link")}><Icon name="link" size={14} /> Relier à une autre porte</button><button onclick={() => client.toggleBuilding()}>{info.enabled ? "Fermer" : "Ouvrir"}</button></div>
+        <div class="row"><button class="icon-btn" disabled={!mine} onclick={() => client.setMode("link")}><Icon name="link" size={14} /> Relier à une autre porte</button><button onclick={() => client.toggleBuilding()}>{info.enabled ? "Fermer" : "Ouvrir"}</button></div>
         <span class="dim small">{info.link >= 0 ? (info.working ? "Ouverte" : "Ouverture… (forte consommation)") : "Non reliée"}</span>
       {:else if bdef.cls === BClass.Shield}
         <div class="row">Bouclier : <b class="num">{info.shield}</b> <button onclick={() => client.toggleBuilding()}>{info.enabled ? "Couper" : "Activer"}</button></div>
@@ -836,7 +919,7 @@
         {#if info.build >= 65536}
           <div class="row small" title="Dernière minute, par rapport au maximum"><span class="kicker">Débit</span> <Item id={info.recipe} size={16} /> <b class="num">{fmt1(fnow)}</b> /min sur la dernière minute · <span class="num pct" class:good={pct >= 90} class:warn={pct < 50}>{pct} %</span> <span class="dim">du max</span></div>
           <div class="perfbar"><span style:width={pct + "%"}></span></div>
-          <div class="row small" title={m ? `Vitesse${m.lv ? ` × ${fmtX(m.speed)} (niveau ${m.lv})` : ""} × ${fmtX(m.purity)} (pureté) × ${fmtX(m.clock)} (cadence)` : ""}><span class="kicker">Au maximum</span> <span class="pm good"><Item id={info.recipe} size={14} />+{fmt1(fmax)}</span><span class="dim"> /min</span></div>
+          <div class="row small" title={m ? `Vitesse${m.lv ? ` × ${fmtX(m.speed)} (niveau ${m.lv})` : ""} × ${fmtX(m.purity)} (pureté) × ${fmtX(m.clock)} (cadence)${info.well ? ` × ${fmtX((info.well as number[])[1] / 1000)} (réserve du puits)` : ""}${info.ore ? ((info.ore as number[])[0] > 0 ? " × 1,2 (minerai)" : " × 0 (gisement épuisé)") : ""}` : ""}><span class="kicker">Au maximum</span> <span class="pm good"><Item id={info.recipe} size={14} />+{fmt1(fmax)}</span><span class="dim"> /min</span></div>
         {/if}
       {:else if bdef.cls === BClass.Belt && bdef.collect}
         <div class="row"><span class="kicker">Surplus mis en dépôt</span> <span class="num">{info.out ?? 0}</span></div>
@@ -845,6 +928,13 @@
         {@const filters = (info.filters ?? []) as number[]}
         {@const stash = (info.stash ?? []) as number[]}
         <span class="dim small"><span class="num">{info.storeCap}</span> de chaque objet au plus.</span>
+        {#if ui.logiNet && ui.logiNet.sel === 2}
+          <div class="row"><span class="kicker">Réseau logistique</span>
+            {#if ui.logiNet.alone}<span class="bad small">aucun : hors de la zone de tout relais et de toute base de robots</span>
+            {:else}<span class="small">{#if ui.logiNet.relays}<b class="num">{ui.logiNet.relays}</b> relais{/if}{#if ui.logiNet.relays && ui.logiNet.bases} · {/if}{#if ui.logiNet.bases}<b class="num">{ui.logiNet.bases}</b> {ui.logiNet.bases > 1 ? "bases" : "base"} de robots{/if} · <b class="num">{ui.logiNet.stores}</b> {ui.logiNet.stores > 1 ? "dépôts" : "dépôt"}</span>{/if}
+          </div>
+          {#if ui.logiNet?.bare}<span class="bad small"><b class="num">{ui.logiNet.bare}</b> {ui.logiNet.bare > 1 ? "bâtiments" : "bâtiment"} sans réseau logistique à portée (cadres rouges barrés)</span>{/if}
+        {/if}
         <div class="row"><span class="kicker">Stock</span>{#if !stash.some((n) => n > 0)}<span class="dim small">vide</span>{/if}</div>
         <div class="row wrap">{#each stash as n, i}{#if i > 0 && n > 0}<span class="tip"><Item id={i} {n} size={20} /><span class="tt"><b>{d.items[i]?.name}</b><br /><span class="num">{n} / {info.storeCap}</span></span></span>{/if}{/each}</div>
         <!-- (une soute des Transhumants n'a ni sorties filtrées ni agrandissement) -->
@@ -870,6 +960,13 @@
       {:else if bdef.cls === BClass.Warehouse}
         {@const stash = (info.stash ?? []) as number[]}
         <span class="dim small"><span class="num">{info.storeCap}</span> de chaque objet au plus.</span>
+        {#if ui.logiNet && ui.logiNet.sel === 2}
+          <div class="row"><span class="kicker">Réseau logistique</span>
+            {#if ui.logiNet.alone}<span class="bad small">aucun : hors de la zone de tout relais et de toute base de robots</span>
+            {:else}<span class="small">{#if ui.logiNet.relays}<b class="num">{ui.logiNet.relays}</b> relais{/if}{#if ui.logiNet.relays && ui.logiNet.bases} · {/if}{#if ui.logiNet.bases}<b class="num">{ui.logiNet.bases}</b> {ui.logiNet.bases > 1 ? "bases" : "base"} de robots{/if} · <b class="num">{ui.logiNet.stores}</b> {ui.logiNet.stores > 1 ? "dépôts" : "dépôt"}</span>{/if}
+          </div>
+          {#if ui.logiNet?.bare}<span class="bad small"><b class="num">{ui.logiNet.bare}</b> {ui.logiNet.bare > 1 ? "bâtiments" : "bâtiment"} sans réseau logistique à portée (cadres rouges barrés)</span>{/if}
+        {/if}
         <div class="row"><span class="kicker">Sortie</span>
           <select value={info.recipe === 255 ? 0 : info.recipe} title="Objet qu'un bras peut prendre dans l'entrepôt" onchange={(e) => client.setRecipe(Number((e.target as HTMLSelectElement).value) || RECIPE_NONE)}>
             <option value={0}>— aucune —</option>
@@ -897,12 +994,18 @@
       {:else if bdef.cls === BClass.Roboport}
         {@const flying = (info.carriers ?? []).filter((c: { state: number }) => c.state === 1 || c.state === 3).length}
         <div class="row"><span class="kicker">Robots en vol</span> <b class="num">{flying}</b> / 8</div>
+        {#if ui.logiNet && ui.logiNet.sel === 3}
+          <div class="row"><span class="kicker">Réseau</span> <b class="num" class:bad={ui.logiNet.stores === 0}>{ui.logiNet.stores}</b> {ui.logiNet.stores > 1 ? "dépôts" : "dépôt"} · <b class="num">{ui.logiNet.served}</b> {ui.logiNet.served > 1 ? "machines servies" : "machine servie"}</div>
+          {#if ui.logiNet.stores === 0}<span class="bad small">Aucun dépôt à moins de 25 cases.</span>{/if}
+          {#if ui.logiNet?.bare}<span class="bad small"><b class="num">{ui.logiNet.bare}</b> {ui.logiNet.bare > 1 ? "bâtiments" : "bâtiment"} sans réseau logistique à portée (cadres rouges barrés)</span>{/if}
+        {/if}
       {:else if bdef.cls === BClass.Relay && info.relayNet}
         {@const [nRel, nSt] = info.relayNet}
         <span class="dim small">Portée <span class="num">{d.depot?.relayRange ?? 20}</span> cases · relié jusqu'à <span class="num">{d.depot?.relayLink ?? 40}</span> cases</span>
         <div class="row"><span class="kicker">Drones en vol</span> <b class="num">{info.drones ?? 0}</b> / {d.depot?.relayDrones ?? 4}</div>
         <div class="row"><span class="kicker">Réseau</span> <b class="num">{nRel}</b> {nRel > 1 ? "relais reliés" : "relais"} · <b class="num" class:bad={nSt === 0}>{nSt}</b> {nSt > 1 ? "dépôts" : "dépôt"}</div>
         {#if nSt === 0}<span class="bad small">Aucun dépôt à moins de {d.depot?.relayRange ?? 20} cases.</span>{/if}
+        {#if ui.logiNet?.bare}<span class="bad small"><b class="num">{ui.logiNet.bare}</b> {ui.logiNet.bare > 1 ? "bâtiments" : "bâtiment"} sans réseau logistique à portée (cadres rouges barrés)</span>{/if}
       {:else if isStation}
         {@const air = bdef.cls === BClass.CargoPad}
         {@const capa = d.carriers?.[air ? 1 : 0]?.capacity ?? (air ? 25 : 400)}
@@ -926,8 +1029,9 @@
         <div class="row wrap"><span class="kicker">{air ? "Drones" : "Trains"}</span>
           {#each info.carriers ?? [] as c}<span class="chip small" title={ui.names[c.owner] ?? ""}>{c.out ? "→" : "←"} {#if c.carsMax}<b>blindé</b> <span class="num">{c.cars}/{c.carsMax}</span> · {/if}{STATE[c.state] ?? ""} · <span class="num">{c.load}</span></span>{:else}<span class="dim small">aucun</span>{/each}</div>
         <div class="row">
-          <button class="icon-btn" onclick={() => client.setMode("link")}><Icon name="link" size={14} /> {air ? "Ajouter un drone vers…" : "Ajouter un train vers…"}</button>
-          {#if (info.carriers ?? []).some((c: { out: number }) => c.out)}<button class="ghost danger icon-btn" title="Retirer les véhicules partant d'ici" onclick={() => client.removeCarriers()}><Icon name="trash" size={14} /></button>{/if}
+          <!-- seul le propriétaire relie sa gare (sinon la simulation ignore l'ordre) -->
+          <button class="icon-btn" disabled={!mine} title={mine ? undefined : air ? "Seul le propriétaire de cet héliport peut y ajouter un drone" : "Seul le propriétaire de cette gare peut y ajouter un train"} onclick={() => client.setMode("link")}><Icon name="link" size={14} /> {air ? "Ajouter un drone vers…" : "Ajouter un train vers…"}</button>
+          {#if mine && (info.carriers ?? []).some((c: { out: number }) => c.out)}<button class="ghost danger icon-btn" title="Retirer les véhicules partant d'ici" onclick={() => client.removeCarriers()}><Icon name="trash" size={14} /></button>{/if}
         </div>
         {#if d.carriers?.[air ? 1 : 0]}<span class="dim small">Coût d'un {air ? "drone" : "train"} : <Cost cost={d.carriers[air ? 1 : 0].cost} have={info.reach ?? null} /></span>{/if}
         {#if !air && mine && armoredTech >= 0 && hasTechUI(armoredTech)}
@@ -960,7 +1064,7 @@
                 {#if upgCur}<span class="dim">Actuellement :</span> {upgCur}<br />{/if}
                 <span class="dim">Après :</span> {upg.gain}<br />
                 <span class="dim">Chantier :</span> <span class="num">{upg.time}</span> s, {"running" in upg ? "le bâtiment reste en service" : "le bâtiment s'arrête pendant ce temps"}<br />
-                {#if ok}<span class="dim">{"net" in upg ? "Coût (pris dans son réseau) :" : "Coût (pris à portée du bâtiment, réseau des relais compris) :"}</span> <Cost cost={upg.cost} have={upgHave} />{:else}<span class="bad"><Icon name="lock" size={12} /> Recherche requise : {d.techs[upg.tech]?.name}</span>{/if}
+                {#if ok}<span class="dim">{"net" in upg ? "Coût (pris dans son réseau) :" : "Coût (pris dans les dépôts à 30 cases, le réseau des relais et les bases de robots qui le couvrent) :"}</span> <Cost cost={upg.cost} have={upgHave} />{:else}<span class="bad"><Icon name="lock" size={12} /> Recherche requise : {d.techs[upg.tech]?.name}</span>{/if}
               </div>
             </div>
           {/if}
@@ -989,6 +1093,21 @@
       {/each}
     </div>
     {#if ui.groupMods}<Upgrades mi={ui.groupMods.info} refs={ui.groupMods.refs} />{/if}
+    {#if wallPlan}
+      {@const wp = wallPlan}
+      <!-- murs et portails : toute la ligne s'améliore d'un coup (ordre UPGRADE_ALL, jamais d'annulation) -->
+      <div class="upgrade">
+        <div class="tip upcard">
+          <button class="icon-btn" disabled={!wp.refs.length} onclick={() => client.upgradeSelectedWalls()}><Icon name={wp.refs.length ? "plus" : "lock"} size={14} /> {wp.refs.length ? `Améliorer ${wp.refs.length > 1 ? `les ${wp.refs.length} murs` : "le mur"} (${wp.targets.join(", ")})` : "Améliorer les murs"}</button>
+          <div class="tt">
+            <b>Amélioration des murs sélectionnés</b><br />
+            {#if wp.refs.length}<span class="dim">En :</span> {wp.targets.join(", ")}<br /><span class="dim">Chantier :</span> <span class="num">{wp.time}</span> s chacun, les murs restent debout<br /><span class="dim">Coût total (pris pour chacun dans les dépôts à 30 cases, le réseau des relais et les bases de robots qui le couvrent ; ceux qui ne trouvent pas de quoi payer restent tels quels) :</span> <Cost cost={wp.cost} have={ui.stock} /><br />{/if}
+            {#if wp.busy}<span class="dim"><span class="num">{wp.busy}</span> déjà en amélioration</span><br />{/if}
+            {#if wp.locked}<span class="bad"><Icon name="lock" size={12} /> <span class="num">{wp.locked}</span> en attente de la recherche {d.techs[wp.tech]?.name}</span>{/if}
+          </div>
+        </div>
+      </div>
+    {/if}
     {#if pausables.length}
       {@const pl = pausables}
       {@const all = pl.every((b) => b.paused)}
@@ -998,6 +1117,17 @@
         <button class="icon-btn pausebtn" class:resume={all} title={all ? "Tout relancer" : "Tout mettre en pause, contenu gardé"} onclick={() => client.togglePauseSelected()}><Icon name={all ? "play" : "pause"} size={13} /> {all ? "Tout reprendre" : "Tout mettre en pause"} {#if keyOf("pauseBuilding")}<span class="key">{keyOf("pauseBuilding")}</span>{/if}</button>
       </div>
     {/if}
+    {#if prioritizable.length}
+      {@const pz = prioritizable}
+      {@const same = pz.every((b) => b.prio === pz[0].prio) ? pz[0].prio : -1}
+      <div class="prioline small">
+        <span class="dim" title={prioritySummary(pz) || "toutes en priorité normale"}>Priorité ({pz.length})</span>
+        {#each PRIO_BUTTONS as p (p.prio)}
+          <button class="icon-btn priobtn" class:on={same === p.prio} class:hi={p.prio === 1} class:lo={p.prio === 2} title={p.title} onclick={() => client.setPrioritySelected(p.prio)}>{p.prio === 1 ? "▲ " : p.prio === 2 ? "▼ " : ""}{p.label}</button>
+        {/each}
+      </div>
+    {/if}
+    {#if stanceBs.length}{@render stanceRow(stanceFactory, stanceOnlyFactories)}{/if}
     {#if foldables.length || own.length > foldables.length}
       {@const nd = own.length - foldables.length}
       <div class="row">
@@ -1019,24 +1149,25 @@
       <span class="dim">unité{total > 1 ? "s" : ""}</span>
     </div>
     {#each ui.selUnits as g}
-      {@const st = unitStats(g.kind)}
+      {@const st = unitStats(d, g.kind, g.lvl ?? 0)}
       <div class="stats">
         <div class="sthumb">{#if sprite("units", st.u.key)}<img src={sprite("units", st.u.key)} alt="" />{:else}<span class="ab">{abbrev(st.u.name)}</span>{/if}</div>
         <div class="sbody">
           <b>{st.u.name}</b>{#if g.count > 1} <span class="dim">× <span class="num">{g.count}</span></span>{/if}{#if g.lvl} <span class="vet2">{"◆".repeat(g.lvl)}</span>{/if}
-          {#if ui.unitInfo && ui.selUnits.length === 1 && g.count === 1}
-            {@const f = ui.unitInfo.hp / Math.max(1, ui.unitInfo.maxHp)}
-            <div class="hpline"><span class="hp" class:mid={f < 0.6} class:low={f < 0.3}><span style:width={f * 100 + "%"}></span></span><span class="num small">{ui.unitInfo.hp}/{ui.unitInfo.maxHp}</span></div>
+          {#if ui.selUnits.length === 1}
+            <!-- un seul type : statistiques complètes (UnitStats.svelte) -->
+            {#if UNIT_DESCS[st.u.key]}<p class="udesc small">{UNIT_DESCS[st.u.key]}</p>{/if}
+            <UnitStats kind={g.kind} lvl={g.lvl ?? 0} count={g.count} hp={g.count === 1 && ui.unitInfo ? ui.unitInfo.hp : (g.hp ?? -1)} maxHp={g.count === 1 ? (ui.unitInfo?.maxHp ?? 0) : ui.groupMaxHp} shield={g.count === 1 ? (ui.unitInfo?.shield ?? 0) : 0} />
+          {:else}
+            <div class="sgrid small">
+              <span class="dim">PV</span><span class="num">{fmtStat(st.u.hp)}</span>
+              <span class="dim">Dégâts/s</span><span class="num">{st.dps ? fmtStat(st.dps) : "—"}</span>
+              <span class="dim">Portée</span><span class="num" title={st.minRange ? "Ne tire pas au sol à moins de " + st.minRange + " cases" : undefined}>{fmtRange(st.range, st.minRange)}</span>
+              <span class="dim">Vitesse</span><span class="num">{st.speed ? fmtStat(st.speed) + " cases/s" : "immobile"}</span>
+              <span class="dim">Milieu</span><span>{client.unitLayerName(st.u)}</span>
+              <span class="dim">Vision</span><span class="num">{st.u.vision} cases</span>
+            </div>
           {/if}
-          <div class="sgrid small">
-            <span class="dim">PV</span><span class="num">{st.u.hp}</span>
-            <span class="dim">Dégâts/s</span><span class="num">{st.dps ? st.dps.toFixed(0) : "—"}</span>
-            <span class="dim">Portée</span><span class="num">{st.range ? st.range + " cases" : "—"}</span>
-            <span class="dim">Vitesse</span><span class="num">{st.speed ? st.speed.toFixed(1) + " cases/s" : "immobile"}</span>
-            <span class="dim">Milieu</span><span>{client.unitLayerName(st.u)}</span>
-            <span class="dim">Vision</span><span class="num">{st.u.vision} cases</span>
-          </div>
-          {#if ui.selUnits.length === 1 && UNIT_DESCS[st.u.key]}<p class="udesc small">{UNIT_DESCS[st.u.key]}</p>{/if}
         </div>
       </div>
     {/each}
@@ -1049,9 +1180,12 @@
       <span class="dim">unité{total > 1 ? "s" : ""}{#if ui.selUnits.length === 1} · {d.units[ui.selUnits[0].kind].name}{/if}</span>
     </div>
     {#if ui.selUnits.length === 1 && UNIT_DESCS[d.units[ui.selUnits[0].kind].key]}<p class="udesc small">{UNIT_DESCS[d.units[ui.selUnits[0].kind].key]}</p>{/if}
+    {#if ui.selUnits.length === 1}
+      <!-- un seul type (une unité ou plusieurs) : ses statistiques ; sélection mélangée : aucune -->
+      {@const g = ui.selUnits[0]}
+      <UnitStats kind={g.kind} lvl={g.lvl ?? 0} count={g.count} hp={total === 1 && ui.unitInfo ? ui.unitInfo.hp : (g.hp ?? -1)} maxHp={total === 1 ? (ui.unitInfo?.maxHp ?? 0) : ui.groupMaxHp} shield={total === 1 ? (ui.unitInfo?.shield ?? 0) : 0} />
+    {/if}
     {#if ui.unitInfo && total === 1}
-      {@const f = ui.unitInfo.hp / Math.max(1, ui.unitInfo.maxHp)}
-      <div class="hpline own"><span class="hp" class:mid={f < 0.6} class:low={f < 0.3}><span style:width={f * 100 + "%"}></span></span><span class="num small">{ui.unitInfo.hp} / {ui.unitInfo.maxHp} PV</span></div>
       {#if ui.unitInfo.cloaked}<span class="good small">Camouflé : invisible pour l'ennemi</span>{:else if d.units[ui.selUnits[0].kind].key === "commando"}<span class="bad small">Repérable : il vient de tirer</span>{/if}
       {#if ui.unitInfo.radarStealth && !ui.unitInfo.cloaked}<span class="good small">Absent des radars ennemis</span>{/if}
       {#if ui.unitInfo.thirst}
@@ -1177,8 +1311,13 @@
           <span class="dim tiny">Clic sur un objet : le porter au dépôt le plus proche</span>
         {/if}
         {#if ui.unitInfo.loading}<div class="status build"><span class="led"></span>Charge sa soute : les environs du chantier n'ont pas tout</div>{/if}
-        <div class="row"><span class="kicker">À portée ({ud.supply} cases)</span>{#if !reach.some((n) => n > 0)}<span class="dim small">aucun dépôt garni</span>{/if}</div>
-        {#if reach.some((n) => n > 0)}<div class="row wrap">{#each reach as n, i}{#if i > 0 && n > 0}<Item id={i} {n} size={16} />{/if}{/each}</div>{/if}
+        {#if ui.unitInfo.requests && ui.unitInfo.owner === ui.me}
+          <!-- demandes et ressources à portée, cliquables (Requests.svelte) ; réglage remis à zéro au changement d'unité -->
+          {#key ui.selUnits[0].ids[0]}<Requests {ud} flat={ui.unitInfo.requests} {hold} {reach} storeCap={d.depot?.cap[0] ?? 600} />{/key}
+        {:else}
+          <div class="row"><span class="kicker">À portée ({ud.supply} cases)</span>{#if !reach.some((n) => n > 0)}<span class="dim small">aucun dépôt garni</span>{/if}</div>
+          {#if reach.some((n) => n > 0)}<div class="row wrap">{#each reach as n, i}{#if i > 0 && n > 0}<Item id={i} {n} size={16} />{/if}{/each}</div>{/if}
+        {/if}
       {/if}
     {/if}
     {#if ui.groupMods && total > 1}<Upgrades mi={ui.groupMods.info} refs={ui.groupMods.refs} />{/if}
@@ -1216,13 +1355,31 @@
           <button class="cmd" class:off={dens.have >= dens.max} onclick={() => client.tameMode()} title="Apprivoiser un nid ({dens.have} / {dens.max}) : 30 s tout près, sans frapper"><Icon name="tame" size={17} /><span class="key">{keyOf("tame")}</span></button>
         {/if}
         {#if morphs}<button class="cmd" class:off={!!morphWhy} onclick={() => client.metamorphSelected()} title={morphWhy ? `${morphWhy}\n${morphTitle}` : morphTitle}><Icon name="dna" size={17} /></button>{/if}
-        {#if anyFerry}<button class="cmd" onclick={() => client.setMode("ferryFrom")} title="Navette : allers-retours entre deux points"><Icon name="ferry" size={17} /><span class="key">{keyOf("ferry")}</span></button>{/if}
+        {#if has("t_mine_cart")}
+          {@const gm = ui.unitInfo?.guerilla}
+          <button class="cmd" class:off={total === 1 && (gm?.mines ?? 0) === 0} onclick={() => client.minesMode()} title={`Poser des mines : cliquez le début, puis la fin du tracé ; une mine à charge creuse toutes les trois cases, tant qu'il en a (Maj : en file)${total === 1 && gm ? `\nÀ bord : ${gm.mines} / ${gm.minesMax}` : ""}\nRecharge à l'arrêt près d'une soute, de l'Arche ou d'un atelier : une mine toutes les 5 s, payée sur place`}><Icon name="mine" size={17} /><span class="key">{keyOf("layMines")}</span></button>
+        {/if}
+        {#if has("tracker") && ui.race === 2}
+          {@const gb = ui.unitInfo?.guerilla}
+          {#if gb?.beaconsMax !== undefined || (total > 1 && hasTechUI(d.buildings.find((b) => b.key === "t_beacon")?.tech ?? 0))}<button class="cmd" class:off={!!gb && gb.beaconsMax !== undefined && (gb.beacons ?? 0) >= gb.beaconsMax} onclick={() => client.startBeacon()} title={`Planter une balise sismique : enfouie, elle détecte à 10 cases les unités camouflées et les mines ; gratuite${gb?.beaconsMax !== undefined ? ` (${gb.beacons} / ${gb.beaconsMax})` : ""}`}><Icon name="beacon" size={17} /><span class="key">{keyOf("plantBeacon")}</span></button>{/if}
+        {/if}
+        {#if smokeSel}
+          {@const left = ui.unitInfo?.guerilla?.smoke ?? 0}
+          <button class="cmd" class:off={total === 1 && left > 0} onclick={() => client.smokeSelected()} title={`Fumigènes : un nuage de 6 cases pendant 10 s ; tout ce qui s'y trouve n'est vu que de près ou par une vraie détection. Aussi de lui-même sous 40 % de points de vie (sauf en Halte au feu) ; recharge 40 s${total === 1 && left > 0 ? `\nPrêts dans ${Math.ceil(left / 20)} s` : ""}`}><Icon name="mod_smoke" size={17} /><span class="key">{keyOf("smoke")}</span></button>
+        {/if}
+        {#if anyFerry}<button class="cmd" class:on={!!ui.ferryInfo} onclick={() => client.setMode("ferryFrom")} title="Navette : allers-retours entre deux points"><Icon name="ferry" size={17} /><span class="key">{keyOf("ferry")}</span></button>{/if}
         {#if d && kinds.some((k) => isHarvester(d.units[k]))}<button class="cmd" onclick={() => client.setMode("harvest")} title="Récolter un gisement (le commandant fond le minerai, un ingénieur le garde brut)"><Icon name="harvest" size={17} /><span class="key">{keyOf("harvest")}</span></button>{/if}
         {#if has("commander") && hasTechUI(35)}<button class="cmd" onclick={() => client.setMode("teleport")} title="Téléportation"><Icon name="teleport" size={17} /></button>{/if}
         {#if has("hyper_cruiser")}<button class="cmd" onclick={() => client.setMode("jump")} title="Saut hyperespace"><Icon name="jump" size={17} /></button>{/if}
       </div>
+      {#if armedSel}{@render stanceRow(true, false)}{/if}
     {/if}
     {#if anyEng}<span class="dim small">{ui.race === 2 ? "" : "Choisissez un bâtiment à droite. "}Clic droit sur une épave : recycler.</span>{/if}
+    {#if has("t_mine_cart") && total === 1 && ui.unitInfo?.guerilla?.minesMax}
+      {@const gm = ui.unitInfo.guerilla}
+      <span class="small" title="Mines à charge creuse à bord ; à l'arrêt près d'une soute, de l'Arche ou d'un atelier, il en recharge une toutes les 5 s, payée sur place"><Icon name="mine" size={13} /> Mines à bord : <b class="num">{gm.mines} / {gm.minesMax}</b>{#if (gm.reload ?? -1) >= 0}<span class="dim"> · recharge {Math.min(100, gm.reload ?? 0)} % (5 s par mine)</span>{/if}</span>
+    {/if}
+    {#if ui.ferryInfo && ui.me >= 0}<span class="dim small" title="Route au sol : cercle cyan d'embarquement (8 cases), carré ambre de débarquement, flèches dans le sens du trajet">{ferryText(ui.ferryInfo)}</span>{/if}
   </div>
 {:else if ui.selPlan && d}
   <!-- construction prévue (fantôme), ou plusieurs : on peut les annuler ou les déplacer (Maj + glisser) -->
@@ -1248,10 +1405,20 @@
       <div class="ht">
         <div class="kicker">{dep.kind === GEYSER ? "Source de vapeur" : "Gisement"}</div>
         <b class="title">{dep.kind === GEYSER ? "Geyser" : (d.items[dep.kind]?.name ?? "?")}</b>
-        <span class="dim small">Inépuisable · case {dep.x}, {dep.y}</span>
+        <span class="dim small">{ui.selWell ? "Puits : s'épuise jusqu'au quart de son débit" : ui.selOre ? (ui.selOre.left <= 0 ? "Épuisé" : "S'épuise") : "Inépuisable"} · case {dep.x}, {dep.y}</span>
       </div>
     </div>
     <div class="row"><span class="kicker">Pureté</span> <b class="purity p{dep.purity}">{dep.purity >= 200 ? "Pur" : dep.purity <= 50 ? "Impur" : "Normal"}</b><span class="dim small num">· rendement ×{(dep.purity / 100).toLocaleString("fr-FR")}</span></div>
+    {#if ui.selWell}
+      {@const wl = ui.selWell}
+      <div class="row" title="Chaque unité tirée entame la réserve ; le débit suit la réserve, de 100 % à 25 % (plancher, gardé pour toujours)"><span class="kicker">Réserve</span> <b class="num">{Math.round(wl.left / 10)} %</b><span class="dim small num">· débit {Math.round(wl.rate / 10)} %</span></div>
+      {#if wl.left <= 0}<div class="status warn"><span class="led"></span>Puits au plancher : 25 % de son débit, pour toujours. Cherchez des puits neufs, surtout en zone disputée.</div>{/if}
+    {/if}
+    {#if ui.selOre}
+      {@const or = ui.selOre}
+      <div class="row" title="Chaque unité extraite par un extracteur ou récoltée l'entame ; vide, l'extracteur s'arrête. Chaque recherche Forage profond (une par palier) l'agrandit, même entamé. La foreuse nomade des Transhumants ne l'entame pas"><span class="kicker">Reste</span> <b class="num" class:bad={or.left <= 0}>{or.left.toLocaleString("fr-FR")}</b><span class="dim small num"> sur {or.total.toLocaleString("fr-FR")} · {or.total > 0 ? Math.round((or.left / or.total) * 100) : 0} %</span></div>
+      {#if or.left <= 0}<div class="status warn"><span class="led"></span>Gisement épuisé : un extracteur n'en tire plus rien. Forage profond le rouvrirait.</div>{/if}
+    {/if}
     {#if depUser}
       <div class="status {depUser.owner === ui.me ? 'good' : 'warn'}"><span class="led"></span>Exploité par {depUser.owner === ui.me ? "vous" : (ui.names[depUser.owner] ?? "un autre joueur")} ({d.buildings[depUser.kind]?.name})</div>
     {:else}
@@ -1286,7 +1453,6 @@
   .ht { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
   .title { font-size: 15px; font-weight: 600; letter-spacing: 0.04em; }
   .hpline { display: flex; align-items: center; gap: 8px; }
-  .hpline.own { margin: 4px 0 6px; }
   .hpline .hp { flex: 1; display: block; }
   .hpline .hp > span { display: block; height: 100%; background: linear-gradient(90deg, var(--good), #a8ffd8); box-shadow: 0 0 6px rgba(77, 255, 176, 0.5); }
   .hpline .hp.mid > span { background: linear-gradient(90deg, var(--amber), #ffd28a); }
@@ -1306,6 +1472,12 @@
   .status.paused .led { background: #9fc6ff; box-shadow: 0 0 8px #9fc6ff; }
   .stline { display: flex; align-items: center; gap: 8px; }
   .stline .status { flex: 1; min-width: 0; }
+  .prioline { display: flex; align-items: center; gap: 4px; margin: 4px 0; }
+  .prioline .dim { margin-right: 4px; }
+  .priobtn { font-size: 11px; padding: 2px 7px; opacity: 0.7; }
+  .priobtn.on { opacity: 1; --b-line: rgba(255, 255, 255, 0.7); }
+  .priobtn.on.hi { color: #ffd36b; --b-line: rgba(255, 211, 107, 0.8); }
+  .priobtn.on.lo { color: #8fb3d9; --b-line: rgba(143, 179, 217, 0.8); }
   .pausebtn { flex-shrink: 0; font-size: 11px; padding: 3px 8px; white-space: nowrap; }
   .pausebtn.resume { color: #9fc6ff; --b-line: rgba(159, 198, 255, 0.6); }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -1379,6 +1551,9 @@
   .pct.good { color: var(--good); }
   .udesc { display: block; margin: 4px 0; line-height: 1.4; color: color-mix(in srgb, var(--text, #dfe8ee) 82%, transparent); max-width: 340px; }
   p.udesc { margin: 2px 0 6px; }
+  .matchup { display: block; margin: 2px 0 6px; line-height: 1.4; max-width: 340px; }
+  .matchup .mg { color: var(--good); }
+  .matchup .mb { color: var(--bad); }
   .pct.warn { color: var(--warn); }
   .units { display: grid; grid-template-columns: repeat(auto-fill, 52px); gap: 4px; }
   .ub { position: relative; width: 52px; height: 52px; padding: 2px; display: grid; place-items: center; }
@@ -1414,6 +1589,7 @@
   .cmd.off { opacity: 0.45; }
   .cmd.on { color: var(--accent-ink, #04121a); }
   .cmd .key { position: absolute; right: 2px; top: 1px; font-size: 8.5px; border: none; padding: 0; opacity: 0.7; }
+  .stances { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
   .sel :global(.key:empty) { display: none; }
   @keyframes blink { 50% { opacity: 0.3; } }
   .turn .icon-btn { padding: 3px 9px; }

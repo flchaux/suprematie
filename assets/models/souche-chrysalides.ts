@@ -61,7 +61,7 @@ function valve(i: number, a: number, coque: ColorName, soie: ColorName, epines: 
   ];
   // anneaux de nymphe : bourrelets en travers de la valve
   for (const y of [0.56, 0.8, 1.04, 1.25]) {
-    parts.push({ shape: "tube", radius: 0.022, sides: 4, path: [-34, -12, 12, 34].map((d) => peau(a + d, y, 0.004)), bend: 0, color: coque === "black" ? "dry" : "wood", parent: nom, fine: y > 1.2 });
+    parts.push({ shape: "tube", radius: 0.022, sides: 4, path: [-34, -12, 12, 34].map((d) => peau(a + d, y, 0.004)), bend: 0, color: coque === "black" ? "dry" : "wood", parent: nom, fine: true });
   }
   // fils de soie en biais : ils s'enroulent en spirale d'une valve à l'autre
   parts.push({ shape: "tube", radius: 0.017, sides: 3, path: [0, 1, 2, 3, 4].map((k) => peau(a - 40 + k * 20, 0.42 + k * 0.17, 0.02)), bend: 0, color: soie, parent: nom });

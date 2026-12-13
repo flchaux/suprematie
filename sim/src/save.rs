@@ -44,7 +44,26 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   de plus (`data::items_in`), les stocks des sauvegardes plus anciennes sont élargis à la lecture (`widen_items`).
 /// - 22 : bras tournés : la prise reste derrière, la dépose suit la rotation (format inchangé) ; un bras tourné
 ///   d'une sauvegarde plus ancienne est réorienté pour garder ses deux cases (`keep_arm_ends`).
-pub const VERSION: u32 = 22;
+/// - 23 : puits d'hydrocarbure qui faiblissent : unités tirées de chaque gisement (`World::wells`, à la fin) ; un
+///   extracteur garde l'indice de son gisement dans `Building::link`. Une sauvegarde plus ancienne a des puits pleins
+///   et ses extracteurs retrouvent leur gisement à la lecture (`puits::link_extractors`).
+/// - 24 : demandes de ravitaillement des constructeurs à soute (`UnitCold::requests`, ordre `O_REQUEST`) ; vides
+///   dans une sauvegarde plus ancienne.
+/// - 25 : hauteur du départ et de l'arrivée des projectiles (`Projectile::h0`, `h1`, rendu seulement) ; au sol (0)
+///   dans une sauvegarde plus ancienne.
+/// - 26 : vers des dunes et vibrations du sable (`Nature::dunes`, à la fin ; voir ver.rs) ; aucun ver dans une
+///   sauvegarde plus ancienne.
+/// - 27 : invasions de tripodes (`Nature::invasion`, à la fin ; voir invasion.rs) ; aucune invasion dans une
+///   sauvegarde plus ancienne.
+/// - 28 : priorité des bâtiments consommateurs (`Building::prio`, ordre `O_SET_PRIORITY`) et demandes et
+///   satisfactions par priorité des zones électriques (`Net`, voir priorite.rs) ; normale partout dans une
+///   sauvegarde plus ancienne.
+/// - 29 : postures de combat (`UnitCold::stance`, `post`, `hit_by`, `hit_tick` ; `Building::stance`, `hit_by`,
+///   `hit_tick`, à la fin des structures) ; Feu à volonté, sans agresseur, dans une sauvegarde plus ancienne.
+/// - 30 : outils de guérilla des Transhumants : mines à bord du chariot mineur et recharge des fumigènes
+///   (`UnitCold::mines`, `smoke_at`, à la fin), nuages de fumigènes (`World::smokes`, à la fin du fichier ; voir
+///   guerilla.rs) ; rien de tout cela dans une sauvegarde plus ancienne.
+pub const VERSION: u32 = 30;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])
@@ -103,6 +122,12 @@ pub fn write(w: &World, version: u32, team_stock: &[[i32; crate::data::NUM_ITEMS
     }
     if version >= 18 {
         crate::soil::write(&w.terra, &mut o);
+    }
+    if version >= 23 {
+        w.wells.ser(&mut o);
+    }
+    if version >= 30 {
+        w.smokes.ser(&mut o);
     }
     o.buf
 }
@@ -213,6 +238,14 @@ fn read_world(r: &mut R) -> Option<(World, Vec<[i32; crate::data::NUM_ITEMS]>)> 
     }
     if r.version < 22 {
         keep_arm_ends(&mut w);
+    }
+    if r.version >= 23 {
+        w.wells = Ser::de(r);
+    } else {
+        crate::puits::link_extractors(&mut w);
+    }
+    if r.version >= 30 {
+        w.smokes = Ser::de(r);
     }
     Some((w, team_stock))
 }
@@ -353,6 +386,7 @@ fn rebuild(mut w: World) -> World {
         }
     }
     w.nav = Nav::new(&w.map);
+    crate::flow::rebuild_gates(&mut w);
     crate::flow::rebuild_goal_refs(&mut w);
     crate::drones::rebuild_stores(&mut w);
     crate::ameliorations::rebuild_arks(&mut w);

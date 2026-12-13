@@ -7,6 +7,7 @@
 // bloc moteur à sept tuyères tournées (bagues, lèvres évasées, cônes centraux). Pièces fines : lames des
 // grilles, rivets, freins de bouche, antennes, nervures.
 import type { ColorName, Model, Part } from "../types.ts";
+import { aeration } from "../details.ts";
 
 const r = (v: number): number => +v.toFixed(3);
 
@@ -46,6 +47,8 @@ function batterie(name: string, x: number, y: number, z: number): Part[] {
   const p = (q: Part): Part => ({ ...q, parent: name });
   return [
     { shape: "cylinder", sides: 6, radius: 0.21, height: 0.08, pos: [x, r(y + 0.04), z], color: "steel", pivot: name },
+    // couronne dentée de l'affût, fixe (sur la coque)
+    { shape: "gear", radius: 0.25, inner: 0.19, height: 0.03, count: 12, tooth: 0.035, pos: [x, r(y + 0.015), z], color: "dark", fine: true },
     p({ shape: "extrude", profile: CASEMATE, depth: 0.15, pos: [x, r(y + 0.155), r(z - 0.02)], rot: [90, 0, 0], color: "light" }),
     p({ shape: "extrude", profile: CASEMATE, depth: 0.03, pos: [x, r(y + 0.24), r(z - 0.04)], rot: [90, 0, 0], scale: [0.7, 0.7, 1], color: "faction" }),
     p({ shape: "box", size: [0.2, 0.03, 0.04], pos: [x, r(y + 0.17), r(z + 0.18)], color: "glow", fine: true }),
@@ -258,5 +261,25 @@ export const star_cruiser: Model = {
     ...batterie("tourelle_3g", -0.5, dessus(1), 2.2),
     ...batterie("tourelle_5d", 1.5, 2.15, -2.55),
     ...batterie("tourelle_5g", -1.5, 2.15, -2.55),
+
+    // ----- finitions (formes composées) -----
+    // joints transversaux des tôles sur les gradins 1 à 3, de l'arête au bord
+    ...[1, 2, 3].flatMap((i) => {
+      const out: Part[] = [];
+      for (let z = -4.3 + i * 0.12; z < HAUT[i][0] - 0.9; z += 0.62) {
+        const b = larg(HAUT[i][0], z) - 0.06;
+        if (b > 0.55) out.push({ shape: "box", size: [r(b - 0.45), 0.012, 0.018], pos: [r((b + 0.45) / 2), r(dessus(i) + 0.006), r(z)], color: "dark", mirror: true, fine: true });
+      }
+      return out;
+    }),
+    // rivets le long du bord de la coque haute
+    { shape: "box", size: [0.035, 0.025, 0.035], pos: [r(larg(PROUE, -4.6) - 0.06), r(dessus(0) + 0.012), -4.6], color: "steel", mirror: true, fine: true, repeat: { count: 24, step: [r(-PENTE * 0.35), 0, 0.35] } },
+    // flancs de la superstructure : grilles d'aération sous les hublots
+    ...aeration([1.715, 1.86, -3.1], [0.5, 0.12, 0.04], 3, [0, 90, 0], "steel", { mirror: true, repeat: { count: 2, step: [0, 0, -1.0] } }),
+    // mât de transmission en treillis derrière le radar, feu au sommet
+    { shape: "truss", sides: 3, size: [0.14, 0.12, 0.5], count: 3, radius: 0.011, pos: [0, 4.54, -4.62], rot: [-90, 0, 0], color: "steel", fine: true },
+    { shape: "sphere", radius: 0.04, pos: [0, 4.82, -4.62], color: "amber", fine: true },
+    // bloc moteur : grilles de refroidissement entre les tuyères
+    ...aeration([0.55, 1.45, -5.28], [0.3, 0.16, 0.04], 3, [0, 180, 0], "steel", { mirror: true }),
   ],
 };

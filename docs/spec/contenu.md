@@ -30,19 +30,29 @@ Six paliers de recherche, chacun avec son lot. Une recherche d'un palier demande
 | Palier | Lot de recherche | Ingrédients du lot | Débloque notamment |
 | --- | --- | --- | --- |
 | 1 | Données mécaniques | engrenages, plaques de cuivre | assembleurs, tourelle légère, radar, rail et gare |
-| 2 | Données électroniques | circuits, bras | usine aérienne, centrale à hydrocarbure, artillerie mobile, appareils légers |
-| 3 | Données militaires | munitions, acier | usine navale, marcheurs d'assaut, chars glisseurs, canonnières, bombardiers, trains blindés |
-| 4 | Données avancées | processeurs, composites | boucliers, canons à ions, marcheurs de siège, plateforme de transfert, raffinage du cristal |
-| 5 | Données cristallines | cristal raffiné, processeurs | robots de choc et char lourd, porte de transit, bouclier de zone, missile stratégique, réacteur à cristal |
+| 2 | Données électroniques | circuits, bras | usine aérienne, centrale à hydrocarbure, artillerie mobile, appareils légers, robot mitrailleur, tourelle lance-flammes |
+| 3 | Données militaires | munitions, acier | usine navale, marcheurs d'assaut, chars glisseurs, canonnières, bombardiers, trains blindés, station de réparation, mur blindé, défense antimissile tactique |
+| 4 | Données avancées | processeurs, composites | boucliers, canons à ions (et tourelle à ions), marcheurs de siège, plateforme de transfert, raffinage du cristal, lanceur de missiles tactiques |
+| 5 | Données cristallines | cristal raffiné, processeurs | robots de choc et char lourd, porte de transit, bouclier de zone, missile stratégique, réacteur à cristal, tourelle laser |
 | 6 | Données orbitales | cellules d'énergie, composites, processeurs | portique expérimental et unités expérimentales, canon orbital |
 
 Les quantités, les coûts et les durées de recherche sont fixés pendant l'équilibrage.
+
+Forage profond I à V, une recherche par palier de 1 à 5 : chacune agrandit les gisements de minerai, même entamés (800 unités pour un gisement normal, puis 1 200, 1 700, 2 400, 3 300 et 4 500). Voir « Gisements qui s'épuisent » dans [economie.md](economie.md).
+
+File de recherche (`Player::research`, `research_queue` ; ordre `O_RESEARCH_QUEUE` = 22, [recherche]) :
+
+- Une recherche se paie au fil de la progression, pas au départ : chaque cycle d'un bâtiment de recherche consomme en commençant un lot de chaque palier (Industriels), de l'ADN (Souche) ou des relevés (Transhumants), et compte une unité à la fin (`tech_progress`). Une recherche en file n'a donc rien coûté.
+- L'ordre ajoute une recherche à la file (avec ses prérequis acquis, en cours ou plus tôt dans la file ; 16 au plus) ; sans recherche en cours, la première possible démarre. Sur une recherche déjà en file, il la retire. Sur la recherche en cours, il l'annule (décembre 2026 ; avant, il ne faisait rien). 0 vide la file.
+- Retirer ou annuler retire aussi de la file les recherches qui en dépendaient.
+- Annulation de la recherche en cours (`orders::cancel_current_research`) : sa progression repart de zéro (relancée plus tard, elle recommence au début) et la première recherche possible de la file démarre aussitôt. Rien n'est rendu, comme pour une recherche retirée de la file : les cycles déjà comptés sont perdus, ainsi que celui que chaque bâtiment de recherche avait commencé pour elle (il s'arrête tout de suite au lieu de finir un cycle inutile) ; les lots qui attendent dans un laboratoire y restent et servent à la recherche suivante. Test : `cancelling_the_current_research_loses_its_progress_and_starts_the_next` (`sim/src/tests.rs`).
+- Maj+clic (`O_RESEARCH`) lance une recherche tout de suite à la place de celle en cours, qui garde sa progression ; les bots n'utilisent que cet ordre, quand ils n'ont aucune recherche en cours.
 
 La recherche Production terrestre (`land_prod`, `T_LAND_PROD`) est acquise au départ (`races::start_stock`) : usine terrestre, drone ingénieur, robot de ligne, moto-glisseur et char léger se construisent sans laboratoire, pour que les Industriels aient une armée tôt. L'usine terrestre consomme 150 d'énergie (un générateur simple en fournit 400). Test : `industrials_start_with_land_production` (`sim/src/races_tests.rs`).
 
 ## Unités
 
-La faction compte 61 unités, inspirées de Supreme Commander, Star Wars et Stargate. Les noms sont provisoires.
+La faction compte 62 unités, inspirées de Supreme Commander, Star Wars et Stargate. Les noms sont provisoires.
 
 ### Paliers des unités
 
@@ -51,7 +61,7 @@ Comme dans Supreme Commander, un rôle a une version par palier : la variante d'
 | Rôle | Paliers 1 et 2 | Paliers 3 et 4 | Palier 5 | Palier 6 |
 | --- | --- | --- | --- | --- |
 | Ingénieur | drone ingénieur (1) | drone ingénieur avancé (3) | drone ingénieur suprême (5) | |
-| Robot d'assaut | robot de ligne (1) | marcheur d'assaut (3), droïde roulant (3) | robot de choc (5) | colosse |
+| Robot d'assaut | robot de ligne (1), robot mitrailleur (2) | marcheur d'assaut (3), droïde roulant (3) | robot de choc (5) | colosse |
 | Char | char léger (1) | Gardien (3), char glisseur (3), marcheur de siège (4) | **char lourd** (5) | Char Blatte, araignée de siège |
 | Artillerie | artillerie mobile (2) | lance-roquettes à saturation (3), lance-missiles mobile (3), tourelle mobile déployable (4) | artillerie lourde mobile (5) | |
 | Antiaérien | défense antiaérienne mobile (2) | **flak mobile** (4) | | |
@@ -100,8 +110,9 @@ Comme dans Supreme Commander, une usine d'unités des Industriels (terrestre, a�
 | Unité | Rôle | Palier | Inspiration |
 | --- | --- | --- | --- |
 | Robot de ligne | Robot d'infanterie bon marché, produit en grand nombre, arme légère | 0 | Star Wars (robots de combat) |
+| Robot mitrailleur | Contre l'infanterie : mitrailleuse rotative (7 dégâts par coup, un coup toutes les 3 ticks, portée 18), arme antipersonnel | 2 | Supreme Commander (robots d'assaut à canons rotatifs) |
 | Disrupteur | Seule arme à énergie qui défait les réplicateurs et leurs ruches ; contre le reste, un vingtième de ses dégâts aux unités et un cinquième aux bâtiments. Recherche Assaut, usine terrestre de niveau 2 | 3 | Stargate (arme anti-réplicateurs) |
-| Droïde roulant | Roule en boule (vitesse 72, sans tirer), se déplie à l'arrêt en 0,8 s en tourelle à deux blasters avec bouclier personnel (900 PV), se replie pour bouger | 3 | Star Wars (droïdeka) |
+| Droïde roulant | Roule en roue blindée fermée (vitesse 72, sans tirer ni bouclier). Se déploie seul dès qu'il est à l'arrêt, sans ordre du joueur : sans ordre, ou arrêté par son ordre devant une cible (attaque, tir au sol, attaque-déplacement, patrouille), il se déplie en 0,6 s (`ROLL_DEPLOY_TICKS`, 12 ticks d'arrêt de suite) sur trois pattes, tire de ses deux canons jumelés et lève une petite bulle personnelle (600 PV, rayon de 3/4 de case, `ROLL_DROID_SHIELD` : elle n'entoure que lui, pas ses voisins). Un ordre de déplacement le replie aussitôt et il repart. Pas de bouton Déployer. Les Transhumants ont le leur, aux mêmes règles (droïde roulant nomade, voir [races.md](races.md)) | 3 | Star Wars (droïdeka) |
 | Moto-glisseur | Éclaireur très rapide et peu blindé | 0 | Star Wars (motos à répulseurs) |
 | Char léger | Char d'appui direct de base | 0 | Supreme Commander |
 | Artillerie mobile | Tir indirect à moyenne portée | 2 | Supreme Commander |
@@ -110,7 +121,7 @@ Comme dans Supreme Commander, une usine d'unités des Industriels (terrestre, a�
 | Marcheur d'assaut | Bipède rapide à deux canons légers | 3 | Star Wars (marcheurs bipèdes) |
 | Char glisseur | Char lourd sur répulseurs, passe sur l'eau | 3 | Star Wars, Supreme Commander (aéroglisseurs) |
 | Lance-missiles mobile | Missiles à longue portée contre les défenses fixes | 3 | Supreme Commander |
-| Générateur de bouclier mobile | Bouclier d'énergie qui protège les unités proches | 4 | Supreme Commander |
+| Générateur de bouclier mobile | Bouclier d'énergie qui protège les unités proches (rayon de 5 cases) | 4 | Supreme Commander |
 | Canon à ions mobile | Paralyse quelques secondes les unités et bâtiments touchés, sans les endommager | 4 | Star Wars |
 | Lanceur de drones guidés | Tire des essaims de petits drones explosifs à tête chercheuse | 4 | Stargate (drones des Anciens) |
 | Marcheur de siège | Quadripède très blindé, canons lourds, transporte des robots de ligne | 4 | Star Wars (marcheurs quadripèdes) |
@@ -158,9 +169,11 @@ Comme dans Supreme Commander, une usine d'unités des Industriels (terrestre, a�
 
 | Unité | Rôle | Inspiration |
 | --- | --- | --- |
-| Araignée de siège | Marcheur à huit pattes, rayon laser prolongé (3 s) tiré depuis le centre de son corps | Supreme Commander (araignée expérimentale) |
-| Colosse | Robot humanoïde géant, écrase les unités et tire au laser | Supreme Commander (colosse expérimental) |
+| Araignée de siège | Marcheur à six pattes hautes, rayon laser prolongé (3 s) tiré par le long canon de sa tourelle dorsale | Supreme Commander (araignée expérimentale) |
+| Colosse | Robot humanoïde géant, écrase les unités et tire au double laser continu (un rayon par bras-canon) | Supreme Commander (colosse expérimental) |
 | Forteresse marchante | Marcheur géant qui produit des unités terrestres en avançant, protégé par un bouclier | Supreme Commander (usine mobile), Star Wars (marcheurs géants) |
+| Mastodonte | Char géant porté par quatre jambes articulées (hanche, genou, cheville à semelle qui reste à plat) ; obusiers jumelés en tourelle contre le sol et la mer, mitrailleuses de flanc aussi antiaériennes | Création originale (marcheurs quadrupèdes lourds de la science-fiction) |
+| Porte-faix | Marcheur de transport d'assaut sur quatre jambes lourdes à cheville : coque ventrue à passerelle vitrée au nez, soute arrière à rampe (12 unités terrestres : il s'agenouille, ventre au sol, et abaisse sa rampe pour les débarquer), mitrailleuses en tourelle et nacelles de roquettes ; sans antiaérien | Création originale |
 | Vaisseau-mère | Vaisseau volant géant qui lâche des escadrilles de planeurs d'attaque et bombarde le sol | Stargate (vaisseaux-mères), Supreme Commander (soucoupe expérimentale) |
 | Croiseur hyperespace | Vaisseau de ligne volant qui saute vers une balise du joueur après un temps de charge | Star Wars (sauts en hyperespace) |
 | Char Blatte | Char géant en forme de blatte, sur chenilles avec six pattes articulées ; canons-mandibules à balles et mitrailleuses antiaériennes | Création originale |
@@ -171,13 +184,84 @@ Les armes se rangent en trois familles, qui se distinguent à l'écran :
 
 - **Cinétiques** (balles, obus) : projectiles métalliques avec un traceur discret (commandant, chars, défense antiaérienne, navires, tourelles légères, trains blindés, Char Blatte).
 - **Énergie** : traits lumineux (plasma, ions, traits rouges des unités inspirées de Star Wars, batteries du cuirassé stellaire).
-- **Rayons prolongés** : un rayon qui dure plusieurs secondes, suit sa cible et la touche à chaque tick (laser de l'araignée et du colosse, souffle de feu du Gros Chinois). Il s'éteint si la source est détruite ou paralysée, ou si la cible meurt ou sort de portée.
+- **Rayons prolongés** : un rayon qui dure plusieurs secondes, suit sa cible et la touche à chaque tick (laser de l'araignée, double laser du colosse et de la tourelle laser, souffle de feu du Gros Chinois). Il s'éteint si la source est détruite ou paralysée, ou si la cible meurt ou sort de portée.
+
+Genres de projectiles ajoutés le 12 décembre 2026 (`data::Proj`), à l'image des jeux de stratégie à grande échelle. Ils ne changent que l'affichage et le son : la simulation les traite comme le genre dont ils dérivent, et les armes qui les portent gardent leurs chiffres et leurs indices (seul le champ `proj` de leur entrée a changé). Les empreintes de `npm run test:determinism` ne bougent pas.
+
+| Genre | Armes (indice dans `WEAPONS`) | Unités et bâtiments | Simulation |
+| --- | --- | --- | --- |
+| Roquettes (`Proj::Rocket` = 15) : petites roquettes non guidées, tirées en salve dispersée | 46 roquettes à saturation ; 87 roquettes de l'Arche ; 100 nacelles du pisteur ; 135 nacelles du Bouvier ; 140 roquettes d'épaule du Gardian | lance-roquettes à saturation (Industriels) ; Arche, pisteur, Bouvier, Gardian (Transhumants, par leurs améliorations) | comme `Missile` : famille explosifs, en cloche, par-dessus les murs, zone morte, plaque réactive de l'Arche et garde contre le souffle des robots des Transhumants. Pas guidée au départ (salve dispersée : chaque roquette vise son point) ; en vol, elle se recale sur l'unité ou le bâtiment visé comme un missile (comportement d'avant, gardé pour l'équilibre). Jamais un missile tactique : la défense antimissile tactique ne l'abat pas (`tactical_missile` ne connaît que les armes 9, 25 et 158) |
+| Double laser continu (`Proj::TwinLaser` = 16) : deux rayons parallèles tenus sur la cible (`sustain`) | 28 colosse (2,5 s) ; 148 tourelle laser (2 s) | colosse, tourelle laser (Industriels) | comme `Laser` : famille énergie, rayon prolongé (les murs ne l'arrêtent pas, il touche à chaque tick) |
+| Plasma en goutte (`Proj::Plasma` = 6, déjà là) | 1, 8, 13, 16, 29, 35, 42, 48, 49 | canon renforcé du commandant, char glisseur, robot de choc, planeur d'attaque, forteresse, tourelle lourde, perle du dragon, charge du commando, tourelle mobile déployée | inchangée ; seul le dessin change (goutte orientée, halo, courte traînée) |
+
+Chiffres inchangés (avant et après) : roquettes à saturation 45 dégâts × 16 toutes les 12 s, portée 6 à 34 ; colosse 45 par tick pendant 2,5 s toutes les 3,3 s, portée 28 ; tourelle laser 40 par tick pendant 2 s toutes les 4 s, portée 36. Le missile guidé (`Proj::Missile`) reste aux lance-missiles, croiseurs, essaims de drones, missiles antiaériens et au lanceur de missiles tactiques ; le laser simple (`Proj::Laser`) à l'araignée, au tripode et au croiseur hyperespace. Affichage : voir [rendu.md](rendu.md), « Projectiles ».
+
+Familles d'armes et catégories de cible (5 décembre 2026, `sim/src/familles.rs`) : chaque arme a une famille, chaque cible une catégorie, et la matrice multiplie les dégâts (après le blindage et le bouclier du commandant, avant la règle des réplicateurs et la résistance acquise de la Souche). Rien n'est sauvegardé : tout se déduit des tables.
+
+- Familles, d'après le projectile : **balles** (tir à balles de moins de 45 dégâts : mitrailleuses, tourelles légères, pisteur, herse, antiaérien léger), **canons perforants** (tir à balles de 45 dégâts ou plus : chars, cavaliers, bastion, Arche, navires ; canons de rail ; éperons du bélier, `W_RAM_HORN`, `W_RAM_SAWS`), **explosifs** (obus, bombes, missiles), **énergie** (traits, plasma, lasers, rayons), **ions**, **feu**, **acide** (crachats ; dards de la Souche, `Proj::Dart`), **morsure** (morsures, griffes, mâchoires), **torpilles**.
+- Catégories : **organique** (`UnitDef::bio`, toute la Souche y compris ses volants, et les mordeurs de la faune), **mécanisé léger** (machine de moins de 500 PV de base, `ARMORED_HP`), **blindé** (machine de 500 PV ou plus : chars, marcheurs, chenillards et cavaliers, navires, commandants, géants), **aérien** (machine volante), **bâtiment** (tous, y compris ceux de la Souche), **réplicateur** (réplicateurs et ruche : leur propre règle, colonne neutre).
+- Matrice (% des dégâts) :
+
+| Arme \ cible | Organique | Méca. léger | Blindé | Aérien | Bâtiment | Réplicateur |
+| --- | --- | --- | --- | --- | --- | --- |
+| Balles | 125 | 125 | 75 | 100 | 75 | 100 |
+| Canons perforants | 75 | 100 | 125 | 100 | 100 | 100 |
+| Explosifs | 100 | 125 | 90 | 100 | 125 | 100 |
+| Énergie | 110 | 100 | 100 | 100 | 90 | 100 |
+| Ions | 50 | 125 | 150 | 125 | 75 | 100 |
+| Feu | 150 | 110 | 50 | 100 | 50 | 100 |
+| Acide | 75 | 100 | 125 | 100 | 125 | 100 |
+| Morsure | 125 | 125 | 75 | 100 | 75 | 100 |
+| Torpilles | 100 | 100 | 100 | 100 | 100 | 100 |
+
+- Exceptions : la mitrailleuse rotative (arme antipersonnel) fait 50 % au lieu de 75 % contre un blindé et un bâtiment ; le disrupteur garde sa propre règle (un vingtième aux troupes, un cinquième aux bâtiments) sans la matrice ; l'étranglement des racines de la Souche (part des PV du bâtiment) n'est d'aucune famille. Un coup qui portait garde au moins 1 point.
+- Données : `data_json` exporte `families` (noms, matrice, arme antipersonnel), la famille de chaque arme (`fam`) et la catégorie de chaque unité (`cat`) ; `packages/shared/src/familles.ts` refait le calcul pour la fiche et les bots.
+- Tests : `sim/src/familles_tests.rs`, `packages/shared/test/familles.test.ts`.
 
 Règles de protection :
 
 - **Boucliers** : une bulle absorbe les tirs ennemis qui retombent dedans quand ils viennent de l'extérieur ou du ciel (avions qui la survolent, bombes). Les tirs qui visent des avions passent. Un bouclier coupé ne consomme rien.
 - **Murs** : un mur ennemi arrête les tirs directs (balles, plasma, ions, traits, rails, rayons instantanés) qui le traversent et prend le coup. Obus, missiles, bombes, torpilles, rayons prolongés et tirs vers ou depuis le ciel passent par-dessus.
-- **Paralysie** (canon à ions, impulsion électromagnétique) : seulement les unités des couches que l'arme vise (sol et mer), et les bâtiments ; les avions ne sont pas touchés.
+- **Paralysie** (canon à ions, impulsion électromagnétique ; mine IEM des Transhumants, qui ne paralyse que les machines, voir [races.md](races.md)) : seulement les unités des couches que l'arme vise (sol et mer), et les bâtiments ; les avions ne sont pas touchés.
+
+### Portée minimale
+
+Les armes qui tirent en cloche (obus d'artillerie, mortiers, crachats en cloche, missiles et roquettes) ont une zone morte : une cible au sol ou sur l'eau plus proche que leur portée minimale (`WeaponDef::min_range`, en cases, de centre à centre) n'est pas tirable. Une cible en vol n'en a pas (les drones guidés touchent un avion au-dessus d'eux) ; les armes antiaériennes et les intercepteurs n'en ont aucune. Le tir au sol obéit à la même règle.
+
+- Valeurs : de 25 à 33 % de la portée pour l'artillerie lourde, les mortiers et les lance-missiles ; de 13 à 18 % pour les roquettes légères et les drones guidés ; de 21 à 29 % pour le cracheur, à courte portée (14 à 19 cases selon l'expérience) ; 11 à 12 % pour les deux canons à tir tendu de gros calibre (canons de rail du cuirassé, canon lourd de l'Arche, qui reste son arme principale).
+
+| Arme | Race | Portée | Minimale |
+| --- | --- | --- | --- |
+| Artillerie mobile | Industriels | 34 | 9 |
+| Artillerie lourde mobile | Industriels | 90 | 30 |
+| Artillerie fixe | Industriels | 150 | 45 |
+| Lance-missiles mobile (missiles tactiques) | Industriels | 60 | 15 |
+| Croiseur lance-missiles | Industriels | 90 | 22 |
+| Lanceur de missiles tactiques (bâtiment) | Industriels | 100 | 30 |
+| Wagon canon (obusier) | Industriels | 42 | 10 |
+| Lance-roquettes à saturation | Industriels | 34 | 6 |
+| Lanceur de drones guidés (au sol seulement) | Industriels | 30 | 4 |
+| Cuirassé à canons de rail | Industriels | 75 | 8 |
+| Pilonneur (boulet de fiel) | Souche | 70 | 21 |
+| Sporange (défense) | Souche | 75 | 22 |
+| Grand cracheur | Souche | 36 | 9 |
+| Cracheur | Souche | 14 à 19 | 4 |
+| Canon tracté ; à obus à grappe ; à chargeur | Transhumants | 40 | 10 |
+| Canon tracté à tube allongé | Transhumants | 54 | 14 |
+| Mortier lourd du Berger | Transhumants | 50 | 14 |
+| Mortier d'épaule du Gardian | Transhumants | 44 | 12 |
+| Tourelle mortier de l'Arche | Transhumants | 32 | 8 |
+| Canon lourd de l'Arche | Transhumants | 42 | 5 |
+| Roquettes de l'Arche | Transhumants | 36 | 6 |
+| Roquettes d'épaule du Gardian | Transhumants | 34 | 5 |
+| Nacelles de roquettes du Bouvier | Transhumants | 30 | 4 |
+| Nacelles de roquettes du pisteur | Transhumants | 22 | 3 |
+
+- Le missile stratégique n'en a pas : il n'est pas une arme de la table, le silo le lance sur n'importe quel point et il touche aussi les unités de son joueur (décision du joueur).
+- Ciblage (`combat::too_close`) : l'unité au repos ou en attaque-déplacement prend la cible tirable la plus proche, hors de sa zone morte, et ne s'arrête pas pour une cible trop proche (elle poursuit son chemin). Une tourelle fixe se tait tant que rien n'est au-delà de sa zone morte.
+- Ordre d'attaque (unité ou tir au sol) : la zone morte est la plus petite de celles des armes qui peuvent viser la cible (`ameliorations::attack_min_range` ; 0 si l'une d'elles n'en a pas, contre un avion, ou pour le Bouvier et le Gardian, qui se battent à la portée de leur arme principale). À moins d'une case au-delà, l'unité recule en ligne droite à l'opposé de la cible, vers un point à mi-chemin de ses deux portées (deux cases au-delà de la zone morte au moins, `units::back_off`) ; une unité déployée (artillerie lourde, canon tracté) se replie avant, puis se redéploie à l'arrêt. Dos au bord de la carte, ou sans avancer depuis 6 s, elle renonce à l'ordre plutôt que de rester coincée.
+- Client : zone morte en rouge dans les cercles de portée de la sélection (dès 2 cases) et en anneau intérieur rouge pendant la pose d'une défense ; la fiche d'une unité donne « 9 à 34 cases ».
+- Tests : `sim/src/portee_min_tests.rs`.
 
 ### Déplacements
 
@@ -202,9 +286,29 @@ Règles de protection :
   - Point intermédiaire : le groupe s'y attend (`hold`) et repart ensemble dès que chacun est à moins d'une demi-case de sa place et tourné vers le point suivant. Un groupe déjà en rangs ne marque qu'un bref arrêt, le temps de pivoter ; une unité en retard (détour, combat) y reprend sa place dans les rangs.
   - Cas limites : une unité ajoutée à la sélection, ou des unités qui ne partagent pas la même formation, font repartir en rangées depuis la fin de leurs files. Une unité tuée en route laisse un trou ; les autres gardent leur place. Une unité qui bute sur un obstacle le contourne par sa propre case du champ de flux ; le groupe l'attend au point suivant. Un ordre sans Maj annule la file et la formation ; le Maj + clic droit suivant range à nouveau le groupe. Une fois le groupe arrivé et tourné (file vide), le Maj + clic droit suivant range à nouveau le groupe (à l'identique s'il n'a pas bougé). Les navires mêlés à des unités terrestres forment leur propre bloc sur le même but, et s'arrêtent au plus près s'il est sur la terre. Une seule unité va droit au but. Un Maj + clic droit glissé range à nouveau le groupe en rectangle, face à l'angle choisi ; le Maj + clic droit suivant garde ce rectangle. Tests : `queued_formation_*` dans `sim/src/formation_tests.rs` ; en jeu : `tools/e2e-formation-file.mjs` (démo `?demo=formation`, deux Maj + clic droit).
 
+### Postures de combat
+
+Idée de Supreme Commander et de StarCraft. Chaque unité a une posture, que le joueur règle sur une sélection (ordre `O_STANCE` = 82 : [posture, n, unités ou bâtiments…] ; `sim/src/postures.rs`). Toutes les races jouables, et les bots, qui n'en changent pas (ils restent en Feu à volonté).
+
+- Comportement de toujours (vérifié dans le code avant de concevoir) : une unité sans ordre ne quitte jamais sa place pour poursuivre ; elle tire sur ce qui entre à sa portée (`combat::find_target`, la cible tirable la plus proche, unités avant bâtiments). En attaque-déplacement et en patrouille, elle s'arrête tant qu'elle a une cible à portée, puis repart. Seul le Mâtin chasse (`troupeau::chase`) : sans ordre, en marche offensive, en patrouille ou en escorte, il court sus à ce qui approche. Depuis le 9 décembre 2026, les organismes au corps-à-corps de la Souche et les mordeurs apprivoisés chassent de même (`morsure::chase`, voir [races.md](races.md), Souche) : avant, en Feu à volonté, un rongeur ne mordait que ce qui venait le toucher, il paraissait passif.
+- Feu à volonté (0, par défaut) : ce comportement. À leur création, une partie où personne ne touchait aux postures se jouait exactement comme avant (la posture ne compte dans l'empreinte que si elle n'est pas Feu à volonté) ; la chasse des organismes au corps-à-corps (9 décembre 2026) a changé ensuite le Feu à volonté de la Souche.
+- Tenir la position (1) : elle tire de même mais ne quitte jamais sa place d'elle-même. Le Mâtin et les organismes au corps-à-corps ne chassent plus. Sa place (`UnitCold::post`) est celle où s'achève son dernier ordre ; poussée à plus d'une case (voisins qui passent, foule, souffle), elle y revient jusqu'à un quart de case ; bloquée (pas de progrès pendant 1 s), elle tient sa place là où elle est. Déplacée de plus de 12 cases autrement (transport, téléportation, porte de transit), sa place devient l'endroit où elle se trouve. Les ordres explicites du joueur restent obéis (déplacement, attaque d'une cible, tir au sol, escorte…) ; à l'arrivée, elle tient sa nouvelle place.
+- Riposter (2) : elle ne prend d'elle-même pour cible que ce qui l'a touchée, ou a touché une unité ou un bâtiment de son équipe à moins de 10 cases d'elle (`RIPOSTE_R`), depuis moins de 5 s (`RIPOSTE_TICKS`) ; le plus proche de ces agresseurs qui soit tirable (portée, couche, vue). Elle ne va pas le chercher : un agresseur hors de portée (artillerie) n'a pas de réponse. Chaque unité et chaque bâtiment note son dernier agresseur ennemi et son tick (`hit_by`, `hit_tick`) : l'unité qui a tiré, ou, pour un tir de défense, le bâtiment d'où part le coup (centre du bâtiment). Le Mâtin et les organismes au corps-à-corps ne chassent que ces agresseurs (les organismes : à moins de 6 cases, ou plus loin leur propre agresseur s'il est dans leur vision).
+- Halte au feu (3) : elle ne tire jamais d'elle-même, seulement sur un ordre d'attaque (cible désignée, tir au sol). Une unité camouflée (commando) ne se révèle pas ; un fouisseur enterré ne surgit pas ; le Mâtin et les organismes au corps-à-corps ne chassent pas.
+- Attaque-déplacement et patrouille : ce sont des ordres du joueur, obéis quelle que soit la posture. L'unité s'arrête tant qu'elle a une cible, et la posture décide de ce qui est une cible : en Halte au feu, elle passe sans s'arrêter ni tirer ; en Riposter, elle ne s'arrête que pour un agresseur ; en Tenir la position, comme en Feu à volonté (elle ne poursuit pas, elle s'arrête pour ce qui est à portée).
+- Unités qui se déploient (artillerie lourde, tourelle déployable, canon tracté, droïde roulant, Reine) : la posture ne change que le choix de la cible, pas le déploiement. Une unité qui ne se déploie qu'avec une cible ne se déploie donc pas en Halte au feu sans ordre d'attaque ; le droïde roulant se déplie toujours à l'arrêt.
+- Constructeurs armés et commandant : la posture règle leurs armes comme pour les autres ; leur rayon (construction, réparation, recyclage, récolte) n'en dépend pas. Un constructeur sans arme accepte la posture (Tenir la position le garde à sa place), mais la fiche ne la propose que pour une sélection armée.
+- Tourelles d'Arche : celle de leur Arche. Unités nées d'une unité (robots de la forteresse, planeurs, intercepteurs, rongeurs de la ruche, Mâtins du Berger) : celle de leur parent à la naissance.
+- Défenses fixes : Feu à volonté, Riposter ou Halte au feu (embuscade : la défense se tait jusqu'à ce que le joueur la repasse en Feu à volonté) ; Tenir la position ne les concerne pas (refusé). La défense antimissile et les boucliers ne dépendent pas de la posture.
+- Usines (toutes les races : usines, couveuses de la Souche, ateliers des Transhumants) : elles prennent les quatre postures, qu'elles donnent à leurs unités neuves, comme le point de ralliement (l'œuf d'une couveuse la garde jusqu'à l'éclosion ; l'atelier la donne aussi à l'unité qu'il répare ; un module replié en chenillard la garde). L'atelier embarqué de l'Arche n'en donne pas (Feu à volonté).
+- Sauvegarde : version 29 (`UnitCold::stance`, `post`, `hit_by`, `hit_tick` ; `Building::stance`, `hit_by`, `hit_tick`, à la fin des structures) ; une sauvegarde plus ancienne se relit en Feu à volonté, sans agresseur noté.
+- Interface : voir [rendu.md](rendu.md) (boutons de la fiche de sélection, Maj + L, T, R, H). Tests : `sim/src/postures_tests.rs`, `packages/client/test/stances.test.ts`.
+
 ## Bâtiments
 
 Les bâtiments de production viennent de Factorio, les bâtiments militaires de Supreme Commander, et les bâtiments spéciaux reprennent des mécaniques de Stargate et de Star Wars. Le palier 0 signifie disponible dès le départ.
+
+- **Solidité des Industriels** (8 décembre 2026) : leur base est fixe, elle doit tenir le temps que les défenses répondent. Points de vie doublés pour la production et l'énergie : extracteur 800 (400 avant), fonderie 800 (350), assembleurs 800, 1 200 et 1 600 (400, 600, 800), raffinerie et usine chimique 1 200 (600), laboratoire 800 (400), dépôt 1 000 (500), générateur 1 000 (500), centrale à hydrocarbure 2 400 (1 200), relais 300 (150), relais logistique 1 200 (600), radar 600 (300) ; tourelle légère 2 200 (1 500), tourelle antiaérienne 2 000 (1 400). Tapis, bras, usines et autres défenses sont inchangés. Mesure (`cracheurs_tests.rs`, scène de huit cracheurs recrues) : un assembleur ou une fonderie tombait en une seule volée (moins d'une seconde après le premier impact) ; il en faut deux, et une tourelle légère à 4 cases a le temps de tirer. Un cracheur touche un bâtiment pour 52 points (42, +25 % de l'acide contre les bâtiments).
 
 ### Production et énergie
 
@@ -236,11 +340,78 @@ Les bâtiments de production viennent de Factorio, les bâtiments militaires de 
 | Portique expérimental | Construit les unités expérimentales | 6 |
 | Radar | Détecte les unités dans un large rayon | 1 |
 | Mur | Bloque le passage et les tirs directs | 1 |
+| Portail | Pan de mur que franchissent les unités terrestres de son équipe, jamais l'ennemi | 1 |
 | Tourelle légère | Défense contre les unités terrestres légères | 1 |
 | Tourelle antiaérienne | Défense contre les appareils | 2 |
+| Mur blindé | Mur de 5 000 points de vie (le mur simple en a 1 500) | 3 |
+| Mur réactif, portail réactif | Troisième niveau des murs et des portails : renvoie au tireur un quart des tirs directs reçus | 4 |
+| Défense antimissile tactique | Abat en vol les missiles tactiques ennemis | 3 |
+| Tourelle lance-flammes | Contre les essaims, de près : jet de flammes en zone, portée 15 | 2 |
 | Tourelle lourde | Défense contre les unités blindées | 3 |
+| Station de réparation | Répare les unités et bâtiments proches | 3 |
 | Artillerie fixe | Tir à longue portée sur les bases adverses | 4 |
+| Lanceur de missiles tactiques | Missiles lents à longue portée, contre les bâtiments ; ils s'abattent en vol | 4 |
+| Tourelle à ions | Paralyse les unités et bâtiments d'une zone | 4 |
 | Générateur de bouclier fixe | Bouclier qui protège les bâtiments proches | 4 |
+| Tourelle laser | Double laser continu contre les unités lourdes | 5 |
+
+#### Murs et portails
+
+Les murs des Industriels ont trois niveaux, les portails les mêmes (décembre 2026). Tests : `sim/src/murs_tests.rs`, `packages/client/test/wallUpgrade.test.ts`.
+
+| Niveau | Mur | Portail | Recherche | Points de vie |
+| --- | --- | --- | --- | --- |
+| 1 | Mur : 3 plaques de fer, 1 s | Portail : 6 plaques de fer, 2 engrenages, 2 s | Défense légère (1) | 1 500 |
+| 2 | Mur blindé : 4 acier, 3 s | Portail blindé : 6 acier, 2 engrenages, 4 s | Tourelle lourde (3) | 5 000 |
+| 3 | Mur réactif : 6 acier, 2 munitions, 5 s | Portail réactif : 8 acier, 2 munitions, 2 engrenages, 6 s | Artillerie fixe (4) | 7 000 |
+
+- **Portail** (`wall_gate`, `armored_gate`, `reactive_gate` ; `data::is_wall_gate`, code dans `sim/src/buildings/murs.rs`) : idée des dépôts qu'on abaisse dans StarCraft. Un segment de mur (classe `Wall` : il arrête les tirs directs ennemis et compte comme un mur pour les pans dessinés entre voisins) que les unités terrestres et les glisseurs de l'équipe de son joueur (alliés compris) franchissent ; un ennemi ne passe jamais, portail ouvert ou fermé. Les navires et les avions ne sont pas concernés. Un chantier de portail bloque comme un mur ; le passage s'ouvre à la fin du chantier.
+  - Pose : seul (clic) ou dans une ligne glissée, comme un mur ; posé par le joueur sur un pan de son propre mur des Industriels (pose avec remplacement, comme sur un tapis), il le remplace : le pan est démonté et son coût rendu. Ni un mur ni un autre bâtiment ne remplacent un mur. Le portail posé est du niveau 1, quel que soit le mur remplacé.
+  - Ouverture (affichage) : le portail s'ouvre quand une unité terrestre de son équipe est à moins de 3 cases (`GATE_SENSE`), reste ouvert 1 s après son départ (`GATE_HOLD`), et ses battants s'ouvrent ou se ferment en 8 ticks (`GATE_OPEN_TICKS`) ; état gardé dans `Building::timer` et `phase` (champs existants, pas de changement de version), `working` vrai pendant l'ouverture. Image : mot auxiliaire (aux1) = ouverture (0 à 8), drapeau « en marche ». Sans unité de son équipe autour, il ne regarde que tous les 4 ticks. L'ouverture ne change rien au passage : il est réglé par l'équipe seule.
+  - Tirs : ouvert ou fermé, le portail arrête les tirs directs ennemis comme un mur (les battants restent dans l'embrasure).
+  - Recherche de chemin : voir « Portails » dans [architecture.md](architecture.md).
+- **Amélioration sur place** (`WALL_UPGRADES`, `sim/src/data.rs` ; ordre `O_UPGRADE` comme l'assembleur) : mur → mur blindé → mur réactif, portail → portail blindé → portail réactif. Le coût et la recherche sont ceux du modèle visé, payés aussitôt dans les dépôts à portée (paiements immédiats, voir [economie.md](economie.md)) ; le mur reste debout et bloque pendant le chantier, un portail reste franchissable par son équipe et s'ouvre toujours ; les points de vie gardent leur proportion. Le mur blindé se construit aussi directement (menu).
+  - Toute une ligne : plusieurs murs ou portails sélectionnés s'améliorent d'un coup (bouton de la fiche de sélection multiple ; ordre `O_UPGRADE_ALL` = 83 : n, références). Chacun est payé à son tour, dans l'ordre de la sélection, tant que les dépôts à sa portée suffisent ; les autres restent tels quels. Un mur déjà en amélioration est laissé tel quel (l'ordre n'annule jamais, contrairement à `O_UPGRADE`). La fiche donne le coût total, le nombre déjà en amélioration et celui qui attend une recherche.
+- **Mur réactif** (troisième niveau, plaques explosives) : 25 % (`REFLECT_PCT`) des dégâts de chaque tir direct ennemi qu'il reçoit (balles, plasma, ions, traits, rails, rayons instantanés ; ceux qu'il arrête sur la trajectoire comme ceux qui le visent) reviennent à l'unité qui a tiré. Obus, missiles, bombes, rayons prolongés et morsures : rien (l'artillerie reste la réponse aux murs). Choix : la régénération lente demandait un tick par mur endommagé et doublait la station de réparation ; le renvoi ne coûte rien hors des coups reçus et punit les tireurs au contact, qui sont ceux qu'un mur doit arrêter. Mesure (`a_reactive_wall_returns_a_quarter_of_direct_fire`) : un char léger qui tire 20 s sur un mur réactif perd un quart des dégâts qu'il lui fait ; sur un mur blindé, rien.
+- Races : la ronce de la Souche reste son mur vivant (ni portail ni amélioration) ; les Transhumants ne construisent pas de murs (pas de portail). Les bots ne construisent pas de murs : aucun portail à laisser.
+- Interface : menu Défense : mur, portail, mur blindé, puis les tourelles (le radar passe en dernier dans l'onglet Spécial). Le jeu tourne le modèle du portail le long de sa ligne (murs voisins du même camp) et fait pivoter ses deux battants (pivots « battant_g » et « battant_d », un quart de tour vers l'arrière) d'après l'ouverture, glissée entre deux ticks (`render/gateAnim.ts`). Modèles : `assets/models/murs.ts` (portails, mur réactif et son pan).
+
+#### Défenses des paliers 2 à 5
+
+Chaque palier a sa défense, avec un rôle à elle : tourelle légère (1), antiaérienne et lance-flammes (2), lourde (3), artillerie fixe et tourelle à ions (4), tourelle laser (5). Le menu de construction range les tourelles et les murs dans l'onglet Défense, le générateur de bouclier, la station de réparation et l'antimissile dans l'onglet Spécial.
+
+| Ajout | Palier, recherche | Coût | Chiffres |
+| --- | --- | --- | --- |
+| Robot mitrailleur | 2, Armes rotatives (après Production terrestre) | 3 acier, 3 engrenages, 2 munitions, 1 circuit ; 7 s | 650 PV, vitesse 24 ; 7 dégâts tous les 3 ticks (47 par seconde), portée 18 |
+| Tourelle lance-flammes | 2, Lance-flammes (après Hydrocarbures) | 10 acier, 6 carburant, 4 engrenages, 3 circuits | 2 400 PV, sans énergie ; jet de 2 s toutes les 3 s, 10 dégâts par tick en zone (1,5 case), portée 15 (plus que le robot de ligne, 14 ; moins que le char léger, 18) ; le feu fait 50 % de plus aux organismes |
+| Station de réparation | 3, Ingénierie avancée | 12 acier, 6 engrenages, 8 circuits | 1 800 PV, 200 d'énergie ; 1 % des PV par seconde, rayon 10 |
+| Mur blindé | 3, Tourelle lourde | 4 acier | 5 000 PV |
+| Tourelle à ions | 4, Canons à ions | 14 acier, 5 processeurs, 6 circuits | 2 500 PV, 150 d'énergie ; décharge de 20 dégâts en zone (2 cases) toutes les 5 s qui paralyse 2,5 s, portée 26 |
+| Tourelle laser | 5, Tourelle laser (après Tourelle lourde et Raffinage du cristal) | 30 acier, 12 composites, 10 processeurs, 8 cristaux raffinés | 7 000 PV, 600 d'énergie ; double laser continu de 2 s toutes les 4 s, 40 dégâts par tick (400 par seconde en moyenne), portée 36 |
+
+- **Arme antipersonnel** (mitrailleuse rotative du robot mitrailleur, `data::antipersonnel`) : demi-dégâts contre une unité d'au moins 500 points de vie de base (`ARMORED_HP` : char léger et plus lourd) et contre les bâtiments (les autres balles : 75 %, voir Familles d'armes) ; 125 % contre l'infanterie et les organismes. Le robot mitrailleur bat trois robots de ligne et perd contre un char léger.
+- **Station de réparation** (`BClass::Repair`, `buildings/speciaux.rs`) : alimentée, elle rend chaque seconde 1 % de leurs points de vie aux unités (hors transport) et aux bâtiments achevés de son joueur à moins de 10 cases (`REPAIR_RANGE`). Les stations ne se cumulent pas : une cible à portée de plusieurs stations n'est réparée que par celle de plus petit indice.
+- L'arme d'un bâtiment est un `i16` (les indices d'armes dépassent 127).
+- Équilibre (`early_waves_against_the_new_defenses`, une défense seule contre une vague du palier 1) : 12 robots de ligne qui chargent la tourelle lance-flammes sont tous brûlés ; 3 chars légers la détruisent sans perte, hors de sa portée ; 8 robots et 2 chars la détruisent en perdant les 8 robots (la tourelle légère, elle, tombe en 9 s après un seul robot abattu). La tourelle à ions seule ne tue rien : elle sert les autres défenses. La tourelle laser seule tient contre 8 robots et 2 chars et les abat tous en 37 s. Dans les parties de bots (`ai-check`, graines 7001 et 7102, 45 min, AIx 100 ou 300), les bots ne dépassent pas le palier 1 : jalons identiques à ceux d'avant ces ajouts.
+- Tests : `sim/src/defenses_tests.rs`, `packages/server/test/defenses.test.ts`.
+
+#### Missiles tactiques
+
+Outil de siège entre l'artillerie et le missile stratégique, qui se pare (Supreme Commander : Forged Alliance, lanceur de missiles tactiques et défense antimissile tactique). Code : `sim/src/missiles.rs` ; tests : `sim/src/missiles_tests.rs`.
+
+| Bâtiment | Palier, recherche | Coût | Chiffres |
+| --- | --- | --- | --- |
+| Lanceur de missiles tactiques (`tac_launcher`, 2 × 2) | 4, Missiles tactiques (après Assaut ; 45 unités, 12 s) | 30 acier, 12 processeurs, 10 composites ; 25 s | 3 500 PV, 150 d'énergie ; portée 30 à 100 ; 1 200 dégâts (explosifs : 1 500 contre un bâtiment) sur une case ; un missile par seconde au plus, stock de 4 |
+| Défense antimissile tactique (`tac_defense`, 1 × 1) | 3, Tourelle lourde | 6 acier, 4 circuits ; 5 s | 1 200 PV, 50 d'énergie ; rayon 12, un missile abattu toutes les 2 s |
+
+- **Missile** (arme 158, `W_TAC_MISSILE`, famille explosifs) : 15 cases par seconde, 2 à 7 s de vol de 30 à 100 cases, en cloche (flèche de 30 % de la distance, 24 cases au plus, `missiles::arc_peak`). Guidé sur une unité ou un bâtiment ; un tir au sol garde son point.
+- **Fabrication** (`BClass::TacLauncher`) : comme le silo, le lanceur fabrique ses missiles avec ce qu'on lui livre (3 acier, 4 munitions, 2 processeurs par missile ; 15 s à pleine énergie, `TAC_MISSILE_COST`, `TAC_MISSILE_TIME`) et en garde 4 au plus (`TAC_MISSILE_STOCK`). Deux drones à lui (`TAC_LAUNCHER_DRONES`) vont chercher les composants du missile suivant dans les dépôts à 20 cases, comme une usine ; bras, tapis, transfert direct et robots logistiques le servent aussi. Sans énergie, rien ne se fabrique ; les missiles prêts partent quand même.
+- **Tir** : seul, sur l'ennemi le plus proche à portée, bâtiments d'abord (murs et relais en dernier), hors de la zone morte ; ou sur la cible que désigne le joueur (ordre `O_SPECIAL` : unité ou bâtiment ennemi, visé dès qu'il est à portée et jusqu'à sa destruction ; un point du sol à portée reçoit un seul missile ; un point hors de portée ou dans la zone morte est refusé ; l'ordre sur le lanceur lui-même rend le tir libre). Cible désignée gardée dans `Building::link` (aucun champ sauvegardé de plus). Un stock plein part en une salve d'un missile par seconde : c'est ce qui sature une défense.
+- **Posture** (voir « Postures de combat ») : le lanceur prend Feu à volonté, Riposter ou Halte au feu comme les autres défenses (`postures::auto_target` pour son tir libre) ; la cible ou le point désigné est obéi quelle que soit la posture. La défense antimissile tactique n'en a pas : elle ne vise que des missiles en vol, jamais une unité ni un bâtiment, et la faire taire laisserait passer les missiles sans rien épargner. Test : `the_launcher_follows_its_stance`.
+- **Défense** (`BClass::TacDefense`) : alimentée, elle abat le missile tactique ennemi dont la position du tick est dans son rayon de 12 cases (`TAC_DEFENSE_RANGE`), celui qui est le plus près de son impact, puis recharge 2 s (`TAC_DEFENSE_COOLDOWN`). Elle abat les missiles du lanceur, du lance-missiles mobile (arme 9) et du croiseur lance-missiles (arme 25) : `data::tactical_missile`. Ni obus, ni roquettes (`Proj::Rocket` : salves des lance-roquettes et des Transhumants), ni missiles antiaériens, ni le missile stratégique (c'est la défense antimissile qui l'abat). Aucune autre race n'a d'arme du même genre : le boulet de fiel du pilonneur (Souche) est un crachat. Une défense ne parcourt que la liste des missiles tactiques en vol du tick (`World::tac_missiles`, dérivée, refaite avant les bâtiments).
+- **Équilibre** (`one_defense_stops_a_lone_missile_but_not_a_salvo_of_four`) : un missile seul contre une défense est abattu ; une salve de quatre (un par seconde) passe en partie : la défense (recharge 2 s) en abat deux, les deux autres frappent ; deux défenses les abattent tous. Le lanceur détruit d'un missile un bâtiment de production (800 PV), en deux une tourelle légère (2 200), en quatre une tourelle lourde (5 000) ; le lance-missiles mobile (260 dégâts) sert contre les défenses légères. Portée entre le lance-missiles mobile (60) et l'artillerie fixe (150), zone morte de 30 % comme l'artillerie lourde.
+- **Bots** (Industriels) : deux défenses antimissile tactiques, plus une par paire de tireurs vus (lance-missiles mobiles, croiseurs lance-missiles, et deux par lanceur fixe), six au plus, dès qu'un adversaire en a et que Tourelle lourde est faite (`enemyTacticalMissiles`, `builders.ts`), placées entre les défenses du module menacé. Missiles tactiques est en fin de liste de recherche de l'adaptatif, de la tortue et de la technologie ; la tortue pose deux lanceurs après 25 minutes (`Persona.tacLaunchers`), près du centre du module. Dans les cartes de menace, le lanceur compte pour sa cadence soutenue (un missile par fabrication), pas pour celle de son arme.
+- **Affichage** : missile en haute cloche (la même que la simulation) avec sa flamme et sa traînée, explosion à l'impact ; interception (`EV_TAC_INTERCEPT` : case de la défense, position et hauteur du missile) : trait de la défense au missile, éclat et étincelles en l'air ; la tête de la défense et l'affût du lanceur se tournent vers leur cible. Fiche du lanceur : stock (« Missiles : 3/4 »), fabrication du suivant, composants, bouton « Désigner une cible » (puis clic) et « Tir libre » ; fiche de la défense : prête ou en recharge. Menu : le lanceur à la fin de l'onglet Défense (avec l'artillerie fixe), la défense à la fin de l'onglet Spécial (avec l'antimissile) ; les deux onglets avaient déjà leurs dix places au clavier : ces deux-là se prennent à la souris.
 
 ### Bâtiments spéciaux
 

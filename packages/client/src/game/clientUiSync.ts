@@ -4,7 +4,7 @@
 // Méthodes de GameClient (client.ts) sorties en fonctions libres : le client est leur premier paramètre, `c`
 // (`gc` dans les fonctions qui ont déjà une variable `c`).
 import * as Ord from "@supreme/shared/orders.ts";
-import { UNIT_WORDS, BUILDING_WORDS, BF, SEVE, SELS, EAU, pausableClass, realPlayers } from "@supreme/shared";
+import { UNIT_WORDS, BUILDING_WORDS, BF, BClass, SEVE, SELS, EAU, pausableClass, prioOf, realPlayers, upgradeOf } from "@supreme/shared";
 import type { ModInfo, ZoneEconomy } from "@supreme/shared";
 import type { GameScene } from "../render/scene.ts";
 import { DEAD_COLOR } from "../render/power.ts";
@@ -14,6 +14,12 @@ import type { GameClient } from "./client.ts";
 import { TILE } from "./clientConsts.ts";
 import { prodOf } from "../render/siteBars.ts";
 import { setMusicRace } from "../audio/music.ts";
+import { setVoiceRace } from "../audio/voice.ts";
+import { quickCounts, scanQuick } from "./quickSelect.ts";
+import { refreshQuickFactories } from "./clientSelection.ts";
+import { selectionLosses } from "./fogMemory.ts";
+import { stanceRefs } from "./clientOrders.ts";
+import { stanceMask } from "./stances.ts";
 
 /** Barre des ressources : économie de la zone électrique au centre de l'écran (4 fois par seconde au plus,
  * une requête à la fois). */
@@ -92,6 +98,7 @@ export function updateUi(c: GameClient): void {
     if (me.researched.length !== ui.researched.length || me.researched.some((x, k) => x !== ui.researched[k])) ui.researched = me.researched;
     ui.race = me.race;
     setMusicRace(me.race);
+    setVoiceRace(me.race);
     ui.seve = me.seve;
     ui.sels = me.sels;
     ui.store = me.store;
@@ -99,49 +106,94 @@ export function updateUi(c: GameClient): void {
     ui.eauSupply = me.eauSupply ?? 0;
     ui.eauDry = me.eauDry ?? 0;
   }
+  // barre de sélection rapide : nos ouvriers, commandants et usines (total, inactifs)
+  // (un nouvel objet seulement quand un compteur change : la barre ne se redessine pas pour rien)
+  // (usines : relues au plus une fois par seconde, `refreshQuickFactories`)
+  if (ui.me >= 0 && performance.now() - c.quickFactoriesAt > 1000) void refreshQuickFactories(c);
+  const quick = ui.me >= 0 ? quickCounts(scanQuick(c.data, f.buf, f.unitOff, f.nUnits, ui.me, c.quickFactories)) : null;
+  if (JSON.stringify(quick) !== JSON.stringify(ui.quick)) ui.quick = quick;
   // la faune (joueur caché, le dernier) n'apparaît pas parmi les joueurs
   ui.players = realPlayers(f.players).map((p, i) => ({ name: ui.names[i] ?? `Joueur ${i + 1}`, alive: p.alive, team: p.team, units: p.unitCount, kills: p.kills, losses: p.losses, bot: p.bot, power: p.powerProd }));
   // sélection : retirer les morts, regrouper par type
   const groups = new Map<number, number[]>();
   const lvls = new Map<number, number>();
-  const alive = new Set<number>();
+  // points de vie du groupe (somme) et, par niveau de vétérance, le nombre d'unités et l'une d'elles (refreshGroupHp)
+  const hps = new Map<number, number>();
+  const reps = new Map<number, [number, number, number][]>();
+  // sélection : ce qui est dans l'image (`present`), et les ennemis que le joueur n'y voit pas (`hidden`, retirés)
+  const present = new Set<number>();
+  const hidden = new Set<number>();
+  const myTeam = f.players[ui.me]?.team ?? -1;
+  const fogged = !ui.spectator && ui.fog && f.vis && ui.me >= 0 ? f.vis : null;
+  const sees = (x: number, z: number, bits: number) => !fogged || (fogged[Math.min(f.visW - 1, Math.max(0, (z / 4) | 0)) * f.visW + Math.min(f.visW - 1, Math.max(0, (x / 4) | 0))] & bits) !== 0;
   let foreign = -1;
   c.selOwn.clear();
   for (let i = 0, o = f.unitOff; i < f.nUnits; i++, o += UNIT_WORDS) {
     const id = f.buf[o] >>> 0;
     if (!c.selected.has(id)) continue;
-    alive.add(id);
+    present.add(id);
     const own = (f.buf[o + 1] >> 8) & 0xff;
+    // unité ennemie ni vue ni au radar (comme sur la carte et la minicarte) : plus sélectionnée
+    if (fogged && c.teamOf(own) !== myTeam && !sees(f.buf[o + 2] / TILE, f.buf[o + 3] / TILE, 3)) {
+      hidden.add(id);
+      continue;
+    }
     if (own === ui.me) c.selOwn.add(id);
     else foreign = own;
     const k = f.buf[o + 1] & 0xff;
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k)!.push(id);
-    lvls.set(k, Math.max(lvls.get(k) ?? 0, (f.buf[o + 1] >>> 24) & 7));
+    const lv = (f.buf[o + 1] >>> 24) & 7;
+    lvls.set(k, Math.max(lvls.get(k) ?? 0, lv));
+    hps.set(k, (hps.get(k) ?? 0) + f.buf[o + 4]);
+    if (!reps.has(k)) reps.set(k, []);
+    const rl = reps.get(k)!;
+    const r = rl.find((x) => x[0] === lv);
+    if (r) r[1]++;
+    else rl.push([lv, 1, id]);
   }
   // bâtiments sélectionnés : un seul passage sur l'image quand il y en a beaucoup
-  const selBs: { ref: number; kind: number; owner: number; paused: boolean; built: boolean; prod: number }[] = [];
+  const selBs: SelBuildingState[] = [];
   let nb = 0;
   for (const id of c.selected) if (Ord.isBuildingRef(id)) nb++;
-  const byRef = nb > 4 ? new Map<number, { ref: number; kind: number; owner: number; paused: boolean; built: boolean; prod: number }>() : null;
+  const byRef = nb > 4 ? new Map<number, SelBuildingState>() : null;
   if (byRef) {
     for (let i = 0, o = f.buildingOff; i < f.nBuildings; i++, o += BUILDING_WORDS) {
       const ref = f.buf[o] >>> 0;
       if (c.selected.has(ref)) byRef.set(ref, buildingState(c, f.buf, o));
     }
   }
+  // (les bâtiments sélectionnés sont épinglés dans l'image, où qu'ils soient : voir selectionPins, clientView.ts)
+  const pending: number[] = [];
   for (const id of c.selected) {
     if (Ord.isBuildingRef(id)) {
       const bw = byRef ? byRef.get(id) : findBuildingState(c, id);
       if (bw) {
-        alive.add(id);
-        selBs.push(bw);
-      } else if (!c.frame || c.scene?.strategic) alive.add(id);
+        present.add(id);
+        // bâtiment ennemi dont le centre n'est plus vu : plus sélectionné (sa mémoire reste, en fantôme)
+        const def = c.data?.buildings[bw.kind];
+        if (fogged && c.teamOf(bw.owner) !== myTeam && def && !sees(bw.x + def.w / 2, bw.y + def.h / 2, 1)) hidden.add(id);
+        else selBs.push(bw);
+      } else pending.push(id);
     }
   }
+  // pas encore épinglé (sélection plus récente que l'image) : gardé ; une usine choisie par la barre de sélection
+  // rapide a déjà sa fiche (liste du Worker, refreshQuickFactories ; détails par la requête `building`)
+  for (const id of pending) {
+    if (c.framePins?.has(id) || !c.pinsSent.has(id)) continue;
+    const far = c.quickFactories.find((t) => t.id === id);
+    if (far) selBs.push({ ref: id, kind: far.kind ?? 0, owner: ui.me, paused: false, built: true, prod: -1, x: 0, y: 0, prio: 0 });
+  }
   const selB: typeof ui.selBuilding = selBs.length === 1 ? selBs[0] : null;
-  for (const id of [...c.selected]) if (!alive.has(id)) c.selected.delete(id);
-  ui.selUnits = [...groups.entries()].map(([kind, ids]) => ({ kind, count: ids.length, ids, lvl: lvls.get(kind) ?? 0 })).sort((a, b) => a.kind - b.kind);
+  const lost = selectionLosses(c.selected, {
+    present: (id) => present.has(id),
+    hidden: (id) => hidden.has(id),
+    isBuilding: (id) => Ord.isBuildingRef(id),
+    pinned: (ref) => !!c.framePins?.has(ref),
+    pending: (ref) => c.pinsSent.has(ref),
+  });
+  for (const id of lost) c.selected.delete(id);
+  ui.selUnits = [...groups.entries()].map(([kind, ids]) => ({ kind, count: ids.length, ids, lvl: lvls.get(kind) ?? 0, hp: hps.get(kind) ?? 0, lvls: reps.get(kind) ?? [] })).sort((a, b) => a.kind - b.kind);
   ui.selBuilding = selB;
   ui.selBuildings = selBs;
   // unités d'un autre joueur (sans aucune des nôtres) : fiche de statistiques seulement
@@ -157,23 +209,53 @@ export function updateUi(c: GameClient): void {
   // une seule unité (la nôtre ou une autre) : ses points de vie (rafraîchis dans la boucle d'affichage)
   if (ui.selUnits.length === 1 && ui.selUnits[0].count === 1) refreshUnitInfo(c);
   else ui.unitInfo = null;
+  refreshGroupHp(c);
   refreshGroupMods(c);
+  refreshStances(c);
   ui.canBuild = ui.selUnits.some((g) => c.data!.units[g.kind].buildPower > 0) && ui.me >= 0 && ui.selForeign < 0;
   if (!ui.canBuild && kb.buildStep) kb.buildStep = "";
   if (selB) {
     void c.query<Record<string, unknown> | null>("building", [selB.ref]).then((r) => (ui.buildingInfo = r));
   } else ui.buildingInfo = null;
+  refreshWell(c);
   c.plans.tick();
   if (ui.gameOver === null && f.winner !== -1 && ui.replay) ui.gameOver = { winner: f.winner, replay: "", won: false };
 }
 
+/** Gisement sélectionné : réserve et débit d'un puits d'hydrocarbure (sim puits.rs), minerai restant d'un gisement de
+ * minerai (sim gisements.rs) ; null pour les autres. */
+function refreshWell(c: GameClient): void {
+  const dep = ui.selDeposit;
+  const spots = c.map?.spots;
+  const key = dep ? c.data?.items[dep.kind]?.key : undefined;
+  const ore = key === "iron_ore" || key === "copper_ore" || key === "silicon" || key === "crystal";
+  const j = dep && spots && ore ? spots.findIndex((s) => s.x === dep.x && s.y === dep.y) : -1;
+  if (j < 0) ui.selOre = null;
+  else
+    void c.query<number[] | null>("ores", [Math.max(0, ui.me)]).then((r) => {
+      if (ui.selDeposit !== dep) return;
+      ui.selOre = r && r.length >= 2 * j + 2 && r[2 * j + 1] >= 0 ? { left: r[2 * j], total: r[2 * j + 1] } : null;
+    });
+  const i = dep && spots && key === "hydrocarbon" ? spots.findIndex((s) => s.x === dep.x && s.y === dep.y) : -1;
+  if (i < 0) {
+    ui.selWell = null;
+    return;
+  }
+  void c.query<number[] | null>("wells", []).then((r) => {
+    if (ui.selDeposit !== dep) return;
+    ui.selWell = r && r.length >= 2 * i + 2 ? { left: r[2 * i], rate: r[2 * i + 1] } : null;
+  });
+}
+
 /** Bâtiment de l'image au mot `o` : type, joueur, en pause (bâtiment de production, BF.ENABLED éteint), terminé. */
-function buildingState(c: GameClient, buf: Int32Array, o: number): { ref: number; kind: number; owner: number; paused: boolean; built: boolean; prod: number } {
+/** Bâtiment sélectionné lu dans l'image (x, y : case du coin). */
+type SelBuildingState = { ref: number; kind: number; owner: number; paused: boolean; built: boolean; prod: number; x: number; y: number; prio: number; upg?: boolean };
+function buildingState(c: GameClient, buf: Int32Array, o: number): SelBuildingState {
   const kind = buf[o + 1] & 0xff;
   const cls = c.data?.buildings[kind]?.cls ?? -1;
-  return { ref: buf[o] >>> 0, kind, owner: (buf[o + 1] >> 8) & 0xff, paused: pausableClass(cls) && !(((buf[o + 1] >> 20) & 0xff) & BF.ENABLED), built: buf[o + 4] >= 65536, prod: prodOf(buf, o, cls, c.data?.buildings[kind]?.key ?? "") ?? -1 };
+  return { ref: buf[o] >>> 0, kind, owner: (buf[o + 1] >> 8) & 0xff, paused: pausableClass(cls) && !(((buf[o + 1] >> 20) & 0xff) & BF.ENABLED), built: buf[o + 4] >= 65536, prod: prodOf(buf, o, cls, c.data?.buildings[kind]?.key ?? "") ?? -1, x: buf[o + 2] & 0xffff, y: (buf[o + 2] >>> 16) & 0xffff, prio: prioOf(buf, o), upg: cls !== BClass.Belt && upgradeOf(buf, o) > 0 };
 }
-function findBuildingState(c: GameClient, ref: number): { ref: number; kind: number; owner: number; paused: boolean; built: boolean; prod: number } | null {
+function findBuildingState(c: GameClient, ref: number): SelBuildingState | null {
   const f = c.frame;
   if (!f) return null;
   for (let i = 0, o = f.buildingOff; i < f.nBuildings; i++, o += BUILDING_WORDS) if (f.buf[o] >>> 0 === ref) return buildingState(c, f.buf, o);
@@ -192,6 +274,48 @@ export function refreshUnitInfo(c: GameClient): void {
   void c.query<{ hp: number; maxHp: number; lvl: number; cloaked?: boolean; radarStealth?: boolean; harvest?: HarvestInfo | null; pack?: number; packLeft?: number; pickup?: PickupInfo | null; deliver?: DeliverInfo | null } | null>("unit", [id]).then((r) => {
     // la sélection a pu changer pendant la requête
     if (ui.selUnits.length === 1 && ui.selUnits[0].count === 1 && ui.selUnits[0].ids[0] === id) ui.unitInfo = r;
+  });
+}
+
+/**
+ * Plusieurs unités d'un seul type : somme de leurs points de vie maximaux (fiche de sélection). Le maximum dépend de la
+ * vétérance et des recherches de la race (World::max_hp) : une unité par niveau de vétérance suffit à le connaître.
+ * Requêtes refaites quand le groupe change de composition, sinon toutes les deux secondes (recherche terminée).
+ */
+export function refreshGroupHp(c: GameClient): void {
+  const g = ui.selUnits.length === 1 && ui.selUnits[0].count > 1 ? ui.selUnits[0] : null;
+  if (!g?.lvls?.length) {
+    c.groupHpKey = "";
+    if (ui.groupMaxHp) ui.groupMaxHp = 0;
+    return;
+  }
+  const key = `${g.kind}:${g.lvls.map(([l, n]) => `${l}x${n}`).join(",")}`;
+  const now = performance.now();
+  if (key === c.groupHpKey && now - c.groupHpAt < 2000) return;
+  if (key !== c.groupHpKey) ui.groupMaxHp = 0;
+  c.groupHpKey = key;
+  c.groupHpAt = now;
+  const lvls = g.lvls.map((x) => [...x]);
+  void Promise.all(lvls.map(([, , id]) => c.query<{ maxHp: number } | null>("unit", [id]))).then((rs) => {
+    if (c.groupHpKey !== key || rs.some((r) => !r)) return;
+    ui.groupMaxHp = rs.reduce((t, r, i) => t + r!.maxHp * lvls[i][1], 0);
+  });
+}
+
+/** Postures de combat de la sélection (boutons allumés) : masque des postures présentes, redemandé à chaque mise à
+ * jour de la fiche (quatre fois par seconde) ; juste après un ordre de posture, l'allumage local prime un instant. */
+export function refreshStances(c: GameClient): void {
+  const refs = stanceRefs(c);
+  if (!refs.length) {
+    if (ui.stances) ui.stances = 0;
+    return;
+  }
+  if (performance.now() - c.stancesSentAt < 600) return;
+  const key = refs.join(",");
+  void c.query<number[] | null>("stances", refs).then((r) => {
+    if (stanceRefs(c).join(",") !== key || performance.now() - c.stancesSentAt < 600) return;
+    const m = stanceMask(r ?? []);
+    if (m !== ui.stances) ui.stances = m;
   });
 }
 

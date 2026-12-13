@@ -86,7 +86,8 @@ export function walkBuildings(f: Frame, data: GameData): WalkBuilding[] {
   let o = f.buildingOff;
   for (let i = 0; i < f.nBuildings; i++, o += BUILDING_WORDS) {
     const def = data.buildings[buf[o + 1] & 0xff];
-    if (!def || (def.race ?? 0) !== RACE_TRANSH || buf[o + 4] < 65536) continue;
+    // (la balise sismique n'est pas du réseau de transfert : pas de passerelle)
+    if (!def || (def.race ?? 0) !== RACE_TRANSH || buf[o + 4] < 65536 || def.key === "t_beacon") continue;
     const dir = (buf[o + 1] >> 16) & 3;
     v.push({ x: buf[o + 2] & 0xffff, z: (buf[o + 2] >>> 16) & 0xffff, w: dir & 1 ? def.h : def.w, h: dir & 1 ? def.w : def.h, owner: (buf[o + 1] >> 8) & 0xff });
   }
@@ -200,7 +201,7 @@ export class Walkways {
     const dst = this.mesh.instanceMatrix.array as Float32Array;
     let k = 0;
     for (let i = 0; i < this.n; i++) {
-      if (teamOf(this.owners[i]) !== myTeam && !seen(this.at[2 * i], this.at[2 * i + 1], 8 | 1)) continue;
+      if (teamOf(this.owners[i]) !== myTeam && !seen(this.at[2 * i], this.at[2 * i + 1], 1)) continue;
       for (let c = 0; c < 16; c++) dst[k * 16 + c] = this.mats[i * 16 + c];
       k++;
     }

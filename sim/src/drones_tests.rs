@@ -336,6 +336,30 @@ fn generator_drone_fetches_fuel_from_nearby_depot() {
     assert_eq!(has(&w.buildings[far].stash, HYDROCARBON), 50);
 }
 
+/// Un générateur prend le carburant raffiné avant l'hydrocarbure (`FUEL_ORDER`) : par son dépôt collé comme par
+/// son drone. L'hydrocarbure reste pour la raffinerie, qui en tire 2,5 fois plus d'énergie.
+#[test]
+fn generator_takes_refined_fuel_before_hydrocarbon() {
+    let mut w = world(1);
+    w.infinite_grid = false;
+    let g = place_building(&mut w, 0, B_GENERATOR, 100, 100, 0).unwrap();
+    complete_building(&mut w, g);
+    w.buildings[g].fuel = 0;
+    let glued = depot(&mut w, 0, 102, 100, &[(HYDROCARBON, 50), (FUEL, 50)]);
+    let g2 = place_building(&mut w, 0, B_GENERATOR, 100, 120, 0).unwrap();
+    complete_building(&mut w, g2);
+    w.buildings[g2].fuel = 0;
+    let near = depot(&mut w, 0, 112, 120, &[(HYDROCARBON, 50), (FUEL, 50)]);
+    for _ in 0..400 {
+        w.step(&[]);
+    }
+    for (gen, d) in [(g, glued), (g2, near)] {
+        assert!(w.buildings[gen].fuel >= FUEL_REFINED, "générateur ravitaillé : {}", w.buildings[gen].fuel);
+        assert!(has(&w.buildings[d].stash, FUEL) < 50, "carburant pris");
+        assert_eq!(has(&w.buildings[d].stash, HYDROCARBON), 50, "hydrocarbure laissé");
+    }
+}
+
 /// Sauvegarde sans numéro (« SUPR ») à la disposition de la version 2 : lue comme une version 2, puis
 /// convertie (la réserve devient un dépôt).
 #[test]
@@ -524,4 +548,36 @@ fn intact_site_keeps_hp_up_with_its_progress() {
         let b = site(&w, kind, x, 100).expect("chantier");
         assert!(w.buildings[b].complete(), "{kind} terminé");
     }
+}
+
+/// Chantier loin des dépôts, dont le dépôt n'a qu'une partie du coût et qu'une fabrication remplit peu à
+/// peu : l'ingénieur part avec ce qu'il trouve et ne fait pas demi-tour à chaque objet qui sort. Il ne
+/// revient charger que lorsque le chantier est à l'arrêt faute de matériaux ; le chantier avance et finit.
+#[test]
+fn loaded_builder_does_not_turn_back_for_each_new_item() {
+    let mut w = world(1);
+    let d = depot(&mut w, 0, 60, 100, &[(IRON_PLATE, 200), (COPPER_PLATE, 2)]);
+    let (id, _) = engineer(&mut w, 90, 100);
+    for y in [100, 103, 106] {
+        build(&mut w, id, B_GENERATOR, 120, y);
+    }
+    let mut placed_at = None;
+    let mut done_at = None;
+    for t in 0..6000 {
+        // une fonderie sort une plaque de cuivre toutes les 2 s
+        if t % 40 == 39 {
+            crate::drones::put(&mut w.buildings[d].stash, COPPER_PLATE, 1);
+        }
+        w.step(&[]);
+        if placed_at.is_none() && site(&w, B_GENERATOR, 120, 100).is_some() {
+            placed_at = Some(t);
+        }
+        if [100, 103, 106].iter().all(|&y| site(&w, B_GENERATOR, 120, y).is_some_and(|g| w.buildings[g].complete())) {
+            done_at = Some(t);
+            break;
+        }
+    }
+    let placed = placed_at.expect("il est allé poser le chantier");
+    assert!(placed < 700, "posé au tick {placed} : il a fait demi-tour à chaque plaque");
+    assert!(done_at.is_some(), "chantiers finis");
 }

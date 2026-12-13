@@ -3,6 +3,11 @@
   // Les icônes d'objets, de bâtiments et d'unités sont des images générées (voir sprites.ts).
   export const ICONS: Record<string, string> = {
     stop: '<rect x="6" y="6" width="12" height="12"/>',
+    // postures de combat (game/stances.ts) : viseur, drapeau planté, bouclier qui renvoie, viseur barré
+    stance_fire: '<circle cx="12" cy="12" r="6.5"/><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5"/><circle cx="12" cy="12" r="1"/>',
+    stance_hold: '<path d="M7 21V3.5"/><path d="M7 4h10l-2.5 3.5L17 11H7"/><path d="M3.5 21h7"/>',
+    stance_return: '<path d="M11 3.5 4.5 6v5.5c0 4.2 2.8 7.4 6.5 8.5"/><path d="M13 12.5h8M18 9.5l3 3-3 3"/>',
+    stance_cease: '<circle cx="12" cy="12" r="6.5"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/><path d="M4.5 4.5l15 15"/>',
     journal: '<rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M8 8h8M8 12h8M8 16h5"/>',
     recipe: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h3M8 12h3M8 16h3"/><path d="M14 8l2 2 2-2M14 14h4"/>',
     attack: '<path d="M4 20 14 10"/><path d="M12 4h8v8"/><path d="M20 4 11 13"/><path d="M6 14l4 4"/>',
@@ -48,6 +53,9 @@
     alert: '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.5"/>',
     team: '<path d="M12 3 20 7v6c0 4-3.4 7.2-8 8-4.6-.8-8-4-8-8V7z"/><path d="M12 8v8M8 12h8"/>',
     bot: '<rect x="5" y="8" width="14" height="11"/><path d="M12 4v4"/><circle cx="12" cy="3.5" r="1"/><path d="M9 13h.5M14.5 13h.5"/><path d="M9.5 16.5h5"/>',
+    // calques de la minicarte (game/layers.ts) : gisement (pierre taillée et éclats), terrain (relief et falaise)
+    ore: '<path d="M4 17l3-7 5-3 6 3 2 7-6 3z"/><path d="M7 10l5 3 6-3M12 13v7"/><path d="M17 3l1 2M20 5l-2 1"/>',
+    terrain: '<path d="M2 19l6-10 4 6 3-4 7 8z"/><path d="M8 9l1.5 4M15 11l1 3"/><path d="M2 21h20"/>',
     map: '<path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/>',
     water: '<path d="M12 3c3.5 4.5 6 7.7 6 11a6 6 0 0 1-12 0c0-3.3 2.5-6.5 6-11z"/>',
     seed: '<path d="M4 12h16M12 4v16"/><circle cx="12" cy="12" r="8"/>',
@@ -99,6 +107,11 @@
     mod_steam: '<path d="M3 21h18"/><path d="M6 21v-5a6 6 0 0 1 12 0v5"/><path d="M9 9c-1.500-1.500 1.500-2.500 0-5M12 8c-1.500-1.500 1.500-2.500 0-5M15 9c-1.500-1.500 1.500-2.500 0-5"/>',
     mod_yield: '<circle cx="12" cy="12" r="8"/><path d="M12 8v8M8 12h8"/>',
     mod_vet: '<path d="M12 3 15 9.500 22 10l-5 4.500 1.500 7L12 18l-6.500 3.500L7 14.500 2 10l7-.5z"/>',
+    // fumigènes : boîte au sol d'où roulent trois volutes
+    mod_smoke: '<rect x="9" y="16" width="6" height="5"/><path d="M12 16v-2"/><path d="M12 12a3 3 0 1 1 3-3 3 3 0 1 1 4 4.500"/><path d="M9 11a3 3 0 1 1-4 2.500"/>',
+    // guérilla des Transhumants : mine (galette et antenne), balise sismique (piquet et ondes)
+    mine: '<path d="M4 16h16l-2-4H6z"/><path d="M8 12a4 4 0 0 1 8 0"/><path d="M12 8V4M14 3l-2 1"/>',
+    beacon: '<path d="M12 21V9"/><path d="M9 21h6"/><circle cx="12" cy="7" r="2"/><path d="M7 4a7 7 0 0 0 0 6M17 4a7 7 0 0 1 0 6M4 2a11 11 0 0 0 0 10M20 2a11 11 0 0 1 0 10"/>',
     // robots des Transhumants
     mod_jaw: '<path d="M3 6h13l5 4-5 2H3z"/><path d="M6 12v2M10 12v2M14 12v2"/><path d="M3 18h11l4-3"/>',
     mod_hook: '<path d="M3 3l8 8"/><path d="M11 11l8-3M11 11l-3 8"/><path d="M15 15a5 5 0 0 0 6 4"/>',
@@ -113,6 +126,9 @@
     tur_gun: '<path d="M7 20h10l-2-6H9z"/><path d="M10 14V9h4v5M10.500 9V3M13.500 9V3"/>',
     tur_aa: '<path d="M6 20h12"/><path d="M12 20v-6M8 14h8M9 14 5 5M15 14l4-9"/>',
     tur_mortar: '<path d="M5 20h14"/><path d="M9 20 15 6l4 2-5 12"/><path d="M13 11l4 2"/>',
+    // fiche des unités (UnitStats.svelte) : points de vie, dégâts par seconde
+    hp: '<path d="M12 20c-4.5-2.8-8-6-8-10a4 4 0 0 1 8-1.2A4 4 0 0 1 20 10c0 4-3.5 7.2-8 10z"/><path d="M12 9.5v5M9.5 12h5"/>',
+    dps: '<circle cx="11" cy="13" r="7"/><circle cx="11" cy="13" r="2.5"/><path d="M19 2l-3 4h3l-3 4"/>',
     edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>',
   };
 </script>

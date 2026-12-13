@@ -76,6 +76,20 @@ export const O = {
   ARK_CAMP: 78,
   /** déplacer des constructions prévues (fantômes) : [dx, dy (cases), n, puis type, x, y, direction (octet de pose) par plan] */
   MOVE_PLANS: 79,
+  /** commandant, ingénieurs : demande de ravitaillement, quantité d'un objet à garder dans la soute (0 : retirer) : [objet, quantité, n, unités…] */
+  REQUEST: 80,
+  /** priorité de bâtiments consommateurs : [priorité (0 normale, 1 haute, 2 basse), n, réf…] (sim/src/priorite.rs) */
+  SET_PRIORITY: 81,
+  /** posture de combat : [posture (STANCE), n, unités ou bâtiments…] ; une défense prend FIRE, RETURN ou CEASE, une usine les quatre (pour ses unités neuves) */
+  STANCE: 82,
+  /** améliorer d'un coup plusieurs bâtiments (ligne de murs) : [n, réf.…] ; jamais d'annulation */
+  UPGRADE_ALL: 83,
+  /** Transhumants, chariots mineurs : poser des mines le long d'un tracé : [drapeaux (1 : en file), ax, ay, bx, by (sous-unités), n, unités…] */
+  LAY_MINES: 86,
+  /** Transhumants, pisteurs : planter une balise sismique : [drapeaux (1 : en file), x, y (cases), n, unités…] (le plus proche y va) */
+  PLANT_BEACON: 87,
+  /** Transhumants : lancer les fumigènes : [n, unités…] */
+  SMOKE: 88,
   KIT_SET: 67,
   KIT_ACTIVE: 68,
   KIT_APPLY: 69,
@@ -232,6 +246,10 @@ export function pickup(ids: number[], ref: number, queue = false): Cmd {
 export function deliver(ids: number[], item: number, queue = false): Cmd {
   return [O.DELIVER, queue ? 1 : 0, item | 0, ids.length, ...ids.map((x) => x | 0)];
 }
+/** commandant, ingénieurs : garder `n` objets `item` dans leur soute (0 : retirer la demande) ; leurs drones et les relais les apportent */
+export function request(ids: number[], item: number, n: number): Cmd {
+  return [O.REQUEST, item | 0, Math.max(0, n | 0), ids.length, ...ids.map((x) => x | 0)];
+}
 /** Souche : la Reine apprivoise le nid de mordeurs sauvage `nest` (référence de bâtiment). */
 export function tame(ids: number[], nest: number, queue = false): Cmd {
   return target(O.TAME, ids, nest, queue);
@@ -329,6 +347,10 @@ export function cancelGhosts(x0: number, y0: number, x1: number, y1: number): Cm
 export function upgrade(ref: number): Cmd {
   return [O.UPGRADE, ref | 0];
 }
+/** Lance l'amélioration de chacun des bâtiments `refs` qui n'en a pas en cours (ligne de murs sélectionnée). */
+export function upgradeAll(refs: number[]): Cmd {
+  return [O.UPGRADE_ALL, refs.length, ...refs.map((r) => r | 0)];
+}
 export function setSplit(ref: number, mode: number): Cmd {
   return [O.SET_SPLIT, ref | 0, Math.max(0, Math.min(2, mode | 0))];
 }
@@ -370,6 +392,18 @@ export function adapt(family: number): Cmd {
 }
 /** Souche : consommation d'eau de frondaisons (0 à 200 %). */
 /** Souche : métamorphose, les organismes se mettent en cocon et mûrissent en leur forme supérieure. */
+/** Transhumants : les chariots mineurs posent leurs mines le long du tracé A → B (sous-unités). */
+export function layMines(ids: number[], ax: number, ay: number, bx: number, by: number, queue = false): Cmd {
+  return [O.LAY_MINES, queue ? 1 : 0, ax | 0, ay | 0, bx | 0, by | 0, ids.length, ...ids.map((v) => v | 0)];
+}
+/** Transhumants : le pisteur de la liste le plus proche plante une balise sismique sur la case (x, y). */
+export function plantBeacon(ids: number[], x: number, y: number, queue = false): Cmd {
+  return [O.PLANT_BEACON, queue ? 1 : 0, x | 0, y | 0, ids.length, ...ids.map((v) => v | 0)];
+}
+/** Transhumants : les unités qui portent des fumigènes (recharge finie) lancent un nuage. */
+export function launchSmoke(ids: number[]): Cmd {
+  return [O.SMOKE, ids.length, ...ids.map((v) => v | 0)];
+}
 export function metamorph(ids: number[]): Cmd {
   return [O.METAMORPH, ids.length, ...ids.map((x) => x | 0)];
 }
@@ -377,8 +411,18 @@ export function water(refs: number[], pct: number): Cmd {
   return [O.WATER, Math.max(0, Math.min(200, Math.round(pct))), refs.length, ...refs.map((r) => r | 0)];
 }
 /** Met en pause (ou relance) des extracteurs, fabricants et usines d'unités. */
+/** Postures de combat (sim/src/postures.rs) : Feu à volonté (par défaut), Tenir la position, Riposter, Halte au feu. */
+export const STANCE = { FIRE: 0, HOLD: 1, RETURN: 2, CEASE: 3 } as const;
+/** Posture de combat d'unités et de bâtiments (défenses, usines). */
+export function setStance(refs: number[], stance: number): Cmd {
+  return [O.STANCE, stance | 0, refs.length, ...refs.map((r) => r | 0)];
+}
 export function setPause(refs: number[], on: boolean): Cmd {
   return [O.SET_PAUSE, on ? 1 : 0, refs.length, ...refs.map((r) => r | 0)];
+}
+/** Priorité de bâtiments consommateurs (0 normale, 1 haute, 2 basse) : qui est servi d'abord quand les ressources manquent. */
+export function setPriority(refs: number[], prio: number): Cmd {
+  return [O.SET_PRIORITY, Math.max(0, Math.min(2, prio | 0)), refs.length, ...refs.map((r) => r | 0)];
 }
 export function toggle(ref: number): Cmd {
   return [O.TOGGLE, ref | 0];

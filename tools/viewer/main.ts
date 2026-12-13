@@ -1,11 +1,16 @@
 // Visualiseur : toutes les unités (ou tous les bâtiments) côte à côte, avec l'angle de caméra du jeu.
 // ?set=units|buildings|items|decor|vehicles  &only=clé1,clé2  &zoom=2 (plus près)  &lo (niveau de détail réduit)
 // &var=2 (variante 2 de chaque modèle : pièces « si:vN ») ou &var=all (chaque modèle une fois par variante, côte à côte)
-// &elev=15 (caméra basse, degrés) &pas=1 (jambes au bout de leur balancement, comme en marche à pleine vitesse ; 0,5 : à mi-course)
+// &elev=15 (caméra basse, degrés) &pas=1 (jambes au bout de leur balancement ; 0,5 : à mi-course, genou plié ; voir render/gait.ts) &recul=1 (canons « recul|… » au plus loin)
 import * as THREE from "three/webgpu";
-import { buildModel, depMatrix, fallbackModel, condShown, parseCond, parseDep, parseStrike, PLAYER_COLORS, withHatches, withVariant } from "../../packages/client/src/models/generator.ts";
+import { buildingSize, buildModel, depMatrix, doorMatrix, fallbackModel, condShown, parseCond, parseDep, parseDoor, parseRecoil, parseStrike, parseWheel, PLAYER_COLORS, unitSize, withHatches, withVariant } from "../../packages/client/src/models/generator.ts";
 import { RECEIVER_CLASSES } from "../../packages/shared/src/data.ts";
 import { teamInstancedMesh, setTeamColor, TEX_PER_TILE_UNIT, TEX_PER_TILE_BUILDING } from "../../packages/client/src/render/materials.ts";
+import { ankleKnee, kneeHip, legAngles, legCode, legFold, splayAngles } from "../../packages/client/src/render/gait.ts";
+import { kneelDrop, legFolds, legMatrix } from "../../packages/client/src/render/legChain.ts";
+import { muzzlesOf } from "../../packages/client/src/render/muzzles.ts";
+import { exitPaths } from "../../packages/client/src/render/sorties.ts";
+import { splayLegs, splayMatrix } from "../../packages/client/src/render/splayLegs.ts";
 import { loadModelTextures, setTexturesEnabled } from "../../packages/client/src/render/textures.ts";
 import { UNIT_MODELS } from "../../assets/models/units.ts";
 import { BUILDING_MODELS } from "../../assets/models/buildings.ts";
@@ -17,6 +22,12 @@ import data from "./data.json";
 import { NATURE_COLOR } from "../../packages/shared/src/data.ts";
 
 const params = new URLSearchParams(location.search);
+/** ?bouches : marque les bouches des armes et tourne les tourelles droit devant (sinon de 0,5 radian) */
+const BOUCHES = params.has("bouches");
+const AIM = BOUCHES ? 0 : 0.5;
+/** ?sorties : trace les chemins de sortie (render/sorties.ts : du fond, vert, jusqu'au pied de la porte, rouge) ; ?porte=1 : portes ouvertes */
+const SORTIES = params.has("sorties");
+const PORTE = Math.max(0, Math.min(1, Number(params.get("porte") ?? 0)));
 const set = params.get("set") ?? "units";
 const only = params.get("only")?.split(",");
 const defs: { key: string; name: string; size: number; w: number; h: number; cls?: number }[] =
@@ -25,7 +36,7 @@ const defs: { key: string; name: string; size: number; w: number; h: number; cls
     : set === "vehicles"
     ? Object.keys(VEHICLE_MODELS).map((k) => ({ key: k, name: k, size: k === "train" ? 2.6 : k === "cargo_drone" ? 1.1 : 0.8, w: 0, h: 0 }))
     : set === "units"
-    ? data.units.map((u: { key: string; name: string; radius: number }) => ({ key: u.key, name: u.name, size: Math.max(0.6, (u.radius * 2.4) / 256), w: 0, h: 0 }))
+    ? data.units.map((u: { key: string; name: string; radius: number; egg?: boolean }) => ({ key: u.key, name: u.name, size: Math.max(0.6, (u.radius * 2.4) / 256), w: 0, h: 0, game: unitSize(u) }))
     : set === "items"
       ? data.items.slice(1).map((it: { key: string; name: string }) => ({ key: it.key, name: it.name, size: 1, w: 0, h: 0 }))
       : data.buildings.map((b: { key: string; name: string; w: number; h: number; reach?: number; cls: number }) => ({ key: b.key, name: b.name, size: Math.max(b.w, b.h) * Math.max(1, b.reach ?? 1), w: b.w, h: b.h, cls: b.cls }));
@@ -38,7 +49,7 @@ const variants = (only ?? [])
     const base = defs.find((d) => d.key === k.replace(/_n\d+$/, ""));
     return base ? { ...base, key: k, name: `${base.name} ${k.slice(-1)}` } : { key: k, name: k, size: 1, w: 1, h: 1 };
   });
-const listed: { key: string; name: string; size: number; w: number; h: number; cls?: number; v?: number }[] = only ? [...defs.filter((d) => only.includes(d.key)), ...variants] : defs;
+const listed: { key: string; name: string; size: number; w: number; h: number; cls?: number; v?: number; game?: number }[] = only ? [...defs.filter((d) => only.includes(d.key)), ...variants] : defs;
 // ?var=all : chaque modèle à variantes répété pour chacune (nom suivi de « vN »)
 const list = params.get("var") === "all" && set !== "decor"
   ? listed.flatMap((d) => {
@@ -112,7 +123,8 @@ if (set === "decor") {
 if (set !== "decor") list.forEach((d, i) => {
   const desc = models[d.key];
   // bâtiments qui reçoivent des objets : avec leurs trappes, comme en jeu
-  const bare = buildModel(desc ?? fallbackModel());
+  // unités et bâtiments : construits comme en jeu (les gros plus finement, voir BIG_UNIT et BIG_BUILDING)
+  const bare = buildModel(desc ?? fallbackModel(), set === "units" ? d.game ?? 0 : set === "buildings" ? buildingSize(d.w) : 0);
   const built = set === "buildings" && d.cls !== undefined && RECEIVER_CLASSES.has(d.cls) && d.w === d.h && d.w > 1 ? withHatches(bare, d.w) : bare;
   const size = new THREE.Vector3();
   built.box.getSize(size);
@@ -120,7 +132,11 @@ if (set !== "decor") list.forEach((d, i) => {
   const s = target / Math.max(size.x, size.z, 0.01);
   const x = (i % cols) * cell;
   const z = Math.floor(i / cols) * cell;
-  const root = new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -0.6 + (Number(params.get("rot") ?? 0) * Math.PI) / 180, 0)), new THREE.Vector3(s, s, s));
+  // ?dep=1 : Porte-faix agenouillé (jambes à cheville pliées, ventre au sol ; render/legChain.ts), comme en jeu
+  const depK = Math.max(0, Math.min(1, Number(params.get("dep") ?? 0)));
+  const kneel = kneelDrop(bare) * depK * depK * (3 - 2 * depK);
+  const folds = legFolds(bare);
+  const root = new THREE.Matrix4().compose(new THREE.Vector3(x, -kneel * s, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -0.6 + (Number(params.get("rot") ?? 0) * Math.PI) / 180, 0)), new THREE.Vector3(s, s, s));
   // la faune (mordeurs, nid) a sa propre couleur, brune
   const fauna = d.key.startsWith("beast_") || d.key === "nest";
   const color = new THREE.Color(set === "items" ? itemColor(d.key) : fauna ? NATURE_COLOR : PLAYER_COLORS[i % 8]);
@@ -133,6 +149,8 @@ if (set !== "decor") list.forEach((d, i) => {
   body.mesh.setMatrixAt(0, root);
   setTeamColor(body, 0, color);
   scene.add(body.mesh);
+  // pattes écartées (« patte… ») : balayage, levée et genou (render/splayLegs.ts)
+  const splays = splayLegs(built);
   for (const p of built.pivots) {
     // ?mods=ark_w_rail,ark_shield2 : améliorations installées (pivots « si:… » et « sauf:… ») ; ?var=2 : variante
     const cond = parseCond(p.name);
@@ -144,17 +162,47 @@ if (set !== "decor") list.forEach((d, i) => {
     // œufs et chrysalides de la Souche : 1 fermé, 0,4 ouvert, 0 fané ; par défaut : fermé)
     const base = cond?.base ?? p.name;
     const steps = parseDep(base);
-    // jambes : au repos, ou au pas (?pas=1 : au bout du balancement d'un pas à pleine vitesse, jambe droite en
-    // arrière, gauche en avant) ; pièce qui frappe : portée par le haut du corps, elle tourne avec lui autour de l'axe de la tourelle
-    const leg = /^jambe/.test(base) ? (/_g\b|_g_|_g$/.test(base) !== /_ar/.test(base) ? -1 : 1) : 0;
-    const pose = steps
+    const door = parseDoor(base);
+    // jambes : au repos, ou au pas (?pas=1 : phase d'un quart de cycle, au bout du balancement, jambe droite en
+    // arrière, gauche en avant ; 0,5 : à mi-course, jambe gauche levée genou plié ; voir render/gait.ts) ; un
+    // tibia (« genou… ») est porté par sa cuisse ; pièce qui frappe : portée par le haut du corps, elle tourne
+    // avec lui autour de l'axe de la tourelle
+    const leg = legCode(base);
+    const pas = Number(params.get("pas") ?? 0);
+    const ang = legAngles((pas * Math.PI) / 2, leg, pas ? 1 : 0, { hip: 0, knee: 0 });
+    const lf = folds.get(base);
+    if (lf && kneel > 0) {
+      const f = legFold(lf, kneel, { hip: 0, knee: 0 });
+      ang.hip += f.hip;
+      ang.knee += f.knee;
+    }
+    const hipName = kneeHip(base);
+    const hip = hipName ? built.pivots.find((h) => (parseCond(h.name)?.base ?? h.name) === hipName)?.origin : undefined;
+    const kneeName = ankleKnee(base);
+    const knee = kneeName ? built.pivots.find((h) => (parseCond(h.name)?.base ?? h.name) === kneeName)?.origin : undefined;
+    // canon qui recule (« recul|… ») : ?recul=1 au plus loin (par défaut : en batterie) ; il vise comme une tourelle
+    const recoil = parseRecoil(base);
+    const recul = Number(params.get("recul") ?? 0);
+    const splay = splays.get(base);
+    const pose = door
+      ? doorMatrix(door, PORTE, 1)
+      : splay
+      ? splayMatrix(new THREE.Matrix4(), p.origin, hip ?? null, splay, splayAngles((pas * Math.PI) / 2, leg, pas ? 1 : 0, { sweep: 0, lift: 0, knee: 0 }), 1).premultiply(new THREE.Matrix4().makeTranslation(-p.origin.x, -p.origin.y, -p.origin.z))
+      : steps
       ? depMatrix(steps, Number(params.get("dep") ?? (set === "units" && !d.key.startsWith("egg_") && !d.key.startsWith("chrysalis") ? 0 : 1)), 1)
-      : leg
-        ? new THREE.Matrix4().makeRotationX(leg * 0.55 * Number(params.get("pas") ?? 0))
-        : new THREE.Matrix4().makeRotationY(/^chenille_p/.test(base) || /^fixe/.test(cond?.base ?? "") ? 0 : 0.5);
+      : hip
+        ? legMatrix(new THREE.Matrix4(), p.origin, hip, knee ?? null, ang, 1).premultiply(new THREE.Matrix4().makeTranslation(-p.origin.x, -p.origin.y, -p.origin.z))
+        : leg
+          ? new THREE.Matrix4().makeRotationX(ang.hip)
+          : recoil
+            ? new THREE.Matrix4().makeRotationY(AIM).multiply(new THREE.Matrix4().makeTranslation(recoil.x * recul, recoil.y * recul, recoil.z * recul))
+            : new THREE.Matrix4().makeRotationY(/^chenille_p/.test(base) || /^fixe/.test(cond?.base ?? "") || parseWheel(base) > 0 ? 0 : AIM);
+    // droïde roulant : « boule » (roulé) ou pièces « deplie… » (déployé) selon ?dep, comme dans le jeu (par défaut : roulé)
+    const fold = /^boule/.test(base) ? 1 - Number(params.get("dep") ?? 0) : /^deplie/.test(base) ? Number(params.get("dep") ?? 0) : 1;
+    if (fold < 1) pose.scale(new THREE.Vector3(1, 1, 1).multiplyScalar(Math.max(0.001, fold)));
     const tur = parseStrike(base) ? built.pivots.find((t) => (parseCond(t.name)?.base ?? t.name) === "tourelle")?.origin : undefined;
     const m = tur
-      ? root.clone().multiply(new THREE.Matrix4().makeTranslation(tur.x, tur.y, tur.z)).multiply(new THREE.Matrix4().makeRotationY(0.5)).multiply(new THREE.Matrix4().makeTranslation(p.origin.x - tur.x, p.origin.y - tur.y, p.origin.z - tur.z))
+      ? root.clone().multiply(new THREE.Matrix4().makeTranslation(tur.x, tur.y, tur.z)).multiply(new THREE.Matrix4().makeRotationY(AIM)).multiply(new THREE.Matrix4().makeTranslation(p.origin.x - tur.x, p.origin.y - tur.y, p.origin.z - tur.z))
       : root.clone().multiply(new THREE.Matrix4().makeTranslation(p.origin.x, p.origin.y, p.origin.z)).multiply(pose);
     pm.mesh.setMatrixAt(0, m);
     setTeamColor(pm, 0, color);
@@ -168,6 +216,40 @@ if (set !== "decor") list.forEach((d, i) => {
   }
   const tri = lo ? built.trianglesLo : built.triangles;
   tris += tri;
+  // ?bouches : bouches des armes (render/muzzles.ts), tourelles droit devant ; rouge : première arme, jaune : deuxième,
+  // vert : troisième
+  if (BOUCHES && set === "units") {
+    const ws = (data.units as { key: string; weapons?: number[] }[]).find((u) => u.key === d.key)?.weapons ?? [];
+    ws.forEach((_, slot) => {
+      for (const m of muzzlesOf(built, String(slot))) {
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(0.045 * Math.max(size.x, size.z), 8, 6), new THREE.MeshBasicNodeMaterial({ color: [0xff2020, 0xffe020, 0x20ff40][slot % 3], depthTest: false }));
+        ball.renderOrder = 10;
+        ball.position.copy(m).applyMatrix4(root);
+        scene.add(ball);
+      }
+    });
+  }
+  // ?sorties : chemins de sortie, du fond (vert) au pied de la porte (rouge)
+  if (SORTIES) {
+    const r = 0.03 * Math.max(size.x, size.z);
+    for (const path of exitPaths(built, set === "units")) {
+      path.forEach((q, k) => {
+        const t = path.length > 1 ? k / (path.length - 1) : 1;
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), new THREE.MeshBasicNodeMaterial({ color: new THREE.Color(0x20ff40).lerp(new THREE.Color(0xff2020), t), depthTest: false }));
+        ball.renderOrder = 10;
+        ball.position.set(q.x, q.y, q.z).applyMatrix4(root);
+        scene.add(ball);
+        if (k === 0) return;
+        const a = new THREE.Vector3(path[k - 1].x, path[k - 1].y, path[k - 1].z).applyMatrix4(root);
+        const b = new THREE.Vector3(q.x, q.y, q.z).applyMatrix4(root);
+        const rod = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.35, r * 0.35, a.distanceTo(b), 6), new THREE.MeshBasicNodeMaterial({ color: 0xffe020, depthTest: false }));
+        rod.renderOrder = 10;
+        rod.position.copy(a).add(b).multiplyScalar(0.5);
+        rod.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+        scene.add(rod);
+      });
+    }
+  }
   placed.push({ pos: new THREE.Vector3(x, 0, z + cell * 0.38), name: d.name + (desc ? "" : " (manquant)") + (built.bodyLo && !lo ? ` (loin ${built.trianglesLo})` : ""), tri });
 });
 const rows = Math.ceil(list.length / cols);

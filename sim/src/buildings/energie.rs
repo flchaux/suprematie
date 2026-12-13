@@ -30,6 +30,10 @@ pub fn fuel_for(bb: &Building, item: u8) -> i32 {
     }
 }
 
+/// Combustibles dans l'ordre où un générateur les prend (dépôt collé, drone, relais, chariot) : le plus riche
+/// d'abord. Le carburant raffiné passe avant l'hydrocarbure brut, que la raffinerie peut encore valoriser.
+pub const FUEL_ORDER: [u8; 3] = [ENERGY_CELL, FUEL, HYDROCARBON];
+
 /// Objet combustible (hydrocarbure, carburant, cellule d'énergie) : le tapis ou le bras qui le
 /// transporte est alimenté par lui et ne s'arrête pas, même hors zone électrique.
 #[inline]
@@ -83,13 +87,15 @@ pub(super) fn feed_generator_from_depot(w: &mut World, b: usize) {
     if depots.is_empty() {
         return;
     }
-    for it in [HYDROCARBON, FUEL, ENERGY_CELL] {
+    for it in FUEL_ORDER {
         let e = fuel_for(&w.buildings[b], it);
         if e <= 0 || w.buildings[b].fuel + e > tank_of(&w.buildings[b]) {
             continue;
         }
         // le premier dépôt collé (plus petit indice ; Transhumants : la soute du réseau la plus proche) qui en a
-        if let Some(&d) = depots.iter().find(|&&d| crate::drones::has(&w.buildings[d].stash, it) > 0) {
+        // priorités (priorite.rs) : un dépôt qui n'a plus de quoi servir tous ses générateurs garde ses dernières
+        // unités pour les plus prioritaires (`depot_keeps`)
+        if let Some(&d) = depots.iter().find(|&&d| crate::drones::has(&w.buildings[d].stash, it) > depot_keeps(w, d, b, it)) {
             crate::drones::take(&mut w.buildings[d].stash, it, 1);
             if w.buildings[b].fuel <= 0 {
                 w.power_dirty = true;
@@ -99,6 +105,50 @@ pub(super) fn feed_generator_from_depot(w: &mut World, b: usize) {
             break;
         }
     }
+}
+
+/// Unités de combustible `it` que le dépôt `d` garde pour les générateurs plus prioritaires que `b` qui le touchent
+/// (Transhumants : de son réseau de transfert) et en veulent (place dans leur réservoir). 0 sans priorité : rien ne
+/// change. Le calcul (pourtour du dépôt) n'est fait que si le dépôt en a peu, au plus autant que de voisins possibles.
+fn depot_keeps(w: &World, d: usize, b: usize, it: u8) -> u16 {
+    let me = crate::priorite::rank(&w.buildings[b]);
+    if me == 0 {
+        return 0;
+    }
+    let has = crate::drones::has(&w.buildings[d].stash, it) as usize;
+    let db = &w.buildings[d];
+    let (dw, dh) = db.size();
+    let net = crate::transfert::members(w, d);
+    if has > 2 * (dw + dh) as usize + net.len() {
+        return 0;
+    }
+    let wants = |g: usize| {
+        let gb = &w.buildings[g];
+        g != b && gb.alive && gb.complete() && gb.owner == db.owner && gb.def().class == BClass::Power && crate::priorite::rank(gb) < me && {
+            let e = fuel_for(gb, it);
+            e > 0 && gb.fuel + e <= tank_of(gb)
+        }
+    };
+    let mut seen: Vec<usize> = Vec::new();
+    for ty in db.y - 1..=db.y + dh {
+        for tx in db.x - 1..=db.x + dw {
+            if !on_face(db.x, db.y, dw, dh, tx, ty) || !w.map.inside(tx, ty) {
+                continue;
+            }
+            let o = w.map.occ[w.map.idx(tx, ty)];
+            if o != 0 && wants((o - 1) as usize) && !seen.contains(&((o - 1) as usize)) {
+                seen.push((o - 1) as usize);
+            }
+        }
+    }
+    if net.len() > 1 {
+        for &g in net {
+            if wants(g as usize) && !seen.contains(&(g as usize)) {
+                seen.push(g as usize);
+            }
+        }
+    }
+    seen.len() as u16
 }
 
 /// Réserve du générateur nomade des Transhumants à sec, et groupe de base de l'Arche au repos (kW) : ce peu sans
@@ -154,6 +204,13 @@ pub fn connect_of(bb: &Building) -> i32 {
     } else {
         bb.def().connect
     }
+}
+
+/// Zone d'alimentation d'un poteau, en cases : [x0, x1[ × [y0, y1[ (emprise élargie de `supply_of`).
+pub fn zone_rect(bb: &Building) -> (i32, i32, i32, i32) {
+    let (w, h) = bb.size();
+    let s = supply_of(bb);
+    (bb.x - s, bb.y - s, bb.x + w + s, bb.y + h + s)
 }
 
 /// Plus grand rayon de zone possible, niveaux compris (rayon de recherche des poteaux).
@@ -222,16 +279,21 @@ pub fn rebuild_power(w: &mut World) {
                 }
             }
         }
-        for i in 0..poles.len() {
-            if souche {
-                break;
-            }
-            let (ax, ay) = w.buildings[poles[i]].center();
-            let ca = connect_of(&w.buildings[poles[i]]);
-            for j in (i + 1)..poles.len() {
-                let (bx, by) = w.buildings[poles[j]].center();
-                let r = ca.min(connect_of(&w.buildings[poles[j]])) * TILE;
-                if crate::fixed::dist2(ax, ay, bx, by) <= (r as i64) * (r as i64) {
+        // deux poteaux sont reliés quand leurs zones ont au moins une case commune, ou quand leurs centres sont
+        // à portée de liaison (la plus petite des deux). Sans le premier test, un relais posé dans le coin
+        // d'une grande zone (générateur principal : 18 ou 27 cases, liaison du relais : 22) restait à part :
+        // il y prenait le réseau du générateur, mais ce qu'il couvrait au-delà formait un réseau sans production.
+        // (centre, portée de liaison et zone de chaque poteau, calculés une fois)
+        let geo: Vec<((i32, i32), i32, (i32, i32, i32, i32))> = if souche {
+            Vec::new()
+        } else {
+            poles.iter().map(|&p| (w.buildings[p].center(), connect_of(&w.buildings[p]), zone_rect(&w.buildings[p]))).collect()
+        };
+        for (i, &((ax, ay), ca, za)) in geo.iter().enumerate() {
+            for (j, &((bx, by), cb, zb)) in geo.iter().enumerate().skip(i + 1) {
+                let r = ca.min(cb) * TILE;
+                let overlap = za.0 < zb.2 && zb.0 < za.2 && za.1 < zb.3 && zb.1 < za.3;
+                if overlap || crate::fixed::dist2(ax, ay, bx, by) <= (r as i64) * (r as i64) {
                     let (ra, rb) = (find(&mut parent, i), find(&mut parent, j));
                     if ra != rb {
                         let (lo, hi) = if ra < rb { (ra, rb) } else { (rb, ra) };
@@ -344,6 +406,7 @@ pub fn power_tick(w: &mut World) {
             n.demand_next = 0;
             n.prod = n.demand;
             n.sat = 1024;
+            (n.dem_hi, n.dem_lo, n.dnext_hi, n.dnext_lo) = (0, 0, 0, 0);
             continue;
         }
         let gens = std::mem::take(&mut w.nets[ni].gens);
@@ -388,6 +451,18 @@ pub fn power_tick(w: &mut World) {
         n.demand = demand as i32;
         n.demand_next = 0;
         n.sat = if demand <= 0 { 1024 } else { ((cap * 1024 / demand) as i32).min(1024) };
+        // priorités (priorite.rs) : la puissance va d'abord aux bâtiments de priorité haute, puis aux normaux (tapis
+        // compris), puis aux bas ; sans demande haute ni basse, `class_sat` rend `sat`, comme avant
+        let (dh, dl) = (n.dnext_hi as i64, n.dnext_lo as i64);
+        (n.dem_hi, n.dem_lo, n.dnext_hi, n.dnext_lo) = (dh as i32, dl as i32, 0, 0);
+        if dh > 0 || dl > 0 {
+            let part = |avail: i64, d: i64| if d <= 0 { 1024 } else { ((avail.max(0) * 1024 / d) as i32).min(1024) };
+            let dm = (demand - dh - dl).max(0);
+            n.sat_hi = part(cap, dh);
+            let left = (cap - dh).max(0);
+            n.sat_mid = part(left, dm);
+            n.sat_lo = part(left - dm, dl);
+        }
         let (prod, dem, owner) = (n.prod, n.demand, n.owner as usize);
         if let Some(p) = w.players.get_mut(owner) {
             p.power_prod += prod;
@@ -403,8 +478,107 @@ pub fn use_power(w: &mut World, b: usize, amount: i32) -> i32 {
     if n == 0 || n >= w.nets.len() {
         return 0;
     }
-    w.nets[n].demand_next += amount;
-    w.nets[n].sat
+    let prio = w.buildings[b].prio;
+    let net = &mut w.nets[n];
+    net.demand_next += amount;
+    // priorités (priorite.rs) : la demande haute ou basse est comptée à part, chacun reçoit la satisfaction de sa classe
+    match prio {
+        crate::priorite::PRIO_NORMAL => {}
+        crate::priorite::PRIO_HIGH => net.dnext_hi += amount,
+        _ => net.dnext_lo += amount,
+    }
+    crate::priorite::class_sat(net, prio)
+}
+
+// ---------- Appoint au combustible reçu ----------
+//
+// Une machine ou une usine qui reçoit du combustible (hydrocarbure, carburant, cellule d'énergie) pour sa recette
+// ou sa file brûle ce qui dépasse son prochain lot quand le réseau ne lui donne pas toute sa puissance, hors zone
+// comprise. Le réseau d'abord : le combustible brûlé est perdu pour la production.
+
+/// Énergie (kW × ticks) que donne un combustible brûlé en appoint par le bâtiment qui le reçoit : le rendement
+/// d'un générateur (`FUEL_HYDROCARBON`, `FUEL_REFINED`, `FUEL_CELL` du réacteur à cristal).
+#[inline]
+pub fn backup_energy(item: u8) -> i32 {
+    match item {
+        HYDROCARBON => FUEL_HYDROCARBON,
+        FUEL => FUEL_REFINED,
+        ENERGY_CELL => FUEL_CELL,
+        _ => 0,
+    }
+}
+
+/// Combustible et quantité que le bâtiment `bb` reçoit, et ce qu'il en garde pour son prochain lot : fabricant
+/// (case de sa recette, `input_need`) ou usine d'unités (`factory_lot`).
+fn fuel_held(bb: &Building, it: u8) -> Option<(u16, u16)> {
+    match bb.def().class {
+        BClass::Crafter if bb.recipe != RECIPE_NONE => {
+            let r = &RECIPES[bb.recipe as usize];
+            let j = r.inputs.iter().position(|x| x.0 == it)?;
+            Some((bb.inv[j], input_need(bb.kind, r.inputs[j])))
+        }
+        BClass::Factory => {
+            let lot = factory_lot(bb, it);
+            (lot > 0).then(|| (factory_has(bb, it), lot))
+        }
+        _ => None,
+    }
+}
+
+/// Combustible en surplus dans le bâtiment `bb` : il en a plus qu'il ne lui en faut pour son prochain lot. Le
+/// plus riche d'abord, comme un générateur (`FUEL_ORDER`).
+pub fn fuel_surplus(bb: &Building) -> Option<u8> {
+    FUEL_ORDER.into_iter().find(|&it| fuel_held(bb, it).is_some_and(|(has, keep)| has > keep))
+}
+
+/// Le bâtiment `bb` reçoit un combustible pour sa recette ou sa file : il peut s'en servir en appoint.
+pub fn fuel_backed(bb: &Building) -> bool {
+    FUEL_ORDER.into_iter().any(|it| fuel_held(bb, it).is_some())
+}
+
+/// Consomme l'énergie du bâtiment pour ce tick (`use_power`) et, pour ce que le réseau ne donne pas, brûle le
+/// combustible en surplus qu'il a reçu (`fuel_surplus`, une unité à la fois, l'énergie gardée dans `fuel`) ;
+/// renvoie la satisfaction (0..1024).
+pub fn use_power_fueled(w: &mut World, b: usize, need: i32) -> i32 {
+    let s = use_power(w, b, need);
+    if s >= 1024 || need <= 0 {
+        return s;
+    }
+    let missing = ((need as i64 * (1024 - s) as i64 + 1023) / 1024) as i32;
+    let bb = &mut w.buildings[b];
+    while bb.fuel < missing {
+        let Some(it) = fuel_surplus(bb) else { break };
+        if bb.def().class == BClass::Factory {
+            bb.stash[it as usize] -= 1;
+        } else {
+            let j = RECIPES[bb.recipe as usize].inputs.iter().position(|x| x.0 == it).unwrap_or(0);
+            bb.inv[j] -= 1;
+        }
+        bb.fuel += backup_energy(it);
+    }
+    if bb.fuel >= missing {
+        bb.fuel -= missing;
+        1024
+    } else {
+        let extra = (bb.fuel as i64 * 1024 / need as i64) as i32;
+        bb.fuel = 0;
+        (s + extra).min(1024)
+    }
+}
+
+/// Fiche : 0 le bâtiment ne reçoit pas de combustible, 1 il peut s'en servir en appoint, 2 il s'en sert en ce
+/// moment (réseau absent ou insuffisant, production en cours, combustible en réserve ou en surplus).
+pub fn fuel_power_state(w: &World, b: usize) -> u8 {
+    let bb = &w.buildings[b];
+    if bb.def().class == BClass::Power || power_need(bb) <= 0 || !fuel_backed(bb) {
+        return 0;
+    }
+    let sat = if bb.net == 0 { 0 } else { w.nets.get(bb.net as usize).map_or(0, |n| crate::priorite::class_sat(n, bb.prio)) };
+    if bb.working && sat < 1024 && (bb.fuel > 0 || fuel_surplus(bb).is_some()) {
+        2
+    } else {
+        1
+    }
 }
 
 /// Production d'un générateur en ce moment (kW) : sa puissance nominale, ou, pour une centrale

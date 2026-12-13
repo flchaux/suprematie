@@ -89,6 +89,9 @@ fn a_save_of_format_19_keeps_its_researches() {
     }
     w.players[1].set_tech(T_ARMORED_TRAINS);
     w.step(&[]);
+    // le format 19 précède les vers des dunes (format 26) : une partie de cette époque n'en a pas
+    w.nature.dunes.worms.clear();
+    w.nature.dunes.vib.clear();
     let old = crate::save::write(&w, 19, &[]);
     let w2 = crate::save::restore(&old).expect("sauvegarde du format 19 lue");
     for p in 0..2 {

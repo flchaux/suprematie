@@ -40,7 +40,6 @@ pub const EV_DIGEST: i32 = 53;
 pub const EV_BURROW: i32 = 54;
 
 /// Armes de la Souche qui laissent une flaque.
-const W_SPITTER: u8 = 64;
 const W_SPORANGIUM: u8 = 82;
 
 #[inline]
@@ -72,7 +71,7 @@ pub fn spill(w: &mut World, owner: u8, x: i32, y: i32, r: i32, dmg: i32, ticks: 
 /// Impact d'une arme de la Souche : la flaque qu'elle laisse.
 pub fn spill_from(w: &mut World, weapon: u8, owner: u8, x: i32, y: i32) {
     match weapon {
-        W_SPITTER if has(w, owner, T_S_ACID) => spill(w, owner, x, y, 300, 6, 100),
+        wi if is_spitter_weapon(wi) && has(w, owner, T_S_ACID) => spill(w, owner, x, y, 300, 6, 100),
         W_GREAT_SPIT if has(w, owner, T_S_ACID) => spill(w, owner, x, y, 420, 8, 120),
         W_SPORANGIUM => spill(w, owner, x, y, 600, 14, 160),
         _ => {}
@@ -261,10 +260,10 @@ pub const ADAPT_PCT: i32 = 20;
 pub fn family(weapon: u8) -> Option<usize> {
     Some(match WEAPONS.get(weapon as usize)?.proj {
         Proj::Bullet | Proj::Rail => 0,
-        Proj::Shell | Proj::Missile | Proj::Bomb | Proj::Torpedo => 1,
-        Proj::Beam | Proj::Plasma | Proj::Ion | Proj::Laser | Proj::Blaster => 2,
+        Proj::Shell | Proj::Missile | Proj::Rocket | Proj::Bomb | Proj::Torpedo => 1,
+        Proj::Beam | Proj::Plasma | Proj::Ion | Proj::Laser | Proj::TwinLaser | Proj::Blaster => 2,
         Proj::Fire => 3,
-        Proj::Bite | Proj::Spit => 4,
+        Proj::Bite | Proj::Spit | Proj::Dart => 4,
     })
 }
 
@@ -511,9 +510,12 @@ pub fn hive_lay(w: &mut World, s: usize) {
     let (fx, fy) = crate::buildings::free_spot_near(w, bx, by, crate::units::pass_mask(Layer::Land));
     let mother = w.unit_id(s);
     let id = w.spawn_unit(U_GNAWER, owner, fx, fy);
+    crate::sorties::from_unit(w, id, s);
     let d = slot_of(id);
     let facing = w.units.facing[s];
     w.units.facing[d] = facing;
+    let stance = w.units.cold[s].stance;
+    crate::postures::give(w, d, stance);
     w.units.cold[d].parent = mother;
     w.units.cold[d].orders.push(Order::Assist { target: mother });
     // même éclosion qu'un œuf pondu par une graine-mère (coque qui se fane, petit qui sort en grandissant)

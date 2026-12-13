@@ -1,12 +1,13 @@
 // Stratégie militaire de l'IA : choix de l'adversaire, rapports de force, objectifs d'attaque sur les cartes
 // de menace (intel.ts) et appels à l'aide entre alliés. Les pelotons (army.ts), les usines et les builders
 // s'en servent pour savoir qui attaquer et où.
-import type { BotBuilding } from "@supreme/shared";
-import { isFauna } from "@supreme/shared";
+import type { BotBuilding, GameData } from "@supreme/shared";
+import { isFauna, hasTech, BUILD_FULL, Layer } from "@supreme/shared";
 import { TILE, dist2 } from "./util.ts";
-import { T } from "./intel.ts";
-import { landComponents } from "./land.ts";
+import { T, kindPowers, type Distress } from "./intel.ts";
+import { landComponents, landNear } from "./land.ts";
 import type { SkirmishAI } from "./ai.ts";
+import { offSand } from "./worms.ts";
 
 /** Adversaire à attaquer : le plus proche encore en vie. */
 /**
@@ -88,6 +89,8 @@ export function analyse(ai: SkirmishAI): void {
  * Objectif d'attaque chez un adversaire (LOUD : plan d'attaque sur les cartes de menace).
  * mode 1 : assaut terrestre (valeur / défense au sol), 2 : frappe aérienne (valeur / antiaérien),
  * 3 : raid (installations isolées, la défense compte beaucoup).
+ * Au sol, un point où un peloton vient d'échouer (repli, objectif trop défendu en route) passe après les autres
+ * pendant 4 minutes (`Army.setAside`).
  */
 export function objective(ai: SkirmishAI, p: number, power: number, landOnly: boolean, mode: number): [number, number] | null {
   const I = ai.intel;
@@ -110,6 +113,7 @@ export function objective(ai: SkirmishAI, p: number, power: number, landOnly: bo
     const dist = Math.sqrt(dist2(x, y, bx, by)) / TILE;
     let score = Math.pow(value, 0.6) / (1 + (threat / Math.max(1, power)) * (mode === 3 ? 5 : 2)) / (1 + dist / 250);
     if (mode !== 2 && threat > power * 1.3) score *= 0.15;
+    if (mode !== 2 && ai.army.setAsideNear(x, y, ai.tick)) score *= 0.1;
     if (score > bs) {
       bs = score;
       best = [x, y];
@@ -122,29 +126,157 @@ export function objective(ai: SkirmishAI, p: number, power: number, landOnly: bo
     const dist = Math.sqrt(dist2(c.x, c.y, bx, by)) / TILE;
     let score = Math.pow(2500, 0.6) / (1 + (threat / Math.max(1, power)) * 2) / (1 + dist / 250);
     if (threat > power * 1.3) score *= 0.15;
+    if (ai.army.setAsideNear(c.x, c.y, ai.tick)) score *= 0.1;
     if (score > bs) best = [c.x, c.y];
   }
   return best;
 }
+
+/** Portée (celle des tourelles lourdes et des bastions) au-delà de laquelle une unité assiège : elle tire hors de leur portée. */
+export const SIEGE_RANGE = 30;
+/** Poids minimal de l'antiaérien au sol quand l'adversaire a des usines aériennes (`anticipate`). */
+export const AA_FLOOR = 1.2;
+
+const roleCache = new WeakMap<GameData, { aa: string[][]; siege: string[][] }>();
+/**
+ * Unités de chaque race (indice : race) par rôle d'anticipation, parmi celles qui sortent d'une usine, d'un pondoir ou
+ * d'un atelier : antiaérien au sol (une arme contre l'air, aucune contre le sol, pas d'aviation : antiaérien mobile,
+ * flak, dards, herses) et siège (portée au sol au-delà de `SIEGE_RANGE` : artillerie, batteries de roquettes,
+ * lance-missiles, tourelles déployables, canons tractés, grands cracheurs, pilonneurs).
+ */
+export function anticipationKinds(data: GameData): { aa: string[][]; siege: string[][] } {
+  let r = roleCache.get(data);
+  if (r) return r;
+  const kp = kindPowers(data).units;
+  const aa: string[][] = [];
+  const siege: string[][] = [];
+  data.units.forEach((u, k) => {
+    if (u.factory !== 1 || u.commander || u.layer === Layer.Air) return;
+    const race = u.race ?? 0;
+    let range = 0;
+    for (const wi of u.weapons) {
+      const w = data.weapons[wi];
+      if (w && w.mask & 3) range = Math.max(range, w.range);
+    }
+    if (kp[k].aa > 0 && kp[k].ground === 0) (aa[race] ??= []).push(u.key);
+    else if (kp[k].ground > 0 && range > SIEGE_RANGE) (siege[race] ??= []).push(u.key);
+  });
+  r = { aa, siege };
+  roleCache.set(data, r);
+  return r;
+}
+
+/**
+ * Usines aériennes adverses (LOUD : on compte les usines de l'adversaire, si bien que l'antiaérien est prêt avant le
+ * premier avion) : usines d'aviation achevées ; une Souche qui sait pondre une espèce ailée capable de frapper le sol
+ * (sa recherche faite) en compte une, ses graines-mères pondant aussi ses volants.
+ */
+export function enemyAirFactories(ai: SkirmishAI): number {
+  const data = ai.ctx.data;
+  const kp = kindPowers(data).units;
+  let n = 0;
+  for (const e of ai.enemyIds) {
+    for (const b of ai.ix.buildingsBy[e] ?? []) if (b.build >= BUILD_FULL && data.buildings[b.kind].factory === 2) n++;
+    const pv = ai.view.players[e];
+    if (pv && data.units.some((u, k) => (u.race ?? 0) === pv.race && pv.race !== 0 && u.layer === Layer.Air && u.factory === 1 && kp[k].ground > 0 && hasTech(pv, u.tech))) n++;
+  }
+  return n;
+}
+
+/**
+ * Défenses fixes de l'adversaire visé par l'armée de terre (puissance au sol de ses bâtiments armés achevés) rapportées
+ * à notre armée mobile (au moins 100) ; 0 sans adversaire joignable.
+ */
+export function siegeRatio(ai: SkirmishAI): number {
+  const t = pickTarget(ai, true);
+  if (t < 0) return 0;
+  return ai.intel.turrets[t] / Math.max(100, ai.intel.land[ai.ctx.slot]);
+}
+
+/**
+ * LOUD, l'anticipation, pour les trois races (poids d'armée : clé d'unité -> poids) :
+ * - l'adversaire a des usines aériennes et son aviation ne domine pas encore (`airRatio` sous 0,5, au-delà les règles
+ *   de chaque race prennent le relais) : l'antiaérien au sol de notre race pèse au moins `AA_FLOOR` ;
+ * - les défenses fixes de l'adversaire visé pèsent plus que notre armée mobile : les poids de siège de notre race
+ *   doublent, plus un (comme la poussée tardive de Turtle ; une clé déjà doublée, `done`, ne l'est pas deux fois).
+ */
+export function anticipate(ai: SkirmishAI, w: Record<string, number>, done: ReadonlySet<string> = new Set()): void {
+  if (ai.level === "facile") return;
+  const K = anticipationKinds(ai.ctx.data);
+  const race = ai.me.race ?? 0;
+  if (ai.airRatio < 0.5 && enemyAirFactories(ai) > 0) for (const key of K.aa[race] ?? []) w[key] = Math.max(w[key] ?? 0, AA_FLOOR);
+  if (siegeRatio(ai) > 1) for (const key of K.siege[race] ?? []) if (!done.has(key)) w[key] = (w[key] ?? 0) * 2 + 1;
+}
+
+/** Gain (cases) qu'un module doit offrir sur le module principal, vers l'adversaire, pour devenir le front ; et sur le
+ * front actuel pour le remplacer. */
+export const FRONT_GAIN = 40;
+const FRONT_KEEP = 20;
+
+/**
+ * LOUD, produire près du front (Industriels ; la Souche a sa règle, souche/index.ts) : l'armée se rassemble devant le
+ * module le plus proche de l'adversaire visé par la terre, s'il en est à `FRONT_GAIN` cases plus près que le module
+ * principal, bâti (5 bâtiments achevés au moins à moins de sa demi-longueur) et tenu (notre défense y vaut la menace) ;
+ * sinon devant la base, comme avant, et toujours quand la base est sous pression. Renvoie le point de ralliement et le
+ * module du front (-1 : la base).
+ */
+export function frontRally(ai: SkirmishAI): { at: [number, number]; front: number } {
+  const [bx, by] = ai.baseCenter();
+  const r0 = (ai.baseRadius() - 8) * TILE;
+  const home = { at: [bx + ai.enemyDir[0] * r0, by + ai.enemyDir[1] * r0] as [number, number], front: -1 };
+  const mods = ai.planner.modules;
+  const t = pickTarget(ai, true);
+  if (t < 0 || ai.underPressure || ai.level === "facile" || mods.length < 2) return home;
+  const [tx, ty] = ai.playerPos(t);
+  const far = (m: { cx: number; cy: number; id: number }) => Math.hypot(m.cx * TILE + TILE / 2 - tx, m.cy * TILE + TILE / 2 - ty) / TILE - (m.id === ai.frontId ? FRONT_KEEP : 0);
+  const mine = ai.ix.buildingsBy[ai.ctx.slot];
+  let best: (typeof mods)[number] | null = null;
+  let bd = far(mods[0]) - FRONT_GAIN;
+  for (const m of mods.slice(1)) {
+    const d = far(m);
+    if (d >= bd) continue;
+    const x = m.cx * TILE + TILE / 2;
+    const y = m.cy * TILE + TILE / 2;
+    let built = 0;
+    for (const b of mine) if (b.build >= BUILD_FULL && (b.x - m.cx) ** 2 + (b.y - m.cy) ** 2 < (m.L / 2) ** 2) built++;
+    if (built < 5 || ai.enemySum(T.Surface, x, y, 30) > ai.friendSum(T.Surface, x, y, 30)) continue;
+    best = m;
+    bd = d;
+  }
+  if (!best) return home;
+  const x = best.cx * TILE + TILE / 2;
+  const y = best.cy * TILE + TILE / 2;
+  const n = Math.hypot(tx - x, ty - y) || 1;
+  const off = (best.L / 2 + 14) * TILE;
+  // ver des dunes : pas de rassemblement sur le sable (worms.ts)
+  const at = landNear(ai, x + ((tx - x) / n) * off, y + ((ty - y) / n) * off, x, y);
+  return { at: offSand(ai, at, x, y, (best.L / 2) * TILE), front: best.id };
+}
+
+/** Durée (ticks) après laquelle un appel à l'aide qui n'est plus renouvelé est oublié. */
+const DISTRESS_TTL = 120;
 
 /** Publie un appel à l'aide pour l'équipe (menace sur une de nos installations). */
 export function postDistress(ai: SkirmishAI, x: number, y: number, power: number, air: boolean, vip = false): void {
   const D = ai.board.distress;
   const me = ai.ctx.slot;
   const old = D.find((d) => d.player === me && d.air === air && d.vip === vip && dist2(d.x, d.y, x, y) < (30 * TILE) ** 2);
-  if (old) Object.assign(old, { x, y, power, tick: ai.tick });
-  else D.push({ x, y, power, tick: ai.tick, player: me, air, vip });
+  // (une alerte oubliée qui reprend est une nouvelle alerte : son début compte pour le harcèlement, army.ts)
+  if (old) Object.assign(old, { x, y, power, since: ai.tick - old.tick < DISTRESS_TTL ? (old.since ?? old.tick) : ai.tick, tick: ai.tick });
+  else D.push({ x, y, power, tick: ai.tick, since: ai.tick, player: me, air, vip });
 }
 
-/** Appel à l'aide auquel un peloton (au point x, y, de puissance donnée) devrait répondre. */
-export function distressFor(ai: SkirmishAI, x: number, y: number, power: number, air: boolean): { x: number; y: number } | null {
+/**
+ * Appels à l'aide auxquels un peloton (au point x, y, de puissance donnée) pourrait répondre, du plus pressant au
+ * moins pressant : un commandant menacé d'abord, puis les nôtres, puis ceux des alliés, les plus proches d'abord.
+ */
+export function distressList(ai: SkirmishAI, x: number, y: number, power: number, air: boolean): Distress[] {
   if (ai.level === "facile") {
     const t = ai.army.threat;
-    return t && !air && ai.tick - t.tick < 60 ? { x: t.x, y: t.y } : null;
+    return t && !air && ai.tick - t.tick < 60 ? [{ x: t.x, y: t.y, power: t.power, tick: t.tick, since: t.tick, player: ai.ctx.slot, air: false, vip: false }] : [];
   }
-  ai.board.distress = ai.board.distress.filter((d) => ai.tick - d.tick < 120 && ai.view.players[d.player]?.alive);
-  let best: { x: number; y: number } | null = null;
-  let bd = Infinity;
+  ai.board.distress = ai.board.distress.filter((d) => ai.tick - d.tick < DISTRESS_TTL && ai.view.players[d.player]?.alive);
+  const l: { d: Distress; score: number }[] = [];
   for (const d of ai.board.distress) {
     if (d.air !== air || ai.tick - d.tick > 40) continue;
     const mine = d.player === ai.ctx.slot;
@@ -152,13 +284,15 @@ export function distressFor(ai: SkirmishAI, x: number, y: number, power: number,
     // un allié : seulement s'il est à portée et si notre aide peut compter
     if (!mine && (dd > (160 * TILE) ** 2 || power < d.power * 0.3)) continue;
     // un commandant menacé passe avant tout (le perdre, c'est perdre la partie)
-    const score = dd * (d.vip ? 0.02 : mine ? 0.25 : 1);
-    if (score < bd) {
-      bd = score;
-      best = { x: d.x, y: d.y };
-    }
+    l.push({ d, score: dd * (d.vip ? 0.02 : mine ? 0.25 : 1) });
   }
-  return best;
+  // (tri stable : à score égal, l'ordre du tableau d'équipe)
+  return l.sort((a, b) => a.score - b.score).map((e) => e.d);
+}
+
+/** Appel à l'aide auquel un peloton (au point x, y, de puissance donnée) devrait répondre en premier. */
+export function distressFor(ai: SkirmishAI, x: number, y: number, power: number, air: boolean): Distress | null {
+  return distressList(ai, x, y, power, air)[0] ?? null;
 }
 
 export function attackTarget(ai: SkirmishAI, p: number): [number, number, number] | null {

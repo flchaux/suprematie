@@ -214,12 +214,13 @@ pub fn empty_stash(w: &mut World, b: usize) {
 
 /// Ordre « relier » : la gare `b` (du joueur `p`) reçoit un véhicule qui fera la navette vers `target`
 /// (gare ou héliport de même type, du joueur ou d'un allié). Relier une gare à elle-même retire ses
-/// véhicules. Le véhicule est payé par les dépôts proches de la gare (voir drones::pay_near).
+/// véhicules. Le véhicule est payé par les stocks proches de la gare (voir drones::pay_at_station). Un refus est
+/// signalé au joueur (liaisons::EV_LINK_FAILED), comme un train acheté qu'aucune voie ne relie à sa gare d'arrivée.
 pub fn link(w: &mut World, p: u8, b: usize, target: u32) {
+    use crate::liaisons::{lack_detail, link_failed, link_target, track_gap, R_COST, R_FULL, R_WAITS};
     let Some(kind) = carrier_kind(w.buildings[b].def().class) else { return };
-    let Some(t) = w.building(target) else { return };
     let src = w.building_ref(b);
-    if t == b {
+    if w.building(target) == Some(b) {
         for ci in 0..w.carriers.len() {
             if w.carriers[ci].alive && w.carriers[ci].a == src {
                 crate::trains::retire(w, ci);
@@ -227,17 +228,23 @@ pub fn link(w: &mut World, p: u8, b: usize, target: u32) {
         }
         return;
     }
-    let tb = &w.buildings[t];
-    if tb.def().class != w.buildings[b].def().class || !tb.complete() || w.team_of(tb.owner) != w.team_of(p) {
-        return;
-    }
+    let t = match link_target(w, p, b, target) {
+        Ok(t) => t,
+        Err(why) => {
+            link_failed(w, p, why, kind as i32, 0);
+            return;
+        }
+    };
     let def = &CARRIERS[kind as usize];
     let n = w.carriers.iter().filter(|c| c.alive && c.a == src).count();
     if n >= def.max_per_station {
+        link_failed(w, p, R_FULL, kind as i32, def.max_per_station as i32);
         return;
     }
     let (x, y) = w.buildings[b].center();
-    if !crate::drones::pay_near(w, p, x, y, def.cost) {
+    if !crate::drones::pay_at_station(w, p, x, y, def.cost) {
+        let lack = lack_detail(w, p, x, y, def.cost);
+        link_failed(w, p, R_COST, kind as i32, lack);
         return;
     }
     let c = Carrier { alive: true, kind, owner: p, a: src, b: target, state: 0, timer: def.dock, ready: true, x, y, ..Carrier::default() };
@@ -246,6 +253,12 @@ pub fn link(w: &mut World, p: u8, b: usize, target: u32) {
         w.carriers[slot] = c;
     } else {
         w.carriers.push(c);
+    }
+    // acheté, mais il attendra à quai : le joueur sait pourquoi le train ne part pas
+    if kind == 0 {
+        if let Some(gap) = track_gap(w, b, t, w.team_of(p)) {
+            link_failed(w, p, R_WAITS, 0, gap);
+        }
     }
 }
 
@@ -710,6 +723,7 @@ fn need_of(w: &World, b: usize, px: i32, py: i32) -> Option<(u8, u16)> {
         }
         BClass::Silo => MISSILE_COST.iter().enumerate().map(|(j, &(it, n))| (it, n.saturating_sub(bb.inv[j]))).collect(),
         BClass::AntiMissile => INTERCEPTOR_COST.iter().enumerate().map(|(j, &(it, n))| (it, n.saturating_sub(bb.inv[j]))).collect(),
+        BClass::TacLauncher => TAC_MISSILE_COST.iter().enumerate().map(|(j, &(it, n))| (it, n.saturating_sub(bb.inv[j]))).collect(),
         _ => Vec::new(),
     };
     let owner = bb.owner;
@@ -730,6 +744,35 @@ fn blocked_output(w: &World, b: usize, px: i32, py: i32) -> bool {
         _ => (false, 0),
     };
     blocked && crate::drones::store_with_room(w, bb.owner, px, py, ROBOPORT_RANGE * TILE, it).is_some()
+}
+
+/// Stocks où puisent les robots des bases de `p` dont la zone (ROBOPORT_RANGE cases, entre centres) couvre
+/// (x, y) : les stocks utilisables à moins de ROBOPORT_RANGE cases de l'une d'elles, (distance² à (x, y),
+/// stock), du plus proche de (x, y) au plus loin. Sert aux paiements immédiats (drones::pay_stores) : une
+/// amélioration se paie aussi dans le réseau des robots qui couvre le bâtiment.
+pub fn robot_stores(w: &World, p: u8, x: i32, y: i32) -> Vec<(i64, crate::drones::Store)> {
+    let r = ROBOPORT_RANGE * TILE;
+    let r2 = r as i64 * r as i64;
+    let mut bases: Vec<usize> = Vec::new();
+    w.grid.query_buildings(x, y, r, |o| bases.push(o));
+    bases.sort_unstable();
+    bases.dedup();
+    bases.retain(|&o| {
+        let ob = &w.buildings[o];
+        let (ox, oy) = ob.center();
+        ob.alive && ob.complete() && ob.owner == p && ob.def().class == BClass::Roboport && crate::fixed::dist2(x, y, ox, oy) <= r2
+    });
+    let mut v = Vec::new();
+    for o in bases {
+        let (ox, oy) = w.buildings[o].center();
+        for (_, st) in crate::drones::stores_near(w, p, ox, oy, r) {
+            let (sx, sy) = st.pos(w);
+            v.push((crate::fixed::dist2(x, y, sx, sy), st));
+        }
+    }
+    v.sort_unstable();
+    v.dedup();
+    v
 }
 
 /// Base de robots : énergie à chaque tick, distribution des tâches toutes les 20 ticks.
@@ -767,6 +810,8 @@ pub fn tick_roboport(w: &mut World, b: usize) {
     w.grid.query_buildings(cx, cy, r, |o| cands.push(o));
     cands.sort_unstable();
     cands.dedup();
+    // priorités (priorite.rs) : les robots servent d'abord les machines prioritaires, l'ordre d'avant à priorité égale
+    crate::priorite::sort_by_rank(w, &mut cands);
     let cap = CARRIERS[2].capacity;
     idle.reverse();
     for o in cands {

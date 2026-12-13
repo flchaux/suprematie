@@ -117,6 +117,10 @@ pub fn weapons_of(w: &World, s: usize) -> ([u8; 2], usize) {
     let mut n = def.weapons.len().min(2);
     let mut v = [0u8; 2];
     v[..n].copy_from_slice(&def.weapons[..n]);
+    // cracheur de la Souche : sa portée grandit avec l'expérience (une arme par niveau)
+    if w.units.kind[s] == U_SPITTER {
+        v[0] = spitter_weapon(w.units.cold[s].lvl);
+    }
     let mods = w.units.cold[s].mods;
     if mods != 0 {
         let kind = w.units.kind[s];
@@ -164,6 +168,8 @@ pub fn mod_weapon(kind: u16, m: u8) -> Option<(usize, u8)> {
         (U_DROVER, M_DROVER_BREACH) => (0, W_DROVER_BREACH),
         (U_DROVER, M_DROVER_ROCKETS) => (1, W_DROVER_ROCKETS),
         (U_HERDER, M_HERDER_RAIL) => (0, W_HERDER_RAIL),
+        (U_T_ROLL_DROID, M_DROID_TWIN) => (0, W_T_DROID_TWIN),
+        (U_T_ROLL_DROID, M_DROID_HEAVY) => (0, W_T_DROID_HEAVY),
         (U_HERDER, M_HERDER_REVOLVER) => (0, W_HERDER_REVOLVER),
         (U_HERDER, M_HERDER_FLAME) => (0, W_HERDER_FLAME),
         (U_HERDER, M_HERDER_ROCKETS) => (1, W_HERDER_ROCKETS),
@@ -177,6 +183,9 @@ pub fn mod_weapon(kind: u16, m: u8) -> Option<(usize, u8)> {
 /// sol). Transhumants : la plus grande des armes qui peuvent viser cette cible ; autres races : de toutes.
 pub fn attack_range(w: &World, s: usize, target: u32) -> i32 {
     let kind = w.units.kind[s];
+    if kind == U_SPITTER {
+        return WEAPONS[spitter_weapon(w.units.cold[s].lvl) as usize].range;
+    }
     if udef(kind).race != RACE_TRANSH {
         return crate::units::max_range(kind);
     }
@@ -189,6 +198,20 @@ pub fn attack_range(w: &World, s: usize, target: u32) -> i32 {
     }
     let best = v[..n].iter().map(|&wi| &WEAPONS[wi as usize]).filter(|d| d.mask & want != 0).map(|d| d.range).max();
     best.unwrap_or_else(|| crate::units::max_range(kind))
+}
+
+/// Portée minimale (cases) de l'unité `s` contre `target` (NONE : tir au sol) : la plus petite de celles des armes qui
+/// peuvent la viser, 0 si l'une d'elles n'en a pas ou si la cible vole. Plus près, elle ne peut pas tirer : en ordre
+/// d'attaque, elle recule (voir units::back_off).
+pub fn attack_min_range(w: &World, s: usize, target: u32) -> i32 {
+    if w.unit(target).is_some_and(|t| udef(w.units.kind[t]).layer == Layer::Air) {
+        return 0;
+    }
+    let (v, n) = weapons_of(w, s);
+    if crate::troupeau::closes_in(w, s) {
+        return WEAPONS[v[0] as usize].min_range;
+    }
+    v[..n].iter().map(|&wi| &WEAPONS[wi as usize]).filter(|d| d.mask & !M_AIR != 0).map(|d| d.min_range).min().unwrap_or(0)
 }
 
 /// Vitesse de l'unité `s` (sous-unités par tick), améliorations et surcharge comprises.
@@ -236,10 +259,10 @@ pub fn unit_armor(w: &World, s: usize, dmg: i32) -> i32 {
         U_ARK => match at(mods, SLOT_HULL) {
             M_PLATE1 => 85,
             M_PLATE2 => 70,
-            M_REACTIVE if WEAPONS.get(w.hit_weapon as usize).is_some_and(|d| matches!(d.proj, Proj::Shell | Proj::Missile | Proj::Bomb | Proj::Fire)) => 50,
+            M_REACTIVE if WEAPONS.get(w.hit_weapon as usize).is_some_and(|d| matches!(d.proj, Proj::Shell | Proj::Missile | Proj::Rocket | Proj::Bomb | Proj::Fire)) => 50,
             _ => 100,
         },
-        U_MASTIFF | U_SHEPHERD | U_DROVER | U_HERDER if crate::troupeau::blast_guard(mods) && WEAPONS.get(w.hit_weapon as usize).is_some_and(|d| matches!(d.proj, Proj::Shell | Proj::Missile | Proj::Bomb)) => crate::troupeau::BLAST_PCT,
+        U_MASTIFF | U_SHEPHERD | U_DROVER | U_HERDER if crate::troupeau::blast_guard(mods) && WEAPONS.get(w.hit_weapon as usize).is_some_and(|d| matches!(d.proj, Proj::Shell | Proj::Missile | Proj::Rocket | Proj::Bomb)) => crate::troupeau::BLAST_PCT,
         U_CH_HOLD if has(mods, M_HOLD_ARMOR) => 50,
         U_CH_HOLD => 100,
         _ => (100 - fitted(mods).map(|d| d.armor as i64).sum::<i64>()).max(10),
@@ -335,6 +358,7 @@ pub fn tick_unit(w: &mut World, s: usize) {
         c.reveal = if moving { c.reveal.max(NET_REST) } else { c.reveal.saturating_sub(1) };
     }
     crate::troupeau::tick(w, s);
+    crate::guerilla::auto_smoke(w, s);
     if w.tick.is_multiple_of(20) {
         let k: i64 = fitted(w.units.cold[s].mods).map(|d| d.regen as i64).sum();
         let max = w.max_hp(s);
@@ -556,14 +580,14 @@ pub fn building_shield(bb: &Building) -> (i32, i32) {
 
 /// Arme d'un bâtiment (canon long du bastion, affût antiaérien).
 #[inline]
-pub fn building_weapon(bb: &Building) -> i8 {
+pub fn building_weapon(bb: &Building) -> i16 {
     if bb.mods == 0 {
         return bb.def().weapon;
     }
     match (fit(bb) == M_BASTION_LONG, spec(bb) == M_BASTION_FLAK) {
-        (true, true) => W_BASTION_LONG_DUAL as i8,
-        (true, false) => W_BASTION_LONG as i8,
-        (false, true) => W_BASTION_DUAL as i8,
+        (true, true) => W_BASTION_LONG_DUAL as i16,
+        (true, false) => W_BASTION_LONG as i16,
+        (false, true) => W_BASTION_DUAL as i16,
         _ => bb.def().weapon,
     }
 }
@@ -1122,6 +1146,7 @@ fn update_turrets(w: &mut World, i: usize, s: usize, left: bool) {
                     let d = dist(bx, by, px, py).max(1);
                     let (ox, oy) = (bx + (px - bx) * br.min(d) / d, by + (py - by) * br.min(d) / d);
                     let uid = w.spawn_unit(TURRET_KINDS[t.kind as usize % 3], owner, ox, oy);
+                    crate::sorties::from_unit(w, uid, if from_car { crate::convoi::car_unit(w, i, car).unwrap_or(s) } else { s });
                     let u = slot_of(uid);
                     w.units.hp[u] = ((w.max_hp(u) as i64 * t.hp as i64 / 1000) as i32).max(1);
                     w.units.facing[u] = w.trig.atan2((py - ay) as i64, (px - ax) as i64);
@@ -1160,6 +1185,8 @@ fn update_turrets(w: &mut World, i: usize, s: usize, left: bool) {
                         let idle = c.orders.is_empty();
                         let near = dist(w.units.x[u], w.units.y[u], bx, by) <= br + TILE * 3 / 2;
                         if !lost && (near || t.timer >= RETURN_MAX) {
+                            let home = if from_car { crate::convoi::car_unit(w, i, car).unwrap_or(s) } else { s };
+                            crate::sorties::board(w, t.unit, home);
                             t.hp = embark(w, u);
                             t.unit = NONE;
                             t.state = TU_ABOARD;
@@ -1378,6 +1405,7 @@ fn update_workshop(w: &mut World, i: usize, s: usize, pct: u32) {
     let (fx, fy) = buildings::free_spot_near(w, x.clamp(0, mx), y.clamp(0, my), crate::units::pass_mask(udef(kind).layer));
     let id = w.spawn_unit(kind, p, fx, fy);
     w.units.facing[slot_of(id)] = w.units.facing[s];
+    crate::sorties::from_unit(w, id, from);
     let kit = std::mem::take(&mut w.arks[i].kit);
     crate::gabarits::deliver(w, slot_of(id), kit);
     let q = &mut w.arks[i].queue;

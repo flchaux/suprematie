@@ -15,6 +15,7 @@ import { T } from "../intel.ts";
 import { commander } from "../commander.ts";
 import type { TranshAI } from "./ai.ts";
 import { modsOf } from "./upgrades.ts";
+import { ORDER_PLANT } from "./guerilla.ts";
 
 const MIN = 1200;
 const CELL = 8; // cases par côté d'une case de reconnaissance
@@ -170,6 +171,8 @@ export function scoutsThink(ai: TranshAI, out: Cmd[]): void {
   }
   const taken = new Set(ai.scoutGoal.values());
   for (const s of ai.unitsOf("tracker").filter((t) => ai.scoutGoal.has(t.id))) {
+    // (en route pour planter une balise sismique : guerilla.ts)
+    if (s.order === ORDER_PLANT) continue;
     const goal = ai.scoutGoal.get(s.id);
     const hp = s.hp / ai.ctx.data.units[s.kind].hp;
     if (goal === -1 && hp > 0.8) ai.scoutGoal.set(s.id, -2);

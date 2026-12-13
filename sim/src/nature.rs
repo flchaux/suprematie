@@ -195,6 +195,10 @@ pub struct Nature {
     pub breed: Vec<Breed>,
     /// nids greffés (apprivoisés par la Souche)
     pub dens: Vec<Den>,
+    /// vers des dunes et vibrations du sable (voir ver.rs) ; présents même sans faune
+    pub dunes: crate::ver::Dunes,
+    /// invasions de tripodes (voir invasion.rs) ; seulement avec la faune
+    pub invasion: crate::invasion::Invasion,
 }
 
 /// Réplicateur à faire naître (bâtiment dévoré) : position et réplicateur auteur.
@@ -205,7 +209,7 @@ pub struct Breed {
     pub author: u32,
 }
 crate::ser_struct!(Breed { x, y, author });
-crate::ser_struct!(Nature { level, owner, nests, raids, next_expand, max_nests, max_beasts; since 2: ruins, breed; since 5: dens });
+crate::ser_struct!(Nature { level, owner, nests, raids, next_expand, max_nests, max_beasts; since 2: ruins, breed; since 5: dens; since 26: dunes; since 27: invasion });
 
 impl Nature {
     pub fn new(level: u8, owner: u8, map_w: i32) -> Nature {
@@ -576,6 +580,10 @@ pub(crate) fn spawn_beast(w: &mut World, i: usize, kind: u16) -> bool {
     let id = w.spawn_unit(kind, owner, x, y);
     if let Some(s) = w.unit(id) {
         w.units.facing[s] = a;
+    }
+    // elle sort de la gueule du nid (rendu seul)
+    if let Some(b) = w.building(w.nature.nests[i].b) {
+        crate::sorties::from_building(w, id, b);
     }
     w.nature.nests[i].horde.push(id);
     true

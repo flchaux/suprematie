@@ -13,6 +13,7 @@ import type { GameClient } from "./client.ts";
 import { TILE } from "./clientConsts.ts";
 import { ownBuilders } from "./clientBuildings.ts";
 import { planUnder, plansInRect, selectPlans, setPlanSel } from "./clientPlans.ts";
+import { factoriesFrom, factoryQuery, quickPick, scanQuick, type QuickId } from "./quickSelect.ts";
 
 export function findBuilding(c: GameClient, ref: number): { ref: number; kind: number; owner: number; x: number; y: number } | null {
   const f = c.frame;
@@ -68,6 +69,43 @@ export function selectIdleEngineer(c: GameClient, back = false): void {
   if (c.scene) {
     c.scene.target.x = next.x;
     c.scene.target.z = next.y;
+  }
+  sfx.click();
+  c.updateUi();
+}
+
+const QUICK_NONE: Record<QuickId, string> = { workers: "Aucun ouvrier", commander: "Plus de commandant", factories: "Aucune usine terminée" };
+
+/** Nos usines terminées, toutes (pas seulement celles de l'écran) : requête au Worker, gardée dans `c.quickFactories`. */
+export async function refreshQuickFactories(c: GameClient): Promise<void> {
+  if (!c.data || ui.me < 0) return;
+  c.quickFactoriesAt = performance.now();
+  const rows = await c.query<number[] | null>("quickFactories", factoryQuery(c.data, ui.me));
+  if (rows && c.data) c.quickFactories = factoriesFrom(c.data, rows);
+}
+
+/** Barre de sélection rapide (game/quickSelect.ts) : bouton ou raccourci. */
+export async function quickSelect(c: GameClient, id: QuickId): Promise<void> {
+  if (!c.frame || !c.data || ui.me < 0) return;
+  // usines : la liste à jour (une usine finie ou détruite depuis la dernière relecture)
+  if (id === "factories") await refreshQuickFactories(c);
+  const f = c.frame;
+  if (!f || !c.data) return;
+  const s = scanQuick(c.data, f.buf, f.unitOff, f.nUnits, ui.me, c.quickFactories);
+  const p = quickPick(id, s, c.selected, c.quickLast);
+  if (!p.ids.length) {
+    pushMessage(QUICK_NONE[id]);
+    sfx.error();
+    return;
+  }
+  c.selected = new Set(p.ids);
+  c.quickLast = { id, ids: p.ids };
+  ui.selDeposit = null;
+  if (ui.selPlans.length || ui.selPlan) setPlanSel(c, []);
+  if (p.focus && c.scene) {
+    c.scene.target.x = p.focus.x;
+    c.scene.target.z = p.focus.y;
+    c.scene.clampCamera();
   }
   sfx.click();
   c.updateUi();

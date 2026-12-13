@@ -5,8 +5,12 @@
 // les coques vides des œufs éclos.
 import * as THREE from "three/webgpu";
 import { UNIT_WORDS, UF, Layer } from "@supreme/shared";
-import { condShown, depMatrix, strikePhase, variantOf, withTow, withVariant } from "../../models/generator.ts";
+import { condShown, depMatrix, doorMatrix, recoilPhase, strikePhase, unitSize, variantOf, wheelAngle, withTow, withVariant } from "../../models/generator.ts";
 import { BIRTH_TIME, birthScale, CHRYSALIS_STILL, chrysalisPose, eggPose, HUSK_LIFE, huskPose } from "../eggAnim.ts";
+import { footfalls, GAIT_STILL, gaitAmp, halfStride, KNEEL_TIME, legAngles, legFold, splayAngles, splayStride, stanceDrop, stepSurge, stepWeight, surgeCadence, type LegAngles, type SplayAngles } from "../gait.ts";
+import { splayMatrix } from "../splayLegs.ts";
+import { legMatrix } from "../legChain.ts";
+import { boardPose, doorAt, doorLive, EGG_GAP, emergePose, EXIT_GAP, exitTime, pathLength, type ExitPose } from "../sorties.ts";
 import { setTeamColor } from "../materials.ts";
 import { groundHeight, HSCALE } from "../terrain.ts";
 import type { Entities } from "../entities.ts";
@@ -24,11 +28,27 @@ const WORM_RISE = 20;
 const WORM_SINK = 1.8;
 const WORM_PITCH = 1.6;
 const WORM_DROP = 0.8;
+/** Ver des dunes : durées de la remontée et de la plongée (ticks, RISE_TICKS et DIVE_TICKS de sim/src/ver.rs). */
+const DUNE_RISE = 20;
+const DUNE_DIVE = 30;
+/** Tripode de l'invasion : il se déplie en sortant du cratère, puis s'élève pour repartir (ticks, UNFOLD_TICKS et
+ * LEAVE_TICKS de sim/src/invasion.rs) ; hauteur atteinte au bout de l'envol (cases). */
+const TRIPOD_UNFOLD = 40;
+const TRIPOD_LEAVE = 60;
+const TRIPOD_LIFT = 60;
+/** Mine IEM enfouie : enfoncement (part de sa hauteur). */
+const MINE_DEPTH = 0.75;
 const smooth = (t: number): number => t * t * (3 - 2 * t);
 /** Temporaires des passes (aucune allocation par image) : repère d'une pièce mobile, teinte d'une unité qui
  * passe une porte. */
 const PIV_BASE = new THREE.Matrix4();
+const LEG: LegAngles = { hip: 0, knee: 0 };
+const FOLD: LegAngles = { hip: 0, knee: 0 };
+const SPLAY: SplayAngles = { sweep: 0, lift: 0, knee: 0 };
 const GHOST_TINT = new THREE.Color(0xa8e8ff);
+/** Sorties et embarquements (sorties.ts) : pose calculée, place de l'unité dans la partie. */
+const POSE: ExitPose = { x: 0, y: 0, z: 0, dir: 0, scale: 1, waiting: false };
+const END = { x: 0, y: 0, z: 0 };
 
 /** Unités de l'image : icône en vue stratégique ou au radar, sinon modèle animé et ses repères. */
 export function drawUnits(e: Entities, ctx: FrameCtx): void {
@@ -109,15 +129,10 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     st.lx = x;
     st.lz = z;
     st.seen = e.animFrame;
-    // droïde roulant : passage progressif de la boule au déploiement (0 : roulé, 1 : déployé)
-    const depT = flags & UF.DEPLOYED ? 1 : 0;
-    st.dep = (st.dep ?? depT) + Math.max(-dt * 4, Math.min(dt * 4, depT - (st.dep ?? depT)));
     const emerge = st.warp !== undefined ? Math.min(1, (now - st.warp) / 350) : 1;
     const per = Math.hypot(buf[o + 2] - buf[o + 4], buf[o + 3] - buf[o + 5]) / TILE; // cases par tick
     const vmax = Math.max(0.1, def.speed / 10); // cases par seconde
     const walk = Math.min(1, (per * 20) / vmax);
-    const stride = Math.max(0.4, km.height * 0.7);
-    st.phase += ((per * 20 * dt) / stride) * Math.PI;
     // chenillard des Transhumants : déploiement (15 s) ou repli (10 s) ; stabilisateurs sortis de 0 à 1
     const packing = (buf[o + 1] >>> 29) & 1 ? 1 : (buf[o + 1] >>> 30) & 1 ? 2 : 0;
     if (packing !== (st.pack ?? 0)) {
@@ -131,12 +146,29 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     const hasMod = nVar > 1 ? withVariant(modOf(id), variantOf(id, nVar)) : modOf(id);
     // chenillard attelé à l'Arche (bit 31) : son timon (pièces « si:attele »)
     const has = buf[o + 1] < 0 ? withTow(hasMod) : hasMod;
+    // droïde roulant : passage progressif de la roue au déploiement (0 : roulé, 1 : déployé) ; il se déplie
+    // pendant le délai de la simulation (bit 29, « se déploie » : ROLL_DEPLOY_TICKS, 0,6 s ; 0,3 s avec le
+    // déploiement éclair du droïde nomade) et se replie en 0,3 s
+    const depT = flags & UF.DEPLOYED || (buf[o + 1] >>> 29) & 1 ? 1 : 0;
+    // (transport qui débarque : il se pose en KNEEL_TIME, le temps de la simulation, et repart de même ; le Porte-faix
+    // s'agenouille)
+    const lands = km.kneel > 0 || def.carry > 0;
+    const depV = lands ? dt / KNEEL_TIME : depT > (st.dep ?? depT) ? dt / (has("t_droid_quick") ? 0.3 : 0.6) : dt / 0.3;
+    st.dep = (st.dep ?? depT) + Math.max(-depV, Math.min(depV, depT - (st.dep ?? depT)));
     // (vérins rapides : deux fois moins long)
     const worm = def.key === "chasm_worm";
-    const packLen = queen ? 60 : worm ? (packing === 1 ? WORM_DIVE : WORM_RISE) : def.turret ? (packing === 1 ? 40 : 30) : (packing === 1 ? 300 : 200) / (packing && e.quickKeys.some(has) ? 2 : 1);
+    const dune = def.key === "dune_worm";
+    const tripod = def.key === "tripod";
+    const packLen = queen ? 60 : worm ? (packing === 1 ? WORM_DIVE : WORM_RISE) : dune ? (packing === 1 ? DUNE_DIVE : DUNE_RISE) : tripod ? (packing === 1 ? TRIPOD_LEAVE : TRIPOD_UNFOLD) : def.turret ? (packing === 1 ? 40 : 30) : (packing === 1 ? 300 : 200) / (packing && e.quickKeys.some(has) ? 2 : 1);
     const packT = packing ? Math.min(1, (f.tick - (st.packTick ?? f.tick) + alpha) / packLen) : 0;
     // animations décrites dans le modèle (pivots « dep|… ») : avancement 0 replié, 1 déployé
-    let depP = packing === 1 ? packT : packing === 2 ? 1 - packT : def.turret && flags & UF.DEPLOYED ? 1 : 0;
+    let depP = packing === 1 ? packT : packing === 2 ? 1 - packT : lands ? (st.dep ?? 0) : def.turret && flags & UF.DEPLOYED ? 1 : 0;
+    // Porte-faix qui débarque : les jambes plient, le ventre descend jusqu'au sol (pieds posés, à plat), puis la rampe
+    // de la soute s'abaisse (pivot « dep|… » du modèle, sur la fin de l'avancement)
+    const kneel = km.kneel > 0 ? smooth(st.dep ?? 0) * km.kneel : 0;
+    bob -= kneel;
+    // transport aérien qui débarque : il atterrit (son altitude descend jusqu'au sol), puis redécolle en repartant
+    if (def.carry > 0 && def.layer === Layer.Air) bob -= smooth(st.dep ?? 0) * (def.altitude / TILE);
     // frappe ou tir (mâchoire, mât émetteur, mortier) : part au tick où l'unité tire ou mord
     if (flags & UF.FIRING && st.hitTick !== f.tick) {
       st.hitTick = f.tick;
@@ -144,7 +176,41 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     }
     // jambes télescopiques : tout le modèle est rehaussé
     if (km.built.lift) for (const [k, h] of km.built.lift) if (has(k)) bob += h * km.scale;
-    if (walk > 0.05 && km.legs) bob += Math.abs(Math.sin(st.phase)) * 0.025 * km.height * walk;
+    // jambes : la phase avance de π par demi-pas, dont la longueur vient de la hauteur des hanches (le pied en
+    // appui reste posé : gait.ts) ; l'amplitude monte en marche et retombe à l'arrêt (pose de repos) ; le corps
+    // descend un peu au bout du pas, pour que le pied en appui touche le sol. Sans jambes (roue du droïde) :
+    // d'après la taille du modèle
+    const hipY = km.hipY + bob;
+    const stride = km.legs ? (km.splayed ? splayStride(hipY) : halfStride(hipY)) : Math.max(0.4, km.height * 0.7);
+    st.phase += ((per * 20 * dt) / stride) * Math.PI;
+    const amp = (st.amp = gaitAmp(st.amp ?? 0, per > GAIT_STILL, dt));
+    // (pattes écartées : le pied en appui balaie à hauteur constante, le corps ne descend pas)
+    if (amp > 0 && km.legs && !km.splayed) bob -= stanceDrop(hipY, legAngles(st.phase, 1, amp, LEG).hip);
+    // jambes : le corps avance par poussées, au rythme des pieds posés, de part et d'autre de la position de la
+    // simulation ; moins pour un bipède, pas du tout pour une petite unité rapide (gait.ts, stepSurge)
+    const surge = amp > 0 && km.legs ? stepSurge(st.phase) * stride * amp * km.surge * surgeCadence((per * 20) / stride) : 0;
+    // grande unité qui marche : à chaque pose de pied, poussière autour d'elle, grondement et secousse (relevés ici,
+    // joués par le client : Entities.steps)
+    const fall = footfalls(st.phase);
+    if (km.legs && fall !== st.steps) {
+      // (pas dans l'eau : le léviathan qui nage ne gronde pas)
+      const w = st.steps !== undefined && amp > 0.5 && groundHeight(e.map, x, z) > e.map.waterLevel * HSCALE ? stepWeight(unitSize(def)) : 0;
+      st.steps = fall;
+      if (w > 0) {
+        const r = (def.radius / TILE) * (0.7 + 0.3 * w);
+        for (let k = 0; k < 3; k++) {
+          const a = facing + (fall % 2 ? 0.6 : -0.6) + (k - 1) * 1.9 + Math.random() * 0.5;
+          fx.dirt(x + Math.cos(a) * r, z + Math.sin(a) * r, 0.6 + 1.6 * w);
+        }
+        if (e.nSteps < e.steps.length) {
+          const s = e.steps[e.nSteps++];
+          s.x = x;
+          s.z = z;
+          s.w = w;
+          s.metal = def.race !== 1 && !def.key.startsWith("beast_");
+        }
+      }
+    }
     tmpQ.setFromAxisAngle(UP, Math.PI / 2 - facing);
     // œuf de la Souche : il respire, s'agite avant d'éclore, puis ouvre ses lèvres (le temps restant tient
     // la place de l'angle de tourelle) ; organisme qui vient d'en sortir : il grandit
@@ -182,6 +248,18 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         queenRoots(e, x, y, z, rootK, km.height, cslot(owner));
       }
     }
+    // tripode : il sort du cratère en se dressant (bit 30), ou s'élève dans le ciel en crachant des jets verts (bit 29)
+    if (tripod && packing === 2) {
+      bob -= (1 - smooth(packT)) * km.height * 0.85;
+      grow *= 0.7 + 0.3 * packT;
+    } else if (tripod && packing === 1) {
+      bob += packT * packT * TRIPOD_LIFT;
+      if (visible) fx.podLift(x, y + bob + km.height * 0.5, z, dt);
+    }
+    // mine IEM ou à charge creuse armée (camouflée, bit 27) : enfouie, seul son dôme dépasse
+    if ((def.key === "emp_mine" || def.key === "t_shaped_mine") && (buf[o + 1] >>> 27) & 1) bob -= MINE_DEPTH * km.height;
+    // machine paralysée (ions, impulsion) : arcs électriques qui crépitent
+    if (flags & UF.STUNNED && visible) fx.stunned(x, y + bob, z, Math.max(0.5, (def.radius * 2) / TILE), dt);
     // Reine qui apprivoise un nid : elle se dresse et se balance, des spores volent de sa tête vers le nid
     if (queen && buf[o + 8] >>> 24 === ORDER_TAME && (!enemy || visible)) {
       const tx = (buf[o + 8] & 0xfff) + 0.5;
@@ -235,10 +313,60 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         }
       }
     }
-    const sc = km.scale * (0.05 + 0.95 * emerge) * grow;
+    // ver des dunes : il crève le sable en se dressant (remontée), se balance lentement dehors, puis s'enfonce tout
+    // droit (plongée) ; le sable jaillit tout autour pendant qu'il monte ou descend
+    if (dune) {
+      const under = packing === 1 ? packT : packing === 2 ? 1 - packT : 0;
+      bob -= smooth(under) * km.height * 1.05;
+      const side = tmpV2.set(-Math.sin(facing), 0, Math.cos(facing));
+      tmpQ.premultiply(tmpQ2.setFromAxisAngle(side, under === 0 ? 0.05 * Math.sin(simT * 1.3 + id) : -0.25 * under));
+      if (dt > 0 && packing && Math.random() < dt * 40) {
+        const a = Math.random() * Math.PI * 2;
+        const d = (0.4 + Math.random() * 0.8) * (def.radius / TILE);
+        fx.dirt(x + Math.cos(a) * d, z + Math.sin(a) * d, 2.4);
+      }
+    }
+    // sortie de sa source (usine, couveuse, atelier, transport qui débarque…) : elle part du fond de la source, suit
+    // son chemin de sortie, puis rejoint sa place ; avant son tour, elle attend cachée (sorties.ts)
+    let px = x + Math.cos(facing) * surge;
+    let py = y + bob;
+    let pz = z + Math.sin(facing) * surge;
+    let exitK = 1;
+    const em = e.emerging.size ? e.emerging.get(id) : undefined;
+    if (em) {
+      END.x = px;
+      END.y = py;
+      END.z = pz;
+      if (em.dur < 0) {
+        em.egg = !!def.egg;
+        em.dur = exitTime(pathLength(em.pts, END), def.speed / 10, em.egg);
+        em.delay = em.rank * (em.egg ? EGG_GAP : EXIT_GAP);
+        if (em.door) em.door.t1 = Math.max(em.door.t1, em.t0 + em.delay + em.dur * 0.75);
+      }
+      const pose = emergePose(em, simT, END, POSE);
+      if (!pose) e.emerging.delete(id);
+      else {
+        px = pose.x;
+        py = pose.y;
+        pz = pose.z;
+        exitK = pose.waiting ? 0.001 : pose.scale;
+        // ponte : la bouche lâche une gerbe de sève quand l'œuf en sort (au passage de l'ouverture, deuxième point)
+        if (em.egg && !pose.waiting && !em.splash && visible && em.pts.length >= 6) {
+          em.splash = true;
+          fx.hatch(em.pts[3], em.pts[4] - 0.3 * 0.4, em.pts[5], 0.4);
+        }
+        if (!def.egg && !Number.isNaN(pose.dir)) tmpQ.setFromAxisAngle(UP, Math.PI / 2 - pose.dir);
+      }
+    }
+    st.owner = owner;
+    st.face = facing;
+    st.ly = y + bob;
+    // portes du modèle (« porte|… ») : ouvertes quand une unité en sort ou y monte
+    const doorK = km.hasDoor && e.doors.length ? doorAt(e.doors, kind, true, x, z, simT, 3) : 0;
+    const sc = km.scale * (0.05 + 0.95 * emerge) * grow * exitK;
     // les origines des pivots sont à l'échelle du modèle : elles suivent l'unité quand elle grandit
     const og = sc / km.scale;
-    tmpM.compose(tmpV.set(x, y + bob, z), tmpQ, tmpS.set(sc, sc, sc));
+    tmpM.compose(tmpV.set(px, py, pz), tmpQ, tmpS.set(sc, sc, sc));
     km.body!.mesh.setMatrixAt(km.n, tmpM);
     setTeamColor(km.body!, km.n, emerge < 1 ? tmpC.copy(col).lerp(GHOST_TINT, 1 - emerge) : col);
     if (cart && buf[o + 6] >>> 16 !== 0) cartLoad(e, tmpM, buf[o + 6] >>> 16, sc);
@@ -266,21 +394,46 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         tmpM2.makeTranslation(t0.x * og, t0.y * og, t0.z * og).multiply(tmpM3.makeRotationY(st.torso)).multiply(tmpM3.makeTranslation((p.origin.x - t0.x) * og, (p.origin.y - t0.y) * og, (p.origin.z - t0.z) * og));
         const a = p.strike.rad * strikePhase(simT - (st.hit ?? -9), def.tier === 6 ? 1.1 : 0.4);
         tmpM2.multiply(p.strike.axis === "x" ? tmpM3.makeRotationX(a) : p.strike.axis === "y" ? tmpM3.makeRotationY(a) : tmpM3.makeRotationZ(a));
+      } else if (p.recoil) {
+        // canon qui recule : il vise avec sa tourelle (son origine est sur l'axe de celle-ci), part en arrière au
+        // tir et revient en batterie
+        tmpM2.multiply(tmpM3.makeRotationY(st.torso));
+        const k = recoilPhase(simT - (st.hit ?? -9), p.recoil.T) * sc;
+        if (k > 0) tmpM2.multiply(tmpM3.makeTranslation(p.recoil.x * k, p.recoil.y * k, p.recoil.z * k));
+      } else if (p.wheel > 0) {
+        // roue : elle tourne avec la distance parcourue
+        tmpM2.multiply(tmpM3.makeRotationX(wheelAngle(st.dist ?? 0, p.wheel * sc)));
+      } else if (p.splay) {
+        // patte écartée : la hanche balaie autour de la verticale et lève la patte pendant le retour ; le genou,
+        // porté par elle, s'ouvre et relève la pointe (render/splayLegs.ts)
+        tmpM2.identity();
+        splayMatrix(tmpM2, p.origin, p.hip, p.splay, splayAngles(st.phase, p.leg, amp, SPLAY), og);
       } else if (p.leg !== 0) {
-        // jambes opposées (gauche / droite, avant / arrière) : balancement autour de la hanche
-        tmpM2.multiply(tmpM3.makeRotationX(Math.sin(st.phase + (p.leg > 1 ? Math.PI : 0)) * 0.55 * walk));
+        // jambes opposées (gauche / droite, avant / arrière) : la cuisse tourne à la hanche ; le tibia (pivot
+        // « genou… ») est porté par elle et plie au genou ; la cheville (« cheville… »), portée par le tibia, garde
+        // la semelle à plat (render/legChain.ts)
+        legAngles(st.phase, p.leg, amp, LEG);
+        if (kneel > 0 && p.fold) {
+          legFold(p.fold, kneel / km.scale, FOLD);
+          LEG.hip += FOLD.hip;
+          LEG.knee += FOLD.knee;
+        }
+        legMatrix(tmpM2, p.origin, p.hip, p.knee, LEG, og);
       } else if (p.mode === 1) {
         // boule du droïde : elle roule (un tour par circonférence parcourue)
         tmpM2.multiply(tmpM3.makeRotationX(st.phase * 0.9));
       } else if (p.mode === 2) {
         // pattes du droïde : elles se déplient depuis le centre
+      } else if (p.door) {
+        // porte (« porte|… ») : ouverte pendant qu'une unité sort ou monte à bord
+        tmpM2.multiply(doorMatrix(p.door, doorK, sc));
       } else if (p.dep) {
         // déploiement décrit dans le modèle (rotations autour de l'origine du pivot, puis décalages)
         tmpM2.multiply(depMatrix(p.dep, depP, sc));
       } else if (p.slide > 0) {
         // crampons de chenille : ils avancent avec la distance parcourue, d'un pas par période (brin supérieur)
         tmpM2.multiply(tmpM3.makeTranslation(0, 0, ((((st.dist ?? 0) / Math.max(1e-6, sc)) % p.slide) - p.slide / 2) * sc));
-      } else if (!p.fixed) tmpM2.multiply(tmpM3.makeRotationY(p.spin ? performance.now() / (p.cond ? 400 : 80) : st.torso));
+      } else if (!p.fixed) tmpM2.multiply(tmpM3.makeRotationY(p.spin ? (simT * 1000) / (p.cond ? 400 : 80) : st.torso));
       // ver-gouffre qui plonge ou remonte : la tête bascule vers l'avant, dans le sol
       // (son pivot est haut sur le cou : la tête descend aussi, pour s'enfoncer avec le reste du corps)
       if (p.tur && wormPitch !== 0) tmpM2.premultiply(tmpM3.makeTranslation(0, -WORM_DROP * Math.max(0, wormPitch / WORM_PITCH) * km.scale * og, 0)).multiply(tmpM3.makeRotationX(wormPitch));
@@ -406,6 +559,43 @@ export function drawGhosts(e: Entities, ctx: FrameCtx): void {
       base.multiply(tmpM2);
       p.tm.mesh.setMatrixAt(at, base);
       setTeamColor(p.tm, at, c);
+    }
+    km.n++;
+  }
+}
+
+/**
+ * Unités qui montent à bord (disparues de l'image) : dessinées de leur place jusqu'au fond de leur transport, par son
+ * chemin de sortie pris à l'envers (sorties.ts) ; oubli des sorties, entrées et portes passées.
+ */
+export function drawBoarding(e: Entities, ctx: FrameCtx): void {
+  const { strategic, cslot, simT, vx0, vz0, vx1, vz1 } = ctx;
+  // (une entrée datée de plus de deux secondes dans le futur vient d'une partie précédente)
+  if (e.boarding.length) e.boarding = e.boarding.filter((b) => simT - b.t0 < b.dur && simT - b.t0 > -2);
+  if (e.doors.length) e.doors = e.doors.filter((d) => doorLive(d, simT));
+  if (e.emerging.size) for (const [id, em] of e.emerging) if (simT - em.t0 > 8 || simT - em.t0 < -2) e.emerging.delete(id);
+  if (strategic) return;
+  for (const b of e.boarding) {
+    const pose = boardPose(b, simT, POSE);
+    if (!pose || pose.x < vx0 - 4 || pose.x > vx1 + 4 || pose.z < vz0 - 4 || pose.z > vz1 + 4) continue;
+    const km = e.unitMeshes[b.kind];
+    if (!km) continue;
+    km.ensure(km.n + 1);
+    const sc = km.scale;
+    const col = e.teamColors[cslot(b.owner)];
+    tmpQ.setFromAxisAngle(UP, Math.PI / 2 - (Number.isNaN(pose.dir) ? b.facing : pose.dir));
+    tmpM.compose(tmpV.set(pose.x, pose.y, pose.z), tmpQ, tmpS.set(sc, sc, sc));
+    km.body!.mesh.setMatrixAt(km.n, tmpM);
+    setTeamColor(km.body!, km.n, col);
+    for (const p of km.pivots) {
+      if (p.cond?.on) continue;
+      const at = p.cond ? p.n++ : km.n;
+      tmpM2.makeTranslation(p.origin.x, p.origin.y, p.origin.z).scale(tmpS.set(sc, sc, sc));
+      const base = PIV_BASE.copy(tmpM);
+      base.scale(tmpS.set(1 / sc, 1 / sc, 1 / sc));
+      base.multiply(tmpM2);
+      p.tm.mesh.setMatrixAt(at, base);
+      setTeamColor(p.tm, at, col);
     }
     km.n++;
   }

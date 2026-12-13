@@ -588,3 +588,24 @@ fn eggs_survive_save_and_restore() {
     assert_eq!(units_of(&r, U_GNAWER).len(), 6);
 }
 
+
+/// Chaque œuf pondu sort de la bouche de son bâtiment : la ponte l'annonce (`EV_UNIT_OUT`, source : la graine-mère), le
+/// client le fait naître dans la bouche et glisser jusqu'à sa place en grossissant.
+#[test]
+fn laid_eggs_announce_their_way_out_of_the_layer() {
+    use crate::sorties::EV_UNIT_OUT;
+    let mut w = game();
+    let h = brood(&mut w);
+    w.events.clear();
+    ponte::lay(&mut w, h, U_SOWER);
+    let laid = eggs(&w);
+    assert!(!laid.is_empty());
+    let out: Vec<&[i32]> = w.events.chunks(5).filter(|e| e[0] == EV_UNIT_OUT).collect();
+    assert_eq!(out.len(), laid.len(), "un événement par œuf");
+    for e in out {
+        let s = w.unit(e[1] as u32).expect("œuf annoncé");
+        assert!(ponte::is_egg(w.units.kind[s]));
+        assert_eq!(e[2] & 0x1ff, B_SEED_HEART as i32 & 0xff, "pondu par la graine-mère (un bâtiment)");
+        assert_eq!((e[3], e[4]), w.buildings[h].center());
+    }
+}

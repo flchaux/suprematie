@@ -207,7 +207,7 @@ fn module_specialities_change_tanks_wear_weapons_and_armor() {
     assert_eq!(crate::buildings::tank_of(&w.buildings[gen]), 3 * tank);
     w.buildings[gen].mods = (M_GEN_TANK as u64) << 8 | (M_GEN_LINES2 as u64) << 16;
     assert_eq!((crate::buildings::tank_of(&w.buildings[gen]), poles_max(&w.buildings[gen])), (3 * tank, 12));
-    for (mods, weapon) in [(0, bdef(B_T_BASTION).weapon), (M_BASTION_LONG as u64, W_BASTION_LONG as i8), ((M_BASTION_FLAK as u64) << 8, W_BASTION_DUAL as i8), (M_BASTION_LONG as u64 | (M_BASTION_FLAK as u64) << 8, W_BASTION_LONG_DUAL as i8)] {
+    for (mods, weapon) in [(0, bdef(B_T_BASTION).weapon), (M_BASTION_LONG as u64, W_BASTION_LONG as i16), ((M_BASTION_FLAK as u64) << 8, W_BASTION_DUAL as i16), (M_BASTION_LONG as u64 | (M_BASTION_FLAK as u64) << 8, W_BASTION_LONG_DUAL as i16)] {
         w.buildings[bas].mods = mods;
         assert_eq!(building_weapon(&w.buildings[bas]), weapon);
     }
@@ -562,8 +562,8 @@ fn heavy_plates_engines_and_sensors_have_their_own_research() {
     let (mut w, _) = game();
     let m = |k: &str| MODS.iter().position(|d| d.key == k).unwrap_or_else(|| panic!("{k}")) as u8;
     let families: [(u8, &[&str]); 3] = [
-        (T_T_HEAVY_PLATES, &["mastiff_plate", "mastiff_slat", "drover_plate", "drover_reactive", "herder_plate", "herder_reactive", "shepherd_plate", "shepherd_reactive"]),
-        (T_T_ENGINES, &["tracker_turbo", "rider_engine", "harrow_engine", "gun_engine", "ram_engine", "mastiff_leap", "drover_servo", "herder_drive", "shepherd_legs"]),
+        (T_T_HEAVY_PLATES, &["mastiff_plate", "mastiff_slat", "drover_plate", "drover_reactive", "herder_plate", "herder_reactive", "shepherd_plate", "shepherd_reactive", "t_droid_plate"]),
+        (T_T_ENGINES, &["tracker_turbo", "rider_engine", "harrow_engine", "gun_engine", "ram_engine", "mastiff_leap", "drover_servo", "herder_drive", "shepherd_legs", "t_droid_motor", "t_droid_quick"]),
         (T_T_SENSORS, &["tracker_radar", "tracker_scope", "harrow_radar", "gun_spotter", "mastiff_sensors", "drover_scope", "shepherd_relay", "rider_loot", "ram_hook"]),
     ];
     for (t, keys) in families {
@@ -576,7 +576,8 @@ fn heavy_plates_engines_and_sensors_have_their_own_research() {
     let combat = |d: &ModDef| [U_TRACKER, U_RIDER, U_HARROW, U_TOWED_GUN, U_RAM, U_MASTIFF, U_DROVER, U_HERDER, U_SHEPHERD].contains(&d.host);
     assert!(!MODS.iter().any(|d| combat(d) && (d.tech == T_T_ARMOR || d.tech == T_T_DRIVE)));
     let recon: Vec<&str> = MODS.iter().filter(|d| combat(d) && d.tech == T_T_RECON).map(|d| d.key).collect();
-    assert_eq!(recon, ["tracker_net", "gun_net", "herder_radar"]);
+    // (famille Camouflage : filets, mât radar du Gardian, fumigènes du pisteur et du cavalier)
+    assert_eq!(recon, ["tracker_net", "gun_net", "herder_radar", "tracker_smoke", "rider_smoke"]);
     // sur une unité : verrouillé avec l'ancienne recherche, ouvert avec la nouvelle
     let r = spawn(&mut w, U_RIDER, 258, 255);
     let mm = spawn(&mut w, U_MASTIFF, 262, 255);

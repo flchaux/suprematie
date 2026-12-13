@@ -1,13 +1,16 @@
 // Cercles de portée des unités et bâtiments sélectionnés : tir au sol, antiaérien, anti-sous-marin, zone
-// morte (portée minimale) et radar. Les cercles d'une même famille sont fondus : seul le contour de leur
+// morte (portée minimale) et radar. Un cercle par portée d'arme (un canon et une mitrailleuse : deux cercles de
+// la même couleur). Les cercles d'une même couleur et d'une même portée sont fondus : seul le contour de leur
 // réunion est tracé (une armée de vingt chars montre une ligne, pas vingt cercles).
 import * as THREE from "three/webgpu";
-import type { BuildingDef, ModDef, UnitDef, WeaponDef } from "@supreme/shared";
+import { weaponsAt, type BuildingDef, type ModDef, type UnitDef, type WeaponDef } from "@supreme/shared";
 import { groundHeight, type MapData } from "./terrain.ts";
 
 export type RangeKind = "ground" | "air" | "sub" | "min" | "radar";
 export const RANGE_COLORS: Record<RangeKind, number> = { ground: 0xff7a4d, air: 0x6ad0ff, sub: 0x3fe0c0, min: 0xff2d2d, radar: 0x6cff8c };
 export interface Circle { x: number; z: number; r: number }
+/** Portées (cases) par couleur, de la plus grande à la plus petite, sans doublon. */
+export type Ranges = Partial<Record<RangeKind, number[]>>;
 
 const M_AIR = 8;
 const M_SUB = 4;
@@ -18,12 +21,18 @@ const MAX_CIRCLES = 72;
 const MAX_QUADS = 12000;
 /** en deçà, une arme tombe à l'aplomb (bombe, morsure) : pas de cercle */
 const MIN_SHOWN = 5;
+/** zone morte (portée minimale) : montrée dès 2 cases (roquettes légères, cracheur) */
+const DEAD_SHOWN = 2;
 
-/** Portées (cases) à montrer pour des armes et un radar, la plus grande de chaque famille. */
-export function rangesOf(weapons: WeaponDef[], radar: number): Partial<Record<RangeKind, number>> {
-  const out: Partial<Record<RangeKind, number>> = {};
+/** Portées (cases) à montrer pour des armes et un radar : une par arme et par couleur (sans doublon). */
+export function rangesOf(weapons: WeaponDef[], radar: number): Ranges {
+  const out: Ranges = {};
+  const add = (k: RangeKind, r: number) => {
+    const l = (out[k] ??= []);
+    if (!l.includes(r)) l.push(r);
+  };
   const put = (k: RangeKind, r: number) => {
-    if (r >= MIN_SHOWN && r > (out[k] ?? 0)) out[k] = r;
+    if (r >= MIN_SHOWN) add(k, r);
   };
   for (const w of weapons) {
     if (w.mask === M_AIR) put("air", w.range);
@@ -32,11 +41,16 @@ export function rangesOf(weapons: WeaponDef[], radar: number): Partial<Record<Ra
       put("ground", w.range);
       if (w.mask & M_AIR) put("air", w.range);
     }
-    put("min", w.minRange ?? 0);
+    const m = w.minRange ?? 0;
+    if (m >= DEAD_SHOWN) add("min", m);
   }
   put("radar", radar);
-  // même portée au sol et en l'air : un seul contour
-  if (out.air !== undefined && out.air === out.ground) delete out.air;
+  // même portée au sol et en l'air : un seul contour (celui du sol)
+  if (out.air && out.ground) out.air = out.air.filter((r) => !out.ground!.includes(r));
+  for (const k of Object.keys(out) as RangeKind[]) {
+    if (out[k]!.length) out[k]!.sort((a, b) => b - a);
+    else delete out[k];
+  }
   return out;
 }
 
@@ -51,16 +65,34 @@ function fitted(weapons: number[], radar: number, mods: ModDef[]): { weapons: nu
 }
 
 /** Portées d'une unité ; `cannon` : arme qui remplace la sienne (canon renforcé du commandant). */
-export function unitRanges(d: UnitDef, weapons: WeaponDef[], cannon = -1, mods: ModDef[] = []): Partial<Record<RangeKind, number>> {
-  const f = fitted(cannon >= 0 ? [cannon, ...d.weapons.slice(1)] : d.weapons, d.radar, mods);
+export function unitRanges(d: UnitDef, weapons: WeaponDef[], cannon = -1, mods: ModDef[] = [], lvl = 0): Ranges {
+  // (vétérance : l'arme principale du niveau, `weaponsAt` ; cracheur de la Souche)
+  const f = fitted(cannon >= 0 ? [cannon, ...d.weapons.slice(1)] : weaponsAt(d, lvl), d.radar, mods);
   return rangesOf(f.weapons.map((i) => weapons[i]).filter(Boolean), f.radar);
 }
-export function buildingRanges(d: BuildingDef, weapons: WeaponDef[], mods: ModDef[] = []): Partial<Record<RangeKind, number>> {
+export function buildingRanges(d: BuildingDef, weapons: WeaponDef[], mods: ModDef[] = []): Ranges {
   const f = fitted(d.weapon >= 0 ? [d.weapon] : [], d.radar, mods);
   // bastion à affût antiaérien : son arme, longue ou non, vise aussi en l'air
   const dual = mods.some((m) => m.key === "bastion_flak");
   const list = f.weapons.map((i) => weapons[i]).filter(Boolean);
   return rangesOf(dual ? list.map((w) => ({ ...w, mask: w.mask | M_AIR })) : list, f.radar);
+}
+
+/**
+ * Contours d'une couleur : les cercles d'une même portée sont fondus entre eux, ceux de portées différentes
+ * restent distincts (le cercle court d'une mitrailleuse reste visible dans celui du canon).
+ */
+export function outlinesByRange(list: Circle[], max = MAX_CIRCLES): number[] {
+  const groups = new Map<number, Circle[]>();
+  for (const c of list) {
+    const k = Math.round(c.r * 100);
+    const g = groups.get(k);
+    if (g) g.push(c);
+    else groups.set(k, [c]);
+  }
+  const out: number[] = [];
+  for (const g of groups.values()) for (const v of unionOutline(thin(g, max))) out.push(v);
+  return out;
 }
 
 /** Trop de cercles : un seul par maille, de plus en plus grande, jusqu'à tenir dans `max`. */
@@ -151,7 +183,7 @@ export class RangeRings {
     let q = 0;
     const c = new THREE.Color();
     for (const kind of Object.keys(RANGE_COLORS) as RangeKind[]) {
-      const segs = unionOutline(thin(circles[kind]));
+      const segs = outlinesByRange(circles[kind]);
       c.setHex(RANGE_COLORS[kind]);
       for (let i = 0; i + 3 < segs.length && q < MAX_QUADS; i += 4, q++) {
         const [x0, z0, x1, z1] = [segs[i], segs[i + 1], segs[i + 2], segs[i + 3]];

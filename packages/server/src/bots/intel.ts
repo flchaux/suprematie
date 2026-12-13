@@ -6,7 +6,7 @@
 // Puissance d'une unité : racine de (points de vie x dégâts par seconde). Pour deux groupes qui se
 // battent, le rapport des sommes de ces puissances donne une bonne idée de l'issue (loi de Lanchester).
 import type { BotView, GameData } from "@supreme/shared";
-import { Layer, BUILD_FULL } from "@supreme/shared";
+import { Layer, BUILD_FULL, BClass } from "@supreme/shared";
 import { TILE } from "./util.ts";
 
 export const CELL = 16; // cases par cellule de renseignement
@@ -24,9 +24,11 @@ export const T = {
   Air: 2,
   /** valeur économique des bâtiments (coût) */
   Eco: 3,
+  /** défenses fixes : la part de `Surface` qui vient des bâtiments armés achevés (tourelles, bastions, nids, organes) */
+  Fixed: 4,
 } as const;
 export type T = (typeof T)[keyof typeof T];
-const NL = 4;
+const NL = 5;
 
 interface KindPower {
   ground: number; // puissance contre le sol
@@ -57,7 +59,9 @@ export function kindPowers(data: GameData): { units: KindPower[]; buildings: Kin
   });
   const buildings = data.buildings.map((b) => {
     const w = b.weapon >= 0 ? data.weapons[b.weapon] : null;
-    const d = w ? dps(w) : 0;
+    // lanceur de missiles tactiques : sa cadence soutenue est celle de sa fabrication, pas celle de son arme
+    const tac = b.cls === BClass.TacLauncher && data.tacMissile ? data.tacMissile : null;
+    const d = w ? (tac ? (w.dmg * TICKS_PER_S) / Math.max(1, tac.time) : dps(w)) : 0;
     return { ground: w && w.mask & M_GROUND ? Math.sqrt(b.hp * d) : 0, aa: w && w.mask & M_AIR ? Math.sqrt(b.hp * d) : 0, air: false };
   });
   // valeur économique : coût total ; les tapis, bras, pylônes et murs ne comptent presque pas
@@ -84,6 +88,8 @@ export class Intel {
   airToAir: number[];
   aaUnits: number[];
   aaTurrets: number[];
+  /** puissance au sol des bâtiments armés achevés (tourelles, bastions, nids, organes de défense) */
+  turrets: number[];
   eco: number[];
   /** puissance des navires (hors de l'armée de terre) */
   navy: number[];
@@ -104,6 +110,7 @@ export class Intel {
     this.airToAir = new Array(np).fill(0);
     this.aaUnits = new Array(np).fill(0);
     this.aaTurrets = new Array(np).fill(0);
+    this.turrets = new Array(np).fill(0);
     this.eco = new Array(np).fill(0);
     this.navy = new Array(np).fill(0);
     const kp = kindPowers(data);
@@ -138,7 +145,11 @@ export class Intel {
       const k = kp.buildings[b.kind];
       const L = this.layers[b.owner];
       const c = this.cell(b.x * TILE, b.y * TILE);
-      if (k.ground) L[T.Surface][c] += k.ground;
+      if (k.ground) {
+        L[T.Surface][c] += k.ground;
+        L[T.Fixed][c] += k.ground;
+        this.turrets[b.owner] += k.ground;
+      }
       if (k.aa) {
         L[T.AntiAir][c] += k.aa;
         this.aaTurrets[b.owner] += k.aa;
@@ -184,12 +195,25 @@ export function intelOf(view: BotView, data: GameData, mapW: number, mapH: numbe
   return i;
 }
 
+/** Appel à l'aide : menace (puissance ennemie au sol) sur une installation d'un joueur de l'équipe. */
+export interface Distress {
+  x: number;
+  y: number;
+  power: number;
+  tick: number;
+  since?: number;
+  player: number;
+  air: boolean;
+  vip: boolean;
+}
+
 /** Tableau de bord partagé par les IA d'une même équipe (cible commune, appels à l'aide). */
 export interface TeamBoard {
   target: number;
   targetSince: number;
-  /** appels à l'aide : position, puissance ennemie, tick, joueur */
-  distress: { x: number; y: number; power: number; tick: number; player: number; air: boolean; vip: boolean }[];
+  /** appels à l'aide : position, puissance ennemie, tick (dernière mise à jour), joueur ; `since` : début de l'alerte
+   * (absent d'une sauvegarde plus ancienne) */
+  distress: Distress[];
 }
 const boards = new WeakMap<object, Map<number, TeamBoard>>();
 export function teamBoard(game: object, team: number): TeamBoard {

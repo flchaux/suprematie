@@ -21,7 +21,8 @@ export function drawShields(e: Entities, ctx: FrameCtx): void {
     const r = buf[o + 2] / TILE;
     const team = buf[o + 3] & 0xff;
     const pct = (buf[o + 3] >> 8) / 100;
-    tmpM.compose(tmpV.set(x, groundHeight(e.map, x, z), z), tmpQ.identity(), tmpS.set(r, r * 0.6, r));
+    // (bulle d'une case ou moins : bouclier personnel du droïde roulant, une sphère qui l'enveloppe)
+    tmpM.compose(tmpV.set(x, groundHeight(e.map, x, z), z), tmpQ.identity(), tmpS.set(r, r < 1 ? r * 1.3 : r * 0.6, r));
     e.shields.setMatrixAt(ns, tmpM);
     // couleur de l'équipe : premier joueur de cette équipe
     const p = f.players.findIndex((pl) => pl.team === team);
@@ -58,7 +59,7 @@ function hexTexture(): THREE.CanvasTexture {
   c.height = h;
   const g = c.getContext("2d")!;
   g.strokeStyle = "rgba(255,255,255,1)";
-  g.lineWidth = 3;
+  g.lineWidth = 2;
   const r = w / 3;
   const hex = (cx: number, cy: number) => {
     g.beginPath();
@@ -88,8 +89,9 @@ export function shieldMaterial(): THREE.Material {
   const hex = tslTexture(hexTexture(), uv().mul(vec2(16, 8)).add(vec2(time.mul(0.015), 0))).a;
   const rim = float(1).sub(normalView.z.abs()).pow(2.4);
   const wave = uv().y.mul(26).sub(time.mul(1.6)).sin().mul(0.5).add(0.5);
-  const a = rim.mul(0.75).add(hex.mul(0.22).mul(wave.mul(0.6).add(0.4))).add(0.025);
-  m.colorNode = vec3(1).mul(rim.mul(1.4).add(1));
+  // voile léger : bord net mais fin, alvéoles à peine visibles, intérieur presque transparent
+  const a = rim.pow(1.6).mul(0.42).add(hex.mul(0.09).mul(wave.mul(0.6).add(0.4))).add(0.008);
+  m.colorNode = vec3(1).mul(rim.mul(0.8).add(1));
   m.opacityNode = a.clamp(0, 1);
   return m;
 }

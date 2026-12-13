@@ -1362,6 +1362,53 @@ export class Planner {
     return best;
   }
 
+  /**
+   * Emplacement d'un bâtiment 2 × 2 (`kind`) collé à une face du bâtiment carré (bx, by, s) : générateur de secours
+   * collé au dépôt qui a l'hydrocarbure (fuel.ts, panne totale). Les cases libres du plan d'abord ; sinon toute place
+   * que la simulation accepte (les abords d'un dépôt de mine sont gardés libres par le plan).
+   */
+  gluedSpot(kind: number, bx: number, by: number, s: number, avoid: [number, number][] = []): [number, number] | null {
+    const cands: [number, number][] = [];
+    for (let k = -1; k < s; k++) cands.push([bx - 2, by + k], [bx + s, by + k], [bx + k, by - 2], [bx + k, by + s]);
+    // (`avoid` : coins de bâtiments 2 × 2 déjà prévus là, pas encore posés)
+    const clash = (x: number, y: number) => avoid.some(([ax, ay]) => Math.abs(ax - x) < 2 && Math.abs(ay - y) < 2);
+    for (const strict of [true, false]) {
+      for (const [x, y] of cands) if (!clash(x, y) && (!strict || this.areaFree(x, y, 2)) && this.sim.canPlace(this.slot, kind, x, y, 0)) return [x, y];
+    }
+    return null;
+  }
+
+  /**
+   * Relais en ligne droite du point (ax, ay) au point (bx, by), espacés de 18 cases au plus (portée de liaison 20) :
+   * relie un générateur de secours au réseau de la base (fuel.ts). Chaque relais se pose à 3 cases au plus de sa place
+   * idéale, sur une case que la simulation accepte ; null s'il en manque une.
+   */
+  bridgePylons(ax: number, ay: number, bx: number, by: number): Placement[] | null {
+    const pyl = this.ids.b.pylon;
+    const n = Math.max(0, Math.ceil(Math.hypot(bx - ax, by - ay) / 18) - 1);
+    const spots: [number, number][] = [];
+    for (let i = 1; i <= n; i++) {
+      const tx = Math.round(ax + ((bx - ax) * i) / (n + 1));
+      const ty = Math.round(ay + ((by - ay) * i) / (n + 1));
+      let spot: [number, number] | null = null;
+      for (let r = 0; r <= 3 && !spot; r++) {
+        for (let dy = -r; dy <= r && !spot; dy++) {
+          for (let dx = -r; dx <= r; dx++) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+            const x = tx + dx;
+            const y = ty + dy;
+            if (!this.inside(x, y) || this.plan[this.idx(x, y)] === P_BLD || !this.sim.canPlace(this.slot, pyl, x, y, 0)) continue;
+            spot = [x, y];
+            break;
+          }
+        }
+      }
+      if (!spot) return null;
+      spots.push(spot);
+    }
+    return spots.map(([x, y]) => this.takePole(pyl, x, y));
+  }
+
   /** Générateur (2 × 2) posable en (gx, gy), avec la place d'un dépôt collé pour son combustible. */
   genFits(gx: number, gy: number): boolean {
     return this.rectFree(this.ids.b.generator, gx, gy, 0, 2, false) && this.depotSpotNear(gx, gy, 2, false) !== null;
@@ -1423,7 +1470,7 @@ export class Planner {
 
   /**
    * Raffinerie sur le dépôt d'une mine de combustible (extracteur en (sx, sy)) : un bras l'alimente depuis ce
-   * dépôt, un autre y remet le carburant, où les drones et les relais logistiques viennent le prendre.
+   * dépôt, un autre y remet le carburant, où les drones et les relais logistiques viennent le prendre. Hors réseau.
    */
   planMineRefinery(sx: number, sy: number, dx: number, dy: number): Placement[] | null {
     const ins = this.ids.b.inserter;
@@ -1451,13 +1498,9 @@ export class Planner {
       this.mark(o.rx, o.ry, 2, P_BLD);
       this.mark(o.a[0], o.a[1], 1, P_BLD);
       this.mark(o.b[0], o.b[1], 1, P_BLD);
-      return this.robust(() => {
-        for (const p of places.slice()) {
-          const s = this.ids.data.buildings[p.kind].w;
-          places.push(...this.ensurePower(p.x, p.y, s, s));
-        }
-        return places;
-      });
+      // ni relais ni générateur : la raffinerie brûle l'hydrocarbure qu'elle reçoit en trop quand le courant manque,
+      // et ses bras, qui portent du combustible, en sont alimentés (sim use_power_fueled, docs/spec/energie.md)
+      return places;
     }
     return this.fail("pas de place pour la raffinerie");
   }
@@ -1550,9 +1593,10 @@ export class Planner {
     for (let ty = sy; ty < sy + 2; ty++) for (let tx = sx; tx < sx + 2; tx++) if (this.plan[this.idx(tx, ty)] !== P_FREE && this.plan[this.idx(tx, ty)] !== P_KEEP && this.plan[this.idx(tx, ty)] !== P_LANE) return this.fail("case du gisement réservée (" + this.plan[this.idx(tx, ty)] + ")");
     const [hx, hy] = this.netTarget(m, net);
     const inE = (x: number, y: number) => x >= sx && x < sx + 2 && y >= sy && y < sy + 2;
-    // arsenal : pas de tapis devant l'extracteur, à côté de la fonderie (il y verserait du minerai brut)
+    // pas de tapis devant l'extracteur, à côté de la fonderie (il y verserait du minerai brut : graine 7304, le tapis
+    // principal du module technologique recevait le minerai de fer d'une de ses deux mines ; avant décembre 2026,
+    // seulement pour l'arsenal)
     const front = (d: number): [number, number][] => {
-      if (!m.hub) return [];
       return d === 0 ? [[sx + 2, sy], [sx + 2, sy + 1]] : d === 1 ? [[sx, sy + 2], [sx + 1, sy + 2]] : d === 2 ? [[sx - 1, sy], [sx - 1, sy + 1]] : [[sx, sy - 1], [sx + 1, sy - 1]];
     };
     interface Cand {

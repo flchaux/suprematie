@@ -34,18 +34,22 @@ import { Planner, type Module, type Placement, type Slot } from "./layout.ts";
 import { PERSONAS, type Persona } from "./personas.ts";
 import { Army } from "./army.ts";
 import { newArsenal, arsenalThink, type ArsenalState } from "./arsenal.ts";
+import { mineRefineThink } from "./fuel.ts";
+import { mineUpkeep } from "./mines.ts";
 import { newNavy, navyGoal, navyFactories, navyThink, type NavyState } from "./navy.ts";
 import { newLanding, landingGoal, landingFactories, landingThink, type LandingState } from "./landing.ts";
 import { intelOf, teamBoard, T, type Intel, type TeamBoard } from "./intel.ts";
 import { landComponents } from "./land.ts";
-import { analyse } from "./strategy.ts";
+import { analyse, frontRally } from "./strategy.ts";
 import { engineers, builderUnits, type Project, type SpotState } from "./engineers.ts";
 import { engBuilders } from "./builders.ts";
 import { economy, mainGenUpgrade, type Crafter } from "./economy.ts";
+import { feedThink, type FeedState } from "./feed.ts";
 import { factories, factoryUpgrades } from "./factories.ts";
 import { researchMgr } from "./research.ts";
 import { commander } from "./commander.ts";
 import { soucheThink, type SoucheState } from "./souche/index.ts";
+import { dodgeWorms } from "./worms.ts";
 
 // déplacés dans leur module, toujours importables d'ici
 export { landComponents };
@@ -77,7 +81,12 @@ export class SkirmishAI implements Bot {
   rng: number;
   enemyDir: [number, number] = [0, 0];
   rally: [number, number] = [0, 0];
+  /** module devant lequel l'armée se rassemble (`moveRally`) ; -1 : devant la base */
+  frontId = -1;
   turretsPlanned = 0;
+  /** défenses antimissile tactiques et lanceurs de missiles tactiques prévus (builders.ts) */
+  tacDefensePlanned = 0;
+  tacLaunchersPlanned = 0;
   /** dépôts posés en plus de celui du module principal, et tick du dernier */
   extraDepots = 0;
   lastDepot = -1e9;
@@ -103,10 +112,21 @@ export class SkirmishAI implements Bot {
   factoryLost = false;
   /** depuis ce tick, plus aucun chantier en cours faute de ressources (0 : non) */
   starvedSince = 0;
+  /** LOUD, économie à la demande : depuis ce tick, chacun de nos ingénieurs a un chantier (0 : un au moins est inactif,
+   * ou aucun ingénieur) ; au bout de 20 s, les usines en commandent un de plus (factories.ts) */
+  engBusySince = 0;
+  /** relevés de l'économie (factories.ts, `econSample`) : fer en stock des 4 dernières minutes, part des décisions de
+   * la dernière minute où toutes nos usines terrestres produisaient (et compteurs de la minute en cours), nombre de
+   * modules et tick de son dernier changement */
+  econ = { at: 0, iron: [] as number[], busy: 0, n: 0, share: 0, mods: 0, modAt: 0 };
   /** amélioration d'usine en vue (factoryUpgrades) : son coût, mis de côté (les usines ne lancent plus d'unité qui
    * coûte un objet qui manque, les chantiers ne le prennent pas), depuis quel tick ; après une attente trop longue,
    * plus d'amélioration avant `upgradeRest` */
   upgradeSave: [number, number][] = [];
+  /** chantier important qui épargne faute de ressources (engineers.ts, `startProject`) : ses besoins estimés (fer,
+   * cuivre, acier, engrenages, circuits), dernière décision où il attendait, depuis quand ; les usines lui laissent
+   * les plaques (factories.ts, `buildWaits`) */
+  buildSave: { name: string; est: number[]; tick: number; since: number } | null = null;
   upgradeSaveSince = 0;
   upgradeRest = 0;
   stats = { projectsDone: 0, projectsFailed: 0 };
@@ -129,6 +149,8 @@ export class SkirmishAI implements Bot {
   /** puissance terrestre ennemie (la plus forte) / la nôtre */
   landRatio = 1;
   turretsAA = 0;
+  /** stations de réparation prévues autour des défenses */
+  repairPlanned = 0;
   /** le commandant se met à l'abri jusqu'à ce tick (pas de construction) */
   cmdHoldUntil = -1;
   /** le commandant se défend jusqu'à ce tick : pas de chantier (il ne tire pas en construisant) */
@@ -143,6 +165,20 @@ export class SkirmishAI implements Bot {
   noFuelDepot = new Map<number, number>();
   /** tick de la dernière mine de combustible lancée */
   lastFuelMine = -1e9;
+  /** puits d'hydrocarbure : réserve et débit (‰) par gisement, relus toutes les 10 s (fuel.ts, `wellLevels`) */
+  wells: Int32Array | null = null;
+  wellsAt = -1e9;
+  /** gisements de minerai : restant et contenu total (unités) par gisement, relus toutes les 10 s (mines.ts, `oreLevels`) */
+  ores: Int32Array | null = null;
+  oresAt = -1e9;
+  /** dernier passage de `mineUpkeep` (mines épuisées) */
+  minesAt = -1e9;
+  /** centrales avancées : générateurs posés à la mine de combustible de chaque gisement (fuel.ts) */
+  fuelPlants: Record<number, number> = {};
+  /** raffineries de carburant posées aux mines de combustible, par gisement (fuel.ts, `mineRefineryBuilder`) */
+  mineRefs: Record<number, { x: number; y: number }> = {};
+  /** gisement où la raffinerie n'a pas trouvé de place : pas de nouvel essai avant ce tick */
+  mineRefNext: Record<number, number> = {};
   // marine et transports : données simples (sauvegardées telles quelles ; absentes d'une vieille sauvegarde,
   // elles gardent leur valeur de départ)
   arsenal: ArsenalState = newArsenal();
@@ -154,6 +190,19 @@ export class SkirmishAI implements Bot {
   dryGens = 0;
   /** dépôts (cases) bien pourvus en hydrocarbure, à relier aux générateurs à sec */
   fuelDepots: [number, number][] = [];
+  /** liaisons du dépôt principal aux autres modules, par module (feed.ts) ; objets qu'elles demandent ; filtres posés */
+  feeds: Record<number, FeedState> = {};
+  feedWant: number[] = [];
+  feedFilter: number[] = [];
+  /** bâtiments électriques des chantiers de modules (x * 4096 + y -> type), à garder en zone (power.ts) */
+  wired = new Map<number, number>();
+  /** les mêmes, achevés et hors de toute zone vivante au dernier relevé ; tick du prochain relevé */
+  unpowered: [number, number][] = [];
+  repowerNext = 0;
+  /** tick où un générateur voulu n'a trouvé aucun dépôt de combustible libre (power.ts) : une mine de plus (fuel.ts) */
+  fuelNeedAt = -1e9;
+  /** tick du début de la panne totale en cours (plus un kW produit alors que la base en demande), 0 sinon (fuel.ts) */
+  blackoutSince = 0;
   /** extracteurs mis en pause par l'IA (voir unjam, arsenal.ts) */
   pausedMines = new Set<number>();
   /** bot de la Souche (souche/) : son état, créé à la première décision ; null pour les Industriels */
@@ -333,6 +382,7 @@ export class SkirmishAI implements Bot {
     // Souche : sa propre boucle (souche/index.ts), avec la même armée, la même stratégie et le même renseignement
     if (souche) {
       soucheThink(this, out);
+      dodgeWorms(this, out);
       return out;
     }
     if (this.debug && this.thinkN % 120 === 1) {
@@ -352,12 +402,16 @@ export class SkirmishAI implements Bot {
       if (t1 - t0 > 15) console.log(`[J${this.ctx.slot} t${this.tick}] lent : ${name} ${(t1 - t0).toFixed(1)} ms`);
       t0 = t1;
     };
+    mineUpkeep(this);
     engineers(this, out);
     lap("ingénieurs");
     if (this.thinkN % 2 === 0) {
       economy(this, out);
+      feedThink(this, out);
       arsenalThink(this, out);
+      mineRefineThink(this, out);
     }
+    if (this.thinkN % 60 === 5) this.moveRally();
     if (this.thinkN % 2 === 1) {
       factories(this, out);
       navyFactories(this, out);
@@ -374,6 +428,7 @@ export class SkirmishAI implements Bot {
       landingThink(this, out);
     }
     commander(this, out);
+    dodgeWorms(this, out);
     lap("armée");
     return out;
   }
@@ -443,5 +498,16 @@ export class SkirmishAI implements Bot {
     const [bx, by] = this.baseCenter();
     const r = (this.baseRadius() - 8) * TILE;
     this.rally = [bx + this.enemyDir[0] * r, by + this.enemyDir[1] * r];
+  }
+
+  /** LOUD, produire près du front : toutes les 30 s, ralliement devant le module le plus proche de l'adversaire visé
+   * (`frontRally`) ; les usines y envoient alors leurs unités. */
+  moveRally(): void {
+    const { at, front } = frontRally(this);
+    this.frontId = front;
+    if (Math.hypot(at[0] - this.rally[0], at[1] - this.rally[1]) <= 3 * TILE) return;
+    this.log("ralliement", front < 0 ? "devant la base" : `devant le module ${front}`, Math.round(at[0] / TILE), Math.round(at[1] / TILE));
+    this.rally = at;
+    for (const fi of this.factoryInfo.values()) fi.rallied = false;
   }
 }

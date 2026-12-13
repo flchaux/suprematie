@@ -15,7 +15,10 @@ function chassis(): Part[] {
     { shape: "box", size: [1.96, 0.06, 2.12], pos: [0, 0.63, -0.08], color: "metal" },
     ...[-0.5, 0.5].map((x): Part => ({ shape: "box", size: [0.02, 0.012, 2.0], pos: [x, 0.664, -0.08], color: "dark", fine: true })),
     { shape: "box", size: [0.03, 0.2, 1.96], pos: [0.985, 0.5, -0.08], color: "faction", mirror: true },
-    { shape: "box", size: [0.07, 0.12, 2.1], pos: [0.955, 0.7, -0.08], color: "rust", mirror: true },
+    // ridelles : la droite d'un tenant, la gauche coupée par le portillon de la rampe (voir rampeRemorque)
+    { shape: "box", size: [0.07, 0.12, 2.1], pos: [0.955, 0.7, -0.08], color: "rust" },
+    { shape: "box", size: [0.07, 0.12, 0.78], pos: [-0.955, 0.7, -0.74], color: "rust" },
+    { shape: "box", size: [0.07, 0.12, 0.52], pos: [-0.955, 0.7, 0.71], color: "rust" },
     ...[0.94, -1.1].map((z): Part => ({ shape: "box", size: [0.1, 0.2, 0.1], pos: [0.94, 0.74, z], color: "dark", mirror: true, fine: true })),
     { shape: "box", size: [1.8, 0.1, 0.06], pos: [0, 0.7, 0.96], color: "hazard" },
     // timon en fourche et son anneau
@@ -28,6 +31,33 @@ function chassis(): Part[] {
     { shape: "box", size: [0.14, 0.07, 0.03], pos: [0.76, 0.56, -1.145], color: "red", mirror: true },
   ];
 }
+
+/** Portillon de la ridelle gauche : charnière en bas, côté extérieur ; il s'abat de 128° sur la rampe. */
+const PORTILLON = "porte|r:z,128#portillon_g";
+/** Rampe gauche, rangée sous le plancher : elle coulisse vers -x (0,95), puis bascule de 35° jusqu'au sol. */
+const RAMPE = "porte|r:z,35:0:0.5|t:-0.95,0,0:0.5:1#rampe_g";
+
+/**
+ * Sortie latérale gauche de la remorque (pivots « porte|… », render/sorties.ts) : la ridelle gauche s'ouvre au milieu
+ * (portillon qui s'abat vers l'extérieur) et une rampe de tôle rayée, rangée à plat sous le plancher, en sort et
+ * descend jusqu'au sol. Fermée, on n'en voit que le portillon, pareil au reste de la ridelle.
+ */
+function rampeRemorque(): Part[] {
+  return [
+    { use: "axe", pos: [-0.99, 0.64, 0.05], pivot: PORTILLON },
+    { shape: "box", size: [0.07, 0.12, 0.8], pos: [-0.955, 0.7, 0.05], color: "rust", parent: PORTILLON },
+    { shape: "box", size: [0.02, 0.06, 0.04], pos: [-0.995, 0.72, -0.3], color: "steel", fine: true, parent: PORTILLON },
+    { shape: "box", size: [0.02, 0.06, 0.04], pos: [-0.995, 0.72, 0.4], color: "steel", fine: true, parent: PORTILLON },
+    { use: "axe", pos: [-1.0, 0.56, 0.05], pivot: RAMPE },
+    { shape: "box", size: [0.95, 0.04, 0.76], pos: [-0.525, 0.56, 0.05], color: "metal", parent: RAMPE },
+    ...[-0.85, -0.6, -0.35].map((x): Part => ({ shape: "box", size: [0.07, 0.012, 0.7], pos: [x, 0.582, 0.05], color: "hazard", fine: true, parent: RAMPE })),
+    // bec du pied de la rampe (côté charnière quand elle est rangée : la coulisse le porte au bout)
+    { shape: "box", size: [0.05, 0.05, 0.76], pos: [-0.975, 0.56, 0.05], color: "dark", parent: RAMPE },
+  ];
+}
+
+/** Sortie des unités de la remorque : du milieu du plancher, par le portillon, puis la rampe jusqu'au sol à gauche. */
+export const SORTIE_REMORQUE: Vec3[][] = [[[0, 0.66, 0.15], [-0.85, 0.68, 0.05], [-1.02, 0.6, 0.05], [-1.76, 0.04, 0.05], [-2.1, 0, 0.05]]];
 
 /** Berceau d'une tourelle : couronne, deux joues, tourelle repliée à fûts jumelés ; `k` : échelle. */
 function berceau(x: number, z: number, k: number): Part[] {
@@ -261,5 +291,5 @@ function pillage(): Part[] {
 
 /** Modèle de la remorque : châssis, et une superstructure par amélioration de pont ou de soutien. */
 export function remorqueArche(): Part[] {
-  return [...chassis(), ...tourelles(), ...atelier(), ...soutes(), ...reparation(), ...radar(), ...brouilleur(), ...dynamo(), ...pillage()];
+  return [...chassis(), ...rampeRemorque(), ...tourelles(), ...atelier(), ...soutes(), ...reparation(), ...radar(), ...brouilleur(), ...dynamo(), ...pillage()];
 }

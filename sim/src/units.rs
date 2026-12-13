@@ -129,7 +129,7 @@ pub fn fixed_wing(kind: u16) -> bool {
 pub fn legged(kind: u16) -> bool {
     matches!(
         udef(kind).key,
-        "behemoth" | "commander" | "line_robot" | "assault_walker" | "siege_walker" | "shock_robot" | "heavy_artillery" | "spider" | "colossus" | "fortress" | "beast_s" | "beast_m" | "beast_l" | "mastiff" | "shepherd"
+        "behemoth" | "commander" | "line_robot" | "assault_walker" | "siege_walker" | "shock_robot" | "heavy_artillery" | "spider" | "colossus" | "fortress" | "mastodon" | "hauler" | "beast_s" | "beast_m" | "beast_l" | "mastiff" | "shepherd"
     )
 }
 
@@ -193,7 +193,10 @@ pub fn pop_order(w: &mut World, s: usize) {
     c.best_dist = i32::MAX;
     c.timer = 0;
     c.work = 0;
-    c.supply_at = NONE;
+    // en route avec un chargement : il pose aussi ce qu'il porte aux chantiers suivants de la file
+    if c.supply_at != crate::drones::SUPPLY_EN_ROUTE {
+        c.supply_at = NONE;
+    }
 }
 
 pub fn clear_orders(w: &mut World, s: usize) {
@@ -257,7 +260,8 @@ pub fn steer_paced(w: &mut World, s: usize, tx: i32, ty: i32, gx: i32, gy: i32, 
         let far = d > 5 * TILE && (form || (tx == gx && ty == gy) || dist(x, y, gx, gy) > dist(tx, ty, gx, gy) + 5 * TILE);
         if far {
             if w.units.cold[s].goal == 0 {
-                let key = flow::acquire_goal(w, class, gx / TILE, gy / TILE);
+                let team = w.team_of(w.units.owner[s]);
+                let key = flow::acquire_goal(w, class, gx / TILE, gy / TILE, team);
                 w.units.cold[s].goal = key;
             }
             let key = w.units.cold[s].goal;
@@ -360,13 +364,16 @@ fn try_move(w: &mut World, s: usize, vx: i32, vy: i32) {
         return;
     }
     let m = pass_mask(layer);
-    let cur_ok = w.map.passable(x / TILE, y / TILE, m);
-    if w.map.passable(nx / TILE, ny / TILE, m) || !cur_ok {
+    // portail : seules les unités terrestres (et glisseurs) de son équipe le franchissent (buildings::gate_lets)
+    let owner = w.units.owner[s];
+    let ok = |w: &World, tx: i32, ty: i32| w.map.passable(tx, ty, m) || (m != P_NAVAL && buildings::gate_lets(w, tx, ty, w.team_of(owner)));
+    let cur_ok = ok(w, x / TILE, y / TILE);
+    if ok(w, nx / TILE, ny / TILE) || !cur_ok {
         w.units.x[s] = nx;
         w.units.y[s] = ny;
-    } else if w.map.passable(nx / TILE, y / TILE, m) {
+    } else if ok(w, nx / TILE, y / TILE) {
         w.units.x[s] = nx;
-    } else if w.map.passable(x / TILE, ny / TILE, m) {
+    } else if ok(w, x / TILE, ny / TILE) {
         w.units.y[s] = ny;
     }
 }
@@ -434,6 +441,10 @@ pub fn construct(w: &mut World, s: usize, b: usize) -> bool {
         // payé depuis la soute du constructeur, que ses drones remplissent (voir drones.rs)
         if (crate::drones::has(&w.units.cold[s].hold, it) as i32) < need[k] {
             w.buildings[b].stalled = true;
+            // ce qu'il a emporté est posé : il peut retourner charger (voir drones::SUPPLY_EN_ROUTE)
+            if w.units.cold[s].supply_at == crate::drones::SUPPLY_EN_ROUTE {
+                w.units.cold[s].supply_at = NONE;
+            }
             return true;
         }
     }
@@ -574,7 +585,7 @@ fn marching(units: &Units, s: usize) -> bool {
     match c.orders.first() {
         Some(Order::Move { attack, .. }) => !attack || c.wtarget[0] == NONE,
         Some(Order::Patrol { .. } | Order::Attack { .. }) => c.wtarget[0] == NONE,
-        Some(Order::Enter { .. } | Order::DeployAt { .. } | Order::Haul { .. } | Order::Tow { .. } | Order::Gather) => true,
+        Some(Order::Enter { .. } | Order::DeployAt { .. } | Order::Haul { .. } | Order::Tow { .. } | Order::Gather | Order::LayMines { .. } | Order::PlantBeacon { .. }) => true,
         _ => false,
     }
 }
@@ -592,7 +603,8 @@ pub fn update_units(w: &mut World) {
         // séparation un tick sur deux (poussée doublée), jamais pour les avions à voilure fixe ni les œufs
         // (immobiles : ce sont les autres qui s'en écartent)
         // (ni une tourelle d'Arche déployée, ni une remorque d'Arche, ni un fouisseur ou un ver-gouffre sous terre : on lui marche dessus)
-        let fixed = crate::ponte::is_egg(k) || crate::metamorphose::is_chrysalis(k) || crate::convoi::is_car(k) || crate::trains::is_rail_car(k) || crate::essaim::underground(w, s) || (w.units.cold[s].deployed && crate::ameliorations::is_turret(k)) || crate::convoi::towed_by(w, s).is_some();
+        // (ni une mine enfouie : on roule dessus, elle ne bouge pas)
+        let fixed = crate::ponte::is_egg(k) || crate::metamorphose::is_chrysalis(k) || crate::convoi::is_car(k) || crate::trains::is_rail_car(k) || crate::essaim::underground(w, s) || (w.units.cold[s].deployed && crate::ameliorations::is_turret(k)) || crate::convoi::towed_by(w, s).is_some() || k == U_DUNE_WORM || crate::mine::armed(w, s);
         if fixed_wing(k) || fixed || (w.tick + s as u32) & 1 == 1 {
             continue;
         }
@@ -608,7 +620,7 @@ pub fn update_units(w: &mut World) {
         let mut py = 0i64;
         let units = &w.units;
         w.grid.fine.query(x, y, r + 200, |o| {
-            if o == s || (crate::essaim::burrows(units.kind[o]) && units.cold[o].deployed) {
+            if o == s || (crate::essaim::burrows(units.kind[o]) && units.cold[o].deployed) || (crate::mine::is_mine(units.kind[o]) && units.cold[o].reveal == 0) {
                 return;
             }
             // l'Arche et ses remorques, et les chenillards qui s'y attellent : c'est elle qui les place (voir convoi.rs)
@@ -742,6 +754,10 @@ pub fn update_units(w: &mut World) {
                 }
             }
         }
+        // ver des dunes sorti du sable : c'est ver.rs qui le mène (immobile, ses coups sont réglés là)
+        if kind == U_DUNE_WORM {
+            continue;
+        }
         // voiture d'un train blindé : c'est le train qui la mène (trains.rs) ; elle n'obéit à aucun ordre et tire seule
         if crate::trains::is_rail_car(kind) {
             if !w.units.cold[s].orders.is_empty() {
@@ -756,6 +772,7 @@ pub fn update_units(w: &mut World) {
             && match kind {
                 U_QUEEN => crate::essaim::tick_queen(w, s),
                 U_WORM => crate::essaim::tick_worm(w, s),
+                U_TRIPOD => crate::invasion::tick_pack(w, s),
                 _ => crate::transhumants::tick_unit(w, s),
             }
         {
@@ -805,7 +822,7 @@ pub fn update_units(w: &mut World) {
         if def.layer != Layer::Air {
             let m = pass_mask(def.layer);
             let (x, y) = (w.units.x[s], w.units.y[s]);
-            if !w.map.passable(x / TILE, y / TILE, m) {
+            if !w.map.passable(x / TILE, y / TILE, m) && !(m != P_NAVAL && buildings::gate_lets(w, x / TILE, y / TILE, w.team_of(w.units.owner[s]))) {
                 let (fx, fy) = buildings::free_spot_near(w, x, y, m);
                 let ddx = (fx - x).clamp(-64, 64);
                 let ddy = (fy - y).clamp(-64, 64);
@@ -823,18 +840,24 @@ pub fn update_units(w: &mut World) {
 
 /// Exécute l'ordre courant. Renvoie la cible imposée aux armes (ou NONE).
 fn run_order(w: &mut World, s: usize) -> u32 {
-    // Mâtin : il court sus à l'ennemi qui approche
-    if w.units.kind[s] == U_MASTIFF {
-        let prey = crate::troupeau::chase(w, s);
-        if prey != NONE {
-            return prey;
-        }
+    // Mâtin : il court sus à l'ennemi qui approche ; organismes au corps-à-corps de même (morsure.rs)
+    let kind = w.units.kind[s];
+    let prey = if kind == U_MASTIFF {
+        crate::troupeau::chase(w, s)
+    } else if crate::morsure::melee(kind) {
+        crate::morsure::chase(w, s)
+    } else {
+        NONE
+    };
+    if prey != NONE {
+        return prey;
     }
     let Some(&o) = w.units.cold[s].orders.first() else {
         idle(w, s);
         return NONE;
     };
-    let kind = w.units.kind[s];
+    // Tenir la position : sa place sera là où s'achèvent ses ordres
+    crate::postures::leave_post(w, s);
     let def = udef(kind);
     let owner = w.units.owner[s];
     match o {
@@ -874,10 +897,22 @@ fn run_order(w: &mut World, s: usize) -> u32 {
                 pop_order(w, s);
                 return NONE;
             }
+            // balise sismique ennemie enfouie, qu'aucune vraie détection de l'équipe ne couvre : rien à viser
+            if w.building(target).is_some_and(|b| crate::combat::building_hidden(w, w.team_of(owner), b)) {
+                pop_order(w, s);
+                return NONE;
+            }
             let range = crate::ameliorations::attack_range(w, s, target) * TILE;
+            let min = crate::ameliorations::attack_min_range(w, s, target) * TILE;
             let d = dist(w.units.x[s], w.units.y[s], tx, ty);
             if fixed_wing(kind) {
                 steer(w, s, tx, ty, tx, ty, 0);
+            } else if min > 0 && d < min + TILE {
+                // trop près pour ses armes (portée minimale) : elle recule, ou renonce si elle est coincée
+                if !back_off(w, s, tx, ty, min, range) {
+                    pop_order(w, s);
+                    return NONE;
+                }
             } else if d > range * 9 / 10 {
                 // relancer le but si la cible s'est éloignée
                 let g = w.units.cold[s].goal;
@@ -895,9 +930,15 @@ fn run_order(w: &mut World, s: usize) -> u32 {
         }
         Order::AttackGround { x, y } => {
             let range = crate::ameliorations::attack_range(w, s, NONE) * TILE;
+            let min = crate::ameliorations::attack_min_range(w, s, NONE) * TILE;
             let d = dist(w.units.x[s], w.units.y[s], x, y);
             if fixed_wing(kind) {
                 steer(w, s, x, y, x, y, 0);
+            } else if min > 0 && d < min + TILE {
+                if !back_off(w, s, x, y, min, range) {
+                    pop_order(w, s);
+                    return NONE;
+                }
             } else if d > range * 9 / 10 {
                 steer(w, s, x, y, x, y, range * 8 / 10);
                 w.units.cold[s].stuck = 0;
@@ -1141,7 +1182,7 @@ fn run_order(w: &mut World, s: usize) -> u32 {
             // porter un objet de la soute (0 : toute la soute) au dépôt le plus proche qui a de la place
             let Some((first, st)) = (if def.hold > 0 { crate::drones::deliver_target(w, s, item) } else { None }) else {
                 // aucun dépôt n'a de place pour ce qu'il porte (une demande explicite le signale)
-                if item != 0 && crate::drones::has(&w.units.cold[s].hold, item) > 0 {
+                if item != 0 && crate::ravitaillement::spare(w, s, item) > 0 {
                     w.ev(crate::drones::EV_NO_DEPOT, owner as i32, w.units.x[s], w.units.y[s], item as i32);
                 }
                 pop_order(w, s);
@@ -1162,18 +1203,18 @@ fn run_order(w: &mut World, s: usize) -> u32 {
                 return NONE;
             }
             clear_goal(w, s);
-            // dépose tout ce que ce dépôt peut prendre ; le reste ira au suivant (tick d'après)
+            // dépose tout ce que ce dépôt peut prendre ; le reste ira au suivant (tick d'après). Ce que le joueur a
+            // demandé (ravitaillement.rs) reste dans la soute.
             let items: Vec<u8> = if item != 0 { vec![item] } else { (first..NUM_ITEMS as u8).collect() };
             for it in items {
-                let k = crate::drones::has(&w.units.cold[s].hold, it).min(st.room(w, it));
+                let k = crate::ravitaillement::spare(w, s, it).min(st.room(w, it));
                 if k > 0 {
                     crate::drones::take(&mut w.units.cold[s].hold, it, k);
                     st.put(w, it, k);
                     w.units.cold[s].flags |= UF_WORKING;
                 }
             }
-            let hold = &w.units.cold[s].hold;
-            let left = if item != 0 { crate::drones::has(hold, item) as u32 } else { crate::drones::total(hold) };
+            let left = if item != 0 { crate::ravitaillement::spare(w, s, item) as u32 } else { (1..NUM_ITEMS as u8).map(|it| crate::ravitaillement::spare(w, s, it) as u32).sum() };
             if left == 0 {
                 pop_order(w, s);
             }
@@ -1208,7 +1249,7 @@ fn run_order(w: &mut World, s: usize) -> u32 {
         Order::Harvest { x, y } => {
             // commandant : extraire le minerai du gisement et le fondre dans sa fonderie intégrée ;
             // ingénieur : extraire la ressource brute
-            let Some((_, out, cycle)) = harvest_yield(w, owner, kind, x, y) else {
+            let Some((raw, out, cycle)) = harvest_yield(w, owner, kind, x, y) else {
                 pop_order(w, s);
                 return NONE;
             };
@@ -1231,8 +1272,15 @@ fn run_order(w: &mut World, s: usize) -> u32 {
                 w.units.cold[s].timer = HV_FULL;
                 return NONE;
             }
-            // pureté du gisement récolté
-            let mult = w.players[o].res_mult.max(1) as u32 * w.map.purity_under(x, y, 1, 1) / 100;
+            // pureté du gisement récolté ; puits d'hydrocarbure : le débit suit sa réserve (voir puits.rs)
+            let well = if raw == HYDROCARBON { crate::puits::spot_at(&w.map, x, y) } else { NONE };
+            // gisement de minerai : il s'épuise (gisements.rs) ; vide pour ce joueur, la récolte cesse
+            let ore = if raw == HYDROCARBON { NONE } else { crate::puits::spot_at(&w.map, x, y) };
+            if crate::gisements::left(w, ore, owner) == 0 {
+                pop_order(w, s);
+                return NONE;
+            }
+            let mult = w.players[o].res_mult.max(1) as u32 * w.map.purity_under(x, y, 1, 1) / 100 * crate::puits::rate(w, well) / 1000;
             let need = cycle * 100;
             let c = &mut w.units.cold[s];
             c.timer = HV_WORKING;
@@ -1242,6 +1290,9 @@ fn run_order(w: &mut World, s: usize) -> u32 {
                 c.work -= need;
                 crate::drones::put(&mut c.hold, out, n);
                 w.players[o].produced[out as usize] += n as u32;
+                // toute unité tirée d'un puits entame sa réserve
+                crate::puits::draw(w, well, owner);
+                crate::gisements::draw(w, ore, owner);
             }
             NONE
         }
@@ -1290,14 +1341,21 @@ fn run_order(w: &mut World, s: usize) -> u32 {
             NONE
         }
         Order::Unload { x, y } => {
-            if steer(w, s, x, y, x, y, TILE) || dist(w.units.x[s], w.units.y[s], x, y) < 2 * TILE {
-                unload_all(w, s);
+            if (steer(w, s, x, y, x, y, TILE) || dist(w.units.x[s], w.units.y[s], x, y) < 2 * TILE) && kneel_unload(w, s) {
                 pop_order(w, s);
             }
             NONE
         }
         Order::Ferry { ax, ay, bx, by } => {
             ferry_step(w, s, ax, ay, bx, by);
+            NONE
+        }
+        Order::LayMines { ax, ay, bx, by, k } => {
+            crate::guerilla::lay_step(w, s, ax, ay, bx, by, k);
+            NONE
+        }
+        Order::PlantBeacon { x, y } => {
+            crate::guerilla::plant_step(w, s, x, y);
             NONE
         }
         Order::Tow { ark } => {
@@ -1310,6 +1368,9 @@ fn run_order(w: &mut World, s: usize) -> u32 {
         Order::Teleport { x, y } => {
             let p = &w.players[owner as usize];
             if kind != U_COMMANDER || !p.has_tech(T_CMD_TELEPORT) || w.tick < w.units.cold[s].ready_tick {
+                if kind == U_COMMANDER {
+                    crate::liaisons::teleport_recharging(w, s);
+                }
                 pop_order(w, s);
                 return NONE;
             }
@@ -1330,16 +1391,12 @@ fn run_order(w: &mut World, s: usize) -> u32 {
             NONE
         }
         Order::Jump { beacon } => {
-            let Some(b) = w.building(beacon) else {
+            // seulement vers une de nos balises d'hyperespace, terminée et alimentée (`working`) ; si elle cesse de
+            // l'être pendant la charge, le saut s'annule et le joueur sait pourquoi
+            let Some(b) = (if kind == U_HYPER { crate::liaisons::jump_beacon(w, owner, beacon, true) } else { None }) else {
                 pop_order(w, s);
                 return NONE;
             };
-            // seulement vers une de nos balises d'hyperespace, terminée et alimentée (`working`)
-            let bb = &w.buildings[b];
-            if kind != U_HYPER || bb.owner != owner || !bb.complete() || bb.def().class != BClass::Beacon || !bb.working {
-                pop_order(w, s);
-                return NONE;
-            }
             let c = &mut w.units.cold[s];
             c.timer += 1;
             c.flags |= UF_CHARGING;
@@ -1360,7 +1417,9 @@ fn run_order(w: &mut World, s: usize) -> u32 {
 
 fn idle(w: &mut World, s: usize) {
     let kind = w.units.kind[s];
-    if fixed_wing(kind) {
+    if w.units.cold[s].stance & crate::postures::STANCE_MASK == crate::postures::STANCE_HOLD && !fixed_wing(kind) {
+        crate::postures::hold_post(w, s);
+    } else if fixed_wing(kind) {
         // les avions tournent en rond au-dessus de leur position
         let a = w.units.facing[s].wrapping_add(900);
         w.units.facing[s] = a;
@@ -1369,6 +1428,34 @@ fn idle(w: &mut World, s: usize) {
         let vy = (w.trig.sin(a) as i64 * sp as i64 / 16384) as i32;
         try_move(w, s, vx, vy);
     }
+}
+
+/// Recul d'une unité trop près de sa cible (tx, ty) pour sa portée minimale `min` (sous-unités ; `range` : sa portée) :
+/// elle s'en éloigne en ligne droite, vers un point à mi-chemin des deux portées (deux cases au-delà de la portée
+/// minimale au moins). Faux si elle ne peut plus reculer (bord de la carte) ou n'avance plus depuis 6 s (falaise,
+/// foule) : elle renonce alors à l'ordre plutôt que de rester coincée.
+fn back_off(w: &mut World, s: usize, tx: i32, ty: i32, min: i32, range: i32) -> bool {
+    let (x, y) = (w.units.x[s], w.units.y[s]);
+    let want = ((min + range) / 2).min(range * 8 / 10).max(min + 2 * TILE) as i64;
+    let d = dist(x, y, tx, ty);
+    // sur la cible même : à l'opposé de sa direction
+    let (dx, dy, n) = if d > 0 {
+        ((x - tx) as i64, (y - ty) as i64, d as i64)
+    } else {
+        let f = w.units.facing[s];
+        (-w.trig.cos(f) as i64, -w.trig.sin(f) as i64, 16384)
+    };
+    let mx = w.map.w * TILE - 1;
+    let my = w.map.h * TILE - 1;
+    let px = (tx as i64 + dx * want / n).clamp(0, mx as i64) as i32;
+    let py = (ty as i64 + dy * want / n).clamp(0, my as i64) as i32;
+    // dos au bord de la carte : plus de recul possible
+    if dist(x, y, px, py) <= TILE / 2 {
+        return false;
+    }
+    retarget(w, s, px, py);
+    steer(w, s, px, py, px, py, TILE / 2);
+    w.units.cold[s].stuck <= 120
 }
 
 pub fn max_range(kind: u16) -> i32 {
@@ -1408,6 +1495,8 @@ pub fn load_unit(w: &mut World, carrier: usize, t: usize) {
     let tid = w.unit_id(t);
     w.units.cold[t].carried_by = cid;
     w.units.cold[carrier].cargo.push(tid);
+    // il monte à bord par la porte arrière (rendu seul)
+    crate::sorties::board(w, tid, carrier);
 }
 
 /// Navette : rayon autour du point d'embarquement où les unités qui attendent sont prises (sous-unités).
@@ -1442,8 +1531,7 @@ fn ferry_step(w: &mut World, s: usize, ax: i32, ay: i32, bx: i32, by: i32) {
     let (x, y) = (w.units.x[s], w.units.y[s]);
     w.units.cold[s].stuck = 0;
     if ferry_loaded(w, s) {
-        if steer(w, s, bx, by, bx, by, TILE) || dist(x, y, bx, by) < 2 * TILE {
-            unload_all(w, s);
+        if (steer(w, s, bx, by, bx, by, TILE) || dist(x, y, bx, by) < 2 * TILE) && kneel_unload(w, s) {
             clear_goal(w, s);
             w.units.cold[s].timer = 0;
         }
@@ -1505,20 +1593,59 @@ fn ferry_step(w: &mut World, s: usize, ax: i32, ay: i32, bx: i32, by: i32) {
     }
 }
 
+/// Transport qui débarque : ticks pendant lesquels il se pose avant que sa porte s'ouvre et que ses passagers
+/// descendent (1,5 s) : le Porte-faix s'agenouille (jambes pliées, ventre au sol), un transport aérien atterrit, le
+/// marcheur de siège s'arrête et ouvre sa soute.
+pub const UNLOAD_TICKS: u16 = 30;
+
+/// Transport en train de se poser pour débarquer : pas encore posé, et son compte de ticks a commencé (bits 1 et
+/// suivants de `UnitCold::timer`, le bit 0 restant à la navette ; ordre de débarquement ou navette chargée au point B).
+pub fn kneeling(w: &World, s: usize) -> bool {
+    let c = &w.units.cold[s];
+    udef(w.units.kind[s]).carry > 0 && !c.deployed && c.timer >= 2 && (c.timer & 1 == 1 || matches!(c.orders.first(), Some(Order::Unload { .. })))
+}
+
+/// Débarque tout le chargement au point d'arrivée ; vrai quand c'est fait. Le transport se pose d'abord
+/// (UNLOAD_TICKS ticks), puis débarque et reste posé (`deployed`) jusqu'à ce qu'il reparte.
+fn kneel_unload(w: &mut World, s: usize) -> bool {
+    if udef(w.units.kind[s]).carry > 0 && !w.units.cold[s].deployed && !w.units.cold[s].cargo.is_empty() {
+        let c = &mut w.units.cold[s];
+        c.timer += 2;
+        if c.timer >> 1 < UNLOAD_TICKS {
+            return false;
+        }
+        c.deployed = true;
+        c.timer = 0;
+    }
+    unload_all(w, s);
+    true
+}
+
+/// Les passagers descendent par la porte arrière du transport : rangées de quatre derrière lui, tournés vers
+/// l'arrière ; chacun sort visiblement par la soute (sorties.rs).
 pub fn unload_all(w: &mut World, carrier: usize) {
     let cargo = std::mem::take(&mut w.units.cold[carrier].cargo);
     let (x, y) = (w.units.x[carrier], w.units.y[carrier]);
+    let a = w.units.facing[carrier];
+    let (ca, sa) = (w.trig.cos(a) as i64, w.trig.sin(a) as i64);
+    let back = udef(w.units.kind[carrier]).radius as i64;
+    let (mx, my) = (w.map.w * TILE - 1, w.map.h * TILE - 1);
     for (i, id) in cargo.into_iter().enumerate() {
         if let Some(t) = w.unit(id) {
             let m = pass_mask(udef(w.units.kind[t]).layer);
-            let ox = x + ((i as i32 % 4) - 2) * TILE;
-            let oy = y + ((i as i32 / 4) - 1) * TILE;
-            let (fx, fy) = buildings::free_spot_near(w, ox, oy, m);
+            // recul derrière la porte, écart sur le côté
+            let r = back + TILE as i64 * (1 + i as i64 / 4);
+            let l = TILE as i64 * (2 * (i as i64 % 4) - 3) / 2;
+            let ox = x + ((-ca * r - sa * l) / 16384) as i32;
+            let oy = y + ((-sa * r + ca * l) / 16384) as i32;
+            let (fx, fy) = buildings::free_spot_near(w, ox.clamp(0, mx), oy.clamp(0, my), m);
             w.units.x[t] = fx;
             w.units.y[t] = fy;
             w.units.px[t] = fx;
             w.units.py[t] = fy;
+            w.units.facing[t] = a.wrapping_add(32768);
             w.units.cold[t].carried_by = NONE;
+            crate::sorties::from_unit(w, id, carrier);
         }
     }
 }
@@ -1620,10 +1747,27 @@ fn special(w: &mut World, s: usize) {
                     w.units.cold[s].children += 1;
                     let (x, y) = (w.units.x[s], w.units.y[s]);
                     let m = pass_mask(udef(child).layer);
-                    let (fx, fy) = if m == 0xff { (x, y) } else { buildings::free_spot_near(w, x, y + 4 * TILE, m) };
+                    // robot de ligne : il descend par la soute arrière de la forteresse, derrière elle ; un appareil
+                    // décolle du pont ou d'une baie de hangar (la sortie se voit au rendu, voir sorties.rs)
+                    let a = w.units.facing[s];
+                    let bx = x - (w.trig.cos(a) as i64 * 4 * TILE as i64 / 16384) as i32;
+                    let by = y - (w.trig.sin(a) as i64 * 4 * TILE as i64 / 16384) as i32;
+                    let (mx, my) = (w.map.w * TILE - 1, w.map.h * TILE - 1);
+                    let (fx, fy) = if kind == U_CARRIER {
+                        // intercepteur : il décolle du pont et file au-delà de l'étrave
+                        let r = udef(kind).radius as i64 + TILE as i64;
+                        ((x + (w.trig.cos(a) as i64 * r / 16384) as i32).clamp(0, mx), (y + (w.trig.sin(a) as i64 * r / 16384) as i32).clamp(0, my))
+                    } else if m == 0xff {
+                        (x, y)
+                    } else {
+                        buildings::free_spot_near(w, bx.clamp(0, mx), by.clamp(0, my), m)
+                    };
                     let pid = w.unit_id(s);
                     let id = w.spawn_unit(child, owner as u8, fx, fy);
+                    crate::sorties::from_unit(w, id, s);
                     let cs = slot_of(id);
+                    let stance = w.units.cold[s].stance;
+                    crate::postures::give(w, cs, stance);
                     w.units.cold[cs].parent = pid;
                     w.units.cold[cs].orders.push(Order::Assist { target: pid });
                 }
@@ -1636,11 +1780,11 @@ fn special(w: &mut World, s: usize) {
             let c = &mut w.units.cold[s];
             c.reveal = c.reveal.saturating_sub(1);
         }
-        U_HEAVY_ARTY | U_DEPLOY_TURRET | U_ROLL_DROID | U_TOWED_GUN => {
-            // droïde roulant : il se déplie en moins d'une seconde
-            let delay = if kind == U_ROLL_DROID {
-                16
-            } else if crate::ameliorations::quick(w.units.cold[s].mods) {
+        U_EMP_MINE | U_T_SHAPED_MINE => crate::mine::step(w, s),
+        U_T_MINE_CART => crate::guerilla::cart_step(w, s),
+        U_ROLL_DROID | U_T_ROLL_DROID => roll_droid_step(w, s),
+        U_HEAVY_ARTY | U_DEPLOY_TURRET | U_TOWED_GUN => {
+            let delay = if crate::ameliorations::quick(w.units.cold[s].mods) {
                 30
             } else {
                 60
@@ -1658,5 +1802,36 @@ fn special(w: &mut World, s: usize) {
         // écrase les petites unités ennemies sous ses pieds
         U_COLOSSUS => crate::troupeau::stomp(w, s, 150),
         _ => {}
+    }
+}
+
+/// Ticks d'arrêt avant que le droïde roulant soit déployé (il se déplie pendant ce temps ; 0,6 s).
+pub const ROLL_DEPLOY_TICKS: u16 = 12;
+
+/// Droïde roulant : il se déplie seul dès qu'il est à l'arrêt (sans ordre, ou arrêté devant une cible) ; il se
+/// replie en boule dès qu'il doit bouger (voir steer_paced). Il ne tire et n'a son bouclier que déployé.
+/// Pendant qu'il se déplie, `timer` compte les ticks (le rendu en tire l'animation).
+fn roll_droid_step(w: &mut World, s: usize) {
+    let still = w.units.px[s] == w.units.x[s] && w.units.py[s] == w.units.y[s];
+    let c = &mut w.units.cold[s];
+    if c.deployed {
+        return;
+    }
+    // sans ordre, ou arrêté par son ordre : attaque, tir au sol, attaque-déplacement ou patrouille devant une cible
+    let halted = match c.orders.first() {
+        None | Some(Order::Attack { .. } | Order::AttackGround { .. } | Order::Face { .. }) => true,
+        Some(Order::Move { attack: true, .. } | Order::Patrol { .. }) => c.wtarget[0] != NONE,
+        _ => false,
+    };
+    // (droïde nomade : le déploiement éclair le déplie deux fois plus vite)
+    let delay = if crate::ameliorations::at(c.mods, crate::ameliorations::SLOT_KIT) == crate::ameliorations::M_DROID_QUICK && w.units.kind[s] == U_T_ROLL_DROID { ROLL_DEPLOY_TICKS / 2 } else { ROLL_DEPLOY_TICKS };
+    if still && halted && c.carried_by == NONE {
+        c.timer += 1;
+        if c.timer >= delay {
+            c.deployed = true;
+            c.timer = 0;
+        }
+    } else {
+        c.timer = 0;
     }
 }

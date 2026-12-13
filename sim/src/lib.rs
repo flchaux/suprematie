@@ -17,25 +17,40 @@ pub mod data;
 pub mod drones;
 pub mod eau;
 pub mod essaim;
+pub mod familles;
 pub mod fixed;
 pub mod flow;
 pub mod formation;
 pub mod gabarits;
+pub mod gisements;
 pub mod grid;
+pub mod liaisons;
 pub mod logistics;
 pub mod metamorphose;
+pub mod morsure;
+pub mod missiles;
 pub mod map;
 pub mod mecano;
 pub mod nature;
+pub mod ver;
+pub mod invasion;
+pub mod mine;
+pub mod guerilla;
 pub mod orders;
 pub mod plans;
+pub mod postures;
+pub mod priorite;
+pub mod puits;
 pub mod ponte;
 pub mod races;
+pub mod ravitaillement;
 pub mod render;
+pub mod reseau_logi;
 pub mod rng;
 pub mod save;
 pub mod ser;
 pub mod soil;
+pub mod sorties;
 pub mod souche;
 pub mod transfert;
 pub mod trains;
@@ -123,8 +138,19 @@ pub extern "C" fn step(n_words: u32) -> u32 {
 }
 
 #[no_mangle]
-pub extern "C" fn render_buffer(x0: i32, y0: i32, x1: i32, y1: i32, detail: i32, player: i32, with_vis: i32) -> *const u8 {
-    let v = with_world(|w| render::render(w, x0, y0, x1, y1, detail, player, with_vis != 0), Vec::new());
+/// Tampon de rendu de la zone ; `n_pins` références de bâtiments (u32) dans le tampon d'entrée y sont ajoutées
+/// où qu'elles soient (sélection du joueur, voir `render::render_pinned`).
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn render_buffer(x0: i32, y0: i32, x1: i32, y1: i32, detail: i32, player: i32, with_vis: i32, n_pins: u32) -> *const u8 {
+    let pins: Vec<u32> = read_i32s(n_pins).into_iter().map(|x| x as u32).collect();
+    let v = with_world(|w| render::render_pinned(w, x0, y0, x1, y1, detail, player, with_vis != 0, &pins), Vec::new());
+    set_out_i32(&v)
+}
+
+/// Bâtiments de toute la carte que le joueur voit, et la grille « vue » de son équipe (`render::map_buildings`).
+#[no_mangle]
+pub extern "C" fn map_buildings(player: i32) -> *const u8 {
+    let v = with_world(|w| render::map_buildings(w, player), Vec::new());
     set_out_i32(&v)
 }
 
@@ -157,6 +183,19 @@ pub extern "C" fn unit_orders(n_bytes: u32) -> *const u8 {
         (0..n).map(|i| u32::from_le_bytes([b[i * 4], b[i * 4 + 1], b[i * 4 + 2], b[i * 4 + 3]])).collect()
     });
     let v = with_world(|w| render::unit_orders(w, &ids), Vec::new());
+    set_out_i32(&v)
+}
+
+/// Postures de combat des unités et bâtiments dont les références (u32) sont dans le tampon d'entrée : une par
+/// référence, -1 pour ce qui n'en prend pas (voir render::stances).
+#[no_mangle]
+pub extern "C" fn stances(n_bytes: u32) -> *const u8 {
+    let refs: Vec<u32> = INBUF.with(|b| {
+        let b = b.borrow();
+        let n = (n_bytes as usize).min(b.len()) / 4;
+        (0..n).map(|i| u32::from_le_bytes([b[i * 4], b[i * 4 + 1], b[i * 4 + 2], b[i * 4 + 3]])).collect()
+    });
+    let v = with_world(|w| render::stances(w, &refs), Vec::new());
     set_out_i32(&v)
 }
 
@@ -193,6 +232,21 @@ pub extern "C" fn map_info() -> *const u8 {
     set_out_i32(&v)
 }
 
+/// Puits d'hydrocarbure : par gisement (ordre de `map_info`), réserve restante et débit en ‰ (voir puits.rs).
+#[no_mangle]
+pub extern "C" fn well_levels() -> *const u8 {
+    let v = with_world(|w| puits::levels(w), Vec::new());
+    set_out_i32(&v)
+}
+
+/// Gisements de minerai pour le joueur `p` : par gisement (ordre de `map_info`), minerai restant et contenu total à
+/// son niveau de Forage profond (unités ; -1, -1 : ne s'épuise pas ainsi ; voir gisements.rs).
+#[no_mangle]
+pub extern "C" fn ore_levels(p: i32) -> *const u8 {
+    let v = with_world(|w| gisements::levels(w, p.clamp(0, 255) as u8), Vec::new());
+    set_out_i32(&v)
+}
+
 #[no_mangle]
 pub extern "C" fn map_heights() -> *const u8 {
     let v = with_world(|w| w.map.height.clone(), Vec::new());
@@ -215,6 +269,14 @@ pub extern "C" fn bot_dump() -> *const u8 {
 #[no_mangle]
 pub extern "C" fn info_building(r: u32) -> *const u8 {
     let s = with_world(|w| render::info_building(w, r), "null".into());
+    set_out_bytes(s.into_bytes())
+}
+
+/// Réseau logistique du bâtiment `r` (0 : tous les réseaux, pendant la pose) pour un joueur (JSON, voir
+/// reseau_logi::logi_net). Lecture seule.
+#[no_mangle]
+pub extern "C" fn logi_net(player: i32, r: u32) -> *const u8 {
+    let s = with_world(|w| reseau_logi::logi_net(w, player, r), "null".into());
     set_out_bytes(s.into_bytes())
 }
 
@@ -624,6 +686,25 @@ pub extern "C" fn ver_demo() -> u32 {
     h
 }
 
+/// Démo du ver des dunes : une colonne de chars réveille le ver, qui surgit sous elle (remplace le monde courant).
+#[no_mangle]
+pub extern "C" fn dunes_demo() -> u32 {
+    let w = stress::dunes_demo();
+    let h = w.hash();
+    WORLD.with(|x| *x.borrow_mut() = Some(w));
+    h
+}
+
+/// Démo de l'invasion et de la mine IEM : des tripodes tombent sur des chars, une ligne de mines paralyse une colonne
+/// (remplace le monde courant).
+#[no_mangle]
+pub extern "C" fn invasion_demo() -> u32 {
+    let w = stress::invasion_demo();
+    let h = w.hash();
+    WORLD.with(|x| *x.borrow_mut() = Some(w));
+    h
+}
+
 /// Démo des biomes interdits à la Souche : née au désert, terraformeurs au travail (remplace le monde courant).
 #[no_mangle]
 pub extern "C" fn desert_demo() -> u32 {
@@ -678,6 +759,14 @@ pub extern "C" fn game_winner() -> i32 {
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod missiles_tests;
+#[cfg(test)]
+mod priorite_tests;
+#[cfg(test)]
+mod gisements_tests;
+#[cfg(test)]
+mod ravitaillement_tests;
+#[cfg(test)]
 mod biomes_tests;
 #[cfg(test)]
 mod cartes_tests;
@@ -685,6 +774,8 @@ mod cartes_tests;
 mod terraforme_tests;
 #[cfg(test)]
 mod logistics_tests;
+#[cfg(test)]
+mod liaisons_tests;
 #[cfg(test)]
 mod trains_tests;
 #[cfg(test)]
@@ -698,9 +789,23 @@ mod formation_tests;
 #[cfg(test)]
 mod paliers_tests;
 #[cfg(test)]
+mod defenses_tests;
+#[cfg(test)]
+mod familles_tests;
+#[cfg(test)]
+mod cracheurs_tests;
+#[cfg(test)]
 mod usines_tests;
 #[cfg(test)]
 mod nature_tests;
+#[cfg(test)]
+mod ver_tests;
+#[cfg(test)]
+mod morsure_tests;
+#[cfg(test)]
+mod invasion_tests;
+#[cfg(test)]
+mod guerilla_tests;
 #[cfg(test)]
 mod twin_preview_tests;
 #[cfg(test)]
@@ -716,9 +821,13 @@ mod anciens_tests;
 #[cfg(test)]
 mod main_gen_tests;
 #[cfg(test)]
+mod energie_tests;
+#[cfg(test)]
 mod drones_tests;
 #[cfg(test)]
 mod relays_tests;
+#[cfg(test)]
+mod reseau_logi_tests;
 #[cfg(test)]
 mod separation_tests;
 #[cfg(test)]
@@ -749,6 +858,8 @@ mod pause_tests;
 mod sorties_tests;
 #[cfg(test)]
 mod plans_tests;
+#[cfg(test)]
+mod postures_tests;
 pub mod stress;
 #[cfg(test)]
 mod ameliorations_tests;
@@ -780,3 +891,11 @@ mod vapeur_tests;
 mod mecano_tests;
 #[cfg(test)]
 mod fonte_mixte_tests;
+#[cfg(test)]
+mod portee_min_tests;
+#[cfg(test)]
+mod puits_tests;
+#[cfg(test)]
+mod appoint_tests;
+#[cfg(test)]
+mod murs_tests;

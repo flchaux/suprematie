@@ -11,7 +11,7 @@ Le projet est un jeu de stratégie en temps réel multijoueur, jouable dans le n
 - Les joueurs extraient des ressources, construisent des chaînes de production reliées par des tapis roulants et produisent des armées qui s'affrontent sur la même carte.
 - Une partie réunit jusqu'à 8 joueurs, humains ou bots. Les bots reprennent le fonctionnement de l'IA d'escarmouche de Supreme Commander.
 - Le jeu a trois races jouables : les Industriels, la Souche et les Transhumants (voir [races.md](spec/races.md)).
-- Le jeu se lance depuis un lien, sans installation et sans compte. Il est prévu pour Chrome uniquement. Il reste privé, hébergé sur le VPS, et le serveur n'héberge qu'une partie à la fois.
+- Le jeu se lance depuis un lien, sans installation et sans compte. Il est prévu pour Chrome uniquement. Il reste privé (code d'invitation), hébergé sur le VPS, et le serveur n'héberge qu'une partie à la fois. Seul le visualiseur de modèles (`/visualiseur`) est public, avec les fichiers qu'il charge (`packages/server/src/public.ts`).
 - Il n'y a pas de mods ni de version Steam.
 - Le style visuel est en 3D avec peu de polygones, en vue de dessus inclinable, avec un zoom continu de l'unité à la carte entière.
 - Claude écrit tout le code avec Claude Code. Le porteur du projet relit, teste et décide.
@@ -26,7 +26,7 @@ La partie de référence, qui sert d'objectif de performance, réunit 8 joueurs,
 | [economie.md](spec/economie.md) | Ressources, transfert direct, machines jumelles, cadence et fragments, améliorations, usines, réserve, épaves, récolte du commandant | Production, bâtiments de fabrication, stock |
 | [energie.md](spec/energie.md) | Zones électriques, générateurs et combustible, consommation des tapis, géothermie, EPPZ | Électricité, générateurs |
 | [logistique.md](spec/logistique.md) | Forme et tracé des tapis, bras (prise et dépose, rotation), rails et trains, anneaux de transport, porte de transit | Tapis, bras, rails, transport d'unités |
-| [faune.md](spec/faune.md) | Nids, hordes, attaques, parades, réplicateurs | Faune, PNJ |
+| [faune.md](spec/faune.md) | Nids, hordes, attaques, parades, réplicateurs, ver des dunes | Faune, PNJ, créatures du désert |
 | [contenu.md](spec/contenu.md) | Arbre technologique, unités, déplacements en formation, bâtiments | Ajout ou équilibrage d'unités, de bâtiments, de recherches |
 | [architecture.md](spec/architecture.md) | Pile technique, architecture, simulation déterministe, algorithmes de performance, réseau, objectifs de performance | Architecture, réseau, simulation, performance |
 | [races.md](spec/races.md) | Races jouables : socle commun, Souche, Transhumants | Tout ce qui dépend de la race du joueur |

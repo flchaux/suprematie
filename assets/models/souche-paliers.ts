@@ -8,7 +8,7 @@
 // tentacules en éventail, le broyeur un dôme de plaques épaisses et une gueule à mâchoires broyeuses, la raie de
 // grandes ailes plates et une queue à dard, la matrone l'abdomen à mamelles de la nourrice sous une collerette.
 //
-// Pivots : pattes « jambe… » (trépied alterné, quatre pattes au trot) ; « tourelle » (cou du grand cracheur,
+// Pivots : pattes « jambe… » (trépied alterné, quatre pattes au trot ; broyeur et matrone : cuisse « patte… » et tibia « pgenou… ») ; « tourelle » (cou du grand cracheur,
 // tentacules de l'étrangleur, tête du broyeur et de la matrone, gueule de la glande à fiel) ; lobes « lobes » du
 // ganglion, qui tournent quand il travaille. La raie n'a pas de pivot : le jeu n'anime pas ses ailes.
 //
@@ -16,7 +16,7 @@
 // membrane (le jeu dessine lui-même la bulle de son bouclier).
 import type { ColorName, Model, Part, Vec3 } from "./types.ts";
 import { SOUCHE_GIANT_MODELS } from "./souche-geants.ts";
-import { D, Rx, add, along, app, bille, blob, corne, effile, eul, feuille, frame, grappe, lame, meridien, plaque, pol, r3, racine, sixPattes, tentacule, tertre, unit, V, vivants, yeux } from "./souche.ts";
+import { D, Rx, SIX_PATTES, add, along, app, bille, blob, chaine, corne, effile, eul, feuille, frame, grappe, lame, meridien, plaque, pol, r3, racine, sixPattes, sub, tentacule, tertre, unit, V, vivants, yeux } from "./souche.ts";
 
 type Prof = [number, number][];
 
@@ -59,11 +59,11 @@ const greatSpitter: Model = {
     plaque(0.26, [0.56, 0.72, -0.5], [1, 0.5, -0.2], [0, 0, 1], [0.8, 0.35, 1.2], "black", { mirror: true, fine: true }),
     ...GS_SACS.flatMap(([o, k], i) => sac(o, k, i > 0)),
     // côtes noires qui serrent les sacs
-    ...[-1, 1].map((s): Part => ({ shape: "tube", radius: 0.06, sides: 5, path: [[s * 0.6, 0.86, 0.1], [s * 0.72, 1.4, -0.3], [s * 0.36, 1.72, -0.66], [0, 1.8, -0.7]], bend: 0.2, color: "black", fine: s < 0 })),
+    ...[-1, 1].map((s): Part => ({ shape: "tube", radius: 0.06, sides: 5, path: [[s * 0.6, 0.86, 0.1], [s * 0.72, 1.4, -0.3], [s * 0.36, 1.72, -0.66], [0, 1.8, -0.7]], bend: 0.2, color: "black", fine: true })),
     // cou et tête
     bille(0.26, [0, 0.92, 0.48], 1, "leaf_dark", { pivot: "tourelle" }),
     { shape: "tube", radius: 0.15, sides: 8, path: [[0, 0.92, 0.48], [0, 1.45, 0.66], [0, 1.76, 0.9], [0, 1.8, 1.18]], bend: 0.3, color: "leaf_dark", ...TOUR },
-    ...[0.62, 0.78, 0.95].map((z, i): Part => ({ shape: "torus", radius: 0.16, tube: 0.04, sides: 10, pos: [0, 1.2 + i * 0.22, z], rot: [70 - i * 20, 0, 0], color: "black", ...TOUR, fine: i === 1 })),
+    ...[0.62, 0.78, 0.95].map((z, i): Part => ({ shape: "torus", radius: 0.16, tube: 0.04, sides: 10, pos: [0, 1.2 + i * 0.22, z], rot: [70 - i * 20, 0, 0], color: "black", ...TOUR, fine: i > 0 })),
     ...[[0, 1.4, 0.6], [0, 1.66, 0.76]].map((p): Part => ({ shape: "cone", sides: 4, radius: 0.05, height: 0.24, pos: add(p as Vec3, [0, 0.14, -0.05]), rot: along([0, 1, -0.6]), color: "dry", ...TOUR, fine: true })),
     // col en double éventail
     ...[-120, -90, -60, -30, 0, 30, 60, 90, 120].flatMap((a, i): Part[] => {
@@ -143,19 +143,72 @@ const domTop = (z: number): number => {
   }
   return DO0[1] + 0.3;
 };
+/** Hauteur du dôme du broyeur en (x, z) (profil DOME tourné, étiré de 1,3 en z). */
+const domH = (x: number, z: number): number => {
+  const rho = Math.hypot(x, (z - DO0[2]) / 1.3);
+  for (let i = DOME.length - 1; i > 0; i--) {
+    const [r0, y0] = DOME[i], [r1, y1] = DOME[i - 1];
+    if (rho >= r0 && rho <= r1) return DO0[1] + y0 + ((y1 - y0) * (rho - r0)) / (r1 - r0 || 1);
+  }
+  return DO0[1] + 0.14;
+};
+/** Demi-largeur du dôme du broyeur à la hauteur `y` et à l'abscisse `z` (flanc). */
+const domX = (y: number, z: number): number => {
+  const h = y - DO0[1];
+  let R = DOME[1][0];
+  for (let i = 2; i < DOME.length; i++) if (h >= DOME[i - 1][1] && h <= DOME[i][1]) R = DOME[i - 1][0] + ((DOME[i][0] - DOME[i - 1][0]) * (h - DOME[i - 1][1])) / (DOME[i][1] - DOME[i - 1][1]);
+  return Math.sqrt(Math.max(0, R * R - ((z - DO0[2]) / 1.3) ** 2));
+};
+/**
+ * Bande de carapace en travers du dôme (coque `loft` couchée le long de x) à l'abscisse `z`, jusqu'au rayon `rho`
+ * du profil : épaisse au milieu, effilée aux bouts, bord arrière relevé de `tilt` degrés (les bandes se chevauchent).
+ */
+function bandeDome(z: number, rho: number, d: number, t: number, color: ColorName, extra: Partial<Part> = {}, tilt = 8): Part {
+  const X = Math.sqrt(Math.max(0.04, rho * rho - ((z - DO0[2]) / 1.3) ** 2));
+  const y0 = domH(0, z);
+  const sections = [-1, -0.8, -0.45, 0, 0.45, 0.8, 1].map((u): [number, number, number, number] => {
+    const x = u * X;
+    return [r3(x), r3(d * (1 - 0.35 * u * u)), r3(t * (1 - 0.5 * u * u)), r3(domH(x, z) + t * 0.5 - y0)];
+  });
+  return { shape: "loft", sides: 10, round: 2.4, sections, pos: [0, r3(y0), z], rot: [tilt, 90, 0], color, ...extra };
+}
+/** Plaques de genou (chitine) des six pattes du broyeur, portées par leur tibia (« pgenou… » : elles couvrent le genou). */
+const BR_HIPS: [Vec3, number][] = [[[0.85, 0.6, 0.62], -35], [[0.95, 0.6, -0.1], 0], [[0.85, 0.6, -0.8], 35]];
+const genouilleres = (): Part[] => BR_HIPS.flatMap(([hip, yaw], i) => ([1, -1] as const).flatMap((s): Part[] => {
+  const [h, k] = chaine(hip, yaw, [[14, 0.36]]).map((p): Vec3 => [p[0] * s, p[1], p[2]]);
+  const f = sub(k, h);
+  const parent = `pgenou_${SIX_PATTES[i][s > 0 ? 0 : 1]}`;
+  return [
+    plaque(0.2, add(k, [0.02 * s, 0.14, 0]), [0.5 * s, 1, 0], f, [1, 0.4, 1.1], i === 1 ? "faction" : "black", { parent, fine: i !== 1 }),
+    epine(add(k, [0.05 * s, 0.2, 0]), add(f, [0, 1.2, 0], 0.6), 0.045, 0.2, "dry", { parent, fine: true }, 4),
+  ];
+}));
 const crusher: Model = {
   parts: [
     bille(0.88, [0, 0.6, -0.1], [1, 0.5, 1.3], "rust"),
     { shape: "lathe", sides: 18, profile: DOME, pos: DO0, scale: [1, 1, 1.3], color: "wood" },
     { shape: "torus", radius: 1.1, tube: 0.11, sides: 16, pos: [0, 0.62, -0.1], scale: [1, 1, 1.3], color: "faction" },
-    // bandes de plaques épaisses le long du dos (chitine et équipe), deux rangs de flanc
+    // carapace segmentée : bandes épaisses en travers du dôme (chitine et équipe), qui se chevauchent ; deux rangs de
+    // plaques de flanc ; veines de sève dans les sillons entre les bandes
     ...[0.86, 0.4, -0.08, -0.56, -1.0].flatMap((z, i): Part[] => {
       const h = domTop(z);
       return [
-        plaque(0.5 - Math.abs(z + 0.1) * 0.12, V(0, h + 0.02, z), [0, 1, -(z + 0.1) * 0.5], [0, 0, 1], [1.5, 0.32, 0.9], i % 2 ? "faction" : "black"),
+        bandeDome(z, 0.96, 0.27, 0.11, i % 2 ? "faction" : "black"),
         plaque(0.34, V(0.86 * domR(z), DO0[1] + (h - DO0[1]) * 0.62, z), [0.8, 0.6, 0], [0, 0, 1], [1, 0.32, 1.1], i % 2 ? "black" : "faction", { mirror: true, fine: i === 4 }),
       ];
     }),
+    ...[0.63, 0.16, -0.32, -0.78].map((z): Part => {
+      const X = Math.sqrt(Math.max(0.04, 0.9 - ((z - DO0[2]) / 1.3) ** 2));
+      return { shape: "tube", radius: 0.03, sides: 4, bend: 0.05, color: "acid", fine: true, path: [-1, -0.5, -0.15, 0.2, 0.55, 1].map((u, j): Vec3 => V(u * X, domH(u * X, z) - 0.005, z + (j % 2 ? 0.035 : -0.035))) };
+    }),
+    // pores de sève au bas des flancs, ourlet d'écailles sous le rebord arrière
+    ...[0.24, 0.1, -0.04, -0.62, -0.76, -0.9].map((z, i): Part => bille(0.04, V(domX(0.8 + (i % 3) * 0.04, z) - 0.005, 0.8 + (i % 3) * 0.04, z), [0.6, 1, 1], "acid", { mirror: true, fine: true })),
+    ...[152, 168, 192, 208].map((a): Part => plaque(0.15, V(1.12 * Math.sin(a * D), 0.5, -0.1 + 1.3 * 1.12 * Math.cos(a * D)), [Math.sin(a * D), -0.25, Math.cos(a * D)], [0, 1, 0], [1, 0.4, 1.3], "black", { fine: true })),
+    // sacs de bile en capsule sous la croupe, lèvres de chitine
+    { shape: "capsule", radius: 0.14, height: 0.5, sides: 10, pos: [0.42, 0.8, -1.48], rot: [0, 0, 90], color: "acid", mirror: true },
+    { shape: "torus", radius: 0.135, tube: 0.03, sides: 10, pos: [0.3, 0.8, -1.48], rot: [0, 0, 90], color: "black", mirror: true, fine: true, repeat: { count: 2, step: [0.22, 0, 0] } },
+    // genouillères de chitine
+    ...genouilleres(),
     // grandes plaques d'équipe épaisses sur les flancs
     ...[0.6, -0.34].map((z, i): Part => plaque(0.42, V(domR(z) * 0.82, DO0[1] + domR(z) * 0.62, z), [0.8, 0.7, 0], [0, 0, 1], [0.95, 0.4, 1.15], "faction", { mirror: true, fine: i === 1 })),
     // double crête d'épines
@@ -174,7 +227,12 @@ const crusher: Model = {
     yeux(0.28, 0.82, 1.8, 0.05, "amber", TOUR),
     yeux(0.36, 0.76, 1.7, 0.04, "amber", { ...TOUR, fine: true }),
     bille(0.13, [0, 0.58, 1.84], [1.6, 0.6, 0.6], "acid", TOUR),
-    ...sixPattes([[0.85, 0.6, 0.62], [0.95, 0.6, -0.1], [0.85, 0.6, -0.8]], [-35, 0, 35], [[14, 0.36], [-82, 0]], 0.17, "black", "rust", "dry", "dry"),
+    // joues de chitine, crête du frontal, crocs du haut, palpes
+    plaque(0.22, [0.47, 0.74, 1.46], [1, 0.25, 0.3], [0, -0.1, 1], [0.9, 0.4, 1.35], "black", { ...TOUR, mirror: true }),
+    epine([0, 1.06, 1.56], [0, 1, -0.4], 0.045, 0.2, "dry", { ...TOUR, fine: true, repeat: { count: 2, step: [0, -0.01, -0.14] } }, 4),
+    epine([-0.2, 0.69, 1.84], [0, -1, 0.3], 0.03, 0.13, "dry", { ...TOUR, fine: true, repeat: { count: 5, step: [0.1, 0, 0] } }, 4),
+    ...corne([[0.2, 0.46, 1.62], [0.3, 0.34, 1.84], [0.28, 0.24, 1.98]], 0.04, 2, "black", { ...TOUR, mirror: true, fine: true }, "dry"),
+    ...sixPattes([[0.85, 0.6, 0.62], [0.95, 0.6, -0.1], [0.85, 0.6, -0.8]], [-35, 0, 35], [[14, 0.36], [-82, 0]], 0.17, "black", "rust", "dry", "dry", true),
   ],
 };
 
@@ -267,7 +325,7 @@ const matron: Model = {
     yeux(0.2, 1.14, 1.14, 0.038, "amber", { ...TOUR, fine: true }),
     { shape: "torus", radius: 0.1, tube: 0.045, sides: 10, pos: [0, 1.02, 1.28], rot: [80, 0, 0], color: "rust", ...TOUR },
     bille(0.08, [0, 1.02, 1.29], [1.1, 1, 0.6], "acid", TOUR),
-    ...sixPattes([[0.38, 0.8, 0.4], [0.52, 0.76, -0.2], [0.5, 0.76, -0.86]], [-44, 0, 34], [[30, 0.5], [-74, 0]], 0.09, "black", "rust", "dry", "dry"),
+    ...sixPattes([[0.38, 0.8, 0.4], [0.52, 0.76, -0.2], [0.5, 0.76, -0.86]], [-44, 0, 34], [[30, 0.5], [-74, 0]], 0.09, "black", "rust", "dry", "dry", true),
   ],
 };
 

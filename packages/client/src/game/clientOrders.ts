@@ -5,7 +5,7 @@
 // (`gc` dans les fonctions qui ont déjà une variable `c`).
 import * as Ord from "@supreme/shared/orders.ts";
 import { cursorCss, type CursorKind } from "../ui/cursors.ts";
-import { SEVE, BUILDING_WORDS, WRECK_WORDS, BClass, Layer, hasTech, smeltRecipe, NATURE_TEAM } from "@supreme/shared";
+import { SEVE, BUILDING_WORDS, WRECK_WORDS, BClass, Layer, hasTech, smeltRecipe, NATURE_TEAM, LINK_FAIL, LINK_MECH } from "@supreme/shared";
 import { ui, pushMessage } from "./state.svelte.ts";
 import { sfx } from "../audio/sound.ts";
 import type { GameClient } from "./client.ts";
@@ -14,7 +14,12 @@ import { ownedUnitAt, spotAt } from "./clientSelection.ts";
 import { planUnder } from "./clientPlans.ts";
 import { planMoveCursor } from "./planMove.ts";
 import { harvestYield, isHarvester } from "./harvest.ts";
+import { canRequest } from "./requests.ts";
+import { linkFailText, sourceMech, targetFits, type LinkEnd } from "./linkFail.ts";
 import { startDeploy, resetLine } from "./clientPlacement.ts";
+import { FERRY_MIN_GAP, ferryRefusal } from "./ferryRoutes.ts";
+import { stanceBuilding } from "./stances.ts";
+import { minesClick } from "./clientGuerilla.ts";
 
 // ---------- navette de transport ----------
 /** Clic des modes de la navette : l'embarquement, puis le débarquement. */
@@ -30,8 +35,10 @@ export function ferryClick(c: GameClient, x: number, z: number, queue: boolean):
   const a = c.ferryFrom;
   if (!a) return c.cancelMode();
   const ids = c.selectedUnits().filter((u) => c.data!.units[u.kind].carry > 0 && c.data!.units[u.kind].layer === Layer.Air).map((u) => u.id);
-  if (Math.hypot(x - a.x, z - a.z) <= 17) {
-    pushMessage("Navette : le débarquement doit être à plus de 17 cases de l'embarquement", "alert");
+  // mêmes règles que l'aperçu rouge de la route (ferryRoutes.ts, `units::ferry_ok`)
+  const why = ferryRefusal(c.map, a.x, a.z, x, z);
+  if (why) {
+    pushMessage(why === "near" ? `Navette : le débarquement doit être à plus de ${FERRY_MIN_GAP} cases de l'embarquement` : "Navette : pas de terre ferme près de ce point", "alert");
     sfx.error();
     return;
   }
@@ -53,6 +60,8 @@ export function cancelMode(c: GameClient): void {
   c.deployUnits = [];
   c.poleGen = null;
   c.ferryFrom = null;
+  c.minesFrom = null;
+  c.beaconUnits = [];
   ui.mode = "";
   ui.buildKind = -1;
   ui.lineCost = null;
@@ -176,8 +185,9 @@ function cursorIntent(gc: GameClient, x: number, y: number): CursorKind {
         return s && harvestersFor(gc, gc.selectedUnits(), s.kind).length ? "harvest" : "invalid";
       }
       case "unload":
-      case "ferryTo":
         return "unload";
+      case "ferryTo":
+        return gc.ferryFrom && ferryRefusal(gc.map, gc.ferryFrom.x, gc.ferryFrom.z, g.x, g.z) ? "invalid" : "unload";
       case "tame":
         return wildNestAt(gc, g.x, g.z) ? "load" : "invalid";
       case "ferryFrom":
@@ -573,6 +583,21 @@ export function deliverSelected(c: GameClient, item: number, queue = false): voi
   sfx.confirm();
 }
 
+/**
+ * Demande de ravitaillement : les constructeurs à soute sélectionnés gardent `n` objets `item` dans leur soute (0 :
+ * retirer la demande) ; leurs drones et les relais les apportent (sim/src/ravitaillement.rs).
+ */
+export function requestSelected(c: GameClient, item: number, n: number): void {
+  if (!c.data) return;
+  const d = c.data;
+  const ids = c.selectedUnits().filter((u) => canRequest(d.units[u.kind])).map((u) => u.id);
+  if (!ids.length || item <= 0) return;
+  c.cmd(Ord.request(ids, item, n));
+  const what = d.items[item]?.name.toLowerCase() ?? "objet";
+  pushMessage(n > 0 ? `Demande : ${n} ${what} dans la soute` : `Demande retirée : ${what}`, "info");
+  sfx.confirm();
+}
+
 /** Commandants parmi les unités. */
 export function commandersOf(c: GameClient, units: { id: number; kind: number }[]): number[] {
   return units.filter((u) => c.data!.units[u.kind].key === "commander").map((u) => u.id);
@@ -679,6 +704,10 @@ export async function modeClick(c: GameClient, x: number, y: number, queue: bool
     case "ferryTo":
       c.ferryClick(g.x, g.z, queue);
       return;
+    case "minesFrom":
+    case "minesTo":
+      minesClick(c, g.x, g.z, queue);
+      return;
     case "ping":
       c.sendPing(g.x, g.z);
       if (!queue) c.cancelMode();
@@ -706,22 +735,45 @@ export async function modeClick(c: GameClient, x: number, y: number, queue: bool
       const src = units.find((u) => (mode === "teleport" ? c.data!.units[u.kind].key === "commander" : c.data!.units[u.kind].key === "hyper_cruiser"));
       // saut hyperespace : seulement vers une de nos balises (alimentée, vérifié par la simulation)
       if (mode === "jump" && !(tb && tb.owner === ui.me && c.data!.buildings[tb.kind]?.cls === BClass.Beacon)) {
-        pushMessage("Saut hyperespace : cliquez sur une de vos balises d'hyperespace", "alert");
+        pushMessage(linkFailText(LINK_FAIL.NOT_TARGET, LINK_MECH.JUMP, 0, () => undefined), "alert");
         sfx.error();
         return;
       }
       if (src) c.cmd(Ord.special(src.id, gx, gy, tb ? tb.ref : 0));
       break;
     }
+    case "link":
+    case "transfer": {
+      // l'arrivée d'une liaison (gare, héliport, porte de transit, terrier, plateforme d'anneaux) : un bâtiment du bon
+      // type ; sinon le mode reste ouvert pour un autre clic. Les autres refus (chantier, propriétaire, distance,
+      // énergie, quatre trains déjà, dépôts trop pauvres) viennent de la simulation (EV.LINK_FAILED).
+      if (!ui.selBuilding) break;
+      const end = (b: { ref: number; kind: number }): LinkEnd => ({ ref: b.ref, cls: c.data!.buildings[b.kind]?.cls ?? -1, key: c.data!.buildings[b.kind]?.key ?? "" });
+      const src = end(ui.selBuilding);
+      const mech = sourceMech(src);
+      if (mech !== null && !targetFits(src, tb ? end(tb) : null)) {
+        pushMessage(linkFailText(LINK_FAIL.NOT_TARGET, mech, 0, () => undefined), "alert");
+        sfx.error();
+        return;
+      }
+      c.cmd(Ord.special(ui.selBuilding.ref, gx, gy, tb ? tb.ref : 0));
+      break;
+    }
     case "launch":
     case "fire":
-    case "transfer":
-    case "link":
-      if (ui.selBuilding) c.cmd(Ord.special(ui.selBuilding.ref, gx, gy, tb ? tb.ref : 0));
+      if (!ui.selBuilding) break;
+      // lanceur de missiles tactiques : une unité ou un bâtiment ennemi visé (-1 : le point du sol, refusé par la
+      // simulation s'il est hors de portée ou dans la zone morte)
+      if (c.data.buildings[ui.selBuilding.kind]?.cls === BClass.TacLauncher) {
+        const foe = tu && tu.owner !== ui.me ? tu.id : tb && tb.owner !== ui.me ? tb.ref : -1;
+        c.cmd(Ord.special(ui.selBuilding.ref, gx, gy, foe));
+        break;
+      }
+      c.cmd(Ord.special(ui.selBuilding.ref, gx, gy, tb ? tb.ref : 0));
       break;
     case "armoredTrain":
       if (!ui.selBuilding || !tb || tb.ref === ui.selBuilding.ref || c.data.buildings[tb.kind]?.cls !== BClass.Station) {
-        pushMessage("Train blindé : cliquez la gare d'arrivée (la vôtre ou celle d'un allié)", "alert");
+        pushMessage(linkFailText(LINK_FAIL.NOT_TARGET, LINK_MECH.ARMORED, 0, () => undefined), "alert");
         sfx.error();
         return;
       }
@@ -761,6 +813,23 @@ export function gatherSelected(c: GameClient, queue = false): void {
 export function untowSelected(c: GameClient): void {
   const ids = chenillardsOf(c, c.selectedUnits());
   if (ids.length) c.cmd(Ord.stop(ids));
+  sfx.click();
+}
+/** Ce qui prend une posture dans la sélection : nos unités, nos défenses et nos usines (sim/src/postures.rs). */
+export function stanceRefs(c: GameClient): number[] {
+  const d = c.data;
+  if (!d || ui.me < 0) return [];
+  const refs = c.selectedUnits().map((u) => u.id);
+  for (const b of ui.selBuildings) if (b.owner === ui.me && d.buildings[b.kind] && stanceBuilding(d.buildings[b.kind])) refs.push(b.ref);
+  return refs.slice(0, 2000);
+}
+/** Posture de combat de la sélection (boutons de la fiche, raccourcis) ; allumée tout de suite, la simulation suit. */
+export function setStanceSelected(c: GameClient, k: number): void {
+  const refs = stanceRefs(c);
+  if (!refs.length) return;
+  c.cmd(Ord.setStance(refs, k));
+  ui.stances = 1 << k;
+  c.stancesSentAt = performance.now();
   sfx.click();
 }
 export function stopSelected(c: GameClient): void {

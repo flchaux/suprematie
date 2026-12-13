@@ -2,7 +2,7 @@
 // Souche. Fonctions pures, sans état de l'interface : les composants (ui/Research.svelte, ResearchCard.svelte,
 // MutationTree.svelte) leur passent les données de la partie et ce que le joueur a acquis.
 import type { GameData } from "@supreme/shared";
-import { PACK1, RACE_SOUCHE } from "@supreme/shared";
+import { BClass, PACK1, RACE_SOUCHE } from "@supreme/shared";
 
 /** Ce que le joueur a : recherches acquises, recherche en cours (0 : aucune), file d'attente. */
 export interface ResearchState {
@@ -11,16 +11,24 @@ export interface ResearchState {
   queue: number[];
 }
 
-/** Unités, bâtiments et améliorations (Transhumants) dont cette recherche est la condition. */
+/** Unités, bâtiments, améliorations (Transhumants) et recettes dont cette recherche est la condition. */
 export interface Unlocks {
   units: number[];
   buildings: number[];
   mods: number[];
+  /** recettes que la race de la recherche peut faire : les siennes, et celles de la recherche des Industriels
+   * acquise en même temps (`also`) */
+  recipes: number[];
 }
 
 export function techUnlocks(d: GameData, tech: number): Unlocks {
-  const out: Unlocks = { units: [], buildings: [], mods: [] };
+  const out: Unlocks = { units: [], buildings: [], mods: [], recipes: [] };
   if (tech <= 0) return out;
+  const race = d.techs[tech].race ?? 0;
+  const also = d.techs[tech].also ?? 0;
+  d.recipes.forEach((r, i) => {
+    if ((r.tech === tech || (also > 0 && r.tech === also)) && recipeOfRace(d, race, r)) out.recipes.push(i);
+  });
   d.units.forEach((u, i) => {
     if (u.tech === tech) out.units.push(i);
   });
@@ -52,6 +60,12 @@ export function recipeOfRace(d: GameData, race: number, r: { tech: number; outpu
   return !r.tech || (d.techs[r.tech].race ?? 0) === race || d.techs.some((t) => t.race === race && t.also === r.tech);
 }
 
+/** Bâtiment de la race qui fait les recettes de cette machine (Crafter de la simulation) : le premier de la
+ * table, celui de départ (Assembleur avant Assembleur rapide). -1 : la race n'en a pas. */
+export function recipeMaker(d: GameData, race: number, crafter: number): number {
+  return d.buildings.findIndex((b) => b.cls === BClass.Crafter && b.crafter === crafter && (b.race ?? 0) === race);
+}
+
 /** Recherche interdite par un choix exclusif déjà fait, en cours ou prévu. */
 export function barred(d: GameData, s: ResearchState, tech: number): boolean {
   const x = d.techs[tech].excl ?? 0;
@@ -72,6 +86,30 @@ export function techStatus(d: GameData, s: ResearchState, tech: number): TechSta
   if (s.queue.includes(tech)) return "queued";
   if (barred(d, s, tech)) return "barred";
   return d.techs[tech].prereq.every((p) => met(d, s, p)) ? "available" : "locked";
+}
+
+/**
+ * Ce que devient la recherche quand on retire `tech` (bouton × de la bande, clic sur une recherche en file), comme
+ * l'ordre O_RESEARCH_QUEUE de la simulation : retirée de la file, ou annulée si elle est en cours (sa progression
+ * est perdue) ; les recherches de la file qui en dépendaient partent avec elle ; sans recherche en cours, la
+ * première de la file dont les prérequis sont acquis démarre. Sert à l'affichage immédiat, avant le relevé suivant.
+ */
+export function withoutResearch(d: GameData, s: ResearchState, tech: number): { current: number; queue: number[] } {
+  const cancel = s.current === tech && tech > 0;
+  if (!cancel && !s.queue.includes(tech)) return { current: s.current, queue: s.queue };
+  const current = cancel ? 0 : s.current;
+  const avail = new Set<number>(current ? [current] : []);
+  const ok = (q: number, extra: Set<number>) => d.techs[q].prereq.every((p) => met(d, s, p) || extra.has(p) || extra.has(d.techs[p].excl ?? -1));
+  const queue: number[] = [];
+  for (const q of s.queue) {
+    if (q !== tech && ok(q, avail)) {
+      avail.add(q);
+      queue.push(q);
+    }
+  }
+  if (current) return { current, queue };
+  const k = queue.findIndex((q) => ok(q, new Set()));
+  return k < 0 ? { current: 0, queue } : { current: queue[k], queue: queue.filter((_, i) => i !== k) };
 }
 
 /** Prérequis en clair : « Écailles ou Sève vive » pour une paire de mutations exclusives ; avec `tiers`, le

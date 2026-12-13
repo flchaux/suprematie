@@ -20,6 +20,10 @@ pub const DRONE: u8 = 3;
 pub const PLAN_PERIOD: u32 = 10;
 /// Ordres de la file pris en compte pour les besoins d'un constructeur.
 const MAX_QUEUE: usize = 64;
+/// `UnitCold::supply_at` d'un constructeur reparti d'un chargement sans tout ce qui manquait : en route, il ne
+/// refait pas de chargement avant que son chantier soit à l'arrêt (`units::construct`) ou que sa file change.
+/// Ni bâtiment ni unité (bit d'épave) : `Store::resolve` n'y trouve rien.
+pub const SUPPLY_EN_ROUTE: u32 = 1 << 31 | REF_WRECK;
 const N: usize = NUM_ITEMS;
 
 // ---------- stocks ----------
@@ -137,13 +141,20 @@ impl Store {
             Store::U(s) => &mut w.units.cold[s].hold,
         }
     }
+    /// Ce que le stock a de `it` pour les autres : la soute d'un commandant garde ce que le joueur y a demandé
+    /// (voir ravitaillement.rs).
     pub fn has(self, w: &World, it: u8) -> u16 {
-        has(self.stash(w), it)
+        match self {
+            Store::B(_) => has(self.stash(w), it),
+            Store::U(s) => crate::ravitaillement::spare(w, s, it),
+        }
     }
     pub fn put(self, w: &mut World, it: u8, n: u16) {
         put(self.stash_mut(w), it, n)
     }
+    /// Prend au plus `n` objets `it` parmi ceux que le stock a pour les autres (`has`) ; renvoie ce qui a été pris.
     pub fn take(self, w: &mut World, it: u8, n: u16) -> u16 {
+        let n = n.min(self.has(w, it));
         take(self.stash_mut(w), it, n)
     }
     /// Place libre pour `it` (plafond par objet).
@@ -269,12 +280,38 @@ pub fn take_near(w: &mut World, p: u8, x: i32, y: i32, r: i32, it: u8, n: u16) -
     got
 }
 
-/// Paiement immédiat (sans chantier) : le coût est pris dans les stocks utilisables à moins de
-/// NEAR_SUPPLY cases de (x, y) et dans ceux du réseau des relais qui couvrent (x, y), le plus proche
-/// d'abord. Faux, sans rien prendre, s'ils ne couvrent pas tout.
+/// Stocks d'un paiement immédiat en (x, y) : ceux à moins de NEAR_SUPPLY cases, ceux du réseau des relais qui
+/// couvrent (x, y) et ceux où puisent les robots des bases qui le couvrent (logistics::robot_stores), du plus
+/// proche au plus loin.
+pub fn pay_stores(w: &World, p: u8, x: i32, y: i32) -> Vec<(i64, Store)> {
+    let mut v = supply_stores(w, p, x, y, NEAR_SUPPLY * TILE, RELAY_RANGE * TILE);
+    let robots = crate::logistics::robot_stores(w, p, x, y);
+    if !robots.is_empty() {
+        v.extend(robots);
+        v.sort_unstable();
+        v.dedup();
+    }
+    v
+}
+
+/// Paiement immédiat (sans chantier) : le coût est pris dans les stocks de pay_stores (dépôts proches, réseau
+/// des relais, bases de robots), le plus proche d'abord. Faux, sans rien prendre, s'ils ne couvrent pas tout.
+/// D'une soute de commandant, seulement ce qu'elle offre aux autres (`Store::has`).
 pub fn pay_near(w: &mut World, p: u8, x: i32, y: i32, cost: &[(u8, u16)]) -> bool {
-    let near = supply_stores(w, p, x, y, NEAR_SUPPLY * TILE, RELAY_RANGE * TILE);
-    if !cost.iter().all(|&(it, n)| near.iter().map(|&(_, st)| st.has(w, it) as u32).sum::<u32>() >= n as u32) {
+    pay(w, p, x, y, cost, false)
+}
+
+/// Achat à une gare ou à un héliport (train, drone de fret, train blindé, wagon reconstruit) : comme pay_near, mais
+/// la soute d'un commandant donne aussi ce que le joueur lui a demandé de garder, comme elle paie ses chantiers.
+/// Cette réserve passe en dernier : dépôts et surplus des soutes d'abord.
+pub fn pay_at_station(w: &mut World, p: u8, x: i32, y: i32, cost: &[(u8, u16)]) -> bool {
+    pay(w, p, x, y, cost, true)
+}
+
+/// Paiement immédiat ; `kept` : les soutes de commandant donnent aussi ce qu'elles gardent pour leurs demandes.
+fn pay(w: &mut World, p: u8, x: i32, y: i32, cost: &[(u8, u16)], kept: bool) -> bool {
+    let near = pay_stores(w, p, x, y);
+    if lack_in(w, &near, cost, kept).is_some() {
         return false;
     }
     for &(it, n) in cost {
@@ -282,9 +319,35 @@ pub fn pay_near(w: &mut World, p: u8, x: i32, y: i32, cost: &[(u8, u16)]) -> boo
         for &(_, st) in &near {
             left -= st.take(w, it, left);
         }
+        if kept {
+            for &(_, st) in &near {
+                if matches!(st, Store::U(_)) {
+                    left -= take(st.stash_mut(w), it, left);
+                }
+            }
+        }
         w.players[p as usize].consumed[it as usize] += n as u32;
     }
     true
+}
+
+/// Ce qui manque pour un paiement immédiat en (x, y) (pay_near, ou pay_at_station avec `kept`) : le premier objet
+/// du coût que les stocks de pay_stores ne couvrent pas, et la quantité qui manque. None : tout est couvert.
+pub fn lack_near(w: &World, p: u8, x: i32, y: i32, cost: &[(u8, u16)], kept: bool) -> Option<(u8, u32)> {
+    lack_in(w, &pay_stores(w, p, x, y), cost, kept)
+}
+
+/// Premier objet de `cost` que les stocks `near` ne couvrent pas, avec la quantité qui manque ; `kept` : toute la
+/// soute d'un commandant compte, demandes comprises.
+fn lack_in(w: &World, near: &[(i64, Store)], cost: &[(u8, u16)], kept: bool) -> Option<(u8, u32)> {
+    cost.iter().find_map(|&(it, n)| {
+        let have = near.iter().map(|&(_, st)| if kept { has(st.stash(w), it) } else { st.has(w, it) } as u32).sum::<u32>();
+        if have < n as u32 {
+            Some((it, n as u32 - have))
+        } else {
+            None
+        }
+    })
 }
 
 // ---------- relais logistiques ----------
@@ -563,8 +626,9 @@ pub const EV_NO_DEPOT: i32 = 46;
 /// pour au moins un des objets de la soute, et le premier de ces objets. Rien si la soute n'en a pas, ou
 /// si aucun stock n'a de place.
 pub fn deliver_target(w: &World, s: usize, item: u8) -> Option<(u8, Store)> {
-    let hold = &w.units.cold[s].hold;
-    if item as usize >= N || (item != 0 && has(hold, item) == 0) {
+    // ce que le joueur a demandé (ravitaillement.rs) reste dans la soute
+    let spare = |it: u8| crate::ravitaillement::spare(w, s, it);
+    if item as usize >= N || (item != 0 && spare(item) == 0) {
         return None;
     }
     let near = stores_near(w, w.units.owner[s], w.units.x[s], w.units.y[s], i32::MAX);
@@ -572,7 +636,7 @@ pub fn deliver_target(w: &World, s: usize, item: u8) -> Option<(u8, Store)> {
         if item != 0 {
             return (st.room(w, item) > 0).then_some((item, st));
         }
-        (1..N).find(|&it| has(hold, it as u8) > 0 && st.room(w, it as u8) > 0).map(|it| (it as u8, st))
+        (1..N).find(|&it| spare(it as u8) > 0 && st.room(w, it as u8) > 0).map(|it| (it as u8, st))
     })
 }
 
@@ -604,10 +668,12 @@ struct Needs {
     need: [u32; N],
     deficit: [u32; N],
     seq: Vec<(u8, u32)>,
+    /// fin, dans `seq`, du reste à payer du premier chantier de la file
+    first: usize,
 }
 
 fn queue_need(w: &World, s: usize, r: i32) -> Needs {
-    let mut nd = Needs { need: [0; N], deficit: [0; N], seq: Vec::new() };
+    let mut nd = Needs { need: [0; N], deficit: [0; N], seq: Vec::new(), first: 0 };
     let owner = w.units.owner[s];
     // stocks à portée du dernier chantier examiné (une file de tapis : des chantiers voisins)
     let mut last: Option<(i32, i32, Vec<(i64, Store)>)> = None;
@@ -641,6 +707,9 @@ fn queue_need(w: &World, s: usize, r: i32) -> Needs {
             _ => None,
         };
         let Some((cx, cy, range)) = site else { continue };
+        if start == 0 {
+            nd.first = nd.seq.len();
+        }
         // le constructeur bâtit jusqu'à sa portée de construction du chantier : seuls comptent les stocks
         // qui resteront à son rayon de ravitaillement où qu'il se tienne
         let reuse = matches!(&last, Some((lx, ly, _)) if (lx - cx).abs() <= 4 * TILE && (ly - cy).abs() <= 4 * TILE);
@@ -746,6 +815,17 @@ pub fn plan(w: &mut World) {
     }
     let fl = flights(w);
     let mut rb = relay_busy(w);
+    // priorités (priorite.rs) : usines et générateurs de priorité haute d'abord (avant les constructeurs), puis les
+    // constructeurs, les bâtiments normaux, enfin ceux de priorité basse ; l'ordre d'avant à priorité égale
+    let mut low: Vec<usize> = Vec::new();
+    for i in 0..w.active.len() {
+        let b = w.active[i] as usize;
+        match w.buildings[b].prio {
+            crate::priorite::PRIO_HIGH => plan_building(w, b, &fl, &mut rb),
+            crate::priorite::PRIO_LOW => low.push(b),
+            _ => {}
+        }
+    }
     for s in 0..w.units.alive.len() {
         if !w.units.alive[s] || udef(w.units.kind[s]).drones == 0 {
             continue;
@@ -754,19 +834,30 @@ pub fn plan(w: &mut World) {
     }
     for i in 0..w.active.len() {
         let b = w.active[i] as usize;
-        let bb = &w.buildings[b];
-        if !bb.alive || !bb.complete() {
-            continue;
+        if w.buildings[b].prio == crate::priorite::PRIO_NORMAL {
+            plan_building(w, b, &fl, &mut rb);
         }
-        // les Transhumants n'ont pas de drones : tout passe par contact (réseau de transfert) ou par les chariots
-        if bb.def().race == RACE_TRANSH {
-            continue;
-        }
-        match bb.def().class {
-            BClass::Factory if !bb.queue.is_empty() && !crate::buildings::paused(bb) => plan_factory(w, b, &fl, &mut rb),
-            BClass::Power if !crate::buildings::fuelless(bb.kind) && bb.fuel * 2 <= crate::buildings::tank_of(bb) => plan_generator(w, b, &fl, &mut rb),
-            _ => {}
-        }
+    }
+    for b in low {
+        plan_building(w, b, &fl, &mut rb);
+    }
+}
+
+/// Départs des drones d'une usine, d'un générateur ou d'un lanceur de missiles tactiques (et des relais qui les couvrent).
+fn plan_building(w: &mut World, b: usize, fl: &Flights, rb: &mut RelayBusy) {
+    let bb = &w.buildings[b];
+    if !bb.alive || !bb.complete() {
+        return;
+    }
+    // les Transhumants n'ont pas de drones : tout passe par contact (réseau de transfert) ou par les chariots
+    if bb.def().race == RACE_TRANSH {
+        return;
+    }
+    match bb.def().class {
+        BClass::Factory if !bb.queue.is_empty() && !crate::buildings::paused(bb) => plan_factory(w, b, fl, rb),
+        BClass::TacLauncher if bb.ammo < TAC_MISSILE_STOCK => plan_launcher(w, b, fl, rb),
+        BClass::Power if !crate::buildings::fuelless(bb.kind) && bb.fuel * 2 <= crate::buildings::tank_of(bb) => plan_generator(w, b, fl, rb),
+        _ => {}
     }
 }
 
@@ -789,7 +880,7 @@ fn plan_generator(w: &mut World, b: usize, fl: &Flights, rb: &mut RelayBusy) {
     let near = stores_near(w, owner, x, y, NEAR_SUPPLY * TILE);
     let all = if relays { supply_stores(w, owner, x, y, NEAR_SUPPLY * TILE, RELAY_RANGE * TILE) } else { Vec::new() };
     let mut want = [0u32; N];
-    for it in [HYDROCARBON, FUEL, ENERGY_CELL] {
+    for it in crate::buildings::FUEL_ORDER {
         let e = crate::buildings::fuel_energy(kind, it);
         if e > 0 && room >= e && near.iter().chain(all.iter()).any(|&(_, st)| st.has(w, it) > 0) {
             want[it as usize] = (room / e) as u32;
@@ -825,7 +916,13 @@ fn plan_unit(w: &mut World, s: usize, fl: &Flights, rb: &mut RelayBusy) {
     let home = w.unit_id(s);
     let (x, y) = (w.units.x[s], w.units.y[s]);
     let r = def.supply * TILE;
-    let Needs { need, deficit, seq } = queue_need(w, s, r);
+    let Needs { mut need, deficit, seq, first } = queue_need(w, s, r);
+    // demandes du joueur (ravitaillement.rs) : apportées après la file, jamais rapatriées
+    let queue = need;
+    let requests = !w.units.cold[s].requests.is_empty();
+    for &(it, n) in &w.units.cold[s].requests {
+        need[it as usize] += n as u32;
+    }
     // la soute d'un commandant est un dépôt : il n'y puise pas avec ses drones et ne la vide pas
     let me = Store::U(s);
     let is_store = unit_is_store(w, s);
@@ -863,13 +960,24 @@ fn plan_unit(w: &mut World, s: usize, fl: &Flights, rb: &mut RelayBusy) {
     let inside = w.units.cold[s].carried_by != NONE;
     // chantiers dont les environs n'ont pas tout : emporter d'abord ce qui manque, depuis le dépôt le plus
     // proche qui en a (à portée : on s'arrête le temps que les drones partent le chercher)
+    // reparti d'un chargement sans tout : il ne fait pas demi-tour pour un objet sorti depuis, il va construire
+    // avec ce qu'il porte et ne revient qu'une fois le chantier à l'arrêt (sinon il oscille au bord de son rayon)
+    let prev = w.units.cold[s].supply_at;
     let mut supply_at = NONE;
     if !inside && !seq.is_empty() {
         let missing: Vec<u8> = (1..N).filter(|&it| deficit[it] > have(w, it)).map(|it| it as u8).collect();
         if !missing.is_empty() {
-            let all = stores_near(w, owner, x, y, i32::MAX);
-            if let Some(&(_, st)) = all.iter().find(|&&(_, st)| st != me && missing.iter().any(|&it| st.has(w, it) > 0)) {
-                supply_at = st.id(w);
+            // en route tant qu'il porte de quoi avancer le premier chantier de la file (un peu de chaque objet qui lui
+            // reste à payer) ; sinon il retourne charger, plutôt que d'aller au chantier sans rien d'utile
+            if prev == SUPPLY_EN_ROUTE && seq[..first].iter().all(|&(it, _)| have(w, it as usize) > 0) {
+                supply_at = SUPPLY_EN_ROUTE;
+            } else {
+                let all = stores_near(w, owner, x, y, i32::MAX);
+                if let Some(&(_, st)) = all.iter().find(|&&(_, st)| st != me && missing.iter().any(|&it| st.has(w, it) > 0)) {
+                    supply_at = st.id(w);
+                } else if prev != NONE {
+                    supply_at = SUPPLY_EN_ROUTE;
+                }
             }
         }
     }
@@ -881,7 +989,7 @@ fn plan_unit(w: &mut World, s: usize, fl: &Flights, rb: &mut RelayBusy) {
     let mut free = (def.drones as usize).saturating_sub(busy);
     // relais : leurs drones apportent ce que les siens ne peuvent pas prendre (stocks hors de son rayon,
     // ou drones tous partis) ; aide calculée au premier besoin
-    let relays = has_relay(w, owner) && !seq.is_empty();
+    let relays = has_relay(w, owner) && (!seq.is_empty() || requests);
     if free == 0 && !relays {
         return;
     }
@@ -895,7 +1003,7 @@ fn plan_unit(w: &mut World, s: usize, fl: &Flights, rb: &mut RelayBusy) {
             *g = have(w, it);
         }
         let mut help: Option<Option<RelayHelp>> = None;
-        let mut go = |w: &mut World, it: usize, target: u32, free: &mut usize| {
+        let mut go = |w: &mut World, got: &mut [u32; N], it: usize, target: u32, free: &mut usize| {
             if target > got[it] {
                 let mut n = target - got[it];
                 let before = n;
@@ -911,7 +1019,7 @@ fn plan_unit(w: &mut World, s: usize, fl: &Flights, rb: &mut RelayBusy) {
         };
         if supply_at != NONE {
             for (it, &d) in deficit.iter().enumerate().skip(1) {
-                go(w, it, d, &mut free);
+                go(w, &mut got, it, d, &mut free);
             }
         }
         let mut cum = [0u32; N];
@@ -920,7 +1028,17 @@ fn plan_unit(w: &mut World, s: usize, fl: &Flights, rb: &mut RelayBusy) {
                 break;
             }
             cum[it as usize] += n;
-            go(w, it as usize, cum[it as usize], &mut free);
+            go(w, &mut got, it as usize, cum[it as usize], &mut free);
+        }
+        // puis les demandes, dans la place de la soute
+        if requests && (free > 0 || relays) {
+            let want = crate::ravitaillement::request_wants(w, s, &got, &queue);
+            for (it, &k) in want.iter().enumerate().skip(1) {
+                if k > 0 {
+                    let target = got[it] + k;
+                    go(w, &mut got, it, target, &mut free);
+                }
+            }
         }
     }
     // rapatriement : ce dont la file n'a pas besoin (ordre annulé, récolte, recyclage...) repart au dépôt
@@ -962,6 +1080,36 @@ fn plan_factory(w: &mut World, b: usize, fl: &Flights, rb: &mut RelayBusy) {
     for (it, wt) in want.iter_mut().enumerate().skip(1) {
         *wt = (crate::buildings::factory_room(&w.buildings[b], it as u8) as u32).saturating_sub(incoming[it]);
         any |= *wt > 0;
+    }
+    if !any {
+        return;
+    }
+    let owner = w.buildings[b].owner;
+    let (x, y) = w.buildings[b].center();
+    let near = stores_near(w, owner, x, y, FACTORY_SUPPLY * TILE);
+    fetch(w, owner, home, x, y, &near, &mut want, &mut free);
+    if relays {
+        relay_fetch(w, owner, home, x, y, None, rb, &mut want);
+    }
+}
+
+/// Lanceur de missiles tactiques dont le stock n'est pas plein : ses drones (`TAC_LAUNCHER_DRONES`) vont chercher les
+/// composants du prochain missile qui lui manquent dans les dépôts à moins de FACTORY_SUPPLY cases ; les relais qui le
+/// couvrent apportent le reste.
+fn plan_launcher(w: &mut World, b: usize, fl: &Flights, rb: &mut RelayBusy) {
+    let home = w.building_ref(b);
+    let (busy, incoming) = home_flights(fl, home);
+    let mut free = (TAC_LAUNCHER_DRONES as usize).saturating_sub(busy);
+    let relays = has_relay(w, w.buildings[b].owner);
+    if free == 0 && !relays {
+        return;
+    }
+    let mut want = [0u32; N];
+    let mut any = false;
+    for (j, &(it, n)) in TAC_MISSILE_COST.iter().enumerate() {
+        let wt = (n as u32).saturating_sub(w.buildings[b].inv[j] as u32 + incoming[it as usize]);
+        want[it as usize] = wt;
+        any |= wt > 0;
     }
     if !any {
         return;
@@ -1138,6 +1286,14 @@ pub fn site_missing(w: &World, b: usize) -> Vec<(u8, u32, u32)> {
                 if miss > 0 {
                     out.push((it, miss, reach_amount(w, bb.owner, x, y, FACTORY_SUPPLY * TILE, it)));
                 }
+            }
+        }
+    } else if bb.def().class == BClass::TacLauncher && bb.ammo < TAC_MISSILE_STOCK && !bb.working {
+        // lanceur de missiles tactiques : composants du prochain missile
+        for (j, &(it, n)) in TAC_MISSILE_COST.iter().enumerate() {
+            let miss = (n as u32).saturating_sub(bb.inv[j] as u32);
+            if miss > 0 {
+                out.push((it, miss, reach_amount(w, bb.owner, x, y, FACTORY_SUPPLY * TILE, it)));
             }
         }
     }

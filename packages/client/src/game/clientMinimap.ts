@@ -12,6 +12,56 @@ import { sfx } from "../audio/sound.ts";
 import { PING_TIME } from "../render/pings.ts";
 import type { GameClient } from "./client.ts";
 import { TILE } from "./clientConsts.ts";
+import { parseMapBuildings, type MapBuilding } from "./fogMemory.ts";
+import { FERRY_R } from "./ferryRoutes.ts";
+import { layerMiniCanvas } from "./clientLayers.ts";
+
+/** La mémoire des bâtiments ennemis sert-elle ? (pas en spectateur, ni dans un replay, ni sans brouillard) */
+function remembering(): boolean {
+  return ui.me >= 0 && !ui.spectator && ui.fog;
+}
+
+/**
+ * Bâtiments vus sur toute la carte (requête `mapBuildings` du Worker : l'image n'a que ceux de la zone vue), pour
+ * la minicarte ; ils nourrissent la mémoire des bâtiments ennemis (game/fogMemory.ts).
+ */
+export async function refreshMapSight(gc: GameClient): Promise<void> {
+  gc.mapSightAt = performance.now();
+  const worker = gc.worker;
+  const buf = await gc.query<Int32Array | null>("mapBuildings", [ui.me]);
+  if (!buf || gc.worker !== worker) return;
+  const sight = parseMapBuildings(buf);
+  gc.mapSight = sight;
+  if (remembering()) {
+    const myTeam = gc.frame?.players[ui.me]?.team ?? -1;
+    gc.memory.update(sight, (owner) => gc.teamOf(owner) !== myTeam);
+  } else gc.memory.clear();
+}
+
+/** Bâtiments mémorisés à montrer : ceux dont le centre n'est pas vu en ce moment (sinon, c'est le vrai qu'on voit). */
+export function rememberedOutOfSight(gc: GameClient): MapBuilding[] {
+  const f = gc.frame;
+  const out: MapBuilding[] = [];
+  if (!remembering() || !f) return out;
+  const vis = f.vis;
+  const vw = f.visW;
+  for (const b of gc.memory.seen.values()) {
+    const [cx, cz] = gc.memory.center(b);
+    if (vis && vw > 0 && vis[Math.min(vw - 1, (cz / 4) | 0) * vw + Math.min(vw - 1, (cx / 4) | 0)] & 1) continue;
+    out.push(b);
+  }
+  return out;
+}
+
+/** Fantômes gris des bâtiments mémorisés sur la carte : refaits quand la mémoire ou la grille de vision change. */
+export function syncGhosts(gc: GameClient): void {
+  const overlay = gc.scene?.overlay;
+  const vis = gc.frame?.vis ?? null;
+  if (!overlay || (gc.ghostsVersion === gc.memory.version && gc.ghostsVis === vis)) return;
+  gc.ghostsVersion = gc.memory.version;
+  gc.ghostsVis = vis;
+  overlay.setRemembered(rememberedOutOfSight(gc));
+}
 
 // ---------- minicarte ----------
 export function attachMinimap(gc: GameClient, c: HTMLCanvasElement): void {
@@ -92,10 +142,13 @@ export function drawMinimap(gc: GameClient): void {
   const vis = f.vis;
   const vw = f.visW;
   const seen = (x: number, z: number, bit: number) => ui.spectator || !ui.fog || !vis || (vis[Math.min(vw - 1, (z / 4) | 0) * vw + Math.min(vw - 1, (x / 4) | 0)] & bit) !== 0;
+  // calque choisi dans le sélecteur (gisements, défense, renseignement, terrain) : à la place des zones électriques
+  const layer = layerMiniCanvas(gc, S);
+  if (layer) ctx.drawImage(layer, 0, 0);
   // zones électriques de l'équipe : aplats par réseau, zones mortes en rouge
   const zones = gc.zones;
   const hex = (c: number) => "#" + c.toString(16).padStart(6, "0");
-  if (zones && gc.scene?.power) {
+  if (zones && gc.scene?.power && !layer) {
     const colors = gc.scene.power.colorOf;
     ctx.globalAlpha = 0.22;
     for (const p of zones.poles) {
@@ -111,10 +164,55 @@ export function drawMinimap(gc: GameClient): void {
     const def = gc.data!.buildings[kind];
     const x = f.buf[o + 2] & 0xffff;
     const z = (f.buf[o + 2] >>> 16) & 0xffff;
-    if (gc.teamOf(owner) !== myTeam && !seen(x, z, 9)) continue;
+    if (gc.teamOf(owner) !== myTeam && !seen(x + def.w / 2, z + def.h / 2, 1)) continue;
     ctx.fillStyle = ownerHex(owner, f.players);
     ctx.fillRect(x * k, z * k, Math.max(1.5, def.w * k), Math.max(1.5, def.h * k));
   }
+  // hors de la zone vue : bâtiments vus sur toute la carte (les nôtres, ceux des alliés, les ennemis en vue)
+  for (const b of gc.mapSight?.buildings ?? []) {
+    const def = gc.data!.buildings[b.kind];
+    if (!def) continue;
+    ctx.fillStyle = ownerHex(b.owner, f.players);
+    ctx.fillRect(b.x * k, b.y * k, Math.max(1.5, def.w * k), Math.max(1.5, def.h * k));
+  }
+  // bâtiments ennemis aperçus, hors de la vue : à leur dernière place connue, ternes et cerclés de gris
+  const ghosts = rememberedOutOfSight(gc);
+  if (ghosts.length) {
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = "rgba(200,205,212,0.75)";
+    for (const b of ghosts) {
+      const def = gc.data!.buildings[b.kind];
+      if (!def) continue;
+      const w = Math.max(2, def.w * k);
+      const h = Math.max(2, def.h * k);
+      ctx.globalAlpha = 0.5;
+      ctx.fillStyle = ownerHex(b.owner, f.players);
+      ctx.fillRect(b.x * k, b.y * k, w, h);
+      ctx.globalAlpha = 1;
+      ctx.strokeRect(b.x * k - 0.5, b.y * k - 0.5, w + 1, h + 1);
+    }
+  }
+  // navettes de l'équipe : route de A à B (nette si un de ses transports est sélectionné ou survolé), cercle
+  // d'embarquement, carré de débarquement ; aperçu de la pose (rouge si refusée)
+  for (const r of gc.scene?.ferryRoutes ?? []) {
+    ctx.globalAlpha = r.hi ? 1 : 0.55;
+    ctx.lineWidth = r.hi ? 1.5 : 1;
+    ctx.strokeStyle = r.bad ? "#ff4d4d" : "#58d8ff";
+    ctx.beginPath();
+    ctx.arc(r.ax * k, r.az * k, Math.max(2.5, FERRY_R * k), 0, Math.PI * 2);
+    ctx.stroke();
+    if (r.onlyA) continue;
+    ctx.strokeStyle = r.bad ? "#ff4d4d" : "#c07dff";
+    ctx.setLineDash([3, 2]);
+    ctx.beginPath();
+    ctx.moveTo(r.ax * k, r.az * k);
+    ctx.lineTo(r.bx * k, r.bz * k);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = r.bad ? "#ff4d4d" : "#ffb347";
+    ctx.fillRect(r.bx * k - 2.5, r.bz * k - 2.5, 5, 5);
+  }
+  ctx.globalAlpha = 1;
   for (let i = 0, o = f.unitOff; i < f.nUnits; i++, o += UNIT_WORDS) {
     const owner = (f.buf[o + 1] >> 8) & 0xff;
     const x = f.buf[o + 2] / TILE;

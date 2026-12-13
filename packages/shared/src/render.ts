@@ -1,7 +1,7 @@
 // Lecture du tampon de rendu produit par la simulation (voir sim/src/render.rs).
 import { NATURE_TEAM } from "./data.ts";
 
-export const HEADER = 18;
+export const HEADER = 19;
 export const NUM_ITEMS = 33;
 /** Recherches possibles (sim/src/world.rs, `MAX_TECHS`) : mots de 32 bits des recherches acquises d'un joueur. */
 export const MAX_TECHS = 256;
@@ -11,13 +11,26 @@ export const PLAYER_WORDS = 13 + 4 * NUM_ITEMS + 13 + (TECH_WORDS32 - 4);
 export const UNIT_WORDS = 9;
 export const BUILDING_WORDS = 8;
 export const ITEM_WORDS = 3;
-export const PROJ_WORDS = 6;
+/**
+ * projectile : départ, arrivée, avancement | durée, arme | joueur | spécial | type du tireur + 1 (0 : aucun ; voir
+ * `projShooter`), hauteurs du départ | de l'arrivée (1/256 de case)
+ */
+export const PROJ_WORDS = 7;
+/**
+ * Type d'unité qui a tiré le projectile dont le mot 5 est `word` (bits 24-31, moins 1) ; -1 : bâtiment, arme spéciale ou
+ * tireur disparu.
+ */
+export function projShooter(word: number): number {
+  return ((word >>> 24) & 0xff) - 1;
+}
 export const EVENT_WORDS = 5;
 export const WRECK_WORDS = 6;
 export const SHIELD_WORDS = 4;
 export const CARRIER_WORDS = 5;
 /** Transhumants : améliorations d'une unité ou d'un module */
 export const MOD_WORDS = 3;
+/** Nuage de fumigènes des Transhumants (sim/src/guerilla.rs) : x, y (sous-unités), rayon (cases) | joueur << 8, ticks restants | durée << 16. */
+export const SMOKE_WORDS = 4;
 
 export const EV = {
   /** EXPLOSION : x, y, rayon, genre (bits 0-7) | puissance (bits 8 et suivants : dégâts ou points de vie détruits) */
@@ -25,6 +38,12 @@ export const EV = {
   UNIT_CREATED: 10, SHIELD_HIT: 11, TELEPORT: 12, FIRE: 13, INTERCEPT: 14, ORBITAL: 15, GAME_OVER: 16, PROMOTED: 17, GIFT: 18, ATTACKED: 19, FACTORY_STARVED: 20, FUEL_LOW: 41, FUEL_DRY: 42, SHARDS: 43, EPPZ: 44, DEPLOY_FAILED: 45, NO_DEPOT: 46, TAMED: 47,
   /** éclosion d'un œuf de la Souche : x, y, type de l'œuf | type de l'organisme << 8, joueur | orientation << 8 */
   HATCH: 48,
+  /** une unité sort visiblement de sa source (usine, couveuse, nid, porteur, transport qui débarque) : identifiant de
+   * l'unité, source (type, bits 0-7 | 1 << 8 si c'est une unité | orientation << 16 : `facing`, ou `dir` d'un bâtiment),
+   * x, y du centre de la source (sim/src/sorties.rs) */
+  UNIT_OUT: 120,
+  /** une unité monte à bord d'un transport (ou rentre dans sa remorque, son atelier) : mêmes mots que UNIT_OUT */
+  UNIT_IN: 121,
   /** Transhumants : butin pris sur une victime détruite : (x, y, joueur, objets récupérés) */
   LOOT: 49,
   /** Souche : flaque d'acide (x, y, rayon, joueur | durée en ticks << 8) */
@@ -60,7 +79,56 @@ export const EV = {
   WATER: 94,
   /** Souche : terraformation achevée autour d'un terraformeur (x, y, type, joueur ; sim/src/biomes.rs) */
   TERRAFORMED: 99,
+  /** puits d'hydrocarbure arrivé au plancher (25 % de son débit, pour toujours) : (joueur qui a tiré la dernière unité,
+   * x, y du centre du gisement, indice du gisement ; sim/src/puits.rs) */
+  WELL_FLOOR: 101,
+  /** liaison d'une origine vers une destination refusée, ou faite mais qui ne peut pas encore servir (train ou drone de
+   * fret, train blindé, porte de transit, terrier, anneaux de transport, saut hyperespace, téléportation) : (joueur,
+   * raison (LINK_FAIL), mécanique (LINK_MECH), détail) ; sim/src/liaisons.rs */
+  LINK_FAILED: 102,
+  /** ver des dunes (sim/src/ver.rs) : (x, y, phase | rayon en cases << 4 | durée en ticks << 12, masque des joueurs
+   * alertés) ; phases WORM_PHASE */
+  WORM: 110,
+  /** invasion de tripodes (sim/src/invasion.rs) : (x, y, phase | rayon de la zone en cases << 4 | durée en ticks << 12,
+   * masque des joueurs qui ont des unités dans la zone, ou du tueur) ; phases INVASION_PHASE */
+  INVASION: 111,
+  /** mine IEM qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine) */
+  EMP: 112,
+  /** mine à charge creuse qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine) ; l'explosion
+   * elle-même est un EXPLOSION */
+  SHAPED_MINE: 116,
+  /** fumigènes lancés (sim/src/guerilla.rs) : (x, y, rayon en cases, joueur) ; le nuage est dans l'image (smokes) */
+  SMOKE: 117,
+  /** gisement de minerai vidé (son extracteur s'arrête) : (joueur qui a tiré la dernière unité, x, y du centre du
+   * gisement, indice du gisement ; sim/src/gisements.rs) ; presque vide (15 % restants) : indice | ORE_LOW_FLAG */
+  ORE_EMPTY: 113,
+  /** missile tactique abattu en vol par une défense antimissile tactique (sim/src/missiles.rs) : (case x | case y << 16 de la
+   * défense, x, y du missile, sa hauteur au-dessus du sol en 1/256 de case) */
+  TAC_INTERCEPT: 114,
 } as const;
+/** Drapeau de l'indice du gisement dans EV.ORE_EMPTY : presque épuisé, pas encore vide (sim gisements.rs). */
+export const ORE_LOW_FLAG = 1 << 24;
+/**
+ * Phases de EV.WORM : présage (le sable ondule), frappe (il crève le sable), plongée, mort, présage retombé (les
+ * proies se sont figées : il ne sort pas ; masque : les joueurs qui avaient une proie près du point).
+ */
+export const WORM_PHASE = { WARN: 0, STRIKE: 1, DIVE: 2, DEATH: 3, CALM: 4 } as const;
+/**
+ * Phases de EV.INVASION : annonce (le cylindre tombe ; durée : ticks avant l'impact), impact (les tripodes se
+ * déplient), départ (ils s'élèvent), un tripode abattu (durée : fragments gagnés ; masque : le tueur), invasion
+ * repoussée (tous abattus).
+ */
+export const INVASION_PHASE = { FALL: 0, LAND: 1, LEAVE: 2, DEATH: 3, REPELLED: 4 } as const;
+
+/** Raisons de EV.LINK_FAILED (R_… dans sim/src/liaisons.rs). Détail : FULL, véhicules au plus par gare ; COST, objet |
+ * quantité qui manque << 8 ; UNIT_CAP, plafond d'unités ; WAITS, liaison faite mais en attente (LINK_WAIT) ; RECHARGE,
+ * ticks restants ; UNPOWERED et BUSY, 1 le départ, 2 l'arrivée ; TOO_FAR, distance en cases | portée << 16. */
+export const LINK_FAIL = { NOT_TARGET: 0, SRC_BUILDING: 1, DST_BUILDING: 2, FOREIGN: 3, FULL: 4, COST: 5, UNIT_CAP: 6, WAITS: 7, RECHARGE: 8, UNPOWERED: 9, BUSY: 10, TOO_FAR: 11, GONE: 12 } as const;
+/** Mécaniques de EV.LINK_FAILED (M_… dans sim/src/liaisons.rs). */
+export const LINK_MECH = { TRAIN: 0, DRONE: 1, ARMORED: 2, GATE: 3, BURROW: 4, RINGS: 5, JUMP: 6, TELEPORT: 7 } as const;
+/** Détails de LINK_FAIL.WAITS (W_… dans sim/src/liaisons.rs) : voie coupée, aucun rail à la gare de départ, à celle
+ * d'arrivée ; terrier hors de tout réseau de racines, sortie sur un autre réseau, sortie qui pousse encore. */
+export const LINK_WAIT = { CUT: 0, NO_RAIL_SRC: 1, NO_RAIL_DST: 2, OFF_NET: 3, OTHER_NET: 4, GROWING: 5 } as const;
 
 export const UF = { FIRING: 1, WORKING: 2, CHARGING: 4, STUNNED: 8, DEPLOYED: 16, SHIELD: 32, IDLE: 64, CARGO: 128 } as const;
 export const BF = { WORKING: 1, UNPOWERED: 2, STALLED: 4, ENABLED: 8, STUNNED: 16, NO_INPUT: 32, OUT_BLOCKED: 64, LOW_POWER: 128 } as const;
@@ -71,6 +139,11 @@ export const BF = { WORKING: 1, UNPOWERED: 2, STALLED: 4, ENABLED: 8, STUNNED: 1
  */
 export function upgradeOf(buf: Int32Array, o: number): number {
   return buf[o + 7] & 0xffff;
+}
+
+/** Mot 1 d'un bâtiment, bits 30-31 : sa priorité (0 normale, 1 haute, 2 basse ; voir `PRIO`, sim/src/priorite.rs). */
+export function prioOf(buf: Int32Array, o: number): number {
+  return (buf[o + 1] >>> 30) & 3;
 }
 
 /**
@@ -127,6 +200,8 @@ export interface Frame {
   nCarriers: number; carrierOff: number;
   /** améliorations des Transhumants : référence (unité ou bâtiment), emplacements 0 à 3 (un octet chacun), emplacement 4 | en cours << 8 */
   nMods: number; modOff: number;
+  /** nuages de fumigènes des Transhumants (SMOKE_WORDS mots chacun) */
+  nSmokes: number; smokeOff: number;
   buildingsVersion: number;
   /** Souche : cases d'herbe mangées (le sol se redemande quand ce nombre change) */
   soilN: number;
@@ -207,6 +282,7 @@ export function parseFrame(buf: Int32Array): Frame {
     nShields: buf[13], shieldOff: 0,
     nCarriers: buf[14], carrierOff: 0,
     nMods: buf[15], modOff: 0,
+    nSmokes: buf[18], smokeOff: 0,
     buildingsVersion: buf[9], soilN: buf[16], terraN: buf[17], winner: buf[10], vis: null, visW: buf[12],
   };
   o += f.nUnits * UNIT_WORDS;
@@ -226,6 +302,8 @@ export function parseFrame(buf: Int32Array): Frame {
   o += f.nCarriers * CARRIER_WORDS;
   f.modOff = o;
   o += f.nMods * MOD_WORDS;
+  f.smokeOff = o;
+  o += f.nSmokes * SMOKE_WORDS;
   if (buf[11]) {
     f.vis = new Uint8Array(buf.buffer, buf.byteOffset + o * 4, f.visW * f.visW);
   }
@@ -236,7 +314,9 @@ export function parseFrame(buf: Int32Array): Frame {
 export interface BotUnit { id: number; kind: number; owner: number; x: number; y: number; hp: number; lvl: number; order: number; nOrders: number; carried: boolean; cargo: number }
 export interface BotBuilding { ref: number; kind: number; owner: number; dir: number; x: number; y: number; hp: number; build: number; working: boolean; stalled: boolean; unpowered: boolean; ammo: number; charged: boolean; queue: number; recipe: number; /** niveau d'amélioration */ level: number; /** amélioration en cours */ upgrading: boolean }
 export interface BotWreck { ref: number; x: number; y: number; value: number }
-export interface BotView { tick: number; players: PlayerView[]; units: BotUnit[]; buildings: BotBuilding[]; wrecks: BotWreck[]; winner: number }
+/** Présage d'un ver des dunes (sim/src/ver.rs) : centre et rayon en sous-unités, ticks avant la frappe. */
+export interface WormWarning { x: number; y: number; r: number; left: number }
+export interface BotView { tick: number; players: PlayerView[]; units: BotUnit[]; buildings: BotBuilding[]; wrecks: BotWreck[]; winner: number; worms: WormWarning[] }
 
 export function parseBotDump(buf: Int32Array): BotView {
   const np = buf[1];
@@ -280,7 +360,9 @@ export function parseBotDump(buf: Int32Array): BotView {
   }
   const wrecks: BotWreck[] = [];
   for (let i = 0; i < buf[4]; i++, o += 4) wrecks.push({ ref: buf[o] >>> 0, x: buf[o + 1], y: buf[o + 2], value: buf[o + 3] });
-  return { tick: buf[0], players, units, buildings, wrecks, winner: buf[5] };
+  const worms: WormWarning[] = [];
+  for (let i = 0; i < buf[6]; i++, o += 4) worms.push({ x: buf[o], y: buf[o + 1], r: buf[o + 2], left: buf[o + 3] });
+  return { tick: buf[0], players, units, buildings, wrecks, winner: buf[5], worms };
 }
 
 /** Améliorations d'une unité ou d'un module : installées (une par emplacement, 0 : rien) et en cours d'installation (0 : aucune). */

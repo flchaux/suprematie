@@ -494,6 +494,27 @@ pub fn generate(id: usize, seed: u32, size: i32, nplayers: usize) -> Map {
             placed += 1;
         }
     }
+    // puits d'hydrocarbure en zone disputée (les puits faiblissent : voir puits.rs) : s'il y en a moins de
+    // CONTESTED_WELLS par joueur, d'autres, tirés dans la part du premier joueur et recopiés comme les gisements
+    // répartis ; générateur à graine séparé, après tous les autres gisements : ceux d'avant ne bougent pas
+    let mut well_rng = Rng::new(seed as u64 ^ crate::puits::WELLS_SEED);
+    let d_min = w * crate::puits::CONTESTED_DIST / 1000;
+    let want = crate::puits::CONTESTED_WELLS * starts.len();
+    let mut tries = 0;
+    while crate::puits::contested_count(&spots, &starts, w) < want && tries < 2000 {
+        tries += 1;
+        let (x, y) = (well_rng.range(8, w - 10), well_rng.range(8, h - 10));
+        let (r, local) = fold.polar(&trig, 2 * x as i64 + 1, 2 * y as i64 + 1);
+        if r * 1000 / fold.c > 930 {
+            continue;
+        }
+        let at = fold.copies(&trig, r, local);
+        if !at.iter().all(|&(x, y)| crate::puits::start_dist(&starts, x, y) >= d_min) {
+            continue;
+        }
+        let purity = purity_at(seed, w, &starts, at[0]);
+        place(&mut spots, &mut deposit, HYDROCARBON, &at, purity);
+    }
     // terre plate, eau à deux profondeurs (comme la carte tirée au hasard, avec eau)
     let level = FLAT_LAND - 4;
     let height: Vec<u8> = cls.iter().map(|&c| match c {

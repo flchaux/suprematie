@@ -3,7 +3,7 @@
 
 use crate::buildings;
 use crate::data::*;
-use crate::fixed::{dist2, TILE};
+use crate::fixed::TILE;
 use crate::units::{clear_orders, pop_order};
 use crate::world::*;
 
@@ -108,6 +108,26 @@ pub const O_ARK_CAMP: i32 = 78;
 /// y (cases), direction (octet de pose)] (voir plans::move_plans ; un plan dont la nouvelle place n'est pas
 /// posable reste où il est).
 pub const O_MOVE_PLANS: i32 = 79;
+/// Demande de ravitaillement d'un constructeur à soute (commandant, ingénieurs) : [objet, quantité (0 : retirer la
+/// demande), n, unités…] ; la quantité est ramenée à la place de la soute (voir ravitaillement::set_request).
+pub const O_REQUEST: i32 = 80;
+/// Priorité de bâtiments consommateurs : [priorité (0 normale, 1 haute, 2 basse), n, réf. de bâtiment…] (priorite.rs).
+pub const O_SET_PRIORITY: i32 = 81;
+/// Posture de combat : [posture (0 Feu à volonté, 1 Tenir la position, 2 Riposter, 3 Halte au feu), n, unités ou
+/// bâtiments…] ; une défense prend 0, 2 ou 3, une usine les quatre pour ses unités neuves (voir postures::set).
+pub const O_STANCE: i32 = 82;
+/// Lancer d'un coup l'amélioration de plusieurs bâtiments (ligne de murs sélectionnée) : [n, réf.…]. Chacun est
+/// payé à son tour (comme O_UPGRADE) ; un bâtiment déjà en amélioration est laissé tel quel (jamais d'annulation).
+pub const O_UPGRADE_ALL: i32 = 83;
+/// Transhumants, chariots mineurs : poser des mines le long d'un tracé : [drapeaux (bit 0 en file), ax, ay, bx, by
+/// (sous-unités), n, unités…] (voir guerilla::lay_step).
+pub const O_LAY_MINES: i32 = 86;
+/// Transhumants, pisteurs : planter une balise sismique : [drapeaux (bit 0 en file), x, y (cases), n, unités…] ; le
+/// pisteur de la liste le plus proche du point y va (voir guerilla::plant_step).
+pub const O_PLANT_BEACON: i32 = 87;
+/// Transhumants : lancer les fumigènes : [n, unités…] (celles qui en portent et dont la recharge est finie ; voir
+/// guerilla::smoke).
+pub const O_SMOKE: i32 = 88;
 
 /// Organismes de la Souche : se sacrifier dans une graine-mère en croissance : [drapeaux (bit 0 en file), réf. de
 /// la graine-mère, n, unités…] (voir souche::sacrifice).
@@ -180,6 +200,42 @@ fn own_building(w: &World, p: u8, r: i32) -> Option<usize> {
 }
 
 /// Recherches acquises du joueur et recherche en cours.
+/// Retire de la file les recherches dont un prérequis n'est plus acquis, en cours ni plus tôt dans la file.
+fn prune_research_queue(pl: &mut crate::world::Player) {
+    let mut avail = researched_or_current(pl);
+    let mut keep = Vec::new();
+    for &q in &pl.research_queue {
+        if crate::races::prereq_ok(q, |r| avail.has(r)) {
+            avail.set(q);
+            keep.push(q);
+        }
+    }
+    pl.research_queue = keep;
+}
+
+/// Annule la recherche en cours du joueur `p` : sa progression repart de zéro, les cycles que ses bâtiments de
+/// recherche avaient commencés pour elle s'arrêtent (ce qu'ils avaient consommé est perdu, comme les cycles déjà
+/// comptés : rien n'est rendu), les recherches de la file qui en dépendaient sont retirées et la première
+/// recherche possible de la file démarre.
+fn cancel_current_research(w: &mut World, p: u8) {
+    let pl = &mut w.players[p as usize];
+    let t = pl.research;
+    if t == 0 {
+        return;
+    }
+    pl.research = 0;
+    pl.tech_progress[t as usize] = 0;
+    prune_research_queue(pl);
+    pl.start_queued();
+    for bb in w.buildings.iter_mut() {
+        if bb.alive && bb.owner == p && bb.working && bb.tech == t && bb.def().class == BClass::Lab {
+            bb.working = false;
+            bb.progress = 0;
+            bb.wake = 0;
+        }
+    }
+}
+
 fn researched_or_current(pl: &crate::world::Player) -> crate::world::Techs {
     let mut avail = pl.researched;
     if pl.research != 0 {
@@ -532,18 +588,15 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                 return;
             }
             let t = t as u8;
+            if pl.research == t && !pl.has_tech(t) {
+                // recherche en cours : annulée, progression perdue, rien n'est rendu (docs/spec/contenu.md)
+                cancel_current_research(w, p);
+                return;
+            }
             if let Some(k) = pl.research_queue.iter().position(|&q| q == t) {
                 // déjà en file : retirée, avec les recherches qui en dépendaient plus loin dans la file
                 pl.research_queue.remove(k);
-                let mut avail = researched_or_current(pl);
-                let mut keep = Vec::new();
-                for &q in &pl.research_queue {
-                    if crate::races::prereq_ok(q, |r| avail.has(r)) {
-                        avail.set(q);
-                        keep.push(q);
-                    }
-                }
-                pl.research_queue = keep;
+                prune_research_queue(pl);
                 return;
             }
             if pl.has_tech(t) || pl.research == t || pl.research_queue.len() >= 16 {
@@ -596,7 +649,8 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                     } else if k == U_QUEEN {
                         // Reine de la Souche : elle s'enracine ou se déracine (voir essaim.rs)
                         crate::essaim::toggle_root(w, s);
-                    } else if k == U_SONDE || crate::combat::needs_deploy(k) {
+                    } else if k == U_SONDE || (crate::combat::needs_deploy(k) && !is_roll_droid(k)) {
+                        // (le droïde roulant se déploie seul à l'arrêt)
                         clear_orders(w, s);
                         let cd = &mut w.units.cold[s];
                         cd.deployed = !cd.deployed;
@@ -693,6 +747,14 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                 }
             }
         }
+        O_REQUEST => {
+            let (item, n) = (c.next(), c.next());
+            for id in units_list(&mut c) {
+                if let Some(s) = own_unit(w, p, id) {
+                    crate::ravitaillement::set_request(w, s, item, n);
+                }
+            }
+        }
         O_DEPLOY_AT => {
             let flags = c.next();
             let q = flags & 1 != 0;
@@ -765,6 +827,47 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                         crate::chariots::rehome(w, s, crate::drones::Store::U(a));
                         give(w, s, q, Order::Haul { site, feed: false });
                     }
+                }
+            }
+        }
+        O_LAY_MINES => {
+            let q = c.next() & 1 != 0;
+            let (mx, my) = (w.map.w * TILE - 1, w.map.h * TILE - 1);
+            let (ax, ay) = (c.next().clamp(0, mx), c.next().clamp(0, my));
+            let (bx, by) = (c.next().clamp(0, mx), c.next().clamp(0, my));
+            for id in units_list(&mut c) {
+                if let Some(s) = own_unit(w, p, id) {
+                    if w.units.kind[s] == U_T_MINE_CART {
+                        give(w, s, q, Order::LayMines { ax, ay, bx, by, k: 0 });
+                    }
+                }
+            }
+        }
+        O_PLANT_BEACON => {
+            let q = c.next() & 1 != 0;
+            let (x, y) = (c.next().clamp(0, w.map.w - 1), c.next().clamp(0, w.map.h - 1));
+            if !w.players[p as usize].has_tech(T_T_BEACONS) {
+                return;
+            }
+            // le pisteur le plus proche du point (à égalité, la plus petite case)
+            let (px, py) = (x * TILE + TILE / 2, y * TILE + TILE / 2);
+            let mut best: Option<(i64, usize)> = None;
+            for id in units_list(&mut c) {
+                if let Some(s) = own_unit(w, p, id) {
+                    let d = crate::fixed::dist2(px, py, w.units.x[s], w.units.y[s]);
+                    if w.units.kind[s] == U_TRACKER && best.is_none_or(|b| (d, s) < b) {
+                        best = Some((d, s));
+                    }
+                }
+            }
+            if let Some((_, s)) = best {
+                give(w, s, q, Order::PlantBeacon { x, y });
+            }
+        }
+        O_SMOKE => {
+            for id in units_list(&mut c) {
+                if let Some(s) = own_unit(w, p, id) {
+                    crate::guerilla::smoke(w, s);
                 }
             }
         }
@@ -902,6 +1005,11 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                 }
             }
         }
+        O_STANCE => {
+            let k = c.next();
+            let refs = units_list(&mut c);
+            crate::postures::set(w, p, k, &refs);
+        }
         O_CANCEL_PLAN => cancel_plan(w, p, c.next(), c.next()),
         O_MOVE_PLANS => {
             let (dx, dy) = (c.next(), c.next());
@@ -992,6 +1100,8 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             if let Some(b) = own_building(w, p, r) {
                 if w.buildings[b].complete() {
                     crate::trains::buy(w, p, b, target, aa, gun);
+                } else if w.buildings[b].def().class == crate::data::BClass::Station {
+                    crate::liaisons::link_failed(w, p, crate::liaisons::R_SRC_BUILDING, crate::liaisons::M_ARMORED, 0);
                 }
             }
         }
@@ -1002,6 +1112,16 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                 if let Some(b) = own_building(w, p, c.next()) {
                     if w.buildings[b].kind == B_LEAVES {
                         w.buildings[b].lot = pct + 1;
+                    }
+                }
+            }
+        }
+        O_UPGRADE_ALL => {
+            let n = c.next().clamp(0, 4096);
+            for _ in 0..n {
+                if let Some(b) = own_building(w, p, c.next()) {
+                    if w.buildings[b].upgrade == 0 {
+                        crate::buildings::upgrade(w, b);
                     }
                 }
             }
@@ -1018,6 +1138,17 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                             // reprise : ses fournisseurs (bras endormis) réessaient
                             buildings::wake_watchers(w, b);
                         }
+                    }
+                }
+            }
+        }
+        O_SET_PRIORITY => {
+            let prio = c.next();
+            let n = c.next().clamp(0, 4096);
+            for _ in 0..n {
+                if let Some(b) = own_building(w, p, c.next()) {
+                    if (0..=2).contains(&prio) {
+                        crate::priorite::set(w, b, prio as u8);
                     }
                 }
             }
@@ -1072,7 +1203,8 @@ fn special(w: &mut World, p: u8, src: u32, x: i32, y: i32, target: u32) {
         }
         let k = w.units.kind[s];
         if k == U_HYPER {
-            if w.building(target).is_some_and(|b| w.buildings[b].def().class == BClass::Beacon && w.buildings[b].owner == p) {
+            // seulement vers une de nos balises, terminée et alimentée ; sinon le joueur sait pourquoi
+            if crate::liaisons::jump_beacon(w, p, target, false).is_some() {
                 clear_orders(w, s);
                 w.units.cold[s].orders.push(Order::Jump { beacon: target });
             }
@@ -1083,7 +1215,14 @@ fn special(w: &mut World, p: u8, src: u32, x: i32, y: i32, target: u32) {
         return;
     }
     let Some(b) = w.building(src) else { return };
-    if w.buildings[b].owner != p || !w.buildings[b].complete() {
+    if w.buildings[b].owner != p {
+        return;
+    }
+    if !w.buildings[b].complete() {
+        // gare, porte, terrier ou anneaux en chantier : la liaison est refusée, et le joueur le sait
+        if let Some(mech) = crate::liaisons::mech_of(&w.buildings[b]) {
+            crate::liaisons::link_failed(w, p, crate::liaisons::R_SRC_BUILDING, mech, 0);
+        }
         return;
     }
     match w.buildings[b].def().class {
@@ -1096,7 +1235,7 @@ fn special(w: &mut World, p: u8, src: u32, x: i32, y: i32, target: u32) {
             let (cx, cy) = w.buildings[b].center();
             let d = crate::fixed::dist(cx, cy, x, y);
             let total = (d / 102).clamp(200, 1200) as u16;
-            w.projectiles.push(Projectile { weapon: 0, owner: p, x0: cx, y0: cy, tx: x, ty: y, target: NONE, t: 0, total, dmg: 20000, aoe: 25 * TILE, special: 1, src: NONE });
+            w.projectiles.push(Projectile { weapon: 0, owner: p, x0: cx, y0: cy, tx: x, ty: y, target: NONE, t: 0, total, dmg: 20000, aoe: 25 * TILE, special: 1, src: NONE, ..Default::default() });
             w.ev(EV_NUKE, p as i32, x, y, total as i32);
         }
         BClass::Orbital => {
@@ -1104,53 +1243,12 @@ fn special(w: &mut World, p: u8, src: u32, x: i32, y: i32, target: u32) {
                 return;
             }
             w.buildings[b].charge = 0;
-            w.projectiles.push(Projectile { weapon: 37, owner: p, x0: x, y0: y, tx: x, ty: y, target: NONE, t: 0, total: 40, dmg: 6000, aoe: 6 * TILE, special: 2, src: NONE });
+            w.projectiles.push(Projectile { weapon: 37, owner: p, x0: x, y0: y, tx: x, ty: y, target: NONE, t: 0, total: 40, dmg: 6000, aoe: 6 * TILE, special: 2, src: NONE, ..Default::default() });
             w.ev(EV_ORBITAL, p as i32, x, y, 40);
         }
-        BClass::Transfer => {
-            // anneaux de transport : portée moyenne (RINGS_RANGE cases) ; les anneaux montent sur les deux
-            // plateformes, puis ce qui est dessus s'échange (voir logistics::rings_exchange)
-            let Some(t) = w.building(target) else { return };
-            let ok = w.buildings[t].owner == p && w.buildings[t].def().class == BClass::Transfer && w.buildings[t].complete() && t != b;
-            if !ok || w.buildings[b].cooldown > 0 || !w.buildings[b].working || w.buildings[b].charge > 0 || w.buildings[t].charge > 0 {
-                return;
-            }
-            let (cx, cy) = w.buildings[b].center();
-            let (tx, ty) = w.buildings[t].center();
-            if dist2(cx, cy, tx, ty) > (crate::logistics::RINGS_RANGE as i64 * TILE as i64).pow(2) {
-                return;
-            }
-            let rt = w.building_ref(t);
-            w.buildings[b].charge = crate::logistics::RINGS_TIME;
-            w.buildings[b].link = rt;
-            w.buildings[t].charge = crate::logistics::RINGS_TIME;
-            w.buildings[t].link = NONE;
-        }
-        BClass::Gate => {
-            let Some(t) = w.building(target) else { return };
-            if t == b || w.buildings[t].owner != p || w.buildings[t].def().class != BClass::Gate {
-                return;
-            }
-            // terriers de la Souche : chacun a sa sortie (pas forcément par paires)
-            if w.buildings[b].kind == B_BURROW || w.buildings[t].kind == B_BURROW {
-                if w.buildings[b].kind == B_BURROW {
-                    crate::souche::link_burrow(w, b, t);
-                }
-                return;
-            }
-            for g in [b, t] {
-                let old = w.buildings[g].link;
-                if let Some(o) = w.building(old) {
-                    w.buildings[o].link = NONE;
-                }
-            }
-            let rb = w.building_ref(b);
-            let rt = w.building_ref(t);
-            w.buildings[b].link = rt;
-            w.buildings[t].link = rb;
-            w.buildings[b].enabled = true;
-            w.buildings[t].enabled = true;
-        }
+        BClass::TacLauncher => crate::missiles::order(w, b, x, y, target),
+        BClass::Transfer => crate::liaisons::start_rings(w, p, b, target),
+        BClass::Gate => crate::liaisons::link_gate(w, p, b, target),
         _ => {}
     }
     let _ = pop_order;

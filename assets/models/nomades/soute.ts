@@ -12,6 +12,14 @@ const TALON = 1.85;
 const FLECHE = 1.1;
 /** Course du fût télescopique de la grue. */
 const COURSE = 0.42;
+/** Hayon des portes avant du long conteneur : charnière en haut, il se relève de 100° vers l'avant. */
+const HAYON = "porte|r:x,-100#hayon";
+
+/**
+ * Sortie des chariots de convoi (t_hold) : du fond du long conteneur, par le hayon, sur le plateau entre le conteneur
+ * et la cabine, puis le quai gauche, et au sol à l'avant gauche.
+ */
+export const SORTIE_SOUTE: Vec3[][] = [[[-0.33, 0.6, -0.6], [-0.33, 0.6, 0.56], [-0.95, 0.63, 0.45], [-1.55, 0, 0.8]]];
 
 /**
  * Soute : chariot à chenilles portant un long conteneur rouille, un conteneur gerbé à porte d'équipe, un conteneur
@@ -30,9 +38,13 @@ export function souteNomade(chariot: boolean): Part[] {
     // long conteneur rouille (gauche), nervures, portes avant, sangles
     { shape: "box", size: [0.58, 0.56, 1.62], pos: [-0.33, 0.855, -0.34], color: "rust" },
     ...[-1.0, -0.72, -0.44, -0.16, 0.12].map((z): Part => ({ shape: "box", size: [0.6, 0.48, 0.025], pos: [-0.33, 0.855, z], color: "dark", fine: true })),
-    { shape: "box", size: [0.52, 0.5, 0.02], pos: [-0.33, 0.855, 0.475], color: "dark" },
-    { shape: "box", size: [0.025, 0.46, 0.025], pos: [-0.42, 0.855, 0.49], color: "steel", fine: true },
-    { shape: "box", size: [0.025, 0.46, 0.025], pos: [-0.24, 0.855, 0.49], color: "steel", fine: true },
+    // portes avant : un hayon à charnière haute, qui se relève vers l'avant quand un chariot de convoi sort (pivot
+    // « porte|… », render/sorties.ts) ; derrière, le fond noir du conteneur, caché par le hayon fermé
+    { shape: "box", size: [0.5, 0.48, 0.004], pos: [-0.33, 0.855, 0.473], color: "black" },
+    { use: "axe", pos: [-0.33, 1.105, 0.485], pivot: HAYON },
+    { shape: "box", size: [0.52, 0.5, 0.02], pos: [-0.33, 0.855, 0.475], color: "dark", parent: HAYON },
+    { shape: "box", size: [0.025, 0.46, 0.025], pos: [-0.42, 0.855, 0.49], color: "steel", fine: true, parent: HAYON },
+    { shape: "box", size: [0.025, 0.46, 0.025], pos: [-0.24, 0.855, 0.49], color: "steel", fine: true, parent: HAYON },
     { shape: "box", size: [0.61, 0.58, 0.045], pos: [-0.33, 0.865, 0.28], color: "black" },
     { shape: "box", size: [0.61, 0.58, 0.045], pos: [-0.33, 0.865, -0.15], color: "black", fine: true },
     // conteneur gerbé sur l'arrière du premier : acier, porte d'équipe

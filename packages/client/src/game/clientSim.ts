@@ -14,6 +14,20 @@ import type { GameClient } from "./client.ts";
 import { loop } from "./clientView.ts";
 import { handleEvents } from "./clientEvents.ts";
 import { buildMinimapBase } from "./clientMinimap.ts";
+import { newLayerCache } from "./clientLayers.ts";
+
+/** Nouvelle simulation : rien de la vue de la carte ni de la mémoire des bâtiments ennemis de la précédente. */
+function resetSight(c: GameClient): void {
+  c.memory.clear();
+  c.mapSight = null;
+  c.mapSightAt = 0;
+  c.framePins = null;
+  c.pinsSent.clear();
+  c.ghostsVersion = -1;
+  c.ghostsVis = null;
+  c.scene?.overlay?.setRemembered([]);
+  c.layers = newLayerCache();
+}
 
 // ---------- démarrage ----------
 export async function begin(c: GameClient, start: GameStart, snap: { tick: number; data: Uint8Array } | null): Promise<void> {
@@ -28,6 +42,7 @@ export async function begin(c: GameClient, start: GameStart, snap: { tick: numbe
   c.selected.clear();
   c.autoSelect = !snap;
   c.worker?.terminate();
+  resetSight(c);
   c.worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
   c.worker.onmessage = (e) => c.onWorker(e.data);
   const wasmUrl = new URL("/sim.wasm", location.href).href;
@@ -46,6 +61,7 @@ export async function loadReplay(c: GameClient, url: string): Promise<void> {
   ui.screen = "loading";
   c.start = { params: rep.params, names: rep.names, you: -1, startTick: 0 };
   c.worker?.terminate();
+  resetSight(c);
   c.worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
   c.worker.onmessage = (e) => c.onWorker(e.data);
   c.worker.postMessage({ type: "loadReplay", wasmUrl: new URL("/sim.wasm", location.href).href, replay: rep });
@@ -58,6 +74,7 @@ export function startDemo(c: GameClient): void {
   ui.names = Array.from({ length: 8 }, (_, i) => `Armée ${i + 1}`);
   ui.screen = "loading";
   c.worker?.terminate();
+  resetSight(c);
   c.worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
   c.worker.onmessage = (e) => c.onWorker(e.data);
   // ?demo=eau : carte avec de l'eau, sans les armées (aperçu du terrain)
@@ -79,13 +96,14 @@ export function startDemo(c: GameClient): void {
   // ?demo=ponte : base de la Souche dont les graines-mères pondent en boucle ; on y joue le joueur 0
   // ?demo=apprivoisement : la Reine de la Souche charme un nid de mordeurs (joueur 0)
   // ?demo=desert : Souche née au désert, files de racines jusqu'à la lisière et deux terraformeurs au travail (joueur 0)
+  // ?demo=dunes : une colonne de chars réveille le ver des dunes, qui surgit sous elle ; une caravane passe (joueur 0)
   // ?demo=essaim : nouveaux organes et organismes de la Souche, Reine enracinée, flaques d'acide (joueur 0)
   // ?demo=gue : Arche, convoi, chenillards et chariots des Transhumants qui traversent un bras de mer (joueur 0)
   // ?demo=robots : Bergers et Mâtins des Transhumants, nus puis équipés, qui chargent une troupe (joueur 0)
   // ?demo=arche : Arche à tourelles et bouclier, Arche nue à équiper, modules aménagés des Transhumants (joueur 0)
   // ?demo=relais : chaîne de relais logistiques qui ravitaille un chantier et une usine éloignés (joueur 0)
   // ?demo=journal : machines en panne d'ingrédients, recherche, chantiers et escarmouche (joueur 0), pour le journal
-  c.demoOrders = scene === "journal" || scene === "formation" || scene === "anciens" || scene === "ponte" || scene === "soif" || scene === "desert" || scene === "essaim" || scene === "apprivoisement" || scene === "nomades" || scene === "gue" || scene === "robots" || scene === "mecano" || scene === "arche" || scene === "relais";
+  c.demoOrders = scene === "journal" || scene === "formation" || scene === "anciens" || scene === "ponte" || scene === "soif" || scene === "desert" || scene === "dunes" || scene === "invasion" || scene === "essaim" || scene === "apprivoisement" || scene === "nomades" || scene === "gue" || scene === "robots" || scene === "mecano" || scene === "arche" || scene === "relais";
   if (c.demoOrders) ui.me = 0;
   c.worker.postMessage({ type: "demo", wasmUrl: new URL("/sim.wasm", location.href).href, water, scene });
 }
@@ -144,6 +162,7 @@ export async function onWorker(c: GameClient, m: { type: string; [k: string]: un
       const again = c.frame !== null && f.tick === c.frame.tick;
       if (!again) handleEvents(c, f, m.events as Int32Array | null | undefined);
       c.frame = f;
+      c.framePins = new Set((m.pins as number[] | undefined) ?? []);
       if (!again) c.frameTime = performance.now();
       c.lastTick = f.tick;
       if (c.autoSelect && ui.me >= 0 && f.players[ui.me]) {

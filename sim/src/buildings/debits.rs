@@ -51,7 +51,8 @@ pub fn flow_max(w: &World, b: usize) -> u32 {
         // pureté du gisement et cadence comprises (comme tick_extractor)
         BClass::Extractor => {
             let lvl = EXTRACTOR_LEVELS[(bb.level as usize).min(EXTRACTOR_LEVELS.len() - 1)].speed as u64;
-            tenths(12_000 * w.players[owner].res_mult.max(0) as u64 * lvl * purity_of(bb) as u64 * clock_of(bb) as u64, 30 * 100 * 100 * 100 * 100)
+            // puits d'hydrocarbure : le débit suit la réserve (‰)
+            tenths(12_000 * w.players[owner].res_mult.max(0) as u64 * lvl * purity_of(bb) as u64 * clock_of(bb) as u64 * crate::puits::rate_of(w, b) as u64, 30 * 100 * 100 * 100 * 100 * 1000)
         }
         // une unité (ou une portée) : factory_ticks * RECIPE_SCALE de progrès, 1024 * build_mult par tick
         BClass::Factory => bb.queue.first().map_or(0, |q| tenths(120 * w.players[owner].build_mult.max(0) as u64 * crate::ameliorations::module_speed(bb) as u64 * factory_speed(bb) as u64 / 100 * batch(q.0) as u64, factory_ticks(q.0) as u64 * 100)),

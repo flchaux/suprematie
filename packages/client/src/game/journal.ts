@@ -9,6 +9,7 @@
 export type JKind =
   | "attack" // base attaquée
   | "cmdAttack" // commandant attaqué
+  | "allyAttack" // un allié est attaqué
   | "unitLost"
   | "buildingLost"
   | "built" // chantier terminé
@@ -17,6 +18,9 @@ export type JKind =
   | "machineStalled" // fabricant à l'arrêt faute d'ingrédient
   | "fuelLow"
   | "fuelDry"
+  | "wellFloor" // puits d'hydrocarbure au plancher
+  | "oreEmpty" // gisement de minerai vidé : son extracteur s'arrête
+  | "oreLow" // gisement de minerai presque vidé (15 % restants)
   | "power" // énergie insuffisante (total du joueur)
   | "spent" // Souche : frondaison lente
   | "water" // Souche : besoin en eau des organismes au-dessus de l'apport
@@ -30,6 +34,12 @@ export type JKind =
   | "modDone"
   | "shards"
   | "gift"
+  | "worm" // ver des dunes : présage sous nos unités
+  | "wormKilled" // ver des dunes abattu
+  | "invasion" // invasion : un cylindre tombe sur nos unités
+  | "tripodKilled" // tripode abattu
+  | "empMine" // une de nos mines IEM a sauté
+  | "shapedMine" // une de nos mines à charge creuse a sauté
   | "ping";
 
 export type Severity = "alert" | "warn" | "good" | "info";
@@ -37,14 +47,14 @@ export type Severity = "alert" | "warn" | "good" | "info";
 export type Family = "combat" | "eco" | "other";
 
 const SEV: Record<JKind, Severity> = {
-  attack: "alert", cmdAttack: "alert", unitLost: "alert", buildingLost: "alert", nuke: "alert", orbital: "alert", fuelDry: "alert", eliminated: "alert", drying: "alert",
-  factoryStalled: "warn", machineStalled: "warn", fuelLow: "warn", power: "warn", spent: "warn", water: "warn",
-  built: "good", research: "good", eppz: "good", tamed: "good", behemoth: "good", modDone: "good", shards: "good", gift: "good",
-  ping: "info",
+  attack: "alert", cmdAttack: "alert", unitLost: "alert", buildingLost: "alert", nuke: "alert", orbital: "alert", fuelDry: "alert", eliminated: "alert", drying: "alert", worm: "alert", invasion: "alert",
+  factoryStalled: "warn", machineStalled: "warn", fuelLow: "warn", wellFloor: "warn", oreEmpty: "warn", oreLow: "info", allyAttack: "warn", power: "warn", spent: "warn", water: "warn",
+  built: "good", research: "good", eppz: "good", tamed: "good", behemoth: "good", modDone: "good", shards: "good", gift: "good", wormKilled: "good", tripodKilled: "good",
+  ping: "info", empMine: "info", shapedMine: "info",
 };
 const FAMILY: Record<JKind, Family> = {
-  attack: "combat", cmdAttack: "combat", unitLost: "combat", buildingLost: "combat", nuke: "combat", orbital: "combat", eliminated: "combat", behemoth: "combat", ping: "combat",
-  factoryStalled: "eco", machineStalled: "eco", fuelLow: "eco", fuelDry: "eco", power: "eco", spent: "eco", water: "eco", drying: "eco", built: "eco", research: "eco", modDone: "eco", shards: "eco", eppz: "eco", tamed: "eco", gift: "eco",
+  attack: "combat", cmdAttack: "combat", unitLost: "combat", buildingLost: "combat", nuke: "combat", orbital: "combat", eliminated: "combat", behemoth: "combat", ping: "combat", worm: "combat", wormKilled: "combat", invasion: "combat", tripodKilled: "combat", empMine: "combat", shapedMine: "combat",
+  factoryStalled: "eco", machineStalled: "eco", fuelLow: "eco", fuelDry: "eco", wellFloor: "eco", oreEmpty: "eco", oreLow: "eco", allyAttack: "combat", power: "eco", spent: "eco", water: "eco", drying: "eco", built: "eco", research: "eco", modDone: "eco", shards: "eco", eppz: "eco", tamed: "eco", gift: "eco",
 };
 export const severityOf = (k: JKind): Severity => SEV[k];
 export const familyOf = (k: JKind): Family => FAMILY[k];
@@ -257,6 +267,14 @@ export function entryText(e: JEntry, nm: JNames): string {
       return `${nm.building(first)} : moins d'une minute de combustible`;
     case "fuelDry":
       return `${nm.building(first)} à sec : sa zone électrique est éteinte`;
+    case "wellFloor":
+      return n > 1 ? `${n} puits d'hydrocarbure au plancher : 25 % de leur débit` : "Puits d'hydrocarbure au plancher : 25 % de son débit, pour toujours";
+    case "oreEmpty":
+      return n > 1 ? `${n} gisements de minerai épuisés : leurs extracteurs s'arrêtent` : `Gisement épuisé (${nm.item(e.item).toLowerCase()}) : son extracteur s'arrête`;
+    case "oreLow":
+      return n > 1 ? `${n} gisements de minerai presque épuisés` : `Gisement presque épuisé (${nm.item(e.item).toLowerCase()}) : 15 % restants`;
+    case "allyAttack":
+      return `${nm.player(e.who)} est attaqué`;
     case "power":
       return "Énergie insuffisante : la demande dépasse la production";
     case "spent":
@@ -285,5 +303,17 @@ export function entryText(e: JEntry, nm: JNames): string {
       return `Renforts : ${n} ${plural(n, "unité reçue", "unités reçues")} de ${nm.player(e.who)}`;
     case "ping":
       return `${nm.player(e.who)} signale un point${n > 1 ? ` (×${n})` : ""}`;
+    case "worm":
+      return n > 1 ? `Le sable tremble sous nos unités (×${n}) : un ver des dunes surgit` : "Le sable tremble sous nos unités : un ver des dunes surgit";
+    case "wormKilled":
+      return `Ver des dunes abattu : ${n} ${plural(n, "fragment", "fragments")} d'énergie`;
+    case "invasion":
+      return n > 1 ? `Des tripodes tombent du ciel sur nos unités (×${n})` : "Des tripodes tombent du ciel sur nos unités";
+    case "tripodKilled":
+      return `Tripode abattu : ${n} ${plural(n, "fragment", "fragments")} d'énergie`;
+    case "shapedMine":
+      return n > 1 ? `Mines à charge creuse déclenchées (×${n})` : "Mine à charge creuse déclenchée";
+    case "empMine":
+      return n > 1 ? `Mines IEM déclenchées (×${n})` : "Mine IEM déclenchée";
   }
 }

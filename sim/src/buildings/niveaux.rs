@@ -5,7 +5,7 @@ use super::*;
 
 /// Amélioration possible du bâtiment : (coût, recherche, durée en ticks). Extracteur : niveau suivant
 /// (EXTRACTOR_LEVELS) ; assembleur : modèle suivant (ASSEMBLER_UPGRADES) ; couveuse : plus de portées (BROOD_LEVELS) ;
-/// usine d'unités des Industriels : niveau suivant (FACTORY_LEVELS).
+/// usine d'unités des Industriels : niveau suivant (FACTORY_LEVELS) ; mur, portail : modèle suivant (WALL_UPGRADES).
 pub fn upgrade_spec(bb: &Building) -> Option<(&'static [(u8, u16)], u8, u32)> {
     match bb.def().class {
         BClass::Extractor => EXTRACTOR_LEVELS.get(bb.level as usize + 1).map(|l| (l.cost, l.tech, l.time as u32 * 20)),
@@ -18,6 +18,7 @@ pub fn upgrade_spec(bb: &Building) -> Option<(&'static [(u8, u16)], u8, u32)> {
         BClass::Factory if crate::ponte::lays(bb.kind) => BROOD_LEVELS.get(bb.level as usize + 1).map(|l| (l.cost, l.tech, l.time as u32 * 20)),
         BClass::Factory => factory_levels_of(bb).get(bb.level as usize + 1).map(|l| (l.cost, l.tech, l.time as u32 * 20)),
         BClass::Crafter => ASSEMBLER_UPGRADES.iter().find(|u| u.0 == bb.kind).map(|u| (bdef(u.1).cost, bdef(u.1).tech, u.2 as u32 * 20)),
+        BClass::Wall => WALL_UPGRADES.iter().find(|u| u.0 == bb.kind).map(|u| (bdef(u.1).cost, bdef(u.1).tech, u.2 as u32 * 20)),
         _ => None,
     }
 }
@@ -41,7 +42,9 @@ pub fn upgrade(w: &mut World, b: usize) -> bool {
             crate::drones::refund_at(w, owner, b, it, n as u32);
         }
         w.buildings[b].upgrade = 0;
-        w.buildings[b].wake = 0;
+        // un mur (pas un portail) n'a pas de tick : il se rendort
+        let sleeps = w.buildings[b].def().class == BClass::Wall && !is_wall_gate(w.buildings[b].kind);
+        w.buildings[b].wake = if sleeps { u32::MAX } else { 0 };
         w.power_dirty |= w.buildings[b].def().class == BClass::Power;
         return true;
     }
@@ -101,6 +104,18 @@ pub(super) fn tick_upgrade(w: &mut World, b: usize) {
         BClass::Depot => {
             // dépôt plus grand : son plafond passe à DEPOT_CAP[1]
             bb.level += 1;
+        }
+        BClass::Wall => {
+            // mur, portail : modèle suivant ; un mur se rendort (il n'a pas de tick), un portail reste en service
+            if let Some(u) = WALL_UPGRADES.iter().find(|u| u.0 == bb.kind) {
+                let (old, new) = (bb.def().hp, bdef(u.1).hp);
+                bb.hp = (bb.hp as i64 * new as i64 / old.max(1) as i64) as i32;
+                bb.kind = u.1;
+            }
+            if !is_wall_gate(bb.kind) {
+                bb.wake = u32::MAX;
+            }
+            w.buildings_version = w.buildings_version.wrapping_add(1);
         }
         _ => {
             if let Some(u) = ASSEMBLER_UPGRADES.iter().find(|u| u.0 == bb.kind) {

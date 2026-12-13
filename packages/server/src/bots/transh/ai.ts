@@ -12,6 +12,7 @@
 //   repair.ts    épaves ramenées par le mécano
 //   migrate.ts   usure des gisements, foreuses déplacées, migration du campement
 //   ark.ts       Arche (stationnement, tourelles), éclaireurs
+//   guerilla.ts  chariots mineurs (lignes de mines), balises sismiques des éclaireurs
 // Les pelotons (army.ts), le renseignement (intel.ts) et la stratégie (strategy.ts) sont ceux des Industriels.
 import { serialize } from "node:v8";
 import type { BotView, BotUnit, BotBuilding, Cmd } from "@supreme/shared";
@@ -29,6 +30,7 @@ import { upgradesThink } from "./upgrades.ts";
 import { repairThink } from "./repair.ts";
 import { migrateThink, wearThink, type Migration } from "./migrate.ts";
 import { arkThink, pickScouts, scoutsThink } from "./ark.ts";
+import { guerillaThink } from "./guerilla.ts";
 
 /** Ce que le bot possède, relevé à chaque décision. */
 export interface Mine {
@@ -98,6 +100,10 @@ export class TranshAI extends SkirmishAI {
   idleWhy: Record<string, number> = {};
   /** chenillard sans place : pas de nouvel essai avant ce tick */
   freeAt = new Map<number, number>();
+  /** lignes de mines posées par les chariots mineurs (guerilla.ts) */
+  mineLines = 0;
+  /** balises sismiques : dernier essai (tick) par point autour du campement (guerilla.ts) */
+  beaconTried: number[] = [];
 
   /** Les modules se replient pour migrer : pas de production ni de déploiement. */
   migrating(): boolean {
@@ -188,6 +194,7 @@ export class TranshAI extends SkirmishAI {
     if (n % 20 === 15) repairThink(this, out);
     if (n % 30 === 11) wearThink(this);
     if (n % 30 === 21) migrateThink(this, out);
+    if (n % 20 === 13) guerillaThink(this, out);
     if (this.level !== "normal" || n % 2 === 0) {
       // les éclaireurs ne sont pas dans les pelotons
       const me = this.ctx.slot;

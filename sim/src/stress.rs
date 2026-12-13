@@ -122,6 +122,7 @@ fn build_reference(verbose: bool) -> World {
         }
     }
     w.nav = crate::flow::Nav::new(&w.map);
+    crate::flow::rebuild_gates(&mut w);
     crate::flow::rebuild_goal_refs(&mut w);
     if verbose {
         #[cfg(test)]
@@ -599,8 +600,8 @@ pub fn showcase_demo() -> World {
     let mut w = World::new(&[11, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
     w.infinite_grid = true;
     for pl in w.players.iter_mut() {
-        pl.researched[0] = u64::MAX;
-        pl.researched[1] = u64::MAX;
+        // toutes les recherches (les mots au-delà de 128 aussi : tourelles lance-flammes et laser…)
+        pl.researched = Techs([u64::MAX; TECH_WORDS]);
         // de quoi poser le socle à EPPZ
         pl.eppz = 1;
     }
@@ -809,6 +810,51 @@ pub fn ver_demo() -> World {
     if let (Some(s), Some(t)) = (w.unit(worm), w.unit(tank)) {
         w.units.cold[t].stun = u16::MAX;
         w.units.cold[s].orders.push(Order::Attack { target: tank });
+    }
+    w
+}
+
+/// Démo du ver des dunes (`?demo=dunes`, joueur 0, Industriels) : une plaine de sable de 64 × 64 cases devant la
+/// base, un ver enfoui en son milieu (réveillé : les cinq minutes de sommeil sont passées). Quinze chars légers la
+/// traversent à pleine vitesse : le ver les entend, chasse, prévient (présage) et surgit sous la colonne. Une caravane
+/// de Transhumants (joueur 1) passe plus au sud sans qu'il s'en soucie.
+pub fn dunes_demo() -> World {
+    let mut w = World::new(&[19, 512, 1, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 0, RACE_INDUS as i32, RACE_TRANSH as i32]);
+    let (sx, sy) = w.map.starts[0];
+    let dir = if sx < w.map.w / 2 { 1 } else { -1 };
+    // plaine : de 16 à 80 cases du départ, vers le centre de la carte
+    let (x0, x1) = if dir > 0 { (sx + 16, sx + 80) } else { (sx - 80, sx - 16) };
+    let (y0, y1) = (sy - 32, sy + 32);
+    flat(&mut w, sx - 12, sy - 12, sx + 12, sy + 12);
+    flat(&mut w, x0, y0, x1, y1);
+    w.place_start_buildings();
+    for y in y0.max(1)..y1.min(w.map.h - 1) {
+        for x in x0.max(1)..x1.min(w.map.w - 1) {
+            let i = w.map.idx(x, y);
+            w.biomes.cell[i] = crate::biomes::DESERT;
+        }
+    }
+    w.tick = w.tick.max(crate::ver::DORMANT_UNTIL);
+    crate::ver::ensure_owner(&mut w);
+    let cells = (w.map.w / crate::ver::VCELL * (w.map.h / crate::ver::VCELL)) as usize;
+    w.nature.dunes.vib.resize(cells, 0);
+    let mid = (x0 + x1) / 2;
+    w.nature.dunes.worms.push(crate::ver::new_worm(mid, sy - 6, u32::MAX));
+    // la colonne : trois rangs de cinq, partie du bord proche, vers le bord lointain
+    let (from, to) = if dir > 0 { (x0 + 2, x1 + 4) } else { (x1 - 2, x0 - 4) };
+    let go = |w: &mut World, kind: u16, p: u8, tx: i32, ty: i32, gx: i32| {
+        let id = w.spawn_unit(kind, p, tx * TILE + TILE / 2, ty * TILE + TILE / 2);
+        if let Some(s) = w.unit(id) {
+            let (x, y) = (gx * TILE + TILE / 2, ty * TILE + TILE / 2);
+            w.units.cold[s].orders.push(Order::Move { x, y, gx: x, gy: y, attack: false, pace: 0, wait: 0 });
+        }
+    };
+    for i in 0..15 {
+        go(&mut w, U_LIGHT_TANK, 0, from - dir * (i / 5) * 2, sy - 10 + (i % 5) * 2, to);
+    }
+    // la caravane, 26 cases plus au sud
+    for (i, kind) in [U_DROVER, U_HERDER, U_DROVER, U_HERDER].into_iter().enumerate() {
+        go(&mut w, kind, 1, from - dir * i as i32 * 3, sy + 22, to);
     }
     w
 }
@@ -1168,7 +1214,9 @@ pub fn anciens_demo() -> World {
 }
 
 /// Galerie des projectiles : une rangée par arme, chaque tireur bombarde le sol à 20 cases devant lui
-/// (rien ne riposte) ; des transports adverses immobiles servent de cibles aux armes antiaériennes.
+/// (rien ne riposte) ; des transports adverses immobiles servent de cibles aux armes antiaériennes (dont le
+/// dard de la Souche). En bas, une tourelle laser (double laser continu) et une tourelle lourde (plasma) tirent
+/// sur une araignée adverse paralysée.
 /// Les navires sont posés à terre : ils ne bougent pas mais tirent.
 pub fn projectiles_demo() -> World {
     let mut w = World::new(&[11, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
@@ -1191,11 +1239,25 @@ pub fn projectiles_demo() -> World {
     for (k, &kind) in [8u16, 25, 20].iter().enumerate() {
         w.spawn_unit(kind, 0, (x0 - 6) * TILE, (y0 + 10 + k as i32 * 30) * TILE);
     }
+    // dard de la Souche (aiguilles contre les avions), entre deux rangées de transports
+    w.spawn_unit(U_DART, 0, (x0 - 6) * TILE, (y0 + 25) * TILE);
     for k in 0..6 {
         w.spawn_unit(22, 1, (x0 + 2 + k * 2) * TILE, (y0 + 10 + (k % 3) * 30) * TILE);
     }
     w.spawn_unit(28, 0, (x0 - 6) * TILE, (y0 + 100) * TILE);
     w.spawn_unit(27, 1, (x0 + 4) * TILE, (y0 + 100) * TILE);
+    // défenses fixes : double laser et plasma, sur une cible qui ne riposte pas (Tourelle laser : recherche 133)
+    w.players[0].researched[(T_LASER_TURRET / 64) as usize] |= 1 << (T_LASER_TURRET % 64);
+    flat(&mut w, x0 - 10, y0 + 106, x0 + 40, y0 + 124);
+    for (k, kind) in [B_LASER_TURRET, B_HEAVY_TURRET].into_iter().enumerate() {
+        if let Some(b) = place_building(&mut w, 0, kind, x0, y0 + 110 + k as i32 * 6, 0) {
+            complete_building(&mut w, b);
+        }
+    }
+    let id = w.spawn_unit(U_SPIDER, 1, (x0 + 18) * TILE, (y0 + 114) * TILE);
+    if let Some(s) = w.unit(id) {
+        w.units.cold[s].stun = 60000;
+    }
     w
 }
 
@@ -1630,6 +1692,12 @@ pub fn relais_demo() -> World {
         w.buildings[f].queue.push((U_LINE_ROBOT, 20));
         w.buildings[f].repeat = true;
     }
+    // vue du réseau logistique : une base de robots et son dépôt (réseau des robots, à côté de celui des
+    // relais), un four qu'elle sert, et un four loin de tout dépôt (sans réseau à portée)
+    put(&mut w, B_ROBOPORT, x0 + 38, y0 + 16);
+    put(&mut w, B_DEPOT, x0 + 30, y0 + 22);
+    put(&mut w, B_FURNACE, x0 + 46, y0 + 18);
+    put(&mut w, B_FURNACE, x0 + 120, y0 + 20);
     w
 }
 
@@ -1764,5 +1832,44 @@ pub fn mecano_demo() -> World {
     }
     crate::combat::cleanup_dead(&mut w);
     w.power_dirty = true;
+    w
+}
+
+/// Démo de l'invasion et de la mine IEM (`?demo=invasion`, joueur 0, Industriels ; brouillard) : une plaine devant
+/// la base. Douze chars légers et six robots de ligne y attendent ; une invasion s'annonce au-dessus d'eux au bout
+/// de 3 s, le cylindre tombe 10 s plus tard et trois tripodes en sortent. Plus au sud, cinq chars roulent sur une
+/// ligne de trois mines IEM enfouies du joueur 1 (Transhumants), invisibles pour eux : la première qui saute les
+/// paralyse.
+pub fn invasion_demo() -> World {
+    let mut w = World::new(&[23, 512, 1, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 1, RACE_INDUS as i32, RACE_TRANSH as i32]);
+    let (sx, sy) = w.map.starts[0];
+    let dir = if sx < w.map.w / 2 { 1 } else { -1 };
+    let (x0, x1) = if dir > 0 { (sx + 16, sx + 90) } else { (sx - 90, sx - 16) };
+    let (y0, y1) = (sy - 40, sy + 40);
+    flat(&mut w, sx - 12, sy - 12, sx + 12, sy + 12);
+    flat(&mut w, x0, y0, x1, y1);
+    w.place_start_buildings();
+    w.nature.level = crate::nature::FAUNA_NORMAL;
+    crate::ver::ensure_owner(&mut w);
+    let mid = (x0 + x1) / 2;
+    let put = |w: &mut World, kind: u16, p: u8, tx: i32, ty: i32| -> usize { slot_of(w.spawn_unit(kind, p, tx * TILE + TILE / 2, ty * TILE + TILE / 2)) };
+    for i in 0..12 {
+        put(&mut w, U_LIGHT_TANK, 0, mid - 5 + (i % 4) * 3, sy - 14 + (i / 4) * 3);
+    }
+    for i in 0..6 {
+        put(&mut w, U_LINE_ROBOT, 0, mid - 4 + (i % 3) * 3, sy - 4 + (i / 3) * 2);
+    }
+    // les mines : une ligne en travers de la route des chars du sud, déjà enfouies
+    for k in 0..3 {
+        let m = put(&mut w, U_EMP_MINE, 1, mid + k * 2 - 2, sy + 30 + (k % 2) * 2);
+        w.units.cold[m].reveal = 0;
+    }
+    let (from, to) = if dir > 0 { (x0 + 2, x1 - 2) } else { (x1 - 2, x0 + 2) };
+    for i in 0..5 {
+        let s = put(&mut w, U_LIGHT_TANK, 0, from - dir * (i / 3) * 2, sy + 30 + (i % 3) * 2);
+        let (x, y) = (to * TILE + TILE / 2, w.units.y[s]);
+        w.units.cold[s].orders.push(Order::Move { x, y, gx: x, gy: y, attack: false, pace: 0, wait: 0 });
+    }
+    w.nature.invasion.next = w.tick + 60;
     w
 }

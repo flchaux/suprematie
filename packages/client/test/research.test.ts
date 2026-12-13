@@ -4,7 +4,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { readFileSync } from "node:fs";
 import { Sim, RACE_INDUS, RACE_SOUCHE, RACE_TRANSH } from "@supreme/shared";
 import type { GameData } from "@supreme/shared";
-import { researchTabs, defaultTab, mutationTree, techUnlocks, techStatus, prereqText, raceTechs, isMutation, mutationFigure, mutationEffect, genome, recipeOfRace, type ResearchState } from "../src/game/research.ts";
+import { researchTabs, defaultTab, mutationTree, techUnlocks, techStatus, prereqText, raceTechs, isMutation, mutationFigure, mutationEffect, genome, recipeOfRace, recipeMaker, type ResearchState } from "../src/game/research.ts";
 
 let d: GameData;
 const tech = (key: string): number => d.techs.findIndex((t) => t.key === key);
@@ -143,14 +143,45 @@ describe("ce qu'une recherche débloque", () => {
     d.mods.forEach((m, i) => {
       if (i > 0 && m.tech > 0) expect(techUnlocks(d, m.tech).mods).toContain(i);
     });
-    expect(techUnlocks(d, 0)).toEqual({ units: [], buildings: [], mods: [] });
+    expect(techUnlocks(d, 0)).toEqual({ units: [], buildings: [], mods: [], recipes: [] });
   });
 
   it("Ronces débloque la ronce et le rhizome ; une mutation ne débloque rien : elle change l'espèce", () => {
     const keys = techUnlocks(d, tech("s_brambles")).buildings.map((i) => d.buildings[i].key);
     expect(keys).toContain("bramble");
     expect(keys).toContain("rhizome");
-    expect(techUnlocks(d, tech("s_scales"))).toEqual({ units: [], buildings: [], mods: [] });
+    expect(techUnlocks(d, tech("s_scales"))).toEqual({ units: [], buildings: [], mods: [], recipes: [] });
+  });
+
+  const recipeKeys = (t: string) => techUnlocks(d, tech(t)).recipes.map((i) => d.recipes[i].key);
+
+  it("chaque recette soumise à une recherche figure dans ce qu'elle débloque", () => {
+    d.recipes.forEach((r, i) => {
+      if (r.tech > 0) expect(techUnlocks(d, r.tech).recipes).toContain(i);
+    });
+  });
+
+  it("Électronique débloque le processeur et les données militaires, fabriqués par l'assembleur", () => {
+    const keys = recipeKeys("electronics");
+    expect(keys).toEqual(expect.arrayContaining(["processor", "engine", "wafer", "pack3"]));
+    const proc = d.recipes.find((r) => r.key === "processor")!;
+    expect(d.buildings[recipeMaker(d, RACE_INDUS, proc.crafter)].key).toBe("assembler1");
+  });
+
+  it("Transhumants : les recettes de la recherche des Industriels acquise avec la leur, sans lots de recherche, et les leurs", () => {
+    const keys = recipeKeys("t_electronics");
+    expect(keys).toEqual(expect.arrayContaining(["processor", "engine", "wafer"]));
+    expect(keys).not.toContain("pack3");
+    expect(recipeKeys("t_crystal")).not.toContain("pack5");
+    expect(recipeKeys("t_mixed_ore")).toEqual(expect.arrayContaining(["iron_plate_mixed", "copper_plate_mixed"]));
+    const proc = d.recipes.find((r) => r.key === "processor")!;
+    expect(d.buildings[recipeMaker(d, RACE_TRANSH, proc.crafter)].key).toBe("t_assembler");
+    // les recettes débloquées sont celles que la race peut faire
+    for (const t of raceTechs(d, RACE_TRANSH)) for (const i of techUnlocks(d, t).recipes) expect(recipeOfRace(d, RACE_TRANSH, d.recipes[i])).toBe(true);
+  });
+
+  it("la Souche ne débloque aucune recette", () => {
+    for (const t of raceTechs(d, RACE_SOUCHE)) expect(techUnlocks(d, t).recipes).toEqual([]);
   });
 });
 

@@ -1,6 +1,6 @@
 // Matériaux : couleur de sommet, teinte du joueur par instance (pièces « faction »), pièces lumineuses.
 import * as THREE from "three/webgpu";
-import { attribute, mix, instancedBufferAttribute, float, vec3, step, clamp, positionView, normalView, dFdx, dFdy, cross, dot, sign, abs, normalize, mx_noise_float, positionGeometry, smoothstep } from "three/tsl";
+import { attribute, mix, uniform, float, vec3, step, clamp, positionView, normalView, dFdx, dFdy, cross, dot, sign, abs, normalize, mx_noise_float, positionGeometry, smoothstep } from "three/tsl";
 import { fogFactor, applyFog } from "./fog.ts";
 import { modelTexture } from "./textures.ts";
 import { applyHabillage, type HabOpts } from "./habillageNode.ts";
@@ -37,16 +37,81 @@ export interface TeamMesh {
   team: THREE.InstancedBufferAttribute;
   /** teinte des pièces « ore » (ressource exploitée), par instance */
   accent: THREE.InstancedBufferAttribute;
+  /** géométrie du maillage pour chaque géométrie du modèle (niveaux de détail) : la sienne, plus team et accent */
+  geos: Map<THREE.BufferGeometry, THREE.BufferGeometry>;
 }
+
+/** Réglages d'un maillage lus par le matériau partagé au moment de le dessiner (`mesh.userData`). */
+interface TeamMeshData {
+  texScale: number;
+  hab: HabOpts | null;
+}
+
+/** Matériaux partagés des modèles : un par variante (texture, habillage). */
+const sharedMats = new Map<string, THREE.MeshStandardNodeMaterial>();
 
 /**
  * InstancedMesh dont les pièces « faction » prennent la couleur de chaque instance.
  * `texScale` : répétitions de la texture par unité du repère du modèle (0 : sans texture).
  * `hab` : habillage selon le biome (neige, sable, mousse… voir habillageNode.ts), seulement avec la texture.
+ * `own` : matériau propre au maillage, que l'appelant peut modifier (fantômes transparents). Sinon le matériau est
+ * partagé par tous les modèles de la même variante (avec ou sans texture, avec ou sans habillage) : les couleurs par
+ * instance sont des attributs de la géométrie, l'échelle de la texture et l'habillage des uniformes lus dans le
+ * maillage dessiné. Un matériau par sorte d'entité faisait construire et compiler son shader à la première
+ * apparition de la sorte : voir une base ennemie pour la première fois en compilait des dizaines dans la même image.
  */
-export function teamInstancedMesh(geometry: THREE.BufferGeometry, max: number, texScale = 0, hab: HabOpts | null = null): TeamMesh {
+export function teamInstancedMesh(geometry: THREE.BufferGeometry, max: number, texScale = 0, hab: HabOpts | null = null, own = false): TeamMesh {
   const team = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);
   team.setUsage(THREE.DynamicDrawUsage);
+  const accent = new THREE.InstancedBufferAttribute(new Float32Array(max * 3).fill(0.6), 3);
+  accent.setUsage(THREE.DynamicDrawUsage);
+  const tex = texScale > 0;
+  const withHab = tex && !!hab && hab.k > 0;
+  // habillage d'une unité terrestre (hauteur du modèle) ou d'un bâtiment : deux shaders
+  const habUnit = withHab && (hab.unitH ?? 0) > 0;
+  const key = `${tex}|${withHab}|${habUnit}`;
+  let mat = own ? null : sharedMats.get(key);
+  if (!mat) {
+    mat = teamMaterial(tex, withHab, habUnit);
+    if (!own) sharedMats.set(key, mat);
+  }
+  const tm: TeamMesh = { mesh: null as unknown as THREE.InstancedMesh, team, accent, geos: new Map() };
+  const mesh = new THREE.InstancedMesh(teamGeometry(tm, geometry), mat, max);
+  tm.mesh = mesh;
+  const data: TeamMeshData = { texScale, hab: withHab ? hab : null };
+  mesh.userData.team = data;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.count = 0;
+  mesh.frustumCulled = false;
+  return tm;
+}
+
+/**
+ * Géométrie du maillage pour une géométrie du modèle : mêmes attributs (rien n'est copié), plus les couleurs par
+ * instance du maillage (`team`, `accent`). Gardée pour chaque géométrie (changement de niveau de détail).
+ */
+export function teamGeometry(tm: TeamMesh, src: THREE.BufferGeometry): THREE.BufferGeometry {
+  let g = tm.geos.get(src);
+  if (!g) {
+    g = new THREE.BufferGeometry();
+    g.setIndex(src.index);
+    for (const name in src.attributes) g.setAttribute(name, src.attributes[name]);
+    g.setAttribute("team", tm.team);
+    g.setAttribute("accent", tm.accent);
+    for (const gr of src.groups) g.addGroup(gr.start, gr.count, gr.materialIndex);
+    g.boundingBox = src.boundingBox;
+    g.boundingSphere = src.boundingSphere;
+    tm.geos.set(src, g);
+  }
+  return g;
+}
+
+/** Réglage du maillage dessiné (uniforme mis à jour pour chaque objet). */
+const meshData = (f: { object?: THREE.Object3D | null }): TeamMeshData | undefined => f.object?.userData.team as TeamMeshData | undefined;
+
+function teamMaterial(tex: boolean, withHab: boolean, habUnit: boolean): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.65, metalness: 0.25 });
   const vcol = attribute("color", "vec3");
   // matière par pièce (attribut « mat ») : blindage peint, métal nu, métal sombre, peinture de danger,
@@ -70,18 +135,17 @@ export function teamInstancedMesh(geometry: THREE.BufferGeometry, max: number, t
   const isFaction = clamp(mask, float(0), float(1)).mul(float(1).sub(step(float(1.5), mask)));
   const isOre = step(float(3), mask);
   const glow = step(float(1.5), mask).mul(float(1).sub(isOre));
-  const accent = new THREE.InstancedBufferAttribute(new Float32Array(max * 3).fill(0.6), 3);
-  accent.setUsage(THREE.DynamicDrawUsage);
-  const acol = instancedBufferAttribute(accent, "vec3");
-  const tcol = instancedBufferAttribute(team, "vec3");
+  const acol = attribute("accent", "vec3");
+  const tcol = attribute("team", "vec3");
   // brouillard : les bâtiments ennemis explorés mais hors de vue restent assombris
   const fog = fogFactor();
   // couleur d'équipe : peinture sur métal, un peu désaturée et assombrie (moins « jouet »)
   const tlum = dot(tcol, vec3(0.2126, 0.7152, 0.0722));
   const paint = mix(vec3(tlum, tlum, tlum), tcol, float(0.78)).mul(0.82);
   let base = mix(mix(vcol, paint, isFaction), acol, isOre).mul(mix(float(1), ao, float(0.45)));
-  if (texScale > 0) {
-    const t = modelTexture(texScale);
+  if (tex) {
+    const texScale = uniform(1).onObjectUpdate((f) => meshData(f)?.texScale ?? 1);
+    const t = modelTexture(texScale as unknown as ReturnType<typeof float>);
     // détail : module la couleur autour de 1, avec une légère salissure (dans le repère du modèle : elle suit l'unité)
     const grime = mx_noise_float(positionGeometry.mul(0.35)).mul(0.08);
     const shade = mix(float(1), t.detail.mul(1.3).add(0.35).sub(grime), t.amount);
@@ -94,12 +158,18 @@ export function teamInstancedMesh(geometry: THREE.BufferGeometry, max: number, t
     let metalN = metal.mul(float(1).sub(wear.mul(0.85)));
     const relRough = mix(t.rough.sub(0.5).mul(0.35), wear.mul(0.35), salvage);
     let roughN = mix(rough, rough.add(relRough), t.amount);
-    if (hab && hab.k > 0) {
+    if (withHab) {
       // habillage du biome : bruit tiré du détail de la texture et de la salissure (déjà calculés) ; pas sur
       // les pièces lumineuses ni le minerai, à peine sur la couleur du joueur, moins sur les matières vivantes
       const noise = mix(float(0.5), t.detail, t.amount).add(grime.mul(3));
       const organic = step(float(LAYER_ORGANIC - 0.5), layer).mul(float(1).sub(step(float(LAYER_ORGANIC_END + 0.5), layer))).add(step(float(LAYER_WORM - 0.5), layer));
       const keep = clamp(glow.add(isOre).add(isFaction.mul(0.75)).add(organic.mul(0.4)), float(0), float(1));
+      const hab = {
+        k: uniform(0).onObjectUpdate((f) => meshData(f)?.hab?.k ?? 0),
+        scale: uniform(1).onObjectUpdate((f) => meshData(f)?.hab?.scale ?? 1),
+        y0: uniform(0).onObjectUpdate((f) => meshData(f)?.hab?.y0 ?? 0),
+        unitH: habUnit ? uniform(1).onObjectUpdate((f) => meshData(f)?.hab?.unitH || 1) : null,
+      };
       const h = applyHabillage(hab, base, noise, keep, mix(float(1), ao, float(0.45)));
       base = h.color;
       metalN = metalN.mul(float(1).sub(h.cover));
@@ -117,16 +187,10 @@ export function teamInstancedMesh(geometry: THREE.BufferGeometry, max: number, t
     const grad = sign(det).mul(r1.mul(dFdx(h)).add(r2.mul(dFdy(h))));
     mat.normalNode = normalize(abs(det).mul(normalView).sub(grad));
   }
-  mat.colorNode = applyFog(base, fog);
+  mat.colorNode = applyFog(base as unknown as Parameters<typeof applyFog>[0], fog);
   // pièces lumineuses : au-delà de 1 pour nourrir le halo (bloom)
   mat.emissiveNode = vcol.mul(glow).mul(float(1.6)).add(acol.mul(isOre).mul(float(0.9))).mul(fog);
-  const mesh = new THREE.InstancedMesh(geometry, mat, max);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  mesh.count = 0;
-  mesh.frustumCulled = false;
-  return { mesh, team, accent };
+  return mat;
 }
 
 export function setAccentColor(tm: TeamMesh, i: number, color: THREE.Color): void {

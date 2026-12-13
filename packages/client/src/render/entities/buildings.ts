@@ -6,9 +6,11 @@
 // Transhumants (render/walkways.ts).
 import * as THREE from "three/webgpu";
 import type { GameData } from "@supreme/shared";
-import { BUILDING_WORDS, BF, BClass, NATURE_TEAM, pausableClass, upgradeOf } from "@supreme/shared";
-import { condShown } from "../../models/generator.ts";
+import { BUILDING_WORDS, BF, BClass, NATURE_TEAM, RACE_SOUCHE, pausableClass, upgradeOf } from "@supreme/shared";
+import { condShown, doorMatrix } from "../../models/generator.ts";
+import { doorAt } from "../sorties.ts";
 import { FLOOR_H, liftDash } from "../liftAnim.ts";
+import { gateAxis, gateOpen, leafAngle } from "../gateAnim.ts";
 import { barInView, broodOf, pipLayout, PIPS_PER_ROW, prodOf, siteBarOf, tameOf } from "../siteBars.ts";
 import { setTeamColor, setAccentColor } from "../materials.ts";
 import { ASCENSEUR_MAT } from "../../../../../assets/models/buildings.ts";
@@ -17,12 +19,15 @@ import { LevelNeighbours, markBeltLevel, markGroundTile, occupiedBelow, sideFeed
 import type { Entities } from "../entities.ts";
 import { ANG, TAME_RING, UP, dirQuat, tmpC, tmpM, tmpM2, tmpQ, tmpQ2, tmpQ3, tmpS, tmpV, tmpV2, type FrameCtx } from "./common.ts";
 import type { KindMesh } from "./kindMesh.ts";
-import { DIAG_CLASSES, DIAG_PAUSED, SITE_BARS_MAX, pushSiteBar } from "./markers.ts";
+import { DIAG_CLASSES, DIAG_PAUSED, DIAG_PRIO_HIGH, DIAG_PRIO_LOW, SITE_BARS_MAX, pushSiteBar } from "./markers.ts";
 
 /** durée de l'apprivoisement (nature::TAME_TICKS), en secondes */
 const TAME_SECONDS = 30;
 /** teinte d'un bâtiment en cours d'amélioration (chantier ambre) */
 const UPGRADE_TINT = new THREE.Color(0xffc266);
+/** orientation du bâtiment pour placer ses bouches de fumée (à part : tmpQ sert à d'autres pièces) */
+const ventQ = new THREE.Quaternion();
+const ventV = new THREE.Vector3();
 /** anneaux lumineux sur le mât d'un ascenseur de tapis, et leur course au-dessus du palier bas (cases) */
 const LIFT_DASHES = 3;
 const LIFT_DASH_Y0 = 0.1;
@@ -50,6 +55,7 @@ const TRESTLE = 0.42;
 
 /** Bâtiments de l'image : un premier parcours relève les voisinages (murs, racines, tapis au sol, répartiteurs, gisements recouverts), le second dessine. */
 export function drawBuildings(e: Entities, ctx: FrameCtx): void {
+  e.siteWork.sweep(ctx.simT);
   const { f, buf, me, myTeam, selected, strategic, iconScale, dt, viewRect, seen, teamOf, modOf, cslot, now, simT, camQ, fx } = ctx;
   let { nd, rings, bars, siteBars } = ctx;
   // ----- bâtiments -----
@@ -74,6 +80,10 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
   };
   // murs : case -> équipe, pour relier chaque mur à ses voisins du même camp par des pans fins
   const walls = new Map<number, number>();
+  // portails (types) et ouverture complète de leurs battants (ticks), fraction du tick en cours
+  const gateKinds = e.data.wallGates ?? [];
+  const gateSteps = e.data.gateOpenTicks ?? 8;
+  const alpha = Math.max(0, Math.min(1, simT * 20 - f.tick + 1));
   // racines : case -> joueur + 1, pour relier chaque racine aux racines et graines-mères collées
   const rootCells = new Map<number, number>();
   // tapis du sol terminés : case -> direction (goulottes des extracteurs)
@@ -131,7 +141,9 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
     const cx = bx + def.w / 2;
     const cz = bz + def.h / 2;
     const enemy = teamOf(owner) !== myTeam;
-    if (enemy && !seen(cx, cz, 8 | 1)) continue;
+    // bâtiment ennemi : seulement là où il est vu ; ailleurs, la mémoire du joueur le montre en fantôme gris
+    // à sa dernière place connue (render/overlay.ts setRemembered, game/fogMemory.ts)
+    if (enemy && !seen(cx, cz, 1)) continue;
     const col = e.teamColors[cslot(owner)];
     if (strategic && def.cls !== BClass.Belt && def.cls !== BClass.Inserter) {
       const ic = e.icons[3];
@@ -157,6 +169,12 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
     const railShape = def.cls === BClass.Rail ? buf[o + 5] & 7 : 0;
     const railCurve = railShape >= 1 && railShape <= 4 ? e.railCurves.get(kind) : undefined;
     if (railCurve) dir = (railShape + 2) & 3;
+    // portail : tourné le long de sa ligne de mur (murs voisins du même camp), battants ouverts d'après la simulation
+    const gate = def.cls === BClass.Wall && gateKinds.includes(kind);
+    if (gate) {
+      const team = teamOf(owner);
+      dir = gateAxis((dx, dz) => bx + dx >= 0 && bz + dz >= 0 && walls.get(((bx + dx) | ((bz + dz) << 16)) >>> 0) === team);
+    }
     // tapis surélevé (bits 28-29) ; montée ou descente vers le niveau des bits 3-4 du mot auxiliaire :
     // la case est un ascenseur, dessiné par son mât (du palier bas au palier haut) et ses quais à la place du tapis
     const floor = def.cls === BClass.Belt ? (buf[o + 1] >>> 28) & 3 : 0;
@@ -311,8 +329,9 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
         rseg.n++;
       }
     }
-    const seg = def.key === "bramble" ? e.brambleSeg : e.wallSeg;
-    if (def.cls === BClass.Wall && seg) {
+    const seg = def.key === "bramble" ? e.brambleSeg : def.key === "armored_wall" ? (e.armoredWallSeg ?? e.wallSeg) : def.key === "reactive_wall" ? (e.reactiveWallSeg ?? e.armoredWallSeg ?? e.wallSeg) : e.wallSeg;
+    // (un portail n'a pas de pans : ses piliers vont jusqu'aux bords de sa case, où arrivent ceux des murs voisins)
+    if (def.cls === BClass.Wall && seg && !gate) {
       // un pan vers chaque voisin (est, sud, ouest, nord) qui est un mur du même camp
       const team = teamOf(owner);
       const ys = def.water ? e.map.waterLevel * HSCALE : y;
@@ -332,13 +351,20 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
     const ore = def.cls === BClass.Extractor ? oreTint(buf[o + 5] & 0xff, e.data) : null;
     const has = modOf(buf[o] >>> 0);
     if (ore) setAccentColor(km.body!, km.n, ore);
+    // portail : ouverture des battants (0 à 1), du tick précédent au tick courant
+    const open = gate && build >= 1 ? gateOpen(buf[o + 5], (bflags & BF.WORKING) !== 0, alpha, gateSteps) : 0;
+    // portes du modèle (« porte|… ») : ouvertes quand une unité sort du bâtiment ou y rentre (render/sorties.ts)
+    const doorK = km.hasDoor && e.doors.length ? doorAt(e.doors, kind, false, cx, cz, simT, 0.6) : 0;
     for (const p of km.pivots) {
       // pièce d'une amélioration qui n'est pas installée : pas dessinée
       if (!condShown(p.cond, has)) continue;
       const at = p.cond ? p.n++ : km.n;
       let rot = 0;
-      if (p.fixed) rot = 0;
-      else if (def.cls === BClass.Turret) rot = Math.PI / 2 - (buf[o + 5] & 0xffff) * ANG - (Math.PI / 2 - (dir * Math.PI) / 2);
+      if (p.fixed || p.door) rot = 0;
+      else if (gate) rot = leafAngle(p.leaf, open);
+      else if (def.cls === BClass.Turret || def.cls === BClass.TacDefense) rot = Math.PI / 2 - (buf[o + 5] & 0xffff) * ANG - (Math.PI / 2 - (dir * Math.PI) / 2);
+      // lanceur de missiles tactiques : stock (bits 0-7), orientation (bits 8-23)
+      else if (def.cls === BClass.TacLauncher) rot = Math.PI / 2 - ((buf[o + 5] >>> 8) & 0xffff) * ANG - (Math.PI / 2 - (dir * Math.PI) / 2);
       else if (def.cls === BClass.Inserter) {
         const phase = (buf[o + 5] >> 8) & 0xff;
         const timer = (buf[o + 5] >> 16) & 0xff;
@@ -353,7 +379,7 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
       const gone = p.mode === 4 && !(bflags & BF.WORKING) ? 0.001 : 1;
       const bobY = p.mode === 4 ? Math.sin(performance.now() / 500) * 0.06 : 0;
       tmpM2.makeTranslation(p.origin.x, p.origin.y * (sy / sc) + bobY, p.origin.z);
-      tmpM2.multiply(new THREE.Matrix4().makeRotationY(rot));
+      tmpM2.multiply(p.door ? doorMatrix(p.door, doorK, sc) : new THREE.Matrix4().makeRotationY(rot));
       tmpM2.scale(tmpS.set(sc * gone, sy * gone, sc * gone));
       const base = new THREE.Matrix4().compose(tmpV.set(cx, def.water ? e.map.waterLevel * HSCALE : y, cz), tmpQ, tmpS.set(1, 1, 1));
       base.multiply(tmpM2);
@@ -373,6 +399,7 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
     const hp = buf[o + 3];
     const frac = Math.max(0, Math.min(1, hp / def.hp));
     // diagnostic (nos bâtiments) : icône si le problème dure plus de 2 s
+    const diagAt = nd;
     if (owner === me && build >= 1 && DIAG_CLASSES.has(def.cls)) {
       // en pause (bâtiment de production, BF.ENABLED éteint) : signe de pause, tout de suite
       const paused = pausableClass(def.cls) && !(bflags & BF.ENABLED);
@@ -393,9 +420,44 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
         }
       }
     }
+    // priorité haute ou basse (mot 1, bits 30-31) : chevrons sur nos bâtiments sélectionnés, et sur tous dans le
+    // calque des goulots ; au-dessus de l'icône de diagnostic s'il y en a une
+    const prio = (buf[o + 1] >>> 30) & 3;
+    if (prio && owner === me && (e.bottlenecks || selected.has(ref)) && nd < 2000) {
+      const s = Math.max(0.9, Math.min(3, iconScale * 0.9));
+      tmpM.compose(tmpV.set(cx, y + km.top + 0.9 * s + (nd > diagAt ? s : 0), cz), camQ, tmpS.set(s * 0.8, s * 0.8, s * 0.8));
+      e.diag.setMatrixAt(nd, tmpM);
+      (e.diagIcon.array as Float32Array)[nd] = prio === 1 ? DIAG_PRIO_HIGH : DIAG_PRIO_LOW;
+      nd++;
+    }
     // bâtiment endommagé : fumée, puis flammes
     if (frac < 0.6 && build >= 1 && def.cls !== BClass.Belt && def.cls !== BClass.Inserter && (!enemy || seen(cx, cz, 1))) {
       fx.burning(cx, y + km.height * 0.85, cz, (0.6 - frac) / 0.6, Math.max(def.w, def.h) * 0.45, dt);
+    }
+    const shown = !enemy || seen(cx, cz, 1);
+    // bâtiment paralysé (ions, impulsion) : arcs électriques qui crépitent
+    if (bflags & BF.STUNNED && shown && def.cls !== BClass.Belt) fx.stunned(cx, y, cz, Math.max(def.w, def.h) * 0.6, dt);
+    // cheminées d'un bâtiment qui travaille : fumée de combustion ou vapeur (pièces « fumee » du modèle)
+    const vents = km.built.vents;
+    if (vents && dt > 0 && build >= 1 && upg === 0 && bflags & BF.WORKING && !(bflags & BF.UNPOWERED) && shown) {
+      dirQuat(ventQ, orient);
+      for (let k = 0; k < vents.length; k++) {
+        const v = vents[k];
+        ventV.copy(v.pos).multiplyScalar(sc).applyQuaternion(ventQ);
+        fx.chimney(cx + ventV.x, y + v.pos.y * sy, cz + ventV.z, v.kind, v.r * sc, dt);
+      }
+    }
+    // chantier ou amélioration qui avance : soudure sur la charpente, poussière au pied (pas pour la Souche, qui pousse)
+    if ((build < 1 || upg > 0) && dt > 0 && shown && def.race !== RACE_SOUCHE && def.cls !== BClass.Belt && def.cls !== BClass.Inserter && def.cls !== BClass.Rail) {
+      if (e.siteWork.active(ref, build < 1 ? build : 1 + upg, simT)) {
+        const hw = def.w * 0.45;
+        const hd = def.h * 0.45;
+        const wx = cx + (Math.random() * 2 - 1) * hw;
+        const wz = cz + (Math.random() * 2 - 1) * hd;
+        const gx = cx + (Math.random() * 2 - 1) * hw;
+        const gz = cz + (Math.random() * 2 - 1) * hd;
+        fx.welding(wx, y + Math.random() * km.height * (build < 1 ? Math.max(0.08, build) : 1), wz, gx, gz, Math.max(def.w, def.h), dt);
+      }
     }
     // nid qu'une Reine apprivoise : animation, et barre violette sous ses points de vie
     const tame = tameOf(buf, o, def.key === "nest");

@@ -61,6 +61,7 @@ describe("cartes de menace", () => {
       ],
       buildings: [{ ref: 9, kind: b.land_factory, owner: 1, dir: 0, x: 310, y: 300, hp: 4000, build: BUILD_FULL, working: false, stalled: false, unpowered: false, ammo: 0, charged: false, queue: 0, recipe: 0, level: 0, upgrading: false }],
       wrecks: [],
+      worms: [],
       winner: -1,
     };
     const I = new Intel(view, data, 512, 512);

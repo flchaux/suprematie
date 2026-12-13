@@ -737,9 +737,8 @@ fn strangle(w: &mut World, b: usize) {
     for t in prey {
         let dmg = (w.buildings[t].def().hp * STRANGLE_PCT / 100).max(STRANGLE_MIN);
         let (cx, cy) = w.buildings[t].center();
-        w.hit_weapon = W_GNAW;
+        // étranglement : une part des PV du bâtiment, hors des familles d'armes (pas une morsure)
         crate::combat::damage_building(w, t, dmg, owner);
-        w.hit_weapon = 255;
         w.ev(EV_FIRE, W_GNAW as i32, cx, cy, owner as i32);
         feed(w, owner, net, STRANGLE_SEVE, 0);
     }

@@ -47,13 +47,17 @@ export const LOCOMOTION: Record<string, LocoSpec> = {
   // glisseurs et drones ingénieurs en vol bas (souffle des rotors)
   moto: hover, hover_tank: hover, eng1: hover, eng3: hover, eng5: hover,
   // robots bipèdes
-  commander: boot, line_robot: boot, commando: boot, shock_robot: boot, disruptor: boot,
+  commander: boot, line_robot: boot, minigun_robot: boot, commando: boot, shock_robot: boot, disruptor: boot,
   // gros marcheurs et plateformes à pattes
-  sonde: sole, assault_walker: sole, siege_walker: sole, heavy_artillery: sole, spider: sole, roach: sole, fortress: sole, colossus: sole,
+  sonde: sole, assault_walker: sole, siege_walker: sole, heavy_artillery: sole, spider: sole, roach: sole, fortress: sole, colossus: sole, mastodon: sole, hauler: sole,
   // anciens : droïde roulant (une boule : un seul sillon continu), réplicateur (insecte à six pattes)
-  roll_droid: { loco: "reptation" }, replicator: claw,
+  roll_droid: { loco: "reptation" }, t_roll_droid: { loco: "reptation" }, replicator: claw,
   // faune : bêtes à pattes
   beast_s: paw, beast_m: paw, beast_l: paw,
+  // ver des dunes : son corps n'existe que hors du sable, immobile (son cratère et ses ondulations : effects.ts)
+  dune_worm: { loco: "immobile" },
+  // tripode de l'invasion : trois pieds en disque à griffes
+  tripod: sole,
   // trains blindés : sur leurs rails
   armored_loco: { loco: "rail" }, flak_wagon: { loco: "rail" }, gun_wagon: { loco: "rail" },
   // Souche : organismes à pattes ; œufs et chrysalides immobiles
@@ -66,7 +70,8 @@ export const LOCOMOTION: Record<string, LocoSpec> = {
   ch_hold: tracks, ch_lab: tracks, ch_workshop: tracks, ch_bastion: tracks, mecano: { loco: "chenilles" }, rider: tracks, harrow: tracks,
   ram: tracks, towed_gun: tracks, turret_gun: tracks, turret_aa: tracks, turret_mortar: tracks,
   // Transhumants : buggy et chariots à roues
-  tracker: wheels, t_cart: { loco: "roues" }, t_shield_cart: { loco: "roues" },
+  tracker: wheels, t_cart: { loco: "roues" }, t_shield_cart: { loco: "roues" }, emp_mine: { loco: "roues" },
+  t_shaped_mine: { loco: "roues" }, t_mine_cart: { loco: "roues" },
   // Transhumants : chien de fer, bipèdes d'assaut, marcheur géant
   mastiff: paw, drover: boot, herder: boot, shepherd: sole,
 };
@@ -169,6 +174,18 @@ export function trackWidth(radius: number, loco: Locomotion): number {
   if (loco === "reptation") return clamp(radius * 0.7, 0.12, 2.5);
   if (loco === "roues") return clamp(radius * 1.35, 0.3, 4);
   return clamp(radius * 1.7, 0.3, 6);
+}
+
+/**
+ * Bouffées de poussière par seconde derrière un véhicule : `surfRate` (dustRate du sol), `speed` (cases par
+ * seconde), `radius` (cases), `turn` (vitesse de virage, radians par seconde : la chenille dérape, les roues
+ * ripent), `accel` (cases par seconde², démarrage). Les chenilles en soulèvent le plus, puis la reptation et les
+ * roues ; le sillon d'un ver sous terre, deux fois plus. Avant la qualité des effets.
+ */
+export function dustPerSecond(surfRate: number, speed: number, radius: number, turn: number, accel: number, loco: Locomotion, furrow = false): number {
+  if (surfRate <= 0 || speed <= 0.05) return 0;
+  const base = loco === "chenilles" ? 7 : loco === "reptation" ? 5 : 4.5;
+  return surfRate * base * Math.min(1.3, speed / 1.8) * (0.6 + 0.8 * Math.min(2, radius)) * (1 + 0.8 * Math.min(2.5, turn) + 0.4 * Math.min(3, accel)) * (furrow ? 2 : 1);
 }
 
 function clamp(v: number, a: number, b: number): number {

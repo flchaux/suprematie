@@ -14,6 +14,12 @@ const RL = 0.85;
 const PENTE = 45;
 
 /**
+ * Sortie de l'atelier déployé (t_workshop) : du fond de la tente, par la gueule, sur l'avant du plateau, puis la rampe
+ * jusqu'au sol devant (unités produites, mécano, unités réparées).
+ */
+export const SORTIE_ATELIER: Vec3[][] = [[[0.3, 0.6, -0.9], [0.3, 0.6, 0.95], [RX, 0.65, RZ], [RX, 0.05, 2.2], [RX, 0, 2.55]]];
+
+/**
  * Coque de la tente-hangar télescopique : voûte de toile (axe z) de demi-largeur rx, de hauteur ry et de longueur l
  * centrée en z, posée sur le plateau, bande d'équipe pleine (sa partie cachée est dans la toile) et arceaux d'acier
  * aux deux bouts (pièces fines).
@@ -89,5 +95,7 @@ export function atelierNomade(chariot: boolean): Part[] {
     { shape: "lathe", sides: 8, pos: [CX, CY, CZ], color: "dark", profile: [[0.085, 0], [0.07, 0.08], [0.07, 0.74], [0.09, 0.8], [0, 0.8]], ...ch },
     { shape: "cylinder", sides: 6, radius: 0.12, radiusTop: 0.02, height: 0.06, pos: [CX, q(CY + 0.86), CZ], color: "rust", fine: true, ...ch },
   );
+  // fumée du poêle (atelier déployé seulement)
+  if (!chariot) p.push({ fumee: "noire", pos: [CX, q(CY + 0.82), CZ], radius: 0.07 });
   return p;
 }

@@ -14,7 +14,42 @@ const tmpS = new THREE.Vector3();
 const tmpN = new THREE.Vector3();
 const Z = new THREE.Vector3(0, 0, 1);
 const Y = new THREE.Vector3(0, 1, 0);
+/** caillou qui tressaute sur le sable d'un présage (couleur recopiée par la réserve des débris) */
+const pebble = new THREE.Color();
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+
+/**
+ * Vent de la carte (cases par seconde, x puis z) : la fumée des cheminées, la poussière des véhicules et les
+ * particules d'ambiance dérivent dans ce sens. Affichage seul, le même partout.
+ */
+export const WIND: readonly [number, number] = [0.32, 0.14];
+/**
+ * Force du souffle au sol d'un tir (0 : aucun) selon le genre de projectile et ses dégâts : obus (de 0,8 pour
+ * l'artillerie légère à 2 pour la lourde), balles des gros canons (char, commandant), missiles et roquettes tirés du
+ * sol (souffle arrière). Les armes à énergie et les petits calibres ne soulèvent rien.
+ */
+export function blastStrength(proj: number, dmg: number): number {
+  if (proj === 1) return 0.7 + Math.min(1.3, dmg / 500);
+  if (proj === 0) return dmg >= 40 ? 0.4 + Math.min(0.6, dmg / 300) : 0;
+  if (proj === 2) return 0.6;
+  if (proj === 15) return 0.4;
+  return 0;
+}
+/** Couleurs de l'impact du double laser : éclair cyan-blanc, étincelles qui grésillent (début, fin). */
+const TWIN_FLASH: [number, number, number] = [2.2, 3.4, 4];
+const TWIN_SPARK0: [number, number, number] = [2.6, 3.6, 4];
+const TWIN_SPARK1: [number, number, number] = [0.5, 1.5, 2.4];
+const BEAM_FIRE: [number, number, number] = [2.4, 1.1, 0.25];
+const BEAM_LASER: [number, number, number] = [2.4, 0.5, 0.45];
+const BURNT: [number, number, number] = [0.35, 0.33, 0.32];
+/** Fumée des roquettes (début, fin) et étincelles cyan de la traîne d'une goutte de plasma. */
+const ROCKET_SMOKE0: [number, number, number] = [0.78, 0.76, 0.72];
+const ROCKET_SMOKE1: [number, number, number] = [0.6, 0.6, 0.6];
+const ROCKET_FLAME: [number, number, number] = [4, 2.2, 0.8];
+const PLASMA_MOTE0: [number, number, number] = [1.2, 3.6, 4];
+const PLASMA_MOTE1: [number, number, number] = [0.1, 0.7, 1.2];
+const blastC0: [number, number, number] = [0, 0, 0];
+const blastC1: [number, number, number] = [0, 0, 0];
 
 interface Spawn {
   x: number; y: number; z: number;
@@ -308,6 +343,12 @@ export class Effects {
   acidPool: DecalPool;
   private pools: { x: number; z: number; r: number; left: number; decal: number }[] = [];
   waves: DecalPool;
+  /**
+   * Particules d'ambiance des biomes (render/ambiance.ts) : réserves à part, pour qu'une neige épaisse ne
+   * chasse pas la fumée des combats de la réserve commune.
+   */
+  ambient: ParticlePool;
+  ambientGlow: ParticlePool;
   /** 1 : effets complets, 0.4 : réduits */
   quality = 1;
   /** zone vue (cases), avec marge : rien n'est créé en dehors */
@@ -326,11 +367,13 @@ export class Effects {
     this.scorch = new DecalPool(500, "scorch");
     this.waves = new DecalPool(64, "wave");
     this.acidPool = new DecalPool(220, "acid");
-    this.group.add(this.scorch.mesh, this.acidPool.mesh, this.debris.mesh, this.smoke.mesh, this.fire.mesh, this.waves.mesh);
+    this.ambient = new ParticlePool(2400, "smoke");
+    this.ambientGlow = new ParticlePool(500, "add");
+    this.group.add(this.scorch.mesh, this.acidPool.mesh, this.debris.mesh, this.smoke.mesh, this.ambient.mesh, this.fire.mesh, this.ambientGlow.mesh, this.waves.mesh);
   }
 
   get count(): number {
-    return this.fire.n + this.smoke.n;
+    return this.fire.n + this.smoke.n + this.ambient.n + this.ambientGlow.n;
   }
 
   inView(x: number, z: number, margin = 6): boolean {
@@ -351,11 +394,13 @@ export class Effects {
   }
 
   /** Explosion : kind 0 petite, 1 moyenne (zone), 2 grande (expérimentale), 3 énorme (missile stratégique). */
-  explosion(x: number, z: number, r: number, kind: number): void {
-    const marked = this.groundMark?.(x, z, r, kind) ?? false;
+  explosion(x: number, z: number, r: number, kind: number, h = 0): void {
+    // en vol (`h` cases au-dessus de la surface : impact sur un avion, avion abattu) : ni cratère, ni poussière, ni onde au sol
+    const air = h > 0;
+    const marked = air ? false : (this.groundMark?.(x, z, r, kind) ?? false);
     if (!this.inView(x, z, r + 8)) return;
     const g = Math.max(groundHeight(this.map, x, z), this.map.waterLevel * 0.08);
-    const y = g + 0.3;
+    const y = air ? g + h + 0.25 : g + 0.3;
     const huge = kind === 3;
     const big = kind >= 1;
     r = Math.max(0.35, r);
@@ -392,7 +437,7 @@ export class Effects {
       });
     }
     // poussière soulevée au sol
-    if (big) {
+    if (big && !air) {
       const nd = this.n(Math.min(huge ? 40 : 14, 6 + r * 2));
       for (let i = 0; i < nd; i++) {
         const a = (i / nd) * Math.PI * 2;
@@ -401,14 +446,16 @@ export class Effects {
       }
     }
     // onde de choc et trace au sol
+    if (air) return;
     if (kind >= 2) this.waves.spawn(x, g + 0.25, z, r * 0.3, r * (huge ? 2.2 : 3), huge ? 1.4 : 0.6, this.normalAt(x, z));
     if (!marked && g > this.map.waterLevel * 0.08 + 0.02 && r >= 0.45) this.scorch.spawn(x, g + 0.06, z, r * 1.5, r * 1.7, huge ? 90 : 30, this.normalAt(x, z));
   }
 
   /** Débris d'une unité ou d'un bâtiment détruit. */
-  wreckage(x: number, z: number, size: number, color: THREE.Color, building: boolean): void {
+  wreckage(x: number, z: number, size: number, color: THREE.Color, building: boolean, h = 0): void {
     if (!this.inView(x, z)) return;
-    const g = groundHeight(this.map, x, z) + 0.3;
+    // (un avion abattu : les débris partent de son altitude `h` et retombent)
+    const g = (h > 0 ? Math.max(groundHeight(this.map, x, z), this.map.waterLevel * 0.08) + h : groundHeight(this.map, x, z)) + 0.3;
     const n = this.n(Math.min(building ? 26 : 10, (building ? 6 : 3) + size * (building ? 4 : 3)));
     const metal = new THREE.Color(0.32, 0.31, 0.3);
     for (let i = 0; i < n; i++) {
@@ -592,27 +639,201 @@ export class Effects {
     }
   }
 
+  /**
+   * Présage d'un ver des dunes : le sable ondule en cercles partis du centre et fume sur tout le cercle de la
+   * frappe, le sol vibre (grains de sable et petits cailloux qui sautillent), de plus en plus fort (`k` : 0 au début
+   * du présage, 1 à la frappe).
+   */
+  sandSign(x: number, z: number, r: number, k: number, dt: number): void {
+    if (dt <= 0 || !this.inView(x, z, r + 4)) return;
+    const g = groundHeight(this.map, x, z);
+    if (Math.random() < dt * (1.2 + 2.5 * k)) this.waves.spawn(x, g + 0.2, z, r * 0.3, r * 2.1, 1.3, this.normalAt(x, z));
+    for (let i = 0, n = this.n(dt * (14 + 40 * k)); i < n; i++) {
+      const a = rnd(0, Math.PI * 2);
+      const d = r * Math.sqrt(Math.random());
+      const px = x + Math.cos(a) * d;
+      const pz = z + Math.sin(a) * d;
+      this.smoke.spawn({ x: px, y: groundHeight(this.map, px, pz) + 0.1, z: pz, vx: rnd(-0.3, 0.3), vy: rnd(0.4, 1.4) * (0.6 + k), vz: rnd(-0.3, 0.3), life: rnd(0.8, 1.6), s0: 0.4, s1: 1.4 + k, c0: [0.62, 0.52, 0.36], c1: [0.72, 0.64, 0.5], a: 0.45, drag: 1.2, grav: -0.4 });
+    }
+    // le sol vibre : grains de sable qui sautillent et petits cailloux qui tressautent sur tout le cercle, de plus en plus
+    for (let i = 0, n = this.n(dt * (30 + 90 * k)); i < n; i++) {
+      const a = rnd(0, Math.PI * 2);
+      const d = r * Math.sqrt(Math.random());
+      const px = x + Math.cos(a) * d;
+      const pz = z + Math.sin(a) * d;
+      this.smoke.spawn({ x: px, y: groundHeight(this.map, px, pz) + 0.04, z: pz, vx: rnd(-0.15, 0.15), vy: rnd(0.8, 1.6) * (0.7 + 0.6 * k), vz: rnd(-0.15, 0.15), life: rnd(0.25, 0.4), s0: 0.07, s1: 0.05, c0: [0.66, 0.56, 0.4], a: 0.9, grav: -9 });
+    }
+    for (let i = 0, n = this.n(dt * (4 + 14 * k)); i < n; i++) {
+      const a = rnd(0, Math.PI * 2);
+      const d = r * Math.sqrt(Math.random());
+      const px = x + Math.cos(a) * d;
+      const pz = z + Math.sin(a) * d;
+      this.debris.spawn(px, groundHeight(this.map, px, pz) + 0.03, pz, rnd(0.5, 0.9) * (0.7 + 0.6 * k), rnd(0.05, 0.1), pebble.setRGB(rnd(0.32, 0.45), rnd(0.28, 0.38), rnd(0.2, 0.28)));
+    }
+  }
+
+  /**
+   * Invasion annoncée (par image) : le cylindre tombe du ciel en boule de feu vers (x, z), `k` de 0 (annonce) à 1
+   * (impact), traînée de fumée ; le bord de la zone (rayon `r`) luit au sol, de plus en plus vite.
+   */
+  podFall(x: number, z: number, r: number, k: number, dt: number): void {
+    if (dt <= 0) return;
+    const g = groundHeight(this.map, x, z);
+    // (trajectoire oblique : de haut et de loin, puis de plus en plus vite)
+    const f = 1 - k * k;
+    const px = x - 34 * f;
+    const pz = z - 22 * f;
+    const py = g + 90 * f + 0.5;
+    if (this.inView(px, pz, 6)) {
+      this.fire.spawn({ x: px, y: py, z: pz, life: 0.12, s0: 2.2, s1: 2.8, c0: [4, 2.6, 1.1] });
+      for (let i = 0, n = this.n(dt * 40); i < n; i++) {
+        this.fire.spawn({ x: px + rnd(-0.5, 0.5), y: py + rnd(-0.5, 0.5), z: pz + rnd(-0.5, 0.5), vx: rnd(-1, 1), vy: rnd(0, 2), vz: rnd(-1, 1), life: rnd(0.3, 0.6), s0: 1.1, s1: 0.3, c0: [3.6, 1.8, 0.5], c1: [1.4, 0.3, 0.05] });
+      }
+      for (let i = 0, n = this.n(dt * 26); i < n; i++) {
+        const gray = rnd(0.16, 0.26);
+        this.smoke.spawn({ x: px, y: py, z: pz, vx: rnd(-0.4, 0.4), vy: rnd(0, 0.5), vz: rnd(-0.4, 0.4), life: rnd(4, 7), s0: 1.2, s1: 4, c0: [gray, gray, gray], c1: [gray * 2, gray * 2, gray * 2], a: 0.55, drag: 0.4 });
+      }
+    }
+    if (!this.inView(x, z, r + 2)) return;
+    for (let i = 0, n = this.n(dt * (24 + 60 * k)); i < n; i++) {
+      const a = rnd(0, Math.PI * 2);
+      const bx = x + Math.cos(a) * r;
+      const bz = z + Math.sin(a) * r;
+      this.fire.spawn({ x: bx, y: groundHeight(this.map, bx, bz) + 0.15, z: bz, vy: rnd(0.2, 0.6), life: rnd(0.5, 0.9), s0: 0.45, s1: 0.15, c0: [3.2, 0.9, 0.3] });
+    }
+  }
+
+  /** Le cylindre de l'invasion frappe le sol en (x, z) : éclair, onde, cratère, gerbe de terre et de débris. */
+  podImpact(x: number, z: number): void {
+    this.explosion(x, z, 4, 3);
+    if (!this.inView(x, z, 14)) return;
+    const g = groundHeight(this.map, x, z);
+    this.waves.spawn(x, g + 0.25, z, 2, 26, 1.6, this.normalAt(x, z));
+    for (let i = 0, n = this.n(40); i < n; i++) {
+      const a = rnd(0, Math.PI * 2);
+      const sp = rnd(3, 9);
+      this.smoke.spawn({ x, y: g + 0.5, z, vx: Math.cos(a) * sp, vy: rnd(2, 8), vz: Math.sin(a) * sp, life: rnd(2, 4), s0: 1, s1: 3.6, c0: [0.36, 0.31, 0.25], c1: [0.5, 0.46, 0.4], a: 0.65, drag: 1, grav: -1.5 });
+    }
+    for (let i = 0, n = this.n(24); i < n; i++) this.debris.spawn(x + rnd(-1, 1), g + 0.3, z + rnd(-1, 1), rnd(4, 10), rnd(0.12, 0.3), pebble.setRGB(rnd(0.2, 0.32), rnd(0.18, 0.26), rnd(0.14, 0.2)));
+  }
+
+  /** Tripode qui s'élève et repart (par image) : jets verts sous la coque (x, y, z), poussière au sol. */
+  podLift(x: number, y: number, z: number, dt: number): void {
+    if (dt <= 0 || !this.inView(x, z, 4)) return;
+    for (let i = 0, n = this.n(dt * 50); i < n; i++) {
+      this.fire.spawn({ x: x + rnd(-0.5, 0.5), y, z: z + rnd(-0.5, 0.5), vy: rnd(-6, -3), life: rnd(0.2, 0.4), s0: 0.6, s1: 0.2, c0: [0.8, 3.6, 1.2], c1: [0.2, 1.2, 0.3] });
+    }
+    const g = groundHeight(this.map, x, z);
+    for (let i = 0, n = this.n(dt * 10); i < n; i++) {
+      const a = rnd(0, Math.PI * 2);
+      this.smoke.spawn({ x: x + Math.cos(a), y: g + 0.2, z: z + Math.sin(a), vx: Math.cos(a) * 3, vy: 0.4, vz: Math.sin(a) * 3, life: rnd(1, 2), s0: 0.6, s1: 2, c0: [0.45, 0.42, 0.37], a: 0.4, drag: 1.4 });
+    }
+  }
+
+  /** Mine IEM qui saute en (x, z) : éclair bleu, onde électrique jusqu'au rayon `r`, arcs au sol. */
+  emp(x: number, z: number, r: number): void {
+    if (!this.inView(x, z, r + 2)) return;
+    const g = groundHeight(this.map, x, z) + 0.3;
+    this.fire.spawn({ x, y: g + 0.4, z, life: 0.18, s0: 2.5, s1: 4, c0: [2.2, 3.4, 5] });
+    this.waves.spawn(x, g, z, 0.5, r * 2.2, 0.7, this.normalAt(x, z));
+    for (let i = 0, n = this.n(48); i < n; i++) {
+      const a = (i / 48) * Math.PI * 2 + rnd(-0.05, 0.05);
+      const sp = r * rnd(2.2, 2.8);
+      this.fire.spawn({ x, y: g + rnd(0, 0.4), z, vx: Math.cos(a) * sp, vy: rnd(0, 0.6), vz: Math.sin(a) * sp, life: 0.4, s0: 0.35, s1: 0.1, c0: [1.6, 2.8, 4.6], c1: [0.4, 0.9, 2.4], drag: 0.6 });
+    }
+  }
+
+  /** Fumigènes lancés en (x, z) : bouffée grise qui s'étale jusqu'au rayon `r` (cases). */
+  smokeBurst(x: number, z: number, r: number): void {
+    if (!this.inView(x, z, r + 2)) return;
+    const g = groundHeight(this.map, x, z) + 0.3;
+    for (let i = 0, n = this.n(36); i < n; i++) {
+      const a = rnd(0, Math.PI * 2);
+      const sp = r * rnd(0.5, 1.1);
+      const gray = rnd(0.5, 0.66);
+      this.smoke.spawn({ x, y: g + rnd(0, 0.5), z, vx: Math.cos(a) * sp, vy: rnd(0.3, 1.2), vz: Math.sin(a) * sp, life: rnd(1.6, 2.6), s0: 0.6, s1: rnd(2.2, 3.2), c0: [gray, gray, gray * 1.02], c1: [gray + 0.08, gray + 0.08, gray + 0.09], a: 0.7, drag: 1.4 });
+    }
+  }
+
+  /**
+   * Nuage de fumigènes (par image) : volutes grises qui roulent au ras du sol sur le disque de rayon `r` (cases)
+   * centré en (x, z) ; `k` : part de sa durée qui reste (1 au lancement, 0 à la fin), il s'éclaircit en se dissipant.
+   */
+  smokeCloud(x: number, z: number, r: number, k: number, dt: number): void {
+    if (dt <= 0 || !this.inView(x, z, r + 2)) return;
+    for (let i = 0, n = this.n(dt * (10 + 26 * k)); i < n; i++) {
+      const a = rnd(0, Math.PI * 2);
+      const d = r * Math.sqrt(Math.random()) * 0.92;
+      const px = x + Math.cos(a) * d;
+      const pz = z + Math.sin(a) * d;
+      const gray = rnd(0.52, 0.68);
+      this.smoke.spawn({
+        x: px, y: groundHeight(this.map, px, pz) + rnd(0.2, 0.9), z: pz,
+        vx: WIND[0] * rnd(0.2, 0.5) + rnd(-0.25, 0.25), vy: rnd(0.05, 0.3), vz: WIND[1] * rnd(0.2, 0.5) + rnd(-0.25, 0.25),
+        life: rnd(1.8, 3), s0: rnd(1.2, 1.8), s1: rnd(2.6, 3.6), c0: [gray, gray, gray * 1.02], c1: [gray + 0.06, gray + 0.06, gray + 0.07], a: 0.35 + 0.3 * k, drag: 0.8,
+      });
+    }
+  }
+
+  /** Machine paralysée (par image) : arcs électriques qui crépitent autour de (x, y, z), taille `size` (cases). */
+  stunned(x: number, y: number, z: number, size: number, dt: number): void {
+    if (dt <= 0 || !this.inView(x, z, size + 1)) return;
+    if (Math.random() > dt * 9 * this.quality * Math.min(3, 0.6 + size)) return;
+    const a = rnd(0, Math.PI * 2);
+    const d = size * rnd(0.2, 0.6);
+    const px = x + Math.cos(a) * d;
+    const pz = z + Math.sin(a) * d;
+    const py = y + rnd(0, size * 0.6);
+    this.fire.spawn({ x: px, y: py, z: pz, life: rnd(0.05, 0.1), s0: 0.4 + size * 0.15, s1: 0.2, c0: [2.4, 3.4, 5] });
+    for (let i = 0, n = this.n(4); i < n; i++) {
+      this.fire.spawn({ x: px, y: py, z: pz, vx: rnd(-2, 2), vy: rnd(-0.5, 2), vz: rnd(-2, 2), life: rnd(0.1, 0.25), s0: 0.1, s1: 0.03, c0: [2, 3.2, 5], grav: -6 });
+    }
+  }
+
+  /** Le ver des dunes crève le sable (`big` 1) ou replonge (moins) : onde et gerbe de sable sur tout le cercle. */
+  sandBurst(x: number, z: number, r: number, big = 1): void {
+    if (!this.inView(x, z, r + 6)) return;
+    const g = groundHeight(this.map, x, z);
+    this.waves.spawn(x, g + 0.25, z, r * 0.4, r * 2.6 * big, 0.8, this.normalAt(x, z));
+    for (let i = 0, n = this.n(30 * big); i < n; i++) {
+      const a = rnd(0, Math.PI * 2);
+      const d = r * rnd(0.2, 0.7);
+      const sp = rnd(2, 6) * big;
+      this.smoke.spawn({ x: x + Math.cos(a) * d, y: g + 0.4, z: z + Math.sin(a) * d, vx: Math.cos(a) * sp, vy: rnd(3, 9) * big, vz: Math.sin(a) * sp, life: rnd(1.2, 2.4), s0: 0.8, s1: 2.6 * big, c0: [0.6, 0.5, 0.34], c1: [0.74, 0.66, 0.5], a: 0.6, drag: 1.1, grav: -2.5 });
+    }
+  }
+
   /** Éclair de départ d'un tir. */
   muzzle(x: number, y: number, z: number, proj: number, big: number): void {
     if (!this.inView(x, z, 2)) return;
-    const colors: Record<number, [number, number, number]> = { 5: [1.5, 3.5, 4], 6: [1.4, 4, 4], 7: [2, 2.4, 5], 8: [4, 1, 1], 11: [2.4, 3.6, 5] };
+    const colors: Record<number, [number, number, number]> = { 5: [1.5, 3.5, 4], 6: [1.4, 4, 4], 7: [2, 2.4, 5], 8: [4, 1, 1], 11: [2.4, 3.6, 5], 14: [1.8, 3.6, 0.9] };
     const c = colors[proj] ?? [4, 3, 1.6];
     this.fire.spawn({ x, y, z, life: 0.07, s0: 0.55 * big, s1: 0.9 * big, c0: c });
-    if (proj === 1 || proj === 2) {
-      // fumée de départ des obus et missiles
+    if (proj === 1 || proj === 2 || proj === 15) {
+      // fumée de départ des obus, missiles et roquettes
       this.smoke.spawn({ x, y, z, vy: 0.6, life: rnd(0.7, 1.2), s0: 0.3 * big, s1: 1.0 * big, c0: [0.4, 0.4, 0.4], c1: [0.6, 0.6, 0.6], a: 0.5, drag: 1 });
     }
   }
 
   /**
-   * Rayon prolongé (appelé à chaque image) : étincelles et lueur au point d'impact ; pour le souffle
-   * de feu (proj 10), flammes projetées le long du rayon.
+   * Rayon prolongé (appelé à chaque image, une fois par rayon) : étincelles et lueur au point d'impact ; pour le
+   * souffle de feu (proj 10), flammes projetées le long du rayon ; pour le double laser (proj 16), un impact qui
+   * grésille : éclair cyan irrégulier et gerbes d'étincelles brèves.
    */
   beam(ax: number, ay: number, az: number, bx: number, by: number, bz: number, proj: number, dt: number, big: number): void {
     if (!this.inView(bx, bz, 4) && !this.inView(ax, az, 4)) return;
+    if (proj === 16) {
+      this.fire.spawn({ x: bx, y: by, z: bz, life: 0.06, s0: rnd(0.2, 0.45) * big, s1: 0.55 * big, c0: TWIN_FLASH });
+      for (let i = 0, n = this.n(dt * 70); i < n; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const sp = rnd(2.5, 7);
+        this.fire.spawn({ x: bx, y: by, z: bz, vx: Math.cos(a) * sp, vy: rnd(1.5, 6), vz: Math.sin(a) * sp, life: rnd(0.1, 0.28), s0: 0.11 * big, s1: 0.03, c0: TWIN_SPARK0, c1: TWIN_SPARK1, grav: -16, drag: 1.2 });
+      }
+      if (Math.random() < dt * 18 * this.quality) this.smoke.spawn({ x: bx, y: by, z: bz, vy: 0.8, life: rnd(0.5, 0.9), s0: 0.2 * big, s1: 0.8 * big, c0: BURNT, a: 0.35, drag: 1 });
+      return;
+    }
     const fire = proj === 10;
-    const c: [number, number, number] = fire ? [2.4, 1.1, 0.25] : [2.4, 0.5, 0.45];
-    this.fire.spawn({ x: bx, y: by, z: bz, life: 0.08, s0: 0.4 * big, s1: 0.7 * big, c0: c });
+    this.fire.spawn({ x: bx, y: by, z: bz, life: 0.08, s0: 0.4 * big, s1: 0.7 * big, c0: fire ? BEAM_FIRE : BEAM_LASER });
     if (fire) {
       const n = Math.ceil(dt * 50 * this.quality);
       const dx = bx - ax;
@@ -638,14 +859,23 @@ export class Effects {
       if (Math.random() < dt * 20 * this.quality) this.smoke.spawn({ x: bx, y: by + 0.3, z: bz, vy: 0.8, life: rnd(0.8, 1.4), s0: 0.6 * big, s1: 2 * big, c0: [0.25, 0.22, 0.2], c1: [0.4, 0.4, 0.4], a: 0.45, drag: 1 });
     } else if (Math.random() < dt * 30 * this.quality) {
       // laser : fumée de la surface brûlée
-      this.smoke.spawn({ x: bx, y: by, z: bz, vy: 0.7, life: rnd(0.5, 0.9), s0: 0.2 * big, s1: 0.8 * big, c0: [0.35, 0.33, 0.32], a: 0.4, drag: 1 });
+      this.smoke.spawn({ x: bx, y: by, z: bz, vy: 0.7, life: rnd(0.5, 0.9), s0: 0.2 * big, s1: 0.8 * big, c0: BURNT, a: 0.4, drag: 1 });
     }
   }
 
   /** Traînée d'un projectile (appelée à chaque image). */
   trail(x: number, y: number, z: number, proj: number, dt: number, big: number): void {
     if (!this.inView(x, z, 2)) return;
-    if (proj === 2 || (proj !== 1 && big > 1.5)) {
+    if (proj === 15) {
+      // roquette : épais sillage de fumée claire qui s'attarde et s'élargit, petite flamme
+      for (let i = 0, n = this.n(dt * 35); i < n; i++) {
+        this.smoke.spawn({ x: x + rnd(-0.04, 0.04), y: y + rnd(-0.04, 0.04), z: z + rnd(-0.04, 0.04), vy: 0.25, life: rnd(0.7, 1.2), s0: 0.12, s1: 0.55, c0: ROCKET_SMOKE0, c1: ROCKET_SMOKE1, a: 0.5, drag: 1.5 });
+      }
+      this.fire.spawn({ x, y, z, life: 0.04, s0: 0.24, s1: 0.14, c0: ROCKET_FLAME });
+    } else if (proj === 6) {
+      // goutte de plasma : quelques étincelles cyan qui s'éteignent vite derrière elle
+      if (Math.random() < dt * 24 * this.quality) this.fire.spawn({ x, y, z, vy: 0.3, life: rnd(0.12, 0.22), s0: 0.14 * big, s1: 0.02, c0: PLASMA_MOTE0, c1: PLASMA_MOTE1 });
+    } else if (proj === 2 || (proj !== 1 && big > 1.5)) {
       // missile : flamme + fumée
       if (Math.random() < dt * 60 * this.quality) {
         this.smoke.spawn({ x: x + rnd(-0.05, 0.05), y, z: z + rnd(-0.05, 0.05), vy: 0.2, life: rnd(0.6, 1.1) * big, s0: 0.18 * big, s1: 0.65 * big, c0: [0.7, 0.68, 0.65], c1: [0.55, 0.55, 0.55], a: 0.55, drag: 1.5 });
@@ -682,6 +912,68 @@ export class Effects {
     if (Math.random() < (2 + 10 * k) * this.quality * dt) {
       const g = rnd(0.78, 0.95);
       this.smoke.spawn({ x: x + rnd(-0.25, 0.25), y, z: z + rnd(-0.25, 0.25), vx: rnd(-0.15, 0.15) + 0.2, vy: rnd(1.6, 2.8) * (0.6 + k), vz: rnd(-0.15, 0.15), life: rnd(1.6, 2.6), s0: 0.25, s1: 1.2 + k, c0: [g, g, g], c1: [g, g, g], a: 0.35 + 0.3 * k, drag: 0.4 });
+    }
+  }
+
+  /**
+   * Cheminée d'un bâtiment qui travaille (par image) : fumée de combustion (`kind` « noire ») ou panache de
+   * vapeur, sortie de la bouche (x, y, z) de rayon `r` (cases), emportée par le vent.
+   */
+  chimney(x: number, y: number, z: number, kind: "noire" | "vapeur", r: number, dt: number): void {
+    if (!this.inView(x, z, 4)) return;
+    const steam = kind === "vapeur";
+    const rate = (steam ? 7 : 5) * Math.min(2.5, 0.6 + r * 6);
+    for (let i = 0, n = this.n(rate * dt); i < n; i++) {
+      const up = rnd(0.9, 1.5) * (steam ? 1.2 : 1);
+      const g = steam ? rnd(0.82, 0.95) : rnd(0.1, 0.18);
+      const g1 = steam ? g : g * 2.8;
+      this.smoke.spawn({
+        x: x + rnd(-0.4, 0.4) * r, y, z: z + rnd(-0.4, 0.4) * r,
+        vx: WIND[0] * rnd(1.2, 2.2), vy: up, vz: WIND[1] * rnd(1.2, 2.2),
+        life: steam ? rnd(2, 3.2) : rnd(2.8, 4.4), s0: r * 1.4, s1: r * (steam ? 7 : 6) + 0.5,
+        c0: [g, g, g * 1.02], c1: [g1, g1, g1], a: steam ? 0.42 : 0.6, drag: 0.15, grav: -0.12,
+      });
+    }
+  }
+
+  /**
+   * Chantier qui avance (par image) : éclairs et étincelles de soudure en un point (x, y, z) de la charpente,
+   * un peu de poussière au pied (gx, gz). `size` : taille du bâtiment (cases).
+   */
+  welding(x: number, y: number, z: number, gx: number, gz: number, size: number, dt: number): void {
+    if (!this.inView(x, z, 2)) return;
+    const q = this.quality;
+    if (Math.random() < dt * 5 * q * Math.min(2.5, 0.7 + size * 0.4)) {
+      this.fire.spawn({ x, y, z, life: rnd(0.05, 0.1), s0: 0.35, s1: 0.5, c0: [3.2, 3.6, 4.6] });
+      for (let i = 0, n = this.n(rnd(3, 7)); i < n; i++) {
+        this.fire.spawn({ x, y, z, vx: rnd(-1.6, 1.6), vy: rnd(0.2, 2.2), vz: rnd(-1.6, 1.6), life: rnd(0.35, 0.8), s0: 0.09, s1: 0.03, c0: [3.4, 2.2, 0.8], c1: [1.8, 0.4, 0.05], grav: -14 });
+      }
+      if (Math.random() < 0.4) this.smoke.spawn({ x, y, z, vx: WIND[0], vy: rnd(0.3, 0.6), vz: WIND[1], life: rnd(0.8, 1.4), s0: 0.1, s1: 0.45, c0: [0.55, 0.57, 0.6], a: 0.35, drag: 0.6 });
+    }
+    if (Math.random() < dt * 1.2 * q * Math.min(2, 0.5 + size * 0.3)) {
+      this.smoke.spawn({ x: gx, y: groundHeight(this.map, gx, gz) + 0.15, z: gz, vx: rnd(-0.4, 0.4) + WIND[0], vy: rnd(0.2, 0.5), vz: rnd(-0.4, 0.4) + WIND[1], life: rnd(1.6, 2.6), s0: 0.3, s1: 1.1, c0: [0.45, 0.42, 0.37], c1: [0.55, 0.53, 0.49], a: 0.3, drag: 1 });
+    }
+  }
+
+  /**
+   * Souffle d'un tir lourd au sol : anneau de poussière couleur du sol (`c`) soulevé sous la bouche (x, z),
+   * poussé surtout vers l'avant (dx, dz : direction du tir, normée), de force `k` (0,5 à 2).
+   */
+  blast(x: number, z: number, dx: number, dz: number, k: number, c: readonly [number, number, number]): void {
+    if (!this.inView(x, z, 2)) return;
+    const g = groundHeight(this.map, x, z) + 0.15;
+    // (couleurs recopiées par la réserve : les tableaux de travail servent à chaque appel)
+    const c0 = blastC0;
+    const c1 = blastC1;
+    for (let j = 0; j < 3; j++) {
+      c0[j] = c[j];
+      c1[j] = Math.min(1, c[j] * 1.15);
+    }
+    for (let i = 0, n = this.n(5 + 7 * k); i < n; i++) {
+      const a = rnd(0, Math.PI * 2);
+      const fwd = Math.max(0, Math.cos(a) * dx + Math.sin(a) * dz);
+      const sp = rnd(1.2, 2.4) * k * (0.5 + fwd);
+      this.smoke.spawn({ x: x + Math.cos(a) * 0.2, y: g, z: z + Math.sin(a) * 0.2, vx: Math.cos(a) * sp, vy: rnd(0.2, 0.6), vz: Math.sin(a) * sp, life: rnd(1.1, 2.2), s0: 0.3 * k + 0.15, s1: (1.1 + fwd * 0.8) * k + 0.4, c0, c1, a: 0.55, drag: 2.2, grav: 0.05 });
     }
   }
 
@@ -729,6 +1021,8 @@ export class Effects {
   update(dt: number, camera: THREE.Camera): void {
     this.fire.update(dt, camera.quaternion, false);
     this.smoke.update(dt, camera.quaternion, true);
+    this.ambient.update(dt, camera.quaternion, true);
+    this.ambientGlow.update(dt, camera.quaternion, true);
     this.debris.update(dt);
     this.scorch.update(dt, (t) => (t > 0.7 ? (1 - t) / 0.3 : 1));
     this.waves.update(dt, (t) => (1 - t) * (1 - t));

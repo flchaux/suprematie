@@ -6,17 +6,21 @@ export interface SimExports {
   out_len(): number;
   init(nWords: number): number;
   step(nWords: number): number;
-  render_buffer(x0: number, y0: number, x1: number, y1: number, detail: number, player: number, withVis: number): number;
+  render_buffer(x0: number, y0: number, x1: number, y1: number, detail: number, player: number, withVis: number, nPins: number): number;
+  map_buildings(player: number): number;
   snapshot(): number;
   restore(nBytes: number): number;
   data_json(): number;
   map_info(): number;
+  well_levels(): number;
+  ore_levels(p: number): number;
   map_heights(): number;
   map_biomes(): number;
   bot_dump(): number;
   info_building(r: number): number;
   info_unit(id: number): number;
   power_zones(player: number): number;
+  logi_net(player: number, ref: number): number;
   zone_economy(player: number, tx: number, ty: number): number;
   can_place(owner: number, kind: number, x: number, y: number, dir: number): number;
   twin_preview(nWords: number): number;
@@ -47,6 +51,8 @@ export interface SimExports {
   soif_demo(): number;
   desert_demo(): number;
   ver_demo(): number;
+  dunes_demo(): number;
+  invasion_demo(): number;
   essaim_demo(): number;
   taming_demo(): number;
   lifts_demo(): number;
@@ -60,6 +66,7 @@ export interface SimExports {
   mecano_demo(): number;
   arche_demo(): number;
   unit_orders(nBytes: number): number;
+  stances(nBytes: number): number;
   planned_builds(player: number): number;
   plan_move_preview(nBytes: number): number;
   research_queue(player: number): number;
@@ -111,8 +118,14 @@ export class Sim {
   step(orders: ArrayLike<number>): number {
     return this.ex.step(this.writeI32(orders)) >>> 0;
   }
-  render(x0: number, y0: number, x1: number, y1: number, detail: number, player: number, withVis: boolean): Int32Array {
-    return this.outI32(this.ex.render_buffer(x0, y0, x1, y1, detail, player, withVis ? 1 : 0));
+  /** Tampon de rendu de la zone ; `pins` : références de bâtiments ajoutées où qu'ils soient (la sélection). */
+  render(x0: number, y0: number, x1: number, y1: number, detail: number, player: number, withVis: boolean, pins: readonly number[] = []): Int32Array {
+    const n = this.writeI32(pins);
+    return this.outI32(this.ex.render_buffer(x0, y0, x1, y1, detail, player, withVis ? 1 : 0, n));
+  }
+  /** Bâtiments de toute la carte que le joueur voit (hors tapis, bras, pylônes, murs) et grille « vue » de son équipe (`parseMapBuildings`). */
+  mapBuildings(player: number): Int32Array {
+    return this.outI32(this.ex.map_buildings(player));
   }
   snapshot(): Uint8Array {
     return this.outBytes(this.ex.snapshot());
@@ -126,6 +139,15 @@ export class Sim {
   mapInfo(): Int32Array {
     return this.outI32(this.ex.map_info());
   }
+  /** Puits d'hydrocarbure : par gisement (ordre de `mapInfo`), réserve restante et débit en ‰ (sim puits.rs). */
+  wellLevels(): Int32Array {
+    return this.outI32(this.ex.well_levels());
+  }
+  /** Gisements de minerai pour le joueur `p` : par gisement (ordre de `mapInfo`), minerai restant et contenu total à son
+   * niveau de Forage profond (unités ; -1, -1 : ne s'épuise pas ainsi ; sim gisements.rs). */
+  oreLevels(p: number): Int32Array {
+    return this.outI32(this.ex.ore_levels(p));
+  }
   mapHeights(): Uint8Array {
     return this.outBytes(this.ex.map_heights());
   }
@@ -137,6 +159,11 @@ export class Sim {
   unitOrders(ids: number[]): Int32Array {
     const b = new Uint8Array(new Uint32Array(ids.map((x) => x >>> 0)).buffer);
     return this.outI32(this.ex.unit_orders(this.writeBytes(b)));
+  }
+  /** Postures de combat des unités et bâtiments demandés : une par référence (0 à 3), -1 s'il n'en prend pas. */
+  stances(refs: number[]): Int32Array {
+    const b = new Uint8Array(new Uint32Array(refs.map((x) => x >>> 0)).buffer);
+    return this.outI32(this.ex.stances(this.writeBytes(b)));
   }
   /** Constructions prévues d'un joueur : type, x, y, direction. */
   /** Événements du dernier tick (5 mots chacun, comme dans le tampon de rendu). */
@@ -156,6 +183,11 @@ export class Sim {
   }
   botDump(): Int32Array {
     return this.outI32(this.ex.bot_dump());
+  }
+  /** Réseau logistique du bâtiment `ref` (0 : tous les réseaux, pendant la pose) pour le joueur ; null si ce
+   * n'est pas un relais, un dépôt ou une base de robots qu'il utilise (voir sim/src/reseau_logi.rs). */
+  logiNet(player: number, ref: number): LogiNet | null {
+    return JSON.parse(this.outString(this.ex.logi_net(player | 0, ref >>> 0))) as LogiNet | null;
   }
   /** Zones électriques de l'équipe du joueur (voir sim/src/render.rs, power_zones). */
   powerZones(player: number): PowerZones {
@@ -278,6 +310,14 @@ export class Sim {
   verDemo(): number {
     return this.ex.ver_demo() >>> 0;
   }
+  /** Démo du ver des dunes : une colonne de chars le réveille, il surgit sous elle (voir sim/src/stress.rs, dunes_demo). */
+  dunesDemo(): number {
+    return this.ex.dunes_demo() >>> 0;
+  }
+  /** Démo de l'invasion et de la mine IEM (voir sim/src/stress.rs, invasion_demo). */
+  invasionDemo(): number {
+    return this.ex.invasion_demo() >>> 0;
+  }
   /** Démo des biomes interdits à la Souche : née au désert, terraformeurs au travail (voir sim/src/stress.rs, desert_demo). */
   desertDemo(): number {
     return this.ex.desert_demo() >>> 0;
@@ -355,7 +395,28 @@ export interface ZoneEconomy {
 /** Zones électriques : réseaux [id, joueur, production, demande, installé, satisfaction, combustible,
  * autonomie s] et poteaux [x, y, l, h, portée, réseau, générateur ?, combustible ‰ (-1 relais), joueur, réf.,
  * type de bâtiment, portée de liaison]. Portée et liaison suivent le niveau (générateur principal amélioré). */
+/** Réseau logistique montré (voir sim/src/reseau_logi.rs, logi_net). Centres en sous-unités, rectangles en cases. */
+export interface LogiNet {
+  /** 0 : pose (tous les réseaux), 1 : relais, 2 : dépôt, 3 : base de robots */
+  sel: number;
+  /** portée d'un relais, portée de liaison, portée d'une base de robots (cases) */
+  range: number;
+  link: number;
+  robot: number;
+  /** [x, y, référence, référence du premier relais du groupe, dans le réseau (0/1)] */
+  relays: [number, number, number, number, number][];
+  /** [x, y, référence, dans le réseau (0/1)] */
+  bases: [number, number, number, number][];
+  /** [x, y, largeur, hauteur, référence] */
+  stores: [number, number, number, number, number][];
+  /** [x, y, largeur, hauteur, référence, servi par : 1 relais, 2 robots, 3 les deux] */
+  served: [number, number, number, number, number, number?][];
+  /** bâtiments sans réseau logistique à portée : [x, y, largeur, hauteur, référence] */
+  bare?: [number, number, number, number, number][];
+}
+
 export interface PowerZones {
-  nets: [number, number, number, number, number, number, number, number][];
+  /** [id, joueur, production, demande, installée, satisfaction, combustible, autonomie s, racines (1), machines, cases de tapis] */
+  nets: [number, number, number, number, number, number, number, number, number?, number?, number?][];
   poles: [number, number, number, number, number, number, number, number, number, number, number, number?][];
 }

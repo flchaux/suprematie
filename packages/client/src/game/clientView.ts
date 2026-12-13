@@ -5,21 +5,66 @@
 // (`gc` dans les fonctions qui ont déjà une variable `c`).
 import type * as THREE from "three/webgpu";
 import { UNIT_WORDS, BUILDING_WORDS } from "@supreme/shared";
+import * as Ord from "@supreme/shared/orders.ts";
 import type { PowerZones } from "@supreme/shared";
 import { groundHeight } from "../render/terrain.ts";
+import { sfx } from "../audio/sound.ts";
 import { ui, pushMessage, hasTechUI } from "./state.svelte.ts";
 import { keymap, kb, keyOf } from "./keys.svelte.ts";
 import { keyboardPan, type FocusLike } from "./heldKeys.ts";
-import { buildingRanges, unitRanges, type Circle, type RangeKind } from "../render/ranges.ts";
+import { buildingRanges, unitRanges, type Circle, type RangeKind, type Ranges } from "../render/ranges.ts";
 import type { GameClient } from "./client.ts";
 import { TILE } from "./clientConsts.ts";
 import { queryZone, refreshUnitInfo, refreshGroupMods } from "./clientUiSync.ts";
 import { refreshPlanned } from "./clientPlans.ts";
-import { drawMinimap } from "./clientMinimap.ts";
+import { drawMinimap, refreshMapSight, syncGhosts } from "./clientMinimap.ts";
+import { paintLogiView, updateLogiView } from "./clientLogi.ts";
+import { paintPowerSel, updatePowerSel } from "./clientPower.ts";
+import { paintLayer, updateLayers } from "./clientLayers.ts";
+import { updateFerries } from "./clientFerries.ts";
 import { GS_COUNT, countStates, machineCause, machineState } from "../render/bottlenecks.ts";
 
 // mode test : pas de rendu 3D (tests automatisés dans Chrome sans GPU)
 const NORENDER = new URLSearchParams(location.search).has("norender");
+
+/** Au plus tant de bâtiments sélectionnés épinglés dans l'image (au-delà, ceux qui sortent de la zone vue la quittent). */
+const MAX_PINS = 4096;
+
+/** Bâtiments sélectionnés, épinglés dans l'image par le Worker (fiche à jour hors de l'écran ; voir fogMemory.ts). */
+function selectionPins(gc: GameClient): number[] {
+  const pins: number[] = [];
+  gc.pinsSent.clear();
+  for (const id of gc.selected) {
+    if (!Ord.isBuildingRef(id)) continue;
+    pins.push(id);
+    gc.pinsSent.add(id);
+    if (pins.length >= MAX_PINS) break;
+  }
+  return pins;
+}
+
+/**
+ * Pas des grandes unités de l'image (Entities.steps) : grondement, plus fort près du point regardé et de près (mêmes
+ * règles que les sons de combat, clientEvents.ts), et secousse de la caméra quand le pas est tout près.
+ */
+function heavySteps(gc: GameClient): void {
+  const sc = gc.scene;
+  const en = sc?.entities;
+  if (!sc || !en || !en.nSteps) return;
+  const cam = sc.target;
+  const high = 1 - 0.5 * Math.min(1, Math.max(0, (sc.distance - 30) / 220));
+  const el = gc.canvasEl;
+  for (let i = 0; i < en.nSteps; i++) {
+    const s = en.steps[i];
+    const near = Math.max(0, 1 - Math.hypot(s.x - cam.x, s.z - cam.z) / (sc.distance * 1.2 + 20)) * high;
+    let pan = 0;
+    if (el && gc.map && sc.project(s.x, groundHeight(gc.map, s.x, s.z), s.z, PAN_PT)) pan = Math.max(-1, Math.min(1, (PAN_PT.x / Math.max(1, el.clientWidth)) * 2 - 1));
+    sfx.step(s.w, s.metal, near, pan);
+    // secousse : seulement près, et d'autant plus que l'unité est grande
+    sc.addShake(s.w * near * near * near * 0.9);
+  }
+}
+const PAN_PT = { x: 0, y: 0 };
 
 // ---------- boucle d'affichage ----------
 export function loop(gc: GameClient, now: number): void {
@@ -35,10 +80,13 @@ export function loop(gc: GameClient, now: number): void {
   const alpha = !gc.frame ? 0 : paused ? 1 : Math.min(1, ((performance.now() - gc.frameTime) * ui.speed) / 50);
   sc.paused = paused;
   const myTeam = gc.frame?.players[ui.me]?.team ?? -1;
-  if (!NORENDER) sc.render(gc.frame, alpha, ui.me, myTeam, gc.selected, dt, ui.spectator, ui.fog);
+  if (!NORENDER) {
+    sc.render(gc.frame, alpha, ui.me, myTeam, gc.selected, dt, ui.spectator, ui.fog);
+    if (!paused) heavySteps(gc);
+  }
   // zone vue envoyée au Worker
   const r = sc.viewRect();
-  gc.worker?.postMessage({ type: "view", x0: Math.floor(r[0]), y0: Math.floor(r[1]), x1: Math.ceil(r[2]), y1: Math.ceil(r[3]), detail: sc.strategic ? 0 : sc.distance > 150 ? 1 : 2, player: ui.me });
+  gc.worker?.postMessage({ type: "view", x0: Math.floor(r[0]), y0: Math.floor(r[1]), x1: Math.ceil(r[2]), y1: Math.ceil(r[3]), detail: sc.strategic ? 0 : sc.distance > 150 ? 1 : 2, player: ui.me, pins: selectionPins(gc) });
   if (now - gc.lastUiUpdate > 250) {
     ui.fps = Math.round((gc.fpsCount * 1000) / (now - gc.lastUiUpdate || 1));
     if (ui.showPerf) ui.perf = { ...sc.stats, frameMs: gc.fpsCount ? (now - gc.lastUiUpdate) / gc.fpsCount : 0 };
@@ -72,14 +120,16 @@ export function loop(gc: GameClient, now: number): void {
     }
   }
   // zones électriques : vue électrique (touche maintenue) ou pose d'un bâtiment qui consomme ou alimente
-  const pv = keymap.held("powerView", gc.keys);
+  // (touche maintenue, ou bouton de la mini-carte qui la laisse affichée)
+  const pv = keymap.held("powerView", gc.keys) || ui.layer === "power";
   if (pv !== ui.powerView) ui.powerView = pv;
   const placing = ui.mode === "build" && ui.buildKind >= 0 ? gc.data?.buildings[ui.buildKind] : undefined;
   // Souche : tout organe se pose sur le terreau, montré comme les zones électriques
   const placingPower = !!placing && (placing.supply > 0 || placing.powerUse > 0 || (placing.race ?? 0) === 1);
   const showZones = pv || placingPower;
   // les zones servent aussi à la mini-carte et aux jauges : requête toutes les 2 s, toutes les 0,4 s affichées
-  if (gc.frame && ui.me >= 0 && now - gc.lastZonesQuery > (showZones ? 400 : 2000)) {
+  // (réseau d'un bâtiment électrique sélectionné : aussi toutes les 0,4 s)
+  if (gc.frame && ui.me >= 0 && now - gc.lastZonesQuery > (showZones || ui.powerSel ? 400 : 2000)) {
     gc.lastZonesQuery = now;
     void gc.query<PowerZones | null>("powerZones", [ui.me]).then((z) => {
       if (!z || !gc.data) return;
@@ -96,14 +146,27 @@ export function loop(gc: GameClient, now: number): void {
       }
     });
   }
+  // réseau logistique du relais, du dépôt ou de la base sélectionné (ou en cours de pose) ; réseau électrique
+  // du bâtiment électrique sélectionné
+  updateLogiView(gc, now);
+  updatePowerSel(gc);
+  // calque choisi dans le sélecteur (gisements, défense, renseignement, terrain) : après la vue électrique et la
+  // pose d'un bâtiment logistique, avant le réseau du bâtiment sélectionné
+  updateLayers(gc, now);
+  let layerShown = false;
+  const showLayer = (): boolean => (layerShown = paintLayer(gc));
   if (showZones && sc.power && gc.frame) {
     const preview = placing && placing.supply > 0 ? gc.ghostCells.map((c) => ({ x: c.x, y: c.y, w: c.dir & 1 ? placing.h : placing.w, h: c.dir & 1 ? placing.w : placing.h, s: placing.supply })) : [];
     sc.power.show(preview, pv);
+    gc.lastPowerShow = now;
+    gc.logiPainted = false;
+  } else if ((ui.mode === "build" && paintLogiView(gc)) || showLayer() || paintLogiView(gc) || paintPowerSel(gc)) {
     gc.lastPowerShow = now;
   } else if (gc.lastPowerShow) {
     gc.lastPowerShow = 0;
     sc.power?.hide();
   }
+  if (layerShown !== ui.layerShown) ui.layerShown = layerShown;
   // vue logistique : tant que la touche est maintenue
   const logi = keymap.held("logisticsView", gc.keys);
   if (logi !== ui.logisticsView) ui.logisticsView = logi;
@@ -138,7 +201,12 @@ export function loop(gc: GameClient, now: number): void {
     // fantômes sélectionnés disparus (chantier posé, annulé…) : fiche refermée
     void gc.query<Int32Array | null>("planned", [ui.me]).then((r) => refreshPlanned(gc, r ?? []));
   }
+  // navettes de transport de l'équipe (sans touche maintenue) et aperçu de leur pose
+  updateFerries(gc, now);
   sc.rangeCircles = ui.gfx.ranges === false ? null : selectionRanges(gc, now);
+  // bâtiments vus sur toute la carte (minicarte) et mémoire des bâtiments ennemis, deux fois par seconde
+  if (gc.frame && now - gc.mapSightAt > 500) void refreshMapSight(gc);
+  syncGhosts(gc);
   if (now - gc.lastMinimap > (sc.pings?.list.length ? 80 : 200)) {
     gc.lastMinimap = now;
     drawMinimap(gc);
@@ -152,12 +220,12 @@ function selectionRanges(c: GameClient, now: number): Record<RangeKind, Circle[]
   const ent = c.scene?.entities;
   if (!data || !f || !ent || !c.selected.size) return null;
   const out: Record<RangeKind, Circle[]> = { ground: [], air: [], sub: [], min: [], radar: [] };
-  const put = (r: Partial<Record<RangeKind, number>>, x: number, z: number) => {
-    for (const k in r) out[k as RangeKind].push({ x, z, r: r[k as RangeKind]! });
+  const put = (r: Ranges, x: number, z: number) => {
+    for (const k in r) for (const v of r[k as RangeKind]!) out[k as RangeKind].push({ x, z, r: v });
   };
   // améliorations des Transhumants installées sur une unité ou un module
   const modsOf = (ref: number) => (ent.modViews.get(ref)?.mods ?? []).filter((m) => m > 0).map((m) => data.mods[m]);
-  const byKind = new Map<number, Partial<Record<RangeKind, number>>>();
+  const byKind = new Map<number, Ranges>();
   for (const u of ent.screen) {
     if (!c.selected.has(u.id)) continue;
     const fit = modsOf(u.id);
@@ -168,8 +236,10 @@ function selectionRanges(c: GameClient, now: number): Record<RangeKind, Circle[]
     let r = byKind.get(u.kind);
     if (!r) {
       const d = data.units[u.kind];
+      // vétérance du groupe sélectionné (cracheur : sa portée grandit avec l'expérience)
+      const lvl = d.vetWeapons?.length ? (ui.selUnits.find((g) => g.kind === u.kind)?.lvl ?? 0) : 0;
       // canon renforcé (recherche 34) : il remplace le canon du robot de commandement
-      r = unitRanges(d, data.weapons, d.key === "commander" && u.owner === ui.me && hasTechUI(34) ? 1 : -1);
+      r = unitRanges(d, data.weapons, d.key === "commander" && u.owner === ui.me && hasTechUI(34) ? 1 : -1, [], lvl);
       byKind.set(u.kind, r);
     }
     put(r, u.x, u.z);

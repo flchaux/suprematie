@@ -1,8 +1,11 @@
 // Rendu des entités : modèle d'une sorte d'entité (unité, bâtiment, objet, véhicule) et ses maillages
 // instanciés, le corps et un maillage par pièce mobile.
 import * as THREE from "three/webgpu";
-import { modelTop, parseCond, parseDep, parseStrike, type buildModel, type DepStep, type PivotCond, type Strike } from "../../models/generator.ts";
-import { teamInstancedMesh, type TeamMesh } from "../materials.ts";
+import { modelTop, parseCond, parseDep, parseDoor, parseRecoil, parseStrike, parseWheel, type buildModel, type DepStep, type PivotCond, type Recoil, type Strike } from "../../models/generator.ts";
+import { teamGeometry, teamInstancedMesh, type TeamMesh } from "../materials.ts";
+import { ankleKnee, isHip, kneeHip, legCode, surgeMax, type LegFold, type Splay } from "../gait.ts";
+import { kneelDrop, legFolds } from "../legChain.ts";
+import { splayLegs } from "../splayLegs.ts";
 import { sendRange } from "./common.ts";
 
 export type Built = ReturnType<typeof buildModel>;
@@ -14,7 +17,7 @@ export type Built = ReturnType<typeof buildModel>;
  */
 export class KindMesh {
   body: TeamMesh | null = null;
-  pivots: { tm: TeamMesh; /** instances de cette image, pour une pièce d'amélioration (les autres : `n` du modèle) */ n: number; origin: THREE.Vector3; spin: boolean; leg: number; wave: number; mode: number; slide: number; dep: DepStep[] | null; cond: PivotCond | null; fixed: boolean; strike: Strike | null; /** pivot « tourelle » (haut du corps) */ tur: boolean }[] = [];
+  pivots: { tm: TeamMesh; /** instances de cette image, pour une pièce d'amélioration (les autres : `n` du modèle) */ n: number; origin: THREE.Vector3; spin: boolean; leg: number; wave: number; mode: number; slide: number; dep: DepStep[] | null; cond: PivotCond | null; fixed: boolean; strike: Strike | null; /** recul d'un canon (« recul|x,y,z#… »), null sinon */ recoil: Recoil | null; /** roue (« roue|R#… ») : son rayon, 0 sinon */ wheel: number; /** pivot « tourelle » (haut du corps) */ tur: boolean; /** genou ou cheville : origine de sa cuisse (pivot « jambe… » du même suffixe, à l'échelle), null sinon */ hip: THREE.Vector3 | null; /** cheville : origine de son tibia (« genou… », à l'échelle), null sinon */ knee: THREE.Vector3 | null; /** jambe à cheville : cuisse et tibia vus de côté, pour l'agenouillement (gait.ts, legFold), null sinon */ fold: LegFold | null; /** battant de portail : 1 « battant_g » (gond à gauche), -1 « battant_d », 0 sinon */ leaf: number; /** patte écartée (« patte… », « pgenou… », gait.ts), null sinon */ splay: Splay | null; /** porte (« porte|… ») : ses étapes d'ouverture, null sinon (render/sorties.ts) */ door: DepStep[] | null }[] = [];
   /** axe du haut du corps (origine du pivot « tourelle », à l'échelle) : les pivots de frappe tournent autour */
   turretAt = new THREE.Vector3();
   cap = 0;
@@ -55,9 +58,43 @@ export class KindMesh {
     if (this.topV === null) this.topV = modelTop(this.built) * this.scale;
     return this.topV;
   }
+  private hipYV: number | null = null;
   /** le modèle a des jambes articulées (pivots « jambe… ») */
   get legs(): boolean {
-    return this.built.pivots.some((p) => /^jambe/.test(parseCond(p.name)?.base ?? p.name));
+    return this.hipY > 0;
+  }
+  /** hauteur moyenne des hanches au-dessus du pied du modèle, à l'échelle (0 : pas de jambes ; voir gait.ts) */
+  get hipY(): number {
+    if (this.hipYV === null) {
+      const hips = this.built.pivots.filter((p) => isHip(parseCond(p.name)?.base ?? p.name));
+      const y0 = this.built.box.min.y;
+      this.hipYV = hips.length ? Math.max(0.01, (hips.reduce((a, p) => a + p.origin.y - y0, 0) / hips.length) * this.scale) : 0;
+    }
+    return this.hipYV;
+  }
+  private kneelV: number | null = null;
+  /** descente du corps quand le modèle s'agenouille (jambes à cheville), à l'échelle ; 0 : il ne s'agenouille pas */
+  get kneel(): number {
+    if (this.kneelV === null) this.kneelV = kneelDrop(this.built) * this.scale;
+    return this.kneelV;
+  }
+  private splayV: boolean | null = null;
+  /** les jambes sont des pattes écartées (« patte… ») : le corps ne descend pas au bout du pas */
+  get splayed(): boolean {
+    if (this.splayV === null) this.splayV = this.built.pivots.some((p) => /^patte/.test(parseCond(p.name)?.base ?? p.name));
+    return this.splayV;
+  }
+  private surgeV: number | null = null;
+  /** poussée au plus du corps en marche (gait.ts, surgeMax : pattes écartées, quatre jambes ou plus, bipède) */
+  get surge(): number {
+    if (this.surgeV === null) this.surgeV = surgeMax(this.built.pivots.filter((p) => isHip(parseCond(p.name)?.base ?? p.name)).length, this.splayed);
+    return this.surgeV;
+  }
+  private doorV: boolean | null = null;
+  /** le modèle a des portes (pivots « porte|… ») qui s'ouvrent quand une unité en sort ou y entre */
+  get hasDoor(): boolean {
+    if (this.doorV === null) this.doorV = this.built.pivots.some((p) => parseDoor(parseCond(p.name)?.base ?? p.name) !== null);
+    return this.doorV;
   }
   /** niveau de détail réduit (caméra lointaine) : géométries sans les pièces fines */
   lo = false;
@@ -74,8 +111,8 @@ export class KindMesh {
     this.lo = lo;
     // modèle pas encore construit (ou sans version allégée) : rien à échanger, ensure() prendra la bonne
     if (!this.builtV?.bodyLo) return;
-    if (this.body) this.body.mesh.geometry = this.bodyGeo();
-    this.pivots.forEach((p, i) => (p.tm.mesh.geometry = this.pivotGeo(i)));
+    if (this.body) this.body.mesh.geometry = teamGeometry(this.body, this.bodyGeo());
+    this.pivots.forEach((p, i) => (p.tm.mesh.geometry = teamGeometry(p.tm, this.pivotGeo(i))));
   }
   ensure(need: number): void {
     if (need <= this.cap) return;
@@ -89,23 +126,31 @@ export class KindMesh {
     this.body = teamInstancedMesh(this.bodyGeo(), cap, this.texPerTile * this.scale, hab(0));
     this.body.mesh.castShadow = this.shadows;
     this.scene.add(this.body.mesh);
+    const splays = splayLegs(this.built);
+    const folds = legFolds(this.built);
     this.pivots = this.built.pivots.map((p, i) => {
       const tm = teamInstancedMesh(this.pivotGeo(i), cap, this.texPerTile * this.scale, hab(p.origin.y));
       this.scene.add(tm.mesh);
       // pièce d'une amélioration des Transhumants (« si:… », « sauf:… ») : dessinée selon ce qui est installé
       const cond = parseCond(p.name);
       const name = cond?.base ?? p.name;
-      // jambe : 1 ou 2 selon la phase (gauche ou arrière décalée d'un demi-pas), 0 sinon
-      const leg = /^jambe/.test(name) ? 1 + (Number(/_g\b|_g_|_g$/.test(name)) ^ Number(/_ar/.test(name))) : 0;
+      // jambe (cuisse « jambe… » ou tibia « genou… ») : 1 ou 2 selon la phase (gauche ou arrière décalée d'un
+      // demi-pas), 0 sinon ; un genou est porté par la cuisse du même suffixe
+      const leg = legCode(name);
+      const hipName = kneeHip(name);
+      const hipP = hipName ? this.built.pivots.find((h) => (parseCond(h.name)?.base ?? h.name) === hipName) : undefined;
+      const kneeName = ankleKnee(name);
+      const kneeP = kneeName ? this.built.pivots.find((h) => (parseCond(h.name)?.base ?? h.name) === kneeName) : undefined;
       // anneau d'un corps qui ondule (« ondule1 », « ondule2 »… de la tête vers la queue), 0 sinon
       const wave = Number(/^ondule(\d+)/.exec(p.name)?.[1] ?? 0);
-      // droïde roulant : 1 « boule » (roulé), 2 « deplie… » (déployé), 3 « deplie_tourelle » (déployé, vise) ;
+      // droïde roulant : 1 « boule » (roulé), 2 « deplie… » (déployé), 3 « deplie_tourelle » (déployé, vise), aussi
+      // derrière une condition d'amélioration (« si:t_droid_twin#deplie_tourelle_jumeles ») ;
       // 4 « eppz… » : l'EPPZ d'une ruine, visible tant qu'elle le garde (bâtiment en service)
-      const mode = /^boule/.test(p.name) ? 1 : /^deplie_tourelle/.test(p.name) ? 3 : /^deplie/.test(p.name) ? 2 : /^eppz/.test(p.name) ? 4 : 0;
+      const mode = /^boule/.test(name) ? 1 : /^deplie_tourelle/.test(name) ? 3 : /^deplie/.test(name) ? 2 : /^eppz/.test(name) ? 4 : 0;
       // « chenille_p0.25 » : crampons du brin supérieur d'une chenille, qui glissent vers l'avant quand l'unité
       // roule, d'un pas (0,25 unité du modèle) par période ; 0 sinon
       const slide = Number(/^chenille_p([\d.]+)/.exec(name)?.[1] ?? 0);
-      return { tm, n: 0, origin: p.origin.clone().multiplyScalar(this.scale), spin: /rotor|helice|foret|radar|cristal|feu/.test(name) || (!cond && /emetteur/.test(name)), leg, wave, mode, slide, dep: parseDep(name), cond, fixed: !!cond && /^fixe/.test(name), strike: parseStrike(name), tur: name === "tourelle" };
+      return { tm, n: 0, origin: p.origin.clone().multiplyScalar(this.scale), spin: /rotor|helice|foret|radar|cristal|feu/.test(name) || (!cond && /emetteur/.test(name)), leg, wave, mode, slide, dep: parseDep(name), cond, fixed: !!cond && /^fixe/.test(name), strike: parseStrike(name), recoil: parseRecoil(name), wheel: parseWheel(name), tur: name === "tourelle", hip: hipP ? hipP.origin.clone().multiplyScalar(this.scale) : null, knee: kneeP ? kneeP.origin.clone().multiplyScalar(this.scale) : null, fold: folds.get(name) ?? null, leaf: /^battant_g/.test(name) ? 1 : /^battant_d/.test(name) ? -1 : 0, splay: splays.get(name) ?? null, door: parseDoor(name) };
     });
     const tur = this.built.pivots.find((p) => (parseCond(p.name)?.base ?? p.name) === "tourelle");
     this.turretAt.copy(tur?.origin ?? this.turretAt.set(0, 0, 0)).multiplyScalar(this.scale);

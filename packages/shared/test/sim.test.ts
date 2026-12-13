@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { readFileSync } from "node:fs";
 import { Sim } from "../src/sim.ts";
-import { pack, move, build, research, O, validCmd, target, setPause } from "../src/orders.ts";
+import { pack, move, build, research, O, validCmd, target, setPause, upgradeAll } from "../src/orders.ts";
 import { parseFrame, parseBotDump, UNIT_WORDS, hasTech, setTech, MAX_TECHS } from "../src/render.ts";
 import type { GameData } from "../src/data.ts";
 
@@ -16,13 +16,25 @@ beforeAll(async () => {
 });
 
 describe("données", () => {
-  it("contient 119 unités (65 des Industriels et de la faune, dont les trois voitures du train blindé, 28 de la Souche dont 3 œufs, 2 chrysalides et 3 géants, 26 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier, le mécano, le Bouvier et le Gardian), 86 bâtiments (53 dont le relais logistique, 22 dont le terraformeur, 11 : neuf modules, le poteau nomade et le groupe de l'Arche) et 131 recherches (50, 48, 33)", () => {
-    expect(data.units.length).toBe(119);
-    expect(data.buildings.length).toBe(86);
+  it("donne la vitesse et la dispersion de chaque arme (stand de tir du visualiseur)", () => {
+    expect([data.weapons[0].speed, data.weapons[0].spread]).toEqual([40, 0]);
+    // roquettes à saturation : 16 cases/s, dispersées de 900/256 de case
+    expect([data.weapons[46].speed, data.weapons[46].spread, data.weapons[46].salvo]).toEqual([16, 900, 16]);
+    expect(data.weapons.every((w) => typeof w.speed === "number" && typeof w.spread === "number")).toBe(true);
+  });
+  it("contient 127 unités (des Industriels et de la faune, dont les trois voitures du train blindé, le ver des dunes, le tripode, le Mastodonte et le Porte-faix, 28 de la Souche dont 3 œufs, 2 chrysalides et 3 géants, 30 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier, le mécano, le Bouvier, le Gardian, la mine IEM, la mine à charge creuse et le chariot mineur), 98 bâtiments (64 dont le relais logistique, les portails, les murs réactifs et les deux bâtiments des missiles tactiques, 22 dont le terraformeur, 12 : neuf modules, le poteau nomade, le groupe de l'Arche et la balise sismique) et 144 recherches (61 dont les cinq Forage profond, Missiles tactiques, Mastodonte et Porte-faix, 48, 35)", () => {
+    expect(data.units.length).toBe(128);
+    expect(data.buildings.length).toBe(98);
+    // murs et portails : trois niveaux, améliorés sur place ; les portails sont repérés par leur type
+    const bk = (i: number) => data.buildings[i].key;
+    expect((data.wallUpgrades ?? []).map(([a, b]) => [bk(a), bk(b)])).toEqual([["wall", "armored_wall"], ["armored_wall", "reactive_wall"], ["wall_gate", "armored_gate"], ["armored_gate", "reactive_gate"]]);
+    expect((data.wallGates ?? []).map(bk)).toEqual(["wall_gate", "armored_gate", "reactive_gate"]);
     expect(data.buildings.filter((b) => b.race === 1).length).toBe(22);
-    expect(data.buildings.filter((b) => b.race === 2).length).toBe(11);
-    expect(data.techs.length).toBe(131);
-    expect(data.techs.filter((t) => t.race === 2).length).toBe(33);
+    expect(data.buildings.filter((b) => b.race === 2).length).toBe(12);
+    expect(data.techs.length).toBe(144);
+    expect(data.techs.filter((t) => !t.race).length).toBe(61);
+    expect(data.techs.filter((t) => t.key.startsWith("deep_mining")).map((t) => t.tier)).toEqual([1, 2, 3, 4, 5]);
+    expect(data.techs.filter((t) => t.race === 2).length).toBe(35);
     expect(data.techs.filter((t) => t.race === 1).length).toBe(48);
     expect(data.races.map((r) => r.key)).toEqual(["industriels", "souche", "transhumants"]);
     expect(data.units.filter((u) => u.race === 1).length).toBe(28);
@@ -44,7 +56,7 @@ describe("données", () => {
     // entretien en eau (centièmes par minute) : selon la taille ; la Reine, les semeurs, les œufs ne boivent pas
     expect(["gnawer", "shell", "behemoth", "queen", "sower", "egg_s", "light_tank"].map((k) => data.units.find((u) => u.key === k)?.thirst)).toEqual([400, 1975, 25600, 0, 0, 0, 0]);
     expect(data.units.filter((u) => u.litter > 0).map((u) => [u.key, u.litter])).toEqual([["sower", 3], ["gnawer", 6], ["spitter", 4], ["shell", 3], ["vine", 4], ["membrane", 3], ["burster", 5], ["dart", 4], ["burrower", 4], ["nurse", 3], ["hornet", 4], ["great_spitter", 3], ["strangler", 3], ["crusher", 3], ["ray", 3], ["matron", 3], ["pounder", 3]]);
-    expect(data.units.filter((u) => u.race === 2).length).toBe(26);
+    expect(data.units.filter((u) => u.race === 2).length).toBe(30);
     // tourelles de l'Arche : aucune usine ne les produit, elles ne reçoivent pas d'ordres
     expect(data.units.filter((u) => u.turret).map((u) => [u.key, u.factory])).toEqual([["turret_gun", 0], ["turret_aa", 0], ["turret_mortar", 0]]);
     expect(data.units.filter((u) => u.car).map((u) => [u.key, u.factory])).toEqual([["ark_car", 0]]);
@@ -73,7 +85,7 @@ describe("données", () => {
     expect(data.shieldSlots?.map((s) => s.key)).toEqual(["emitter", "cells", "regen"]);
     const cart = data.units.findIndex((u) => u.key === "t_shield_cart");
     expect(data.mods.filter((m) => m.host === cart).map((m) => [m.slot, m.rank])).toEqual([[0, 1], [0, 2], [0, 3], [0, 1], [1, 1], [1, 2], [1, 3], [2, 1], [2, 2]]);
-    for (const key of ["tracker", "rider", "harrow", "towed_gun", "ram", "mastiff", "shepherd"]) expect(new Set(data.mods.filter((m) => data.units[m.host]?.key === key).map((m) => m.slot)), key).toEqual(new Set([0, 1, 2]));
+    for (const key of ["tracker", "rider", "harrow", "towed_gun", "ram", "mastiff", "shepherd", "t_roll_droid"]) expect(new Set(data.mods.filter((m) => data.units[m.host]?.key === key).map((m) => m.slot)), key).toEqual(new Set([0, 1, 2]));
     expect(data.mods.find((m) => m.key === "ark_turrets2")?.cost).toContainEqual([30, 40]);
     // une unité de commandement par race
     expect(data.units.filter((u) => u.commander).map((u) => u.key)).toEqual(["commander", "queen", "ark"]);
@@ -100,6 +112,9 @@ describe("ordres", () => {
     pack(1, setPause([0x40000005, 0x40000009], true), out);
     expect(out).toEqual([6, O.SET_PAUSE, 1, 1, 2, 0x40000005, 0x40000009]);
     expect(setPause([7], false)).toEqual([O.SET_PAUSE, 0, 1, 7]);
+  });
+  it("amélioration d'une ligne de murs : [n, réf…]", () => {
+    expect(upgradeAll([0x40000005, 0x40000009])).toEqual([O.UPGRADE_ALL, 2, 0x40000005, 0x40000009]);
   });
   it("rejette les ordres mal formés", () => {
     expect(validCmd([1, 2, 3])).toBe(true);
@@ -210,7 +225,8 @@ describe("simulation", () => {
     a.init(params);
     a.step([]);
     const f = parseFrame(a.render(0, 0, 512, 512, 2, 0, true));
-    expect(f.players.length).toBe(2);
+    // deux joueurs, plus le joueur caché de la faune (la carte a du désert : il possède les vers des dunes)
+    expect(f.players.length).toBe(3);
     expect(f.nUnits).toBe(2);
     expect(f.vis?.length).toBe(128 * 128);
     expect(f.buf[f.unitOff + 1] & 0xff).toBe(0);

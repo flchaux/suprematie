@@ -2,7 +2,7 @@
 // (`test/bottlenecks.test.ts`). Le dessin (boîtes colorées sur les machines) est dans `entities/bottlenecks.ts`,
 // la bascule et l'infobulle dans `game/clientView.ts`. Tout se lit dans l'image : drapeaux du mot 1 (`BF`),
 // avancement du chantier (mot 4), mot 5 (recette, file, portées), mot 7 (amélioration, objet qui manque).
-import { BClass, BF, BUILD_FULL, RACE_SOUCHE, RACE_TRANSH, RECIPE_NONE, missingItemOf, pausableClass, upgradeOf } from "@supreme/shared";
+import { BClass, BF, BUILD_FULL, PRIO, RACE_SOUCHE, RACE_TRANSH, RECIPE_NONE, missingItemOf, pausableClass, prioOf, upgradeOf } from "@supreme/shared";
 import type { BuildingDef, GameData } from "@supreme/shared";
 
 /** État d'une machine. -1 (`NOT_SHOWN`) : pas une machine, ou chantier : le calque la laisse neutre. */
@@ -87,6 +87,15 @@ const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 export function machineCause(buf: Int32Array, o: number, def: BuildingDef, data: GameData): string {
   const st = machineState(buf, o, def);
   if (st === NOT_SHOWN) return "";
+  const cause = stateCause(buf, o, def, data, st);
+  // priorité (mot 1, bits 30-31 ; sim/src/priorite.rs) : une machine de priorité basse qui attend est servie après les autres
+  const prio = prioOf(buf, o);
+  if (prio === PRIO.LOW) return cause + (st === GS.STARVED || st === GS.POWER ? " (priorité basse : servie après les autres)" : " · priorité basse");
+  if (prio === PRIO.HIGH) return cause + " · priorité haute";
+  return cause;
+}
+
+function stateCause(buf: Int32Array, o: number, def: BuildingDef, data: GameData, st: number): string {
   const flags = flagsOf(buf, o);
   const souche = def.race === RACE_SOUCHE;
   switch (st) {
@@ -102,6 +111,7 @@ export function machineCause(buf: Int32Array, o: number, def: BuildingDef, data:
       const it = missingItemOf(buf, o);
       if (it >= 0 && data.items[it]) return "Attend : " + lower(data.items[it].name);
       if (def.cls === BClass.Power) return "Attend : combustible";
+      if (def.cls === BClass.Extractor) return "Gisement épuisé";
       if (def.cls === BClass.Organ) return "Plus d'herbe autour";
       if (def.cls === BClass.Lab) return souche ? "Attend : ADN ou sève" : def.race === RACE_TRANSH ? "Attend : relevés" : "Attend : lots de données";
       if (def.cls === BClass.Factory && souche) return "Hors du réseau de racines";

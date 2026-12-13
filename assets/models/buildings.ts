@@ -3,6 +3,7 @@
 // Style (comme les unités refaites) : volumes à arêtes chanfreinées (bevel), blindage clair et acier,
 // couleur d'équipe sur le dessus (toits, bandeaux), filets cyan (glow) et voyants ambre.
 import type { Model, Part, Vec3 } from "./types.ts";
+import { aeration, antenne, boulons, cable, caisse, echappement, faisceau, frettes, joints, phare, plaques, verin } from "./details.ts";
 import { NEST_MODELS } from "./faune.ts";
 import { GEO_MODELS } from "./geothermie.ts";
 import { ANCIENT_BUILDING_MODELS } from "./anciens.ts";
@@ -10,6 +11,8 @@ import { SOUCHE_BUILDING_MODELS } from "./souche.ts";
 import { SOUCHE_ORGAN_MODELS } from "./souche-organes.ts";
 import { SOUCHE_TIER_BUILDING_MODELS } from "./souche-paliers.ts";
 import { TRANSH_BUILDING_MODELS } from "./transhumants.ts";
+import { DEFENSE_BUILDING_MODELS } from "./defenses.ts";
+import { WALL_BUILDING_MODELS } from "./murs.ts";
 
 /** Socle chanfreiné de w x d cases (dessus à y = 0.25), sans dépasser de l'emprise. 88 triangles. */
 function socle(w: number, d = w): Part[] {
@@ -43,6 +46,31 @@ function filets(w: number, d = w, cotes = true): Part[] {
   const out: Part[] = [{ shape: "box", size: [l, 0.04, 0.03], pos: [w * 0.27, 0.09, d / 2 - 0.016], color: "glow", mirror: true }];
   if (cotes) out.push({ shape: "box", size: [0.03, 0.04, l], pos: [w / 2 - 0.016, 0.09, -d * 0.2], color: "glow", mirror: true });
   return out;
+}
+
+/**
+ * Robot de soudage posé à (x, z) sur une dalle haute de `y`, bras tendu vers (dx, dz) (vecteur unité au sol) :
+ * socle tourné, épaule d'équipe, bras et avant-bras en tubes clairs, coude d'acier, torche à pointe lumineuse,
+ * flexible (fin). Environ 230 triangles.
+ */
+function robotSoudeur(x: number, y: number, z: number, dx: number, dz: number): Part[] {
+  const q = (v: number) => Math.round(v * 1000) / 1000;
+  const at = (d: number, h: number): Vec3 => [q(x + dx * d), q(y + h), q(z + dz * d)];
+  const S = at(0, 0.25);
+  const E = at(0.25, 0.75);
+  const W = at(0.65, 0.6);
+  const T = at(0.73, 0.36);
+  return [
+    { shape: "cylinder", sides: 12, radius: 0.2, height: 0.1, pos: at(0, 0.05), color: "dark" },
+    { shape: "cylinder", sides: 10, radius: 0.13, height: 0.16, pos: at(0, 0.18), color: "faction" },
+    { shape: "tube", radius: 0.06, sides: 6, path: [S, E], color: "light" },
+    { shape: "sphere", radius: 0.075, pos: E, color: "steel" },
+    { shape: "tube", radius: 0.045, sides: 6, path: [E, W], color: "light" },
+    { shape: "tube", radius: 0.028, sides: 5, path: [W, T], color: "steel" },
+    { shape: "sphere", radius: 0.035, pos: T, color: "glow", fine: true },
+    { shape: "box", size: [0.06, 0.04, 0.03], pos: at(-0.14, 0.12), rot: [0, q((Math.atan2(dx, dz) * 180) / Math.PI), 0], color: "amber", fine: true },
+    cable([at(-0.05, 0.2), at(0.05, 0.62), at(0.3, 0.82), at(0.6, 0.68)], 0.018, "rubber"),
+  ];
 }
 
 /** Tapis roulant étroit (0,62 case, au plus 100 triangles) : surface plate, rebords clairs, flèche de sens. */
@@ -479,6 +507,7 @@ function lotACheminee(x: number, y: number, z: number, h: number, r: number, feu
     { shape: "lathe", sides: 12, pos: [x, lotAr(y + 0.12), z], color: "dark", profile: [[lotAr(r), 0], [lotAr(r * 0.82), lotAr(h - 0.1)], [lotAr(r * 1.08), lotAr(h - 0.04)], [lotAr(r * 1.08), h], [lotAr(r * 0.7), h], [lotAr(r * 0.7), lotAr(h - 0.03)], [0, lotAr(h - 0.03)]] },
     { shape: "cylinder", sides: 12, radius: lotAr(r * 0.72), height: 0.02, pos: [x, lotAr(y + 0.12 + h - 0.035), z], color: feu },
     { shape: "torus", radius: lotAr(r * 0.93), tube: 0.018, sides: 12, pos: [x, lotAr(y + 0.12 + h * 0.4), z], color: "metal", fine: true },
+    { fumee: "noire", pos: [x, lotAr(y + 0.12 + h), z], radius: lotAr(r * 0.7) },
   ];
 }
 
@@ -735,6 +764,8 @@ function generateurPrincipal(n: 1 | 2): Part[] {
     { shape: "cylinder", sides: 12, radius: 0.105, height: 0.06, pos: [-0.72,1.7,-1.22], color: "glow" },
     { shape: "cylinder", sides: 12, radius: 0.11, height: 0.14, pos: [-0.72,1.1,-1.22], color: "faction" },
     ...[[-1.1,2.38],[-0.72,2.08]].map(([x, y]): Part => ({ shape: "cylinder", sides: 6, radius: 0.1, height: 0.02, pos: [x,y,-1.22], color: "black" })),
+    { fumee: "noire", pos: [-1.1,2.42,-1.22], radius: 0.11 },
+    { fumee: "noire", pos: [-0.72,2.12,-1.22], radius: 0.09 },
     ...(n === 1 ? mastN1() : mastN2()),
     // transformateur à l'avant droit, ailettes, écran
     { shape: "bevel", size: [0.9,0.34,0.36], pos: [0.65,0.42,1.2], bevel: 0.04, color: "light" },
@@ -747,6 +778,7 @@ function generateurPrincipal(n: 1 | 2): Part[] {
     { use: "vanne", pos: [0.2,0.55,-0.8] },
     { shape: "tube", radius: 0.05, path: [[0.0,0.9,0.4],[0.2,0.75,0.5],[0.4,0.6,0.55]], bend: 0.1, color: "rubber" },
     { shape: "box", size: [0.1,0.06,0.03], pos: [0.3,0.4,1.49], color: "amber", mirror: true },
+    ...finitionsGenerateur(),
   ];
 }
 
@@ -795,6 +827,262 @@ function mastN2(): Part[] {
       { shape: "torus", radius: 0.06, tube: 0.012, sides: 8, pos: [x,0.95,z], color: "glow", fine: true },
       { shape: "sphere", radius: 0.04, pos: [x,1.19,z], color: "glow" },
     ]),
+  ];
+}
+
+// ---------------------------------------------------------------------------------------------
+// Finitions des bâtiments clés des Industriels (usines, générateur principal, tourelles lourdes) : persiennes,
+// treillis, couronnes dentées, conduites, réservoirs, rivets. Les trappes se posent sur les parois à 0,1 à 0,5 case
+// du sol, face à chaque case de bord : ce qui est ajouté sur les murs extérieurs reste plus haut, ou entre deux cases.
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Lanterneau : persiennes à plat sur la facette `k` (de 0 à n - 1, depuis le pied) d'une voûte `arc(rx, ry, 0, n)`
+ * posée en (x0, y0), du côté `s` ; `w` le long de la pente, `l` le long de z, centré en `z`.
+ */
+function lanterneau(x0: number, y0: number, rx: number, ry: number, n: number, k: number, s: 1 | -1, z: number, w: number, l: number): Part[] {
+  const a0 = (k / n) * Math.PI;
+  const a1 = ((k + 1) / n) * Math.PI;
+  const p0 = [rx * Math.cos(a0), ry * Math.sin(a0)];
+  const p1 = [rx * Math.cos(a1), ry * Math.sin(a1)];
+  const tl = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+  const nx = (p1[1] - p0[1]) / tl;
+  const ny = (p0[0] - p1[0]) / tl;
+  const b = (Math.atan2(nx, ny) * 180) / Math.PI;
+  const pos: Vec3 = [lotAr(x0 + s * ((p0[0] + p1[0]) / 2 + nx * 0.008)), lotAr(y0 + (p0[1] + p1[1]) / 2 + ny * 0.008), z];
+  return aeration(pos, [w, l, 0.04], 4, [-90, lotAr(s * b), 0]);
+}
+
+/** Réservoir couché en capsule le long de z, sur deux berceaux, bande d'équipe et rivets (fins). */
+function capsuleCouchee(x: number, y: number, z: number, r: number, l: number, extra: Partial<Part> = {}): Part[] {
+  return [
+    { shape: "capsule", radius: r, height: l, sides: 12, pos: [x, y, z], rot: [90, 0, 0], color: "light", ...extra },
+    { shape: "cylinder", sides: 12, radius: lotAr(r * 1.04), height: lotAr(l * 0.12), pos: [x, y, z], rot: [90, 0, 0], color: "faction", ...extra },
+    ...[-1, 1].map((s): Part => ({ shape: "bevel", size: [lotAr(r * 2.1), lotAr(y - 0.25), 0.07], pos: [x, lotAr((y + 0.25) / 2 - r * 0.25), lotAr(z + s * l * 0.3)], bevel: 0.015, color: "dark", ...extra })),
+    ...[-1, 1].map((s): Part => ({ shape: "torus", radius: lotAr(r * 1.01), tube: 0.012, sides: 12, pos: [x, y, lotAr(z + s * l * 0.3)], rot: [90, 0, 0], color: "steel", fine: true, ...extra })),
+  ];
+}
+
+/** Mât d'éclairage en treillis (section triangulaire) posé en (x, z), projecteur tourné de `yaw` degrés. */
+function matEclairage(x: number, z: number, h: number, yaw: number, extra: Partial<Part> = {}): Part[] {
+  const dz = lotAr(-0.07 * Math.cos((yaw * Math.PI) / 180));
+  const dx = lotAr(-0.07 * Math.sin((yaw * Math.PI) / 180));
+  return [
+    { shape: "box", size: [0.26, 0.05, 0.26], pos: [x, 0.275, z], color: "concrete", ...extra },
+    { shape: "truss", size: [0.15, 0.15, h], sides: 3, count: Math.round(h / 0.22), radius: 0.011, pos: [x, lotAr(0.3 + h / 2), z], rot: [-90, 0, 0], color: "steel", ...extra },
+    { shape: "bevel", size: [0.26, 0.1, 0.1], pos: [x, lotAr(0.36 + h), z], rot: [0, yaw, 0], bevel: 0.02, color: "dark", ...extra },
+    { shape: "box", size: [0.21, 0.06, 0.02], pos: [lotAr(x + dx * 0.75), lotAr(0.35 + h), lotAr(z + dz * 0.75)], rot: [0, yaw, 0], color: "glow", ...extra },
+    { shape: "box", size: [0.02, 0.06, 0.02], pos: [x, lotAr(0.44 + h), z], color: "amber", fine: true, ...extra },
+  ];
+}
+
+/** Isolateur de porcelaine à ailettes (pièce tournée, ~110 triangles) posé en `pos`, haut de `h`. */
+function isolateur(pos: Vec3, h: number, extra: Partial<Part> = {}): Part {
+  const p: [number, number][] = [[0.045, 0], [0.045, 0.03]];
+  for (let i = 0; i < 3; i++) p.push([0.075, lotAr(0.05 + i * 0.045)], [0.035, lotAr(0.07 + i * 0.045)]);
+  p.push([0.03, h], [0, h]);
+  return { shape: "lathe", sides: 8, pos, color: "light", profile: p, ...extra };
+}
+
+
+/**
+ * Vantaux du portail de l'usine terrestre : deux portes à lames (gonds en x = ±1), fermées dans le plan z = 1,6 ; pivots
+ * « porte|… » qui s'ouvrent de 100° vers l'extérieur quand une unité sort (render/sorties.ts).
+ */
+function vantauxUsine(): Part[] {
+  return ([-1, 1] as const).flatMap((s): Part[] => {
+    const pv = s < 0 ? "porte|r:y,-100#vantail_g" : "porte|r:y,100#vantail_d";
+    const cx = -s * 0.5 + s * 1.0;
+    return [
+      { shape: "cylinder", sides: 6, radius: 0.035, height: 1.5, pos: [s * 0.99, 1.02, 1.6], color: "steel", pivot: pv },
+      { shape: "box", size: [0.98, 1.55, 0.05], pos: [cx, 1.02, 1.6], color: "black", parent: pv },
+      ...[0.45, 0.7, 0.95, 1.2, 1.45].map((y): Part => ({ shape: "box", size: [0.94, 0.04, 0.04], pos: [cx, y, 1.64], color: "metal", parent: pv, fine: true })),
+      { shape: "box", size: [0.04, 1.4, 0.03], pos: [s * 0.03, 1.0, 1.64], color: "amber", parent: pv },
+    ];
+  });
+}
+
+/** Usine terrestre : persiennes des murs et de la voûte, réservoirs latéraux, mâts d'éclairage, conduites, rivets. */
+function finitionsUsineTerre(): Part[] {
+  return [
+    // persiennes hautes des murs latéraux (entre deux cases de trappes) et du mur arrière
+    ...aeration([1.912, 0.86, -1.1], [0.4, 0.34, 0.05], 4, [0, 90, 0], "metal", { mirror: true }),
+    ...aeration([0.88, 0.86, -2.062], [0.6, 0.34, 0.05], 5, [0, 180, 0], "metal", { mirror: true }),
+    // lanterneaux à persiennes sur les flancs de la voûte, entre les arcs
+    ...[-1.35, -0.35, 0.65].flatMap((z) => [1, -1].flatMap((s) => lanterneau(0, 1.24, 1.85, 0.95, 9, 2, s as 1 | -1, z, 0.42, 0.62))),
+    // réservoirs couchés en capsule le long des murs latéraux (entre deux cases de trappes)
+    ...capsuleCouchee(2.2, 0.47, -0.9, 0.17, 0.85, { mirror: true }),
+    // mâts d'éclairage en treillis aux angles avant, projecteurs tournés vers le parvis
+    ...matEclairage(2.28, 2.28, 1.55, -135, { mirror: true }),
+    // conduites de cuivre le long du mur droit vers la machinerie arrière, colliers
+    ...faisceau([[2.0, 0.97, 0.12], [2.0, 0.97, -1.95], [1.85, 0.97, -2.12], [1.5, 0.97, -2.12]], 2, 0.028, 0.08, [0, 1, 0], "copper", { bend: 0.1 }),
+    ...[-0.5, -1.2].map((z): Part => ({ shape: "box", size: [0.1, 0.22, 0.05], pos: [1.96, 1.0, z], color: "dark", fine: true })),
+    // rivets des piliers du portail
+    ...[1.09, 1.31].flatMap((x) => boulons([x, 0.45, 1.785], [x, 1.9, 1.785], 7, "z", 0.02, { mirror: true })),
+    // antenne sur le module de ventilation
+    ...antenne([-2.3, 1.35, 1.62], 0.7),
+  ];
+}
+
+/** Avion de décor de l'usine aérienne : sur un ascenseur, il s'enfonce sous la dalle quand un appareil sort. */
+const AVION_USINE = "porte|t:0,-1.1,0#avion";
+
+/**
+ * Rideau du portail du hangar de l'usine aérienne : cinq lames (pivots « porte|… ») qui montent se ranger dans le
+ * linteau quand un appareil sort, la plus basse de plus loin (rideau qui se lève).
+ */
+function rideauHangar(): Part[] {
+  return [0, 1, 2, 3, 4].flatMap((i): Part[] => {
+    const y = lotAr(0.36 + i * 0.19);
+    const pv = `porte|t:0,${lotAr(1.37 - y)},0#rideau${i}`;
+    const out: Part[] = [{ shape: "box", size: [1.14,0.18,0.05], pos: [1.3,y,1.9], color: "black", pivot: pv }];
+    if (i < 4) out.push({ shape: "box", size: [1.1,0.035,0.04], pos: [1.3,lotAr(y + 0.085),1.94], color: "metal", parent: pv, fine: true });
+    return out;
+  });
+}
+
+/** Usine aérienne : lanterneaux du hangar, pylône en treillis, faisceau de la tour, contrefiches de la vigie, joints de la piste. */
+function finitionsUsineAir(): Part[] {
+  return [
+    // lanterneaux à persiennes sur les flancs de la voûte du hangar
+    ...[0.375, 1.025].flatMap((z) => [1, -1].flatMap((s) => lanterneau(1.3, 0.87, 0.95, 0.46, 9, 2, s as 1 | -1, z, 0.22, 0.46))),
+    // joints des dalles de la piste
+    joints([-1.88, 0.352, -2.0], [-0.12, 0.352, -2.0], 8, [0, 0, 0.55]),
+    // missiles sous les ailes de l'avion
+    ...[-0.55, 0.55].flatMap((dx): Part[] => [
+      { shape: "cylinder", sides: 6, radius: 0.025, height: 0.34, pos: [-1.0 + dx, 0.52, -0.05], rot: [90, 0, 0], color: "light", fine: true, parent: AVION_USINE },
+      { shape: "cone", sides: 6, radius: 0.025, height: 0.06, pos: [-1.0 + dx, 0.52, 0.15], rot: [90, 0, 0], color: "red", fine: true, parent: AVION_USINE },
+    ]),
+    // flexible d'avitaillement des réservoirs vers l'avion (il descend avec lui)
+    cable([[0.48, 0.42, -0.24], [0.2, 0.37, -0.3], [-0.6, 0.37, -0.32], [-0.84, 0.5, -0.32]], 0.022, "rubber", { parent: AVION_USINE }),
+    // pylône radio en treillis à l'angle arrière droit, antenne au sommet
+    { shape: "box", size: [0.26, 0.05, 0.26], pos: [2.3, 0.275, -2.3], color: "concrete" },
+    { shape: "truss", size: [0.16, 0.16, 2.3], sides: 3, count: 10, radius: 0.011, pos: [2.3, 1.45, -2.3], rot: [-90, 0, 0], color: "steel" },
+    ...antenne([2.3, 2.6, -2.3], 0.6),
+    // tour : faisceau de câbles au dos du fût, contrefiches sous la vigie, antenne sur le toit
+    ...faisceau([[1.4, 0.7, -1.865], [1.4, 2.38, -1.865]], 3, 0.022, 0.06, [1, 0, 0], "rubber"),
+    ...[0, 45, 90, 135, 180, 225, 270, 315].map((a): Part => {
+      const s = Math.sin((a * Math.PI) / 180);
+      const c = Math.cos((a * Math.PI) / 180);
+      return { shape: "tube", radius: 0.018, sides: 4, path: [[lotAr(1.4 + 0.43 * s), 2.0, lotAr(-1.4 + 0.43 * c)], [lotAr(1.4 + 0.66 * s), 2.4, lotAr(-1.4 + 0.66 * c)]], color: "steel", fine: a % 90 !== 0 };
+    }),
+    ...antenne([1.6, 2.93, -1.1], 0.45),
+    // persiennes de l'embase de la tour et du fond du hangar (entre deux cases de trappes)
+    ...aeration([1.1, 0.47, -2.162], [0.4, 0.2, 0.04], 3, [0, 180, 0]),
+    ...aeration([2.162, 0.47, -1.0], [0.4, 0.2, 0.04], 3, [0, 90, 0]),
+    ...[1.6, 2.05].flatMap((x) => aeration([x, 0.56, -0.112], [0.34, 0.24, 0.04], 3, [0, 180, 0])),
+    // portique d'entretien en treillis au-dessus de la piste, palan et flexible, feux
+    ...[-2.05, 0.05].map((x): Part => ({ shape: "truss", size: [0.14, 0.14, 1.15], count: 5, radius: 0.012, pos: [x, 0.905, -1.3], rot: [-90, 0, 0], color: "steel" })),
+    { shape: "truss", size: [0.14, 0.16, 2.24], count: 9, radius: 0.012, pos: [-1.0, 1.55, -1.3], rot: [0, 90, 0], color: "faction" },
+    ...[-2.05, 0.05].map((x): Part => ({ shape: "box", size: [0.2, 0.05, 0.2], pos: [x, 0.355, -1.3], color: "dark" })),
+    { shape: "bevel", size: [0.2, 0.12, 0.18], pos: [-1.0, 1.41, -1.3], bevel: 0.02, color: "hazard" },
+    cable([[-1.0, 1.35, -1.3], [-1.0, 0.95, -1.2], [-1.0, 0.8, -0.95]], 0.02),
+    ...[-2.05, 0.05].map((x): Part => ({ shape: "sphere", radius: 0.035, pos: [x, 1.66, -1.3], color: "amber", fine: true })),
+    // groupe de parc au bord de la piste, câble vers l'avion
+    ...caisse([-1.75, 0.43, 0.6], [0.22, 0.16, 0.3], "light"),
+    cable([[-1.64, 0.42, 0.6], [-1.3, 0.37, 0.45], [-1.12, 0.55, 0.3]], 0.015, "rubber", { parent: AVION_USINE }),
+  ];
+}
+
+/** Coque en chantier de l'usine navale : elle s'enfonce sous l'eau quand un navire neuf sort de la cale. */
+const COQUE_USINE = "porte|t:0,-1.25,0#coque";
+
+/** Châssis en cours et gabarits du portique expérimental : ils s'enfoncent dans le sol quand l'unité achevée sort. */
+const CHASSIS_PORTIQUE = "porte|t:0,-1.3,0#chassis";
+
+/** Usine navale : flèches des grues en treillis, couronnes d'orientation, persiennes des quais, réservoirs, rivets. */
+function finitionsUsineNavale(): Part[] {
+  return [
+    // flèches des grues en treillis (remplacent les poutres pleines), couronne dentée d'orientation
+    { shape: "truss", size: [0.26, 0.22, 1.5], count: 6, radius: 0.016, pos: [1.4, 2.35, -0.8], rot: [0, 90, 0], color: "dark", mirror: true },
+    { shape: "box", size: [1.5, 0.02, 0.06], pos: [1.4, 2.47, -0.8], color: "steel", mirror: true, fine: true },
+    { shape: "gear", radius: 0.31, inner: 0.2, height: 0.05, count: 20, tooth: 0.035, pos: [1.95, 2.215, -0.8], color: "dark", mirror: true },
+    // persiennes des quais : côté bassin, et côté extérieur entre deux cases de trappes
+    ...[-0.3, 0.7, 1.6].flatMap((z) => aeration([1.465, 0.62, z], [0.36, 0.24, 0.05], 3, [0, -90, 0], "metal", { mirror: true })),
+    ...[-0.88, 0.88].flatMap((z) => aeration([2.435, 0.62, z], [0.5, 0.26, 0.05], 3, [0, 90, 0], "metal", { mirror: true })),
+    // rivets du couronnement des quais
+    ...boulons([2.32, 1.205, -2.1], [2.32, 1.205, 2.1], 12, "y", 0.022, { mirror: true }),
+    // réservoirs couchés sur le fond du bassin, conduite vers le poste de commande
+    ...[1, -1].flatMap((s): Part[] => [
+      { shape: "capsule", radius: 0.14, height: 0.6, sides: 12, pos: [s * 1.05, 1.36, -1.95], rot: [0, 0, 90], color: "light" },
+      { shape: "cylinder", sides: 12, radius: 0.145, height: 0.07, pos: [s * 1.05, 1.36, -1.95], rot: [0, 0, 90], color: "faction" },
+      ...[0.88, 1.22].map((x): Part => ({ shape: "bevel", size: [0.06, 0.12, 0.3], pos: [s * x, 1.26, -1.95], bevel: 0.015, color: "dark" })),
+      cable([[s * 0.75, 1.36, -1.95], [s * 0.62, 1.4, -1.95]], 0.03, "copper"),
+    ]),
+    // projecteurs des têtes de quai, antenne sur le fond du bassin
+    ...phare([2.28, 1.28, 2.25], 0.045, 1, "glow", { mirror: true }),
+    ...antenne([-0.8, 1.2, -2.3], 0.8),
+  ];
+}
+
+/** Générateur principal : persiennes de la halle, pont roulant sur la turbine, aéroréfrigérant, isolateurs, conduites. */
+function finitionsGenerateur(): Part[] {
+  const fl = [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330];
+  return [
+    // persiennes de la halle : mur extérieur (gauche) et mur côté mât
+    ...[-0.25, 0.45].flatMap((z) => aeration([-1.31, 0.86, z], [0.3, 0.28, 0.04], 3, [0, -90, 0])),
+    ...[-0.55, 0.12].flatMap((z) => aeration([0.01, 0.78, z], [0.34, 0.3, 0.04], 3, [0, 90, 0], "metal", { fine: true })),
+    // pont roulant sur la turbine : chemins de roulement en treillis sur les murs, pont, palan et crochet
+    ...[-1.19, -0.11].map((x): Part => ({ shape: "truss", size: [0.1, 0.12, 1.9], count: 7, radius: 0.01, pos: [x, 1.38, 0.1], color: "steel" })),
+    { shape: "truss", size: [0.12, 0.12, 1.2], count: 5, radius: 0.011, pos: [-0.65, 1.5, 0.35], rot: [0, 90, 0], color: "faction" },
+    { shape: "bevel", size: [0.18, 0.1, 0.16], pos: [-0.5, 1.6, 0.35], bevel: 0.02, color: "hazard" },
+    { shape: "box", size: [0.012, 0.16, 0.012], pos: [-0.5, 1.48, 0.35], color: "dark", fine: true },
+    // boulons de la bride d'entrée de la turbine
+    ...fl.map((a): Part => ({ shape: "box", size: [0.035, 0.035, 0.02], pos: [lotAr(-0.65 + 0.48 * Math.cos((a * Math.PI) / 180)), lotAr(1.0 + 0.48 * Math.sin((a * Math.PI) / 180)), 1.225], color: "steel", fine: true })),
+    // frettes des cheminées
+    ...[0.85, 1.6].map((y): Part => ({ shape: "torus", radius: 0.128, tube: 0.014, sides: 12, pos: [-1.1, y, -1.22], color: "steel", fine: true })),
+    ...[0.85, 1.45].map((y): Part => ({ shape: "torus", radius: 0.108, tube: 0.013, sides: 12, pos: [-0.72, y, -1.22], color: "steel", fine: true })),
+    { shape: "truss", size: [0.07, 0.07, 0.28], sides: 3, count: 2, radius: 0.009, pos: [-0.91, 1.55, -1.22], rot: [0, 90, 0], color: "dark", fine: true },
+    // aéroréfrigérant entre la cuve et le mât : caisson, grille de dessus, ventilateur
+    { shape: "bevel", size: [0.62, 0.3, 0.38], pos: [0.55, 0.4, -0.08], bevel: 0.03, color: "light" },
+    { shape: "box", size: [0.64, 0.04, 0.4], pos: [0.55, 0.47, -0.08], color: "faction" },
+    { shape: "grille", size: [0.5, 0.3, 0.04], count: 5, pos: [0.55, 0.56, -0.08], rot: [-90, 0, 0], color: "metal" },
+    { shape: "box", size: [0.46, 0.02, 0.27], pos: [0.55, 0.545, -0.08], color: "black" },
+    { shape: "cylinder", sides: 10, radius: 0.1, height: 0.03, pos: [0.55, 0.585, -0.08], color: "dark" },
+    // isolateurs sur le transformateur, câbles vers la halle
+    ...[0.4, 0.65, 0.9].map((x) => isolateur([x, 0.615, 1.2], 0.2)),
+    ...[0.4, 0.65, 0.9].map((x) => cable([[x, 0.81, 1.2], [lotAr((x + 0.02) / 2), 0.95, 1.12], [0.02, 1.02, 1.0]], 0.012, "copper")),
+    // conduites de la cuve vers la halle, colliers
+    ...faisceau([[0.45, 0.66, -1.0], [0.1, 0.66, -1.0], [0.0, 0.66, -0.95]], 2, 0.03, 0.08, [0, 1, 0], "copper", { bend: 0.06 }),
+    { shape: "box", size: [0.05, 0.2, 0.08], pos: [0.25, 0.7, -1.0], color: "dark", fine: true },
+    // collecteur d'échappement de la turbine vers les cheminées, bride
+    { shape: "tube", radius: 0.07, sides: 10, path: [[-0.65, 1.0, -0.96], [-0.65, 1.0, -1.22], [-1.1, 1.0, -1.22]], bend: 0.14, color: "dark" },
+    { shape: "torus", radius: 0.08, tube: 0.016, sides: 10, pos: [-0.65, 1.0, -1.06], rot: [90, 0, 0], color: "steel", fine: true },
+    // boulons des cerclages de la turbine
+    ...[-0.3, 0.3].flatMap((z) => fl.map((a): Part => ({ shape: "box", size: [0.03, 0.03, 0.1], pos: [lotAr(-0.65 + 0.475 * Math.cos((a * Math.PI) / 180)), lotAr(1.0 + 0.475 * Math.sin((a * Math.PI) / 180)), z], rot: [0, 0, a], color: "steel", fine: true }))),
+    // portique en treillis au-dessus du transformateur (départ de ligne)
+    ...[0.27, 1.03].map((x): Part => ({ shape: "truss", size: [0.08, 0.08, 0.6], count: 3, radius: 0.009, pos: [x, 0.915, 1.2], rot: [-90, 0, 0], color: "steel" })),
+    { shape: "truss", size: [0.08, 0.1, 0.86], count: 4, radius: 0.009, pos: [0.65, 1.2, 1.2], rot: [0, 90, 0], color: "steel" },
+    ...[0.4, 0.65, 0.9].map((x): Part => ({ shape: "cylinder", sides: 6, radius: 0.025, height: 0.12, pos: [x, 1.1, 1.2], color: "light", fine: true })),
+    // cuve : évents et antenne sur le dôme
+    ...[[0.62, -0.72], [1.02, -0.62]].map(([x, z]): Part => ({ shape: "tube", radius: 0.022, sides: 6, path: [[x, 1.3, z], [x, 1.48, z], [lotAr(x + 0.06), 1.5, z]], bend: 0.04, color: "steel", fine: true })),
+    ...antenne([0.85, 1.4, -0.8], 0.5),
+  ];
+}
+
+/** Tourelle lourde : couronne dentée, persiennes du bunker et de la tourelle, plaques des jupes, rivets, frettes, caisses. */
+function finitionsTourelleLourde(): Part[] {
+  return [
+    { shape: "gear", radius: 0.77, inner: 0.6, height: 0.05, count: 28, tooth: 0.035, pos: [0, 0.575, 0], color: "dark" },
+    ...aeration([0, 0.45, 0.79], [0.34, 0.13, 0.04], 3, [-26.6, 0, 0], "metal", { repeat: { count: 3, turn: 90, start: 90 } }),
+    ...aeration([0, 1.13, -0.862], [0.5, 0.2, 0.04], 4, [0, 180, 0], "metal", { parent: "tourelle" }),
+    ...plaques([0.665, 0.92, -0.68], [0.03, 0.3, 0.24], 3, [0, 0, 0.27], [1, 0, 0], 0.008, [0, 0, 0], "light", { mirror: true, parent: "tourelle" }),
+    ...boulons([0.18, 0.84, 0.375], [0.18, 1.12, 0.375], 4, "z", 0.018, { mirror: true, parent: "tourelle" }),
+    ...frettes([0, 0.98, 0.3], [0.2, 0.32], 0.125, 0.014, "steel", { parent: "tourelle" }),
+    ...caisse([0.78, 0.34, -0.8], [0.22, 0.17, 0.16], "dark", { mirror: true, rot: [0, 45, 0] }),
+  ];
+}
+
+/** Artillerie fixe : couronne dentée, persiennes des coins et de la tourelle, plaques des jupes, frettes du tube, caisses. */
+function finitionsArtillerie(): Part[] {
+  const tube = (t: number): Vec3 => [0, lotAr(1.45 + 0.342 * t), lotAr(0.3 + 0.94 * t)];
+  return [
+    { shape: "gear", radius: 1.08, inner: 0.9, height: 0.06, count: 32, tooth: 0.04, pos: [0, 0.68, 0], color: "dark" },
+    ...[1.0, -1.0].flatMap((z) => aeration([1.312, 0.6, z], [0.34, 0.2, 0.04], 3, [0, 90, 0], "metal", { mirror: true })),
+    ...aeration([0, 1.42, -1.062], [0.6, 0.3, 0.04], 5, [0, 180, 0], "metal", { parent: "tourelle" }),
+    ...plaques([0.752, 1.22, -0.85], [0.03, 0.22, 0.3], 3, [0, 0, 0.37], [1, 0, 0], 0.008, [0, 0, 0], "light", { mirror: true, parent: "tourelle" }),
+    ...([[0.4, 0.106], [0.8, 0.096], [0.92, 0.096]] as const).map(([t, r]): Part => ({ shape: "torus", radius: r, tube: 0.014, sides: 12, pos: tube(t), rot: [70, 0, 0], color: "steel", parent: "tourelle", fine: true })),
+    ...caisse([0.45, 0.36, -1.36], [0.3, 0.2, 0.2], "dark", { mirror: true }),
   ];
 }
 
@@ -1173,6 +1461,7 @@ export const BUILDING_MODELS: Record<string, Model> = {
       // échappement coudé à l'arrière
       { shape: "tube", radius: 0.07, sides: 10, path: [[-0.38,0.95,-0.66],[-0.38,0.95,-0.84],[-0.38,1.3,-0.84]], bend: 0.12, color: "steel" },
       { shape: "torus", radius: 0.075, tube: 0.018, sides: 10, pos: [-0.38,1.26,-0.84], color: "dark", fine: true },
+      { fumee: "noire", pos: [-0.38,1.32,-0.84], radius: 0.07 },
       // bobine arrière : embase, enroulement de cuivre, anneaux lumineux, coiffe d'équipe, traversée isolante
       { shape: "cylinder", sides: 12, radius: 0.34, height: 0.06, bevel: 0.015, pos: [0.55,0.28,-0.45], color: "steel" },
       { shape: "cylinder", sides: 12, radius: 0.28, height: 0.88, pos: [0.55,0.75,-0.45], color: "copper" },
@@ -1222,6 +1511,7 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { shape: "lathe", sides: 10, pos: [-0.33,1.006,0.53], rot: [90,0,0], color: "steel", profile: [[0,0],[0.11,0],[0.11,0.04],[0.09,0.1],[0.045,0.14],[0,0.15]] },
       { shape: "sphere", radius: 0.045, pos: [-0.33,1.006,0.68], color: "amber" },
       { shape: "tube", radius: 0.075, sides: 10, path: [[-0.33,1.0,-0.72],[-0.33,1.0,-0.88],[-0.33,1.4,-0.88]], bend: 0.13, color: "steel" },
+      { fumee: "noire", pos: [-0.33,1.42,-0.88], radius: 0.075 },
       // radiateur à ailettes sur le carter, conduites
       { shape: "bevel", size: [0.5,0.16,0.62], pos: [-0.33,1.56,-0.22], bevel: 0.03, color: "dark" },
       ...[-0.2, -0.1, 0, 0.1, 0.2].map((dx): Part => ({ shape: "box", size: [0.04,0.12,0.56], pos: [-0.33 + dx,1.65,-0.22], color: "steel" })),
@@ -1285,6 +1575,7 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { shape: "cylinder", sides: 12, radius: 0.275, height: 0.14, pos: [-0.52,1.15,-0.56], color: "faction" },
       { shape: "torus", radius: 0.285, tube: 0.022, sides: 16, pos: [-0.52,0.98,-0.56], color: "glow" },
       { shape: "sphere", radius: 0.27, detail: 1, pos: [-0.52,1.86,-0.56], scale: [1,0.45,1], color: "light" },
+      { fumee: "vapeur", pos: [-0.52,1.9,-0.56], radius: 0.28 },
       { use: "echelle", pos: [-0.52,0.3,-0.23], scale: [0.7,1.2,1] },
       // haute bobine à cinq anneaux, sphère lumineuse
       { shape: "cylinder", sides: 12, radius: 0.32, height: 0.06, bevel: 0.015, pos: [0.55,0.28,-0.56], color: "steel" },
@@ -1298,6 +1589,7 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { shape: "cylinder", sides: 10, radius: 0.115, height: 0.2, pos: [0.03,1.9,-0.75], color: "faction" },
       ...[1.6, 2.1].map((y): Part => ({ shape: "cylinder", sides: 10, radius: 0.115, height: 0.05, pos: [0.03,y,-0.75], color: "glow" })),
       { shape: "cylinder", sides: 8, radius: 0.08, height: 0.02, pos: [0.03,2.3,-0.75], color: "black" },
+      { fumee: "noire", pos: [0.03,2.35,-0.75], radius: 0.08 },
       // câbles des turbines vers la bobine
       { shape: "tube", radius: 0.05, path: [[0.6,1.0,-0.2],[0.6,1.2,-0.3],[0.55,1.25,-0.3]], bend: 0.08, color: "rubber", fine: true },
       { shape: "tube", radius: 0.045, path: [[-0.3,1.0,-0.2],[-0.3,1.1,-0.4],[-0.36,1.1,-0.5]], bend: 0.08, color: "rubber", fine: true },
@@ -1404,8 +1696,10 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { shape: "bevel", size: [0.4,1.95,0.55], pos: [1.2,1.2,1.5], color: "light", mirror: true },
       { shape: "bevel", size: [2.8,0.42,0.6], pos: [0,2.05,1.5], color: "light" },
       { shape: "bevel", size: [2.4,0.14,0.08], pos: [0,2.07,1.82], bevel: 0.02, color: "faction" },
-      { shape: "box", size: [2.0,1.55,0.06], pos: [0,1.02,1.58], color: "black" },
-      ...[0.45, 0.7, 0.95, 1.2, 1.45].map((y): Part => ({ shape: "box", size: [1.96,0.04,0.04], pos: [0,y,1.62], color: "metal", fine: true })),
+      // (fond du hall, sombre, derrière les vantaux)
+      { shape: "box", size: [2.0,1.55,0.04], pos: [0,1.02,1.47], color: "black" },
+      // vantaux : deux portes à lames sur gonds verticaux, qui s'ouvrent vers l'extérieur quand une unité sort
+      ...vantauxUsine(),
       { shape: "box", size: [1.9,0.05,0.03], pos: [0,1.72,1.66], color: "glow" },
       { shape: "box", size: [0.04,1.4,0.03], pos: [0.97,1.0,1.66], color: "glow", mirror: true },
       { shape: "cylinder", sides: 10, radius: 0.07, height: 0.08, pos: [1.2,2.3,1.5], color: "amber", mirror: true },
@@ -1435,7 +1729,10 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { use: "garde_corps", pos: [0.95,1.83,-2.12], scale: [1.3,1,1] },
       { shape: "tube", radius: 0.015, sides: 4, path: [[1.5,1.8,-1.85],[1.5,2.65,-1.85]], color: "dark", fine: true },
       { shape: "sphere", radius: 0.045, pos: [1.5,2.68,-1.85], color: "amber" },
+      ...finitionsUsineTerre(),
     ],
+    // du fond du hall, par le portail, jusqu'au bas du parvis
+    exits: [[[0, 0.3, -0.6], [0, 0.3, 1.2], [0, 0.32, 2.35]]],
   },
   // air_factory : piste de béton balisée et déflecteur, avion de chasse tourné (ailes d'équipe, verrière), hangar
   // à voûte d'équipe sur arcs clairs (même famille que land_factory), réservoirs de kérosène, tour de contrôle à
@@ -1459,22 +1756,31 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { shape: "box", size: [1.7,0.08,0.02], pos: [-1.0,0.7,-2.15], rot: [-35,0,0], color: "hazard" },
       ...[-1.7, -1.0, -0.3].map((x): Part => ({ shape: "box", size: [0.05,0.4,0.05], pos: [x,0.5,-2.3], rot: [30,0,0], color: "dark", fine: true })),
       { shape: "box", size: [0.1,0.06,0.03], pos: [-1.6,0.37,-1.79], color: "amber" },
+      // avion de décor, sur un ascenseur : il s'enfonce sous la dalle pendant une sortie (la piste est libre)
+      { use: "axe", pos: [-1.0, 0.35, 0.4], pivot: AVION_USINE },
+      // joints de l'ascenseur, de part et d'autre de l'avion
+      { shape: "box", size: [0.02, 0.01, 2.75], pos: [-1.94, 0.352, 0.475], color: "black", fine: true },
+      { shape: "box", size: [0.02, 0.01, 2.75], pos: [-0.06, 0.352, 0.475], color: "black", fine: true },
       // avion : fuselage tourné, verrière, ailes et empennage d'équipe, dérives claires, tuyère
-      { shape: "lathe", sides: 12, pos: [-1.0,0.62,-0.62], rot: [90,0,0], color: "light", profile: [[0,0],[0.12,0],[0.17,0.2],[0.17,1.3],[0.13,1.68],[0.06,1.92],[0,2.02]] },
-      { shape: "lathe", sides: 8, pos: [-1.0,0.74,0.56], rot: [90,0,0], scale: [0.75,1,1], color: "glass", profile: [[0,0],[0.1,0.02],[0.14,0.12],[0.14,0.34],[0.1,0.48],[0,0.54]] },
-      { shape: "extrude", profile: [[0.12,0.3],[0.95,-0.12],[0.95,-0.3],[0.12,-0.3]], depth: 0.05, bevel: 0.01, pos: [-1.0,0.58,0.0], rot: [90,0,0], color: "faction" },
-      { shape: "extrude", profile: [[-0.12,0.3],[-0.95,-0.12],[-0.95,-0.3],[-0.12,-0.3]], depth: 0.05, bevel: 0.01, pos: [-1.0,0.58,0.0], rot: [90,0,0], color: "faction" },
-      { shape: "box", size: [0.15,0.03,0.04], pos: [-0.12,0.585,-0.21], rot: [0,90,0], color: "glow" },
-      { shape: "box", size: [0.15,0.03,0.04], pos: [-1.88,0.585,-0.21], rot: [0,90,0], color: "glow" },
-      { shape: "extrude", profile: [[-0.45,0.0],[0.45,0.0],[0.45,-0.12],[0.1,-0.22],[-0.1,-0.22],[-0.45,-0.12]], depth: 0.04, pos: [-1.0,0.64,-0.4], rot: [90,0,0], color: "faction" },
-      ...[-1, 1].map((s): Part => ({ shape: "box", size: [0.04,0.3,0.28], pos: [-1.0 + s * 0.1,0.85,-0.52], rot: [0,0,-s * 15], color: "light" })),
-      { shape: "cylinder", sides: 10, radius: 0.12, height: 0.08, pos: [-1.0,0.62,-0.64], rot: [90,0,0], color: "steel" },
-      { shape: "cylinder", sides: 10, radius: 0.09, height: 0.02, pos: [-1.0,0.62,-0.69], rot: [90,0,0], color: "glow" },
-      ...[[-1.0,0.95],[-0.8,0.0],[-1.2,0.0]].map(([x, z]): Part => ({ shape: "box", size: [0.03,0.18,0.03], pos: [x,0.44,z], color: "dark", fine: true })),
-      ...[[-1.0,0.95],[-0.8,0.0],[-1.2,0.0]].map(([x, z]): Part => ({ shape: "cylinder", sides: 8, radius: 0.04, height: 0.03, pos: [x,0.38,z], rot: [0,0,90], color: "rubber", fine: true })),
-      // hangar : murs sombres, voûte d'équipe sur arcs clairs, verrière, portail à rideau
-      { shape: "bevel", size: [2.0,0.62,2.1], pos: [1.3,0.56,0.95], color: "dark" },
-      { shape: "extrude", profile: arc(0.95, 0.46, 0, 9), depth: 1.9, pos: [1.3,0.87,0.9], color: "faction" },
+      { shape: "lathe", sides: 12, pos: [-1.0,0.62,-0.62], rot: [90,0,0], color: "light", profile: [[0,0],[0.12,0],[0.17,0.2],[0.17,1.3],[0.13,1.68],[0.06,1.92],[0,2.02]], parent: AVION_USINE },
+      { shape: "lathe", sides: 8, pos: [-1.0,0.74,0.56], rot: [90,0,0], scale: [0.75,1,1], color: "glass", profile: [[0,0],[0.1,0.02],[0.14,0.12],[0.14,0.34],[0.1,0.48],[0,0.54]], parent: AVION_USINE },
+      { shape: "extrude", profile: [[0.12,0.3],[0.95,-0.12],[0.95,-0.3],[0.12,-0.3]], depth: 0.05, bevel: 0.01, pos: [-1.0,0.58,0.0], rot: [90,0,0], color: "faction", parent: AVION_USINE },
+      { shape: "extrude", profile: [[-0.12,0.3],[-0.95,-0.12],[-0.95,-0.3],[-0.12,-0.3]], depth: 0.05, bevel: 0.01, pos: [-1.0,0.58,0.0], rot: [90,0,0], color: "faction", parent: AVION_USINE },
+      { shape: "box", size: [0.15,0.03,0.04], pos: [-0.12,0.585,-0.21], rot: [0,90,0], color: "glow", parent: AVION_USINE },
+      { shape: "box", size: [0.15,0.03,0.04], pos: [-1.88,0.585,-0.21], rot: [0,90,0], color: "glow", parent: AVION_USINE },
+      { shape: "extrude", profile: [[-0.45,0.0],[0.45,0.0],[0.45,-0.12],[0.1,-0.22],[-0.1,-0.22],[-0.45,-0.12]], depth: 0.04, pos: [-1.0,0.64,-0.4], rot: [90,0,0], color: "faction", parent: AVION_USINE },
+      ...[-1, 1].map((s): Part => ({ shape: "box", size: [0.04,0.3,0.28], pos: [-1.0 + s * 0.1,0.85,-0.52], rot: [0,0,-s * 15], color: "light", parent: AVION_USINE })),
+      { shape: "cylinder", sides: 10, radius: 0.12, height: 0.08, pos: [-1.0,0.62,-0.64], rot: [90,0,0], color: "steel", parent: AVION_USINE },
+      { shape: "cylinder", sides: 10, radius: 0.09, height: 0.02, pos: [-1.0,0.62,-0.69], rot: [90,0,0], color: "glow", parent: AVION_USINE },
+      ...[[-1.0,0.95],[-0.8,0.0],[-1.2,0.0]].map(([x, z]): Part => ({ shape: "box", size: [0.03,0.18,0.03], pos: [x,0.44,z], color: "dark", fine: true, parent: AVION_USINE })),
+      ...[[-1.0,0.95],[-0.8,0.0],[-1.2,0.0]].map(([x, z]): Part => ({ shape: "cylinder", sides: 8, radius: 0.04, height: 0.03, pos: [x,0.38,z], rot: [0,0,90], color: "rubber", fine: true, parent: AVION_USINE })),
+      // hangar : murs sombres, voûte d'équipe sur arcs clairs, verrière, portail à rideau (murs et voûte s'arrêtent
+      // derrière le portail : fond sombre en retrait, bouts de mur sous les piliers)
+      { shape: "bevel", size: [2.0,0.62,1.74], pos: [1.3,0.56,0.77], color: "dark" },
+      { shape: "box", size: [0.1,0.62,0.4], pos: [0.36,0.56,1.82], color: "dark" },
+      { shape: "box", size: [0.1,0.62,0.4], pos: [2.24,0.56,1.82], color: "dark" },
+      { shape: "box", size: [1.16,1.02,0.04], pos: [1.3,0.76,1.665], color: "black" },
+      { shape: "extrude", profile: arc(0.95, 0.46, 0, 9), depth: 1.7, pos: [1.3,0.87,0.8], color: "faction" },
       ...[0.05, 0.7, 1.35].map((z): Part => ({ shape: "extrude", profile: arc(1.0, 0.5, 0.09, 7), depth: 0.1, pos: [1.3,0.87,z], color: "light" })),
       { shape: "box", size: [0.3,0.05,1.8], pos: [1.3,1.33,0.9], color: "glass" },
       { shape: "box", size: [0.03,0.03,1.7], pos: [1.3,1.36,0.9], color: "glow" },
@@ -1484,8 +1790,7 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { shape: "bevel", size: [0.36,1.1,0.4], pos: [0.54,0.8,1.8], bevel: 0.05, color: "light" },
       { shape: "bevel", size: [1.9,0.22,0.4], pos: [1.3,1.38,1.8], bevel: 0.04, color: "light" },
       { shape: "box", size: [1.6,0.08,0.06], pos: [1.3,1.4,2.01], color: "faction" },
-      { shape: "box", size: [1.14,0.95,0.06], pos: [1.3,0.74,1.9], color: "black" },
-      ...[0.45, 0.65, 0.85, 1.05].map((y): Part => ({ shape: "box", size: [1.1,0.035,0.04], pos: [1.3,y,1.94], color: "metal", fine: true })),
+      ...rideauHangar(),
       { shape: "box", size: [1.1,0.04,0.03], pos: [1.3,1.21,1.97], color: "glow" },
       { shape: "cylinder", sides: 10, radius: 0.06, height: 0.07, pos: [2.06,1.53,1.8], color: "amber" },
       { shape: "box", size: [0.08,0.06,0.03], pos: [2.06,0.6,2.01], color: "amber" },
@@ -1511,7 +1816,15 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { shape: "lathe", sides: 12, pos: [1.25,3.12,-1.45], rot: [30,0,0], color: "light", profile: [[0,0],[0.15,0.02],[0.3,0.09],[0.33,0.12],[0.29,0.11],[0.15,0.05],[0,0.03]] },
       { shape: "tube", radius: 0.012, sides: 4, path: [[1.75,2.9,-1.6],[1.75,3.47,-1.6]], color: "dark", fine: true },
       { shape: "box", size: [0.06,0.06,0.06], pos: [1.75,3.5,-1.6], color: "amber" },
+      ...finitionsUsineAir(),
     ],
+    // du fond du hangar, par le portail, sur le parvis vers la piste, qu'il descend sur sa moitié droite ; demi-tour au
+    // bout, puis décollage vers l'avant (derniers points de plus en plus hauts, le dernier au-dessus du bout de la piste)
+    exits: [[
+      [1.3,0.27,0.5], [1.3,0.27,1.95], [1.22,0.27,2.2], [1.0,0.27,2.3], [0.3,0.3,2.3], [-0.15,0.35,2.25], [-0.35,0.35,2.05],
+      [-0.42,0.35,1.7], [-0.42,0.35,-0.2], [-0.5,0.35,-0.47], [-0.71,0.35,-0.62], [-0.92,0.35,-0.53], [-1.0,0.35,-0.3],
+      [-1.0,0.37,0.8], [-1.0,0.6,1.6], [-1.0,1.15,2.4],
+    ]],
   },
   // naval_factory : cale sèche en U sur l'eau, coque profilée en chantier (membrures nues à l'étrave, pont
   // partiel, superstructure), quais à couronnement d'équipe garnis de bittes et de défenses, deux grues à flèche
@@ -1520,18 +1833,23 @@ export const BUILDING_MODELS: Record<string, Model> = {
     parts: [
       ...socle(5),
       ...filets(5),
-      // bassin et coque en chantier
+      // bassin, tins, et coque en chantier : elle s'enfonce sous l'eau pendant qu'un navire neuf sort de la cale
+      { use: "axe", pos: [0, 0.27, 0.5], pivot: COQUE_USINE },
       { shape: "box", size: [2.9,0.04,3.9], pos: [0,0.27,0.45], color: "glass" },
+      // bateau-porte à l'entrée de la cale (avant) : il coule au fond pour laisser passer le navire
+      { shape: "bevel", size: [2.88,0.36,0.2], pos: [0,0.43,2.28], bevel: 0.03, color: "dark", pivot: "porte|t:0,-0.72,0#bateau_porte" },
+      { shape: "box", size: [2.8,0.05,0.22], pos: [0,0.6,2.28], color: "hazard", parent: "porte|t:0,-0.72,0#bateau_porte" },
+      { shape: "box", size: [2.4,0.04,0.02], pos: [0,0.45,2.385], color: "glow", parent: "porte|t:0,-0.72,0#bateau_porte" },
       ...[-0.3, 0.6, 1.5].map((z): Part => ({ shape: "box", size: [0.5,0.12,0.18], pos: [0,0.33,z], color: "concrete" })),
-      { shape: "extrude", profile: [[-0.4,-0.45],[0.4,-0.45],[0.42,0.9],[0.28,1.4],[0,1.62],[-0.28,1.4],[-0.42,0.9]], depth: 0.32, bevel: 0.03, pos: [0,0.54,0], rot: [90,0,0], color: "metal" },
-      { shape: "extrude", profile: [[-0.38,-0.42],[0.38,-0.42],[0.4,0.6],[-0.4,0.6]], depth: 0.04, pos: [0,0.71,0], rot: [90,0,0], color: "light" },
-      { shape: "box", size: [0.86,0.05,1.2], pos: [0,0.45,0.1], color: "faction" },
-      ...[0.75, 0.95, 1.15, 1.35].map((z, i): Part => ({ shape: "box", size: [0.8 - i * 0.12,0.16,0.035], pos: [0,0.76,z], color: "steel", fine: true })),
-      { shape: "box", size: [0.04,0.06,0.9], pos: [0,0.82,1.1], color: "steel", fine: true },
-      { shape: "bevel", size: [0.44,0.3,0.55], pos: [0,0.88,0.05], bevel: 0.04, color: "light" },
-      { shape: "box", size: [0.36,0.06,0.02], pos: [0,0.94,0.33], color: "glass" },
-      { shape: "box", size: [0.3,0.08,0.35], pos: [0,1.07,0.0], color: "faction" },
-      { shape: "sphere", radius: 0.04, pos: [0.18,0.82,1.02], color: "amber", fine: true },
+      { shape: "extrude", profile: [[-0.4,-0.45],[0.4,-0.45],[0.42,0.9],[0.28,1.4],[0,1.62],[-0.28,1.4],[-0.42,0.9]], depth: 0.32, bevel: 0.03, pos: [0,0.54,0], rot: [90,0,0], color: "metal", parent: COQUE_USINE },
+      { shape: "extrude", profile: [[-0.38,-0.42],[0.38,-0.42],[0.4,0.6],[-0.4,0.6]], depth: 0.04, pos: [0,0.71,0], rot: [90,0,0], color: "light", parent: COQUE_USINE },
+      { shape: "box", size: [0.86,0.05,1.2], pos: [0,0.45,0.1], color: "faction", parent: COQUE_USINE },
+      ...[0.75, 0.95, 1.15, 1.35].map((z, i): Part => ({ shape: "box", size: [0.8 - i * 0.12,0.16,0.035], pos: [0,0.76,z], color: "steel", fine: true, parent: COQUE_USINE })),
+      { shape: "box", size: [0.04,0.06,0.9], pos: [0,0.82,1.1], color: "steel", fine: true, parent: COQUE_USINE },
+      { shape: "bevel", size: [0.44,0.3,0.55], pos: [0,0.88,0.05], bevel: 0.04, color: "light", parent: COQUE_USINE },
+      { shape: "box", size: [0.36,0.06,0.02], pos: [0,0.94,0.33], color: "glass", parent: COQUE_USINE },
+      { shape: "box", size: [0.3,0.08,0.35], pos: [0,1.07,0.0], color: "faction", parent: COQUE_USINE },
+      { shape: "sphere", radius: 0.04, pos: [0.18,0.82,1.02], color: "amber", fine: true, parent: COQUE_USINE },
       // quais latéraux : couronnement d'équipe, filets, défenses de caoutchouc, bittes
       { shape: "bevel", size: [0.95,0.85,4.8], pos: [1.95,0.67,0], color: "dark", mirror: true },
       { shape: "bevel", size: [0.85,0.12,4.6], pos: [1.95,1.14,0], bevel: 0.04, color: "faction", mirror: true },
@@ -1559,17 +1877,16 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { shape: "cylinder", sides: 10, radius: 0.26, height: 0.08, pos: [1.95,2.24,-0.8], color: "steel", mirror: true },
       { shape: "box", size: [0.3,0.22,0.3], pos: [1.75,2.05,-0.58], color: "faction", mirror: true },
       { shape: "box", size: [0.26,0.1,0.02], pos: [1.75,2.08,-0.43], color: "glass", mirror: true },
-      { shape: "box", size: [1.5,0.07,0.26], pos: [1.4,2.43,-0.8], color: "dark", mirror: true },
-      { shape: "box", size: [1.5,0.07,0.26], pos: [1.4,2.27,-0.8], color: "dark", mirror: true },
-      ...[0.85, 1.15, 1.45, 1.75].map((x): Part => ({ shape: "box", size: [0.03,0.2,0.03], pos: [x,2.35,-0.69], rot: [0,0,35], color: "steel", mirror: true, fine: true })),
-      ...[0.85, 1.15, 1.45, 1.75].map((x): Part => ({ shape: "box", size: [0.03,0.2,0.03], pos: [x,2.35,-0.91], rot: [0,0,35], color: "steel", mirror: true, fine: true })),
       { shape: "box", size: [1.2,0.03,0.03], pos: [1.4,2.35,-0.66], color: "glow", mirror: true },
       { shape: "bevel", size: [0.4,0.3,0.4], pos: [2.15,2.35,-0.8], bevel: 0.04, color: "metal", mirror: true },
       { shape: "box", size: [0.03,0.6,0.03], pos: [0.8,1.95,-0.8], color: "dark", mirror: true },
       { shape: "box", size: [0.16,0.12,0.16], pos: [0.8,1.6,-0.8], color: "hazard", mirror: true },
       { shape: "torus", radius: 0.05, tube: 0.015, sides: 8, arc: 270, pos: [0.8,1.5,-0.8], rot: [90,0,0], color: "steel", mirror: true, fine: true },
       { shape: "box", size: [0.06,0.06,0.03], pos: [1.95,2.0,-0.62], color: "amber", mirror: true },
+      ...finitionsUsineNavale(),
     ],
+    // de la place de la coque en chantier, le long du bassin, par l'entrée de la cale (avant), jusqu'à l'eau devant
+    exits: [[[0,0.27,-0.3], [0,0.27,1.0], [0,0.27,2.2], [0,0.12,2.65]]],
   },
   // gantry : portique géant sur quatre pieds blindés, longerons d'équipe à rail et caillebotis, traverses,
   // portique mobile (bras) à chariot, tambours, câbles et moufle, aire de montage de béton avec un châssis en
@@ -1584,11 +1901,13 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { shape: "box", size: [3.6,0.03,0.06], pos: [0,0.38,-1.7], color: "glow" },
       { shape: "box", size: [0.06,0.03,4.0], pos: [1.8,0.38,0.3], color: "glow", mirror: true },
       { shape: "box", size: [3.0,0.02,0.4], pos: [0,0.27,2.95], color: "hazard" },
-      ...[[0.7,0.0],[0.7,1.0],[0.7,2.0]].map(([x, z]): Part => ({ shape: "box", size: [0.3,0.3,0.3], pos: [x,0.52,z], color: "hazard", mirror: true })),
-      { shape: "extrude", profile: [[-1.15,0.0],[1.0,0.0],[1.25,0.25],[1.05,0.45],[-0.95,0.45],[-1.15,0.3]], depth: 1.3, bevel: 0.04, pos: [0,0.67,1.0], rot: [0,-90,0], color: "light" },
-      { shape: "box", size: [1.0,0.05,1.2], pos: [0,1.14,0.9], color: "faction" },
-      ...[0.2, 0.8, 1.4].map((z): Part => ({ shape: "box", size: [1.4,0.04,0.05], pos: [0,1.14,z], color: "steel", fine: true })),
-      { shape: "box", size: [0.03,0.04,1.6], pos: [0.66,0.95,1.0], color: "glow", mirror: true },
+      // (gabarits et châssis s'enfoncent dans le sol quand l'unité achevée sort de l'aire de montage)
+      { use: "axe", pos: [0, 0.37, 1.0], pivot: CHASSIS_PORTIQUE },
+      ...[[0.7,0.0],[0.7,1.0],[0.7,2.0]].map(([x, z]): Part => ({ shape: "box", size: [0.3,0.3,0.3], pos: [x,0.52,z], color: "hazard", mirror: true, parent: CHASSIS_PORTIQUE })),
+      { shape: "extrude", profile: [[-1.15,0.0],[1.0,0.0],[1.25,0.25],[1.05,0.45],[-0.95,0.45],[-1.15,0.3]], depth: 1.3, bevel: 0.04, pos: [0,0.67,1.0], rot: [0,-90,0], color: "light", parent: CHASSIS_PORTIQUE },
+      { shape: "box", size: [1.0,0.05,1.2], pos: [0,1.14,0.9], color: "faction", parent: CHASSIS_PORTIQUE },
+      ...[0.2, 0.8, 1.4].map((z): Part => ({ shape: "box", size: [1.4,0.04,0.05], pos: [0,1.14,z], color: "steel", fine: true, parent: CHASSIS_PORTIQUE })),
+      { shape: "box", size: [0.03,0.04,1.6], pos: [0.66,0.95,1.0], color: "glow", mirror: true, parent: CHASSIS_PORTIQUE },
       // pieds : semelles d'acier boulonnées, fûts sombres à jupe claire, filets, échelles
       { shape: "box", size: [0.95,0.4,1.1], pos: [3.0,0.45,2.7], color: "metal", mirror: true },
       { shape: "box", size: [0.95,0.4,1.1], pos: [3.0,0.45,-2.7], color: "metal", mirror: true },
@@ -1624,6 +1943,29 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { shape: "box", size: [0.6,0.22,0.03], pos: [-3.0,2.65,2.26], color: "glass" },
       { shape: "box", size: [0.7,0.06,0.6], pos: [-3.0,2.9,1.9], color: "faction" },
       { shape: "box", size: [0.1,0.06,0.03], pos: [-2.75,2.45,2.26], color: "amber" },
+      // robots de soudage autour du châssis, caisses, pile de pneus et poutrelles
+      ...[0.4, 1.7].flatMap((z) => [...robotSoudeur(1.45, 0.37, z, -1, 0), ...robotSoudeur(-1.45, 0.37, z, 1, 0)]),
+      ...caisse([1.55,0.6,-1.15], [0.5,0.46,0.4], "dark"),
+      ...caisse([1.0,0.55,-1.25], [0.36,0.36,0.32], "metal"),
+      ...[0.43, 0.53, 0.63].map((y): Part => ({ shape: "cylinder", sides: 12, radius: 0.22, height: 0.09, pos: [-1.5,y,-1.15], color: "rubber" })),
+      ...[0.44, 0.52, 0.6].map((y, i): Part => ({ shape: "box", size: [0.9,0.07,0.1], pos: [-0.75,y,-1.2 + (i % 2) * 0.04], rot: [0,i * 3,0], color: "steel" })),
+      // jambes de force des pieds aux longerons et aux traverses
+      ...[2.3, -2.3].flatMap((z): Part[] => [
+        { shape: "tube", radius: 0.06, sides: 6, path: [[3.0,2.1,z],[3.0,3.32,z - Math.sign(z) * 0.95]], color: "metal", mirror: true },
+        { shape: "tube", radius: 0.06, sides: 6, path: [[2.6,2.1,z + Math.sign(z) * 0.4],[1.65,3.36,z + Math.sign(z) * 0.4]], color: "metal", mirror: true },
+      ]),
+      // projecteurs sous les traverses, tournés vers l'aire de montage
+      ...[-1.6, 1.6].flatMap((x) => [...phare([x,3.22,2.42], 0.09, -1), ...phare([x,3.22,-2.42], 0.09, 1)]),
+      // boulons des traverses et des longerons, festons de câbles, flexibles des armoires
+      ...[2.7, -2.7].flatMap((z) => boulons([-2.3,3.86,z],[2.3,3.86,z], 9, "y", 0.03)),
+      ...boulons([3.385,3.6,-2.2],[3.385,3.6,2.2], 9, "x", 0.03, { mirror: true }),
+      cable([[2.72,3.32,-2.4],[2.72,3.1,-1.6],[2.72,3.32,-0.8],[2.72,3.1,0],[2.72,3.32,0.8]], 0.025, "rubber", { mirror: true, bend: 0 }),
+      cable([[3.0,1.16,0.55],[3.0,1.9,0.75],[3.05,2.8,1.0],[3.05,3.3,1.1]], 0.035, "copper", { mirror: true }),
+      ...echappement([3.2,0.85,-0.9], 0.06, 0.26, -1, { mirror: true }),
+      // cabine : antenne et projecteur
+      { shape: "tube", radius: 0.012, sides: 4, path: [[-3.25,2.93,1.7],[-3.25,3.45,1.7]], color: "dark", fine: true },
+      { shape: "sphere", radius: 0.03, pos: [-3.25,3.47,1.7], color: "amber", fine: true },
+      ...phare([-2.8,2.75,2.27], 0.06, 1),
       // portique mobile (bras) : poutre-caisson, galets, chariot, tambour, câbles et moufle
       { shape: "bevel", size: [5.0,0.4,0.6], pos: [0,3.05,-0.3], color: "light", pivot: "bras" },
       { shape: "box", size: [4.2,0.04,0.03], pos: [0,3.05,0.01], color: "glow", parent: "bras" },
@@ -1639,6 +1981,8 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { shape: "cylinder", sides: 10, radius: 0.08, height: 0.42, pos: [0,1.28,-0.3], rot: [0,0,90], color: "steel", parent: "bras" },
       { shape: "torus", radius: 0.1, tube: 0.03, sides: 10, arc: 270, pos: [0,1.02,-0.3], rot: [90,0,0], color: "steel", parent: "bras" },
     ],
+    // du milieu de l'aire de montage, sous le portique, vers l'avant entre les deux pieds avant
+    exits: [[[0,0.37,0.3], [0,0.37,2.4], [0,0.27,3.3]]],
   },
   // radar : socle étagé à anneau lumineux, piédestal tourné, grande parabole tournante (pivot radar) à jante
   // d'équipe et source portée par trois bras, contrepoids ; armoire à grilles, radôme, antennes fouet (fines)
@@ -1803,6 +2147,7 @@ export const BUILDING_MODELS: Record<string, Model> = {
       ...[-1, 1].map((s): Part => ({ shape: "box", size: [0.04,0.06,0.07], pos: [s * 0.16,0.98,0.94], color: "black", parent: "tourelle", fine: true })),
       ...[0, 1, 2].map((i): Part => ({ shape: "cylinder", sides: 6, radius: 0.035, height: 0.14, pos: [0.46,1.18,-0.05 - i * 0.09], rot: [-60,0,-25], color: "dark", mirror: true, parent: "tourelle", fine: true })),
       { shape: "tube", radius: 0.012, sides: 4, path: [[0.3,1.3,-0.7],[0.3,1.36,-0.72]], color: "light", parent: "tourelle", fine: true },
+      ...finitionsTourelleLourde(),
     ],
   },
   // fixed_artillery : base de béton à coins blindés, couronne d'acier, tourelle à pans (dessus d'équipe) et long tube
@@ -1837,6 +2182,7 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { shape: "lathe", sides: 12, pos: [0,1.45,0.3], rot: [70,0,0], color: "steel", parent: "tourelle", profile: [[0,0],[0.17,0],[0.17,0.22],[0.12,0.27],[0.1,0.6],[0.115,0.62],[0.115,0.66],[0.095,0.68],[0.09,1.02],[0.15,1.05],[0.15,1.19],[0.12,1.21],[0,1.21]] },
       { shape: "box", size: [0.03,0.04,0.8], pos: [0,1.74,0.78], rot: [-20,0,0], color: "glow", parent: "tourelle" },
       ...[-1, 1].map((s): Part => ({ shape: "box", size: [0.04,0.06,0.08], pos: [s * 0.15,1.83,1.38], rot: [-20,0,0], color: "black", parent: "tourelle", fine: true })),
+      ...finitionsArtillerie(),
     ],
   },
   // shield_gen : générateur étagé octogonal (bas sombre, étage clair, contreforts), bobines de cuivre et anneaux
@@ -1941,6 +2287,23 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { shape: "sphere", radius: 0.2, detail: 1, pos: [0,2.1,0], scale: [1,1,0.4], color: "glow" },
       // câbles des pieds à l'anneau
       { shape: "tube", radius: 0.035, path: [[1.3,1.1,0.32],[1.3,1.4,0.3],[1.18,1.6,0.24]], bend: 0.12, color: "rubber", mirror: true, fine: true },
+      // boulons des colliers, faisceau de câbles le long de l'anneau (arrière), vérins des pieds
+      ...[0, 45, 90, 135, 180, 225, 270, 315].flatMap((a) => {
+        const sa = Math.sin((a * Math.PI) / 180);
+        const ca = Math.cos((a * Math.PI) / 180);
+        const r = (v: number) => Math.round(v * 1000) / 1000;
+        return boulons([r(1.5 * sa - 0.16 * ca),r(2.1 + 1.5 * ca + 0.16 * sa),0.355], [r(1.5 * sa + 0.16 * ca),r(2.1 + 1.5 * ca - 0.16 * sa),0.355], 2, "z", 0.028);
+      }),
+      cable([20, 50, 80, 110, 140, 160].map((a): Vec3 => [Math.round(1.72 * Math.sin((a * Math.PI) / 180) * 1000) / 1000, Math.round((2.1 + 1.72 * Math.cos((a * Math.PI) / 180)) * 1000) / 1000, -0.3]), 0.04, "copper", { mirror: true }),
+      ...verin([1.45,1.1,-0.36], [1.2,1.62,-0.26], 0.04, { mirror: true }),
+      ...echappement([1.6,0.5,-0.65], 0.045, 0.2, -1, { mirror: true }),
+      ...phare([1.45,1.0,0.47], 0.06, 1, "glow", { mirror: true }),
+      ...caisse([0.82,0.47,-0.62], [0.34,0.26,0.3], "dark", { mirror: true }),
+      // antennes de la coiffe et feu de balisage
+      { shape: "tube", radius: 0.014, sides: 4, path: [[0.32,4.0,-0.2],[0.32,4.32,-0.2]], color: "dark", mirror: true, fine: true },
+      { shape: "sphere", radius: 0.035, pos: [0.32,4.34,-0.2], color: "amber", mirror: true, fine: true },
+      { shape: "cylinder", sides: 10, radius: 0.08, height: 0.08, pos: [0,4.05,0.12], color: "steel" },
+      { shape: "sphere", radius: 0.06, pos: [0,4.12,0.12], color: "amber" },
     ],
   },
   // area_shield : base étagée (dessus d'équipe), colonne d'émission octogonale à noyau lumineux, coupe tournée
@@ -2014,6 +2377,25 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { shape: "cone", sides: 5, radius: 0.2, height: 0.8, pos: [0.05,1.7,0.45], rot: [25,0,0], color: "glow", parent: "cristal" },
       { shape: "cone", sides: 5, radius: 0.16, height: 0.6, pos: [-0.2,1.62,0.38], rot: [20,0,20], color: "crystal", parent: "cristal" },
       { shape: "cone", sides: 5, radius: 0.15, height: 0.55, pos: [0.3,1.6,-0.38], rot: [-22,0,-15], color: "crystal", parent: "cristal" },
+      // éclats en orbite autour du cristal (tournent avec lui)
+      ...[0, 60, 120, 180, 240, 300].map((a, i): Part => ({ shape: "cone", sides: 4, radius: 0.06, height: 0.22, pos: [Math.round(0.95 * Math.sin((a * Math.PI) / 180) * 1000) / 1000,2.2 + (i % 2) * 0.25,Math.round(0.95 * Math.cos((a * Math.PI) / 180) * 1000) / 1000], rot: [i * 25,0,i * 15], color: "crystal", parent: "cristal", fine: true })),
+      // vérins des griffes, conduites de refroidissement entre les segments sombres
+      ...[0, 90, 180, 270].flatMap((a) => {
+        const sa = Math.sin((a * Math.PI) / 180);
+        const ca = Math.cos((a * Math.PI) / 180);
+        const r = (v: number) => Math.round(v * 1000) / 1000;
+        return [-0.2, 0.2].flatMap((t) => verin([r(1.0 * sa + t * ca),1.0,r(1.0 * ca - t * sa)], [r(0.66 * sa + t * ca),1.55,r(0.66 * ca - t * sa)], 0.035));
+      }),
+      ...[0, 90, 180, 270].map((a) => cable([50, 70, 90, 110, 130].map((d): Vec3 => [Math.round(1.8 * Math.sin(((a + d) * Math.PI) / 180) * 1000) / 1000,0.62,Math.round(1.8 * Math.cos(((a + d) * Math.PI) / 180) * 1000) / 1000]), 0.04, "copper", { sides: 6 })),
+      // coins : bornes de mesure à feu lumineux, caisses de pièces
+      ...[[1.72,1.72],[-1.72,-1.72]].flatMap(([x, z]): Part[] => [
+        { shape: "cylinder", sides: 8, radius: 0.06, height: 0.6, pos: [x,0.55,z], color: "steel" },
+        { shape: "box", size: [0.18,0.14,0.06], pos: [x,0.7,z + Math.sign(z) * 0.06], color: "dark" },
+        { shape: "sphere", radius: 0.06, pos: [x,0.88,z], color: "glow" },
+      ]),
+      ...caisse([1.7,0.42,-1.7], [0.32,0.3,0.32], "dark"),
+      ...caisse([-1.7,0.42,1.7], [0.32,0.3,0.32], "metal"),
+      ...[0, 90, 180, 270].flatMap((a) => boulons([Math.round((1.6 * Math.sin((a * Math.PI) / 180) - 0.36 * Math.cos((a * Math.PI) / 180)) * 1000) / 1000,1.44,Math.round((1.6 * Math.cos((a * Math.PI) / 180) + 0.36 * Math.sin((a * Math.PI) / 180)) * 1000) / 1000], [Math.round((1.6 * Math.sin((a * Math.PI) / 180) + 0.36 * Math.cos((a * Math.PI) / 180)) * 1000) / 1000,1.44,Math.round((1.6 * Math.cos((a * Math.PI) / 180) - 0.36 * Math.sin((a * Math.PI) / 180)) * 1000) / 1000], 3, "y", 0.024)),
     ],
   },
   // missile_silo : ogive tournée (bande rouge, ailerons) dressée dans un puits à collerette de béton cerclée de
@@ -2085,6 +2467,72 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { shape: "box", size: [0.06,0.05,0.03], pos: [0.21,2.1,0.385], color: "amber", mirror: true, parent: "tourelle" },
       { shape: "box", size: [0.05,1.1,0.05], pos: [0.42,1.55,0.42], color: "dark", mirror: true, parent: "tourelle" },
       { shape: "tube", radius: 0.025, path: [[0.0,0.98,-0.42],[0.0,1.6,-0.42],[0.0,2.0,-0.4]], color: "copper", parent: "tourelle", fine: true },
+    ],
+  },
+  // tac_launcher : dalle de béton à blocs d'angle sombres et anneau lumineux, affût tournant d'acier (plateau d'équipe)
+  // portant un caisson clair incliné de quatre tubes de lancement aux ogives claires à pointe rouge, bandeau d'équipe,
+  // vérins de pointage, radar de conduite de tir ; pièces fines : feux, pointes des ogives, câble
+  tac_launcher: {
+    parts: [
+      ...socle(2),
+      ...filets(2),
+      { shape: "bevel", size: [1.7,0.2,1.7], pos: [0,0.35,0], bevel: 0.08, color: "concrete" },
+      { shape: "bevel", size: [0.36,0.32,0.36], pos: [0.72,0.4,0.72], bevel: 0.05, color: "dark", mirror: true },
+      { shape: "bevel", size: [0.36,0.32,0.36], pos: [0.72,0.4,-0.72], bevel: 0.05, color: "dark", mirror: true },
+      { shape: "box", size: [0.2,0.04,0.03], pos: [0.72,0.5,0.9], color: "amber", mirror: true },
+      { shape: "torus", radius: 0.64, tube: 0.025, sides: 16, pos: [0,0.46,0], color: "glow" },
+      // affût tournant
+      { shape: "cylinder", sides: 16, radius: 0.6, height: 0.16, bevel: 0.03, pos: [0,0.53,0], color: "steel", pivot: "tourelle" },
+      { shape: "bevel", size: [1.0,0.2,1.0], pos: [0,0.7,-0.05], bevel: 0.05, color: "dark", parent: "tourelle" },
+      { shape: "bevel", size: [0.9,0.05,0.9], pos: [0,0.82,-0.05], bevel: 0.02, color: "faction", parent: "tourelle" },
+      // berceau : deux flasques et l'axe de pointage
+      { shape: "bevel", size: [0.08,0.5,0.6], pos: [0.5,1.0,-0.1], bevel: 0.02, color: "steel", mirror: true, parent: "tourelle" },
+      { shape: "cylinder", sides: 10, radius: 0.07, height: 1.1, pos: [0,1.1,-0.15], rot: [0,0,90], color: "dark", parent: "tourelle" },
+      // caisson incliné (35°) et ses tubes
+      { shape: "bevel", size: [0.86,0.6,1.5], pos: [0,1.2,0.05], rot: [-35,0,0], bevel: 0.05, color: "light", parent: "tourelle" },
+      { shape: "bevel", size: [0.88,0.62,0.16], pos: [0.0,1.315,0.214], rot: [-35,0,0], bevel: 0.02, color: "faction", parent: "tourelle" },
+      { shape: "bevel", size: [0.88,0.62,0.08], pos: [0.0,0.942,-0.319], rot: [-35,0,0], bevel: 0.02, color: "dark", parent: "tourelle" },
+      { shape: "box", size: [0.03,0.04,0.9], pos: [0.44,1.2,0.05], rot: [-35,0,0], color: "glow", mirror: true, parent: "tourelle" },
+      { shape: "cylinder", sides: 12, radius: 0.13, height: 0.08, pos: [0.2,1.762,0.609], rot: [55,0,0], color: "dark", parent: "tourelle" },
+      { shape: "sphere", radius: 0.1, pos: [0.2,1.774,0.625], color: "light", parent: "tourelle" },
+      { shape: "cylinder", sides: 8, radius: 0.105, height: 0.02, pos: [0.2,1.791,0.65], rot: [55,0,0], color: "red", parent: "tourelle", fine: true },
+      { shape: "cylinder", sides: 12, radius: 0.13, height: 0.08, pos: [-0.2,1.762,0.609], rot: [55,0,0], color: "dark", parent: "tourelle" },
+      { shape: "sphere", radius: 0.1, pos: [-0.2,1.774,0.625], color: "light", parent: "tourelle" },
+      { shape: "cylinder", sides: 8, radius: 0.105, height: 0.02, pos: [-0.2,1.791,0.65], rot: [55,0,0], color: "red", parent: "tourelle", fine: true },
+      { shape: "cylinder", sides: 12, radius: 0.13, height: 0.08, pos: [0.2,1.533,0.769], rot: [55,0,0], color: "dark", parent: "tourelle" },
+      { shape: "sphere", radius: 0.1, pos: [0.2,1.544,0.786], color: "light", parent: "tourelle" },
+      { shape: "cylinder", sides: 8, radius: 0.105, height: 0.02, pos: [0.2,1.561,0.81], rot: [55,0,0], color: "red", parent: "tourelle", fine: true },
+      { shape: "cylinder", sides: 12, radius: 0.13, height: 0.08, pos: [-0.2,1.533,0.769], rot: [55,0,0], color: "dark", parent: "tourelle" },
+      { shape: "sphere", radius: 0.1, pos: [-0.2,1.544,0.786], color: "light", parent: "tourelle" },
+      { shape: "cylinder", sides: 8, radius: 0.105, height: 0.02, pos: [-0.2,1.561,0.81], rot: [55,0,0], color: "red", parent: "tourelle", fine: true },
+      // vérins de pointage
+      { shape: "tube", radius: 0.045, path: [[0.3,0.84,0.3],[0.3,1.212,0.591]], color: "steel", mirror: true, parent: "tourelle" },
+      // radar de conduite de tir à l'arrière
+      { shape: "cylinder", sides: 8, radius: 0.04, height: 0.55, pos: [-0.38,1.05,-0.5], color: "steel", parent: "tourelle" },
+      { shape: "cylinder", sides: 12, radius: 0.16, height: 0.03, pos: [-0.38,1.36,-0.47], rot: [70,0,0], color: "light", parent: "tourelle" },
+      { shape: "sphere", radius: 0.035, pos: [-0.38,1.37,-0.4], color: "amber", parent: "tourelle", fine: true },
+      { shape: "tube", radius: 0.02, path: [[0.38,0.84,-0.5],[0.38,0.84,-0.3],[0.38,0.913,-0.36]], color: "copper", parent: "tourelle", fine: true },
+    ],
+  },
+  // tac_defense : petit socle à dalle ronde de béton et anneau lumineux, tête tournante claire (dessus d'équipe)
+  // portant deux canons courts et un capteur à parabole ; pièces fines : bouches, voyant
+  tac_defense: {
+    parts: [
+      ...socle(1),
+      { shape: "cylinder", sides: 12, radius: 0.4, height: 0.14, bevel: 0.03, pos: [0,0.32,0], color: "concrete" },
+      { shape: "torus", radius: 0.38, tube: 0.018, sides: 12, pos: [0,0.36,0], color: "glow" },
+      { shape: "cylinder", sides: 12, radius: 0.18, height: 0.24, pos: [0,0.5,0], color: "steel" },
+      // tête tournante
+      { shape: "cylinder", sides: 12, radius: 0.24, height: 0.08, pos: [0,0.64,0], color: "dark", pivot: "tourelle" },
+      { shape: "bevel", size: [0.42,0.24,0.4], pos: [0,0.8,0], bevel: 0.05, color: "light", parent: "tourelle" },
+      { shape: "bevel", size: [0.36,0.04,0.32], pos: [0,0.93,-0.01], bevel: 0.015, color: "faction", parent: "tourelle" },
+      { shape: "cylinder", sides: 10, radius: 0.04, height: 0.36, pos: [0.09,0.82,0.36], rot: [90,0,0], color: "steel", mirror: true, parent: "tourelle" },
+      { shape: "cylinder", sides: 10, radius: 0.05, height: 0.05, pos: [0.09,0.82,0.54], rot: [90,0,0], color: "dark", mirror: true, parent: "tourelle", fine: true },
+      { shape: "box", size: [0.03,0.03,0.2], pos: [0.215,0.82,0.02], color: "glow", mirror: true, parent: "tourelle" },
+      // capteur à parabole
+      { shape: "cylinder", sides: 6, radius: 0.025, height: 0.16, pos: [0,1.0,-0.14], color: "steel", parent: "tourelle" },
+      { shape: "cylinder", sides: 12, radius: 0.13, height: 0.025, pos: [0,1.1,-0.12], rot: [60,0,0], color: "light", parent: "tourelle" },
+      { shape: "sphere", radius: 0.025, pos: [0,1.12,-0.07], color: "amber", parent: "tourelle", fine: true },
     ],
   },
   // beacon : socle étagé de béton à anneau lumineux, quatre contreforts clairs profilés, colonne tournée à bandeau
@@ -2163,6 +2611,21 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { shape: "box", size: [0.05,2.2,0.04], pos: [0,3.261,0.765], rot: [20,0,0], color: "glow", parent: "canon" },
       { shape: "bevel", size: [0.14,1.8,0.5], pos: [0.42,2.928,0.21], rot: [20,0,0], color: "dark", mirror: true, parent: "canon" },
       { shape: "tube", radius: 0.04, path: [[0.55,1.9,-0.7],[0.55,2.3,-0.45],[0.5,2.6,-0.1]], bend: 0.12, color: "rubber", mirror: true, parent: "canon", fine: true },
+      // vérins de pointage du fût, boulons de la couronne, projecteurs des joues
+      ...verin([0.56,1.0,0.32], [0.5,2.95,0.22], 0.06, { mirror: true, parent: "canon" }),
+      ...Array.from({ length: 16 }, (_, i): Part => ({ shape: "box", size: [0.06,0.036,0.06], pos: [Math.round(1.2 * Math.sin((i * Math.PI) / 8) * 1000) / 1000,0.918,Math.round(1.2 * Math.cos((i * Math.PI) / 8) * 1000) / 1000], rot: [0,i * 22.5,0], color: "steel", parent: "canon", fine: true })),
+      ...phare([0.78,1.62,0.31], 0.07, 1, "glow", { mirror: true, parent: "canon" }),
+      ...[1.15, 1.25, 1.35].map((h): Part => ({ shape: "torus", radius: 0.475, tube: 0.018, sides: 16, pos: [0,Math.round((1.803 + h * 0.9397) * 1000) / 1000,Math.round((-0.201 + h * 0.342) * 1000) / 1000], rot: [20,0,0], color: "dark", parent: "canon", fine: true })),
+      // conduites des condensateurs vers la tourelle, échappements et caisses des coins, parabole arrière
+      cable([[1.95,1.0,0.32],[1.7,0.86,0.32],[1.5,0.66,0.3]], 0.035, "copper", { mirror: true }),
+      cable([[1.95,1.0,-0.32],[1.7,0.86,-0.32],[1.5,0.66,-0.3]], 0.035, "copper", { mirror: true }),
+      ...echappement([1.9,0.8,-2.36], 0.05, 0.12, -1, { mirror: true }),
+      ...boulons([1.55,1.17,2.25], [2.25,1.17,2.25], 4, "y", 0.025, { mirror: true }),
+      ...caisse([2.1,0.42,1.08], [0.3,0.32,0.3], "dark", { mirror: true }),
+      ...caisse([2.12,0.4,-1.1], [0.26,0.28,0.4], "metal", { mirror: true }),
+      { shape: "lathe", sides: 12, pos: [-0.3,0.88,-2.05], rot: [-35,0,0], color: "light", profile: [[0,0],[0.06,0],[0.2,0.06],[0.26,0.12],[0.24,0.13],[0.18,0.08],[0,0.04]] },
+      { shape: "box", size: [0.05,0.12,0.05], pos: [-0.3,0.8,-2.05], color: "steel" },
+      { shape: "sphere", radius: 0.025, pos: [-0.3,1.05,-1.95], color: "glow", fine: true },
     ],
   },
   // warehouse : entrepôt d'équipe (3 x 3) — hall aux parois droites près du bord (trappes), toit à deux pans
@@ -2462,6 +2925,9 @@ export const BUILDING_MODELS: Record<string, Model> = {
   ...SOUCHE_ORGAN_MODELS,
   ...SOUCHE_TIER_BUILDING_MODELS,
   ...TRANSH_BUILDING_MODELS,
+  // défenses : lance-flammes, ions, laser, station de réparation, mur blindé (voir defenses.ts)
+  ...DEFENSE_BUILDING_MODELS,
+  ...WALL_BUILDING_MODELS,
 };
 
 /**

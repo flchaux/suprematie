@@ -20,11 +20,53 @@
   import { keyOf } from "../game/keys.svelte.ts";
   import { GS_CSS, GS_LABEL } from "../render/bottlenecks.ts";
   import Plans from "./Plans.svelte";
+  import LayerBar from "./LayerBar.svelte";
+  import { cssColor, layerDef } from "../game/layers.ts";
   import { plans } from "../game/plans.svelte.ts";
+  import { placeMessages, type Box } from "../game/msgPlace.ts";
 
   let view: HTMLDivElement;
   let box: HTMLDivElement;
   let mini = $state<HTMLCanvasElement>();
+  let bottomBar = $state<HTMLDivElement>();
+  /** notifications : au-dessus des panneaux du bas, jamais sur une fiche (game/msgPlace.ts) */
+  let msgPos = $state({ bottom: 252, width: 480, maxH: 400, narrow: false });
+  function placeMsgs() {
+    const kids = bottomBar ? ([...bottomBar.children] as HTMLElement[]) : [];
+    if (!kids.length) return;
+    const box = (e: HTMLElement): Box => {
+      const r = e.getBoundingClientRect();
+      return { left: r.left, top: r.top, right: r.right };
+    };
+    const panels = kids.slice(1).filter((e) => e.offsetWidth > 0).map(box);
+    const topbar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--topbar-h")) || 48;
+    const p = placeMessages({ vw: window.innerWidth, vh: window.innerHeight, topbar, minimap: box(kids[0]), panels });
+    if (p.bottom !== msgPos.bottom || p.width !== msgPos.width || p.maxH !== msgPos.maxH || p.narrow !== msgPos.narrow) msgPos = p;
+  }
+  // la fiche change de taille, apparaît ou disparaît (sélection) ; la barre du haut change de hauteur ; la fenêtre aussi
+  $effect(() => {
+    const bar = bottomBar;
+    if (!bar) return;
+    const sizes = new ResizeObserver(placeMsgs);
+    const watch = () => {
+      sizes.disconnect();
+      sizes.observe(bar);
+      for (const k of bar.children) sizes.observe(k);
+      placeMsgs();
+    };
+    const kids = new MutationObserver(watch);
+    kids.observe(bar, { childList: true });
+    const top = new MutationObserver(placeMsgs);
+    top.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
+    window.addEventListener("resize", placeMsgs);
+    watch();
+    return () => {
+      sizes.disconnect();
+      kids.disconnect();
+      top.disconnect();
+      window.removeEventListener("resize", placeMsgs);
+    };
+  });
   $effect(() => {
     if (mini) client.attachMinimap(mini);
   });
@@ -52,6 +94,8 @@
     tame: ["tame", "Apprivoiser : cliquez un nid de mordeurs sauvage ; la Reine s'en approche et le charme en 30 s"],
     ferryFrom: ["ferry", "Navette : cliquez le point d'embarquement (les unités de combat qui y attendent sont prises)"],
     ferryTo: ["ferry", "Navette : cliquez le point de débarquement"],
+    minesFrom: ["mine", "Champ de mines : cliquez le début du tracé"],
+    minesTo: ["mine", "Champ de mines : cliquez la fin du tracé (une mine toutes les trois cases, tant qu'il en a)"],
     ping: ["ping", "Ping : cliquez le point à signaler à votre équipe, sur la carte ou la minicarte"],
     teleport: ["teleport", "Téléportation : cliquez la destination"],
     jump: ["jump", "Saut hyperespace : cliquez une balise"],
@@ -76,10 +120,10 @@
   {#if ui.screen === "game"}
     <div class="vignette"></div>
     <TopBar />
-    <div class="bottom">
+    <div class="bottom" bind:this={bottomBar}>
       <div class="panel minimap">
+        <LayerBar />
         <canvas bind:this={mini} width="220" height="220"></canvas>
-        <button class="pingbtn bottlebtn" class:on={ui.bottleneckView} title={`Calque des goulots : machines en marche, en attente, bloquées, sans énergie ou en pause${keyOf("bottleneckView") ? ` (${keyOf("bottleneckView")})` : ""}`} onclick={() => (ui.bottleneckView = !ui.bottleneckView)}><Icon name="bottleneck" size={15} /></button>
         {#if ui.me >= 0}<button class="pingbtn" class:on={ui.mode === "ping"} title={`Ping : signaler un point à votre équipe${keyOf("ping") ? ` (${keyOf("ping")} : sous la souris)` : ""}, ou Alt+clic`} onclick={() => (ui.mode === "ping" ? client.cancelMode() : client.setMode("ping"))}><Icon name="ping" size={15} /></button>{/if}
         <span class="corner tl"></span><span class="corner br"></span>
       </div>
@@ -92,13 +136,13 @@
       {@const m = MODE_LABEL[ui.mode]}
       <div class="mode panel"><Icon name={m?.[0] ?? "target"} size={15} /> {m?.[1] ?? ui.mode}{#if (ui.mode === "build" || ui.mode === "paste") && keyOf("rotate")}, {keyOf("rotate")} pour tourner{#if ui.mode === "build" && ui.data?.buildings[ui.buildKind]?.cls === BClass.Belt} (direction automatique ; {keyOf("rotate")} force la direction){/if}{/if}{#if ui.mode === "build" && ([BClass.Belt, BClass.Router, BClass.Inserter] as number[]).includes(ui.data?.buildings[ui.buildKind]?.cls ?? -1)}. Peut remplacer vos tapis{/if}{#if ui.mode === "build" && ui.grass}{@const gr = ui.grass}<b class="num nowrap" class:bad={gr.near < 0 || gr.tenths > 900}>· {#if gr.near < 0}{gr.total ? "plus d'herbe dans son périmètre" : "plus d'herbe"}{:else}{gr.total ? `herbe : ${gr.left} cases (≈ ${Math.max(1, Math.round(gr.all / 60))} min)` : `herbe à ${gr.near} cases`} · une case toutes les {Math.round(gr.tenths / 10)} s, ≈ {perMin(gr.sels > gr.seve ? gr.sels : gr.seve, gr.tenths)} {gr.sels > gr.seve ? "sels" : "sève"}/min{gr.share < 950 ? ` · part ${Math.round(gr.share / 10)} %` : ""}{/if}</b>{/if}{#if ui.mode === "build" && ui.lineCost}<b class="num nowrap linecost">· {ui.lineCost.n} {ui.data?.buildings[ui.buildKind]?.name.toLowerCase() ?? ""}{ui.lineCost.n > 1 ? "s" : ""} : {#each ui.lineCost.cost as [it, n]}<span class:bad={n > (it === SEVE ? ui.seve : ui.sels)}><Item id={it} {n} size={15} /></span>{/each}{#if ui.lineCost.pct}<span class="dim">(+{ui.lineCost.pct} %{ui.lineCost.n > 1 ? " au plus loin" : ""})</span>{/if}{#if ui.data?.buildings[ui.buildKind]?.key === "root"}{@const net = ui.lineCost.seve - (ui.lineCost.cost.find(([it]) => it === SEVE)?.[1] ?? 0)}<span class="dim">· herbe :</span> {ui.lineCost.grass} case{ui.lineCost.grass > 1 ? "s" : ""}, +{ui.lineCost.seve} sève <span class="dim">· bilan</span> <span class:good={net > 0} class:bad={net < 0}>{net > 0 ? "+" : ""}{net}</span>{/if}</b>{/if}{#if ui.mode === "build" && ui.placeWhy}<b class="nowrap bad">· {ui.placeWhy}</b>{/if}{#if plans.status && (ui.mode === "copy" || ui.mode === "paste")} <b class="num nowrap">· {plans.status}</b>{/if} <span class="key">Échap</span></div>
     {/if}
-    <div class="messages">
+    <div class="messages" class:narrow={msgPos.narrow} style:bottom={`${msgPos.bottom + (ui.chatOpen ? 44 : 0)}px`} style:width={`${msgPos.width}px`} style:max-height={`${Math.max(0, msgPos.maxH - (ui.chatOpen ? 44 : 0))}px`}>
       {#each ui.messages.filter((m) => now - m.time < 10000) as m (m.id)}
         <div class="msg {m.kind}"><Icon name={MSG_ICON[m.kind] ?? "flag"} size={14} /><span>{m.text}</span></div>
       {/each}
     </div>
     {#if ui.chatOpen}
-      <form class="chatbox panel" onsubmit={sendChat}>
+      <form class="chatbox panel" onsubmit={sendChat} style:bottom={`${msgPos.bottom}px`} style:width={`${msgPos.width}px`}>
         <Icon name="chat" size={15} />
         <input bind:value={chatText} placeholder="Message à tous (Entrée)" autofocus onkeydown={(e) => e.key === "Escape" && (ui.chatOpen = false)} onblur={() => !chatText.trim() && (ui.chatOpen = false)} />
       </form>
@@ -117,7 +161,7 @@
         <div>Rendu (processeur) : {ui.perf.cpuMs.toFixed(1)} ms</div>
         <div>Appels de dessin : {ui.perf.drawCalls} · triangles : {(ui.perf.triangles / 1000).toFixed(0)} k</div>
         <div>Particules : {ui.perf.particles} · décorations : {ui.perf.decor}</div>
-        <div>Moteur : {ui.backend} · ombres {ui.gfx.shadows ? `${ui.gfx.shadowEco ? "économiques" : "fines"}, ${Math.round(ui.perf.shadowSize)} cases` : "désactivées"} · halo {ui.gfx.bloom ? "oui" : "non"} · textures {ui.gfx.textures ? "oui" : "non"} · sol {ui.gfx.ground ? "détaillé" : "simple"}</div>
+        <div>Moteur : {ui.backend} · ombres {ui.gfx.shadows ? `${ui.gfx.shadowEco ? "économiques" : "fines"}, ${Math.round(ui.perf.shadowSize)} cases` : "désactivées"} · halo {ui.gfx.bloom ? "oui" : "non"} · occlusion {ui.gfx.ao !== false ? "oui" : "non"} · textures {ui.gfx.textures ? "oui" : "non"} · sol {ui.gfx.ground ? "détaillé" : "simple"}</div>
       </div>
     {/if}
     {#if ui.replay}
@@ -140,6 +184,41 @@
         <span><i style="background:#3f5273"></i>tapis vide</span><span><i style="background:#3fd27a"></i>fluide</span><span><i style="background:#e8c234"></i>chargé</span><span><i style="background:#ff3b2e"></i>saturé</span>
         <span class="sep"></span>
         <span><i style="background:#ff3b2e"></i>sortie bloquée</span><span><i style="background:#f0a020"></i>entrée manquante</span><span><i style="background:#b060ff"></i>énergie</span><span><i style="background:#3a9a52"></i>en marche</span>
+      </div>
+    {/if}
+    {#if ui.logiNet && !ui.logisticsView && !ui.bottleneckView && !ui.layerShown && !ui.powerView}
+      <div class="logilegend panel">
+        <span class="kicker">Réseau logistique</span>
+        <span><i style="background:#ffa62b"></i>relais (chantiers, usines, générateurs, améliorations)</span>
+        <span><i style="background:#3fe0b8"></i>robots (machines, améliorations)</span>
+        {#if ui.logiNet.bare}<span><i style="background:transparent;border:2px solid #ff4a3d"></i>sans réseau à portée <b class="num">{ui.logiNet.bare}</b></span>{/if}
+      </div>
+    {/if}
+    {#if ui.layer === "logistics" && !ui.logiNet && !ui.powerView}
+      <div class="logilegend panel"><span class="kicker">Calque logistique</span><span class="dim">Aucun relais logistique ni base de robots</span></div>
+    {/if}
+    {#if ui.layerShown && ui.layerLegend && (ui.layer === "ores" || ui.layer === "defense" || ui.layer === "intel" || ui.layer === "terrain")}
+      {@const d = layerDef(ui.layer)}
+      <div class="layerlegend panel">
+        <span class="kicker">Calque : {d.name}{#if keyOf(d.action)} <span class="key">{keyOf(d.action)}</span>{/if}</span>
+        {#each ui.layerLegend.rows as r}
+          <span class="row" class:dim={r.zero}><i class:hatch={r.hatch} class:edge={r.edge} style:--c={cssColor(r.color)}></i><span class="lbl">{r.label}</span><b class="num">{r.value}</b></span>
+        {/each}
+        {#if ui.layerLegend.note}<span class="dim small note">{ui.layerLegend.note}</span>{/if}
+      </div>
+      {#if ui.layerTip}
+        {@const t = ui.layerTip}
+        <div class="bottletip panel" style:left={`${t.x + 18}px`} style:top={`${t.y + 18}px`}><b style:color={cssColor(t.color)}>{t.title}</b>{#if t.text}<span>{t.text}</span>{/if}</div>
+      {/if}
+    {/if}
+    {#if ui.powerSel && !ui.powerView && !ui.logisticsView && !ui.bottleneckView && !ui.logiNet && !ui.layerShown}
+      {@const n = ui.powerSel}
+      <div class="logilegend panel">
+        <span class="kicker">{n.roots ? "Réseau de racines" : "Réseau électrique"}</span>
+        <span><i style:background={n.dead ? "#ff4a3d" : "#" + n.color.toString(16).padStart(6, "0")}></i>{#if n.roots}<span class="num">sève {n.prod} · sels {n.demand}&nbsp;/&nbsp;{n.cap}</span>{:else if n.dead}<b class="bad">sans production</b> <span class="num">· {n.demand}&nbsp;kW demandés</span>{:else}<span class="num">{n.demand}&nbsp;/&nbsp;{n.prod}&nbsp;kW</span>{#if n.sat < 1024}<b class="bad num">&nbsp;· {Math.round((n.sat / 1024) * 100)}&nbsp;% servis</b>{/if}{/if}</span>
+        {#if !n.roots && !n.dead}<span class="num" class:warn={n.autonomy >= 0 && n.autonomy < 60}>{n.autonomy < 0 ? "rien ne brûle" : "autonomie " + (n.autonomy >= 120 ? Math.round(n.autonomy / 60) + " min" : n.autonomy + " s")}</span>{/if}
+        <span class="sep"></span>
+        <span class="num">{#if !n.roots}{n.gens} générateur{n.gens > 1 ? "s" : ""} · {/if}{n.relays} {n.roots ? "racine" : "relais"}{n.roots && n.relays > 1 ? "s" : ""} · {n.machines} {n.roots ? "organe" : "machine"}{n.machines > 1 ? "s" : ""}{#if n.belts} · {n.belts} case{n.belts > 1 ? "s" : ""} de tapis{/if}</span>
       </div>
     {/if}
     {#if ui.bottleneckView}
@@ -203,7 +282,8 @@
   .arkpanel { padding: 9px 4px 9px 11px; min-width: 0; flex-shrink: 0; width: min(600px, calc(100vw - 545px)); height: var(--fixed-panel-h); display: flex; flex-direction: column; }
   .arkscroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; padding-right: 5px; }
   @media (max-width: 1080px) { .arkpanel :global(.mods.wide) { flex-direction: column; } .arkpanel :global(.wide .opts) { flex-wrap: wrap; } }
-  .pingbtn { position: absolute; right: 8px; top: 8px; width: 26px; height: 26px; display: grid; place-items: center; padding: 0; background: rgba(5, 10, 16, 0.75); border: 1px solid var(--line); color: var(--accent); cursor: pointer; }
+  /* sous la rangée des calques (LayerBar) */
+  .pingbtn { position: absolute; right: 8px; top: 43px; width: 26px; height: 26px; display: grid; place-items: center; padding: 0; background: rgba(5, 10, 16, 0.75); border: 1px solid var(--line); color: var(--accent); cursor: pointer; }
   .pingbtn:hover, .pingbtn.on { color: var(--amber); border-color: var(--amber); }
   .minimap { position: relative; padding: 5px; line-height: 0; flex-shrink: 0; }
   .minimap canvas { width: 220px; height: 220px; cursor: crosshair; image-rendering: pixelated; }
@@ -215,7 +295,10 @@
   .nowrap { white-space: nowrap; }
   .linecost { display: inline-flex; gap: 6px; align-items: center; }
   .linecost .bad, .mode .bad { color: var(--bad); }
-  .messages { position: absolute; left: 10px; bottom: 252px; display: flex; flex-direction: column; gap: 4px; pointer-events: none; max-width: 480px; }
+  /* bottom, largeur et hauteur : placeMsgs (game/msgPlace.ts) ; les plus anciens messages sont coupés en haut */
+  .messages { position: absolute; left: 10px; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 4px; pointer-events: none; overflow: hidden; }
+  .messages > .msg { flex-shrink: 0; max-width: 100%; }
+  .messages.narrow .msg { font-size: 12px; }
   .msg {
     display: flex; align-items: center; gap: 8px; padding: 5px 12px 5px 9px;
     background: linear-gradient(90deg, rgba(10, 20, 30, 0.92), rgba(10, 20, 30, 0.6));
@@ -229,13 +312,13 @@
   .msg.good :global(.ic) { color: var(--good); }
   .msg.chat { border-color: var(--amber); }
   .msg.chat :global(.ic) { color: var(--amber); }
-  .chatbox { position: absolute; left: 10px; bottom: 238px; padding: 6px 8px; display: flex; align-items: center; gap: 8px; color: var(--amber); }
-  .chatbox input { width: 380px; }
+  .chatbox { position: absolute; left: 10px; box-sizing: border-box; max-width: 400px; padding: 6px 8px; display: flex; align-items: center; gap: 8px; color: var(--amber); }
+  .chatbox input { flex: 1; min-width: 0; }
   .waiting { position: absolute; top: calc(var(--topbar-h, 48px) + 56px); left: 50%; transform: translateX(-50%); padding: 9px 16px; color: var(--warn); display: flex; align-items: center; gap: 9px; }
   .pausebar { position: absolute; top: calc(var(--topbar-h, 48px) + 10px); left: 50%; transform: translateX(-50%); padding: 7px 10px 7px 14px; color: var(--amber); display: flex; align-items: center; gap: 8px; letter-spacing: 0.08em; text-transform: uppercase; font-size: 12.5px; z-index: 20; }
   .pausebar button { margin-left: 8px; display: inline-flex; align-items: center; gap: 6px; text-transform: none; letter-spacing: 0; padding: 3px 9px; }
   .dot { width: 8px; height: 8px; background: var(--amber); box-shadow: 0 0 10px var(--amber); animation: blink 1.2s infinite; }
-  .replay { position: absolute; top: 60px; right: 10px; padding: 6px 10px; display: flex; gap: 4px; align-items: center; }
+  .replay { position: absolute; top: calc(var(--topright-h, 48px) + 12px); right: 10px; padding: 6px 10px; display: flex; gap: 4px; align-items: center; }
   .replay button { padding: 3px 8px; min-width: 34px; display: inline-flex; justify-content: center; }
   .perfbox { position: absolute; top: calc(var(--topbar-h, 48px) + 12px); left: 10px; padding: 9px 12px; font-size: 11.5px; display: flex; flex-direction: column; gap: 3px; pointer-events: none; }
   @keyframes slide { from { opacity: 0; transform: translateX(-10px); } }
@@ -243,6 +326,8 @@
   .floorbadge { position: absolute; left: 50%; top: calc(var(--topbar-h, 48px) + 102px); transform: translateX(-50%); padding: 6px 12px; font-size: 12px; z-index: 6; pointer-events: none; white-space: nowrap; }
   .logilegend { position: absolute; left: 50%; top: calc(var(--topbar-h, 48px) + 16px); transform: translateX(-50%); display: flex; gap: 10px; align-items: center; padding: 6px 12px; font-size: 11.5px; z-index: 7; pointer-events: none; white-space: nowrap; }
   .logilegend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  .logilegend .bad { color: var(--bad); }
+  .logilegend .warn { color: var(--amber); }
   .logilegend .sep { width: 1px; height: 14px; background: var(--line); }
   .bottlelegend { position: absolute; left: 16px; top: calc(var(--topbar-h, 48px) + 16px); display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; font-size: 11.5px; z-index: 7; pointer-events: none; white-space: nowrap; min-width: 170px; }
   .bottlelegend.shift { left: 330px; }
@@ -250,8 +335,14 @@
   .bottlelegend i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 6px; }
   .bottlelegend b { margin-left: auto; padding-left: 12px; }
   .bottletip { position: absolute; display: flex; flex-direction: column; gap: 2px; padding: 5px 9px; font-size: 12px; z-index: 8; pointer-events: none; white-space: nowrap; }
-  .bottlebtn { top: 38px; }
-  .bottlebtn.on { color: #3fd25a; border-color: #3fd25a; }
+  .layerlegend { position: absolute; left: 16px; top: calc(var(--topbar-h, 48px) + 16px); display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; font-size: 11.5px; z-index: 7; pointer-events: none; max-width: 380px; }
+  .layerlegend .row { display: flex; align-items: center; gap: 0; }
+  .layerlegend .lbl { flex: 1; }
+  .layerlegend i { display: inline-block; flex-shrink: 0; width: 11px; height: 11px; border-radius: 2px; margin-right: 6px; background: var(--c); }
+  .layerlegend i.hatch { background: repeating-linear-gradient(45deg, var(--c) 0 3px, transparent 3px 6px); border: 1px solid var(--c); }
+  .layerlegend i.edge { background: transparent; border: 2px solid var(--c); }
+  .layerlegend b { padding-left: 12px; white-space: nowrap; }
+  .layerlegend .note { white-space: normal; margin-top: 2px; }
   .powerlegend { position: absolute; left: 16px; top: calc(var(--topbar-h, 48px) + 16px); display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; font-size: 11.5px; z-index: 7; pointer-events: none; max-width: 300px; }
   .powerlegend i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
   .powerlegend .deadsw { background: repeating-linear-gradient(45deg, #ff4a3d 0 3px, transparent 3px 6px); border: 1px solid #ff4a3d; }

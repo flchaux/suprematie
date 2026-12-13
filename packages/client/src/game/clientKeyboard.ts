@@ -6,6 +6,8 @@
 import * as Ord from "@supreme/shared/orders.ts";
 import { BClass, Layer, hasTech } from "@supreme/shared";
 import { ui, pushMessage } from "./state.svelte.ts";
+import { toggleLayer } from "./clientLayers.ts";
+import { LAYERS, layerAvailable } from "./layers.ts";
 import { sfx } from "../audio/sound.ts";
 import { keymap, kb, keysChanged } from "./keys.svelte.ts";
 import { groupKey, digitOf, isModifierCode, actionDef } from "./keymap.ts";
@@ -18,6 +20,7 @@ import type { GameClient } from "./client.ts";
 import { selectAllArmy } from "./clientSelection.ts";
 import { harvestersOf } from "./clientOrders.ts";
 import { rotatableSelection } from "./clientBuildings.ts";
+import { STANCES } from "./stances.ts";
 import { syncJournal } from "./clientEvents.ts";
 import { setPlanSel } from "./clientPlans.ts";
 
@@ -105,6 +108,8 @@ export function runAction(c: GameClient, id: string, shift = false): void {
   }
   if (id.startsWith("camGo")) return c.recallBookmark(Number(id.slice(5)) - 1);
   if (id.startsWith("camSave")) return c.saveBookmark(Number(id.slice(7)) - 1);
+  const stance = STANCES.find((s) => s.id === id);
+  if (stance) return c.setStanceSelected(stance.k);
   switch (id) {
     case "attackMove":
       if (c.selected.size) c.setMode("attackMove");
@@ -138,6 +143,15 @@ export function runAction(c: GameClient, id: string, shift = false): void {
       break;
     case "ferry":
       if (ui.selUnits.some((g) => c.data!.units[g.kind].carry > 0 && c.data!.units[g.kind].layer === Layer.Air) && ui.selForeign < 0) c.setMode("ferryFrom");
+      break;
+    case "layMines":
+      c.minesMode();
+      break;
+    case "plantBeacon":
+      c.startBeacon();
+      break;
+    case "smoke":
+      c.smokeSelected();
       break;
     case "ping": {
       const g = c.mouse.inside ? c.groundAt(c.mouse.x, c.mouse.y) : null;
@@ -187,6 +201,12 @@ export function runAction(c: GameClient, id: string, shift = false): void {
     case "selectArmy":
       selectAllArmy(c);
       break;
+    case "selectWorkers":
+      void c.quickSelect("workers");
+      break;
+    case "selectFactories":
+      void c.quickSelect("factories");
+      break;
     case "idleEngineer":
       c.selectIdleEngineer(shift);
       break;
@@ -227,8 +247,18 @@ export function runAction(c: GameClient, id: string, shift = false): void {
       ui.showRecipes = !ui.showRecipes;
       break;
     case "bottleneckView":
-      ui.bottleneckView = !ui.bottleneckView;
+      toggleLayer("bottleneck");
       break;
+    case "powerLayer":
+    case "logisticsLayer":
+    case "oresLayer":
+    case "defenseLayer":
+    case "intelLayer":
+    case "terrainLayer": {
+      const l = LAYERS.find((x) => x.action === id);
+      if (l && layerAvailable(l.id, ui.me >= 0, ui.race)) toggleLayer(l.id);
+      break;
+    }
     case "journal":
       ui.showJournal = !ui.showJournal;
       syncJournal(c);

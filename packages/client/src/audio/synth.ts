@@ -406,6 +406,27 @@ function missile(sr: number, rng: Rng, size: number, rapid: boolean): Float32Arr
   return finish(o, sr);
 }
 
+/**
+ * Roquette non guidée (tirée en salve) : allumage sec, souffle déchiré qui file vers le grave en s'éloignant ; plus
+ * court, plus aigu et plus léger qu'un missile, pour qu'une salve de seize reste un crépitement de départs.
+ */
+function rocket(sr: number, rng: Rng, size: number): Float32Array {
+  const u = clamp01((size - 0.9) / 0.6);
+  const life = 0.16 + 0.12 * u;
+  const o = new Float32Array(Math.ceil((life * 4 + 0.3) * sr));
+  const p = (1.35 - 0.4 * u) * rng.range(0.92, 1.08);
+  // allumage
+  crack(o, sr, rng, { gain: 0.7, width: 0.0005, fc: 3200 * p, tau: 0.004 });
+  noiseLayer(o, sr, rng, { f: 1400 * p, q: 1, tau: 0.018, gain: 0.8 });
+  toneLayer(o, sr, { f0: 190 * p, f1: 70, tauPitch: 0.015, tau: 0.045, gain: 0.8 });
+  saturate(o, 2.2);
+  // souffle : bande qui descend en s'éloignant, déchirée par des turbulences rapides
+  const w1 = wobble(rng, 55, 3);
+  noiseLayer(o, sr, rng, { at: 0.003, f: (t) => (500 + 2600 * Math.exp(-t / (life * 1.2))) * p, q: 1.1, attack: 0.01, hold: life * 0.3, tau: life, gain: 0.6, am: (t) => 0.5 + 0.8 * w1(t) });
+  noiseLayer(o, sr, rng, { at: 0.003, mode: "hp", f: 5200, q: 0.7, attack: 0.008, tau: life * 0.6, gain: 0.14 });
+  return finish(o, sr);
+}
+
 /** Bombe larguée : déclic de la soute, sifflement qui descend en s'amplifiant. */
 function bomb(sr: number, rng: Rng, size: number): Float32Array {
   const u = clamp01((size - 1.3) / 0.5);
@@ -461,6 +482,34 @@ function orbital(sr: number, rng: Rng): Float32Array {
   const w2 = wobble(rng, 7, 3);
   noiseLayer(o, sr, rng, { at: 1.1, mode: "lp", f: 170, q: 0.7, color: "brown", attack: 0.25, tau: 0.5, gain: 0.35, am: (t) => 0.5 + w2(t) });
   return finish(o, sr);
+}
+
+/**
+ * Pas d'une grande unité qui marche : choc sourd dont la hauteur plonge, grondement du sol, gravats ; une machine
+ * claque en plus (métal), un organisme s'écrase (bruit mou). `size` : 0 (2,5 cases) à 1 (forteresse marchante).
+ */
+function footfall(sr: number, rng: Rng, size: number, metal: boolean): Float32Array {
+  const o = new Float32Array(Math.ceil((0.9 + 0.8 * size) * sr));
+  toneLayer(o, sr, { f0: 72 - 28 * size, f1: 30 - 8 * size, tauPitch: 0.05, tau: 0.16 + 0.22 * size, gain: 1.2 });
+  const w = wobble(rng, 9, 2);
+  noiseLayer(o, sr, rng, { mode: "lp", f: 150 - 60 * size, q: 0.7, color: "brown", attack: 0.008, tau: 0.22 + 0.3 * size, gain: 0.55, am: (t) => 0.7 + 0.6 * w(t) });
+  grains(o, sr, rng, { at: 0.02, dur: 0.25 + 0.2 * size, rate: 45, tauRate: 0.12, lo: 300, hi: 1400, tau: 0.004, gain: 0.07 });
+  if (metal) {
+    crack(o, sr, rng, { gain: 0.25, width: 0.0015, fc: 1800, tau: 0.01 });
+    modes(o, sr, 0.004, [[148 - 40 * size, 0.14, 0.14], [262 - 60 * size, 0.09, 0.09], [471 - 90 * size, 0.05, 0.05]]);
+  } else noiseLayer(o, sr, rng, { mode: "bp", f: (t) => 700 - 400 * Math.min(1, t / 0.08), q: 1.6, attack: 0.004, tau: 0.05, gain: 0.18 });
+  saturate(o, 1.6);
+  return finish(o, sr, 22);
+}
+
+/** Classe d'un pas (voir STEP_MIX) : taille 0, 1 ou 2, machine ou organisme. */
+export function stepClass(size: number, metal: boolean): number {
+  return Math.min(2, Math.max(0, Math.floor(size * 3))) * 2 + (metal ? 1 : 0);
+}
+
+/** Pas d'une grande unité, par classe (stepClass). */
+export function renderStep(cls: number, seed: number, sr: number): Float32Array {
+  return footfall(sr, new Rng(seed * 4241 + cls * 613 + 3), (cls >> 1) / 2, (cls & 1) === 1);
 }
 
 /** Plasma : claquement, corps rond dont la hauteur plonge (modulation de fréquence), énergie qui grésille. */
@@ -584,13 +633,15 @@ function laserBolt(sr: number, rng: Rng): Float32Array {
  * hauteur tremble (les raies deviennent des bandes : un grésillement électrique, pas un accord d'orgue),
  * saturées puis filtrées dans l'aigu, hachées à 71 Hz ; bourdon du générateur, air qui crépite, extinction.
  */
-function laserBeam(sr: number, rng: Rng, dur: number): Float32Array {
+function laserBeam(sr: number, rng: Rng, dur: number, twin = false): Float32Array {
   const o = new Float32Array(Math.ceil((dur + 0.45) * sr));
   const p = rng.range(0.96, 1.04);
   const rel = 0.09;
   const beam = new Float32Array(o.length);
   const rise = (t: number) => 1 + 0.05 * Math.min(1, t / dur);
-  for (const [f, g] of [[196, 0.5], [293.2, 0.4], [393.5, 0.35]] as [number, number][]) {
+  // double laser : un second faisceau un peu plus haut, qui bat contre le premier
+  const tones: [number, number][] = twin ? [[196, 0.42], [293.2, 0.34], [393.5, 0.3], [207.6, 0.36], [310.4, 0.3]] : [[196, 0.5], [293.2, 0.4], [393.5, 0.35]];
+  for (const [f, g] of tones) {
     const j = wobble(rng, 190, dur + 1);
     toneLayer(beam, sr, { f0: 0, fn: (t) => f * p * rise(t) * (0.965 + 0.07 * j(t)), shape: "saw", attack: 0.03, hold: dur, tau: rel, gain: g });
   }
@@ -609,7 +660,8 @@ function laserBeam(sr: number, rng: Rng, dur: number): Float32Array {
   // air qui brûle : souffle aigu instable, crépitements
   const w2 = wobble(rng, 48, dur + 1);
   noiseLayer(o, sr, rng, { mode: "hp", f: 4800, q: 0.7, attack: 0.03, hold: dur, tau: rel, gain: 0.16, am: (t) => 0.3 + 1.2 * w2(t) ** 2 });
-  grains(o, sr, rng, { at: 0.02, dur, rate: 60, tauRate: dur * 3, lo: 3000, hi: 8000, tau: 0.0015, gain: 0.2 });
+  // (double laser : l'impact grésille, crépitements deux fois plus serrés)
+  grains(o, sr, rng, { at: 0.02, dur, rate: twin ? 130 : 60, tauRate: dur * 3, lo: 3000, hi: 8000, tau: 0.0015, gain: twin ? 0.26 : 0.2 });
   // amorçage : claquement et glissement bref
   const start = new Float32Array(Math.ceil(0.3 * sr));
   crack(start, sr, rng, { gain: 0.8, width: 0.0005, fc: 4000, tau: 0.005 });
@@ -701,10 +753,10 @@ function spit(sr: number, rng: Rng): Float32Array {
   return finish(svf(o, sr, "lp", 5500, 0.7), sr);
 }
 
-/** Sons sans projectile de la simulation (au-delà de Proj) : mandibules d'insecte (corps-à-corps de la Souche) et vérins
- * d'un chenillard des Transhumants qui se déploie ou se replie. */
-export const PROJ_MANDIBLE = 14;
-export const PROJ_DEPLOY = 15;
+/** Sons sans projectile de la simulation (bien au-delà de Proj, qui peut grandir) : mandibules d'insecte (corps-à-corps
+ * de la Souche) et vérins d'un chenillard des Transhumants qui se déploie ou se replie. */
+export const PROJ_MANDIBLE = 100;
+export const PROJ_DEPLOY = 101;
 
 /**
  * Mandibules d'insecte : crépitement de chitine (train de petits clics secs), deux claquements de pinces qui
@@ -791,10 +843,10 @@ export function weaponSize(dmg: number, aoe: number): number {
 }
 
 /** Son d'une arme : taille arrondie au dixième, pour que des armes voisines partagent leurs tampons. Seuls un rayon
- * (8) et un jet de flammes (10) font un son tenu ; la durée d'une autre arme (câble tendu du grappin du Mâtin) ne
- * s'entend pas. */
+ * (8), un double laser (16) et un jet de flammes (10) font un son tenu ; la durée d'une autre arme (câble tendu du
+ * grappin du Mâtin) ne s'entend pas. */
 export function shotSpec(w: { proj: number; dmg: number; aoe: number; cooldown: number; sustain: number }): ShotSpec {
-  const held = w.proj === 8 || w.proj === 10;
+  const held = w.proj === 8 || w.proj === 10 || w.proj === 16;
   return { proj: w.proj, size: Math.round(weaponSize(w.dmg, w.aoe) * 10) / 10, rapid: w.cooldown <= 12, sustain: held ? w.sustain * 0.05 : 0 };
 }
 
@@ -831,7 +883,12 @@ export function renderShot(s: ShotSpec, seed: number, sr: number): Float32Array 
     case 12:
       return bite(sr, rng, s.size);
     case 13:
+    case 14:
       return spit(sr, rng);
+    case 15:
+      return rocket(sr, rng, s.size);
+    case 16:
+      return laserBeam(sr, rng, Math.max(0.6, s.sustain), true);
     case PROJ_MANDIBLE:
       return mandible(sr, rng, s.size);
     case PROJ_DEPLOY:
@@ -993,7 +1050,12 @@ export function shotMix(s: ShotSpec): Mix {
     case 12:
       return { target: -31 + 3 * up(0.85, 0.4), wet: 0.15, variants: 3 };
     case 13:
+    case 14:
       return { target: -30, wet: 0.15, variants: 3 };
+    case 15:
+      return { target: -31 + 3 * up(1, 0.6), wet: 0.3, variants: n };
+    case 16:
+      return { target: -31, wet: 0.2, variants: 2 };
     case PROJ_MANDIBLE:
       return { target: -31 + 3 * up(0.85, 0.45), wet: 0.12, variants: 4 };
     case PROJ_DEPLOY:
@@ -1014,6 +1076,8 @@ export const BOOM_MIX: Mix[] = [
   { target: -18, wet: 0.65, variants: 2 },
   { target: -16, wet: 0.7, variants: 1 },
 ];
+/** Mixage du pas d'une grande unité, par classe (stepClass) : bien en dessous des explosions, plus fort pour les plus grandes. */
+export const STEP_MIX: Mix[] = [0, 1, 2, 3, 4, 5].map((c) => ({ target: -33 + 2.5 * (c >> 1), wet: 0.45, variants: 3 }));
 /** Mixage de la frappe orbitale. */
 export const ORBITAL_MIX: Mix = { target: -19, wet: 0.5, variants: 1 };
 
@@ -1048,7 +1112,7 @@ export function loudness(x: Float32Array, sr: number): number {
 /** Travail de synthèse confié au Worker (audio/synthWorker.ts) : un tir, une explosion, la frappe orbitale ou la réponse du terrain. */
 export interface SynthJob {
   id: number;
-  kind: "shot" | "boom" | "orbital" | "ir";
+  kind: "shot" | "boom" | "orbital" | "ir" | "step";
   spec?: ShotSpec;
   cls?: number;
   seed: number;
@@ -1062,6 +1126,6 @@ export interface SynthResult {
 }
 
 export function runJob(j: SynthJob): SynthResult {
-  const chans = j.kind === "shot" ? [renderShot(j.spec!, j.seed, j.sr)] : j.kind === "boom" ? [renderExplosion(j.cls ?? 0, j.seed, j.sr)] : j.kind === "orbital" ? [renderOrbital(j.seed, j.sr)] : outdoorImpulse(j.sr);
+  const chans = j.kind === "shot" ? [renderShot(j.spec!, j.seed, j.sr)] : j.kind === "boom" ? [renderExplosion(j.cls ?? 0, j.seed, j.sr)] : j.kind === "orbital" ? [renderOrbital(j.seed, j.sr)] : j.kind === "step" ? [renderStep(j.cls ?? 0, j.seed, j.sr)] : outdoorImpulse(j.sr);
   return { id: j.id, chans, loud: j.kind === "ir" ? 1 : loudness(chans[0], j.sr) };
 }

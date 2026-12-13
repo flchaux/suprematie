@@ -4,16 +4,79 @@
 // colonne et couronne de taille ; buste (pivot « tourelle », sur l'axe) modelé droit puis penché de 14° vers l'avant :
 // cuve couchée en travers sous des plaques en proue, petite tête basse à œil unique, épaulières de trois lames, bloc
 // moteur et deux pots inclinés au dos ; bras qui descendent vers l'avant, avant-bras canons (pivot de frappe
-// « coup|… » au coude : ils remontent au tir). Le jeu balance chaque jambe d'une pièce autour de la hanche (un pivot
-// n'en porte pas un autre) : genoux fléchis et pieds longs pour que le pas se lise.
+// « coup|… » au coude : ils remontent au tir). Chaque jambe est découpée au genou (jambeGenou, matin.ts) : la cuisse
+// tourne à la hanche, le tibia (pivot « genou… ») plie au genou ; genoux fléchis et pieds longs pour que le pas se lise.
 // Équipements : arme, châssis, équipement (voir sim/src/ameliorations/table.rs et docs/spec/races.md).
 // Repère : +x à droite, +y en haut, +z vers l'avant. Les pièces « si: » ne comptent pas dans la taille du modèle.
 import type { Part, Vec3 } from "../types.ts";
 import { q, allege, coffre, penche, penchePt, suit, surSeg } from "./commun.ts";
-import { cote, entre, porte } from "./matin.ts";
+import { entre, jambeGenou, porte } from "./matin.ts";
 import { variantesBouvier } from "./variantes.ts";
+import { aeration, antenne, boulons, faisceau } from "../details.ts";
 
 const fin = (p: Part): Part => ({ ...p, fine: true });
+
+// ——— Aides de finition (partagées avec gardian.ts et berger.ts) ———
+
+/** Le vecteur `v` tourné comme une pièce de rotation `rot` (degrés, ordre XYZ). */
+export function tournePt(rot: Vec3 | undefined, v: Vec3): Vec3 {
+  const [a, b, c] = (rot ?? [0, 0, 0]).map((d) => (d * Math.PI) / 180);
+  let [x, y, z] = v;
+  [x, y] = [x * Math.cos(c) - y * Math.sin(c), x * Math.sin(c) + y * Math.cos(c)];
+  [x, z] = [x * Math.cos(b) + z * Math.sin(b), -x * Math.sin(b) + z * Math.cos(b)];
+  [y, z] = [y * Math.cos(a) - z * Math.sin(a), y * Math.sin(a) + z * Math.cos(a)];
+  return [x, y, z];
+}
+
+/** Point `l` du repère d'une pièce `base` (sa position et sa rotation), dans le repère de son parent. */
+export function dansPiece(base: Part, l: Vec3): Vec3 {
+  const o = base.pos ?? [0, 0, 0];
+  const r = tournePt(base.rot, l);
+  return [q(o[0] + r[0]), q(o[1] + r[1]), q(o[2] + r[2])];
+}
+
+/**
+ * Rangée de `n` rivets (têtes cubiques de demi-largeur `r`, pièce fine répétée) posée sur une pièce `base`, de `a` à `b`
+ * dans son repère local ; symétrique avec elle.
+ */
+export function rivets(base: Part, a: Vec3, b: Vec3, n: number, r = 0.014, color: Part["color"] = "steel"): Part {
+  const pa = dansPiece(base, a);
+  const pb = dansPiece(base, b);
+  const k = n > 1 ? 1 / (n - 1) : 0;
+  const w = q(r * 2);
+  return {
+    shape: "box", size: [w, w, w], pos: pa, rot: base.rot, color, fine: true, mirror: base.mirror,
+    ...(n > 1 ? { repeat: { count: n, step: [q((pb[0] - pa[0]) * k), q((pb[1] - pa[1]) * k), q((pb[2] - pa[2]) * k)] as Vec3 } } : {}),
+  };
+}
+
+/** Pièce répétée dépliée en copies (une jambe passée par `cote` doit retourner chaque copie, pas un pas commun). */
+export function deplie(p: Part): Part[] {
+  const r = p.repeat;
+  if (!r || r.turn || r.start) return [p];
+  const s = r.step ?? [0, 0, 0];
+  const o = p.pos ?? [0, 0, 0];
+  const { repeat: _r, ...seul } = p;
+  return Array.from({ length: r.count }, (_, i): Part => ({ ...seul, pos: [q(o[0] + s[0] * i), q(o[1] + s[1] * i), q(o[2] + s[2] * i)] }));
+}
+
+/**
+ * Plaque (ou grille) posée à plat sur le flanc extérieur (+x) d'un membre de `a` à `b` (segment dans le plan yz), de la
+ * fraction `t0` à `t1`, décalée de `n` vers l'avant, à l'écart `dx` du segment : `w` de large (en travers du membre),
+ * `ep` d'épaisseur ; une grille y regarde vers +x.
+ */
+export function flanc(a: Vec3, b: Vec3, t0: number, t1: number, n: number, dx: number, w: number, ep: number, p: Part): Part {
+  const c0 = surSeg(a, b, t0, n, dx);
+  const c1 = surSeg(a, b, t1, n, dx);
+  const vy = c1[1] - c0[1];
+  const vz = c1[2] - c0[2];
+  return { ...p, size: [w, q(Math.hypot(vy, vz)), ep], pos: [q((c0[0] + c1[0]) / 2), q((c0[1] + c1[1]) / 2), q((c0[2] + c1[2]) / 2)], rot: [q((Math.atan2(vz, vy) * 180) / Math.PI), 90, 0] };
+}
+
+/** `penche`, avec le pas des pièces répétées penché comme elles (le pas est donné dans le repère du parent). */
+export function pencheR(o: Vec3, deg: number, parts: Part[]): Part[] {
+  return penche(o, deg, parts).map((p): Part => (p.repeat?.step ? { ...p, repeat: { ...p.repeat, step: penchePt([0, 0, 0], deg, p.repeat.step) } } : p));
+}
 
 // ——— Articulations ———
 const HANCHE: Vec3 = [0.34, 1.8, -0.14];
@@ -32,7 +95,7 @@ const EPAULE_P = penchePt(AXE_BOUVIER, VOUTE_BOUVIER, EPAULE);
 const COUDE: Vec3 = [0.6, 2.24, 0.3];
 const RECUL = "coup|x,-7";
 
-const voute = (parts: Part[]): Part[] => penche(AXE_BOUVIER, VOUTE_BOUVIER, parts);
+const voute = (parts: Part[]): Part[] => pencheR(AXE_BOUVIER, VOUTE_BOUVIER, parts);
 
 // ——— Jambes (côté droit ; le côté gauche en miroir) ———
 
@@ -67,6 +130,16 @@ function jambe(): Part[] {
     { shape: "wedge", size: [0.08, 0.08, 0.22], pos: [P[0], 0.05, q(P[2] - 0.23)], rot: [0, 180, 0], color: "metal" },
     // durite de la hanche au genou
     fin({ shape: "tube", radius: 0.022, sides: 4, path: [surSeg(H, K, 0.05, -0.08, 0.1), surSeg(H, K, 0.55, -0.11, 0.11), surSeg(K, A, 0.15, -0.08, 0.1)], bend: 0.08, color: "copper" }),
+    // finitions : couronnes dentées de la hanche, du genou et de la cheville ; rivets des flasques, de la jambière et du
+    // pied ; grille du tibia ; flexibles derrière la cuisse et le long du métatarse
+    { shape: "gear", radius: 0.17, inner: 0.085, height: 0.03, count: 8, tooth: 0.03, pos: [q(H[0] + 0.135), H[1], H[2]], rot: [0, 0, 90], color: "dark", fine: true },
+    ...[0.09, -0.09].flatMap((n) => boulons(surSeg(H, K, 0.16, n, 0.1), surSeg(H, K, 0.84, n, 0.1), 3, "x", 0.015)),
+    ...boulons(surSeg(K, A, 0.16, 0.13), surSeg(K, A, 0.66, 0.13), 3, "z", 0.013),
+    flanc(K, A, 0.3, 0.62, -0.005, 0.062, 0.1, 0.012, { shape: "box", color: "black", fine: true }),
+    flanc(K, A, 0.3, 0.62, -0.005, 0.068, 0.12, 0.025, { shape: "grille", count: 4, color: "steel", fine: true }),
+    ...[-0.09, 0.09].flatMap((dx) => boulons([q(P[0] + dx), 0.125, q(P[2] - 0.08)], [q(P[0] + dx), 0.125, q(P[2] + 0.08)], 2, "y", 0.014)),
+    ...faisceau([surSeg(H, K, 0.12, -0.1, -0.08), surSeg(H, K, 0.5, -0.13, -0.08), surSeg(H, K, 0.88, -0.1, -0.08)], 2, 0.015, 0.035, [0, 0, 1], "rubber", { fine: true }),
+    fin({ shape: "tube", radius: 0.016, sides: 4, path: [surSeg(A, P, 0.1, -0.07, 0.04), surSeg(A, P, 0.9, -0.07, 0.04)], color: "rubber" }),
   ];
 }
 
@@ -100,20 +173,44 @@ function cuissard(): Part[] {
 // ——— Bassin et buste ———
 
 function bassin(): Part[] {
+  const tablier: Part = { shape: "box", size: [0.26, 0.28, 0.08], pos: [0, 1.72, 0.1], rot: [-14, 0, 0], color: "faction" };
   return [
     { shape: "box", size: [0.48, 0.28, 0.4], pos: [0, 1.86, -0.12], color: "dark" },
     { shape: "cylinder", sides: 6, radius: 0.07, height: 0.52, pos: [0, 1.8, -0.14], rot: [0, 0, 90], color: "steel" },
-    { shape: "box", size: [0.26, 0.28, 0.08], pos: [0, 1.72, 0.1], rot: [-14, 0, 0], color: "faction" },
+    tablier,
     { shape: "box", size: [0.34, 0.34, 0.04], pos: [0, 1.72, -0.36], rot: [10, 0, 0], color: "dry" },
     // colonne et couronne de taille, faisceaux de câbles
     { shape: "cylinder", sides: 6, radius: 0.11, height: 0.24, pos: [0, 2.04, -0.1], color: "dark" },
     { shape: "cylinder", sides: 10, radius: 0.2, height: 0.06, pos: [0, 2.13, -0.08], color: "steel" },
+    // finitions : couronne dentée de taille, rivets du tablier, grilles des flancs du bassin
+    { shape: "gear", radius: 0.235, inner: 0.15, height: 0.035, count: 10, tooth: 0.04, pos: [0, 2.085, -0.08], color: "dark", fine: true },
+    rivets(tablier, [0.1, 0.11, 0.045], [0.1, -0.11, 0.045], 3),
+    rivets(tablier, [-0.1, 0.11, 0.045], [-0.1, -0.11, 0.045], 3),
+    ...aeration([0, 1.94, -0.325], [0.3, 0.09, 0.03], 3, [0, 180, 0], "steel", { fine: true }),
   ];
 }
 
 /** Buste modelé droit (il est penché ensuite) : cuve, plaques en proue, tête, épaulières, bloc moteur et pots. */
 function torse(): Part[] {
+  const proue: Part = { shape: "bevel", size: [0.3, 0.46, 0.09], pos: [0.15, 2.74, 0.2], rot: [-6, 20, 0], bevel: 0.025, color: "faction", mirror: true };
+  const basse: Part = { shape: "box", size: [0.5, 0.16, 0.1], pos: [0, 2.48, 0.14], rot: [18, 0, 0], color: "steel" };
+  const epauliere: Part = { shape: "bevel", size: [0.32, 0.08, 0.46], pos: [0.53, 3.03, -0.05], rot: [0, 0, -16], bevel: 0.025, color: "faction", mirror: true };
+  const lame: Part = { shape: "box", size: [0.28, 0.07, 0.42], pos: [0.66, 2.93, -0.05], rot: [0, 0, -38], color: "rust", mirror: true };
   return [
+    // finitions : rivets de la proue, de la plaque basse et des épaulières ; grille du bloc moteur ; deux réservoirs
+    // cerclés aux flancs du bloc ; flexibles vers les épaules ; volant de vanne au bout de la cuve
+    rivets(proue, [0.115, 0.18, 0.047], [0.115, -0.18, 0.047], 3),
+    rivets(proue, [-0.1, 0.18, 0.047], [-0.1, -0.18, 0.047], 3),
+    rivets(basse, [-0.21, 0, 0.052], [0.21, 0, 0.052], 5),
+    rivets(epauliere, [0.06, 0.042, -0.19], [0.06, 0.042, 0.19], 4),
+    rivets(lame, [0, 0.037, -0.17], [0, 0.037, 0.17], 3, 0.013),
+    ...aeration([0, 2.7, -0.655], [0.36, 0.26, 0.04], 5, [0, 180, 0], "steel", { fine: true }),
+    { shape: "capsule", radius: 0.075, height: 0.38, sides: 8, pos: [0.31, 2.7, -0.5], color: "metal", mirror: true },
+    { shape: "cylinder", sides: 6, radius: 0.081, height: 0.022, pos: [0.31, 2.6, -0.5], color: "copper", mirror: true, fine: true, repeat: { count: 2, step: [0, 0.2, 0] } },
+    fin({ shape: "tube", radius: 0.016, sides: 4, path: [[0.12, 2.92, -0.46], [0.24, 3.0, -0.3], [0.34, 2.95, -0.16]], color: "rubber", mirror: true }),
+    { shape: "cylinder", sides: 8, radius: 0.07, height: 0.016, pos: [-0.43, 2.58, -0.14], rot: [0, 0, 90], color: "red", fine: true },
+    { shape: "box", size: [0.012, 0.13, 0.016], pos: [-0.43, 2.58, -0.14], color: "red", fine: true },
+    { shape: "box", size: [0.03, 0.04, 0.04], pos: [-0.42, 2.58, -0.14], color: "steel", fine: true },
     { shape: "cylinder", sides: 10, radius: 0.17, height: 0.12, pos: [0, 2.2, -0.08], color: "dark" },
     // ventre étroit à lames, cuve couchée en travers cerclée de cuivre
     { shape: "box", size: [0.42, 0.3, 0.38], pos: [0, 2.38, -0.06], color: "metal" },
@@ -122,9 +219,9 @@ function torse(): Part[] {
     { shape: "torus", radius: 0.32, tube: 0.035, sides: 10, pos: [0.33, 2.76, -0.12], rot: [0, 0, 90], color: "copper" },
     { shape: "box", size: [0.04, 0.5, 0.06], pos: [-0.3, 2.76, 0.17], rot: [-6, 0, 0], color: "rust", fine: true },
     // proue : deux plaques d'équipe en V, arête rouillée, plaque basse, pièce rapportée
-    { shape: "bevel", size: [0.3, 0.46, 0.09], pos: [0.15, 2.74, 0.2], rot: [-6, 20, 0], bevel: 0.025, color: "faction", mirror: true },
+    proue,
     { shape: "box", size: [0.08, 0.46, 0.07], pos: [0, 2.74, 0.27], rot: [-6, 0, 0], color: "rust" },
-    { shape: "box", size: [0.5, 0.16, 0.1], pos: [0, 2.48, 0.14], rot: [18, 0, 0], color: "steel" },
+    basse,
     fin({ shape: "box", size: [0.15, 0.13, 0.03], pos: [-0.18, 2.86, 0.235], rot: [-6, -20, 0], color: "rust" }),
     { shape: "wedge", size: [0.5, 0.12, 0.3], pos: [0, 3.08, -0.04], color: "dark" },
     // tête basse : caisson, visière, œil unique, capteurs de joue
@@ -136,12 +233,11 @@ function torse(): Part[] {
     // épaules : support, roulement, épaulière de trois lames superposées
     { shape: "box", size: [0.18, 0.16, 0.22], pos: [0.36, 2.86, -0.08], color: "dark", mirror: true },
     { shape: "cylinder", sides: 10, radius: 0.13, height: 0.16, pos: EPAULE, rot: [0, 0, 90], color: "steel", mirror: true },
-    { shape: "bevel", size: [0.32, 0.08, 0.46], pos: [0.53, 3.03, -0.05], rot: [0, 0, -16], bevel: 0.025, color: "faction", mirror: true },
-    { shape: "box", size: [0.28, 0.07, 0.42], pos: [0.66, 2.93, -0.05], rot: [0, 0, -38], color: "rust", mirror: true },
+    epauliere,
+    lame,
     fin({ shape: "box", size: [0.22, 0.05, 0.36], pos: [0.74, 2.8, -0.05], rot: [0, 0, -58], color: "metal", mirror: true }),
     // dos : bloc moteur, grille, deux pots inclinés vers l'arrière, durites vers les épaules
     { shape: "bevel", size: [0.46, 0.4, 0.26], pos: [0, 2.7, -0.52], bevel: 0.04, color: "dark" },
-    ...[2.6, 2.7, 2.8].map((y): Part => fin({ shape: "box", size: [0.38, 0.03, 0.03], pos: [0, y, -0.66], color: "black" })),
     { shape: "cylinder", sides: 6, radius: 0.05, height: 0.6, pos: [0.15, 3.04, -0.62], rot: [-24, 0, 0], color: "rust", mirror: true },
     fin({ shape: "cylinder", sides: 6, radius: 0.056, height: 0.03, pos: [0.15, 3.315, -0.742], rot: [-24, 0, 0], color: "amber", mirror: true }),
     fin({ shape: "tube", radius: 0.025, sides: 4, path: [[0.2, 2.62, -0.42], [0.42, 2.8, -0.16]], color: "copper", mirror: true }),
@@ -151,9 +247,14 @@ function torse(): Part[] {
 /** Bras (repère du modèle) : de l'épaule penchée au coude, plaque de bras, vérin, coude. */
 function bras(): Part[] {
   const [E, C] = [EPAULE_P, COUDE];
+  const plaque = entre(surSeg(E, C, 0.12, 0.01, 0.075), surSeg(E, C, 0.7, 0.01, 0.075), 0.035, 0.19, { shape: "box", color: "faction", mirror: true });
+  const l = plaque.size?.[1] ?? 0.3;
   return [
     entre(E, C, 0.13, 0.15, { shape: "box", color: "metal", mirror: true }),
-    entre(surSeg(E, C, 0.12, 0.01, 0.075), surSeg(E, C, 0.7, 0.01, 0.075), 0.035, 0.19, { shape: "box", color: "faction", mirror: true }),
+    plaque,
+    // finitions : rivets de la plaque de bras, couronne dentée du coude, flexible le long du bras
+    rivets(plaque, [0.02, q(l * 0.38), 0], [0.02, q(-l * 0.38), 0], 3, 0.013),
+    fin({ shape: "tube", radius: 0.016, sides: 4, path: [surSeg(E, C, 0.1, -0.09, -0.02), surSeg(E, C, 0.5, -0.1, -0.03), surSeg(E, C, 0.92, -0.08, -0.02)], color: "rubber", mirror: true }),
     fin(entre(surSeg(E, C, 0.55, 0.02, 0.08), surSeg(E, C, 0.9, 0.02, 0.08), 0.03, 0.16, { shape: "box", color: "rust", mirror: true })),
     fin(entre(surSeg(E, C, 0.1, 0.08), surSeg(E, C, 0.85, 0.08), 0.022, 0, { shape: "cylinder", sides: 6, color: "light", mirror: true })),
     { shape: "cylinder", sides: 6, radius: 0.09, height: 0.2, pos: C, rot: [0, 0, 90], color: "dark", mirror: true },
@@ -161,7 +262,8 @@ function bras(): Part[] {
 }
 
 function buste(): Part[] {
-  return porte("tourelle", AXE_BOUVIER, [...voute(torse()), ...bras()]);
+  // antenne fouet derrière la tête, d'aplomb (elle suit le buste penché sans se pencher)
+  return porte("tourelle", AXE_BOUVIER, [...voute(torse()), ...bras(), ...suit(AXE_BOUVIER, VOUTE_BOUVIER, [-0.1, 3.13, 0.17], antenne([-0.1, 3.13, 0.17], 0.34, "amber"))]);
 }
 
 // ——— Armes (avant-bras, origine au coude ; elles suivent le buste) ———
@@ -169,10 +271,18 @@ function buste(): Part[] {
 /** Canons d'origine : caisson, tube à manchon, frein de bouche, poignée, bande de munitions. */
 function canons(): Part[] {
   const [x, y, z] = COUDE;
+  const flasque: Part = { shape: "box", size: [0.03, 0.15, 0.34], pos: [q(x + 0.095), q(y - 0.01), q(z + 0.16)], color: "rust", mirror: true, fine: true };
   return porte(`sauf:drover_rotary+drover_breach#${RECUL}#canons`, COUDE, [
     { shape: "bevel", size: [0.17, 0.2, 0.5], pos: [x, q(y - 0.02), q(z + 0.2)], bevel: 0.03, color: "dark", mirror: true },
     { shape: "box", size: [0.18, 0.035, 0.4], pos: [x, q(y + 0.095), q(z + 0.2)], color: "faction", mirror: true },
-    { shape: "box", size: [0.03, 0.15, 0.34], pos: [q(x + 0.095), q(y - 0.01), q(z + 0.16)], color: "rust", mirror: true, fine: true },
+    flasque,
+    // finitions : rivets de la flasque, bagues de refroidissement du tube, frette d'équipe du manchon, chargeur
+    // tambour sous le caisson, joints du capot
+    rivets(flasque, [0.017, 0.05, -0.14], [0.017, 0.05, 0.14], 4, 0.012),
+    { shape: "cylinder", sides: 6, radius: 0.05, height: 0.022, pos: [x, y, q(z + 0.84)], rot: [90, 0, 0], color: "dark", mirror: true, fine: true, repeat: { count: 2, step: [0, 0, 0.16] } },
+    { shape: "cylinder", sides: 6, radius: 0.067, height: 0.03, pos: [x, y, q(z + 0.56)], rot: [90, 0, 0], color: "faction", mirror: true, fine: true },
+    { shape: "cylinder", sides: 8, radius: 0.085, height: 0.1, pos: [x, q(y - 0.16), q(z + 0.08)], rot: [0, 0, 90], color: "rust", mirror: true, fine: true },
+    { shape: "box", size: [0.012, 0.012, 0.36], pos: [q(x - 0.045), q(y + 0.114), q(z + 0.2)], color: "black", mirror: true, fine: true, repeat: { count: 2, step: [0.09, 0, 0] } },
     { shape: "cylinder", sides: 6, radius: 0.06, height: 0.32, pos: [x, y, q(z + 0.6)], rot: [90, 0, 0], color: "metal", mirror: true },
     { shape: "cylinder", sides: 6, radius: 0.038, height: 0.74, pos: [x, y, q(z + 0.86)], rot: [90, 0, 0], color: "steel", mirror: true },
     { shape: "box", size: [0.1, 0.075, 0.12], pos: [x, y, q(z + 1.22)], color: "dark", mirror: true },
@@ -310,7 +420,7 @@ function telemetre(): Part[] {
 /** Modèle complet du Bouvier. */
 export function bouvier(): Part[] {
   const jambes = (pre: string, parts: () => Part[]): Part[] =>
-    ([["jambe_d", 1], ["jambe_g", -1]] as [string, number][]).flatMap(([nom, s]) => porte(`${pre}${nom}`, [q(HANCHE[0] * s), HANCHE[1], HANCHE[2]], parts().map((p) => cote(s, p))));
+    ([["jambe_d", 1], ["jambe_g", -1]] as [string, number][]).flatMap(([nom, s]) => jambeGenou(pre, nom, s, HANCHE, GENOU, parts()));
   return [
     ...jambes("", jambe),
     ...jambes("si:drover_servo#", servo),

@@ -2,10 +2,15 @@
 // de leur avancement, coûts et réserves, choix du prochain chantier parmi les builders (builders.ts),
 // recyclage des épaves et récolte du commandant quand il n'y a rien à construire.
 import type { BotUnit, Cmd } from "@supreme/shared";
-import { build, move, target, harvest, O, smeltRecipe } from "@supreme/shared";
+import { build, move, stop, target, harvest, O, smeltRecipe, Layer } from "@supreme/shared";
 import { TILE, dist2 } from "./util.ts";
 import type { Module, Placement, Slot, CellSlot } from "./layout.ts";
 import { engBuilders } from "./builders.ts";
+import { stalled } from "./fuel.ts";
+import { oreLeft } from "./mines.ts";
+import { trackWired } from "./power.ts";
+import { route } from "./paths.ts";
+import { kindPowers } from "./intel.ts";
 import type { SkirmishAI } from "./ai.ts";
 
 export interface Project {
@@ -29,6 +34,12 @@ export interface Project {
 
 /** code de l'ordre de récolte du commandant (Order::Harvest) dans BotUnit.order */
 const ORDER_HARVEST = 16;
+/** code de l'ordre de construction (Order::Build) */
+const ORDER_BUILD = 6;
+/** code de l'ordre de recyclage (Order::Reclaim) */
+const ORDER_RECLAIM = 8;
+/** Chantiers qui rallument une base à l'arrêt : en panne, le commandant ne travaille qu'à ceux-là (voir `engineers`). */
+const RESCUE = new Set(["fuel", "fueldepot", "rescuegen"]);
 
 export interface SpotState {
   kind: number;
@@ -69,23 +80,41 @@ export function engineers(ai: SkirmishAI, out: Cmd[]): void {
   // ordres
   let started = 0;
   const cmdId = ai.me.commander;
+  const dark = stalled(ai);
   for (const u of builders) {
     // commandant à l'abri : il garde son chantier mais n'y retourne qu'une fois le danger passé
     if (u.id === cmdId && (ai.tick < ai.cmdHoldUntil || ai.tick < ai.cmdFightUntil)) continue;
     const p = ai.busy.get(u.id);
+    // économie à l'arrêt : le commandant lâche un chantier qui ne rallume pas la base (il y attendrait un fer qui ne
+    // viendra plus) pour la mine de combustible ou la récolte du fer qui manque. Sans cela (graine 7102, base rasée par
+    // un rush pendant que l'armée attaquait), il restait jusqu'à la fin sur une tourelle, sans courant ni fer.
+    if (p && dark && u.id === cmdId && !RESCUE.has(p.name)) {
+      p.builders = p.builders.filter((id) => id !== u.id);
+      ai.busy.delete(u.id);
+      if (u.order === ORDER_BUILD) out.push(stop([u.id]));
+      continue;
+    }
     if (p) {
       if (u.nOrders === 0 && ai.tick - p.lastIssue > 25) issue(ai, p, u, out);
       continue;
     }
+    // recyclage en cours (seulement s'il recycle encore : la simulation a pu lui donner depuis une reconstruction
+    // automatique ; sans cela, graine 7102, le commandant y restait sept minutes, base en panne et sans fer)
     if (ai.reclaiming.has(u.id)) {
-      if (u.nOrders > 0) continue;
+      if (u.nOrders > 0 && u.order === ORDER_RECLAIM) continue;
       ai.reclaiming.delete(u.id);
+    }
+    // économie à l'arrêt : un chantier hors de nos projets (reconstruction automatique) attend à un dépôt un fer qui ne
+    // viendra plus ; le commandant le lâche pour récolter ce fer (harvestIdle)
+    if (dark && u.id === cmdId && u.order === ORDER_BUILD) {
+      out.push(stop([u.id]));
+      continue;
     }
     if (u.nOrders > 0 && u.id !== cmdId) continue;
     // commandant : un déplacement ou une récolte (ordre sans fin) n'empêche pas de lui confier un chantier
     if (u.nOrders > 0 && u.order !== 1 && u.order !== 2 && u.order !== ORDER_HARVEST) continue;
     // aider un grand projet
-    const help = ai.projects.find((q) => q.builders.length < 3 && remaining(ai, q) >= 8 && (!q.remote || u.id !== cmdId));
+    const help = ai.projects.find((q) => q.builders.length < 3 && remaining(ai, q) >= 8 && (!q.remote || u.id !== cmdId) && !(dark && u.id === cmdId && !RESCUE.has(q.name)));
     if (help) {
       help.builders.push(u.id);
       ai.busy.set(u.id, help);
@@ -112,6 +141,11 @@ export function engineers(ai: SkirmishAI, out: Cmd[]): void {
     }
     reclaim(ai, u, out);
   }
+  // LOUD, économie à la demande : tous nos ingénieurs ont-ils un chantier ? (au bout de 20 s, factories.ts en commande un
+  // de plus ; un ingénieur qui recycle ou attend est inactif)
+  const idle = builders.some((u) => u.id !== cmdId && !ai.busy.has(u.id));
+  if (idle || builders.every((u) => u.id === cmdId)) ai.engBusySince = 0;
+  else if (!ai.engBusySince) ai.engBusySince = ai.tick;
 }
 
 export function remaining(ai: SkirmishAI, p: Project): number {
@@ -234,6 +268,19 @@ export function issue(ai: SkirmishAI, p: Project, u: BotUnit, out: Cmd[]): void 
     cy = p.places[i].y;
   }
   let first = true;
+  // LOUD, chemins sûrs : un bâtisseur qui part loin (module éloigné) contourne les cellules où l'ennemi est présent, par
+  // des points de passage avant son premier chantier (budget : la moitié de sa puissance ; un ingénieur n'en a pas)
+  const p0 = order.length ? p.places[order[0]] : null;
+  if (p0 && ai.level !== "facile" && dist2(u.x, u.y, p0.x * TILE + TILE / 2, p0.y * TILE + TILE / 2) > (REMOTE_TRIP * TILE) ** 2) {
+    const d = ai.ctx.data.units[u.kind];
+    const r = route(ai, u.x, u.y, p0.x * TILE + TILE / 2, p0.y * TILE + TILE / 2, kindPowers(ai.ctx.data).units[u.kind].ground * 0.5, d.layer === Layer.Land);
+    if (r && r.length) {
+      for (const [wx, wy] of r) {
+        out.push(move([u], wx, wy, !first));
+        first = false;
+      }
+    }
+  }
   for (const i of order) {
     const pl = p.places[i];
     out.push(build([u.id], pl.kind, pl.x, pl.y, pl.dir, !first));
@@ -241,6 +288,9 @@ export function issue(ai: SkirmishAI, p: Project, u: BotUnit, out: Cmd[]): void 
   }
   p.lastIssue = ai.tick;
 }
+
+/** Trajet (cases) au-delà duquel un bâtisseur passe par un chemin sûr (`issue`). */
+const REMOTE_TRIP = 40;
 
 /** Coût total d'une liste de placements. */
 export function costOf(ai: SkirmishAI, places: Placement[]): number[] {
@@ -278,6 +328,7 @@ export function reserveEst(ai: SkirmishAI, est: number[], res: number[]): void {
 }
 
 export function newProject(ai: SkirmishAI, name: string, places: Placement[], extra: Partial<Project> = {}): Project {
+  if (extra.module) trackWired(ai, places);
   return {
     id: ai.nextProject++,
     name,
@@ -324,6 +375,9 @@ export function startProject(ai: SkirmishAI, u: BotUnit): Project | null {
       if (b.prio >= 780 && !saving) {
         reserveEst(ai, b.est, res);
         saving = true;
+        const s = ai.buildSave;
+        if (s && s.name === b.name && ai.tick - s.tick < 200) Object.assign(s, { est: b.est, tick: ai.tick });
+        else ai.buildSave = { name: b.name, est: b.est, tick: ai.tick, since: ai.tick };
       }
       continue;
     }
@@ -397,14 +451,18 @@ export function reclaim(ai: SkirmishAI, u: BotUnit, out: Cmd[]): void {
  */
 export function harvestIdle(ai: SkirmishAI, u: BotUnit, out: Cmd[]): boolean {
   const [bx, by] = ai.baseCenter();
+  // économie à l'arrêt : aussi les gisements sous nos extracteurs arrêtés (la récolte ne demande que le gisement)
+  const dark = stalled(ai);
   let best: SpotState | null = null;
   let bs = Infinity;
   for (const s of ai.spots) {
-    if (s.st !== 0 || ai.projects.some((p) => p.spot === s)) continue;
+    if ((s.st !== 0 && !(dark && s.st === 1)) || ai.projects.some((p) => p.spot === s)) continue;
     const r = smeltRecipe(ai.ctx.data, s.kind);
     if (r < 0 || !ai.has(ai.ctx.data.recipes[r].tech)) continue;
+    // gisement épuisé pour nous : la récolte n'en tire plus rien (mines.ts)
+    if (oreLeft(ai, s) === 0) continue;
     if (dist2(s.x * TILE, s.y * TILE, bx, by) > (30 * TILE) ** 2) continue;
-    if (ai.ctx.sim.tileInfo(s.x, s.y) > 0) continue;
+    if (!dark && ai.ctx.sim.tileInfo(s.x, s.y) > 0) continue;
     // le produit le plus rare d'abord, puis le plus proche
     const score = ai.stock(ai.ctx.data.recipes[r].output[0]) * 4 * TILE + Math.sqrt(dist2(s.x * TILE, s.y * TILE, u.x, u.y));
     if (score < bs) {

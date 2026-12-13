@@ -12,7 +12,10 @@ import { landingBuilders, isolated } from "./landing.ts";
 import { landComponents } from "./land.ts";
 import { pickTarget } from "./strategy.ts";
 import { newProject, busProject, type Project, type SpotState } from "./engineers.ts";
-import { fuelShort, fuelBuilders } from "./fuel.ts";
+import { fuelShort, fuelWeak, fuelBuilders } from "./fuel.ts";
+import { planPowerGen, repowerBuilder } from "./power.ts";
+import { feedBuilders } from "./feed.ts";
+import { oreOpen } from "./mines.ts";
 import type { SkirmishAI } from "./ai.ts";
 
 export interface EngBuilder {
@@ -47,8 +50,9 @@ export function engBuilders(ai: SkirmishAI, u: BotUnit): EngBuilder[] {
       continue;
     }
     // énergie
-    // un réseau qui manque de combustible n'a pas besoin de générateurs de plus (voir fuelBuilders)
-    const starved = ai.powerLow.has(m) && !fuelShort(ai);
+    // un réseau qui manque de combustible n'a pas besoin de générateurs de plus (voir fuelBuilders), ni une base dont
+    // les puits ont faibli : il lui faut des puits neufs
+    const starved = ai.powerLow.has(m) && !fuelShort(ai) && !fuelWeak(ai);
     if ((m.prod < m.use * 1.1 + 60 || starved) && ai.dryGens < 3) {
       L.push({
         name: "power" + m.id,
@@ -56,7 +60,7 @@ export function engBuilders(ai: SkirmishAI, u: BotUnit): EngBuilder[] {
         remote: m.id > 0,
         est: [10, 8],
         make: () => {
-          const g = ai.planner.planGenerator(m);
+          const g = planPowerGen(ai, m);
           if (!g) return null;
           m.prod += 400;
           ai.powerLow.delete(m);
@@ -76,6 +80,10 @@ export function engBuilders(ai: SkirmishAI, u: BotUnit): EngBuilder[] {
         const plate = ore === it.iron_ore ? it.iron_plate : it.copper_plate;
         const low = ai.stock(plate) < (ore === it.iron_ore ? 90 : 50);
         prio = (ore === it.iron_ore ? 720 : 715) - ext * 8 + (low ? 140 : 0);
+        // cuivre en excès pendant que le fer manque : les extracteurs de cuivre attendent (le cuivre s'entassait à 500
+        // pendant que le fer restait sous le coût d'un extracteur, graine 7102 ; seuil abaissé de 300 à 200 : graine 7304,
+        // une mine de cuivre à 95 placements prenait à 9 minutes le fer du module technologique, cuivre à 240 et montant)
+        if (ore === it.copper_ore && ext >= 1 && ai.stock(it.copper_plate) > 200 && ai.stock(it.iron_plate) < 150) prio = 0;
         if (m.id > 0 && ext < (ore === it.iron_ore ? 2 : 1)) prio = 905 - m.id;
       }
       if (prio > 0 && m.feeders < 12) {
@@ -95,7 +103,9 @@ export function engBuilders(ai: SkirmishAI, u: BotUnit): EngBuilder[] {
       if (k >= 0) {
         const type = pend[k];
         let prio = 800 - m.id * 50;
-        if (type === "lab" || type.startsWith("A:pack")) prio += P.techBias;
+        // module technologique : tous ses emplacements portent le goût de la personnalité pour la recherche (Tech : 850,
+        // au-dessus du seuil où les usines laissent les plaques aux chantiers, voir buildWaits)
+        if (type === "lab" || type.startsWith("A:pack") || m.role === "tech") prio += P.techBias;
         if (type.startsWith("factory")) prio += P.name === "rush" ? 80 : 20;
         // première usine (et ses fournisseurs) : avant tout le reste (ingénieurs et armée en dépendent)
         if ((isFactoryEntry(ai, type) || pend.slice(0, 4).includes("factory:land_factory")) && !hasFactorySlot(ai)) prio = 985;
@@ -124,7 +134,9 @@ export function engBuilders(ai: SkirmishAI, u: BotUnit): EngBuilder[] {
   // défenses
   if (ai.has(ai.ids.t.light_defense)) {
     const minutes = ai.tick / 1200;
-    const want = Math.min(P.turrets + Math.floor(minutes / 8) * (P.turrets > 4 ? 2 : 1), P.turrets * 3 + 2);
+    // plafond selon ce qu'il y a à défendre : trois par module de plus (chaque module est une base à part, près de
+    // ses gisements)
+    const want = Math.min(P.turrets + Math.floor(minutes / 8) * (P.turrets > 4 ? 2 : 1), P.turrets * 3 + 2 + 3 * (mods.length - 1));
     const threatened = ai.underPressure;
     // antiaérien : quand l'aviation ennemie dépasse notre défense (la moitié des tourelles au plus)
     // (sur une île, l'ennemi vient par les airs : trois tourelles d'avance, et le double quand il vole)
@@ -132,17 +144,43 @@ export function engBuilders(ai: SkirmishAI, u: BotUnit): EngBuilder[] {
     const wantAA = ai.level !== "facile" && ai.has(ai.ids.t.aa_turret) && (ai.airRatio > 0.4 || (island && ai.turretsAA < 3)) && ai.turretsAA < Math.min(12, (island ? 4 : 2) + ai.airRatio * 4);
     const airRaid = ai.army.threat && ai.army.threat.air > 0 && ai.tick - ai.army.threat.tick < 200;
     if (ai.turretsPlanned < want || (threatened && ai.turretsPlanned < want + 4) || wantAA) {
-      const heavy = ai.has(ai.ids.t.heavy_turret) && ai.stock(it.steel) > 60 && ai.stock(it.ammo) > 20 && ai.turretsPlanned % 2 === 1;
       const aa = wantAA && (ai.turretsAA * 2 <= ai.turretsPlanned || airRaid) && ai.stock(it.steel) > 8;
-      const kind = aa ? ai.ids.b.aa_turret : heavy ? ai.ids.b.heavy_turret : ai.ids.b.light_turret;
-      L.push({ name: "turret", prio: (threatened || (aa && airRaid) ? 870 : aa ? 760 : 560) + P.defenseBias, est: aa ? [0, 0, 8, 0, 4] : heavy ? [0, 0, 20, 0, 5] : [12, 0, 0, 4, 2], make: () => makeTurret(ai, kind) });
+      const kind = aa ? ai.ids.b.aa_turret : groundTurret(ai);
+      const est = aa ? [0, 0, 8, 0, 4] : (TURRET_EST.get(ai.ctx.data.buildings[kind].key) ?? [12, 0, 0, 4, 2]);
+      L.push({ name: "turret", prio: (threatened || (aa && airRaid) ? 870 : aa ? 760 : 560) + P.defenseBias, est, make: () => makeTurret(ai, kind) });
     }
+    // station de réparation au milieu des défenses : une pour cinq tourelles, trois au plus
+    const rs = ai.ids.b.repair_station;
+    if (rs !== undefined && ai.level !== "facile" && ai.has(ai.ids.t.engineer3) && ai.repairPlanned < Math.min(3, Math.floor(ai.turretsPlanned / 5)) && ai.stock(it.steel) > 40 && ai.stock(it.circuit) > 20) {
+      L.push({ name: "repair", prio: 530 + P.defenseBias, est: [0, 0, 12, 6, 8], make: () => makeTurret(ai, rs) });
+    }
+    // défense antimissile tactique : dès qu'un adversaire a des missiles tactiques (lanceurs, lance-missiles mobiles,
+    // croiseurs lance-missiles) ; deux, plus une par paire de tireurs vus, six au plus
+    const tmd = ai.ids.b.tac_defense;
+    const tac = enemyTacticalMissiles(ai);
+    if (tmd !== undefined && tac > 0 && ai.level !== "facile" && ai.has(ai.ids.t.heavy_turret) && ai.tacDefensePlanned < Math.min(6, 2 + Math.floor(tac / 2)) && ai.stock(it.steel) > 12 && ai.stock(it.circuit) > 8) {
+      L.push({ name: "tac_defense", prio: (threatened ? 820 : 640) + P.defenseBias, est: [0, 0, 6, 0, 4], make: () => makeTurret(ai, tmd) });
+    }
+  }
+  // lanceur de missiles tactiques : en fin de partie (après 25 minutes), selon la personnalité
+  const tl = ai.ids.b.tac_launcher;
+  if (tl !== undefined && ai.level !== "facile" && ai.tacLaunchersPlanned < (P.tacLaunchers ?? 0) && ai.tick > 25 * 1200 && ai.has(ai.ids.t.tactical_missiles) && ai.stock(it.steel) > 80 && ai.stock(it.processor) > 30 && ai.stock(it.composite) > 20) {
+    L.push({ name: "tac_launcher", prio: 540 + Math.floor(P.defenseBias / 2), est: [0, 0, 30, 0, 0], make: () => makeTurret(ai, tl) });
   }
   // module supplémentaire
   const allBuilt = mods.every((m) => busDone(m));
   const planDone = mods.every((m) => m.full || (ai.pendingPlan.get(m)?.length ?? 0) === 0);
   const rich = ai.stock(it.iron_plate) > 600 && ai.stock(it.copper_plate) > 300;
-  const maxMods = 1 + P.modules + (rich ? 3 : 0);
+  // LOUD, une économie à la demande : un module de plus quand les plans sont faits, que nos usines terrestres ont produit
+  // sans arrêt la dernière minute (70 % des décisions) et que le fer monte (au-dessus de 200, et de 30 de plus qu'il y a 3
+  // minutes, ou au-dessus de 400), hors pression, 4 minutes au moins après le précédent (`econSample`). Avant le 6
+  // décembre 2026 : un de plus toutes les 8 minutes passé 24 minutes ; avant encore, quatre modules au plus, sept si
+  // riche, et le bot ne construisait plus rien ensuite.
+  const E = ai.econ;
+  const iron = ai.stock(it.iron_plate);
+  const rising = E.iron.length >= 4 && (E.iron[E.iron.length - 1] > E.iron[0] + 30 || iron > 400);
+  const grow = planDone && iron > 200 && !ai.underPressure && E.share >= 0.7 && rising && ai.tick - E.modAt > 4 * 1200;
+  const maxMods = Math.max(1 + P.modules + (rich ? 3 : 0), grow ? mods.length + 1 : 0);
   const coreDone = m0.slots.some((s) => s.type.startsWith("factory")) && !ai.projects.some((p) => p.module === m0 && p.name.startsWith("slot"));
   // le module technologique attend que l'usine soit placée (sinon le commandant, seul constructeur,
   // part poser un tapis loin de la base au lieu de l'usine qui donne les ingénieurs)
@@ -155,7 +193,9 @@ export function engBuilders(ai: SkirmishAI, u: BotUnit): EngBuilder[] {
   } else if (arsenal && (arsenalBuilt(ai) < 14 || ai.stock(it.iron_plate) < 500)) {
     // pas de module de plus tant que l'arsenal n'est pas en marche, ou que le fer lui manque
   } else if (allBuilt && mods.length < maxMods && ai.tick > P.moduleDelay && (planDone || rich || coreDone || techFirst || ai.tick > P.moduleDelay * 2)) {
-    L.push({ name: "module", prio: techFirst ? 810 : 520, remote: true, est: [150, 60], make: () => makeModule(ai) });
+    // module technologique : épargne seulement son tapis principal (une quarantaine de tapis et le dépôt ; 150 fers
+    // attendaient de 7 à 13 minutes, graine 7304, et l'Électronique finissait vers 28 minutes)
+    L.push({ name: "module", prio: techFirst ? 810 + Math.max(0, P.techBias) : 520, remote: true, est: techFirst ? [60, 10] : [150, 60], make: () => makeModule(ai) });
   }
   // réserve presque pleine (plafond fixé par les dépôts) : un dépôt de plus près du centre, au plus
   // un par minute
@@ -164,6 +204,8 @@ export function engBuilders(ai: SkirmishAI, u: BotUnit): EngBuilder[] {
     L.push({ name: "depot", prio: 830, est: [8], make: () => makeDepot(ai, m0) });
   }
   fuelBuilders(ai, L);
+  repowerBuilder(ai, L);
+  feedBuilders(ai, L);
   arsenalBuilders(ai, L);
   navyBuilders(ai, L);
   landingBuilders(ai, L);
@@ -317,7 +359,7 @@ export function makeExtractor(ai: SkirmishAI, m: Module, ore: number): Project |
   const hx = ai.planner.wx(m, 0, 0);
   const hy = ai.planner.wy(m, 0, 0);
   const cand = ai.spots
-    .filter((s) => s.kind === ore && s.st === 0 && s.next <= ai.tick && Math.hypot(s.x - m.cx, s.y - m.cy) < m.L / 2 + (ore === ai.ids.item.hydrocarbon ? 50 : m.id === 0 ? (ore === ai.ids.item.iron_ore && moduleExt(ai, m, ore) < 3 && ai.stock(ai.ids.item.iron_plate) < 120 && ai.tick > 6000 ? 60 : 34) : ore === ai.ids.item.iron_ore ? 60 : 40))
+    .filter((s) => s.kind === ore && s.st === 0 && s.next <= ai.tick && oreOpen(ai, s) && Math.hypot(s.x - m.cx, s.y - m.cy) < m.L / 2 + (ore === ai.ids.item.hydrocarbon ? 50 : m.id === 0 ? (ore === ai.ids.item.iron_ore && moduleExt(ai, m, ore) < 3 && ai.stock(ai.ids.item.iron_plate) < 120 && ai.tick > 6000 ? 60 : 34) : ore === ai.ids.item.iron_ore ? 60 : 40))
     .map((s) => ({ s, d: Math.hypot(s.x - hx, s.y - hy) }))
     .sort((a, b) => a.d - b.d);
   for (const { s } of cand.slice(0, 3)) {
@@ -334,6 +376,8 @@ export function makeExtractor(ai: SkirmishAI, m: Module, ore: number): Project |
       s.next = ai.tick + 6000;
       continue;
     }
+    // aucun tapis devant un extracteur : il y verserait son minerai brut (voir Planner.lockFront)
+    for (const b of ai.ix.buildingsBy[ai.ctx.slot]) if (b.kind === ai.ids.b.extractor) ai.planner.lockFront(b.x, b.y, b.dir);
     const places = smelt ? ai.planner.planMine(m, s.x, s.y, toDepot) : ai.planner.planExtractor(m, s.x, s.y);
     if (!places) {
       ai.log("échec du tracé de mine", ore, "en", s.x, s.y, "essai", s.tries + 1, ":", ai.planner.lastFail);
@@ -343,6 +387,8 @@ export function makeExtractor(ai: SkirmishAI, m: Module, ore: number): Project |
       continue;
     }
     s.st = 1;
+    // mine du tapis principal : une mine épuisée y rend sa place (mines.ts)
+    (s as SpotState & { bus?: boolean }).bus = !toDepot;
     if (!toDepot) ai.busMines.set(m.id * 100 + ore, busMines + 1);
     for (const pl of places) {
       const bd = ai.ctx.data.buildings[pl.kind];
@@ -358,6 +404,52 @@ export function makeExtractor(ai: SkirmishAI, m: Module, ore: number): Project |
     return p;
   }
   return null;
+}
+
+/**
+ * Missiles tactiques des adversaires que nous voyons : lance-missiles mobiles et croiseurs lance-missiles, et deux par
+ * lanceur fixe (achevé ou en chantier).
+ */
+export function enemyTacticalMissiles(ai: SkirmishAI): number {
+  const d = ai.ctx.data;
+  let n = 0;
+  for (const e of ai.enemyIds) {
+    for (const u of ai.ix.unitsBy[e] ?? []) {
+      const k = d.units[u.kind]?.key;
+      if (k === "missile_launcher" || k === "missile_cruiser") n++;
+    }
+    for (const b of ai.ix.buildingsBy[e] ?? []) if (d.buildings[b.kind]?.key === "tac_launcher") n += 2;
+  }
+  return n;
+}
+
+/** Coût estimé (fer, cuivre, acier, engrenages, circuits) des tourelles au sol. */
+const TURRET_EST = new Map<string, number[]>([
+  ["light_turret", [12, 0, 0, 4, 2]],
+  ["heavy_turret", [0, 0, 20, 0, 5]],
+  ["flame_turret", [0, 0, 10, 4, 3]],
+  ["ion_turret", [0, 0, 14, 0, 6]],
+  ["laser_turret", [0, 0, 30, 0, 0]],
+]);
+
+/**
+ * Tourelle au sol suivante, selon les recherches et la réserve : une sur quatre laser (palier 5) ou à ions
+ * (palier 4, qui paralyse pour les autres), une sur deux lourde ; sinon lance-flammes (palier 2, contre les
+ * essaims, plus souvent contre la Souche) ou légère.
+ */
+export function groundTurret(ai: SkirmishAI): number {
+  const it = ai.ids.item;
+  const b = ai.ids.b;
+  const t = ai.ids.t;
+  const n = ai.turretsPlanned;
+  if (ai.level !== "facile") {
+    if (ai.has(t.laser_turret) && n % 4 === 3 && ai.stock(it.steel) > 60 && ai.stock(it.composite) > 24 && ai.stock(it.processor) > 20 && ai.stock(it.refined_crystal) > 16) return b.laser_turret;
+    if (ai.has(t.ions) && n % 4 === 2 && ai.stock(it.steel) > 40 && ai.stock(it.processor) > 15) return b.ion_turret;
+  }
+  if (ai.has(t.heavy_turret) && ai.stock(it.steel) > 60 && ai.stock(it.ammo) > 20 && n % 2 === 1) return b.heavy_turret;
+  const souche = ai.enemyIds.some((e) => ai.view.players[e]?.race === 1);
+  if (ai.has(t.flamers) && (n % 2 === 0 || souche) && ai.stock(it.steel) > 30 && ai.stock(it.fuel) > 20) return b.flame_turret;
+  return b.light_turret;
 }
 
 export function makeTurret(ai: SkirmishAI, kind: number): Project | null {
@@ -381,20 +473,38 @@ export function makeTurret(ai: SkirmishAI, kind: number): Project | null {
     const dn = Math.hypot(dx, dy);
     if (dn > 1) dir = [dx / dn, dy / dn];
   }
-  const n = ai.turretsPlanned;
+  const repair = kind === ai.ids.b.repair_station;
+  // défense antimissile tactique : au milieu des défenses, entre elles ; lanceur de missiles tactiques : à l'abri, près du
+  // centre du module (sa portée est longue)
+  const tmd = kind === ai.ids.b.tac_defense;
+  const tl = kind === ai.ids.b.tac_launcher;
+  const n = repair ? ai.repairPlanned * 5 : tmd ? ai.tacDefensePlanned * 3 + 1 : tl ? ai.tacLaunchersPlanned * 5 + 2 : ai.turretsPlanned;
   if (kind === ai.ids.b.aa_turret) ai.turretsAA++;
-  // anneau orienté vers la menace (l'antiaérien plus près du centre)
+  // anneau orienté vers la menace (l'antiaérien plus près du centre, la station de réparation entre les deux)
   const base = Math.atan2(dir[1], dir[0]);
   const spread = [0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.3, -2.3, 3.1][n % 10];
   const a = base + spread + (Math.floor(n / 10) * 0.25);
-  const r = (kind === ai.ids.b.aa_turret ? m.L / 2 + 2 : m.L / 2 + 10) + Math.floor(n / 10) * 4;
+  const r = (kind === ai.ids.b.aa_turret || tl ? m.L / 2 + 2 : repair || tmd ? m.L / 2 + 6 : m.L / 2 + 10) + Math.floor(n / 10) * 4;
   const tx = Math.round(m.cx + Math.cos(a) * r);
   const ty = Math.round(m.cy + Math.sin(a) * r);
   const pos = ai.planner.findFree(kind, tx, ty, 0, 8, 1);
-  ai.turretsPlanned++;
+  if (repair) ai.repairPlanned++;
+  else if (tmd) ai.tacDefensePlanned++;
+  else if (tl) ai.tacLaunchersPlanned++;
+  else ai.turretsPlanned++;
   if (!pos) return null;
   ai.planner.mark(pos[0], pos[1], 2, 2);
-  return newProject(ai, "turret", [{ kind, x: pos[0], y: pos[1], dir: 0, tag: "turret" }]);
+  const places = [{ kind, x: pos[0], y: pos[1], dir: 0, tag: "turret" }];
+  // défense alimentée (tourelles à ions et laser, station de réparation) : un relais collé la relie au réseau du module
+  if (ai.ctx.data.buildings[kind].powerUse > 0) {
+    const pyl = ai.ids.b.pylon;
+    const pp = ai.planner.findFree(pyl, pos[0] + 2, pos[1], 0, 3, 0);
+    if (pp) {
+      ai.planner.mark(pp[0], pp[1], 1, 1);
+      places.unshift({ kind: pyl, x: pp[0], y: pp[1], dir: 0, tag: "turret" });
+    }
+  }
+  return newProject(ai, repair ? "repair" : tmd ? "tac_defense" : tl ? "tac_launcher" : "turret", places);
 }
 
 export function makeModule(ai: SkirmishAI): Project | null {
@@ -428,7 +538,7 @@ export function makeModule(ai: SkirmishAI): Project | null {
   const comp = landComponents(ai.ctx.map);
   const homeComp = comp[hy * ai.ctx.map.w + hx];
   const cands = ai.spots
-    .filter((s) => s.st === 0 && (s.kind === it.iron_ore || s.kind === it.copper_ore))
+    .filter((s) => s.st === 0 && (s.kind === it.iron_ore || s.kind === it.copper_ore) && oreOpen(ai, s))
     .map((s) => {
       const d = Math.hypot(s.x - hx, s.y - hy);
       const toward = ((s.x - hx) * ai.enemyDir[0] + (s.y - hy) * ai.enemyDir[1]) / (d || 1);
@@ -436,7 +546,7 @@ export function makeModule(ai: SkirmishAI): Project | null {
       let dens = 0;
       let hydro = false;
       for (const o of ai.spots) {
-        if (o === s || o.st !== 0 || Math.abs(o.x - s.x) >= 30 || Math.abs(o.y - s.y) >= 30) continue;
+        if (o === s || o.st !== 0 || Math.abs(o.x - s.x) >= 30 || Math.abs(o.y - s.y) >= 30 || !oreOpen(ai, o)) continue;
         dens += o.kind === it.iron_ore ? 2 : o.kind === it.copper_ore ? 1 : 0;
         if (o.kind === it.hydrocarbon) hydro = true;
       }

@@ -1,12 +1,13 @@
 // Scène : moteur Three.js (WebGPU, repli automatique WebGL2), caméra inclinable à zoom continu,
 // lumières et ombres portées, halo lumineux (bloom), terrain, entités, fantôme de placement, sélection à la souris.
 import * as THREE from "three/webgpu";
-import { pass, renderOutput, vec3, vec4, float, dot, mix, screenUV, smoothstep, length } from "three/tsl";
+import { pass, renderOutput, vec3, vec4, float, dot, mix, screenUV, smoothstep, length, mrt, normalView, packNormalToRGB, unpackRGBToNormal, sample, uniform } from "three/tsl";
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
+import { ao } from "three/addons/tsl/display/GTAONode.js";
 import { fxaa } from "three/addons/tsl/display/FXAANode.js";
 import { fogEnabled } from "./fog.ts";
 import { loadModelTextures, setTexturesEnabled } from "./textures.ts";
-import { DEFAULT_GFX, type GfxSettings } from "./gfx.ts";
+import { DEFAULT_GFX, aoRadius, onlyPostChanged, postKey, type GfxSettings } from "./gfx.ts";
 import type { GameData, Frame } from "@supreme/shared";
 import { BClass } from "@supreme/shared";
 import { Terrain, groundHeight, type MapData } from "./terrain.ts";
@@ -17,16 +18,21 @@ import { BUILDING_MODELS } from "../../../../assets/models/buildings.ts";
 import { teamInstancedMesh, setTeamColor } from "./materials.ts";
 import { CommandOverlay } from "./overlay.ts";
 import { PowerCoverage } from "./power.ts";
+import { LogiNetView } from "./logiNet.ts";
 import { TerreauCover } from "./terreau.ts";
 import { biomeMap, type BiomeMap } from "./biomes.ts";
 import { Cables } from "./cables.ts";
 import { worldPerPixel } from "./siteBars.ts";
-import { RangeRings, type Circle, type RangeKind } from "./ranges.ts";
+import { RANGE_COLORS, RangeRings, type Circle, type RangeKind } from "./ranges.ts";
 import { Pings } from "./pings.ts";
+import { FerryView } from "./ferries.ts";
+import type { FerryDraw } from "../game/ferryRoutes.ts";
 import { SUN_DIR } from "./habillage.ts";
 
 const PAD_OK = new THREE.Color(0.2, 0.75, 0.35);
 const PAD_BAD = new THREE.Color(1.6, 0.12, 0.1);
+/** épaisseur supposée des objets pour l'occlusion ambiante (cases) */
+const AO_THICKNESS = 1;
 // posable, mais le disponible à portée (dépôts, relais logistiques, soute) ne couvre pas le coût
 const PAD_SHORT = new THREE.Color(1.5, 0.75, 0.1);
 /** distance de caméra où les pièces fines des modèles disparaissent (LOD_FAR) et reviennent (LOD_NEAR) */
@@ -84,11 +90,18 @@ export class GameScene {
   markers: THREE.InstancedMesh;
   markerList: { x: number; z: number; age: number; color: THREE.Color }[] = [];
   rangeRing: THREE.Mesh;
+  /** zone morte de l'arme pendant la pose (portée minimale), en rouge comme les cercles de la sélection */
+  minRing: THREE.Mesh;
   /** portées de la sélection, pings de l'équipe */
   ranges: RangeRings | null = null;
+  /** vue du réseau logistique (relais, dépôt ou base de robots sélectionné, ou en cours de pose) */
+  logi: LogiNetView | null = null;
   pings: Pings | null = null;
   /** cercles à tracer (null : aucun) */
   rangeCircles: Record<RangeKind, Circle[]> | null = null;
+  /** navettes de transport de l'équipe et aperçu de la pose (game/clientFerries.ts) */
+  ferries: FerryView | null = null;
+  ferryRoutes: FerryDraw[] = [];
   // soleil chaud ; l'ambiance (ciel et environnement réfléchi) est froide : ombres bleutées
   sun = new THREE.DirectionalLight(0xffe2b8, 2.6);
   /** direction vers le soleil (normalisée) */
@@ -108,6 +121,8 @@ export class GameScene {
     this.markers.setColorAt(0, new THREE.Color());
     this.rangeRing = new THREE.Mesh(new THREE.RingGeometry(0.985, 1, 96).rotateX(-Math.PI / 2), new THREE.MeshBasicNodeMaterial({ color: 0xffd060, transparent: true, opacity: 0.6, depthTest: false }));
     this.rangeRing.visible = false;
+    this.minRing = new THREE.Mesh(new THREE.RingGeometry(0.97, 1, 96).rotateX(-Math.PI / 2), new THREE.MeshBasicNodeMaterial({ color: RANGE_COLORS.min, transparent: true, opacity: 0.6, depthTest: false }));
+    this.minRing.visible = false;
     // flèche plate (de x = -1 à x = +1, pointe en +x) et cadre carré d'une case, posés au sol
     const arrow = new THREE.Shape();
     arrow.moveTo(-1.0, -0.09);
@@ -131,6 +146,7 @@ export class GameScene {
       m.setColorAt(0, new THREE.Color());
     }
     this.rangeRing.renderOrder = 8;
+    this.minRing.renderOrder = 8;
   }
 
   async init(forceWebGL = false): Promise<void> {
@@ -167,38 +183,73 @@ export class GameScene {
     this.scene.add(this.markers);
     this.scene.add(this.armArrows, this.armPads, this.twinEdges);
     this.scene.add(this.formArrows);
-    this.scene.add(this.rangeRing);
+    this.scene.add(this.rangeRing, this.minRing);
     this.resize();
     addEventListener("resize", () => this.resize());
   }
 
   /**
-   * Chaîne d'image : scène, halo lumineux facultatif (tirs, explosions), courbe de tons et espace de
-   * couleur, étalonnage (contraste, saturation, vignettage léger), puis anticrénelage FXAA.
+   * Chaîne d'image : occlusion ambiante facultative (GTAO), scène, halo lumineux facultatif (tirs, explosions),
+   * courbe de tons et espace de couleur, étalonnage (contraste, saturation, vignettage léger), puis anticrénelage
+   * FXAA. Une chaîne par combinaison de réglages, construite à la première demande (`pipeline`).
    */
   private buildPost(): void {
-    const make = (withBloom: boolean): THREE.RenderPipeline => {
-      const post = new THREE.RenderPipeline(this.renderer);
-      post.outputColorTransform = false;
-      const scenePass = pass(this.scene, this.camera);
-      const color = scenePass.getTextureNode("output");
-      let hdr = color;
-      if (withBloom) {
-        this.bloomPass = bloom(color, 0.5, 0.35, 0.9);
-        hdr = color.add(this.bloomPass) as typeof color;
-      }
-      const ldr = renderOutput(hdr);
-      // étalonnage : un peu plus de contraste, couleurs légèrement désaturées (rendu « métal »), coins assombris
-      const lum = dot(ldr.rgb, vec3(0.2126, 0.7152, 0.0722));
-      const sat = mix(vec3(lum, lum, lum), ldr.rgb, float(0.94));
-      const con = sat.sub(0.5).mul(1.08).add(0.5);
-      const vig = float(1).sub(smoothstep(0.45, 0.95, length(screenUV.sub(0.5)).mul(1.25)).mul(0.22));
-      post.outputNode = fxaa(vec4(con.mul(vig).clamp(0, 1), float(1)));
-      return post;
-    };
-    this.postNoBloom = make(false);
-    this.post = make(true);
+    this.post = this.pipeline(this.gfx.bloom, this.gfx.ao !== false).post;
   }
+  private makePipeline(withBloom: boolean, withAO: boolean): THREE.RenderPipeline {
+    const post = new THREE.RenderPipeline(this.renderer);
+    post.outputColorTransform = false;
+    const scenePass = pass(this.scene, this.camera);
+    const raw = scenePass.getTextureNode("output");
+    let color = raw;
+    if (withAO) {
+      // prépasse des seuls objets opaques : normales (codées en couleur) et profondeur ; l'eau, les effets et les
+      // repères transparents n'y sont pas. L'occlusion, calculée à demi-résolution, assombrit la couleur de la
+      // scène avant la courbe de tons, dosée par `aoStrength` (le halo part de la couleur non occluse).
+      const prePass = pass(this.scene, this.camera);
+      prePass.transparent = false;
+      prePass.setMRT(mrt({ output: packNormalToRGB(normalView) }));
+      const preNormal = prePass.getTextureNode();
+      const normal = sample((uv) => unpackRGBToNormal(preNormal.sample(uv)));
+      const aoPass = ao(prePass.getTextureNode("depth"), normal, this.camera);
+      aoPass.resolutionScale = 0.5;
+      aoPass.thickness.value = AO_THICKNESS;
+      this.aoPass = aoPass;
+      const occ = mix(float(1), aoPass.getTextureNode().r, this.aoStrength);
+      color = vec4(color.rgb.mul(occ), color.a) as unknown as typeof color;
+    }
+    let hdr = color;
+    if (withBloom) {
+      // halo tiré de la couleur non occluse : les pièces lumineuses au fond d'un creux gardent leur éclat
+      this.bloomPass = bloom(raw, 0.5, 0.35, 0.9);
+      hdr = color.add(this.bloomPass) as typeof color;
+    }
+    const ldr = renderOutput(hdr);
+    // étalonnage : un peu plus de contraste, couleurs légèrement désaturées (rendu « métal »), coins assombris
+    const lum = dot(ldr.rgb, vec3(0.2126, 0.7152, 0.0722));
+    const sat = mix(vec3(lum, lum, lum), ldr.rgb, float(0.94));
+    const con = sat.sub(0.5).mul(1.08).add(0.5);
+    const vig = float(1).sub(smoothstep(0.45, 0.95, length(screenUV.sub(0.5)).mul(1.25)).mul(0.22));
+    post.outputNode = fxaa(vec4(con.mul(vig).clamp(0, 1), float(1)));
+    return post;
+  }
+  /** chaînes d'image déjà construites, par réglages (halo, occlusion), avec leur passe d'occlusion */
+  private pipelines = new Map<string, { post: THREE.RenderPipeline; ao: ReturnType<typeof ao> | null }>();
+  private pipeline(withBloom: boolean, withAO: boolean): { post: THREE.RenderPipeline; ao: ReturnType<typeof ao> | null } {
+    const key = postKey(withBloom, withAO);
+    let p = this.pipelines.get(key);
+    if (!p) {
+      this.aoPass = null;
+      const post = this.makePipeline(withBloom, withAO);
+      p = { post, ao: this.aoPass };
+      this.pipelines.set(key, p);
+    }
+    return p;
+  }
+  /** force de l'occlusion ambiante (0 : aucune, 1 : entière) */
+  aoStrength = uniform(1);
+  /** passe d'occlusion de la chaîne en cours de construction */
+  private aoPass: ReturnType<typeof ao> | null = null;
   /**
    * Finesse des ombres (réglage « ombres économiques ») : taille de la carte d'ombre, ombres des décorations et des
    * débris. La carte est recalculée par `updateShadow`, jamais d'elle-même.
@@ -219,10 +270,8 @@ export class GameScene {
   /** images depuis le dernier calcul de la carte d'ombre */
   private shadowAge = 0;
 
-  /** chaîne d'image sans halo (réglage graphique) */
-  postNoBloom: THREE.RenderPipeline | null = null;
-
   applySettings(g: GfxSettings): void {
+    const before = this.gfx;
     this.gfx = { ...g };
     this.sun.castShadow = g.shadows;
     this.applyShadowDetail();
@@ -233,7 +282,9 @@ export class GameScene {
     this.terrain?.setDetail(g.ground !== false);
     if (this.decor) this.decor.enabled = g.decor !== false;
     this.entities?.marks.setEnabled(g.marks !== false);
-    // changer les ombres impose de recompiler les matériaux
+    // changer les ombres impose de recompiler les matériaux ; le halo et l'occlusion ne changent que la chaîne
+    // d'image (recompiler tout pour eux bloquerait l'image le temps de refaire chaque programme, prépasse comprise)
+    if (onlyPostChanged(before, g)) return;
     this.scene.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.Material | undefined;
       if (m && !Array.isArray(m)) m.needsUpdate = true;
@@ -260,11 +311,17 @@ export class GameScene {
     this.terreau = new TerreauCover(map.w, map.h, biomeMap(map));
     if (this.overlay) this.scene.remove(this.overlay.group);
     for (const o of [this.ranges?.mesh, this.pings?.group]) if (o) this.scene.remove(o);
+    this.logi?.dispose();
     this.ranges = new RangeRings(map);
     this.pings = new Pings(map);
-    this.scene.add(this.ranges.mesh, this.pings.group);
+    this.logi = new LogiNetView(map);
+    this.scene.add(this.ranges.mesh, this.pings.group, this.logi.mesh);
     this.overlay = new CommandOverlay(data, map);
     this.scene.add(this.overlay.group);
+    // navettes : matériaux des cercles de portée, des flèches de formation, des cadres de bras et des repères d'ordres
+    if (this.ferries) this.scene.remove(this.ferries.group);
+    this.ferries = new FerryView(map, { ribbon: this.ranges.mesh.material as THREE.Material, arrow: this.formArrows, ring: this.overlay.marks, square: this.armPads });
+    this.scene.add(this.ferries.group);
     this.entities = new Entities(data, map);
     this.entities.warmUp();
     this.entities.camera = this.camera;
@@ -315,6 +372,15 @@ export class GameScene {
     this.target.y = groundHeight(m, this.target.x, this.target.z);
   }
 
+  /**
+   * Secousse de la caméra (0 à 1 ; pas d'une grande unité tout près, voir game/clientView.ts) : elle retombe en un
+   * dixième de seconde environ. La caméra tressaute surtout de haut en bas, d'autant plus qu'elle est près du sol.
+   */
+  shake = 0;
+  addShake(k: number): void {
+    this.shake = Math.min(1, Math.max(this.shake, k));
+  }
+
   updateCamera(): void {
     this.clampCamera();
     // plus on s'éloigne, plus la vue se redresse vers le dessus
@@ -324,6 +390,11 @@ export class GameScene {
     const off = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(tilt) * d, Math.sin(tilt) * d, Math.cos(this.yaw) * Math.cos(tilt) * d);
     this.camera.position.copy(this.target).add(off);
     this.camera.lookAt(this.target);
+    if (this.shake > 0.003) {
+      const a = this.shake * Math.min(0.5, d * 0.006);
+      this.camera.position.y += a * Math.sin(this.time * 71);
+      this.camera.position.x += a * 0.35 * Math.sin(this.time * 53 + 1.3);
+    }
     this.camera.near = Math.max(0.3, d / 200);
     this.camera.updateProjectionMatrix();
   }
@@ -481,7 +552,7 @@ export class GameScene {
       // variantes : virages des tapis, sorties du répartiteur (modèles de niveau _n2 / _n3)
       const vkey = variant === 0 ? def.key : (BUILDING_MODELS[def.key + (variant === 1 ? "_virage_g" : "_virage_d")] ? def.key + (variant === 1 ? "_virage_g" : "_virage_d") : def.key + (variant === 1 ? "_n2" : "_n3"));
       const built = buildModel(BUILDING_MODELS[vkey] ?? BUILDING_MODELS[def.key] ?? fallbackModel());
-      g = teamInstancedMesh(built.body, 512);
+      g = teamInstancedMesh(built.body, 512, 0, null, true);
       g.mesh.castShadow = false;
       const mat = g.mesh.material as THREE.MeshStandardNodeMaterial;
       mat.transparent = true;
@@ -609,6 +680,7 @@ export class GameScene {
     this.twinEdges.count = 0;
     // le cercle de portée (arme, périmètre d'herbe) part avec le fantôme
     this.rangeRing.visible = false;
+    this.minRing.visible = false;
   }
 
   addMarker(x: number, z: number, color: number): void {
@@ -653,10 +725,15 @@ export class GameScene {
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
   }
 
-  showRange(x: number, z: number, r: number): void {
+  /** Cercle de portée du fantôme posé en (x, z) ; `min` : portée minimale de son arme (anneau intérieur rouge). */
+  showRange(x: number, z: number, r: number, min = 0): void {
+    const y = groundHeight(this.map, x, z) + 0.3;
     this.rangeRing.visible = r > 0;
-    this.rangeRing.position.set(x, groundHeight(this.map, x, z) + 0.3, z);
+    this.rangeRing.position.set(x, y, z);
     this.rangeRing.scale.set(r, 1, r);
+    this.minRing.visible = r > 0 && min > 0;
+    this.minRing.position.set(x, y, z);
+    this.minRing.scale.set(Math.max(min, 0.01), 1, Math.max(min, 0.01));
   }
 
   /** Place la caméra d'ombre sur la zone vue, alignée sur ses texels pour éviter le scintillement. */
@@ -703,6 +780,7 @@ export class GameScene {
   render(frame: Frame | null, alpha: number, me: number, myTeam: number, selected: Set<number>, dt: number, spectator: boolean, fog = true): void {
     const t0 = performance.now();
     this.time += dt;
+    this.shake *= Math.exp(-dt / 0.09);
     this.updateCamera();
     this.updateShadow();
     // pas de brouillard pour un spectateur, ni dans une partie lancée sans brouillard de guerre
@@ -731,6 +809,7 @@ export class GameScene {
     // portées de la sélection (trait d'environ 2 pixels) et pings
     const px = worldPerPixel(this.distance, this.camera.fov, this.canvasParent.clientHeight || innerHeight);
     this.ranges?.update(this.gfx.ranges !== false ? this.rangeCircles : null, Math.max(0.12, px * 2));
+    this.logi?.update(Math.max(0.12, px * 2));
     this.pings?.update(dt, Math.max(2.5, this.distance / 18));
     // repères de clic
     const m = new THREE.Matrix4();
@@ -748,13 +827,19 @@ export class GameScene {
     if (this.markers.instanceColor) this.markers.instanceColor.needsUpdate = true;
     if (this.overlay && this.entities) {
       let idx: Map<number, { x: number; y: number; z: number }> | null = null;
-      this.overlay.update(this.showOrders, (id) => {
+      const pos = (id: number) => {
         if (!idx) idx = new Map(this.entities.screen.map((u) => [u.id, u]));
         return idx.get(id);
-      });
+      };
+      this.overlay.update(this.showOrders, pos);
+      // navettes : flèches au temps de la simulation (figées en pause)
+      this.ferries?.update(this.ferryRoutes, frame ? (frame.tick - 1 + alpha) / 20 : 0, px, pos);
     }
     this.renderer.info.reset();
-    const post = this.gfx.bloom ? this.post : this.postNoBloom;
+    const chain = this.post ? this.pipeline(this.gfx.bloom, this.gfx.ao !== false) : null;
+    // rayon de l'occlusion selon le recul de la caméra : contacts fins de près, bâtiments entiers de loin
+    if (chain?.ao) chain.ao.radius.value = aoRadius(this.distance);
+    const post = chain?.post;
     if (post) post.render();
     else this.renderer.render(this.scene, this.camera);
     const info = this.renderer.info.render as unknown as { drawCalls?: number; calls?: number; triangles: number };

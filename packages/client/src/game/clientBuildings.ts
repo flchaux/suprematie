@@ -4,13 +4,15 @@
 // Méthodes de GameClient (client.ts) sorties en fonctions libres : le client est leur premier paramètre, `c`
 // (`gc` dans les fonctions qui ont déjà une variable `c`).
 import * as Ord from "@supreme/shared/orders.ts";
-import { UNIT_WORDS, BUILDING_WORDS, WRECK_WORDS, UF, BClass, pausableClass } from "@supreme/shared";
+import { UNIT_WORDS, BUILDING_WORDS, WRECK_WORDS, UF, BClass, pausableClass, prioritySettable } from "@supreme/shared";
 import { groundHeight } from "../render/terrain.ts";
 import { ui, pushMessage, hasTechUI } from "./state.svelte.ts";
 import { sfx } from "../audio/sound.ts";
 import type { GameClient } from "./client.ts";
 import { TILE, O } from "./clientConsts.ts";
 import { labKinds, labQuery, type LabCount } from "./labs.ts";
+import { withoutResearch } from "./research.ts";
+import { wallUpgradePlan, type WallPlan } from "./wallUpgrade.ts";
 
 /** Nos bâtiments de production terminés de la sélection, qu'on peut mettre en pause ou relancer. */
 export function pausableSelection(c: GameClient): { ref: number; paused: boolean }[] {
@@ -28,6 +30,40 @@ export function togglePauseSelected(c: GameClient): void {
   const refs = new Set(l.map((b) => b.ref));
   ui.selBuildings = ui.selBuildings.map((b) => (refs.has(b.ref) ? { ...b, paused: on } : b));
   if (ui.buildingInfo && ui.selBuilding && refs.has(ui.selBuilding.ref)) ui.buildingInfo = { ...ui.buildingInfo, enabled: !on };
+  sfx.click();
+}
+
+/** Murs et portails de la sélection qu'on peut améliorer d'un coup, et ce qui reste de côté (wallUpgrade.ts). */
+export function wallPlan(c: GameClient): WallPlan | null {
+  const d = c.data;
+  if (!d || ui.selBuildings.length < 2) return null;
+  const p = wallUpgradePlan(d, ui.selBuildings, ui.me, hasTechUI);
+  return p.refs.length || p.busy || p.locked ? p : null;
+}
+/** Lance d'un coup l'amélioration des murs et portails sélectionnés (ordre UPGRADE_ALL : jamais d'annulation). */
+export function upgradeSelectedWalls(c: GameClient): void {
+  const p = c.wallPlan();
+  if (!p || !p.refs.length) return;
+  c.cmd(Ord.upgradeAll(p.refs));
+  const refs = new Set(p.refs);
+  ui.selBuildings = ui.selBuildings.map((b) => (refs.has(b.ref) ? { ...b, upg: true } : b));
+  sfx.confirm();
+}
+/** Nos bâtiments consommateurs de la sélection (terminés ou en chantier), qui prennent une priorité, et leur priorité. */
+export function prioritySelection(c: GameClient): { ref: number; prio: number }[] {
+  return ui.selBuildings.filter((b) => b.owner === ui.me && c.data?.buildings[b.kind] && prioritySettable(c.data.buildings[b.kind])).map((b) => ({ ref: b.ref, prio: b.prio ?? 0 }));
+}
+/**
+ * Boutons de priorité (haute, normale, basse) : la pose sur tous les bâtiments consommateurs sélectionnés.
+ * L'état affiché suit tout de suite, la simulation confirme ensuite.
+ */
+export function setPrioritySelected(c: GameClient, prio: number): void {
+  const l = c.prioritySelection();
+  if (!l.length) return;
+  c.cmd(Ord.setPriority(l.map((b) => b.ref), prio));
+  const refs = new Set(l.map((b) => b.ref));
+  ui.selBuildings = ui.selBuildings.map((b) => (refs.has(b.ref) ? { ...b, prio } : b));
+  if (ui.buildingInfo && ui.selBuilding && refs.has(ui.selBuilding.ref)) ui.buildingInfo = { ...ui.buildingInfo, prio };
   sfx.click();
 }
 
@@ -107,19 +143,33 @@ export function research(c: GameClient, t: number): void {
   sfx.confirm();
 }
 /**
+ * Retire une recherche de la file, ou annule la recherche en cours (bouton × de la bande du panneau) : sa
+ * progression est perdue, la suivante de la file démarre. Même ordre que pour la file (O_RESEARCH_QUEUE).
+ */
+export function dropResearch(c: GameClient, t: number): void {
+  const d = c.data;
+  if (!d || ui.me < 0 || (ui.research !== t && !ui.researchQueue.includes(t))) return;
+  c.researchEdit = performance.now();
+  c.cmd(Ord.researchQueue(t));
+  const next = withoutResearch(d, { has: hasTechUI, current: ui.research, queue: ui.researchQueue }, t);
+  if (next.current !== ui.research) ui.researchProgress = 0;
+  ui.research = next.current;
+  ui.researchQueue = next.queue;
+  sfx.click();
+}
+/**
  * Clic sur une recherche : en file (précédée de ses prérequis manquants, dans l'ordre) ; si elle y
- * est déjà, retirée. Sans recherche en cours, la première démarre aussitôt.
+ * est déjà, retirée. Sans recherche en cours, la première démarre aussitôt. Un clic sur la recherche en
+ * cours ne l'annule pas (sa progression serait perdue) : c'est le bouton × de la bande.
  */
 export function queueResearch(c: GameClient, t: number): void {
   const d = c.data;
   if (!d || ui.me < 0) return;
-  c.researchEdit = performance.now();
   if (ui.researchQueue.includes(t)) {
-    c.cmd(Ord.researchQueue(t));
-    ui.researchQueue = ui.researchQueue.filter((q) => q !== t);
-    sfx.click();
+    dropResearch(c, t);
     return;
   }
+  c.researchEdit = performance.now();
   const have = (q: number) => hasTechUI(q) || ui.research === q || ui.researchQueue.includes(q);
   const chain: number[] = [];
   let choice = -1;
@@ -154,6 +204,10 @@ export function adapt(c: GameClient, family: number): void {
 }
 export function toggleBuilding(c: GameClient): void {
   if (ui.selBuilding) c.cmd(Ord.toggle(ui.selBuilding.ref));
+}
+/** Lanceur de missiles tactiques sélectionné : oublie la cible désignée et revient au tir libre (ordre sur lui-même). */
+export function tacFreeFire(c: GameClient): void {
+  if (ui.selBuilding) c.cmd(Ord.special(ui.selBuilding.ref, 0, 0, ui.selBuilding.ref));
 }
 /** Part de la sortie de sa source prise par le bras sélectionné (%, 0 : automatique). */
 /** Améliore le bâtiment sélectionné d'un niveau (extracteur). */

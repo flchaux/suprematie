@@ -34,7 +34,7 @@ pub struct TNets {
 /// Un bâtiment transhumant apparaît ou disparaît : les réseaux sont à recalculer.
 #[inline]
 pub fn mark(w: &mut World, kind: u16) {
-    if bdef(kind).race == RACE_TRANSH {
+    if bdef(kind).race == RACE_TRANSH && kind != B_T_BEACON {
         w.tnets.dirty = true;
     }
 }
@@ -42,7 +42,8 @@ pub fn mark(w: &mut World, kind: u16) {
 /// Bâtiment qui fait partie d'un réseau de transfert : transhumant, vivant, terminé.
 #[inline]
 fn member(bb: &Building) -> bool {
-    bb.alive && bb.complete() && bb.def().race == RACE_TRANSH
+    // (la balise sismique, enfouie, n'est pas reliée : guerilla.rs)
+    bb.alive && bb.complete() && bb.def().race == RACE_TRANSH && bb.kind != B_T_BEACON
 }
 
 /// Recalcule les réseaux s'ils sont à refaire.

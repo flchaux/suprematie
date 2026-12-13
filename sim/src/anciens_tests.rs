@@ -281,19 +281,59 @@ fn roll_droid_deploys_to_fire_and_shields_only_when_deployed() {
     clear(&mut w, 150, 150, 300, 300);
     let d = w.spawn_unit(U_ROLL_DROID, 0, 200 * TILE, 200 * TILE);
     let s = w.unit(d).unwrap();
+    // il roule : en boule, sans bouclier
+    move_to(&mut w, d, 220, 200);
     run(&mut w, 5);
     assert!(!w.units.cold[s].deployed);
     assert!(w.shields.iter().all(|sh| sh.4 != d), "bouclier en boule");
-    // une cible à portée : il se déplie et tire
-    let enemy = w.spawn_unit(U_LINE_ROBOT, 1, 210 * TILE, 200 * TILE);
+    // une cible à portée de son point d'arrivée : arrêté, il se déplie et tire
+    let enemy = w.spawn_unit(U_LINE_ROBOT, 1, 230 * TILE, 200 * TILE);
     let es = w.unit(enemy).unwrap();
     w.units.cold[es].stun = 1000;
-    run(&mut w, 60);
+    run(&mut w, 120);
     assert!(w.units.cold[s].deployed, "pas déployé");
     assert!(w.shields.iter().any(|sh| sh.4 == d), "pas de bouclier déployé");
     assert!(w.unit(enemy).is_none_or(|e| w.units.hp[e] < udef(U_LINE_ROBOT).hp), "pas de tir");
     // vitesse : plus rapide qu'une moto
     assert!(udef(U_ROLL_DROID).speed > 60);
+}
+
+/// Ordre de déplacement de l'unité `id` vers la case (x, y).
+fn move_to(w: &mut World, id: u32, x: i32, y: i32) {
+    let o = [0, crate::orders::O_MOVE, 0, 0, x * TILE, y * TILE, 1, id as i32, x * TILE, y * TILE];
+    let mut o = o.to_vec();
+    o[0] = o.len() as i32 - 1;
+    w.step(&o);
+}
+
+#[test]
+fn roll_droid_deploys_alone_when_halted_and_folds_on_move() {
+    let mut w = World::new(&params(2, 0));
+    w.infinite_grid = true;
+    clear(&mut w, 150, 150, 300, 300);
+    let d = w.spawn_unit(U_ROLL_DROID, 0, 200 * TILE, 200 * TILE);
+    let s = w.unit(d).unwrap();
+    // à l'arrêt, sans ennemi ni ordre : déployé en moins d'une seconde, bouclier levé
+    run(&mut w, crate::units::ROLL_DEPLOY_TICKS as u32 + 2);
+    assert!(w.units.cold[s].deployed, "pas déployé à l'arrêt");
+    let sh = *w.shields.iter().find(|sh| sh.4 == d).expect("pas de bouclier déployé");
+    // une petite bulle : elle entoure le droïde, pas un voisin à une case et demie
+    assert!(sh.2 > udef(U_ROLL_DROID).radius && sh.2 < TILE, "bulle de {} sous-unités", sh.2);
+    let ally = w.spawn_unit(U_LINE_ROBOT, 0, 200 * TILE + 3 * TILE / 2, 200 * TILE);
+    let a = w.unit(ally).unwrap();
+    assert!(dist2(sh.0, sh.1, w.units.x[a], w.units.y[a]) > (sh.2 as i64).pow(2), "le voisin est dans la bulle");
+    // un ordre de déplacement : il se replie aussitôt et roule
+    move_to(&mut w, d, 230, 200);
+    run(&mut w, 3);
+    assert!(!w.units.cold[s].deployed, "toujours déployé en route");
+    assert!(w.shields.iter().all(|sh| sh.4 != d), "bouclier en roulant");
+    run(&mut w, 10);
+    assert!(!w.units.cold[s].deployed, "déployé en route");
+    assert!(w.units.x[s] > 200 * TILE + 2 * TILE, "il ne roule pas : {}", w.units.x[s] - 200 * TILE);
+    // arrivé, il se redéploie seul
+    run(&mut w, 200);
+    assert!(w.units.x[s] > 225 * TILE, "pas arrivé");
+    assert!(w.units.cold[s].deployed, "pas redéployé à l'arrivée");
 }
 
 #[test]

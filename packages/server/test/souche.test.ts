@@ -3,7 +3,7 @@
 // sa partie reprend exactement d'une sauvegarde.
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { Sim, pack, parseBotDump, keyIndex, ORDER_DELAY, O, BUILD_FULL, TILE, setTech } from "@supreme/shared";
+import { Sim, pack, parseBotDump, keyIndex, ORDER_DELAY, O, BUILD_FULL, TILE, setTech, hasTech, build, isFauna } from "@supreme/shared";
 import type { GameData, BotView, Cmd } from "@supreme/shared";
 import { createBot, type Bot, type MapInfo } from "../src/bots/index.ts";
 import { SkirmishAI } from "../src/bots/ai.ts";
@@ -11,7 +11,10 @@ import { indexView } from "../src/bots/util.ts";
 import { intelOf, teamBoard } from "../src/bots/intel.ts";
 import { terrain, rootPath } from "../src/bots/souche/grid.ts";
 import { nextResearch, prereqOk } from "../src/bots/souche/research.ts";
-import { soucheWeights } from "../src/bots/souche/brood.ts";
+import { soucheWeights, broodThink, waterShift, litterPick } from "../src/bots/souche/brood.ts";
+import { waterCapped, waterLimited } from "../src/bots/souche/water.ts";
+import { wantHeart, heartSite, feedHearts } from "../src/bots/souche/hearts.ts";
+import { thornPlan, heartSpokes, spokeTask, keepMask } from "../src/bots/souche/growth.ts";
 import { morphThink } from "../src/bots/souche/morph.ts";
 import { newSouche } from "../src/bots/souche/state.ts";
 import { SOUCHE_PERSONAS } from "../src/bots/souche/personas.ts";
@@ -83,8 +86,9 @@ function face(g: G, ai: SkirmishAI, view: BotView): void {
   ai.unitMap = null;
   ai.intel = intelOf(view, g.data, g.map.w, g.map.h);
   ai.board = teamBoard(g.sim, ai.me.team);
-  ai.enemyIds = view.players.map((_, i) => i).filter((i) => i !== ai.ctx.slot);
-  ai.hostileIds = ai.enemyIds.slice();
+  // comme observe (ai.ts) : la faune (propriétaire des vers des dunes) est hostile, pas un adversaire
+  ai.hostileIds = view.players.map((_, i) => i).filter((i) => i !== ai.ctx.slot);
+  ai.enemyIds = ai.hostileIds.filter((i) => !isFauna(view.players, i));
   ai.friendIds = [ai.ctx.slot];
 }
 
@@ -158,6 +162,28 @@ describe("bot de la Souche", () => {
     set(t.s_incubation);
     set(t.s_shells);
     expect(nextResearch(ai)).toBe(t.s_acid);
+  });
+
+  it("liste de recherche épuisée : la Matrice cherche le reste, sans prendre l'autre mutation d'une paire de la liste", async () => {
+    const g = await game();
+    const ai = bot(g, 0);
+    g.sim.step([]);
+    face(g, ai, parseBotDump(g.sim.botDump()));
+    const techs = g.data.techs;
+    const P = SOUCHE_PERSONAS.adaptive;
+    for (const k of P.research) setTech(ai.me, ai.ids.t[k]);
+    // partie du 6 décembre 2026 : liste Adaptive faite, onze recherches encore ouvertes
+    const first = nextResearch(ai);
+    expect(first).toBeGreaterThan(0);
+    expect(P.research).not.toContain(techs[first].key);
+    let n = 0;
+    for (let t = first; t >= 0; t = nextResearch(ai), n++) {
+      expect(techs[t].race).toBe(1);
+      // jamais l'autre de la paire d'une mutation déjà prise
+      expect(techs[t].excl === 0 || !hasTech(ai.me, techs[t].excl)).toBe(true);
+      setTech(ai.me, t);
+    }
+    expect(n).toBeGreaterThanOrEqual(10);
   });
 
   it("adapte sa ponte : des dards contre une aviation ennemie, des lourds contre une armée plus forte", async () => {
@@ -274,4 +300,196 @@ describe("bot de la Souche", () => {
     expect(b.log).toEqual(a.log);
     expect(hb).toEqual(ha);
   }, 120000);
+
+  // partie du 5 décembre 2026 (IA de la Souche figée pendant des dizaines de minutes) : ses raids de harcèlement,
+  // repoussés toutes les 90 s, avaient mené la taille d'attaque au plafond (70) ; l'eau n'entretenait pas plus de
+  // 28 organismes dans le peloton en formation, la ponte attendait l'eau, et le peloton attendait les 70
+  it("une armée plafonnée par l'eau attaque avec ce qu'elle a ; un raid repoussé ne grossit pas la taille d'attaque", async () => {
+    const g = await game();
+    const ai = bot(g, 0);
+    g.sim.step([]);
+    const view = parseBotDump(g.sim.botDump());
+    const u = keyIndex(g.data.units);
+    const h = view.buildings.find((x) => x.owner === 0 && x.kind === ai.ids.b.seed_heart)!;
+    const ids: number[] = [];
+    for (let k = 0; k < 28; k++) {
+      ids.push(9000 + k);
+      view.units.push({ id: 9000 + k, kind: u.gnawer, owner: 0, x: (h.x + 2 + (k % 7)) * TILE, y: (h.y + 4 + Math.floor(k / 7)) * TILE, hp: 120, lvl: 0, order: 0, nOrders: 0, carried: false, cargo: 0 });
+    }
+    view.tick = 60 * 1200;
+    face(g, ai, view);
+    ai.souche = newSouche();
+    // réseaux à sec : le besoin dépasse l'apport
+    Object.assign(ai.me, { eau: 0, eauNeed: 38422, eauSupply: 33660, eauDry: 1734 });
+    const army = ai.army;
+    army.attackSize = 70;
+    const form = army.forming("land");
+    for (const id of ids) form.units.add(id);
+    const us = view.units.filter((x) => form.units.has(x.id));
+    const launched = () => army.platoons.some((q) => q.mission === "attack");
+    // une minute sans eau pour une portée, puis deux minutes à la taille voulue (comme une armée assez nombreuse)
+    for (let t = view.tick; t <= view.tick + 4000 && !launched(); t += 20) {
+      ai.tick = t;
+      army.formLand(ai, form, us, 1e6, t, []);
+    }
+    expect(launched(), "l'armée plafonnée par l'eau attaque avec ses 28 organismes").toBe(true);
+    // avec de l'eau, elle attend la taille d'attaque
+    const ai2 = bot(g, 0);
+    face(g, ai2, view);
+    ai2.souche = newSouche();
+    Object.assign(ai2.me, { eau: 400, eauNeed: 10000, eauSupply: 33660, eauDry: 0 });
+    ai2.army.attackSize = 70;
+    const form2 = ai2.army.forming("land");
+    for (const id of ids) form2.units.add(id);
+    for (let t = view.tick; t <= view.tick + 4000; t += 20) {
+      ai2.tick = t;
+      ai2.army.formLand(ai2, form2, us, 1e6, t, []);
+    }
+    expect(ai2.army.platoons.some((q) => q.mission === "attack"), "assez d'eau pour pondre : elle attend ses 70").toBe(false);
+    // raid repoussé : la taille d'attaque ne change pas ; attaque repoussée : elle grossit
+    ai2.army.attackSize = 30;
+    const raid = ai2.army.newPlatoon("land", "raid", 1, view.tick);
+    ai2.army.retreat(ai2, raid, view.tick, "ennemi 2586 contre 312");
+    expect(ai2.army.attackSize).toBe(30);
+    const attack = ai2.army.newPlatoon("land", "attack", 1, view.tick);
+    ai2.army.retreat(ai2, attack, view.tick, "ennemi 2586 contre 312");
+    expect(ai2.army.attackSize).toBeGreaterThan(30);
+  });
+
+  it("armée plafonnée par l'eau : la ponte va aux espèces les plus fortes par eau bue, et leur garde l'eau", async () => {
+    const g = await game();
+    const ai = bot(g, 0, "adaptive");
+    g.sim.step([]);
+    const view = parseBotDump(g.sim.botDump());
+    view.tick = 40 * 1200;
+    face(g, ai, view);
+    const t = ai.ids.t;
+    const u = keyIndex(g.data.units);
+    const S = newSouche();
+    // rien de recherché : une seule espèce par rôle, rien ne change
+    const w0 = soucheWeights(ai);
+    expect(waterShift(ai, w0)).toEqual(w0);
+    for (const k of ["s_spitters", "s_great_spitters", "s_pounders", "s_shells", "s_crushers", "s_membranes", "s_darts", "s_hornets", "s_vines", "s_stranglers"]) setTech(ai.me, t[k]);
+    const w = soucheWeights(ai);
+    const s = waterShift(ai, w);
+    // dans chaque rôle, le poids va aux plus efficaces (grands cracheurs, broyeurs, frelons) ; le total du rôle reste
+    expect(s.great_spitter).toBeGreaterThan(w.great_spitter);
+    expect(s.spitter).toBeLessThan(w.spitter / 2);
+    expect(s.crusher).toBeGreaterThan(w.crusher);
+    expect(s.gnawer).toBeLessThan(w.gnawer);
+    expect(s.hornet).toBeGreaterThan(w.hornet);
+    const sum = (x: Record<string, number>, ks: string[]) => ks.reduce((a, k) => a + (x[k] ?? 0), 0);
+    for (const ks of [["gnawer", "shell", "crusher"], ["spitter", "great_spitter", "pounder"], ["dart", "hornet"]]) expect(sum(s, ks)).toBeCloseTo(sum(w, ks), 6);
+    // les autres gardent le leur
+    expect(s.vine).toBe(w.vine);
+    expect(s.strangler).toBe(w.strangler);
+    // ponte : des carapaces voulues, dont la portée (59,25 d'eau par minute) ne tient pas dans les 30 qui restent
+    Object.assign(ai.me, { seve: 100000, sels: 100000, eau: 0, eauSupply: 40000, eauNeed: 39000, eauDry: 0 });
+    const want = { gnawer: 1, shell: 5 };
+    const none = new Map<number, number>();
+    expect(litterPick(ai, want, none, 0, 3000, false)).toEqual({ pick: u.gnawer, wait: 0 });
+    expect(litterPick(ai, want, none, 0, 3000, true), "plafonnée : l'eau est gardée pour les carapaces").toEqual({ pick: -1, wait: 3 * g.data.units[u.shell].thirst! });
+    expect(litterPick(ai, want, none, 0, 6000, true)).toEqual({ pick: u.shell, wait: 0 });
+    // une portée qui boirait plus du quart de l'apport ne s'attend pas : la ponte prend ce qui tient
+    expect(litterPick(ai, { gnawer: 1, crusher: 5 }, none, 0, 3000, true)).toEqual({ pick: u.gnawer, wait: 0 });
+    // plafond : une minute sans place pour la portée gardée, puis 3 minutes de limite après le retour de l'eau
+    const t0 = ai.tick;
+    S.reserve = 5925;
+    expect(waterLimited(ai, S)).toBe(false);
+    ai.tick = t0 + 1200;
+    expect(waterLimited(ai, S)).toBe(true);
+    Object.assign(ai.me, { eauNeed: 20000 });
+    ai.tick = t0 + 1300;
+    expect(waterCapped(ai, S)).toBe(false);
+    expect(waterLimited(ai, S)).toBe(true);
+    ai.tick = t0 + 1200 + 3 * 1200;
+    expect(waterLimited(ai, S)).toBe(false);
+  });
+
+  it("s'étend sans plafond fixe : graine-mère plantée loin et nourrie de portées qui s'y sacrifient, rayons, épines par graine-mère", async () => {
+    const g = await game();
+    const ai = bot(g, 0);
+    g.sim.step([]);
+    const u = keyIndex(g.data.units);
+    const seed = ai.ids.b.seed_heart;
+    const MIN = 1200;
+    let view = parseBotDump(g.sim.botDump());
+    const at40 = (v: typeof view) => {
+      v.tick = 40 * MIN;
+      face(g, ai, v);
+      // la sève déborde
+      Object.assign(ai.me, { seve: 900, store: 1000 });
+    };
+    at40(view);
+    ai.souche = newSouche();
+    const S = ai.souche;
+    let T = terrain(ai);
+    const main = T.hearts[0];
+    // rayons au bout et sève qui déborde : ils s'allongent de 10 cases
+    for (let k = 0; k < 10; k++) S.spokes.push({ a: k, tx: main.x, ty: main.y, len: 1000, fails: 0, next: 0 });
+    expect(spokeTask(ai, S, T, keepMask(ai, S, T))).toBe(null);
+    expect(S.reachBonus).toBe(10);
+    // une graine-mère de plus, à 30 à 80 cases de la sienne
+    expect(wantHeart(ai, S, T)).toBe(true);
+    const at = heartSite(ai, S, T);
+    expect(at).not.toBe(null);
+    const d = Math.hypot(at![0] - main.x, at![1] - main.y);
+    expect(d).toBeGreaterThanOrEqual(28);
+    expect(d).toBeLessThanOrEqual(85);
+    // le semeur la plante
+    const sower = view.units.find((x) => x.owner === 0 && x.kind === u.sower)!;
+    const orders: number[] = [];
+    pack(0, build([sower.id], seed, at![0], at![1], 0), orders);
+    g.sim.step(orders);
+    const growingHeart = () => parseBotDump(g.sim.botDump()).buildings.find((b) => b.owner === 0 && b.kind === seed && b.build < BUILD_FULL);
+    for (let k = 0; k < 4000 && !growingHeart(); k += 20) for (let j = 0; j < 20; j++) g.sim.step([]);
+    const gh = growingHeart();
+    expect(gh, "graine-mère plantée").toBeTruthy();
+    // nourrie : la graine-mère poussée y est ralliée et pond des rongeurs (seule espèce sans recherche)
+    view = parseBotDump(g.sim.botDump());
+    at40(view);
+    T = terrain(ai);
+    expect(wantHeart(ai, S, T), "une seule graine-mère en croissance à la fois").toBe(false);
+    const out: Cmd[] = [];
+    feedHearts(ai, S, T, out);
+    expect(out.some((c) => c[0] === O.RALLY && c[1] === main.ref)).toBe(true);
+    expect(S.feeders).toEqual([main.ref]);
+    broodThink(ai, S, T, out);
+    const q = out.find((c) => c[0] === O.FACTORY_QUEUE);
+    expect(q?.[2]).toBe(u.gnawer);
+    const o2: number[] = [];
+    for (const c of out) pack(0, c, o2);
+    g.sim.step(o2);
+    // les rongeurs éclosent et vont s'y sacrifier ; l'armée ne les reprend pas en chemin
+    let seen = false;
+    for (let k = 0; k < 3000; k += 20) {
+      for (let j = 0; j < 20; j++) g.sim.step([]);
+      const v = parseBotDump(g.sim.botDump());
+      const going = v.units.filter((x) => x.owner === 0 && x.kind === u.gnawer && x.order === 24);
+      if (going.length && !seen) {
+        seen = true;
+        face(g, ai, v);
+        ai.army.think(ai, ai.ix, v.tick, []);
+        for (const x of going) expect(ai.army.platoons.some((p) => p.units.has(x.id)), "en route pour le sacrifice").toBe(false);
+      }
+    }
+    expect(seen, "des rongeurs vont se sacrifier").toBe(true);
+    const fed = parseBotDump(g.sim.botDump()).buildings.find((b) => b.ref === gh!.ref)!;
+    expect(fed.build, "la graine-mère pousse de leurs sacrifices").toBeGreaterThan(0);
+    // poussée (simulée dans la vue) : ses rayons, et des épines autour d'elle aussi
+    view = parseBotDump(g.sim.botDump());
+    view.buildings.push({ ...fed, build: BUILD_FULL });
+    for (let k = 0; k < 8; k++) view.buildings.push({ ...main, ref: 800000 + k, kind: ai.ids.b.thorn, x: main.x + 4 + k, y: main.y - 4, build: BUILD_FULL });
+    at40(view);
+    T = terrain(ai);
+    expect(T.hearts.length).toBe(2);
+    heartSpokes(ai, S, T);
+    expect(S.spokes.filter((s) => s.h === fed.ref).length).toBe(8);
+    expect(thornPlan(ai, T, 5, false, false, 0, 0)).toEqual([fed.x + 1, fed.y + 1]);
+    // (une vue neuve : l'index d'une vue est gardé)
+    view = { ...view, buildings: [...view.buildings] };
+    for (let k = 0; k < 3; k++) view.buildings.push({ ...main, ref: 810000 + k, kind: ai.ids.b.thorn, x: fed.x + 4 + k, y: fed.y - 4, build: BUILD_FULL });
+    face(g, ai, view);
+    expect(thornPlan(ai, terrain(ai), 5, false, false, 0, 0), "assez d'épines autour des deux").toBe(null);
+  }, 60000);
 });

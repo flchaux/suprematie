@@ -19,6 +19,7 @@ import type { BotBuilding, BotUnit, Cmd } from "@supreme/shared";
 import { BUILD_FULL, O, deployAt, fold, plantPole, setRecipe } from "@supreme/shared";
 import { TILE, dist2 } from "../util.ts";
 import { T } from "../intel.ts";
+import { wellValue } from "../fuel.ts";
 import type { TranshAI } from "./ai.ts";
 
 export const CORE = 0;
@@ -151,7 +152,8 @@ export function pickSite(ai: TranshAI, fx: number, fy: number, maxD: number, min
       }
     }
     if (hc < 0) score -= 80;
-    else score -= hd * 0.8 + (ai.wear[hc] ?? 0) / 40;
+    // puits faibli (sim puits.rs : 25 % au plancher) : un campement l'évite, comme un gisement usé
+    else score -= hd * 0.8 + (ai.wear[hc] ?? 0) / 40 + (1 - Math.min(1, wellValue(ai, hc))) * 40;
     // turbine à vapeur : un geyser libre près de la centrale vaut un générateur sans combustible
     if (steamOk(ai)) {
       const [px, py] = hc >= 0 ? [spots[hc].x + 1, spots[hc].y + 1] : [s.x + 1, s.y + 1];
@@ -578,8 +580,10 @@ function movePower(ai: TranshAI, camp: Camp): void {
     const o = spots[j];
     if (o.kind !== ai.ids.item.hydrocarbon) continue;
     const e = Math.hypot(o.x + 1 - camp.ax, o.y + 1 - camp.ay);
-    if (e < bd && e <= R_POWER + 8 && ai.ctx.sim.canPlace(ai.ctx.slot, d.kind, o.x, o.y, 0) && !camp.slots.some((s) => s.spot === j)) {
-      bd = e;
+    // puits faibli : il compte plus loin (sim puits.rs)
+    const k = e / Math.max(0.25, Math.min(1, wellValue(ai, j)));
+    if (k < bd && e <= R_POWER + 8 && ai.ctx.sim.canPlace(ai.ctx.slot, d.kind, o.x, o.y, 0) && !camp.slots.some((s) => s.spot === j)) {
+      bd = k;
       best = j;
     }
   }

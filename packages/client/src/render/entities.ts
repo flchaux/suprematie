@@ -17,25 +17,28 @@
 //   hatches.ts      trappes ouvertes et conduites des machines jumelles
 import * as THREE from "three/webgpu";
 import type { GameData, Frame, ModView } from "@supreme/shared";
-import { frameMods, BClass, Layer, NATURE_COLOR, NATURE_TEAM, RACE_TRANSH } from "@supreme/shared";
-import { texture as tslTexture, uv, vec2, instancedBufferAttribute, normalView } from "three/tsl";
-import { buildingScale, buildModel, fallbackModel, PLAYER_COLORS, withHatches } from "../models/generator.ts";
+import { frameMods, BClass, Layer, NATURE_COLOR, NATURE_TEAM, RACE_TRANSH, SMOKE_WORDS } from "@supreme/shared";
+import { texture as tslTexture, uv, vec2, instancedBufferAttribute } from "three/tsl";
+import { buildingScale, buildingSize, buildModel, fallbackModel, PLAYER_COLORS, unitSize, withHatches } from "../models/generator.ts";
 import { FLOOR_H } from "./liftAnim.ts";
+import { updateAmbiance } from "./ambiance.ts";
+import { SiteWork } from "./siteWork.ts";
 import { TEX_PER_TILE_UNIT, TEX_PER_TILE_BUILDING } from "./materials.ts";
 import { HAB_UNIT } from "./habillage.ts";
 import { UNIT_MODELS } from "../../../../assets/models/units.ts";
 import { BUILDING_MODELS } from "../../../../assets/models/buildings.ts";
 import { VEHICLE_MODELS } from "../../../../assets/models/vehicles.ts";
 import { groundHeight, HSCALE, type MapData } from "./terrain.ts";
+import { buildingYaw, exitPaths, exitTime, pathIndex, pathLength, unitYaw, worldPath, type Boarding, type Door, type Emerging } from "./sorties.ts";
 import { Effects } from "./effects.ts";
 import { Marks } from "./marks.ts";
 import { TILE, sendInstances, sendRange, tmpQ, type FrameCtx } from "./entities/common.ts";
 import { KindMesh, type Built } from "./entities/kindMesh.ts";
-import { drawUnits, drawGhosts, drawHusks } from "./entities/units.ts";
+import { drawUnits, drawGhosts, drawHusks, drawBoarding } from "./entities/units.ts";
 import { drawBuildings } from "./entities/buildings.ts";
 import { drawWells, WELLS_MAX } from "./entities/wells.ts";
 import { drawCarriers, drawItems, type Lift } from "./entities/cargo.ts";
-import { drawProjectiles } from "./entities/projectiles.ts";
+import { drawProjectiles, projectileMeshes } from "./entities/projectiles.ts";
 import { drawWrecks } from "./entities/wrecks.ts";
 import { drawShields, shieldMaterial, vortexMaterial } from "./entities/energyFx.ts";
 import { diagAtlas, DIAG_ICONS, SITE_BARS_MAX, updateLogistics, updateLogos } from "./entities/markers.ts";
@@ -60,10 +63,6 @@ export interface UnitScreen {
 /** Robots à pattes des Transhumants : profondeur d'eau (cases) dans laquelle ils gardent pied. */
 const WADE: Record<string, number> = { mastiff: 0.4, shepherd: 1.6, drover: 0.7, herder: 1.0 };
 
-/** Unités dessinées plus grandes que leur rayon : le ver-gouffre, presque tout entier sous terre (seule sa partie
- * visible compte pour les collisions). */
-const LOOK_SCALE: Record<string, number> = { chasm_worm: 2.2 };
-
 export class Entities {
   group = new THREE.Group();
   unitMeshes: KindMesh[] = [];
@@ -78,6 +77,10 @@ export class Entities {
   railCurves = new Map<number, KindMesh>();
   /** pans de mur entre deux murs voisins du même camp (à l'échelle du poteau) */
   wallSeg: KindMesh | null = null;
+  /** pan du mur blindé (à l'échelle de son poteau) */
+  armoredWallSeg: KindMesh | null = null;
+  /** pan du mur réactif (troisième niveau des murs) */
+  reactiveWallSeg: KindMesh | null = null;
   /** Souche : tronçon de racine, du centre de la case vers un voisin relié (comme les pans de mur) */
   rootSeg: KindMesh | null = null;
   /** Souche : pan de ronce entre deux ronces voisines du même camp */
@@ -122,13 +125,17 @@ export class Entities {
   cartLoads: { m: THREE.Matrix4; item: number; n: number; scale: number }[] = [];
   nCartLoads = 0;
   proj: THREE.InstancedMesh;
+  /** gouttes de plasma : cœur lumineux en goutte, pointe arrière, orienté selon la course (même matériau que `proj`) */
+  drops: THREE.InstancedMesh;
   /** projectiles cinétiques (balles, obus) : métal éclairé, pas de halo */
   slugs: THREE.InstancedMesh;
   /** rayons prolongés : cœur clair et halo coloré (cylindres étirés de la source à la cible) */
   beamCore: THREE.InstancedMesh;
   beamGlow: THREE.InstancedMesh;
   /** origine des rayons prolongés par arme : hauteur et avancée (vers la cible) du pivot « laser » */
-  beamFrom = new Map<number, { h: number; fwd: number; air: boolean; big: number }>();
+  beamFrom = new Map<number, { h: number; fwd: number; air: boolean; big: number; side: number }>();
+  /** bouches des armes par type d'unité et arme (cache de projectiles.ts, muzzleOf) */
+  muzzleFrom = new Map<number, Float32Array | null>();
   effects: Effects;
   marks: Marks;
   camera: THREE.Camera | null = null;
@@ -182,19 +189,37 @@ export class Entities {
   beamCol: Float32Array;
   ghostGroup = new THREE.Group();
   beamList: { a: THREE.Vector3; b: THREE.Vector3; age: number; life: number; color: THREE.Color }[] = [];
+  /** présages des vers des dunes en cours (cases, ticks ; voir addSandSign) */
+  sandSigns: { x: number; z: number; r: number; t0: number; t1: number }[] = [];
+  /** Invasions annoncées (cylindres qui tombent) : point de chute et rayon de la zone (cases), ticks d'annonce et d'impact. */
+  podFalls: { x: number; z: number; r: number; t0: number; t1: number }[] = [];
   /** Positions monde interpolées des unités affichées (pour la sélection à la souris). */
   screen: UnitScreen[] = [];
   /** animation des unités (purement visuelle) : phase de pas, angle lissé du haut du corps */
   /** dist : cases parcourues (chenilles) ; pack, packTick : déploiement (1) ou repli (2) d'un chenillard, et son tick de début */
   /** born : temps de simulation (s) où l'organisme est sorti de son œuf ou de sa chrysalide (il grandit pendant
    * BIRTH_TIME) ; kind : type de l'unité (une métamorphose le change sans changer l'identifiant) */
-  anim = new Map<number, { phase: number; torso: number; seen: number; dep?: number; lx?: number; lz?: number; warp?: number; dist?: number; pack?: number; packTick?: number; born?: number; hit?: number; hitTick?: number; kind?: number }>();
+  /**
+   * Pas des grandes unités de l'image (units.ts : un groupe de pieds vient de se poser) : position (cases), force
+   * (gait.ts, stepWeight), machine ou organisme. Le client en tire le grondement et la secousse de la caméra.
+   */
+  steps = Array.from({ length: 24 }, () => ({ x: 0, z: 0, w: 0, metal: true }));
+  nSteps = 0;
+  anim = new Map<number, { phase: number; /** poses de pied comptées (gait.ts, footfalls) */ steps?: number; /** enveloppe de marche (0 repos, 1 marche ; gait.ts) */ amp?: number; torso: number; seen: number; dep?: number; lx?: number; lz?: number; warp?: number; dist?: number; pack?: number; packTick?: number; born?: number; hit?: number; hitTick?: number; kind?: number; /** joueur, orientation (radians) et hauteur dessinée : pour la dessiner encore quand elle monte à bord (sorties.ts) */ owner?: number; face?: number; ly?: number }>();
   /** éclosions récentes (t0 : temps de simulation, s) : l'organisme qui apparaît là sort de son œuf */
   hatches: { x: number; z: number; t0: number }[] = [];
   /** coques vides des œufs éclos : elles se fanent puis rentrent dans le sol (voir eggAnim.ts) */
   husks: { kind: number; owner: number; x: number; z: number; facing: number; t0: number }[] = [];
   /** unités qui viennent de disparaître (porte, anneaux, téléportation) : elles s'effacent sur place */
   ghosts: { kind: number; col: THREE.Color; x: number; y: number; z: number; facing: number; t0: number; fwd: number }[] = [];
+  /** unités qui sortent de leur source (usine, couveuse, transport…), par identifiant (render/sorties.ts) */
+  emerging = new Map<number, Emerging & { rank: number; door: Door | null; /** œuf : gerbe de sève déjà lâchée à la bouche */ splash?: boolean }>();
+  /** unités qui montent à bord (disparues de l'image) : dessinées le long du chemin inverse */
+  boarding: Boarding[] = [];
+  /** portes ouvertes des sources de ces sorties et entrées */
+  doors: Door[] = [];
+  /** dernière sortie annoncée (même source, même tick : les suivantes attendent leur tour) */
+  private lastExit = { key: "", tick: -1, n: 0 };
   animFrame = 0;
   /** améliorations des Transhumants : clé → indice */
   private modIds: Map<string, number>;
@@ -204,6 +229,8 @@ export class Entities {
   modViews = new Map<number, ModView>();
   /** nids qu'une Reine apprivoise : avancement affiché (lissé) */
   taming = new Map<number, { k: number; at: number }>();
+  /** chantiers et améliorations : ceux qui avancent en ce moment (étincelles de soudure) */
+  siteWork = new SiteWork();
   /** trappes ouvertes des bâtiments qui reçoivent des objets (entrée cyan, sortie ambre) ; les fermées sont dans leur modèle */
   hatchFrame: THREE.InstancedMesh;
   hatchHole: THREE.InstancedMesh;
@@ -240,11 +267,11 @@ export class Entities {
     // modèles construits à la demande (première apparition), sauf les tapis (variantes à l'échelle du tapis droit)
     for (const u of data.units) {
       // un œuf garde la taille de son rayon (les autres unités : 0,7 case au moins)
-      const target = (u.egg ? (u.radius * 2.2) / TILE : Math.max(0.7, (u.radius * 2.3) / TILE)) * (LOOK_SCALE[u.key] ?? 1);
+      const target = unitSize(u);
       const scaleOf = (built: Built) => target / Math.max(built.box.max.x - built.box.min.x, built.box.max.z - built.box.min.z, 0.01);
       // habillage du biome : unités terrestres seulement, surtout au bas du modèle (pas les aériennes ni les navales)
       const land = u.layer === Layer.Land;
-      this.unitMeshes.push(new KindMesh(this.group, () => buildModel(UNIT_MODELS[u.key] ?? fallbackModel(0.5)), scaleOf, TEX_PER_TILE_UNIT, true, land ? HAB_UNIT : 0, land));
+      this.unitMeshes.push(new KindMesh(this.group, () => buildModel(UNIT_MODELS[u.key] ?? fallbackModel(0.5), target), scaleOf, TEX_PER_TILE_UNIT, true, land ? HAB_UNIT : 0, land));
     }
     const bScale = (b: (typeof data.buildings)[number]) => (built: Built) => buildingScale(b.w, built.box.max.x - built.box.min.x, built.box.max.z - built.box.min.z, b.reach);
     for (const b of data.buildings) {
@@ -259,13 +286,13 @@ export class Entities {
       } else {
         // module des Transhumants : même grain que son chenillard, qui devient lui (et inversement)
         const tex = b.race === RACE_TRANSH ? TEX_PER_TILE_UNIT : TEX_PER_TILE_BUILDING;
-        this.buildingMeshes.push(new KindMesh(this.group, () => hatched(buildModel(BUILDING_MODELS[b.key] ?? fallbackModel(b.w > 1 ? 1.2 : 0.4))), bScale(b), tex, true, hab));
+        this.buildingMeshes.push(new KindMesh(this.group, () => hatched(buildModel(BUILDING_MODELS[b.key] ?? fallbackModel(b.w > 1 ? 1.2 : 0.4), buildingSize(b.w))), bScale(b), tex, true, hab));
       }
       const km = this.buildingMeshes[this.buildingMeshes.length - 1];
       const lv: KindMesh[] = [];
       for (let n = 2; BUILDING_MODELS[`${b.key}_n${n}`]; n++) {
         const desc = BUILDING_MODELS[`${b.key}_n${n}`];
-        lv.push(new KindMesh(this.group, () => hatched(buildModel(desc)), bScale(b), TEX_PER_TILE_BUILDING, true, hab));
+        lv.push(new KindMesh(this.group, () => hatched(buildModel(desc, buildingSize(b.w))), bScale(b), TEX_PER_TILE_BUILDING, true, hab));
       }
       if (lv.length) this.levelMeshes.set(this.buildingMeshes.length - 1, lv);
       // tapis : virages (objets entrant par la gauche, par la droite), à l'échelle du tapis droit
@@ -289,43 +316,17 @@ export class Entities {
       if (rv) this.railCurves.set(this.buildingMeshes.length - 1, new KindMesh(this.group, () => buildModel(rv), () => km.scale, TEX_PER_TILE_BUILDING));
       // segment de mur : à l'échelle du poteau (construits ensemble, à la demande)
       if (b.key === "wall" && !this.wallSeg && BUILDING_MODELS.wall_seg) this.wallSeg = new KindMesh(this.group, () => buildModel(BUILDING_MODELS.wall_seg), () => km.scale, TEX_PER_TILE_BUILDING, true, hab);
+      if (b.key === "armored_wall" && !this.armoredWallSeg && BUILDING_MODELS.armored_wall_seg) this.armoredWallSeg = new KindMesh(this.group, () => buildModel(BUILDING_MODELS.armored_wall_seg), () => km.scale, TEX_PER_TILE_BUILDING, true, hab);
+      if (b.key === "reactive_wall" && !this.reactiveWallSeg && BUILDING_MODELS.reactive_wall_seg) this.reactiveWallSeg = new KindMesh(this.group, () => buildModel(BUILDING_MODELS.reactive_wall_seg), () => km.scale, TEX_PER_TILE_BUILDING, true, hab);
       if (b.key === "bramble" && !this.brambleSeg && BUILDING_MODELS.bramble_seg) this.brambleSeg = new KindMesh(this.group, () => buildModel(BUILDING_MODELS.bramble_seg), () => km.scale, TEX_PER_TILE_BUILDING, true, hab);
       if (b.key === "root" && !this.rootSeg && BUILDING_MODELS.root_seg) this.rootSeg = new KindMesh(this.group, () => buildModel(BUILDING_MODELS.root_seg), () => km.scale, TEX_PER_TILE_BUILDING, true, hab);
       if (b.cls === BClass.Extractor && !this.chute && BUILDING_MODELS.goulotte) this.chute = new KindMesh(this.group, buildModel(BUILDING_MODELS.goulotte), 1, TEX_PER_TILE_BUILDING, true, hab);
     }
     const basic = (opts: Record<string, unknown>) => new THREE.MeshBasicNodeMaterial(opts);
     this.itemColors = data.items.map((it) => new THREE.Color(it.color ?? 0xffffff));
-    // projectiles lumineux (couleurs au-delà de 1 : halo) : ellipsoïde d'axe +z, de diamètre 1 ; chaque
-    // trait d'énergie est dessiné deux fois, un cœur fin et très lumineux et un halo large et pâle
-    // bord adouci : l'éclat décroît vers la silhouette (face tournée vers la caméra pleine, bord nul)
-    const glowMat = basic({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-    glowMat.opacityNode = normalView.z.abs().pow(1.6);
-    this.proj = new THREE.InstancedMesh(new THREE.SphereGeometry(0.5, 14, 10), glowMat, 8000);
-    this.proj.count = 0;
-    this.proj.frustumCulled = false;
-    this.proj.setColorAt(0, new THREE.Color());
-    this.group.add(this.proj);
-    // projectiles matériels (balles, obus, missiles, bombes, torpilles) : ogive d'axe +z, pointe en avant,
-    // de longueur 1 et de diamètre 1
-    const ogive = new THREE.LatheGeometry(
-      [[0, -0.5], [0.4, -0.5], [0.5, -0.4], [0.5, 0.08], [0.44, 0.24], [0.3, 0.4], [0.12, 0.48], [0, 0.5]].map(([r, y]) => new THREE.Vector2(r, y)),
-      12,
-    ).rotateX(Math.PI / 2);
-    this.slugs = new THREE.InstancedMesh(ogive, new THREE.MeshStandardNodeMaterial({ color: 0xffffff, metalness: 0.6, roughness: 0.4 }), 6000);
-    this.slugs.count = 0;
-    this.slugs.frustumCulled = false;
-    this.slugs.setColorAt(0, new THREE.Color());
-    this.group.add(this.slugs);
-    // cylindre d'axe +z, de z = 0 à z = 1
-    const tube = new THREE.CylinderGeometry(1, 1, 1, 10, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5);
-    this.beamCore = new THREE.InstancedMesh(tube, basic({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 400);
-    this.beamGlow = new THREE.InstancedMesh(tube, basic({ transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), 400);
-    for (const m of [this.beamCore, this.beamGlow]) {
-      m.count = 0;
-      m.frustumCulled = false;
-      m.setColorAt(0, new THREE.Color());
-      this.group.add(m);
-    }
+    // projectiles : lueurs, gouttes de plasma, ogives, rayons prolongés (entities/projectiles.ts)
+    ({ proj: this.proj, drops: this.drops, slugs: this.slugs, beamCore: this.beamCore, beamGlow: this.beamGlow } = projectileMeshes());
+    this.group.add(this.proj, this.drops, this.slugs, this.beamCore, this.beamGlow);
     this.levelPips = new THREE.InstancedMesh(new THREE.BoxGeometry(0.34, 0.08, 0.06), new THREE.MeshBasicNodeMaterial({ color: new THREE.Color(0xffb547).multiplyScalar(1.8) }), 2000);
     this.levelPips.count = 0;
     this.levelPips.frustumCulled = false;
@@ -392,7 +393,7 @@ export class Entities {
       m.frustumCulled = false;
       this.group.add(m);
     }
-    this.shieldPlain = basic({ transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending });
+    this.shieldPlain = basic({ transparent: true, opacity: 0.08, depthWrite: false, blending: THREE.AdditiveBlending });
     this.shieldFancy = shieldMaterial();
     this.shields = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 48, 24), this.shieldFancy, 400);
     this.shields.count = 0;
@@ -490,6 +491,67 @@ export class Entities {
     if (this.husks.length < 400 && this.unitMeshes[kind]) this.husks.push({ kind, owner, x, z, facing, t0 });
   }
 
+  /**
+   * Source d'une sortie ou d'une entrée (mot « source » des événements UNIT_OUT et UNIT_IN : type, unité ou bâtiment,
+   * orientation ; centre (x, z) en cases) : son modèle, son repère et ses chemins de sortie dans le monde.
+   */
+  private exitSource(src: number, x: number, z: number): { kind: number; unit: boolean; paths: { x: number; y: number; z: number }[][]; yaw: number; y: number; scale: number } | null {
+    const kind = src & 0xff;
+    const unit = ((src >> 8) & 1) === 1;
+    const orient = (src >>> 16) & 0xffff;
+    const km = unit ? this.unitMeshes[kind] : this.buildingMeshes[kind];
+    if (!km) return null;
+    const water = this.map.waterLevel * HSCALE;
+    let y: number;
+    if (unit) {
+      const def = this.data.units[kind];
+      // transport qui débarque : posé au sol (appareil atterri, Porte-faix agenouillé)
+      if (def.carry > 0) y = Math.max(groundHeight(this.map, x, z), def.layer === Layer.Air ? water : -Infinity) - km.kneel;
+      else y = this.unitHeight(kind, x, z);
+    } else y = this.data.buildings[kind].water ? water : groundHeight(this.map, x, z);
+    const yaw = unit ? unitYaw((orient * Math.PI * 2) / 65536) : buildingYaw(orient & 3);
+    return { kind, unit, paths: exitPaths(km.built, unit), yaw, y, scale: km.scale };
+  }
+
+  /**
+   * Une unité (`id`) sort d'une source (`src`, centre en (sx, sy), unités de la simulation) au tick `tick` : elle partira
+   * du fond de la source et suivra son chemin de sortie (render/sorties.ts) ; sa porte s'ouvre. Plusieurs au même tick
+   * (passagers, portée d'œufs) : chacune son tour.
+   */
+  addEmerge(id: number, src: number, sx: number, sy: number, tick: number): void {
+    const x = sx / TILE, z = sy / TILE;
+    const s = this.exitSource(src, x, z);
+    if (!s) return;
+    const key = `${src}|${sx}|${sy}`;
+    if (this.lastExit.key === key && this.lastExit.tick === tick) this.lastExit.n++;
+    else this.lastExit = { key, tick, n: 0 };
+    const path = s.paths[pathIndex(id, s.paths.length)];
+    const t0 = (tick - 1) / 20;
+    const door: Door = { kind: s.kind, unit: s.unit, x, z, t0, t1: t0 + 1 };
+    if (this.doors.length < 400) this.doors.push(door);
+    if (this.emerging.size < 2000) this.emerging.set(id >>> 0, { t0, delay: 0, dur: -1, pts: worldPath(path, x, s.y, z, s.yaw, s.scale), egg: false, rank: this.lastExit.n, door });
+  }
+
+  /**
+   * Une unité (`id`) monte à bord d'une source (`src`, centre en (sx, sy)) au tick `tick` : elle disparaît de l'image ;
+   * on la dessine encore, de sa place jusqu'au fond de la source par le chemin de sortie pris à l'envers.
+   */
+  addBoard(id: number, src: number, sx: number, sy: number, tick: number): void {
+    const st = this.anim.get(id >>> 0);
+    if (!st || st.lx === undefined || st.lz === undefined || st.kind === undefined) return;
+    const x = sx / TILE, z = sy / TILE;
+    const s = this.exitSource(src, x, z);
+    if (!s) return;
+    const path = worldPath(s.paths[pathIndex(id, s.paths.length)], x, s.y, z, s.yaw, s.scale);
+    const pts = [st.lx, st.ly ?? this.unitHeight(st.kind, st.lx, st.lz), st.lz];
+    for (let i = path.length - 3; i >= 0; i -= 3) pts.push(path[i], path[i + 1], path[i + 2]);
+    const def = this.data.units[st.kind];
+    const t0 = (tick - 1) / 20;
+    const dur = exitTime(pathLength(pts), def.speed / 10, false);
+    if (this.doors.length < 400) this.doors.push({ kind: s.kind, unit: s.unit, x, z, t0, t1: t0 + dur });
+    if (this.boarding.length < 400) this.boarding.push({ id: id >>> 0, kind: st.kind, owner: st.owner ?? 0, facing: st.face ?? 0, t0, delay: 0, dur, pts, egg: false });
+  }
+
   /** Une unité qui apparaît là (cocon ouvert) grandit comme si elle sortait d'un œuf. */
   addBirth(x: number, z: number, tick: number): void {
     this.hatches.push({ x, z, t0: tick / 20 });
@@ -538,6 +600,8 @@ export class Entities {
     const all: KindMesh[] = [...this.unitMeshes, ...this.buildingMeshes];
     for (const l of this.levelMeshes.values()) all.push(...l);
     if (this.wallSeg) all.push(this.wallSeg);
+    if (this.armoredWallSeg) all.push(this.armoredWallSeg);
+    if (this.reactiveWallSeg) all.push(this.reactiveWallSeg);
     if (this.rootSeg) all.push(this.rootSeg);
     if (this.brambleSeg) all.push(this.brambleSeg);
     for (const m of [this.liftMast, this.liftTray, ...this.beltQuays.values()]) if (m) all.push(m);
@@ -557,7 +621,7 @@ export class Entities {
 
   /** Niveau de détail réduit pour tous les modèles (pièces fines retirées), selon la distance de la caméra. */
   setDetail(lo: boolean): void {
-    const all: (KindMesh | null)[] = [...this.unitMeshes, ...this.buildingMeshes, this.wallSeg, this.rootSeg, this.brambleSeg, this.chute, this.liftMast, this.liftTray, ...this.beltQuays.values()];
+    const all: (KindMesh | null)[] = [...this.unitMeshes, ...this.buildingMeshes, this.wallSeg, this.armoredWallSeg, this.reactiveWallSeg, this.rootSeg, this.brambleSeg, this.chute, this.liftMast, this.liftTray, ...this.beltQuays.values()];
     for (const l of this.levelMeshes.values()) all.push(...l);
     for (const l of this.beltCurves.values()) all.push(...l);
     for (const l of this.beltJunctions.values()) all.push(...l);
@@ -600,6 +664,8 @@ export class Entities {
     for (const l of this.beltJunctions.values()) for (const m of l) m.begin();
     for (const m of this.railCurves.values()) m.begin();
     this.wallSeg?.begin();
+    this.armoredWallSeg?.begin();
+    this.reactiveWallSeg?.begin();
     this.rootSeg?.begin();
     this.brambleSeg?.begin();
     this.chute?.begin();
@@ -635,6 +701,41 @@ export class Entities {
         fx.steam(gx, groundHeight(this.map, gx, gz) + 0.3, gz, k, dt);
       }
     }
+    // ambiance du biome : sable, neige, cendres, pollen, brume
+    if (!strategic) updateAmbiance(fx, this.map, viewRect, this.pxWorld, simT, dt);
+    // ----- présages des vers des dunes : le sable ondule et fume jusqu'à la frappe -----
+    if (this.sandSigns.length) {
+      const t = f.tick - 1 + alpha;
+      let k = 0;
+      for (const s of this.sandSigns) {
+        if (t >= s.t1) continue;
+        this.sandSigns[k++] = s;
+        if (!strategic) fx.sandSign(s.x, s.z, s.r, Math.max(0, (t - s.t0) / (s.t1 - s.t0)), dt);
+      }
+      this.sandSigns.length = k;
+    }
+    // ----- invasions annoncées : le cylindre tombe, le bord de la zone luit -----
+    if (this.podFalls.length) {
+      const t = f.tick - 1 + alpha;
+      let k = 0;
+      for (const s of this.podFalls) {
+        if (t >= s.t1) continue;
+        this.podFalls[k++] = s;
+        fx.podFall(s.x, s.z, s.r, Math.max(0, (t - s.t0) / (s.t1 - s.t0)), dt);
+      }
+      this.podFalls.length = k;
+    }
+    // ----- fumigènes des Transhumants : un nuage gris sur chaque disque encore actif (image : smokes), là où l'on voit -----
+    if (!strategic && f.nSmokes) {
+      for (let i = 0, o = f.smokeOff; i < f.nSmokes; i++, o += SMOKE_WORDS) {
+        const sx = buf[o] / TILE;
+        const sz = buf[o + 1] / TILE;
+        if (!spectator && !seen(sx, sz, 1)) continue;
+        const left = buf[o + 3] & 0xffff;
+        const total = Math.max(1, buf[o + 3] >>> 16);
+        fx.smokeCloud(sx, sz, buf[o + 2] & 0xff, Math.min(1, left / total), dt);
+      }
+    }
     // les passes de dessin, dans l'ordre (voir entities/) : chacune reprend les compteurs d'instances là où
     // la précédente les a laissés
     const ctx: FrameCtx = {
@@ -645,9 +746,11 @@ export class Entities {
       // portes ouvertes : celles de l'image précédente, que la passe des bâtiments remplace par celles de cette image
       gates: this.openGates,
     };
+    this.nSteps = 0;
     drawUnits(this, ctx);
     this.marks.update(this, ctx);
     drawGhosts(this, ctx);
+    drawBoarding(this, ctx);
     drawHusks(this, ctx);
     drawBuildings(this, ctx);
     drawWells(this, ctx);
@@ -670,6 +773,8 @@ export class Entities {
     for (const l of this.beltJunctions.values()) for (const m of l) m.end();
     for (const m of this.railCurves.values()) m.end();
     this.wallSeg?.end();
+    this.armoredWallSeg?.end();
+    this.reactiveWallSeg?.end();
     this.rootSeg?.end();
     this.brambleSeg?.end();
     this.chute?.end();
@@ -708,8 +813,24 @@ export class Entities {
     void me;
   }
 
-  addExplosion(x: number, z: number, r: number, kind: number): void {
-    this.effects.explosion(x, z, r, kind);
+  /** Présage d'un ver des dunes (centre et rayon en cases), du tick `t0` à la frappe, au tick `t1`. */
+  addSandSign(x: number, z: number, r: number, t0: number, t1: number): void {
+    if (this.sandSigns.length < 32) this.sandSigns.push({ x, z, r, t0, t1 });
+  }
+
+  /** Invasion annoncée : le cylindre tombe vers (x, z) (cases) du tick `t0` à l'impact, au tick `t1` ; zone de rayon `r`. */
+  addPodFall(x: number, z: number, r: number, t0: number, t1: number): void {
+    if (this.podFalls.length < 16) this.podFalls.push({ x, z, r, t0, t1 });
+  }
+
+  /** Présage retombé (les proies se sont figées) : le sable autour de (x, z) (cases) cesse de trembler. */
+  calmSandSign(x: number, z: number): void {
+    this.sandSigns = this.sandSigns.filter((s) => Math.abs(s.x - x) > 1 || Math.abs(s.z - z) > 1);
+  }
+
+  /** Explosion de rayon `r` ; `h` : hauteur au-dessus de la surface (cases) d'une explosion en vol (0 au sol). */
+  addExplosion(x: number, z: number, r: number, kind: number, h = 0): void {
+    this.effects.explosion(x, z, r, kind, h);
   }
 
   addBeam(a: THREE.Vector3, b: THREE.Vector3, color: number, life = 0.15): void {

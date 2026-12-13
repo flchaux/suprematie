@@ -9,7 +9,8 @@ import type * as THREE from "three/webgpu";
 import type * as Ord from "@supreme/shared/orders.ts";
 import type { CursorKind } from "../ui/cursors.ts";
 import { UF, Layer, Factory, hasTech } from "@supreme/shared";
-import type { Frame, GameData, GameStart, PowerZones } from "@supreme/shared";
+import type { Frame, GameData, GameStart, LogiNet, PowerZones } from "@supreme/shared";
+import type { LogiLayout } from "../render/logiNet.ts";
 import type { GameScene } from "../render/scene.ts";
 import type { GfxSettings } from "../render/gfx.ts";
 import type { MapData } from "../render/terrain.ts";
@@ -21,6 +22,10 @@ import { PlanTool } from "./plans.svelte.ts";
 import { Journal } from "./journal.ts";
 import type { MenuRole } from "./gameMenu.ts";
 import type { LabCount } from "./labs.ts";
+import { BuildingMemory, type MapSight } from "./fogMemory.ts";
+import { newLayerCache, toggleLayer, type LayerCache } from "./clientLayers.ts";
+import type { LayerId } from "./layers.ts";
+import { newFerryState, type FerryState } from "./ferryRoutes.ts";
 import * as Net from "./clientNet.ts";
 import * as Sim from "./clientSim.ts";
 import * as View from "./clientView.ts";
@@ -34,7 +39,9 @@ import * as Placement from "./clientPlacement.ts";
 import * as Buildings from "./clientBuildings.ts";
 import * as Minimap from "./clientMinimap.ts";
 import * as Plans from "./clientPlans.ts";
+import * as Guerilla from "./clientGuerilla.ts";
 import type { Plan } from "./planMove.ts";
+import type { QuickId, QuickLast, QuickThing } from "./quickSelect.ts";
 
 export class GameClient {
   // ---------- état ----------
@@ -82,6 +89,22 @@ export class GameClient {
   /** Marque-pages de caméra (F2..F4 ; Maj pour enregistrer). */
   bookmarks: ({ x: number; z: number; distance: number } | null)[] = [null, null, null];
   lastIdleEngineer = 0;
+  /** dernière sélection faite par la barre de sélection rapide (deuxième clic : centrer, usine suivante) */
+  quickLast: QuickLast | null = null;
+  /** nos usines (requête `quickFactories`, l'image n'ayant que les bâtiments de l'écran) et date de la dernière demande */
+  quickFactories: QuickThing[] = [];
+  quickFactoriesAt = 0;
+  /** bâtiments sélectionnés envoyés au Worker avec la zone vue (épinglés dans l'image), et ceux de la dernière image */
+  pinsSent = new Set<number>();
+  framePins: Set<number> | null = null;
+  /** bâtiments vus sur toute la carte (requête `mapBuildings`, minicarte) et date de la dernière demande */
+  mapSight: MapSight | null = null;
+  mapSightAt = 0;
+  /** mémoire des bâtiments ennemis aperçus (minicarte, fantômes gris sur la carte) */
+  /** fantômes gris dessinés pour cette version de la mémoire et cette grille de vision (syncGhosts) */
+  ghostsVersion = -1;
+  ghostsVis: Uint8Array | null = null;
+  memory = new BuildingMemory((k) => ({ w: this.data?.buildings[k]?.w ?? 1, h: this.data?.buildings[k]?.h ?? 1 }));
   /** Outils « Copier » / « Coller » des plans. */
   plans = new PlanTool(this);
   /** Journal des événements de la partie (ui/Journal.svelte). */
@@ -110,6 +133,11 @@ export class GameClient {
 
   // navette de transport : point d'embarquement choisi (clientOrders.ts)
   ferryFrom: { x: number; z: number } | null = null;
+  /** navettes de l'équipe (clientFerries.ts) : routes relevées, bouts de chaque transport, transport survolé, dates */
+  ferry: FerryState = newFerryState();
+  // Transhumants : premier point du tracé des mines (clientGuerilla.ts), pisteurs qui vont planter une balise
+  minesFrom: { x: number; z: number } | null = null;
+  beaconUnits: number[] = [];
 
   // formation au clic droit glissé (clientMouse.ts)
   /** Clic droit glissé : point visé et angle choisi (radians, atan2(dz, dx)), null tant que le geste est trop court. */
@@ -136,6 +164,11 @@ export class GameClient {
   // fiches de la sélection : date de la dernière requête (clientUiSync.ts)
   unitInfoAt = 0;
   groupModsAt = 0;
+  /** dernier ordre de posture envoyé (performance.now()) : l'allumage local des boutons prime un instant */
+  stancesSentAt = 0;
+  /** somme des PV maximaux du groupe sélectionné : composition interrogée et quand (clientUiSync.refreshGroupHp) */
+  groupHpKey = "";
+  groupHpAt = 0;
 
   // curseur contextuel : forme affichée, date du dernier calcul (clientOrders.ts)
   cursorKind: CursorKind | "" = "";
@@ -171,12 +204,28 @@ export class GameClient {
   /** dernier dégât subi (base, commandant) : l'annonce ne revient qu'après un répit sans dégât */
   lastBaseHit = -1e9;
   lastCmdHit = -1e9;
+  /** dernier dégât subi par un allié (l'annonce « Allié attaqué » revient après 30 s de répit) */
+  lastAllyHit = -1e9;
+  /** dernières annonces vocales : gisement (épuisé ou presque), présage du ver, invasion (performance.now()) */
+  lastOreVoice = -1e9;
+  lastWormVoice = -1e9;
+  lastInvasionVoice = -1e9;
   lastPowerAlert = -1e9;
   /** Souche : dernières annonces de l'eau insuffisante et du dessèchement (performance.now()) */
   lastWaterAlert = -1e9;
   lastDryAlert = -1e9;
   powerWasLow = false;
   lastPowerShow = 0;
+  /** vue du réseau logistique (clientLogi.ts) : bâtiment montré, dernière requête, réponse, disposition */
+  logiKey = "";
+  logiAt = 0;
+  logiJson = "";
+  logiNet: LogiNet | null = null;
+  logiGhost = "";
+  logiLayout: LogiLayout | null = null;
+  logiPainted = false;
+  /** calques de surimpression peints au sol (clientLayers.ts) */
+  layers: LayerCache = newLayerCache();
   lastPlannedQuery = 0;
   gifts = new Map<string, number>();
   giftTimer = 0;
@@ -251,6 +300,7 @@ export class GameClient {
   buildingAtTile(tx: number, tz: number): { ref: number; kind: number; owner: number; x: number; y: number; build: number; hp: number } | null { return Selection.buildingAtTile(this, tx, tz); }
   teamOf(p: number): number { return Selection.teamOf(this, p); }
   selectIdleEngineer(back = false): void { Selection.selectIdleEngineer(this, back); }
+  quickSelect(id: QuickId): Promise<void> { return Selection.quickSelect(this, id); }
   cancelPlan(): void { Plans.cancelPlans(this); }
   depositUser(): { kind: number; owner: number } | null { return Selection.depositUser(this); }
   selectIds(ids: number[]): void { Selection.selectIds(this, ids); }
@@ -277,12 +327,19 @@ export class GameClient {
   tameMode(): void { Orders.tameMode(this); }
   denLimit(): { have: number; max: number } { return Orders.denLimit(this); }
   deliverSelected(item: number, queue = false): void { Orders.deliverSelected(this, item, queue); }
+  requestSelected(item: number, n: number): void { Orders.requestSelected(this, item, n); }
   stopSelected(): void { Orders.stopSelected(this); }
+  setStanceSelected(k: number): void { Orders.setStanceSelected(this, k); }
   deploySelected(): void { Orders.deploySelected(this); }
   metamorphSelected(): void { Orders.metamorphSelected(this); }
   towSelected(): boolean { return Orders.towSelected(this); }
   untowSelected(): void { Orders.untowSelected(this); }
   gatherSelected(): void { Orders.gatherSelected(this); }
+
+  // ---------- clientGuerilla.ts : chariot mineur, balise sismique, fumigènes ----------
+  minesMode(): void { Guerilla.minesMode(this); }
+  startBeacon(): void { Guerilla.startBeacon(this); }
+  smokeSelected(): void { Guerilla.smokeSelected(this); }
 
   // ---------- clientPlacement.ts : mode construction et pose ----------
   startPole(): void { Placement.startPole(this); }
@@ -292,6 +349,8 @@ export class GameClient {
 
   // ---------- clientBuildings.ts : ordres aux bâtiments, recherche, démolition et recyclage ----------
   pausableSelection(): { ref: number; paused: boolean }[] { return Buildings.pausableSelection(this); }
+  prioritySelection(): { ref: number; prio: number }[] { return Buildings.prioritySelection(this); }
+  setPrioritySelected(prio: number): void { Buildings.setPrioritySelected(this, prio); }
   togglePauseSelected(): void { Buildings.togglePauseSelected(this); }
   hitchCart(): void { Buildings.hitchCart(this); }
   packSelected(): void { Buildings.packSelected(this); }
@@ -303,9 +362,13 @@ export class GameClient {
   labCount(): Promise<LabCount | null> { return Buildings.labCount(this); }
   research(t: number): void { Buildings.research(this, t); }
   queueResearch(t: number): void { Buildings.queueResearch(this, t); }
+  dropResearch(t: number): void { Buildings.dropResearch(this, t); }
   adapt(family: number): void { Buildings.adapt(this, family); }
   toggleBuilding(): void { Buildings.toggleBuilding(this); }
+  tacFreeFire(): void { Buildings.tacFreeFire(this); }
   upgradeBuilding(): void { Buildings.upgradeBuilding(this); }
+  wallPlan(): ReturnType<typeof Buildings.wallPlan> { return Buildings.wallPlan(this); }
+  upgradeSelectedWalls(): void { Buildings.upgradeSelectedWalls(this); }
   setWater(pct: number): void { Buildings.setWater(this, pct); }
   setSplit(mode: number): void { Buildings.setSplit(this, mode); }
   setClock(clock: number): void { Buildings.setClock(this, clock); }
@@ -320,6 +383,8 @@ export class GameClient {
 
   // ---------- clientMinimap.ts : minicarte ----------
   attachMinimap(c: HTMLCanvasElement): void { Minimap.attachMinimap(this, c); }
+  /** calque du sélecteur de la minicarte : l'afficher ou le masquer (game/layers.ts) */
+  toggleLayer(id: LayerId): void { toggleLayer(id); }
 
   // ---------- réglages mémorisés dans le navigateur ----------
   iconDistance(): number {

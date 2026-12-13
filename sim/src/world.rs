@@ -319,6 +319,13 @@ pub enum Order {
     /// foyer (soute ou Arche) dont il rapporte la sortie ; bâtiment visé dans `UnitCold::work` (voir
     /// chariots::gather_step)
     Gather,
+    /// chariot mineur des Transhumants : rouler le long du tracé A → B (sous-unités) et lâcher une mine à charge
+    /// creuse tous les `guerilla::DROP_GAP` cases ; `k` : rang de la prochaine mine sur le tracé (voir
+    /// guerilla::lay_step)
+    LayMines { ax: i32, ay: i32, bx: i32, by: i32, k: u16 },
+    /// pisteur des Transhumants : rouler jusqu'à la case (x, y) et y planter une balise sismique (voir
+    /// guerilla::plant_step)
+    PlantBeacon { x: i32, y: i32 },
 }
 
 impl Order {
@@ -350,6 +357,8 @@ impl Order {
             Order::Sacrifice { .. } => 24,
             Order::Tow { .. } => 25,
             Order::Gather => 26,
+            Order::LayMines { .. } => 27,
+            Order::PlantBeacon { .. } => 28,
         }
     }
 }
@@ -408,6 +417,17 @@ impl Ser for Order {
             }
             // (bâtiment visé dans UnitCold::work, déjà sauvegardé)
             Order::Gather => {}
+            Order::LayMines { ax, ay, bx, by, k } => {
+                ax.ser(w);
+                ay.ser(w);
+                bx.ser(w);
+                by.ser(w);
+                k.ser(w);
+            }
+            Order::PlantBeacon { x, y } => {
+                x.ser(w);
+                y.ser(w);
+            }
         }
     }
     fn de(r: &mut crate::ser::R) -> Self {
@@ -449,6 +469,8 @@ impl Ser for Order {
             24 => Order::Sacrifice { target: u(r) },
             25 => Order::Tow { ark: u(r) },
             26 => Order::Gather,
+            27 => Order::LayMines { ax: i(r), ay: i(r), bx: i(r), by: i(r), k: u16::de(r) },
+            28 => Order::PlantBeacon { x: i(r), y: i(r) },
             _ => Order::Enter { target: u(r) },
         }
     }
@@ -530,8 +552,23 @@ pub struct UnitCold {
     /// chenillard replié avec le camp d'une Arche (voir camp.rs) : [Arche, décalage x, décalage y (sous-unités, centre du
     /// module moins l'Arche), sens + 1 | gisement << 8] ; [3] = 0 : hors camp
     pub camp: [i32; 4],
+    /// constructeur à soute (commandant, ingénieurs) : demandes de ravitaillement du joueur, (objet, quantité) par
+    /// objet croissant ; ses drones et les relais tiennent la soute à ces quantités (voir ravitaillement.rs)
+    pub requests: Vec<(u8, u16)>,
+    /// posture de combat (bits 0-1 : STANCE_FIRE, STANCE_HOLD, STANCE_RETURN, STANCE_CEASE ; bit STANCE_BACK : en
+    /// train de revenir à sa place ; voir combat.rs, « Postures »)
+    pub stance: u8,
+    /// Tenir la position : place tenue (sous-unités ; [NO_POST, 0] : à prendre là où elle s'arrête)
+    pub post: [i32; 2],
+    /// dernier agresseur ennemi (unité ou bâtiment qui l'a blessée ; 0 : aucun) et son tick (Riposter)
+    pub hit_by: u32,
+    pub hit_tick: u32,
+    /// chariot mineur : mines à charge creuse à bord (0 à guerilla::CART_MINES)
+    pub mines: u8,
+    /// fumigènes : tick où l'unité pourra lancer son prochain nuage (0 : prête ; voir guerilla.rs)
+    pub smoke_at: u32,
 }
-crate::ser_struct!(UnitCold { orders, turret, cooldown, wtarget, stun, shield, shield_down, goal, stuck, best_dist, carried_by, cargo, deployed, timer, parent, children, work, flags, salvo_left, ready_tick, noprog, xp, lvl, last_hit, reveal; since 2: warp; since 3: pack, pack_recipe, pack_fuel; since 4: hold, supply_at; since 5: calm; since 8: mods, mod_job, mod_left; since 11: want; since 12: aboard; since 19: camp });
+crate::ser_struct!(UnitCold { orders, turret, cooldown, wtarget, stun, shield, shield_down, goal, stuck, best_dist, carried_by, cargo, deployed, timer, parent, children, work, flags, salvo_left, ready_tick, noprog, xp, lvl, last_hit, reveal; since 2: warp; since 3: pack, pack_recipe, pack_fuel; since 4: hold, supply_at; since 5: calm; since 8: mods, mod_job, mod_left; since 11: want; since 12: aboard; since 19: camp; since 24: requests; since 29: stance, post, hit_by, hit_tick; since 30: mines, smoke_at });
 
 /// Niveau de vétérance maximal ; chaque niveau : +10 % de points de vie, +5 % de dégâts.
 pub const MAX_LVL: u8 = 5;
@@ -639,11 +676,19 @@ pub struct Building {
     /// Souche, graine-mère et terraformeur : curseur de la terraformation (rang dans biomes::order de la
     /// prochaine case à regarder)
     pub terra: u16,
+    /// priorité du bâtiment consommateur (0 normale, 1 haute, 2 basse ; voir priorite.rs)
+    pub prio: u8,
+    /// posture de combat d'une défense (STANCE_FIRE, STANCE_RETURN, STANCE_CEASE), ou donnée par une usine à ses
+    /// unités neuves (les quatre) ; voir combat.rs, « Postures »
+    pub stance: u8,
+    /// dernier agresseur ennemi (unité ou bâtiment qui l'a endommagé ; 0 : aucun) et son tick (Riposter)
+    pub hit_by: u32,
+    pub hit_tick: u32,
 }
 crate::ser_struct!(Building {
     alive, gen, kind, owner, dir, x, y, hp, build, paid, net, wake, recipe, inv, out, progress, working, hand, phase, timer, line, line_idx,
     queue, repeat, rally, cooldown, target, turret, shield, shield_down, link, charge, ammo, stun, enabled, watchers, stalled, tech, stash,
-    share, pass, vpass, level, floor, upgrade, filters, flow, flow_at, turn, lot, fuel, fuel_alert, split; since 2: clock, shards, purity; since 8: mods, mod_job, mod_left, mod_n; since 11: kit; since 16: fix, mech_at; since 18: terra
+    share, pass, vpass, level, floor, upgrade, filters, flow, flow_at, turn, lot, fuel, fuel_alert, split; since 2: clock, shards, purity; since 8: mods, mod_job, mod_left, mod_n; since 11: kit; since 16: fix, mech_at; since 18: terra; since 28: prio; since 29: stance, hit_by, hit_tick
 });
 
 impl Building {
@@ -704,8 +749,13 @@ pub struct Projectile {
     pub special: u8, // 0 normal, 1 missile stratégique, 2 frappe orbitale, 3 rayon prolongé (combat::SPECIAL_BEAM)
     /// unité qui a tiré (NONE : bâtiment ou arme spéciale)
     pub src: u32,
+    /// hauteur du départ et de l'arrivée au-dessus de la surface (1/256 de case), figées au tir : altitude du
+    /// tireur et de la cible quand ils volent (`combat::shot_height`), 0 au sol. Rendu seulement : aucune règle ne
+    /// les lit (un tir antiaérien file vers l'avion, pas vers le sol sous lui).
+    pub h0: i16,
+    pub h1: i16,
 }
-crate::ser_struct!(Projectile { weapon, owner, x0, y0, tx, ty, target, t, total, dmg, aoe, special, src });
+crate::ser_struct!(Projectile { weapon, owner, x0, y0, tx, ty, target, t, total, dmg, aoe, special, src; since 25: h0, h1 });
 
 #[derive(Clone, Copy, Default)]
 pub struct Wreck {
@@ -758,12 +808,23 @@ pub struct Net {
     pub sels: i32,
     pub store: i32,
     pub eau: i32,
+    /// priorités (voir priorite.rs) : demande des bâtiments de priorité haute et basse en cours de cumul (comprise dans
+    /// `demand_next`), celle du tick précédent, et satisfaction de chaque classe (haute, normale, basse ; 0..1024).
+    /// Sans demande haute ni basse, chacun reçoit `sat`, comme avant.
+    pub dnext_hi: i32,
+    pub dnext_lo: i32,
+    pub dem_hi: i32,
+    pub dem_lo: i32,
+    pub sat_hi: i32,
+    pub sat_mid: i32,
+    pub sat_lo: i32,
 }
-crate::ser_struct!(Net { prod, demand, demand_next, sat, owner, gens, cap, unlimited, belt_demand; since 3: seve, sels, store; since 14: eau });
+crate::ser_struct!(Net { prod, demand, demand_next, sat, owner, gens, cap, unlimited, belt_demand; since 3: seve, sels, store; since 14: eau; since 28: dnext_hi, dnext_lo, dem_hi, dem_lo, sat_hi, sat_mid, sat_lo });
 
 // Événements pour le rendu (non hachés, non sérialisés)
 pub const EV_BEAM: i32 = 2;
-/// Explosion : x, y, rayon (sous-unités), genre (bits 0-7 : 0 ordinaire, 1 grande, 2 unité expérimentale, 3 nucléaire)
+/// Explosion : x, y, rayon (sous-unités, bits 0-15) | hauteur au-dessus de la surface (1/256 de case, bits 16 et
+/// suivants : impact sur un avion, avion abattu ; 0 au sol), genre (bits 0-7 : 0 ordinaire, 1 grande, 2 unité expérimentale, 3 nucléaire)
 /// | puissance (dégâts ou points de vie détruits, plafonnée à 2²² ; bits 8 et suivants), voir `boom`.
 pub const EV_EXPLOSION: i32 = 3;
 
@@ -836,6 +897,8 @@ pub struct World {
     pub vis: Vec<Vec<u8>>,
     pub vis_w: i32,
     pub shields: Vec<(i32, i32, i32, u8, u32)>,
+    /// missiles tactiques en vol de ce tick (indices dans `projectiles`, croissants ; voir missiles::collect_tactical)
+    pub tac_missiles: Vec<u32>,
     pub events: Vec<i32>,
     pub dead_units: Vec<u32>,
     pub dead_buildings: Vec<u32>,
@@ -865,6 +928,9 @@ pub struct World {
     pub fog: bool,
     /// Transhumants : usure de chaque gisement (‰, indice de `map.spots`) par leurs foreuses
     pub wear: Vec<u16>,
+    /// puits d'hydrocarbure : unités déjà tirées de chaque gisement (indice de `map.spots` ; vide ou trop court : 0,
+    /// puits plein), plafonnées à sa réserve (voir puits.rs)
+    pub wells: Vec<u32>,
     /// Souche : flaques d'acide, de la plus ancienne à la plus récente (voir essaim.rs)
     pub acid: Vec<crate::essaim::Acid>,
     /// Souche : sol mangé (0, ou joueur + 1 ; vide tant que rien n'est mangé) et nombre de cases mangées
@@ -900,6 +966,8 @@ pub struct World {
     /// de la prochaine (voir mecano.rs)
     pub hulks: Vec<crate::mecano::Hulk>,
     pub hulk_seq: u32,
+    /// Transhumants : nuages de fumigènes, par fin croissante (voir guerilla.rs ; sauvegardés, format 30)
+    pub smokes: Vec<crate::guerilla::Smoke>,
 }
 
 impl World {
@@ -1003,6 +1071,7 @@ impl World {
             vis: vec![vec![0u8; (vis_w * vis_w) as usize]; n_teams as usize],
             vis_w,
             shields: Vec::new(),
+            tac_missiles: Vec::new(),
             events: Vec::new(),
             dead_units: Vec::new(),
             dead_buildings: Vec::new(),
@@ -1019,6 +1088,7 @@ impl World {
             nature,
             fog,
             wear: Vec::new(),
+            wells: Vec::new(),
             acid: Vec::new(),
             soil: Vec::new(),
             soil_n: 0,
@@ -1036,6 +1106,7 @@ impl World {
             tnets: crate::transfert::TNets { dirty: true, ..Default::default() },
             hulks: Vec::new(),
             hulk_seq: 0,
+            smokes: Vec::new(),
         };
         w.wear = vec![0; w.map.spots.len()];
         for p in 0..np {
@@ -1074,6 +1145,8 @@ impl World {
         crate::buildings::rebuild_power(self);
         crate::souche::endow_start(self);
         crate::nature::place_initial_nests(self);
+        crate::ver::place_worms(self);
+        crate::invasion::init(self);
     }
 
     pub fn team_of(&self, p: u8) -> u8 {
@@ -1133,7 +1206,7 @@ impl World {
         u.py[slot] = y;
         u.facing[slot] = 16384;
         u.hp[slot] = def.hp;
-        u.cold[slot] = UnitCold { wtarget: [NONE; 2], carried_by: NONE, parent: NONE, last_hit: NONE, supply_at: NONE, shield: def.shield_hp, best_dist: i32::MAX, ..UnitCold::default() };
+        u.cold[slot] = UnitCold { wtarget: [NONE; 2], carried_by: NONE, parent: NONE, last_hit: NONE, supply_at: NONE, shield: def.shield_hp, best_dist: i32::MAX, post: [crate::postures::NO_POST, 0], ..UnitCold::default() };
         if kind == U_COMMANDER {
             // le bouclier personnel vient de la recherche
             u.cold[slot].shield = 0;
@@ -1314,6 +1387,7 @@ impl World {
         let teams: Vec<u8> = self.players.iter().map(|p| p.team).collect();
         self.grid.rebuild_units(&self.units, &teams);
         crate::combat::collect_shields(self);
+        crate::missiles::collect_tactical(self);
         crate::soil::ensure(self);
         crate::eau::ensure(self);
         crate::essaim::refresh_royal(self);
@@ -1323,12 +1397,15 @@ impl World {
         crate::drones::plan(self);
         crate::belts::update_belts(self);
         crate::nature::update(self);
+        crate::ver::update(self);
+        crate::invasion::update(self);
         crate::troupeau::begin_tick(self);
         crate::units::update_units(self);
         crate::essaim::update_units(self);
         crate::souche::regen_organs(self);
         crate::transhumants::update(self);
         crate::mecano::update(self);
+        crate::guerilla::update(self);
         crate::ameliorations::update(self);
         crate::combat::update_projectiles(self);
         crate::logistics::update_carriers(self);
@@ -1367,6 +1444,10 @@ impl World {
                 if !u.cold[s].hold.is_empty() {
                     h.add(crate::drones::fold(&u.cold[s].hold) | (u.cold[s].supply_at as u64) << 40);
                 }
+                // demandes de ravitaillement
+                for &(it, n) in &u.cold[s].requests {
+                    h.add(it as u64 | (n as u64) << 8 | 1 << 40);
+                }
                 // améliorations des Transhumants
                 if u.cold[s].mods != 0 || u.cold[s].mod_job != 0 {
                     h.add(u.cold[s].mods);
@@ -1374,6 +1455,14 @@ impl World {
                 }
                 if u.cold[s].want != 0 {
                     h.add(u.cold[s].want as u64);
+                }
+                // chariot mineur, fumigènes (hash inchangé sans eux)
+                if u.cold[s].mines != 0 || u.cold[s].smoke_at != 0 {
+                    h.add(u.cold[s].mines as u64 | (u.cold[s].smoke_at as u64) << 8 | 1 << 56);
+                }
+                // posture de combat (Feu à volonté : rien d'ajouté, hash inchangé)
+                if u.cold[s].stance != 0 {
+                    h.add(u.cold[s].stance as u64 | 1 << 48);
                 }
                 // chenillard : navettes ou file à bord
                 for &(a, b) in &u.cold[s].aboard {
@@ -1401,6 +1490,13 @@ impl World {
                 }
                 if b.kit != 0 {
                     h.add(b.kit as u64);
+                }
+                // priorité posée (normale : rien d'ajouté, hash inchangé)
+                if b.prio != 0 {
+                    h.add(b.prio as u64 | 1 << 40);
+                }
+                if b.stance != 0 {
+                    h.add(b.stance as u64 | 1 << 48);
                 }
             }
         }
@@ -1440,6 +1536,12 @@ impl World {
         if self.terra_n != 0 {
             h.add(self.terra_n as u64 | 1 << 40);
         }
+        // puits d'hydrocarbure entamés, par gisement croissant (hash inchangé tant qu'aucun ne l'est)
+        for (i, &d) in self.wells.iter().enumerate() {
+            if d != 0 {
+                h.add(i as u64 | (d as u64) << 32 | 1 << 62);
+            }
+        }
         for a in &self.acid {
             h.add_i32(a.x);
             h.add_i32(a.y);
@@ -1468,7 +1570,10 @@ impl World {
             h.add_i32(c.y);
         }
         crate::nature::hash_into(self, &mut h);
+        crate::ver::hash_into(self, &mut h);
+        crate::invasion::hash_into(self, &mut h);
         crate::ameliorations::hash_into(self, &mut h);
+        crate::guerilla::hash_into(self, &mut h);
         h.finish32()
     }
 }

@@ -80,6 +80,10 @@ pub(crate) fn spawn_cart(w: &mut World, home: Store) -> Option<usize> {
     let id = w.spawn_unit(U_T_CART, owner, x, y);
     let s = w.unit(id)?;
     w.units.cold[s].parent = home.id(w);
+    match home {
+        Store::B(h) => crate::sorties::from_building(w, id, h),
+        Store::U(a) => crate::sorties::from_unit(w, id, a),
+    }
     Some(s)
 }
 
@@ -510,7 +514,7 @@ fn demand(w: &World, s: usize, h: Store, b: usize) -> Vec<(u8, u16)> {
         BClass::Crafter => {}
         BClass::Power => {
             let room = (buildings::tank_of(bb) - bb.fuel).max(0);
-            return [HYDROCARBON, FUEL, ENERGY_CELL]
+            return buildings::FUEL_ORDER
                 .into_iter()
                 .find(|&it| buildings::fuel_for(bb, it) > 0 && h.has(w, it) > 0)
                 .map(|it| (it, (room / buildings::fuel_for(bb, it).max(1)).min(cap as i32) as u16))
@@ -825,7 +829,7 @@ pub fn reserved_at(w: &World, st: Store) -> [u16; NUM_ITEMS] {
 pub fn feed_crafters(w: &mut World, b: usize) {
     // les fabricants et les ateliers de son réseau de transfert (collés, ou reliés par d'autres bâtiments), les plus
     // proches d'abord
-    let near: Vec<usize> = crate::transfert::linked(w, b)
+    let mut near: Vec<usize> = crate::transfert::linked(w, b)
         .into_iter()
         .filter(|&o| {
             let ob = &w.buildings[o];
@@ -839,6 +843,8 @@ pub fn feed_crafters(w: &mut World, b: usize) {
     if near.is_empty() {
         return;
     }
+    // priorités (priorite.rs) : les bâtiments prioritaires d'abord, l'ordre d'avant à priorité égale
+    crate::priorite::sort_by_rank(w, &mut near);
     let keep = reserved(w, b);
     // palan : deux objets au lieu d'un
     let rounds = if crate::ameliorations::spec(&w.buildings[b]) == crate::ameliorations::M_HOLD_CRANE { 2 } else { 1 };

@@ -52,11 +52,16 @@ export function pushSiteBar(e: Entities, n: number, sb: SiteBar, cx: number, y: 
 /** Bâtiments qui affichent une icône de diagnostic. */
 export const DIAG_CLASSES = new Set<number>([BClass.Crafter, BClass.Extractor, BClass.Lab, BClass.Factory, BClass.Station, BClass.CargoPad, BClass.Turret, BClass.Radar, BClass.Shield, BClass.Organ]);
 
-/** Nombre d'icônes de l'atlas de diagnostic, et celle de la pause. */
-export const DIAG_ICONS = 5;
+/** Nombre d'icônes de l'atlas de diagnostic, celle de la pause et celles des priorités haute et basse. */
+export const DIAG_ICONS = 7;
 export const DIAG_PAUSED = 4;
+export const DIAG_PRIO_HIGH = 5;
+export const DIAG_PRIO_LOW = 6;
 
-/** Atlas des icônes de diagnostic : sans énergie, entrée manquante, sortie bloquée, énergie faible, en pause. */
+/**
+ * Atlas des icônes de diagnostic : sans énergie, entrée manquante, sortie bloquée, énergie faible, en pause, priorité
+ * haute (chevrons dorés vers le haut), priorité basse (chevron bleu vers le bas).
+ */
 export function diagAtlas(): THREE.Texture {
   const c = document.createElement("canvas");
   c.width = 64 * DIAG_ICONS;
@@ -127,6 +132,24 @@ export function diagAtlas(): THREE.Texture {
     g.fillStyle = "#9fc6ff";
     g.fillRect(DIAG_PAUSED * 64 + 21, 18, 8, 28);
     g.fillRect(DIAG_PAUSED * 64 + 35, 18, 8, 28);
+    // priorités : chevrons
+    const chevron = (i: number, y: number, up: boolean, color: string) => {
+      const x = i * 64;
+      g.strokeStyle = color;
+      g.lineWidth = 6;
+      g.lineJoin = "round";
+      g.lineCap = "round";
+      g.beginPath();
+      g.moveTo(x + 18, up ? y + 8 : y - 8);
+      g.lineTo(x + 32, up ? y - 6 : y + 6);
+      g.lineTo(x + 46, up ? y + 8 : y - 8);
+      g.stroke();
+    };
+    disc(DIAG_PRIO_HIGH, "#ffd36b");
+    chevron(DIAG_PRIO_HIGH, 26, true, "#ffd36b");
+    chevron(DIAG_PRIO_HIGH, 40, true, "#ffd36b");
+    disc(DIAG_PRIO_LOW, "#8fb3d9");
+    chevron(DIAG_PRIO_LOW, 32, false, "#8fb3d9");
   }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;

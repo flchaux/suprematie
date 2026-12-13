@@ -75,6 +75,16 @@ export const BUILDINGS = {
   heavy_turret: "a heavy armored cannon turret with one large barrel",
   fixed_artillery: "a long-range fixed artillery emplacement with a very long barrel",
   shield_gen: "a shield generator emitting a translucent cyan energy dome",
+  // défenses des paliers 2 à 5 (docs/spec/contenu.md, « Militaire »)
+  flame_turret: "a squat armored flamethrower turret on a round base, two orange fuel tanks on its back, a short wide nozzle with a small blue pilot flame",
+  ion_turret: "an ion defense tower with stacked copper coils and glowing blue rings around a forked emitter crackling with electric arcs",
+  laser_turret: "a massive laser defense turret on a heavy armored base, a long focusing barrel ending in a glowing cyan crystal lens, cooling fins on the sides",
+  repair_station: "a repair station platform with two articulated robotic repair arms holding welding tools, a mast with an amber rotating beacon, hazard stripes on the deck",
+  armored_wall: "a short section of a very thick dark steel armored wall made of riveted heavy plates",
+  wall_gate: "a short defensive wall section with a gate in the middle: two light steel door leaves between two concrete pillars under a steel lintel, one leaf swung half open",
+  armored_gate: "a heavy armored gate in a defensive wall: two thick dark riveted steel door leaves between massive plated pillars under a heavy steel lintel, slightly ajar",
+  reactive_wall: "a short section of very thick dark steel wall covered in rows of explosive reactive armor bricks with yellow and black hazard edges",
+  reactive_gate: "a heavy armored gate between massive pillars, pillars and door leaves covered in explosive reactive armor bricks with yellow and black hazard edges",
   transfer: "a teleport transfer platform with a glowing ring on the floor",
   warehouse: "a shared team warehouse: a long storage hall with a sloped roof, two cylindrical silos and a loading bay",
   rail: "a short straight segment of railway track with sleepers and two steel rails",
@@ -99,6 +109,9 @@ export const BUILDINGS = {
   antimissile: "an anti-missile defense launcher with vertical interceptor tubes",
   beacon: "a hyperspace navigation beacon antenna emitting a light pulse",
   orbital: "an orbital cannon uplink station with a huge vertical cannon pointing to the sky",
+  // missiles tactiques (docs/spec/contenu.md, « Missiles tactiques »)
+  tac_launcher: "a fixed tactical missile launcher: a rotating armored mount on a concrete pad carrying a tilted box of four launch tubes, white missile noses with red tips peeking out, a small fire-control radar dish",
+  tac_defense: "a small point-defense turret against missiles: a compact rotating head with two short barrels and a small radar dish, on a round concrete base",
 };
 
 export const UNITS = {
@@ -136,6 +149,8 @@ export const UNITS = {
   spider: "a gigantic experimental spider walker with eight legs and a glowing laser emitter dome at the centre of its body",
   colossus: "a gigantic experimental humanoid colossus robot",
   fortress: "a gigantic experimental walking fortress with many turrets",
+  mastodon: "a gigantic experimental armored tank hull with a twin-howitzer turret on top, carried high on four tall articulated hydraulic legs with round flat feet",
+  hauler: "a gigantic experimental armored transport walker: a rounded bulky wagon-like hull with a wide wraparound glazed bridge in the nose, a rear loading ramp, rocket pods on the flanks and a small twin machine-gun turret on the back, on four thick short articulated hydraulic legs with round flat feet",
   mothership: "a gigantic experimental flying saucer mothership",
   hyper_cruiser: "a gigantic experimental hyperspace cruiser starship",
   roach: "a gigantic experimental armoured tank shaped like a cockroach, segmented glossy carapace with wing covers, six jointed legs, long antennae, twin mandible cannons at the front",
@@ -154,10 +169,13 @@ export const UNITS = {
   beast_s: "a small six-legged alien beetle creature with a segmented brown chitin carapace, bone spines on its back, hooked mandibles and glowing amber eyes",
   beast_m: "a six-legged alien beetle beast with a segmented brown chitin carapace, rows of bone spines, big hooked mandibles, a red maw and glowing amber eyes",
   beast_l: "a huge six-legged alien beetle beast, a living organic creature and not a robot, warm dark brown and ochre chitin shoulder plates, curved ivory bone horns, crushing mandibles and glowing amber eyes, no metal parts and no cyan lights on it",
+  dune_worm: "a giant segmented desert burrowing worm, a living organic creature and not a robot, its body arching up out of a crater of pale sand, ringed rust-brown and sandy hide with dark joints, a row of short dorsal fins, a broad rounded shovel-shaped snout with a horizontal slit mouth and two hooked side mandibles, small amber eyes on its cheeks, sand pouring off its head, no metal parts and no cyan lights on it",
+  tripod: "a tall alien war machine standing on three very long thin jointed metal legs: a wide flat lens-shaped polished steel hood high above the ground with a ring of small glowing acid-green slits and a row of green eyes at the front, dark underside with black cables hanging below, a heat-ray projector box with a glowing green lens on a folded arm at the front, disc feet with claws",
   roll_droid: "a bronze combat droid deployed on three arched legs with twin blasters, next to its rolled-up wheel form",
   replicator: "a small spider-like robot made of grey metal blocks with a glowing blue core and six blocky legs",
   disruptor: "a stocky robot soldier carrying a long rifle with glowing blue coils",
   // variantes des paliers supérieurs (docs/spec/contenu.md, « Paliers des unités ») : même famille que la version de base
+  minigun_robot: "a stocky bipedal combat robot carrying a big six-barrel rotary minigun with an ammunition box and a feed belt",
   heavy_tank: "a heavy tracked battle tank, wide tracks, a massive hull of sloped armor plates, a big faceted turret with a long thick cannon and a muzzle brake",
   flak: "a heavy six-wheeled anti-aircraft truck with continuous mudguards and a small cab at the front, a big turret carrying four flak cannons pointing steeply up to the sky in two twin pods, a small fire-control radar dish on a mast at the rear",
   spy_plane: "a sleek strategic reconnaissance jet, a very long slender fuselage, thin delta wings, twin engines, sensor pods and a small radome, no weapons",
@@ -416,6 +434,7 @@ export const TRANSH_BUILDINGS = {
   t_bastion: "a deployed nomad heavy gun bastion: a tracked carrier on stabilizer legs, a large faceted armored turret raised on a telescopic column with a long heavy cannon, sandbags and ammunition crates",
   t_pole: "a portable electric relay mast: a tripod of three wooden poles tied together near the top, a two-stage telescopic steel mast rising from the tripod, a crossbar with white ceramic insulators, three thin cables anchored to small ground pegs, a small pennant on top, an amber lamp",
   ark_dock: "a small portable power generator set on skids, a boxy engine with an exhaust pipe, a power socket box with a coiled cable, a short mast with an amber lantern",
+  t_beacon: "a small seismic sensor stake planted almost flush in the dirt: a round rusty steel plate on the ground with three anchor feet, a low copper bell-shaped geophone ringed with iron, a short steel mast with a colored band, a thin whip antenna and a small glowing cyan diode, a canvas bag and a clod of earth beside it",
 };
 
 /**
@@ -448,6 +467,10 @@ export const TRANSH_UNITS = {
   herder: "a large heavy two-legged scrap-metal assault walker: thick straight girder legs with tractor-tire knees and wide track-pad feet, a broad riveted rust-orange box torso with a sloped armored prow and a small glazed cab on top, huge shoulder pauldrons with empty steel weapon cradles, forearms that are heavy cannons with muzzle brakes, an engine block and two tall exhaust stacks on its back",
   shepherd: "a giant hunched scrap-metal command walker: a boiler chest with a glowing amber firebox, truck-cab shoulders, a long tan canvas tarp coat, a low head with hanging cables under a sensor dome, girder legs wrapped in canvas, a claw left arm, a crane-jib right arm crowned with copper electrodes",
   t_shield_cart: "a small tracked shield projector cart: two short tracks, a low chassis, a closed cab at the front left, a generator box in the middle, an emitter mast with copper rings and a glowing cyan globe on top, capacitors lying at the back",
+  t_roll_droid: "a rusty scrap-metal combat droid deployed on three thin arched legs, a domed head, two arms with twin blasters, a rolled sand-coloured tarp strapped on its curved back and a small pennant, next to its rolled-up closed armoured wheel form",
+  emp_mine: "a small round rolling landmine on four little rubber wheels: a low rusty disc body, a polished metal dome wound with two copper coils, a short antenna and a glowing cyan light on top, half sunk into the dirt with small sparks of blue electricity around it",
+  t_shaped_mine: "a small round rolling landmine on four little rubber wheels: a low rusty disc body topped by an upside-down steel shaped-charge cone ringed with iron bands, a bolted sheet-metal lid, three rusty fins, a small red detonator box with a short antenna and an amber light, half sunk into the dirt",
+  t_mine_cart: "a small tracked minelayer cart: two short tracks, a low chassis, a driver seat with handlebars under a tan canvas awning at the front, a steel rack on the deck holding two stacks of round rusty landmines strapped down, a tilted chute at the back where mines drop to the ground, a small pennant and an amber lantern",
   mecano: "a squat scrap-metal mechanic droid on two short tracks: a barrel-shaped riveted rusty body, a small domed head with a single amber eye lens, two jointed manipulator arms with a clamp and a wrench, a copper tractor-beam emitter on a short mast at its back, a small dish ringed with copper coils around a glowing cyan core, toolboxes and a coiled cable",
 };
 

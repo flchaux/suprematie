@@ -1,5 +1,5 @@
-// fortress : forteresse marchante quadrupède. Quatre pattes articulées en diagonale (pivots jambe_d1,
-// jambe_g_1, jambe_d2_ar, jambe_g_2_ar à la hanche : marche au trot), avec axes d'acier, vérins à tige
+// fortress : forteresse marchante quadrupède. Quatre pattes articulées en diagonale (cuisses patte_d1,
+// patte_g_1, patte_d2_ar, patte_g_2_ar à la hanche, tibias pgenou_… au genou : marche au trot), avec axes d'acier, vérins à tige
 // polie, genouillères, jambières superposées, flexibles hydrauliques et pieds tournés à griffes ; coque à
 // pans étagée, glacis avant, jupes de blindage, créneaux, grilles de ventilation et conduites de cuivre
 // sur le pont ; château arrière à passerelle vitrée, radar tournant, cheminées tournées et mâts ; tourelle
@@ -7,6 +7,8 @@
 // deux tourelles secondaires (tourelle2, tourelle3). Pièces fines : lames des grilles, boulons,
 // flexibles, antennes, lance-fumigènes.
 import type { ColorName, Model, Part, Vec3 } from "../types.ts";
+import { aeration, joints } from "../details.ts";
+import { penteSol, piedRampe, rampe } from "../rampes.ts";
 
 const r3 = (v: number): number => +v.toFixed(3);
 const DEG = 180 / Math.PI;
@@ -53,8 +55,14 @@ function verin(a: Vec3, b: Vec3, r: number, c: { parent: string; fine?: boolean 
 /** Profil d'une griffe de pied (x : vers la pointe, y : hauteur), extrudée sur sa largeur. */
 const GRIFFE: [number, number][] = [[-0.2, -0.07], [0.2, -0.07], [0.04, 0.07], [-0.2, 0.07]];
 
-/** Patte articulée : `sx` côté (1 droite), `sz` avant (1) ou arrière (-1), pivot à la hanche. */
-function patte(name: string, sx: 1 | -1, sz: 1 | -1): Part[] {
+/**
+ * Patte articulée : `sx` côté (1 droite), `sz` avant (1) ou arrière (-1). Deux pivots : cuisse « patte_<k> » à la
+ * hanche et tibia « pgenou_<k> » au genou, porté par elle (render/gait.ts) ; les pièces du genou (moyeux dentés,
+ * genouillère, voyant) et celles qui le franchissent (vérin et flexible du tibia) sont au tibia.
+ */
+function patte(k: string, sx: 1 | -1, sz: 1 | -1): Part[] {
+  const name = `patte_${k}`;
+  const knee = `pgenou_${k}`;
   const phi = (35 * Math.PI) / 180;
   const u: Vec3 = [sx * Math.cos(phi), 0, sz * Math.sin(phi)];
   const yaw = Math.atan2(-u[2], u[0]) * DEG;
@@ -62,50 +70,61 @@ function patte(name: string, sx: 1 | -1, sz: 1 | -1): Part[] {
   const K: Vec3 = add(add(H, u, 0.85), [0, 0.6, 0]);
   const A: Vec3 = add(add(H, u, 1.12), [0, -1.75, 0]);
   const c = (color: ColorName): { color: ColorName; parent: string } => ({ color, parent: name });
+  const g = (color: ColorName): { color: ColorName; parent: string } => ({ color, parent: knee });
   // articulation : cylindre couché perpendiculaire au plan de la patte
-  const axe = (p: Vec3, r: number, h: number, sides: number, color: ColorName, bevel = 0): Part =>
-    ({ shape: "cylinder", sides, radius: r, height: h, pos: v3(p), rot: [0, r3(yaw + 90), 90], ...(bevel ? { bevel } : {}), ...c(color) });
+  const axe = (p: Vec3, r: number, h: number, sides: number, cc: { color: ColorName; parent: string }, bevel = 0): Part =>
+    ({ shape: "cylinder", sides, radius: r, height: h, pos: v3(p), rot: [0, r3(yaw + 90), 90], ...(bevel ? { bevel } : {}), ...cc });
   const pied = (dyaw: number): Part => {
     const a = ((yaw + dyaw) * Math.PI) / 180;
-    return { shape: "extrude", profile: GRIFFE, depth: 0.2, pos: [r3(A[0] + Math.cos(a) * 0.44), 0.08, r3(A[2] - Math.sin(a) * 0.44)], rot: [0, r3(yaw + dyaw), 0], ...c("dark") };
+    return { shape: "extrude", profile: GRIFFE, depth: 0.2, pos: [r3(A[0] + Math.cos(a) * 0.44), 0.08, r3(A[2] - Math.sin(a) * 0.44)], rot: [0, r3(yaw + dyaw), 0], ...g("dark") };
   };
-  const hanche: Part = { ...axe(H, 0.3, 0.56, 12, "steel", 0.04), pivot: name };
-  delete hanche.parent;
+  const pivot = (p: Part, nom: string): Part => {
+    const q: Part = { ...p, pivot: nom };
+    delete q.parent;
+    return q;
+  };
   const perp: Vec3 = [-u[2], 0, u[0]];
-  const parts: Part[] = [
+  const cuisse: Part[] = [
     // hanche (pivot), moyeu sombre et carter
-    hanche,
-    { ...axe(H, 0.17, 0.62, 8, "dark"), fine: true },
+    pivot(axe(H, 0.3, 0.56, 12, c("steel"), 0.04), name),
+    { ...axe(H, 0.17, 0.62, 8, c("dark")), fine: true },
     { shape: "bevel", size: [0.5, 0.5, 0.66], pos: v3(add(H, [0, 0.06, 0])), rot: [0, r3(yaw), 0], ...c("faction") },
     // cuisse : ossature, plaque supérieure, filet lumineux, vérin
     seg(H, K, 0.36, 0.42, c("dark")),
     seg(H, K, 0.08, 0.5, c("light"), 0.22, 0.25, 1),
     seg(H, K, 0.03, 0.08, c("glow"), 0.27, 0.35, 0.9),
     ...verin(add(add(H, u, 0.3), [0, -0.32, 0]), add(add(K, u, -0.15), [0, -0.3, 0]), 0.08, { parent: name }),
-    // genou : axe d'acier, genouillère, voyant
-    axe(K, 0.25, 0.54, 10, "steel"),
-    { ...axe(K, 0.12, 0.6, 6, "dark"), fine: true },
-    { shape: "bevel", size: [0.46, 0.3, 0.5], pos: v3(add(add(K, [0, 0.18, 0]), u, 0.08)), rot: [0, r3(yaw), -20 * sx], ...c("faction") },
-    { shape: "box", size: [0.06, 0.06, 0.2], pos: v3(add(add(K, [0, 0.3, 0]), u, 0.3)), rot: [0, r3(yaw), 0], ...c("amber"), fine: true },
-    // tibia : ossature, jambières superposées, bande de danger, filet, vérin
-    seg(K, A, 0.38, 0.44, c("dark")),
-    seg(K, A, 0.12, 0.52, c("light"), 0.23, 0.08, 0.62),
-    seg(K, A, 0.1, 0.46, c("faction"), 0.25, 0.58, 0.86),
-    seg(K, A, 0.03, 0.07, c("glow"), 0.295, 0.15, 0.5),
-    seg(K, A, 0.4, 0.46, { ...c("hazard"), fine: true }, 0, 0.88, 0.95),
-    ...verin(add(K, u, -0.3), add(lerp(K, A, 0.72), u, -0.28), 0.065, { parent: name, fine: true }),
-    // flexibles hydrauliques et boulons (fins)
-    { shape: "tube", radius: 0.025, sides: 5, path: [v3(add(add(H, perp, 0.3), [0, -0.1, 0])), v3(add(add(lerp(H, K, 0.5), perp, 0.28), [0, -0.12, 0])), v3(add(add(K, perp, 0.3), [0, -0.15, 0])), v3(add(lerp(K, A, 0.4), perp, 0.3))], bend: 0.12, color: "copper", parent: name, fine: true },
-    ...[0.2, 0.4].map((t): Part => seg(K, A, 0.03, 0.06, { shape: "box", color: "steel", parent: name, fine: true }, 0.295, t, t + 0.04)),
+    // moyeux dentés aux deux bouts de l'axe de hanche, rivets de la cuisse
+    ...[1, -1].map((s): Part => ({ shape: "gear", radius: 0.32, inner: 0.17, height: 0.04, count: 14, tooth: 0.05, pos: v3(add(H, perp, s * 0.3)), rot: [0, r3(yaw + 90), 90], ...c("dark"), fine: true })),
+    ...[0.3, 0.45, 0.6, 0.75, 0.9].map((t): Part => seg(H, K, 0.03, 0.04, { shape: "box", color: "steel", parent: name, fine: true }, 0.265, t, t + 0.035)),
+  ];
+  const tibia: Part[] = [
+    // genou (pivot, porté par la cuisse) : axe d'acier, genouillère, voyant, moyeux dentés
+    pivot(axe(K, 0.25, 0.54, 10, g("steel")), knee),
+    { ...axe(K, 0.12, 0.6, 6, g("dark")), fine: true },
+    { shape: "bevel", size: [0.46, 0.3, 0.5], pos: v3(add(add(K, [0, 0.18, 0]), u, 0.08)), rot: [0, r3(yaw), -20 * sx], ...g("faction") },
+    { shape: "box", size: [0.06, 0.06, 0.2], pos: v3(add(add(K, [0, 0.3, 0]), u, 0.3)), rot: [0, r3(yaw), 0], ...g("amber"), fine: true },
+    ...[1, -1].map((s): Part => ({ shape: "gear", radius: 0.27, inner: 0.13, height: 0.035, count: 12, tooth: 0.045, pos: v3(add(K, perp, s * 0.29)), rot: [0, r3(yaw + 90), 90], ...g("dark"), fine: true })),
+    // tibia : ossature, jambières superposées, bande de danger, filet, vérin (du haut du tibia au bas)
+    seg(K, A, 0.38, 0.44, g("dark")),
+    seg(K, A, 0.12, 0.52, g("light"), 0.23, 0.08, 0.62),
+    seg(K, A, 0.1, 0.46, g("faction"), 0.25, 0.58, 0.86),
+    seg(K, A, 0.03, 0.07, g("glow"), 0.295, 0.15, 0.5),
+    seg(K, A, 0.4, 0.46, { ...g("hazard"), fine: true }, 0, 0.88, 0.95),
+    ...verin(add(lerp(K, A, 0.1), u, -0.3), add(lerp(K, A, 0.72), u, -0.28), 0.065, { parent: knee, fine: true }),
+    // flexible hydraulique (fin), de l'axe du genou au bas du tibia (il allait de la hanche au tibia : il franchissait
+    // le genou) ; boulons
+    { shape: "tube", radius: 0.025, sides: 5, path: [v3(add(add(K, perp, 0.3), [0, -0.15, 0])), v3(add(lerp(K, A, 0.3), perp, 0.3)), v3(add(lerp(K, A, 0.55), perp, 0.29)), v3(add(lerp(K, A, 0.8), perp, 0.28))], bend: 0.12, color: "copper", parent: knee, fine: true },
+    ...[0.2, 0.4].map((t): Part => seg(K, A, 0.03, 0.06, { shape: "box", color: "steel", parent: knee, fine: true }, 0.295, t, t + 0.04)),
     // cheville et pied tourné à griffes
-    axe(A, 0.17, 0.44, 10, "steel"),
-    { shape: "lathe", sides: 12, pos: [r3(A[0]), 0, r3(A[2])], ...c("dark"), profile: [[0.47, 0], [0.47, 0.08], [0.34, 0.22], [0, 0.25]] },
-    { shape: "torus", radius: 0.44, tube: 0.025, sides: 12, pos: [r3(A[0]), 0.1, r3(A[2])], ...c("hazard"), fine: true },
+    axe(A, 0.17, 0.44, 10, g("steel")),
+    { shape: "lathe", sides: 12, pos: [r3(A[0]), 0, r3(A[2])], ...g("dark"), profile: [[0.47, 0], [0.47, 0.08], [0.34, 0.22], [0, 0.25]] },
+    { shape: "torus", radius: 0.44, tube: 0.025, sides: 12, pos: [r3(A[0]), 0.1, r3(A[2])], ...g("hazard"), fine: true },
     pied(-55),
     pied(0),
     pied(55),
   ];
-  return parts;
+  return [...cuisse, ...tibia];
 }
 
 /** Contour (vue de dessus) des casemates de tourelles secondaires. */
@@ -123,6 +142,8 @@ function tourelleSec(name: string, x: number, z: number): Part[] {
     p({ shape: "lathe", sides: 8, pos: [r3(x + 0.09), 3.46, r3(z + 0.45)], rot: [90, 0, 0], color: "steel", profile: [[0.05, 0], [0.05, 0.75], [0.065, 0.78], [0.065, 0.9]] }),
     p({ shape: "lathe", sides: 8, pos: [r3(x - 0.09), 3.46, r3(z + 0.45)], rot: [90, 0, 0], color: "steel", profile: [[0.05, 0], [0.05, 0.75], [0.065, 0.78], [0.065, 0.9]] }),
     p({ shape: "box", size: [0.06, 0.05, 0.05], pos: [r3(x + 0.15), 3.72, r3(z - 0.2)], color: "amber", fine: true }),
+    // couronne dentée fixe sous la tourelle
+    { shape: "gear", radius: 0.48, inner: 0.38, height: 0.05, count: 16, tooth: 0.05, pos: [x, 3.18, z], color: "dark", fine: true },
   ];
 }
 
@@ -146,12 +167,47 @@ const FUT: [number, number][] = [[0.17, 0.45], [0.12, 0.5], [0.12, 1.15], [0.155
 
 const TP = "tourelle";
 
+/**
+ * Soute arrière (un robot de ligne en descend) : charnière de la rampe, au bas de l'ouverture ; longueur et pente de la
+ * rampe. Rangée à plat dans la coque basse (de la charnière vers l'avant), la rampe recule de sa longueur par
+ * l'ouverture, puis bascule jusqu'au sol (pivot « porte|… », modélisé fermé).
+ */
+const SOUTE: Vec3 = [0, 1.62, -2.15];
+const RAMPE_L = 2.4;
+const RAMPE_A = penteSol(SOUTE[1] - 0.06, RAMPE_L);
+const RAMPE = `porte|r:x,${-RAMPE_A}:0:0.4|t:0,0,${-RAMPE_L}:0.35:0.75#rampe`;
+/** Trappe de la soute : charnière en haut de l'ouverture, elle se relève vers l'arrière avant que la rampe sorte. */
+const TRAPPE_C: Vec3 = [0, 2.21, -2.215];
+const TRAPPE = "porte|r:x,85:0.7:1#trappe";
+
+/** Soute arrière : caisson sombre, ouverture noire éclairée, trappe à bandes de danger, rampe rangée. */
+function soute(): Part[] {
+  const t = (p: Part): Part => ({ ...p, parent: TRAPPE });
+  return [
+    { shape: "bevel", size: [1.3, 0.74, 0.42], pos: [0, 1.88, -1.98], bevel: 0.05, color: "dark" },
+    { shape: "box", size: [0.92, 0.56, 0.02], pos: [0, 1.88, -2.195], color: "black" },
+    { shape: "box", size: [0.6, 0.035, 0.02], pos: [0, 2.12, -2.205], color: "amber" },
+    { shape: "box", size: [0.1, 0.72, 0.06], pos: [0.56, 1.88, -2.19], color: "steel", mirror: true },
+    { shape: "cylinder", sides: 8, radius: 0.035, height: 1.04, pos: TRAPPE_C, rot: [0, 0, 90], color: "steel", pivot: TRAPPE },
+    t({ shape: "bevel", size: [1.0, 0.62, 0.05], pos: [0, 1.89, -2.24], bevel: 0.015, color: "light" }),
+    ...[-0.3, -0.1, 0.1, 0.3].map((x): Part => t({ shape: "box", size: [0.09, 0.5, 0.012], pos: [x, 1.88, -2.268], rot: [0, 0, 25], color: "hazard", fine: true })),
+    t({ shape: "box", size: [0.8, 0.04, 0.04], pos: [0, 1.64, -2.28], color: "dark" }),
+    t({ shape: "box", size: [0.07, 0.05, 0.03], pos: [0.38, 2.1, -2.275], color: "red", fine: true }),
+    // rampe rangée : pièces données à plat de son bout (à la charnière une fois sortie) vers l'avant
+    { use: "axe", pos: SOUTE, pivot: RAMPE },
+    ...rampe([SOUTE[0], SOUTE[1], SOUTE[2] + RAMPE_L], 0, RAMPE_L, 0.9, RAMPE, 0.06),
+  ];
+}
+
 export const fortress: Model = {
+  // chemin du robot de ligne : du fond de la coque basse, par la soute arrière, le long de la rampe jusqu'au sol
+  exits: [[[0, 1.72, 0.3], [0, 1.7, -2.15], piedRampe([0, 1.7, -2.15], RAMPE_A, RAMPE_L), [0, 0, -4.4]]],
   parts: [
-    ...patte("jambe_d1", 1, 1),
-    ...patte("jambe_g_1", -1, 1),
-    ...patte("jambe_d2_ar", 1, -1),
-    ...patte("jambe_g_2_ar", -1, -1),
+    ...soute(),
+    ...patte("d1", 1, 1),
+    ...patte("g_1", -1, 1),
+    ...patte("d2_ar", 1, -1),
+    ...patte("g_2_ar", -1, -1),
     // coque à pans étagée
     { shape: "box", size: [2.6, 0.5, 3.4], pos: [0, 1.75, -0.1], color: "dark" },
     { shape: "bevel", size: [3.6, 0.6, 4.2], pos: [0, 2.2, 0], color: "dark", bevel: 0.28 },
@@ -232,5 +288,18 @@ export const fortress: Model = {
     // tourelles secondaires
     ...tourelleSec("tourelle2", 1.3, -0.35),
     ...tourelleSec("tourelle3", -1.3, -0.35),
+    // ----- finitions (formes composées) -----
+    // couronne dentée de la tourelle principale, sur la coque
+    { shape: "gear", radius: 1.04, inner: 0.9, height: 0.06, count: 36, tooth: 0.07, pos: [0, 3.17, 0.85], color: "dark" },
+    // joints des panneaux du pont et rivets du bord
+    joints([-1.45, 3.153, 1.55], [1.45, 3.153, 1.55], 2, [0, 0, -1.9], 0.016, "dark"),
+    joints([1.15, 3.153, -1.75], [1.15, 3.153, 1.75], 2, [-2.3, 0, 0], 0.016, "dark"),
+    { shape: "box", size: [0.035, 0.025, 0.035], pos: [1.5, 3.155, -1.7], color: "steel", mirror: true, fine: true, repeat: { count: 12, step: [0, 0, 0.3] } },
+    // ailettes de refroidissement des fûts, rivets du toit de la tourelle
+    { shape: "box", size: [0.3, 0.3, 0.025], pos: [0.32, 3.62, 2.42], rot: [0, 0, 45], color: "steel", mirror: true, parent: TP, fine: true, repeat: { count: 5, step: [0, 0, 0.1] } },
+    { shape: "box", size: [0.04, 0.03, 0.04], pos: [0.62, 3.99, -0.1], color: "steel", mirror: true, parent: TP, fine: true, repeat: { count: 6, step: [0, 0, 0.3] } },
+    // château : grilles d'aération sur les flancs, persiennes du bloc moteur
+    ...aeration([0.605, 4.08, -1.55], [0.42, 0.18, 0.04], 4, [0, 90, 0], "steel", { mirror: true }),
+    ...aeration([0, 2.6, -2.3], [0.6, 0.3, 0.05], 5, [0, 180, 0], "steel"),
   ],
 };

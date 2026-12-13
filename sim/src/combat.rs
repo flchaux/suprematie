@@ -11,7 +11,7 @@ pub const GROUND_TARGET: u32 = 0x8000_0000;
 pub const SPECIAL_BEAM: u8 = 3;
 
 #[inline]
-fn layer_mask(w: &World, s: usize) -> u8 {
+pub(crate) fn layer_mask(w: &World, s: usize) -> u8 {
     let d = udef(w.units.kind[s]);
     match d.layer {
         Layer::Land => M_LAND,
@@ -43,11 +43,34 @@ fn from_air(w: &World, src: u32, wd: &WeaponDef) -> bool {
 /// Tir direct (balle, plasma, trait, rail, rayon instantané) : un mur ennemi sur sa trajectoire l'arrête.
 /// Obus, missiles, bombes et torpilles passent par-dessus ; rien n'arrête un tir depuis ou vers le ciel.
 fn wall_blocks(w: &World, src: u32, t: u32, wd: &WeaponDef) -> bool {
-    matches!(wd.proj, Proj::Bullet | Proj::Plasma | Proj::Ion | Proj::Laser | Proj::Blaster | Proj::Rail | Proj::Beam)
-        && wd.sustain == 0
+    direct_fire(wd)
         && wd.mask != M_AIR
         && !w.unit(src).is_some_and(|s| udef(w.units.kind[s]).layer == Layer::Air)
         && !w.unit(t).is_some_and(|s| udef(w.units.kind[s]).layer == Layer::Air)
+}
+
+/// Arme à tir direct (balle, plasma, ions, trait, rail, rayon instantané) : celles qu'un mur arrête.
+#[inline]
+fn direct_fire(wd: &WeaponDef) -> bool {
+    matches!(wd.proj, Proj::Bullet | Proj::Plasma | Proj::Ion | Proj::Laser | Proj::TwinLaser | Proj::Blaster | Proj::Rail | Proj::Beam) && wd.sustain == 0
+}
+
+/// Mur ou portail réactif touché par un tir direct (`dmg` : dégâts subis) : REFLECT_PCT % reviennent à l'unité
+/// ennemie qui a tiré (`owner` : joueur du mur). Obus, missiles, bombes, rayons prolongés et morsures : rien.
+fn reflect(w: &mut World, dmg: i32, owner: u8) {
+    if dmg * REFLECT_PCT < 100 || !WEAPONS.get(w.hit_weapon as usize).is_some_and(direct_fire) {
+        return;
+    }
+    let Some(k) = w.unit(w.shooter) else { return };
+    if w.team_of(w.units.owner[k]) == w.team_of(owner) {
+        return;
+    }
+    let (shooter, weapon) = (w.shooter, w.hit_weapon);
+    w.shooter = NONE;
+    w.hit_weapon = 255;
+    damage_unit(w, k, dmg * REFLECT_PCT / 100, owner);
+    w.shooter = shooter;
+    w.hit_weapon = weapon;
 }
 
 /// Premier mur terminé d'une autre équipe que `team` sur le segment (x0, y0) -> (x1, y1), par pas d'une
@@ -115,11 +138,23 @@ fn vis_at(w: &World, team: usize, x: i32, y: i32) -> u8 {
     w.vis.get(team).map(|v| v[(cy * vw + cx) as usize]).unwrap_or(0)
 }
 
-/// Commando furtif camouflé (il n'a pas tiré depuis quelques secondes), fouisseur de la Souche enterré, ou unité des
-/// Transhumants à l'arrêt sous son filet.
+/// Commando furtif camouflé (il n'a pas tiré depuis quelques secondes), fouisseur de la Souche enterré, unité des
+/// Transhumants à l'arrêt sous son filet, mine enfouie, ou toute unité dans un nuage de fumigènes.
 #[inline]
 pub fn cloaked(w: &World, s: usize) -> bool {
-    (w.units.kind[s] == U_COMMANDO && w.units.cold[s].reveal == 0) || crate::essaim::buried(w, s) || crate::ameliorations::hidden(w, s)
+    (w.units.kind[s] == U_COMMANDO && w.units.cold[s].reveal == 0) || crate::essaim::buried(w, s) || crate::ameliorations::hidden(w, s) || crate::mine::armed(w, s) || crate::guerilla::in_smoke(w, s)
+}
+
+/// Bâtiment caché à l'équipe `team` : balise sismique ennemie (enfouie) qu'aucune vraie détection de l'équipe ne
+/// couvre (bit 4 de la vision, comme une mine enfouie).
+#[inline]
+pub fn building_hidden(w: &World, team: u8, b: usize) -> bool {
+    let bb = &w.buildings[b];
+    if bb.kind != B_T_BEACON || w.team_of(bb.owner) == team || omniscient(w, team) {
+        return false;
+    }
+    let (cx, cy) = bb.center();
+    vis_at(w, team as usize, cx, cy) & 4 == 0
 }
 
 /// Unité absente des radars ennemis : bombardier furtif, ou unité dans une bulle de brouillage alliée.
@@ -142,7 +177,10 @@ pub fn unit_seen(w: &World, team: u8, s: usize) -> bool {
         return visible(w, team, x, y, true);
     }
     let v = vis_at(w, team as usize, x, y);
-    if cloaked(w, s) {
+    if crate::mine::armed(w, s) {
+        // mine enfouie : seule une vraie détection la voit (sonde déployée, sonar), pas la détection rapprochée
+        v & 4 != 0
+    } else if cloaked(w, s) {
         v & (4 | VIS_NEAR) != 0
     } else if radar_stealth(w, s) {
         v & 1 != 0
@@ -151,8 +189,16 @@ pub fn unit_seen(w: &World, team: u8, s: usize) -> bool {
     }
 }
 
-/// Une unité ennemie est-elle une cible valide pour cette arme ?
-fn unit_target_ok(w: &World, team: u8, wi: usize, t: usize, x: i32, y: i32) -> bool {
+/// Cible au sol (unité, bâtiment, tir au sol) à `d2` (carré de la distance de centre à centre, en sous-unités) en
+/// deçà de la portée minimale de l'arme : l'obus ou le missile, tiré en cloche, ne peut pas retomber si près.
+#[inline]
+pub fn too_close(wd: &WeaponDef, d2: i64) -> bool {
+    wd.min_range > 0 && d2 < ((wd.min_range * TILE) as i64).pow(2)
+}
+
+/// Une unité ennemie est-elle une cible valide pour cette arme, à `range` cases (sa portée, ou plus loin pour une
+/// unité au corps-à-corps qui va au contact : voir morsure.rs) ?
+fn unit_target_ok(w: &World, team: u8, wi: usize, t: usize, x: i32, y: i32, range: i32) -> bool {
     if !w.units.alive[t] || w.units.cold[t].carried_by != NONE || w.units.hp[t] <= 0 {
         return false;
     }
@@ -164,18 +210,22 @@ fn unit_target_ok(w: &World, team: u8, wi: usize, t: usize, x: i32, y: i32) -> b
     if calm != 0 && w.team_of(calm - 1) == team {
         return false;
     }
+    // rayon du tripode : ni commandant, ni unité cachée (invasion.rs)
+    if wi == W_TRIPOD as usize && !crate::invasion::prey(w, t) {
+        return false;
+    }
     let wd = &WEAPONS[wi];
     let lm = layer_mask(w, t);
     if wd.mask & lm == 0 {
         return false;
     }
     let (tx, ty) = (w.units.x[t], w.units.y[t]);
-    let r = wd.range * TILE + crate::ameliorations::radius(&w.units, t);
+    let r = range * TILE + crate::ameliorations::radius(&w.units, t);
     let d2 = dist2(x, y, tx, ty);
     if d2 > (r as i64) * (r as i64) {
         return false;
     }
-    if wd.min_range > 0 && d2 < ((wd.min_range * TILE) as i64).pow(2) {
+    if lm != M_AIR && too_close(wd, d2) {
         return false;
     }
     let sub = lm == M_SUB;
@@ -185,10 +235,11 @@ fn unit_target_ok(w: &World, team: u8, wi: usize, t: usize, x: i32, y: i32) -> b
     unit_seen(w, team, t)
 }
 
-fn building_target_ok(w: &World, team: u8, wi: usize, b: usize, x: i32, y: i32) -> bool {
+fn building_target_ok(w: &World, team: u8, wi: usize, b: usize, x: i32, y: i32, range: i32) -> bool {
     let bb = &w.buildings[b];
     // une ruine des Anciens ne se vise pas (indestructible)
-    if !bb.alive || bb.hp <= 0 || w.team_of(bb.owner) == team || bb.kind == B_RUIN {
+    // (le rayon du tripode ne vise aucun bâtiment)
+    if !bb.alive || bb.hp <= 0 || w.team_of(bb.owner) == team || bb.kind == B_RUIN || wi == W_TRIPOD as usize {
         return false;
     }
     // nid qu'une Reine de notre équipe apprivoise : on l'épargne
@@ -202,18 +253,18 @@ fn building_target_ok(w: &World, team: u8, wi: usize, b: usize, x: i32, y: i32) 
     }
     let (cx, cy) = bb.center();
     let (bw, bh) = bb.size();
-    let r = wd.range * TILE + bw.max(bh) * TILE / 2;
+    let r = range * TILE + bw.max(bh) * TILE / 2;
     let d2 = dist2(x, y, cx, cy);
     if d2 > (r as i64) * (r as i64) {
         return false;
     }
-    if wd.min_range > 0 && d2 < ((wd.min_range * TILE) as i64).pow(2) {
+    if too_close(wd, d2) {
         return false;
     }
-    visible(w, team, cx, cy, false)
+    visible(w, team, cx, cy, false) && !building_hidden(w, team, b)
 }
 
-fn target_ok(w: &World, team: u8, wi: usize, t: u32, x: i32, y: i32) -> bool {
+pub(crate) fn target_ok(w: &World, team: u8, wi: usize, t: u32, x: i32, y: i32) -> bool {
     if t & GROUND_TARGET != 0 && t != NONE {
         let tx = ((t & 0xfff) as i32) * TILE + TILE / 2;
         let ty = (((t >> 12) & 0xfff) as i32) * TILE + TILE / 2;
@@ -222,26 +273,37 @@ fn target_ok(w: &World, team: u8, wi: usize, t: u32, x: i32, y: i32) -> bool {
             return false;
         }
         let r = wd.range * TILE;
-        return dist2(x, y, tx, ty) <= (r as i64) * (r as i64);
+        let d2 = dist2(x, y, tx, ty);
+        return d2 <= (r as i64) * (r as i64) && !too_close(wd, d2);
     }
+    target_within(w, team, wi, t, x, y, WEAPONS[wi].range)
+}
+
+/// Unité ou bâtiment `t` : cible valide de l'arme `wi` à `range` cases au lieu de sa portée.
+pub(crate) fn target_within(w: &World, team: u8, wi: usize, t: u32, x: i32, y: i32, range: i32) -> bool {
     if let Some(u) = w.unit(t) {
-        return unit_target_ok(w, team, wi, u, x, y);
+        return unit_target_ok(w, team, wi, u, x, y, range);
     }
     if let Some(b) = w.building(t) {
-        return building_target_ok(w, team, wi, b, x, y);
+        return building_target_ok(w, team, wi, b, x, y, range);
     }
     false
 }
 
 pub(crate) fn find_target(w: &World, team: u8, wi: usize, x: i32, y: i32) -> u32 {
+    find_target_within(w, team, wi, x, y, WEAPONS[wi].range)
+}
+
+/// Cible la plus proche de l'arme `wi` à `range` cases au lieu de sa portée (mêmes préférences que `find_target`).
+pub(crate) fn find_target_within(w: &World, team: u8, wi: usize, x: i32, y: i32, range: i32) -> u32 {
     let wd = &WEAPONS[wi];
-    let r = wd.range * TILE;
+    let r = range * TILE;
     let mut best = NONE;
     let mut best_d = i64::MAX;
     let enemies = !crate::grid::team_bit(team);
     if !wd.prefer_buildings {
         w.grid.coarse.query_teams(x, y, r + 1024, enemies, |o| {
-            if unit_target_ok(w, team, wi, o, x, y) {
+            if unit_target_ok(w, team, wi, o, x, y, range) {
                 let d = dist2(x, y, w.units.x[o], w.units.y[o]);
                 if d < best_d {
                     best_d = d;
@@ -257,7 +319,7 @@ pub(crate) fn find_target(w: &World, team: u8, wi: usize, x: i32, y: i32) -> u32
         let mut bb = NONE;
         let mut bd = i64::MAX;
         w.grid.query_buildings_teams(x, y, r + 4 * TILE, enemies, |b| {
-            if building_target_ok(w, team, wi, b, x, y) {
+            if building_target_ok(w, team, wi, b, x, y, range) {
                 let (cx, cy) = w.buildings[b].center();
                 let mut d = dist2(x, y, cx, cy);
                 if matches!(w.buildings[b].def().class, BClass::Wall | BClass::Pylon) {
@@ -275,7 +337,7 @@ pub(crate) fn find_target(w: &World, team: u8, wi: usize, x: i32, y: i32) -> u32
     }
     if wd.prefer_buildings {
         w.grid.coarse.query_teams(x, y, r + 1024, enemies, |o| {
-            if unit_target_ok(w, team, wi, o, x, y) {
+            if unit_target_ok(w, team, wi, o, x, y, range) {
                 let d = dist2(x, y, w.units.x[o], w.units.y[o]);
                 if d < best_d {
                     best_d = d;
@@ -290,7 +352,27 @@ pub(crate) fn find_target(w: &World, team: u8, wi: usize, x: i32, y: i32) -> u32
     NONE
 }
 
-fn target_point(w: &World, t: u32) -> Option<(i32, i32)> {
+/// Hauteur d'un tir au-dessus de la surface (1/256 de case) à l'unité `r` : son altitude si elle vole (avion,
+/// glisseur porté au-dessus du sol), 0 au sol, pour un bâtiment, un point du sol ou personne. Rendu seulement
+/// (`Projectile::h0`, `h1`, et la hauteur des explosions).
+pub fn shot_height(w: &World, r: u32) -> i16 {
+    if r & GROUND_TARGET != 0 {
+        return 0;
+    }
+    w.unit(r).map_or(0, |s| unit_height(w.units.kind[s]))
+}
+
+/// Altitude d'un type d'unité au-dessus de la surface (1/256 de case), comme le client la dessine : avions et
+/// glisseurs portés ; 0 pour le reste.
+pub fn unit_height(kind: u16) -> i16 {
+    let d = udef(kind);
+    match d.layer {
+        Layer::Air | Layer::Hover => d.altitude.clamp(0, i16::MAX as i32) as i16,
+        _ => 0,
+    }
+}
+
+pub(crate) fn target_point(w: &World, t: u32) -> Option<(i32, i32)> {
     if t & GROUND_TARGET != 0 && t != NONE {
         return Some((((t & 0xfff) as i32) * TILE + TILE / 2, (((t >> 12) & 0xfff) as i32) * TILE + TILE / 2));
     }
@@ -325,7 +407,7 @@ fn lead_point(w: &World, t: u32, x: i32, y: i32, tx: i32, ty: i32, per_tick: i32
 }
 
 /// Tire avec l'arme `wi` depuis (x, y) sur la cible `t`.
-fn fire(w: &mut World, owner: u8, wi: usize, x: i32, y: i32, t: u32, dmg_mult: i32, src: u32) {
+pub(crate) fn fire(w: &mut World, owner: u8, wi: usize, x: i32, y: i32, t: u32, dmg_mult: i32, src: u32) {
     let Some((tx, ty)) = target_point(w, t) else { return };
     let wd = &WEAPONS[wi];
     let dmg = wd.dmg * dmg_mult / 100;
@@ -353,6 +435,8 @@ fn fire(w: &mut World, owner: u8, wi: usize, x: i32, y: i32, t: u32, dmg_mult: i
             aoe: wd.aoe,
             special: SPECIAL_BEAM,
             src,
+            h0: shot_height(w, src),
+            h1: shot_height(w, t),
         });
         w.ev(EV_FIRE, wi as i32, x, y, owner as i32);
         return;
@@ -396,10 +480,11 @@ fn fire(w: &mut World, owner: u8, wi: usize, x: i32, y: i32, t: u32, dmg_mult: i
         return;
     }
     let per_tick = (wd.speed * TILE / 20).max(1);
-    // une salve dispersée (roquettes à saturation) n'est pas guidée : chaque roquette tombe à son point
+    // une salve dispersée n'est pas guidée au départ : chaque projectile vise son point (une roquette ne l'est jamais)
     let homing = (wd.proj == crate::data::Proj::Missile || wd.proj == crate::data::Proj::Torpedo) && wd.spread == 0;
     // visée anticipée : un projectile non guidé vise l'endroit où sera une unité en mouvement à son arrivée
     let (tx, ty) = if homing { (tx, ty) } else { lead_point(w, t, x, y, tx, ty, per_tick) };
+    let (h0, h1) = (shot_height(w, src), shot_height(w, t));
     for k in 0..wd.salvo.max(1) {
         let (mut ax, mut ay) = (tx, ty);
         if wd.spread > 0 {
@@ -425,6 +510,8 @@ fn fire(w: &mut World, owner: u8, wi: usize, x: i32, y: i32, t: u32, dmg_mult: i
             aoe: wd.aoe,
             special: 0,
             src,
+            h0,
+            h1,
         });
     }
     w.ev(EV_FIRE, wi as i32, x, y, owner as i32);
@@ -433,7 +520,7 @@ fn fire(w: &mut World, owner: u8, wi: usize, x: i32, y: i32, t: u32, dmg_mult: i
 /// Unité qui ne tire que déployée (elle se déploie seule à l'arrêt quand elle a une cible).
 #[inline]
 pub fn needs_deploy(kind: u16) -> bool {
-    matches!(kind, U_HEAVY_ARTY | U_DEPLOY_TURRET | U_ROLL_DROID | U_TOWED_GUN) || crate::ameliorations::is_turret(kind)
+    matches!(kind, U_HEAVY_ARTY | U_DEPLOY_TURRET | U_ROLL_DROID | U_T_ROLL_DROID | U_TOWED_GUN) || crate::ameliorations::is_turret(kind)
 }
 
 /// Blindage : Gardien touché de face (dans un cône de ±60° autour de sa direction) : -45 % ;
@@ -496,6 +583,8 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
     // Transhumants : armes selon les améliorations ; surcharge de l'Arche : cadence +50 %
     let (wl, wn) = crate::ameliorations::weapons_of(w, s);
     let boost = kind == U_ARK && w.tick & 1 == 1 && crate::ameliorations::boosted(w, s);
+    // posture (postures.rs) : Halte au feu ne tire que sur la cible imposée, Riposter que sur un agresseur récent
+    let stance = crate::postures::unit_stance(w, s);
     for (i, &weapon) in wl.iter().enumerate().take(wn) {
         let mut wi = weapon as usize;
         if upgraded && i == 0 {
@@ -512,10 +601,12 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
         let mut t = NONE;
         if forced != NONE && target_ok(w, team, wi, forced, x, y) {
             t = forced;
+        } else if stance == crate::postures::STANCE_CEASE {
+            // rien d'elle-même
         } else if cur != NONE && !(w.tick + s as u32).is_multiple_of(10) && target_ok(w, team, wi, cur, x, y) {
             t = cur;
         } else if (w.tick + s as u32).is_multiple_of(5) || cur != NONE {
-            t = find_target(w, team, wi, x, y);
+            t = crate::postures::auto_target(w, stance, team, wi, x, y);
         }
         if calm != 0 && t != NONE && calmed(w, t, calm) {
             t = NONE;
@@ -623,10 +714,14 @@ pub fn building_weapon(w: &mut World, b: usize) {
         w.buildings[b].cooldown -= 1;
     }
     let cur = w.buildings[b].target;
-    let t = if cur != NONE && !(w.tick + b as u32).is_multiple_of(10) && target_ok(w, team, wi, cur, x, y) {
+    // posture (postures.rs) : Halte au feu se tait, Riposter ne tire que sur un agresseur récent
+    let stance = w.buildings[b].stance & crate::postures::STANCE_MASK;
+    let t = if stance == crate::postures::STANCE_CEASE {
+        NONE
+    } else if cur != NONE && !(w.tick + b as u32).is_multiple_of(10) && target_ok(w, team, wi, cur, x, y) {
         cur
     } else if (w.tick + b as u32).is_multiple_of(5) || cur != NONE {
-        find_target(w, team, wi, x, y)
+        crate::postures::auto_target(w, stance, team, wi, x, y)
     } else {
         NONE
     };
@@ -655,12 +750,14 @@ pub fn collect_shields(w: &mut World) {
         }
         let d = udef(w.units.kind[s]);
         // droïde roulant : bouclier seulement une fois déployé
-        let up = w.units.kind[s] != U_ROLL_DROID || w.units.cold[s].deployed;
+        let up = !is_roll_droid(w.units.kind[s]) || w.units.cold[s].deployed;
         if (d.shield_r > 0 || (d.race == RACE_TRANSH && w.units.cold[s].mods != 0)) && up && w.units.cold[s].shield > 0 && w.units.cold[s].shield_down == 0 {
             let id = w.unit_id(s);
             let r = crate::ameliorations::unit_shield(w, s).0;
             if r > 0 {
-                w.shields.push((w.units.x[s], w.units.y[s], r * TILE, w.team_of(w.units.owner[s]), id));
+                // (droïde roulant : une petite bulle qui n'entoure que lui)
+                let r = if is_roll_droid(w.units.kind[s]) { ROLL_DROID_SHIELD } else { r * TILE };
+                w.shields.push((w.units.x[s], w.units.y[s], r, w.team_of(w.units.owner[s]), id));
             }
         }
     }
@@ -760,22 +857,29 @@ pub fn damage_unit(w: &mut World, s: usize, dmg: i32, attacker: u8) {
             }
         }
     }
+    // forces et faiblesses : famille de l'arme contre catégorie de la cible (feu contre les organismes, ions
+    // contre les blindés, balles contre l'infanterie ; mitrailleuse rotative à moitié contre un blindé)
+    dmg = crate::familles::apply(w.hit_weapon, crate::familles::unit_category(w.units.kind[s]), dmg);
     let raw = dmg;
     // réplicateurs : seul le disrupteur les blesse (et il blesse à peine les autres unités)
     let mut dmg = crate::nature::replicator_damage(w, w.units.kind[s] == U_REPLICATOR, false, dmg);
-    // organismes vivants (Souche) : le feu leur fait plus de mal
+    // caractères acquis (Mémoire du sang) des organismes vivants (Souche)
     if udef(w.units.kind[s]).bio {
-        dmg = dmg * crate::races::family_mult(w.hit_weapon, true) / 1000;
-        // caractères acquis (Mémoire du sang)
         dmg = crate::essaim::adapt_damage(w, w.units.owner[s], attacker, dmg);
     }
     w.units.hp[s] -= dmg;
     if raw > 0 {
+        crate::postures::note_unit_hit(w, s);
         let (o, x, y) = (w.units.owner[s], w.units.x[s], w.units.y[s]);
         w.note_attacked(o, attacker, x, y, crate::races::is_commander(w.units.kind[s]));
         if w.team_of(o) == crate::nature::NATURE_TEAM && w.team_of(attacker) != crate::nature::NATURE_TEAM {
             let id = w.unit_id(s);
             crate::nature::on_hit(w, x, y, id, attacker);
+            if w.units.kind[s] == U_DUNE_WORM {
+                crate::ver::on_hit(w, id, attacker);
+            } else if w.units.kind[s] == U_TRIPOD {
+                crate::invasion::on_hit(w, id, attacker);
+            }
         }
     }
     if w.shooter != NONE {
@@ -801,10 +905,14 @@ pub fn damage_building(w: &mut World, b: usize, dmg: i32, attacker: u8) {
     if !w.buildings[b].alive || w.buildings[b].hp <= 0 || w.buildings[b].kind == B_RUIN {
         return;
     }
+    // forces et faiblesses : famille de l'arme contre un bâtiment (explosifs et acide plus forts ; balles, feu,
+    // morsures et ions moins ; mitrailleuse rotative à moitié)
+    let dmg = crate::familles::apply(w.hit_weapon, crate::familles::building_category(w.buildings[b].kind), dmg);
     let raw = dmg;
     // ruche des réplicateurs : seul le disrupteur la blesse ; un coup sans effet l'alerte quand même
     let mut dmg = crate::nature::replicator_damage(w, w.buildings[b].kind == B_HIVE, true, dmg);
     if raw > 0 {
+        crate::postures::note_building_hit(w, b);
         let (cx, cy) = w.buildings[b].center();
         let o = w.buildings[b].owner;
         w.note_attacked(o, attacker, cx, cy, false);
@@ -824,6 +932,11 @@ pub fn damage_building(w: &mut World, b: usize, dmg: i32, attacker: u8) {
         crate::essaim::thorns(w, dmg, o);
     }
     let dmg = crate::ameliorations::building_armor(&w.buildings[b], dmg);
+    // mur ou portail réactif : une part du tir direct revient au tireur
+    if is_reactive_wall(w.buildings[b].kind) && w.buildings[b].complete() {
+        let o = w.buildings[b].owner;
+        reflect(w, dmg, o);
+    }
     let bb = &mut w.buildings[b];
     bb.hp -= dmg;
     if bb.hp <= 0 {
@@ -951,8 +1064,11 @@ pub fn update_projectiles(w: &mut World) {
             continue;
         }
         p.t += 1;
-        let homing = p.special == 0 && matches!(WEAPONS[p.weapon as usize].proj, Proj::Missile | Proj::Torpedo);
-        if homing {
+        // (en vol, une roquette se recale sur l'unité ou le bâtiment visé comme un missile : comportement d'avant
+        // Proj::Rocket, gardé pour ne pas changer l'équilibre des salves)
+        let homing = p.special == 0 && matches!(WEAPONS[p.weapon as usize].proj, Proj::Missile | Proj::Rocket | Proj::Torpedo);
+        // (un tir au sol garde son point : sa référence n'est ni une unité ni un bâtiment)
+        if homing && p.target & GROUND_TARGET == 0 {
             if let Some((tx, ty)) = w.ref_pos(p.target) {
                 p.tx = tx;
                 p.ty = ty;
@@ -1004,6 +1120,7 @@ fn beam_tick(w: &mut World, p: &mut Projectile) -> bool {
             let t = find_target(w, team, p.weapon as usize, p.x0, p.y0);
             let Some(q) = in_reach(w, t) else { return false };
             p.target = t;
+            p.h1 = shot_height(w, t);
             q
         }
     };
@@ -1083,7 +1200,8 @@ fn impact(w: &mut World, p: &Projectile) {
         return;
     }
     let size = if p.aoe > 0 { p.aoe } else { 64 };
-    w.ev(EV_EXPLOSION, p.tx, p.ty, size, boom(if p.aoe > 600 { 1 } else { 0 }, p.dmg));
+    // (une cible en vol : l'explosion à sa hauteur, bits 16 et suivants de la taille)
+    w.ev(EV_EXPLOSION, p.tx, p.ty, size | (p.h1 as i32) << 16, boom(if p.aoe > 600 { 1 } else { 0 }, p.dmg));
     if p.aoe > 0 {
         // acide de la Souche : flaque
         if wd.proj == Proj::Spit {
@@ -1214,9 +1332,13 @@ fn kill_unit(w: &mut World, s: usize) {
     let (x, y) = (w.units.x[s], w.units.y[s]);
     let def = udef(kind);
     w.ev(EV_UNIT_DIED, x, y, kind as i32, owner as i32);
-    // un œuf ou une chrysalide de la Souche crève sans exploser
-    if !crate::ponte::is_egg(kind) && !crate::metamorphose::is_chrysalis(kind) {
-        w.ev(EV_EXPLOSION, x, y, def.radius * 2, boom(if def.tier == 6 { 2 } else { 0 }, def.hp / 10));
+    // un œuf ou une chrysalide de la Souche crève sans exploser ; une unité avalée par un ver des dunes disparaît
+    let swallowed = crate::ver::swallowed(w, s);
+    // mine IEM qui a sauté : l'impulsion tient lieu d'explosion
+    let spent = crate::mine::spent(w, s);
+    if !crate::ponte::is_egg(kind) && !crate::metamorphose::is_chrysalis(kind) && !swallowed && !spent {
+        // (un avion explose en vol : sa hauteur dans les bits 16 et suivants de la taille)
+        w.ev(EV_EXPLOSION, x, y, (def.radius * 2) | (unit_height(kind) as i32) << 16, boom(if def.tier == 6 { 2 } else { 0 }, def.hp / 10));
     }
     // passagers
     let cargo = std::mem::take(&mut w.units.cold[s].cargo);
@@ -1235,10 +1357,12 @@ fn kill_unit(w: &mut World, s: usize) {
     w.units.alive[s] = false;
     w.units.free.push(s as u32);
     w.players[owner as usize].unit_count = w.players[owner as usize].unit_count.saturating_sub(1);
-    w.players[owner as usize].losses += 1;
+    if !spent {
+        w.players[owner as usize].losses += 1;
+    }
     // une bête de la faune ne laisse pas d'épave, un organisme de la Souche non plus
     // (unité de combat ou chariot des Transhumants : épave récupérable, que le mécano ramène, voir mecano.rs)
-    if (def.layer != Layer::Air || def.tier == 6) && w.team_of(owner) != crate::nature::NATURE_TEAM && !def.bio && !crate::mecano::drop_hulk(w, s, (def.radius / TILE + 1) as u8) {
+    if (def.layer != Layer::Air || def.tier == 6) && w.team_of(owner) != crate::nature::NATURE_TEAM && !def.bio && !swallowed && !crate::mine::is_mine(kind) && !crate::mecano::drop_hulk(w, s, (def.radius / TILE + 1) as u8) {
         let rot = w.units.facing[s];
         w.spawn_wreck(x, y, def.cost, (def.radius / TILE + 1) as u8, kind + 1, rot);
     }
@@ -1407,6 +1531,15 @@ pub fn update_visibility(w: &mut World) {
             continue;
         }
         let def = bb.def();
+        // balise sismique des Transhumants : vraie détection (bit 4), rien d'autre
+        if bb.kind == B_T_BEACON {
+            let team = w.players[bb.owner as usize].team as usize;
+            if bb.complete() && team < w.vis.len() {
+                let (x, y) = bb.center();
+                stamp(&mut w.vis[team], x, y, crate::guerilla::BEACON_DETECT, 4);
+            }
+            continue;
+        }
         let mod_radar = if bb.mods != 0 && bb.complete() { crate::ameliorations::building_radar(bb) } else { 0 };
         if def.vision == 0 && def.radar == 0 && mod_radar == 0 {
             continue;

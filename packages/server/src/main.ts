@@ -1,5 +1,6 @@
 // Serveur : fichiers du jeu, lobby, relais WebSocket. Une seule partie à la fois.
-// Accès privé : https://<hôte>/?k=<code>. Le code est dans data/key.txt (créé au premier lancement).
+// Accès privé : https://<hôte>/?k=<code>. Le code est dans data/key.txt (créé au premier lancement). Seul le
+// visualiseur de modèles (/visualiseur) est public (public.ts).
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFileSync, existsSync, statSync, mkdirSync, writeFileSync, readdirSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
@@ -8,9 +9,10 @@ import { WebSocketServer, WebSocket } from "ws";
 import type { LobbyState, LobbyPlayer, ClientMsg, SaveMeta, Fauna } from "@supreme/shared";
 import { FAUNA_LEVELS, RACE_COUNT, RACE_RANDOM, BOT_RACES, startOrder, validMapId, mapName } from "@supreme/shared";
 import { Game, type Peer } from "./game.ts";
-import { listSaves, readSave, readSaveMeta, deleteSave, validSaveId } from "./saves.ts";
+import { listSaves, readSave, readSaveMeta, deleteSave, validSaveId, markRunning, clearRunning, readRunning, resumeSave } from "./saves.ts";
 import { PERSONALITIES } from "./bots/index.ts";
 import { markAllowed, markPeers, markPoint, type MarkPeer } from "./mark.ts";
+import { publicPath } from "./public.ts";
 
 const ROOT = new URL("../../..", import.meta.url).pathname;
 const DIST = process.env.SUPREME_DIST ?? join(ROOT, "packages/client/dist");
@@ -59,14 +61,20 @@ const server = createServer((req, res) => {
   const url = new URL(req.url ?? "/", "http://x");
   const qk = url.searchParams.get("k");
   const authed = keyOk(qk) || keyOk(cookieKey(req));
-  if (!authed) return deny(res);
+  let path: string;
+  try {
+    path = decodeURIComponent(url.pathname);
+  } catch {
+    return deny(res);
+  }
+  // sans code : seulement le visualiseur de modèles et ce qu'il charge (public.ts)
+  if (!authed && !publicPath(path)) return deny(res);
   const headers: Record<string, string> = {
     "cross-origin-opener-policy": "same-origin",
     "cross-origin-embedder-policy": "require-corp",
     "x-content-type-options": "nosniff",
   };
   if (keyOk(qk)) headers["set-cookie"] = `sk=${encodeURIComponent(KEY)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=31536000`;
-  let path = decodeURIComponent(url.pathname);
   if (path === "/api/status") {
     res.writeHead(200, { ...headers, "content-type": "application/json" });
     res.end(JSON.stringify({ lobby: publicLobby(), game: game?.stats() ?? null }));
@@ -90,10 +98,18 @@ const server = createServer((req, res) => {
     if (!file.startsWith(join(DATA, "replays"))) return deny(res);
   } else {
     if (path === "/") path = "/index.html";
+    // visualiseur de modèles en ligne (page à part du client, voir packages/client/visualiseur.html)
+    if (path === "/visualiseur" || path === "/visualiseur/") path = "/visualiseur.html";
     file = normalize(join(DIST, path));
     if (!file.startsWith(DIST)) return deny(res);
   }
   if (!existsSync(file) || !statSync(file).isFile()) {
+    // sans code, un fichier absent n'ouvre pas le jeu à sa place
+    if (!authed) {
+      res.writeHead(404);
+      res.end("introuvable");
+      return;
+    }
     file = join(DIST, "index.html");
     if (!existsSync(file)) {
       res.writeHead(404);
@@ -181,6 +197,7 @@ function resetLobby(): void {
   leaving.clear();
   game?.stop();
   game = null;
+  clearRunning(DATA);
   lobby.running = false;
   lobby.save = null;
   preLoad = null;
@@ -319,6 +336,7 @@ async function startGame(): Promise<void> {
     peers: () => [...clients],
     log,
     onEnd: (winner, replay) => {
+      clearRunning(DATA);
       broadcast({ t: "end", winner, replay: `/replays/${replay}`, stats: game?.history });
       endTimer = setTimeout(resetLobby, 30000);
     },
@@ -335,6 +353,8 @@ async function startGame(): Promise<void> {
     sendLobby();
     return;
   }
+  // noté jusqu'à la fin de la partie : un redémarrage du service d'ici là la remet dans le salon (voir plus bas)
+  markRunning(DATA, { group: game.autoGroup, from: lobby.save?.id ?? null });
   if (save) for (const c of clients) game.sendSnapshot(c);
   else for (const c of clients) c.send({ t: "start", start: game.startInfo(c.slot) });
   log(save ? "partie reprise" : "partie lancée", lobby.players.map((p) => p.name).join(", "), "carte", lobby.mapSize, mapName(lobby.mapId), save ? "tick " + game.tick : "");
@@ -449,13 +469,17 @@ wss.on("connection", (ws, req) => {
         const s = msg.slot ?? -1;
         if (msg.action === "loadSave") {
           const meta = validSaveId(msg.id) ? readSaveMeta(SAVES, msg.id) : null;
-          if (meta) loadSaveInLobby(meta);
+          if (meta) {
+            loadSaveInLobby(meta);
+            clearRunning(DATA);
+          }
           else client.send({ t: "error", message: "Sauvegarde introuvable" });
           sendLobby();
           return;
         }
         if (msg.action === "unloadSave") {
           if (lobby.save) unloadSave();
+          clearRunning(DATA);
           sendLobby();
           return;
         }
@@ -588,6 +612,21 @@ for (const sig of ["SIGTERM", "SIGINT"] as const) {
     if (game && !game.ended && lobby.running) game.save("", true);
     process.exit(0);
   });
+}
+
+// démarrage après un arrêt du service pendant une partie (redémarrage, panne) : la partie est chargée dans le
+// salon, depuis sa sauvegarde automatique la plus récente qui se lit (sinon la suivante) ; les joueurs reprennent
+// leur place en se reconnectant, l'hôte relance
+{
+  const running = readRunning(DATA);
+  const save = running ? resumeSave(SAVES, running.group, running.from) : null;
+  if (save) {
+    loadSaveInLobby(save.meta);
+    log("partie interrompue chargée dans le salon", save.meta.id, "tick", save.meta.tick);
+  } else if (running) {
+    log("partie interrompue sans sauvegarde lisible", running.group);
+    clearRunning(DATA);
+  }
 }
 
 server.listen(PORT, "127.0.0.1", () => log(`serveur prêt sur le port ${PORT}`));

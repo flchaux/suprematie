@@ -1,0 +1,108 @@
+// Stand de tir du visualiseur : tirs créés comme dans la simulation (combat::fire) et dessinés par la passe des
+// projectiles du jeu.
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { Sim, PROJ_WORDS, projShooter, type GameData } from "@supreme/shared";
+import * as THREE from "three/webgpu";
+import { fireWeapon, inReach, airOnly, writeShots, SPECIAL_BEAM, TILE } from "../src/visualiseur/shots.ts";
+import { Stand } from "../src/visualiseur/stand.ts";
+
+const sim = await Sim.load(readFileSync(new URL("../public/sim.wasm", import.meta.url)));
+const data = JSON.parse(sim.dataJson()) as GameData;
+const unit = (key: string) => data.units.find((u) => u.key === key)!;
+const half = () => 0.5;
+
+describe("stand de tir : tirs", () => {
+  it("durée de vol d'après la vitesse de l'arme, un tick de plus par projectile de la salve", () => {
+    // canon du commandant : 40 cases/s, soit 512/256 de case par tick ; 20 cases : 10 ticks
+    const [p] = fireWeapon(data.weapons[0], 0, 0, 0, 0, 20 * TILE, 0, half);
+    expect([p.total, p.special, p.tx, p.ty]).toEqual([10, 0, 0, 20 * TILE]);
+    const salvo = fireWeapon(data.weapons[46], 46, 0, 0, 0, 30 * TILE, 0, Math.random);
+    expect(salvo.length).toBe(16);
+    // dispersion : chaque roquette dans le carré de 900/256 de case autour du point visé
+    for (const r of salvo) expect(Math.max(Math.abs(r.tx), Math.abs(r.ty - 30 * TILE))).toBeLessThanOrEqual(900);
+    expect(new Set(salvo.map((r) => r.tx)).size).toBeGreaterThan(1);
+  });
+
+  it("rayon prolongé : un seul tir qui dure `sustain` ticks ; morsure : aucun projectile", () => {
+    const wi = unit("colossus").weapons.find((w) => data.weapons[w].sustain > 0)!;
+    const shots = fireWeapon(data.weapons[wi], wi, 0, 0, 0, 10 * TILE, 0, half);
+    expect(shots.map((s) => [s.special, s.total])).toEqual([[SPECIAL_BEAM, data.weapons[wi].sustain]]);
+    expect(fireWeapon(data.weapons[56], 56, 0, 0, 0, TILE, 0, half)).toEqual([]);
+  });
+
+  it("portée : minimale contre le sol seulement", () => {
+    const art = data.weapons[5];
+    expect([inReach(art, 5), inReach(art, 20), inReach(art, 40)]).toEqual([false, true, false]);
+    expect(airOnly(data.weapons[6])).toBe(true);
+    expect(airOnly(data.weapons[0])).toBe(false);
+  });
+
+  it("écrit les mots du tampon de rendu comme sim/src/render.rs", () => {
+    const buf = new Int32Array(PROJ_WORDS * 2);
+    const n = writeShots([{ x0: 1, y0: 2, tx: 3, ty: 4, t: 5, total: 60, weapon: 28, special: 3, h0: 0, h1: 768, shooter: 31 }], buf, PROJ_WORDS);
+    expect(n).toBe(1);
+    expect([...buf.slice(0, PROJ_WORDS)]).toEqual([1, 2, 3, 4, 5 | (60 << 16), 28 | (3 << 16) | (32 << 24), 768 << 16]);
+    expect(projShooter(buf[5])).toBe(31);
+  });
+});
+
+describe("stand de tir : rendu", () => {
+  const camera = new THREE.PerspectiveCamera();
+  /** fait tirer les armes de l'unité `key` à `d` cases pendant `secs` secondes ; nombre max d'instances de chaque maillage */
+  function run(weapons: number[], d: number, secs: number) {
+    const stand = new Stand(data);
+    stand.setWeapons(weapons);
+    stand.setDist(d);
+    stand.setOn(true);
+    let fired = 0;
+    let hits = 0;
+    stand.onFire = () => fired++;
+    stand.onHit = () => hits++;
+    const inner = stand.group.children[0];
+    const meshes = inner.children.filter((c): c is THREE.InstancedMesh => c instanceof THREE.InstancedMesh);
+    const peak = meshes.map(() => 0);
+    for (let t = 0; t < secs; t += 1 / 30) {
+      stand.update(1 / 30, camera);
+      meshes.forEach((m, i) => (peak[i] = Math.max(peak[i], m.count)));
+    }
+    // ordre des maillages : lueurs, gouttes, ogives, cœur et halo des rayons
+    return { fired, hits, glow: peak[0], drops: peak[1], slugs: peak[2], beams: peak[3] };
+  }
+
+  it("roquettes : ogives en vol puis explosions à l'impact", () => {
+    const r = run([46], 25, 4);
+    expect(r.fired).toBeGreaterThan(0);
+    expect(r.slugs).toBeGreaterThanOrEqual(8);
+    expect(r.hits).toBeGreaterThanOrEqual(16);
+  });
+
+  it("double laser du colosse : deux rayons à la fois", () => {
+    const r = run(unit("colossus").weapons, 15, 3);
+    expect(r.beams).toBeGreaterThanOrEqual(2);
+  });
+
+  it("araignée de siège : le rayon part de la bouche de son long canon, pas du centre", () => {
+    const stand = new Stand(data);
+    stand.setWeapons([unit("spider").weapons[0]]);
+    stand.setDist(20);
+    stand.setOn(true);
+    const inner = stand.group.children[0];
+    const core = inner.children.filter((c): c is THREE.InstancedMesh => c instanceof THREE.InstancedMesh)[3];
+    for (let i = 0; i < 20 && core.count === 0; i++) stand.update(1 / 20, camera);
+    expect(core.count).toBe(1);
+    const m = new THREE.Matrix4();
+    core.getMatrixAt(0, m);
+    const a = new THREE.Vector3().setFromMatrixPosition(m).add(inner.position);
+    // le tireur est à l'origine, la cible devant lui (+z) : la bouche est loin devant le centre et en hauteur
+    expect(Math.abs(a.x)).toBeLessThan(0.01);
+    expect(a.z).toBeGreaterThan(2);
+    expect(a.y).toBeGreaterThan(1.5);
+  });
+
+  it("plasma : gouttes ; hors de portée : aucun tir", () => {
+    expect(run([1], 20, 2).drops).toBeGreaterThan(0);
+    const far = run([1], 40, 2);
+    expect([far.fired, far.drops]).toEqual([0, 0]);
+  });
+});

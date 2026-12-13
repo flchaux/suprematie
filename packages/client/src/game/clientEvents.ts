@@ -4,9 +4,10 @@
 // Méthodes de GameClient (client.ts) sorties en fonctions libres : le client est leur premier paramètre, `c`
 // (`gc` dans les fonctions qui ont déjà une variable `c`).
 import * as THREE from "three/webgpu";
-import { EV, BClass, Layer, RACE_TRANSH } from "@supreme/shared";
+import { EV, BClass, Layer, RACE_TRANSH, WORM_PHASE, INVASION_PHASE, ORE_LOW_FLAG } from "@supreme/shared";
 import type { Frame } from "@supreme/shared";
 import { groundHeight } from "../render/terrain.ts";
+import { explosionHeight, explosionRadius, flyHeight } from "../render/shotHeight.ts";
 import { ownerColor, ownerHex } from "./colors.ts";
 import { ui, pushMessage } from "./state.svelte.ts";
 import { say } from "../audio/voice.ts";
@@ -18,6 +19,7 @@ import type { GameClient } from "./client.ts";
 import { TILE } from "./clientConsts.ts";
 import type { JEvent } from "./journal.ts";
 import { energyMessage } from "./energyAlerts.ts";
+import { linkFailText } from "./linkFail.ts";
 
 // ---------- pings ----------
 /** Signale un point (cases) à son équipe ; dans une démo, seulement à soi. */
@@ -33,6 +35,7 @@ export function showPing(c: GameClient, slot: number, x: number, z: number): voi
   sfx.ping();
   c.alertPos = { x, z };
   if (slot !== ui.me) {
+    say("signal");
     note(c, { kind: "ping", tick: f.tick, x, z, who: slot });
     syncJournal(c);
     const k = keyOf("alert");
@@ -96,11 +99,13 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
       case EV.EXPLOSION: {
         const x = a / TILE;
         const z = c / TILE;
-        // genre (bits 0-7) et puissance (dégâts ou points de vie détruits, bits 8 et suivants)
+        // genre (bits 0-7) et puissance (dégâts ou points de vie détruits, bits 8 et suivants) ; rayon (bits 0-15 de d)
+        // et hauteur d'une explosion en vol (bits 16 et suivants)
         const kind = e & 0xff;
+        const r = explosionRadius(d);
         if (seen(x, z) || kind === 3) {
-          sc.entities?.addExplosion(x, z, d / TILE, kind);
-          sfx.explosion(d / TILE, kind, near(x, z), pan(x, z), e >>> 8);
+          sc.entities?.addExplosion(x, z, r, kind, explosionHeight(d));
+          sfx.explosion(r, kind, near(x, z), pan(x, z), e >>> 8);
         }
         break;
       }
@@ -141,7 +146,7 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         if (a === ui.me) {
           note(gc, { kind: e === 1 ? "cmdAttack" : "attack", tick, x: c / TILE, z: d / TILE });
           onAttacked(gc, c / TILE, d / TILE, e === 1);
-        }
+        } else if (myTeam >= 0 && !ui.spectator && f.players[a]?.team === myTeam) onAllyAttacked(gc, a, tick, c / TILE, d / TILE);
         break;
       case EV.MACHINE_STALLED:
         // fabricant à l'arrêt faute d'ingrédient depuis 30 s : journal seulement (pas de message)
@@ -152,6 +157,27 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         // générateur : moins d'une minute de combustible, puis à sec : journal seulement, pas de message à l'écran
         // (seule « Énergie insuffisante » s'affiche : energyAlerts.ts)
         if (a === ui.me) note(gc, { kind: type === EV.FUEL_DRY ? "fuelDry" : "fuelLow", tick, x: c / TILE, z: d / TILE, sub: e });
+        break;
+      case EV.ORE_EMPTY:
+        // gisement de minerai vidé (son extracteur s'arrête) ou presque vide (e : indice | ORE_LOW_FLAG, 15 % restants) ;
+        // message à l'écran, journal et annonce vocale (au plus une par minute) ; sim gisements.rs
+        if (a === ui.me) {
+          const low = (e & ORE_LOW_FLAG) !== 0;
+          const kind = gc.map?.spots[e & ~ORE_LOW_FLAG]?.kind ?? -1;
+          note(gc, { kind: low ? "oreLow" : "oreEmpty", tick, x: c / TILE, z: d / TILE, item: kind });
+          const name = (gc.data?.items[kind]?.name ?? "minerai").toLowerCase();
+          if (low) pushMessage(`Gisement presque épuisé (${name}) : préparez-en un autre, ou creusez plus profond (Forage profond)`, "info");
+          else pushMessage(`Gisement épuisé (${name}) : son extracteur s'arrête. Ouvrez-en un autre, ou creusez plus profond (Forage profond)`, "alert");
+          const now = performance.now();
+          if (now - gc.lastOreVoice > 60000) {
+            gc.lastOreVoice = now;
+            say(low ? "gisementBas" : "gisement");
+          }
+        }
+        break;
+      case EV.WELL_FLOOR:
+        // puits d'hydrocarbure au plancher : journal seulement, pas de message à l'écran
+        if (a === ui.me) note(gc, { kind: "wellFloor", tick, x: c / TILE, z: d / TILE });
         break;
       case EV.EPPZ:
         // EPPZ capturé dans une ruine des Anciens
@@ -262,11 +288,13 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
       case EV.NUKE:
         note(gc, { kind: "nuke", tick, x: c / TILE, z: d / TILE, who: a });
         sfx.nuke();
+        if (myTeam >= 0 && !ui.spectator && f.players[a]?.team !== myTeam) say("missile");
         pushMessage(a === ui.me ? "Missile stratégique lancé" : "ALERTE : missile stratégique ennemi lancé !", "alert");
         gc.alertPos = { x: c / TILE, z: d / TILE };
         break;
       case EV.ORBITAL:
         note(gc, { kind: "orbital", tick, who: a });
+        if (myTeam >= 0 && !ui.spectator && f.players[a]?.team !== myTeam) say("orbitale");
         pushMessage(a === ui.me ? "Frappe orbitale en cours" : "ALERTE : frappe orbitale !", "alert");
         break;
       case EV.ELIMINATED:
@@ -284,6 +312,14 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         }
         break;
       }
+      case EV.UNIT_OUT:
+        // une unité sort de sa source (usine, couveuse, transport…) : elle part du fond et suit son chemin de sortie
+        if (seen(d / TILE, e / TILE)) sc.entities?.addEmerge(a, c, d, e, f.tick);
+        break;
+      case EV.UNIT_IN:
+        // une unité monte à bord : on la dessine encore jusqu'au fond du transport
+        if (seen(d / TILE, e / TILE)) sc.entities?.addBoard(a, c, d, e, f.tick);
+        break;
       case EV.ACID: {
         // flaque d'acide de la Souche : nappe au sol pour toute sa durée
         const x = a / TILE, z = c / TILE;
@@ -310,6 +346,12 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         gc.alertPos = { x, z };
         break;
       }
+      case EV.LINK_FAILED:
+        // ajout d'un train (drone de fret, train blindé) refusé, ou train acheté qu'aucune voie ne relie à sa gare d'arrivée
+        if (a !== ui.me) break;
+        pushMessage(linkFailText(c, d, e, (i) => gc.data!.items[i]?.name, gc.data!.depot?.near), "alert");
+        sfx.error();
+        break;
       case EV.MORPH_REFUSED: {
         // métamorphose refusée : hors du terreau, sans la recherche de la forme supérieure, ou pas assez vétéran
         if (a !== ui.me) break;
@@ -396,6 +438,98 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         if (seen(x, z)) fx?.digest(x, z, (d & 0xffff) + 1, ((d >>> 16) & 0xffff) + 1);
         break;
       }
+      case EV.WORM: {
+        // ver des dunes (sim/src/ver.rs) : présage, frappe, plongée, mort ; d : phase | rayon (cases) << 4 | durée << 12,
+        // e : joueurs alertés (présage) ou tueur (mort)
+        const x = a / TILE, z = c / TILE;
+        const phase = d & 15, r = (d >> 4) & 0xff, len = d >>> 12;
+        const mine = ui.me >= 0 && ((e >>> ui.me) & 1) !== 0;
+        if (phase === WORM_PHASE.WARN) {
+          if (seen(x, z) || mine) sc.entities?.addSandSign(x, z, r, tick, tick + len);
+          if (mine) {
+            note(gc, { kind: "worm", tick, x, z });
+            gc.alertPos = { x, z };
+            const k = keyOf("alert");
+            pushMessage(`Le sable tremble : un ver des dunes va surgir sous vos unités. Immobilisez-les ou sortez-les du cercle${k ? ` (${k} pour y aller)` : ""}`, "alert");
+            sfx.error();
+            if (performance.now() - gc.lastWormVoice > 20000) {
+              gc.lastWormVoice = performance.now();
+              say("ver");
+            }
+          }
+        } else if (phase === WORM_PHASE.STRIKE || phase === WORM_PHASE.DIVE) {
+          if (seen(x, z)) {
+            fx?.sandBurst(x, z, r, phase === WORM_PHASE.STRIKE ? 1 : 0.6);
+            if (phase === WORM_PHASE.STRIKE) sfx.explosion(r, 2, near(x, z), pan(x, z), 1500);
+          }
+        } else if (phase === WORM_PHASE.CALM) {
+          sc.entities?.calmSandSign(x, z);
+          if (mine) pushMessage("Le sable se calme : le ver guette sous vos unités immobiles, il surgira si elles bougent", "info");
+        } else if (phase === WORM_PHASE.DEATH && mine) {
+          note(gc, { kind: "wormKilled", tick, x, z, n: len });
+          pushMessage(`Ver des dunes abattu : ${len} fragments d'énergie récupérés (surcadençage des machines, dans leur fiche)`, "good");
+          sfx.confirm();
+        }
+        break;
+      }
+      case EV.INVASION: {
+        // invasion de tripodes (sim/src/invasion.rs) : annonce, impact, départ, tripode abattu, invasion repoussée ;
+        // d : phase | rayon de la zone (cases) << 4 | durée << 12 ; e : joueurs qui ont des unités dans la zone, ou tueur
+        const x = a / TILE, z = c / TILE;
+        const phase = d & 15, r = (d >> 4) & 0xff, len = d >>> 12;
+        const mine = ui.me >= 0 && ((e >>> ui.me) & 1) !== 0;
+        if (phase === INVASION_PHASE.FALL) {
+          // (la boule de feu se voit de loin : on la montre partout)
+          sc.entities?.addPodFall(x, z, r, tick, tick + len);
+          if (mine) {
+            note(gc, { kind: "invasion", tick, x, z });
+            gc.alertPos = { x, z };
+            const k = keyOf("alert");
+            pushMessage(`Un cylindre tombe du ciel sur vos unités : des tripodes vont en sortir. Ils épargnent bâtiments et commandant, et repartent quand plus aucune unité n'est dans la zone${k ? ` (${k} pour y aller)` : ""}`, "alert");
+            sfx.alert();
+            if (performance.now() - gc.lastInvasionVoice > 20000) {
+              gc.lastInvasionVoice = performance.now();
+              say("tripodes");
+            }
+          }
+        } else if (phase === INVASION_PHASE.LAND) {
+          if (seen(x, z)) {
+            fx?.podImpact(x, z);
+            sfx.explosion(6, 3, near(x, z), pan(x, z), 3000);
+          }
+        } else if (phase === INVASION_PHASE.DEATH && mine) {
+          note(gc, { kind: "tripodKilled", tick, x, z, n: len });
+          pushMessage(`Tripode abattu : ${len} fragments d'énergie récupérés (surcadençage des machines, dans leur fiche)`, "good");
+          sfx.confirm();
+        } else if (phase === INVASION_PHASE.REPELLED && mine) {
+          pushMessage("Invasion repoussée : tous les tripodes sont abattus", "good");
+        }
+        break;
+      }
+      case EV.EMP: {
+        // mine IEM qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine)
+        const x = a / TILE, z = c / TILE;
+        if (seen(x, z)) {
+          fx?.emp(x, z, d);
+          sfx.explosion(1, 0, near(x, z), pan(x, z), 600);
+        }
+        if (e === ui.me) note(gc, { kind: "empMine", tick, x, z });
+        break;
+      }
+      case EV.SHAPED_MINE: {
+        // mine à charge creuse qui saute (sim/src/mine.rs) : l'explosion arrive par EV.EXPLOSION ; ici, le journal
+        if (e === ui.me) note(gc, { kind: "shapedMine", tick, x: a / TILE, z: c / TILE });
+        break;
+      }
+      case EV.SMOKE: {
+        // fumigènes lancés (sim/src/guerilla.rs) : bouffée de départ ; le nuage lui-même vient de l'image (smokes)
+        const x = a / TILE, z = c / TILE;
+        if (seen(x, z)) {
+          fx?.smokeBurst(x, z, d);
+          sfx.explosion(0, 0, near(x, z) * 0.5, pan(x, z), 300);
+        }
+        break;
+      }
       case EV.BURROW:
         // passage d'un terrier : la terre se soulève aux deux bouts
         if (seen(a / TILE, c / TILE)) fx?.dirt(a / TILE, c / TILE);
@@ -410,7 +544,7 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
           // une vessie ou un œuf de la Souche crève : la sève gicle, pas de débris
           if (def?.key === "burster") fx?.hatch(a / TILE, groundHeight(gc.map!, a / TILE, c / TILE), c / TILE, 2.6, true);
           else if (def?.egg) fx?.hatch(a / TILE, groundHeight(gc.map!, a / TILE, c / TILE), c / TILE, Math.max(0.7, def.radius / 60), true);
-          else if (def && def.layer !== Layer.Sub) fx?.wreckage(a / TILE, c / TILE, Math.max(0.5, (def.radius * 2) / TILE), new THREE.Color(ownerColor(owner, gc.frame?.players)), false);
+          else if (def && def.layer !== Layer.Sub) fx?.wreckage(a / TILE, c / TILE, Math.max(0.5, (def.radius * 2) / TILE), new THREE.Color(ownerColor(owner, gc.frame?.players)), false, flyHeight(def));
         }
         void owner;
         break;
@@ -476,6 +610,21 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         sc.entities?.addBeam(new THREE.Vector3(a / TILE, groundHeight(gc.map!, a / TILE, c / TILE) + 2, c / TILE), new THREE.Vector3(d / TILE, 40, e / TILE), 0x80ffff, 0.6);
         pushMessage("Missile intercepté", "good");
         break;
+      case EV.TAC_INTERCEPT: {
+        // missile tactique abattu : trait de la défense (case x | case y << 16) au missile, éclat en l'air à sa hauteur
+        const bx = (a & 0xffff) + 0.5;
+        const bz = (a >>> 16) + 0.5;
+        const mx = c / TILE;
+        const mz = d / TILE;
+        if (!seen(bx, bz) && !seen(mx, mz)) break;
+        const h = 1 + e / TILE;
+        const my = groundHeight(gc.map!, mx, mz) + h;
+        sc.entities?.addBeam(new THREE.Vector3(bx, groundHeight(gc.map!, bx, bz) + 1.3, bz), new THREE.Vector3(mx, my, mz), 0x9fe8ff, 0.25);
+        sc.entities?.addExplosion(mx, mz, 1.1, 0, h);
+        fx?.sparks(mx, my, mz, [3.2, 2.2, 1], 8);
+        sfx.explosion(1.1, 0, Math.max(near(bx, bz), near(mx, mz)), pan(mx, mz), 300);
+        break;
+      }
       case EV.SHIELD_HIT:
         if (Math.random() < 0.4 && seen(a / TILE, c / TILE)) fx?.sparks(a / TILE, groundHeight(gc.map!, a / TILE, c / TILE) + 1, c / TILE, [1.2, 2.6, 4], 3);
         break;
@@ -496,6 +645,22 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
     gc.powerWasLow = low;
   }
   syncJournal(gc);
+}
+
+/**
+ * Un allié est attaqué (son événement d'attaque, au plus toutes les 2 s) : annonce vocale, message et journal, sauf
+ * si une attaque d'allié a déjà été signalée sans interruption (délai de 30 s remis à zéro à chaque dégât).
+ */
+function onAllyAttacked(c: GameClient, who: number, tick: number, x: number, z: number): void {
+  const now = performance.now();
+  if (now - c.lastAllyHit > 30000) {
+    note(c, { kind: "allyAttack", tick, x, z, who });
+    const k = keyOf("alert");
+    say("allie");
+    pushMessage(`${ui.names[who] ?? "Un allié"} est attaqué${k ? ` (${k} pour y aller)` : ""}`, "info");
+    c.alertPos = { x, z };
+  }
+  c.lastAllyHit = now;
 }
 
 /** Bâtiments trop nombreux pour que leur fin de chantier aille au journal. */

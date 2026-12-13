@@ -5,13 +5,15 @@ use crate::data::*;
 use crate::fixed::TILE;
 use crate::world::*;
 
-pub const HEADER: usize = 18;
+pub const HEADER: usize = 19;
 /// ... + plafond total des dépôts, fragments, EPPZ, race, recherches 64 à 127, réserves de la Souche, entretien en eau
 /// (besoin, apport, secondes de manque), recherches 128 à 255 (quatre mots de 32 bits)
 pub const PLAYER_WORDS: usize = 13 + 4 * NUM_ITEMS + 13 + 2 * (TECH_WORDS - 2);
 pub const CARRIER_WORDS: usize = 5;
 /// Transhumants : améliorations d'une unité ou d'un module.
 pub const MOD_WORDS: usize = 3;
+/// Mots d'un nuage de fumigènes : x, y (sous-unités), rayon (cases) | joueur << 8, ticks restants | durée << 16.
+pub const SMOKE_WORDS: usize = 4;
 pub const UNIT_WORDS: usize = 9;
 pub const BUILDING_WORDS: usize = 8;
 
@@ -131,11 +133,12 @@ fn unit_words(w: &World, s: usize, out: &mut Vec<i32>) {
     }
     // bit 27 du mot : camouflé (commando) ; bit 28 : absent des radars ennemis (furtif, brouillé) ;
     // bits 29 et 30 : chenillard des Transhumants qui se déploie, qui se replie (animation des stabilisateurs) ;
+    // droïde roulant qui se déplie, Porte-faix qui s'agenouille pour débarquer (bit 29) ;
     // Reine qui s'enracine, qui se déracine ; ver-gouffre qui plonge, qui remonte ;
     // bit 31 : chenillard attelé à une Arche (son timon est dessiné)
     let stealth = (crate::combat::cloaked(w, s) as i32) << 27
         | (crate::combat::radar_stealth(w, s) as i32) << 28
-        | (matches!(c.pack, crate::transhumants::PACK_DEPLOYING | crate::essaim::Q_ROOTING | crate::essaim::W_DIVING) as i32) << 29
+        | ((matches!(c.pack, crate::transhumants::PACK_DEPLOYING | crate::essaim::Q_ROOTING | crate::essaim::W_DIVING) || (is_roll_droid(w.units.kind[s]) && !c.deployed && c.timer > 0) || crate::units::kneeling(w, s)) as i32) << 29
         | (matches!(c.pack, crate::transhumants::PACK_FOLDING | crate::essaim::Q_UPROOTING | crate::essaim::W_RISING) as i32) << 30
         | (crate::convoi::towed_by(w, s).is_some() as i32) << 31;
     let aux = match c.orders.first() {
@@ -154,6 +157,8 @@ fn unit_words(w: &World, s: usize, out: &mut Vec<i32>) {
                 Order::Ferry { ax, ay, bx, by } => if crate::units::ferry_loaded(w, s) { (bx, by) } else { (ax, ay) },
                 Order::Harvest { x, y } => (x * TILE + TILE / 2, y * TILE + TILE / 2),
                 Order::DeployAt { x, y, .. } => (x, y),
+                Order::LayMines { bx, by, .. } => (bx, by),
+                Order::PlantBeacon { x, y } => (x * TILE + TILE / 2, y * TILE + TILE / 2),
                 Order::Deliver { item } => crate::drones::deliver_target(w, s, item).map_or((w.units.x[s], w.units.y[s]), |(_, st)| st.pos(w)),
             };
             ((tx / TILE) & 0xfff) | (((ty / TILE) & 0xfff) << 12) | ((o.code() as i32) << 24)
@@ -201,7 +206,8 @@ fn building_words(w: &World, b: usize, broods: &[(u32, u32)], out: &mut Vec<i32>
     if bb.working {
         flags |= 1;
     }
-    let net_ok = bb.net != 0 && w.nets.get(bb.net as usize).is_some_and(|n| n.sat >= 512);
+    // satisfaction de la classe de priorité du bâtiment (priorite.rs ; sans priorité, celle de la zone)
+    let net_ok = bb.net != 0 && w.nets.get(bb.net as usize).is_some_and(|n| crate::priorite::class_sat(n, bb.prio) >= 512);
     if crate::buildings::needs_power(bb) && !net_ok {
         flags |= 2;
     }
@@ -231,6 +237,8 @@ fn building_words(w: &World, b: usize, broods: &[(u32, u32)], out: &mut Vec<i32>
                 }
             }
             BClass::Extractor if bb.out >= 5 => flags |= 64,
+            // gisement de minerai vide (gisements.rs) : entrée manquante, sans objet précis (« Gisement épuisé »)
+            BClass::Extractor if crate::gisements::rate_of(w, b) == 0 => flags |= 32,
             BClass::Lab if !bb.working => {
                 if let Some(t) = w.players.get(bb.owner as usize).map(|p| p.research).filter(|&t| t != 0) {
                     flags |= 32;
@@ -278,7 +286,7 @@ fn building_words(w: &World, b: usize, broods: &[(u32, u32)], out: &mut Vec<i32>
         if def.race == RACE_SOUCHE && bb.net == 0 && souche_prod {
             flags |= 2;
         }
-        if crate::buildings::needs_power(bb) && net_ok && w.nets.get(bb.net as usize).is_some_and(|n| n.sat < 900) {
+        if crate::buildings::needs_power(bb) && net_ok && w.nets.get(bb.net as usize).is_some_and(|n| crate::priorite::class_sat(n, bb.prio) < 900) {
             flags |= 128;
         }
     }
@@ -329,6 +337,9 @@ fn building_words(w: &World, b: usize, broods: &[(u32, u32)], out: &mut Vec<i32>
         BClass::Inserter => (bb.hand as i32 | (bb.phase as i32) << 8 | (bb.timer as i32) << 16, crate::buildings::arm_turn(bb) as i32),
         BClass::Lab => (bb.tech as i32, (bb.progress / 1024) as i32),
         BClass::Silo | BClass::AntiMissile => (bb.ammo as i32, (bb.progress / 1024) as i32),
+        // lanceur de missiles tactiques : stock et orientation ; défense antimissile tactique : orientation, recharge
+        BClass::TacLauncher => (bb.ammo as i32 | (bb.turret as i32) << 8, (bb.progress / 1024) as i32),
+        BClass::TacDefense => (bb.turret as i32, bb.cooldown as i32),
         BClass::Orbital => ((bb.charge as u64 * 1000 / (60 * 20 * 1024)) as i32, 0),
         BClass::Shield => (bb.shield, bb.shield_down as i32),
         BClass::Gate => (bb.link as i32, bb.charge as i32),
@@ -363,11 +374,14 @@ fn building_words(w: &World, b: usize, broods: &[(u32, u32)], out: &mut Vec<i32>
         }
         // répartiteur : ses sorties, comme un niveau (modèles splitter_n2 et splitter_n3)
         BClass::Router if bb.kind == B_SPLITTER => ((bb.split as i32) << 24, 0),
+        // portail : ouverture des battants (0 fermé à buildings::GATE_OPEN_TICKS ouvert ; bit 1 des drapeaux : il s'ouvre)
+        BClass::Wall if is_wall_gate(bb.kind) => (bb.phase as i32, 0),
         _ => (0, 0),
     };
     out.extend_from_slice(&[
         w.building_ref(b) as i32,
-        bb.kind as i32 | (bb.owner as i32) << 8 | (bb.dir as i32) << 16 | flags << 20 | (bb.floor as i32 & 3) << 28,
+        // priorité (bits 30-31 : 0 normale, 1 haute, 2 basse ; voir priorite.rs)
+        bb.kind as i32 | (bb.owner as i32) << 8 | (bb.dir as i32) << 16 | flags << 20 | (bb.floor as i32 & 3) << 28 | (bb.prio as i32 & 3) << 30,
         bb.x | bb.y << 16,
         bb.hp,
         bb.build as i32,
@@ -379,9 +393,25 @@ fn building_words(w: &World, b: usize, broods: &[(u32, u32)], out: &mut Vec<i32>
     ]);
 }
 
+/// Mots d'un projectile dans l'image (`PROJ_WORDS`, packages/shared/src/render.ts) : départ, arrivée, avancement et
+/// durée ; mot 5 : arme (bits 0-7), joueur (8-15), spécial (16-23), type de l'unité qui a tiré + 1 (24-31 ; 0 :
+/// bâtiment, arme spéciale ou tireur disparu), d'où le rendu fait partir le tir de la bouche de l'arme ; mot 6 :
+/// hauteur du départ (bits 0-15) et de l'arrivée (bits 16-31) au-dessus de la surface, 1/256 de case.
+pub fn proj_words(w: &World, p: &Projectile) -> [i32; 7] {
+    let shooter = if p.src == NONE { 0 } else { w.unit(p.src).map_or(0, |s| w.units.kind[s] as i32 + 1) };
+    [p.x0, p.y0, p.tx, p.ty, p.t as i32 | (p.total as i32) << 16, p.weapon as i32 | (p.owner as i32) << 8 | (p.special as i32) << 16 | shooter << 24, (p.h0 as u16 as i32) | (p.h1 as i32) << 16]
+}
+
 /// Tampon de rendu pour la zone (en cases) [x0, x1] x [y0, y1].
 /// detail : 0 = vue stratégique (pas de tapis ni d'objets), 1 = bâtiments, 2 = tout.
 pub fn render(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32, player: i32, with_vis: bool) -> Vec<i32> {
+    render_pinned(w, x0, y0, x1, y1, detail, player, with_vis, &[])
+}
+
+/// Comme `render`, plus les bâtiments `pins` (références) encore vivants, où qu'ils soient : la sélection du
+/// joueur, dont la fiche reste à jour hors de l'écran (sans eux, l'image n'a que les bâtiments de la zone).
+#[allow(clippy::too_many_arguments)]
+pub fn render_pinned(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32, player: i32, with_vis: bool, pins: &[u32]) -> Vec<i32> {
     let mut out = vec![0i32; HEADER];
     out[0] = 1;
     out[1] = w.tick as i32;
@@ -413,8 +443,27 @@ pub fn render(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32, player
         if !bb.alive || bb.x < mx0 || bb.y < my0 || bb.x > mx1 || bb.y > my1 {
             continue;
         }
+        // balise sismique ennemie enfouie, qu'aucune vraie détection de l'équipe ne couvre
+        if viewer_team.is_some_and(|t| crate::combat::building_hidden(w, t, b)) {
+            continue;
+        }
         let small = matches!(bb.def().class, BClass::Belt | BClass::Inserter | BClass::Pylon | BClass::Wall);
         if detail == 0 && small {
+            continue;
+        }
+        building_words(w, b, &broods, &mut out);
+        nb += 1;
+    }
+    // bâtiments épinglés que la boucle de la zone n'a pas pris (références distinctes : la sélection du client)
+    for &r in pins {
+        let Some(b) = w.building(r) else { continue };
+        if viewer_team.is_some_and(|t| crate::combat::building_hidden(w, t, b)) {
+            continue;
+        }
+        let bb = &w.buildings[b];
+        let small = matches!(bb.def().class, BClass::Belt | BClass::Inserter | BClass::Pylon | BClass::Wall);
+        let taken = bb.x >= mx0 && bb.y >= my0 && bb.x <= mx1 && bb.y <= my1 && !(detail == 0 && small);
+        if taken {
             continue;
         }
         building_words(w, b, &broods, &mut out);
@@ -472,7 +521,7 @@ pub fn render(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32, player
         if p.special == 255 {
             continue;
         }
-        out.extend_from_slice(&[p.x0, p.y0, p.tx, p.ty, p.t as i32 | (p.total as i32) << 16, p.weapon as i32 | (p.owner as i32) << 8 | (p.special as i32) << 16]);
+        out.extend_from_slice(&proj_words(w, p));
         np += 1;
     }
     out[6] = np;
@@ -548,6 +597,11 @@ pub fn render(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32, player
         }
     }
     out[15] = nm;
+    // Transhumants : nuages de fumigènes (tous : la fumée se voit ; le client les montre là où il voit)
+    for c in &w.smokes {
+        out.extend_from_slice(&[c.x, c.y, crate::guerilla::SMOKE_R | (c.owner as i32) << 8, (c.until.saturating_sub(w.tick) as i32).min(0xffff) | (crate::guerilla::SMOKE_TICKS as i32) << 16]);
+    }
+    out[18] = w.smokes.len() as i32;
     // Souche : cases d'herbe mangées (le client redemande le sol quand ce nombre change, voir soil::layer)
     out[16] = w.soil_n as i32;
     // Souche : cases terraformées (le client redemande la couche quand ce nombre change, voir biomes::terra_layer)
@@ -570,6 +624,65 @@ pub fn render(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32, player
         out[11] = 1;
         for _ in 0..(w.vis_w * w.vis_w / 4) {
             out.push(0x0b0b_0b0b);
+        }
+    }
+    out
+}
+
+/// Bâtiments de toute la carte que le joueur voit en ce moment, pour la minicarte et la mémoire des bâtiments
+/// ennemis du client (lecture seule) : [n, côté de la grille de vision, puis n fois (référence, type | propriétaire << 8 | direction << 16
+/// | terminé << 18, x | y << 16), puis la grille « vue » de son équipe, un bit par case de vision (bit 1 des
+/// cases de 4 × 4 : 32 cases par mot, ligne après ligne)]. Ceux de son équipe toujours ; ceux des autres,
+/// si la case de vision de leur centre est vue (bit 1). Spectateur (joueur < 0) : tous, grille pleine.
+/// Tapis, bras, pylônes et murs exclus : la minicarte les prend dans l'image de la zone vue.
+pub fn map_buildings(w: &World, player: i32) -> Vec<i32> {
+    let team = if player >= 0 && (player as usize) < w.players.len() { Some(w.players[player as usize].team) } else { None };
+    let vw = w.vis_w.max(1);
+    let vis = team.and_then(|t| w.vis.get(t as usize));
+    let seen = |x: i32, y: i32| -> bool {
+        match vis {
+            None => true,
+            Some(v) => {
+                let (cx, cy) = ((x / 4).clamp(0, vw - 1), (y / 4).clamp(0, vw - 1));
+                v.get((cy * vw + cx) as usize).is_some_and(|&c| c & 1 != 0)
+            }
+        }
+    };
+    let mut out = vec![0i32, vw];
+    let mut n = 0;
+    for (b, bb) in w.buildings.iter().enumerate() {
+        if !bb.alive {
+            continue;
+        }
+        let def = bb.def();
+        if matches!(def.class, BClass::Belt | BClass::Inserter | BClass::Pylon | BClass::Wall) {
+            continue;
+        }
+        // centre comme au rendu du client : x + largeur / 2 (en demi-cases)
+        let own = team.is_some_and(|t| w.team_of(bb.owner) == t);
+        if team.is_some_and(|t| crate::combat::building_hidden(w, t, b)) {
+            continue;
+        }
+        if !own && !seen((2 * bb.x + def.size.0 as i32) / 2, (2 * bb.y + def.size.1 as i32) / 2) {
+            continue;
+        }
+        out.extend_from_slice(&[
+            w.building_ref(b) as i32,
+            bb.kind as i32 | (bb.owner as i32) << 8 | (bb.dir as i32 & 3) << 16 | (bb.complete() as i32) << 18,
+            bb.x | bb.y << 16,
+        ]);
+        n += 1;
+    }
+    out[0] = n;
+    let cells = (vw * vw) as usize;
+    let mut word = 0u32;
+    for i in 0..cells {
+        if vis.is_none_or(|v| v.get(i).is_some_and(|&c| c & 1 != 0)) {
+            word |= 1 << (i % 32);
+        }
+        if i % 32 == 31 || i + 1 == cells {
+            out.push(word as i32);
+            word = 0;
         }
     }
     out
@@ -632,6 +745,12 @@ pub fn bot_dump(w: &World) -> Vec<i32> {
     }
     out[4] = nw;
     out[5] = w.winner;
+    // présages des vers des dunes (ver.rs) : x, y, rayon (sous-unités), ticks restants
+    let warns = crate::ver::warnings(w);
+    out[6] = warns.len() as i32;
+    for a in warns {
+        out.extend_from_slice(&a);
+    }
     out
 }
 
@@ -644,7 +763,8 @@ fn js_list<T: std::fmt::Display>(v: impl Iterator<Item = T>) -> String {
 pub fn info_building(w: &World, r: u32) -> String {
     let Some(b) = w.building(r) else { return "null".into() };
     let bb = &w.buildings[b];
-    let sat = w.nets.get(bb.net as usize).map(|n| n.sat).unwrap_or(0);
+    // satisfaction que reçoit ce bâtiment (celle de sa classe de priorité, voir priorite.rs)
+    let sat = w.nets.get(bb.net as usize).map(|n| crate::priorite::class_sat(n, bb.prio)).unwrap_or(0);
     let q = js_list(bb.queue.iter().map(|q| format!("[{},{}]", q.0, q.1)));
     // logistique : tampons de gare (à envoyer, reçus), véhicules au départ de ce bâtiment ou y arrivant
     let me = w.building_ref(b);
@@ -667,7 +787,9 @@ pub fn info_building(w: &World, r: u32) -> String {
         let clock = crate::buildings::clock_of(bb) as i32;
         // foreuse nomade : deux fois plus vite, moins l'usure, améliorations comprises
         let nomad = if bb.kind == B_T_DRILL { crate::transhumants::drill_speed(w, b) as i64 } else { 1000 };
-        let per = |s: u64| (per(s) as i64 * lvl as i64 / 100 * purity as i64 / 100 * clock as i64 / 100 * nomad / 1000) as i32;
+        // puits d'hydrocarbure : le débit suit la réserve
+        let well = crate::puits::rate_of(w, b) as i64;
+        let per = |s: u64| (per(s) as i64 * lvl as i64 / 100 * purity as i64 / 100 * clock as i64 / 100 * nomad / 1000 * well / 1000) as i32;
         (per(sat.clamp(0, 1024) as u64), per(1024))
     } else {
         (0, 0)
@@ -681,9 +803,20 @@ pub fn info_building(w: &World, r: u32) -> String {
     // drones de l'usine (ou du générateur), ou du relais
     let drones = w.carriers.iter().filter(|c| c.alive && c.kind == crate::drones::DRONE && ((c.a == me && c.relay == 0) || c.relay == me)).count();
     // ce qui est disponible à portée du bâtiment (paiements immédiats, usine) : stocks à moins de NEAR_SUPPLY
-    // cases et réseau des relais qui le couvrent ; relais : relais reliés et stocks de son réseau
+    // cases, réseau des relais et bases de robots qui le couvrent (drones::pay_stores) ; relais : relais
+    // reliés et stocks de son réseau
     let (cx, cy) = bb.center();
-    let reach = if bb.complete() { js_list(crate::drones::in_reach(w, bb.owner, cx, cy, crate::data::NEAR_SUPPLY * TILE, None).iter()) } else { "[]".into() };
+    let reach = if bb.complete() {
+        let mut v = [0u32; NUM_ITEMS];
+        for (_, st) in crate::drones::pay_stores(w, bb.owner, cx, cy) {
+            for (i, &n) in st.stash(w).iter().enumerate().take(NUM_ITEMS) {
+                v[i] += n as u32;
+            }
+        }
+        js_list(v.iter())
+    } else {
+        "[]".into()
+    };
     let relay = if crate::drones::is_relay(bb) && bb.complete() {
         let rel = crate::drones::net_relays(w, bb.owner, cx, cy, 1);
         let st = crate::drones::net_stores(w, bb.owner, &rel, cx, cy);
@@ -709,35 +842,51 @@ pub fn info_building(w: &World, r: u32) -> String {
         None => "null".to_string(),
     };
     format!(
-        "{{\"belt\":{},\"nest\":{},\"kind\":{},\"owner\":{},\"hp\":{},\"build\":{},\"recipe\":{},\"inv\":{},\"out\":{},\"queue\":{},\"repeat\":{},\"net\":{},\"sat\":{},\"working\":{},\"link\":{},\"ammo\":{},\"charge\":{},\"enabled\":{},\"shield\":{},\"cooldown\":{},\"tech\":{},\"progress\":{},\"stalled\":{},\"paid\":{},\"stash\":{},\"carriers\":{},\"share\":{},\"shareEff\":{},\"takers\":{},\"extractNow\":{},\"extractMax\":{},\"level\":{},\"upgrade\":{},\"filters\":{},\"depots\":{},\"flow\":{},\"flowMax\":{},\"turn\":{},\"lot\":{},\"fuel\":{},\"fuelTank\":{},\"genOut\":{},\"twins\":{},\"split\":{},\"clock\":{},\"shards\":{},\"clockable\":{},\"clockPower\":{},\"purity\":{},\"ruin\":{},\"missing\":{},\"storeCap\":{},\"drones\":{},\"reach\":{},\"relayNet\":{},\"kwMax\":{},\"feeds\":{}{}}}",
-        belt, nest, bb.kind, bb.owner, bb.hp, bb.build, bb.recipe, js_list(bb.inv.iter()), bb.out, q, bb.repeat, bb.net, sat, bb.working, bb.link as i32, bb.ammo, bb.charge, bb.enabled, bb.shield, bb.cooldown, bb.tech, bb.progress, bb.stalled, js_list(bb.paid.iter()), stash, carriers, bb.share, share_eff, takers, extract_now, extract_max, bb.level, upgrade_permille(bb), js_list(bb.filters.iter()), depots, crate::buildings::flow_per_min(bb, w.tick), crate::buildings::flow_max(w, b), crate::buildings::arm_turn(bb), bb.lot, bb.fuel, crate::buildings::tank_of(bb), crate::buildings::gen_output(w, b), twins, bb.split, crate::buildings::clock_of(bb), bb.shards, crate::buildings::clockable(bb), crate::buildings::clock_power(bb), if bb.def().deposit != 0 { crate::buildings::purity_of(bb) } else { 0 }, crate::nature::ruin_info(w, b), missing, store_cap, drones, reach, relay, crate::buildings::power_need(bb), js_list(crate::buildings::input_feeds(w, b).iter()), race_info(w, b)
+        "{{\"belt\":{},\"nest\":{},\"kind\":{},\"owner\":{},\"hp\":{},\"build\":{},\"recipe\":{},\"inv\":{},\"out\":{},\"queue\":{},\"repeat\":{},\"net\":{},\"sat\":{},\"working\":{},\"link\":{},\"ammo\":{},\"charge\":{},\"enabled\":{},\"shield\":{},\"cooldown\":{},\"tech\":{},\"progress\":{},\"stalled\":{},\"paid\":{},\"stash\":{},\"carriers\":{},\"share\":{},\"shareEff\":{},\"takers\":{},\"extractNow\":{},\"extractMax\":{},\"level\":{},\"upgrade\":{},\"filters\":{},\"depots\":{},\"flow\":{},\"flowMax\":{},\"turn\":{},\"lot\":{},\"fuel\":{},\"fuelTank\":{},\"genOut\":{},\"twins\":{},\"split\":{},\"clock\":{},\"shards\":{},\"clockable\":{},\"clockPower\":{},\"purity\":{},\"ruin\":{},\"missing\":{},\"storeCap\":{},\"drones\":{},\"reach\":{},\"relayNet\":{},\"kwMax\":{},\"feeds\":{},\"prio\":{},\"prioOk\":{},\"prioWhy\":{},\"fuelPower\":{}{}{}}}",
+        belt, nest, bb.kind, bb.owner, bb.hp, bb.build, bb.recipe, js_list(bb.inv.iter()), bb.out, q, bb.repeat, bb.net, sat, bb.working, bb.link as i32, bb.ammo, bb.charge, bb.enabled, bb.shield, bb.cooldown, bb.tech, bb.progress, bb.stalled, js_list(bb.paid.iter()), stash, carriers, bb.share, share_eff, takers, extract_now, extract_max, bb.level, upgrade_permille(bb), js_list(bb.filters.iter()), depots, crate::buildings::flow_per_min(bb, w.tick), crate::buildings::flow_max(w, b), crate::buildings::arm_turn(bb), bb.lot, bb.fuel, crate::buildings::tank_of(bb), crate::buildings::gen_output(w, b), twins, bb.split, crate::buildings::clock_of(bb), bb.shards, crate::buildings::clockable(bb), crate::buildings::clock_power(bb), if bb.def().deposit != 0 { crate::buildings::purity_of(bb) } else { 0 }, crate::nature::ruin_info(w, b), missing, store_cap, drones, reach, relay, crate::buildings::power_need(bb), js_list(crate::buildings::input_feeds(w, b).iter()), bb.prio, crate::priorite::settable(bb), crate::priorite::why(w, b), crate::buildings::fuel_power_state(w, b), well_info(w, b), race_info(w, b)
     )
 }
 
 /// Zones électriques des joueurs de l'équipe de `player` (vue électrique, mini-carte, pose) :
 /// `nets` : [id, joueur, production, demande, puissance installée, satisfaction, combustible total,
-/// autonomie en s (-1 : rien ne brûle), 0] ; réseau de racines de la Souche : [id, joueur, sève, sels,
-/// plafond, 1024, 0, -1, 1] ; `poles` : [x, y, largeur, hauteur, portée d'alimentation,
+/// autonomie en s (-1 : rien ne brûle), 0, machines, cases de tapis] ; réseau de racines de la Souche : [id, joueur, sève, sels,
+/// plafond, 1024, 0, -1, 1, organes, 0] (machines : bâtiments du réseau qui consomment, hors tapis ; Souche : ses
+/// bâtiments qui ne sont pas des poteaux) ; `poles` : [x, y, largeur, hauteur, portée d'alimentation,
 /// réseau (0 : aucun), genre (0 relais, 1 générateur), combustible en millièmes du réservoir (-1 : relais),
 /// joueur, référence, type de bâtiment, portée de liaison]. Portée et liaison suivent le niveau (générateur
 /// principal amélioré). Un générateur à sec garde sa portée mais n'a pas de réseau.
 pub fn power_zones(w: &World, player: i32) -> String {
     let team = if player >= 0 && (player as usize) < w.players.len() { Some(w.players[player as usize].team) } else { None };
     let mine = |o: u8| team.is_none_or(|t| w.team_of(o) == t);
+    // membres de chaque réseau (vue du réseau d'un bâtiment sélectionné) : machines qui consomment, cases de tapis
+    let mut machines = vec![0u32; w.nets.len()];
+    let mut belts = vec![0u32; w.nets.len()];
+    for bb in &w.buildings {
+        let n = bb.net as usize;
+        if !bb.alive || n == 0 || n >= w.nets.len() {
+            continue;
+        }
+        let def = bb.def();
+        if def.class == BClass::Belt {
+            belts[n] += 1;
+        } else if def.power_use > 0 || (def.race == crate::data::RACE_SOUCHE && def.supply == 0) {
+            machines[n] += 1;
+        }
+    }
     let mut nets = Vec::new();
     for (i, n) in w.nets.iter().enumerate().skip(1) {
         if n.unlimited || !mine(n.owner) {
             continue;
         }
-        // Souche : réseau de racines, [id, joueur, sève, sels, plafond, 1024, 0, -1, 1] (à sec : sans sève)
+        // Souche : réseau de racines, [id, joueur, sève, sels, plafond, 1024, 0, -1, 1, organes, 0] (à sec : sans sève)
         if w.players.get(n.owner as usize).is_some_and(|p| p.race == crate::data::RACE_SOUCHE) {
-            nets.push(format!("[{},{},{},{},{},1024,0,-1,1]", i, n.owner, n.seve, n.sels, n.store));
+            nets.push(format!("[{},{},{},{},{},1024,0,-1,1,{},0]", i, n.owner, n.seve, n.sels, n.store, machines[i]));
             continue;
         }
         let fuel: i64 = n.gens.iter().map(|&g| w.buildings[g as usize].fuel.max(0) as i64).sum();
         let burn = n.demand.min(n.prod) as i64;
         let autonomy = if burn > 0 { fuel / burn / 20 } else { -1 };
-        nets.push(format!("[{},{},{},{},{},{},{},{},0]", i, n.owner, n.prod, n.demand, n.cap, n.sat, fuel, autonomy));
+        nets.push(format!("[{},{},{},{},{},{},{},{},0,{},{}]", i, n.owner, n.prod, n.demand, n.cap, n.sat, fuel, autonomy, machines[i], belts[i]));
     }
     let mut poles = Vec::new();
     for (b, bb) in w.buildings.iter().enumerate() {
@@ -762,6 +911,20 @@ pub fn power_zones(w: &World, player: i32) -> String {
 }
 
 /// Champs de fiche propres à une race : réserve du réseau (Souche), chenillard et usure (Transhumants).
+/// Extracteur sur un puits d'hydrocarbure : `,"well":[réserve restante ‰, débit ‰, indice du gisement]` (voir puits.rs).
+/// Extracteur des Industriels sur un gisement de minerai : `,"ore":[minerai restant, contenu total, indice du gisement]`
+/// (unités, au niveau de Forage profond de son joueur ; voir gisements.rs).
+fn well_info(w: &World, b: usize) -> String {
+    let bb = &w.buildings[b];
+    if bb.def().class == BClass::Extractor && bb.kind != B_T_DRILL && crate::gisements::is_ore(&w.map, bb.link) {
+        return format!(",\"ore\":[{},{},{}]", crate::gisements::left(w, bb.link, bb.owner), crate::gisements::reserve(w, bb.link, bb.owner), bb.link);
+    }
+    if bb.def().class != BClass::Extractor || bb.recipe != HYDROCARBON || !crate::puits::is_well(&w.map, bb.link) {
+        return String::new();
+    }
+    format!(",\"well\":[{},{},{}]", crate::puits::left_permille(w, bb.link), crate::puits::rate(w, bb.link), bb.link)
+}
+
 fn race_info(w: &World, b: usize) -> String {
     match w.buildings[b].def().race {
         crate::data::RACE_SOUCHE => crate::souche::info(w, b),
@@ -810,7 +973,7 @@ pub fn info_unit(w: &World, id: u32) -> String {
     let reach = if d.drones > 0 { js_list(crate::drones::in_reach(w, w.units.owner[s], w.units.x[s], w.units.y[s], d.supply * TILE, Some(crate::drones::Store::U(s))).iter()) } else { "[]".into() };
     let drones = w.carriers.iter().filter(|k| k.alive && k.kind == crate::drones::DRONE && k.a == id && k.relay == 0).count();
     format!(
-        "{{\"kind\":{},\"owner\":{},\"hp\":{},\"shield\":{},\"orders\":{},\"cargo\":{},\"deployed\":{},\"ready\":{},\"children\":{},\"xp\":{},\"lvl\":{},\"maxHp\":{},\"cloaked\":{},\"radarStealth\":{},\"harvest\":{},\"hold\":{},\"reach\":{},\"drones\":{},\"loading\":{},\"pack\":{},\"packLeft\":{},\"pickup\":{},\"deliver\":{},\"mods\":{},\"egg\":{},\"soil\":{},\"tame\":{},\"tow\":{},\"morph\":{},\"thirst\":{},\"home\":{}}}",
+        "{{\"kind\":{},\"owner\":{},\"hp\":{},\"shield\":{},\"orders\":{},\"cargo\":{},\"deployed\":{},\"ready\":{},\"children\":{},\"xp\":{},\"lvl\":{},\"maxHp\":{},\"cloaked\":{},\"radarStealth\":{},\"harvest\":{},\"hold\":{},\"reach\":{},\"drones\":{},\"loading\":{},\"pack\":{},\"packLeft\":{},\"pickup\":{},\"deliver\":{},\"mods\":{},\"egg\":{},\"soil\":{},\"tame\":{},\"tow\":{},\"morph\":{},\"thirst\":{},\"home\":{},\"requests\":{},\"guerilla\":{}}}",
         w.units.kind[s],
         w.units.owner[s],
         w.units.hp[s],
@@ -848,7 +1011,11 @@ pub fn info_unit(w: &World, id: u32) -> String {
         // Souche : entretien en eau d'un organisme, ou null
         crate::eau::unit_info(w, s),
         // chariot de convoi des Transhumants : son foyer (référence de la soute ou identifiant de l'Arche ; 0 : aucun)
-        if w.units.kind[s] == U_T_CART && crate::drones::Store::resolve(w, c.parent).is_some() { c.parent } else { 0 }
+        if w.units.kind[s] == U_T_CART && crate::drones::Store::resolve(w, c.parent).is_some() { c.parent } else { 0 },
+        // demandes de ravitaillement : [objet, quantité, …] (null : l'unité ne peut pas en recevoir)
+        if crate::ravitaillement::can_request(w, s) { js_list(c.requests.iter().flat_map(|&(it, n)| [it as u32, n as u32])) } else { "null".into() },
+        // Transhumants : mines du chariot mineur, balises du pisteur, recharge des fumigènes (guerilla::info)
+        crate::guerilla::info(w, s)
     )
 }
 
@@ -942,6 +1109,8 @@ fn order_point(w: &World, s: usize, o: &Order) -> Option<(i32, i32)> {
         Order::Ferry { ax, ay, .. } => Some((ax, ay)),
         Order::Harvest { x, y } => Some((x * TILE + TILE / 2, y * TILE + TILE / 2)),
         Order::DeployAt { x, y, .. } => Some((x, y)),
+        Order::LayMines { ax, ay, .. } => Some((ax, ay)),
+        Order::PlantBeacon { x, y } => Some((x * TILE + TILE / 2, y * TILE + TILE / 2)),
         Order::Deliver { item } => crate::drones::deliver_target(w, s, item).map(|(_, st)| st.pos(w)),
     }
 }
@@ -966,7 +1135,7 @@ pub fn unit_orders(w: &World, ids: &[u32]) -> Vec<i32> {
                 pts.push((o.code(), x, y));
             }
             // navette : les deux bouts (embarquement, puis débarquement)
-            if let Order::Ferry { bx, by, .. } = *o {
+            if let Order::Ferry { bx, by, .. } | Order::LayMines { bx, by, .. } = *o {
                 pts.push((o.code(), bx, by));
             }
         }
@@ -977,6 +1146,28 @@ pub fn unit_orders(w: &World, ids: &[u32]) -> Vec<i32> {
         }
     }
     out
+}
+
+/// Postures de combat (fiche de sélection, voir postures.rs) : pour chaque référence demandée, la posture de l'unité
+/// ou du bâtiment (0 à 3), -1 pour un bâtiment qui n'en prend pas (ni défense ni usine) ou une référence inconnue.
+pub fn stances(w: &World, refs: &[u32]) -> Vec<i32> {
+    refs.iter()
+        .take(2000)
+        .map(|&r| {
+            if let Some(s) = w.unit(r) {
+                crate::postures::unit_stance(w, s) as i32
+            } else if let Some(b) = w.building(r) {
+                let bb = &w.buildings[b];
+                if crate::postures::building_takes(bb, crate::postures::STANCE_FIRE) {
+                    (bb.stance & crate::postures::STANCE_MASK) as i32
+                } else {
+                    -1
+                }
+            } else {
+                -1
+            }
+        })
+        .collect()
 }
 
 /// Constructions prévues d'un joueur : ordres de construction pas encore commencés (pas de chantier

@@ -2,8 +2,14 @@
 import type { GameData, LobbyState, ModInfo, StatSample, ZoneEconomy } from "@supreme/shared";
 import { DEFAULT_GFX, type GfxSettings } from "../render/gfx.ts";
 import type { UnitTab } from "./shopTabs.ts";
+import type { QuickId } from "./quickSelect.ts";
+import type { GroundLayer, LegendRow } from "./layers.ts";
 
-export interface SelUnitGroup { kind: number; count: number; ids: number[]; /** vétérance la plus haute du groupe */ lvl?: number }
+export interface SelUnitGroup {
+  kind: number; count: number; ids: number[]; /** vétérance la plus haute du groupe */ lvl?: number;
+  /** somme de leurs points de vie (image) ; par niveau de vétérance : [niveau, unités, l'une d'elles] */
+  hp?: number; lvls?: [number, number, number][];
+}
 export interface Message { id: number; text: string; kind: "info" | "alert" | "chat" | "good"; time: number }
 
 /** Récolte du commandant en cours (sim : render::harvest_info) : ressource brute, produit fondu, case du
@@ -62,6 +68,8 @@ export const ui = $state({
   powerProd: 0,
   powerUse: 0,
   unitCount: 0,
+  /** barre de sélection rapide (game/quickSelect.ts) : par bouton, total et inactifs ; null : spectateur */
+  quick: null as null | Record<QuickId, { n: number; idle: number }>,
   research: 0,
   /** recherches en file (dans l'ordre) */
   researchQueue: [] as number[],
@@ -85,20 +93,29 @@ export const ui = $state({
   selBuilding: null as null | { ref: number; kind: number; owner: number; prod?: number },
   /** tous les bâtiments sélectionnés (plusieurs : pause, repli des modules des Transhumants, démolition) */
   /** bâtiments sélectionnés ; `paused` : en pause (bâtiment de production), `built` : chantier terminé */
-  selBuildings: [] as { ref: number; kind: number; owner: number; paused?: boolean; built?: boolean }[],
+  selBuildings: [] as { ref: number; kind: number; owner: number; paused?: boolean; built?: boolean; prio?: number; upg?: boolean }[],
   /** unités sélectionnées appartenant à un autre joueur : fiche de statistiques, sans ordres */
   selForeign: -1,
   /** gisement sélectionné (clic sur un gisement libre ou exploité) */
   selDeposit: null as null | { kind: number; x: number; y: number; purity: number },
+  /** puits d'hydrocarbure sélectionné : réserve restante et débit, en ‰ (sim puits.rs ; requête `wells`) */
+  selWell: null as null | { left: number; rate: number },
+  /** gisement de minerai sélectionné : minerai restant et contenu total à notre niveau de Forage profond (sim
+   * gisements.rs ; requête `ores`) */
+  selOre: null as null | { left: number; total: number },
   /** construction prévue sélectionnée (fantôme : ordre non commencé ou bâtiment à reconstruire) */
   selPlan: null as null | { kind: number; x: number; y: number; dir: number },
   /** constructions prévues sélectionnées (Maj + clic, cadre) ; `selPlan` est la première. Maj + glisser les déplace */
   selPlans: [] as { kind: number; x: number; y: number; dir: number }[],
   /** points de vie de l'unité sélectionnée (sélection d'une seule unité étrangère) */
-  unitInfo: null as null | { hp: number; maxHp: number; lvl: number; cloaked?: boolean; radarStealth?: boolean; harvest?: HarvestInfo | null; pickup?: PickupInfo | null; deliver?: DeliverInfo | null; /** chenillard : 1 déploiement, 2 repli ; ticks restants */ pack?: number; packLeft?: number; /** Reine de la Souche : sur son terreau, enracinée */ soil?: boolean; deployed?: boolean; /** apprivoisement d'un nid (‰ ; -1 : aucun) */ tame?: number; /** œuf de la Souche : espèce portée, ticks avant l'éclosion, durée de l'incubation */ egg?: { kind: number; left: number; total: number; /** [objet, puisé, prix] */ paid?: [number, number, number][]; wait?: boolean } | null; shield?: number; /** Transhumants : améliorations */ mods?: ModInfo | null; /** chenillard : rang dans le convoi de l'Arche (1 : le premier), -1 en route pour s'y atteler, 0 : non attelé */ tow?: number; owner?: number; /** Souche, métamorphose (gratuite) : chrysalide (from, to, ticks restants, durée, endormie) ou organisme qui a une forme supérieure (to, vétérance exigée, durée, why : -1 possible ici, 1 hors du terreau, 2 recherche manquante, 3 pas assez vétéran) */ morph?: { from?: number; to: number; left: number; total: number; sleep?: boolean; level?: number; why?: number } | null; /** Souche : entretien en eau d'un organisme (centièmes par minute), secondes de manque de son joueur, dessèchement, délai de grâce (s), plancher (%) */ thirst?: { need: number; dry: number; drying: boolean; grace: number; floor: number } | null },
+  unitInfo: null as null | { hp: number; maxHp: number; lvl: number; cloaked?: boolean; radarStealth?: boolean; harvest?: HarvestInfo | null; pickup?: PickupInfo | null; deliver?: DeliverInfo | null; /** chenillard : 1 déploiement, 2 repli ; ticks restants */ pack?: number; packLeft?: number; /** Reine de la Souche : sur son terreau, enracinée */ soil?: boolean; deployed?: boolean; /** apprivoisement d'un nid (‰ ; -1 : aucun) */ tame?: number; /** œuf de la Souche : espèce portée, ticks avant l'éclosion, durée de l'incubation */ egg?: { kind: number; left: number; total: number; /** [objet, puisé, prix] */ paid?: [number, number, number][]; wait?: boolean } | null; shield?: number; /** Transhumants : améliorations */ mods?: ModInfo | null; /** chenillard : rang dans le convoi de l'Arche (1 : le premier), -1 en route pour s'y atteler, 0 : non attelé */ tow?: number; owner?: number; /** Souche, métamorphose (gratuite) : chrysalide (from, to, ticks restants, durée, endormie) ou organisme qui a une forme supérieure (to, vétérance exigée, durée, why : -1 possible ici, 1 hors du terreau, 2 recherche manquante, 3 pas assez vétéran) */ morph?: { from?: number; to: number; left: number; total: number; sleep?: boolean; level?: number; why?: number } | null; /** Souche : entretien en eau d'un organisme (centièmes par minute), secondes de manque de son joueur, dessèchement, délai de grâce (s), plancher (%) */ thirst?: { need: number; dry: number; drying: boolean; grace: number; floor: number } | null; /** constructeur à soute : demandes de ravitaillement [objet, quantité, …] (null : il ne peut pas en recevoir) */ requests?: number[] | null; /** Transhumants : mines à bord d'un chariot mineur (et recharge en cours, ticks ; -1 : aucune), balises du joueur d'un pisteur, ticks avant les prochains fumigènes */ guerilla?: { mines?: number; minesMax?: number; reload?: number; beacons?: number; beaconsMax?: number; smoke?: number } | null },
   buildingInfo: null as null | Record<string, unknown>,
   /** Transhumants : améliorations du premier des porteurs sélectionnés (plusieurs unités ou modules du même type) */
+  /** plusieurs unités d'un seul type : somme de leurs points de vie maximaux (0 : pas encore connue ; refreshGroupHp) */
+  groupMaxHp: 0,
   groupMods: null as null | { info: ModInfo; refs: number[] },
+  /** postures de combat présentes dans la sélection (bit k : posture k, voir game/stances.ts ; 0 : aucune) */
+  stances: 0,
   canBuild: false,
   mode: "" as string,
   buildKind: -1,
@@ -134,12 +151,27 @@ export const ui = $state({
   bottleTip: null as { x: number; y: number; name: string; cause: string; state: number } | null,
   /** répartiteur à poser : sorties (0 : les trois, 1 : gauche et avant, 2 : droite et avant) */
   buildSplit: 0,
-  /** vue électrique (touche maintenue) */
+  /** navettes des transports sélectionnés (game/clientFerries.ts) : routes, transports par phase (attente à
+   * l'embarquement, en route, retour), unités qui attendent à l'embarquement ; null : aucun en navette */
+  ferryInfo: null as null | { routes: number; transports: number; wait: number; go: number; back: number; waiting: number },
+  /** vue électrique (touche maintenue, ou bouton de la mini-carte) */
   powerView: false,
+  /** calque du sol choisi dans le sélecteur de la minicarte (game/layers.ts ; "power" : vue électrique laissée
+   * affichée) ; le calque des goulots est `bottleneckView` */
+  layer: "" as GroundLayer | "",
+  /** calque peint au sol (gisements, défense, renseignement, terrain) affiché à cette image */
+  layerShown: false,
+  /** légende de ce calque, et infobulle du point survolé */
+  layerLegend: null as null | { rows: LegendRow[]; note: string },
+  layerTip: null as null | { x: number; y: number; title: string; text: string; color: number },
+  /** réseau électrique du bâtiment sélectionné seul (game/clientPower.ts) : zones, générateurs, relais, machines */
+  powerSel: null as null | { id: number; color: number; prod: number; demand: number; cap: number; sat: number; autonomy: number; dead: boolean; roots?: boolean; gens: number; relays: number; machines: number; belts: number },
   /** réseaux électriques de l'équipe (légende de la vue électrique) */
   /** économie de la zone électrique au centre de l'écran (barre des ressources ; null : pas encore reçue) ;
    * `color` : couleur de la zone dans la vue électrique ; `at` : case demandée */
   zone: null as (ZoneEconomy & { color: number; at: [number, number] }) | null,
+  /** réseau logistique du relais, du dépôt ou de la base de robots sélectionné (render/logiNet.ts) : relais et bases du réseau, dépôts, bâtiments servis, bâtiments sans réseau à portée */
+  logiNet: null as null | { sel: number; relays: number; bases: number; stores: number; served: number; bare: number; alone: boolean },
   powerNets: [] as { id: number; color: number; prod: number; demand: number; cap: number; sat: number; autonomy: number; dead: boolean; roots?: boolean }[],
   chatOpen: false,
   volume: 0.5,

@@ -1,0 +1,528 @@
+// Visualiseur en ligne (/visualiseur) : un modèle 3D d'unité ou de bâtiment à la fois, choisi dans une liste rangée par
+// race, avec ses caractéristiques tirées des tables de la simulation (dataJson). Page à part, sans lien depuis le jeu.
+// L'adresse garde le choix (#units/clé, #buildings/clé). Construction des modèles : comme tools/viewer/main.ts.
+import * as THREE from "three/webgpu";
+import { Sim, BClass, RECEIVER_CLASSES, NATURE_COLOR, type GameData, type BuildingDef, type UnitDef } from "@supreme/shared";
+import { buildingSize, buildModel, fallbackModel, condShown, PLAYER_COLORS, PLAYER_COLOR_NAMES, unitSize, withHatches, withVariant, type BuiltModel } from "../models/generator.ts";
+import { teamInstancedMesh, setTeamColor, TEX_PER_TILE_UNIT, TEX_PER_TILE_BUILDING } from "../render/materials.ts";
+import { sendInstances } from "../render/entities/common.ts";
+import { loadModelTextures } from "../render/textures.ts";
+import { UNIT_MODELS } from "../../../../assets/models/units.ts";
+import { BUILDING_MODELS } from "../../../../assets/models/buildings.ts";
+import { unitStats, targetsOf, fmtStat, fmtSecs, fmtTiles, fmtRange, fmtShot, TICKS_PER_SEC, type WeaponStats } from "../game/unitStats.ts";
+import { UNIT_DESCS } from "../game/unitDescs.ts";
+import { BUILDING_DESCS } from "../game/buildingDescs.ts";
+import { sprite } from "../ui/sprites.ts";
+import { entryOrder, type Entry } from "./entries.ts";
+import { animState, animsFor, bodyDrop, bodySurge, pivotMatrix, pivotRoles, strideOf, type AnimKey, type PivotRole } from "./animate.ts";
+import { Stand } from "./stand.ts";
+import { footfalls, stepWeight } from "../render/gait.ts";
+import { sfx } from "../audio/sound.ts";
+
+type Set = "units" | "buildings";
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+const sim = await Sim.load(await (await fetch(new URL("/sim.wasm", location.href).href)).arrayBuffer());
+const data = JSON.parse(sim.dataJson()) as GameData;
+
+const view = $<HTMLDivElement>("view");
+// ?webgl : WebGL 2 forcé (comme le jeu ; navigateurs sans WebGPU fiable)
+const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL: new URLSearchParams(location.search).has("webgl") });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+view.appendChild(renderer.domElement);
+await renderer.init();
+await loadModelTextures();
+$("loading").remove();
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x26303a);
+scene.add(new THREE.HemisphereLight(0xdde8ff, 0x3a3428, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+sun.position.set(-3, 6, 4);
+scene.add(sun);
+const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 5000);
+// le modèle tourne sur un plateau ; la grille marque les cases du jeu
+const turntable = new THREE.Group();
+scene.add(turntable);
+let grid: THREE.GridHelper | null = null;
+// au loin : une ligne toutes les 10 cases, jusqu'au bout des plus grandes portées
+const farGrid = new THREE.GridHelper(600, 60, 0x3a4756, 0x2e3946);
+farGrid.position.y = 0.001;
+scene.add(farGrid);
+// stand de tir : le modèle tire sur une cible posée devant lui, avec les projectiles du jeu
+const stand = new Stand(data);
+scene.add(stand.group);
+
+// --- état ---
+let set: Set = "units";
+let entries: Entry[] = [];
+let current: Entry | null = null;
+let colorIdx = 0;
+let dep = 0;
+let variant = 0;
+
+// --- caméra en orbite (glisser, molette, pincer) ---
+let yaw = -0.6;
+let pitch = Math.atan2(0.82, 0.62);
+let dist = 6;
+let fitDist = 6;
+let aimY = 0;
+/** point visé par la caméra, le long de l'axe du tir (cases) : 0 sur le modèle, au milieu du tir au stand */
+let aimZ = 0;
+const pointers = new Map<number, { x: number; y: number }>();
+let pinch = 0;
+view.addEventListener("pointerdown", (e) => {
+  view.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  view.style.cursor = "grabbing";
+});
+view.addEventListener("pointermove", (e) => {
+  const p = pointers.get(e.pointerId);
+  if (!p) return;
+  if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    p.x = e.clientX;
+    p.y = e.clientY;
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (pinch) dist = clampDist(dist * (pinch / d));
+    pinch = d;
+    return;
+  }
+  yaw -= (e.clientX - p.x) * 0.008;
+  pitch = Math.min(1.45, Math.max(0.05, pitch + (e.clientY - p.y) * 0.006));
+  p.x = e.clientX;
+  p.y = e.clientY;
+});
+const release = (e: PointerEvent) => {
+  pointers.delete(e.pointerId);
+  pinch = 0;
+  view.style.cursor = "grab";
+};
+view.addEventListener("pointerup", release);
+view.addEventListener("pointercancel", release);
+view.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  dist = clampDist(dist * Math.exp(e.deltaY * 0.001));
+}, { passive: false });
+// (on peut reculer loin : jusqu'à voir un tir à grande portée en entier)
+const clampDist = (d: number) => Math.min(Math.max(fitDist * 40, 400), Math.max(fitDist * 0.25, d));
+
+function resize(): void {
+  const w = view.clientWidth;
+  const h = view.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / Math.max(1, h);
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(view);
+resize();
+
+// --- construction du modèle ---
+function sizeOf(e: Entry): { size: number; game: number } {
+  if (e.set === "units") {
+    const u = data.units[e.index];
+    return { size: Math.max(0.6, (u.radius * 2.4) / 256), game: unitSize(u) };
+  }
+  const b = data.buildings[e.index];
+  return { size: Math.max(b.w, b.h) * Math.max(1, b.reach ?? 1), game: buildingSize(b.w) };
+}
+
+function showModel(e: Entry): void {
+  turntable.clear();
+  const key = e.key;
+  const desc = e.set === "units" ? UNIT_MODELS[key] : BUILDING_MODELS[key];
+  const { size: target, game } = sizeOf(e);
+  const bare = buildModel(desc ?? fallbackModel(), game);
+  const b = e.set === "buildings" ? data.buildings[e.index] : null;
+  const built = b && RECEIVER_CLASSES.has(b.cls) && b.w === b.h && b.w > 1 ? withHatches(bare, b.w) : bare;
+  const box = new THREE.Vector3();
+  built.box.getSize(box);
+  const s = target / Math.max(box.x, box.z, 0.01);
+  const fauna = key.startsWith("beast_") || key === "nest";
+  const color = new THREE.Color(fauna ? NATURE_COLOR : PLAYER_COLORS[colorIdx]);
+  const texScale = s * (e.set === "units" || b?.race === 2 ? TEX_PER_TILE_UNIT : TEX_PER_TILE_BUILDING);
+  const body = teamInstancedMesh(built.body, 1, texScale);
+  body.mesh.count = 1;
+  setTeamColor(body, 0, color);
+  turntable.add(body.mesh);
+  const roles = pivotRoles(built);
+  const shown = withVariant(() => false, Math.min(built.variants - 1, variant));
+  const pieces: Piece[] = [];
+  built.pivots.forEach((p, i) => {
+    const role = roles[i];
+    if (!condShown(role.cond, shown)) return;
+    const pm = teamInstancedMesh(p.geometry, 1, texScale);
+    pm.mesh.count = 1;
+    setTeamColor(pm, 0, color);
+    turntable.add(pm.mesh);
+    pieces.push({ mesh: pm.mesh, role });
+  });
+  const shownRoles = pieces.map((pc) => pc.role);
+  const u = e.set === "units" ? data.units[e.index] : null;
+  model = {
+    built,
+    s,
+    body: body.mesh,
+    pieces,
+    roles: shownRoles,
+    building: !!b,
+    turretAt: roles.find((r) => r.name === "tourelle")?.origin ?? new THREE.Vector3(),
+    speed: u ? u.speed / 10 : 0,
+    weight: u ? stepWeight(game) : 0,
+    metal: !!u && u.race !== 1 && !key.startsWith("beast_"),
+    fall: null,
+    stride: strideOf(shownRoles, built, s),
+    strikeT: u?.tier === 6 ? 1.1 : 0.4,
+  };
+  const hasDep = shownRoles.some((r) => r.dep || r.mode === 1 || r.mode === 2 || r.mode === 3);
+  // animations que ce modèle sait jouer : la précédente si elle existe encore, sinon le repos
+  const anims = animsFor(shownRoles, b ? { turret: b.cls === BClass.Turret || b.cls === BClass.TacDefense || b.cls === BClass.TacLauncher } : null);
+  const aSel = $<HTMLSelectElement>("anim");
+  aSel.innerHTML = anims.map((a) => `<option value="${a.key}">${a.label}</option>`).join("");
+  if (!anims.some((a) => a.key === animKey)) animKey = "rest";
+  aSel.value = animKey;
+  poseModel();
+  // cadrage : la caméra recule selon la taille du modèle
+  const scaled = box.clone().multiplyScalar(s);
+  const radius = Math.max(0.5, Math.hypot(scaled.x, scaled.y, scaled.z) / 2);
+  fitDist = radius / Math.sin((camera.fov * Math.PI) / 360) * 1.15;
+  dist = fitDist;
+  aimY = scaled.y * 0.35;
+  if (grid) scene.remove(grid);
+  const cells = Math.max(4, Math.ceil(Math.max(scaled.x, scaled.z) * 1.6) | 1);
+  grid = new THREE.GridHelper(cells, cells, 0x4a5a6c, 0x334050);
+  grid.position.y = 0.002;
+  scene.add(grid);
+  $("depRow").hidden = !hasDep;
+  const vSel = $<HTMLSelectElement>("variant");
+  $("varRow").hidden = built.variants <= 1;
+  if (vSel.options.length !== built.variants) vSel.innerHTML = Array.from({ length: built.variants }, (_, i) => `<option value="${i}">${i + 1}</option>`).join("");
+  vSel.value = String(Math.min(variant, built.variants - 1));
+  stats.dataset.tris = String(built.triangles);
+  shooter = u ? data.units.indexOf(u) : -1;
+  setGuns(u ? u.weapons : b && b.weapon >= 0 ? [b.weapon] : []);
+}
+
+// --- stand de tir ---
+const fireOn = $<HTMLInputElement>("fire");
+const gunSel = $<HTMLSelectElement>("gun");
+const rangeIn = $<HTMLInputElement>("range");
+const rangeOut = $<HTMLElement>("rangeOut");
+const soundOn = $<HTMLInputElement>("sound");
+let guns: number[] = [];
+/** secondes depuis le dernier tir (recul et coups des pièces) */
+let shotAge = 9;
+function gunName(wi: number): string {
+  const w = data.weapons[wi];
+  const fam = w.fam !== undefined && w.fam >= 0 ? data.families?.fam[w.fam] : "";
+  return `${fam || "Arme"} · ${fmtTiles(w.range)}`;
+}
+/** type de l'unité montrée (-1 : bâtiment) : le stand fait partir ses tirs des bouches de ses armes */
+let shooter = -1;
+function setGuns(list: number[]): void {
+  guns = list;
+  $("fireRow").hidden = !list.length;
+  const distinct = [...new Set(list)];
+  gunSel.innerHTML = (distinct.length > 1 ? `<option value="-1">Toutes les armes</option>` : "") + distinct.map((wi) => `<option value="${wi}">${esc(gunName(wi))}</option>`).join("");
+  gunSel.hidden = !list.length;
+  aimGuns(true);
+  if (!list.length) setFire(false);
+}
+/** Armes du choix courant ; `reset` : distance remise aux trois quarts de la portée. */
+function aimGuns(reset: boolean): void {
+  const wi = Number(gunSel.value);
+  stand.setWeapons(wi >= 0 ? guns.filter((g) => g === wi) : guns, shooter);
+  const { min, max } = stand.reach();
+  rangeIn.min = String(min);
+  rangeIn.max = String(Math.max(min, max));
+  if (reset || Number(rangeIn.value) > max || Number(rangeIn.value) < min) rangeIn.value = String(Math.max(min, Math.round(max * 0.75)));
+  setRange(Number(rangeIn.value));
+}
+function setRange(d: number): void {
+  stand.setDist(d);
+  rangeOut.textContent = `${d} cases${stand.firing() ? "" : " (hors de portée)"}`;
+  frameShot();
+}
+/** Cadrage du tir : le modèle et la cible dans le champ. */
+function frameShot(): void {
+  if (!stand.on) {
+    aimZ = 0;
+    return;
+  }
+  aimZ = stand.dist / 2;
+  const half = stand.dist / 2 + Math.max(1, fitDist * 0.3);
+  dist = clampDist(Math.max(fitDist, (half / Math.sin((camera.fov * Math.PI) / 360)) * 1.1));
+}
+function setFire(on: boolean): void {
+  fireOn.checked = on;
+  stand.setOn(on);
+  $("rangeRow").hidden = !on;
+  if (on) {
+    spin.checked = false;
+    yaw = -Math.PI / 2 + 0.35;
+    pitch = 0.5;
+  }
+  frameShot();
+  if (!on && current) dist = fitDist;
+}
+fireOn.onchange = () => setFire(fireOn.checked);
+gunSel.onchange = () => aimGuns(true);
+rangeIn.oninput = () => setRange(Number(rangeIn.value));
+stand.onFire = (w) => {
+  shotAge = 0;
+  if (soundOn.checked) sfx.fire(w, 0.8, 0);
+};
+stand.onHit = (r, kind, power) => {
+  if (soundOn.checked) sfx.explosion(r, kind, Math.max(0.15, 0.7 - stand.dist / 120), 0, power);
+};
+
+// --- animation ---
+interface Piece { mesh: THREE.InstancedMesh; role: PivotRole }
+let model: { built: BuiltModel; s: number; body: THREE.InstancedMesh; pieces: Piece[]; roles: PivotRole[]; building: boolean; turretAt: THREE.Vector3; speed: number; stride: number; strikeT: number; /** force du pas (gait.ts, stepWeight), machine ; poses de pied comptées */ weight: number; metal: boolean; fall: number | null } | null = null;
+let animKey: AnimKey = "rest";
+let playing = true;
+let animT = 0;
+const tmpRoot = new THREE.Matrix4();
+const tmpPiv = new THREE.Matrix4();
+const tmpM = new THREE.Matrix4();
+/** Pose le modèle à l'instant `animT` de l'animation choisie (les pièces « rotor »… tournent toujours). */
+function poseModel(): void {
+  if (!model) return;
+  const st = animState(animKey, animT, { dep0: dep, speed: model.speed, stride: model.stride, strikeT: model.strikeT });
+  // au stand : recul et coups au rythme des tirs, tourelle vers la cible (devant)
+  if (stand.on && animKey !== "move" && animKey !== "deploy") {
+    st.hitAge = shotAge;
+    st.torso = 0;
+  }
+  // marche : le corps descend un peu au bout du pas, pour que le pied en appui touche le sol
+  // pattes écartées : le corps avance par poussées
+  tmpRoot.makeScale(model.s, model.s, model.s).multiply(tmpM.makeTranslation(0, -bodyDrop(model.roles, model.built, st), bodySurge(model.roles, st, model.stride, model.s, model.speed)));
+  // grande unité qui marche : grondement à chaque pose de pied (case « Son »), comme en jeu
+  const fall = animKey === "move" ? footfalls(st.phase) : null;
+  if (fall !== null && fall !== model.fall && model.fall !== null && model.weight > 0 && soundOn.checked) sfx.step(model.weight, model.metal, 0.8);
+  model.fall = fall;
+  model.body.setMatrixAt(0, tmpRoot);
+  sendInstances(model.body);
+  for (const pc of model.pieces) {
+    pivotMatrix(pc.role, st, model.s, model.turretAt, model.building, tmpPiv);
+    pc.mesh.setMatrixAt(0, tmpM.copy(tmpRoot).multiply(tmpPiv));
+    sendInstances(pc.mesh);
+  }
+  if (animKey === "deploy") $<HTMLInputElement>("dep").value = String(st.dep);
+}
+const playBtn = $<HTMLButtonElement>("play");
+function setPlaying(on: boolean): void {
+  playing = on;
+  playBtn.textContent = on ? "⏸ Pause" : "▶ Jouer";
+}
+$<HTMLSelectElement>("anim").onchange = (ev) => {
+  animKey = (ev.target as HTMLSelectElement).value as AnimKey;
+  animT = 0;
+  setPlaying(true);
+};
+playBtn.onclick = () => setPlaying(!playing);
+setPlaying(true);
+
+// --- caractéristiques ---
+const stats = $<HTMLElement>("stats");
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+const row = (k: string, v: string) => `<tr><td>${k}</td><td class="num">${v}</td></tr>`;
+function costHtml(cost: [number, number][]): string {
+  if (!cost.length) return `<span class="sub">gratuit</span>`;
+  return `<div class="cost">${cost
+    .map(([it, n]) => {
+      const item = data.items[it];
+      const img = sprite("items", item?.key);
+      return `<span title="${esc(item?.name ?? "")}">${img ? `<img src="${img}" alt="" />` : ""}<b class="num">${n}</b> ${esc(item?.name ?? "?")}</span>`;
+    })
+    .join("")}</div>`;
+}
+function weaponHtml(w: WeaponStats): string {
+  const parts = [
+    `<b>${w.count > 1 ? `${w.count} × ` : ""}${esc(w.fam || "Arme")}</b> · ${esc(w.targets)}`,
+    `${fmtShot(w)} dégâts toutes les ${fmtSecs(w.every)} · <b>${fmtStat(w.dps)}</b> dégâts/s`,
+    `portée ${fmtRange(w.range, w.minRange)}${w.aoe ? ` · zone ${fmtTiles(w.aoe)}` : ""}`,
+  ];
+  return `<div class="weapon num">${parts.join("<br />")}</div>`;
+}
+function buildingWeapon(b: BuildingDef): WeaponStats | null {
+  const w = b.weapon >= 0 ? data.weapons[b.weapon] : undefined;
+  if (!w) return null;
+  const every = Math.max(1, w.cooldown) / TICKS_PER_SEC;
+  const perShot = w.dmg * Math.max(1, w.salvo) * Math.max(1, w.sustain);
+  return { fam: (w.fam !== undefined && w.fam >= 0 ? data.families?.fam[w.fam] : "") ?? "", count: 1, perShot, salvo: Math.max(1, w.salvo), every, dps: perShot / every, range: w.range, minRange: w.minRange ?? 0, aoe: w.aoe / 256, targets: targetsOf(w.mask) };
+}
+const techName = (t: number) => (t > 0 && data.techs[t] ? data.techs[t].name : "");
+const raceName = (r: number) => data.races[r]?.name ?? "";
+function factoryName(u: UnitDef): string {
+  const f = data.buildings.find((b) => b.factory === u.factory && b.factory > 0 && (b.race ?? 0) === (u.race ?? 0));
+  return f?.name ?? "";
+}
+
+function showStats(e: Entry): void {
+  const icon = sprite(e.set, e.key);
+  let html = "";
+  if (e.set === "units") {
+    const u = data.units[e.index];
+    const st = unitStats(data, e.index);
+    const tags = [raceName(u.race), u.tier ? `palier ${u.tier}` : "", u.commander ? "commandant" : "", st.cat].filter(Boolean).join(" · ");
+    html += `<div class="title">${icon ? `<img src="${icon}" alt="" />` : ""}<div><h2>${esc(u.name)}</h2><div class="sub">${esc(tags)}</div></div></div>`;
+    if (UNIT_DESCS[u.key]) html += `<p class="desc">${esc(UNIT_DESCS[u.key])}</p>`;
+    html += `<h3>Caractéristiques</h3><table>`;
+    html += row("Points de vie", fmtStat(st.hp));
+    html += row("Vitesse", st.speed ? `${fmtStat(st.speed)} cases/s` : "immobile");
+    html += row("Vision", fmtTiles(st.vision));
+    if (st.radar) html += row("Radar", fmtTiles(st.radar));
+    if (st.shieldR) html += row("Bouclier", `rayon ${fmtTiles(st.shieldR)}`);
+    if (st.weapons.length) html += row("Dégâts par seconde", fmtStat(st.dps));
+    if (st.range) html += row("Portée", fmtRange(st.range, st.minRange));
+    if (u.buildPower) html += row("Puissance de construction", fmtStat(u.buildPower));
+    if (u.hold) html += row("Cale", `${u.hold} objets`);
+    html += `</table>`;
+    if (st.weapons.length) html += `<h3>Armes</h3>${st.weapons.map(weaponHtml).join("")}`;
+    if (st.good.length || st.bad.length) {
+      html += `<h3>Forces et faiblesses</h3>`;
+      if (st.good.length) html += `<div class="good">Efficace contre : ${esc(st.good.join(", "))}</div>`;
+      if (st.bad.length) html += `<div class="bad">Vulnérable à : ${esc(st.bad.join(", "))}</div>`;
+    }
+    html += `<h3>Production</h3>${costHtml(u.cost)}<table>`;
+    if (u.build) html += row(u.litter ? "Ponte" : "Durée", u.litter ? `${u.litter} par ponte, ${u.build} s` : fmtSecs(u.build));
+    const fac = factoryName(u);
+    if (fac) html += row("Produite par", esc(fac));
+    if (techName(u.tech)) html += row("Recherche", esc(techName(u.tech)));
+    html += `</table>`;
+  } else {
+    const b = data.buildings[e.index];
+    const tags = [raceName(b.race), `${b.w} × ${b.h} cases`].filter(Boolean).join(" · ");
+    html += `<div class="title">${icon ? `<img src="${icon}" alt="" />` : ""}<div><h2>${esc(b.name)}</h2><div class="sub">${esc(tags)}</div></div></div>`;
+    if (BUILDING_DESCS[b.key]) html += `<p class="desc">${esc(BUILDING_DESCS[b.key])}</p>`;
+    html += `<h3>Caractéristiques</h3><table>`;
+    html += row("Points de vie", fmtStat(b.hp));
+    if (b.powerUse) html += row("Consommation", `${fmtStat(b.powerUse)} kW`);
+    if (b.powerProd) html += row("Production d'énergie", `${fmtStat(b.powerProd)} kW`);
+    if (b.radar) html += row("Radar", fmtTiles(b.radar));
+    if (b.shieldR) html += row("Bouclier", `rayon ${fmtTiles(b.shieldR)}`);
+    if (b.supply) html += row("Zone de ravitaillement", fmtTiles(b.supply));
+    if (b.passable) html += row("Franchissable", "oui");
+    html += `</table>`;
+    const w = buildingWeapon(b);
+    if (w) html += `<h3>Arme</h3>${weaponHtml(w)}`;
+    html += `<h3>Construction</h3>${costHtml(b.cost)}<table>`;
+    if (b.build) html += row("Travail", `${fmtSecs(b.build)} (puissance 10)`);
+    if (techName(b.tech)) html += row("Recherche", esc(techName(b.tech)));
+    html += `</table>`;
+  }
+  html += `<h3>Modèle</h3><table>${row("Clé", `<code>${esc(e.key)}</code>`)}${row("Triangles", fmtStat(Number(stats.dataset.tris ?? 0)))}</table>`;
+  stats.innerHTML = html;
+}
+
+// --- sélecteur ---
+const pick = $<HTMLSelectElement>("pick");
+const q = $<HTMLInputElement>("q");
+function fillList(): void {
+  const filter = q.value.trim().toLowerCase();
+  const shown = entries.filter((e) => !filter || e.name.toLowerCase().includes(filter) || e.key.includes(filter));
+  const groups = new Map<string, Entry[]>();
+  for (const e of shown) {
+    const g = groups.get(e.group) ?? [];
+    g.push(e);
+    groups.set(e.group, g);
+  }
+  pick.innerHTML = [...groups]
+    .map(([g, list]) => `<optgroup label="${esc(g)}">${list.map((e) => `<option value="${esc(e.key)}">${esc(e.name)}</option>`).join("")}</optgroup>`)
+    .join("");
+  if (current && shown.includes(current)) pick.value = current.key;
+}
+function select(e: Entry | undefined): void {
+  if (!e) return;
+  current = e;
+  dep = e.set === "units" && !e.key.startsWith("egg_") && !e.key.startsWith("chrysalis") ? 0 : 1;
+  $<HTMLInputElement>("dep").value = String(dep);
+  variant = 0;
+  showModel(e);
+  showStats(e);
+  if (pick.value !== e.key) pick.value = e.key;
+  history.replaceState(null, "", `#${e.set}/${e.key}`);
+}
+function setSet(s: Set, key?: string): void {
+  set = s;
+  for (const b of document.querySelectorAll<HTMLButtonElement>("#sets button")) b.classList.toggle("on", b.dataset.set === s);
+  entries = entryOrder(data, s);
+  current = null;
+  fillList();
+  select(entries.find((e) => e.key === key) ?? entries.find((e) => e.key === pick.value) ?? entries[0]);
+}
+function step(dir: number): void {
+  const opts = [...pick.options];
+  const i = opts.findIndex((o) => o.value === current?.key);
+  const next = opts[(i + dir + opts.length) % opts.length];
+  if (next) select(entries.find((e) => e.key === next.value));
+}
+for (const b of document.querySelectorAll<HTMLButtonElement>("#sets button")) b.onclick = () => setSet(b.dataset.set as Set);
+pick.onchange = () => select(entries.find((e) => e.key === pick.value));
+q.oninput = () => {
+  fillList();
+  if (!current || ![...pick.options].some((o) => o.value === current?.key)) select(entries.find((e) => e.key === pick.options[0]?.value));
+};
+$("prev").onclick = () => step(-1);
+$("next").onclick = () => step(1);
+window.addEventListener("keydown", (ev: KeyboardEvent) => {
+  if (ev.target instanceof HTMLInputElement && ev.target.type === "search") return;
+  if (ev.key === "ArrowLeft") step(-1);
+  else if (ev.key === "ArrowRight") step(1);
+});
+$<HTMLInputElement>("dep").oninput = (ev) => {
+  dep = Number((ev.target as HTMLInputElement).value);
+  if (animKey === "deploy") {
+    animKey = "rest";
+    $<HTMLSelectElement>("anim").value = "rest";
+  }
+  poseModel();
+};
+$<HTMLSelectElement>("variant").onchange = (ev) => {
+  variant = Number((ev.target as HTMLSelectElement).value);
+  if (current) showModel(current);
+};
+$("colors").innerHTML = PLAYER_COLORS.map((c, i) => `<button title="${PLAYER_COLOR_NAMES[i]}" style="background:#${c.toString(16).padStart(6, "0")}" data-i="${i}"${i === 0 ? ' class="on"' : ""}></button>`).join("");
+for (const b of document.querySelectorAll<HTMLButtonElement>("#colors button")) {
+  b.onclick = () => {
+    colorIdx = Number(b.dataset.i);
+    for (const o of document.querySelectorAll("#colors button")) o.classList.toggle("on", o === b);
+    if (current) showModel(current);
+  };
+}
+const spin = $<HTMLInputElement>("spin");
+
+// adresse : #units/clé ou #buildings/clé (lien direct vers un modèle)
+function fromHash(): void {
+  const [hashSet, hashKey] = location.hash.slice(1).split("/");
+  setSet(hashSet === "buildings" ? "buildings" : "units", hashKey);
+}
+window.addEventListener("hashchange", fromHash);
+fromHash();
+
+// --- rendu ---
+let last = performance.now();
+void renderer.setAnimationLoop(() => {
+  const now = performance.now();
+  const dt = Math.min(0.1, (now - last) / 1000);
+  if (spin.checked && !pointers.size) yaw -= dt * 0.35;
+  last = now;
+  shotAge += dt;
+  if (playing || stand.on) {
+    if (playing) animT += dt;
+    poseModel();
+  }
+  const cp = Math.cos(pitch);
+  camera.position.set(dist * cp * Math.sin(yaw), aimY + dist * Math.sin(pitch), aimZ + dist * cp * Math.cos(yaw));
+  camera.lookAt(0, aimY, aimZ);
+  // plans de coupe suivant le recul : de près comme de très loin
+  const near = Math.max(0.01, dist * 0.004);
+  if (Math.abs(camera.near - near) > near * 0.2) {
+    camera.near = near;
+    camera.far = Math.max(500, dist * 30);
+    camera.updateProjectionMatrix();
+  }
+  stand.update(dt, camera);
+  renderer.render(scene, camera);
+});

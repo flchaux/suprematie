@@ -15,14 +15,26 @@ pub fn factory_has(bb: &Building, item: u8) -> u16 {
     bb.stash.get(item as usize).copied().unwrap_or(0)
 }
 
-/// Plafond de la réserve de l'usine pour `item` : deux fois le plus gros besoin d'une entrée de la file
-/// (une unité, ou une portée de la Souche).
-fn factory_limit(bb: &Building, item: u8) -> u16 {
+/// Combustible qu'une usine électrique garde en plus pour l'appoint (`use_power_fueled`) : unités de chaque
+/// combustible que sa file consomme, au-delà de ses `FACTORY_AHEAD` lots d'avance.
+pub const FACTORY_FUEL_RESERVE: u16 = 2;
+
+/// Plus gros besoin de `item` d'une entrée de la file de l'usine (une unité, ou une portée de la Souche) : ce
+/// que l'usine garde pour son prochain lot.
+pub fn factory_lot(bb: &Building, item: u8) -> u16 {
     // (une portée d'œufs ne coûte rien à la couveuse)
     let queue = bb.queue.iter().filter(|q| udef(q.0).litter == 0).map(|q| udef(q.0).cost.iter().find(|c| c.0 == item).map_or(0, |c| c.1 * batch(q.0))).max().unwrap_or(0);
     // atelier des Transhumants : la prochaine épave à réparer (moitié du coût de l'unité, voir mecano.rs)
     let fix = if bb.fix == 0 { 0 } else { udef(bb.fix - 1).cost.iter().find(|c| c.0 == item).map_or(0, |c| crate::mecano::half(c.1)) };
-    queue.max(fix).saturating_mul(FACTORY_AHEAD)
+    queue.max(fix)
+}
+
+/// Plafond de la réserve de l'usine pour `item` : deux fois son plus gros lot, plus la réserve d'appoint pour un
+/// combustible quand l'usine consomme de l'électricité.
+fn factory_limit(bb: &Building, item: u8) -> u16 {
+    let lot = factory_lot(bb, item);
+    let reserve = if lot > 0 && backup_energy(item) > 0 && power_need(bb) > 0 { FACTORY_FUEL_RESERVE } else { 0 };
+    lot.saturating_mul(FACTORY_AHEAD).saturating_add(reserve)
 }
 
 /// Usine qui attend des composants : une file, ou (atelier des Transhumants) une épave à réparer.
@@ -146,16 +158,17 @@ pub(super) fn tick_factory(w: &mut World, b: usize) {
             let bb = &w.buildings[b];
             let (bw, bh) = bb.size();
             let (fx, fy) = front_tile(bb.x, bb.y, bw, bh, bb.dir);
-            let (mut sx, mut sy) = (fx * TILE + TILE / 2, fy * TILE + TILE / 2);
-            if def.layer == Layer::Air {
-                let c = bb.center();
-                sx = c.0;
-                sy = c.1;
-            }
+            // (un appareil aussi : il sort du hangar, roule sur la piste et décolle devant l'usine, voir sorties.rs)
+            let (sx, sy) = (fx * TILE + TILE / 2, fy * TILE + TILE / 2);
             let rally = bb.rally;
             let id = w.spawn_unit(kind, owner as u8, sx, sy);
             let s = slot_of(id);
             w.units.facing[s] = (bb_dir_angle(w.buildings[b].dir)) as u16;
+            // elle sort visiblement par la porte du modèle de l'usine (rendu seul)
+            crate::sorties::from_building(w, id, b);
+            // posture que l'usine donne à ses unités neuves (postures.rs)
+            let stance = w.buildings[b].stance;
+            crate::postures::give(w, s, stance);
             // cour de rodage (Transhumants) : premier niveau de vétérance
             if crate::ameliorations::fit(&w.buildings[b]) == crate::ameliorations::M_SHOP_VETS && !def.weapons.is_empty() {
                 w.units.cold[s].lvl = 1;
@@ -191,7 +204,8 @@ pub(super) fn tick_factory(w: &mut World, b: usize) {
 pub fn factory_rate(w: &mut World, b: usize) -> u32 {
     let owner = w.buildings[b].owner as usize;
     let use_ = power_need(&w.buildings[b]);
-    let s = use_power(w, b, use_);
+    // le combustible reçu en surplus de la file complète le réseau (`use_power_fueled`)
+    let s = use_power_fueled(w, b, use_);
     // niveau d'une usine des Industriels : +25 % puis +50 % (FACTORY_LEVELS)
     let mut mult = w.players[owner].build_mult as u32 * crate::ameliorations::module_speed(&w.buildings[b]) / 100 * factory_speed(&w.buildings[b]) / 100;
     if w.buildings[b].def().race == RACE_SOUCHE {

@@ -262,8 +262,8 @@ function pushCable(g: Geo, c: CableCurve, map: MapData): void {
 
 /** Relevés des bâtiments de la trame (s) ; entre deux, seul un changement de `buildingsVersion` en déclenche un. */
 const SCAN = 0.25;
-/** Bit de vision d'une case (vu ou exploré), comme les bâtiments ennemis de la passe des bâtiments. */
-const SEEN_BITS = 8 | 1;
+/** Bit de vision d'une case (vu), comme les bâtiments ennemis de la passe des bâtiments. */
+const SEEN_BITS = 1;
 
 interface Known extends CableNode {
   miss: number;
@@ -327,7 +327,8 @@ export class Cables {
     for (const k of this.known.values()) k.miss++;
     for (let i = 0, o = f.buildingOff; i < f.nBuildings; i++, o += BUILDING_WORDS) {
       const d = this.data.buildings[buf[o + 1] & 0xff];
-      if (!d || d.race !== 2 || buf[o + 4] < 65536) continue;
+      // (la balise sismique, enfouie, ne prend pas de câble)
+      if (!d || d.race !== 2 || buf[o + 4] < 65536 || d.key === "t_beacon") continue;
       const owner = (buf[o + 1] >> 8) & 0xff;
       const x = buf[o + 2] & 0xffff;
       const z = (buf[o + 2] >>> 16) & 0xffff;

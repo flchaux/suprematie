@@ -1,5 +1,6 @@
 // Gardian des Transhumants (herder) : grand bipède d'assaut bâti de ferraille, plus lourd que le Bouvier mais articulé.
-// Jambes à genoux fléchis vers l'avant (pivots « jambe_d », « jambe_g », origine à la hanche) : cuisse et tibia
+// Jambes à genoux fléchis vers l'avant (pivots « jambe_d », « jambe_g », origine à la hanche ; « genou_d », « genou_g »
+// au genou, portés par la cuisse : jambeGenou, matin.ts) : cuisse et tibia
 // blindés de plaques superposées, genou de roue de tracteur, vérins de cuisse et de mollet, cuissard d'équipe au flanc,
 // pied à trois orteils et talon ; bassin bas à tablier de bâche, colonne et couronne de taille ; buste (pivot
 // « tourelle », sur l'axe) modelé droit puis penché de 7° : poitrine en V sur un ventre étroit, proue de deux plaques,
@@ -10,9 +11,11 @@
 // docs/spec/races.md).
 // Repère : +x à droite, +y en haut, +z vers l'avant. Les pièces « si: » ne comptent pas dans la taille du modèle.
 import type { Part, Vec3 } from "../types.ts";
-import { q, allege, coffre, penche, penchePt, suit, surSeg } from "./commun.ts";
-import { cote, entre, porte } from "./matin.ts";
+import { q, allege, coffre, penchePt, suit, surSeg } from "./commun.ts";
+import { entre, jambeGenou, porte } from "./matin.ts";
 import { variantesGardian } from "./variantes.ts";
+import { deplie, flanc, pencheR, rivets } from "./bouvier.ts";
+import { aeration, boulons, faisceau } from "../details.ts";
 
 const fin = (p: Part): Part => ({ ...p, fine: true });
 
@@ -35,17 +38,27 @@ const EX = 1.1;
 const EY = 4.04;
 const ARMES_EPAULE = "herder_rockets+herder_flak+herder_mortar";
 
-const voute = (parts: Part[]): Part[] => penche(AXE_GARDIAN, VOUTE_GARDIAN, parts);
+const voute = (parts: Part[]): Part[] => pencheR(AXE_GARDIAN, VOUTE_GARDIAN, parts);
 
 // ——— Jambes (côté droit ; le côté gauche en miroir) ———
 
 function jambe(): Part[] {
   const [H, K, A] = [HANCHE, GENOU, CHEVILLE];
+  const cuissard: Part = { shape: "box", size: [0.07, 0.56, 0.58], pos: [q(H[0] + 0.23), q(H[1] - 0.16), q(H[2] + 0.06)], rot: [-8, 0, 10], color: "faction" };
   return [
     { shape: "cylinder", sides: 10, radius: 0.22, height: 0.32, pos: H, rot: [0, 0, 90], color: "steel" },
     { shape: "cylinder", sides: 6, radius: 0.11, height: 0.05, pos: [q(H[0] + 0.17), H[1], H[2]], rot: [0, 0, 90], color: "dark" },
     // cuissard d'équipe au flanc de la hanche, évasé vers le bas
-    { shape: "box", size: [0.07, 0.56, 0.58], pos: [q(H[0] + 0.23), q(H[1] - 0.16), q(H[2] + 0.06)], rot: [-8, 0, 10], color: "faction" },
+    cuissard,
+    // finitions : rivets du cuissard et de la jambière, crampons du pneu du genou, grille et rivets du tibia, flexibles
+    // derrière la cuisse
+    ...deplie(rivets(cuissard, [0.037, 0.22, -0.23], [0.037, -0.22, -0.23], 3, 0.016)),
+    ...deplie(rivets(cuissard, [0.037, 0.24, -0.12], [0.037, 0.24, 0.12], 3, 0.016)),
+    { shape: "gear", radius: 0.28, inner: 0.2, height: 0.3, count: 10, tooth: 0.05, pos: K, rot: [0, 0, 90], color: "rubber", fine: true },
+    flanc(K, A, 0.28, 0.66, -0.02, 0.1, 0.16, 0.012, { shape: "box", color: "black", fine: true }),
+    flanc(K, A, 0.28, 0.66, -0.02, 0.108, 0.18, 0.03, { shape: "grille", count: 4, color: "steel", fine: true }),
+    ...boulons(surSeg(K, A, 0.16, 0.2), surSeg(K, A, 0.76, 0.2), 4, "z", 0.016),
+    ...faisceau([surSeg(H, K, 0.12, -0.15, -0.12), surSeg(H, K, 0.5, -0.2, -0.12), surSeg(H, K, 0.88, -0.15, -0.12)], 1, 0.022, 0.05, [0, 0, 1], "rubber", { fine: true }),
     fin({ shape: "box", size: [0.02, 0.5, 0.04], pos: [q(H[0] + 0.265), q(H[1] - 0.16), q(H[2] + 0.3)], rot: [-8, 0, 10], color: "steel" }),
     // cuisse : caisson, plaque d'acier et plaque d'équipe superposées devant, vérin derrière
     entre(surSeg(H, K, 0.06), surSeg(H, K, 0.94), 0.22, 0.28, { shape: "box", color: "rust" }),
@@ -107,11 +120,16 @@ function jambiere(): Part[] {
 // ——— Bassin et buste ———
 
 function bassin(): Part[] {
+  const tablier: Part = { shape: "box", size: [0.36, 0.42, 0.1], pos: [0, 1.86, 0.22], rot: [-14, 0, 0], color: "metal" };
   return [
     { shape: "box", size: [0.74, 0.4, 0.6], pos: [0, 2.08, -0.1], color: "dark" },
     { shape: "cylinder", sides: 6, radius: 0.1, height: 0.8, pos: [0, 2.02, -0.1], rot: [0, 0, 90], color: "steel" },
     { shape: "box", size: [0.78, 0.08, 0.64], pos: [0, 2.26, -0.1], color: "faction" },
-    { shape: "box", size: [0.36, 0.42, 0.1], pos: [0, 1.86, 0.22], rot: [-14, 0, 0], color: "metal" },
+    tablier,
+    // finitions : couronne dentée de taille, rivets du tablier
+    { shape: "gear", radius: 0.34, inner: 0.24, height: 0.04, count: 10, tooth: 0.05, pos: [0, 2.4, -0.08], color: "dark", fine: true },
+    rivets(tablier, [0.13, 0.15, 0.055], [0.13, -0.15, 0.055], 3, 0.016),
+    rivets(tablier, [-0.13, 0.15, 0.055], [-0.13, -0.15, 0.055], 3, 0.016),
     fin({ shape: "box", size: [0.1, 0.38, 0.04], pos: [0, 1.86, 0.28], rot: [-14, 0, 0], color: "hazard" }),
     { shape: "box", size: [0.56, 0.56, 0.05], pos: [0, 1.86, -0.42], rot: [10, 0, 0], color: "dry" },
     ...coffre([0, 2.02, -0.52], [0.44, 0.22, 0.16], "wood"),
@@ -123,7 +141,22 @@ function bassin(): Part[] {
 
 /** Buste modelé droit (il est penché ensuite) : ventre, poitrine en V, proue, cabine, épaulières, bloc moteur et pots. */
 function torse(): Part[] {
+  const proue: Part = { shape: "bevel", size: [0.46, 0.64, 0.12], pos: [0.25, 3.34, 0.38], rot: [-12, 22, 0], bevel: 0.03, color: "metal", mirror: true };
+  const bande: Part = { shape: "box", size: [0.2, 0.62, 0.06], pos: [0, 3.34, 0.45], rot: [-12, 0, 0], color: "faction" };
+  const lame1: Part = { shape: "box", size: [0.54, 0.1, 0.84], pos: [1.31, 3.83, -0.06], rot: [0, 0, -30], color: "faction", mirror: true };
+  const lame2: Part = { shape: "box", size: [0.48, 0.09, 0.76], pos: [1.44, 3.62, -0.06], rot: [0, 0, -52], color: "rust", mirror: true };
   return [
+    // finitions : rivets de la proue, de la bande et des lames d'épaulière ; grilles sous les vitres de la cabine ; deux
+    // réservoirs cerclés aux flancs du bloc moteur ; collecteur des pots
+    rivets(proue, [0.18, 0.26, 0.062], [0.18, -0.26, 0.062], 3, 0.016),
+    rivets(proue, [-0.17, 0.26, 0.062], [-0.17, -0.26, 0.062], 3, 0.016),
+    rivets(bande, [0, 0.26, 0.032], [0, -0.26, 0.032], 4, 0.015),
+    rivets(lame1, [0.04, 0.052, -0.33], [0.04, 0.052, 0.33], 4, 0.016),
+    rivets(lame2, [0.02, 0.047, -0.3], [0.02, 0.047, 0.3], 4, 0.016),
+    ...aeration([0.318, 3.88, 0.1], [0.4, 0.1, 0.03], 3, [0, 90, 0], "steel", { mirror: true, fine: true }),
+    { shape: "capsule", radius: 0.1, height: 0.62, sides: 8, pos: [0.56, 3.3, -0.82], color: "metal", mirror: true },
+    { shape: "cylinder", sides: 6, radius: 0.105, height: 0.03, pos: [0.56, 3.14, -0.82], color: "copper", mirror: true, fine: true, repeat: { count: 2, step: [0, 0.32, 0] } },
+    fin({ shape: "tube", radius: 0.035, sides: 6, path: [[-0.3, 3.62, -1.0], [0, 3.66, -1.06], [0.3, 3.62, -1.0]], color: "copper" }),
     { shape: "cylinder", sides: 10, radius: 0.26, height: 0.14, pos: [0, 2.52, -0.08], color: "dark" },
     { shape: "box", size: [0.7, 0.4, 0.6], pos: [0, 2.74, -0.08], color: "metal" },
     fin({ shape: "box", size: [0.72, 0.04, 0.62], pos: [0, 2.72, -0.08], color: "dark" }),
@@ -133,8 +166,8 @@ function torse(): Part[] {
     { shape: "box", size: [0.9, 0.06, 0.42], pos: [0, 3.83, -0.38], rot: [14, 0, 0], color: "metal" },
     { shape: "box", size: [0.16, 0.065, 0.42], pos: [0, 3.84, -0.38], rot: [14, 0, 0], color: "faction", fine: true },
     // proue : deux plaques en V, bande d'équipe, plaque de ventre, feux
-    { shape: "bevel", size: [0.46, 0.64, 0.12], pos: [0.25, 3.34, 0.38], rot: [-12, 22, 0], bevel: 0.03, color: "metal", mirror: true },
-    { shape: "box", size: [0.2, 0.62, 0.06], pos: [0, 3.34, 0.45], rot: [-12, 0, 0], color: "faction" },
+    proue,
+    bande,
     { shape: "box", size: [0.62, 0.2, 0.1], pos: [0, 2.96, 0.3], rot: [22, 0, 0], color: "steel" },
     { shape: "box", size: [0.12, 0.08, 0.03], pos: [0.39, 3.16, 0.44], rot: [-12, 22, 0], color: "amber", mirror: true, fine: true },
     // cabine vitrée enfoncée entre les épaules
@@ -147,8 +180,8 @@ function torse(): Part[] {
     { shape: "box", size: [0.28, 0.3, 0.36], pos: [0.74, 3.58, -0.08], color: "dark", mirror: true },
     { shape: "cylinder", sides: 10, radius: 0.2, height: 0.26, pos: EPAULE, rot: [0, 0, 90], color: "steel", mirror: true },
     { shape: "bevel", size: [0.52, 0.12, 0.86], pos: [EX, 3.98, -0.06], bevel: 0.03, color: "metal", mirror: true },
-    { shape: "box", size: [0.54, 0.1, 0.84], pos: [1.31, 3.83, -0.06], rot: [0, 0, -30], color: "faction", mirror: true },
-    { shape: "box", size: [0.48, 0.09, 0.76], pos: [1.44, 3.62, -0.06], rot: [0, 0, -52], color: "rust", mirror: true },
+    lame1,
+    lame2,
     fin({ shape: "box", size: [0.36, 0.06, 0.66], pos: [1.5, 3.42, -0.06], rot: [0, 0, -70], color: "metal", mirror: true }),
     // dos : bloc moteur, grille, ailettes, deux pots écartés, durites vers les épaules
     { shape: "box", size: [0.92, 0.78, 0.44], pos: [0, 3.34, -0.82], color: "dark" },
@@ -163,9 +196,14 @@ function torse(): Part[] {
 /** Bras (repère du modèle) : de l'épaule penchée au coude, plaque de biceps, vérin, coude. */
 function bras(): Part[] {
   const [E, C] = [EPAULE_P, COUDE];
+  const plaque = entre(surSeg(E, C, 0.12, 0, 0.12), surSeg(E, C, 0.72, 0, 0.12), 0.045, 0.26, { shape: "box", color: "faction", mirror: true });
+  const l = plaque.size?.[1] ?? 0.4;
   return [
     entre(E, C, 0.2, 0.24, { shape: "box", color: "rust", mirror: true }),
-    entre(surSeg(E, C, 0.12, 0, 0.12), surSeg(E, C, 0.72, 0, 0.12), 0.045, 0.26, { shape: "box", color: "faction", mirror: true }),
+    plaque,
+    // finitions : rivets de la plaque de biceps, flexible de l'épaule au coude
+    rivets(plaque, [0.025, q(l * 0.4), 0.08], [0.025, q(-l * 0.4), 0.08], 3, 0.016),
+    fin({ shape: "tube", radius: 0.022, sides: 4, path: [surSeg(E, C, 0.08, -0.14, -0.06), surSeg(E, C, 0.5, -0.16, -0.08), surSeg(E, C, 0.94, -0.12, -0.06)], color: "rubber", mirror: true }),
     fin(entre(surSeg(E, C, 0.5, 0.02, 0.13), surSeg(E, C, 0.9, 0.02, 0.13), 0.04, 0.22, { shape: "box", color: "steel", mirror: true })),
     fin(entre(surSeg(E, C, 0.1, 0.15), surSeg(E, C, 0.85, 0.15), 0.035, 0, { shape: "cylinder", sides: 6, color: "light", mirror: true })),
     { shape: "cylinder", sides: 10, radius: 0.15, height: 0.32, pos: C, rot: [0, 0, 90], color: "dark", mirror: true },
@@ -189,10 +227,16 @@ function berceaux(): Part[] {
 /** Canons de rempart d'origine : gros caisson, tube à manchon, frein de bouche, chargeur, bande d'obus. */
 function canons(): Part[] {
   const [x, y, z] = COUDE;
+  const flasque: Part = { shape: "box", size: [0.04, 0.26, 0.58], pos: [q(x + 0.17), y, q(z + 0.3)], color: "rust", mirror: true, fine: true };
   return porte(`sauf:herder_rail+herder_revolver+herder_flame#coup|x,-6#canons`, COUDE, [
     { shape: "box", size: [0.32, 0.36, 0.78], pos: [x, q(y - 0.02), q(z + 0.32)], color: "dark", mirror: true },
     { shape: "box", size: [0.34, 0.05, 0.62], pos: [x, q(y + 0.18), q(z + 0.32)], color: "faction", mirror: true },
-    { shape: "box", size: [0.04, 0.26, 0.58], pos: [q(x + 0.17), y, q(z + 0.3)], color: "rust", mirror: true, fine: true },
+    flasque,
+    // finitions : rivets de la flasque, bagues du tube, bande d'obus du chargeur au caisson, grille du capot
+    rivets(flasque, [0.022, 0.09, -0.24], [0.022, 0.09, 0.24], 4, 0.016),
+    { shape: "cylinder", sides: 6, radius: 0.1, height: 0.04, pos: [x, y, q(z + 1.24)], rot: [90, 0, 0], color: "dark", mirror: true, fine: true, repeat: { count: 2, step: [0, 0, 0.24] } },
+    { shape: "box", size: [0.07, 0.05, 0.035], pos: [q(x - 0.06), q(y - 0.19), q(z + 0.06)], rot: [-30, 0, 0], color: "copper", mirror: true, fine: true, repeat: { count: 5, step: [0, -0.025, -0.045] } },
+    ...aeration([x, q(y + 0.207), q(z + 0.5)], [0.2, 0.18, 0.03], 4, [-90, 0, 0], "steel", { mirror: true, fine: true }),
     { shape: "cylinder", sides: 10, radius: 0.12, height: 0.28, pos: [x, y, q(z + 0.84)], rot: [90, 0, 0], color: "metal", mirror: true },
     { shape: "cylinder", sides: 10, radius: 0.08, height: 1.06, pos: [x, y, q(z + 1.28)], rot: [90, 0, 0], color: "steel", mirror: true },
     { shape: "box", size: [0.22, 0.14, 0.22], pos: [x, y, q(z + 1.86)], color: "dark", mirror: true },
@@ -384,7 +428,7 @@ function radar(): Part[] {
 /** Modèle complet du Gardian. */
 export function gardian(): Part[] {
   const jambes = (pre: string, parts: () => Part[]): Part[] =>
-    ([["jambe_d", 1], ["jambe_g", -1]] as [string, number][]).flatMap(([nom, s]) => porte(`${pre}${nom}`, [q(HANCHE[0] * s), HANCHE[1], HANCHE[2]], parts().map((p) => cote(s, p))));
+    ([["jambe_d", 1], ["jambe_g", -1]] as [string, number][]).flatMap(([nom, s]) => jambeGenou(pre, nom, s, HANCHE, GENOU, parts()));
   return [
     ...jambes("", jambe),
     ...jambes("si:herder_drive#", verins),
