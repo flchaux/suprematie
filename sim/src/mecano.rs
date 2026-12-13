@@ -168,11 +168,15 @@ fn spawn(w: &mut World, b: usize) {
         w.buildings[b].mech_at = w.tick + MECANO_DELAY;
         return;
     }
-    let (cx, cy) = w.buildings[b].center();
-    let (x, y) = crate::buildings::free_spot_near(w, cx, cy + 2 * TILE, crate::units::pass_mask(Layer::Hover));
+    // il sort par la gueule de la tente (case devant l'atelier)
+    let bb = &w.buildings[b];
+    let (bw, bh) = bb.size();
+    let (fx, fy) = crate::buildings::front_tile(bb.x, bb.y, bw, bh, bb.dir);
+    let (x, y) = crate::buildings::free_spot_near(w, fx * TILE + TILE / 2, fy * TILE + TILE / 2, crate::units::pass_mask(Layer::Hover));
     let id = w.spawn_unit(U_MECANO, owner, x, y);
     if let Some(s) = w.unit(id) {
         w.units.cold[s].parent = w.building_ref(b);
+        crate::sorties::from_building(w, id, b);
     }
 }
 
@@ -181,6 +185,8 @@ fn spawn(w: &mut World, b: usize) {
 pub fn stow(w: &mut World, b: usize) {
     for s in mecanos_of(w, b) {
         release(w, s);
+        let id = w.unit_id(s);
+        crate::sorties::into_building(w, id, b);
         crate::transhumants::vanish(w, s);
     }
     let r = w.building_ref(b);
@@ -458,6 +464,7 @@ fn out(w: &mut World, b: usize, h: &Hulk) {
     let (rally, dir, stance) = (bb.rally, bb.dir, bb.stance);
     let id = w.spawn_unit(h.kind, h.owner, sx, sy);
     let Some(s) = w.unit(id) else { return };
+    crate::sorties::from_building(w, id, b);
     crate::postures::give(w, s, stance);
     w.units.facing[s] = crate::buildings::bb_dir_angle(dir) as u16;
     let (mods, lost) = lose_one(&mut w.rng, h.mods);

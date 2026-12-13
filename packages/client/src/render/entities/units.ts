@@ -5,11 +5,12 @@
 // les coques vides des œufs éclos.
 import * as THREE from "three/webgpu";
 import { UNIT_WORDS, UF, Layer } from "@supreme/shared";
-import { condShown, depMatrix, recoilPhase, strikePhase, unitSize, variantOf, wheelAngle, withTow, withVariant } from "../../models/generator.ts";
+import { condShown, depMatrix, doorMatrix, recoilPhase, strikePhase, unitSize, variantOf, wheelAngle, withTow, withVariant } from "../../models/generator.ts";
 import { BIRTH_TIME, birthScale, CHRYSALIS_STILL, chrysalisPose, eggPose, HUSK_LIFE, huskPose } from "../eggAnim.ts";
 import { footfalls, GAIT_STILL, gaitAmp, halfStride, KNEEL_TIME, legAngles, legFold, splayAngles, splayStride, stanceDrop, stepSurge, stepWeight, surgeCadence, type LegAngles, type SplayAngles } from "../gait.ts";
 import { splayMatrix } from "../splayLegs.ts";
 import { legMatrix } from "../legChain.ts";
+import { boardPose, doorAt, doorLive, EGG_GAP, emergePose, EXIT_GAP, exitTime, pathLength, type ExitPose } from "../sorties.ts";
 import { setTeamColor } from "../materials.ts";
 import { groundHeight, HSCALE } from "../terrain.ts";
 import type { Entities } from "../entities.ts";
@@ -45,6 +46,9 @@ const LEG: LegAngles = { hip: 0, knee: 0 };
 const FOLD: LegAngles = { hip: 0, knee: 0 };
 const SPLAY: SplayAngles = { sweep: 0, lift: 0, knee: 0 };
 const GHOST_TINT = new THREE.Color(0xa8e8ff);
+/** Sorties et embarquements (sorties.ts) : pose calculée, place de l'unité dans la partie. */
+const POSE: ExitPose = { x: 0, y: 0, z: 0, dir: 0, scale: 1, waiting: false };
+const END = { x: 0, y: 0, z: 0 };
 
 /** Unités de l'image : icône en vue stratégique ou au radar, sinon modèle animé et ses repères. */
 export function drawUnits(e: Entities, ctx: FrameCtx): void {
@@ -146,8 +150,10 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     // pendant le délai de la simulation (bit 29, « se déploie » : ROLL_DEPLOY_TICKS, 0,6 s ; 0,3 s avec le
     // déploiement éclair du droïde nomade) et se replie en 0,3 s
     const depT = flags & UF.DEPLOYED || (buf[o + 1] >>> 29) & 1 ? 1 : 0;
-    // (Porte-faix qui débarque : il s'agenouille en KNEEL_TIME, le temps de la simulation, et se relève de même)
-    const depV = km.kneel > 0 ? dt / KNEEL_TIME : depT > (st.dep ?? depT) ? dt / (has("t_droid_quick") ? 0.3 : 0.6) : dt / 0.3;
+    // (transport qui débarque : il se pose en KNEEL_TIME, le temps de la simulation, et repart de même ; le Porte-faix
+    // s'agenouille)
+    const lands = km.kneel > 0 || def.carry > 0;
+    const depV = lands ? dt / KNEEL_TIME : depT > (st.dep ?? depT) ? dt / (has("t_droid_quick") ? 0.3 : 0.6) : dt / 0.3;
     st.dep = (st.dep ?? depT) + Math.max(-depV, Math.min(depV, depT - (st.dep ?? depT)));
     // (vérins rapides : deux fois moins long)
     const worm = def.key === "chasm_worm";
@@ -156,11 +162,13 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     const packLen = queen ? 60 : worm ? (packing === 1 ? WORM_DIVE : WORM_RISE) : dune ? (packing === 1 ? DUNE_DIVE : DUNE_RISE) : tripod ? (packing === 1 ? TRIPOD_LEAVE : TRIPOD_UNFOLD) : def.turret ? (packing === 1 ? 40 : 30) : (packing === 1 ? 300 : 200) / (packing && e.quickKeys.some(has) ? 2 : 1);
     const packT = packing ? Math.min(1, (f.tick - (st.packTick ?? f.tick) + alpha) / packLen) : 0;
     // animations décrites dans le modèle (pivots « dep|… ») : avancement 0 replié, 1 déployé
-    let depP = packing === 1 ? packT : packing === 2 ? 1 - packT : km.kneel > 0 ? (st.dep ?? 0) : def.turret && flags & UF.DEPLOYED ? 1 : 0;
+    let depP = packing === 1 ? packT : packing === 2 ? 1 - packT : lands ? (st.dep ?? 0) : def.turret && flags & UF.DEPLOYED ? 1 : 0;
     // Porte-faix qui débarque : les jambes plient, le ventre descend jusqu'au sol (pieds posés, à plat), puis la rampe
     // de la soute s'abaisse (pivot « dep|… » du modèle, sur la fin de l'avancement)
     const kneel = km.kneel > 0 ? smooth(st.dep ?? 0) * km.kneel : 0;
     bob -= kneel;
+    // transport aérien qui débarque : il atterrit (son altitude descend jusqu'au sol), puis redécolle en repartant
+    if (def.carry > 0 && def.layer === Layer.Air) bob -= smooth(st.dep ?? 0) * (def.altitude / TILE);
     // frappe ou tir (mâchoire, mât émetteur, mortier) : part au tick où l'unité tire ou mord
     if (flags & UF.FIRING && st.hitTick !== f.tick) {
       st.hitTick = f.tick;
@@ -318,10 +326,47 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         fx.dirt(x + Math.cos(a) * d, z + Math.sin(a) * d, 2.4);
       }
     }
-    const sc = km.scale * (0.05 + 0.95 * emerge) * grow;
+    // sortie de sa source (usine, couveuse, atelier, transport qui débarque…) : elle part du fond de la source, suit
+    // son chemin de sortie, puis rejoint sa place ; avant son tour, elle attend cachée (sorties.ts)
+    let px = x + Math.cos(facing) * surge;
+    let py = y + bob;
+    let pz = z + Math.sin(facing) * surge;
+    let exitK = 1;
+    const em = e.emerging.size ? e.emerging.get(id) : undefined;
+    if (em) {
+      END.x = px;
+      END.y = py;
+      END.z = pz;
+      if (em.dur < 0) {
+        em.egg = !!def.egg;
+        em.dur = exitTime(pathLength(em.pts, END), def.speed / 10, em.egg);
+        em.delay = em.rank * (em.egg ? EGG_GAP : EXIT_GAP);
+        if (em.door) em.door.t1 = Math.max(em.door.t1, em.t0 + em.delay + em.dur * 0.75);
+      }
+      const pose = emergePose(em, simT, END, POSE);
+      if (!pose) e.emerging.delete(id);
+      else {
+        px = pose.x;
+        py = pose.y;
+        pz = pose.z;
+        exitK = pose.waiting ? 0.001 : pose.scale;
+        // ponte : la bouche lâche une gerbe de sève quand l'œuf en sort (au passage de l'ouverture, deuxième point)
+        if (em.egg && !pose.waiting && !em.splash && visible && em.pts.length >= 6) {
+          em.splash = true;
+          fx.hatch(em.pts[3], em.pts[4] - 0.3 * 0.4, em.pts[5], 0.4);
+        }
+        if (!def.egg && !Number.isNaN(pose.dir)) tmpQ.setFromAxisAngle(UP, Math.PI / 2 - pose.dir);
+      }
+    }
+    st.owner = owner;
+    st.face = facing;
+    st.ly = y + bob;
+    // portes du modèle (« porte|… ») : ouvertes quand une unité en sort ou y monte
+    const doorK = km.hasDoor && e.doors.length ? doorAt(e.doors, kind, true, x, z, simT, 3) : 0;
+    const sc = km.scale * (0.05 + 0.95 * emerge) * grow * exitK;
     // les origines des pivots sont à l'échelle du modèle : elles suivent l'unité quand elle grandit
     const og = sc / km.scale;
-    tmpM.compose(tmpV.set(x + Math.cos(facing) * surge, y + bob, z + Math.sin(facing) * surge), tmpQ, tmpS.set(sc, sc, sc));
+    tmpM.compose(tmpV.set(px, py, pz), tmpQ, tmpS.set(sc, sc, sc));
     km.body!.mesh.setMatrixAt(km.n, tmpM);
     setTeamColor(km.body!, km.n, emerge < 1 ? tmpC.copy(col).lerp(GHOST_TINT, 1 - emerge) : col);
     if (cart && buf[o + 6] >>> 16 !== 0) cartLoad(e, tmpM, buf[o + 6] >>> 16, sc);
@@ -379,6 +424,9 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         tmpM2.multiply(tmpM3.makeRotationX(st.phase * 0.9));
       } else if (p.mode === 2) {
         // pattes du droïde : elles se déplient depuis le centre
+      } else if (p.door) {
+        // porte (« porte|… ») : ouverte pendant qu'une unité sort ou monte à bord
+        tmpM2.multiply(doorMatrix(p.door, doorK, sc));
       } else if (p.dep) {
         // déploiement décrit dans le modèle (rotations autour de l'origine du pivot, puis décalages)
         tmpM2.multiply(depMatrix(p.dep, depP, sc));
@@ -511,6 +559,43 @@ export function drawGhosts(e: Entities, ctx: FrameCtx): void {
       base.multiply(tmpM2);
       p.tm.mesh.setMatrixAt(at, base);
       setTeamColor(p.tm, at, c);
+    }
+    km.n++;
+  }
+}
+
+/**
+ * Unités qui montent à bord (disparues de l'image) : dessinées de leur place jusqu'au fond de leur transport, par son
+ * chemin de sortie pris à l'envers (sorties.ts) ; oubli des sorties, entrées et portes passées.
+ */
+export function drawBoarding(e: Entities, ctx: FrameCtx): void {
+  const { strategic, cslot, simT, vx0, vz0, vx1, vz1 } = ctx;
+  // (une entrée datée de plus de deux secondes dans le futur vient d'une partie précédente)
+  if (e.boarding.length) e.boarding = e.boarding.filter((b) => simT - b.t0 < b.dur && simT - b.t0 > -2);
+  if (e.doors.length) e.doors = e.doors.filter((d) => doorLive(d, simT));
+  if (e.emerging.size) for (const [id, em] of e.emerging) if (simT - em.t0 > 8 || simT - em.t0 < -2) e.emerging.delete(id);
+  if (strategic) return;
+  for (const b of e.boarding) {
+    const pose = boardPose(b, simT, POSE);
+    if (!pose || pose.x < vx0 - 4 || pose.x > vx1 + 4 || pose.z < vz0 - 4 || pose.z > vz1 + 4) continue;
+    const km = e.unitMeshes[b.kind];
+    if (!km) continue;
+    km.ensure(km.n + 1);
+    const sc = km.scale;
+    const col = e.teamColors[cslot(b.owner)];
+    tmpQ.setFromAxisAngle(UP, Math.PI / 2 - (Number.isNaN(pose.dir) ? b.facing : pose.dir));
+    tmpM.compose(tmpV.set(pose.x, pose.y, pose.z), tmpQ, tmpS.set(sc, sc, sc));
+    km.body!.mesh.setMatrixAt(km.n, tmpM);
+    setTeamColor(km.body!, km.n, col);
+    for (const p of km.pivots) {
+      if (p.cond?.on) continue;
+      const at = p.cond ? p.n++ : km.n;
+      tmpM2.makeTranslation(p.origin.x, p.origin.y, p.origin.z).scale(tmpS.set(sc, sc, sc));
+      const base = PIV_BASE.copy(tmpM);
+      base.scale(tmpS.set(1 / sc, 1 / sc, 1 / sc));
+      base.multiply(tmpM2);
+      p.tm.mesh.setMatrixAt(at, base);
+      setTeamColor(p.tm, at, col);
     }
     km.n++;
   }

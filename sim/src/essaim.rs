@@ -510,6 +510,7 @@ pub fn hive_lay(w: &mut World, s: usize) {
     let (fx, fy) = crate::buildings::free_spot_near(w, bx, by, crate::units::pass_mask(Layer::Land));
     let mother = w.unit_id(s);
     let id = w.spawn_unit(U_GNAWER, owner, fx, fy);
+    crate::sorties::from_unit(w, id, s);
     let d = slot_of(id);
     let facing = w.units.facing[s];
     w.units.facing[d] = facing;

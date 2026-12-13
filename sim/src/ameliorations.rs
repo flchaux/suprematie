@@ -1146,6 +1146,7 @@ fn update_turrets(w: &mut World, i: usize, s: usize, left: bool) {
                     let d = dist(bx, by, px, py).max(1);
                     let (ox, oy) = (bx + (px - bx) * br.min(d) / d, by + (py - by) * br.min(d) / d);
                     let uid = w.spawn_unit(TURRET_KINDS[t.kind as usize % 3], owner, ox, oy);
+                    crate::sorties::from_unit(w, uid, if from_car { crate::convoi::car_unit(w, i, car).unwrap_or(s) } else { s });
                     let u = slot_of(uid);
                     w.units.hp[u] = ((w.max_hp(u) as i64 * t.hp as i64 / 1000) as i32).max(1);
                     w.units.facing[u] = w.trig.atan2((py - ay) as i64, (px - ax) as i64);
@@ -1184,6 +1185,8 @@ fn update_turrets(w: &mut World, i: usize, s: usize, left: bool) {
                         let idle = c.orders.is_empty();
                         let near = dist(w.units.x[u], w.units.y[u], bx, by) <= br + TILE * 3 / 2;
                         if !lost && (near || t.timer >= RETURN_MAX) {
+                            let home = if from_car { crate::convoi::car_unit(w, i, car).unwrap_or(s) } else { s };
+                            crate::sorties::board(w, t.unit, home);
                             t.hp = embark(w, u);
                             t.unit = NONE;
                             t.state = TU_ABOARD;
@@ -1402,6 +1405,7 @@ fn update_workshop(w: &mut World, i: usize, s: usize, pct: u32) {
     let (fx, fy) = buildings::free_spot_near(w, x.clamp(0, mx), y.clamp(0, my), crate::units::pass_mask(udef(kind).layer));
     let id = w.spawn_unit(kind, p, fx, fy);
     w.units.facing[slot_of(id)] = w.units.facing[s];
+    crate::sorties::from_unit(w, id, from);
     let kit = std::mem::take(&mut w.arks[i].kit);
     crate::gabarits::deliver(w, slot_of(id), kit);
     let q = &mut w.arks[i].queue;

@@ -308,12 +308,13 @@ export function plaque(r: number, pos: Vec3, nrm: Vec3, f: Vec3, sc: Vec3, color
 const COEUR: [number, number][] = [[0, 0], [0.55, 0.02], [0.82, 0.22], [0.93, 0.55], [0.92, 0.9], [0.8, 1.2], [0.6, 1.44], [0.36, 1.6], [0.15, 1.67], [0, 1.68]];
 const CO0: Vec3 = [0, 0.22, 0];
 const GAINE: [number, number][] = [[0.6, 0.0], [0.9, 0.22], [1.02, 0.55], [1.01, 0.9], [0.88, 1.2], [0.74, 1.36]];
+const GCLO: Vec3 = [0, 0.5, 0.98];
 const seedHeart: Model = {
   parts: [
     tertre(1.32, 0.2, "wood"),
     tertre(1.08, 0.42, "leaf_dark"),
-    // racines griffues
-    ...[12, 72, 132, 192, 252, 312].flatMap((a) => corne([pol(0.8, a, 0.42), pol(1.14, a + 5, 0.66), pol(1.42, a + 10, 0.34), pol(1.55, a + 14, -0.12)], 0.14, 2, "black", {}, "dry", 0.4)),
+    // racines griffues (l'avant laissé libre pour la ponte)
+    ...[30, 90, 150, 210, 270, 330].flatMap((a) => corne([pol(0.8, a, 0.42), pol(1.14, a + 5, 0.66), pol(1.42, a + 10, 0.34), pol(1.55, a + 14, -0.12)], 0.14, 2, "black", {}, "dry", 0.4)),
     // le cœur et ses lobes
     { shape: "lathe", sides: 18, profile: COEUR, pos: CO0, color: "rust" },
     blob(0.44, [0.38, 1.6, -0.22], [1, 0.85, 1], "rust"),
@@ -340,7 +341,13 @@ const seedHeart: Model = {
     ...[100, 220, 340].map((a): Part => ({ shape: "cone", sides: 5, radius: 0.07, height: 0.42, pos: pol(0.5, a, 1.92), rot: along(add(pol(0.6, a, 0), [0, 1, 0])), color: "dry", fine: true })),
     // poches de sève à la base
     ...[45, 165, 285].flatMap((a) => grappe(pol(1.02, a, 0.3), 1.1, "acid").map((p): Part => ({ ...p, fine: true }))),
+    // cloaque de ponte au pied du cœur, sur la plaque avant : poche de chair, bouche à quatre lèvres
+    blob(0.36, GCLO, [1, 0.85, 1], "rust"),
+    plaque(0.24, add(GCLO, [0, 0.26, -0.12]), [0, 1, -0.1], [0, 0, 1], [1.1, 0.22, 0.8], "black", { fine: true }),
+    ...levres("cloaque", add(GCLO, [0, -0.01, 0.3]), [0, 0, 1], [0, 1, 0], 4, 0.25, 0.24, [75, 55, 50, 55], ["rust", "black"]),
   ],
+  // ponte : l'œuf naît dans le cœur, passe la bouche du cloaque, roule au pied du monticule
+  exits: [[[0, 0.5, 0.6], [0, 0.48, 1.28], [0, 0.42, 1.62], [0, 0.03, 1.95]]],
 };
 
 // racine : nœud racinaire bas au centre de la case (bulbe d'écorce noueux, bague d'équipe, plaques de chitine,
@@ -444,8 +451,52 @@ export function oeuf(p: Vec3, s: number, color: ColorName): Part[] {
     meridien(OEUF.map(([r, y]): [number, number] => [r * s, y * s]), p, 20, 0.004, 1, 4, 0.02 * s, "acid", { fine: true }),
   ];
 }
+/**
+ * Bouche de ponte ou de sortie (sphincter) qui s'ouvre : `n` lèvres (2 ou 4) épaisses, en quartiers (ou moitiés) de
+ * dôme refermés en bouton sur l'orifice de centre `c`, tourné vers `d` ; `u0` : direction de la première lèvre (d et
+ * u0 pris parmi ±x, ±y, ±z). Chaque lèvre est un pivot « porte|r:… » (préfixe `nom`) dont la charnière est sur le
+ * bord de l'orifice : elle s'écarte de `ang` degrés vers le dehors quand un œuf ou une bête sort (render/sorties.ts) ;
+ * `ang` peut donner un angle par lèvre (la lèvre du dessus, plus ouverte, laisse voir la gorge depuis la caméra).
+ * Rayon `r`, saillie `L`, couleurs des lèvres tour à tour ; autour, un bourrelet (`bord`) ; dedans, une gorge
+ * lumineuse (`gorge`), visible bouche ouverte.
+ */
+export function levres(nom: string, c: Vec3, d: Vec3, u0: Vec3, n: 2 | 4, r: number, L: number, ang: number | number[], colors: ColorName[], bord: ColorName = "rust", gorge: ColorName = "acid"): Part[] {
+  const w = cross(d, u0);
+  const dirs: Vec3[] = n === 4 ? [u0, w, [-u0[0], -u0[1], -u0[2]], [-w[0], -w[1], -w[2]]] : [u0, [-u0[0], -u0[1], -u0[2]]];
+  const arc = 360 / n - 5;
+  const h = (arc / 2) * D;
+  const t = Math.min(0.07, r * 0.22);
+  // coque épaisse : dôme extérieur en montant, dôme intérieur en redescendant
+  const ext: [number, number][] = [[r, 0], [r * 0.98, L * 0.3], [r * 0.82, L * 0.62], [r * 0.5, L * 0.87], [r * 0.08, L]];
+  const int: [number, number][] = ext.map(([x, y]): [number, number] => [Math.max(0.005, x - t), Math.max(0, y - t * 0.8)]).reverse();
+  const profile = [...ext, ...int, ext[0]].map(([x, y]): [number, number] => [r3(x), r3(y)]);
+  const out: Part[] = [
+    { shape: "torus", radius: r3(r * 1.02), tube: r3(Math.max(0.035, r * 0.2)), sides: 12, pos: c, rot: along(d), color: bord },
+    bille(r3(r * 0.7), add(c, d, -r * 0.35), [1, 1, 1], gorge),
+  ];
+  dirs.forEach((u, i) => {
+    // charnière : axe d x u (axe principal), rotation positive = pointe de la lèvre vers u (le dehors)
+    const xc = cross(d, u);
+    const k = [0, 1, 2].reduce((a, b) => (Math.abs(xc[b]) > Math.abs(xc[a]) ? b : a), 0);
+    const deg = typeof ang === "number" ? ang : ang[i % ang.length];
+    const pv = `porte|r:${"xyz"[k]},${Math.sign(xc[k]) * deg}#${nom}${i}`;
+    // repère du quartier : y local selon d, milieu de l'arc selon u
+    const Z = [0, 1, 2].map((j) => u[j] * Math.cos(h) - xc[j] * Math.sin(h));
+    const X = [0, 1, 2].map((j) => u[j] * Math.sin(h) + xc[j] * Math.cos(h));
+    const m = [X[0], d[0], Z[0], X[1], d[1], Z[1], X[2], d[2], Z[2]];
+    out.push(
+      { use: "axe", pos: add(c, u, r), pivot: pv },
+      { shape: "lathe", sides: 6, profile, arc, pos: c, rot: eul(m), color: colors[i % colors.length], parent: pv },
+    );
+  });
+  return out;
+}
+
 const PONTE: [number, number][] = [[0, 0], [0.55, 0], [0.66, 0.25], [0.62, 0.55], [0.48, 0.82], [0.26, 0.98], [0, 1.02]];
 const PO0: Vec3 = [0, 0.24, -0.55];
+const CLO: Vec3 = [0, 1.18, 0.5];
+const BRO: Vec3 = [0, 1.16, 0.76];
+const OVI: Vec3[] = [add(PO0, [0, 0.95, 0]), add(PO0, [0, 1.28, 0.3]), add(PO0, [0, 1.22, 0.75]), add(CLO, [0, 0.02, -0.1])];
 const brood: Model = {
   parts: [
     tertre(1.36, 0.2, "wood"),
@@ -463,9 +514,13 @@ const brood: Model = {
     { shape: "lathe", sides: 16, profile: PONTE, pos: PO0, color: "rust" },
     ...[150, 210, 180].map((a, i): Part => plaque(0.42, add(PO0, pol(0.62, a, 0.55)), pol(1, a, 0.25), [0, 1, 0], [0.75, 0.25, 1.0], i === 2 ? "faction" : "black")),
     ...[90, 270, 120, 240].map((a, i): Part => meridien(PONTE, PO0, a, 0.005, 1, 5, 0.04, "acid", { fine: i > 1 })),
-    { shape: "tube", radius: 0.1, sides: 8, path: [add(PO0, [0, 0.95, 0]), add(PO0, [0, 1.25, 0.35]), add(PO0, [0, 1.12, 0.78]), add(PO0, [0, 0.85, 0.95])], bend: 0.22, color: "rust" },
-    ...[0.3, 0.55].map((t): Part => ({ shape: "torus", radius: 0.11, tube: 0.035, sides: 8, pos: add(PO0, [0, 1.2 - t * 0.2, 0.25 + t * 0.6]), rot: [60 + t * 60, 0, 0], color: "black", fine: true })),
-    bille(0.1, add(PO0, [0, 0.78, 0.98]), [1, 1.3, 1], "acid"),
+    // oviducte arqué au-dessus des œufs, jusqu'au cloaque tourné vers l'avant
+    { shape: "tube", radius: 0.1, sides: 8, path: OVI, bend: 0.22, color: "rust" },
+    ...[0, 1, 2].map((i): Part => ({ shape: "torus", radius: 0.11, tube: 0.035, sides: 8, pos: add(OVI[i], sub(OVI[i + 1], OVI[i]), 0.5), rot: along(sub(OVI[i + 1], OVI[i])), color: "black", fine: true })),
+    // cloaque : poche de chair cerclée de chitine, bouche à quatre lèvres (s'ouvrent à la ponte)
+    blob(0.27, CLO, [1, 0.95, 1.1], "rust"),
+    { shape: "torus", radius: 0.25, tube: 0.04, sides: 12, pos: add(CLO, [0, 0, 0.02]), rot: [90, 0, 0], color: "black" },
+    ...levres("cloaque", BRO, [0, 0, 1], [0, 1, 0], 4, 0.2, 0.2, [75, 55, 50, 55], ["rust", "black"]),
     // œufs
     ...oeuf([0, 0.25, 0.25], 1.25, "leaf_dark"),
     ...oeuf(pol(0.62, 55, 0.24), 1.0, "wood"),
@@ -476,6 +531,8 @@ const brood: Model = {
     bille(0.13, pol(0.45, -28, 0.36), [1, 1.35, 1], "acid"),
     bille(0.12, pol(0.78, 150, 0.36), [1, 1.35, 1], "acid"),
   ],
+  // ponte : l'œuf naît dans le cloaque, passe la bouche, tombe devant la couveuse
+  exits: [[[0, 1.18, 0.5], [0, 1.16, 0.78], [0, 1.1, 1.12], [0, 0.04, 1.6]]],
 };
 
 // matrice : monticule d'écorce, double hélice organique (brins vert et brun, barreaux lumineux) qui tourne

@@ -207,6 +207,33 @@ function replicateurAuRepos(x: number, z: number, a: number): Part[] {
   ];
 }
 
+/** Point du sas de la ruche : `u` le long de la coque (tournée de 18°), `v` vers le haut, `w` vers le dehors, depuis la charnière. */
+const SAS_O: Vec3 = [0.45, 0.42, 0.72];
+const sas = (u: number, v: number, w: number): Vec3 => [
+  r3(SAS_O[0] + u * Math.cos(rad(18)) + w * Math.sin(rad(18))),
+  r3(SAS_O[1] + v),
+  r3(SAS_O[2] - u * Math.sin(rad(18)) + w * Math.cos(rad(18))),
+];
+/**
+ * Sas de la ruche : un volet blindé charnière en bas, devant l'ouverture lumineuse, qui s'abat vers le dehors en rampe
+ * jusqu'au sable quand un réplicateur sort (pivot « porte|… » : rotation autour de l'axe de la coque, tournée de 18°,
+ * obtenue en encadrant la rotation x de deux rotations y instantanées). Cadre et vérins de part et d'autre.
+ */
+const SAS = "porte|r:y,18:0.99:1|r:x,128|r:y,-18:0.99:1#sas";
+function sasRuche(): Part[] {
+  return [
+    { use: "axe", pos: sas(0, 0, 0.06), pivot: SAS },
+    { shape: "bevel", size: [0.54, 0.42, 0.045], pos: sas(0, 0.21, 0.06), rot: [0, 18, 0], bevel: 0.015, color: "steel", parent: SAS },
+    ...[-0.14, 0, 0.14].map((u): Part => ({ shape: "box", size: [0.035, 0.36, 0.02], pos: sas(u, 0.21, 0.09), rot: [0, 18, 0], color: "metal", parent: SAS, fine: true })),
+    { shape: "box", size: [0.3, 0.03, 0.02], pos: sas(0, 0.36, 0.09), rot: [0, 18, 0], color: "glow", parent: SAS },
+    // cadre du sas : montants et seuil
+    ...[-0.3, 0.3].map((u): Part => ({ shape: "box", size: [0.05, 0.46, 0.08], pos: sas(u, 0.21, 0.05), rot: [0, 18, 0], color: "dark" })),
+    { shape: "box", size: [0.64, 0.05, 0.1], pos: sas(0, -0.02, 0.05), rot: [0, 18, 0], color: "dark" },
+    // patins au pied de la rampe (sur le sable)
+    { shape: "box", size: [0.5, 0.03, 0.12], pos: sas(0, -0.27, 0.42), rot: [0, 18, 0], color: "metal", fine: true },
+  ];
+}
+
 const replicator_hive: Model = {
   parts: [
     { shape: "bevel", size: [3, 0.14, 3], pos: [0, 0.07, 0], bevel: 0.05, color: "dry" },
@@ -218,7 +245,8 @@ const replicator_hive: Model = {
     // coutures lumineuses et ouverture
     { shape: "box", size: [2.0, 0.05, 0.05], pos: [0, 0.96, 0.56], rot: [0, 18, -8], color: "glow" },
     { shape: "box", size: [1.2, 0.05, 0.05], pos: [-0.3, 1.42, 0.5], rot: [0, 18, -14], color: "glow" },
-    { shape: "box", size: [0.5, 0.36, 0.06], pos: [0.45, 0.6, 0.72], rot: [0, 18, 0], color: "black" },
+    { shape: "box", size: [0.56, 0.4, 0.06], pos: [0.45, 0.62, 0.72], rot: [0, 18, 0], color: "black" },
+    ...sasRuche(),
     { shape: "box", size: [0.4, 0.04, 0.04], pos: [0.45, 0.8, 0.76], rot: [0, 18, 0], color: "glow" },
     // blocs épars (réplicateurs au repos)
     ...[[1.2, -1.0], [-1.25, 0.9], [0.4, 1.25], [-0.2, -1.25], [1.3, 0.95]].map(([x, z], i): Part => ({ shape: "box", size: [0.2, 0.2, 0.2], pos: [x, 0.24, z], rot: [0, i * 37, 0], color: i % 2 ? "metal" : "steel" })),
@@ -256,6 +284,8 @@ const replicator_hive: Model = {
     ...replicateurAuRepos(-1.25, 0.25, 160),
     ...replicateurAuRepos(0.1, 1.25, 10),
   ],
+  // les réplicateurs naissent dans la coque, passent le sas et descendent la rampe
+  exits: [[sas(0, 0.06, -0.5), sas(0, 0.08, 0.04), sas(0, 0.06, 0.12), sas(0, -0.26, 0.38), sas(0, -0.27, 0.7)]],
 };
 
 // ---------- Ruine des Anciens ----------

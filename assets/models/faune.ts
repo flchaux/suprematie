@@ -9,9 +9,11 @@
 // cornes, des épines doubles et des plaques d'épaules.
 //
 // Nid : monticule de terre et de chitine percé de terriers, côtes d'os recourbées, grappes d'œufs ambrés
-// lumineux, plaques de carapace à la couleur de la faune.
+// lumineux, plaques de carapace à la couleur de la faune ; à l'avant, la gueule de sortie à quatre lèvres (pivots
+// « porte|… », ouvertes quand une bête ou un œuf sort).
 import type { Model, Part, Vec3 } from "./types.ts";
 import { tripode } from "./tripode.ts";
+import { levres } from "./souche.ts";
 
 const r3 = (v: number): number => +v.toFixed(3);
 
@@ -207,11 +209,16 @@ const nid: Model = {
     ...oeufs(0.95, 0.62, 0.25, 1.2),
     ...oeufs(-0.95, 0.55, 0.15, 1.0),
     ...oeufs(0.1, 0.62, -1.0, 1.1),
-    ...oeufs(-0.2, 0.55, 1.05, 0.9),
+    ...oeufs(-0.62, 0.58, 0.95, 0.9),
+    // gueule de sortie à l'avant : bourrelet de chair, quatre lèvres de carapace qui s'écartent quand une bête sort
+    { shape: "sphere", radius: 0.5, detail: 1, pos: [0.2, 0.4, 1.08], scale: [1.0, 0.82, 0.8], color: "rust" },
+    ...levres("gueule", [0.2, 0.42, 1.42], [0, 0, 1], [0, 1, 0], 4, 0.28, 0.25, [80, 55, 50, 55], ["faction", "dark"], "rust", "black"),
     // éclats d'os au sol
     { shape: "cone", sides: 4, radius: 0.08, height: 0.4, pos: [1.35, 0.12, 0.95], rot: [0, 0, -70], color: "light" },
     { shape: "cone", sides: 4, radius: 0.07, height: 0.35, pos: [-1.3, 0.1, -0.2], rot: [10, 0, 75], color: "light" },
   ],
+  // bêtes et œufs sortent du fond du nid par la gueule avant
+  exits: [[[0.2, 0.4, 0.45], [0.2, 0.4, 1.44], [0.2, 0.28, 1.8], [0.2, 0, 2.05]]],
 };
 
 /**

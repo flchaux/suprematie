@@ -9,7 +9,7 @@
 // - frayère : posée sur l'eau, y = 0 est la surface (le récif descend dessous) ;
 // - cocon : chrysalide géante du Béhémoth.
 import type { ColorName, Model, Part, Vec3 } from "./types.ts";
-import { D, V, add, along, app, bille, blob, corne, courbe, eul, feuille, grappe, lame, meridien, mul, plaque, pol, r3, racine, Rx, Ry, sub, tertre, unit, vivants } from "./souche.ts";
+import { D, V, add, along, app, bille, blob, corne, courbe, eul, feuille, grappe, lame, levres, meridien, mul, plaque, pol, r3, racine, Rx, Ry, sub, tertre, unit, vivants } from "./souche.ts";
 
 const fin = (ps: Part[]): Part[] => ps.map((p): Part => ({ ...p, fine: true }));
 
@@ -321,6 +321,8 @@ const spawnery: Model = {
     ...[-1, 1].map((s): Part => lame(V(s * 0.26, 0.12, -0.62), [s * 0.1, 0.1, 1], [-s, 0, 0], 0.5, 0.2, 0.45, 0.08, "dry", { fine: true })),
     bille(0.085, [0.2, 0.42, -0.58], [1, 0.8, 1], "acid", { mirror: true }),
     bille(0.055, [0.33, 0.34, -0.6], 1, "acid", { mirror: true, fine: true }),
+    // bouche de ponte de la mère, entre les mandibules : quatre lèvres qui s'ouvrent quand elle pond
+    ...levres("ponte", [0, 0.14, -0.5], [0, 0, 1], [0, 1, 0], 4, 0.21, 0.2, [75, 55, 50, 55], ["rust", "black"]),
     // grappes d'œufs
     ...ponte(pol(0.7, 84, 0.12), 0.22, true),
     ...ponte(pol(0.68, 112, 0.08), 0.16, false),
@@ -335,6 +337,8 @@ const spawnery: Model = {
     // algues
     ...fin([62, 98, 134, 226, 262, 298].flatMap((a, i) => feuille(pol(1.36, a, -0.12), a + 20, 64, 0.5 + (i % 2) * 0.15, 0.18, i % 2 ? "leaf" : "leaf_dark"))),
   ],
+  // ponte : l'œuf naît dans la mère-récif, sort par sa bouche, flotte à travers le bassin et passe entre les tentacules
+  exits: [[[0, 0.15, -0.9], [0, 0.14, -0.48], [0, 0.09, -0.1], [0, 0.03, 0.7], [0, 0, 1.7]]],
 };
 
 // =====================================================================================================

@@ -44,6 +44,9 @@ function ouverte(p: Part): Part {
 }
 
 export const hauler: Model = {
+  // chemin des passagers, Porte-faix agenouillé (ventre à KNEEL_GAP du sol : le sol est alors vers y = 2 du modèle) :
+  // du fond de la soute, par la porte arrière, le long de la rampe ouverte jusqu'à son pied, puis un pas au sol
+  exits: [[[0, 2.4, 0.6], [0, 2.36, -2.3], [0, 2.22, -2.98], [0, 2.06, -3.65], [0, 2.0, -4.2]]],
   // bouches : mitrailleuses jumelées de la tourelle, tubes des nacelles de roquettes des flancs
   muzzles: {
     "0": [[0.12, 4.12, 0.88], [-0.12, 4.12, 0.88]],

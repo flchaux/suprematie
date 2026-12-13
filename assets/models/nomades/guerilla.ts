@@ -44,6 +44,12 @@ function galette(c: Vec3): Part[] {
   ];
 }
 
+/** Volet de la goulotte du chariot mineur (charnière à son bord haut). */
+const VOLET = "porte|r:x,110#volet";
+
+/** Largage d'une mine (t_mine_cart) : du râtelier, le long de la goulotte, par le volet, au sol juste derrière. */
+export const SORTIE_MINEUR: Vec3[][] = [[[0, 0.5, -0.35], [0, 0.5, -0.7], [0, 0.27, -1.25], [0, 0, -1.5]]];
+
 /**
  * Chariot mineur (t_mine_cart) : châssis de chariot sur deux chenilles courtes, poste de conduite à l'avant sous un
  * auvent de bâche, et sur le plateau un râtelier de six mines à charge creuse en deux piles, tenu par des sangles ;
@@ -80,10 +86,12 @@ export function chariotMineur(): Part[] {
     ...[-0.18, 0.18].flatMap((x) => [0.5, 0.66, 0.86].flatMap((y) => galette([x, y, -0.35]))),
     ...[-0.18, 0.18].map((x): Part => ({ shape: "box", size: [0.04, 0.5, 0.34], pos: [x, 0.78, -0.35], color: "black", fine: true })),
     { shape: "box", size: [0.82, 0.04, 0.08], pos: [0, 1.0, -0.35], color: "faction" },
-    // goulotte de largage à l'arrière, inclinée vers le sol, et son volet
+    // goulotte de largage à l'arrière, inclinée vers le sol, et son volet : charnière en haut, il se relève de 110° vers
+    // l'arrière quand une mine tombe (pivot « porte|… », render/sorties.ts)
     { shape: "box", size: [0.36, 0.03, 0.6], pos: [0, 0.36, -0.98], rot: [-22, 0, 0], color: "rust" },
     { shape: "box", size: [0.03, 0.1, 0.6], pos: [0.18, 0.4, -0.98], rot: [-22, 0, 0], color: "metal", mirror: true },
-    { shape: "box", size: [0.3, 0.12, 0.03], pos: [0, 0.3, -1.24], rot: [-22, 0, 0], color: "dark" },
+    { use: "axe", pos: [0, 0.356, -1.262], pivot: VOLET },
+    { shape: "box", size: [0.3, 0.12, 0.03], pos: [0, 0.3, -1.24], rot: [-22, 0, 0], color: "dark", parent: VOLET },
     // fanion d'équipe et lanterne ambre sur un montant arrière
     { shape: "cylinder", sides: 5, radius: 0.012, height: 0.55, pos: [0.44, 1.0, -0.72], color: "steel", fine: true },
     { shape: "extrude", profile: [[0, 0], [0.2, -0.05], [0, -0.1]], depth: 0.01, pos: [0.44, 1.25, -0.72], rot: [0, 90, 0], color: "faction" },

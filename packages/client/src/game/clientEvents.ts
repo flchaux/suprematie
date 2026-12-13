@@ -312,6 +312,14 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         }
         break;
       }
+      case EV.UNIT_OUT:
+        // une unité sort de sa source (usine, couveuse, transport…) : elle part du fond et suit son chemin de sortie
+        if (seen(d / TILE, e / TILE)) sc.entities?.addEmerge(a, c, d, e, f.tick);
+        break;
+      case EV.UNIT_IN:
+        // une unité monte à bord : on la dessine encore jusqu'au fond du transport
+        if (seen(d / TILE, e / TILE)) sc.entities?.addBoard(a, c, d, e, f.tick);
+        break;
       case EV.ACID: {
         // flaque d'acide de la Souche : nappe au sol pour toute sa durée
         const x = a / TILE, z = c / TILE;

@@ -90,6 +90,30 @@ export function tourelleArche(genre: 0 | 1 | 2): Part[] {
   return p;
 }
 
+/** Rampe gauche de l'Arche, rangée à plat sous le pont : elle coulisse vers -x (1,37) en montant au ras du pont, puis bascule de 40°. */
+const RAMPE = "porte|r:z,40:0:0.5|t:-1.37,0.07,0:0.5:1#rampe_g";
+/** Milieu de la rampe en z (entre les deux trains de chenilles, au droit de la tente du milieu). */
+const ZR = -0.05;
+
+/**
+ * Rampe de débarquement du flanc gauche (pivot « porte|… », render/sorties.ts) : une tôle rayée rangée dans la caisse,
+ * sous le pont, dont on ne voit fermée que le bec rayé, au ras du pont entre les deux trains de chenilles. Ouverte, elle
+ * sort du flanc, passe au-dessus de la jupe et descend jusqu'au sol.
+ */
+export function rampeArche(): Part[] {
+  const z = ZR;
+  return [
+    { use: "axe", pos: [-1.08, 0.88, z], pivot: RAMPE },
+    { shape: "box", size: [1.37, 0.04, 0.8], pos: [-0.395, 0.88, z], color: "metal", parent: RAMPE },
+    ...[-0.95, -0.7, -0.45, -0.2].map((x): Part => ({ shape: "box", size: [0.08, 0.012, 0.74], pos: [x, 0.902, z], color: "hazard", fine: true, parent: RAMPE })),
+    // bec rayé : au flanc quand la rampe est rangée, au pied quand elle est sortie
+    { shape: "box", size: [0.05, 0.06, 0.8], pos: [-1.055, 0.88, z], color: "hazard", parent: RAMPE },
+  ];
+}
+
+/** Sortie des unités de l'Arche : de la tente du milieu du pont, par le bord gauche du pont, puis la rampe jusqu'au sol. */
+export const SORTIE_ARCHE: Vec3[][] = [[[-0.3, 0.98, ZR], [-1.1, 0.97, ZR], [-2.12, 0.07, ZR], [-2.5, 0, ZR]]];
+
 /** Groupe électrogène posé par l'Arche (« ark_dock », 1 × 1) : générateur sur patins, prise et mât à lanterne. */
 export function groupeArche(): Part[] {
   return [

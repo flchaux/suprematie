@@ -12,9 +12,9 @@ import { fonderieNomade } from "./nomades/fonderie.ts";
 import { assembleurNomade } from "./nomades/assembleur.ts";
 import { raffinerieNomade } from "./nomades/raffinerie.ts";
 import { generateurNomade } from "./nomades/generateur.ts";
-import { souteNomade } from "./nomades/soute.ts";
+import { SORTIE_SOUTE, souteNomade } from "./nomades/soute.ts";
 import { laboratoireNomade } from "./nomades/laboratoire.ts";
-import { atelierNomade } from "./nomades/atelier.ts";
+import { SORTIE_ATELIER, atelierNomade } from "./nomades/atelier.ts";
 import { bastionNomade } from "./nomades/bastion.ts";
 import { poteauNomade } from "./nomades/poteau.ts";
 import { chariotConvoi } from "./nomades/convoi.ts";
@@ -22,14 +22,14 @@ import { chariotBouclier } from "./nomades/bouclier.ts";
 import { mecano } from "./nomades/mecano.ts";
 import { annexesAssembleur, annexesFonderie, annexesForeuse, annexesRaffinerie } from "./nomades/annexes-production.ts";
 import { annexesAtelier, annexesBastion, annexesGenerateur, annexesLaboratoire, annexesSoute } from "./nomades/annexes-service.ts";
-import { ameliorationsArche, CANON, FLAK, groupeArche, tourelleArche } from "./nomades/arche.ts";
-import { remorqueArche } from "./nomades/remorque.ts";
+import { ameliorationsArche, CANON, FLAK, groupeArche, rampeArche, SORTIE_ARCHE, tourelleArche } from "./nomades/arche.ts";
+import { SORTIE_REMORQUE, remorqueArche } from "./nomades/remorque.ts";
 import { droideRoulant } from "./anciens.ts";
 import { empMine } from "./tripode.ts";
-import { baliseSismique, chariotMineur, mineCreuse } from "./nomades/guerilla.ts";
+import { baliseSismique, chariotMineur, mineCreuse, SORTIE_MINEUR } from "./nomades/guerilla.ts";
 import { canonsDroideNomade, equipementDroideNomade } from "./nomades/droide.ts";
 import { matin } from "./nomades/matin.ts";
-import { berger, TELESCOPE } from "./nomades/berger.ts";
+import { berger, SORTIE_BERGER, TELESCOPE } from "./nomades/berger.ts";
 import { bouvier, rivets } from "./nomades/bouvier.ts";
 import { aeration, antenne, boulons, cable, joints } from "./details.ts";
 import { gardian } from "./nomades/gardian.ts";
@@ -64,11 +64,11 @@ export const TRANSH_BUILDING_MODELS: Record<string, Model> = nomades({
   // t_generator : voir nomades/generateur.ts (même gréement que le chenillard, pose déployée)
   t_generator: { parts: [...generateurNomade(false), ...annexesGenerateur(false)] },
   // t_hold : voir nomades/soute.ts (même gréement que le chenillard, pose déployée)
-  t_hold: { parts: [...souteNomade(false), ...annexesSoute(false)] },
+  t_hold: { parts: [...souteNomade(false), ...annexesSoute(false)], exits: SORTIE_SOUTE },
   // t_lab : voir nomades/laboratoire.ts (même gréement que le chenillard, pose déployée)
   t_lab: { parts: [...laboratoireNomade(false), ...annexesLaboratoire(false)] },
   // t_workshop : voir nomades/atelier.ts (même gréement que le chenillard, pose déployée)
-  t_workshop: { parts: [...atelierNomade(false), ...annexesAtelier(false)] },
+  t_workshop: { parts: [...atelierNomade(false), ...annexesAtelier(false)], exits: SORTIE_ATELIER },
   // t_bastion : voir nomades/bastion.ts (même gréement que le chenillard, pose déployée)
   t_bastion: { parts: [...bastionNomade(false), ...annexesBastion(false)] },
   // t_pole : poteau relais planté par le générateur nomade (voir nomades/poteau.ts)
@@ -215,12 +215,16 @@ export const TRANSH_UNIT_MODELS: Record<string, Model> = nomades({
       // haubans du mât
       cable([[-0.45, 2.7, 0.75], [-0.84, 1.55, 1.12]], 0.008, "steel"),
       cable([[-0.45, 2.7, 0.75], [-0.1, 1.55, 0.58]], 0.008, "steel"),
+      // rampe de débarquement du flanc gauche (pivot « porte|… »)
+      ...rampeArche(),
       // améliorations installées : gaillard, bloc arrière, encorbellements (pivots « si:… », voir nomades/arche.ts)
       ...ameliorationsArche(),
     ],
+    // unités produites (sans remorque atelier), tourelles qui sortent et rentrent, chariots de convoi : flanc gauche
+    exits: SORTIE_ARCHE,
   },
   // ark_car : remorque du convoi de l'Arche, qui porte une amélioration de pont ou de soutien (voir nomades/remorque.ts)
-  ark_car: { parts: remorqueArche() },
+  ark_car: { parts: remorqueArche(), exits: SORTIE_REMORQUE },
   // ch_drill : chariot foreuse, la foreuse repliée sur son chariot ; il se déploie en foreuse nomade (voir foreuseNomade).
   // Chenillards : trois variantes du châssis (voir chenillard), le module déployé n'en a pas
   ch_drill: chenillard([...foreuseNomade(true), ...annexesForeuse(true)], 2.5, 1.0, 2.03),
@@ -243,7 +247,7 @@ export const TRANSH_UNIT_MODELS: Record<string, Model> = nomades({
   // t_shaped_mine : mine à charge creuse, la galette de la mine IEM coiffée d'un cône renversé (nomades/guerilla.ts)
   t_shaped_mine: mineCreuse,
   // t_mine_cart : chariot mineur, râtelier de six mines et goulotte de largage (nomades/guerilla.ts)
-  t_mine_cart: { parts: chariotMineur() },
+  t_mine_cart: { parts: chariotMineur(), exits: SORTIE_MINEUR },
   // t_roll_droid : le droïde roulant (voir anciens.ts) en métal rouillé ; déployé, une bâche roulée sanglée sur la
   // coque dorsale et un fanion d'équipe sur une antenne, comme les autres équipages nomades ; laser simple d'origine,
   // canons et équipement selon ses améliorations (nomades/droide.ts)
@@ -435,7 +439,7 @@ export const TRANSH_UNIT_MODELS: Record<string, Model> = nomades({
   // mastiff : Mâtin, quadrupède d'assaut (voir nomades/matin.ts)
   mastiff: { parts: matin() },
   // shepherd : Berger, marcheur géant de commandement (voir nomades/berger.ts) ; ses jambes télescopiques le soulèvent
-  shepherd: { parts: berger(), lift: { shepherd_legs: TELESCOPE } },
+  shepherd: { parts: berger(), lift: { shepherd_legs: TELESCOPE }, exits: SORTIE_BERGER },
   // drover : Bouvier, bipède d'assaut (voir nomades/bouvier.ts)
   drover: { parts: bouvier() },
   // herder : Gardian, grand bipède d'assaut à épaules armées (voir nomades/gardian.ts)

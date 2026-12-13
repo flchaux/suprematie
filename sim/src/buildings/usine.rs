@@ -158,16 +158,14 @@ pub(super) fn tick_factory(w: &mut World, b: usize) {
             let bb = &w.buildings[b];
             let (bw, bh) = bb.size();
             let (fx, fy) = front_tile(bb.x, bb.y, bw, bh, bb.dir);
-            let (mut sx, mut sy) = (fx * TILE + TILE / 2, fy * TILE + TILE / 2);
-            if def.layer == Layer::Air {
-                let c = bb.center();
-                sx = c.0;
-                sy = c.1;
-            }
+            // (un appareil aussi : il sort du hangar, roule sur la piste et décolle devant l'usine, voir sorties.rs)
+            let (sx, sy) = (fx * TILE + TILE / 2, fy * TILE + TILE / 2);
             let rally = bb.rally;
             let id = w.spawn_unit(kind, owner as u8, sx, sy);
             let s = slot_of(id);
             w.units.facing[s] = (bb_dir_angle(w.buildings[b].dir)) as u16;
+            // elle sort visiblement par la porte du modèle de l'usine (rendu seul)
+            crate::sorties::from_building(w, id, b);
             // posture que l'usine donne à ses unités neuves (postures.rs)
             let stance = w.buildings[b].stance;
             crate::postures::give(w, s, stance);

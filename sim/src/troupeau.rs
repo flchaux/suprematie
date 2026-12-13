@@ -311,6 +311,8 @@ fn bay(w: &mut World, s: usize) {
     let (fx, fy) = buildings::free_spot_near(w, bx, by, crate::units::pass_mask(udef(U_MASTIFF).layer));
     let master = w.unit_id(s);
     let id = w.spawn_unit(U_MASTIFF, owner, fx, fy);
+    // il descend de la baie d'assemblage du Berger (rendu seul)
+    crate::sorties::from_unit(w, id, s);
     let d = slot_of(id);
     w.units.facing[d] = w.units.facing[s];
     let stance = w.units.cold[s].stance;

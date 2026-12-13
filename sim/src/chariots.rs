@@ -80,6 +80,10 @@ pub(crate) fn spawn_cart(w: &mut World, home: Store) -> Option<usize> {
     let id = w.spawn_unit(U_T_CART, owner, x, y);
     let s = w.unit(id)?;
     w.units.cold[s].parent = home.id(w);
+    match home {
+        Store::B(h) => crate::sorties::from_building(w, id, h),
+        Store::U(a) => crate::sorties::from_unit(w, id, a),
+    }
     Some(s)
 }
 

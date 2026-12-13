@@ -38,6 +38,12 @@ export const EV = {
   UNIT_CREATED: 10, SHIELD_HIT: 11, TELEPORT: 12, FIRE: 13, INTERCEPT: 14, ORBITAL: 15, GAME_OVER: 16, PROMOTED: 17, GIFT: 18, ATTACKED: 19, FACTORY_STARVED: 20, FUEL_LOW: 41, FUEL_DRY: 42, SHARDS: 43, EPPZ: 44, DEPLOY_FAILED: 45, NO_DEPOT: 46, TAMED: 47,
   /** éclosion d'un œuf de la Souche : x, y, type de l'œuf | type de l'organisme << 8, joueur | orientation << 8 */
   HATCH: 48,
+  /** une unité sort visiblement de sa source (usine, couveuse, nid, porteur, transport qui débarque) : identifiant de
+   * l'unité, source (type, bits 0-7 | 1 << 8 si c'est une unité | orientation << 16 : `facing`, ou `dir` d'un bâtiment),
+   * x, y du centre de la source (sim/src/sorties.rs) */
+  UNIT_OUT: 120,
+  /** une unité monte à bord d'un transport (ou rentre dans sa remorque, son atelier) : mêmes mots que UNIT_OUT */
+  UNIT_IN: 121,
   /** Transhumants : butin pris sur une victime détruite : (x, y, joueur, objets récupérés) */
   LOOT: 49,
   /** Souche : flaque d'acide (x, y, rayon, joueur | durée en ticks << 8) */

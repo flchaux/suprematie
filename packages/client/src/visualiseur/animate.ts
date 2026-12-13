@@ -4,7 +4,7 @@
 // droïde), marche d'un bâtiment (pièces qui tournent), ouverture d'un portail (battants). Les pièces « rotor »,
 // « hélice »… tournent toujours, comme en jeu. Module pur : testé dans packages/client/test/visualiseur.test.ts.
 import * as THREE from "three/webgpu";
-import { depMatrix, parseCond, parseDep, parseRecoil, parseStrike, parseWheel, recoilPhase, strikePhase, wheelAngle, type BuiltModel, type DepStep, type PivotCond, type Recoil, type Strike } from "../models/generator.ts";
+import { depMatrix, doorMatrix, parseCond, parseDep, parseDoor, parseRecoil, parseStrike, parseWheel, recoilPhase, strikePhase, wheelAngle, type BuiltModel, type DepStep, type PivotCond, type Recoil, type Strike } from "../models/generator.ts";
 import { ankleKnee, halfStride, isHip, kneeHip, legAngles, legFold, type LegFold, legCode, splayAngles, splayStride, stanceDrop, stepSurge, surgeCadence, surgeMax, type LegAngles, type Splay, type SplayAngles } from "../render/gait.ts";
 import { splayLegs, splayMatrix } from "../render/splayLegs.ts";
 import { kneelDrop, legFolds, legMatrix } from "../render/legChain.ts";
@@ -40,6 +40,8 @@ export interface PivotRole {
   leaf: number;
   /** patte écartée (« patte… », « pgenou… »), null sinon */
   splay: Splay | null;
+  /** porte (« porte|… ») : ses étapes d'ouverture, null sinon (render/sorties.ts) */
+  door: DepStep[] | null;
 }
 
 export function pivotRoles(built: BuiltModel): PivotRole[] {
@@ -73,12 +75,13 @@ export function pivotRoles(built: BuiltModel): PivotRole[] {
       wheel: parseWheel(name),
       leaf: /^battant_g/.test(name) ? 1 : /^battant_d/.test(name) ? -1 : 0,
       splay: splays.get(name) ?? null,
+      door: parseDoor(name),
     };
   });
 }
 
 /** Pièce qui suit le haut du corps (tourelle) : ni rôle particulier ni pièce fixe. */
-const aims = (r: PivotRole) => !r.fixed && !r.spin && !r.wave && !r.leg && !r.mode && !r.slide && !r.dep && !r.wheel && !r.leaf;
+const aims = (r: PivotRole) => !r.fixed && !r.spin && !r.wave && !r.leg && !r.mode && !r.slide && !r.dep && !r.wheel && !r.leaf && !r.door;
 
 /**
  * Animations que le modèle peut jouer, « Repos » d'abord. `building` : classe du bâtiment (`BClass`), ou null pour une
@@ -88,7 +91,11 @@ export function animsFor(roles: PivotRole[], building: { turret: boolean } | nul
   const out: Anim[] = [{ key: "rest", label: "Repos" }];
   if (building) {
     if (roles.some((r) => r.leaf)) out.push({ key: "open", label: "Ouvrir et fermer" });
-    else if (roles.some((r) => !r.fixed && r.mode !== 4)) out.push(building.turret ? { key: "aim", label: "Viser" } : { key: "work", label: "En marche" });
+    else {
+      // portes (« porte|… ») : elles s'ouvrent quand une unité sort du bâtiment
+      if (roles.some((r) => r.door)) out.push({ key: "open", label: "Ouvrir et fermer" });
+      if (roles.some((r) => !r.fixed && r.mode !== 4 && !r.door)) out.push(building.turret ? { key: "aim", label: "Viser" } : { key: "work", label: "En marche" });
+    }
     return out;
   }
   const legs = roles.some((r) => r.leg);
@@ -98,6 +105,7 @@ export function animsFor(roles: PivotRole[], building: { turret: boolean } | nul
   const strike = roles.some((r) => r.strike);
   if (fire || strike) out.push({ key: "fire", label: fire && strike ? "Tir et frappe" : fire ? "Tir" : "Frappe" });
   if (roles.some((r) => r.dep || r.mode === 2 || r.mode === 3)) out.push({ key: "deploy", label: "Déploiement" });
+  if (roles.some((r) => r.door)) out.push({ key: "open", label: "Ouvrir et fermer" });
   return out;
 }
 
@@ -207,6 +215,7 @@ export function pivotMatrix(r: PivotRole, st: AnimState, s: number, turretAt: TH
   const o = r.origin;
   out.makeTranslation(o.x, o.y, o.z);
   if (building) {
+    if (r.door) return out.multiply(doorMatrix(r.door, st.open, 1));
     const rot = r.fixed ? 0 : r.leaf ? leafAngle(r.leaf, st.open) : r.mode === 4 ? st.t * 1.5 : st.torso || st.work;
     return out.multiply(M.makeRotationY(rot));
   }
@@ -242,6 +251,8 @@ export function pivotMatrix(r: PivotRole, st: AnimState, s: number, turretAt: TH
     out.multiply(M.makeRotationX(st.phase * 0.9));
   } else if (r.mode === 2) {
     // pattes du droïde : elles grandissent depuis le centre (plus bas)
+  } else if (r.door) {
+    out.multiply(doorMatrix(r.door, st.open, 1));
   } else if (r.dep) {
     out.multiply(depMatrix(r.dep, st.dep, 1));
   } else if (r.slide > 0) {

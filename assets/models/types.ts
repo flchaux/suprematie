@@ -138,4 +138,12 @@ export interface Model {
    * bouches : les canons tirent chacun leur tour. Absent : calculées d'après le modèle (render/muzzles.ts).
    */
   muzzles?: Record<string, Vec3[]>;
+  /**
+   * Chemins de sortie (unités du modèle, avant +z, sol en y = 0) : une unité qui naît de ce bâtiment ou de cette unité
+   * (usine, couveuse, porte-avions, transport qui débarque…) part du premier point, au fond, suit les suivants jusqu'au
+   * pied de la porte ou de la rampe, puis rejoint sa place ; une unité qui monte à bord fait le chemin inverse. Plusieurs
+   * chemins : chaque unité prend le sien (baies d'un hangar). Absent : du centre vers la façade (bâtiment) ou vers
+   * l'arrière (unité). Les portes sont des pivots « porte|… » (voir parseDoor dans le générateur). Voir render/sorties.ts.
+   */
+  exits?: Vec3[][];
 }

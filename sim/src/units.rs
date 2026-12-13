@@ -1495,6 +1495,8 @@ pub fn load_unit(w: &mut World, carrier: usize, t: usize) {
     let tid = w.unit_id(t);
     w.units.cold[t].carried_by = cid;
     w.units.cold[carrier].cargo.push(tid);
+    // il monte à bord par la porte arrière (rendu seul)
+    crate::sorties::board(w, tid, carrier);
 }
 
 /// Navette : rayon autour du point d'embarquement où les unités qui attendent sont prises (sous-unités).
@@ -1591,25 +1593,25 @@ fn ferry_step(w: &mut World, s: usize, ax: i32, ay: i32, bx: i32, by: i32) {
     }
 }
 
-/// Porte-faix : ticks pendant lesquels il s'agenouille (jambes pliées, ventre au sol) avant que la rampe s'ouvre et que
-/// ses passagers débarquent (1,5 s).
-pub const HAULER_KNEEL: u16 = 30;
+/// Transport qui débarque : ticks pendant lesquels il se pose avant que sa porte s'ouvre et que ses passagers
+/// descendent (1,5 s) : le Porte-faix s'agenouille (jambes pliées, ventre au sol), un transport aérien atterrit, le
+/// marcheur de siège s'arrête et ouvre sa soute.
+pub const UNLOAD_TICKS: u16 = 30;
 
-/// Porte-faix en train de s'agenouiller pour débarquer : pas encore posé, et son compte de ticks a commencé (bits 1 et
+/// Transport en train de se poser pour débarquer : pas encore posé, et son compte de ticks a commencé (bits 1 et
 /// suivants de `UnitCold::timer`, le bit 0 restant à la navette ; ordre de débarquement ou navette chargée au point B).
 pub fn kneeling(w: &World, s: usize) -> bool {
     let c = &w.units.cold[s];
-    w.units.kind[s] == U_HAULER && !c.deployed && c.timer >= 2 && (c.timer & 1 == 1 || matches!(c.orders.first(), Some(Order::Unload { .. })))
+    udef(w.units.kind[s]).carry > 0 && !c.deployed && c.timer >= 2 && (c.timer & 1 == 1 || matches!(c.orders.first(), Some(Order::Unload { .. })))
 }
 
-/// Débarque tout le chargement au point d'arrivée ; vrai quand c'est fait. Le Porte-faix s'agenouille d'abord
-/// (HAULER_KNEEL ticks), puis débarque et reste posé (`deployed`) jusqu'à ce qu'il reparte ; les autres transports
-/// débarquent tout de suite.
+/// Débarque tout le chargement au point d'arrivée ; vrai quand c'est fait. Le transport se pose d'abord
+/// (UNLOAD_TICKS ticks), puis débarque et reste posé (`deployed`) jusqu'à ce qu'il reparte.
 fn kneel_unload(w: &mut World, s: usize) -> bool {
-    if w.units.kind[s] == U_HAULER && !w.units.cold[s].deployed && !w.units.cold[s].cargo.is_empty() {
+    if udef(w.units.kind[s]).carry > 0 && !w.units.cold[s].deployed && !w.units.cold[s].cargo.is_empty() {
         let c = &mut w.units.cold[s];
         c.timer += 2;
-        if c.timer >> 1 < HAULER_KNEEL {
+        if c.timer >> 1 < UNLOAD_TICKS {
             return false;
         }
         c.deployed = true;
@@ -1619,20 +1621,31 @@ fn kneel_unload(w: &mut World, s: usize) -> bool {
     true
 }
 
+/// Les passagers descendent par la porte arrière du transport : rangées de quatre derrière lui, tournés vers
+/// l'arrière ; chacun sort visiblement par la soute (sorties.rs).
 pub fn unload_all(w: &mut World, carrier: usize) {
     let cargo = std::mem::take(&mut w.units.cold[carrier].cargo);
     let (x, y) = (w.units.x[carrier], w.units.y[carrier]);
+    let a = w.units.facing[carrier];
+    let (ca, sa) = (w.trig.cos(a) as i64, w.trig.sin(a) as i64);
+    let back = udef(w.units.kind[carrier]).radius as i64;
+    let (mx, my) = (w.map.w * TILE - 1, w.map.h * TILE - 1);
     for (i, id) in cargo.into_iter().enumerate() {
         if let Some(t) = w.unit(id) {
             let m = pass_mask(udef(w.units.kind[t]).layer);
-            let ox = x + ((i as i32 % 4) - 2) * TILE;
-            let oy = y + ((i as i32 / 4) - 1) * TILE;
-            let (fx, fy) = buildings::free_spot_near(w, ox, oy, m);
+            // recul derrière la porte, écart sur le côté
+            let r = back + TILE as i64 * (1 + i as i64 / 4);
+            let l = TILE as i64 * (2 * (i as i64 % 4) - 3) / 2;
+            let ox = x + ((-ca * r - sa * l) / 16384) as i32;
+            let oy = y + ((-sa * r + ca * l) / 16384) as i32;
+            let (fx, fy) = buildings::free_spot_near(w, ox.clamp(0, mx), oy.clamp(0, my), m);
             w.units.x[t] = fx;
             w.units.y[t] = fy;
             w.units.px[t] = fx;
             w.units.py[t] = fy;
+            w.units.facing[t] = a.wrapping_add(32768);
             w.units.cold[t].carried_by = NONE;
+            crate::sorties::from_unit(w, id, carrier);
         }
     }
 }
@@ -1734,9 +1747,24 @@ fn special(w: &mut World, s: usize) {
                     w.units.cold[s].children += 1;
                     let (x, y) = (w.units.x[s], w.units.y[s]);
                     let m = pass_mask(udef(child).layer);
-                    let (fx, fy) = if m == 0xff { (x, y) } else { buildings::free_spot_near(w, x, y + 4 * TILE, m) };
+                    // robot de ligne : il descend par la soute arrière de la forteresse, derrière elle ; un appareil
+                    // décolle du pont ou d'une baie de hangar (la sortie se voit au rendu, voir sorties.rs)
+                    let a = w.units.facing[s];
+                    let bx = x - (w.trig.cos(a) as i64 * 4 * TILE as i64 / 16384) as i32;
+                    let by = y - (w.trig.sin(a) as i64 * 4 * TILE as i64 / 16384) as i32;
+                    let (mx, my) = (w.map.w * TILE - 1, w.map.h * TILE - 1);
+                    let (fx, fy) = if kind == U_CARRIER {
+                        // intercepteur : il décolle du pont et file au-delà de l'étrave
+                        let r = udef(kind).radius as i64 + TILE as i64;
+                        ((x + (w.trig.cos(a) as i64 * r / 16384) as i32).clamp(0, mx), (y + (w.trig.sin(a) as i64 * r / 16384) as i32).clamp(0, my))
+                    } else if m == 0xff {
+                        (x, y)
+                    } else {
+                        buildings::free_spot_near(w, bx.clamp(0, mx), by.clamp(0, my), m)
+                    };
                     let pid = w.unit_id(s);
                     let id = w.spawn_unit(child, owner as u8, fx, fy);
+                    crate::sorties::from_unit(w, id, s);
                     let cs = slot_of(id);
                     let stance = w.units.cold[s].stance;
                     crate::postures::give(w, cs, stance);
