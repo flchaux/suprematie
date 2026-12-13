@@ -5,7 +5,7 @@
 // « hélice »… tournent toujours, comme en jeu. Module pur : testé dans packages/client/test/visualiseur.test.ts.
 import * as THREE from "three/webgpu";
 import { depMatrix, parseCond, parseDep, parseRecoil, parseStrike, parseWheel, recoilPhase, strikePhase, wheelAngle, type BuiltModel, type DepStep, type PivotCond, type Recoil, type Strike } from "../models/generator.ts";
-import { halfStride, isHip, kneeHip, legAngles, legCode, splayAngles, splayStride, splaySurge, stanceDrop, type LegAngles, type Splay, type SplayAngles } from "../render/gait.ts";
+import { halfStride, isHip, kneeHip, legAngles, legCode, splayAngles, splayStride, stanceDrop, stepSurge, surgeCadence, surgeMax, type LegAngles, type Splay, type SplayAngles } from "../render/gait.ts";
 import { splayLegs, splayMatrix } from "../render/splayLegs.ts";
 import { leafAngle } from "../render/gateAnim.ts";
 
@@ -160,11 +160,14 @@ export function bodyDrop(roles: PivotRole[], built: BuiltModel, st: AnimState): 
 }
 
 /**
- * Avance du corps (unités du modèle, vers l'avant) d'un modèle à pattes écartées : par poussées, au rythme des pattes
- * posées, comme en jeu (gait.ts, splaySurge) ; `stride` : demi-pas (cases), `s` : échelle du modèle (cases par unité).
+ * Avance du corps (unités du modèle, vers l'avant) d'un modèle à jambes : par poussées, au rythme des pieds posés,
+ * comme en jeu (gait.ts, stepSurge : moins pour un bipède, rien pour une unité aux pas rapides) ; `stride` : demi-pas
+ * (cases), `s` : échelle du modèle (cases par unité), `speed` : vitesse de marche (cases/s, voir animState).
  */
-export function bodySurge(roles: PivotRole[], st: AnimState, stride: number, s: number): number {
-  return st.amp && roles.some((r) => r.splay) ? (splaySurge(st.phase) * stride * st.amp) / s : 0;
+export function bodySurge(roles: PivotRole[], st: AnimState, stride: number, s: number, speed: number): number {
+  if (!st.amp) return 0;
+  const k = surgeMax(roles.filter((r) => isHip(r.name)).length, roles.some((r) => r.splay));
+  return k ? (stepSurge(st.phase) * stride * st.amp * k * surgeCadence(Math.max(0.8, speed) / Math.max(0.05, stride))) / s : 0;
 }
 
 const LEG: LegAngles = { hip: 0, knee: 0 };

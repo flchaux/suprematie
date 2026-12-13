@@ -196,7 +196,13 @@ export class Entities {
   /** dist : cases parcourues (chenilles) ; pack, packTick : déploiement (1) ou repli (2) d'un chenillard, et son tick de début */
   /** born : temps de simulation (s) où l'organisme est sorti de son œuf ou de sa chrysalide (il grandit pendant
    * BIRTH_TIME) ; kind : type de l'unité (une métamorphose le change sans changer l'identifiant) */
-  anim = new Map<number, { phase: number; /** enveloppe de marche (0 repos, 1 marche ; gait.ts) */ amp?: number; torso: number; seen: number; dep?: number; lx?: number; lz?: number; warp?: number; dist?: number; pack?: number; packTick?: number; born?: number; hit?: number; hitTick?: number; kind?: number }>();
+  /**
+   * Pas des grandes unités de l'image (units.ts : un groupe de pieds vient de se poser) : position (cases), force
+   * (gait.ts, stepWeight), machine ou organisme. Le client en tire le grondement et la secousse de la caméra.
+   */
+  steps = Array.from({ length: 24 }, () => ({ x: 0, z: 0, w: 0, metal: true }));
+  nSteps = 0;
+  anim = new Map<number, { phase: number; /** poses de pied comptées (gait.ts, footfalls) */ steps?: number; /** enveloppe de marche (0 repos, 1 marche ; gait.ts) */ amp?: number; torso: number; seen: number; dep?: number; lx?: number; lz?: number; warp?: number; dist?: number; pack?: number; packTick?: number; born?: number; hit?: number; hitTick?: number; kind?: number }>();
   /** éclosions récentes (t0 : temps de simulation, s) : l'organisme qui apparaît là sort de son œuf */
   hatches: { x: number; z: number; t0: number }[] = [];
   /** coques vides des œufs éclos : elles se fanent puis rentrent dans le sol (voir eggAnim.ts) */
@@ -668,6 +674,7 @@ export class Entities {
       // portes ouvertes : celles de l'image précédente, que la passe des bâtiments remplace par celles de cette image
       gates: this.openGates,
     };
+    this.nSteps = 0;
     drawUnits(this, ctx);
     this.marks.update(this, ctx);
     drawGhosts(this, ctx);

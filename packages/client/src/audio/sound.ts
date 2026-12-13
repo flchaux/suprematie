@@ -7,7 +7,7 @@
 // l'écho d'un terrain ouvert (convolution), puis rejoint un bus commun compressé : une grosse bataille
 // reste lisible. Le nombre de voix de combat est plafonné.
 
-import { boomClass, BOOM_MIX, BOOM_NUKE, ORBITAL_MIX, PROJ_DEPLOY, runJob, shotMix, shotSpec, specKey, type Mix, type SynthJob, type SynthResult } from "./synth.ts";
+import { boomClass, BOOM_MIX, BOOM_NUKE, ORBITAL_MIX, PROJ_DEPLOY, runJob, shotMix, shotSpec, specKey, stepClass, STEP_MIX, type Mix, type SynthJob, type SynthResult } from "./synth.ts";
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -415,6 +415,18 @@ export const sfx = {
     const r = take("b" + cls, m, { kind: "boom", cls });
     if (r) voice(r.buf, near, pan, r.gain * boomLoudness(power), m.wet, 0, 0.94 + 0.12 * Math.random());
   },
+  /**
+   * Pas d'une grande unité qui marche (render/entities/units.ts) : `size` de 0 (2,5 cases) à 1 (les plus grandes),
+   * `metal` : machine (sinon organisme). Une même classe ne sonne pas plus de onze fois par seconde (une armée qui
+   * marche gronde sans s'empiler).
+   */
+  step(size: number, metal: boolean, near: number, pan = 0): void {
+    const cls = stepClass(size, metal);
+    if (near <= 0.06 || volume <= 0 || !throttle("p" + cls, 90)) return;
+    const m = STEP_MIX[cls];
+    const r = take("p" + cls, m, { kind: "step", cls });
+    if (r) voice(r.buf, near, pan, r.gain, m.wet, 0, 0.93 + 0.14 * Math.random());
+  },
   /** Frappe d'un rayon instantané (canon orbital). */
   strike(near: number, pan = 0): void {
     if (near <= 0.04 || volume <= 0 || !throttle("o", 400)) return;
@@ -437,6 +449,7 @@ export const sfx = {
     }
     for (let cls = 4; cls <= BOOM_NUKE; cls++) ask("b" + cls, 0, { kind: "boom", cls }, false);
     ask("o", 0, { kind: "orbital" }, false);
+    for (let cls = 0; cls < STEP_MIX.length; cls++) ask("p" + cls, 0, { kind: "step", cls }, false);
     const dep = shotSpec(DEPLOY_SOUND);
     ask("s" + specKey(dep), 0, { kind: "shot", spec: dep }, false);
   },

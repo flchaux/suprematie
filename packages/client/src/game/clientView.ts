@@ -8,6 +8,7 @@ import { UNIT_WORDS, BUILDING_WORDS } from "@supreme/shared";
 import * as Ord from "@supreme/shared/orders.ts";
 import type { PowerZones } from "@supreme/shared";
 import { groundHeight } from "../render/terrain.ts";
+import { sfx } from "../audio/sound.ts";
 import { ui, pushMessage, hasTechUI } from "./state.svelte.ts";
 import { keymap, kb, keyOf } from "./keys.svelte.ts";
 import { keyboardPan, type FocusLike } from "./heldKeys.ts";
@@ -42,6 +43,29 @@ function selectionPins(gc: GameClient): number[] {
   return pins;
 }
 
+/**
+ * Pas des grandes unités de l'image (Entities.steps) : grondement, plus fort près du point regardé et de près (mêmes
+ * règles que les sons de combat, clientEvents.ts), et secousse de la caméra quand le pas est tout près.
+ */
+function heavySteps(gc: GameClient): void {
+  const sc = gc.scene;
+  const en = sc?.entities;
+  if (!sc || !en || !en.nSteps) return;
+  const cam = sc.target;
+  const high = 1 - 0.5 * Math.min(1, Math.max(0, (sc.distance - 30) / 220));
+  const el = gc.canvasEl;
+  for (let i = 0; i < en.nSteps; i++) {
+    const s = en.steps[i];
+    const near = Math.max(0, 1 - Math.hypot(s.x - cam.x, s.z - cam.z) / (sc.distance * 1.2 + 20)) * high;
+    let pan = 0;
+    if (el && gc.map && sc.project(s.x, groundHeight(gc.map, s.x, s.z), s.z, PAN_PT)) pan = Math.max(-1, Math.min(1, (PAN_PT.x / Math.max(1, el.clientWidth)) * 2 - 1));
+    sfx.step(s.w, s.metal, near, pan);
+    // secousse : seulement près, et d'autant plus que l'unité est grande
+    sc.addShake(s.w * near * near * near * 0.9);
+  }
+}
+const PAN_PT = { x: 0, y: 0 };
+
 // ---------- boucle d'affichage ----------
 export function loop(gc: GameClient, now: number): void {
   requestAnimationFrame((t) => loop(gc, t));
@@ -56,7 +80,10 @@ export function loop(gc: GameClient, now: number): void {
   const alpha = !gc.frame ? 0 : paused ? 1 : Math.min(1, ((performance.now() - gc.frameTime) * ui.speed) / 50);
   sc.paused = paused;
   const myTeam = gc.frame?.players[ui.me]?.team ?? -1;
-  if (!NORENDER) sc.render(gc.frame, alpha, ui.me, myTeam, gc.selected, dt, ui.spectator, ui.fog);
+  if (!NORENDER) {
+    sc.render(gc.frame, alpha, ui.me, myTeam, gc.selected, dt, ui.spectator, ui.fog);
+    if (!paused) heavySteps(gc);
+  }
   // zone vue envoyée au Worker
   const r = sc.viewRect();
   gc.worker?.postMessage({ type: "view", x0: Math.floor(r[0]), y0: Math.floor(r[1]), x1: Math.ceil(r[2]), y1: Math.ceil(r[3]), detail: sc.strategic ? 0 : sc.distance > 150 ? 1 : 2, player: ui.me, pins: selectionPins(gc) });

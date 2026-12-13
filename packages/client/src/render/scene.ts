@@ -372,6 +372,15 @@ export class GameScene {
     this.target.y = groundHeight(m, this.target.x, this.target.z);
   }
 
+  /**
+   * Secousse de la caméra (0 à 1 ; pas d'une grande unité tout près, voir game/clientView.ts) : elle retombe en un
+   * dixième de seconde environ. La caméra tressaute surtout de haut en bas, d'autant plus qu'elle est près du sol.
+   */
+  shake = 0;
+  addShake(k: number): void {
+    this.shake = Math.min(1, Math.max(this.shake, k));
+  }
+
   updateCamera(): void {
     this.clampCamera();
     // plus on s'éloigne, plus la vue se redresse vers le dessus
@@ -381,6 +390,11 @@ export class GameScene {
     const off = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(tilt) * d, Math.sin(tilt) * d, Math.cos(this.yaw) * Math.cos(tilt) * d);
     this.camera.position.copy(this.target).add(off);
     this.camera.lookAt(this.target);
+    if (this.shake > 0.003) {
+      const a = this.shake * Math.min(0.5, d * 0.006);
+      this.camera.position.y += a * Math.sin(this.time * 71);
+      this.camera.position.x += a * 0.35 * Math.sin(this.time * 53 + 1.3);
+    }
     this.camera.near = Math.max(0.3, d / 200);
     this.camera.updateProjectionMatrix();
   }
@@ -766,6 +780,7 @@ export class GameScene {
   render(frame: Frame | null, alpha: number, me: number, myTeam: number, selected: Set<number>, dt: number, spectator: boolean, fog = true): void {
     const t0 = performance.now();
     this.time += dt;
+    this.shake *= Math.exp(-dt / 0.09);
     this.updateCamera();
     this.updateShadow();
     // pas de brouillard pour un spectateur, ni dans une partie lancée sans brouillard de guerre

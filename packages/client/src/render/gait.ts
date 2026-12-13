@@ -64,22 +64,60 @@ export const SPLAY_MAX = 0.75;
 export const SPLAY_STRIDE = 0.6;
 
 /**
- * Part du déplacement d'une unité à pattes écartées qui suit l'élan des pattes posées : 0, le corps avance à vitesse
- * constante (celle de la simulation) ; 1, il avance exactement à la vitesse où les pieds posés reculent (au plus vite
- * au milieu de la poussée, arrêté quand les deux trépieds se relaient). Un peu moins de 1 : il ralentit sans s'arrêter.
+ * Part du déplacement d'une unité à jambes qui suit l'élan des pieds posés : 0, le corps avance à vitesse constante
+ * (celle de la simulation) ; 1, il avance exactement à la vitesse où les pieds posés reculent (au plus vite au milieu
+ * de l'appui, arrêté quand les pieds se relaient). Pattes écartées (araignée) : 0,85, il ralentit sans s'arrêter ;
+ * quatre jambes ou plus : 0,6 ; bipède : 0,3 (un robot qui marche garde son élan, un à-coup plus fort le ferait boiter).
  */
 export const SPLAY_SURGE = 0.85;
+export const MULTI_SURGE = 0.6;
+export const BIPED_SURGE = 0.3;
+
+/** Poussée au plus d'une unité à `hips` cuisses (« jambe… » ou « patte… »), écartées ou non (voir SPLAY_SURGE). */
+export function surgeMax(hips: number, splayed: boolean): number {
+  return hips === 0 ? 0 : splayed ? SPLAY_SURGE : hips >= 4 ? MULTI_SURGE : BIPED_SURGE;
+}
 
 /**
- * Avance du corps d'une unité à pattes écartées sur sa position de la simulation, en demi-pas (multiplier par
- * `splayStride` et par l'amplitude de marche), à la phase `phase`. Le pied posé recule à une vitesse en |cos phase| :
- * le corps qui le suit avance de (π/2)·|cos| demi-pas par π de phase au lieu de 1. L'écart, (π/2)·sin p − p sur
- * chaque demi-pas p ∈ [−π/2, π/2], revient à 0 à chaque relève : en moyenne, l'unité est où la simulation la met
- * (±0,11 demi-pas au plus).
+ * Part de la poussée gardée selon la cadence (demi-pas par seconde) : entière jusqu'à 2,5 (araignée de siège : 2),
+ * nulle à partir de 5. Une petite unité rapide fait des pas courts et nombreux (robot de ligne : 9 par seconde) : ses
+ * à-coups deviendraient une vibration.
  */
-export function splaySurge(phase: number): number {
+export function surgeCadence(halfStepsPerSec: number): number {
+  return Math.max(0, Math.min(1, (5 - halfStepsPerSec) / 2.5));
+}
+
+/**
+ * Avance du corps d'une unité à jambes sur sa position de la simulation, en demi-pas, pour une poussée entière (la
+ * multiplier par la longueur du demi-pas, l'amplitude de marche, `surgeMax` et `surgeCadence`), à la phase `phase`. Le
+ * pied posé recule à une vitesse en |cos phase| (`legAngles`, `splayAngles`) : le corps qui le suit avance de
+ * (π/2)·|cos| demi-pas par π de phase au lieu de 1. L'écart, ((π/2)·sin p − p) / π sur chaque demi-pas
+ * p ∈ [−π/2, π/2], revient à 0 à chaque relève et au milieu de chaque appui : en moyenne, l'unité est où la simulation
+ * la met (±0,105 demi-pas au plus).
+ */
+export function stepSurge(phase: number): number {
   const p = phase - Math.PI * Math.round(phase / Math.PI);
-  return (SPLAY_SURGE / Math.PI) * ((Math.PI / 2) * Math.sin(p) - p);
+  return ((Math.PI / 2) * Math.sin(p) - p) / Math.PI;
+}
+
+/** Poussée d'une unité à pattes écartées (araignée de siège), sans réduction de cadence. */
+export function splaySurge(phase: number): number {
+  return SPLAY_SURGE * stepSurge(phase);
+}
+
+/**
+ * Nombre de poses de pied depuis la phase 0 : il augmente de 1 chaque fois qu'un groupe de pieds se pose (début de
+ * l'appui des jambes de phase 1 à −π/2, de phase 2 à π/2, modulo 2π).
+ */
+export function footfalls(phase: number): number {
+  return Math.floor(phase / Math.PI + 0.5);
+}
+
+/** Taille (cases) à partir de laquelle une unité qui marche gronde et soulève la poussière à chaque pas. */
+export const HEAVY_STEP = 2.5;
+/** Force du pas d'une unité de `size` cases : 0 en dessous de HEAVY_STEP, de 0,25 à 1 (8 cases et plus). */
+export function stepWeight(size: number): number {
+  return size < HEAVY_STEP ? 0 : Math.min(1, 0.25 + (0.75 * (size - HEAVY_STEP)) / (8 - HEAVY_STEP));
 }
 
 /** Distance parcourue pendant un demi-pas, pour des pattes écartées dont les hanches sont à `hipY` du sol. */

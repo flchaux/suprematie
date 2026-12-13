@@ -3,7 +3,7 @@
 import * as THREE from "three/webgpu";
 import { modelTop, parseCond, parseDep, parseRecoil, parseStrike, parseWheel, type buildModel, type DepStep, type PivotCond, type Recoil, type Strike } from "../../models/generator.ts";
 import { teamGeometry, teamInstancedMesh, type TeamMesh } from "../materials.ts";
-import { isHip, kneeHip, legCode, type Splay } from "../gait.ts";
+import { isHip, kneeHip, legCode, surgeMax, type Splay } from "../gait.ts";
 import { splayLegs } from "../splayLegs.ts";
 import { sendRange } from "./common.ts";
 
@@ -76,6 +76,12 @@ export class KindMesh {
   get splayed(): boolean {
     if (this.splayV === null) this.splayV = this.built.pivots.some((p) => /^patte/.test(parseCond(p.name)?.base ?? p.name));
     return this.splayV;
+  }
+  private surgeV: number | null = null;
+  /** poussée au plus du corps en marche (gait.ts, surgeMax : pattes écartées, quatre jambes ou plus, bipède) */
+  get surge(): number {
+    if (this.surgeV === null) this.surgeV = surgeMax(this.built.pivots.filter((p) => isHip(parseCond(p.name)?.base ?? p.name)).length, this.splayed);
+    return this.surgeV;
   }
   /** niveau de détail réduit (caméra lointaine) : géométries sans les pièces fines */
   lo = false;

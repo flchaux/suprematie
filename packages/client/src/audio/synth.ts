@@ -484,6 +484,34 @@ function orbital(sr: number, rng: Rng): Float32Array {
   return finish(o, sr);
 }
 
+/**
+ * Pas d'une grande unité qui marche : choc sourd dont la hauteur plonge, grondement du sol, gravats ; une machine
+ * claque en plus (métal), un organisme s'écrase (bruit mou). `size` : 0 (2,5 cases) à 1 (forteresse marchante).
+ */
+function footfall(sr: number, rng: Rng, size: number, metal: boolean): Float32Array {
+  const o = new Float32Array(Math.ceil((0.9 + 0.8 * size) * sr));
+  toneLayer(o, sr, { f0: 72 - 28 * size, f1: 30 - 8 * size, tauPitch: 0.05, tau: 0.16 + 0.22 * size, gain: 1.2 });
+  const w = wobble(rng, 9, 2);
+  noiseLayer(o, sr, rng, { mode: "lp", f: 150 - 60 * size, q: 0.7, color: "brown", attack: 0.008, tau: 0.22 + 0.3 * size, gain: 0.55, am: (t) => 0.7 + 0.6 * w(t) });
+  grains(o, sr, rng, { at: 0.02, dur: 0.25 + 0.2 * size, rate: 45, tauRate: 0.12, lo: 300, hi: 1400, tau: 0.004, gain: 0.07 });
+  if (metal) {
+    crack(o, sr, rng, { gain: 0.25, width: 0.0015, fc: 1800, tau: 0.01 });
+    modes(o, sr, 0.004, [[148 - 40 * size, 0.14, 0.14], [262 - 60 * size, 0.09, 0.09], [471 - 90 * size, 0.05, 0.05]]);
+  } else noiseLayer(o, sr, rng, { mode: "bp", f: (t) => 700 - 400 * Math.min(1, t / 0.08), q: 1.6, attack: 0.004, tau: 0.05, gain: 0.18 });
+  saturate(o, 1.6);
+  return finish(o, sr, 22);
+}
+
+/** Classe d'un pas (voir STEP_MIX) : taille 0, 1 ou 2, machine ou organisme. */
+export function stepClass(size: number, metal: boolean): number {
+  return Math.min(2, Math.max(0, Math.floor(size * 3))) * 2 + (metal ? 1 : 0);
+}
+
+/** Pas d'une grande unité, par classe (stepClass). */
+export function renderStep(cls: number, seed: number, sr: number): Float32Array {
+  return footfall(sr, new Rng(seed * 4241 + cls * 613 + 3), (cls >> 1) / 2, (cls & 1) === 1);
+}
+
 /** Plasma : claquement, corps rond dont la hauteur plonge (modulation de fréquence), énergie qui grésille. */
 function plasma(sr: number, rng: Rng, size: number): Float32Array {
   const u = clamp01((size - 1) / 0.45);
@@ -1048,6 +1076,8 @@ export const BOOM_MIX: Mix[] = [
   { target: -18, wet: 0.65, variants: 2 },
   { target: -16, wet: 0.7, variants: 1 },
 ];
+/** Mixage du pas d'une grande unité, par classe (stepClass) : bien en dessous des explosions, plus fort pour les plus grandes. */
+export const STEP_MIX: Mix[] = [0, 1, 2, 3, 4, 5].map((c) => ({ target: -33 + 2.5 * (c >> 1), wet: 0.45, variants: 3 }));
 /** Mixage de la frappe orbitale. */
 export const ORBITAL_MIX: Mix = { target: -19, wet: 0.5, variants: 1 };
 
@@ -1082,7 +1112,7 @@ export function loudness(x: Float32Array, sr: number): number {
 /** Travail de synthèse confié au Worker (audio/synthWorker.ts) : un tir, une explosion, la frappe orbitale ou la réponse du terrain. */
 export interface SynthJob {
   id: number;
-  kind: "shot" | "boom" | "orbital" | "ir";
+  kind: "shot" | "boom" | "orbital" | "ir" | "step";
   spec?: ShotSpec;
   cls?: number;
   seed: number;
@@ -1096,6 +1126,6 @@ export interface SynthResult {
 }
 
 export function runJob(j: SynthJob): SynthResult {
-  const chans = j.kind === "shot" ? [renderShot(j.spec!, j.seed, j.sr)] : j.kind === "boom" ? [renderExplosion(j.cls ?? 0, j.seed, j.sr)] : j.kind === "orbital" ? [renderOrbital(j.seed, j.sr)] : outdoorImpulse(j.sr);
+  const chans = j.kind === "shot" ? [renderShot(j.spec!, j.seed, j.sr)] : j.kind === "boom" ? [renderExplosion(j.cls ?? 0, j.seed, j.sr)] : j.kind === "orbital" ? [renderOrbital(j.seed, j.sr)] : j.kind === "step" ? [renderStep(j.cls ?? 0, j.seed, j.sr)] : outdoorImpulse(j.sr);
   return { id: j.id, chans, loud: j.kind === "ir" ? 1 : loudness(chans[0], j.sr) };
 }

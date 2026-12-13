@@ -16,6 +16,7 @@ import { sprite } from "../ui/sprites.ts";
 import { entryOrder, type Entry } from "./entries.ts";
 import { animState, animsFor, bodyDrop, bodySurge, pivotMatrix, pivotRoles, strideOf, type AnimKey, type PivotRole } from "./animate.ts";
 import { Stand } from "./stand.ts";
+import { footfalls, stepWeight } from "../render/gait.ts";
 import { sfx } from "../audio/sound.ts";
 
 type Set = "units" | "buildings";
@@ -167,6 +168,9 @@ function showModel(e: Entry): void {
     building: !!b,
     turretAt: roles.find((r) => r.name === "tourelle")?.origin ?? new THREE.Vector3(),
     speed: u ? u.speed / 10 : 0,
+    weight: u ? stepWeight(game) : 0,
+    metal: !!u && u.race !== 1 && !key.startsWith("beast_"),
+    fall: null,
     stride: strideOf(shownRoles, built, s),
     strikeT: u?.tier === 6 ? 1.1 : 0.4,
   };
@@ -271,7 +275,7 @@ stand.onHit = (r, kind, power) => {
 
 // --- animation ---
 interface Piece { mesh: THREE.InstancedMesh; role: PivotRole }
-let model: { built: BuiltModel; s: number; body: THREE.InstancedMesh; pieces: Piece[]; roles: PivotRole[]; building: boolean; turretAt: THREE.Vector3; speed: number; stride: number; strikeT: number } | null = null;
+let model: { built: BuiltModel; s: number; body: THREE.InstancedMesh; pieces: Piece[]; roles: PivotRole[]; building: boolean; turretAt: THREE.Vector3; speed: number; stride: number; strikeT: number; /** force du pas (gait.ts, stepWeight), machine ; poses de pied comptées */ weight: number; metal: boolean; fall: number | null } | null = null;
 let animKey: AnimKey = "rest";
 let playing = true;
 let animT = 0;
@@ -289,7 +293,11 @@ function poseModel(): void {
   }
   // marche : le corps descend un peu au bout du pas, pour que le pied en appui touche le sol
   // pattes écartées : le corps avance par poussées
-  tmpRoot.makeScale(model.s, model.s, model.s).multiply(tmpM.makeTranslation(0, -bodyDrop(model.roles, model.built, st), bodySurge(model.roles, st, model.stride, model.s)));
+  tmpRoot.makeScale(model.s, model.s, model.s).multiply(tmpM.makeTranslation(0, -bodyDrop(model.roles, model.built, st), bodySurge(model.roles, st, model.stride, model.s, model.speed)));
+  // grande unité qui marche : grondement à chaque pose de pied (case « Son »), comme en jeu
+  const fall = animKey === "move" ? footfalls(st.phase) : null;
+  if (fall !== null && fall !== model.fall && model.fall !== null && model.weight > 0 && soundOn.checked) sfx.step(model.weight, model.metal, 0.8);
+  model.fall = fall;
   model.body.setMatrixAt(0, tmpRoot);
   sendInstances(model.body);
   for (const pc of model.pieces) {

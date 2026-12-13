@@ -5,9 +5,9 @@
 // les coques vides des œufs éclos.
 import * as THREE from "three/webgpu";
 import { UNIT_WORDS, UF, Layer } from "@supreme/shared";
-import { condShown, depMatrix, recoilPhase, strikePhase, variantOf, wheelAngle, withTow, withVariant } from "../../models/generator.ts";
+import { condShown, depMatrix, recoilPhase, strikePhase, unitSize, variantOf, wheelAngle, withTow, withVariant } from "../../models/generator.ts";
 import { BIRTH_TIME, birthScale, CHRYSALIS_STILL, chrysalisPose, eggPose, HUSK_LIFE, huskPose } from "../eggAnim.ts";
-import { GAIT_STILL, gaitAmp, halfStride, legAngles, splayAngles, splayStride, splaySurge, stanceDrop, type LegAngles, type SplayAngles } from "../gait.ts";
+import { footfalls, GAIT_STILL, gaitAmp, halfStride, legAngles, splayAngles, splayStride, stanceDrop, stepSurge, stepWeight, surgeCadence, type LegAngles, type SplayAngles } from "../gait.ts";
 import { splayMatrix } from "../splayLegs.ts";
 import { setTeamColor } from "../materials.ts";
 import { groundHeight, HSCALE } from "../terrain.ts";
@@ -166,13 +166,36 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     // descend un peu au bout du pas, pour que le pied en appui touche le sol. Sans jambes (roue du droïde) :
     // d'après la taille du modèle
     const hipY = km.hipY + bob;
-    st.phase += ((per * 20 * dt) / (km.legs ? (km.splayed ? splayStride(hipY) : halfStride(hipY)) : Math.max(0.4, km.height * 0.7))) * Math.PI;
+    const stride = km.legs ? (km.splayed ? splayStride(hipY) : halfStride(hipY)) : Math.max(0.4, km.height * 0.7);
+    st.phase += ((per * 20 * dt) / stride) * Math.PI;
     const amp = (st.amp = gaitAmp(st.amp ?? 0, per > GAIT_STILL, dt));
     // (pattes écartées : le pied en appui balaie à hauteur constante, le corps ne descend pas)
     if (amp > 0 && km.legs && !km.splayed) bob -= stanceDrop(hipY, legAngles(st.phase, 1, amp, LEG).hip);
-    // pattes écartées : le corps avance par poussées, au rythme des pattes posées, de part et d'autre de la position
-    // de la simulation (gait.ts, splaySurge)
-    const surge = amp > 0 && km.legs && km.splayed ? splaySurge(st.phase) * splayStride(hipY) * amp : 0;
+    // jambes : le corps avance par poussées, au rythme des pieds posés, de part et d'autre de la position de la
+    // simulation ; moins pour un bipède, pas du tout pour une petite unité rapide (gait.ts, stepSurge)
+    const surge = amp > 0 && km.legs ? stepSurge(st.phase) * stride * amp * km.surge * surgeCadence((per * 20) / stride) : 0;
+    // grande unité qui marche : à chaque pose de pied, poussière autour d'elle, grondement et secousse (relevés ici,
+    // joués par le client : Entities.steps)
+    const fall = footfalls(st.phase);
+    if (km.legs && fall !== st.steps) {
+      // (pas dans l'eau : le léviathan qui nage ne gronde pas)
+      const w = st.steps !== undefined && amp > 0.5 && groundHeight(e.map, x, z) > e.map.waterLevel * HSCALE ? stepWeight(unitSize(def)) : 0;
+      st.steps = fall;
+      if (w > 0) {
+        const r = (def.radius / TILE) * (0.7 + 0.3 * w);
+        for (let k = 0; k < 3; k++) {
+          const a = facing + (fall % 2 ? 0.6 : -0.6) + (k - 1) * 1.9 + Math.random() * 0.5;
+          fx.dirt(x + Math.cos(a) * r, z + Math.sin(a) * r, 0.6 + 1.6 * w);
+        }
+        if (e.nSteps < e.steps.length) {
+          const s = e.steps[e.nSteps++];
+          s.x = x;
+          s.z = z;
+          s.w = w;
+          s.metal = def.race !== 1 && !def.key.startsWith("beast_");
+        }
+      }
+    }
     tmpQ.setFromAxisAngle(UP, Math.PI / 2 - facing);
     // œuf de la Souche : il respire, s'agite avant d'éclore, puis ouvre ses lèvres (le temps restant tient
     // la place de l'angle de tourelle) ; organisme qui vient d'en sortir : il grandit
