@@ -150,6 +150,7 @@ export const UNITS = {
   colossus: "a gigantic experimental humanoid colossus robot",
   fortress: "a gigantic experimental walking fortress with many turrets",
   mastodon: "a gigantic experimental armored tank hull with a twin-howitzer turret on top, carried high on four tall articulated hydraulic legs with round flat feet",
+  hauler: "a gigantic experimental armored transport walker: a rounded bulky wagon-like hull with a wide wraparound glazed bridge in the nose, a rear loading ramp, rocket pods on the flanks and a small twin machine-gun turret on the back, on four thick short articulated hydraulic legs with round flat feet",
   mothership: "a gigantic experimental flying saucer mothership",
   hyper_cruiser: "a gigantic experimental hyperspace cruiser starship",
   roach: "a gigantic experimental armoured tank shaped like a cockroach, segmented glossy carapace with wing covers, six jointed legs, long antennae, twin mandible cannons at the front",

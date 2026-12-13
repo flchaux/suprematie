@@ -57,16 +57,14 @@ const HY = 2.95;
 const HZ = 1.75;
 
 /**
- * Jambe côté droit dont la hanche est en z = `z` ; `nom` : suffixe des trois pivots (« av_d », « ar_g »…), `s` = -1 pour
- * la copie gauche. Le genou est en avant de la hanche et de la cheville : il plie vers l'arrière au retour.
+ * Jambe lourde à cheville, côté droit : hanche `H`, genou `K` (en avant de la hanche et de la cheville : il plie vers
+ * l'arrière au retour), cheville `A` (semelle au sol, y = 0) ; `nom` : suffixe des trois pivots (« av_d », « ar_g »…),
+ * `s` = -1 pour la copie gauche. Partagée avec le Porte-faix (porte-faix.ts).
  */
-function jambe(nom: string, z: number, s: 1 | -1): Part[] {
+export function jambeLourde(nom: string, H: Vec3, K: Vec3, A: Vec3, s: 1 | -1): Part[] {
   const cuisse = `jambe_${nom}`;
   const genou = `genou_${nom}`;
   const cheville = `cheville_${nom}`;
-  const H: Vec3 = [HX, HY, z];
-  const K: Vec3 = [1.5, 1.7, r3(z + 0.32)];
-  const A: Vec3 = [1.5, 0.42, z];
   const c = (color: ColorName, extra: Partial<Part> = {}): Partial<Part> => ({ color, parent: cuisse, ...extra });
   const g = (color: ColorName, extra: Partial<Part> = {}): Partial<Part> => ({ color, parent: genou, ...extra });
   const p = (color: ColorName, extra: Partial<Part> = {}): Partial<Part> => ({ color, parent: cheville, ...extra });
@@ -107,6 +105,9 @@ function jambe(nom: string, z: number, s: 1 | -1): Part[] {
   ];
   return parts.map((q) => cote(s, q));
 }
+
+/** Jambe du Mastodonte dont la hanche est en z = `z`. */
+const jambe = (nom: string, z: number, s: 1 | -1): Part[] => jambeLourde(nom, [HX, HY, z], [1.5, 1.7, r3(z + 0.32)], [1.5, 0.42, z], s);
 
 export const mastodon: Model = {
   parts: [

@@ -141,7 +141,7 @@ export const PERSONAS: Record<string, Persona> = {
     opening: OPENING,
     plan0: MAIN,
     planN: [TECH_PLAN, AIR_PLAN, TECH2_PLAN, ARMY_PLAN, AIR_PLAN],
-    research: ["land_prod", "automation", "electronics", "hydrocarbons", "light_defense", "mobile_artillery", "rotary_guns", "assault", "chemistry", "engineer3", "heavy_turret", "crystal_refining", "shields", "siege_walker", "ions", "drones", "cmd_shield", "shock", "heavy_artillery", "heavy_aa", "cmd_cannon", "logistics2", "aa_turret", "laser_turret", "strategic", "area_shield", "experimental", "colossus", "spider", "mastodon", "tactical_missiles"],
+    research: ["land_prod", "automation", "electronics", "hydrocarbons", "light_defense", "mobile_artillery", "rotary_guns", "assault", "chemistry", "engineer3", "heavy_turret", "crystal_refining", "shields", "siege_walker", "ions", "drones", "cmd_shield", "shock", "heavy_artillery", "heavy_aa", "cmd_cannon", "logistics2", "aa_turret", "laser_turret", "strategic", "area_shield", "experimental", "colossus", "spider", "mastodon", "hauler", "tactical_missiles"],
     army: { line_robot: 3, minigun_robot: 1, light_tank: 2, artillery: 2, assault_walker: 2, rocket_battery: 1.5, siege_walker: 3, ion_cannon: 1, drone_launcher: 1, shock_robot: 3, heavy_tank: 2, heavy_artillery: 1, glider: 3, gunship: 2, stealth_bomber: 1 },
     engineers: 4,
     maxEngineers: 8,

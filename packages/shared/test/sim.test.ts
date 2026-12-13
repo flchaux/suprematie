@@ -22,8 +22,8 @@ describe("données", () => {
     expect([data.weapons[46].speed, data.weapons[46].spread, data.weapons[46].salvo]).toEqual([16, 900, 16]);
     expect(data.weapons.every((w) => typeof w.speed === "number" && typeof w.spread === "number")).toBe(true);
   });
-  it("contient 127 unités (des Industriels et de la faune, dont les trois voitures du train blindé, le ver des dunes, le tripode et le Mastodonte, 28 de la Souche dont 3 œufs, 2 chrysalides et 3 géants, 30 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier, le mécano, le Bouvier, le Gardian, la mine IEM, la mine à charge creuse et le chariot mineur), 98 bâtiments (64 dont le relais logistique, les portails, les murs réactifs et les deux bâtiments des missiles tactiques, 22 dont le terraformeur, 12 : neuf modules, le poteau nomade, le groupe de l'Arche et la balise sismique) et 143 recherches (60 dont les cinq Forage profond, Missiles tactiques et Mastodonte, 48, 35)", () => {
-    expect(data.units.length).toBe(127);
+  it("contient 127 unités (des Industriels et de la faune, dont les trois voitures du train blindé, le ver des dunes, le tripode, le Mastodonte et le Porte-faix, 28 de la Souche dont 3 œufs, 2 chrysalides et 3 géants, 30 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier, le mécano, le Bouvier, le Gardian, la mine IEM, la mine à charge creuse et le chariot mineur), 98 bâtiments (64 dont le relais logistique, les portails, les murs réactifs et les deux bâtiments des missiles tactiques, 22 dont le terraformeur, 12 : neuf modules, le poteau nomade, le groupe de l'Arche et la balise sismique) et 144 recherches (61 dont les cinq Forage profond, Missiles tactiques, Mastodonte et Porte-faix, 48, 35)", () => {
+    expect(data.units.length).toBe(128);
     expect(data.buildings.length).toBe(98);
     // murs et portails : trois niveaux, améliorés sur place ; les portails sont repérés par leur type
     const bk = (i: number) => data.buildings[i].key;
@@ -31,8 +31,8 @@ describe("données", () => {
     expect((data.wallGates ?? []).map(bk)).toEqual(["wall_gate", "armored_gate", "reactive_gate"]);
     expect(data.buildings.filter((b) => b.race === 1).length).toBe(22);
     expect(data.buildings.filter((b) => b.race === 2).length).toBe(12);
-    expect(data.techs.length).toBe(143);
-    expect(data.techs.filter((t) => !t.race).length).toBe(60);
+    expect(data.techs.length).toBe(144);
+    expect(data.techs.filter((t) => !t.race).length).toBe(61);
     expect(data.techs.filter((t) => t.key.startsWith("deep_mining")).map((t) => t.tier)).toEqual([1, 2, 3, 4, 5]);
     expect(data.techs.filter((t) => t.race === 2).length).toBe(35);
     expect(data.techs.filter((t) => t.race === 1).length).toBe(48);
