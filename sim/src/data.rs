@@ -171,7 +171,8 @@ pub const T_CHEMISTRY: u8 = 9;
 pub const RECIPES: [RecipeDef; 23] = [
     r!("iron_plate", Furnace, [(IRON_ORE, 1)], (IRON_PLATE, 1), 40, 0),
     r!("copper_plate", Furnace, [(COPPER_ORE, 1)], (COPPER_PLATE, 1), 40, 0),
-    r!("steel", Furnace, [(IRON_PLATE, 5)], (STEEL, 1), 160, 0),
+    // 15 plaques pour 4 aciers (3,75 par acier : 25 % moins cher que 5, 13 décembre 2026), même temps par acier
+    r!("steel", Furnace, [(IRON_PLATE, 15)], (STEEL, 4), 640, 0),
     r!("wafer", Furnace, [(SILICON, 1)], (WAFER, 1), 60, T_ELECTRONICS),
     r!("gear", Assembler, [(IRON_PLATE, 2)], (GEAR, 1), 20, 0),
     r!("cable", Assembler, [(COPPER_PLATE, 1)], (CABLE, 2), 10, 0),
@@ -277,7 +278,7 @@ pub const GENERATOR_LEVELS: [GeneratorLevel; 3] = [
 /// de l'emprise) et portée de liaison (`connect`), coût de passage, recherche et durée (secondes). La
 /// production ne change pas (1 500 kW) et, contrairement aux autres générateurs, il reste en service
 /// pendant le chantier : c'est le cœur de la base. Niveau 1 : zone et liaison +50 % (18 → 27, 30 → 45).
-/// Coût élevé, presque deux fois le générateur principal lui-même (≈ 475 plaques de fer et 60 de
+/// Coût élevé, près d'une fois et demie le générateur principal lui-même (≈ 380 plaques de fer et 60 de
 /// cuivre une fois tout fondu et assemblé) : un investissement de milieu de partie, au même palier
 /// (électronique) que le niveau 3 des générateurs, qui ouvre l'accès aux gisements de l'anneau
 /// (voir map::RING_KINDS) sans relais.
@@ -1708,7 +1709,7 @@ pub const UNITS: [UnitDef; 129] = [
     UnitDef { key: "eng5", name: "Drone ingénieur suprême", layer: Layer::Hover, hp: 1400, speed: 50, radius: 120, cost: &[(STEEL, 8), (PROCESSOR, 4), (ENGINE, 4)], build: 14, tech: T_LOGISTICS3, build_power: 50, drones: 4, supply: 45, hold: 160, tier: 5, altitude: 180, ..UD },
     UnitDef { key: "line_robot", name: "Robot de ligne", hp: 200, speed: 26, radius: 80, weapons: &[2], cost: &[(IRON_PLATE, 4), (GEAR, 1)], build: 3, tech: 2, ..UD },
     UnitDef { key: "moto", name: "Moto-glisseur", hp: 120, speed: 60, radius: 90, weapons: &[3], vision: 30, cost: &[(IRON_PLATE, 5), (GEAR, 2)], build: 3, tech: 2, altitude: 40, ..UD },
-    UnitDef { key: "light_tank", name: "Char léger", hp: 550, speed: 30, radius: 130, weapons: &[4], cost: &[(STEEL, 3), (GEAR, 3), (CIRCUIT, 2)], build: 6, tech: 2, ..UD },
+    UnitDef { key: "light_tank", name: "Char léger", hp: 550, speed: 30, radius: 130, weapons: &[4], cost: &[(STEEL, 3), (GEAR, 3)], build: 6, tech: 2, ..UD },
     UnitDef { key: "artillery", name: "Artillerie mobile", hp: 300, speed: 22, radius: 130, weapons: &[5], cost: &[(STEEL, 4), (GEAR, 3), (CIRCUIT, 3), (AMMO, 2)], build: 8, tech: 6, tier: 2, ..UD },
     UnitDef { key: "mobile_aa", name: "Défense antiaérienne mobile", hp: 350, speed: 28, radius: 130, weapons: &[6], cost: &[(STEEL, 3), (GEAR, 3), (CIRCUIT, 3), (AMMO, 2)], build: 7, tech: 6, tier: 2, ..UD },
     UnitDef { key: "sonde", name: "Sonde de détection", hp: 150, speed: 35, radius: 100, vision: 24, radar: 60, cost: &[(STEEL, 2), (CIRCUIT, 6)], build: 6, tech: 6, tier: 2, ..UD },

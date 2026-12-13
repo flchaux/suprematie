@@ -12,7 +12,7 @@ Produits intermédiaires :
 | --- | --- | --- |
 | Plaque de fer | Fonderie | minerai de fer |
 | Plaque de cuivre | Fonderie | minerai de cuivre |
-| Acier | Fonderie | plaques de fer |
+| Acier | Fonderie | plaques de fer (15 pour 4 aciers, 32 s : 3,75 plaques par acier au lieu de 5 avant le 13 décembre 2026) |
 | Plaquette de silicium | Fonderie | silicium |
 | Engrenage | Assembleur | plaques de fer |
 | Câble | Assembleur | plaques de cuivre |
@@ -114,7 +114,7 @@ Comme dans Supreme Commander, une usine d'unités des Industriels (terrestre, a�
 | Disrupteur | Seule arme à énergie qui défait les réplicateurs et leurs ruches ; contre le reste, un vingtième de ses dégâts aux unités et un cinquième aux bâtiments. Recherche Assaut, usine terrestre de niveau 2 | 3 | Stargate (arme anti-réplicateurs) |
 | Droïde roulant | Roule en roue blindée fermée (vitesse 72, sans tirer ni bouclier). Se déploie seul dès qu'il est à l'arrêt, sans ordre du joueur : sans ordre, ou arrêté par son ordre devant une cible (attaque, tir au sol, attaque-déplacement, patrouille), il se déplie en 0,6 s (`ROLL_DEPLOY_TICKS`, 12 ticks d'arrêt de suite) sur trois pattes, tire de ses deux canons jumelés et lève une petite bulle personnelle (600 PV, rayon de 3/4 de case, `ROLL_DROID_SHIELD` : elle n'entoure que lui, pas ses voisins). Un ordre de déplacement le replie aussitôt et il repart. Pas de bouton Déployer. Les Transhumants ont le leur, aux mêmes règles (droïde roulant nomade, voir [races.md](races.md)) | 3 | Star Wars (droïdeka) |
 | Moto-glisseur | Éclaireur très rapide et peu blindé | 0 | Star Wars (motos à répulseurs) |
-| Char léger | Char d'appui direct de base | 0 | Supreme Commander |
+| Char léger | Char d'appui direct de base ; 3 acier, 3 engrenages (plus de circuits depuis le 13 décembre 2026 : de l'acier ou des puces, pas les deux, a demandé l'utilisateur) | 0 | Supreme Commander |
 | Artillerie mobile | Tir indirect à moyenne portée | 2 | Supreme Commander |
 | Défense antiaérienne mobile | Canon antiaérien sur chenilles | 2 | Supreme Commander |
 | Sonde de détection | Se pose et reste sur place comme radar, détecte les unités invisibles | 2 | Star Wars (sondes de reconnaissance) |
