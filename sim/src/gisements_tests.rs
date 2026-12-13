@@ -76,6 +76,26 @@ fn diag(w: &World, b: usize) -> (i32, i32) {
         .expect("bâtiment absent de l'image")
 }
 
+/// Réserve d'un gisement de fer normal au niveau de Forage profond `n`.
+fn fe(n: usize) -> u32 {
+    gisements::base_reserve(IRON_ORE, n)
+}
+
+/// Le fer contient trois fois plus que les autres minerais, à chaque niveau de Forage profond et selon la pureté.
+#[test]
+fn iron_deposits_hold_three_times_more() {
+    let (mut w, iron, copper) = world();
+    assert_eq!(gisements::reserve(&w, iron, 0), 2400);
+    assert_eq!(gisements::reserve(&w, iron, 0), 3 * gisements::reserve(&w, copper, 0));
+    for &t in &T_DEEP {
+        w.players[0].set_tech(t);
+        assert_eq!(gisements::reserve(&w, iron, 0), 3 * gisements::reserve(&w, copper, 0));
+    }
+    assert_eq!(gisements::reserve(&w, iron, 0), 13500);
+    w.map.spots[iron as usize].purity = crate::map::PURITY_PURE;
+    assert_eq!(gisements::reserve(&w, iron, 0), 27000);
+}
+
 /// Sur un gisement de minerai, l'extracteur des Industriels sort 20 % de plus qu'avant (0,8 unité par seconde au
 /// lieu de 2/3) ; chaque unité entame le gisement, et la fiche et l'export le disent.
 #[test]
@@ -89,11 +109,11 @@ fn extractor_is_faster_and_draws_the_ore() {
     assert_eq!(empty, 0);
     assert_eq!(diag(&w, e), (0, 0), "en marche : aucun diagnostic");
     assert_eq!(puits::drawn(&w, iron), n, "chaque unité entame le gisement");
-    assert_eq!(gisements::left(&w, iron, 0), ORE_RESERVE[0] - n);
+    assert_eq!(gisements::left(&w, iron, 0), fe(0) - n);
     let lv = gisements::levels(&w, 0);
-    assert_eq!(&lv[iron as usize * 2..iron as usize * 2 + 2], &[(ORE_RESERVE[0] - n) as i32, ORE_RESERVE[0] as i32]);
+    assert_eq!(&lv[iron as usize * 2..iron as usize * 2 + 2], &[(fe(0) - n) as i32, fe(0) as i32]);
     let info = crate::render::info_building(&w, w.building_ref(e));
-    assert!(info.contains(&format!("\"ore\":[{},{},{}]", ORE_RESERVE[0] - n, ORE_RESERVE[0], iron)), "fiche de l'extracteur : {info}");
+    assert!(info.contains(&format!("\"ore\":[{},{},{}]", fe(0) - n, fe(0), iron)), "fiche de l'extracteur : {info}");
     // débit affiché : 48 par minute (dixièmes : 480)
     assert_eq!(crate::buildings::flow_max(&w, e), 480);
 }
@@ -105,11 +125,11 @@ fn empty_deposit_stops_the_extractor() {
     let (mut w, iron, _) = world();
     let e = extractor(&mut w, 100, 100);
     w.wells.resize(w.map.spots.len(), 0);
-    w.wells[iron as usize] = ORE_RESERVE[0] - 3;
+    w.wells[iron as usize] = fe(0) - 3;
     let (n, empty) = run(&mut w, e, 1200);
     assert_eq!(n, 3, "il ne restait que 3 unités");
     assert_eq!(empty, 1, "un seul événement « gisement épuisé »");
-    assert_eq!(puits::drawn(&w, iron), ORE_RESERVE[0]);
+    assert_eq!(puits::drawn(&w, iron), fe(0));
     assert_eq!(gisements::left(&w, iron, 0), 0);
     assert_eq!(gisements::rate_of(&w, e), 0);
     assert!(!w.buildings[e].working, "l'extracteur est à l'arrêt");
@@ -127,9 +147,9 @@ fn empty_deposit_stops_the_extractor() {
 fn nearly_empty_deposit_is_announced_once() {
     let (mut w, iron, _) = world();
     let e = extractor(&mut w, 100, 100);
-    let low = ORE_RESERVE[0] * ORE_LOW_PCT / 100;
+    let low = fe(0) * ORE_LOW_PCT / 100;
     w.wells.resize(w.map.spots.len(), 0);
-    w.wells[iron as usize] = ORE_RESERVE[0] - low - 5;
+    w.wells[iron as usize] = fe(0) - low - 5;
     let mut lows = Vec::new();
     let mut empties = 0;
     for _ in 0..12000 {
@@ -164,13 +184,13 @@ fn deep_mining_deepens_every_deposit() {
     }
     let e = extractor(&mut w, 100, 100);
     w.wells.resize(w.map.spots.len(), 0);
-    w.wells[iron as usize] = ORE_RESERVE[0];
+    w.wells[iron as usize] = fe(0);
     let (n, _) = run(&mut w, e, 200);
     assert_eq!(n, 0, "gisement vide");
     w.players[0].set_tech(T_DEEP[0]);
     assert_eq!(gisements::depth(&w, 0), 1);
-    assert_eq!(gisements::reserve(&w, iron, 0), ORE_RESERVE[1]);
-    assert_eq!(gisements::left(&w, iron, 0), ORE_RESERVE[1] - ORE_RESERVE[0], "le gisement entamé est plus profond aussi");
+    assert_eq!(gisements::reserve(&w, iron, 0), fe(1));
+    assert_eq!(gisements::left(&w, iron, 0), fe(1) - fe(0), "le gisement entamé est plus profond aussi");
     let (n, _) = run(&mut w, e, 1200);
     assert!(n >= 45, "l'extracteur repart : {n}");
     // le niveau compte les recherches acquises à la suite
@@ -185,8 +205,8 @@ fn deep_mining_deepens_every_deposit() {
     w.map.spots[copper as usize].purity = crate::map::PURITY_PURE;
     assert_eq!(gisements::reserve(&w, copper, 0), 2 * ORE_RESERVE[5]);
     // un autre joueur, sans la recherche, le voit à son niveau
-    assert_eq!(gisements::reserve(&w, iron, 1), ORE_RESERVE[0]);
-    assert_eq!(gisements::left(&w, iron, 1), ORE_RESERVE[0].saturating_sub(puits::drawn(&w, iron)));
+    assert_eq!(gisements::reserve(&w, iron, 1), fe(0));
+    assert_eq!(gisements::left(&w, iron, 1), fe(0).saturating_sub(puits::drawn(&w, iron)));
     // l'hydrocarbure garde sa règle de puits : Forage profond n'y change rien
     let oil = w.map.spots.iter().position(|s| s.kind == HYDROCARBON).unwrap() as u32;
     assert_eq!(gisements::reserve(&w, oil, 0), 0);
@@ -200,14 +220,14 @@ fn harvest_draws_and_stops_on_an_empty_deposit() {
     let eng = w.spawn_unit(U_ENG1, 0, 97 * TILE, 97 * TILE);
     let cmd = w.spawn_unit(U_COMMANDER, 0, 96 * TILE, 96 * TILE);
     w.wells.resize(w.map.spots.len(), 0);
-    w.wells[iron as usize] = ORE_RESERVE[0] - 2;
+    w.wells[iron as usize] = fe(0) - 2;
     let mut o = vec![0, O_HARVEST, 0, 0, 100, 100, 2, eng as i32, cmd as i32];
     o[0] = o.len() as i32 - 1;
     w.step(&o);
     for _ in 0..3000 {
         w.step(&[]);
     }
-    assert_eq!(puits::drawn(&w, iron), ORE_RESERVE[0], "les deux dernières unités ont été récoltées");
+    assert_eq!(puits::drawn(&w, iron), fe(0), "les deux dernières unités ont été récoltées");
     let got = w.players[0].produced[IRON_ORE as usize] + w.players[0].produced[IRON_PLATE as usize];
     assert_eq!(got, 2, "deux unités en tout (minerai ou plaque)");
     assert!(w.units.cold[w.unit(eng).unwrap()].orders.is_empty(), "l'ingénieur cesse de récolter");
@@ -227,7 +247,7 @@ fn nomad_drill_leaves_the_ore() {
     assert!(n > 0, "la foreuse extrait");
     assert_eq!(puits::drawn(&w, iron), 0, "sans entamer le gisement");
     w.wells.resize(w.map.spots.len(), 0);
-    w.wells[iron as usize] = ORE_RESERVE[5];
+    w.wells[iron as usize] = fe(5);
     assert_eq!(gisements::rate_of(&w, d), 1000);
     let (n, _) = run(&mut w, d, 600);
     assert!(n > 0, "elle extrait encore d'un gisement vidé par d'autres");

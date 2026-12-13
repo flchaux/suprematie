@@ -1,7 +1,7 @@
 //! Gisements de minerai qui s'épuisent (voir docs/spec/economie.md, « Gisements qui s'épuisent »).
 //!
 //! - Fer, cuivre, silicium et cristal : chaque gisement contient une quantité finie de minerai, `ORE_RESERVE[n]`
-//!   unités pour un gisement normal, × sa pureté (impur 50 %, pur 200 %), où `n` est le niveau de Forage profond du
+//!   unités pour un gisement normal (le triple pour le fer, `IRON_FACTOR`), × sa pureté (impur 50 %, pur 200 %), où `n` est le niveau de Forage profond du
 //!   joueur qui extrait (0 à 5, une recherche par palier). Le niveau vaut aussi pour les gisements déjà entamés : on
 //!   creuse plus profond sous la même mine, et une mine vide repart.
 //! - Ce qui l'entame : l'extracteur des Industriels et la récolte (commandant, drones ingénieurs). La foreuse nomade
@@ -20,6 +20,15 @@ use crate::world::*;
 
 /// Réserve d'un gisement de minerai normal selon le niveau de Forage profond (0 à 5) ; elle suit la pureté.
 pub const ORE_RESERVE: [u32; 6] = [800, 1200, 1700, 2400, 3300, 4500];
+/// Le fer, minerai le plus consommé des Industriels, contient `IRON_FACTOR` fois `ORE_RESERVE` (13 décembre 2026,
+/// demandé par l'utilisateur : ses gisements se vidaient trop vite).
+pub const IRON_FACTOR: u32 = 3;
+
+/// Réserve d'un gisement normal de minerai `kind` au niveau de Forage profond `n` (0 à 5).
+#[inline]
+pub fn base_reserve(kind: u8, n: usize) -> u32 {
+    ORE_RESERVE[n] * if kind == IRON_ORE { IRON_FACTOR } else { 1 }
+}
 /// Débit (‰) d'un extracteur des Industriels sur un gisement de minerai non vide (+20 % ; +25 % donnait au rush des
 /// Industriels son armée une minute plus tôt sur les gisements impurs de départ, graine 7102).
 pub const ORE_SPEED: u32 = 1200;
@@ -49,7 +58,7 @@ pub fn depth(w: &World, p: u8) -> usize {
 /// pas un gisement de minerai.
 pub fn reserve(w: &World, i: u32, p: u8) -> u32 {
     match w.map.spots.get(i as usize) {
-        Some(s) if is_ore(&w.map, i) => ORE_RESERVE[depth(w, p)] * if s.purity == 0 { PURITY_NORMAL as u32 } else { s.purity as u32 } / 100,
+        Some(s) if is_ore(&w.map, i) => base_reserve(s.kind, depth(w, p)) * if s.purity == 0 { PURITY_NORMAL as u32 } else { s.purity as u32 } / 100,
         _ => 0,
     }
 }

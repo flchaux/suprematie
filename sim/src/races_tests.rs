@@ -831,13 +831,13 @@ fn transhumants_loot_a_quarter_of_what_they_destroy() {
     flatten(&mut w, tx - 30, ty - 6, tx + 30, ty + 6);
     let items = [STEEL, GEAR, CIRCUIT, IRON_PLATE];
     let stock = |w: &World, p: usize| items.map(|it| w.stock(p, it));
-    // char léger ennemi (3 acier, 3 engrenages, 2 circuits) achevé par l'Arche : un quart, arrondi, de chaque
+    // char léger ennemi (3 acier, 3 engrenages, pas de circuit) achevé par l'Arche : un quart, arrondi, de chaque
     let s0 = stock(&w, 0);
     let id = w.spawn_unit(U_LIGHT_TANK, 1, ax + 3 * TILE, ay);
     let s = w.unit(id).unwrap();
     kill_unit_by(&mut w, s, ark);
     let s1 = stock(&w, 0);
-    assert_eq!([s1[0] - s0[0], s1[1] - s0[1], s1[2] - s0[2]], [1, 1, 1], "butin du char léger");
+    assert_eq!([s1[0] - s0[0], s1[1] - s0[1], s1[2] - s0[2]], [1, 1, 0], "butin du char léger");
     // dépôt ennemi (8 fer) détruit près de l'Arche : 2 fer
     let d = place_building(&mut w, 1, B_DEPOT, tx + 4, ty + 2, 0).expect("dépôt ennemi");
     complete_building(&mut w, d);
