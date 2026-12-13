@@ -90,6 +90,8 @@ export const O = {
   PLANT_BEACON: 87,
   /** Transhumants : lancer les fumigènes : [n, unités…] */
   SMOKE: 88,
+  /** bras réglés sur le surplus : [mode (0 prise ordinaire, 1 surplus seulement), réserve laissée à un stock (0 : inchangée), n, réf. de bras…] */
+  SET_SURPLUS: 89,
   KIT_SET: 67,
   KIT_ACTIVE: 68,
   KIT_APPLY: 69,
@@ -423,6 +425,13 @@ export function setPause(refs: number[], on: boolean): Cmd {
 /** Priorité de bâtiments consommateurs (0 normale, 1 haute, 2 basse) : qui est servi d'abord quand les ressources manquent. */
 export function setPriority(refs: number[], prio: number): Cmd {
   return [O.SET_PRIORITY, Math.max(0, Math.min(2, prio | 0)), refs.length, ...refs.map((r) => r | 0)];
+}
+/**
+ * Bras réglés sur le surplus (`on`) ou remis en prise ordinaire ; `keep` : réserve de chaque objet qu'ils laissent à un
+ * stock (1 à 9999 ; 0 : inchangée). Voir « Surplus » dans sim/src/buildings/sorties.rs.
+ */
+export function setSurplus(refs: number[], on: boolean, keep = 0): Cmd {
+  return [O.SET_SURPLUS, on ? 1 : 0, Math.max(0, Math.min(9999, Math.round(keep) || 0)), refs.length, ...refs.map((r) => r | 0)];
 }
 export function toggle(ref: number): Cmd {
   return [O.TOGGLE, ref | 0];

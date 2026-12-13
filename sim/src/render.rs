@@ -333,8 +333,8 @@ fn building_words(w: &World, b: usize, broods: &[(u32, u32)], out: &mut Vec<i32>
             (front | (total & 0xffff) << 8 | brood, pr)
         }
         BClass::Turret => (bb.turret as i32, 0),
-        // bras : main, phase, minuterie ; rotation (quarts de tour) dans aux2
-        BClass::Inserter => (bb.hand as i32 | (bb.phase as i32) << 8 | (bb.timer as i32) << 16, crate::buildings::arm_turn(bb) as i32),
+        // bras : main, phase, minuterie ; dans aux2, rotation (quarts de tour, bits 0-1) et réglage sur le surplus (bit 8)
+        BClass::Inserter => (bb.hand as i32 | (bb.phase as i32) << 8 | (bb.timer as i32) << 16, crate::buildings::arm_turn(bb) as i32 | (bb.surplus as i32) << 8),
         BClass::Lab => (bb.tech as i32, (bb.progress / 1024) as i32),
         BClass::Silo | BClass::AntiMissile => (bb.ammo as i32, (bb.progress / 1024) as i32),
         // lanceur de missiles tactiques : stock et orientation ; défense antimissile tactique : orientation, recharge
@@ -842,9 +842,24 @@ pub fn info_building(w: &World, r: u32) -> String {
         None => "null".to_string(),
     };
     format!(
-        "{{\"belt\":{},\"nest\":{},\"kind\":{},\"owner\":{},\"hp\":{},\"build\":{},\"recipe\":{},\"inv\":{},\"out\":{},\"queue\":{},\"repeat\":{},\"net\":{},\"sat\":{},\"working\":{},\"link\":{},\"ammo\":{},\"charge\":{},\"enabled\":{},\"shield\":{},\"cooldown\":{},\"tech\":{},\"progress\":{},\"stalled\":{},\"paid\":{},\"stash\":{},\"carriers\":{},\"share\":{},\"shareEff\":{},\"takers\":{},\"extractNow\":{},\"extractMax\":{},\"level\":{},\"upgrade\":{},\"filters\":{},\"depots\":{},\"flow\":{},\"flowMax\":{},\"turn\":{},\"lot\":{},\"fuel\":{},\"fuelTank\":{},\"genOut\":{},\"twins\":{},\"split\":{},\"clock\":{},\"shards\":{},\"clockable\":{},\"clockPower\":{},\"purity\":{},\"ruin\":{},\"missing\":{},\"storeCap\":{},\"drones\":{},\"reach\":{},\"relayNet\":{},\"kwMax\":{},\"feeds\":{},\"prio\":{},\"prioOk\":{},\"prioWhy\":{},\"fuelPower\":{}{}{}}}",
-        belt, nest, bb.kind, bb.owner, bb.hp, bb.build, bb.recipe, js_list(bb.inv.iter()), bb.out, q, bb.repeat, bb.net, sat, bb.working, bb.link as i32, bb.ammo, bb.charge, bb.enabled, bb.shield, bb.cooldown, bb.tech, bb.progress, bb.stalled, js_list(bb.paid.iter()), stash, carriers, bb.share, share_eff, takers, extract_now, extract_max, bb.level, upgrade_permille(bb), js_list(bb.filters.iter()), depots, crate::buildings::flow_per_min(bb, w.tick), crate::buildings::flow_max(w, b), crate::buildings::arm_turn(bb), bb.lot, bb.fuel, crate::buildings::tank_of(bb), crate::buildings::gen_output(w, b), twins, bb.split, crate::buildings::clock_of(bb), bb.shards, crate::buildings::clockable(bb), crate::buildings::clock_power(bb), if bb.def().deposit != 0 { crate::buildings::purity_of(bb) } else { 0 }, crate::nature::ruin_info(w, b), missing, store_cap, drones, reach, relay, crate::buildings::power_need(bb), js_list(crate::buildings::input_feeds(w, b).iter()), bb.prio, crate::priorite::settable(bb), crate::priorite::why(w, b), crate::buildings::fuel_power_state(w, b), well_info(w, b), race_info(w, b)
+        "{{\"belt\":{},\"nest\":{},\"kind\":{},\"owner\":{},\"hp\":{},\"build\":{},\"recipe\":{},\"inv\":{},\"out\":{},\"queue\":{},\"repeat\":{},\"net\":{},\"sat\":{},\"working\":{},\"link\":{},\"ammo\":{},\"charge\":{},\"enabled\":{},\"shield\":{},\"cooldown\":{},\"tech\":{},\"progress\":{},\"stalled\":{},\"paid\":{},\"stash\":{},\"carriers\":{},\"share\":{},\"shareEff\":{},\"takers\":{},\"extractNow\":{},\"extractMax\":{},\"level\":{},\"upgrade\":{},\"filters\":{},\"depots\":{},\"flow\":{},\"flowMax\":{},\"turn\":{},\"lot\":{},\"fuel\":{},\"fuelTank\":{},\"genOut\":{},\"twins\":{},\"split\":{},\"clock\":{},\"shards\":{},\"clockable\":{},\"clockPower\":{},\"purity\":{},\"ruin\":{},\"missing\":{},\"storeCap\":{},\"drones\":{},\"reach\":{},\"relayNet\":{},\"kwMax\":{},\"feeds\":{},\"prio\":{},\"prioOk\":{},\"prioWhy\":{},\"fuelPower\":{}{}{}{}}}",
+        belt, nest, bb.kind, bb.owner, bb.hp, bb.build, bb.recipe, js_list(bb.inv.iter()), bb.out, q, bb.repeat, bb.net, sat, bb.working, bb.link as i32, bb.ammo, bb.charge, bb.enabled, bb.shield, bb.cooldown, bb.tech, bb.progress, bb.stalled, js_list(bb.paid.iter()), stash, carriers, bb.share, share_eff, takers, extract_now, extract_max, bb.level, upgrade_permille(bb), js_list(bb.filters.iter()), depots, crate::buildings::flow_per_min(bb, w.tick), crate::buildings::flow_max(w, b), crate::buildings::arm_turn(bb), bb.lot, bb.fuel, crate::buildings::tank_of(bb), crate::buildings::gen_output(w, b), twins, bb.split, crate::buildings::clock_of(bb), bb.shards, crate::buildings::clockable(bb), crate::buildings::clock_power(bb), if bb.def().deposit != 0 { crate::buildings::purity_of(bb) } else { 0 }, crate::nature::ruin_info(w, b), missing, store_cap, drones, reach, relay, crate::buildings::power_need(bb), js_list(crate::buildings::input_feeds(w, b).iter()), bb.prio, crate::priorite::settable(bb), crate::priorite::why(w, b), crate::buildings::fuel_power_state(w, b), well_info(w, b), race_info(w, b), arm_info(w, b)
     )
+}
+
+/// Fiche d'un bras, réglage sur le surplus : `surplus` (réglé ou non), `keep` (réserve qu'il laisse à un stock, la
+/// valeur par défaut si elle n'a jamais été réglée), `src` (classe du bâtiment terminé sur sa case de prise, -1 :
+/// aucun), d'où l'interface dit quelle règle s'applique. Vide pour un autre bâtiment.
+fn arm_info(w: &World, b: usize) -> String {
+    let bb = &w.buildings[b];
+    if bb.def().class != BClass::Inserter {
+        return String::new();
+    }
+    let ((sx, sy), _) = crate::buildings::arm_ends(bb);
+    let src = if w.map.inside(sx, sy) { w.map.occ[w.map.idx(sx, sy)] } else { 0 };
+    let cls = if src != 0 && w.buildings[(src - 1) as usize].complete() { w.buildings[(src - 1) as usize].def().class as i32 } else { -1 };
+    let keep = if bb.keep == 0 { crate::buildings::SURPLUS_KEEP } else { bb.keep };
+    format!(",\"surplus\":{},\"keep\":{},\"src\":{}", bb.surplus, keep, cls)
 }
 
 /// Zones électriques des joueurs de l'équipe de `player` (vue électrique, mini-carte, pose) :

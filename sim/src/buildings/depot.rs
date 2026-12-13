@@ -110,8 +110,9 @@ pub(super) fn tick_collector(w: &mut World, b: usize) {
 }
 
 /// Sortie d'un dépôt (actives par défaut) : prochain objet de son stock, à tour de rôle, que `want`
-/// accepte ; avec des filtres, seulement les objets filtrés. Il quitte le stock. 0 : rien.
-pub(super) fn depot_take(w: &mut World, b: usize, want: &dyn Fn(u8) -> bool) -> u8 {
+/// accepte ; avec des filtres, seulement les objets filtrés. Il quitte le stock. 0 : rien. `keep` : réserve de
+/// chaque objet laissée au dépôt (bras de surplus ; 0 sinon).
+pub(super) fn depot_take(w: &mut World, b: usize, want: &dyn Fn(u8) -> bool, keep: u16) -> u8 {
     let bb = &w.buildings[b];
     if bb.stash.is_empty() {
         return 0;
@@ -123,7 +124,7 @@ pub(super) fn depot_take(w: &mut World, b: usize, want: &dyn Fn(u8) -> bool) -> 
         let j = (start + k) % n;
         let bb = &w.buildings[b];
         let it = if bb.filters.is_empty() { j as u8 + 1 } else { bb.filters[j] };
-        if it != 0 && crate::drones::has(&bb.stash, it) > 0 && want(it) {
+        if it != 0 && crate::drones::has(&bb.stash, it) > keep && want(it) {
             crate::drones::take(&mut w.buildings[b].stash, it, 1);
             w.buildings[b].timer = ((j + 1) % n) as _;
             return it;
@@ -151,7 +152,7 @@ pub(super) fn tick_depot(w: &mut World, b: usize) {
     for t in belts.iter().copied() {
         let mut wait = belts::room_wait(w, t);
         if wait == Some(0) {
-            let it = depot_take(w, b, &|_| true);
+            let it = depot_take(w, b, &|_| true, 0);
             if it == 0 {
                 empty = true;
                 break;

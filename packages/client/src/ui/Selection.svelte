@@ -31,6 +31,7 @@
   import Requests from "./Requests.svelte";
   import { wallGain, wallUpgradeOf } from "../game/wallUpgrade.ts";
   import { PRIO_BUTTONS, priorityNote, prioritySummary } from "../game/priority.ts";
+  import { SURPLUS_BUTTONS, SURPLUS_KEEPS, surplusKeepShown, surplusRule, surplusSame, surplusSummary } from "../game/surplus.ts";
   import { STANCES, STANCE_HOLD, stanceBuilding, stanceTitle, stanceUnit } from "../game/stances.ts";
   /** geyser : « gisement » de vapeur, pour la centrale géothermique (voir sim/src/data.rs) */
   const GEYSER = 250;
@@ -233,6 +234,8 @@
   const canPrio = $derived(!!info && mine && !!info.prioOk);
   /** sélection de plusieurs bâtiments : nos bâtiments consommateurs et leur priorité */
   const prioritizable = $derived(client.prioritySelection());
+  // nos bras sélectionnés, réglés ou non sur le surplus (dépend de ui.selBuildings)
+  const surplusArms = $derived(ui.selBuildings.length ? client.surplusSelection() : []);
   // diagnostic : ce qui bloque le bâtiment, en clair
   const baseStatus = $derived.by(() => {
     // nid de la faune : son état (horde, risque d'attaque) a sa propre ligne
@@ -907,6 +910,24 @@
           <input type="range" min="0" max="100" step="5" value={info.share} title="0 : automatique (part égale du reste)" onchange={(e) => client.setShare(Number((e.target as HTMLInputElement).value))} />
           <span class="dim small">Automatique : parts égales entre les bras.</span>
         </div>
+        <!-- prise : tout ce que la source a en sortie, ou seulement son surplus (ordre SET_SURPLUS) -->
+        <div class="row turn">
+          <span class="kicker">Prise</span>
+          {#each SURPLUS_BUTTONS as sb (sb.on)}
+            <button class="icon-btn" class:on={!!info.surplus === sb.on} disabled={!mine} title={sb.title} onclick={() => client.setSurplusSelected(sb.on)}>{sb.label}</button>
+          {/each}
+        </div>
+        {#if info.surplus}
+          <span class="dim small">{surplusRule(info.src ?? -1, info.keep ?? 100)}</span>
+          {#if surplusKeepShown(info.src ?? -1)}
+            <div class="row turn">
+              <span class="kicker" title="Ce que le bras laisse de chaque objet à un dépôt, un entrepôt, une gare ou un héliport">Réserve</span>
+              {#each SURPLUS_KEEPS as k (k)}
+                <button class="icon-btn num" class:on={(info.keep ?? 100) === k} disabled={!mine} title={`Laisser ${k} de chaque objet au stock`} onclick={() => client.setSurplusSelected(true, k)}>{k}</button>
+              {/each}
+            </div>
+          {/if}
+        {/if}
       {:else if bdef.cls === BClass.Extractor}
         {@const levels = d.extractorLevels ?? []}
         {@const lvl = info.level ?? 0}
@@ -1126,6 +1147,26 @@
           <button class="icon-btn priobtn" class:on={same === p.prio} class:hi={p.prio === 1} class:lo={p.prio === 2} title={p.title} onclick={() => client.setPrioritySelected(p.prio)}>{p.prio === 1 ? "▲ " : p.prio === 2 ? "▼ " : ""}{p.label}</button>
         {/each}
       </div>
+    {/if}
+    {#if surplusArms.length}
+      {@const sa = surplusArms}
+      {@const same = surplusSame(sa)}
+      <!-- bras sélectionnés : tous réglés d'un coup sur la prise ordinaire ou sur le surplus -->
+      <div class="prioline small">
+        <span class="dim" title={surplusSummary(sa)}>Prise des bras ({sa.length})</span>
+        {#each SURPLUS_BUTTONS as sb (sb.on)}
+          <button class="icon-btn priobtn" class:on={same === sb.on} title={sb.title} onclick={() => client.setSurplusSelected(sb.on)}>{sb.label}</button>
+        {/each}
+        {#if same === null}<span class="dim">{surplusSummary(sa)}</span>{/if}
+      </div>
+      {#if same === true}
+        <div class="prioline small">
+          <span class="dim" title="Ce que chaque bras laisse de chaque objet à un dépôt, un entrepôt, une gare ou un héliport">Réserve</span>
+          {#each SURPLUS_KEEPS as k (k)}
+            <button class="icon-btn priobtn num" title={`Laisser ${k} de chaque objet au stock`} onclick={() => client.setSurplusSelected(true, k)}>{k}</button>
+          {/each}
+        </div>
+      {/if}
     {/if}
     {#if stanceBs.length}{@render stanceRow(stanceFactory, stanceOnlyFactories)}{/if}
     {#if foldables.length || own.length > foldables.length}

@@ -128,6 +128,9 @@ pub const O_PLANT_BEACON: i32 = 87;
 /// Transhumants : lancer les fumigènes : [n, unités…] (celles qui en portent et dont la recharge est finie ; voir
 /// guerilla::smoke).
 pub const O_SMOKE: i32 = 88;
+/// Bras réglés sur le surplus : [mode (0 prise ordinaire, 1 surplus seulement), réserve laissée à un stock (0 :
+/// inchangée, 1 à 9999), n, réf. de bras…] (voir buildings::set_surplus).
+pub const O_SET_SURPLUS: i32 = 89;
 
 /// Organismes de la Souche : se sacrifier dans une graine-mère en croissance : [drapeaux (bit 0 en file), réf. de
 /// la graine-mère, n, unités…] (voir souche::sacrifice).
@@ -1138,6 +1141,17 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                             // reprise : ses fournisseurs (bras endormis) réessaient
                             buildings::wake_watchers(w, b);
                         }
+                    }
+                }
+            }
+        }
+        O_SET_SURPLUS => {
+            let (mode, keep) = (c.next(), c.next());
+            let n = c.next().clamp(0, 4096);
+            for _ in 0..n {
+                if let Some(b) = own_building(w, p, c.next()) {
+                    if (0..=1).contains(&mode) {
+                        buildings::set_surplus(w, b, mode == 1, keep);
                     }
                 }
             }

@@ -684,11 +684,15 @@ pub struct Building {
     /// dernier agresseur ennemi (unité ou bâtiment qui l'a endommagé ; 0 : aucun) et son tick (Riposter)
     pub hit_by: u32,
     pub hit_tick: u32,
+    /// bras : ne prend que le surplus de sa source (voir buildings::sorties, « Surplus »)
+    pub surplus: bool,
+    /// bras de surplus : réserve de chaque objet qu'il laisse à un stock (0 : `buildings::SURPLUS_KEEP`)
+    pub keep: u16,
 }
 crate::ser_struct!(Building {
     alive, gen, kind, owner, dir, x, y, hp, build, paid, net, wake, recipe, inv, out, progress, working, hand, phase, timer, line, line_idx,
     queue, repeat, rally, cooldown, target, turret, shield, shield_down, link, charge, ammo, stun, enabled, watchers, stalled, tech, stash,
-    share, pass, vpass, level, floor, upgrade, filters, flow, flow_at, turn, lot, fuel, fuel_alert, split; since 2: clock, shards, purity; since 8: mods, mod_job, mod_left, mod_n; since 11: kit; since 16: fix, mech_at; since 18: terra; since 28: prio; since 29: stance, hit_by, hit_tick
+    share, pass, vpass, level, floor, upgrade, filters, flow, flow_at, turn, lot, fuel, fuel_alert, split; since 2: clock, shards, purity; since 8: mods, mod_job, mod_left, mod_n; since 11: kit; since 16: fix, mech_at; since 18: terra; since 28: prio; since 29: stance, hit_by, hit_tick; since 31: surplus, keep
 });
 
 impl Building {
@@ -1497,6 +1501,10 @@ impl World {
                 }
                 if b.stance != 0 {
                     h.add(b.stance as u64 | 1 << 48);
+                }
+                // bras réglé sur le surplus (prise ordinaire : rien d'ajouté, hash inchangé)
+                if b.surplus {
+                    h.add(b.keep as u64 | 1 << 52);
                 }
             }
         }

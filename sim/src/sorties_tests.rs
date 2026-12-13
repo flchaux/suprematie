@@ -237,3 +237,218 @@ fn room_wait_follows_the_blocking_item() {
     // hors de la file
     assert_eq!(line(4, 24, &[]).room_wait(4 * TILE), None);
 }
+
+// ---------- Bras réglés sur le surplus ----------
+
+/// Règle les bras `arms` sur le surplus (`on`), réserve `keep` (0 : inchangée).
+fn set_surplus(w: &mut World, arms: &[usize], on: bool, keep: i32) {
+    let mut cmd = vec![arms.len() as i32 + 5, crate::orders::O_SET_SURPLUS, 0, on as i32, keep, arms.len() as i32];
+    cmd.extend(arms.iter().map(|&a| w.building_ref(a) as i32));
+    w.step(&cmd);
+}
+
+/// Un stock (dépôt ou entrepôt) en (100, 100), un bras qui s'y sert et dépose dans un dépôt d'arrivée.
+/// Renvoie (stock, bras, dépôt d'arrivée).
+fn stock_and_arm(source: u16) -> (World, usize, usize, usize) {
+    let mut w = world();
+    let s = put(&mut w, source, 100, 100, 0);
+    let arm = put(&mut w, B_INSERTER, 102, 100, 0);
+    let to = put(&mut w, B_DEPOT, 103, 100, 0);
+    (w, s, arm, to)
+}
+
+/// Stock : un bras de surplus laisse sa réserve de chaque objet (100 par défaut, réglable) et prend le reste ; un bras
+/// ordinaire vide le stock, comme avant.
+#[test]
+fn surplus_arm_leaves_its_reserve_to_a_stock() {
+    for source in [B_DEPOT, B_WAREHOUSE] {
+        let name = bdef(source).key;
+        // bras ordinaire : tout part
+        let (mut w, s, _, to) = stock_and_arm(source);
+        w.buildings[s].recipe = if source == B_WAREHOUSE { IRON_PLATE } else { w.buildings[s].recipe };
+        crate::drones::put(&mut w.buildings[s].stash, IRON_PLATE, 130);
+        run(&mut w, 2600);
+        assert_eq!(has(&w.buildings[to].stash, IRON_PLATE), 130, "{name} : un bras ordinaire vide le stock");
+        // bras de surplus : la réserve par défaut reste
+        let (mut w, s, arm, to) = stock_and_arm(source);
+        w.buildings[s].recipe = if source == B_WAREHOUSE { IRON_PLATE } else { w.buildings[s].recipe };
+        crate::drones::put(&mut w.buildings[s].stash, IRON_PLATE, 130);
+        crate::drones::put(&mut w.buildings[s].stash, COPPER_PLATE, 40);
+        set_surplus(&mut w, &[arm], true, 0);
+        assert!(w.buildings[arm].surplus);
+        run(&mut w, 2600);
+        assert_eq!(has(&w.buildings[s].stash, IRON_PLATE), crate::buildings::SURPLUS_KEEP, "{name} : la réserve reste au stock");
+        assert_eq!(has(&w.buildings[to].stash, IRON_PLATE), 130 - crate::buildings::SURPLUS_KEEP, "{name} : le reste est parti");
+        assert_eq!(has(&w.buildings[s].stash, COPPER_PLATE), 40, "{name} : un objet sous la réserve ne bouge pas");
+        // réserve réglée plus bas : le bras reprend jusqu'à elle
+        set_surplus(&mut w, &[arm], true, 30);
+        run(&mut w, 2600);
+        assert_eq!(has(&w.buildings[s].stash, IRON_PLATE), 30, "{name} : réserve réglée à 30");
+        // le stock remonte au-dessus de la réserve : le bras reprend sans qu'on y touche
+        crate::drones::put(&mut w.buildings[s].stash, IRON_PLATE, 5);
+        run(&mut w, 300);
+        assert_eq!(has(&w.buildings[s].stash, IRON_PLATE), 30, "{name} : il reprend ce qui dépasse");
+        // réglage retiré : il vide le stock ; la réserve choisie est gardée pour la prochaine fois
+        set_surplus(&mut w, &[arm], false, 0);
+        assert!(!w.buildings[arm].surplus);
+        assert_eq!(w.buildings[arm].keep, 30);
+        // le fer et, au dépôt (tous ses objets sortent), le cuivre resté sous la réserve
+        run(&mut w, 1600);
+        assert_eq!(has(&w.buildings[s].stash, IRON_PLATE), 0, "{name} : prise ordinaire de nouveau");
+    }
+}
+
+/// Un bras de surplus qui n'a rien au-dessus de sa réserve ne garde pas le tour : l'autre bras du stock se sert.
+#[test]
+fn surplus_arm_under_its_reserve_lets_the_others_pass() {
+    let mut w = world();
+    let d = put(&mut w, B_DEPOT, 100, 100, 0);
+    // le bras de surplus a le plus petit identifiant : à égalité, il serait servi le premier
+    let s = put(&mut w, B_INSERTER, 102, 100, 0);
+    let ts = put(&mut w, B_DEPOT, 103, 100, 0);
+    put(&mut w, B_INSERTER, 100, 102, 1);
+    let ta = put(&mut w, B_DEPOT, 100, 103, 0);
+    set_surplus(&mut w, &[s], true, 0);
+    crate::drones::put(&mut w.buildings[d].stash, IRON_PLATE, 50);
+    run(&mut w, 1200);
+    assert_eq!(has(&w.buildings[ta].stash, IRON_PLATE), 50, "le bras ordinaire prend tout");
+    assert_eq!(has(&w.buildings[ts].stash, IRON_PLATE), 0, "le bras de surplus n'a rien pris sous sa réserve");
+}
+
+/// Une fonderie en (100, 100) qui a `out` plaques de fer en attente et aucun ingrédient, un bras qui s'y sert (le
+/// plus petit identifiant) et son dépôt d'arrivée. Renvoie (fonderie, bras, dépôt).
+fn furnace_and_arm(out: u16) -> (World, usize, usize, usize) {
+    let mut w = world();
+    let f = put(&mut w, B_FURNACE, 100, 100, 0);
+    w.buildings[f].recipe = RECIPES.iter().position(|r| r.key == "iron_plate").unwrap() as u8;
+    w.buildings[f].out = out;
+    let arm = put(&mut w, B_INSERTER, 102, 100, 0);
+    let to = put(&mut w, B_DEPOT, 103, 100, 0);
+    (w, f, arm, to)
+}
+
+/// Fabricant : un bras de surplus ne prend un produit que lorsque la sortie est pleine (la fonderie allait
+/// s'arrêter : 4 plaques en attente) ; un bras ordinaire prend tout, comme avant.
+#[test]
+fn surplus_arm_waits_for_a_full_crafter_output() {
+    let (mut w, f, _, to) = furnace_and_arm(3);
+    run(&mut w, 300);
+    assert_eq!((w.buildings[f].out, has(&w.buildings[to].stash, IRON_PLATE)), (0, 3), "un bras ordinaire prend tout");
+    // sortie pas pleine : rien ne part
+    let (mut w, f, arm, to) = furnace_and_arm(3);
+    set_surplus(&mut w, &[arm], true, 0);
+    run(&mut w, 300);
+    assert_eq!((w.buildings[f].out, has(&w.buildings[to].stash, IRON_PLATE)), (3, 0), "sortie pas pleine : le bras de surplus attend");
+    // sortie pleine : il prend ce qui déborde, et s'arrête dès qu'elle ne l'est plus
+    w.buildings[f].out = 6;
+    crate::buildings::wake_watchers(&mut w, f);
+    run(&mut w, 300);
+    assert_eq!((w.buildings[f].out, has(&w.buildings[to].stash, IRON_PLATE)), (3, 3), "il ne prend que ce qui déborde");
+}
+
+/// Un bras de surplus passe après les autres sorties : sortie pleine, le bras ordinaire est servi d'abord, même
+/// avec un identifiant plus grand ; dès qu'elle n'est plus pleine, le bras de surplus n'a plus rien à prendre.
+#[test]
+fn surplus_arm_passes_after_the_other_outlets() {
+    let (mut w, f, s, ts) = furnace_and_arm(4);
+    put(&mut w, B_INSERTER, 100, 102, 1);
+    let ta = put(&mut w, B_DEPOT, 100, 103, 0);
+    // les deux bras sont prêts devant une sortie pleine : le bras ordinaire est servi, la sortie n'est plus pleine
+    set_surplus(&mut w, &[s], true, 0);
+    run(&mut w, 400);
+    assert_eq!(has(&w.buildings[ta].stash, IRON_PLATE), 4, "le bras ordinaire a tout pris");
+    assert_eq!(has(&w.buildings[ts].stash, IRON_PLATE), 0, "le bras de surplus n'est pas passé devant");
+    // la cible du bras ordinaire ne prend plus rien : la sortie pleine revient au bras de surplus
+    w.buildings[ta].alive = false;
+    let i = w.map.idx(100, 103);
+    for k in [i, i + 1] {
+        w.map.occ[k] = 0;
+    }
+    w.buildings[f].out = 5;
+    crate::buildings::wake_watchers(&mut w, f);
+    run(&mut w, 400);
+    assert_eq!((w.buildings[f].out, has(&w.buildings[ts].stash, IRON_PLATE)), (3, 2), "seul, il prend ce qui déborde");
+}
+
+/// Une file de six tapis vers l'est à partir de (100, 100), un bras au milieu (il prend en (103, 100)) et son dépôt ;
+/// au bout, un dépôt d'arrivée (`end`) ou rien (cul-de-sac). Renvoie (premier tapis, bras, dépôt du bras, dépôt du bout).
+fn belt_and_arm(end: bool) -> (World, usize, usize, usize, usize) {
+    let mut w = world();
+    let first = put(&mut w, B_BELT1, 100, 100, 0);
+    for x in 101..106 {
+        put(&mut w, B_BELT1, x, 100, 0);
+    }
+    let to = if end { put(&mut w, B_DEPOT, 106, 100, 0) } else { usize::MAX };
+    let arm = put(&mut w, B_INSERTER, 103, 101, 1);
+    let side = put(&mut w, B_DEPOT, 103, 102, 0);
+    (w, first, arm, side, to)
+}
+
+/// Pose une plaque en tête de file toutes les 6 ticks, pendant `ticks` ticks ; renvoie le nombre de plaques posées.
+fn feed(w: &mut World, first: usize, ticks: u32) -> u16 {
+    let mut n = 0;
+    for t in 0..ticks {
+        if t % 6 == 0 && crate::belts::put_on_belt(w, first, IRON_PLATE) {
+            n += 1;
+        }
+        w.step(&[]);
+    }
+    n
+}
+
+/// Tapis : un bras de surplus ne prend rien sur une file qui avance ; file bouchée en aval, il prend les objets à
+/// l'arrêt sur sa case. Un bras ordinaire se sert sur la file qui avance, comme avant.
+#[test]
+fn surplus_arm_takes_only_stopped_items_on_a_belt() {
+    // bras ordinaire, file qui avance : il se sert
+    let (mut w, first, _, side, _) = belt_and_arm(true);
+    feed(&mut w, first, 600);
+    assert!(has(&w.buildings[side].stash, IRON_PLATE) >= 20, "un bras ordinaire se sert au passage : {}", has(&w.buildings[side].stash, IRON_PLATE));
+    // bras de surplus, file qui avance : tout arrive au bout
+    let (mut w, first, arm, side, to) = belt_and_arm(true);
+    set_surplus(&mut w, &[arm], true, 0);
+    let n = feed(&mut w, first, 600);
+    run(&mut w, 200);
+    assert_eq!(has(&w.buildings[side].stash, IRON_PLATE), 0, "rien n'est pris sur une file qui avance");
+    assert_eq!(has(&w.buildings[to].stash, IRON_PLATE), n, "tout est arrivé au bout");
+    // bras de surplus, cul-de-sac : la file se tasse jusqu'à sa case, il prend ce qui est à l'arrêt
+    let (mut w, first, arm, side, _) = belt_and_arm(false);
+    set_surplus(&mut w, &[arm], true, 0);
+    let n = feed(&mut w, first, 600);
+    let got = has(&w.buildings[side].stash, IRON_PLATE);
+    assert!(got >= 20, "file bouchée : le bras prend le surplus : {}", got);
+    let held = w.buildings.iter().filter(|b| b.alive && b.hand == IRON_PLATE).count() as u16;
+    assert_eq!(got + held + on_belts(&w, IRON_PLATE) as u16, n, "rien ne se perd");
+}
+
+/// L'ordre ne règle que les bras ; le réglage est sauvegardé, compté dans le hash, et absent d'une sauvegarde
+/// d'avant la version 31.
+#[test]
+fn surplus_setting_is_saved_and_only_for_arms() {
+    let (mut w, d, arm, _) = stock_and_arm(B_DEPOT);
+    // un bras et deux dépôts vides : rien ne bouge d'un tick à l'autre que le réglage (le tick n'est pas dans le hash)
+    run(&mut w, 100);
+    let h0 = w.hash();
+    set_surplus(&mut w, &[d, arm], true, 250);
+    assert!(!w.buildings[d].surplus, "un dépôt n'est pas un bras");
+    assert_eq!((w.buildings[arm].surplus, w.buildings[arm].keep), (true, 250));
+    assert_eq!(crate::buildings::arm_keep(&w.buildings[arm]), 250);
+    // une réserve hors bornes est ramenée au plafond ; un mode inconnu est ignoré
+    set_surplus(&mut w, &[arm], true, 1_000_000);
+    assert_eq!(w.buildings[arm].keep, crate::buildings::SURPLUS_KEEP_MAX);
+    let r = w.building_ref(arm) as i32;
+    w.step(&[6, crate::orders::O_SET_SURPLUS, 0, 7, 40, 1, r]);
+    assert_eq!((w.buildings[arm].surplus, w.buildings[arm].keep), (true, crate::buildings::SURPLUS_KEEP_MAX));
+    set_surplus(&mut w, &[arm], true, 250);
+    let w2 = crate::save::restore(&crate::save::snapshot(&w)).expect("sauvegarde lue");
+    assert_eq!((w2.buildings[arm].surplus, w2.buildings[arm].keep), (true, 250));
+    assert_eq!(w2.hash(), w.hash());
+    let old = crate::save::restore(&crate::save::write(&w, 30, &[])).expect("sauvegarde du format 30 lue");
+    assert_eq!((old.buildings[arm].surplus, old.buildings[arm].keep), (false, 0), "prise ordinaire dans une sauvegarde plus ancienne");
+    // le hash distingue le réglage et la réserve
+    let h = w.hash();
+    w.buildings[arm].keep = 251;
+    assert_ne!(w.hash(), h);
+    w.buildings[arm].surplus = false;
+    assert_eq!(w.hash(), h0, "prise ordinaire : rien d'ajouté au hash");
+}

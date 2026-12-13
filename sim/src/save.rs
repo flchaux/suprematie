@@ -63,7 +63,9 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 /// - 30 : outils de guérilla des Transhumants : mines à bord du chariot mineur et recharge des fumigènes
 ///   (`UnitCold::mines`, `smoke_at`, à la fin), nuages de fumigènes (`World::smokes`, à la fin du fichier ; voir
 ///   guerilla.rs) ; rien de tout cela dans une sauvegarde plus ancienne.
-pub const VERSION: u32 = 30;
+/// - 31 : bras réglés sur le surplus (`Building::surplus`, `keep`, ordre `O_SET_SURPLUS`) ; prise ordinaire pour
+///   tous les bras d'une sauvegarde plus ancienne.
+pub const VERSION: u32 = 31;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])

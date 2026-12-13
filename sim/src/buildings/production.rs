@@ -39,7 +39,7 @@ pub(super) fn tick_extractor(w: &mut World, b: usize) {
         } else {
             // sinon, transfert direct vers un voisin collé (à tour de rôle avec les bras)
             push_out(w, b);
-            if w.buildings[b].out >= before && w.buildings[b].out >= 5 {
+            if w.buildings[b].out >= before && w.buildings[b].out >= EXTRACTOR_OUT_CAP {
                 w.buildings[b].wake = w.tick + 5;
                 w.buildings[b].working = false;
                 return;
@@ -85,6 +85,23 @@ pub(super) fn tick_extractor(w: &mut World, b: usize) {
             // minerai : l'extracteur des Industriels entame le gisement (la foreuse nomade a son usure)
             crate::gisements::draw(w, spot, owner as u8);
         }
+    }
+}
+
+/// Produits en attente à partir desquels un extracteur qui ne peut rien sortir s'arrête.
+const EXTRACTOR_OUT_CAP: u16 = 5;
+
+/// La sortie du producteur `bb` est-elle pleine : il ne lancerait plus de production (fabricant : un lot de plus
+/// dépasserait `crafter_out_cap` ; extracteur : `EXTRACTOR_OUT_CAP`) ? Faux pour tout autre bâtiment. C'est le
+/// surplus d'un producteur : ce que ses autres sorties n'ont pas pris (voir `sorties`, « Surplus »).
+pub(super) fn out_full(bb: &Building) -> bool {
+    match bb.def().class {
+        BClass::Crafter if bb.recipe != RECIPE_NONE => {
+            let on = RECIPES[bb.recipe as usize].output.1 as u16;
+            bb.out + on > crafter_out_cap(on)
+        }
+        BClass::Extractor => bb.out >= EXTRACTOR_OUT_CAP,
+        _ => false,
     }
 }
 

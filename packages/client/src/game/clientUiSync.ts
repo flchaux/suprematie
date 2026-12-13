@@ -4,7 +4,7 @@
 // Méthodes de GameClient (client.ts) sorties en fonctions libres : le client est leur premier paramètre, `c`
 // (`gc` dans les fonctions qui ont déjà une variable `c`).
 import * as Ord from "@supreme/shared/orders.ts";
-import { UNIT_WORDS, BUILDING_WORDS, BF, BClass, SEVE, SELS, EAU, pausableClass, prioOf, realPlayers, upgradeOf } from "@supreme/shared";
+import { UNIT_WORDS, BUILDING_WORDS, BF, BClass, SEVE, SELS, EAU, armSurplusOf, pausableClass, prioOf, realPlayers, upgradeOf } from "@supreme/shared";
 import type { ModInfo, ZoneEconomy } from "@supreme/shared";
 import type { GameScene } from "../render/scene.ts";
 import { DEAD_COLOR } from "../render/power.ts";
@@ -249,11 +249,11 @@ function refreshWell(c: GameClient): void {
 
 /** Bâtiment de l'image au mot `o` : type, joueur, en pause (bâtiment de production, BF.ENABLED éteint), terminé. */
 /** Bâtiment sélectionné lu dans l'image (x, y : case du coin). */
-type SelBuildingState = { ref: number; kind: number; owner: number; paused: boolean; built: boolean; prod: number; x: number; y: number; prio: number; upg?: boolean };
+type SelBuildingState = { ref: number; kind: number; owner: number; paused: boolean; built: boolean; prod: number; x: number; y: number; prio: number; upg?: boolean; /** bras réglé sur le surplus */ surplus?: boolean };
 function buildingState(c: GameClient, buf: Int32Array, o: number): SelBuildingState {
   const kind = buf[o + 1] & 0xff;
   const cls = c.data?.buildings[kind]?.cls ?? -1;
-  return { ref: buf[o] >>> 0, kind, owner: (buf[o + 1] >> 8) & 0xff, paused: pausableClass(cls) && !(((buf[o + 1] >> 20) & 0xff) & BF.ENABLED), built: buf[o + 4] >= 65536, prod: prodOf(buf, o, cls, c.data?.buildings[kind]?.key ?? "") ?? -1, x: buf[o + 2] & 0xffff, y: (buf[o + 2] >>> 16) & 0xffff, prio: prioOf(buf, o), upg: cls !== BClass.Belt && upgradeOf(buf, o) > 0 };
+  return { ref: buf[o] >>> 0, kind, owner: (buf[o + 1] >> 8) & 0xff, paused: pausableClass(cls) && !(((buf[o + 1] >> 20) & 0xff) & BF.ENABLED), built: buf[o + 4] >= 65536, prod: prodOf(buf, o, cls, c.data?.buildings[kind]?.key ?? "") ?? -1, x: buf[o + 2] & 0xffff, y: (buf[o + 2] >>> 16) & 0xffff, prio: prioOf(buf, o), upg: cls !== BClass.Belt && upgradeOf(buf, o) > 0, surplus: cls === BClass.Inserter && armSurplusOf(buf, o) };
 }
 function findBuildingState(c: GameClient, ref: number): SelBuildingState | null {
   const f = c.frame;

@@ -146,6 +146,11 @@ export function prioOf(buf: Int32Array, o: number): number {
   return (buf[o + 1] >>> 30) & 3;
 }
 
+/** Mot 6 d'un bras, bit 8 : il est réglé sur le surplus (bits 0-1 : sa rotation ; `building_words`, sim/src/render.rs). */
+export function armSurplusOf(buf: Int32Array, o: number): boolean {
+  return ((buf[o + 6] >> 8) & 1) === 1;
+}
+
 /**
  * Mot 7 d'un bâtiment (hors tapis), bits 16-23 : l'objet qui lui manque (entrée manquante, `BF.NO_INPUT`) :
  * ingrédient d'un fabricant, composant d'une usine, lot de données d'un laboratoire des Industriels, sève d'un

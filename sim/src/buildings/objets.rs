@@ -137,12 +137,14 @@ pub fn output_of(b: &Building) -> u8 {
     }
 }
 
-pub(super) fn take_output(w: &mut World, b: usize, want: &[bool; NUM_ITEMS]) -> u8 {
+/// Un bras prend un objet en sortie de `b`. `keep` : réserve de chaque objet laissée à un stock (bras de surplus ;
+/// 0 sinon).
+pub(super) fn take_output(w: &mut World, b: usize, want: &[bool; NUM_ITEMS], keep: u16) -> u8 {
     if matches!(w.buildings[b].def().class, BClass::Warehouse | BClass::Station | BClass::CargoPad) {
-        return crate::logistics::take(w, b, want);
+        return crate::logistics::take(w, b, want, keep);
     }
     if w.buildings[b].def().class == BClass::Depot {
-        return depot_take(w, b, &|i| want[i as usize]);
+        return depot_take(w, b, &|i| want[i as usize], keep);
     }
     let it = output_of(&w.buildings[b]);
     if it != 0 && want[it as usize] {
