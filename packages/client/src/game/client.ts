@@ -351,6 +351,8 @@ export class GameClient {
   pausableSelection(): { ref: number; paused: boolean }[] { return Buildings.pausableSelection(this); }
   prioritySelection(): { ref: number; prio: number }[] { return Buildings.prioritySelection(this); }
   setPrioritySelected(prio: number): void { Buildings.setPrioritySelected(this, prio); }
+  surplusSelection(): { ref: number; surplus: boolean }[] { return Buildings.surplusSelection(this); }
+  setSurplusSelected(on: boolean, keep = 0): void { Buildings.setSurplusSelected(this, on, keep); }
   togglePauseSelected(): void { Buildings.togglePauseSelected(this); }
   hitchCart(): void { Buildings.hitchCart(this); }
   packSelected(): void { Buildings.packSelected(this); }

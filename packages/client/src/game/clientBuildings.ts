@@ -67,6 +67,24 @@ export function setPrioritySelected(c: GameClient, prio: number): void {
   sfx.click();
 }
 
+/** Nos bras de la sélection (terminés ou en chantier), et s'ils sont réglés sur le surplus. */
+export function surplusSelection(c: GameClient): { ref: number; surplus: boolean }[] {
+  return ui.selBuildings.filter((b) => b.owner === ui.me && c.data?.buildings[b.kind]?.cls === BClass.Inserter).map((b) => ({ ref: b.ref, surplus: !!b.surplus }));
+}
+/**
+ * Boutons « Tout » et « Surplus seulement » : règle tous les bras sélectionnés ; `keep` : leur réserve (0 : chacun
+ * garde la sienne). L'état affiché suit tout de suite, la simulation confirme ensuite.
+ */
+export function setSurplusSelected(c: GameClient, on: boolean, keep = 0): void {
+  const l = c.surplusSelection();
+  if (!l.length) return;
+  c.cmd(Ord.setSurplus(l.map((b) => b.ref), on, keep));
+  const refs = new Set(l.map((b) => b.ref));
+  ui.selBuildings = ui.selBuildings.map((b) => (refs.has(b.ref) ? { ...b, surplus: on } : b));
+  if (ui.buildingInfo && ui.selBuilding && refs.has(ui.selBuilding.ref)) ui.buildingInfo = { ...ui.buildingInfo, surplus: on, ...(keep > 0 ? { keep } : {}) };
+  sfx.click();
+}
+
 /** Transhumants : la soute sélectionnée, ou l'Arche sélectionnée seule, attelle un chariot de convoi. */
 export function hitchCart(c: GameClient): void {
   const h = ui.selBuildings.find((b) => b.owner === ui.me && c.data?.buildings[b.kind].key === "t_hold");

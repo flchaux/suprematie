@@ -65,7 +65,9 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   guerilla.rs) ; rien de tout cela dans une sauvegarde plus ancienne.
 /// - 31 : invasions par paliers de progression (`Invasion::seen`, `ready`, à la fin ; voir invasion.rs) ; dans une
 ///   sauvegarde plus ancienne, aucun palier n'est payé et le premier examen a lieu à la date de l'ancien minuteur.
-pub const VERSION: u32 = 31;
+/// - 32 : bras réglés sur le surplus (`Building::surplus`, `keep`, ordre `O_SET_SURPLUS`) ; prise ordinaire pour
+///   tous les bras d'une sauvegarde plus ancienne.
+pub const VERSION: u32 = 32;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])
