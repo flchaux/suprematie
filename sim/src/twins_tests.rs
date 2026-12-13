@@ -418,21 +418,31 @@ fn lab_row_fed_from_one_side_shares_packs() {
 
 // ---------- Longue rangée : le débit du partage ne dépend pas de sa longueur ----------
 
-/// Six fonderies d'acier puis douze fonderies de plaques, collées en une rangée : seule la fonderie de plaques
-/// du milieu livre à l'acier (transfert direct), les autres lui remettent leurs plaques de proche en proche, et
-/// l'acier se les partage de proche en proche aussi. Les plaques produites (12 × 1 / 40 ticks) dépassent ce que
-/// l'acier consomme (6 × 5 / 160 ticks) : aucune fonderie d'acier ne doit manquer de plaques, même la plus
-/// éloignée (avec un seul objet par passage, elle ne tournait jamais), et rien ne se perd ni ne se duplique.
+/// Quatre fonderies d'acier au dernier niveau puis douze fonderies de plaques, collées en une rangée : seule la
+/// fonderie de plaques du milieu livre à l'acier (transfert direct), les autres lui remettent leurs plaques de
+/// proche en proche, et l'acier se les partage de proche en proche aussi. Les plaques produites dépassent ce que
+/// l'acier consomme (vérifié sur les recettes) : aucune fonderie d'acier ne doit manquer de plaques, même la plus
+/// éloignée (avec un seul objet par passage, la rangée plafonnait et elle s'arrêtait), et rien ne se perd ni ne
+/// se duplique.
 #[test]
 fn long_twin_row_feeds_its_far_end() {
-    const STEEL: usize = 6;
+    const STEEL: usize = 4;
     const TICKS: u32 = 12_000;
     let mut w = world();
-    let ms: Vec<usize> = (0..18).map(|k| put(&mut w, B_FURNACE, 90 + 2 * k, 100, 0)).collect();
+    let ms: Vec<usize> = (0..16).map(|k| put(&mut w, B_FURNACE, 90 + 2 * k, 100, 0)).collect();
     let recipe = |key: &str| RECIPES.iter().position(|r| r.key == key).unwrap() as i32;
+    let (steel, plate) = (&RECIPES[recipe("steel") as usize], &RECIPES[recipe("iron_plate") as usize]);
+    // plaques par fabrication d'acier ; les douze fonderies de plaques en font un quart de plus que l'acier n'en prend
+    let speed = FURNACE_LEVELS[2].speed;
+    let per = steel.inputs[0].1 as u32;
+    assert_eq!((steel.inputs[0].0, plate.output), (IRON_PLATE, (IRON_PLATE, 1)));
+    assert!(12 * steel.time as u32 * 100 > STEEL as u32 * per * plate.time as u32 * speed * 5 / 4, "la rangée du test ne produit plus assez de plaques");
     for (k, &m) in ms.iter().enumerate() {
         let id = w.building_ref(m) as i32;
         w.step(&[4, crate::orders::O_SET_RECIPE, 0, id, recipe(if k < STEEL { "steel" } else { "iron_plate" })]);
+        if k < STEEL {
+            w.buildings[m].level = 2;
+        }
     }
     assert_eq!(twins_of(&w, ms[0]), vec![ms[1]]);
     assert_eq!(twins_of(&w, ms[STEEL]), vec![ms[STEEL + 1]], "acier et plaques ne sont pas jumelles");
@@ -462,6 +472,6 @@ fn long_twin_row_feeds_its_far_end() {
     }
     let made: u32 = c.made[STEEL..].iter().sum();
     let held: u32 = ms[..STEEL].iter().map(|&m| w.buildings[m].inv[0] as u32).sum::<u32>() + ms[STEEL..].iter().map(|&m| w.buildings[m].out as u32).sum::<u32>();
-    let used: u32 = 5 * ms[..STEEL].iter().enumerate().map(|(k, &m)| c.made[k] + w.buildings[m].working as u32).sum::<u32>();
+    let used: u32 = per * ms[..STEEL].iter().enumerate().map(|(k, &m)| c.made[k] + w.buildings[m].working as u32).sum::<u32>();
     assert_eq!(held + used, made, "rien ne se perd ni ne se duplique");
 }
