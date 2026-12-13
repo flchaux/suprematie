@@ -31,7 +31,7 @@ Six paliers de recherche, chacun avec son lot. Une recherche d'un palier demande
 | --- | --- | --- | --- |
 | 1 | Données mécaniques | engrenages, plaques de cuivre | assembleurs, tourelle légère, radar, rail et gare |
 | 2 | Données électroniques | circuits, bras | usine aérienne, centrale à hydrocarbure, artillerie mobile, appareils légers, robot mitrailleur, tourelle lance-flammes |
-| 3 | Données militaires | munitions, acier | usine navale, marcheurs d'assaut, chars glisseurs, canonnières, bombardiers, trains blindés, station de réparation, mur blindé, défense antimissile tactique |
+| 3 | Données militaires | munitions, acier | usine navale, marcheurs d'assaut, chars glisseurs, char incendiaire, canonnières, bombardiers, trains blindés, station de réparation, mur blindé, défense antimissile tactique |
 | 4 | Données avancées | processeurs, composites | boucliers, canons à ions (et tourelle à ions), marcheurs de siège, plateforme de transfert, raffinage du cristal, lanceur de missiles tactiques |
 | 5 | Données cristallines | cristal raffiné, processeurs | robots de choc et char lourd, porte de transit, bouclier de zone, missile stratégique, réacteur à cristal, tourelle laser |
 | 6 | Données orbitales | cellules d'énergie, composites, processeurs | portique expérimental et unités expérimentales, canon orbital |
@@ -52,7 +52,7 @@ La recherche Production terrestre (`land_prod`, `T_LAND_PROD`) est acquise au d�
 
 ## Unités
 
-La faction compte 62 unités, inspirées de Supreme Commander, Star Wars et Stargate. Les noms sont provisoires.
+La faction compte 63 unités, inspirées de Supreme Commander, Star Wars et Stargate. Les noms sont provisoires.
 
 ### Paliers des unités
 
@@ -62,7 +62,7 @@ Comme dans Supreme Commander, un rôle a une version par palier : la variante d'
 | --- | --- | --- | --- | --- |
 | Ingénieur | drone ingénieur (1) | drone ingénieur avancé (3) | drone ingénieur suprême (5) | |
 | Robot d'assaut | robot de ligne (1), robot mitrailleur (2) | marcheur d'assaut (3), droïde roulant (3) | robot de choc (5) | colosse |
-| Char | char léger (1) | Gardien (3), char glisseur (3), marcheur de siège (4) | **char lourd** (5) | Char Blatte, araignée de siège |
+| Char | char léger (1) | Gardien (3), char glisseur (3), char incendiaire (3), marcheur de siège (4) | **char lourd** (5) | Char Blatte, araignée de siège |
 | Artillerie | artillerie mobile (2) | lance-roquettes à saturation (3), lance-missiles mobile (3), tourelle mobile déployable (4) | artillerie lourde mobile (5) | |
 | Antiaérien | défense antiaérienne mobile (2) | **flak mobile** (4) | | |
 | Reconnaissance, discrétion | moto-glisseur (1), sonde de détection (2) | brouilleur mobile (4), commando furtif (4) | | |
@@ -120,6 +120,7 @@ Comme dans Supreme Commander, une usine d'unités des Industriels (terrestre, a�
 | Sonde de détection | Se pose et reste sur place comme radar, détecte les unités invisibles | 2 | Star Wars (sondes de reconnaissance) |
 | Marcheur d'assaut | Bipède rapide à deux canons légers | 3 | Star Wars (marcheurs bipèdes) |
 | Char glisseur | Char lourd sur répulseurs, passe sur l'eau | 3 | Star Wars, Supreme Commander (aéroglisseurs) |
+| Char incendiaire | Lance-flammes de tourelle sur chenilles (`flame_tank`, arme 163 : 9 dégâts par tick pendant 1,5 s, toutes les 2,7 s, sur 1,25 case de rayon, portée 10 ; famille Feu : 150 % contre les organismes, 110 % contre l'infanterie mécanique, moitié contre les blindés et les bâtiments). 1 400 PV, vitesse 26 ; 6 acier, 6 carburant, 3 engrenages, 2 circuits. Recherche Chars incendiaires (palier 3, après Lance-flammes et Assaut), usine terrestre de niveau 2. Contre les robots de ligne serrés et les essaims de la Souche ; à garder derrière des chars contre les blindés. Les bots « adaptive » et « turtle » en produisent. Test : `flame_tank_burns_a_crowd_and_barely_scorches_armor` | 3 | Création originale |
 | Lance-missiles mobile | Missiles à longue portée contre les défenses fixes | 3 | Supreme Commander |
 | Générateur de bouclier mobile | Bouclier d'énergie qui protège les unités proches (rayon de 5 cases) | 4 | Supreme Commander |
 | Canon à ions mobile | Paralyse quelques secondes les unités et bâtiments touchés, sans les endommager | 4 | Star Wars |

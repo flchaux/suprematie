@@ -40,7 +40,7 @@ const hover: LocoSpec = { loco: "glisseur" };
  */
 export const LOCOMOTION: Record<string, LocoSpec> = {
   // Industriels : chars à chenilles
-  light_tank: tracks, ion_cannon: tracks, guardian: tracks, deploy_turret: tracks, heavy_tank: tracks,
+  light_tank: tracks, ion_cannon: tracks, guardian: tracks, flame_tank: tracks, deploy_turret: tracks, heavy_tank: tracks,
   // véhicules à roues (2 sillons ; porteurs à 8 roues ou à roues jumelées : 4)
   artillery: wheels, mobile_aa: wheels, mobile_shield: wheels, jammer: wheels, missile_launcher: wheels, rocket_battery: wheels,
   drone_launcher: wheels4, flak: wheels4,

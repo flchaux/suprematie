@@ -43,6 +43,7 @@ export const UNIT_DESCS: Record<string, string> = {
   dragon: "Souffle de feu au sol, perle d'énergie contre le sol, la mer et l'air.",
   star_cruiser: "Le plus résistant : longue portée contre le sol et la mer, antiaérien. Très lent.",
   guardian: "Blindé de face (−45 % de dégâts) : gardez-le tourné vers l'ennemi.",
+  flame_tank: "Lance-flammes de courte portée qui brûle les groupes : fort contre l'infanterie et les organismes, faible contre les blindés et les bâtiments.",
   rocket_battery: "Salve de roquettes dispersées à longue portée, contre les groupes. Ne tire pas de près.",
   commando: "Invisible tant qu'il ne tire pas ; repéré de près, par sonde ou sonar. Charge contre les bâtiments.",
   jammer: "Cache du radar ennemi les alliés dans sa bulle. Sans arme.",

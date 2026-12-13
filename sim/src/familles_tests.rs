@@ -181,3 +181,41 @@ fn buildings_take_more_from_explosives_and_acid() {
     assert_eq!(hit(&mut w, weapon("light_tank")), 100);
     assert_eq!(hit(&mut w, W_MINIGUN), 50);
 }
+
+/// Char incendiaire (palier 3, après Lance-flammes et Assaut) : sa flamme prolongée brûle d'un coup un groupe de
+/// robots de ligne serrés, et entame bien moins un char blindé de mêmes points de vie (famille Feu).
+#[test]
+fn flame_tank_burns_a_crowd_and_barely_scorches_armor() {
+    let ft = kind("flame_tank");
+    let d = udef(ft);
+    assert_eq!(d.tier, 3);
+    assert_eq!(TECHS[d.tech as usize].tier, 3);
+    assert!(TECHS[d.tech as usize].prereq.contains(&T_FLAMERS) && TECHS[d.tech as usize].prereq.contains(&T_ASSAULT));
+    assert_eq!(familles::family(weapon("flame_tank")), Some(Fam::Feu));
+    // un groupe de six robots de ligne à 8 cases
+    let mut w = world();
+    w.spawn_unit(ft, 0, 100 * TILE, 100 * TILE);
+    let robots: Vec<u32> = (0..6).map(|i| w.spawn_unit(kind("line_robot"), 1, 108 * TILE + (i % 3) * TILE / 2, 100 * TILE + (i / 3 - 1) * TILE / 2)).collect();
+    for r in &robots {
+        let s = w.unit(*r).unwrap();
+        w.units.cold[s].stance = crate::postures::STANCE_CEASE;
+    }
+    for _ in 0..60 {
+        w.step(&[]);
+    }
+    let burnt = robots.iter().filter(|&&r| hp(&w, r) < udef(kind("line_robot")).hp).count();
+    assert!(burnt >= 4, "la flamme touche le groupe : {burnt} robots brûlés");
+    // le même temps contre un char lourd
+    let mut w = world();
+    w.spawn_unit(ft, 0, 100 * TILE, 100 * TILE);
+    let tank = w.spawn_unit(kind("heavy_tank"), 1, 108 * TILE, 100 * TILE);
+    let ts = w.unit(tank).unwrap();
+    w.units.cold[ts].stance = crate::postures::STANCE_CEASE;
+    let before = hp(&w, tank);
+    for _ in 0..60 {
+        w.step(&[]);
+    }
+    let lost = before - hp(&w, tank);
+    let full = WEAPONS[weapon("flame_tank") as usize].dmg * WEAPONS[weapon("flame_tank") as usize].sustain as i32;
+    assert!(lost > 0 && lost * 10 <= full * 6, "contre un blindé, environ la moitié d'une flamme : {lost} sur {full}");
+}
