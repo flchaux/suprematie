@@ -16,6 +16,7 @@ import { sprite } from "../ui/sprites.ts";
 import { entryOrder, type Entry } from "./entries.ts";
 import { animState, animsFor, bodyDrop, bodySurge, pivotMatrix, pivotRoles, strideOf, type AnimKey, type PivotRole } from "./animate.ts";
 import { Stand } from "./stand.ts";
+import { startsOrbit } from "./orbit.ts";
 import { footfalls, stepWeight } from "../render/gait.ts";
 import { sfx } from "../audio/sound.ts";
 
@@ -72,6 +73,8 @@ let aimZ = 0;
 const pointers = new Map<number, { x: number; y: number }>();
 let pinch = 0;
 view.addEventListener("pointerdown", (e) => {
+  // (pas sur les réglages posés sur la vue : le clic doit leur arriver)
+  if (!startsOrbit(e.target)) return;
   view.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   view.style.cursor = "grabbing";

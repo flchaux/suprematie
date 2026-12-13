@@ -5,6 +5,7 @@ import * as THREE from "three/webgpu";
 import { buildModel } from "../src/models/generator.ts";
 import { animState, animsFor, pivotMatrix, pivotRoles, strideOf, type AnimKey } from "../src/visualiseur/animate.ts";
 import { entryOrder, FAUNA_GROUP } from "../src/visualiseur/entries.ts";
+import { startsOrbit } from "../src/visualiseur/orbit.ts";
 import { UNIT_MODELS } from "../../../assets/models/units.ts";
 import { BUILDING_MODELS } from "../../../assets/models/buildings.ts";
 
@@ -84,5 +85,28 @@ describe("animations du visualiseur", () => {
     expect(moved("light_tank", "units", "fire", 0.05, /^recul/)).toBe(true);
     const d = animState("deploy", 0, { dep0: 0, speed: 0, stride: 1 }).dep;
     expect([d, animState("deploy", 2.5, { dep0: 0, speed: 0, stride: 1 }).dep]).toEqual([0, 1]);
+  });
+});
+
+describe("glisser de la caméra et réglages", () => {
+  // élément factice : `closest` répond pour les sélecteurs de ses ancêtres (lui compris)
+  const at = (...ancestors: string[]) => ({ closest: (sel: string) => (sel.split(",").some((s) => ancestors.includes(s.trim())) ? {} : null) });
+
+  it("un appui sur une case à cocher, un curseur ou une liste du panneau ne fait pas tourner la caméra", () => {
+    expect(startsOrbit(at("canvas", "#view"))).toBe(true);
+    expect(startsOrbit(null)).toBe(true);
+    expect(startsOrbit(at("input", "label", "#opts", "#view"))).toBe(false);
+    expect(startsOrbit(at("label", "#opts", "#view"))).toBe(false);
+    expect(startsOrbit(at("select", "#opts", "#view"))).toBe(false);
+    expect(startsOrbit(at("div", "#opts", "#view"))).toBe(false);
+  });
+
+  it("tous les réglages posés sur la vue sont dans le panneau #opts", () => {
+    const html = readFileSync(new URL("../visualiseur.html", import.meta.url), "utf8");
+    const view = html.slice(html.indexOf('<div id="view">'), html.indexOf("<aside"));
+    const opts = view.slice(view.indexOf('<div id="opts">'), view.indexOf('<div id="hint">'));
+    const count = (t: string, re: RegExp) => (t.match(re) ?? []).length;
+    expect(count(view, /<(input|select|button)\b/g)).toBeGreaterThan(0);
+    expect(count(opts, /<(input|select|button)\b/g)).toBe(count(view, /<(input|select|button)\b/g));
   });
 });
