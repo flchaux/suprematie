@@ -4,13 +4,14 @@
 // est à l'altitude que porte l'image (shotHeight.ts).
 import * as THREE from "three/webgpu";
 import { normalView } from "three/tsl";
-import { PROJ_WORDS, Layer, type Frame, type GameData } from "@supreme/shared";
+import { PROJ_WORDS, Layer, projShooter, type Frame, type GameData } from "@supreme/shared";
 import { groundHeight, HSCALE, type MapData } from "../terrain.ts";
 import { shotEndY, shotH0, shotH1 } from "../shotHeight.ts";
 import { blastStrength } from "../effects.ts";
 import { surfaceAt } from "../biomes.ts";
 import { SURFACE_STYLE } from "../marksData.ts";
-import { parseCond } from "../../models/generator.ts";
+import { parseCond, type BuiltModel } from "../../models/generator.ts";
+import { muzzlesOf } from "../muzzles.ts";
 import { SPIDER_MUZZLE } from "../../../../../assets/models/experimentales/spider.ts";
 import { TILE, sendInstances, tmpC, tmpM, tmpQ, tmpS, tmpV, tmpV2, type FrameCtx } from "./common.ts";
 
@@ -18,7 +19,7 @@ import { TILE, sendInstances, tmpC, tmpM, tmpQ, tmpS, tmpV, tmpV2, type FrameCtx
 export interface ProjModel {
   readonly scale: number;
   readonly height: number;
-  readonly built: { readonly pivots: readonly { readonly name: string; readonly origin: THREE.Vector3 }[] };
+  readonly built: BuiltModel;
 }
 /** Maillages des projectiles (ceux d'`Entities`, ou ceux du stand de tir du visualiseur). */
 export interface ProjMeshes {
@@ -34,12 +35,14 @@ export interface ProjHost extends ProjMeshes {
   map: MapData;
   /** origine des rayons prolongés par arme (cache de beamSource) */
   beamFrom: Map<number, { h: number; fwd: number; air: boolean; big: number; side: number }>;
+  /** bouches des armes par type d'unité et arme (cache de muzzleOf ; null : pas de modèle) */
+  muzzleFrom: Map<number, Float32Array | null>;
   unitMeshes: readonly ProjModel[];
   buildingMeshes: readonly ProjModel[];
   unitHeight(kind: number, x: number, z: number): number;
 }
 /** Ce que la passe des projectiles lit de l'image. */
-export type ProjCtx = Pick<FrameCtx, "buf" | "alpha" | "dt" | "spectator" | "seen" | "simT" | "fx" | "tickDelta"> & { f: Pick<Frame, "projOff" | "nProj"> };
+export type ProjCtx = Pick<FrameCtx, "buf" | "alpha" | "dt" | "spectator" | "seen" | "simT" | "fx" | "tickDelta"> & { f: Pick<Frame, "projOff" | "nProj" | "tick"> };
 
 /**
  * Crée les maillages des projectiles. Lueurs (couleurs au-delà de 1 : halo) : ellipsoïde d'axe +z, de diamètre 1 ;
@@ -158,14 +161,38 @@ export function drawProjectiles(e: ProjHost, ctx: ProjCtx): void {
     const h0 = shotH0(buf[o + 6]);
     const h1 = shotH1(buf[o + 6]);
     const water = e.map.waterLevel * HSCALE;
+    // départ visible : la bouche de l'arme de l'unité qui a tiré (render/muzzles.ts ; les canons tirent chacun leur
+    // tour), tournée vers la cible ; sinon la position de la simulation (bâtiment, arme spéciale, tireur disparu, bombe
+    // lâchée de la soute)
+    const shooter = projShooter(buf[o + 5]);
+    const mz = shooter >= 0 && (special === 0 || special === 3) && w?.proj !== 3 ? muzzleOf(e, shooter, wi) : null;
+    let sx = x0;
+    let sz = z0;
+    let sy = NaN;
+    const d00 = Math.hypot(x1 - x0, z1 - z0);
+    if (mz && d00 > 1e-3) {
+      const n = mz.length / 3;
+      const b = n > 1 ? ((((f.tick - (buf[o + 4] & 0xffff) + ((buf[o + 4] >>> 16) & 0xffff)) % n) + n) % n) * 3 : 0;
+      const ux = (x1 - x0) / d00;
+      const uz = (z1 - z0) / d00;
+      sx = x0 + mz[b] * uz + mz[b + 2] * ux;
+      sz = z0 - mz[b] * ux + mz[b + 2] * uz;
+      const lay = e.data.units[shooter]?.layer;
+      const g = groundHeight(e.map, x0, z0);
+      sy = (h0 > 0 ? Math.max(g, water) + h0 : lay === Layer.Naval || lay === Layer.Hover ? Math.max(g, water) : g) + mz[b + 1];
+      x = sx + (x1 - sx) * tt;
+      z = sz + (z1 - sz) * tt;
+    }
     if (special === 3) {
       // rayon prolongé : de la source (pivot « laser » du modèle) à la cible, pendant toute sa durée
       if (nb >= 400) continue;
       const src = beamSource(e, wi);
       const d0 = Math.hypot(x1 - x0, z1 - z0) || 1;
-      const ax = x0 + ((x1 - x0) / d0) * src.fwd;
-      const az = z0 + ((z1 - z0) / d0) * src.fwd;
-      const ay = (src.air ? unitHeightAt(e, wi, ax, az) : groundHeight(e.map, ax, az)) + src.h;
+      // (double laser : ses deux bouches, TWIN_MUZZLES ; sinon la bouche de l'arme du tireur quand on la connaît)
+      const own = !Number.isNaN(sy) && w?.proj !== P_TWIN_LASER;
+      const ax = own ? sx : x0 + ((x1 - x0) / d0) * src.fwd;
+      const az = own ? sz : z0 + ((z1 - z0) / d0) * src.fwd;
+      const ay = own ? sy : (src.air ? unitHeightAt(e, wi, ax, az) : groundHeight(e.map, ax, az)) + src.h;
       const by = h1 > 0 ? shotEndY(groundHeight(e.map, x1, z1), water, h1) : groundHeight(e.map, x1, z1) + 0.4;
       // grappin : un câble tendu, sans lueur
       if (w?.proj === 0) {
@@ -209,12 +236,12 @@ export function drawProjectiles(e: ProjHost, ctx: ProjCtx): void {
       fx.beam(ax, ay, az, x1, by, z1, w?.proj ?? 8, dt, src.big);
       continue;
     }
-    const dist = Math.hypot(x1 - x0, z1 - z0);
+    const dist = Math.hypot(x1 - sx, z1 - sz);
     const pk = w?.proj ?? 0;
-    const gy0 = groundHeight(e.map, x0, z0);
+    const gy0 = groundHeight(e.map, sx, sz);
     const gy1 = groundHeight(e.map, x1, z1);
-    const dx = x1 - x0;
-    const dz = z1 - z0;
+    const dx = x1 - sx;
+    const dz = z1 - sz;
     // hauteur et pente de la trajectoire : y(t) et dy/dt (pour orienter le projectile selon sa course)
     let arc = 1.2;
     // missile tactique (lanceur, lance-missiles mobile, croiseur) : haute cloche parabolique, la même que celle de la
@@ -226,7 +253,7 @@ export function drawProjectiles(e: ProjHost, ctx: ProjCtx): void {
     else if (pk === 3 || pk === 4) arc = 0;
     else if (pk === 14) arc = 0.15; // dard : presque droit
     // départ et arrivée : une case au-dessus du sol, ou à l'altitude de l'avion qui tire ou qui est visé
-    const ya = shotEndY(gy0, water, h0);
+    const ya = Number.isNaN(sy) ? shotEndY(gy0, water, h0) : sy;
     const yb = shotEndY(gy1, water, h1);
     let y = ya + (yb - ya) * tt + Math.sin(Math.PI * tt) * arc;
     let vy = yb - ya + Math.PI * Math.cos(Math.PI * tt) * arc;
@@ -332,12 +359,12 @@ export function drawProjectiles(e: ProjHost, ctx: ProjCtx): void {
     }
     const elapsed = buf[o + 4] & 0xffff;
     if (elapsed >= 1 && elapsed <= tickDelta && special === 0 && pk !== 3 && pk !== 4) {
-      fx.muzzle(x0, ya, z0, pk, big);
+      fx.muzzle(sx, ya, sz, pk, big);
       // tir lourd depuis le sol : le souffle soulève la poussière sous la bouche, surtout vers l'avant
       const bk = h0 > 0 || dist < 0.01 ? 0 : blastStrength(pk, w?.dmg ?? 0);
       if (bk > 0) {
-        const bx = x0 + (dx / dist) * 0.6;
-        const bz = z0 + (dz / dist) * 0.6;
+        const bx = sx + (dx / dist) * 0.6;
+        const bz = sz + (dz / dist) * 0.6;
         const surf = surfaceAt(e.map, bx, bz);
         if (surf !== "eau") {
           const st = SURFACE_STYLE[surf];
@@ -429,6 +456,27 @@ function beamSource(e: ProjHost, wi: number): { h: number; fwd: number; air: boo
   s = twin ? { h: twin[1] * km!.scale, fwd: twin[2] * km!.scale, air, big, side: twin[0] * km!.scale } : { h, fwd, air, big, side: 0 };
   e.beamFrom.set(wi, s);
   return s;
+}
+
+/**
+ * Bouches de l'arme `wi` de l'unité de type `kind`, en cases (repère du modèle à l'échelle, tourelle vers l'avant ;
+ * x, y, z à la suite), d'après render/muzzles.ts : par rang de l'arme dans la définition de l'unité, ou par clé de
+ * l'amélioration qui la donne ; null sans modèle.
+ */
+function muzzleOf(e: ProjHost, kind: number, wi: number): Float32Array | null {
+  const key = kind * 256 + wi;
+  const had = e.muzzleFrom.get(key);
+  if (had !== undefined) return had;
+  const km = e.unitMeshes[kind];
+  const def = e.data.units[kind];
+  if (!km || !def) return null;
+  const slot = def.weapons.indexOf(wi);
+  const mod = slot < 0 ? e.data.mods.find((m) => m.host === kind && m.weapon[1] === wi) : undefined;
+  const pts = muzzlesOf(km.built, slot >= 0 ? String(slot) : mod ? mod.key : "0");
+  const out = pts.length ? new Float32Array(pts.length * 3) : null;
+  if (out) pts.forEach((p, i) => out.set([p.x * km.scale, p.y * km.scale, p.z * km.scale], i * 3));
+  e.muzzleFrom.set(key, out);
+  return out;
 }
 
 /** Hauteur de l'unité qui porte l'arme `wi` (rayons tirés depuis les airs, ou par un amphibie). */

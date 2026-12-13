@@ -74,6 +74,10 @@ export class Stand {
   on = false;
   /** appelé à chaque tir (animation de recul, son) et à chaque impact (son) */
   onFire: (w: WeaponDef) => void = () => {};
+  /** type de l'unité montrée, qui tire (-1 : un bâtiment) : ses tirs partent des bouches de ses armes */
+  private shooter = -1;
+  /** ticks joués depuis l'ouverture (les canons d'une arme à plusieurs bouches tirent chacun leur tour) */
+  private tickN = 0;
   onHit: (r: number, kind: number, power: number) => void = () => {};
 
   constructor(public data: GameData) {
@@ -88,6 +92,7 @@ export class Stand {
       data,
       map,
       beamFrom: new Map(),
+      muzzleFrom: new Map(),
       unitMeshes: data.units.map((u) => {
         const target = unitSize(u);
         return lazyModel(() => buildModel(UNIT_MODELS[u.key] ?? fallbackModel(0.5), target), (b) => target / Math.max(b.box.max.x - b.box.min.x, b.box.max.z - b.box.min.z, 0.01));
@@ -114,8 +119,9 @@ export class Stand {
   }
 
   /** Armes à faire tirer (indices dans data.weapons) ; une même arme peut revenir (plusieurs canons). */
-  setWeapons(list: readonly number[]): void {
+  setWeapons(list: readonly number[], shooter = -1): void {
     this.guns = list.filter((wi) => this.data.weapons[wi]).map((wi, i) => ({ wi, w: this.data.weapons[wi], wait: 0.15 + i * 0.12 }));
+    this.shooter = shooter;
     this.host.beamFrom.clear();
     this.clear();
     this.place();
@@ -178,7 +184,7 @@ export class Stand {
     }
     const n = writeShots(this.shots, this.buf, PROJ_WORDS);
     drawProjectiles(this.host, {
-      f: { projOff: 0, nProj: n },
+      f: { projOff: 0, nProj: n, tick: this.tickN },
       buf: this.buf,
       alpha: this.on ? this.acc : 0,
       dt,
@@ -193,6 +199,7 @@ export class Stand {
 
   /** Un tick : avance des projectiles (impact à la fin du vol), puis tirs des armes prêtes. */
   private tick(): void {
+    this.tickN++;
     const keep: Shot[] = [];
     for (const p of this.shots) {
       p.t++;
@@ -221,7 +228,7 @@ export class Stand {
       if (g.w.proj === P_BITE) {
         this.fx.bite(tx / TILE, this.ground + 0.4, ty / TILE, 1);
       } else if (this.shots.length < MAX_SHOTS - 16) {
-        this.shots.push(...fireWeapon(g.w, g.wi, x, y, tx, ty, this.h1, Math.random));
+        this.shots.push(...fireWeapon(g.w, g.wi, x, y, tx, ty, this.h1, Math.random, this.shooter));
       }
       this.onFire(g.w);
     }

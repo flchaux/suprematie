@@ -8,6 +8,7 @@ import { RECEIVER_CLASSES } from "../../packages/shared/src/data.ts";
 import { teamInstancedMesh, setTeamColor, TEX_PER_TILE_UNIT, TEX_PER_TILE_BUILDING } from "../../packages/client/src/render/materials.ts";
 import { ankleKnee, kneeHip, legAngles, legCode, legFold, splayAngles } from "../../packages/client/src/render/gait.ts";
 import { kneelDrop, legFolds, legMatrix } from "../../packages/client/src/render/legChain.ts";
+import { muzzlesOf } from "../../packages/client/src/render/muzzles.ts";
 import { splayLegs, splayMatrix } from "../../packages/client/src/render/splayLegs.ts";
 import { loadModelTextures, setTexturesEnabled } from "../../packages/client/src/render/textures.ts";
 import { UNIT_MODELS } from "../../assets/models/units.ts";
@@ -20,6 +21,9 @@ import data from "./data.json";
 import { NATURE_COLOR } from "../../packages/shared/src/data.ts";
 
 const params = new URLSearchParams(location.search);
+/** ?bouches : marque les bouches des armes et tourne les tourelles droit devant (sinon de 0,5 radian) */
+const BOUCHES = params.has("bouches");
+const AIM = BOUCHES ? 0 : 0.5;
 const set = params.get("set") ?? "units";
 const only = params.get("only")?.split(",");
 const defs: { key: string; name: string; size: number; w: number; h: number; cls?: number }[] =
@@ -184,14 +188,14 @@ if (set !== "decor") list.forEach((d, i) => {
         : leg
           ? new THREE.Matrix4().makeRotationX(ang.hip)
           : recoil
-            ? new THREE.Matrix4().makeRotationY(0.5).multiply(new THREE.Matrix4().makeTranslation(recoil.x * recul, recoil.y * recul, recoil.z * recul))
-            : new THREE.Matrix4().makeRotationY(/^chenille_p/.test(base) || /^fixe/.test(cond?.base ?? "") || parseWheel(base) > 0 ? 0 : 0.5);
+            ? new THREE.Matrix4().makeRotationY(AIM).multiply(new THREE.Matrix4().makeTranslation(recoil.x * recul, recoil.y * recul, recoil.z * recul))
+            : new THREE.Matrix4().makeRotationY(/^chenille_p/.test(base) || /^fixe/.test(cond?.base ?? "") || parseWheel(base) > 0 ? 0 : AIM);
     // droïde roulant : « boule » (roulé) ou pièces « deplie… » (déployé) selon ?dep, comme dans le jeu (par défaut : roulé)
     const fold = /^boule/.test(base) ? 1 - Number(params.get("dep") ?? 0) : /^deplie/.test(base) ? Number(params.get("dep") ?? 0) : 1;
     if (fold < 1) pose.scale(new THREE.Vector3(1, 1, 1).multiplyScalar(Math.max(0.001, fold)));
     const tur = parseStrike(base) ? built.pivots.find((t) => (parseCond(t.name)?.base ?? t.name) === "tourelle")?.origin : undefined;
     const m = tur
-      ? root.clone().multiply(new THREE.Matrix4().makeTranslation(tur.x, tur.y, tur.z)).multiply(new THREE.Matrix4().makeRotationY(0.5)).multiply(new THREE.Matrix4().makeTranslation(p.origin.x - tur.x, p.origin.y - tur.y, p.origin.z - tur.z))
+      ? root.clone().multiply(new THREE.Matrix4().makeTranslation(tur.x, tur.y, tur.z)).multiply(new THREE.Matrix4().makeRotationY(AIM)).multiply(new THREE.Matrix4().makeTranslation(p.origin.x - tur.x, p.origin.y - tur.y, p.origin.z - tur.z))
       : root.clone().multiply(new THREE.Matrix4().makeTranslation(p.origin.x, p.origin.y, p.origin.z)).multiply(pose);
     pm.mesh.setMatrixAt(0, m);
     setTeamColor(pm, 0, color);
@@ -205,6 +209,19 @@ if (set !== "decor") list.forEach((d, i) => {
   }
   const tri = lo ? built.trianglesLo : built.triangles;
   tris += tri;
+  // ?bouches : bouches des armes (render/muzzles.ts), tourelles droit devant ; rouge : première arme, jaune : deuxième,
+  // vert : troisième
+  if (BOUCHES && set === "units") {
+    const ws = (data.units as { key: string; weapons?: number[] }[]).find((u) => u.key === d.key)?.weapons ?? [];
+    ws.forEach((_, slot) => {
+      for (const m of muzzlesOf(built, String(slot))) {
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(0.045 * Math.max(size.x, size.z), 8, 6), new THREE.MeshBasicNodeMaterial({ color: [0xff2020, 0xffe020, 0x20ff40][slot % 3], depthTest: false }));
+        ball.renderOrder = 10;
+        ball.position.copy(m).applyMatrix4(root);
+        scene.add(ball);
+      }
+    });
+  }
   placed.push({ pos: new THREE.Vector3(x, 0, z + cell * 0.38), name: d.name + (desc ? "" : " (manquant)") + (built.bodyLo && !lo ? ` (loin ${built.trianglesLo})` : ""), tri });
 });
 const rows = Math.ceil(list.length / cols);

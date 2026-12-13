@@ -1,0 +1,103 @@
+// Bouches des armes (render/muzzles.ts) : chaque tir part visiblement de l'arme de l'unité qui l'a tiré, quelle que soit
+// l'unité (projectiles.ts, d'après le type du tireur que porte le mot 5 du projectile).
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import * as THREE from "three/webgpu";
+import { Sim, PROJ_WORDS, type GameData } from "@supreme/shared";
+import { buildModel, unitSize } from "../src/models/generator.ts";
+import { muzzlesOf } from "../src/render/muzzles.ts";
+import { drawProjectiles, projectileMeshes, type ProjHost, type ProjModel } from "../src/render/entities/projectiles.ts";
+import { Effects } from "../src/render/effects.ts";
+import { groundHeight, type MapData } from "../src/render/terrain.ts";
+import { writeShots, TILE } from "../src/visualiseur/shots.ts";
+import { UNIT_MODELS } from "../../../assets/models/units.ts";
+
+const sim = await Sim.load(readFileSync(new URL("../public/sim.wasm", import.meta.url)));
+const data = JSON.parse(sim.dataJson()) as GameData;
+const kindOf = (key: string) => data.units.findIndex((u) => u.key === key);
+const built = (key: string) => buildModel(UNIT_MODELS[key]);
+
+describe("bouches calculées d'après le modèle", () => {
+  it("bout du canon : une bouche par canon, à l'avant de la pièce qui porte l'arme", () => {
+    const tank = built("light_tank");
+    const [m] = muzzlesOf(tank, "0");
+    expect(muzzlesOf(tank, "0").length).toBe(1);
+    expect(m.z).toBeCloseTo(tank.box.max.z, 2);
+    expect(Math.abs(m.x)).toBeLessThan(0.05);
+    expect(m.y).toBeGreaterThan(0.5);
+    // canons jumelés : deux bouches, de part et d'autre
+    const aa = muzzlesOf(built("mobile_aa"), "0");
+    expect(aa.length).toBe(2);
+    expect(aa[0].x).toBeCloseTo(-aa[1].x, 2);
+  });
+
+  it("droïde roulant : sa tourelle déployée, pas la boule ; navire : la k-ième arme prend la k-ième famille de pièces", () => {
+    const droid = built("roll_droid");
+    const ball = droid.pivots.find((p) => p.name === "boule")!;
+    for (const m of muzzlesOf(droid, "0")) expect(m.y).toBeGreaterThan(ball.origin.y);
+    const cruiser = built("aa_cruiser");
+    const [a] = muzzlesOf(cruiser, "0");
+    const [b] = muzzlesOf(cruiser, "1");
+    expect(a.distanceTo(b)).toBeGreaterThan(0.5);
+  });
+
+  it("bouches données par le modèle : gardées telles quelles", () => {
+    expect(muzzlesOf(built("mastodon"), "1").map((v) => v.toArray())).toEqual(UNIT_MODELS.mastodon.muzzles!["1"]);
+  });
+
+  it("toute arme de toute unité a au moins une bouche, sur le modèle", () => {
+    for (const u of data.units) {
+      if (!u.weapons.length || !UNIT_MODELS[u.key]) continue;
+      const b = buildModel(UNIT_MODELS[u.key]);
+      const box = b.box.clone().expandByScalar(0.05 * Math.max(b.box.max.x - b.box.min.x, b.box.max.z - b.box.min.z));
+      u.weapons.forEach((_, slot) => {
+        const ms = muzzlesOf(b, String(slot));
+        expect(ms.length, `${u.key} ${slot}`).toBeGreaterThan(0);
+        for (const m of ms) expect(box.containsPoint(m), `${u.key} ${slot} ${m.toArray()}`).toBe(true);
+      });
+    }
+  });
+});
+
+describe("passe des projectiles : le tir part de la bouche", () => {
+  const FLOOR = 8;
+  const n = 64;
+  const map: MapData = { w: n, h: n, waterLevel: 0, heights: new Uint8Array(n * n).fill(FLOOR), starts: [], spots: [] };
+  const meshes = projectileMeshes();
+  const unitMeshes: ProjModel[] = [];
+  const host: ProjHost = { ...meshes, data, map, beamFrom: new Map(), muzzleFrom: new Map(), unitMeshes, buildingMeshes: [], unitHeight: (_k, x, z) => groundHeight(map, x, z) };
+  const fx = new Effects(map);
+  const model = (key: string): ProjModel => {
+    const b = built(key);
+    const target = unitSize(data.units[kindOf(key)]);
+    return { built: b, scale: target / Math.max(b.box.max.x - b.box.min.x, b.box.max.z - b.box.min.z), height: 1 };
+  };
+  /** Position de la première ogive dessinée pour un tir de `key` (arme de rang 0) au tick `tick`, vers +z. */
+  function slugAt(key: string, tick: number): THREE.Vector3 {
+    const kind = kindOf(key);
+    unitMeshes[kind] ??= model(key);
+    const wi = data.units[kind].weapons[0];
+    const buf = new Int32Array(PROJ_WORDS);
+    writeShots([{ x0: 32 * TILE, y0: 32 * TILE, tx: 32 * TILE, ty: 48 * TILE, t: 0, total: 20, weapon: wi, special: 0, h0: 0, h1: 0, shooter: kind }], buf, PROJ_WORDS);
+    drawProjectiles(host, { f: { projOff: 0, nProj: 1, tick }, buf, alpha: 0, dt: 0.05, spectator: true, seen: () => true, simT: 0, fx, tickDelta: 1 });
+    const m = new THREE.Matrix4();
+    meshes.slugs.getMatrixAt(0, m);
+    return new THREE.Vector3().setFromMatrixPosition(m);
+  }
+
+  it("canon du bras du commandant : le tir part du bout de son bras, pas du centre de l'unité", () => {
+    const km = unitMeshes[kindOf("commander")] ?? (unitMeshes[kindOf("commander")] = model("commander"));
+    const [m] = muzzlesOf(km.built, "0");
+    const p = slugAt("commander", 0);
+    // vers +z, le modèle n'est pas tourné (units.ts : rotation de π/2 − cap autour de la verticale)
+    expect(p.x).toBeCloseTo(32 + m.x * km.scale, 2);
+    expect(p.z).toBeCloseTo(32 + m.z * km.scale, 2);
+    expect(p.y).toBeCloseTo(groundHeight(map, 32, 32) + m.y * km.scale, 2);
+  });
+
+  it("canons jumelés : ils tirent chacun leur tour", () => {
+    const a = slugAt("mobile_aa", 0);
+    const b = slugAt("mobile_aa", 1);
+    expect(Math.abs(a.x - b.x)).toBeGreaterThan(0.1);
+  });
+});

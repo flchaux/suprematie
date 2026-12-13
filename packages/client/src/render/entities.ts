@@ -133,6 +133,8 @@ export class Entities {
   beamGlow: THREE.InstancedMesh;
   /** origine des rayons prolongés par arme : hauteur et avancée (vers la cible) du pivot « laser » */
   beamFrom = new Map<number, { h: number; fwd: number; air: boolean; big: number; side: number }>();
+  /** bouches des armes par type d'unité et arme (cache de projectiles.ts, muzzleOf) */
+  muzzleFrom = new Map<number, Float32Array | null>();
   effects: Effects;
   marks: Marks;
   camera: THREE.Camera | null = null;

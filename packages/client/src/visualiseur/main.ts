@@ -199,6 +199,7 @@ function showModel(e: Entry): void {
   if (vSel.options.length !== built.variants) vSel.innerHTML = Array.from({ length: built.variants }, (_, i) => `<option value="${i}">${i + 1}</option>`).join("");
   vSel.value = String(Math.min(variant, built.variants - 1));
   stats.dataset.tris = String(built.triangles);
+  shooter = u ? data.units.indexOf(u) : -1;
   setGuns(u ? u.weapons : b && b.weapon >= 0 ? [b.weapon] : []);
 }
 
@@ -216,6 +217,8 @@ function gunName(wi: number): string {
   const fam = w.fam !== undefined && w.fam >= 0 ? data.families?.fam[w.fam] : "";
   return `${fam || "Arme"} · ${fmtTiles(w.range)}`;
 }
+/** type de l'unité montrée (-1 : bâtiment) : le stand fait partir ses tirs des bouches de ses armes */
+let shooter = -1;
 function setGuns(list: number[]): void {
   guns = list;
   $("fireRow").hidden = !list.length;
@@ -228,7 +231,7 @@ function setGuns(list: number[]): void {
 /** Armes du choix courant ; `reset` : distance remise aux trois quarts de la portée. */
 function aimGuns(reset: boolean): void {
   const wi = Number(gunSel.value);
-  stand.setWeapons(wi >= 0 ? guns.filter((g) => g === wi) : guns);
+  stand.setWeapons(wi >= 0 ? guns.filter((g) => g === wi) : guns, shooter);
   const { min, max } = stand.reach();
   rangeIn.min = String(min);
   rangeIn.max = String(Math.max(min, max));

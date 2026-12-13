@@ -393,6 +393,15 @@ fn building_words(w: &World, b: usize, broods: &[(u32, u32)], out: &mut Vec<i32>
     ]);
 }
 
+/// Mots d'un projectile dans l'image (`PROJ_WORDS`, packages/shared/src/render.ts) : départ, arrivée, avancement et
+/// durée ; mot 5 : arme (bits 0-7), joueur (8-15), spécial (16-23), type de l'unité qui a tiré + 1 (24-31 ; 0 :
+/// bâtiment, arme spéciale ou tireur disparu), d'où le rendu fait partir le tir de la bouche de l'arme ; mot 6 :
+/// hauteur du départ (bits 0-15) et de l'arrivée (bits 16-31) au-dessus de la surface, 1/256 de case.
+pub fn proj_words(w: &World, p: &Projectile) -> [i32; 7] {
+    let shooter = if p.src == NONE { 0 } else { w.unit(p.src).map_or(0, |s| w.units.kind[s] as i32 + 1) };
+    [p.x0, p.y0, p.tx, p.ty, p.t as i32 | (p.total as i32) << 16, p.weapon as i32 | (p.owner as i32) << 8 | (p.special as i32) << 16 | shooter << 24, (p.h0 as u16 as i32) | (p.h1 as i32) << 16]
+}
+
 /// Tampon de rendu pour la zone (en cases) [x0, x1] x [y0, y1].
 /// detail : 0 = vue stratégique (pas de tapis ni d'objets), 1 = bâtiments, 2 = tout.
 pub fn render(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32, player: i32, with_vis: bool) -> Vec<i32> {
@@ -512,8 +521,7 @@ pub fn render_pinned(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32,
         if p.special == 255 {
             continue;
         }
-        // mot 6 : hauteur du départ (bits 0-15) et de l'arrivée (bits 16-31) au-dessus de la surface, 1/256 de case
-        out.extend_from_slice(&[p.x0, p.y0, p.tx, p.ty, p.t as i32 | (p.total as i32) << 16, p.weapon as i32 | (p.owner as i32) << 8 | (p.special as i32) << 16, (p.h0 as u16 as i32) | (p.h1 as i32) << 16]);
+        out.extend_from_slice(&proj_words(w, p));
         np += 1;
     }
     out[6] = np;

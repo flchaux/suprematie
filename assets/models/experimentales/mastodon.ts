@@ -110,6 +110,8 @@ export function jambeLourde(nom: string, H: Vec3, K: Vec3, A: Vec3, s: 1 | -1): 
 const jambe = (nom: string, z: number, s: 1 | -1): Part[] => jambeLourde(nom, [HX, HY, z], [1.5, 1.7, r3(z + 0.32)], [1.5, 0.42, z], s);
 
 export const mastodon: Model = {
+  // bouches : obusiers jumelés de la tourelle (frein de bouche), mitrailleuses des rotules avant
+  muzzles: { "0": [[0.3, 4.22, 3.73], [-0.3, 4.22, 3.73]], "1": [[1.04, 2.9, 2.75], [-0.92, 2.9, 2.75], [0.92, 2.9, 2.75], [-1.04, 2.9, 2.75]] },
   parts: [
     // ----- coque : loft à pans, ventre, glacis, flancs à plaques -----
     { shape: "loft", sides: 16, round: 4, color: "dark", sections: [[-2.55, 0.9, 0.4, 3.25], [-2.15, 1.12, 0.55, 3.2], [1.3, 1.15, 0.58, 3.2], [2.15, 0.98, 0.46, 3.06], [2.65, 0.6, 0.22, 2.92]] },

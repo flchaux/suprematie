@@ -134,6 +134,8 @@ const HANCHES: [Vec3, number][] = [
 export const SPIDER_MUZZLE: Vec3 = [0, 2.98, 3.2];
 
 export const spider: Model = {
+  // bouches : canon laser de la tourelle ; affûts antiaériens jumelés des épaules (fûts inclinés vers le haut)
+  muzzles: { "0": [SPIDER_MUZZLE], "1": [[0.68, 2.945, 1.535], [-0.56, 2.945, 1.535], [0.56, 2.945, 1.535], [-0.68, 2.945, 1.535]] },
   parts: [
     // ----- coque : loft à pans, ventre, flancs, plaques du camp -----
     { shape: "loft", sides: 16, round: 4, color: "dark", sections: [[-1.75, 0.55, 0.28, 2.02], [-1.25, 0.92, 0.42, 2.0], [0.55, 1.02, 0.46, 2.02], [1.35, 0.82, 0.38, 1.96], [1.85, 0.42, 0.22, 1.9]] },
