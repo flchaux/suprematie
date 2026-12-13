@@ -123,24 +123,25 @@ pub fn insert(w: &mut World, b: usize, item: u8) {
 }
 
 /// Un bras trouverait-il ici un objet que `want` accepte ? Même choix que `take`, sans rien prendre.
-pub fn offers(w: &World, b: usize, want: &dyn Fn(u8) -> bool) -> bool {
+pub fn offers(w: &World, b: usize, want: &dyn Fn(u8) -> bool, keep: u16) -> bool {
     let bb = &w.buildings[b];
     match bb.def().class {
         BClass::Warehouse => {
             let it = bb.recipe;
-            it != 0 && (it as usize) < N && crate::drones::has(&bb.stash, it) > 0 && want(it)
+            it != 0 && (it as usize) < N && crate::drones::has(&bb.stash, it) > keep && want(it)
         }
-        BClass::Station | BClass::CargoPad => bb.stash.len() >= 2 * N && (1..N).any(|i| bb.stash[N + i] > 0 && want(i as u8)),
+        BClass::Station | BClass::CargoPad => bb.stash.len() >= 2 * N && (1..N).any(|i| bb.stash[N + i] > keep && want(i as u8)),
         _ => false,
     }
 }
 
-/// Un bras prend un objet : entrepôt (l'objet choisi, s'il est en stock) ou gare (objets reçus).
-pub fn take(w: &mut World, b: usize, want: &[bool; NUM_ITEMS]) -> u8 {
+/// Un bras prend un objet : entrepôt (l'objet choisi, s'il est en stock) ou gare (objets reçus). `keep` : réserve de
+/// chaque objet qu'il laisse (bras de surplus ; 0 sinon).
+pub fn take(w: &mut World, b: usize, want: &[bool; NUM_ITEMS], keep: u16) -> u8 {
     match w.buildings[b].def().class {
         BClass::Warehouse => {
             let it = w.buildings[b].recipe;
-            if it == 0 || it as usize >= N || !want[it as usize] {
+            if it == 0 || it as usize >= N || !want[it as usize] || crate::drones::has(&w.buildings[b].stash, it) <= keep {
                 return 0;
             }
             if crate::drones::take(&mut w.buildings[b].stash, it, 1) > 0 {
@@ -155,7 +156,7 @@ pub fn take(w: &mut World, b: usize, want: &[bool; NUM_ITEMS]) -> u8 {
                 return 0;
             }
             for (i, &ok) in want.iter().enumerate().skip(1) {
-                if ok && bb.stash[N + i] > 0 {
+                if ok && bb.stash[N + i] > keep {
                     bb.stash[N + i] -= 1;
                     return i as u8;
                 }
@@ -185,7 +186,7 @@ pub fn tick_station(w: &mut World, b: usize) {
         if !crate::belts::belt_has_room(w, t) {
             continue;
         }
-        let it = take(w, b, &want);
+        let it = take(w, b, &want, 0);
         if it == 0 {
             break;
         }

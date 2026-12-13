@@ -168,6 +168,26 @@ impl Line {
         }
         0
     }
+    /// Comme `take_in`, mais seulement parmi les objets tassés (à l'arrêt derrière la sortie bouchée de la file,
+    /// voir `moving`) : le surplus d'un tapis.
+    pub fn take_jammed_in(&mut self, a: i32, b: i32, want: &dyn Fn(u8) -> bool) -> u8 {
+        let mut pos = 0;
+        for k in 0..(self.moving as usize).min(self.items.len()) {
+            pos += self.items[k].1;
+            if pos >= b {
+                break;
+            }
+            if pos >= a && want(self.items[k].0) {
+                let (it, g) = self.items.remove(k).unwrap_or((0, 0));
+                if k < self.items.len() {
+                    self.items[k].1 += g;
+                }
+                self.moving = k as u32;
+                return it;
+            }
+        }
+        0
+    }
     /// Vrai si un objet accepté se trouve dans [a, b).
     pub fn has_in(&self, a: i32, b: i32, want: &dyn Fn(u8) -> bool) -> bool {
         let mut pos = 0;
@@ -703,6 +723,21 @@ pub fn take_from_belt(w: &mut World, b: usize, want: &dyn Fn(u8) -> bool) -> u8 
     let n = l.tiles.len() as i32;
     let a = (n - 1 - idx as i32) * TILE;
     l.take_in(a, a + TILE, want)
+}
+
+/// Bras de surplus : prend sur la case de tapis `b` un objet accepté par `want`, seulement s'il est à l'arrêt
+/// parce que la file est bouchée en aval (objet tassé, compté « à l'arrêt » dans la fiche du tapis). Une file qui
+/// avance, ou arrêtée faute de courant, ne donne rien.
+pub fn take_jammed(w: &mut World, b: usize, want: &dyn Fn(u8) -> bool) -> u8 {
+    let bb = &w.buildings[b];
+    if bb.line == NONE {
+        return 0;
+    }
+    let idx = bb.line_idx as usize;
+    let l = &mut w.belts.lines[bb.line as usize];
+    let n = l.tiles.len() as i32;
+    let a = (n - 1 - idx as i32) * TILE;
+    l.take_jammed_in(a, a + TILE, want)
 }
 
 /// Contenu d'une case de tapis et de sa file, pour la fiche de l'interface (lecture seule).

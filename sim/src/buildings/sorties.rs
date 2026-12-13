@@ -1,8 +1,57 @@
 //! Sorties d'un bâtiment et bras : bras qui s'y servent (`takers_of`), sorties (bras, tapis de sortie,
 //! voisins collés : `outlets_of`), tour de rôle entre elles (`next_outlet`, `share_turn`), pose des
 //! produits sans bras (`push_out`), tick des bras (`tick_inserter`).
+//!
+//! Surplus (`Building::surplus`, ordre `O_SET_SURPLUS`) : un bras ainsi réglé ne prend que ce que sa source a en
+//! trop, et passe après ses autres sorties (`next_outlet`) :
+//! - tapis : un objet à l'arrêt sur sa case parce que la file est bouchée en aval (`belts::take_jammed`) ;
+//! - fabricant, extracteur : un produit quand la sortie du bâtiment est pleine, c'est-à-dire quand ses autres
+//!   sorties n'ont pas suffi et qu'il allait s'arrêter (`out_full`) ;
+//! - stock (dépôt, entrepôt d'équipe, objets reçus d'une gare ou d'un héliport) : un objet dont le stock a plus que
+//!   la réserve du bras (`arm_keep`, 100 par défaut).
 
 use super::*;
+
+/// Réserve par défaut d'un bras de surplus : ce qu'il laisse de chaque objet à un stock.
+pub const SURPLUS_KEEP: u16 = 100;
+/// Réserve la plus haute qu'on puisse régler.
+pub const SURPLUS_KEEP_MAX: u16 = 9999;
+
+/// Réserve de chaque objet que le bras `bb` laisse à un stock : 0 pour un bras ordinaire (il prend tout).
+#[inline]
+pub fn arm_keep(bb: &Building) -> u16 {
+    if !bb.surplus {
+        0
+    } else if bb.keep == 0 {
+        SURPLUS_KEEP
+    } else {
+        bb.keep
+    }
+}
+
+/// Ordre `O_SET_SURPLUS` : règle le bras `b` sur le surplus (`on`) ou le remet en prise ordinaire ; `keep` : sa
+/// réserve (0 : inchangée). Le bras et ce qui l'attendait se réveillent.
+pub fn set_surplus(w: &mut World, b: usize, on: bool, keep: i32) {
+    let bb = &mut w.buildings[b];
+    if bb.def().class != BClass::Inserter {
+        return;
+    }
+    bb.surplus = on;
+    if keep > 0 {
+        bb.keep = keep.min(SURPLUS_KEEP_MAX as i32) as u16;
+    }
+    bb.wake = 0;
+    // son tour parmi les sorties de sa source change : ce qui l'attendait réévalue
+    wake_watchers(w, b);
+    let ((sx, sy), _) = arm_ends(&w.buildings[b]);
+    if w.map.inside(sx, sy) {
+        let o = w.map.occ[w.map.idx(sx, sy)];
+        if o != 0 {
+            wake_watchers(w, (o - 1) as usize);
+            w.buildings[(o - 1) as usize].wake = 0;
+        }
+    }
+}
 
 /// Rotation d'un bras en quarts de tour (1, 2 ou 3 ; 2 par défaut).
 #[inline]
@@ -194,19 +243,29 @@ fn has_direct_outlet(w: &World, b: usize) -> bool {
 }
 
 /// Poids des sorties (millièmes de %) : les parts réglées des bras, puis le reste à égalité entre les
-/// sorties en automatique (bras sans réglage et tapis).
+/// sorties en automatique (bras sans réglage et tapis). Les bras de surplus, servis après les autres sorties
+/// (`next_outlet`), se partagent à part ce qu'elles laissent, de la même façon : ils ne retirent rien aux autres.
 pub fn share_weights(w: &World, takers: &[usize]) -> Vec<u64> {
-    let explicit: u64 = takers.iter().map(|&c| w.buildings[c].share as u64).sum();
-    let autos = takers.iter().filter(|&&c| w.buildings[c].share == 0).count() as u64;
-    let rest = 100_000u64.saturating_sub(explicit * 1000);
+    // groupe 0 : sorties ordinaires ; groupe 1 : bras de surplus
+    let mut explicit = [0u64; 2];
+    let mut autos = [0u64; 2];
+    for &c in takers {
+        let cb = &w.buildings[c];
+        if cb.share > 0 {
+            explicit[cb.surplus as usize] += cb.share as u64;
+        } else {
+            autos[cb.surplus as usize] += 1;
+        }
+    }
     takers
         .iter()
         .map(|&c| {
-            let s = w.buildings[c].share as u64;
+            let cb = &w.buildings[c];
+            let (s, g) = (cb.share as u64, cb.surplus as usize);
             if s > 0 {
                 s * 1000
             } else {
-                (rest / autos.max(1)).max(1)
+                (100_000u64.saturating_sub(explicit[g] * 1000) / autos[g].max(1)).max(1)
             }
         })
         .collect()
@@ -222,13 +281,13 @@ fn is_stock(c: BClass) -> bool {
 
 /// Le stock `sb` a-t-il en sortie un objet que `want` accepte ? Même choix que `take_output`, sans rien
 /// prendre : les objets en sortie d'un dépôt (filtrés, ou tout son stock), l'objet choisi d'un entrepôt,
-/// les objets reçus d'une gare.
-fn offers(w: &World, sb: usize, want: &dyn Fn(u8) -> bool) -> bool {
+/// les objets reçus d'une gare. `keep` : réserve de chaque objet laissée au stock (bras de surplus ; 0 sinon).
+fn offers(w: &World, sb: usize, want: &dyn Fn(u8) -> bool, keep: u16) -> bool {
     let bb = &w.buildings[sb];
     match bb.def().class {
-        BClass::Warehouse | BClass::Station | BClass::CargoPad => crate::logistics::offers(w, sb, want),
-        BClass::Depot if bb.filters.is_empty() => (1..NUM_ITEMS as u8).any(|it| crate::drones::has(&bb.stash, it) > 0 && want(it)),
-        BClass::Depot => bb.filters.iter().any(|&it| it != 0 && crate::drones::has(&bb.stash, it) > 0 && want(it)),
+        BClass::Warehouse | BClass::Station | BClass::CargoPad => crate::logistics::offers(w, sb, want, keep),
+        BClass::Depot if bb.filters.is_empty() => (1..NUM_ITEMS as u8).any(|it| crate::drones::has(&bb.stash, it) > keep && want(it)),
+        BClass::Depot => bb.filters.iter().any(|&it| it != 0 && crate::drones::has(&bb.stash, it) > keep && want(it)),
         _ => false,
     }
 }
@@ -236,7 +295,9 @@ fn offers(w: &World, sb: usize, want: &dyn Fn(u8) -> bool) -> bool {
 /// Le bras `c` est-il prêt à prendre à sa source `sb` (main vide, au repos, cible qui accepte l'objet ;
 /// sans courant, seulement du combustible) ? `it` : le produit de la source, 0 si elle n'en a pas
 /// d'unique. Autour d'un stock (`is_stock`), le bras n'est prêt que si le stock a en sortie un objet que
-/// sa cible accepte : sinon il ne prendrait pas son tour et bloquerait les autres bras du stock.
+/// sa cible accepte : sinon il ne prendrait pas son tour et bloquerait les autres bras du stock. Un bras de
+/// surplus n'est prêt que si la source a du surplus pour lui (sortie pleine d'un producteur, objet au-delà de sa
+/// réserve dans un stock).
 fn taker_ready(w: &World, sb: usize, c: usize, it: u8) -> bool {
     let cb = &w.buildings[c];
     if cb.phase != 0 || cb.hand != 0 {
@@ -258,13 +319,13 @@ fn taker_ready(w: &World, sb: usize, c: usize, it: u8) -> bool {
     let powered = arm_powered(w, c);
     let takes = |i: u8| (powered || is_fuel(i)) && (belt || accepts(w, t, i));
     if it != 0 {
-        takes(it)
+        takes(it) && (!cb.surplus || out_full(&w.buildings[sb]))
     } else if is_stock(w.buildings[sb].def().class) {
-        offers(w, sb, &takes)
+        offers(w, sb, &takes, arm_keep(cb))
     } else {
         // fabricant ou extracteur sans produit pour l'instant : le bras garde son tour, et ceux qui
-        // attendent derrière lui reviennent le réveiller (voir `share_turn`)
-        powered
+        // attendent derrière lui reviennent le réveiller (voir `share_turn`) ; un bras de surplus n'en a pas
+        powered && !cb.surplus
     }
 }
 
@@ -305,10 +366,13 @@ fn next_outlet(w: &World, sb: usize, outs: &[usize], me: Option<usize>) -> Optio
     let weights = share_weights(w, outs);
     let v = w.buildings[sb].vpass;
     // priorités (priorite.rs) : un voisin collé (transfert direct) de priorité haute passe devant les autres sorties,
-    // un de priorité basse derrière ; bras et tapis sont de rang normal. À rang égal, le compteur, comme avant.
+    // un de priorité basse derrière ; bras et tapis sont de rang normal ; un bras de surplus passe après tous les
+    // autres. À rang égal, le compteur, comme avant.
     let rank = |c: usize| {
         let cb = &w.buildings[c];
-        if matches!(cb.def().class, BClass::Inserter | BClass::Belt) {
+        if cb.surplus {
+            3
+        } else if matches!(cb.def().class, BClass::Inserter | BClass::Belt) {
             1
         } else {
             crate::priorite::rank(cb)
@@ -374,7 +438,9 @@ pub fn share_info(w: &World, b: usize) -> (u64, usize) {
     let takers = outlets_of(w, (o - 1) as usize);
     let Some(mi) = takers.iter().position(|&c| c == b) else { return (1000, 1) };
     let weights = share_weights(w, &takers);
-    let total: u64 = weights.iter().sum();
+    // sa part parmi les sorties de son groupe (ordinaires, ou bras de surplus : voir `share_weights`)
+    let mine = w.buildings[b].surplus;
+    let total: u64 = takers.iter().zip(&weights).filter(|&(&c, _)| w.buildings[c].surplus == mine).map(|(_, &x)| x).sum();
     (weights[mi] * 1000 / total.max(1), takers.len())
 }
 
@@ -498,9 +564,22 @@ pub(super) fn tick_inserter(w: &mut World, b: usize) {
                 return;
             }
             let mut stride = 0;
-            let got = if w.buildings[sb].def().class == BClass::Belt {
-                belts::take_from_belt(w, sb, &|i| want[i as usize])
+            let surplus = w.buildings[b].surplus;
+            let sclass = w.buildings[sb].def().class;
+            let got = if sclass == BClass::Belt {
+                if surplus {
+                    // surplus d'un tapis : un objet à l'arrêt, file bouchée en aval
+                    belts::take_jammed(w, sb, &|i| want[i as usize])
+                } else {
+                    belts::take_from_belt(w, sb, &|i| want[i as usize])
+                }
             } else {
+                // surplus d'un producteur : rien tant que sa sortie n'est pas pleine (chaque produit le réveille)
+                if surplus && !is_stock(sclass) && !out_full(&w.buildings[sb]) {
+                    watch(w, sb, b);
+                    w.buildings[b].wake = w.tick + SLEEP;
+                    return;
+                }
                 // plusieurs bras sur la même source : ils se servent à tour de rôle, selon leur part
                 match share_turn(w, b, sb) {
                     Some(st) => stride = st,
@@ -510,7 +589,7 @@ pub(super) fn tick_inserter(w: &mut World, b: usize) {
                         return;
                     }
                 }
-                take_output(w, sb, &want)
+                take_output(w, sb, &want, arm_keep(&w.buildings[b]))
             };
             if got != 0 {
                 advance_outlet(w, sb, b, stride);

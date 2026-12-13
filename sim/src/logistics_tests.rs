@@ -81,9 +81,9 @@ fn warehouse_is_a_depot_shared_by_the_team() {
     // sortie physique : un bras ne prend que l'objet choisi
     let mut want = [true; N];
     want[0] = false;
-    assert_eq!(crate::logistics::take(&mut w, wh, &want), 0, "aucun objet choisi : rien ne sort");
+    assert_eq!(crate::logistics::take(&mut w, wh, &want, 0), 0, "aucun objet choisi : rien ne sort");
     w.buildings[wh].recipe = IRON_PLATE;
-    assert_eq!(crate::logistics::take(&mut w, wh, &want), IRON_PLATE);
+    assert_eq!(crate::logistics::take(&mut w, wh, &want, 0), IRON_PLATE);
     assert_eq!(has(&w.buildings[wh].stash, IRON_PLATE), 29);
 }
 

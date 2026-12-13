@@ -146,6 +146,11 @@ export function prioOf(buf: Int32Array, o: number): number {
   return (buf[o + 1] >>> 30) & 3;
 }
 
+/** Mot 6 d'un bras, bit 8 : il est réglé sur le surplus (bits 0-1 : sa rotation ; `building_words`, sim/src/render.rs). */
+export function armSurplusOf(buf: Int32Array, o: number): boolean {
+  return ((buf[o + 6] >> 8) & 1) === 1;
+}
+
 /** Mot 7 d'un bâtiment, bits 16-23 : valeur réservée d'un extracteur dont le gisement de minerai est vide
  * (MISSING_DEPLETED dans sim/src/render.rs). */
 export const MISSING_DEPLETED = 0xff;
