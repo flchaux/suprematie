@@ -267,6 +267,7 @@ export class GameClient {
   begin(start: GameStart, snap: { tick: number; data: Uint8Array } | null): Promise<void> { return Sim.begin(this, start, snap); }
   loadReplay(url: string): Promise<void> { return Sim.loadReplay(this, url); }
   startDemo(): void { Sim.startDemo(this); }
+  controlPlayer(p: number): void { Sim.controlPlayer(this, p); }
   setReplaySpeed(s: number): void { Sim.setReplaySpeed(this, s); }
   stopReplayAt(tick: number): void { Sim.stopReplayAt(this, tick); }
   onWorker(m: { type: string; [k: string]: unknown }): Promise<void> { return Sim.onWorker(this, m); }

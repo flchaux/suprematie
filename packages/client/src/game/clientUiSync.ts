@@ -4,7 +4,7 @@
 // Méthodes de GameClient (client.ts) sorties en fonctions libres : le client est leur premier paramètre, `c`
 // (`gc` dans les fonctions qui ont déjà une variable `c`).
 import * as Ord from "@supreme/shared/orders.ts";
-import { UNIT_WORDS, BUILDING_WORDS, BF, BClass, SEVE, SELS, EAU, armSurplusOf, pausableClass, prioOf, realPlayers, upgradeOf } from "@supreme/shared";
+import { UNIT_WORDS, BUILDING_WORDS, BF, BClass, SEVE, SELS, EAU, armSurplusOf, NATURE_TEAM, pausableClass, prioOf, realPlayers, upgradeOf } from "@supreme/shared";
 import type { ModInfo, ZoneEconomy } from "@supreme/shared";
 import type { GameScene } from "../render/scene.ts";
 import { DEAD_COLOR } from "../render/power.ts";
@@ -113,6 +113,11 @@ export function updateUi(c: GameClient): void {
   const quick = ui.me >= 0 ? quickCounts(scanQuick(c.data, f.buf, f.unitOff, f.nUnits, ui.me, c.quickFactories)) : null;
   if (JSON.stringify(quick) !== JSON.stringify(ui.quick)) ui.quick = quick;
   // la faune (joueur caché, le dernier) n'apparaît pas parmi les joueurs
+  // démo : joueurs qu'on peut contrôler (une nouvelle liste seulement quand elle change)
+  if (ui.demo) {
+    const n = f.players.filter((p) => p.team !== NATURE_TEAM).length;
+    if (n !== ui.demoPlayers.length) ui.demoPlayers = f.players.flatMap((p, slot) => (p.team === NATURE_TEAM ? [] : [{ slot, race: p.race }]));
+  }
   ui.players = realPlayers(f.players).map((p, i) => ({ name: ui.names[i] ?? `Joueur ${i + 1}`, alive: p.alive, team: p.team, units: p.unitCount, kills: p.kills, losses: p.losses, bot: p.bot, power: p.powerProd }));
   // sélection : retirer les morts, regrouper par type
   const groups = new Map<number, number[]>();

@@ -14,7 +14,7 @@ Le rendu est logiciel sur cette machine : un navigateur prend un à deux cœurs 
 - Toujours par `launchBrowser` de `tools/browser.mjs`, jamais `chromium.launch` : il prend un verrou pour toute la machine (un seul navigateur à la fois, les autres sessions attendent) et baisse la priorité.
 - Partir d'un scénario existant (`tools/e2e-*.mjs`). `tools/e2e-essaim.mjs` est un bon modèle : il ouvre une démo, la fige à un tick, capture, et compte les erreurs de la page.
 - Préférer une scène de démonstration (`?demo=…`, définies dans `sim/src/stress.rs`) à une partie lancée depuis le salon : elle démarre sur la situation voulue et tourne dans le Worker du navigateur.
-- Seules certaines démos transmettent les ordres du joueur (voir `demoOrders` dans le code du client). Dans les autres, un bouton qui émet un ordre ne fait rien.
+- Une démo ne transmet les ordres que d'un joueur contrôlé : celui qu'elle suit dès le départ (`ui.me` ≥ 0, voir `startDemo`), ou celui choisi dans la barre de replay (`window.__game.client.controlPlayer(n)`). En spectateur, un bouton qui émet un ordre ne fait rien.
 
 ## Servir le client d'un worktree
 

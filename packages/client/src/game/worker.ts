@@ -1,7 +1,8 @@
 // Worker de simulation : applique les ordres de chaque tick, avance la simulation, calcule le hash
 // et transmet le tampon de rendu au thread principal sans copie. Le thread principal ne simule rien.
-import { Sim, HASH_EVERY, ORDER_DELAY, pack } from "@supreme/shared";
+import { Sim, HASH_EVERY } from "@supreme/shared";
 import { countLabs } from "./labs.ts";
+import { queueDemoOrder } from "./demoOrders.ts";
 import { factoryRows } from "./quickSelect.ts";
 
 type In =
@@ -13,7 +14,7 @@ type In =
   | { type: "replay"; speed: number }
   | { type: "replayEnd"; tick: number }
   | { type: "pause"; paused: boolean }
-  | { type: "demoCmd"; cmd: number[] };
+  | { type: "demoCmd"; cmd: number[]; player?: number };
 
 let sim: Sim | null = null;
 let wasmBytes: ArrayBuffer | null = null;
@@ -117,15 +118,11 @@ onmessage = async (e: MessageEvent<In>) => {
     case "view":
       view = m;
       break;
-    case "demoCmd": {
-      // démo à ordres locaux (?demo=formation) : l'ordre du joueur 0 s'exécute dans ORDER_DELAY ticks
+    case "demoCmd":
+      // démo : ordre du joueur qu'on contrôle (0 par défaut), exécuté dans ORDER_DELAY ticks
       if (!sim || !replayOrders) return;
-      const at = sim.tick() + ORDER_DELAY;
-      const list = replayOrders.get(at) ?? [];
-      pack(0, m.cmd, list);
-      replayOrders.set(at, list);
+      queueDemoOrder(replayOrders, sim.tick(), m.player ?? 0, m.cmd);
       break;
-    }
     case "query": {
       if (!sim) return;
       let result: unknown = null;

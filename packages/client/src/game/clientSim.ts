@@ -3,7 +3,7 @@
 //
 // Méthodes de GameClient (client.ts) sorties en fonctions libres : le client est leur premier paramètre, `c`
 // (`gc` dans les fonctions qui ont déjà une variable `c`).
-import { parseFrame, fogFromParams } from "@supreme/shared";
+import { parseFrame, fogFromParams, NATURE_TEAM } from "@supreme/shared";
 import type { GameData, GameStart } from "@supreme/shared";
 import { GameScene } from "../render/scene.ts";
 import { parseMapInfo } from "../render/terrain.ts";
@@ -32,6 +32,7 @@ function resetSight(c: GameClient): void {
 // ---------- démarrage ----------
 export async function begin(c: GameClient, start: GameStart, snap: { tick: number; data: Uint8Array } | null): Promise<void> {
   c.start = start;
+  ui.demo = false;
   ui.me = start.you;
   ui.spectator = start.you < 0;
   ui.fog = fogFromParams(start.params);
@@ -53,6 +54,7 @@ export async function begin(c: GameClient, start: GameStart, snap: { tick: numbe
 export async function loadReplay(c: GameClient, url: string): Promise<void> {
   const rep = await (await fetch(url)).json();
   ui.replay = true;
+  ui.demo = false;
   ui.me = -1;
   ui.spectator = true;
   ui.names = rep.names;
@@ -69,6 +71,8 @@ export async function loadReplay(c: GameClient, url: string): Promise<void> {
 
 export function startDemo(c: GameClient): void {
   ui.replay = true;
+  ui.demo = true;
+  ui.demoPlayers = [];
   ui.me = -1;
   ui.spectator = true;
   ui.names = Array.from({ length: 8 }, (_, i) => `Armée ${i + 1}`);
@@ -103,9 +107,30 @@ export function startDemo(c: GameClient): void {
   // ?demo=arche : Arche à tourelles et bouclier, Arche nue à équiper, modules aménagés des Transhumants (joueur 0)
   // ?demo=relais : chaîne de relais logistiques qui ravitaille un chantier et une usine éloignés (joueur 0)
   // ?demo=journal : machines en panne d'ingrédients, recherche, chantiers et escarmouche (joueur 0), pour le journal
-  c.demoOrders = scene === "journal" || scene === "formation" || scene === "anciens" || scene === "ponte" || scene === "soif" || scene === "desert" || scene === "dunes" || scene === "invasion" || scene === "essaim" || scene === "apprivoisement" || scene === "nomades" || scene === "gue" || scene === "robots" || scene === "mecano" || scene === "arche" || scene === "relais";
-  if (c.demoOrders) ui.me = 0;
+  const ordersScene = scene === "journal" || scene === "formation" || scene === "anciens" || scene === "ponte" || scene === "soif" || scene === "desert" || scene === "dunes" || scene === "invasion" || scene === "essaim" || scene === "apprivoisement" || scene === "nomades" || scene === "gue" || scene === "robots" || scene === "mecano" || scene === "arche" || scene === "relais";
+  if (ordersScene) ui.me = 0;
+  // on contrôle le joueur suivi, s'il y en a un : ses ordres passent ; la barre de replay en change (controlPlayer)
+  c.demoOrders = ui.me >= 0;
   c.worker.postMessage({ type: "demo", wasmUrl: new URL("/sim.wasm", location.href).href, water, scene });
+}
+
+/**
+ * Démo : prendre le contrôle du joueur `p` (-1 : redevenir spectateur). On voit ce qu'il voit (brouillard, ressources,
+ * journal), ses ordres passent en son nom (worker.ts, demoOrders.ts), et la caméra va à son commandant.
+ */
+export function controlPlayer(c: GameClient, p: number): void {
+  if (!ui.demo || p === ui.me) return;
+  const pl = p >= 0 ? c.frame?.players[p] : null;
+  if (p >= 0 && (!pl || pl.team === NATURE_TEAM)) return;
+  c.cancelMode();
+  c.selected.clear();
+  c.journal.clear();
+  resetSight(c);
+  ui.me = p;
+  c.demoOrders = p >= 0;
+  c.autoSelect = p >= 0;
+  if (p >= 0) c.centerOnCommander();
+  c.updateUi();
 }
 
 export function setReplaySpeed(c: GameClient, s: number): void {
