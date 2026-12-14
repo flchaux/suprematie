@@ -7,6 +7,7 @@ import { BUILDING_WORDS, BClass, PACK1, RECEIVER_CLASSES, armDropDir, upgradeOf 
 import { hatchFace, HATCH_Y } from "../../models/generator.ts";
 import { groundHeight, HSCALE } from "../terrain.ts";
 import type { Entities } from "../entities.ts";
+import { sameTwinFamily } from "../../game/machineRow.ts";
 import { UP, sendInstances, tmpM, tmpS, tmpV } from "./common.ts";
 
 /** Bâtiments qui reçoivent des objets (et ont donc des trappes) ; ce sont aussi ceux qui reçoivent par transfert direct. */
@@ -121,8 +122,8 @@ export function updateHatches(e: Entities, f: Frame, strategic: boolean, myTeam:
     return insets[mside * def.w + mk];
   };
   /**
-   * Machines jumelles (même règle que twin_pair dans la simulation) : même type, même joueur, et même
-   * produit (recette d'un fabricant, unité en tête de file d'une usine ; tous les laboratoires) ; pour
+   * Machines jumelles (même règle que `twins::twin_with` dans la simulation) : même famille (`sameTwinFamily`),
+   * même joueur, et même produit (recette d'un fabricant, unité en tête de file d'une usine ; tous les laboratoires) ; pour
    * les générateurs, même joueur et mêmes combustibles (le réacteur à cristal seulement avec un réacteur).
    */
   const twins = (a: number, b: number): boolean => {
@@ -132,7 +133,8 @@ export function updateHatches(e: Entities, f: Frame, strategic: boolean, myTeam:
     if (da.cls === BClass.Power) {
       return db.cls === BClass.Power && ((buf[a + 1] >> 8) & 0xff) === ((buf[b + 1] >> 8) & 0xff) && (da.key === "crystal_reactor") === (db.key === "crystal_reactor");
     }
-    if ((buf[a + 1] & 0xffff) !== (buf[b + 1] & 0xffff)) return false;
+    // même joueur, même famille (un assembleur et un assembleur rapide sont jumeaux)
+    if (((buf[a + 1] >> 8) & 0xff) !== ((buf[b + 1] >> 8) & 0xff) || !sameTwinFamily(buf[a + 1] & 0xff, da, buf[b + 1] & 0xff, db)) return false;
     const cls = da.cls;
     if (cls === BClass.Lab) return true;
     if (cls === BClass.Crafter) return (buf[a + 5] & 0xff) !== RECIPE_NONE && (buf[a + 5] & 0xff) === (buf[b + 5] & 0xff);
