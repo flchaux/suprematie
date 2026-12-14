@@ -7,6 +7,21 @@ export function isMachine(cls: number): boolean {
   return cls === BClass.Crafter || cls === BClass.Lab || cls === BClass.Factory;
 }
 
+/** Ce que la règle des familles regarde d'un type de bâtiment. */
+export interface FamilyDef { cls: number; crafter: number; race?: number; rawMult?: number }
+
+/**
+ * Deux types de bâtiments peuvent-ils être jumeaux (double de `twins::same_family` dans la simulation) : le
+ * même type ; deux générateurs ; deux fabricants de la même sorte, de la même race, qui prennent les mêmes
+ * quantités, quel que soit leur niveau (assembleur, assembleur rapide, assembleur avancé).
+ */
+export function sameTwinFamily(ka: number, a: FamilyDef, kb: number, b: FamilyDef): boolean {
+  if (ka === kb) return true;
+  if (a.cls !== b.cls) return false;
+  if (a.cls === BClass.Power) return true;
+  return a.cls === BClass.Crafter && a.crafter === b.crafter && (a.race ?? 0) === (b.race ?? 0) && (a.rawMult ?? 1) === (b.rawMult ?? 1);
+}
+
 /**
  * Emplacements d'une rangée de machines de `a` vers `b` (coins haut-gauche) : en ligne droite le long
  * de l'axe où la souris s'est le plus éloignée, emprises collées (pas de l'emprise tournée selon `dir`),
