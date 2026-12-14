@@ -1,9 +1,10 @@
 // Pelotons des IA : ordres de marche en formation (comme le clic droit glissé du joueur) ; objectifs réexaminés en
 // route, points mis de côté, défense proportionnée, chemins sûrs, fusion des pelotons, frappes sur l'antiaérien,
-// anticipation (leçons de l'IA de LOUD) ; rien ne part d'une formation qu'une armée ennemie plus forte que le groupe tient.
+// anticipation (leçons de l'IA de LOUD) ; rien ne part d'une formation qu'une armée ennemie plus forte que le groupe tient ;
+// une attaque contourne la faune posée sur sa ligne droite.
 import { describe, it, expect, beforeAll } from "vitest";
 import { readFileSync } from "node:fs";
-import { O, TILE, Sim, parseBotDump, keyIndex, BUILD_FULL } from "@supreme/shared";
+import { O, TILE, Sim, parseBotDump, keyIndex, BUILD_FULL, NATURE_TEAM } from "@supreme/shared";
 import type { BotUnit, BotBuilding, Cmd, GameData, BotView, PlayerView } from "@supreme/shared";
 import type { MapInfo } from "../src/bots/index.ts";
 import { SkirmishAI } from "../src/bots/ai.ts";
@@ -425,5 +426,120 @@ describe("chemins sûrs, fusion des pelotons, frappes et anticipation (LOUD)", (
     expect(w2.missile_launcher).toBe(1);
     expect(w2.rocket_battery).toBeUndefined();
     expect(w2.line_robot).toBe(5);
+  });
+});
+
+// ---------- Faune sur le trajet d'une attaque ----------
+
+/**
+ * Comme `face`, avec la faune en plus (joueur caché d'équipe `NATURE_TEAM`, ajouté après les vrais joueurs) : des
+ * mordeurs aux cases `beasts`. `level` : niveau du bot.
+ */
+function faceFauna(mine: [number, number][], beasts: [number, number][], level: string): { ai: SkirmishAI; us: BotUnit[]; fauna: number; ctx: { units: (p: { units: Set<number> }) => BotUnit[] } } {
+  const ai = new SkirmishAI({ slot: 0, personality: "adaptive", aix: 100, level, sim, data, map });
+  const K = keyIndex(data.units);
+  const mk = (id: number, kind: number, owner: number, [x, y]: [number, number]) => ({ id, kind, owner, x: x * TILE, y: y * TILE, hp: data.units[kind].hp, lvl: 0, order: 0, nOrders: 0, carried: false, cargo: 0 }) as BotUnit;
+  const us = mine.map((p, i) => mk(9000 + i, K.line_robot, 0, p));
+  const players: PlayerView[] = view0.players.map((p) => ({ ...p, researched: [...p.researched], stock: new Int32Array(p.stock.length) }));
+  // (la carte du test a déjà ce joueur : il porte les vers des dunes, même sans nids)
+  let fauna = players.findIndex((p) => p.team === NATURE_TEAM);
+  if (fauna < 0) fauna = players.push({ ...players[1], team: NATURE_TEAM, commander: 0, bot: false }) - 1;
+  const view: BotView = { ...view0, players, units: [...view0.units, ...us, ...beasts.map((p, i) => mk(9500 + i, K.beast_m, fauna, p))] };
+  ai.view = view;
+  ai.ix = indexView(view);
+  ai.me = players[0];
+  ai.tick = 20 * 1200;
+  ai.enemyIds = [1];
+  ai.hostileIds = [1, fauna];
+  ai.friendIds = [0];
+  ai.setupBase();
+  ai.intel = intelOf(view, data, map.w, map.h);
+  ai.board = teamBoard({}, players[0].team);
+  const byId = new Map(view.units.map((u) => [u.id, u]));
+  return { ai, us, fauna, ctx: { units: (p) => [...p.units].map((id) => byId.get(id)!).filter(Boolean) } };
+}
+
+describe("faune sur le trajet d'une attaque", () => {
+  // une colonie au milieu de la ligne droite entre les deux départs, là où la simulation pose ses nids
+  const colony = (): { cx: number; cy: number; beasts: [number, number][] } => {
+    const [mx, my] = map.starts[0];
+    const [ex, ey] = map.starts[1];
+    // (au centre d'une cellule : toute la colonie dans la même)
+    const cx = Math.floor((mx + ex) / 2 / CELL) * CELL + CELL / 2;
+    const cy = Math.floor((my + ey) / 2 / CELL) * CELL + CELL / 2;
+    const beasts: [number, number][] = [];
+    for (let i = 0; i < 40; i++) beasts.push([cx + (i % 8) - 4, cy + Math.floor(i / 8) - 2]);
+    return { cx, cy, beasts };
+  };
+  const squad = (x: number, y: number, n = 12): [number, number][] => Array.from({ length: n }, (_, i) => [x + (i % 4), y + Math.floor(i / 4)] as [number, number]);
+
+  for (const level of ["facile", "normal", "difficile"]) {
+    it(`niveau ${level} : l'attaque contourne la colonie posée sur sa ligne droite au lieu d'y entrer`, () => {
+      const [mx, my] = map.starts[0];
+      const [ex, ey] = map.starts[1];
+      const { cx, cy, beasts } = colony();
+      const { ai, us, ctx } = faceFauna(squad(mx, my + 6), beasts, level);
+      const army = ai.army;
+      const p = army.newPlatoon("land", "attack", 1, ai.tick);
+      army.merge(army.forming("land"), p, us);
+      army.platoons.push(p);
+      // objectif : la base adverse ; point de regroupement juste devant (le niveau facile n'en a pas : il y va d'une traite)
+      const d = Math.hypot(ex - mx, ey - my);
+      const sx = Math.round(ex - ((ex - mx) / d) * 30);
+      const sy = Math.round(ey - ((ey - my) / d) * 30);
+      Object.assign(p, { ox: ex * TILE, oy: ey * TILE, sx: sx * TILE, sy: sy * TILE, staged: level === "facile", launched: us.length });
+      const out: Cmd[] = [];
+      army.landThink(ai, p, us, ai.tick, out, ctx);
+      expect(p.mission).toBe("attack");
+      expect(out).toHaveLength(1);
+      const [code, , gx, gy] = out[0];
+      expect(code).toBe(O.MOVE);
+      // l'ordre de marche vise un point de passage, ni l'objectif ni le point de regroupement
+      const goal = level === "facile" ? [ex, ey] : [sx, sy];
+      expect(Math.hypot(gx / TILE - goal[0], gy / TILE - goal[1])).toBeGreaterThan(2 * CELL);
+      // et tout le trajet (points de passage) reste hors de la cellule de la colonie et de ses voisines
+      expect((p.route as [number, number][]).length).toBeGreaterThan(0);
+      for (const [x, y] of p.route as [number, number][]) expect(Math.max(Math.abs(x / TILE - cx), Math.abs(y / TILE - cy))).toBeGreaterThan(CELL * 1.5);
+    });
+  }
+
+  it("sans faune sur la ligne droite, l'attaque va droit sur son objectif", () => {
+    const [mx, my] = map.starts[0];
+    const [ex, ey] = map.starts[1];
+    // une colonie loin de la ligne : derrière nous, à l'opposé de l'adversaire
+    const bx = Math.max(8, Math.min(map.w - 12, mx - Math.round((ex - mx) * 0.2)));
+    const by = Math.max(8, Math.min(map.h - 20, my - Math.round((ey - my) * 0.2)));
+    const { ai, us, ctx } = faceFauna(squad(mx, my + 6), squad(bx, by, 40), "facile");
+    const p = ai.army.newPlatoon("land", "attack", 1, ai.tick);
+    ai.army.merge(ai.army.forming("land"), p, us);
+    ai.army.platoons.push(p);
+    Object.assign(p, { ox: ex * TILE, oy: ey * TILE, staged: true, launched: us.length });
+    const out: Cmd[] = [];
+    ai.army.landThink(ai, p, us, ai.tick, out, ctx);
+    expect(out).toHaveLength(1);
+    expect([out[0][2], out[0][3]]).toEqual([ex * TILE, ey * TILE]);
+  });
+
+  it("jugement local : une colonie contournée à deux cellules ne fait pas reculer le peloton ; une horde au contact, si", () => {
+    const [ex, ey] = map.starts[1];
+    const { cx, cy, beasts } = colony();
+    // le peloton longe la colonie, deux cellules à côté (hors de la cellule des bêtes et de ses voisines)
+    const side = cx - 2 * CELL >= CELL ? -1 : 1;
+    const launch = (x: number, y: number) => {
+      const { ai, us, ctx, fauna } = faceFauna(squad(x, y), beasts, "normal");
+      const p = ai.army.newPlatoon("land", "attack", 1, ai.tick);
+      ai.army.merge(ai.army.forming("land"), p, us);
+      ai.army.platoons.push(p);
+      Object.assign(p, { ox: ex * TILE, oy: ey * TILE, sx: ex * TILE, sy: ey * TILE, staged: false, launched: us.length });
+      ai.army.landThink(ai, p, us, ai.tick, [], ctx);
+      return { ai, p, us, fauna };
+    };
+    const far = launch(cx + side * 2 * CELL - 2, cy - 1);
+    // la colonie pèse bien plus que le peloton, et elle est dans le rayon du jugement local d'un adversaire
+    const power = far.ai.army.power(far.ai, far.us, false);
+    expect(far.ai.intel.sum([far.fauna], T.Surface, far.us[0].x, far.us[0].y, 26)).toBeGreaterThan(power * 1.4);
+    expect(far.p.mission).toBe("attack");
+    // dans la cellule voisine de la colonie : elle compte, le peloton recule
+    expect(launch(cx + side * CELL - 2, cy - 1).p.mission).toBe("retreat");
   });
 });

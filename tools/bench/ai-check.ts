@@ -4,7 +4,7 @@
 //
 //   node tools/bench/ai-check.ts [--games 2] [--minutes 25] [--size 512] [--players 4] [--seed S]
 //                                [--level normal] [--verbose] [--souche 0,2] [--souche-games N]
-//                                [--transh 0,2] [--transh-games N]
+//                                [--transh 0,2] [--transh-games N] [--fauna-games N]
 //                                [--map N] (carte dessinée 1 à 10, voir sim/src/cartes.rs ; défaut : au hasard, avec eau)
 //                                [--aix 100..300] [--count clé,clé…] (par IA : nombre maximal de ces bâtiments achevés et unités, et
 //                                bâtiments alimentés ; minute du premier ; recherche : minute où elle est faite)
@@ -15,12 +15,23 @@
 // tombent après la victoire d'une équipe ne le sont plus. --transh, --transh-games : de même pour les Transhumants
 // (leurs parties : mêmes graines que celles des Industriels, `npm run test:ai` : 2).
 //
+// --fauna-games N : N duels de plus, avec la faune normale (le réglage par défaut du salon), où un bot des Industriels
+// (place 1) affronte un joueur passif (place 0 : un commandant qui ne fait rien, comme un humain qui construit sans
+// attaquer). La faune pose une colonie de nids au milieu de chaque paire de départs voisins, donc sur la ligne droite
+// d'une attaque : le bot doit quand même arriver chez l'adversaire (jalon « arrivée »). Premier duel : la partie du 13
+// décembre 2026 (graine 205562593, niveau facile, Adaptive, sans brouillard), où seize attaques sont mortes dans la
+// colonie sans jamais arriver ; les suivants : graines et personnalités des parties des Industriels, niveau --level
+// (`npm run test:ai` : 2). Les autres parties se jouent sans faune.
+//
 // Jalons (minutes de jeu, niveau normal) :
 //   ingénieur       premier drone ingénieur
 //   usine           première usine terminée
 //   armée           au moins 5 unités de combat en même temps
 //   attaque         premier peloton lancé sur un adversaire (attaque ou raid)
 //   pertes          premiers dégâts infligés : au moins une unité ou un bâtiment ennemi détruit
+//   arrivée         (duels avec faune, à la place de « pertes », qui compterait les bêtes tuées) une unité de combat du
+//                   bot à moins de 20 cases d'un bâtiment de l'adversaire ; le bot ne doit pas non plus être éliminé
+//                   (seule la faune le peut : le joueur d'en face est passif)
 // Jalons d'une IA de la Souche :
 //   organe          premier organe de production poussé (frondaison ou racine saline)
 //   portée          premier œuf pondu par une graine-mère
@@ -63,7 +74,7 @@ function arg(name: string, def: string): string {
 const games = Number(arg("games", "2"));
 const minutes = Number(arg("minutes", "25"));
 const size = Number(arg("size", "512")) >= 1024 ? 1024 : 512;
-const nPlayers = Math.max(2, Math.min(8, Number(arg("players", "4"))));
+const nSeats = Math.max(2, Math.min(8, Number(arg("players", "4"))));
 const seed0 = Number(arg("seed", "7001"));
 const level = arg("level", "normal");
 // AIx (triche des bots, ressources et vitesse de construction, en %) : 100 à 300
@@ -76,6 +87,7 @@ const soucheSeats = arg("souche", "").split(",").filter((v) => v !== "").map(Num
 const soucheGames = Number(arg("souche-games", "0"));
 const transhSeats = arg("transh", "").split(",").filter((v) => v !== "").map(Number);
 const transhGames = Number(arg("transh-games", "0"));
+const faunaGames = Number(arg("fauna-games", "0"));
 
 /** Échéances (minutes) par jalon et par personnalité. */
 // Calibrées sur des parties de contrôle : une IA saine les tient avec de la marge ; une IA bloquée
@@ -88,6 +100,20 @@ const DEADLINES: Record<string, Record<string, number>> = {
   pertes: { rush: 22, adaptive: 21, turtle: 24, tech: 24 },
 };
 const MILESTONES = Object.keys(DEADLINES);
+/** Duels avec faune contre un joueur passif : « arrivée » à la place de « pertes ». Échéances de tous les niveaux : le
+ * niveau facile lance sa première attaque 1,6 fois plus tard (`attackDelay`), dans les échéances du niveau normal. */
+const DUEL_DEADLINES: Record<string, Record<string, number>> = {
+  ingénieur: DEADLINES.ingénieur,
+  usine: DEADLINES.usine,
+  armée: DEADLINES.armée,
+  attaque: DEADLINES.attaque,
+  arrivée: { rush: 18, adaptive: 22, turtle: 25, tech: 23 },
+};
+const DUEL_MILESTONES = Object.keys(DUEL_DEADLINES);
+/** distance (cases) d'un bâtiment adverse à laquelle une unité de combat est « arrivée » */
+const ARRIVAL = 20;
+/** Duel avec faune : niveau et personnalité du bot (place 1), brouillard de guerre de la partie. */
+interface Duel { level: string; personality: string; fog: boolean }
 /** Souche : échéances (minutes) par jalon et par personnalité ; « survie » : en vie à cette minute. */
 const SOUCHE_DEADLINES: Record<string, Record<string, number>> = {
   organe: { rush: 3, adaptive: 3, turtle: 3, tech: 3 },
@@ -138,6 +164,8 @@ interface Track {
   dead?: number;
   /** départ sur une île : aucun adversaire joignable à pied (attaque et pertes non exigées) */
   island?: boolean;
+  /** duel avec faune : le joueur passif (aucun jalon) */
+  passive?: boolean;
 }
 
 /** équipe gagnante de la dernière partie (-1 : aucune, -2 : nul ; chacun pour soi : l'équipe est la place) */
@@ -145,16 +173,23 @@ let lastWinner = -1;
 /** minute de la fin de la dernière partie (une équipe a gagné), Infinity si elle a duré jusqu'au bout */
 let lastEnd = Infinity;
 
-async function play(seed: number, races: number[], teams: boolean): Promise<Track[]> {
+async function play(seed: number, races: number[], teams: boolean, duel?: Duel): Promise<Track[]> {
+  const nPlayers = duel ? 2 : nSeats;
   const params = [seed, size, 1 | (Number(arg("map", "0")) << 8), nPlayers];
   const souche = races.map((r, i) => (r === 1 ? i : -1)).filter((i) => i >= 0);
   const other = races.some((r) => r !== 0);
-  // teams : l'autre race en équipe contre les Industriels (sinon chacun pour soi)
-  for (let i = 0; i < nPlayers; i++) params.push(teams ? (races[i] !== 0 ? 1 : 0) : i, 1, aix, aix);
-  // races (après la faune et le brouillard) : seulement s'il y en a une autre que les Industriels (sinon, mêmes parties qu'avant)
-  if (other) {
-    params.push(0, 1);
-    for (let i = 0; i < nPlayers; i++) params.push(races[i]);
+  if (duel) {
+    // les paramètres du salon (`simParams`) : un humain, un bot (économie à 80 % au niveau facile), faune normale
+    const m = Math.round(aix * (duel.level === "facile" ? 0.8 : 1));
+    params.push(0, 0, 100, 100, 1, 1, m, m, 2, duel.fog ? 1 : 0, 0, 0);
+  } else {
+    // teams : l'autre race en équipe contre les Industriels (sinon chacun pour soi)
+    for (let i = 0; i < nPlayers; i++) params.push(teams ? (races[i] !== 0 ? 1 : 0) : i, 1, aix, aix);
+    // races (après la faune et le brouillard) : seulement s'il y en a une autre que les Industriels (sinon, mêmes parties qu'avant)
+    if (other) {
+      params.push(0, 1);
+      for (let i = 0; i < nPlayers; i++) params.push(races[i]);
+    }
   }
   const sim = await Sim.load(wasm);
   sim.init(params);
@@ -168,11 +203,13 @@ async function play(seed: number, races: number[], teams: boolean): Promise<Trac
   // pureté de chaque gisement, dans le même ordre (turbine à vapeur des Transhumants : geysers normaux ou purs)
   for (let i = 0; i < ns && o < info.length; i++) map.spots[i].purity = info[o++];
   // personnalités décalées d'une partie à l'autre (chaque IA joue d'autres positions)
+  // (duel : la place 0 est le joueur passif, sans bot)
   const bots = Array.from({ length: nPlayers }, (_, i) => {
-    const personality = PERSONALITIES[(i + seed) % PERSONALITIES.length];
-    return { personality, bot: createBot({ slot: i, personality, aix, level, sim, data, map, race: races[i] }) as SkirmishAI };
+    if (duel && i === 0) return null;
+    const personality = duel ? duel.personality : PERSONALITIES[(i + seed) % PERSONALITIES.length];
+    return { personality, bot: createBot({ slot: i, personality, aix, level: duel ? duel.level : level, sim, data, map, race: races[i] }) as SkirmishAI };
   });
-  const tracks: Track[] = bots.map((b, i) => ({ personality: b.personality, souche: souche.includes(i), race: races[i], at: {}, produced: [], ruined: [], stalls: [], active: [], idle: [] }));
+  const tracks: Track[] = bots.map((b, i) => ({ personality: b?.personality ?? "passif", passive: !b, souche: souche.includes(i), race: races[i], at: {}, produced: [], ruined: [], stalls: [], active: [], idle: [] }));
   const transhTechs = data.techs.map((t, i) => (t.race === 2 ? i : -1)).filter((i) => i >= 0);
   const transhModules = new Set(data.buildings.map((b, i) => (b.race === 2 && b.key !== "t_pole" && b.key !== "ark_dock" ? i : -1)).filter((i) => i >= 0));
   const cartKind = data.units.findIndex((u) => u.key === "t_cart");
@@ -199,8 +236,9 @@ async function play(seed: number, races: number[], teams: boolean): Promise<Trac
     if (tick % BOT_EVERY === 0) {
       const view = parseBotDump(sim.botDump());
       for (let i = 0; i < nPlayers; i++) {
-        if (!view.players[i]?.alive) continue;
-        for (const cmd of bots[i].bot.think(view)) {
+        const b = bots[i];
+        if (!b || !view.players[i]?.alive) continue;
+        for (const cmd of b.bot.think(view)) {
           pending.push({ tick: tick + ORDER_DELAY, player: i, cmd });
           if (cmd[0] !== O.MOVE && cmd[0] !== O.STOP && cmd[0] !== O.RALLY) {
             const k = Math.floor(tick / (10 * MIN));
@@ -241,8 +279,10 @@ async function play(seed: number, races: number[], teams: boolean): Promise<Trac
           }
         }
         for (let i = 0; i < nPlayers; i++) {
+          const b = bots[i];
+          if (!b) continue;
           if (races[i] === 2) {
-            const tb = bots[i].bot as TranshAI;
+            const tb = b.bot as TranshAI;
             if (modules[i] >= 4) mark(i, "campement", tick);
             if (transhTechs.some((t) => hasTech(view.players[i], t))) mark(i, "recherche", tick);
             if (view.units.filter((u) => u.owner === i && tb.isCombat(u.kind)).length >= 5) mark(i, "armée", tick);
@@ -250,7 +290,13 @@ async function play(seed: number, races: number[], teams: boolean): Promise<Trac
           }
           if (eng[i] > 0) mark(i, "ingénieur", tick);
           if (army[i] >= 5 && races[i] !== 2) mark(i, "armée", tick);
-          if (bots[i].bot.army.attacks > 0 || bots[i].bot.army.platoons.some((p) => p.mission === "raid")) mark(i, "attaque", tick);
+          if (b.bot.army.attacks > 0 || b.bot.army.platoons.some((p) => p.mission === "raid")) mark(i, "attaque", tick);
+          // duel avec faune : une unité de combat arrivée près d'un bâtiment de l'adversaire
+          if (duel && tracks[i].at.arrivée === undefined) {
+            const foes = view.buildings.filter((o) => o.owner < nPlayers && o.owner !== i);
+            const near = (u: { x: number; y: number }) => foes.some((o) => Math.hypot(u.x / 256 - o.x, u.y / 256 - o.y) < ARRIVAL);
+            if (view.units.some((u) => u.owner === i && combat.has(u.kind) && near(u))) mark(i, "arrivée", tick);
+          }
           // pertes infligées : destructions comptées par la simulation pour ce joueur
           if (view.players[i].kills > startLosses[i]) mark(i, "pertes", tick);
         }
@@ -294,15 +340,15 @@ async function play(seed: number, races: number[], teams: boolean): Promise<Trac
     if (tick % 20 === 0 && sim.winner() !== -1) break;
   }
   lastWinner = sim.winner();
-  // parties avec une autre race : éliminées depuis le dernier relevé (partie finie entre deux)
-  if (other) {
+  // parties avec une autre race, duels : éliminées depuis le dernier relevé (partie finie entre deux)
+  if (other || duel) {
     const end = parseBotDump(sim.botDump());
     for (let i = 0; i < nPlayers; i++) if (!end.players[i].alive && tracks[i].dead === undefined) tracks[i].dead = sim.tick() / MIN;
   }
   lastEnd = lastWinner !== -1 ? sim.tick() / MIN : Infinity;
   tracks.forEach((t, i) => {
     if (t.race !== 2) return;
-    const tb = bots[i].bot as TranshAI;
+    const tb = bots[i]!.bot as TranshAI;
     t.extra = `campements ${tb.camps}, avant-postes déplacés ${tb.hops}, réparations ${tb.repaired}, attaques ${tb.army.attacks}`;
   });
   const ended = Math.min(sim.tick(), minutes * MIN);
@@ -317,26 +363,34 @@ async function play(seed: number, races: number[], teams: boolean): Promise<Trac
 
 let failures = 0;
 const fmt = (v: number | undefined) => (v === undefined ? "  —  " : v.toFixed(1).padStart(5));
-console.log(`contrôle des IA : ${games} partie(s)${soucheGames ? ` et ${soucheGames} avec la Souche` : ""}${transhGames ? ` et ${transhGames} avec les Transhumants` : ""}, carte ${size}, ${nPlayers} IA, ${minutes} min, niveau ${level}`);
-const runs: { seed: number; races: number[]; teams: boolean }[] = [];
-const seatRaces = Array.from({ length: nPlayers }, (_, i) => (soucheSeats.includes(i) ? 1 : transhSeats.includes(i) ? 2 : 0));
+console.log(`contrôle des IA : ${games} partie(s)${soucheGames ? ` et ${soucheGames} avec la Souche` : ""}${transhGames ? ` et ${transhGames} avec les Transhumants` : ""}${faunaGames ? ` et ${faunaGames} duel(s) avec faune` : ""}, carte ${size}, ${nSeats} IA, ${minutes} min, niveau ${level}`);
+const runs: { seed: number; races: number[]; teams: boolean; duel?: Duel }[] = [];
+const seatRaces = Array.from({ length: nSeats }, (_, i) => (soucheSeats.includes(i) ? 1 : transhSeats.includes(i) ? 2 : 0));
 for (let g = 0; g < games; g++) runs.push({ seed: seed0 + g * 101, races: seatRaces, teams: false });
 // parties d'une autre race : places paires de cette race, en équipe contre les Industriels (places impaires)
-const even = (r: number) => Array.from({ length: nPlayers }, (_, i) => (i % 2 === 0 ? r : 0));
+const even = (r: number) => Array.from({ length: nSeats }, (_, i) => (i % 2 === 0 ? r : 0));
 for (let g = 0; g < soucheGames; g++) runs.push({ seed: seed0 + 5000 + g * 101, races: even(1), teams: true });
 for (let g = 0; g < transhGames; g++) runs.push({ seed: seed0 + g * 101, races: even(2), teams: true });
+// duels avec faune contre un joueur passif : la partie du 13 décembre 2026, puis les graines des parties des Industriels
+for (let g = 0; g < faunaGames; g++) {
+  const seed = g === 0 ? 205562593 : seed0 + (g - 1) * 101;
+  runs.push({ seed, races: [0, 0], teams: true, duel: g === 0 ? { level: "facile", personality: "adaptive", fog: false } : { level, personality: PERSONALITIES[(1 + seed) % PERSONALITIES.length], fog: true } });
+}
 const RACE_NAME = ["Industriels", "Souche", "Transhumants"];
 for (const [g, run] of runs.entries()) {
   const t0 = performance.now();
-  const tracks = await play(run.seed, run.races, run.teams);
+  const tracks = await play(run.seed, run.races, run.teams, run.duel);
   const seats = (r: number) => run.races.map((x, i) => (x === r ? `J${i}` : "")).filter(Boolean).join(", ");
   const others = [1, 2].filter((r) => run.races.includes(r));
-  console.log(`\npartie ${g + 1} (graine ${run.seed}${others.map((r) => `, ${RACE_NAME[r]} : ${seats(r)}`).join("")}, ${((performance.now() - t0) / 1000).toFixed(0)} s)`);
+  console.log(`\npartie ${g + 1} (graine ${run.seed}${others.map((r) => `, ${RACE_NAME[r]} : ${seats(r)}`).join("")}${run.duel ? `, duel avec faune contre un joueur passif, niveau ${run.duel.level}` : ""}, ${((performance.now() - t0) / 1000).toFixed(0)} s)`);
+  // duel : seule la victoire du bot (équipe 1) dispense des jalons qui restent ; le joueur passif ne peut pas gagner
+  // sans que la faune ait éliminé le bot
+  const over = run.duel ? (lastWinner === 1 ? lastEnd : Infinity) : lastEnd;
   for (const race of [0, 1, 2]) {
-    const group = tracks.map((t, i) => [t, i] as const).filter(([t]) => t.race === race);
+    const group = tracks.map((t, i) => [t, i] as const).filter(([t]) => t.race === race && !t.passive);
     if (!group.length) continue;
-    const ms = race === 1 ? SOUCHE_MILESTONES : race === 2 ? TRANSH_MILESTONES : MILESTONES;
-    const dls = race === 1 ? SOUCHE_DEADLINES : race === 2 ? TRANSH_DEADLINES : DEADLINES;
+    const ms = run.duel ? DUEL_MILESTONES : race === 1 ? SOUCHE_MILESTONES : race === 2 ? TRANSH_MILESTONES : MILESTONES;
+    const dls = run.duel ? DUEL_DEADLINES : race === 1 ? SOUCHE_DEADLINES : race === 2 ? TRANSH_DEADLINES : DEADLINES;
     // partie avec une autre race : seuls ses jalons sont exigés (ceux des Industriels sont affichés pour mémoire)
     const required = race !== 0 || others.length === 0;
     console.log(`  ${RACE_LABEL[race]} ${ms.map((m) => m.padStart(10)).join("")}   blocages${required ? "" : "   (non exigés)"}`);
@@ -353,11 +407,13 @@ for (const [g, run] of runs.entries()) {
         const v = t.at[m];
         const exempt = t.island === true && (m === "attaque" || m === "pertes");
         // partie gagnée avant l'échéance : le jalon n'est plus exigé
-        const late = !exempt && dl <= Math.min(minutes, lastEnd) && (v === undefined || v > dl) && !(t.dead !== undefined && t.dead <= dl);
+        const late = !exempt && dl <= Math.min(minutes, over) && (v === undefined || v > dl) && !(t.dead !== undefined && t.dead <= dl);
         if (late) fails++;
         return (late ? "✗" : " ") + fmt(v) + "/" + String(dl).padStart(2);
       });
       if (t.stalls.length || t.idle.length) fails++;
+      // duel contre un joueur passif : le bot ne peut être éliminé que par la faune
+      if (run.duel && t.dead !== undefined) fails++;
       if (required) failures += fails;
       console.log(`  J${i} ${t.personality.padEnd(9)} ${cells.join("")}   ${t.stalls.length || t.idle.length ? `✗${t.stalls.length ? " min " + t.stalls.join(",") : ""}${t.idle.length ? " inactif min " + t.idle.join(",") : ""}` : "aucun"}${t.dead !== undefined ? `   (éliminée vers ${t.dead.toFixed(0)} min)` : ""}${t.island ? "   (île : pas d'adversaire joignable à pied)" : ""}`);
       if (t.extra) console.log(`      ${t.extra}`);
