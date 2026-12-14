@@ -179,6 +179,10 @@ export const ui = $state({
   /** annonces vocales */
   voice: true,
   replay: false,
+  /** démo jouée dans le navigateur (?demo=…) : on peut y prendre le contrôle d'un joueur (barre de replay) */
+  demo: false,
+  /** démo : joueurs qu'on peut contrôler (numéro, race), sans la faune */
+  demoPlayers: [] as { slot: number; race: number }[],
   replaySpeed: 1,
   spectator: false,
   /** brouillard de guerre de la partie en cours (réglage du salon, lu dans les paramètres de la simulation) */

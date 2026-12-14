@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { BClass, SEVE } from "@supreme/shared";
+  import { BClass, RACE_NAMES, SEVE } from "@supreme/shared";
   import { ui } from "../game/state.svelte.ts";
   import { client } from "../game/client.ts";
   import TopBar from "./TopBar.svelte";
@@ -166,7 +166,16 @@
     {/if}
     {#if ui.replay}
       <div class="replay panel">
-        <span class="kicker">Replay</span>
+        <span class="kicker">{ui.demo ? "Démo" : "Replay"}</span>
+        {#if ui.demo && ui.demoPlayers.length}
+          <!-- démo : prendre le contrôle d'un joueur (ses ordres, sa vue) ou rester spectateur -->
+          <select class="control" value={ui.me} title="Joueur dont vous prenez le contrôle : vous voyez ce qu'il voit et donnez ses ordres" onchange={(e) => { const el = e.target as HTMLSelectElement; client.controlPlayer(Number(el.value)); el.blur(); }}>
+            <option value={-1}>Spectateur</option>
+            {#each ui.demoPlayers as p (p.slot)}
+              <option value={p.slot}>{ui.names[p.slot] ?? `Joueur ${p.slot + 1}`} · {RACE_NAMES[p.race] ?? "?"}</option>
+            {/each}
+          </select>
+        {/if}
         {#each [0, 1, 2, 4, 8, 16] as s}
           <button class:on={ui.replaySpeed === s} onclick={() => client.setReplaySpeed(s)}>{#if s === 0}<Icon name="pause" size={13} />{:else}<span class="num">×{s}</span>{/if}</button>
         {/each}
@@ -320,6 +329,7 @@
   .dot { width: 8px; height: 8px; background: var(--amber); box-shadow: 0 0 10px var(--amber); animation: blink 1.2s infinite; }
   .replay { position: absolute; top: calc(var(--topright-h, 48px) + 12px); right: 10px; padding: 6px 10px; display: flex; gap: 4px; align-items: center; }
   .replay button { padding: 3px 8px; min-width: 34px; display: inline-flex; justify-content: center; }
+  .replay select.control { margin-right: 6px; max-width: 220px; }
   .perfbox { position: absolute; top: calc(var(--topbar-h, 48px) + 12px); left: 10px; padding: 9px 12px; font-size: 11.5px; display: flex; flex-direction: column; gap: 3px; pointer-events: none; }
   @keyframes slide { from { opacity: 0; transform: translateX(-10px); } }
   @keyframes blink { 50% { opacity: 0.3; } }

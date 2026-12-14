@@ -180,7 +180,7 @@ export function chat(c: GameClient, text: string): void {
 
 export function cmd(gc: GameClient, c: Ord.Cmd): void {
   if (gc.demoOrders) {
-    gc.worker?.postMessage({ type: "demoCmd", cmd: c });
+    gc.worker?.postMessage({ type: "demoCmd", cmd: c, player: ui.me });
     return;
   }
   if (ui.replay || ui.spectator) return;
