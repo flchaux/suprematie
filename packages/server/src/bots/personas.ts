@@ -62,10 +62,15 @@ const MAIN_RUSH = ["cell:robot", "cell:science", "cell:robot"];
 const OPENING = ["iron", "iron", "copper", "slot", "iron", "copper", "slot", "iron"];
 
 export const TECH_PLAN: string[] = ["cell:circuits", "A:gear", "cell:pack2", "cell:sciencebus", "cell:circuits", "cell:sciencebus", "F:steel", "A:ammo", "A:pack3", "F:steel", "A:engine"];
+/**
+ * Chaîne des lots 1 à 3 seule (deux laboratoires), sans les doublons de `TECH_PLAN` (seconde cellule de circuits,
+ * seconde fonderie d'acier, moteurs) : module technologique court, et module de report (`reportPlan`, builders.ts).
+ */
+export const TECH_CORE: string[] = ["cell:circuits", "A:gear", "cell:pack2", "cell:sciencebus", "cell:sciencebus", "F:steel", "A:ammo", "A:pack3"];
 export const AIR_PLAN: string[] = ["cell:circuits", "F:steel", "R:fuel", "F:steel", "A:ammo", "F:steel", "factory:air_factory", "F:steel", "factory:air_factory"];
 export const MAIN_AIR_PLAN: string[] = ["factory:air_factory", "cell:circuits", "F:steel", "R:fuel", "F:steel", "A:ammo", "F:steel", "F:steel"];
 export const ARMY_PLAN: string[] = ["cell:robot", "cell:robot", "cell:robot"];
-const TECH2_PLAN: string[] = ["cell:circuits", "F:wafer", "F:steel", "R:fuel", "C:composite", "A:processor", "A:pack4", "A:gear", "A:arm_part", "A:pack2", "A:ammo", "A:pack3", "cell:sciencebus"];
+export const TECH2_PLAN: string[] = ["cell:circuits", "F:wafer", "F:steel", "R:fuel", "C:composite", "A:processor", "A:pack4", "A:gear", "A:arm_part", "A:pack2", "A:ammo", "A:pack3", "cell:sciencebus"];
 
 export const PERSONAS: Record<string, Persona> = {
   adaptive: {
