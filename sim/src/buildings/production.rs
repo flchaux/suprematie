@@ -72,8 +72,8 @@ pub(super) fn tick_extractor(w: &mut World, b: usize) {
     // niveau d'amélioration : vitesse en % du niveau 0
     let gain = s as u32 * mult * lvl.speed / 100 * purity / 100 * clock_of(bb) / 100;
     bb.progress += if k == 1000 { gain } else { (gain as u64 * k as u64 / 1000) as u32 };
-    if bb.progress >= 30 * RECIPE_SCALE {
-        bb.progress -= 30 * RECIPE_SCALE;
+    if bb.progress >= EXTRACT_TICKS * RECIPE_SCALE {
+        bb.progress -= EXTRACT_TICKS * RECIPE_SCALE;
         bb.out += 1;
         flow_add(bb, w.tick, 1);
         let it = bb.recipe as usize;
@@ -87,6 +87,10 @@ pub(super) fn tick_extractor(w: &mut World, b: usize) {
         }
     }
 }
+
+/// Ticks par objet extrait à vitesse 100 (niveau 0, gisement normal, sans bonus) : 40 objets par minute avant le
+/// débit propre au gisement (`gisements::ORE_SPEED`, puits d'hydrocarbure, foreuse nomade).
+pub const EXTRACT_TICKS: u32 = 30;
 
 /// Produits en attente à partir desquels un extracteur qui ne peut rien sortir s'arrête.
 const EXTRACTOR_OUT_CAP: u16 = 5;

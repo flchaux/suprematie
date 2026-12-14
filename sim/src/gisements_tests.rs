@@ -252,3 +252,16 @@ fn nomad_drill_leaves_the_ore() {
     let (n, _) = run(&mut w, d, 600);
     assert!(n > 0, "elle extrait encore d'un gisement vidé par d'autres");
 }
+
+/// Les règles de débit que le wiki en ligne recalcule sont exportées avec les tables (`data_json`, bloc « prod ») ;
+/// 30 ticks par objet extrait donnent bien les 48 unités par minute mesurées plus haut.
+#[test]
+fn production_rules_are_exported_for_the_wiki() {
+    let j = crate::data::data_json();
+    assert!(
+        j.contains("\"prod\":{\"extractTicks\":30,\"oreSpeed\":1200,\"drillFresh\":6,\"wellReserve\":750,\"wellFloor\":250,\"oreReserve\":[800,1200,1700,2400,3300,4500],\"ironFactor\":3,\"purity\":[50,100,200],\"clock\":[10,250]}"),
+        "bloc prod : {}",
+        &j[j.find("\"prod\"").unwrap_or(0)..]
+    );
+    assert_eq!(1200 / crate::buildings::EXTRACT_TICKS * ORE_SPEED / 1000, 48);
+}

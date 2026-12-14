@@ -5,7 +5,7 @@ import type { GameData } from "@supreme/shared";
 export interface Entry { set: "units" | "buildings"; index: number; key: string; name: string; group: string }
 
 /** Faune et ruines : sans race jouable (leur champ `race` vaut 0, celui des Industriels). */
-const FAUNA = new Set(["beast_s", "beast_m", "beast_l", "replicator", "dune_worm", "tripod", "nest", "replicator_hive", "ancient_ruin"]);
+export const FAUNA = new Set(["beast_s", "beast_m", "beast_l", "replicator", "dune_worm", "tripod", "nest", "replicator_hive", "ancient_ruin"]);
 export const FAUNA_GROUP = "Faune et ruines";
 
 export function entryOrder(d: GameData, set: "units" | "buildings"): Entry[] {
