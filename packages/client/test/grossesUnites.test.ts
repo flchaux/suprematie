@@ -68,7 +68,7 @@ describe("grosses unités", () => {
 
   it("gros bâtiments détaillés : portique, porte, canon orbital, centrales, ruche et ruine au-dessus de leur ancien compte", () => {
     // triangles de près à la taille en jeu (sans les trappes) ; avant les détails : 3 096, 2 976, 4 028, 3 408, 2 706, 304, 964
-    const min: Record<string, [number, number]> = { gantry: [5, 5500], gate: [3, 3800], orbital: [3, 5000], geothermal: [3, 4200], crystal_reactor: [3, 3600], replicator_hive: [3, 1200], ancient_ruin: [3, 1400] };
+    const min: Record<string, [number, number]> = { gantry: [9, 5500], gate: [3, 3800], orbital: [3, 5000], geothermal: [3, 4200], crystal_reactor: [3, 3600], replicator_hive: [3, 1200], ancient_ruin: [3, 1400] };
     for (const [key, [w, n]] of Object.entries(min)) {
       const b = buildModel(BUILDING_MODELS[key], buildingSize(w));
       expect(b.triangles, key).toBeGreaterThan(n);

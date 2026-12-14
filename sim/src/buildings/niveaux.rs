@@ -129,7 +129,7 @@ pub(super) fn tick_upgrade(w: &mut World, b: usize) {
 }
 
 /// Niveaux d'une usine d'unités des Industriels (terrestre, aérienne, navale) ; vide pour les autres
-/// bâtiments, le portique expérimental et les usines des autres races.
+/// bâtiments, l'usine géante et les usines des autres races.
 pub fn factory_levels_of(bb: &Building) -> &'static [FactoryLevel] {
     let d = bb.def();
     if d.class != BClass::Factory || d.race != RACE_INDUS {

@@ -36,6 +36,7 @@ import { TILE, sendInstances, sendRange, tmpQ, type FrameCtx } from "./entities/
 import { KindMesh, type Built } from "./entities/kindMesh.ts";
 import { drawUnits, drawGhosts, drawHusks, drawBoarding } from "./entities/units.ts";
 import { drawBuildings } from "./entities/buildings.ts";
+import { Assemblies } from "./entities/assembly.ts";
 import { drawWells, WELLS_MAX } from "./entities/wells.ts";
 import { drawCarriers, drawItems, type Lift } from "./entities/cargo.ts";
 import { drawProjectiles, projectileMeshes } from "./entities/projectiles.ts";
@@ -232,6 +233,8 @@ export class Entities {
   taming = new Map<number, { k: number; at: number }>();
   /** chantiers et améliorations : ceux qui avancent en ce moment (étincelles de soudure) */
   siteWork = new SiteWork();
+  /** usines géantes : unités montées pièce par pièce (entities/assembly.ts) */
+  assemblies: Assemblies;
   /** trappes ouvertes des bâtiments qui reçoivent des objets (entrée cyan, sortie ambre) ; les fermées sont dans leur modèle */
   hatchFrame: THREE.InstancedMesh;
   hatchHole: THREE.InstancedMesh;
@@ -265,6 +268,7 @@ export class Entities {
     this.modIds = new Map((data.mods ?? []).map((m, i) => [m.key, i]));
     this.quickKeys = (data.mods ?? []).filter((m) => m.quick).map((m) => m.key);
     this.cartKind = data.units.findIndex((u) => u.key === "t_cart");
+    this.assemblies = new Assemblies(this.group, data, TEX_PER_TILE_UNIT);
     // modèles construits à la demande (première apparition), sauf les tapis (variantes à l'échelle du tapis droit)
     for (const u of data.units) {
       // un œuf garde la taille de son rayon (les autres unités : 0,7 case au moins)
@@ -676,6 +680,7 @@ export class Entities {
     this.liftAt.clear();
     this.nLifts = 0;
     for (const m of this.vehicleMeshes) m.begin();
+    this.assemblies.begin();
     this.frameN++;
     const now = performance.now();
     // temps de la simulation à l'image affichée (s) : il rythme les œufs, leurs coques vides et les naissances
@@ -754,6 +759,7 @@ export class Entities {
     drawBoarding(this, ctx);
     drawHusks(this, ctx);
     drawBuildings(this, ctx);
+    this.assemblies.end();
     drawWells(this, ctx);
     const { nd, nr, rings, bars, siteBars, npip, nsup, nlift, nvortex, nkawoosh, nring, nbeam, gates } = ctx;
     this.diag.count = nd;

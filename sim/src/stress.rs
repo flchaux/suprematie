@@ -610,8 +610,14 @@ pub fn showcase_demo() -> World {
     let rows = BUILDINGS.len() as i32 / COLS + 1;
     let (x0, y0) = (w.map.w / 2 - COLS * STEP / 2, w.map.h / 2 - 40);
     flat(&mut w, x0 - 4, y0 - 4, x0 + COLS * STEP + 4, y0 + rows * STEP + 40);
+    // bâtiments plus larges que la grille (usine géante) : posés à part, après les usines améliorées
+    let mut wide = Vec::new();
     for (k, def) in BUILDINGS.iter().enumerate() {
         let (x, y) = (x0 + (k as i32 % COLS) * STEP, y0 + (k as i32 / COLS) * STEP);
+        if def.size.0 as i32 >= STEP || def.size.1 as i32 >= STEP {
+            wide.push(k as u16);
+            continue;
+        }
         if def.deposit != 0 {
             // gisement de fer, ou geyser pour la centrale géothermique
             let kind = if def.deposit == 255 { IRON_ORE } else { def.deposit };
@@ -640,6 +646,48 @@ pub fn showcase_demo() -> World {
             complete_building(&mut w, b);
             w.buildings[b].level = level;
         }
+    }
+    let mut wx = x0 + 4 * STEP + 2;
+    for kind in wide {
+        let (bw, bh) = BUILDINGS[kind as usize].size;
+        flat(&mut w, wx - 1, fy - 1, wx + bw as i32 + 1, fy + bh as i32 + 1);
+        if let Some(b) = place_building(&mut w, 0, kind, wx, fy, 0) {
+            complete_building(&mut w, b);
+        }
+        wx += bw as i32 + 2;
+    }
+    w
+}
+
+/// Démo de l'usine géante (?demo=usine_geante, joueur 0) : deux usines géantes terminées qui fabriquent en boucle,
+/// l'une un colosse (déjà à 45 %), l'autre un cuirassé stellaire (à 75 %), puis les autres expérimentales. Réserves
+/// sans fond, cellules d'énergie en surplus pour se passer de réseau. Le client y montre le montage pièce par pièce.
+pub fn usine_geante_demo() -> World {
+    let mut w = World::new(&[29, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
+    w.infinite_grid = true;
+    for pl in w.players.iter_mut() {
+        pl.researched = Techs([u64::MAX; TECH_WORDS]);
+    }
+    let (sx, sy) = w.map.starts[0];
+    let (x0, y0) = ((sx + 6).clamp(8, w.map.w - 40), (sy - 6).clamp(8, w.map.h - 30));
+    flat(&mut w, x0 - 4, y0 - 4, x0 + 26, y0 + 22);
+    let exp: Vec<u16> = (0..UNITS.len() as u16).filter(|&k| udef(k).factory == FactoryKind::Exp).collect();
+    for (i, (first, done)) in [(U_COLOSSUS, 45u32), (U_STAR_CRUISER, 75)].into_iter().enumerate() {
+        let Some(b) = place_building(&mut w, 0, B_GANTRY, x0 + i as i32 * 12, y0, 0) else { continue };
+        complete_building(&mut w, b);
+        let bb = &mut w.buildings[b];
+        bb.queue.push((first, 1));
+        for &k in exp.iter().filter(|&&k| k != first) {
+            bb.queue.push((k, 1));
+        }
+        bb.repeat = true;
+        for it in 1..NUM_ITEMS as u8 {
+            crate::buildings::factory_put(bb, it, 60_000);
+        }
+        // premier tick : l'usine paie et commence ; puis l'avancement voulu
+        w.step(&[]);
+        let bb = &mut w.buildings[b];
+        bb.progress = factory_ticks(first) * crate::buildings::RECIPE_SCALE / 100 * done;
     }
     w
 }

@@ -330,7 +330,7 @@ pub struct FactoryLevel {
     pub tech: u8,
     pub time: u16,
 }
-/// Niveaux des usines terrestre, aérienne et navale (index : FactoryKind - 1). Le portique expérimental n'en a pas.
+/// Niveaux des usines terrestre, aérienne et navale (index : FactoryKind - 1). L'usine géante n'en a pas.
 pub const FACTORY_LEVELS: [[FactoryLevel; 3]; 3] = [
     [
         FactoryLevel { speed: 100, cost: &[], tech: 0, time: 0 },
@@ -349,7 +349,7 @@ pub const FACTORY_LEVELS: [[FactoryLevel; 3]; 3] = [
     ],
 ];
 
-/// Niveaux d'une usine selon son genre (vide : portique expérimental, aucun).
+/// Niveaux d'une usine selon son genre (vide : usine géante, aucun).
 pub fn factory_levels(f: FactoryKind) -> &'static [FactoryLevel] {
     match f {
         FactoryKind::Land => &FACTORY_LEVELS[0],
@@ -362,7 +362,7 @@ pub fn factory_levels(f: FactoryKind) -> &'static [FactoryLevel] {
 /// Niveau d'usine (0 : le premier) qu'exige une unité des Industriels, d'après son palier de recherche. Usines
 /// terrestre et aérienne : paliers 1 et 2 au niveau 1, paliers 3 et 4 au niveau 2, palier 5 au niveau 3 ;
 /// usine navale (elle arrive au palier 3) : palier 3 au niveau 1, palier 4 au niveau 2, palier 5 au niveau 3.
-/// Portique expérimental et autres races : 0.
+/// Usine géante et autres races : 0.
 pub fn factory_level_needed(kind: u16) -> u8 {
     let d = udef(kind);
     if d.race != RACE_INDUS {
@@ -801,7 +801,7 @@ pub const TECHS: [TechDef; 145] = [
     t!("missile_cruiser", "Croiseur lance-missiles", 5, 60, 15, [22], "Croiseur lance-missiles"),
     t!("cmd_cannon", "Canon renforcé", 5, 40, 15, [24], "Canon renforcé du robot de commandement"),
     t!("cmd_teleport", "Téléportation par faisceau", 5, 50, 15, [24], "Le robot de commandement se téléporte"),
-    t!("experimental", "Portique expérimental", 6, 80, 15, [30], "Portique expérimental"),
+    t!("experimental", "Usine géante", 6, 80, 15, [30], "Usine géante"),
     t!("spider", "Araignée de siège", 6, 60, 15, [36], "Araignée de siège"),
     t!("colossus", "Colosse", 6, 60, 15, [36], "Colosse"),
     t!("fortress", "Forteresse marchante", 6, 70, 15, [36], "Forteresse marchante"),
@@ -1354,7 +1354,7 @@ pub const BUILDINGS: [BuildingDef; 98] = [
     BuildingDef { key: "land_factory", name: "Usine terrestre", size: (3, 3), hp: 4000, power_use: 150, cost: &[(IRON_PLATE, 30), (GEAR, 10), (COPPER_PLATE, 10)], build: 15, tech: 2, class: BClass::Factory, factory: FactoryKind::Land, vision: 12, ..BD },
     BuildingDef { key: "air_factory", name: "Usine aérienne", size: (3, 3), hp: 4000, power_use: 500, cost: &[(STEEL, 20), (CIRCUIT, 15), (GEAR, 10)], build: 20, tech: 4, class: BClass::Factory, factory: FactoryKind::Air, vision: 12, ..BD },
     BuildingDef { key: "naval_factory", name: "Usine navale", size: (3, 3), hp: 5000, power_use: 500, cost: &[(STEEL, 30), (CIRCUIT, 15), (ENGINE, 5)], build: 20, tech: 11, class: BClass::Factory, factory: FactoryKind::Naval, water: true, vision: 14, ..BD },
-    BuildingDef { key: "gantry", name: "Portique expérimental", size: (5, 5), hp: 15000, power_use: 1500, cost: &[(STEEL, 100), (PROCESSOR, 40), (COMPOSITE, 40)], build: 60, tech: 36, class: BClass::Factory, factory: FactoryKind::Exp, vision: 14, ..BD },
+    BuildingDef { key: "gantry", name: "Usine géante", size: (9, 9), hp: 15000, power_use: 1500, cost: &[(STEEL, 100), (PROCESSOR, 40), (COMPOSITE, 40)], build: 60, tech: 36, class: BClass::Factory, factory: FactoryKind::Exp, vision: 14, ..BD },
     BuildingDef { key: "radar", name: "Radar", size: (2, 2), hp: 600, power_use: 100, cost: &[(IRON_PLATE, 10), (CIRCUIT, 5)], build: 4, tech: 3, class: BClass::Radar, radar: 70, vision: 10, ..BD },
     BuildingDef { key: "wall", name: "Mur", hp: 1500, cost: &[(IRON_PLATE, 3)], build: 1, tech: 3, class: BClass::Wall, vision: 0, ..BD },
     BuildingDef { key: "light_turret", name: "Tourelle légère", size: (2, 2), hp: 2200, cost: &[(IRON_PLATE, 12), (GEAR, 4), (CIRCUIT, 2)], build: 5, tech: 3, class: BClass::Turret, weapon: 33, vision: 24, ..BD },
