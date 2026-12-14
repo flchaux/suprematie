@@ -13,7 +13,7 @@ describe("descriptions des ressources", () => {
     expect(keys.filter((k) => !ITEM_DESCS[k]?.trim())).toEqual([]);
     expect(Object.keys(ITEM_DESCS).filter((k) => !keys.includes(k))).toEqual([]);
     const id = (k: string) => d.items.findIndex((i) => i.key === k);
-    expect(itemRecipe(d, id("steel"))).toBe("Fonderie : 15 × plaque de fer → 4 en 32 s");
+    expect(itemRecipe(d, id("steel"))).toBe("Fonderie : 4 × plaque de fer → 1 en 8 s");
     expect(itemRecipe(d, id("iron_ore"))).toBe("");
     expect(itemUses(d, id("iron_ore"), 0)).toBe("plaque de fer");
     expect(itemUses(d, id("steel"), 0)).toMatch(/moteur, .*bâtiments · \d+ unités$/);

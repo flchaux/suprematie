@@ -49,7 +49,7 @@ describe("valeur matière des objets", () => {
       expect(v[r.output[0]] * r.output[1]).toBeLessThanOrEqual(inputs + 1e-9);
     }
     expect(v[k.iron_plate]).toBe(1);
-    expect(v[k.steel]).toBe(3.75);
+    expect(v[k.steel]).toBe(4);
     expect(v[k.cable]).toBe(0.5);
     expect(v[k.circuit]).toBe(2.5);
   });
