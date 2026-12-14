@@ -445,7 +445,7 @@ fn nomad_crafters_eat_twice_the_raw_resources() {
     // la fonderie des Industriels, elle, n'en prend qu'un
     assert_eq!(input_need(B_FURNACE, RECIPES[rec("iron_plate") as usize].inputs[0]), 1);
     assert_eq!(input_need(B_T_FURNACE, RECIPES[rec("iron_plate") as usize].inputs[0]), 2);
-    assert_eq!(input_need(B_T_FURNACE, RECIPES[rec("steel") as usize].inputs[0]), 15, "les plaques ne comptent pas double");
+    assert_eq!(input_need(B_T_FURNACE, RECIPES[rec("steel") as usize].inputs[0]), 4, "les plaques ne comptent pas double");
 }
 
 /// Une fonderie automatique servie par une foreuse collée garde son minerai, même à côté d'une soute qui en a un autre.

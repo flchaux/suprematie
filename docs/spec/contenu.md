@@ -12,7 +12,7 @@ Produits intermédiaires :
 | --- | --- | --- |
 | Plaque de fer | Fonderie | minerai de fer |
 | Plaque de cuivre | Fonderie | minerai de cuivre |
-| Acier | Fonderie | plaques de fer (15 pour 4 aciers, 32 s : 3,75 plaques par acier au lieu de 5 avant le 13 décembre 2026) |
+| Acier | Fonderie | plaques de fer (4 pour un acier, 8 s ; 5 avant le 13 décembre 2026) |
 | Plaquette de silicium | Fonderie | silicium |
 | Engrenage | Assembleur | plaques de fer |
 | Câble | Assembleur | plaques de cuivre |

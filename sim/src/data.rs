@@ -171,8 +171,8 @@ pub const T_CHEMISTRY: u8 = 9;
 pub const RECIPES: [RecipeDef; 23] = [
     r!("iron_plate", Furnace, [(IRON_ORE, 1)], (IRON_PLATE, 1), 40, 0),
     r!("copper_plate", Furnace, [(COPPER_ORE, 1)], (COPPER_PLATE, 1), 40, 0),
-    // 15 plaques pour 4 aciers (3,75 par acier : 25 % moins cher que 5, 13 décembre 2026), même temps par acier
-    r!("steel", Furnace, [(IRON_PLATE, 15)], (STEEL, 4), 640, 0),
+    // 4 plaques par acier (5 avant le 13 décembre 2026), un acier à la fois
+    r!("steel", Furnace, [(IRON_PLATE, 4)], (STEEL, 1), 160, 0),
     r!("wafer", Furnace, [(SILICON, 1)], (WAFER, 1), 60, T_ELECTRONICS),
     r!("gear", Assembler, [(IRON_PLATE, 2)], (GEAR, 1), 20, 0),
     r!("cable", Assembler, [(COPPER_PLATE, 1)], (CABLE, 2), 10, 0),
@@ -278,7 +278,7 @@ pub const GENERATOR_LEVELS: [GeneratorLevel; 3] = [
 /// de l'emprise) et portée de liaison (`connect`), coût de passage, recherche et durée (secondes). La
 /// production ne change pas (1 500 kW) et, contrairement aux autres générateurs, il reste en service
 /// pendant le chantier : c'est le cœur de la base. Niveau 1 : zone et liaison +50 % (18 → 27, 30 → 45).
-/// Coût élevé, près d'une fois et demie le générateur principal lui-même (≈ 380 plaques de fer et 60 de
+/// Coût élevé, près d'une fois et demie le générateur principal lui-même (≈ 400 plaques de fer et 60 de
 /// cuivre une fois tout fondu et assemblé) : un investissement de milieu de partie, au même palier
 /// (électronique) que le niveau 3 des générateurs, qui ouvre l'accès aux gisements de l'anneau
 /// (voir map::RING_KINDS) sans relais.
