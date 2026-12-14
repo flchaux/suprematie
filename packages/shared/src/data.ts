@@ -124,6 +124,10 @@ export interface GameData {
   /** niveaux d'un extracteur : vitesse et consommation en % du niveau 0, coût et recherche du passage à ce niveau */
   /** combustible des générateurs : énergie par unité (kW × ticks) et taille du réservoir (unités) */
   fuel?: { hydrocarbon: number; refined: number; cell: number; tankUnits: number };
+  /** règles de débit hors des tables (sim `data::prod_json`, wiki en ligne) : ticks par objet extrait à vitesse 100, débit
+   * des gisements de minerai (‰), foreuse nomade sur gisement neuf (×), puits d'hydrocarbure (réserve, plancher ‰),
+   * contenu d'un gisement de minerai par niveau de Forage profond et facteur du fer, puretés (%), bornes de la cadence (%) */
+  prod?: { extractTicks: number; oreSpeed: number; drillFresh: number; wellReserve: number; wellFloor: number; oreReserve: number[]; ironFactor: number; purity: number[]; clock: [number, number] };
   /** dépôts : plafond par objet et par niveau, amélioration, filtres de sortie ; drones de ravitaillement
    * (objets par voyage, vitesse), drones et rayon des usines, rayon « à portée » (paiements immédiats, affichage) */
   depot?: { cap: number[]; upgradeCost: [number, number][]; upgradeTech: number; upgradeTime: number; maxFilters: number; droneCap: number; droneSpeed: number; factoryDrones: number; factorySupply: number; near: number; relayRange: number; relayLink: number; relayDrones: number };

@@ -1948,6 +1948,30 @@ pub fn wreck_value(cost: &[(u8, u16)]) -> (i32, i32) {
 }
 
 // ---------- Export JSON pour le client ----------
+
+/// Règles de débit qui ne sont pas dans les tables (wiki en ligne, `packages/client/src/wiki/calc.ts`) : ticks par
+/// objet extrait, débit des gisements de minerai (‰), foreuse nomade sur gisement neuf (×), puits d'hydrocarbure
+/// (réserve, plancher ‰), contenu des gisements de minerai par niveau de Forage profond et facteur du fer, puretés
+/// (%), bornes de la cadence (%).
+pub fn prod_json() -> String {
+    use crate::map::{PURITY_IMPURE, PURITY_NORMAL, PURITY_PURE};
+    let reserve: Vec<String> = crate::gisements::ORE_RESERVE.iter().map(|r| r.to_string()).collect();
+    format!(
+        "{{\"extractTicks\":{},\"oreSpeed\":{},\"drillFresh\":{},\"wellReserve\":{},\"wellFloor\":{},\"oreReserve\":[{}],\"ironFactor\":{},\"purity\":[{},{},{}],\"clock\":[{},{}]}}",
+        crate::buildings::EXTRACT_TICKS,
+        crate::gisements::ORE_SPEED,
+        crate::transhumants::DRILL_FRESH,
+        crate::puits::WELL_RESERVE,
+        crate::puits::WELL_FLOOR,
+        reserve.join(","),
+        crate::gisements::IRON_FACTOR,
+        PURITY_IMPURE,
+        PURITY_NORMAL,
+        PURITY_PURE,
+        crate::buildings::CLOCK_MIN,
+        crate::buildings::CLOCK_MAX
+    )
+}
 fn js(s: &str) -> String {
     let mut o = String::with_capacity(s.len() + 2);
     o.push('"');
@@ -2058,7 +2082,7 @@ pub fn data_json() -> String {
     let wup: Vec<String> = WALL_UPGRADES.iter().map(|u| format!("[{},{},{}]", u.0, u.1, u.2)).collect();
     let wgates: Vec<String> = (0..BUILDINGS.len() as u16).filter(|&k| is_wall_gate(k)).map(|k| k.to_string()).collect();
     s.push_str(&format!(
-        "],\"missileCost\":{},\"interceptorCost\":{},\"tacMissile\":{{\"cost\":{},\"time\":{},\"stock\":{},\"drones\":{},\"defenseRange\":{},\"defenseCooldown\":{}}},\"carriers\":[{}],\"extractorLevels\":[{}],\"furnaceLevels\":[{}],\"generatorLevels\":[{}],\"mainGeneratorLevels\":[{}],\"broodLevels\":[{}],\"deepBrood\":{},\"assemblerUpgrades\":[{}],\"wallUpgrades\":[{}],\"wallGates\":[{}],\"reflectPct\":{},\"gateOpenTicks\":{},\"factoryLevels\":[[],{}],\"depot\":{{\"cap\":[{},{}],\"upgradeCost\":{},\"upgradeTech\":{},\"upgradeTime\":{},\"maxFilters\":{},\"droneCap\":{},\"droneSpeed\":{},\"factoryDrones\":{},\"factorySupply\":{},\"near\":{},\"relayRange\":{},\"relayLink\":{},\"relayDrones\":{}}},\"fuel\":{{\"hydrocarbon\":{},\"refined\":{},\"cell\":{},\"tankUnits\":{}}}}}",
+        "],\"missileCost\":{},\"interceptorCost\":{},\"tacMissile\":{{\"cost\":{},\"time\":{},\"stock\":{},\"drones\":{},\"defenseRange\":{},\"defenseCooldown\":{}}},\"carriers\":[{}],\"extractorLevels\":[{}],\"furnaceLevels\":[{}],\"generatorLevels\":[{}],\"mainGeneratorLevels\":[{}],\"broodLevels\":[{}],\"deepBrood\":{},\"assemblerUpgrades\":[{}],\"wallUpgrades\":[{}],\"wallGates\":[{}],\"reflectPct\":{},\"gateOpenTicks\":{},\"factoryLevels\":[[],{}],\"depot\":{{\"cap\":[{},{}],\"upgradeCost\":{},\"upgradeTech\":{},\"upgradeTime\":{},\"maxFilters\":{},\"droneCap\":{},\"droneSpeed\":{},\"factoryDrones\":{},\"factorySupply\":{},\"near\":{},\"relayRange\":{},\"relayLink\":{},\"relayDrones\":{}}},\"fuel\":{{\"hydrocarbon\":{},\"refined\":{},\"cell\":{},\"tankUnits\":{}}},\"prod\":{}}}",
         cost_js(MISSILE_COST),
         cost_js(INTERCEPTOR_COST),
         cost_js(TAC_MISSILE_COST),
@@ -2097,7 +2121,8 @@ pub fn data_json() -> String {
         FUEL_HYDROCARBON,
         FUEL_REFINED,
         FUEL_CELL,
-        FUEL_TANK_UNITS
+        FUEL_TANK_UNITS,
+        prod_json()
     ));
     s
 }

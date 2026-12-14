@@ -16,6 +16,6 @@ export default defineConfig({
     headers: { "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp" },
   },
   worker: { format: "es" },
-  // deux pages : le jeu, et le visualiseur de modèles en ligne (/visualiseur, sans lien depuis le jeu)
-  build: { target: "es2022", chunkSizeWarningLimit: 4000, rollupOptions: { input: { main: root + "packages/client/index.html", visualiseur: root + "packages/client/visualiseur.html" } } },
+  // trois pages : le jeu, le visualiseur de modèles en ligne (/visualiseur, sans lien depuis le jeu) et le wiki (/wiki)
+  build: { target: "es2022", chunkSizeWarningLimit: 4000, rollupOptions: { input: { main: root + "packages/client/index.html", visualiseur: root + "packages/client/visualiseur.html", wiki: root + "packages/client/wiki.html" } } },
 });

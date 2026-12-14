@@ -100,6 +100,8 @@ const server = createServer((req, res) => {
     if (path === "/") path = "/index.html";
     // visualiseur de modèles en ligne (page à part du client, voir packages/client/visualiseur.html)
     if (path === "/visualiseur" || path === "/visualiseur/") path = "/visualiseur.html";
+    // wiki du jeu (packages/client/wiki.html)
+    if (path === "/wiki" || path === "/wiki/") path = "/wiki.html";
     file = normalize(join(DIST, path));
     if (!file.startsWith(DIST)) return deny(res);
   }
