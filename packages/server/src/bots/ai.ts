@@ -108,6 +108,10 @@ export class SkirmishAI implements Bot {
   thinkN = 0;
   /** échecs de placement par entrée de plan (« module:type ») */
   slotFails = new Map<string, number>();
+  /** palier de lots de recherche qu'un module plein n'a pas pu poser (0 : aucun) ; voir `spillRest`, builders.ts */
+  spillTier = 0;
+  /** modules de report ouverts pour ces lots */
+  spillModules = 0;
   /** l'usine du module principal n'a pas pu être placée : le prochain module sera un module d'armée */
   factoryLost = false;
   /** depuis ce tick, plus aucun chantier en cours faute de ressources (0 : non) */

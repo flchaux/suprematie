@@ -50,6 +50,9 @@
 // À chaque tranche de 10 minutes après la 10e, l'IA doit donner au moins un ordre qui n'est ni un déplacement, ni un
 // arrêt, ni un ralliement (construction, production, recherche, attaque… : sinon « ✗ inactif », colonne blocages ;
 // les parties entre bots finissent le plus souvent avant 25 minutes ; pour une partie plus longue : --minutes 60) ;
+// un module des Industriels ne doit pas rester plein avec un plan non fini (« ✗ plan gelé », deux minutes de suite : ce
+// qui reste d'un plan qui ne tient plus est reporté sur un autre module ou abandonné, voir `spillRest` ; partie du 13
+// décembre 2026, où les lots 3 du module technologique n'ont jamais été posés) ;
 // et, à chaque tranche de 3 minutes après la 3e, la production totale de l'IA doit augmenter
 // (économie bloquée sinon ; sauf pour des Transhumants qui n'ont plus aucun générateur ou plus aucun atelier, ni posé ni
 // replié : économie détruite par l'adversaire, pas un blocage du bot ; l'atelier de secours de l'Arche coûte 40 plaques
@@ -160,6 +163,8 @@ interface Track {
   active: number[];
   /** tranches de 10 minutes (minute de fin) sans ordre actif */
   idle: number[];
+  /** Industriels : module resté plein avec un plan non fini (deux minutes de suite) */
+  frozen?: string;
   /** minute de l'élimination */
   dead?: number;
   /** départ sur une île : aucun adversaire joignable à pied (attaque et pertes non exigées) */
@@ -228,6 +233,8 @@ async function play(seed: number, races: number[], teams: boolean, duel?: Duel):
   const organ = new Set(["leaves", "taproot"].map((k) => data.buildings.findIndex((b) => b.key === k)));
   const eggs = new Set(data.units.map((u, i) => (u.egg ? i : -1)).filter((i) => i >= 0));
   const startLosses = new Array(nPlayers).fill(0);
+  /** par joueur : tick depuis lequel un de ses modules est plein avec un plan non fini (-1 : aucun) */
+  const frozenSince = new Array(nPlayers).fill(-1);
   const pending: { tick: number; player: number; cmd: Cmd }[] = [];
   const mark = (p: number, key: string, tick: number) => {
     if (tracks[p].at[key] === undefined) tracks[p].at[key] = tick / MIN;
@@ -287,6 +294,12 @@ async function play(seed: number, races: number[], teams: boolean, duel?: Duel):
             if (transhTechs.some((t) => hasTech(view.players[i], t))) mark(i, "recherche", tick);
             if (view.units.filter((u) => u.owner === i && tb.isCombat(u.kind)).length >= 5) mark(i, "armée", tick);
             if (tb.migrations > 0) mark(i, "migration", tick);
+          }
+          if (races[i] === 0) {
+            const stuck = b.bot.planner.modules.find((m) => m.full && (b.bot.pendingPlan.get(m)?.length ?? 0) > 0);
+            if (!stuck) frozenSince[i] = -1;
+            else if (frozenSince[i] < 0) frozenSince[i] = tick;
+            else if (tick - frozenSince[i] >= 2 * MIN) tracks[i].frozen ??= `module ${stuck.id} depuis ${(frozenSince[i] / MIN).toFixed(1)} min, reste ${b.bot.pendingPlan.get(stuck)!.join(",")}`;
           }
           if (eng[i] > 0) mark(i, "ingénieur", tick);
           if (army[i] >= 5 && races[i] !== 2) mark(i, "armée", tick);
@@ -411,11 +424,11 @@ for (const [g, run] of runs.entries()) {
         if (late) fails++;
         return (late ? "✗" : " ") + fmt(v) + "/" + String(dl).padStart(2);
       });
-      if (t.stalls.length || t.idle.length) fails++;
+      if (t.stalls.length || t.idle.length || t.frozen) fails++;
       // duel contre un joueur passif : le bot ne peut être éliminé que par la faune
       if (run.duel && t.dead !== undefined) fails++;
       if (required) failures += fails;
-      console.log(`  J${i} ${t.personality.padEnd(9)} ${cells.join("")}   ${t.stalls.length || t.idle.length ? `✗${t.stalls.length ? " min " + t.stalls.join(",") : ""}${t.idle.length ? " inactif min " + t.idle.join(",") : ""}` : "aucun"}${t.dead !== undefined ? `   (éliminée vers ${t.dead.toFixed(0)} min)` : ""}${t.island ? "   (île : pas d'adversaire joignable à pied)" : ""}`);
+      console.log(`  J${i} ${t.personality.padEnd(9)} ${cells.join("")}   ${t.stalls.length || t.idle.length || t.frozen ? `✗${t.stalls.length ? " min " + t.stalls.join(",") : ""}${t.idle.length ? " inactif min " + t.idle.join(",") : ""}${t.frozen ? ` plan gelé (${t.frozen})` : ""}` : "aucun"}${t.dead !== undefined ? `   (éliminée vers ${t.dead.toFixed(0)} min)` : ""}${t.island ? "   (île : pas d'adversaire joignable à pied)" : ""}`);
       if (t.extra) console.log(`      ${t.extra}`);
       if (t.counts) console.log(`      ${Object.entries(t.counts).map(([k, [n, on, m, bld]]) => `${k} ${n}${n > 0 && bld ? ` (alimentés ${on})` : ""}${m >= 0 ? ` dès ${m.toFixed(1)} min` : ""}`).join(", ")}`);
       if (verbose) console.log(`      production cumulée par tranche de 3 min : ${t.produced.join(" ")}`);
