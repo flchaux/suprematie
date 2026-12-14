@@ -25,7 +25,7 @@ export const BUILDING_DESCS: Record<string, string> = {
   land_factory: "Produit unités terrestres et ingénieurs. Ses drones prennent les composants dans les dépôts proches.",
   air_factory: "Produit les avions. Ses drones prennent les composants dans les dépôts proches. Sans assez de courant, brûle le carburant de sa réserve.",
   naval_factory: "Produit navires et sous-marins. Se pose entièrement sur l'eau.",
-  gantry: "Produit les unités expérimentales. Très gourmand en énergie : sans assez de courant, brûle les cellules d'énergie de sa réserve.",
+  gantry: "Chantier à ciel ouvert où les unités expérimentales sont montées pièce par pièce. Très gourmand en énergie : sans assez de courant, brûle les cellules d'énergie de sa réserve.",
   radar: "Révèle les ennemis dans un large rayon, sauf sous-marins et unités furtives ou brouillées.",
   wall: "Arrête les unités de surface et les tirs directs ennemis ; obus, missiles et avions passent par-dessus. S'améliore sur place en mur blindé.",
   light_turret: "Tir rapide de moyenne portée, contre le sol et la mer. Sans énergie.",

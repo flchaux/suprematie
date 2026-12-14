@@ -203,6 +203,7 @@ addEventListener("message", async (e: MessageEvent) => {
   else if (m.scene === "essaim") sim.essaimDemo();
   else if (m.scene === "ascenseurs") sim.liftsDemo();
   else if (m.scene === "chantiers") sim.chantiersDemo();
+  else if (m.scene === "usine_geante") sim.usineGeanteDemo();
   else if (m.scene === "relais") sim.relaisDemo();
   else if (m.scene === "journal") sim.journalDemo();
   else if (m.scene === "nomades") sim.nomadesDemo();

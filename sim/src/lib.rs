@@ -623,6 +623,15 @@ pub extern "C" fn nomades_demo() -> u32 {
     h
 }
 
+/// Démo de l'usine géante : deux usines géantes qui montent des expérimentales (remplace le monde courant).
+#[no_mangle]
+pub extern "C" fn usine_geante_demo() -> u32 {
+    let w = stress::usine_geante_demo();
+    let h = w.hash();
+    WORLD.with(|x| *x.borrow_mut() = Some(w));
+    h
+}
+
 /// Démo des chantiers : chantiers figés à tous les avancements (remplace le monde courant).
 #[no_mangle]
 pub extern "C" fn chantiers_demo() -> u32 {

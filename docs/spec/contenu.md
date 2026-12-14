@@ -34,7 +34,7 @@ Six paliers de recherche, chacun avec son lot. Une recherche d'un palier demande
 | 3 | Données militaires | munitions, acier | usine navale, marcheurs d'assaut, chars glisseurs, char incendiaire, canonnières, bombardiers, trains blindés, station de réparation, mur blindé, défense antimissile tactique |
 | 4 | Données avancées | processeurs, composites | boucliers, canons à ions (et tourelle à ions), marcheurs de siège, plateforme de transfert, raffinage du cristal, lanceur de missiles tactiques |
 | 5 | Données cristallines | cristal raffiné, processeurs | robots de choc et char lourd, porte de transit, bouclier de zone, missile stratégique, réacteur à cristal, tourelle laser |
-| 6 | Données orbitales | cellules d'énergie, composites, processeurs | portique expérimental et unités expérimentales, canon orbital |
+| 6 | Données orbitales | cellules d'énergie, composites, processeurs | usine géante et unités expérimentales, canon orbital |
 
 Les quantités, les coûts et les durées de recherche sont fixés pendant l'équilibrage.
 
@@ -95,7 +95,7 @@ Comme dans Supreme Commander, une usine d'unités des Industriels (terrestre, a�
 - Recherches des améliorations : celle qui ouvre les premières unités du niveau dans cette usine. Terrestre : Assaut (palier 3), puis Assaut lourd (palier 5) ; aérienne : Aviation lourde (3), puis Aviation stratégique (5) ; navale : Escorte navale (4), puis Croiseur lance-missiles (5). Les ingénieurs suivent la même règle : drone ingénieur avancé au niveau 2, suprême au niveau 3.
 - L'ordre de mise en file (`O_FACTORY_QUEUE`) refuse une unité dont l'usine n'a pas le niveau, recherche faite ou non ; on peut toujours en retirer de la file. Une file d'une partie sauvegardée avant cette règle garde ses unités.
 - Panneau de l'usine : une unité dont l'usine n'a pas le niveau est grisée, cadenas, et sa bulle dit « Usine de niveau N requise : améliorez l'usine » (avec la recherche manquante s'il y en a une) ; le raccourci clavier donne le même message. Le bouton d'amélioration, en bas de la fiche, dit au survol le niveau actuel, la cadence et les unités que le niveau suivant ouvre (« 15 unités des paliers 3 et 4 » pour l'usine terrestre), la durée et le coût, ou la recherche manquante.
-- Le portique expérimental (palier 6) n'a pas de niveau.
+- L'usine géante (palier 6) n'a pas de niveau.
 - Tests : `sim/src/usines_tests.rs` (règle, refus de la file, coût, durée, arrêt pendant le chantier, cadence). Contrôle d'affichage : `tools/e2e-usines.mjs` (vitrine `?demo=vitrine` : rangée d'usines terrestre et aérienne des niveaux 2 et 3 sous les unités ; fiche d'une usine terrestre de niveau 2).
 
 ### Commandement
@@ -173,7 +173,7 @@ Vitesse du robot de commandement (14 décembre 2026, remarque « il faut que le 
 | Croiseur antiaérien | Missiles antiaériens à longue portée, canon de surface | 4 | Supreme Commander (croiseurs) |
 | Sous-marin chasseur | Torpilles lourdes ; son sonar porte à 30 cases (18 pour un sous-marin), il repère et coule les sous-marins | 5 | Supreme Commander |
 
-### Expérimentales (palier 6, construites dans le portique expérimental)
+### Expérimentales (palier 6, construites dans l'usine géante)
 
 | Unité | Rôle | Inspiration |
 | --- | --- | --- |
@@ -345,7 +345,7 @@ Les bâtiments de production viennent de Factorio, les bâtiments militaires de 
 | Usine terrestre | Produit les unités terrestres | 0 |
 | Usine aérienne | Produit les appareils | 2 |
 | Usine navale | Produit les navires | 3 |
-| Portique expérimental | Construit les unités expérimentales | 6 |
+| Usine géante | 9 × 9 cases, à ciel ouvert : construit les unités expérimentales, montées pièce par pièce sur son aire | 6 |
 | Radar | Détecte les unités dans un large rayon | 1 |
 | Mur | Bloque le passage et les tirs directs | 1 |
 | Portail | Pan de mur que franchissent les unités terrestres de son équipe, jamais l'ennemi | 1 |

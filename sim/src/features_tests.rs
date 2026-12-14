@@ -2230,8 +2230,31 @@ fn showcase_demo_places_every_land_building_and_unit() {
     let land = BUILDINGS.iter().filter(|d| !d.water && !matches!(d.class, BClass::Nest | BClass::Ruin)).count();
     let placed = w.buildings.iter().filter(|b| b.alive && b.owner == 0).count();
     assert!(placed >= land - 2, "{placed} bâtiments posés sur {land}");
+    // l'usine géante (9 × 9), plus large que la grille, est posée à part
+    assert!(w.buildings.iter().any(|b| b.alive && b.kind == B_GANTRY && b.complete()), "usine géante absente");
     let units = (0..w.units.alive.len()).filter(|&s| w.units.alive[s] && w.units.owner[s] == 0).count();
     assert!(units >= UNITS.len(), "{units} unités");
+}
+
+/// Démo de l'usine géante : deux usines géantes de 9 × 9 travaillent dès le départ, avancement déjà entamé ; le
+/// cuirassé stellaire (75 %) sort avant le colosse (45 %), puis la file continue.
+#[test]
+fn usine_geante_demo_builds_experimentals_from_mid_progress() {
+    let mut w = crate::stress::usine_geante_demo();
+    let giants: Vec<usize> = (0..w.buildings.len()).filter(|&b| w.buildings[b].alive && w.buildings[b].kind == B_GANTRY).collect();
+    assert_eq!(giants.len(), 2);
+    assert!(giants.iter().all(|&b| w.buildings[b].working && w.buildings[b].size() == (9, 9)));
+    let count = |w: &World, k: u16| (0..w.units.alive.len()).filter(|&s| w.units.alive[s] && w.units.owner[s] == 0 && w.units.kind[s] == k).count();
+    for _ in 0..1100 {
+        w.step(&[]);
+    }
+    assert_eq!(count(&w, U_STAR_CRUISER), 1, "cuirassé stellaire sorti");
+    assert_eq!(count(&w, U_COLOSSUS), 0, "colosse pas encore fini");
+    for _ in 0..400 {
+        w.step(&[]);
+    }
+    assert_eq!(count(&w, U_COLOSSUS), 1, "colosse sorti");
+    assert!(giants.iter().all(|&b| w.buildings[b].working), "les deux usines enchaînent");
 }
 
 /// Démo des chantiers : chaque chantier (tapis compris, et organes de la Souche) donne son avancement dans

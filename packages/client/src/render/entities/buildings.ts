@@ -13,12 +13,13 @@ import { FLOOR_H, liftDash } from "../liftAnim.ts";
 import { gateAxis, gateOpen, leafAngle } from "../gateAnim.ts";
 import { barInView, broodOf, pipLayout, PIPS_PER_ROW, prodOf, siteBarOf, tameOf } from "../siteBars.ts";
 import { setTeamColor, setAccentColor } from "../materials.ts";
-import { ASCENSEUR_MAT } from "../../../../../assets/models/buildings.ts";
+import { ASCENSEUR_MAT, USINE_GEANTE } from "../../../../../assets/models/buildings.ts";
 import { groundHeight, HSCALE } from "../terrain.ts";
 import { LevelNeighbours, markBeltLevel, markGroundTile, occupiedBelow, sideFeeds, splitterOuts } from "../../game/belts.ts";
 import type { Entities } from "../entities.ts";
 import { ANG, TAME_RING, UP, dirQuat, tmpC, tmpM, tmpM2, tmpQ, tmpQ2, tmpQ3, tmpS, tmpV, tmpV2, type FrameCtx } from "./common.ts";
 import type { KindMesh } from "./kindMesh.ts";
+import type { AssemblyState } from "./assembly.ts";
 import { DIAG_CLASSES, SITE_BARS_MAX, pushSiteBar } from "./markers.ts";
 import { DIAG_PRIO_HIGH, DIAG_PRIO_LOW, diagIconOf } from "../diagIcons.ts";
 
@@ -29,6 +30,11 @@ const UPGRADE_TINT = new THREE.Color(0xffc266);
 /** orientation du bâtiment pour placer ses bouches de fumée (à part : tmpQ sert à d'autres pièces) */
 const ventQ = new THREE.Quaternion();
 const ventV = new THREE.Vector3();
+/** usine géante : point de l'aire de montage (modèle de l'usine) et glissement du pont roulant */
+const padAt = new THREE.Vector3();
+const m4Crane = new THREE.Matrix4();
+/** usine des unités expérimentales (FactoryKind::Exp dans sim/src/data.rs) */
+const FACTORY_EXP = 4;
 /** anneaux lumineux sur le mât d'un ascenseur de tapis, et leur course au-dessus du palier bas (cases) */
 const LIFT_DASHES = 3;
 const LIFT_DASH_Y0 = 0.1;
@@ -352,6 +358,20 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
     const ore = def.cls === BClass.Extractor ? oreTint(buf[o + 5] & 0xff, e.data) : null;
     const has = modOf(buf[o] >>> 0);
     if (ore) setAccentColor(km.body!, km.n, ore);
+    // usine géante : l'unité en cours est montée pièce par pièce sur l'aire, le pont roulant suit la pièce en cours
+    // (entities/assembly.ts) ; elle sortira par le chemin de sortie du modèle, qui part de l'aire
+    let crane: AssemblyState | null = null;
+    if (def.cls === BClass.Factory && def.factory === FACTORY_EXP && build >= 1) {
+      const front = (buf[o + 5] & 0xff) - 1;
+      const working = (bflags & BF.WORKING) !== 0 && front >= 0 && !!e.unitMeshes[front];
+      crane = e.assemblies.state(buf[o] >>> 0, working ? front : -1, working ? Math.max(0, Math.min(1, buf[o + 6] / 1000)) : 0, dt);
+      const pad = km.built.exits?.[0]?.[0];
+      if (working && pad) {
+        padAt.set(pad[0], pad[1], pad[2]);
+        tmpV2.copy(padAt).multiplyScalar(sc).applyQuaternion(tmpQ);
+        e.assemblies.draw(crane, cx + tmpV2.x, y + tmpV2.y, cz + tmpV2.z, tmpQ, e.unitMeshes[front].scale, sc, padAt, USINE_GEANTE.railX, USINE_GEANTE.railZ, y + USINE_GEANTE.hookY * sc, c, dt, fx);
+      } else e.assemblies.rest(crane, dt);
+    }
     // portail : ouverture des battants (0 à 1), du tick précédent au tick courant
     const open = gate && build >= 1 ? gateOpen(buf[o + 5], (bflags & BF.WORKING) !== 0, alpha, gateSteps) : 0;
     // portes du modèle (« porte|… ») : ouvertes quand une unité sort du bâtiment ou y rentre (render/sorties.ts)
@@ -380,6 +400,11 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
       const gone = p.mode === 4 && !(bflags & BF.WORKING) ? 0.001 : 1;
       const bobY = p.mode === 4 ? Math.sin(performance.now() / 500) * 0.06 : 0;
       tmpM2.makeTranslation(p.origin.x, p.origin.y * (sy / sc) + bobY, p.origin.z);
+      // pont roulant de l'usine géante et son chariot : ils glissent au-dessus de la pièce en cours, sans tourner
+      if (p.crane) {
+        rot = 0;
+        if (crane) tmpM2.premultiply(m4Crane.makeTranslation(p.crane === 2 ? crane.craneX * sc : 0, 0, crane.craneZ * sc));
+      }
       tmpM2.multiply(p.door ? doorMatrix(p.door, doorK, sc) : new THREE.Matrix4().makeRotationY(rot));
       tmpM2.scale(tmpS.set(sc * gone, sy * gone, sc * gone));
       const base = new THREE.Matrix4().compose(tmpV.set(cx, def.water ? e.map.waterLevel * HSCALE : y, cz), tmpQ, tmpS.set(1, 1, 1));

@@ -397,7 +397,7 @@ function shapeGeometry(part: Part): THREE.BufferGeometry {
   }
 }
 
-interface Flat {
+export interface Flat {
   geo: THREE.BufferGeometry; // déjà transformée dans le repère du modèle
   color: ColorName;
   pivot?: string;
@@ -489,7 +489,7 @@ const AO_STEPS: [number, number][] = [[0.15, 1], [0.5, 0.6]];
  * sol (y < 0). Calculée une fois au chargement, sans coût au rendu ; les creux, jointures et bas de
  * caisse s'assombrissent. Grille de répartition des volumes pour limiter les tests.
  */
-function bakeAO(geos: { g: THREE.BufferGeometry; self: number; f: Flat }[], vols: (Vol | undefined)[], bounds: THREE.Box3): void {
+export function bakeAO(geos: { g: THREE.BufferGeometry; self: number; f: Flat }[], vols: (Vol | undefined)[], bounds: THREE.Box3): void {
   const N = 10;
   const size = bounds.getSize(new THREE.Vector3()).addScalar(1.6);
   const min = bounds.min.clone().subScalar(0.8);
@@ -653,7 +653,7 @@ function isSmooth(part: Part): boolean {
   return (part.shape === "cylinder" || part.shape === "cone") && (part.sides ?? 6) >= 10;
 }
 
-function flatten(parts: Part[], parentMatrix: THREE.Matrix4, out: Flat[], inherit: { pivot?: string; parent?: string; color?: ColorName; fine?: boolean }, depth = 0, lo = false, world = 0): void {
+export function flatten(parts: Part[], parentMatrix: THREE.Matrix4, out: Flat[], inherit: { pivot?: string; parent?: string; color?: ColorName; fine?: boolean }, depth = 0, lo = false, world = 0): void {
   if (depth > 4) return;
   for (const part of parts) {
     if (lo && (part.fine ?? inherit.fine)) continue;
@@ -709,7 +709,7 @@ function flatten(parts: Part[], parentMatrix: THREE.Matrix4, out: Flat[], inheri
   }
 }
 
-function colorize(g: THREE.BufferGeometry, color: ColorName, smooth = false, skin?: Partial<Record<ColorName, number>>): THREE.BufferGeometry {
+export function colorize(g: THREE.BufferGeometry, color: ColorName, smooth = false, skin?: Partial<Record<ColorName, number>>): THREE.BufferGeometry {
   let ng = g.index ? g.toNonIndexed() : g;
   const normal = ng.getAttribute("normal");
   ng = new THREE.BufferGeometry().setAttribute("position", ng.getAttribute("position"));
@@ -849,7 +849,7 @@ export function unitSize(u: { key: string; radius: number; egg?: boolean }): num
 }
 
 /** Largeur au sol (plus grande dimension en x ou z) du modèle tel que décrit, sans le construire en entier. */
-function footprintWidth(model: Model): number {
+export function footprintWidth(model: Model): number {
   const flats: Flat[] = [];
   flatten(model.parts, new THREE.Matrix4(), flats, {}, 0, false);
   const box = new THREE.Box3();

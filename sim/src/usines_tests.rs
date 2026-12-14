@@ -218,13 +218,13 @@ fn an_upgraded_factory_builds_faster() {
     assert!(c * 100 >= a * 145 && c * 100 <= a * 155, "niveau 3 : {c} contre {a}");
 }
 
-/// Usine navale (palier 3 au niveau 1) et portique expérimental (aucun niveau).
+/// Usine navale (palier 3 au niveau 1) et usine géante (aucun niveau).
 #[test]
 fn naval_and_experimental_factories() {
     let mut w = world();
     let f = land_factory(&mut w);
     let gantry = put(&mut w, kind_b("gantry"), 110, 110);
-    assert!(upgrade_spec(&w.buildings[gantry]).is_none(), "portique : pas de niveau");
+    assert!(upgrade_spec(&w.buildings[gantry]).is_none(), "usine géante : pas de niveau");
     assert_eq!(factory_speed(&w.buildings[gantry]), 100);
     assert!(upgrade_spec(&w.buildings[f]).is_some());
     // usine navale : sa première marche est le destroyer (palier 4), pas la frégate (palier 3)

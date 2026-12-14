@@ -57,6 +57,7 @@ export interface SimExports {
   taming_demo(): number;
   lifts_demo(): number;
   chantiers_demo(): number;
+  usine_geante_demo(): number;
   relais_demo(): number;
   journal_demo(): number;
   tick_events(): number;
@@ -358,6 +359,10 @@ export class Sim {
   }
   chantiersDemo(): number {
     return this.ex.chantiers_demo() >>> 0;
+  }
+  /** Démo de l'usine géante : expérimentales montées pièce par pièce (voir sim/src/stress.rs, usine_geante_demo). */
+  usineGeanteDemo(): number {
+    return this.ex.usine_geante_demo() >>> 0;
   }
   /** Démo des relais logistiques (voir sim/src/stress.rs, relais_demo). */
   relaisDemo(): number {
