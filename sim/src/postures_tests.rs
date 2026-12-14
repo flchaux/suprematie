@@ -296,3 +296,39 @@ fn stances_survive_a_snapshot() {
     assert_eq!((old.buildings[tb].stance, unit_stance(&old, s)), (STANCE_FIRE, STANCE_FIRE));
     assert_ne!(old.hash(), w.hash(), "la posture compte dans l'empreinte");
 }
+
+/// Le robot de commandement distance le robot de ligne (vitesse 34 contre 26, portée 14 cases) : parti du contact,
+/// en fuite en ligne droite, il sort de sa portée en quelques secondes et n'est plus rattrapé. À 22 (avant le
+/// 14 décembre 2026), le robot de ligne le suivait en tirant sans fin. Les mordeurs, eux, le rattrapent toujours.
+#[test]
+fn the_commander_outruns_a_line_robot_from_contact() {
+    let (mut w, cx, cy) = field();
+    let c = w.unit(w.players[0].commander).unwrap();
+    let (sx, sy) = ((cx - 45) * TILE, cy * TILE);
+    w.units.x[c] = sx;
+    w.units.y[c] = sy;
+    w.units.px[c] = sx;
+    w.units.py[c] = sy;
+    // le poursuivant, au contact, qui tient jusqu'au bout sous le canon du fuyard
+    let robot = unit(&mut w, U_LINE_ROBOT, 1, cx - 46, cy);
+    w.units.hp[robot] = 1_000_000;
+    w.units.cold[robot].orders = vec![Order::Attack { target: w.players[0].commander }];
+    let (gx, gy) = ((cx + 45) * TILE, cy * TILE);
+    w.units.cold[c].orders = vec![Order::Move { x: gx, y: gy, gx, gy, attack: false, pace: 0, wait: 0 }];
+    let gap = |w: &World| dist(w.units.x[c], w.units.y[c], w.units.x[robot], w.units.y[robot]);
+    for _ in 0..200 {
+        w.step(&[]);
+    }
+    let (gap10, hp10) = (gap(&w), w.units.hp[c]);
+    assert!(hp10 < udef(U_COMMANDER).hp, "parti du contact, il est touché au début de sa fuite");
+    for _ in 0..200 {
+        w.step(&[]);
+    }
+    let range = WEAPONS[udef(U_LINE_ROBOT).weapons[0] as usize].range * TILE;
+    assert!(matches!(w.units.cold[robot].orders.first(), Some(Order::Attack { .. })), "le robot de ligne le poursuit toujours");
+    assert!(gap(&w) > range + 4 * TILE, "hors de portée au bout de 20 s : {} cases", gap(&w) / TILE);
+    assert!(gap(&w) > gap10 + 4 * TILE, "l'écart se creuse : {} puis {} cases", gap10 / TILE, gap(&w) / TILE);
+    assert_eq!(w.units.hp[c], hp10, "plus aucun tir ne l'atteint de la 10e à la 20e seconde");
+    // mesuré : ni éclaireur ni unité de harcèlement, il reste plus lent qu'un drone ingénieur
+    assert!(udef(U_COMMANDER).speed < udef(U_ENG1).speed);
+}

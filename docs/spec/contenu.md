@@ -105,6 +105,13 @@ Comme dans Supreme Commander, une usine d'unités des Industriels (terrestre, a�
 | Robot de commandement | Unité de départ, unique. Construit, répare et combat avec un canon lourd, jamais en même temps : il ne tire pas pendant que son rayon travaille (voir « Travailler ou se battre » dans [races.md](races.md)). Sa destruction élimine le joueur. La recherche lui ajoute un bouclier personnel, un canon renforcé et la téléportation par faisceau. | Départ | Supreme Commander (ACU), Stargate (téléportation par faisceau) |
 | Drone ingénieur | Construit, répare et recycle les épaves ; récolte les gisements (ressource brute), collecte sur les tapis, ramasse la sortie des machines. Trois modèles de plus en plus rapides. | 0, 3, 5 | Supreme Commander |
 
+Vitesse du robot de commandement (14 décembre 2026, remarque « il faut que le robot de commandement soit plus rapide pour échapper aux robots de ligne et aux mordeurs ») : 34 (3,4 cases par seconde), au lieu de 22.
+
+- **Il distance le robot de ligne** (26, portée 14 cases, aucune amélioration de vitesse). Un robot de ligne qui a l'ordre de l'attaquer reste sur place tant que sa cible est à moins de 90 % de sa portée, puis la suit : parti du contact, le robot de commandement en fuite sort de sa portée en 6 s environ et l'écart se creuse ensuite de 0,8 case par seconde. À 22, le robot de ligne le suivait en tirant sans fin, à 11 ou 12 cases. Test : `the_commander_outruns_a_line_robot_from_contact` (`postures_tests.rs`).
+- **Il ne distance aucun mordeur**, et c'est voulu (choix de l'utilisateur, « 3,4, ligne seulement ») : petit mordeur 46, mordeur 40, grand mordeur 34, et 64, 56 et 47 quand ils chargent une unité à moins de 12 cases (voir « Charge » dans [faune.md](faune.md)), encore 20 % de plus sur le terreau de la Souche avec Racines creuses. Les distancer aurait demandé une vitesse de 66, plus qu'une moto (60), ou une exception à la charge. La charge et les mordeurs ne changent pas, et il n'y a pas d'exception pour les unités de commandement. Face à eux, la parade reste de ne pas approcher un nid (territoire de 14 cases ; la horde rentre au-delà de 20 cases) et de se couvrir par des défenses.
+- **Il reste mesuré** : plus lent que le drone ingénieur (40), le marcheur d'assaut (36) et la moto (60) ; plus rapide que le char léger (30). Ce n'est ni un éclaireur ni une unité de harcèlement. La Reine (18) et l'Arche (16) ne changent pas.
+- La vitesse n'a pas de double : le client et les bots la lisent dans `data_json` (fiche, wiki, cadence de marche du modèle, `packages/client/src/render/entities/units.ts`).
+
 ### Terre
 
 | Unité | Rôle | Palier | Inspiration |
