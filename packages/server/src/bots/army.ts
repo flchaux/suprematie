@@ -19,16 +19,16 @@
 // Les objectifs sont choisis sur les cartes de menace (intel.ts) : valeur économique / défense locale ; réexaminés en
 // route (`keepRatio`), et un point où l'on a échoué passe après les autres un moment (`setAside`). Un raid et un
 // peloton en repli contournent les cellules plus menacées qu'eux (`via`, paths.ts : chemins sûrs de LOUD) ; une
-// attaque va droit.
+// attaque va droit sur l'armée ennemie, mais contourne la faune (`around`), à tous les niveaux.
 import type { BotUnit, Cmd } from "@supreme/shared";
-import { move, moveFormation, target, O, Layer, BUILD_FULL, BClass } from "@supreme/shared";
+import { move, moveFormation, target, O, Layer, BUILD_FULL, BClass, isFauna } from "@supreme/shared";
 import { TILE, dist2, unitsNear, type ViewIndex } from "./util.ts";
 import { T, kindPowers, type Distress } from "./intel.ts";
 import { isShip } from "./navy.ts";
 import { convoy, isTransport, landingOwns } from "./landing.ts";
 import { landNear } from "./land.ts";
 import { pickTarget, objective, postDistress, distressFor, distressList } from "./strategy.ts";
-import { route } from "./paths.ts";
+import { route, pathSafe } from "./paths.ts";
 import type { SkirmishAI } from "./ai.ts";
 import type { Persona } from "./personas.ts";
 import { waterCapped } from "./souche/water.ts";
@@ -84,6 +84,8 @@ interface Platoon {
   route?: [number, number][] | null;
   routeTo?: [number, number];
   routeAt?: number;
+  /** budget de menace du trajet en cours autour de la faune (`around`) */
+  routeBudget?: number;
   /** attaque ou raid : plus grand effectif atteint, fusions comprises (seuil du repli « décimé ») */
   top?: number;
   /** frappe aérienne : parts de l'escadrille détachées sur l'antiaérien ou un bouclier de l'objectif (bâtiment, unités) */
@@ -91,6 +93,8 @@ interface Platoon {
 }
 
 const R_LOCAL = 26; // rayon (cases) du jugement local d'un combat
+/** rayon (cases) où la faune compte dans le jugement local : la cellule du peloton et ses voisines (`localThreat`) */
+const R_FAUNA = 16;
 /** jugement local : repli quand l'ennemi dépasse tant de fois notre puissance (en marche ; 1,9 une fois regroupé) */
 const OUTMATCHED = 1.4;
 /** réexamen de l'objectif en route (LOUD : toutes les 8 s environ) */
@@ -109,6 +113,9 @@ const KITE_MAX = 8;
  * croise une attaque ; un peloton décimé cherche une attaque jusqu'à `JOIN_DECIMATED` */
 const JOIN_RANGE = 16;
 const JOIN_DECIMATED = 40;
+/** budget de menace d'une attaque qui contourne la faune (`around`) : toute cellule où la faune pèse plus est évitée
+ * (une seule bête pèse des dizaines de fois plus), ainsi que ses voisines (`threatGrid`) */
+const FAUNA_BUDGET = 1;
 /** part d'une escadrille de frappe détachée sur l'antiaérien et les boucliers de l'objectif (LOUD : 30 % sur chacun) */
 const FLAK_SHARE = 0.3;
 
@@ -339,8 +346,9 @@ export class Army {
         // LOUD : fusionner plutôt que rentrer, une attaque alliée croisée en route est rejointe (si, ensemble, elles
         // tiennent tête à l'ennemi autour d'elle)
         if (this.join(ai, p, us, cx, cy, JOIN_RANGE, ctx, power)) return;
-        // par le chemin le plus sûr pour ce qu'il reste du peloton (aucun : tout droit)
-        const [wx, wy] = this.via(ai, p, cx, cy, rx, ry, power, tick) ?? [rx, ry];
+        // par le chemin le plus sûr pour ce qu'il reste du peloton (aucun : tout droit) ; niveau facile : seule la
+        // faune est contournée
+        const [wx, wy] = ai.level === "facile" ? this.around(ai, p, cx, cy, rx, ry, power, tick) : (this.via(ai, p, cx, cy, rx, ry, power, tick) ?? [rx, ry]);
         this.order(p, us, wx, wy, tick, out, true, 6, false);
         return;
       }
@@ -384,7 +392,7 @@ export class Army {
     }
     // jugement local du combat (LOUD : comparaison des menaces avant d'engager)
     if (ai.level !== "facile") {
-      const enemy = ai.enemySum(T.Surface, cx, cy, R_LOCAL);
+      const enemy = this.localThreat(ai, cx, cy);
       const friends = ai.friendSum(T.Surface, cx, cy, R_LOCAL * 0.6);
       const ours = Math.max(power, friends);
       if (enemy > ours * (p.staged ? 1.9 : OUTMATCHED) && enemy > 0) {
@@ -474,7 +482,9 @@ export class Army {
           this.order(p, us, w[0], w[1], tick, out, false, 6, true, w[0] !== p.sx || w[1] !== p.sy ? w : [p.ox, p.oy]);
           return;
         }
-        this.order(p, us, p.sx, p.sy, tick, out, false, 6, true, [p.ox, p.oy]);
+        // une attaque contourne la faune sur le trajet (`around`), à tous les niveaux
+        const w = this.around(ai, p, cx, cy, p.sx, p.sy, power, tick);
+        this.order(p, us, w[0], w[1], tick, out, false, 6, true, w[0] !== p.sx || w[1] !== p.sy ? w : [p.ox, p.oy]);
         return;
       }
     }
@@ -488,7 +498,8 @@ export class Army {
       this.order(p, us, w[0], w[1], tick, out, false, 10, true, w);
       return;
     }
-    this.order(p, us, p.ox, p.oy, tick, out, false, 10, true, [p.ox, p.oy]);
+    const w = this.around(ai, p, cx, cy, p.ox, p.oy, power, tick);
+    this.order(p, us, w[0], w[1], tick, out, false, 10, true, w);
   }
 
   formLand(ai: SkirmishAI, p: Platoon, us: BotUnit[], power: number, tick: number, out: Cmd[]): void {
@@ -539,7 +550,8 @@ export class Army {
       // (exiger un chemin sûr au sens de `route`, budget sa puissance, en retenait trop : 9 duels sur 16 gagnés par les
       // Industriels avec cette règle, 7 avec l'autre, 6 décembre 2026)
       const [qx, qy] = running.staged ? [running.ox, running.oy] : [running.sx, running.sy];
-      if (ai.level === "facile" || ai.enemySum(T.Surface, (rc[0] + qx) / 2, (rc[1] + qy) / 2, R_LOCAL) < power) {
+      // (la menace des adversaires : la faune, elle, est contournée en route, et ses nids sont justement au milieu)
+      if (ai.level === "facile" || ai.intel.sum(ai.enemyIds, T.Surface, (rc[0] + qx) / 2, (rc[1] + qy) / 2, R_LOCAL) < power) {
         const np = this.newPlatoon(p.family, "attack", tgt, tick);
         Object.assign(np, { ox: running.ox, oy: running.oy, sx: running.sx, sy: running.sy, staged: false, stageSince: 0, launched: us.length, launchPower: power, reinf: true });
         // les renforts se regroupent sur le point de regroupement puis rejoignent l'assaut
@@ -721,6 +733,7 @@ export class Army {
     p.since = tick;
     p.lastOrder = -1e9;
     p.staged = false;
+    p.route = undefined;
     this.retreats++;
     if (!reinf && (why.startsWith("ennemi") || why === "décimé" || why === "bloqué")) this.repelled[p.targetPlayer] = (this.repelled[p.targetPlayer] ?? 0) + 1;
     // LOUD : le point où l'on vient d'échouer passe après les autres au prochain choix
@@ -744,11 +757,62 @@ export class Army {
       p.routeTo = [gx, gy];
       p.routeAt = tick;
     }
+    return this.nextPoint(p, cx, cy, gx, gy);
+  }
+
+  /** Prochain point de passage du trajet de `p` (null : aucun trajet) ; ceux atteints ou dépassés sont retirés. */
+  nextPoint(p: Platoon, cx: number, cy: number, gx: number, gy: number): [number, number] | null {
     const r = p.route;
-    if (r === null) return null;
+    if (!r) return null;
     // points de passage atteints (à 10 cases) ou dépassés (le suivant est plus près de nous que de lui)
     while (r.length && (dist2(cx, cy, r[0][0], r[0][1]) < (10 * TILE) ** 2 || (r.length > 1 && dist2(cx, cy, r[1][0], r[1][1]) < dist2(r[0][0], r[0][1], r[1][0], r[1][1])))) r.shift();
     return r.length ? r[0] : [gx, gy];
+  }
+
+  /**
+   * Menace au sol autour d'un peloton en marche (jugement local du combat) : les adversaires sur `R_LOCAL` ; la faune
+   * seulement dans sa cellule et les voisines (`R_FAUNA`), celles que son trajet évite (`around`). Sur `R_LOCAL`, la
+   * somme porte jusqu'à deux cellules : une colonie contournée y pesait, et le peloton reculait devant des nids qu'il
+   * n'allait pas toucher (même partie, niveau normal : sept replis en 20 minutes, « ennemi 7229 contre 3916 » à 30
+   * cases du nid le plus proche). Une horde qui vient au contact compte toujours.
+   */
+  localThreat(ai: SkirmishAI, x: number, y: number): number {
+    const fauna = ai.hostileIds.filter((i) => isFauna(ai.view.players, i));
+    if (!fauna.length) return ai.enemySum(T.Surface, x, y, R_LOCAL);
+    return ai.intel.sum(ai.hostileIds.filter((i) => !fauna.includes(i)), T.Surface, x, y, R_LOCAL) + ai.intel.sum(fauna, T.Surface, x, y, R_FAUNA);
+  }
+
+  /**
+   * Contourner la faune : prochain point vers (gx, gy) pour une attaque en marche (ou un repli au niveau facile). La
+   * faune n'est pas un adversaire à battre : ses nids sont posés au milieu de chaque paire de départs voisins (voir
+   * docs/spec/faune.md), donc sur la ligne droite d'une attaque, et une colonne qui entre sur leur territoire y laisse
+   * tout son effectif sans rien détruire chez l'adversaire (partie du 13 décembre 2026 : seize attaques de 60 robots
+   * mortes une à une dans la même colonie, aucune arrivée). Le trajet évite toute cellule où la faune est présente, et
+   * ses voisines (`FAUNA_BUDGET`) ; s'il n'y en a pas (la faune barre tous les passages), celui qui en croise le moins,
+   * avec la puissance du peloton pour budget ; à défaut, tout droit comme avant. Sans faune sur la ligne droite : tout
+   * droit, rien ne change. À tous les niveaux : c'est le trajet, pas la tactique, et un bot facile qui n'arrive jamais
+   * n'est pas un adversaire.
+   */
+  around(ai: SkirmishAI, p: Platoon, cx: number, cy: number, gx: number, gy: number, power: number, tick: number): [number, number] {
+    const fauna = ai.hostileIds.filter((i) => isFauna(ai.view.players, i));
+    if (!fauna.length) return [gx, gy];
+    const fresh = !p.route || !p.routeTo || dist2(p.routeTo[0], p.routeTo[1], gx, gy) > (8 * TILE) ** 2;
+    if (fresh || tick - (p.routeAt ?? 0) >= RECHECK) {
+      // le trajet en cours est gardé tant qu'il reste sûr : recalculé à chaque réexamen, il basculait d'un côté à
+      // l'autre de la colonie quand les deux détours se valent, et le peloton faisait demi-tour en route
+      if (fresh || !pathSafe(ai, [[cx, cy], ...(p.route as [number, number][]), [gx, gy]], p.routeBudget ?? FAUNA_BUDGET, fauna)) {
+        const land = p.family !== "amphib";
+        p.route = route(ai, cx, cy, gx, gy, FAUNA_BUDGET, land, fauna, true);
+        p.routeBudget = FAUNA_BUDGET;
+        if (!p.route) {
+          p.route = route(ai, cx, cy, gx, gy, power, land, fauna, true);
+          p.routeBudget = power;
+        }
+      }
+      p.routeTo = [gx, gy];
+      p.routeAt = tick;
+    }
+    return this.nextPoint(p, cx, cy, gx, gy) ?? [gx, gy];
   }
 
   /**
