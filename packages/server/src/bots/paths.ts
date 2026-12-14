@@ -195,12 +195,16 @@ export function astar(cw: number, ch: number, threat: Float32Array, pass: (c: nu
  * Trajet d'un groupe de puissance `budget` de (x0, y0) à (x1, y1) (sous-unités) : [] si la ligne droite ne passe par
  * aucune cellule menacée au-delà de la moitié du budget (aller droit), sinon les points de passage du chemin le plus sûr
  * (sans l'arrivée), ou null si tout chemin traverse une menace plus forte que le groupe. `land` : un groupe à pied reste
- * sur la terre de son départ (les aéroglisseurs et les ingénieurs passent partout).
+ * sur la terre de son départ (les aéroglisseurs et les ingénieurs passent partout). `who` : joueurs dont la menace compte
+ * (par défaut tous les hostiles, faune comprise ; la faune seule pour une attaque en marche, voir `Army.around`).
+ * `exact` : les lignes droites sont jugées entre les vrais points (la position du groupe, les points de passage, le
+ * but) et non entre les centres des cellules ; à un budget strict, un groupe au bord de sa cellule coupait sinon par
+ * une cellule interdite que la ligne des centres évitait.
  */
-export function route(ai: SkirmishAI, x0: number, y0: number, x1: number, y1: number, budget: number, land: boolean): [number, number][] | null {
+export function route(ai: SkirmishAI, x0: number, y0: number, x1: number, y1: number, budget: number, land: boolean, who: number[] = ai.hostileIds, exact = false): [number, number][] | null {
   const I = ai.intel;
   const { cw, ch } = I;
-  const threat = threatGrid(I, ai.hostileIds);
+  const threat = threatGrid(I, who);
   const map = ai.ctx.map;
   const fx = (x: number) => Math.max(0, Math.min(cw - 1e-6, x / TILE / CELL));
   const fy = (y: number) => Math.max(0, Math.min(ch - 1e-6, y / TILE / CELL));
@@ -228,19 +232,51 @@ export function route(ai: SkirmishAI, x0: number, y0: number, x1: number, y1: nu
     return [((c % cw) + 0.5) * CELL * TILE, (Math.floor(c / cw) + 0.5) * CELL * TILE];
   };
   const centre = (c: number): [number, number] => [(c % cw) + 0.5, Math.floor(c / cw) + 0.5];
-  const clear = (a: number, c: number) => {
-    const [ax, ay] = centre(a);
-    const [cx, cy] = centre(c);
+  // position (en cellules) de l'étape `i` du chemin : le centre de sa cellule, ou le vrai point (`exact`)
+  const spot = (i: number): [number, number] => {
+    if (!exact) return centre(cells[i]);
+    if (i === 0) return [fx(x0), fy(y0)];
+    if (i === cells.length - 1) return [fx(x1), fy(y1)];
+    const [x, y] = at(cells[i]);
+    return [fx(x), fy(y)];
+  };
+  const clear = (i: number, j: number) => {
+    const [ax, ay] = spot(i);
+    const [cx, cy] = spot(j);
     return lineCells(cw, ax, ay, cx, cy).every((k) => pass(k) && (free(k) || threat[k] <= b * SAFE_SHARE));
   };
   const out: [number, number][] = [];
   let from = 0;
   while (from < cells.length - 1) {
     let next = cells.length - 1;
-    while (next > from + 1 && !clear(cells[from], cells[next])) next--;
+    while (next > from + 1 && !clear(from, next)) next--;
     if (next === cells.length - 1) break;
     out.push(at(cells[next]));
     from = next;
   }
   return out;
+}
+
+/**
+ * Le trajet `pts` (position du groupe, points de passage, but ; sous-unités) reste-t-il sûr pour le budget `budget` face
+ * aux joueurs `who` ? Chaque tronçon ne traverse que des cellules menacées d'au plus `SAFE_SHARE` du budget, hors des
+ * cellules libres autour du départ et de l'arrivée (comme `route`). Sert à garder un trajet en cours plutôt que de le
+ * recalculer à chaque réexamen (`Army.around`).
+ */
+export function pathSafe(ai: SkirmishAI, pts: [number, number][], budget: number, who: number[]): boolean {
+  const I = ai.intel;
+  const { cw, ch } = I;
+  const threat = threatGrid(I, who);
+  const fx = (x: number) => Math.max(0, Math.min(cw - 1e-6, x / TILE / CELL));
+  const fy = (y: number) => Math.max(0, Math.min(ch - 1e-6, y / TILE / CELL));
+  const start = I.cell(pts[0][0], pts[0][1]);
+  const goal = I.cell(pts[pts.length - 1][0], pts[pts.length - 1][1]);
+  const b = Math.max(1, budget);
+  const near = (c: number, d: number, r: number) => Math.max(Math.abs((c % cw) - (d % cw)), Math.abs(Math.floor(c / cw) - Math.floor(d / cw))) <= r;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    for (const c of lineCells(cw, fx(pts[i][0]), fy(pts[i][1]), fx(pts[i + 1][0]), fy(pts[i + 1][1]))) {
+      if (threat[c] > b * SAFE_SHARE && !near(c, start, FREE_START) && !near(c, goal, FREE_GOAL)) return false;
+    }
+  }
+  return true;
 }
