@@ -475,3 +475,63 @@ fn long_twin_row_feeds_its_far_end() {
     let used: u32 = per * ms[..STEEL].iter().enumerate().map(|(k, &m)| c.made[k] + w.buildings[m].working as u32).sum::<u32>();
     assert_eq!(held + used, made, "rien ne se perd ni ne se duplique");
 }
+
+// ---------- Assembleurs de niveaux différents : jumeaux entre eux ----------
+
+fn set_gear(w: &mut World, m: usize) {
+    let gear = RECIPES.iter().position(|r| r.key == "gear").unwrap() as i32;
+    let id = w.building_ref(m) as i32;
+    w.step(&[4, crate::orders::O_SET_RECIPE, 0, id, gear]);
+}
+
+/// Un assembleur, un assembleur rapide et un assembleur avancé collés sur la même recette sont jumeaux : seul
+/// le premier reçoit des plaques, seul le dernier a un tapis de sortie, et les trois produisent.
+#[test]
+fn assemblers_of_different_levels_are_twins() {
+    let mut w = world();
+    let a = put(&mut w, B_ASSEMBLER1, 100, 100, 0);
+    let b = put(&mut w, B_ASSEMBLER1 + 1, 102, 100, 0);
+    let c = put(&mut w, B_ASSEMBLER1 + 2, 104, 100, 0);
+    for m in [a, b, c] {
+        set_gear(&mut w, m);
+    }
+    assert_eq!(twins_of(&w, a), vec![b], "l'assembleur et l'assembleur rapide ne sont pas jumeaux");
+    assert_eq!(twins_of(&w, b), vec![a, c]);
+    assert_eq!(twins_of(&w, c), vec![b]);
+    let belt = north_belt(&mut w, 105);
+    let mut cr = Crafts::new(3);
+    let mut given = 0;
+    for _ in 0..1500 {
+        stuff(&mut w, a, &mut given);
+        w.step(&[]);
+        cr.watch(&w, &[a, b, c]);
+    }
+    println!("fabrications {:?} tapis {}", cr.made, items_on(&w, belt));
+    assert!(cr.made.iter().all(|&m| m >= 5), "une machine de la rangée ne produit pas : {:?}", cr.made);
+    // rien ne se perd ni ne se duplique : engrenages, puis plaques
+    let outs: u32 = [a, b, c].iter().map(|&m| w.buildings[m].out as u32).sum();
+    let made: u32 = cr.made.iter().sum();
+    assert_eq!(items_on(&w, belt) + outs, made);
+    let held: u32 = [a, b, c].iter().map(|&m| w.buildings[m].inv[0] as u32).sum();
+    let busy: u32 = [a, b, c].iter().filter(|&&m| w.buildings[m].working).count() as u32;
+    assert_eq!(given, 2 * (made + busy) + held);
+}
+
+/// Un assembleur rapide posé contre un assembleur en marche prend sa recette et la transmet à l'assembleur
+/// avancé sans recette collé de l'autre côté ; l'aperçu de pose annonce le jumelage.
+#[test]
+fn new_assembler_adopts_the_recipe_of_another_level() {
+    use crate::twins::twin_preview;
+    let mut w = world();
+    let a = put(&mut w, B_ASSEMBLER1, 100, 100, 0);
+    set_gear(&mut w, a);
+    let c = put(&mut w, B_ASSEMBLER1 + 2, 104, 100, 0);
+    assert_eq!(w.buildings[c].recipe, RECIPE_NONE);
+    assert_ne!(twin_preview(&w, 0, B_ASSEMBLER1 + 1, &[(102, 100, 0)]), vec![0], "l'aperçu n'annonce pas le jumelage");
+    // une fonderie n'est la jumelle d'aucun assembleur
+    assert_eq!(twin_preview(&w, 0, B_FURNACE, &[(102, 100, 0)]), vec![0]);
+    let b = put(&mut w, B_ASSEMBLER1 + 1, 102, 100, 0);
+    assert_eq!(w.buildings[b].recipe, w.buildings[a].recipe, "l'assembleur rapide n'a pas pris la recette de son voisin");
+    assert_eq!(w.buildings[c].recipe, w.buildings[a].recipe, "la recette n'est pas transmise à l'assembleur avancé");
+    assert_eq!(twins_of(&w, b), vec![a, c]);
+}

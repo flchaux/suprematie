@@ -27,15 +27,26 @@ fn fuel_key(kind: u16) -> u16 {
 }
 
 /// Types qui peuvent être jumeaux : le même type ; deux générateurs quelconques (le générateur
-/// principal, un générateur et une centrale brûlent la même chose : `product_key` les départage).
+/// principal, un générateur et une centrale brûlent la même chose : `product_key` les départage) ;
+/// deux fabricants de la même sorte, de la même race et qui prennent les mêmes quantités (`raw_mult`),
+/// quel que soit leur niveau : l'assembleur, l'assembleur rapide et l'assembleur avancé.
 #[inline]
-fn same_family(a: u16, b: u16) -> bool {
-    a == b || (bdef(a).class == BClass::Power && bdef(b).class == BClass::Power)
+pub fn same_family(a: u16, b: u16) -> bool {
+    if a == b {
+        return true;
+    }
+    let (da, db) = (bdef(a), bdef(b));
+    match (da.class, db.class) {
+        (BClass::Power, BClass::Power) => true,
+        (BClass::Crafter, BClass::Crafter) => da.crafter == db.crafter && da.race == db.race && da.raw_mult == db.raw_mult,
+        _ => false,
+    }
 }
 
 /// `cb` est-il une jumelle possible pour une machine de type `kind` du joueur `owner` qui fabrique
-/// `key` : terminé, pas en amélioration, même type (ou deux générateurs), même joueur, même produit
-/// (mêmes combustibles) ?
+/// `key` : terminé, pas en amélioration, même famille (`same_family` : même type, deux générateurs, ou
+/// deux fabricants de la même sorte comme un assembleur et un assembleur rapide), même joueur, même
+/// produit (mêmes combustibles) ?
 #[inline]
 pub fn twin_with(cb: &Building, kind: u16, owner: u8, key: u16) -> bool {
     cb.alive && cb.complete() && cb.upgrade == 0 && same_family(cb.kind, kind) && cb.owner == owner && product_key(cb) == Some(key)
@@ -77,8 +88,8 @@ fn face_neighbors(w: &World, b: usize) -> Vec<usize> {
 
 /**
  * Fin du chantier d'un fabricant sans recette : il prend celle de la plus ancienne (plus petit indice)
- * machine collée qui pourrait être sa jumelle (même type, même joueur, terminée, pas en amélioration,
- * avec une recette), avec son verrou, et la transmet de proche en proche aux machines identiques
+ * machine collée qui pourrait être sa jumelle (même famille, même joueur, terminée, pas en amélioration,
+ * avec une recette), avec son verrou, et la transmet de proche en proche aux machines de la même famille
  * terminées et encore sans recette qui lui sont collées : une rangée posée à côté d'une machine en
  * marche devient une rangée de jumelles, quel que soit l'ordre dans lequel les chantiers finissent.
  * Un bâtiment reconstruit qui a sa propre recette à reprendre (fantôme) n'est pas concerné.
@@ -96,7 +107,7 @@ pub fn adopt_twin_recipe(w: &mut World, b: usize) {
     let (kind, owner) = (bb.kind, bb.owner);
     let restoring = |w: &World, c: usize| {
         let cb = &w.buildings[c];
-        w.ghosts.iter().any(|g| g.owner == owner && g.kind == kind && g.x == cb.x && g.y == cb.y && g.recipe != RECIPE_NONE)
+        w.ghosts.iter().any(|g| g.owner == owner && g.kind == cb.kind && g.x == cb.x && g.y == cb.y && g.recipe != RECIPE_NONE)
     };
     if restoring(w, b) {
         return;
@@ -128,7 +139,7 @@ pub fn adopt_twin_recipe(w: &mut World, b: usize) {
         wake_watchers(w, m);
         for c in face_neighbors(w, m) {
             let cb = &w.buildings[c];
-            if cb.alive && cb.complete() && cb.upgrade == 0 && cb.kind == kind && cb.owner == owner && cb.recipe == RECIPE_NONE && !restoring(w, c) && !todo.contains(&c) {
+            if cb.alive && cb.complete() && cb.upgrade == 0 && same_family(cb.kind, kind) && cb.owner == owner && cb.recipe == RECIPE_NONE && !restoring(w, c) && !todo.contains(&c) {
                 todo.push(c);
             }
         }
