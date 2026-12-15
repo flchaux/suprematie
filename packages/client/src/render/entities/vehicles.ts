@@ -236,10 +236,12 @@ export function vehicleBody(data: GameData, def: UnitDef, f: Frame, id: number, 
   } else if (sea) {
     const sub = def.layer === Layer.Sub;
     const size = def.radius / TILE;
-    swell(simT, x, z, size, sub ? 0.5 : 1, SWELL);
+    // allure lissée (assiette inutilisée sur l'eau) : la houle s'éteint à l'arrêt, sans à-coup
+    U.pitch[s] = approach(U.pitch[s], Math.max(0, Math.min(1, walk)), dt, 1.2);
+    swell(simT, x, z, size, sub ? 0.5 : 1, U.pitch[s], SWELL);
     U.roll[s] = approach(U.roll[s], heel(U.rate[s], walk), dt, 0.6);
     q.multiply(qA.setFromAxisAngle(ZAXIS, U.roll[s] + SWELL.roll)).multiply(qA.setFromAxisAngle(XAXIS, -SWELL.pitch));
-    out.dy = (sub ? 0.02 : 0.05) * Math.sin(simT * 0.8 + x * 0.31 + z * 0.17) / (0.6 + size);
+    out.dy = ((sub ? 0.02 : 0.05) * U.pitch[s] * Math.sin(simT * 0.8 + x * 0.31 + z * 0.17)) / (0.6 + size);
     // hélice : elle tourne avec la vitesse ; périscope levé à l'arrêt ou au pas, rentré en route
     if (dt > 0) U.prop[s] = (U.prop[s] + (0.15 + walk) * dt * 14) % (Math.PI * 2);
     U.peri[s] = approach(U.peri[s], walk < 0.35 ? 1 : 0, dt, 0.6);

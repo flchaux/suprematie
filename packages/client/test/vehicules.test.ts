@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import * as THREE from "three/webgpu";
 import { Layer, PROJ_WORDS, type Frame, type GameData, type UnitDef } from "@supreme/shared";
 import { buildModel, parseCond, parseRecoil, recoilPhase } from "../src/models/generator.ts";
-import { BANK_MAX, PITCH_MAX, GUN, ballisticElevation, bankMax, bankTarget, climbPitch, gearOut, gunElevation, heel, vehPivot, VP } from "../src/render/vehicleAnim.ts";
+import { BANK_MAX, PITCH_MAX, GUN, ballisticElevation, bankMax, bankTarget, climbPitch, gearOut, gunElevation, heel, swell, vehPivot, VP, type Swell } from "../src/render/vehicleAnim.ts";
 import { buildingGun, hingeOf, scanShots, vehicleBody, type VehPart } from "../src/render/entities/vehicles.ts";
 import { UNIT_MODELS } from "../../../assets/models/units.ts";
 import { BUILDING_MODELS } from "../../../assets/models/buildings.ts";
@@ -63,6 +63,20 @@ describe("navires", () => {
     expect(heel(-1, 1)).toBeGreaterThan(0);
     expect(heel(0, 1)).toBeCloseTo(0);
     expect(Math.abs(heel(100, 1))).toBeLessThanOrEqual(7 * DEG + 1e-9);
+  });
+
+  it("ne tangue pas à l'arrêt : la houle vient avec l'erre", () => {
+    const out: Swell = { roll: 0, pitch: 0 };
+    let still = 0;
+    let moving = 0;
+    for (let t = 0; t < 20; t += 0.37) {
+      swell(t, 12, 7, 1, 1, 0, out);
+      still = Math.max(still, Math.abs(out.roll), Math.abs(out.pitch));
+      swell(t, 12, 7, 1, 1, 1, out);
+      moving = Math.max(moving, Math.abs(out.roll), Math.abs(out.pitch));
+    }
+    expect(still).toBe(0);
+    expect(moving).toBeGreaterThan(0.01);
   });
 });
 

@@ -93,10 +93,11 @@ export interface Swell {
 /**
  * Houle : roulis et tangage doux d'un navire de `size` cases en (x, z) au temps de la simulation `t` (secondes),
  * déterministes (aucun hasard : la même image chez tous les joueurs, figée en pause). Plus marqués pour un petit
- * bateau ; `depth` : 1 en surface, moins pour un sous-marin en plongée.
+ * bateau ; `depth` : 1 en surface, moins pour un sous-marin en plongée ; `motion` : allure lissée du navire (0 à
+ * l'arrêt, 1 à pleine vitesse). Un navire à l'arrêt ne tangue pas : la houle ne vient qu'avec l'erre.
  */
-export function swell(t: number, x: number, z: number, size: number, depth: number, out: Swell): Swell {
-  const amp = Math.max(0.012, Math.min(0.075, 0.07 / (0.4 + size))) * depth;
+export function swell(t: number, x: number, z: number, size: number, depth: number, motion: number, out: Swell): Swell {
+  const amp = Math.max(0.012, Math.min(0.075, 0.07 / (0.4 + size))) * depth * Math.max(0, Math.min(1, motion));
   const ph = x * 0.37 + z * 0.23;
   out.roll = amp * (Math.sin(t * 1.25 + ph) * 0.75 + Math.sin(t * 0.53 + ph * 1.7) * 0.25);
   out.pitch = amp * 0.6 * (Math.sin(t * 0.91 + ph * 0.8 + 1.3) * 0.8 + Math.sin(t * 1.9 + ph) * 0.2);
