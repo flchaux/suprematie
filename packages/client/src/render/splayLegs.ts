@@ -58,7 +58,8 @@ export interface IKAngles {
  * Pose d'une patte à cheville d'après `a` (`splayAngles`) : `a.sweep` place le pied le long de la marche (1 : au plus
  * en arrière), `a.lift` dit où en est le retour (0 en appui, SPLAY_LIFT au milieu du retour). Le pied visé avance et
  * recule en ligne droite (parallèle à la marche) ; au retour il se lève et se rapproche du corps. Hanche et genou se
- * déduisent de la cheville, que le tarse garde au-dessus du pied (le tarse ne tourne pas, sauf au, replié vers le corps) ; une cheville hors d'atteinte est ramenée au bord de la portée.
+ * déduisent de la cheville, que le tarse garde au-dessus du pied : il ne tourne pas, sauf au retour, où il se replie
+ * vers le corps. Une cheville hors d'atteinte est ramenée au bord de la portée.
  */
 export function splayIK(ik: SplayIK, a: SplayAngles, out: IKAngles): IKAngles {
   const sw = a.lift / SPLAY_LIFT;
