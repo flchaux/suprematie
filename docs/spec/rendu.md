@@ -48,6 +48,7 @@ Le jeu cible Chrome uniquement. Le rendu utilise Three.js avec son moteur WebGPU
   - `clientPlans.ts` : constructions prévues (fantômes) : sélection d'un ou plusieurs fantômes, Maj + glisser pour les déplacer, annulation (logique sans affichage dans `planMove.ts`).
   - `clientOrders.ts` : ordres aux unités (clic droit contextuel, curseur qui l'annonce, modes d'ordre, récolte, apprivoisement, navette, livraison, Arche, améliorations).
   - `clientFerries.ts` : navettes de transport de l'équipe (relevé des routes, transport survolé, aperçu de la pose, ligne de la fiche) ; logique sans affichage dans `ferryRoutes.ts`, dessin au sol dans `render/ferries.ts` (voir [logistique.md](logistique.md), Navette de transport).
+  - `soute.ts` : fiche d'un transport d'unités (passagers à bord regroupés par type, bouton de la rampe du Porte-faix ; logique sans affichage, voir [logistique.md](logistique.md), « Embarquement par la rampe »).
   - `clientGuerilla.ts` : outils de guérilla des Transhumants (tracé des mines du chariot mineur, placement des balises sismiques, fumigènes ; voir [races.md](races.md)).
   - `clientPlacement.ts` : mode construction (fantôme, files de tapis, de rails et de murs, niveaux, jumelages, coût), pose des bâtiments, des modules de chenillard et des poteaux.
   - `clientBuildings.ts` : ordres aux bâtiments sélectionnés (file des usines, recette, réglages, pause, rotation), recherche (et compte de nos laboratoires, `labCount`), démolition et recyclage en zone.
