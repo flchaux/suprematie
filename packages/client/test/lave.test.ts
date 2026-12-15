@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { Sim } from "@supreme/shared/sim.ts";
 import { parseMapInfo, type MapData } from "../src/render/terrain.ts";
-import { footprintOnLava, lavaAt, lavaDistance, lavaLakes, lavaMask } from "../src/render/lavaData.ts";
+import { footprintOnLava, LAVA_WHY, lavaAt, lavaDistance, lavaLakes, lavaMask, lavaWhy } from "../src/render/lavaData.ts";
+import { parseBotDump } from "@supreme/shared";
 import { AmbienceState, LOOP_LAVA, mixAmbience, gatherAmbience, ambienceTables, type AmbienceView } from "../src/audio/ambience.ts";
 
 const wasm = readFileSync(new URL("../public/sim.wasm", import.meta.url));
@@ -70,6 +71,39 @@ describe("lacs de lave", async () => {
     expect(footprintOnLava(m, x - 1, z - 1, 3, 3)).toBe(true);
     expect(footprintOnLava(m, l.x1 + 2, z, 2, 2)).toBe(false);
     expect(footprintOnLava(none, x, z, 3, 3)).toBe(false);
+  });
+
+  it("raison du refus : construction, autre module, module équipé à cheval, module sans son amélioration", () => {
+    const l = lavaLakes(m)[0];
+    const x = Math.floor(l.cx), z = Math.floor(l.cz);
+    expect(lavaWhy(m, x, z, 2, 2, null)).toBe(LAVA_WHY);
+    expect(lavaWhy(m, x, z, 2, 2, "t_furnace")).toMatch(/seuls la foreuse à écumoire et le générateur à échangeur/);
+    expect(lavaWhy(m, x, z, 2, 2, "t_drill")).toMatch(/écumoire de lave/);
+    expect(lavaWhy(m, x, z, 2, 2, "t_generator")).toMatch(/échangeur de lave/);
+    expect(lavaWhy(m, l.x1, z, 2, 2, "t_drill")).toMatch(/entièrement sur la lave/);
+  });
+
+  it("aperçu du déploiement d'un chenillard : la simulation refuse la lave à une foreuse sans écumoire", async () => {
+    // un Transhumant (joueur 0) sur la première carte qui a de la lave
+    const sim = await Sim.load(wasm);
+    let map: MapData | null = null;
+    for (let seed = 1; seed < 40 && !map; seed++) {
+      sim.init([seed, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 1, 2, 0]);
+      const mm = parseMapInfo(sim.mapInfo(), sim.mapHeights(), sim.mapBiomes());
+      if (mm.lava) map = mm;
+    }
+    expect(map).not.toBeNull();
+    const data = JSON.parse(sim.dataJson()) as { units: { key: string }[] };
+    const drill = data.units.findIndex((u) => u.key === "ch_drill");
+    const crawler = parseBotDump(sim.botDump()).units.find((u) => u.owner === 0 && u.kind === drill);
+    expect(crawler).toBeDefined();
+    const l = lavaLakes(map!)[0];
+    const x = Math.floor(l.cx) - 1, z = Math.floor(l.cz) - 1;
+    expect(footprintOnLava(map!, x, z, 2, 2)).toBe(true);
+    expect(sim.canDeployLine([crawler!.id, x, z, 0])).toEqual([false]);
+    // ce n'est pas un chenillard : rien
+    const ark = parseBotDump(sim.botDump()).units.find((u) => u.owner === 0 && data.units[u.kind].key === "ark");
+    expect(sim.canDeployLine([ark!.id, x, z, 0])).toEqual([]);
   });
 
   it("grondement près d'un lac, silence loin de lui", () => {

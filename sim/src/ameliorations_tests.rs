@@ -100,21 +100,26 @@ fn the_table_of_upgrades_is_sound() {
             assert_eq!(d.rank, 1, "{}", d.key);
         }
     }
-    // chaque emplacement d'un module ou d'un chariot : deux choix exclusifs ; d'une unité de combat : deux ou trois
+    // chaque emplacement d'un module ou d'un chariot : deux choix exclusifs (trois pour la spécialité de la foreuse et du
+    // générateur et pour le chariot, avec l'écumoire, l'échangeur et les patins de lave) ; d'une unité de combat : deux ou trois
     for (k, u) in UNITS.iter().enumerate() {
         let k = k as u16;
         let per: Vec<usize> = (0..slots(k).len() as u8).map(|sl| MODS.iter().filter(|d| d.host == k && d.slot == sl).count()).collect();
         if k == U_CH_GENERATOR {
-            // rendement : deux choix ; spécialité : le réservoir triplé ou la turbine à vapeur (les câbles longs sont
-            // devenus les lignes) ; lignes : deux paliers
-            assert_eq!(per, [2, 2, 2], "{}", u.key);
+            // rendement : deux choix ; spécialité : le réservoir triplé, la turbine à vapeur ou l'échangeur de lave (les
+            // câbles longs sont devenus les lignes) ; lignes : deux paliers
+            assert_eq!(per, [2, 3, 2], "{}", u.key);
         } else if k == U_CH_WORKSHOP {
             // tracteur du mécano : deux paliers
             assert_eq!(per, [2, 2, 2], "{}", u.key);
+        } else if k == U_CH_DRILL {
+            // spécialité : vérins rapides, sonde profonde ou écumoire de lave
+            assert_eq!(per, [2, 3], "{}", u.key);
         } else if u.deploys != NO_KIND {
             assert_eq!(per, [2, 2], "{}", u.key);
         } else if k == U_T_CART {
-            assert_eq!(per, [2], "{}", u.key);
+            // remorque, attelage léger ou patins réfractaires
+            assert_eq!(per, [3], "{}", u.key);
         } else if k == U_TRACKER {
             // le pisteur, éclaireur : quatre choix d'équipement (mât radar, filet, optique, fumigènes)
             assert_eq!(per, [2, 2, 4], "{}", u.key);

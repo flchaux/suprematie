@@ -117,6 +117,41 @@ pub fn pass_mask(layer: Layer) -> u8 {
         Layer::Air => 0xff,
     }
 }
+/// L'unité `s` passe-t-elle sur la lave (voir lave.rs) ? Les « bâtiments » des Transhumants : l'Arche, ses remorques
+/// et ses tourelles, les chenillards ; et le chariot de convoi qui a des patins réfractaires, ou qui est attelé à une
+/// Arche (remorqué, il la suit). Pas les robots ni les autres unités.
+pub fn crosses_lava(w: &World, s: usize) -> bool {
+    let kind = w.units.kind[s];
+    match kind {
+        U_ARK | U_ARK_CAR => true,
+        U_T_CART => crate::ameliorations::at(w.units.cold[s].mods, 0) == crate::ameliorations::M_CART_LAVA || w.unit(w.units.cold[s].parent).is_some_and(|a| w.units.kind[a] == U_ARK),
+        _ => crate::ameliorations::is_turret(kind) || udef(kind).deploys != NO_KIND,
+    }
+}
+
+/// Masque de passabilité de l'unité `s` : celui de sa couche, plus la lave pour un glisseur qui la traverse.
+#[inline]
+pub fn unit_mask(w: &World, s: usize) -> u8 {
+    let m = pass_mask(udef(w.units.kind[s]).layer);
+    if m == P_HOVER && !w.map.lava.is_empty() && crosses_lava(w, s) {
+        crate::map::P_LAVA_HOVER
+    } else {
+        m
+    }
+}
+
+/// Classe de déplacement de l'unité `s` (champs de flux) : celle de sa couche, ou celle de la lave pour un glisseur qui
+/// la traverse, sur une carte qui en a (sinon, la lave n'existe pas : la classe des glisseurs suffit).
+#[inline]
+pub fn unit_class(w: &World, s: usize) -> Option<u8> {
+    let c = move_class(udef(w.units.kind[s]).layer);
+    if c == Some(1) && w.nav.classes > flow::LAVA_CLASS && crosses_lava(w, s) {
+        Some(flow::LAVA_CLASS as u8)
+    } else {
+        c
+    }
+}
+
 /// Avion à voilure fixe : avance toujours, tourne en rond autour de sa cible.
 #[inline]
 pub fn fixed_wing(kind: u16) -> bool {
@@ -225,7 +260,6 @@ const SIDESTEP: u16 = 10923;
 /// `form` : déplacement en formation (la place (tx, ty) garde son écart au but du groupe (gx, gy)).
 pub fn steer_paced(w: &mut World, s: usize, tx: i32, ty: i32, gx: i32, gy: i32, stop: i32, cap: i32, patience: u16, form: bool) -> bool {
     let kind = w.units.kind[s];
-    let def = udef(kind);
     let (x, y) = (w.units.x[s], w.units.y[s]);
     let d = dist(x, y, tx, ty);
     if d <= stop && !fixed_wing(kind) {
@@ -249,7 +283,7 @@ pub fn steer_paced(w: &mut World, s: usize, tx: i32, ty: i32, gx: i32, gy: i32, 
         // (en combat, la visée de l'arme prend le relais : voir combat::unit_weapons)
         w.units.cold[s].turret = w.trig.atan2((gy - y) as i64, (gx - x) as i64);
     }
-    if let Some(class) = move_class(def.layer) {
+    if let Some(class) = unit_class(w, s) {
         // le champ de flux mène au but du groupe ; une unité dont la place est loin de ce but (grand
         // groupe, formation) la rejoint en ligne droite dès qu'elle en est aussi près que sa place,
         // sinon elle tournerait autour du but du groupe sans jamais atteindre sa place
@@ -363,7 +397,7 @@ fn try_move(w: &mut World, s: usize, vx: i32, vy: i32) {
         w.units.y[s] = ny;
         return;
     }
-    let m = pass_mask(layer);
+    let m = unit_mask(w, s);
     // portail : seules les unités terrestres (et glisseurs) de son équipe le franchissent (buildings::gate_lets)
     let owner = w.units.owner[s];
     let ok = |w: &World, tx: i32, ty: i32| w.map.passable(tx, ty, m) || (m != P_NAVAL && buildings::gate_lets(w, tx, ty, w.team_of(owner)));
@@ -820,7 +854,7 @@ pub fn update_units(w: &mut World) {
         }
         // sortir d'une case bloquée (bâtiment posé dessus)
         if def.layer != Layer::Air {
-            let m = pass_mask(def.layer);
+            let m = unit_mask(w, s);
             let (x, y) = (w.units.x[s], w.units.y[s]);
             if !w.map.passable(x / TILE, y / TILE, m) && !(m != P_NAVAL && buildings::gate_lets(w, x / TILE, y / TILE, w.team_of(w.units.owner[s]))) {
                 let (fx, fy) = buildings::free_spot_near(w, x, y, m);

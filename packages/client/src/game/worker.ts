@@ -10,7 +10,7 @@ type In =
   | { type: "snapshot"; wasmUrl: string; tick: number; data: Uint8Array }
   | { type: "tick"; tick: number; orders: number[] }
   | { type: "view"; x0: number; y0: number; x1: number; y1: number; detail: number; player: number; pins?: number[] }
-  | { type: "query"; reqId: number; q: "building" | "unit" | "canPlace" | "buildingAt" | "canPlaceMany" | "lineCost" | "soil" | "terra" | "soilPreview" | "twinPreview" | "formation" | "reachStock" | "wreckAt" | "orders" | "stances" | "planned" | "researchQueue" | "powerZones" | "logiNet" | "zoneEconomy" | "beltPath" | "labs" | "planMove" | "wells" | "ores" | "quickFactories" | "mapBuildings"; a: number[] }
+  | { type: "query"; reqId: number; q: "building" | "unit" | "canPlace" | "buildingAt" | "canPlaceMany" | "canDeployMany" | "lineCost" | "soil" | "terra" | "soilPreview" | "twinPreview" | "formation" | "reachStock" | "wreckAt" | "orders" | "stances" | "planned" | "researchQueue" | "powerZones" | "logiNet" | "zoneEconomy" | "beltPath" | "labs" | "planMove" | "wells" | "ores" | "quickFactories" | "mapBuildings"; a: number[] }
   | { type: "replay"; speed: number }
   | { type: "replayEnd"; tick: number }
   | { type: "pause"; paused: boolean }
@@ -159,6 +159,9 @@ onmessage = async (e: MessageEvent<In>) => {
         // a = [joueur, type, puis (x, y, dir)…]
         // (file de racines de la Souche : chaque racine compte sur le terreau des précédentes)
         result = sim.canPlaceLine(m.a);
+      } else if (m.q === "canDeployMany") {
+        // a = [chenillard, puis (x, y, dir)…] : son module, avec ses améliorations (écumoire, échangeur : sur la lave)
+        result = sim.canDeployLine(m.a);
       }
       postMessage({ type: "query", reqId: m.reqId, result });
       break;

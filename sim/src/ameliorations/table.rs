@@ -277,6 +277,10 @@ pub const M_DROID_REPAIR: u8 = 157;
 // fumigènes du pisteur et du cavalier (famille Camouflage ; voir guerilla.rs)
 pub const M_TRACKER_SMOKE: u8 = 158;
 pub const M_RIDER_SMOKE: u8 = 159;
+// lacs de lave (voir lave.rs) : spécialités de la foreuse et du générateur nomades posés sur la lave, patins du chariot
+pub const M_DRILL_LAVA: u8 = 160;
+pub const M_GEN_LAVA: u8 = 161;
+pub const M_CART_LAVA: u8 = 162;
 
 /// Valeurs communes à toutes les améliorations (premier palier, sans recherche).
 const MD: ModDef = ModDef {
@@ -320,7 +324,7 @@ macro_rules! md {
 /// Les améliorations ; l'indice est sauvegardé : toute nouvelle amélioration va à la fin. (Un `static` : la table dépasse
 /// la taille au-delà de laquelle Clippy refuse un tableau `const`, copié à chaque usage.)
 #[rustfmt::skip]
-pub static MODS: [ModDef; 160] = [
+pub static MODS: [ModDef; 163] = [
     MD,
     // ----- Arche : armement (remplace le canon d'origine : 120 dégâts par seconde à 24 cases) -----
     md!(U_ARK, SLOT_ARM, "ark_w_siege", "Canon lourd", "mod_gun", T_T_ARMORY, 40, 20, [(STEEL, 24), (GEAR, 12), (AMMO, 6)], "Remplace le canon : 164 dégâts/s en zone, portée 42 cases, pas à moins de 5."),
@@ -500,4 +504,8 @@ pub static MODS: [ModDef; 160] = [
     // ----- fumigènes (famille Camouflage, Guerre de mouvement ; voir guerilla.rs) -----
     md!(U_TRACKER, SLOT_KIT, "tracker_smoke", "Fumigènes", "mod_smoke", T_T_RECON, 10, 4, [(AMMO, 4), (COPPER_PLATE, 4)], "Nuage de 6 cases pendant 10 s : tout ce qui s'y trouve est camouflé. Bouton ou sous 40 % de points de vie ; recharge 40 s."),
     md!(U_RIDER, SLOT_KIT, "rider_smoke", "Fumigènes", "mod_smoke", T_T_RECON, 12, 4, [(AMMO, 4), (COPPER_PLATE, 4)], "Nuage de 6 cases pendant 10 s : tout ce qui s'y trouve est camouflé. Bouton ou sous 40 % de points de vie ; recharge 40 s."),
+    // ----- lacs de lave : écumoire, échangeur (spécialités, seules à se déployer sur la lave), patins du chariot -----
+    md!(U_CH_DRILL, SLOT_SPEC, "drill_lava", "Écumoire de lave", "mod_lava_skim", T_T_FITTINGS2, 30, 12, [(STEEL, 10), (COPPER_PLATE, 12), (CIRCUIT, 4)], "Se déploie sur la lave (emprise entière) : fer et cuivre en alternance, sans usure ni épuisement, au double d'un extracteur sur un gisement normal."),
+    md!(U_CH_GENERATOR, SLOT_SPEC, "gen_lava", "Échangeur de lave", "mod_lava_heat", T_T_FITTINGS2, 30, 12, [(STEEL, 8), (COPPER_PLATE, 24), (GEAR, 6)], "Se déploie sur la lave (emprise entière) : ne brûle rien et donne une fois et demie sa puissance (900 kW), sans ondulation. Ailleurs, générateur ordinaire."),
+    md!(U_T_CART, 0, "cart_lava", "Patins réfractaires", "mod_skids", T_T_FITTINGS2, 10, 4, [(STEEL, 4), (IRON_PLATE, 6)], "Traverse la lave."),
 ];

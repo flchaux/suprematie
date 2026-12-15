@@ -522,7 +522,30 @@ pub fn tank_mult(bb: &Building) -> i32 {
 /// il ne brûle rien et produit selon le geyser (`buildings::gen_prod`).
 #[inline]
 pub fn steam(bb: &Building) -> bool {
-    bb.kind == B_T_GENERATOR && bb.purity > 0 && spec(bb) == M_GEN_STEAM
+    bb.kind == B_T_GENERATOR && bb.purity >= crate::map::PURITY_IMPURE && spec(bb) == M_GEN_STEAM
+}
+
+/// Générateur nomade à échangeur de lave posé sur la lave (`map::PURITY_LAVA`, relevé à la pose) : il ne brûle rien et
+/// donne `LAVA_HEAT_PCT` % de sa puissance, sans ondulation (`buildings::gen_prod`).
+#[inline]
+pub fn lava_heat(bb: &Building) -> bool {
+    bb.kind == B_T_GENERATOR && bb.purity == crate::map::PURITY_LAVA && spec(bb) == M_GEN_LAVA
+}
+
+/// Puissance d'un générateur à échangeur de lave, en % de la sienne (600 kW : 900 ; 1 000 avec la grosse turbine : 1 500).
+pub const LAVA_HEAT_PCT: i32 = 150;
+
+/// Générateur qui ne prend pas de combustible : turbine à vapeur sur un geyser, échangeur sur la lave.
+#[inline]
+pub fn fuelfree(bb: &Building) -> bool {
+    steam(bb) || lava_heat(bb)
+}
+
+/// Foreuse nomade posée sur la lave (`map::PURITY_LAVA`) : avec l'écumoire, elle en tire fer et cuivre à
+/// `LAVA_SKIM` ‰ d'un extracteur, sans usure ni épuisement (`transhumants::drill_speed`).
+#[inline]
+pub fn on_lava(bb: &Building) -> bool {
+    bb.purity == crate::map::PURITY_LAVA
 }
 
 /// Poteaux relais d'un générateur nomade avec les lignes I et II.
@@ -703,7 +726,7 @@ pub fn install_ticks(w: &World, p: u8, id: u8) -> u16 {
 
 /// Pourquoi l'amélioration `id` ne peut pas s'installer sur `h`, hors paiement : 0 elle le peut, 1 autre type
 /// de porteur, 2 recherche manquante, 3 palier précédent manquant, 4 déjà installée (ou palier plus haut), 5 une
-/// installation est déjà en cours.
+/// installation est déjà en cours, 6 module posé sur la lave : sa spécialité (écumoire, échangeur) ne se change pas.
 pub fn blocked(w: &World, h: Host, id: u8) -> u8 {
     let Some(d) = MODS.get(id as usize).filter(|_| id != 0) else { return 1 };
     if h.kind(w) != d.host {
@@ -721,6 +744,11 @@ pub fn blocked(w: &World, h: Host, id: u8) -> u8 {
     }
     if h.job(w).0 != 0 {
         return 5;
+    }
+    if let Host::B(b) = h {
+        if d.slot == SLOT_SPEC && on_lava(&w.buildings[b]) {
+            return 6;
+        }
     }
     0
 }
@@ -1076,7 +1104,8 @@ fn post(w: &World, s: usize, k: usize, n: usize) -> (i32, i32) {
     let x = w.units.x[s] + (w.trig.cos(a) as i64 * r as i64 / 16384) as i32;
     let y = w.units.y[s] + (w.trig.sin(a) as i64 * r as i64 / 16384) as i32;
     let (mx, my) = (w.map.w * TILE - 1, w.map.h * TILE - 1);
-    buildings::free_spot_near(w, x.clamp(0, mx), y.clamp(0, my), crate::units::pass_mask(udef(U_ARK).layer))
+    // (les tourelles passent sur la lave, comme l'Arche)
+    buildings::free_spot_near(w, x.clamp(0, mx), y.clamp(0, my), crate::map::P_LAVA_HOVER)
 }
 
 /// Retire la tourelle `u` du monde sans mort ni épave (remise à bord) ; renvoie ses points de vie (‰).
@@ -1654,7 +1683,7 @@ pub fn info(w: &World, h: Host) -> String {
         _ => "null".into(),
     };
     format!(
-        "{{\"host\":{},\"mods\":[{}],\"job\":{},\"left\":{},\"total\":{},\"reach\":[{}],\"ark\":{},\"kits\":{},\"want\":{},\"kit\":{},\"bubble\":{}}}",
+        "{{\"host\":{},\"mods\":[{}],\"job\":{},\"left\":{},\"total\":{},\"reach\":[{}],\"ark\":{},\"kits\":{},\"want\":{},\"kit\":{},\"bubble\":{},\"lava\":{}}}",
         kind,
         list.join(","),
         job,
@@ -1665,7 +1694,9 @@ pub fn info(w: &World, h: Host) -> String {
         crate::gabarits::json(w, p),
         want,
         kit,
-        bubble
+        bubble,
+        // module posé sur la lave : sa spécialité ne se change pas (`blocked`, 6)
+        matches!(h, Host::B(b) if on_lava(&w.buildings[b]))
     )
 }
 

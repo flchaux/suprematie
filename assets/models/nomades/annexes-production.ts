@@ -10,8 +10,9 @@ const rad = (a: number) => (a * Math.PI) / 180;
 /**
  * Foreuse : second mât à tête jaune et mouton à droite du premier (« drill_fast »), cloche sur le trou, cyclone et bac de
  * récupération à l'arrière gauche (« drill_clean ») ; vérins (« drill_quick ») ou râtelier de tubes de sonde debout à
- * gauche, treuil sur le flanc (« drill_deep »). Les mâts se couchent vers l'avant sur le chenillard, comme celui de la
- * foreuse.
+ * gauche, treuil sur le flanc (« drill_deep ») ; ou potence à gauche, louche de fonte pendue à sa chaîne, rougeoyante,
+ * et goulotte de cuivre vers la trémie (« drill_lava », écumoire de lave). Les mâts se couchent vers l'avant sur le
+ * chenillard, comme celui de la foreuse.
  */
 export function annexesForeuse(chariot: boolean): Part[] {
   const leve = "r:x,90:0.5:0.85";
@@ -86,6 +87,25 @@ export function annexesForeuse(chariot: boolean): Part[] {
     ]),
   );
   if (!chariot) out.push(...deep.fixe([{ shape: "tube", radius: 0.012, sides: 3, path: [[-0.86, 0.9, 0.8], [-0.84, 2.25, -1.2], [0.1, 2.85, -1.25]], bend: 0.02, color: "black", fine: true }]));
+
+  // écumoire de lave (même place que la sonde) : potence sur le flanc gauche, chaîne, louche de fonte rougeoyante qui
+  // descend au ras du sol (dans la lave) ; goulotte de cuivre qui remonte vers la trémie
+  const skim = annexe(chariot, "drill_lava");
+  const PX = -0.84;
+  const LX = -1.12;
+  const LZ = 0.5;
+  out.push(
+    ...skim.fixe([
+      { shape: "box", size: [0.34, 0.2, 0.34], pos: [PX, 0.57, LZ], color: "rust" },
+      { shape: "box", size: [0.12, 1.3, 0.12], pos: [PX, 1.32, LZ], color: "steel" },
+      { shape: "box", size: [0.5, 0.1, 0.12], pos: [q((PX + LX) / 2 - 0.05), 1.94, LZ], color: "hazard" },
+      { shape: "box", size: [0.05, 0.5, 0.05], pos: [LX, 1.64, LZ], color: "black", fine: true },
+      { shape: "lathe", sides: 10, pos: [LX, 1.1, LZ], color: "dark", profile: [[0, 0], [0.16, 0.02], [0.24, 0.14], [0.26, 0.3], [0.22, 0.3], [0.2, 0.17], [0, 0.06]] },
+      { shape: "cylinder", sides: 10, radius: 0.2, height: 0.04, pos: [LX, 1.32, LZ], color: "amber" },
+      { shape: "tube", radius: 0.05, sides: 5, path: [[q(LX + 0.2), 1.2, LZ], [q(PX + 0.18), 0.9, q(LZ - 0.3)], [-0.4, 0.82, -0.3]], bend: 0.1, color: "copper" },
+    ]),
+  );
+  if (!chariot) out.push(...skim.fixe([{ shape: "sphere", radius: 0.12, pos: [LX, 0.06, LZ], color: "amber" }]));
   return out;
 }
 

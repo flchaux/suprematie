@@ -46,7 +46,7 @@
       top = n;
     }
   };
-  type St = "on" | "past" | "job" | "lock" | "base" | "busy" | "poor" | "ok";
+  type St = "on" | "past" | "job" | "lock" | "base" | "busy" | "lava" | "poor" | "ok";
   const stateOf = (id: number): St => {
     const m = mods[id];
     if (mi.job === id) return "job";
@@ -55,6 +55,8 @@
     if (!hasTechUI(m.tech)) return "lock";
     if (m.base && mi.mods[m.slot] !== m.base) return "base";
     if (mi.job) return "busy";
+    // module posé sur la lave : l'écumoire ou l'échangeur le tient (sim : ameliorations::blocked, 6)
+    if (mi.lava && m.slot === 1) return "lava";
     return canPay(mi.reach, m.cost) ? "ok" : "poor";
   };
   const secs = (t: number) => Math.ceil(t / 20);
@@ -119,6 +121,7 @@
                   {#if s === "lock"}<span class="bad">Recherche : {d.techs[m.tech].name}</span><br />{/if}
                   {#if s === "base"}<span class="bad">Demande d'abord : {mods[m.base].name}</span><br />{/if}
                   {#if s === "busy"}<span class="dim">Une installation est déjà en cours</span><br />{/if}
+                  {#if s === "lava"}<span class="bad">Posé sur la lave : sa spécialité ne se change pas (repliez-le d'abord)</span><br />{/if}
                   {#if s === "poor"}<span class="bad">Il manque des composants ou des relevés à portée (30 cases)</span><br />{/if}
                   {#if m.base && mi.mods[si] === m.base}<span class="dim">Remplace {mods[m.base].name} (palier suivant)</span>
                   {:else if mi.mods[si] && !reached(i)}<span class="dim">Remplace {cur.name}, moitié rendue</span>{/if}
@@ -285,7 +288,7 @@
   .mb.on { color: var(--accent-ink, #04121a); background: var(--accent); --b-line: var(--accent); }
   .mb.past { color: var(--accent); --b-line: rgba(62, 240, 255, 0.4); opacity: 0.75; }
   .mb.poor { color: var(--bad); --b-line: rgba(255, 90, 79, 0.4); }
-  .mb.lock, .mb.base, .mb.busy { color: var(--dim); opacity: 0.55; }
+  .mb.lock, .mb.base, .mb.busy, .mb.lava { color: var(--dim); opacity: 0.55; }
   .mb.job { color: var(--amber); --b-line: var(--amber); }
   .rk { position: absolute; left: 2px; bottom: 0; font-size: 8px; font-weight: 700; letter-spacing: 0; }
   .mk { position: absolute; right: 1px; top: 0; line-height: 1; }

@@ -11,7 +11,8 @@ import { LEVE, TY } from "./bastion.ts";
  * Générateur : seconde turbine couchée sur le flanc droit, à haute cheminée d'échappement (« gen_big »), ou turbine
  * carénée à plat et régulateur à boules (« gen_lean »), qui tournent au travail ; deux grands réservoirs debout sur le
  * flanc gauche (« gen_tank »), ou à leur place une chaudière couchée à dôme de vapeur, soupape et manomètre, dont la
- * prise de vapeur plonge au sol (« gen_steam ») ; à l'arrière, touret de câble et poteaux couchés (« gen_lines1 »), ou
+ * prise de vapeur plonge au sol (« gen_steam »), ou un serpentin de cuivre dans un cadre, sa sonde plongée au sol
+ * (dans la lave), qui rougeoie (« gen_lava », échangeur de lave) ; à l'arrière, touret de câble et poteaux couchés (« gen_lines1 »), ou
  * deux tourets et un râtelier de longs poteaux (« gen_lines2 »).
  */
 export function annexesGenerateur(chariot: boolean): Part[] {
@@ -97,6 +98,22 @@ export function annexesGenerateur(chariot: boolean): Part[] {
       { shape: "box", size: [0.01, 0.12, 0.015], pos: [q(sx - 0.3), 1.04, -0.23], rot: [35, 0, 0], color: "black", fine: true },
       { shape: "tube", radius: 0.06, sides: 6, path: [[sx, 1.32, 0.3], [sx, 1.4, 0.52], [q(sx - 0.3), 1.4, 0.56], [q(sx - 0.3), 0.08, 0.56]], bend: 0.1, color: "copper" },
       { shape: "cylinder", sides: 8, radius: 0.1, height: 0.08, pos: [q(sx - 0.3), 0.1, 0.56], color: "steel" },
+    ]),
+  );
+
+  // échangeur de lave (même emplacement que les réservoirs) : cadre, serpentin de cuivre debout, collecteurs, sonde
+  // gainée qui plonge au sol et rougeoie à son bout
+  const heat = annexe(chariot, "gen_lava");
+  const hx = -0.92;
+  out.push(
+    ...heat.fixe([
+      { shape: "box", size: [0.5, 0.08, 1.1], pos: [hx, 0.6, 0.0], color: "rust" },
+      ...[-0.42, 0.42].map((z): Part => ({ shape: "box", size: [0.07, 1.0, 0.07], pos: [hx, 1.1, z], color: "dark" })),
+      { shape: "box", size: [0.1, 0.07, 0.92], pos: [hx, 1.62, 0.0], color: "hazard" },
+      ...[0.82, 0.98, 1.14, 1.3, 1.46].map((y): Part => ({ shape: "torus", radius: 0.22, tube: 0.035, sides: 10, pos: [hx, y, 0.0], color: "copper" })),
+      { shape: "cylinder", sides: 8, radius: 0.05, height: 0.9, pos: [hx, 1.14, 0.0], color: "steel", fine: true },
+      { shape: "tube", radius: 0.06, sides: 6, path: [[hx, 1.5, 0.3], [q(hx - 0.3), 1.5, 0.52], [q(hx - 0.3), 0.08, 0.52]], bend: 0.1, color: "dark" },
+      { shape: "cylinder", sides: 8, radius: 0.1, height: 0.08, pos: [q(hx - 0.3), 0.1, 0.52], color: "amber" },
     ]),
   );
 
