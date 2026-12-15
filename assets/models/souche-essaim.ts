@@ -10,7 +10,7 @@
 // Pivots : pattes « jambe… » ; « tourelle » (faisceau du dard, tête de la murène et du léviathan, torse du
 // béhémoth) ; anneaux « ondule… » de la murène. Le frelon et la nourrice n'ont ni tourelle ni ailes animées.
 import type { ColorName, Model, Part, Vec3 } from "./types.ts";
-import { D, type M3, Rx, Ry, Rz, add, along, app, bille, blob, corne, effile, eul, frame, lame, mul, patte, plaque, pol, quatrePattes, r3, sixPattes, sub, unit, V, vivants, yeux } from "./souche.ts";
+import { D, type M3, Rx, Ry, Rz, add, along, app, bille, blob, corne, effile, eul, frame, lame, mandibules, mul, patte, plaque, pol, quatrePattes, r3, respire, sixPattes, sub, unit, V, vivants, yeux } from "./souche.ts";
 
 // ---------- aides propres à l'essaim ----------
 type Prof = [number, number][];
@@ -71,30 +71,32 @@ const ou = (a: number, i: number, off = 0): Vec3 => surf(OUTRE, OU0, OUM, a, i, 
 const burster: Model = {
   parts: [
     // outre, calice de chair et veines
-    { shape: "lathe", sides: 14, profile: OUTRE, pos: OU0, rot: eul(OUM), color: "acid" },
-    { shape: "lathe", sides: 10, profile: [[0.1, -0.56], [0.38, -0.5], [0.58, -0.3], [0.67, -0.12], [0.63, -0.1]], pos: OU0, rot: eul(OUM), color: "rust" },
-    ...[22, 68, 112, 158, 202, 248, 292, 338].map((a, i) => veine(OUTRE, OU0, OUM, a, 3, i % 2 ? 6 : 7, 0.034, "black", i % 2 ? 9 : -9, { fine: i % 4 === 1 })),
-    ...[45, 315].map((a): Part => ({ shape: "tube", radius: 0.024, sides: 3, path: [ou(a + 32, 5, 0.02), ou(a, 4, 0.03), ou(a - 34, 5, 0.02)], bend: 0, color: "black", fine: true })),
-    // cloques prêtes à crever
-    ...([[80, 4, 0.18], [-84, 4, 0.16], [-124, 4, 0.17]] as [number, number, number][]).map(([a, i, r], k): Part => bille(r, ou(a, i, 0), 1, "acid", { fine: k > 0 })),
-    // écailles écartées par le gonflement le long du dos, membrane marbrée aux flancs
-    ...([[0, 4, 0.3], [0, 6, 0.25], [180, 6, 0.28], [180, 4, 0.31]] as [number, number, number][]).map(([a, i, r], k): Part => {
-      const p = ou(a, i, 0.02);
-      return plaque(r, p, sub(p, add(OU0, [0, 0.05, 0])), [0, 1, -0.4], [k === 1 ? 0.8 : 1, 0.28, k === 1 ? 0.8 : 1], "faction");
-    }),
-    ...([[104, 4, 0.2], [46, 3, 0.22], [150, 6, 0.15]] as [number, number, number][]).map(([a, i, r], k): Part => {
-      const p = ou(a, i, -0.02);
-      return plaque(r, p, sub(p, OU0), [0, 1, 0.2], [1.1, 0.28, 1], "leaf_dark", { mirror: true, fine: k > 0 });
-    }),
-    // griffes de chitine qui serrent l'outre
-    ...[36, 108, 180, 252, 324].map((a, i): Part => lame(ou(a, 1, 0.1), app(OUM, pol(1, a, 0.5)), app(OUM, pol(-0.6, a, 1)), 0.5, 0.15, 0.5, 0.05, "black", { fine: i % 2 === 0 })),
+    ...respire([
+      { shape: "lathe", sides: 14, profile: OUTRE, pos: OU0, rot: eul(OUM), color: "acid" },
+      { shape: "lathe", sides: 10, profile: [[0.1, -0.56], [0.38, -0.5], [0.58, -0.3], [0.67, -0.12], [0.63, -0.1]], pos: OU0, rot: eul(OUM), color: "rust" },
+      ...[22, 68, 112, 158, 202, 248, 292, 338].map((a, i) => veine(OUTRE, OU0, OUM, a, 3, i % 2 ? 6 : 7, 0.034, "black", i % 2 ? 9 : -9, { fine: i % 4 === 1 })),
+      ...[45, 315].map((a): Part => ({ shape: "tube", radius: 0.024, sides: 3, path: [ou(a + 32, 5, 0.02), ou(a, 4, 0.03), ou(a - 34, 5, 0.02)], bend: 0, color: "black", fine: true })),
+      // cloques prêtes à crever
+      ...([[80, 4, 0.18], [-84, 4, 0.16], [-124, 4, 0.17]] as [number, number, number][]).map(([a, i, r], k): Part => bille(r, ou(a, i, 0), 1, "acid", { fine: k > 0 })),
+      // écailles écartées par le gonflement le long du dos, membrane marbrée aux flancs
+      ...([[0, 4, 0.3], [0, 6, 0.25], [180, 6, 0.28], [180, 4, 0.31]] as [number, number, number][]).map(([a, i, r], k): Part => {
+        const p = ou(a, i, 0.02);
+        return plaque(r, p, sub(p, add(OU0, [0, 0.05, 0])), [0, 1, -0.4], [k === 1 ? 0.8 : 1, 0.28, k === 1 ? 0.8 : 1], "faction");
+      }),
+      ...([[104, 4, 0.2], [46, 3, 0.22], [150, 6, 0.15]] as [number, number, number][]).map(([a, i, r], k): Part => {
+        const p = ou(a, i, -0.02);
+        return plaque(r, p, sub(p, OU0), [0, 1, 0.2], [1.1, 0.28, 1], "leaf_dark", { mirror: true, fine: k > 0 });
+      }),
+      // griffes de chitine qui serrent l'outre
+      ...[36, 108, 180, 252, 324].map((a, i): Part => lame(ou(a, 1, 0.1), app(OUM, pol(1, a, 0.5)), app(OUM, pol(-0.6, a, 1)), 0.5, 0.15, 0.5, 0.05, "black", { fine: i % 2 === 0 })),
+    ]),
     // thorax, taille et tête
     blob(0.24, [0, 0.46, 0.1], [0.95, 0.85, 1.25], "black"),
     plaque(0.21, [0, 0.63, 0.22], [0, 1, 0.3], [0, 0, 1], [1.1, 0.32, 1], "faction"),
     bille(0.18, [0, 0.38, 0.5], [0.85, 0.72, 1.35], "black"),
     yeux(0.09, 0.45, 0.6, 0.036),
     bille(0.06, [0, 0.32, 0.7], [1.3, 0.7, 0.9], "acid", { fine: true }),
-    lame([0.07, 0.33, 0.62], [0.3, -0.12, 1], [-1, 0, 0], 0.32, 0.1, 0.5, 0.035, "dry", { mirror: true }),
+    ...mandibules("mandibule", 28, [0.07, 0.33, 0.62], [0.3, -0.12, 1], 0.32, 0.1, 0.5, 0.035, "dry"),
     ...pattes(sixPattes([[0.15, 0.44, 0.3], [0.19, 0.42, 0.06], [0.17, 0.42, -0.14]], [-50, -6, 40], [[52, 0.46], [-64, 0]], 0.03, "black", "rust", "dry")),
   ],
 };
@@ -205,24 +207,26 @@ const noN = (a: number): Vec3 => [Math.sin(a * D), Math.cos(a * D), 0];
 const COLL: Vec3 = [0, 1.0, 0.46];
 const nurse: Model = {
   parts: [
-    { shape: "lathe", sides: 12, profile: [[0, -0.94], [0.28, -0.84], [0.5, -0.58], [0.6, -0.15], [0.56, 0.25], [0.42, 0.62], [0.24, 0.9]], pos: NO, rot: [90, 0, 0], scale: [1, 1, 0.84], color: "rust" },
-    ...[-0.06, -0.86].map((z): Part => ({ shape: "torus", radius: no(90, z)[0], tube: 0.06, sides: 12, pos: [0, NO[1], z], rot: [90, 0, 0], scale: [1, 1, 0.84], color: "faction" })),
-    // mamelles : rang haut et rang bas
-    ...([[0.16, 0.17], [-0.42, 0.23], [-1.0, 0.16]] as [number, number][]).flatMap(([z, r], i): Part[] => {
-      const p = no(58, z, 1.0);
-      return [
-        bille(r, p, 1, "acid", { mirror: true, rot: [0, 20 * i, 0] }),
-        plaque(r * 1.25, add(p, noN(58), -r * 0.25), noN(58), [0, 0, 1], [1, 0.35, 1], "black", { mirror: true, fine: true }),
-        epine(add(p, noN(58), r * 0.75), noN(58), 0.05, 0.11, "rust", { mirror: true, fine: true }, 4),
-      ];
-    }),
-    ...([[-0.14, 0.15], [-0.68, 0.16]] as [number, number][]).map(([z, r]): Part => bille(r, no(104, z, 1.02), [1, 1.2, 1], "acid", { mirror: true, fine: true })),
-    // dos moussu : touffe de frondes couchées vers l'arrière, de part et d'autre de l'échine
-    ...Array.from({ length: 18 }, (_, i): Part => {
-      const z = 0.2 - i * 0.076;
-      const a = [0, -20, 18, -10, 24, -26][i % 6];
-      return pointe(no(a, z, 0.96), [Math.sin(a * D) * 2.2, 0.9, -0.75], [0, 0.6, 1], 0.075, [0.42, 0.34, 0.38][i % 3], 0.02, i % 3 ? "leaf_dark" : "leaf", { fine: i % 3 === 1 });
-    }),
+    ...respire([
+      { shape: "lathe", sides: 12, profile: [[0, -0.94], [0.28, -0.84], [0.5, -0.58], [0.6, -0.15], [0.56, 0.25], [0.42, 0.62], [0.24, 0.9]], pos: NO, rot: [90, 0, 0], scale: [1, 1, 0.84], color: "rust" },
+      ...[-0.06, -0.86].map((z): Part => ({ shape: "torus", radius: no(90, z)[0], tube: 0.06, sides: 12, pos: [0, NO[1], z], rot: [90, 0, 0], scale: [1, 1, 0.84], color: "faction" })),
+      // mamelles : rang haut et rang bas
+      ...([[0.16, 0.17], [-0.42, 0.23], [-1.0, 0.16]] as [number, number][]).flatMap(([z, r], i): Part[] => {
+        const p = no(58, z, 1.0);
+        return [
+          bille(r, p, 1, "acid", { mirror: true, rot: [0, 20 * i, 0] }),
+          plaque(r * 1.25, add(p, noN(58), -r * 0.25), noN(58), [0, 0, 1], [1, 0.35, 1], "black", { mirror: true, fine: true }),
+          epine(add(p, noN(58), r * 0.75), noN(58), 0.05, 0.11, "rust", { mirror: true, fine: true }, 4),
+        ];
+      }),
+      ...([[-0.14, 0.15], [-0.68, 0.16]] as [number, number][]).map(([z, r]): Part => bille(r, no(104, z, 1.02), [1, 1.2, 1], "acid", { mirror: true, fine: true })),
+      // dos moussu : touffe de frondes couchées vers l'arrière, de part et d'autre de l'échine
+      ...Array.from({ length: 18 }, (_, i): Part => {
+        const z = 0.2 - i * 0.076;
+        const a = [0, -20, 18, -10, 24, -26][i % 6];
+        return pointe(no(a, z, 0.96), [Math.sin(a * D) * 2.2, 0.9, -0.75], [0, 0.6, 1], 0.075, [0.42, 0.34, 0.38][i % 3], 0.02, i % 3 ? "leaf_dark" : "leaf", { fine: i % 3 === 1 });
+      }),
+    ]),
     // vrilles nourricières
     ...([[0.5, 0.2, 0.06], [0.46, -0.86, -0.16]] as Vec3[]).flatMap(([x, z, dz]): Part[] => {
       const path: Vec3[] = [[x * 0.8, 0.62, z], [x + 0.18, 0.56, z + dz], [x + 0.22, 0.36, z + dz], [x + 0.14, 0.22, z + dz * 1.4]];
@@ -355,14 +359,16 @@ const moray: Model = {
     blob(0.44, [0, 1.42, 2.1], [0.92, 0.78, 1.3], "black", { parent: "tourelle" }),
     blob(0.32, [0, 1.46, 2.72], [0.82, 0.55, 1.5], "black", { parent: "tourelle" }),
     plaque(0.36, [0, 1.72, 2.2], [0, 1, 0.12], [0, 0, 1], [0.9, 0.3, 1.5], "faction", { parent: "tourelle" }),
-    blob(0.3, [0, 0.96, 2.52], [0.86, 0.42, 1.95], "black", { parent: "tourelle", rot: [20, 0, 0] }),
+    // mâchoire inférieure : charnière sous le crâne (pivot « croc|… », render/creatures.ts), elle s'ouvre encore à la morsure
+    { use: "axe", pos: [0, 1.1, 1.98], pivot: "croc|x,18,tete#machoire" },
+    blob(0.3, [0, 0.96, 2.52], [0.86, 0.42, 1.95], "black", { parent: "croc|x,18,tete#machoire", rot: [20, 0, 0] }),
     bille(0.3, [0, 1.2, 2.18], [1.0, 0.8, 1.1], "rust", { parent: "tourelle", fine: true }),
     bille(0.2, [0, 1.2, 2.42], [1.1, 0.8, 0.9], "acid", { parent: "tourelle" }),
     // crocs : deux rangs et les grands crochets du bout
     ...[2.5, 2.72, 2.92].map((z, i): Part => epine([0.2 - i * 0.025, 1.36, z], [0.1, -1, 0.1], 0.05, 0.3, "dry", { parent: "tourelle", mirror: true, fine: i !== 1 }, 4)),
     epine([0.09, 1.38, 3.1], [0, -1, 0.15], 0.06, 0.42, "dry", { parent: "tourelle", mirror: true }, 4),
-    ...[2.4, 2.64, 2.86].map((z, i): Part => epine([0.2 - i * 0.02, 1.0 - i * 0.07, z], [0.15, 1, 0.05], 0.05, 0.28, "dry", { parent: "tourelle", mirror: true, fine: i !== 1 }, 4)),
-    epine([0.07, 0.8, 3.02], [0, 1, 0.3], 0.055, 0.38, "dry", { parent: "tourelle", mirror: true }, 4),
+    ...[2.4, 2.64, 2.86].map((z, i): Part => epine([0.2 - i * 0.02, 1.0 - i * 0.07, z], [0.15, 1, 0.05], 0.05, 0.28, "dry", { parent: "croc|x,18,tete#machoire", mirror: true, fine: i !== 1 }, 4)),
+    epine([0.07, 0.8, 3.02], [0, 1, 0.3], 0.055, 0.38, "dry", { parent: "croc|x,18,tete#machoire", mirror: true }, 4),
     // yeux sous des arcades d'os
     bille(0.075, [0.3, 1.6, 2.42], 1, "amber", { parent: "tourelle", mirror: true }),
     epine([0.27, 1.66, 2.5], [0.5, 0.45, -1], 0.08, 0.55, "dry", { parent: "tourelle", mirror: true }, 4),
@@ -488,12 +494,13 @@ const leviathan: Model = {
     plaque(0.95, [0, 2.14, 2.74], [0, 1, 0.14], [0, 0, 1], [1.0, 0.28, 1.0], "faction", { parent: "tourelle" }),
     plaque(0.52, [0, 2.1, 3.72], [0, 1, 0.55], [0, -0.5, 1], [1.2, 0.42, 1.05], "dry", { parent: "tourelle" }),
     epine([0, 2.2, 3.66], [0, 1, 0.5], 0.17, 0.75, "dry", { parent: "tourelle" }),
-    // mâchoire inférieure en pelle, gueule lumineuse
-    { shape: "lathe", sides: 11, profile: [[0.1, -0.46], [0.66, -0.42], [1.06, -0.06], [1.2, 0.42], [1.1, 0.5]], pos: [0, 0.72, 2.98], scale: [1.04, 1, 1.36], color: "black", parent: "tourelle" },
-    bille(0.95, [0, 0.92, 2.98], [1.08, 0.3, 1.32], "rust", { parent: "tourelle" }),
+    // mâchoire inférieure en pelle (charnière sous la nuque, pivot « croc|… », render/creatures.ts), gueule lumineuse
+    { use: "axe", pos: [0, 1.0, 1.9], pivot: "croc|x,14,tete#machoire" },
+    { shape: "lathe", sides: 11, profile: [[0.1, -0.46], [0.66, -0.42], [1.06, -0.06], [1.2, 0.42], [1.1, 0.5]], pos: [0, 0.72, 2.98], scale: [1.04, 1, 1.36], color: "black", parent: "croc|x,14,tete#machoire" },
+    bille(0.95, [0, 0.92, 2.98], [1.08, 0.3, 1.32], "rust", { parent: "croc|x,14,tete#machoire" }),
     bille(0.72, [0, 1.26, 2.9], [1.2, 0.42, 1.3], "acid", { parent: "tourelle" }),
     // défenses et crocs
-    ...([[15, 1.15, 0.17], [40, 0.8, 0.14], [64, 0.66, 0.13], [86, 0.5, 0.12]] as [number, number, number][]).map(([a, h, r], i): Part => epine(V(Math.sin(a * D) * 1.18, 1.08, 2.96 + Math.cos(a * D) * 1.54), [Math.sin(a * D) * 0.4, 1, Math.cos(a * D) * 0.2], r, h, "dry", { parent: "tourelle", mirror: true, fine: i === 2 })),
+    ...([[15, 1.15, 0.17], [40, 0.8, 0.14], [64, 0.66, 0.13], [86, 0.5, 0.12]] as [number, number, number][]).map(([a, h, r], i): Part => epine(V(Math.sin(a * D) * 1.18, 1.08, 2.96 + Math.cos(a * D) * 1.54), [Math.sin(a * D) * 0.4, 1, Math.cos(a * D) * 0.2], r, h, "dry", { parent: "croc|x,14,tete#machoire", mirror: true, fine: i === 2 })),
     ...[[0.2, 4.06], [0.56, 3.82], [0.84, 3.4]].map(([x, z], i): Part => epine([x, 1.62, z], [0.1, -1, 0.1], 0.12, 0.56 - i * 0.06, "dry", { parent: "tourelle", mirror: true, fine: i === 1 }, 4)),
     // yeux et arcades
     bille(0.16, [0.8, 1.98, 3.36], 1, "amber", { parent: "tourelle", mirror: true }),
@@ -505,8 +512,8 @@ const leviathan: Model = {
     bille(0.2, [0.66, 2.76, 4.3], [1, 1.2, 1], "acid", { parent: "tourelle", mirror: true, fine: true }),
     // petits crocs entre les grands (haut et bas), barbillons, écailles du crâne
     ...[24, 50].map((a): Part => epine(V(Math.sin(a * D) * 0.98, 1.36, 2.98 + Math.cos(a * D) * 1.3), [0, -1, 0.15], 0.05, 0.26, "dry", { parent: "tourelle", mirror: true, fine: true }, 4)),
-    ...[28, 52, 75].map((a): Part => epine(V(Math.sin(a * D) * 1.1, 1.06, 2.98 + Math.cos(a * D) * 1.44), [Math.sin(a * D) * 0.3, 1, 0.1], 0.05, 0.24, "dry", { parent: "tourelle", mirror: true, fine: true }, 4)),
-    ...corne([[0.62, 0.42, 3.7], [0.76, 0.16, 3.86], [0.84, 0.06, 3.62]], 0.045, 2, "rust", { parent: "tourelle", mirror: true, fine: true }, "dry", 0.5),
+    ...[28, 52, 75].map((a): Part => epine(V(Math.sin(a * D) * 1.1, 1.06, 2.98 + Math.cos(a * D) * 1.44), [Math.sin(a * D) * 0.3, 1, 0.1], 0.05, 0.24, "dry", { parent: "croc|x,14,tete#machoire", mirror: true, fine: true }, 4)),
+    ...corne([[0.62, 0.42, 3.7], [0.76, 0.16, 3.86], [0.84, 0.06, 3.62]], 0.045, 2, "rust", { parent: "croc|x,14,tete#machoire", mirror: true, fine: true }, "dry", 0.5),
     ...[2.5, 2.2].map((z, i): Part => plaque(0.32 - i * 0.04, V(0.92 - i * 0.04, 1.84 - i * 0.06, z), [1, 0.9, -0.1], [0, 0, 1], [0.9, 0.3, 1.25], "black", { parent: "tourelle", mirror: true, fine: i > 0 })),
   ],
 };

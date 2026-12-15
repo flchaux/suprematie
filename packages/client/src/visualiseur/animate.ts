@@ -9,6 +9,7 @@ import { ankleKnee, halfStride, isHip, kneeHip, legAngles, legFold, type LegFold
 import { splayLegs, splayMatrix } from "../render/splayLegs.ts";
 import { kneelDrop, legFolds, legMatrix } from "../render/legChain.ts";
 import { leafAngle } from "../render/gateAnim.ts";
+import { biteMatrix, bitePhase, breathScale, isBreath, parseBite, type Bite } from "../render/creatures.ts";
 
 export type AnimKey = "rest" | "move" | "aim" | "fire" | "deploy" | "work" | "open";
 export interface Anim { key: AnimKey; label: string }
@@ -42,6 +43,10 @@ export interface PivotRole {
   splay: Splay | null;
   /** porte (« porte|… ») : ses étapes d'ouverture, null sinon (render/sorties.ts) */
   door: DepStep[] | null;
+  /** mâchoire ou mandibule (« croc|… », render/creatures.ts), null sinon */
+  bite: Bite | null;
+  /** ventre ou sac qui respire (« souffle… ») */
+  breath: boolean;
 }
 
 export function pivotRoles(built: BuiltModel): PivotRole[] {
@@ -76,12 +81,14 @@ export function pivotRoles(built: BuiltModel): PivotRole[] {
       leaf: /^battant_g/.test(name) ? 1 : /^battant_d/.test(name) ? -1 : 0,
       splay: splays.get(name) ?? null,
       door: parseDoor(name),
+      bite: parseBite(name),
+      breath: isBreath(name),
     };
   });
 }
 
 /** Pièce qui suit le haut du corps (tourelle) : ni rôle particulier ni pièce fixe. */
-const aims = (r: PivotRole) => !r.fixed && !r.spin && !r.wave && !r.leg && !r.mode && !r.slide && !r.dep && !r.wheel && !r.leaf && !r.door;
+const aims = (r: PivotRole) => !r.fixed && !r.spin && !r.wave && !r.leg && !r.mode && !r.slide && !r.dep && !r.wheel && !r.leaf && !r.door && !r.bite && !r.breath;
 
 /**
  * Animations que le modèle peut jouer, « Repos » d'abord. `building` : classe du bâtiment (`BClass`), ou null pour une
@@ -100,10 +107,12 @@ export function animsFor(roles: PivotRole[], building: { turret: boolean } | nul
   }
   const legs = roles.some((r) => r.leg);
   if (legs || roles.some((r) => r.wheel || r.slide || r.wave || r.mode === 1)) out.push({ key: "move", label: legs ? "Marche" : roles.some((r) => r.wave) ? "Reptation" : "Rouler" });
-  if (roles.some(aims) || roles.some((r) => r.recoil || r.strike)) out.push({ key: "aim", label: "Viser" });
+  if (roles.some(aims) || roles.some((r) => r.recoil || r.strike || r.bite?.head)) out.push({ key: "aim", label: "Viser" });
   const fire = roles.some((r) => r.recoil);
-  const strike = roles.some((r) => r.strike);
-  if (fire || strike) out.push({ key: "fire", label: fire && strike ? "Tir et frappe" : fire ? "Tir" : "Frappe" });
+  // (mâchoires et mandibules : elles mordent au tir)
+  const strike = roles.some((r) => r.strike || r.bite);
+  const bite = !roles.some((r) => r.strike);
+  if (fire || strike) out.push({ key: "fire", label: fire && strike ? "Tir et frappe" : fire ? "Tir" : bite ? "Morsure" : "Frappe" });
   if (roles.some((r) => r.dep || r.mode === 2 || r.mode === 3)) out.push({ key: "deploy", label: "Déploiement" });
   if (roles.some((r) => r.door)) out.push({ key: "open", label: "Ouvrir et fermer" });
   return out;
@@ -233,6 +242,11 @@ export function pivotMatrix(r: PivotRole, st: AnimState, s: number, turretAt: TH
     out.multiply(M.makeRotationY(st.torso));
     const k = recoilPhase(st.hitAge, r.recoil.T);
     if (k > 0) out.multiply(M.makeTranslation(r.recoil.x * k, r.recoil.y * k, r.recoil.z * k));
+  } else if (r.bite) {
+    biteMatrix(out, r.bite, o, turretAt, st.torso, bitePhase(st.hitAge), 1);
+  } else if (r.breath) {
+    const b = breathScale(st.t, 0);
+    out.multiply(M.makeScale(b, b, b));
   } else if (r.wheel > 0) {
     out.multiply(M.makeRotationX(wheelAngle(st.dist, r.wheel * s)));
   } else if (r.splay) {

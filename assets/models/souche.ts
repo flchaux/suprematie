@@ -288,6 +288,27 @@ export function lame(base: Vec3, f: Vec3, c: Vec3, L: number, W: number, curve: 
   return { shape: "extrude", profile: croissant(L, W, curve), depth: thick, pos: V(...base), rot: eul(frame(f, c)), color, ...extra };
 }
 
+/**
+ * Ventre, sac ou outre qui respire (pivot « souffle… », render/creatures.ts) : la première pièce porte le pivot (sa
+ * position est le centre du gonflement), les suivantes lui sont attachées.
+ */
+export function respire(parts: Part[], name = "souffle"): Part[] {
+  return parts.map((p, i): Part => (i === 0 ? { ...p, pivot: name } : { ...p, parent: name }));
+}
+
+/**
+ * Paire de mandibules qui mordent : la lame droite (`base` en x > 0, courbée vers l'intérieur) et sa symétrique,
+ * chacune sur son pivot « croc|y,±DEG#nom_d / _g » (render/creatures.ts) : la charnière est la base de la lame, et
+ * la pointe part vers l'extérieur quand la bête mord. `head` : mandibules de la tête (pivot « tourelle »), qui vise.
+ */
+export function mandibules(name: string, deg: number, base: Vec3, f: Vec3, L: number, W: number, curve: number, thick: number, color: ColorName, head = false, extra: Partial<Part> = {}): Part[] {
+  const t = head ? ",tete" : "";
+  return [
+    lame(base, f, [-1, 0, 0], L, W, curve, thick, color, { ...extra, pivot: `croc|y,${deg}${t}#${name}_d` }),
+    lame([-base[0], base[1], base[2]], [-f[0], f[1], f[2]], [1, 0, 0], L, W, curve, thick, color, { ...extra, pivot: `croc|y,${-deg}${t}#${name}_g` }),
+  ];
+}
+
 /** Plaque de chitine facettée (bille aplatie) posée en `pos`, normale `nrm`, allongée selon `f` : `sc` = [largeur, épaisseur, longueur]. */
 export function plaque(r: number, pos: Vec3, nrm: Vec3, f: Vec3, sc: Vec3, color: ColorName, extra: Partial<Part> = {}): Part {
   // repère : x local = largeur, y local = normale, z local = longueur (selon f)
@@ -642,17 +663,19 @@ const CRETE_P: Vec3 = [0, 1.4, 0.8];
 const crete = (x: number, y: number): Vec3 => add(CRETE_P, app(CRETE_M, [x * 0.68, y * 0.82, 0]));
 const queen: Model = {
   parts: [
-    // abdomen pondeur
-    blob(0.82, AB, [0.95, 0.74, 1.15], "leaf_dark"),
-    ...[-1.08, -1.72].map((z, i): Part => ({ shape: "torus", radius: r3(AB_R[0] * abK(z) + 0.02), tube: 0.08, sides: 12, pos: [0, AB[1], z], rot: [90, 0, 0], scale: [1, 1, 0.78], color: "black", fine: i > 0 })),
-    ...[-1.38, -1.98, -0.8].map((z, i): Part => bille(0.13, V(AB_R[0] * abK(z) * 0.93, AB[1] - 0.04, z), [0.55, 0.9, 1.35], "acid", { mirror: true, fine: i > 0 })),
-    ...[-0.86, -1.4, -2.02].map((z, i): Part => {
-      const k = abK(z);
-      const slope = -((z - AB[2]) / AB_R[2] ** 2) * AB_R[1] / k;
-      return plaque(0.42, V(0, AB[1] + AB_R[1] * k + 0.01, z), [0, 1, -slope], [0, slope, 1], [1.15 * Math.max(0.6, k), 0.24, 0.72], "faction", { fine: i > 1 });
-    }),
-    ...[-1.1, -1.7].map((z): Part => ({ shape: "cone", sides: 5, radius: 0.07, height: 0.34, pos: V(0, AB[1] + AB_R[1] * abK(z) + 0.14, z), rot: along([0, 1, -0.7]), color: "dry", fine: true })),
-    ...effile([[0, 0.92, -2.3], [0, 0.72, -2.52], [0, 0.42, -2.5]], 0.17, 0.11, "black", {}, "dry", 5),
+    // abdomen pondeur, qui respire
+    ...respire([
+      blob(0.82, AB, [0.95, 0.74, 1.15], "leaf_dark"),
+      ...[-1.08, -1.72].map((z, i): Part => ({ shape: "torus", radius: r3(AB_R[0] * abK(z) + 0.02), tube: 0.08, sides: 12, pos: [0, AB[1], z], rot: [90, 0, 0], scale: [1, 1, 0.78], color: "black", fine: i > 0 })),
+      ...[-1.38, -1.98, -0.8].map((z, i): Part => bille(0.13, V(AB_R[0] * abK(z) * 0.93, AB[1] - 0.04, z), [0.55, 0.9, 1.35], "acid", { mirror: true, fine: i > 0 })),
+      ...[-0.86, -1.4, -2.02].map((z, i): Part => {
+        const k = abK(z);
+        const slope = -((z - AB[2]) / AB_R[2] ** 2) * AB_R[1] / k;
+        return plaque(0.42, V(0, AB[1] + AB_R[1] * k + 0.01, z), [0, 1, -slope], [0, slope, 1], [1.15 * Math.max(0.6, k), 0.24, 0.72], "faction", { fine: i > 1 });
+      }),
+      ...[-1.1, -1.7].map((z): Part => ({ shape: "cone", sides: 5, radius: 0.07, height: 0.34, pos: V(0, AB[1] + AB_R[1] * abK(z) + 0.14, z), rot: along([0, 1, -0.7]), color: "dry", fine: true })),
+      ...effile([[0, 0.92, -2.3], [0, 0.72, -2.52], [0, 0.42, -2.5]], 0.17, 0.11, "black", {}, "dry", 5),
+    ]),
     // taille et thorax de chitine, tubes dorsaux
     bille(0.25, [0, 1.0, -0.52], [1, 0.9, 1.25], "black", { fine: true }),
     blob(0.5, [0, 1.05, 0.02], [1.0, 0.82, 1.15], "black"),
@@ -675,7 +698,7 @@ const queen: Model = {
     yeux(0.13, 1.33, 1.24, 0.05, "amber", { parent: "tourelle" }),
     yeux(0.2, 1.27, 1.12, 0.04, "amber", { parent: "tourelle", fine: true }),
     bille(0.1, [0, 1.1, 1.4], [1.4, 0.7, 0.8], "acid", { parent: "tourelle", fine: true }),
-    lame([0.14, 1.1, 1.2], [0.12, -0.12, 1], [-1, 0, 0], 0.5, 0.15, 0.4, 0.05, "dry", { parent: "tourelle", mirror: true }),
+    ...mandibules("mandibule", 24, [0.14, 1.1, 1.2], [0.12, -0.12, 1], 0.5, 0.15, 0.4, 0.05, "dry", true),
     // pattes
     ...sixPattes([[0.42, 1.0, 0.36], [0.5, 0.98, 0.0], [0.44, 0.98, -0.36]], [-42, 2, 42], [[48, 0.74], [-64, 1.0], [-88, 0]], 0.07, "black", "leaf_dark", "dry", "dry"),
   ],
@@ -688,13 +711,15 @@ const COSSE: [number, number][] = [[0, 0], [0.17, 0.04], [0.25, 0.18], [0.24, 0.
 const CS0: Vec3 = [0, 0.74, -0.3];
 const sower: Model = {
   parts: [
-    blob(0.38, [0, 0.5, -0.25], [1, 0.72, 1.3], "leaf_dark"),
-    plaque(0.38, [0, 0.72, -0.12], [0, 1, 0.15], [0, 0, 1], [1.05, 0.28, 1.05], "black"),
-    plaque(0.26, [0, 0.74, -0.62], [0, 1, -0.6], [0, 0.6, 1], [1.05, 0.3, 0.9], "faction"),
+    ...respire([
+      blob(0.38, [0, 0.5, -0.25], [1, 0.72, 1.3], "leaf_dark"),
+      plaque(0.38, [0, 0.72, -0.12], [0, 1, 0.15], [0, 0, 1], [1.05, 0.28, 1.05], "black"),
+      plaque(0.26, [0, 0.74, -0.62], [0, 1, -0.6], [0, 0.6, 1], [1.05, 0.3, 0.9], "faction"),
+    ]),
     bille(0.25, [0, 0.55, 0.2], [1, 0.85, 1], "black"),
     blob(0.2, [0, 0.56, 0.5], [0.85, 0.72, 1.35], "leaf_dark"),
     yeux(0.1, 0.64, 0.66, 0.04),
-    lame([0.08, 0.5, 0.7], [0.12, -0.1, 1], [-1, 0, 0], 0.26, 0.09, 0.45, 0.035, "dry", { mirror: true }),
+    ...mandibules("mandibule", 26, [0.08, 0.5, 0.7], [0.12, -0.1, 1], 0.26, 0.09, 0.45, 0.035, "dry"),
     ...effile([[0.09, 0.68, 0.52], [0.17, 0.84, 0.38], [0.22, 0.9, 0.16]], 0.03, 0.022, "dry", { mirror: true, fine: true }),
     // cosse de graines et crochets
     { shape: "lathe", sides: 10, profile: COSSE, pos: CS0, color: "wood" },
@@ -713,7 +738,7 @@ const GN: Vec3 = [0, 0.5, -0.35];
 const gnTop = (z: number): number => GN[1] + 0.2 * Math.sqrt(Math.max(0.05, 1 - ((z - GN[2]) / 0.5) ** 2));
 const gnawer: Model = {
   parts: [
-    blob(0.33, GN, [0.85, 0.62, 1.5], "rust"),
+    ...respire([blob(0.33, GN, [0.85, 0.62, 1.5], "rust")]),
     bille(0.29, [0, 0.55, 0.15], [1, 0.8, 1], "black"),
     ...[0.12, -0.22, -0.55].map((z, i): Part => plaque(0.22 - i * 0.02, V(0, (z > 0 ? 0.74 : gnTop(z)) + 0.01, z), [0, 1, -0.25], [0, 0, 1], [1.1, 0.3, 0.9], "faction")),
     ...[-0.05, -0.38, -0.7].map((z, i): Part => ({ shape: "cone", sides: 5, radius: 0.055, height: 0.36 - i * 0.06, pos: V(0, (z > -0.1 ? 0.78 : gnTop(z)) + 0.1, z - 0.08), rot: along([0, 1, -0.9]), color: "dry" })),
@@ -723,7 +748,7 @@ const gnawer: Model = {
     yeux(0.11, 0.6, 0.74, 0.04),
     yeux(0.15, 0.56, 0.64, 0.032, "amber", { fine: true }),
     bille(0.08, [0, 0.45, 0.88], [1.4, 0.6, 0.8], "acid"),
-    lame([0.12, 0.46, 0.74], [0.3, -0.05, 1], [-1, 0, 0], 0.44, 0.14, 0.5, 0.045, "dry", { mirror: true }),
+    ...mandibules("mandibule", 28, [0.12, 0.46, 0.74], [0.3, -0.05, 1], 0.44, 0.14, 0.5, 0.045, "dry"),
     ...sixPattes([[0.2, 0.5, 0.2], [0.24, 0.48, -0.12], [0.22, 0.48, -0.45]], [-48, 5, 48], [[46, 0.44], [-68, 0]], 0.04, "black", "rust", "dry", "dry"),
   ],
 };
@@ -740,11 +765,14 @@ const spitter: Model = {
   parts: [
     blob(0.48, [0, 0.72, -0.15], [0.95, 0.68, 1.2], "leaf_dark"),
     plaque(0.26, [0.27, 0.9, 0.2], [0.6, 1, 0.3], [0, 0, 1], [0.85, 0.35, 1.1], "black", { mirror: true }),
-    { shape: "lathe", sides: 16, profile: ACIDE, pos: SAC0, color: "acid" },
-    ...[0, 90, 180, 270].map((a, i) => meridien(ACIDE, SAC0, a + 45, 0.02, 1, 5, 0.055, "black", { fine: i % 2 === 1 })),
-    { shape: "lathe", sides: 12, profile: CALOTTE, pos: SAC0, color: "black" },
-    { shape: "torus", radius: 0.42, tube: 0.05, sides: 12, pos: add(SAC0, [0, 0.58, 0]), color: "faction" },
-    ...[0, 90, 180, 270].map((a): Part => ({ shape: "cone", sides: 5, radius: 0.05, height: 0.26, pos: add(SAC0, pol(0.3, a + 45, 0.84)), rot: along(add(pol(0.8, a + 45, 0), [0, 1, 0])), color: "dry", fine: true })),
+    // sac d'acide qui respire (il gonfle depuis sa base, sur le dos)
+    ...respire([
+      { shape: "lathe", sides: 16, profile: ACIDE, pos: SAC0, color: "acid" },
+      ...[0, 90, 180, 270].map((a, i) => meridien(ACIDE, SAC0, a + 45, 0.02, 1, 5, 0.055, "black", { fine: i % 2 === 1 })),
+      { shape: "lathe", sides: 12, profile: CALOTTE, pos: SAC0, color: "black" },
+      { shape: "torus", radius: 0.42, tube: 0.05, sides: 12, pos: add(SAC0, [0, 0.58, 0]), color: "faction" },
+      ...[0, 90, 180, 270].map((a): Part => ({ shape: "cone", sides: 5, radius: 0.05, height: 0.26, pos: add(SAC0, pol(0.3, a + 45, 0.84)), rot: along(add(pol(0.8, a + 45, 0), [0, 1, 0])), color: "dry", fine: true })),
+    ]),
     // cou et tête
     bille(0.2, [0, 0.82, 0.38], 1, "leaf_dark", { pivot: "tourelle" }),
     { shape: "tube", radius: 0.11, sides: 8, path: [[0, 0.82, 0.38], [0, 1.35, 0.55], [0, 1.64, 0.8], [0, 1.66, 1.05]], bend: 0.3, color: "leaf_dark", parent: "tourelle" },

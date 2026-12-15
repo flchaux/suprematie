@@ -13,7 +13,7 @@
 // « porte|… », ouvertes quand une bête ou un œuf sort).
 import type { Model, Part, Vec3 } from "./types.ts";
 import { tripode } from "./tripode.ts";
-import { levres } from "./souche.ts";
+import { levres, respire } from "./souche.ts";
 
 const r3 = (v: number): number => +v.toFixed(3);
 
@@ -94,19 +94,35 @@ function patte(name: string, side: 1 | -1, hip: Vec3, yaw: number, big: boolean)
   });
 }
 
+/**
+ * Mandibule du mordeur, côté droit (`side` = 1) ou gauche : charnière (pivot « croc|y,±28#… », render/creatures.ts)
+ * à la base du crochet ; la pointe part vers l'extérieur à la morsure.
+ */
+function mandibule(side: 1 | -1): Part[] {
+  const name = `croc|y,${28 * side}#mandibule_${side === 1 ? "d" : "g"}`;
+  const parts: Part[] = [
+    { use: "axe", pos: [0.22, 0.62, 1.0], pivot: name },
+    { shape: "cylinder", sides: 4, radius: 0.08, radiusTop: 0.06, height: 0.32, pos: [0.22, 0.62, 1.16], rot: [90, 0, 18], color: "dark", parent: name },
+    { shape: "cone", sides: 4, radius: 0.065, height: 0.36, pos: [0.15, 0.62, 1.46], rot: [90, 0, 48], color: "light", parent: name },
+  ];
+  return side === 1 ? parts : parts.map(gauche);
+}
+
 /** Mordeur au stade 1 (petit), 2 (adulte) ou 3 (grand). */
 function mordeur(stade: 1 | 2 | 3): Model {
   const big = stade === 3;
   const parts: Part[] = [
-    // ---- abdomen annelé ----
-    { shape: "sphere", radius: 0.62, detail: 0, pos: [0, 0.78, -0.95], scale: [0.95, 0.72, 1.3], color: "dark" },
-    { shape: "box", size: [1.0, 0.2, 0.46], pos: [0, 1.16, -0.55], rot: [-4, 0, 0], color: "faction" },
-    { shape: "box", size: [0.9, 0.2, 0.44], pos: [0, 1.1, -0.98], rot: [-14, 0, 0], color: "faction" },
-    { shape: "box", size: [0.7, 0.18, 0.4], pos: [0, 0.94, -1.38], rot: [-34, 0, 0], color: "faction" },
-    // jointure claire entre les anneaux
-    { shape: "box", size: [0.86, 0.06, 0.06], pos: [0, 1.2, -0.77], color: "rust" },
-    // dard de queue
-    { shape: "cone", sides: 4, radius: 0.12, height: 0.42, pos: [0, 0.66, -1.72], rot: [-110, 0, 0], color: "light" },
+    // ---- abdomen annelé, qui respire (pivot « souffle », render/creatures.ts) ----
+    ...respire([
+      { shape: "sphere", radius: 0.62, detail: 0, pos: [0, 0.78, -0.95], scale: [0.95, 0.72, 1.3], color: "dark" },
+      { shape: "box", size: [1.0, 0.2, 0.46], pos: [0, 1.16, -0.55], rot: [-4, 0, 0], color: "faction" },
+      { shape: "box", size: [0.9, 0.2, 0.44], pos: [0, 1.1, -0.98], rot: [-14, 0, 0], color: "faction" },
+      { shape: "box", size: [0.7, 0.18, 0.4], pos: [0, 0.94, -1.38], rot: [-34, 0, 0], color: "faction" },
+      // jointure claire entre les anneaux
+      { shape: "box", size: [0.86, 0.06, 0.06], pos: [0, 1.2, -0.77], color: "rust" },
+      // dard de queue
+      { shape: "cone", sides: 4, radius: 0.12, height: 0.42, pos: [0, 0.66, -1.72], rot: [-110, 0, 0], color: "light" },
+    ]),
     // ---- thorax ----
     { shape: "sphere", radius: 0.5, detail: 0, pos: [0, 0.84, 0.1], scale: [1.0, 0.78, 0.95], color: "rust" },
     { shape: "bevel", size: [0.98, 0.22, 0.78], pos: [0, 1.18, 0.1], color: "faction", bevel: 0.08 },
@@ -121,10 +137,10 @@ function mordeur(stade: 1 | 2 | 3): Model {
     { shape: "wedge", size: [0.76, 0.2, 0.56], pos: [0, 1.08, 0.74], rot: [8, 0, 0], color: "faction" },
     // yeux ambrés lumineux
     { shape: "box", size: [0.13, 0.1, 0.06], pos: [0.2, 0.95, 1.06], rot: [0, 20, 0], color: "amber", mirror: true },
-    // gueule et mandibules (crochets qui se referment vers l'avant)
+    // gueule et mandibules (crochets qui se referment vers l'avant ; ils s'ouvrent quand la bête mord)
     { shape: "box", size: [0.3, 0.16, 0.1], pos: [0, 0.64, 1.07], color: "red" },
-    { shape: "cylinder", sides: 4, radius: 0.08, radiusTop: 0.06, height: 0.32, pos: [0.22, 0.62, 1.16], rot: [90, 0, 18], color: "dark", mirror: true },
-    { shape: "cone", sides: 4, radius: 0.065, height: 0.36, pos: [0.15, 0.62, 1.46], rot: [90, 0, 48], color: "light", mirror: true },
+    ...mandibule(1),
+    ...mandibule(-1),
     // ---- six pattes (trépied alterné) ----
     ...patte("jambe_t_d", 1, [0.42, 0.82, 0.42], -38, big),
     ...patte("jambe_t_g", -1, [0.42, 0.82, 0.42], -38, big),

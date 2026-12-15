@@ -16,7 +16,7 @@
 // membrane (le jeu dessine lui-même la bulle de son bouclier).
 import type { ColorName, Model, Part, Vec3 } from "./types.ts";
 import { SOUCHE_GIANT_MODELS } from "./souche-geants.ts";
-import { D, Rx, SIX_PATTES, add, along, app, bille, blob, chaine, corne, effile, eul, feuille, frame, grappe, lame, meridien, plaque, pol, r3, racine, sixPattes, sub, tentacule, tertre, unit, V, vivants, yeux } from "./souche.ts";
+import { D, Rx, SIX_PATTES, add, along, app, bille, blob, chaine, corne, effile, eul, feuille, frame, grappe, lame, mandibules, meridien, plaque, pol, r3, racine, respire, sixPattes, sub, tentacule, tertre, unit, V, vivants, yeux } from "./souche.ts";
 
 type Prof = [number, number][];
 
@@ -57,7 +57,8 @@ const greatSpitter: Model = {
     plaque(0.34, [0.36, 0.98, 0.3], [0.6, 1, 0.3], [0, 0, 1], [0.9, 0.35, 1.1], "black", { mirror: true }),
     plaque(0.3, [0, 0.98, 0.42], [0, 1, 0.4], [0, -0.3, 1], [1.1, 0.3, 0.9], "faction"),
     plaque(0.26, [0.56, 0.72, -0.5], [1, 0.5, -0.2], [0, 0, 1], [0.8, 0.35, 1.2], "black", { mirror: true, fine: true }),
-    ...GS_SACS.flatMap(([o, k], i) => sac(o, k, i > 0)),
+    // sacs d'acide qui respirent (pivots « souffle… », render/creatures.ts)
+    ...GS_SACS.flatMap(([o, k], i) => respire(sac(o, k, i > 0), i ? `souffle_${i + 1}` : "souffle")),
     // côtes noires qui serrent les sacs
     ...[-1, 1].map((s): Part => ({ shape: "tube", radius: 0.06, sides: 5, path: [[s * 0.6, 0.86, 0.1], [s * 0.72, 1.4, -0.3], [s * 0.36, 1.72, -0.66], [0, 1.8, -0.7]], bend: 0.2, color: "black", fine: true })),
     // cou et tête
@@ -214,12 +215,12 @@ const crusher: Model = {
     // double crête d'épines
     ...[0.62, 0.14, -0.34, -0.82].map((z, i): Part => epine(V(0.32, domTop(z) - 0.06, z), [0.25, 1, -0.45], 0.11, 0.5 - i * 0.04, "dry", { mirror: true })),
     ...[0.38, -0.58].map((z): Part => bille(0.14, [1.1, 0.5, z], [0.4, 0.55, 1.6], "acid", { mirror: true, fine: true })),
-    // tête et mâchoires
+    // tête et mâchoires (la grande paire mord : pivots « croc|… », render/creatures.ts)
     bille(0.34, [0, 0.66, 1.2], 1, "black", { pivot: "tourelle" }),
+    ...mandibules("machoire", 22, [0.32, 0.72, 1.72], [0.15, 0.02, 1], 0.78, 0.34, 0.55, 0.12, "dry", true),
     blob(0.46, [0, 0.7, 1.46], [1.15, 0.72, 0.9], "black", TOUR),
     plaque(0.38, [0, 0.98, 1.42], [0, 1, 0.5], [0, -0.3, 1], [1.2, 0.34, 0.95], "faction", TOUR),
     ...[-1, 1].flatMap((s): Part[] => [
-      lame([s * 0.32, 0.72, 1.72], [s * 0.15, 0.02, 1], [-s, 0, 0], 0.78, 0.34, 0.55, 0.12, "dry", TOUR),
       lame([s * 0.26, 0.48, 1.68], [s * 0.1, -0.12, 1], [-s, 0.2, 0], 0.62, 0.28, 0.5, 0.1, "dry", { ...TOUR, fine: true }),
       epine([s * 0.46, 0.62, 1.56], [s * 0.7, -0.2, 0.8], 0.09, 0.46, "dry", TOUR),
     ]),
@@ -289,15 +290,17 @@ const maN = (a: number): Vec3 => [Math.sin(a * D), Math.cos(a * D), 0];
 const MA_COLL: Vec3 = [0, 1.16, 0.56];
 const matron: Model = {
   parts: [
-    { shape: "lathe", sides: 14, profile: [[0, -1.1], [0.32, -1.0], [0.58, -0.68], [0.72, -0.18], [0.68, 0.3], [0.5, 0.74], [0.3, 1.06]], pos: MA0, rot: [90, 0, 0], scale: [1, 1, 0.84], color: "rust" },
-    ...[0.1, -0.56, -1.2].map((z, i): Part => ({ shape: "torus", radius: ma(90, z)[0], tube: 0.07, sides: 12, pos: [0, MA0[1], z], rot: [90, 0, 0], scale: [1, 1, 0.84], color: "faction", fine: i === 2 })),
-    ...([[0.28, 0.13], [-0.24, 0.15], [-0.84, 0.14], [-1.36, 0.11]] as [number, number][]).flatMap(([z, r], i): Part[] => [
-      bille(r, ma(58, z), 1, "acid", { mirror: true }),
-      plaque(r * 1.25, add(ma(58, z), maN(58), -r * 0.25), maN(58), [0, 0, 1], [1, 0.35, 1], "black", { mirror: true, fine: i > 1 }),
+    ...respire([
+      { shape: "lathe", sides: 14, profile: [[0, -1.1], [0.32, -1.0], [0.58, -0.68], [0.72, -0.18], [0.68, 0.3], [0.5, 0.74], [0.3, 1.06]], pos: MA0, rot: [90, 0, 0], scale: [1, 1, 0.84], color: "rust" },
+      ...[0.1, -0.56, -1.2].map((z, i): Part => ({ shape: "torus", radius: ma(90, z)[0], tube: 0.07, sides: 12, pos: [0, MA0[1], z], rot: [90, 0, 0], scale: [1, 1, 0.84], color: "faction", fine: i === 2 })),
+      ...([[0.28, 0.13], [-0.24, 0.15], [-0.84, 0.14], [-1.36, 0.11]] as [number, number][]).flatMap(([z, r], i): Part[] => [
+        bille(r, ma(58, z), 1, "acid", { mirror: true }),
+        plaque(r * 1.25, add(ma(58, z), maN(58), -r * 0.25), maN(58), [0, 0, 1], [1, 0.35, 1], "black", { mirror: true, fine: i > 1 }),
+      ]),
+      ...([[-0.04, 0.11], [-0.6, 0.12], [-1.12, 0.1]] as [number, number][]).map(([z, r], i): Part => bille(r, ma(104, z, 1.02), [1, 1.2, 1], "acid", { mirror: true, fine: i === 2 })),
+      ...[0.0, -0.4, -0.8, -1.2].map((z, i): Part => plaque(0.3, ma(0, z, 1.0), [0, 1, -0.1], [0, 0, 1], [1.1, 0.3, 0.9], i % 2 ? "black" : "leaf_dark", { fine: i === 3 })),
+      ...fin([0.2, -0.3, -0.8].map((z): Part => epine(ma(0, z, 1.05), [0, 1, -0.6], 0.06, 0.3, "dry"))),
     ]),
-    ...([[-0.04, 0.11], [-0.6, 0.12], [-1.12, 0.1]] as [number, number][]).map(([z, r], i): Part => bille(r, ma(104, z, 1.02), [1, 1.2, 1], "acid", { mirror: true, fine: i === 2 })),
-    ...[0.0, -0.4, -0.8, -1.2].map((z, i): Part => plaque(0.3, ma(0, z, 1.0), [0, 1, -0.1], [0, 0, 1], [1.1, 0.3, 0.9], i % 2 ? "black" : "leaf_dark", { fine: i === 3 })),
-    ...fin([0.2, -0.3, -0.8].map((z): Part => epine(ma(0, z, 1.05), [0, 1, -0.6], 0.06, 0.3, "dry"))),
     // vrilles nourricières
     ...([[0.62, 0.3, 0.08], [0.58, -1.0, -0.18]] as Vec3[]).flatMap(([x, z, dz], i): Part[] => {
       const path: Vec3[] = [[x * 0.8, 0.72, z], [x + 0.22, 0.64, z + dz], [x + 0.28, 0.4, z + dz], [x + 0.18, 0.24, z + dz * 1.4]];

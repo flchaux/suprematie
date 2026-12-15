@@ -10,6 +10,7 @@ import { BIRTH_TIME, birthScale, CHRYSALIS_STILL, chrysalisPose, eggPose, HUSK_L
 import { footfalls, GAIT_STILL, gaitAmp, halfStride, KNEEL_TIME, legAngles, legFold, splayAngles, splayStride, stanceDrop, stepSurge, stepWeight, surgeCadence, type LegAngles, type SplayAngles } from "../gait.ts";
 import { splayMatrix } from "../splayLegs.ts";
 import { legMatrix } from "../legChain.ts";
+import { biteMatrix, bitePhase, breathScale } from "../creatures.ts";
 import { boardPose, doorAt, doorLive, EGG_GAP, emergePose, EXIT_GAP, exitTime, pathLength, type ExitPose } from "../sorties.ts";
 import { setTeamColor } from "../materials.ts";
 import { groundHeight, HSCALE } from "../terrain.ts";
@@ -402,6 +403,13 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         tmpM2.multiply(tmpM3.makeRotationY(st.torso));
         const k = recoilPhase(simT - (st.hit ?? -9), p.recoil.T) * sc;
         if (k > 0) tmpM2.multiply(tmpM3.makeTranslation(p.recoil.x * k, p.recoil.y * k, p.recoil.z * k));
+      } else if (p.bite) {
+        // mâchoire ou mandibule : elle s'ouvre au tir ou à la morsure, puis se referme d'un coup sec (render/creatures.ts)
+        biteMatrix(tmpM2, p.bite, p.origin, km.turretAt, st.torso, bitePhase(simT - (st.hit ?? -9)), og);
+      } else if (p.breath) {
+        // ventre ou sac qui respire, chaque unité à son rythme (render/creatures.ts)
+        const b = breathScale(simT, id);
+        tmpM2.multiply(tmpM3.makeScale(b, b, b));
       } else if (p.wheel > 0) {
         // roue : elle tourne avec la distance parcourue
         tmpM2.multiply(tmpM3.makeRotationX(wheelAngle(st.dist ?? 0, p.wheel * sc)));
