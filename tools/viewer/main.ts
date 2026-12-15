@@ -8,6 +8,8 @@ import { RECEIVER_CLASSES } from "../../packages/shared/src/data.ts";
 import { teamInstancedMesh, setTeamColor, TEX_PER_TILE_UNIT, TEX_PER_TILE_BUILDING } from "../../packages/client/src/render/materials.ts";
 import { ankleKnee, kneeHip, legAngles, legCode, legFold, splayAngles } from "../../packages/client/src/render/gait.ts";
 import { kneelDrop, legFolds, legMatrix } from "../../packages/client/src/render/legChain.ts";
+import { anklePeel, bipedPose, KICK_RISE, newBipedPose } from "../../packages/client/src/render/bipedPose.ts";
+import { bipedRig, limbMatrix, ROLE_ARM_D, upperMatrix } from "../../packages/client/src/render/bipedRig.ts";
 import { muzzlesOf, mountsOf, weaponRanks } from "../../packages/client/src/render/muzzles.ts";
 import { exitPaths } from "../../packages/client/src/render/sorties.ts";
 import { splayLegs, splayMatrix } from "../../packages/client/src/render/splayLegs.ts";
@@ -151,7 +153,19 @@ if (set !== "decor") list.forEach((d, i) => {
   scene.add(body.mesh);
   // pattes écartées (« patte… ») : balayage, levée et genou (render/splayLegs.ts)
   const splays = splayLegs(built);
+  // bipède (render/bipedRig.ts) : haut du corps au pas (?pas), au recul du tir (?recul, au plus fort), tête tournée
+  // vers la visée (de 0,3 radian de plus que le torse) ; bras balancés au pas
+  const rig = bipedRig(built);
+  const pas0 = Number(params.get("pas") ?? 0);
+  const recul0 = Number(params.get("recul") ?? 0);
+  const bpose = bipedPose(newBipedPose(), (pas0 * Math.PI) / 2, pas0 ? 1 : 0, recul0 ? KICK_RISE : -1, 0, 0, 1);
+  bpose.pitch *= recul0 || 1;
+  bpose.back *= recul0 || 1;
+  bpose.head = BOUCHES ? 0 : 0.3;
+  const upper = rig ? upperMatrix(new THREE.Matrix4(), rig, bpose, AIM, 1) : null;
+  const rootUpper = upper ? root.clone().multiply(upper).multiply(root.clone().invert()) : null;
   for (const p of built.pivots) {
+    const role = rig ? rig.roles[built.pivots.indexOf(p)] : 0;
     // ?mods=ark_w_rail,ark_shield2 : améliorations installées (pivots « si:… » et « sauf:… ») ; ?var=2 : variante
     const cond = parseCond(p.name);
     const v = d.v ?? Math.min(built.variants - 1, Math.max(0, Number(params.get("var") ?? 0) || 0));
@@ -170,6 +184,7 @@ if (set !== "decor") list.forEach((d, i) => {
     const leg = legCode(base);
     const pas = Number(params.get("pas") ?? 0);
     const ang = legAngles((pas * Math.PI) / 2, leg, pas ? 1 : 0, { hip: 0, knee: 0 });
+    if (rig) ang.ankle = anklePeel((pas * Math.PI) / 2, leg, pas ? 1 : 0);
     const lf = folds.get(base);
     if (lf && kneel > 0) {
       const f = legFold(lf, kneel, { hip: 0, knee: 0 });
@@ -203,7 +218,11 @@ if (set !== "decor") list.forEach((d, i) => {
     const tur = parseStrike(base) ? built.pivots.find((t) => (parseCond(t.name)?.base ?? t.name) === "tourelle")?.origin : undefined;
     const m = tur
       ? root.clone().multiply(new THREE.Matrix4().makeTranslation(tur.x, tur.y, tur.z)).multiply(new THREE.Matrix4().makeRotationY(AIM)).multiply(new THREE.Matrix4().makeTranslation(p.origin.x - tur.x, p.origin.y - tur.y, p.origin.z - tur.z))
-      : root.clone().multiply(new THREE.Matrix4().makeTranslation(p.origin.x, p.origin.y, p.origin.z)).multiply(pose);
+      : rig && role >= ROLE_ARM_D
+        ? root.clone().multiply(limbMatrix(new THREE.Matrix4(), role, p.origin.x, p.origin.y, p.origin.z, rig.torso.x, rig.torso.y, rig.torso.z, AIM, bpose))
+        : root.clone().multiply(new THREE.Matrix4().makeTranslation(p.origin.x, p.origin.y, p.origin.z)).multiply(pose);
+    // haut du corps d'un bipède : torsion, roulis, recul du buste
+    if (rootUpper && role > 0) m.premultiply(rootUpper);
     pm.mesh.setMatrixAt(0, m);
     setTeamColor(pm, 0, color);
     scene.add(pm.mesh);

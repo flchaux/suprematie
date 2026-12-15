@@ -21,6 +21,7 @@
 // Socle à EPPZ : berceau à trois griffes et anneaux, EPPZ ambré au centre (pivot « eppz_cristal »).
 import type { ColorName, Model, Part, Vec3 } from "./types.ts";
 import { cable } from "./details.ts";
+import { tete } from "./membres.ts";
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const rad = (d: number) => (d * Math.PI) / 180;
@@ -151,24 +152,28 @@ const replicator: Model = {
 
 const disruptor: Model = {
   parts: [
-    // jambes courtes (pivots jambe_d / jambe_g à la hanche : cuisse ; genou_d / genou_g au genou : rotule,
-    // tibia et pied) et bassin
+    // jambes courtes (pivots jambe_d / jambe_g à la hanche : cuisse ; genou_d / genou_g au genou : rotule et
+    // tibia ; cheville_d / cheville_g : pied, porté par le tibia) et bassin
     ...[1, -1].flatMap((s): Part[] => {
       const pv = s > 0 ? "jambe_d" : "jambe_g";
       const gv = s > 0 ? "genou_d" : "genou_g";
+      const cv = s > 0 ? "cheville_d" : "cheville_g";
       return [
         { use: "axe", pos: [s * 0.2, 0.56, 0], pivot: pv },
         { shape: "box", size: [0.18, 0.26, 0.22], pos: [s * 0.2, 0.45, 0], color: "dark", parent: pv },
         { shape: "cylinder", sides: 8, radius: 0.09, height: 0.2, pos: [s * 0.2, 0.31, 0.01], rot: [0, 0, 90], color: "metal", pivot: gv },
         { shape: "box", size: [0.16, 0.27, 0.2], pos: [s * 0.2, 0.16, 0], color: "dark", parent: gv },
-        { shape: "box", size: [0.24, 0.08, 0.34], pos: [s * 0.2, 0.04, 0.04], color: "metal", parent: gv },
+        { use: "axe", pos: [s * 0.2, 0.08, 0.0], pivot: cv },
+        { shape: "box", size: [0.24, 0.08, 0.34], pos: [s * 0.2, 0.04, 0.04], color: "metal", parent: cv },
       ];
     }),
     { shape: "bevel", size: [0.6, 0.2, 0.36], pos: [0, 0.66, 0], bevel: 0.04, color: "metal" },
-    // buste, tête, fusil à bobines (tourelle)
+    // buste, fusil à bobines (tourelle) ; tête (pivot « tete », au cou : elle suit la visée)
     { shape: "bevel", size: [0.62, 0.5, 0.42], pos: [0, 1.0, 0], bevel: 0.06, color: "faction", pivot: "tourelle" },
-    { shape: "bevel", size: [0.3, 0.24, 0.3], pos: [0, 1.38, 0.02], bevel: 0.05, color: "light", parent: "tourelle" },
-    { shape: "box", size: [0.22, 0.06, 0.04], pos: [0, 1.4, 0.18], color: "glow", parent: "tourelle" },
+    ...tete([0, 1.26, 0.02], [
+      { shape: "bevel", size: [0.3, 0.24, 0.3], pos: [0, 1.38, 0.02], bevel: 0.05, color: "light" },
+      { shape: "box", size: [0.22, 0.06, 0.04], pos: [0, 1.4, 0.18], color: "glow" },
+    ]),
     { shape: "box", size: [0.14, 0.4, 0.14], pos: [0.38, 0.98, 0.08], color: "dark", mirror: true, parent: "tourelle" },
     { shape: "cylinder", sides: 8, radius: 0.07, height: 1.1, pos: [0.24, 0.98, 0.5], rot: [90, 0, 0], color: "steel", parent: "tourelle" },
     ...[0.32, 0.5, 0.68].map((z): Part => ({ shape: "torus", radius: 0.11, tube: 0.03, sides: 10, pos: [0.24, 0.98, z], color: "glow", parent: "tourelle" })),

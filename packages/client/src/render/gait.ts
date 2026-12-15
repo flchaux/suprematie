@@ -198,6 +198,8 @@ export function splayAngles(phase: number, leg: number, amp: number, out: SplayA
 export interface LegAngles {
   hip: number;
   knee: number;
+  /** cheville : décollement du pied ajouté à la semelle tenue à plat (bipèdes, render/bipedPose.ts, anklePeel) */
+  ankle?: number;
 }
 
 /**
