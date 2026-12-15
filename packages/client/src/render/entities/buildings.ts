@@ -55,6 +55,9 @@ function oreTint(item: number, data: GameData): THREE.Color | null {
   return c;
 }
 
+/** Chantier monté pièce par pièce (entities/sites.ts) : aucune pièce mobile du modèle n'est dessinée. */
+const NO_PIVOTS: KindMesh["pivots"] = [];
+
 /** Voisins par niveau des tapis de l'image (jonctions en T), réutilisés d'une image à l'autre. */
 const levelNb = new LevelNeighbours();
 /** Écart des montants d'un tapis surélevé au-dessus d'un autre (coins de la case, hors de tout tapis). */
@@ -210,6 +213,8 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
     const tameTint = def.key === "nest" ? tameOf(buf, o, true) : null;
     const c = tameTint && tameTint.progress > 0 ? tmpC.copy(col).lerp(e.teamColors[cslot(tameTint.tamer)], tameTint.progress * (0.65 + 0.35 * Math.sin(simT * 5))) : build < 1 ? tmpC.copy(col).lerp(new THREE.Color(0x9fe8ff), 0.5) : upg > 0 ? tmpC.copy(col).lerp(UPGRADE_TINT, 0.45 + 0.1 * Math.sin(performance.now() / 180)) : bflags & BF.UNPOWERED ? tmpC.copy(col).multiplyScalar(0.45) : col;
     setTeamColor(km.body!, km.n, c);
+    // chantier monté pièce par pièce (entities/sites.ts) : ni le corps ni les pièces mobiles du modèle
+    const site = build < 1 && km === e.buildingMeshes[kind] && e.sites.draw(kind, km, cx, def.water ? e.map.waterLevel * HSCALE : y, cz, tmpQ, sc, build, c);
     // porte de transit (aux2 : charge d'ouverture, 0 à 100) : gerbe à l'ouverture, puis horizon ondulant
     if (def.key === "gate" && build >= 1) {
       const charge = buf[o + 6];
@@ -376,7 +381,7 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
     const open = gate && build >= 1 ? gateOpen(buf[o + 5], (bflags & BF.WORKING) !== 0, alpha, gateSteps) : 0;
     // portes du modèle (« porte|… ») : ouvertes quand une unité sort du bâtiment ou y rentre (render/sorties.ts)
     const doorK = km.hasDoor && e.doors.length ? doorAt(e.doors, kind, false, cx, cz, simT, 0.6) : 0;
-    for (const p of km.pivots) {
+    for (const p of site ? NO_PIVOTS : km.pivots) {
       // pièce d'une amélioration qui n'est pas installée : pas dessinée
       if (!condShown(p.cond, has)) continue;
       const at = p.cond ? p.n++ : km.n;
@@ -413,7 +418,7 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
       setTeamColor(p.tm, at, c);
       if (ore) setAccentColor(p.tm, at, ore);
     }
-    km.n++;
+    if (!site) km.n++;
     const ref = buf[o] >>> 0;
     if (selected.has(ref) && rings < 4000) {
       const r = def.w * 0.75;
@@ -479,11 +484,13 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
       if (e.siteWork.active(ref, build < 1 ? build : 1 + upg, simT)) {
         const hw = def.w * 0.45;
         const hd = def.h * 0.45;
-        const wx = cx + (Math.random() * 2 - 1) * hw;
-        const wz = cz + (Math.random() * 2 - 1) * hd;
+        // chantier monté pièce par pièce : la soudure est sur la pièce en cours
+        const ws = site ? e.sites.weld : null;
+        const wx = ws ? ws.x + (Math.random() * 2 - 1) * e.sites.weldR : cx + (Math.random() * 2 - 1) * hw;
+        const wz = ws ? ws.z + (Math.random() * 2 - 1) * e.sites.weldR : cz + (Math.random() * 2 - 1) * hd;
         const gx = cx + (Math.random() * 2 - 1) * hw;
         const gz = cz + (Math.random() * 2 - 1) * hd;
-        fx.welding(wx, y + Math.random() * km.height * (build < 1 ? Math.max(0.08, build) : 1), wz, gx, gz, Math.max(def.w, def.h), dt);
+        fx.welding(wx, ws ? ws.y : y + Math.random() * km.height * (build < 1 ? Math.max(0.08, build) : 1), wz, gx, gz, Math.max(def.w, def.h), dt);
       }
     }
     // nid qu'une Reine apprivoise : animation, et barre violette sous ses points de vie

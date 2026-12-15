@@ -6,7 +6,7 @@
 import * as THREE from "three/webgpu";
 import type { GameData } from "@supreme/shared";
 import { UNIT_MODELS } from "../../../../../assets/models/units.ts";
-import { buildAssembly, pieceAt, pieceStart, type Assembly } from "../../models/assembly.ts";
+import { buildAssembly, pieceStage, type Assembly, type PieceStage } from "../../models/assembly.ts";
 import { unitSize } from "../../models/generator.ts";
 import { setTeamColor, teamGeometry, teamInstancedMesh, type TeamMesh } from "../materials.ts";
 import type { Effects } from "../effects.ts";
@@ -52,7 +52,7 @@ interface Slot {
   ghostGeos: Map<Assembly, THREE.BufferGeometry>;
 }
 
-const piece = { k: 0, frac: 0 };
+const piece: PieceStage = { k: 0, frac: 0, start: 0, end: 0, total: 0, placed: 0 };
 const m4 = new THREE.Matrix4();
 const v3 = new THREE.Vector3();
 const s3 = new THREE.Vector3();
@@ -120,11 +120,7 @@ export class Assemblies {
     // grain de la texture : celui de l'unité (le maillage sert à toutes les unités, chacune à son échelle)
     (slot.done.mesh.userData.team as { texScale: number }).texScale = this.texPerTile * usc;
     (slot.fly.mesh.userData.team as { texScale: number }).texScale = this.texPerTile * usc;
-    pieceAt(a, st.shown, piece);
-    const k = piece.k;
-    const start = pieceStart(a, k);
-    const end = a.ends[k];
-    const total = a.ends[a.n - 1];
+    const { k, start, end, total } = pieceStage(a, st.shown, piece);
     // l'unité repose sur l'aire (une unité volante dont le modèle passe sous le sol est relevée)
     const lift = Math.max(0, -a.box.min.y * usc);
     m4.compose(v3.set(x, y + lift, z), q, s3.set(usc, usc, usc));
