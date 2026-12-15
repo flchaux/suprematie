@@ -64,6 +64,8 @@ export const LOCOMOTION: Record<string, LocoSpec> = {
   queen: claw, sower: claw, gnawer: claw, spitter: claw, shell: claw, vine: claw, burster: claw, dart: claw, burrower: claw,
   nurse: claw, leviathan: claw, behemoth: claw, great_spitter: claw, strangler: claw, crusher: claw, matron: claw,
   pounder: claw, hive: claw, chasm_worm: { loco: "reptation" },
+  // Sylve errante : racines-pattes griffues ; sangsue : corps rampant (un sillon continu)
+  sylvan: claw, leech: { loco: "reptation" },
   egg_s: { loco: "immobile" }, egg_m: { loco: "immobile" }, egg_l: { loco: "immobile" }, chrysalis: { loco: "immobile" }, chrysalis_l: { loco: "immobile" },
   // Transhumants : l'Arche, ses remorques et ses chenillards, droïdes et chars à chenilles
   ark: tracks, ark_car: tracks, ch_drill: tracks, ch_furnace: tracks, ch_assembler: tracks, ch_refinery: tracks, ch_generator: tracks,

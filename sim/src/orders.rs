@@ -448,6 +448,9 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             let front_before = bb.queue.first().map(|q| q.0);
             // Arches : ARKS_MAX au plus par joueur, celles en jeu et celles en file comprises
             let delta = if kind as u16 == crate::data::U_ARK && delta > 0 { delta.min(crate::transhumants::ARKS_MAX as i32 - crate::transhumants::arks_planned(w, p) as i32).max(0) } else { delta };
+            // Sylves errantes : SYLVAN_MAX au plus par joueur, de même ; ce qu'une Sylve déracinée laisse ne pond plus
+            let delta = if kind as u16 == U_SYLVAN && delta > 0 { delta.min(crate::sylve::SYLVAN_MAX as i32 - crate::sylve::planned(w, p) as i32).max(0) } else { delta };
+            let delta = if delta > 0 && crate::sylve::withering(&w.buildings[b]) { 0 } else { delta };
             if delta == 0 {
                 return;
             }
@@ -664,6 +667,9 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                     } else if k == U_QUEEN {
                         // Reine de la Souche : elle s'enracine ou se déracine (voir essaim.rs)
                         crate::essaim::toggle_root(w, s);
+                    } else if k == U_SYLVAN {
+                        // Sylve errante de la Souche : elle s'enracine en graine-mère provisoire (voir sylve.rs)
+                        crate::sylve::toggle(w, s);
                     } else if k == U_SONDE || (crate::combat::needs_deploy(k) && !is_roll_droid(k)) {
                         // (le droïde roulant se déploie seul à l'arrêt)
                         clear_orders(w, s);
@@ -916,7 +922,12 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             for _ in 0..n {
                 let r = c.next();
                 if let Some(b) = own_building(w, p, r) {
-                    crate::transhumants::fold(w, b);
+                    // Sylve enracinée : elle se déracine (voir sylve.rs) ; module des Transhumants : il se replie
+                    if w.buildings[b].kind == B_SYLVAN {
+                        crate::sylve::uproot(w, b);
+                    } else {
+                        crate::transhumants::fold(w, b);
+                    }
                 }
             }
         }

@@ -22,22 +22,22 @@ describe("données", () => {
     expect([data.weapons[46].speed, data.weapons[46].spread, data.weapons[46].salvo]).toEqual([16, 900, 16]);
     expect(data.weapons.every((w) => typeof w.speed === "number" && typeof w.spread === "number")).toBe(true);
   });
-  it("contient 129 unités (des Industriels et de la faune, dont les trois voitures du train blindé, le ver des dunes, le tripode, le Mastodonte, le Porte-faix et le char incendiaire, 28 de la Souche dont 3 œufs, 2 chrysalides et 3 géants, 30 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier, le mécano, le Bouvier, le Gardian, la mine IEM, la mine à charge creuse et le chariot mineur), 99 bâtiments (65 dont le relais logistique, les portails, les murs réactifs, les deux bâtiments des missiles tactiques et le tuyau de gaz, 22 dont le terraformeur, 12 : neuf modules, le poteau nomade, le groupe de l'Arche et la balise sismique) et 145 recherches (62 dont les cinq Forage profond, Missiles tactiques, Mastodonte, Porte-faix et Chars incendiaires, 48, 35)", () => {
-    expect(data.units.length).toBe(129);
-    expect(data.buildings.length).toBe(99);
+  it("contient 133 unités (des Industriels et de la faune, dont les trois voitures du train blindé, le ver des dunes, le tripode, le Mastodonte, le Porte-faix et le char incendiaire, 32 de la Souche dont 3 œufs, 2 chrysalides, 4 géants (méduse céleste comprise), l'ichneumon, la Sylve errante et la sangsue, 30 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier, le mécano, le Bouvier, le Gardian, la mine IEM, la mine à charge creuse et le chariot mineur), 100 bâtiments (65 dont le relais logistique, les portails, les murs réactifs, les deux bâtiments des missiles tactiques et le tuyau de gaz, 23 dont le terraformeur et la Sylve enracinée, 12 : neuf modules, le poteau nomade, le groupe de l'Arche et la balise sismique) et 149 recherches (62 dont les cinq Forage profond, Missiles tactiques, Mastodonte, Porte-faix et Chars incendiaires, 52 dont Méduses célestes, Ichneumons, Sangsues et Sylves errantes, 35)", () => {
+    expect(data.units.length).toBe(133);
+    expect(data.buildings.length).toBe(100);
     // murs et portails : trois niveaux, améliorés sur place ; les portails sont repérés par leur type
     const bk = (i: number) => data.buildings[i].key;
     expect((data.wallUpgrades ?? []).map(([a, b]) => [bk(a), bk(b)])).toEqual([["wall", "armored_wall"], ["armored_wall", "reactive_wall"], ["wall_gate", "armored_gate"], ["armored_gate", "reactive_gate"]]);
     expect((data.wallGates ?? []).map(bk)).toEqual(["wall_gate", "armored_gate", "reactive_gate"]);
-    expect(data.buildings.filter((b) => b.race === 1).length).toBe(22);
+    expect(data.buildings.filter((b) => b.race === 1).length).toBe(23);
     expect(data.buildings.filter((b) => b.race === 2).length).toBe(12);
-    expect(data.techs.length).toBe(145);
+    expect(data.techs.length).toBe(149);
     expect(data.techs.filter((t) => !t.race).length).toBe(62);
     expect(data.techs.filter((t) => t.key.startsWith("deep_mining")).map((t) => t.tier)).toEqual([1, 2, 3, 4, 5]);
     expect(data.techs.filter((t) => t.race === 2).length).toBe(35);
-    expect(data.techs.filter((t) => t.race === 1).length).toBe(48);
+    expect(data.techs.filter((t) => t.race === 1).length).toBe(52);
     expect(data.races.map((r) => r.key)).toEqual(["industriels", "souche", "transhumants"]);
-    expect(data.units.filter((u) => u.race === 1).length).toBe(28);
+    expect(data.units.filter((u) => u.race === 1).length).toBe(32);
     // Souche : les organismes naissent par portées de 3 à 6 œufs ; un œuf ne sort d'aucune usine
     const eggs = data.units.filter((u) => u.egg);
     expect(eggs.map((u) => u.key)).toEqual(["egg_s", "egg_m", "egg_l"]);
@@ -49,13 +49,14 @@ describe("données", () => {
     expect(data.units.filter((u) => (u.evolves ?? -1) >= 0).map((u) => [u.key, data.units[u.evolves!].key, u.morphTime])).toEqual([
       ["gnawer", "shell", 2700], ["spitter", "membrane", 2700], ["shell", "behemoth", 4500], ["vine", "nurse", 2700],
       ["burster", "membrane", 2700], ["dart", "hornet", 3300], ["burrower", "chasm_worm", 4500], ["nurse", "matron", 3900], ["leviathan", "behemoth", 4500],
-      ["great_spitter", "ray", 3900], ["strangler", "matron", 3900], ["crusher", "behemoth", 4500], ["matron", "hive", 4500],
+      ["great_spitter", "ray", 3900], ["strangler", "matron", 3900], ["crusher", "behemoth", 4500], ["ray", "medusa", 4500],
+      ["matron", "hive", 4500],
     ]);
     // gratuite, mais exige une vétérance : 1 jusqu'au palier 4, 2 au palier 5, 3 pour les géants
     expect(["gnawer", "nurse", "burrower", "matron"].map((k) => data.units.find((u) => u.key === k)?.morphLevel)).toEqual([1, 2, 3, 3]);
     // entretien en eau (centièmes par minute) : selon la taille ; la Reine, les semeurs, les œufs ne boivent pas
     expect(["gnawer", "shell", "behemoth", "queen", "sower", "egg_s", "light_tank"].map((k) => data.units.find((u) => u.key === k)?.thirst)).toEqual([400, 1975, 25600, 0, 0, 0, 0]);
-    expect(data.units.filter((u) => u.litter > 0).map((u) => [u.key, u.litter])).toEqual([["sower", 3], ["gnawer", 6], ["spitter", 4], ["shell", 3], ["vine", 4], ["membrane", 3], ["burster", 5], ["dart", 4], ["burrower", 4], ["nurse", 3], ["hornet", 4], ["great_spitter", 3], ["strangler", 3], ["crusher", 3], ["ray", 3], ["matron", 3], ["pounder", 3]]);
+    expect(data.units.filter((u) => u.litter > 0).map((u) => [u.key, u.litter])).toEqual([["sower", 3], ["gnawer", 6], ["spitter", 4], ["shell", 3], ["vine", 4], ["membrane", 3], ["burster", 5], ["dart", 4], ["burrower", 4], ["nurse", 3], ["hornet", 4], ["great_spitter", 3], ["strangler", 3], ["crusher", 3], ["ray", 3], ["matron", 3], ["pounder", 3], ["ichneumon", 4], ["sylvan", 1], ["leech", 3]]);
     expect(data.units.filter((u) => u.race === 2).length).toBe(30);
     // tourelles de l'Arche : aucune usine ne les produit, elles ne reçoivent pas d'ordres
     expect(data.units.filter((u) => u.turret).map((u) => [u.key, u.factory])).toEqual([["turret_gun", 0], ["turret_aa", 0], ["turret_mortar", 0]]);

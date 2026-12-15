@@ -569,6 +569,22 @@ export class Effects {
     }
   }
 
+  /**
+   * Unité parasitée par un ichneumon (par image) : larves vert-jaune lumineuses qui sortent d'elle, grouillent un instant
+   * et retombent ; taille `size` (cases).
+   */
+  parasite(x: number, y: number, z: number, size: number, dt: number): void {
+    if (dt <= 0 || !this.inView(x, z, size + 1)) return;
+    if (Math.random() > dt * 7 * this.quality * Math.min(2.5, 0.6 + size)) return;
+    const a = rnd(0, Math.PI * 2);
+    const d = size * rnd(0.12, 0.45);
+    this.fire.spawn({
+      x: x + Math.cos(a) * d, y: y + rnd(0.25, 0.3 + size * 0.45), z: z + Math.sin(a) * d,
+      vx: rnd(-0.35, 0.35), vy: rnd(0.4, 0.9), vz: rnd(-0.35, 0.35),
+      life: rnd(0.45, 0.8), s0: 0.17, s1: 0.06, c0: [1.5, 2.3, 0.3], c1: [0.35, 0.6, 0.05], grav: -2.5,
+    });
+  }
+
   /** Le ver des dunes crève le sable (`big` 1) ou replonge (moins) : onde et gerbe de sable sur tout le cercle. */
   sandBurst(x: number, z: number, r: number, big = 1): void {
     if (!this.inView(x, z, r + 6)) return;

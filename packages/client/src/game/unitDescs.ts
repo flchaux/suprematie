@@ -102,6 +102,11 @@ export const UNIT_DESCS: Record<string, string> = {
   pounder: "Colosse de siège : pilonne les bâtiments de très loin, hors de portée des tourelles ; ne tire pas de près.",
   hive: "Pond un rongeur toutes les 4 s où qu'elle soit, payé par vos réseaux, douze au plus ; soigne comme la matrone.",
   chasm_worm: "Ver géant qui ne se déplace que sous terre, invisible à l'arrêt ; il remonte pour broyer toute une zone et guérit de chaque proie.",
+  medusa: "Géant volant et lent qui sème l'acide derrière lui ; ses filaments saisissent une petite unité au sol, l'immobilisent et la digèrent. Sans défense contre les avions.",
+  ichneumon: "Volant qui pond dans les unités ennemies : une victime qui meurt dans les 20 s libère 2 à 4 rongeurs, payés par vos réseaux.",
+  // organismes qui changent l'économie (voir sim/src/sylve.rs, sim/src/sangsue.rs)
+  sylvan: "Arbre géant qui marche, sans arme. Enracinée, c'est une graine-mère provisoire : terreau, réseau et ponte ; déracinée, ce qu'elle laisse dépérit en 2 min. Deux au plus.",
+  leech: "Se fixe sur un générateur, une centrale, un poteau ou un bouclier ennemi : sa zone perd un quart de sa puissance et nourrit vos réseaux ; vide les boucliers. Fixée, elle ne bouge plus.",
   // œufs pondus par les graines-mères (voir sim/src/ponte.rs)
   egg_s: "Puise son prix dans le réseau, puis éclot. Détruit, ce qu'il a puisé est perdu.",
   egg_m: "Puise son prix dans le réseau, puis éclot. Détruit, ce qu'il a puisé est perdu.",
