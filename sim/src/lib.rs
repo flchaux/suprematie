@@ -892,6 +892,8 @@ mod profondeur_tests;
 #[cfg(test)]
 mod geants_tests;
 #[cfg(test)]
+mod volants_tests;
+#[cfg(test)]
 mod zone_eco_tests;
 #[cfg(test)]
 mod pause_tests;

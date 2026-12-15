@@ -1043,12 +1043,12 @@ pub fn essaim_demo() -> World {
         w.spawn_unit(kind, 0, (hx - 2 + 3 * k as i32) * TILE, (hy - 9) * TILE);
     }
     // les organismes des paliers supérieurs, en second rang
-    for (k, kind) in [U_GREAT_SPITTER, U_STRANGLER, U_CRUSHER, U_RAY, U_MATRON].into_iter().enumerate() {
+    for (k, kind) in [U_GREAT_SPITTER, U_STRANGLER, U_CRUSHER, U_RAY, U_MATRON, U_ICHNEUMON].into_iter().enumerate() {
         w.spawn_unit(kind, 0, (hx - 2 + 4 * k as i32) * TILE, (hy - 14) * TILE);
     }
-    // les géants de fin de partie, en troisième rang : le pilonneur, la ruche errante (elle pond ses rongeurs) et le
-    // ver-gouffre (il s'enterre à l'arrêt)
-    for (kind, dx) in [(U_POUNDER, -3), (U_HIVE, 5), (U_WORM, 15)] {
+    // les géants de fin de partie, en troisième rang : le pilonneur, la ruche errante (elle pond ses rongeurs), le
+    // ver-gouffre (il s'enterre à l'arrêt) et la méduse céleste
+    for (kind, dx) in [(U_POUNDER, -3), (U_HIVE, 5), (U_WORM, 15), (U_MEDUSA, 25)] {
         w.spawn_unit(kind, 0, (hx + dx) * TILE, (hy - 22) * TILE);
     }
     w.spawn_unit(U_MORAY, 0, (hx - 5) * TILE, (hy + 16) * TILE);
