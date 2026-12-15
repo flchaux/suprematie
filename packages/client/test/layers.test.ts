@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { defaultBindings, detectLayout, Keymap } from "../src/game/keymap.ts";
 import {
   DEF_AIR, DEF_BARE, DEF_BOTH, DEF_ENEMY, DEF_GROUND, INTEL_DETECT, INTEL_JAM, INTEL_RADAR, INTEL_SEEN, INTEL_UNEXPLORED, LAYERS,
-  ORE_EMPTY, ORE_ENDLESS, ORE_FULL, ORE_LOW, ORE_UNKNOWN, ORE_USED, TER_CLIFF, TER_DEPOSIT, TER_SAFE_SAND, TER_SAND, TER_VOLCANO, TER_WATER,
-  defenseLayer, fillDisc, intelClass, intelLayer, isCliff, isEdge, layerAvailable, layerMinimap, layerTipAt, oreLayer, oreState, pickLayer,
-  terrainLayer, weaponReach, type OreInput,
+  ORE_EMPTY, ORE_ENDLESS, ORE_FULL, ORE_LOW, ORE_UNKNOWN, ORE_USED,
+  defenseLayer, fillDisc, intelClass, intelLayer, isEdge, layerAvailable, layerMinimap, layerTipAt, oreLayer, oreState, pickLayer,
+  weaponReach, type OreInput,
 } from "../src/game/layers.ts";
 
 describe("sélecteur de calques", () => {
@@ -20,7 +20,7 @@ describe("sélecteur de calques", () => {
     let s = pickLayer({ layer: "power", bottleneck: false }, "bottleneck");
     expect(s).toEqual({ layer: "power", bottleneck: true });
     // un autre calque retire les goulots
-    expect(pickLayer(s, "terrain")).toEqual({ layer: "terrain", bottleneck: false });
+    expect(pickLayer(s, "intel")).toEqual({ layer: "intel", bottleneck: false });
     // les goulots retirent un autre calque que l'électricité
     s = pickLayer({ layer: "intel", bottleneck: false }, "bottleneck");
     expect(s).toEqual({ layer: "", bottleneck: true });
@@ -28,12 +28,18 @@ describe("sélecteur de calques", () => {
     expect(pickLayer(s, "bottleneck")).toEqual({ layer: "", bottleneck: false });
   });
 
+  it("l'économie remplace les goulots, qu'elle contient : jamais les deux à la fois", () => {
+    expect(pickLayer({ layer: "", bottleneck: true }, "economy")).toEqual({ layer: "economy", bottleneck: false });
+    expect(pickLayer({ layer: "economy", bottleneck: false }, "bottleneck")).toEqual({ layer: "", bottleneck: true });
+    expect(pickLayer({ layer: "economy", bottleneck: false }, "economy")).toEqual({ layer: "", bottleneck: false });
+  });
+
   it("propose à chacun les calques qui le concernent", () => {
     const ids = (player: boolean, race: number) => LAYERS.filter((l) => layerAvailable(l.id, player, race)).map((l) => l.id);
-    expect(ids(true, 0)).toEqual(["bottleneck", "power", "logistics", "ores", "defense", "intel", "terrain"]);
+    expect(ids(true, 0)).toEqual(["bottleneck", "economy", "power", "logistics", "ores", "defense", "intel"]);
     // relais et robots : Industriels seulement
     expect(ids(true, 2)).not.toContain("logistics");
-    expect(ids(false, 0)).toEqual(["bottleneck", "ores", "terrain"]);
+    expect(ids(false, 0)).toEqual(["bottleneck", "economy", "ores"]);
   });
 
   it("chaque calque a un raccourci par défaut, sans conflit, en QWERTY et en AZERTY", () => {
@@ -162,41 +168,6 @@ describe("calque du renseignement", () => {
   });
 });
 
-describe("calque du terrain", () => {
-  const w = 40, h = 40;
-  const heights = new Uint8Array(w * h).fill(50);
-  // lac (sous le niveau 30) et marche de falaise
-  for (let y = 5; y < 10; y++) for (let x = 5; x < 10; x++) heights[y * w + x] = 20;
-  for (let y = 20; y < 40; y++) heights[y * w + 30] = 70;
-  const biome = new Uint8Array(w * h);
-  for (let y = 25; y < 35; y++) for (let x = 2; x < 20; x++) biome[y * w + x] = 2;
-  biome[15 * w + 15] = 6;
-
-  it("falaises comme la simulation : bord de la carte, écart de plus de 7 avec une voisine", () => {
-    expect(isCliff(heights, w, h, 0, 12)).toBe(true);
-    expect(isCliff(heights, w, h, 29, 25)).toBe(true);
-    expect(isCliff(heights, w, h, 31, 25)).toBe(true);
-    expect(isCliff(heights, w, h, 20, 12)).toBe(false);
-  });
-
-  it("eau, falaises, gisements, sable du ver, sable près d'un départ, terres volcaniques (Souche)", () => {
-    const at = (p: ReturnType<typeof terrainLayer>, x: number, y: number) => p.cells[y * w + x];
-    const inp = { w, h, heights, waterLevel: 30, biome, spots: [{ x: 22, y: 12 }], starts: [[2, 30]] as [number, number][], souche: false };
-    const p = terrainLayer(inp);
-    expect(at(p, 7, 7)).toBe(TER_WATER);
-    expect(at(p, 30, 30)).toBe(TER_CLIFF);
-    expect(at(p, 23, 13)).toBe(TER_DEPOSIT);
-    expect(at(p, 18, 26)).toBe(TER_SAFE_SAND);
-    // à plus de 48 cases du départ : le ver y chasse
-    const far = terrainLayer({ ...inp, starts: [[120, 120]] });
-    expect(at(far, 10, 30)).toBe(TER_SAND);
-    // terres volcaniques : seulement pour la Souche
-    expect(at(p, 15, 15)).toBe(0);
-    expect(at(terrainLayer({ ...inp, souche: true }), 15, 15)).toBe(TER_VOLCANO);
-    expect(p.legend.some((r) => r.label.startsWith("Terres volcaniques"))).toBe(false);
-  });
-});
-
 describe("affichage des calques", () => {
   it("bord d'une classe : voisine d'une autre classe ou bord de la carte", () => {
     const cells = new Uint8Array(25);
@@ -217,7 +188,9 @@ describe("affichage des calques", () => {
   });
 
   it("infobulle d'une case : nom de sa classe et explication", () => {
-    const p = terrainLayer({ w: 10, h: 10, heights: new Uint8Array(100).fill(50), waterLevel: 0, spots: [], starts: [], souche: false });
+    const cells = new Uint8Array(100);
+    cells[0] = 1;
+    const p = { w: 10, h: 10, cells, classes: [{ color: 0, label: "" }, { color: 0xff4a3d, label: "Falaise : ni bâtiment, ni unité au sol" }], legend: [], note: "" };
     expect(layerTipAt(p, 0.5, 0.5)).toEqual({ title: "Falaise", text: "ni bâtiment, ni unité au sol", color: 0xff4a3d });
     expect(layerTipAt(p, 5, 5)).toBeNull();
   });
