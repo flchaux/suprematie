@@ -38,7 +38,7 @@ export interface PivotRole {
   wheel: number;
   /** battant de portail : 1 gond à gauche, -1 à droite, 0 sinon */
   leaf: number;
-  /** patte écartée (« patte… », « pgenou… »), null sinon */
+  /** patte écartée (« patte… », « pgenou… », « pcheville… »), null sinon */
   splay: Splay | null;
   /** porte (« porte|… ») : ses étapes d'ouverture, null sinon (render/sorties.ts) */
   door: DepStep[] | null;
@@ -237,7 +237,7 @@ export function pivotMatrix(r: PivotRole, st: AnimState, s: number, turretAt: TH
     out.multiply(M.makeRotationX(wheelAngle(st.dist, r.wheel * s)));
   } else if (r.splay) {
     out.identity();
-    splayMatrix(out, o, r.hip, r.splay, splayAngles(st.phase, r.leg, st.amp, SPLAY), 1);
+    splayMatrix(out, o, r.hip, r.splay, splayAngles(st.phase, r.leg, st.amp, SPLAY), 1, r.knee);
   } else if (r.leg !== 0) {
     legAngles(st.phase, r.leg, st.amp, LEG);
     if (r.fold && r.kneel > 0 && st.dep > 0) {

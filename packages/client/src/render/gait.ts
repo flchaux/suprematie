@@ -13,6 +13,11 @@
 // patte ; le genou s'ouvre un peu pendant le retour (le tibia s'écarte, la pointe se relève) et se referme pour
 // l'appui (`splayAngles`, `splayOf`). Un genou haut au-dessus d'un tibia presque vertical : le replier vers le corps
 // tirerait le pied sous la coque sans le lever.
+// Patte à cheville (« pcheville… » du même suffixe, portée par le tibia : Araignée de siège) : la pose se calcule depuis
+// la place voulue du pied (render/splayLegs.ts, `splayIK`) ; le pied posé recule en ligne droite et reste à plat, la
+// patte se replie et se lève au retour.
+
+import type { SplayIK } from "./splayLegs.ts";
 
 /** Balancement de la hanche au bout du pas (radians). */
 export const HIP_SWING = 0.42;
@@ -30,7 +35,7 @@ export const GAIT_STILL = 0.002;
  * n'est pas une jambe. Même règle pour « genou… », qui suit sa cuisse.
  */
 export function legCode(name: string): number {
-  if (!/^(jambe|genou|cheville|patte|pgenou)/.test(name)) return 0;
+  if (!/^(jambe|genou|cheville|patte|pgenou|pcheville)/.test(name)) return 0;
   return 1 + (Number(/_g\b|_g_|_g$/.test(name)) ^ Number(/_ar/.test(name)));
 }
 
@@ -39,12 +44,15 @@ export function legCode(name: string): number {
  * pivot n'est pas un genou.
  */
 export function kneeHip(name: string): string | null {
-  return /^(genou|cheville)/.test(name) ? name.replace(/^(genou|cheville)/, "jambe") : /^pgenou/.test(name) ? name.replace(/^pgenou/, "patte") : null;
+  return /^(genou|cheville)/.test(name) ? name.replace(/^(genou|cheville)/, "jambe") : /^(pgenou|pcheville)/.test(name) ? name.replace(/^(pgenou|pcheville)/, "patte") : null;
 }
 
-/** Nom du tibia qui porte cette cheville (« cheville_av_d » → « genou_av_d »), null si le pivot n'est pas une cheville. */
+/**
+ * Nom du tibia qui porte cette cheville (« cheville_av_d » → « genou_av_d », « pcheville_d1 » → « pgenou_d1 »), null si
+ * le pivot n'est pas une cheville.
+ */
 export function ankleKnee(name: string): string | null {
-  return /^cheville/.test(name) ? name.replace(/^cheville/, "genou") : null;
+  return /^cheville/.test(name) ? name.replace(/^cheville/, "genou") : /^pcheville/.test(name) ? name.replace(/^pcheville/, "pgenou") : null;
 }
 
 /** Pivot d'une cuisse (« jambe… » ou « patte… »), dont la hauteur fait la longueur du pas. */
@@ -52,9 +60,9 @@ export function isHip(name: string): boolean {
   return /^(jambe|patte)/.test(name);
 }
 
-/** Pivot d'une patte écartée (« patte… ») ou de son genou (« pgenou… »). */
+/** Pivot d'une patte écartée (« patte… »), de son genou (« pgenou… ») ou de sa cheville (« pcheville… »). */
 export function isSplay(name: string): boolean {
-  return /^(patte|pgenou)/.test(name);
+  return /^(patte|pgenou|pcheville)/.test(name);
 }
 
 /** Levée d'une patte écartée au milieu du retour, autour de l'axe horizontal perpendiculaire à la patte (radians). */
@@ -137,6 +145,8 @@ export interface Splay {
   az: number;
   /** angle du balayage autour de y quand le pied est au plus en arrière (signe compris, radians) */
   sweep: number;
+  /** patte à cheville : sa cinématique (render/splayLegs.ts) ; sans cheville, absent */
+  ik?: SplayIK;
 }
 
 /**

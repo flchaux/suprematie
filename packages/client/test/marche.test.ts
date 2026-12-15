@@ -165,9 +165,11 @@ describe.each(Object.entries(SPLAYED))("pattes écartées articulées : %s", (ke
     for (const nom of legs) {
       const hip = pivot(`patte_${nom}`);
       const knee = pivot(`pgenou_${nom}`);
+      // patte à cheville : le pied est porté par la cheville
+      const ankle = built.pivots.find((p) => base(p.name) === `pcheville_${nom}`);
       const s = splays.get(`patte_${nom}`)!;
-      // pied : centre des points les plus bas du tibia (toute la semelle), dans le repère du genou
-      const pos = knee.geometry.getAttribute("position");
+      // pied : centre des points les plus bas du tibia ou du tarse (toute la semelle), dans le repère de son pivot
+      const pos = (ankle ?? knee).geometry.getAttribute("position");
       let fy = Infinity;
       for (let i = 0; i < pos.count; i++) fy = Math.min(fy, pos.getY(i));
       const foot = new THREE.Vector3();
@@ -187,7 +189,9 @@ describe.each(Object.entries(SPLAYED))("pattes écartées articulées : %s", (ke
       for (let i = 0; i <= 64; i++) {
         // un demi-pas d'appui (cos > 0 : de -π/2 à π/2 pour la phase 1), puis le retour
         const p = -Math.PI / 2 + (i / 64) * 2 * Math.PI - (leg > 1 ? Math.PI : 0);
-        const m = splayMatrix(new THREE.Matrix4(), knee.origin, hip.origin, s, splayAngles(p, leg, 1, { sweep: 0, lift: 0, knee: 0 }), 1);
+        const m = ankle
+          ? splayMatrix(new THREE.Matrix4(), ankle.origin, hip.origin, s, splayAngles(p, leg, 1, { sweep: 0, lift: 0, knee: 0 }), 1, knee.origin)
+          : splayMatrix(new THREE.Matrix4(), knee.origin, hip.origin, s, splayAngles(p, leg, 1, { sweep: 0, lift: 0, knee: 0 }), 1);
         const w = foot.clone().applyMatrix4(m);
         // le corps avance de `step` par demi-pas (π de phase), par poussées (splaySurge) ; `flat` : à vitesse constante
         const z = w.z + (p / Math.PI + splaySurge(p)) * step;
@@ -206,6 +210,108 @@ describe.each(Object.entries(SPLAYED))("pattes écartées articulées : %s", (ke
       expect(drift, `${key} ${nom}`).toBeLessThan(flat * 0.8);
       expect(rise, `${key} ${nom}`).toBeGreaterThan(minRise);
     }
+  });
+});
+
+describe("araignée de siège : pattes à cheville", () => {
+  const built = buildModel(UNIT_MODELS.spider);
+  const splays = splayLegs(built);
+  const pivot = (n: string) => built.pivots.find((p) => base(p.name) === n)!;
+  const LEGS = ["d1", "d2_ar", "d3", "g_1", "g_2_ar", "g_3"];
+  const y0 = built.box.min.y;
+  const hips = built.pivots.filter((p) => /^patte/.test(base(p.name)));
+  const step = splayStride(hips.reduce((a, p) => a + p.origin.y - y0, 0) / hips.length);
+  /** Pied d'une patte (centre des points les plus bas du tarse) et sa matrice à la phase `p`, tarse compris. */
+  const leg = (nom: string) => {
+    const hip = pivot(`patte_${nom}`);
+    const knee = pivot(`pgenou_${nom}`);
+    const ankle = pivot(`pcheville_${nom}`);
+    const pos = ankle.geometry.getAttribute("position");
+    let fy = Infinity;
+    for (let i = 0; i < pos.count; i++) fy = Math.min(fy, pos.getY(i));
+    const foot = new THREE.Vector3();
+    let n = 0;
+    for (let i = 0; i < pos.count; i++) {
+      if (pos.getY(i) > fy + FOOT_EPS) continue;
+      foot.add(new THREE.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i)));
+      n++;
+    }
+    foot.divideScalar(n);
+    const code = legCode(`patte_${nom}`);
+    const at = (p: number, amp = 1) => splayMatrix(new THREE.Matrix4(), ankle.origin, hip.origin, splays.get(`patte_${nom}`)!, splayAngles(p, code, amp, { sweep: 0, lift: 0, knee: 0 }), 1, knee.origin);
+    return { hip, knee, ankle, foot, code, at };
+  };
+
+  it("chaque patte a trois pivots, hanche, genou et cheville, et sa cinématique", () => {
+    for (const nom of LEGS) {
+      expect([kneeHip(`pcheville_${nom}`), ankleKnee(`pcheville_${nom}`), legCode(`pcheville_${nom}`)]).toEqual([`patte_${nom}`, `pgenou_${nom}`, legCode(`patte_${nom}`)]);
+      const s = splays.get(`patte_${nom}`)!;
+      expect(s.ik, nom).toBeTruthy();
+      expect(splays.get(`pcheville_${nom}`)).toBe(s);
+      // la cheville est au bout du tibia, tout en bas de la patte
+      const { hip, knee, ankle } = leg(nom);
+      expect(ankle.origin.y).toBeLessThan(knee.origin.y - 2);
+      expect(ankle.origin.distanceTo(hip.origin)).toBeGreaterThan(1);
+    }
+  });
+
+  it("au repos, la patte est à sa place", () => {
+    for (const nom of LEGS) {
+      const { at } = leg(nom);
+      const m = at(1.3, 0);
+      const e = m.elements;
+      const id = new THREE.Matrix4().makeTranslation(pivot(`pcheville_${nom}`).origin).elements;
+      for (let i = 0; i < 16; i++) expect(e[i], `${nom} ${i}`).toBeCloseTo(id[i], 4);
+    }
+  });
+
+  it("en appui, le pied recule en ligne droite sans glisser de côté, le patin à plat ; au retour, il se lève et se rapproche du corps", () => {
+    for (const nom of LEGS) {
+      const { foot, code, at, hip } = leg(nom);
+      const rest = foot.clone().applyMatrix4(at(0, 0));
+      const r0 = Math.hypot(rest.x - hip.origin.x, rest.z - hip.origin.z);
+      let side = 0;
+      let tilt = 0;
+      let rise = 0;
+      let tuck = 0;
+      const up = new THREE.Vector3();
+      for (let i = 0; i <= 64; i++) {
+        const p = -Math.PI / 2 + (i / 64) * 2 * Math.PI - (code > 1 ? Math.PI : 0);
+        const m = at(p);
+        const w = foot.clone().applyMatrix4(m);
+        if (i <= 32) {
+          expect(Math.abs(w.y - y0), `${nom} ${i}`).toBeLessThan(0.01);
+          side = Math.max(side, Math.abs(w.x - rest.x));
+          // le haut du patin reste vertical : le tarse ne bascule pas
+          up.set(0, 1, 0).transformDirection(m);
+          tilt = Math.max(tilt, up.angleTo(new THREE.Vector3(0, 1, 0)));
+        } else {
+          rise = Math.max(rise, w.y - y0);
+          tuck = Math.max(tuck, r0 - Math.hypot(w.x - hip.origin.x, w.z - hip.origin.z));
+        }
+      }
+      // le pied posé suit une droite parallèle à la marche (le balayage autour de la hanche le faisait tourner en arc)
+      expect(side, nom).toBeLessThan(0.01);
+      expect(tilt, nom).toBeLessThan(0.01);
+      expect(rise, nom).toBeGreaterThan(0.5);
+      expect(tuck, nom).toBeGreaterThan(0.2);
+    }
+  });
+
+  it("trois articulations au travail : au retour, le genou monte, le tibia tourne et la cheville le compense", () => {
+    const { at, hip, knee } = leg("d1");
+    const s = splays.get("patte_d1")!;
+    const kneeAt = (p: number, amp = 1) => splayMatrix(new THREE.Matrix4(), knee.origin, hip.origin, s, splayAngles(p, 1, amp, { sweep: 0, lift: 0, knee: 0 }), 1);
+    const down = (m: THREE.Matrix4) => new THREE.Vector3(0, -1, 0).transformDirection(m);
+    expect(new THREE.Vector3().applyMatrix4(kneeAt(Math.PI)).y - new THREE.Vector3().applyMatrix4(kneeAt(0, 0)).y).toBeGreaterThan(0.2);
+    // pied posé au plus en avant ou en arrière : le tibia a tourné, la cheville le compense et le tarse reste d'aplomb
+    for (const p of [-Math.PI / 2 + 0.05, Math.PI / 2 - 0.05]) {
+      expect(down(kneeAt(p)).angleTo(down(kneeAt(0, 0))), `${p}`).toBeGreaterThan(0.05);
+      expect(down(at(p)).angleTo(down(at(0, 0))), `${p}`).toBeLessThan(0.01);
+    }
+    // au retour, le tarse se replie (les griffes rentrent)
+    expect(down(at(Math.PI)).angleTo(down(at(0, 0)))).toBeGreaterThan(0.2);
+    expect(step).toBeGreaterThan(0);
   });
 });
 
