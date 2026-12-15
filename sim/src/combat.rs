@@ -953,6 +953,10 @@ pub fn damage_building(w: &mut World, b: usize, dmg: i32, attacker: u8) {
 }
 
 fn hit_ref(w: &mut World, t: u32, dmg: i32, owner: u8, stun: u16) {
+    // tir parti avant que le charme commence : il n'atteint pas le nid apprivoisé ni sa horde calmée
+    if crate::nature::spared(w, t, w.team_of(owner)) {
+        return;
+    }
     if let Some(u) = w.unit(t) {
         damage_unit(w, u, dmg, owner);
         if stun > 0 {
@@ -983,6 +987,11 @@ pub fn area_damage(w: &mut World, x: i32, y: i32, r: i32, dmg: i32, owner: u8, m
             if !all && ot == team {
                 return;
             }
+            // bête calmée par une Reine de l'équipe (nid qu'elle apprivoise) : épargnée
+            let calm = units.cold[o].calm;
+            if !all && calm != 0 && players.get(calm as usize - 1).is_some_and(|p| p.team == team) {
+                return;
+            }
             let air = udef(units.kind[o]).layer == Layer::Air;
             if air && mask & M_AIR == 0 && !all {
                 return;
@@ -1008,6 +1017,10 @@ pub fn area_damage(w: &mut World, x: i32, y: i32, r: i32, dmg: i32, owner: u8, m
     w.grid.query_buildings(x, y, r + 4 * TILE, |b| {
         let bb = &w.buildings[b];
         if !bb.alive || (!all && w.team_of(bb.owner) == team) {
+            return;
+        }
+        // nid qu'une Reine de l'équipe apprivoise : épargné
+        if !all && bb.kind == B_NEST && crate::nature::tamed_by_team(w, b, team) {
             return;
         }
         let (bw, bhh) = bb.size();
