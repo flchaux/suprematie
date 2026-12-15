@@ -30,8 +30,8 @@ type N = ReturnType<typeof float>;
 /** Montage d'une sorte de bâtiment et ses maillages (créés au premier chantier, agrandis au besoin). */
 interface SiteKind {
   a: Assembly;
-  piece: THREE.BufferAttribute;
-  poff: THREE.BufferAttribute;
+  /** attributs par sommet (ceux du modèle, plus `piece` et `poff`), tous dans un seul tampon entrelacé */
+  attrs: Map<string, THREE.InterleavedBufferAttribute>;
   tm: TeamMesh | null;
   ghost: THREE.InstancedMesh | null;
   /** par instance : avancement (0 à 1), échelle, cosinus et sinus de l'orientation */
@@ -63,6 +63,29 @@ function sitePosition(): N {
   const off = vec3(poff.x.mul(site.z).add(poff.z.mul(site.w)), poff.y, poff.z.mul(site.z).sub(poff.x.mul(site.w))).mul(site.y);
   const lift = vec3(float(0), piece.z.mul(site.y).mul(rest), float(0));
   return positionLocal.sub(off.mul(shrink)).add(lift).mul(shown) as unknown as N;
+}
+
+/**
+ * Attributs par sommet recopiés dans un seul tampon entrelacé : WebGPU ne lie que 8 tampons de sommets à un pipeline,
+ * et le modèle en prend déjà 8 (position, normale, couleur, mask, mat ; team, accent et matrices d'instance). Ainsi le
+ * chantier n'en prend que 5 (ce tampon ; team, accent, site, matrices).
+ */
+function interleave(src: Record<string, THREE.BufferAttribute>): Map<string, THREE.InterleavedBufferAttribute> {
+  const names = Object.keys(src);
+  const count = src.position.count;
+  let stride = 0;
+  for (const name of names) stride += src[name].itemSize;
+  const buf = new THREE.InterleavedBuffer(new Float32Array(count * stride), stride);
+  const out = new Map<string, THREE.InterleavedBufferAttribute>();
+  let off = 0;
+  for (const name of names) {
+    const s = src[name];
+    const n = s.itemSize;
+    for (let v = 0; v < count; v++) for (let c = 0; c < n; c++) buf.array[v * stride + off + c] = s.getComponent(v, c);
+    out.set(name, new THREE.InterleavedBufferAttribute(buf, n, off));
+    off += n;
+  }
+  return out;
 }
 
 /** Plan translucide : seulement les pièces pas encore arrivées à leur place. */
@@ -102,8 +125,9 @@ export class Sites {
       if (model) {
         const a = buildAssembly(model, buildingSize(b.w), true);
         if (a.n >= SITE_MIN_PIECES) {
-          const attrs = siteAttributes(a, b.race === RACE_SOUCHE);
-          k = { a, piece: new THREE.BufferAttribute(attrs.piece, 4), poff: new THREE.BufferAttribute(attrs.poff, 3), tm: null, ghost: null, site: null, cap: 0, n: 0 };
+          const sa = siteAttributes(a, b.race === RACE_SOUCHE);
+          const own: Record<string, THREE.BufferAttribute> = { piece: new THREE.BufferAttribute(sa.piece, 4), poff: new THREE.BufferAttribute(sa.poff, 3) };
+          k = { a, attrs: interleave({ ...a.geo.attributes, ...own } as Record<string, THREE.BufferAttribute>), tm: null, ghost: null, site: null, cap: 0, n: 0 };
           this.made.push(k);
         }
       }
@@ -159,9 +183,7 @@ export class Sites {
     const site = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
     site.setUsage(THREE.DynamicDrawUsage);
     const src = new THREE.BufferGeometry();
-    for (const name in k.a.geo.attributes) src.setAttribute(name, k.a.geo.attributes[name]);
-    src.setAttribute("piece", k.piece);
-    src.setAttribute("poff", k.poff);
+    for (const [name, attr] of k.attrs) src.setAttribute(name, attr);
     src.setAttribute("site", site);
     src.boundingSphere = k.a.geo.boundingSphere;
     // mêmes réglages que le modèle du bâtiment (KindMesh.ensure) : grain de la texture, habillage du biome
@@ -175,8 +197,8 @@ export class Sites {
       this.mats.set(!!hab, mat);
     }
     const gg = new THREE.BufferGeometry();
-    gg.setAttribute("position", k.a.geo.getAttribute("position"));
-    gg.setAttribute("piece", k.piece);
+    gg.setAttribute("position", k.attrs.get("position")!);
+    gg.setAttribute("piece", k.attrs.get("piece")!);
     gg.setAttribute("site", site);
     gg.boundingSphere = k.a.geo.boundingSphere;
     const ghost = new THREE.InstancedMesh(gg, (this.ghostMat ??= ghostMaterial()), cap);
