@@ -397,7 +397,7 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     st.torso += dA;
     // bipède : torse à contre-temps des hanches, bras, tête, recul du buste au tir, respiration (render/bipedRig.ts)
     const rig = km.legs ? bipedRig(km.built) : null;
-    if (rig) bipedFrame(rig, st, st.phase, amp, simT - (st.hit ?? -9), simT, (id % 97) * 0.37, aim, st.torso, dt, sc);
+    if (rig) bipedFrame(rig, st, st.phase, amp, simT - (st.hit ?? -9), aim, st.torso, dt, sc);
     for (let pi = 0; pi < km.pivots.length; pi++) {
       const p = km.pivots[pi];
       const role = rig ? rig.roles[pi] : 0;

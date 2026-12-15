@@ -12,7 +12,7 @@ import { kneelDrop, legFolds, legMatrix } from "../render/legChain.ts";
 import { leafAngle } from "../render/gateAnim.ts";
 import { parseWork, workMatrix, WORK_OGIVE, WORK_OUVRE, WORK_SILO, type WorkPivot, type WorkPose } from "../render/workAnim.ts";
 import { vehPivot, VP } from "../render/vehicleAnim.ts";
-import { anklePeel, bipedPose, idleLook, newBipedPose, torsoTwist } from "../render/bipedPose.ts";
+import { anklePeel, bipedPose, newBipedPose, torsoTwist } from "../render/bipedPose.ts";
 import { bipedRig, limbMatrix, ROLE_ARM_D, upperMatrix, type BipedRig } from "../render/bipedRig.ts";
 import { biteMatrix, bitePhase, breathScale, isBreath, parseBite, type Bite } from "../render/creatures.ts";
 
@@ -241,13 +241,13 @@ const UP = new THREE.Matrix4();
 
 /**
  * Haut du corps d'un bipède à l'état `st` (comme en jeu, render/bipedRig.ts) : torsion et roulis du pas, recul du buste
- * au tir, respiration au repos ; tête qui devance le torse quand il vise, jette des coups d'œil au repos et regarde
- * devant en marche. Remplit POSE et UP.
+ * au tir ; tête qui devance le torse quand il vise et regarde devant sinon (au repos, rien ne bouge). Remplit POSE et
+ * UP.
  */
 function bipedState(rig: BipedRig, st: AnimState): void {
-  bipedPose(POSE, st.phase, st.amp, st.hitAge, st.t, 0, 1);
+  bipedPose(POSE, st.phase, st.amp, st.hitAge, 1);
   const aiming = st.torso !== 0;
-  POSE.head = aiming ? 0.35 * Math.cos(st.t * 0.9) : st.amp ? -torsoTwist(st.phase, st.amp) : idleLook(st.t, 0);
+  POSE.head = aiming ? 0.35 * Math.cos(st.t * 0.9) : st.amp ? -torsoTwist(st.phase, st.amp) : 0;
   upperMatrix(UP, rig, POSE, st.torso, 1);
 }
 

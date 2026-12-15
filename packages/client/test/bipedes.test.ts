@@ -6,8 +6,8 @@ import * as THREE from "three/webgpu";
 import { buildModel, parseCond } from "../src/models/generator.ts";
 import { legAngles, type LegAngles } from "../src/render/gait.ts";
 import { legMatrix } from "../src/render/legChain.ts";
-import { anklePeel, armSwing, bipedPose, headStep, HEAD_MAX, KICK_RISE, KICK_TIME, newBipedPose, pelvisTwist, torsoKick, torsoTwist } from "../src/render/bipedPose.ts";
-import { bipedRig, ROLE_ARM_D, ROLE_ARM_G, ROLE_HEAD, ROLE_UPPER, upperMatrix } from "../src/render/bipedRig.ts";
+import { anklePeel, ARM_AIMED, armSwing, bipedPose, headStep, HEAD_MAX, KICK_RISE, KICK_TIME, newBipedPose, pelvisTwist, torsoKick, torsoTwist } from "../src/render/bipedPose.ts";
+import { BIPED_POSE, bipedFrame, bipedRig, ROLE_ARM_D, ROLE_ARM_G, ROLE_HEAD, ROLE_UPPER, UPPER, upperMatrix } from "../src/render/bipedRig.ts";
 import { UNIT_MODELS } from "../../../assets/models/units.ts";
 
 const base = (name: string): string => parseCond(name)?.base ?? name;
@@ -82,14 +82,33 @@ describe("torse, bras et pied au rythme du pas", () => {
     expect(low).toBeGreaterThan(-0.25);
     // et la matrice du haut du corps revient exactement à l'identité (pas, respiration et ajustement nuls)
     const rig = bipedRig(buildModel(UNIT_MODELS.line_robot))!;
-    const pose = bipedPose(newBipedPose(), 0, 0, KICK_RISE, 0, -Math.PI / 2, 1);
+    const pose = bipedPose(newBipedPose(), 0, 0, KICK_RISE, 1);
     pose.yaw = pose.roll = pose.lift = 0;
     const kicked = upperMatrix(new THREE.Matrix4(), rig, pose, 0.7, 1);
     expect(kicked.equals(new THREE.Matrix4())).toBe(false);
-    const after = bipedPose(newBipedPose(), 0, 0, KICK_TIME + 0.1, 0, 0, 1);
+    const after = bipedPose(newBipedPose(), 0, 0, KICK_TIME + 0.1, 1);
     after.yaw = after.roll = after.lift = 0;
     const m = upperMatrix(new THREE.Matrix4(), rig, after, 0.7, 1);
     m.elements.forEach((v, i) => expect(v).toBeCloseTo(new THREE.Matrix4().elements[i], 9));
+  });
+
+  it("un robot tient ses bras en marche et ne bouge pas à l'arrêt", () => {
+    // en marche : au plus un dixième de l'ancien balancement (0,5 rad), aucun quand il vise
+    let swing = 0;
+    for (let p = 0; p < 2 * Math.PI; p += 0.1) swing = Math.max(swing, Math.abs(armSwing(p, 1, 1)));
+    expect(swing).toBeGreaterThan(0);
+    expect(swing).toBeLessThanOrEqual(0.05 + 1e-9);
+    expect(bipedPose(newBipedPose(), 1.2, 1, -1, ARM_AIMED).armD).toBeCloseTo(0, 12);
+    // à l'arrêt, sans tir ni visée : haut du corps, bras et tête immobiles, quel que soit le moment
+    const rig = bipedRig(buildModel(UNIT_MODELS.line_robot))!;
+    const anim = {};
+    for (let i = 0; i < 200; i++) {
+      bipedFrame(rig, anim, 0, 0, 99, 0, 0, 0.05, 1);
+      expect(BIPED_POSE.armD).toBeCloseTo(0, 12);
+      expect(BIPED_POSE.armG).toBeCloseTo(0, 12);
+      expect(BIPED_POSE.head).toBeCloseTo(0, 12);
+      UPPER.elements.forEach((v, k) => expect(v).toBeCloseTo(new THREE.Matrix4().elements[k], 12));
+    }
   });
 
   it("la tête rattrape la visée à vitesse bornée, sans dépasser son écart au plus", () => {

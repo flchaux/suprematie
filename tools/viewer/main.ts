@@ -164,7 +164,7 @@ if (set !== "decor") list.forEach((d, i) => {
   const rig = bipedRig(built);
   const pas0 = Number(params.get("pas") ?? 0);
   const recul0 = Number(params.get("recul") ?? 0);
-  const bpose = bipedPose(newBipedPose(), (pas0 * Math.PI) / 2, pas0 ? 1 : 0, recul0 ? KICK_RISE : -1, 0, 0, 1);
+  const bpose = bipedPose(newBipedPose(), (pas0 * Math.PI) / 2, pas0 ? 1 : 0, recul0 ? KICK_RISE : -1, 1);
   bpose.pitch *= recul0 || 1;
   bpose.back *= recul0 || 1;
   bpose.head = BOUCHES ? 0 : 0.3;

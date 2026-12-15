@@ -9,7 +9,7 @@
 import * as THREE from "three/webgpu";
 import { parseCond, parseRecoil, parseStrike, type BuiltModel } from "../models/generator.ts";
 import { isHip, isSplay } from "./gait.ts";
-import { ARM_AIMED, bipedPose, headStep, idleLook, newBipedPose, type BipedPose } from "./bipedPose.ts";
+import { ARM_AIMED, bipedPose, headStep, newBipedPose, type BipedPose } from "./bipedPose.ts";
 
 /** Rôles d'un pivot : 0 hors du haut du corps ; porté par le torse ; bras « _d », bras « _g » ; tête. */
 export const ROLE_UPPER = 1;
@@ -102,21 +102,20 @@ export const UPPER = new THREE.Matrix4();
 
 /**
  * Image d'un bipède en jeu : remplit BIPED_POSE et UPPER. `anim` : état d'animation de l'unité (clé de son état propre),
- * `phase`, `amp` : son pas ; `kickAge` : secondes depuis son dernier tir ; `t` : temps de la simulation ; `seed` :
- * décalage propre à l'unité ; `aim` : angle de visée par rapport au corps, `torso` : angle actuel du torse (il la
+ * `phase`, `amp` : son pas ; `kickAge` : secondes depuis son dernier tir ; `aim` : angle de visée par rapport au corps, `torso` : angle actuel du torse (il la
  * rattrape à vitesse limitée) ; `k` : échelle de l'unité. Une unité engagée (elle vise ailleurs que devant elle, ou a
- * tiré il y a moins de deux secondes) garde l'arme pointée et tourne la tête vers la cible avant le torse ; au repos,
- * elle jette des coups d'œil ; en marche, la tête compense la torsion du torse et regarde devant.
+ * tiré il y a moins de deux secondes) garde l'arme pointée et tourne la tête vers la cible avant le torse ; sinon la
+ * tête regarde devant (au repos, rien ne bouge ; en marche, elle compense la torsion du torse).
  */
-export function bipedFrame(rig: BipedRig, anim: object, phase: number, amp: number, kickAge: number, t: number, seed: number, aim: number, torso: number, dt: number, k: number): void {
+export function bipedFrame(rig: BipedRig, anim: object, phase: number, amp: number, kickAge: number, aim: number, torso: number, dt: number, k: number): void {
   let s = STATES.get(anim);
   if (!s) STATES.set(anim, (s = { head: 0, eng: 0 }));
   const aimed = Math.atan2(Math.sin(aim), Math.cos(aim));
   const engaged = kickAge < 2 || Math.abs(aimed) > 0.05;
   s.eng = Math.max(0, Math.min(1, s.eng + (engaged ? 3 : -3) * dt));
-  bipedPose(BIPED_POSE, phase, amp, kickAge, t, seed, 1 - (1 - ARM_AIMED) * s.eng);
+  bipedPose(BIPED_POSE, phase, amp, kickAge, 1 - (1 - ARM_AIMED) * s.eng);
   const lead = Math.atan2(Math.sin(aim - torso), Math.cos(aim - torso));
-  const target = (s.eng > 0.5 ? lead : idleLook(t, seed) * (1 - amp)) - BIPED_POSE.yaw;
+  const target = (s.eng > 0.5 ? lead : 0) - BIPED_POSE.yaw;
   s.head = headStep(s.head, target, dt);
   BIPED_POSE.head = s.head;
   upperMatrix(UPPER, rig, BIPED_POSE, torso, k);
