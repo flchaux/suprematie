@@ -30,6 +30,7 @@ export type JKind =
   | "eppz"
   | "tamed"
   | "behemoth"
+  | "chimera" // Souche : une Chimère est née
   | "modDone"
   | "shards"
   | "gift"
@@ -48,11 +49,11 @@ export type Family = "combat" | "eco" | "other";
 const SEV: Record<JKind, Severity> = {
   attack: "alert", cmdAttack: "alert", unitLost: "alert", buildingLost: "alert", nuke: "alert", orbital: "alert", fuelDry: "alert", eliminated: "alert", drying: "alert", worm: "alert", invasion: "alert",
   factoryStalled: "warn", machineStalled: "warn", wellFloor: "warn", oreEmpty: "warn", oreLow: "info", allyAttack: "warn", power: "warn", spent: "warn", water: "warn",
-  built: "good", research: "good", eppz: "good", tamed: "good", behemoth: "good", modDone: "good", shards: "good", gift: "good", wormKilled: "good", tripodKilled: "good",
+  built: "good", research: "good", eppz: "good", tamed: "good", behemoth: "good", chimera: "good", modDone: "good", shards: "good", gift: "good", wormKilled: "good", tripodKilled: "good",
   ping: "info", empMine: "info", shapedMine: "info",
 };
 const FAMILY: Record<JKind, Family> = {
-  attack: "combat", cmdAttack: "combat", unitLost: "combat", buildingLost: "combat", nuke: "combat", orbital: "combat", eliminated: "combat", behemoth: "combat", ping: "combat", worm: "combat", wormKilled: "combat", invasion: "combat", tripodKilled: "combat", empMine: "combat", shapedMine: "combat",
+  attack: "combat", cmdAttack: "combat", unitLost: "combat", buildingLost: "combat", nuke: "combat", orbital: "combat", eliminated: "combat", behemoth: "combat", chimera: "combat", ping: "combat", worm: "combat", wormKilled: "combat", invasion: "combat", tripodKilled: "combat", empMine: "combat", shapedMine: "combat",
   factoryStalled: "eco", machineStalled: "eco", fuelDry: "eco", wellFloor: "eco", oreEmpty: "eco", oreLow: "eco", allyAttack: "combat", power: "eco", spent: "eco", water: "eco", drying: "eco", built: "eco", research: "eco", modDone: "eco", shards: "eco", eppz: "eco", tamed: "eco", gift: "eco",
 };
 export const severityOf = (k: JKind): Severity => SEV[k];
@@ -291,6 +292,8 @@ export function entryText(e: JEntry, nm: JNames): string {
       return n > 1 ? `${n} nids apprivoisés` : "Nid apprivoisé";
     case "behemoth":
       return "Un Béhémoth est né";
+    case "chimera":
+      return e.who === nm.me ? "Une Chimère est née" : `${nm.player(e.who)} a fait naître une Chimère`;
     case "modDone":
       return `Amélioration installée : ${nm.mod(first)}${n > 1 ? ` (×${n})` : ""}`;
     case "shards":

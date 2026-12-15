@@ -17,7 +17,7 @@
 //   hatches.ts      trappes ouvertes et conduites des machines jumelles
 import * as THREE from "three/webgpu";
 import type { GameData, Frame, ModView } from "@supreme/shared";
-import { frameMods, BClass, Layer, NATURE_COLOR, NATURE_TEAM, RACE_TRANSH, SMOKE_WORDS } from "@supreme/shared";
+import { chimeraHas, frameMods, BClass, Layer, NATURE_COLOR, NATURE_TEAM, RACE_TRANSH, SMOKE_WORDS } from "@supreme/shared";
 import { texture as tslTexture, uv, vec2, instancedBufferAttribute } from "three/tsl";
 import { buildingScale, buildingSize, buildModel, fallbackModel, PLAYER_COLORS, unitSize, withHatches } from "../models/generator.ts";
 import { FLOOR_H } from "./liftAnim.ts";
@@ -664,8 +664,14 @@ export class Entities {
       this.modViews = frameMods(f);
     }
     const mods = this.modViews;
+    // (Chimère de la Souche : pièces de ses traits, « si:t_clé#… », voir @supreme/shared chimere.ts)
     const modOf = (ref: number) => {
-      const m = mods.get(ref)?.mods;
+      const v = mods.get(ref);
+      if (v?.traits !== undefined) {
+        const t = v.traits, n = v.n ?? 0;
+        return (key: string) => chimeraHas(t, n, key);
+      }
+      const m = v?.mods;
       return (key: string) => !!m && m.includes(this.modIds.get(key) ?? -1);
     };
     /** indice de couleur d'un propriétaire : 0 à 7 pour les joueurs, 8 pour la faune */

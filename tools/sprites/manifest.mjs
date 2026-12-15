@@ -390,6 +390,13 @@ export const SOUCHE_UNITS = {
   chasm_worm:
     "a colossal segmented worm bursting out of a mound of earth: a thick ringed rust-red body lying on the ground behind, armoured with black and slate-grey chitin arches and a row of bone spikes, " +
     "its front reared high, ending in a huge round gaping maw facing forward, ringed with inward-pointing bone fangs around a glowing acid green throat, four big bone lips opening like petals",
+  chimera:
+    "a monstrous stitched chimera beast on six arched black chitin legs, low and massive, head down: a rust-red flesh thorax sewn to a dark green abdomen by a glowing acid green scar with bone staples, " +
+    "a ridge of bone vertebrae along its back crossed by three slate-grey arches, a glowing acid green sac caged by black ribs on its rump, fans of bone quills with glowing tips on its shoulders, " +
+    "huge curved bone sabre fangs and mismatched amber and green eyes on a black chitin head, two barbed fleshy tentacles under its jaw, a swollen glowing amber blood bladder at the tip of its tail",
+  chimera_cocoon:
+    "a huge low fused cocoon on a mound of torn earth: three swollen lobes of black and rust-red chitin melted together, wrapped in pale silk strands, glowing acid green seams between four hard valves, " +
+    "a slate-grey band around its waist, a bone spike, a claw and a chitin plate of the devoured creatures breaking through the shell",
 };
 
 /** Illustrations (pas d'arrière-plan transparent). */

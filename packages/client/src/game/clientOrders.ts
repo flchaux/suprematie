@@ -845,6 +845,15 @@ export function metamorphSelected(c: GameClient): void {
   c.cmd(Ord.metamorph(ids));
   sfx.click();
 }
+/** « Fusionner » : les organismes sélectionnés qui fusionnent (trois à cinq vétérans) se rejoignent et se fondent en
+ * une Chimère (la simulation refuse, et le dit par un événement : recherche, nombre, vétérance, terreau). */
+export function fuseSelected(c: GameClient): void {
+  const fam = c.data!.chimera?.families ?? [];
+  const ids = c.selectedUnits().filter((u) => fam.some((f) => f[0] === u.kind)).map((u) => u.id);
+  if (!ids.length) return;
+  c.cmd(Ord.fuse(ids));
+  sfx.click();
+}
 /**
  * Porte-faix sélectionnés : se baisser, rampe ouverte (prêts à charger et à décharger), ou se relever. Tant qu'il en
  * reste un debout, tous se baissent ; tous posés, tous se relèvent (soute.ts, `rampButton` ; sim rampe.rs).

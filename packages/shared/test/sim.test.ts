@@ -22,8 +22,8 @@ describe("données", () => {
     expect([data.weapons[46].speed, data.weapons[46].spread, data.weapons[46].salvo]).toEqual([16, 900, 16]);
     expect(data.weapons.every((w) => typeof w.speed === "number" && typeof w.spread === "number")).toBe(true);
   });
-  it("contient 129 unités (des Industriels et de la faune, dont les trois voitures du train blindé, le ver des dunes, le tripode, le Mastodonte, le Porte-faix et le char incendiaire, 28 de la Souche dont 3 œufs, 2 chrysalides et 3 géants, 30 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier, le mécano, le Bouvier, le Gardian, la mine IEM, la mine à charge creuse et le chariot mineur), 99 bâtiments (65 dont le relais logistique, les portails, les murs réactifs, les deux bâtiments des missiles tactiques et le tuyau de gaz, 22 dont le terraformeur, 12 : neuf modules, le poteau nomade, le groupe de l'Arche et la balise sismique) et 145 recherches (62 dont les cinq Forage profond, Missiles tactiques, Mastodonte, Porte-faix et Chars incendiaires, 48, 35)", () => {
-    expect(data.units.length).toBe(129);
+  it("contient 131 unités (des Industriels et de la faune, dont les trois voitures du train blindé, le ver des dunes, le tripode, le Mastodonte, le Porte-faix et le char incendiaire, 30 de la Souche dont 3 œufs, 2 chrysalides, 3 géants, la Chimère et son cocon, 30 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier, le mécano, le Bouvier, le Gardian, la mine IEM, la mine à charge creuse et le chariot mineur), 99 bâtiments (65 dont le relais logistique, les portails, les murs réactifs, les deux bâtiments des missiles tactiques et le tuyau de gaz, 22 dont le terraformeur, 12 : neuf modules, le poteau nomade, le groupe de l'Arche et la balise sismique) et 146 recherches (62 dont les cinq Forage profond, Missiles tactiques, Mastodonte, Porte-faix et Chars incendiaires, 49 dont Chimères, 35)", () => {
+    expect(data.units.length).toBe(131);
     expect(data.buildings.length).toBe(99);
     // murs et portails : trois niveaux, améliorés sur place ; les portails sont repérés par leur type
     const bk = (i: number) => data.buildings[i].key;
@@ -31,20 +31,21 @@ describe("données", () => {
     expect((data.wallGates ?? []).map(bk)).toEqual(["wall_gate", "armored_gate", "reactive_gate"]);
     expect(data.buildings.filter((b) => b.race === 1).length).toBe(22);
     expect(data.buildings.filter((b) => b.race === 2).length).toBe(12);
-    expect(data.techs.length).toBe(145);
+    expect(data.techs.length).toBe(146);
     expect(data.techs.filter((t) => !t.race).length).toBe(62);
     expect(data.techs.filter((t) => t.key.startsWith("deep_mining")).map((t) => t.tier)).toEqual([1, 2, 3, 4, 5]);
     expect(data.techs.filter((t) => t.race === 2).length).toBe(35);
-    expect(data.techs.filter((t) => t.race === 1).length).toBe(48);
+    expect(data.techs.filter((t) => t.race === 1).length).toBe(49);
     expect(data.races.map((r) => r.key)).toEqual(["industriels", "souche", "transhumants"]);
-    expect(data.units.filter((u) => u.race === 1).length).toBe(28);
+    expect(data.units.filter((u) => u.race === 1).length).toBe(30);
     // Souche : les organismes naissent par portées de 3 à 6 œufs ; un œuf ne sort d'aucune usine
     const eggs = data.units.filter((u) => u.egg);
     expect(eggs.map((u) => u.key)).toEqual(["egg_s", "egg_m", "egg_l"]);
     for (const u of eggs) expect([u.factory, u.litter, u.speed, u.weapons.length]).toEqual([0, 0, 0, 0]);
-    // métamorphose : chrysalides immobiles, sans arme ni usine ; échelle d'évolution des organismes
+    // métamorphose : chrysalides immobiles, sans arme ni usine ; échelle d'évolution des organismes (le cocon de la
+    // Chimère se conduit comme une chrysalide)
     const chrys = data.units.filter((u) => u.chrysalis);
-    expect(chrys.map((u) => u.key)).toEqual(["chrysalis", "chrysalis_l"]);
+    expect(chrys.map((u) => u.key)).toEqual(["chrysalis", "chrysalis_l", "chimera_cocoon"]);
     for (const u of chrys) expect([u.factory, u.litter, u.speed, u.weapons.length, u.cost.length]).toEqual([0, 0, 0, 0, 0]);
     expect(data.units.filter((u) => (u.evolves ?? -1) >= 0).map((u) => [u.key, data.units[u.evolves!].key, u.morphTime])).toEqual([
       ["gnawer", "shell", 2700], ["spitter", "membrane", 2700], ["shell", "behemoth", 4500], ["vine", "nurse", 2700],

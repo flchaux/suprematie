@@ -74,6 +74,8 @@ pub fn spill_from(w: &mut World, weapon: u8, owner: u8, x: i32, y: i32) {
         wi if is_spitter_weapon(wi) && has(w, owner, T_S_ACID) => spill(w, owner, x, y, 300, 6, 100),
         W_GREAT_SPIT if has(w, owner, T_S_ACID) => spill(w, owner, x, y, 420, 8, 120),
         W_SPORANGIUM => spill(w, owner, x, y, 600, 14, 160),
+        // poche d'acide de la Chimère : toujours une flaque
+        W_CHIM_ACID => spill(w, owner, x, y, 520, 10, 140),
         _ => {}
     }
 }
@@ -127,7 +129,8 @@ pub fn burrows(kind: u16) -> bool {
 /// Fouisseur ou ver-gouffre sous terre : on lui marche dessus (pas de séparation).
 #[inline]
 pub fn underground(w: &World, s: usize) -> bool {
-    burrows(w.units.kind[s]) && w.units.cold[s].deployed
+    // (Chimère : seulement avec des griffes fouisseuses, voir chimere::step)
+    (burrows(w.units.kind[s]) || w.units.kind[s] == U_CHIMERA) && w.units.cold[s].deployed
 }
 
 /// Fouisseur enterré, ou ver-gouffre immobile sous terre depuis 3 s : invisible sauf de près ou sous détection, il
@@ -534,6 +537,11 @@ fn nursed(w: &World) -> Vec<bool> {
         let reach = match w.units.kind[s] {
             U_NURSE => NURSE_R,
             U_MATRON | U_HIVE => MATRON_R,
+            // Chimère : ses glandes
+            U_CHIMERA => match crate::chimere::gland_reach(w, s) {
+                0 => continue,
+                r => r,
+            },
             _ => continue,
         };
         if !w.units.alive[s] || w.units.cold[s].carried_by != NONE {

@@ -160,6 +160,7 @@ fn unit_words(w: &World, s: usize, out: &mut Vec<i32>) {
                 Order::DeployAt { x, y, .. } => (x, y),
                 Order::LayMines { bx, by, .. } => (bx, by),
                 Order::PlantBeacon { x, y } => (x * TILE + TILE / 2, y * TILE + TILE / 2),
+                Order::Fuse { x, y } => (x, y),
                 Order::Deliver { item } => crate::drones::deliver_target(w, s, item).map_or((w.units.x[s], w.units.y[s]), |(_, st)| st.pos(w)),
             };
             ((tx / TILE) & 0xfff) | (((ty / TILE) & 0xfff) << 12) | ((o.code() as i32) << 24)
@@ -628,6 +629,8 @@ pub fn render_pinned(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32,
             push(w.building_ref(b), bb.mods, bb.mod_job);
         }
     }
+    // Souche : traits des cocons et des Chimères (pièces de leur modèle), dans la même liste (chimere::view_words)
+    nm += crate::chimere::view_words(w, &mut out);
     out[15] = nm;
     // Transhumants : nuages de fumigènes (tous : la fumée se voit ; le client les montre là où il voit)
     for c in &w.smokes {
@@ -1021,7 +1024,7 @@ pub fn info_unit(w: &World, id: u32) -> String {
     let reach = if d.drones > 0 { js_list(crate::drones::in_reach(w, w.units.owner[s], w.units.x[s], w.units.y[s], d.supply * TILE, Some(crate::drones::Store::U(s))).iter()) } else { "[]".into() };
     let drones = w.carriers.iter().filter(|k| k.alive && k.kind == crate::drones::DRONE && k.a == id && k.relay == 0).count();
     format!(
-        "{{\"kind\":{},\"owner\":{},\"hp\":{},\"shield\":{},\"orders\":{},\"cargo\":{},\"cargoKinds\":{},\"deployed\":{},\"ready\":{},\"children\":{},\"xp\":{},\"lvl\":{},\"maxHp\":{},\"cloaked\":{},\"radarStealth\":{},\"harvest\":{},\"hold\":{},\"reach\":{},\"drones\":{},\"loading\":{},\"pack\":{},\"packLeft\":{},\"pickup\":{},\"deliver\":{},\"mods\":{},\"egg\":{},\"soil\":{},\"tame\":{},\"tow\":{},\"morph\":{},\"thirst\":{},\"home\":{},\"requests\":{},\"guerilla\":{}}}",
+        "{{\"kind\":{},\"owner\":{},\"hp\":{},\"shield\":{},\"orders\":{},\"cargo\":{},\"cargoKinds\":{},\"deployed\":{},\"ready\":{},\"children\":{},\"xp\":{},\"lvl\":{},\"maxHp\":{},\"cloaked\":{},\"radarStealth\":{},\"harvest\":{},\"hold\":{},\"reach\":{},\"drones\":{},\"loading\":{},\"pack\":{},\"packLeft\":{},\"pickup\":{},\"deliver\":{},\"mods\":{},\"egg\":{},\"soil\":{},\"tame\":{},\"tow\":{},\"morph\":{},\"thirst\":{},\"home\":{},\"requests\":{},\"guerilla\":{},\"chimera\":{}}}",
         w.units.kind[s],
         w.units.owner[s],
         w.units.hp[s],
@@ -1065,7 +1068,9 @@ pub fn info_unit(w: &World, id: u32) -> String {
         // demandes de ravitaillement : [objet, quantité, …] (null : l'unité ne peut pas en recevoir)
         if crate::ravitaillement::can_request(w, s) { js_list(c.requests.iter().flat_map(|&(it, n)| [it as u32, n as u32])) } else { "null".into() },
         // Transhumants : mines du chariot mineur, balises du pisteur, recharge des fumigènes (guerilla::info)
-        crate::guerilla::info(w, s)
+        crate::guerilla::info(w, s),
+        // Souche : cocon ou Chimère (traits, sacrifiés), organisme en route vers une fusion (chimere::info)
+        crate::chimere::info(w, s)
     )
 }
 
@@ -1163,6 +1168,7 @@ fn order_point(w: &World, s: usize, o: &Order) -> Option<(i32, i32)> {
         Order::DeployAt { x, y, .. } => Some((x, y)),
         Order::LayMines { ax, ay, .. } => Some((ax, ay)),
         Order::PlantBeacon { x, y } => Some((x * TILE + TILE / 2, y * TILE + TILE / 2)),
+        Order::Fuse { x, y } => Some((x, y)),
         Order::Deliver { item } => crate::drones::deliver_target(w, s, item).map(|(_, st)| st.pos(w)),
     }
 }

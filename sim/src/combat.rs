@@ -550,6 +550,8 @@ fn armor(w: &World, s: usize, dmg: i32) -> i32 {
         U_DEPLOY_TURRET if w.units.cold[s].deployed => dmg * 70 / 100,
         // Reine de la Souche enracinée
         U_QUEEN if w.units.cold[s].deployed => dmg * crate::essaim::Q_ARMOR / 100,
+        // Chimère : cuirasse
+        U_CHIMERA => crate::chimere::armor(w, s, dmg),
         _ => dmg,
     }
 }
@@ -703,7 +705,8 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
                 if crate::essaim::buried(w, s) {
                     w.units.cold[s].deployed = false;
                     w.units.cold[s].timer = 0;
-                    mult *= 3;
+                    // (Chimère : selon ses griffes fouisseuses)
+                    mult *= if kind == U_CHIMERA { crate::chimere::surge(w, s) } else { 3 };
                 } else if kind == U_WORM && w.units.cold[s].reveal > 0 {
                     w.units.cold[s].reveal = 0;
                     mult *= 3;
@@ -711,6 +714,10 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
             }
             if kind == U_MASTIFF {
                 mult = mult * crate::troupeau::pack_mult(w, s) / 100;
+            }
+            // Chimère : dégâts de sa fusion, et du trait qui donne l'arme
+            if kind == U_CHIMERA {
+                mult = mult * crate::chimere::weapon_pct(w, s, wi) / 100;
             }
             let me = w.unit_id(s);
             if kind == U_COMMANDO {
@@ -721,6 +728,10 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
             }
             let p0 = w.projectiles.len();
             fire(w, owner, wi, x, y, t, mult, me);
+            // Chimère : ses vrilles enlacent ce qu'elle mord
+            if kind == U_CHIMERA && WEAPONS[wi].proj == Proj::Bite {
+                crate::chimere::entangle(w, s, t);
+            }
             // (rendu : le tir part de l'affût de ce canon)
             let face = w.units.facing[s];
             for p in &mut w.projectiles[p0..] {
@@ -1375,8 +1386,10 @@ fn credit_kill(w: &mut World, victim: usize) {
     if w.team_of(w.units.owner[k]) == w.team_of(w.units.owner[victim]) {
         return;
     }
-    let gain = udef(w.units.kind[victim]).hp.max(1) as u32;
-    let own = udef(w.units.kind[k]).hp.max(1) as u32;
+    // (Chimère : à la mesure de sa fusion)
+    let hp_of = |w: &World, u: usize| if w.units.kind[u] == U_CHIMERA { crate::chimere::base_hp(w, u) } else { udef(w.units.kind[u]).hp };
+    let gain = hp_of(w, victim).max(1) as u32;
+    let own = hp_of(w, k).max(1) as u32;
     // Transhumants : un ennemi détruit donne des relevés
     let (killer, tier) = (w.units.owner[k], udef(w.units.kind[victim]).tier);
     crate::transhumants::kill_credit(w, killer, tier);
@@ -1397,6 +1410,8 @@ fn credit_kill(w: &mut World, victim: usize) {
 
 fn kill_unit(w: &mut World, s: usize) {
     credit_kill(w, s);
+    // Chimère : sang explosif ; cocon ou Chimère : la fusion est oubliée
+    crate::chimere::on_death(w, s);
     let kind = w.units.kind[s];
     let owner = w.units.owner[s];
     let (x, y) = (w.units.x[s], w.units.y[s]);

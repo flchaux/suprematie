@@ -457,7 +457,7 @@ macro_rules! w {
     };
 }
 
-pub const WEAPONS: [WeaponDef; 165] = [
+pub const WEAPONS: [WeaponDef; 169] = [
     w!(90, 22, 20, Bullet, 40, 0, M_SURF),                              // 0 canon du commandant
     w!(220, 26, 20, Plasma, 40, 256, M_SURF),                           // 1 canon renforcé
     w!(14, 14, 20, Blaster, 35, 0, M_SURF),                             // 2 robot de ligne
@@ -644,7 +644,17 @@ pub const WEAPONS: [WeaponDef; 165] = [
     w!(50, 30, 160, Rocket, 18, 192, M_SURF, salvo: 4, spread: 600, min_range: 4), // 162 Porte-faix : une des deux nacelles de roquettes des flancs
     w!(9, 10, 54, Fire, 0, 320, M_SURF, sustain: 30),                   // 163 char incendiaire : lance-flammes de tourelle (1,5 s)
     w!(60, 26, 40, Plasma, 35, 192, M_SURF, salvo: 2),                 // 164 forteresse : une des deux tourelles secondaires
+    // Souche : Chimère (voir chimere.rs) ; dégâts d'une grande Chimère (100 %), multipliés selon ses sacrifiés et ses traits
+    w!(380, 3, 28, Bite, 0, 0, M_LAND),                                 // 165 Chimère : morsure de base
+    w!(240, 3, 12, Bite, 0, 0, M_LAND),                                 // 166 Chimère : crocs (morsure rapide)
+    w!(200, 34, 70, Spit, 14, 512, M_SURF, min_range: 6),               // 167 Chimère : poche d'acide (artillerie en cloche, flaque)
+    w!(40, 30, 8, Dart, 100, 0, M_AIR, salvo: 2),                       // 168 Chimère : piquants (contre les avions)
 ];
+/// Armes de la Chimère de la Souche (voir chimere.rs).
+pub const W_CHIM_BITE: u8 = 165;
+pub const W_CHIM_FANGS: u8 = 166;
+pub const W_CHIM_ACID: u8 = 167;
+pub const W_CHIM_SPINES: u8 = 168;
 /// Missiles tactiques : lance-missiles mobile, croiseur lance-missiles, lanceur de missiles tactiques (bâtiment). Ce
 /// sont les seuls tirs que la défense antimissile tactique abat (`tactical_missile`).
 pub const W_MISSILE_LAUNCHER: u8 = 9;
@@ -772,7 +782,7 @@ pub const T_LOGISTICS3: u8 = 31;
 /// Forage profond I (les quatre suivants à la suite, voir gisements.rs)
 pub const T_DEEP_MINING1: u8 = 134;
 
-pub const TECHS: [TechDef; 145] = [
+pub const TECHS: [TechDef; 146] = [
     t!("none", "Base", 0, 0, 0, [], ""),
     t!("automation", "Automatisation", 1, 10, 5, [], "Bras long, rail et gare, répartiteur ; améliorations : extracteur, générateur et dépôt"),
     t!("land_prod", "Production terrestre", 1, 15, 5, [], "Usine terrestre, drone ingénieur, robot de ligne, moto-glisseur, char léger"),
@@ -932,7 +942,10 @@ pub const TECHS: [TechDef; 145] = [
     t!("mastodon", "Mastodonte", 6, 65, 15, [36], "Mastodonte"),
     t!("hauler", "Porte-faix", 6, 55, 15, [36], "Porte-faix : marcheur de transport d'assaut"),
     t!("incendiary", "Chars incendiaires", 3, 30, 10, [T_FLAMERS, T_ASSAULT], "Char incendiaire : lance-flammes sur chenilles"),
+    t!("s_chimeras", "Chimères", 6, 50, 15, [T_S_BEHEMOTH, T_S_MEMORY], "Fusion de 3 à 5 organismes vétérans en une Chimère unique, qui hérite d'un trait par famille sacrifiée", race: RACE_SOUCHE),
 ];
+/// Chimères (palier 6, après Métamorphose et Mémoire du sang) : fusion d'organismes vétérans (voir chimere.rs).
+pub const T_S_CHIMERAS: u8 = 145;
 /// Transhumants : Champs de mines (chariot mineur) et Balises sismiques (le pisteur les plante ; voir guerilla.rs).
 pub const T_T_MINEFIELDS: u8 = 140;
 pub const T_T_BEACONS: u8 = 141;
@@ -1066,6 +1079,9 @@ pub const U_MATRON: u16 = 113;
 pub const U_POUNDER: u16 = 116;
 pub const U_HIVE: u16 = 117;
 pub const U_WORM: u16 = 118;
+/// Chimère de la Souche et son cocon (voir chimere.rs).
+pub const U_CHIMERA: u16 = 129;
+pub const U_CHIMERA_COCOON: u16 = 130;
 
 // ---------- Bâtiments ----------
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1719,7 +1735,7 @@ pub const JAM_RADIUS: i32 = 12;
 /// intercepteurs embarqués au plus par porte-avions
 pub const CARRIER_WING: u16 = 6;
 
-pub const UNITS: [UnitDef; 129] = [
+pub const UNITS: [UnitDef; 131] = [
     UnitDef { key: "commander", name: "Robot de commandement", hp: 12000, speed: 34, radius: 180, weapons: &[0], vision: 26, factory: FactoryKind::None, build_power: 20, drones: 4, supply: 30, hold: 100, tier: 0, commander: true, ..UD },
     UnitDef { key: "eng1", name: "Drone ingénieur", layer: Layer::Hover, hp: 300, speed: 40, radius: 100, cost: &[(IRON_PLATE, 6), (GEAR, 2), (CIRCUIT, 2)], build: 6, tech: 2, build_power: 10, drones: 2, supply: 25, hold: 40, altitude: 160, ..UD },
     UnitDef { key: "eng3", name: "Drone ingénieur avancé", layer: Layer::Hover, hp: 700, speed: 45, radius: 110, cost: &[(STEEL, 5), (CIRCUIT, 4), (ENGINE, 2)], build: 10, tech: 10, build_power: 25, drones: 3, supply: 35, hold: 80, tier: 3, altitude: 170, ..UD },
@@ -1896,6 +1912,10 @@ pub const UNITS: [UnitDef; 129] = [
     // Char incendiaire (palier 3) : lance-flammes de courte portée sur chenilles, contre l'infanterie, les organismes et
     // les essaims (famille Feu : moitié moins contre les blindés et les bâtiments)
     UnitDef { key: "flame_tank", name: "Char incendiaire", hp: 1400, speed: 26, radius: 150, weapons: &[163], cost: &[(STEEL, 6), (FUEL, 6), (GEAR, 3), (CIRCUIT, 2)], build: 10, tech: T_INCENDIARY, tier: 3, ..UD },
+    // Souche : Chimère, fusion de 3 à 5 organismes vétérans (voir chimere.rs) ; ses points de vie et ses dégâts sont ceux
+    // de sa fusion (ceux-ci : une Chimère sans fusion, vitrine des modèles) ; ni elle ni son cocon ne sortent d'une graine-mère
+    UnitDef { key: "chimera", name: "Chimère", hp: 12000, speed: 24, radius: 460, weapons: &[W_CHIM_BITE], vision: 28, build: 0, tech: T_S_CHIMERAS, factory: FactoryKind::None, tier: 6, bio: true, race: RACE_SOUCHE, ..UD },
+    UnitDef { key: "chimera_cocoon", name: "Cocon de Chimère", hp: 5000, speed: 0, radius: 480, vision: 6, factory: FactoryKind::None, tier: 0, bio: true, race: RACE_SOUCHE, ..UD },
 ];
 
 /// Vitesse d'une unité en sous-unités par tick.
@@ -2099,7 +2119,7 @@ pub fn data_json() -> String {
     let wup: Vec<String> = WALL_UPGRADES.iter().map(|u| format!("[{},{},{}]", u.0, u.1, u.2)).collect();
     let wgates: Vec<String> = (0..BUILDINGS.len() as u16).filter(|&k| is_wall_gate(k)).map(|k| k.to_string()).collect();
     s.push_str(&format!(
-        "],\"missileCost\":{},\"interceptorCost\":{},\"tacMissile\":{{\"cost\":{},\"time\":{},\"stock\":{},\"drones\":{},\"defenseRange\":{},\"defenseCooldown\":{}}},\"carriers\":[{}],\"extractorLevels\":[{}],\"furnaceLevels\":[{}],\"generatorLevels\":[{}],\"mainGeneratorLevels\":[{}],\"broodLevels\":[{}],\"deepBrood\":{},\"assemblerUpgrades\":[{}],\"wallUpgrades\":[{}],\"wallGates\":[{}],\"reflectPct\":{},\"gateOpenTicks\":{},\"factoryLevels\":[[],{}],\"depot\":{{\"cap\":[{},{}],\"upgradeCost\":{},\"upgradeTech\":{},\"upgradeTime\":{},\"maxFilters\":{},\"droneCap\":{},\"droneSpeed\":{},\"factoryDrones\":{},\"factorySupply\":{},\"near\":{},\"relayRange\":{},\"relayLink\":{},\"relayDrones\":{}}},\"fuel\":{{\"hydrocarbon\":{},\"refined\":{},\"cell\":{},\"tankUnits\":{}}},\"prod\":{}}}",
+        "],\"missileCost\":{},\"interceptorCost\":{},\"tacMissile\":{{\"cost\":{},\"time\":{},\"stock\":{},\"drones\":{},\"defenseRange\":{},\"defenseCooldown\":{}}},\"carriers\":[{}],\"extractorLevels\":[{}],\"furnaceLevels\":[{}],\"generatorLevels\":[{}],\"mainGeneratorLevels\":[{}],\"broodLevels\":[{}],\"deepBrood\":{},\"assemblerUpgrades\":[{}],\"wallUpgrades\":[{}],\"wallGates\":[{}],\"reflectPct\":{},\"gateOpenTicks\":{},\"factoryLevels\":[[],{}],\"depot\":{{\"cap\":[{},{}],\"upgradeCost\":{},\"upgradeTech\":{},\"upgradeTime\":{},\"maxFilters\":{},\"droneCap\":{},\"droneSpeed\":{},\"factoryDrones\":{},\"factorySupply\":{},\"near\":{},\"relayRange\":{},\"relayLink\":{},\"relayDrones\":{}}},\"fuel\":{{\"hydrocarbon\":{},\"refined\":{},\"cell\":{},\"tankUnits\":{}}},\"prod\":{},\"chimera\":{}}}",
         cost_js(MISSILE_COST),
         cost_js(INTERCEPTOR_COST),
         cost_js(TAC_MISSILE_COST),
@@ -2139,7 +2159,8 @@ pub fn data_json() -> String {
         FUEL_REFINED,
         FUEL_CELL,
         FUEL_TANK_UNITS,
-        prod_json()
+        prod_json(),
+        crate::chimere::data_json()
     ));
     s
 }

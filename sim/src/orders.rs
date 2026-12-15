@@ -156,6 +156,8 @@ pub const O_WATER: i32 = 72;
 /// Souche : métamorphose, l'organisme se met en cocon et mûrit en sa forme supérieure : [n, unités…] (voir
 /// metamorphose.rs).
 pub const O_METAMORPH: i32 = 75;
+/// Souche : fusion en Chimère de trois à cinq organismes vétérans : [n, unités…] (voir chimere.rs).
+pub const O_FUSE: i32 = 91;
 /// Industriels : une gare achète un train blindé : [réf. de la gare, réf. de la gare d'arrivée, wagons antiaériens,
 /// wagons canons] (voir trains::buy).
 pub const O_TRAIN: i32 = 73;
@@ -1111,6 +1113,10 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
         O_METAMORPH => {
             let list: Vec<usize> = units_list(&mut c).into_iter().filter_map(|id| own_unit(w, p, id)).collect();
             crate::metamorphose::order(w, p, &list);
+        }
+        O_FUSE => {
+            let list: Vec<usize> = units_list(&mut c).into_iter().filter_map(|id| own_unit(w, p, id)).collect();
+            crate::chimere::order(w, p, &list);
         }
         O_HULK => {
             let a = [c.next(), c.next(), c.next()];

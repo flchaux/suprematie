@@ -619,7 +619,7 @@ fn marching(units: &Units, s: usize) -> bool {
     match c.orders.first() {
         Some(Order::Move { attack, .. }) => !attack || c.wtarget[0] == NONE,
         Some(Order::Patrol { .. } | Order::Attack { .. }) => c.wtarget[0] == NONE,
-        Some(Order::Enter { .. } | Order::DeployAt { .. } | Order::Haul { .. } | Order::Tow { .. } | Order::Gather | Order::LayMines { .. } | Order::PlantBeacon { .. }) => true,
+        Some(Order::Enter { .. } | Order::DeployAt { .. } | Order::Haul { .. } | Order::Tow { .. } | Order::Gather | Order::LayMines { .. } | Order::PlantBeacon { .. } | Order::Fuse { .. }) => true,
         _ => false,
     }
 }
@@ -654,7 +654,7 @@ pub fn update_units(w: &mut World) {
         let mut py = 0i64;
         let units = &w.units;
         w.grid.fine.query(x, y, r + 200, |o| {
-            if o == s || (crate::essaim::burrows(units.kind[o]) && units.cold[o].deployed) || (crate::mine::is_mine(units.kind[o]) && units.cold[o].reveal == 0) {
+            if o == s || ((crate::essaim::burrows(units.kind[o]) || units.kind[o] == U_CHIMERA) && units.cold[o].deployed) || (crate::mine::is_mine(units.kind[o]) && units.cold[o].reveal == 0) {
                 return;
             }
             // l'Arche et ses remorques, et les chenillards qui s'y attellent : c'est elle qui les place (voir convoi.rs)
@@ -878,7 +878,7 @@ fn run_order(w: &mut World, s: usize) -> u32 {
     let kind = w.units.kind[s];
     let prey = if kind == U_MASTIFF {
         crate::troupeau::chase(w, s)
-    } else if crate::morsure::melee(kind) {
+    } else if crate::morsure::melee(kind) && !crate::chimere::keeps_range(w, s) {
         crate::morsure::chase(w, s)
     } else {
         NONE
@@ -1278,6 +1278,16 @@ fn run_order(w: &mut World, s: usize) -> u32 {
         }
         Order::Tame { target } => {
             crate::souche::tame_step(w, s, target);
+            NONE
+        }
+        Order::Fuse { x, y } => {
+            // fusion en Chimère : il rejoint le point et y attend les autres (chimere::update fait la fusion)
+            if dist(w.units.x[s], w.units.y[s], x, y) > crate::chimere::GATHER_R {
+                steer(w, s, x, y, x, y, crate::chimere::GATHER_R - TILE);
+                w.units.cold[s].stuck = 0;
+            } else {
+                clear_goal(w, s);
+            }
             NONE
         }
         Order::Harvest { x, y } => {
@@ -1816,6 +1826,7 @@ fn special(w: &mut World, s: usize) {
         U_BURROWER => crate::essaim::burrow_step(w, s),
         U_WORM => crate::essaim::worm_step(w, s),
         U_HIVE => crate::essaim::hive_lay(w, s),
+        U_CHIMERA => crate::chimere::step(w, s),
         U_COMMANDO => {
             let c = &mut w.units.cold[s];
             c.reveal = c.reveal.saturating_sub(1);

@@ -121,6 +121,10 @@ pub fn weapons_of(w: &World, s: usize) -> ([u8; MAX_GUNS], usize) {
     if w.units.kind[s] == U_SPITTER {
         v[0] = spitter_weapon(w.units.cold[s].lvl);
     }
+    // Chimère de la Souche : armes selon ses traits (voir chimere.rs)
+    if w.units.kind[s] == U_CHIMERA {
+        n = crate::chimere::weapons(w, s, &mut v);
+    }
     let mods = w.units.cold[s].mods;
     if mods != 0 {
         let kind = w.units.kind[s];
@@ -223,6 +227,8 @@ pub fn speed(w: &World, s: usize) -> i32 {
     let base = base * (100 + crate::troupeau::flock_speed(w, s)) / 100;
     // Arche : chaque chenillard attelé la ralentit (voir convoi.rs)
     let base = if w.units.kind[s] == U_ARK { base * crate::convoi::tow_pct(w, s) / 100 } else { base };
+    // Chimère : crocs
+    let base = if w.units.kind[s] == U_CHIMERA { crate::chimere::speed(w, s, base) } else { base };
     if mods == 0 {
         return base;
     }
