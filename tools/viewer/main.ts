@@ -187,7 +187,7 @@ if (set !== "decor") list.forEach((d, i) => {
     const pose = door
       ? doorMatrix(door, PORTE, 1)
       : splay
-      ? splayMatrix(new THREE.Matrix4(), p.origin, hip ?? null, splay, splayAngles((pas * Math.PI) / 2, leg, pas ? 1 : 0, { sweep: 0, lift: 0, knee: 0 }), 1).premultiply(new THREE.Matrix4().makeTranslation(-p.origin.x, -p.origin.y, -p.origin.z))
+      ? splayMatrix(new THREE.Matrix4(), p.origin, hip ?? null, splay, splayAngles((pas * Math.PI) / 2, leg, pas ? 1 : 0, { sweep: 0, lift: 0, knee: 0 }), 1, knee ?? null).premultiply(new THREE.Matrix4().makeTranslation(-p.origin.x, -p.origin.y, -p.origin.z))
       : steps
       ? depMatrix(steps, Number(params.get("dep") ?? (set === "units" && !d.key.startsWith("egg_") && !d.key.startsWith("chrysalis") ? 0 : 1)), 1)
       : hip
