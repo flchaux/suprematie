@@ -8,7 +8,8 @@
 // cible) ; ils sortent quand il se déploie, la roue rentre.
 //
 // Réplicateur : araignée faite de petits blocs argentés, cœur bleu lumineux, six pattes en blocs sur
-// pivots « patte… » (cuisse) et « pgenou… » (tibia, porté par la cuisse ; marche en trépied).
+// pivots « patte… » (cuisse), « pgenou… » (tibia, porté par la cuisse) et « pcheville… » (tarse et pied, porté par
+// le tibia ; marche en trépied, pose tirée de la place du pied).
 //
 // Disrupteur : fantassin-robot trapu à long fusil à bobines bleues (pivot « tourelle » : buste et arme ; jambes à
 // pivots de hanche et de genou).
@@ -106,8 +107,9 @@ const roll_droid = droideRoulant("copper");
 // ---------- Réplicateur ----------
 
 /**
- * Patte en blocs du réplicateur, hanche en (±x, y, z) : cuisse « patte_<k> » (bloc de hanche et cuisse) et tibia
- * « pgenou_<k> » porté par elle, du bloc du genou au pied (render/gait.ts).
+ * Patte en blocs du réplicateur, hanche en (±x, y, z) : cuisse « patte_<k> » (bloc de hanche et cuisse), tibia
+ * « pgenou_<k> » porté par elle, du bloc du genou à la cheville, et tarse « pcheville_<k> » porté par le tibia, du bloc
+ * de la cheville au pied (render/splayLegs.ts).
  */
 function patteBloc(k: string, side: 1 | -1, z: number, yaw: number): Part[] {
   const s = side;
@@ -116,12 +118,15 @@ function patteBloc(k: string, side: 1 | -1, z: number, yaw: number): Part[] {
   const p = (d: number, y: number): [number, number, number] => [r3(s * (0.3 + d * c)), y, r3(z + d * sn)];
   const hanche = `patte_${k}`;
   const genou = `pgenou_${k}`;
+  const cheville = `pcheville_${k}`;
   return [
     { shape: "box", size: [0.14, 0.14, 0.14], pos: p(0, 0.55), color: "steel", pivot: hanche },
     { shape: "box", size: [0.42, 0.1, 0.1], pos: p(0.24, 0.66), rot: [0, -s * yaw, s * -24], color: "metal", parent: hanche },
     { shape: "box", size: [0.12, 0.12, 0.12], pos: p(0.46, 0.74), color: "steel", pivot: genou },
-    { shape: "box", size: [0.09, 0.62, 0.09], pos: p(0.58, 0.42), rot: [0, 0, s * 14], color: "metal", parent: genou },
-    { shape: "box", size: [0.11, 0.08, 0.11], pos: p(0.64, 0.08), color: "dark", parent: genou },
+    { shape: "box", size: [0.09, 0.5, 0.09], pos: p(0.567, 0.48), rot: [0, 0, s * 14], color: "metal", parent: genou },
+    { shape: "box", size: [0.1, 0.1, 0.1], pos: p(0.63, 0.24), color: "steel", pivot: cheville },
+    { shape: "box", size: [0.07, 0.12, 0.07], pos: p(0.636, 0.15), color: "metal", parent: cheville },
+    { shape: "box", size: [0.11, 0.08, 0.11], pos: p(0.64, 0.08), color: "dark", parent: cheville },
   ];
 }
 

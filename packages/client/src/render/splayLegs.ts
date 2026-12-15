@@ -10,8 +10,10 @@ const base = (n: string): string => parseCond(n)?.base ?? n;
 /** Écart de hauteur (unités du modèle) en deçà duquel un sommet compte parmi les plus bas de la patte : le pied. */
 export const FOOT_EPS = 0.005;
 
-/** Levée du pied au milieu du retour, en part de la hauteur des hanches (patte à cheville). */
+/** Levée du pied au milieu du retour, en part de la hauteur des hanches (patte à cheville) ; au moins IK_RISE_REACH de
+ * la portée hanche-pied (vue de dessus), pour une patte longue sous un corps bas (Blatte). */
 export const IK_RISE = 0.3;
+export const IK_RISE_REACH = 0.3;
 /** Pied ramené vers le corps au milieu du retour, en part de la portée hanche-pied (patte à cheville). */
 export const IK_TUCK = 0.12;
 /** Tarse replié au milieu du retour (radians, les griffes rentrent vers le corps ; patte à cheville). */
@@ -44,6 +46,14 @@ export interface SplayIK {
   half: number;
   rise: number;
   tuck: number;
+  /** hanche (repère du modèle) */
+  hx: number;
+  hy: number;
+  hz: number;
+  /** bornes du relèvement du pied visé (sol plus haut, IK_UP de la hauteur des hanches, moins si la patte n'y atteint
+   * pas en appui) et de son abaissement (sol plus bas : jusqu'à la patte tendue) */
+  up: number;
+  down: number;
 }
 
 /** Angles d'une patte à cheville : rotation autour de y, puis hanche, genou et cheville dans le plan de la patte. */
@@ -54,19 +64,29 @@ export interface IKAngles {
   ankle: number;
 }
 
+/** Relèvement au plus du pied visé sur un sol plus haut que sous le centre de l'unité, en part de la hauteur des
+ * hanches (patte à cheville ; render/footing.ts). */
+export const IK_UP = 0.6;
+/** Marge gardée sur la portée d'une patte à cheville dont le pied visé monte (repliée ou tendue), en part de l1 + l2. */
+const FOLD_MARGIN = 0.03;
+
+/** Écart du sol sous le pied visé, en unités du modèle, borné à ce que la patte peut atteindre (`up`, `down`). */
+const clampDy = (ik: SplayIK, dy: number): number => Math.max(-ik.down, Math.min(ik.up, dy));
+
 /**
  * Pose d'une patte à cheville d'après `a` (`splayAngles`) : `a.sweep` place le pied le long de la marche (1 : au plus
  * en arrière), `a.lift` dit où en est le retour (0 en appui, SPLAY_LIFT au milieu du retour). Le pied visé avance et
  * recule en ligne droite (parallèle à la marche) ; au retour il se lève et se rapproche du corps. Hanche et genou se
  * déduisent de la cheville, que le tarse garde au-dessus du pied : il ne tourne pas, sauf au retour, où il se replie
- * vers le corps. Une cheville hors d'atteinte est ramenée au bord de la portée.
+ * vers le corps. Une cheville hors d'atteinte est ramenée au bord de la portée. `dy` : hauteur du sol sous le pied visé
+ * par rapport au sol plat du modèle (unités du modèle, render/footing.ts ; 0 : sol plat), bornée à la portée.
  */
-export function splayIK(ik: SplayIK, a: SplayAngles, out: IKAngles): IKAngles {
+export function splayIK(ik: SplayIK, a: SplayAngles, out: IKAngles, dy = 0): IKAngles {
   const sw = a.lift / SPLAY_LIFT;
   const r = ik.fr * (1 - ik.tuck * sw);
   const tx = ik.ux * r;
   const tz = ik.uz * r - ik.half * a.sweep;
-  const ty = ik.fy + ik.rise * sw;
+  const ty = ik.fy + ik.rise * sw + clampDy(ik, dy);
   out.yaw = Math.atan2(-tz, tx) - ik.phi;
   const cr = Math.hypot(tx, tz) + ik.ar;
   const cy = ty + ik.ay;
@@ -82,6 +102,15 @@ export function splayIK(ik: SplayIK, a: SplayAngles, out: IKAngles): IKAngles {
   out.knee = tib - ik.tib - out.hip;
   out.ankle = -(out.hip + out.knee) - IK_FLICK * sw;
   return out;
+}
+
+/**
+ * Pied visé d'une patte à cheville (repère du modèle) d'après `a`, à hauteur du sol plat (sans la levée du retour) :
+ * là où se lit la hauteur du sol sous lui (render/footing.ts).
+ */
+export function splayTarget(ik: SplayIK, a: SplayAngles, out: THREE.Vector3): THREE.Vector3 {
+  const r = ik.fr * (1 - (ik.tuck * a.lift) / SPLAY_LIFT);
+  return out.set(ik.hx + ik.ux * r, ik.hy + ik.fy, ik.hz + ik.uz * r - ik.half * a.sweep);
 }
 
 /** Plus bas point (pied) d'un groupe de pivots : centre des sommets les plus bas, en unités du modèle. */
@@ -121,12 +150,29 @@ function legIK(h: THREE.Vector3, k: THREE.Vector3, a: THREE.Vector3, f: THREE.Ve
   const [fr, fy] = plane(f);
   const hip = Math.atan2(ky, kr);
   const line = Math.atan2(ay, ar);
+  const l1 = Math.hypot(kr, ky);
+  const l2 = Math.hypot(ar - kr, ay - ky);
+  // en appui, la cheville d'un pied visé plus haut monte d'autant : sur tout le balayage, elle reste à portée, avec une
+  // marge, sans se replier sous |l1 - l2| (en dessous de la hanche) ni tendre la patte au-delà de l1 + l2
+  const half = stride / 2;
+  const fold = Math.abs(l1 - l2) + FOLD_MARGIN * (l1 + l2);
+  const full = (1 - FOLD_MARGIN) * (l1 + l2);
+  // (pied visé plus bas : la cheville descend jusqu'à la patte tendue, `bottom`)
+  let top = Infinity;
+  let bottom = -Infinity;
+  for (let i = 0; i <= 40; i++) {
+    const c = Math.abs(Math.hypot(ux * fr, uz * fr - half * (i / 20 - 1)) + ar - fr);
+    const span = Math.sqrt(Math.max(0, full * full - c * c));
+    if (c < fold) top = Math.min(top, -Math.sqrt(fold * fold - c * c));
+    top = Math.min(top, span);
+    bottom = Math.max(bottom, -span);
+  }
   return {
     ux,
     uz,
     phi: Math.atan2(-uz, ux),
-    l1: Math.hypot(kr, ky),
-    l2: Math.hypot(ar - kr, ay - ky),
+    l1,
+    l2,
     fr,
     fy,
     ar: ar - fr,
@@ -134,9 +180,14 @@ function legIK(h: THREE.Vector3, k: THREE.Vector3, a: THREE.Vector3, f: THREE.Ve
     hip,
     tib: Math.atan2(ay - ky, ar - kr),
     side: hip >= line ? 1 : -1,
-    half: stride / 2,
-    rise: hipY * IK_RISE,
+    half,
+    rise: Math.max(hipY * IK_RISE, fr * IK_RISE_REACH),
     tuck: IK_TUCK,
+    hx: h.x,
+    hy: h.y,
+    hz: h.z,
+    up: Math.max(0, Math.min(hipY * IK_UP, top - ay)),
+    down: Math.max(0, ay - bottom),
   };
 }
 
@@ -178,13 +229,14 @@ const IK: IKAngles = { yaw: 0, hip: 0, knee: 0, ankle: 0 };
  * la cuisse), `knee` celle du genou pour une cheville (null sinon), à l'échelle `k`. Cuisse : balayage autour de la
  * verticale, puis levée autour de l'axe de la patte ; genou : porté par la cuisse, ouvert vers l'extérieur (pointe
  * relevée). Patte à cheville (`s.ik`) : rotation autour de la verticale vers le pied visé, puis hanche, genou et
- * cheville dans le plan de la patte (`splayIK`).
+ * cheville dans le plan de la patte (`splayIK`) ; `dy` : hauteur du sol sous le pied visé (unités du modèle,
+ * render/footing.ts ; 0 : sol plat, comme dans le visualiseur).
  */
-export function splayMatrix(out: THREE.Matrix4, origin: THREE.Vector3, hip: THREE.Vector3 | null, s: Splay, a: SplayAngles, k: number, knee: THREE.Vector3 | null = null): THREE.Matrix4 {
+export function splayMatrix(out: THREE.Matrix4, origin: THREE.Vector3, hip: THREE.Vector3 | null, s: Splay, a: SplayAngles, k: number, knee: THREE.Vector3 | null = null, dy = 0): THREE.Matrix4 {
   const h = hip ?? origin;
   out.multiply(M.makeTranslation(h.x * k, h.y * k, h.z * k));
   if (s.ik) {
-    const ik = splayIK(s.ik, a, IK);
+    const ik = splayIK(s.ik, a, IK, dy);
     // axe de la patte au repos (horizontal, perpendiculaire au plan) : un angle positif relève la patte
     AXIS.set(-s.ik.uz, 0, s.ik.ux);
     out.multiply(M.makeRotationY(ik.yaw));

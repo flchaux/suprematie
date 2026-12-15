@@ -8,7 +8,7 @@
 // tentacules en éventail, le broyeur un dôme de plaques épaisses et une gueule à mâchoires broyeuses, la raie de
 // grandes ailes plates et une queue à dard, la matrone l'abdomen à mamelles de la nourrice sous une collerette.
 //
-// Pivots : pattes « jambe… » (trépied alterné, quatre pattes au trot ; broyeur et matrone : cuisse « patte… » et tibia « pgenou… ») ; « tourelle » (cou du grand cracheur,
+// Pivots : pattes « jambe… » (trépied alterné, quatre pattes au trot ; broyeur et matrone : cuisse « patte… », tibia « pgenou… » et tarse « pcheville… ») ; « tourelle » (cou du grand cracheur,
 // tentacules de l'étrangleur, tête du broyeur et de la matrone, gueule de la glande à fiel) ; lobes « lobes » du
 // ganglion, qui tournent quand il travaille. La raie n'a pas de pivot : le jeu n'anime pas ses ailes.
 //
