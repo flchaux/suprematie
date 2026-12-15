@@ -1,7 +1,7 @@
 // Descriptions des bâtiments (barre de construction, fiche) : l'essentiel en une ou deux phrases (docs/spec/rendu.md).
 // Une entrée par clé de bâtiment (BUILDINGS dans sim/src/data.rs) ; un test vérifie qu'aucune ne manque.
 export const BUILDING_DESCS: Record<string, string> = {
-  extractor: "Extrait la ressource d'un gisement et la livre devant lui ou au bâtiment collé. Sans électricité sur l'hydrocarbure.",
+  extractor: "Extrait la ressource d'un gisement et la livre devant lui ou au bâtiment collé. Sur un geyser, en tire du gaz pour les centrales géothermiques. Sans électricité sur l'hydrocarbure et les geysers.",
   belt1: "Transporte les objets et livre le bâtiment en bout de ligne. Peut passer en hauteur, sur deux niveaux.",
   belt2: "Deux fois plus rapide que le tapis roulant.",
   belt3: "Trois fois plus rapide que le tapis roulant.",
@@ -20,8 +20,8 @@ export const BUILDING_DESCS: Record<string, string> = {
   eppz_socket: "Reçoit un EPPZ capturé : énergie massive sans combustible. Démonté, il le rend ; détruit, il le perd.",
   replicator_hive: "Fait naître des réplicateurs. Seuls armes à feu, obus, canon de rail et disrupteur la blessent.",
   ancient_ruin: "Abrite un EPPZ : restez seul à côté 10 s avec des unités terrestres pour le capturer.",
-  geothermal: "Produit sans combustible sur un geyser, selon sa pureté ; la puissance ondule.",
-  hydro_plant: "Grosse centrale à hydrocarbure ou carburant, brûlé selon la demande. Partage son combustible avec les générateurs collés.",
+  geothermal: "Brûle le gaz des geysers que lui portent les tuyaux, ou celui du geyser sous elle. Sans combustible ; la puissance ondule avec les geysers.",
+  hydro_plant: "Réserve de secours : ne produit que ce que les autres sources de sa zone ne couvrent pas, et ne brûle rien sinon. Grand réservoir ; ravitaille les générateurs collés sans rien leur prendre.",
   land_factory: "Produit unités terrestres et ingénieurs. Ses drones prennent les composants dans les dépôts proches.",
   air_factory: "Produit les avions. Ses drones prennent les composants dans les dépôts proches. Sans assez de courant, brûle le carburant de sa réserve.",
   naval_factory: "Produit navires et sous-marins. Se pose entièrement sur l'eau.",
@@ -101,4 +101,5 @@ export const BUILDING_DESCS: Record<string, string> = {
   ark_dock: "Petit générateur sans combustible, posé par l'Arche à l'arrêt.",
   t_pole: "Agrandit la zone du générateur nomade, qui le rembarque au repli.",
   t_beacon: "Balise enfouie plantée par le pisteur : elle détecte à 10 cases les unités camouflées et les mines, et reste invisible sans détection.",
+  gas_pipe: "Porte le gaz des extracteurs posés sur un geyser aux centrales géothermiques qu'il touche. Se pose en ligne ; les unités passent dessus.",
 };

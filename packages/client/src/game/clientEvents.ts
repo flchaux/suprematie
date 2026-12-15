@@ -153,11 +153,10 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         // fabricant à l'arrêt faute d'ingrédient depuis 30 s : journal seulement (pas de message)
         if (a === ui.me) note(gc, { kind: "machineStalled", tick, x: c / TILE, z: d / TILE, sub: e & 0xffff, item: e >>> 16 });
         break;
-      case EV.FUEL_LOW:
       case EV.FUEL_DRY:
-        // générateur : moins d'une minute de combustible, puis à sec : journal seulement, pas de message à l'écran
-        // (seule « Énergie insuffisante » s'affiche : energyAlerts.ts)
-        if (a === ui.me) note(gc, { kind: type === EV.FUEL_DRY ? "fuelDry" : "fuelLow", tick, x: c / TILE, z: d / TILE, sub: e });
+        // générateur à sec : journal seulement, pas de message à l'écran (seule « Énergie insuffisante » s'affiche :
+        // energyAlerts.ts ; plus d'alerte « moins d'une minute de combustible » depuis le 15 décembre 2026)
+        if (a === ui.me) note(gc, { kind: "fuelDry", tick, x: c / TILE, z: d / TILE, sub: e });
         break;
       case EV.ORE_EMPTY:
         // gisement de minerai vidé (son extracteur s'arrête) ou presque vide (e : indice | ORE_LOW_FLAG, 15 % restants) ;
@@ -668,7 +667,7 @@ function onAllyAttacked(c: GameClient, who: number, tick: number, x: number, z: 
 }
 
 /** Bâtiments trop nombreux pour que leur fin de chantier aille au journal. */
-const JOURNAL_QUIET = new Set<number>([BClass.Belt, BClass.Inserter, BClass.Router, BClass.Wall, BClass.Pylon, BClass.Rail]);
+const JOURNAL_QUIET = new Set<number>([BClass.Belt, BClass.Inserter, BClass.Router, BClass.Wall, BClass.Pylon, BClass.Rail, BClass.Pipe]);
 
 /**
  * Attaque subie (événement de la simulation, au plus toutes les 2 s) : annonce vocale et message,

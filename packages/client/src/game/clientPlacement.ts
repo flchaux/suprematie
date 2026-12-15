@@ -129,8 +129,9 @@ export function snapBuild(c: GameClient, g: THREE.Vector3): { x: number; y: numb
     const b = c.buildingAtTile(Math.floor(g.x), Math.floor(g.z));
     if (b && b.owner === ui.me && c.data!.buildings[b.kind]?.key === "borehole") return { x: b.x, y: b.y };
   }
-  if (def.key === "t_generator" && c.map) {
-    // générateur nomade : se cale sur un geyser survolé (il doit le couvrir en entier ; turbine à vapeur)
+  if ((def.key === "t_generator" || def.key === "geothermal") && c.map) {
+    // générateur nomade (turbine à vapeur) et centrale géothermique (qui se pose aussi ailleurs, reliée par des
+    // tuyaux de gaz) : se calent sur un geyser survolé, qu'ils doivent couvrir en entier
     for (const s of c.map.spots) if (s.kind === 250 && Math.abs(s.x + 1 - g.x) < 2 && Math.abs(s.y + 1 - g.z) < 2) return { x: s.x, y: s.y };
   }
   if (def.deposit !== 0 && c.map) {
@@ -256,7 +257,7 @@ export async function updateGhost(gc: GameClient): Promise<void> {
   // machines qui peuvent se jumeler : une rangée se pose en glissant
   const machine = isMachine(def.cls);
   // placement d'un module de chenillard : un seul fantôme, pas de file
-  const lineable = !gc.deployUnits.length && !gc.poleGen && !gc.beaconUnits.length && (def.cls === BClass.Belt || def.cls === BClass.Rail || def.cls === BClass.Wall || (def.cls === BClass.Pylon && def.key !== "rhizome") || machine);
+  const lineable = !gc.deployUnits.length && !gc.poleGen && !gc.beaconUnits.length && (def.cls === BClass.Belt || def.cls === BClass.Rail || def.cls === BClass.Wall || def.cls === BClass.Pipe || (def.cls === BClass.Pylon && def.key !== "rhizome") || machine);
   const isBelt = def.cls === BClass.Belt;
   const belts = isBelt ? beltTiles(gc) : new Map<number, { dir: number; owner: number }>();
   const splitters = isBelt ? splitterTiles(gc) : new Map<number, { dir: number; outs: number; owner: number }>();
@@ -420,7 +421,7 @@ export function placeBuildings(gc: GameClient, shift: boolean): void {
   resetLine(gc);
   if (!shift) {
     const def = gc.data!.buildings[ui.buildKind];
-    if (!(def.cls === BClass.Belt || def.cls === BClass.Rail || def.cls === BClass.Wall || def.cls === BClass.Pylon || def.cls === BClass.Inserter)) gc.cancelMode();
+    if (!(def.cls === BClass.Belt || def.cls === BClass.Rail || def.cls === BClass.Wall || def.cls === BClass.Pipe || def.cls === BClass.Pylon || def.cls === BClass.Inserter)) gc.cancelMode();
     else gc.updateGhost();
   }
   gc.scene?.showRange(0, 0, 0);

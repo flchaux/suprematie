@@ -1966,7 +1966,7 @@ fn fuel_carrying_belts_and_arms_run_without_power_and_alerts_fire_once() {
     // reçu (le générateur, de nouveau alimenté, en brûle déjà un peu pour le bras et le tapis)
     assert!(w.buildings[gen].fuel > FUEL_HYDROCARBON / 2, "mais il passe l'hydrocarbure au générateur : {}", w.buildings[gen].fuel);
     let _ = arm;
-    // alertes : moins d'une minute, puis à sec, une seule fois chacune
+    // alerte : à sec, une seule fois (plus d'alerte « moins d'une minute » depuis le 15 décembre 2026)
     let mut w = world(&[0]);
     w.infinite_grid = false;
     flatten(&mut w, 80, 80, 130, 130);
@@ -1974,17 +1974,16 @@ fn fuel_carrying_belts_and_arms_run_without_power_and_alerts_fire_once() {
     let lab = put(&mut w, 0, B_LAB, 100, 103, 0);
     w.buildings[g].fuel = 2 * FUEL_HYDROCARBON;
     crate::buildings::rebuild_power(&mut w);
-    let (mut low, mut dry) = (0, 0);
+    let mut dry = 0;
     for _ in 0..1200 {
         crate::buildings::use_power(&mut w, lab, 300);
         w.events.clear();
         crate::buildings::power_tick(&mut w);
         for e in w.events.chunks(5) {
-            low += (e[0] == EV_FUEL_LOW) as i32;
             dry += (e[0] == EV_FUEL_DRY) as i32;
         }
     }
-    assert_eq!((low, dry), (1, 1), "une alerte « moins d'une minute », puis une « à sec »");
+    assert_eq!(dry, 1, "une alerte « à sec », une seule fois");
 }
 
 /// Deux assembleurs collés qui font la même recette partagent leurs ingrédients : celui qui ne reçoit

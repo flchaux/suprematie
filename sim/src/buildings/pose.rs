@@ -340,14 +340,16 @@ fn can_place_with(w: &World, owner: u8, kind: u16, x: i32, y: i32, dir: u8, terr
             if def.water != water {
                 return false;
             }
-            // (le générateur nomade se déploie aussi sur un geyser, qu'il couvre en entier : voir plus bas)
-            if def.deposit == 0 && w.map.deposit[i] != 0 && !(kind == B_T_GENERATOR && w.map.deposit[i] == GEYSER) {
+            // (le générateur nomade et la centrale géothermique se posent aussi sur un geyser, qu'ils couvrent en
+            // entier : voir plus bas)
+            if def.deposit == 0 && w.map.deposit[i] != 0 && !(matches!(kind, B_T_GENERATOR | B_GEOTHERMAL) && w.map.deposit[i] == GEYSER) {
                 return false;
             }
         }
     }
-    // générateur nomade sur un geyser : il le couvre en entier (sa turbine à vapeur s'en sert, voir ameliorations::steam)
-    if kind == B_T_GENERATOR && crate::map::deposit_under(&w.map, x, y, bw, bh) == GEYSER && geyser_under(w, x, y, bw, bh).is_none() {
+    // générateur nomade ou centrale géothermique sur un geyser : ils le couvrent en entier (la turbine à vapeur s'en
+    // sert, voir ameliorations::steam ; la centrale en brûle le gaz, voir gaz.rs)
+    if matches!(kind, B_T_GENERATOR | B_GEOTHERMAL) && crate::map::deposit_under(&w.map, x, y, bw, bh) == GEYSER && geyser_under(w, x, y, bw, bh).is_none() {
         return false;
     }
     // Souche : rien ne pousse dans le désert ni dans les terres volcaniques (sauf terraformés), sauf la
@@ -360,7 +362,8 @@ fn can_place_with(w: &World, owner: u8, kind: u16, x: i32, y: i32, dir: u8, terr
         return false;
     }
     if def.deposit != 0 {
-        let ok = w.map.spots.iter().any(|s| ((def.deposit == 255 && s.kind != GEYSER) || s.kind == def.deposit) && s.x >= x && s.y >= y && s.x + 2 <= x + bw && s.y + 2 <= y + bh);
+        // (n'importe quel gisement : pas un geyser, sauf pour l'extracteur des Industriels, qui en tire du gaz, voir gaz.rs)
+        let ok = w.map.spots.iter().any(|s| ((def.deposit == 255 && (s.kind != GEYSER || kind == B_EXTRACTOR)) || s.kind == def.deposit) && s.x >= x && s.y >= y && s.x + 2 <= x + bw && s.y + 2 <= y + bh);
         if !ok {
             return false;
         }
@@ -432,8 +435,8 @@ pub fn place_building(w: &mut World, owner: u8, kind: u16, x: i32, y: i32, dir: 
         rally: (fx * TILE + TILE / 2 + DIRS[(dir & 3) as usize].0 * TILE * 3, fy * TILE + TILE / 2 + DIRS[(dir & 3) as usize].1 * TILE * 3),
         enabled: true,
         stash: if crate::logistics::carrier_kind(def.class).is_some() { vec![0; 2 * NUM_ITEMS] } else { Vec::new() },
-        // pureté du gisement (extracteur, centrale géothermique ; générateur nomade sur un geyser)
-        purity: if def.deposit != 0 || (kind == B_T_GENERATOR && geyser_under(w, x, y, bw, bh).is_some()) { w.map.purity_under(x, y, bw, bh) as u8 } else { 0 },
+        // pureté du gisement (extracteur ; générateur nomade ou centrale géothermique sur un geyser)
+        purity: if def.deposit != 0 || (matches!(kind, B_T_GENERATOR | B_GEOTHERMAL) && geyser_under(w, x, y, bw, bh).is_some()) { w.map.purity_under(x, y, bw, bh) as u8 } else { 0 },
         ..Building::default()
     };
     for ty in y..y + bh {
@@ -513,8 +516,10 @@ pub fn complete_building(w: &mut World, b: usize) {
     crate::drones::store_added(w, b);
     // fabricant sans recette collé à une machine identique : il prend sa recette (machines jumelles)
     crate::twins::adopt_twin_recipe(w, b);
-    // Transhumants : les réseaux de transfert sont à recalculer
+    // Transhumants : les réseaux de transfert sont à recalculer ; tuyau, extracteur, centrale géothermique : les
+    // réseaux de gaz
     crate::transfert::mark(w, kind);
+    crate::gaz::mark(w, kind);
     w.buildings_version = w.buildings_version.wrapping_add(1);
     w.ev(EV_BUILT, owner as i32, kind as i32, x, y);
     // atelier des Transhumants : son mécano sort avec lui
@@ -577,7 +582,7 @@ pub fn remove_building(w: &mut World, b: usize, with_wreck: bool) {
     }
     crate::soil::eater_removed(w, b);
     // un organe de la Souche ne laisse pas d'épave (il est digéré, voir souche::digest)
-    if with_wreck && def.race != RACE_SOUCHE && !matches!(def.class, BClass::Belt | BClass::Inserter | BClass::Pylon | BClass::Wall) && w.buildings[b].build > BUILD_FULL / 2 {
+    if with_wreck && def.race != RACE_SOUCHE && !matches!(def.class, BClass::Belt | BClass::Inserter | BClass::Pylon | BClass::Wall | BClass::Pipe) && w.buildings[b].build > BUILD_FULL / 2 {
         let (cx, cy) = w.buildings[b].center();
         let (kind, dir) = (w.buildings[b].kind, w.buildings[b].dir & 3);
         w.spawn_wreck(cx, cy, def.cost, (bw.max(bh)) as u8, WRECK_BUILDING | kind, dir as u16 * 16384);
@@ -585,6 +590,7 @@ pub fn remove_building(w: &mut World, b: usize, with_wreck: bool) {
     w.buildings[b].watchers.clear();
     w.buildings[b].queue.clear();
     crate::transfert::mark(w, kind);
+    crate::gaz::mark(w, kind);
     w.bfree.push(b as u32);
     w.buildings_version = w.buildings_version.wrapping_add(1);
 }

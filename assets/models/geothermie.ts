@@ -1,4 +1,5 @@
-// Centrale géothermique (voir sim/src/buildings/energie.rs, geo_output) : posée sur un geyser, sans combustible.
+// Centrale géothermique (voir sim/src/gaz.rs) : brûle le gaz que lui portent les tuyaux, ou celui du geyser sous elle,
+// sans combustible.
 //
 // Dalle de béton 3 x 3 ; au centre, la tête de puits sur le geyser (collerette, vanne à volant, dôme
 // grillagé) ; derrière, une haute cheminée de vapeur évasée à bandeau d'équipe et anneau lumineux ; à
@@ -97,4 +98,32 @@ const geothermal: Model = {
   ],
 };
 
-export const GEO_MODELS: Record<string, Model> = { geothermal };
+// Tuyau de gaz (voir sim/src/gaz.rs) : du gaz des geysers aux centrales géothermiques, case par case.
+//
+// gas_pipe : raccord au centre de la case, sur une semelle de béton et un poteau sombre : boule claire cerclée
+// d'un anneau lumineux, chapeau d'équipe, volant de vanne ambré (fin). Le jeu ajoute un tronçon (gas_pipe_seg)
+// vers chaque voisin du même réseau : tuyau, extracteur sur un geyser ou centrale.
+const gas_pipe: Model = {
+  parts: [
+    { shape: "bevel", size: [0.34, 0.06, 0.34], pos: [0, 0.03, 0], bevel: 0.02, color: "concrete" },
+    { shape: "box", size: [0.1, 0.18, 0.1], pos: [0, 0.15, 0], color: "dark" },
+    { shape: "sphere", radius: 0.18, pos: [0, 0.3, 0], color: "light" },
+    { shape: "torus", radius: 0.182, tube: 0.014, sides: 14, pos: [0, 0.3, 0], color: "glow" },
+    { shape: "cylinder", sides: 10, radius: 0.09, height: 0.06, pos: [0, 0.48, 0], color: "faction" },
+    { shape: "cylinder", sides: 6, radius: 0.015, height: 0.06, pos: [0, 0.53, 0], color: "dark", fine: true },
+    { shape: "torus", radius: 0.07, tube: 0.012, sides: 10, pos: [0, 0.56, 0], color: "amber", fine: true },
+  ],
+};
+
+// gas_pipe_seg : tronçon du centre de la case vers le bord +x (tourné vers chaque voisin) : tuyau d'acier, bague
+// d'équipe, bride sombre au bord de la case ; filet lumineux sur le dessus (fin)
+const gas_pipe_seg: Model = {
+  parts: [
+    { shape: "tube", radius: 0.12, sides: 10, path: [[0.1, 0.3, 0], [0.5, 0.3, 0]], color: "metal" },
+    { shape: "cylinder", sides: 10, radius: 0.128, height: 0.07, pos: [0.3, 0.3, 0], rot: [0, 0, 90], color: "faction" },
+    { shape: "cylinder", sides: 10, radius: 0.15, height: 0.04, pos: [0.48, 0.3, 0], rot: [0, 0, 90], color: "dark" },
+    { shape: "box", size: [0.3, 0.014, 0.03], pos: [0.27, 0.422, 0], color: "glow", fine: true },
+  ],
+};
+
+export const GEO_MODELS: Record<string, Model> = { geothermal, gas_pipe, gas_pipe_seg };

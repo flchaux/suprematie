@@ -243,6 +243,12 @@ fn building_words(w: &World, b: usize, broods: &[(u32, u32)], out: &mut Vec<i32>
                 }
             }
             BClass::Extractor if bb.out >= 5 => flags |= 64,
+            // extracteur sur un geyser : son gaz ne va à aucune centrale géothermique (sortie bloquée ; gaz.rs)
+            BClass::Extractor if crate::gaz::is_gas_well(bb) => {
+                if crate::gaz::well_unused(w, b) {
+                    flags |= 64;
+                }
+            }
             // gisement de minerai vide (gisements.rs) : entrée manquante, marquée « gisement épuisé » (croix rouge)
             BClass::Extractor if crate::gisements::rate_of(w, b) == 0 => {
                 flags |= 32;
@@ -286,6 +292,12 @@ fn building_words(w: &World, b: usize, broods: &[(u32, u32)], out: &mut Vec<i32>
             BClass::Organ if bb.kind == B_GANGLION && !bb.working && bb.net != 0 => {
                 flags |= 32;
                 missing = SEVE as i32 + 1;
+            }
+            // centrale géothermique sans gaz : ni geyser sous elle, ni extracteur relié par des tuyaux (gaz.rs)
+            BClass::Power if bb.kind == B_GEOTHERMAL => {
+                if crate::gaz::plant_starved(w, b) {
+                    flags |= 32;
+                }
             }
             BClass::Power if bb.fuel <= 0 && !crate::buildings::no_fuel(bb) => flags |= 32,
             _ => {}
@@ -797,8 +809,9 @@ pub fn info_building(w: &World, r: u32) -> String {
     let stash = if bb.stash.is_empty() { "[]".to_string() } else { js_list(bb.stash.iter()) };
     // bras : part réglée, part effective (millièmes) et nombre de bras sur la même source
     let (share_eff, takers) = if bb.def().class == crate::data::BClass::Inserter { crate::buildings::share_info(w, b) } else { (1000, 1) };
-    // extracteur : débit (dixièmes d'objet par minute) au niveau d'énergie actuel et à pleine puissance
-    let (extract_now, extract_max) = if bb.def().class == crate::data::BClass::Extractor {
+    // extracteur : débit (dixièmes d'objet par minute) au niveau d'énergie actuel et à pleine puissance ; aucun sur un
+    // geyser (du gaz, pas des objets : voir `gaz`)
+    let (extract_now, extract_max) = if bb.def().class == crate::data::BClass::Extractor && !crate::gaz::is_gas_well(bb) {
         let mult = w.players[bb.owner as usize].res_mult.max(0) as u64;
         let per = |s: u64| (1200 * 10 * s * mult / (30 * crate::buildings::RECIPE_SCALE as u64)) as i32;
         // niveau d'amélioration : même multiplicateur que tick_extractor
@@ -862,8 +875,8 @@ pub fn info_building(w: &World, r: u32) -> String {
         None => "null".to_string(),
     };
     format!(
-        "{{\"belt\":{},\"nest\":{},\"kind\":{},\"owner\":{},\"hp\":{},\"build\":{},\"recipe\":{},\"inv\":{},\"out\":{},\"queue\":{},\"repeat\":{},\"net\":{},\"sat\":{},\"working\":{},\"link\":{},\"ammo\":{},\"charge\":{},\"enabled\":{},\"shield\":{},\"cooldown\":{},\"tech\":{},\"progress\":{},\"stalled\":{},\"paid\":{},\"stash\":{},\"carriers\":{},\"share\":{},\"shareEff\":{},\"takers\":{},\"extractNow\":{},\"extractMax\":{},\"level\":{},\"upgrade\":{},\"filters\":{},\"depots\":{},\"flow\":{},\"flowMax\":{},\"turn\":{},\"lot\":{},\"fuel\":{},\"fuelTank\":{},\"genOut\":{},\"twins\":{},\"split\":{},\"clock\":{},\"shards\":{},\"clockable\":{},\"clockPower\":{},\"purity\":{},\"ruin\":{},\"missing\":{},\"storeCap\":{},\"drones\":{},\"reach\":{},\"relayNet\":{},\"kwMax\":{},\"feeds\":{},\"prio\":{},\"prioOk\":{},\"prioWhy\":{},\"fuelPower\":{}{}{}{}}}",
-        belt, nest, bb.kind, bb.owner, bb.hp, bb.build, bb.recipe, js_list(bb.inv.iter()), bb.out, q, bb.repeat, bb.net, sat, bb.working, bb.link as i32, bb.ammo, bb.charge, bb.enabled, bb.shield, bb.cooldown, bb.tech, bb.progress, bb.stalled, js_list(bb.paid.iter()), stash, carriers, bb.share, share_eff, takers, extract_now, extract_max, bb.level, upgrade_permille(bb), js_list(bb.filters.iter()), depots, crate::buildings::flow_per_min(bb, w.tick), crate::buildings::flow_max(w, b), crate::buildings::arm_turn(bb), bb.lot, bb.fuel, crate::buildings::tank_of(bb), crate::buildings::gen_output(w, b), twins, bb.split, crate::buildings::clock_of(bb), bb.shards, crate::buildings::clockable(bb), crate::buildings::clock_power(bb), if bb.def().deposit != 0 { crate::buildings::purity_of(bb) } else { 0 }, crate::nature::ruin_info(w, b), missing, store_cap, drones, reach, relay, crate::buildings::power_need(bb), js_list(crate::buildings::input_feeds(w, b).iter()), bb.prio, crate::priorite::settable(bb), crate::priorite::why(w, b), crate::buildings::fuel_power_state(w, b), well_info(w, b), race_info(w, b), arm_info(w, b)
+        "{{\"belt\":{},\"nest\":{},\"kind\":{},\"owner\":{},\"hp\":{},\"build\":{},\"recipe\":{},\"inv\":{},\"out\":{},\"queue\":{},\"repeat\":{},\"net\":{},\"sat\":{},\"working\":{},\"link\":{},\"ammo\":{},\"charge\":{},\"enabled\":{},\"shield\":{},\"cooldown\":{},\"tech\":{},\"progress\":{},\"stalled\":{},\"paid\":{},\"stash\":{},\"carriers\":{},\"share\":{},\"shareEff\":{},\"takers\":{},\"extractNow\":{},\"extractMax\":{},\"level\":{},\"upgrade\":{},\"filters\":{},\"depots\":{},\"flow\":{},\"flowMax\":{},\"turn\":{},\"lot\":{},\"fuel\":{},\"fuelTank\":{},\"genOut\":{},\"twins\":{},\"split\":{},\"clock\":{},\"shards\":{},\"clockable\":{},\"clockPower\":{},\"purity\":{},\"ruin\":{},\"missing\":{},\"storeCap\":{},\"drones\":{},\"reach\":{},\"relayNet\":{},\"kwMax\":{},\"feeds\":{},\"prio\":{},\"prioOk\":{},\"prioWhy\":{},\"fuelPower\":{}{}{}{}{}}}",
+        belt, nest, bb.kind, bb.owner, bb.hp, bb.build, bb.recipe, js_list(bb.inv.iter()), bb.out, q, bb.repeat, bb.net, sat, bb.working, bb.link as i32, bb.ammo, bb.charge, bb.enabled, bb.shield, bb.cooldown, bb.tech, bb.progress, bb.stalled, js_list(bb.paid.iter()), stash, carriers, bb.share, share_eff, takers, extract_now, extract_max, bb.level, upgrade_permille(bb), js_list(bb.filters.iter()), depots, crate::buildings::flow_per_min(bb, w.tick), crate::buildings::flow_max(w, b), crate::buildings::arm_turn(bb), bb.lot, bb.fuel, crate::buildings::tank_of(bb), crate::buildings::gen_output(w, b), twins, bb.split, crate::buildings::clock_of(bb), bb.shards, crate::buildings::clockable(bb), crate::buildings::clock_power(bb), if bb.def().deposit != 0 || crate::gaz::on_geyser(bb) { crate::buildings::purity_of(bb) } else { 0 }, crate::nature::ruin_info(w, b), missing, store_cap, drones, reach, relay, crate::buildings::power_need(bb), js_list(crate::buildings::input_feeds(w, b).iter()), bb.prio, crate::priorite::settable(bb), crate::priorite::why(w, b), crate::buildings::fuel_power_state(w, b), well_info(w, b), race_info(w, b), arm_info(w, b), crate::gaz::info(w, b)
     )
 }
 

@@ -22,9 +22,9 @@ describe("données", () => {
     expect([data.weapons[46].speed, data.weapons[46].spread, data.weapons[46].salvo]).toEqual([16, 900, 16]);
     expect(data.weapons.every((w) => typeof w.speed === "number" && typeof w.spread === "number")).toBe(true);
   });
-  it("contient 129 unités (des Industriels et de la faune, dont les trois voitures du train blindé, le ver des dunes, le tripode, le Mastodonte, le Porte-faix et le char incendiaire, 28 de la Souche dont 3 œufs, 2 chrysalides et 3 géants, 30 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier, le mécano, le Bouvier, le Gardian, la mine IEM, la mine à charge creuse et le chariot mineur), 98 bâtiments (64 dont le relais logistique, les portails, les murs réactifs et les deux bâtiments des missiles tactiques, 22 dont le terraformeur, 12 : neuf modules, le poteau nomade, le groupe de l'Arche et la balise sismique) et 145 recherches (62 dont les cinq Forage profond, Missiles tactiques, Mastodonte, Porte-faix et Chars incendiaires, 48, 35)", () => {
+  it("contient 129 unités (des Industriels et de la faune, dont les trois voitures du train blindé, le ver des dunes, le tripode, le Mastodonte, le Porte-faix et le char incendiaire, 28 de la Souche dont 3 œufs, 2 chrysalides et 3 géants, 30 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier, le mécano, le Bouvier, le Gardian, la mine IEM, la mine à charge creuse et le chariot mineur), 99 bâtiments (65 dont le relais logistique, les portails, les murs réactifs, les deux bâtiments des missiles tactiques et le tuyau de gaz, 22 dont le terraformeur, 12 : neuf modules, le poteau nomade, le groupe de l'Arche et la balise sismique) et 145 recherches (62 dont les cinq Forage profond, Missiles tactiques, Mastodonte, Porte-faix et Chars incendiaires, 48, 35)", () => {
     expect(data.units.length).toBe(129);
-    expect(data.buildings.length).toBe(98);
+    expect(data.buildings.length).toBe(99);
     // murs et portails : trois niveaux, améliorés sur place ; les portails sont repérés par leur type
     const bk = (i: number) => data.buildings[i].key;
     expect((data.wallUpgrades ?? []).map(([a, b]) => [bk(a), bk(b)])).toEqual([["wall", "armored_wall"], ["armored_wall", "reactive_wall"], ["wall_gate", "armored_gate"], ["armored_gate", "reactive_gate"]]);

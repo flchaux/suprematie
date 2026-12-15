@@ -778,7 +778,7 @@ pub const TECHS: [TechDef; 145] = [
     t!("land_prod", "Production terrestre", 1, 15, 5, [], "Usine terrestre, drone ingénieur, robot de ligne, moto-glisseur, char léger"),
     t!("light_defense", "Défense légère", 1, 10, 5, [], "Tourelle légère, mur, portail, radar"),
     t!("electronics", "Électronique", 2, 20, 8, [1], "Usine aérienne, avion éclaireur, intercepteur, planeur d'attaque, transport, héliport de fret ; extracteur et générateur niveau 3, zone du générateur principal +50 %"),
-    t!("hydrocarbons", "Hydrocarbures", 2, 20, 8, [1], "Raffinerie, centrale à hydrocarbure"),
+    t!("hydrocarbons", "Hydrocarbures", 2, 20, 8, [1], "Raffinerie, centrale d'appoint, centrale géothermique, tuyau de gaz"),
     t!("mobile_artillery", "Artillerie mobile", 2, 20, 8, [2], "Artillerie mobile, DCA mobile, sonde de détection"),
     t!("aa_turret", "Tourelle antiaérienne", 2, 15, 8, [3], "Tourelle antiaérienne"),
     t!("logistics2", "Logistique rapide", 3, 30, 10, [4], "Tapis rapide, assembleur rapide, trieur, débordement"),
@@ -1119,6 +1119,8 @@ pub enum BClass {
     TacLauncher,
     /// Défense antimissile tactique : abat en vol les missiles tactiques ennemis (voir missiles::tac_defense).
     TacDefense,
+    /// Tuyau de gaz : relie les extracteurs posés sur un geyser aux centrales géothermiques (voir gaz.rs).
+    Pipe,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1320,6 +1322,8 @@ pub const B_REACTIVE_WALL: u16 = 93;
 pub const B_REACTIVE_GATE: u16 = 94;
 pub const B_TAC_LAUNCHER: u16 = 95;
 pub const B_TAC_DEFENSE: u16 = 96;
+/// Tuyau de gaz (voir gaz.rs).
+pub const B_GAS_PIPE: u16 = 98;
 /// Recherche « Artillerie fixe » (palier 4) : elle ouvre aussi le mur et le portail réactifs.
 pub const T_FIXED_ARTILLERY: u8 = 23;
 /// Mur ou portail réactif : part (%) des dégâts d'un tir direct reçu qui revient à l'unité qui a tiré.
@@ -1342,7 +1346,7 @@ pub fn is_reactive_wall(kind: u16) -> bool {
 /// Station de réparation : rayon (cases) ; elle rend 1 % des points de vie par seconde (sans cumul entre stations).
 pub const REPAIR_RANGE: i32 = 10;
 
-pub const BUILDINGS: [BuildingDef; 98] = [
+pub const BUILDINGS: [BuildingDef; 99] = [
     BuildingDef { key: "extractor", name: "Extracteur", size: (2, 2), hp: 800, power_use: 90, cost: &[(IRON_PLATE, 10), (COPPER_PLATE, 5)], build: 4, class: BClass::Extractor, deposit: 255, ..BD },
     BuildingDef { key: "belt1", name: "Tapis roulant", hp: 60, cost: &[(IRON_PLATE, 1)], build: 1, power_use: 1, class: BClass::Belt, speed: 24, passable: true, vision: 0, ..BD },
     BuildingDef { key: "belt2", name: "Tapis rapide", hp: 80, cost: &[(IRON_PLATE, 1), (GEAR, 1)], build: 1, tech: 8, power_use: 2, class: BClass::Belt, speed: 48, passable: true, vision: 0, ..BD },
@@ -1358,7 +1362,8 @@ pub const BUILDINGS: [BuildingDef; 98] = [
     BuildingDef { key: "depot", name: "Dépôt", size: (2, 2), hp: 1000, cost: &[(IRON_PLATE, 8)], build: 2, class: BClass::Depot, ..BD },
     BuildingDef { key: "generator", name: "Générateur", size: (2, 2), hp: 1000, power_prod: 400, cost: &[(IRON_PLATE, 10), (COPPER_PLATE, 8)], build: 4, class: BClass::Power, supply: 8, connect: 20, ..BD },
     BuildingDef { key: "pylon", name: "Relais", hp: 300, cost: &[(IRON_PLATE, 2), (COPPER_PLATE, 2)], build: 1, class: BClass::Pylon, supply: 7, connect: 22, vision: 0, ..BD },
-    BuildingDef { key: "hydro_plant", name: "Centrale à hydrocarbure", size: (2, 2), hp: 2400, power_prod: 2500, cost: &[(STEEL, 10), (GEAR, 8), (CIRCUIT, 5)], build: 10, tech: 5, class: BClass::Power, supply: 10, connect: 22, ..BD },
+    // centrale d'appoint : grand réservoir, ne produit que ce qui manque à sa zone (voir power_tick, `peaker`)
+    BuildingDef { key: "hydro_plant", name: "Centrale d'appoint", size: (2, 2), hp: 2400, power_prod: 2500, cost: &[(STEEL, 10), (GEAR, 8), (CIRCUIT, 5)], build: 10, tech: 5, class: BClass::Power, supply: 10, connect: 22, ..BD },
     BuildingDef { key: "land_factory", name: "Usine terrestre", size: (3, 3), hp: 4000, power_use: 150, cost: &[(IRON_PLATE, 30), (GEAR, 10), (COPPER_PLATE, 10)], build: 15, tech: 2, class: BClass::Factory, factory: FactoryKind::Land, vision: 12, ..BD },
     BuildingDef { key: "air_factory", name: "Usine aérienne", size: (3, 3), hp: 4000, power_use: 500, cost: &[(STEEL, 20), (CIRCUIT, 15), (GEAR, 10)], build: 20, tech: 4, class: BClass::Factory, factory: FactoryKind::Air, vision: 12, ..BD },
     BuildingDef { key: "naval_factory", name: "Usine navale", size: (3, 3), hp: 5000, power_use: 500, cost: &[(STEEL, 30), (CIRCUIT, 15), (ENGINE, 5)], build: 20, tech: 11, class: BClass::Factory, factory: FactoryKind::Naval, water: true, vision: 14, ..BD },
@@ -1396,8 +1401,10 @@ pub const BUILDINGS: [BuildingDef; 98] = [
     BuildingDef { key: "main_generator", name: "Générateur principal", size: (3, 3), hp: 3000, power_prod: 1500, cost: &[(STEEL, 40), (GEAR, 20), (CIRCUIT, 20)], build: 30, tech: 0, class: BClass::Power, supply: 18, connect: 30, ..BD },
     // nid de la faune : posé par la carte ou par une expansion, jamais par un joueur (voir can_place)
     BuildingDef { key: "nest", name: "Nid de mordeurs", size: (3, 3), hp: 3000, class: BClass::Nest, weapon: 58, vision: 0, ..BD },
-    // centrale géothermique : posée sur un geyser, elle produit sans combustible (voir geo_output)
-    BuildingDef { key: "geothermal", name: "Centrale géothermique", size: (3, 3), hp: 2500, power_prod: 1600, cost: &[(STEEL, 15), (GEAR, 10), (CIRCUIT, 8)], build: 12, tech: 5, class: BClass::Power, supply: 10, connect: 22, deposit: GEYSER, ..BD },
+    // centrale géothermique : brûle le gaz des geysers, sans combustible : celui du geyser qu'elle couvre, et celui que
+    // les tuyaux lui portent depuis les extracteurs posés sur un geyser (voir gaz.rs) ; `power_prod` : sa puissance
+    // maximale (le gaz d'un geyser pur à son plus fort)
+    BuildingDef { key: "geothermal", name: "Centrale géothermique", size: (3, 3), hp: 2500, power_prod: 4800, cost: &[(STEEL, 15), (GEAR, 10), (CIRCUIT, 8)], build: 12, tech: 5, class: BClass::Power, supply: 10, connect: 22, ..BD },
     // réplicateurs : ruche (un nid de la faune, insensible comme ses réplicateurs)
     BuildingDef { key: "replicator_hive", name: "Ruche de réplicateurs", size: (3, 3), hp: 4000, class: BClass::Nest, vision: 0, ..BD },
     // ruine des Anciens : posée par la carte (faune active), indestructible ; son EPPZ se capture
@@ -1466,6 +1473,8 @@ pub const BUILDINGS: [BuildingDef; 98] = [
     // ----- Transhumants : balise sismique, plantée par le pisteur (voir guerilla.rs). Gratuite, enfouie, sans
     // électricité ; vraie détection de BEACON_DETECT cases ; hors du réseau de transfert -----
     BuildingDef { key: "t_beacon", name: "Balise sismique", hp: 200, cost: &[], build: 1, tech: T_T_BEACONS, class: BClass::Radar, vision: 0, passable: true, race: RACE_TRANSH, ..BD },
+    // ----- Industriels : tuyau de gaz (15 décembre 2026, voir gaz.rs). Les unités le franchissent, comme un tapis -----
+    BuildingDef { key: "gas_pipe", name: "Tuyau de gaz", hp: 200, cost: &[(IRON_PLATE, 2)], build: 1, tech: 5, class: BClass::Pipe, vision: 0, passable: true, ..BD },
 ];
 
 /// Rayon d'action d'une base de robots (cases) et nombre de robots par base.

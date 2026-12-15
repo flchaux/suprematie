@@ -22,6 +22,7 @@ pub mod fixed;
 pub mod flow;
 pub mod formation;
 pub mod gabarits;
+pub mod gaz;
 pub mod gisements;
 pub mod lave;
 pub mod grid;
@@ -773,6 +774,8 @@ pub extern "C" fn game_winner() -> i32 {
 mod tests;
 #[cfg(test)]
 mod missiles_tests;
+#[cfg(test)]
+mod gaz_tests;
 #[cfg(test)]
 mod priorite_tests;
 #[cfg(test)]

@@ -64,6 +64,7 @@ export const BUILDINGS = {
   pylon: "a slim electrical power pylon tower with glowing insulators",
   hydro_plant: "a hydrocarbon power plant with cooling stacks and pipes",
   geothermal: "a geothermal power plant built over a steaming geyser, with a flared steam stack, turbine hall and heat exchangers",
+  gas_pipe: "a short straight section of an industrial gas pipeline on small concrete footings, with a valve junction and flanged steel pipe joints",
   land_factory: "a large land vehicle factory with a big sliding door and a gantry crane",
   air_factory: "an aircraft factory with a launch pad and a control tower",
   naval_factory: "a floating naval shipyard dock with cranes",

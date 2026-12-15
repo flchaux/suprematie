@@ -656,6 +656,19 @@ pub fn showcase_demo() -> World {
         }
         wx += bw as i32 + 2;
     }
+    // gaz d'un geyser pur : un extracteur posé dessus, une conduite de tuyaux, une centrale géothermique au bout
+    flat(&mut w, wx - 1, fy - 2, wx + 12, fy + 3);
+    for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+        let i = w.map.idx(wx + dx, fy + dy);
+        w.map.deposit[i] = GEYSER;
+    }
+    w.map.spots.push(crate::map::Spot { kind: GEYSER, x: wx, y: fy, purity: crate::map::PURITY_PURE });
+    w.wear.resize(w.map.spots.len(), 0);
+    for (kind, x, y) in [(B_EXTRACTOR, wx, fy), (B_GEOTHERMAL, wx + 7, fy - 1)].into_iter().chain((wx + 2..wx + 7).map(|x| (B_GAS_PIPE, x, fy))) {
+        if let Some(b) = place_building(&mut w, 0, kind, x, y, 0) {
+            complete_building(&mut w, b);
+        }
+    }
     w
 }
 
