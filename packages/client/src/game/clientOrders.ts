@@ -20,6 +20,7 @@ import { startDeploy, resetLine } from "./clientPlacement.ts";
 import { FERRY_MIN_GAP, ferryRefusal } from "./ferryRoutes.ts";
 import { stanceBuilding } from "./stances.ts";
 import { minesClick } from "./clientGuerilla.ts";
+import { hasRamp, rampButton } from "./soute.ts";
 
 // ---------- navette de transport ----------
 /** Clic des modes de la navette : l'embarquement, puis le débarquement. */
@@ -845,6 +846,16 @@ export function metamorphSelected(c: GameClient): void {
   sfx.click();
 }
 /**
+ * Porte-faix sélectionnés : se baisser, rampe ouverte (prêts à charger et à décharger), ou se relever. Tant qu'il en
+ * reste un debout, tous se baissent ; tous posés, tous se relèvent (soute.ts, `rampButton` ; sim rampe.rs).
+ */
+export function rampSelected(c: GameClient): void {
+  const ids = c.selectedUnits().filter((u) => hasRamp(c.data!.units[u.kind].key)).map((u) => u.id);
+  if (!ids.length || ui.me < 0 || ui.selForeign >= 0) return;
+  c.cmd(Ord.kneel(ids, rampButton(ui.ramps.n, ui.ramps.down, ui.ramps.open).lower));
+  sfx.click();
+}
+/**
  * Déployer : les chenillards des Transhumants passent en mode placement (fantôme du module : position et
  * sens, R pour tourner) ; l'Arche déploie ou replie ses tourelles ; les autres unités déployables (sonde,
  * artillerie) se déploient sur place.
@@ -852,7 +863,9 @@ export function metamorphSelected(c: GameClient): void {
 export function deploySelected(c: GameClient): void {
   const sel = c.selectedUnits();
   const ch = sel.filter((u) => (c.data!.units[u.kind].deploys ?? -1) >= 0);
-  const other = sel.filter((u) => !ch.includes(u) && c.data!.units[u.kind].key !== "ark").map((u) => u.id);
+  const other = sel.filter((u) => !ch.includes(u) && c.data!.units[u.kind].key !== "ark" && !hasRamp(c.data!.units[u.kind].key)).map((u) => u.id);
+  // Porte-faix : sa rampe
+  rampSelected(c);
   // Arche : ses tourelles
   const ark = ui.unitInfo?.mods?.ark;
   if (ark?.turrets.length) c.arkTurrets(ark.out ? 0 : 1);

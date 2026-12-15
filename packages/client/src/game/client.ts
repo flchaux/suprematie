@@ -332,6 +332,7 @@ export class GameClient {
   stopSelected(): void { Orders.stopSelected(this); }
   setStanceSelected(k: number): void { Orders.setStanceSelected(this, k); }
   deploySelected(): void { Orders.deploySelected(this); }
+  rampSelected(): void { Orders.rampSelected(this); }
   metamorphSelected(): void { Orders.metamorphSelected(this); }
   towSelected(): boolean { return Orders.towSelected(this); }
   untowSelected(): void { Orders.untowSelected(this); }

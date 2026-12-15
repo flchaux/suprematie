@@ -151,7 +151,7 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     // déploiement éclair du droïde nomade) et se replie en 0,3 s
     const depT = flags & UF.DEPLOYED || (buf[o + 1] >>> 29) & 1 ? 1 : 0;
     // (transport qui débarque : il se pose en KNEEL_TIME, le temps de la simulation, et repart de même ; le Porte-faix
-    // s'agenouille)
+    // s'agenouille, pour charger aussi, ou au bouton de sa fiche : sim rampe.rs)
     const lands = km.kneel > 0 || def.carry > 0;
     const depV = lands ? dt / KNEEL_TIME : depT > (st.dep ?? depT) ? dt / (has("t_droid_quick") ? 0.3 : 0.6) : dt / 0.3;
     st.dep = (st.dep ?? depT) + Math.max(-depV, Math.min(depV, depT - (st.dep ?? depT)));
@@ -162,7 +162,9 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     const packLen = queen ? 60 : worm ? (packing === 1 ? WORM_DIVE : WORM_RISE) : dune ? (packing === 1 ? DUNE_DIVE : DUNE_RISE) : tripod ? (packing === 1 ? TRIPOD_LEAVE : TRIPOD_UNFOLD) : def.turret ? (packing === 1 ? 40 : 30) : (packing === 1 ? 300 : 200) / (packing && e.quickKeys.some(has) ? 2 : 1);
     const packT = packing ? Math.min(1, (f.tick - (st.packTick ?? f.tick) + alpha) / packLen) : 0;
     // animations décrites dans le modèle (pivots « dep|… ») : avancement 0 replié, 1 déployé
-    let depP = packing === 1 ? packT : packing === 2 ? 1 - packT : lands ? (st.dep ?? 0) : def.turret && flags & UF.DEPLOYED ? 1 : 0;
+    // (transport : sa porte suit sa pose, `st.dep`, pendant qu'il se pose aussi ; le bit 29, qui la signale, n'est pas
+    // ici un déploiement de chenillard : avec `packT`, la rampe restait fermée puis s'ouvrait d'un coup une fois posé)
+    let depP = def.carry > 0 ? (st.dep ?? 0) : packing === 1 ? packT : packing === 2 ? 1 - packT : lands ? (st.dep ?? 0) : def.turret && flags & UF.DEPLOYED ? 1 : 0;
     // Porte-faix qui débarque : les jambes plient, le ventre descend jusqu'au sol (pieds posés, à plat), puis la rampe
     // de la soute s'abaisse (pivot « dep|… » du modèle, sur la fin de l'avancement)
     const kneel = km.kneel > 0 ? smooth(st.dep ?? 0) * km.kneel : 0;
@@ -405,9 +407,9 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         tmpM2.multiply(tmpM3.makeRotationX(wheelAngle(st.dist ?? 0, p.wheel * sc)));
       } else if (p.splay) {
         // patte écartée : la hanche balaie autour de la verticale et lève la patte pendant le retour ; le genou,
-        // porté par elle, s'ouvre et relève la pointe (render/splayLegs.ts)
+        // porté par elle, s'ouvre et relève la pointe ; patte à cheville : pose tirée du pied visé (render/splayLegs.ts)
         tmpM2.identity();
-        splayMatrix(tmpM2, p.origin, p.hip, p.splay, splayAngles(st.phase, p.leg, amp, SPLAY), og);
+        splayMatrix(tmpM2, p.origin, p.hip, p.splay, splayAngles(st.phase, p.leg, amp, SPLAY), og, p.knee);
       } else if (p.leg !== 0) {
         // jambes opposées (gauche / droite, avant / arrière) : la cuisse tourne à la hanche ; le tibia (pivot
         // « genou… ») est porté par elle et plie au genou ; la cheville (« cheville… »), portée par le tibia, garde

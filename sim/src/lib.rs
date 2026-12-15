@@ -43,6 +43,7 @@ pub mod priorite;
 pub mod puits;
 pub mod ponte;
 pub mod races;
+pub mod rampe;
 pub mod ravitaillement;
 pub mod render;
 pub mod reseau_logi;
@@ -910,3 +911,5 @@ mod puits_tests;
 mod appoint_tests;
 #[cfg(test)]
 mod murs_tests;
+#[cfg(test)]
+mod rampe_tests;

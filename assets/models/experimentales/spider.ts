@@ -5,9 +5,10 @@
 // render/entities/projectiles.ts) ; deux affûts antiaériens jumelés sur les épaules ; trois réservoirs de
 // refroidissement suspendus à l'arrière. Pattes : moyeu de hanche en tambour, cuisse blindée qui monte haut (genou
 // bien au-dessus de la tourelle) avec vérin, genou à ergot et feu ambre, tibia long et effilé à filet cyan, patin au
-// sol à griffes. Chaque patte a deux pivots, la cuisse « patte… » et le tibia « pgenou… » porté par elle : la hanche
-// balaie et lève la patte, le genou s'ouvre au retour (render/gait.ts) ; marche en trépied (avant et arrière d'un côté
-// avec le milieu de l'autre).
+// sol à griffes. Chaque patte a trois pivots : la cuisse « patte… », le tibia « pgenou… » porté par elle et le tarse
+// « pcheville… » (cheville, patin et griffes) porté par le tibia. La pose se calcule depuis la place du pied
+// (render/splayLegs.ts, `splayIK`) : le pied posé recule en ligne droite et reste à plat, la patte se replie et se lève
+// au retour ; marche en trépied (avant et arrière d'un côté avec le milieu de l'autre).
 import type { Model, Part, Vec3 } from "../types.ts";
 import { aeration, antenne, plaques } from "../details.ts";
 
@@ -77,13 +78,14 @@ function cote(p: Part, side: 1 | -1): Part {
 }
 
 /**
- * Patte épaisse de l'araignée, en deux pivots : cuisse « patte… » au moyeu de hanche (le jeu la fait balayer autour de
- * la verticale et la lève) et tibia « pgenou… » au genou, porté par elle (il s'ouvre au retour ; render/gait.ts).
- * Hanche donnée côté droit, `side` = -1 pour la copie gauche ; `nom` : suffixe des deux pivots (« d1 », « g_2_ar »…).
+ * Patte épaisse de l'araignée, en trois pivots : cuisse « patte… » au moyeu de hanche, tibia « pgenou… » au genou,
+ * porté par elle, et tarse « pcheville… » à la cheville, porté par le tibia (render/splayLegs.ts). Hanche donnée côté
+ * droit, `side` = -1 pour la copie gauche ; `nom` : suffixe des trois pivots (« d1 », « g_2_ar »…).
  */
 function patte(nom: string, side: 1 | -1, hip: Vec3, yaw: number): Part[] {
   const hanche = `patte_${nom}`;
   const genou = `pgenou_${nom}`;
+  const cheville = `pcheville_${nom}`;
   const [coxa, femur, tibia, tarse] = chaine(hip, yaw, [[20, 0.4], [70, 2.0], [-76, 3.1], [-86, 1.08]]);
   const pied = tarse.b;
   const cuisse: Part[] = [
@@ -114,13 +116,25 @@ function patte(nom: string, side: 1 | -1, hip: Vec3, yaw: number): Part[] {
     sur(tibia, 0.3, 0.16, 0, { shape: "box", size: [1.1, 0.025, 0.06], color: "glow" }, "long"),
     sur(tibia, 0.62, 0, 0, { shape: "torus", radius: 0.11, tube: 0.025, sides: 10, color: "dark", fine: true }, "tube"),
     { shape: "tube", radius: 0.03, sides: 5, path: [point(tibia, 0.03, -0.14, 0.1), point(tibia, 0.12, -0.12, 0.1), point(tibia, 0.7, -0.1, 0.08)], bend: 0.1, color: "copper", fine: true },
-    // cheville, tarse effilé tourné, patin au sol et griffes
+    // chape de la cheville au bout du tibia : deux joues de part et d'autre de la rotule
+    ...[-1, 1].map((k): Part => sur(tibia, 0.985, 0, k * 0.1, { shape: "bevel", size: [0.26, 0.2, 0.05], color: "dark" }, "long")),
+  ];
+  const tarseP: Part[] = [
+    // cheville (pivot, portée par le tibia) : rotule sur son axe, feu ambre, tarse effilé tourné et son collier, patin
+    // et griffes
+    sur(tarse, 0, 0, 0, { shape: "cylinder", sides: 10, radius: 0.12, height: 0.16, color: "steel", pivot: cheville }, "moyeu"),
     sur(tarse, 0, 0, 0, { shape: "sphere", radius: 0.12, detail: 0, color: "steel" }),
+    sur(tarse, 0, 0, 0.09, { shape: "box", size: [0.06, 0.06, 0.02], color: "amber", fine: true }, "long"),
     sur(tarse, 0, 0, 0, { shape: "lathe", sides: 8, color: "light", profile: [[0.1, -0.04], [0.09, 0.2], [0.05, 0.95]] }, "tube"),
+    sur(tarse, 0.45, 0.1, 0, { shape: "torus", radius: 0.075, tube: 0.02, sides: 8, color: "dark", fine: true }, "tube"),
     { shape: "cylinder", sides: 10, radius: 0.24, radiusTop: 0.18, height: 0.08, pos: [r3(pied[0]), 0.04, r3(pied[2])], color: "dark" },
     ...[-40, 0, 40].map((a): Part => ({ shape: "wedge", size: [0.1, 0.08, 0.3], pos: [r3(pied[0] + Math.cos(((yaw + a) * Math.PI) / 180) * 0.22), 0.04, r3(pied[2] - Math.sin(((yaw + a) * Math.PI) / 180) * 0.22)], rot: [0, yaw + a + 90, 0], color: "steel", fine: true })),
   ];
-  return [...cuisse.map((p, i) => (i === 0 ? p : { ...p, parent: hanche })), ...jambe.map((p, i) => (i === 0 ? p : { ...p, parent: genou }))].map((p) => cote(p, side));
+  return [
+    ...cuisse.map((p, i) => (i === 0 ? p : { ...p, parent: hanche })),
+    ...jambe.map((p, i) => (i === 0 ? p : { ...p, parent: genou })),
+    ...tarseP.map((p, i) => (i === 0 ? p : { ...p, parent: cheville })),
+  ].map((p) => cote(p, side));
 }
 
 // Hanches (côté droit) et orientation des six pattes, de l'avant vers l'arrière

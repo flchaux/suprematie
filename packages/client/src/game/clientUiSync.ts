@@ -4,7 +4,7 @@
 // Méthodes de GameClient (client.ts) sorties en fonctions libres : le client est leur premier paramètre, `c`
 // (`gc` dans les fonctions qui ont déjà une variable `c`).
 import * as Ord from "@supreme/shared/orders.ts";
-import { UNIT_WORDS, BUILDING_WORDS, BF, BClass, SEVE, SELS, EAU, armSurplusOf, NATURE_TEAM, pausableClass, prioOf, realPlayers, upgradeOf } from "@supreme/shared";
+import { UNIT_WORDS, BUILDING_WORDS, BF, UF, BClass, SEVE, SELS, EAU, armSurplusOf, NATURE_TEAM, pausableClass, prioOf, realPlayers, upgradeOf } from "@supreme/shared";
 import type { ModInfo, ZoneEconomy } from "@supreme/shared";
 import type { GameScene } from "../render/scene.ts";
 import { DEAD_COLOR } from "../render/power.ts";
@@ -20,6 +20,7 @@ import { refreshQuickFactories } from "./clientSelection.ts";
 import { selectionLosses } from "./fogMemory.ts";
 import { stanceRefs } from "./clientOrders.ts";
 import { stanceMask } from "./stances.ts";
+import { hasRamp } from "./soute.ts";
 
 /** Barre des ressources : économie de la zone électrique au centre de l'écran (4 fois par seconde au plus,
  * une requête à la fois). */
@@ -132,6 +133,10 @@ export function updateUi(c: GameClient): void {
   const fogged = !ui.spectator && ui.fog && f.vis && ui.me >= 0 ? f.vis : null;
   const sees = (x: number, z: number, bits: number) => !fogged || (fogged[Math.min(f.visW - 1, Math.max(0, (z / 4) | 0)) * f.visW + Math.min(f.visW - 1, Math.max(0, (x / 4) | 0))] & bits) !== 0;
   let foreign = -1;
+  // Porte-faix du joueur dans la sélection : combien, posés ou en train de se baisser, posés (bouton de la rampe)
+  let ramps = 0;
+  let rampsDown = 0;
+  let rampsOpen = 0;
   c.selOwn.clear();
   for (let i = 0, o = f.unitOff; i < f.nUnits; i++, o += UNIT_WORDS) {
     const id = f.buf[o] >>> 0;
@@ -148,6 +153,13 @@ export function updateUi(c: GameClient): void {
     const k = f.buf[o + 1] & 0xff;
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k)!.push(id);
+    if (own === ui.me && hasRamp(c.data!.units[k].key)) {
+      // (drapeau « déployé » : posé ; bit 29 : il se baisse, voir sim render.rs)
+      const open = (((f.buf[o + 1] >>> 16) & 0xff) & UF.DEPLOYED) !== 0;
+      ramps++;
+      if (open) rampsOpen++;
+      if (open || ((f.buf[o + 1] >>> 29) & 1) === 1) rampsDown++;
+    }
     const lv = (f.buf[o + 1] >>> 24) & 7;
     lvls.set(k, Math.max(lvls.get(k) ?? 0, lv));
     hps.set(k, (hps.get(k) ?? 0) + f.buf[o + 4]);
@@ -199,6 +211,7 @@ export function updateUi(c: GameClient): void {
   });
   for (const id of lost) c.selected.delete(id);
   ui.selUnits = [...groups.entries()].map(([kind, ids]) => ({ kind, count: ids.length, ids, lvl: lvls.get(kind) ?? 0, hp: hps.get(kind) ?? 0, lvls: reps.get(kind) ?? [] })).sort((a, b) => a.kind - b.kind);
+  if (ui.ramps.n !== ramps || ui.ramps.down !== rampsDown || ui.ramps.open !== rampsOpen) ui.ramps = { n: ramps, down: rampsDown, open: rampsOpen };
   ui.selBuilding = selB;
   ui.selBuildings = selBs;
   // unités d'un autre joueur (sans aucune des nôtres) : fiche de statistiques seulement

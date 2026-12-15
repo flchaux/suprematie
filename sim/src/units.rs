@@ -1307,6 +1307,10 @@ fn run_order(w: &mut World, s: usize) -> u32 {
                 w.units.cold[s].stuck = 0;
                 return NONE;
             }
+            // (transport à rampe : il se pose d'abord, voir rampe.rs)
+            if crate::rampe::ramp(kind) && can_load(w, s, t) && !crate::rampe::lower(w, s) {
+                return NONE;
+            }
             load_unit(w, s, t);
             pop_order(w, s);
             NONE
@@ -1333,6 +1337,13 @@ fn run_order(w: &mut World, s: usize) -> u32 {
             let (tx, ty) = (w.units.x[t], w.units.y[t]);
             if dist(w.units.x[s], w.units.y[s], tx, ty) > 2 * TILE + crate::ameliorations::radius(&w.units, t) {
                 steer(w, s, tx, ty, tx, ty, TILE);
+                w.units.cold[s].stuck = 0;
+                return NONE;
+            }
+            // transport à rampe (Porte-faix) : personne ne monte tant qu'il n'est pas posé, rampe ouverte ; le
+            // passager l'attend à son pied et, s'il est debout et sans ordre, le fait se baisser (rampe.rs)
+            if crate::rampe::ramp(w.units.kind[t]) && !w.units.cold[t].deployed && can_load(w, t, s) {
+                crate::rampe::start(w, t);
                 w.units.cold[s].stuck = 0;
                 return NONE;
             }
@@ -1598,24 +1609,19 @@ fn ferry_step(w: &mut World, s: usize, ax: i32, ay: i32, bx: i32, by: i32) {
 /// marcheur de siège s'arrête et ouvre sa soute.
 pub const UNLOAD_TICKS: u16 = 30;
 
-/// Transport en train de se poser pour débarquer : pas encore posé, et son compte de ticks a commencé (bits 1 et
-/// suivants de `UnitCold::timer`, le bit 0 restant à la navette ; ordre de débarquement ou navette chargée au point B).
+/// Transport en train de se poser : pas encore posé, et son compte de ticks a commencé (bits 1 et suivants de
+/// `UnitCold::timer`, le bit 0 restant à la navette). Pour débarquer : ordre de débarquement ou navette chargée au
+/// point B ; transport à rampe (Porte-faix) : aussi pour charger, ou au bouton de sa fiche (rampe.rs).
 pub fn kneeling(w: &World, s: usize) -> bool {
     let c = &w.units.cold[s];
-    udef(w.units.kind[s]).carry > 0 && !c.deployed && c.timer >= 2 && (c.timer & 1 == 1 || matches!(c.orders.first(), Some(Order::Unload { .. })))
+    udef(w.units.kind[s]).carry > 0 && !c.deployed && c.timer >= 2 && (c.timer & 1 == 1 || matches!(c.orders.first(), Some(Order::Unload { .. })) || crate::rampe::ramp(w.units.kind[s]))
 }
 
 /// Débarque tout le chargement au point d'arrivée ; vrai quand c'est fait. Le transport se pose d'abord
 /// (UNLOAD_TICKS ticks), puis débarque et reste posé (`deployed`) jusqu'à ce qu'il reparte.
 fn kneel_unload(w: &mut World, s: usize) -> bool {
-    if udef(w.units.kind[s]).carry > 0 && !w.units.cold[s].deployed && !w.units.cold[s].cargo.is_empty() {
-        let c = &mut w.units.cold[s];
-        c.timer += 2;
-        if c.timer >> 1 < UNLOAD_TICKS {
-            return false;
-        }
-        c.deployed = true;
-        c.timer = 0;
+    if udef(w.units.kind[s]).carry > 0 && !w.units.cold[s].cargo.is_empty() && !crate::rampe::lower(w, s) {
+        return false;
     }
     unload_all(w, s);
     true
@@ -1783,6 +1789,7 @@ fn special(w: &mut World, s: usize) {
         U_EMP_MINE | U_T_SHAPED_MINE => crate::mine::step(w, s),
         U_T_MINE_CART => crate::guerilla::cart_step(w, s),
         U_ROLL_DROID | U_T_ROLL_DROID => roll_droid_step(w, s),
+        U_HAULER => crate::rampe::step(w, s),
         U_HEAVY_ARTY | U_DEPLOY_TURRET | U_TOWED_GUN => {
             let delay = if crate::ameliorations::quick(w.units.cold[s].mods) {
                 30
