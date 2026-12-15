@@ -2,9 +2,10 @@
 //
 // Tripode : capot lenticulaire d'acier poli posé très haut sur trois longues jambes grêles. Le dessous est sombre,
 // une couronne de plaques à la couleur de la faune ceint le capot, des fentes vert acide lumineuses courent sur son
-// pourtour et une rangée d'yeux regarde vers l'avant. Chaque jambe (pivot « jambe… » à la hanche, balancée par le
-// jeu) : rotule, cuisse fuselée qui monte un peu vers l'extérieur, genou à bague lumineuse, longue tige qui plonge vers
-// le sol, pied en disque à trois griffes. Sous le capot pendent des câbles articulés. À l'avant, sur un bras replié,
+// pourtour et une rangée d'yeux regarde vers l'avant. Chaque jambe, patte écartée à trois articulations
+// (render/splayLegs.ts) : rotule et cuisse fuselée qui monte un peu vers l'extérieur (pivot « patte… »), genou à bague
+// lumineuse et longue tige qui plonge vers le sol (« pgenou… »), cheville, pointe et pied en disque à trois griffes
+// posé au sol (« pcheville… »). Sous le capot pendent des câbles articulés. À l'avant, sur un bras replié,
 // le projecteur du rayon ardent (pivot « laser », origine du rayon) : boîtier à ailettes et lentille.
 //
 // Mine IEM : galette roulante basse sur quatre roues, dôme à bobines de cuivre, antenne et voyant ; à l'arrêt elle
@@ -47,11 +48,14 @@ function long(s: Seg, t: number, p: Part): Part {
   return { ...p, pos: at(s, t), rot: tube ? [0, s.yaw, r3(s.tilt - 90)] : [0, s.yaw, s.tilt] };
 }
 
-/** Une jambe : hanche (pivot `name`) sous le capot, au lacet `yaw`. */
-function jambe(name: string, yaw: number): Part[] {
+/** Une jambe de suffixe `k` : hanche (pivot « patte_k ») sous le capot, au lacet `yaw` ; pied au sol (y = 0). */
+function jambe(k: string, yaw: number): Part[] {
+  const [name, genou, cheville] = [`patte_${k}`, `pgenou_${k}`, `pcheville_${k}`];
   const ay = (yaw * Math.PI) / 180;
   const hip: Vec3 = [r3(Math.cos(ay) * 0.62), 3.92, r3(-Math.sin(ay) * 0.62)];
-  const [cuisse, tige, pointe] = chaine(hip, yaw, [[14, 1.35], [-74, 2.85], [-86, 0.75]]);
+  const [cuisse, tige] = chaine(hip, yaw, [[14, 1.35], [-74, 2.85]]);
+  // pointe : jusqu'au sol
+  const [pointe] = chaine(tige.b, yaw, [[-86, r3(tige.b[1] / Math.sin((86 * Math.PI) / 180))]]);
   const pied = pointe.b;
   const parts: Part[] = [
     // rotule (pivot) et manchon
@@ -61,14 +65,16 @@ function jambe(name: string, yaw: number): Part[] {
     long(cuisse, 0.55, { shape: "lathe", sides: 8, color: "metal", profile: [[0.16, -0.6], [0.2, -0.3], [0.17, 0.3], [0.12, 0.62]] }),
     long(cuisse, 0.5, { shape: "box", size: [0.8, 0.08, 0.26], color: "faction" }),
     long(cuisse, 0.5, { shape: "box", size: [0.6, 0.03, 0.05], color: "acid" }),
-    // genou : bague lumineuse
-    { shape: "sphere", radius: 0.19, detail: 1, pos: tige.a, color: "steel" },
+    // genou (pivot) : bague lumineuse
+    { shape: "sphere", radius: 0.19, detail: 1, pos: tige.a, color: "steel", pivot: genou },
     { ...long(tige, 0, { shape: "torus", radius: 0.2, tube: 0.04, sides: 10, color: "acid" }), rot: [0, yaw, r3(tige.tilt)] },
     // longue tige, gaine sombre puis acier poli vers le bas
     long(tige, 0.3, { shape: "cylinder", sides: 7, radius: 0.12, radiusTop: 0.14, height: 1.7, color: "dark" }),
     long(tige, 0.78, { shape: "cylinder", sides: 7, radius: 0.08, radiusTop: 0.1, height: 1.3, color: "steel" }),
     { shape: "torus", radius: 0.13, tube: 0.03, sides: 8, pos: at(tige, 0.6), rot: [0, yaw, r3(tige.tilt)], color: "metal", fine: true },
-    long(pointe, 0.5, { shape: "cone", sides: 6, radius: 0.08, height: 0.75, color: "steel" }),
+    // cheville (pivot) et pointe
+    { shape: "sphere", radius: 0.1, detail: 1, pos: pointe.a, color: "steel", pivot: cheville },
+    long(pointe, 0.5, { shape: "cone", sides: 6, radius: 0.08, height: pointe.len, color: "steel" }),
     // pied : disque et trois griffes
     { shape: "cylinder", sides: 10, radius: 0.34, radiusTop: 0.22, height: 0.12, pos: [pied[0], r3(pied[1] + 0.06), pied[2]], color: "dark" },
     ...[0, 120, 240].map((g): Part => {
@@ -76,7 +82,15 @@ function jambe(name: string, yaw: number): Part[] {
       return { shape: "cone", sides: 4, radius: 0.07, height: 0.5, pos: [r3(pied[0] + Math.cos(a) * 0.38), r3(pied[1] + 0.05), r3(pied[2] - Math.sin(a) * 0.38)], rot: [0, yaw + g, -100], color: "metal", fine: true };
     }),
   ];
-  return parts.map((p, i) => (i === 0 ? p : { ...p, parent: name }));
+  // chaque pièce est portée par la dernière articulation qui la précède
+  let cur = name;
+  return parts.map((p) => {
+    if (p.pivot) {
+      cur = p.pivot;
+      return p;
+    }
+    return { ...p, parent: cur };
+  });
 }
 
 /** Câble articulé qui pend sous le capot, au lacet `yaw` (degrés). */
@@ -110,9 +124,9 @@ export const tripode: Model = {
     cable(180, 1.3),
     cable(300, 1.8),
     // trois jambes (avant, arrière droite, arrière gauche)
-    ...jambe("jambe_av", 90),
-    ...jambe("jambe_d_ar", -30),
-    ...jambe("jambe_g_ar", 210),
+    ...jambe("av", 90),
+    ...jambe("d_ar", -30),
+    ...jambe("g_ar", 210),
     // projecteur du rayon ardent sur un bras replié à l'avant (pivot « laser » : origine du rayon)
     { shape: "sphere", radius: 0.2, detail: 1, pos: [0, 4.55, 0.95], color: "steel", pivot: "laser" },
     { shape: "box", size: [0.14, 0.14, 0.7], pos: [0, 4.75, 1.2], rot: [-30, 0, 0], color: "dark", parent: "laser" },

@@ -4,7 +4,107 @@ import * as THREE from "three/webgpu";
 import { BITE_TIME, BREATH_AMP, BREATH_MAX, BREATH_MIN, biteMatrix, bitePhase, breathPeriod, breathScale, isBreath, parseBite } from "../src/render/creatures.ts";
 import { buildModel } from "../src/models/generator.ts";
 import { animsFor, pivotRoles } from "../src/visualiseur/animate.ts";
+import { legCode, splayAngles, splayStride } from "../src/render/gait.ts";
+import { FOOT_EPS, splayLegs, splayMatrix } from "../src/render/splayLegs.ts";
 import { UNIT_MODELS } from "../../../assets/models/units.ts";
+
+const SIX = ["t_d", "t_g", "ar_m_d", "ar_m_g", "q_d", "q_g"];
+const QUATRE = ["av_d", "av_g", "ar_d", "ar_g"];
+/** Bêtes et organismes à pattes écartées articulées : suffixes des pattes, cheville ou non, bras qui ne portent pas. */
+const KNEES: Record<string, { legs: string[]; ankle: boolean; arms?: string[] }> = {
+  beast_s: { legs: SIX, ankle: true },
+  beast_m: { legs: SIX, ankle: true },
+  beast_l: { legs: SIX, ankle: true },
+  queen: { legs: SIX, ankle: true },
+  vine: { legs: SIX, ankle: true },
+  strangler: { legs: SIX, ankle: true },
+  gnawer: { legs: SIX, ankle: false },
+  sower: { legs: SIX, ankle: false },
+  shell: { legs: SIX, ankle: false },
+  burster: { legs: SIX, ankle: false },
+  nurse: { legs: SIX, ankle: false },
+  great_spitter: { legs: SIX, ankle: false },
+  spitter: { legs: QUATRE, ankle: false },
+  dart: { legs: QUATRE, ankle: false },
+  leviathan: { legs: QUATRE, ankle: false },
+  // bras fouisseurs : levés, ils accompagnent le pas sans toucher le sol
+  burrower: { legs: ["av_d", "av_g", "ar_1_d", "ar_1_g", "2_d", "2_g", "ar_3_d", "ar_3_g"], ankle: false, arms: ["av_d", "av_g"] },
+  tripod: { legs: ["av", "d_ar", "g_ar"], ankle: true },
+};
+
+describe.each(Object.entries(KNEES))("genoux : %s", (key, { legs, ankle, arms = [] }) => {
+  const built = buildModel(UNIT_MODELS[key]);
+  const splays = splayLegs(built);
+  const pivot = (n: string) => built.pivots.find((p) => p.name === n);
+
+  it("chaque patte a sa cuisse, son genou (et sa cheville), et plus de pivot « jambe… »", () => {
+    const names = built.pivots.map((p) => p.name);
+    expect(names.filter((n) => /^patte/.test(n)).sort()).toEqual(legs.map((k) => `patte_${k}`).sort());
+    expect(names.filter((n) => /^(jambe|genou|cheville)/.test(n))).toEqual([]);
+    for (const k of legs) {
+      expect(names, k).toContain(`pgenou_${k}`);
+      expect(names.includes(`pcheville_${k}`), k).toBe(ankle);
+      expect(splays.get(`pgenou_${k}`), k).toBe(splays.get(`patte_${k}`));
+      expect(!!splays.get(`patte_${k}`)?.ik, k).toBe(ankle);
+      // genou au-dessus de la hanche ou presque : c'est le haut de la patte
+      expect(pivot(`pgenou_${k}`)!.origin.y, k).toBeGreaterThan(pivot(`patte_${k}`)!.origin.y - 0.05);
+    }
+  });
+
+  it("pieds au sol au repos et pendant l'appui, levés au retour", () => {
+    const y0 = built.box.min.y;
+    // rien ne flotte : le bas du modèle est au sol (le léviathan, qui nage, a le ventre un peu dessous)
+    expect(y0, key).toBeLessThan(0.01);
+    expect(y0, key).toBeGreaterThan(-0.12);
+    const hips = built.pivots.filter((p) => /^patte/.test(p.name));
+    const hipY = hips.reduce((a, p) => a + p.origin.y - y0, 0) / hips.length;
+    const step = splayStride(hipY);
+    for (const k of legs) {
+      const hip = pivot(`patte_${k}`)!;
+      const knee = pivot(`pgenou_${k}`)!;
+      const ank = pivot(`pcheville_${k}`);
+      const s = splays.get(`patte_${k}`)!;
+      // pied : centre des points les plus bas de la patte, dans le repère du dernier pivot
+      const last = ank ?? knee;
+      const pos = last.geometry.getAttribute("position");
+      let fy = Infinity;
+      for (let i = 0; i < pos.count; i++) fy = Math.min(fy, pos.getY(i));
+      const foot = new THREE.Vector3();
+      let n = 0;
+      for (let i = 0; i < pos.count; i++) {
+        if (pos.getY(i) > fy + FOOT_EPS) continue;
+        foot.add(new THREE.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i)));
+        n++;
+      }
+      foot.divideScalar(n);
+      const leg = legCode(`patte_${k}`);
+      let rise = 0;
+      let slide = 0;
+      let z0: number | null = null;
+      for (let i = 0; i <= 64; i++) {
+        const p = -Math.PI / 2 + (i / 64) * 2 * Math.PI - (leg > 1 ? Math.PI : 0);
+        const a = splayAngles(p, leg, 1, { sweep: 0, lift: 0, knee: 0 });
+        const m = splayMatrix(new THREE.Matrix4(), last.origin, hip.origin, s, a, 1, ank ? knee.origin : null);
+        const w = foot.clone().applyMatrix4(m);
+        if (arms.includes(k)) {
+          expect(w.y, `${k} ${i}`).toBeGreaterThan(0.05);
+          continue;
+        }
+        if (i <= 32) {
+          // appui : au sol, et il recule à peu près d'autant que le corps avance
+          expect(Math.abs(w.y), `${k} ${i}`).toBeLessThan(0.04);
+          const z = w.z + (p / Math.PI) * step;
+          z0 ??= z;
+          slide = Math.max(slide, Math.abs(z - z0));
+        } else rise = Math.max(rise, w.y);
+      }
+      if (arms.includes(k)) continue;
+      // sans balayage, le pied glisserait d'un demi-pas entier
+      expect(slide, k).toBeLessThan(step * 0.3);
+      expect(rise, k).toBeGreaterThan(hipY * 0.2);
+    }
+  });
+});
 
 /** Centre de la géométrie d'un pivot (repère du pivot), après une matrice. */
 function centre(g: THREE.BufferGeometry, m = new THREE.Matrix4()): THREE.Vector3 {

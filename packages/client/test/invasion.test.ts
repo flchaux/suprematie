@@ -11,8 +11,10 @@ import { INVASION_PHASE, EV } from "@supreme/shared";
 describe("tripode", () => {
   it("marche sur trois jambes en deux phases et tire son rayon d'un pivot « laser » à l'avant, en hauteur", () => {
     const m = buildModel(BEAST_MODELS.tripod);
-    const legs = m.pivots.filter((p) => /^jambe/.test(p.name));
-    expect(legs.map((p) => p.name).sort()).toEqual(["jambe_av", "jambe_d_ar", "jambe_g_ar"]);
+    const legs = m.pivots.filter((p) => /^patte/.test(p.name));
+    expect(legs.map((p) => p.name).sort()).toEqual(["patte_av", "patte_d_ar", "patte_g_ar"]);
+    // chaque jambe a son genou et sa cheville
+    for (const k of ["av", "d_ar", "g_ar"]) for (const j of ["pgenou", "pcheville"]) expect(m.pivots.some((p) => p.name === `${j}_${k}`)).toBe(true);
     // (deux jambes d'un côté, une de l'autre : le pas alterne)
     expect(new Set(legs.map((p) => legCode(p.name))).size).toBe(2);
     const laser = m.pivots.find((p) => p.name === "laser");

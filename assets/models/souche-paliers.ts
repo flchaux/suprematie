@@ -83,7 +83,7 @@ const greatSpitter: Model = {
     { shape: "torus", radius: 0.13, tube: 0.055, sides: 10, pos: [0, 1.76, 1.66], rot: [80, 0, 0], color: "rust", ...TOUR },
     bille(0.11, [0, 1.76, 1.67], [1.1, 1, 0.6], "acid", TOUR),
     lame([0.14, 1.7, 1.56], [0.2, -0.1, 1], [-1, 0, 0], 0.34, 0.12, 0.45, 0.04, "dry", { ...TOUR, mirror: true, fine: true }),
-    ...sixPattes([[0.46, 0.76, 0.34], [0.56, 0.74, -0.12], [0.5, 0.74, -0.6]], [-36, 2, 38], [[40, 0.52], [-76, 0]], 0.085, "black", "leaf_dark", "dry", "dry"),
+    ...sixPattes([[0.46, 0.76, 0.34], [0.56, 0.74, -0.12], [0.5, 0.74, -0.6]], [-36, 2, 38], [[40, 0.52], [-76, 0]], 0.085, "black", "leaf_dark", "dry", "dry", "genou"),
   ],
 };
 
@@ -113,14 +113,14 @@ const strangler: Model = {
       const d = (r: number, y: number): Vec3 => add(o, [Math.sin(a * D) * r, y, Math.cos(a * D) * r * 0.7 + r * 0.3]);
       return tentacule([o, d(0.3, 0.55), d(0.7, 0.85), d(1.05, 0.7), d(1.2, 0.36)], i === 2 ? 0.07 : 0.06, [1, 2, 3]);
     }),
-    ...[-60, 60, -20, 20].flatMap((a, i): Part[] => {
+    ...[-60, 60, -20, 20].flatMap((a): Part[] => {
       const o: Vec3 = [Math.sin(a * D) * 0.18, 1.08, 0.44];
       const d = (r: number, y: number): Vec3 => add(o, [Math.sin(a * D) * r, y, Math.cos(a * D) * r]);
-      return tentacule([o, d(0.2, 0.7), d(0.5, 1.0), d(0.78, 0.86)], 0.04, [1], { fine: i > 1 });
+      return tentacule([o, d(0.2, 0.7), d(0.5, 1.0), d(0.78, 0.86)], 0.04, [1], { fine: true });
     }),
     yeux(0.16, 1.1, 0.6, 0.045, "amber", TOUR),
     // vrilles
-    ...sixPattes([[0.42, 0.6, 0.26], [0.5, 0.58, -0.1], [0.44, 0.58, -0.44]], [-45, 0, 45], [[24, 0.38], [-35, 0.34], [-95, 0]], 0.055, "black", "leaf_dark", "dry"),
+    ...sixPattes([[0.42, 0.6, 0.26], [0.5, 0.58, -0.1], [0.44, 0.58, -0.44]], [-45, 0, 45], [[24, 0.38], [-35, 0.34], [-95, 0]], 0.055, "black", "leaf_dark", "dry", undefined, "cheville"),
   ],
 };
 

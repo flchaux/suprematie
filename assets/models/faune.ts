@@ -3,9 +3,10 @@
 // Mordeur : corps bas en trois parties (tête, thorax, abdomen annelé). Carapace en plaques chanfreinées
 // à la couleur de la faune (brun), ventre sombre, épines d'os le long du dos, tête à crête avec quatre
 // yeux ambrés lumineux, mandibules en crochets qui se referment devant une gueule rouge, palpes. Six
-// pattes articulées (hanche, fémur, genou, tibia, griffe) sur pivots « jambe… » : le jeu les balance en
-// trépied alterné (avant droite, milieu gauche et arrière droite ensemble ; le milieu porte « _ar » pour
-// être en opposition de phase avec l'avant). Trois stades de la même bête : le grand mordeur gagne des
+// pattes écartées à trois articulations (render/splayLegs.ts) : hanche et fémur (pivot « patte… »), tibia porté
+// par le genou (« pgenou… », le point le plus haut), griffe portée par la cheville (« pcheville… ») et posée au sol ;
+// trépied alterné (avant droite, milieu gauche et arrière droite ensemble ; le milieu porte « _ar » pour être en
+// opposition de phase avec l'avant). Trois stades de la même bête : le grand mordeur gagne des
 // cornes, des épines doubles et des plaques d'épaules.
 //
 // Nid : monticule de terre et de chitine percé de terriers, côtes d'os recourbées, grappes d'œufs ambrés
@@ -67,31 +68,32 @@ function gauche(p: Part): Part {
 }
 
 /**
- * Patte de mordeur côté droit, hanche en (x, y, z), lacet `yaw` (négatif : vers l'avant). Pivot `name` à
- * la hanche ; les autres pièces sont portées par lui. `side` = -1 : copie pour la gauche.
+ * Patte de mordeur de suffixe `k`, côté droit, hanche en (x, y, z), lacet `yaw` (négatif : vers l'avant) : hanche et
+ * fémur (pivot « patte_k »), tibia (« pgenou_k », au genou), griffe (« pcheville_k », à la cheville), dont la pointe
+ * touche le sol (y = 0). `side` = -1 : copie pour la gauche.
  */
-function patte(name: string, side: 1 | -1, hip: Vec3, yaw: number, big: boolean): Part[] {
-  const [femur, tibia, tarse] = chaine(hip, yaw, [
+function patte(k: string, side: 1 | -1, hip: Vec3, yaw: number, big: boolean): Part[] {
+  const [hanche, genou, cheville] = [`patte_${k}`, `pgenou_${k}`, `pcheville_${k}`];
+  const [femur, tibia] = chaine(hip, yaw, [
     [38, 0.78],
     [-62, 0.92],
-    [-84, 0.3],
   ]);
+  const [tarse] = chaine(tibia.b, yaw, [[-84, tibia.b[1] / Math.sin((84 * Math.PI) / 180)]]);
   const parts: Part[] = [
     // hanche (pivot) et fémur : âme sombre sous une plaque de carapace
-    sur(femur, 0, 0, { shape: "box", size: [0.2, 0.2, 0.2], color: "dark", pivot: name }, "long"),
-    sur(femur, 0.5, 0, { shape: "box", size: [0.8, 0.15, 0.14], color: "dark" }, "long"),
-    sur(femur, 0.45, 0.08, { shape: "box", size: [0.6, 0.07, 0.19], color: "faction" }, "long"),
-    // tibia effilé, de la couleur de la carapace au genou
-    sur(tibia, 0.5, 0, { shape: "cylinder", sides: 4, radius: 0.08, radiusTop: 0.05, height: 0.94, color: "dark" }, "tube"),
-    // griffe
-    sur(tarse, 0.5, 0, { shape: "cone", sides: 4, radius: 0.06, height: 0.3, color: "light" }, "tube"),
+    sur(femur, 0, 0, { shape: "box", size: [0.2, 0.2, 0.2], color: "dark", pivot: hanche }, "long"),
+    sur(femur, 0.5, 0, { shape: "box", size: [0.8, 0.15, 0.14], color: "dark", parent: hanche }, "long"),
+    sur(femur, 0.45, 0.08, { shape: "box", size: [0.6, 0.07, 0.19], color: "faction", parent: hanche }, "long"),
+    // genou (pivot) et tibia effilé, de la couleur de la carapace au genou
+    sur(tibia, 0, 0, { shape: "box", size: [0.15, 0.15, 0.15], color: "dark", pivot: genou }, "long"),
+    sur(tibia, 0.5, 0, { shape: "cylinder", sides: 4, radius: 0.08, radiusTop: 0.05, height: 0.94, color: "dark", parent: genou }, "tube"),
+    // cheville (pivot) et griffe
+    sur(tarse, 0, 0, { shape: "box", size: [0.09, 0.09, 0.09], color: "dark", pivot: cheville }, "long"),
+    sur(tarse, 0.5, 0, { shape: "cone", sides: 4, radius: 0.06, height: r3(tarse.len), color: "light", parent: cheville }, "tube"),
   ];
   // grand mordeur : épine sur le fémur
-  if (big) parts.push(sur(femur, 0.6, 0.12, { shape: "cone", sides: 4, radius: 0.05, height: 0.24, color: "light" }, "long"));
-  return parts.map((p, i) => {
-    const q: Part = i === 0 ? p : { ...p, parent: name };
-    return side === 1 ? q : gauche(q);
-  });
+  if (big) parts.push(sur(femur, 0.6, 0.12, { shape: "cone", sides: 4, radius: 0.05, height: 0.24, color: "light", parent: hanche }, "long"));
+  return side === 1 ? parts : parts.map(gauche);
 }
 
 /**
@@ -142,12 +144,12 @@ function mordeur(stade: 1 | 2 | 3): Model {
     ...mandibule(1),
     ...mandibule(-1),
     // ---- six pattes (trépied alterné) ----
-    ...patte("jambe_t_d", 1, [0.42, 0.82, 0.42], -38, big),
-    ...patte("jambe_t_g", -1, [0.42, 0.82, 0.42], -38, big),
-    ...patte("jambe_ar_m_d", 1, [0.46, 0.82, 0.0], 4, big),
-    ...patte("jambe_ar_m_g", -1, [0.46, 0.82, 0.0], 4, big),
-    ...patte("jambe_q_d", 1, [0.42, 0.8, -0.42], 42, big),
-    ...patte("jambe_q_g", -1, [0.42, 0.8, -0.42], 42, big),
+    ...patte("t_d", 1, [0.42, 0.82, 0.42], -38, big),
+    ...patte("t_g", -1, [0.42, 0.82, 0.42], -38, big),
+    ...patte("ar_m_d", 1, [0.46, 0.82, 0.0], 4, big),
+    ...patte("ar_m_g", -1, [0.46, 0.82, 0.0], 4, big),
+    ...patte("q_d", 1, [0.42, 0.8, -0.42], 42, big),
+    ...patte("q_g", -1, [0.42, 0.8, -0.42], 42, big),
   ];
   if (stade >= 2) {
     // adulte : épines latérales sur le thorax et l'abdomen, palpes
