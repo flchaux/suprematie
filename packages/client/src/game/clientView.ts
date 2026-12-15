@@ -23,6 +23,7 @@ import { paintPowerSel, updatePowerSel } from "./clientPower.ts";
 import { paintLayer, updateLayers } from "./clientLayers.ts";
 import { updateFerries } from "./clientFerries.ts";
 import { GS_COUNT, countStates, machineCause, machineState } from "../render/bottlenecks.ts";
+import { updateAmbience } from "./clientAmbience.ts";
 
 // mode test : pas de rendu 3D (tests automatisés dans Chrome sans GPU)
 const NORENDER = new URLSearchParams(location.search).has("norender");
@@ -84,6 +85,7 @@ export function loop(gc: GameClient, now: number): void {
     sc.render(gc.frame, alpha, ui.me, myTeam, gc.selected, dt, ui.spectator, ui.fog);
     if (!paused) heavySteps(gc);
   }
+  updateAmbience(gc, now, paused);
   // zone vue envoyée au Worker
   const r = sc.viewRect();
   gc.worker?.postMessage({ type: "view", x0: Math.floor(r[0]), y0: Math.floor(r[1]), x1: Math.ceil(r[2]), y1: Math.ceil(r[3]), detail: sc.strategic ? 0 : sc.distance > 150 ? 1 : 2, player: ui.me, pins: selectionPins(gc) });

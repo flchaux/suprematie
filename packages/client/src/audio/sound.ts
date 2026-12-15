@@ -78,6 +78,11 @@ export function audioContext(): AudioContext | null {
   return ac();
 }
 
+/** Sortie des effets, après leur volume : l'ambiance s'y branche (audio/ambienceAudio.ts). */
+export function sfxOut(): AudioNode | null {
+  return ac() ? master : null;
+}
+
 /** Volume des effets sonores (0..1), aussi appliqué aux annonces vocales. */
 export function sfxVolume(): number {
   return volume;
