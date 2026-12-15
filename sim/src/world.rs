@@ -573,8 +573,12 @@ pub struct UnitCold {
     /// recharge (ticks) des canons au-delà du deuxième (cuirassé stellaire, Forteresse…), dans l'ordre de
     /// `UnitDef::weapons` ; vide tant qu'aucun n'a tiré (voir combat::gun_cd)
     pub reload: Vec<u16>,
+    /// Souche : ponte d'un ichneumon dans cette unité : tick jusqu'auquel elle est parasitée (0 : jamais) et joueur de
+    /// l'ichneumon + 1 ; morte avant ce tick, elle libère des rongeurs à ce joueur (voir essaim::parasitize)
+    pub parasite: u32,
+    pub parasite_by: u8,
 }
-crate::ser_struct!(UnitCold { orders, turret, cooldown, wtarget, stun, shield, shield_down, goal, stuck, best_dist, carried_by, cargo, deployed, timer, parent, children, work, flags, salvo_left, ready_tick, noprog, xp, lvl, last_hit, reveal; since 2: warp; since 3: pack, pack_recipe, pack_fuel; since 4: hold, supply_at; since 5: calm; since 8: mods, mod_job, mod_left; since 11: want; since 12: aboard; since 19: camp; since 24: requests; since 29: stance, post, hit_by, hit_tick; since 30: mines, smoke_at; since 33: reload });
+crate::ser_struct!(UnitCold { orders, turret, cooldown, wtarget, stun, shield, shield_down, goal, stuck, best_dist, carried_by, cargo, deployed, timer, parent, children, work, flags, salvo_left, ready_tick, noprog, xp, lvl, last_hit, reveal; since 2: warp; since 3: pack, pack_recipe, pack_fuel; since 4: hold, supply_at; since 5: calm; since 8: mods, mod_job, mod_left; since 11: want; since 12: aboard; since 19: camp; since 24: requests; since 29: stance, post, hit_by, hit_tick; since 30: mines, smoke_at; since 33: reload; since 35: parasite, parasite_by });
 
 /// Niveau de vétérance maximal ; chaque niveau : +10 % de points de vie, +5 % de dégâts.
 pub const MAX_LVL: u8 = 5;
@@ -1492,6 +1496,10 @@ impl World {
                 // posture de combat (Feu à volonté : rien d'ajouté, hash inchangé)
                 if u.cold[s].stance != 0 {
                     h.add(u.cold[s].stance as u64 | 1 << 48);
+                }
+                // ponte d'un ichneumon (hash inchangé sans elle)
+                if u.cold[s].parasite != 0 {
+                    h.add(u.cold[s].parasite as u64 | (u.cold[s].parasite_by as u64) << 32 | 1 << 44);
                 }
                 // chenillard : navettes ou file à bord
                 for &(a, b) in &u.cold[s].aboard {

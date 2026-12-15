@@ -113,8 +113,8 @@ export const SOUCHE_PERSONAS: Record<string, SouchePersona> = {
   },
   tech: {
     name: "tech",
-    research: ["s_spitters", "s_memory", "s_incubation", "s_shells", "s_scales", "s_ganglia", "s_fertility", "s_membranes", "s_chitin", "s_big_leaves", "s_digestion", "s_darts", "s_hornets", "s_jaws", "s_sporangia", "s_great_spitters", "s_crushers", "s_rays", "s_queen_mother", "s_spines", "s_behemoth", "s_deep_brood", "s_colossi", "s_bile_glands", "s_pounders", "s_burrowers", "s_worms", "s_vines", "s_nurses", "s_stranglers", "s_matrons", "s_hives"],
-    army: { gnawer: 2.5, spitter: 3, shell: 3, membrane: 2, dart: 1, hornet: 1.5, great_spitter: 2, crusher: 2, ray: 1.5, pounder: 1.2 },
+    research: ["s_spitters", "s_memory", "s_incubation", "s_shells", "s_scales", "s_ganglia", "s_fertility", "s_membranes", "s_chitin", "s_big_leaves", "s_digestion", "s_darts", "s_hornets", "s_jaws", "s_sporangia", "s_great_spitters", "s_crushers", "s_rays", "s_queen_mother", "s_spines", "s_behemoth", "s_deep_brood", "s_colossi", "s_bile_glands", "s_pounders", "s_burrowers", "s_worms", "s_vines", "s_nurses", "s_stranglers", "s_matrons", "s_hives", "s_ichneumons", "s_medusas"],
+    army: { gnawer: 2.5, spitter: 3, shell: 3, membrane: 2, dart: 1, hornet: 1.5, great_spitter: 2, crusher: 2, ray: 1.5, pounder: 1.2, ichneumon: 1 },
     sowers: 6,
     maxSowers: 12,
     leaves: 3,

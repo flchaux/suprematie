@@ -214,6 +214,10 @@ fn unit_target_ok(w: &World, team: u8, wi: usize, t: usize, x: i32, y: i32, rang
     if wi == W_TRIPOD as usize && !crate::invasion::prey(w, t) {
         return false;
     }
+    // filaments de la méduse céleste : une petite unité seulement (essaim.rs)
+    if wi == W_MEDUSA as usize && !crate::essaim::small_prey(w, t) {
+        return false;
+    }
     let wd = &WEAPONS[wi];
     let lm = layer_mask(w, t);
     if wd.mask & lm == 0 {
@@ -238,8 +242,8 @@ fn unit_target_ok(w: &World, team: u8, wi: usize, t: usize, x: i32, y: i32, rang
 fn building_target_ok(w: &World, team: u8, wi: usize, b: usize, x: i32, y: i32, range: i32) -> bool {
     let bb = &w.buildings[b];
     // une ruine des Anciens ne se vise pas (indestructible)
-    // (le rayon du tripode ne vise aucun bâtiment)
-    if !bb.alive || bb.hp <= 0 || w.team_of(bb.owner) == team || bb.kind == B_RUIN || wi == W_TRIPOD as usize {
+    // (le rayon du tripode et les filaments de la méduse céleste ne visent aucun bâtiment)
+    if !bb.alive || bb.hp <= 0 || w.team_of(bb.owner) == team || bb.kind == B_RUIN || wi == W_TRIPOD as usize || wi == W_MEDUSA as usize {
         return false;
     }
     // nid qu'une Reine de notre équipe apprivoise : on l'épargne
@@ -269,7 +273,8 @@ pub(crate) fn target_ok(w: &World, team: u8, wi: usize, t: u32, x: i32, y: i32) 
         let tx = ((t & 0xfff) as i32) * TILE + TILE / 2;
         let ty = (((t >> 12) & 0xfff) as i32) * TILE + TILE / 2;
         let wd = &WEAPONS[wi];
-        if wd.mask & M_SURF == 0 {
+        // (les filaments de la méduse céleste ne saisissent qu'une unité)
+        if wd.mask & M_SURF == 0 || wi == W_MEDUSA as usize {
             return false;
         }
         let r = wd.range * TILE;
@@ -453,7 +458,8 @@ pub(crate) fn fire(w: &mut World, owner: u8, wi: usize, x: i32, y: i32, t: u32, 
             area_damage(w, tx, ty, wd.aoe, dmg, owner, wd.mask, false);
             stun_area(w, owner, wi, tx, ty);
         } else {
-            hit_ref(w, t, dmg, owner, 0);
+            // (les filaments de la méduse céleste immobilisent leur proie, comme la liane)
+            hit_ref(w, t, dmg, owner, wd.stun);
         }
         w.shooter = NONE;
         w.hit_from = (i32::MIN, 0);
@@ -1289,6 +1295,10 @@ fn impact(w: &mut World, p: &Projectile) {
             if wd.stun > 0 {
                 w.units.cold[u].stun = w.units.cold[u].stun.max(wd.stun);
             }
+            // aiguillon de l'ichneumon : il pond dans sa cible (essaim::parasitize)
+            if p.weapon == W_ICHNEUMON {
+                crate::essaim::parasitize(w, p.target, p.owner);
+            }
         }
     } else if let Some(b) = w.building(p.target) {
         damage_building(w, b, p.dmg, p.owner);
@@ -1400,6 +1410,8 @@ fn kill_unit(w: &mut World, s: usize) {
     let kind = w.units.kind[s];
     let owner = w.units.owner[s];
     let (x, y) = (w.units.x[s], w.units.y[s]);
+    // ponte d'un ichneumon : relue avant que l'emplacement ne soit libéré (les rongeurs naissent à la fin)
+    let (parasite, parasite_by, facing) = (w.units.cold[s].parasite, w.units.cold[s].parasite_by, w.units.facing[s]);
     let def = udef(kind);
     w.ev(EV_UNIT_DIED, x, y, kind as i32, owner as i32);
     // un œuf ou une chrysalide de la Souche crève sans exploser ; une unité avalée par un ver des dunes disparaît
@@ -1457,6 +1469,9 @@ fn kill_unit(w: &mut World, s: usize) {
             None => eliminate(w, owner),
         }
     }
+    // unité parasitée par un ichneumon : des rongeurs sortent de la carcasse (après tout le reste : ils peuvent reprendre
+    // l'emplacement libéré)
+    crate::essaim::parasite_hatch(w, kind, parasite, parasite_by, x, y, facing);
 }
 
 /// Un autre commandant vivant du joueur `p` que l'unité `dead` (plus petite case d'unité), s'il en a un.

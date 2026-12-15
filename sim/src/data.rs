@@ -457,7 +457,7 @@ macro_rules! w {
     };
 }
 
-pub const WEAPONS: [WeaponDef; 165] = [
+pub const WEAPONS: [WeaponDef; 167] = [
     w!(90, 22, 20, Bullet, 40, 0, M_SURF),                              // 0 canon du commandant
     w!(220, 26, 20, Plasma, 40, 256, M_SURF),                           // 1 canon renforcé
     w!(14, 14, 20, Blaster, 35, 0, M_SURF),                             // 2 robot de ligne
@@ -644,6 +644,10 @@ pub const WEAPONS: [WeaponDef; 165] = [
     w!(50, 30, 160, Rocket, 18, 192, M_SURF, salvo: 4, spread: 600, min_range: 4), // 162 Porte-faix : une des deux nacelles de roquettes des flancs
     w!(9, 10, 54, Fire, 0, 320, M_SURF, sustain: 30),                   // 163 char incendiaire : lance-flammes de tourelle (1,5 s)
     w!(60, 26, 40, Plasma, 35, 192, M_SURF, salvo: 2),                 // 164 forteresse : une des deux tourelles secondaires
+    // Souche : méduse céleste (filaments qui saisissent et digèrent une petite unité au sol, voir essaim::small_prey) et
+    // ichneumon (aiguillon qui pond dans sa cible, voir essaim::parasitize)
+    w!(90, 3, 20, Bite, 0, 0, M_LAND, stun: 30),                        // 165 méduse céleste : filaments (saisie, digestion)
+    w!(6, 8, 30, Dart, 90, 0, M_SURF),                                  // 166 ichneumon : aiguillon pondeur
 ];
 /// Missiles tactiques : lance-missiles mobile, croiseur lance-missiles, lanceur de missiles tactiques (bâtiment). Ce
 /// sont les seuls tirs que la défense antimissile tactique abat (`tactical_missile`).
@@ -712,6 +716,9 @@ pub const W_MATRON: u8 = 131;
 /// Souche : armes des géants de fin de partie (pilonneur, ver-gouffre ; la ruche errante crache comme la matrone).
 pub const W_POUNDER: u8 = 143;
 pub const W_WORM: u8 = 144;
+/// Souche : filaments de la méduse céleste (une petite unité au sol à la fois) et aiguillon pondeur de l'ichneumon.
+pub const W_MEDUSA: u8 = 165;
+pub const W_ICHNEUMON: u8 = 166;
 /// Défenses des Industriels : mitrailleuse rotative du robot mitrailleur (antipersonnel, voir `antipersonnel`),
 /// tourelles lance-flammes, à ions et laser.
 pub const W_MINIGUN: u8 = 145;
@@ -772,7 +779,7 @@ pub const T_LOGISTICS3: u8 = 31;
 /// Forage profond I (les quatre suivants à la suite, voir gisements.rs)
 pub const T_DEEP_MINING1: u8 = 134;
 
-pub const TECHS: [TechDef; 145] = [
+pub const TECHS: [TechDef; 147] = [
     t!("none", "Base", 0, 0, 0, [], ""),
     t!("automation", "Automatisation", 1, 10, 5, [], "Bras long, rail et gare, répartiteur ; améliorations : extracteur, générateur et dépôt"),
     t!("land_prod", "Production terrestre", 1, 15, 5, [], "Usine terrestre, drone ingénieur, robot de ligne, moto-glisseur, char léger"),
@@ -932,6 +939,9 @@ pub const TECHS: [TechDef; 145] = [
     t!("mastodon", "Mastodonte", 6, 65, 15, [36], "Mastodonte"),
     t!("hauler", "Porte-faix", 6, 55, 15, [36], "Porte-faix : marcheur de transport d'assaut"),
     t!("incendiary", "Chars incendiaires", 3, 30, 10, [T_FLAMERS, T_ASSAULT], "Char incendiaire : lance-flammes sur chenilles"),
+    // ----- Souche, suite : méduse céleste (géant volant, forme supérieure de la raie) et ichneumon (voir essaim.rs) -----
+    t!("s_medusas", "Méduses célestes", 6, 45, 15, [T_S_RAYS], "Méduse céleste : forme supérieure de la raie, un géant volant qui sème l'acide et saisit les petites unités au sol", race: RACE_SOUCHE),
+    t!("s_ichneumons", "Ichneumons", 5, 35, 15, [T_S_HORNETS], "Ichneumon : insecte volant qui pond dans les unités ennemies ; à leur mort, des rongeurs sortent de la carcasse", race: RACE_SOUCHE),
 ];
 /// Transhumants : Champs de mines (chariot mineur) et Balises sismiques (le pisteur les plante ; voir guerilla.rs).
 pub const T_T_MINEFIELDS: u8 = 140;
@@ -1031,6 +1041,9 @@ pub const T_S_MULTITUDE: u8 = 116;
 pub const T_S_POUNDERS: u8 = 119;
 pub const T_S_HIVES: u8 = 120;
 pub const T_S_WORMS: u8 = 121;
+/// Méduses célestes, Ichneumons.
+pub const T_S_MEDUSAS: u8 = 145;
+pub const T_S_ICHNEUMONS: u8 = 146;
 /// Mutations de la Souche (choix exclusifs, deux à deux) : chacune est un stade d'évolution.
 pub const MUTATIONS: [u8; 18] = [
     T_S_SCALES, T_S_QUICK_SAP, T_S_ACID, T_S_FERTILITY, T_S_DEEP_ROOTS, T_S_BIG_LEAVES, T_S_STICKY, T_S_STRANGLE, T_S_ACID_BLOOD, T_S_SPINES,
@@ -1066,6 +1079,9 @@ pub const U_MATRON: u16 = 113;
 pub const U_POUNDER: u16 = 116;
 pub const U_HIVE: u16 = 117;
 pub const U_WORM: u16 = 118;
+/// Méduse céleste (géant volant) et ichneumon de la Souche.
+pub const U_MEDUSA: u16 = 129;
+pub const U_ICHNEUMON: u16 = 130;
 
 // ---------- Bâtiments ----------
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1719,7 +1735,7 @@ pub const JAM_RADIUS: i32 = 12;
 /// intercepteurs embarqués au plus par porte-avions
 pub const CARRIER_WING: u16 = 6;
 
-pub const UNITS: [UnitDef; 129] = [
+pub const UNITS: [UnitDef; 131] = [
     UnitDef { key: "commander", name: "Robot de commandement", hp: 12000, speed: 34, radius: 180, weapons: &[0], vision: 26, factory: FactoryKind::None, build_power: 20, drones: 4, supply: 30, hold: 100, tier: 0, commander: true, ..UD },
     UnitDef { key: "eng1", name: "Drone ingénieur", layer: Layer::Hover, hp: 300, speed: 40, radius: 100, cost: &[(IRON_PLATE, 6), (GEAR, 2), (CIRCUIT, 2)], build: 6, tech: 2, build_power: 10, drones: 2, supply: 25, hold: 40, altitude: 160, ..UD },
     UnitDef { key: "eng3", name: "Drone ingénieur avancé", layer: Layer::Hover, hp: 700, speed: 45, radius: 110, cost: &[(STEEL, 5), (CIRCUIT, 4), (ENGINE, 2)], build: 10, tech: 10, build_power: 25, drones: 3, supply: 35, hold: 80, tier: 3, altitude: 170, ..UD },
@@ -1896,6 +1912,11 @@ pub const UNITS: [UnitDef; 129] = [
     // Char incendiaire (palier 3) : lance-flammes de courte portée sur chenilles, contre l'infanterie, les organismes et
     // les essaims (famille Feu : moitié moins contre les blindés et les bâtiments)
     UnitDef { key: "flame_tank", name: "Char incendiaire", hp: 1400, speed: 26, radius: 150, weapons: &[163], cost: &[(STEEL, 6), (FUEL, 6), (GEAR, 3), (CIRCUIT, 2)], build: 10, tech: T_INCENDIARY, tier: 3, ..UD },
+    // ----- Souche : méduse céleste, géant volant à basse altitude (forme supérieure de la raie, grande chrysalide) :
+    // traînée d'acide, filaments qui saisissent une petite unité au sol ; aucune arme contre les avions (essaim.rs) -----
+    UnitDef { key: "medusa", name: "Méduse céleste", layer: Layer::Air, hp: 18000, speed: 14, radius: 600, weapons: &[W_MEDUSA], vision: 28, cost: &[(SEVE, 1300), (SELS, 560)], build: 110, tech: T_S_MEDUSAS, factory: FactoryKind::None, tier: 6, altitude: 1280, bio: true, race: RACE_SOUCHE, ..UD },
+    // ----- Souche : ichneumon, insecte volant pondu par portées de quatre ; il pond dans ses cibles (essaim.rs) -----
+    UnitDef { key: "ichneumon", name: "Ichneumon", layer: Layer::Air, hp: 240, speed: 120, radius: 110, weapons: &[W_ICHNEUMON], vision: 26, cost: &[(SEVE, 56), (SELS, 22)], build: 10, tech: T_S_ICHNEUMONS, tier: 5, altitude: 1920, bio: true, race: RACE_SOUCHE, litter: 4, ..UD },
 ];
 
 /// Vitesse d'une unité en sous-unités par tick.

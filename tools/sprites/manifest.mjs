@@ -390,6 +390,12 @@ export const SOUCHE_UNITS = {
   chasm_worm:
     "a colossal segmented worm bursting out of a mound of earth: a thick ringed rust-red body lying on the ground behind, armoured with black and slate-grey chitin arches and a row of bone spikes, " +
     "its front reared high, ending in a huge round gaping maw facing forward, ringed with inward-pointing bone fangs around a glowing acid green throat, four big bone lips opening like petals",
+  medusa:
+    "a colossal floating jellyfish creature drifting in the air: a tall rounded bell of rust-red flesh veined with glowing acid green sap, a crown of slate-grey chitin plates and glowing green gas sacs on top, " +
+    "a slate-grey band and scalloped lobes around the rim, four frilled oral arms and dozens of long thin trailing tentacles beaded with glowing acid drops hanging far below it",
+  ichneumon:
+    "a slender parasitic wasp seen from above at an angle: a very thin black chitin body with a thread-like waist, a long curved abdomen ringed with slate-grey bands and glowing green eggs on its flanks, " +
+    "two pairs of narrow dark membrane wings veined with glowing green, big amber eyes, very long bent antennae, and an extremely long thin bone ovipositor trailing behind, longer than its body",
 };
 
 /** Illustrations (pas d'arrière-plan transparent). */

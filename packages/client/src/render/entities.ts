@@ -130,6 +130,8 @@ export class Entities {
    * par la passe des unités, leur chargement est dessiné par celle des objets) */
   cartLoads: { m: THREE.Matrix4; item: number; n: number; scale: number }[] = [];
   nCartLoads = 0;
+  /** Souche : unités parasitées par un ichneumon dans l'image (identifiants, refait par la passe des unités) */
+  parasites = new Set<number>();
   proj: THREE.InstancedMesh;
   /** gouttes de plasma : cœur lumineux en goutte, pointe arrière, orienté selon la course (même matériau que `proj`) */
   drops: THREE.InstancedMesh;
