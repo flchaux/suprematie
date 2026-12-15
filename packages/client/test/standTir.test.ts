@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { Sim, PROJ_WORDS, projShooter, type GameData } from "@supreme/shared";
 import * as THREE from "three/webgpu";
-import { fireWeapon, inReach, airOnly, writeShots, SPECIAL_BEAM, TILE } from "../src/visualiseur/shots.ts";
+import { fireWeapon, inReach, airOnly, writeShots, SPECIAL_BEAM, TILE, FACE_FORWARD } from "../src/visualiseur/shots.ts";
 import { Stand } from "../src/visualiseur/stand.ts";
 
 const sim = await Sim.load(readFileSync(new URL("../public/sim.wasm", import.meta.url)));
@@ -42,7 +42,7 @@ describe("stand de tir : tirs", () => {
     const buf = new Int32Array(PROJ_WORDS * 2);
     const n = writeShots([{ x0: 1, y0: 2, tx: 3, ty: 4, t: 5, total: 60, weapon: 28, special: 3, h0: 0, h1: 768, shooter: 31 }], buf, PROJ_WORDS);
     expect(n).toBe(1);
-    expect([...buf.slice(0, PROJ_WORDS)]).toEqual([1, 2, 3, 4, 5 | (60 << 16), 28 | (3 << 16) | (32 << 24), 768 << 16]);
+    expect([...buf.slice(0, PROJ_WORDS)]).toEqual([1, 2, 3, 4, 5 | (60 << 16), 28 | (3 << 16) | (32 << 24), 768 << 16, FACE_FORWARD << 16]);
     expect(projShooter(buf[5])).toBe(31);
   });
 });

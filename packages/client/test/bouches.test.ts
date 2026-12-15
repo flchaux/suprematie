@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import * as THREE from "three/webgpu";
 import { Sim, PROJ_WORDS, type GameData } from "@supreme/shared";
 import { buildModel, unitSize } from "../src/models/generator.ts";
-import { muzzlesOf } from "../src/render/muzzles.ts";
+import { muzzlesOf, mountsOf, weaponRanks, weaponSlot } from "../src/render/muzzles.ts";
 import { drawProjectiles, projectileMeshes, type ProjHost, type ProjModel } from "../src/render/entities/projectiles.ts";
 import { Effects } from "../src/render/effects.ts";
 import { groundHeight, type MapData } from "../src/render/terrain.ts";
@@ -42,7 +42,7 @@ describe("bouches calculées d'après le modèle", () => {
   });
 
   it("bouches données par le modèle : gardées telles quelles", () => {
-    expect(muzzlesOf(built("mastodon"), "1").map((v) => v.toArray())).toEqual(UNIT_MODELS.mastodon.muzzles!["1"]);
+    expect(muzzlesOf(built("mastodon"), "0").map((v) => v.toArray())).toEqual(UNIT_MODELS.mastodon.muzzles!["0"]);
   });
 
   it("toute arme de toute unité a au moins une bouche, sur le modèle", () => {
@@ -50,8 +50,9 @@ describe("bouches calculées d'après le modèle", () => {
       if (!u.weapons.length || !UNIT_MODELS[u.key]) continue;
       const b = buildModel(UNIT_MODELS[u.key]);
       const box = b.box.clone().expandByScalar(0.05 * Math.max(b.box.max.x - b.box.min.x, b.box.max.z - b.box.min.z));
-      u.weapons.forEach((_, slot) => {
-        const ms = muzzlesOf(b, String(slot));
+      weaponRanks(u.weapons).forEach((slot) => {
+        const mounts = mountsOf(b, String(slot));
+        const ms = mounts ? mounts.flatMap((m) => m.tips.map((t) => t.clone().add(m.at))) : muzzlesOf(b, String(slot));
         expect(ms.length, `${u.key} ${slot}`).toBeGreaterThan(0);
         for (const m of ms) expect(box.containsPoint(m), `${u.key} ${slot} ${m.toArray()}`).toBe(true);
       });
@@ -72,16 +73,20 @@ describe("passe des projectiles : le tir part de la bouche", () => {
     const target = unitSize(data.units[kindOf(key)]);
     return { built: b, scale: target / Math.max(b.box.max.x - b.box.min.x, b.box.max.z - b.box.min.z), height: 1 };
   };
-  /** Position de la première ogive dessinée pour un tir de `key` (arme de rang 0) au tick `tick`, vers +z. */
-  function slugAt(key: string, tick: number): THREE.Vector3 {
+  /**
+   * Position de la première ogive (sinon de la première lueur) dessinée pour un tir de `key` (canon `gun`, arme de rang 0 par défaut) au tick `tick`,
+   * vers +z ; le tireur est tourné de `face` (1/65 536 de tour ; vers +z par défaut).
+   */
+  function slugAt(key: string, tick: number, gun = 0, face?: number): THREE.Vector3 {
     const kind = kindOf(key);
     unitMeshes[kind] ??= model(key);
-    const wi = data.units[kind].weapons[0];
+    const wi = data.units[kind].weapons[gun];
     const buf = new Int32Array(PROJ_WORDS);
-    writeShots([{ x0: 32 * TILE, y0: 32 * TILE, tx: 32 * TILE, ty: 48 * TILE, t: 0, total: 20, weapon: wi, special: 0, h0: 0, h1: 0, shooter: kind }], buf, PROJ_WORDS);
+    writeShots([{ x0: 32 * TILE, y0: 32 * TILE, tx: 32 * TILE, ty: 48 * TILE, t: 0, total: 20, weapon: wi, special: 0, h0: 0, h1: 0, shooter: kind, gun, face }], buf, PROJ_WORDS);
     drawProjectiles(host, { f: { projOff: 0, nProj: 1, tick }, buf, alpha: 0, dt: 0.05, spectator: true, seen: () => true, simT: 0, fx, tickDelta: 1 });
     const m = new THREE.Matrix4();
-    meshes.slugs.getMatrixAt(0, m);
+    // ogive d'un projectile matériel, sinon première lueur (trait d'énergie : laser, plasma)
+    (meshes.slugs.count > 0 ? meshes.slugs : meshes.proj).getMatrixAt(0, m);
     return new THREE.Vector3().setFromMatrixPosition(m);
   }
 
@@ -99,5 +104,29 @@ describe("passe des projectiles : le tir part de la bouche", () => {
     const a = slugAt("mobile_aa", 0);
     const b = slugAt("mobile_aa", 1);
     expect(Math.abs(a.x - b.x)).toBeGreaterThan(0.1);
+  });
+
+  it("cuirassé stellaire : chacune de ses huit batteries tire depuis son affût, qui suit l'orientation de la coque", () => {
+    const kind = kindOf("star_cruiser");
+    const ws = data.units[kind].weapons;
+    const lasers = weaponSlot(ws, ws[0]);
+    expect(lasers.guns).toBe(8);
+    const km = unitMeshes[kind] ?? (unitMeshes[kind] = model("star_cruiser"));
+    const mounts = mountsOf(km.built, "0")!;
+    expect(mounts.length).toBe(8);
+    const starts = [...Array(8).keys()].map((g) => slugAt("star_cruiser", 0, g));
+    // huit départs distincts, chacun près de l'affût de sa batterie (coque vers +z, comme le tir)
+    for (const [g, p] of starts.entries()) {
+      const at = mounts[g].at;
+      expect(Math.hypot(p.x - (32 + at.x * km.scale), p.z - (32 + at.z * km.scale)), `batterie ${g}`).toBeLessThan(0.8 * km.scale);
+    }
+    expect(new Set(starts.map((p) => `${p.x.toFixed(2)},${p.z.toFixed(2)}`)).size).toBe(8);
+    // coque tournée d'un demi-tour (vers -z) : la batterie de proue tire alors de l'arrière du centre
+    const back = slugAt("star_cruiser", 0, 0, 49152);
+    expect(Math.sign(back.z - 32)).toBe(-Math.sign(mounts[0].at.z));
+    // antiaérien : les canons suivants, de leurs propres affûts
+    const aa = weaponSlot(ws, ws[8]);
+    expect([aa.rank, aa.first, aa.guns]).toEqual([1, 8, 8]);
+    expect(mountsOf(km.built, "1")!.length).toBe(8);
   });
 });

@@ -110,12 +110,12 @@ pub fn is_ark_part(kind: u16) -> bool {
 
 // ---------- effets sur les unités ----------
 
-/// Armes de l'unité `s`, améliorations comprises (au plus deux), et leur nombre.
+/// Canons de l'unité `s` (une arme par canon, voir `MAX_GUNS`), améliorations comprises, et leur nombre.
 #[inline]
-pub fn weapons_of(w: &World, s: usize) -> ([u8; 2], usize) {
+pub fn weapons_of(w: &World, s: usize) -> ([u8; MAX_GUNS], usize) {
     let def = udef(w.units.kind[s]);
-    let mut n = def.weapons.len().min(2);
-    let mut v = [0u8; 2];
+    let mut n = def.weapons.len().min(MAX_GUNS);
+    let mut v = [0u8; MAX_GUNS];
     v[..n].copy_from_slice(&def.weapons[..n]);
     // cracheur de la Souche : sa portée grandit avec l'expérience (une arme par niveau)
     if w.units.kind[s] == U_SPITTER {

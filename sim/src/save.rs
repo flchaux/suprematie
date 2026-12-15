@@ -67,7 +67,10 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   sauvegarde plus ancienne, aucun palier n'est payé et le premier examen a lieu à la date de l'ancien minuteur.
 /// - 32 : bras réglés sur le surplus (`Building::surplus`, `keep`, ordre `O_SET_SURPLUS`) ; prise ordinaire pour
 ///   tous les bras d'une sauvegarde plus ancienne.
-pub const VERSION: u32 = 32;
+/// - 33 : unités à plusieurs canons : recharge des canons au-delà du deuxième (`UnitCold::reload`, à la fin), canon
+///   et orientation du tireur des projectiles (`Projectile::gun`, `face`, rendu seulement) ; aucun canon en recharge
+///   au-delà du deuxième dans une sauvegarde plus ancienne.
+pub const VERSION: u32 = 33;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])

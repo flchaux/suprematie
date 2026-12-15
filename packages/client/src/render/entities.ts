@@ -39,7 +39,7 @@ import { drawBuildings } from "./entities/buildings.ts";
 import { Assemblies } from "./entities/assembly.ts";
 import { drawWells, WELLS_MAX } from "./entities/wells.ts";
 import { drawCarriers, drawItems, type Lift } from "./entities/cargo.ts";
-import { drawProjectiles, projectileMeshes } from "./entities/projectiles.ts";
+import { drawProjectiles, projectileMeshes, type MuzzleAim } from "./entities/projectiles.ts";
 import { drawWrecks } from "./entities/wrecks.ts";
 import { drawShields, shieldMaterial, vortexMaterial } from "./entities/energyFx.ts";
 import { diagAtlas, SITE_BARS_MAX, updateLogistics, updateLogos } from "./entities/markers.ts";
@@ -137,7 +137,7 @@ export class Entities {
   /** origine des rayons prolongés par arme : hauteur et avancée (vers la cible) du pivot « laser » */
   beamFrom = new Map<number, { h: number; fwd: number; air: boolean; big: number; side: number }>();
   /** bouches des armes par type d'unité et arme (cache de projectiles.ts, muzzleOf) */
-  muzzleFrom = new Map<number, Float32Array | null>();
+  muzzleFrom = new Map<number, MuzzleAim | null>();
   effects: Effects;
   marks: Marks;
   camera: THREE.Camera | null = null;

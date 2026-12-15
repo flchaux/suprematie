@@ -108,6 +108,8 @@ export interface BuiltModel {
   vents?: Vent[];
   /** bouches des armes données par le modèle (Model.muzzles), absent sinon (calculées : render/muzzles.ts) */
   muzzles?: Model["muzzles"];
+  /** affûts des canons répartis sur l'unité (Model.mounts), absent sinon */
+  mounts?: Model["mounts"];
   /** chemins de sortie donnés par le modèle (Model.exits), absent sinon (render/sorties.ts) */
   exits?: Model["exits"];
 }
@@ -911,6 +913,7 @@ function buildModelAt(model: Model, world: number): BuiltModel {
   if (model.skin) built.skin = model.skin;
   if (model.lift) built.lift = Object.entries(model.lift);
   if (model.muzzles) built.muzzles = model.muzzles;
+  if (model.mounts) built.mounts = model.mounts;
   if (model.exits) built.exits = model.exits;
   if (useLo) built.bodyLo = lo!.body;
   if (hi.vents.length) built.vents = hi.vents;

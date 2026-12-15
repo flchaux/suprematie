@@ -10,6 +10,12 @@ use crate::fixed::{dist, TILE};
 use crate::orders::*;
 use crate::world::*;
 
+/// Les deux premiers canons de l'unité `s` (ces unités n'en ont pas plus) et leur nombre.
+fn two_guns(w: &World, s: usize) -> ([u8; 2], usize) {
+    let (v, n) = weapons_of(w, s);
+    ([v[0], v[1]], n)
+}
+
 /// Partie à deux (joueur 0 Transhumant, joueur 1 Industriel) ; l'Arche du joueur 0 au centre d'un terrain plat, soute
 /// garnie, relevés, électricité partout ; `techs` : toutes les recherches de sa race. (x, y) : le centre (cases).
 fn game(techs: bool) -> (World, i32, i32) {
@@ -153,13 +159,13 @@ fn the_herder_has_a_fourth_slot_for_a_shoulder_weapon() {
     let mods = w.units.cold[s].mods;
     assert_eq!([at(mods, 0), at(mods, 1), at(mods, 2), at(mods, 3)], [M_HERDER_REVOLVER, M_HERDER_PLATE, M_HERDER_RADAR, M_HERDER_ROCKETS]);
     // quatre améliorations à la fois : deux armes, blindage, radar
-    assert_eq!(weapons_of(&w, s), ([W_HERDER_REVOLVER, W_HERDER_ROCKETS], 2));
+    assert_eq!(two_guns(&w, s), ([W_HERDER_REVOLVER, W_HERDER_ROCKETS], 2));
     assert_eq!((unit_armor(&w, s, 100), unit_radar(&w, s)), (65, 50));
     // une autre arme d'épaule remplace la première
     order(&mut w, O_MOD_INSTALL, &[M_HERDER_FLAK as i32, 1, id]);
     let n = install_ticks(&w, 0, M_HERDER_FLAK) as u32;
         steps(&mut w, n + 2);
-    assert_eq!(weapons_of(&w, s), ([W_HERDER_REVOLVER, W_HERDER_FLAK], 2));
+    assert_eq!(two_guns(&w, s), ([W_HERDER_REVOLVER, W_HERDER_FLAK], 2));
     // pas d'épaules sur le Bouvier
     let d = unit(&mut w, U_DROVER, 0, x + 6, y);
     let did = w.unit_id(d) as i32;
@@ -210,7 +216,7 @@ fn herder_kits_carry_the_shoulders() {
     let out = *units(&w, 0, U_HERDER).iter().find(|&&u| u != s).expect("sorti");
     let mods = w.units.cold[out].mods;
     assert_eq!([at(mods, 0), at(mods, 1), at(mods, 3)], [M_HERDER_RAIL, M_HERDER_DRIVE, M_HERDER_MORTAR]);
-    assert_eq!(weapons_of(&w, out), ([W_HERDER_RAIL, W_HERDER_MORTAR], 2));
+    assert_eq!(two_guns(&w, out), ([W_HERDER_RAIL, W_HERDER_MORTAR], 2));
 }
 
 // ---------- effets ----------
@@ -223,12 +229,12 @@ fn drover_upgrades_change_its_guns_frame_and_kit() {
     let tid = w.unit_id(t);
     let v = unit_speed(U_DROVER);
     let nude = unit(&mut w, U_DROVER, 0, x - 20, y);
-    assert_eq!((weapons_of(&w, nude), attack_range(&w, nude, tid)), (([W_DROVER, 0], 1), 22));
+    assert_eq!((two_guns(&w, nude), attack_range(&w, nude, tid)), (([W_DROVER, 0], 1), 22));
     for (m, wv, range) in [(M_DROVER_ROTARY, ([W_DROVER_ROTARY, 0], 1), 18), (M_DROVER_BREACH, ([W_DROVER_BREACH, 0], 1), 26), (M_DROVER_ROCKETS, ([W_DROVER, W_DROVER_ROCKETS], 2), 22)] {
         let s = unit(&mut w, U_DROVER, 0, x - 20, y + 3);
         fit(&mut w, s, m);
         // (les roquettes portent plus loin, mais il s'approche à la portée de ses canons)
-        assert_eq!((weapons_of(&w, s), attack_range(&w, s, tid)), (wv, range), "{}", MODS[m as usize].key);
+        assert_eq!((two_guns(&w, s), attack_range(&w, s, tid)), (wv, range), "{}", MODS[m as usize].key);
     }
     let plate = unit(&mut w, U_DROVER, 0, x - 20, y + 6);
     fit(&mut w, plate, M_DROVER_PLATE);
@@ -269,12 +275,12 @@ fn herder_upgrades_change_its_guns_frame_and_kit() {
     let pid = w.unit_id(plane);
     let v = unit_speed(U_HERDER);
     let nude = unit(&mut w, U_HERDER, 0, x - 20, y);
-    assert_eq!((weapons_of(&w, nude), attack_range(&w, nude, tid)), (([W_HERDER, 0], 1), 28));
+    assert_eq!((two_guns(&w, nude), attack_range(&w, nude, tid)), (([W_HERDER, 0], 1), 28));
     for (m, wv, range) in [(M_HERDER_RAIL, ([W_HERDER_RAIL, 0], 1), 44), (M_HERDER_REVOLVER, ([W_HERDER_REVOLVER, 0], 1), 24), (M_HERDER_FLAME, ([W_HERDER_FLAME, 0], 1), 12), (M_HERDER_MORTAR, ([W_HERDER, W_HERDER_MORTAR], 2), 28)] {
         let s = unit(&mut w, U_HERDER, 0, x - 20, y + 4);
         fit(&mut w, s, m);
         // (le mortier d'épaule tire en chemin : le Gardian s'approche à la portée de ses canons)
-        assert_eq!((weapons_of(&w, s), attack_range(&w, s, tid)), (wv, range), "{}", MODS[m as usize].key);
+        assert_eq!((two_guns(&w, s), attack_range(&w, s, tid)), (wv, range), "{}", MODS[m as usize].key);
     }
     // l'affût d'épaule vise les avions ; sans lui, rien ne les atteint
     let flak = unit(&mut w, U_HERDER, 0, x - 20, y + 8);

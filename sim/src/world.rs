@@ -497,7 +497,10 @@ pub struct Units {
 pub struct UnitCold {
     pub orders: Vec<Order>,
     pub turret: u16,
+    /// recharge (ticks) des deux premiers canons (`UnitDef::weapons`) ; les suivants : `reload`
     pub cooldown: [u16; 2],
+    /// cible de chaque arme (une par sorte d'arme : tous les canons d'une même arme visent la même cible ; voir
+    /// combat::unit_weapons)
     pub wtarget: [u32; 2],
     pub stun: u16,
     pub shield: i32,
@@ -567,8 +570,11 @@ pub struct UnitCold {
     pub mines: u8,
     /// fumigènes : tick où l'unité pourra lancer son prochain nuage (0 : prête ; voir guerilla.rs)
     pub smoke_at: u32,
+    /// recharge (ticks) des canons au-delà du deuxième (cuirassé stellaire, Forteresse…), dans l'ordre de
+    /// `UnitDef::weapons` ; vide tant qu'aucun n'a tiré (voir combat::gun_cd)
+    pub reload: Vec<u16>,
 }
-crate::ser_struct!(UnitCold { orders, turret, cooldown, wtarget, stun, shield, shield_down, goal, stuck, best_dist, carried_by, cargo, deployed, timer, parent, children, work, flags, salvo_left, ready_tick, noprog, xp, lvl, last_hit, reveal; since 2: warp; since 3: pack, pack_recipe, pack_fuel; since 4: hold, supply_at; since 5: calm; since 8: mods, mod_job, mod_left; since 11: want; since 12: aboard; since 19: camp; since 24: requests; since 29: stance, post, hit_by, hit_tick; since 30: mines, smoke_at });
+crate::ser_struct!(UnitCold { orders, turret, cooldown, wtarget, stun, shield, shield_down, goal, stuck, best_dist, carried_by, cargo, deployed, timer, parent, children, work, flags, salvo_left, ready_tick, noprog, xp, lvl, last_hit, reveal; since 2: warp; since 3: pack, pack_recipe, pack_fuel; since 4: hold, supply_at; since 5: calm; since 8: mods, mod_job, mod_left; since 11: want; since 12: aboard; since 19: camp; since 24: requests; since 29: stance, post, hit_by, hit_tick; since 30: mines, smoke_at; since 33: reload });
 
 /// Niveau de vétérance maximal ; chaque niveau : +10 % de points de vie, +5 % de dégâts.
 pub const MAX_LVL: u8 = 5;
@@ -758,8 +764,12 @@ pub struct Projectile {
     /// les lit (un tir antiaérien file vers l'avion, pas vers le sol sous lui).
     pub h0: i16,
     pub h1: i16,
+    /// canon qui a tiré (rang dans `UnitDef::weapons`) et orientation du tireur au tir : le rendu fait partir le tir
+    /// de l'affût de ce canon sur le modèle (Model.mounts). Rendu seulement, 0 pour un bâtiment.
+    pub gun: u8,
+    pub face: u16,
 }
-crate::ser_struct!(Projectile { weapon, owner, x0, y0, tx, ty, target, t, total, dmg, aoe, special, src; since 25: h0, h1 });
+crate::ser_struct!(Projectile { weapon, owner, x0, y0, tx, ty, target, t, total, dmg, aoe, special, src; since 25: h0, h1; since 33: gun, face });
 
 #[derive(Clone, Copy, Default)]
 pub struct Wreck {

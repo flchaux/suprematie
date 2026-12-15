@@ -139,6 +139,15 @@ export interface Model {
    */
   muzzles?: Record<string, Vec3[]>;
   /**
+   * Affûts des armes dont les canons sont répartis sur l'unité (batteries d'un vaisseau, tourelles secondaires), par rang
+   * d'arme comme `muzzles` : un par canon, dans l'ordre des canons de l'arme (`UnitDef.weapons` répète l'arme pour chacun
+   * de ses canons). `at` : centre de l'affût (son pivot), en unités du modèle, coque tournée vers l'avant (+z) ; `tips` :
+   * bouches de l'affût par rapport à `at`, affût tourné vers l'avant (plusieurs : les fûts tirent chacun leur tour).
+   * Le tir part de la bouche de l'affût du canon qui tire : l'affût suit l'orientation de l'unité au tir, la bouche la
+   * direction du tir. Prime sur `muzzles` pour ce rang. Voir render/muzzles.ts.
+   */
+  mounts?: Record<string, { at: Vec3; tips: Vec3[] }[]>;
+  /**
    * Chemins de sortie (unités du modèle, avant +z, sol en y = 0) : une unité qui naît de ce bâtiment ou de cette unité
    * (usine, couveuse, porte-avions, transport qui débarque…) part du premier point, au fond, suit les suivants jusqu'au
    * pied de la porte ou de la rampe, puis rejoint sa place ; une unité qui monte à bord fait le chemin inverse. Plusieurs

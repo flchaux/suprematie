@@ -47,6 +47,8 @@ function lazyModel(make: () => ReturnType<typeof buildModel>, scaleOf: (b: Retur
 /** Arme que le stand fait tirer : son indice et le temps (secondes) avant son prochain tir. */
 interface Gun {
   wi: number;
+  /** rang du canon dans la liste des armes (`UnitDef.weapons`) */
+  gun: number;
   w: WeaponDef;
   wait: number;
 }
@@ -120,7 +122,8 @@ export class Stand {
 
   /** Armes à faire tirer (indices dans data.weapons) ; une même arme peut revenir (plusieurs canons). */
   setWeapons(list: readonly number[], shooter = -1): void {
-    this.guns = list.filter((wi) => this.data.weapons[wi]).map((wi, i) => ({ wi, w: this.data.weapons[wi], wait: 0.15 + i * 0.12 }));
+    // (le canon garde son rang dans la liste : affût du modèle, Model.mounts)
+    this.guns = list.flatMap((wi, gun) => (this.data.weapons[wi] ? [{ wi, gun, w: this.data.weapons[wi], wait: 0.15 + gun * 0.12 }] : []));
     this.shooter = shooter;
     this.host.beamFrom.clear();
     this.clear();
@@ -228,7 +231,7 @@ export class Stand {
       if (g.w.proj === P_BITE) {
         this.fx.bite(tx / TILE, this.ground + 0.4, ty / TILE, 1);
       } else if (this.shots.length < MAX_SHOTS - 16) {
-        this.shots.push(...fireWeapon(g.w, g.wi, x, y, tx, ty, this.h1, Math.random, this.shooter));
+        this.shots.push(...fireWeapon(g.w, g.wi, x, y, tx, ty, this.h1, Math.random, this.shooter, g.gun));
       }
       this.onFire(g.w);
     }

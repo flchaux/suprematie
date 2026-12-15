@@ -4,14 +4,14 @@
 // est à l'altitude que porte l'image (shotHeight.ts).
 import * as THREE from "three/webgpu";
 import { normalView } from "three/tsl";
-import { PROJ_WORDS, Layer, projShooter, type Frame, type GameData } from "@supreme/shared";
+import { PROJ_WORDS, Layer, projShooter, projGun, projFace, type Frame, type GameData } from "@supreme/shared";
 import { groundHeight, HSCALE, type MapData } from "../terrain.ts";
 import { shotEndY, shotH0, shotH1 } from "../shotHeight.ts";
 import { blastStrength } from "../effects.ts";
 import { surfaceAt } from "../biomes.ts";
 import { SURFACE_STYLE } from "../marksData.ts";
 import { parseCond, type BuiltModel } from "../../models/generator.ts";
-import { muzzlesOf } from "../muzzles.ts";
+import { muzzlesOf, mountsOf, weaponSlot } from "../muzzles.ts";
 import { SPIDER_MUZZLE } from "../../../../../assets/models/experimentales/spider.ts";
 import { TILE, sendInstances, tmpC, tmpM, tmpQ, tmpS, tmpV, tmpV2, type FrameCtx } from "./common.ts";
 
@@ -29,6 +29,19 @@ export interface ProjMeshes {
   beamCore: THREE.InstancedMesh;
   beamGlow: THREE.InstancedMesh;
 }
+/**
+ * Bouches d'une arme d'un type d'unité, en cases (repère du modèle à l'échelle ; x, y, z à la suite) : `tips`, bouches
+ * tournées vers le tir, `per` par canon ; `mounts`, centres des affûts répartis sur l'unité (un par
+ * canon, tournés selon l'orientation du tireur ; null : bouches autour du centre de l'unité) ; `first` et `guns` :
+ * rang du premier canon de l'arme et nombre de ses canons (render/muzzles.ts, `weaponSlot`).
+ */
+export interface MuzzleAim {
+  tips: Float32Array;
+  per: number;
+  mounts: Float32Array | null;
+  first: number;
+  guns: number;
+}
 /** Ce que la passe des projectiles lit de son hôte : `Entities` en partie, ou le stand de tir du visualiseur. */
 export interface ProjHost extends ProjMeshes {
   data: GameData;
@@ -36,7 +49,7 @@ export interface ProjHost extends ProjMeshes {
   /** origine des rayons prolongés par arme (cache de beamSource) */
   beamFrom: Map<number, { h: number; fwd: number; air: boolean; big: number; side: number }>;
   /** bouches des armes par type d'unité et arme (cache de muzzleOf ; null : pas de modèle) */
-  muzzleFrom: Map<number, Float32Array | null>;
+  muzzleFrom: Map<number, MuzzleAim | null>;
   unitMeshes: readonly ProjModel[];
   buildingMeshes: readonly ProjModel[];
   unitHeight(kind: number, x: number, z: number): number;
@@ -171,15 +184,34 @@ export function drawProjectiles(e: ProjHost, ctx: ProjCtx): void {
     let sy = NaN;
     const d00 = Math.hypot(x1 - x0, z1 - z0);
     if (mz && d00 > 1e-3) {
-      const n = mz.length / 3;
-      const b = n > 1 ? ((((f.tick - (buf[o + 4] & 0xffff) + ((buf[o + 4] >>> 16) & 0xffff)) % n) + n) % n) * 3 : 0;
+      // canon de l'arme qui a tiré ; ses bouches tirent chacune leur tour (tick du tir)
+      const tips = mz.tips;
+      const n = tips.length / 3;
+      const per = Math.min(n, mz.per);
+      const gun = Math.min(mz.guns - 1, Math.max(0, projGun(buf[o + 7]) - mz.first));
+      const turn = per > 1 ? (((f.tick - (buf[o + 4] & 0xffff) + ((buf[o + 4] >>> 16) & 0xffff)) % per) + per) % per : 0;
+      const nm = mz.mounts ? mz.mounts.length / 3 : 0;
+      // affûts : les bouches de l'affût du canon, à la suite ; sans affûts, le canon g prend les bouches g, g + canons…
+      // (bouches listées droite, gauche, droite… : chaque canon garde son côté)
+      const b = ((nm ? (gun % nm) * per + turn : gun + turn * mz.guns) % n) * 3;
       const ux = (x1 - x0) / d00;
       const uz = (z1 - z0) / d00;
-      sx = x0 + mz[b] * uz + mz[b + 2] * ux;
-      sz = z0 - mz[b] * ux + mz[b + 2] * uz;
+      sx = x0 + tips[b] * uz + tips[b + 2] * ux;
+      sz = z0 - tips[b] * ux + tips[b + 2] * uz;
+      let my = 0;
+      if (mz.mounts) {
+        // affût réparti sur l'unité : il suit l'orientation du tireur au tir, sa bouche la direction du tir
+        const m = (gun % nm) * 3;
+        const face = projFace(buf[o + 7]);
+        const fx = Math.cos(face);
+        const fz = Math.sin(face);
+        sx += mz.mounts[m] * fz + mz.mounts[m + 2] * fx;
+        sz += -mz.mounts[m] * fx + mz.mounts[m + 2] * fz;
+        my = mz.mounts[m + 1];
+      }
       const lay = e.data.units[shooter]?.layer;
       const g = groundHeight(e.map, x0, z0);
-      sy = (h0 > 0 ? Math.max(g, water) + h0 : lay === Layer.Naval || lay === Layer.Hover ? Math.max(g, water) : g) + mz[b + 1];
+      sy = (h0 > 0 ? Math.max(g, water) + h0 : lay === Layer.Naval || lay === Layer.Hover ? Math.max(g, water) : g) + my + tips[b + 1];
       x = sx + (x1 - sx) * tt;
       z = sz + (z1 - sz) * tt;
     }
@@ -465,22 +497,38 @@ function beamSource(e: ProjHost, wi: number): { h: number; fwd: number; air: boo
 }
 
 /**
- * Bouches de l'arme `wi` de l'unité de type `kind`, en cases (repère du modèle à l'échelle, tourelle vers l'avant ;
- * x, y, z à la suite), d'après render/muzzles.ts : par rang de l'arme dans la définition de l'unité, ou par clé de
- * l'amélioration qui la donne ; null sans modèle.
+ * Bouches de l'arme `wi` de l'unité de type `kind` (`MuzzleAim`), d'après render/muzzles.ts : par rang de l'arme dans
+ * la définition de l'unité (sortes d'armes distinctes), ou par clé de l'amélioration qui la donne ; null sans modèle.
+ * Affûts du modèle (`Model.mounts`) : un par canon ; sinon les bouches se partagent entre les canons de l'arme.
  */
-function muzzleOf(e: ProjHost, kind: number, wi: number): Float32Array | null {
+function muzzleOf(e: ProjHost, kind: number, wi: number): MuzzleAim | null {
   const key = kind * 256 + wi;
   const had = e.muzzleFrom.get(key);
   if (had !== undefined) return had;
   const km = e.unitMeshes[kind];
   const def = e.data.units[kind];
   if (!km || !def) return null;
-  const slot = def.weapons.indexOf(wi);
-  const mod = slot < 0 ? e.data.mods.find((m) => m.host === kind && m.weapon[1] === wi) : undefined;
-  const pts = muzzlesOf(km.built, slot >= 0 ? String(slot) : mod ? mod.key : "0");
-  const out = pts.length ? new Float32Array(pts.length * 3) : null;
-  if (out) pts.forEach((p, i) => out.set([p.x * km.scale, p.y * km.scale, p.z * km.scale], i * 3));
+  const slot = weaponSlot(def.weapons, wi);
+  const mod = slot.rank < 0 ? e.data.mods.find((m) => m.host === kind && m.weapon[1] === wi) : undefined;
+  const k = slot.rank >= 0 ? String(slot.rank) : mod ? mod.key : "0";
+  const sc = km.scale;
+  const flat = (ps: THREE.Vector3[]) => {
+    const out = new Float32Array(ps.length * 3);
+    ps.forEach((p, i) => out.set([p.x * sc, p.y * sc, p.z * sc], i * 3));
+    return out;
+  };
+  const mounts = mountsOf(km.built, k);
+  let out: MuzzleAim | null = null;
+  if (mounts) {
+    // autant de bouches par affût (les moins nombreuses), à la suite
+    const per = Math.min(...mounts.map((m) => m.tips.length));
+    out = { tips: flat(mounts.flatMap((m) => m.tips.slice(0, per))), per, mounts: flat(mounts.map((m) => m.at)), first: slot.first, guns: slot.guns };
+  } else {
+    const pts = muzzlesOf(km.built, k);
+    // plusieurs canons : chacun sa part des bouches, une sur `guns` (canons jumelés : deux bouches par canon)
+    const per = Math.max(1, Math.floor(pts.length / slot.guns));
+    if (pts.length) out = { tips: flat(pts), per, mounts: null, first: slot.first, guns: slot.guns };
+  }
   e.muzzleFrom.set(key, out);
   return out;
 }

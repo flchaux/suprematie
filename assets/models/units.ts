@@ -1502,6 +1502,8 @@ export const UNIT_MODELS: Record<string, Model> = {
       { shape: "cylinder", sides: 6, radius: 0.04, height: 0.05, pos: [0.11,y,z + l - 0.02], rot: [90,0,0], color: "dark", mirror: true, parent, fine: true },
     ];
     return {
+      // affûts des deux tourelles doubles avant (deux canons de l'arme de rang 0) : pivot, bouts des deux tubes
+      mounts: { "0": [{ at: [0, 0.84, 1.7], tips: [[0.11, 0, 1.07], [-0.11, 0, 1.07]] }, { at: [0, 1.0, 0.6], tips: [[0.11, 0, 0.75], [-0.11, 0, 0.75]] }] },
       parts: [
         // coque, listeau, filet de flottaison, pont, plage avant
         { shape: "extrude", profile: coque(0.84, -3.25, 3.3, 1.9), depth: 0.58, bevel: 0.06, pos: [0,0.31,0], rot: [90,0,0], color: "dark" },
@@ -2130,6 +2132,8 @@ export const UNIT_MODELS: Record<string, Model> = {
       { shape: "box", size: [0.2,0.16,0.05], pos: [0.22,y,z0 + 2.55], color: "dark", mirror: true, parent, fine: true },
     ];
     return {
+      // affûts des deux tourelles avant (deux canons de l'arme de rang 0) : pivot, bouts des deux canons de rail
+      mounts: { "0": [{ at: [0, 1.0, 1.75], tips: [[0.22, 0, 3.0], [-0.22, 0, 3.0]] }, { at: [0, 1.26, 0.55], tips: [[0.22, 0, 3.0], [-0.22, 0, 3.0]] }] },
       parts: [
         // coque, listeau, filet de flottaison, pont, plage avant
         { shape: "extrude", profile: coque(0.98, -3.5, 3.6, 2.1), depth: 0.65, bevel: 0.06, pos: [0,0.325,0], rot: [90,0,0], color: "dark" },

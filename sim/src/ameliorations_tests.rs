@@ -794,7 +794,7 @@ fn every_ark_weapon_hits() {
     let (mut w, s) = ark_game(true);
     let ark = id(&w, s);
     fit_now(&mut w, ark, M_W_FLAK);
-    assert_eq!(weapons_of(&w, s).0, [69, W_FLAK]);
+    assert_eq!(weapons_of(&w, s).0[..2], [69, W_FLAK]);
     assert_eq!(attack_range(&w, s, NONE), 24);
     let e = w.spawn_unit(U_TRANSPORT, 1, w.units.x[s] + 34 * TILE, w.units.y[s]);
     assert_eq!(attack_range(&w, s, e), 40);

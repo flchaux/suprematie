@@ -1,11 +1,14 @@
 // Bouches des armes des unités : d'où partent visiblement leurs tirs (render/entities/projectiles.ts), en unités du
-// modèle, tourelle tournée vers l'avant (+z). Données par le modèle (Model.muzzles, par rang d'arme ou clé
+// modèle, tourelle tournée vers l'avant (+z). Le rang d'une arme est celui de sa sorte parmi les armes distinctes de
+// l'unité (`UnitDef.weapons` répète une arme pour chacun de ses canons : `weaponSlot`). Affûts répartis sur l'unité
+// (Model.mounts : un par canon) : voir `mountsOf`. Bouches données par le modèle (Model.muzzles, par rang d'arme ou clé
 // d'amélioration), sinon calculées : bout avant des pièces qui reculent au tir (« recul|… »), sinon du pivot « laser »
 // ou « lanceur », de la tourelle déployée du droïde, de la tourelle, du torse, et à défaut du corps (l'arme de rang k
 // prend la k-ième de ces familles présentes dans le modèle : canon, puis lanceur…) ; un bout fait d'éléments séparés (canons jumelés,
 // bras-canons) donne une bouche par élément. Partagé par le jeu, le visualiseur en ligne et l'outil de capture.
 import * as THREE from "three/webgpu";
 import { parseCond, type BuiltModel } from "../models/generator.ts";
+import type { Vec3 } from "../../../../assets/models/types.ts";
 
 const base = (n: string): string => parseCond(n)?.base ?? n;
 
@@ -85,4 +88,32 @@ export function muzzlesOf(built: BuiltModel, key: string): THREE.Vector3[] {
   const ps = fams[Math.min(mod ? 0 : Number(key), fams.length - 1)];
   if (ps) return frontTips(ps.map((p) => ({ g: p.geometry, o: p.origin })), depth, gap);
   return frontTips([{ g: built.body, o: new THREE.Vector3() }], depth, gap);
+}
+
+/**
+ * Arme `wi` d'une unité dont les canons sont `weapons` (`UnitDef.weapons`, une entrée par canon, les canons d'une même
+ * arme à la suite) : `rank`, rang de sa sorte parmi les armes distinctes (clé de `Model.muzzles` et `Model.mounts`),
+ * `first`, rang de son premier canon (`Projectile::gun` moins `first` : le canon parmi ceux de l'arme), `guns`, nombre
+ * de ses canons. Arme absente : rang -1, un canon.
+ */
+export function weaponSlot(weapons: readonly number[], wi: number): { rank: number; first: number; guns: number } {
+  const first = weapons.indexOf(wi);
+  if (first < 0) return { rank: -1, first: 0, guns: 1 };
+  return { rank: new Set(weapons.slice(0, first)).size, first, guns: weapons.filter((w) => w === wi).length };
+}
+
+/** Rangs des sortes d'armes de l'unité, dans l'ordre (une par arme distincte). */
+export function weaponRanks(weapons: readonly number[]): number[] {
+  return [...new Set(weapons)].map((_, i) => i);
+}
+
+/**
+ * Affûts de l'arme `key` (rang de l'arme) donnés par le modèle (`Model.mounts`), un par canon : centre de l'affût
+ * (repère du modèle, coque vers l'avant) et ses bouches par rapport à lui (affût tourné vers +z) ; null sans affûts.
+ */
+export function mountsOf(built: BuiltModel, key: string): { at: THREE.Vector3; tips: THREE.Vector3[] }[] | null {
+  const given = built.mounts?.[key];
+  if (!given?.length) return null;
+  const v = ([x, y, z]: Vec3) => new THREE.Vector3(x, y, z);
+  return given.map((m) => ({ at: v(m.at), tips: m.tips.length ? m.tips.map(v) : [new THREE.Vector3()] }));
 }

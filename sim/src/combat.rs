@@ -437,6 +437,8 @@ pub(crate) fn fire(w: &mut World, owner: u8, wi: usize, x: i32, y: i32, t: u32, 
             src,
             h0: shot_height(w, src),
             h1: shot_height(w, t),
+            gun: 0,
+            face: 0,
         });
         w.ev(EV_FIRE, wi as i32, x, y, owner as i32);
         return;
@@ -512,6 +514,8 @@ pub(crate) fn fire(w: &mut World, owner: u8, wi: usize, x: i32, y: i32, t: u32, 
             src,
             h0,
             h1,
+            gun: 0,
+            face: 0,
         });
     }
     w.ev(EV_FIRE, wi as i32, x, y, owner as i32);
@@ -562,6 +566,32 @@ fn calmed(w: &World, t: u32, calm: u8) -> bool {
     o.wrapping_add(1) == calm
 }
 
+/// Recharge (ticks) du canon `i` de l'unité (rang dans `UnitDef::weapons`) : les deux premiers dans `cooldown`, les
+/// suivants dans `reload`.
+#[inline]
+pub fn gun_cd(c: &UnitCold, i: usize) -> u16 {
+    if i < 2 { c.cooldown[i] } else { c.reload.get(i - 2).copied().unwrap_or(0) }
+}
+
+#[inline]
+fn set_gun_cd(c: &mut UnitCold, i: usize, v: u16) {
+    if i < 2 {
+        c.cooldown[i] = v;
+    } else if let Some(r) = c.reload.get_mut(i - 2) {
+        *r = v;
+    } else if v > 0 {
+        c.reload.resize(i - 1, 0);
+        c.reload[i - 2] = v;
+    }
+}
+
+/// Armes de l'unité `s`. Elle porte un canon par entrée de `UnitDef::weapons` (`MAX_GUNS` au plus), et les canons
+/// d'une même arme se suivent : ils forment une sorte d'arme. Chaque sorte choisit sa cible d'elle-même, à sa portée,
+/// contre ce qu'elle peut toucher (`wtarget`, une recherche par sorte et non par canon) : l'antiaérien vise un avion
+/// pendant que les canons visent un char. Chaque canon a sa recharge et tire dès qu'il est prêt et que sa sorte a une
+/// cible ; les canons d'une même arme tirent en cascade (un canon ne part pas moins de `cooldown / n` ticks après un
+/// autre des `n` canons de son arme), ce qui garde leur cadence mais étale leurs tirs. Aucune arme n'oblige l'unité à
+/// se tourner vers sa cible.
 pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
     let kind = w.units.kind[s];
     let def = udef(kind);
@@ -585,17 +615,27 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
     let boost = kind == U_ARK && w.tick & 1 == 1 && crate::ameliorations::boosted(w, s);
     // posture (postures.rs) : Halte au feu ne tire que sur la cible imposée, Riposter que sur un agresseur récent
     let stance = crate::postures::unit_stance(w, s);
-    for (i, &weapon) in wl.iter().enumerate().take(wn) {
-        let mut wi = weapon as usize;
-        if upgraded && i == 0 {
+    // canons de la sorte d'arme en cours : [first, end)
+    let mut end = 0;
+    let mut sort = 0;
+    while end < wn {
+        let first = end;
+        while end < wn && wl[end] == wl[first] {
+            end += 1;
+        }
+        let i = sort.min(MAX_WEAPON_KINDS - 1);
+        sort += 1;
+        let mut wi = wl[first] as usize;
+        if upgraded && first == 0 {
             wi = W_CMD_UP as usize;
         }
         let c = &mut w.units.cold[s];
-        if c.cooldown[i] > 0 {
-            c.cooldown[i] -= 1;
-        }
-        if boost && c.cooldown[i] > 0 {
-            c.cooldown[i] -= 1;
+        for k in first..end {
+            let mut cd = gun_cd(c, k).saturating_sub(1);
+            if boost {
+                cd = cd.saturating_sub(1);
+            }
+            set_gun_cd(c, k, cd);
         }
         let cur = c.wtarget[i];
         let mut t = NONE;
@@ -615,9 +655,12 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
         if t == NONE {
             continue;
         }
-        if let Some((tx, ty)) = target_point(w, t) {
-            let a = w.trig.atan2((ty - y) as i64, (tx - x) as i64);
-            w.units.cold[s].turret = a;
+        // la tourelle (rendu) suit la première arme qui a une cible
+        if i == 0 || w.units.cold[s].wtarget[0] == NONE {
+            if let Some((tx, ty)) = target_point(w, t) {
+                let a = w.trig.atan2((ty - y) as i64, (tx - x) as i64);
+                w.units.cold[s].turret = a;
+            }
         }
         if needs_deploy(kind) && !w.units.cold[s].deployed {
             continue;
@@ -632,14 +675,21 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
             }
             continue;
         }
-        if w.units.cold[s].cooldown[i] == 0 {
+        let wcd = WEAPONS[wi].cooldown;
+        // tir en cascade : écart minimal entre deux canons de cette arme
+        let gap = wcd / (end - first) as u16;
+        for k in first..end {
+            let c = &w.units.cold[s];
+            if gun_cd(c, k) != 0 || (first..end).any(|j| j != k && gun_cd(c, j) > wcd - gap) {
+                continue;
+            }
             // vessie de la Souche : elle se jette sur sa cible et éclate (voir kill_unit)
             if kind == U_BURSTER {
                 w.units.hp[s] = 0;
                 w.dead_units.push(s as u32);
                 return;
             }
-            w.units.cold[s].cooldown[i] = WEAPONS[wi].cooldown;
+            set_gun_cd(&mut w.units.cold[s], k, wcd);
             w.units.cold[s].flags |= UF_FIRING;
             // vétérance : +5 % de dégâts par niveau ; mutations de la Souche
             let mut mult = 100 + 5 * w.units.cold[s].lvl as i32;
@@ -669,7 +719,14 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
             } else if crate::ameliorations::has_net(w, s) {
                 w.units.cold[s].reveal = crate::ameliorations::NET_FIRED;
             }
+            let p0 = w.projectiles.len();
             fire(w, owner, wi, x, y, t, mult, me);
+            // (rendu : le tir part de l'affût de ce canon)
+            let face = w.units.facing[s];
+            for p in &mut w.projectiles[p0..] {
+                p.gun = k as u8;
+                p.face = face;
+            }
         }
     }
 }
@@ -679,7 +736,7 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
 pub fn hold_fire(w: &mut World, s: usize) {
     let c = &mut w.units.cold[s];
     c.wtarget = [NONE; 2];
-    for cd in c.cooldown.iter_mut() {
+    for cd in c.cooldown.iter_mut().chain(c.reload.iter_mut()) {
         *cd = cd.saturating_sub(1);
     }
 }
