@@ -1141,6 +1141,8 @@ pub fn map_info(w: &World) -> Vec<i32> {
     for s in &m.spots {
         out.push(if s.purity == 0 { 100 } else { s.purity as i32 });
     }
+    // lacs de lave : nombre de suites, puis (début, longueur) de chaque suite de cases (voir lave::runs)
+    out.extend(crate::lave::runs(m));
     out
 }
 

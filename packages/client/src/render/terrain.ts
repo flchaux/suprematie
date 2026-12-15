@@ -1,6 +1,6 @@
 // Terrain : maillage lissé tiré de la carte de hauteurs, textures du sol mélangées selon l'altitude, la
 // pente et le biome (ground.ts, biomes.ts ; repli : couleurs continues et grain procédural), eau animée
-// avec écume, gisements, brouillard de guerre (voir fog.ts).
+// avec écume, lacs de lave (lava.ts), gisements, brouillard de guerre (voir fog.ts).
 import { applyPower } from "./power.ts";
 import * as THREE from "three/webgpu";
 import { attribute, texture, positionWorld, vec2, float, mix, uniform, vec3, mx_noise_float, smoothstep, normalize, transformNormalToView, cameraPosition, dot, max, pow, sin } from "three/tsl";
@@ -11,6 +11,7 @@ import { biomeMap, groundChain, rockWeight, type BiomeMap, type BiomePair } from
 import { habillageTexels } from "./habillage.ts";
 import { habillageTexture, setHabillageTexture } from "./habillageNode.ts";
 import { Deposits, depositMask } from "./deposits.ts";
+import { buildLava, lavaTime } from "./lava.ts";
 
 export const HSCALE = 0.08; // hauteur monde par unité de hauteur de la carte
 
@@ -24,6 +25,8 @@ export interface MapData {
   spots: { kind: number; x: number; y: number; purity: number }[];
   /** biomes calculés par la simulation (`Sim.mapBiomes`, voir render/biomes.ts) ; absents : prairie partout */
   biomes?: Uint8Array;
+  /** lacs de lave (sim/src/lave.rs) : 1 sur une case de lave, w × h ; absents : pas de lave */
+  lava?: Uint8Array;
 }
 
 export function parseMapInfo(info: Int32Array, heights: Uint8Array, biomes?: Uint8Array): MapData {
@@ -34,6 +37,14 @@ export function parseMapInfo(info: Int32Array, heights: Uint8Array, biomes?: Uin
   for (let i = 0; i < ns; i++, o += 3) m.spots.push({ kind: info[o], x: info[o + 1], y: info[o + 2], purity: 100 });
   // pureté de chaque gisement, à la suite (simulations récentes)
   if (o + ns <= info.length) for (let i = 0; i < ns; i++) m.spots[i].purity = info[o++] || 100;
+  else o = info.length;
+  // lacs de lave, à la suite : nombre de suites, puis (début, longueur) de chacune (sim/src/lave.rs, `runs`)
+  const nr = o < info.length ? info[o++] : 0;
+  if (nr > 0 && o + nr * 2 <= info.length) {
+    const lava = new Uint8Array(m.w * m.h);
+    for (let k = 0; k < nr; k++, o += 2) lava.fill(1, info[o], Math.min(lava.length, info[o] + info[o + 1]));
+    m.lava = lava;
+  }
   return m;
 }
 
@@ -208,6 +219,9 @@ export class Terrain {
     });
     // eau
     if (map.waterLevel > 0) this.group.add(this.buildWater(map, fog));
+    // lacs de lave (lava.ts), animés au rythme de l'eau
+    const lava = buildLava(map);
+    if (lava) this.group.add(lava);
     // bordure sombre autour de la carte
     const border = new THREE.Mesh(new THREE.PlaneGeometry(w * 4, h * 4).rotateX(-Math.PI / 2), new THREE.MeshBasicNodeMaterial({ color: 0x0b1016 }));
     border.position.set(w / 2, -1, h / 2);
@@ -331,6 +345,7 @@ export class Terrain {
   /** Avance le fondu du brouillard et l'animation de l'eau. */
   tick(dt: number, time: number): void {
     this.waterTime.value = time;
+    lavaTime.value = time;
     if (!this.fogDirty) return;
     const up = Math.max(1, Math.round(FOG_REVEAL * dt));
     const down = Math.max(1, Math.round(FOG_HIDE * dt));

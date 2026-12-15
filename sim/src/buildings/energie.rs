@@ -20,10 +20,10 @@ pub fn fuel_energy(kind: u16, item: u8) -> i32 {
 }
 
 /// Énergie que donne cet objet au générateur `bb` : celle de son type, rien pour un générateur nomade à turbine à
-/// vapeur sur un geyser (il ne prend pas de combustible).
+/// vapeur sur un geyser ou à échangeur sur la lave (il ne prend pas de combustible).
 #[inline]
 pub fn fuel_for(bb: &Building, item: u8) -> i32 {
-    if crate::ameliorations::steam(bb) {
+    if crate::ameliorations::fuelfree(bb) {
         0
     } else {
         fuel_energy(bb.kind, item)
@@ -639,6 +639,9 @@ pub fn gen_prod(w: &World, bb: &Building) -> i32 {
     }
     let p = if crate::ameliorations::steam(bb) {
         geyser_wave(w, bb, power_prod_of(bb) as i64 * purity_of(bb) as i64 / 100)
+    } else if crate::ameliorations::lava_heat(bb) {
+        // échangeur de lave : constant
+        power_prod_of(bb) * crate::ameliorations::LAVA_HEAT_PCT / 100
     } else {
         power_prod_of(bb)
     };
@@ -652,10 +655,11 @@ pub fn fuelless(kind: u16) -> bool {
     matches!(kind, B_GEOTHERMAL | B_EPPZ_SOCKET | B_ARK_DOCK)
 }
 
-/// Ce générateur ne brûle rien : son type (`fuelless`), ou un générateur nomade à turbine à vapeur sur un geyser.
+/// Ce générateur ne brûle rien : son type (`fuelless`), ou un générateur nomade à turbine à vapeur sur un geyser ou à
+/// échangeur sur la lave.
 #[inline]
 pub fn no_fuel(bb: &Building) -> bool {
-    fuelless(bb.kind) || crate::ameliorations::steam(bb)
+    fuelless(bb.kind) || crate::ameliorations::fuelfree(bb)
 }
 
 /// Période (ticks) de l'ondulation d'un geyser : une minute.

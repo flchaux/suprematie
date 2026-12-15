@@ -15,6 +15,7 @@ import type { GameClient } from "./client.ts";
 import { TILE } from "./clientConsts.ts";
 import { reachStock } from "./clientUiSync.ts";
 import { BIOME_NAMES, biomeMap } from "../render/biomes.ts";
+import { footprintOnLava, lavaWhy } from "../render/lavaData.ts";
 
 /** Mode placement du déploiement : le fantôme du module du premier chenillard suit la souris. */
 export function startDeploy(c: GameClient, list: { id: number; kind: number }[]): void {
@@ -38,7 +39,7 @@ export function placeDeploy(gc: GameClient, shift: boolean): void {
   const c = gc.ghostCells[0];
   if (!cur || !c || !c.ok) {
     const def = gc.data!.buildings[ui.buildKind];
-    pushMessage(`Pas la place de déployer ici${def?.deposit ? " : la foreuse se pose sur un gisement libre" : " : terrain plat et libre"}`, "alert");
+    pushMessage(ui.placeWhy ?? `Pas la place de déployer ici${def?.deposit ? " : la foreuse se pose sur un gisement libre (ou, avec l'écumoire, sur la lave)" : " : terrain plat et libre"}`, "alert");
     sfx.error();
     return;
   }
@@ -296,6 +297,12 @@ export async function updateGhost(gc: GameClient): Promise<void> {
   const base = isBelt ? ui.buildFloor : 0;
   // pose possible de chaque case à un niveau donné
   const canAt = async (floor: number): Promise<boolean[]> => {
+    // déploiement d'un chenillard : la règle de son module, avec ses améliorations (sur la lave : écumoire, échangeur)
+    if (gc.deployUnits.length) {
+      const args = [gc.deployUnits[0].id];
+      for (const c of cells) args.push(c.x, c.y, c.dir);
+      return (await gc.query<boolean[]>("canDeployMany", args)) ?? [];
+    }
     const args = [ui.me, ui.buildKind];
     for (const c of cells) args.push(c.x, c.y, c.dir | rf | ((floor & 3) << 3));
     return (await gc.query<boolean[]>("canPlaceMany", args)) ?? [];
@@ -358,6 +365,16 @@ export async function updateGhost(gc: GameClient): Promise<void> {
       const fw = c.dir & 1 ? def.h : def.w;
       const fh = c.dir & 1 ? def.w : def.h;
       for (let z = c.y; z < c.y + fh && !why; z++) for (let x = c.x; x < c.x + fw && !why; x++) if (bm.forbidden(x, z)) why = `${BIOME_NAMES[bm.biomeAt(x, z)]} : la Souche n'y pousse pas (un terraformeur le change en prairie)`;
+    }
+  }
+  // lave (sim/src/lave.rs) : rien ne s'y pose, quelle que soit la race
+  if (!why && gc.map?.lava) {
+    for (let i = 0; i < cells.length && !why; i++) {
+      if (okAt[i]) continue;
+      const c = cells[i];
+      const fw = c.dir & 1 ? def.h : def.w;
+      const fh = c.dir & 1 ? def.w : def.h;
+      if (footprintOnLava(gc.map, c.x, c.y, fw, fh)) why = lavaWhy(gc.map, c.x, c.y, fw, fh, gc.deployUnits.length ? def.key : null);
     }
   }
   if (seq !== gc.ghostSeq || ui.mode !== "build") return;

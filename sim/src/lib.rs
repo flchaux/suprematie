@@ -24,6 +24,7 @@ pub mod formation;
 pub mod gabarits;
 pub mod gaz;
 pub mod gisements;
+pub mod lave;
 pub mod grid;
 pub mod liaisons;
 pub mod logistics;
@@ -228,6 +229,8 @@ pub extern "C" fn data_json() -> *const u8 {
     set_out_bytes(data::data_json().into_bytes())
 }
 
+/// Carte (voir render::map_info) : dimensions, eau, départs, gisements, leur pureté, puis les lacs de lave (nombre de
+/// suites, puis début et longueur de chaque suite de cases ; voir lave::runs).
 #[no_mangle]
 pub extern "C" fn map_info() -> *const u8 {
     let v = with_world(|w| render::map_info(w), Vec::new());
@@ -399,6 +402,27 @@ pub extern "C" fn can_place_line(n_words: u32) -> *const u8 {
             }
             let cells: Vec<(i32, i32, u8)> = a[2..].chunks_exact(3).map(|c| (c[0], c[1], c[2] as u8)).collect();
             buildings::can_place_line(w, a[0] as u8, a[1] as u16, &cells).into_iter().map(|b| b as i32).collect()
+        },
+        Vec::new(),
+    );
+    set_out_i32(&v)
+}
+
+/// Aperçu du déploiement d'un chenillard (voir buildings::can_deploy : son module, avec ses améliorations ; l'écumoire
+/// et l'échangeur se posent sur la lave). Tampon d'entrée (i32) : [identifiant du chenillard, puis (x, y, dir)…] ;
+/// renvoie 1 ou 0 par emplacement (rien si ce n'est pas un chenillard).
+#[no_mangle]
+pub extern "C" fn can_deploy_line(n_words: u32) -> *const u8 {
+    let a = read_i32s(n_words);
+    let v = with_world(
+        |w| {
+            let Some(s) = a.first().and_then(|&id| w.unit(id as u32)) else { return Vec::new() };
+            let bkind = data::udef(w.units.kind[s]).deploys;
+            if bkind == data::NO_KIND {
+                return Vec::new();
+            }
+            let (owner, mods) = (w.units.owner[s], w.units.cold[s].mods);
+            a[1..].chunks_exact(3).map(|c| buildings::can_deploy(w, owner, bkind, c[0], c[1], c[2] as u8, mods) as i32).collect()
         },
         Vec::new(),
     );
@@ -783,6 +807,10 @@ mod ravitaillement_tests;
 mod biomes_tests;
 #[cfg(test)]
 mod cartes_tests;
+#[cfg(test)]
+mod lave_tests;
+#[cfg(test)]
+mod lave_modules_tests;
 #[cfg(test)]
 mod terraforme_tests;
 #[cfg(test)]

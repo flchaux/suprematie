@@ -72,7 +72,12 @@ describe("données", () => {
     const ark = data.units.findIndex((u) => u.key === "ark");
     expect(data.mods.filter((m) => m.host === ark).length).toBe(25);
     expect([data.unitSlots.map((s) => s.key), data.moduleSlots.map((s) => s.key)]).toEqual([["arm", "frame", "kit"], ["yield", "spec"]]);
-    for (const u of data.units.filter((u) => u.deploys >= 0)) expect(data.mods.filter((m) => data.units[m.host] === u).length, u.key).toBe(u.key === "ch_generator" || u.key === "ch_workshop" ? 6 : 4);
+    for (const u of data.units.filter((u) => u.deploys >= 0)) expect(data.mods.filter((m) => data.units[m.host] === u).length, u.key).toBe(u.key === "ch_generator" ? 7 : u.key === "ch_workshop" ? 6 : u.key === "ch_drill" ? 5 : 4);
+    // lave : l'écumoire (foreuse) et l'échangeur (générateur), troisièmes spécialités ; les patins du chariot
+    const drill = data.units.findIndex((u) => u.key === "ch_drill");
+    expect(data.mods.filter((m) => m.host === drill && m.slot === 1).map((m) => m.key)).toEqual(["drill_quick", "drill_deep", "drill_lava"]);
+    const tcart = data.units.findIndex((u) => u.key === "t_cart");
+    expect(data.mods.filter((m) => m.host === tcart).map((m) => m.key)).toEqual(["cart_big", "cart_fast", "cart_lava"]);
     expect(data.generatorSlots?.map((s) => s.key)).toEqual(["yield", "spec", "lines"]);
     // atelier : troisième emplacement, le tracteur de son mécano (deux paliers : 2 puis 3 épaves à la fois)
     expect(data.shopSlots?.map((s) => s.key)).toEqual(["yield", "spec", "tow"]);
@@ -81,7 +86,7 @@ describe("données", () => {
     // le Gardian : un quatrième emplacement, ses épaules
     expect(data.herderSlots?.map((s) => s.key)).toEqual(["arm", "frame", "kit", "shoulder"]);
     const gen = data.units.findIndex((u) => u.key === "ch_generator");
-    expect(data.mods.filter((m) => m.host === gen).map((m) => [m.key, m.slot, m.rank])).toEqual([["gen_big", 0, 1], ["gen_lean", 0, 1], ["gen_tank", 1, 1], ["gen_lines1", 2, 1], ["gen_lines2", 2, 2], ["gen_steam", 1, 1]]);
+    expect(data.mods.filter((m) => m.host === gen).map((m) => [m.key, m.slot, m.rank])).toEqual([["gen_big", 0, 1], ["gen_lean", 0, 1], ["gen_tank", 1, 1], ["gen_lines1", 2, 1], ["gen_lines2", 2, 2], ["gen_steam", 1, 1], ["gen_lava", 1, 1]]);
     expect(data.shieldSlots?.map((s) => s.key)).toEqual(["emitter", "cells", "regen"]);
     const cart = data.units.findIndex((u) => u.key === "t_shield_cart");
     expect(data.mods.filter((m) => m.host === cart).map((m) => [m.slot, m.rank])).toEqual([[0, 1], [0, 2], [0, 3], [0, 1], [1, 1], [1, 2], [1, 3], [2, 1], [2, 2]]);

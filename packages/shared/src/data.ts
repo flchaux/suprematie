@@ -78,6 +78,8 @@ export interface ModInfo {
   kits: [number, number, number, number, number][]; want: number; kit: number;
   /** chariot bouclier : [rayon (cases), points, ticks pour se remplir, ticks avant le retour après une rupture, part renvoyée (%)] */
   bubble?: [number, number, number, number, number] | null;
+  /** module posé sur la lave (écumoire, échangeur) : sa spécialité ne se change pas */
+  lava?: boolean;
 }
 /** État d'une Arche : tourelles [type, type voulu, état, ticks, PV ‰, déployée, unité], file de l'atelier embarqué… */
 export interface ArkInfo {

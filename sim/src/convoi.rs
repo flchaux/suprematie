@@ -274,9 +274,9 @@ pub fn reach_back(mods: u64, k: usize) -> i32 {
     HITCH[(at(mods, SLOT_DRIVE) != 0) as usize] + DRAWBAR + k as i32 * (CAR_BACK + DRAWBAR)
 }
 
-/// Une remorque passe-t-elle en (x, y) ? (comme l'Arche : sur terre et sur l'eau)
+/// Une remorque passe-t-elle en (x, y) ? (comme l'Arche : sur terre, sur l'eau et sur la lave)
 fn pass_ok(w: &World, x: i32, y: i32) -> bool {
-    x >= 0 && y >= 0 && x < w.map.w * TILE && y < w.map.h * TILE && w.map.passable(x / TILE, y / TILE, crate::units::pass_mask(udef(U_ARK_CAR).layer))
+    x >= 0 && y >= 0 && x < w.map.w * TILE && y < w.map.h * TILE && w.map.passable(x / TILE, y / TILE, crate::map::P_LAVA_HOVER)
 }
 
 /// Où apparaît la remorque `k` : droit derrière l'Arche, sinon sur sa trace, sinon là où est l'Arche.

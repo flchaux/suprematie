@@ -105,6 +105,11 @@
     mod_lean: '<path d="M4 20C4 10 10 4 20 4c0 10-6 16-16 16z"/><path d="M4 20 14 10"/>',
     // turbine à vapeur : dôme de chaudière posé au sol, trois volutes de vapeur
     mod_steam: '<path d="M3 21h18"/><path d="M6 21v-5a6 6 0 0 1 12 0v5"/><path d="M9 9c-1.500-1.500 1.500-2.500 0-5M12 8c-1.500-1.500 1.500-2.500 0-5M15 9c-1.500-1.500 1.500-2.500 0-5"/>',
+    // lacs de lave : écumoire (louche au-dessus des vagues de lave), échangeur (serpentin au-dessus des vagues),
+    // patins réfractaires (patin recourbé au-dessus des vagues)
+    mod_lava_skim: '<path d="M3 20c2-1.500 4-1.500 6 0s4 1.500 6 0 4-1.500 6 0"/><path d="M5 12a4 4 0 0 0 8 0z"/><path d="M13 12l7-8"/>',
+    mod_lava_heat: '<path d="M3 20c2-1.500 4-1.500 6 0s4 1.500 6 0 4-1.500 6 0"/><path d="M6 15V5h3v8h3V5h3v8h3V3"/>',
+    mod_skids: '<path d="M3 20c2-1.500 4-1.500 6 0s4 1.500 6 0 4-1.500 6 0"/><path d="M4 15h13a3 3 0 0 0 3-3"/><path d="M7 15V9h8v6M9 9V6h4v3"/>',
     mod_yield: '<circle cx="12" cy="12" r="8"/><path d="M12 8v8M8 12h8"/>',
     mod_vet: '<path d="M12 3 15 9.500 22 10l-5 4.500 1.500 7L12 18l-6.500 3.500L7 14.500 2 10l7-.5z"/>',
     // fumigènes : boîte au sol d'où roulent trois volutes

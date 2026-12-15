@@ -7,7 +7,7 @@
 // silence. Chaque mise à jour programme aussi l'extinction de la boucle un peu plus tard : si les mises à jour cessent
 // (sortie de la partie, onglet caché), tout se tait de lui-même.
 import { audioContext, sfxOut } from "./sound.ts";
-import { LOCO, LOOP_BASE, LOOP_BREATH, N_LOOPS, type AmbienceState } from "./ambience.ts";
+import { LOCO, LOOP_BASE, LOOP_BREATH, LOOP_LAVA, N_LOOPS, type AmbienceState } from "./ambience.ts";
 
 /** Temps de réponse des paramètres (s) : un changement de niveau ou de vitesse se fond en une demi-seconde environ. */
 const GLIDE = 0.18;
@@ -38,6 +38,7 @@ let amb: GainNode | null = null;
 let noiseBuf: AudioBuffer | null = null;
 let trackClicks: AudioBuffer | null = null;
 let chitinClicks: AudioBuffer | null = null;
+let lavaClicks: AudioBuffer | null = null;
 const voices: (Voice | null)[] = new Array<Voice | null>(N_LOOPS).fill(null);
 /** depuis quand (temps audio) chaque boucle est muette ; -1 : elle s'entend */
 const quietSince = new Float64Array(N_LOOPS).fill(-1);
@@ -269,6 +270,21 @@ function build(c: AudioContext, l: number, v: Voice): void {
       v.update = () => {};
       break;
     }
+    case LOOP_LAVA: {
+      // lac de lave : grondement sourd qui enfle lentement, crépitement léger de la croûte qui se fend
+      const m = am(c, v, 0.7, 0.3, 0.13);
+      noiseSrc(c, v).connect(filt(c, "lowpass", 110, 0.6)).connect(gain(c, 0.9)).connect(m.g);
+      osc(c, v, "sine", 36).connect(gain(c, 0.35)).connect(m.g);
+      m.g.connect(out);
+      const cr = c.createBufferSource();
+      cr.buffer = lavaClicks;
+      cr.loop = true;
+      v.srcs.push(cr);
+      const cg = gain(c, 0.35);
+      cr.connect(filt(c, "bandpass", 1400, 0.8)).connect(cg).connect(out);
+      v.update = (p, t) => to(cg.gain, 0.35 * p.detail, t);
+      break;
+    }
   }
 }
 
@@ -306,6 +322,7 @@ export function playAmbience(s: AmbienceState, detail: number, suck: number, dt:
     noiseBuf = noise(c);
     trackClicks = clicks(c, 8, 0.03, 0.25, 900);
     chitinClicks = clicks(c, 11, 0.008, 0.9, 0);
+    lavaClicks = clicks(c, 4, 0.006, 1.6, 0);
   }
   const t = c.currentTime;
   for (let l = 1; l < N_LOOPS; l++) {
