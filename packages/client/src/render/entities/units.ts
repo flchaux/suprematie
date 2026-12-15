@@ -10,6 +10,7 @@ import { BIRTH_TIME, birthScale, CHRYSALIS_STILL, chrysalisPose, eggPose, HUSK_L
 import { footfalls, GAIT_STILL, gaitAmp, halfStride, KNEEL_TIME, legAngles, legFold, splayAngles, splayStride, stanceDrop, stepSurge, stepWeight, surgeCadence, type LegAngles, type SplayAngles } from "../gait.ts";
 import { splayMatrix } from "../splayLegs.ts";
 import { legMatrix } from "../legChain.ts";
+import { bodyTilt, footLift, footprint, splayDip, tiltQuat } from "../footing.ts";
 import { boardPose, doorAt, doorLive, EGG_GAP, emergePose, EXIT_GAP, exitTime, pathLength, type ExitPose } from "../sorties.ts";
 import { setTeamColor } from "../materials.ts";
 import { groundHeight, HSCALE } from "../terrain.ts";
@@ -334,6 +335,12 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     }
     // sortie de sa source (usine, couveuse, atelier, transport qui débarque…) : elle part du fond de la source, suit
     // son chemin de sortie, puis rejoint sa place ; avant son tour, elle attend cachée (sorties.ts)
+    // pieds sur le relief : corps incliné selon la pente, pattes à cheville qui descendent à la relève (render/footing.ts)
+    const fp = km.legs ? footprint(km.built) : null;
+    const onGround = fp !== null && def.layer === Layer.Land && !e.emerging.has(id);
+    const tilt = fp ? bodyTilt(st, e.map, fp, x, z, facing, km.scale * grow, dt, onGround) : null;
+    const dip = onGround && fp.ik ? splayDip(st.phase, amp, hipY) : 0;
+    bob -= dip;
     let px = x + Math.cos(facing) * surge;
     let py = y + bob;
     let pz = z + Math.sin(facing) * surge;
@@ -375,6 +382,7 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     const sc = km.scale * (0.05 + 0.95 * emerge) * grow * exitK;
     // les origines des pivots sont à l'échelle du modèle : elles suivent l'unité quand elle grandit
     const og = sc / km.scale;
+    if (tilt) tmpQ.premultiply(tiltQuat(facing, tilt, tmpQ3));
     tmpM.compose(tmpV.set(px, py, pz), tmpQ, tmpS.set(sc, sc, sc));
     km.body!.mesh.setMatrixAt(km.n, tmpM);
     setTeamColor(km.body!, km.n, emerge < 1 ? tmpC.copy(col).lerp(GHOST_TINT, 1 - emerge) : col);
@@ -417,7 +425,8 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         // patte écartée : la hanche balaie autour de la verticale et lève la patte pendant le retour ; le genou,
         // porté par elle, s'ouvre et relève la pointe ; patte à cheville : pose tirée du pied visé (render/splayLegs.ts)
         tmpM2.identity();
-        splayMatrix(tmpM2, p.origin, p.hip, p.splay, splayAngles(st.phase, p.leg, amp, SPLAY), og, p.knee);
+        splayAngles(st.phase, p.leg, amp, SPLAY);
+        splayMatrix(tmpM2, p.origin, p.hip, p.splay, SPLAY, og, p.knee, onGround && p.splay.ik ? footLift(p.splay.ik, SPLAY, tmpM, sc, e.map, y, py, dip) : 0);
       } else if (p.leg !== 0) {
         // jambes opposées (gauche / droite, avant / arrière) : la cuisse tourne à la hanche ; le tibia (pivot
         // « genou… ») est porté par elle et plie au genou ; la cheville (« cheville… »), portée par le tibia, garde

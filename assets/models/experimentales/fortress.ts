@@ -1,6 +1,6 @@
 // fortress : forteresse marchante quadrupède. Quatre pattes articulées en diagonale (cuisses patte_d1,
-// patte_g_1, patte_d2_ar, patte_g_2_ar à la hanche, tibias pgenou_… au genou : marche au trot), avec axes d'acier, vérins à tige
-// polie, genouillères, jambières superposées, flexibles hydrauliques et pieds tournés à griffes ; coque à
+// patte_g_1, patte_d2_ar, patte_g_2_ar à la hanche, tibias pgenou_… au genou, pieds pcheville_… à la cheville :
+// marche au trot, pose tirée de la place du pied), avec axes d'acier, vérins à tige polie, genouillères, jambières superposées, flexibles hydrauliques et pieds tournés à griffes ; coque à
 // pans étagée, glacis avant, jupes de blindage, créneaux, grilles de ventilation et conduites de cuivre
 // sur le pont ; château arrière à passerelle vitrée, radar tournant, cheminées tournées et mâts ; tourelle
 // principale à pans et double canon à frein de bouche (pivot tourelle), tourelleau et lance-fumigènes ;
@@ -56,13 +56,15 @@ function verin(a: Vec3, b: Vec3, r: number, c: { parent: string; fine?: boolean 
 const GRIFFE: [number, number][] = [[-0.2, -0.07], [0.2, -0.07], [0.04, 0.07], [-0.2, 0.07]];
 
 /**
- * Patte articulée : `sx` côté (1 droite), `sz` avant (1) ou arrière (-1). Deux pivots : cuisse « patte_<k> » à la
- * hanche et tibia « pgenou_<k> » au genou, porté par elle (render/gait.ts) ; les pièces du genou (moyeux dentés,
- * genouillère, voyant) et celles qui le franchissent (vérin et flexible du tibia) sont au tibia.
+ * Patte articulée : `sx` côté (1 droite), `sz` avant (1) ou arrière (-1). Trois pivots : cuisse « patte_<k> » à la
+ * hanche, tibia « pgenou_<k> » au genou, porté par elle, et pied « pcheville_<k> » à la cheville, porté par le tibia
+ * (render/splayLegs.ts) ; les pièces du genou (moyeux dentés, genouillère, voyant) et celles qui le franchissent
+ * (vérin et flexible du tibia) sont au tibia.
  */
 function patte(k: string, sx: 1 | -1, sz: 1 | -1): Part[] {
   const name = `patte_${k}`;
   const knee = `pgenou_${k}`;
+  const ankle = `pcheville_${k}`;
   const phi = (35 * Math.PI) / 180;
   const u: Vec3 = [sx * Math.cos(phi), 0, sz * Math.sin(phi)];
   const yaw = Math.atan2(-u[2], u[0]) * DEG;
@@ -71,12 +73,13 @@ function patte(k: string, sx: 1 | -1, sz: 1 | -1): Part[] {
   const A: Vec3 = add(add(H, u, 1.12), [0, -1.75, 0]);
   const c = (color: ColorName): { color: ColorName; parent: string } => ({ color, parent: name });
   const g = (color: ColorName): { color: ColorName; parent: string } => ({ color, parent: knee });
+  const f = (color: ColorName): { color: ColorName; parent: string } => ({ color, parent: ankle });
   // articulation : cylindre couché perpendiculaire au plan de la patte
   const axe = (p: Vec3, r: number, h: number, sides: number, cc: { color: ColorName; parent: string }, bevel = 0): Part =>
     ({ shape: "cylinder", sides, radius: r, height: h, pos: v3(p), rot: [0, r3(yaw + 90), 90], ...(bevel ? { bevel } : {}), ...cc });
   const pied = (dyaw: number): Part => {
     const a = ((yaw + dyaw) * Math.PI) / 180;
-    return { shape: "extrude", profile: GRIFFE, depth: 0.2, pos: [r3(A[0] + Math.cos(a) * 0.44), 0.08, r3(A[2] - Math.sin(a) * 0.44)], rot: [0, r3(yaw + dyaw), 0], ...g("dark") };
+    return { shape: "extrude", profile: GRIFFE, depth: 0.2, pos: [r3(A[0] + Math.cos(a) * 0.44), 0.08, r3(A[2] - Math.sin(a) * 0.44)], rot: [0, r3(yaw + dyaw), 0], ...f("dark") };
   };
   const pivot = (p: Part, nom: string): Part => {
     const q: Part = { ...p, pivot: nom };
@@ -116,15 +119,18 @@ function patte(k: string, sx: 1 | -1, sz: 1 | -1): Part[] {
     // le genou) ; boulons
     { shape: "tube", radius: 0.025, sides: 5, path: [v3(add(add(K, perp, 0.3), [0, -0.15, 0])), v3(add(lerp(K, A, 0.3), perp, 0.3)), v3(add(lerp(K, A, 0.55), perp, 0.29)), v3(add(lerp(K, A, 0.8), perp, 0.28))], bend: 0.12, color: "copper", parent: knee, fine: true },
     ...[0.2, 0.4].map((t): Part => seg(K, A, 0.03, 0.06, { shape: "box", color: "steel", parent: knee, fine: true }, 0.295, t, t + 0.04)),
-    // cheville et pied tourné à griffes
-    axe(A, 0.17, 0.44, 10, g("steel")),
-    { shape: "lathe", sides: 12, pos: [r3(A[0]), 0, r3(A[2])], ...g("dark"), profile: [[0.47, 0], [0.47, 0.08], [0.34, 0.22], [0, 0.25]] },
-    { shape: "torus", radius: 0.44, tube: 0.025, sides: 12, pos: [r3(A[0]), 0.1, r3(A[2])], ...g("hazard"), fine: true },
+  ];
+  const pied3: Part[] = [
+    // cheville (pivot, portée par le tibia) : axe d'acier ; colonne, pied tourné à griffes
+    pivot(axe(A, 0.17, 0.44, 10, f("steel")), ankle),
+    { shape: "cylinder", sides: 10, radius: 0.13, height: 0.22, pos: [r3(A[0]), 0.3, r3(A[2])], ...f("dark") },
+    { shape: "lathe", sides: 12, pos: [r3(A[0]), 0, r3(A[2])], ...f("dark"), profile: [[0.47, 0], [0.47, 0.08], [0.34, 0.22], [0, 0.25]] },
+    { shape: "torus", radius: 0.44, tube: 0.025, sides: 12, pos: [r3(A[0]), 0.1, r3(A[2])], ...f("hazard"), fine: true },
     pied(-55),
     pied(0),
     pied(55),
   ];
-  return [...cuisse, ...tibia];
+  return [...cuisse, ...tibia, ...pied3];
 }
 
 /** Contour (vue de dessus) des casemates de tourelles secondaires. */

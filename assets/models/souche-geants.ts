@@ -7,7 +7,7 @@
 // largeur au sol : ce sont la hauteur et la silhouette qui font le géant (bouche à feu dressée, dôme haut sur pattes,
 // avant du ver levé).
 //
-// Pivots : pattes articulées, cuisse « patte… » et tibia « pgenou… » (trépied alterné) ; « tourelle » (bouche à feu du pilonneur, tête de la ruche, avant
+// Pivots : pattes articulées, cuisse « patte… », tibia « pgenou… » et tarse « pcheville… » (trépied alterné) ; « tourelle » (bouche à feu du pilonneur, tête de la ruche, avant
 // dressé du ver) ; anneaux « ondule… » du corps du ver couché au sol (de la nuque vers la queue).
 import type { ColorName, Model, Part, Vec3 } from "./types.ts";
 import { D, SIX_PATTES, add, along, bille, blob, chaine, corne, courbe, cross, effile, eul, frame, lame, levres, meridien, oeuf, plaque, pol, r3, sixPattes, sub, unit, V, vivants, yeux } from "./souche.ts";

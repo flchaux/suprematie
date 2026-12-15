@@ -14,7 +14,7 @@
 // Hors tourelles, le jeu fait tourner lentement les pivots d'un bâtiment au travail (hélice de la matrice).
 //
 // Unités : bêtes à pattes sur pivots « jambe… » (trépied alterné, voir faune.ts) ; les grosses (broyeur, matrone,
-// pilonneur, ruche errante) ont des pattes articulées, cuisse « patte… » et tibia « pgenou… » (`sixPattes`, `art`) ; tête ou cou sur pivot
+// pilonneur, ruche errante) ont des pattes articulées, cuisse « patte… », tibia « pgenou… » et tarse « pcheville… » (`sixPattes`, `art`) ; tête ou cou sur pivot
 // « tourelle » quand l'arme vise (reine, cracheur, carapace, liane). Le planeur n'a pas de pivot : le jeu
 // n'anime pas les ailes.
 import type { ColorName, Model, Part, Vec3 } from "./types.ts";
@@ -144,9 +144,11 @@ export function chaine(from: Vec3, yaw: number, segs: [number, number][]): Vec3[
  * tube coudé, griffe au bout. Les pivots « jambe… » se balancent en marchant (voir faune.ts).
  * Avec `genou`, patte articulée (render/gait.ts) : `name` est la cuisse « patte… » (articulation de hanche, premier
  * segment, ergot) et `genou` le tibia « pgenou… », porté par elle, du genou (premier coude, le point le plus haut)
- * à la griffe ; un petit moyeu de la couleur de la patte porte l'origine du genou et couvre la jointure.
+ * à la griffe ; un petit moyeu de la couleur de la patte porte l'origine du genou et couvre la jointure. Avec
+ * `cheville` aussi, le dernier segment se partage (CHEVILLE_T) : tibia jusqu'à la cheville, puis tarse « pcheville… »,
+ * porté par le tibia, jusqu'à la griffe, sur un moyeu de même facture (render/splayLegs.ts).
  */
-export function patte(name: string, side: 1 | -1, hip: Vec3, yaw: number, segs: [number, number][], r: number, color: ColorName, joint: ColorName, claw: ColorName = "dry", spur?: ColorName, genou?: string): Part[] {
+export function patte(name: string, side: 1 | -1, hip: Vec3, yaw: number, segs: [number, number][], r: number, color: ColorName, joint: ColorName, claw: ColorName = "dry", spur?: ColorName, genou?: string, cheville?: string): Part[] {
   // dernier segment de longueur 0 : allongé pour que la griffe touche le sol (y = 0)
   const last0 = segs[segs.length - 1];
   if (last0[1] === 0) {
@@ -166,28 +168,40 @@ export function patte(name: string, side: 1 | -1, hip: Vec3, yaw: number, segs: 
   if (genou) {
     // cuisse jusqu'au genou ; moyeu du genou (pivot, axe horizontal en travers du plan de la patte) ; tibia
     const ay = yaw * D;
+    const travers = along([Math.sin(ay) * side, 0, Math.cos(ay)]);
+    // cheville : sur le dernier segment, à CHEVILLE_T de sa longueur
+    const ch = cheville ? add(pts[pts.length - 2], dir, CHEVILLE_T) : null;
     out.push(
       { shape: "tube", radius: r, sides: 5, path: pts.slice(0, 2), bend: 0, color, parent: name },
-      { shape: "cylinder", sides: 6, radius: r * 1.1, height: r * 2.2, pos: pts[1], rot: along([Math.sin(ay) * side, 0, Math.cos(ay)]), color, pivot: genou },
-      { shape: "tube", radius: r, sides: 5, path: pts.slice(1), bend: 0, color, parent: genou },
+      { shape: "cylinder", sides: 6, radius: r * 1.1, height: r * 2.2, pos: pts[1], rot: travers, color, pivot: genou },
+      { shape: "tube", radius: r, sides: 5, path: ch ? [...pts.slice(1, -1), ch] : pts.slice(1), bend: 0, color, parent: genou },
     );
+    if (ch && cheville)
+      out.push(
+        { shape: "cylinder", sides: 6, radius: r, height: r * 2, pos: ch, rot: travers, color, pivot: cheville },
+        { shape: "tube", radius: r * 0.9, sides: 5, path: [ch, last], bend: 0, color, parent: cheville },
+      );
   } else out.push({ shape: "tube", radius: r, sides: 5, path: pts, bend: 0, color, parent: name });
-  out.push({ shape: "cone", sides: 5, radius: r * 0.9, height: r * 3, pos: add(last, dir, (r * 1.2) / l), rot: along(dir), color: claw, parent: genou ?? name });
+  out.push({ shape: "cone", sides: 5, radius: r * 0.9, height: r * 3, pos: add(last, dir, (r * 1.2) / l), rot: along(dir), color: claw, parent: genou ? (cheville ?? genou) : name });
   // ergot d'os au genou, dans le prolongement de la cuisse (porté par la cuisse)
   if (spur) out.push({ shape: "cone", sides: 4, radius: r * 0.8, height: r * 4, pos: add(pts[1], d0, (r * 2) / l0), rot: along(d0), color: spur, parent: name, fine: true });
   return out;
 }
+
+/** Cheville d'une patte articulée à cheville : part du dernier segment (depuis son début) où elle se plie. */
+export const CHEVILLE_T = 0.62;
 
 /** Suffixes des six pattes, par paire (droite, gauche) de l'avant vers l'arrière : « _ar » décale le milieu d'un demi-pas. */
 export const SIX_PATTES: [string, string][] = [["t_d", "t_g"], ["ar_m_d", "ar_m_g"], ["q_d", "q_g"]];
 
 /**
  * Six pattes en trépied alterné (avant droite, milieu gauche, arrière droite ensemble), pivots « jambe_t_d »… d'un
- * bloc ; avec `art`, pattes articulées : cuisse « patte_t_d »… et tibia « pgenou_t_d »… (voir `patte`).
+ * bloc ; avec `art`, pattes articulées : cuisse « patte_t_d »…, tibia « pgenou_t_d »… et tarse « pcheville_t_d »…
+ * (voir `patte`).
  */
 export function sixPattes(hips: [Vec3, Vec3, Vec3], yaws: [number, number, number], segs: [number, number][], r: number, color: ColorName, joint: ColorName, claw?: ColorName, spur?: ColorName, art = false): Part[] {
   const leg = (k: string, side: 1 | -1, i: number): Part[] =>
-    art ? patte(`patte_${k}`, side, hips[i], yaws[i], segs, r, color, joint, claw, spur, `pgenou_${k}`) : patte(`jambe_${k}`, side, hips[i], yaws[i], segs, r, color, joint, claw, spur);
+    art ? patte(`patte_${k}`, side, hips[i], yaws[i], segs, r, color, joint, claw, spur, `pgenou_${k}`, `pcheville_${k}`) : patte(`jambe_${k}`, side, hips[i], yaws[i], segs, r, color, joint, claw, spur);
   return SIX_PATTES.flatMap(([d, g], i) => [...leg(d, 1, i), ...leg(g, -1, i)]);
 }
 

@@ -3,8 +3,9 @@
 // danger, jupes à filet cyan. Élytres bombées en trois plaques superposées de chaque côté (joint lumineux, taches
 // ambre, évents à lames), pronotum bombé à crête, capteurs vitrés et feux ; abdomen à trois anneaux, tuyères
 // tournées cyan, feux arrière et cerques articulés ; antenne de liaison. Six pattes fines (trépied alterné),
-// chacune en deux pivots : cuisse « patte… » (moyeu de hanche d'acier, fémur blindé à épines et vérin à tige
-// polie) et tibia « pgenou… » porté par elle (genou à voyant, tibia épineux, tarse et griffe ; render/gait.ts).
+// chacune en trois pivots : cuisse « patte… » (moyeu de hanche d'acier, fémur blindé à épines et vérin à tige
+// polie), tibia « pgenou… » porté par elle (genou à voyant, tibia épineux) et tarse « pcheville… » porté par le
+// tibia (rotule, tarse et griffe ; pose tirée de la place du pied : render/splayLegs.ts).
 // Tête pivotante (pivot « tourelle ») : yeux composés
 // cyan, canons-mandibules d'acier tournés à bagues de refroidissement et frein de bouche, crochets, palpes
 // et longues antennes articulées. Pièces fines : patins, galets, lames, boulons, flexibles, bagues.
@@ -68,12 +69,14 @@ function cote(p: Part, side: 1 | -1): Part {
 }
 
 /**
- * Patte de blatte, en deux pivots : cuisse « patte_<k> » au moyeu de hanche (coxa et fémur) et tibia « pgenou_<k> »
- * au genou, porté par elle (tibia, tarse, griffe ; render/gait.ts). Hanche côté droit, `side` = -1 pour la gauche.
+ * Patte de blatte, en trois pivots : cuisse « patte_<k> » au moyeu de hanche (coxa et fémur), tibia « pgenou_<k> »
+ * au genou, porté par elle, et tarse « pcheville_<k> » à la cheville, porté par le tibia (tarse, griffe ;
+ * render/splayLegs.ts). Hanche côté droit, `side` = -1 pour la gauche.
  */
 function patteBlatte(k: string, side: 1 | -1, z: number, yaw: number): Part[] {
   const hanche = `patte_${k}`;
   const genou = `pgenou_${k}`;
+  const cheville = `pcheville_${k}`;
   const [coxa, femur, tibia, tarse] = chaine([1.5, 1.0, z], yaw, [[20, 0.32], [32, 0.9], [-68, 1.2], [-84, 0.32]]);
   const griffe = chaine(tarse.b, yaw, [[-70, 0.2]])[0];
   const cuisse: Part[] = [
@@ -98,12 +101,19 @@ function patteBlatte(k: string, side: 1 | -1, z: number, yaw: number): Part[] {
     sur(tibia, 0.3, 0.03, 0, { shape: "box", size: [0.55, 0.11, 0.14], color: "faction" }, "long"),
     sur(tibia, 0.62, 0.05, 0, { shape: "cone", sides: 5, radius: 0.03, height: 0.14, color: "dark", fine: true }, "long"),
     sur(tibia, 0.8, 0.05, 0, { shape: "cone", sides: 5, radius: 0.03, height: 0.14, color: "dark" }, "long"),
-    // cheville, tarse, griffe
-    sur(tarse, 0, 0, 0, { shape: "sphere", radius: 0.07, detail: 0, color: "dark", fine: true }),
+  ];
+  const tarseP: Part[] = [
+    // cheville (pivot, portée par le tibia) : rotule et collier d'acier ; tarse, griffe
+    sur(tarse, 0, 0, 0, { shape: "sphere", radius: 0.07, detail: 0, color: "dark", pivot: cheville }),
+    sur(tarse, 0.12, 0, 0, { shape: "torus", radius: 0.05, tube: 0.014, sides: 8, color: "steel", fine: true }, "tube"),
     sur(tarse, 0.5, 0, 0, { shape: "cylinder", sides: 5, radius: 0.05, radiusTop: 0.03, height: 0.32, color: "light" }, "tube"),
     sur(griffe, 0.5, 0, 0, { shape: "cone", sides: 5, radius: 0.045, height: 0.2, color: "dark" }, "tube"),
   ];
-  return [...cuisse.map((p, i) => (i === 0 ? p : { ...p, parent: hanche })), ...jambe.map((p, i) => (i === 0 ? p : { ...p, parent: genou }))].map((p) => cote(p, side));
+  return [
+    ...cuisse.map((p, i) => (i === 0 ? p : { ...p, parent: hanche })),
+    ...jambe.map((p, i) => (i === 0 ? p : { ...p, parent: genou })),
+    ...tarseP.map((p, i) => (i === 0 ? p : { ...p, parent: cheville })),
+  ].map((p) => cote(p, side));
 }
 
 /** Antenne articulée côté droit, portée par la tête (pivot « tourelle ») ; `side` = -1 pour la gauche. */
