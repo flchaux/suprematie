@@ -5,7 +5,7 @@ use crate::data::*;
 use crate::fixed::TILE;
 use crate::world::*;
 
-pub const HEADER: usize = 19;
+pub const HEADER: usize = 20;
 /// ... + plafond total des dépôts, fragments, EPPZ, race, recherches 64 à 127, réserves de la Souche, entretien en eau
 /// (besoin, apport, secondes de manque), recherches 128 à 255 (quatre mots de 32 bits)
 pub const PLAYER_WORDS: usize = 13 + 4 * NUM_ITEMS + 13 + 2 * (TECH_WORDS - 2);
@@ -14,6 +14,8 @@ pub const CARRIER_WORDS: usize = 5;
 pub const MOD_WORDS: usize = 3;
 /// Mots d'un nuage de fumigènes : x, y (sous-unités), rayon (cases) | joueur << 8, ticks restants | durée << 16.
 pub const SMOKE_WORDS: usize = 4;
+/// Mots d'une unité parasitée par un ichneumon (Souche) : référence, ticks restants | joueur de l'ichneumon << 16.
+pub const PARASITE_WORDS: usize = 2;
 pub const UNIT_WORDS: usize = 9;
 pub const BUILDING_WORDS: usize = 8;
 
@@ -642,6 +644,16 @@ pub fn render_pinned(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32,
         out.extend_from_slice(&[c.x, c.y, crate::guerilla::SMOKE_R | (c.owner as i32) << 8, (c.until.saturating_sub(w.tick) as i32).min(0xffff) | (crate::guerilla::SMOKE_TICKS as i32) << 16]);
     }
     out[18] = w.smokes.len() as i32;
+    // Souche : unités parasitées par un ichneumon (toutes, comme les unités de l'image ; voir essaim::parasitize)
+    let mut npar = 0;
+    for s in 0..w.units.alive.len() {
+        let c = &w.units.cold[s];
+        if w.units.alive[s] && c.carried_by == NONE && c.parasite > w.tick && c.parasite_by > 0 {
+            out.extend_from_slice(&[w.unit_id(s) as i32, ((c.parasite - w.tick).min(0xffff) as i32) | ((c.parasite_by - 1) as i32) << 16]);
+            npar += 1;
+        }
+    }
+    out[19] = npar;
     // Souche : cases d'herbe mangées (le client redemande le sol quand ce nombre change, voir soil::layer)
     out[16] = w.soil_n as i32;
     // Souche : cases terraformées (le client redemande la couche quand ce nombre change, voir biomes::terra_layer)

@@ -4,7 +4,7 @@ Spécification : docs/spec/rendu.md (rendu, interface, sons, modèles 3D).
 
 ## Contrôles
 - `npx tsc --noEmit -p packages/client/tsconfig.json` : le projet a des erreurs connues (types TSL du rendu, `import.meta.glob`). Relever la liste avant de commencer et n'en ajouter aucune.
-- Les fichiers `.svelte` ne sont vérifiés par aucun outil de types. Après avoir renommé ou retiré un champ ou une méthode, chercher ses usages dans `src/ui/*.svelte` et dans `tools/*.mjs` (les scénarios de navigateur lisent `window.__game.client`).
+- Les fichiers `.svelte` ne sont vérifiés par aucun outil de types (`test/svelteCompile.test.ts` les compile : il voit une erreur de syntaxe ou un identifiant déclaré deux fois, pas une erreur de type). Après avoir renommé ou retiré un champ ou une méthode, chercher ses usages dans `src/ui/*.svelte` et dans `tools/*.mjs` (les scénarios de navigateur lisent `window.__game.client`).
 - `npm run test:js` et `npx eslint packages`.
 - Navigateur : pas par défaut (règle à la racine) ; l'interface se teste dans Node en sortant sa logique des composants. Pas de nouveau scénario `tools/e2e-*.mjs` au dépôt. Marche à suivre, quand l'essai est justifié : skill `essai-navigateur`.
 

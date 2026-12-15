@@ -69,6 +69,8 @@ export interface FrameCtx {
   myTeam: number;
   selected: Set<number>;
   strategic: boolean;
+  /** vue économique : bâtiments à plat (entities/economy.ts), sans modèle ni pièces ajoutées */
+  flat: boolean;
   iconScale: number;
   dt: number;
   spectator: boolean;

@@ -894,6 +894,8 @@ mod profondeur_tests;
 #[cfg(test)]
 mod geants_tests;
 #[cfg(test)]
+mod volants_tests;
+#[cfg(test)]
 mod sylve_tests;
 #[cfg(test)]
 mod sangsue_tests;

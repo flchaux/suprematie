@@ -142,7 +142,7 @@ export function drawMinimap(gc: GameClient): void {
   const vis = f.vis;
   const vw = f.visW;
   const seen = (x: number, z: number, bit: number) => ui.spectator || !ui.fog || !vis || (vis[Math.min(vw - 1, (z / 4) | 0) * vw + Math.min(vw - 1, (x / 4) | 0)] & bit) !== 0;
-  // calque choisi dans le sélecteur (gisements, défense, renseignement, terrain) : à la place des zones électriques
+  // calque choisi dans le sélecteur (gisements, défense, renseignement) : à la place des zones électriques
   const layer = layerMiniCanvas(gc, S);
   if (layer) ctx.drawImage(layer, 0, 0);
   // zones électriques de l'équipe : aplats par réseau, zones mortes en rouge

@@ -47,6 +47,7 @@ import { drawShields, shieldMaterial, vortexMaterial } from "./entities/energyFx
 import { diagAtlas, SITE_BARS_MAX, updateLogistics, updateLogos } from "./entities/markers.ts";
 import { DIAG_ICONS } from "./diagIcons.ts";
 import { bottleMesh, bottleShade, updateBottlenecks } from "./entities/bottlenecks.ts";
+import { econMesh, updateEconomy } from "./entities/economy.ts";
 import { RECEIVERS, updateHatches } from "./entities/hatches.ts";
 import { Walkways } from "./walkways.ts";
 
@@ -105,6 +106,12 @@ export class Entities {
   bottleBoxes: THREE.InstancedMesh;
   bottleShade: THREE.Mesh;
   /**
+   * vue économique (calque « Économie ») : modèles des bâtiments remplacés par des dalles à plat, de la couleur de leur
+   * état ou de leur rôle (entities/economy.ts), sous les icônes de production
+   */
+  economy = false;
+  econPlates: THREE.InstancedMesh;
+  /**
    * Ascenseurs des tapis, là où un tapis change de niveau : le mât (commun à tous les tapis), les plateaux
    * qui y coulissent (un sous l'objet en course, un en attente au palier d'entrée), et les quais par type
    * de tapis (un au niveau d'entrée, un au niveau de sortie).
@@ -130,6 +137,8 @@ export class Entities {
    * par la passe des unités, leur chargement est dessiné par celle des objets) */
   cartLoads: { m: THREE.Matrix4; item: number; n: number; scale: number }[] = [];
   nCartLoads = 0;
+  /** Souche : unités parasitées par un ichneumon dans l'image (identifiants, refait par la passe des unités) */
+  parasites = new Set<number>();
   proj: THREE.InstancedMesh;
   /** gouttes de plasma : cœur lumineux en goutte, pointe arrière, orienté selon la course (même matériau que `proj`) */
   drops: THREE.InstancedMesh;
@@ -266,6 +275,8 @@ export class Entities {
   wellWater: THREE.InstancedMesh;
   logoFor: Frame | null = null;
   logoYaw = 0;
+  /** icônes posées sur les dalles de la vue économique au dernier calcul */
+  logoFlat = false;
   playerColor: number[] = [];
 
   constructor(
@@ -364,7 +375,8 @@ export class Entities {
     this.group.add(this.logiPads);
     this.bottleBoxes = bottleMesh();
     this.bottleShade = bottleShade();
-    this.group.add(this.bottleBoxes, this.bottleShade);
+    this.econPlates = econMesh();
+    this.group.add(this.bottleBoxes, this.bottleShade, this.econPlates);
     this.effects = new Effects(map);
     this.group.add(this.effects.group);
     // traces au sol : déplacements, cratères, usure (marks.ts)
@@ -757,7 +769,7 @@ export class Entities {
     // les passes de dessin, dans l'ordre (voir entities/) : chacune reprend les compteurs d'instances là où
     // la précédente les a laissés
     const ctx: FrameCtx = {
-      f, buf, alpha, me, myTeam, selected, strategic, iconScale, dt, spectator, viewRect,
+      f, buf, alpha, me, myTeam, selected, strategic, flat: this.economy, iconScale, dt, spectator, viewRect,
       seen, teamOf, modOf, cslot, now, simT, camQ, vx0, vz0, vx1, vz1, fx, tickDelta,
       nd: 0, nr: 0, rings: 0, bars: 0, siteBars: 0, npip: 0, nsup: 0, nlift: 0,
       nvortex: 0, nkawoosh: 0, nring: 0, nbeam: 0,
@@ -809,10 +821,11 @@ export class Entities {
     sendInstances(this.supports);
     updateLogistics(this, f, strategic, myTeam, spectator);
     updateBottlenecks(this, f, me, spectator, viewRect);
+    updateEconomy(this, ctx);
     this.liftGlow.count = nlift;
     sendInstances(this.liftGlow);
-    updateHatches(this, f, strategic, myTeam, spectator);
-    updateLogos(this, f, strategic, myTeam, spectator);
+    updateHatches(this, f, strategic || this.economy, myTeam, spectator);
+    updateLogos(this, f, strategic, this.economy, myTeam, spectator);
     for (const ic of this.icons) sendInstances(ic, true);
     this.rings.count = rings;
     sendInstances(this.rings, true);

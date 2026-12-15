@@ -3,7 +3,8 @@
 // minerai, apprivoisement), porte de transit et anneaux de transport, piliers des tapis surélevés, pans de
 // mur, tronçons de racine, goulottes des extracteurs, et les repères posés au-dessus : cercle de
 // sélection, icône de diagnostic, barres de vie, de chantier, d'apprivoisement et de combustible ; passerelles des
-// Transhumants (render/walkways.ts).
+// Transhumants (render/walkways.ts). Vue économique : seules les pièces de transport gardent leur modèle, les autres
+// bâtiments sont des dalles (entities/economy.ts).
 import * as THREE from "three/webgpu";
 import type { GameData } from "@supreme/shared";
 import { BUILDING_WORDS, BF, BClass, NATURE_TEAM, RACE_SOUCHE, depletedOf, pausableClass, upgradeOf } from "@supreme/shared";
@@ -24,6 +25,7 @@ import { DIAG_CLASSES, SITE_BARS_MAX, pushSiteBar } from "./markers.ts";
 import { buildingGun } from "./vehicles.ts";
 import { DIAG_PRIO_HIGH, DIAG_PRIO_LOW, diagIconOf } from "../diagIcons.ts";
 import { workAnims, workFx, workMatrix, workPose } from "../workAnim.ts";
+import { economyRole, ROLE } from "../economy.ts";
 
 /** durée de l'apprivoisement (nature::TAME_TICKS), en secondes */
 const TAME_SECONDS = 30;
@@ -77,7 +79,7 @@ const TRESTLE = 0.42;
 export function drawBuildings(e: Entities, ctx: FrameCtx): void {
   e.siteWork.sweep(ctx.simT);
   workAnims.sweep();
-  const { f, buf, me, myTeam, selected, strategic, iconScale, dt, viewRect, seen, teamOf, modOf, cslot, now, simT, camQ, fx } = ctx;
+  const { f, buf, me, myTeam, selected, strategic, flat, iconScale, dt, viewRect, seen, teamOf, modOf, cslot, now, simT, camQ, fx } = ctx;
   let { nd, rings, bars, siteBars } = ctx;
   // ----- bâtiments -----
   let nvortex = 0;
@@ -173,6 +175,8 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
     // bâtiment ennemi : seulement là où il est vu ; ailleurs, la mémoire du joueur le montre en fantôme gris
     // à sa dernière place connue (render/overlay.ts setRemembered, game/fogMemory.ts)
     if (enemy && !seen(cx, cz, 1)) continue;
+    // vue économique : une dalle à la place du modèle et de tout ce qui s'y pose (repères, barres, fumées)
+    if (flat && economyRole(def) !== ROLE.KEEP) continue;
     const col = e.teamColors[cslot(owner)];
     if (strategic && def.cls !== BClass.Belt && def.cls !== BClass.Inserter) {
       const ic = e.icons[3];

@@ -19,6 +19,7 @@
   import GameMenu from "./GameMenu.svelte";
   import { keyOf } from "../game/keys.svelte.ts";
   import { GS_CSS, GS_LABEL } from "../render/bottlenecks.ts";
+  import { ROLE_CSS, ROLE_LABEL } from "../render/economy.ts";
   import Plans from "./Plans.svelte";
   import LayerBar from "./LayerBar.svelte";
   import { cssColor, layerDef } from "../game/layers.ts";
@@ -206,7 +207,7 @@
     {#if ui.layer === "logistics" && !ui.logiNet && !ui.powerView}
       <div class="logilegend panel"><span class="kicker">Calque logistique</span><span class="dim">Aucun relais logistique ni base de robots</span></div>
     {/if}
-    {#if ui.layerShown && ui.layerLegend && (ui.layer === "ores" || ui.layer === "defense" || ui.layer === "intel" || ui.layer === "terrain")}
+    {#if ui.layerShown && ui.layerLegend && (ui.layer === "ores" || ui.layer === "defense" || ui.layer === "intel")}
       {@const d = layerDef(ui.layer)}
       <div class="layerlegend panel">
         <span class="kicker">Calque : {d.name}{#if keyOf(d.action)} <span class="key">{keyOf(d.action)}</span>{/if}</span>
@@ -230,17 +231,27 @@
         <span class="num">{#if !n.roots}{n.gens} générateur{n.gens > 1 ? "s" : ""} · {/if}{n.relays} {n.roots ? "racine" : "relais"}{n.roots && n.relays > 1 ? "s" : ""} · {n.machines} {n.roots ? "organe" : "machine"}{n.machines > 1 ? "s" : ""}{#if n.belts} · {n.belts} case{n.belts > 1 ? "s" : ""} de tapis{/if}</span>
       </div>
     {/if}
-    {#if ui.bottleneckView}
+    {#if ui.bottleneckView || ui.layer === "economy"}
+      {@const eco = !ui.bottleneckView}
+      {@const action = eco ? "economyLayer" : "bottleneckView"}
       <div class="bottlelegend panel" class:shift={ui.powerView}>
-        <span class="kicker">Calque des goulots{#if keyOf("bottleneckView")} <span class="key">{keyOf("bottleneckView")}</span>{/if}</span>
+        <span class="kicker">{eco ? "Calque : Économie" : "Calque des goulots"}{#if keyOf(action)} <span class="key">{keyOf(action)}</span>{/if}</span>
         {#each GS_LABEL as label, k}
           <span class="row" class:dim={!ui.bottleCounts[k]}><i style:background={GS_CSS[k]}></i>{label}<b class="num">{ui.bottleCounts[k] ?? 0}</b></span>
         {/each}
         <span class="dim small">Machines dans la zone vue</span>
+        {#if eco}
+          <span class="sep"></span>
+          {#each ROLE_LABEL as label, k}
+            <span class="row"><i style:background={ROLE_CSS[k]}></i>{label}</span>
+          {/each}
+          <span class="dim small">Autres joueurs : leur couleur, assombrie</span>
+          <span class="dim small">Icône : production en cours</span>
+        {/if}
       </div>
       {#if ui.bottleTip}
         {@const t = ui.bottleTip}
-        <div class="bottletip panel" style:left={`${t.x + 18}px`} style:top={`${t.y + 18}px`}><b>{t.name}</b><span style:color={GS_CSS[t.state]}>{t.cause}</span></div>
+        <div class="bottletip panel" style:left={`${t.x + 18}px`} style:top={`${t.y + 18}px`}><b>{t.name}</b><span style:color={t.color}>{t.cause}</span></div>
       {/if}
     {/if}
     {#if ui.powerView}
@@ -344,6 +355,7 @@
   .bottlelegend .row { display: flex; align-items: center; }
   .bottlelegend i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 6px; }
   .bottlelegend b { margin-left: auto; padding-left: 12px; }
+  .bottlelegend .sep { height: 1px; margin: 2px 0; background: var(--line); }
   .bottletip { position: absolute; display: flex; flex-direction: column; gap: 2px; padding: 5px 9px; font-size: 12px; z-index: 8; pointer-events: none; white-space: nowrap; }
   .layerlegend { position: absolute; left: 16px; top: calc(var(--topbar-h, 48px) + 16px); display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; font-size: 11.5px; z-index: 7; pointer-events: none; max-width: 380px; }
   .layerlegend .row { display: flex; align-items: center; gap: 0; }

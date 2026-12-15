@@ -29,10 +29,12 @@ export function soucheWeights(ai: SkirmishAI): Record<string, number> {
     w.crusher = (w.crusher ?? 0) + 1;
   }
   // géants de fin de partie : dès leur recherche faite, de quoi les faire naître par métamorphose (fouisseurs pour le
-  // ver-gouffre, matrones pour la ruche errante ; voir morph.ts)
+  // ver-gouffre, matrones pour la ruche errante, raies pour la méduse céleste ; voir morph.ts)
   const t = ai.ids.t;
   if (t.s_worms !== undefined && ai.has(t.s_worms)) w.burrower = (w.burrower ?? 0) + 1.2;
   if (t.s_hives !== undefined && ai.has(t.s_hives)) w.matron = (w.matron ?? 0) + 1;
+  // (raies pour la méduse céleste)
+  if (t.s_medusas !== undefined && ai.has(t.s_medusas)) w.ray = (w.ray ?? 0) + 1;
   // LOUD, l'anticipation : dards avant le premier avion, cracheurs à longue portée et pilonneurs devant des défenses fixes
   anticipate(ai, w);
   return w;
@@ -48,6 +50,7 @@ const ROLES: Record<string, string> = {
   pounder: "tir",
   membrane: "air",
   ray: "air",
+  ichneumon: "air",
   dart: "aa",
   hornet: "aa",
 };

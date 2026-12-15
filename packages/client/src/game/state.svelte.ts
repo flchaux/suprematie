@@ -147,10 +147,11 @@ export const ui = $state({
   /** vue logistique affichée (touche maintenue) */
   logisticsView: false,
   /** calque des goulots (bascule) : machines colorées selon leur état ; machines par état dans la zone vue
-   * (voir render/bottlenecks.ts) ; infobulle de la machine sous la souris (position à l'écran, nom, raison, état) */
+   * (voir render/bottlenecks.ts ; aussi pour la vue économique, render/economy.ts) ; infobulle du bâtiment sous la
+   * souris (position à l'écran, nom, raison ou rôle, couleur CSS de son état ou de son rôle) */
   bottleneckView: false,
   bottleCounts: [] as number[],
-  bottleTip: null as { x: number; y: number; name: string; cause: string; state: number } | null,
+  bottleTip: null as { x: number; y: number; name: string; cause: string; color: string } | null,
   /** répartiteur à poser : sorties (0 : les trois, 1 : gauche et avant, 2 : droite et avant) */
   buildSplit: 0,
   /** navettes des transports sélectionnés (game/clientFerries.ts) : routes, transports par phase (attente à
@@ -161,7 +162,7 @@ export const ui = $state({
   /** calque du sol choisi dans le sélecteur de la minicarte (game/layers.ts ; "power" : vue électrique laissée
    * affichée) ; le calque des goulots est `bottleneckView` */
   layer: "" as GroundLayer | "",
-  /** calque peint au sol (gisements, défense, renseignement, terrain) affiché à cette image */
+  /** calque peint au sol (gisements, défense, renseignement) affiché à cette image */
   layerShown: false,
   /** légende de ce calque, et infobulle du point survolé */
   layerLegend: null as null | { rows: LegendRow[]; note: string },

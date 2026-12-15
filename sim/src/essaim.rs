@@ -8,6 +8,8 @@
 //!   famille d'armes (`Player::scars`) ; la Matrice en fixe une résistance dans l'espèce (`Player::adapt`).
 //! - Vitesse des unités au sol sur le terreau (Terreau collant, Racines creuses), d'après le terreau par case
 //!   (`World::terreau`, tenu par soil.rs).
+//! - Méduse céleste (traînée d'acide, proies de ses filaments) et ichneumon (ponte dans les unités ennemies, rongeurs
+//!   qui sortent de la carcasse).
 
 use crate::combat::{area_damage, damage_unit};
 use crate::data::*;
@@ -217,9 +219,10 @@ pub fn burrow_step(w: &mut World, s: usize) {
     }
 }
 
-/// Léviathan, Broyeur, Béhémoth et ver-gouffre : ce qu'ils tuent les nourrit (un quart des points de vie de la victime).
+/// Léviathan, Broyeur, Béhémoth, ver-gouffre et méduse céleste : ce qu'ils tuent les nourrit (un quart des points de vie
+/// de la victime).
 pub fn devour(w: &mut World, killer: usize, victim_hp: i32) {
-    if matches!(w.units.kind[killer], U_LEVIATHAN | U_CRUSHER | U_BEHEMOTH | U_WORM) {
+    if matches!(w.units.kind[killer], U_LEVIATHAN | U_CRUSHER | U_BEHEMOTH | U_WORM | U_MEDUSA) {
         let max = w.max_hp(killer);
         w.units.hp[killer] = (w.units.hp[killer] + victim_hp / 4).min(max);
     }
@@ -521,6 +524,106 @@ pub fn hive_lay(w: &mut World, s: usize) {
     w.units.cold[d].orders.push(Order::Assist { target: mother });
     // même éclosion qu'un œuf pondu par une graine-mère (coque qui se fane, petit qui sort en grandissant)
     w.ev(crate::ponte::EV_HATCH, fx, fy, U_EGG_S as i32 | (U_GNAWER as i32) << 8, owner as i32 | (facing as i32) << 8);
+}
+
+// ---------- Méduse céleste ----------
+
+/// Rayon (sous-unités) au plus d'une proie des filaments de la méduse céleste : une petite unité (rongeur, robot de
+/// ligne, char léger, char glisseur…), jamais un commandant ; ni géant, ni bâtiment, ni avion (arme au sol, M_LAND).
+pub const PREY_R: i32 = 170;
+/// Traînée de la méduse : une flaque toutes les MEDUSA_TRAIL ticks tant qu'elle avance (2 s : une flaque toutes les
+/// 2,8 cases à sa vitesse), de TRAIL_R de rayon (1,75 case), TRAIL_DMG dégâts par ACID_PERIOD, pendant TRAIL_TICKS
+/// (8 s) : quatre flaques au plus par méduse (six avec Venin), loin des MAX_ACID.
+pub const MEDUSA_TRAIL: u32 = 40;
+pub const TRAIL_R: i32 = 448;
+pub const TRAIL_DMG: i32 = 10;
+pub const TRAIL_TICKS: u32 = 160;
+
+/// L'unité `t` est-elle une proie possible des filaments de la méduse ?
+#[inline]
+pub fn small_prey(w: &World, t: usize) -> bool {
+    let d = udef(w.units.kind[t]);
+    d.radius <= PREY_R && !d.commander
+}
+
+/// Méduse céleste (appelée chaque tick par `units::special`) : en avançant, elle sème derrière elle une traînée de
+/// flaques d'acide. Rien de sauvegardé : la cadence suit le tick et l'identifiant de la méduse.
+pub fn medusa_trail(w: &mut World, s: usize) {
+    let (x, y) = (w.units.x[s], w.units.y[s]);
+    if (x == w.units.px[s] && y == w.units.py[s]) || !w.tick.wrapping_add(w.unit_id(s)).is_multiple_of(MEDUSA_TRAIL) {
+        return;
+    }
+    let owner = w.units.owner[s];
+    spill(w, owner, x, y, TRAIL_R, TRAIL_DMG, TRAIL_TICKS);
+}
+
+// ---------- Ichneumon ----------
+
+/// Durée de la ponte d'un ichneumon (ticks : 20 s).
+pub const PARASITE_TICKS: u32 = 400;
+
+/// Rongeurs que libère une unité parasitée qui meurt, selon sa taille : 2 (rayon de moins de 150 : rongeur, robot de
+/// ligne, char léger), 3 (moins de 300 : char lourd, robot de choc, carapace), 4 au-delà (marcheur de siège, géants).
+pub fn parasite_brood(kind: u16) -> u32 {
+    match udef(kind).radius {
+        r if r < 150 => 2,
+        r if r < 300 => 3,
+        _ => 4,
+    }
+}
+
+/// Aiguillon de l'ichneumon arrivé sur `t` (appelé par `combat::update_projectiles`) : une unité ennemie (pas un
+/// bâtiment), bête de la faune comprise, est parasitée par le joueur `owner` pendant PARASITE_TICKS ; un nouveau coup
+/// relance le délai (et la prend à un autre ichneumon).
+pub fn parasitize(w: &mut World, t: u32, owner: u8) {
+    let Some(u) = w.unit(t) else { return };
+    if w.team_of(w.units.owner[u]) == w.team_of(owner) {
+        return;
+    }
+    let until = w.tick + PARASITE_TICKS;
+    let c = &mut w.units.cold[u];
+    c.parasite = until;
+    c.parasite_by = owner + 1;
+}
+
+/// Une unité parasitée vient de mourir (appelée à la fin de `combat::kill_unit`, son emplacement déjà libéré) : si la
+/// ponte court encore (`until` : fin du délai, `by` : joueur de l'ichneumon + 1), des rongeurs sortent de la carcasse
+/// (2 à 4 selon sa taille, `kind`), au joueur de l'ichneumon. Chacun coûte son prix, pris d'un coup dans le premier
+/// réseau de ce joueur qui l'a (`souche::take_any`, comme la ponte de la ruche errante) ; sans réserve ou à la limite
+/// d'unités, plus rien ne sort. Même éclosion à l'écran qu'un œuf (`EV_HATCH`).
+pub fn parasite_hatch(w: &mut World, kind: u16, until: u32, by: u8, x: i32, y: i32, facing: u16) {
+    if by == 0 || w.tick >= until {
+        return;
+    }
+    let owner = by - 1;
+    if !w.players.get(owner as usize).is_some_and(|p| p.alive) {
+        return;
+    }
+    let n = parasite_brood(kind);
+    let dues: Vec<(u8, i32)> = udef(U_GNAWER).cost.iter().map(|&(it, q)| (it, q as i32)).collect();
+    let (mx, my) = (w.map.w * TILE - 1, w.map.h * TILE - 1);
+    let r = (udef(kind).radius / 2) as i64;
+    let land = crate::units::pass_mask(Layer::Land);
+    for k in 0..n {
+        if w.players[owner as usize].unit_count >= UNIT_CAP {
+            return;
+        }
+        // autour de la carcasse, sur la terre ferme (une carcasse de navire loin du rivage ne libère rien)
+        let a = facing.wrapping_add((k * 65536 / n) as u16);
+        let sx = (x + (w.trig.cos(a) as i64 * r / 16384) as i32).clamp(0, mx);
+        let sy = (y + (w.trig.sin(a) as i64 * r / 16384) as i32).clamp(0, my);
+        let (fx, fy) = crate::buildings::free_spot_near(w, sx, sy, land);
+        if !w.map.passable(fx / TILE, fy / TILE, land) {
+            return;
+        }
+        if !crate::souche::take_any(w, owner, &dues) {
+            return;
+        }
+        let id = w.spawn_unit(U_GNAWER, owner, fx, fy);
+        let d = slot_of(id);
+        w.units.facing[d] = a;
+        w.ev(crate::ponte::EV_HATCH, fx, fy, U_EGG_S as i32 | (U_GNAWER as i32) << 8, owner as i32 | (a as i32) << 8);
+    }
 }
 
 /// Rayon (cases) autour d'une nourrice, d'une matrone, où les organismes guérissent comme sur le terreau.
