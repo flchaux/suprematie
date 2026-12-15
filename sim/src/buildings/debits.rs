@@ -49,6 +49,8 @@ pub fn flow_max(w: &World, b: usize) -> u32 {
         }
         // un objet : 30 * RECIPE_SCALE de progrès, 1024 * res_mult * vitesse du niveau / 100 par tick
         // pureté du gisement et cadence comprises (comme tick_extractor)
+        // extracteur sur un geyser : du gaz, pas d'objet (gaz.rs)
+        BClass::Extractor if crate::gaz::is_gas_well(bb) => 0,
         BClass::Extractor => {
             let lvl = EXTRACTOR_LEVELS[(bb.level as usize).min(EXTRACTOR_LEVELS.len() - 1)].speed as u64;
             // puits d'hydrocarbure : le débit suit la réserve (‰)

@@ -111,12 +111,14 @@ fn geysers_lie_far_from_starts() {
     }
 }
 
+/// Depuis les tuyaux de gaz (gaz_tests.rs) : la centrale se pose n'importe où, l'extracteur sur un geyser ; les autres
+/// bâtiments, jamais.
 #[test]
-fn geothermal_only_on_a_geyser_and_extractors_never() {
+fn geothermal_anywhere_and_the_extractor_on_a_geyser() {
     let mut w = world();
     spot(&mut w, GEYSER, 100, 100, 0);
-    assert!(!can_place(&w, 0, B_GEOTHERMAL, 70, 70, 0), "centrale hors geyser");
-    assert!(!can_place(&w, 0, B_EXTRACTOR, 100, 100, 0), "extracteur sur un geyser");
+    assert!(can_place(&w, 0, B_GEOTHERMAL, 70, 70, 0), "centrale hors geyser");
+    assert!(can_place(&w, 0, B_EXTRACTOR, 100, 100, 0), "extracteur sur un geyser");
     assert!(!can_place(&w, 0, B_GENERATOR, 100, 100, 0), "autre bâtiment sur un geyser");
     assert!(can_place(&w, 0, B_GEOTHERMAL, 99, 99, 0), "centrale sur le geyser");
 }
@@ -136,7 +138,7 @@ fn geothermal_output_waves_without_fuel() {
         lo = lo.min(p);
         hi = hi.max(p);
     }
-    let base = bdef(B_GEOTHERMAL).power_prod * 2; // geyser pur
+    let base = crate::gaz::GEO_GAS as i32 * 2; // geyser pur sous la centrale
     assert!(lo >= base / 2 - 10 && lo <= base / 2 + 40, "creux {lo}");
     assert!(hi <= base * 3 / 2 + 10 && hi >= base * 3 / 2 - 40, "crête {hi}");
     assert_eq!(w.buildings[g].fuel, 0, "rien n'a brûlé");

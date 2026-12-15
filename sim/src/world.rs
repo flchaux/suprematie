@@ -648,7 +648,7 @@ pub struct Building {
     pub lot: u16,
     /// générateur : combustible en réserve, en kW × ticks (voir FUEL_HYDROCARBON)
     pub fuel: i32,
-    /// générateur : alerte déjà donnée (0 aucune, 1 moins d'une minute, 2 à sec)
+    /// générateur : alerte « à sec » (0 aucune, 1 de nouveau alimenté mais pas encore à moitié plein, 2 donnée)
     pub fuel_alert: u8,
     /// bras : compteur de tour de rôle (ordonnancement à pas pondérés)
     pub pass: u64,
@@ -868,8 +868,7 @@ pub const EV_GIFT: i32 = 18;
 pub const EV_ATTACKED: i32 = 19;
 /// Usine à l'arrêt faute de composants depuis 10 s : joueur, x, y (centre), premier composant manquant.
 pub const EV_FACTORY_STARVED: i32 = 20;
-/// générateur : moins d'une minute de combustible à la charge actuelle [joueur, x, y, type]
-pub const EV_FUEL_LOW: i32 = 41;
+// (41 : ancien EV_FUEL_LOW, « moins d'une minute de combustible », retiré le 15 décembre 2026 ; numéro à ne pas reprendre)
 /// générateur à sec : sa zone s'éteint [joueur, x, y, type]
 pub const EV_FUEL_DRY: i32 = 42;
 /// nid détruit : le joueur a gagné des fragments d'énergie (a : joueur, e : nombre)
@@ -976,6 +975,9 @@ pub struct World {
     /// Transhumants : réseaux de transfert (dérivés, recalculés quand un de leurs bâtiments apparaît ou disparaît ;
     /// voir transfert.rs)
     pub tnets: crate::transfert::TNets,
+    /// réseaux de gaz (tuyaux, extracteurs sur un geyser, centrales géothermiques ; dérivés, recalculés quand l'un
+    /// d'eux est posé, achevé ou retiré ; voir gaz.rs)
+    pub gas: crate::gaz::GasNets,
     /// Transhumants : épaves ramenées par les mécanos, gardées dans les ateliers (dans l'ordre d'arrivée), et numéro
     /// de la prochaine (voir mecano.rs)
     pub hulks: Vec<crate::mecano::Hulk>,
@@ -1118,6 +1120,7 @@ impl World {
             arks: Vec::new(),
             flock: Vec::new(),
             tnets: crate::transfert::TNets { dirty: true, ..Default::default() },
+            gas: crate::gaz::GasNets { dirty: true, ..Default::default() },
             hulks: Vec::new(),
             hulk_seq: 0,
             smokes: Vec::new(),
@@ -1426,6 +1429,8 @@ impl World {
         crate::combat::cleanup_dead(self);
         crate::flow::process_dirty(self);
         crate::transfert::ensure(self);
+        // réseaux de gaz à jour pour l'affichage (fiche, icônes de diagnostic) ; dérivés, sans effet sur la partie
+        crate::gaz::ensure(self);
         if self.tick.is_multiple_of(10) {
             self.update_vis_all();
         }

@@ -16,7 +16,6 @@ export type JKind =
   | "research"
   | "factoryStalled" // usine à l'arrêt faute de composants
   | "machineStalled" // fabricant à l'arrêt faute d'ingrédient
-  | "fuelLow"
   | "fuelDry"
   | "wellFloor" // puits d'hydrocarbure au plancher
   | "oreEmpty" // gisement de minerai vidé : son extracteur s'arrête
@@ -48,13 +47,13 @@ export type Family = "combat" | "eco" | "other";
 
 const SEV: Record<JKind, Severity> = {
   attack: "alert", cmdAttack: "alert", unitLost: "alert", buildingLost: "alert", nuke: "alert", orbital: "alert", fuelDry: "alert", eliminated: "alert", drying: "alert", worm: "alert", invasion: "alert",
-  factoryStalled: "warn", machineStalled: "warn", fuelLow: "warn", wellFloor: "warn", oreEmpty: "warn", oreLow: "info", allyAttack: "warn", power: "warn", spent: "warn", water: "warn",
+  factoryStalled: "warn", machineStalled: "warn", wellFloor: "warn", oreEmpty: "warn", oreLow: "info", allyAttack: "warn", power: "warn", spent: "warn", water: "warn",
   built: "good", research: "good", eppz: "good", tamed: "good", behemoth: "good", modDone: "good", shards: "good", gift: "good", wormKilled: "good", tripodKilled: "good",
   ping: "info", empMine: "info", shapedMine: "info",
 };
 const FAMILY: Record<JKind, Family> = {
   attack: "combat", cmdAttack: "combat", unitLost: "combat", buildingLost: "combat", nuke: "combat", orbital: "combat", eliminated: "combat", behemoth: "combat", ping: "combat", worm: "combat", wormKilled: "combat", invasion: "combat", tripodKilled: "combat", empMine: "combat", shapedMine: "combat",
-  factoryStalled: "eco", machineStalled: "eco", fuelLow: "eco", fuelDry: "eco", wellFloor: "eco", oreEmpty: "eco", oreLow: "eco", allyAttack: "combat", power: "eco", spent: "eco", water: "eco", drying: "eco", built: "eco", research: "eco", modDone: "eco", shards: "eco", eppz: "eco", tamed: "eco", gift: "eco",
+  factoryStalled: "eco", machineStalled: "eco", fuelDry: "eco", wellFloor: "eco", oreEmpty: "eco", oreLow: "eco", allyAttack: "combat", power: "eco", spent: "eco", water: "eco", drying: "eco", built: "eco", research: "eco", modDone: "eco", shards: "eco", eppz: "eco", tamed: "eco", gift: "eco",
 };
 export const severityOf = (k: JKind): Severity => SEV[k];
 export const familyOf = (k: JKind): Family => FAMILY[k];
@@ -113,7 +112,6 @@ export function groupKey(e: JEvent): string {
     case "factoryStalled":
     case "machineStalled":
       return `${e.kind}:${e.item ?? -1}`;
-    case "fuelLow":
     case "fuelDry":
       return `${e.kind}:${e.sub ?? -1}`;
     case "ping":
@@ -263,8 +261,6 @@ export function entryText(e: JEntry, nm: JNames): string {
       return `${n > 1 ? `${n} usines à l'arrêt` : "Usine à l'arrêt"} : il manque ${nm.item(e.item).toLowerCase()}`;
     case "machineStalled":
       return `${n > 1 ? `${n} machines à l'arrêt (${subList(e.subs, nm.building)})` : `${nm.building(first)} à l'arrêt`} : il manque ${nm.item(e.item).toLowerCase()}`;
-    case "fuelLow":
-      return `${nm.building(first)} : moins d'une minute de combustible`;
     case "fuelDry":
       return `${nm.building(first)} à sec : sa zone électrique est éteinte`;
     case "wellFloor":

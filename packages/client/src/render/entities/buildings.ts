@@ -47,8 +47,14 @@ const LIFT_DASH_SPAN = FLOOR_H + 0.1;
 /** Teinte vive de chaque ressource extraite (plus lisible que la couleur d'objet, souvent terne). */
 const ORE_TINTS: Record<string, number> = { iron_ore: 0x6f9be0, copper_ore: 0xf07a2a, silicon: 0xf2e6b0, hydrocarbon: 0xa050e0, crystal: 0x40f0ff, metal_ore: 0xb09070 };
 const oreCache = new Map<number, THREE.Color>();
+/** Sorte de gisement des geysers (`GEYSER` dans sim/src/data.rs) : un extracteur posé dessus tire du gaz. */
+const GEYSER = 250;
+/** teinte du gaz des geysers sur un extracteur (vapeur pâle) */
+const GAS_TINT = new THREE.Color(0xcfe6ee);
+
 function oreTint(item: number, data: GameData): THREE.Color | null {
   if (!item || item === 255) return null;
+  if (item === GEYSER) return GAS_TINT;
   let c = oreCache.get(item);
   if (!c) {
     const it = data.items[item];
@@ -95,6 +101,9 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
   };
   // murs : case -> équipe, pour relier chaque mur à ses voisins du même camp par des pans fins
   const walls = new Map<number, number>();
+  // gaz : case -> joueur, des tuyaux et des bâtiments qu'ils raccordent (extracteur sur un geyser, centrale
+  // géothermique) ; chaque tuyau tire un raccord vers ses voisins du même joueur (réseaux de gaz, sim/src/gaz.rs)
+  const gasCells = new Map<number, number>();
   // portails (types) et ouverture complète de leurs battants (ticks), fraction du tick en cours
   const gateKinds = e.data.wallGates ?? [];
   const gateSteps = e.data.gateOpenTicks ?? 8;
@@ -114,6 +123,11 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
     const bd = e.data.buildings[buf[o + 1] & 0xff];
     const cls = bd?.cls;
     if (cls === BClass.Wall) walls.set(buf[o + 2] >>> 0, teamOf((buf[o + 1] >> 8) & 0xff));
+    else if (cls === BClass.Pipe || bd?.key === "geothermal" || (cls === BClass.Extractor && (buf[o + 5] & 0xff) === GEYSER)) {
+      const bx = buf[o + 2] & 0xffff;
+      const bz = (buf[o + 2] >>> 16) & 0xffff;
+      for (let dz = 0; dz < bd!.h; dz++) for (let dx = 0; dx < bd!.w; dx++) gasCells.set(((bx + dx) | ((bz + dz) << 16)) >>> 0, (buf[o + 1] >> 8) & 0xff);
+    }
     // Souche : cases des racines et des graines-mères (poteaux du réseau) -> joueur + 1
     else if (bd && bd.race === 1 && bd.supply > 0) {
       const bx = buf[o + 2] & 0xffff;
@@ -363,6 +377,21 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
         seg.body!.mesh.setMatrixAt(seg.n, tmpM2);
         setTeamColor(seg.body!, seg.n, c);
         seg.n++;
+      }
+    }
+    // tuyau de gaz : un raccord vers chaque voisin (est, sud, ouest, nord) du réseau de gaz du même joueur
+    if (def.cls === BClass.Pipe && e.pipeSeg) {
+      const ps = e.pipeSeg;
+      for (let d = 0; d < 4; d++) {
+        const nx = bx + [1, 0, -1, 0][d];
+        const nz = bz + [0, 1, 0, -1][d];
+        if (nx < 0 || nz < 0 || gasCells.get((nx | (nz << 16)) >>> 0) !== owner) continue;
+        ps.ensure(ps.n + 1);
+        tmpQ2.setFromAxisAngle(UP, (-d * Math.PI) / 2);
+        tmpM2.compose(tmpV.set(cx, y, cz), tmpQ2, tmpS.set(ps.scale, sy * (ps.scale / sc), ps.scale));
+        ps.body!.mesh.setMatrixAt(ps.n, tmpM2);
+        setTeamColor(ps.body!, ps.n, c);
+        ps.n++;
       }
     }
     // extracteur : pièces teintées selon la ressource exploitée

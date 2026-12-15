@@ -4,6 +4,17 @@
 use super::*;
 
 pub(super) fn tick_extractor(w: &mut World, b: usize) {
+    // extracteur sur un geyser : son gaz part par les tuyaux vers les centrales géothermiques (gaz.rs, compté par le
+    // réseau à chaque tick) ; il ne sort aucun objet et n'a pas besoin d'électricité. Il travaille quand une centrale
+    // reçoit son gaz.
+    if crate::gaz::is_gas_well(&w.buildings[b]) {
+        crate::gaz::ensure(w);
+        let on = !crate::gaz::well_unused(w, b) && crate::gaz::source_gas(w, &w.buildings[b]) > 0;
+        let bb = &mut w.buildings[b];
+        bb.working = on;
+        bb.wake = w.tick + 20;
+        return;
+    }
     let owner = w.buildings[b].owner as usize;
     // foreuse nomade : minerai métallique dès que la Fonte mixte est acquise
     if w.buildings[b].kind == B_T_DRILL {
@@ -147,7 +158,7 @@ pub fn crafter_speed(bb: &Building) -> u32 {
 pub fn power_need(bb: &Building) -> i32 {
     match bb.def().class {
         BClass::Crafter => crafter_power(bb),
-        BClass::Extractor if bb.recipe == HYDROCARBON => 0,
+        BClass::Extractor if matches!(bb.recipe, HYDROCARBON | GEYSER) => 0,
         BClass::Extractor => {
             let lvl = &EXTRACTOR_LEVELS[(bb.level as usize).min(EXTRACTOR_LEVELS.len() - 1)];
             (bb.def().power_use as i64 * lvl.power as i64 / 100 * clock_power(bb) as i64 / 1000) as i32 * crate::ameliorations::module_power(bb) / 100

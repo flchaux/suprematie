@@ -52,9 +52,27 @@ pub(super) fn refueled(bb: &mut Building) {
     }
 }
 
-/// Réservoir d'un générateur (kW × ticks), spécialité d'un générateur nomade comprise.
+/// Réservoir d'un générateur (kW × ticks), spécialité d'un générateur nomade comprise ; la centrale d'appoint a
+/// `PEAKER_TANK` fois celui d'un générateur.
 pub fn tank_of(bb: &Building) -> i32 {
-    fuel_tank(bb.kind) * crate::ameliorations::tank_mult(bb)
+    fuel_tank(bb.kind) * crate::ameliorations::tank_mult(bb) * if peaker(bb) { PEAKER_TANK } else { 1 }
+}
+
+// ---------- Centrale d'appoint ----------
+//
+// La centrale d'appoint (ancienne centrale à hydrocarbure, `B_HYDRO`) ne partage pas la charge de sa zone avec les
+// autres sources : elle ne fournit que ce qu'elles ne couvrent pas (creux de la géothermie, pointes de demande,
+// générateurs à sec) et ne brûle rien tant que la zone est couverte. Son grand réservoir en fait la réserve de la
+// zone. Elle donne son combustible aux générateurs collés (machines jumelles) mais n'en reçoit pas d'eux.
+
+/// Réservoir de la centrale d'appoint, en réservoirs de générateur (20 unités chacun) : 200 hydrocarbures, deux
+/// minutes à pleine puissance.
+pub const PEAKER_TANK: i32 = 10;
+
+/// Centrale d'appoint : elle ne produit que ce qui manque à sa zone (`power_tick`).
+#[inline]
+pub fn peaker(bb: &Building) -> bool {
+    bb.kind == B_HYDRO
 }
 
 /// Réservoir d'un type de générateur (kW × ticks).
@@ -62,10 +80,10 @@ pub fn fuel_tank(kind: u16) -> i32 {
     FUEL_TANK_UNITS * if kind == B_CRYSTAL_REACTOR { FUEL_CELL / 4 } else { FUEL_HYDROCARBON }
 }
 
-/// Le bâtiment a-t-il besoin d'électricité ? (un extracteur sur un gisement d'hydrocarbure n'en a pas)
+/// Le bâtiment a-t-il besoin d'électricité ? (un extracteur sur un gisement d'hydrocarbure ou sur un geyser n'en a pas)
 #[inline]
 pub fn needs_power(bb: &Building) -> bool {
-    bb.def().power_use > 0 && !(bb.def().class == BClass::Extractor && bb.recipe == HYDROCARBON)
+    bb.def().power_use > 0 && !(bb.def().class == BClass::Extractor && matches!(bb.recipe, HYDROCARBON | GEYSER))
 }
 
 /// Générateur : un dépôt collé l'alimente depuis son stock (1 unité de combustible par
@@ -175,14 +193,41 @@ pub fn gen_now(w: &World, bb: &Building) -> i32 {
     }
 }
 
-/// Puissance que le générateur `b` fournit en ce moment (kW) : sa part de la charge de sa zone.
+/// Puissance que le générateur `b` fournit en ce moment (kW) : sa part de la charge de sa zone (centrale d'appoint :
+/// sa part de ce que les autres sources ne couvrent pas, voir `power_tick`).
 pub fn gen_output(w: &World, b: usize) -> i32 {
     let bb = &w.buildings[b];
     let Some(n) = w.nets.get(bb.net as usize) else { return 0 };
     if bb.net == 0 || n.prod <= 0 {
         return 0;
     }
-    (gen_now(w, bb) as i64 * (n.demand.min(n.prod)) as i64 / n.prod as i64) as i32
+    let (base, peak) = split_cap(w, &n.gens);
+    let now = gen_now(w, bb) as i64;
+    let demand = n.demand as i64;
+    if peaker(bb) {
+        let used = (demand - base).clamp(0, peak);
+        if peak > 0 { (now * used / peak) as i32 } else { 0 }
+    } else {
+        let used = demand.min(base);
+        if base > 0 { (now * used / base) as i32 } else { 0 }
+    }
+}
+
+/// Production possible des générateurs `gens` en ce moment (kW) : celle des sources de base, celle des centrales
+/// d'appoint.
+fn split_cap(w: &World, gens: &[u32]) -> (i64, i64) {
+    let (mut base, mut peak) = (0i64, 0i64);
+    for &g in gens {
+        let bb = &w.buildings[g as usize];
+        if bb.alive {
+            if peaker(bb) {
+                peak += gen_now(w, bb) as i64;
+            } else {
+                base += gen_now(w, bb) as i64;
+            }
+        }
+    }
+    (base, peak)
 }
 
 /// Rayon de la zone électrique d'un bâtiment (cases autour de son emprise ; 0 : pas un poteau). Le
@@ -221,6 +266,9 @@ pub fn max_supply() -> i32 {
 
 pub fn rebuild_power(w: &mut World) {
     w.power_dirty = false;
+    // gaz de ce tick (puissance des centrales géothermiques, comptée ci-dessous) : le même sur tous les clients, même
+    // juste après un chargement (les réseaux de gaz ne sont pas sauvegardés)
+    crate::gaz::tick(w);
     // Souche : réserves des réseaux de racines, partagées entre les nouveaux réseaux (voir souche.rs)
     let pools = crate::souche::old_pools(w);
     let np = w.players.len();
@@ -393,6 +441,8 @@ pub fn rebuild_power(w: &mut World) {
 /// Un tick du réseau : seuls les générateurs qui ont du combustible produisent (le nomade à sec, sa réserve) ; ils
 /// brûlent leur part de la charge (au prorata de leur puissance), donc d'autant plus vite que la zone consomme.
 pub fn power_tick(w: &mut World) {
+    // gaz des geysers : la part de chaque centrale géothermique à ce tick (gaz.rs)
+    crate::gaz::tick(w);
     for p in w.players.iter_mut() {
         p.power_prod = 0;
         p.power_use = 0;
@@ -410,23 +460,26 @@ pub fn power_tick(w: &mut World) {
             continue;
         }
         let gens = std::mem::take(&mut w.nets[ni].gens);
-        let mut cap = 0i64;
-        for &g in &gens {
-            let bb = &w.buildings[g as usize];
-            if bb.alive {
-                cap += gen_now(w, bb) as i64;
-            }
-        }
+        // sources de base (elles se partagent la charge au prorata de leur puissance) et centrales d'appoint (elles
+        // ne fournissent que ce que les sources de base ne couvrent pas)
+        let (base, peak) = split_cap(w, &gens);
+        let cap = base + peak;
         let demand = w.nets[ni].demand_next as i64;
         if cap > 0 && demand > 0 {
-            let used = demand.min(cap);
+            let used = demand.min(base);
+            let used_peak = (demand - base).clamp(0, peak);
             for &g in &gens {
                 let bb = &mut w.buildings[g as usize];
                 // la géothermie (et la turbine à vapeur sur un geyser) ne brûle rien
                 if bb.alive && bb.fuel > 0 && !no_fuel(bb) {
+                    let (part, of) = if peaker(bb) { (used_peak, peak) } else { (used, base) };
+                    // centrale d'appoint au repos (la zone est couverte sans elle) : elle ne brûle rien
+                    if part <= 0 || of <= 0 {
+                        continue;
+                    }
                     // turbine sobre des Transhumants : moitié moins
                     let lean = crate::ameliorations::fit(bb) == crate::ameliorations::M_GEN_LEAN;
-                    let burn = (power_prod_of(bb) as i64 * used / cap / if lean { 2 } else { 1 }).max(1) as i32;
+                    let burn = (power_prod_of(bb) as i64 * part / of / if lean { 2 } else { 1 }).max(1) as i32;
                     bb.fuel = (bb.fuel - burn).max(0);
                     let (owner, kind) = (bb.owner as i32, bb.kind as i32);
                     let (cx, cy) = bb.center();
@@ -437,10 +490,6 @@ pub fn power_tick(w: &mut World) {
                             bb.fuel_alert = 2;
                             w.ev(EV_FUEL_DRY, owner, cx, cy, kind);
                         }
-                    } else if bb.fuel_alert == 0 && (bb.fuel as i64) < burn as i64 * 1200 {
-                        // moins d'une minute à cette charge
-                        bb.fuel_alert = 1;
-                        w.ev(EV_FUEL_LOW, owner, cx, cy, kind);
                     }
                 }
             }
@@ -581,12 +630,14 @@ pub fn fuel_power_state(w: &World, b: usize) -> u8 {
     }
 }
 
-/// Production d'un générateur en ce moment (kW) : sa puissance nominale, ou, pour une centrale
-/// géothermique et un générateur nomade à turbine à vapeur sur un geyser, celle du geyser.
+/// Production d'un générateur en ce moment (kW) : sa puissance nominale ; pour une centrale géothermique, sa part du
+/// gaz de son réseau (gaz.rs, cadence comprise) ; pour un générateur nomade à turbine à vapeur sur un geyser, celle du
+/// geyser.
 pub fn gen_prod(w: &World, bb: &Building) -> i32 {
-    let p = if bb.kind == B_GEOTHERMAL {
-        geo_output(w, bb)
-    } else if crate::ameliorations::steam(bb) {
+    if bb.kind == B_GEOTHERMAL {
+        return crate::gaz::plant_output(w, bb);
+    }
+    let p = if crate::ameliorations::steam(bb) {
         geyser_wave(w, bb, power_prod_of(bb) as i64 * purity_of(bb) as i64 / 100)
     } else {
         power_prod_of(bb)
@@ -610,17 +661,9 @@ pub fn no_fuel(bb: &Building) -> bool {
 /// Période (ticks) de l'ondulation d'un geyser : une minute.
 pub const GEO_PERIOD: u32 = 1200;
 
-/// Centrale géothermique : puissance nominale × pureté du geyser, qui ondule de 50 % à 150 % sur une
-/// minute (moyenne 100 %), chaque geyser avec son propre décalage.
-pub fn geo_output(w: &World, bb: &Building) -> i32 {
-    if !bb.complete() || bb.upgrade > 0 {
-        return 0;
-    }
-    geyser_wave(w, bb, bb.def().power_prod as i64 * purity_of(bb) as i64 / 100)
-}
-
 /// Puissance `base` d'un bâtiment sur un geyser à cet instant : de 50 % à 150 % en triangle sur `GEO_PERIOD`, avec le
-/// décalage propre à la position du bâtiment (centrale géothermique, générateur nomade à turbine à vapeur).
+/// décalage propre à la position du bâtiment (gaz d'un extracteur ou d'une centrale géothermique posés sur un geyser,
+/// voir gaz.rs ; générateur nomade à turbine à vapeur).
 pub fn geyser_wave(w: &World, bb: &Building, base: i64) -> i32 {
     let t = (w.tick + crate::rng::hash3(bb.x, bb.y, 0x6e0) % GEO_PERIOD) % GEO_PERIOD;
     let half = GEO_PERIOD / 2;

@@ -30,7 +30,7 @@ Six paliers de recherche, chacun avec son lot. Une recherche d'un palier demande
 | Palier | Lot de recherche | Ingrédients du lot | Débloque notamment |
 | --- | --- | --- | --- |
 | 1 | Données mécaniques | engrenages, plaques de cuivre | assembleurs, tourelle légère, radar, rail et gare |
-| 2 | Données électroniques | circuits, bras | usine aérienne, centrale à hydrocarbure, artillerie mobile, appareils légers, robot mitrailleur, tourelle lance-flammes |
+| 2 | Données électroniques | circuits, bras | usine aérienne, centrale d'appoint, artillerie mobile, appareils légers, robot mitrailleur, tourelle lance-flammes |
 | 3 | Données militaires | munitions, acier | usine navale, marcheurs d'assaut, chars glisseurs, char incendiaire, canonnières, bombardiers, trains blindés, station de réparation, mur blindé, défense antimissile tactique |
 | 4 | Données avancées | processeurs, composites | boucliers, canons à ions (et tourelle à ions), marcheurs de siège, plateforme de transfert, raffinage du cristal, lanceur de missiles tactiques |
 | 5 | Données cristallines | cristal raffiné, processeurs | robots de choc et char lourd, porte de transit, bouclier de zone, missile stratégique, réacteur à cristal, tourelle laser |
@@ -347,8 +347,9 @@ Les bâtiments de production viennent de Factorio, les bâtiments militaires de 
 | Générateur | Crée une zone électrique, brûle de l'hydrocarbure ou du carburant | 0 |
 | Relais | Étend une zone électrique (petite zone) et relie les zones | 0 |
 | Relais logistique | Étend le réseau des dépôts : ses drones portent, depuis les dépôts reliés de relais en relais, ce qui manque aux chantiers, usines et générateurs de sa zone (voir economie.md) | 1 |
-| Centrale à hydrocarbure | Grosse production d'énergie, brûle de l'hydrocarbure ou du carburant | 2 |
-| Centrale géothermique | Posée sur un geyser, produit sans combustible une énergie qui ondule | 2 |
+| Centrale d'appoint | Réserve de secours (200 hydrocarbures) : ne produit que ce que les autres sources de sa zone ne couvrent pas (voir energie.md) | 2 |
+| Centrale géothermique | Brûle sans combustible le gaz des geysers, qui ondule : celui que lui portent les tuyaux, ou celui du geyser sous elle | 2 |
+| Tuyau de gaz | Porte le gaz d'un extracteur posé sur un geyser aux centrales géothermiques (voir energie.md) | 2 |
 
 ### Militaire
 

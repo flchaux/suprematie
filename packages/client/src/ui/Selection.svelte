@@ -7,6 +7,7 @@
   import { client } from "../game/client.ts";
   import { unitMatchup, BClass, RECIPE_NONE, ADN, SEVE, SELS, EAU, PACK1, HYDROCARBON, ENERGY_CELL, RACE_TRANSH, LAST_RAW, pausableClass, recipeIn } from "@supreme/shared";
   import { recipeOfRace } from "../game/research.ts";
+  import { GEYSER, gasOf, gasNetText, gasLost } from "../game/gas.ts";
   import { recipeSheet, type CrafterInfo } from "../game/recipeSheet.ts";
   import Item from "./Item.svelte";
   import Cost from "./Cost.svelte";
@@ -150,7 +151,7 @@
       const l = info.level ?? 0;
       const n = (d.extractorLevels ?? [])[l + 1];
       if (!n) return null;
-      return { label: `Améliorer au niveau ${l + 2}`, cost: n.cost, tech: n.tech, time: n.time ?? 0, gain: `vitesse ×${(n.speed / 100).toFixed(1)}, énergie ×${(n.power / 100).toFixed(1)}` };
+      return { label: `Améliorer au niveau ${l + 2}`, cost: n.cost, tech: n.tech, time: n.time ?? 0, gain: info.recipe === GEYSER ? `gaz ×${(n.speed / 100).toFixed(1)}` : `vitesse ×${(n.speed / 100).toFixed(1)}, énergie ×${(n.power / 100).toFixed(1)}` };
     }
     if (bdef.key === "furnace" && d.furnaceLevels) {
       const l = info.level ?? 0;
@@ -247,7 +248,7 @@
     if (paused) return { text: "En pause : ni énergie, ni ingrédients, ni production ; il reprendra là où il en était", kind: "paused" };
     if (info.upgrade > 0) return { text: `Amélioration en cours ${Math.floor(info.upgrade / 10)} % (${bdef.key === "main_generator" ? "toujours en service" : layer ? "elle pond toujours" : "arrêté"} pendant le chantier)`, kind: "build" };
     // un extracteur sur un gisement d'hydrocarbure n'a pas besoin d'électricité
-    const powered = bdef.powerUse > 0 && !(bdef.cls === BClass.Extractor && info.recipe === HYDROCARBON);
+    const powered = bdef.powerUse > 0 && !(bdef.cls === BClass.Extractor && (info.recipe === HYDROCARBON || info.recipe === GEYSER));
     // appoint : il brûle le combustible reçu en trop (hydrocarbure, carburant, cellule d'énergie ; sim use_power_fueled)
     if (powered && info.fuelPower === 2) return { text: info.net ? "Réseau insuffisant : complété par le combustible qu'il reçoit en trop" : "Hors zone : alimenté par le combustible qu'il reçoit en trop", kind: "good" };
     if (powered && !info.net) return { text: "Hors zone électrique : rapprochez-le d'un générateur ou d'un relais" + (info.fuelPower === 1 ? ", ou livrez-lui plus de combustible qu'il n'en consomme" : ""), kind: "warn" };
@@ -257,6 +258,13 @@
     // module des Transhumants : amélioration en cours d'installation
     if (info.transh?.mods?.job) return { text: `Installation d'une amélioration${bdef.cls === BClass.Depot || bdef.cls === BClass.Power ? " (toujours en service)" : " : à l'arrêt jusqu'à la fin"}`, kind: "build" };
     if (bdef.cls === BClass.Power && !["geothermal", "eppz_socket", "ark_dock"].includes(bdef.key) && !info.transh?.steam && (info.fuel ?? 0) <= 0 && info.build >= 65536) return { text: "Sans combustible : il ne produit rien", kind: "warn" };
+    // gaz des geysers (sim/src/gaz.rs) : centrale sans source, extracteur sans centrale
+    if (bdef.key === "geothermal" && info.build >= 65536 && !gasOf(info)[2]) return { text: "Sans gaz : reliez-la par des tuyaux de gaz à un extracteur posé sur un geyser", kind: "warn" };
+    if (bdef.cls === BClass.Extractor && info.recipe === GEYSER && info.build >= 65536) {
+      const g = gasOf(info);
+      if (!g[3]) return { text: "Aucune centrale géothermique reliée : posez des tuyaux de gaz jusqu'à une centrale", kind: "warn" };
+      if (info.working) return { text: `En marche : ${g[5]} kW de gaz vers ${g[3] > 1 ? `${g[3]} centrales` : "la centrale"}`, kind: "good" };
+    }
     if (bdef.cls === BClass.Crafter && info.recipe !== RECIPE_NONE && !info.working) {
       const r = recipeIn(d, sb!.kind, d.recipes[info.recipe]);
       if (info.out + r.output[1] > Math.max(4, r.output[1] * 3)) return { text: `Sortie bloquée : ${d.items[r.output[0]].name} n'est pas emporté`, kind: "warn" };
@@ -279,7 +287,7 @@
       if (miss.length) return { text: `En attente de : ${miss.join(", ")} (${how})`, kind: "warn" };
     }
     if (bdef.cls === BClass.Lab && !info.working && ui.research) return { text: `En attente ${bdef.race === 1 ? "d'ADN" : bdef.race === 2 ? "de relevés" : "de lots de recherche"}`, kind: "warn" };
-    const low = bdef.powerUse > 0 && !(bdef.cls === BClass.Extractor && info.recipe === HYDROCARBON) && info.sat < 900 ? ` · énergie ${Math.round((info.sat / 1024) * 100)} %` : "";
+    const low = bdef.powerUse > 0 && !(bdef.cls === BClass.Extractor && (info.recipe === HYDROCARBON || info.recipe === GEYSER)) && info.sat < 900 ? ` · énergie ${Math.round((info.sat / 1024) * 100)} %` : "";
     // en marche : performance de la dernière minute (débit réel rapporté au maximum de la machine)
     const perf = info.flowMax > 0 && (bdef.cls === BClass.Crafter || bdef.cls === BClass.Extractor) ? Math.min(100, Math.round((info.flow / info.flowMax) * 100)) : null;
     const perfTxt = perf !== null ? ` · ${perf} % de performance sur la dernière minute` : "";
@@ -639,12 +647,21 @@
         <div class="upbar"><span style="width: {or[1] > 0 ? Math.min(100, (or[0] / or[1]) * 100) : 0}%"></span></div>
         {#if or[0] <= 0}<div class="status warn"><span class="led"></span>Gisement épuisé : l'extracteur est à l'arrêt. Ouvrez un autre gisement, ou creusez plus profond (Forage profond).</div>{/if}
       {/if}
-      {#if (bdef.key === "geothermal" || info.transh?.steam) && info.build >= 65536}
+      {#if bdef.key === "geothermal" && info.build >= 65536}
         {@const out = info.genOut ?? 0}
-        {@const purity = info.transh?.steam ? info.transh.geyser : info.purity || 100}
-        {@const base = Math.round(((info.transh?.steam ? info.transh.kw : bdef.powerProd) * purity * (info.clock ?? 100)) / 10000)}
+        {@const g = gasOf(info)}
+        <div class="row small"><span class="kicker">Fournit</span> <span class="num">{out}</span> / <span class="num">{Math.round((bdef.powerProd * (info.clock ?? 100)) / 100)}</span> kW <span class="dim">· selon le gaz reçu, qui ondule avec les geysers</span></div>
+        {#if g[2]}
+          <div class="row small" title="Tuyaux, extracteurs posés sur un geyser et centrales géothermiques qui se touchent par un côté"><span class="kicker">Réseau de gaz</span> <span>{gasNetText(g)}</span></div>
+          {#if gasLost(g)}<span class="dim small">Gaz perdu : <span class="num">{gasLost(g)}</span> kW de plus que ses centrales n'en brûlent. Une centrale de plus sur ce réseau le changerait en électricité.</span>{/if}
+        {/if}
+        <span class="dim small">Aucune combustion : brûle le gaz des geysers que lui portent les tuyaux, ou celui du geyser sous elle.</span>
+      {:else if info.transh?.steam && info.build >= 65536}
+        {@const out = info.genOut ?? 0}
+        {@const purity = info.transh.geyser}
+        {@const base = Math.round((info.transh.kw * purity * (info.clock ?? 100)) / 10000)}
         <div class="row small"><span class="kicker">Fournit</span> <span class="num">{out}</span> kW <span class="dim">· de <span class="num">{Math.round(base / 2)}</span> à <span class="num">{Math.round(base * 1.5)}</span> kW selon le geyser</span></div>
-        <span class="dim small">Moyenne : <span class="num">{base}</span> kW{#if info.transh?.steam} · turbine à vapeur sur un geyser {purity >= 200 ? "pur" : purity <= 50 ? "impur" : "normal"} : aucune combustion{/if}</span>
+        <span class="dim small">Moyenne : <span class="num">{base}</span> kW · turbine à vapeur sur un geyser {purity >= 200 ? "pur" : purity <= 50 ? "impur" : "normal"} : aucune combustion</span>
       {:else if (bdef.key === "eppz_socket" || bdef.key === "ark_dock") && info.build >= 65536}
         {@const out = info.genOut ?? 0}
         <div class="row small"><span class="kicker">Fournit</span> <span class="num">{out}</span> / <span class="num">{Math.round((bdef.powerProd * (info.clock ?? 100)) / 100)}</span> kW</div>
@@ -670,13 +687,17 @@
           {@const lv = Math.min(info.level ?? 0, ml.length - 1)}
           <div class="row small"><span class="kicker">Zone</span> <span class="num">{ml[lv].supply}</span> cases autour <span class="dim">· niveau {lv + 1}/{ml.length}</span></div>
         {/if}
-        <span class="dim small">Brûle {cell ? "des cellules d'énergie" : "de l'hydrocarbure, ou du carburant (5 fois plus d'énergie)"}, d'autant plus vite que sa zone consomme.</span>
+        {#if bdef.key === "hydro_plant"}
+          <span class="dim small">Centrale d'appoint : ne produit que ce que les autres sources de sa zone ne couvrent pas{out <= 0 ? " ; au repos, elle ne brûle rien" : ""}. Brûle de l'hydrocarbure, ou du carburant (5 fois plus d'énergie).</span>
+        {:else}
+          <span class="dim small">Brûle {cell ? "des cellules d'énergie" : "de l'hydrocarbure, ou du carburant (5 fois plus d'énergie)"}, d'autant plus vite que sa zone consomme.</span>
+        {/if}
       {/if}
       {#if flow && bdef.cls !== BClass.Crafter && bdef.cls !== BClass.Extractor}
         <div class="row small" title="Produit sur la dernière minute"><span class="kicker">Dernière minute</span> {#if flow.item}<Item id={flow.item} size={16} />{/if} <span class="num">{flow.v.toFixed(1)}</span> {flow.unit}/min{#if flow.pct !== null} <span class="num pct" class:good={flow.pct >= 90} class:warn={flow.pct < 50}>{flow.pct} %</span> <span class="dim">du max ({flow.max.toFixed(1)}/min)</span>{/if}</div>
       {/if}
       {#if info.twins}
-        <div class="row small twins" title="Les machines identiques collées se partagent leur contenu"><span class="kicker">Jumelée</span> {bdef.cls === BClass.Crafter ? "ingrédients et produits partagés" : bdef.cls === BClass.Power ? "combustible partagé" : "ingrédients partagés"} avec {bdef.cls === BClass.Power ? (info.twins === 1 ? "le générateur collé" : `${info.twins} générateurs collés`) : info.twins === 1 ? "la machine collée" : `${info.twins} machines collées`}</div>
+        <div class="row small twins" title="Les machines identiques collées se partagent leur contenu"><span class="kicker">Jumelée</span> {bdef.cls === BClass.Crafter ? "ingrédients et produits partagés" : bdef.key === "hydro_plant" ? "donne son combustible, sans en recevoir," : bdef.cls === BClass.Power ? "combustible partagé" : "ingrédients partagés"} avec {bdef.cls === BClass.Power ? (info.twins === 1 ? "le générateur collé" : `${info.twins} générateurs collés`) : info.twins === 1 ? "la machine collée" : `${info.twins} machines collées`}</div>
       {/if}
       {#if belt}
         {@const slots = belt.tiles ? belt.cap / belt.tiles : 4}
@@ -927,6 +948,24 @@
                 <button class="icon-btn num" class:on={(info.keep ?? 100) === k} disabled={!mine} title={`Laisser ${k} de chaque objet au stock`} onclick={() => client.setSurplusSelected(true, k)}>{k}</button>
               {/each}
             </div>
+          {/if}
+        {/if}
+      {:else if bdef.cls === BClass.Pipe}
+        {@const g = gasOf(info)}
+        {#if g[2] || g[3]}
+          <div class="row small" title="Tuyaux, extracteurs posés sur un geyser et centrales géothermiques qui se touchent par un côté"><span class="kicker">Réseau de gaz</span> <span>{gasNetText(g)}</span></div>
+          <div class="row small"><span class="kicker">Gaz</span> <b class="num">{g[0]}</b> kW <span class="dim">· les centrales en brûlent <span class="num">{g[1]}</span> kW au plus</span></div>
+        {:else}
+          <span class="dim small">Relié à aucun extracteur sur un geyser ni à aucune centrale géothermique.</span>
+        {/if}
+      {:else if bdef.cls === BClass.Extractor && info.recipe === GEYSER}
+        {@const g = gasOf(info)}
+        <div class="row"><span class="kicker">Extrait</span> du gaz du geyser <span class="dim small">· sans électricité</span></div>
+        {#if info.build >= 65536}
+          <div class="row small"><span class="kicker">Gaz</span> <b class="num">{g[5]}</b> kW <span class="dim">· ondule avec le geyser ; niveau, pureté et cadence le multiplient</span></div>
+          {#if g[3]}
+            <div class="row small" title="Tuyaux, extracteurs posés sur un geyser et centrales géothermiques qui se touchent par un côté"><span class="kicker">Réseau de gaz</span> <span>{gasNetText(g)}</span></div>
+            {#if gasLost(g)}<span class="dim small">Gaz perdu : <span class="num">{gasLost(g)}</span> kW de plus que les centrales n'en brûlent.</span>{/if}
           {/if}
         {/if}
       {:else if bdef.cls === BClass.Extractor}
