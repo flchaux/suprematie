@@ -51,7 +51,8 @@ const MIN = 1200;
 // - principal : science palier 1 et robots, plus un peu d'engrenages et de circuits pour le stock ;
 // - technologie : lots 2 et 3 sur le tapis, laboratoires en aval ;
 // - aviation : acier, circuits, carburant et munitions pour les planeurs ;
-// - armée : cellules de robots.
+// - armée : cellules de robots, plus l'acier et les munitions des autres unités (`armyInputs`, builders.ts : ajoutés au
+//   plan de tout module qui a une usine terrestre, le principal compris, quand la recherche est faite).
 // Un même objet ne doit jamais arriver à la fois par le tapis et par un bras de cellule : le bras du
 // tapis pourrait le prendre puis rester bloqué (la cible n'en veut plus) et affamer le bâtiment.
 // Les modules à cellules n'ont donc pas d'assembleurs « sushi » d'engrenages ou de circuits.

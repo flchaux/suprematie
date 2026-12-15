@@ -91,6 +91,7 @@ export function engBuilders(ai: SkirmishAI, u: BotUnit): EngBuilder[] {
       }
     }
     // emplacement suivant du plan du module
+    armyInputs(ai, m);
     const pend = ai.pendingPlan.get(m);
     // module plein : ce qui reste de son plan ne s'y posera plus (reporté sur un autre module, ou abandonné)
     if (pend && pend.length && m.full) spillRest(ai, m);
@@ -298,6 +299,50 @@ export function makeSlot(ai: SkirmishAI, m: Module, type: string, k: number): Pr
     ai.crafters.push({ x: slot.x, y: slot.y, kind, recipe, type, ref: 0, paused: false, lastCmd: -1e9, module: m, slot });
   }
   return newProject(ai, "slot" + m.id, slot.places, { module: m, slot, remote: m.id > 0, critical: true });
+}
+
+/** Composants d'armée qu'une cellule de robots ne fabrique pas, et l'entrée de plan qui les pose sur le tapis du module. */
+const ARMY_INPUTS: [string, string][] = [
+  ["steel", "F:steel"],
+  ["ammo", "A:ammo"],
+];
+
+/**
+ * Acier et munitions des unités terrestres : un module qui a une usine terrestre reçoit dans son plan une fonderie
+ * d'acier (deux à partir de deux usines : une fonderie sort 7,5 aciers par minute, deux chars et demi), puis un
+ * assembleur de munitions, dès que la recherche d'une unité de la personnalité qui en coûte est faite (le char léger
+ * vient avec la Production terrestre, acquise au départ ; les munitions avec les Armes rotatives ou l'Artillerie
+ * mobile). Leur produit suit le tapis jusqu'au dépôt du module, qui en garde une réserve d'avance (`armyReserve`,
+ * factories.ts) ; les drones de l'usine viennent l'y chercher (`droneStock`), et son bras en prend au passage. Sans
+ * cela une usine n'avait jamais que les plaques, les engrenages et les circuits de sa cellule : la partie du 13
+ * décembre 2026 comptait dix usines terrestres et, à la 128e minute, 67 robots de ligne pour seule armée, Armes
+ * rotatives et Artillerie mobile cherchées. Vaut aussi pour un module dont le plan est fini (partie rechargée) ; un
+ * module plein n'en reçoit pas (ses usines comptent sur les dépôts à portée de leurs drones).
+ */
+export function armyInputs(ai: SkirmishAI, m: Module): void {
+  if ((ai.ctx.race ?? 0) !== 0 || m.full || m.noLand) return;
+  const pend = ai.pendingPlan.get(m);
+  if (!pend) return;
+  const facs = countSlots(ai, m, "factory:land_factory");
+  if (!facs) return;
+  const data = ai.ctx.data;
+  const cost = new Set<number>();
+  for (const [key, w] of Object.entries(ai.persona.army)) {
+    const u = data.units[ai.ids.u[key]];
+    if (!(w > 0) || !u || u.factory !== 1 || !ai.has(u.tech)) continue;
+    for (const [i] of u.cost) cost.add(i);
+  }
+  for (const [item, type] of ARMY_INPUTS) {
+    if (!cost.has(ai.ids.item[item])) continue;
+    const want = type === "F:steel" && facs >= 2 ? 2 : 1;
+    const have = countSlots(ai, m, type) + pend.filter((t) => t === type).length;
+    if (have >= want) continue;
+    // (une à la fois : la seconde fonderie vient après les munitions.) Module principal : en fin de plan, après la
+    // science et les circuits du départ ; ailleurs, la première fonderie passe avant les cellules de robots qui restent
+    // (graine 13506 : module d'armée à une cellule sur trois posée, à court de fer, sa fonderie jamais atteinte)
+    if (m.id > 0 && have === 0 && type === "F:steel") pend.unshift(type);
+    else pend.push(type);
+  }
 }
 
 /** Entrée de plan d'un type qui fait une usine (cellule de robots ou usine seule). */

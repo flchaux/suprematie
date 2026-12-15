@@ -23,7 +23,8 @@ export interface FeedState {
 const LOW = 150;
 const HIGH = 400;
 
-function depotOf(ai: SkirmishAI, m: Module): BotBuilding | null {
+/** Dépôt terminé au bout du tapis principal d'un module. */
+export function depotOf(ai: SkirmishAI, m: Module): BotBuilding | null {
   const dp = m.bus.find((p) => p.kind === ai.ids.b.depot);
   if (!dp) return null;
   const ref = ai.ctx.sim.buildingAt(dp.x, dp.y);
