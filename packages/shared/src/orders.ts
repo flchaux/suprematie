@@ -112,7 +112,7 @@ export const O = {
   /** Souche : métamorphose, l'organisme se met en cocon et mûrit en sa forme supérieure : [n, unités…] */
   METAMORPH: 75,
   /** Souche : fusion en Chimère de trois à cinq organismes vétérans : [n, unités…] (sim/src/chimere.rs) */
-  FUSE: 91,
+  FUSE: 93,
   /** Industriels : une gare achète un train blindé : [réf. de la gare, réf. de la gare d'arrivée, wagons antiaériens, wagons canons] */
   TRAIN: 73,
   /** Transhumants : épave ramenée par le mécano : [réf. de l'atelier, numéro de l'épave, action (0 réparer, 1 annuler, 2 supprimer)] */

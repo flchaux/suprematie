@@ -162,7 +162,7 @@ pub const O_WATER: i32 = 72;
 /// metamorphose.rs).
 pub const O_METAMORPH: i32 = 75;
 /// Souche : fusion en Chimère de trois à cinq organismes vétérans : [n, unités…] (voir chimere.rs).
-pub const O_FUSE: i32 = 91;
+pub const O_FUSE: i32 = 93;
 /// Industriels : une gare achète un train blindé : [réf. de la gare, réf. de la gare d'arrivée, wagons antiaériens,
 /// wagons canons] (voir trains::buy).
 pub const O_TRAIN: i32 = 73;
