@@ -4,7 +4,9 @@ import * as THREE from "three/webgpu";
 import { WRECK_WORDS } from "@supreme/shared";
 import { groundHeight } from "../terrain.ts";
 import type { Entities } from "../entities.ts";
-import { ANG, TILE, UP, sendInstances, tmpC, tmpE, tmpM, tmpQ, tmpS, tmpV, type FrameCtx } from "./common.ts";
+import { TILE, UP, sendInstances, tmpC, tmpM, tmpQ, tmpS, tmpV, type FrameCtx } from "./common.ts";
+import { wreckPose } from "../deathAnim.ts";
+import { beginWreckParts, drawDeathWrecks, hidesWreck, wreckLegs } from "./deaths.ts";
 
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 /** hauteur de l'émetteur du mécano (cases) et de la prise du rayon sur l'épave */
@@ -23,12 +25,15 @@ export function drawWrecks(e: Entities, ctx: FrameCtx): void {
   let nb = e.beamCore.count;
   const beams0 = nb;
   for (const w of e.wreckMeshes.values()) w.mesh.count = 0;
+  beginWreckParts(e);
   if (!strategic) {
     let o = f.wreckOff;
     for (let i = 0; i < f.nWrecks && nw < 6000; i++, o += WRECK_WORDS) {
       const x = buf[o] / TILE;
       const z = buf[o + 1] / TILE;
       if (!seen(x, z, 8)) continue;
+      // mort animée en cours (entities/deaths.ts) : elle tient lieu d'épave jusqu'à sa fin
+      if (hidesWreck(e, buf[o], buf[o + 1], buf[o + 3] & 0xffff)) continue;
       // épave tractée par un mécano : elle flotte un peu au-dessus du sol, reliée à lui par un rayon cyan
       const towed = buf[o + 4] >= 0;
       const lift = towed ? 0.35 + 0.06 * Math.sin(x * 3.1 + z * 2.3) : 0;
@@ -53,14 +58,10 @@ export function drawWrecks(e: Entities, ctx: FrameCtx): void {
       // modèle détruit : carcasse noire, tassée, un peu enfoncée et penchée
       const wm = wreckMesh(e, buf[o + 3] & 0xffff);
       if (wm && wm.mesh.count < WRECK_CAP) {
-        const yaw = Math.PI / 2 - ((buf[o + 3] >>> 16) & 0xffff) * ANG;
-        const h1 = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
-        const r1 = h1 - Math.floor(h1);
-        const r2 = (h1 * 7.13) - Math.floor(h1 * 7.13);
-        tmpQ.setFromEuler(tmpE.set((r1 - 0.5) * 0.22, yaw, (r2 - 0.5) * 0.22, "YXZ"));
-        const sc = wm.scale;
-        tmpM.compose(tmpV.set(x, groundHeight(e.map, x, z) - (towed ? -lift : wm.height * 0.18), z), tmpQ, tmpS.set(sc, sc * 0.72, sc));
+        wreckPose(tmpM, x, z, groundHeight(e.map, x, z), (buf[o + 3] >>> 16) & 0xffff, wm.scale, wm.height, towed, lift);
         wm.mesh.setMatrixAt(wm.mesh.count++, tmpM);
+        // marcheur : ses jambes restent repliées sous la carcasse
+        wreckLegs(e, buf[o + 3] & 0xffff, tmpM);
         continue;
       }
       const s = Math.min(4, 0.5 + (buf[o + 2] & 0xff) * 0.4);
@@ -75,6 +76,7 @@ export function drawWrecks(e: Entities, ctx: FrameCtx): void {
       sendInstances(m, true);
     }
   }
+  drawDeathWrecks(e, ctx);
   e.wrecks.count = nw;
   e.wrecks.castShadow = nw > 0;
   sendInstances(e.wrecks);
@@ -86,7 +88,7 @@ export function drawWrecks(e: Entities, ctx: FrameCtx): void {
  * coque du modèle d'origine (sans ses pièces mobiles), en matière calcinée, percée de pans arrachés
  * (plus nombreux vers le haut, voir wreckGeometry). Créé à la première épave de ce modèle.
  */
-function wreckMesh(e: Entities, model: number): { mesh: THREE.InstancedMesh; scale: number; height: number } | null {
+export function wreckMesh(e: Entities, model: number): { mesh: THREE.InstancedMesh; scale: number; height: number } | null {
   if (!model) return null;
   const hit = e.wreckMeshes.get(model);
   if (hit) return hit;
@@ -108,7 +110,7 @@ function wreckMesh(e: Entities, model: number): { mesh: THREE.InstancedMesh; sca
  * Coque d'épave : les triangles du modèle (positions et normales seulement), dont on retire des pans
  * entiers, choisis par un hachage de la cellule de leur centre (déterministe), de plus en plus vers le haut.
  */
-function wreckGeometry(src: THREE.BufferGeometry): THREE.BufferGeometry {
+export function wreckGeometry(src: THREE.BufferGeometry): THREE.BufferGeometry {
   const g0 = src.index ? src.toNonIndexed() : src;
   const pos = g0.getAttribute("position");
   const nor = g0.getAttribute("normal");

@@ -41,6 +41,7 @@ import { drawWells, WELLS_MAX } from "./entities/wells.ts";
 import { drawCarriers, drawItems, type Lift } from "./entities/cargo.ts";
 import { drawProjectiles, projectileMeshes, type MuzzleAim } from "./entities/projectiles.ts";
 import { drawWrecks } from "./entities/wrecks.ts";
+import { Deaths, drawDeathUnits } from "./entities/deaths.ts";
 import { drawShields, shieldMaterial, vortexMaterial } from "./entities/energyFx.ts";
 import { diagAtlas, SITE_BARS_MAX, updateLogistics, updateLogos } from "./entities/markers.ts";
 import { DIAG_ICONS } from "./diagIcons.ts";
@@ -218,6 +219,8 @@ export class Entities {
   emerging = new Map<number, Emerging & { rank: number; door: Door | null; /** œuf : gerbe de sève déjà lâchée à la bouche */ splash?: boolean }>();
   /** unités qui montent à bord (disparues de l'image) : dessinées le long du chemin inverse */
   boarding: Boarding[] = [];
+  /** morts animées en cours (entities/deaths.ts) */
+  deaths = new Deaths();
   /** portes ouvertes des sources de ces sorties et entrées */
   doors: Door[] = [];
   /** dernière sortie annoncée (même source, même tick : les suivantes attendent leur tour) */
@@ -758,6 +761,7 @@ export class Entities {
     drawGhosts(this, ctx);
     drawBoarding(this, ctx);
     drawHusks(this, ctx);
+    drawDeathUnits(this, ctx);
     drawBuildings(this, ctx);
     this.assemblies.end();
     drawWells(this, ctx);

@@ -7,6 +7,7 @@ import * as THREE from "three/webgpu";
 import { EV, BClass, Layer, RACE_SOUCHE, RACE_TRANSH, WORM_PHASE, INVASION_PHASE, ORE_LOW_FLAG } from "@supreme/shared";
 import type { Frame } from "@supreme/shared";
 import { groundHeight } from "../render/terrain.ts";
+import { buildingDied, unitDied } from "../render/entities/deaths.ts";
 import { explosionHeight, explosionRadius, flyHeight } from "../render/shotHeight.ts";
 import { ownerColor, ownerHex } from "./colors.ts";
 import { ui, pushMessage } from "./state.svelte.ts";
@@ -545,6 +546,8 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
           if (def?.key === "burster") fx?.hatch(a / TILE, groundHeight(gc.map!, a / TILE, c / TILE), c / TILE, 2.6, true);
           else if (def?.egg) fx?.hatch(a / TILE, groundHeight(gc.map!, a / TILE, c / TILE), c / TILE, Math.max(0.7, def.radius / 60), true);
           else if (def && def.layer !== Layer.Sub) fx?.wreckage(a / TILE, c / TILE, Math.max(0.5, (def.radius * 2) / TILE), new THREE.Color(ownerColor(owner, gc.frame?.players)), false, flyHeight(def), !def.bio);
+          // mort animée : effondrement, vrille, naufrage, tourelle arrachée (render/entities/deaths.ts)
+          if (sc.entities) unitDied(sc.entities, f, a, c, d, owner);
         }
         void owner;
         break;
@@ -554,6 +557,7 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         if (seen(a / TILE, c / TILE)) {
           const def = gc.data!.buildings[d];
           if (def && def.cls !== BClass.Belt && def.cls !== BClass.Inserter) fx?.wreckage(a / TILE, c / TILE, Math.max(def.w, def.h), new THREE.Color(ownerColor(e, gc.frame?.players)), true, 0, def.race !== RACE_SOUCHE);
+          if (sc.entities) buildingDied(sc.entities, f, a, c, d, e);
         }
         break;
       case EV.PROMOTED: {
