@@ -3,6 +3,7 @@
 import type { Model, Part, Vec3 } from "./types.ts";
 import { aeration, antenne, boulons, cable, caisse, echappement, faisceau, frettes, joints, phare, plaques, verin } from "./details.ts";
 import { penteSol, piedRampe, pivoteX, rampe } from "./rampes.ts";
+import { piecesAvion } from "./avions.ts";
 import { colossus } from "./experimentales/colossus.ts";
 import { dragon } from "./experimentales/dragon.ts";
 import { fortress } from "./experimentales/fortress.ts";
@@ -1043,6 +1044,8 @@ export const UNIT_MODELS: Record<string, Model> = {
   // delta d'équipe à panneau clair et bord de fuite cyan, deux réacteurs à tuyère lumineuse, dérives inclinées
   scout_plane: {
     parts: [
+      // pièces mobiles : élevons, flamme des réacteurs, train (avions.ts)
+      ...piecesAvion({ ailerons: { x0: 0.9, x1: 1.6, y: 0.43, z: -1.03, corde: 0.16 }, tuyeres: [{ x: 0.36, y: 0.44, z: -0.98, r: 0.1 }], train: { y: 0.27, long: 0.27, r: 0.06, av: 0.7, x: 0.36, z: -0.3 } }),
       // fuselage profilé, dos d'équipe, optique de nez
       { shape: "lathe", sides: 12, pos: [0,0.42,0], rot: [90,0,0], scale: [1,1,0.78], color: "dark", profile: [[0,-0.95],[0.15,-0.95],[0.21,-0.75],[0.25,-0.3],[0.25,0.45],[0.22,0.85],[0.17,1.12],[0.13,1.27],[0,1.29]] },
       { shape: "sphere", radius: 0.13, detail: 1, pos: [0,0.42,1.29], scale: [1,1,0.9], color: "amber" },
@@ -1076,6 +1079,8 @@ export const UNIT_MODELS: Record<string, Model> = {
   // missiles en bout d'aile, plans canard, entrées d'air latérales, deux réacteurs, dérives inclinées
   interceptor: {
     parts: [
+      // pièces mobiles : élevons, flamme des réacteurs, train (avions.ts)
+      ...piecesAvion({ ailerons: { x0: 0.85, x1: 1.5, y: 0.43, z: -1.21, corde: 0.16 }, tuyeres: [{ x: 0.3, y: 0.45, z: -1.2, r: 0.11 }], train: { y: 0.27, long: 0.27, r: 0.06, av: 0.9, x: 0.3, z: -0.4 } }),
       // fuselage, nez clair et sonde
       { shape: "lathe", sides: 12, pos: [0,0.42,0], rot: [90,0,0], scale: [1,1,0.75], color: "dark", profile: [[0,-1.05],[0.18,-1.05],[0.24,-0.8],[0.27,-0.2],[0.26,0.5],[0.21,1.0],[0.17,1.3],[0,1.3]] },
       { shape: "lathe", sides: 12, pos: [0,0.42,0], rot: [90,0,0], scale: [1,1,0.75], color: "light", profile: [[0,1.28],[0.172,1.28],[0.14,1.55],[0.08,1.85],[0.025,2.04],[0,2.05]] },
@@ -1109,6 +1114,8 @@ export const UNIT_MODELS: Record<string, Model> = {
   // quatre paniers de roquettes sous les ailes (bouches ambre), deux petites dérives, tuyère lumineuse
   glider: {
     parts: [
+      // pièces mobiles : élevons, flamme de la tuyère, train (avions.ts)
+      ...piecesAvion({ ailerons: { x0: 0.8, x1: 1.45, y: 0.45, z: -0.9, corde: 0.14 }, tuyeres: [{ x: 0, y: 0.45, z: -0.99, r: 0.13 }], train: { y: 0.27, long: 0.27, r: 0.06, av: 0.9, x: 0.62, z: -0.1 } }),
       { shape: "lathe", sides: 12, pos: [0,0.45,0], rot: [90,0,0], scale: [1,1,0.62], color: "dark", profile: [[0,-1.0],[0.2,-1.0],[0.26,-0.7],[0.28,0.0],[0.26,0.7],[0.2,1.1],[0.1,1.45],[0,1.59]] },
       { shape: "box", size: [0.04,0.02,0.42], pos: [0,0.59,1.0], color: "glow" },
       { shape: "sphere", radius: 1, detail: 1, pos: [0,0.6,0.48], scale: [0.17,0.12,0.4], color: "glass" },
@@ -1239,6 +1246,8 @@ export const UNIT_MODELS: Record<string, Model> = {
   // camp, bords d'attaque et de fuite cyan, verrière, deux nacelles dorsales à entrée d'air et tuyère
   bomber: {
     parts: [
+      // pièces mobiles : élevons, flamme des réacteurs, train (avions.ts)
+      ...piecesAvion({ ailerons: { x0: 2.7, x1: 3.9, y: 0.55, z: -1.64, corde: 0.25, color: "faction" }, tuyeres: [{ x: 0.85, y: 0.62, z: -0.58, r: 0.13 }], train: { y: 0.45, long: 0.45, r: 0.1, av: 1.0, x: 1.1, z: -0.4 } }),
       // fuselage fondu dans l'aile
       { shape: "lathe", sides: 14, pos: [0,0.55,0], rot: [90,0,0], scale: [1,1,0.32], color: "dark", profile: [[0,-1.55],[0.45,-1.5],[0.6,-0.8],[0.62,0.3],[0.55,1.2],[0.35,2.1],[0.15,2.55],[0,2.7]] },
       { shape: "bevel", size: [0.56,0.1,1.9], pos: [0,0.72,-0.2], bevel: 0.04, color: "faction" },
@@ -1264,6 +1273,8 @@ export const UNIT_MODELS: Record<string, Model> = {
   // d'emplanture claires, plans canard, entrées d'air, deux réacteurs, dérives inclinées, empennage clair
   asf: {
     parts: [
+      // pièces mobiles : élevons, profondeur, flamme des réacteurs, train (avions.ts)
+      ...piecesAvion({ ailerons: { x0: 1.2, x1: 2.2, y: 0.47, z: -1.55, corde: 0.18 }, profondeur: { x0: 0.5, x1: 1.15, y: 0.46, z: -1.84, corde: 0.14 }, tuyeres: [{ x: 0.38, y: 0.47, z: -1.77, r: 0.15 }], train: { y: 0.3, long: 0.3, r: 0.07, av: 1.0, x: 0.44, z: -0.5 } }),
       { shape: "lathe", sides: 12, pos: [0,0.45,0], rot: [90,0,0], scale: [1,1,0.7], color: "dark", profile: [[0,-1.5],[0.25,-1.5],[0.32,-1.1],[0.34,-0.2],[0.32,0.6],[0.25,1.1],[0.19,1.42],[0,1.42]] },
       { shape: "lathe", sides: 12, pos: [0,0.45,0], rot: [90,0,0], scale: [1,1,0.7], color: "light", profile: [[0,1.4],[0.192,1.4],[0.15,1.8],[0.08,2.2],[0.025,2.48],[0,2.5]] },
       { shape: "cylinder", sides: 4, radius: 0.012, height: 0.12, pos: [0,0.45,2.53], rot: [90,0,0], color: "dark", fine: true },
@@ -1300,6 +1311,8 @@ export const UNIT_MODELS: Record<string, Model> = {
   // réacteurs en nacelle sur pylônes (entrée noire, tuyère cyan), double dérive inclinée, empennage clair
   strat_bomber: {
     parts: [
+      // pièces mobiles : ailerons, profondeur, flamme des quatre réacteurs, train (avions.ts)
+      ...piecesAvion({ ailerons: { x0: 2.7, x1: 3.3, y: 0.63, z: -1.52, corde: 0.18, color: "faction" }, profondeur: { x0: 0.3, x1: 1.4, y: 0.74, z: -2.25, corde: 0.18 }, tuyeres: [{ x: 1.3, y: 0.33, z: -1.02, r: 0.2 }, { x: 2.4, y: 0.33, z: -1.57, r: 0.2 }], train: { y: 0.3, long: 0.3, r: 0.1, av: 2.0, x: 0.7, z: -0.3 } }),
       { shape: "lathe", sides: 14, pos: [0,0.65,0], rot: [90,0,0], scale: [1,1,0.75], color: "dark", profile: [[0,-2.2],[0.25,-2.15],[0.42,-1.6],[0.5,-0.8],[0.5,1.6],[0.45,2.3],[0.34,2.9],[0.18,3.3],[0.05,3.48],[0,3.5]] },
       { shape: "bevel", size: [0.5,0.1,3.4], pos: [0,1.02,-0.2], bevel: 0.035, color: "faction" },
       { shape: "box", size: [0.03,0.02,2.8], pos: [0,1.075,-0.2], color: "glow" },
@@ -1392,13 +1405,15 @@ export const UNIT_MODELS: Record<string, Model> = {
         { shape: "extrude", profile: caisse, depth: 0.18, bevel: 0.03, pos: [0,0.73,0.98], rot: [90,0,0], color: "light", parent: "tourelle" },
         { shape: "extrude", profile: caisse, depth: 0.03, pos: [0,0.83,0.97], rot: [90,0,0], scale: [0.78,0.78,1], color: "faction", parent: "tourelle" },
         { shape: "box", size: [0.12,0.03,0.03], pos: [0,0.79,1.19], color: "glow", parent: "tourelle" },
-        { shape: "lathe", sides: 6, pos: [0.08,0.74,1.16], rot: [90,0,0], color: "steel", mirror: true, parent: "tourelle", profile: [[0,0],[0.035,0],[0.035,0.08],[0.024,0.1],[0.024,0.5],[0,0.5]] },
-        { shape: "cylinder", sides: 6, radius: 0.032, height: 0.05, pos: [0.08,0.74,1.64], rot: [90,0,0], color: "dark", mirror: true, parent: "tourelle", fine: true },
+        { use: "axe", pos: [0,0.74,1.0], pivot: "recul|0,0,-0.06#tubes" },
+        { shape: "lathe", sides: 6, pos: [0.08,0.74,1.16], rot: [90,0,0], color: "steel", mirror: true, parent: "recul|0,0,-0.06#tubes", profile: [[0,0],[0.035,0],[0.035,0.08],[0.024,0.1],[0.024,0.5],[0,0.5]] },
+        { shape: "cylinder", sides: 6, radius: 0.032, height: 0.05, pos: [0.08,0.74,1.64], rot: [90,0,0], color: "dark", mirror: true, parent: "recul|0,0,-0.06#tubes", fine: true },
         // tourelle arrière (pivot) : un tube
         { shape: "cylinder", sides: 12, radius: 0.24, height: 0.08, bevel: 0.015, pos: [0,0.6,-1.6], color: "steel", pivot: "tourelle2" },
         { shape: "extrude", profile: caisse, depth: 0.16, bevel: 0.025, pos: [0,0.72,-1.62], rot: [90,0,0], scale: [0.8,0.8,1], color: "light", parent: "tourelle2" },
         { shape: "extrude", profile: caisse, depth: 0.025, pos: [0,0.81,-1.63], rot: [90,0,0], scale: [0.62,0.62,1], color: "faction", parent: "tourelle2" },
-        { shape: "lathe", sides: 6, pos: [0,0.73,-1.45], rot: [90,0,0], color: "steel", parent: "tourelle2", profile: [[0,0],[0.032,0],[0.032,0.07],[0.022,0.09],[0.022,0.44],[0,0.44]] },
+        { use: "axe", pos: [0,0.73,-1.6], pivot: "recul|0,0,-0.05#tube2" },
+        { shape: "lathe", sides: 6, pos: [0,0.73,-1.45], rot: [90,0,0], color: "steel", parent: "recul|0,0,-0.05#tube2", profile: [[0,0],[0.032,0],[0.032,0.07],[0.022,0.09],[0.022,0.44],[0,0.44]] },
         // détails : hublots, ancres, cabestans, mâts de beaupré et de pavillon, radeaux de survie, tubes
         // lance-torpilles, défense rapprochée à la poupe, ailerons et projecteurs de passerelle, antenne radar
         // tournante (pivot), fouets d'antenne et feux du mât, bouches de cheminée, rivets du château, chandeliers
@@ -1446,7 +1461,8 @@ export const UNIT_MODELS: Record<string, Model> = {
       { shape: "extrude", profile: [[0,0.72],[0.11,0.58],[0.18,0.35],[0.19,0.0],[0.14,-0.1],[-0.14,-0.1],[-0.19,0.0],[-0.18,0.35],[-0.11,0.58]], depth: 0.04, pos: [0,1.28,0], rot: [90,0,0], color: "light" },
       { shape: "box", size: [0.26,0.05,0.03], pos: [0,1.17,0.66], rot: [0,0,0], color: "glow" },
       { shape: "extrude", profile: [[0.18,0.55],[0.44,0.42],[0.44,0.34],[0.18,0.3]], depth: 0.03, pos: [0,1.1,0], rot: [90,0,0], color: "dark", mirror: true },
-      { shape: "cylinder", sides: 6, radius: 0.03, height: 0.34, pos: [0.06,1.45,0.25], color: "steel", mirror: true },
+      { use: "axe", pos: [0,1.45,0.25], pivot: "periscope|0.3" },
+      { shape: "cylinder", sides: 6, radius: 0.03, height: 0.34, pos: [0.06,1.45,0.25], color: "steel", mirror: true, parent: "periscope|0.3" },
       { shape: "cylinder", sides: 6, radius: 0.045, height: 0.05, pos: [0.06,1.6,0.25], color: "dark", mirror: true, fine: true },
       { shape: "box", size: [0.05,0.22,0.08], pos: [0,1.4,0.05], color: "metal" },
       { shape: "sphere", radius: 0.04, pos: [0,1.32,0.5], color: "amber" },
@@ -1454,7 +1470,8 @@ export const UNIT_MODELS: Record<string, Model> = {
       { shape: "extrude", profile: [[0,-1.55],[0.7,-1.82],[0.7,-1.98],[0,-2.05]], depth: 0.04, bevel: 0.01, pos: [0,0.4,0], rot: [90,0,0], color: "dark", mirror: true },
       { shape: "extrude", profile: [[-2.05,0],[-1.6,0],[-1.86,0.36],[-2.04,0.36]], depth: 0.04, bevel: 0.01, pos: [0,0.64,0], rot: [0,-90,0], color: "faction" },
       { shape: "torus", radius: 0.11, tube: 0.03, sides: 10, pos: [0,0.4,-2.28], rot: [90,0,0], color: "dark" },
-      { shape: "cylinder", sides: 8, radius: 0.05, height: 0.03, pos: [0,0.4,-2.33], rot: [90,0,0], color: "glow" },
+      { use: "axe", pos: [0,0.4,-2.3], pivot: "propulseur" },
+      { shape: "cylinder", sides: 8, radius: 0.05, height: 0.03, pos: [0,0.4,-2.33], rot: [90,0,0], color: "glow", parent: "propulseur" },
       // barres de plongée avant
       { shape: "extrude", profile: [[0.3,1.0],[0.5,0.92],[0.5,0.8],[0.3,0.78]], depth: 0.04, bevel: 0.01, pos: [0,0.55,0], rot: [90,0,0], color: "dark", mirror: true },
       // détails : pales de l'hélice, trous de dégazage le long du pont, sas d'évacuation avant et arrière, taquets,
@@ -1463,7 +1480,7 @@ export const UNIT_MODELS: Record<string, Model> = {
       ...[0, 1, 2, 3, 4, 5, 6].map((i): Part => {
         const a = (i * 360) / 7;
         const r = (a * Math.PI) / 180;
-        return { shape: "box", size: [0.035,0.08,0.01], pos: [+(-Math.sin(r) * 0.068).toFixed(3),+(0.4 + Math.cos(r) * 0.068).toFixed(3),-2.3], rot: [0,0,+a.toFixed(1)], color: "steel", fine: true };
+        return { shape: "box", size: [0.035,0.08,0.01], pos: [+(-Math.sin(r) * 0.068).toFixed(3),+(0.4 + Math.cos(r) * 0.068).toFixed(3),-2.3], rot: [0,0,+a.toFixed(1)], color: "steel", parent: "propulseur", fine: true };
       }),
       ...([[-1.0,0.366],[-0.7,0.415],[-0.4,0.463],[-0.1,0.463],[0.2,0.463],[0.5,0.463],[0.8,0.463],[1.1,0.463]] as const).map(([z, x]): Part => ({ shape: "box", size: [0.012,0.022,0.09], pos: [x,0.62,z], rot: [0,0,-38], color: "black", mirror: true, fine: true })),
       ...[1.45, -1.5].flatMap((z): Part[] => [
@@ -1536,14 +1553,16 @@ export const UNIT_MODELS: Record<string, Model> = {
         { shape: "extrude", profile: caisse, depth: 0.26, bevel: 0.04, pos: [0,0.83,1.65], rot: [90,0,0], color: "light", parent: "tourelle" },
         { shape: "extrude", profile: caisse, depth: 0.03, pos: [0,0.975,1.64], rot: [90,0,0], scale: [0.78,0.78,1], color: "faction", parent: "tourelle" },
         { shape: "box", size: [0.14,0.04,0.03], pos: [0,0.9,1.95], color: "glow", parent: "tourelle" },
-        ...tubes(0.84, 1.9, 0.87, "tourelle"),
+        { use: "axe", pos: [0,0.84,1.7], pivot: "recul|0,0,-0.07#tubes" },
+        ...tubes(0.84, 1.9, 0.87, "recul|0,0,-0.07#tubes"),
         // tourelle surélevée (pivot) sur barbette
         { shape: "cylinder", sides: 12, radius: 0.4, height: 0.16, pos: [0,0.68,0.6], color: "dark" },
         { shape: "cylinder", sides: 12, radius: 0.38, height: 0.08, bevel: 0.015, pos: [0,0.76,0.6], color: "steel", pivot: "tourelle2" },
         { shape: "extrude", profile: caisse, depth: 0.26, bevel: 0.04, pos: [0,0.93,0.55], rot: [90,0,0], scale: [0.95,0.95,1], color: "light", parent: "tourelle2" },
         { shape: "extrude", profile: caisse, depth: 0.03, pos: [0,1.075,0.54], rot: [90,0,0], scale: [0.74,0.74,1], color: "faction", parent: "tourelle2" },
         { shape: "box", size: [0.14,0.04,0.03], pos: [0,1.0,0.84], color: "glow", parent: "tourelle2" },
-        ...tubes(1.0, 0.8, 0.55, "tourelle2"),
+        { use: "axe", pos: [0,1.0,0.6], pivot: "recul|0,0,-0.06#tubes2" },
+        ...tubes(1.0, 0.8, 0.55, "recul|0,0,-0.06#tubes2"),
         // tourelle arrière (fixe), tubes vers l'arrière
         { shape: "cylinder", sides: 12, radius: 0.36, height: 0.08, bevel: 0.015, pos: [0,0.66,-2.6], color: "steel" },
         { shape: "extrude", profile: caisse, depth: 0.24, bevel: 0.04, pos: [0,0.82,-2.62], rot: [-90,0,0], scale: [0.9,0.9,1], color: "light" },
@@ -1848,6 +1867,8 @@ export const UNIT_MODELS: Record<string, Model> = {
     const dos = (d: [number, number][]): [number, number][] => [...d, ...d.slice(1).reverse().map(([x, z]): [number, number] => [-x, z])];
     return {
       parts: [
+        // pièces mobiles : train (avions.ts ; bord de fuite en dents de scie et tuyères en goulottes : ni élevons ni flamme)
+        ...piecesAvion({ train: { y: 0.45, long: 0.45, r: 0.1, av: 0.9, x: 0.9, z: -0.6 } }),
         // aile : plan noir chanfreiné, bord d'attaque métal, panneau sombre, bande du camp
         { shape: "extrude", profile: [[0,1.4],[3.2,-1.82],[3.3,-1.92],[3.25,-2.0],[2.35,-1.55],[1.45,-2.0],[0.65,-1.6],[0,-1.75]], depth: 0.1, bevel: 0.03, pos: [0,0.5,0], rot: [90,0,0], color: "black", mirror: true },
         { shape: "tube", radius: 0.016, sides: 4, path: [[0.0,0.5,1.41],[3.21,0.5,-1.82]], color: "metal", mirror: true },

@@ -2166,7 +2166,9 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { shape: "box", size: [0.03,0.04,0.35], pos: [0.66,1.08,0], color: "glow", mirror: true, parent: "tourelle" },
       { shape: "cylinder", sides: 12, radius: 0.15, height: 0.08, pos: [0.68,0.98,-0.12], rot: [0,0,90], color: "steel", mirror: true, parent: "tourelle" },
       { shape: "cylinder", sides: 8, radius: 0.06, height: 0.02, pos: [0.725,0.98,-0.12], rot: [0,0,90], color: "faction", mirror: true, parent: "tourelle" },
-      ...[0.43, 0.57].map((x): Part => ({ shape: "lathe", sides: 8, pos: [x,1.097,0.097], rot: [45,0,0], color: "steel", mirror: true, parent: "tourelle", profile: [[0,0],[0.06,0],[0.06,0.3],[0.045,0.34],[0.042,0.72],[0.055,0.74],[0.055,0.82],[0,0.82]] })),
+      // (canons : ils visent en hauteur et reculent au tir, vehicles.ts)
+      { use: "axe", pos: [0,1.097,0], pivot: "recul|0,-0.04,-0.04#canons" },
+      ...[0.43, 0.57].map((x): Part => ({ shape: "lathe", sides: 8, pos: [x,1.097,0.097], rot: [45,0,0], color: "steel", mirror: true, parent: "recul|0,-0.04,-0.04#canons", profile: [[0,0],[0.06,0],[0.06,0.3],[0.045,0.34],[0.042,0.72],[0.055,0.74],[0.055,0.82],[0,0.82]] })),
       { shape: "bevel", size: [0.26,0.12,0.12], pos: [0.5,1.5,0.5], rot: [45,0,0], bevel: 0.02, color: "dark", mirror: true, parent: "tourelle" },
       { shape: "tube", radius: 0.01, sides: 4, path: [[-0.2,1.24,-0.3],[-0.2,1.55,-0.32]], color: "light", parent: "tourelle", fine: true },
     ],
@@ -2231,10 +2233,12 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { shape: "tube", radius: 0.012, sides: 4, path: [[0.45,1.83,-0.9],[0.45,2.0,-0.92]], color: "light", parent: "tourelle", fine: true },
       // culasse, freins de recul, tube relevé à 20°
       { shape: "bevel", size: [0.5,0.45,0.35], pos: [0,1.42,0.3], bevel: 0.05, color: "dark", parent: "tourelle" },
-      ...[-0.15, 0.15].map((x): Part => ({ shape: "cylinder", sides: 10, radius: 0.05, height: 0.5, pos: [x,1.536,0.535], rot: [70,0,0], color: "steel", parent: "tourelle" })),
-      { shape: "lathe", sides: 12, pos: [0,1.45,0.3], rot: [70,0,0], color: "steel", parent: "tourelle", profile: [[0,0],[0.17,0],[0.17,0.22],[0.12,0.27],[0.1,0.6],[0.115,0.62],[0.115,0.66],[0.095,0.68],[0.09,1.02],[0.15,1.05],[0.15,1.19],[0.12,1.21],[0,1.21]] },
-      { shape: "box", size: [0.03,0.04,0.8], pos: [0,1.74,0.78], rot: [-20,0,0], color: "glow", parent: "tourelle" },
-      ...[-1, 1].map((s): Part => ({ shape: "box", size: [0.04,0.06,0.08], pos: [s * 0.15,1.83,1.38], rot: [-20,0,0], color: "black", parent: "tourelle", fine: true })),
+      // (tube : il se lève vers la cible, selon la distance, et recule au tir, vehicles.ts)
+      { use: "axe", pos: [0,1.45,0], pivot: "recul|0,-0.103,-0.282#tube" },
+      ...[-0.15, 0.15].map((x): Part => ({ shape: "cylinder", sides: 10, radius: 0.05, height: 0.5, pos: [x,1.536,0.535], rot: [70,0,0], color: "steel", parent: "recul|0,-0.103,-0.282#tube" })),
+      { shape: "lathe", sides: 12, pos: [0,1.45,0.3], rot: [70,0,0], color: "steel", parent: "recul|0,-0.103,-0.282#tube", profile: [[0,0],[0.17,0],[0.17,0.22],[0.12,0.27],[0.1,0.6],[0.115,0.62],[0.115,0.66],[0.095,0.68],[0.09,1.02],[0.15,1.05],[0.15,1.19],[0.12,1.21],[0,1.21]] },
+      { shape: "box", size: [0.03,0.04,0.8], pos: [0,1.74,0.78], rot: [-20,0,0], color: "glow", parent: "recul|0,-0.103,-0.282#tube" },
+      ...[-1, 1].map((s): Part => ({ shape: "box", size: [0.04,0.06,0.08], pos: [s * 0.15,1.83,1.38], rot: [-20,0,0], color: "black", parent: "recul|0,-0.103,-0.282#tube", fine: true })),
       ...finitionsArtillerie(),
     ],
   },

@@ -3,6 +3,7 @@
 // Même langage que leurs versions de base (units.ts) : fuselages tournés sombres, plans aux couleurs du camp,
 // panneaux clairs, filets cyan, tuyères lumineuses, feux ambre ; pièces fines pour le détail.
 import type { Model, Part } from "./types.ts";
+import { piecesAvion } from "./avions.ts";
 
 /**
  * Canonnière lourde : rotor caréné en (x, z), centré à la hauteur y ; carène d'équipe, anneau lumineux, fond
@@ -28,6 +29,8 @@ export const PALIERS_AIR: Record<string, Model> = {
   // ambre) et sous le ventre ; sans arme
   spy_plane: {
     parts: [
+      // pièces mobiles : élevons, flamme des réacteurs, train (avions.ts)
+      ...piecesAvion({ ailerons: { x0: 0.85, x1: 1.3, y: 0.45, z: -1.58, corde: 0.14 }, tuyeres: [{ x: 0.62, y: 0.45, z: -1.8, r: 0.12 }], train: { y: 0.27, long: 0.27, r: 0.06, av: 1.2, x: 0.62, z: -0.6 } }),
       // fuselage en aiguille, nez clair et sonde
       { shape: "lathe", sides: 12, pos: [0, 0.45, 0], rot: [90, 0, 0], scale: [1, 1, 0.7], color: "dark", profile: [[0, -1.9], [0.14, -1.9], [0.2, -1.6], [0.22, -0.8], [0.22, 0.4], [0.19, 1.1], [0.14, 1.6], [0.085, 2.0], [0, 2.0]] },
       { shape: "lathe", sides: 12, pos: [0, 0.45, 0], rot: [90, 0, 0], scale: [1, 1, 0.7], color: "light", profile: [[0, 1.98], [0.087, 1.98], [0.05, 2.2], [0.015, 2.33], [0, 2.35]] },
@@ -136,6 +139,8 @@ export const PALIERS_AIR: Record<string, Model> = {
   // pylônes entre fuselage et moteurs, dépassant devant les ailes ; empennage clair, dérive d'équipe
   torpedo_bomber: {
     parts: [
+      // pièces mobiles : ailerons, profondeur, flamme des réacteurs, train (avions.ts)
+      ...piecesAvion({ ailerons: { x0: 1.6, x1: 2.5, y: 0.62, z: -0.34, corde: 0.16 }, profondeur: { x0: 0.15, x1: 1.1, y: 0.66, z: -2.2, corde: 0.14 }, tuyeres: [{ x: 1.2, y: 0.6, z: -0.97, r: 0.13 }], train: { y: 0.38, long: 0.38, r: 0.08, av: 1.2, x: 1.2, z: -0.3 } }),
       // fuselage, nez vitré et ses cadres, verrière
       { shape: "lathe", sides: 12, pos: [0, 0.6, 0], rot: [90, 0, 0], scale: [1, 1, 0.9], color: "dark", profile: [[0, -2.35], [0.1, -2.3], [0.2, -1.7], [0.3, -0.8], [0.34, 0.2], [0.33, 1.0], [0.29, 1.5], [0.25, 1.72], [0, 1.72]] },
       { shape: "lathe", sides: 12, pos: [0, 0.6, 0], rot: [90, 0, 0], scale: [1, 1, 0.9], color: "glass", profile: [[0, 1.7], [0.252, 1.7], [0.23, 1.88], [0.18, 2.04], [0.1, 2.15], [0, 2.19]] },
