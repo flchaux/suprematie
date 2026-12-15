@@ -422,6 +422,25 @@ pub fn place_module(w: &mut World, owner: u8, kind: u16, x: i32, y: i32, dir: u8
     if !can_deploy(w, owner, kind, x, y, dir, mods) {
         return None;
     }
+    place_checked(w, owner, kind, x, y, dir)
+}
+
+/// Sylve errante de la Souche qui s'enracine (voir sylve.rs) : son bâtiment se pose-t-il là ? Comme `can_place`, sans
+/// la règle du terreau (elle en fait naître) ; pas dans les biomes interdits, ni sur la lave ni sur un gisement.
+pub fn can_root(w: &World, owner: u8, kind: u16, x: i32, y: i32) -> bool {
+    can_place_with(w, owner, kind, x, y, 0, true, false)
+}
+
+/// Pose du bâtiment d'une Sylve qui s'enracine (voir `can_root`).
+pub fn place_rooted(w: &mut World, owner: u8, kind: u16, x: i32, y: i32, dir: u8) -> Option<usize> {
+    if !can_root(w, owner, kind, x, y) {
+        return None;
+    }
+    place_checked(w, owner, kind, x, y, dir)
+}
+
+/// Pose d'un bâtiment dont l'emplacement a été vérifié.
+fn place_checked(w: &mut World, owner: u8, kind: u16, x: i32, y: i32, dir: u8) -> Option<usize> {
     // puits posé sur un forage : le forage devient un puits (amélioration payée par son réseau, comme son bouton)
     if kind == B_WELL {
         if let Some(b) = crate::eau::borehole_at(w, owner, x, y) {

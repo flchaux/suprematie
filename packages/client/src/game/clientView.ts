@@ -22,7 +22,8 @@ import { paintLogiView, updateLogiView } from "./clientLogi.ts";
 import { paintPowerSel, updatePowerSel } from "./clientPower.ts";
 import { paintLayer, updateLayers } from "./clientLayers.ts";
 import { updateFerries } from "./clientFerries.ts";
-import { GS_COUNT, countStates, machineCause, machineState } from "../render/bottlenecks.ts";
+import { GS_COUNT, GS_CSS, countStates, machineCause, machineState } from "../render/bottlenecks.ts";
+import { economyCause, plateOf, ROLE_CSS } from "../render/economy.ts";
 import { updateAmbience } from "./clientAmbience.ts";
 
 // mode test : pas de rendu 3D (tests automatisés dans Chrome sans GPU)
@@ -152,7 +153,7 @@ export function loop(gc: GameClient, now: number): void {
   // du bâtiment électrique sélectionné
   updateLogiView(gc, now);
   updatePowerSel(gc);
-  // calque choisi dans le sélecteur (gisements, défense, renseignement, terrain) : après la vue électrique et la
+  // calque choisi dans le sélecteur (gisements, défense, renseignement) : après la vue électrique et la
   // pose d'un bâtiment logistique, avant le réseau du bâtiment sélectionné
   updateLayers(gc, now);
   let layerShown = false;
@@ -295,13 +296,19 @@ function ndc(c: GameClient, x: number, y: number): [number, number] {
   return [(x / el.clientWidth) * 2 - 1, -(y / el.clientHeight) * 2 + 1];
 }
 /**
- * Calque des goulots : transmis aux entités (boîtes colorées, scène assombrie) ; toutes les 0,15 s, l'infobulle de
- * notre machine sous la souris (nom et raison de son état) et le nombre de nos machines par état dans la zone vue.
+ * Calque des goulots et vue économique : transmis aux entités (boîtes colorées, ou bâtiments à plat ; scène
+ * assombrie) ; toutes les 0,15 s, l'infobulle de notre machine sous la souris (nom et raison de son état ; vue
+ * économique : aussi nos autres bâtiments, leur rôle ou l'avancement du chantier) et le nombre de nos machines par
+ * état dans la zone vue.
  */
 function updateBottleneckView(gc: GameClient, now: number): void {
   const sc = gc.scene;
-  const on = ui.bottleneckView;
-  if (sc?.entities) sc.entities.bottlenecks = on;
+  const eco = ui.layer === "economy";
+  const on = ui.bottleneckView || eco;
+  if (sc?.entities) {
+    sc.entities.bottlenecks = ui.bottleneckView;
+    sc.entities.economy = eco;
+  }
   if (!on && ui.bottleTip) ui.bottleTip = null;
   if (!on || !sc || now - gc.bottleTipAt < 150) return;
   gc.bottleTipAt = now;
@@ -326,9 +333,15 @@ function updateBottleneckView(gc: GameClient, now: number): void {
       const x = f.buf[o + 2] & 0xffff;
       const z = (f.buf[o + 2] >>> 16) & 0xffff;
       if (tx < x || tz < z || tx >= x + (dir & 1 ? def.h : def.w) || tz >= z + (dir & 1 ? def.w : def.h)) continue;
+      if (eco && !ui.bottleneckView) {
+        const p = plateOf(f.buf, o, def, true);
+        if (p < 0) continue;
+        tip = { x: gc.mouse.x, y: gc.mouse.y, name: def.name, cause: economyCause(f.buf, o, def, data), color: p < GS_COUNT ? GS_CSS[p] : ROLE_CSS[p - GS_COUNT] };
+        break;
+      }
       const state = machineState(f.buf, o, def);
       if (state < 0) continue;
-      tip = { x: gc.mouse.x, y: gc.mouse.y, name: def.name, cause: machineCause(f.buf, o, def, data), state };
+      tip = { x: gc.mouse.x, y: gc.mouse.y, name: def.name, cause: machineCause(f.buf, o, def, data), color: GS_CSS[state] };
       break;
     }
   }

@@ -57,7 +57,7 @@ describe("pas des grandes unités", () => {
       return m && buildModel(m).pivots.some((p) => /^(jambe|patte)/.test(p.name.replace(/^.*#/, "")));
     });
     const heavy = legged.filter((u) => stepWeight(unitSize(u)) > 0).map((u) => u.key).sort();
-    expect(heavy).toEqual(["behemoth", "chimera", "colossus", "crusher", "drover", "fortress", "hauler", "herder", "hive", "leviathan", "mastodon", "pounder", "roach", "shepherd", "siege_walker", "spider", "tripod"].sort());
+    expect(heavy).toEqual(["behemoth", "chimera", "colossus", "crusher", "drover", "fortress", "hauler", "herder", "hive", "leviathan", "mastodon", "pounder", "roach", "shepherd", "siege_walker", "spider", "sylvan", "tripod"].sort());
     expect(stepWeight(HEAVY_STEP - 0.01)).toBe(0);
     expect(stepWeight(unitSize(data.units.find((u) => u.key === "fortress")!))).toBe(1);
   });

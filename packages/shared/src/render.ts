@@ -1,7 +1,7 @@
 // Lecture du tampon de rendu produit par la simulation (voir sim/src/render.rs).
 import { NATURE_TEAM } from "./data.ts";
 
-export const HEADER = 19;
+export const HEADER = 20;
 export const NUM_ITEMS = 33;
 /** Recherches possibles (sim/src/world.rs, `MAX_TECHS`) : mots de 32 bits des recherches acquises d'un joueur. */
 export const MAX_TECHS = 256;
@@ -43,6 +43,8 @@ export const CARRIER_WORDS = 5;
 export const MOD_WORDS = 3;
 /** Nuage de fumigènes des Transhumants (sim/src/guerilla.rs) : x, y (sous-unités), rayon (cases) | joueur << 8, ticks restants | durée << 16. */
 export const SMOKE_WORDS = 4;
+/** Mots d'une unité parasitée par un ichneumon (Souche) : référence, ticks restants | joueur de l'ichneumon << 16. */
+export const PARASITE_WORDS = 2;
 
 export const EV = {
   /** EXPLOSION : x, y, rayon, genre (bits 0-7) | puissance (bits 8 et suivants : dégâts ou points de vie détruits) */
@@ -236,6 +238,8 @@ export interface Frame {
   nMods: number; modOff: number;
   /** nuages de fumigènes des Transhumants (SMOKE_WORDS mots chacun) */
   nSmokes: number; smokeOff: number;
+  /** Souche : unités parasitées par un ichneumon (PARASITE_WORDS mots chacune ; sim/src/essaim.rs) */
+  nParasites: number; parasiteOff: number;
   buildingsVersion: number;
   /** Souche : cases d'herbe mangées (le sol se redemande quand ce nombre change) */
   soilN: number;
@@ -317,6 +321,7 @@ export function parseFrame(buf: Int32Array): Frame {
     nCarriers: buf[14], carrierOff: 0,
     nMods: buf[15], modOff: 0,
     nSmokes: buf[18], smokeOff: 0,
+    nParasites: buf[19], parasiteOff: 0,
     buildingsVersion: buf[9], soilN: buf[16], terraN: buf[17], winner: buf[10], vis: null, visW: buf[12],
   };
   o += f.nUnits * UNIT_WORDS;
@@ -338,6 +343,8 @@ export function parseFrame(buf: Int32Array): Frame {
   o += f.nMods * MOD_WORDS;
   f.smokeOff = o;
   o += f.nSmokes * SMOKE_WORDS;
+  f.parasiteOff = o;
+  o += f.nParasites * PARASITE_WORDS;
   if (buf[11]) {
     f.vis = new Uint8Array(buf.buffer, buf.byteOffset + o * 4, f.visW * f.visW);
   }

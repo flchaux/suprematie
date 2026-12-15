@@ -4,7 +4,7 @@
 // rayons des ingénieurs ; puis les fantômes (unités qui viennent de passer une porte ou des anneaux) et
 // les coques vides des œufs éclos.
 import * as THREE from "three/webgpu";
-import { UNIT_WORDS, UF, Layer } from "@supreme/shared";
+import { PARASITE_WORDS, UNIT_WORDS, UF, Layer } from "@supreme/shared";
 import { condShown, depMatrix, doorMatrix, recoilPhase, strikePhase, unitSize, variantOf, wheelAngle, withTow, withVariant } from "../../models/generator.ts";
 import { BIRTH_TIME, birthScale, CHRYSALIS_STILL, chrysalisPose, eggPose, HUSK_LIFE, huskPose } from "../eggAnim.ts";
 import { footfalls, GAIT_STILL, gaitAmp, halfStride, KNEEL_TIME, legAngles, legFold, splayAngles, splayStride, stanceDrop, stepSurge, stepWeight, surgeCadence, type LegAngles, type SplayAngles } from "../gait.ts";
@@ -69,6 +69,9 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
   let { rings, bars, nr } = ctx;
   e.nCartLoads = 0;
   scanShots(f, buf);
+  // unités parasitées par un ichneumon (Souche) : des larves grouillent sur elles (plus bas)
+  e.parasites.clear();
+  for (let i = 0, p = f.parasiteOff; i < f.nParasites; i++, p += PARASITE_WORDS) e.parasites.add(buf[p] >>> 0);
   // ----- unités -----
   let o = f.unitOff;
   for (let i = 0; i < f.nUnits; i++, o += UNIT_WORDS) {
@@ -279,6 +282,8 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     if ((def.key === "emp_mine" || def.key === "t_shaped_mine") && (buf[o + 1] >>> 27) & 1) bob -= MINE_DEPTH * km.height;
     // machine paralysée (ions, impulsion) : arcs électriques qui crépitent
     if (flags & UF.STUNNED && visible) fx.stunned(x, y + bob, z, Math.max(0.5, (def.radius * 2) / TILE), dt);
+    // parasitée par un ichneumon : larves lumineuses qui grouillent sur elle tant que la ponte court
+    if (e.parasites.size > 0 && visible && e.parasites.has(id)) fx.parasite(x, y + bob, z, Math.max(0.5, (def.radius * 2) / TILE), dt);
     // Reine qui apprivoise un nid : elle se dresse et se balance, des spores volent de sa tête vers le nid
     if (queen && buf[o + 8] >>> 24 === ORDER_TAME && (!enemy || visible)) {
       const tx = (buf[o + 8] & 0xfff) + 0.5;

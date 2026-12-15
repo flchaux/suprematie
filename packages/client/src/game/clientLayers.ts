@@ -1,6 +1,6 @@
-// Calques de surimpression peints au sol (gisements, défense, renseignement, terrain) : rassemble leurs données
-// (requêtes `ores` et `wells`, bâtiments de toute la carte, mémoire des bâtiments ennemis, grille de vision, relief et
-// biomes), les calcule (game/layers.ts, logique sans affichage), les peint dans la texture des zones électriques
+// Calques de surimpression peints au sol (gisements, défense, renseignement) : rassemble leurs données
+// (requêtes `ores` et `wells`, bâtiments de toute la carte, mémoire des bâtiments ennemis, grille de vision), les
+// calcule (game/layers.ts, logique sans affichage), les peint dans la texture des zones électriques
 // (`PowerCoverage.paintClasses`) et sur la minicarte, et tient la légende et l'infobulle. La vue électrique (touche
 // maintenue, bouton) et la pose d'un bâtiment électrique ou logistique gardent la priorité ; un calque choisi passe
 // devant le réseau du bâtiment sélectionné.
@@ -8,15 +8,15 @@ import { BClass, type ModDef } from "@supreme/shared";
 import type { GameClient } from "./client.ts";
 import { ui } from "./state.svelte.ts";
 import {
-  defenseLayer, intelLayer, layerMinimap, layerTipAt, oreLayer, pickLayer, terrainLayer, weaponReach, VIS_EXPLORED, VIS_SEEN, VIS_CELL,
+  defenseLayer, intelLayer, layerMinimap, layerTipAt, oreLayer, pickLayer, weaponReach, VIS_EXPLORED, VIS_SEEN, VIS_CELL,
   type Defense, type Footprint, type LayerId, type LayerPaint, type SpotUser,
 } from "./layers.ts";
 import type { MapBuilding } from "./fogMemory.ts";
 
-type Painted = "ores" | "defense" | "intel" | "terrain";
-const PAINTED: readonly string[] = ["ores", "defense", "intel", "terrain"];
+type Painted = "ores" | "defense" | "intel";
+const PAINTED: readonly string[] = ["ores", "defense", "intel"];
 /** délai entre deux calculs (ms) */
-const PERIOD: Record<Painted, number> = { ores: 1000, defense: 500, intel: 400, terrain: 1000 };
+const PERIOD: Record<Painted, number> = { ores: 1000, defense: 500, intel: 400 };
 
 /** État des calques peints, gardé par le client (`GameClient.layers`). */
 export interface LayerCache {
@@ -94,8 +94,7 @@ export function updateLayers(gc: GameClient, now: number): void {
     c.at = now;
     if (kind === "ores") void computeOres(gc);
     else if (kind === "defense") computeDefense(gc);
-    else if (kind === "intel") computeIntel(gc);
-    else computeTerrain(gc);
+    else computeIntel(gc);
   }
   if (now - c.tipAt > 150) {
     c.tipAt = now;
@@ -237,14 +236,4 @@ function computeIntel(gc: GameClient): void {
   if (gc.layers.paint && prev && prev.length === grid.vis.length && sameCells(prev, grid.vis)) return;
   gc.layers.vis = grid.vis.slice();
   setPaint(gc, intelLayer(map.w, map.h, grid.vis, grid.visW));
-}
-
-function computeTerrain(gc: GameClient): void {
-  const c = gc.layers;
-  const map = gc.map!;
-  const biomes = gc.scene?.biomes();
-  const key = `${map.w}x${map.h}|${gc.terraSeen}|${ui.race}`;
-  if (key === c.key && c.paint) return;
-  c.key = key;
-  setPaint(gc, terrainLayer({ w: map.w, h: map.h, heights: map.heights, waterLevel: map.waterLevel, biome: biomes?.cellBiome, spots: map.spots, starts: map.starts, souche: ui.race === 1 }));
 }

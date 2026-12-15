@@ -184,8 +184,8 @@ export class Walkways {
    * seulement là où il est vu, comme ses bâtiments ; aucune en vue stratégique. Rien à faire entre deux trames.
    */
   update(ctx: FrameCtx, data: GameData, map: Parameters<typeof groundHeight>[0]): void {
-    const { f, strategic, seen, teamOf, myTeam } = ctx;
-    if (strategic) {
+    const { f, strategic, flat, seen, teamOf, myTeam } = ctx;
+    if (strategic || flat) {
       this.mesh.count = 0;
       this.frame = null;
       return;

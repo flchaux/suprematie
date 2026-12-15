@@ -144,9 +144,9 @@ crate::ser_struct!(Chimera { id, owner, phase, x, y, since, mates, kinds, traits
 /// chrysalides, murène, Chimère).
 pub fn family(kind: u16) -> Option<usize> {
     Some(match kind {
-        U_SPITTER | U_GREAT_SPITTER | U_MEMBRANE | U_RAY | U_POUNDER => T_ACID,
+        U_SPITTER | U_GREAT_SPITTER | U_MEMBRANE | U_RAY | U_POUNDER | U_MEDUSA => T_ACID,
         U_SHELL | U_CRUSHER | U_LEVIATHAN | U_BEHEMOTH => T_ARMOR,
-        U_DART | U_HORNET => T_SPINES,
+        U_DART | U_HORNET | U_ICHNEUMON => T_SPINES,
         U_VINE | U_STRANGLER => T_VINES,
         U_BURROWER | U_WORM => T_CLAWS,
         U_GNAWER => T_FANGS,

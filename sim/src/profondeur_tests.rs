@@ -168,7 +168,8 @@ fn a_great_spitter_is_laid_and_emerges_from_its_cocoon_as_a_ray() {
     assert_eq!(mm::target_of(U_STRANGLER), Some(U_MATRON));
     assert_eq!(mm::target_of(U_NURSE), Some(U_MATRON));
     assert_eq!(mm::target_of(U_CRUSHER), Some(U_BEHEMOTH));
-    assert_eq!(mm::target_of(U_RAY), None, "volant : pas de cocon");
+    // la raie, seul volant qui évolue, devient la méduse céleste depuis le 15 décembre 2026 (volants_tests.rs)
+    assert_eq!(mm::target_of(U_RAY), Some(U_MEDUSA), "la raie se pose pour son cocon");
 }
 
 /// La matrone soigne à 9 cases, hors du terreau ; la nourrice, pas si loin.

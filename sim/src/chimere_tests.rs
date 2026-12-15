@@ -519,16 +519,24 @@ fn a_fusion_survives_save_and_restore() {
     assert_eq!(count_kind(&w, U_CHIMERA), 1);
 }
 
-/// Une sauvegarde du format 34 (d'avant les Chimères) se relit, sans aucune fusion ; écrite au format courant, la
-/// fusion y est.
+/// Une sauvegarde des formats 34 et 35 (d'avant les Chimères ; le 35 a les unités parasitées) se relit, sans aucune
+/// fusion ; écrite au format courant, la fusion y est.
 #[test]
-fn a_save_of_format_34_loads_without_chimeras() {
+fn an_older_save_loads_without_chimeras() {
     let mut w = game();
     chimera(&mut w, &[U_SHELL, U_DART, U_VINE], 100, 100);
-    let old = crate::save::write(&w, 34, &[]);
-    let r = crate::save::restore(&old).expect("format 34");
-    assert!(r.chimeras.is_empty());
+    // une unité parasitée (champs du format 35, lus avant les fusions du format 37)
+    let (t, _) = unit(&mut w, 1, U_LIGHT_TANK, 110, 100, 0);
+    w.units.cold[t].parasite = w.tick + 300;
+    w.units.cold[t].parasite_by = 1;
+    for v in [34, 35] {
+        let old = crate::save::write(&w, v, &[]);
+        let r = crate::save::restore(&old).unwrap_or_else(|| panic!("format {v}"));
+        assert!(r.chimeras.is_empty(), "format {v}");
+        assert_eq!(r.units.cold[t].parasite > 0, v >= 35, "format {v}");
+    }
     let new = crate::save::restore(&crate::save::snapshot(&w)).expect("format courant");
     assert_eq!(new.chimeras.len(), 1);
+    assert_eq!(new.units.cold[t].parasite, w.units.cold[t].parasite);
     assert_eq!(crate::save::VERSION, 37);
 }

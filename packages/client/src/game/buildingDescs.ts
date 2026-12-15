@@ -88,6 +88,7 @@ export const BUILDING_DESCS: Record<string, string> = {
   bile_gland: "Défense lourde : crache l'acide en zone, contre le sol et l'air.",
   membrane_dome: "Bouclier vivant qui arrête les tirs ; il ne tient que dans un réseau.",
   terraformer: "Change en prairie, case par case, le désert et les terres volcaniques autour de lui (16 cases), pour toujours : 2 sève et 1 eau par case.",
+  sylvan_root: "Sylve errante enracinée : graine-mère provisoire, avec son terreau, son réseau et sa ponte, sans compter dans la limite des graines-mères. Déracinée, ce qu'elle laisse dépérit en 2 min.",
   // ----- Transhumants -----
   t_drill: "Six fois plus vite qu'un extracteur sur un gisement neuf, qu'elle épuise en cinq minutes. Livre les modules de son réseau. Avec l'écumoire, sur la lave : fer et cuivre sans fin.",
   t_furnace: "Recettes de la fonderie, deux fois plus gourmandes en minerai ; échange avec les modules de son réseau. Garde sa recette au repli.",

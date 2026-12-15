@@ -152,11 +152,12 @@ pub fn unit_class(w: &World, s: usize) -> Option<u8> {
     }
 }
 
-/// Avion à voilure fixe : avance toujours, tourne en rond autour de sa cible.
+/// Avion à voilure fixe : avance toujours, tourne en rond autour de sa cible. (Les autres volants, dont la méduse céleste,
+/// font du surplace.)
 #[inline]
 pub fn fixed_wing(kind: u16) -> bool {
     let d = udef(kind);
-    d.layer == Layer::Air && !matches!(kind, U_TRANSPORT | U_HEAVY_TRANSPORT | U_MOTHERSHIP | U_HYPER | U_DRAGON | U_STAR_CRUISER) && !matches!(d.key, "gunship" | "heavy_gunship")
+    d.layer == Layer::Air && !matches!(kind, U_TRANSPORT | U_HEAVY_TRANSPORT | U_MOTHERSHIP | U_HYPER | U_DRAGON | U_STAR_CRUISER | U_MEDUSA) && !matches!(d.key, "gunship" | "heavy_gunship")
 }
 /// Unité à pattes (robots, marcheurs) : elle change de direction en marchant, sans pivoter sur place,
 /// et le haut de son corps vise sa prochaine cible pendant la marche.
@@ -805,6 +806,7 @@ pub fn update_units(w: &mut World) {
         if w.units.cold[s].pack != 0
             && match kind {
                 U_QUEEN => crate::essaim::tick_queen(w, s),
+                U_SYLVAN => crate::sylve::tick_pack(w, s),
                 U_WORM => crate::essaim::tick_worm(w, s),
                 U_TRIPOD => crate::invasion::tick_pack(w, s),
                 _ => crate::transhumants::tick_unit(w, s),
@@ -818,6 +820,10 @@ pub fn update_units(w: &mut World) {
             if w.units.cold[s].mods != 0 {
                 crate::ameliorations::tick_unit(w, s);
             }
+            continue;
+        }
+        // sangsue de la Souche fixée sur sa cible : immobile, elle la vide (sangsue.rs)
+        if kind == U_LEECH && crate::sangsue::tick(w, s) {
             continue;
         }
         let t_ord = prof_now();
@@ -920,6 +926,11 @@ fn run_order(w: &mut World, s: usize) -> u32 {
                 c.stuck = 0;
                 c.best_dist = i32::MAX;
             }
+            NONE
+        }
+        // sangsue : elle court à sa cible et s'y fixe (sangsue.rs)
+        Order::Attack { target } if kind == U_LEECH => {
+            crate::sangsue::approach(w, s, target);
             NONE
         }
         Order::Attack { target } => {
@@ -1826,6 +1837,7 @@ fn special(w: &mut World, s: usize) {
         U_BURROWER => crate::essaim::burrow_step(w, s),
         U_WORM => crate::essaim::worm_step(w, s),
         U_HIVE => crate::essaim::hive_lay(w, s),
+        U_MEDUSA => crate::essaim::medusa_trail(w, s),
         U_CHIMERA => crate::chimere::step(w, s),
         U_COMMANDO => {
             let c = &mut w.units.cold[s];

@@ -70,7 +70,9 @@
   // Reine de la Souche : « Enraciner » (sur son terreau) ou « Déraciner »
   const queen = $derived(has("queen"));
   const rooted = $derived(queen && !!ui.unitInfo?.deployed);
-  const deployable = $derived(queen || has("sonde") || has("heavy_artillery") || has("towed_gun") || chenillards);
+  // Sylve errante de la Souche : « S'enraciner » en graine-mère provisoire (voir sim/src/sylve.rs)
+  const sylvanSel = $derived(has("sylvan"));
+  const deployable = $derived(queen || sylvanSel || has("sonde") || has("heavy_artillery") || has("towed_gun") || chenillards);
   // Souche : organismes qui ont une forme supérieure (métamorphose, voir sim/src/metamorphose.rs)
   const morphs = $derived(!!d && kinds.some((k) => (d.units[k].evolves ?? -1) >= 0));
   /** Durée (ticks) lisible : « 1 min 30 », « 45 s ». */
@@ -504,6 +506,16 @@
         <button class="icon-btn danger" onclick={() => client.cancelBuilding()}><Icon name="close" size={14} /> Annuler le chantier {#if keyOf("cancelBuilding")}<span class="key">{keyOf("cancelBuilding")}</span>{/if}</button>
       {:else if bdef.key === "ark_dock"}
         <span class="dim small">L'Arche le rembarque en partant.</span>
+      {:else if bdef.key === "sylvan_root"}
+        <!-- Sylve errante enracinée : elle se déracine ; ce qu'elle laisse dépérit en 2 min -->
+        {#if (info.souche?.sylvan?.wither ?? 0) > 0}
+          {@const sy = info.souche.sylvan}
+          <div class="status warn"><span class="led"></span>Déracinée : dépérit dans {Math.ceil(sy.wither / 20)} s, puis disparaît (le terreau que d'autres racines tiennent reste)</div>
+          <div class="upbar"><span style="width: {100 - (sy.wither / sy.total) * 100}%"></span></div>
+        {:else}
+          <button class="icon-btn" title="La Sylve repart (4 s) ; ce qu'elle laisse ici dépérit en 2 min" onclick={() => client.packSelected()}><Icon name="deploy" size={14} /> Déraciner {#if keyOf("cancelBuilding")}<span class="key">{keyOf("cancelBuilding")}</span>{/if}</button>
+          {#if info.souche?.sylvan}<span class="dim small">Graine-mère provisoire : ne compte pas dans la limite des graines-mères · Sylves {info.souche.sylvan.n} / {info.souche.sylvan.max}</span>{/if}
+        {/if}
       {:else if (bdef.race ?? 0) === 2 && bdef.key !== "t_pole"}
         <button class="icon-btn" title="Redevient un chenillard en 10 s" onclick={() => client.packSelected()}><Icon name="deploy" size={14} /> Replier {#if keyOf("cancelBuilding")}<span class="key">{keyOf("cancelBuilding")}</span>{/if}</button>
       {:else}
@@ -1299,11 +1311,24 @@
       {:else if queen}
         <span class="dim small">{ui.unitInfo.soil ? "Sur votre terreau : elle peut s'y enraciner" : "Hors du terreau : elle ne peut pas s'enraciner ici"}</span>
       {/if}
+      {#if sylvanSel && (ui.unitInfo.pack === 3 || ui.unitInfo.pack === 4)}
+        <!-- Sylve errante : enracinement (5 s, un ordre l'annule) ou déracinement (4 s) -->
+        <div class="row small"><span class="kicker">{ui.unitInfo.pack === 3 ? "S'enracine" : "Se déracine"}</span> <span class="num">{Math.ceil((ui.unitInfo.packLeft ?? 0) / 20)} s</span>{#if ui.unitInfo.pack === 3}<span class="dim"> · un ordre l'annule</span>{/if}</div>
+        <div class="upbar"><span style="width: {100 - ((ui.unitInfo.packLeft ?? 0) / (ui.unitInfo.pack === 3 ? 100 : 80)) * 100}%"></span></div>
+      {:else if ui.unitInfo.sylvan}
+        <span class="dim small">{ui.unitInfo.sylvan.spot ? "Elle peut s'enraciner ici" : "Pas de place pour s'enraciner ici (désert, terres volcaniques, lave, eau, gisement ou bâtiment)"} · Sylves {ui.unitInfo.sylvan.n} / {ui.unitInfo.sylvan.max}</span>
+      {/if}
+      {#if ui.unitInfo.leech}
+        <!-- sangsue : fixée sur un générateur, un poteau ou un bouclier ennemi -->
+        {#if ui.unitInfo.leech.what === 1}<div class="status good"><span class="led"></span>Fixée : la zone électrique ennemie perd un quart de sa puissance (la moitié au plus) ; vos réseaux gagnent de la sève · un ordre la détache</div>
+        {:else if ui.unitInfo.leech.what === 2}<div class="status good"><span class="led"></span>Fixée : elle vide le bouclier ennemi · un ordre la détache</div>
+        {:else}<span class="dim small">Clic droit sur un générateur, une centrale, un poteau ou un bouclier ennemi : elle s'y fixe</span>{/if}
+      {/if}
       {#if ui.unitInfo.pack === 5 || ui.unitInfo.pack === 6}
         <!-- ver-gouffre qui plonge (1,5 s) ou remonte (1 s) -->
         <div class="row small"><span class="kicker">{ui.unitInfo.pack === 5 ? "Plonge" : "Remonte"}</span> <span class="num">{Math.ceil((ui.unitInfo.packLeft ?? 0) / 20)} s</span></div>
         <div class="upbar"><span style="width: {100 - ((ui.unitInfo.packLeft ?? 0) / (ui.unitInfo.pack === 5 ? 30 : 20)) * 100}%"></span></div>
-      {:else if ui.unitInfo.pack && !queen}
+      {:else if ui.unitInfo.pack && !queen && !sylvanSel}
         <!-- chenillard des Transhumants : déploiement (15 s) ou repli (10 s) en cours, deux fois moins avec des vérins rapides -->
         {@const quick = (ui.unitInfo.mods?.mods ?? []).some((m) => d.mods[m]?.quick)}
         {@const total = d.units[ui.selUnits[0].kind].turret ? (ui.unitInfo.pack === 1 ? 40 : 30) : (ui.unitInfo.pack === 1 ? 300 : 200) / (quick ? 2 : 1)}
@@ -1471,7 +1496,7 @@
         <button class="cmd" onclick={() => client.setMode("assist")} title="Escorter / assister"><Icon name="assist" size={17} /><span class="key">{keyOf("assist")}</span></button>
         <button class="cmd" onclick={() => client.setMode("attackGround")} title="Tir au sol"><Icon name="ground" size={17} /></button>
         {#if anyEng}<button class="cmd" onclick={() => client.setMode("reclaim")} title="Recycler"><Icon name="reclaim" size={17} /><span class="key">{keyOf("reclaim")}</span></button>{/if}
-        {#if deployable}<button class="cmd" class:on={rooted} onclick={() => client.deploySelected()} title={queen ? (rooted ? "Déraciner la Reine (3 s)" : "Enraciner (3 s) : immobile, nourrit son réseau, résiste et frappe mieux") : chenillards ? "Déployer : cliquez l'emplacement (R : tourner)" : "Déployer"}><Icon name="deploy" size={17} /><span class="key">{keyOf("deploy")}</span></button>{/if}
+        {#if deployable}<button class="cmd" class:on={rooted} onclick={() => client.deploySelected()} title={queen ? (rooted ? "Déraciner la Reine (3 s)" : "Enraciner (3 s) : immobile, nourrit son réseau, résiste et frappe mieux") : sylvanSel ? "S'enraciner (5 s) : elle devient une graine-mère provisoire, avec son terreau, son réseau et sa ponte (pas dans le désert, les terres volcaniques ni sur la lave)" : chenillards ? "Déployer : cliquez l'emplacement (R : tourner)" : "Déployer"}><Icon name="deploy" size={17} /><span class="key">{keyOf("deploy")}</span></button>{/if}
         {#if chenillards && ui.race === 2}
           <!-- chenillards des Transhumants : s'atteler au convoi de l'Arche (aussi clic droit sur l'Arche), ou le quitter -->
           <button class="cmd" onclick={() => client.towSelected()} title="Atteler à l'Arche : derrière ses remorques, neuf au plus, −3 % de vitesse de l'Arche chacun (aussi : clic droit sur l'Arche)"><Icon name="link" size={17} /><span class="key">{keyOf("tow")}</span></button>

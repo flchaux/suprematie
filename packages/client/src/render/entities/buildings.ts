@@ -3,7 +3,8 @@
 // minerai, apprivoisement), porte de transit et anneaux de transport, piliers des tapis surélevés, pans de
 // mur, tronçons de racine, goulottes des extracteurs, et les repères posés au-dessus : cercle de
 // sélection, icône de diagnostic, barres de vie, de chantier, d'apprivoisement et de combustible ; passerelles des
-// Transhumants (render/walkways.ts).
+// Transhumants (render/walkways.ts). Vue économique : seules les pièces de transport gardent leur modèle, les autres
+// bâtiments sont des dalles (entities/economy.ts).
 import * as THREE from "three/webgpu";
 import type { GameData } from "@supreme/shared";
 import { BUILDING_WORDS, BF, BClass, NATURE_TEAM, RACE_SOUCHE, depletedOf, pausableClass, upgradeOf } from "@supreme/shared";
@@ -24,6 +25,7 @@ import { DIAG_CLASSES, SITE_BARS_MAX, pushSiteBar } from "./markers.ts";
 import { buildingGun } from "./vehicles.ts";
 import { DIAG_PRIO_HIGH, DIAG_PRIO_LOW, diagIconOf } from "../diagIcons.ts";
 import { workAnims, workFx, workMatrix, workPose } from "../workAnim.ts";
+import { economyRole, ROLE } from "../economy.ts";
 
 /** durée de l'apprivoisement (nature::TAME_TICKS), en secondes */
 const TAME_SECONDS = 30;
@@ -77,7 +79,7 @@ const TRESTLE = 0.42;
 export function drawBuildings(e: Entities, ctx: FrameCtx): void {
   e.siteWork.sweep(ctx.simT);
   workAnims.sweep();
-  const { f, buf, me, myTeam, selected, strategic, iconScale, dt, viewRect, seen, teamOf, modOf, cslot, now, simT, camQ, fx } = ctx;
+  const { f, buf, me, myTeam, selected, strategic, flat, iconScale, dt, viewRect, seen, teamOf, modOf, cslot, now, simT, camQ, fx } = ctx;
   let { nd, rings, bars, siteBars } = ctx;
   // ----- bâtiments -----
   let nvortex = 0;
@@ -173,6 +175,8 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
     // bâtiment ennemi : seulement là où il est vu ; ailleurs, la mémoire du joueur le montre en fantôme gris
     // à sa dernière place connue (render/overlay.ts setRemembered, game/fogMemory.ts)
     if (enemy && !seen(cx, cz, 1)) continue;
+    // vue économique : une dalle à la place du modèle et de tout ce qui s'y pose (repères, barres, fumées)
+    if (flat && economyRole(def) !== ROLE.KEEP) continue;
     const col = e.teamColors[cslot(owner)];
     if (strategic && def.cls !== BClass.Belt && def.cls !== BClass.Inserter) {
       const ic = e.icons[3];
@@ -226,12 +230,14 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
     const sc = wk ? km.scale * wk.body : km.scale;
     // les hauteurs du mât sont en cases du monde : seul son plan est à l'échelle du tapis
     // frondaison ou racine-puits épuisée (plus d'herbe autour) : elle s'affaisse
-    const wilt = def.cls === BClass.Organ && build >= 1 && bflags & BF.NO_INPUT ? 0.78 : 1;
+    // Sylve déracinée (bit 31 du mot 5) : ce qu'elle laisse dépérit, s'affaisse et noircit (mot 6 : avancement, ‰)
+    const wither = def.key === "sylvan_root" && buf[o + 5] < 0 ? Math.min(1, buf[o + 6] / 1000) : 0;
+    const wilt = def.cls === BClass.Organ && build >= 1 && bflags & BF.NO_INPUT ? 0.78 : wither > 0 ? 0.85 - 0.6 * wither : 1;
     const sy = (mast ? 1 : sc) * (build >= 1 ? wilt : Math.max(0.08, build));
     tmpM.compose(tmpV.set(cx, def.water ? e.map.waterLevel * HSCALE : y, cz), tmpQ, tmpS.set(sc, sy, sc));
     km.body!.mesh.setMatrixAt(km.n, tmpM);
     const tameTint = def.key === "nest" ? tameOf(buf, o, true) : null;
-    const c = tameTint && tameTint.progress > 0 ? tmpC.copy(col).lerp(e.teamColors[cslot(tameTint.tamer)], tameTint.progress * (0.65 + 0.35 * Math.sin(simT * 5))) : build < 1 ? tmpC.copy(col).lerp(new THREE.Color(0x9fe8ff), 0.5) : upg > 0 ? tmpC.copy(col).lerp(UPGRADE_TINT, 0.45 + 0.1 * Math.sin(performance.now() / 180)) : bflags & BF.UNPOWERED ? tmpC.copy(col).multiplyScalar(0.45) : col;
+    const c = tameTint && tameTint.progress > 0 ? tmpC.copy(col).lerp(e.teamColors[cslot(tameTint.tamer)], tameTint.progress * (0.65 + 0.35 * Math.sin(simT * 5))) : build < 1 ? tmpC.copy(col).lerp(new THREE.Color(0x9fe8ff), 0.5) : upg > 0 ? tmpC.copy(col).lerp(UPGRADE_TINT, 0.45 + 0.1 * Math.sin(performance.now() / 180)) : bflags & BF.UNPOWERED ? tmpC.copy(col).multiplyScalar(0.45) : wither > 0 ? tmpC.copy(col).multiplyScalar(0.6 - 0.3 * wither) : col;
     setTeamColor(km.body!, km.n, c);
     // chantier monté pièce par pièce (entities/sites.ts) : ni le corps ni les pièces mobiles du modèle
     const site = build < 1 && km === e.buildingMeshes[kind] && e.sites.draw(kind, km, cx, def.water ? e.map.waterLevel * HSCALE : y, cz, tmpQ, sc, build, c);

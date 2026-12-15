@@ -250,6 +250,9 @@ export const SOUCHE_BUILDINGS = {
   well:
     "a living well: a round rim of pale bone around a pool of clear pale blue water, ringed by a slate-grey chitin band, three arched bone ribs rising from the rim and meeting above the water, " +
     "holding a fleshy glowing acid green pump sac at their top with thin green veins hanging down into the water, small clusters of glowing sap beads at its foot",
+  sylvan_root:
+    "a giant tree rooted in the ground: a thick gnarled dark brown bark trunk with two slate-grey bands and glowing acid green sap veins, two small amber eyes in a knot of the bark, " +
+    "a wide rounded crown of dark green foliage clumps with glowing acid green sap fruit, its roots spreading over a low mound of dark purple-brown humus and diving into it",
   terraformer:
     "a squat rust-red fleshy bulb ringed by a slate-grey chitin collar, crowned by five broad fresh green leaves around a glowing acid green bud, " +
     "six thick brown roots crawling out over the ground and diving into it, the bulb sits on a round patch of lush fresh green grass that spreads over cracked yellow desert sand around it",
@@ -390,6 +393,19 @@ export const SOUCHE_UNITS = {
   chasm_worm:
     "a colossal segmented worm bursting out of a mound of earth: a thick ringed rust-red body lying on the ground behind, armoured with black and slate-grey chitin arches and a row of bone spikes, " +
     "its front reared high, ending in a huge round gaping maw facing forward, ringed with inward-pointing bone fangs around a glowing acid green throat, four big bone lips opening like petals",
+  medusa:
+    "a colossal floating jellyfish creature drifting in the air: a tall rounded bell of rust-red flesh veined with glowing acid green sap, a crown of slate-grey chitin plates and glowing green gas sacs on top, " +
+    "a slate-grey band and scalloped lobes around the rim, four frilled oral arms and dozens of long thin trailing tentacles beaded with glowing acid drops hanging far below it",
+  ichneumon:
+    "a slender parasitic wasp seen from above at an angle: a very thin black chitin body with a thread-like waist, a long curved abdomen ringed with slate-grey bands and glowing green eggs on its flanks, " +
+    "two pairs of narrow dark membrane wings veined with glowing green, big amber eyes, very long bent antennae, and an extremely long thin bone ovipositor trailing behind, longer than its body",
+  // Sylve errante et sangsue (souche-sylve.ts)
+  sylvan:
+    "a giant walking tree: a thick gnarled dark brown bark trunk with two slate-grey bands and thin glowing acid green sap veins, two small amber eyes in a knot of the bark, " +
+    "a wide rounded crown of dark green foliage clumps with hanging glowing acid green sap fruit, standing high on six long arched root-legs of bark ending in bone claws",
+  leech:
+    "a flat segmented leech crawling low on the ground: a long ringed rust-red body banded with black chitin rings and one slate-grey band, a glowing acid green sac on its back, " +
+    "a large round sucker mouth at the front with a slate-grey rim and a crown of small bone teeth around a glowing acid green throat",
   chimera:
     "a monstrous stitched chimera beast on six arched black chitin legs, low and massive, head down: a rust-red flesh thorax sewn to a dark green abdomen by a glowing acid green scar with bone staples, " +
     "a ridge of bone vertebrae along its back crossed by three slate-grey arches, a glowing acid green sac caged by black ribs on its rump, fans of bone quills with glowing tips on its shoulders, " +

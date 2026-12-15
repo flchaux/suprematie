@@ -178,7 +178,7 @@ fn machine_rates(w: &World, b: usize, prod: &mut [u64; N], cons: &mut [u64; N]) 
         // une unité : build × 20 × RECIPE_SCALE de progrès, 1024 × build_mult par tick ; ses composants
         BClass::Factory => {
             // graine-mère : sa sève, en plus de sa ponte
-            if bb.kind == B_SEED_HEART {
+            if bb.kind == B_SEED_HEART || bb.kind == B_SYLVAN {
                 prod[SEVE as usize] += crate::souche::organ_rate(w, b).0.max(0) as u64 * 60;
             }
             let Some(&(kind, _)) = bb.queue.first() else { return };

@@ -72,8 +72,10 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   au-delà du deuxième dans une sauvegarde plus ancienne.
 /// - 34 : lacs de lave (voir lave.rs) : le format ne change pas, la lave est recalculée d'après la carte ; une
 ///   sauvegarde plus ancienne se recharge sans lave (ses bâtiments et ses unités ont pu être posés là où elle serait).
+/// - 35 : ponte de l'ichneumon de la Souche (`UnitCold::parasite`, `parasite_by`, à la fin ; voir essaim.rs) ; aucune
+///   unité parasitée dans une sauvegarde plus ancienne.
 /// - 37 : Souche : fusions en Chimère (`World::chimeras`, à la fin du fichier : rassemblements, cocons et traits des
-///   Chimères ; voir chimere.rs) ; aucune dans une sauvegarde plus ancienne (les formats 35 et 36 sont lus aussi).
+///   Chimères ; voir chimere.rs) ; aucune dans une sauvegarde plus ancienne. (Pas de format 36.)
 pub const VERSION: u32 = 37;
 
 pub fn snapshot(w: &World) -> Vec<u8> {

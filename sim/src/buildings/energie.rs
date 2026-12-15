@@ -447,6 +447,8 @@ pub fn power_tick(w: &mut World) {
         p.power_prod = 0;
         p.power_use = 0;
     }
+    // sangsues de la Souche fixées sur un bâtiment de la zone : elle perd une part de sa puissance (sangsue.rs)
+    let leeched = crate::sangsue::drained_nets(w);
     for ni in 1..w.nets.len() {
         let belts = w.nets[ni].belt_demand;
         w.nets[ni].demand_next += belts;
@@ -462,7 +464,12 @@ pub fn power_tick(w: &mut World) {
         let gens = std::mem::take(&mut w.nets[ni].gens);
         // sources de base (elles se partagent la charge au prorata de leur puissance) et centrales d'appoint (elles
         // ne fournissent que ce que les sources de base ne couvrent pas)
-        let (base, peak) = split_cap(w, &gens);
+        let (mut base, mut peak) = split_cap(w, &gens);
+        if let Some(&n) = leeched.get(ni).filter(|&&n| n > 0) {
+            let kept = crate::sangsue::kept_pct(n);
+            base = base * kept / 100;
+            peak = peak * kept / 100;
+        }
         let cap = base + peak;
         let demand = w.nets[ni].demand_next as i64;
         if cap > 0 && demand > 0 {

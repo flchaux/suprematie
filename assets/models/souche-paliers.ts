@@ -10,14 +10,16 @@
 //
 // Pivots : pattes « jambe… » (trépied alterné, quatre pattes au trot ; broyeur et matrone : cuisse « patte… », tibia « pgenou… » et tarse « pcheville… ») ; « tourelle » (cou du grand cracheur,
 // tentacules de l'étrangleur, tête du broyeur et de la matrone, gueule de la glande à fiel) ; lobes « lobes » du
-// ganglion, qui tournent quand il travaille. La raie n'a pas de pivot : le jeu n'anime pas ses ailes.
+// ganglion, qui tournent quand il travaille. La raie n'a pas de pivot : le jeu n'anime pas ses ailes. Ichneumon : sa
+// longue tarière se balance derrière lui (« ondule3 »), ses ailes ne battent pas.
 //
 // Bâtiments (unités de case, centrés, sol à y = 0, avant vers +z) : ganglion, glande à fiel (tourelle), dôme de
 // membrane (le jeu dessine lui-même la bulle de son bouclier).
 import type { ColorName, Model, Part, Vec3 } from "./types.ts";
 import { SOUCHE_GIANT_MODELS } from "./souche-geants.ts";
 import { SOUCHE_CHIMERA_MODELS } from "./souche-chimere.ts";
-import { D, Rx, SIX_PATTES, add, along, app, bille, blob, chaine, corne, effile, eul, feuille, frame, grappe, lame, mandibules, meridien, plaque, pol, r3, racine, respire, sixPattes, sub, tentacule, tertre, unit, V, vivants, yeux } from "./souche.ts";
+import { SOUCHE_SYLVAN_BUILDING_MODELS, SOUCHE_SYLVAN_UNIT_MODELS } from "./souche-sylve.ts";
+import { D, Rx, Rz, SIX_PATTES, add, along, app, bille, blob, chaine, corne, effile, eul, feuille, frame, grappe, lame, mandibules, meridien, mul, plaque, pol, r3, racine, respire, sixPattes, sub, tentacule, tertre, unit, V, vivants, yeux } from "./souche.ts";
 
 type Prof = [number, number][];
 
@@ -438,6 +440,53 @@ const membraneDome: Model = {
   ],
 };
 
+// =====================================================================================================
+// Ichneumon
+// =====================================================================================================
+
+// guêpe parasite : corps de chitine noire très fin, taille de fil, long abdomen en faucille cerclé de bandes d'équipe,
+// lourd d'œufs lumineux qu'on devine aux flancs ; tête à gros yeux ambrés et très longues antennes coudées ; deux paires
+// d'ailes étroites de membrane sombre nervurées de sève, à tache d'équipe ; pattes grêles pendantes ; derrière, une
+// tarière plus longue que le corps (pivot « ondule3 »), gaine d'os fendue, pointe lumineuse
+const ICH_ABD: [Vec3, number][] = [[[0, 0.06, -0.42], 0.1], [[0, 0.0, -0.68], 0.15], [[0, -0.1, -0.94], 0.17], [[0, -0.24, -1.16], 0.15], [[0, -0.4, -1.32], 0.11]];
+/** Aile étroite : contour (x, z) dans le plan horizontal, posée en `o`, inclinée de `up` degrés vers le haut. */
+function aileIch(o: Vec3, contour: [number, number][], up: number, fine = false): Part[] {
+  return [
+    { shape: "extrude", profile: contour, depth: 0.02, pos: o, rot: eul(mul(Rz(up), Rx(90))), color: "leaf_dark", mirror: true, fine },
+    { shape: "tube", radius: 0.022, sides: 3, path: contour.slice(0, 4).map(([x, z]): Vec3 => add(o, [x, 0.012, z])), bend: 0, color: "black", mirror: true, fine },
+    { shape: "tube", radius: 0.012, sides: 3, path: [add(o, [0.05, 0.014, 0]), add(o, [contour[3][0] * 0.6, 0.014, contour[3][1] * 0.5]), add(o, [contour[3][0] * 0.95, 0.014, contour[3][1] * 0.9])], bend: 0, color: "acid", mirror: true, fine: true },
+  ];
+}
+const ichneumon: Model = {
+  // l'aiguillon part du bout de la tarière
+  muzzles: { "0": [[0, -0.37, -2.8]] },
+  parts: [
+    // thorax et taille de fil
+    blob(0.2, [0, 0.06, 0.12], [0.9, 0.9, 1.4], "black"),
+    plaque(0.16, [0, 0.24, 0.14], [0, 1, 0.1], [0, 0, 1], [1.0, 0.35, 1.4], "faction"),
+    { shape: "cylinder", sides: 5, radius: 0.035, height: 0.24, pos: [0, 0.07, -0.2], rot: [-90, 0, 0], color: "black" },
+    // abdomen en faucille, cerclé d'équipe ; œufs lumineux aux flancs
+    ...ICH_ABD.map(([p, r], i): Part => blob(r, p, [0.85, 0.9, 1.5], i % 2 ? "faction" : "black", { rot: [-12 - 14 * i, 0, 0] })),
+    ...[1, 2, 3].map((i): Part => bille(0.055, add(ICH_ABD[i][0], [ICH_ABD[i][1] * 0.78, 0, 0]), [0.8, 0.8, 1.2], "acid", { mirror: true, fine: i === 3 })),
+    // tarière qui se balance : gaine d'os, pointe lumineuse
+    bille(0.05, [0, -0.5, -1.4], 1, "black", { pivot: "ondule3" }),
+    { shape: "tube", radius: 0.022, sides: 4, path: [[0, -0.5, -1.4], [0, -0.56, -1.8], [0, -0.5, -2.3], [0, -0.38, -2.75]], bend: 0.3, color: "dry", parent: "ondule3" },
+    ...[-1, 1].map((s): Part => ({ shape: "tube", radius: 0.012, sides: 3, path: [[s * 0.04, -0.5, -1.42], [s * 0.05, -0.55, -1.85], [s * 0.04, -0.49, -2.3]], bend: 0.3, color: "black", parent: "ondule3", fine: true })),
+    bille(0.04, [0, -0.37, -2.8], [1, 1, 1.6], "acid", { parent: "ondule3" }),
+    // ailes étroites
+    ...aileIch([0.12, 0.2, 0.24], [[0, 0.06], [0.5, 0.06], [1.1, -0.06], [1.45, -0.26], [1.3, -0.36], [0.7, -0.24], [0, -0.1]], 10),
+    ...aileIch([0.11, 0.16, 0.04], [[0, 0.04], [0.4, 0.0], [0.8, -0.12], [1.0, -0.3], [0.86, -0.36], [0.4, -0.22], [0, -0.1]], 4, true),
+    { shape: "extrude", profile: [[1.0, -0.06], [1.45, -0.26], [1.3, -0.36], [0.98, -0.2]], depth: 0.03, pos: [0.12, 0.21, 0.24], rot: eul(mul(Rz(10), Rx(90))), color: "faction", mirror: true },
+    // tête, yeux, antennes coudées
+    blob(0.14, [0, 0.06, 0.46], [0.95, 0.9, 1.0], "black"),
+    blob(0.09, [0.09, 0.1, 0.5], [0.8, 1.1, 1.1], "amber", { mirror: true, rot: [0, -20, 0] }),
+    ...effile([[0.05, 0.16, 0.54], [0.14, 0.42, 0.74], [0.24, 0.48, 1.14], [0.3, 0.4, 1.4]], 0.018, 0.01, "black", { mirror: true, fine: true }, undefined, 4),
+    lame([0.05, -0.02, 0.56], [0.2, -0.3, 1], [-1, 0, 0], 0.18, 0.07, 0.5, 0.025, "dry", { mirror: true, fine: true }),
+    // pattes grêles pendantes
+    ...[0.24, 0.1, -0.04].map((z, i): Part => ({ shape: "tube", radius: 0.018, sides: 3, path: [[0.1, -0.06, z], [0.26, -0.12, z + 0.06 - i * 0.08], [0.2, -0.36, z - 0.12], [0.16, -0.5, z - 0.3]], bend: 0, color: "black", mirror: true, fine: i > 0 })),
+  ],
+};
+
 export const SOUCHE_TIER_UNIT_MODELS: Record<string, Model> = {
   ...vivants({
     great_spitter: greatSpitter,
@@ -445,16 +494,23 @@ export const SOUCHE_TIER_UNIT_MODELS: Record<string, Model> = {
     crusher,
     ray,
     matron,
+    ichneumon,
   }),
   // géants de fin de partie (souche-geants.ts)
   ...SOUCHE_GIANT_MODELS,
+  // Sylve errante et sangsue (souche-sylve.ts)
+  ...SOUCHE_SYLVAN_UNIT_MODELS,
   // Chimère et son cocon (souche-chimere.ts)
   ...SOUCHE_CHIMERA_MODELS,
 };
 
-export const SOUCHE_TIER_BUILDING_MODELS: Record<string, Model> = vivants({
-  ganglion,
-  bile_gland: bileGland,
-  membrane_dome: membraneDome,
-});
+export const SOUCHE_TIER_BUILDING_MODELS: Record<string, Model> = {
+  ...vivants({
+    ganglion,
+    bile_gland: bileGland,
+    membrane_dome: membraneDome,
+  }),
+  // Sylve enracinée (souche-sylve.ts)
+  ...SOUCHE_SYLVAN_BUILDING_MODELS,
+};
 
