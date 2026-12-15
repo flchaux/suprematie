@@ -15,6 +15,7 @@ import type { GameClient } from "./client.ts";
 import { TILE } from "./clientConsts.ts";
 import { reachStock } from "./clientUiSync.ts";
 import { BIOME_NAMES, biomeMap } from "../render/biomes.ts";
+import { footprintOnLava, LAVA_WHY } from "../render/lavaData.ts";
 
 /** Mode placement du déploiement : le fantôme du module du premier chenillard suit la souris. */
 export function startDeploy(c: GameClient, list: { id: number; kind: number }[]): void {
@@ -357,6 +358,16 @@ export async function updateGhost(gc: GameClient): Promise<void> {
       const fw = c.dir & 1 ? def.h : def.w;
       const fh = c.dir & 1 ? def.w : def.h;
       for (let z = c.y; z < c.y + fh && !why; z++) for (let x = c.x; x < c.x + fw && !why; x++) if (bm.forbidden(x, z)) why = `${BIOME_NAMES[bm.biomeAt(x, z)]} : la Souche n'y pousse pas (un terraformeur le change en prairie)`;
+    }
+  }
+  // lave (sim/src/lave.rs) : rien ne s'y pose, quelle que soit la race
+  if (!why && gc.map?.lava) {
+    for (let i = 0; i < cells.length && !why; i++) {
+      if (okAt[i]) continue;
+      const c = cells[i];
+      const fw = c.dir & 1 ? def.h : def.w;
+      const fh = c.dir & 1 ? def.w : def.h;
+      if (footprintOnLava(gc.map, c.x, c.y, fw, fh)) why = LAVA_WHY;
     }
   }
   if (seq !== gc.ghostSeq || ui.mode !== "build") return;

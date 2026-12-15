@@ -417,6 +417,13 @@ pub fn forbidden(w: &crate::world::World, i: usize) -> bool {
     forbidden_at(&w.biomes.cell, &w.terra, &w.map.height, w.map.water_level, i)
 }
 
+/// Case `i` que la terraformation change en prairie : interdite à la Souche, et pas de la lave (voir lave.rs : un lac
+/// de lave reste un lac de lave, ses rives aussi restent interdites à la Souche).
+#[inline]
+pub fn terraformable(w: &crate::world::World, i: usize) -> bool {
+    forbidden(w, i) && !w.map.is_lava(i)
+}
+
 /// Biome effectif de la case `i` (prairie une fois terraformée).
 pub fn effective(w: &crate::world::World, i: usize) -> u8 {
     if w.terra.get(i).is_some_and(|&t| t != 0) {
@@ -487,7 +494,7 @@ pub fn next_cell(w: &mut crate::world::World, b: usize, len: usize, r: i32, scan
         let (x, y) = (cx + dx as i32, cy + dy as i32);
         // (le tirage peut ranger avant le bout de l'ordre une case un peu plus loin que le rayon)
         let inside = dx as i32 * dx as i32 + dy as i32 * dy as i32 <= r * r;
-        if inside && x >= 0 && y >= 0 && x < w.map.w && y < w.map.h && forbidden(w, (y * w.map.w + x) as usize) {
+        if inside && x >= 0 && y >= 0 && x < w.map.w && y < w.map.h && terraformable(w, (y * w.map.w + x) as usize) {
             found = Some((y * w.map.w + x) as usize);
             break;
         }
@@ -505,7 +512,7 @@ pub fn terraform(w: &mut crate::world::World, i: usize, owner: u8) {
     if w.terra.len() != size {
         w.terra.resize(size, 0);
     }
-    if w.terra[i] != 0 {
+    if w.terra[i] != 0 || w.map.is_lava(i) {
         return;
     }
     w.terra[i] = owner.min(254) + 1;
@@ -600,7 +607,7 @@ pub fn info(w: &crate::world::World, b: usize) -> String {
     let mut left = 0;
     for &(dx, dy) in &order()[(bb.terra as usize).min(len)..len] {
         let (x, y) = (cx + dx as i32, cy + dy as i32);
-        if dx as i32 * dx as i32 + dy as i32 * dy as i32 <= r * r && x >= 0 && y >= 0 && x < w.map.w && y < w.map.h && forbidden(w, (y * w.map.w + x) as usize) {
+        if dx as i32 * dx as i32 + dy as i32 * dy as i32 <= r * r && x >= 0 && y >= 0 && x < w.map.w && y < w.map.h && terraformable(w, (y * w.map.w + x) as usize) {
             left += 1;
         }
     }

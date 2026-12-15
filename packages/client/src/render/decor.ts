@@ -273,7 +273,7 @@ export class Decorations {
     this.mat.dispose();
   }
 
-  /** cases sans décoration : gisements (clairière ronde) et abords des départs */
+  /** cases sans décoration : gisements (clairière ronde), abords des départs, lave et ses rives */
   private blocked: Uint8Array;
 
   /** Placement déterministe : une décoration au plus par case, regroupées par morceaux de carte. Rend le nombre de chaque sorte. */
@@ -290,6 +290,8 @@ export class Decorations {
       for (let z = s.y - 2; z <= s.y + 3; z++) for (let x = s.x - 2; x <= s.x + 3; x++) if (Math.hypot(x + 0.5 - (s.x + 1), z + 0.5 - (s.y + 1)) < 2.05) block(x, z, x, z);
     }
     for (const [sx, sy] of m.starts) block(sx - 3, sy - 3, sx + 3, sy + 3);
+    // lacs de lave : rien dessus ni sur le liseré brûlé qui les entoure (render/lava.ts)
+    if (m.lava) for (let i = 0; i < w * h; i++) if (m.lava[i]) block((i % w) - 2, Math.floor(i / w) - 2, (i % w) + 2, Math.floor(i / w) + 2);
     this.chunks = [];
     for (let id = 0; id < this.cw * this.ch; id++) this.chunks.push(this.chunkAt(id, totals));
     return totals;

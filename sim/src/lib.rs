@@ -23,6 +23,7 @@ pub mod flow;
 pub mod formation;
 pub mod gabarits;
 pub mod gisements;
+pub mod lave;
 pub mod grid;
 pub mod liaisons;
 pub mod logistics;
@@ -227,6 +228,8 @@ pub extern "C" fn data_json() -> *const u8 {
     set_out_bytes(data::data_json().into_bytes())
 }
 
+/// Carte (voir render::map_info) : dimensions, eau, départs, gisements, leur pureté, puis les lacs de lave (nombre de
+/// suites, puis début et longueur de chaque suite de cases ; voir lave::runs).
 #[no_mangle]
 pub extern "C" fn map_info() -> *const u8 {
     let v = with_world(|w| render::map_info(w), Vec::new());
@@ -780,6 +783,8 @@ mod ravitaillement_tests;
 mod biomes_tests;
 #[cfg(test)]
 mod cartes_tests;
+#[cfg(test)]
+mod lave_tests;
 #[cfg(test)]
 mod terraforme_tests;
 #[cfg(test)]

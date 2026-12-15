@@ -63,6 +63,9 @@ pub struct Map {
     pub occ_up: Vec<u32>,
     /// Passabilité (P_LAND | P_HOVER | P_NAVAL), dérivée.
     pub pass: Vec<u8>,
+    /// Lacs de lave : 1 sur une case de lave, 0 ailleurs ; vide sans lave (dérivé de la carte, de sa graine et de ses
+    /// biomes, jamais sauvegardé : voir lave.rs).
+    pub lava: Vec<u8>,
 }
 
 /// Nombre de niveaux de tapis : le sol et deux étages.
@@ -127,6 +130,11 @@ impl Map {
     #[inline]
     pub fn is_water(&self, x: i32, y: i32) -> bool {
         self.height[self.idx(x, y)] < self.water_level
+    }
+    /// Case de lave (indice de case) : infranchissable sauf en vol, rien ne s'y pose (voir lave.rs).
+    #[inline]
+    pub fn is_lava(&self, i: usize) -> bool {
+        self.lava.get(i).is_some_and(|&l| l != 0)
     }
     #[inline]
     pub fn passable(&self, x: i32, y: i32, mask: u8) -> bool {
@@ -360,7 +368,7 @@ impl Map {
                 spot_purity(seed, w, sp.x, sp.y, d)
             };
         }
-        let mut m = Map { w, h, water_level, height, deposit, cliff: vec![0; n], spots, starts, occ: vec![0; n], occ_up: vec![0; n * (FLOORS as usize - 1)], pass: vec![0; n] };
+        let mut m = Map { w, h, water_level, height, deposit, cliff: vec![0; n], spots, starts, occ: vec![0; n], occ_up: vec![0; n * (FLOORS as usize - 1)], pass: vec![0; n], lava: Vec::new() };
         m.compute_cliffs();
         for y in 0..h {
             for x in 0..w {
@@ -398,7 +406,8 @@ impl Map {
         let deep = (self.height[i] as i32) < self.water_level as i32 - 2;
         let cliff = self.cliff[i] != 0;
         let mut p = 0;
-        if !blocking {
+        // lave : ni le sol, ni les glisseurs, ni les navires (seuls les avions la survolent)
+        if !blocking && !self.is_lava(i) {
             if !water && !cliff {
                 p |= P_LAND | P_HOVER;
             }

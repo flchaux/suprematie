@@ -70,7 +70,9 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 /// - 33 : unités à plusieurs canons : recharge des canons au-delà du deuxième (`UnitCold::reload`, à la fin), canon
 ///   et orientation du tireur des projectiles (`Projectile::gun`, `face`, rendu seulement) ; aucun canon en recharge
 ///   au-delà du deuxième dans une sauvegarde plus ancienne.
-pub const VERSION: u32 = 33;
+/// - 34 : lacs de lave (voir lave.rs) : le format ne change pas, la lave est recalculée d'après la carte ; une
+///   sauvegarde plus ancienne se recharge sans lave (ses bâtiments et ses unités ont pu être posés là où elle serait).
+pub const VERSION: u32 = 34;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])
@@ -190,6 +192,10 @@ fn read_world(r: &mut R) -> Option<(World, Vec<[i32; crate::data::NUM_ITEMS]>)> 
         return None;
     }
     let mut w = World::new(&params);
+    // lacs de lave : depuis le format 34 (une partie plus ancienne a été jouée sans eux ; `rebuild` refait la passabilité)
+    if r.version < 34 {
+        w.map.lava.clear();
+    }
     w.tick = Ser::de(r);
     w.rng = Rng { state: Ser::de(r) };
     w.players = Ser::de(r);

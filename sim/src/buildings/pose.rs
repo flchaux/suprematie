@@ -309,6 +309,14 @@ fn can_place_with(w: &World, owner: u8, kind: u16, x: i32, y: i32, dir: u8, terr
     if x < 1 || y < 1 || x + bw > w.map.w - 1 || y + bh > w.map.h - 1 {
         return false;
     }
+    // lave (voir lave.rs) : rien ne s'y pose, pas même un tapis surélevé
+    for ty in y..y + bh {
+        for tx in x..x + bw {
+            if w.map.is_lava(w.map.idx(tx, ty)) {
+                return false;
+            }
+        }
+    }
     // tapis surélevé : seule sa case à son niveau compte (il passe au-dessus du sol, de l'eau, des falaises)
     let floor = floor_of(dir);
     if floor > 0 {
