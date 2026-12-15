@@ -247,7 +247,7 @@ fn stages_crossed_at_once_are_paid_one_wave_at_a_time() {
     assert_eq!(w.nature.invasion.wave, 1);
     until(&mut w, CHECK + GAP + 1);
     assert_eq!((w.nature.invasion.wave, &w.nature.invasion.seen[..2]), (2, &[1u16, 1][..]));
-    // le deuxième palier du joueur 0 attend le délai minimal (14 à 18 min en faune normale)
+    // le deuxième palier du joueur 0 attend le délai minimal (25 à 30 min en faune normale)
     let ready = w.nature.invasion.ready[0];
     let (lo, hi) = interval(FAUNA_NORMAL);
     assert!(ready >= CHECK + lo && ready < CHECK + hi, "délai : {ready}");
@@ -262,6 +262,17 @@ fn stages_crossed_at_once_are_paid_one_wave_at_a_time() {
     steps(&mut w, CHECK + 1);
     assert_eq!((w.nature.invasion.wave, w.nature.invasion.seen[0]), (3, 2));
     assert_eq!(w.nature.invasion.landings.last().unwrap().n, 4, "deuxième palier : quatre tripodes");
+}
+
+/// Délai minimal entre deux vagues sur le même joueur, en minutes (15 décembre 2026 ; avant : paisible 20 à 25,
+/// normale 14 à 18, agressive 10 à 13, jugé trop fréquent en partie) : paisible 35 à 40, normale 25 à 30,
+/// agressive 16 à 20.
+#[test]
+fn waves_on_the_same_player_are_far_apart() {
+    let min = |(lo, hi): (u32, u32)| (lo / 1200, hi / 1200);
+    assert_eq!(min(interval(FAUNA_PEACEFUL)), (35, 40));
+    assert_eq!(min(interval(FAUNA_NORMAL)), (25, 30));
+    assert_eq!(min(interval(FAUNA_AGGRESSIVE)), (16, 20));
 }
 
 #[test]

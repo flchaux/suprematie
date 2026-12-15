@@ -93,13 +93,13 @@ pub struct Invasion {
 }
 crate::ser_struct!(Invasion { next, wave, turn, landings; since 31: seen, ready });
 
-/// Délai minimal entre deux vagues sur le même joueur (ticks, bornes du tirage) : paisible 20 à 25 min, normale
-/// 14 à 18, agressive 10 à 13. Plusieurs paliers franchis d'un coup se paient donc un par un.
+/// Délai minimal entre deux vagues sur le même joueur (ticks, bornes du tirage) : paisible 35 à 40 min, normale
+/// 25 à 30, agressive 16 à 20. Plusieurs paliers franchis d'un coup se paient donc un par un.
 pub fn interval(level: u8) -> (u32, u32) {
     match level {
-        FAUNA_PEACEFUL => (24000, 30000),
-        FAUNA_AGGRESSIVE => (12000, 15600),
-        _ => (16800, 21600),
+        FAUNA_PEACEFUL => (42000, 48000),
+        FAUNA_AGGRESSIVE => (19200, 24000),
+        _ => (30000, 36000),
     }
 }
 
