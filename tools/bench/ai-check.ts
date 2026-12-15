@@ -28,6 +28,10 @@
 //   usine           première usine terminée
 //   armée           au moins 5 unités de combat en même temps
 //   attaque         premier peloton lancé sur un adversaire (attaque ou raid)
+//   blindé          première unité terrestre de combat qui coûte de l'acier (char léger, robot mitrailleur, artillerie… :
+//                   toutes celles de l'usine terrestre sauf le robot de ligne et la moto, que sa cellule suffit à
+//                   fabriquer). Partie du 13 décembre 2026 : dix usines terrestres, aucune n'avait d'acier ni de munitions
+//                   à sa portée, et le bot n'alignait que des robots de ligne à la 128e minute.
 //   pertes          premiers dégâts infligés : au moins une unité ou un bâtiment ennemi détruit
 //   arrivée         (duels avec faune, à la place de « pertes », qui compterait les bêtes tuées) une unité de combat du
 //                   bot à moins de 20 cases d'un bâtiment de l'adversaire ; le bot ne doit pas non plus être éliminé
@@ -100,6 +104,10 @@ const DEADLINES: Record<string, Record<string, number>> = {
   usine: { rush: 11, adaptive: 11, turtle: 11, tech: 11 },
   armée: { rush: 13, adaptive: 14, turtle: 14, tech: 15 },
   attaque: { rush: 13, adaptive: 18, turtle: 21, tech: 19 },
+  // premier char léger entre 9 et 16 minutes sur 21 bots des graines de contrôle (8001…), 17,8 pour un Tech ; Rush :
+  // ses plaques partent en robots et en motos, ses fonderies d'acier ne sont posées que vers 12 minutes (20,8 min,
+  // graine 7001)
+  blindé: { rush: 24, adaptive: 16, turtle: 18, tech: 19 },
   pertes: { rush: 22, adaptive: 21, turtle: 24, tech: 24 },
 };
 const MILESTONES = Object.keys(DEADLINES);
@@ -110,6 +118,7 @@ const DUEL_DEADLINES: Record<string, Record<string, number>> = {
   usine: DEADLINES.usine,
   armée: DEADLINES.armée,
   attaque: DEADLINES.attaque,
+  blindé: DEADLINES.blindé,
   arrivée: { rush: 18, adaptive: 22, turtle: 25, tech: 23 },
 };
 const DUEL_MILESTONES = Object.keys(DUEL_DEADLINES);
@@ -136,8 +145,11 @@ const TRANSH_DEADLINES: Record<string, Record<string, number>> = {
   pertes: { rush: 20, adaptive: 21, turtle: 24, tech: 24 },
   migration: { rush: 25, adaptive: 25, turtle: 25, tech: 25 },
   // rush : il perd son armée en attaquant et ne garde rien chez lui ; contre deux Industriels qui ont une armée
-  // dès 3 à 5 min, il tombe vers 21 min (comme la Souche, on exige 20 min)
-  survie: { rush: 20, adaptive: 25, turtle: 25, tech: 25 },
+  // dès 3 à 5 min, il tombe vers 21 min (comme la Souche, on exige 20 min). Les autres aussi depuis le 15 décembre
+  // 2026 (25 min avant) : les Industriels alignent des chars légers dès la 10e minute (`armyInputs`) et gagnent deux
+  // des six parties de contrôle (graines 8001…), où les Transhumants en gagnaient trois ; cinq Transhumants y tombent
+  // entre 18 et 24,9 min, un seul avant
+  survie: { rush: 20, adaptive: 20, turtle: 20, tech: 20 },
 };
 const TRANSH_MILESTONES = Object.keys(TRANSH_DEADLINES);
 const RACE_LABEL = ["IA           ", "Souche       ", "Transhumants "];
@@ -229,6 +241,9 @@ async function play(seed: number, races: number[], teams: boolean, duel?: Duel):
   const tShop = data.buildings.findIndex((b) => b.key === "t_workshop");
   const chShop = data.units.findIndex((u) => u.key === "ch_workshop");
   const combat = new Set(data.units.map((u, i) => (u.weapons.length > 0 && u.buildPower === 0 && u.key !== "commander" ? i : -1)).filter((i) => i >= 0));
+  // unités de combat de l'usine terrestre des Industriels qui coûtent de l'acier (jalon « blindé »)
+  const steelItem = data.items.findIndex((it) => it.key === "steel");
+  const armoured = new Set([...combat].filter((i) => data.units[i].factory === 1 && !data.units[i].race && data.units[i].cost.some(([it]) => it === steelItem)));
   const factory = new Set(data.buildings.map((b, i) => (b.factory > 0 ? i : -1)).filter((i) => i >= 0));
   const organ = new Set(["leaves", "taproot"].map((k) => data.buildings.findIndex((b) => b.key === k)));
   const eggs = new Set(data.units.map((u, i) => (u.egg ? i : -1)).filter((i) => i >= 0));
@@ -303,6 +318,7 @@ async function play(seed: number, races: number[], teams: boolean, duel?: Duel):
           }
           if (eng[i] > 0) mark(i, "ingénieur", tick);
           if (army[i] >= 5 && races[i] !== 2) mark(i, "armée", tick);
+          if (races[i] === 0 && tracks[i].at.blindé === undefined && view.units.some((u) => u.owner === i && armoured.has(u.kind))) mark(i, "blindé", tick);
           if (b.bot.army.attacks > 0 || b.bot.army.platoons.some((p) => p.mission === "raid")) mark(i, "attaque", tick);
           // duel avec faune : une unité de combat arrivée près d'un bâtiment de l'adversaire
           if (duel && tracks[i].at.arrivée === undefined) {
@@ -418,7 +434,7 @@ for (const [g, run] of runs.entries()) {
           return (late ? "✗" : " ") + fmt(t.dead) + "/" + String(dl).padStart(2);
         }
         const v = t.at[m];
-        const exempt = t.island === true && (m === "attaque" || m === "pertes");
+        const exempt = t.island === true && (m === "attaque" || m === "pertes" || m === "blindé");
         // partie gagnée avant l'échéance : le jalon n'est plus exigé
         const late = !exempt && dl <= Math.min(minutes, over) && (v === undefined || v > dl) && !(t.dead !== undefined && t.dead <= dl);
         if (late) fails++;

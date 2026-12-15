@@ -4,6 +4,7 @@ import type { Cmd } from "@supreme/shared";
 import { setRecipe, setPause, upgrade, RECIPE_NONE, BUILD_FULL } from "@supreme/shared";
 import type { Module, Slot } from "./layout.ts";
 import { arsenalWanted } from "./arsenal.ts";
+import { armyReserve } from "./factories.ts";
 import type { SpotState } from "./engineers.ts";
 import type { SkirmishAI } from "./ai.ts";
 
@@ -142,6 +143,14 @@ export function economy(ai: SkirmishAI, out: Cmd[]): void {
     if (ai.stock(it.gear) < (m.role === "main" ? 25 : 40)) D.add(it.gear);
     if (ai.stock(it.circuit) < (m.role === "main" ? 15 : 40)) D.add(it.circuit);
     if (ai.stock(it.steel) < (m.role === "main" ? 0 : 60)) D.add(it.steel);
+  }
+  // réserve d'armée : acier et munitions fabriqués d'avance dans le dépôt des modules qui ont une usine terrestre
+  // (un besoin de consommateur : l'acier qui dort dans un dépôt hors de portée de l'usine ne l'arrête pas)
+  for (const m of ai.planner.modules) {
+    for (const i of armyReserve(ai, m)) {
+      (demand.get(m) as Set<number>).add(i);
+      (consumerDemand.get(m) as Set<number>).add(i);
+    }
   }
   // générateurs à sec : en poser d'autres ne sert à rien tant que le combustible ne les atteint pas (relais
   // logistiques de l'arsenal)
