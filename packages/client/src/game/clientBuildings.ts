@@ -96,7 +96,7 @@ export function hitchCart(c: GameClient): void {
   sfx.confirm();
 }
 
-/** Transhumants : nos modules parmi les bâtiments sélectionnés, ceux qui se replient (pas les poteaux ni le quai de l'Arche). */
+/** Transhumants : nos modules parmi les bâtiments sélectionnés, ceux qui se replient (pas les poteaux ni le quai de l'Arche) ; Souche : nos Sylves enracinées. */
 export function foldableSelection(c: GameClient): number[] {
   const d = c.data;
   if (!d) return [];
@@ -104,7 +104,8 @@ export function foldableSelection(c: GameClient): number[] {
 }
 
 function foldable(bd: { race?: number; key: string }): boolean {
-  return (bd.race ?? 0) === 2 && bd.key !== "t_pole" && bd.key !== "ark_dock";
+  // (Souche : la Sylve enracinée se déracine par le même ordre)
+  return ((bd.race ?? 0) === 2 && bd.key !== "t_pole" && bd.key !== "ark_dock") || bd.key === "sylvan_root";
 }
 
 /** Transhumants : replier les modules sélectionnés, un ou plusieurs à la fois (ils redeviennent des chenillards). */

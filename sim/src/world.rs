@@ -1433,6 +1433,7 @@ impl World {
         crate::troupeau::begin_tick(self);
         crate::units::update_units(self);
         crate::essaim::update_units(self);
+        crate::sangsue::update(self);
         crate::souche::regen_organs(self);
         crate::transhumants::update(self);
         crate::mecano::update(self);

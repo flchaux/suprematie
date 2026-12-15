@@ -230,12 +230,14 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
     const sc = wk ? km.scale * wk.body : km.scale;
     // les hauteurs du mât sont en cases du monde : seul son plan est à l'échelle du tapis
     // frondaison ou racine-puits épuisée (plus d'herbe autour) : elle s'affaisse
-    const wilt = def.cls === BClass.Organ && build >= 1 && bflags & BF.NO_INPUT ? 0.78 : 1;
+    // Sylve déracinée (bit 31 du mot 5) : ce qu'elle laisse dépérit, s'affaisse et noircit (mot 6 : avancement, ‰)
+    const wither = def.key === "sylvan_root" && buf[o + 5] < 0 ? Math.min(1, buf[o + 6] / 1000) : 0;
+    const wilt = def.cls === BClass.Organ && build >= 1 && bflags & BF.NO_INPUT ? 0.78 : wither > 0 ? 0.85 - 0.6 * wither : 1;
     const sy = (mast ? 1 : sc) * (build >= 1 ? wilt : Math.max(0.08, build));
     tmpM.compose(tmpV.set(cx, def.water ? e.map.waterLevel * HSCALE : y, cz), tmpQ, tmpS.set(sc, sy, sc));
     km.body!.mesh.setMatrixAt(km.n, tmpM);
     const tameTint = def.key === "nest" ? tameOf(buf, o, true) : null;
-    const c = tameTint && tameTint.progress > 0 ? tmpC.copy(col).lerp(e.teamColors[cslot(tameTint.tamer)], tameTint.progress * (0.65 + 0.35 * Math.sin(simT * 5))) : build < 1 ? tmpC.copy(col).lerp(new THREE.Color(0x9fe8ff), 0.5) : upg > 0 ? tmpC.copy(col).lerp(UPGRADE_TINT, 0.45 + 0.1 * Math.sin(performance.now() / 180)) : bflags & BF.UNPOWERED ? tmpC.copy(col).multiplyScalar(0.45) : col;
+    const c = tameTint && tameTint.progress > 0 ? tmpC.copy(col).lerp(e.teamColors[cslot(tameTint.tamer)], tameTint.progress * (0.65 + 0.35 * Math.sin(simT * 5))) : build < 1 ? tmpC.copy(col).lerp(new THREE.Color(0x9fe8ff), 0.5) : upg > 0 ? tmpC.copy(col).lerp(UPGRADE_TINT, 0.45 + 0.1 * Math.sin(performance.now() / 180)) : bflags & BF.UNPOWERED ? tmpC.copy(col).multiplyScalar(0.45) : wither > 0 ? tmpC.copy(col).multiplyScalar(0.6 - 0.3 * wither) : col;
     setTeamColor(km.body!, km.n, c);
     // chantier monté pièce par pièce (entities/sites.ts) : ni le corps ni les pièces mobiles du modèle
     const site = build < 1 && km === e.buildingMeshes[kind] && e.sites.draw(kind, km, cx, def.water ? e.map.waterLevel * HSCALE : y, cz, tmpQ, sc, build, c);

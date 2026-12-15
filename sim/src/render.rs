@@ -275,6 +275,8 @@ fn building_words(w: &World, b: usize, broods: &[(u32, u32)], out: &mut Vec<i32>
                     if u.litter > 0 {
                         if bb.net == 0 {
                             flags |= 32;
+                        } else if k == U_SYLVAN && crate::sylve::count(w, bb.owner) >= crate::sylve::SYLVAN_MAX {
+                            flags |= 64;
                         }
                     } else if let Some(c) = u.cost.iter().find(|c| crate::buildings::factory_has(bb, c.0) < c.1 * batch(k)) {
                         flags |= 32;
@@ -353,7 +355,13 @@ fn building_words(w: &World, b: usize, broods: &[(u32, u32)], out: &mut Vec<i32>
             } else {
                 0
             };
-            (front | (total & 0xffff) << 8 | brood, pr)
+            // Sylve déracinée : ce qu'elle a laissé dépérit (bit 31), avancement du dépérissement (‰) au lieu de la file
+            if crate::sylve::withering(bb) {
+                let done = (crate::sylve::WITHER_TICKS - bb.charge.min(crate::sylve::WITHER_TICKS)) as u64 * 1000 / crate::sylve::WITHER_TICKS as u64;
+                (brood | 1 << 31, done as i32)
+            } else {
+                (front | (total & 0xffff) << 8 | brood, pr)
+            }
         }
         BClass::Turret => (bb.turret as i32, 0),
         // bras : main, phase, minuterie ; dans aux2, rotation (quarts de tour, bits 0-1) et réglage sur le surplus (bit 8)
@@ -1033,7 +1041,7 @@ pub fn info_unit(w: &World, id: u32) -> String {
     let reach = if d.drones > 0 { js_list(crate::drones::in_reach(w, w.units.owner[s], w.units.x[s], w.units.y[s], d.supply * TILE, Some(crate::drones::Store::U(s))).iter()) } else { "[]".into() };
     let drones = w.carriers.iter().filter(|k| k.alive && k.kind == crate::drones::DRONE && k.a == id && k.relay == 0).count();
     format!(
-        "{{\"kind\":{},\"owner\":{},\"hp\":{},\"shield\":{},\"orders\":{},\"cargo\":{},\"cargoKinds\":{},\"deployed\":{},\"ready\":{},\"children\":{},\"xp\":{},\"lvl\":{},\"maxHp\":{},\"cloaked\":{},\"radarStealth\":{},\"harvest\":{},\"hold\":{},\"reach\":{},\"drones\":{},\"loading\":{},\"pack\":{},\"packLeft\":{},\"pickup\":{},\"deliver\":{},\"mods\":{},\"egg\":{},\"soil\":{},\"tame\":{},\"tow\":{},\"morph\":{},\"thirst\":{},\"home\":{},\"requests\":{},\"guerilla\":{}}}",
+        "{{\"kind\":{},\"owner\":{},\"hp\":{},\"shield\":{},\"orders\":{},\"cargo\":{},\"cargoKinds\":{},\"deployed\":{},\"ready\":{},\"children\":{},\"xp\":{},\"lvl\":{},\"maxHp\":{},\"cloaked\":{},\"radarStealth\":{},\"harvest\":{},\"hold\":{},\"reach\":{},\"drones\":{},\"loading\":{},\"pack\":{},\"packLeft\":{},\"pickup\":{},\"deliver\":{},\"mods\":{},\"egg\":{},\"soil\":{},\"tame\":{},\"tow\":{},\"morph\":{},\"thirst\":{},\"home\":{},\"requests\":{},\"guerilla\":{}{}{}}}",
         w.units.kind[s],
         w.units.owner[s],
         w.units.hp[s],
@@ -1077,7 +1085,10 @@ pub fn info_unit(w: &World, id: u32) -> String {
         // demandes de ravitaillement : [objet, quantité, …] (null : l'unité ne peut pas en recevoir)
         if crate::ravitaillement::can_request(w, s) { js_list(c.requests.iter().flat_map(|&(it, n)| [it as u32, n as u32])) } else { "null".into() },
         // Transhumants : mines du chariot mineur, balises du pisteur, recharge des fumigènes (guerilla::info)
-        crate::guerilla::info(w, s)
+        crate::guerilla::info(w, s),
+        // Souche : sangsue (sa cible) ; Sylve errante (place où s'enraciner, Sylves du joueur)
+        crate::sangsue::info(w, s),
+        crate::sylve::unit_info(w, s)
     )
 }
 

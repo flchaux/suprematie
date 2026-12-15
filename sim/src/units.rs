@@ -806,6 +806,7 @@ pub fn update_units(w: &mut World) {
         if w.units.cold[s].pack != 0
             && match kind {
                 U_QUEEN => crate::essaim::tick_queen(w, s),
+                U_SYLVAN => crate::sylve::tick_pack(w, s),
                 U_WORM => crate::essaim::tick_worm(w, s),
                 U_TRIPOD => crate::invasion::tick_pack(w, s),
                 _ => crate::transhumants::tick_unit(w, s),
@@ -819,6 +820,10 @@ pub fn update_units(w: &mut World) {
             if w.units.cold[s].mods != 0 {
                 crate::ameliorations::tick_unit(w, s);
             }
+            continue;
+        }
+        // sangsue de la Souche fixée sur sa cible : immobile, elle la vide (sangsue.rs)
+        if kind == U_LEECH && crate::sangsue::tick(w, s) {
             continue;
         }
         let t_ord = prof_now();
@@ -921,6 +926,11 @@ fn run_order(w: &mut World, s: usize) -> u32 {
                 c.stuck = 0;
                 c.best_dist = i32::MAX;
             }
+            NONE
+        }
+        // sangsue : elle court à sa cible et s'y fixe (sangsue.rs)
+        Order::Attack { target } if kind == U_LEECH => {
+            crate::sangsue::approach(w, s, target);
             NONE
         }
         Order::Attack { target } => {

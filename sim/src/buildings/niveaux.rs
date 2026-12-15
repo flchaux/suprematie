@@ -15,6 +15,8 @@ pub fn upgrade_spec(bb: &Building) -> Option<(&'static [(u8, u16)], u8, u32)> {
         BClass::Crafter if bb.kind == B_FURNACE => FURNACE_LEVELS.get(bb.level as usize + 1).map(|l| (l.cost, l.tech, l.time as u32 * 20)),
         // forage de la Souche : il devient un puits
         BClass::Organ if bb.kind == B_BOREHOLE => Some((bdef(B_WELL).cost, 0, crate::eau::WELL_TIME * 20)),
+        // Sylve enracinée : pas d'amélioration (elle ne fait que passer)
+        BClass::Factory if bb.kind == B_SYLVAN => None,
         BClass::Factory if crate::ponte::lays(bb.kind) => BROOD_LEVELS.get(bb.level as usize + 1).map(|l| (l.cost, l.tech, l.time as u32 * 20)),
         BClass::Factory => factory_levels_of(bb).get(bb.level as usize + 1).map(|l| (l.cost, l.tech, l.time as u32 * 20)),
         BClass::Crafter => ASSEMBLER_UPGRADES.iter().find(|u| u.0 == bb.kind).map(|u| (bdef(u.1).cost, bdef(u.1).tech, u.2 as u32 * 20)),

@@ -112,6 +112,8 @@ pub(super) fn tick_factory(w: &mut World, b: usize) {
         let missing = if litter { None } else { def.cost.iter().find(|c| factory_has(&w.buildings[b], c.0) < c.1 * n).map(|c| c.0) };
         // Arche : pas plus de ARKS_MAX en jeu (la suivante attend qu'une disparaisse)
         let ark_full = kind == U_ARK && crate::transhumants::arks_of(w, owner as u8) >= crate::transhumants::ARKS_MAX;
+        // Sylve errante : pas plus de SYLVAN_MAX en jeu (en marche, enracinées, dans un œuf ; voir sylve.rs)
+        let ark_full = ark_full || (kind == U_SYLVAN && crate::sylve::count(w, owner as u8) >= crate::sylve::SYLVAN_MAX);
         if missing.is_some() || ark_full || w.players[owner].unit_count + n as u32 > UNIT_CAP {
             // en panne de composants depuis FACTORY_ALERT_DELAY : une alerte pour son joueur (une seule par attente)
             let bb = &mut w.buildings[b];
