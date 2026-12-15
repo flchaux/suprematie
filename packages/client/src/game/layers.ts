@@ -1,12 +1,15 @@
 // Calques de surimpression (sélecteur au-dessus de la minicarte) : liste, règles de combinaison, et calcul sans
-// affichage des calques peints au sol (gisements, défense, renseignement, terrain). Chaque calque donne une classe
+// affichage des calques peints au sol (gisements, défense, renseignement). Chaque calque donne une classe
 // par case (0 : rien) et sa palette ; `PowerCoverage.paintClasses` (render/power.ts) les peint dans la texture des
 // zones électriques, `layerMinimap` les réduit pour la minicarte. Ni Three.js ni DOM : testé seul
 // (packages/client/test/layers.test.ts).
 
-/** Calques du sélecteur. Les goulots colorent les machines ; les autres teintent le sol (un seul à la fois). */
-export type LayerId = "bottleneck" | "power" | "logistics" | "ores" | "defense" | "intel" | "terrain";
-/** Calques qui teintent le sol (texture des zones électriques). */
+/**
+ * Calques du sélecteur. Les goulots colorent les machines ; l'économie met les bâtiments à plat (render/economy.ts) ;
+ * les autres teintent le sol. Un seul à la fois, sauf les goulots avec l'électricité.
+ */
+export type LayerId = "bottleneck" | "economy" | "power" | "logistics" | "ores" | "defense" | "intel";
+/** Calques exclusifs (`ui.layer`) : tous sauf les goulots ; ceux qui teintent le sol sont peints par game/clientLayers.ts. */
 export type GroundLayer = Exclude<LayerId, "bottleneck">;
 
 export interface LayerDef {
@@ -22,12 +25,12 @@ export interface LayerDef {
 
 export const LAYERS: readonly LayerDef[] = [
   { id: "bottleneck", name: "Goulots", icon: "bottleneck", action: "bottleneckView", tip: "machines en marche, en attente d'une entrée, bloquées, sans énergie ou en pause" },
+  { id: "economy", name: "Économie", icon: "economy", action: "economyLayer", tip: "bâtiments à plat, colorés selon l'état de la machine ou le rôle du bâtiment, icône de la production en cours" },
   { id: "power", name: "Électricité", icon: "power", action: "powerLayer", tip: "zones par réseau, zones mortes, liaisons, production et autonomie" },
   { id: "logistics", name: "Logistique", icon: "logistics", action: "logisticsLayer", tip: "tous vos réseaux de relais et de robots, dépôts, bâtiments sans réseau à portée" },
   { id: "ores", name: "Gisements", icon: "ore", action: "oresLayer", tip: "minerai restant de chaque gisement, puits d'hydrocarbure qui faiblissent" },
   { id: "defense", name: "Défense", icon: "defense", action: "defenseLayer", tip: "portée de vos défenses au sol et en l'air, bâtiments à découvert, défenses ennemies connues" },
   { id: "intel", name: "Renseignement", icon: "eye", action: "intelLayer", tip: "vision, radar, détection, brouillage, terres jamais explorées" },
-  { id: "terrain", name: "Terrain", icon: "terrain", action: "terrainLayer", tip: "falaises, eau, gisements, sable du ver des dunes : ce qui ne se construit pas" },
 ];
 
 export function layerDef(id: LayerId): LayerDef {
@@ -52,11 +55,11 @@ export function pickLayer(s: LayerState, id: LayerId): LayerState {
 }
 
 /**
- * Le calque est-il proposé ? Spectateur : goulots, gisements et terrain. Logistique : Industriels seulement (relais
+ * Le calque est-il proposé ? Spectateur : goulots, économie et gisements. Logistique : Industriels seulement (relais
  * et bases de robots).
  */
 export function layerAvailable(id: LayerId, player: boolean, race: number): boolean {
-  if (id === "bottleneck" || id === "ores" || id === "terrain") return true;
+  if (id === "bottleneck" || id === "economy" || id === "ores") return true;
   if (!player) return false;
   return id !== "logistics" || race === 0;
 }
@@ -349,74 +352,6 @@ export function intelLayer(w: number, h: number, vis: Uint8Array, visW: number):
     legend.push({ color: c.color, hatch: c.hatch, edge: c.edgeOnly, label: c.label, value: pct(Math.max(0, n), total), zero: n <= 0 });
   }
   return { w, h, cells, classes: INTEL_CLASSES, legend, note: `Carte vue ${pct(seen, total)}, au radar ${pct(radar, total)}, explorée ${pct(explored, total)}.` };
-}
-
-// ---------- terrain ----------
-
-/** Biomes (render/biomes.ts, sim biomes.rs) */
-const DESERT = 2, VOLCAN = 6;
-/** le ver des dunes n'entre jamais à moins de 48 cases d'un départ (sim ver.rs) */
-export const WORM_START_R = 48;
-/** écart de hauteur avec une case voisine au-delà duquel la case est une falaise (sim map.rs, compute_cliffs) */
-export const CLIFF_STEP = 7;
-
-export const TERRAIN_CLASSES: LayerClass[] = [
-  NONE,
-  { color: 0xff4a3d, label: "Falaise : ni bâtiment, ni unité au sol", hatch: true },
-  { color: 0x4a8cff, label: "Eau : bâtiments navals, navires, glisseurs" },
-  { color: 0xffd34a, label: "Gisement : extracteur seulement" },
-  { color: 0xf0a030, label: "Sable : le ver des dunes y chasse les colonnes rapides" },
-  { color: 0xf6e0a0, label: "Sable près d'un départ : le ver n'y vient pas", edgeOnly: true },
-  { color: 0xb0502a, label: "Terres volcaniques : la Souche n'y pousse pas" },
-];
-export const TER_CLIFF = 1, TER_WATER = 2, TER_DEPOSIT = 3, TER_SAND = 4, TER_SAFE_SAND = 5, TER_VOLCANO = 6;
-
-export interface TerrainInput {
-  w: number;
-  h: number;
-  heights: Uint8Array;
-  waterLevel: number;
-  /** biome de chaque case (absent : prairie partout) */
-  biome?: Uint8Array;
-  /** coin des gisements (2 × 2 cases) */
-  spots: readonly { x: number; y: number }[];
-  starts: readonly (readonly [number, number])[];
-  /** Souche : désert et terres volcaniques lui sont interdits */
-  souche: boolean;
-}
-
-/** Falaise : bord de la carte, ou écart de hauteur de plus de 7 avec une voisine (comme la simulation). */
-export function isCliff(heights: Uint8Array, w: number, h: number, x: number, y: number): boolean {
-  if (x === 0 || y === 0 || x === w - 1 || y === h - 1) return true;
-  const c = heights[y * w + x];
-  const i = y * w + x;
-  return Math.abs(heights[i - 1] - c) > CLIFF_STEP || Math.abs(heights[i + 1] - c) > CLIFF_STEP || Math.abs(heights[i - w] - c) > CLIFF_STEP || Math.abs(heights[i + w] - c) > CLIFF_STEP;
-}
-
-export function terrainLayer(inp: TerrainInput): LayerPaint {
-  const { w, h, heights, waterLevel, biome } = inp;
-  const cells = new Uint8Array(w * h);
-  const r2 = WORM_START_R * WORM_START_R;
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const i = y * w + x;
-      if (isCliff(heights, w, h, x, y)) cells[i] = TER_CLIFF;
-      else if (heights[i] < waterLevel) cells[i] = TER_WATER;
-      else if (biome?.[i] === DESERT) cells[i] = inp.starts.some(([sx, sy]) => (sx - x) * (sx - x) + (sy - y) * (sy - y) < r2) ? TER_SAFE_SAND : TER_SAND;
-      else if (inp.souche && biome?.[i] === VOLCAN) cells[i] = TER_VOLCANO;
-    }
-  }
-  for (const s of inp.spots) for (let y = s.y; y < s.y + 2; y++) for (let x = s.x; x < s.x + 2; x++) if (x >= 0 && y >= 0 && x < w && y < h && cells[y * w + x] !== TER_CLIFF) cells[y * w + x] = TER_DEPOSIT;
-  const counts = new Int32Array(TERRAIN_CLASSES.length);
-  for (let i = 0; i < cells.length; i++) counts[cells[i]]++;
-  const classes = TERRAIN_CLASSES.map((c, k) => (inp.souche && (k === TER_SAND || k === TER_SAFE_SAND) ? { ...c, label: c.label + " ; la Souche n'y pousse pas" } : c));
-  const legend: LegendRow[] = [];
-  for (let k = 1; k < classes.length; k++) {
-    if (k === TER_VOLCANO && !inp.souche) continue;
-    const c = classes[k];
-    legend.push({ color: c.color, hatch: c.hatch, edge: c.edgeOnly, label: c.label, value: k === TER_DEPOSIT ? String(inp.spots.length) : pct(counts[k], w * h), zero: counts[k] === 0 });
-  }
-  return { w, h, cells, classes, legend, note: `Sans teinte : terrain constructible (${pct(counts[0], w * h)} de la carte).` };
 }
 
 // ---------- affichage ----------

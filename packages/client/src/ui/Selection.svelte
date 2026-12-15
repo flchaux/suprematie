@@ -35,8 +35,6 @@
   import { SURPLUS_BUTTONS, SURPLUS_KEEPS, surplusKeepShown, surplusRule, surplusSame, surplusSummary } from "../game/surplus.ts";
   import { STANCES, STANCE_HOLD, stanceBuilding, stanceTitle, stanceUnit } from "../game/stances.ts";
   import { cargoGroups, rampButton } from "../game/soute.ts";
-  /** geyser : « gisement » de vapeur, pour la centrale géothermique (voir sim/src/data.rs) */
-  const GEYSER = 250;
 
   const d = $derived(ui.data);
   const sb = $derived(ui.selBuilding);

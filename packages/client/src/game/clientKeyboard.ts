@@ -249,12 +249,12 @@ export function runAction(c: GameClient, id: string, shift = false): void {
     case "bottleneckView":
       toggleLayer("bottleneck");
       break;
+    case "economyLayer":
     case "powerLayer":
     case "logisticsLayer":
     case "oresLayer":
     case "defenseLayer":
-    case "intelLayer":
-    case "terrainLayer": {
+    case "intelLayer": {
       const l = LAYERS.find((x) => x.action === id);
       if (l && layerAvailable(l.id, ui.me >= 0, ui.race)) toggleLayer(l.id);
       break;
