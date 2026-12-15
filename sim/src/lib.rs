@@ -55,6 +55,8 @@ pub mod ser;
 pub mod soil;
 pub mod sorties;
 pub mod souche;
+pub mod sangsue;
+pub mod sylve;
 pub mod transfert;
 pub mod trains;
 pub mod transhumants;
@@ -891,6 +893,10 @@ mod metamorphose_tests;
 mod profondeur_tests;
 #[cfg(test)]
 mod geants_tests;
+#[cfg(test)]
+mod sylve_tests;
+#[cfg(test)]
+mod sangsue_tests;
 #[cfg(test)]
 mod zone_eco_tests;
 #[cfg(test)]

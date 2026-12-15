@@ -112,7 +112,10 @@ fn the_seed_heart_lays_and_the_brood_is_gone() {
 #[test]
 fn litter_sizes_are_three_to_six() {
     for (k, u) in UNITS.iter().enumerate() {
-        if u.race == RACE_SOUCHE && u.factory == FactoryKind::Land && !u.commander && !ponte::is_egg(k as u16) {
+        if k as u16 == U_SYLVAN {
+            // seule exception : la Sylve errante, un géant (deux au plus par joueur), naît seule d'un gros œuf (sylve.rs)
+            assert_eq!((u.litter, ponte::egg_of(k as u16)), (1, U_EGG_L));
+        } else if u.race == RACE_SOUCHE && u.factory == FactoryKind::Land && !u.commander && !ponte::is_egg(k as u16) {
             assert!((3..=6).contains(&u.litter), "{} : portée de {}", u.key, u.litter);
             assert!(ponte::is_egg(ponte::egg_of(k as u16)));
         } else {

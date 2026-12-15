@@ -250,6 +250,9 @@ export const SOUCHE_BUILDINGS = {
   well:
     "a living well: a round rim of pale bone around a pool of clear pale blue water, ringed by a slate-grey chitin band, three arched bone ribs rising from the rim and meeting above the water, " +
     "holding a fleshy glowing acid green pump sac at their top with thin green veins hanging down into the water, small clusters of glowing sap beads at its foot",
+  sylvan_root:
+    "a giant tree rooted in the ground: a thick gnarled dark brown bark trunk with two slate-grey bands and glowing acid green sap veins, two small amber eyes in a knot of the bark, " +
+    "a wide rounded crown of dark green foliage clumps with glowing acid green sap fruit, its roots spreading over a low mound of dark purple-brown humus and diving into it",
   terraformer:
     "a squat rust-red fleshy bulb ringed by a slate-grey chitin collar, crowned by five broad fresh green leaves around a glowing acid green bud, " +
     "six thick brown roots crawling out over the ground and diving into it, the bulb sits on a round patch of lush fresh green grass that spreads over cracked yellow desert sand around it",
@@ -390,6 +393,13 @@ export const SOUCHE_UNITS = {
   chasm_worm:
     "a colossal segmented worm bursting out of a mound of earth: a thick ringed rust-red body lying on the ground behind, armoured with black and slate-grey chitin arches and a row of bone spikes, " +
     "its front reared high, ending in a huge round gaping maw facing forward, ringed with inward-pointing bone fangs around a glowing acid green throat, four big bone lips opening like petals",
+  // Sylve errante et sangsue (souche-sylve.ts)
+  sylvan:
+    "a giant walking tree: a thick gnarled dark brown bark trunk with two slate-grey bands and thin glowing acid green sap veins, two small amber eyes in a knot of the bark, " +
+    "a wide rounded crown of dark green foliage clumps with hanging glowing acid green sap fruit, standing high on six long arched root-legs of bark ending in bone claws",
+  leech:
+    "a flat segmented leech crawling low on the ground: a long ringed rust-red body banded with black chitin rings and one slate-grey band, a glowing acid green sac on its back, " +
+    "a large round sucker mouth at the front with a slate-grey rim and a crown of small bone teeth around a glowing acid green throat",
 };
 
 /** Illustrations (pas d'arrière-plan transparent). */

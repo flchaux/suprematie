@@ -772,7 +772,7 @@ pub const T_LOGISTICS3: u8 = 31;
 /// Forage profond I (les quatre suivants à la suite, voir gisements.rs)
 pub const T_DEEP_MINING1: u8 = 134;
 
-pub const TECHS: [TechDef; 145] = [
+pub const TECHS: [TechDef; 147] = [
     t!("none", "Base", 0, 0, 0, [], ""),
     t!("automation", "Automatisation", 1, 10, 5, [], "Bras long, rail et gare, répartiteur ; améliorations : extracteur, générateur et dépôt"),
     t!("land_prod", "Production terrestre", 1, 15, 5, [], "Usine terrestre, drone ingénieur, robot de ligne, moto-glisseur, char léger"),
@@ -932,6 +932,9 @@ pub const TECHS: [TechDef; 145] = [
     t!("mastodon", "Mastodonte", 6, 65, 15, [36], "Mastodonte"),
     t!("hauler", "Porte-faix", 6, 55, 15, [36], "Porte-faix : marcheur de transport d'assaut"),
     t!("incendiary", "Chars incendiaires", 3, 30, 10, [T_FLAMERS, T_ASSAULT], "Char incendiaire : lance-flammes sur chenilles"),
+    // ----- Souche, suite : organismes qui changent l'économie (voir sangsue.rs, sylve.rs) -----
+    t!("s_leeches", "Sangsues", 4, 25, 12, [T_S_GANGLIA], "Sangsue : se fixe sur un générateur, une centrale, un poteau ou un générateur de bouclier ennemi ; sa zone électrique perd un quart de sa puissance, et la Souche en tire de la sève", race: RACE_SOUCHE),
+    t!("s_sylvans", "Sylves errantes", 6, 45, 15, [T_S_ROOTWAYS, T_S_SWARMING], "Sylve errante : arbre géant qui marche et s'enracine en graine-mère provisoire (terreau, réseau, ponte) ; deux au plus", race: RACE_SOUCHE),
 ];
 /// Transhumants : Champs de mines (chariot mineur) et Balises sismiques (le pisteur les plante ; voir guerilla.rs).
 pub const T_T_MINEFIELDS: u8 = 140;
@@ -1051,6 +1054,10 @@ pub const T_MASTODON: u8 = 142;
 pub const T_HAULER: u8 = 143;
 /// Chars incendiaires (palier 3, après Lance-flammes et Assaut) : char incendiaire.
 pub const T_INCENDIARY: u8 = 144;
+/// Souche : Sangsues (palier 4, après Ganglions) et Sylves errantes (palier 6, après Racines creuses et Essaimage ou
+/// Reine-mère).
+pub const T_S_LEECHES: u8 = 145;
+pub const T_S_SYLVANS: u8 = 146;
 /// Sous-marin chasseur : sonar de 30 cases, comme les grands navires (voir combat::update_visibility).
 pub const U_HUNTER_SUB: u16 = 101;
 /// Chrysalides de la Souche (voir metamorphose.rs).
@@ -1066,6 +1073,9 @@ pub const U_MATRON: u16 = 113;
 pub const U_POUNDER: u16 = 116;
 pub const U_HIVE: u16 = 117;
 pub const U_WORM: u16 = 118;
+/// Souche : Sylve errante (base qui marche, voir sylve.rs) et Sangsue (voir sangsue.rs).
+pub const U_SYLVAN: u16 = 129;
+pub const U_LEECH: u16 = 130;
 
 // ---------- Bâtiments ----------
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1324,6 +1334,8 @@ pub const B_TAC_LAUNCHER: u16 = 95;
 pub const B_TAC_DEFENSE: u16 = 96;
 /// Tuyau de gaz (voir gaz.rs).
 pub const B_GAS_PIPE: u16 = 98;
+/// Souche : Sylve errante enracinée (voir sylve.rs).
+pub const B_SYLVAN: u16 = 99;
 /// Recherche « Artillerie fixe » (palier 4) : elle ouvre aussi le mur et le portail réactifs.
 pub const T_FIXED_ARTILLERY: u8 = 23;
 /// Mur ou portail réactif : part (%) des dégâts d'un tir direct reçu qui revient à l'unité qui a tiré.
@@ -1346,7 +1358,7 @@ pub fn is_reactive_wall(kind: u16) -> bool {
 /// Station de réparation : rayon (cases) ; elle rend 1 % des points de vie par seconde (sans cumul entre stations).
 pub const REPAIR_RANGE: i32 = 10;
 
-pub const BUILDINGS: [BuildingDef; 99] = [
+pub const BUILDINGS: [BuildingDef; 100] = [
     BuildingDef { key: "extractor", name: "Extracteur", size: (2, 2), hp: 800, power_use: 90, cost: &[(IRON_PLATE, 10), (COPPER_PLATE, 5)], build: 4, class: BClass::Extractor, deposit: 255, ..BD },
     BuildingDef { key: "belt1", name: "Tapis roulant", hp: 60, cost: &[(IRON_PLATE, 1)], build: 1, power_use: 1, class: BClass::Belt, speed: 24, passable: true, vision: 0, ..BD },
     BuildingDef { key: "belt2", name: "Tapis rapide", hp: 80, cost: &[(IRON_PLATE, 1), (GEAR, 1)], build: 1, tech: 8, power_use: 2, class: BClass::Belt, speed: 48, passable: true, vision: 0, ..BD },
@@ -1475,6 +1487,9 @@ pub const BUILDINGS: [BuildingDef; 99] = [
     BuildingDef { key: "t_beacon", name: "Balise sismique", hp: 200, cost: &[], build: 1, tech: T_T_BEACONS, class: BClass::Radar, vision: 0, passable: true, race: RACE_TRANSH, ..BD },
     // ----- Industriels : tuyau de gaz (15 décembre 2026, voir gaz.rs). Les unités le franchissent, comme un tapis -----
     BuildingDef { key: "gas_pipe", name: "Tuyau de gaz", hp: 200, cost: &[(IRON_PLATE, 2)], build: 1, tech: 5, class: BClass::Pipe, vision: 0, passable: true, ..BD },
+    // Souche : Sylve errante enracinée, graine-mère provisoire (pôle du réseau, pond par portées) ; elle ne se pose pas,
+    // la Sylve devient ce bâtiment en s'enracinant (voir sylve.rs)
+    BuildingDef { key: "sylvan_root", name: "Sylve enracinée", size: (3, 3), hp: 24000, build: 1, class: BClass::Factory, factory: FactoryKind::Land, supply: 2, connect: 8, vision: 30, race: RACE_SOUCHE, ..BD },
 ];
 
 /// Rayon d'action d'une base de robots (cases) et nombre de robots par base.
@@ -1719,7 +1734,7 @@ pub const JAM_RADIUS: i32 = 12;
 /// intercepteurs embarqués au plus par porte-avions
 pub const CARRIER_WING: u16 = 6;
 
-pub const UNITS: [UnitDef; 129] = [
+pub const UNITS: [UnitDef; 131] = [
     UnitDef { key: "commander", name: "Robot de commandement", hp: 12000, speed: 34, radius: 180, weapons: &[0], vision: 26, factory: FactoryKind::None, build_power: 20, drones: 4, supply: 30, hold: 100, tier: 0, commander: true, ..UD },
     UnitDef { key: "eng1", name: "Drone ingénieur", layer: Layer::Hover, hp: 300, speed: 40, radius: 100, cost: &[(IRON_PLATE, 6), (GEAR, 2), (CIRCUIT, 2)], build: 6, tech: 2, build_power: 10, drones: 2, supply: 25, hold: 40, altitude: 160, ..UD },
     UnitDef { key: "eng3", name: "Drone ingénieur avancé", layer: Layer::Hover, hp: 700, speed: 45, radius: 110, cost: &[(STEEL, 5), (CIRCUIT, 4), (ENGINE, 2)], build: 10, tech: 10, build_power: 25, drones: 3, supply: 35, hold: 80, tier: 3, altitude: 170, ..UD },
@@ -1896,6 +1911,10 @@ pub const UNITS: [UnitDef; 129] = [
     // Char incendiaire (palier 3) : lance-flammes de courte portée sur chenilles, contre l'infanterie, les organismes et
     // les essaims (famille Feu : moitié moins contre les blindés et les bâtiments)
     UnitDef { key: "flame_tank", name: "Char incendiaire", hp: 1400, speed: 26, radius: 150, weapons: &[163], cost: &[(STEEL, 6), (FUEL, 6), (GEAR, 3), (CIRCUIT, 2)], build: 10, tech: T_INCENDIARY, tier: 3, ..UD },
+    // Souche : Sylve errante (palier 6, une portée d'un seul œuf, SYLVAN_MAX au plus : voir sylve.rs), base qui marche,
+    // sans arme ; Sangsue (palier 4), qui se fixe sur l'électricité ou le bouclier de l'ennemi (voir sangsue.rs)
+    UnitDef { key: "sylvan", name: "Sylve errante", hp: 24000, speed: 12, radius: 480, vision: 30, cost: &[(SEVE, 1500), (SELS, 640)], build: 50, tech: T_S_SYLVANS, tier: 6, bio: true, race: RACE_SOUCHE, litter: 1, ..UD },
+    UnitDef { key: "leech", name: "Sangsue", hp: 260, speed: 50, radius: 120, vision: 18, cost: &[(SEVE, 56), (SELS, 22)], build: 9, tech: T_S_LEECHES, tier: 4, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
 ];
 
 /// Vitesse d'une unité en sous-unités par tick.
