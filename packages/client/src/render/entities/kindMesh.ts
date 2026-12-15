@@ -7,6 +7,8 @@ import { ankleKnee, isHip, kneeHip, legCode, surgeMax, type LegFold, type Splay 
 import { kneelDrop, legFolds } from "../legChain.ts";
 import { splayLegs } from "../splayLegs.ts";
 import { sendRange } from "./common.ts";
+import { vehPivot, type VehPivot } from "../vehicleAnim.ts";
+import { hingeOf } from "./vehicles.ts";
 
 export type Built = ReturnType<typeof buildModel>;
 
@@ -17,9 +19,11 @@ export type Built = ReturnType<typeof buildModel>;
  */
 export class KindMesh {
   body: TeamMesh | null = null;
-  pivots: { tm: TeamMesh; /** instances de cette image, pour une pièce d'amélioration (les autres : `n` du modèle) */ n: number; origin: THREE.Vector3; spin: boolean; leg: number; wave: number; mode: number; slide: number; dep: DepStep[] | null; cond: PivotCond | null; fixed: boolean; strike: Strike | null; /** recul d'un canon (« recul|x,y,z#… »), null sinon */ recoil: Recoil | null; /** roue (« roue|R#… ») : son rayon, 0 sinon */ wheel: number; /** pivot « tourelle » (haut du corps) */ tur: boolean; /** genou ou cheville : origine de sa cuisse (pivot « jambe… » du même suffixe, à l'échelle), null sinon */ hip: THREE.Vector3 | null; /** cheville : origine de son tibia (« genou… », à l'échelle), null sinon */ knee: THREE.Vector3 | null; /** jambe à cheville : cuisse et tibia vus de côté, pour l'agenouillement (gait.ts, legFold), null sinon */ fold: LegFold | null; /** battant de portail : 1 « battant_g » (gond à gauche), -1 « battant_d », 0 sinon */ leaf: number; /** patte écartée (« patte… », « pgenou… », gait.ts), null sinon */ splay: Splay | null; /** porte (« porte|… ») : ses étapes d'ouverture, null sinon (render/sorties.ts) */ door: DepStep[] | null; /** usine géante : 1 pont roulant (« grue_pont », glisse en z), 2 son chariot (« grue_chariot », en x et z), 0 sinon (entities/assembly.ts) */ crane: number }[] = [];
+  pivots: { tm: TeamMesh; /** instances de cette image, pour une pièce d'amélioration (les autres : `n` du modèle) */ n: number; origin: THREE.Vector3; spin: boolean; leg: number; wave: number; mode: number; slide: number; dep: DepStep[] | null; cond: PivotCond | null; fixed: boolean; strike: Strike | null; /** recul d'un canon (« recul|x,y,z#… »), null sinon */ recoil: Recoil | null; /** roue (« roue|R#… ») : son rayon, 0 sinon */ wheel: number; /** pivot « tourelle » (haut du corps) */ tur: boolean; /** genou ou cheville : origine de sa cuisse (pivot « jambe… » du même suffixe, à l'échelle), null sinon */ hip: THREE.Vector3 | null; /** cheville : origine de son tibia (« genou… », à l'échelle), null sinon */ knee: THREE.Vector3 | null; /** jambe à cheville : cuisse et tibia vus de côté, pour l'agenouillement (gait.ts, legFold), null sinon */ fold: LegFold | null; /** battant de portail : 1 « battant_g » (gond à gauche), -1 « battant_d », 0 sinon */ leaf: number; /** patte écartée (« patte… », « pgenou… », gait.ts), null sinon */ splay: Splay | null; /** porte (« porte|… ») : ses étapes d'ouverture, null sinon (render/sorties.ts) */ door: DepStep[] | null; /** usine géante : 1 pont roulant (« grue_pont », glisse en z), 2 son chariot (« grue_chariot », en x et z), 0 sinon (entities/assembly.ts) */ crane: number; /** pièce de véhicule (gouverne, train, flamme, hélice, périscope, fût qui vise en hauteur : vehicleAnim.ts), null sinon */ veh: VehPivot | null; /** fût qui vise en hauteur : sa charnière (repère du pivot, à l'échelle), null sinon */ hinge: THREE.Vector3 | null }[] = [];
   /** axe du haut du corps (origine du pivot « tourelle », à l'échelle) : les pivots de frappe tournent autour */
   turretAt = new THREE.Vector3();
+  /** fûts qui visent en hauteur (render/entities/vehicles.ts) : 0 aucun, 1 oui, 2 tir plongeant (modélisés au-dessus de 45°) */
+  aim = 0;
   cap = 0;
   n = 0;
   private builtV: Built | null;
@@ -150,9 +154,12 @@ export class KindMesh {
       // « chenille_p0.25 » : crampons du brin supérieur d'une chenille, qui glissent vers l'avant quand l'unité
       // roule, d'un pas (0,25 unité du modèle) par période ; 0 sinon
       const slide = Number(/^chenille_p([\d.]+)/.exec(name)?.[1] ?? 0);
-      return { tm, n: 0, origin: p.origin.clone().multiplyScalar(this.scale), spin: /rotor|helice|foret|radar|cristal|feu/.test(name) || (!cond && /emetteur/.test(name)), leg, wave, mode, slide, dep: parseDep(name), cond, fixed: !!cond && /^fixe/.test(name), strike: parseStrike(name), recoil: parseRecoil(name), wheel: parseWheel(name), tur: name === "tourelle", hip: hipP ? hipP.origin.clone().multiplyScalar(this.scale) : null, knee: kneeP ? kneeP.origin.clone().multiplyScalar(this.scale) : null, fold: folds.get(name) ?? null, leaf: /^battant_g/.test(name) ? 1 : /^battant_d/.test(name) ? -1 : 0, splay: splays.get(name) ?? null, door: parseDoor(name), crane: /^grue_pont/.test(name) ? 1 : /^grue_chariot/.test(name) ? 2 : 0 };
+      const veh = vehPivot(name);
+      const hinge = veh && !Number.isNaN(veh.elev) ? hingeOf(p.geometry, veh.elev).multiplyScalar(this.scale) : null;
+      return { tm, n: 0, origin: p.origin.clone().multiplyScalar(this.scale), spin: /rotor|helice|foret|radar|cristal|feu/.test(name) || (!cond && /emetteur/.test(name)), leg, wave, mode, slide, dep: parseDep(name), cond, fixed: !!cond && /^fixe/.test(name), strike: parseStrike(name), recoil: parseRecoil(name), wheel: parseWheel(name), tur: name === "tourelle", hip: hipP ? hipP.origin.clone().multiplyScalar(this.scale) : null, knee: kneeP ? kneeP.origin.clone().multiplyScalar(this.scale) : null, fold: folds.get(name) ?? null, leaf: /^battant_g/.test(name) ? 1 : /^battant_d/.test(name) ? -1 : 0, splay: splays.get(name) ?? null, door: parseDoor(name), crane: /^grue_pont/.test(name) ? 1 : /^grue_chariot/.test(name) ? 2 : 0, veh, hinge };
     });
     const tur = this.built.pivots.find((p) => (parseCond(p.name)?.base ?? p.name) === "tourelle");
+    this.aim = this.pivots.reduce((a, p) => (p.hinge ? Math.max(a, p.veh!.elev > Math.PI / 4 ? 2 : 1) : a), 0);
     this.turretAt.copy(tur?.origin ?? this.turretAt.set(0, 0, 0)).multiplyScalar(this.scale);
     this.cap = cap;
   }

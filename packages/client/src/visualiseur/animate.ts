@@ -9,6 +9,7 @@ import { ankleKnee, halfStride, isHip, kneeHip, legAngles, legFold, type LegFold
 import { splayLegs, splayMatrix } from "../render/splayLegs.ts";
 import { kneelDrop, legFolds, legMatrix } from "../render/legChain.ts";
 import { leafAngle } from "../render/gateAnim.ts";
+import { vehPivot, VP } from "../render/vehicleAnim.ts";
 
 export type AnimKey = "rest" | "move" | "aim" | "fire" | "deploy" | "work" | "open";
 export interface Anim { key: AnimKey; label: string }
@@ -55,6 +56,7 @@ export function pivotRoles(built: BuiltModel): PivotRole[] {
     const hipP = hipName ? built.pivots.find((h) => (parseCond(h.name)?.base ?? h.name) === hipName) : undefined;
     const kneeName = ankleKnee(name);
     const kneeP = kneeName ? built.pivots.find((h) => (parseCond(h.name)?.base ?? h.name) === kneeName) : undefined;
+    const veh = vehPivot(name)?.role ?? VP.NONE;
     return {
       name,
       cond,
@@ -68,7 +70,8 @@ export function pivotRoles(built: BuiltModel): PivotRole[] {
       mode: /^boule/.test(name) ? 1 : /^deplie_tourelle/.test(name) ? 3 : /^deplie/.test(name) ? 2 : /^eppz/.test(name) ? 4 : 0,
       slide: Number(/^chenille_p([\d.]+)/.exec(name)?.[1] ?? 0),
       dep: parseDep(name),
-      fixed: !!cond && /^fixe/.test(name),
+      // (gouvernes, train, flamme, hélice, périscope d'un véhicule : au repos ici, animés en jeu par entities/vehicles.ts)
+      fixed: (!!cond && /^fixe/.test(name)) || (veh !== VP.NONE && veh !== VP.HAUSSE),
       spin: /rotor|helice|foret|radar|cristal|feu/.test(name) || (!cond && /emetteur/.test(name)),
       strike: parseStrike(name),
       recoil: parseRecoil(name),

@@ -191,8 +191,9 @@ const hunter_sub: Model = {
     { shape: "extrude", profile: [[0, 0.6], [0.08, 0.52], [0.125, 0.35], [0.135, 0.08], [0.115, -0.22], [0.06, -0.42], [0, -0.5], [-0.06, -0.42], [-0.115, -0.22], [-0.135, 0.08], [-0.125, 0.35], [-0.08, 0.52]], depth: 0.1, bevel: 0.03, pos: [0, 0.84, 0.9], rot: [90, 0, 0], scale: [1.5, 1.2, 1], color: "dark" },
     { shape: "extrude", profile: [[0, 0.6], [0.08, 0.52], [0.125, 0.35], [0.135, 0.08], [0.115, -0.22], [0.06, -0.42], [0, -0.5], [-0.06, -0.42], [-0.115, -0.22], [-0.135, 0.08], [-0.125, 0.35], [-0.08, 0.52]], depth: 0.04, pos: [0, 1.31, 0.9], rot: [90, 0, 0], scale: [0.92, 0.95, 1], color: "light" },
     { shape: "box", size: [0.02, 0.04, 0.42], pos: [0.137, 1.2, 1.0], color: "glow", mirror: true },
-    { shape: "cylinder", sides: 6, radius: 0.025, height: 0.3, pos: [0.035, 1.46, 1.15], color: "steel", mirror: true },
-    { shape: "cylinder", sides: 6, radius: 0.038, height: 0.05, pos: [0.035, 1.61, 1.15], color: "dark", mirror: true, fine: true },
+    { use: "axe", pos: [0, 1.46, 1.15], pivot: "periscope|0.28" },
+    { shape: "cylinder", sides: 6, radius: 0.025, height: 0.3, pos: [0.035, 1.46, 1.15], color: "steel", mirror: true, parent: "periscope|0.28" },
+    { shape: "cylinder", sides: 6, radius: 0.038, height: 0.05, pos: [0.035, 1.61, 1.15], color: "dark", mirror: true, parent: "periscope|0.28", fine: true },
     { shape: "box", size: [0.04, 0.22, 0.08], pos: [0, 1.42, 0.75], color: "metal", fine: true },
     { shape: "sphere", radius: 0.035, pos: [0, 1.55, 0.75], color: "amber" },
     // tubes lance-torpilles sur les flancs de la proue (bouches sombres, bagues d'acier)
@@ -208,13 +209,14 @@ const hunter_sub: Model = {
     { shape: "extrude", profile: [[-2.25, 0], [-2.92, 0], [-2.84, -0.6], [-2.62, -0.6]], depth: 0.035, bevel: 0.01, pos: [0, 0.42, 0], rot: [90, -45, 90], color: "dark", mirror: true },
     // tuyère de l'hélice carénée et hélice fixe (moyeu, sept pales, feu)
     { shape: "lathe", sides: 12, pos: [0, 0.42, -2.98], rot: [90, 0, 0], color: "dark", profile: [[0.2, -0.14], [0.235, -0.12], [0.255, 0.0], [0.24, 0.1], [0.21, 0.13], [0.2, 0.0]] },
-    { shape: "sphere", radius: 0.075, pos: [0, 0.42, -3.04], color: "steel" },
+    { use: "axe", pos: [0, 0.42, -3.0], pivot: "propulseur" },
+    { shape: "sphere", radius: 0.075, pos: [0, 0.42, -3.04], color: "steel", parent: "propulseur" },
     ...[0, 1, 2, 3, 4, 5, 6].map((i): Part => {
       const a = (i * 360) / 7;
       const r = (a * Math.PI) / 180;
-      return { shape: "box", size: [0.06, 0.14, 0.012], pos: [+(-Math.sin(r) * 0.12).toFixed(3), +(0.42 + Math.cos(r) * 0.12).toFixed(3), -3.0], rot: [0, 0, +a.toFixed(1)], color: "light" };
+      return { shape: "box", size: [0.06, 0.14, 0.012], pos: [+(-Math.sin(r) * 0.12).toFixed(3), +(0.42 + Math.cos(r) * 0.12).toFixed(3), -3.0], rot: [0, 0, +a.toFixed(1)], color: "light", parent: "propulseur" };
     }),
-    { shape: "sphere", radius: 0.035, pos: [0, 0.42, -3.11], color: "glow" },
+    { shape: "sphere", radius: 0.035, pos: [0, 0.42, -3.11], color: "glow", parent: "propulseur" },
     // détails : trous de dégazage, sas d'évacuation, taquets, écubiers, vitres et marchepieds du kiosque,
     // schnorchel, mât radar, fouet d'antenne, feux de position
     ...([[-0.9, 0.301], [-0.55, 0.349], [-0.2, 0.359], [0.15, 0.361], [0.5, 0.361], [0.85, 0.361], [1.2, 0.361]] as const).map(([z, x]): Part => ({ shape: "box", size: [0.012, 0.022, 0.09], pos: [x, 0.7, z], rot: [0, 0, -45], color: "black", mirror: true, fine: true })),
@@ -258,6 +260,8 @@ const aa_cruiser: Model = (() => {
     }
   }
   return {
+    // canon de la tourelle avant (arme de rang 1) : sa bouche, que la famille « recul » des rampes prendrait sinon
+    muzzles: { "1": [[0, 0.83, 3.12]] },
     parts: [
       // coque, listeau, filet de flottaison, pont, plage avant, bandes d'équipe, rambardes
       { shape: "extrude", profile: coque(0.86, -2.85, 3.15, 1.85), depth: 0.56, bevel: 0.06, pos: [0, 0.3, 0], rot: [90, 0, 0], color: "dark" },
@@ -281,11 +285,12 @@ const aa_cruiser: Model = (() => {
       { shape: "box", size: [0.26, 0.26, 0.32], pos: [0, 0.96, 1.07], color: "light", parent: "lanceur" },
       { shape: "box", size: [0.2, 0.03, 0.03], pos: [0, 1.0, 1.235], color: "glow", parent: "lanceur", fine: true },
       { shape: "cylinder", sides: 6, radius: 0.055, height: 0.5, pos: [0, 1.02, 1.1], rot: [0, 0, 90], color: "steel", parent: "lanceur" },
-      incl(rb, re, 0.15, 0, { shape: "box", size: [0.07, 0.07, 0.9], color: "dark", mirror: true, parent: "lanceur" }),
-      incl(rb, re, -0.22, 0.11, { shape: "lathe", sides: 8, rot: [90, 0, 0], color: "light", mirror: true, parent: "lanceur", profile: [[0, 0], [0.065, 0], [0.065, 0.66], [0, 0.66]] }),
-      incl(rb, re, 0.53, 0.11, { shape: "cone", sides: 6, radius: 0.065, height: 0.18, rot: [90, 0, 0], color: "red", mirror: true, parent: "lanceur" }),
-      incl(rb, re, -0.14, 0.11, { shape: "box", size: [0.24, 0.014, 0.12], color: "light", mirror: true, parent: "lanceur", fine: true }),
-      incl(rb, re, -0.14, 0.11, { shape: "box", size: [0.014, 0.24, 0.12], color: "light", mirror: true, parent: "lanceur", fine: true }),
+      { use: "axe", pos: [0, 1.02, 1.1], pivot: "recul|0,-0.017,-0.047#rampes" },
+      incl(rb, re, 0.15, 0, { shape: "box", size: [0.07, 0.07, 0.9], color: "dark", mirror: true, parent: "recul|0,-0.017,-0.047#rampes" }),
+      incl(rb, re, -0.22, 0.11, { shape: "lathe", sides: 8, rot: [90, 0, 0], color: "light", mirror: true, parent: "recul|0,-0.017,-0.047#rampes", profile: [[0, 0], [0.065, 0], [0.065, 0.66], [0, 0.66]] }),
+      incl(rb, re, 0.53, 0.11, { shape: "cone", sides: 6, radius: 0.065, height: 0.18, rot: [90, 0, 0], color: "red", mirror: true, parent: "recul|0,-0.017,-0.047#rampes" }),
+      incl(rb, re, -0.14, 0.11, { shape: "box", size: [0.24, 0.014, 0.12], color: "light", mirror: true, parent: "recul|0,-0.017,-0.047#rampes", fine: true }),
+      incl(rb, re, -0.14, 0.11, { shape: "box", size: [0.014, 0.24, 0.12], color: "light", mirror: true, parent: "recul|0,-0.017,-0.047#rampes", fine: true }),
       // lanceurs verticaux avant : 4 x 2 trappes (une ambre)
       { shape: "box", size: [1.0, 0.16, 0.5], pos: [0, 0.68, 0.5], color: "dark" },
       ...cellules,

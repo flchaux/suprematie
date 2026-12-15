@@ -14,6 +14,7 @@ import { boardPose, doorAt, doorLive, EGG_GAP, emergePose, EXIT_GAP, exitTime, p
 import { setTeamColor } from "../materials.ts";
 import { groundHeight, HSCALE } from "../terrain.ts";
 import type { Entities } from "../entities.ts";
+import { scanShots, unitGunAim, vehicleBody, vehiclePivot } from "./vehicles.ts";
 import { ANG, ORDER_TAME, TAME_SHOW, TILE, UP, ZAXIS, tmpC, tmpM, tmpM2, tmpM3, tmpQ, tmpQ2, tmpQ3, tmpS, tmpV, tmpV2, type FrameCtx } from "./common.ts";
 
 /** code de l'ordre de récolte du commandant (Order::Harvest), dans le mot aux des unités */
@@ -49,12 +50,15 @@ const GHOST_TINT = new THREE.Color(0xa8e8ff);
 /** Sorties et embarquements (sorties.ts) : pose calculée, place de l'unité dans la partie. */
 const POSE: ExitPose = { x: 0, y: 0, z: 0, dir: 0, scale: 1, waiting: false };
 const END = { x: 0, y: 0, z: 0 };
+/** Avions, navires, fûts qui visent en hauteur (vehicles.ts) : emplacement de l'unité (-1 : rien), houle. */
+const VEH = { slot: -1, dy: 0 };
 
 /** Unités de l'image : icône en vue stratégique ou au radar, sinon modèle animé et ses repères. */
 export function drawUnits(e: Entities, ctx: FrameCtx): void {
   const { f, buf, alpha, myTeam, selected, strategic, iconScale, dt, seen, teamOf, modOf, cslot, now, simT, camQ, vx0, vz0, vx1, vz1, fx } = ctx;
   let { rings, bars, nr } = ctx;
   e.nCartLoads = 0;
+  scanShots(f, buf);
   // ----- unités -----
   let o = f.unitOff;
   for (let i = 0; i < f.nUnits; i++, o += UNIT_WORDS) {
@@ -102,7 +106,7 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     const turret = cart ? 0 : ((buf[o + 6] >>> 16) & 0xffff) * ANG;
     let bob = 0;
     // en vol, ou flottant sur l'eau
-    if (def.layer === Layer.Air || (def.layer === Layer.Hover && (def.altitude > 0 || y < e.map.waterLevel * HSCALE))) bob = Math.sin(performance.now() / 400 + id) * 0.06;
+    if (def.layer === Layer.Air || (def.layer === Layer.Hover && (def.altitude > 0 || y < e.map.waterLevel * HSCALE))) bob = Math.sin(simT * 2.5 + id) * 0.06;
     // marche : la phase avance avec la distance parcourue, l'amplitude suit la vitesse
     let st = e.anim.get(id);
     if (!st || st.kind !== kind) {
@@ -360,6 +364,9 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         if (!def.egg && !Number.isNaN(pose.dir)) tmpQ.setFromAxisAngle(UP, Math.PI / 2 - pose.dir);
       }
     }
+    // avion, navire : roulis, assiette, houle ; fûts qui visent en hauteur (vehicles.ts)
+    vehicleBody(e.data, def, f, id, kind, km.aim, x, z, py, def.layer === Layer.Air ? py - Math.max(groundHeight(e.map, px, pz), e.map.waterLevel * HSCALE) : 0, facing, per, walk, dt, simT, tmpQ, VEH);
+    py += VEH.dy;
     st.owner = owner;
     st.face = facing;
     st.ly = y + bob;
@@ -400,6 +407,7 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         // canon qui recule : il vise avec sa tourelle (son origine est sur l'axe de celle-ci), part en arrière au
         // tir et revient en batterie
         tmpM2.multiply(tmpM3.makeRotationY(st.torso));
+        if (VEH.slot >= 0) unitGunAim(tmpM2, p, VEH.slot, og);
         const k = recoilPhase(simT - (st.hit ?? -9), p.recoil.T) * sc;
         if (k > 0) tmpM2.multiply(tmpM3.makeTranslation(p.recoil.x * k, p.recoil.y * k, p.recoil.z * k));
       } else if (p.wheel > 0) {
@@ -435,7 +443,8 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       } else if (p.slide > 0) {
         // crampons de chenille : ils avancent avec la distance parcourue, d'un pas par période (brin supérieur)
         tmpM2.multiply(tmpM3.makeTranslation(0, 0, ((((st.dist ?? 0) / Math.max(1e-6, sc)) % p.slide) - p.slide / 2) * sc));
-      } else if (!p.fixed) tmpM2.multiply(tmpM3.makeRotationY(p.spin ? (simT * 1000) / (p.cond ? 400 : 80) : st.torso));
+      } else if (p.veh && VEH.slot >= 0) vehiclePivot(tmpM2, p, VEH.slot, st.torso, sc, og);
+      else if (!p.fixed) tmpM2.multiply(tmpM3.makeRotationY(p.spin ? (simT * 1000) / (p.cond ? 400 : 80) : st.torso));
       // ver-gouffre qui plonge ou remonte : la tête bascule vers l'avant, dans le sol
       // (son pivot est haut sur le cou : la tête descend aussi, pour s'enfoncer avec le reste du corps)
       if (p.tur && wormPitch !== 0) tmpM2.premultiply(tmpM3.makeTranslation(0, -WORM_DROP * Math.max(0, wormPitch / WORM_PITCH) * km.scale * og, 0)).multiply(tmpM3.makeRotationX(wormPitch));

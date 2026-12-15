@@ -21,6 +21,7 @@ import { ANG, TAME_RING, UP, dirQuat, tmpC, tmpM, tmpM2, tmpQ, tmpQ2, tmpQ3, tmp
 import type { KindMesh } from "./kindMesh.ts";
 import type { AssemblyState } from "./assembly.ts";
 import { DIAG_CLASSES, SITE_BARS_MAX, pushSiteBar } from "./markers.ts";
+import { buildingGun } from "./vehicles.ts";
 import { DIAG_PRIO_HIGH, DIAG_PRIO_LOW, diagIconOf } from "../diagIcons.ts";
 
 /** durée de l'apprivoisement (nature::TAME_TICKS), en secondes */
@@ -406,6 +407,8 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
         if (crane) tmpM2.premultiply(m4Crane.makeTranslation(p.crane === 2 ? crane.craneX * sc : 0, 0, crane.craneZ * sc));
       }
       tmpM2.multiply(p.door ? doorMatrix(p.door, doorK, sc) : new THREE.Matrix4().makeRotationY(rot));
+      // tourelle de défense : fûts qui visent en hauteur et reculent au tir (vehicles.ts)
+      if (p.veh && km.aim && build >= 1) buildingGun(tmpM2, p, e.data, def.weapon, km.aim, f, buf[o] >>> 0, cx, cz, Math.max(def.w, def.h) / 2, sc, dt, simT);
       tmpM2.scale(tmpS.set(sc * gone, sy * gone, sc * gone));
       const base = new THREE.Matrix4().compose(tmpV.set(cx, def.water ? e.map.waterLevel * HSCALE : y, cz), tmpQ, tmpS.set(1, 1, 1));
       base.multiply(tmpM2);
