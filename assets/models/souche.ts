@@ -144,11 +144,13 @@ export function chaine(from: Vec3, yaw: number, segs: [number, number][]): Vec3[
  * tube coudé, griffe au bout. Les pivots « jambe… » se balancent en marchant (voir faune.ts).
  * Avec `genou`, patte articulée (render/gait.ts) : `name` est la cuisse « patte… » (articulation de hanche, premier
  * segment, ergot) et `genou` le tibia « pgenou… », porté par elle, du genou (premier coude, le point le plus haut)
- * à la griffe ; un petit moyeu de la couleur de la patte porte l'origine du genou et couvre la jointure. Avec
- * `cheville` aussi, le dernier segment se partage (CHEVILLE_T) : tibia jusqu'à la cheville, puis tarse « pcheville… »,
- * porté par le tibia, jusqu'à la griffe, sur un moyeu de même facture (render/splayLegs.ts).
+ * à la griffe ; un petit moyeu de la couleur de la patte porte l'origine du genou et couvre la jointure. Avec aussi
+ * `cheville` et trois segments ou plus, le tarse « pcheville… » (dernier coude jusqu'à la griffe) est porté par le
+ * tibia, sur un second moyeu : la patte prend la cinématique des pattes à cheville (render/splayLegs.ts). `fendu` : la
+ * cheville partage plutôt le dernier segment (à CHEVILLE_T de sa longueur), quel que soit le nombre de segments.
+ * `leger` : les moyeux sont des pièces fines (absents au loin) et l'origine de leur pivot est un repère vide.
  */
-export function patte(name: string, side: 1 | -1, hip: Vec3, yaw: number, segs: [number, number][], r: number, color: ColorName, joint: ColorName, claw: ColorName = "dry", spur?: ColorName, genou?: string, cheville?: string): Part[] {
+export function patte(name: string, side: 1 | -1, hip: Vec3, yaw: number, segs: [number, number][], r: number, color: ColorName, joint: ColorName, claw: ColorName = "dry", spur?: ColorName, genou?: string, cheville?: string, leger = false, fendu = false): Part[] {
   // dernier segment de longueur 0 : allongé pour que la griffe touche le sol (y = 0)
   const last0 = segs[segs.length - 1];
   if (last0[1] === 0) {
@@ -165,53 +167,67 @@ export function patte(name: string, side: 1 | -1, hip: Vec3, yaw: number, segs: 
   const out: Part[] = [
     { shape: "cylinder", sides: 5, radius: r * 1.6, radiusTop: r * 1.2, height: r * 3, pos: add(pts[0], d0, (r * 0.8) / l0), rot: along(d0), color: joint, pivot: name },
   ];
+  const ankle = genou && cheville && (fendu || pts.length >= 4) ? cheville : undefined;
+  // cheville : au deuxième coude, ou (fendu) sur le dernier segment, à CHEVILLE_T de sa longueur
+  const ch: Vec3 | null = ankle ? (fendu ? add(pts[pts.length - 2], dir, CHEVILLE_T) : pts[2]) : null;
   if (genou) {
     // cuisse jusqu'au genou ; moyeu du genou (pivot, axe horizontal en travers du plan de la patte) ; tibia
-    const ay = yaw * D;
-    const travers = along([Math.sin(ay) * side, 0, Math.cos(ay)]);
-    // cheville : sur le dernier segment, à CHEVILLE_T de sa longueur
-    const ch = cheville ? add(pts[pts.length - 2], dir, CHEVILLE_T) : null;
+    const axis = along([Math.sin(yaw * D) * side, 0, Math.cos(yaw * D)]);
+    const moyeu = (pos: Vec3, k: number, piv: string): Part[] =>
+      leger
+        ? [{ use: "axe", pos, pivot: piv }, { shape: "cylinder", sides: 6, radius: r * k, height: r * 2 * k, pos, rot: axis, color, parent: piv, fine: true }]
+        : [{ shape: "cylinder", sides: 6, radius: r * k, height: r * 2 * k, pos, rot: axis, color, pivot: piv }];
     out.push(
       { shape: "tube", radius: r, sides: 5, path: pts.slice(0, 2), bend: 0, color, parent: name },
-      { shape: "cylinder", sides: 6, radius: r * 1.1, height: r * 2.2, pos: pts[1], rot: travers, color, pivot: genou },
-      { shape: "tube", radius: r, sides: 5, path: ch ? [...pts.slice(1, -1), ch] : pts.slice(1), bend: 0, color, parent: genou },
+      ...moyeu(pts[1], 1.1, genou),
+      { shape: "tube", radius: r, sides: 5, path: ch ? (fendu ? [...pts.slice(1, -1), ch] : pts.slice(1, 3)) : pts.slice(1), bend: 0, color, parent: genou },
     );
-    if (ch && cheville)
-      out.push(
-        { shape: "cylinder", sides: 6, radius: r, height: r * 2, pos: ch, rot: travers, color, pivot: cheville },
-        { shape: "tube", radius: r * 0.9, sides: 5, path: [ch, last], bend: 0, color, parent: cheville },
-      );
+    // tarse : moyeu de la cheville (pivot) au dernier coude, jusqu'à la griffe
+    if (ankle && ch) out.push(...moyeu(ch, 1.0, ankle), { shape: "tube", radius: r * 0.9, sides: 5, path: fendu ? [ch, last] : pts.slice(2), bend: 0, color, parent: ankle });
   } else out.push({ shape: "tube", radius: r, sides: 5, path: pts, bend: 0, color, parent: name });
-  out.push({ shape: "cone", sides: 5, radius: r * 0.9, height: r * 3, pos: add(last, dir, (r * 1.2) / l), rot: along(dir), color: claw, parent: genou ? (cheville ?? genou) : name });
+  out.push({ shape: "cone", sides: 5, radius: r * 0.9, height: r * 3, pos: add(last, dir, (r * 1.2) / l), rot: along(dir), color: claw, parent: ankle ?? genou ?? name });
   // ergot d'os au genou, dans le prolongement de la cuisse (porté par la cuisse)
   if (spur) out.push({ shape: "cone", sides: 4, radius: r * 0.8, height: r * 4, pos: add(pts[1], d0, (r * 2) / l0), rot: along(d0), color: spur, parent: name, fine: true });
   return out;
 }
 
-/** Cheville d'une patte articulée à cheville : part du dernier segment (depuis son début) où elle se plie. */
+/** Cheville d'une patte articulée à cheville « fendue » : part du dernier segment (depuis son début) où elle se plie. */
 export const CHEVILLE_T = 0.62;
 
 /** Suffixes des six pattes, par paire (droite, gauche) de l'avant vers l'arrière : « _ar » décale le milieu d'un demi-pas. */
 export const SIX_PATTES: [string, string][] = [["t_d", "t_g"], ["ar_m_d", "ar_m_g"], ["q_d", "q_g"]];
 
+/** Articulation des pattes : voir `pattePivots`. */
+export type Art = boolean | "genou" | "cheville";
+
+/**
+ * Patte écartée de suffixe `k` (« t_d », « ar_1_g »…) : `art` faux, d'un bloc (pivot « jambe_k ») ; vrai, cuisse
+ * « patte_k », tibia « pgenou_k » et tarse « pcheville_k » qui partage le dernier segment (`fendu`, grandes unités à
+ * pattes écartées) ; « genou », cuisse et tibia ; « cheville », avec aussi le tarse « pcheville_k » au deuxième coude si
+ * la patte a trois segments ou plus. « genou » et « cheville » : moyeux absents au loin (voir `patte`).
+ */
+export function pattePivots(k: string, side: 1 | -1, hip: Vec3, yaw: number, segs: [number, number][], r: number, color: ColorName, joint: ColorName, claw?: ColorName, spur?: ColorName, art: Art = false): Part[] {
+  if (!art) return patte(`jambe_${k}`, side, hip, yaw, segs, r, color, joint, claw, spur);
+  return patte(`patte_${k}`, side, hip, yaw, segs, r, color, joint, claw, spur, `pgenou_${k}`, art === "genou" ? undefined : `pcheville_${k}`, art !== true, art === true);
+}
+
 /**
  * Six pattes en trépied alterné (avant droite, milieu gauche, arrière droite ensemble), pivots « jambe_t_d »… d'un
- * bloc ; avec `art`, pattes articulées : cuisse « patte_t_d »…, tibia « pgenou_t_d »… et tarse « pcheville_t_d »…
- * (voir `patte`).
+ * bloc ; avec `art`, pattes articulées : cuisse « patte_t_d »…, tibia « pgenou_t_d »… et, pour « cheville », tarse
+ * « pcheville_t_d »… (voir `pattePivots`).
  */
-export function sixPattes(hips: [Vec3, Vec3, Vec3], yaws: [number, number, number], segs: [number, number][], r: number, color: ColorName, joint: ColorName, claw?: ColorName, spur?: ColorName, art = false): Part[] {
-  const leg = (k: string, side: 1 | -1, i: number): Part[] =>
-    art ? patte(`patte_${k}`, side, hips[i], yaws[i], segs, r, color, joint, claw, spur, `pgenou_${k}`, `pcheville_${k}`) : patte(`jambe_${k}`, side, hips[i], yaws[i], segs, r, color, joint, claw, spur);
+export function sixPattes(hips: [Vec3, Vec3, Vec3], yaws: [number, number, number], segs: [number, number][], r: number, color: ColorName, joint: ColorName, claw?: ColorName, spur?: ColorName, art: Art = false): Part[] {
+  const leg = (k: string, side: 1 | -1, i: number): Part[] => pattePivots(k, side, hips[i], yaws[i], segs, r, color, joint, claw, spur, art);
   return SIX_PATTES.flatMap(([d, g], i) => [...leg(d, 1, i), ...leg(g, -1, i)]);
 }
 
-/** Quatre pattes au trot (diagonales ensemble). */
-export function quatrePattes(front: Vec3, back: Vec3, yf: number, yb: number, segs: [number, number][], r: number, color: ColorName, joint: ColorName, claw?: ColorName, spur?: ColorName): Part[] {
+/** Quatre pattes au trot (diagonales ensemble) ; `art` : voir `pattePivots`. */
+export function quatrePattes(front: Vec3, back: Vec3, yf: number, yb: number, segs: [number, number][], r: number, color: ColorName, joint: ColorName, claw?: ColorName, spur?: ColorName, art: Art = false): Part[] {
   return [
-    ...patte("jambe_av_d", 1, front, yf, segs, r, color, joint, claw, spur),
-    ...patte("jambe_av_g", -1, front, yf, segs, r, color, joint, claw, spur),
-    ...patte("jambe_ar_d", 1, back, yb, segs, r, color, joint, claw, spur),
-    ...patte("jambe_ar_g", -1, back, yb, segs, r, color, joint, claw, spur),
+    ...pattePivots("av_d", 1, front, yf, segs, r, color, joint, claw, spur, art),
+    ...pattePivots("av_g", -1, front, yf, segs, r, color, joint, claw, spur, art),
+    ...pattePivots("ar_d", 1, back, yb, segs, r, color, joint, claw, spur, art),
+    ...pattePivots("ar_g", -1, back, yb, segs, r, color, joint, claw, spur, art),
   ];
 }
 
@@ -300,6 +316,27 @@ export function croissant(L: number, W: number, curve: number, n = 4): [number, 
 /** Lame en croissant posée en `base`, dirigée selon `f`, courbée vers `c`, d'épaisseur `thick`. */
 export function lame(base: Vec3, f: Vec3, c: Vec3, L: number, W: number, curve: number, thick: number, color: ColorName, extra: Partial<Part> = {}): Part {
   return { shape: "extrude", profile: croissant(L, W, curve), depth: thick, pos: V(...base), rot: eul(frame(f, c)), color, ...extra };
+}
+
+/**
+ * Ventre, sac ou outre qui respire (pivot « souffle… », render/creatures.ts) : la première pièce porte le pivot (sa
+ * position est le centre du gonflement), les suivantes lui sont attachées.
+ */
+export function respire(parts: Part[], name = "souffle"): Part[] {
+  return parts.map((p, i): Part => (i === 0 ? { ...p, pivot: name } : { ...p, parent: name }));
+}
+
+/**
+ * Paire de mandibules qui mordent : la lame droite (`base` en x > 0, courbée vers l'intérieur) et sa symétrique,
+ * chacune sur son pivot « croc|y,±DEG#nom_d / _g » (render/creatures.ts) : la charnière est la base de la lame, et
+ * la pointe part vers l'extérieur quand la bête mord. `head` : mandibules de la tête (pivot « tourelle »), qui vise.
+ */
+export function mandibules(name: string, deg: number, base: Vec3, f: Vec3, L: number, W: number, curve: number, thick: number, color: ColorName, head = false, extra: Partial<Part> = {}): Part[] {
+  const t = head ? ",tete" : "";
+  return [
+    lame(base, f, [-1, 0, 0], L, W, curve, thick, color, { ...extra, pivot: `croc|y,${deg}${t}#${name}_d` }),
+    lame([-base[0], base[1], base[2]], [-f[0], f[1], f[2]], [1, 0, 0], L, W, curve, thick, color, { ...extra, pivot: `croc|y,${-deg}${t}#${name}_g` }),
+  ];
 }
 
 /** Plaque de chitine facettée (bille aplatie) posée en `pos`, normale `nrm`, allongée selon `f` : `sc` = [largeur, épaisseur, longueur]. */
@@ -656,17 +693,19 @@ const CRETE_P: Vec3 = [0, 1.4, 0.8];
 const crete = (x: number, y: number): Vec3 => add(CRETE_P, app(CRETE_M, [x * 0.68, y * 0.82, 0]));
 const queen: Model = {
   parts: [
-    // abdomen pondeur
-    blob(0.82, AB, [0.95, 0.74, 1.15], "leaf_dark"),
-    ...[-1.08, -1.72].map((z, i): Part => ({ shape: "torus", radius: r3(AB_R[0] * abK(z) + 0.02), tube: 0.08, sides: 12, pos: [0, AB[1], z], rot: [90, 0, 0], scale: [1, 1, 0.78], color: "black", fine: i > 0 })),
-    ...[-1.38, -1.98, -0.8].map((z, i): Part => bille(0.13, V(AB_R[0] * abK(z) * 0.93, AB[1] - 0.04, z), [0.55, 0.9, 1.35], "acid", { mirror: true, fine: i > 0 })),
-    ...[-0.86, -1.4, -2.02].map((z, i): Part => {
-      const k = abK(z);
-      const slope = -((z - AB[2]) / AB_R[2] ** 2) * AB_R[1] / k;
-      return plaque(0.42, V(0, AB[1] + AB_R[1] * k + 0.01, z), [0, 1, -slope], [0, slope, 1], [1.15 * Math.max(0.6, k), 0.24, 0.72], "faction", { fine: i > 1 });
-    }),
-    ...[-1.1, -1.7].map((z): Part => ({ shape: "cone", sides: 5, radius: 0.07, height: 0.34, pos: V(0, AB[1] + AB_R[1] * abK(z) + 0.14, z), rot: along([0, 1, -0.7]), color: "dry", fine: true })),
-    ...effile([[0, 0.92, -2.3], [0, 0.72, -2.52], [0, 0.42, -2.5]], 0.17, 0.11, "black", {}, "dry", 5),
+    // abdomen pondeur, qui respire
+    ...respire([
+      blob(0.82, AB, [0.95, 0.74, 1.15], "leaf_dark"),
+      ...[-1.08, -1.72].map((z, i): Part => ({ shape: "torus", radius: r3(AB_R[0] * abK(z) + 0.02), tube: 0.08, sides: 12, pos: [0, AB[1], z], rot: [90, 0, 0], scale: [1, 1, 0.78], color: "black", fine: i > 0 })),
+      ...[-1.38, -1.98, -0.8].map((z, i): Part => bille(0.13, V(AB_R[0] * abK(z) * 0.93, AB[1] - 0.04, z), [0.55, 0.9, 1.35], "acid", { mirror: true, fine: i > 0 })),
+      ...[-0.86, -1.4, -2.02].map((z, i): Part => {
+        const k = abK(z);
+        const slope = -((z - AB[2]) / AB_R[2] ** 2) * AB_R[1] / k;
+        return plaque(0.42, V(0, AB[1] + AB_R[1] * k + 0.01, z), [0, 1, -slope], [0, slope, 1], [1.15 * Math.max(0.6, k), 0.24, 0.72], "faction", { fine: i > 1 });
+      }),
+      ...[-1.1, -1.7].map((z): Part => ({ shape: "cone", sides: 5, radius: 0.07, height: 0.34, pos: V(0, AB[1] + AB_R[1] * abK(z) + 0.14, z), rot: along([0, 1, -0.7]), color: "dry", fine: true })),
+      ...effile([[0, 0.92, -2.3], [0, 0.72, -2.52], [0, 0.42, -2.5]], 0.17, 0.11, "black", {}, "dry", 5),
+    ]),
     // taille et thorax de chitine, tubes dorsaux
     bille(0.25, [0, 1.0, -0.52], [1, 0.9, 1.25], "black", { fine: true }),
     blob(0.5, [0, 1.05, 0.02], [1.0, 0.82, 1.15], "black"),
@@ -689,9 +728,9 @@ const queen: Model = {
     yeux(0.13, 1.33, 1.24, 0.05, "amber", { parent: "tourelle" }),
     yeux(0.2, 1.27, 1.12, 0.04, "amber", { parent: "tourelle", fine: true }),
     bille(0.1, [0, 1.1, 1.4], [1.4, 0.7, 0.8], "acid", { parent: "tourelle", fine: true }),
-    lame([0.14, 1.1, 1.2], [0.12, -0.12, 1], [-1, 0, 0], 0.5, 0.15, 0.4, 0.05, "dry", { parent: "tourelle", mirror: true }),
+    ...mandibules("mandibule", 24, [0.14, 1.1, 1.2], [0.12, -0.12, 1], 0.5, 0.15, 0.4, 0.05, "dry", true),
     // pattes
-    ...sixPattes([[0.42, 1.0, 0.36], [0.5, 0.98, 0.0], [0.44, 0.98, -0.36]], [-42, 2, 42], [[48, 0.74], [-64, 1.0], [-88, 0]], 0.07, "black", "leaf_dark", "dry", "dry"),
+    ...sixPattes([[0.42, 1.0, 0.36], [0.5, 0.98, 0.0], [0.44, 0.98, -0.36]], [-42, 2, 42], [[48, 0.74], [-64, 1.0], [-88, 0]], 0.07, "black", "leaf_dark", "dry", "dry", "cheville"),
   ],
 };
 
@@ -702,13 +741,15 @@ const COSSE: [number, number][] = [[0, 0], [0.17, 0.04], [0.25, 0.18], [0.24, 0.
 const CS0: Vec3 = [0, 0.74, -0.3];
 const sower: Model = {
   parts: [
-    blob(0.38, [0, 0.5, -0.25], [1, 0.72, 1.3], "leaf_dark"),
-    plaque(0.38, [0, 0.72, -0.12], [0, 1, 0.15], [0, 0, 1], [1.05, 0.28, 1.05], "black"),
-    plaque(0.26, [0, 0.74, -0.62], [0, 1, -0.6], [0, 0.6, 1], [1.05, 0.3, 0.9], "faction"),
+    ...respire([
+      blob(0.38, [0, 0.5, -0.25], [1, 0.72, 1.3], "leaf_dark"),
+      plaque(0.38, [0, 0.72, -0.12], [0, 1, 0.15], [0, 0, 1], [1.05, 0.28, 1.05], "black"),
+      plaque(0.26, [0, 0.74, -0.62], [0, 1, -0.6], [0, 0.6, 1], [1.05, 0.3, 0.9], "faction"),
+    ]),
     bille(0.25, [0, 0.55, 0.2], [1, 0.85, 1], "black"),
     blob(0.2, [0, 0.56, 0.5], [0.85, 0.72, 1.35], "leaf_dark"),
     yeux(0.1, 0.64, 0.66, 0.04),
-    lame([0.08, 0.5, 0.7], [0.12, -0.1, 1], [-1, 0, 0], 0.26, 0.09, 0.45, 0.035, "dry", { mirror: true }),
+    ...mandibules("mandibule", 26, [0.08, 0.5, 0.7], [0.12, -0.1, 1], 0.26, 0.09, 0.45, 0.035, "dry"),
     ...effile([[0.09, 0.68, 0.52], [0.17, 0.84, 0.38], [0.22, 0.9, 0.16]], 0.03, 0.022, "dry", { mirror: true, fine: true }),
     // cosse de graines et crochets
     { shape: "lathe", sides: 10, profile: COSSE, pos: CS0, color: "wood" },
@@ -716,7 +757,7 @@ const sower: Model = {
     bille(0.07, add(CS0, [0, 0.57, 0]), [1, 1.3, 1], "acid"),
     { shape: "torus", radius: 0.255, tube: 0.035, sides: 12, pos: add(CS0, [0, 0.27, 0]), color: "faction" },
     ...effile([[0.24, 0.66, -0.12], [0.3, 0.92, -0.2], [0.18, 1.14, -0.28]], 0.045, 0.035, "dry", { mirror: true }),
-    ...sixPattes([[0.2, 0.5, 0.22], [0.25, 0.48, -0.05], [0.22, 0.48, -0.32]], [-42, 0, 42], [[42, 0.36], [-70, 0]], 0.04, "black", "leaf_dark", "dry"),
+    ...sixPattes([[0.2, 0.5, 0.22], [0.25, 0.48, -0.05], [0.22, 0.48, -0.32]], [-42, 0, 42], [[42, 0.36], [-70, 0]], 0.04, "black", "leaf_dark", "dry", undefined, "genou"),
   ],
 };
 
@@ -727,7 +768,7 @@ const GN: Vec3 = [0, 0.5, -0.35];
 const gnTop = (z: number): number => GN[1] + 0.2 * Math.sqrt(Math.max(0.05, 1 - ((z - GN[2]) / 0.5) ** 2));
 const gnawer: Model = {
   parts: [
-    blob(0.33, GN, [0.85, 0.62, 1.5], "rust"),
+    ...respire([blob(0.33, GN, [0.85, 0.62, 1.5], "rust")]),
     bille(0.29, [0, 0.55, 0.15], [1, 0.8, 1], "black"),
     ...[0.12, -0.22, -0.55].map((z, i): Part => plaque(0.22 - i * 0.02, V(0, (z > 0 ? 0.74 : gnTop(z)) + 0.01, z), [0, 1, -0.25], [0, 0, 1], [1.1, 0.3, 0.9], "faction")),
     ...[-0.05, -0.38, -0.7].map((z, i): Part => ({ shape: "cone", sides: 5, radius: 0.055, height: 0.36 - i * 0.06, pos: V(0, (z > -0.1 ? 0.78 : gnTop(z)) + 0.1, z - 0.08), rot: along([0, 1, -0.9]), color: "dry" })),
@@ -737,8 +778,8 @@ const gnawer: Model = {
     yeux(0.11, 0.6, 0.74, 0.04),
     yeux(0.15, 0.56, 0.64, 0.032, "amber", { fine: true }),
     bille(0.08, [0, 0.45, 0.88], [1.4, 0.6, 0.8], "acid"),
-    lame([0.12, 0.46, 0.74], [0.3, -0.05, 1], [-1, 0, 0], 0.44, 0.14, 0.5, 0.045, "dry", { mirror: true }),
-    ...sixPattes([[0.2, 0.5, 0.2], [0.24, 0.48, -0.12], [0.22, 0.48, -0.45]], [-48, 5, 48], [[46, 0.44], [-68, 0]], 0.04, "black", "rust", "dry", "dry"),
+    ...mandibules("mandibule", 28, [0.12, 0.46, 0.74], [0.3, -0.05, 1], 0.44, 0.14, 0.5, 0.045, "dry"),
+    ...sixPattes([[0.2, 0.5, 0.2], [0.24, 0.48, -0.12], [0.22, 0.48, -0.45]], [-48, 5, 48], [[46, 0.44], [-68, 0]], 0.04, "black", "rust", "dry", "dry", "genou"),
   ],
 };
 
@@ -754,11 +795,14 @@ const spitter: Model = {
   parts: [
     blob(0.48, [0, 0.72, -0.15], [0.95, 0.68, 1.2], "leaf_dark"),
     plaque(0.26, [0.27, 0.9, 0.2], [0.6, 1, 0.3], [0, 0, 1], [0.85, 0.35, 1.1], "black", { mirror: true }),
-    { shape: "lathe", sides: 16, profile: ACIDE, pos: SAC0, color: "acid" },
-    ...[0, 90, 180, 270].map((a, i) => meridien(ACIDE, SAC0, a + 45, 0.02, 1, 5, 0.055, "black", { fine: i % 2 === 1 })),
-    { shape: "lathe", sides: 12, profile: CALOTTE, pos: SAC0, color: "black" },
-    { shape: "torus", radius: 0.42, tube: 0.05, sides: 12, pos: add(SAC0, [0, 0.58, 0]), color: "faction" },
-    ...[0, 90, 180, 270].map((a): Part => ({ shape: "cone", sides: 5, radius: 0.05, height: 0.26, pos: add(SAC0, pol(0.3, a + 45, 0.84)), rot: along(add(pol(0.8, a + 45, 0), [0, 1, 0])), color: "dry", fine: true })),
+    // sac d'acide qui respire (il gonfle depuis sa base, sur le dos)
+    ...respire([
+      { shape: "lathe", sides: 16, profile: ACIDE, pos: SAC0, color: "acid" },
+      ...[0, 90, 180, 270].map((a, i) => meridien(ACIDE, SAC0, a + 45, 0.02, 1, 5, 0.055, "black", { fine: i % 2 === 1 })),
+      { shape: "lathe", sides: 12, profile: CALOTTE, pos: SAC0, color: "black" },
+      { shape: "torus", radius: 0.42, tube: 0.05, sides: 12, pos: add(SAC0, [0, 0.58, 0]), color: "faction" },
+      ...[0, 90, 180, 270].map((a): Part => ({ shape: "cone", sides: 5, radius: 0.05, height: 0.26, pos: add(SAC0, pol(0.3, a + 45, 0.84)), rot: along(add(pol(0.8, a + 45, 0), [0, 1, 0])), color: "dry", fine: true })),
+    ]),
     // cou et tête
     bille(0.2, [0, 0.82, 0.38], 1, "leaf_dark", { pivot: "tourelle" }),
     { shape: "tube", radius: 0.11, sides: 8, path: [[0, 0.82, 0.38], [0, 1.35, 0.55], [0, 1.64, 0.8], [0, 1.66, 1.05]], bend: 0.3, color: "leaf_dark", parent: "tourelle" },
@@ -776,7 +820,7 @@ const spitter: Model = {
     yeux(0.1, 1.79, 1.34, 0.035, "amber", { parent: "tourelle" }),
     { shape: "torus", radius: 0.09, tube: 0.04, sides: 10, pos: [0, 1.62, 1.45], rot: [80, 0, 0], color: "rust", parent: "tourelle", fine: true },
     bille(0.08, [0, 1.62, 1.46], [1.1, 1, 0.6], "acid", { parent: "tourelle" }),
-    ...quatrePattes([0.32, 0.7, 0.2], [0.32, 0.7, -0.5], -30, 30, [[44, 0.45], [-74, 0]], 0.055, "black", "leaf_dark", "dry", "dry"),
+    ...quatrePattes([0.32, 0.7, 0.2], [0.32, 0.7, -0.5], -30, 30, [[44, 0.45], [-74, 0]], 0.055, "black", "leaf_dark", "dry", "dry", "genou"),
   ],
 };
 
@@ -806,7 +850,7 @@ const shell: Model = {
     { shape: "cone", sides: 6, radius: 0.12, height: 0.48, pos: [0, 0.74, 1.68], rot: along([0, 0.3, 1]), color: "dry", parent: "tourelle" },
     yeux(0.24, 0.7, 1.56, 0.045, "amber", { parent: "tourelle" }),
     bille(0.1, [0, 0.5, 1.6], [1.6, 0.5, 0.6], "acid", { parent: "tourelle", fine: true }),
-    ...sixPattes([[0.75, 0.55, 0.55], [0.85, 0.55, -0.05], [0.75, 0.55, -0.65]], [-35, 0, 35], [[18, 0.36], [-80, 0]], 0.12, "black", "leaf_dark", "dry"),
+    ...sixPattes([[0.75, 0.55, 0.55], [0.85, 0.55, -0.05], [0.75, 0.55, -0.65]], [-35, 0, 35], [[18, 0.36], [-80, 0]], 0.12, "black", "leaf_dark", "dry", undefined, "genou"),
   ],
 };
 
@@ -838,7 +882,7 @@ const vine: Model = {
     ...tentacule([[0.12, 0.88, 0.5], [0.34, 1.08, 0.82], [0.26, 1.04, 1.16], [0.06, 0.8, 1.3], [0.14, 0.6, 1.24]], 0.05, [1, 2], { mirror: true }),
     ...tentacule([[0.05, 0.94, 0.5], [0.14, 1.32, 0.68], [0.28, 1.46, 0.95], [0.4, 1.34, 1.12]], 0.032, [1, 2], { mirror: true, fine: true }),
     // vrilles
-    ...sixPattes([[0.3, 0.55, 0.22], [0.36, 0.52, -0.05], [0.3, 0.52, -0.3]], [-45, 0, 45], [[24, 0.3], [-35, 0.28], [-95, 0]], 0.04, "black", "leaf_dark", "dry"),
+    ...sixPattes([[0.3, 0.55, 0.22], [0.36, 0.52, -0.05], [0.3, 0.52, -0.3]], [-45, 0, 45], [[24, 0.3], [-35, 0.28], [-95, 0]], 0.04, "black", "leaf_dark", "dry", undefined, "cheville"),
   ],
 };
 

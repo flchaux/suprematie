@@ -10,7 +10,7 @@
 // Pivots : pattes « jambe… » ; « tourelle » (faisceau du dard, tête de la murène et du léviathan, torse du
 // béhémoth) ; anneaux « ondule… » de la murène. Le frelon et la nourrice n'ont ni tourelle ni ailes animées.
 import type { ColorName, Model, Part, Vec3 } from "./types.ts";
-import { D, type M3, Rx, Ry, Rz, add, along, app, bille, blob, corne, effile, eul, frame, lame, mul, patte, plaque, pol, quatrePattes, r3, sixPattes, sub, unit, V, vivants, yeux } from "./souche.ts";
+import { D, type M3, Rx, Ry, Rz, add, along, app, bille, blob, corne, effile, eul, frame, lame, mandibules, mul, pattePivots, plaque, pol, quatrePattes, r3, respire, sixPattes, sub, unit, V, vivants, yeux } from "./souche.ts";
 
 // ---------- aides propres à l'essaim ----------
 type Prof = [number, number][];
@@ -71,31 +71,33 @@ const ou = (a: number, i: number, off = 0): Vec3 => surf(OUTRE, OU0, OUM, a, i, 
 const burster: Model = {
   parts: [
     // outre, calice de chair et veines
-    { shape: "lathe", sides: 14, profile: OUTRE, pos: OU0, rot: eul(OUM), color: "acid" },
-    { shape: "lathe", sides: 10, profile: [[0.1, -0.56], [0.38, -0.5], [0.58, -0.3], [0.67, -0.12], [0.63, -0.1]], pos: OU0, rot: eul(OUM), color: "rust" },
-    ...[22, 68, 112, 158, 202, 248, 292, 338].map((a, i) => veine(OUTRE, OU0, OUM, a, 3, i % 2 ? 6 : 7, 0.034, "black", i % 2 ? 9 : -9, { fine: i % 4 === 1 })),
-    ...[45, 315].map((a): Part => ({ shape: "tube", radius: 0.024, sides: 3, path: [ou(a + 32, 5, 0.02), ou(a, 4, 0.03), ou(a - 34, 5, 0.02)], bend: 0, color: "black", fine: true })),
-    // cloques prêtes à crever
-    ...([[80, 4, 0.18], [-84, 4, 0.16], [-124, 4, 0.17]] as [number, number, number][]).map(([a, i, r], k): Part => bille(r, ou(a, i, 0), 1, "acid", { fine: k > 0 })),
-    // écailles écartées par le gonflement le long du dos, membrane marbrée aux flancs
-    ...([[0, 4, 0.3], [0, 6, 0.25], [180, 6, 0.28], [180, 4, 0.31]] as [number, number, number][]).map(([a, i, r], k): Part => {
-      const p = ou(a, i, 0.02);
-      return plaque(r, p, sub(p, add(OU0, [0, 0.05, 0])), [0, 1, -0.4], [k === 1 ? 0.8 : 1, 0.28, k === 1 ? 0.8 : 1], "faction");
-    }),
-    ...([[104, 4, 0.2], [46, 3, 0.22], [150, 6, 0.15]] as [number, number, number][]).map(([a, i, r], k): Part => {
-      const p = ou(a, i, -0.02);
-      return plaque(r, p, sub(p, OU0), [0, 1, 0.2], [1.1, 0.28, 1], "leaf_dark", { mirror: true, fine: k > 0 });
-    }),
-    // griffes de chitine qui serrent l'outre
-    ...[36, 108, 180, 252, 324].map((a, i): Part => lame(ou(a, 1, 0.1), app(OUM, pol(1, a, 0.5)), app(OUM, pol(-0.6, a, 1)), 0.5, 0.15, 0.5, 0.05, "black", { fine: i % 2 === 0 })),
+    ...respire([
+      { shape: "lathe", sides: 14, profile: OUTRE, pos: OU0, rot: eul(OUM), color: "acid" },
+      { shape: "lathe", sides: 10, profile: [[0.1, -0.56], [0.38, -0.5], [0.58, -0.3], [0.67, -0.12], [0.63, -0.1]], pos: OU0, rot: eul(OUM), color: "rust" },
+      ...[22, 68, 112, 158, 202, 248, 292, 338].map((a, i) => veine(OUTRE, OU0, OUM, a, 3, i % 2 ? 6 : 7, 0.034, "black", i % 2 ? 9 : -9, { fine: i % 4 === 1 })),
+      ...[45, 315].map((a): Part => ({ shape: "tube", radius: 0.024, sides: 3, path: [ou(a + 32, 5, 0.02), ou(a, 4, 0.03), ou(a - 34, 5, 0.02)], bend: 0, color: "black", fine: true })),
+      // cloques prêtes à crever
+      ...([[80, 4, 0.18], [-84, 4, 0.16], [-124, 4, 0.17]] as [number, number, number][]).map(([a, i, r], k): Part => bille(r, ou(a, i, 0), 1, "acid", { fine: k > 0 })),
+      // écailles écartées par le gonflement le long du dos, membrane marbrée aux flancs
+      ...([[0, 4, 0.3], [0, 6, 0.25], [180, 6, 0.28], [180, 4, 0.31]] as [number, number, number][]).map(([a, i, r], k): Part => {
+        const p = ou(a, i, 0.02);
+        return plaque(r, p, sub(p, add(OU0, [0, 0.05, 0])), [0, 1, -0.4], [k === 1 ? 0.8 : 1, 0.28, k === 1 ? 0.8 : 1], "faction");
+      }),
+      ...([[104, 4, 0.2], [46, 3, 0.22], [150, 6, 0.15]] as [number, number, number][]).map(([a, i, r], k): Part => {
+        const p = ou(a, i, -0.02);
+        return plaque(r, p, sub(p, OU0), [0, 1, 0.2], [1.1, 0.28, 1], "leaf_dark", { mirror: true, fine: k > 0 });
+      }),
+      // griffes de chitine qui serrent l'outre
+      ...[36, 108, 180, 252, 324].map((a, i): Part => lame(ou(a, 1, 0.1), app(OUM, pol(1, a, 0.5)), app(OUM, pol(-0.6, a, 1)), 0.5, 0.15, 0.5, 0.05, "black", { fine: i % 2 === 0 })),
+    ]),
     // thorax, taille et tête
     blob(0.24, [0, 0.46, 0.1], [0.95, 0.85, 1.25], "black"),
     plaque(0.21, [0, 0.63, 0.22], [0, 1, 0.3], [0, 0, 1], [1.1, 0.32, 1], "faction"),
     bille(0.18, [0, 0.38, 0.5], [0.85, 0.72, 1.35], "black"),
     yeux(0.09, 0.45, 0.6, 0.036),
     bille(0.06, [0, 0.32, 0.7], [1.3, 0.7, 0.9], "acid", { fine: true }),
-    lame([0.07, 0.33, 0.62], [0.3, -0.12, 1], [-1, 0, 0], 0.32, 0.1, 0.5, 0.035, "dry", { mirror: true }),
-    ...pattes(sixPattes([[0.15, 0.44, 0.3], [0.19, 0.42, 0.06], [0.17, 0.42, -0.14]], [-50, -6, 40], [[52, 0.46], [-64, 0]], 0.03, "black", "rust", "dry")),
+    ...mandibules("mandibule", 28, [0.07, 0.33, 0.62], [0.3, -0.12, 1], 0.32, 0.1, 0.5, 0.035, "dry"),
+    ...pattes(sixPattes([[0.15, 0.44, 0.3], [0.19, 0.42, 0.06], [0.17, 0.42, -0.14]], [-50, -6, 40], [[52, 0.46], [-64, 0]], 0.03, "black", "rust", "dry", undefined, "genou")),
   ],
 };
 
@@ -133,7 +135,7 @@ const dart: Model = {
     yeux(0.14, 0.5, 0.7, 0.04),
     bille(0.07, [0, 0.36, 0.76], [1.3, 0.6, 0.8], "acid", { fine: true }),
     lame([0.12, 0.38, 0.66], [0.35, -0.25, 1], [-0.6, 0.7, 0], 0.32, 0.11, 0.5, 0.045, "dry", { mirror: true }),
-    ...pattes(quatrePattes([0.34, 0.54, 0.24], [0.34, 0.54, -0.42], -32, 34, [[34, 0.4], [-74, 0]], 0.078, "black", "rust", "dry", "dry")),
+    ...pattes(quatrePattes([0.34, 0.54, 0.24], [0.34, 0.54, -0.42], -32, 34, [[34, 0.4], [-74, 0]], 0.078, "black", "rust", "dry", "dry", "genou")),
   ],
 };
 
@@ -142,19 +144,27 @@ const dart: Model = {
 // coin à mandibules entre deux bras fouisseurs : pelles d'os à quatre griffes ; trois paires de pattes courtes,
 // cerques en pince à l'arrière
 const FO: { z: number; r: number }[] = [{ z: 0.62, r: 0.46 }, { z: 0.27, r: 0.5 }, { z: -0.08, r: 0.49 }, { z: -0.42, r: 0.44 }, { z: -0.74, r: 0.37 }, { z: -1.03, r: 0.27 }];
-/** Bras fouisseur (pivot `name` à l'épaule) : pelle d'os à quatre griffes. */
-function pelle(name: string, side: 1 | -1): Part[] {
+/**
+ * Bras fouisseur de suffixe `k` : épaule et bras (pivot « patte_k »), avant-bras et pelle d'os à quatre griffes portés
+ * par le coude (« pgenou_k », le point le plus haut du bras).
+ */
+function pelle(k: string, side: 1 | -1): Part[] {
+  const name = `patte_${k}`;
+  const coude = `pgenou_${k}`;
   const s = (v: Vec3): Vec3 => [v[0] * side, v[1], v[2]];
-  const ep = s([0.34, 0.3, 0.66]), co = s([0.66, 0.42, 0.68]), po = s([0.72, 0.35, 0.86]);
+  // bras levés : la pelle, tenue en avant au-dessus du sol, accompagne le pas sans servir d'appui
+  const ep = s([0.34, 0.3, 0.66]), co = s([0.64, 0.56, 0.7]), po = s([0.72, 0.5, 0.88]);
   // pelle : longueur vers l'avant, largeur de l'axe (en bas) vers le dehors (en haut)
   const f = s([0.02, -0.22, 1]), w = s([1, 0.6, 0.05]);
   const m = frame(f, w);
   const at = (x: number, y: number): Vec3 => add(po, app(m, [x, y, 0]));
   return [
     bille(0.18, ep, 1, "rust", { pivot: name }),
-    { shape: "tube", radius: 0.12, sides: 5, path: [ep, co, po], bend: 0, color: "black", parent: name },
-    { shape: "extrude", profile: [[-0.16, -0.1], [0.12, -0.28], [0.36, -0.33], [0.46, -0.1], [0.46, 0.12], [0.34, 0.33], [0.08, 0.28], [-0.16, 0.1]], depth: 0.12, pos: po, rot: eul(m), color: "black", parent: name },
-    ...([[0.28, -0.26, -0.4], [0.4, -0.1, -0.12], [0.4, 0.1, 0.14], [0.26, 0.26, 0.42]] as Vec3[]).map(([x, y, k], i): Part => epine(at(x, y), app(m, [1, k, -0.16 * side]), 0.1, i % 3 ? 0.42 : 0.36, "dry", { parent: name }, 4)),
+    { shape: "tube", radius: 0.12, sides: 5, path: [ep, co], bend: 0, color: "black", parent: name },
+    bille(0.13, co, 1, "black", { pivot: coude }),
+    { shape: "tube", radius: 0.12, sides: 5, path: [co, po], bend: 0, color: "black", parent: coude },
+    { shape: "extrude", profile: [[-0.16, -0.1], [0.12, -0.28], [0.36, -0.33], [0.46, -0.1], [0.46, 0.12], [0.34, 0.33], [0.08, 0.28], [-0.16, 0.1]], depth: 0.12, pos: po, rot: eul(m), color: "black", parent: coude },
+    ...([[0.28, -0.26, -0.4], [0.4, -0.1, -0.12], [0.4, 0.1, 0.14], [0.26, 0.26, 0.42]] as Vec3[]).map(([x, y, q], i): Part => epine(at(x, y), app(m, [1, q, -0.16 * side]), 0.1, i % 3 ? 0.42 : 0.36, "dry", { parent: coude }, 4)),
   ];
 }
 const burrower: Model = {
@@ -178,13 +188,13 @@ const burrower: Model = {
     bille(0.08, [0, 0.22, 1.16], [1.4, 0.6, 0.8], "acid"),
     lame([0.12, 0.22, 1.1], [0.3, -0.05, 1], [-1, 0, 0], 0.32, 0.11, 0.55, 0.045, "dry", { mirror: true }),
     // bras, pattes, cerques
-    ...pelle("jambe_av_d", 1),
-    ...pelle("jambe_av_g", -1),
+    ...pelle("av_d", 1),
+    ...pelle("av_g", -1),
     ...([[0.36, 0.24, 0.2], [0.36, 0.24, -0.2], [0.3, 0.24, -0.6]] as Vec3[]).flatMap((h, i): Part[] => {
-      const n = ["jambe_ar_1", "jambe_2", "jambe_ar_3"][i];
+      const n = ["ar_1", "2", "ar_3"][i];
       const yaw = [-8, 14, 34][i];
       const segs: [number, number][] = [[28, 0.32], [-62, 0]];
-      return pattes([...patte(`${n}_d`, 1, h, yaw, segs, 0.05, "black", "rust"), ...patte(`${n}_g`, -1, h, yaw, segs, 0.05, "black", "rust")]);
+      return pattes([...pattePivots(`${n}_d`, 1, h, yaw, segs, 0.05, "black", "rust", undefined, undefined, "genou"), ...pattePivots(`${n}_g`, -1, h, yaw, segs, 0.05, "black", "rust", undefined, undefined, "genou")]);
     }),
     lame([0.1, 0.26, -1.12], [0.35, 0.1, -1], [-1, 0, 0], 0.32, 0.11, 0.35, 0.045, "dry", { mirror: true, fine: true }),
   ],
@@ -205,24 +215,26 @@ const noN = (a: number): Vec3 => [Math.sin(a * D), Math.cos(a * D), 0];
 const COLL: Vec3 = [0, 1.0, 0.46];
 const nurse: Model = {
   parts: [
-    { shape: "lathe", sides: 12, profile: [[0, -0.94], [0.28, -0.84], [0.5, -0.58], [0.6, -0.15], [0.56, 0.25], [0.42, 0.62], [0.24, 0.9]], pos: NO, rot: [90, 0, 0], scale: [1, 1, 0.84], color: "rust" },
-    ...[-0.06, -0.86].map((z): Part => ({ shape: "torus", radius: no(90, z)[0], tube: 0.06, sides: 12, pos: [0, NO[1], z], rot: [90, 0, 0], scale: [1, 1, 0.84], color: "faction" })),
-    // mamelles : rang haut et rang bas
-    ...([[0.16, 0.17], [-0.42, 0.23], [-1.0, 0.16]] as [number, number][]).flatMap(([z, r], i): Part[] => {
-      const p = no(58, z, 1.0);
-      return [
-        bille(r, p, 1, "acid", { mirror: true, rot: [0, 20 * i, 0] }),
-        plaque(r * 1.25, add(p, noN(58), -r * 0.25), noN(58), [0, 0, 1], [1, 0.35, 1], "black", { mirror: true, fine: true }),
-        epine(add(p, noN(58), r * 0.75), noN(58), 0.05, 0.11, "rust", { mirror: true, fine: true }, 4),
-      ];
-    }),
-    ...([[-0.14, 0.15], [-0.68, 0.16]] as [number, number][]).map(([z, r]): Part => bille(r, no(104, z, 1.02), [1, 1.2, 1], "acid", { mirror: true, fine: true })),
-    // dos moussu : touffe de frondes couchées vers l'arrière, de part et d'autre de l'échine
-    ...Array.from({ length: 18 }, (_, i): Part => {
-      const z = 0.2 - i * 0.076;
-      const a = [0, -20, 18, -10, 24, -26][i % 6];
-      return pointe(no(a, z, 0.96), [Math.sin(a * D) * 2.2, 0.9, -0.75], [0, 0.6, 1], 0.075, [0.42, 0.34, 0.38][i % 3], 0.02, i % 3 ? "leaf_dark" : "leaf", { fine: i % 3 === 1 });
-    }),
+    ...respire([
+      { shape: "lathe", sides: 12, profile: [[0, -0.94], [0.28, -0.84], [0.5, -0.58], [0.6, -0.15], [0.56, 0.25], [0.42, 0.62], [0.24, 0.9]], pos: NO, rot: [90, 0, 0], scale: [1, 1, 0.84], color: "rust" },
+      ...[-0.06, -0.86].map((z): Part => ({ shape: "torus", radius: no(90, z)[0], tube: 0.06, sides: 12, pos: [0, NO[1], z], rot: [90, 0, 0], scale: [1, 1, 0.84], color: "faction" })),
+      // mamelles : rang haut et rang bas
+      ...([[0.16, 0.17], [-0.42, 0.23], [-1.0, 0.16]] as [number, number][]).flatMap(([z, r], i): Part[] => {
+        const p = no(58, z, 1.0);
+        return [
+          bille(r, p, 1, "acid", { mirror: true, rot: [0, 20 * i, 0] }),
+          plaque(r * 1.25, add(p, noN(58), -r * 0.25), noN(58), [0, 0, 1], [1, 0.35, 1], "black", { mirror: true, fine: true }),
+          epine(add(p, noN(58), r * 0.75), noN(58), 0.05, 0.11, "rust", { mirror: true, fine: true }, 4),
+        ];
+      }),
+      ...([[-0.14, 0.15], [-0.68, 0.16]] as [number, number][]).map(([z, r]): Part => bille(r, no(104, z, 1.02), [1, 1.2, 1], "acid", { mirror: true, fine: true })),
+      // dos moussu : touffe de frondes couchées vers l'arrière, de part et d'autre de l'échine
+      ...Array.from({ length: 18 }, (_, i): Part => {
+        const z = 0.2 - i * 0.076;
+        const a = [0, -20, 18, -10, 24, -26][i % 6];
+        return pointe(no(a, z, 0.96), [Math.sin(a * D) * 2.2, 0.9, -0.75], [0, 0.6, 1], 0.075, [0.42, 0.34, 0.38][i % 3], 0.02, i % 3 ? "leaf_dark" : "leaf", { fine: i % 3 === 1 });
+      }),
+    ]),
     // vrilles nourricières
     ...([[0.5, 0.2, 0.06], [0.46, -0.86, -0.16]] as Vec3[]).flatMap(([x, z, dz]): Part[] => {
       const path: Vec3[] = [[x * 0.8, 0.62, z], [x + 0.18, 0.56, z + dz], [x + 0.22, 0.36, z + dz], [x + 0.14, 0.22, z + dz * 1.4]];
@@ -246,7 +258,7 @@ const nurse: Model = {
     yeux(0.1, 1.02, 0.84, 0.04),
     yeux(0.15, 0.9, 0.8, 0.032, "amber", { fine: true }),
     ...([[0.04, 0.06], [0.12, 0.1]] as [number, number][]).map(([x, d], i): Part => ({ shape: "tube", radius: 0.028, sides: 3, path: [[x, 0.72, 0.76], [x + d, 0.52, 0.9], [x + d * 0.8, 0.3, 0.84 - i * 0.05]], bend: 0, color: "rust", mirror: true, fine: i === 1 })),
-    ...pattes(sixPattes([[0.3, 0.66, 0.34], [0.42, 0.62, -0.1], [0.4, 0.62, -0.6]], [-44, 0, 34], [[30, 0.4], [-74, 0]], 0.075, "black", "rust", "dry")),
+    ...pattes(sixPattes([[0.3, 0.66, 0.34], [0.42, 0.62, -0.1], [0.4, 0.62, -0.6]], [-44, 0, 34], [[30, 0.4], [-74, 0]], 0.075, "black", "rust", "dry", undefined, "genou")),
   ],
 };
 
@@ -355,14 +367,16 @@ const moray: Model = {
     blob(0.44, [0, 1.42, 2.1], [0.92, 0.78, 1.3], "black", { parent: "tourelle" }),
     blob(0.32, [0, 1.46, 2.72], [0.82, 0.55, 1.5], "black", { parent: "tourelle" }),
     plaque(0.36, [0, 1.72, 2.2], [0, 1, 0.12], [0, 0, 1], [0.9, 0.3, 1.5], "faction", { parent: "tourelle" }),
-    blob(0.3, [0, 0.96, 2.52], [0.86, 0.42, 1.95], "black", { parent: "tourelle", rot: [20, 0, 0] }),
+    // mâchoire inférieure : charnière sous le crâne (pivot « croc|… », render/creatures.ts), elle s'ouvre encore à la morsure
+    { use: "axe", pos: [0, 1.1, 1.98], pivot: "croc|x,18,tete#machoire" },
+    blob(0.3, [0, 0.96, 2.52], [0.86, 0.42, 1.95], "black", { parent: "croc|x,18,tete#machoire", rot: [20, 0, 0] }),
     bille(0.3, [0, 1.2, 2.18], [1.0, 0.8, 1.1], "rust", { parent: "tourelle", fine: true }),
     bille(0.2, [0, 1.2, 2.42], [1.1, 0.8, 0.9], "acid", { parent: "tourelle" }),
     // crocs : deux rangs et les grands crochets du bout
     ...[2.5, 2.72, 2.92].map((z, i): Part => epine([0.2 - i * 0.025, 1.36, z], [0.1, -1, 0.1], 0.05, 0.3, "dry", { parent: "tourelle", mirror: true, fine: i !== 1 }, 4)),
     epine([0.09, 1.38, 3.1], [0, -1, 0.15], 0.06, 0.42, "dry", { parent: "tourelle", mirror: true }, 4),
-    ...[2.4, 2.64, 2.86].map((z, i): Part => epine([0.2 - i * 0.02, 1.0 - i * 0.07, z], [0.15, 1, 0.05], 0.05, 0.28, "dry", { parent: "tourelle", mirror: true, fine: i !== 1 }, 4)),
-    epine([0.07, 0.8, 3.02], [0, 1, 0.3], 0.055, 0.38, "dry", { parent: "tourelle", mirror: true }, 4),
+    ...[2.4, 2.64, 2.86].map((z, i): Part => epine([0.2 - i * 0.02, 1.0 - i * 0.07, z], [0.15, 1, 0.05], 0.05, 0.28, "dry", { parent: "croc|x,18,tete#machoire", mirror: true, fine: i !== 1 }, 4)),
+    epine([0.07, 0.8, 3.02], [0, 1, 0.3], 0.055, 0.38, "dry", { parent: "croc|x,18,tete#machoire", mirror: true }, 4),
     // yeux sous des arcades d'os
     bille(0.075, [0.3, 1.6, 2.42], 1, "amber", { parent: "tourelle", mirror: true }),
     epine([0.27, 1.66, 2.5], [0.5, 0.45, -1], 0.08, 0.55, "dry", { parent: "tourelle", mirror: true }, 4),
@@ -397,11 +411,14 @@ const leN = (a: number): Vec3 => [Math.sin(a * D), Math.cos(a * D), 0];
  * Nageoire-patte (pivot `name` à la hanche) : bras court de chitine, longue palme `s` fois agrandie couchée vers
  * l'arrière de `back` degrés, posée au sol par sa pointe, bord d'attaque en os et deux rayons.
  */
-function nageoire(name: string, side: 1 | -1, hip: Vec3, yaw: number, back: number, s: number): Part[] {
+function nageoire(k: string, side: 1 | -1, hip: Vec3, yaw: number, back: number, s: number): Part[] {
+  // épaule et bras (pivot « patte_k ») ; coude (« pgenou_k », le point le plus haut) qui porte l'avant-bras et la palme
+  const name = `patte_${k}`;
+  const coude = `pgenou_${k}`;
   const X = (v: Vec3): Vec3 => [v[0] * side, v[1], v[2]];
   const p1: Vec3 = V(hip[0] + Math.cos(yaw * D) * 0.6 * s, hip[1] + 0.16 * s, hip[2] - Math.sin(yaw * D) * 0.6 * s);
   const p2: Vec3 = V(p1[0] + Math.cos(yaw * D) * 0.4 * s, hip[1] - 0.2 * s, p1[2] - Math.sin(yaw * D) * 0.4 * s);
-  const [h, k, w] = [hip, p1, p2].map(X);
+  const [h, e, w] = [hip, p1, p2].map(X);
   const ay = (yaw + back) * D;
   const drop = Math.asin(Math.min(0.6, Math.max(0.02, (w[1] - 0.06) / (2.0 * s))));
   const f = X([Math.cos(ay) * Math.cos(drop), -Math.sin(drop), -Math.sin(ay) * Math.cos(drop)]);
@@ -410,19 +427,21 @@ function nageoire(name: string, side: 1 | -1, hip: Vec3, yaw: number, back: numb
   const palme: Prof = [[-0.15, -0.3], [0.5, -0.5], [1.15, -0.44], [1.7, -0.16], [2.02, 0.3], [1.62, 0.3], [1.36, 0.6], [1.06, 0.44], [0.8, 0.72], [0.45, 0.52], [-0.1, 0.34]];
   return [
     bille(0.42 * s, h, 1, "leaf_dark", { pivot: name }),
-    { shape: "tube", radius: r3(0.27 * s), sides: 6, path: [h, k, w], bend: 0, color: "black", parent: name },
-    plaque(0.42 * s, add(k, [0, 0.16 * s, 0]), [0.35 * side, 1, 0], sub(w, h), [0.9, 0.35, 1.2], "faction", { parent: name }),
-    epine(add(k, [0, 0.24 * s, 0]), X([0.5, 1, -0.6]), 0.13 * s, 0.6 * s, "dry", { parent: name, fine: true }),
-    { shape: "extrude", profile: palme.map(([a, q]): [number, number] => [r3(a * s), r3(q * s)]), depth: r3(0.07 * s), pos: w, rot: eul(m), color: "rust", parent: name },
-    ...effile([at(-0.1, -0.1), at(1.0, -0.44), at(2.2, 0.3)], 0.19 * s, 0.12 * s, "black", { parent: name }, "dry", 5),
+    { shape: "tube", radius: r3(0.27 * s), sides: 6, path: [h, e], bend: 0, color: "black", parent: name },
+    bille(0.3 * s, e, 1, "black", { pivot: coude }),
+    { shape: "tube", radius: r3(0.27 * s), sides: 6, path: [e, w], bend: 0, color: "black", parent: coude },
+    plaque(0.42 * s, add(e, [0, 0.16 * s, 0]), [0.35 * side, 1, 0], sub(w, h), [0.9, 0.35, 1.2], "faction", { parent: name }),
+    epine(add(e, [0, 0.24 * s, 0]), X([0.5, 1, -0.6]), 0.13 * s, 0.6 * s, "dry", { parent: name, fine: true }),
+    { shape: "extrude", profile: palme.map(([a, q]): [number, number] => [r3(a * s), r3(q * s)]), depth: r3(0.07 * s), pos: w, rot: eul(m), color: "rust", parent: coude },
+    ...effile([at(-0.1, -0.1), at(1.0, -0.44), at(2.2, 0.3)], 0.19 * s, 0.12 * s, "black", { parent: coude }, "dry", 5),
     ...([[1.5, 0.66], [0.86, 0.8]] as [number, number][]).map(([x, y]): Part => {
       const d = sub(at(x, y), w);
-      return epine(w, d, 0.1 * s, r3(Math.hypot(...d)), "dry", { parent: name, fine: true }, 4);
+      return epine(w, d, 0.1 * s, r3(Math.hypot(...d)), "dry", { parent: coude, fine: true }, 4);
     }),
     // veines de sève sur le dessus de la palme
     ...([[[0.0, -0.02], [0.6, -0.12], [1.2, 0.04], [1.72, 0.0]], [[0.2, 0.08], [0.6, 0.34], [0.92, 0.42]]] as [number, number][][]).map((pts): Part => {
       const up = app(m, [0, 0, 1])[1] >= 0 ? 1 : -1;
-      return { shape: "tube", radius: r3(0.028 * s), sides: 4, bend: 0, path: pts.map(([x, y]) => add(at(x, y), app(m, [0, 0, up * 0.045 * s]))), color: "acid", parent: name, fine: true };
+      return { shape: "tube", radius: r3(0.028 * s), sides: 4, bend: 0, path: pts.map(([x, y]) => add(at(x, y), app(m, [0, 0, up * 0.045 * s]))), color: "acid", parent: coude, fine: true };
     }),
   ];
 }
@@ -478,22 +497,23 @@ const leviathan: Model = {
     ...[0.35, 0.7].map((t): Part => ({ shape: "torus", radius: r3(0.66 - 0.3 * t), tube: 0.06, sides: 12, pos: V(0, 1.1 - 0.26 * t, -2.9 - 0.7 * t), rot: along([0, -0.26, -0.7]), color: "black", fine: true })),
     ...[-3.45, -3.8].map((z, i): Part => epine(V(0, 1.47 - (z + 3.45) * 0.4, z), [0, 1, -0.8], 0.07 - i * 0.01, 0.32, "dry", { fine: true }, 4)),
     // nageoires-pattes
-    ...nageoire("jambe_av_d", 1, [1.42, 0.92, 1.1], -14, 52, 1.16),
-    ...nageoire("jambe_av_g", -1, [1.42, 0.92, 1.1], -14, 52, 1.16),
-    ...nageoire("jambe_ar_d", 1, [1.2, 0.86, -1.6], 22, 30, 0.82),
-    ...nageoire("jambe_ar_g", -1, [1.2, 0.86, -1.6], 22, 30, 0.82),
+    ...nageoire("av_d", 1, [1.42, 0.92, 1.1], -14, 52, 1.16),
+    ...nageoire("av_g", -1, [1.42, 0.92, 1.1], -14, 52, 1.16),
+    ...nageoire("ar_d", 1, [1.2, 0.86, -1.6], 22, 30, 0.82),
+    ...nageoire("ar_g", -1, [1.2, 0.86, -1.6], 22, 30, 0.82),
     // tête : nuque, crâne, frontal, museau
     blob(1.0, LT, [1.08, 0.82, 0.8], "leaf_dark", { pivot: "tourelle" }),
     blob(1.15, [0, 1.74, 3.0], [1.0, 0.5, 1.08], "black", { parent: "tourelle" }),
     plaque(0.95, [0, 2.14, 2.74], [0, 1, 0.14], [0, 0, 1], [1.0, 0.28, 1.0], "faction", { parent: "tourelle" }),
     plaque(0.52, [0, 2.1, 3.72], [0, 1, 0.55], [0, -0.5, 1], [1.2, 0.42, 1.05], "dry", { parent: "tourelle" }),
     epine([0, 2.2, 3.66], [0, 1, 0.5], 0.17, 0.75, "dry", { parent: "tourelle" }),
-    // mâchoire inférieure en pelle, gueule lumineuse
-    { shape: "lathe", sides: 11, profile: [[0.1, -0.46], [0.66, -0.42], [1.06, -0.06], [1.2, 0.42], [1.1, 0.5]], pos: [0, 0.72, 2.98], scale: [1.04, 1, 1.36], color: "black", parent: "tourelle" },
-    bille(0.95, [0, 0.92, 2.98], [1.08, 0.3, 1.32], "rust", { parent: "tourelle" }),
+    // mâchoire inférieure en pelle (charnière sous la nuque, pivot « croc|… », render/creatures.ts), gueule lumineuse
+    { use: "axe", pos: [0, 1.0, 1.9], pivot: "croc|x,14,tete#machoire" },
+    { shape: "lathe", sides: 11, profile: [[0.1, -0.46], [0.66, -0.42], [1.06, -0.06], [1.2, 0.42], [1.1, 0.5]], pos: [0, 0.72, 2.98], scale: [1.04, 1, 1.36], color: "black", parent: "croc|x,14,tete#machoire" },
+    bille(0.95, [0, 0.92, 2.98], [1.08, 0.3, 1.32], "rust", { parent: "croc|x,14,tete#machoire" }),
     bille(0.72, [0, 1.26, 2.9], [1.2, 0.42, 1.3], "acid", { parent: "tourelle" }),
     // défenses et crocs
-    ...([[15, 1.15, 0.17], [40, 0.8, 0.14], [64, 0.66, 0.13], [86, 0.5, 0.12]] as [number, number, number][]).map(([a, h, r], i): Part => epine(V(Math.sin(a * D) * 1.18, 1.08, 2.96 + Math.cos(a * D) * 1.54), [Math.sin(a * D) * 0.4, 1, Math.cos(a * D) * 0.2], r, h, "dry", { parent: "tourelle", mirror: true, fine: i === 2 })),
+    ...([[15, 1.15, 0.17], [40, 0.8, 0.14], [64, 0.66, 0.13], [86, 0.5, 0.12]] as [number, number, number][]).map(([a, h, r], i): Part => epine(V(Math.sin(a * D) * 1.18, 1.08, 2.96 + Math.cos(a * D) * 1.54), [Math.sin(a * D) * 0.4, 1, Math.cos(a * D) * 0.2], r, h, "dry", { parent: "croc|x,14,tete#machoire", mirror: true, fine: i === 2 })),
     ...[[0.2, 4.06], [0.56, 3.82], [0.84, 3.4]].map(([x, z], i): Part => epine([x, 1.62, z], [0.1, -1, 0.1], 0.12, 0.56 - i * 0.06, "dry", { parent: "tourelle", mirror: true, fine: i === 1 }, 4)),
     // yeux et arcades
     bille(0.16, [0.8, 1.98, 3.36], 1, "amber", { parent: "tourelle", mirror: true }),
@@ -505,8 +525,8 @@ const leviathan: Model = {
     bille(0.2, [0.66, 2.76, 4.3], [1, 1.2, 1], "acid", { parent: "tourelle", mirror: true, fine: true }),
     // petits crocs entre les grands (haut et bas), barbillons, écailles du crâne
     ...[24, 50].map((a): Part => epine(V(Math.sin(a * D) * 0.98, 1.36, 2.98 + Math.cos(a * D) * 1.3), [0, -1, 0.15], 0.05, 0.26, "dry", { parent: "tourelle", mirror: true, fine: true }, 4)),
-    ...[28, 52, 75].map((a): Part => epine(V(Math.sin(a * D) * 1.1, 1.06, 2.98 + Math.cos(a * D) * 1.44), [Math.sin(a * D) * 0.3, 1, 0.1], 0.05, 0.24, "dry", { parent: "tourelle", mirror: true, fine: true }, 4)),
-    ...corne([[0.62, 0.42, 3.7], [0.76, 0.16, 3.86], [0.84, 0.06, 3.62]], 0.045, 2, "rust", { parent: "tourelle", mirror: true, fine: true }, "dry", 0.5),
+    ...[28, 52, 75].map((a): Part => epine(V(Math.sin(a * D) * 1.1, 1.06, 2.98 + Math.cos(a * D) * 1.44), [Math.sin(a * D) * 0.3, 1, 0.1], 0.05, 0.24, "dry", { parent: "croc|x,14,tete#machoire", mirror: true, fine: true }, 4)),
+    ...corne([[0.62, 0.42, 3.7], [0.76, 0.16, 3.86], [0.84, 0.06, 3.62]], 0.045, 2, "rust", { parent: "croc|x,14,tete#machoire", mirror: true, fine: true }, "dry", 0.5),
     ...[2.5, 2.2].map((z, i): Part => plaque(0.32 - i * 0.04, V(0.92 - i * 0.04, 1.84 - i * 0.06, z), [1, 0.9, -0.1], [0, 0, 1], [0.9, 0.3, 1.25], "black", { parent: "tourelle", mirror: true, fine: i > 0 })),
   ],
 };
