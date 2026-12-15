@@ -137,6 +137,8 @@ export class Sim {
   dataJson(): string {
     return this.outString(this.ex.data_json());
   }
+  /** Carte : [l, h, eau, n départs, départs (x, y)…, n gisements, gisements (type, x, y)…, pureté de chaque gisement…,
+   * n suites de lave, suites (début, longueur)…] (sim render::map_info, lave::runs ; lue par `parseMapInfo` du client). */
   mapInfo(): Int32Array {
     return this.outI32(this.ex.map_info());
   }

@@ -1004,6 +1004,11 @@ impl World {
         if let Some(id) = drawn {
             crate::cartes::fold_biomes(&mut biomes, id, seed, size, np);
         }
+        // lacs de lave : d'après la carte et ses biomes (repliés pour une carte dessinée), avant la navigation
+        match drawn {
+            Some(id) => crate::cartes::place_lava(&mut map, &biomes, id, seed, size, np),
+            None => crate::lave::place(&mut map, &biomes, seed, None),
+        }
         // emplacements : un par joueur, après les races (numéro de son départ sur l'anneau) ; absents, ou pas une
         // permutation (anciennes parties) : le joueur i part du i-ème départ. Après les biomes, qui dépendent de
         // l'ordre des départs (biomes::map_key) : la carte reste celle de l'aperçu du salon
@@ -1334,6 +1339,11 @@ impl World {
     pub fn add_wreck(&mut self, x: i32, y: i32, cost: &[(u8, u16)], size: u8, model: u16, rot: u16, salvage: bool) -> Option<usize> {
         let (iron, steel) = wreck_value(cost);
         if iron + steel <= 0 {
+            return None;
+        }
+        // une épave tombée dans la lave y fond (voir lave.rs)
+        let (tx, ty) = (x.div_euclid(TILE), y.div_euclid(TILE));
+        if self.map.inside(tx, ty) && self.map.is_lava(self.map.idx(tx, ty)) {
             return None;
         }
         // un débris tout proche absorbe le nouveau (moins de débris sur un champ de bataille)
