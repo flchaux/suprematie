@@ -348,14 +348,19 @@ fn organisms_regenerate_on_terreau() {
 /// Souche (joueur 0) contre les Industriels, faune normale, et un nid de mordeurs sauvage (3 bêtes) posé
 /// à une douzaine de cases de la Reine. Renvoie le monde, la Reine et la référence du nid.
 fn with_wild_nest() -> (World, usize, u32) {
+    with_wild_nest_at(14)
+}
+
+/// Comme `with_wild_nest`, le nid à `dx` cases à l'est de la Reine.
+fn with_wild_nest_at(dx: i32) -> (World, usize, u32) {
     let mut p = params(RACE_SOUCHE, RACE_INDUS);
     p[12] = crate::nature::FAUNA_NORMAL as i32;
     let mut w = World::new(&p);
     w.place_start_buildings();
     let q = w.unit(w.players[0].commander).unwrap();
     let (qx, qy) = (w.units.x[q] / TILE, w.units.y[q] / TILE);
-    flatten(&mut w, qx - 4, qy - 4, qx + 26, qy + 8);
-    let i = crate::nature::found_nest(&mut w, qx + 14, qy - 1).expect("nid");
+    flatten(&mut w, qx - 4, qy - 4, qx + dx + 12, qy + 8);
+    let i = crate::nature::found_nest(&mut w, qx + dx, qy - 1).expect("nid");
     for _ in 0..3 {
         crate::nature::spawn_beast(&mut w, i, U_BEAST_S);
     }
@@ -446,6 +451,72 @@ fn taming_needs_room_and_a_calm_hand() {
     let (cx, cy) = w.buildings[w.building(nest).unwrap()].center();
     crate::nature::on_hit(&mut w, cx, cy, nest, 0);
     assert_eq!(w.nature.nests[i].tame, 0);
+}
+
+/// Dès que la Reine a l'ordre d'apprivoiser un nid, même encore loin de son territoire, les unités de son
+/// équipe l'épargnent : des cracheurs postés tout près tirent sur la horde (pas encore calmée), sans que ni
+/// leurs tirs ni leurs éclaboussures d'acide ne touchent le nid.
+#[test]
+fn the_nest_the_queen_is_sent_to_tame_is_spared_before_she_arrives() {
+    let (mut w, q, nest) = with_wild_nest_at(40);
+    let qid = w.unit_id(q) as i32;
+    let b = w.building(nest).unwrap();
+    let (cx, cy) = w.buildings[b].center();
+    for k in 0..3 {
+        w.spawn_unit(U_SPITTER, 0, cx - 6 * TILE, cy + (k - 1) * TILE);
+    }
+    order(&mut w, 0, O_TAME, &[0, nest as i32, 1, qid]);
+    let hp0 = w.buildings[b].hp;
+    let horde0: i32 = horde_hp(&w, nest);
+    let mut far = 0;
+    let mut hurt = false;
+    for _ in 0..200 {
+        w.step(&[]);
+        let i = crate::nature::wild_nest(&w, nest).expect("toujours sauvage");
+        if w.nature.nests[i].tamer != 0 {
+            break;
+        }
+        far += 1;
+        hurt |= horde_hp(&w, nest) < horde0;
+        assert!(w.buildings[b].hp >= hp0, "le nid est touché alors que la Reine vient l'apprivoiser : {} < {hp0}", w.buildings[b].hp);
+    }
+    assert!(far >= 100, "la Reine est restée loin assez longtemps : {far} pas");
+    assert!(hurt, "les cracheurs ont bien tiré (sur la horde)");
+}
+
+/// PV restants de la horde du nid sauvage `nest`.
+fn horde_hp(w: &World, nest: u32) -> i32 {
+    let i = crate::nature::wild_nest(w, nest).unwrap();
+    w.nature.nests[i].horde.iter().filter_map(|&id| w.unit(id)).map(|s| w.units.hp[s].max(0)).sum()
+}
+
+/// Pendant le charme, une explosion de zone d'une unité de l'équipe (éclaboussure d'acide, obus) épargne le nid
+/// et ses bêtes calmées, et l'apprivoisement continue ; une explosion qui touche tout le monde (`all`) les blesse.
+#[test]
+fn splash_damage_spares_the_nest_being_tamed_and_its_calm_horde() {
+    let (mut w, q, nest) = with_wild_nest();
+    let qid = w.unit_id(q) as i32;
+    order(&mut w, 0, O_TAME, &[0, nest as i32, 1, qid]);
+    let mut i = 0;
+    for _ in 0..600 {
+        w.step(&[]);
+        i = crate::nature::wild_nest(&w, nest).expect("toujours sauvage");
+        if w.nature.nests[i].tame > 0 {
+            break;
+        }
+    }
+    assert!(w.nature.nests[i].tame > 0, "l'apprivoisement a commencé");
+    let b = w.building(nest).unwrap();
+    let (cx, cy) = w.buildings[b].center();
+    let hp0 = w.buildings[b].hp;
+    let horde0 = horde_hp(&w, nest);
+    let tame0 = w.nature.nests[i].tame;
+    crate::combat::area_damage(&mut w, cx, cy, 8 * TILE, 200, 0, M_SURF, false);
+    assert_eq!(w.buildings[b].hp, hp0, "le nid n'est pas touché");
+    assert_eq!(horde_hp(&w, nest), horde0, "la horde calmée n'est pas touchée");
+    assert_eq!(w.nature.nests[i].tame, tame0, "le charme n'est pas rompu");
+    crate::combat::area_damage(&mut w, cx, cy, 8 * TILE, 200, 0, M_SURF, true);
+    assert!(w.buildings[b].hp < hp0, "une explosion qui touche tout le monde blesse le nid");
 }
 
 // ---------- Transhumants ----------

@@ -1017,10 +1017,33 @@ pub fn queen_tame(w: &World, s: usize) -> i32 {
     if tamer == w.units.owner[s] + 1 { t } else { 0 }
 }
 
-/// Le nid `b` est-il en train d'être apprivoisé par un joueur de l'équipe `team` ?
+/// Le nid `b` est-il en train d'être apprivoisé par un joueur de l'équipe `team`, ou une Reine de cette équipe
+/// a-t-elle l'ordre de l'apprivoiser (même encore loin de son territoire) ? Les unités et les défenses de l'équipe
+/// l'épargnent alors.
 pub fn tamed_by_team(w: &World, b: usize, team: u8) -> bool {
     let r = w.building_ref(b);
-    w.nature.nests.iter().any(|n| n.b == r && n.tamer != 0 && w.team_of(n.tamer - 1) == team)
+    let Some(n) = w.nature.nests.iter().find(|n| n.b == r) else { return false };
+    if n.tamer != 0 && w.team_of(n.tamer - 1) == team {
+        return true;
+    }
+    // la Reine est le commandant de la Souche : un seul par joueur
+    n.species == SPECIES_BEASTS
+        && w.players.iter().any(|pl| {
+            pl.team == team
+                && w.unit(pl.commander).is_some_and(|q| {
+                    w.units.kind[q] == U_QUEEN && matches!(w.units.cold[q].orders.first(), Some(&Order::Tame { target }) if target == r)
+                })
+        })
+}
+
+/// La cible `t` (unité ou bâtiment) est-elle épargnée par l'équipe `team` : bête calmée par une Reine de l'équipe,
+/// ou nid qu'elle apprivoise ?
+pub fn spared(w: &World, t: u32, team: u8) -> bool {
+    if let Some(s) = w.unit(t) {
+        let calm = w.units.cold[s].calm;
+        return calm != 0 && w.team_of(calm - 1) == team;
+    }
+    w.building(t).is_some_and(|b| w.buildings[b].kind == B_NEST && tamed_by_team(w, b, team))
 }
 
 /// Nids greffés du joueur.
