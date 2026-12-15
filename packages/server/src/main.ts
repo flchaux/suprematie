@@ -520,7 +520,11 @@ wss.on("connection", (ws, req) => {
         return;
       }
       case "cmd":
-        if (game && client.slot >= 0 && !game.ended) game.submit(client.slot, msg.tick, msg.cmd);
+        if (game && client.slot >= 0 && !game.ended) {
+          // ordre d'administration (menu F6) : l'hôte seulement, annoncé à tous (Game.submitFrom)
+          const refused = game.submitFrom(client, client.slot === hostSlot(), msg.tick, msg.cmd);
+          if (refused) client.send({ t: "error", message: refused });
+        }
         return;
       case "save":
         if (game && client.slot >= 0 && !game.ended && game.tick > 0) {

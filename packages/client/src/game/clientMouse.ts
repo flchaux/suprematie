@@ -21,6 +21,7 @@ import { contextCommand, modeClick } from "./clientOrders.ts";
 import { placeDeploy, placePole, snapBuild, placeBuildings } from "./clientPlacement.ts";
 import { placeBeacon } from "./clientGuerilla.ts";
 import { reclaimArea } from "./clientBuildings.ts";
+import { noteClick } from "./clientAdmin.ts";
 
 // ---------- entrées ----------
 export function attach(c: GameClient, el: HTMLElement, selBox: HTMLDivElement): void {
@@ -75,6 +76,8 @@ function onDown(c: GameClient, e: PointerEvent): void {
     if (g) c.sendPing(g.x, g.z);
     return;
   }
+  // dernier point cliqué (gauche ou droit) : là où le menu d'administration fait apparaître les unités
+  if (e.button === 0 || e.button === 2) noteClick(c, x, y);
   c.mouse.down = true;
   c.mouse.button = e.button;
   c.mouse.startX = x;

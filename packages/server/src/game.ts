@@ -1,7 +1,7 @@
 // Partie en cours : relais lockstep, copie de référence de la simulation, bots, hash, replays,
 // sauvegardes (à la demande et automatiques) et reprise d'une sauvegarde.
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { Sim, pack, validCmd, parseBotDump, ORDER_DELAY, HASH_EVERY, TICK_MS, GAME_SPEEDS, simParams, resolveBotRaces, racesFromParams, validMapId } from "@supreme/shared";
+import { Sim, pack, validCmd, isAdminCmd, adminText, parseBotDump, ORDER_DELAY, HASH_EVERY, TICK_MS, GAME_SPEEDS, simParams, resolveBotRaces, racesFromParams, validMapId } from "@supreme/shared";
 import type { LobbyState, GameStart, GameData, Cmd, SaveMeta, BotView, StatSample } from "@supreme/shared";
 import { createBot, type Bot, type MapInfo } from "./bots/index.ts";
 import { writeSave, pruneAutosaves, autoGroup, autosaveId, type SaveData } from "./saves.ts";
@@ -125,6 +125,24 @@ export class Game {
 
   startInfo(you: number): GameStart {
     return { params: this.params, names: this.names, you, startTick: 0 };
+  }
+
+  /**
+   * Ordre reçu d'un joueur humain par le réseau. Un ordre d'administration (menu F6 : faire apparaître des unités,
+   * détruire) ne passe que de l'hôte, sinon il est refusé et le message d'erreur est rendu ; accepté, il est annoncé à
+   * tous les joueurs dans la messagerie et noté au journal du serveur.
+   */
+  submitFrom(peer: { slot: number; name: string }, host: boolean, wantTick: number, cmd: unknown): string | null {
+    if (this.ended || !validCmd(cmd)) return null;
+    if (isAdminCmd(cmd)) {
+      if (!host) return "Le menu d'administration est réservé à l'hôte de la partie";
+      const who = (s: number) => this.names[s] ?? (s === this.names.length ? "la faune" : `joueur ${s + 1}`);
+      const text = `${peer.name} ${adminText(cmd, this.data.units, who)}`;
+      this.hooks.broadcast({ t: "chat", from: "Administration", text });
+      this.hooks.log(`administration, tick ${this.tick} : ${text}`);
+    }
+    this.submit(peer.slot, wantTick, cmd);
+    return null;
   }
 
   /** Ordre reçu d'un joueur (ou d'un bot). */

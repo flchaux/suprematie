@@ -101,6 +101,7 @@ export const ACTIONS: ActionDef[] = [
   { id: "help", label: "Aide", group: "Interface", ctx: "global" },
   { id: "chat", label: "Discussion", group: "Interface", ctx: "global" },
   { id: "perf", label: "Détail des performances", group: "Interface", ctx: "global" },
+  { id: "adminMenu", label: "Menu d'administration (hôte de la partie, démo) : faire apparaître des unités au dernier point cliqué, détruire la sélection, pause, sauvegarde", group: "Interface", ctx: "global" },
   { id: "speedUp", label: "Accélérer le jeu (partie solo)", group: "Interface", ctx: "global" },
   { id: "speedDown", label: "Ralentir le jeu (partie solo)", group: "Interface", ctx: "global" },
   { id: "ping", label: "Ping : signaler à son équipe le point sous la souris (aussi Alt+clic, sur la carte ou la minicarte)", group: "Interface", ctx: "global" },
@@ -260,6 +261,7 @@ export function defaultBindings(layout: Layout): Record<string, Chord[]> {
     chat: [named("Enter")],
     // F3 sert aux marque-pages : les performances passent sur F9
     perf: [named("F9")],
+    adminMenu: [named("F6")],
     // touche sous Échap (² en AZERTY)
     ping: [named("Backquote")],
     speedUp: [named("NumpadMultiply")],

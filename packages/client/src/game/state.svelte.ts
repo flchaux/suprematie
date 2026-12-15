@@ -138,6 +138,11 @@ export const ui = $state({
   showHelp: false,
   /** écran des recettes débloquées */
   showRecipes: false,
+  /** menu d'administration (F6, hôte ou démo) ; dernier point cliqué sur la carte (cases), où les unités apparaissent */
+  showAdmin: false,
+  adminAt: null as { x: number; z: number } | null,
+  /** numéro de la faune parmi les joueurs de la simulation (-1 : pas de faune) */
+  faunaSlot: -1,
   /** journal des événements ouvert (panneau à droite) ; version du journal et lignes d'alerte non lues (voir journal.ts) */
   showJournal: false,
   journalVersion: 0,
