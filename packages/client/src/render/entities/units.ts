@@ -19,6 +19,7 @@ import { setTeamColor } from "../materials.ts";
 import { groundHeight, HSCALE } from "../terrain.ts";
 import type { Entities } from "../entities.ts";
 import { scanShots, unitGunAim, vehicleBody, vehiclePivot } from "./vehicles.ts";
+import { approach, hoverBob } from "../vehicleAnim.ts";
 import { ANG, ORDER_TAME, TAME_SHOW, TILE, UP, ZAXIS, tmpC, tmpM, tmpM2, tmpM3, tmpQ, tmpQ2, tmpQ3, tmpS, tmpV, tmpV2, type FrameCtx } from "./common.ts";
 
 /** code de l'ordre de récolte du commandant (Order::Harvest), dans le mot aux des unités */
@@ -109,8 +110,6 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     const cart = kind === e.cartKind;
     const turret = cart ? 0 : ((buf[o + 6] >>> 16) & 0xffff) * ANG;
     let bob = 0;
-    // en vol, ou flottant sur l'eau
-    if (def.layer === Layer.Air || (def.layer === Layer.Hover && (def.altitude > 0 || y < e.map.waterLevel * HSCALE))) bob = Math.sin(simT * 2.5 + id) * 0.06;
     // marche : la phase avance avec la distance parcourue, l'amplitude suit la vitesse
     let st = e.anim.get(id);
     if (!st || st.kind !== kind) {
@@ -141,6 +140,11 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     const per = Math.hypot(buf[o + 2] - buf[o + 4], buf[o + 3] - buf[o + 5]) / TILE; // cases par tick
     const vmax = Math.max(0.1, def.speed / 10); // cases par seconde
     const walk = Math.min(1, (per * 20) / vmax);
+    // en vol, ou flottant sur l'eau : flottement qui vient avec l'allure lissée (immobile à l'arrêt)
+    if (def.layer === Layer.Air || (def.layer === Layer.Hover && (def.altitude > 0 || y < e.map.waterLevel * HSCALE))) {
+      st.fly = approach(st.fly ?? 0, walk, dt, 1.2);
+      bob = hoverBob(simT, id, st.fly);
+    }
     // chenillard des Transhumants : déploiement (15 s) ou repli (10 s) ; stabilisateurs sortis de 0 à 1
     const packing = (buf[o + 1] >>> 29) & 1 ? 1 : (buf[o + 1] >>> 30) & 1 ? 2 : 0;
     if (packing !== (st.pack ?? 0)) {

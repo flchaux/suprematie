@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import * as THREE from "three/webgpu";
 import { Layer, PROJ_WORDS, type Frame, type GameData, type UnitDef } from "@supreme/shared";
 import { buildModel, parseCond, parseRecoil, recoilPhase } from "../src/models/generator.ts";
-import { BANK_MAX, PITCH_MAX, GUN, ballisticElevation, bankMax, bankTarget, climbPitch, gearOut, gunElevation, heel, swell, vehPivot, VP, type Swell } from "../src/render/vehicleAnim.ts";
+import { BANK_MAX, PITCH_MAX, GUN, ballisticElevation, bankMax, bankTarget, climbPitch, gearOut, gunElevation, heel, hoverBob, swell, vehPivot, VP, type Swell } from "../src/render/vehicleAnim.ts";
 import { buildingGun, hingeOf, scanShots, vehicleBody, type VehPart } from "../src/render/entities/vehicles.ts";
 import { UNIT_MODELS } from "../../../assets/models/units.ts";
 import { BUILDING_MODELS } from "../../../assets/models/buildings.ts";
@@ -31,6 +31,17 @@ describe("avions", () => {
     expect(climbPitch(0, 5)).toBe(0);
     expect(climbPitch(100, 1)).toBeCloseTo(PITCH_MAX);
     expect(climbPitch(2, 5)).toBeGreaterThan(climbPitch(1, 5));
+  });
+
+  it("vaisseau en vol stationnaire immobile : le flottement vient avec l'allure", () => {
+    let still = 0;
+    let moving = 0;
+    for (let t = 0; t < 20; t += 0.37) {
+      still = Math.max(still, Math.abs(hoverBob(t, 7, 0)));
+      moving = Math.max(moving, Math.abs(hoverBob(t, 7, 1)));
+    }
+    expect(still).toBe(0);
+    expect(moving).toBeGreaterThan(0.03);
   });
 
   it("train sorti au sol, rentré en vol", () => {
