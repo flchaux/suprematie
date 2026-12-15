@@ -40,6 +40,7 @@ import * as Buildings from "./clientBuildings.ts";
 import * as Minimap from "./clientMinimap.ts";
 import * as Plans from "./clientPlans.ts";
 import * as Guerilla from "./clientGuerilla.ts";
+import * as Admin from "./clientAdmin.ts";
 import type { Plan } from "./planMove.ts";
 import type { QuickId, QuickLast, QuickThing } from "./quickSelect.ts";
 
@@ -261,6 +262,9 @@ export class GameClient {
   chat(text: string): void { Net.chat(this, text); }
   cmd(c: Ord.Cmd): void { Net.cmd(this, c); }
   saveGame(): void { Net.saveGame(this); }
+  adminRefused(): string | null { return Admin.adminRefused(this); }
+  adminSpawnAt(kind: number, owner: number, n: number): void { Admin.adminSpawnAt(this, kind, owner, n); }
+  adminDestroySelection(): void { Admin.adminDestroySelection(this); }
   surrender(): void { Net.surrender(this); }
 
   // ---------- clientSim.ts : démarrage, replay, démos, Worker de simulation ----------

@@ -134,6 +134,11 @@ pub const O_SET_SURPLUS: i32 = 89;
 /// Transport à rampe (Porte-faix) : se baisser, rampe ouverte, ou se relever : [état voulu (1 : posé, 0 : debout), n,
 /// unités…] (voir rampe.rs).
 pub const O_KNEEL: i32 = 90;
+/// Administration (menu de l'hôte) : faire apparaître des unités : [type d'unité, joueur propriétaire, x, y
+/// (sous-unités), nombre (1 à 50)] (voir admin::spawn). Le serveur ne laisse passer que les ordres de l'hôte.
+pub const O_ADMIN_SPAWN: i32 = 91;
+/// Administration : détruire des unités ou des bâtiments de n'importe quel joueur : [n, réf.…] (voir admin::destroy).
+pub const O_ADMIN_DESTROY: i32 = 92;
 
 /// Organismes de la Souche : se sacrifier dans une graine-mère en croissance : [drapeaux (bit 0 en file), réf. de
 /// la graine-mère, n, unités…] (voir souche::sacrifice).
@@ -701,6 +706,14 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                     }
                 }
             }
+        }
+        O_ADMIN_SPAWN => {
+            let (kind, owner, x, y, n) = (c.next(), c.next(), c.next(), c.next(), c.next());
+            crate::admin::spawn(w, kind, owner, x, y, n);
+        }
+        O_ADMIN_DESTROY => {
+            let refs = units_list(&mut c);
+            crate::admin::destroy(w, &refs);
         }
         O_KNEEL => {
             let down = c.next() != 0;

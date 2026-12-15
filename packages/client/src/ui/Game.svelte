@@ -12,6 +12,7 @@
   import Help from "./Help.svelte";
   import Recipes from "./Recipes.svelte";
   import Journal from "./Journal.svelte";
+  import Admin from "./Admin.svelte";
   import Icon from "./Icon.svelte";
   import Item from "./Item.svelte";
   import SplitIcon from "./SplitIcon.svelte";
@@ -188,6 +189,7 @@
     {#if ui.showHelp}<Help />{/if}
     {#if ui.showRecipes}<Recipes />{/if}
     {#if ui.showJournal && ui.me >= 0}<Journal />{/if}
+    {#if ui.showAdmin}<Admin />{/if}
     {#if ui.logisticsView}
       <div class="logilegend panel">
         <span class="kicker">Vue logistique</span>

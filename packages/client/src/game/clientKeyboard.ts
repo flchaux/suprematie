@@ -77,13 +77,13 @@ export function onKey(c: GameClient, e: KeyboardEvent, down: boolean): void {
       menuOpen: ui.menuOpen,
       buildStep: !!kb.buildStep,
       mode: !!ui.mode,
-      panel: ui.chatOpen || kb.showKeys || ui.showResearch || ui.showStats || ui.showHelp || ui.showRecipes || ui.showJournal || plans.show || ui.showGfx,
+      panel: ui.chatOpen || kb.showKeys || ui.showResearch || ui.showStats || ui.showHelp || ui.showRecipes || ui.showJournal || ui.showAdmin || plans.show || ui.showGfx,
       selection: c.selected.size > 0 || !!ui.selDeposit || !!ui.selPlan,
     });
     if (act === "closeMenu") c.closeMenu();
     else if (act === "buildStep") kb.buildStep = "";
     else if (act === "mode") c.cancelMode();
-    else if (act === "panels") ui.chatOpen = kb.showKeys = ui.showResearch = ui.showStats = ui.showHelp = ui.showRecipes = ui.showJournal = plans.show = ui.showGfx = false;
+    else if (act === "panels") ui.chatOpen = kb.showKeys = ui.showResearch = ui.showStats = ui.showHelp = ui.showRecipes = ui.showJournal = ui.showAdmin = plans.show = ui.showGfx = false;
     else if (act === "deselect") {
       c.selected.clear();
       ui.selDeposit = null;
@@ -273,6 +273,9 @@ export function runAction(c: GameClient, id: string, shift = false): void {
       break;
     case "perf":
       ui.showPerf = !ui.showPerf;
+      break;
+    case "adminMenu":
+      ui.showAdmin = !ui.showAdmin;
       break;
     case "speedUp":
       c.stepSpeed(1);

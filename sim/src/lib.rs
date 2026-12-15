@@ -2,6 +2,7 @@
 //! Interface : init, step, render_buffer, snapshot, restore (+ fonctions d'aide pour l'interface et les bots).
 //! Les échanges passent par un tampon d'entrée (`in_buf`) et un tampon de sortie (`out_ptr`/`out_len`).
 
+pub mod admin;
 pub mod aide;
 pub mod ameliorations;
 pub mod belts;
@@ -880,6 +881,8 @@ mod pickup_tests;
 mod races_tests;
 #[cfg(test)]
 mod aide_tests;
+#[cfg(test)]
+mod admin_tests;
 #[cfg(test)]
 mod eau_tests;
 #[cfg(test)]

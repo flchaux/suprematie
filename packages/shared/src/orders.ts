@@ -1,6 +1,8 @@
 // Ordres des joueurs. Un ordre est un tableau d'entiers [type, ...arguments] ; le relais
 // y ajoute le numéro du joueur et la longueur : [longueur, type, joueur, ...arguments].
 
+import type { UnitDef } from "./data.ts";
+
 export const O = {
   MOVE: 1,
   ATTACK: 2,
@@ -94,6 +96,10 @@ export const O = {
   SET_SURPLUS: 89,
   /** transport à rampe (Porte-faix) : se baisser, rampe ouverte, ou se relever : [état voulu (1 : posé, 0 : debout), n, unités…] */
   KNEEL: 90,
+  /** administration (menu de l'hôte, F6) : faire apparaître des unités : [type d'unité, joueur propriétaire, x, y (sous-unités), nombre 1 à 50] ; le serveur ne laisse passer que l'hôte */
+  ADMIN_SPAWN: 91,
+  /** administration : détruire des unités ou des bâtiments de n'importe quel joueur : [n, réf.…] */
+  ADMIN_DESTROY: 92,
   KIT_SET: 67,
   KIT_ACTIVE: 68,
   KIT_APPLY: 69,
@@ -453,6 +459,49 @@ export function cancel(ref: number): Cmd {
 }
 export function surrender(): Cmd {
   return [O.SURRENDER];
+}
+
+/** Nombre d'unités au plus par ordre d'apparition (sim : admin::MAX_SPAWN). */
+export const ADMIN_MAX_SPAWN = 50;
+/** Administration : `n` unités de type `kind` pour le joueur `owner`, en carré autour de (x, y) (sous-unités). */
+export function adminSpawn(kind: number, owner: number, x: number, y: number, n: number): Cmd {
+  return [O.ADMIN_SPAWN, kind | 0, owner | 0, Math.round(x), Math.round(y), Math.max(1, Math.min(ADMIN_MAX_SPAWN, n | 0))];
+}
+/** Administration : détruire des unités ou des bâtiments, de n'importe quel joueur. */
+export function adminDestroy(refs: number[]): Cmd {
+  return [O.ADMIN_DESTROY, refs.length, ...refs.map((r) => r | 0)];
+}
+/** Ordre d'administration : le serveur ne le laisse passer que de l'hôte de la partie, et l'annonce à tous. */
+export function isAdminCmd(cmd: Cmd): boolean {
+  return cmd[0] === O.ADMIN_SPAWN || cmd[0] === O.ADMIN_DESTROY;
+}
+/**
+ * Le type d'unité peut-il apparaître seul (sim : admin::spawnable) ? Non pour un œuf, une chrysalide, une tourelle ou
+ * une remorque d'Arche, une voiture de train blindé.
+ */
+export function adminSpawnable(u: UnitDef): boolean {
+  return !u.egg && !u.chrysalis && !u.turret && !u.car && !u.rail;
+}
+/**
+ * Annonce d'un ordre d'administration, montrée à tous les joueurs (« fait apparaître 5 × Char léger pour Alice »),
+ * ou null si l'ordre n'en est pas un.
+ */
+export function adminText(cmd: Cmd, units: UnitDef[], playerName: (slot: number) => string): string | null {
+  if (cmd[0] === O.ADMIN_SPAWN) {
+    const n = Math.max(1, Math.min(ADMIN_MAX_SPAWN, cmd[5] | 0));
+    const name = units[cmd[1]]?.name ?? `unité ${cmd[1]}`;
+    return `fait apparaître ${n} × ${name} pour ${playerName(cmd[2])}`;
+  }
+  if (cmd[0] === O.ADMIN_DESTROY) {
+    const refs = cmd.slice(2, 2 + Math.max(0, cmd[1] | 0));
+    const b = refs.filter(isBuildingRef).length;
+    const u = refs.length - b;
+    const parts = [];
+    if (u > 0) parts.push(`${u} unité${u > 1 ? "s" : ""}`);
+    if (b > 0) parts.push(`${b} bâtiment${b > 1 ? "s" : ""}`);
+    return `détruit ${parts.length ? parts.join(" et ") : "rien"}`;
+  }
+  return null;
 }
 
 /** Ajoute longueur et joueur à un ordre, pour le paquet d'un tick. */
