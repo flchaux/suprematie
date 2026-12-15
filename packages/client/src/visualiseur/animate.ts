@@ -12,6 +12,8 @@ import { kneelDrop, legFolds, legMatrix } from "../render/legChain.ts";
 import { leafAngle } from "../render/gateAnim.ts";
 import { parseWork, workMatrix, WORK_OGIVE, WORK_OUVRE, WORK_SILO, type WorkPivot, type WorkPose } from "../render/workAnim.ts";
 import { vehPivot, VP } from "../render/vehicleAnim.ts";
+import { anklePeel, bipedPose, idleLook, newBipedPose, torsoTwist } from "../render/bipedPose.ts";
+import { bipedRig, limbMatrix, ROLE_ARM_D, upperMatrix, type BipedRig } from "../render/bipedRig.ts";
 
 export type AnimKey = "rest" | "move" | "aim" | "fire" | "deploy" | "work" | "open";
 export interface Anim { key: AnimKey; label: string }
@@ -47,13 +49,17 @@ export interface PivotRole {
   door: DepStep[] | null;
   /** pièce de travail d'un bâtiment (« va|… », « tourne|… », « lueur|… », « ouvre|… », « silo|… », « ogive|… »), null sinon */
   work: WorkPivot | null;
+  /** bipède (render/bipedRig.ts) : le modèle, null sinon ; rôle du pivot dans le haut du corps (0 : aucun) */
+  rig: BipedRig | null;
+  biped: number;
 }
 
 export function pivotRoles(built: BuiltModel): PivotRole[] {
   const splays = splayLegs(built);
   const folds = legFolds(built);
   const kneel = kneelDrop(built);
-  return built.pivots.map((p) => {
+  const rig = bipedRig(built);
+  return built.pivots.map((p, i) => {
     const cond = parseCond(p.name);
     const name = cond?.base ?? p.name;
     const hipName = kneeHip(name);
@@ -84,6 +90,8 @@ export function pivotRoles(built: BuiltModel): PivotRole[] {
       splay: splays.get(name) ?? null,
       door: parseDoor(name),
       work: parseWork(name),
+      rig,
+      biped: rig ? rig.roles[i] : 0,
     };
   });
 }
@@ -219,6 +227,20 @@ const M = new THREE.Matrix4();
 const W = new THREE.Matrix4();
 /** Pose de travail du visualiseur : en marche à pleine allure (phase : secondes d'animation), silo chargé. */
 const WORK: WorkPose = { c: 0, v: 1, pulse: 0, silo: 0, loaded: true, spin: 0, body: 1, fired: -1 };
+const POSE = newBipedPose();
+const UP = new THREE.Matrix4();
+
+/**
+ * Haut du corps d'un bipède à l'état `st` (comme en jeu, render/bipedRig.ts) : torsion et roulis du pas, recul du buste
+ * au tir, respiration au repos ; tête qui devance le torse quand il vise, jette des coups d'œil au repos et regarde
+ * devant en marche. Remplit POSE et UP.
+ */
+function bipedState(rig: BipedRig, st: AnimState): void {
+  bipedPose(POSE, st.phase, st.amp, st.hitAge, st.t, 0, 1);
+  const aiming = st.torso !== 0;
+  POSE.head = aiming ? 0.35 * Math.cos(st.t * 0.9) : st.amp ? -torsoTwist(st.phase, st.amp) : idleLook(st.t, 0);
+  upperMatrix(UP, rig, POSE, st.torso, 1);
+}
 
 /**
  * Transformation d'un pivot dans le repère du modèle (unités du modèle) : position de son origine, puis son
@@ -262,6 +284,7 @@ export function pivotMatrix(r: PivotRole, st: AnimState, s: number, turretAt: TH
     splayMatrix(out, o, r.hip, r.splay, splayAngles(st.phase, r.leg, st.amp, SPLAY), 1, r.knee);
   } else if (r.leg !== 0) {
     legAngles(st.phase, r.leg, st.amp, LEG);
+    LEG.ankle = r.rig ? anklePeel(st.phase, r.leg, st.amp) : 0;
     if (r.fold && r.kneel > 0 && st.dep > 0) {
       const t = Math.min(1, st.dep);
       legFold(r.fold, r.kneel * t * t * (3 - 2 * t), FOLD);
@@ -279,7 +302,16 @@ export function pivotMatrix(r: PivotRole, st: AnimState, s: number, turretAt: TH
     out.multiply(depMatrix(r.dep, st.dep, 1));
   } else if (r.slide > 0) {
     out.multiply(M.makeTranslation(0, 0, ((st.dist / Math.max(1e-6, s)) % r.slide) - r.slide / 2));
+  } else if (r.biped >= ROLE_ARM_D && r.rig) {
+    // bras ou tête d'un bipède : portés par le torse, ils se balancent ou tournent sur eux-mêmes
+    bipedState(r.rig, st);
+    limbMatrix(out, r.biped, o.x, o.y, o.z, r.rig.torso.x, r.rig.torso.y, r.rig.torso.z, st.torso, POSE);
   } else if (!r.fixed) out.multiply(M.makeRotationY(r.spin ? (st.t * 1000) / (r.cond ? 400 : 80) : st.torso));
+  // haut du corps d'un bipède : il penche, tourne, recule au tir et respire autour de la taille
+  if (r.biped && r.rig) {
+    bipedState(r.rig, st);
+    out.premultiply(UP);
+  }
   // droïde : la boule rentre quand il se déploie, les pièces déployées sortent
   const vis = r.mode === 1 ? Math.max(0.001, 1 - st.dep) : r.mode === 2 || r.mode === 3 ? Math.max(0.001, st.dep) : 1;
   if (vis < 1) out.scale(new THREE.Vector3(vis, vis, vis));

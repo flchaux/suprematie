@@ -18,9 +18,9 @@ export const TIP_DEPTH = 0.025;
 export const TIP_GAP = 0.05;
 /**
  * Familles de pièces qui portent une arme, de la plus précise à la plus large : canon qui recule, émetteur de rayon,
- * lanceur, tourelle déployée du droïde, tourelle (ou tourelles), torse d'un robot.
+ * lanceur, tourelle déployée du droïde, tourelle (ou tourelles), torse d'un robot et ses bras (« bras_d », « bras_g »).
  */
-const FAMILIES = [/^recul\|/, /^laser/, /^lanceur/, /^deplie_tourelle/, /^tourelle/, /^torse/];
+const FAMILIES = [/^recul\|/, /^laser/, /^lanceur/, /^deplie_tourelle/, /^tourelle/, /^(torse|bras_)/];
 
 /** Bouches calculées au plus (une salve passe de l'une à l'autre). */
 export const MAX_MUZZLES = 6;

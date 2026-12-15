@@ -11,6 +11,8 @@ import { footfalls, GAIT_STILL, gaitAmp, halfStride, KNEEL_TIME, legAngles, legF
 import { splayMatrix } from "../splayLegs.ts";
 import { legMatrix } from "../legChain.ts";
 import { bodyTilt, footLift, footprint, splayDip, tiltQuat } from "../footing.ts";
+import { anklePeel } from "../bipedPose.ts";
+import { BIPED_POSE, bipedFrame, bipedRig, limbMatrix, ROLE_ARM_D, UPPER } from "../bipedRig.ts";
 import { boardPose, doorAt, doorLive, EGG_GAP, emergePose, EXIT_GAP, exitTime, pathLength, type ExitPose } from "../sorties.ts";
 import { setTeamColor } from "../materials.ts";
 import { groundHeight, HSCALE } from "../terrain.ts";
@@ -392,7 +394,12 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     let dA = Math.atan2(Math.sin(aim - st.torso), Math.cos(aim - st.torso));
     dA = Math.max(-6 * dt, Math.min(6 * dt, dA));
     st.torso += dA;
-    for (const p of km.pivots) {
+    // bipède : torse à contre-temps des hanches, bras, tête, recul du buste au tir, respiration (render/bipedRig.ts)
+    const rig = km.legs ? bipedRig(km.built) : null;
+    if (rig) bipedFrame(rig, st, st.phase, amp, simT - (st.hit ?? -9), simT, (id % 97) * 0.37, aim, st.torso, dt, sc);
+    for (let pi = 0; pi < km.pivots.length; pi++) {
+      const p = km.pivots[pi];
+      const role = rig ? rig.roles[pi] : 0;
       // pièce d'une amélioration qui n'est pas installée : pas dessinée
       if (!condShown(p.cond, has)) continue;
       const at = p.cond ? p.n++ : km.n;
@@ -432,6 +439,7 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         // « genou… ») est porté par elle et plie au genou ; la cheville (« cheville… »), portée par le tibia, garde
         // la semelle à plat (render/legChain.ts)
         legAngles(st.phase, p.leg, amp, LEG);
+        LEG.ankle = rig ? anklePeel(st.phase, p.leg, amp) : 0;
         if (kneel > 0 && p.fold) {
           legFold(p.fold, kneel / km.scale, FOLD);
           LEG.hip += FOLD.hip;
@@ -453,7 +461,12 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         // crampons de chenille : ils avancent avec la distance parcourue, d'un pas par période (brin supérieur)
         tmpM2.multiply(tmpM3.makeTranslation(0, 0, ((((st.dist ?? 0) / Math.max(1e-6, sc)) % p.slide) - p.slide / 2) * sc));
       } else if (p.veh && VEH.slot >= 0) vehiclePivot(tmpM2, p, VEH.slot, st.torso, sc, og);
-      else if (!p.fixed) tmpM2.multiply(tmpM3.makeRotationY(p.spin ? (simT * 1000) / (p.cond ? 400 : 80) : st.torso));
+      else if (role >= ROLE_ARM_D) {
+        // bras ou tête d'un bipède : portés par le torse, ils se balancent ou tournent sur eux-mêmes
+        limbMatrix(tmpM2, role, p.origin.x * og, p.origin.y * og, p.origin.z * og, rig!.torso.x * sc, rig!.torso.y * sc, rig!.torso.z * sc, st.torso, BIPED_POSE);
+      } else if (!p.fixed) tmpM2.multiply(tmpM3.makeRotationY(p.spin ? (simT * 1000) / (p.cond ? 400 : 80) : st.torso));
+      // haut du corps d'un bipède : il penche, tourne, recule au tir et respire autour de la taille
+      if (role > 0) tmpM2.premultiply(UPPER);
       // ver-gouffre qui plonge ou remonte : la tête bascule vers l'avant, dans le sol
       // (son pivot est haut sur le cou : la tête descend aussi, pour s'enfoncer avec le reste du corps)
       if (p.tur && wormPitch !== 0) tmpM2.premultiply(tmpM3.makeTranslation(0, -WORM_DROP * Math.max(0, wormPitch / WORM_PITCH) * km.scale * og, 0)).multiply(tmpM3.makeRotationX(wormPitch));

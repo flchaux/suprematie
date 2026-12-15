@@ -2,6 +2,7 @@
 // station de réparation, mur blindé (et son pan), robot mitrailleur. Même style que les tourelles de
 // buildings.ts (socle chanfreiné, béton, blindage clair, dessus d'équipe, filets cyan, pivot « tourelle »).
 import type { Model, Part, Vec3 } from "./types.ts";
+import { deuxBras, tete } from "./membres.ts";
 
 const q = (v: number): number => Math.round(v * 1000) / 1000;
 
@@ -289,7 +290,8 @@ const armored_wall_seg: Model = {
   ],
 };
 
-// minigun_robot : robot bipède trapu de la famille du robot de ligne (mêmes pivots : jambe_d, jambe_g, genou_d, genou_g, torse) ;
+// minigun_robot : robot bipède trapu de la famille du robot de ligne (mêmes pivots : jambe_d, jambe_g, genou_d, genou_g,
+// cheville_d, cheville_g, torse, tete, bras_d, bras_g) ;
 // jambes larges à genouillères d'équipe, torse massif à plastron clair, casque bas à visière, mitrailleuse rotative
 // à six canons au bras droit (moteur, couronnes, canons en couronne), caisse à munitions au dos avec bande de cuivre
 // vers l'arme ; pièces fines : filets des tibias, rivets, antenne
@@ -299,15 +301,17 @@ const minigun_robot: Model = {
     ...[1, -1].flatMap((s): Part[] => {
       const pv = s > 0 ? "jambe_d" : "jambe_g";
       const gv = s > 0 ? "genou_d" : "genou_g";
+      const cv = s > 0 ? "cheville_d" : "cheville_g";
       const x = s * 0.19;
       return [
         { shape: "cylinder", sides: 8, radius: 0.085, height: 0.2, pos: [x, 0.64, 0], rot: [0, 0, 90], color: "steel", pivot: pv },
         { shape: "extrude", profile: [[-0.11, 0.4], [0.12, 0.4], [0.14, 0.52], [0.1, 0.63], [-0.1, 0.63], [-0.13, 0.52]], depth: 0.18, pos: [x, 0, 0], rot: [0, -90, 0], color: "metal", parent: pv },
-        // genou (pivot du tibia) : genouillère, tibia, pied
+        // genou (pivot du tibia) : genouillère, tibia ; cheville (pivot du pied, porté par le tibia) : pied
         { use: "axe", pos: [x, 0.39, 0.02], pivot: gv },
         { shape: "extrude", profile: [[0.03, 0.28], [0.17, 0.31], [0.18, 0.42], [0.09, 0.47], [0.01, 0.43]], depth: 0.21, pos: [x, 0, 0], rot: [0, -90, 0], color: "faction", parent: gv },
         { shape: "extrude", profile: [[-0.13, 0.07], [0.15, 0.07], [0.15, 0.22], [0.07, 0.36], [-0.11, 0.36], [-0.15, 0.22]], depth: 0.22, bevel: 0.018, pos: [x, 0, 0.01], rot: [0, -90, 0], color: "light", parent: gv },
-        { shape: "extrude", profile: [[-0.15, 0], [0.25, 0], [0.26, 0.04], [0.15, 0.09], [-0.11, 0.095], [-0.16, 0.04]], depth: 0.27, pos: [x, 0, 0.01], rot: [0, -90, 0], color: "dark", parent: gv },
+        { use: "axe", pos: [x, 0.09, 0.01], pivot: cv },
+        { shape: "extrude", profile: [[-0.15, 0], [0.25, 0], [0.26, 0.04], [0.15, 0.09], [-0.11, 0.095], [-0.16, 0.04]], depth: 0.27, pos: [x, 0, 0.01], rot: [0, -90, 0], color: "dark", parent: cv },
         { shape: "box", size: [0.035, 0.12, 0.02], pos: [x, 0.19, 0.165], color: "glow", parent: gv, fine: true },
       ];
     }),
@@ -317,28 +321,33 @@ const minigun_robot: Model = {
     { shape: "extrude", profile: [[-0.28, -0.22], [0.28, -0.22], [0.34, 0.06], [0.25, 0.24], [-0.25, 0.24], [-0.34, 0.06]], depth: 0.34, bevel: 0.035, pos: [0, 0.98, 0], color: "faction", pivot: "torse" },
     { shape: "extrude", profile: [[0.13, 0.84], [0.24, 0.86], [0.25, 1.08], [0.13, 1.14]], depth: 0.46, bevel: 0.018, rot: [0, -90, 0], color: "light", parent: "torse" },
     ...[-0.14, 0.14].map((x): Part => ({ shape: "cylinder", sides: 6, radius: 0.015, height: 0.02, pos: [x, 1.06, 0.245], rot: [80, 0, 0], color: "steel", parent: "torse", fine: true })),
-    // casque bas à visière cyan
-    { shape: "extrude", profile: [[-0.11, -0.08], [0.11, -0.08], [0.13, 0.02], [0.08, 0.08], [-0.08, 0.08], [-0.13, 0.02]], depth: 0.26, bevel: 0.015, pos: [0, 1.27, 0.04], color: "light", parent: "torse" },
-    { shape: "box", size: [0.2, 0.04, 0.03], pos: [0, 1.28, 0.18], color: "glow", parent: "torse" },
-    { shape: "box", size: [0.05, 0.03, 0.22], pos: [0, 1.36, 0.03], color: "faction", parent: "torse" },
-    // épaulières larges, bras
+    // casque bas à visière cyan (pivot « tete », au cou : il suit la visée)
+    ...tete([0, 1.2, 0.04], [
+      { shape: "extrude", profile: [[-0.11, -0.08], [0.11, -0.08], [0.13, 0.02], [0.08, 0.08], [-0.08, 0.08], [-0.13, 0.02]], depth: 0.26, bevel: 0.015, pos: [0, 1.27, 0.04], color: "light" },
+      { shape: "box", size: [0.2, 0.04, 0.03], pos: [0, 1.28, 0.18], color: "glow" },
+      { shape: "box", size: [0.05, 0.03, 0.22], pos: [0, 1.36, 0.03], color: "faction" },
+    ]),
+    // épaulières larges
     { shape: "extrude", profile: [[-0.1, -0.08], [0.1, -0.08], [0.11, 0.02], [0.06, 0.085], [-0.06, 0.085], [-0.11, 0.02]], depth: 0.32, bevel: 0.014, pos: [0.44, 1.14, 0], color: "light", mirror: true, parent: "torse" },
     { shape: "box", size: [0.06, 0.012, 0.3], pos: [0.44, 1.232, 0], color: "faction", mirror: true, parent: "torse" },
-    { shape: "cylinder", sides: 8, radius: 0.06, height: 0.22, pos: [0.46, 0.96, 0.02], color: "steel", mirror: true, parent: "torse" },
-    { shape: "box", size: [0.13, 0.16, 0.15], pos: [-0.46, 0.8, 0.06], color: "metal", parent: "torse" },
-    { shape: "box", size: [0.12, 0.08, 0.11], pos: [-0.46, 0.68, 0.1], color: "dark", parent: "torse", fine: true },
-    // mitrailleuse rotative (bras droit) : carter moteur, couronnes, six canons en couronne, poignée
-    { shape: "bevel", size: [0.2, 0.22, 0.26], pos: [0.46, 0.8, 0.02], bevel: 0.03, color: "dark", parent: "torse" },
-    { shape: "cylinder", sides: 10, radius: 0.1, height: 0.16, pos: [0.46, 0.8, 0.22], rot: [90, 0, 0], color: "metal", parent: "torse" },
-    { shape: "cylinder", sides: 10, radius: 0.105, height: 0.03, pos: [0.46, 0.8, 0.31], rot: [90, 0, 0], color: "steel", parent: "torse" },
-    { shape: "cylinder", sides: 10, radius: 0.1, height: 0.03, pos: [0.46, 0.8, 0.55], rot: [90, 0, 0], color: "steel", parent: "torse" },
-    ...[0, 60, 120, 180, 240, 300].map((a): Part => {
-      const r = (a * Math.PI) / 180;
-      return { shape: "cylinder", sides: 6, radius: 0.022, height: 0.42, pos: [q(0.46 + 0.065 * Math.sin(r)), q(0.8 + 0.065 * Math.cos(r)), 0.52], rot: [90, 0, 0], color: "steel", parent: "torse" };
-    }),
-    { shape: "cylinder", sides: 8, radius: 0.025, height: 0.44, pos: [0.46, 0.8, 0.52], rot: [90, 0, 0], color: "black", parent: "torse" },
-    { shape: "torus", radius: 0.07, tube: 0.018, sides: 10, pos: [0.46, 0.8, 0.73], rot: [90, 0, 0], color: "glow", parent: "torse" },
-    { shape: "box", size: [0.04, 0.04, 0.1], pos: [0.46, 0.92, 0.18], color: "black", parent: "torse", fine: true },
+    // bras (pivots « bras_d », « bras_g » à l'épaule : ils se balancent en marchant) ; mitrailleuse rotative au bras
+    // droit : carter moteur, couronnes, six canons en couronne, poignée
+    ...deuxBras([0.46, 1.07, 0.02], [
+      { shape: "cylinder", sides: 8, radius: 0.06, height: 0.22, pos: [0.46, 0.96, 0.02], color: "steel", mirror: true },
+      { shape: "box", size: [0.13, 0.16, 0.15], pos: [-0.46, 0.8, 0.06], color: "metal" },
+      { shape: "box", size: [0.12, 0.08, 0.11], pos: [-0.46, 0.68, 0.1], color: "dark", fine: true },
+      { shape: "bevel", size: [0.2, 0.22, 0.26], pos: [0.46, 0.8, 0.02], bevel: 0.03, color: "dark" },
+      { shape: "cylinder", sides: 10, radius: 0.1, height: 0.16, pos: [0.46, 0.8, 0.22], rot: [90, 0, 0], color: "metal" },
+      { shape: "cylinder", sides: 10, radius: 0.105, height: 0.03, pos: [0.46, 0.8, 0.31], rot: [90, 0, 0], color: "steel" },
+      { shape: "cylinder", sides: 10, radius: 0.1, height: 0.03, pos: [0.46, 0.8, 0.55], rot: [90, 0, 0], color: "steel" },
+      ...[0, 60, 120, 180, 240, 300].map((a): Part => {
+        const r = (a * Math.PI) / 180;
+        return { shape: "cylinder", sides: 6, radius: 0.022, height: 0.42, pos: [q(0.46 + 0.065 * Math.sin(r)), q(0.8 + 0.065 * Math.cos(r)), 0.52], rot: [90, 0, 0], color: "steel" };
+      }),
+      { shape: "cylinder", sides: 8, radius: 0.025, height: 0.44, pos: [0.46, 0.8, 0.52], rot: [90, 0, 0], color: "black" },
+      { shape: "torus", radius: 0.07, tube: 0.018, sides: 10, pos: [0.46, 0.8, 0.73], rot: [90, 0, 0], color: "glow" },
+      { shape: "box", size: [0.04, 0.04, 0.1], pos: [0.46, 0.92, 0.18], color: "black", fine: true },
+    ]),
     // caisse à munitions au dos (d'équipe, cerclée), bande de cuivre vers l'arme
     { shape: "bevel", size: [0.44, 0.3, 0.22], pos: [0, 1.02, -0.32], bevel: 0.03, color: "dark", parent: "torse" },
     { shape: "box", size: [0.46, 0.06, 0.24], pos: [0, 1.1, -0.32], color: "faction", parent: "torse" },

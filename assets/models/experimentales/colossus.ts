@@ -1,4 +1,5 @@
-// colossus : mécha géant élancé. Jambes longues articulées (pivots jambe_d / jambe_g à la hanche, genou_d / genou_g au genou) avec
+// colossus : mécha géant élancé. Jambes longues articulées (pivots jambe_d / jambe_g à la hanche, genou_d / genou_g au genou,
+// cheville_d / cheville_g à la cheville ; bras « bras_d », « bras_g » et tête « tete » : render/bipedRig.ts) avec
 // axes d'acier, genouillères profilées, vérins à tige polie, flexibles hydrauliques, pieds profilés à
 // orteils ; taille de guêpe sur couronne tournée ; buste en V à pans et plaques superposées, cœur lumineux
 // cerclé, évents latéraux ; épaulières à trois lames ; bras-canons à barillet et fûts d'acier tournés à
@@ -6,6 +7,7 @@
 // cheminées et câbles. Pièces fines : boulons, flexibles, antennes, lames d'évents, ogives de missiles.
 import type { ColorName, Model, Part, Vec3 } from "../types.ts";
 import { aeration, antenne, plaques } from "../details.ts";
+import { deuxBras, tete } from "../membres.ts";
 
 const r3 = (v: number): number => +v.toFixed(3);
 const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -39,15 +41,20 @@ function cote(s: number, p: Part): Part {
 /** Profil latéral (z, y) du pied : semelle, cou-de-pied incliné, talon. */
 const PIED: [number, number][] = [[-0.34, 0], [0.47, 0], [0.47, 0.08], [0.3, 0.2], [-0.05, 0.27], [-0.3, 0.22], [-0.34, 0.12]];
 
-/** Jambe complète côté `s`, pivot à la hanche : cuisse ; pivot au genou : genou, tibia, cheville et pied. */
+/**
+ * Jambe complète côté `s`, pivot à la hanche : cuisse ; pivot au genou : genou et tibia ; pivot à la cheville (porté par
+ * le tibia, render/legChain.ts) : cheville et pied.
+ */
 function jambe(s: 1 | -1): Part[] {
   const name = s > 0 ? "jambe_d" : "jambe_g";
   const knee = s > 0 ? "genou_d" : "genou_g";
+  const ankle = s > 0 ? "cheville_d" : "cheville_g";
   const H: Vec3 = [0.6, 2.5, 0];
   const K: Vec3 = [0.66, 1.4, 0.2];
   const A: Vec3 = [0.72, 0.38, -0.02];
   const c = (color: ColorName): { color: ColorName; parent: string } => ({ color, parent: name });
   const g = (color: ColorName): { color: ColorName; parent: string } => ({ color, parent: knee });
+  const ch = (color: ColorName): { color: ColorName; parent: string } => ({ color, parent: ankle });
   const parts: Part[] = [
     // hanche (pivot) et plaques de hanche superposées
     { shape: "cylinder", sides: 12, radius: 0.2, height: 0.42, bevel: 0.03, pos: H, rot: [0, 0, 90], color: "steel", pivot: name },
@@ -77,16 +84,17 @@ function jambe(s: 1 | -1): Part[] {
     entre(add(lerp(K, A, 0.5), [0, 0, -0.22]), add(A, [0, 0.04, -0.2]), 0.032, 0, { shape: "cylinder", sides: 6, ...g("steel"), fine: true }),
     { shape: "box", size: [0.04, 0.05, 0.18], pos: add(lerp(K, A, 0.32), [0.14, 0, 0]), ...g("black"), fine: true },
     { shape: "box", size: [0.04, 0.05, 0.18], pos: add(lerp(K, A, 0.42), [0.14, 0, 0]), ...g("black"), fine: true },
-    // cheville et pied profilé à orteils
-    { shape: "cylinder", sides: 10, radius: 0.13, height: 0.34, pos: A, rot: [0, 0, 90], ...g("steel") },
-    { shape: "extrude", profile: PIED, depth: 0.46, bevel: 0.03, pos: [0.72, 0, 0.08], rot: [0, -90, 0], ...g("dark") },
-    { shape: "bevel", size: [0.42, 0.1, 0.42], pos: [0.72, 0.25, 0.18], rot: [14, 0, 0], ...g("faction") },
-    { shape: "wedge", size: [0.2, 0.15, 0.42], pos: [0.84, 0.075, 0.62], rot: [0, 10, 0], ...g("dark") },
-    { shape: "wedge", size: [0.2, 0.15, 0.42], pos: [0.6, 0.075, 0.62], rot: [0, -10, 0], ...g("dark") },
-    { shape: "box", size: [0.5, 0.04, 0.84], pos: [0.72, 0.02, 0.12], ...g("rubber") },
-    { shape: "box", size: [0.22, 0.12, 0.34], pos: [0.72, 0.07, -0.42], ...g("steel") },
-    { shape: "box", size: [0.03, 0.04, 0.42], pos: [0.955, 0.12, 0.08], ...g("glow") },
-  ...[0.2, 0.42].map((z): Part => ({ shape: "box", size: [0.36, 0.02, 0.04], pos: [0.72, 0.3, z], rot: [14, 0, 0], ...g("dark"), fine: true })),
+    // cheville (pivot du pied) et pied profilé à orteils
+    { use: "axe", pos: A, pivot: ankle },
+    { shape: "cylinder", sides: 10, radius: 0.13, height: 0.34, pos: A, rot: [0, 0, 90], ...ch("steel") },
+    { shape: "extrude", profile: PIED, depth: 0.46, bevel: 0.03, pos: [0.72, 0, 0.08], rot: [0, -90, 0], ...ch("dark") },
+    { shape: "bevel", size: [0.42, 0.1, 0.42], pos: [0.72, 0.25, 0.18], rot: [14, 0, 0], ...ch("faction") },
+    { shape: "wedge", size: [0.2, 0.15, 0.42], pos: [0.84, 0.075, 0.62], rot: [0, 10, 0], ...ch("dark") },
+    { shape: "wedge", size: [0.2, 0.15, 0.42], pos: [0.6, 0.075, 0.62], rot: [0, -10, 0], ...ch("dark") },
+    { shape: "box", size: [0.5, 0.04, 0.84], pos: [0.72, 0.02, 0.12], ...ch("rubber") },
+    { shape: "box", size: [0.22, 0.12, 0.34], pos: [0.72, 0.07, -0.42], ...ch("steel") },
+    { shape: "box", size: [0.03, 0.04, 0.42], pos: [0.955, 0.12, 0.08], ...ch("glow") },
+  ...[0.2, 0.42].map((z): Part => ({ shape: "box", size: [0.36, 0.02, 0.04], pos: [0.72, 0.3, z], rot: [14, 0, 0], ...ch("dark"), fine: true })),
   ...[0.3, 0.5].map((t): Part => ({ shape: "cylinder", sides: 6, radius: 0.022, height: 0.03, pos: add(lerp(K, A, t), [0.14, 0, 0.265]), rot: [90, 0, 0], ...g("steel"), fine: true })),
     // finitions : moyeux dentés de la hanche et du genou (côté extérieur), cuissard en tuiles, rivets du tibia
     { shape: "gear", radius: 0.24, inner: 0.12, height: 0.04, count: 12, tooth: 0.045, pos: add(H, [0.23, 0, 0]), rot: [0, 0, 90], ...c("dark"), fine: true },
@@ -156,17 +164,19 @@ const buste: Part[] = [
   { shape: "box", size: [0.03, 0.34, 0.46], pos: [0.85, 4.1, -0.05], color: "black", mirror: true, parent: T },
   ...[4.0, 4.1, 4.2].map((y): Part => ({ shape: "box", size: [0.04, 0.03, 0.42], pos: [0.865, y, -0.05], color: "steel", mirror: true, parent: T, fine: true })),
   { shape: "box", size: [0.07, 0.06, 0.06], pos: [0.82, 4.42, 0.3], color: "amber", mirror: true, parent: T },
-  // col et tête profilée
+  // col et tête profilée (pivot « tete », au cou : elle suit la visée)
   { shape: "box", size: [0.66, 0.14, 0.5], pos: [0, 4.5, -0.02], color: "dark", parent: T },
   { shape: "cylinder", sides: 8, radius: 0.12, height: 0.16, pos: [0, 4.6, 0.04], color: "steel", parent: T },
-  { shape: "extrude", profile: [[-0.13, 4.63], [0.28, 4.63], [0.34, 4.72], [0.3, 4.9], [0.1, 4.98], [-0.13, 4.95]], depth: 0.42, bevel: 0.03, rot: [0, -90, 0], color: "light", parent: T },
-  { shape: "wedge", size: [0.32, 0.12, 0.14], pos: [0, 4.67, 0.36], color: "faction", parent: T },
-  { shape: "box", size: [0.36, 0.06, 0.03], pos: [0, 4.83, 0.33], rot: [-12, 0, 0], color: "glow", parent: T },
-  { shape: "box", size: [0.06, 0.12, 0.4], pos: [0, 5.01, 0.06], color: "faction", parent: T },
-  { shape: "cylinder", sides: 8, radius: 0.07, height: 0.08, pos: [0.24, 4.8, 0.06], rot: [0, 0, 90], color: "dark", mirror: true, parent: T },
-  { shape: "tube", radius: 0.016, sides: 4, path: [[0.26, 4.84, 0.02], [0.34, 5.42, -0.2]], color: "steel", parent: T, fine: true },
-  { shape: "sphere", radius: 0.035, pos: [0.34, 5.43, -0.2], color: "amber", parent: T, fine: true },
-  { shape: "tube", radius: 0.016, sides: 4, path: [[-0.26, 4.84, 0.02], [-0.3, 5.16, -0.12]], color: "steel", parent: T, fine: true },
+  ...tete([0, 4.62, 0.04], [
+    { shape: "extrude", profile: [[-0.13, 4.63], [0.28, 4.63], [0.34, 4.72], [0.3, 4.9], [0.1, 4.98], [-0.13, 4.95]], depth: 0.42, bevel: 0.03, rot: [0, -90, 0], color: "light" },
+    { shape: "wedge", size: [0.32, 0.12, 0.14], pos: [0, 4.67, 0.36], color: "faction" },
+    { shape: "box", size: [0.36, 0.06, 0.03], pos: [0, 4.83, 0.33], rot: [-12, 0, 0], color: "glow" },
+    { shape: "box", size: [0.06, 0.12, 0.4], pos: [0, 5.01, 0.06], color: "faction" },
+    { shape: "cylinder", sides: 8, radius: 0.07, height: 0.08, pos: [0.24, 4.8, 0.06], rot: [0, 0, 90], color: "dark", mirror: true },
+    { shape: "tube", radius: 0.016, sides: 4, path: [[0.26, 4.84, 0.02], [0.34, 5.42, -0.2]], color: "steel", fine: true },
+    { shape: "sphere", radius: 0.035, pos: [0.34, 5.43, -0.2], color: "amber", fine: true },
+    { shape: "tube", radius: 0.016, sides: 4, path: [[-0.26, 4.84, 0.02], [-0.3, 5.16, -0.12]], color: "steel", fine: true },
+  ]),
   // sac dorsal : tuyère tournée, ailettes, cheminées, câbles
   { shape: "bevel", size: [1.0, 0.8, 0.45], pos: [0, 4.0, -0.6], color: "dark", parent: T },
   { shape: "box", size: [0.8, 0.28, 0.16], pos: [0, 4.38, -0.74], rot: [-15, 0, 0], color: "faction", parent: T },
@@ -189,7 +199,7 @@ const buste: Part[] = [
 /** Contour (vue de face) d'un fût de canon : manchon, tube, frein de bouche. */
 const FUT: [number, number][] = [[0.12, 0], [0.12, 0.12], [0.09, 0.16], [0.085, 0.82], [0.13, 0.86], [0.13, 1.06], [0.07, 1.08]];
 
-/** Épaules et bras-canons (pivot « torse »), dessinés à x d'origine puis écartés de 0,15. */
+/** Épaules (pivot « torse ») et bras-canons (« bras_d », « bras_g »), dessinés à x d'origine puis écartés de 0,15. */
 const bras: Part[] = [
   // épaules : articulation et épaulières à trois lames
   { shape: "cylinder", sides: 10, radius: 0.2, height: 0.32, pos: [1.0, 4.22, 0], rot: [0, 0, 90], color: "steel", mirror: true, parent: T },
@@ -209,30 +219,33 @@ const bras: Part[] = [
   // antenne radio sur l'épaule gauche
   { shape: "tube", radius: 0.018, sides: 4, path: [[-1.3, 4.6, -0.3], [-1.3, 5.2, -0.3]], color: "steel", parent: T, fine: true },
   { shape: "box", size: [0.04, 0.04, 0.04], pos: [-1.3, 5.21, -0.3], color: "amber", parent: T, fine: true },
-  // bras : biceps, coude, vérin
-  entre([1.1, 4.15, 0], [1.5, 3.32, 0.05], 0.26, 0.28, { shape: "bevel", color: "dark", mirror: true, parent: T }),
-  entre([1.25, 4.02, 0], [1.64, 3.46, 0.05], 0.09, 0.3, { shape: "box", color: "light", mirror: true, parent: T }),
-  { shape: "cylinder", sides: 10, radius: 0.15, height: 0.34, pos: [1.54, 3.3, 0.05], rot: [0, 0, 90], color: "steel", mirror: true, parent: T },
-  entre([1.06, 4.05, -0.17], [1.56, 3.16, -0.2], 0.035, 0, { shape: "cylinder", sides: 6, color: "steel", mirror: true, parent: T }),
-  // avant-bras canon : caisson, plaques, barillet, canons
-  { shape: "bevel", size: [0.44, 0.44, 1.1], pos: [1.72, 3.05, 0.35], color: "light", mirror: true, parent: T },
-  { shape: "box", size: [0.34, 0.08, 0.86], pos: [1.72, 3.3, 0.32], color: "faction", mirror: true, parent: T },
-  ...[0.05, 0.3, 0.55].map((z): Part => ({ shape: "box", size: [0.3, 0.02, 0.04], pos: [1.72, 3.345, z], color: "dark", mirror: true, parent: T, fine: true })),
-  { shape: "bevel", size: [0.1, 0.34, 0.8], pos: [1.96, 3.05, 0.28], color: "faction", mirror: true, parent: T },
-  { shape: "box", size: [0.03, 0.05, 0.6], pos: [2.02, 3.05, 0.28], color: "glow", mirror: true, parent: T },
-  { shape: "cylinder", sides: 10, radius: 0.2, height: 0.14, pos: [2.0, 3.02, -0.12], rot: [0, 0, 90], color: "dark", mirror: true, parent: T },
-  { shape: "torus", radius: 0.2, tube: 0.02, sides: 10, pos: [2.07, 3.02, -0.12], rot: [0, 0, 90], color: "steel", mirror: true, parent: T, fine: true },
-  { shape: "box", size: [0.16, 0.1, 0.1], pos: [2.02, 3.02, -0.12], color: "amber", mirror: true, parent: T },
-  { shape: "box", size: [0.3, 0.06, 0.4], pos: [1.72, 2.8, 0.45], color: "dark", mirror: true, parent: T },
-  { shape: "lathe", sides: 10, pos: [1.72, 3.06, 0.9], rot: [90, 0, 0], color: "steel", mirror: true, parent: T, profile: FUT },
-  { shape: "cylinder", sides: 10, radius: 0.13, height: 0.06, pos: [1.72, 3.06, 1.95], rot: [90, 0, 0], color: "dark", mirror: true, parent: T },
-  { shape: "cylinder", sides: 8, radius: 0.07, height: 0.04, pos: [1.72, 3.06, 1.98], rot: [90, 0, 0], color: "glow", mirror: true, parent: T },
-  { shape: "cylinder", sides: 6, radius: 0.045, height: 0.7, pos: [1.72, 2.84, 1.2], rot: [90, 0, 0], color: "steel", mirror: true, parent: T },
-  // finitions : ailettes de refroidissement des fûts, couronne dentée du barillet, épaulières en tuiles, grille du caisson
-  { shape: "box", size: [0.26, 0.26, 0.02], pos: [1.72, 3.06, 1.22], rot: [0, 0, 45], color: "steel", mirror: true, parent: T, fine: true, repeat: { count: 5, step: [0, 0, 0.09] } },
-  { shape: "gear", radius: 0.24, inner: 0.14, height: 0.05, count: 14, tooth: 0.045, pos: [2.0, 3.02, -0.12], rot: [0, 0, 90], color: "steel", mirror: true, parent: T },
+  // bras (pivots « bras_d », « bras_g » à l'épaule, portés par le torse : ils se balancent en marchant)
+  ...deuxBras([1.0, 4.22, 0], [
+    // bras : biceps, coude, vérin
+    entre([1.1, 4.15, 0], [1.5, 3.32, 0.05], 0.26, 0.28, { shape: "bevel", color: "dark", mirror: true }),
+    entre([1.25, 4.02, 0], [1.64, 3.46, 0.05], 0.09, 0.3, { shape: "box", color: "light", mirror: true }),
+    { shape: "cylinder", sides: 10, radius: 0.15, height: 0.34, pos: [1.54, 3.3, 0.05], rot: [0, 0, 90], color: "steel", mirror: true },
+    entre([1.06, 4.05, -0.17], [1.56, 3.16, -0.2], 0.035, 0, { shape: "cylinder", sides: 6, color: "steel", mirror: true }),
+    // avant-bras canon : caisson, plaques, barillet, canons
+    { shape: "bevel", size: [0.44, 0.44, 1.1], pos: [1.72, 3.05, 0.35], color: "light", mirror: true },
+    { shape: "box", size: [0.34, 0.08, 0.86], pos: [1.72, 3.3, 0.32], color: "faction", mirror: true },
+    ...[0.05, 0.3, 0.55].map((z): Part => ({ shape: "box", size: [0.3, 0.02, 0.04], pos: [1.72, 3.345, z], color: "dark", mirror: true, fine: true })),
+    { shape: "bevel", size: [0.1, 0.34, 0.8], pos: [1.96, 3.05, 0.28], color: "faction", mirror: true },
+    { shape: "box", size: [0.03, 0.05, 0.6], pos: [2.02, 3.05, 0.28], color: "glow", mirror: true },
+    { shape: "cylinder", sides: 10, radius: 0.2, height: 0.14, pos: [2.0, 3.02, -0.12], rot: [0, 0, 90], color: "dark", mirror: true },
+    { shape: "torus", radius: 0.2, tube: 0.02, sides: 10, pos: [2.07, 3.02, -0.12], rot: [0, 0, 90], color: "steel", mirror: true, fine: true },
+    { shape: "box", size: [0.16, 0.1, 0.1], pos: [2.02, 3.02, -0.12], color: "amber", mirror: true },
+    { shape: "box", size: [0.3, 0.06, 0.4], pos: [1.72, 2.8, 0.45], color: "dark", mirror: true },
+    { shape: "lathe", sides: 10, pos: [1.72, 3.06, 0.9], rot: [90, 0, 0], color: "steel", mirror: true, profile: FUT },
+    { shape: "cylinder", sides: 10, radius: 0.13, height: 0.06, pos: [1.72, 3.06, 1.95], rot: [90, 0, 0], color: "dark", mirror: true },
+    { shape: "cylinder", sides: 8, radius: 0.07, height: 0.04, pos: [1.72, 3.06, 1.98], rot: [90, 0, 0], color: "glow", mirror: true },
+    { shape: "cylinder", sides: 6, radius: 0.045, height: 0.7, pos: [1.72, 2.84, 1.2], rot: [90, 0, 0], color: "steel", mirror: true },
+    // finitions : ailettes de refroidissement des fûts, couronne dentée du barillet, épaulières en tuiles, grille du caisson
+    { shape: "box", size: [0.26, 0.26, 0.02], pos: [1.72, 3.06, 1.22], rot: [0, 0, 45], color: "steel", mirror: true, fine: true, repeat: { count: 5, step: [0, 0, 0.09] } },
+    { shape: "gear", radius: 0.24, inner: 0.14, height: 0.05, count: 14, tooth: 0.045, pos: [2.0, 3.02, -0.12], rot: [0, 0, 90], color: "steel", mirror: true },
+    ...aeration([1.72, 3.05, -0.205], [0.3, 0.26, 0.04], 4, [0, 180, 0], "steel", { mirror: true, fine: true }),
+  ]),
   ...plaques([1.25, 4.64, 0.0], [0.5, 0.05, 0.86], 2, [0.12, -0.05, 0], [0, 1, 0], 0.012, [0, 0, -18], "light", { mirror: true, parent: T }),
-  ...aeration([1.72, 3.05, -0.205], [0.3, 0.26, 0.04], 4, [0, 180, 0], "steel", { mirror: true, parent: T, fine: true }),
 ];
 
 export const colossus: Model = {

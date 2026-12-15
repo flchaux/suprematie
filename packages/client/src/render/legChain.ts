@@ -21,7 +21,7 @@ export function legMatrix(out: THREE.Matrix4, o: THREE.Vector3, hip: THREE.Vecto
   out.makeTranslation(hip.x * k, hip.y * k, hip.z * k).multiply(R.makeRotationX(a.hip));
   if (!knee) return out.multiply(T.makeTranslation((o.x - hip.x) * k, (o.y - hip.y) * k, (o.z - hip.z) * k)).multiply(R.makeRotationX(a.knee));
   out.multiply(T.makeTranslation((knee.x - hip.x) * k, (knee.y - hip.y) * k, (knee.z - hip.z) * k)).multiply(R.makeRotationX(a.knee));
-  return out.multiply(T.makeTranslation((o.x - knee.x) * k, (o.y - knee.y) * k, (o.z - knee.z) * k)).multiply(R.makeRotationX(-a.hip - a.knee));
+  return out.multiply(T.makeTranslation((o.x - knee.x) * k, (o.y - knee.y) * k, (o.z - knee.z) * k)).multiply(R.makeRotationX(-a.hip - a.knee + (a.ankle ?? 0)));
 }
 
 const base = (n: string): string => parseCond(n)?.base ?? n;
@@ -54,6 +54,8 @@ export const KNEEL_GAP = 0.08;
  */
 export function kneelDrop(built: BuiltModel): number {
   if (!built.pivots.some((p) => /^cheville/.test(base(p.name)))) return 0;
+  // (un bipède ne s'agenouille pas : ses chevilles ne servent qu'au pas, render/bipedPose.ts)
+  if (new Set(built.pivots.map((p) => base(p.name)).filter((n) => /^jambe/.test(n))).size < 3) return 0;
   if (!built.body.boundingBox) built.body.computeBoundingBox();
   return Math.max(0, built.body.boundingBox!.min.y - built.box.min.y - KNEEL_GAP);
 }
