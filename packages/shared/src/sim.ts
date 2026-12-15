@@ -27,6 +27,7 @@ export interface SimExports {
   formation_preview(nWords: number): number;
   reach_stock(nWords: number): number;
   can_place_line(nWords: number): number;
+  can_deploy_line(nWords: number): number;
   line_cost(nWords: number): number;
   soil_layer(player: number): number;
   terra_layer(player: number): number;
@@ -234,6 +235,10 @@ export class Sim {
   /** Aperçu de pose d'une file : `args` = [joueur, type, puis (x, y, dir)…] ; posable ou non, par emplacement. */
   canPlaceLine(args: number[]): boolean[] {
     return Array.from(this.outI32(this.ex.can_place_line(this.writeI32(args))), (v) => v !== 0);
+  }
+  /** Aperçu du déploiement d'un chenillard : `args` = [identifiant du chenillard, puis (x, y, dir)…] ; posable ou non, par emplacement (l'écumoire et l'échangeur de lave se posent sur la lave). */
+  canDeployLine(args: number[]): boolean[] {
+    return Array.from(this.outI32(this.ex.can_deploy_line(this.writeI32(args))), (v) => v !== 0);
   }
   /** Aperçu du déplacement de constructions prévues : `args` = [joueur, dx, dy, puis (type, x, y, direction)…] ; par plan, sa nouvelle place est-elle posable ? (même règle que l'ordre) */
   planMovePreview(args: number[]): boolean[] {

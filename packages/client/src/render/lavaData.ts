@@ -23,6 +23,19 @@ export function lavaAt(m: MapData, x: number, z: number): boolean {
 /** Raison affichée quand une pose touche la lave. */
 export const LAVA_WHY = "Lave : rien ne s'y construit (seuls les avions la survolent)";
 
+/**
+ * Raison d'un refus de pose sur la lave (emprise x, z, w, h). `module` : clé du module d'un chenillard qu'on déploie
+ * (null : une construction). Seules l'écumoire (foreuse) et l'échangeur (générateur) de lave s'y déploient, l'emprise
+ * entière dessus (sim : buildings::can_deploy).
+ */
+export function lavaWhy(m: MapData, x: number, z: number, w: number, h: number, module: string | null): string {
+  if (module !== "t_drill" && module !== "t_generator") return module ? "Lave : seuls la foreuse à écumoire et le générateur à échangeur de lave s'y déploient" : LAVA_WHY;
+  const what = module === "t_drill" ? "la foreuse a besoin de l'écumoire de lave" : "le générateur a besoin de l'échangeur de lave";
+  let n = 0;
+  for (let zz = z; zz < z + h; zz++) for (let xx = x; xx < x + w; xx++) if (lavaAt(m, xx, zz)) n++;
+  return n < w * h ? "Lave : le module se pose entièrement sur la lave, ou à côté" : `Lave : ${what} (spécialité, recherche Modules lourds)`;
+}
+
 /** L'emprise (x, z, w, h) touche-t-elle une case de lave ? */
 export function footprintOnLava(m: MapData, x: number, z: number, w: number, h: number): boolean {
   if (!m.lava) return false;

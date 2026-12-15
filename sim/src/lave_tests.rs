@@ -50,7 +50,7 @@ fn check_rules(w: &World, what: &str) {
         }
         assert_eq!(w.biomes.cell[i], VOLCAN, "{what} : lave hors des terres volcaniques");
         assert!(m.height[i] >= m.water_level && m.deposit[i] == 0, "{what} : lave sur l'eau ou un gisement");
-        assert_eq!(m.pass[i], 0, "{what} : lave franchissable");
+        assert_eq!(m.pass[i] & (P_LAND | P_HOVER | P_NAVAL), 0, "{what} : lave franchissable");
     }
     assert!(nearest_start(m) >= START_DIST, "{what} : lave à {} cases d'un départ", nearest_start(m));
     if m.lava.is_empty() {

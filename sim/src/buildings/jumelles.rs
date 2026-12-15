@@ -111,7 +111,7 @@ pub(super) fn share_fuel(w: &mut World, b: usize, twins: &[usize]) {
         let (from, to, have) = if rb != rc {
             let (hi, lo) = if rb < rc { (b, c) } else { (c, b) };
             let (fh, fl) = (w.buildings[hi].fuel, w.buildings[lo].fuel);
-            if fh < 2 * unit && fl >= unit && fh + unit <= tank_of(&w.buildings[hi]) && !crate::ameliorations::steam(&w.buildings[hi]) && !peaker(&w.buildings[hi]) {
+            if fh < 2 * unit && fl >= unit && fh + unit <= tank_of(&w.buildings[hi]) && !crate::ameliorations::fuelfree(&w.buildings[hi]) && !peaker(&w.buildings[hi]) {
                 w.buildings[lo].fuel -= unit;
                 w.buildings[hi].fuel += unit;
                 refueled(&mut w.buildings[hi]);
@@ -132,9 +132,9 @@ pub(super) fn share_fuel(w: &mut World, b: usize, twins: &[usize]) {
         } else {
             continue;
         };
-        // une turbine à vapeur sur un geyser ne brûle rien : elle donne son combustible, n'en reçoit pas ; une centrale
+        // une turbine à vapeur sur un geyser (un échangeur sur la lave) ne brûle rien : elle donne son combustible, n'en reçoit pas ; une centrale
         // d'appoint garde sa réserve pour les creux de sa zone : elle donne aux générateurs collés, n'en reçoit pas
-        if crate::ameliorations::steam(&w.buildings[to]) || peaker(&w.buildings[to]) {
+        if crate::ameliorations::fuelfree(&w.buildings[to]) || peaker(&w.buildings[to]) {
             continue;
         }
         let fed = if to == b { *b_feed.get_or_insert_with(|| own_feed(w, b)) } else { own_feed(w, c) };

@@ -85,6 +85,14 @@ pub(super) fn tick_extractor(w: &mut World, b: usize) {
     bb.progress += if k == 1000 { gain } else { (gain as u64 * k as u64 / 1000) as u32 };
     if bb.progress >= EXTRACT_TICKS * RECIPE_SCALE {
         bb.progress -= EXTRACT_TICKS * RECIPE_SCALE;
+        // écumoire de lave : fer et cuivre en alternance, quand rien n'attend en sortie (`out` ne compte qu'un minerai)
+        if bb.out == 0 && bb.kind == B_T_DRILL && crate::ameliorations::on_lava(bb) {
+            bb.recipe = match bb.recipe {
+                IRON_ORE => COPPER_ORE,
+                COPPER_ORE => IRON_ORE,
+                r => r,
+            };
+        }
         bb.out += 1;
         flow_add(bb, w.tick, 1);
         let it = bb.recipe as usize;
@@ -170,7 +178,7 @@ pub fn power_need(bb: &Building) -> i32 {
 /// Pureté (%) du gisement sous un extracteur ou une centrale géothermique, relevée à la pose.
 #[inline]
 pub fn purity_of(bb: &Building) -> u32 {
-    if bb.purity == 0 {
+    if bb.purity == 0 || bb.purity == crate::map::PURITY_LAVA {
         100
     } else {
         bb.purity as u32

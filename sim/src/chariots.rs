@@ -225,7 +225,7 @@ fn follow_ark(w: &mut World, s: usize, a: usize) {
 /// franchir (autre bâtiment, falaise) sur la ligne droite qui les joint ? Les unités ne comptent pas.
 fn walled_off(w: &World, s: usize, b: usize, px: i32, py: i32) -> bool {
     let (x, y) = (w.units.x[s], w.units.y[s]);
-    let m = crate::units::pass_mask(udef(w.units.kind[s]).layer);
+    let m = crate::units::unit_mask(w, s);
     let n = dist(x, y, px, py) / (TILE / 4) + 1;
     (1..=n).any(|k| {
         let (tx, ty) = ((x + (px - x) * k / n).div_euclid(TILE), (y + (py - y) * k / n).div_euclid(TILE));

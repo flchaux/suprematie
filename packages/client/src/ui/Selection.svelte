@@ -255,7 +255,7 @@
     if (powered && info.sat < 512) return { text: info.sat === 0 ? "Sans courant : plus de combustible dans la zone" : `Sous-alimenté (${Math.round((info.sat / 1024) * 100)} %) : pas assez d'énergie`, kind: "warn" };
     // module des Transhumants : amélioration en cours d'installation
     if (info.transh?.mods?.job) return { text: `Installation d'une amélioration${bdef.cls === BClass.Depot || bdef.cls === BClass.Power ? " (toujours en service)" : " : à l'arrêt jusqu'à la fin"}`, kind: "build" };
-    if (bdef.cls === BClass.Power && !["geothermal", "eppz_socket", "ark_dock"].includes(bdef.key) && !info.transh?.steam && (info.fuel ?? 0) <= 0 && info.build >= 65536) return { text: "Sans combustible : il ne produit rien", kind: "warn" };
+    if (bdef.cls === BClass.Power && !["geothermal", "eppz_socket", "ark_dock"].includes(bdef.key) && !info.transh?.steam && !info.transh?.lava && (info.fuel ?? 0) <= 0 && info.build >= 65536) return { text: "Sans combustible : il ne produit rien", kind: "warn" };
     // gaz des geysers (sim/src/gaz.rs) : centrale sans source, extracteur sans centrale
     if (bdef.key === "geothermal" && info.build >= 65536 && !gasOf(info)[2]) return { text: "Sans gaz : reliez-la par des tuyaux de gaz à un extracteur posé sur un geyser", kind: "warn" };
     if (bdef.cls === BClass.Extractor && info.recipe === GEYSER && info.build >= 65536) {
@@ -609,6 +609,9 @@
       {#if info.transh?.geyser && !info.transh.steam}
         <span class="dim small">Posé sur un geyser : la turbine à vapeur (spécialité) l'y ferait tourner sans combustible.</span>
       {/if}
+      {#if info.transh?.onLava && bdef.key === "t_drill"}
+        <div class="row small" title="Écumoire de lave : ni gisement, ni usure, ni épuisement"><span class="kicker">Lave</span> <span>fer et cuivre en alternance</span><span class="dim"> · débit ×<span class="num">{((info.transh.drill ?? 0) / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 2 })}</span> un extracteur, sans usure</span></div>
+      {/if}
       {#if info.transh?.net}
         <div class="row small" title="Les bâtiments qui se touchent se passent tous les objets, de proche en proche"><span class="kicker">Réseau</span> <b class="num">{info.transh.net}</b> <span class="dim">{info.transh.net > 1 ? "bâtiments" : "bâtiment"}</span></div>
       {/if}
@@ -654,6 +657,10 @@
           {#if gasLost(g)}<span class="dim small">Gaz perdu : <span class="num">{gasLost(g)}</span> kW de plus que ses centrales n'en brûlent. Une centrale de plus sur ce réseau le changerait en électricité.</span>{/if}
         {/if}
         <span class="dim small">Aucune combustion : brûle le gaz des geysers que lui portent les tuyaux, ou celui du geyser sous elle.</span>
+      {:else if info.transh?.lava && info.build >= 65536}
+        {@const out = info.genOut ?? 0}
+        <div class="row small"><span class="kicker">Fournit</span> <span class="num">{out}</span> / <span class="num">{Math.round((info.transh.kw * 1.5 * (info.clock ?? 100)) / 100)}</span> kW</div>
+        <span class="dim small">Échangeur de lave : aucune combustion, une fois et demie sa puissance, sans ondulation.</span>
       {:else if info.transh?.steam && info.build >= 65536}
         {@const out = info.genOut ?? 0}
         {@const purity = info.transh.geyser}
