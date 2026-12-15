@@ -407,9 +407,9 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         tmpM2.multiply(tmpM3.makeRotationX(wheelAngle(st.dist ?? 0, p.wheel * sc)));
       } else if (p.splay) {
         // patte écartée : la hanche balaie autour de la verticale et lève la patte pendant le retour ; le genou,
-        // porté par elle, s'ouvre et relève la pointe (render/splayLegs.ts)
+        // porté par elle, s'ouvre et relève la pointe ; patte à cheville : pose tirée du pied visé (render/splayLegs.ts)
         tmpM2.identity();
-        splayMatrix(tmpM2, p.origin, p.hip, p.splay, splayAngles(st.phase, p.leg, amp, SPLAY), og);
+        splayMatrix(tmpM2, p.origin, p.hip, p.splay, splayAngles(st.phase, p.leg, amp, SPLAY), og, p.knee);
       } else if (p.leg !== 0) {
         // jambes opposées (gauche / droite, avant / arrière) : la cuisse tourne à la hanche ; le tibia (pivot
         // « genou… ») est porté par elle et plie au genou ; la cheville (« cheville… »), portée par le tibia, garde
