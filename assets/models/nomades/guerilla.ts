@@ -114,11 +114,13 @@ export function baliseSismique(): Part[] {
     // géophone : cloche de cuivre cerclée de fer
     { shape: "lathe", sides: 12, pos: [0, 0.04, 0], color: "copper", profile: [[0.2, 0], [0.19, 0.06], [0.14, 0.12], [0.05, 0.15], [0.01, 0.16]] },
     { shape: "torus", radius: 0.19, tube: 0.018, sides: 12, pos: [0, 0.07, 0], rot: [90, 0, 0], color: "dark", fine: true },
-    // mât court, bague de l'équipe, antenne fouet et diode
+    // mât court, bague de l'équipe, antenne fouet qui oscille et diode qui clignote quand la balise écoute
+    // (render/workAnim.ts)
     { shape: "cylinder", sides: 6, radius: 0.03, height: 0.34, pos: [0, 0.32, 0], color: "steel" },
     { shape: "cylinder", sides: 8, radius: 0.045, height: 0.06, pos: [0, 0.26, 0], color: "faction" },
-    { shape: "cylinder", sides: 4, radius: 0.008, height: 0.5, pos: [0.02, 0.72, 0], rot: [0, 0, -6], color: "black", fine: true },
-    { shape: "sphere", radius: 0.035, detail: 0, pos: [0, 0.5, 0], color: "glow" },
+    { use: "axe", pos: [0, 0.48, 0], pivot: "va|r:z,10|f:0.7#fouet" },
+    { shape: "cylinder", sides: 4, radius: 0.008, height: 0.5, pos: [0.02, 0.72, 0], rot: [0, 0, -6], color: "black", fine: true, parent: "va|r:z,10|f:0.7#fouet" },
+    { shape: "sphere", radius: 0.035, detail: 0, pos: [0, 0.5, 0], color: "glow", pivot: "lueur|0.45#diode" },
     // sac de toile et motte de terre rejetée
     { shape: "bevel", size: [0.16, 0.1, 0.12], pos: [0.3, 0.05, -0.2], bevel: 0.04, color: "dry" },
     { shape: "sphere", radius: 0.1, detail: 0, pos: [-0.28, 0.02, 0.22], color: "rock" },

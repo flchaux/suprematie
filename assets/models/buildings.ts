@@ -548,7 +548,8 @@ function lotAFonderie(n: 1 | 2 | 3): Part[] {
     // gueule du four : arc clair, foyer noir, braise ambre, grille d'acier, seuil de danger, linteau
     { shape: "extrude", profile: lotAArche(mw, 0.5, 0.26), depth: 0.1, pos: [0, 0.31, 0.8], color: "light" },
     { shape: "extrude", profile: lotAArche(lotAr(mw - 0.18), 0.44, 0.2), depth: 0.1, pos: [0, 0.33, 0.81], color: "black" },
-    { shape: "extrude", profile: lotAArche(lotAr(mw - 0.3), 0.38, 0.14), depth: 0.02, pos: [0, 0.35, 0.86], color: n === 3 ? "amber" : "amber" },
+    // braise : elle bat au rythme de la recette (éclat à chaque lingot) et s'éteint quand le four s'arrête
+    { shape: "extrude", profile: lotAArche(lotAr(mw - 0.3), 0.38, 0.14), depth: 0.02, pos: [0, 0.35, 0.86], color: "amber", pivot: "lueur|0.12#braise" },
     ...lotARang(5, { shape: "box", size: [0.025, 0.46, 0.025], color: "steel" }, [-0.26, 0.6, 0.875], [0.26, 0.6, 0.875]),
     { shape: "box", size: [lotAr(mw - 0.1), 0.04, 0.14], pos: [0, 0.33, 0.9], color: "hazard" },
     { shape: "bevel", size: [lotAr(mw + 0.08), 0.16, 0.22], pos: [0, lotAr(top - 0.05), 0.76], color: "light" },
@@ -564,9 +565,11 @@ function lotAFonderie(n: 1 | 2 | 3): Part[] {
   const yt = lotAr(roof + 0.07); // dessus du toit
   if (n === 1) {
     p.push(
-      // ouïe d'aération à l'avant gauche, tuyau de cuivre vers la cheminée
-      { shape: "bevel", size: [0.3, 0.1, 0.26], pos: [-0.56, lotAr(yt + 0.05), 0.48], color: "metal" },
-      ...lotARang(4, { shape: "box", size: [0.24, 0.02, 0.025], color: "black" }, [-0.56, lotAr(yt + 0.105), 0.39], [-0.56, lotAr(yt + 0.105), 0.57]),
+      // soufflet à l'avant gauche (caisson à ouïes qui se gonfle et se vide quand le four chauffe), tuyau de cuivre
+      // vers la cheminée
+      { use: "axe", pos: [-0.56, yt, 0.48], pivot: "va|e:1,1.9,1|f:0.8#soufflet" },
+      { shape: "bevel", size: [0.3, 0.1, 0.26], pos: [-0.56, lotAr(yt + 0.05), 0.48], color: "metal", parent: "va|e:1,1.9,1|f:0.8#soufflet" },
+      ...lotARang(4, { shape: "box", size: [0.24, 0.02, 0.025], color: "black", parent: "va|e:1,1.9,1|f:0.8#soufflet" }, [-0.56, lotAr(yt + 0.105), 0.39], [-0.56, lotAr(yt + 0.105), 0.57]),
       ...lotACheminee(0.54, yt, -0.56, 0.5, 0.17, "amber"),
       { shape: "box", size: [0.07, 0.05, 0.03], pos: [0.54, lotAr(yt + 0.3), -0.395], color: "amber" },
       { shape: "tube", radius: 0.03, sides: 6, path: [[0.36, lotAr(yt + 0.04), -0.56], [0.0, lotAr(yt + 0.04), -0.66], [-0.5, lotAr(yt + 0.04), -0.66], [-0.56, lotAr(yt + 0.04), 0.3]], bend: 0.1, color: "copper", fine: true },
@@ -674,7 +677,10 @@ function lotADepot(n: 1 | 2): Part[] {
     // rideau à lames, cadre, filet cyan, voyants
     { shape: "bevel", size: [1.12, 0.84, 0.08], pos: [0, 0.68, 0.79], bevel: 0.025, color: "light" },
     { shape: "box", size: [0.96, 0.7, 0.04], pos: [0, 0.64, 0.83], color: "black" },
-    ...lotARang(5, { shape: "box", size: [0.92, 0.035, 0.03], color: "dark" }, [0, 0.38, 0.86], [0, 0.9, 0.86]),
+    // rideau : il s'enroule vers le haut quand du fret passe (dépôt en marche)
+    { use: "axe", pos: [0, 0.97, 0.85], pivot: "ouvre|e:1,0.1,1#rideau" },
+    { shape: "box", size: [0.92, 0.64, 0.02], pos: [0, 0.65, 0.85], color: "metal", parent: "ouvre|e:1,0.1,1#rideau" },
+    ...lotARang(5, { shape: "box", size: [0.92, 0.035, 0.03], color: "dark", parent: "ouvre|e:1,0.1,1#rideau" }, [0, 0.38, 0.86], [0, 0.9, 0.86]),
     { shape: "box", size: [0.06, 0.66, 0.05], pos: [0.5, 0.64, 0.84], color: "steel", mirror: true },
     { shape: "box", size: [1.0, 0.04, 0.03], pos: [0, 1.09, 0.78], color: "glow" },
     { shape: "box", size: [0.9, 0.035, 0.1], pos: [0, 0.33, 0.9], color: "hazard" },
@@ -751,8 +757,9 @@ function generateurPrincipal(n: 1 | 2): Part[] {
     ...[-0.6, 0.0, 0.6].map((z): Part => ({ shape: "torus", radius: 0.46, tube: 0.02, sides: 16, pos: [-0.65,1.0,z], rot: [90,0,0], color: "steel", fine: true })),
     { shape: "box", size: [0.04,0.03,1.3], pos: [-0.65,1.465,0.0], color: "glow" },
     { shape: "cylinder", sides: 16, radius: 0.42, height: 0.02, pos: [-0.65,1.0,1.19], rot: [90,0,0], color: "black" },
-    ...[10, 55, 100, 145].map((a): Part => ({ shape: "box", size: [0.76,0.08,0.015], pos: [-0.65,1.0,1.23], rot: [0,0,a], color: "steel" })),
-    { shape: "cone", sides: 10, radius: 0.1, height: 0.14, pos: [-0.65,1.0,1.27], rot: [90,0,0], color: "steel" },
+    { use: "axe", pos: [-0.65,1.0,1.23], pivot: "tourne|z,1.2#turbine" },
+    ...[10, 55, 100, 145].map((a): Part => ({ shape: "box", size: [0.76,0.08,0.015], pos: [-0.65,1.0,1.23], rot: [0,0,a], color: "steel", parent: "tourne|z,1.2#turbine" })),
+    { shape: "cone", sides: 10, radius: 0.1, height: 0.14, pos: [-0.65,1.0,1.27], rot: [90,0,0], color: "steel", parent: "tourne|z,1.2#turbine" },
     { shape: "box", size: [0.05,0.05,0.03], pos: [-0.65,1.0,1.345], color: "amber" },
     // cuve d'hydrocarbure à l'arrière droite : bandeau d'équipe, jauge ambre, échelle, rambarde
     { use: "cuve", pos: [0.85,0.25,-0.8], scale: [0.84,1.15,0.84] },
@@ -1089,6 +1096,29 @@ function finitionsArtillerie(): Part[] {
   ];
 }
 
+/** Silo à missile : pivot du missile, tassé (15 % de sa hauteur) et abaissé dans le puits quand les trappes sont fermées (render/workAnim.ts). */
+const SILO_MISSILE = "ogive|t:0,-0.4,0:0:0.5|e:0.9,0.15,0.9:0:0.5#missile";
+/**
+ * Trappes du silo à missile, modélisées ouvertes (dressées, penchées de 20° vers l'extérieur, charnière en z = ±0,8 à
+ * y = 0,7) ; fermées, elles tournent de 110° autour de l'axe x et se couchent sur le puits, bord à bord au centre.
+ * Panneau clair, bandeau d'équipe en haut, bande de danger et voyant sur la face extérieure.
+ */
+function trappesSilo(): Part[] {
+  return ([1, -1] as const).flatMap((s): Part[] => {
+    const piv = s > 0 ? "silo|r:x,-110:0.5:1#trappe_av" : "silo|r:x,110:0.5:1#trappe_ar";
+    // le long de la trappe (du) et vers l'extérieur (dn), depuis la charnière
+    const at = (du: number, dn: number): Vec3 => [0, lotAr(0.7 + du * 0.94 - dn * 0.342), lotAr(s * (0.8 + du * 0.342 + dn * 0.94))];
+    const rot: Vec3 = [s * 20, 0, 0];
+    return [
+      { use: "axe", pos: [0, 0.7, s * 0.8], pivot: piv },
+      { shape: "bevel", size: [1.6, 0.8, 0.1], pos: at(0.4, 0), rot, bevel: 0.025, color: "light", parent: piv },
+      { shape: "bevel", size: [1.62, 0.12, 0.05], pos: at(0.73, 0.06), rot, bevel: 0.015, color: "faction", parent: piv },
+      { shape: "box", size: [0.9, 0.05, 0.03], pos: at(0.42, 0.06), rot, color: "hazard", parent: piv },
+      { shape: "box", size: [0.1, 0.06, 0.03], pos: at(0.18, 0.06), rot, color: "amber", parent: piv },
+    ];
+  });
+}
+
 export const BUILDING_MODELS: Record<string, Model> = {
   // extractor : tour de forage effilée à coiffe d'équipe, foret hélicoïdal tournant au-dessus d'un puits à lèvre de
   // minerai, tête motrice à tambour de cuivre, cuve claire et réservoir à bande de minerai, trémie de sortie
@@ -1299,7 +1329,7 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { use: "cuve", pos: [0.55,0.33,-0.75], scale: [0.66,1.6,0.66] },
       { shape: "cylinder", sides: 16, radius: 0.34, height: 0.22, bevel: 0.015, pos: [0.55,1.2,-0.75], color: "faction" },
       { shape: "box", size: [0.04,0.24,0.03], pos: [0.55,0.8,-0.41], color: "glow" },
-      { shape: "sphere", radius: 0.07, pos: [0.55,1.95,-0.75], color: "amber" },
+      { shape: "sphere", radius: 0.07, pos: [0.55,1.95,-0.75], color: "amber", pivot: "lueur|0.35#torchere" },
       { use: "echelle", pos: [0.21,0.33,-0.75], rot: [0,-90,0], scale: [1,1.3,1] },
       // petite colonne
       { use: "cuve", pos: [0.15,0.25,0.15], scale: [0.42,0.8,0.42] },
@@ -1380,7 +1410,10 @@ export const BUILDING_MODELS: Record<string, Model> = {
         { shape: "cylinder", sides: 16, radius: lotAr(r + 0.015), height: 0.04, pos: [x, 0.36, z], color: "glow" },
         { shape: "box", size: [lotAr(2 * r + 0.06), 0.05, 0.1], pos: [x, lotAr(0.25 + h + 0.05), z], color: "dark" },
         { shape: "cylinder", sides: 10, radius: 0.08, height: 0.14, pos: [x, lotAr(0.25 + h + 0.14), z], color: "faction" },
-        { shape: "cylinder", sides: 6, radius: 0.02, height: 0.36, pos: [x, lotAr(0.25 + h - 0.12), z], color: "steel", fine: true },
+        // agitateur : arbre et pale au ras du liquide, ils tournent quand l'usine produit
+        { use: "axe", pos: [x, lotAr(0.25 + h - 0.05), z], pivot: x > 0.6 ? "tourne|y,0.7#agitateur_b" : "tourne|y,-0.9#agitateur_a" },
+        { shape: "cylinder", sides: 6, radius: 0.02, height: 0.36, pos: [x, lotAr(0.25 + h - 0.12), z], color: "steel", fine: true, parent: x > 0.6 ? "tourne|y,0.7#agitateur_b" : "tourne|y,-0.9#agitateur_a" },
+        { shape: "box", size: [lotAr(1.3 * r), 0.02, 0.06], pos: [x, lotAr(0.25 + h - 0.05), z], color: "steel", parent: x > 0.6 ? "tourne|y,0.7#agitateur_b" : "tourne|y,-0.9#agitateur_a" },
       ]),
       // tuyauteries de cuivre à brides, vannes
       { shape: "tube", radius: 0.05, path: [[-0.62, 0.42, 0.3], [0.05, 0.42, 0.3], [0.05, 0.42, 0.0], [0.45, 0.42, -0.45]], bend: 0.12, color: "copper" },
@@ -1421,9 +1454,14 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { shape: "torus", radius: 0.93, tube: 0.025, sides: 16, pos: [0, 1.46, 0], color: "light" },
       { shape: "torus", radius: 0.68, tube: 0.025, sides: 16, pos: [0, 1.7, 0], color: "light", fine: true },
       { shape: "cylinder", sides: 10, radius: 0.08, height: 0.3, pos: [0, 1.3, 0], color: "steel", fine: true },
-      { shape: "sphere", radius: 0.2, detail: 1, pos: [0, 1.52, 0], color: "glow" },
+      { shape: "sphere", radius: 0.2, detail: 1, pos: [0, 1.52, 0], color: "glow", pivot: "lueur|0.18#coeur" },
       { shape: "lathe", sides: 12, pos: [0, 1.88, 0], color: "faction", profile: [[0, 0], [0.34, 0], [0.34, 0.06], [0.26, 0.11], [0, 0.11]] },
       { shape: "cylinder", sides: 12, radius: 0.18, height: 0.04, pos: [0, 2.0, 0], color: "glow" },
+      // antenne tournante sur la lanterne : bras, parabole, feu ; elle tourne quand le laboratoire cherche
+      { shape: "cylinder", sides: 8, radius: 0.035, height: 0.2, pos: [0, 2.12, 0], color: "steel", pivot: "tourne|y,0.35#antenne" },
+      { shape: "box", size: [0.5, 0.035, 0.05], pos: [0, 2.22, 0], color: "light", parent: "tourne|y,0.35#antenne" },
+      { shape: "lathe", sides: 10, pos: [0.25, 2.22, 0], rot: [0, 0, -70], color: "light", parent: "tourne|y,0.35#antenne", profile: [[0, 0], [0.08, 0.015], [0.13, 0.045], [0.14, 0.06], [0, 0.025]] },
+      { shape: "sphere", radius: 0.035, pos: [-0.25, 2.24, 0], color: "glow", parent: "tourne|y,0.35#antenne" },
       // pupitre holographique sur le coin arrière droit
       { shape: "lathe", sides: 12, pos: [1.1, 0.85, -1.1], color: "light", profile: [[0, 0], [0.25, 0], [0.25, 0.05], [0.18, 0.1], [0.18, 0.32], [0.27, 0.36], [0.27, 0.43], [0, 0.43]] },
       { shape: "torus", radius: 0.24, tube: 0.015, sides: 12, pos: [1.1, 1.27, -1.1], color: "glow" },
@@ -1456,10 +1494,11 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { shape: "box", size: [0.03,0.05,0.6], pos: [-0.85,0.95,-0.05], color: "glow" },
       { shape: "bevel", size: [0.3,0.05,0.3], pos: [-0.38,1.42,-0.12], bevel: 0.015, color: "dark" },
       ...[-0.22, -0.12, -0.02].map((z): Part => ({ shape: "box", size: [0.24,0.02,0.04], pos: [-0.38,1.45,z], color: "black", fine: true })),
-      // prise d'air : fond noir, pales d'acier, ogive
+      // prise d'air : fond noir, pales d'acier, ogive (elles tournent quand le générateur produit)
       { shape: "cylinder", sides: 16, radius: 0.42, height: 0.02, pos: [-0.38,0.95,0.48], rot: [90,0,0], color: "black" },
-      ...[10, 55, 100, 145].map((a): Part => ({ shape: "box", size: [0.76,0.08,0.015], pos: [-0.38,0.95,0.52], rot: [0,0,a], color: "steel" })),
-      { shape: "lathe", sides: 10, pos: [-0.38,0.95,0.49], rot: [90,0,0], color: "steel", profile: [[0,0],[0.1,0],[0.1,0.04],[0.08,0.09],[0.04,0.13],[0,0.14]] },
+      { use: "axe", pos: [-0.38,0.95,0.52], pivot: "tourne|z,1.6#turbine" },
+      ...[10, 55, 100, 145].map((a): Part => ({ shape: "box", size: [0.76,0.08,0.015], pos: [-0.38,0.95,0.52], rot: [0,0,a], color: "steel", parent: "tourne|z,1.6#turbine" })),
+      { shape: "lathe", sides: 10, pos: [-0.38,0.95,0.49], rot: [90,0,0], color: "steel", parent: "tourne|z,1.6#turbine", profile: [[0,0],[0.1,0],[0.1,0.04],[0.08,0.09],[0.04,0.13],[0,0.14]] },
       { shape: "sphere", radius: 0.04, pos: [-0.38,0.95,0.63], color: "amber" },
       // échappement coudé à l'arrière
       { shape: "tube", radius: 0.07, sides: 10, path: [[-0.38,0.95,-0.66],[-0.38,0.95,-0.84],[-0.38,1.3,-0.84]], bend: 0.12, color: "steel" },
@@ -1510,8 +1549,9 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { shape: "torus", radius: 0.49, tube: 0.03, sides: 16, pos: [-0.33,1.006,0.6], rot: [90,0,0], color: "glow" },
       { shape: "box", size: [0.03,0.05,0.6], pos: [-0.84,1.006,-0.05], color: "glow" },
       { shape: "cylinder", sides: 16, radius: 0.45, height: 0.02, pos: [-0.33,1.006,0.52], rot: [90,0,0], color: "black" },
-      ...[10, 55, 100, 145].map((a): Part => ({ shape: "box", size: [0.82,0.09,0.015], pos: [-0.33,1.006,0.56], rot: [0,0,a], color: "steel" })),
-      { shape: "lathe", sides: 10, pos: [-0.33,1.006,0.53], rot: [90,0,0], color: "steel", profile: [[0,0],[0.11,0],[0.11,0.04],[0.09,0.1],[0.045,0.14],[0,0.15]] },
+      { use: "axe", pos: [-0.33,1.006,0.56], pivot: "tourne|z,1.6#turbine" },
+      ...[10, 55, 100, 145].map((a): Part => ({ shape: "box", size: [0.82,0.09,0.015], pos: [-0.33,1.006,0.56], rot: [0,0,a], color: "steel", parent: "tourne|z,1.6#turbine" })),
+      { shape: "lathe", sides: 10, pos: [-0.33,1.006,0.53], rot: [90,0,0], color: "steel", parent: "tourne|z,1.6#turbine", profile: [[0,0],[0.11,0],[0.11,0.04],[0.09,0.1],[0.045,0.14],[0,0.15]] },
       { shape: "sphere", radius: 0.045, pos: [-0.33,1.006,0.68], color: "amber" },
       { shape: "tube", radius: 0.075, sides: 10, path: [[-0.33,1.0,-0.72],[-0.33,1.0,-0.88],[-0.33,1.4,-0.88]], bend: 0.13, color: "steel" },
       { fumee: "noire", pos: [-0.33,1.42,-0.88], radius: 0.075 },
@@ -1560,8 +1600,12 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { shape: "lathe", sides: 16, pos: [0.45,0.796,0.3], rot: [90,0,0], color: "light", mirror: true, profile: [[0,-0.56],[0.22,-0.52],[0.33,-0.42],[0.36,-0.28],[0.36,0.23],[0.39,0.27],[0.39,0.44],[0,0.44]] },
       { shape: "torus", radius: 0.36, tube: 0.025, sides: 16, pos: [0.45,0.796,0.74], rot: [90,0,0], color: "glow", mirror: true },
       { shape: "cylinder", sides: 16, radius: 0.33, height: 0.02, pos: [0.45,0.796,0.745], rot: [90,0,0], color: "black", mirror: true },
-      ...[10, 70, 130].map((a): Part => ({ shape: "box", size: [0.6,0.07,0.015], pos: [0.45,0.796,0.76], rot: [0,0,a], color: "steel", mirror: true })),
-      { shape: "cone", sides: 10, radius: 0.08, height: 0.12, pos: [0.45,0.796,0.81], rot: [90,0,0], color: "steel", mirror: true },
+      // roues des deux turbines (un pivot chacune : une pièce symétrique ne peut pas tourner à part)
+      ...([[0.45, "tourne|z,1.7#turbine_d"], [-0.45, "tourne|z,-1.5#turbine_g"]] as const).flatMap(([x, piv]): Part[] => [
+        { use: "axe", pos: [x,0.796,0.76], pivot: piv },
+        ...[10, 70, 130].map((a): Part => ({ shape: "box", size: [0.6,0.07,0.015], pos: [x,0.796,0.76], rot: [0,0,x > 0 ? a : -a], color: "steel", parent: piv })),
+        { shape: "cone", sides: 10, radius: 0.08, height: 0.12, pos: [x,0.796,0.81], rot: [90,0,0], color: "steel", parent: piv },
+      ]),
       { shape: "box", size: [0.05,0.05,0.03], pos: [0.45,0.796,0.875], color: "amber", mirror: true },
       { shape: "extrude", profile: [[-0.3,0],[0.3,0],[0.3,0.2],[0.2,0.2],[0.12,0.13],[-0.12,0.13],[-0.2,0.2],[-0.3,0.2]], depth: 0.12, pos: [0.45,0.33,0.62], color: "concrete", mirror: true, fine: true },
       // carénage profilé, dessus d'équipe, évents lumineux
@@ -1660,6 +1704,19 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { shape: "bevel", size: [0.54,0.08,1.04], pos: [-1.18,0.78,0.8], bevel: 0.025, color: "faction" },
       ...[0.5, 0.8, 1.1].map((z): Part => ({ shape: "box", size: [0.03,0.24,0.18], pos: [-0.92,0.5,z], color: "black", fine: true })),
       { shape: "box", size: [0.03,0.04,0.8], pos: [-0.925,0.68,0.8], color: "glow" },
+      // volant d'inertie de la pompe (axe x) sur deux paliers : il tourne quand la centrale produit
+      ...[0.62, 0.98].map((z): Part => ({ shape: "bevel", size: [0.1,0.24,0.06], pos: [-1.18,0.94,z], bevel: 0.015, color: "steel" })),
+      { shape: "cylinder", sides: 8, radius: 0.025, height: 0.42, pos: [-1.18,1.04,0.8], rot: [90,0,0], color: "dark" },
+      { shape: "torus", radius: 0.2, tube: 0.035, sides: 16, pos: [-1.18,1.04,0.8], rot: [0,0,90], color: "steel", pivot: "tourne|x,0.9#volant" },
+      ...[0, 60, 120].map((a): Part => ({ shape: "box", size: [0.03,0.4,0.035], pos: [-1.18,1.04,0.8], rot: [a,0,0], color: "metal", parent: "tourne|x,0.9#volant" })),
+      { shape: "cylinder", sides: 10, radius: 0.05, height: 0.08, pos: [-1.18,1.04,0.8], rot: [0,0,90], color: "faction", parent: "tourne|x,0.9#volant" },
+      { shape: "box", size: [0.05,0.07,0.07], pos: [-1.18,1.24,0.8], color: "hazard", parent: "tourne|x,0.9#volant" },
+      // deux pistons de part et d'autre du volant, en quinconce, au rythme du volant
+      ...([[0.42, "va|t:0,0.09,0|f:0.9#piston_a"], [1.18, "va|t:0,0.09,0|f:0.9|p:0.5#piston_b"]] as const).flatMap(([z, piv]): Part[] => [
+        { shape: "cylinder", sides: 10, radius: 0.065, height: 0.14, bevel: 0.015, pos: [-1.18,0.89,z], color: "metal" },
+        { shape: "cylinder", sides: 8, radius: 0.028, height: 0.2, pos: [-1.18,1.02,z], color: "steel", pivot: piv },
+        { shape: "cylinder", sides: 8, radius: 0.045, height: 0.04, bevel: 0.01, pos: [-1.18,1.12,z], color: "faction", parent: piv },
+      ]),
       // trois conduites à brides sur berceaux de béton
       ...[[0.45,"copper"],[0.8,"steel"],[1.15,"copper"]].map(([z, c]): Part => ({ shape: "tube", radius: 0.13, sides: 12, path: [[-0.93,0.48,z as number],[0.2,0.48,z as number]], color: c as Part["color"] })),
       ...[0.45, 0.8, 1.15].flatMap((z): Part[] => [-0.65, -0.05].map((x): Part => ({ shape: "torus", radius: 0.14, tube: 0.025, sides: 12, pos: [x,0.48,z], rot: [0,0,90], color: "dark", fine: true }))),
@@ -2405,26 +2462,17 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { shape: "torus", radius: 1.41, tube: 0.03, sides: 16, pos: [0,0.42,0], color: "glow" },
       { shape: "cylinder", sides: 16, radius: 0.76, height: 0.02, pos: [0,0.63,0], color: "black" },
       { shape: "torus", radius: 0.78, tube: 0.025, sides: 16, pos: [0,0.655,0], color: "hazard" },
-      // missile : corps tourné, bandes, ailerons, bras ombilicaux
-      { shape: "lathe", sides: 16, pos: [0,0,0], color: "light", profile: [[0,0.6],[0.26,0.6],[0.3,0.66],[0.32,0.72],[0.32,1.5],[0.3,1.66],[0.24,1.88],[0.15,2.08],[0.06,2.24],[0,2.3]] },
-      { shape: "cylinder", sides: 16, radius: 0.325, height: 0.1, pos: [0,1.2,0], color: "red" },
-      { shape: "cylinder", sides: 16, radius: 0.325, height: 0.08, pos: [0,1.45,0], color: "faction" },
-      { shape: "cylinder", sides: 16, radius: 0.305, height: 0.04, pos: [0,1.68,0], color: "dark" },
-      ...[45, 135, 225, 315].map((a): Part => ({ shape: "extrude", profile: [[-0.3,0],[-0.44,0],[-0.44,0.12],[-0.3,0.34]], depth: 0.03, pos: [0,0.68,0], rot: [0,90 + a,0], color: "dark" })),
-      ...[0, 180].map((a): Part => ({ shape: "box", size: [0.04,0.04,0.42], pos: [0.52 * Math.sin((a * Math.PI) / 180),0.95,0.52 * Math.cos((a * Math.PI) / 180)], rot: [0,a,0], color: "steel", fine: true })),
-      // portes ouvertes (dessus aux couleurs de l'équipe), charnières, vérins
-      { shape: "bevel", size: [0.9,1.1,0.22], pos: [0,1.1,0.95], rot: [20,0,0], color: "light" },
-      { shape: "bevel", size: [0.9,1.1,0.22], pos: [0,1.1,-0.95], rot: [-20,0,0], color: "light" },
-      { shape: "bevel", size: [0.22,1.1,0.9], pos: [0.95,1.1,0], rot: [0,0,-20], color: "light", mirror: true },
-      { shape: "bevel", size: [0.92,0.1,0.26], pos: [0,1.62,1.14], rot: [20,0,0], bevel: 0.03, color: "faction" },
-      { shape: "bevel", size: [0.92,0.1,0.26], pos: [0,1.62,-1.14], rot: [-20,0,0], bevel: 0.03, color: "faction" },
-      { shape: "bevel", size: [0.26,0.1,0.92], pos: [1.14,1.62,0], rot: [0,0,-20], bevel: 0.03, color: "faction", mirror: true },
-      ...[0.82, -0.82].map((z): Part => ({ shape: "box", size: [0.5,0.05,0.025], pos: [0,1.1,z * 1.11], rot: [z > 0 ? 20 : -20,0,0], color: "hazard" })),
-      { shape: "box", size: [0.1,0.06,0.03], pos: [0,0.95,1.08], rot: [20,0,0], color: "amber" },
-      { shape: "box", size: [0.03,0.06,0.1], pos: [1.08,0.95,0], rot: [0,0,-20], color: "amber", mirror: true },
-      { shape: "cylinder", sides: 10, radius: 0.07, height: 0.8, pos: [0,0.7,0.82], rot: [0,0,90], color: "steel" },
-      { shape: "cylinder", sides: 10, radius: 0.07, height: 0.8, pos: [0,0.7,-0.82], rot: [0,0,90], color: "steel" },
-      { shape: "cylinder", sides: 10, radius: 0.07, height: 0.8, pos: [0.82,0.7,0], rot: [90,0,0], color: "steel", mirror: true },
+      // missile : corps tourné, bandes, ailerons, bras ombilicaux ; dressé au tir, abaissé dans le puits sinon
+      { use: "axe", pos: [0,0.6,0], pivot: SILO_MISSILE },
+      { shape: "lathe", sides: 16, pos: [0,0,0], color: "light", parent: SILO_MISSILE, profile: [[0,0.6],[0.26,0.6],[0.3,0.66],[0.32,0.72],[0.32,1.5],[0.3,1.66],[0.24,1.88],[0.15,2.08],[0.06,2.24],[0,2.3]] },
+      { shape: "cylinder", sides: 16, radius: 0.325, height: 0.1, pos: [0,1.2,0], color: "red", parent: SILO_MISSILE },
+      { shape: "cylinder", sides: 16, radius: 0.325, height: 0.08, pos: [0,1.45,0], color: "faction", parent: SILO_MISSILE },
+      { shape: "cylinder", sides: 16, radius: 0.305, height: 0.04, pos: [0,1.68,0], color: "dark", parent: SILO_MISSILE },
+      ...[45, 135, 225, 315].map((a): Part => ({ shape: "extrude", profile: [[-0.3,0],[-0.44,0],[-0.44,0.12],[-0.3,0.34]], depth: 0.03, pos: [0,0.68,0], rot: [0,90 + a,0], color: "dark", parent: SILO_MISSILE })),
+      ...[0, 180].map((a): Part => ({ shape: "box", size: [0.04,0.04,0.42], pos: [0.52 * Math.sin((a * Math.PI) / 180),0.95,0.52 * Math.cos((a * Math.PI) / 180)], rot: [0,a,0], color: "steel", fine: true, parent: SILO_MISSILE })),
+      // deux trappes à charnière (avant, arrière) : ouvertes au tir, couchées sur le puits sinon ; axes des charnières
+      ...trappesSilo(),
+      ...[0.8, -0.8].map((z): Part => ({ shape: "cylinder", sides: 10, radius: 0.06, height: 1.5, pos: [0,0.7,z], rot: [0,0,90], color: "steel" })),
       ...[0.3, -0.3].map((x): Part => ({ shape: "tube", radius: 0.025, path: [[x,0.66,1.28],[x,1.2,1.2]], color: "steel", fine: true })),
       ...[0.3, -0.3].map((x): Part => ({ shape: "tube", radius: 0.025, path: [[x,0.66,-1.28],[x,1.2,-1.2]], color: "steel", fine: true })),
       ...[0.3, -0.3].map((z): Part => ({ shape: "tube", radius: 0.025, path: [[1.28,0.66,z],[1.2,1.2,z]], color: "steel", mirror: true, fine: true })),
@@ -2714,6 +2762,13 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { shape: "box", size: [0.3,0.15,0.04], pos: [0.45,0.7,-0.24], color: "glow" },
       { shape: "box", size: [0.08,0.06,0.03], pos: [-0.45,0.7,-0.24], color: "amber" },
       { shape: "box", size: [2.1,0.04,0.9], pos: [0,1.27,-0.75], color: "metal" },
+      // extracteurs d'air sur le toit : virole, hélice qui tourne (la gare est toujours en marche)
+      ...([[-0.6, "tourne|y,1.3#vent_g"], [0.4, "tourne|y,-1.1#vent_d"]] as const).flatMap(([x, piv]): Part[] => [
+        { shape: "lathe", sides: 12, pos: [x,1.29,-0.4], color: "dark", profile: [[0.1,0],[0.13,0],[0.13,0.07],[0.11,0.08],[0.1,0.08]] },
+        { shape: "cylinder", sides: 12, radius: 0.1, height: 0.01, pos: [x,1.31,-0.4], color: "black" },
+        { use: "axe", pos: [x,1.34,-0.4], pivot: piv },
+        ...[0, 60, 120].map((a): Part => ({ shape: "box", size: [0.19,0.012,0.04], pos: [x,1.34,-0.4], rot: [10,a,0], color: "steel", parent: piv })),
+      ]),
       // conteneurs nervurés sur le toit
       { shape: "bevel", size: [0.7,0.5,0.55], pos: [-0.6,1.54,-0.8], bevel: 0.03, color: "hazard" },
       { shape: "bevel", size: [0.7,0.5,0.55], pos: [0.4,1.54,-0.8], bevel: 0.03, color: "faction" },
@@ -2854,7 +2909,8 @@ export const BUILDING_MODELS: Record<string, Model> = {
       { shape: "torus", radius: 0.06, tube: 0.015, sides: 8, pos: [-1.0, 2.2, -1.0], color: "steel", fine: true },
       { shape: "tube", radius: 0.01, sides: 4, path: [[-1.0, 2.5, -1.0], [-1.2, 1.6, -0.8]], color: "steel", fine: true },
       { shape: "tube", radius: 0.01, sides: 4, path: [[-1.0, 2.5, -1.0], [-0.75, 1.6, -1.15]], color: "steel", fine: true },
-      { shape: "lathe", sides: 12, pos: [-0.92, 2.35, -0.92], rot: [-50, 45, 0], color: "light", profile: [[0, 0], [0.12, 0.02], [0.2, 0.06], [0.22, 0.08], [0, 0.03]] },
+      { use: "axe", pos: [-1.0, 2.35, -1.0], pivot: "tourne|y,0.25#parabole" },
+      { shape: "lathe", sides: 12, pos: [-0.92, 2.35, -0.92], rot: [-50, 45, 0], color: "light", parent: "tourne|y,0.25#parabole", profile: [[0, 0], [0.12, 0.02], [0.2, 0.06], [0.22, 0.08], [0, 0.03]] },
       { shape: "sphere", radius: 0.14, pos: [-1.0, 2.83, -1.0], color: "glow" },
     ],
   },

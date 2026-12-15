@@ -207,11 +207,15 @@ const maw: Model = {
     ...([[0.12, 0.16, 0.5, 1, 0.35], [-0.16, 0.02, -0.6, 1, 0.5], [0.04, -0.2, 0.2, 1, -0.6]] as number[][]).map(([x, z, dx, dy, dz]): Part => ({ shape: "cylinder", sides: 5, radius: 0.045, radiusTop: 0.03, height: 0.3, pos: add(PA0, app(PA_T, [x, 1.2, z])), rot: along([dx, dy, dz]), color: "dry", fine: true })),
     ...[0, 90, 180, 270].map((a): Part => plaque(0.25, pan(0.66, a, 1.3), app(PA_T, add(pol(0.9, a, 0), [0, 1, 0])), app(PA_T, pol(1, a + 90, 0)), [0.85, 0.3, 1.2], "faction")),
     ...[22, 68, 112, 158, 202, 248, 292, 338].map((a, i): Part => epine(pan(0.53, a, 1.4), app(PA_T, add(pol(-0.55, a, 0), [0, 1, 0])), 0.05, 0.24, "dry", { sides: 4, fine: i % 2 === 1 })),
-    // mandibules
-    ...[45, 135, 225, 315].flatMap((a, i): Part[] => [
-      ...corne([pan(0.5, a, 1.06), pan(0.86, a, 1.28), pan(0.82, a + 6, 1.7), pan(0.3, a + 12, 1.82)], 0.135, 2, "black", {}, "dry", 0.35),
-      bille(0.19, pan(0.52, a, 1.12), [1, 0.9, 1], "black", { fine: i % 2 === 1 }),
-    ]),
+    // mandibules : elles s'écartent et se referment ensemble quand la panse digère (render/workAnim.ts)
+    ...[45, 135, 225, 315].flatMap((a, i): Part[] => {
+      const piv = `va|t:${r3(0.16 * Math.sin(a * D))},0.06,${r3(0.16 * Math.cos(a * D))}|f:0.55#mandibule_${i}`;
+      return [
+        { use: "axe", pos: pan(0.52, a, 1.12), pivot: piv },
+        ...corne([pan(0.5, a, 1.06), pan(0.86, a, 1.28), pan(0.82, a + 6, 1.7), pan(0.3, a + 12, 1.82)], 0.135, 2, "black", { parent: piv }, "dry", 0.35),
+        bille(0.19, pan(0.52, a, 1.12), [1, 0.9, 1], "black", { fine: i % 2 === 1, parent: piv }),
+      ];
+    }),
     // côtes
     ...[30, 75, 105, 255, 285, 330].flatMap((a) => corne([panse(a, 0.02, 0.2), panse(a, 0.36, 0.12), panse(a, 0.72, 0.08), panse(a + 4, 1.06, 0.02)], 0.085, 1, "dry", {})),
     // plaques d'équipe, poches d'acide et veines entre les côtes

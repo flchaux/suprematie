@@ -11,6 +11,7 @@ import { kneelDrop, legFolds, legMatrix } from "../../packages/client/src/render
 import { muzzlesOf, mountsOf, weaponRanks } from "../../packages/client/src/render/muzzles.ts";
 import { exitPaths } from "../../packages/client/src/render/sorties.ts";
 import { splayLegs, splayMatrix } from "../../packages/client/src/render/splayLegs.ts";
+import { parseWork, stepsMatrix, WORK_OGIVE, WORK_OUVRE, WORK_SILO, WORK_VA } from "../../packages/client/src/render/workAnim.ts";
 import { loadModelTextures, setTexturesEnabled } from "../../packages/client/src/render/textures.ts";
 import { UNIT_MODELS } from "../../assets/models/units.ts";
 import { BUILDING_MODELS } from "../../assets/models/buildings.ts";
@@ -25,7 +26,11 @@ const params = new URLSearchParams(location.search);
 /** ?bouches : marque les bouches des armes et tourne les tourelles droit devant (sinon de 0,5 radian) */
 const BOUCHES = params.has("bouches");
 const AIM = BOUCHES ? 0 : 0.5;
-/** ?sorties : trace les chemins de sortie (render/sorties.ts : du fond, vert, jusqu'au pied de la porte, rouge) ; ?porte=1 : portes ouvertes */
+/**
+ * ?sorties : trace les chemins de sortie (render/sorties.ts : du fond, vert, jusqu'au pied de la porte, rouge) ; ?porte=1 :
+ * portes ouvertes, et pièces de travail des bâtiments (render/workAnim.ts) au plus fort : pistons et mandibules au bout
+ * de leur course, porte du dépôt ouverte, trappes du silo ouvertes et missile dressé (par défaut : au repos, silo fermé)
+ */
 const SORTIES = params.has("sorties");
 const PORTE = Math.max(0, Math.min(1, Number(params.get("porte") ?? 0)));
 const set = params.get("set") ?? "units";
@@ -184,8 +189,15 @@ if (set !== "decor") list.forEach((d, i) => {
     const recoil = parseRecoil(base);
     const recul = Number(params.get("recul") ?? 0);
     const splay = splays.get(base);
+    const work = parseWork(base);
     const pose = door
       ? doorMatrix(door, PORTE, 1)
+      : work
+      ? work.mode === WORK_VA || work.mode === WORK_OUVRE
+        ? stepsMatrix(work.steps, PORTE, 1, new THREE.Matrix4())
+        : work.mode === WORK_SILO || work.mode === WORK_OGIVE
+          ? stepsMatrix(work.steps, 1 - PORTE, 1, new THREE.Matrix4())
+          : new THREE.Matrix4()
       : splay
       ? splayMatrix(new THREE.Matrix4(), p.origin, hip ?? null, splay, splayAngles((pas * Math.PI) / 2, leg, pas ? 1 : 0, { sweep: 0, lift: 0, knee: 0 }), 1, knee ?? null).premultiply(new THREE.Matrix4().makeTranslation(-p.origin.x, -p.origin.y, -p.origin.z))
       : steps

@@ -59,6 +59,14 @@ const geothermal: Model = {
       { shape: "torus", radius: 0.27, tube: 0.02, sides: 12, pos: [1.05, 0.95, z], color: "dark", fine: true },
       { shape: "cylinder", sides: 12, radius: 0.27, height: 0.08, pos: [1.05, 0.75, z], color: "faction" },
     ]),
+    // aéroréfrigérant devant la cheminée : caisson, virole, hélice qui tourne quand la centrale produit
+    { shape: "bevel", size: [0.56, 0.3, 0.56], pos: [1.0, 0.39, -0.25], bevel: 0.03, color: "light" },
+    { shape: "box", size: [0.58, 0.04, 0.58], pos: [1.0, 0.5, -0.25], color: "faction" },
+    { shape: "lathe", sides: 14, pos: [1.0, 0.52, -0.25], color: "dark", profile: [[0.2, 0], [0.24, 0], [0.24, 0.08], [0.21, 0.09], [0.2, 0.09]] },
+    { shape: "cylinder", sides: 14, radius: 0.2, height: 0.01, pos: [1.0, 0.54, -0.25], color: "black" },
+    { use: "axe", pos: [1.0, 0.58, -0.25], pivot: "tourne|y,1.2#ventilateur" },
+    ...[0, 120, 240].map((a): Part => ({ shape: "box", size: [0.38, 0.015, 0.07], pos: [1.0, 0.58, -0.25], rot: [12, a, 0], color: "steel", parent: "tourne|y,1.2#ventilateur" })),
+    { shape: "cylinder", sides: 8, radius: 0.04, height: 0.05, pos: [1.0, 0.59, -0.25], color: "dark", parent: "tourne|y,1.2#ventilateur" },
     // conduites : puits vers turbines et vers échangeurs, cheminée vers turbines
     ...conduite(-0.4, 0.2, -0.5, 0.2, 0.6, "copper"),
     ...conduite(0.4, 0.45, 0.8, 0.45, 0.5, "light"),

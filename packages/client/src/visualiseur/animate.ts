@@ -1,7 +1,8 @@
 // Animations du visualiseur en ligne (src/visualiseur/main.ts) : celles que le modèle sait jouer d'après ses pivots,
 // avec les règles du jeu (render/entities/units.ts et buildings.ts) : marche ou roulement (jambes, roues, crampons
 // de chenille, ondulation, boule du droïde), visée de la tourelle, tir (recul) ou frappe, déploiement (« dep|… »,
-// droïde), marche d'un bâtiment (pièces qui tournent), ouverture d'un portail (battants). Les pièces « rotor »,
+// droïde), marche d'un bâtiment (pièces qui tournent, pièces de travail de render/workAnim.ts), ouverture d'un portail
+// (battants), d'une porte de dépôt ou des trappes d'un silo. Les pièces « rotor »,
 // « hélice »… tournent toujours, comme en jeu. Module pur : testé dans packages/client/test/visualiseur.test.ts.
 import * as THREE from "three/webgpu";
 import { depMatrix, doorMatrix, parseCond, parseDep, parseDoor, parseRecoil, parseStrike, parseWheel, recoilPhase, strikePhase, wheelAngle, type BuiltModel, type DepStep, type PivotCond, type Recoil, type Strike } from "../models/generator.ts";
@@ -9,6 +10,7 @@ import { ankleKnee, halfStride, isHip, kneeHip, legAngles, legFold, type LegFold
 import { splayLegs, splayMatrix } from "../render/splayLegs.ts";
 import { kneelDrop, legFolds, legMatrix } from "../render/legChain.ts";
 import { leafAngle } from "../render/gateAnim.ts";
+import { parseWork, workMatrix, WORK_OGIVE, WORK_OUVRE, WORK_SILO, type WorkPivot, type WorkPose } from "../render/workAnim.ts";
 
 export type AnimKey = "rest" | "move" | "aim" | "fire" | "deploy" | "work" | "open";
 export interface Anim { key: AnimKey; label: string }
@@ -42,6 +44,8 @@ export interface PivotRole {
   splay: Splay | null;
   /** porte (« porte|… ») : ses étapes d'ouverture, null sinon (render/sorties.ts) */
   door: DepStep[] | null;
+  /** pièce de travail d'un bâtiment (« va|… », « tourne|… », « lueur|… », « ouvre|… », « silo|… », « ogive|… »), null sinon */
+  work: WorkPivot | null;
 }
 
 export function pivotRoles(built: BuiltModel): PivotRole[] {
@@ -76,9 +80,13 @@ export function pivotRoles(built: BuiltModel): PivotRole[] {
       leaf: /^battant_g/.test(name) ? 1 : /^battant_d/.test(name) ? -1 : 0,
       splay: splays.get(name) ?? null,
       door: parseDoor(name),
+      work: parseWork(name),
     };
   });
 }
+
+/** Pièce de travail qui suit une ouverture (porte d'un dépôt, trappes et missile d'un silo), pas la marche. */
+const opens = (r: PivotRole) => !!r.work && (r.work.mode === WORK_OUVRE || r.work.mode === WORK_SILO || r.work.mode === WORK_OGIVE);
 
 /** Pièce qui suit le haut du corps (tourelle) : ni rôle particulier ni pièce fixe. */
 const aims = (r: PivotRole) => !r.fixed && !r.spin && !r.wave && !r.leg && !r.mode && !r.slide && !r.dep && !r.wheel && !r.leaf && !r.door;
@@ -92,9 +100,9 @@ export function animsFor(roles: PivotRole[], building: { turret: boolean } | nul
   if (building) {
     if (roles.some((r) => r.leaf)) out.push({ key: "open", label: "Ouvrir et fermer" });
     else {
-      // portes (« porte|… ») : elles s'ouvrent quand une unité sort du bâtiment
-      if (roles.some((r) => r.door)) out.push({ key: "open", label: "Ouvrir et fermer" });
-      if (roles.some((r) => !r.fixed && r.mode !== 4 && !r.door)) out.push(building.turret ? { key: "aim", label: "Viser" } : { key: "work", label: "En marche" });
+      // portes (« porte|… ») : elles s'ouvrent quand une unité sort du bâtiment ; porte d'un dépôt, trappes d'un silo
+      if (roles.some((r) => r.door || opens(r))) out.push({ key: "open", label: "Ouvrir et fermer" });
+      if (roles.some((r) => !r.fixed && r.mode !== 4 && !r.door && !opens(r))) out.push(building.turret ? { key: "aim", label: "Viser" } : { key: "work", label: "En marche" });
     }
     return out;
   }
@@ -205,6 +213,9 @@ const LEG: LegAngles = { hip: 0, knee: 0 };
 const FOLD: LegAngles = { hip: 0, knee: 0 };
 const SPLAY: SplayAngles = { sweep: 0, lift: 0, knee: 0 };
 const M = new THREE.Matrix4();
+const W = new THREE.Matrix4();
+/** Pose de travail du visualiseur : en marche à pleine allure (phase : secondes d'animation), silo chargé. */
+const WORK: WorkPose = { c: 0, v: 1, pulse: 0, silo: 0, loaded: true, spin: 0, body: 1, fired: -1 };
 
 /**
  * Transformation d'un pivot dans le repère du modèle (unités du modèle) : position de son origine, puis son
@@ -216,6 +227,14 @@ export function pivotMatrix(r: PivotRole, st: AnimState, s: number, turretAt: TH
   out.makeTranslation(o.x, o.y, o.z);
   if (building) {
     if (r.door) return out.multiply(doorMatrix(r.door, st.open, 1));
+    if (r.work) {
+      // phase : secondes de marche (st.work suit l'angle des pièces qui tournent, 10/3 radians par seconde)
+      WORK.c = st.work * 0.3;
+      WORK.pulse = Math.sin(2 * Math.PI * 0.8 * WORK.c);
+      WORK.v = r.work.mode === WORK_OUVRE ? st.open : 1;
+      WORK.silo = st.open;
+      return out.multiply(workMatrix(r.work, WORK, 1, W));
+    }
     const rot = r.fixed ? 0 : r.leaf ? leafAngle(r.leaf, st.open) : r.mode === 4 ? st.t * 1.5 : st.torso || st.work;
     return out.multiply(M.makeRotationY(rot));
   }

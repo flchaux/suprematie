@@ -22,6 +22,7 @@ import type { KindMesh } from "./kindMesh.ts";
 import type { AssemblyState } from "./assembly.ts";
 import { DIAG_CLASSES, SITE_BARS_MAX, pushSiteBar } from "./markers.ts";
 import { DIAG_PRIO_HIGH, DIAG_PRIO_LOW, diagIconOf } from "../diagIcons.ts";
+import { workAnims, workFx, workMatrix, workPose } from "../workAnim.ts";
 
 /** durée de l'apprivoisement (nature::TAME_TICKS), en secondes */
 const TAME_SECONDS = 30;
@@ -33,6 +34,8 @@ const ventV = new THREE.Vector3();
 /** usine géante : point de l'aire de montage (modèle de l'usine) et glissement du pont roulant */
 const padAt = new THREE.Vector3();
 const m4Crane = new THREE.Matrix4();
+/** mouvement d'une pièce de travail (render/workAnim.ts) */
+const m4Work = new THREE.Matrix4();
 /** usine des unités expérimentales (FactoryKind::Exp dans sim/src/data.rs) */
 const FACTORY_EXP = 4;
 /** anneaux lumineux sur le mât d'un ascenseur de tapis, et leur course au-dessus du palier bas (cases) */
@@ -66,6 +69,7 @@ const TRESTLE = 0.42;
 /** Bâtiments de l'image : un premier parcours relève les voisinages (murs, racines, tapis au sol, répartiteurs, gisements recouverts), le second dessine. */
 export function drawBuildings(e: Entities, ctx: FrameCtx): void {
   e.siteWork.sweep(ctx.simT);
+  workAnims.sweep();
   const { f, buf, me, myTeam, selected, strategic, iconScale, dt, viewRect, seen, teamOf, modOf, cslot, now, simT, camQ, fx } = ctx;
   let { nd, rings, bars, siteBars } = ctx;
   // ----- bâtiments -----
@@ -201,9 +205,10 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
     // le mât d'un ascenseur est à droite du modèle : on le retourne quand la file arrive par ce côté-là (forme 2)
     const orient = mast && shape === 2 ? (dir + 2) & 3 : dir;
     dirQuat(tmpQ, orient);
-    // cocon de la Souche qui mûrit : il bat, de plus en plus vite et fort, jusqu'à s'ouvrir
-    const ripe = def.key === "cocoon" && build >= 1 ? (buf[o + 5] & 0x3ff) / 1000 : -1;
-    const sc = ripe < 0 ? km.scale : km.scale * (1 + Math.sin(simT * (3 + 9 * ripe * ripe)) * (0.008 + 0.03 * ripe));
+    // bâtiment qui travaille (render/workAnim.ts) : allure de ses pièces mobiles ; organes de la Souche qui
+    // respirent, cocon qui bat de plus en plus vite et fort jusqu'à s'ouvrir
+    const wk = workPose(workAnims, km.built, def.cls, def.race, def.key === "cocoon", buf, o, bflags, build, upg, simT);
+    const sc = wk ? km.scale * wk.body : km.scale;
     // les hauteurs du mât sont en cases du monde : seul son plan est à l'échelle du tapis
     // frondaison ou racine-puits épuisée (plus d'herbe autour) : elle s'affaisse
     const wilt = def.cls === BClass.Organ && build >= 1 && bflags & BF.NO_INPUT ? 0.78 : 1;
@@ -400,7 +405,7 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
         // dépose ; 3 : à vide, elle revient ; 0 : elle attend à la prise.
         const sweep = ((buf[o + 6] & 3 || 2) * Math.PI) / 2;
         rot = sweep - Math.PI + (phase === 1 ? (-sweep * timer) / 6 : phase === 2 ? 0 : phase === 3 ? -sweep * (1 - timer / 6) : -sweep);
-      } else if (bflags & BF.WORKING && upg === 0) rot = performance.now() / 300;
+      } else if (wk && !p.work) rot = wk.spin;
       // EPPZ d'une ruine : il flotte en tournant tant qu'il n'est pas pris, puis disparaît
       const gone = p.mode === 4 && !(bflags & BF.WORKING) ? 0.001 : 1;
       const bobY = p.mode === 4 ? Math.sin(performance.now() / 500) * 0.06 : 0;
@@ -410,7 +415,7 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
         rot = 0;
         if (crane) tmpM2.premultiply(m4Crane.makeTranslation(p.crane === 2 ? crane.craneX * sc : 0, 0, crane.craneZ * sc));
       }
-      tmpM2.multiply(p.door ? doorMatrix(p.door, doorK, sc) : new THREE.Matrix4().makeRotationY(rot));
+      tmpM2.multiply(p.door ? doorMatrix(p.door, doorK, sc) : p.work && wk ? workMatrix(p.work, wk, sc, m4Work) : new THREE.Matrix4().makeRotationY(rot));
       tmpM2.scale(tmpS.set(sc * gone, sy * gone, sc * gone));
       const base = new THREE.Matrix4().compose(tmpV.set(cx, def.water ? e.map.waterLevel * HSCALE : y, cz), tmpQ, tmpS.set(1, 1, 1));
       base.multiply(tmpM2);
@@ -479,6 +484,8 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
         fx.chimney(cx + ventV.x, y + v.pos.y * sy, cz + ventV.z, v.kind, v.r * sc, dt);
       }
     }
+    // silo qui vient de tirer : vapeur hors du puits
+    workFx(wk, fx, cx, y + 0.65 * sy, cz, 0.7 * sc, dt);
     // chantier ou amélioration qui avance : soudure sur la charpente, poussière au pied (pas pour la Souche, qui pousse)
     if ((build < 1 || upg > 0) && dt > 0 && shown && def.race !== RACE_SOUCHE && def.cls !== BClass.Belt && def.cls !== BClass.Inserter && def.cls !== BClass.Rail) {
       if (e.siteWork.active(ref, build < 1 ? build : 1 + upg, simT)) {
