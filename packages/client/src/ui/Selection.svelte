@@ -33,6 +33,7 @@
   import { PRIO_BUTTONS, priorityNote, prioritySummary } from "../game/priority.ts";
   import { SURPLUS_BUTTONS, SURPLUS_KEEPS, surplusKeepShown, surplusRule, surplusSame, surplusSummary } from "../game/surplus.ts";
   import { STANCES, STANCE_HOLD, stanceBuilding, stanceTitle, stanceUnit } from "../game/stances.ts";
+  import { cargoGroups, rampButton } from "../game/soute.ts";
   /** geyser : « gisement » de vapeur, pour la centrale géothermique (voir sim/src/data.rs) */
   const GEYSER = 250;
 
@@ -1337,6 +1338,22 @@
         <div class="status build"><span class="led"></span>Livre {dv.item ? (d.items[dv.item]?.name.toLowerCase() ?? "un objet") : "sa soute"}{dv.x >= 0 ? ` au dépôt (${dv.x}, ${dv.y})` : ""}</div>
       {/if}
       {@const ud = d.units[ui.selUnits[0].kind]}
+      {#if ud.carry > 0 && ui.unitInfo.cargoKinds}
+        <!-- transport : unités à bord, par type (soute.ts) -->
+        {@const aboard = cargoGroups(ui.unitInfo.cargoKinds)}
+        <div class="row"><span class="kicker">À bord</span><span class="num small">{ui.unitInfo.cargoKinds.length} / {ud.carry}</span>{#if !aboard.length}<span class="dim small">· soute vide</span>{/if}</div>
+        {#if aboard.length}
+          <div class="groups">
+            {#each aboard as a}
+              <span class="grp aboard tip">
+                {#if sprite("units", d.units[a.kind].key)}<img src={sprite("units", d.units[a.kind].key)} alt="" />{:else}<span class="ab">{abbrev(d.units[a.kind].name)}</span>{/if}
+                <span class="cnt num">{a.count}</span>
+                <span class="tt"><b>{d.units[a.kind].name}</b> × <span class="num">{a.count}</span></span>
+              </span>
+            {/each}
+          </div>
+        {/if}
+      {/if}
       {#if ud.drones > 0 && ui.unitInfo.hold}
         <!-- constructeur : soute, drones, ce qui est à portée (voir drones.rs) -->
         {@const hold = ui.unitInfo.hold as number[]}
@@ -1360,6 +1377,14 @@
           {#if reach.some((n) => n > 0)}<div class="row wrap">{#each reach as n, i}{#if i > 0 && n > 0}<Item id={i} {n} size={16} />{/if}{/each}</div>{/if}
         {/if}
       {/if}
+    {/if}
+    {#if ui.ramps.n > 0 && ui.me >= 0}
+      <!-- Porte-faix : se baisser, rampe ouverte, ou se relever (soute.ts ; sim rampe.rs) -->
+      {@const rb = rampButton(ui.ramps.n, ui.ramps.down, ui.ramps.open)}
+      <div class="row">
+        <span class="kicker">Rampe</span><span class="small" class:good={ui.ramps.open === ui.ramps.n}>{rb.state}</span>
+        <button class="icon-btn" title={rb.title} onclick={() => client.rampSelected()}><Icon name="deploy" size={14} /> {rb.label} {#if keyOf("deploy")}<span class="key">{keyOf("deploy")}</span>{/if}</button>
+      </div>
     {/if}
     {#if ui.groupMods && total > 1}<Upgrades mi={ui.groupMods.info} refs={ui.groupMods.refs} />{/if}
     <div class="groups">
@@ -1610,6 +1635,7 @@
   .groups { display: flex; flex-wrap: wrap; gap: 4px; }
   .grp { position: relative; width: 50px; height: 50px; padding: 2px; display: grid; place-items: center; }
   .grp img { width: 42px; height: 42px; object-fit: contain; }
+  .aboard { border: 1px solid var(--line); background: rgba(255, 255, 255, 0.03); }
   .ab { font-weight: 700; font-size: 12px; }
   .cnt { position: absolute; right: 3px; bottom: 1px; font-size: 11px; color: #fff; text-shadow: 0 0 4px #000, 0 0 2px #000; }
   .cmds { display: flex; flex-wrap: wrap; gap: 4px; }

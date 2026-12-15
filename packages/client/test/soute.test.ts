@@ -1,0 +1,34 @@
+import { describe, expect, it } from "vitest";
+import { cargoGroups, hasRamp, rampButton } from "../src/game/soute.ts";
+
+describe("fiche d'un transport : passagers à bord", () => {
+  it("regroupe les passagers par type, dans l'ordre des types", () => {
+    expect(cargoGroups([7, 2, 7, 7, 2, 30])).toEqual([
+      { kind: 2, count: 2 },
+      { kind: 7, count: 3 },
+      { kind: 30, count: 1 },
+    ]);
+  });
+  it("soute vide : aucun groupe", () => {
+    expect(cargoGroups([])).toEqual([]);
+  });
+});
+
+describe("bouton de la rampe du Porte-faix", () => {
+  it("seul le Porte-faix a une rampe à baisser", () => {
+    expect(hasRamp("hauler")).toBe(true);
+    expect(hasRamp("transport")).toBe(false);
+    expect(hasRamp("siege_walker")).toBe(false);
+  });
+  it("le libellé suit l'état d'un Porte-faix seul", () => {
+    expect(rampButton(1, 0, 0)).toMatchObject({ lower: true, label: "Déployer", state: "debout" });
+    // en train de se baisser : le bouton le relève déjà
+    expect(rampButton(1, 1, 0)).toMatchObject({ lower: false, label: "Se relever", state: "se baisse…" });
+    expect(rampButton(1, 1, 1)).toMatchObject({ lower: false, label: "Se relever", state: "posé, rampe ouverte" });
+  });
+  it("plusieurs Porte-faix : il les baisse tant qu'il en reste un debout, puis les relève tous", () => {
+    expect(rampButton(3, 0, 0)).toMatchObject({ lower: true, label: "Déployer", state: "0 sur 3 posés" });
+    expect(rampButton(3, 2, 1)).toMatchObject({ lower: true, label: "Déployer", state: "1 sur 3 posés" });
+    expect(rampButton(3, 3, 3)).toMatchObject({ lower: false, label: "Se relever", state: "3 sur 3 posés" });
+  });
+});

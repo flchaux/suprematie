@@ -131,6 +131,9 @@ pub const O_SMOKE: i32 = 88;
 /// Bras réglés sur le surplus : [mode (0 prise ordinaire, 1 surplus seulement), réserve laissée à un stock (0 :
 /// inchangée, 1 à 9999), n, réf. de bras…] (voir buildings::set_surplus).
 pub const O_SET_SURPLUS: i32 = 89;
+/// Transport à rampe (Porte-faix) : se baisser, rampe ouverte, ou se relever : [état voulu (1 : posé, 0 : debout), n,
+/// unités…] (voir rampe.rs).
+pub const O_KNEEL: i32 = 90;
 
 /// Organismes de la Souche : se sacrifier dans une graine-mère en croissance : [drapeaux (bit 0 en file), réf. de
 /// la graine-mère, n, unités…] (voir souche::sacrifice).
@@ -254,6 +257,10 @@ pub(crate) fn give(w: &mut World, s: usize, queue: bool, o: Order) {
     if w.units.cold[s].orders.is_empty() {
         w.units.cold[s].best_dist = i32::MAX;
         w.units.cold[s].stuck = 0;
+        // transport à rampe qui se baissait sans ordre : l'ordre (même en file) annule la pose (rampe.rs)
+        if crate::rampe::lowering(w, s) {
+            w.units.cold[s].timer = 0;
+        }
     }
     if w.units.cold[s].orders.len() < 64 {
         w.units.cold[s].orders.push(o);
@@ -680,7 +687,18 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                         clear_orders(w, s);
                     } else {
                         give(w, s, false, Order::Enter { target: cid });
+                        // transport à rampe debout et sans ordre : il se baisse dès l'ordre, sa rampe est ouverte
+                        // quand les passagers arrivent (voir rampe.rs)
+                        crate::rampe::start(w, cs);
                     }
+                }
+            }
+        }
+        O_KNEEL => {
+            let down = c.next() != 0;
+            for id in units_list(&mut c) {
+                if let Some(s) = own_unit(w, p, id) {
+                    crate::rampe::order(w, s, down);
                 }
             }
         }

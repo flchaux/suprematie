@@ -92,6 +92,8 @@ export const O = {
   SMOKE: 88,
   /** bras réglés sur le surplus : [mode (0 prise ordinaire, 1 surplus seulement), réserve laissée à un stock (0 : inchangée), n, réf. de bras…] */
   SET_SURPLUS: 89,
+  /** transport à rampe (Porte-faix) : se baisser, rampe ouverte, ou se relever : [état voulu (1 : posé, 0 : debout), n, unités…] */
+  KNEEL: 90,
   KIT_SET: 67,
   KIT_ACTIVE: 68,
   KIT_APPLY: 69,
@@ -231,6 +233,10 @@ export function harvest(ids: number[], x: number, y: number, queue = false): Cmd
 }
 export function deploy(ids: number[]): Cmd {
   return [O.DEPLOY, ids.length, ...ids.map((x) => x | 0)];
+}
+/** transport à rampe (Porte-faix) : `down`, se baisser et ouvrir la rampe ; sinon se relever */
+export function kneel(ids: number[], down: boolean): Cmd {
+  return [O.KNEEL, down ? 1 : 0, ids.length, ...ids.map((x) => x | 0)];
 }
 /**
  * Transhumants : chenillards qui roulent jusqu'au point (x, y) (sous-unités, centre du module) et s'y
