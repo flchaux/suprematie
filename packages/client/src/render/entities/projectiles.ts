@@ -510,7 +510,9 @@ function muzzleOf(e: ProjHost, kind: number, wi: number): MuzzleAim | null {
   if (!km || !def) return null;
   const slot = weaponSlot(def.weapons, wi);
   const mod = slot.rank < 0 ? e.data.mods.find((m) => m.host === kind && m.weapon[1] === wi) : undefined;
-  const k = slot.rank >= 0 ? String(slot.rank) : mod ? mod.key : "0";
+  // (Chimère de la Souche : arme d'un trait, bouches de ses pièces « si:t_clé#… »)
+  const trait = slot.rank < 0 && !mod ? e.data.chimera?.traits.find((t) => t.weapon === wi) : undefined;
+  const k = slot.rank >= 0 ? String(slot.rank) : mod ? mod.key : trait ? "t_" + trait.key : "0";
   const sc = km.scale;
   const flat = (ps: THREE.Vector3[]) => {
     const out = new Float32Array(ps.length * 3);

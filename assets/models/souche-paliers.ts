@@ -17,6 +17,7 @@
 // membrane (le jeu dessine lui-même la bulle de son bouclier).
 import type { ColorName, Model, Part, Vec3 } from "./types.ts";
 import { SOUCHE_GIANT_MODELS } from "./souche-geants.ts";
+import { SOUCHE_CHIMERA_MODELS } from "./souche-chimere.ts";
 import { SOUCHE_SYLVAN_BUILDING_MODELS, SOUCHE_SYLVAN_UNIT_MODELS } from "./souche-sylve.ts";
 import { D, Rx, Rz, SIX_PATTES, add, along, app, bille, blob, chaine, corne, effile, eul, feuille, frame, grappe, lame, mandibules, meridien, mul, plaque, pol, r3, racine, respire, sixPattes, sub, tentacule, tertre, unit, V, vivants, yeux } from "./souche.ts";
 
@@ -499,6 +500,8 @@ export const SOUCHE_TIER_UNIT_MODELS: Record<string, Model> = {
   ...SOUCHE_GIANT_MODELS,
   // Sylve errante et sangsue (souche-sylve.ts)
   ...SOUCHE_SYLVAN_UNIT_MODELS,
+  // Chimère et son cocon (souche-chimere.ts)
+  ...SOUCHE_CHIMERA_MODELS,
 };
 
 export const SOUCHE_TIER_BUILDING_MODELS: Record<string, Model> = {

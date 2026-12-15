@@ -65,7 +65,8 @@ pub const STILL_BIT: u32 = 0x8000;
 
 #[inline]
 pub fn is_chrysalis(kind: u16) -> bool {
-    matches!(kind, U_CHRYSALIS | U_CHRYSALIS_L)
+    // (cocon de la Chimère : même conduite, voir chimere.rs)
+    matches!(kind, U_CHRYSALIS | U_CHRYSALIS_L | U_CHIMERA_COCOON)
 }
 
 /// Forme supérieure d'un organisme, s'il en a une.
@@ -206,6 +207,10 @@ fn progress(w: &World, s: usize, to: u16) -> (u32, u32) {
 /// Un tick d'une chrysalide (appelé par `units::update_units` à la place des ordres et des armes) : sur son
 /// terreau, elle mûrit d'un tick ; hors du terreau, elle dort.
 pub fn tick(w: &mut World, s: usize) {
+    if w.units.kind[s] == U_CHIMERA_COCOON {
+        crate::chimere::tick_cocoon(w, s);
+        return;
+    }
     let Some((_, to)) = content(w, s) else { return };
     if soil(w, s) == 0 {
         return;
@@ -236,6 +241,9 @@ pub fn emerge(w: &mut World, s: usize, to: u16) {
 /// Tampon de rendu : maturation d'une chrysalide (‰), avec STILL_BIT si elle ne progresse pas (endormie hors du
 /// terreau).
 pub fn view(w: &World, s: usize) -> u32 {
+    if w.units.kind[s] == U_CHIMERA_COCOON {
+        return crate::chimere::view(w, s);
+    }
     let Some((_, to)) = content(w, s) else { return STILL_BIT };
     let (p, total) = progress(w, s, to);
     let still = soil(w, s) == 0;

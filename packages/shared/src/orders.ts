@@ -105,6 +105,8 @@ export const O = {
   WATER: 72,
   /** Souche : métamorphose, l'organisme se met en cocon et mûrit en sa forme supérieure : [n, unités…] */
   METAMORPH: 75,
+  /** Souche : fusion en Chimère de trois à cinq organismes vétérans : [n, unités…] (sim/src/chimere.rs) */
+  FUSE: 91,
   /** Industriels : une gare achète un train blindé : [réf. de la gare, réf. de la gare d'arrivée, wagons antiaériens, wagons canons] */
   TRAIN: 73,
   /** Transhumants : épave ramenée par le mécano : [réf. de l'atelier, numéro de l'épave, action (0 réparer, 1 annuler, 2 supprimer)] */
@@ -414,6 +416,10 @@ export function launchSmoke(ids: number[]): Cmd {
 }
 export function metamorph(ids: number[]): Cmd {
   return [O.METAMORPH, ids.length, ...ids.map((x) => x | 0)];
+}
+/** Souche : les organismes vétérans sélectionnés (trois à cinq) se rejoignent et fusionnent en une Chimère. */
+export function fuse(ids: number[]): Cmd {
+  return [O.FUSE, ids.length, ...ids.map((x) => x | 0)];
 }
 export function water(refs: number[], pct: number): Cmd {
   return [O.WATER, Math.max(0, Math.min(200, Math.round(pct))), refs.length, ...refs.map((r) => r | 0)];

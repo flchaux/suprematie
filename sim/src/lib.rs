@@ -29,6 +29,7 @@ pub mod grid;
 pub mod liaisons;
 pub mod logistics;
 pub mod metamorphose;
+pub mod chimere;
 pub mod morsure;
 pub mod missiles;
 pub mod map;
@@ -889,6 +890,8 @@ mod soil_tests;
 mod ponte_tests;
 #[cfg(test)]
 mod metamorphose_tests;
+#[cfg(test)]
+mod chimere_tests;
 #[cfg(test)]
 mod profondeur_tests;
 #[cfg(test)]

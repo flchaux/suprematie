@@ -5,6 +5,7 @@ import { Sim } from "../../shared/src/sim.ts";
 import type { GameData } from "../../shared/src/data.ts";
 import type { BufferGeometry } from "three/webgpu";
 import { buildModel, condShown, isStateKey, isVariantKey, modelTop, parseCond, variantOf, withVariant } from "../src/models/generator.ts";
+import { isChimeraKey } from "../../shared/src/chimere.ts";
 import { UNIT_MODELS } from "../../../assets/models/units.ts";
 import { BUILDING_MODELS } from "../../../assets/models/buildings.ts";
 
@@ -35,7 +36,8 @@ describe("modèles", () => {
         for (const t of c?.all ?? []) {
           for (const k of t.keys) {
             // (« vN » : variante de l'unité, « attele » : chenillard attelé ; pas des améliorations)
-            expect(keys.has(k) || isVariantKey(k) || isStateKey(k), `${key} : ${k}`).toBe(true);
+            // (Chimère de la Souche : pièces de ses traits, « t_acide »… : voir chimere.test.ts)
+            expect(keys.has(k) || isVariantKey(k) || isStateKey(k) || (key === "chimera" && isChimeraKey(k)), `${key} : ${k}`).toBe(true);
             if (c!.on && t.on) shown.add(k);
           }
         }

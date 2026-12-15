@@ -74,7 +74,9 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   sauvegarde plus ancienne se recharge sans lave (ses bâtiments et ses unités ont pu être posés là où elle serait).
 /// - 35 : ponte de l'ichneumon de la Souche (`UnitCold::parasite`, `parasite_by`, à la fin ; voir essaim.rs) ; aucune
 ///   unité parasitée dans une sauvegarde plus ancienne.
-pub const VERSION: u32 = 35;
+/// - 37 : Souche : fusions en Chimère (`World::chimeras`, à la fin du fichier : rassemblements, cocons et traits des
+///   Chimères ; voir chimere.rs) ; aucune dans une sauvegarde plus ancienne. (Pas de format 36.)
+pub const VERSION: u32 = 37;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])
@@ -139,6 +141,9 @@ pub fn write(w: &World, version: u32, team_stock: &[[i32; crate::data::NUM_ITEMS
     }
     if version >= 30 {
         w.smokes.ser(&mut o);
+    }
+    if version >= 37 {
+        w.chimeras.ser(&mut o);
     }
     o.buf
 }
@@ -261,6 +266,9 @@ fn read_world(r: &mut R) -> Option<(World, Vec<[i32; crate::data::NUM_ITEMS]>)> 
     }
     if r.version >= 30 {
         w.smokes = Ser::de(r);
+    }
+    if r.version >= 37 {
+        w.chimeras = Ser::de(r);
     }
     Some((w, team_stock))
 }

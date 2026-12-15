@@ -99,6 +99,13 @@ export const TU = { ABOARD: 0, OUT: 1, RETURN: 2, LOST: 3, CONVERT: 4 } as const
 export const CAR = { STOWED: 0, OUT: 1, LOST: 2 } as const;
 /** Gabarits d'équipement par type d'unité (sim/src/gabarits.rs). */
 export const KITS = 3;
+export interface ChimeraData {
+  min: number; max: number; lvl: number; base: number; per: number;
+  hpPct: number; hpMin: number; hpMax: number; dmgMin: number; dmgSlope: number; dmgRef: number; dmgMax: number;
+  traits: { key: string; name: string; weapon: number }[];
+  families: [number, number][];
+  cocoon: number; chimera: number;
+}
 export interface GameData {
   /** cartes dessinées (sim/src/cartes.rs) : le double est DRAWN_MAPS (protocol.ts) */
   maps?: { key: string; name: string; desc: string }[];
@@ -129,6 +136,11 @@ export interface GameData {
   /** règles de débit hors des tables (sim `data::prod_json`, wiki en ligne) : ticks par objet extrait à vitesse 100, débit
    * des gisements de minerai (‰), foreuse nomade sur gisement neuf (×), puits d'hydrocarbure (réserve, plancher ‰),
    * contenu d'un gisement de minerai par niveau de Forage profond et facteur du fer, puretés (%), bornes de la cadence (%) */
+  /** Souche : Chimère (sim/src/chimere.rs, data_json) : organismes d'une fusion au moins et au plus, vétérance exigée,
+   * incubation (ticks : base, plus par sacrifié au-delà du minimum), points de vie (% de la somme, plancher, plafond),
+   * dégâts (%, plancher, pente par dmgRef points de vie, plafond), traits (clé, nom, arme qu'il donne ou -1), familles
+   * ([type d'unité, trait]), types du cocon et de la Chimère */
+  chimera?: ChimeraData;
   prod?: { extractTicks: number; oreSpeed: number; drillFresh: number; wellReserve: number; wellFloor: number; oreReserve: number[]; ironFactor: number; purity: number[]; clock: [number, number] };
   /** dépôts : plafond par objet et par niveau, amélioration, filtres de sortie ; drones de ravitaillement
    * (objets par voyage, vitesse), drones et rayon des usines, rayon « à portée » (paiements immédiats, affichage) */

@@ -13,7 +13,7 @@ import { legMatrix } from "../legChain.ts";
 import { bodyTilt, footLift, footprint, splayDip, tiltQuat } from "../footing.ts";
 import { anklePeel } from "../bipedPose.ts";
 import { BIPED_POSE, bipedFrame, bipedRig, limbMatrix, ROLE_ARM_D, UPPER } from "../bipedRig.ts";
-import { biteMatrix, bitePhase, breathScale } from "../creatures.ts";
+import { biteMatrix, bitePhase, breathScale, pulseScale } from "../creatures.ts";
 import { boardPose, doorAt, doorLive, EGG_GAP, emergePose, EXIT_GAP, exitTime, pathLength, type ExitPose } from "../sorties.ts";
 import { setTeamColor } from "../materials.ts";
 import { groundHeight, HSCALE } from "../terrain.ts";
@@ -57,6 +57,11 @@ const POSE: ExitPose = { x: 0, y: 0, z: 0, dir: 0, scale: 1, waiting: false };
 const END = { x: 0, y: 0, z: 0 };
 /** Avions, navires, fûts qui visent en hauteur (vehicles.ts) : emplacement de l'unité (-1 : rien), houle. */
 const VEH = { slot: -1, dy: 0 };
+
+/** Taille (part de celle du modèle) d'une Chimère ou de son cocon de `n` sacrifiés (3 à 5). */
+export function chimeraScale(n: number): number {
+  return 0.86 + 0.07 * (Math.min(5, Math.max(3, n)) - 3);
+}
 
 /** Unités de l'image : icône en vue stratégique ou au radar, sinon modèle animé et ses repères. */
 export function drawUnits(e: Entities, ctx: FrameCtx): void {
@@ -300,7 +305,8 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       if (dt > 0 && Math.random() < dt * 3) fx.dirt(x + Math.cos(facing) * 0.55, z + Math.sin(facing) * 0.55, 0.3);
     }
     // fouisseur enterré : seules les épines de son dos dépassent ; la terre vole quand il s'enterre ou surgit
-    if (def.key === "burrower") {
+    // (Chimère aux griffes fouisseuses : de même, seuls ses piquants et son échine dépassent)
+    if (def.key === "burrower" || def.key === "chimera") {
       bob -= (st.dep ?? 0) * km.height * BURIED_DEPTH;
       if (Math.abs(depT - (st.dep ?? 0)) > 0.02 && Math.random() < dt * 20) fx.dirt(x, z, 0.8);
     }
@@ -391,7 +397,9 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     st.ly = y + bob;
     // portes du modèle (« porte|… ») : ouvertes quand une unité en sort ou y monte
     const doorK = km.hasDoor && e.doors.length ? doorAt(e.doors, kind, true, x, z, simT, 3) : 0;
-    const sc = km.scale * (0.05 + 0.95 * emerge) * grow * exitK;
+    // Chimère et son cocon : taille selon le nombre de sacrifiés (cinq : la taille du modèle ; trois : 86 %)
+    const chim = def.key === "chimera" || def.key === "chimera_cocoon" ? chimeraScale(e.modViews.get(id)?.n ?? 5) : 1;
+    const sc = km.scale * (0.05 + 0.95 * emerge) * grow * exitK * chim;
     // les origines des pivots sont à l'échelle du modèle : elles suivent l'unité quand elle grandit
     const og = sc / km.scale;
     if (tilt) tmpQ.premultiply(tiltQuat(facing, tilt, tmpQ3));
@@ -439,8 +447,8 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         // mâchoire ou mandibule : elle s'ouvre au tir ou à la morsure, puis se referme d'un coup sec (render/creatures.ts)
         biteMatrix(tmpM2, p.bite, p.origin, km.turretAt, st.torso, bitePhase(simT - (st.hit ?? -9)), og);
       } else if (p.breath) {
-        // ventre ou sac qui respire, chaque unité à son rythme (render/creatures.ts)
-        const b = breathScale(simT, id);
+        // ventre ou sac qui respire, chaque unité à son rythme ; poche ou outre qui bat comme un cœur (render/creatures.ts)
+        const b = p.pulse ? pulseScale(simT, id) : breathScale(simT, id);
         tmpM2.multiply(tmpM3.makeScale(b, b, b));
       } else if (p.wheel > 0) {
         // roue : elle tourne avec la distance parcourue

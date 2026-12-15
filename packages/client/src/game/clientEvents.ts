@@ -4,7 +4,7 @@
 // Méthodes de GameClient (client.ts) sorties en fonctions libres : le client est leur premier paramètre, `c`
 // (`gc` dans les fonctions qui ont déjà une variable `c`).
 import * as THREE from "three/webgpu";
-import { EV, BClass, Layer, RACE_SOUCHE, RACE_TRANSH, WORM_PHASE, INVASION_PHASE, ORE_LOW_FLAG } from "@supreme/shared";
+import { EV, BClass, Layer, RACE_SOUCHE, RACE_TRANSH, WORM_PHASE, INVASION_PHASE, ORE_LOW_FLAG, CHIMERA_PHASE } from "@supreme/shared";
 import type { Frame } from "@supreme/shared";
 import { groundHeight } from "../render/terrain.ts";
 import { buildingDied, unitDied } from "../render/entities/deaths.ts";
@@ -21,6 +21,7 @@ import { TILE } from "./clientConsts.ts";
 import type { JEvent } from "./journal.ts";
 import { energyMessage } from "./energyAlerts.ts";
 import { linkFailText } from "./linkFail.ts";
+import { fuseRefusalText } from "./chimere.ts";
 
 // ---------- pings ----------
 /** Signale un point (cases) à son équipe ; dans une démo, seulement à soi. */
@@ -375,6 +376,39 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
           sfx.hatch(near(x, z), pan(x, z));
         }
         if (owner === ui.me) pushMessage(`Métamorphose achevée : ${gc.data!.units[to]?.name ?? "un organisme"} est sorti de sa chrysalide`, "good");
+        break;
+      }
+      case EV.FUSE_REFUSED:
+        // fusion en Chimère refusée : recherche, nombre, vétérance, terreau
+        if (a !== ui.me) break;
+        pushMessage(fuseRefusalText(gc.data!, c, d, e), "alert");
+        sfx.error();
+        break;
+      case EV.CHIMERA: {
+        // fusion en Chimère : le cocon se forme (les sacrifiés s'y dissolvent), la Chimère en sort (le cocon crève en
+        // gerbe, elle sort en grandissant et rugit), ou le rassemblement est abandonné
+        const x = a / TILE, z = c / TILE;
+        const phase = d & 15, n = (d >> 4) & 7, owner = e & 0xff;
+        const mine = owner === ui.me;
+        if (phase === CHIMERA_PHASE.COCOON) {
+          if (seen(x, z)) {
+            fx?.hatch(x, groundHeight(gc.map!, x, z) + 0.6, z, 5, true);
+            sfx.hatch(near(x, z), pan(x, z));
+          }
+          if (mine) pushMessage(`Fusion : ${n} organismes se fondent dans un cocon`, "good");
+        } else if (phase === CHIMERA_PHASE.BORN) {
+          if (seen(x, z)) {
+            sc.entities?.addHatch(x, z, gc.data!.chimera?.cocoon ?? -1, owner, (((e >> 8) & 0xffff) * Math.PI * 2) / 65536, f.tick);
+            fx?.hatch(x, groundHeight(gc.map!, x, z) + 1, z, 8, true);
+            fx?.hatch(x, groundHeight(gc.map!, x, z) + 0.3, z, 5, true);
+            fx?.warp(x, z);
+            sfx.hatch(near(x, z), pan(x, z));
+            sfx.roar(near(x, z), pan(x, z));
+          }
+          if (mine || seen(x, z)) note(gc, { kind: "chimera", tick, x, z, who: owner });
+          pushMessage(mine ? "Le cocon s'est ouvert : une Chimère est née" : "Une Chimère ennemie vient de naître", mine ? "good" : "alert");
+          gc.alertPos = { x, z };
+        } else if (mine) pushMessage(`Fusion abandonnée : il ne reste que ${n} organisme${n > 1 ? "s" : ""} au rendez-vous`, "alert");
         break;
       }
       case EV.SACRIFICE: {

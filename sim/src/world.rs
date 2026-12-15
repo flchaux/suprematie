@@ -326,6 +326,9 @@ pub enum Order {
     /// pisteur des Transhumants : rouler jusqu'à la case (x, y) et y planter une balise sismique (voir
     /// guerilla::plant_step)
     PlantBeacon { x: i32, y: i32 },
+    /// organisme de la Souche : rejoindre le point (x, y) (sous-unités) d'une fusion en Chimère et y attendre les
+    /// autres (voir chimere.rs)
+    Fuse { x: i32, y: i32 },
 }
 
 impl Order {
@@ -359,6 +362,7 @@ impl Order {
             Order::Gather => 26,
             Order::LayMines { .. } => 27,
             Order::PlantBeacon { .. } => 28,
+            Order::Fuse { .. } => 29,
         }
     }
 }
@@ -424,7 +428,7 @@ impl Ser for Order {
                 by.ser(w);
                 k.ser(w);
             }
-            Order::PlantBeacon { x, y } => {
+            Order::PlantBeacon { x, y } | Order::Fuse { x, y } => {
                 x.ser(w);
                 y.ser(w);
             }
@@ -471,6 +475,7 @@ impl Ser for Order {
             26 => Order::Gather,
             27 => Order::LayMines { ax: i(r), ay: i(r), bx: i(r), by: i(r), k: u16::de(r) },
             28 => Order::PlantBeacon { x: i(r), y: i(r) },
+            29 => Order::Fuse { x: i(r), y: i(r) },
             _ => Order::Enter { target: u(r) },
         }
     }
@@ -988,6 +993,9 @@ pub struct World {
     pub hulk_seq: u32,
     /// Transhumants : nuages de fumigènes, par fin croissante (voir guerilla.rs ; sauvegardés, format 30)
     pub smokes: Vec<crate::guerilla::Smoke>,
+    /// Souche : fusions en Chimère (rassemblements, cocons, Chimères nées), par création (voir chimere.rs ; sauvegardées,
+    /// format 37)
+    pub chimeras: Vec<crate::chimere::Chimera>,
 }
 
 impl World {
@@ -1133,6 +1141,7 @@ impl World {
             hulks: Vec::new(),
             hulk_seq: 0,
             smokes: Vec::new(),
+            chimeras: Vec::new(),
         };
         w.wear = vec![0; w.map.spots.len()];
         for p in 0..np {
@@ -1318,7 +1327,9 @@ impl World {
     /// Points de vie maximum d'une unité (vétérance comprise).
     #[inline]
     pub fn max_hp(&self, s: usize) -> i32 {
-        let base = udef(self.units.kind[s]).hp * (100 + 10 * self.units.cold[s].lvl as i32) / 100;
+        // (Chimère de la Souche : ses points de vie viennent de sa fusion)
+        let hp = if self.units.kind[s] == U_CHIMERA { crate::chimere::base_hp(self, s) } else { udef(self.units.kind[s]).hp };
+        let base = hp * (100 + 10 * self.units.cold[s].lvl as i32) / 100;
         let m = self.race_hp_mult(self.units.owner[s], self.units.kind[s]);
         if m == 1000 {
             base
@@ -1434,6 +1445,7 @@ impl World {
         crate::units::update_units(self);
         crate::essaim::update_units(self);
         crate::sangsue::update(self);
+        crate::chimere::update(self);
         crate::souche::regen_organs(self);
         crate::transhumants::update(self);
         crate::mecano::update(self);

@@ -107,6 +107,9 @@ export const UNIT_DESCS: Record<string, string> = {
   // organismes qui changent l'économie (voir sim/src/sylve.rs, sim/src/sangsue.rs)
   sylvan: "Arbre géant qui marche, sans arme. Enracinée, c'est une graine-mère provisoire : terreau, réseau et ponte ; déracinée, ce qu'elle laisse dépérit en 2 min. Deux au plus.",
   leech: "Se fixe sur un générateur, une centrale, un poteau ou un bouclier ennemi : sa zone perd un quart de sa puissance et nourrit vos réseaux ; vide les boucliers. Fixée, elle ne bouge plus.",
+  // Chimère : fusion d'organismes vétérans (voir sim/src/chimere.rs)
+  chimera: "Fusion de trois à cinq organismes vétérans : un trait par famille sacrifiée, et leur puissance réunie.",
+  chimera_cocoon: "Cocon où fusionnent les organismes sacrifiés. Dort hors du terreau ; détruit, tout est perdu.",
   // œufs pondus par les graines-mères (voir sim/src/ponte.rs)
   egg_s: "Puise son prix dans le réseau, puis éclot. Détruit, ce qu'il a puisé est perdu.",
   egg_m: "Puise son prix dans le réseau, puis éclot. Détruit, ce qu'il a puisé est perdu.",

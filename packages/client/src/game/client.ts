@@ -334,6 +334,7 @@ export class GameClient {
   deploySelected(): void { Orders.deploySelected(this); }
   rampSelected(): void { Orders.rampSelected(this); }
   metamorphSelected(): void { Orders.metamorphSelected(this); }
+  fuseSelected(): void { Orders.fuseSelected(this); }
   towSelected(): boolean { return Orders.towSelected(this); }
   untowSelected(): void { Orders.untowSelected(this); }
   gatherSelected(): void { Orders.gatherSelected(this); }

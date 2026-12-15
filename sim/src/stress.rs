@@ -1068,6 +1068,10 @@ pub fn essaim_demo() -> World {
             }
         }
     }
+    // Chimères (voir chimere.rs) : une cuirassée à dards, vrilles et crocs au troisième rang, et un cocon à moitié mûr
+    // (cracheur, vessie, nourrice) sur le câble est
+    crate::chimere::spawn_demo(&mut w, 0, &[U_SHELL, U_CRUSHER, U_DART, U_VINE, U_GNAWER], (hx + 27) * TILE, (hy - 15) * TILE, None);
+    crate::chimere::spawn_demo(&mut w, 0, &[U_SPITTER, U_BURSTER, U_NURSE], (hx + 19) * TILE + TILE / 2, (hy + 3) * TILE + TILE / 2, Some(50));
     // des chars arrivent de l'est ; des vessies et des cracheurs les attendent
     for k in 0..6 {
         let id = w.spawn_unit(U_LIGHT_TANK, 1, (hx + 46) * TILE, (hy - 4 + 2 * k) * TILE);

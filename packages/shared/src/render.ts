@@ -80,6 +80,9 @@ export const EV = {
    * 3 pas assez vétéran, organismes refusés, type du premier) ; chrysalide éclose (x, y, type de la chrysalide | forme supérieure << 8,
    * joueur | orientation << 8) */
   MORPH_REFUSED: 65, EMERGE: 66,
+  /** Souche : fusion en Chimère refusée (joueur, raison FUSE_REFUSAL, organismes en cause, type du premier) ; fusion
+   * (x, y, phase CHIMERA_PHASE | sacrifiés << 4, joueur | orientation << 8) ; sim/src/chimere.rs */
+  FUSE_REFUSED: 122, CHIMERA: 123,
   /** Transhumants : amélioration installée : (joueur, amélioration, x, y) ; tourelle d'Arche détruite : (joueur, x, y, type d'unité) ; surcharge de l'Arche : (x, y, joueur) */
   MOD_DONE: 70, TURRET_LOST: 71, ARK_BOOST: 72, CAR_LOST: 73,
   /** Transhumants : un chenillard commence à se déployer ou un module à se replier (x, y, type d'unité, joueur | phase << 8 : 1 déploiement, 2 repli) */
@@ -120,6 +123,10 @@ export const EV = {
    * défense, x, y du missile, sa hauteur au-dessus du sol en 1/256 de case) */
   TAC_INTERCEPT: 114,
 } as const;
+/** Raisons de EV.FUSE_REFUSED (R_… dans sim/src/chimere.rs). */
+export const FUSE_REFUSAL = { FEW: 1, MANY: 2, LEVEL: 3, TECH: 4, SOIL: 5 } as const;
+/** Phases de EV.CHIMERA : cocon formé, Chimère née, rassemblement abandonné. */
+export const CHIMERA_PHASE = { COCOON: 0, BORN: 1, FAILED: 2 } as const;
 /** Drapeau de l'indice du gisement dans EV.ORE_EMPTY : presque épuisé, pas encore vide (sim gisements.rs). */
 export const ORE_LOW_FLAG = 1 << 24;
 /**
@@ -399,14 +406,21 @@ export function parseBotDump(buf: Int32Array): BotView {
   return { tick: buf[0], players, units, buildings, wrecks, winner: buf[5], worms };
 }
 
-/** Améliorations d'une unité ou d'un module : installées (une par emplacement, 0 : rien) et en cours d'installation (0 : aucune). */
-export interface ModView { mods: number[]; job: number }
+/** Améliorations d'une unité ou d'un module : installées (une par emplacement, 0 : rien) et en cours d'installation (0 : aucune).
+ * Cocon ou Chimère de la Souche (même liste, sim chimere::view_words) : `traits` (niveaux, deux bits par trait) et `n` (sacrifiés). */
+export interface ModView { mods: number[]; job: number; traits?: number; n?: number }
+/** Drapeau (troisième mot) d'une entrée de cocon ou de Chimère dans la liste des améliorations. */
+export const CHIMERA_VIEW_FLAG = 1 << 31;
 /** Améliorations de l'image, par référence (identifiant d'unité ou référence de bâtiment). */
 export function frameMods(f: Frame): Map<number, ModView> {
   const m = new Map<number, ModView>();
   for (let i = 0, o = f.modOff; i < f.nMods; i++, o += MOD_WORDS) {
     const lo = f.buf[o + 1];
     const hi = f.buf[o + 2];
+    if (hi & CHIMERA_VIEW_FLAG) {
+      m.set(f.buf[o] >>> 0, { mods: [], job: 0, traits: lo & 0xffff, n: (lo >>> 16) & 7 });
+      continue;
+    }
     m.set(f.buf[o] >>> 0, { mods: [lo & 255, (lo >>> 8) & 255, (lo >>> 16) & 255, lo >>> 24, hi & 255], job: (hi >>> 8) & 255 });
   }
   return m;

@@ -28,6 +28,7 @@
   import { isHarvester } from "../game/harvest.ts";
   import { ferryText } from "../game/ferryRoutes.ts";
   import { unitStats, fmtStat, fmtRange } from "../game/unitStats.ts";
+  import { chimeraLines, fuseState } from "../game/chimere.ts";
   import UnitStats from "./UnitStats.svelte";
   import Requests from "./Requests.svelte";
   import { wallGain, wallUpgradeOf } from "../game/wallUpgrade.ts";
@@ -89,6 +90,8 @@
     });
     return `Métamorphose : gratuite pour un organisme assez vétéran, en cocon sur votre terreau seulement, immobile et sans arme, garde sa vétérance\n${lines.join("\n")}`;
   });
+  // Souche : fusion en Chimère de la sélection (trois à cinq organismes vétérans ; game/chimere.ts)
+  const fuse = $derived(d ? fuseState(d, ui.selUnits, hasTechUI) : null);
   /** Raison d'un refus, pour un organisme seul (fiche de la simulation) ; "" : possible. */
   const morphWhy = $derived.by(() => {
     const m = ui.unitInfo?.morph;
@@ -1348,6 +1351,22 @@
         {#if eg.wait}<div class="status warn"><span class="led"></span>En attente : pas de sève ou de sels à puiser dans le réseau</div>{/if}
         <div class="upbar"><span style="width: {100 - (eg.left / Math.max(1, eg.total)) * 100}%"></span></div>
       {/if}
+      {#if ui.unitInfo.chimera?.traits}
+        <!-- cocon ou Chimère de la Souche : nom composé, traits et niveaux, sacrifiés d'origine, puissance -->
+        {@const ci = ui.unitInfo.chimera}
+        {@const cl = chimeraLines(d, ci)}
+        <div class="row"><b>{cl.name}</b></div>
+        <div class="row small"><span class="kicker">Traits</span> {cl.traits || "aucun : une morsure"}</div>
+        {#if cl.from}<div class="row small"><span class="kicker">Fusion de</span> {cl.from}</div>{/if}
+        {#if cl.power}<div class="row small dim">{cl.power}</div>{/if}
+        {#if ci.total}
+          <div class="row small"><span class="kicker">Cocon</span> <span class="num">{ci.sleep ? "endormi" : `éclosion dans ${dur(ci.left ?? 0)}`}</span></div>
+          {#if ci.sleep}<div class="status warn"><span class="led"></span>Endormi : plus de terreau sous lui. Il reprendra quand le terreau reviendra</div>{/if}
+          <div class="upbar"><span style="width: {100 - ((ci.left ?? 0) / Math.max(1, ci.total)) * 100}%"></span></div>
+        {/if}
+      {:else if ui.unitInfo.chimera?.gather}
+        <div class="row small"><span class="kicker">Fusion</span> en route vers le rendez-vous ({ui.unitInfo.chimera.gather} organismes)</div>
+      {/if}
       {#if ui.unitInfo.morph?.from !== undefined}
         <!-- chrysalide de la Souche : la forme qui y mûrit, le temps avant l'éclosion -->
         {@const mo = ui.unitInfo.morph}
@@ -1490,6 +1509,7 @@
           <button class="cmd" class:off={dens.have >= dens.max} onclick={() => client.tameMode()} title="Apprivoiser un nid ({dens.have} / {dens.max}) : 30 s tout près, sans frapper"><Icon name="tame" size={17} /><span class="key">{keyOf("tame")}</span></button>
         {/if}
         {#if morphs}<button class="cmd" class:off={!!morphWhy} onclick={() => client.metamorphSelected()} title={morphWhy ? `${morphWhy}\n${morphTitle}` : morphTitle}><Icon name="dna" size={17} /></button>{/if}
+        {#if fuse?.show}<button class="cmd" class:off={!fuse.ok} onclick={() => client.fuseSelected()} title={fuse.why ? `${fuse.why}\n${fuse.title}` : fuse.title}><Icon name="fuse" size={17} /></button>{/if}
         {#if has("t_mine_cart")}
           {@const gm = ui.unitInfo?.guerilla}
           <button class="cmd" class:off={total === 1 && (gm?.mines ?? 0) === 0} onclick={() => client.minesMode()} title={`Poser des mines : cliquez le début, puis la fin du tracé ; une mine à charge creuse toutes les trois cases, tant qu'il en a (Maj : en file)${total === 1 && gm ? `\nÀ bord : ${gm.mines} / ${gm.minesMax}` : ""}\nRecharge à l'arrêt près d'une soute, de l'Arche ou d'un atelier : une mine toutes les 5 s, payée sur place`}><Icon name="mine" size={17} /><span class="key">{keyOf("layMines")}</span></button>
