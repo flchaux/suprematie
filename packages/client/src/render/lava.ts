@@ -50,13 +50,13 @@ export function buildLava(map: MapData): THREE.Mesh | null {
   // croûte : deux bruits qui dérivent lentement ; fissures le long des passages à zéro du premier
   const n1 = mx_noise_float(vec3(p2.mul(0.42), time.mul(0.035)));
   const n2 = mx_noise_float(vec3(p2.mul(1.35).add(vec2(time.mul(0.02), time.mul(-0.013))), time.mul(0.06)));
-  const crack = float(1).sub(smoothstep(0.02, 0.16, n1.abs().add(n2.mul(0.04))));
-  const crust = smoothstep(-0.15, 0.35, n2.mul(0.6).add(n1.mul(0.35)).add(float(1).sub(deep).mul(0.55)));
+  const crack = float(1).sub(smoothstep(0.012, 0.075, n1.abs().add(n2.mul(0.03))));
+  const crust = smoothstep(-0.3, 0.05, n2.mul(0.6).add(n1.mul(0.35)).add(float(1).sub(deep).mul(0.55)));
   // lueur qui respire, décalée d'une plaque à l'autre
   const pulse = sin(time.mul(0.8).add(n1.mul(5))).mul(0.12).add(0.88);
-  const hot = mix(vec3(0.95, 0.22, 0.03), vec3(1.0, 0.62, 0.16), crack.mul(deep.mul(0.6).add(0.4)));
-  const glow = hot.mul(pulse).mul(float(1.25).add(crack.mul(0.5)));
-  const crustCol = mix(vec3(0.06, 0.045, 0.04), vec3(0.16, 0.07, 0.04), n2.mul(0.5).add(0.5).mul(0.6));
+  const hot = mix(vec3(0.85, 0.15, 0.02), vec3(1.0, 0.5, 0.1), crack.mul(deep.mul(0.6).add(0.4)));
+  const glow = hot.mul(pulse).mul(float(1.0).add(crack.mul(0.4)));
+  const crustCol = mix(vec3(0.035, 0.028, 0.025), vec3(0.11, 0.045, 0.025), n2.mul(0.5).add(0.5).mul(0.6));
   const lava = mix(glow, crustCol, crust.mul(float(1).sub(crack.mul(0.9))));
   // liseré : un trait sombre au bord même, puis de la roche brûlée qui s'efface vers le sol
   const edge = smoothstep(0.42, 0.5, mk).mul(float(1).sub(smoothstep(0.5, 0.58, mk)));
