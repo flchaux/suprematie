@@ -181,6 +181,7 @@ pub fn start(w: &mut World, s: usize, to: u16) {
     c.pack_fuel = 0;
     c.wtarget = [NONE; 2];
     c.cooldown = [0; 2];
+    c.reload.clear();
     c.salvo_left = [0; 2];
     c.stun = 0;
     c.deployed = false;

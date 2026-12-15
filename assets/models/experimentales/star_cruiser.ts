@@ -3,7 +3,8 @@
 // d'acier, arête dorsale à nervures et capteurs, tranchées de surface, plaques rapportées ; superstructure en
 // gradins à fronts inclinés, rangées de hublots, grilles de radiateurs, conduites de cuivre, plateforme
 // d'appontage ; tour de commandement profilée à verrière, deux radômes tournés cerclés et radar tournant ;
-// dix batteries pivotantes à pans (fûts d'acier), tourelles de défense rapprochée à dôme, hangar ventral et
+// huit batteries laser pivotantes à pans (fûts d'acier), huit tourelles antiaériennes de défense rapprochée à dôme
+// (un affût par canon : `mounts`), hangar ventral et
 // bloc moteur à sept tuyères tournées (bagues, lèvres évasées, cônes centraux). Pièces fines : lames des
 // grilles, rivets, freins de bouche, antennes, nervures.
 import type { ColorName, Model, Part } from "../types.ts";
@@ -102,6 +103,22 @@ const HAUT: [number, number, number, number, ColorName][] = [
   [0.8, -4.8, 1.76, 0.12, "light"],
 ];
 const dessus = (i: number): number => r(HAUT[i][2] + HAUT[i][3] / 2);
+
+/** Batteries laser (huit canons, arme de rang 0) : pivot, x, y du pont, z ; de la proue vers la poupe. */
+const BATTERIES: [string, number, number, number][] = [
+  ["tourelle_3d", 0.5, dessus(1), 2.2],
+  ["tourelle_3g", -0.5, dessus(1), 2.2],
+  ["tourelle_2d", 0.8, dessus(1), 0.5],
+  ["tourelle_2g", -0.8, dessus(1), 0.5],
+  ["tourelle_4d", 1.1, dessus(2), -1.6],
+  ["tourelle_4g", -1.1, dessus(2), -1.6],
+  ["tourelle_1d", 1.72, dessus(1), -2.9],
+  ["tourelle_1g", -1.72, dessus(1), -2.9],
+];
+/** Tourelles antiaériennes de défense rapprochée (arme de rang 1), le long des bords, de chaque côté : z. */
+const DEFENSES = [-3.4, -2.0, -0.6, 0.8];
+/** x (côté droit) et y d'une tourelle de défense rapprochée en z. */
+const defenseAt = (z: number): [number, number] => [r(larg(PROUE, z) - 0.12), r(dessus(0) + 0.05)];
 
 /** Profil latéral (z, y) d'un gradin de superstructure à front incliné : de `z0` (arrière) à `z1`, de `y0` à `y1`. */
 const gradin = (z0: number, z1: number, y0: number, y1: number, f: number): [number, number][] =>
@@ -248,19 +265,10 @@ export const star_cruiser: Model = {
     { shape: "box", size: [0.06, 0.06, 0.06], pos: [2.2, 1.45, -5.28], color: "amber", mirror: true },
 
     // ----- défense rapprochée le long des bords -----
-    ...[-3.4, -2.0, -0.6, 0.8].flatMap((z, i) => defense(r(larg(PROUE, z) - 0.12), r(dessus(0) + 0.05), z, i % 2 === 1)),
+    ...DEFENSES.flatMap((z, i) => defense(...defenseAt(z), z, i % 2 === 1)),
 
-    // ----- batteries pivotantes -----
-    ...batterie("tourelle_1d", 1.72, dessus(1), -2.9),
-    ...batterie("tourelle_1g", -1.72, dessus(1), -2.9),
-    ...batterie("tourelle_4d", 1.1, dessus(2), -1.6),
-    ...batterie("tourelle_4g", -1.1, dessus(2), -1.6),
-    ...batterie("tourelle_2d", 0.8, dessus(1), 0.5),
-    ...batterie("tourelle_2g", -0.8, dessus(1), 0.5),
-    ...batterie("tourelle_3d", 0.5, dessus(1), 2.2),
-    ...batterie("tourelle_3g", -0.5, dessus(1), 2.2),
-    ...batterie("tourelle_5d", 1.5, 2.15, -2.55),
-    ...batterie("tourelle_5g", -1.5, 2.15, -2.55),
+    // ----- batteries laser pivotantes -----
+    ...BATTERIES.flatMap(([n, x, y, z]) => batterie(n, x, y, z)),
 
     // ----- finitions (formes composées) -----
     // joints transversaux des tôles sur les gradins 1 à 3, de l'arête au bord
@@ -282,4 +290,13 @@ export const star_cruiser: Model = {
     // bloc moteur : grilles de refroidissement entre les tuyères
     ...aeration([0.55, 1.45, -5.28], [0.3, 0.16, 0.04], 3, [0, 180, 0], "steel", { mirror: true }),
   ],
+  // un affût par canon (sim/src/data.rs : huit batteries laser, puis huit tourelles antiaériennes) : centre du pivot,
+  // bouts des deux fûts (frein de bouche) ; bout du tube de chaque tourelle de défense rapprochée
+  mounts: {
+    "0": BATTERIES.map(([, x, y, z]) => ({ at: [x, r(y + 0.15), z], tips: [[0.075, 0, 0.62], [-0.075, 0, 0.62]] })),
+    "1": DEFENSES.flatMap((z) => [1, -1].map((sg) => {
+      const [x, y] = defenseAt(z);
+      return { at: [r(sg * x), y, z], tips: [[0, 0.05, 0.23]] };
+    })),
+  },
 };

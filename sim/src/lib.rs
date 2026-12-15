@@ -869,6 +869,8 @@ mod sorties_tests;
 mod plans_tests;
 #[cfg(test)]
 mod postures_tests;
+#[cfg(test)]
+mod canons_tests;
 pub mod stress;
 #[cfg(test)]
 mod ameliorations_tests;

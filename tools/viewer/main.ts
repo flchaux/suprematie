@@ -8,7 +8,7 @@ import { RECEIVER_CLASSES } from "../../packages/shared/src/data.ts";
 import { teamInstancedMesh, setTeamColor, TEX_PER_TILE_UNIT, TEX_PER_TILE_BUILDING } from "../../packages/client/src/render/materials.ts";
 import { ankleKnee, kneeHip, legAngles, legCode, legFold, splayAngles } from "../../packages/client/src/render/gait.ts";
 import { kneelDrop, legFolds, legMatrix } from "../../packages/client/src/render/legChain.ts";
-import { muzzlesOf } from "../../packages/client/src/render/muzzles.ts";
+import { muzzlesOf, mountsOf, weaponRanks } from "../../packages/client/src/render/muzzles.ts";
 import { exitPaths } from "../../packages/client/src/render/sorties.ts";
 import { splayLegs, splayMatrix } from "../../packages/client/src/render/splayLegs.ts";
 import { loadModelTextures, setTexturesEnabled } from "../../packages/client/src/render/textures.ts";
@@ -220,8 +220,11 @@ if (set !== "decor") list.forEach((d, i) => {
   // vert : troisième
   if (BOUCHES && set === "units") {
     const ws = (data.units as { key: string; weapons?: number[] }[]).find((u) => u.key === d.key)?.weapons ?? [];
-    ws.forEach((_, slot) => {
-      for (const m of muzzlesOf(built, String(slot))) {
+    // un rang par sorte d'arme ; affûts répartis (Model.mounts) : bouches de chaque affût, coque et affût vers l'avant
+    weaponRanks(ws).forEach((slot) => {
+      const mounts = mountsOf(built, String(slot));
+      const pts = mounts ? mounts.flatMap((m) => m.tips.map((t) => t.clone().add(m.at))) : muzzlesOf(built, String(slot));
+      for (const m of pts) {
         const ball = new THREE.Mesh(new THREE.SphereGeometry(0.045 * Math.max(size.x, size.z), 8, 6), new THREE.MeshBasicNodeMaterial({ color: [0xff2020, 0xffe020, 0x20ff40][slot % 3], depthTest: false }));
         ball.renderOrder = 10;
         ball.position.copy(m).applyMatrix4(root);

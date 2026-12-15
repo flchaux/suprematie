@@ -193,6 +193,7 @@ pub fn tick_worm(w: &mut World, s: usize) -> bool {
     if !c.deployed {
         c.reveal = WORM_SURGE;
         c.cooldown = [0; 2];
+        c.reload.clear();
     }
     c.pack = 0;
     false

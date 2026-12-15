@@ -419,6 +419,13 @@ pub const M_SUB: u8 = 4;
 pub const M_AIR: u8 = 8;
 pub const M_SURF: u8 = M_LAND | M_NAVAL;
 
+/// Canons au plus d'une unité : `UnitDef::weapons` donne une entrée par canon, et les canons d'une même arme se
+/// suivent (huit fois l'arme des batteries du cuirassé stellaire). Chacun a sa recharge et tire dès qu'il est prêt ;
+/// ceux d'une même arme visent la même cible (voir combat::unit_weapons).
+pub const MAX_GUNS: usize = 16;
+/// Sortes d'armes au plus d'une unité (canons d'armes différentes : `UnitCold::wtarget`, une cible par sorte).
+pub const MAX_WEAPON_KINDS: usize = 2;
+
 pub struct WeaponDef {
     pub dmg: i32,
     pub range: i32, // en cases
@@ -450,7 +457,7 @@ macro_rules! w {
     };
 }
 
-pub const WEAPONS: [WeaponDef; 164] = [
+pub const WEAPONS: [WeaponDef; 165] = [
     w!(90, 22, 20, Bullet, 40, 0, M_SURF),                              // 0 canon du commandant
     w!(220, 26, 20, Plasma, 40, 256, M_SURF),                           // 1 canon renforcé
     w!(14, 14, 20, Blaster, 35, 0, M_SURF),                             // 2 robot de ligne
@@ -475,27 +482,27 @@ pub const WEAPONS: [WeaponDef; 164] = [
     w!(45, 26, 30, Bullet, 35, 128, M_SURF),                            // 21 frégate
     w!(15, 20, 12, Bullet, 50, 0, M_AIR),                               // 22 frégate AA
     w!(220, 20, 80, Torpedo, 12, 0, M_NAVAL | M_SUB),                   // 23 torpilles
-    w!(160, 34, 50, Bullet, 35, 256, M_SURF, salvo: 2),                 // 24 destroyer
+    w!(160, 34, 100, Bullet, 35, 256, M_SURF, salvo: 2),                // 24 destroyer : une des deux tourelles doubles avant
     w!(320, 90, 160, Missile, 16, 512, M_SURF, prefer_buildings: true, min_range: 22), // 25 croiseur missiles
     w!(40, 34, 8, Missile, 40, 0, M_AIR),                               // 26 croiseur AA
     w!(45, 32, 80, Laser, 0, 128, M_SURF, sustain: 60),                 // 27 laser araignée (3 s)
     w!(45, 28, 66, TwinLaser, 0, 128, M_SURF, sustain: 50),             // 28 double laser du colosse (2,5 s, un rayon par bras-canon)
-    w!(180, 30, 40, Plasma, 35, 384, M_SURF, salvo: 2),                 // 29 forteresse
+    w!(180, 30, 60, Plasma, 35, 384, M_SURF, salvo: 2),                 // 29 forteresse : double canon de la tourelle principale
     w!(160, 4, 20, Bomb, 8, 640, M_SURF),                               // 30 vaisseau-mère
-    w!(280, 40, 30, Laser, 60, 384, M_SURF, salvo: 2),                  // 31 croiseur hyperespace
-    w!(50, 30, 10, Bullet, 60, 0, M_AIR),                               // 32 croiseur hyperespace AA
+    w!(280, 40, 30, Laser, 60, 384, M_SURF),                            // 31 croiseur hyperespace : une des deux tourelles laser
+    w!(50, 30, 20, Bullet, 60, 0, M_AIR),                               // 32 croiseur hyperespace : une des deux tourelles AA
     w!(30, 22, 20, Bullet, 40, 0, M_SURF),                              // 33 tourelle légère
     w!(45, 34, 12, Bullet, 60, 256, M_AIR),                             // 34 tourelle AA
     w!(150, 30, 40, Plasma, 40, 128, M_SURF),                           // 35 tourelle lourde
     w!(450, 150, 140, Shell, 20, 768, M_SURF, min_range: 45),           // 36 artillerie fixe
     w!(6000, 0, 1200, Beam, 0, 1536, M_SURF),                           // 37 canon orbital
-    w!(35, 26, 10, Bullet, 50, 0, M_AIR),                               // 38 araignée AA
-    w!(260, 26, 30, Bullet, 40, 256, M_SURF, salvo: 2),                 // 39 canons-mandibules de la blatte
+    w!(35, 26, 20, Bullet, 50, 0, M_AIR),                               // 38 araignée : un des deux affûts AA jumelés
+    w!(260, 26, 30, Bullet, 40, 256, M_SURF),                           // 39 blatte : un des deux canons-mandibules
     w!(30, 24, 8, Bullet, 60, 0, M_AIR),                                // 40 mitrailleuses AA de la blatte
     w!(40, 16, 70, Fire, 0, 512, M_SURF, sustain: 50),                  // 41 souffle de feu du dragon (2,5 s)
     w!(120, 28, 30, Plasma, 30, 256, M_SURF | M_AIR),                   // 42 perle d'énergie du dragon
-    w!(140, 44, 24, Blaster, 50, 192, M_SURF, salvo: 4),                // 43 batteries du cuirassé stellaire
-    w!(40, 32, 6, Blaster, 70, 0, M_AIR, salvo: 2),                     // 44 défense AA du cuirassé stellaire
+    w!(140, 44, 48, Blaster, 50, 192, M_SURF),                          // 43 cuirassé stellaire : une des huit batteries laser
+    w!(40, 32, 24, Blaster, 70, 0, M_AIR),                              // 44 cuirassé stellaire : une des huit tourelles AA de défense rapprochée
     w!(80, 22, 24, Bullet, 40, 0, M_SURF),                              // 45 canon du Gardien
     w!(45, 34, 240, Rocket, 16, 256, M_SURF, salvo: 16, spread: 900, min_range: 6), // 46 roquettes à saturation
     w!(18, 12, 14, Blaster, 40, 0, M_SURF),                             // 47 fusil du commando
@@ -505,7 +512,7 @@ pub const WEAPONS: [WeaponDef; 164] = [
     w!(10, 3, 300, Ion, 8, 1280, M_SURF, stun: 120),                    // 51 impulsion électromagnétique
     w!(20, 18, 10, Bullet, 50, 0, M_AIR),                               // 52 tourelle AA du transport lourd
     w!(35, 28, 8, Bullet, 60, 0, M_AIR),                                // 53 défense AA du porte-avions
-    w!(700, 75, 120, Rail, 120, 192, M_SURF, min_range: 8),             // 54 canons de rail du cuirassé
+    w!(700, 75, 240, Rail, 120, 192, M_SURF, min_range: 8),             // 54 cuirassé : une des deux tourelles à canons de rail
     // faune (voir nature.rs) : morsures au corps-à-corps, contre ce qui est au sol
     w!(12, 1, 15, Bite, 0, 0, M_LAND),                                  // 55 petit mordeur
     w!(40, 2, 18, Bite, 0, 0, M_LAND),                                  // 56 mordeur
@@ -631,11 +638,12 @@ pub const WEAPONS: [WeaponDef; 164] = [
     w!(12, 18, 70, Laser, 0, 0, M_SURF | M_AIR, sustain: 40),           // 157 tripode : rayon ardent
     // lanceur de missiles tactiques (bâtiment) : un missile de son stock par seconde au plus, en cloche, bâtiments d'abord
     w!(1200, 100, 20, Missile, 15, 256, M_SURF, prefer_buildings: true, min_range: 30), // 158 missile tactique
-    w!(300, 34, 48, Shell, 30, 384, M_SURF, salvo: 2),                 // 159 Mastodonte : obusiers jumelés de la tourelle
-    w!(26, 20, 8, Bullet, 50, 0, M_SURF | M_AIR, salvo: 2),            // 160 Mastodonte : mitrailleuses de flanc
+    w!(300, 34, 48, Shell, 30, 384, M_SURF),                           // 159 Mastodonte : un des deux obusiers de la tourelle
+    w!(26, 20, 16, Bullet, 50, 0, M_SURF | M_AIR, salvo: 2),           // 160 Mastodonte : une des deux rotules de mitrailleuses jumelées
     w!(40, 22, 10, Bullet, 45, 0, M_SURF, salvo: 2),                   // 161 Porte-faix : mitrailleuses jumelées de la tourelle
-    w!(50, 30, 160, Rocket, 18, 192, M_SURF, salvo: 8, spread: 600, min_range: 4), // 162 Porte-faix : nacelles de roquettes des flancs
+    w!(50, 30, 160, Rocket, 18, 192, M_SURF, salvo: 4, spread: 600, min_range: 4), // 162 Porte-faix : une des deux nacelles de roquettes des flancs
     w!(9, 10, 54, Fire, 0, 320, M_SURF, sustain: 30),                   // 163 char incendiaire : lance-flammes de tourelle (1,5 s)
+    w!(60, 26, 40, Plasma, 35, 192, M_SURF, salvo: 2),                 // 164 forteresse : une des deux tourelles secondaires
 ];
 /// Missiles tactiques : lance-missiles mobile, croiseur lance-missiles, lanceur de missiles tactiques (bâtiment). Ce
 /// sont les seuls tirs que la défense antimissile tactique abat (`tactical_missile`).
@@ -1732,16 +1740,16 @@ pub const UNITS: [UnitDef; 129] = [
     UnitDef { key: "strat_bomber", name: "Bombardier stratégique", layer: Layer::Air, hp: 4000, speed: 100, radius: 300, weapons: &[20], cost: &[(STEEL, 30), (PROCESSOR, 10), (COMPOSITE, 15), (FUEL, 20)], build: 40, tech: 32, factory: FactoryKind::Air, tier: 5, altitude: 3328, ..UD },
     UnitDef { key: "frigate", name: "Frégate", layer: Layer::Naval, hp: 2000, speed: 40, radius: 300, weapons: &[21, 22], vision: 28, cost: &[(STEEL, 20), (ENGINE, 5), (AMMO, 8)], build: 18, tech: 11, factory: FactoryKind::Naval, tier: 3, ..UD },
     UnitDef { key: "submarine", name: "Sous-marin", layer: Layer::Sub, hp: 1500, speed: 40, radius: 260, weapons: &[23], cost: &[(STEEL, 20), (ENGINE, 6), (CIRCUIT, 8)], build: 18, tech: 11, factory: FactoryKind::Naval, tier: 3, altitude: -200, ..UD },
-    UnitDef { key: "destroyer", name: "Destroyer", layer: Layer::Naval, hp: 6000, speed: 35, radius: 420, weapons: &[24, 23], vision: 34, radar: 40, cost: &[(STEEL, 45), (ENGINE, 10), (AMMO, 15), (PROCESSOR, 4)], build: 35, tech: 22, factory: FactoryKind::Naval, tier: 4, ..UD },
+    UnitDef { key: "destroyer", name: "Destroyer", layer: Layer::Naval, hp: 6000, speed: 35, radius: 420, weapons: &[24, 24, 23], vision: 34, radar: 40, cost: &[(STEEL, 45), (ENGINE, 10), (AMMO, 15), (PROCESSOR, 4)], build: 35, tech: 22, factory: FactoryKind::Naval, tier: 4, ..UD },
     UnitDef { key: "missile_cruiser", name: "Croiseur lance-missiles", layer: Layer::Naval, hp: 7000, speed: 30, radius: 440, weapons: &[25, 26], vision: 34, radar: 60, cost: &[(STEEL, 50), (PROCESSOR, 15), (COMPOSITE, 20), (ENGINE, 10)], build: 45, tech: 33, factory: FactoryKind::Naval, tier: 5, ..UD },
-    UnitDef { key: "spider", name: "Araignée de siège", hp: 40000, speed: 20, radius: 700, weapons: &[27, 38], vision: 36, cost: &[(STEEL, 200), (PROCESSOR, 80), (COMPOSITE, 100), (ENERGY_CELL, 40)], build: 120, tech: 37, factory: FactoryKind::Exp, tier: 6, ..UD },
+    UnitDef { key: "spider", name: "Araignée de siège", hp: 40000, speed: 20, radius: 700, weapons: &[27, 38, 38], vision: 36, cost: &[(STEEL, 200), (PROCESSOR, 80), (COMPOSITE, 100), (ENERGY_CELL, 40)], build: 120, tech: 37, factory: FactoryKind::Exp, tier: 6, ..UD },
     UnitDef { key: "colossus", name: "Colosse", hp: 50000, speed: 22, radius: 600, weapons: &[28], vision: 34, cost: &[(STEEL, 250), (PROCESSOR, 80), (COMPOSITE, 120), (ENERGY_CELL, 40)], build: 120, tech: 38, factory: FactoryKind::Exp, tier: 6, ..UD },
-    UnitDef { key: "fortress", name: "Forteresse marchante", hp: 60000, speed: 16, radius: 900, weapons: &[29], vision: 36, cost: &[(STEEL, 300), (PROCESSOR, 100), (COMPOSITE, 150), (ENERGY_CELL, 50)], build: 150, tech: 39, factory: FactoryKind::Exp, shield_r: 14, shield_hp: 15000, tier: 6, ..UD },
+    UnitDef { key: "fortress", name: "Forteresse marchante", hp: 60000, speed: 16, radius: 900, weapons: &[29, 164, 164], vision: 36, cost: &[(STEEL, 300), (PROCESSOR, 100), (COMPOSITE, 150), (ENERGY_CELL, 50)], build: 150, tech: 39, factory: FactoryKind::Exp, shield_r: 14, shield_hp: 15000, tier: 6, ..UD },
     UnitDef { key: "mothership", name: "Vaisseau-mère", layer: Layer::Air, hp: 45000, speed: 40, radius: 1000, weapons: &[30], vision: 40, cost: &[(STEEL, 250), (PROCESSOR, 100), (COMPOSITE, 120), (ENERGY_CELL, 60)], build: 150, tech: 40, factory: FactoryKind::Exp, tier: 6, altitude: 4096, ..UD },
-    UnitDef { key: "hyper_cruiser", name: "Croiseur hyperespace", layer: Layer::Air, hp: 35000, speed: 60, radius: 800, weapons: &[31, 32], vision: 40, radar: 50, cost: &[(STEEL, 250), (PROCESSOR, 90), (COMPOSITE, 100), (ENERGY_CELL, 50)], build: 140, tech: 41, factory: FactoryKind::Exp, tier: 6, altitude: 3584, ..UD },
-    UnitDef { key: "roach", name: "Char Blatte", hp: 55000, speed: 26, radius: 720, weapons: &[39, 40], vision: 34, cost: &[(STEEL, 260), (PROCESSOR, 70), (COMPOSITE, 130), (ENERGY_CELL, 40)], build: 120, tech: 43, factory: FactoryKind::Exp, tier: 6, ..UD },
+    UnitDef { key: "hyper_cruiser", name: "Croiseur hyperespace", layer: Layer::Air, hp: 35000, speed: 60, radius: 800, weapons: &[31, 31, 32, 32], vision: 40, radar: 50, cost: &[(STEEL, 250), (PROCESSOR, 90), (COMPOSITE, 100), (ENERGY_CELL, 50)], build: 140, tech: 41, factory: FactoryKind::Exp, tier: 6, altitude: 3584, ..UD },
+    UnitDef { key: "roach", name: "Char Blatte", hp: 55000, speed: 26, radius: 720, weapons: &[39, 39, 40], vision: 34, cost: &[(STEEL, 260), (PROCESSOR, 70), (COMPOSITE, 130), (ENERGY_CELL, 40)], build: 120, tech: 43, factory: FactoryKind::Exp, tier: 6, ..UD },
     UnitDef { key: "dragon", name: "Gros Chinois", layer: Layer::Air, hp: 42000, speed: 45, radius: 820, weapons: &[41, 42], vision: 38, cost: &[(STEEL, 220), (PROCESSOR, 90), (COMPOSITE, 110), (ENERGY_CELL, 60)], build: 140, tech: 44, factory: FactoryKind::Exp, tier: 6, altitude: 1536, ..UD },
-    UnitDef { key: "star_cruiser", name: "Cuirassé stellaire", layer: Layer::Air, hp: 80000, speed: 22, radius: 1300, weapons: &[43, 44], vision: 44, radar: 60, cost: &[(STEEL, 400), (PROCESSOR, 150), (COMPOSITE, 200), (ENERGY_CELL, 80)], build: 200, tech: 45, factory: FactoryKind::Exp, tier: 6, altitude: 4352, ..UD },
+    UnitDef { key: "star_cruiser", name: "Cuirassé stellaire", layer: Layer::Air, hp: 80000, speed: 22, radius: 1300, weapons: &[43, 43, 43, 43, 43, 43, 43, 43, 44, 44, 44, 44, 44, 44, 44, 44], vision: 44, radar: 60, cost: &[(STEEL, 400), (PROCESSOR, 150), (COMPOSITE, 200), (ENERGY_CELL, 80)], build: 200, tech: 45, factory: FactoryKind::Exp, tier: 6, altitude: 4352, ..UD },
     // ----- unités de ligne et de soutien (guerre électronique, marine lourde) -----
     UnitDef { key: "guardian", name: "Gardien", hp: 1500, speed: 28, radius: 150, weapons: &[45], cost: &[(STEEL, 7), (GEAR, 4), (CIRCUIT, 3), (AMMO, 2)], build: 9, tech: 12, tier: 3, ..UD },
     UnitDef { key: "rocket_battery", name: "Lance-roquettes à saturation", hp: 450, speed: 26, radius: 150, weapons: &[46], cost: &[(STEEL, 6), (CIRCUIT, 4), (FUEL, 4), (AMMO, 6)], build: 11, tech: 12, tier: 3, ..UD },
@@ -1752,7 +1760,7 @@ pub const UNITS: [UnitDef; 129] = [
     UnitDef { key: "ew_plane", name: "Avion de guerre électronique", layer: Layer::Air, hp: 900, speed: 110, radius: 220, weapons: &[51], radar: 40, cost: &[(STEEL, 8), (PROCESSOR, 6), (FUEL, 8)], build: 18, tech: T_ELECTRONIC_WARFARE, factory: FactoryKind::Air, tier: 4, altitude: 2560, ..UD },
     UnitDef { key: "heavy_transport", name: "Transport lourd", layer: Layer::Air, hp: 4000, speed: 80, radius: 330, weapons: &[52], carry: 16, cost: &[(STEEL, 24), (ENGINE, 8), (COMPOSITE, 6), (FUEL, 12)], build: 26, tech: 13, factory: FactoryKind::Air, tier: 4, altitude: 2304, ..UD },
     UnitDef { key: "carrier", name: "Porte-avions", layer: Layer::Naval, hp: 9000, speed: 28, radius: 520, weapons: &[53], vision: 34, radar: 50, cost: &[(STEEL, 70), (ENGINE, 14), (PROCESSOR, 8), (FUEL, 20)], build: 50, tech: T_HEAVY_NAVY, factory: FactoryKind::Naval, tier: 5, ..UD },
-    UnitDef { key: "railgun_ship", name: "Cuirassé à canons de rail", layer: Layer::Naval, hp: 9500, speed: 26, radius: 500, weapons: &[54, 26], vision: 34, radar: 40, cost: &[(STEEL, 70), (COMPOSITE, 25), (PROCESSOR, 12), (ENGINE, 12)], build: 55, tech: T_HEAVY_NAVY, factory: FactoryKind::Naval, tier: 5, ..UD },
+    UnitDef { key: "railgun_ship", name: "Cuirassé à canons de rail", layer: Layer::Naval, hp: 9500, speed: 26, radius: 500, weapons: &[54, 54, 26], vision: 34, radar: 40, cost: &[(STEEL, 70), (COMPOSITE, 25), (PROCESSOR, 12), (ENGINE, 12)], build: 55, tech: T_HEAVY_NAVY, factory: FactoryKind::Naval, tier: 5, ..UD },
     // faune (voir nature.rs) : elle naît dans les nids, aucune usine ne la produit, elle ne laisse pas d'épave
     UnitDef { key: "beast_s", name: "Petit mordeur", hp: 120, speed: 46, radius: 90, weapons: &[55], vision: 16, factory: FactoryKind::None, tier: 1, ..UD },
     UnitDef { key: "beast_m", name: "Mordeur", hp: 450, speed: 40, radius: 150, weapons: &[56], vision: 18, factory: FactoryKind::None, tier: 2, ..UD },
@@ -1874,8 +1882,8 @@ pub const UNITS: [UnitDef; 129] = [
     // les pose en ligne et se recharge au camp -----
     UnitDef { key: "t_shaped_mine", name: "Mine à charge creuse", layer: Layer::Hover, hp: 160, speed: 36, radius: 90, vision: 8, cost: &[(STEEL, 6), (AMMO, 6), (CIRCUIT, 4)], build: 10, tech: T_T_HEAVY_SHOP, tier: 2, race: RACE_TRANSH, ..UD },
     UnitDef { key: "t_mine_cart", name: "Chariot mineur", layer: Layer::Hover, hp: 1200, speed: 26, radius: 160, vision: 16, cost: &[(STEEL, 20), (GEAR, 12), (CIRCUIT, 12), (AMMO, 10)], build: 32, tech: T_T_MINEFIELDS, tier: 3, race: RACE_TRANSH, ..UD },
-    UnitDef { key: "mastodon", name: "Mastodonte", hp: 46000, speed: 18, radius: 760, weapons: &[159, 160], vision: 36, cost: &[(STEEL, 260), (PROCESSOR, 80), (COMPOSITE, 120), (ENERGY_CELL, 45)], build: 135, tech: T_MASTODON, factory: FactoryKind::Exp, tier: 6, ..UD },
-    UnitDef { key: "hauler", name: "Porte-faix", hp: 30000, speed: 20, radius: 700, weapons: &[161, 162], carry: 12, vision: 32, cost: &[(STEEL, 180), (PROCESSOR, 50), (COMPOSITE, 80), (ENERGY_CELL, 25)], build: 100, tech: T_HAULER, factory: FactoryKind::Exp, tier: 6, ..UD },
+    UnitDef { key: "mastodon", name: "Mastodonte", hp: 46000, speed: 18, radius: 760, weapons: &[159, 159, 160, 160], vision: 36, cost: &[(STEEL, 260), (PROCESSOR, 80), (COMPOSITE, 120), (ENERGY_CELL, 45)], build: 135, tech: T_MASTODON, factory: FactoryKind::Exp, tier: 6, ..UD },
+    UnitDef { key: "hauler", name: "Porte-faix", hp: 30000, speed: 20, radius: 700, weapons: &[161, 162, 162], carry: 12, vision: 32, cost: &[(STEEL, 180), (PROCESSOR, 50), (COMPOSITE, 80), (ENERGY_CELL, 25)], build: 100, tech: T_HAULER, factory: FactoryKind::Exp, tier: 6, ..UD },
     // Char incendiaire (palier 3) : lance-flammes de courte portée sur chenilles, contre l'infanterie, les organismes et
     // les essaims (famille Feu : moitié moins contre les blindés et les bâtiments)
     UnitDef { key: "flame_tank", name: "Char incendiaire", hp: 1400, speed: 26, radius: 150, weapons: &[163], cost: &[(STEEL, 6), (FUEL, 6), (GEAR, 3), (CIRCUIT, 2)], build: 10, tech: T_INCENDIARY, tier: 3, ..UD },

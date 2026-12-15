@@ -4,7 +4,7 @@
 // pans étagée, glacis avant, jupes de blindage, créneaux, grilles de ventilation et conduites de cuivre
 // sur le pont ; château arrière à passerelle vitrée, radar tournant, cheminées tournées et mâts ; tourelle
 // principale à pans et double canon à frein de bouche (pivot tourelle), tourelleau et lance-fumigènes ;
-// deux tourelles secondaires (tourelle2, tourelle3). Pièces fines : lames des grilles, boulons,
+// deux tourelles secondaires (tourelle2, tourelle3), chacune son arme (`mounts`). Pièces fines : lames des grilles, boulons,
 // flexibles, antennes, lance-fumigènes.
 import type { ColorName, Model, Part, Vec3 } from "../types.ts";
 import { aeration, joints } from "../details.ts";
@@ -202,6 +202,12 @@ function soute(): Part[] {
 export const fortress: Model = {
   // chemin du robot de ligne : du fond de la coque basse, par la soute arrière, le long de la rampe jusqu'au sol
   exits: [[[0, 1.72, 0.3], [0, 1.7, -2.15], piedRampe([0, 1.7, -2.15], RAMPE_A, RAMPE_L), [0, 0, -4.4]]],
+  // affûts (sim/src/data.rs) : double canon de la tourelle principale (rang 0) ; tourelles secondaires tourelle2 et
+  // tourelle3 (rang 1, deux canons) ; pivot et bouts des deux fûts de chacune
+  mounts: {
+    "0": [{ at: [0, 3.62, 0.85], tips: [[0.32, 0, 3.67], [-0.32, 0, 3.67]] }],
+    "1": [1.3, -1.3].map((x) => ({ at: [x, 3.46, -0.35], tips: [[0.09, 0, 1.35], [-0.09, 0, 1.35]] })),
+  },
   parts: [
     ...soute(),
     ...patte("d1", 1, 1),

@@ -13,15 +13,27 @@ export const BUILDING_WORDS = 8;
 export const ITEM_WORDS = 3;
 /**
  * projectile : départ, arrivée, avancement | durée, arme | joueur | spécial | type du tireur + 1 (0 : aucun ; voir
- * `projShooter`), hauteurs du départ | de l'arrivée (1/256 de case)
+ * `projShooter`), hauteurs du départ | de l'arrivée (1/256 de case), canon qui a tiré | orientation du tireur au tir
+ * (`projGun`, `projFace`)
  */
-export const PROJ_WORDS = 7;
+export const PROJ_WORDS = 8;
 /**
  * Type d'unité qui a tiré le projectile dont le mot 5 est `word` (bits 24-31, moins 1) ; -1 : bâtiment, arme spéciale ou
  * tireur disparu.
  */
 export function projShooter(word: number): number {
   return ((word >>> 24) & 0xff) - 1;
+}
+/**
+ * Canon de l'unité qui a tiré le projectile dont le mot 7 est `word` : son rang dans `UnitDef.weapons` (bits 0-7 ; 0 pour
+ * un bâtiment). Voir `Model.mounts`.
+ */
+export function projGun(word: number): number {
+  return word & 0xff;
+}
+/** Orientation (radians, comme celle des unités) de l'unité qui a tiré, au tir : bits 16-31 du mot 7. */
+export function projFace(word: number): number {
+  return ((word >>> 16) & 0xffff) * ((Math.PI * 2) / 65536);
 }
 export const EVENT_WORDS = 5;
 export const WRECK_WORDS = 6;
