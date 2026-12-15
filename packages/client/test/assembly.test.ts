@@ -3,8 +3,8 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import * as THREE from "three/webgpu";
 import { Sim } from "../../shared/src/sim.ts";
-import type { GameData } from "../../shared/src/data.ts";
-import { ASSEMBLY_LAYERS, assemblyOrder, buildAssembly, pieceAt, pieceStart } from "../src/models/assembly.ts";
+import { BClass, RACE_SOUCHE, type GameData } from "../../shared/src/data.ts";
+import { ASSEMBLY_LAYERS, assemblyOrder, buildAssembly, pieceArrival, pieceAt, pieceDone, pieceStage, pieceStart, siteAttributes, SITE_MIN_PIECES, type PieceStage } from "../src/models/assembly.ts";
 import { buildingScale, buildingSize, buildModel, unitSize } from "../src/models/generator.ts";
 import { UNIT_MODELS } from "../../../assets/models/units.ts";
 import { BUILDING_MODELS, USINE_GEANTE } from "../../../assets/models/buildings.ts";
@@ -98,5 +98,78 @@ describe("montage pièce par pièce", () => {
       expect(craneLow, u.key).toBeGreaterThan(top);
     }
     expect(USINE_GEANTE.hookY * sc).toBeGreaterThan(craneLow - 1);
+  });
+});
+
+describe("chantiers montés pièce par pièce", () => {
+  // bâtiments montés (render/entities/sites.ts) : pas les tapis, rails ni bras, au moins SITE_MIN_PIECES pièces
+  const sites = data.buildings
+    .filter((b) => BUILDING_MODELS[b.key] && b.cls !== BClass.Belt && b.cls !== BClass.Rail && b.cls !== BClass.Inserter)
+    .map((b) => ({ b, a: buildAssembly(BUILDING_MODELS[b.key], buildingSize(b.w), true) }))
+    .filter(({ a }) => a.n >= SITE_MIN_PIECES);
+  const stage = (): PieceStage => ({ k: 0, frac: 0, start: 0, end: 0, total: 0, placed: 0 });
+
+  it("dans une tranche de hauteur, les grosses pièces se posent avant les petites", () => {
+    const whole = new THREE.Box3(new THREE.Vector3(-2, 0, -2), new THREE.Vector3(2, 8, 2));
+    const small = box(0.1, 0.3);
+    const big = new THREE.Box3(new THREE.Vector3(1, 0.2, -0.8), new THREE.Vector3(1.9, 0.9, 0.8));
+    // usine géante : du milieu vers les bords ; chantier : la grosse pièce d'abord, même au bord
+    expect(assemblyOrder([small, big], whole)).toEqual([0, 1]);
+    expect(assemblyOrder([small, big], whole, true)).toEqual([1, 0]);
+    // la hauteur passe toujours avant la taille
+    expect(assemblyOrder([box(5, 7.9), small], whole, true)).toEqual([1, 0]);
+  });
+
+  it("les bâtiments des trois peuples ont leur chantier monté", () => {
+    expect(sites.length).toBeGreaterThan(20);
+    for (const race of [0, 1, 2]) expect(sites.some(({ b }) => (b.race ?? 0) === race), `peuple ${race}`).toBe(true);
+  });
+
+  it("rien n'est posé à 0 %, tout l'est à 100 %, et les pièces posées ne font que croître", () => {
+    for (const { b, a } of sites) {
+      const st = stage();
+      expect(pieceStage(a, 0, st).placed, b.key).toBe(0);
+      expect(st.start, b.key).toBe(0);
+      expect(pieceStage(a, 1, st).placed, b.key).toBe(a.n);
+      expect(st.end, b.key).toBe(st.total);
+      let last = 0;
+      for (let p = 0; p <= 1.0001; p += 0.005) {
+        pieceStage(a, p, st);
+        expect(st.placed, `${b.key} ${p}`).toBeGreaterThanOrEqual(last);
+        last = st.placed;
+      }
+      // de bas en haut : le pied de chaque pièce n'est jamais dans une tranche plus basse que la précédente
+      const h = a.box.max.y - a.box.min.y;
+      // (pied recalculé depuis le centre et la demi-taille : une marge pour les arrondis en bord de tranche)
+      const layer = (k: number, eps: number) => Math.max(0, Math.min(ASSEMBLY_LAYERS - 1, Math.floor(((a.centers[k * 3 + 1] - a.halves[k * 3 + 1] - a.box.min.y) / h) * ASSEMBLY_LAYERS + eps)));
+      for (let k = 1; k < a.n; k++) expect(layer(k, 1e-3), `${b.key} ${k}`).toBeGreaterThanOrEqual(layer(k - 1, -1e-3));
+    }
+  });
+
+  it("le nuanceur cache chaque sommet à 0 % et les montre tous à leur place à 100 %", () => {
+    for (const { b, a } of sites) {
+      const organic = b.race === RACE_SOUCHE;
+      const { piece, poff } = siteAttributes(a, organic);
+      const n = a.geo.getAttribute("position").count;
+      expect(piece.length, b.key).toBe(n * 4);
+      expect(poff.length, b.key).toBe(n * 3);
+      for (let v = 0; v < n; v++) {
+        const s = piece[v * 4];
+        const e = piece[v * 4 + 1];
+        expect(pieceDone(s, e, 0), b.key).toBe(0);
+        expect(pieceDone(s, e, 1), b.key).toBe(1);
+        expect(pieceArrival(pieceDone(s, e, 1))).toBe(1);
+        // Souche : la pièce sort du sol ; sinon elle descend d'au-dessus de sa place
+        expect(Math.sign(piece[v * 4 + 2]), b.key).toBe(organic ? -1 : 1);
+        expect(piece[v * 4 + 3]).toBe(organic ? 1 : 0);
+      }
+      // à mi-chemin : les pièces d'avant la pièce en cours sont toutes à leur place, celles d'après cachées
+      const st = pieceStage(a, 0.5, stage());
+      for (let v = 0; v < st.start; v++) expect(pieceArrival(pieceDone(piece[v * 4], piece[v * 4 + 1], 0.5)), b.key).toBe(1);
+      for (let v = st.end; v < st.total; v++) expect(pieceDone(piece[v * 4], piece[v * 4 + 1], 0.5), b.key).toBe(0);
+      // le chantier a la taille du bâtiment (même boîte que son modèle)
+      const built = buildModel(BUILDING_MODELS[b.key], buildingSize(b.w));
+      expect(a.box.max.y - a.box.min.y, b.key).toBeCloseTo(built.box.max.y - built.box.min.y, 1);
+    }
   });
 });

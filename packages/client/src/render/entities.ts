@@ -37,6 +37,7 @@ import { KindMesh, type Built } from "./entities/kindMesh.ts";
 import { drawUnits, drawGhosts, drawHusks, drawBoarding } from "./entities/units.ts";
 import { drawBuildings } from "./entities/buildings.ts";
 import { Assemblies } from "./entities/assembly.ts";
+import { Sites } from "./entities/sites.ts";
 import { drawWells, WELLS_MAX } from "./entities/wells.ts";
 import { drawCarriers, drawItems, type Lift } from "./entities/cargo.ts";
 import { drawProjectiles, projectileMeshes, type MuzzleAim } from "./entities/projectiles.ts";
@@ -235,6 +236,8 @@ export class Entities {
   siteWork = new SiteWork();
   /** usines géantes : unités montées pièce par pièce (entities/assembly.ts) */
   assemblies: Assemblies;
+  /** chantiers de bâtiments montés pièce par pièce (entities/sites.ts) */
+  sites: Sites;
   /** trappes ouvertes des bâtiments qui reçoivent des objets (entrée cyan, sortie ambre) ; les fermées sont dans leur modèle */
   hatchFrame: THREE.InstancedMesh;
   hatchHole: THREE.InstancedMesh;
@@ -269,6 +272,7 @@ export class Entities {
     this.quickKeys = (data.mods ?? []).filter((m) => m.quick).map((m) => m.key);
     this.cartKind = data.units.findIndex((u) => u.key === "t_cart");
     this.assemblies = new Assemblies(this.group, data, TEX_PER_TILE_UNIT);
+    this.sites = new Sites(this.group, data);
     // modèles construits à la demande (première apparition), sauf les tapis (variantes à l'échelle du tapis droit)
     for (const u of data.units) {
       // un œuf garde la taille de son rayon (les autres unités : 0,7 case au moins)
@@ -760,6 +764,7 @@ export class Entities {
     drawHusks(this, ctx);
     drawBuildings(this, ctx);
     this.assemblies.end();
+    this.sites.end();
     drawWells(this, ctx);
     const { nd, nr, rings, bars, siteBars, npip, nsup, nlift, nvortex, nkawoosh, nring, nbeam, gates } = ctx;
     this.diag.count = nd;

@@ -1,7 +1,8 @@
 // Montage pièce par pièce d'une unité (usine géante) : le modèle entier dans sa pose de repos, pièces mobiles
 // comprises, en une seule géométrie dont les pièces se suivent dans l'ordre du montage (de bas en haut, du cœur vers
 // les bords). L'avancement de la fabrication donne la pièce en cours : celles d'avant sont posées, elle descend de la
-// grue, les suivantes ne sont qu'un plan translucide. Rendu seul : voir render/entities/assembly.ts.
+// grue, les suivantes ne sont qu'un plan translucide. Rendu seul : voir render/entities/assembly.ts. Les chantiers de
+// bâtiments se montent de la même façon (render/entities/sites.ts), les grosses pièces d'abord dans chaque tranche.
 import * as THREE from "three/webgpu";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Model } from "../../../../assets/models/types.ts";
@@ -21,6 +22,8 @@ export interface Assembly {
   cum: Float32Array;
   /** centre de chaque pièce (x, y, z à la suite, unités du modèle) */
   centers: Float32Array;
+  /** demi-taille de chaque pièce (x, y, z à la suite, unités du modèle) */
+  halves: Float32Array;
   /** boîte du modèle (unités du modèle) */
   box: THREE.Box3;
 }
@@ -28,17 +31,21 @@ export interface Assembly {
 /** Les pièces d'amélioration (« si:… ») et des autres variantes que la première sont laissées de côté. */
 const bare = withVariant(() => false, 0);
 
-/** Range les pièces : tranche de hauteur (bas de la pièce), puis du centre vers les bords, puis ordre du modèle. */
-export function assemblyOrder(boxes: THREE.Box3[], whole: THREE.Box3): number[] {
+/**
+ * Range les pièces : tranche de hauteur (bas de la pièce), puis du centre vers les bords, puis ordre du modèle.
+ * `bySize` (chantiers de bâtiments) : dans une tranche, les grosses pièces (plus grande dimension) passent d'abord.
+ */
+export function assemblyOrder(boxes: THREE.Box3[], whole: THREE.Box3, bySize = false): number[] {
   const h = Math.max(1e-6, whole.max.y - whole.min.y);
   const cx = (whole.min.x + whole.max.x) / 2;
   const cz = (whole.min.z + whole.max.z) / 2;
   const keys = boxes.map((b, i) => {
     const layer = Math.min(ASSEMBLY_LAYERS - 1, Math.max(0, Math.floor(((b.min.y - whole.min.y) / h) * ASSEMBLY_LAYERS)));
     const d = Math.hypot((b.min.x + b.max.x) / 2 - cx, (b.min.z + b.max.z) / 2 - cz);
-    return { i, layer, d };
+    const big = bySize ? Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z) : 0;
+    return { i, layer, d, big };
   });
-  keys.sort((a, b) => a.layer - b.layer || a.d - b.d || a.i - b.i);
+  keys.sort((a, b) => a.layer - b.layer || b.big - a.big || a.d - b.d || a.i - b.i);
   return keys.map((k) => k.i);
 }
 
@@ -47,8 +54,11 @@ export function pieceWork(b: THREE.Box3, size: number): number {
   return Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z) + size * 0.03;
 }
 
-/** Monte un modèle d'unité ; `size` : sa taille en jeu (cases, voir unitSize), qui règle la finesse des formes rondes. */
-export function buildAssembly(model: Model, size: number): Assembly {
+/**
+ * Monte un modèle d'unité ; `size` : sa taille en jeu (cases, voir unitSize ; buildingSize pour un bâtiment), qui règle
+ * la finesse des formes rondes. `bySize` : ordre d'un chantier de bâtiment (voir assemblyOrder).
+ */
+export function buildAssembly(model: Model, size: number, bySize = false): Assembly {
   const flats: Flat[] = [];
   flatten(model.parts, new THREE.Matrix4(), flats, {}, 0, false, size / footprintWidth(model));
   const skin = model.skin ? SKIN_LAYER[model.skin] : undefined;
@@ -64,11 +74,12 @@ export function buildAssembly(model: Model, size: number): Assembly {
   });
   if (box.isEmpty()) box.set(new THREE.Vector3(-0.5, 0, -0.5), new THREE.Vector3(0.5, 1, 0.5));
   else bakeAO(parts, flats.map((f) => (parseCond(f.pivot ?? f.parent ?? "") ? undefined : f.vol)), box);
-  const order = assemblyOrder(parts.map((p) => p.g.boundingBox!), box);
+  const order = assemblyOrder(parts.map((p) => p.g.boundingBox!), box, bySize);
   const n = order.length;
   const ends = new Uint32Array(n);
   const cum = new Float32Array(n);
   const centers = new Float32Array(n * 3);
+  const halves = new Float32Array(n * 3);
   const width = Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
   let v = 0;
   let w = 0;
@@ -83,12 +94,15 @@ export function buildAssembly(model: Model, size: number): Assembly {
     centers[j * 3] = c.x;
     centers[j * 3 + 1] = c.y;
     centers[j * 3 + 2] = c.z;
+    halves[j * 3] = (b.max.x - b.min.x) / 2;
+    halves[j * 3 + 1] = (b.max.y - b.min.y) / 2;
+    halves[j * 3 + 2] = (b.max.z - b.min.z) / 2;
   });
   for (let j = 0; j < n; j++) cum[j] /= Math.max(1e-9, w);
   if (n) cum[n - 1] = 1;
   const geo = n ? (mergeGeometries(order.map((k) => parts[k].g), false) ?? new THREE.BufferGeometry()) : new THREE.BufferGeometry();
   geo.computeBoundingSphere();
-  return { geo, n, ends, cum, centers, box };
+  return { geo, n, ends, cum, centers, halves, box };
 }
 
 /** Pièce en cours à l'avancement `p` (0 à 1) : son rang, et sa part déjà faite (0 à 1) dans `out`. */
@@ -115,4 +129,95 @@ export function pieceAt(a: Pick<Assembly, "n" | "cum">, p: number, out: { k: num
 /** Début (sommets) de la pièce `k` dans la géométrie. */
 export function pieceStart(a: Pick<Assembly, "ends">, k: number): number {
   return k > 0 ? a.ends[k - 1] : 0;
+}
+
+/** Étape d'un montage à un avancement donné (voir pieceStage). */
+export interface PieceStage {
+  /** pièce en cours (rang) et sa part faite (0 à 1) */
+  k: number;
+  frac: number;
+  /** plages de sommets : pièces posées [0, start), pièce en cours [start, end), plan des pièces à venir [end, total) */
+  start: number;
+  end: number;
+  total: number;
+  /** pièces arrivées à leur place : celles d'avant la pièce en cours, et elle-même une fois sa part faite complète */
+  placed: number;
+}
+
+/**
+ * Étape du montage `a` à l'avancement `p` (0 à 1), dans `out` : rien n'est posé à 0, tout l'est à 1, et le nombre de
+ * pièces posées ne fait que croître avec l'avancement. Commun à l'usine géante et aux chantiers de bâtiments.
+ */
+export function pieceStage(a: Pick<Assembly, "n" | "cum" | "ends">, p: number, out: PieceStage): PieceStage {
+  pieceAt(a, Math.max(0, Math.min(1, p)), out);
+  out.start = pieceStart(a, out.k);
+  out.end = a.n ? a.ends[out.k] : 0;
+  out.total = a.n ? a.ends[a.n - 1] : 0;
+  out.placed = a.n ? out.k + (out.frac >= 1 ? 1 : 0) : 0;
+  return out;
+}
+
+/**
+ * Chantier de bâtiment : pièces au moins pour qu'il soit monté pièce par pièce. En dessous (poteau, borne, petit
+ * organe), une pièce qui apparaît d'un coup ne montre rien de plus que l'ancien rendu, étiré en hauteur, gardé.
+ */
+export const SITE_MIN_PIECES = 3;
+/** Part de sa tranche de travail pendant laquelle une pièce de chantier arrive à sa place (elle y est soudée ensuite). */
+export const SITE_ARRIVE = 0.6;
+
+/** Part faite (0 à 1) d'une pièce dont la tranche de travail va de `s` à `e`, à l'avancement `p` ; 0 : pas encore là. */
+export function pieceDone(s: number, e: number, p: number): number {
+  return Math.max(0, Math.min(1, (p - s) / Math.max(e - s, 1e-5)));
+}
+
+/** Arrivée d'une pièce de chantier de part faite `t` : 0 au départ, 1 à sa place (même formule que le nuanceur). */
+export function pieceArrival(t: number): number {
+  const k = Math.max(0, Math.min(1, t / SITE_ARRIVE));
+  return k * k * (3 - 2 * k);
+}
+
+/** Attributs par sommet d'un chantier (render/entities/sites.ts). */
+export interface SiteAttributes {
+  /**
+   * 4 valeurs par sommet : début et fin de la tranche de travail de sa pièce (avancement 0 à 1), descente à l'arrivée
+   * (unités du modèle ; négative : la pièce sort du sol), 1 pour une croissance organique (Souche), 0 sinon
+   */
+  piece: Float32Array;
+  /**
+   * 3 valeurs par sommet : écart au point d'appui de sa pièce (unités du modèle), son centre, ou le milieu de son pied
+   * pour la Souche ; la pièce grandit depuis ce point en arrivant
+   */
+  poff: Float32Array;
+}
+
+/**
+ * Attributs par sommet du chantier monté `a` (ordre de pose de bas en haut, des grosses pièces aux petites : voir
+ * buildAssembly avec `bySize`). `organic` : croissance de la Souche, chaque pièce sort du sol en gonflant depuis son
+ * pied ; sinon elle descend d'au-dessus de sa place, un peu réduite, et s'y pose.
+ */
+export function siteAttributes(a: Assembly, organic: boolean): SiteAttributes {
+  const total = a.n ? a.ends[a.n - 1] : 0;
+  const piece = new Float32Array(total * 4);
+  const poff = new Float32Array(total * 3);
+  const pos = a.geo.getAttribute("position");
+  const h = a.box.max.y - a.box.min.y;
+  const w = Math.max(a.box.max.x - a.box.min.x, a.box.max.z - a.box.min.z);
+  for (let k = 0; k < a.n; k++) {
+    const s = k > 0 ? a.cum[k - 1] : 0;
+    const hy = a.halves[k * 3 + 1];
+    const drop = organic ? -Math.min(2 * hy, 0.3 * h) : 0.25 * Math.max(h, w) + hy;
+    const px = a.centers[k * 3];
+    const py = a.centers[k * 3 + 1] - (organic ? hy : 0);
+    const pz = a.centers[k * 3 + 2];
+    for (let v = pieceStart(a, k); v < a.ends[k]; v++) {
+      piece[v * 4] = s;
+      piece[v * 4 + 1] = a.cum[k];
+      piece[v * 4 + 2] = drop;
+      piece[v * 4 + 3] = organic ? 1 : 0;
+      poff[v * 3] = pos.getX(v) - px;
+      poff[v * 3 + 1] = pos.getY(v) - py;
+      poff[v * 3 + 2] = pos.getZ(v) - pz;
+    }
+  }
+  return { piece, poff };
 }
