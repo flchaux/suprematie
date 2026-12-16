@@ -93,8 +93,8 @@ export async function loadModelTextures(): Promise<void> {
  */
 /** `scale` : répétitions par unité du modèle, en uniforme (voir teamInstancedMesh : un seul shader pour tous les modèles). */
 export function modelTexture(scale: N): { detail: N; height: N; rough: N; amount: N } {
-  // couche de matière : premier composant de l'attribut « mat » (le second est l'occlusion ambiante)
-  const mat = attribute("mat", "vec2").x;
+  // couche de matière : premier composant de l'attribut « mat » (puis l'occlusion ambiante et l'arête chanfreinée)
+  const mat = attribute("mat", "vec3").x;
   let layer: N = float(LAYER_CELL[LAYER_CELL.length - 1]) as unknown as N;
   for (let i = LAYER_CELL.length - 2; i >= 0; i--) layer = mat.lessThan(float(i + 0.5)).select(float(LAYER_CELL[i]), layer) as unknown as N;
   const cell = vec2(mod(layer, float(COLS)), floor(layer.div(COLS)));

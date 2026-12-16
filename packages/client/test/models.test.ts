@@ -84,7 +84,8 @@ describe("modèles", () => {
   it("portent une occlusion ambiante entre 0,3 et 1, plus sombre dans les creux", () => {
     const built = buildModel(UNIT_MODELS.colossus);
     const mat = built.body.getAttribute("mat");
-    expect(mat.itemSize).toBe(2);
+    // (couche, occlusion, arête chanfreinée : voir usure.test.ts)
+    expect(mat.itemSize).toBe(3);
     let min = 1;
     let max = 0;
     for (let i = 0; i < mat.count; i++) {

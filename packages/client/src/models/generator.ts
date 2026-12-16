@@ -605,6 +605,37 @@ function partMatrix(part: Part, mirror: boolean): THREE.Matrix4 {
 }
 
 /** Retire les triangles d'aire nulle (pôles des profils tournés qui reviennent à l'axe, tracés droits). */
+/**
+ * Arêtes chanfreinées d'une pièce plate : attribut « edge » (1 sur les facettes de chanfrein, 0 ailleurs), repris par
+ * `colorize` dans le troisième composant de « mat ». Le shader y use la peinture jusqu'au métal (usure des arêtes,
+ * render/materials.ts). Facettes reconnues à leur normale dans le repère de la pièce : bloc chanfreiné, normale sur
+ * deux ou trois axes ; contour extrudé chanfreiné, normale à la fois dans le plan du contour et le long de z ;
+ * cylindre chanfreiné, à la fois radiale et le long de y. Rien sur les autres formes.
+ */
+function markChamfers(g: THREE.BufferGeometry, m: THREE.Matrix4, part: Part): void {
+  const kind = part.shape === "bevel" ? 0 : part.shape === "extrude" && (part.bevel ?? 0) > 0 ? 3 : part.shape === "cylinder" && (part.bevel ?? 0) > 0 ? 2 : -1;
+  if (kind < 0) return;
+  const p = g.getAttribute("position");
+  const edge = new Float32Array(p.count);
+  // normale du repère de la pièce : transposée de la partie linéaire appliquée à la normale du modèle
+  const lt = new THREE.Matrix3().setFromMatrix4(m).transpose();
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let i = 0; i + 2 < p.count; i += 3) {
+    a.fromBufferAttribute(p, i);
+    b.fromBufferAttribute(p, i + 1).sub(a);
+    c.fromBufferAttribute(p, i + 2).sub(a);
+    const n = b.cross(c).applyMatrix3(lt).normalize();
+    let on: boolean;
+    if (kind === 0) on = (Math.abs(n.x) > 0.2 ? 1 : 0) + (Math.abs(n.y) > 0.2 ? 1 : 0) + (Math.abs(n.z) > 0.2 ? 1 : 0) >= 2;
+    else {
+      const along = Math.abs(kind === 3 ? n.z : n.y);
+      on = along > 0.15 && along < 0.97;
+    }
+    if (on) edge[i] = edge[i + 1] = edge[i + 2] = 1;
+  }
+  g.setAttribute("edge", new THREE.BufferAttribute(edge, 1));
+}
+
 function dropDegenerate(g: THREE.BufferGeometry): THREE.BufferGeometry {
   const p = g.getAttribute("position");
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
@@ -684,7 +715,8 @@ export function flatten(parts: Part[], parentMatrix: THREE.Matrix4, out: Flat[],
         }
         continue;
       }
-      let g = shapeGeometry(lo ? coarser(part) : world > 0 ? finer(part, world * matScale(m)) : part);
+      const shaped = lo ? coarser(part) : world > 0 ? finer(part, world * matScale(m)) : part;
+      let g = shapeGeometry(shaped);
       g.computeBoundingBox();
       const local = g.boundingBox!.clone();
       g.applyMatrix4(m);
@@ -700,6 +732,7 @@ export function flatten(parts: Part[], parentMatrix: THREE.Matrix4, out: Flat[],
         }
       }
       const smooth = isSmooth(part);
+      if (!smooth) markChamfers(g, m, shaped);
       if (smooth) {
         g.deleteAttribute("normal");
         g.deleteAttribute("uv");
@@ -715,6 +748,7 @@ export function flatten(parts: Part[], parentMatrix: THREE.Matrix4, out: Flat[],
 export function colorize(g: THREE.BufferGeometry, color: ColorName, smooth = false, skin?: Partial<Record<ColorName, number>>): THREE.BufferGeometry {
   let ng = g.index ? g.toNonIndexed() : g;
   const normal = ng.getAttribute("normal");
+  const edge = ng.getAttribute("edge");
   ng = new THREE.BufferGeometry().setAttribute("position", ng.getAttribute("position"));
   // pièce lissée : normales moyennées déjà calculées ; sinon une normale par facette
   if (smooth && normal) ng.setAttribute("normal", normal);
@@ -723,14 +757,15 @@ export function colorize(g: THREE.BufferGeometry, color: ColorName, smooth = fal
   const c = new THREE.Color(PALETTE[color]);
   const col = new Float32Array(n * 3);
   const mask = new Float32Array(n);
-  // « mat » = (couche de matière, occlusion ambiante) dans un seul tampon : WebGPU limite un maillage à
-  // 8 tampons de sommets, et les unités en utilisent déjà 7 sans celui-ci (instances comprises)
-  const mat = new Float32Array(n * 2);
+  // « mat » = (couche de matière, occlusion ambiante, arête chanfreinée) dans un seul tampon : WebGPU limite un
+  // maillage à 8 tampons de sommets, et les unités en utilisent déjà 7 sans celui-ci (instances comprises)
+  const mat = new Float32Array(n * 3);
   // matière de la pièce : celle du jeu de matières du modèle (Souche) si la couleur y figure, sinon la commune
   const layer = skin?.[color] ?? MATERIAL_LAYER[color] ?? 1;
   for (let i = 0; i < n; i++) {
-    mat[i * 2] = layer;
-    mat[i * 2 + 1] = 1;
+    mat[i * 3] = layer;
+    mat[i * 3 + 1] = 1;
+    mat[i * 3 + 2] = edge && edge.count === n ? edge.getX(i) : 0;
   }
   const isFaction = color === "faction" ? 1 : 0;
   const glow = color === "glow" || color === "amber" || color === "acid" || color === "crystal" ? 1 : 0;
@@ -742,7 +777,7 @@ export function colorize(g: THREE.BufferGeometry, color: ColorName, smooth = fal
   }
   ng.setAttribute("color", new THREE.BufferAttribute(col, 3));
   ng.setAttribute("mask", new THREE.BufferAttribute(mask, 1));
-  ng.setAttribute("mat", new THREE.BufferAttribute(mat, 2));
+  ng.setAttribute("mat", new THREE.BufferAttribute(mat, 3));
   return ng;
 }
 
@@ -752,7 +787,7 @@ function emptyGeometry(): THREE.BufferGeometry {
   g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(9), 3));
   g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(9), 3));
   g.setAttribute("mask", new THREE.BufferAttribute(new Float32Array(3), 1));
-  g.setAttribute("mat", new THREE.BufferAttribute(new Float32Array([0, 1, 0, 1, 0, 1]), 2));
+  g.setAttribute("mat", new THREE.BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]), 3));
   return g;
 }
 

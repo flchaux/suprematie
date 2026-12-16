@@ -5,9 +5,14 @@
 // basse sous une carapace bombée à crête et liseré, tête-cockpit enfoncée sous le rebord avant, fente de visée cyan ;
 // cœur lumineux sur le poitrail ; tambour de réacteur à anneaux de refroidissement et deux cheminées dorsales ;
 // épaulières bombées ; bras-armes : batterie rotative de quatre lentilles à droite, lance à bobines à gauche.
-// Pièces fines : rivets, flexibles, lames d'évents, bobines.
+// Mécanique visible : couronnes dentées de hanche et d'épaule, vérins de cuisse, de taille, de coude et de talon,
+// flexibles du jarret, faisceaux de câbles. Plaques en tuiles (cuissards, jambières, lames sous les épaulières) et
+// liserés clairs ; carapace en segments à nervures rivetées. Asymétrie : lance-missiles sur l'arrière gauche,
+// antenne à droite, projecteur. Marquages (details.ts) : numéro 07 sur l'épaulière droite et le flanc, emblème sur
+// l'épaulière gauche et le tabard, chevrons sur les caissons, le lance-missiles et la tassette arrière.
+// Pièces fines : tout ce détail, plus rivets, flexibles, lames d'évents, bobines.
 import type { ColorName, Model, Part, Vec3 } from "../types.ts";
-import { aeration } from "../details.ts";
+import { aeration, antenne, chevrons, embleme, faisceau, numero, phare, plaques, verin } from "../details.ts";
 import { deuxBras, tete } from "../membres.ts";
 
 const r3 = (v: number): number => +v.toFixed(3);
@@ -77,6 +82,14 @@ function jambe(s: 1 | -1): Part[] {
     entre(add(lerp(H, K, 0.5), [0, 0, -0.26]), add(K, [0, 0.12, -0.14]), 0.045, 0, { shape: "cylinder", sides: 6, ...c("steel") }),
     { shape: "box", size: [0.04, 0.06, 0.3], pos: add(lerp(H, K, 0.5), [0.27, 0, 0]), rot: [-22, 0, 0], ...c("glow") },
     { shape: "tube", radius: 0.025, sides: 5, path: [add(H, [-0.05, 0, -0.25]), add(lerp(H, K, 0.5), [-0.12, 0, -0.3]), add(K, [-0.1, 0.1, -0.18])], bend: 0.12, ...c("copper"), fine: true },
+    // mécanique visible côté intérieur de la cuisse : couronne dentée de la hanche, deux vérins, faisceau de câbles
+    { shape: "gear", radius: 0.3, inner: 0.14, height: 0.05, count: 14, tooth: 0.05, pos: add(H, [-0.26, 0, 0]), rot: [0, 0, 90], ...c("steel"), fine: true },
+    ...verin(add(H, [-0.22, -0.12, 0.1]), add(K, [-0.2, 0.2, 0.06]), 0.04, { parent: name }),
+    ...verin(add(H, [-0.22, -0.16, -0.12]), add(K, [-0.2, 0.22, -0.12]), 0.035, { parent: name }),
+    ...faisceau([add(H, [-0.2, 0.05, -0.2]), add(lerp(H, K, 0.5), [-0.24, 0, -0.24]), add(K, [-0.2, 0.16, -0.22])], 3, 0.016, 0.035, [0, 0, 1], "black", { parent: name, fine: true }),
+    // cuissard en tuiles et liseré haut
+    ...plaques(add(lerp(H, K, 0.25), [0.25, 0, 0.04]), [0.06, 0.2, 0.34], 3, [0.012, -0.17, 0.045], [1, 0, 0], 0.012, [-22, 0, 0], "faction", { parent: name, fine: true }),
+    entre(add(H, [-0.24, -0.2, 0.34]), add(H, [0.24, -0.2, 0.34]), 0.03, 0.03, { shape: "box", ...c("light"), fine: true }),
     // genou (pivot) : axe, genouillère bombée à pointe et liseré
     { shape: "cylinder", sides: 12, radius: 0.22, height: 0.46, pos: K, rot: [0, 0, 90], color: "steel", pivot: knee },
     { shape: "lathe", sides: 12, pos: add(K, [0, 0.04, 0.2]), rot: [90, 0, 0], profile: DOME, ...g("faction") },
@@ -91,6 +104,11 @@ function jambe(s: 1 | -1): Part[] {
     entre(add(lerp(K, A, 0.5), [0, 0, -0.26]), add(A, [0, 0.06, -0.22]), 0.04, 0, { shape: "cylinder", sides: 6, ...g("steel") }),
     { shape: "box", size: [0.04, 0.04, 0.26], pos: add(lerp(K, A, 0.3), [0.19, 0, -0.02]), ...g("black"), fine: true, repeat: { count: 3, step: [0, -0.09, 0] } },
     { shape: "box", size: [0.03, 0.03, 0.025], pos: add(lerp(K, A, 0.25), [0.2, 0, 0.27]), ...g("steel"), fine: true, repeat: { count: 3, step: [0.01, -0.13, -0.035] } },
+    // jarret : deux flexibles et un piston derrière le genou, liseré du haut de la jambière
+    { shape: "tube", radius: 0.022, sides: 5, path: [add(K, [0.1, 0.05, -0.18]), add(K, [0.12, -0.25, -0.32]), add(lerp(K, A, 0.6), [0.1, 0, -0.28])], bend: 0.1, ...g("copper"), fine: true },
+    { shape: "tube", radius: 0.022, sides: 5, path: [add(K, [-0.1, 0.05, -0.18]), add(K, [-0.12, -0.25, -0.32]), add(lerp(K, A, 0.6), [-0.1, 0, -0.28])], bend: 0.1, ...g("black"), fine: true },
+    entre(add(K, [-0.24, -0.22, 0.31]), add(K, [0.24, -0.22, 0.31]), 0.03, 0.03, { shape: "box", ...g("light"), fine: true }),
+    ...plaques(add(lerp(K, A, 0.2), [0.2, 0, 0.0]), [0.05, 0.18, 0.3], 2, [0.01, -0.16, 0.03], [1, 0, 0], 0.01, [-18, 0, 0], "light", { parent: knee, fine: true }),
     // cheville (pivot) et pied large : semelle, trois griffes écartées à capuchons, ergot, garde de cou-de-pied
     { use: "axe", pos: A, pivot: ankle },
     { shape: "cylinder", sides: 10, radius: 0.18, height: 0.42, pos: A, rot: [0, 0, 90], ...ch("steel") },
@@ -102,6 +120,9 @@ function jambe(s: 1 | -1): Part[] {
     ...griffe(-0.25, 0.5, -26, 0.36),
     { shape: "wedge", size: [0.18, 0.14, 0.34], pos: [X, 0.07, -0.55], rot: [0, 180, 0], ...ch("dark") },
     { shape: "box", size: [0.6, 0.04, 0.86], pos: [X, 0.02, 0.02], ...ch("rubber") },
+    // talon : vérin de la cheville au talon, rivets de la garde
+    ...verin(add(A, [0, -0.06, -0.16]), [X, 0.2, -0.44], 0.035, { parent: ankle }),
+    { shape: "box", size: [0.03, 0.03, 0.025], pos: [X - 0.18, 0.36, 0.28], rot: [16, 0, 0], ...ch("steel"), fine: true, repeat: { count: 4, step: [0.12, 0, 0] } },
   ];
   return parts.map((p) => cote(s, p));
 }
@@ -116,7 +137,10 @@ const bassin: Part[] = [
   { shape: "box", size: [0.4, 0.72, 0.04], pos: [0, 1.74, 0.42], rot: [6, 0, 0], color: "faction" },
   { shape: "box", size: [0.44, 0.05, 0.05], pos: [0, 1.39, 0.44], rot: [6, 0, 0], color: "light" },
   { shape: "box", size: [0.04, 0.68, 0.05], pos: [0.2, 1.74, 0.425], rot: [6, 0, 0], color: "light", mirror: true, fine: true },
-  { shape: "box", size: [0.09, 0.3, 0.02], pos: [0, 1.76, 0.45], rot: [6, 0, 0], color: "glow" },
+  ...embleme([0, 1.8, 0.445], 0.36, [6, 0, 0], "light", "faction", "black"),
+  ...chevrons([0, 2.32, -0.64], 0.8, 0.12, 0.1, [-12, 180, 0]),
+  ...verin([0.42, 2.5, 0.22], [0.36, 2.86, 0.3], 0.035, { mirror: true }),
+  ...verin([0.42, 2.5, -0.42], [0.36, 2.86, -0.5], 0.035, { mirror: true }),
   { shape: "lathe", sides: 12, color: "steel", profile: [[0.4, 2.58], [0.4, 2.64], [0.3, 2.7], [0.28, 2.74], [0.28, 2.9]] },
   { shape: "gear", radius: 0.48, inner: 0.34, height: 0.06, count: 20, tooth: 0.05, pos: [0, 2.66, 0], color: "dark" },
 ];
@@ -127,6 +151,20 @@ const T = "torse";
 const COQUE: [number, number, number, number][] = [[-0.95, 0.66, 0.46, 3.35], [-0.5, 0.92, 0.6, 3.42], [0.3, 0.96, 0.6, 3.38], [0.78, 0.8, 0.48, 3.26], [1.0, 0.56, 0.3, 3.18]];
 /** Carapace bombée : plus large que la coque, retombe vers l'arrière, avance en rebord au-dessus de la tête. */
 const CARAPACE: [number, number, number, number][] = [[-1.3, 0.66, 0.1, 3.86], [-1.0, 1.08, 0.26, 4.04], [-0.3, 1.22, 0.36, 4.18], [0.45, 1.14, 0.3, 4.14], [0.98, 0.86, 0.18, 4.0], [1.22, 0.48, 0.06, 3.92]];
+
+/** Section de la carapace (demi-largeur, demi-hauteur, hauteur du centre) en `z`, interpolée entre ses sections. */
+function carapaceAt(z: number): [number, number, number] {
+  for (let i = 1; i < CARAPACE.length; i++) {
+    const [z0, w0, h0, y0] = CARAPACE[i - 1];
+    const [z1, w1, h1, y1] = CARAPACE[i];
+    if (z <= z1) {
+      const t = (z - z0) / (z1 - z0);
+      return [r3(w0 + (w1 - w0) * t), r3(h0 + (h1 - h0) * t), r3(y0 + (y1 - y0) * t)];
+    }
+  }
+  const last = CARAPACE[CARAPACE.length - 1];
+  return [last[1], last[2], last[3]];
+}
 
 const torse: Part[] = [
   // couronne de taille (pivot) et coque
@@ -139,6 +177,27 @@ const torse: Part[] = [
   { shape: "box", size: [0.32, 0.03, 0.03], pos: [0.62, 4.36, -0.6], rot: [0, 0, -16], color: "glow", mirror: true, parent: T },
   { shape: "box", size: [0.32, 0.03, 0.03], pos: [0.66, 4.33, 0.25], rot: [0, 0, -16], color: "glow", mirror: true, parent: T },
   ...[-0.75, -0.3, 0.15, 0.6].map((z): Part => ({ shape: "cylinder", sides: 6, radius: 0.035, height: 0.03, pos: [0.95, 4.16, z], rot: [0, 0, -40], color: "steel", mirror: true, parent: T, fine: true })),
+  // carapace en segments : nervures d'acier en travers, rangées de rivets le long des nervures
+  ...[-0.7, 0.1, 0.75].map((z): Part => {
+    const [w, h, y] = carapaceAt(z);
+    return { shape: "loft", sides: 16, round: 2.2, sections: [[r3(z - 0.035), r3(w * 1.012), r3(h * 1.07), y], [r3(z + 0.035), r3(w * 1.012), r3(h * 1.07), y]], color: "steel", parent: T, fine: true };
+  }),
+  ...[-0.7, 0.1, 0.75].flatMap((z): Part[] => {
+    const [w, h, y] = carapaceAt(z);
+    return [0.3, 0.6].map((x): Part => ({ shape: "cylinder", sides: 6, radius: 0.03, height: 0.03, pos: [r3(w * x), r3(y + h * (x < 0.5 ? 0.98 : 0.9) + 0.02), r3(z + 0.07)], color: "steel", mirror: true, parent: T, fine: true }));
+  }),
+  // asymétrie : lance-missiles sur l'arrière gauche de la carapace, antenne à droite, projecteur à l'avant droit
+  { shape: "bevel", size: [0.46, 0.26, 0.52], pos: [-0.55, 4.47, -0.62], rot: [-6, 0, 0], color: "dark", parent: T },
+  { shape: "box", size: [0.38, 0.19, 0.04], pos: [-0.55, 4.49, -0.35], rot: [-6, 0, 0], color: "black", parent: T },
+  ...[[-0.66, 4.53], [-0.55, 4.53], [-0.44, 4.53], [-0.66, 4.45], [-0.55, 4.45], [-0.44, 4.45]].map(([x, y]): Part => ({ shape: "cone", sides: 6, radius: 0.04, height: 0.08, pos: [x, y, -0.32], rot: [84, 0, 0], color: "red", parent: T, fine: true })),
+  ...chevrons([-0.55, 4.605, -0.62], 0.4, 0.1, 0.08, [-96, 0, 0], ["hazard", "black"], { parent: T }),
+  ...antenne([0.62, 4.3, -0.95], 0.5, "amber", { parent: T }),
+  ...phare([0.62, 3.98, 0.98], 0.07, 1, "glow", { parent: T }),
+  { shape: "box", size: [0.2, 0.06, 0.12], pos: [0.62, 4.02, 0.88], color: "dark", parent: T, fine: true },
+  ...numero([1.03, 3.18, 0.4], 0.16, "07", [0, 90, -6], "light", { parent: T }),
+  // dessous de la coque entre les jambes : grilles et conduites
+  ...aeration([0, 2.86, 0.3], [0.5, 0.04, 0.4], 4, [90, 0, 0], "steel", { parent: T, fine: true }),
+  ...faisceau([[0.2, 3.6, -1.42], [0.3, 3.75, -1.4], [0.42, 3.82, -1.28]], 2, 0.03, 0.08, [1, 0, 0], "copper", { mirror: true, parent: T }),
   // poitrail : plastron sous la tête, cœur lumineux cerclé
   { shape: "bevel", size: [0.9, 0.46, 0.16], pos: [0, 3.04, 0.86], rot: [-14, 0, 0], color: "faction", parent: T },
   { shape: "lathe", sides: 12, pos: [0, 3.02, 0.94], rot: [76, 0, 0], color: "steel", parent: T, profile: [[0.18, 0], [0.18, 0.03], [0.14, 0.06], [0.11, 0.06]] },
@@ -183,12 +242,18 @@ const Z = 2.02; // avant des bouches (TWIN_MUZZLES dans render/entities/projecti
 /** Épaules (torse) et bras-armes (« bras_d », « bras_g »). */
 const bras: Part[] = [
   { shape: "cylinder", sides: 12, radius: 0.3, height: 0.36, pos: [1.12, 3.52, 0.05], rot: [0, 0, 90], color: "steel", mirror: true, parent: T },
+  { shape: "gear", radius: 0.38, inner: 0.2, height: 0.05, count: 16, tooth: 0.05, pos: [1.0, 3.52, 0.05], rot: [0, 0, 90], color: "dark", mirror: true, parent: T, fine: true },
   ...deuxBras([1.15, 3.52, 0.05], [
     // épaulière bombée, liseré, rivets
     { shape: "loft", sides: 14, round: 2.4, pos: [1.42, 0, 0], sections: [[-0.58, 0.3, 0.3, 3.6], [-0.3, 0.44, 0.46, 3.72], [0.3, 0.44, 0.46, 3.72], [0.62, 0.32, 0.32, 3.62]], color: "faction", mirror: true },
     { shape: "loft", sides: 14, round: 2.6, pos: [1.42, 0, 0], sections: [[-0.6, 0.33, 0.04, 3.46], [-0.3, 0.47, 0.05, 3.5], [0.3, 0.47, 0.05, 3.5], [0.64, 0.35, 0.04, 3.46]], color: "light", mirror: true },
     { shape: "box", size: [0.04, 0.04, 0.6], pos: [1.87, 3.72, 0.0], color: "glow", mirror: true },
     ...[-0.35, 0.35].map((z): Part => ({ shape: "cylinder", sides: 6, radius: 0.04, height: 0.04, pos: [1.6, 4.13, z], rot: [0, 0, -30], color: "steel", mirror: true, fine: true })),
+    // lames sous l'épaulière, en tuiles ; numéro à droite, emblème à gauche, sur la face extérieure de l'épaulière
+    ...plaques([1.82, 3.3, 0.05], [0.1, 0.18, 0.74], 2, [0.03, -0.15, 0], [1, 0, 0], 0.015, [0, 0, -12], "faction", { mirror: true, fine: true }),
+    { shape: "box", size: [0.03, 0.03, 0.74], pos: [1.89, 3.08, 0.05], rot: [0, 0, -12], color: "light", mirror: true, fine: true },
+    ...numero([1.875, 3.78, 0.02], 0.26, "07", [0, 90, 0], "light"),
+    ...embleme([-1.875, 3.76, 0.02], 0.42, [0, -90, 0], "light", "faction", "black"),
     // bras : biceps et coude
     entre([1.38, 3.35, 0.05], [1.62, 3.0, 0.12], 0.32, 0.32, { shape: "bevel", color: "dark", mirror: true }),
     { shape: "cylinder", sides: 10, radius: 0.2, height: 0.4, pos: [1.62, 3.0, 0.1], rot: [0, 0, 90], color: "steel", mirror: true },
@@ -198,6 +263,11 @@ const bras: Part[] = [
     { shape: "bevel", size: [0.1, 0.42, 1.0], pos: [X + 0.3, Y, 0.36], color: "faction", mirror: true },
     { shape: "box", size: [0.03, 0.05, 0.8], pos: [X + 0.36, Y, 0.36], color: "glow", mirror: true },
     ...aeration([X, Y, -0.26], [0.4, 0.36, 0.04], 4, [0, 180, 0], "steel", { mirror: true, fine: true }),
+    // caisson : chevrons sur le dessus, ailettes de refroidissement sur le flanc intérieur, vérin du coude, liseré
+    ...chevrons([X, Y + 0.385, 0.82], 0.4, 0.12, 0.09, [-90, 0, 0], ["hazard", "black"], { mirror: true }),
+    { shape: "box", size: [0.06, 0.34, 0.03], pos: [X - 0.31, Y, 0.0], color: "steel", mirror: true, fine: true, repeat: { count: 6, step: [0, 0, 0.11] } },
+    ...verin([1.5, 3.2, -0.1], [X - 0.2, Y + 0.05, -0.2], 0.035, { mirror: true }),
+    { shape: "box", size: [0.52, 0.03, 0.03], pos: [X, Y + 0.3, 0.95], color: "light", mirror: true, fine: true },
     { shape: "tube", radius: 0.03, sides: 5, path: [[1.5, 3.3, -0.1], [1.6, 3.1, -0.3], [X - 0.1, Y, -0.2]], bend: 0.1, color: "copper", mirror: true, fine: true },
     // droite : batterie rotative de quatre lentilles (moyeu, trois plateaux, quatre fûts, lentilles)
     { shape: "cylinder", sides: 12, radius: 0.27, height: 0.14, pos: [X, Y, 1.1], rot: [90, 0, 0], color: "dark" },
@@ -211,6 +281,15 @@ const bras: Part[] = [
     { shape: "cylinder", sides: 12, radius: 0.22, height: 0.08, pos: [-X, Y, 1.92], rot: [90, 0, 0], color: "dark" },
     { shape: "cylinder", sides: 12, radius: 0.1, height: 0.03, pos: [-X, Y, Z], rot: [90, 0, 0], color: "glow" },
     { shape: "box", size: [0.1, 0.08, 0.6], pos: [-X, Y - 0.2, 1.3], color: "dark" },
+    // lance : ailettes de dissipation entre les bobines, viseur sur le dessus
+    { shape: "box", size: [0.4, 0.02, 0.05], pos: [-X, Y, 1.25], color: "steel", fine: true, repeat: { count: 5, step: [0, 0, 0.13] } },
+    { shape: "box", size: [0.02, 0.4, 0.05], pos: [-X, Y, 1.25], color: "steel", fine: true, repeat: { count: 5, step: [0, 0, 0.13] } },
+    { shape: "bevel", size: [0.12, 0.12, 0.34], pos: [-X, Y + 0.38, 0.95], color: "dark", fine: true },
+    { shape: "box", size: [0.07, 0.07, 0.02], pos: [-X, Y + 0.38, 1.125], color: "amber", fine: true },
+    // batterie : carénage du moyeu à évents, alimentation par câble
+    { shape: "cylinder", sides: 12, radius: 0.3, height: 0.08, pos: [X, Y, 1.02], rot: [90, 0, 0], color: "steel", fine: true },
+    ...[0, 60, 120, 180, 240, 300].map((a): Part => ({ shape: "box", size: [0.05, 0.08, 0.05], pos: [r3(X + Math.sin(a * Math.PI / 180) * 0.3), r3(Y + Math.cos(a * Math.PI / 180) * 0.3), 1.1], rot: [0, 0, -a], color: "black", fine: true })),
+    { shape: "tube", radius: 0.04, sides: 6, path: [[X, Y - 0.28, 0.6], [X, Y - 0.42, 0.9], [X, Y - 0.2, 1.1]], bend: 0.1, color: "black", fine: true },
   ]),
 ];
 

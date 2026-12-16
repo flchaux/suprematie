@@ -128,13 +128,33 @@ export function teamGeometry(tm: TeamMesh, src: THREE.BufferGeometry): THREE.Buf
 /** Réglage du maillage dessiné (uniforme mis à jour pour chaque objet). */
 const meshData = (f: { object?: THREE.Object3D | null }): TeamMeshData | undefined => f.object?.userData.team as TeamMeshData | undefined;
 
+/** Usure des arêtes : jusqu'à la couche de danger (3) comprise ; la peinture (0) et le danger s'écaillent aussi. */
+export const WEAR_LAST_LAYER = 3;
+/** Part usée d'une arête chanfreinée, et des éclats sur une face peinte (fréquence du bruit par répétition de texture). */
+export const WEAR_EDGE = 0.85;
+export const WEAR_CHIPS = 0.7;
+const WEAR_FREQ = 18;
+
+/**
+ * Part de métal nu en un point (0 à 1) : `edge` vaut 1 sur une facette de chanfrein ; `layer`, couche de matière ;
+ * `scale`, répétitions de texture par unité du modèle (le bruit garde la même taille sur toutes les unités).
+ */
+function edgeWear(edge: N, layer: N, scale: N, amount: N): N {
+  const n = mx_noise_float(positionGeometry.mul(scale).mul(WEAR_FREQ));
+  const industrial = float(1).sub(step(float(WEAR_LAST_LAYER + 0.5), layer));
+  const painted = float(1).sub(step(float(0.5), layer)).add(step(float(2.5), layer));
+  const onEdge = edge.mul(smoothstep(float(-0.6), float(-0.2), n)).mul(WEAR_EDGE);
+  const chips = float(1).sub(edge).mul(painted).mul(smoothstep(float(0.55), float(0.65), n)).mul(WEAR_CHIPS);
+  return onEdge.add(chips).mul(industrial).mul(amount) as unknown as N;
+}
+
 function teamMaterial(tex: boolean, withHab: boolean, habUnit: boolean): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.65, metalness: 0.25 });
   const vcol = attribute("color", "vec3");
   // matière par pièce (attribut « mat ») : blindage peint, métal nu, métal sombre, peinture de danger,
   // verre, lumineux, caoutchouc, cuivre, béton, puis chitine, écorce, chair et os de la Souche. Le métal nu
   // est très métallique et assez lisse : il reflète l'environnement.
-  const matAo = attribute("mat", "vec2");
+  const matAo = attribute("mat", "vec3");
   const layer = matAo.x;
   const byLayer = (v: number[]): N => {
     let node: N = float(v[v.length - 1]) as unknown as N;
@@ -175,6 +195,12 @@ function teamMaterial(tex: boolean, withHab: boolean, habUnit: boolean): THREE.M
     let metalN = metal.mul(float(1).sub(wear.mul(0.85)));
     const relRough = mix(t.rough.sub(0.5).mul(0.35), wear.mul(0.35), salvage);
     let roughN = mix(rough, rough.add(relRough), t.amount);
+    // usure des arêtes (Industriels : peinture, métal, métal sombre, danger) : les facettes de chanfrein (« mat ».z,
+    // generator.ts) montrent le métal nu, par endroits seulement ; éclats de peinture épars sur les faces peintes
+    const bare = edgeWear(matAo.z as unknown as N, layer as unknown as N, texScale as unknown as N, t.amount);
+    base = mix(base, vec3(0.68, 0.69, 0.72).mul(mix(float(1), ao, float(0.45))).mul(shade), bare);
+    metalN = mix(metalN, float(0.75), bare);
+    roughN = mix(roughN, float(0.3), bare);
     if (withHab) {
       // habillage du biome : bruit tiré du détail de la texture et de la salissure (déjà calculés) ; pas sur
       // les pièces lumineuses ni le minerai, à peine sur la couleur du joueur, moins sur les matières vivantes
