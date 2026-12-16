@@ -802,23 +802,55 @@ export class Planner {
    * Liaison d'un dépôt (dx, dy) au réseau `net` d'un module : un bras sur une de ses faces libres, qui pose
    * sur un tapis jusqu'au réseau (ou directement sur un tapis de ce réseau : liaison doublée).
    */
-  planLink(dx: number, dy: number, m: Module, net: number, maxNodes = 30000): Placement[] | null {
+  /**
+   * Liaison d'un dépôt au tapis d'un module (ou de l'arsenal) : un bras sur un côté du dépôt, puis un tapis. Avec
+   * `double`, deux bras côte à côte sur le même côté, le tapis passant devant les deux (un bras ne sort qu'environ 85
+   * objets par minute) ; à défaut, un seul.
+   */
+  planLink(dx: number, dy: number, m: Module, net: number, maxNodes = 30000, double = false): Placement[] | null {
     const ins = this.ids.b.inserter;
     const faces: [number, number, number][] = [];
     for (let k = 0; k < 2; k++) faces.push([dx + 2, dy + k, 0], [dx + k, dy + 2, 1], [dx - 1, dy + k, 2], [dx + k, dy - 1, 3]);
     let best: number[] | null = null;
-    let arm: [number, number, number] | null = null;
+    let arms: [number, number, number][] = [];
+    const armFree = (x: number, y: number): boolean => {
+      const i = this.idx(x, y);
+      return (this.plan[i] === P_FREE || this.plan[i] === P_KEEP) && this.sim.canPlace(this.slot, ins, x, y, 0);
+    };
+    if (double) {
+      for (let d = 0; d < 4; d++) {
+        for (let k = 0; k < 2; k++) {
+          const a = faces[k * 4 + d];
+          const b = faces[(1 - k) * 4 + d];
+          const ax1 = a[0] + DX[d];
+          const ay1 = a[1] + DY[d];
+          const bx1 = b[0] + DX[d];
+          const by1 = b[1] + DY[d];
+          if (!this.inside(a[0], a[1]) || !this.inside(b[0], b[1]) || !this.inside(ax1, ay1) || !this.inside(bx1, by1)) continue;
+          if (!armFree(a[0], a[1]) || !armFree(b[0], b[1]) || !this.beltFree(ax1, ay1) || !this.beltFree(bx1, by1)) continue;
+          const cells = [this.idx(a[0], a[1]), this.idx(b[0], b[1]), this.idx(ax1, ay1)];
+          const saved = cells.map((i) => this.plan[i]);
+          for (const i of cells) this.plan[i] = P_BLD;
+          const path = this.astar(bx1, by1, m, net, maxNodes, best ? best.length - 1 : 1e9);
+          cells.forEach((i, j) => (this.plan[i] = saved[j]));
+          if (path && (!best || path.length + 1 < best.length)) {
+            best = [this.idx(ax1, ay1), ...path];
+            arms = [a, b];
+          }
+        }
+      }
+    }
     let fails = 0;
-    for (const [x, y, d] of faces) {
+    for (const [x, y, d] of best ? [] : faces) {
       const x1 = x + DX[d];
       const y1 = y + DY[d];
       if (!this.inside(x, y) || !this.inside(x1, y1)) continue;
       const i = this.idx(x, y);
-      if ((this.plan[i] !== P_FREE && this.plan[i] !== P_KEEP) || !this.sim.canPlace(this.slot, ins, x, y, 0)) continue;
+      if (!armFree(x, y)) continue;
       const j = this.idx(x1, y1);
       if (this.plan[j] === P_BELT && this.bnet[j] === net) {
         best = [];
-        arm = [x, y, d];
+        arms = [[x, y, d]];
         break;
       }
       if (!this.beltFree(x1, y1)) continue;
@@ -828,19 +860,22 @@ export class Planner {
       this.plan[i] = saved;
       if (path && (!best || path.length < best.length)) {
         best = path;
-        arm = [x, y, d];
+        arms = [[x, y, d]];
       }
       // (recherche longue : deux échecs suffisent, les autres faces donnent sur la même zone)
       if (!path && !best && ++fails >= 2) break;
     }
-    if (!best || !arm) return this.fail("pas de chemin depuis le dépôt");
-    this.mark(arm[0], arm[1], 1, P_BLD);
-    const places: Placement[] = [{ kind: ins, x: arm[0], y: arm[1], dir: arm[2], tag: "out" }];
+    if (!best || !arms.length) return this.fail("pas de chemin depuis le dépôt");
+    const places: Placement[] = [];
+    for (const [x, y, d] of arms) {
+      this.mark(x, y, 1, P_BLD);
+      places.push({ kind: ins, x, y, dir: d, tag: "out" });
+    }
     places.push(...this.pathPlaces(best, net));
     const tiles = this.pathTiles(best);
-    const [ax, ay] = arm;
     this.robust(() => {
-      places.push(...this.powerBelts(tiles), ...this.ensurePower(ax, ay, 1, 1));
+      places.push(...this.powerBelts(tiles));
+      for (const [x, y] of arms) places.push(...this.ensurePower(x, y, 1, 1));
       return places;
     });
     m.feeders++;
@@ -1752,8 +1787,9 @@ export class Planner {
   planExtractor(m: Module, sx: number, sy: number, maxNodes = 9000): Placement[] | null {
     const net = m.id * 2 + (m.hub ? 2 : 1);
     const ext = this.ids.b.extractor;
-    if (!this.sim.canPlace(this.slot, ext, sx, sy, 0)) return null;
-    for (let ty = sy; ty < sy + 2; ty++) for (let tx = sx; tx < sx + 2; tx++) if (this.plan[this.idx(tx, ty)] === P_BLD) return null;
+    this.lastFail = "";
+    if (!this.sim.canPlace(this.slot, ext, sx, sy, 0)) return this.fail("extracteur impossible à poser");
+    for (let ty = sy; ty < sy + 2; ty++) for (let tx = sx; tx < sx + 2; tx++) if (this.plan[this.idx(tx, ty)] === P_BLD) return this.fail("case du gisement réservée");
     let best: { dir: number; path: number[] } | null = null;
     for (let dir = 0; dir < 4; dir++) {
       const [fx, fy] = this.frontOf(sx, sy, dir);
@@ -1768,7 +1804,7 @@ export class Planner {
       const path = this.astar(fx, fy, m, net, maxNodes, best ? best.path.length : 1e9);
       if (path && !this.startLeaks(path, net) && (!best || path.length < best.path.length)) best = { dir, path };
     }
-    if (!best) return null;
+    if (!best) return this.fail("pas de chemin jusqu'au tapis");
     const places: Placement[] = [];
     places.push({ kind: ext, x: sx, y: sy, dir: best.dir, tag: "extractor" });
     this.mark(sx, sy, 2, P_BLD);

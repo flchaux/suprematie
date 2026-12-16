@@ -6,7 +6,7 @@ import type { BotUnit } from "@supreme/shared";
 import { TILE, dist2 } from "./util.ts";
 import { CELLS, type Module } from "./layout.ts";
 import { AIR_PLAN, TECH_PLAN, TECH_CORE, TECH2_PLAN, ARMY_PLAN, MAIN_AIR_PLAN } from "./personas.ts";
-import { arsenalWanted, arsenalBuilders, arsenalBuilt } from "./arsenal.ts";
+import { arsenalWanted, arsenalBuilders, arsenalBuilt, arsenalActive } from "./arsenal.ts";
 import { navyBuilders } from "./navy.ts";
 import { landingBuilders, isolated } from "./landing.ts";
 import { landComponents } from "./land.ts";
@@ -15,7 +15,7 @@ import { newProject, busProject, type Project, type SpotState } from "./engineer
 import { fuelShort, fuelWeak, fuelBuilders } from "./fuel.ts";
 import { planPowerGen, repowerBuilder } from "./power.ts";
 import { feedBuilders } from "./feed.ts";
-import { oreOpen } from "./mines.ts";
+import { oreOpen, DRY } from "./mines.ts";
 import type { SkirmishAI } from "./ai.ts";
 
 export interface EngBuilder {
@@ -143,7 +143,7 @@ export function engBuilders(ai: SkirmishAI, u: BotUnit): EngBuilder[] {
     const threatened = ai.underPressure;
     // antiaérien : quand l'aviation ennemie dépasse notre défense (la moitié des tourelles au plus)
     // (sur une île, l'ennemi vient par les airs : trois tourelles d'avance, et le double quand il vole)
-    const island = ai.arsenal.plan !== null && isolated(ai);
+    const island = arsenalActive(ai) && isolated(ai);
     const wantAA = ai.level !== "facile" && ai.has(ai.ids.t.aa_turret) && (ai.airRatio > 0.4 || (island && ai.turretsAA < 3)) && ai.turretsAA < Math.min(12, (island ? 4 : 2) + ai.airRatio * 4);
     const airRaid = ai.army.threat && ai.army.threat.air > 0 && ai.tick - ai.army.threat.tick < 200;
     if (ai.turretsPlanned < want || (threatened && ai.turretsPlanned < want + 4) || wantAA) {
@@ -184,7 +184,12 @@ export function engBuilders(ai: SkirmishAI, u: BotUnit): EngBuilder[] {
   const iron = ai.stock(it.iron_plate);
   const rising = E.iron.length >= 4 && (E.iron[E.iron.length - 1] > E.iron[0] + 30 || iron > 400);
   const grow = planDone && iron > 200 && !ai.underPressure && E.share >= 0.7 && rising && ai.tick - E.modAt > 4 * 1200;
-  const maxMods = Math.max(1 + P.modules + (rich ? 3 : 0), grow ? mods.length + 1 : 0);
+  // mines épuisées : un module de plus vers des gisements libres, un pour deux mines à sec, sans attendre que les usines
+  // tournent sans arrêt (une armée assez grande les arrête) ni que le fer monte (dans une partie longue, le bot ne posait
+  // plus aucun module après 30 minutes)
+  const dry = ai.spots.filter((s) => s.st === DRY).length;
+  const refill = dry >= 2 && !ai.underPressure && ai.tick - E.modAt > 4 * 1200 ? Math.min(mods.length + 1, 1 + P.modules + Math.ceil(dry / 2)) : 0;
+  const maxMods = Math.max(1 + P.modules + (rich ? 3 : 0), grow ? mods.length + 1 : 0, refill);
   const coreDone = m0.slots.some((s) => s.type.startsWith("factory")) && !ai.projects.some((p) => p.module === m0 && p.name.startsWith("slot"));
   // le module technologique attend que l'usine soit placée (sinon le commandant, seul constructeur,
   // part poser un tapis loin de la base au lieu de l'usine qui donne les ingénieurs)
@@ -197,8 +202,10 @@ export function engBuilders(ai: SkirmishAI, u: BotUnit): EngBuilder[] {
   if (allBuilt && mods.length < maxMods && ai.factoryLost && !hasFactorySlot(ai)) {
     // usine impossible dans le module principal : un module d'armée, sans attendre
     L.push({ name: "module", prio: 950, remote: true, est: [150, 60], make: () => makeModule(ai) });
-  } else if (arsenal && (arsenalBuilt(ai) < 14 || ai.stock(it.iron_plate) < 500)) {
-    // pas de module de plus tant que l'arsenal n'est pas en marche, ou que le fer lui manque
+  } else if (arsenal && (arsenalBuilt(ai) < (ai.navy.wanted || ai.landing.wanted ? 14 : 10) || ai.stock(it.iron_plate) < 500) && !refill) {
+    // pas de module de plus tant que l'arsenal n'est pas en marche, ou que le fer lui manque (sauf pour remplacer des
+    // mines épuisées) ; un arsenal de recherche est en marche plus tôt : ses ateliers de composites, de lots 4 et du
+    // cristal attendent leurs recherches
   } else if (allBuilt && (mods.length < maxMods || report) && ai.tick > P.moduleDelay && (planDone || rich || coreDone || techFirst || report || ai.tick > P.moduleDelay * 2)) {
     // module technologique : épargne seulement son tapis principal (une quarantaine de tapis et le dépôt ; 150 fers
     // attendaient de 7 à 13 minutes, graine 7304, et l'Électronique finissait vers 28 minutes)
@@ -426,7 +433,7 @@ const MAX_REPORTS = 2;
  * ou le plan des lots 4.
  */
 export function reportPlan(ai: SkirmishAI): string[] | null {
-  if (ai.spillTier <= 0 || ai.spillModules >= MAX_REPORTS || ai.arsenal.plan !== null) return null;
+  if (ai.spillTier <= 0 || ai.spillModules >= MAX_REPORTS || arsenalActive(ai)) return null;
   if (ai.planner.modules.some((m) => labTier(ai, m, true) >= ai.spillTier)) return null;
   return ai.spillTier >= 4 ? TECH2_PLAN : TECH_CORE;
 }
@@ -623,7 +630,7 @@ export function makeModule(ai: SkirmishAI, report: string[] | null = null): Proj
   // l'aviation d'abord si un adversaire n'est pas joignable par la terre
   let plan = report ?? P.planN[ai.modulePlansUsed % P.planN.length];
   const hasAir = ai.planner.modules.some((mm) => mm.role === "air");
-  const hasTech = ai.arsenal.plan !== null || ai.planner.modules.some((mm) => mm.role === "tech");
+  const hasTech = arsenalActive(ai) || ai.planner.modules.some((mm) => mm.role === "tech");
   const airReady = ai.has(ai.ids.t.electronics) && ai.has(ai.ids.t.hydrocarbons);
   // pas d'aviation sans les recherches ; pas d'armée de terre en plus si personne n'est joignable
   // progression technologique garantie : recherche à l'arrêt, ou déjà un module secondaire sans technologie

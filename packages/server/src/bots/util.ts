@@ -29,6 +29,24 @@ export class Ids {
     this.r = keyIndex(data.recipes);
     this.t = keyIndex(data.techs);
   }
+  /**
+   * Même bâtiment, à son amélioration près : un assembleur amélioré sur place devient un assembleur rapide puis avancé
+   * (`assemblerUpgrades`, economy.ts `crafterUpgrades`) ; son emplacement reste le sien.
+   */
+  sameKind(a: number, b: number): boolean {
+    if (a === b) return true;
+    const asm = this.data.assemblerUpgrades;
+    if (!asm) return false;
+    const root = (k: number): number => {
+      for (let i = 0; i < 4; i++) {
+        const u = asm.find((x) => x[1] === k);
+        if (!u) break;
+        k = u[0];
+      }
+      return k;
+    };
+    return root(a) === root(b);
+  }
 }
 
 /** Tas binaire minimal sur des entiers (priorités entières). */

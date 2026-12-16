@@ -57,6 +57,46 @@ export function mainGenUpgrade(ai: SkirmishAI, out: Cmd[]): void {
   }
 }
 
+/**
+ * Assembleurs améliorés sur place (assembleur rapide après Logistique, avancé après Logistique avancée : 75, 125 puis
+ * 200 % de vitesse), un à la fois : d'abord ceux des lots de recherche, puis des processeurs et des cellules d'énergie,
+ * puis les autres ; payé par l'acier et les composants en trop (deux fois le coût en réserve), hors menace. Pas au
+ * niveau facile.
+ *
+ * Partie longue du 16 décembre 2026 (graine 7001) : chaque palier de recherche demande des centaines de lots de chaque
+ * palier inférieur, que des assembleurs de base (un lot 3 toutes les 13 secondes) ne suivaient pas.
+ */
+export function crafterUpgrades(ai: SkirmishAI, out: Cmd[]): void {
+  const asm = ai.ctx.data.assemblerUpgrades;
+  if (!asm || ai.level === "facile" || ai.underPressure) return;
+  // un assembleur amélioré consomme deux à trois fois plus : pas sans marge de courant
+  if (ai.me.powerUse > ai.me.powerProd * 0.85) return;
+  const data = ai.ctx.data;
+  const it = ai.ids.item;
+  let best: { ref: number; score: number } | null = null;
+  for (const b of ai.ix.buildingsBy[ai.ctx.slot]) {
+    if (b.build < BUILD_FULL) continue;
+    const u = asm.find((x) => x[0] === b.kind);
+    if (!u) continue;
+    if (b.upgrading) return;
+    if ((ai.upgradeNext.get(b.ref) ?? 0) > ai.tick) continue;
+    const next = data.buildings[u[1]];
+    if (!ai.has(next.tech) || !next.cost.every(([i, n]) => ai.stock(i) >= 2 * n)) continue;
+    const r = b.recipe >= 0 ? data.recipes[b.recipe] : undefined;
+    if (!r) continue;
+    const o = r.output[0];
+    const key = data.items[o].key;
+    const score = (key.startsWith("pack") ? 0 : o === it.processor || o === it.energy_cell || o === it.refined_crystal ? 1 : 2) * 10 + (u[0] === ai.ids.b.assembler1 ? 0 : 5) + b.ref / 1e10;
+    if (!best || score < best.score) best = { ref: b.ref, score };
+  }
+  if (!best) return;
+  // (payé aux dépôts proches du bâtiment : s'ils n'ont pas de quoi, l'ordre est sans effet ; pas d'autre essai sur ce
+  // bâtiment avant 3 minutes)
+  ai.upgradeNext.set(best.ref, ai.tick + 3600);
+  ai.log("amélioration d'assembleur", best.ref);
+  out.push(upgrade(best.ref));
+}
+
 export function economy(ai: SkirmishAI, out: Cmd[]): void {
   const it = ai.ids.item;
   ai.stockHist.push(Array.from(ai.me.stock));
@@ -183,11 +223,11 @@ export function economy(ai: SkirmishAI, out: Cmd[]): void {
   for (const c of ai.crafters) {
     if (!c.ref) {
       const ti = sim.tileInfo(c.x, c.y);
-      if ((ti & 0xff) === c.kind + 1 && ((ti >> 8) & 0xff) === ai.ctx.slot) c.ref = sim.buildingAt(c.x, c.y);
+      if (ai.ids.sameKind((ti & 0xff) - 1, c.kind) && ((ti >> 8) & 0xff) === ai.ctx.slot) c.ref = sim.buildingAt(c.x, c.y);
       else continue;
     }
     const b = ai.ix.bref.get(c.ref);
-    if (!b || b.owner !== ai.ctx.slot || b.kind !== c.kind) {
+    if (!b || b.owner !== ai.ctx.slot || !ai.ids.sameKind(b.kind, c.kind)) {
       c.ref = 0;
       continue;
     }

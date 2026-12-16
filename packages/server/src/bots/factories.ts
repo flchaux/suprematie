@@ -4,7 +4,7 @@ import type { Cmd } from "@supreme/shared";
 import { factoryQueue, rally, upgrade, unitVsMix, BUILD_FULL, CAT, Layer } from "@supreme/shared";
 import type { BotBuilding } from "@supreme/shared";
 import type { Module, Slot } from "./layout.ts";
-import { arsenalDepot, pendingYard } from "./arsenal.ts";
+import { arsenalDepot, arsenalSupply, pendingYard } from "./arsenal.ts";
 import { transports } from "./landing.ts";
 import { pickTarget, anticipate } from "./strategy.ts";
 import { engineerCount } from "./engineers.ts";
@@ -254,6 +254,7 @@ export function armyWeights(ai: SkirmishAI): Record<string, number> {
   const late = new Set(ai.persona.name === "turtle" && ai.tick > 28 * 1200 ? ["artillery", "rocket_battery", "siege_walker", "heavy_artillery"] : []);
   for (const k of late) w[k] = (w[k] ?? 0) * 2 + 1;
   if (ai.level === "facile") return w;
+  tierWeights(ai, w);
   const r = Math.min(2.5, ai.airRatio);
   // antiaérien : chasseurs et antiaérien mobile, d'autant plus que l'aviation ennemie domine
   w.interceptor = (w.interceptor ?? 0) + 0.6 + r * 3;
@@ -305,6 +306,43 @@ export function armyWeights(ai: SkirmishAI): Record<string, number> {
     }
   }
   return w;
+}
+
+/**
+ * Unités que toute personnalité des Industriels fabrique une fois débloquées, avec ce poids au moins : partie longue du
+ * 16 décembre 2026 (graine 7001), six types en deux heures, dont 70 % de robots de ligne ; gardiens, lance-roquettes et
+ * lance-missiles débloqués mais jamais produits, faute de poids.
+ */
+const VARIETY: Record<string, number> = {
+  guardian: 1,
+  roll_droid: 0.8,
+  missile_launcher: 1,
+  rocket_battery: 1,
+  flame_tank: 0.8,
+  ion_cannon: 1,
+  drone_launcher: 1,
+  siege_walker: 1,
+  shock_robot: 1.2,
+  heavy_tank: 1.2,
+  heavy_artillery: 1,
+};
+
+/**
+ * Poids selon le palier atteint (Industriels) : les unités de `VARIETY` débloquées entrent dans l'armée, et les robots de
+ * ligne et les chars légers pèsent moins à chaque palier de recherche terminé au-delà du premier (le robot de ligne ne
+ * coûte que du fer : il reste le bouche-trou quand les composants manquent).
+ */
+function tierWeights(ai: SkirmishAI, w: Record<string, number>): void {
+  if ((ai.ctx.race ?? 0) !== 0) return;
+  const data = ai.ctx.data;
+  let tier = 1;
+  for (let t = 1; t < data.techs.length; t++) if (data.techs[t].race === 0 && ai.has(t)) tier = Math.max(tier, data.techs[t].tier);
+  for (const [key, v] of Object.entries(VARIETY)) {
+    const k = ai.ids.u[key];
+    if (k !== undefined && ai.has(data.units[k].tech)) w[key] = Math.max(w[key] ?? 0, v);
+  }
+  if (w.line_robot) w.line_robot *= Math.max(0.35, 1 - 0.2 * (tier - 1));
+  if (w.light_tank) w.light_tank *= Math.max(0.5, 1 - 0.12 * (tier - 1));
 }
 
 /** Bornes du facteur de forces et faiblesses appliqué aux poids d'armée. */
@@ -392,6 +430,9 @@ export function droneStock(ai: SkirmishAI, b: BotBuilding, avail: Set<number>): 
     const st = stashOf(ai, d.ref);
     for (let i = 0; i < st.length; i++) if (st[i] > 0 && i !== it.iron_plate && i !== it.copper_plate) sum[i] = (sum[i] ?? 0) + st[i];
   }
+  // le dépôt de l'arsenal, par les relais logistiques
+  const rel = arsenalSupply(ai, b);
+  if (rel) for (let i = 0; i < rel.length; i++) if (rel[i] > 0 && i !== it.iron_plate && i !== it.copper_plate) sum[i] = (sum[i] ?? 0) + rel[i];
   return sum;
 }
 

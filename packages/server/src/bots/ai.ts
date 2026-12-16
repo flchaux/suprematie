@@ -43,7 +43,7 @@ import { landComponents } from "./land.ts";
 import { analyse, frontRally } from "./strategy.ts";
 import { engineers, builderUnits, type Project, type SpotState } from "./engineers.ts";
 import { engBuilders } from "./builders.ts";
-import { economy, mainGenUpgrade, type Crafter } from "./economy.ts";
+import { economy, mainGenUpgrade, crafterUpgrades, type Crafter } from "./economy.ts";
 import { feedThink, type FeedState } from "./feed.ts";
 import { factories, factoryUpgrades } from "./factories.ts";
 import { researchMgr } from "./research.ts";
@@ -76,6 +76,12 @@ export class SkirmishAI implements Bot {
   pendingPlan = new Map<Module, string[]>();
   modulePlansUsed = 0;
   lastResearch = -1e9;
+  /** recherche en cours suivie (research.ts `stalled`) : sa progression, et le tick où elle a bougé pour la dernière fois */
+  researchWatch = { tech: 0, prog: -1, at: 0 };
+  /** palier dont les lots ne viennent pas : les recherches de ce palier et au-dessus attendent jusqu'au tick `until` */
+  researchCap = { tier: 0, until: 0 };
+  /** assembleurs : prochain essai d'amélioration (référence -> tick ; economy.ts `crafterUpgrades`) */
+  upgradeNext = new Map<number, number>();
   lastThreat = -1e9;
   underPressure = false;
   rng: number;
@@ -197,6 +203,8 @@ export class SkirmishAI implements Bot {
   /** liaisons du dépôt principal aux autres modules, par module (feed.ts) ; objets qu'elles demandent ; filtres posés */
   feeds: Record<number, FeedState> = {};
   feedWant: number[] = [];
+  /** Plaques que l'arsenal attend du dépôt de son module lié quand ce n'est pas le principal (feed.ts les y amène). */
+  arsenalWant: number[] = [];
   feedFilter: number[] = [];
   /** bâtiments électriques des chantiers de modules (x * 4096 + y -> type), à garder en zone (power.ts) */
   wired = new Map<number, number>();
@@ -360,7 +368,7 @@ export class SkirmishAI implements Bot {
   placementState(p: Placement): number {
     const ti = this.ctx.sim.tileInfo(p.x, p.y);
     if (ti <= 0) return 0; // vide
-    if ((ti & 0xff) === p.kind + 1 && ((ti >> 8) & 0xff) === this.ctx.slot) return (ti >> 20) & 1 ? 3 : 1; // 1 en chantier, 3 fini
+    if (this.ids.sameKind((ti & 0xff) - 1, p.kind) && ((ti >> 8) & 0xff) === this.ctx.slot) return (ti >> 20) & 1 ? 3 : 1; // 1 en chantier, 3 fini
     return 2; // occupé par autre chose
   }
 
@@ -425,6 +433,7 @@ export class SkirmishAI implements Bot {
     if (this.thinkN % 4 === 0) researchMgr(this, out);
     if (this.thinkN % 20 === 7) mainGenUpgrade(this, out);
     if (this.thinkN % 20 === 13) factoryUpgrades(this, out);
+    if (this.thinkN % 20 === 17) crafterUpgrades(this, out);
     // niveau normal : tactique deux fois moins réactive que le niveau difficile
     if (this.level !== "normal" || this.thinkN % 2 === 0) {
       this.army.think(this, this.ix, this.tick, out);
