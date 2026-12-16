@@ -530,6 +530,16 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         }
         break;
       }
+      case EV.HORDE_RETREAT: {
+        // horde de la faune qui rentre à son nid, assez repue ou trop décimée (sim/src/repli.rs)
+        // (a, c : centre de la horde ; d : joueur attaqué ; e : bâtiments abattus | unités tuées << 16)
+        if (d === ui.me) {
+          const razed = e & 0xffff, killed = e >>> 16;
+          const what = [razed ? `${razed} bâtiment${razed > 1 ? "s" : ""}` : "", killed ? `${killed} unité${killed > 1 ? "s" : ""}` : ""].filter(Boolean).join(" et ");
+          pushMessage(`La horde se replie vers son nid${what ? ` après avoir détruit ${what}` : ""} : la faune vous laisse en paix un moment`, "info", { x: a / TILE, z: c / TILE });
+        }
+        break;
+      }
       case EV.INVASION: {
         // invasion de tripodes (sim/src/invasion.rs) : annonce, impact, départ, tripode abattu, invasion repoussée ;
         // d : phase | rayon de la zone (cases) << 4 | durée << 12 ; e : joueurs qui ont des unités dans la zone, ou tueur

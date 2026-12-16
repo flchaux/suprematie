@@ -110,6 +110,9 @@ export const EV = {
   /** invasion de tripodes (sim/src/invasion.rs) : (x, y, phase | rayon de la zone en cases << 4 | durée en ticks << 12,
    * masque des joueurs qui ont des unités dans la zone, ou du tueur) ; phases INVASION_PHASE */
   INVASION: 111,
+  /** une horde de la faune se replie vers son nid (sim/src/repli.rs) : (x, y du centre de la horde, joueur attaqué,
+   * bâtiments abattus | unités tuées << 16) ; ce joueur est ensuite sous trêve */
+  HORDE_RETREAT: 124,
   /** mine IEM qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine) */
   EMP: 112,
   /** mine à charge creuse qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine) ; l'explosion

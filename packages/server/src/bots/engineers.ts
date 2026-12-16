@@ -94,6 +94,13 @@ export function engineers(ai: SkirmishAI, out: Cmd[]): void {
       if (u.order === ORDER_BUILD) out.push(stop([u.id]));
       continue;
     }
+    // la faune s'est installée près du chantier : le commandant le laisse aux drones (il ne distance aucune bête)
+    if (p && u.id === cmdId && beastsAt(ai, p)) {
+      p.builders = p.builders.filter((id) => id !== u.id);
+      ai.busy.delete(u.id);
+      if (u.order === ORDER_BUILD) out.push(stop([u.id]));
+      continue;
+    }
     if (p) {
       if (u.nOrders === 0 && ai.tick - p.lastIssue > 25) issue(ai, p, u, out);
       continue;
@@ -114,7 +121,7 @@ export function engineers(ai: SkirmishAI, out: Cmd[]): void {
     // commandant : un déplacement ou une récolte (ordre sans fin) n'empêche pas de lui confier un chantier
     if (u.nOrders > 0 && u.order !== 1 && u.order !== 2 && u.order !== ORDER_HARVEST) continue;
     // aider un grand projet
-    const help = ai.projects.find((q) => q.builders.length < 3 && remaining(ai, q) >= 8 && (!q.remote || u.id !== cmdId) && !(dark && u.id === cmdId && !RESCUE.has(q.name)));
+    const help = ai.projects.find((q) => q.builders.length < 3 && remaining(ai, q) >= 8 && (!q.remote || u.id !== cmdId) && !(dark && u.id === cmdId && !RESCUE.has(q.name)) && !(u.id === cmdId && beastsAt(ai, q)));
     if (help) {
       help.builders.push(u.id);
       ai.busy.set(u.id, help);
@@ -123,7 +130,9 @@ export function engineers(ai: SkirmishAI, out: Cmd[]): void {
     }
     if (started < 1) {
       const p2 = startProject(ai, u);
-      if (p2) {
+      // (chantier près de la faune : lancé, mais laissé aux drones)
+      if (p2 && u.id === cmdId && beastsAt(ai, p2)) started++;
+      else if (p2) {
         started++;
         p2.builders.push(u.id);
         ai.busy.set(u.id, p2);
@@ -409,6 +418,24 @@ export function startProject(ai: SkirmishAI, u: BotUnit): Project | null {
     ai.log("rien à lancer", why.join(" "), "réservé", res.slice(0, 5).join("/"), "stock fer", ai.stock(ai.ids.item.iron_plate), "cuivre", ai.stock(ai.ids.item.copper_plate), "engr", ai.stock(ai.ids.item.gear), "circ", ai.stock(ai.ids.item.circuit));
   }
   return null;
+}
+
+/** rayon (cases) autour du prochain placement d'un chantier où des bêtes de la faune le ferment au commandant, et où
+ * un nid le lui ferme (territoire de 14 cases, et la horde qui en sort pour défendre le nid) */
+const BEASTS_R = 18;
+const NEST_R = 36;
+
+/** La faune près du prochain placement à faire du chantier : des bêtes, ou un nid ? (le commandant n'y va pas) */
+export function beastsAt(ai: SkirmishAI, p: Project): boolean {
+  if (!ai.faunaIds.length) return false;
+  const i = p.st.indexOf(0);
+  const pl = p.places[i < 0 ? 0 : i];
+  if (!pl) return false;
+  const x = pl.x * TILE + TILE / 2;
+  const y = pl.y * TILE + TILE / 2;
+  if (ai.faunaSum(x, y, BEASTS_R, true) > 0) return true;
+  for (const f of ai.faunaIds) for (const b of ai.ix.buildingsBy[f] ?? []) if (dist2(b.x * TILE, b.y * TILE, x, y) < (NEST_R * TILE) ** 2) return true;
+  return false;
 }
 
 export function engineerCount(ai: SkirmishAI): number {

@@ -1008,6 +1008,10 @@ pub fn damage_unit(w: &mut World, s: usize, dmg: i32, attacker: u8) {
         w.dead_units.push(s as u32);
         if (attacker as usize) < w.players.len() {
             w.players[attacker as usize].kills += 1;
+            // mordue par une horde de la faune : elle la compte (repli, voir repli.rs)
+            if w.team_of(attacker) == crate::nature::NATURE_TEAM && w.team_of(w.units.owner[s]) != crate::nature::NATURE_TEAM {
+                crate::repli::unit_killed(w);
+            }
         }
     }
     // carapaces d'épines : une part de la morsure revient à l'agresseur
@@ -1067,6 +1071,8 @@ pub fn damage_building(w: &mut World, b: usize, dmg: i32, attacker: u8) {
         if w.team_of(w.buildings[b].owner) != crate::nature::NATURE_TEAM {
             let (cx, cy) = w.buildings[b].center();
             crate::nature::building_killed(w, cx, cy);
+            let kind = w.buildings[b].kind;
+            crate::repli::building_razed(w, kind);
         }
     }
 }

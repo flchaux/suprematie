@@ -80,7 +80,9 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   invasion::set_enabled) ; actives dans une sauvegarde plus ancienne.
 /// - 39 : arme à lancée (sulfateuse du colosse) : lancée de l'unité (`UnitCold::spin`, à la fin ; voir
 ///   combat::spin_cooldown) ; arrêtée dans une sauvegarde plus ancienne.
-pub const VERSION: u32 = 39;
+/// - 40 : repli des hordes de la faune (`Raid::razed`, `killed`, `size` ; `Nature::truce`, à la fin ; voir repli.rs) ;
+///   dans une sauvegarde plus ancienne, les hordes en route n'ont rien compté et aucun joueur n'est sous trêve.
+pub const VERSION: u32 = 40;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])

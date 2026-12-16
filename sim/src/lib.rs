@@ -48,6 +48,7 @@ pub mod puits;
 pub mod ponte;
 pub mod races;
 pub mod rampe;
+pub mod repli;
 pub mod ravitaillement;
 pub mod render;
 pub mod reseau_logi;
@@ -843,6 +844,8 @@ mod cracheurs_tests;
 mod usines_tests;
 #[cfg(test)]
 mod nature_tests;
+#[cfg(test)]
+mod repli_tests;
 #[cfg(test)]
 mod ver_tests;
 #[cfg(test)]

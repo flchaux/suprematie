@@ -173,8 +173,12 @@ pub struct Raid {
     /// assaut : point d'arrivée de la horde, après le rassemblement
     pub gx: i32,
     pub gy: i32,
+    /// repli (voir repli.rs) : bâtiments abattus, unités tuées, bêtes engagées en tout
+    pub razed: u16,
+    pub killed: u16,
+    pub size: u16,
 }
-crate::ser_struct!(Raid { units, state, tx, ty, target, home, since, started, gx, gy });
+crate::ser_struct!(Raid { units, state, tx, ty, target, home, since, started, gx, gy; since 40: razed, killed, size });
 
 #[derive(Clone, Default)]
 pub struct Nature {
@@ -199,6 +203,8 @@ pub struct Nature {
     pub dunes: crate::ver::Dunes,
     /// invasions de tripodes (voir invasion.rs) ; seulement avec la faune
     pub invasion: crate::invasion::Invasion,
+    /// trêve par joueur : aucune attaque de la faune ne le vise avant ce tick (voir repli.rs)
+    pub truce: Vec<u32>,
 }
 
 /// Réplicateur à faire naître (bâtiment dévoré) : position et réplicateur auteur.
@@ -209,7 +215,7 @@ pub struct Breed {
     pub author: u32,
 }
 crate::ser_struct!(Breed { x, y, author });
-crate::ser_struct!(Nature { level, owner, nests, raids, next_expand, max_nests, max_beasts; since 2: ruins, breed; since 5: dens; since 26: dunes; since 27: invasion });
+crate::ser_struct!(Nature { level, owner, nests, raids, next_expand, max_nests, max_beasts; since 2: ruins, breed; since 5: dens; since 26: dunes; since 27: invasion; since 40: truce });
 
 impl Nature {
     pub fn new(level: u8, owner: u8, map_w: i32) -> Nature {
@@ -769,6 +775,7 @@ fn breed(w: &mut World) {
         let id = w.spawn_unit(U_REPLICATOR, w.nature.owner, fx, fy);
         if let Some(k) = w.nature.raids.iter().position(|r| r.units.contains(&author)) {
             w.nature.raids[k].units.push(id);
+            w.nature.raids[k].size = w.nature.raids[k].size.saturating_add(1);
         } else if let Some(j) = w.nature.nests.iter().enumerate().filter(|(_, n)| n.species == SPECIES_REPLICATORS).filter_map(|(j, n)| nest_center(w, n).map(|(cx, cy)| (dist2(cx, cy, fx, fy), j))).min().map(|(_, j)| j) {
             w.nature.nests[j].horde.push(id);
         }
@@ -1323,7 +1330,13 @@ fn counter_attack(w: &mut World, i: usize, cx: i32, cy: i32) -> bool {
 }
 
 fn consider_attack(w: &mut World, i: usize, cx: i32, cy: i32) {
-    let p = pressure(w, cx, cy);
+    let mut p = pressure(w, cx, cy);
+    // un joueur sous trêve (une horde vient de le quitter) n'attire aucune attaque
+    for (k, x) in p.iter_mut().enumerate() {
+        if crate::repli::in_truce(w, k) {
+            *x = (0, NONE, i64::MAX);
+        }
+    }
     let total: u32 = p.iter().map(|x| x.0).sum();
     if total == 0 {
         return;
@@ -1370,7 +1383,8 @@ fn launch_raid(w: &mut World, i: usize, cx: i32, cy: i32, tx: i32, ty: i32, vict
         }
     }
     let home = w.nature.nests[i].b;
-    w.nature.raids.push(Raid { units, state: RAID_GATHER, tx, ty, target: victim, home, since: tick, started: tick, gx, gy });
+    let size = units.len().min(u16::MAX as usize) as u16;
+    w.nature.raids.push(Raid { units, state: RAID_GATHER, tx, ty, target: victim, home, since: tick, started: tick, gx, gy, size, ..Raid::default() });
 }
 
 /// Quelques bêtes d'un nid mûr partent fonder un nid à côté, loin des joueurs.
@@ -1415,7 +1429,7 @@ fn try_expand(w: &mut World) {
             }
         }
         let home = w.nature.nests[i].b;
-        w.nature.raids.push(Raid { units: party, state: RAID_EXPAND, tx: gx, ty: gy, target: 0, home, since: tick, started: tick, gx, gy });
+        w.nature.raids.push(Raid { units: party, state: RAID_EXPAND, tx: gx, ty: gy, target: 0, home, since: tick, started: tick, gx, gy, size: EXPANSION_PARTY as u16, ..Raid::default() });
         return;
     }
 }
@@ -1454,6 +1468,12 @@ fn update_raid(w: &mut World, k: usize) -> bool {
             true
         }
         RAID_ASSAULT => {
+            // assez détruit, ou trop perdu : la horde rentre (voir repli.rs)
+            if crate::repli::spent(w.nature.level, &r, units.len()) {
+                crate::repli::end_assault(w, &r, &units, true);
+                go_home(w, k, &units);
+                return true;
+            }
             let mut busy = false;
             for &id in &units {
                 let Some(s) = beast(w, id) else { continue };
@@ -1464,8 +1484,9 @@ fn update_raid(w: &mut World, k: usize) -> bool {
             if busy && tick < r.started + RAID_MAX_TICKS {
                 return true;
             }
-            // cible détruite et plus rien autour : le bâtiment suivant de la victime, sinon retour
-            let next = if tick < r.started + RAID_MAX_TICKS { next_target(w, r.tx, r.ty) } else { None };
+            // cible détruite et plus rien autour : le bâtiment suivant de la victime, sinon retour ; un joueur en trêve
+            // (une contre-attaque, qui la passe outre) : rien au-delà du point visé (voir repli.rs)
+            let next = if tick < r.started + RAID_MAX_TICKS && !crate::repli::in_truce(w, r.target as usize) { next_target(w, r.tx, r.ty) } else { None };
             match next {
                 Some((tx, ty)) => {
                     for &id in &units {
@@ -1478,13 +1499,21 @@ fn update_raid(w: &mut World, k: usize) -> bool {
                     rr.tx = tx;
                     rr.ty = ty;
                 }
-                None => go_home(w, k, &units),
+                None => {
+                    crate::repli::end_assault(w, &r, &units, false);
+                    go_home(w, k, &units);
+                }
             }
             true
         }
         RAID_RETURN => {
             let Some(j) = home_nest(w, &r) else {
-                // plus aucun nid : les survivants restent là, sans maître
+                // plus aucun nid : les survivants restent là, sans maître (et mordent de nouveau)
+                for &id in &units {
+                    if let Some(s) = beast(w, id) {
+                        w.units.cold[s].stance = crate::postures::STANCE_FIRE;
+                    }
+                }
                 return false;
             };
             let Some((cx, cy)) = nest_center(w, &w.nature.nests[j]) else { return false };
@@ -1493,10 +1522,22 @@ fn update_raid(w: &mut World, k: usize) -> bool {
             for &id in &units {
                 let Some(s) = beast(w, id) else { continue };
                 if dist2(w.units.x[s], w.units.y[s], cx, cy) <= near {
+                    // rentrée au nid : elle mord de nouveau ce qui entre dans son territoire
+                    w.units.cold[s].stance = crate::postures::STANCE_FIRE;
                     w.nature.nests[j].horde.push(id);
                     continue;
                 }
                 left.push(id);
+                // en route, elle ne mord rien d'elle-même (Halte au feu, voir `go_home`) ; bloquée (mur, bâtiment sur
+                // son chemin), elle ronge l'obstacle
+                if w.units.cold[s].stuck > 30 && matches!(w.units.cold[s].orders.first(), Some(Order::Move { .. })) {
+                    let (x, y) = (w.units.x[s], w.units.y[s]);
+                    let t = nearest_enemy(w, x, y, 3, true, w.units.cold[s].calm);
+                    if t != NONE {
+                        push_front(w, s, Order::Attack { target: t });
+                        continue;
+                    }
+                }
                 if w.units.cold[s].orders.is_empty() && w.units.cold[s].wtarget[0] == NONE {
                     let (x, y) = jitter(w, cx, cy, 4);
                     command(w, s, move_to(x, y, false));
@@ -1537,6 +1578,9 @@ fn home_nest(w: &World, r: &Raid) -> Option<usize> {
     nearest_nest(w, w.units.x[first], w.units.y[first], 10_000)
 }
 
+/// La horde rentre à son nid. En route, ses bêtes sont en Halte au feu : elles ne mordent plus rien d'elles-mêmes
+/// (une horde repliée qui traversait la base mordait tout ce qu'elle croisait, repli.rs) ; seulement l'obstacle qui
+/// les bloque. Elles reprennent le Feu à volonté au nid.
 fn go_home(w: &mut World, k: usize, units: &[u32]) {
     let r = w.nature.raids[k].clone();
     if let Some(j) = home_nest(w, &r) {
@@ -1545,6 +1589,9 @@ fn go_home(w: &mut World, k: usize, units: &[u32]) {
                 if let Some(s) = beast(w, id) {
                     let (x, y) = jitter(w, cx, cy, 4);
                     command(w, s, move_to(x, y, false));
+                    let c = &mut w.units.cold[s];
+                    c.stance = crate::postures::STANCE_CEASE;
+                    c.wtarget = [NONE; 2];
                 }
             }
             w.nature.raids[k].home = w.nature.nests[j].b;
@@ -1588,8 +1635,12 @@ pub fn hash_into(w: &World, h: &mut crate::ser::Hasher) {
         h.add(r.b as u64 | (r.holder as u64) << 32 | (r.progress as u64) << 40);
     }
     h.add(n.breed.len() as u64);
+    for &t in &n.truce {
+        h.add(t as u64);
+    }
     for r in &n.raids {
         h.add(r.units.len() as u64 | (r.state as u64) << 16 | (r.since as u64) << 24);
+        h.add(r.razed as u64 | (r.killed as u64) << 16 | (r.size as u64) << 32);
         h.add_i32(r.tx);
         h.add_i32(r.ty);
     }
