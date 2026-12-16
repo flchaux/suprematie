@@ -860,6 +860,8 @@ mod harvest_tests;
 #[cfg(test)]
 mod reparation_tests;
 #[cfg(test)]
+mod commandant_tests;
+#[cfg(test)]
 mod production_tests;
 #[cfg(test)]
 mod anciens_tests;
