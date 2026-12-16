@@ -357,15 +357,18 @@ function relayTargets(ai: SkirmishAI, dep: BotBuilding): [number, number][] {
   }
   if (ai.arsenal.refinery) out.push([ai.arsenal.refinery.x + 1, ai.arsenal.refinery.y + 1]);
   // arsenal de recherche : les usines terrestres hors de portée de ses drones, à moins de 110 cases (les trois plus
-  // proches) ; les relais leur portent moteurs, carburant, processeurs et composites (`arsenalSupply`)
+  // proches), puis les deux usines aériennes les plus proches ; les relais leur portent moteurs, carburant, processeurs
+  // et composites (`arsenalSupply`). Sans moteurs, l'aviation n'avait que des planeurs et des chasseurs.
   if (isScience(ai) && ai.has(ai.ids.t.electronics)) {
     const B = ai.ctx.data.buildings;
-    const far = ai.ix.buildingsBy[ai.ctx.slot]
-      .filter((b) => B[b.kind].cls === 8 && B[b.kind].factory === 1 && b.build >= BUILD_FULL)
-      .map((b): [number, number, number] => [b.x + (B[b.kind].w >> 1), b.y + (B[b.kind].w >> 1), Math.hypot(b.x + B[b.kind].w / 2 - dep.x - 1, b.y + B[b.kind].w / 2 - dep.y - 1)])
-      .filter(([, , d]) => d > r && d < 110)
-      .sort((a, b) => a[2] - b[2] || a[0] - b[0] || a[1] - b[1]);
-    for (const [x, y] of far.slice(0, 3)) out.push([x, y]);
+    const far = (fk: number) =>
+      ai.ix.buildingsBy[ai.ctx.slot]
+        .filter((b) => B[b.kind].cls === 8 && B[b.kind].factory === fk && b.build >= BUILD_FULL)
+        .map((b): [number, number, number] => [b.x + (B[b.kind].w >> 1), b.y + (B[b.kind].w >> 1), Math.hypot(b.x + B[b.kind].w / 2 - dep.x - 1, b.y + B[b.kind].w / 2 - dep.y - 1)])
+        .filter(([, , d]) => d > r && d < 110)
+        .sort((a, b) => a[2] - b[2] || a[0] - b[0] || a[1] - b[1]);
+    for (const [x, y] of far(1).slice(0, 3)) out.push([x, y]);
+    for (const [x, y] of far(2).slice(0, 2)) out.push([x, y]);
   }
   return out;
 }
@@ -650,6 +653,20 @@ function makeSlot(ai: SkirmishAI, s: ArsenalSlot) {
 }
 
 // ---------- Mines propres ----------
+
+/**
+ * L'arsenal attend-il de l'hydrocarbure d'ailleurs (héliports de fret, `airlift.ts`) : sa raffinerie de carburant
+ * est bâtie et son dépôt n'en a presque pas (pas de mine propre, aucun gisement à 100 cases ; ou les drones des
+ * générateurs voisins prennent tout ce qu'elle donne).
+ */
+export function arsenalWantsFuel(ai: SkirmishAI): boolean {
+  const plan = ai.arsenal.plan;
+  const dep = arsenalDepot(ai);
+  if (!plan || !dep) return false;
+  const st = (ai.ctx.sim.infoBuilding(dep.ref) as Info | null)?.stash ?? [];
+  if ((st[ai.ids.item.hydrocarbon] ?? 0) + (st[ai.ids.item.fuel] ?? 0) >= 40) return false;
+  return plan.slots.some((s) => s.type === "R:fuel" && built(ai, s.x, s.y, slotKind(ai, s.type)) !== null);
+}
 
 function mineCount(ai: SkirmishAI, ore: number): number {
   return ai.arsenal.mines.filter((i) => ai.spots[i].kind === ore && ai.spots[i].st === 1).length;

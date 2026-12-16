@@ -1540,6 +1540,176 @@ export class Planner {
     return this.fail("pas de place pour la raffinerie");
   }
 
+  /**
+   * Héliport de fret de départ (2 × 2) à une case d'une face du dépôt (dx, dy), et deux bras qui y portent les objets
+   * du dépôt (airlift.ts), avec ce qu'il faut de relais pour les bras. `lanes` : les cases gardées autour d'un dépôt de
+   * mine de combustible (pour sa raffinerie) sont permises ; jamais les couloirs d'un module. `keep` : la zone gardée
+   * pour les tapis d'amenée directs au-delà du dépôt d'un module aussi (dernier recours : ses tapis l'enferment souvent).
+   */
+  planPadByDepot(dx: number, dy: number, lanes: boolean, keep = false): Placement[] | null {
+    const ins = this.ids.b.inserter;
+    const pad = this.ids.b.cargo_pad;
+    const ok = (x: number, y: number) => {
+      if (!this.inside(x, y)) return false;
+      const p = this.plan[this.idx(x, y)];
+      return p === P_FREE || (lanes && p === P_LANE) || (keep && p === P_KEEP);
+    };
+    // bras sur les deux cases de la face, tournés vers l'héliport
+    const opts: { rx: number; ry: number; arms: [number, number][]; d: number }[] = [
+      { rx: dx + 3, ry: dy, arms: [[dx + 2, dy], [dx + 2, dy + 1]], d: 0 },
+      { rx: dx, ry: dy + 3, arms: [[dx, dy + 2], [dx + 1, dy + 2]], d: 1 },
+      { rx: dx - 3, ry: dy, arms: [[dx - 1, dy], [dx - 1, dy + 1]], d: 2 },
+      { rx: dx, ry: dy - 3, arms: [[dx, dy - 1], [dx + 1, dy - 1]], d: 3 },
+    ];
+    // à défaut, un seul bras, l'héliport devant lui débordant d'un côté ou de l'autre : les générateurs collés au dépôt
+    // d'une mine de combustible lui laissent rarement une face entière (graine 7001 contre un adversaire : aucune)
+    for (const o of opts.slice(0, 4)) {
+      const side = o.d === 0 || o.d === 2;
+      for (let j = 0; j < 2; j++) {
+        const arm = o.arms[j];
+        for (const sh of [-1, 0]) opts.push({ rx: side ? o.rx : arm[0] + sh, ry: side ? arm[1] + sh : o.ry, arms: [arm], d: o.d });
+      }
+    }
+    for (const o of opts) {
+      let free = o.arms.every(([x, y]) => ok(x, y) && this.sim.canPlace(this.slot, ins, x, y, o.d));
+      for (let t = 0; t < 4 && free; t++) free = ok(o.rx + (t & 1), o.ry + (t >> 1));
+      if (!free || !this.sim.canPlace(this.slot, pad, o.rx, o.ry, 0)) continue;
+      const places: Placement[] = [{ kind: pad, x: o.rx, y: o.ry, dir: 0, tag: "pad" }, ...o.arms.map(([x, y]): Placement => ({ kind: ins, x, y, dir: o.d, tag: "in" }))];
+      this.mark(o.rx, o.ry, 2, P_BLD);
+      for (const [x, y] of o.arms) this.mark(x, y, 1, P_BLD);
+      return this.robust(() => {
+        for (const [x, y] of o.arms) places.push(...this.ensurePower(x, y, 1, 1));
+        return places;
+      });
+    }
+    return this.fail("pas de place pour l'héliport");
+  }
+
+  /**
+   * Héliport de fret d'arrivée (2 × 2) près de (cx, cy), relié par deux bras et un tapis au réseau `net` du module `m`
+   * (tapis de l'arsenal, tête du tapis d'un module : airlift.ts). L'héliport en tête des placements. `near` : à moins de
+   * r cases du point (x, y).
+   */
+  planPadHub(cx: number, cy: number, m: Module, net: number, rings = 7, near: [number, number, number] | null = null): Placement[] | null {
+    const pad = this.ids.b.cargo_pad;
+    for (let k = 0; k < rings; k++) {
+      // (`near` : à moins de r cases de (x, y), un dépôt qui paie ses drones ; filtré dans la recherche : la première
+      // place libre de l'anneau était souvent trop loin, graine 7001 contre un adversaire, module aérien sans carburant)
+      const ok = near ? (x: number, y: number) => Math.hypot(x - near[0], y - near[1]) <= near[2] : undefined;
+      const pos = this.findFree(pad, cx, cy, 3 + k * 4, 6 + k * 4, 1, ok);
+      if (!pos) continue;
+      this.mark(pos[0], pos[1], 2, P_BLD);
+      const link = this.planLink(pos[0], pos[1], m, net, 12000, true) ?? this.planLink(pos[0], pos[1], m, net, 12000, false);
+      if (link) return [{ kind: pad, x: pos[0], y: pos[1], dir: 0, tag: "pad" }, ...link];
+      this.unmark(pos[0], pos[1], 2, P_FREE);
+    }
+    return this.fail("pas de place pour l'héliport d'arrivée");
+  }
+
+  /**
+   * Héliport de fret de départ à quelques cases du dépôt (dx, dy), qu'un tapis venu des bras du dépôt remplit
+   * (airlift.ts, quand aucune face du dépôt n'a la place de l'y coller). Le tapis part d'une face libre du dépôt et
+   * suit les cases libres (14 cases au plus du dépôt) jusqu'à la première place de l'héliport devant lui. `net` : réseau
+   * propre à ce tapis.
+   */
+  planPadFed(dx: number, dy: number, net: number, keep = false): Placement[] | null {
+    const ins = this.ids.b.inserter;
+    const pad = this.ids.b.cargo_pad;
+    const W = this.w;
+    const armFree = (x: number, y: number): boolean => {
+      if (!this.inside(x, y)) return false;
+      const i = this.idx(x, y);
+      return (this.plan[i] === P_FREE || this.plan[i] === P_KEEP) && this.sim.canPlace(this.slot, ins, x, y, 0);
+    };
+    const padFree = (x: number, y: number): boolean => {
+      for (let t = 0; t < 4; t++) {
+        const tx = x + (t & 1);
+        const ty = y + (t >> 1);
+        if (!this.inside(tx, ty)) return false;
+        const p = this.plan[this.idx(tx, ty)];
+        if (p !== P_FREE && !(keep && p === P_KEEP)) return false;
+      }
+      return this.sim.canPlace(this.slot, pad, x, y, 0);
+    };
+    for (let d = 0; d < 4; d++) {
+      // deux bras côte à côte sur la face d ; le premier pose sur le tapis du second
+      const fa: [number, number] = d === 0 ? [dx + 2, dy] : d === 1 ? [dx, dy + 2] : d === 2 ? [dx - 1, dy] : [dx, dy - 1];
+      const fb: [number, number] = d === 0 || d === 2 ? [fa[0], fa[1] + 1] : [fa[0] + 1, fa[1]];
+      const a1: [number, number] = [fa[0] + DX[d], fa[1] + DY[d]];
+      const b1: [number, number] = [fb[0] + DX[d], fb[1] + DY[d]];
+      if (!armFree(fa[0], fa[1]) || !armFree(fb[0], fb[1]) || !this.beltFree(a1[0], a1[1]) || !this.beltFree(b1[0], b1[1])) continue;
+      // parcours en largeur depuis la case devant le second bras
+      const s = this.idx(b1[0], b1[1]);
+      const from = new Map<number, number>([[s, -1]]);
+      const queue = [s];
+      const skip = new Set([this.idx(a1[0], a1[1]), this.idx(fa[0], fa[1]), this.idx(fb[0], fb[1])]);
+      let found: { end: number; px: number; py: number } | null = null;
+      for (let q = 0; q < queue.length && q < 1500 && !found; q++) {
+        const i = queue[q];
+        const x = i % W;
+        const y = (i / W) | 0;
+        for (let e = 0; e < 4 && !found; e++) {
+          // héliport devant la case (x, y), dans la direction e : deux coins possibles
+          const fx = x + DX[e];
+          const fy = y + DY[e];
+          const corners: [number, number][] = e === 0 ? [[fx, fy], [fx, fy - 1]] : e === 1 ? [[fx, fy], [fx - 1, fy]] : e === 2 ? [[fx - 1, fy], [fx - 1, fy - 1]] : [[fx, fy - 1], [fx - 1, fy - 1]];
+          for (const [px, py] of corners) {
+            // (l'héliport ne couvre ni les bras, ni le tapis déjà tracé jusqu'ici)
+            const cover = (j: number) => {
+              const jx = j % W;
+              const jy = (j / W) | 0;
+              return jx >= px && jx < px + 2 && jy >= py && jy < py + 2;
+            };
+            let clash = [...skip].some(cover);
+            for (let c = i; c !== -1 && !clash; c = from.get(c) as number) clash = cover(c);
+            if (!clash && padFree(px, py)) {
+              found = { end: i, px, py };
+              break;
+            }
+          }
+        }
+        if (found) break;
+        for (let e = 0; e < 4; e++) {
+          const nx = x + DX[e];
+          const ny = y + DY[e];
+          const j = this.idx(nx, ny);
+          if (from.has(j) || skip.has(j) || Math.abs(nx - dx) > 14 || Math.abs(ny - dy) > 14 || !this.beltFree(nx, ny)) continue;
+          from.set(j, i);
+          queue.push(j);
+        }
+      }
+      if (!found) continue;
+      const path: number[] = [];
+      for (let c = found.end; c !== -1; c = from.get(c) as number) path.push(c);
+      path.reverse();
+      const { px, py } = found;
+      this.mark(px, py, 2, P_DEPOT);
+      for (let ty = py; ty < py + 2; ty++) for (let tx = px; tx < px + 2; tx++) this.bnet[this.idx(tx, ty)] = net;
+      this.mark(fa[0], fa[1], 1, P_BLD);
+      this.mark(fb[0], fb[1], 1, P_BLD);
+      const full = [this.idx(a1[0], a1[1]), ...path];
+      const places: Placement[] = [
+        { kind: pad, x: px, y: py, dir: 0, tag: "pad" },
+        { kind: ins, x: fa[0], y: fa[1], dir: d, tag: "out" },
+        { kind: ins, x: fb[0], y: fb[1], dir: d, tag: "out" },
+        ...this.pathPlaces(full, net),
+      ];
+      const tiles = this.pathTiles(full);
+      return this.robust(() => {
+        places.push(...this.powerBelts(tiles), ...this.ensurePower(fa[0], fa[1], 1, 1), ...this.ensurePower(fb[0], fb[1], 1, 1));
+        return places;
+      });
+    }
+    return this.fail("pas de tapis du dépôt à l'héliport");
+  }
+
+  /** Cases de tapis du réseau `net` (airlift.ts : où brancher un héliport d'arrivée sur la liaison de l'arsenal). */
+  netTiles(net: number): [number, number][] {
+    const out: [number, number][] = [];
+    for (let i = 0; i < this.plan.length; i++) if (this.bnet[i] === net && this.plan[i] === P_BELT) out.push([i % this.w, (i / this.w) | 0]);
+    return out;
+  }
+
   findGenNear(px: number, py: number, r: number): [number, number] | null {
     let best: [number, number] | null = null;
     let bestD = 1e9;
@@ -1901,7 +2071,7 @@ export class Planner {
   }
 
   /** Emplacement libre pour un bâtiment carré près d'un point, hors des zones réservées. */
-  findFree(kind: number, cx: number, cy: number, rmin: number, rmax: number, gap = 1): [number, number] | null {
+  findFree(kind: number, cx: number, cy: number, rmin: number, rmax: number, gap = 1, ok?: (x: number, y: number) => boolean): [number, number] | null {
     const s = this.ids.data.buildings[kind].w;
     for (let r = rmin; r <= rmax; r++) {
       for (let k = 0; k < 8 * r; k += 1) {
@@ -1923,6 +2093,7 @@ export class Planner {
           x = cx - r;
           y = cy + r - t;
         }
+        if (ok && !ok(x, y)) continue;
         if (!this.areaFree(x - gap, y - gap, s + 2 * gap)) continue;
         if (!this.sim.canPlace(this.slot, kind, x, y, 0)) continue;
         return [x, y];

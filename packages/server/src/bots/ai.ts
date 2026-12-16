@@ -45,6 +45,7 @@ import { engineers, builderUnits, type Project, type SpotState } from "./enginee
 import { engBuilders } from "./builders.ts";
 import { economy, mainGenUpgrade, crafterUpgrades, type Crafter } from "./economy.ts";
 import { feedThink, type FeedState } from "./feed.ts";
+import { liftThink, newLift, type LiftState } from "./airlift.ts";
 import { factories, factoryUpgrades } from "./factories.ts";
 import { researchMgr } from "./research.ts";
 import { commander } from "./commander.ts";
@@ -198,6 +199,11 @@ export class SkirmishAI implements Bot {
   ironForArsenal = false;
   /** générateurs sans combustible (compté seulement quand l'IA a un arsenal) */
   dryGens = 0;
+  /** centrales géothermiques : geyser (indice dans `spots`) et coin de la centrale ; tick avant le prochain essai (geo.ts) */
+  geoSpots: { i: number; x: number; y: number }[] = [];
+  geoNext = 0;
+  /** héliports de fret (airlift.ts) */
+  lift: LiftState = newLift();
   /** dépôts (cases) bien pourvus en hydrocarbure, à relier aux générateurs à sec */
   fuelDepots: [number, number][] = [];
   /** liaisons du dépôt principal aux autres modules, par module (feed.ts) ; objets qu'elles demandent ; filtres posés */
@@ -421,6 +427,7 @@ export class SkirmishAI implements Bot {
       economy(this, out);
       feedThink(this, out);
       arsenalThink(this, out);
+      liftThink(this, out);
       mineRefineThink(this, out);
     }
     if (this.thinkN % 60 === 5) this.moveRally();

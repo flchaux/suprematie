@@ -4,6 +4,7 @@ import type { Cmd } from "@supreme/shared";
 import { setRecipe, setPause, upgrade, RECIPE_NONE, BUILD_FULL } from "@supreme/shared";
 import type { Module, Slot } from "./layout.ts";
 import { arsenalWanted } from "./arsenal.ts";
+import { depotOf } from "./feed.ts";
 import { armyReserve } from "./factories.ts";
 import type { SpotState } from "./engineers.ts";
 import type { SkirmishAI } from "./ai.ts";
@@ -220,6 +221,17 @@ export function economy(ai: SkirmishAI, out: Cmd[]): void {
     }
   }
   closure();
+  // dépôt de chaque module aérien (lu une fois)
+  const airStash = new Map<Module, number[]>();
+  const airHeld = (m: Module, item: number): number => {
+    let st = airStash.get(m);
+    if (!st) {
+      const d = depotOf(ai, m);
+      st = d ? ((sim.infoBuilding(d.ref) as { stash: number[] } | null)?.stash ?? []) : [];
+      airStash.set(m, st);
+    }
+    return st[item] ?? 0;
+  };
   for (const c of ai.crafters) {
     if (!c.ref) {
       const ti = sim.tileInfo(c.x, c.y);
@@ -239,7 +251,13 @@ export function economy(ai: SkirmishAI, out: Cmd[]): void {
     let pause = regulated && !(demand.get(c.module) as Set<number>).has(outIt);
     // demandé mais déjà en excès au dépôt : arrêt temporaire (le surplus passe les consommateurs)
     if (c.module.role === "air" && !c.slot.cell) {
-      if (ai.stock(outIt) > 400) pause = true;
+      // (ou son dépôt en a 150 : les munitions y montaient à 300 et mangeaient l'acier des appareils)
+      if (ai.stock(outIt) > 400 || airHeld(c.module, outIt) > 150) pause = true;
+    } else if (c.module.role === "air" && c.slot.busOut === true) {
+      // sortie d'une cellule (circuits) : arrêtée quand son dépôt en regorge ; en tête du tapis, elle prenait tout le
+      // cuivre, et l'assembleur de munitions en aval n'en avait plus (graine 7001 contre un adversaire, Tech : 666
+      // circuits au dépôt, aucun appareil)
+      if (airHeld(c.module, outIt) > 200) pause = true;
     } else if (!regulated) {
       // cellule : régulée par ses bras
     } else if ((consumerDemand.get(c.module) as Set<number>).has(outIt)) {
