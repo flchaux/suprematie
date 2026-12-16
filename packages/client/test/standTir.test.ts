@@ -77,9 +77,19 @@ describe("stand de tir : rendu", () => {
     expect(r.hits).toBeGreaterThanOrEqual(16);
   });
 
-  it("double laser du colosse : deux rayons à la fois", () => {
-    const r = run(unit("colossus").weapons, 15, 3);
+  it("double laser de la tourelle laser : deux rayons à la fois", () => {
+    const r = run([data.buildings.find((b) => b.key === "laser_turret")!.weapon], 15, 3);
     expect(r.beams).toBeGreaterThanOrEqual(2);
+  });
+
+  it("colosse : le rayon du laser et les balles de la sulfateuse, qui accélère", () => {
+    const r = run(unit("colossus").weapons, 15, 3);
+    expect(r.beams).toBeGreaterThanOrEqual(1);
+    expect(r.slugs).toBeGreaterThanOrEqual(1);
+    // lancée : 4 s de tir pour passer d'un tir toutes les 0,8 s à dix par seconde ; en 6 s, bien plus que 6 / 0,8
+    const gatling = unit("colossus").weapons.find((wi) => data.weapons[wi].spin)!;
+    expect(run([gatling], 15, 6).fired).toBeGreaterThan(25);
+    expect(run([gatling], 15, 1).fired).toBeLessThanOrEqual(2);
   });
 
   it("araignée de siège : le rayon part de la bouche de son long canon, pas du centre", () => {

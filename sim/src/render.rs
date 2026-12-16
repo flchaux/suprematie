@@ -133,6 +133,10 @@ fn unit_words(w: &World, s: usize, out: &mut Vec<i32>) {
     if !c.cargo.is_empty() {
         flags |= 128;
     }
+    // bit 2 (UF_CHARGING) : aussi l'arme à lancée qui accélère (sulfateuse du colosse ; voir combat::spinning_up)
+    if crate::combat::spinning_up(w, s) {
+        flags |= UF_CHARGING as i32;
+    }
     // bit 27 du mot : camouflé (commando) ; bit 28 : absent des radars ennemis (furtif, brouillé) ;
     // bits 29 et 30 : chenillard des Transhumants qui se déploie, qui se replie (animation des stabilisateurs) ;
     // droïde roulant qui se déplie, transport qui se pose pour débarquer, Porte-faix qui s'agenouille pour charger,

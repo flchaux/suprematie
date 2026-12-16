@@ -660,6 +660,12 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
             t = NONE;
         }
         w.units.cold[s].wtarget[i] = t;
+        // arme à lancée : elle accélère tant qu'elle a une cible, ralentit sans
+        let spin_max = WEAPONS[wi].spin;
+        if spin_max > 0 {
+            let c = &mut w.units.cold[s];
+            c.spin = if t == NONE { c.spin.saturating_sub(SPIN_DECAY) } else { (c.spin + 1).min(spin_max) };
+        }
         if t == NONE {
             continue;
         }
@@ -683,7 +689,7 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
             }
             continue;
         }
-        let wcd = WEAPONS[wi].cooldown;
+        let wcd = spin_cooldown(&WEAPONS[wi], w.units.cold[s].spin);
         // tir en cascade : écart minimal entre deux canons de cette arme
         let gap = wcd / (end - first) as u16;
         for k in first..end {
@@ -748,11 +754,50 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
     }
 }
 
+/// Recharge (ticks) d'un tir de l'arme `wd` à la lancée `spin` : `cooldown` à l'arrêt, `cooldown / SPIN_FAST` lancée
+/// à plein (`WeaponDef::spin` ticks de tir), en ligne droite entre les deux. Arme sans lancée : `cooldown`.
+pub fn spin_cooldown(wd: &WeaponDef, spin: u16) -> u16 {
+    if wd.spin == 0 {
+        return wd.cooldown;
+    }
+    let fast = (wd.cooldown / SPIN_FAST).max(1);
+    let k = spin.min(wd.spin) as u32;
+    wd.cooldown - ((wd.cooldown - fast) as u32 * k / wd.spin as u32) as u16
+}
+
+/// L'arme à lancée de l'unité `s` accélère-t-elle (sa sorte d'arme a une cible, l'unité n'est pas paralysée) ?
+/// Rendu : le client fait tourner la batterie au même rythme que la lancée (mot 1 de l'unité, bit 18).
+pub fn spinning_up(w: &World, s: usize) -> bool {
+    let c = &w.units.cold[s];
+    if c.stun > 0 {
+        return false;
+    }
+    let ws = udef(w.units.kind[s]).weapons;
+    let mut sort = 0;
+    for (k, &wi) in ws.iter().enumerate() {
+        if k > 0 && ws[k - 1] == wi {
+            continue;
+        }
+        if WEAPONS[wi as usize].spin > 0 {
+            return c.wtarget[sort.min(MAX_WEAPON_KINDS - 1)] != NONE;
+        }
+        sort += 1;
+    }
+    false
+}
+
+/// Arme à lancée d'une unité qui ne tire pas (paralysée, rayon de construction) : elle ralentit.
+pub fn spin_down(w: &mut World, s: usize) {
+    let c = &mut w.units.cold[s];
+    c.spin = c.spin.saturating_sub(SPIN_DECAY);
+}
+
 /// Constructeur armé dont le rayon travaille (construction, réparation, recyclage) : ses armes restent
 /// froides. Il ne vise rien et ne tire pas ; ses armes finissent de recharger.
 pub fn hold_fire(w: &mut World, s: usize) {
     let c = &mut w.units.cold[s];
     c.wtarget = [NONE; 2];
+    c.spin = c.spin.saturating_sub(SPIN_DECAY);
     for cd in c.cooldown.iter_mut().chain(c.reload.iter_mut()) {
         *cd = cd.saturating_sub(1);
     }

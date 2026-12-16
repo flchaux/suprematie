@@ -380,7 +380,7 @@ export function unitPage(d: GameData, s: WikiState, key: string): string {
   facts.push(["Coût", costHtml(d, u.cost)], ["Production", u.build ? `${fmt(u.build)} s` : "—"], ["Recherche", techName(d, u.tech)]);
   out.push(`<section><table class="facts">${facts.map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join("")}</table></section>`);
   if (st.weapons.length) {
-    out.push(`<section><h2>Armes</h2><div class="scroll"><table class="grid"><thead><tr><th>Famille</th><th class="r">Par tir</th><th class="r">Cadence</th><th class="r">DPS</th><th class="r">Portée</th><th>Cibles</th></tr></thead><tbody>${st.weapons.map((w) => `<tr><td>${esc(w.fam || "—")}${w.count > 1 ? ` ×${w.count}` : ""}</td><td class="r">${fmtStat(w.perShot)}</td><td class="r">${fmt(w.every)} s</td><td class="r">${fmtStat(w.dps)}</td><td class="r">${fmtRange(w.range, w.minRange)}</td><td>${esc(w.targets)}</td></tr>`).join("")}</tbody></table></div></section>`);
+    out.push(`<section><h2>Armes</h2><div class="scroll"><table class="grid"><thead><tr><th>Famille</th><th class="r">Par tir</th><th class="r">Cadence</th><th class="r">DPS</th><th class="r">Portée</th><th>Cibles</th></tr></thead><tbody>${st.weapons.map((w) => `<tr><td>${esc(w.fam || "—")}${w.count > 1 ? ` ×${w.count}` : ""}</td><td class="r">${fmtStat(w.perShot)}</td><td class="r">${w.spin ? `${fmt(w.spin.from)} → ` : ""}${fmt(w.every)} s</td><td class="r">${fmtStat(w.dps)}</td><td class="r">${fmtRange(w.range, w.minRange)}</td><td>${esc(w.targets)}</td></tr>`).join("")}</tbody></table></div></section>`);
   }
   const needs = unitNeeds(d, k);
   if (needs.length && MAKERS.includes(u.race) && !FAUNA.has(key)) {

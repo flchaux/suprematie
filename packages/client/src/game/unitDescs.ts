@@ -33,7 +33,7 @@ export const UNIT_DESCS: Record<string, string> = {
   destroyer: "Longue portée contre le sol et la mer, torpilles contre les sous-marins. Radar et sonar.",
   missile_cruiser: "Missiles à très longue portée, vers les bâtiments d'abord, pas de près. Antiaérien, radar et sonar.",
   spider: "Laser prolongé contre le sol et la mer, antiaérien. Très lente.",
-  colossus: "Double laser prolongé, un rayon par bras, contre le sol et la mer. Écrase les petites unités ; sans antiaérien.",
+  colossus: "Laser prolongé au bras gauche, sulfateuse au bras droit : lente au départ, dévastatrice une fois lancée. Écrase les petites unités ; sans antiaérien.",
   mastodon: "Char géant sur quatre jambes : obusiers jumelés contre le sol et la mer, mitrailleuses aussi antiaériennes.",
   hauler: "Transporte 12 unités terrestres : il se pose et ouvre sa rampe pour charger et décharger. Mitrailleuses et roquettes contre le sol et la mer ; sans antiaérien.",
   fortress: "Géant à bouclier, qui couvre ses voisins. Produit des robots de ligne payés par les dépôts proches.",

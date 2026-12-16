@@ -343,7 +343,9 @@ function costHtml(cost: [number, number][]): string {
 function weaponHtml(w: WeaponStats): string {
   const parts = [
     `<b>${w.count > 1 ? `${w.count} × ` : ""}${esc(w.fam || "Arme")}</b> · ${esc(w.targets)}`,
-    `${fmtShot(w)} dégâts toutes les ${fmtSecs(w.every)} · <b>${fmtStat(w.dps)}</b> dégâts/s`,
+    w.spin
+      ? `${fmtShot(w)} dégâts toutes les ${fmtSecs(w.spin.from)}, puis toutes les ${fmtSecs(w.every)} après ${fmtSecs(w.spin.secs)} de tir · <b>${fmtStat(w.dps)}</b> dégâts/s lancée`
+      : `${fmtShot(w)} dégâts toutes les ${fmtSecs(w.every)} · <b>${fmtStat(w.dps)}</b> dégâts/s`,
     `portée ${fmtRange(w.range, w.minRange)}${w.aoe ? ` · zone ${fmtTiles(w.aoe)}` : ""}`,
   ];
   return `<div class="weapon num">${parts.join("<br />")}</div>`;

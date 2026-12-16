@@ -76,7 +76,9 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   unité parasitée dans une sauvegarde plus ancienne.
 /// - 37 : Souche : fusions en Chimère (`World::chimeras`, à la fin du fichier : rassemblements, cocons et traits des
 ///   Chimères ; voir chimere.rs) ; aucune dans une sauvegarde plus ancienne. (Pas de format 36.)
-pub const VERSION: u32 = 37;
+/// - 38 : arme à lancée (sulfateuse du colosse) : lancée de l'unité (`UnitCold::spin`, à la fin ; voir
+///   combat::spin_cooldown) ; arrêtée dans une sauvegarde plus ancienne.
+pub const VERSION: u32 = 38;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])

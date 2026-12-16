@@ -538,5 +538,6 @@ fn an_older_save_loads_without_chimeras() {
     let new = crate::save::restore(&crate::save::snapshot(&w)).expect("format courant");
     assert_eq!(new.chimeras.len(), 1);
     assert_eq!(new.units.cold[t].parasite, w.units.cold[t].parasite);
-    assert_eq!(crate::save::VERSION, 37);
+    // (format 38 : lancée de l'arme à lancée, voir sulfateuse_tests)
+    assert_eq!(crate::save::VERSION, 38);
 }

@@ -917,6 +917,8 @@ mod plans_tests;
 mod postures_tests;
 #[cfg(test)]
 mod canons_tests;
+#[cfg(test)]
+mod sulfateuse_tests;
 pub mod stress;
 #[cfg(test)]
 mod ameliorations_tests;

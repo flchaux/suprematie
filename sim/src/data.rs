@@ -446,18 +446,26 @@ pub struct WeaponDef {
     /// dispersion de la salve (1/256 de case) : chaque projectile tombe au hasard dans ce rayon autour du
     /// point visé, même le premier (0 : salve groupée)
     pub spread: i32,
+    /// arme à lancée (sulfateuse) : ticks de tir pour atteindre sa pleine cadence (0 : cadence fixe). Lancée à 0, un
+    /// tir toutes les `cooldown` ticks ; lancée pleine, toutes les `cooldown / SPIN_FAST` (voir combat::spin_cooldown)
+    pub spin: u16,
 }
+
+/// Arme à lancée : cadence à pleine vitesse, en multiple de la cadence de départ.
+pub const SPIN_FAST: u16 = 8;
+/// Arme à lancée sans cible (ou paralysée) : elle ralentit de ce nombre de ticks de lancée par tick.
+pub const SPIN_DECAY: u16 = 2;
 
 macro_rules! w {
     ($dmg:expr, $range:expr, $cd:expr, $proj:ident, $speed:expr, $aoe:expr, $mask:expr) => {
-        WeaponDef { dmg: $dmg, range: $range, min_range: 0, cooldown: $cd, proj: Proj::$proj, speed: $speed, aoe: $aoe, mask: $mask, stun: 0, salvo: 1, prefer_buildings: false, sustain: 0, spread: 0 }
+        WeaponDef { dmg: $dmg, range: $range, min_range: 0, cooldown: $cd, proj: Proj::$proj, speed: $speed, aoe: $aoe, mask: $mask, stun: 0, salvo: 1, prefer_buildings: false, sustain: 0, spread: 0, spin: 0 }
     };
     ($dmg:expr, $range:expr, $cd:expr, $proj:ident, $speed:expr, $aoe:expr, $mask:expr, $($f:ident : $v:expr),*) => {
         WeaponDef { $($f: $v,)* ..w!($dmg, $range, $cd, $proj, $speed, $aoe, $mask) }
     };
 }
 
-pub const WEAPONS: [WeaponDef; 171] = [
+pub const WEAPONS: [WeaponDef; 173] = [
     w!(90, 22, 20, Bullet, 40, 0, M_SURF),                              // 0 canon du commandant
     w!(220, 26, 20, Plasma, 40, 256, M_SURF),                           // 1 canon renforcé
     w!(14, 14, 20, Blaster, 35, 0, M_SURF),                             // 2 robot de ligne
@@ -653,7 +661,14 @@ pub const WEAPONS: [WeaponDef; 171] = [
     w!(240, 3, 12, Bite, 0, 0, M_LAND),                                 // 168 Chimère : crocs (morsure rapide)
     w!(200, 34, 70, Spit, 14, 512, M_SURF, min_range: 6),               // 169 Chimère : poche d'acide (artillerie en cloche, flaque)
     w!(40, 30, 8, Dart, 100, 0, M_AIR, salvo: 2),                       // 170 Chimère : piquants (contre les avions)
+    // colosse (depuis le 16 décembre 2026, à la place du double laser 28) : laser prolongé de la lance (bras gauche) et
+    // sulfateuse de la batterie rotative (bras droit), lente au départ, 8 fois plus rapide une fois lancée (4 s de tir)
+    w!(32, 28, 66, Laser, 0, 128, M_SURF, sustain: 50),                 // 171 colosse : laser de la lance (2,5 s)
+    w!(55, 26, 16, Bullet, 50, 0, M_SURF, spin: 80),                    // 172 colosse : sulfateuse (0,8 s, puis 0,1 s)
 ];
+/// Armes du colosse : laser de la lance, sulfateuse à lancée.
+pub const W_COLOSSUS_LASER: u8 = 171;
+pub const W_COLOSSUS_GATLING: u8 = 172;
 /// Armes de la Chimère de la Souche (voir chimere.rs).
 pub const W_CHIM_BITE: u8 = 167;
 pub const W_CHIM_FANGS: u8 = 168;
@@ -1799,7 +1814,7 @@ pub const UNITS: [UnitDef; 135] = [
     UnitDef { key: "destroyer", name: "Destroyer", layer: Layer::Naval, hp: 6000, speed: 35, radius: 420, weapons: &[24, 24, 23], vision: 34, radar: 40, cost: &[(STEEL, 45), (ENGINE, 10), (AMMO, 15), (PROCESSOR, 4)], build: 35, tech: 22, factory: FactoryKind::Naval, tier: 4, ..UD },
     UnitDef { key: "missile_cruiser", name: "Croiseur lance-missiles", layer: Layer::Naval, hp: 7000, speed: 30, radius: 440, weapons: &[25, 26], vision: 34, radar: 60, cost: &[(STEEL, 50), (PROCESSOR, 15), (COMPOSITE, 20), (ENGINE, 10)], build: 45, tech: 33, factory: FactoryKind::Naval, tier: 5, ..UD },
     UnitDef { key: "spider", name: "Araignée de siège", hp: 40000, speed: 20, radius: 700, weapons: &[27, 38, 38], vision: 36, cost: &[(STEEL, 200), (PROCESSOR, 80), (COMPOSITE, 100), (ENERGY_CELL, 40)], build: 120, tech: 37, factory: FactoryKind::Exp, tier: 6, ..UD },
-    UnitDef { key: "colossus", name: "Colosse", hp: 50000, speed: 22, radius: 600, weapons: &[28], vision: 34, cost: &[(STEEL, 250), (PROCESSOR, 80), (COMPOSITE, 120), (ENERGY_CELL, 40)], build: 120, tech: 38, factory: FactoryKind::Exp, tier: 6, ..UD },
+    UnitDef { key: "colossus", name: "Colosse", hp: 50000, speed: 22, radius: 600, weapons: &[W_COLOSSUS_LASER, W_COLOSSUS_GATLING], vision: 34, cost: &[(STEEL, 250), (PROCESSOR, 80), (COMPOSITE, 120), (ENERGY_CELL, 40)], build: 120, tech: 38, factory: FactoryKind::Exp, tier: 6, ..UD },
     UnitDef { key: "fortress", name: "Forteresse marchante", hp: 60000, speed: 16, radius: 900, weapons: &[29, 164, 164], vision: 36, cost: &[(STEEL, 300), (PROCESSOR, 100), (COMPOSITE, 150), (ENERGY_CELL, 50)], build: 150, tech: 39, factory: FactoryKind::Exp, shield_r: 14, shield_hp: 15000, tier: 6, ..UD },
     UnitDef { key: "mothership", name: "Vaisseau-mère", layer: Layer::Air, hp: 45000, speed: 40, radius: 1000, weapons: &[30], vision: 40, cost: &[(STEEL, 250), (PROCESSOR, 100), (COMPOSITE, 120), (ENERGY_CELL, 60)], build: 150, tech: 40, factory: FactoryKind::Exp, tier: 6, altitude: 4096, ..UD },
     UnitDef { key: "hyper_cruiser", name: "Croiseur hyperespace", layer: Layer::Air, hp: 35000, speed: 60, radius: 800, weapons: &[31, 31, 32, 32], vision: 40, radar: 50, cost: &[(STEEL, 250), (PROCESSOR, 90), (COMPOSITE, 100), (ENERGY_CELL, 50)], build: 140, tech: 41, factory: FactoryKind::Exp, tier: 6, altitude: 3584, ..UD },
@@ -2099,8 +2114,8 @@ pub fn data_json() -> String {
             s.push(',');
         }
         s.push_str(&format!(
-            "{{\"dmg\":{},\"range\":{},\"cooldown\":{},\"proj\":{},\"aoe\":{},\"mask\":{},\"salvo\":{},\"sustain\":{},\"minRange\":{},\"fam\":{},\"tactical\":{},\"speed\":{},\"spread\":{}}}",
-            w.dmg, w.range, w.cooldown, w.proj as u8, w.aoe, w.mask, w.salvo, w.sustain, w.min_range, crate::familles::family(i as u8).map_or(-1, |f| f as i32), tactical_missile(i as u8), w.speed, w.spread
+            "{{\"dmg\":{},\"range\":{},\"cooldown\":{},\"proj\":{},\"aoe\":{},\"mask\":{},\"salvo\":{},\"sustain\":{},\"minRange\":{},\"fam\":{},\"tactical\":{},\"speed\":{},\"spread\":{},\"spin\":{},\"fast\":{}}}",
+            w.dmg, w.range, w.cooldown, w.proj as u8, w.aoe, w.mask, w.salvo, w.sustain, w.min_range, crate::familles::family(i as u8).map_or(-1, |f| f as i32), tactical_missile(i as u8), w.speed, w.spread, w.spin, crate::combat::spin_cooldown(w, w.spin)
         ));
     }
     s.push_str("],\"techs\":[");
