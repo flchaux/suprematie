@@ -3,7 +3,7 @@
 // L'adresse garde le choix (#units/clé, #buildings/clé). Construction des modèles : comme tools/viewer/main.ts.
 import * as THREE from "three/webgpu";
 import { Sim, BClass, RECEIVER_CLASSES, NATURE_COLOR, type GameData, type BuildingDef, type UnitDef } from "@supreme/shared";
-import { buildingSize, buildModel, fallbackModel, condShown, PLAYER_COLORS, PLAYER_COLOR_NAMES, unitSize, withHatches, withVariant, type BuiltModel } from "../models/generator.ts";
+import { buildingSize, buildModel, fallbackModel, condShown, PLAYER_COLORS, PLAYER_COLOR_NAMES, strikeTime, unitSize, withHatches, withVariant, type BuiltModel } from "../models/generator.ts";
 import { isVeil, teamInstancedMesh, setTeamColor, TEX_PER_TILE_UNIT, TEX_PER_TILE_BUILDING } from "../render/materials.ts";
 import { sendInstances } from "../render/entities/common.ts";
 import { loadModelTextures } from "../render/textures.ts";
@@ -175,7 +175,7 @@ function showModel(e: Entry): void {
     metal: !!u && u.race !== 1 && !key.startsWith("beast_"),
     fall: null,
     stride: strideOf(shownRoles, built, s),
-    strikeT: u?.tier === 6 ? 1.1 : 0.4,
+    strikeT: strikeTime(u?.tier ?? 0),
   };
   const hasDep = shownRoles.some((r) => r.dep || r.mode === 1 || r.mode === 2 || r.mode === 3);
   // animations que ce modèle sait jouer : la précédente si elle existe encore, sinon le repos
@@ -370,7 +370,7 @@ function showStats(e: Entry): void {
   if (e.set === "units") {
     const u = data.units[e.index];
     const st = unitStats(data, e.index);
-    const tags = [raceName(u.race), u.tier ? `palier ${u.tier}` : "", u.commander ? "commandant" : "", st.cat].filter(Boolean).join(" · ");
+    const tags = [raceName(u.race), u.tier ? `palier ${u.tier}` : "", u.commander ? "commandant" : "", u.strides ? "enjambe les petites unités" : "", st.cat].filter(Boolean).join(" · ");
     html += `<div class="title">${icon ? `<img src="${icon}" alt="" />` : ""}<div><h2>${esc(u.name)}</h2><div class="sub">${esc(tags)}</div></div></div>`;
     if (UNIT_DESCS[u.key]) html += `<p class="desc">${esc(UNIT_DESCS[u.key])}</p>`;
     html += `<h3>Caractéristiques</h3><table>`;

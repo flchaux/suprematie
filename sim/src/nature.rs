@@ -178,7 +178,7 @@ pub struct Raid {
     pub killed: u16,
     pub size: u16,
 }
-crate::ser_struct!(Raid { units, state, tx, ty, target, home, since, started, gx, gy; since 40: razed, killed, size });
+crate::ser_struct!(Raid { units, state, tx, ty, target, home, since, started, gx, gy; since 41: razed, killed, size });
 
 #[derive(Clone, Default)]
 pub struct Nature {
@@ -215,7 +215,7 @@ pub struct Breed {
     pub author: u32,
 }
 crate::ser_struct!(Breed { x, y, author });
-crate::ser_struct!(Nature { level, owner, nests, raids, next_expand, max_nests, max_beasts; since 2: ruins, breed; since 5: dens; since 26: dunes; since 27: invasion; since 40: truce });
+crate::ser_struct!(Nature { level, owner, nests, raids, next_expand, max_nests, max_beasts; since 2: ruins, breed; since 5: dens; since 26: dunes; since 27: invasion; since 41: truce });
 
 impl Nature {
     pub fn new(level: u8, owner: u8, map_w: i32) -> Nature {

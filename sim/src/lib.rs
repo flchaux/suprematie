@@ -863,6 +863,8 @@ mod harvest_tests;
 #[cfg(test)]
 mod reparation_tests;
 #[cfg(test)]
+mod commandant_tests;
+#[cfg(test)]
 mod production_tests;
 #[cfg(test)]
 mod anciens_tests;
@@ -878,6 +880,8 @@ mod relays_tests;
 mod reseau_logi_tests;
 #[cfg(test)]
 mod separation_tests;
+#[cfg(test)]
+mod enjambe_tests;
 #[cfg(test)]
 mod pickup_tests;
 #[cfg(test)]

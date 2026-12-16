@@ -966,7 +966,12 @@ pub fn damage_unit(w: &mut World, s: usize, dmg: i32, attacker: u8) {
     }
     let mut dmg = armor(w, s, dmg);
     if w.units.kind[s] == U_COMMANDER {
+        let tick = w.tick;
         let c = &mut w.units.cold[s];
+        // un coup, même pris par son bouclier, suspend sa régénération (races::commander_regen)
+        if dmg > 0 {
+            c.hurt_at = tick;
+        }
         if c.shield > 0 && c.shield_down == 0 {
             let a = dmg.min(c.shield);
             c.shield -= a;

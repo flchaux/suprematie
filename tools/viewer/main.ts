@@ -3,7 +3,7 @@
 // &var=2 (variante 2 de chaque modèle : pièces « si:vN ») ou &var=all (chaque modèle une fois par variante, côte à côte)
 // &elev=15 (caméra basse, degrés) &pas=1 (jambes au bout de leur balancement ; 0,5 : à mi-course, genou plié ; voir render/gait.ts) &recul=1 (canons « recul|… » au plus loin, mâchoires « croc|… » ouvertes)
 import * as THREE from "three/webgpu";
-import { buildingSize, buildModel, depMatrix, doorMatrix, fallbackModel, condShown, parseCond, parseDep, parseDoor, parseRecoil, parseStrike, parseWheel, PLAYER_COLORS, unitSize, withHatches, withVariant } from "../../packages/client/src/models/generator.ts";
+import { buildingSize, buildModel, depMatrix, doorMatrix, fallbackModel, condShown, parseCond, parseDep, parseDoor, parseRecoil, parseStrike, parseWheel, PLAYER_COLORS, strikeRotation, unitSize, withHatches, withVariant } from "../../packages/client/src/models/generator.ts";
 import { RECEIVER_CLASSES } from "../../packages/shared/src/data.ts";
 import { isVeil, teamInstancedMesh, setTeamColor, TEX_PER_TILE_UNIT, TEX_PER_TILE_BUILDING } from "../../packages/client/src/render/materials.ts";
 import { ankleKnee, kneeHip, legAngles, legCode, legFold, splayAngles } from "../../packages/client/src/render/gait.ts";
@@ -208,6 +208,8 @@ if (set !== "decor") list.forEach((d, i) => {
     const work = parseWork(base);
     // mâchoire ou mandibule (« croc|… », render/creatures.ts) : ?recul=1 grande ouverte (par défaut : fermée)
     const bite = parseBite(base);
+    // pièce qui frappe (« coup|… ») : ?recul=1 au plus fort du coup (par défaut : au repos)
+    const strike = parseStrike(base);
     const pose = door
       ? doorMatrix(door, PORTE, 1)
       : work
@@ -226,6 +228,8 @@ if (set !== "decor") list.forEach((d, i) => {
           ? new THREE.Matrix4().makeRotationX(ang.hip)
           : bite
             ? new THREE.Matrix4().makeRotationAxis(new THREE.Vector3(bite.x, bite.y, bite.z), bite.rad * recul)
+          : strike
+            ? strikeRotation(new THREE.Matrix4(), strike, strike.rad * recul)
           : isBreath(base)
             ? new THREE.Matrix4()
           : recoil
@@ -234,9 +238,9 @@ if (set !== "decor") list.forEach((d, i) => {
     // droïde roulant : « boule » (roulé) ou pièces « deplie… » (déployé) selon ?dep, comme dans le jeu (par défaut : roulé)
     const fold = /^boule/.test(base) ? 1 - Number(params.get("dep") ?? 0) : /^deplie/.test(base) ? Number(params.get("dep") ?? 0) : 1;
     if (fold < 1) pose.scale(new THREE.Vector3(1, 1, 1).multiplyScalar(Math.max(0.001, fold)));
-    const tur = parseStrike(base) || bite?.head ? built.pivots.find((t) => (parseCond(t.name)?.base ?? t.name) === "tourelle")?.origin : undefined;
+    const tur = strike || bite?.head ? built.pivots.find((t) => (parseCond(t.name)?.base ?? t.name) === "tourelle")?.origin : undefined;
     const m = tur
-      ? root.clone().multiply(new THREE.Matrix4().makeTranslation(tur.x, tur.y, tur.z)).multiply(new THREE.Matrix4().makeRotationY(AIM)).multiply(new THREE.Matrix4().makeTranslation(p.origin.x - tur.x, p.origin.y - tur.y, p.origin.z - tur.z)).multiply(bite ? pose : new THREE.Matrix4())
+      ? root.clone().multiply(new THREE.Matrix4().makeTranslation(tur.x, tur.y, tur.z)).multiply(new THREE.Matrix4().makeRotationY(AIM)).multiply(new THREE.Matrix4().makeTranslation(p.origin.x - tur.x, p.origin.y - tur.y, p.origin.z - tur.z)).multiply(bite || strike ? pose : new THREE.Matrix4())
       : rig && role >= ROLE_ARM_D
         ? root.clone().multiply(limbMatrix(new THREE.Matrix4(), role, p.origin.x, p.origin.y, p.origin.z, rig.torso.x, rig.torso.y, rig.torso.z, AIM, bpose))
         : root.clone().multiply(new THREE.Matrix4().makeTranslation(p.origin.x, p.origin.y, p.origin.z)).multiply(pose);
