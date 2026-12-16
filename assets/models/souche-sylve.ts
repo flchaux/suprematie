@@ -3,14 +3,15 @@
 //
 // Mêmes matières que les autres organismes : écorce (wood), chitine noire luisante (black), os (dry), chair rouille et
 // verte (rust, leaf_dark), feuillage (leaf), sève vert acide lumineuse (acid), yeux ambrés ; la couleur du joueur sur
-// les bandes du tronc, les colliers des racines-pattes et la ventouse de la sangsue.
+// les bandes du tronc, les colliers des racines-pattes, l'échine et les ventouses de la sangsue.
 //
 // Pivots : Sylve en marche, six racines-pattes articulées (cuisse « patte… », tibia « pgenou… », tarse « pcheville… » :
 // trépied alterné, voir render/gait.ts) et couronne « souffle_couronne », qui gonfle et frémit comme une respiration
-// (render/creatures.ts) ; sangsue, corps « souffle ». Le bâtiment de la Sylve enracinée n'a pas de pivot : ses
+// (render/creatures.ts) ; sangsue, corps « souffle », cœur d'électricité « souffle_pouls » qui bat sous sa membrane
+// translucide « souffle_pouls_voile » (render/materials.ts, isVeil). Le bâtiment de la Sylve enracinée n'a pas de pivot : ses
 // racines-pattes sont plantées dans un tertre de terreau.
 import type { ColorName, Model, Part, Vec3 } from "./types.ts";
-import { D, add, along, bille, blob, feuille, pol, r3, racine, sixPattes, tertre, unit, V, vivants, yeux } from "./souche.ts";
+import { D, add, along, bille, blob, pol, r3, racine, sixPattes, tertre, unit, V, vivants, yeux } from "./souche.ts";
 
 type Prof = [number, number][];
 
@@ -109,37 +110,73 @@ const sylvanRoot: Model = {
 // Sangsue
 // =====================================================================================================
 
-// ver plat annelé, rampant, bas sur le sol : anneaux de chair rouille alternés de chitine noire, une bande d'équipe au
-// milieu, une poche de sève lumineuse sur le dos ; à l'avant, une grande ventouse à lèvre d'équipe hérissée d'une
-// couronne de petites dents, autour d'une gorge lumineuse ; à l'arrière, une seconde ventouse plus petite
-const ANNEAUX: [number, number, number][] = [
-  // z, demi-largeur, demi-hauteur
-  [-1.15, 0.26, 0.16], [-0.85, 0.36, 0.22], [-0.5, 0.44, 0.27], [-0.15, 0.47, 0.29], [0.2, 0.45, 0.28], [0.55, 0.4, 0.25], [0.85, 0.34, 0.22],
+// sangsue en marche, cambrée en arceau (elle avance en boucle, ventouse arrière plantée, tête qui cherche le sol) : corps
+// vert olive, un peu aplati, segmenté de fins anneaux sombres, effilé vers la tête, large vers l'arrière ; deux rayures jaune orangé le long des flancs, bordées
+// de noir, une raie d'équipe sur l'échine, des rangées de pores lumineux ; sur le dos, une poche translucide gonflée de l'électricité
+// volée (cœur cyan qui bat, sous une membrane : pivots « souffle_pouls… », « souffle_pouls_voile ») ; à l'avant, une
+// petite tête à quatre paires d'yeux et une ventouse buccale à lèvre d'équipe, trois mâchoires d'os ; à l'arrière, une
+// large ventouse plantée au sol, à lèvre d'équipe
+/** Sections du corps (z, demi-largeur, demi-hauteur, hauteur du centre), de la ventouse arrière à la tête. */
+const CORPS: [number, number, number, number][] = [
+  [-1.2, 0.2, 0.06, 0.07], [-1.05, 0.22, 0.12, 0.16], [-0.85, 0.25, 0.16, 0.35], [-0.55, 0.27, 0.18, 0.6], [-0.2, 0.28, 0.19, 0.74],
+  [0.15, 0.27, 0.18, 0.72], [0.5, 0.24, 0.16, 0.55], [0.8, 0.19, 0.13, 0.33], [1.02, 0.13, 0.09, 0.17], [1.15, 0.08, 0.06, 0.1],
 ];
-const VENTOUSE: Vec3 = [0, 0.3, 1.18];
+/** Point du corps à la section `i` : `u` en travers (-1 à 1, part de la demi-largeur), `v` en hauteur (-1 à 1). */
+const surCorps = (i: number, u: number, v: number): Vec3 => {
+  const [z, w, h, y] = CORPS[i];
+  return V(w * u, y + h * v, z);
+};
+/** Section du corps à la position `z` (interpolée entre deux sections voisines). */
+const sectionA = (z: number): [number, number, number, number] => {
+  let i = 0;
+  while (i + 2 < CORPS.length && CORPS[i + 1][0] < z) i++;
+  const [a, b] = [CORPS[i], CORPS[i + 1]];
+  const t = Math.min(1, Math.max(0, (z - a[0]) / (b[0] - a[0])));
+  return [z, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t];
+};
+/** Points du corps de `z0` à `z1` (pas de 0,15) : `u` en travers, `v` en hauteur, comme `surCorps`. */
+const longCorps = (z0: number, z1: number, u: number, v: number): Vec3[] => {
+  const pts: Vec3[] = [];
+  for (let z = z0; z <= z1 + 1e-6; z += 0.15) {
+    const [, w, h, y] = sectionA(z);
+    pts.push(V(w * u, y + h * v, z));
+  }
+  return pts;
+};
+/** Anneaux du corps (fins sillons sombres qui le segmentent). */
+const SILLONS = [-0.98, -0.82, -0.66, -0.5, -0.34, -0.18, -0.02, 0.14, 0.3, 0.46, 0.62, 0.76, 0.9];
+const POCHE: Vec3 = [0, 0.9, -0.12];
 const leech: Model = {
   parts: [
-    // corps (pivot : il respire)
-    { shape: "loft", sides: 12, round: 2.2, sections: [[-1.35, 0.12, 0.08, 0.16], [-1.15, 0.26, 0.16, 0.2], [-0.5, 0.44, 0.27, 0.28], [0.2, 0.45, 0.28, 0.3], [0.85, 0.34, 0.22, 0.28], [1.1, 0.3, 0.2, 0.3]], color: "rust", pivot: "souffle" },
-    ...ANNEAUX.map(([z, w, h], i): Part => ({ shape: "torus", radius: w, tube: 0.06, sides: 12, pos: [0, r3(0.26 + h * 0.1), z], rot: [90, 0, 0], scale: [1, h / w + 0.05, 1], color: i === 3 ? "faction" : "black", parent: "souffle", fine: i % 2 === 1 && i !== 3 })),
-    // poche de sève sur le dos, et pores le long des flancs
-    blob(0.2, [0, 0.55, -0.35], [1, 0.7, 1.6], "acid", { parent: "souffle" }),
-    ...fin([-0.7, -0.15, 0.45].map((z): Part => bille(0.05, [0.4, 0.3, z], 1, "acid", { mirror: true, parent: "souffle" }))),
-    // ventouse avant : lèvre d'équipe, gorge lumineuse, couronne de dents
-    { shape: "lathe", sides: 14, profile: [[0.18, -0.12], [0.36, -0.02], [0.4, 0.08]], pos: VENTOUSE, rot: [90, 0, 0], color: "black" },
-    { shape: "torus", radius: 0.38, tube: 0.07, sides: 14, pos: add(VENTOUSE, [0, 0, 0.1]), rot: [90, 0, 0], color: "faction" },
-    blob(0.22, add(VENTOUSE, [0, 0, 0.02]), [1, 1, 0.4], "acid"),
-    ...[0, 45, 90, 135, 180, 225, 270, 315].map((a, i): Part => {
-      const p = add(VENTOUSE, [Math.sin(a * D) * 0.27, Math.cos(a * D) * 0.27, 0.12]);
-      return epine(p, [-Math.sin(a * D), -Math.cos(a * D), 0.6], 0.035, 0.14, "dry", { fine: i % 2 === 1 }, 4);
+    // corps (pivot : il respire), raie d'équipe sur l'échine, rayures orangées des flancs
+    { shape: "loft", sides: 14, round: 2.4, sections: CORPS, color: "leaf_dark", pivot: "souffle" },
+    // raie d'équipe : bande plate posée sur l'échine
+    { shape: "loft", sides: 8, round: 3, sections: longCorps(-1.0, 1.0, 0, 0.97).map(([, y, z]): [number, number, number, number] => [z, r3(Math.min(0.1, sectionA(z)[1] * 0.34)), 0.03, y]), color: "faction", parent: "souffle" },
+    // sillons des anneaux (retirés de loin)
+    ...SILLONS.map((z): Part => {
+      const [, w, h, y] = sectionA(z);
+      return { shape: "torus", radius: r3(w * 1.01), tube: 0.013, sides: 16, pos: V(0, y, z), rot: [90, 0, 0], scale: [1, 1, r3(h / w)], color: "black", parent: "souffle", fine: true };
     }),
-    // petits yeux au-dessus de la ventouse
-    yeux(0.14, 0.56, 0.92, 0.05, "amber", { fine: true }),
-    // ventouse arrière
-    { shape: "cylinder", sides: 10, radius: 0.2, radiusTop: 0.16, height: 0.08, pos: [0, 0.06, -1.3], color: "black" },
-    { shape: "torus", radius: 0.18, tube: 0.04, sides: 10, pos: [0, 0.1, -1.3], color: "faction", fine: true },
-    // feuilles de chair (nageoires) sur les flancs, fines
-    ...fin(feuille([0.42, 0.2, -0.2], 90, -10, 0.35, 0.18, "leaf_dark", undefined, { mirror: true })),
+    { shape: "tube", radius: 0.04, path: longCorps(-1.0, 1.0, 0.93, 0.3), bend: 0.1, sides: 4, color: "flower", mirror: true, parent: "souffle" },
+    { shape: "tube", radius: 0.03, sides: 4, path: longCorps(-1.0, 1.0, 0.99, -0.2), bend: 0.1, color: "black", mirror: true, parent: "souffle", fine: true },
+    // pores lumineux en rangées, de part et d'autre de l'échine
+    ...fin([2, 3, 6, 7].map((i): Part => bille(0.03, surCorps(i, 0.5, 0.82), 1, "acid", { mirror: true, parent: "souffle" }))),
+    // poche d'électricité volée : un cœur cyan qui bat sous une membrane translucide
+    blob(0.12, POCHE, [1, 0.75, 2.8], "glow", { pivot: "souffle_pouls" }),
+    blob(0.2, POCHE, [1.05, 0.75, 2.3], "glass", { pivot: "souffle_pouls_voile" }),
+    // veines cyan qui partent de la poche vers la tête et vers l'arrière
+    ...fin([[0.2, 0.8], [-0.9, -0.4]].map(([z0, z1]): Part => ({ shape: "tube", radius: 0.018, sides: 3, path: longCorps(z0, z1, 0.3, 0.92), bend: 0.1, color: "glow", mirror: true, parent: "souffle" }))),
+    // tête : quatre paires d'yeux, ventouse buccale à lèvre d'équipe, trois mâchoires d'os
+    ...[0.8, 0.88, 0.96, 1.03].map((z, i): Part => {
+      const [, w, h, y] = sectionA(z);
+      return yeux(r3(w * 0.45), r3(y + h * 0.88), z, 0.024, "amber", { fine: i > 1 });
+    }),
+    { shape: "torus", radius: 0.085, tube: 0.03, sides: 10, pos: [0, 0.08, 1.17], rot: [60, 0, 0], color: "faction" },
+    blob(0.07, [0, 0.08, 1.16], [1, 1, 0.4], "acid"),
+    ...[0, 120, 240].map((a): Part => epine([Math.sin(a * D) * 0.05, 0.08 + Math.cos(a * D) * 0.05, 1.17], [-Math.sin(a * D), -Math.cos(a * D), 0.5], 0.018, 0.06, "dry", { fine: true }, 3)),
+    // ventouse arrière plantée au sol
+    { shape: "cylinder", sides: 14, radius: 0.32, radiusTop: 0.24, height: 0.07, pos: [0, 0.035, -1.2], color: "black" },
+    { shape: "torus", radius: 0.3, tube: 0.035, sides: 14, pos: [0, 0.06, -1.2], color: "faction" },
   ],
 };
 
