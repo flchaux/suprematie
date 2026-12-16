@@ -265,6 +265,7 @@ export class GameClient {
   adminRefused(): string | null { return Admin.adminRefused(this); }
   adminSpawnAt(kind: number, owner: number, n: number): void { Admin.adminSpawnAt(this, kind, owner, n); }
   adminDestroySelection(): void { Admin.adminDestroySelection(this); }
+  adminToggleInvasions(): void { Admin.adminToggleInvasions(this); }
   surrender(): void { Net.surrender(this); }
 
   // ---------- clientSim.ts : démarrage, replay, démos, Worker de simulation ----------

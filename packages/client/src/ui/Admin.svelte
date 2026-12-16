@@ -1,11 +1,12 @@
 <script lang="ts">
   // Menu d'administration (F6) : faire apparaître des unités au dernier point cliqué sur la carte, pour n'importe quel
-  // joueur ou la faune ; détruire la sélection ; pause et sauvegarde. Réservé à l'hôte d'une partie en réseau (le
-  // serveur refuse les autres et annonce chaque action à tous) ; libre dans une démo. Logique : game/admin.ts.
+  // joueur ou la faune ; détruire la sélection ; couper ou rétablir les invasions de tripodes ; pause et sauvegarde.
+  // Réservé à l'hôte d'une partie en réseau (le serveur refuse les autres et annonce chaque action à tous) ; libre
+  // dans une démo. Logique : game/admin.ts.
   import { ui } from "../game/state.svelte.ts";
   import { client } from "../game/client.ts";
   import { keyOf } from "../game/keys.svelte.ts";
-  import { adminGroups, adminOwners } from "../game/admin.ts";
+  import { adminGroups, adminOwners, invasionSwitch } from "../game/admin.ts";
   import { sprite } from "./sprites.ts";
   import Icon from "./Icon.svelte";
 
@@ -24,6 +25,7 @@
   const shown = $derived(groups.find((g) => g.id === tab) ?? groups[0]);
   const at = $derived(ui.adminAt);
   const abbrev = (n: string) => n.split(/[\s-]/).map((w) => w[0]).join("").slice(0, 3).toUpperCase();
+  const tripods = $derived(invasionSwitch(ui.invasionsOff, ui.faunaSlot));
   const ownerName = $derived(owners.find((o) => o.slot === owner)?.name ?? "?");
 </script>
 
@@ -60,6 +62,7 @@
       {/each}
     </div>
     <div class="row actions">
+      <button class:off={ui.invasionsOff} disabled={tripods.disabled} title={tripods.title} onclick={() => client.adminToggleInvasions()}><Icon name="alert" size={13} /> {tripods.label}</button>
       <button onclick={() => client.adminDestroySelection()} title="Détruit les unités et bâtiments sélectionnés, de n'importe quel joueur"><Icon name="trash" size={13} /> Détruire la sélection</button>
       {#if client.canPause()}
         <button onclick={() => client.togglePause()}>{#if client.paused()}<Icon name="play" size={13} /> Reprendre{:else}<Icon name="pause" size={13} /> Pause{/if}</button>
@@ -84,5 +87,6 @@
   .unit img { width: 44px; height: 44px; object-fit: contain; }
   .unit .ab { width: 44px; height: 44px; display: grid; place-items: center; font-weight: 700; font-size: 12px; }
   .unit .nm { font-size: 10px; line-height: 1.15; text-align: center; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
+  .actions .off { color: var(--warn, #f0a020); --b-line: var(--warn, #f0a020); }
   .actions { border-top: 1px solid var(--line); padding-top: 6px; }
 </style>

@@ -537,6 +537,10 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
           sfx.confirm();
         } else if (phase === INVASION_PHASE.REPELLED && mine) {
           pushMessage("Invasion repoussée : tous les tripodes sont abattus", "good");
+        } else if (phase === INVASION_PHASE.CANCEL) {
+          // invasions coupées par le menu d'administration pendant l'annonce : le cylindre ne tombe plus
+          sc.entities?.removePodFall(x, z);
+          if (mine) pushMessage("Invasion annulée : le cylindre ne tombera pas", "info");
         }
         break;
       }

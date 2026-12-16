@@ -5,7 +5,8 @@ use crate::data::*;
 use crate::fixed::TILE;
 use crate::world::*;
 
-pub const HEADER: usize = 20;
+/// En-tête de l'image ; mot 20 : drapeaux de la partie (bit 0 : invasions de tripodes coupées, `Invasion::off`).
+pub const HEADER: usize = 21;
 /// ... + plafond total des dépôts, fragments, EPPZ, race, recherches 64 à 127, réserves de la Souche, entretien en eau
 /// (besoin, apport, secondes de manque), recherches 128 à 255 (quatre mots de 32 bits)
 pub const PLAYER_WORDS: usize = 13 + 4 * NUM_ITEMS + 13 + 2 * (TECH_WORDS - 2);
@@ -459,6 +460,7 @@ pub fn render_pinned(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32,
     out[0] = 1;
     out[1] = w.tick as i32;
     out[2] = w.players.len() as i32;
+    out[20] = w.nature.invasion.off as i32;
     player_block(w, &mut out);
     // unités : toutes (pour la minicarte et les icônes), sauf les unités ennemies furtives que
     // l'équipe du joueur ne repère pas (commando camouflé, unité brouillée ou furtive vue au seul radar)

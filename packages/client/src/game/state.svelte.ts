@@ -143,6 +143,8 @@ export const ui = $state({
   adminAt: null as { x: number; z: number } | null,
   /** numéro de la faune parmi les joueurs de la simulation (-1 : pas de faune) */
   faunaSlot: -1,
+  /** invasions de tripodes coupées par le menu d'administration (image : `invasionsOff`) */
+  invasionsOff: false,
   /** journal des événements ouvert (panneau à droite) ; version du journal et lignes d'alerte non lues (voir journal.ts) */
   showJournal: false,
   journalVersion: 0,
