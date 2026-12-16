@@ -41,7 +41,8 @@ export function commander(ai: SkirmishAI, out: Cmd[]): void {
     if (c.hp < def.hp * 0.35 && ai.army.threat && far && ai.tick % 100 === 0) out.push(move([c], sx, sy));
     return;
   }
-  // LOUD : le commandant n'affronte pas une force qui le dépasse (ses points de vie ne se réparent pas) :
+  // LOUD : le commandant n'affronte pas une force qui le dépasse (le robot des Industriels ne se répare seul que
+  // hors combat, lentement : voir « Régénération du robot de commandement », docs/spec/contenu.md) :
   // il recule à l'opposé, derrière notre armée si elle est assez forte.
   const air = ai.enemySum(T.Air, c.x, c.y, 16);
   const enemy = ai.enemySum(T.Surface, c.x, c.y, 22) + air;

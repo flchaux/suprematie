@@ -806,6 +806,10 @@ pub fn update_units(w: &mut World) {
                 }
             }
         }
+        // robot de commandement : régénération hors combat
+        if kind == U_COMMANDER {
+            crate::races::commander_regen(w, s);
+        }
         // ver des dunes sorti du sable : c'est ver.rs qui le mène (immobile, ses coups sont réglés là)
         if kind == U_DUNE_WORM {
             continue;

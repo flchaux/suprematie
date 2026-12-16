@@ -80,7 +80,9 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   invasion::set_enabled) ; actives dans une sauvegarde plus ancienne.
 /// - 39 : arme à lancée (sulfateuse du colosse) : lancée de l'unité (`UnitCold::spin`, à la fin ; voir
 ///   combat::spin_cooldown) ; arrêtée dans une sauvegarde plus ancienne.
-pub const VERSION: u32 = 39;
+/// - 40 : régénération du robot de commandement hors combat : tick de son dernier coup reçu (`UnitCold::hurt_at`, à
+///   la fin ; voir races::commander_regen) ; 0 dans une sauvegarde plus ancienne (il régénère dès la relecture).
+pub const VERSION: u32 = 40;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])

@@ -367,10 +367,16 @@ pub fn tick_unit(w: &mut World, s: usize) {
     crate::guerilla::auto_smoke(w, s);
     if w.tick.is_multiple_of(20) {
         let k: i64 = fitted(w.units.cold[s].mods).map(|d| d.regen as i64).sum();
-        let max = w.max_hp(s);
-        if k > 0 && w.units.hp[s] < max {
-            w.units.hp[s] = (w.units.hp[s] + ((max as i64 * k / 1000) as i32).max(1)).min(max);
-        }
+        regen(w, s, k);
+    }
+}
+
+/// Une seconde de régénération de l'unité `s` : `permil` ‰ de ses points de vie maximum (au moins 1), sans dépasser
+/// le maximum. Bras de réparation des Transhumants (`ModDef::regen`), robot de commandement (races::commander_regen).
+pub fn regen(w: &mut World, s: usize, permil: i64) {
+    let max = w.max_hp(s);
+    if permil > 0 && w.units.hp[s] > 0 && w.units.hp[s] < max {
+        w.units.hp[s] = (w.units.hp[s] + ((max as i64 * permil / 1000) as i32).max(1)).min(max);
     }
 }
 
