@@ -220,7 +220,7 @@ export class Entities {
    */
   steps = Array.from({ length: 24 }, () => ({ x: 0, z: 0, w: 0, metal: true }));
   nSteps = 0;
-  anim = new Map<number, { phase: number; /** poses de pied comptées (gait.ts, footfalls) */ steps?: number; /** enveloppe de marche (0 repos, 1 marche ; gait.ts) */ amp?: number; torso: number; seen: number; dep?: number; /** allure lissée d'un appareil en vol (flottement, vehicleAnim.ts hoverBob) */ fly?: number; lx?: number; lz?: number; warp?: number; dist?: number; pack?: number; packTick?: number; born?: number; hit?: number; hitTick?: number; kind?: number; /** joueur, orientation (radians) et hauteur dessinée : pour la dessiner encore quand elle monte à bord (sorties.ts) */ owner?: number; face?: number; ly?: number }>();
+  anim = new Map<number, { phase: number; /** poses de pied comptées (gait.ts, footfalls) */ steps?: number; /** enveloppe de marche (0 repos, 1 marche ; gait.ts) */ amp?: number; torso: number; seen: number; dep?: number; /** allure lissée d'un appareil en vol (flottement, vehicleAnim.ts hoverBob) */ fly?: number; lx?: number; lz?: number; warp?: number; dist?: number; pack?: number; packTick?: number; born?: number; hit?: number; hitTick?: number; kind?: number; /** joueur, orientation (radians) et hauteur dessinée : pour la dessiner encore quand elle monte à bord (sorties.ts) */ owner?: number; face?: number; ly?: number; /** sulfateuse : lancée (0 à 1) et angle du barillet (render/barillet.ts) */ spinV?: number; spinA?: number }>();
   /** éclosions récentes (t0 : temps de simulation, s) : l'organisme qui apparaît là sort de son œuf */
   hatches: { x: number; z: number; t0: number }[] = [];
   /** coques vides des œufs éclos : elles se fanent puis rentrent dans le sol (voir eggAnim.ts) */

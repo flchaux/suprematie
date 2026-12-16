@@ -101,11 +101,11 @@ const P_TWIN_LASER = 16;
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 /**
  * Bouches des rayons prolongés tirés au bout d'un fût, en unités du modèle : [écart de chaque bouche à l'axe, hauteur,
- * avancée]. Double laser (écart non nul) : colosse, bouts des deux bras-canons ; tourelle laser, de part et d'autre de
- * la lentille du focalisateur (un seul fût au modèle). Rayon simple (écart 0) : araignée de siège, bouche du long
- * canon de sa tourelle (SPIDER_MUZZLE, assets/models/experimentales/spider.ts).
+ * avancée]. Double laser (écart non nul) : tourelle laser, de part et d'autre de la lentille du focalisateur (un seul
+ * fût au modèle). Rayon simple (écart 0) : araignée de siège, bouche du long canon de sa tourelle (SPIDER_MUZZLE,
+ * assets/models/experimentales/spider.ts). (Laser du colosse : bouche « 0 » de son modèle.)
  */
-const TWIN_MUZZLES: Record<string, [number, number, number]> = { colossus: [1.75, 2.85, 2.02], laser_turret: [0.14, 1.12, 0.98], spider: [SPIDER_MUZZLE[0], SPIDER_MUZZLE[1], SPIDER_MUZZLE[2]] };
+const TWIN_MUZZLES: Record<string, [number, number, number]> = { laser_turret: [0.14, 1.12, 0.98], spider: [SPIDER_MUZZLE[0], SPIDER_MUZZLE[1], SPIDER_MUZZLE[2]] };
 /** Écart des deux rayons à l'arrivée (cases, de part et d'autre du point visé) : ils convergent un peu sur la cible. */
 const TWIN_HIT_SPREAD = 0.18;
 /**

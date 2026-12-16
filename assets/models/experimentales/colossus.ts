@@ -4,7 +4,7 @@
 // pieds larges à trois griffes écartées et ergot ; bassin à tassettes et tabard aux couleurs du joueur ; coque
 // basse sous une carapace bombée à crête et liseré, tête-cockpit enfoncée sous le rebord avant, fente de visée cyan ;
 // cœur lumineux sur le poitrail ; tambour de réacteur à anneaux de refroidissement et deux cheminées dorsales ;
-// épaulières bombées ; bras-armes : batterie rotative de quatre lentilles à droite, lance à bobines à gauche.
+// épaulières bombées ; bras-armes : sulfateuse à quatre fûts à droite (barillet qui tourne), lance laser à bobines à gauche.
 // Mécanique visible : couronnes dentées de hanche et d'épaule, vérins de cuisse, de taille, de coude et de talon,
 // flexibles du jarret, faisceaux de câbles. Plaques en tuiles (cuissards, jambières, lames sous les épaulières) et
 // liserés clairs ; carapace en segments à nervures rivetées. Asymétrie : lance-missiles sur l'arrière gauche,
@@ -237,7 +237,7 @@ const LANCE: [number, number][] = [[0.17, 0], [0.17, 0.14], [0.11, 0.2], [0.1, 0
 
 const X = 1.75; // axe des bras-armes
 const Y = 2.85; // hauteur des bouches
-const Z = 2.02; // avant des bouches (TWIN_MUZZLES dans render/entities/projectiles.ts)
+const Z = 2.02; // avant des bouches (`muzzles` du modèle)
 
 /** Épaules (torse) et bras-armes (« bras_d », « bras_g »). */
 const bras: Part[] = [
@@ -269,12 +269,8 @@ const bras: Part[] = [
     ...verin([1.5, 3.2, -0.1], [X - 0.2, Y + 0.05, -0.2], 0.035, { mirror: true }),
     { shape: "box", size: [0.52, 0.03, 0.03], pos: [X, Y + 0.3, 0.95], color: "light", mirror: true, fine: true },
     { shape: "tube", radius: 0.03, sides: 5, path: [[1.5, 3.3, -0.1], [1.6, 3.1, -0.3], [X - 0.1, Y, -0.2]], bend: 0.1, color: "copper", mirror: true, fine: true },
-    // droite : batterie rotative de quatre lentilles (moyeu, trois plateaux, quatre fûts, lentilles)
+    // droite : moyeu de la sulfateuse (ses fûts tournent, voir BARILLET)
     { shape: "cylinder", sides: 12, radius: 0.27, height: 0.14, pos: [X, Y, 1.1], rot: [90, 0, 0], color: "dark" },
-    { shape: "cylinder", sides: 8, radius: 0.08, height: 0.95, pos: [X, Y, 1.52], rot: [90, 0, 0], color: "steel" },
-    { shape: "cylinder", sides: 12, radius: 0.24, height: 0.06, pos: [X, Y, 1.45], rot: [90, 0, 0], color: "dark", repeat: { count: 2, step: [0, 0, 0.5] } },
-    ...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, b]): Part => ({ shape: "cylinder", sides: 8, radius: 0.075, height: 0.92, pos: [r3(X + a * 0.13), r3(Y + b * 0.13), 1.55], rot: [90, 0, 0], color: "steel" })),
-    ...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, b]): Part => ({ shape: "cylinder", sides: 8, radius: 0.05, height: 0.03, pos: [r3(X + a * 0.13), r3(Y + b * 0.13), Z], rot: [90, 0, 0], color: "glow" })),
     // gauche : lance à bobines, anneau de focalisation, lentille
     { shape: "lathe", sides: 12, pos: [-X, Y, 1.02], rot: [90, 0, 0], color: "steel", profile: LANCE },
     { shape: "torus", radius: 0.135, tube: 0.035, sides: 12, pos: [-X, Y, 1.32], rot: [90, 0, 0], color: "copper", repeat: { count: 4, step: [0, 0, 0.13] } },
@@ -293,6 +289,26 @@ const bras: Part[] = [
   ]),
 ];
 
+/** Fûts de la sulfateuse, autour de l'axe (X, Y) : de la bouche du haut à droite, dans le sens du tour. */
+const FUTS: [number, number][] = [[1, 1], [1, -1], [-1, -1], [-1, 1]];
+
+/**
+ * Barillet de la sulfateuse (pivot « bras_d_barillet », porté par le bras droit : axe, deux plateaux, quatre fûts et
+ * leurs lentilles) : il tourne autour de son axe (z) d'autant plus vite que l'arme est lancée (render/entities/units.ts).
+ */
+const BARILLET: Part[] = ([
+  { use: "axe", pos: [X, Y, 1.5], pivot: "bras_d_barillet" },
+  { shape: "cylinder", sides: 8, radius: 0.08, height: 0.95, pos: [X, Y, 1.52], rot: [90, 0, 0], color: "steel" },
+  { shape: "cylinder", sides: 12, radius: 0.24, height: 0.06, pos: [X, Y, 1.45], rot: [90, 0, 0], color: "dark", repeat: { count: 2, step: [0, 0, 0.5] } },
+  ...FUTS.map(([a, b]): Part => ({ shape: "cylinder", sides: 8, radius: 0.075, height: 0.92, pos: [r3(X + a * 0.13), r3(Y + b * 0.13), 1.55], rot: [90, 0, 0], color: "steel" })),
+  ...FUTS.map(([a, b]): Part => ({ shape: "cylinder", sides: 8, radius: 0.05, height: 0.03, pos: [r3(X + a * 0.13), r3(Y + b * 0.13), Z], rot: [90, 0, 0], color: "glow" })),
+] as Part[]).map((p): Part => (p.pivot ? p : { ...p, parent: "bras_d_barillet" }));
+
 export const colossus: Model = {
-  parts: [...jambe(1), ...jambe(-1), ...bassin, ...torse, ...bras],
+  parts: [...jambe(1), ...jambe(-1), ...bassin, ...torse, ...bras, ...BARILLET],
+  // armes : laser de la lance (bras gauche), sulfateuse (bras droit, ses quatre fûts chacun leur tour)
+  muzzles: {
+    "0": [[-X, Y, r3(Z + 0.03)]],
+    "1": FUTS.map(([a, b]): [number, number, number] => [r3(X + a * 0.13), r3(Y + b * 0.13), r3(Z + 0.03)]),
+  },
 };

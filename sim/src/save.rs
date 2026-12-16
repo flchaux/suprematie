@@ -78,7 +78,9 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   Chimères ; voir chimere.rs) ; aucune dans une sauvegarde plus ancienne. (Pas de format 36.)
 /// - 38 : invasions de tripodes coupées par le menu d'administration (`Invasion::off`, à la fin ; voir
 ///   invasion::set_enabled) ; actives dans une sauvegarde plus ancienne.
-pub const VERSION: u32 = 38;
+/// - 39 : arme à lancée (sulfateuse du colosse) : lancée de l'unité (`UnitCold::spin`, à la fin ; voir
+///   combat::spin_cooldown) ; arrêtée dans une sauvegarde plus ancienne.
+pub const VERSION: u32 = 39;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])

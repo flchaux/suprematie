@@ -756,6 +756,7 @@ pub fn update_units(w: &mut World) {
         }
         if w.units.cold[s].stun > 0 {
             w.units.cold[s].stun -= 1;
+            crate::combat::spin_down(w, s);
             continue;
         }
         let kind = w.units.kind[s];

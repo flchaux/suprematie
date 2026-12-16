@@ -16,6 +16,7 @@ import { BIPED_POSE, bipedFrame, bipedRig, limbMatrix, ROLE_ARM_D, UPPER } from 
 import { biteMatrix, bitePhase, breathScale, pulseScale } from "../creatures.ts";
 import { boardPose, doorAt, doorLive, EGG_GAP, emergePose, EXIT_GAP, exitTime, pathLength, type ExitPose } from "../sorties.ts";
 import { setTeamColor } from "../materials.ts";
+import { barrelAngle, barrelSpin, spinWeaponOf } from "../barillet.ts";
 import { groundHeight, HSCALE } from "../terrain.ts";
 import type { Entities } from "../entities.ts";
 import { scanShots, unitGunAim, vehicleBody, vehiclePivot } from "./vehicles.ts";
@@ -415,6 +416,14 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     // bipède : torse à contre-temps des hanches, bras, tête, recul du buste au tir, respiration (render/bipedRig.ts)
     const rig = km.legs ? bipedRig(km.built) : null;
     if (rig) bipedFrame(rig, st, st.phase, amp, simT - (st.hit ?? -9), aim, st.torso, dt, sc);
+    // sulfateuse : le barillet accélère tant que l'arme a une cible, ralentit sans (render/barillet.ts)
+    if (km.barrel) {
+      if (km.spinW === undefined) km.spinW = spinWeaponOf(e.data, def);
+      if (km.spinW) {
+        st.spinV = barrelSpin(st.spinV ?? 0, (flags & UF.CHARGING) !== 0, dt, km.spinW);
+        st.spinA = barrelAngle(st.spinA ?? 0, st.spinV, dt, km.spinW);
+      }
+    }
     for (let pi = 0; pi < km.pivots.length; pi++) {
       const p = km.pivots[pi];
       const role = rig ? rig.roles[pi] : 0;
@@ -488,7 +497,10 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       } else if (p.veh && VEH.slot >= 0) vehiclePivot(tmpM2, p, VEH.slot, st.torso, sc, og);
       else if (role >= ROLE_ARM_D) {
         // bras ou tête d'un bipède : portés par le torse, ils se balancent ou tournent sur eux-mêmes
-        limbMatrix(tmpM2, role, p.origin.x * og, p.origin.y * og, p.origin.z * og, rig!.torso.x * sc, rig!.torso.y * sc, rig!.torso.z * sc, st.torso, BIPED_POSE);
+        const arm = p.barrel ?? p.origin;
+        limbMatrix(tmpM2, role, arm.x * og, arm.y * og, arm.z * og, rig!.torso.x * sc, rig!.torso.y * sc, rig!.torso.z * sc, st.torso, BIPED_POSE);
+        // barillet de sulfateuse : porté par son bras, il tourne sur son axe
+        if (p.barrel) tmpM2.multiply(tmpM3.makeTranslation((p.origin.x - arm.x) * og, (p.origin.y - arm.y) * og, (p.origin.z - arm.z) * og)).multiply(tmpM3.makeRotationZ(st.spinA ?? 0));
       } else if (!p.fixed) tmpM2.multiply(tmpM3.makeRotationY(p.spin ? (simT * 1000) / (p.cond ? 400 : 80) : st.torso));
       // haut du corps d'un bipède : il penche, tourne, recule au tir et respire autour de la taille
       if (role > 0) tmpM2.premultiply(UPPER);
