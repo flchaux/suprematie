@@ -370,7 +370,7 @@ function showStats(e: Entry): void {
   if (e.set === "units") {
     const u = data.units[e.index];
     const st = unitStats(data, e.index);
-    const tags = [raceName(u.race), u.tier ? `palier ${u.tier}` : "", u.commander ? "commandant" : "", st.cat].filter(Boolean).join(" · ");
+    const tags = [raceName(u.race), u.tier ? `palier ${u.tier}` : "", u.commander ? "commandant" : "", u.strides ? "enjambe les petites unités" : "", st.cat].filter(Boolean).join(" · ");
     html += `<div class="title">${icon ? `<img src="${icon}" alt="" />` : ""}<div><h2>${esc(u.name)}</h2><div class="sub">${esc(tags)}</div></div></div>`;
     if (UNIT_DESCS[u.key]) html += `<p class="desc">${esc(UNIT_DESCS[u.key])}</p>`;
     html += `<h3>Caractéristiques</h3><table>`;

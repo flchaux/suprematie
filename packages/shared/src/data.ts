@@ -39,6 +39,8 @@ export interface UnitDef {
   deploys: number;
   /** organisme de la Souche : taille de la portée pondue par la couveuse pour une entrée de file (0 : une unité à la fois) */
   litter: number;
+  /** grosse unité à pattes : elle enjambe les unités au sol d'au plus la moitié de son rayon (sim/src/units.rs, strides_over) */
+  strides: boolean;
   /** œuf de la Souche : unité immobile qui éclot en un organisme (voir sim/src/ponte.rs) */
   egg: boolean;
   /** tourelle déployée par une Arche des Transhumants : elle ne reçoit pas d'ordres (voir sim/src/ameliorations.rs) ;

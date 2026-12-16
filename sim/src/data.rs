@@ -1623,6 +1623,9 @@ pub struct UnitDef {
     /// organisme de la Souche : taille de la portée pondue par la graine-mère pour une entrée de file
     /// (0 : unité fabriquée une par une ; voir ponte.rs)
     pub litter: u8,
+    /// grosse unité à pattes : elle enjambe les unités au sol nettement plus petites (rayon d'au plus la moitié du sien),
+    /// qui passent aussi sous elle ; ni l'une ni l'autre n'est poussée (voir units::strides_over)
+    pub strides: bool,
 }
 
 const UD: UnitDef = UnitDef {
@@ -1653,6 +1656,7 @@ const UD: UnitDef = UnitDef {
     bio: false,
     deploys: NO_KIND,
     litter: 0,
+    strides: false,
 };
 /// Pas de type (bâtiment ou unité).
 pub const NO_KIND: u16 = u16::MAX;
@@ -1813,9 +1817,9 @@ pub const UNITS: [UnitDef; 135] = [
     UnitDef { key: "submarine", name: "Sous-marin", layer: Layer::Sub, hp: 1500, speed: 40, radius: 260, weapons: &[23], cost: &[(STEEL, 20), (ENGINE, 6), (CIRCUIT, 8)], build: 18, tech: 11, factory: FactoryKind::Naval, tier: 3, altitude: -200, ..UD },
     UnitDef { key: "destroyer", name: "Destroyer", layer: Layer::Naval, hp: 6000, speed: 35, radius: 420, weapons: &[24, 24, 23], vision: 34, radar: 40, cost: &[(STEEL, 45), (ENGINE, 10), (AMMO, 15), (PROCESSOR, 4)], build: 35, tech: 22, factory: FactoryKind::Naval, tier: 4, ..UD },
     UnitDef { key: "missile_cruiser", name: "Croiseur lance-missiles", layer: Layer::Naval, hp: 7000, speed: 30, radius: 440, weapons: &[25, 26], vision: 34, radar: 60, cost: &[(STEEL, 50), (PROCESSOR, 15), (COMPOSITE, 20), (ENGINE, 10)], build: 45, tech: 33, factory: FactoryKind::Naval, tier: 5, ..UD },
-    UnitDef { key: "spider", name: "Araignée de siège", hp: 40000, speed: 20, radius: 700, weapons: &[27, 38, 38], vision: 36, cost: &[(STEEL, 200), (PROCESSOR, 80), (COMPOSITE, 100), (ENERGY_CELL, 40)], build: 120, tech: 37, factory: FactoryKind::Exp, tier: 6, ..UD },
-    UnitDef { key: "colossus", name: "Colosse", hp: 50000, speed: 22, radius: 600, weapons: &[W_COLOSSUS_LASER, W_COLOSSUS_GATLING], vision: 34, cost: &[(STEEL, 250), (PROCESSOR, 80), (COMPOSITE, 120), (ENERGY_CELL, 40)], build: 120, tech: 38, factory: FactoryKind::Exp, tier: 6, ..UD },
-    UnitDef { key: "fortress", name: "Forteresse marchante", hp: 60000, speed: 16, radius: 900, weapons: &[29, 164, 164], vision: 36, cost: &[(STEEL, 300), (PROCESSOR, 100), (COMPOSITE, 150), (ENERGY_CELL, 50)], build: 150, tech: 39, factory: FactoryKind::Exp, shield_r: 14, shield_hp: 15000, tier: 6, ..UD },
+    UnitDef { key: "spider", name: "Araignée de siège", hp: 40000, speed: 20, radius: 700, weapons: &[27, 38, 38], vision: 36, cost: &[(STEEL, 200), (PROCESSOR, 80), (COMPOSITE, 100), (ENERGY_CELL, 40)], build: 120, tech: 37, factory: FactoryKind::Exp, tier: 6, strides: true, ..UD },
+    UnitDef { key: "colossus", name: "Colosse", hp: 50000, speed: 22, radius: 600, weapons: &[W_COLOSSUS_LASER, W_COLOSSUS_GATLING], vision: 34, cost: &[(STEEL, 250), (PROCESSOR, 80), (COMPOSITE, 120), (ENERGY_CELL, 40)], build: 120, tech: 38, factory: FactoryKind::Exp, tier: 6, strides: true, ..UD },
+    UnitDef { key: "fortress", name: "Forteresse marchante", hp: 60000, speed: 16, radius: 900, weapons: &[29, 164, 164], vision: 36, cost: &[(STEEL, 300), (PROCESSOR, 100), (COMPOSITE, 150), (ENERGY_CELL, 50)], build: 150, tech: 39, factory: FactoryKind::Exp, shield_r: 14, shield_hp: 15000, tier: 6, strides: true, ..UD },
     UnitDef { key: "mothership", name: "Vaisseau-mère", layer: Layer::Air, hp: 45000, speed: 40, radius: 1000, weapons: &[30], vision: 40, cost: &[(STEEL, 250), (PROCESSOR, 100), (COMPOSITE, 120), (ENERGY_CELL, 60)], build: 150, tech: 40, factory: FactoryKind::Exp, tier: 6, altitude: 4096, ..UD },
     UnitDef { key: "hyper_cruiser", name: "Croiseur hyperespace", layer: Layer::Air, hp: 35000, speed: 60, radius: 800, weapons: &[31, 31, 32, 32], vision: 40, radar: 50, cost: &[(STEEL, 250), (PROCESSOR, 90), (COMPOSITE, 100), (ENERGY_CELL, 50)], build: 140, tech: 41, factory: FactoryKind::Exp, tier: 6, altitude: 3584, ..UD },
     UnitDef { key: "roach", name: "Char Blatte", hp: 55000, speed: 26, radius: 720, weapons: &[39, 39, 40], vision: 34, cost: &[(STEEL, 260), (PROCESSOR, 70), (COMPOSITE, 130), (ENERGY_CELL, 40)], build: 120, tech: 43, factory: FactoryKind::Exp, tier: 6, ..UD },
@@ -1884,7 +1888,7 @@ pub const UNITS: [UnitDef; 135] = [
     UnitDef { key: "moray", name: "Murène", layer: Layer::Naval, hp: 1120, speed: 44, radius: 260, weapons: &[79], vision: 26, cost: &[(SEVE, 112), (SELS, 42)], build: 16, tech: T_S_TIDES, factory: FactoryKind::Naval, tier: 3, bio: true, race: RACE_SOUCHE, ..UD },
     UnitDef { key: "leviathan", name: "Léviathan", layer: Layer::Hover, hp: 9800, speed: 26, radius: 480, weapons: &[80, 81], vision: 32, cost: &[(SEVE, 630), (SELS, 294)], build: 70, tech: T_S_LEVIATHAN, factory: FactoryKind::Naval, tier: 5, bio: true, race: RACE_SOUCHE, ..UD },
     // il sort d'un Cocon, aucune graine-mère ne le pond (voir souche::tick_cocoon)
-    UnitDef { key: "behemoth", name: "Béhémoth", hp: 36400, speed: 20, radius: 720, weapons: &[83, 84], vision: 36, cost: &[(SEVE, 1680), (SELS, 770)], build: 120, tech: T_S_BEHEMOTH, factory: FactoryKind::None, tier: 6, bio: true, race: RACE_SOUCHE, ..UD },
+    UnitDef { key: "behemoth", name: "Béhémoth", hp: 36400, speed: 20, radius: 720, weapons: &[83, 84], vision: 36, cost: &[(SEVE, 1680), (SELS, 770)], build: 120, tech: T_S_BEHEMOTH, factory: FactoryKind::None, tier: 6, bio: true, race: RACE_SOUCHE, strides: true, ..UD },
     // ----- Transhumants : tourelles de l'Arche. Elles roulent jusqu'à leur poste, s'y déploient, et rentrent à
     // bord ; le coût est celui de la reconstruction d'une tourelle détruite (voir ameliorations.rs) -----
     UnitDef { key: "turret_gun", name: "Tourelle mitrailleuse", layer: Layer::Hover, hp: 700, speed: 42, radius: 130, weapons: &[90], vision: 20, cost: &[(IRON_PLATE, 12), (GEAR, 4)], build: 0, factory: FactoryKind::None, tier: 0, race: RACE_TRANSH, ..UD },
@@ -1895,7 +1899,7 @@ pub const UNITS: [UnitDef; 135] = [
     UnitDef { key: "ark_car", name: "Remorque d'Arche", layer: Layer::Hover, hp: 2600, speed: 16, radius: 194, vision: 10, cost: &[(IRON_PLATE, 30), (GEAR, 8)], build: 0, factory: FactoryKind::None, tier: 0, race: RACE_TRANSH, ..UD },
     // ----- Transhumants : robots (voir troupeau.rs) -----
     UnitDef { key: "mastiff", name: "Mâtin", layer: Layer::Hover, hp: 3300, speed: 44, radius: 190, weapons: &[W_MASTIFF], vision: 24, cost: &[(STEEL, 28), (GEAR, 20), (CIRCUIT, 10)], build: 27, tech: T_T_MASTIFF, tier: 2, race: RACE_TRANSH, ..UD },
-    UnitDef { key: "shepherd", name: "Berger", layer: Layer::Hover, hp: 92000, speed: 20, radius: 600, weapons: &[W_SHEPHERD], vision: 36, cost: &[(STEEL, 770), (GEAR, 350), (ENGINE, 140), (PROCESSOR, 84)], build: 315, tech: T_T_SHEPHERD, tier: 6, race: RACE_TRANSH, ..UD },
+    UnitDef { key: "shepherd", name: "Berger", layer: Layer::Hover, hp: 92000, speed: 20, radius: 600, weapons: &[W_SHEPHERD], vision: 36, cost: &[(STEEL, 770), (GEAR, 350), (ENGINE, 140), (PROCESSOR, 84)], build: 315, tech: T_T_SHEPHERD, tier: 6, race: RACE_TRANSH, strides: true, ..UD },
     // ----- Transhumants : chariot bouclier, sa bulle couvre le convoi (voir bouclier.rs) -----
     UnitDef { key: "t_shield_cart", name: "Chariot bouclier", layer: Layer::Hover, hp: 1800, speed: 24, radius: 160, vision: 16, cost: &[(STEEL, 20), (CIRCUIT, 20), (COPPER_PLATE, 32)], build: 38, tech: T_T_SHIELD_CART, tier: 3, shield_r: 6, shield_hp: 3000, race: RACE_TRANSH, ..UD },
     // ----- Industriels : variantes des paliers supérieurs (un rôle a une version par palier, comme dans Supreme Commander) -----
@@ -1931,7 +1935,7 @@ pub const UNITS: [UnitDef; 135] = [
     // ----- Souche : géants de fin de partie. Le pilonneur sort de la graine-mère par portées ; la ruche errante et le
     // ver-gouffre ne naissent que de la métamorphose (de la matrone, du fouisseur ; voir metamorphose::LADDER) -----
     UnitDef { key: "pounder", name: "Pilonneur", hp: 2600, speed: 16, radius: 320, weapons: &[W_POUNDER], vision: 26, cost: &[(SEVE, 280), (SELS, 130)], build: 32, tech: T_S_POUNDERS, tier: 5, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
-    UnitDef { key: "hive", name: "Ruche errante", hp: 16000, speed: 18, radius: 600, weapons: &[W_MATRON], vision: 30, cost: &[(SEVE, 1300), (SELS, 560)], build: 110, tech: T_S_HIVES, factory: FactoryKind::None, tier: 6, bio: true, race: RACE_SOUCHE, ..UD },
+    UnitDef { key: "hive", name: "Ruche errante", hp: 16000, speed: 18, radius: 600, weapons: &[W_MATRON], vision: 30, cost: &[(SEVE, 1300), (SELS, 560)], build: 110, tech: T_S_HIVES, factory: FactoryKind::None, tier: 6, bio: true, race: RACE_SOUCHE, strides: true, ..UD },
     UnitDef { key: "chasm_worm", name: "Ver-gouffre", hp: 22000, speed: 30, radius: 560, weapons: &[W_WORM], vision: 24, cost: &[(SEVE, 1250), (SELS, 540)], build: 110, tech: T_S_WORMS, factory: FactoryKind::None, tier: 6, bio: true, race: RACE_SOUCHE, ..UD },
     // ----- Industriels : robot mitrailleur (palier 2), contre l'infanterie : forte cadence, faibles dégâts par coup -----
     UnitDef { key: "minigun_robot", name: "Robot mitrailleur", hp: 650, speed: 24, radius: 110, weapons: &[W_MINIGUN], cost: &[(STEEL, 3), (GEAR, 3), (AMMO, 2), (CIRCUIT, 1)], build: 7, tech: T_ROTARY_GUNS, tier: 2, ..UD },
@@ -1944,7 +1948,7 @@ pub const UNITS: [UnitDef; 135] = [
     UnitDef { key: "dune_worm", name: "Ver des dunes", hp: 20000, speed: 0, radius: 900, vision: 12, factory: FactoryKind::None, tier: 4, ..UD },
     // ----- Invasion : tripode venu du ciel, unité de la faune (voir invasion.rs). Son rayon ne vise ni les bâtiments
     // ni les commandants -----
-    UnitDef { key: "tripod", name: "Tripode", hp: 7000, speed: 20, radius: 260, weapons: &[W_TRIPOD], vision: 24, factory: FactoryKind::None, tier: 4, ..UD },
+    UnitDef { key: "tripod", name: "Tripode", hp: 7000, speed: 20, radius: 260, weapons: &[W_TRIPOD], vision: 24, factory: FactoryKind::None, tier: 4, strides: true, ..UD },
     // ----- Transhumants : mine à impulsion électromagnétique (voir mine.rs). Elle roule jusqu'à sa place, s'enfouit
     // à l'arrêt, et paralyse les machines ennemies qui passent sur elle -----
     UnitDef { key: "emp_mine", name: "Mine IEM", layer: Layer::Hover, hp: 160, speed: 36, radius: 90, vision: 8, cost: &[(STEEL, 6), (COPPER_PLATE, 6), (CIRCUIT, 8)], build: 10, tech: T_T_ELECTRONICS, tier: 2, race: RACE_TRANSH, ..UD },
@@ -1953,8 +1957,8 @@ pub const UNITS: [UnitDef; 135] = [
     // les pose en ligne et se recharge au camp -----
     UnitDef { key: "t_shaped_mine", name: "Mine à charge creuse", layer: Layer::Hover, hp: 160, speed: 36, radius: 90, vision: 8, cost: &[(STEEL, 6), (AMMO, 6), (CIRCUIT, 4)], build: 10, tech: T_T_HEAVY_SHOP, tier: 2, race: RACE_TRANSH, ..UD },
     UnitDef { key: "t_mine_cart", name: "Chariot mineur", layer: Layer::Hover, hp: 1200, speed: 26, radius: 160, vision: 16, cost: &[(STEEL, 20), (GEAR, 12), (CIRCUIT, 12), (AMMO, 10)], build: 32, tech: T_T_MINEFIELDS, tier: 3, race: RACE_TRANSH, ..UD },
-    UnitDef { key: "mastodon", name: "Mastodonte", hp: 46000, speed: 18, radius: 760, weapons: &[159, 159, 160, 160], vision: 36, cost: &[(STEEL, 260), (PROCESSOR, 80), (COMPOSITE, 120), (ENERGY_CELL, 45)], build: 135, tech: T_MASTODON, factory: FactoryKind::Exp, tier: 6, ..UD },
-    UnitDef { key: "hauler", name: "Porte-faix", hp: 30000, speed: 20, radius: 700, weapons: &[161, 162, 162], carry: 12, vision: 32, cost: &[(STEEL, 180), (PROCESSOR, 50), (COMPOSITE, 80), (ENERGY_CELL, 25)], build: 100, tech: T_HAULER, factory: FactoryKind::Exp, tier: 6, ..UD },
+    UnitDef { key: "mastodon", name: "Mastodonte", hp: 46000, speed: 18, radius: 760, weapons: &[159, 159, 160, 160], vision: 36, cost: &[(STEEL, 260), (PROCESSOR, 80), (COMPOSITE, 120), (ENERGY_CELL, 45)], build: 135, tech: T_MASTODON, factory: FactoryKind::Exp, tier: 6, strides: true, ..UD },
+    UnitDef { key: "hauler", name: "Porte-faix", hp: 30000, speed: 20, radius: 700, weapons: &[161, 162, 162], carry: 12, vision: 32, cost: &[(STEEL, 180), (PROCESSOR, 50), (COMPOSITE, 80), (ENERGY_CELL, 25)], build: 100, tech: T_HAULER, factory: FactoryKind::Exp, tier: 6, strides: true, ..UD },
     // Char incendiaire (palier 3) : lance-flammes de courte portée sur chenilles, contre l'infanterie, les organismes et
     // les essaims (famille Feu : moitié moins contre les blindés et les bâtiments)
     UnitDef { key: "flame_tank", name: "Char incendiaire", hp: 1400, speed: 26, radius: 150, weapons: &[163], cost: &[(STEEL, 6), (FUEL, 6), (GEAR, 3), (CIRCUIT, 2)], build: 10, tech: T_INCENDIARY, tier: 3, ..UD },
@@ -1965,7 +1969,7 @@ pub const UNITS: [UnitDef; 135] = [
     UnitDef { key: "ichneumon", name: "Ichneumon", layer: Layer::Air, hp: 240, speed: 120, radius: 110, weapons: &[W_ICHNEUMON], vision: 26, cost: &[(SEVE, 56), (SELS, 22)], build: 10, tech: T_S_ICHNEUMONS, tier: 5, altitude: 1920, bio: true, race: RACE_SOUCHE, litter: 4, ..UD },
     // Souche : Sylve errante (palier 6, une portée d'un seul œuf, SYLVAN_MAX au plus : voir sylve.rs), base qui marche,
     // sans arme ; Sangsue (palier 4), qui se fixe sur l'électricité ou le bouclier de l'ennemi (voir sangsue.rs)
-    UnitDef { key: "sylvan", name: "Sylve errante", hp: 24000, speed: 12, radius: 480, vision: 30, cost: &[(SEVE, 1500), (SELS, 640)], build: 50, tech: T_S_SYLVANS, tier: 6, bio: true, race: RACE_SOUCHE, litter: 1, ..UD },
+    UnitDef { key: "sylvan", name: "Sylve errante", hp: 24000, speed: 12, radius: 480, vision: 30, cost: &[(SEVE, 1500), (SELS, 640)], build: 50, tech: T_S_SYLVANS, tier: 6, bio: true, race: RACE_SOUCHE, litter: 1, strides: true, ..UD },
     UnitDef { key: "leech", name: "Sangsue", hp: 260, speed: 50, radius: 120, vision: 18, cost: &[(SEVE, 56), (SELS, 22)], build: 9, tech: T_S_LEECHES, tier: 4, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
     // Souche : Chimère, fusion de 3 à 5 organismes vétérans (voir chimere.rs) ; ses points de vie et ses dégâts sont ceux
     // de sa fusion (ceux-ci : une Chimère sans fusion, vitrine des modèles) ; ni elle ni son cocon ne sortent d'une graine-mère
@@ -2149,9 +2153,9 @@ pub fn data_json() -> String {
         // Souche : forme supérieure (métamorphose), la vétérance exigée et sa durée (ticks)
         let morph = crate::metamorphose::target_of(i as u16);
         s.push_str(&format!(
-            "{{\"key\":{},\"name\":{},\"layer\":{},\"hp\":{},\"speed\":{},\"radius\":{},\"weapons\":[{}],\"vision\":{},\"radar\":{},\"cost\":{},\"build\":{},\"tech\":{},\"factory\":{},\"buildPower\":{},\"carry\":{},\"drones\":{},\"supply\":{},\"hold\":{},\"shieldR\":{},\"tier\":{},\"altitude\":{},\"race\":{},\"commander\":{},\"bio\":{},\"deploys\":{},\"litter\":{},\"egg\":{},\"turret\":{},\"car\":{},\"chrysalis\":{},\"evolves\":{},\"morphLevel\":{},\"morphTime\":{},\"flevel\":{},\"rail\":{},\"thirst\":{},\"cat\":{},\"vetWeapons\":[{}]}}",
+            "{{\"key\":{},\"name\":{},\"layer\":{},\"hp\":{},\"speed\":{},\"radius\":{},\"weapons\":[{}],\"vision\":{},\"radar\":{},\"cost\":{},\"build\":{},\"tech\":{},\"factory\":{},\"buildPower\":{},\"carry\":{},\"drones\":{},\"supply\":{},\"hold\":{},\"shieldR\":{},\"tier\":{},\"altitude\":{},\"race\":{},\"commander\":{},\"bio\":{},\"deploys\":{},\"litter\":{},\"strides\":{},\"egg\":{},\"turret\":{},\"car\":{},\"chrysalis\":{},\"evolves\":{},\"morphLevel\":{},\"morphTime\":{},\"flevel\":{},\"rail\":{},\"thirst\":{},\"cat\":{},\"vetWeapons\":[{}]}}",
             js(u.key), js(u.name), u.layer as u8, u.hp, u.speed, u.radius, ws.join(","), u.vision, u.radar, cost_js(u.cost), u.build, u.tech,
-            u.factory as u8, u.build_power, u.carry, u.drones, u.supply, u.hold, u.shield_r, u.tier, u.altitude, u.race, u.commander, u.bio, if u.deploys == NO_KIND { -1 } else { u.deploys as i32 }, u.litter, matches!(i as u16, U_EGG_S | U_EGG_M | U_EGG_L), crate::ameliorations::is_turret(i as u16), crate::convoi::is_car(i as u16),
+            u.factory as u8, u.build_power, u.carry, u.drones, u.supply, u.hold, u.shield_r, u.tier, u.altitude, u.race, u.commander, u.bio, if u.deploys == NO_KIND { -1 } else { u.deploys as i32 }, u.litter, u.strides, matches!(i as u16, U_EGG_S | U_EGG_M | U_EGG_L), crate::ameliorations::is_turret(i as u16), crate::convoi::is_car(i as u16),
             crate::metamorphose::is_chrysalis(i as u16),
             morph.map_or(-1, |t| t as i32),
             morph.map_or(0, crate::metamorphose::level),

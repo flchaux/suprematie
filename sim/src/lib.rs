@@ -876,6 +876,8 @@ mod reseau_logi_tests;
 #[cfg(test)]
 mod separation_tests;
 #[cfg(test)]
+mod enjambe_tests;
+#[cfg(test)]
 mod pickup_tests;
 #[cfg(test)]
 mod races_tests;
