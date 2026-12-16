@@ -1546,7 +1546,7 @@ export class Planner {
    * mine de combustible (pour sa raffinerie) sont permises ; jamais les couloirs d'un module. `keep` : la zone gardée
    * pour les tapis d'amenée directs au-delà du dépôt d'un module aussi (dernier recours : ses tapis l'enferment souvent).
    */
-  planPadByDepot(dx: number, dy: number, lanes: boolean, keep = false): Placement[] | null {
+  planPadByDepot(dx: number, dy: number, lanes: boolean, keep = false, fuel = false): Placement[] | null {
     const ins = this.ids.b.inserter;
     const pad = this.ids.b.cargo_pad;
     const ok = (x: number, y: number) => {
@@ -1577,6 +1577,8 @@ export class Planner {
       const places: Placement[] = [{ kind: pad, x: o.rx, y: o.ry, dir: 0, tag: "pad" }, ...o.arms.map(([x, y]): Placement => ({ kind: ins, x, y, dir: o.d, tag: "in" }))];
       this.mark(o.rx, o.ry, 2, P_BLD);
       for (const [x, y] of o.arms) this.mark(x, y, 1, P_BLD);
+      // (`fuel` : dépôt d'une mine de combustible, ses bras portent du combustible et en sont alimentés, sans relais)
+      if (fuel) return places;
       return this.robust(() => {
         for (const [x, y] of o.arms) places.push(...this.ensurePower(x, y, 1, 1));
         return places;
@@ -1612,7 +1614,7 @@ export class Planner {
    * suit les cases libres (14 cases au plus du dépôt) jusqu'à la première place de l'héliport devant lui. `net` : réseau
    * propre à ce tapis.
    */
-  planPadFed(dx: number, dy: number, net: number, keep = false): Placement[] | null {
+  planPadFed(dx: number, dy: number, net: number, keep = false, fuel = false): Placement[] | null {
     const ins = this.ids.b.inserter;
     const pad = this.ids.b.cargo_pad;
     const W = this.w;
@@ -1695,6 +1697,7 @@ export class Planner {
         ...this.pathPlaces(full, net),
       ];
       const tiles = this.pathTiles(full);
+      if (fuel) return places;
       return this.robust(() => {
         places.push(...this.powerBelts(tiles), ...this.ensurePower(fa[0], fa[1], 1, 1), ...this.ensurePower(fb[0], fb[1], 1, 1));
         return places;

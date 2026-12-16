@@ -6,14 +6,19 @@
 //   - Vers un module d'aviation : l'hydrocarbure d'une mine de combustible et le cuivre d'un dépôt plein, versés en
 //     tête de son tapis, où sa raffinerie et son assembleur de munitions les attendent (même partie : un tapis sans
 //     hydrocarbure ni cuivre, les usines d'aviation bloquées sur un aéroglisseur sans carburant ni munitions).
+//   - Vers l'arsenal encore : tout l'hydrocarbure d'un puits qui lui est réservé (« puits de l'arsenal », sans
+//     générateur de la base), pour sa raffinerie : carburant, composites, lots 4. Les mines de combustible sont
+//     dimensionnées pour la seule charge électrique et n'ont pas de surplus (même partie : 140 hydrocarbures reçus en
+//     deux heures, aucun lot 4).
 // Chaque route : un héliport de départ à une case du dépôt source (deux bras), un héliport d'arrivée relié au tapis visé
 // (deux bras et un tapis, `planLink`), des drones achetés un à un. Voir docs/spec/bots.md, « Héliports de fret ».
 import { BUILD_FULL, setFilters, setPause, setSurplus, special, upgrade, type BotBuilding, type Cmd } from "@supreme/shared";
 import { ARSENAL_ID, type Module, type Placement } from "./layout.ts";
-import { newProject, type Project } from "./engineers.ts";
-import { arsenalActive, arsenalDepot, arsenalWantsFuel } from "./arsenal.ts";
+import { newProject, type Project, type SpotState } from "./engineers.ts";
+import { arsenalActive, arsenalDepot, arsenalNet, arsenalRefinery, arsenalWantsFuel } from "./arsenal.ts";
 import { depotOf } from "./feed.ts";
-import { mineDepot } from "./fuel.ts";
+import { mineDepot, nearestPower, wellValue } from "./fuel.ts";
+import { landComponents } from "./land.ts";
 import type { EngBuilder } from "./builders.ts";
 import type { SkirmishAI } from "./ai.ts";
 
@@ -32,6 +37,8 @@ export interface LiftRoute {
   /** tick du prochain achat de drone ; depuis quand la source n'a plus rien à donner (mine de combustible) */
   next: number;
   dry?: number;
+  /** départ d'un puits de l'arsenal : rien n'est gardé au dépôt */
+  exp?: boolean;
 }
 
 export interface LiftState {
@@ -45,16 +52,26 @@ export interface LiftState {
   next: number;
   /** dépôts sources sans place pour l'héliport de départ (x * 4096 + y), passés au choix suivant */
   bad?: number[];
+  /** puits de l'arsenal (gisements), essais ratés et tick du prochain essai */
+  exp?: number[];
+  expTries?: number;
+  expNext?: number;
 }
 
 export function newLift(): LiftState {
   return { routes: [], hubs: {}, tries: {}, next: 0 };
 }
 
-/** Routes vers l'arsenal au plus, et drones par héliport de départ (6 au plus dans la simulation). */
+/** Routes vers l'arsenal au plus, et drones par route (6 au départ d'un héliport dans la simulation) : deux pour le fer,
+ * un pour une mine de combustible ou un puits de l'arsenal (un drone porte 25 objets sur 280 cases en 25 s, plus que ce
+ * que rend un puits), deux en cas de retard (`EXP_LATE` objets à quai) s'il reste une place. L'héliport d'arrivée de
+ * l'arsenal sert toutes ses routes : graine 7001 seul, trois drones pour le fer et trois pour le premier puits (ou pour
+ * une mine de combustible à sec) l'avaient rempli, les puits suivants sans drone. */
 const ARS_ROUTES = 2;
-const ARS_DRONES = 3;
+const ARS_DRONES = 2;
 const AIR_DRONES = 2;
+const EXP_LATE = 100;
+const PAD_DRONES = 6;
 /** Fer d'un dépôt de module à partir duquel il nourrit l'arsenal ; cuivre à partir duquel il nourrit l'aviation. */
 const RICH_IRON = 500;
 const RICH_COPPER = 400;
@@ -85,6 +102,14 @@ const LIFT_NET = 5000;
 const FUEL_KEEP = 120;
 /** Hydrocarbure et carburant au dépôt de l'arsenal au-delà desquels sa route de combustible s'arrête. */
 const ARS_FUEL = 400;
+/** Puits de l'arsenal au plus ; le suivant quand ceux en place sont à moins de la moitié de leur débit (un puits
+ * faiblit jusqu'au quart, vers 70 minutes pour un gisement pur : graine 7001 seul, l'arsenal sans hydrocarbure ensuite,
+ * ses lots 1 à 3 en attente). Rayon de recherche : au-delà de celui des mines de combustible, qui ont pris tous les
+ * gisements proches (même partie : aucun gisement libre à moins de 229 cases à 45 minutes), les drones de fret allant
+ * vite. */
+const EXP_MAX = 3;
+const EXP_WEAK = 0.5;
+const EXP_RANGE = 300;
 
 function stashOf(ai: SkirmishAI, ref: number): number[] {
   return (ai.ctx.sim.infoBuilding(ref) as { stash: number[] } | null)?.stash ?? [];
@@ -141,6 +166,7 @@ export function liftBuilders(ai: SkirmishAI, L: EngBuilder[]): void {
   const S = ai.lift;
   if ((ai.ctx.race ?? 0) !== 0 || ai.level === "facile" || ai.ids.b.cargo_pad === undefined || !ai.has(ai.ids.t.electronics)) return;
   if (S.next > ai.tick || ai.underPressure || ai.projects.some((p) => p.name === "lift")) return;
+  const ex = exportMines(ai);
   // routes perdues (héliport détruit) : oubliées ; leur dépôt source peut resservir
   S.routes = S.routes.filter((r) => alive(ai, r));
   for (const k of Object.keys(S.hubs)) if (!hubAlive(ai, Number(k))) delete S.hubs[Number(k)];
@@ -154,10 +180,26 @@ export function liftBuilders(ai: SkirmishAI, L: EngBuilder[]): void {
       if (src) L.push({ name: "lift", prio: 806, remote: true, est: [30, 0, 15 * 2, 0, 10 * 2], make: () => makeRoute(ai, -1, src) });
     }
   }
-  // vers l'arsenal encore : l'hydrocarbure d'une mine de combustible pour sa raffinerie (carburant, puis composites et
-  // lots 4), quand il n'a pas de mine propre (graine 7001 seul : aucun gisement à 100 cases, raffinerie et usine
-  // chimique à l'arrêt, aucun lot 4 en deux heures)
-  if (arsenalActive(ai) && dep && A.plan && A.link > 0 && (S.tries[-1] ?? 0) < 4 && arsenalWantsFuel(ai) && !S.routes.some((r) => r.to < 0 && r.src < 0)) {
+  // puits de l'arsenal, dès que sa raffinerie est bâtie et la Chimie (composites) en cours ou faite : un gisement
+  // d'hydrocarbure dont un héliport lui envoie tout, puis la route de son dépôt (contre un adversaire, la Chimie vient
+  // souvent après 100 minutes : un puits posé à 45 minutes n'y servait à rien)
+  const chem = ai.has(ai.ids.t.chemistry) || ai.me.research === ai.ids.t.chemistry;
+  if (arsenalActive(ai) && dep && A.plan && A.link > 0 && ai.has(ai.ids.t.hydrocarbons) && chem && arsenalRefinery(ai)) {
+    const weak = ex.every((i) => wellValue(ai, i) / ((ai.ctx.map.spots[i]?.purity || 100) / 100) < EXP_WEAK);
+    if (ex.length < EXP_MAX && weak && (S.expTries ?? 0) < 3 && (S.expNext ?? 0) <= ai.tick && !ai.projects.some((p) => p.name === "arsfuel")) {
+      L.push({ name: "arsfuel", prio: 805, remote: true, est: [18, 5], make: () => makeExportMine(ai) });
+    }
+    for (const i of ex) {
+      const d = mineDepot(ai, ai.spots[i].x, ai.spots[i].y);
+      if ((S.tries[-1] ?? 0) < 4 && d && !S.routes.some((r) => r.dep[0] === d.x && r.dep[1] === d.y)) {
+        L.push({ name: "lift", prio: 806, remote: true, est: [30, 0, 15 * 2, 0, 10 * 2], make: () => makeRoute(ai, -1, { mod: -1, dep: d }, true) });
+        break;
+      }
+    }
+  }
+  // à défaut (pas encore de puits de l'arsenal) : le peu qu'une mine de combustible a de trop (graine 7001 seul :
+  // aucun gisement à 100 cases de l'arsenal, raffinerie et usine chimique à l'arrêt, aucun lot 4 en deux heures)
+  if (arsenalActive(ai) && dep && A.plan && A.link > 0 && (S.tries[-1] ?? 0) < 4 && arsenalWantsFuel(ai) && !ex.length && !S.routes.some((r) => r.to < 0 && r.src < 0)) {
     const src = fuelSource(ai, dep);
     if (src) L.push({ name: "lift", prio: 805, remote: true, est: [30, 0, 15 * 2, 0, 10 * 2], make: () => makeRoute(ai, -1, src) });
   }
@@ -228,7 +270,76 @@ function fuelSource(ai: SkirmishAI, to: BotBuilding): { mod: number; dep: BotBui
   return best;
 }
 
-function makeRoute(ai: SkirmishAI, to: number, src: { mod: number; dep: BotBuilding }): Project | null {
+/** Puits de l'arsenal en place ou en chantier (un puits détruit libère son gisement). */
+function exportMines(ai: SkirmishAI): number[] {
+  const S = ai.lift;
+  S.exp = (S.exp ?? []).filter((i) => {
+    const s = ai.spots[i];
+    if (ai.projects.some((p) => p.spot === s)) return true;
+    const st = ai.placementState({ kind: ai.ids.b.extractor, x: s.x, y: s.y, dir: 0 });
+    if (st === 1 || st === 3) return true;
+    if (s.st === 1) s.st = 0;
+    return false;
+  });
+  return S.exp;
+}
+
+/**
+ * Puits de l'arsenal : extracteur et dépôt sur un gisement d'hydrocarbure (choisi comme une mine de combustible, jusqu'à
+ * 300 cases), sans générateur de la base. Près du réseau, un relais alimente l'extracteur ; plus loin, un générateur
+ * collé au dépôt, isolé, ne brûle que ce que l'extracteur consomme (90 kW, un dixième du puits).
+ */
+function makeExportMine(ai: SkirmishAI): Project | null {
+  const S = ai.lift;
+  S.expNext = ai.tick + 2400;
+  const [hx, hy] = ai.home;
+  const w = ai.ctx.map.w;
+  const comp = landComponents(ai.ctx.map);
+  const home = comp[hy * w + hx];
+  const starts = ai.ctx.map.starts;
+  const cost = (x: number, y: number, i: number, d: number) => {
+    let foe = Infinity;
+    for (let k = 0; k < starts.length; k++) if (k !== ai.ctx.slot) foe = Math.min(foe, Math.hypot(x - starts[k][0], y - starts[k][1]));
+    return (d + Math.max(0, d - foe) * 2) / Math.max(0.2, wellValue(ai, i));
+  };
+  const cand = ai.spots
+    .map((s, i) => ({ s, i, d: Math.hypot(s.x - hx, s.y - hy) }))
+    .filter((c) => c.s.kind === ai.ids.item.hydrocarbon && c.s.st === 0 && c.s.next <= ai.tick && c.d < EXP_RANGE && comp[c.s.y * w + c.s.x] === home)
+    .map((c) => ({ ...c, cost: cost(c.s.x, c.s.y, c.i, c.d) }))
+    .sort((a, b) => a.cost - b.cost || a.i - b.i);
+  const P = ai.planner;
+  for (const { s, i, d } of cand.slice(0, 3)) {
+    const places = P.planFuelMine(s.x, s.y);
+    const dep = places?.[1];
+    let power: Placement[] | null = null;
+    if (places && dep) {
+      const near = nearestPower(ai, s.x + 1, s.y + 1);
+      if (near && near.d <= 18) power = P.robust(() => P.ensurePower(s.x, s.y, 2, 2));
+      else {
+        const pos = P.gluedSpot(ai.ids.b.generator, dep.x, dep.y, 2, [[s.x, s.y]]);
+        power = pos ? [P.takePole(ai.ids.b.generator, pos[0], pos[1])] : null;
+      }
+      if (!power) for (const p of places) P.release(p);
+    }
+    if (!places || !power) {
+      ai.log("échec du puits de l'arsenal en", s.x, s.y, ":", places ? "pas de courant" : P.lastFail);
+      s.tries++;
+      s.next = ai.tick + 2400;
+      if (s.tries > 3) s.st = 2;
+      continue;
+    }
+    places.push(...power);
+    s.st = 1;
+    (s as SpotState & { key?: number }).key = -1;
+    (S.exp ??= []).push(i);
+    ai.log("puits de l'arsenal sur le gisement", i, "à", Math.round(d), "cases, valeur", wellValue(ai, i).toFixed(2), "placements", places.length);
+    return newProject(ai, "arsfuel", places, { spot: s, remote: d > 45 });
+  }
+  S.expTries = (S.expTries ?? 0) + 1;
+  return null;
+}
+
+function makeRoute(ai: SkirmishAI, to: number, src: { mod: number; dep: BotBuilding }, exp = false): Project | null {
   const S = ai.lift;
   S.next = ai.tick + 1200;
   const fail = (why: string) => {
@@ -270,7 +381,8 @@ function makeRoute(ai: SkirmishAI, to: number, src: { mod: number; dep: BotBuild
   const P = ai.planner;
   const net = LIFT_NET + S.routes.length;
   const lanes = src.mod < 0;
-  const pad = P.planPadByDepot(src.dep.x, src.dep.y, lanes) ?? P.planPadFed(src.dep.x, src.dep.y, net) ?? P.planPadByDepot(src.dep.x, src.dep.y, lanes, true) ?? P.planPadFed(src.dep.x, src.dep.y, net, true);
+  // (dépôt d'une mine : ses bras portent du combustible, qui les alimente ; pas de relais)
+  const pad = P.planPadByDepot(src.dep.x, src.dep.y, lanes, false, lanes) ?? P.planPadFed(src.dep.x, src.dep.y, net, false, lanes) ?? P.planPadByDepot(src.dep.x, src.dep.y, lanes, true, lanes) ?? P.planPadFed(src.dep.x, src.dep.y, net, true, lanes);
   if (!pad) {
     for (const p of places) ai.planner.release(p);
     // dépôt enfermé (tapis d'amenée sur ses quatre faces) : la prochaine route part d'un autre (graine 7001 contre un
@@ -282,7 +394,7 @@ function makeRoute(ai: SkirmishAI, to: number, src: { mod: number; dep: BotBuild
   S.hubs[to] = hub;
   // bras de départ : ceux que le dépôt sert (collés à l'héliport, ou au début du tapis qui y mène)
   const arms = pad.filter((p) => p.kind === ai.ids.b.inserter && (p.tag === "in" || p.tag === "out")).map((p): [number, number] => [p.x, p.y]);
-  S.routes.push({ to, src: src.mod, dep: [src.dep.x, src.dep.y], pad: [pad[0].x, pad[0].y], hub, arms, filter: [], keep: 0, next: 0 });
+  S.routes.push({ to, src: src.mod, dep: [src.dep.x, src.dep.y], pad: [pad[0].x, pad[0].y], hub, arms, filter: [], keep: -1, next: 0, ...(exp ? { exp } : {}) });
   ai.log("héliports de fret : du dépôt", src.dep.x, src.dep.y, "vers", to < 0 ? "l'arsenal" : "le module " + to, places.length, "placements");
   return newProject(ai, "lift", places, { remote: true });
 }
@@ -321,13 +433,16 @@ function hubGates(ai: SkirmishAI, out: Cmd[], ars: BotBuilding | null, arsSt: nu
 }
 
 /**
- * Route d'une mine de combustible : bras de surplus du dépôt de la mine (120 gardés pour ses générateurs ; rien quand
- * la destination en a assez, `high`) et suivi de la mine à sec. Vrai si des drones de plus serviraient.
+ * Route d'une mine de combustible : bras de surplus du dépôt de la mine (120 gardés pour ses générateurs, rien pour un
+ * puits de l'arsenal ; rien ne part quand la destination en a assez, `high`) et suivi de la mine à sec. Vrai si des
+ * drones de plus serviraient.
  */
 function fuelFlow(ai: SkirmishAI, out: Cmd[], r: LiftRoute, st: number[], sp: BotBuilding, high: boolean): boolean {
   const it = ai.ids.item;
-  const keep = high ? 9999 : FUEL_KEEP;
-  const left = (st[it.hydrocarbon] ?? 0) + (st[it.fuel] ?? 0) - 2 * FUEL_KEEP;
+  // (réserve d'un bras : 1 au moins)
+  const base = r.exp ? 1 : FUEL_KEEP;
+  const keep = high ? 9999 : base;
+  const left = (st[it.hydrocarbon] ?? 0) + (st[it.fuel] ?? 0) - 2 * base;
   if (left > 0) r.dry = undefined;
   else r.dry ??= ai.tick;
   if (keep !== r.keep) {
@@ -345,6 +460,12 @@ function fuelFlow(ai: SkirmishAI, out: Cmd[], r: LiftRoute, st: number[], sp: Bo
   return !high && (left > 0 || queued >= 25);
 }
 
+/** Six drones partent déjà de cet héliport : la simulation refuse le suivant. */
+function padFull(ai: SkirmishAI, pad: BotBuilding): boolean {
+  const inf = ai.ctx.sim.infoBuilding(pad.ref) as { carriers?: { out: number }[] } | null;
+  return (inf?.carriers ?? []).filter((c) => c.out === 1).length >= PAD_DRONES;
+}
+
 /** Coût d'un drone de fret (acier, circuits) à moins de 30 cases de l'héliport, dans nos dépôts (avec une marge). */
 function canPay(ai: SkirmishAI, pad: BotBuilding): boolean {
   const it = ai.ids.item;
@@ -355,6 +476,12 @@ function canPay(ai: SkirmishAI, pad: BotBuilding): boolean {
     const st = stashOf(ai, d.ref);
     steel += st[it.steel] ?? 0;
     circ += st[it.circuit] ?? 0;
+  }
+  // le dépôt de l'arsenal, par les relais (la simulation compte les stocks de leur réseau)
+  const net = arsenalNet(ai, [pad.x + 1, pad.y + 1]);
+  if (net) {
+    steel += net[it.steel] ?? 0;
+    circ += net[it.circuit] ?? 0;
   }
   return steel >= 12 && circ >= 16;
 }
@@ -419,10 +546,11 @@ export function liftThink(ai: SkirmishAI, out: Cmd[]): void {
     // drones : un de plus toutes les 30 s tant que la route coule ; achetés à celui des deux héliports qui a l'acier et
     // les circuits à moins de 30 cases (dépôts), comptés dans les deux sens (un drone fait la navette)
     if (!flowing || r.next > ai.tick || ai.underPressure) continue;
-    const inf = ai.ctx.sim.infoBuilding(sp.ref) as { carriers?: { other: number }[] } | null;
+    const inf = ai.ctx.sim.infoBuilding(sp.ref) as { carriers?: { other: number }[]; stash?: number[] } | null;
     const have = (inf?.carriers ?? []).filter((c) => c.other === hp.ref).length;
-    if (have >= (r.to < 0 ? ARS_DRONES : AIR_DRONES)) continue;
-    const from = canPay(ai, hp) ? hp : canPay(ai, sp) ? sp : null;
+    const late = r.exp && (inf?.stash ?? []).slice(0, n).reduce((a, b) => a + b, 0) >= EXP_LATE;
+    if (have >= (r.exp ? (late ? 2 : 1) : r.to < 0 ? (r.src < 0 ? 1 : ARS_DRONES) : AIR_DRONES)) continue;
+    const from = canPay(ai, hp) && !padFull(ai, hp) ? hp : canPay(ai, sp) && !padFull(ai, sp) ? sp : null;
     if (!from) continue;
     const to = from === hp ? sp : hp;
     out.push(special(from.ref, to.x, to.y, to.ref));

@@ -156,13 +156,31 @@ export function gensGlued(ai: SkirmishAI, d: BotBuilding): number {
   return n;
 }
 
-/** Notre dépôt achevé le mieux pourvu en combustible (hydrocarbure et carburant, `min` au moins), avec moins de deux générateurs collés. */
+/**
+ * Dépôt dont l'hydrocarbure va à la raffinerie de l'arsenal : celui d'un puits de l'arsenal (airlift.ts), qui lui envoie
+ * tout, et, dès qu'il en a un, celui de l'arsenal. Aucun générateur de la base ne s'y colle.
+ */
+export function arsenalFuelDepot(ai: SkirmishAI, b: BotBuilding): boolean {
+  const exp = ai.lift.exp ?? [];
+  if (!exp.length) return false;
+  const d = ai.arsenal.plan?.depot;
+  if (d && b.x === d[0] && b.y === d[1]) return true;
+  return exp.some((i) => {
+    const s = ai.spots[i];
+    return Math.abs(b.x - s.x) + Math.abs(b.y - s.y) === 2 && (b.x === s.x || b.y === s.y);
+  });
+}
+
+/**
+ * Notre dépôt achevé le mieux pourvu en combustible (hydrocarbure et carburant, `min` au moins), avec moins de deux
+ * générateurs collés ; pas celui d'un puits de l'arsenal ni celui de l'arsenal (`arsenalFuelDepot`).
+ */
 function fuelSource(ai: SkirmishAI, min: number): BotBuilding | null {
   const it = ai.ids.item;
   let best: BotBuilding | null = null;
   let bn = min - 1;
   for (const b of ai.ix.buildingsBy[ai.ctx.slot]) {
-    if (b.kind !== ai.ids.b.depot || b.build < BUILD_FULL || (ai.noFuelDepot.get(b.ref) ?? 0) > ai.tick) continue;
+    if (b.kind !== ai.ids.b.depot || b.build < BUILD_FULL || (ai.noFuelDepot.get(b.ref) ?? 0) > ai.tick || arsenalFuelDepot(ai, b)) continue;
     const d = ai.ctx.sim.infoBuilding(b.ref) as { stash: number[] } | null;
     const n = (d?.stash[it.hydrocarbon] ?? 0) + (d?.stash[it.fuel] ?? 0);
     if (n > bn && gensGlued(ai, b) < 2) {

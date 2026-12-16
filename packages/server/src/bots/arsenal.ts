@@ -76,6 +76,8 @@ export interface ArsenalState {
   /** relais logistiques posés, et tick avant le prochain essai */
   relays: [number, number][];
   relayNext: number;
+  /** Buts des relais mis de côté après un échec (x * 4096 + y → tick de reprise) : les suivants passent. */
+  relayBad?: Record<number, number>;
   /** filtres en place (dépôt de l'arsenal, dépôt principal) */
   filter: number[];
   mainFilter: number[];
@@ -356,6 +358,11 @@ function relayTargets(ai: SkirmishAI, dep: BotBuilding): [number, number][] {
     out.push(...fuel.slice(0, 2));
   }
   if (ai.arsenal.refinery) out.push([ai.arsenal.refinery.x + 1, ai.arsenal.refinery.y + 1]);
+  // l'héliport d'arrivée des puits de l'arsenal (airlift.ts) : ses drones se paient en acier et en circuits, que seul le
+  // dépôt de l'arsenal a souvent (graine 7003, Tech seul : héliport à 51 cases de l'arsenal, aucun dépôt voisin n'en
+  // avait, les trois routes des puits restaient sans drone)
+  const hub = ai.lift.hubs[-1];
+  if ((ai.lift.exp ?? []).length && hub && Math.hypot(hub[0] - dep.x, hub[1] - dep.y) > r) out.push([hub[0] + 1, hub[1] + 1]);
   // arsenal de recherche : les usines terrestres hors de portée de ses drones, à moins de 110 cases (les trois plus
   // proches), puis les deux usines aériennes les plus proches ; les relais leur portent moteurs, carburant, processeurs
   // et composites (`arsenalSupply`). Sans moteurs, l'aviation n'avait que des planeurs et des chasseurs.
@@ -378,12 +385,16 @@ function relayTargets(ai: SkirmishAI, dep: BotBuilding): [number, number][] {
  * son dépôt par les relais, ou si elle est déjà à portée de ses drones (le dépôt est alors compté avec les autres).
  */
 export function arsenalSupply(ai: SkirmishAI, b: BotBuilding): number[] | null {
+  const w = ai.ctx.data.buildings[b.kind].w / 2;
+  return arsenalNet(ai, [b.x + w, b.y + w]);
+}
+
+/** Stock du dépôt de l'arsenal quand les relais le relient au point c (cases), hors de portée directe de ses drones. */
+export function arsenalNet(ai: SkirmishAI, c: [number, number]): number[] | null {
   const A = ai.arsenal;
   if (!A.relays.length) return null;
   const dep = arsenalDepot(ai);
   if (!dep) return null;
-  const w = ai.ctx.data.buildings[b.kind].w / 2;
-  const c: [number, number] = [b.x + w, b.y + w];
   if (Math.hypot(c[0] - dep.x - 1, c[1] - dep.y - 1) <= (ai.ctx.data.depot?.factorySupply ?? 30) - 1) return null;
   if (!relayed(ai, A.relays, [dep.x + 1, dep.y + 1], c)) return null;
   return (ai.ctx.sim.infoBuilding(dep.ref) as Info | null)?.stash ?? null;
@@ -394,7 +405,7 @@ function relayBuilder(ai: SkirmishAI, dep: BotBuilding, L: EngBuilder[]): void {
   if (A.relayNext > ai.tick || !ai.has(ai.ids.t.automation) || ai.projects.some((p) => p.name === "relay")) return;
   A.relays = relaysAlive(ai);
   for (const t of relayTargets(ai, dep)) {
-    if (relayed(ai, A.relays, [dep.x + 1, dep.y + 1], t)) continue;
+    if (relayed(ai, A.relays, [dep.x + 1, dep.y + 1], t) || (A.relayBad?.[t[0] * 4096 + t[1]] ?? 0) > ai.tick) continue;
     L.push({ name: "relay", prio: 804, est: [30, 0, 0, 12, 12], make: () => makeRelays(ai, dep, t) });
     return;
   }
@@ -455,16 +466,26 @@ function makeRelays(ai: SkirmishAI, dep: BotBuilding, t: [number, number]) {
     // un relais déjà là fait l'affaire
     const old = A.relays.find((p) => Math.hypot(p[0] - x, p[1] - y) < 5);
     const pos = old ?? ai.planner.findFree(ai.ids.b.logistic_relay, x, y, 0, 12, 0);
-    if (!pos) return null;
+    if (!pos) return relayFail(ai, t, "pas de place près de " + x + " " + y);
     if (!pts.some((p) => Math.hypot(p[0] - pos[0], p[1] - pos[1]) < 4)) pts.push([pos[0], pos[1]]);
   }
-  if (!relayed(ai, [...A.relays, ...pts], [ax, ay], t)) return null;
+  if (!relayed(ai, [...A.relays, ...pts], [ax, ay], t)) return relayFail(ai, t, "chaîne coupée");
   // deux relais à la fois au plus (leurs circuits sont rares), à partir du dépôt
   const fresh = pts.filter((p) => !A.relays.some((q) => q[0] === p[0] && q[1] === p[1])).slice(0, 2);
-  if (!fresh.length) return null;
+  if (!fresh.length) return relayFail(ai, t, "aucun relais neuf");
   for (const [x, y] of fresh) ai.planner.mark(x, y, 2, 2);
   A.relays.push(...fresh);
   return newProject(ai, "relay", fresh.map(([x, y]) => ({ kind: ai.ids.b.logistic_relay, x, y, dir: 0, tag: "relay" })), {});
+}
+
+/**
+ * But des relais impossible à relier : mis de côté 5 minutes. Avant, le premier but sans place bloquait tous les autres
+ * pour la partie (graine 7003, Tech seul : une usine terrestre à l'est, puis l'héliport des puits de l'arsenal jamais relié).
+ */
+function relayFail(ai: SkirmishAI, t: [number, number], why: string): null {
+  (ai.arsenal.relayBad ??= {})[t[0] * 4096 + t[1]] = ai.tick + 6000;
+  ai.log("relais impossible vers", t[0], t[1], ":", why);
+  return null;
 }
 
 /** Les tapis de l'arsenal ne passent pas devant les extracteurs (ils y prendraient du minerai brut). */
@@ -660,12 +681,16 @@ function makeSlot(ai: SkirmishAI, s: ArsenalSlot) {
  * générateurs voisins prennent tout ce qu'elle donne).
  */
 export function arsenalWantsFuel(ai: SkirmishAI): boolean {
-  const plan = ai.arsenal.plan;
   const dep = arsenalDepot(ai);
-  if (!plan || !dep) return false;
+  if (!dep || !arsenalRefinery(ai)) return false;
   const st = (ai.ctx.sim.infoBuilding(dep.ref) as Info | null)?.stash ?? [];
-  if ((st[ai.ids.item.hydrocarbon] ?? 0) + (st[ai.ids.item.fuel] ?? 0) >= 40) return false;
-  return plan.slots.some((s) => s.type === "R:fuel" && built(ai, s.x, s.y, slotKind(ai, s.type)) !== null);
+  return (st[ai.ids.item.hydrocarbon] ?? 0) + (st[ai.ids.item.fuel] ?? 0) < 40;
+}
+
+/** La raffinerie de carburant de l'arsenal est bâtie (carburant, puis composites et lots 4). */
+export function arsenalRefinery(ai: SkirmishAI): boolean {
+  const plan = ai.arsenal.plan;
+  return !!plan && plan.slots.some((s) => s.type === "R:fuel" && built(ai, s.x, s.y, slotKind(ai, s.type)) !== null);
 }
 
 function mineCount(ai: SkirmishAI, ore: number): number {
@@ -771,6 +796,21 @@ export function arsenalThink(ai: SkirmishAI, out: Cmd[]): void {
   const need = new Map<number, number>();
   let steel = false;
   const ask = (i: number, n: number) => need.set(i, (need.get(i) ?? 0) + n);
+  // carburant à la demande quand un puits de l'arsenal l'alimente (airlift.ts) : la raffinerie ne tourne que si l'usine
+  // chimique en manque. Gardé au dépôt, il partait aux générateurs voisins de la base (graine 7001 seul : 60 carburants
+  // en deux minutes, dix générateurs à moins de 30 cases ; 15 lots 4 par 10 minutes quand le puits en permettait 70)
+  let fuelTgt: number | null = null;
+  if ((ai.lift.exp ?? []).length) {
+    fuelTgt = 0;
+    const cs = plan.slots.find((s) => s.type === "C:composite");
+    const cb = cs ? built(ai, cs.x, cs.y, slotKind(ai, cs.type)) : null;
+    const ci = cb ? (sim.infoBuilding(cb.ref) as Info | null) : null;
+    const cr = slotRecipe(ai, "C:composite");
+    if (ci && cr !== undefined && ci.enabled && stash(it.composite) < targetOf(ai, "composite")) {
+      const j = data.recipes[cr].inputs.findIndex(([i]) => i === it.fuel);
+      if (j >= 0 && ci.inv[j] < 2 * data.recipes[cr].inputs[j][1]) fuelTgt = 6;
+    }
+  }
   for (const s of plan.slots) {
     const b = built(ai, s.x, s.y, slotKind(ai, s.type));
     if (!b) continue;
@@ -797,7 +837,7 @@ export function arsenalThink(ai: SkirmishAI, out: Cmd[]): void {
     const prod = rec.output[0];
     // l'acier attend que le fer ait servi aux circuits et aux lots de recherche
     const lean = prod === it.steel && stash(it.iron_plate) < 80 && (!ai.has(ai.ids.t.electronics) || stash(it.circuit) < 6);
-    const tgt = lean ? 30 : targetOf(ai, key(prod));
+    const tgt = lean ? 30 : prod === it.fuel && fuelTgt !== null ? fuelTgt : targetOf(ai, key(prod));
     const n = stash(prod);
     const on = ci.enabled;
     if (s.type === "A:cable") {

@@ -9,7 +9,7 @@
 import { BUILD_FULL, type BotBuilding } from "@supreme/shared";
 import type { Module, Placement, Pole } from "./layout.ts";
 import { newProject, type Project } from "./engineers.ts";
-import { gensGlued, mainPylons, mineKw, fuelUnits } from "./fuel.ts";
+import { arsenalFuelDepot, gensGlued, mainPylons, mineKw, fuelUnits } from "./fuel.ts";
 import type { EngBuilder } from "./builders.ts";
 import type { SkirmishAI } from "./ai.ts";
 
@@ -109,12 +109,14 @@ const GEN_KW = 400;
 
 /**
  * Nos dépôts de combustible et ce qu'ils peuvent nourrir (kW) : le dépôt d'une mine de combustible, ce que rend son
- * puits (1 000 kW × valeur, voir fuel.ts) ; tout autre dépôt qui garde au moins 60 hydrocarbures, deux générateurs.
+ * puits (1 000 kW × valeur, voir fuel.ts) ; tout autre dépôt qui garde au moins 60 hydrocarbures, deux générateurs. Pas
+ * ceux dont l'hydrocarbure va à l'arsenal (graine 7001 : deux générateurs collés au dépôt d'un puits de l'arsenal, à 279
+ * cases, reliés à la base par une ligne de relais, en brûlaient presque tout).
  */
 function fuelStores(ai: SkirmishAI): { b: BotBuilding; kw: number }[] {
   const out: { b: BotBuilding; kw: number }[] = [];
   for (const b of ai.ix.buildingsBy[ai.ctx.slot]) {
-    if (b.kind !== ai.ids.b.depot || b.build < BUILD_FULL) continue;
+    if (b.kind !== ai.ids.b.depot || b.build < BUILD_FULL || arsenalFuelDepot(ai, b)) continue;
     const mine = ai.fuelMines.find((i) => {
       const s = ai.spots[i];
       return Math.abs(b.x - s.x) <= 2 && Math.abs(b.y - s.y) <= 2;
