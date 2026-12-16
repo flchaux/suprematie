@@ -23,6 +23,7 @@ import { energyMessage } from "./energyAlerts.ts";
 import { linkFailText } from "./linkFail.ts";
 import { fuseRefusalText } from "./chimere.ts";
 import type { AlertKind } from "./alertPings.ts";
+import { PROJ_BITE } from "../render/meleeStrike.ts";
 
 // ---------- pings ----------
 /** Signale un point (cases) à son équipe ; dans une démo, seulement à soi. */
@@ -133,16 +134,21 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         break;
       }
       case EV.FIRE: {
+        const w = gc.data!.weapons[a];
+        // morsure : notée pour l'animation du mordeur (le Béhémoth ne frappe des faux que sur ses griffes, pas sur
+        // ses dards : render/meleeStrike.ts) ; seul un mordeur visible s'en sert
+        if (w?.proj === PROJ_BITE) sc.entities?.addMelee(a, e, c / TILE, d / TILE, tick);
         // tir (au tireur ; morsure : au point mordu) : rien à entendre sous le brouillard
         if (!seen(c / TILE, d / TILE)) break;
-        const w = gc.data!.weapons[a];
         // (corps-à-corps de la Souche : mandibules d'insecte, voir weaponSounds)
         if (w) sfx.fire(weaponSounds(gc.data!)[a], near(c / TILE, d / TILE), pan(c / TILE, d / TILE));
-        // morsure (proj 12) : pas de projectile, un éclat au point mordu
-        if (w?.proj === 12) {
+        // morsure (proj 12) : pas de projectile, un éclat au point mordu ; griffes qui balaient une zone (Béhémoth) :
+        // le sol est fauché sur tout le rayon du coup
+        if (w?.proj === PROJ_BITE) {
           const x = c / TILE;
           const z = d / TILE;
           fx?.bite(x, groundHeight(gc.map!, x, z) + 0.4, z, w.dmg > 60 ? 1.6 : w.dmg > 20 ? 1.2 : 0.8);
+          if (w.aoe > 0) fx?.clawSweep(x, z, w.aoe / TILE);
         }
         break;
       }

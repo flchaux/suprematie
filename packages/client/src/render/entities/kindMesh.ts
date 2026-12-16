@@ -12,6 +12,7 @@ import { parseWork, type WorkPivot } from "../workAnim.ts";
 import { vehPivot, type VehPivot } from "../vehicleAnim.ts";
 import type { SpinWeapon } from "../barillet.ts";
 import { hingeOf } from "./vehicles.ts";
+import type { MeleeGate } from "../meleeStrike.ts";
 
 export type Built = ReturnType<typeof buildModel>;
 
@@ -27,6 +28,8 @@ export class KindMesh {
   barrel = false;
   /** son arme à lancée (lue une fois dans les données de l'unité ; undefined : pas encore lue) */
   spinW: SpinWeapon | null | undefined = undefined;
+  /** coup au corps-à-corps parmi d'autres armes (Béhémoth) : frappe et gueule sur la morsure seule ; calculé au premier tir (render/meleeStrike.ts) */
+  melee: MeleeGate | null | undefined = undefined;
   /** axe du haut du corps (origine du pivot « tourelle », à l'échelle) : les pivots de frappe tournent autour */
   turretAt = new THREE.Vector3();
   /** fûts qui visent en hauteur (render/entities/vehicles.ts) : 0 aucun, 1 oui, 2 tir plongeant (modélisés au-dessus de 45°) */

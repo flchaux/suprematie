@@ -1032,13 +1032,30 @@ export function withVariant(has: (key: string) => boolean, v: number): (key: str
   return (k) => (isVariantKey(k) ? k === vk : has(k));
 }
 /**
- * Frappe ou tir (mâchoire, bras, mât émetteur, recul d'un mortier) : pivot « coup|x,DEG#nom ». Modélisée au repos, la pièce tourne de DEG degrés
- * autour de l'axe donné, par son origine, quand l'unité frappe, puis revient ; elle suit l'orientation du haut du corps.
+ * Frappe ou tir (mâchoire, bras, mât émetteur, recul d'un mortier) : pivot « coup|AXE,DEG#nom ». Modélisée au repos, la
+ * pièce tourne de DEG degrés autour de l'axe AXE, par son origine, quand l'unité frappe, puis revient ; elle suit
+ * l'orientation du haut du corps. AXE : x, y, z, ou un vecteur « ax,ay,az » (repère du modèle, comme « croc|… » ; faux
+ * du Béhémoth qui fauchent vers le bas et vers l'intérieur).
  */
-export interface Strike { axis: "x" | "y" | "z"; rad: number }
+export interface Strike { x: number; y: number; z: number; rad: number }
 export function parseStrike(name: string): Strike | null {
-  const m = /^coup\|([xyz]),(-?[\d.]+)#/.exec(name);
-  return m ? { axis: m[1] as "x" | "y" | "z", rad: (Number(m[2]) * Math.PI) / 180 } : null;
+  const m = /^coup\|(?:([xyz])|(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)),(-?[\d.]+)#/.exec(name);
+  if (!m) return null;
+  let [x, y, z] = m[1] ? [Number(m[1] === "x"), Number(m[1] === "y"), Number(m[1] === "z")] : [Number(m[2]), Number(m[3]), Number(m[4])];
+  const l = Math.hypot(x, y, z) || 1;
+  x /= l;
+  y /= l;
+  z /= l;
+  return { x, y, z, rad: (Number(m[5]) * Math.PI) / 180 };
+}
+const STRIKE_AX = new THREE.Vector3();
+/** Rotation d'une frappe d'angle `a` (radians) autour de son axe, écrite dans `out` ; aucune allocation. */
+export function strikeRotation(out: THREE.Matrix4, s: Strike, a: number): THREE.Matrix4 {
+  return out.makeRotationAxis(STRIKE_AX.set(s.x, s.y, s.z), a);
+}
+/** Durée d'une frappe (secondes) : lente et lourde pour un géant (palier 6), sèche pour les autres. */
+export function strikeTime(tier: number): number {
+  return tier === 6 ? 1.1 : 0.4;
 }
 /** Avancement d'une frappe (0 au repos, 1 au plus fort) `age` secondes après le coup, sur une durée `T`. */
 export function strikePhase(age: number, T: number): number {

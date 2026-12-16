@@ -5,7 +5,7 @@
 // les coques vides des œufs éclos.
 import * as THREE from "three/webgpu";
 import { PARASITE_WORDS, UNIT_WORDS, UF, Layer } from "@supreme/shared";
-import { condShown, depMatrix, doorMatrix, recoilPhase, strikePhase, unitSize, variantOf, wheelAngle, withTow, withVariant } from "../../models/generator.ts";
+import { condShown, depMatrix, doorMatrix, recoilPhase, strikePhase, strikeRotation, strikeTime, unitSize, variantOf, wheelAngle, withTow, withVariant } from "../../models/generator.ts";
 import { BIRTH_TIME, birthScale, CHRYSALIS_STILL, chrysalisPose, eggPose, HUSK_LIFE, huskPose } from "../eggAnim.ts";
 import { footfalls, GAIT_STILL, gaitAmp, halfStride, KNEEL_TIME, legAngles, legFold, splayAngles, splayStride, stanceDrop, stepSurge, stepWeight, surgeCadence, type LegAngles, type SplayAngles } from "../gait.ts";
 import { splayMatrix } from "../splayLegs.ts";
@@ -13,7 +13,8 @@ import { legMatrix } from "../legChain.ts";
 import { bodyTilt, footLift, footprint, splayDip, tiltQuat } from "../footing.ts";
 import { anklePeel } from "../bipedPose.ts";
 import { BIPED_POSE, bipedFrame, bipedRig, limbMatrix, ROLE_ARM_D, UPPER } from "../bipedRig.ts";
-import { biteMatrix, bitePhase, breathScale, pulseScale } from "../creatures.ts";
+import { BITE_TIME, biteMatrix, bitePhase, breathScale, pulseScale } from "../creatures.ts";
+import { meleeGateOf, meleeStruck } from "../meleeStrike.ts";
 import { boardPose, doorAt, doorLive, EGG_GAP, emergePose, EXIT_GAP, exitTime, pathLength, type ExitPose } from "../sorties.ts";
 import { setTeamColor } from "../materials.ts";
 import { barrelAngle, barrelSpin, spinWeaponOf } from "../barillet.ts";
@@ -196,7 +197,13 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     if (flags & UF.FIRING && st.hitTick !== f.tick) {
       st.hitTick = f.tick;
       st.hit = simT;
+      // morsure parmi d'autres armes (Béhémoth : griffes et dards) : les faux et la gueule ne partent qu'avec un coup
+      // de griffes annoncé à sa portée (render/meleeStrike.ts)
+      if (km.melee === undefined) km.melee = meleeGateOf(e.data, def, km.pivots.some((p) => p.strike !== null), TILE);
+      if (km.melee && meleeStruck(e.melee, f.tick, km.melee, owner, x, z)) st.melee = simT;
     }
+    // âge du coup pour les pièces de frappe et de morsure (unité gardée : le dernier coup au corps-à-corps)
+    const strikeAge = simT - ((km.melee ? st.melee : st.hit) ?? -9);
     // jambes télescopiques : tout le modèle est rehaussé
     if (km.built.lift) for (const [k, h] of km.built.lift) if (has(k)) bob += h * km.scale;
     // jambes : la phase avance de π par demi-pas, dont la longueur vient de la hauteur des hanches (le pied en
@@ -443,8 +450,8 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         // pièce qui frappe : portée par le haut du corps, elle tourne autour de son origine au moment du coup
         const t0 = km.turretAt;
         tmpM2.makeTranslation(t0.x * og, t0.y * og, t0.z * og).multiply(tmpM3.makeRotationY(st.torso)).multiply(tmpM3.makeTranslation((p.origin.x - t0.x) * og, (p.origin.y - t0.y) * og, (p.origin.z - t0.z) * og));
-        const a = p.strike.rad * strikePhase(simT - (st.hit ?? -9), def.tier === 6 ? 1.1 : 0.4);
-        tmpM2.multiply(p.strike.axis === "x" ? tmpM3.makeRotationX(a) : p.strike.axis === "y" ? tmpM3.makeRotationY(a) : tmpM3.makeRotationZ(a));
+        const a = p.strike.rad * strikePhase(strikeAge, strikeTime(def.tier));
+        tmpM2.multiply(strikeRotation(tmpM3, p.strike, a));
       } else if (p.recoil) {
         // canon qui recule : il vise avec sa tourelle (son origine est sur l'axe de celle-ci), part en arrière au
         // tir et revient en batterie
@@ -454,7 +461,7 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         if (k > 0) tmpM2.multiply(tmpM3.makeTranslation(p.recoil.x * k, p.recoil.y * k, p.recoil.z * k));
       } else if (p.bite) {
         // mâchoire ou mandibule : elle s'ouvre au tir ou à la morsure, puis se referme d'un coup sec (render/creatures.ts)
-        biteMatrix(tmpM2, p.bite, p.origin, km.turretAt, st.torso, bitePhase(simT - (st.hit ?? -9)), og);
+        biteMatrix(tmpM2, p.bite, p.origin, km.turretAt, st.torso, bitePhase(strikeAge, km.melee ? strikeTime(def.tier) : BITE_TIME), og);
       } else if (p.breath) {
         // ventre ou sac qui respire, chaque unité à son rythme ; poche ou outre qui bat comme un cœur (render/creatures.ts)
         const b = p.pulse ? pulseScale(simT, id) : breathScale(simT, id);
