@@ -10,7 +10,7 @@
 //
 // Pivots : pattes articulées, cuisse « patte… », tibia « pgenou… » et tarse « pcheville… » (trépied alterné) ; « tourelle » (bouche à feu du pilonneur, tête de la ruche, avant
 // dressé du ver) ; anneaux « ondule… » du corps du ver couché au sol (de la nuque vers la queue). Méduse céleste : poche
-// qui respire (« souffle »), deux faisceaux de filaments qui se balancent (« ondule2 », « ondule3 »), quatre bras
+// qui respire (« souffle », et sa membrane translucide « souffle_voile »), deux faisceaux de filaments qui se balancent (« ondule2 », « ondule3 »), quatre bras
 // buccaux qui se referment sur la proie à chaque prise (« croc|… »).
 import type { ColorName, Model, Part, Vec3 } from "./types.ts";
 import { D, SIX_PATTES, add, along, bille, blob, chaine, corne, courbe, cross, effile, eul, frame, lame, levres, meridien, oeuf, plaque, pol, r3, respire, sixPattes, sub, unit, V, vivants, yeux } from "./souche.ts";
@@ -339,7 +339,8 @@ const chasmWorm: Model = {
 
 // immense poche de gaz qui dérive à basse altitude (le modèle est posé à son altitude : y = 0 sous l'ombrelle, les
 // filaments descendent presque jusqu'au sol), créature des abysses plutôt que bête de chair : haute ombrelle bleu nuit
-// (membrane : couleur « glass », chair de la Souche), parcourue de veines cyan lumineuses et de côtes pâles, doublure
+// translucide (membrane : couleur « glass », chair de la Souche) qui laisse voir son estomac cyan et ses quatre
+// gonades vert acide, parcourue de veines cyan lumineuses et de côtes pâles, doublure
 // bleu glacier, sommet coiffé d'une couronne de plaques de chitine d'équipe et de sacs de gaz vert acide (la sève de la
 // Souche), bourrelet d'équipe au bord et collerette de lobes festonnés ; dessous, une gorge cyan lumineuse, quatre bras
 // buccaux pâles frangés (ils se referment sur la proie) et une forêt de longs filaments pâles perlés de gouttes
@@ -374,10 +375,18 @@ function brasBuccal(a: number, pivot: string): Part[] {
 const FIL_A = [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330];
 const medusa: Model = {
   parts: [
-    // ombrelle qui respire : membrane bleu nuit, doublure glacier, veines cyan, côtes pâles, bourrelet et lobes d'équipe au bord
+    // ombrelle qui respire : membrane translucide bleu nuit et sa doublure glacier (pivot « souffle_voile », dessiné
+    // transparent : voir isVeil, render/materials.ts) ; on voit au travers les organes lumineux du dedans
     ...respire([
       { shape: "lathe", sides: 20, profile: OMBRELLE, pos: [0, 0, 0], color: "glass" },
       { shape: "lathe", sides: 18, profile: [[1.7, -0.1], [1.3, 0.2], [0.7, 0.36], [0, 0.4]], pos: [0, 0, 0], color: "ice" },
+    ], "souffle_voile"),
+    // le reste de l'ombrelle respire avec elle : organes du dedans (estomac cyan, quatre gonades en fer à cheval vert
+    // acide), veines cyan et côtes pâles à sa surface, bourrelet et lobes d'équipe au bord
+    ...respire([
+      blob(0.36, [0, 0.95, 0], [1, 0.75, 1], "crystal"),
+      ...[45, 135, 225, 315].map((a): Part => ({ shape: "torus", radius: 0.3, tube: 0.075, sides: 12, arc: 250, pos: pol(0.62, a, 0.62), rot: [0, -a + 55, 0], scale: [1, 1.6, 1], color: "acid" })),
+      ...[0, 90, 180, 270].map((a): Part => ({ shape: "tube", radius: 0.035, sides: 4, path: [[0, 0.7, 0], pol(0.5, a, 0.55), pol(1.2, a, 0.75)], bend: 0.2, color: "crystal", fine: true })),
       ...FIL_A.map((a, i) => meridien(OMBRELLE, [0, 0, 0], a + 15, 0.015, 1, 6, 0.035, "crystal", { fine: i % 2 === 1 })),
       ...[0, 60, 120, 180, 240, 300].map((a) => meridien(OMBRELLE, [0, 0, 0], a, 0.02, 0, 5, 0.06, "ice")),
       { shape: "torus", radius: 1.95, tube: 0.1, sides: 20, pos: [0, -0.05, 0], color: "faction" },

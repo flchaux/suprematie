@@ -5,7 +5,7 @@
 import * as THREE from "three/webgpu";
 import { buildingSize, buildModel, depMatrix, doorMatrix, fallbackModel, condShown, parseCond, parseDep, parseDoor, parseRecoil, parseStrike, parseWheel, PLAYER_COLORS, unitSize, withHatches, withVariant } from "../../packages/client/src/models/generator.ts";
 import { RECEIVER_CLASSES } from "../../packages/shared/src/data.ts";
-import { teamInstancedMesh, setTeamColor, TEX_PER_TILE_UNIT, TEX_PER_TILE_BUILDING } from "../../packages/client/src/render/materials.ts";
+import { isVeil, teamInstancedMesh, setTeamColor, TEX_PER_TILE_UNIT, TEX_PER_TILE_BUILDING } from "../../packages/client/src/render/materials.ts";
 import { ankleKnee, kneeHip, legAngles, legCode, legFold, splayAngles } from "../../packages/client/src/render/gait.ts";
 import { kneelDrop, legFolds, legMatrix } from "../../packages/client/src/render/legChain.ts";
 import { anklePeel, bipedPose, KICK_RISE, newBipedPose } from "../../packages/client/src/render/bipedPose.ts";
@@ -176,7 +176,7 @@ if (set !== "decor") list.forEach((d, i) => {
     const cond = parseCond(p.name);
     const v = d.v ?? Math.min(built.variants - 1, Math.max(0, Number(params.get("var") ?? 0) || 0));
     if (!condShown(cond, withVariant((k) => (params.get("mods") ?? "").split(",").includes(k), v))) continue;
-    const pm = teamInstancedMesh((lo && p.geometryLo) || p.geometry, 1, texScale);
+    const pm = teamInstancedMesh((lo && p.geometryLo) || p.geometry, 1, texScale, null, false, isVeil(p.name));
     pm.mesh.count = 1;
     // ?dep=0.5 : pivots de déploiement (« dep|… ») à cet avancement (0 replié, 1 déployé ; par défaut : replié ;
     // œufs et chrysalides de la Souche : 1 fermé, 0,4 ouvert, 0 fané ; par défaut : fermé)

@@ -2,7 +2,7 @@
 // instanciés, le corps et un maillage par pièce mobile.
 import * as THREE from "three/webgpu";
 import { modelTop, parseCond, parseDep, parseDoor, parseRecoil, parseStrike, parseWheel, type buildModel, type DepStep, type PivotCond, type Recoil, type Strike } from "../../models/generator.ts";
-import { teamGeometry, teamInstancedMesh, type TeamMesh } from "../materials.ts";
+import { isVeil, teamGeometry, teamInstancedMesh, type TeamMesh } from "../materials.ts";
 import { ankleKnee, isHip, kneeHip, legCode, surgeMax, type LegFold, type Splay } from "../gait.ts";
 import { kneelDrop, legFolds } from "../legChain.ts";
 import { splayLegs } from "../splayLegs.ts";
@@ -135,11 +135,12 @@ export class KindMesh {
     const splays = splayLegs(this.built);
     const folds = legFolds(this.built);
     this.pivots = this.built.pivots.map((p, i) => {
-      const tm = teamInstancedMesh(this.pivotGeo(i), cap, this.texPerTile * this.scale, hab(p.origin.y));
-      this.scene.add(tm.mesh);
       // pièce d'une amélioration des Transhumants (« si:… », « sauf:… ») : dessinée selon ce qui est installé
       const cond = parseCond(p.name);
       const name = cond?.base ?? p.name;
+      // membrane translucide (« …voile… ») : son propre matériau, transparent
+      const tm = teamInstancedMesh(this.pivotGeo(i), cap, this.texPerTile * this.scale, hab(p.origin.y), false, isVeil(name));
+      this.scene.add(tm.mesh);
       // jambe (cuisse « jambe… » ou tibia « genou… ») : 1 ou 2 selon la phase (gauche ou arrière décalée d'un
       // demi-pas), 0 sinon ; un genou est porté par la cuisse du même suffixe
       const leg = legCode(name);
