@@ -7,7 +7,8 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, unlinkSync, renameSync } from "node:fs";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { join } from "node:path";
-import type { SaveMeta, StatSample } from "@supreme/shared";
+import type { LobbyPlayer, SaveMeta, StatSample } from "@supreme/shared";
+import { validColor } from "@supreme/shared";
 
 export interface SaveData {
   version: 1;
@@ -23,6 +24,28 @@ export interface SaveData {
   replay: [number, number[]][];
   /** relevés statistiques (absent des sauvegardes plus anciennes) */
   stats?: StatSample[];
+}
+
+/**
+ * Places du salon d'une sauvegarde chargée : composition, équipes, races et couleurs de la partie sauvegardée (une
+ * sauvegarde d'avant le choix des couleurs n'en a pas : chacun reprend celle de sa place, comme alors). Les humains
+ * sont à reprendre (`savedName`), les bots sont présents.
+ */
+export function lobbyPlayersFromSave(meta: SaveMeta): LobbyPlayer[] {
+  return meta.players.map((p, i) => ({
+    slot: i,
+    name: p.name,
+    bot: p.bot,
+    personality: p.personality,
+    aix: p.aix,
+    level: p.level,
+    team: p.team,
+    race: p.race ?? 0,
+    ...(validColor(p.color) ? { color: p.color } : {}),
+    connected: p.bot,
+    host: false,
+    ...(p.bot ? {} : { savedName: p.name }),
+  }));
 }
 
 const ID_RE = /^[a-z0-9-]{1,80}$/;

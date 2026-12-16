@@ -1,15 +1,14 @@
 <script lang="ts">
   // Aperçu de la carte dans le salon : la carte que la simulation générera au lancement (même graine, taille, eau et
   // joueurs ; simParams), calculée dans un Worker (game/previewWorker.ts) et dessinée comme la minicarte, relief
-  // ombré, avec les emplacements de départ numérotés, chacun à la couleur du joueur qui y part (startOrder). Un clic
+  // ombré, avec les emplacements de départ numérotés, chacun à la couleur du joueur qui y part (startOrder, colorOrder). Un clic
   // sur un emplacement le choisit pour soi.
   import { untrack } from "svelte";
-  import { simParams, startOrder, type LobbyState } from "@supreme/shared";
+  import { simParams, startOrder, colorOrder, PLAYER_COLORS, PLAYER_COLOR_NAMES, type LobbyState } from "@supreme/shared";
   import { client } from "../game/client.ts";
   import { ui } from "../game/state.svelte.ts";
   import { parseMapInfo, type MapData } from "../render/terrain.ts";
   import { paintMap } from "../render/mapImage.ts";
-  import { PLAYER_COLORS, PLAYER_COLOR_NAMES } from "../models/generator.ts";
 
   // editable : le joueur peut choisir son emplacement (partie ni lancée ni chargée)
   let { lobby, editable = false }: { lobby: LobbyState; editable?: boolean } = $props();
@@ -51,14 +50,17 @@
   });
   $effect(() => () => worker?.terminate());
 
-  const hex = (slot: number) => "#" + PLAYER_COLORS[slot % 8].toString(16).padStart(6, "0");
+  const hex = (color: number) => "#" + PLAYER_COLORS[color].toString(16).padStart(6, "0");
   const order = $derived(startOrder(lobby.players));
+  /** couleur de chaque place (choisie, ou celle de son numéro) */
+  const colors = $derived(colorOrder(lobby.players));
   // dessin : le fond, puis les emplacements (couleurs et choix suivent le salon sans recalculer la carte)
   $effect(() => {
     const c = canvas;
     const m = map;
     const players = lobby.players;
     const ord = order;
+    const col = colors;
     if (!c || !m || !base) return;
     const g = c.getContext("2d")!;
     g.putImageData(base, 0, 0);
@@ -73,7 +75,7 @@
       const y = (s[1] / m.h) * S;
       g.beginPath();
       g.arc(x, y, 9, 0, Math.PI * 2);
-      g.fillStyle = hex(p.slot);
+      g.fillStyle = hex(col[i]);
       g.fill();
       g.lineWidth = 2;
       g.strokeStyle = p.slot === ui.slot ? "#fff" : "rgba(0, 0, 0, 0.75)";
@@ -84,7 +86,7 @@
   });
   const title = $derived(
     map
-      ? `Emplacements : ${lobby.players.map((p, i) => `${order[i] + 1} ${p.name} (${PLAYER_COLOR_NAMES[p.slot % 8].toLowerCase()}, équipe ${p.team + 1})`).join(", ")}${editable ? "\nClic sur un emplacement : y partir" : ""}`
+      ? `Emplacements : ${lobby.players.map((p, i) => `${order[i] + 1} ${p.name} (${PLAYER_COLOR_NAMES[colors[i]].toLowerCase()}, équipe ${p.team + 1})`).join(", ")}${editable ? "\nClic sur un emplacement : y partir" : ""}`
       : "",
   );
   /** Clic sur un emplacement : le choisir pour soi (s'il est pris, les deux joueurs échangent). */

@@ -12,6 +12,8 @@ export interface LobbyPlayer {
   race?: number;
   /** emplacement de départ choisi (numéro sur l'anneau des départs, 0 à n-1) ; absent : automatique (startOrder) */
   start?: number;
+  /** couleur choisie (indice dans PLAYER_COLORS) ; absente : celle de son numéro de place (colorOrder) */
+  color?: number;
   connected: boolean;
   host: boolean;
   /** partie chargée : nom du joueur qui occupait cette place dans la sauvegarde */
@@ -38,7 +40,8 @@ export interface SaveMeta {
   fauna?: Fauna;
   /** brouillard de guerre ; absent (sauvegardes d'avant le réglage) : activé */
   fog?: boolean;
-  players: { name: string; bot: boolean; team: number; personality?: string; aix?: number; level?: string; race?: number }[];
+  /** `color` : couleur jouée (indice dans PLAYER_COLORS) ; absente (sauvegardes d'avant le choix) : par défaut */
+  players: { name: string; bot: boolean; team: number; personality?: string; aix?: number; level?: string; race?: number; color?: number }[];
 }
 
 export interface LobbyState {
@@ -64,6 +67,8 @@ export interface GameStart {
   names: string[];
   you: number; // numéro du joueur local (-1 = spectateur)
   startTick: number;
+  /** couleur de chaque joueur (indice dans PLAYER_COLORS, voir colorOrder) ; absente : couleurs par défaut */
+  colors?: number[];
 }
 
 /** Relevé statistique d'un joueur (voir packages/server/src/stats.ts). */
@@ -96,7 +101,7 @@ export interface StatSample {
 
 export type ClientMsg =
   | { t: "hello"; name: string; token: string; key: string }
-  | { t: "lobby"; action: "addBot" | "removeSlot" | "setTeam" | "setMap" | "start" | "setBot" | "loadSave" | "unloadSave" | "deleteSave" | "claimSlot" | "setRace" | "setStart"; slot?: number; team?: number; race?: number; start?: number; mapSize?: number; mapId?: number; water?: boolean; seed?: number; fauna?: Fauna; fog?: boolean; personality?: string; aix?: number; level?: string; id?: string }
+  | { t: "lobby"; action: "addBot" | "removeSlot" | "setTeam" | "setMap" | "start" | "setBot" | "loadSave" | "unloadSave" | "deleteSave" | "claimSlot" | "setRace" | "setStart" | "setColor"; slot?: number; team?: number; race?: number; start?: number; color?: number; mapSize?: number; mapId?: number; water?: boolean; seed?: number; fauna?: Fauna; fog?: boolean; personality?: string; aix?: number; level?: string; id?: string }
   | { t: "save" }
   | { t: "cmd"; tick: number; cmd: number[] }
   | { t: "ack"; tick: number; hash?: number }
@@ -175,6 +180,70 @@ export function startOrder(players: LobbyPlayer[]): number[] {
     taken.add(free);
     return free;
   });
+}
+
+/**
+ * Palette des couleurs de joueur (0xRRGGBB), choisies au salon (action `setColor`). Affichage seulement : la
+ * simulation et les bots ne la voient pas. La faune a sa propre couleur (NATURE_COLOR, data.ts), hors palette.
+ */
+export const PLAYER_COLORS = [0x3b82f6, 0xef4444, 0x22c55e, 0xeab308, 0xa855f7, 0xf97316, 0x06b6d4, 0xec4899];
+export const PLAYER_COLOR_NAMES = ["Bleu", "Rouge", "Vert", "Jaune", "Violet", "Orange", "Cyan", "Rose"];
+
+/** Indice de couleur valide (dans PLAYER_COLORS). */
+export function validColor(c: unknown): c is number {
+  return Number.isInteger(c) && (c as number) >= 0 && (c as number) < PLAYER_COLORS.length;
+}
+
+/**
+ * Couleur de chaque joueur (indice dans PLAYER_COLORS), dans l'ordre des places : les choix valides d'abord (une
+ * couleur déjà prise par une place précédente est ignorée), puis chaque joueur sans choix garde celle de son numéro
+ * de place (la couleur d'avant le choix) si elle est libre, sinon la première libre. Sans aucun choix : 0, 1, 2…
+ */
+export function colorOrder(players: readonly { color?: number }[]): number[] {
+  const taken = new Set<number>();
+  const out = players.map((pl) => {
+    const c = pl.color;
+    if (!validColor(c) || taken.has(c)) return -1;
+    taken.add(c);
+    return c;
+  });
+  return out.map((c, i) => {
+    if (c >= 0) return c;
+    let k = i % PLAYER_COLORS.length;
+    if (taken.has(k)) {
+      k = 0;
+      while (taken.has(k) && k < PLAYER_COLORS.length) k++;
+      if (k >= PLAYER_COLORS.length) k = i % PLAYER_COLORS.length; // plus de couleurs que de joueurs : sans objet
+    }
+    taken.add(k);
+    return k;
+  });
+}
+
+/**
+ * Couleurs de `n` joueurs d'une partie lancée, lues telles qu'elles ont été transmises (`GameStart.colors`, replay,
+ * méta de sauvegarde) : absentes ou invalides (parties d'avant le choix), les couleurs par défaut.
+ */
+export function gameColors(colors: unknown, n: number): number[] {
+  const list = Array.isArray(colors) ? colors : [];
+  return colorOrder(Array.from({ length: n }, (_, i) => ({ color: validColor(list[i]) ? (list[i] as number) : undefined })));
+}
+
+/**
+ * Choix d'une couleur au salon (action `setColor`) par le joueur de la place `by` : un humain choisit la sienne, et
+ * l'hôte celle de tous (bots compris), comme la race ; une partie chargée garde les siennes. Une couleur déjà portée
+ * par un autre joueur est refusée : les demandes passent une à une par le serveur, la première l'emporte. Modifie
+ * `lobby` ; renvoie null si le choix est accepté, sinon la raison du refus.
+ */
+export function setPlayerColor(lobby: LobbyState, by: number, host: number, slot: number, color: unknown): string | null {
+  const t = lobby.players[slot];
+  if (!t || lobby.save || lobby.running) return "Couleur non modifiable";
+  if (by < 0 || !(by === host || (!t.bot && by === t.slot))) return "Seul l'hôte choisit la couleur des autres joueurs";
+  if (!validColor(color)) return "Couleur inconnue";
+  const order = colorOrder(lobby.players);
+  if (order.some((c, i) => c === color && i !== slot)) return `${PLAYER_COLOR_NAMES[color]} : couleur déjà prise`;
+  t.color = color;
+  return null;
 }
 
 /**

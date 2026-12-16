@@ -67,8 +67,8 @@ export const SKIN_LAYER: Record<NonNullable<Model["skin"]>, Partial<Record<Color
   nomade: { metal: 13, steel: 14, dark: 15, black: 15, faction: 16, light: 16, red: 16, hazard: 16, rust: 17, dry: 18, snow: 18, wood: 19, copper: 20 },
 };
 
-export const PLAYER_COLORS = [0x3b82f6, 0xef4444, 0x22c55e, 0xeab308, 0xa855f7, 0xf97316, 0x06b6d4, 0xec4899];
-export const PLAYER_COLOR_NAMES = ["Bleu", "Rouge", "Vert", "Jaune", "Violet", "Orange", "Cyan", "Rose"];
+// palette des joueurs : dans le code partagé (choix de la couleur au salon, packages/shared/src/protocol.ts)
+export { PLAYER_COLORS, PLAYER_COLOR_NAMES } from "@supreme/shared";
 
 export interface BuiltPivot {
   name: string;

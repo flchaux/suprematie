@@ -14,6 +14,7 @@ import type { GameClient } from "./client.ts";
 import { loop } from "./clientView.ts";
 import { handleEvents } from "./clientEvents.ts";
 import { buildMinimapBase } from "./clientMinimap.ts";
+import { setPlayerColors } from "./colors.ts";
 import { newLayerCache } from "./clientLayers.ts";
 
 /** Nouvelle simulation : rien de la vue de la carte ni de la mémoire des bâtiments ennemis de la précédente. */
@@ -37,6 +38,7 @@ export async function begin(c: GameClient, start: GameStart, snap: { tick: numbe
   ui.spectator = start.you < 0;
   ui.fog = fogFromParams(start.params);
   ui.names = start.names;
+  setPlayerColors(start.colors);
   ui.gameOver = null;
   ui.ended = false;
   ui.screen = "loading";
@@ -58,10 +60,11 @@ export async function loadReplay(c: GameClient, url: string): Promise<void> {
   ui.me = -1;
   ui.spectator = true;
   ui.names = rep.names;
+  setPlayerColors(rep.colors);
   ui.fog = fogFromParams(rep.params ?? []);
   ui.stats = Array.isArray(rep.stats) ? rep.stats : [];
   ui.screen = "loading";
-  c.start = { params: rep.params, names: rep.names, you: -1, startTick: 0 };
+  c.start = { params: rep.params, names: rep.names, you: -1, startTick: 0, colors: rep.colors };
   c.worker?.terminate();
   resetSight(c);
   c.worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
@@ -76,6 +79,7 @@ export function startDemo(c: GameClient): void {
   ui.me = -1;
   ui.spectator = true;
   ui.names = Array.from({ length: 8 }, (_, i) => `Armée ${i + 1}`);
+  setPlayerColors(undefined);
   ui.screen = "loading";
   c.worker?.terminate();
   resetSight(c);

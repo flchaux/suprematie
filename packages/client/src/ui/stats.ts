@@ -1,9 +1,9 @@
 // Statistiques de partie côté interface : qui a le droit de voir quoi, courbes affichées, résumés.
 import type { PlayerStats, StatSample } from "@supreme/shared";
 import { ui } from "../game/state.svelte.ts";
-import { PLAYER_COLORS } from "../models/generator.ts";
+import { playerColorOf } from "../game/colors.ts";
 
-export const playerColor = (i: number): string => "#" + PLAYER_COLORS[i % 8].toString(16).padStart(6, "0");
+export const playerColor = (i: number): string => "#" + playerColorOf(i).toString(16).padStart(6, "0");
 
 /** Tout est visible pour un spectateur, en replay et une fois la partie finie. */
 export function seesAll(): boolean {
