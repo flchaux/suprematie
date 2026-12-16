@@ -178,7 +178,7 @@ Vitesse du robot de commandement (14 décembre 2026, remarque « il faut que le 
 | Unité | Rôle | Inspiration |
 | --- | --- | --- |
 | Araignée de siège | Marcheur à six pattes hautes, rayon laser prolongé (3 s) tiré par le long canon de sa tourelle dorsale | Supreme Commander (araignée expérimentale) |
-| Colosse | Robot humanoïde géant, écrase les unités et tire au double laser continu (un rayon par bras-canon) | Supreme Commander (colosse expérimental) |
+| Colosse | Chevalier mécanique géant, voûté sous une carapace en dôme, écrase les unités et tire au double laser continu (un rayon par bras-canon) | Supreme Commander (colosse expérimental) |
 | Forteresse marchante | Marcheur géant qui produit des unités terrestres en avançant, protégé par un bouclier ; double canon en tourelle principale et deux tourelles secondaires | Supreme Commander (usine mobile), Star Wars (marcheurs géants) |
 | Mastodonte | Char géant porté par quatre jambes articulées (hanche, genou, cheville à semelle qui reste à plat) ; obusiers jumelés en tourelle contre le sol et la mer, mitrailleuses de flanc aussi antiaériennes | Création originale (marcheurs quadrupèdes lourds de la science-fiction) |
 | Porte-faix | Marcheur de transport d'assaut sur quatre jambes lourdes à cheville : coque ventrue à passerelle vitrée au nez, soute arrière à rampe (12 unités terrestres : il s'agenouille, ventre au sol, et abaisse sa rampe pour les embarquer comme pour les débarquer, ou au bouton « Déployer » de sa fiche : voir [logistique.md](logistique.md)), mitrailleuses en tourelle et nacelles de roquettes ; sans antiaérien | Création originale |

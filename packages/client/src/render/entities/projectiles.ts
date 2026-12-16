@@ -105,7 +105,7 @@ const Z_AXIS = new THREE.Vector3(0, 0, 1);
  * la lentille du focalisateur (un seul fût au modèle). Rayon simple (écart 0) : araignée de siège, bouche du long
  * canon de sa tourelle (SPIDER_MUZZLE, assets/models/experimentales/spider.ts).
  */
-const TWIN_MUZZLES: Record<string, [number, number, number]> = { colossus: [1.87, 2.86, 1.98], laser_turret: [0.14, 1.12, 0.98], spider: [SPIDER_MUZZLE[0], SPIDER_MUZZLE[1], SPIDER_MUZZLE[2]] };
+const TWIN_MUZZLES: Record<string, [number, number, number]> = { colossus: [1.75, 2.85, 2.02], laser_turret: [0.14, 1.12, 0.98], spider: [SPIDER_MUZZLE[0], SPIDER_MUZZLE[1], SPIDER_MUZZLE[2]] };
 /** Écart des deux rayons à l'arrivée (cases, de part et d'autre du point visé) : ils convergent un peu sur la cible. */
 const TWIN_HIT_SPREAD = 0.18;
 /**
