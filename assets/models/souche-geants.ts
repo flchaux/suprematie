@@ -338,10 +338,12 @@ const chasmWorm: Model = {
 // =====================================================================================================
 
 // immense poche de gaz qui dérive à basse altitude (le modèle est posé à son altitude : y = 0 sous l'ombrelle, les
-// filaments descendent presque jusqu'au sol) : haute ombrelle de chair rouille veinée de sève lumineuse, sommet coiffé
-// d'une couronne de plaques de chitine d'équipe et de sacs de gaz lumineux, bourrelet d'équipe au bord et collerette
-// de lobes festonnés ; dessous, une gorge lumineuse, quatre bras buccaux frangés (ils se referment sur la proie) et une
-// forêt de longs filaments de chair perlés de gouttes d'acide, qui se balancent en deux faisceaux
+// filaments descendent presque jusqu'au sol), créature des abysses plutôt que bête de chair : haute ombrelle bleu nuit
+// (membrane : couleur « glass », chair de la Souche), parcourue de veines cyan lumineuses et de côtes pâles, doublure
+// bleu glacier, sommet coiffé d'une couronne de plaques de chitine d'équipe et de sacs de gaz vert acide (la sève de la
+// Souche), bourrelet d'équipe au bord et collerette de lobes festonnés ; dessous, une gorge cyan lumineuse, quatre bras
+// buccaux pâles frangés (ils se referment sur la proie) et une forêt de longs filaments pâles perlés de gouttes
+// d'acide, qui se balancent en deux faisceaux
 const OMBRELLE: Prof = [[1.92, -0.12], [1.98, 0.12], [1.9, 0.5], [1.68, 0.92], [1.32, 1.3], [0.86, 1.58], [0.4, 1.74], [0, 1.78]];
 /** Point de la surface de l'ombrelle à l'angle `a` (degrés) et au rang `i` du profil, poussé de `off`. */
 const omb = (a: number, i: number, off = 0): Vec3 => pol(OMBRELLE[i][0] + off, a, OMBRELLE[i][1]);
@@ -353,7 +355,7 @@ function filament(r: number, a: number, bas: number, epais: number, pivot: strin
     return pol(r * (1 - 0.12 * t) + ondul, a + 9 * t * (k % 2 ? 1 : -1), -0.05 + (bas + 0.05) * t);
   });
   return [
-    { shape: "tube", radius: epais, sides: 4, path: pts, bend: 0.3, color: k % 3 === 0 ? "leaf_dark" : "rust", parent: pivot },
+    { shape: "tube", radius: epais, sides: 4, path: pts, bend: 0.3, color: k % 3 === 0 ? "glass" : "ice", parent: pivot },
     ...[1, 3].map((i): Part => bille(epais * 1.9, pts[i], [1, 1.5, 1], "acid", { parent: pivot, fine: true })),
     bille(epais * 2.2, pts[4], [1, 1.8, 1], "acid", { parent: pivot }),
   ];
@@ -363,8 +365,8 @@ function brasBuccal(a: number, pivot: string): Part[] {
   const path: Vec3[] = [pol(0.32, a, -0.25), pol(0.42, a, -0.8), pol(0.34, a + 12, -1.4), pol(0.48, a - 8, -2.0), pol(0.4, a, -2.35)];
   return [
     // (la charnière : une bossette à la gorge porte le pivot)
-    bille(0.13, path[0], 1, "rust", { pivot }),
-    { shape: "tube", radius: 0.11, sides: 5, path, bend: 0.25, color: "rust", parent: pivot },
+    bille(0.13, path[0], 1, "ice", { pivot }),
+    { shape: "tube", radius: 0.11, sides: 5, path, bend: 0.25, color: "ice", parent: pivot },
     ...[1, 2, 3].map((i): Part => ({ ...lame(path[i], pol(1, a, 0.2), pol(-1, a, 0), 0.4, 0.18, 0.4, 0.03, "faction"), parent: pivot, fine: i === 2 })),
     ...[1, 3].map((i): Part => bille(0.09, add(path[i], pol(0.1, a, 0)), 1, "acid", { parent: pivot, fine: true })),
   ];
@@ -372,16 +374,16 @@ function brasBuccal(a: number, pivot: string): Part[] {
 const FIL_A = [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330];
 const medusa: Model = {
   parts: [
-    // ombrelle qui respire : chair, veines de sève, côtes de chitine, bourrelet et lobes d'équipe au bord
+    // ombrelle qui respire : membrane bleu nuit, doublure glacier, veines cyan, côtes pâles, bourrelet et lobes d'équipe au bord
     ...respire([
-      { shape: "lathe", sides: 20, profile: OMBRELLE, pos: [0, 0, 0], color: "rust" },
-      { shape: "lathe", sides: 18, profile: [[1.7, -0.1], [1.3, 0.2], [0.7, 0.36], [0, 0.4]], pos: [0, 0, 0], color: "leaf_dark" },
-      ...FIL_A.map((a, i) => meridien(OMBRELLE, [0, 0, 0], a + 15, 0.015, 1, 6, 0.035, "acid", { fine: i % 2 === 1 })),
-      ...[0, 60, 120, 180, 240, 300].map((a) => meridien(OMBRELLE, [0, 0, 0], a, 0.02, 0, 5, 0.06, "black")),
+      { shape: "lathe", sides: 20, profile: OMBRELLE, pos: [0, 0, 0], color: "glass" },
+      { shape: "lathe", sides: 18, profile: [[1.7, -0.1], [1.3, 0.2], [0.7, 0.36], [0, 0.4]], pos: [0, 0, 0], color: "ice" },
+      ...FIL_A.map((a, i) => meridien(OMBRELLE, [0, 0, 0], a + 15, 0.015, 1, 6, 0.035, "crystal", { fine: i % 2 === 1 })),
+      ...[0, 60, 120, 180, 240, 300].map((a) => meridien(OMBRELLE, [0, 0, 0], a, 0.02, 0, 5, 0.06, "ice")),
       { shape: "torus", radius: 1.95, tube: 0.1, sides: 20, pos: [0, -0.05, 0], color: "faction" },
       ...[0, 24, 48, 72, 96, 120, 144, 168, 192, 216, 240, 264, 288, 312, 336].map((a, i): Part => ({
         shape: "extrude", profile: [[-0.26, 0], [-0.2, -0.22], [0, -0.32], [0.2, -0.22], [0.26, 0]], depth: 0.04,
-        pos: pol(1.95, a, -0.08), rot: [0, a, 0], color: i % 2 ? "rust" : "faction", fine: i % 3 === 2,
+        pos: pol(1.95, a, -0.08), rot: [0, a, 0], color: i % 2 ? "ice" : "faction", fine: i % 3 === 2,
       })),
       // couronne du sommet : plaques d'équipe, épines d'os, sacs de gaz lumineux
       ...[0, 72, 144, 216, 288].map((a): Part => plaque(0.42, omb(a, 5, 0.02), add(pol(1, a, 0), [0, 1.6, 0]), pol(1, a, 0), [1, 0.3, 1.3], "faction")),
@@ -389,10 +391,10 @@ const medusa: Model = {
       blob(0.42, [0, 1.84, 0], [1, 0.7, 1], "acid"),
       ...[0, 120, 240].map((a): Part => bille(0.24, pol(0.55, a + 60, 1.72), [1, 1.2, 1], "acid")),
       ...[0, 120, 240].map((a): Part => ({ shape: "torus", radius: 0.22, tube: 0.04, sides: 10, pos: pol(0.55, a + 60, 1.66), color: "black", fine: true })),
-      ...fin([[1.3, 0.3], [1.55, 0.6], [0.9, 1.0]].flatMap(([r, y]) => [20, 100, 160, 260, 320].map((a): Part => bille(0.08, pol(r + 0.18, a + r * 40, y + 0.32), 1, "amber")))),
+      ...fin([[1.3, 0.3], [1.55, 0.6], [0.9, 1.0]].flatMap(([r, y]) => [20, 100, 160, 260, 320].map((a): Part => bille(0.08, pol(r + 0.18, a + r * 40, y + 0.32), 1, "crystal")))),
     ]),
     // gorge lumineuse sous l'ombrelle
-    blob(0.5, [0, -0.1, 0], [1, 0.5, 1], "acid"),
+    blob(0.5, [0, -0.1, 0], [1, 0.5, 1], "crystal"),
     { shape: "torus", radius: 0.5, tube: 0.07, sides: 14, pos: [0, -0.18, 0], color: "black" },
     // bras buccaux : ils se referment sur la proie à chaque prise
     ...brasBuccal(0, "croc|x,-24#bras_av"),
