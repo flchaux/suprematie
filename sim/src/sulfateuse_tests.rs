@@ -122,9 +122,9 @@ fn the_gatling_winds_down_without_target_and_keeps_its_spin_in_saves() {
     assert_eq!(w.units.cold[c].spin, 0);
 }
 
-/// Une sauvegarde du format 37 (d'avant l'arme à lancée) se relit, sulfateuse arrêtée.
+/// Une sauvegarde des formats 37 et 38 (d'avant l'arme à lancée) se relit, sulfateuse arrêtée.
 #[test]
-fn a_save_of_format_37_loads_with_the_gatling_stopped() {
+fn an_older_save_loads_with_the_gatling_stopped() {
     let (mut w, cx, cy) = field();
     let c = unit(&mut w, U_COLOSSUS, 0, cx, cy);
     dummy(&mut w, cx + 20, cy);
@@ -132,7 +132,10 @@ fn a_save_of_format_37_loads_with_the_gatling_stopped() {
         w.step(&[]);
     }
     assert!(w.units.cold[c].spin > 0);
-    let r = crate::save::restore(&crate::save::write(&w, 37, &[])).expect("format 37");
-    assert_eq!(r.units.cold[c].spin, 0);
-    assert_eq!(r.units.hp[c], w.units.hp[c]);
+    for v in [37, 38] {
+        let r = crate::save::restore(&crate::save::write(&w, v, &[])).unwrap_or_else(|| panic!("format {v}"));
+        assert_eq!(r.units.cold[c].spin, 0, "format {v}");
+        assert_eq!(r.units.hp[c], w.units.hp[c], "format {v}");
+    }
+    assert!(crate::save::VERSION >= 39, "le format courant a la lancée");
 }

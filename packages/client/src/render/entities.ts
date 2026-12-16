@@ -864,6 +864,11 @@ export class Entities {
     if (this.podFalls.length < 16) this.podFalls.push({ x, z, r, t0, t1 });
   }
 
+  /** Invasion annoncée puis annulée (menu d'administration) : le cylindre qui tombe vers (x, z) (cases) s'efface. */
+  removePodFall(x: number, z: number): void {
+    this.podFalls = this.podFalls.filter((s) => s.x !== x || s.z !== z);
+  }
+
   /** Présage retombé (les proies se sont figées) : le sable autour de (x, z) (cases) cesse de trembler. */
   calmSandSign(x: number, z: number): void {
     this.sandSigns = this.sandSigns.filter((s) => Math.abs(s.x - x) > 1 || Math.abs(s.z - z) > 1);

@@ -251,7 +251,7 @@ Règle du 16 décembre 2026 (`WeaponDef::spin`, `combat::spin_cooldown`, tests `
 - Colosse (seule arme à lancée) : laser de la lance (arme 171, `W_COLOSSUS_LASER` : rayon prolongé de 2,5 s, 32 dégâts par tick, toutes les 3,3 s, portée 28, zone 0,5 case ; 485 dégâts par seconde) et sulfateuse (arme 172, `W_COLOSSUS_GATLING` : balles de 55 dégâts, une toutes les 0,8 s à l'arrêt, toutes les 0,45 s à mi-lancée, toutes les 0,1 s après 4 s de tir, portée 26 ; 69 dégâts par seconde au départ, 550 lancée). En tout, 554 dégâts par seconde au premier contact et 1 035 lancé, contre 682 pour l'ancien double laser (arme 28 : 45 par tick pendant 2,5 s toutes les 3,3 s, portée 28) : le Colosse entre moins fort, puis écrase ce qui tient. Elle ralentit deux fois plus vite qu'elle n'accélère : 2 s sans cible l'arrêtent.
 - La fiche, le wiki et le visualiseur donnent la cadence de départ et la cadence lancée (« 0,8 s → 0,1 s ») et les dégâts par seconde lancée ; les données exportées portent `spin` et la recharge lancée (`fast`). Les bots estiment la puissance d'une unité à la cadence de départ (`intel.ts`, `cooldown`).
 - Affichage : le barillet de la sulfateuse tourne d'autant plus vite que l'arme est lancée (voir [rendu.md](rendu.md), « Colosse : laser et sulfateuse »).
-- Sauvegarde : version 38 (`UnitCold::spin`, à la fin ; arrêtée dans une sauvegarde plus ancienne).
+- Sauvegarde : version 39 (`UnitCold::spin`, à la fin ; arrêtée dans une sauvegarde plus ancienne).
 
 ### Portée minimale
 

@@ -3,7 +3,7 @@ import { describe, it, expect } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { adminSpawn, adminDestroy, stop, REF_BUILDING } from "@supreme/shared";
+import { adminSpawn, adminDestroy, adminInvasions, stop, REF_BUILDING } from "@supreme/shared";
 import type { LobbyState } from "@supreme/shared";
 import { Game, type GameHooks } from "../src/game.ts";
 
@@ -34,6 +34,7 @@ describe("ordres d'administration", () => {
       // un joueur qui n'est pas l'hôte : refusé, rien n'est relayé ni annoncé
       const refused = g.submitFrom({ slot: 1, name: "Jules" }, false, 0, adminSpawn(tank, 1, 5000, 5000, 5));
       expect(refused).toMatch(/hôte/);
+      expect(g.submitFrom({ slot: 1, name: "Jules" }, false, 0, adminInvasions(false))).toMatch(/hôte/);
       expect(g.pending.length).toBe(0);
       expect(said.filter((m) => m.t === "chat")).toEqual([]);
       // ses ordres ordinaires passent comme avant
@@ -42,10 +43,12 @@ describe("ordres d'administration", () => {
       // l'hôte : relayé et annoncé
       expect(g.submitFrom({ slot: 0, name: "Hélène" }, true, 0, adminSpawn(tank, 1, 5000, 5000, 5))).toBeNull();
       expect(g.submitFrom({ slot: 0, name: "Hélène" }, true, 0, adminDestroy([3, 4, REF_BUILDING | 7]))).toBeNull();
-      expect(g.pending.length).toBe(3);
+      expect(g.submitFrom({ slot: 0, name: "Hélène" }, true, 0, adminInvasions(false))).toBeNull();
+      expect(g.pending.length).toBe(4);
       expect(said.filter((m) => m.t === "chat").map((m) => [m.from, m.text])).toEqual([
         ["Administration", "Hélène fait apparaître 5 × Char léger pour Jules"],
         ["Administration", "Hélène détruit 2 unités et 1 bâtiment"],
+        ["Administration", "Hélène coupe les invasions de tripodes"],
       ]);
     } finally {
       g.stop();

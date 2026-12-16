@@ -1,7 +1,8 @@
 // Lecture du tampon de rendu produit par la simulation (voir sim/src/render.rs).
 import { NATURE_TEAM } from "./data.ts";
 
-export const HEADER = 20;
+/** En-tête de l'image ; mot 20 : drapeaux de la partie (bit 0 : invasions de tripodes coupées, `invasionsOff`). */
+export const HEADER = 21;
 export const NUM_ITEMS = 33;
 /** Recherches possibles (sim/src/world.rs, `MAX_TECHS`) : mots de 32 bits des recherches acquises d'un joueur. */
 export const MAX_TECHS = 256;
@@ -137,9 +138,9 @@ export const WORM_PHASE = { WARN: 0, STRIKE: 1, DIVE: 2, DEATH: 3, CALM: 4 } as 
 /**
  * Phases de EV.INVASION : annonce (le cylindre tombe ; durée : ticks avant l'impact), impact (les tripodes se
  * déplient), départ (ils s'élèvent), un tripode abattu (durée : fragments gagnés ; masque : le tueur), invasion
- * repoussée (tous abattus).
+ * repoussée (tous abattus), annonce annulée (invasions coupées par le menu d'administration : le cylindre s'efface).
  */
-export const INVASION_PHASE = { FALL: 0, LAND: 1, LEAVE: 2, DEATH: 3, REPELLED: 4 } as const;
+export const INVASION_PHASE = { FALL: 0, LAND: 1, LEAVE: 2, DEATH: 3, REPELLED: 4, CANCEL: 5 } as const;
 
 /** Raisons de EV.LINK_FAILED (R_… dans sim/src/liaisons.rs). Détail : FULL, véhicules au plus par gare ; COST, objet |
  * quantité qui manque << 8 ; UNIT_CAP, plafond d'unités ; WAITS, liaison faite mais en attente (LINK_WAIT) ; RECHARGE,
@@ -249,6 +250,8 @@ export interface Frame {
   winner: number;
   vis: Uint8Array | null;
   visW: number;
+  /** invasions de tripodes coupées par le menu d'administration (sim : `Invasion::off`) */
+  invasionsOff: boolean;
 }
 
 /** Le joueur `i` est-il la faune (joueur caché) ? */
@@ -324,6 +327,7 @@ export function parseFrame(buf: Int32Array): Frame {
     nSmokes: buf[18], smokeOff: 0,
     nParasites: buf[19], parasiteOff: 0,
     buildingsVersion: buf[9], soilN: buf[16], terraN: buf[17], winner: buf[10], vis: null, visW: buf[12],
+    invasionsOff: (buf[20] & 1) !== 0,
   };
   o += f.nUnits * UNIT_WORDS;
   f.buildingOff = o;
