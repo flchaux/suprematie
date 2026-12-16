@@ -47,20 +47,32 @@ interface TeamMeshData {
   hab: HabOpts | null;
 }
 
-/** Matériaux partagés des modèles : un par variante (texture, habillage). */
+/** Matériaux partagés des modèles : un par variante (texture, habillage, membrane). */
 const sharedMats = new Map<string, THREE.MeshStandardNodeMaterial>();
+
+/**
+ * Membrane translucide : un pivot dont le nom contient « voile » (« souffle_voile » : l'ombrelle de la méduse céleste,
+ * qui respire) est dessiné avec une copie transparente du matériau partagé, d'opacité VEIL_OPACITY, sans écrire la
+ * profondeur : on voit au travers les pièces qu'elle recouvre. Un seul matériau de plus par variante, partagé par
+ * toutes les membranes.
+ */
+export const VEIL_OPACITY = 0.5;
+export function isVeil(name: string): boolean {
+  return /voile/.test(name);
+}
 
 /**
  * InstancedMesh dont les pièces « faction » prennent la couleur de chaque instance.
  * `texScale` : répétitions de la texture par unité du repère du modèle (0 : sans texture).
  * `hab` : habillage selon le biome (neige, sable, mousse… voir habillageNode.ts), seulement avec la texture.
+ * `veil` : membrane translucide (voir `isVeil`).
  * `own` : matériau propre au maillage, que l'appelant peut modifier (fantômes transparents). Sinon le matériau est
  * partagé par tous les modèles de la même variante (avec ou sans texture, avec ou sans habillage) : les couleurs par
  * instance sont des attributs de la géométrie, l'échelle de la texture et l'habillage des uniformes lus dans le
  * maillage dessiné. Un matériau par sorte d'entité faisait construire et compiler son shader à la première
  * apparition de la sorte : voir une base ennemie pour la première fois en compilait des dizaines dans la même image.
  */
-export function teamInstancedMesh(geometry: THREE.BufferGeometry, max: number, texScale = 0, hab: HabOpts | null = null, own = false): TeamMesh {
+export function teamInstancedMesh(geometry: THREE.BufferGeometry, max: number, texScale = 0, hab: HabOpts | null = null, own = false, veil = false): TeamMesh {
   const team = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);
   team.setUsage(THREE.DynamicDrawUsage);
   const accent = new THREE.InstancedBufferAttribute(new Float32Array(max * 3).fill(0.6), 3);
@@ -69,10 +81,15 @@ export function teamInstancedMesh(geometry: THREE.BufferGeometry, max: number, t
   const withHab = tex && !!hab && hab.k > 0;
   // habillage d'une unité terrestre (hauteur du modèle) ou d'un bâtiment : deux shaders
   const habUnit = withHab && (hab.unitH ?? 0) > 0;
-  const key = `${tex}|${withHab}|${habUnit}`;
+  const key = `${tex}|${withHab}|${habUnit}|${veil}`;
   let mat = own ? null : sharedMats.get(key);
   if (!mat) {
     mat = teamMaterial(tex, withHab, habUnit);
+    if (veil) {
+      mat.transparent = true;
+      mat.opacity = VEIL_OPACITY;
+      mat.depthWrite = false;
+    }
     if (!own) sharedMats.set(key, mat);
   }
   const tm: TeamMesh = { mesh: null as unknown as THREE.InstancedMesh, team, accent, geos: new Map() };

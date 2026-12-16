@@ -4,7 +4,7 @@
 import * as THREE from "three/webgpu";
 import { Sim, BClass, RECEIVER_CLASSES, NATURE_COLOR, type GameData, type BuildingDef, type UnitDef } from "@supreme/shared";
 import { buildingSize, buildModel, fallbackModel, condShown, PLAYER_COLORS, PLAYER_COLOR_NAMES, unitSize, withHatches, withVariant, type BuiltModel } from "../models/generator.ts";
-import { teamInstancedMesh, setTeamColor, TEX_PER_TILE_UNIT, TEX_PER_TILE_BUILDING } from "../render/materials.ts";
+import { isVeil, teamInstancedMesh, setTeamColor, TEX_PER_TILE_UNIT, TEX_PER_TILE_BUILDING } from "../render/materials.ts";
 import { sendInstances } from "../render/entities/common.ts";
 import { loadModelTextures } from "../render/textures.ts";
 import { UNIT_MODELS } from "../../../../assets/models/units.ts";
@@ -154,7 +154,7 @@ function showModel(e: Entry): void {
   built.pivots.forEach((p, i) => {
     const role = roles[i];
     if (!condShown(role.cond, shown)) return;
-    const pm = teamInstancedMesh(p.geometry, 1, texScale);
+    const pm = teamInstancedMesh(p.geometry, 1, texScale, null, false, isVeil(p.name));
     pm.mesh.count = 1;
     setTeamColor(pm, 0, color);
     turntable.add(pm.mesh);
