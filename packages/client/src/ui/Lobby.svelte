@@ -1,13 +1,12 @@
 <script lang="ts">
   import { ui } from "../game/state.svelte.ts";
   import { client } from "../game/client.ts";
-  import { PLAYER_COLORS, PLAYER_COLOR_NAMES } from "../models/generator.ts";
   import Icon from "./Icon.svelte";
   import MapPreview from "./MapPreview.svelte";
   import { sprite } from "./sprites.ts";
   import { saveRows } from "../game/saveList.ts";
   import type { SaveMeta, Fauna } from "@supreme/shared";
-  import { FAUNA_LEVELS, FAUNA_NAMES, RACE_NAMES, BOT_RACES, RACE_RANDOM, startOrder, DRAWN_MAPS, validMapId, mapName } from "@supreme/shared";
+  import { FAUNA_LEVELS, FAUNA_NAMES, RACE_NAMES, BOT_RACES, RACE_RANDOM, startOrder, colorOrder, PLAYER_COLORS, PLAYER_COLOR_NAMES, DRAWN_MAPS, validMapId, mapName } from "@supreme/shared";
   const RACE_DESC = [
     "Usines à tapis, électricité par zones, recherche par lots",
     "Base vivante : racines, sève et sels partagés, recherche par l'ADN",
@@ -83,7 +82,7 @@
   const missing = $derived(lobby && loaded ? lobby.players.filter((p) => !p.bot && !p.connected).length : 0);
   const fmtDate = (iso: string) => new Date(iso).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   const minutes = (tick: number) => Math.floor(tick / 1200);
-  const color = (i: number) => "#" + PLAYER_COLORS[i % 8].toString(16).padStart(6, "0");
+  const color = (k: number) => "#" + PLAYER_COLORS[k].toString(16).padStart(6, "0");
   const invite = location.origin + "/" + (new URLSearchParams(location.search).get("k") || localStorage.getItem("supreme.key") ? "?k=" + (new URLSearchParams(location.search).get("k") ?? localStorage.getItem("supreme.key")) : "");
   let copied = $state(false);
   function copy() {
@@ -96,7 +95,22 @@
   const teams = $derived(lobby ? new Set(lobby.players.map((p) => p.team)).size : 0);
   // emplacement de départ de chaque place (numéros de l'aperçu de la carte) : choisi, ou automatique
   const order = $derived(lobby ? startOrder(lobby.players) : []);
+  // couleur de chaque place : choisie, ou celle de son numéro (colorOrder) ; une couleur portée par un autre est grisée
+  const colors = $derived(lobby ? colorOrder(lobby.players) : []);
+  const holder = (k: number, slot: number) => {
+    const j = colors.findIndex((c, i) => c === k && i !== slot);
+    return j >= 0 ? (lobby?.players[j]?.name ?? "") : null;
+  };
 </script>
+
+{#snippet colorPick(p: { slot: number })}
+  <span class="swatches" role="radiogroup" aria-label="Couleur">
+    {#each PLAYER_COLORS as _, k}
+      {@const by = holder(k, p.slot)}
+      <button class="sw" class:on={colors[p.slot] === k} class:taken={by !== null} style:--sc={color(k)} disabled={by !== null} role="radio" aria-checked={colors[p.slot] === k} aria-label={PLAYER_COLOR_NAMES[k]} title={by !== null ? `${PLAYER_COLOR_NAMES[k]} : prise par ${by}` : PLAYER_COLOR_NAMES[k]} onclick={() => colors[p.slot] !== k && client.lobbyAction("setColor", { slot: p.slot, color: k })}></button>
+    {/each}
+  </span>
+{/snippet}
 
 {#snippet startPick(p: { slot: number; start?: number })}
   <select value={p.start ?? -1} title="Emplacement de départ (numéros de l'aperçu de la carte) ; déjà pris : les deux joueurs échangent" onchange={(e) => client.lobbyAction("setStart", { slot: p.slot, start: Number((e.target as HTMLSelectElement).value) })}>
@@ -136,8 +150,8 @@
           <div class="kicker">Forces en présence</div>
           <div class="players">
             {#each lobby.players as p (p.slot)}
-              <div class="player" class:me={p.slot === ui.slot} style:--pc={color(p.slot)}>
-                <span class="tag" title={PLAYER_COLOR_NAMES[p.slot % 8]}></span>
+              <div class="player" class:me={p.slot === ui.slot} style:--pc={color(colors[p.slot])}>
+                <span class="tag" title={PLAYER_COLOR_NAMES[colors[p.slot]]}></span>
                 <div class="who">
                   <div class="name">
                     {#if p.bot}<Icon name="bot" size={15} />{:else}<Icon name="user" size={15} />{/if}
@@ -164,18 +178,20 @@
                           <option value={RACE_RANDOM}>Au hasard</option>
                         </select>
                         {@render startPick(p)}
+                        {@render colorPick(p)}
                       </div>
                     {:else}
                       <div class="dim small">{PERS[p.personality ?? "adaptive"]} · {LEVELS[p.level ?? "normal"]} · {botRaceName(p.race)} · {PERS_DESC[p.personality ?? "adaptive"]}{p.aix && p.aix > 100 ? " · AIx ×" + p.aix / 100 : ""}{loaded ? "" : ` · départ ${order[p.slot] + 1}`}</div>
                     {/if}
                   {:else}
-                    <div class="dim small">Commandant · {PLAYER_COLOR_NAMES[p.slot % 8]}</div>
+                    <div class="dim small">Commandant · {PLAYER_COLOR_NAMES[colors[p.slot]]}</div>
                     {#if !loaded && !lobby.running && (p.slot === ui.slot || isHost)}
                       <div class="opts">
                         <select value={p.race ?? 0} title={RACE_DESC[p.race ?? 0]} onchange={(e) => client.lobbyAction("setRace", { slot: p.slot, race: Number((e.target as HTMLSelectElement).value) })}>
                           {#each RACE_NAMES as r, i}<option value={i}>{r}</option>{/each}
                         </select>
                         {@render startPick(p)}
+                        {@render colorPick(p)}
                       </div>
                       <div class="dim small race">{RACE_DESC[p.race ?? 0]}</div>
                     {:else}
@@ -321,7 +337,11 @@
   .badge { font-size: 9.5px; letter-spacing: 0.14em; text-transform: uppercase; padding: 1px 6px; border: 1px solid var(--line-hi); color: var(--accent); }
   .badge.you { border-color: var(--amber); color: var(--amber); }
   .badge.off { border-color: var(--bad); color: var(--bad); }
-  .opts { display: flex; gap: 6px; flex-wrap: wrap; }
+  .opts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .swatches { display: inline-flex; gap: 3px; align-items: center; }
+  .sw { width: 16px; height: 16px; min-width: 0; padding: 0; border: 1px solid rgba(0, 0, 0, 0.6); background: var(--sc); box-shadow: none; cursor: pointer; }
+  .sw.on { outline: 2px solid #fff; outline-offset: 1px; }
+  .sw.taken { opacity: 0.25; cursor: not-allowed; background: repeating-linear-gradient(135deg, var(--sc) 0 3px, rgba(0, 0, 0, 0.7) 3px 5px); }
   .team { display: flex; align-items: center; gap: 6px; }
   .chip { display: inline-flex; gap: 5px; align-items: center; padding: 3px 8px; border: 1px solid var(--line); color: var(--dim); }
   .add { margin-top: 6px; padding-top: 10px; border-top: 1px dashed var(--line); display: flex; flex-direction: column; gap: 8px; }

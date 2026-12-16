@@ -19,7 +19,8 @@ import * as THREE from "three/webgpu";
 import type { GameData, Frame, ModView } from "@supreme/shared";
 import { chimeraHas, frameMods, BClass, Layer, NATURE_COLOR, NATURE_TEAM, RACE_TRANSH, SMOKE_WORDS } from "@supreme/shared";
 import { texture as tslTexture, uv, vec2, instancedBufferAttribute } from "three/tsl";
-import { buildingScale, buildingSize, buildModel, fallbackModel, PLAYER_COLORS, unitSize, withHatches } from "../models/generator.ts";
+import { buildingScale, buildingSize, buildModel, fallbackModel, unitSize, withHatches } from "../models/generator.ts";
+import { playerColorOf } from "../game/colors.ts";
 import { FLOOR_H } from "./liftAnim.ts";
 import { updateAmbiance } from "./ambiance.ts";
 import { SiteWork } from "./siteWork.ts";
@@ -127,8 +128,8 @@ export class Entities {
   /** tapis surélevés : piliers ; ascenseurs : mât prolongé jusqu'au sol quand il est en hauteur, anneaux lumineux du mât */
   supports: THREE.InstancedMesh;
   liftGlow: THREE.InstancedMesh;
-  /** couleurs des joueurs, puis (indice 8) celle de la faune */
-  teamColors: THREE.Color[] = [...PLAYER_COLORS, NATURE_COLOR].map((c) => new THREE.Color(c));
+  /** couleurs des joueurs (par numéro, choisies au salon : game/colors.ts), puis (indice 8) celle de la faune */
+  teamColors: THREE.Color[] = [...Array.from({ length: 8 }, (_, p) => playerColorOf(p)), NATURE_COLOR].map((c) => new THREE.Color(c));
   /** objets des tapis : un maillage instancié par type d'objet (créé à la première apparition) */
   itemMeshes: (KindMesh | undefined)[] = [];
   itemColors: THREE.Color[] = [];
