@@ -20,6 +20,7 @@ import { setVolume } from "../audio/sound.ts";
 import { setMusicVolume } from "../audio/music.ts";
 import { PlanTool } from "./plans.svelte.ts";
 import { Journal } from "./journal.ts";
+import { AlertPings } from "./alertPings.ts";
 import type { MenuRole } from "./gameMenu.ts";
 import type { LabCount } from "./labs.ts";
 import { BuildingMemory, type MapSight } from "./fogMemory.ts";
@@ -110,6 +111,8 @@ export class GameClient {
   plans = new PlanTool(this);
   /** Journal des événements de la partie (ui/Journal.svelte). */
   journal = new Journal();
+  /** Pings d'alerte de la minicarte (attaques, invasions…), voir alertPings.ts. */
+  alertPings = new AlertPings();
 
   // pause, vitesse, menu de partie, démo (clientNet.ts)
   replayResume = 1;

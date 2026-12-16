@@ -15,6 +15,7 @@ import { TILE } from "./clientConsts.ts";
 import { parseMapBuildings, type MapBuilding } from "./fogMemory.ts";
 import { FERRY_R } from "./ferryRoutes.ts";
 import { layerMiniCanvas } from "./clientLayers.ts";
+import { ALERT_COLORS, pingLook } from "./alertPings.ts";
 
 /** La mémoire des bâtiments ennemis sert-elle ? (pas en spectateur, ni dans un replay, ni sans brouillard) */
 function remembering(): boolean {
@@ -88,6 +89,14 @@ export function attachMinimap(gc: GameClient, c: HTMLCanvasElement): void {
         sfx.confirm();
       }
       return;
+    }
+    // clic sur un ping d'alerte (à 6 pixels près) : la caméra va à son lieu exact, signalé un instant
+    if (e.type === "pointerdown" && e.button === 0 && gc.frame) {
+      const p = gc.alertPings.near(x, z, (6 / r.width) * gc.map.w, gc.frame.tick);
+      if (p) {
+        gc.lookAt(p.x, p.z);
+        return;
+      }
     }
     gc.scene.target.x = x;
     gc.scene.target.z = z;
@@ -256,9 +265,47 @@ export function drawMinimap(gc: GameClient): void {
     }
     ctx.globalAlpha = 1;
   }
+  // pings d'alerte (alertPings.ts) : onde qui s'élargit et s'efface, liseré sombre pour rester lisible sur tout fond
+  drawAlertPings(gc, ctx, k, f.tick, S);
   // cadre de la caméra
   const r = gc.scene!.viewRect();
   ctx.strokeStyle = "rgba(255,255,255,0.8)";
   ctx.lineWidth = 1;
   ctx.strokeRect(r[0] * k, r[1] * k, (r[2] - r[0]) * k, (r[3] - r[1]) * k);
+}
+
+/** Pings d'alerte de la minicarte : deux ondes décalées et un point central, à la couleur de leur sorte. */
+function drawAlertPings(gc: GameClient, ctx: CanvasRenderingContext2D, k: number, tick: number, S: number): void {
+  const pings = gc.alertPings;
+  pings.prune(tick);
+  if (!pings.list.length) return;
+  // rayon maximal : 7 % de la minicarte (14 pixels sur 200)
+  const maxR = Math.max(10, S * 0.07);
+  for (const p of pings.list) {
+    const col = ALERT_COLORS[p.kind];
+    const px = p.x * k;
+    const pz = p.z * k;
+    for (const lag of [0, 12]) {
+      const look = pingLook(p, tick - lag, maxR);
+      if (!look) continue;
+      ctx.globalAlpha = look.alpha * (lag ? 0.6 : 1);
+      ctx.beginPath();
+      ctx.arc(px, pz, look.r, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(0,0,0,0.6)";
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    const look = pingLook(p, tick, maxR);
+    if (look) {
+      ctx.globalAlpha = look.alpha;
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(px, pz, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
 }
