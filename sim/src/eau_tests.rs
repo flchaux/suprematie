@@ -166,7 +166,8 @@ fn a_sower_digs_a_borehole_that_becomes_a_well() {
     steps(&mut w, 400);
     // ce que la source de la graine-mère a versé pendant ce temps n'est pas tiré de la nappe
     let got = net_eau(&w, h) - gift(t0, w.tick);
-    assert!((9..=11).contains(&got), "0,5 eau par seconde : {got}");
+    let want = (eau::WELL_MAX * 20 / 100) as i32;
+    assert!((want - 1..=want + 1).contains(&got), "0,6 eau par seconde : {got}");
     assert_eq!((w.drawn.iter().map(|d| d.1).sum::<u32>() - before) as i32, got, "chaque goutte vient de la nappe");
     // hors du réseau (le forage lointain) : pas de puits
     let rf = w.building_ref(far) as i32;
@@ -272,7 +273,8 @@ fn wells_drain_their_surroundings() {
     for v in w.aquifer.iter_mut() {
         *v = 0;
     }
-    soak(&mut w, hx - 8, hy - 8, hx + 10, hy + 10, 150);
+    // nappe maigre : les deux puits, collés, se partagent la zone (eau::share_at) et tirent ensemble comme un seul
+    soak(&mut w, hx - 8, hy - 8, hx + 10, hy + 10, 120);
     let a = place_building(&mut w, 0, B_WELL, hx + 3, hy, 0);
     assert!(a.is_none());
     // deux forages changés en puits, collés
@@ -301,7 +303,7 @@ fn wells_drain_their_surroundings() {
         w.nets[net].eau = 0;
     }
     println!("eau alentour {start}, débit {r1} puis {last}, tirée {got}");
-    assert!(got > 0 && last < r1 * 9 / 10, "la nappe baisse, lentement : {r1} puis {last}");
+    assert!(got > 0 && last * 10 < r1 * 9, "la nappe baisse, lentement : {r1} puis {last}");
     assert!(eau::available(&w, cx, cy) < start, "la nappe alentour baisse");
     assert_eq!(w.drawn.iter().map(|d| d.1).sum::<u32>(), got as u32, "tirée de la nappe, goutte à goutte");
     assert!(w.buildings[p2].alive);
@@ -313,6 +315,45 @@ fn wells_drain_their_surroundings() {
     let t0 = w.tick;
     steps(&mut w, 400);
     assert_eq!(w.nets[net].eau, gift(t0, w.tick), "nappe vide : seule la source de la graine-mère coule");
+}
+
+/// Puits dont les zones se chevauchent : chaque maille commune est partagée, deux puits collés ne tirent pas plus
+/// qu'un seul ; un puits assez loin garde tout son débit.
+#[test]
+fn overlapping_wells_share_their_zone() {
+    let mut w = game();
+    let (h, hx, hy) = base(&mut w, 45);
+    eau::ensure(&mut w);
+    soak(&mut w, hx - 50, hy - 50, hx + 50, hy + 50, 20_000);
+    let mk = |w: &mut World, x: i32, y: i32| {
+        let b = place_building(w, 0, B_BOREHOLE, x, y, 0).expect("forage");
+        complete_building(w, b);
+        w.buildings[b].kind = B_WELL;
+        crate::buildings::rebuild_power(w);
+        b
+    };
+    let p1 = mk(&mut w, hx + 3, hy);
+    assert_eq!(eau::well_rate(&w, p1), eau::WELL_MAX, "seul : tout son débit");
+    let p2 = mk(&mut w, hx + 3, hy + 3);
+    let (r1, r2) = (eau::well_rate(&w, p1), eau::well_rate(&w, p2));
+    assert!(r1 <= eau::WELL_MAX * 6 / 10 && r2 <= eau::WELL_MAX * 6 / 10, "collés : à peu près la moitié chacun ({r1}, {r2})");
+    let info = crate::render::info_building(&w, w.building_ref(p1));
+    assert!(info.contains("\"share\":"), "la fiche dit la part : {info}");
+    // ce qu'ils versent vraiment au réseau en 20 s : guère plus qu'un puits seul
+    let net = w.buildings[h].net as usize;
+    w.nets[net].eau = 0;
+    let t0 = w.tick;
+    steps(&mut w, 400);
+    let got = w.nets[net].eau - gift(t0, w.tick);
+    assert!(got <= (eau::WELL_MAX * 20 / 100) as i32 + 2, "deux puits collés : {got} eau en 20 s");
+    // un troisième à l'écart : zone à lui, tout son débit, sans rien changer aux deux autres
+    let p3 = mk(&mut w, hx + 3 + eau::WELL_SPREAD, hy);
+    assert_eq!(eau::well_rate(&w, p3), eau::WELL_MAX, "à l'écart");
+    assert_eq!(eau::well_rate(&w, p1), r1);
+    // la fiche d'un forage creusé près d'un puits annonce le débit partagé
+    let f = place_building(&mut w, 0, B_BOREHOLE, hx + 3, hy - 4, 0).expect("forage");
+    complete_building(&mut w, f);
+    assert!(eau::view(&w, f) < 700, "forage voisin d'un puits : {}", eau::view(&w, f));
 }
 
 /// Pas de double peine : les organismes ne coûtent plus d'eau (ils la boivent une fois nés) ; leurs œufs éclosent
@@ -616,7 +657,7 @@ fn thirst_demo_dries_at_once() {
 }
 
 /// Un réseau refait souvent (des racines posées sans cesse) ne fait pas tourner plus vite les organes de la Souche :
-/// un puits tire 0,5 eau par seconde, pas une fois de plus à chaque réseau refait (avant, quatre fois plus).
+/// un puits tire 0,6 eau par seconde, pas une fois de plus à chaque réseau refait (avant, quatre fois plus).
 #[test]
 fn rebuilding_the_network_does_not_speed_up_organs() {
     let mut w = game();
@@ -637,5 +678,6 @@ fn rebuilding_the_network_does_not_speed_up_organs() {
         steps(&mut w, 5);
     }
     let got = (w.players[0].produced[EAU as usize] - p0) as i32 - gift(t0, w.tick);
-    assert!((29..=31).contains(&got), "une minute : 30 eau, pas 120 : {got}");
+    let want = (eau::WELL_MAX * 60 / 100) as i32;
+    assert!((want - 1..=want + 1).contains(&got), "une minute : {want} eau, pas quatre fois plus : {got}");
 }
