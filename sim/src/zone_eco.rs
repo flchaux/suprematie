@@ -255,10 +255,12 @@ fn machine_rates(w: &World, b: usize, prod: &mut [u64; N], cons: &mut [u64; N]) 
 
 /// Débits de chaque bâtiment de la Souche, pour les chiffres de la vue économique (docs/spec/rendu.md, calque
 /// « Économie ») : joueur `p`, ou tous les joueurs de la Souche (-1). Suites [x, y (demi-cases : centre × 2), joueur,
-/// n, puis n × (objet, production, consommation)], débits en centièmes par minute, mêmes calculs que la barre des
-/// ressources (`machine_rates` : à pleine vitesse). S'y ajoutent les organes en chantier qui poussent (`grow_rates`),
-/// les œufs, comptés à leur graine-mère (à leur place si elle est morte), et la Reine enracinée, à sa place. Les
-/// bâtiments par indice croissant, puis les œufs, puis les Reines. En lecture seule.
+/// unité, n, puis n × (objet, production, consommation)], débits en centièmes par minute, mêmes calculs que la barre
+/// des ressources (`machine_rates` : à pleine vitesse). `unité` : -1 pour un lieu (bâtiment, œuf, Reine), sinon le
+/// type de l'organisme qui boit. S'y ajoutent les organes en chantier qui poussent (`grow_rates`), les œufs, comptés à
+/// leur graine-mère (à leur place si elle est morte), la Reine enracinée, à sa place, et l'eau bue par chaque
+/// organisme de l'armée (`eau::thirst_of`), à sa place (celle de son transporteur s'il est à bord). Les bâtiments par
+/// indice croissant, puis les unités (œuf ou organisme qui boit), puis les Reines. En lecture seule.
 pub fn souche_rates(w: &World, p: i32) -> Vec<i32> {
     let mut out = Vec::new();
     let push = |out: &mut Vec<i32>, x2: i32, y2: i32, q: u8, prod: &[u64; N], cons: &[u64; N]| {
@@ -266,7 +268,7 @@ pub fn souche_rates(w: &World, p: i32) -> Vec<i32> {
         if n == 0 {
             return;
         }
-        out.extend_from_slice(&[x2, y2, q as i32, n as i32]);
+        out.extend_from_slice(&[x2, y2, q as i32, -1, n as i32]);
         for i in (0..N).filter(|&i| prod[i] > 0 || cons[i] > 0) {
             out.extend_from_slice(&[i as i32, prod[i].min(i32::MAX as u64) as i32, cons[i].min(i32::MAX as u64) as i32]);
         }
@@ -297,7 +299,19 @@ pub fn souche_rates(w: &World, p: i32) -> Vec<i32> {
     let unit2 = |s: usize| (w.units.x[s] * 2 / TILE, w.units.y[s] * 2 / TILE);
     for s in 0..w.units.alive.len() {
         let q = w.units.owner[s];
-        if !w.units.alive[s] || !crate::ponte::is_egg(w.units.kind[s]) || !ours(q as usize) {
+        if !w.units.alive[s] || !ours(q as usize) {
+            continue;
+        }
+        let kind = w.units.kind[s];
+        let thirst = crate::eau::thirst_of(kind);
+        if thirst > 0 {
+            // un organisme à bord boit à la place de son transporteur
+            let at = w.unit(w.units.cold[s].carried_by).unwrap_or(s);
+            let (x2, y2) = unit2(at);
+            out.extend_from_slice(&[x2, y2, q as i32, kind as i32, 1, EAU as i32, 0, thirst as i32]);
+            continue;
+        }
+        if !crate::ponte::is_egg(kind) {
             continue;
         }
         let Some((_, k, ticks)) = crate::ponte::egg_load(w, s) else { continue };

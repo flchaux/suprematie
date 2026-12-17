@@ -204,8 +204,9 @@ export class Sim {
     return JSON.parse(this.outString(this.ex.zone_economy(player | 0, tx | 0, ty | 0))) as ZoneEconomy;
   }
   /**
-   * Débits de chaque bâtiment de la Souche du joueur (-1 : tous) pour la vue économique : suites [x, y (demi-cases),
-   * joueur, n, puis n × (objet, production, consommation)], en centièmes par minute (sim/src/zone_eco.rs, souche_rates).
+   * Débits de chaque bâtiment de la Souche du joueur (-1 : tous) et eau bue par chaque organisme de son armée, pour la
+   * vue économique : suites [x, y (demi-cases), joueur, unité (-1 : un lieu, sinon le type de l'organisme), n, puis
+   * n × (objet, production, consommation)], en centièmes par minute (sim/src/zone_eco.rs, souche_rates).
    */
   soucheRates(player: number): Int32Array {
     return this.outI32(this.ex.souche_rates(player | 0)).slice();

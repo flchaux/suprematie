@@ -1,5 +1,6 @@
-// Vue économique de la Souche : débits de ses bâtiments (requête `soucheRates` au Worker, une par seconde au plus),
-// regroupés selon le zoom et dessinés en étiquettes sur la vue (render/ecoRates.ts, render/ecoLabels.ts).
+// Vue économique de la Souche : débits de ses bâtiments et eau bue par son armée (requête `soucheRates` au Worker,
+// deux par seconde au plus), regroupés selon le zoom et dessinés en étiquettes sur la vue (render/ecoRates.ts,
+// render/ecoLabels.ts).
 import type { GameClient } from "./client.ts";
 import type { GameScene } from "../render/scene.ts";
 import { ui } from "./state.svelte.ts";
@@ -7,8 +8,8 @@ import { cellFor, groupRates, parseRates } from "../render/ecoRates.ts";
 import { EcoLabels } from "../render/ecoLabels.ts";
 import { worldPerPixel } from "../render/siteBars.ts";
 
-/** Intervalle entre deux demandes de débits (ms). */
-const EVERY = 1000;
+/** Intervalle entre deux demandes de débits (ms) : court, pour que les étiquettes suivent l'armée qui marche. */
+const EVERY = 500;
 
 /** À chaque image, après le rendu : étiquettes des débits si la vue économique est ouverte chez un joueur de la Souche
  * (tous les joueurs de la Souche pour un spectateur), sinon toile effacée. */

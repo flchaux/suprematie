@@ -221,24 +221,24 @@ fn heart_of(w: &World, p: u8) -> usize {
     (0..w.buildings.len()).find(|&b| w.buildings[b].alive && w.buildings[b].owner == p && w.buildings[b].kind == B_SEED_HEART).unwrap()
 }
 
-/// Entrées de souche_rates : (x, y en demi-cases, joueur, [(objet, production, consommation)]).
-type Rates = Vec<(i32, i32, i32, Vec<(i32, i32, i32)>)>;
+/// Entrées de souche_rates : (x, y en demi-cases, joueur, unité (-1 : un lieu), [(objet, production, consommation)]).
+type Rates = Vec<(i32, i32, i32, i32, Vec<(i32, i32, i32)>)>;
 
 fn entries(v: &[i32]) -> Rates {
     let mut out = Vec::new();
     let mut o = 0;
     while o < v.len() {
-        let n = v[o + 3] as usize;
-        let items = (0..n).map(|k| (v[o + 4 + k * 3], v[o + 5 + k * 3], v[o + 6 + k * 3])).collect();
-        out.push((v[o], v[o + 1], v[o + 2], items));
-        o += 4 + n * 3;
+        let n = v[o + 4] as usize;
+        let items = (0..n).map(|k| (v[o + 5 + k * 3], v[o + 6 + k * 3], v[o + 7 + k * 3])).collect();
+        out.push((v[o], v[o + 1], v[o + 2], v[o + 3], items));
+        o += 5 + n * 3;
     }
     out
 }
 
-/// Somme (production, consommation) d'un objet sur les entrées à la place (x2, y2).
+/// Somme (production, consommation) d'un objet sur les entrées des lieux (pas des organismes) à la place (x2, y2).
 fn at(e: &Rates, x2: i32, y2: i32, it: u8) -> (i64, i64) {
-    e.iter().filter(|r| r.0 == x2 && r.1 == y2).flat_map(|r| r.3.iter()).filter(|x| x.0 == it as i32).fold((0, 0), |a, x| (a.0 + x.1 as i64, a.1 + x.2 as i64))
+    e.iter().filter(|r| r.0 == x2 && r.1 == y2 && r.3 < 0).flat_map(|r| r.4.iter()).filter(|x| x.0 == it as i32).fold((0, 0), |a, x| (a.0 + x.1 as i64, a.1 + x.2 as i64))
 }
 
 /// Pose un organe de la Souche près de la graine-mère du joueur 0 (première place possible).
@@ -287,6 +287,39 @@ fn souche_rates_place_each_flow() {
     crate::ponte::lay_egg(&mut w, 0, U_MEMBRANE, cx + 5 * crate::fixed::TILE, cy + 5 * crate::fixed::TILE, None, parent);
     let e = entries(&souche_rates(&w, 0));
     assert!(at(&e, x2, y2, SEVE).1 > before, "{:?}", e);
+}
+
+/// L'armée boit : une entrée par organisme, à sa place, avec son entretien en eau ; la Reine et les semeurs ne
+/// boivent pas, un organisme à bord boit à la place de son transporteur.
+#[test]
+fn souche_rates_show_the_army_water() {
+    let mut w = souche_world();
+    let hb = heart_of(&w, 0);
+    let (cx, cy) = w.buildings[hb].center();
+    let t = crate::fixed::TILE;
+    let id = w.spawn_unit(U_GNAWER, 0, cx + 12 * t, cy + 3 * t);
+    let s = w.unit(id).unwrap();
+    let e = entries(&souche_rates(&w, 0));
+    let army: Vec<_> = e.iter().filter(|r| r.3 >= 0).collect();
+    // seul le rongeur boit (la Reine et les semeurs du départ non)
+    assert_eq!(army.len(), 1, "{:?}", army);
+    let r = army[0];
+    assert_eq!((r.0, r.1, r.2, r.3), (w.units.x[s] * 2 / t, w.units.y[s] * 2 / t, 0, U_GNAWER as i32));
+    assert_eq!(r.4, vec![(EAU as i32, 0, crate::eau::thirst_of(U_GNAWER) as i32)]);
+    // même total que l'entretien de la simulation
+    w.step(&[]);
+    for _ in 0..crate::souche::ORGAN_PERIOD {
+        w.step(&[]);
+    }
+    let sum: u32 = entries(&souche_rates(&w, 0)).iter().filter(|r| r.3 >= 0).map(|r| r.4[0].2 as u32).sum();
+    assert_eq!(sum, w.players[0].thirst.need);
+    // à bord : à la place du transporteur
+    let carrier = w.spawn_unit(U_GNAWER, 0, cx + 20 * t, cy + 20 * t);
+    let cs = w.unit(carrier).unwrap();
+    w.units.cold[s].carried_by = carrier;
+    let e = entries(&souche_rates(&w, 0));
+    let at_carrier = (w.units.x[cs] * 2 / t, w.units.y[cs] * 2 / t);
+    assert_eq!(e.iter().filter(|r| r.3 >= 0 && (r.0, r.1) == at_carrier).count(), 2, "{:?}", e);
 }
 
 /// Ganglion : sève prise à son réseau, ADN produit (vue économique et barre des ressources).

@@ -250,7 +250,7 @@
           <span class="dim small">Autres joueurs : leur couleur, assombrie</span>
           <span class="dim small">Icône : production en cours</span>
           {#if ui.race === 1 || ui.spectator}
-            <span class="dim small">Souche : <span class="good">+production</span> et <span class="bad">&minus;consommation</span> par minute, additionnées par groupe en dézoomant</span>
+            <span class="dim small">Souche : <span class="good">+production</span> et <span class="bad">&minus;consommation</span> par minute, additionnées par groupe en dézoomant ; dernière ligne : eau bue par l'armée (×&nbsp;nombre d'organismes)</span>
           {/if}
         {/if}
       </div>
