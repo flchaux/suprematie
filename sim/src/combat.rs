@@ -1100,8 +1100,15 @@ fn hit_ref(w: &mut World, t: u32, dmg: i32, owner: u8, stun: u16) {
     }
 }
 
-/// Dégâts de zone. `all` : touche aussi les alliés (explosions, missiles stratégiques).
+/// Dégâts de zone. `all` : touche aussi les alliés (explosions, missiles stratégiques), avec des dégâts dégressifs.
 pub fn area_damage(w: &mut World, x: i32, y: i32, r: i32, dmg: i32, owner: u8, mask: u8, all: bool) {
+    area_damage_with(w, x, y, r, dmg, owner, mask, all, all);
+}
+
+/// Dégâts de zone. `falloff` : pleins au point d'impact, la moitié au bord de la zone et au-delà (une unité est
+/// touchée tant que la zone atteint son rayon) ; sinon pleins partout.
+#[allow(clippy::too_many_arguments)]
+pub fn area_damage_with(w: &mut World, x: i32, y: i32, r: i32, dmg: i32, owner: u8, mask: u8, all: bool, falloff: bool) {
     let team = w.team_of(owner);
     let r = r.max(32);
     let r2 = (r as i64) * (r as i64);
@@ -1132,8 +1139,8 @@ pub fn area_damage(w: &mut World, x: i32, y: i32, r: i32, dmg: i32, owner: u8, m
             let rr = r + crate::ameliorations::radius(units, o);
             let d2 = dist2(x, y, units.x[o], units.y[o]);
             if d2 <= (rr as i64) * (rr as i64) {
-                let falloff = if all { (dmg as i64 * (2 * r2 - d2.min(r2)) / (2 * r2)) as i32 } else { dmg };
-                hits.push((o, falloff));
+                let d = if falloff { (dmg as i64 * (2 * r2 - d2.min(r2)) / (2 * r2)) as i32 } else { dmg };
+                hits.push((o, d));
             }
         });
     }
@@ -1158,8 +1165,8 @@ pub fn area_damage(w: &mut World, x: i32, y: i32, r: i32, dmg: i32, owner: u8, m
         let ny = y.clamp(bb.y * TILE, (bb.y + bhh) * TILE);
         let d2 = dist2(x, y, nx, ny);
         if d2 <= r2 {
-            let falloff = if all { (dmg as i64 * (2 * r2 - d2.min(r2)) / (2 * r2)) as i32 } else { dmg };
-            bh.push((b, falloff));
+            let d = if falloff { (dmg as i64 * (2 * r2 - d2.min(r2)) / (2 * r2)) as i32 } else { dmg };
+            bh.push((b, d));
         }
     });
     // petits éléments : tapis et bras
@@ -1350,7 +1357,8 @@ fn impact(w: &mut World, p: &Projectile) {
         if wd.proj == Proj::Spit {
             crate::essaim::spill_from(w, p.weapon, p.owner, p.tx, p.ty);
         }
-        area_damage(w, p.tx, p.ty, p.aoe, p.dmg, p.owner, wd.mask, false);
+        // crachat du cracheur : plein effet au point d'impact, moitié autour (voir races.md)
+        area_damage_with(w, p.tx, p.ty, p.aoe, p.dmg, p.owner, wd.mask, false, is_spitter_weapon(p.weapon));
         stun_area(w, p.owner, p.weapon as usize, p.tx, p.ty);
         return;
     }

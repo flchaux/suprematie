@@ -536,7 +536,7 @@ pub const WEAPONS: [WeaponDef; 173] = [
     // ----- Souche (voir souche.rs) : morsures et crachats -----
     w!(120, 18, 30, Spit, 18, 128, M_SURF | M_AIR),                     // 62 crachat de la Reine
     w!(15, 1, 14, Bite, 0, 0, M_LAND),                                  // 63 rongeur
-    w!(42, 14, 50, Spit, 16, 320, M_SURF, min_range: 4),                // 64 cracheur (acide en cloche ; recrue, voir W_SPITTER_VET)
+    w!(36, 14, 50, Spit, 16, 192, M_SURF, min_range: 4),                // 64 cracheur (acide en cloche ; recrue, voir W_SPITTER_VET)
     w!(84, 2, 24, Bite, 0, 0, M_LAND),                                 // 65 carapace
     w!(6, 7, 80, Spit, 30, 0, M_LAND, stun: 50),                        // 66 liane : enlace et immobilise
     w!(40, 22, 18, Spit, 30, 0, M_SURF | M_AIR),                        // 67 épine (défense)
@@ -633,11 +633,11 @@ pub const WEAPONS: [WeaponDef; 173] = [
     w!(40, 36, 80, TwinLaser, 0, 64, M_SURF, sustain: 40),              // 148 tourelle laser : double laser continu (2 s)
     // cracheur vétéran : la même arme, 1 case de portée de plus par niveau, toujours moins que la tourelle légère
     // (22 cases ; voir spitter_weapon)
-    w!(42, 15, 50, Spit, 16, 320, M_SURF, min_range: 4),                // 149 cracheur, niveau 1
-    w!(42, 16, 50, Spit, 16, 320, M_SURF, min_range: 4),                // 150 cracheur, niveau 2
-    w!(42, 17, 50, Spit, 16, 320, M_SURF, min_range: 4),                // 151 cracheur, niveau 3
-    w!(42, 18, 50, Spit, 16, 320, M_SURF, min_range: 4),                // 152 cracheur, niveau 4
-    w!(42, 19, 50, Spit, 16, 320, M_SURF, min_range: 4),                // 153 cracheur, niveau 5
+    w!(36, 15, 50, Spit, 16, 192, M_SURF, min_range: 4),                // 149 cracheur, niveau 1
+    w!(36, 16, 50, Spit, 16, 192, M_SURF, min_range: 4),                // 150 cracheur, niveau 2
+    w!(36, 17, 50, Spit, 16, 192, M_SURF, min_range: 4),                // 151 cracheur, niveau 3
+    w!(36, 18, 50, Spit, 16, 192, M_SURF, min_range: 4),                // 152 cracheur, niveau 4
+    w!(36, 19, 50, Spit, 16, 192, M_SURF, min_range: 4),                // 153 cracheur, niveau 5
     // droïde roulant des Transhumants (déployé) : laser simple d'origine, puis ses améliorations d'arme
     w!(48, 16, 12, Blaster, 45, 0, M_SURF),                             // 154 droïde roulant nomade : laser simple
     w!(48, 16, 14, Blaster, 45, 0, M_SURF, salvo: 2),                   // 155 droïde roulant nomade : canons jumelés
@@ -1850,7 +1850,7 @@ pub static UNITS: [UnitDef; 135] = [
     UnitDef { key: "queen", name: "Reine", hp: 10000, speed: 18, radius: 220, weapons: &[62], vision: 26, factory: FactoryKind::None, build_power: 15, tier: 0, commander: true, bio: true, race: RACE_SOUCHE, ..UD },
     UnitDef { key: "sower", name: "Semeur", hp: 175, speed: 34, radius: 90, cost: &[(SEVE, 21), (SELS, 4)], build: 6, build_power: 10, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
     UnitDef { key: "gnawer", name: "Rongeur", hp: 160, speed: 44, radius: 90, weapons: &[63], vision: 18, cost: &[(SEVE, 18), (SELS, 3)], build: 4, bio: true, race: RACE_SOUCHE, litter: 6, ..UD },
-    UnitDef { key: "spitter", name: "Cracheur", hp: 150, speed: 26, radius: 130, weapons: &[64], vision: 22, cost: &[(SEVE, 35), (SELS, 14)], build: 8, tech: T_S_SPITTERS, tier: 2, bio: true, race: RACE_SOUCHE, litter: 4, ..UD },
+    UnitDef { key: "spitter", name: "Cracheur", hp: 150, speed: 26, radius: 130, weapons: &[64], vision: 22, cost: &[(SEVE, 42), (SELS, 17)], build: 8, tech: T_S_SPITTERS, tier: 2, bio: true, race: RACE_SOUCHE, litter: 4, ..UD },
     UnitDef { key: "shell", name: "Carapace", hp: 1540, speed: 26, radius: 200, weapons: &[65], cost: &[(SEVE, 84), (SELS, 28)], build: 14, tech: T_S_SHELLS, tier: 3, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
     UnitDef { key: "vine", name: "Liane", hp: 315, speed: 30, radius: 120, weapons: &[66], cost: &[(SEVE, 42), (SELS, 11)], build: 8, tech: T_S_VINES, tier: 2, bio: true, race: RACE_SOUCHE, litter: 4, ..UD },
     UnitDef { key: "membrane", name: "Planeur à membranes", layer: Layer::Air, hp: 280, speed: 110, radius: 160, weapons: &[68], vision: 26, cost: &[(SEVE, 49), (SELS, 18)], build: 10, tech: T_S_MEMBRANES, tier: 3, altitude: 1792, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
