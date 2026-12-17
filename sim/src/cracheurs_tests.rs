@@ -121,3 +121,63 @@ fn one_volley_of_spitters_no_longer_razes_a_factory_building() {
         assert!(bdef(kind).hp > 8 * hit, "{} : {} PV", bdef(kind).key, bdef(kind).hp);
     }
 }
+
+/// Zone dégressive : le crachat frappe à plein là où il tombe, à moitié autour (avant : 42 dégâts pleins dans 1,25 case
+/// plus le rayon de la cible, si bien qu'un crachat valait autant de coups que de chars serrés autour du point visé).
+#[test]
+fn the_spit_hurts_its_target_fully_and_its_neighbours_by_half() {
+    let mut w = world();
+    let sp = w.spawn_unit(U_SPITTER, 0, 100 * TILE, 100 * TILE);
+    let a = w.spawn_unit(U_LIGHT_TANK, 1, 110 * TILE, 100 * TILE);
+    let b = w.spawn_unit(U_LIGHT_TANK, 1, 110 * TILE, 101 * TILE);
+    for id in [a, b] {
+        let t = w.unit(id).unwrap();
+        w.units.cold[t].stun = 10_000;
+    }
+    let full = w.units.hp[w.unit(a).unwrap()];
+    let cmd = [6, crate::orders::O_ATTACK, 0, 0, a as i32, 1, sp as i32];
+    w.step(&cmd);
+    let lost = |w: &World, id: u32| full - w.units.hp[w.unit(id).unwrap()];
+    for _ in 0..400 {
+        w.step(&[]);
+        if lost(&w, a) > 0 {
+            break;
+        }
+    }
+    let (da, db) = (lost(&w, a), lost(&w, b));
+    let hit = crate::familles::apply(W_SPITTER, crate::familles::Cat::Blinde, WEAPONS[W_SPITTER as usize].dmg);
+    assert!(da >= hit * 9 / 10, "la cible : {da} (coup plein {hit})");
+    assert!(db > 0 && db <= da / 2 + 1, "le voisin à une case : {db}, la cible {da}");
+}
+
+fn line_up(w: &mut World, kind: u16, owner: u8, n: i32, x0: i32, cols: i32) -> Vec<u32> {
+    (0..n).map(|k| w.spawn_unit(kind, owner, (x0 + (k % cols) * 2) * TILE, (80 + (k / cols) * 2) * TILE)).collect()
+}
+
+fn order_move(owner: i32, ids: &[u32], x: i32, y: i32, out: &mut Vec<i32>) {
+    let mut c = vec![0, crate::orders::O_MOVE, owner, 2, x * TILE, y * TILE, ids.len() as i32];
+    for &id in ids {
+        c.extend([id as i32, x * TILE, y * TILE]);
+    }
+    c[0] = c.len() as i32 - 1;
+    out.extend(c);
+}
+
+/// En bataille : douze cracheurs recrues et vingt-quatre robots de ligne marchent les uns sur les autres. Avant, les
+/// cracheurs gagnaient (six survivants, plus un robot) ; désormais les robots l'emportent.
+#[test]
+fn a_dozen_spitters_no_longer_beat_twice_as_many_line_robots() {
+    let mut w = world();
+    let sp = line_up(&mut w, U_SPITTER, 0, 12, 80, 8);
+    let rb = line_up(&mut w, U_LINE_ROBOT, 1, 24, 125, 8);
+    let mut cmd = vec![];
+    order_move(1, &rb, 86, 95, &mut cmd);
+    order_move(0, &sp, 128, 88, &mut cmd);
+    w.step(&cmd);
+    for _ in 0..2400 {
+        w.step(&[]);
+    }
+    let alive = |v: &[u32]| v.iter().filter(|&&i| w.unit(i).is_some()).count();
+    assert_eq!(alive(&sp), 0, "cracheurs restants");
+    assert!(alive(&rb) >= 6, "robots restants : {}", alive(&rb));
+}
