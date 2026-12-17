@@ -25,6 +25,7 @@ import { updateFerries } from "./clientFerries.ts";
 import { GS_COUNT, GS_CSS, countStates, machineCause, machineState } from "../render/bottlenecks.ts";
 import { economyCause, plateOf, ROLE_CSS } from "../render/economy.ts";
 import { updateAmbience } from "./clientAmbience.ts";
+import { ecoRates } from "./clientEcoRates.ts";
 
 // mode test : pas de rendu 3D (tests automatisés dans Chrome sans GPU)
 const NORENDER = new URLSearchParams(location.search).has("norender");
@@ -84,6 +85,7 @@ export function loop(gc: GameClient, now: number): void {
   const myTeam = gc.frame?.players[ui.me]?.team ?? -1;
   if (!NORENDER) {
     sc.render(gc.frame, alpha, ui.me, myTeam, gc.selected, dt, ui.spectator, ui.fog);
+    ecoRates(gc, sc, now);
     if (!paused) heavySteps(gc);
   }
   updateAmbience(gc, now, paused);

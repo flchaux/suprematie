@@ -502,14 +502,7 @@ pub fn grow(w: &mut World, b: usize) {
         return;
     }
     let def = bdef(kind);
-    let mut speed = 2; // tiers : croissance 1,5 fois plus lente qu'un chantier de puissance 10
-    if has(w, owner, T_S_FERTILITY) {
-        speed = 3;
-    }
-    // Reine enracinée : les organes de son réseau poussent plus vite
-    let royal = if w.buildings[b].net != 0 && crate::essaim::royal_net(w, owner) == w.buildings[b].net { crate::essaim::q_grow(w, owner) as u64 } else { 100 };
-    let work = def.build.max(1) as u64 * 20 * 3;
-    let delta = ((GROW_PERIOD as u64 * speed * BUILD_FULL as u64 * w.players[owner as usize].build_mult.max(1) as u64 / 100 * royal / 100) / work).max(1) as u32;
+    let delta = grow_delta(w, b);
     let bb = &w.buildings[b];
     let p2 = (bb.build + delta).min(BUILD_FULL);
     let net = bb.net;
@@ -534,6 +527,35 @@ pub fn grow(w: &mut World, b: usize) {
     bb.build = p2;
     if p2 >= BUILD_FULL {
         buildings::complete_building(w, b);
+    }
+}
+
+/// Avancement d'un organe en chantier à chaque passage de `grow` (toutes les GROW_PERIOD ticks), sur BUILD_FULL.
+fn grow_delta(w: &World, b: usize) -> u32 {
+    let (kind, owner) = (w.buildings[b].kind, w.buildings[b].owner);
+    let def = bdef(kind);
+    let mut speed = 2; // tiers : croissance 1,5 fois plus lente qu'un chantier de puissance 10
+    if has(w, owner, T_S_FERTILITY) {
+        speed = 3;
+    }
+    // Reine enracinée : les organes de son réseau poussent plus vite
+    let royal = if w.buildings[b].net != 0 && crate::essaim::royal_net(w, owner) == w.buildings[b].net { crate::essaim::q_grow(w, owner) as u64 } else { 100 };
+    let work = def.build.max(1) as u64 * 20 * 3;
+    ((GROW_PERIOD as u64 * speed * BUILD_FULL as u64 * w.players[owner as usize].build_mult.max(1) as u64 / 100 * royal / 100) / work).max(1) as u32
+}
+
+/// Ce que tire de son réseau un organe en chantier qui pousse, en centièmes par minute, ajouté à `cons` (vue
+/// économique, zone_eco::souche_rates) : son prix (distance comprise) au rythme de `grow`. Rien pour une graine-mère
+/// ou un forage, qui ne poussent pas ainsi.
+pub fn grow_rates(w: &World, b: usize, cons: &mut [u64; NUM_ITEMS]) {
+    let bb = &w.buildings[b];
+    if bb.complete() || bb.kind == B_SEED_HEART || bb.kind == B_BOREHOLE {
+        return;
+    }
+    let delta = grow_delta(w, b) as u64;
+    let far = far_of(bb);
+    for &(it, n) in bdef(bb.kind).cost {
+        cons[it as usize] += far_cost(n, far) as u64 * delta * 100 * 1200 / (GROW_PERIOD as u64 * BUILD_FULL as u64);
     }
 }
 

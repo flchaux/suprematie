@@ -14,6 +14,8 @@ import type { LogiLayout } from "../render/logiNet.ts";
 import type { GameScene } from "../render/scene.ts";
 import type { GfxSettings } from "../render/gfx.ts";
 import type { MapData } from "../render/terrain.ts";
+import type { EcoLabels } from "../render/ecoLabels.ts";
+import type { RateEntry } from "../render/ecoRates.ts";
 import { ui } from "./state.svelte.ts";
 import { say, setVoiceEnabled } from "../audio/voice.ts";
 import { setVolume } from "../audio/sound.ts";
@@ -242,6 +244,14 @@ export class GameClient {
   terraFor: unknown = null;
   lastSoil = 0;
   soilFor: unknown = null;
+  /** Souche, vue économique : étiquettes des débits, débits reçus, dernière demande, demande en cours, côté du carré de
+   * regroupement, regroupement à refaire (clientEcoRates.ts) */
+  ecoLabels: EcoLabels | null = null;
+  ecoEntries: RateEntry[] | null = null;
+  ecoAt = 0;
+  ecoPending = false;
+  ecoCell = 0;
+  ecoDirty = false;
   lootTimer = 0;
 
   // ---------- clientNet.ts : réseau, salon, envoi des ordres, pause, vitesse, menu de partie ----------

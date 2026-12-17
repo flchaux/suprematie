@@ -303,6 +303,13 @@ pub extern "C" fn zone_economy(player: i32, tx: i32, ty: i32) -> *const u8 {
     set_out_bytes(s.into_bytes())
 }
 
+/// Débits de chaque bâtiment de la Souche, pour la vue économique (voir zone_eco::souche_rates).
+#[no_mangle]
+pub extern "C" fn souche_rates(player: i32) -> *const u8 {
+    let v = with_world(|w| zone_eco::souche_rates(w, player), Vec::new());
+    set_out_i32(&v)
+}
+
 /// Chemin de tapis du tapis `r` (double clic) : références des tapis, voir belts::belt_path.
 #[no_mangle]
 pub extern "C" fn belt_path(r: u32) -> *const u8 {

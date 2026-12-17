@@ -87,7 +87,7 @@ fn egg_aid(mult: u32) -> u32 {
 }
 
 /// Couveuse de l'œuf, si elle vit encore.
-fn mother(w: &World, s: usize) -> Option<usize> {
+pub fn mother(w: &World, s: usize) -> Option<usize> {
     w.building(w.units.cold[s].parent).filter(|&b| w.buildings[b].owner == w.units.owner[s])
 }
 
