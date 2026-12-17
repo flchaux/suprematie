@@ -12,6 +12,9 @@
 //!   alentour, WELL_MAX au plus, aide des semeurs comprise. Ce qu'il tire est pris aux mailles les plus riches de son
 //!   disque (`World::drawn`, sauvegardé) : un puits épuise les nappes et l'eau libre autour de lui, et deux puits
 //!   voisins se partagent la même eau. Il ne tire pas ce que son réseau, plein, ne pourrait pas garder.
+//! - Zones partagées (`share_at`) : chaque maille de son disque est partagée à parts égales entre les puits finis (de
+//!   tous les joueurs) dont le disque la contient ; le débit d'un puits est réduit d'autant. Dix puits collés sur une
+//!   côte ne tirent pas plus qu'un seul : il faut les écarter (WELL_SPREAD cases d'un centre à l'autre).
 //! - Usages : l'entretien des organismes (`upkeep`, voir plus bas), et les frondaisons, dont la consommation se règle
 //!   de 0 à 200 % (`leaf_water`, 0 au départ) : LEAF_WATER centièmes par seconde à 100 %, +50 % de vitesse ; elles ne
 //!   boivent pas tant que l'armée manque d'eau. Les œufs ne paient plus d'eau (leur prix n'en a plus).
@@ -40,7 +43,7 @@ const PER_LEVEL: u32 = 70;
 pub const PER_WATER_TILE: u32 = 400;
 /// Rayon (mailles) où un puits tire son eau, débit au plus (centièmes par seconde) et eau alentour par centième.
 pub const WELL_R: i32 = 3;
-pub const WELL_MAX: u32 = 50;
+pub const WELL_MAX: u32 = 60;
 pub const WELL_DIV: u32 = 200;
 /// Forage : temps de creusage (s) pour un ouvrier de puissance 10 ; durée de la construction du puits (s).
 pub const BOREHOLE_BUILD: u16 = 30;
@@ -262,16 +265,75 @@ pub fn available(w: &World, x: i32, y: i32) -> u32 {
     disc(w, x, y).into_iter().map(|c| remaining(w, c)).sum()
 }
 
-/// Débit (centièmes d'eau par seconde) d'un puits centré en (x, y), sans l'aide des semeurs.
+/// Débit (centièmes d'eau par seconde) d'un puits centré en (x, y), sans l'aide des semeurs ni le partage de sa zone
+/// avec ses voisins (`share_at`).
 pub fn rate_at(w: &World, x: i32, y: i32) -> u32 {
     (available(w, x, y) / WELL_DIV).min(WELL_MAX)
+}
+
+/// Rayon du disque d'un puits (sous-unités, d'un centre à l'autre des mailles qu'il contient).
+const DISC_R: i32 = (WELL_R * CELL + CELL / 2) * TILE;
+/// Écart (cases) entre deux puits au-delà duquel leurs zones ne se chevauchent plus.
+pub const WELL_SPREAD: i32 = 2 * (WELL_R * CELL + CELL / 2) + CELL;
+
+/// Part (‰) de la zone d'un puits centré en (x, y) qui lui revient : chaque maille de son disque est partagée à parts
+/// égales entre lui et les puits finis (de tous les joueurs, sauf le bâtiment `own` lui-même) dont le disque la
+/// contient. 1000 pour un puits seul ; deux puits au même endroit, 500 chacun.
+pub fn share_at(w: &World, x: i32, y: i32, own: usize) -> u32 {
+    // puits voisins : un puits fait 2 × 2 cases, une case sur deux en x et en y suffit pour le trouver
+    let reach = 2 * DISC_R / TILE + CELL;
+    let (tx, ty) = (x / TILE, y / TILE);
+    let mut near: Vec<usize> = Vec::new();
+    let mut gy = (ty - reach).max(0) & !1;
+    while gy <= (ty + reach).min(w.map.h - 1) {
+        let mut gx = (tx - reach).max(0) & !1;
+        while gx <= (tx + reach).min(w.map.w - 1) {
+            if let Some(o) = (w.map.occ[w.map.idx(gx, gy)] as usize).checked_sub(1) {
+                let ob = &w.buildings[o];
+                if o != own && ob.alive && ob.kind == B_WELL && ob.complete() && !near.contains(&o) {
+                    near.push(o);
+                }
+            }
+            gx += 2;
+        }
+        gy += 2;
+    }
+    if near.is_empty() {
+        return 1000;
+    }
+    near.sort_unstable();
+    let centers: Vec<(i32, i32)> = near.iter().map(|&o| w.buildings[o].center()).filter(|&(ox, oy)| dist2(ox, oy, x, y) <= (2 * DISC_R as i64).pow(2)).collect();
+    let cells = disc(w, x, y);
+    if centers.is_empty() || cells.is_empty() {
+        return 1000;
+    }
+    let gw = grid(w).0;
+    let r2 = (DISC_R as i64).pow(2);
+    let mut sum = 0u32;
+    for &c in &cells {
+        let (gx, gy) = (c as i32 % gw, c as i32 / gw);
+        let (mx, my) = (gx * CELL * TILE + CELL * TILE / 2, gy * CELL * TILE + CELL * TILE / 2);
+        let k = 1 + centers.iter().filter(|&&(ox, oy)| dist2(mx, my, ox, oy) <= r2).count() as u32;
+        sum += 1000 / k;
+    }
+    sum / cells.len() as u32
+}
+
+/// Débit (centièmes d'eau par seconde) d'un puits au forage ou au puits `b`, partage de sa zone compris, sans l'aide
+/// des semeurs ; pour un forage, ce que tirerait un puits construit dessus.
+pub fn well_rate(w: &World, b: usize) -> u32 {
+    let (cx, cy) = w.buildings[b].center();
+    let r = rate_at(w, cx, cy);
+    if r == 0 {
+        return 0;
+    }
+    r * share_at(w, cx, cy, b) / 1000
 }
 
 /// Débit d'un puits au forage ou au puits `b`, en ‰ du plus fort (WELL_MAX), sans l'aide des semeurs : sa teinte dans
 /// la scène (tampon de rendu).
 pub fn view(w: &World, b: usize) -> i32 {
-    let (cx, cy) = w.buildings[b].center();
-    (rate_at(w, cx, cy) * 1000 / WELL_MAX).min(1000) as i32
+    (well_rate(w, b) * 1000 / WELL_MAX).min(1000) as i32
 }
 
 /// Forage creusé du joueur, d'emprise posée en (x, y), sans construction de puits en cours : là où l'on pose un puits.
@@ -305,7 +367,7 @@ pub fn tick_well(w: &mut World, b: usize) {
     }
     let (cx, cy) = bb.center();
     let aid = crate::aide::mult(w, b) as u64;
-    let rate = rate_at(w, cx, cy) as u64 * aid / 1000;
+    let rate = well_rate(w, b) as u64 * aid / 1000;
     let bb = &mut w.buildings[b];
     let sum = bb.progress as u64 + rate * 1000;
     bb.progress = (sum % crate::soil::YIELD_UNIT) as u32;
@@ -371,8 +433,9 @@ pub fn info(w: &World, b: usize) -> String {
         B_BOREHOLE | B_WELL => {
             let (cx, cy) = bb.center();
             let aid = if bb.kind == B_WELL && bb.complete() { crate::aide::mult_now(w, b) } else { 1000 };
-            let rate = rate_at(w, cx, cy) as u64 * aid as u64 / 1000;
-            format!(",\"well\":{{\"rate\":{},\"avail\":{},\"max\":{}}}", rate, available(w, cx, cy), WELL_MAX)
+            let rate = well_rate(w, b) as u64 * aid as u64 / 1000;
+            let share = share_at(w, cx, cy, b);
+            format!(",\"well\":{{\"rate\":{},\"avail\":{},\"max\":{},\"share\":{}}}", rate, available(w, cx, cy), WELL_MAX, share)
         }
         B_LEAVES if bb.complete() => {
             let pct = leaf_pct(bb);
