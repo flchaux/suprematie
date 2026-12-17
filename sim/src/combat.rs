@@ -915,7 +915,7 @@ pub fn collect_shields(w: &mut World) {
 /// ou venu du ciel (`from_air` : un avion ou une bombe au-dessus de la bulle la heurte aussi). `src` : le tireur
 /// (une bulle réfléchissante lui renvoie une part du coup, voir bouclier::reflect).
 #[allow(clippy::too_many_arguments)]
-fn shield_absorb(w: &mut World, team: u8, x0: i32, y0: i32, tx: i32, ty: i32, dmg: i32, from_air: bool, src: u32) -> bool {
+pub(crate) fn shield_absorb(w: &mut World, team: u8, x0: i32, y0: i32, tx: i32, ty: i32, dmg: i32, from_air: bool, src: u32) -> bool {
     for i in 0..w.shields.len() {
         let (sx, sy, r, st, rf) = w.shields[i];
         if st == team {
@@ -925,7 +925,12 @@ fn shield_absorb(w: &mut World, team: u8, x0: i32, y0: i32, tx: i32, ty: i32, dm
         if dist2(sx, sy, tx, ty) <= r2 && (from_air || dist2(sx, sy, x0, y0) > r2) {
             let down = if let Some(u) = w.unit(rf) {
                 let pause = crate::bouclier::unit_recharge(w.units.kind[u], w.units.cold[u].mods).1;
+                let (ark, tick) = (w.units.kind[u] == U_ARK, w.tick);
                 let c = &mut w.units.cold[u];
+                // la bulle de l'Arche encaisse : l'Arche est au combat (régénération suspendue, races::commander_regen)
+                if ark {
+                    c.hurt_at = tick;
+                }
                 let taken = dmg.min(c.shield.max(0));
                 c.shield -= dmg;
                 let broke = if c.shield <= 0 {
@@ -965,13 +970,14 @@ pub fn damage_unit(w: &mut World, s: usize, dmg: i32, attacker: u8) {
         return;
     }
     let mut dmg = armor(w, s, dmg);
-    if w.units.kind[s] == U_COMMANDER {
+    // robot de commandement, Arche : un coup, même pris par le bouclier du robot, suspend leur régénération
+    // (races::commander_regen ; la bulle de l'Arche : shield_absorb)
+    if dmg > 0 && matches!(w.units.kind[s], U_COMMANDER | U_ARK) {
         let tick = w.tick;
+        w.units.cold[s].hurt_at = tick;
+    }
+    if w.units.kind[s] == U_COMMANDER {
         let c = &mut w.units.cold[s];
-        // un coup, même pris par son bouclier, suspend sa régénération (races::commander_regen)
-        if dmg > 0 {
-            c.hurt_at = tick;
-        }
         if c.shield > 0 && c.shield_down == 0 {
             let a = dmg.min(c.shield);
             c.shield -= a;
