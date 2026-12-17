@@ -8,7 +8,8 @@
 // de mer en anneaux, le léviathan un monstre à nageoires, le béhémoth une montagne à faux.
 //
 // Pivots : pattes « jambe… » ; « tourelle » (faisceau du dard, tête de la murène et du léviathan, torse du
-// béhémoth) ; anneaux « ondule… » de la murène. Le frelon et la nourrice n'ont ni tourelle ni ailes animées.
+// béhémoth) ; anneaux « ondule… » de la murène ; bras-faux « coup|… » et gueule « croc|… » du béhémoth (coup de
+// griffes). Le frelon et la nourrice n'ont ni tourelle ni ailes animées.
 import type { ColorName, Model, Part, Vec3 } from "./types.ts";
 import { D, type M3, Rx, Ry, Rz, add, along, app, bille, blob, corne, effile, eul, frame, lame, mandibules, mul, pattePivots, plaque, pol, quatrePattes, r3, respire, sixPattes, sub, unit, V, vivants, yeux } from "./souche.ts";
 
@@ -600,15 +601,23 @@ function grandeFaux(L: number, W: number, curve: number, n = 6): Prof {
   }
   return [...bot, ...top.slice(0, n).reverse()];
 }
-/** Bras-faux (porté par la « tourelle ») : bras, coude à éperon, avant-bras, faux d'os géante à dos dentelé. */
+/**
+ * Bras-faux, portés par le haut du corps : bras, coude à éperon, avant-bras, faux d'os géante à dos dentelé. Pivot de
+ * frappe à l'épaule (« coup|1,∓0.5,0,40#faux_… », render/entities/units.ts) : à chaque coup de griffes, le bras
+ * s'abat de 40° vers l'avant et vers l'intérieur, la pointe de la faux jusqu'au sol devant lui, puis se relève.
+ */
+const FAUX_DEG = 40;
 function faux(side: 1 | -1): Part[] {
   const X = (v: Vec3): Vec3 => [v[0] * side, v[1], v[2]];
   const ep = X([1.2, 4.1, 1.1]), co = X([2.75, 4.95, 0.5]), po = X([3.2, 4.85, 1.9]);
   const m = frame(X([-0.05, -0.62, 0.8]), X([-0.85, -0.52, -0.25]));
   const L = 3.6;
   const at = (x: number, y: number, z = 0): Vec3 => add(po, app(m, [x, y, z * side]));
-  const b = { parent: "tourelle" };
+  // (axe de l'autre côté : le miroir d'une rotation autour de (1, -0,5, 0) est la même rotation autour de (1, 0,5, 0))
+  const name = `coup|1,${-0.5 * side},0,${FAUX_DEG}#faux_${side > 0 ? "d" : "g"}`;
+  const b = { parent: name };
   return [
+    { use: "axe", pos: ep, pivot: name } as Part,
     ...effile([ep, co, po, add(po, sub(po, co), 0.12)], 0.46, 0.3, "black", b, undefined, 7).slice(0, -1),
     bille(0.52, co, 1, "black", b),
     plaque(0.66, add(add(ep, sub(co, ep), 0.5), [0, 0.3, 0]), X([0.1, 1, -0.2]), sub(co, ep), [0.85, 0.34, 1.15], "faction", b),
@@ -680,10 +689,15 @@ const behemoth: Model = {
     epine([0, 4.2, 3.65], [0, 0.9, 1], 0.2, 0.95, "dry", { parent: "tourelle" }),
     yeux(0.46, 4.05, 3.6, 0.13, "amber", { parent: "tourelle" }),
     yeux(0.6, 3.9, 3.3, 0.1, "amber", { parent: "tourelle" }),
-    // gueule à mandibules multiples
+    // gueule à mandibules multiples : au coup de griffes, les grandes mandibules s'écartent et la mâchoire basse
+    // (deux paires) s'abaisse (pivots « croc|… » de la tête, render/creatures.ts)
     bille(0.46, [0, 3.45, 3.6], [1.15, 0.9, 1], "acid", { parent: "tourelle" }),
-    ...([[0.56, 3.7, 3.5, 1.35, 0.42], [0.46, 3.36, 3.55, 1.1, 0.36], [0.22, 3.1, 3.5, 0.9, 0.28]] as [number, number, number, number, number][]).map(([x, y, z, L, W], i): Part =>
-      lame([x, y, z], [0.45 - i * 0.16, 0.1 - i * 0.32, 1], [-1, 0.25 * i, 0], L, W, 0.5, 0.13, "dry", { parent: "tourelle", mirror: true, fine: i === 2 })),
+    ...mandibules("gueule", 32, [0.56, 3.7, 3.5], [0.45, 0.1, 1], 1.35, 0.42, 0.5, 0.13, "dry", true),
+    { use: "axe", pos: [0, 3.36, 3.5], pivot: "croc|x,24,tete#gueule_bas" } as Part,
+    ...([[0.46, 3.36, 3.55, 1.1, 0.36], [0.22, 3.1, 3.5, 0.9, 0.28]] as [number, number, number, number, number][]).map(([x, y, z, L, W], j): Part => {
+      const i = j + 1;
+      return lame([x, y, z], [0.45 - i * 0.16, 0.1 - i * 0.32, 1], [-1, 0.25 * i, 0], L, W, 0.5, 0.13, "dry", { parent: "croc|x,24,tete#gueule_bas", mirror: true, fine: i === 2 });
+    }),
     epine([0.2, 3.66, 3.95], [0.05, -1, 0.35], 0.1, 0.5, "dry", { parent: "tourelle", mirror: true, fine: true }, 4),
   ],
 };

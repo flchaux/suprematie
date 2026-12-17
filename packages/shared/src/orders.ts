@@ -100,6 +100,8 @@ export const O = {
   ADMIN_SPAWN: 91,
   /** administration : détruire des unités ou des bâtiments de n'importe quel joueur : [n, réf.…] */
   ADMIN_DESTROY: 92,
+  /** administration : invasions de tripodes actives ou coupées pour toute la partie : [1 actives, 0 coupées] */
+  ADMIN_INVASIONS: 94,
   KIT_SET: 67,
   KIT_ACTIVE: 68,
   KIT_APPLY: 69,
@@ -471,9 +473,13 @@ export function adminSpawn(kind: number, owner: number, x: number, y: number, n:
 export function adminDestroy(refs: number[]): Cmd {
   return [O.ADMIN_DESTROY, refs.length, ...refs.map((r) => r | 0)];
 }
+/** Administration : invasions de tripodes actives (`on`) ou coupées, pour toute la partie (sim : invasion::set_enabled). */
+export function adminInvasions(on: boolean): Cmd {
+  return [O.ADMIN_INVASIONS, on ? 1 : 0];
+}
 /** Ordre d'administration : le serveur ne le laisse passer que de l'hôte de la partie, et l'annonce à tous. */
 export function isAdminCmd(cmd: Cmd): boolean {
-  return cmd[0] === O.ADMIN_SPAWN || cmd[0] === O.ADMIN_DESTROY;
+  return cmd[0] === O.ADMIN_SPAWN || cmd[0] === O.ADMIN_DESTROY || cmd[0] === O.ADMIN_INVASIONS;
 }
 /**
  * Le type d'unité peut-il apparaître seul (sim : admin::spawnable) ? Non pour un œuf, une chrysalide, une tourelle ou
@@ -501,6 +507,7 @@ export function adminText(cmd: Cmd, units: UnitDef[], playerName: (slot: number)
     if (b > 0) parts.push(`${b} bâtiment${b > 1 ? "s" : ""}`);
     return `détruit ${parts.length ? parts.join(" et ") : "rien"}`;
   }
+  if (cmd[0] === O.ADMIN_INVASIONS) return cmd[1] ? "rétablit les invasions de tripodes" : "coupe les invasions de tripodes";
   return null;
 }
 

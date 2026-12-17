@@ -21,7 +21,7 @@
 // peloton en repli contournent les cellules plus menacées qu'eux (`via`, paths.ts : chemins sûrs de LOUD) ; une
 // attaque va droit sur l'armée ennemie, mais contourne la faune (`around`), à tous les niveaux.
 import type { BotUnit, Cmd } from "@supreme/shared";
-import { move, moveFormation, target, O, Layer, BUILD_FULL, BClass, isFauna } from "@supreme/shared";
+import { move, moveFormation, target, O, Layer, BUILD_FULL, BClass } from "@supreme/shared";
 import { TILE, dist2, unitsNear, type ViewIndex } from "./util.ts";
 import { T, kindPowers, type Distress } from "./intel.ts";
 import { isShip } from "./navy.ts";
@@ -78,6 +78,8 @@ interface Platoon {
   switched?: number;
   /** garde partie du peloton en formation en réponse proportionnée (`answer`), et si elle a trouvé l'ennemi */
   answer?: boolean;
+  /** garde partie à l'appel de notre commandant : finie quand il n'appelle plus */
+  vip?: boolean;
   engaged?: boolean;
   /** chemin sûr (`via`) : points de passage restants vers `routeTo`, calculés au tick `routeAt` (null : aucun chemin
    * sûr ; absent : pas encore calculé) */
@@ -93,8 +95,9 @@ interface Platoon {
 }
 
 const R_LOCAL = 26; // rayon (cases) du jugement local d'un combat
-/** rayon (cases) où la faune compte dans le jugement local : la cellule du peloton et ses voisines (`localThreat`) */
-const R_FAUNA = 16;
+/** rayon (cases) où la faune compte dans le jugement local : la cellule du peloton et ses voisines (`localThreat`) ;
+ * de même autour du commandant (commander.ts, `faunaEscape`) */
+export const R_FAUNA = 16;
 /** jugement local : repli quand l'ennemi dépasse tant de fois notre puissance (en marche ; 1,9 une fois regroupé) */
 const OUTMATCHED = 1.4;
 /** réexamen de l'objectif en route (LOUD : toutes les 8 s environ) */
@@ -281,6 +284,7 @@ export class Army {
           p.since = tick;
           p.lastOrder = -1e9;
           p.answer = false;
+          p.vip = d.vip && d.player === ai.ctx.slot;
         }
       } else if (d && p.mission === "form") {
         // nos installations ou un allié : de quoi dépasser la menace, le reste continue de se former (LOUD)
@@ -302,6 +306,7 @@ export class Army {
       p.oy = vip.y;
       p.since = tick;
       p.lastOrder = -1e9;
+      p.vip = true;
       ai.log("rappel du peloton", p.id, "pour protéger le commandant");
     }
     // une grosse menace sur notre base rappelle les pelotons d'attaque proches
@@ -314,13 +319,17 @@ export class Army {
         p.oy = home.y;
         p.since = tick;
         p.lastOrder = -1e9;
+        p.vip = false;
         ai.log("rappel du peloton", p.id, "pour défendre la base");
       }
     }
     switch (p.mission) {
       case "guard": {
         const enemy = ai.enemySum(T.Surface, p.ox, p.oy, 30) + ai.enemySum(T.Air, p.ox, p.oy, 20) * 0.3;
-        if (enemy > 0) p.quiet = tick;
+        // garde du commandant : tant qu'il appelle (près d'une colonie de la faune, des bêtes restent toujours dans les
+        // cellules voisines, et la garde y restait cinq minutes : graine 8506, niveau facile)
+        const calling = p.vip && ai.board.distress.some((d) => d.vip && d.player === ai.ctx.slot && tick - d.tick < 40);
+        if (p.vip ? calling : enemy > 0) p.quiet = tick;
         // au contact : un ennemi armé tout près du peloton arrivé à son poste
         if (p.answer && !p.engaged && dist2(cx, cy, p.ox, p.oy) < (20 * TILE) ** 2 && foesNear(ai, cx, cy, 16)) p.engaged = true;
         if (tick - p.quiet > 150 || tick - p.since > 6000) {
@@ -328,6 +337,7 @@ export class Army {
           if (p.answer) this.kited(p.ox, p.oy, !!p.engaged, tick);
           if (p !== form) this.merge(p, form, us);
           form.mission = "form";
+          form.vip = false;
           form.lastOrder = -1e9;
           return;
         }
@@ -777,9 +787,8 @@ export class Army {
    * cases du nid le plus proche). Une horde qui vient au contact compte toujours.
    */
   localThreat(ai: SkirmishAI, x: number, y: number): number {
-    const fauna = ai.hostileIds.filter((i) => isFauna(ai.view.players, i));
-    if (!fauna.length) return ai.enemySum(T.Surface, x, y, R_LOCAL);
-    return ai.intel.sum(ai.hostileIds.filter((i) => !fauna.includes(i)), T.Surface, x, y, R_LOCAL) + ai.intel.sum(fauna, T.Surface, x, y, R_FAUNA);
+    if (!ai.faunaIds.length) return ai.enemySum(T.Surface, x, y, R_LOCAL);
+    return ai.intel.sum(ai.enemyIds, T.Surface, x, y, R_LOCAL) + ai.faunaSum(x, y, R_FAUNA);
   }
 
   /**
@@ -794,7 +803,7 @@ export class Army {
    * n'est pas un adversaire.
    */
   around(ai: SkirmishAI, p: Platoon, cx: number, cy: number, gx: number, gy: number, power: number, tick: number): [number, number] {
-    const fauna = ai.hostileIds.filter((i) => isFauna(ai.view.players, i));
+    const fauna = ai.faunaIds;
     if (!fauna.length) return [gx, gy];
     const fresh = !p.route || !p.routeTo || dist2(p.routeTo[0], p.routeTo[1], gx, gy) > (8 * TILE) ** 2;
     if (fresh || tick - (p.routeAt ?? 0) >= RECHECK) {

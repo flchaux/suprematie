@@ -48,6 +48,7 @@ pub mod puits;
 pub mod ponte;
 pub mod races;
 pub mod rampe;
+pub mod repli;
 pub mod ravitaillement;
 pub mod render;
 pub mod reseau_logi;
@@ -851,6 +852,8 @@ mod usines_tests;
 #[cfg(test)]
 mod nature_tests;
 #[cfg(test)]
+mod repli_tests;
+#[cfg(test)]
 mod ver_tests;
 #[cfg(test)]
 mod morsure_tests;
@@ -867,6 +870,8 @@ mod harvest_tests;
 #[cfg(test)]
 mod reparation_tests;
 #[cfg(test)]
+mod commandant_tests;
+#[cfg(test)]
 mod production_tests;
 #[cfg(test)]
 mod anciens_tests;
@@ -882,6 +887,8 @@ mod relays_tests;
 mod reseau_logi_tests;
 #[cfg(test)]
 mod separation_tests;
+#[cfg(test)]
+mod enjambe_tests;
 #[cfg(test)]
 mod pickup_tests;
 #[cfg(test)]
@@ -924,6 +931,8 @@ mod plans_tests;
 mod postures_tests;
 #[cfg(test)]
 mod canons_tests;
+#[cfg(test)]
+mod sulfateuse_tests;
 pub mod stress;
 #[cfg(test)]
 mod ameliorations_tests;

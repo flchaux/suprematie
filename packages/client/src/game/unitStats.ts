@@ -20,8 +20,10 @@ export interface WeaponStats {
   perShot: number;
   /** projectiles par salve (1 : tir simple) */
   salvo: number;
-  /** secondes entre deux tirs */
+  /** secondes entre deux tirs (arme à lancée : une fois lancée à plein) */
   every: number;
+  /** arme à lancée (sulfateuse) : secondes entre deux tirs au départ, et secondes de tir pour être lancée à plein */
+  spin?: { from: number; secs: number };
   /** dégâts par seconde, toutes les armes identiques comprises */
   dps: number;
   /** portée et portée minimale au sol (cases ; 0 : aucune) */
@@ -75,7 +77,8 @@ export function unitStats(d: GameData, kind: number, lvl = 0): UnitStats {
     const w = d.weapons[wi];
     if (!w) continue;
     const prev = byWeapon.get(wi);
-    const every = Math.max(1, w.cooldown) / TICKS_PER_SEC;
+    // (arme à lancée : cadence une fois lancée)
+    const every = Math.max(1, w.spin ? (w.fast ?? w.cooldown) : w.cooldown) / TICKS_PER_SEC;
     const perShot = w.dmg * Math.max(1, w.salvo) * Math.max(1, w.sustain);
     if (prev) {
       prev.count++;
@@ -93,6 +96,7 @@ export function unitStats(d: GameData, kind: number, lvl = 0): UnitStats {
       minRange: w.mask & M_AIR && !(w.mask & (M_LAND | M_NAVAL)) ? 0 : (w.minRange ?? 0),
       aoe: w.aoe / TILE,
       targets: targetsOf(w.mask),
+      ...(w.spin ? { spin: { from: Math.max(1, w.cooldown) / TICKS_PER_SEC, secs: w.spin / TICKS_PER_SEC } } : {}),
     });
   }
   const weapons = [...byWeapon.values()];

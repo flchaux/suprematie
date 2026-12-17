@@ -1,7 +1,8 @@
 // Lecture du tampon de rendu produit par la simulation (voir sim/src/render.rs).
 import { NATURE_TEAM } from "./data.ts";
 
-export const HEADER = 20;
+/** En-tête de l'image ; mot 20 : drapeaux de la partie (bit 0 : invasions de tripodes coupées, `invasionsOff`). */
+export const HEADER = 21;
 export const NUM_ITEMS = 33;
 /** Recherches possibles (sim/src/world.rs, `MAX_TECHS`) : mots de 32 bits des recherches acquises d'un joueur. */
 export const MAX_TECHS = 256;
@@ -109,6 +110,9 @@ export const EV = {
   /** invasion de tripodes (sim/src/invasion.rs) : (x, y, phase | rayon de la zone en cases << 4 | durée en ticks << 12,
    * masque des joueurs qui ont des unités dans la zone, ou du tueur) ; phases INVASION_PHASE */
   INVASION: 111,
+  /** une horde de la faune se replie vers son nid (sim/src/repli.rs) : (x, y du centre de la horde, joueur attaqué,
+   * bâtiments abattus | unités tuées << 16) ; ce joueur est ensuite sous trêve */
+  HORDE_RETREAT: 124,
   /** mine IEM qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine) */
   EMP: 112,
   /** mine à charge creuse qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine) ; l'explosion
@@ -137,9 +141,9 @@ export const WORM_PHASE = { WARN: 0, STRIKE: 1, DIVE: 2, DEATH: 3, CALM: 4 } as 
 /**
  * Phases de EV.INVASION : annonce (le cylindre tombe ; durée : ticks avant l'impact), impact (les tripodes se
  * déplient), départ (ils s'élèvent), un tripode abattu (durée : fragments gagnés ; masque : le tueur), invasion
- * repoussée (tous abattus).
+ * repoussée (tous abattus), annonce annulée (invasions coupées par le menu d'administration : le cylindre s'efface).
  */
-export const INVASION_PHASE = { FALL: 0, LAND: 1, LEAVE: 2, DEATH: 3, REPELLED: 4 } as const;
+export const INVASION_PHASE = { FALL: 0, LAND: 1, LEAVE: 2, DEATH: 3, REPELLED: 4, CANCEL: 5 } as const;
 
 /** Raisons de EV.LINK_FAILED (R_… dans sim/src/liaisons.rs). Détail : FULL, véhicules au plus par gare ; COST, objet |
  * quantité qui manque << 8 ; UNIT_CAP, plafond d'unités ; WAITS, liaison faite mais en attente (LINK_WAIT) ; RECHARGE,
@@ -151,6 +155,7 @@ export const LINK_MECH = { TRAIN: 0, DRONE: 1, ARMORED: 2, GATE: 3, BURROW: 4, R
  * d'arrivée ; terrier hors de tout réseau de racines, sortie sur un autre réseau, sortie qui pousse encore. */
 export const LINK_WAIT = { CUT: 0, NO_RAIL_SRC: 1, NO_RAIL_DST: 2, OFF_NET: 3, OTHER_NET: 4, GROWING: 5 } as const;
 
+/** Drapeaux d'une unité (mot 1, bits 16-23). CHARGING : saut qui se charge, ou arme à lancée qui accélère (sulfateuse du colosse, combat::spinning_up). */
 export const UF = { FIRING: 1, WORKING: 2, CHARGING: 4, STUNNED: 8, DEPLOYED: 16, SHIELD: 32, IDLE: 64, CARGO: 128 } as const;
 export const BF = { WORKING: 1, UNPOWERED: 2, STALLED: 4, ENABLED: 8, STUNNED: 16, NO_INPUT: 32, OUT_BLOCKED: 64, LOW_POWER: 128 } as const;
 
@@ -248,6 +253,8 @@ export interface Frame {
   winner: number;
   vis: Uint8Array | null;
   visW: number;
+  /** invasions de tripodes coupées par le menu d'administration (sim : `Invasion::off`) */
+  invasionsOff: boolean;
 }
 
 /** Le joueur `i` est-il la faune (joueur caché) ? */
@@ -323,6 +330,7 @@ export function parseFrame(buf: Int32Array): Frame {
     nSmokes: buf[18], smokeOff: 0,
     nParasites: buf[19], parasiteOff: 0,
     buildingsVersion: buf[9], soilN: buf[16], terraN: buf[17], winner: buf[10], vis: null, visW: buf[12],
+    invasionsOff: (buf[20] & 1) !== 0,
   };
   o += f.nUnits * UNIT_WORDS;
   f.buildingOff = o;

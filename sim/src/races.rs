@@ -21,6 +21,19 @@ pub fn is_commander(kind: u16) -> bool {
     udef(kind).commander
 }
 
+/// Régénération du robot de commandement des Industriels : ‰ de ses points de vie maximum regagnés par seconde
+/// (0,5 % : 60 PV/s sur 12 000, remis à neuf en 3 min 20 s), seulement après COMMANDER_CALM ticks sans coup reçu.
+pub const COMMANDER_REGEN: i64 = 5;
+pub const COMMANDER_CALM: u32 = 200;
+
+/// Chaque tick, robot de commandement des Industriels : une fois par seconde, hors combat, il regagne seul
+/// COMMANDER_REGEN ‰ de ses points de vie, en plus des réparations (ingénieurs, drones).
+pub fn commander_regen(w: &mut World, s: usize) {
+    if w.units.kind[s] == U_COMMANDER && w.tick.is_multiple_of(20) && w.tick.wrapping_sub(w.units.cold[s].hurt_at) >= COMMANDER_CALM {
+        crate::ameliorations::regen(w, s, COMMANDER_REGEN);
+    }
+}
+
 /// Bourse et recherches de départ selon la race (Production terrestre des Industriels, monnaies de race ; les objets de départ sont dans un dépôt des
 /// Industriels ou la soute repliée des Transhumants ; ceux de la Souche, dans son réseau).
 pub fn start_stock(p: &mut Player) {

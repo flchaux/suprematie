@@ -140,7 +140,13 @@
     {/if}
     <div class="messages" class:narrow={msgPos.narrow} style:bottom={`${msgPos.bottom + (ui.chatOpen ? 44 : 0)}px`} style:width={`${msgPos.width}px`} style:max-height={`${Math.max(0, msgPos.maxH - (ui.chatOpen ? 44 : 0))}px`}>
       {#each ui.messages.filter((m) => now - m.time < 10000) as m (m.id)}
-        <div class="msg {m.kind}"><Icon name={MSG_ICON[m.kind] ?? "flag"} size={14} /><span>{m.text}</span></div>
+        {#if m.at}
+          <!-- notification qui a un lieu : un clic y mène la caméra (game/clientView.ts, lookAt) -->
+          {@const at = m.at}
+          <button type="button" class="msg go {m.kind}" title="Aller à cet endroit" onclick={() => client.lookAt(at.x, at.z)}><Icon name={MSG_ICON[m.kind] ?? "flag"} size={14} /><span>{m.text}</span></button>
+        {:else}
+          <div class="msg {m.kind}"><Icon name={MSG_ICON[m.kind] ?? "flag"} size={14} /><span>{m.text}</span></div>
+        {/if}
       {/each}
     </div>
     {#if ui.chatOpen}
@@ -331,6 +337,9 @@
     animation: slide 0.2s ease-out;
   }
   .msg :global(.ic) { color: var(--accent); }
+  /* notification qui a un lieu : seule à prendre la souris (les autres laissent passer les clics vers la carte) */
+  .msg.go { pointer-events: auto; cursor: pointer; font: inherit; text-align: left; border: none; border-left: 2px solid var(--accent); }
+  .msg.go:hover { background: linear-gradient(90deg, rgba(20, 38, 54, 0.95), rgba(20, 38, 54, 0.7)); }
   .msg.alert { border-color: var(--bad); }
   .msg.alert :global(.ic) { color: var(--bad); }
   .msg.good { border-color: var(--good); }

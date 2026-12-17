@@ -234,8 +234,7 @@ fn machine_rates(w: &World, b: usize, prod: &mut [u64; N], cons: &mut [u64; N]) 
             prod[SELS as usize] += l.max(0) as u64 * 60;
             // eau : ce que tire un puits, ce que boit une frondaison
             if bb.kind == B_WELL {
-                let (cx, cy) = bb.center();
-                prod[EAU as usize] += crate::eau::rate_at(w, cx, cy) as u64 * crate::aide::mult_now(w, b) as u64 / 1000 * 60;
+                prod[EAU as usize] += crate::eau::well_rate(w, b) as u64 * crate::aide::mult_now(w, b) as u64 / 1000 * 60;
             } else if bb.kind == B_LEAVES {
                 cons[EAU as usize] += (crate::eau::LEAF_WATER * crate::eau::leaf_pct(bb) / 100) as u64 * 60;
             } else if bb.kind == B_GANGLION {

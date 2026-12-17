@@ -660,6 +660,12 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
             t = NONE;
         }
         w.units.cold[s].wtarget[i] = t;
+        // arme à lancée : elle accélère tant qu'elle a une cible, ralentit sans
+        let spin_max = WEAPONS[wi].spin;
+        if spin_max > 0 {
+            let c = &mut w.units.cold[s];
+            c.spin = if t == NONE { c.spin.saturating_sub(SPIN_DECAY) } else { (c.spin + 1).min(spin_max) };
+        }
         if t == NONE {
             continue;
         }
@@ -683,7 +689,7 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
             }
             continue;
         }
-        let wcd = WEAPONS[wi].cooldown;
+        let wcd = spin_cooldown(&WEAPONS[wi], w.units.cold[s].spin);
         // tir en cascade : écart minimal entre deux canons de cette arme
         let gap = wcd / (end - first) as u16;
         for k in first..end {
@@ -748,11 +754,50 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
     }
 }
 
+/// Recharge (ticks) d'un tir de l'arme `wd` à la lancée `spin` : `cooldown` à l'arrêt, `cooldown / SPIN_FAST` lancée
+/// à plein (`WeaponDef::spin` ticks de tir), en ligne droite entre les deux. Arme sans lancée : `cooldown`.
+pub fn spin_cooldown(wd: &WeaponDef, spin: u16) -> u16 {
+    if wd.spin == 0 {
+        return wd.cooldown;
+    }
+    let fast = (wd.cooldown / SPIN_FAST).max(1);
+    let k = spin.min(wd.spin) as u32;
+    wd.cooldown - ((wd.cooldown - fast) as u32 * k / wd.spin as u32) as u16
+}
+
+/// L'arme à lancée de l'unité `s` accélère-t-elle (sa sorte d'arme a une cible, l'unité n'est pas paralysée) ?
+/// Rendu : le client fait tourner la batterie au même rythme que la lancée (mot 1 de l'unité, bit 18).
+pub fn spinning_up(w: &World, s: usize) -> bool {
+    let c = &w.units.cold[s];
+    if c.stun > 0 {
+        return false;
+    }
+    let ws = udef(w.units.kind[s]).weapons;
+    let mut sort = 0;
+    for (k, &wi) in ws.iter().enumerate() {
+        if k > 0 && ws[k - 1] == wi {
+            continue;
+        }
+        if WEAPONS[wi as usize].spin > 0 {
+            return c.wtarget[sort.min(MAX_WEAPON_KINDS - 1)] != NONE;
+        }
+        sort += 1;
+    }
+    false
+}
+
+/// Arme à lancée d'une unité qui ne tire pas (paralysée, rayon de construction) : elle ralentit.
+pub fn spin_down(w: &mut World, s: usize) {
+    let c = &mut w.units.cold[s];
+    c.spin = c.spin.saturating_sub(SPIN_DECAY);
+}
+
 /// Constructeur armé dont le rayon travaille (construction, réparation, recyclage) : ses armes restent
 /// froides. Il ne vise rien et ne tire pas ; ses armes finissent de recharger.
 pub fn hold_fire(w: &mut World, s: usize) {
     let c = &mut w.units.cold[s];
     c.wtarget = [NONE; 2];
+    c.spin = c.spin.saturating_sub(SPIN_DECAY);
     for cd in c.cooldown.iter_mut().chain(c.reload.iter_mut()) {
         *cd = cd.saturating_sub(1);
     }
@@ -921,7 +966,12 @@ pub fn damage_unit(w: &mut World, s: usize, dmg: i32, attacker: u8) {
     }
     let mut dmg = armor(w, s, dmg);
     if w.units.kind[s] == U_COMMANDER {
+        let tick = w.tick;
         let c = &mut w.units.cold[s];
+        // un coup, même pris par son bouclier, suspend sa régénération (races::commander_regen)
+        if dmg > 0 {
+            c.hurt_at = tick;
+        }
         if c.shield > 0 && c.shield_down == 0 {
             let a = dmg.min(c.shield);
             c.shield -= a;
@@ -963,6 +1013,10 @@ pub fn damage_unit(w: &mut World, s: usize, dmg: i32, attacker: u8) {
         w.dead_units.push(s as u32);
         if (attacker as usize) < w.players.len() {
             w.players[attacker as usize].kills += 1;
+            // mordue par une horde de la faune : elle la compte (repli, voir repli.rs)
+            if w.team_of(attacker) == crate::nature::NATURE_TEAM && w.team_of(w.units.owner[s]) != crate::nature::NATURE_TEAM {
+                crate::repli::unit_killed(w);
+            }
         }
     }
     // carapaces d'épines : une part de la morsure revient à l'agresseur
@@ -1022,6 +1076,8 @@ pub fn damage_building(w: &mut World, b: usize, dmg: i32, attacker: u8) {
         if w.team_of(w.buildings[b].owner) != crate::nature::NATURE_TEAM {
             let (cx, cy) = w.buildings[b].center();
             crate::nature::building_killed(w, cx, cy);
+            let kind = w.buildings[b].kind;
+            crate::repli::building_razed(w, kind);
         }
     }
 }
@@ -1044,8 +1100,15 @@ fn hit_ref(w: &mut World, t: u32, dmg: i32, owner: u8, stun: u16) {
     }
 }
 
-/// Dégâts de zone. `all` : touche aussi les alliés (explosions, missiles stratégiques).
+/// Dégâts de zone. `all` : touche aussi les alliés (explosions, missiles stratégiques), avec des dégâts dégressifs.
 pub fn area_damage(w: &mut World, x: i32, y: i32, r: i32, dmg: i32, owner: u8, mask: u8, all: bool) {
+    area_damage_with(w, x, y, r, dmg, owner, mask, all, all);
+}
+
+/// Dégâts de zone. `falloff` : pleins au point d'impact, la moitié au bord de la zone et au-delà (une unité est
+/// touchée tant que la zone atteint son rayon) ; sinon pleins partout.
+#[allow(clippy::too_many_arguments)]
+pub fn area_damage_with(w: &mut World, x: i32, y: i32, r: i32, dmg: i32, owner: u8, mask: u8, all: bool, falloff: bool) {
     let team = w.team_of(owner);
     let r = r.max(32);
     let r2 = (r as i64) * (r as i64);
@@ -1076,8 +1139,8 @@ pub fn area_damage(w: &mut World, x: i32, y: i32, r: i32, dmg: i32, owner: u8, m
             let rr = r + crate::ameliorations::radius(units, o);
             let d2 = dist2(x, y, units.x[o], units.y[o]);
             if d2 <= (rr as i64) * (rr as i64) {
-                let falloff = if all { (dmg as i64 * (2 * r2 - d2.min(r2)) / (2 * r2)) as i32 } else { dmg };
-                hits.push((o, falloff));
+                let d = if falloff { (dmg as i64 * (2 * r2 - d2.min(r2)) / (2 * r2)) as i32 } else { dmg };
+                hits.push((o, d));
             }
         });
     }
@@ -1102,8 +1165,8 @@ pub fn area_damage(w: &mut World, x: i32, y: i32, r: i32, dmg: i32, owner: u8, m
         let ny = y.clamp(bb.y * TILE, (bb.y + bhh) * TILE);
         let d2 = dist2(x, y, nx, ny);
         if d2 <= r2 {
-            let falloff = if all { (dmg as i64 * (2 * r2 - d2.min(r2)) / (2 * r2)) as i32 } else { dmg };
-            bh.push((b, falloff));
+            let d = if falloff { (dmg as i64 * (2 * r2 - d2.min(r2)) / (2 * r2)) as i32 } else { dmg };
+            bh.push((b, d));
         }
     });
     // petits éléments : tapis et bras
@@ -1294,7 +1357,8 @@ fn impact(w: &mut World, p: &Projectile) {
         if wd.proj == Proj::Spit {
             crate::essaim::spill_from(w, p.weapon, p.owner, p.tx, p.ty);
         }
-        area_damage(w, p.tx, p.ty, p.aoe, p.dmg, p.owner, wd.mask, false);
+        // crachat du cracheur : plein effet au point d'impact, moitié autour (voir races.md)
+        area_damage_with(w, p.tx, p.ty, p.aoe, p.dmg, p.owner, wd.mask, false, is_spitter_weapon(p.weapon));
         stun_area(w, p.owner, p.weapon as usize, p.tx, p.ty);
         return;
     }

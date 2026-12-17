@@ -40,6 +40,18 @@ export function adminSpawnAt(c: GameClient, kind: number, owner: number, n: numb
   sfx.confirm();
 }
 
+/** Coupe les invasions de tripodes pour toute la partie, ou les rétablit si elles sont coupées. */
+export function adminToggleInvasions(c: GameClient): void {
+  const why = adminRefused(c);
+  if (why || ui.faunaSlot < 0) {
+    pushMessage(why ?? "Pas de faune dans cette partie : aucune invasion de tripodes", "alert");
+    sfx.error();
+    return;
+  }
+  send(c, Ord.adminInvasions(ui.invasionsOff));
+  sfx.confirm();
+}
+
 /** Détruit tout ce qui est sélectionné (unités et bâtiments, de n'importe quel joueur). */
 export function adminDestroySelection(c: GameClient): void {
   const why = adminRefused(c);

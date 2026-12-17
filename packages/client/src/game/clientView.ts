@@ -212,7 +212,7 @@ export function loop(gc: GameClient, now: number): void {
   // bâtiments vus sur toute la carte (minicarte) et mémoire des bâtiments ennemis, deux fois par seconde
   if (gc.frame && now - gc.mapSightAt > 500) void refreshMapSight(gc);
   syncGhosts(gc);
-  if (now - gc.lastMinimap > (sc.pings?.list.length ? 80 : 200)) {
+  if (now - gc.lastMinimap > (sc.pings?.list.length || gc.alertPings.list.length ? 80 : 200)) {
     gc.lastMinimap = now;
     drawMinimap(gc);
   }

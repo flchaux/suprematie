@@ -465,3 +465,98 @@ fn a_buried_mine_is_hidden_from_close_enemies_and_rolls_unarmed() {
     assert!(crate::combat::unit_seen(&w, team, mine));
     let _ = sower;
 }
+
+// ---------- Interrupteur du menu d'administration ----------
+
+/// Ordre d'administration du joueur 0 : invasions actives (`on`) ou coupées.
+fn switch(w: &mut World, on: bool) {
+    w.step(&[3, crate::orders::O_ADMIN_INVASIONS, 0, on as i32]);
+}
+
+#[test]
+fn switched_off_no_wave_falls_whatever_the_stages() {
+    let mut w = world();
+    group(&mut w, U_LIGHT_TANK, 0, 10, C, C);
+    switch(&mut w, false);
+    research_to(&mut w, 0, 3);
+    w.nature.invasion.next = w.tick + 1;
+    let t = w.tick + 10 * CHECK;
+    while w.tick < t {
+        w.step(&[]);
+        assert!(w.nature.invasion.landings.is_empty(), "aucune annonce, tick {}", w.tick);
+    }
+    assert!(tripods(&w).is_empty());
+    assert!(w.nature.invasion.seen.iter().all(|&n| n == 0), "aucun palier payé pendant la coupure");
+}
+
+#[test]
+fn switching_off_cancels_an_announced_wave() {
+    let mut w = world();
+    group(&mut w, U_LIGHT_TANK, 0, 10, C, C);
+    let t0 = invade_now(&mut w);
+    until(&mut w, t0 + FALL_TICKS / 2);
+    switch(&mut w, false);
+    assert!(w.nature.invasion.landings.is_empty(), "l'annonce est annulée");
+    let cancel = events(&w, EV_INVASION);
+    assert!(cancel.iter().any(|e| e[3] & 15 == PH_CANCEL), "le client efface le cylindre");
+    until(&mut w, t0 + FALL_TICKS + 50);
+    assert!(tripods(&w).is_empty(), "aucun tripode ne sort");
+}
+
+#[test]
+fn switching_off_sends_the_landed_tripods_away() {
+    let mut w = world();
+    group(&mut w, U_LIGHT_TANK, 0, 10, C, C);
+    let t0 = invade_now(&mut w);
+    until(&mut w, t0 + FALL_TICKS + UNFOLD_TICKS + 20);
+    assert!(!tripods(&w).is_empty());
+    let shards = w.players[0].shards;
+    switch(&mut w, false);
+    assert_eq!(w.nature.invasion.landings[0].state, L_LEAVE, "ils s'élèvent tout de suite");
+    steps(&mut w, LEAVE_TICKS + 2);
+    assert!(tripods(&w).is_empty(), "ils sont repartis");
+    assert!(w.nature.invasion.landings.is_empty());
+    assert_eq!(w.players[0].shards, shards, "partis, pas abattus : aucun fragment");
+}
+
+#[test]
+fn switching_back_on_counts_the_stages_crossed_meanwhile_as_paid() {
+    let mut w = world();
+    group(&mut w, U_LIGHT_TANK, 0, 10, C, C);
+    switch(&mut w, false);
+    research_to(&mut w, 0, 3);
+    w.nature.invasion.next = w.tick + 1;
+    steps(&mut w, 2 * CHECK);
+    switch(&mut w, true);
+    assert_eq!(w.nature.invasion.seen[0], 3, "paliers franchis pendant la coupure : payés");
+    steps(&mut w, 10 * CHECK);
+    assert!(w.nature.invasion.landings.is_empty(), "pas d'avalanche de vagues au rallumage");
+    // le palier suivant, lui, fait tomber une vague
+    research_to(&mut w, 0, 4);
+    steps(&mut w, 2 * CHECK);
+    assert_eq!(w.nature.invasion.landings.len(), 1, "une vague au palier suivant");
+    assert_eq!(w.nature.invasion.seen[0], 4);
+}
+
+#[test]
+fn the_switch_survives_a_snapshot() {
+    let mut w = world();
+    group(&mut w, U_LIGHT_TANK, 0, 10, C, C);
+    switch(&mut w, false);
+    research_to(&mut w, 0, 1);
+    w.nature.invasion.next = w.tick + 1;
+    let snap = crate::save::snapshot(&w);
+    let mut r = crate::save::restore(&snap).expect("relecture");
+    r.infinite_grid = w.infinite_grid;
+    r.biomes = w.biomes.clone();
+    assert_eq!(r.hash(), w.hash());
+    steps(&mut r, 3 * CHECK);
+    assert!(r.nature.invasion.landings.is_empty(), "toujours coupées après relecture");
+    // une sauvegarde du format 37 n'a pas l'interrupteur : invasions actives, et le hash le voit
+    let mut old = crate::save::restore(&crate::save::write(&w, 37, &[])).expect("relecture du format 37");
+    old.infinite_grid = w.infinite_grid;
+    old.biomes = w.biomes.clone();
+    assert_ne!(old.hash(), w.hash(), "l'interrupteur compte dans le hash");
+    steps(&mut old, 3 * CHECK);
+    assert_eq!(old.nature.invasion.landings.len(), 1, "format 37 : invasions actives");
+}

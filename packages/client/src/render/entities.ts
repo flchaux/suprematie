@@ -19,7 +19,8 @@ import * as THREE from "three/webgpu";
 import type { GameData, Frame, ModView } from "@supreme/shared";
 import { chimeraHas, frameMods, BClass, Layer, NATURE_COLOR, NATURE_TEAM, RACE_TRANSH, SMOKE_WORDS } from "@supreme/shared";
 import { texture as tslTexture, uv, vec2, instancedBufferAttribute } from "three/tsl";
-import { buildingScale, buildingSize, buildModel, fallbackModel, PLAYER_COLORS, unitSize, withHatches } from "../models/generator.ts";
+import { buildingScale, buildingSize, buildModel, fallbackModel, unitSize, withHatches } from "../models/generator.ts";
+import { playerColorOf } from "../game/colors.ts";
 import { FLOOR_H } from "./liftAnim.ts";
 import { updateAmbiance } from "./ambiance.ts";
 import { SiteWork } from "./siteWork.ts";
@@ -50,6 +51,7 @@ import { bottleMesh, bottleShade, updateBottlenecks } from "./entities/bottlenec
 import { econMesh, updateEconomy } from "./entities/economy.ts";
 import { RECEIVERS, updateHatches } from "./entities/hatches.ts";
 import { Walkways } from "./walkways.ts";
+import { newMeleeNotes, noteMelee } from "./meleeStrike.ts";
 
 export { FLOOR_H };
 
@@ -126,8 +128,8 @@ export class Entities {
   /** tapis surélevés : piliers ; ascenseurs : mât prolongé jusqu'au sol quand il est en hauteur, anneaux lumineux du mât */
   supports: THREE.InstancedMesh;
   liftGlow: THREE.InstancedMesh;
-  /** couleurs des joueurs, puis (indice 8) celle de la faune */
-  teamColors: THREE.Color[] = [...PLAYER_COLORS, NATURE_COLOR].map((c) => new THREE.Color(c));
+  /** couleurs des joueurs (par numéro, choisies au salon : game/colors.ts), puis (indice 8) celle de la faune */
+  teamColors: THREE.Color[] = [...Array.from({ length: 8 }, (_, p) => playerColorOf(p)), NATURE_COLOR].map((c) => new THREE.Color(c));
   /** objets des tapis : un maillage instancié par type d'objet (créé à la première apparition) */
   itemMeshes: (KindMesh | undefined)[] = [];
   itemColors: THREE.Color[] = [];
@@ -220,7 +222,9 @@ export class Entities {
    */
   steps = Array.from({ length: 24 }, () => ({ x: 0, z: 0, w: 0, metal: true }));
   nSteps = 0;
-  anim = new Map<number, { phase: number; /** poses de pied comptées (gait.ts, footfalls) */ steps?: number; /** enveloppe de marche (0 repos, 1 marche ; gait.ts) */ amp?: number; torso: number; seen: number; dep?: number; /** allure lissée d'un appareil en vol (flottement, vehicleAnim.ts hoverBob) */ fly?: number; lx?: number; lz?: number; warp?: number; dist?: number; pack?: number; packTick?: number; born?: number; hit?: number; hitTick?: number; kind?: number; /** joueur, orientation (radians) et hauteur dessinée : pour la dessiner encore quand elle monte à bord (sorties.ts) */ owner?: number; face?: number; ly?: number }>();
+  anim = new Map<number, { phase: number; /** poses de pied comptées (gait.ts, footfalls) */ steps?: number; /** enveloppe de marche (0 repos, 1 marche ; gait.ts) */ amp?: number; torso: number; seen: number; dep?: number; /** allure lissée d'un appareil en vol (flottement, vehicleAnim.ts hoverBob) */ fly?: number; lx?: number; lz?: number; warp?: number; dist?: number; pack?: number; packTick?: number; born?: number; hit?: number; hitTick?: number; /** dernier coup au corps-à-corps d'une unité gardée (render/meleeStrike.ts) */ melee?: number; kind?: number; /** joueur, orientation (radians) et hauteur dessinée : pour la dessiner encore quand elle monte à bord (sorties.ts) */ owner?: number; face?: number; ly?: number; /** sulfateuse : lancée (0 à 1) et angle du barillet (render/barillet.ts) */ spinV?: number; spinA?: number }>();
+  /** morsures annoncées à ce tick (EV.FIRE d'une arme de morsure) : le Béhémoth frappe sur ses griffes, pas sur ses dards (render/meleeStrike.ts) */
+  melee = newMeleeNotes();
   /** éclosions récentes (t0 : temps de simulation, s) : l'organisme qui apparaît là sort de son œuf */
   hatches: { x: number; z: number; t0: number }[] = [];
   /** coques vides des œufs éclos : elles se fanent puis rentrent dans le sol (voir eggAnim.ts) */
@@ -506,6 +510,11 @@ export class Entities {
     this.beams.frustumCulled = false;
     this.group.add(this.beams);
     this.group.add(this.ghostGroup);
+  }
+
+  /** Morsure de l'arme `weapon` du joueur `owner` au point (x, z) (cases), au tick `tick` (événement EV.FIRE). */
+  addMelee(weapon: number, owner: number, x: number, z: number, tick: number): void {
+    noteMelee(this.melee, tick, weapon, owner, x, z);
   }
 
   /**
@@ -862,6 +871,11 @@ export class Entities {
   /** Invasion annoncée : le cylindre tombe vers (x, z) (cases) du tick `t0` à l'impact, au tick `t1` ; zone de rayon `r`. */
   addPodFall(x: number, z: number, r: number, t0: number, t1: number): void {
     if (this.podFalls.length < 16) this.podFalls.push({ x, z, r, t0, t1 });
+  }
+
+  /** Invasion annoncée puis annulée (menu d'administration) : le cylindre qui tombe vers (x, z) (cases) s'efface. */
+  removePodFall(x: number, z: number): void {
+    this.podFalls = this.podFalls.filter((s) => s.x !== x || s.z !== z);
   }
 
   /** Présage retombé (les proies se sont figées) : le sable autour de (x, z) (cases) cesse de trembler. */

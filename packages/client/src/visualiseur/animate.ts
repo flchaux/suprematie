@@ -5,7 +5,7 @@
 // (battants), d'une porte de dépôt ou des trappes d'un silo. Les pièces « rotor »,
 // « hélice »… tournent toujours, comme en jeu. Module pur : testé dans packages/client/test/visualiseur.test.ts.
 import * as THREE from "three/webgpu";
-import { depMatrix, doorMatrix, parseCond, parseDep, parseDoor, parseRecoil, parseStrike, parseWheel, recoilPhase, strikePhase, wheelAngle, type BuiltModel, type DepStep, type PivotCond, type Recoil, type Strike } from "../models/generator.ts";
+import { depMatrix, doorMatrix, parseCond, parseDep, parseDoor, parseRecoil, parseStrike, parseWheel, recoilPhase, strikePhase, strikeRotation, wheelAngle, type BuiltModel, type DepStep, type PivotCond, type Recoil, type Strike } from "../models/generator.ts";
 import { ankleKnee, halfStride, isHip, kneeHip, legAngles, legFold, type LegFold, legCode, splayAngles, splayStride, stanceDrop, stepSurge, surgeCadence, surgeMax, type LegAngles, type Splay, type SplayAngles } from "../render/gait.ts";
 import { splayLegs, splayMatrix } from "../render/splayLegs.ts";
 import { kneelDrop, legFolds, legMatrix } from "../render/legChain.ts";
@@ -281,7 +281,7 @@ export function pivotMatrix(r: PivotRole, st: AnimState, s: number, turretAt: TH
     const t0 = turretAt;
     out.makeTranslation(t0.x, t0.y, t0.z).multiply(M.makeRotationY(st.torso)).multiply(M.makeTranslation(o.x - t0.x, o.y - t0.y, o.z - t0.z));
     const a = r.strike.rad * strikePhase(st.hitAge, st.strikeT);
-    out.multiply(r.strike.axis === "x" ? M.makeRotationX(a) : r.strike.axis === "y" ? M.makeRotationY(a) : M.makeRotationZ(a));
+    out.multiply(strikeRotation(M, r.strike, a));
   } else if (r.recoil) {
     out.multiply(M.makeRotationY(st.torso));
     const k = recoilPhase(st.hitAge, r.recoil.T);

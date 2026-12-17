@@ -18,7 +18,7 @@
   import { canPay } from "../game/reach.ts";
   import Icon from "./Icon.svelte";
   import { sprite } from "./sprites.ts";
-  import { PLAYER_COLORS } from "../models/generator.ts";
+  import { playerColorOf } from "../game/colors.ts";
   import { NATURE_COLOR } from "@supreme/shared";
   import { factoryUnitKinds } from "../game/catalog.ts";
   import { UNIT_TABS, queuedIn, queuedInTier, shownTab, shownTier, tierTabs, unitTabs, visibleKinds } from "../game/shopTabs.ts";
@@ -386,7 +386,7 @@
   /** la faune est le propriétaire caché qui suit les vrais joueurs */
   const isFauna = (o: number) => ui.players.length > 0 && o >= ui.players.length;
   const ownerName = (o: number) => (isFauna(o) ? "Faune" : (ui.names[o] ?? ""));
-  const hexOf = (o: number) => "#" + (isFauna(o) ? NATURE_COLOR : PLAYER_COLORS[o % 8]).toString(16).padStart(6, "0");
+  const hexOf = (o: number) => "#" + (isFauna(o) ? NATURE_COLOR : playerColorOf(o)).toString(16).padStart(6, "0");
   const foreignColor = $derived(ui.selForeign >= 0 ? hexOf(ui.selForeign) : "");
   const enemyTeam = $derived(ui.selForeign >= 0 && (ui.players[ui.selForeign]?.team ?? -1) !== (ui.players[ui.me]?.team ?? -2));
   const dep = $derived(ui.selDeposit);
@@ -561,6 +561,7 @@
         {#if sv.well}
           {@const wl = sv.well}
           <div class="row small" title="L'eau vient des nappes cachées sous la carte et des étendues d'eau proches ; un puits les épuise peu à peu"><span class="kicker">{bdef.key === "well" ? "Eau" : "Nappe"}</span>{#if wl.rate > 0}<Item id={EAU} size={14} /> <b class="num">{fmtX(wl.rate / 100)}</b><span class="dim"> /s{bdef.key === "well" ? "" : " pour un puits"} · {wl.avail.toLocaleString("fr-FR")} alentour</span>{:else}<span class="bad">sèche</span>{/if}</div>
+          {#if wl.rate > 0 && wl.share !== undefined && wl.share < 950}<div class="row small" title="Les zones de puits voisins se chevauchent : chaque partie commune est partagée entre eux ; un puits à l'écart garde tout son débit"><span class="kicker">Part</span> <span class="num">{Math.round(wl.share / 10)} %</span><span class="dim"> (zone partagée avec d'autres puits)</span></div>{/if}
           {#if bdef.key === "well"}<div class="upbar"><span style="width: {Math.min(100, (wl.rate / Math.max(1, wl.max)) * 100)}%"></span></div>{/if}
         {/if}
         {#if sv.water}

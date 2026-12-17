@@ -1,7 +1,7 @@
 // Descriptions des unités (fiche, infobulles de l'usine) : l'essentiel en une ou deux phrases (docs/spec/rendu.md).
 // Une entrée par clé d'unité (UNITS dans sim/src/data.rs) ; un test vérifie qu'aucune ne manque.
 export const UNIT_DESCS: Record<string, string> = {
-  commander: "Construit, répare, récolte et combat, mais ne tire pas en travaillant. Sa soute sert de dépôt. Sa mort vous élimine.",
+  commander: "Construit, répare, récolte et combat, mais ne tire pas en travaillant. Hors combat, se répare seul (0,5 % de ses PV par seconde). Sa soute sert de dépôt. Sa mort vous élimine.",
   eng1: "Construit, répare, recycle, démonte et récolte ; ses drones prennent les matériaux dans les dépôts. Sans arme, passe sur l'eau.",
   eng3: "Ingénieur plus rapide et plus robuste. Sans arme, passe sur l'eau.",
   eng5: "Le plus rapide des ingénieurs. Sans arme, passe sur l'eau.",
@@ -33,7 +33,7 @@ export const UNIT_DESCS: Record<string, string> = {
   destroyer: "Longue portée contre le sol et la mer, torpilles contre les sous-marins. Radar et sonar.",
   missile_cruiser: "Missiles à très longue portée, vers les bâtiments d'abord, pas de près. Antiaérien, radar et sonar.",
   spider: "Laser prolongé contre le sol et la mer, antiaérien. Très lente.",
-  colossus: "Double laser prolongé, un rayon par bras, contre le sol et la mer. Écrase les petites unités ; sans antiaérien.",
+  colossus: "Laser prolongé au bras gauche, sulfateuse au bras droit : lente au départ, dévastatrice une fois lancée. Écrase les petites unités ; sans antiaérien.",
   mastodon: "Char géant sur quatre jambes : obusiers jumelés contre le sol et la mer, mitrailleuses aussi antiaériennes.",
   hauler: "Transporte 12 unités terrestres : il se pose et ouvre sa rampe pour charger et décharger. Mitrailleuses et roquettes contre le sol et la mer ; sans antiaérien.",
   fortress: "Géant à bouclier, qui couvre ses voisins. Produit des robots de ligne payés par les dépôts proches.",

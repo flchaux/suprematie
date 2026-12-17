@@ -139,6 +139,9 @@ pub const O_KNEEL: i32 = 90;
 pub const O_ADMIN_SPAWN: i32 = 91;
 /// Administration : détruire des unités ou des bâtiments de n'importe quel joueur : [n, réf.…] (voir admin::destroy).
 pub const O_ADMIN_DESTROY: i32 = 92;
+/// Administration : invasions de tripodes actives ou coupées pour toute la partie : [1 actives, 0 coupées] (voir
+/// invasion::set_enabled).
+pub const O_ADMIN_INVASIONS: i32 = 94;
 
 /// Organismes de la Souche : se sacrifier dans une graine-mère en croissance : [drapeaux (bit 0 en file), réf. de
 /// la graine-mère, n, unités…] (voir souche::sacrifice).
@@ -714,6 +717,10 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
         O_ADMIN_DESTROY => {
             let refs = units_list(&mut c);
             crate::admin::destroy(w, &refs);
+        }
+        O_ADMIN_INVASIONS => {
+            let on = c.next() != 0;
+            crate::invasion::set_enabled(w, on);
         }
         O_KNEEL => {
             let down = c.next() != 0;

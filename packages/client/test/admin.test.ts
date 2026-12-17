@@ -2,8 +2,8 @@
 // ordres qui en partent (mêmes refus que la simulation : admin::spawnable).
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { Sim, adminSpawn, adminDestroy, adminSpawnable, isAdminCmd, adminText, O, REF_BUILDING, type GameData } from "@supreme/shared";
-import { adminGroups, adminOwners, adminRefusal, isFaunaUnit } from "../src/game/admin.ts";
+import { Sim, adminSpawn, adminDestroy, adminInvasions, adminSpawnable, isAdminCmd, adminText, parseFrame, O, REF_BUILDING, type GameData } from "@supreme/shared";
+import { adminGroups, adminOwners, adminRefusal, invasionSwitch, isFaunaUnit } from "../src/game/admin.ts";
 import { defaultBindings, detectLayout } from "../src/game/keymap.ts";
 
 const sim = await Sim.load(readFileSync(new URL("../public/sim.wasm", import.meta.url)));
@@ -56,6 +56,28 @@ describe("menu d'administration", () => {
     expect(adminText(adminDestroy([5]), data.units, (s) => names[s])).toBe("détruit 1 unité");
     expect(adminText(adminDestroy([REF_BUILDING | 1, REF_BUILDING | 2]), data.units, (s) => names[s])).toBe("détruit 2 bâtiments");
     expect(adminText([O.STOP, 1, 5], data.units, (s) => names[s])).toBeNull();
+  });
+
+  it("interrupteur des tripodes : ordre, annonce, état lu dans l'image", () => {
+    expect(adminInvasions(false)).toEqual([O.ADMIN_INVASIONS, 0]);
+    expect(adminInvasions(true)).toEqual([O.ADMIN_INVASIONS, 1]);
+    expect(O.ADMIN_INVASIONS).toBe(94);
+    expect(isAdminCmd(adminInvasions(false))).toBe(true);
+    const names = (s: number) => ["Hélène"][s];
+    expect(adminText(adminInvasions(false), data.units, names)).toBe("coupe les invasions de tripodes");
+    expect(adminText(adminInvasions(true), data.units, names)).toBe("rétablit les invasions de tripodes");
+    // texte du bouton : l'état de la partie, grisé sans faune
+    expect(invasionSwitch(false, 3)).toMatchObject({ label: "Tripodes : actifs", disabled: false });
+    expect(invasionSwitch(true, 3)).toMatchObject({ label: "Tripodes : coupés", disabled: false });
+    expect(invasionSwitch(false, -1).disabled).toBe(true);
+    // la simulation applique l'ordre et l'image le dit (mot 20 de l'en-tête)
+    sim.init([11, 512, 1, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
+    const frame = () => parseFrame(sim.render(0, 0, 1, 1, 0, 0, false));
+    expect(frame().invasionsOff).toBe(false);
+    sim.step([3, O.ADMIN_INVASIONS, 0, 0]);
+    expect(frame().invasionsOff).toBe(true);
+    sim.step([3, O.ADMIN_INVASIONS, 0, 1]);
+    expect(frame().invasionsOff).toBe(false);
   });
 
   it("F6 ouvre le menu, sans autre action sur cette touche", () => {

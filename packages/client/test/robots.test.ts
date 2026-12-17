@@ -11,7 +11,11 @@ const data = async (): Promise<GameData> => JSON.parse((await Sim.load(readFileS
 
 describe("frappe", () => {
   it("lit l'axe et l'angle d'un pivot", () => {
-    expect(parseStrike("coup|x,-60#bras")).toEqual({ axis: "x", rad: -Math.PI / 3 });
+    expect(parseStrike("coup|x,-60#bras")).toEqual({ x: 1, y: 0, z: 0, rad: -Math.PI / 3 });
+    // axe quelconque (repère du modèle), ramené à l'unité
+    const s = parseStrike("coup|1,-0.5,0,40#faux_d")!;
+    expect([s.x, s.y, s.z]).toEqual([2 / Math.sqrt(5), -1 / Math.sqrt(5), 0]);
+    expect(s.rad).toBeCloseTo((40 * Math.PI) / 180);
     expect(parseStrike("tourelle")).toBeNull();
   });
   it("part vite, revient plus lentement, et finit au repos", () => {

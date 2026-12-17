@@ -12,6 +12,7 @@ import { Effects } from "../render/effects.ts";
 import { AIR_MID } from "../render/shotHeight.ts";
 import { drawProjectiles, projectileMeshes, type ProjHost, type ProjModel } from "../render/entities/projectiles.ts";
 import { fireWeapon, inReach, airOnly, P_BITE, SPECIAL_BEAM, TILE, writeShots, type Shot } from "./shots.ts";
+import { SPIN_DECAY, spinCooldown } from "../render/barillet.ts";
 
 const TPS = 20;
 const MAX_SHOTS = 2000;
@@ -51,6 +52,8 @@ interface Gun {
   gun: number;
   w: WeaponDef;
   wait: number;
+  /** arme à lancée : ticks de lancée (render/barillet.ts, spinCooldown) */
+  spin: number;
 }
 
 export class Stand {
@@ -123,7 +126,7 @@ export class Stand {
   /** Armes à faire tirer (indices dans data.weapons) ; une même arme peut revenir (plusieurs canons). */
   setWeapons(list: readonly number[], shooter = -1): void {
     // (le canon garde son rang dans la liste : affût du modèle, Model.mounts)
-    this.guns = list.flatMap((wi, gun) => (this.data.weapons[wi] ? [{ wi, gun, w: this.data.weapons[wi], wait: 0.15 + gun * 0.12 }] : []));
+    this.guns = list.flatMap((wi, gun) => (this.data.weapons[wi] ? [{ wi, gun, w: this.data.weapons[wi], wait: 0.15 + gun * 0.12, spin: 0 }] : []));
     this.shooter = shooter;
     this.host.beamFrom.clear();
     this.clear();
@@ -226,8 +229,10 @@ export class Stand {
     const ty = y + Math.round(this.dist * TILE);
     for (const g of this.guns) {
       g.wait -= 1 / TPS;
+      // arme à lancée : elle accélère tant que la cible est à sa portée, ralentit sinon (comme la simulation)
+      if (g.w.spin) g.spin = inReach(g.w, this.dist) ? Math.min(g.w.spin, g.spin + 1) : Math.max(0, g.spin - SPIN_DECAY);
       if (g.wait > 0 || !inReach(g.w, this.dist)) continue;
-      g.wait += Math.max(1, g.w.cooldown) / TPS;
+      g.wait += Math.max(1, spinCooldown(g.w, g.spin)) / TPS;
       if (g.w.proj === P_BITE) {
         this.fx.bite(tx / TILE, this.ground + 0.4, ty / TILE, 1);
       } else if (this.shots.length < MAX_SHOTS - 16) {

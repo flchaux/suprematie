@@ -10,7 +10,8 @@ export interface SelUnitGroup {
   /** somme de leurs points de vie (image) ; par niveau de vétérance : [niveau, unités, l'une d'elles] */
   hp?: number; lvls?: [number, number, number][];
 }
-export interface Message { id: number; text: string; kind: "info" | "alert" | "chat" | "good"; time: number }
+/** Notification ; `at` : lieu (cases) où un clic sur elle mène la caméra. */
+export interface Message { id: number; text: string; kind: "info" | "alert" | "chat" | "good"; time: number; at?: { x: number; z: number } }
 
 /** Récolte du commandant en cours (sim : render::harvest_info) : ressource brute, produit fondu, case du
  * gisement, état (0 en route, 1 récolte, 2 combat, 3 soute pleine), avancement du cycle (‰), durée d'un cycle (ticks). */
@@ -143,6 +144,8 @@ export const ui = $state({
   adminAt: null as { x: number; z: number } | null,
   /** numéro de la faune parmi les joueurs de la simulation (-1 : pas de faune) */
   faunaSlot: -1,
+  /** invasions de tripodes coupées par le menu d'administration (image : `invasionsOff`) */
+  invasionsOff: false,
   /** journal des événements ouvert (panneau à droite) ; version du journal et lignes d'alerte non lues (voir journal.ts) */
   showJournal: false,
   journalVersion: 0,
@@ -223,8 +226,8 @@ function loadGfx(): GfxSettings {
 }
 
 let msgId = 0;
-export function pushMessage(text: string, kind: Message["kind"] = "info"): void {
-  ui.messages = [...ui.messages.slice(-6), { id: ++msgId, text, kind, time: performance.now() }];
+export function pushMessage(text: string, kind: Message["kind"] = "info", at?: { x: number; z: number }): void {
+  ui.messages = [...ui.messages.slice(-6), { id: ++msgId, text, kind, time: performance.now(), ...(at ? { at: { x: at.x, z: at.z } } : {}) }];
 }
 
 export function hasTechUI(t: number): boolean {

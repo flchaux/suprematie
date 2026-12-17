@@ -40,6 +40,13 @@ export function adminOwners(players: readonly { name: string; alive: boolean }[]
   return out;
 }
 
+/** Interrupteur des invasions de tripodes du menu : texte, bulle, et s'il est utilisable (il faut une faune). */
+export function invasionSwitch(off: boolean, faunaSlot: number): { label: string; title: string; disabled: boolean } {
+  if (faunaSlot < 0) return { label: "Tripodes : sans faune", title: "Pas de faune dans cette partie : aucune invasion de tripodes", disabled: true };
+  if (off) return { label: "Tripodes : coupés", title: "Invasions de tripodes coupées pour toute la partie. Cliquer pour les rétablir : les paliers déjà franchis comptent comme payés", disabled: false };
+  return { label: "Tripodes : actifs", title: "Cliquer pour couper les invasions de tripodes pour toute la partie : l'annonce en cours est annulée, les tripodes posés repartent", disabled: false };
+}
+
 /**
  * Droit d'administrer : null si permis, sinon la raison. Une démo locale l'est toujours ; une partie en réseau,
  * pour l'hôte seulement ; ni un replay, ni un spectateur, ni une partie finie.
