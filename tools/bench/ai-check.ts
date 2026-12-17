@@ -20,8 +20,11 @@
 // attaquer). La faune pose une colonie de nids au milieu de chaque paire de départs voisins, donc sur la ligne droite
 // d'une attaque : le bot doit quand même arriver chez l'adversaire (jalon « arrivée »). Premier duel : la partie du 13
 // décembre 2026 (graine 205562593, niveau facile, Adaptive, sans brouillard), où seize attaques sont mortes dans la
-// colonie sans jamais arriver ; les suivants : graines et personnalités des parties des Industriels, niveau --level
-// (`npm run test:ai` : 2). Les autres parties se jouent sans faune.
+// colonie sans jamais arriver ; le deuxième : graine 8506 au niveau facile (Tech, brouillard), où la faune tuait le bot à
+// la 18e minute (16 décembre 2026 : son commandant, parti bâtir une centrale près d'une colonie, fuyait loin de sa base,
+// et une horde rasait une base entière ; voir « Repli » dans docs/spec/faune.md) ; les suivants : graines et
+// personnalités des parties des Industriels, niveau --level (`npm run test:ai` : 4). Les autres parties se jouent sans
+// faune.
 //
 // Jalons (minutes de jeu, niveau normal) :
 //   ingénieur       premier drone ingénieur
@@ -34,8 +37,9 @@
 //                   à sa portée, et le bot n'alignait que des robots de ligne à la 128e minute.
 //   pertes          premiers dégâts infligés : au moins une unité ou un bâtiment ennemi détruit
 //   arrivée         (duels avec faune, à la place de « pertes », qui compterait les bêtes tuées) une unité de combat du
-//                   bot à moins de 20 cases d'un bâtiment de l'adversaire ; le bot ne doit pas non plus être éliminé
-//                   (seule la faune le peut : le joueur d'en face est passif)
+//                   bot à moins de 20 cases d'un bâtiment de l'adversaire
+//   faune           (duels avec faune) le bot n'est pas éliminé avant la fin du duel (colonne : minute de l'élimination,
+//                   « — » s'il vit) ; seule la faune le peut : le joueur d'en face est passif
 // Jalons d'une IA de la Souche :
 //   organe          premier organe de production poussé (frondaison ou racine saline)
 //   portée          premier œuf pondu par une graine-mère
@@ -120,12 +124,21 @@ const DUEL_DEADLINES: Record<string, Record<string, number>> = {
   attaque: DEADLINES.attaque,
   blindé: DEADLINES.blindé,
   arrivée: { rush: 18, adaptive: 22, turtle: 25, tech: 23 },
+  // en vie à la fin du duel (la durée de la partie : 25 min par défaut)
+  faune: { rush: 99, adaptive: 99, turtle: 99, tech: 99 },
 };
 const DUEL_MILESTONES = Object.keys(DUEL_DEADLINES);
 /** distance (cases) d'un bâtiment adverse à laquelle une unité de combat est « arrivée » */
 const ARRIVAL = 20;
 /** Duel avec faune : niveau et personnalité du bot (place 1), brouillard de guerre de la partie. */
-interface Duel { level: string; personality: string; fog: boolean }
+interface Duel {
+  level: string;
+  personality: string;
+  fog: boolean;
+  /** jalons affichés mais non exigés (échéances calibrées au niveau normal ; graine 8506 : un Tech au niveau facile ne
+   * lance sa première attaque qu'avec une centaine d'unités, vers la 24e minute) */
+  free?: string[];
+}
 /** Souche : échéances (minutes) par jalon et par personnalité ; « survie » : en vie à cette minute. */
 const SOUCHE_DEADLINES: Record<string, Record<string, number>> = {
   organe: { rush: 3, adaptive: 3, turtle: 3, tech: 3 },
@@ -401,9 +414,18 @@ const even = (r: number) => Array.from({ length: nSeats }, (_, i) => (i % 2 === 
 for (let g = 0; g < soucheGames; g++) runs.push({ seed: seed0 + 5000 + g * 101, races: even(1), teams: true });
 for (let g = 0; g < transhGames; g++) runs.push({ seed: seed0 + g * 101, races: even(2), teams: true });
 // duels avec faune contre un joueur passif : la partie du 13 décembre 2026, puis les graines des parties des Industriels
+// (partie du 13 décembre 2026, puis graine 8506 au niveau facile, où la faune tuait le bot)
+const FAUNA_CASES: { seed: number; duel: Duel }[] = [
+  { seed: 205562593, duel: { level: "facile", personality: "adaptive", fog: false } },
+  { seed: 8506, duel: { level: "facile", personality: PERSONALITIES[(1 + 8506) % PERSONALITIES.length], fog: true, free: ["attaque", "arrivée"] } },
+];
 for (let g = 0; g < faunaGames; g++) {
-  const seed = g === 0 ? 205562593 : seed0 + (g - 1) * 101;
-  runs.push({ seed, races: [0, 0], teams: true, duel: g === 0 ? { level: "facile", personality: "adaptive", fog: false } : { level, personality: PERSONALITIES[(1 + seed) % PERSONALITIES.length], fog: true } });
+  if (g < FAUNA_CASES.length) {
+    runs.push({ seed: FAUNA_CASES[g].seed, races: [0, 0], teams: true, duel: FAUNA_CASES[g].duel });
+    continue;
+  }
+  const seed = seed0 + (g - FAUNA_CASES.length) * 101;
+  runs.push({ seed, races: [0, 0], teams: true, duel: { level, personality: PERSONALITIES[(1 + seed) % PERSONALITIES.length], fog: true } });
 }
 const RACE_NAME = ["Industriels", "Souche", "Transhumants"];
 for (const [g, run] of runs.entries()) {
@@ -427,6 +449,12 @@ for (const [g, run] of runs.entries()) {
       let fails = 0;
       const cells = ms.map((m) => {
         const dl = dls[m][t.personality] ?? 20;
+        if (m === "faune") {
+          // duel : seule la faune peut éliminer le bot, à toute minute de la partie
+          const killed = t.dead !== undefined;
+          if (killed) fails++;
+          return (killed ? "✗" : " ") + fmt(t.dead) + "/" + String(Math.min(dl, minutes)).padStart(2);
+        }
         if (m === "survie") {
           // Transhumants : une élimination avant l'échéance compte même si la partie a fini avant (défaite)
           const late = (race === 2 ? dl <= minutes : dl <= Math.min(minutes, lastEnd)) && t.dead !== undefined && t.dead < dl;
@@ -434,17 +462,15 @@ for (const [g, run] of runs.entries()) {
           return (late ? "✗" : " ") + fmt(t.dead) + "/" + String(dl).padStart(2);
         }
         const v = t.at[m];
-        const exempt = t.island === true && (m === "attaque" || m === "pertes" || m === "blindé");
+        const exempt = (t.island === true && (m === "attaque" || m === "pertes" || m === "blindé")) || !!run.duel?.free?.includes(m);
         // partie gagnée avant l'échéance : le jalon n'est plus exigé
         const late = !exempt && dl <= Math.min(minutes, over) && (v === undefined || v > dl) && !(t.dead !== undefined && t.dead <= dl);
         if (late) fails++;
         return (late ? "✗" : " ") + fmt(v) + "/" + String(dl).padStart(2);
       });
       if (t.stalls.length || t.idle.length || t.frozen) fails++;
-      // duel contre un joueur passif : le bot ne peut être éliminé que par la faune
-      if (run.duel && t.dead !== undefined) fails++;
       if (required) failures += fails;
-      console.log(`  J${i} ${t.personality.padEnd(9)} ${cells.join("")}   ${t.stalls.length || t.idle.length || t.frozen ? `✗${t.stalls.length ? " min " + t.stalls.join(",") : ""}${t.idle.length ? " inactif min " + t.idle.join(",") : ""}${t.frozen ? ` plan gelé (${t.frozen})` : ""}` : "aucun"}${t.dead !== undefined ? `   (éliminée vers ${t.dead.toFixed(0)} min)` : ""}${t.island ? "   (île : pas d'adversaire joignable à pied)" : ""}`);
+      console.log(`  J${i} ${t.personality.padEnd(9)} ${cells.join("")}   ${t.stalls.length || t.idle.length || t.frozen ? `✗${t.stalls.length ? " min " + t.stalls.join(",") : ""}${t.idle.length ? " inactif min " + t.idle.join(",") : ""}${t.frozen ? ` plan gelé (${t.frozen})` : ""}` : "aucun"}${t.dead !== undefined ? `   (éliminée vers ${t.dead.toFixed(0)} min)` : ""}${t.island ? "   (île : pas d'adversaire joignable à pied)" : ""}${run.duel?.free ? `   (non exigés : ${run.duel.free.join(", ")})` : ""}`);
       if (t.extra) console.log(`      ${t.extra}`);
       if (t.counts) console.log(`      ${Object.entries(t.counts).map(([k, [n, on, m, bld]]) => `${k} ${n}${n > 0 && bld ? ` (alimentés ${on})` : ""}${m >= 0 ? ` dès ${m.toFixed(1)} min` : ""}`).join(", ")}`);
       if (verbose) console.log(`      production cumulée par tranche de 3 min : ${t.produced.join(" ")}`);

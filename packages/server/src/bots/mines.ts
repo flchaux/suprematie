@@ -7,6 +7,7 @@
 // sur un gisement où il reste assez de minerai (`oreOpen`).
 import type { SkirmishAI } from "./ai.ts";
 import type { SpotState } from "./engineers.ts";
+import { cancelGhosts, type Cmd } from "@supreme/shared";
 
 /** SpotState.st : mine épuisée (notre extracteur est en place, son gisement est vide pour nous). */
 export const DRY = 3;
@@ -60,7 +61,33 @@ export function oreShare(ai: SkirmishAI, s: SpotState): number {
  * s'épuise pas ainsi. */
 export function oreOpen(ai: SkirmishAI, s: SpotState): boolean {
   const left = oreLeft(ai, s);
-  return left < 0 || (left >= OPEN_MIN && oreShare(ai, s) >= OPEN_SHARE);
+  return (left < 0 || (left >= OPEN_MIN && oreShare(ai, s) >= OPEN_SHARE)) && !nestLand(ai, s.x, s.y);
+}
+
+/** Territoire d'un nid de la faune (cases) : la colonie y abat tout bâtiment (elle se défend à 14 cases, sa horde
+ * un peu au-delà). Graine 8102 (bots, faune normale) : J1 remettait en chantier, 25 fois en 12 minutes, un extracteur,
+ * sa fonderie et son relais posés à 6 cases d'un nid, abattus chaque fois. */
+export const NEST_LAND = 18;
+
+/** La case (x, y) est-elle dans le territoire d'un nid connu ? (pas de mine à ouvrir là) */
+export function nestLand(ai: SkirmishAI, x: number, y: number): boolean {
+  for (const f of ai.faunaIds) for (const b of ai.ix.buildingsBy[f] ?? []) if (Math.abs(b.x - x) < NEST_LAND && Math.abs(b.y - y) < NEST_LAND) return true;
+  return false;
+}
+
+/**
+ * Bâtiments détruits dans le territoire d'un nid : la simulation les remet en chantier d'elle-même (fantômes confiés au
+ * premier ingénieur libre, `rebuild_ghosts`), et la colonie les abat de nouveau ; on oublie ces fantômes (toutes les
+ * 10 s, autour des nids qui ont un de nos bâtiments à portée).
+ */
+function forgetNestGhosts(ai: SkirmishAI, out: Cmd[]): void {
+  const own = ai.ix.buildingsBy[ai.ctx.slot] ?? [];
+  const r = NEST_LAND + 4;
+  for (const f of ai.faunaIds)
+    for (const n of ai.ix.buildingsBy[f] ?? []) {
+      if (!own.some((b) => Math.abs(b.x - n.x) < r && Math.abs(b.y - n.y) < r)) continue;
+      out.push(cancelGhosts(n.x - NEST_LAND, n.y - NEST_LAND, n.x + NEST_LAND, n.y + NEST_LAND));
+    }
 }
 
 /** Le gisement sous l'extracteur posé en (x, y) est-il vide pour nous ? */
@@ -77,11 +104,13 @@ const isOre = (ai: SkirmishAI, kind: number) => {
 /**
  * Mines épuisées (toutes les 10 s) : un gisement vide sous notre extracteur passe à DRY et libère sa place dans le
  * compte du module et du tapis principal ; un gisement rouvert par Forage profond reprend la sienne. Un extracteur
- * détruit sur un gisement vide le libère (il reste fermé tant qu'il est vide : `oreOpen`).
+ * détruit sur un gisement vide le libère (il reste fermé tant qu'il est vide : `oreOpen`). Au même rythme, les fantômes
+ * du territoire des nids sont oubliés (`forgetNestGhosts`).
  */
-export function mineUpkeep(ai: SkirmishAI): void {
+export function mineUpkeep(ai: SkirmishAI, out: Cmd[]): void {
   if (ai.tick - ai.minesAt < 200) return;
   ai.minesAt = ai.tick;
+  forgetNestGhosts(ai, out);
   oreLevels(ai);
   const ext = ai.ids.b.extractor;
   for (const s of ai.spots as MineSpot[]) {

@@ -613,6 +613,15 @@ pub const SEP_REST: i32 = 90;
 /// À 6, deux unités en marche corrigeaient 150 % à elles deux : elles se repoussaient trop loin.
 const SEP_MARCH_PUSH: i64 = 3;
 
+/// La grosse unité à pattes (`strides`, rayon `r`) enjambe-t-elle l'autre (`o_strides`, rayon `ro`) ? Seulement une
+/// unité nettement plus petite (au plus la moitié de son rayon) et qui n'enjambe pas elle-même : deux grosses unités à
+/// pattes se repoussent. Les deux s'ignorent alors à la séparation, dans les deux sens : la grosse passe au-dessus sans
+/// pousser ni être ralentie, la petite passe entre ses jambes ; à l'arrêt, chacune reste où elle est.
+#[inline]
+pub fn strides_over(strides: bool, r: i32, o_strides: bool, ro: i32) -> bool {
+    strides && !o_strides && 2 * ro <= r
+}
+
 /// Unité en marche : elle suit un ordre de déplacement et n'est pas arrêtée pour tirer. Ne dépend que de
 /// l'ordre, jamais du mouvement réel : une unité bousculée à l'arrêt ne passe pas pour une unité en marche.
 fn marching(units: &Units, s: usize) -> bool {
@@ -650,6 +659,7 @@ pub fn update_units(w: &mut World) {
         let march = marching(&w.units, s);
         let team = w.team_of(w.units.owner[s]);
         let big = r > 500;
+        let st = def.strides;
         let id = w.unit_id(s);
         let mut px = 0i64;
         let mut py = 0i64;
@@ -666,11 +676,16 @@ pub fn update_units(w: &mut World) {
             if (od.layer == Layer::Air) != air {
                 return;
             }
-            let rr = r + if units.kind[o] == U_ARK { crate::ameliorations::ark_radius(units.cold[o].mods) } else { od.radius };
+            let ro = if units.kind[o] == U_ARK { crate::ameliorations::ark_radius(units.cold[o].mods) } else { od.radius };
+            let rr = r + ro;
             let dx = (x - units.x[o]) as i64;
             let dy = (y - units.y[o]) as i64;
             let d2 = dx * dx + dy * dy;
             if d2 >= (rr as i64) * (rr as i64) {
+                return;
+            }
+            // grosse unité à pattes et petite unité : l'une enjambe l'autre, aucune ne pousse
+            if strides_over(st, r, od.strides, ro) || strides_over(od.strides, ro, st, r) {
                 return;
             }
             if od.radius > 500 && !big {
@@ -707,10 +722,11 @@ pub fn update_units(w: &mut World) {
             let units = &w.units;
             let mut extra: Vec<(usize, i32, i32)> = Vec::new();
             w.grid.fine.query(x, y, r + 320, |o| {
-                if o == s || (udef(units.kind[o]).layer == Layer::Air) != air || udef(units.kind[o]).radius > 500 {
+                let od = udef(units.kind[o]);
+                if o == s || (od.layer == Layer::Air) != air || od.radius > 500 || strides_over(st, r, od.strides, crate::ameliorations::radius(units, o)) {
                     return;
                 }
-                let rr = r + udef(units.kind[o]).radius;
+                let rr = r + od.radius;
                 let dx = (units.x[o] - x) as i64;
                 let dy = (units.y[o] - y) as i64;
                 let d2 = dx * dx + dy * dy;
@@ -789,6 +805,10 @@ pub fn update_units(w: &mut World) {
                     c.shield = (c.shield + (max / full).max(1)).min(max);
                 }
             }
+        }
+        // robot de commandement : régénération hors combat
+        if kind == U_COMMANDER {
+            crate::races::commander_regen(w, s);
         }
         // ver des dunes sorti du sable : c'est ver.rs qui le mène (immobile, ses coups sont réglés là)
         if kind == U_DUNE_WORM {

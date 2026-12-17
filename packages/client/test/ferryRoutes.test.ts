@@ -5,7 +5,7 @@ import { UF, UNIT_WORDS, Layer, type UnitDef } from "@supreme/shared";
 import { buildRoutes, ferryDraws, ferryPhase, ferryRefusal, ferrySummary, ferryText, landNear, parseFerryEnds, routeArrows, scanFerries, waitersAt, type FerryTransport } from "../src/game/ferryRoutes.ts";
 
 const TILE = 256;
-const unit = (o: Partial<UnitDef>): UnitDef => ({ key: "u", name: "u", layer: Layer.Land, hp: 100, speed: 50, radius: 150, weapons: [0], vision: 10, radar: 0, cost: [], build: 1, tech: -1, factory: 1, buildPower: 0, carry: 0, drones: 0, supply: 0, hold: 0, shieldR: 0, tier: 1, altitude: 0, race: 0, commander: false, bio: false, deploys: -1, litter: 0, egg: false, rail: false, ...o }) as UnitDef;
+const unit = (o: Partial<UnitDef>): UnitDef => ({ key: "u", name: "u", layer: Layer.Land, hp: 100, speed: 50, radius: 150, weapons: [0], vision: 10, radar: 0, cost: [], build: 1, tech: -1, factory: 1, buildPower: 0, carry: 0, drones: 0, supply: 0, hold: 0, shieldR: 0, tier: 1, altitude: 0, race: 0, commander: false, bio: false, deploys: -1, litter: 0, strides: false, egg: false, rail: false, ...o }) as UnitDef;
 // 0 : transport, 1 : char, 2 : ingénieur, 3 : expérimental, 4 : transport lourd, 5 : marcheur lourd
 const UNITS = [
   unit({ key: "transport", layer: Layer.Air, carry: 10, radius: 220, weapons: [] }),

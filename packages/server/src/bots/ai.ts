@@ -29,7 +29,7 @@ import type { Bot, BotContext } from "./types.ts";
 import { serialize, deserialize } from "node:v8";
 import type { BotView, Cmd, BotUnit, PlayerView } from "@supreme/shared";
 import { hasTech, isFauna, RACE_SOUCHE } from "@supreme/shared";
-import { Ids, indexView, TILE, type ViewIndex } from "./util.ts";
+import { Ids, indexView, TILE, unitsNear, type ViewIndex } from "./util.ts";
 import { Planner, type Module, type Placement, type Slot } from "./layout.ts";
 import { PERSONAS, type Persona } from "./personas.ts";
 import { Army } from "./army.ts";
@@ -38,7 +38,7 @@ import { mineRefineThink } from "./fuel.ts";
 import { mineUpkeep } from "./mines.ts";
 import { newNavy, navyGoal, navyFactories, navyThink, type NavyState } from "./navy.ts";
 import { newLanding, landingGoal, landingFactories, landingThink, type LandingState } from "./landing.ts";
-import { intelOf, teamBoard, T, type Intel, type TeamBoard } from "./intel.ts";
+import { intelOf, teamBoard, kindPowers, T, type Intel, type TeamBoard } from "./intel.ts";
 import { landComponents } from "./land.ts";
 import { analyse, frontRally } from "./strategy.ts";
 import { engineers, builderUnits, type Project, type SpotState } from "./engineers.ts";
@@ -154,6 +154,8 @@ export class SkirmishAI implements Bot {
   enemyIds: number[] = [];
   /** tout ce qui menace : adversaires et faune (cartes de menace) */
   hostileIds: number[] = [];
+  /** la faune (joueur caché), s'il y en a une : menace à part, jugée de près (`faunaSum`) */
+  faunaIds: number[] = [];
   friendIds: number[] = [];
   /** aviation ennemie / défense antiaérienne : > 1 = il manque de l'antiaérien */
   airRatio = 0;
@@ -320,6 +322,26 @@ export class SkirmishAI implements Bot {
   friendSum(layer: T, x: number, y: number, rTiles: number): number {
     return this.intel.sum(this.friendIds, layer, x, y, rTiles);
   }
+  /**
+   * Menace de la faune autour d'un point (bêtes au sol, puissance de `kindPowers` pondérée par leurs points de vie, comme
+   * les cartes de menace) : la seule mesure de la faune des bots. Par défaut sur les cellules des cartes de menace
+   * (pelotons en marche, `Army.localThreat`) ; `exact` : seulement les bêtes à moins de `rTiles` cases (commandant et
+   * ses chantiers, commander.ts et engineers.ts, où une cellule voisine, à 40 cases, ne le menace pas encore).
+   */
+  faunaSum(x: number, y: number, rTiles: number, exact = false): number {
+    if (!this.faunaIds.length) return 0;
+    if (!exact) return this.intel.sum(this.faunaIds, T.Surface, x, y, rTiles);
+    const kp = kindPowers(this.ctx.data).units;
+    const units = this.ctx.data.units;
+    const r2 = (rTiles * TILE) ** 2;
+    let s = 0;
+    unitsNear(this.ix, x, y, rTiles * TILE, (u) => {
+      if (u.carried || !this.faunaIds.includes(u.owner) || (u.x - x) ** 2 + (u.y - y) ** 2 > r2) return;
+      const k = kp[u.kind];
+      if (k && !k.air) s += k.ground * Math.sqrt(Math.max(0.05, Math.min(1, u.hp / Math.max(1, units[u.kind].hp))));
+    });
+    return s;
+  }
   enemyAirTotal(): number {
     let s = 0;
     for (const e of this.enemyIds) s += this.intel.air[e];
@@ -420,7 +442,7 @@ export class SkirmishAI implements Bot {
       if (t1 - t0 > 15) console.log(`[J${this.ctx.slot} t${this.tick}] lent : ${name} ${(t1 - t0).toFixed(1)} ms`);
       t0 = t1;
     };
-    mineUpkeep(this);
+    mineUpkeep(this, out);
     engineers(this, out);
     lap("ingénieurs");
     if (this.thinkN % 2 === 0) {
@@ -477,6 +499,7 @@ export class SkirmishAI implements Bot {
     }
     this.enemyIds = [];
     this.hostileIds = [];
+    this.faunaIds = [];
     this.friendIds = [];
     for (let i = 0; i < view.players.length; i++) {
       const pl = view.players[i];
@@ -485,6 +508,7 @@ export class SkirmishAI implements Bot {
       else {
         this.hostileIds.push(i);
         if (!isFauna(view.players, i)) this.enemyIds.push(i);
+        else this.faunaIds.push(i);
       }
     }
   }
