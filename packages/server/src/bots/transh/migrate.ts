@@ -1,16 +1,17 @@
 // Usure des gisements et migration. Une foreuse nomade rend six fois plus qu'un extracteur sur un gisement neuf,
 // puis trois quarts une fois le gisement épuisé (5 min) ; il lui faut 25 minutes pour se reconstituer.
 // - Un avant-poste dont le gisement est usé se replie (foreuse et soute) et va sur un gisement neuf.
-// - Quand le gisement de fer du campement est usé, le campement entier migre : tous les modules se replient,
-//   un nouveau campement est choisi (gisement de fer neuf, ou de fer ou de cuivre avec la Fonte mixte, hydrocarbure libre et
-//   cuivre ou métal autour, loin des adversaires), l'Arche
-//   et son convoi s'y rendent et les chenillards s'y redéploient.
+// - Quand le gisement de fer du campement est usé, le campement entier migre : un nouveau campement est choisi (gisement
+//   de fer neuf, ou de fer ou de cuivre avec la Fonte mixte, hydrocarbure libre et cuivre ou métal autour, loin des
+//   adversaires). L'Arche lève l'ancre : les modules reliés à sa base se replient et la suivent en file, et se
+//   redéploient dans la même disposition quand elle s'ancre au nouveau site. Les foreuses et les modules hors de ce
+//   réseau (centrale, avant-postes) se replient et vont d'eux-mêmes aux places du nouveau plan.
 import type { Cmd } from "@supreme/shared";
-import { fold } from "@supreme/shared";
+import { ANCHOR, fold } from "@supreme/shared";
 import { TILE } from "../util.ts";
 import { T } from "../intel.ts";
 import type { TranshAI } from "./ai.ts";
-import { newCamp, oreOk, outposts, pickSite, placeDrill } from "./camp.ts";
+import { CORE, isBaseShop, newCamp, oreOk, outposts, pickSite, placeDrill } from "./camp.ts";
 
 const MIN = 1200;
 // mêmes valeurs que sim/src/transhumants.rs
@@ -44,24 +45,27 @@ export function wearThink(ai: TranshAI): void {
   void WEAR_STEP;
 }
 
+/** Migration en cours : l'Arche conduit le camp attelé au nouveau site (ark.ts) ; elle finit quand l'Arche y est ancrée
+ *  (au plus tard après 6 minutes : le plan continue alors sans elle). Vrai : la migration continue. */
+export function migrationGoes(ai: TranshAI): boolean {
+  const mig = ai.migration;
+  const camp = ai.camp;
+  if (!mig || !camp) return false;
+  const ark = ai.unitById(ai.me.commander);
+  const there = ark && Math.hypot(ark.x - camp.park[0], ark.y - camp.park[1]) < 6 * TILE;
+  if ((there && ai.arkInfo()?.anchor === ANCHOR.ANCHORED) || ai.tick - mig.since > 6 * MIN) {
+    ai.migration = null;
+    ai.migrations++;
+    ai.log("migration finie", camp.ax, camp.ay);
+    return false;
+  }
+  return true;
+}
+
 export function migrateThink(ai: TranshAI, out: Cmd[]): void {
   const camp = ai.camp;
   if (!camp) return;
-  const mig = ai.migration;
-  if (mig) {
-    // repli en cours : on attend que les modules soient redevenus des chenillards, puis le nouveau campement
-    const left = ai.my.buildings.filter((b) => ai.ctx.data.buildings[b.kind].race === 2 && b.kind !== ai.ids.b.t_pole && b.kind !== ai.ids.b.ark_dock);
-    if (left.length && ai.tick - mig.since < 900) {
-      if (ai.tick - mig.since > 300) out.push(fold(left.map((b) => b.ref)));
-      return;
-    }
-    ai.camp = newCamp(ai, mig.site);
-    ai.migration = null;
-    ai.migrations++;
-    ai.arkParkedAt = -1e9;
-    ai.log("migration vers", mig.site.ax, mig.site.ay);
-    return;
-  }
+  if (ai.migration) return;
   if (ai.underPressure) return;
   const it = ai.ids.item;
   // 1) avant-poste sur un gisement usé : sa foreuse et sa soute se replient et vont sur un gisement neuf
@@ -93,7 +97,15 @@ export function migrateThink(ai: TranshAI, out: Cmd[]): void {
   // pas de migration vers un endroit menacé
   if (ai.enemySum(T.Surface, site.ax * TILE, site.ay * TILE, 30) > ai.defensePower(site.ax * TILE, site.ay * TILE) + 200) return;
   ai.migration = { site, since: ai.tick };
-  const refs = ai.my.buildings.filter((b) => ai.ctx.data.buildings[b.kind].race === 2 && b.kind !== ai.ids.b.t_pole && b.kind !== ai.ids.b.ark_dock).map((b) => b.ref);
-  out.push(fold(refs));
-  ai.log("migration : repli de", refs.length, "modules");
+  // les modules de production du campement (reliés à la base) suivent l'Arche quand elle lève l'ancre ; les autres se
+  // replient ici et vont aux places du nouveau plan
+  const towed = new Set(camp.slots.filter((s) => s.group === CORE && s.spot < 0 && s.kind !== ai.ids.b.t_hold && s.ref).map((s) => s.ref));
+  const b = ai.ids.b;
+  const refs = ai.my.buildings
+    .filter((o) => ai.ctx.data.buildings[o.kind].race === 2 && o.kind !== b.t_pole && o.kind !== b.ark_dock && !isBaseShop(camp, o, b.t_workshop) && !towed.has(o.ref))
+    .map((o) => o.ref);
+  if (refs.length) out.push(fold(refs));
+  ai.camp = newCamp(ai, site);
+  ai.arkParkedAt = -1e9;
+  ai.log("migration : repli de", refs.length, "modules,", towed.size, "suivent l'Arche, vers", site.ax, site.ay);
 }

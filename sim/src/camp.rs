@@ -18,11 +18,11 @@ use crate::world::*;
 /// Portée du camp (cases, du centre de l'Arche au centre du module ; au dépliage, aux gisements).
 pub const CAMP_RANGE: i32 = 30;
 
-fn pack(x: i32, y: i32) -> i32 {
+pub(crate) fn pack(x: i32, y: i32) -> i32 {
     (x & 0xffff) | y << 16
 }
 
-fn unpack(v: i32) -> (i32, i32) {
+pub(crate) fn unpack(v: i32) -> (i32, i32) {
     (v & 0xffff, v >> 16)
 }
 

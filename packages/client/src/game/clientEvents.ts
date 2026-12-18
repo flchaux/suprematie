@@ -4,7 +4,7 @@
 // Méthodes de GameClient (client.ts) sorties en fonctions libres : le client est leur premier paramètre, `c`
 // (`gc` dans les fonctions qui ont déjà une variable `c`).
 import * as THREE from "three/webgpu";
-import { EV, BClass, Layer, RACE_SOUCHE, RACE_TRANSH, WORM_PHASE, INVASION_PHASE, ORE_LOW_FLAG, CHIMERA_PHASE } from "@supreme/shared";
+import { EV, BClass, Layer, RACE_SOUCHE, RACE_TRANSH, WORM_PHASE, INVASION_PHASE, ORE_LOW_FLAG, CHIMERA_PHASE, CAMP_MODULES } from "@supreme/shared";
 import type { Frame } from "@supreme/shared";
 import { groundHeight } from "../render/terrain.ts";
 import { buildingDied, unitDied } from "../render/entities/deaths.ts";
@@ -245,7 +245,15 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         } else if (a === ui.me) {
           const u = gc.data!.units[e];
           const drill = (u?.deploys ?? -1) >= 0 && gc.data!.buildings[u.deploys].deposit !== 0;
-          pushMessage(`${u?.name ?? "Chenillard"} : pas la place de se déployer ici${drill ? " (une foreuse se déploie sur un gisement, à 3 cases au plus)" : " (terrain plat et libre, hors de l'eau)"}`, "alert");
+          const camp = (u?.deploys ?? -1) >= 0 && CAMP_MODULES.has(gc.data!.buildings[u.deploys].key);
+          const why = drill ? " (une foreuse se déploie sur un gisement, à 3 cases au plus)" : camp ? " (collé au camp d'une Arche ancrée, terrain plat et libre)" : " (terrain plat et libre, hors de l'eau)";
+          pushMessage(`${u?.name ?? "Chenillard"} : pas la place de se déployer ici${why}`, "alert");
+          sfx.error();
+        }
+        break;
+      case EV.ANCHOR_FAILED:
+        if (a === ui.me) {
+          pushMessage("Arche : pas la place de poser sa base ici (5 × 3 cases libres et plates à côté d'elle)", "alert");
           sfx.error();
         }
         break;

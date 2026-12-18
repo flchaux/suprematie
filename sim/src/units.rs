@@ -648,7 +648,7 @@ pub fn update_units(w: &mut World) {
         // (immobiles : ce sont les autres qui s'en écartent)
         // (ni une tourelle d'Arche déployée, ni une remorque d'Arche, ni un fouisseur ou un ver-gouffre sous terre : on lui marche dessus)
         // (ni une mine enfouie : on roule dessus, elle ne bouge pas)
-        let fixed = crate::ponte::is_egg(k) || crate::metamorphose::is_chrysalis(k) || crate::convoi::is_car(k) || crate::trains::is_rail_car(k) || crate::essaim::underground(w, s) || (w.units.cold[s].deployed && crate::ameliorations::is_turret(k)) || crate::convoi::towed_by(w, s).is_some() || k == U_DUNE_WORM || crate::mine::armed(w, s);
+        let fixed = crate::ponte::is_egg(k) || crate::metamorphose::is_chrysalis(k) || crate::convoi::is_car(k) || crate::trains::is_rail_car(k) || crate::essaim::underground(w, s) || (w.units.cold[s].deployed && crate::ameliorations::is_turret(k)) || crate::convoi::towed_by(w, s).is_some() || k == U_DUNE_WORM || crate::mine::armed(w, s) || (k == U_ARK && crate::ancrage::held(w, s));
         if fixed_wing(k) || fixed || (w.tick + s as u32) & 1 == 1 {
             continue;
         }
@@ -833,6 +833,14 @@ pub fn update_units(w: &mut World) {
                 _ => crate::transhumants::tick_unit(w, s),
             }
         {
+            continue;
+        }
+        // Arche qui s'ancre, ancrée ou qui lève l'ancre : immobile, elle tire ; ses ordres attendent (ancrage.rs)
+        if kind == U_ARK && crate::ancrage::held(w, s) {
+            crate::combat::unit_weapons(w, s, NONE);
+            if w.units.cold[s].mods != 0 {
+                crate::ameliorations::tick_unit(w, s);
+            }
             continue;
         }
         // chenillard attelé à une Arche : c'est elle qui le mène (convoi.rs) ; il reste une unité comme les autres

@@ -1502,8 +1502,8 @@ pub const BUILDINGS: [BuildingDef; 100] = [
     BuildingDef { key: "sporangium", name: "Sporange", size: (2, 2), hp: 1600, cost: &[(SEVE, 220), (SELS, 110)], build: 18, tech: T_S_SPORANGIA, class: BClass::Turret, weapon: 82, vision: 20, race: RACE_SOUCHE, ..BD },
     BuildingDef { key: "spawnery", name: "Frayère", size: (3, 3), hp: 3500, cost: &[(SEVE, 220), (SELS, 90)], build: 22, tech: T_S_TIDES, class: BClass::Factory, factory: FactoryKind::Naval, water: true, vision: 14, race: RACE_SOUCHE, ..BD },
     BuildingDef { key: "cocoon", name: "Cocon", size: (4, 4), hp: 9000, cost: &[(SEVE, 1680), (SELS, 770)], build: 120, tech: T_S_BEHEMOTH, class: BClass::Organ, vision: 12, race: RACE_SOUCHE, ..BD },
-    // Transhumants : groupe électrogène posé par l'Arche à l'arrêt (amélioration « groupe électrogène »)
-    BuildingDef { key: "ark_dock", name: "Groupe de l'Arche", hp: 800, power_prod: 500, cost: &[], build: 1, class: BClass::Power, supply: 8, connect: 20, race: RACE_TRANSH, ..BD },
+    // Transhumants : générateur de l'Arche, posé par l'Arche ancrée (voir ancrage.rs ; 1 200 kW avec l'amélioration « groupe électrogène »)
+    BuildingDef { key: "ark_dock", name: "Générateur de l'Arche", size: (2, 2), hp: 2500, power_prod: 1200, cost: &[], build: 1, class: BClass::Power, supply: 8, connect: 20, race: RACE_TRANSH, ..BD },
     // Souche, eau (voir eau.rs) : forage creusé par un semeur, puits (sur un forage, ou au bord de l'eau)
     BuildingDef { key: "borehole", name: "Forage", size: (2, 2), hp: 400, cost: &[], build: crate::eau::BOREHOLE_BUILD, class: BClass::Organ, passable: true, vision: 4, race: RACE_SOUCHE, ..BD },
     BuildingDef { key: "well", name: "Puits", size: (2, 2), hp: 900, cost: &[(SEVE, 80), (SELS, 20)], build: 15, class: BClass::Organ, vision: 6, race: RACE_SOUCHE, ..BD },

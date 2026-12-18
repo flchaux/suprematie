@@ -209,11 +209,11 @@ fn a_far_workshop_of_the_network_is_served_first() {
         put(&mut w, B_T_POLE, x + 2 + k, y, RECIPE_NONE);
     }
     let s = put(&mut w, B_T_WORKSHOP, x + 36, y, RECIPE_NONE);
-    for &(it, n) in udef(U_CH_HOLD).cost {
+    for &(it, n) in udef(U_TRACKER).cost {
         stock(&mut w, h, it, n);
     }
     let r = w.building_ref(s) as i32;
-    order(&mut w, O_FACTORY_QUEUE, &[r, U_CH_HOLD as i32, 1]);
+    order(&mut w, O_FACTORY_QUEUE, &[r, U_TRACKER as i32, 1]);
     for _ in 0..3600 {
         w.step(&[]);
         if w.buildings[s].working {

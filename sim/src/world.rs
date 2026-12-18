@@ -917,6 +917,9 @@ pub struct World {
     /// réseau partout (tests et démos seulement, jamais dans une vraie partie) : un bâtiment hors de toute
     /// zone est quand même alimenté, sans limite
     pub infinite_grid: bool,
+    /// tests seulement (jamais sauvegardé, faux en jeu) : la règle du camp de l'Arche ne s'applique pas, pour les tests
+    /// d'un module qui n'en dépend pas (voir ancrage::rule_on)
+    pub camp_free: bool,
     pub nav: Nav,
     pub winner: i32,
     // ---- dérivé (reconstruit) ----
@@ -1104,6 +1107,7 @@ impl World {
             nets: vec![Net::default()],
             power_dirty: true,
             infinite_grid: false,
+            camp_free: false,
             nav,
             winner: -1,
             vis: vec![vec![0u8; (vis_w * vis_w) as usize]; n_teams as usize],

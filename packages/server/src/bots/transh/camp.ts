@@ -9,6 +9,10 @@
 // - les avant-postes (groupes 2 et plus) : une foreuse sur un gisement voisin et une soute collée qui garde son
 //   minerai ; les chariots de convoi attelés à cette soute en portent le surplus à la soute du campement (carts.ts).
 // Une foreuse dont le gisement touche le campement s'y colle directement.
+// Base de l'Arche (sim/src/ancrage.rs) : ancrée, l'Arche pose au sud d'elle son usine de base (3 × 3) et son générateur
+// (2 × 2), 5 × 3 cases. Les modules de production (fonderies, assembleurs, raffinerie, laboratoires, ateliers) ne se
+// déploient que collés à cette base, de proche en proche : le plan prévoit la base contre la foreuse de fer, l'Arche
+// stationne juste au nord, et ces modules ne se collent qu'à la base ou aux modules déjà reliés à elle (`linked`).
 // Turbine à vapeur (recherche Modules lourds) : un générateur va sur un geyser proche de la centrale (groupe GEYSER) ; il
 // y produit sans combustible une fois la turbine installée (upgrades.ts). Le choix d'un campement préfère alors un
 // emplacement qui en a un.
@@ -16,11 +20,12 @@
 // avant-postes vont alors sur n'importe quel gisement de fer ou de cuivre, et les fonderies passent aux recettes au
 // minerai métallique, réparties entre fer et cuivre selon le stock (`balancePlates`).
 import type { BotBuilding, BotUnit, Cmd } from "@supreme/shared";
-import { BUILD_FULL, O, deployAt, fold, plantPole, setRecipe } from "@supreme/shared";
+import { ANCHOR, BUILD_FULL, CAMP_MODULES, O, deployAt, fold, plantPole, setRecipe } from "@supreme/shared";
 import { TILE, dist2 } from "../util.ts";
 import { T } from "../intel.ts";
 import { wellValue } from "../fuel.ts";
 import type { TranshAI } from "./ai.ts";
+import { migrationGoes } from "./migrate.ts";
 
 export const CORE = 0;
 export const POWER = 1;
@@ -68,6 +73,10 @@ export interface Camp {
   park: [number, number];
   /** prochain numéro d'avant-poste */
   nextGroup: number;
+  /** coin de la base de l'Arche (cases) : prévue, puis lue sur l'Arche ancrée ; null : pas de place trouvée */
+  base: [number, number] | null;
+  /** la base est posée à `base` (Arche ancrée) */
+  anchored: boolean;
 }
 
 const R_OUTPOST = 30; // avant-postes : à cette distance de l'ancrage au plus
@@ -246,10 +255,11 @@ export function geyserFor(ai: TranshAI, camp: Camp): number {
 export function newCamp(ai: TranshAI, site: Site): Camp {
   const spots = ai.ctx.map.spots;
   const s = spots[site.iron];
-  const camp: Camp = { ax: site.ax, ay: site.ay, iron: site.iron, hc: site.hc, slots: [], since: ai.tick, radius: 4, clear: [], park: [0, 0], nextGroup: 2 };
+  const camp: Camp = { ax: site.ax, ay: site.ay, iron: site.iron, hc: site.hc, slots: [], since: ai.tick, radius: 4, clear: [], park: [0, 0], nextGroup: 2, base: null, anchored: false };
   const drill = ai.ids.b.t_drill;
   if (site.hc >= 0) camp.slots.push(blankSlot(drill, spots[site.hc].x, spots[site.hc].y, 2, 2, "", site.hc, POWER));
   camp.slots.push(blankSlot(drill, s.x, s.y, 2, 2, "", site.iron, CORE));
+  camp.base = planBase(ai, camp);
   setPark(ai, camp);
   ai.camps++;
   return camp;
@@ -259,8 +269,87 @@ function blankSlot(kind: number, bx: number, by: number, w: number, h: number, r
   return { kind, bx, by, w, h, recipe, spot, group, unit: 0, ref: 0, sent: 0, idle: 0, tries: 0 };
 }
 
-/** Stationnement de l'Arche : derrière le campement, du côté opposé aux adversaires. */
+/** Usine de base (3 × 3) et générateur de l'Arche (2 × 2) à sa droite : `bx`, `by` le coin de l'usine. */
+export function baseRects(bx: number, by: number): { bx: number; by: number; w: number; h: number }[] {
+  return [
+    { bx, by, w: 3, h: 3 },
+    { bx: bx + 3, by, w: 2, h: 2 },
+  ];
+}
+/** Carré de l'Arche ancrée au-dessus de la base (son centre : 3 cases au nord du coin, 2 à droite). */
+function arkSquare(bx: number, by: number): { bx: number; by: number; w: number; h: number } {
+  return { bx, by: by - 5, w: 5, h: 5 };
+}
+
+/**
+ * Place de la base de l'Arche : collée à la foreuse de fer du campement, sur un terrain libre où l'Arche tient juste
+ * au nord (elle pose sa base au sud d'elle) ; la plus proche de la foreuse, du côté opposé aux adversaires.
+ */
+function planBase(ai: TranshAI, camp: Camp): [number, number] | null {
+  const iron = camp.slots.find((s) => s.group === CORE && s.spot === camp.iron);
+  if (!iron) return null;
+  const b = ai.ids.b;
+  const can = (k: number, x: number, y: number) => ai.ctx.sim.canPlace(ai.ctx.slot, k, x, y, 0);
+  let best: [number, number] | null = null;
+  let bs = Infinity;
+  for (let by = iron.by - 8; by <= iron.by + 3; by++) {
+    for (let bx = iron.bx - 6; bx <= iron.bx + 3; bx++) {
+      const rects = baseRects(bx, by);
+      if (!rects.some((r) => touches(iron, r.bx, r.by, r.w, r.h))) continue;
+      const sq = arkSquare(bx, by);
+      if ([...rects, sq].some((r) => camp.slots.some((o) => overlaps(o, r.bx, r.by, r.w, r.h)))) continue;
+      const cx = bx + 2.5 - (iron.bx + 1);
+      const cy = by + 1.5 - (iron.by + 1);
+      const score = Math.hypot(cx, cy) + (cx * ai.enemyDir[0] + cy * ai.enemyDir[1]) * 0.5;
+      if (score >= bs) continue;
+      if (!can(b.t_workshop, bx, by) || !can(b.ark_dock, bx + 3, by)) continue;
+      // l'Arche tient au nord : terrain libre et plat sous son carré
+      if (!can(b.t_workshop, bx + 1, by - 4) || !can(b.ark_dock, bx, by - 5) || !can(b.ark_dock, bx + 3, by - 5)) continue;
+      bs = score;
+      best = [bx, by];
+    }
+  }
+  return best;
+}
+
+/** Rectangles qu'aucun module ne prend : la base, le carré de l'Arche, la sortie de l'usine de base (au sud). */
+function baseKeep(camp: Camp): { bx: number; by: number; w: number; h: number }[] {
+  if (!camp.base) return [];
+  const [bx, by] = camp.base;
+  return [...baseRects(bx, by), arkSquare(bx, by), { bx, by: by + 3, w: 3, h: 2 }];
+}
+
+/**
+ * Emplacements reliés à la base, de proche en proche (comme la règle du camp de la simulation, `ancrage::camp_ok`) :
+ * la base posée, puis les modules déployés et les chenillards en route qui la touchent ou touchent un relié.
+ */
+function linked(camp: Camp): { bx: number; by: number; w: number; h: number }[] {
+  if (!camp.base || !camp.anchored) return [];
+  const out: { bx: number; by: number; w: number; h: number }[] = baseRects(camp.base[0], camp.base[1]);
+  const left = camp.slots.filter((s) => s.ref || s.unit);
+  for (let k = 0; k < out.length; k++) {
+    const r = out[k];
+    for (let i = left.length - 1; i >= 0; i--) {
+      if (touches(r, left[i].bx, left[i].by, left[i].w, left[i].h)) out.push(left.splice(i, 1)[0]);
+    }
+  }
+  return out;
+}
+
+/** Le module se plie à la règle du camp (production : collé à la base ancrée, de proche en proche). */
+export function campModule(ai: TranshAI, bkind: number): boolean {
+  return CAMP_MODULES.has(ai.ctx.data.buildings[bkind].key);
+}
+
+/** Stationnement de l'Arche : au nord de sa base (la base se pose 3 cases au sud de son centre) ; sans base prévue,
+ *  derrière le campement, du côté opposé aux adversaires. */
 export function setPark(ai: TranshAI, camp: Camp): void {
+  // ancrée : elle reste où elle est (la base ne se pose pas toujours au sud d'elle)
+  if (camp.anchored) return;
+  if (camp.base) {
+    camp.park = [(camp.base[0] + 2) * TILE + TILE / 2, (camp.base[1] - 3) * TILE + TILE / 2];
+    return;
+  }
   const r = camp.radius + 7;
   const m = ai.ctx.map;
   const x = Math.max(4, Math.min(m.w - 5, camp.ax - ai.enemyDir[0] * r));
@@ -291,8 +380,14 @@ export function placeIn(ai: TranshAI, camp: Camp, group: number, bkind: number, 
   const def = ai.ctx.data.buildings[bkind];
   const w = def.w;
   const h = def.h;
-  const members = camp.slots.filter((s) => s.group === group);
+  // module de production : collé à la base ancrée ou à ce qui la touche ; les autres modules du campement peuvent aussi
+  // se coller à la base
+  const prod = campModule(ai, bkind);
+  if (prod && group !== CORE) return null;
+  const members: { bx: number; by: number; w: number; h: number }[] = prod ? linked(camp) : camp.slots.filter((s) => s.group === group);
+  if (!prod && group === CORE && camp.base && camp.anchored) members.push(...baseRects(camp.base[0], camp.base[1]));
   if (!members.length) return null;
+  const keep = baseKeep(camp);
   const clear = new Set(camp.clear);
   const mw = ai.ctx.map.w;
   const [gx, gy] = groupCenter(camp, group);
@@ -307,6 +402,7 @@ export function placeIn(ai: TranshAI, camp: Camp, group: number, bkind: number, 
       if (score >= bs) continue;
       if (!members.some((s) => touches(s, bx, by, w, h))) continue;
       if (camp.slots.some((s) => overlaps(s, bx, by, w, h))) continue;
+      if (keep.some((s) => overlaps(s, bx, by, w, h))) continue;
       let blocked = false;
       for (let y = by; y < by + h && !blocked; y++) for (let x = bx; x < bx + w; x++) if (clear.has(y * mw + x)) blocked = true;
       if (blocked) continue;
@@ -355,6 +451,7 @@ export function placeDrill(ai: TranshAI, camp: Camp, ore: number, maxWear = 550)
     const score = d + wear / 25;
     if (score >= bs) continue;
     if (camp.slots.some((o) => o.spot === i || overlaps(o, s.x, s.y, 2, 2))) continue;
+    if (baseKeep(camp).some((o) => overlaps(o, s.x, s.y, 2, 2))) continue;
     if (!ai.ctx.sim.canPlace(ai.ctx.slot, drill, s.x, s.y, 0)) continue;
     bs = score;
     best = { bx: s.x, by: s.y, spot: i };
@@ -421,8 +518,12 @@ function planSlot(ai: TranshAI, camp: Camp, ukind: number): Slot | null {
   const bkind = deploysOf(ai, ukind);
   if (bkind < 0) return null;
   // module détruit : on reprend sa place
+  const prod = campModule(ai, bkind);
+  const links = prod ? linked(camp) : [];
   for (const s of camp.slots) {
     if (s.kind !== bkind || s.unit || s.ref) continue;
+    // (module de production : sa place doit toucher ce qui est relié à la base)
+    if (prod && !links.some((r) => r !== s && touches(r, s.bx, s.by, s.w, s.h))) continue;
     if (ai.ctx.sim.canPlace(ai.ctx.slot, bkind, s.bx, s.by, 0)) return s;
   }
   const def = ai.ctx.data.buildings[bkind];
@@ -483,7 +584,8 @@ function sendDeploy(ai: TranshAI, s: Slot, u: BotUnit, out: Cmd[]): void {
 
 /** Nos chenillards (modules repliés). */
 export function chenillards(ai: TranshAI): BotUnit[] {
-  return ai.my.units.filter((u) => deploysOf(ai, u.kind) >= 0 && ai.ctx.data.units[u.kind].race === 2);
+  // (pas l'usine de base, à bord de l'Arche)
+  return ai.my.units.filter((u) => !u.carried && deploysOf(ai, u.kind) >= 0 && ai.ctx.data.units[u.kind].race === 2);
 }
 
 export function campThink(ai: TranshAI, out: Cmd[]): void {
@@ -496,7 +598,19 @@ export function campThink(ai: TranshAI, out: Cmd[]): void {
     ai.log("campement", site.ax, site.ay);
   }
   const camp = ai.camp;
-  if (ai.migrating()) return;
+  migrationGoes(ai);
+  // base posée : lue sur l'Arche ancrée (hors migration : elle est encore ancrée à l'ancien campement)
+  const info = ai.arkInfo();
+  if (info && !ai.migrating()) {
+    camp.anchored = info.anchor === ANCHOR.ANCHORED;
+    if (camp.anchored && (!camp.base || camp.base[0] !== info.base[0] || camp.base[1] !== info.base[1])) {
+      camp.base = [info.base[0], info.base[1]];
+      // son stationnement : là où elle est ancrée
+      const ark = ai.unitById(ai.me.commander);
+      if (ark) camp.park = [ark.x, ark.y];
+      ai.log("base de l'Arche", camp.base[0], camp.base[1], "usine", info.baseShop);
+    }
+  }
   sync(ai, camp, out);
   assign(ai, camp, out);
   if (ai.thinkN % 4 === 3) balancePlates(ai, camp);
@@ -661,24 +775,44 @@ function sync(ai: TranshAI, camp: Camp, out: Cmd[]): void {
       } else sendDeploy(ai, s, u, out);
     }
   }
-  // modules à nous hors du plan (déployés ailleurs) : adoptés s'ils sont collés à un groupe ou sur un gisement,
-  // sinon repliés pour être redéployés
+  // modules à nous hors du plan (déployés ailleurs, ou redéployés par l'Arche qui s'ancre : le camp qui la suivait
+  // reprend sa disposition autour de la base) : rendus à leur place prévue s'ils y sont, adoptés s'ils sont collés à un
+  // groupe, à la base ou sur un gisement (de proche en proche), sinon repliés pour être redéployés. Pendant une
+  // migration, l'ancien campement attend son repli : ni adopté ni replié.
+  if (ai.migrating()) return;
   const b = ai.ids.b;
-  for (const o of ai.my.buildings) {
-    if (used.has(o.ref) || o.kind === b.t_pole || o.kind === b.ark_dock) continue;
-    const def = ai.ctx.data.buildings[o.kind];
-    if (def.race !== 2 || o.build < BUILD_FULL) continue;
-    const spot = o.kind === b.t_drill ? ai.ctx.map.spots.findIndex((s) => s.x === o.x && s.y === o.y) : -1;
-    const near = camp.slots.find((s) => touches(s, o.x, o.y, def.w, def.h));
-    if (near || spot >= 0) {
-      const s = blankSlot(o.kind, o.x, o.y, def.w, def.h, roleFor(ai, camp, o.kind), spot, near ? near.group : camp.nextGroup++);
+  const rest = ai.my.buildings.filter((o) => {
+    if (used.has(o.ref) || o.kind === b.t_pole || o.kind === b.ark_dock || isBaseShop(camp, o, b.t_workshop)) return false;
+    return ai.ctx.data.buildings[o.kind].race === 2 && o.build >= BUILD_FULL;
+  });
+  const base = camp.base && camp.anchored ? baseRects(camp.base[0], camp.base[1]) : [];
+  for (let found = true; found; ) {
+    found = false;
+    for (const o of rest) {
+      if (used.has(o.ref)) continue;
+      const def = ai.ctx.data.buildings[o.kind];
+      const same = camp.slots.find((s) => !s.ref && !s.unit && s.kind === o.kind && s.bx === o.x && s.by === o.y);
+      if (same) {
+        same.ref = o.ref;
+        used.add(o.ref);
+        found = true;
+        continue;
+      }
+      const spot = o.kind === b.t_drill ? ai.ctx.map.spots.findIndex((s) => s.x === o.x && s.y === o.y) : -1;
+      const near = camp.slots.find((s) => touches(s, o.x, o.y, def.w, def.h));
+      const onBase = base.some((r) => touches(r, o.x, o.y, def.w, def.h));
+      if (!near && !onBase && spot < 0) continue;
+      const s = blankSlot(o.kind, o.x, o.y, def.w, def.h, roleFor(ai, camp, o.kind), spot, near ? near.group : onBase ? CORE : camp.nextGroup++);
       s.ref = o.ref;
       camp.slots.push(s);
       used.add(o.ref);
-    } else if (!ai.modTried.has("fold:" + o.ref)) {
-      ai.modTried.set("fold:" + o.ref, ai.tick);
-      out.push(fold([o.ref]));
+      found = true;
     }
+  }
+  for (const o of rest) {
+    if (used.has(o.ref) || ai.modTried.has("fold:" + o.ref)) continue;
+    ai.modTried.set("fold:" + o.ref, ai.tick);
+    out.push(fold([o.ref]));
   }
   let r = 4;
   for (const s of camp.slots) if (s.group === CORE) r = Math.max(r, Math.hypot(s.bx + s.w / 2 - camp.ax, s.by + s.h / 2 - camp.ay) + 2);
@@ -686,6 +820,11 @@ function sync(ai: TranshAI, camp: Camp, out: Cmd[]): void {
     camp.radius = r;
     setPark(ai, camp);
   }
+}
+
+/** Usine de base de l'Arche (bâtiment `o`) : elle n'est pas un module du plan. */
+export function isBaseShop(camp: Camp | null, o: BotBuilding, shop: number): boolean {
+  return !!camp?.base && o.kind === shop && o.x === camp.base[0] && o.y === camp.base[1];
 }
 
 /** Les chenillards libres reçoivent une place et partent s'y déployer. */
@@ -710,7 +849,9 @@ function assign(ai: TranshAI, camp: Camp, out: Cmd[]): void {
     if (ai.tick < (ai.freeAt.get(u.id) ?? 0)) continue;
     const s = planSlot(ai, camp, u.kind);
     if (!s) {
-      ai.freeAt.set(u.id, ai.tick + 600);
+      // un module de production attend l'ancrage de l'Arche : nouvel essai bientôt
+      const waits = campModule(ai, deploysOf(ai, u.kind)) && !camp.anchored;
+      ai.freeAt.set(u.id, ai.tick + (waits ? 100 : 600));
       continue;
     }
     sendDeploy(ai, s, u, out);

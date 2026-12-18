@@ -125,6 +125,12 @@ export function arkCamp(c: GameClient, action: 0 | 1): void {
   if (a.length) c.cmd(Ord.arkCamp(a, action));
   sfx.confirm();
 }
+/** Ancrer l'Arche sélectionnée (pose de la base, redéploiement du camp) ou lever l'ancre (le camp la suit en file). */
+export function arkAnchor(c: GameClient, anchor: boolean): void {
+  const a = arks(c);
+  if (a.length) c.cmd(Ord.arkAnchor(a, anchor));
+  sfx.confirm();
+}
 export function arkBoost(c: GameClient): void {
   const a = arks(c);
   if (a.length) c.cmd(Ord.arkBoost(a));

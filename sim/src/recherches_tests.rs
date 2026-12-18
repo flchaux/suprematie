@@ -92,6 +92,10 @@ fn a_save_of_format_19_keeps_its_researches() {
     // le format 19 précède les vers des dunes (format 26) : une partie de cette époque n'en a pas
     w.nature.dunes.worms.clear();
     w.nature.dunes.vib.clear();
+    // ni l'ancrage de l'Arche (format 42) : l'usine de base n'y était pas à bord
+    for a in w.arks.iter_mut() {
+        a.aboard = crate::ancrage::Ref::default();
+    }
     let old = crate::save::write(&w, 19, &[]);
     let w2 = crate::save::restore(&old).expect("sauvegarde du format 19 lue");
     for p in 0..2 {

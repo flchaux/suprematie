@@ -20,7 +20,7 @@
   import { sprite } from "./sprites.ts";
   import { playerColorOf } from "../game/colors.ts";
   import { NATURE_COLOR } from "@supreme/shared";
-  import { factoryUnitKinds } from "../game/catalog.ts";
+  import { workshopUnitKinds } from "../game/catalog.ts";
   import { UNIT_TABS, queuedIn, queuedInTier, shownTab, shownTier, tierTabs, unitTabs, visibleKinds } from "../game/shopTabs.ts";
   import { keyOf } from "../game/keys.svelte.ts";
   import { BIOMES, BIOME_NAMES } from "../render/biomes.ts";
@@ -98,8 +98,8 @@
     if (!d || !m || m.from !== undefined || total !== 1) return "";
     return m.why === 1 ? "Hors du terreau : il ne peut pas se mettre en cocon ici" : m.why === 2 ? `Il faut d'abord la recherche ${d.techs[d.units[m.to].tech]?.name}` : m.why === 3 ? `Pas assez vétéran : vétérance ${m.level} exigée (il l'acquiert en tuant)` : "";
   });
-  /** toutes les unités de l'usine */
-  const factoryKinds = $derived(bdef && d && bdef.cls === BClass.Factory ? factoryUnitKinds(d, bdef.factory, bdef.race ?? 0) : []);
+  /** toutes les unités de l'usine (sans les chenillards, fabriqués par l'Arche) */
+  const factoryKinds = $derived(bdef && d && bdef.cls === BClass.Factory ? workshopUnitKinds(d, bdef.factory, bdef.race ?? 0) : []);
   /** atelier des Transhumants : onglets d'unités non vides (combat, chariots ; aucun s'il n'y en a qu'un) et celui affiché */
   const unitTabList = $derived(d ? unitTabs(d, factoryKinds, bdef?.race ?? 0) : []);
   const unitTab = $derived(shownTab(unitTabList, ui.unitTab));

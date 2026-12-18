@@ -5,6 +5,7 @@
 pub mod admin;
 pub mod aide;
 pub mod ameliorations;
+pub mod ancrage;
 pub mod belts;
 pub mod biomes;
 pub mod cartes;
@@ -434,7 +435,7 @@ pub extern "C" fn can_deploy_line(n_words: u32) -> *const u8 {
                 return Vec::new();
             }
             let (owner, mods) = (w.units.owner[s], w.units.cold[s].mods);
-            a[1..].chunks_exact(3).map(|c| buildings::can_deploy(w, owner, bkind, c[0], c[1], c[2] as u8, mods) as i32).collect()
+            a[1..].chunks_exact(3).map(|c| (buildings::can_deploy(w, owner, bkind, c[0], c[1], c[2] as u8, mods) && crate::ancrage::camp_ok(w, owner, bkind, c[0], c[1])) as i32).collect()
         },
         Vec::new(),
     );
@@ -940,6 +941,8 @@ mod ameliorations_tests;
 mod equipement_tests;
 #[cfg(test)]
 mod transhumants_tests;
+#[cfg(test)]
+mod ancrage_tests;
 #[cfg(test)]
 mod camp_tests;
 #[cfg(test)]

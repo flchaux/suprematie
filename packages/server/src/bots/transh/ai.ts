@@ -1,21 +1,22 @@
 // Bot des Transhumants : même cadre que celui des Industriels (SkirmishAI : vue, renseignement, pelotons,
 // sauvegarde), autre économie. Pas d'ingénieurs ni de chantiers : les chenillards se déploient en modules collés
 // (réseau de transfert) autour d'un gisement d'hydrocarbure, les chariots de convoi ramènent le minerai des foreuses
-// isolées, l'atelier produit l'armée et les chenillards, les relevés paient la recherche et les améliorations.
+// isolées, l'Arche ancrée pose sa base (générateur, usine de base) et fabrique les chenillards, les ateliers produisent
+// l'armée, les relevés paient la recherche et les améliorations.
 //
 // La boucle de décision (think) appelle les gestionnaires dans un ordre fixe, chacun dans son module :
 //   camp.ts      emplacement du campement, plan des modules, déploiement, recettes, poteaux
 //   carts.ts     chariots de convoi (attelage, collecte)
-//   workshop.ts  production de l'atelier (chenillards, armée), gabarits d'équipement
+//   workshop.ts  production des ateliers (armée) et de l'Arche ancrée (chenillards), gabarits d'équipement
 //   research.ts  recherche
 //   upgrades.ts  améliorations (Arche, modules, chariots)
 //   repair.ts    épaves ramenées par le mécano
 //   migrate.ts   usure des gisements, foreuses déplacées, migration du campement
-//   ark.ts       Arche (stationnement, tourelles), éclaireurs
+//   ark.ts       Arche (stationnement, ancrage, tourelles), éclaireurs
 //   guerilla.ts  chariots mineurs (lignes de mines), balises sismiques des éclaireurs
 // Les pelotons (army.ts), le renseignement (intel.ts) et la stratégie (strategy.ts) sont ceux des Industriels.
 import { serialize } from "node:v8";
-import type { BotView, BotUnit, BotBuilding, Cmd } from "@supreme/shared";
+import type { ArkInfo, BotView, BotUnit, BotBuilding, Cmd } from "@supreme/shared";
 import { SkirmishAI } from "../ai.ts";
 import { Army } from "../army.ts";
 import { analyse } from "../strategy.ts";
@@ -24,9 +25,9 @@ import type { BotContext } from "../types.ts";
 import { TRANSH_PERSONAS, type TranshPersona } from "./personas.ts";
 import { campThink, coreStash, type Camp } from "./camp.ts";
 import { cartsThink } from "./carts.ts";
-import { workshopThink, kitsThink } from "./workshop.ts";
+import { arkQueueThink, workshopThink, kitsThink } from "./workshop.ts";
 import { researchThink } from "./research.ts";
-import { upgradesThink } from "./upgrades.ts";
+import { modsOf, upgradesThink } from "./upgrades.ts";
 import { repairThink } from "./repair.ts";
 import { migrateThink, wearThink, type Migration } from "./migrate.ts";
 import { arkThink, pickScouts, scoutsThink } from "./ark.ts";
@@ -73,6 +74,10 @@ export class TranshAI extends SkirmishAI {
   arkTurretsOut = false;
   /** Arche : dernier ordre de fuite devant une force écrasante (ark.ts, `evade`) */
   arkEvadedAt = -1e9;
+  /** Arche : dernier ordre d'ancrage (ark.ts) */
+  arkAnchorAt = -1e9;
+  /** Arche : déplacements de précision vers son stationnement avant l'ancrage */
+  arkParkTries = 0;
   /** Dernière demande d'un chenillard générateur à l'atelier de secours de l'Arche (ark.ts) */
   arkGenAsked = -1e9;
   /** Dernière demande d'un chenillard atelier à l'atelier de secours de l'Arche (ark.ts, `rescueWorkshop`) */
@@ -96,6 +101,10 @@ export class TranshAI extends SkirmishAI {
   shopToggle = 0;
   /** unité trop chère que l'atelier attend de pouvoir payer, depuis ce tick */
   saving: { key: string; since: number } | null = null;
+  /** de même pour la file de l'Arche (chenillards) */
+  arkSaving: { key: string; since: number } | null = null;
+  /** tête de file de l'Arche (type d'unité) et tick depuis lequel elle attend d'être payée */
+  arkHead: { kind: number; since: number } | null = null;
   /** mise au point : décisions où l'atelier est resté sans file, par unité attendue */
   idleWhy: Record<string, number> = {};
   /** chenillard sans place : pas de nouvel essai avant ce tick */
@@ -105,9 +114,21 @@ export class TranshAI extends SkirmishAI {
   /** balises sismiques : dernier essai (tick) par point autour du campement (guerilla.ts) */
   beaconTried: number[] = [];
 
-  /** Les modules se replient pour migrer : pas de production ni de déploiement. */
+  /** Le campement migre : l'Arche conduit le camp attelé vers le nouveau site (pas de production ni d'amélioration). */
   migrating(): boolean {
     return this.migration !== null;
+  }
+  /** fiche de l'Arche, relue une fois par décision */
+  private arkInfoAt = -1;
+  private arkInfoV: ArkInfo | null = null;
+  /** Fiche de l'Arche (ancrage, file, base) ; null : plus d'Arche. */
+  arkInfo(): ArkInfo | null {
+    if (this.arkInfoAt !== this.thinkN) {
+      this.arkInfoAt = this.thinkN;
+      const ark = this.unitById(this.me.commander);
+      this.arkInfoV = ark ? (modsOf(this, ark.id, true)?.ark ?? null) : null;
+    }
+    return this.arkInfoV;
   }
   /** Indice d'une amélioration (clé de `data.mods`). */
   modIndex(key: string): number {
@@ -128,7 +149,7 @@ export class TranshAI extends SkirmishAI {
     this.wearAt = ctx.map.spots.map(() => 0);
   }
 
-  static readonly SKIP_TRANSH = new Set([...SkirmishAI.SKIP_AI, "tp", "my"]);
+  static readonly SKIP_TRANSH = new Set([...SkirmishAI.SKIP_AI, "tp", "my", "arkInfoAt", "arkInfoV"]);
 
   save(): Uint8Array {
     const pick = (o: object, skip: Set<string>) => Object.fromEntries(Object.entries(o).filter(([k, v]) => !skip.has(k) && typeof v !== "function"));
@@ -188,6 +209,7 @@ export class TranshAI extends SkirmishAI {
     if (n % 2 === 1) campThink(this, out);
     if (n % 4 === 2) cartsThink(this, out);
     if (n % 2 === 0) workshopThink(this, out);
+    if (n % 2 === 1) arkQueueThink(this, out);
     if (n % 4 === 0) researchThink(this, out);
     if (n % 10 === 5) upgradesThink(this, out);
     if (n % 20 === 9) kitsThink(this, out);

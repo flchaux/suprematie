@@ -84,7 +84,9 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   la fin ; voir races::commander_regen) ; 0 dans une sauvegarde plus ancienne (il régénère dès la relecture).
 /// - 41 : repli des hordes de la faune (`Raid::razed`, `killed`, `size` ; `Nature::truce`, à la fin ; voir repli.rs) ;
 ///   dans une sauvegarde plus ancienne, les hordes en route n'ont rien compté et aucun joueur n'est sous trêve.
-pub const VERSION: u32 = 41;
+/// - 42 : ancrage de l'Arche (`Ark::anchor`, `anchor_end`, `bx`, `by`, `shop`, `aboard`, `gen_at`, à la fin ; voir
+///   ancrage.rs) ; dans une sauvegarde plus ancienne, les Arches sont en route, sans usine de base.
+pub const VERSION: u32 = 42;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])

@@ -1,7 +1,7 @@
 // Améliorations des Transhumants (Arche, modules, chariots ; celles des unités de combat passent par les gabarits,
 // voir workshop.ts). Une installation à la fois, dans l'ordre de la personnalité, quand la recherche est faite et
 // que les réserves à portée (30 cases) et les relevés la paient sans priver la recherche.
-import type { Cmd } from "@supreme/shared";
+import type { ArkInfo, Cmd } from "@supreme/shared";
 import { BUILD_FULL, installMod } from "@supreme/shared";
 import type { TranshAI } from "./ai.ts";
 import { GEYSER } from "./camp.ts";
@@ -22,6 +22,8 @@ interface ModInfo {
   mods: number[];
   job: number;
   reach: number[];
+  /** fiche de l'Arche (null : autre porteur) */
+  ark?: ArkInfo | null;
 }
 
 /** Améliorations installées et réserves à portée d'un porteur (unité ou module). */

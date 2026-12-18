@@ -104,6 +104,8 @@ pub const O_ARK_BOOST: i32 = 64;
 pub const O_ARK_QUEUE: i32 = 65;
 /// Camp de l'Arche : [action (0 replier les modules à portée, 1 les redéployer autour d'elle), n, Arches…] (voir camp.rs).
 pub const O_ARK_CAMP: i32 = 78;
+/// Ancrage de l'Arche : [action (1 ancrer, 0 lever l'ancre), n, Arches…] (voir ancrage.rs).
+pub const O_ARK_ANCHOR: i32 = 95;
 /// Déplacer des constructions prévues (fantômes, pas encore commencées) : [dx, dy (cases), n, puis n fois type, x,
 /// y (cases), direction (octet de pose)] (voir plans::move_plans ; un plan dont la nouvelle place n'est pas
 /// posable reste où il est).
@@ -443,6 +445,10 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             let ud = udef(kind as u16);
             let bb = &w.buildings[b];
             if bb.def().class != BClass::Factory || ud.factory != bb.def().factory || !w.players[p as usize].has_tech(ud.tech) || !crate::races::unit_ok(w, p, kind as u16) {
+                return;
+            }
+            // les chenillards des Transhumants viennent de l'Arche, pas des ateliers (voir ancrage.rs)
+            if delta > 0 && crate::ancrage::is_crawler(kind as u16) {
                 return;
             }
             // usine des Industriels : une unité d'un palier supérieur attend le niveau d'usine qu'elle exige (on peut
@@ -1027,6 +1033,14 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             for id in units_list(&mut c) {
                 if let Some(s) = own_unit(w, p, id) {
                     crate::ameliorations::boost(w, s);
+                }
+            }
+        }
+        O_ARK_ANCHOR => {
+            let anchor = c.next() == 1;
+            for id in units_list(&mut c) {
+                if let Some(s) = own_unit(w, p, id).filter(|&s| w.units.kind[s] == U_ARK) {
+                    crate::ancrage::order(w, s, anchor);
                 }
             }
         }

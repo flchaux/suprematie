@@ -690,8 +690,8 @@ pub fn power_prod_of(bb: &Building) -> i32 {
     } else if bb.kind == B_GENERATOR {
         GENERATOR_LEVELS[(bb.level as usize).min(GENERATOR_LEVELS.len() - 1)].prod
     } else if bb.kind == B_ARK_DOCK && bb.level == 0 {
-        // groupe de base de l'Arche (sans l'amélioration Groupe électrogène)
-        DRY_RESERVE
+        // générateur de l'Arche ancrée, sans l'amélioration Groupe électrogène
+        crate::ancrage::ARK_GEN_BASE
     } else if crate::ameliorations::fit(bb) == crate::ameliorations::M_GEN_BIG {
         1000
     } else {

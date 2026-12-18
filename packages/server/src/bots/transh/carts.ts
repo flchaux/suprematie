@@ -20,13 +20,7 @@ export function cartsThink(ai: TranshAI, out: Cmd[]): void {
   const coreHold = camp.slots.find((s) => s.group === CORE && s.kind === hold && s.ref)?.ref ?? 0;
   if (!coreHold) return;
   const carts = ai.unitsOf("t_cart").filter((c) => !ai.arkCarts.has(c.id));
-  // soutes des avant-postes déployées
-  const homes: number[] = [];
-  for (const g of outposts(camp)) {
-    const h = camp.slots.find((s) => s.group === g && s.kind === hold && s.ref);
-    const d = camp.slots.find((s) => s.group === g && s.spot >= 0 && s.ref);
-    if (h && d && (ai.ix.bref.get(h.ref)?.build ?? 0) >= BUILD_FULL) homes.push(h.ref);
-  }
+  const homes = outpostHolds(ai);
   // foyer de chaque chariot : celui que donne la simulation (fiche du chariot). Après un repli, un chariot sans soute
   // s'attelle de lui-même à la soute déployée la plus proche (souvent celle du campement) : le croire encore attelé à
   // son avant-poste l'enverrait en navette de sa soute à elle-même, et le minerai s'entasserait à l'avant-poste.
@@ -68,4 +62,31 @@ export function cartsThink(ai: TranshAI, out: Cmd[]): void {
     return h !== undefined && h !== coreHold && homes.includes(h) && (c.order !== ORDER_HAUL || c.nOrders === 0);
   });
   if (idle.length) out.push(haul(idle.map((c) => c.id), coreHold, true));
+}
+
+/** Soutes déployées des avant-postes (foreuse posée, soute terminée). */
+function outpostHolds(ai: TranshAI): number[] {
+  const camp = ai.camp;
+  const homes: number[] = [];
+  if (!camp) return homes;
+  const hold = ai.ids.b.t_hold;
+  for (const g of outposts(camp)) {
+    const h = camp.slots.find((s) => s.group === g && s.kind === hold && s.ref);
+    const d = camp.slots.find((s) => s.group === g && s.spot >= 0 && s.ref);
+    if (h && d && (ai.ix.bref.get(h.ref)?.build ?? 0) >= BUILD_FULL) homes.push(h.ref);
+  }
+  return homes;
+}
+
+/**
+ * Un avant-poste déployé a-t-il moins de deux chariots ? Les chenillards de l'Arche laissent alors dans la soute de quoi
+ * en atteler un (workshop.ts, `choose`) : sans cela, ils prenaient chaque engrenage à mesure qu'il sortait, et le
+ * premier avant-poste restait sans chariot (graine 7001, J2 Tech, décembre 2026 : premier chariot à 15 minutes).
+ */
+export function cartShort(ai: TranshAI): boolean {
+  if (!ai.camp || ai.migrating()) return false;
+  const homes = outpostHolds(ai);
+  if (!homes.length) return false;
+  const carts = ai.unitsOf("t_cart").filter((c) => !ai.arkCarts.has(c.id));
+  return homes.some((r) => carts.filter((c) => ai.cartHome.get(c.id) === r).length < 2);
 }

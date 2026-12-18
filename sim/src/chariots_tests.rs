@@ -123,16 +123,16 @@ fn a_cart_feeds_a_far_workshop_until_its_unit_comes_out() {
     let (mut w, x, y) = base();
     let h = put(&mut w, B_T_HOLD, x, y, RECIPE_NONE);
     let s = put(&mut w, B_T_WORKSHOP, x + 40, y, RECIPE_NONE);
-    for &(it, n) in udef(U_CH_HOLD).cost {
+    for &(it, n) in udef(U_TRACKER).cost {
         stock(&mut w, h, it, n);
     }
     let r = w.building_ref(s) as i32;
-    order(&mut w, O_FACTORY_QUEUE, &[r, U_CH_HOLD as i32, 1]);
-    let before = units(&w, 0, U_CH_HOLD).len();
+    order(&mut w, O_FACTORY_QUEUE, &[r, U_TRACKER as i32, 1]);
+    let before = units(&w, 0, U_TRACKER).len();
     let c = cart(&mut w, h);
     haul(&mut w, c, s);
     steps(&mut w, 4000);
-    assert_eq!(units(&w, 0, U_CH_HOLD).len(), before + 1, "chenillard soute produit");
+    assert_eq!(units(&w, 0, U_TRACKER).len(), before + 1, "pisteur produit");
     assert_eq!(crate::drones::has(&w.buildings[h].stash, IRON_PLATE), 0);
 }
 
@@ -141,6 +141,7 @@ fn a_cart_feeds_a_far_workshop_until_its_unit_comes_out() {
 #[test]
 fn the_start_workshop_produces_with_a_cart() {
     let (mut w, _, _) = base();
+    crate::ancrage::legacy_start(&mut w, 0);
     let ids: Vec<i32> = [U_CH_HOLD, U_CH_WORKSHOP].iter().map(|&k| w.unit_id(units(&w, 0, k)[0]) as i32).collect();
     order(&mut w, O_DEPLOY, &[2, ids[0], ids[1]]);
     steps(&mut w, crate::transhumants::DEPLOY_TICKS as u32 + 5);
@@ -167,7 +168,7 @@ fn transhumants_have_no_drones() {
         stock(&mut w, h, it, 100);
     }
     let r = w.building_ref(s) as i32;
-    order(&mut w, O_FACTORY_QUEUE, &[r, U_CH_HOLD as i32, 1]);
+    order(&mut w, O_FACTORY_QUEUE, &[r, U_TRACKER as i32, 1]);
     for _ in 0..1200 {
         w.step(&[]);
         assert!(!w.carriers.iter().any(|c| c.alive && c.owner == 0), "un drone des Transhumants");

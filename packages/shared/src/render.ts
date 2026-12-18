@@ -113,6 +113,8 @@ export const EV = {
   /** une horde de la faune se replie vers son nid (sim/src/repli.rs) : (x, y du centre de la horde, joueur attaqué,
    * bâtiments abattus | unités tuées << 16) ; ce joueur est ensuite sous trêve */
   HORDE_RETREAT: 124,
+  /** l'Arche ne trouve pas la place de sa base pour s'ancrer (sim/src/ancrage.rs) : (joueur, x, y, 0) */
+  ANCHOR_FAILED: 125,
   /** mine IEM qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine) */
   EMP: 112,
   /** mine à charge creuse qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine) ; l'explosion

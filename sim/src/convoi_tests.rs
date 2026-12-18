@@ -284,11 +284,17 @@ fn a_destroyed_ark_unhitches_all_and_a_destroyed_chenillard_frees_its_place() {
 }
 
 #[test]
-fn nine_chenillards_at_most() {
+fn forty_chenillards_at_most() {
     let (mut w, s) = game();
-    let list: Vec<usize> = (0..11).map(|k| spawn(&mut w, U_CH_FURNACE, 225 + 3 * (k % 4), 245 + 5 * (k / 4))).collect();
+    // (un convoi de quarante chenillards s'étire sur une centaine de cases derrière l'Arche)
+    flatten(&mut w, 40, 200, 490, 310);
+    let n = TOW_MAX + 2;
+    let list: Vec<usize> = (0..n).map(|k| spawn(&mut w, U_CH_FURNACE, 200 + 3 * (k % 8) as i32, 230 + 5 * (k / 8) as i32)).collect();
     tow(&mut w, s, &list, false);
-    steps(&mut w, 2000);
+    // (l'Arche part vers l'est : le convoi s'allonge derrière elle, comme un camp replié qui la suit)
+    steps(&mut w, 600);
+    go(&mut w, s, 470, 255);
+    steps(&mut w, 12000);
     assert_eq!(w.arks[0].tow.len(), TOW_MAX);
     let left: Vec<usize> = list.iter().copied().filter(|&u| towed_by(&w, u).is_none()).collect();
     assert_eq!(left.len(), 2);
@@ -296,7 +302,8 @@ fn nine_chenillards_at_most() {
     // un ordre de plus est refusé
     tow(&mut w, s, &left, false);
     assert!(left.iter().all(|&u| w.units.cold[u].orders.is_empty()));
-    assert_eq!(speed(&w, s), unit_speed(U_ARK) * 73 / 100);
+    // ralentie de 30 % au plus, quel que soit le nombre de chenillards
+    assert_eq!(speed(&w, s), unit_speed(U_ARK) * (100 - TOW_SLOW_MAX) / 100);
 }
 
 #[test]

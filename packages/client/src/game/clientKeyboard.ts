@@ -11,7 +11,7 @@ import { LAYERS, layerAvailable } from "./layers.ts";
 import { sfx } from "../audio/sound.ts";
 import { keymap, kb, keysChanged } from "./keys.svelte.ts";
 import { groupKey, digitOf, isModifierCode, actionDef } from "./keymap.ts";
-import { buildCats, factoryUnitKinds } from "./catalog.ts";
+import { buildCats, workshopUnitKinds } from "./catalog.ts";
 import { visibleKinds } from "./shopTabs.ts";
 import { plans } from "./plans.svelte.ts";
 import { escapeAction } from "./gameMenu.ts";
@@ -341,7 +341,7 @@ function queueSlot(c: GameClient, slot: number, delta: number): void {
   const fac = c.myFactory();
   if (!fac || !c.data) return;
   // la rangée de touches suit l'onglet affiché : combat ou chariots (Transhumants), palier (Industriels)
-  const kind = visibleKinds(c.data, factoryUnitKinds(c.data, fac.factory, ui.race), ui.race, ui.unitTab, ui.tierTab[fac.factory])[slot];
+  const kind = visibleKinds(c.data, workshopUnitKinds(c.data, fac.factory, ui.race), ui.race, ui.unitTab, ui.tierTab[fac.factory])[slot];
   if (kind === undefined) return;
   const me = c.frame?.players[ui.me];
   const u = c.data.units[kind];

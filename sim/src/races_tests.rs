@@ -524,6 +524,7 @@ fn splash_damage_spares_the_nest_being_tamed_and_its_calm_horde() {
 /// Transhumant (joueur 0) avec un gisement de fer tout près d'un chenillard foreuse.
 fn nomads() -> (World, usize, usize) {
     let mut w = game(RACE_TRANSH, RACE_INDUS);
+    crate::ancrage::legacy_start(&mut w, 0);
     // (le chariot de départ de l'Arche, qui croise les chenillards, est mis de côté : ces tests mesurent des positions)
     let start_carts: Vec<usize> = (0..w.units.alive.len()).filter(|&c| w.units.alive[c] && w.units.kind[c] == U_T_CART).collect();
     for c in start_carts {
@@ -539,11 +540,14 @@ fn nomads() -> (World, usize, usize) {
 #[test]
 fn transhumants_start_with_their_chenillards() {
     let w = game(RACE_TRANSH, RACE_INDUS);
-    for k in [U_CH_GENERATOR, U_CH_DRILL, U_CH_FURNACE, U_CH_HOLD, U_CH_ASSEMBLER, U_CH_WORKSHOP] {
+    for k in [U_CH_DRILL, U_CH_FURNACE, U_CH_HOLD, U_CH_ASSEMBLER] {
         assert!(find_unit(&w, 0, k).is_some(), "chenillard {}", udef(k).key);
     }
-    let g = find_unit(&w, 0, U_CH_GENERATOR).unwrap();
-    assert_eq!(w.units.cold[g].pack_fuel, START_FUEL_UNITS * FUEL_HYDROCARBON);
+    // le générateur et l'usine de base viennent de l'Arche ancrée : pas de chenillard générateur, l'atelier à bord
+    assert!(find_unit(&w, 0, U_CH_GENERATOR).is_none());
+    let ark = w.unit(w.players[0].commander).unwrap();
+    let shop = find_unit(&w, 0, U_CH_WORKSHOP).expect("usine de base");
+    assert_eq!(w.units.cold[shop].carried_by, w.unit_id(ark), "à bord de l'Arche");
     assert_eq!(w.players[0].purse[RELEVES as usize], 20);
 }
 
@@ -801,6 +805,7 @@ fn a_drill_feeds_its_neighbours_on_every_side() {
 /// sens de ce terrain (+1 vers l'est, -1 vers l'ouest).
 fn camp() -> (World, usize, i32) {
     let mut w = game(RACE_TRANSH, RACE_INDUS);
+    crate::ancrage::legacy_start(&mut w, 0);
     let g = find_unit(&w, 0, U_CH_GENERATOR).unwrap();
     let (tx, ty) = (w.units.x[g] / TILE, w.units.y[g] / TILE);
     let sx = if tx < w.map.w / 2 { 1 } else { -1 };

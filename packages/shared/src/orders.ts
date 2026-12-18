@@ -76,6 +76,8 @@ export const O = {
   ARK_QUEUE: 65,
   /** camp de l'Arche : [action (0 replier les modules à portée, 1 les redéployer autour d'elle), n, Arches…] */
   ARK_CAMP: 78,
+  /** ancrage de l'Arche (sim/src/ancrage.rs) : [action (1 ancrer, 0 lever l'ancre), n, Arches…] */
+  ARK_ANCHOR: 95,
   /** déplacer des constructions prévues (fantômes) : [dx, dy (cases), n, puis type, x, y, direction (octet de pose) par plan] */
   MOVE_PLANS: 79,
   /** commandant, ingénieurs : demande de ravitaillement, quantité d'un objet à garder dans la soute (0 : retirer) : [objet, quantité, n, unités…] */
@@ -321,6 +323,10 @@ export function arkBoost(arks: number[]): Cmd {
 /** Camp de l'Arche : 0 replier tous les modules à portée, 1 les redéployer autour d'elle dans la même disposition. */
 export function arkCamp(arks: number[], action: 0 | 1): Cmd {
   return [O.ARK_CAMP, action, arks.length, ...arks.map((x) => x | 0)];
+}
+/** Ancrer l'Arche (elle pose sa base et son camp se redéploie) ou lever l'ancre (le camp se replie derrière elle). */
+export function arkAnchor(arks: number[], anchor: boolean): Cmd {
+  return [O.ARK_ANCHOR, anchor ? 1 : 0, arks.length, ...arks.map((x) => x | 0)];
 }
 /** File de l'atelier embarqué : `delta` unités de plus (ou de moins). */
 export function arkQueue(ark: number, kind: number, delta: number): Cmd {

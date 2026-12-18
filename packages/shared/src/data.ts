@@ -15,6 +15,11 @@ export interface RaceDef { key: string; name: string; desc: string }
 export const RACE_INDUS = 0;
 export const RACE_SOUCHE = 1;
 export const RACE_TRANSH = 2;
+/** Transhumants : modules de production, qui ne se déploient que collés au camp d'une Arche ancrée (les foreuses,
+ * soutes, générateurs et bastions se posent où l'on veut ; sim/src/ancrage.rs, `production`). */
+export const CAMP_MODULES: ReadonlySet<string> = new Set(["t_furnace", "t_assembler", "t_refinery", "t_lab", "t_workshop"]);
+/** États d'ancrage de l'Arche (`anchor` de sa fiche ; sim/src/ancrage.rs). */
+export const ANCHOR = { FREE: 0, ANCHORING: 1, ANCHORED: 2, LIFTING: 3 } as const;
 export interface BuildingDef {
   key: string; name: string; w: number; h: number; hp: number; powerUse: number; powerProd: number; cost: [number, number][];
   build: number; tech: number; cls: number; speed: number; crafter: number; factory: number; weapon: number; supply: number;
@@ -94,6 +99,9 @@ export interface ArkInfo {
   carts: number; cartsMax: number; cartCost: [number, number][];
   /** camp : modules à portée qu'elle replierait, chenillards repliés avec son camp (à redéployer) */
   campFold: number; campUnfold: number;
+  /** ancrage (ANCHOR), ticks restants pour s'ancrer ou lever l'ancre, usine de base (0 aucune, 1 à bord, 2 posée), coin
+   * de la base (cases) */
+  anchor: number; anchorLeft: number; baseShop: number; base: [number, number];
 }
 /** États d'une tourelle d'Arche (comme TU_* dans ameliorations.rs). */
 export const TU = { ABOARD: 0, OUT: 1, RETURN: 2, LOST: 3, CONVERT: 4 } as const;

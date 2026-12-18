@@ -1,6 +1,6 @@
 // Listes partagées par l'interface et les raccourcis clavier : catégories du menu de construction
 // et unités proposées par une usine (même ordre à l'écran et au clavier).
-import type { GameData } from "@supreme/shared";
+import { Factory, RACE_TRANSH, type GameData } from "@supreme/shared";
 
 /** [nom, icône, clés des bâtiments] ; l'onglet n (1..7) et le bâtiment n (1..9) au clavier. */
 export const BUILD_CATS: [string, string, string[]][] = [
@@ -32,4 +32,19 @@ export function factoryUnitKinds(data: GameData, factory: number, race = 0): num
     if (u.factory === factory && (u.race ?? 0) === race) out.push(i);
   });
   return out;
+}
+
+/** Chenillard des Transhumants (il se déploie en module) : fabriqué par l'Arche seule, jamais par un atelier. */
+export function isCrawler(data: GameData, kind: number): boolean {
+  return data.units[kind].deploys >= 0 && (data.units[kind].race ?? 0) === RACE_TRANSH;
+}
+
+/** Unités qu'un atelier fabrique (indice dans data.units) : celles de l'usine, sans les chenillards. */
+export function workshopUnitKinds(data: GameData, factory: number, race = 0): number[] {
+  return factoryUnitKinds(data, factory, race).filter((i) => !isCrawler(data, i));
+}
+
+/** Unités de la file de l'Arche : tous les chenillards, et les unités de combat avec l'atelier embarqué. */
+export function arkUnitKinds(data: GameData, shopAboard: boolean): number[] {
+  return factoryUnitKinds(data, Factory.Land, RACE_TRANSH).filter((i) => shopAboard || isCrawler(data, i));
 }

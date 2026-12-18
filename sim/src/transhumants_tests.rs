@@ -477,7 +477,7 @@ fn the_workshop_is_served_before_the_glued_assemblers() {
     stock(&mut w, h, IRON_ORE, 600);
     stock(&mut w, h, GEAR, 100);
     let r = bref(&w, s);
-    order(&mut w, O_FACTORY_QUEUE, &[r, U_CH_HOLD as i32, 1]);
+    order(&mut w, O_FACTORY_QUEUE, &[r, U_TRACKER as i32, 1]);
     let mut started = 0;
     for t in 1..=2400 {
         w.step(&[]);
@@ -503,7 +503,7 @@ fn the_workshop_reserve_never_starves_the_parts_it_waits_for() {
     let s = put(&mut w, B_T_WORKSHOP, x + 4, y + 20, RECIPE_NONE);
     stock(&mut w, h, IRON_ORE, 600);
     let r = bref(&w, s);
-    order(&mut w, O_FACTORY_QUEUE, &[r, U_CH_HOLD as i32, 1]);
+    order(&mut w, O_FACTORY_QUEUE, &[r, U_TRACKER as i32, 1]);
     for _ in 0..4800 {
         w.step(&[]);
         if w.buildings[s].working {
@@ -572,8 +572,7 @@ fn folding_the_workshop_refunds_its_unit_and_keeps_its_queue() {
         stock(&mut w, h, it, 200);
     }
     let r = bref(&w, s);
-    order(&mut w, O_FACTORY_QUEUE, &[r, U_CH_WORKSHOP as i32, 1]);
-    order(&mut w, O_FACTORY_QUEUE, &[r, U_TRACKER as i32, 5]);
+    order(&mut w, O_FACTORY_QUEUE, &[r, U_TRACKER as i32, 6]);
     w.buildings[s].repeat = true;
     for _ in 0..2000 {
         w.step(&[]);
@@ -644,12 +643,15 @@ fn neighbouring_assemblers_do_not_take_the_same_recipe() {
 /// Départ : 60 hydrocarbures, 20 dans le générateur et 40 à bord de la soute. Pas de drone : le générateur ne se
 /// sert dans la soute que si elle est dans son réseau de transfert (sinon, un chariot de convoi le ravitaille).
 #[test]
-fn the_start_gives_sixty_hydrocarbon() {
+fn the_start_gives_forty_hydrocarbon() {
     let (mut w, _, _) = base();
-    let g = all(&w, U_CH_GENERATOR)[0];
+    // (pas de chenillard générateur au départ : le générateur de l'Arche ancrée brûle rien)
+    assert!(all(&w, U_CH_GENERATOR).is_empty());
     let h = all(&w, U_CH_HOLD)[0];
-    assert_eq!(w.units.cold[g].pack_fuel, 20 * FUEL_HYDROCARBON);
     assert_eq!(crate::drones::has(&w.units.cold[h].hold, HYDROCARBON), 40);
+    // le combustible de la soute ravitaille un générateur nomade de son réseau
+    crate::ancrage::legacy_start(&mut w, 0);
+    let g = all(&w, U_CH_GENERATOR)[0];
     let ids = [w.unit_id(g) as i32, w.unit_id(h) as i32];
     order(&mut w, O_DEPLOY, &[2, ids[0], ids[1]]);
     steps(&mut w, crate::transhumants::DEPLOY_TICKS as u32 + 5);
@@ -702,11 +704,11 @@ fn the_ark_can_always_rebuild_a_workshop() {
     let ark = all(&w, U_ARK)[0];
     let id = w.unit_id(ark) as i32;
     let i = crate::ameliorations::ark_of(&w, ark).unwrap();
-    // rien d'autre que l'atelier (ou un générateur)
+    // en route, sans atelier embarqué : un autre chenillard attend qu'elle soit ancrée, l'atelier passe devant
     order(&mut w, O_ARK_QUEUE, &[id, U_CH_DRILL as i32, 1]);
-    assert!(w.arks[i].queue.is_empty(), "seulement un atelier ou un générateur");
+    assert_eq!(w.arks[i].queue, vec![(U_CH_DRILL, 1)], "un chenillard attend l'ancrage");
     order(&mut w, O_ARK_QUEUE, &[id, U_CH_WORKSHOP as i32, 1]);
-    assert_eq!(w.arks[i].queue, vec![(U_CH_WORKSHOP, 1)]);
+    assert_eq!(w.arks[i].queue, vec![(U_CH_WORKSHOP, 1), (U_CH_DRILL, 1)], "l'atelier passe devant");
     for s in 0..w.units.alive.len() {
         w.units.cold[s].hold = Vec::new();
     }
@@ -724,7 +726,7 @@ fn the_ark_can_always_rebuild_a_workshop() {
     assert!(all(&w, U_CH_WORKSHOP).is_empty(), "pas encore");
     steps(&mut w, t + 40);
     assert_eq!(all(&w, U_CH_WORKSHOP).len(), 1);
-    assert!(w.arks[i].queue.is_empty());
+    assert_eq!(w.arks[i].queue, vec![(U_CH_DRILL, 1)], "la foreuse attend toujours");
 }
 
 /// Plus aucun générateur (l'atelier sans courant ne peut plus en fabriquer) : l'Arche refait aussi un chenillard

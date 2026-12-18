@@ -699,20 +699,24 @@ fn boost_workshop_dynamo_and_repair_work() {
     order(&mut w, 0, O_ARK_QUEUE, &[ark, U_TRACKER as i32, -1]);
     assert_eq!(hold(&w, s, IRON_PLATE), iron);
     steps(&mut w, 700);
-    // groupe de base, sans amélioration : posé à l'arrêt, 100 kW sans combustible
-    let d = w.building(w.arks[0].dock).expect("groupe de base posé");
-    assert_eq!(crate::buildings::gen_prod(&w, &w.buildings[d]), crate::buildings::DRY_RESERVE);
+    // à l'arrêt sans être ancrée : pas de générateur
+    assert!(w.building(w.arks[0].dock).is_none(), "pas de groupe au repos");
+    // ancrée : générateur de l'Arche, sans amélioration, 700 kW sans combustible
+    order(&mut w, 0, crate::orders::O_ARK_ANCHOR, &[1, 1, ark]);
+    steps(&mut w, crate::ancrage::ANCHOR_TICKS + 5);
+    let d = w.building(w.arks[0].dock).expect("générateur de l'Arche posé");
+    assert_eq!(crate::buildings::gen_prod(&w, &w.buildings[d]), crate::ancrage::ARK_GEN_BASE);
     assert!(w.buildings[d].net != 0, "il forme une zone");
-    // groupe électrogène : remplace le groupe de base, posé à l'arrêt, rembarqué au départ
+    // groupe électrogène : le générateur passe à 1 200 kW, rembarqué au départ
     fit_now(&mut w, ark, M_DYNAMO);
     steps(&mut w, 100);
     let d = w.building(w.arks[0].dock).expect("groupe posé");
     steps(&mut w, 10);
-    assert_eq!(crate::buildings::gen_prod(&w, &w.buildings[d]), 500);
+    assert_eq!(crate::buildings::gen_prod(&w, &w.buildings[d]), 1200);
     assert!(w.buildings[d].net != 0, "il forme une zone sans combustible");
     let gx = w.units.x[s] - 10 * TILE;
     order(&mut w, 0, O_MOVE, &[0, gx, y, 1, ark, gx, y]);
-    steps(&mut w, 120);
+    steps(&mut w, crate::ancrage::LIFT_TICKS + 120);
     assert!(!(0..w.buildings.len()).any(|b| w.buildings[b].alive && w.buildings[b].kind == B_ARK_DOCK), "rembarqué");
     // bras réparateurs
     fit_now(&mut w, ark, M_REPAIR);

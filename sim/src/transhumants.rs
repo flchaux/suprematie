@@ -38,6 +38,11 @@ const PLAN_CHOSEN: u16 = 0x100;
 const PLAN_STRICT: u16 = 0x200;
 /// `dir` de `Order::DeployAt` : déploiement strict (voir PLAN_STRICT), seulement pour le camp de l'Arche.
 pub const DEPLOY_STRICT: u8 = 0x10;
+/// Drapeau de `Order::DeployAt` : redéploiement d'un camp à la fin de l'ancrage de l'Arche (la règle du camp ne
+/// s'applique pas : la configuration tenait au repli ; voir ancrage.rs).
+pub const DEPLOY_CAMP: u8 = 0x20;
+/// Plan d'un redéploiement de camp (`timer`).
+const PLAN_CAMP: u16 = 0x400;
 pub const PACK_FOLDING: u8 = 2;
 /// Durées du déploiement et du repli (ticks).
 pub const DEPLOY_TICKS: u16 = 300;
@@ -110,22 +115,12 @@ pub fn chenillard_of(bkind: u16) -> u16 {
 /// Départ : l'Arche (déjà posée) et ses chenillards repliés autour d'elle.
 pub fn place_start(w: &mut World, p: usize) {
     let land = crate::units::pass_mask(Layer::Land);
-    let kit: [(u16, i32, i32); 7] = [
-        (U_CH_GENERATOR, 4, 0),
-        (U_CH_DRILL, -4, 0),
-        (U_CH_DRILL, 0, 4),
-        (U_CH_FURNACE, 0, -4),
-        (U_CH_HOLD, 4, 4),
-        (U_CH_ASSEMBLER, -4, -4),
-        (U_CH_WORKSHOP, 5, -5),
-    ];
+    // (le générateur et l'usine de base viennent de l'Arche ancrée : voir ancrage.rs)
+    let kit: [(u16, i32, i32); 5] = [(U_CH_DRILL, -4, 0), (U_CH_DRILL, 0, 4), (U_CH_FURNACE, 0, -4), (U_CH_HOLD, 4, 4), (U_CH_ASSEMBLER, -4, -4)];
     for (kind, dx, dy) in kit {
         let (x, y) = crate::races::start_spot(w, p, dx, dy, land);
         let id = w.spawn_unit(kind, p as u8, x, y);
         if let Some(s) = w.unit(id) {
-            if kind == U_CH_GENERATOR {
-                w.units.cold[s].pack_fuel = START_FUEL_UNITS * FUEL_HYDROCARBON;
-            }
             // stock de départ des Industriels, à bord de la soute repliée (il n'y a pas de réserve commune)
             if kind == U_CH_HOLD {
                 for &(it, n) in START_ITEMS.iter().chain(&[(HYDROCARBON, START_FUEL_RESERVE)]) {
@@ -134,9 +129,10 @@ pub fn place_start(w: &mut World, p: usize) {
             }
         }
     }
-    // un chariot de convoi attelé à l'Arche, offert
+    // un chariot de convoi attelé à l'Arche, offert ; l'usine de base, à bord
     if let Some(a) = w.unit(w.players[p].commander).filter(|&a| w.units.kind[a] == U_ARK) {
         crate::chariots::spawn_cart(w, crate::drones::Store::U(a));
+        crate::ancrage::give_shop(w, a);
     }
 }
 
@@ -162,13 +158,14 @@ pub fn start_deploy(w: &mut World, s: usize) {
 /// PLAN_CHOSEN si le joueur l'a choisi, PLAN_STRICT pour un déploiement strict.
 fn begin_deploy(w: &mut World, s: usize, at: Option<(i32, i32)>, dir: u8) {
     let strict = dir & DEPLOY_STRICT != 0;
+    let camp = dir & DEPLOY_CAMP != 0;
     let dir = dir & 7;
     let end = w.tick + (if crate::ameliorations::quick(w.units.cold[s].mods & 0xffff) { DEPLOY_TICKS / 2 } else { DEPLOY_TICKS }) as u32;
     let (kind, owner) = (w.units.kind[s], w.units.owner[s]);
     let bkind = udef(kind).deploys;
     let (bw, bh) = buildings::dims(bkind, 0);
     let mods = w.units.cold[s].mods;
-    let wanted = at.map(|(x, y)| (x / TILE - bw / 2, y / TILE - bh / 2)).filter(|&(bx, by)| buildings::can_deploy(w, owner, bkind, bx, by, 0, mods));
+    let wanted = at.map(|(x, y)| (x / TILE - bw / 2, y / TILE - bh / 2)).filter(|&(bx, by)| deploy_ok(w, owner, bkind, bx, by, mods, camp));
     let plan = if strict { wanted } else { wanted.or_else(|| deploy_spot(w, owner, bkind, mods, w.units.x[s], w.units.y[s])) };
     if strict && plan.is_none() {
         // place prise ou impossible : il reste replié
@@ -180,7 +177,7 @@ fn begin_deploy(w: &mut World, s: usize, at: Option<(i32, i32)>, dir: u8) {
             let raw = if bdef(bkind).class == BClass::Extractor { drill_output(w, owner, lava_or_deposit(w, bx, by)) } else { 0 };
             let recipe = if bdef(bkind).class == BClass::Extractor { raw } else { w.units.cold[s].pack_recipe };
             let (d, chosen) = if dir > 0 { ((dir - 1) & 3, PLAN_CHOSEN) } else { (best_dir(w, owner, bkind, recipe, bx, by, cur), 0) };
-            ((bx as u32 + 1) | (by as u32) << 16, d as u16 + 1 + chosen + if strict { PLAN_STRICT } else { 0 })
+            ((bx as u32 + 1) | (by as u32) << 16, d as u16 + 1 + chosen + if strict { PLAN_STRICT } else { 0 } + if camp { PLAN_CAMP } else { 0 })
         }
         None => (0, 0),
     };
@@ -200,7 +197,7 @@ fn align(w: &mut World, s: usize) {
         return;
     }
     let (bx, by) = ((c.work & 0xffff) as i32 - 1, (c.work >> 16) as i32);
-    let d = ((c.timer & !(PLAN_CHOSEN | PLAN_STRICT)) - 1) as u8 & 3;
+    let d = ((c.timer & !(PLAN_CHOSEN | PLAN_STRICT | PLAN_CAMP)) - 1) as u8 & 3;
     let bkind = udef(w.units.kind[s]).deploys;
     let (bw, bh) = buildings::dims(bkind, 0);
     let (tx, ty) = (bx * TILE + bw * TILE / 2, by * TILE + bh * TILE / 2);
@@ -271,12 +268,33 @@ fn deploy_spot(w: &World, owner: u8, bkind: u16, mods: u64, x: i32, y: i32) -> O
             if best.is_some_and(|b| b.0 <= d) {
                 continue;
             }
-            if buildings::can_deploy(w, owner, bkind, bx + dx, by + dy, 0, mods) {
+            if deploy_ok(w, owner, bkind, bx + dx, by + dy, mods, false) {
                 best = Some((d, bx + dx, by + dy));
             }
         }
     }
     best.map(|b| (b.1, b.2))
+}
+
+/// Le module `bkind` d'un chenillard (améliorations `mods`) peut-il se poser en (bx, by) ? Place libre
+/// (`buildings::can_deploy`) et règle du camp de l'Arche (`ancrage::camp_ok`), sauf au redéploiement d'un camp.
+pub fn deploy_ok(w: &World, owner: u8, bkind: u16, bx: i32, by: i32, mods: u64, camp: bool) -> bool {
+    buildings::can_deploy(w, owner, bkind, bx, by, 0, mods) && (camp || crate::ancrage::camp_ok(w, owner, bkind, bx, by))
+}
+
+/// Déploie tout de suite le chenillard `s` en (bx, by) (usine de base de l'Arche ancrée) ; renvoie le bâtiment posé.
+pub fn deploy_now(w: &mut World, s: usize, bx: i32, by: i32) -> Option<usize> {
+    let id = w.unit_id(s);
+    let c = &mut w.units.cold[s];
+    c.work = (bx as u32 + 1) | (by as u32) << 16;
+    c.timer = 1 + PLAN_STRICT + PLAN_CAMP;
+    deploy(w, s);
+    // (la case du chenillard peut déjà servir au mécano de l'atelier)
+    if w.unit(id).is_some() {
+        return None;
+    }
+    let o = w.map.occ[w.map.idx(bx, by)];
+    (o != 0).then(|| (o - 1) as usize)
 }
 
 /// Indice du gisement sous l'emprise d'un bâtiment (NONE : aucun).
@@ -303,7 +321,8 @@ fn deploy(w: &mut World, s: usize) {
     // le plan du début du déploiement s'il tient toujours, sinon la place libre la plus proche
     let (pw, pt) = (w.units.cold[s].work, w.units.cold[s].timer);
     let pmods = w.units.cold[s].mods;
-    let planned = (pw != 0).then(|| ((pw & 0xffff) as i32 - 1, (pw >> 16) as i32)).filter(|&(bx, by)| buildings::can_deploy(w, owner, bkind, bx, by, 0, pmods));
+    let camp = pt & PLAN_CAMP != 0;
+    let planned = (pw != 0).then(|| ((pw & 0xffff) as i32 - 1, (pw >> 16) as i32)).filter(|&(bx, by)| deploy_ok(w, owner, bkind, bx, by, pmods, camp));
     // (plan strict : la place prévue ou rien ; il reste replié)
     let strict = pt & PLAN_STRICT != 0;
     let Some((bx, by)) = planned.or_else(|| if strict { None } else { deploy_spot(w, owner, bkind, pmods, x, y) }) else {
@@ -375,7 +394,7 @@ fn deploy(w: &mut World, s: usize) {
     // sens logique : celui du plan (le chenillard s'y est tourné), puis le module et ses voisins collés se
     // tournent selon leurs liaisons (à égalité, chacun garde le sien)
     if pt != 0 {
-        w.buildings[b].dir = ((pt & !(PLAN_CHOSEN | PLAN_STRICT)) - 1) as u8 & 3;
+        w.buildings[b].dir = ((pt & !(PLAN_CHOSEN | PLAN_STRICT | PLAN_CAMP)) - 1) as u8 & 3;
         if def.class == BClass::Factory {
             set_rally(w, b);
         }
