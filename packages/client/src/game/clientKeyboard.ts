@@ -17,7 +17,7 @@ import { plans } from "./plans.svelte.ts";
 import { escapeAction } from "./gameMenu.ts";
 import { isTextField, syncModifiers, type FocusLike } from "./heldKeys.ts";
 import type { GameClient } from "./client.ts";
-import { selectAllArmy } from "./clientSelection.ts";
+import { quickKeyTwice, selectAllArmy } from "./clientSelection.ts";
 import { harvestersOf } from "./clientOrders.ts";
 import { rotatableSelection } from "./clientBuildings.ts";
 import { STANCES } from "./stances.ts";
@@ -202,10 +202,10 @@ export function runAction(c: GameClient, id: string, shift = false): void {
       selectAllArmy(c);
       break;
     case "selectWorkers":
-      void c.quickSelect("workers");
+      void c.quickSelect("workers", quickKeyTwice(c, "workers"));
       break;
     case "selectFactories":
-      void c.quickSelect("factories");
+      void c.quickSelect("factories", quickKeyTwice(c, "factories"));
       break;
     case "idleEngineer":
       c.selectIdleEngineer(shift);

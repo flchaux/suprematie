@@ -45,7 +45,7 @@ import * as Plans from "./clientPlans.ts";
 import * as Guerilla from "./clientGuerilla.ts";
 import * as Admin from "./clientAdmin.ts";
 import type { Plan } from "./planMove.ts";
-import type { QuickId, QuickLast, QuickThing } from "./quickSelect.ts";
+import type { QuickCam, QuickId, QuickLast, QuickThing } from "./quickSelect.ts";
 
 export class GameClient {
   // ---------- état ----------
@@ -93,8 +93,12 @@ export class GameClient {
   /** Marque-pages de caméra (F2..F4 ; Maj pour enregistrer). */
   bookmarks: ({ x: number; z: number; distance: number } | null)[] = [null, null, null];
   lastIdleEngineer = 0;
-  /** dernière sélection faite par la barre de sélection rapide (deuxième clic : centrer, usine suivante) */
+  /** dernière sélection faite par la barre de sélection rapide (clic suivant : le suivant) */
   quickLast: QuickLast | null = null;
+  /** caméra d'avant le dernier clic simple de la barre (un double clic l'y ramène) ; dernier appui d'un de ses
+   * raccourcis (deux appuis rapprochés : un double clic) */
+  quickCam: QuickCam | null = null;
+  quickKey: { id: QuickId; at: number } | null = null;
   /** nos usines (requête `quickFactories`, l'image n'ayant que les bâtiments de l'écran) et date de la dernière demande */
   quickFactories: QuickThing[] = [];
   quickFactoriesAt = 0;
@@ -319,7 +323,7 @@ export class GameClient {
   buildingAtTile(tx: number, tz: number): { ref: number; kind: number; owner: number; x: number; y: number; build: number; hp: number } | null { return Selection.buildingAtTile(this, tx, tz); }
   teamOf(p: number): number { return Selection.teamOf(this, p); }
   selectIdleEngineer(back = false): void { Selection.selectIdleEngineer(this, back); }
-  quickSelect(id: QuickId): Promise<void> { return Selection.quickSelect(this, id); }
+  quickSelect(id: QuickId, all = false): Promise<void> { return Selection.quickSelect(this, id, all); }
   cancelPlan(): void { Plans.cancelPlans(this); }
   depositUser(): { kind: number; owner: number } | null { return Selection.depositUser(this); }
   selectIds(ids: number[]): void { Selection.selectIds(this, ids); }

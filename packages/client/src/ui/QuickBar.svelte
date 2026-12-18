@@ -1,6 +1,7 @@
 <script lang="ts">
   // Barre de sélection rapide, sous le panneau de droite de la barre du haut : ouvriers, commandant, usines
   // (game/quickSelect.ts). Les boutons suivent la race du joueur ; un compteur par bouton, les inactifs en ambre.
+  // Clic : un seul (le suivant au clic suivant) ; double clic (deuxième clic d'un double clic, `detail`) : tous.
   import { ui } from "../game/state.svelte.ts";
   import { client } from "../game/client.ts";
   import { quickButtons, type QuickButton } from "../game/quickSelect.ts";
@@ -14,10 +15,10 @@
     const keys = keysOf(b.action);
     const key = keys === "—" ? "" : keys;
     if (b.id === "workers")
-      return `${b.label} : ${n}${n ? `, ${plural(idle, "inactif", "inactifs")}` : ""}\nClic : les inactifs, ou tous s'il n'y en a aucun d'inactif.\nDeuxième clic : centrer la caméra sur eux.${key ? `\nRaccourci : ${key}` : ""}`;
+      return `${b.label} : ${n}${n ? `, ${plural(idle, "inactif", "inactifs")}` : ""}\nClic : un seul, caméra centrée ; clic suivant : le suivant (parmi les inactifs s'il y en a).\nDouble clic : tous.${key ? `\nRaccourci : ${key} (deux fois de suite : tous)` : ""}`;
     if (b.id === "commander")
-      return `${b.label}${n > 1 ? ` (${n})` : ""}\nClic : le sélectionner.\nDeuxième clic ou double clic : centrer la caméra sur lui.${key ? `\n${key} : centrer la caméra sans changer la sélection` : ""}`;
-    return `${b.label} : ${n}${n ? `, ${plural(idle, "inactive", "inactives")} (file vide)` : ""}\nClic : toutes.\nClic suivant : l'usine suivante seule, caméra centrée ; parmi les inactives s'il y en a.${key ? `\nRaccourci : ${key}` : ""}`;
+      return `${b.label}${n > 1 ? ` (${n})` : ""}\nClic : le sélectionner, caméra centrée${n > 1 ? " ; clic suivant : le suivant.\nDouble clic : tous." : "."}${key ? `\n${key} : centrer la caméra sans changer la sélection` : ""}`;
+    return `${b.label} : ${n}${n ? `, ${plural(idle, "inactive", "inactives")} (file vide)` : ""}\nClic : une seule, caméra centrée ; clic suivant : la suivante (parmi les inactives s'il y en a).\nDouble clic : toutes.${key ? `\nRaccourci : ${key} (deux fois de suite : toutes)` : ""}`;
   }
 </script>
 
@@ -27,7 +28,7 @@
       {@const q = ui.quick[b.id]}
       {@const src = sprite(b.cat, b.sprite)}
       <!-- mousedown sans prise de focus : Espace et Entrée restent au jeu (alerte, discussion) -->
-      <button class="ghost qb" class:none={!q.n} disabled={!q.n} data-quick={b.id} title={tip(b, q.n, q.idle)} aria-label={b.label} onmousedown={(e) => e.preventDefault()} onclick={() => void client.quickSelect(b.id)}>
+      <button class="ghost qb" class:none={!q.n} disabled={!q.n} data-quick={b.id} title={tip(b, q.n, q.idle)} aria-label={b.label} onmousedown={(e) => e.preventDefault()} onclick={(e) => void client.quickSelect(b.id, e.detail >= 2)}>
         {#if src}<img {src} alt="" width="24" height="24" />{:else}<Icon name={b.icon} size={18} />{/if}
         <span class="num n">{q.n}</span>
         {#if b.id !== "commander" && q.idle > 0}<span class="num idle">{q.idle}</span>{/if}

@@ -1,10 +1,10 @@
-// Barre de sélection rapide (game/quickSelect.ts) : quels boutons par race, ce qu'on lit de l'image de rendu, et ce que
-// sélectionne un clic, puis un deuxième clic.
+// Barre de sélection rapide (game/quickSelect.ts) : quels boutons par race, ce qu'on lit de l'image de rendu, ce que
+// sélectionne un clic (un seul, puis le suivant) et un double clic (tous), et où va la caméra.
 import { describe, it, expect, beforeAll } from "vitest";
 import { readFileSync } from "node:fs";
 import { Sim, RACE_INDUS, RACE_SOUCHE, RACE_TRANSH, UF, UNIT_WORDS } from "@supreme/shared";
 import type { GameData } from "@supreme/shared";
-import { factoriesFrom, factoryQuery, factoryRows, quickButtons, quickCounts, quickPick, scanQuick, type QuickLast, type QuickScan } from "../src/game/quickSelect.ts";
+import { QUICK_CAM_MS, QUICK_TWICE_MS, factoriesFrom, factoryQuery, factoryRows, keyTwice, quickButtons, quickCamera, quickCounts, quickPick, scanQuick, type QuickLast, type QuickScan } from "../src/game/quickSelect.ts";
 
 let d: GameData;
 const uk = (key: string) => {
@@ -92,7 +92,7 @@ describe("barre de sélection rapide", () => {
     expect(frame([{ id: 1, kind: uk("eng1"), owner: 0 }], [])(-1).workers).toEqual([]);
   });
 
-  it("ingénieurs : les inactifs, ou tous s'il n'y en a aucun ; deuxième clic : la caméra se centre sur eux", () => {
+  it("ingénieurs : un clic, un seul (les inactifs d'abord), caméra centrée ; clic suivant, le suivant ; double clic, tous", () => {
     const units = [
       { id: 1, kind: uk("eng1"), owner: 0, x: 10, y: 10 },
       { id: 2, kind: uk("eng1"), owner: 0, idle: true, x: 20, y: 10 },
@@ -100,26 +100,35 @@ describe("barre de sélection rapide", () => {
     ];
     const scan = frame(units, [])(0);
     const first = quickPick("workers", scan, new Set([99]), null);
-    expect(first).toEqual({ ids: [2, 7], focus: null });
-    const last: QuickLast = { id: "workers", ids: first.ids };
-    expect(quickPick("workers", scan, new Set(first.ids), last)).toEqual({ ids: [2, 7], focus: { x: 30, y: 20 } });
-    // la sélection a changé entre-temps : c'est de nouveau un premier clic
-    expect(quickPick("workers", scan, new Set([2]), last).focus).toBeNull();
-    // aucun inactif : tous
+    expect(first).toEqual({ ids: [2], focus: { x: 20, y: 10 } });
+    let last: QuickLast = { id: "workers", ids: first.ids };
+    const second = quickPick("workers", scan, new Set(first.ids), last);
+    expect(second).toEqual({ ids: [7], focus: { x: 40, y: 30 } });
+    // en boucle, parmi les inactifs
+    last = { id: "workers", ids: second.ids };
+    expect(quickPick("workers", scan, new Set(second.ids), last).ids).toEqual([2]);
+    // la sélection a changé entre-temps : on repart du premier
+    expect(quickPick("workers", scan, new Set([1]), last).ids).toEqual([2]);
+    // aucun inactif : tous, un à un
     const busy = frame(units.map((u) => ({ ...u, idle: false })), [])(0);
-    expect(quickPick("workers", busy, new Set(), null).ids).toEqual([1, 2, 7]);
+    expect(quickPick("workers", busy, new Set(), null).ids).toEqual([1]);
+    // double clic : tous, inactifs ou non, sans centrer la caméra
+    expect(quickPick("workers", scan, new Set(first.ids), last, true)).toEqual({ ids: [1, 2, 7], focus: null });
   });
 
-  it("commandant : le sélectionner, puis centrer la caméra sur lui", () => {
+  it("commandant : le sélectionner, caméra centrée ; plusieurs Arches : l'une après l'autre, double clic : toutes", () => {
     const scan = frame([{ id: 4, kind: uk("commander"), owner: 0, x: 50, y: 60 }, { id: 8, kind: uk("eng1"), owner: 0 }], [])(0);
-    const first = quickPick("commander", scan, new Set([8]), null);
-    expect(first).toEqual({ ids: [4], focus: null });
+    expect(quickPick("commander", scan, new Set([8]), null)).toEqual({ ids: [4], focus: { x: 50, y: 60 } });
     expect(quickPick("commander", scan, new Set([4]), { id: "commander", ids: [4] })).toEqual({ ids: [4], focus: { x: 50, y: 60 } });
-    // le commandant choisi par un autre moyen (clic sur la carte) : premier clic, pas de centrage
-    expect(quickPick("commander", scan, new Set([4]), null).focus).toBeNull();
+    const arks = frame([{ id: 3, kind: uk("ark"), owner: 0, x: 5, y: 5 }, { id: 6, kind: uk("ark"), owner: 0, x: 90, y: 90, idle: true }], [])(0);
+    const a = quickPick("commander", arks, new Set(), null);
+    // le commandant n'a pas de préférence pour l'inactif : par identifiant
+    expect(a.ids).toEqual([3]);
+    expect(quickPick("commander", arks, new Set(a.ids), { id: "commander", ids: a.ids }).ids).toEqual([6]);
+    expect(quickPick("commander", arks, new Set(a.ids), { id: "commander", ids: a.ids }, true).ids).toEqual([3, 6]);
   });
 
-  it("usines : toutes, puis une à une, parmi celles à la file vide s'il y en a, en boucle, caméra centrée sur chacune", () => {
+  it("usines : une à une, parmi celles à la file vide s'il y en a, en boucle, caméra centrée sur chacune ; double clic : toutes", () => {
     const fk = bk("land_factory");
     const w = d.buildings[fk].w / 2;
     const scan = frame([], [
@@ -128,16 +137,18 @@ describe("barre de sélection rapide", () => {
       { ref: B + 3, kind: fk, owner: 0, queue: 1, x: 20 },
       { ref: B + 4, kind: fk, owner: 0, x: 30 },
     ])(0);
-    const all = quickPick("factories", scan, new Set(), null);
-    expect(all.ids.map((r) => r - B)).toEqual([1, 2, 3, 4]);
-    let last: QuickLast = { id: "factories", ids: all.ids };
+    const all = quickPick("factories", scan, new Set(), null, true);
+    expect(all).toEqual({ ids: [B + 1, B + 2, B + 3, B + 4], focus: null });
+    let last: QuickLast | null = null;
+    let sel = new Set<number>();
     const seen: number[] = [];
     for (let k = 0; k < 3; k++) {
-      const p = quickPick("factories", scan, new Set(last.ids), last);
+      const p = quickPick("factories", scan, sel, last);
       expect(p.ids).toHaveLength(1);
       expect(p.focus?.x).toBe(scan.factories.find((t) => t.id === p.ids[0])!.x);
       seen.push(p.ids[0] - B);
       last = { id: "factories", ids: p.ids };
+      sel = new Set(p.ids);
     }
     // seulement les inactives (2 et 4), en boucle
     expect(seen).toEqual([2, 4, 2]);
@@ -148,5 +159,27 @@ describe("barre de sélection rapide", () => {
     expect(one.ids).toEqual([B + 2]);
     // aucune usine : rien à sélectionner
     expect(quickPick("factories", frame([], [])(0), new Set(), null).ids).toEqual([]);
+  });
+
+  it("caméra : un clic la centre et retient où elle était ; le double clic qui suit l'y ramène", () => {
+    const here = { x: 100, z: 100 };
+    const one = quickCamera("workers", false, { x: 20, y: 10 }, null, here, 1000);
+    expect(one).toEqual({ to: { x: 20, z: 10 }, cam: { id: "workers", x: 100, z: 100, at: 1000 } });
+    // le deuxième clic d'un double clic : retour d'avant le premier
+    expect(quickCamera("workers", true, null, one.cam, { x: 20, z: 10 }, 1300)).toEqual({ to: { x: 100, z: 100 }, cam: null });
+    // trop tard, ou un autre bouton : la caméra ne bouge pas
+    expect(quickCamera("workers", true, null, one.cam, here, 1000 + QUICK_CAM_MS).to).toBeNull();
+    expect(quickCamera("factories", true, null, one.cam, here, 1300).to).toBeNull();
+  });
+
+  it("raccourci : deux appuis rapprochés valent un double clic, le troisième repart d'un seul", () => {
+    let k = keyTwice(null, "workers", 0);
+    expect(k.twice).toBe(false);
+    k = keyTwice(k.key, "workers", QUICK_TWICE_MS - 1);
+    expect(k.twice).toBe(true);
+    expect(keyTwice(k.key, "workers", QUICK_TWICE_MS).twice).toBe(false);
+    // trop espacés, ou un autre raccourci : un seul
+    expect(keyTwice({ id: "workers", at: 0 }, "workers", QUICK_TWICE_MS + 1).twice).toBe(false);
+    expect(keyTwice({ id: "workers", at: 0 }, "factories", 10).twice).toBe(false);
   });
 });
