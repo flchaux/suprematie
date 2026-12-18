@@ -4,7 +4,7 @@
 // Méthodes de GameClient (client.ts) sorties en fonctions libres : le client est leur premier paramètre, `c`
 // (`gc` dans les fonctions qui ont déjà une variable `c`).
 import * as THREE from "three/webgpu";
-import { EV, BClass, Layer, RACE_SOUCHE, RACE_TRANSH, WORM_PHASE, INVASION_PHASE, ORE_LOW_FLAG, CHIMERA_PHASE } from "@supreme/shared";
+import { EV, BClass, Layer, RACE_SOUCHE, RACE_TRANSH, WORM_PHASE, INVASION_PHASE, ORE_LOW_FLAG, CHIMERA_PHASE, ATTACKED_COMMANDER, ATTACKED_HOME } from "@supreme/shared";
 import type { Frame } from "@supreme/shared";
 import { groundHeight } from "../render/terrain.ts";
 import { buildingDied, unitDied } from "../render/entities/deaths.ts";
@@ -163,10 +163,12 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         break;
       case EV.ATTACKED:
         if (a === ui.me) {
-          note(gc, { kind: e === 1 ? "cmdAttack" : "attack", tick, x: c / TILE, z: d / TILE });
-          onAttacked(gc, c / TILE, d / TILE, e === 1);
+          const cmd = (e & ATTACKED_COMMANDER) !== 0;
+          note(gc, { kind: cmd ? "cmdAttack" : "attack", tick, x: c / TILE, z: d / TILE });
+          onAttacked(gc, c / TILE, d / TILE, cmd);
           alertPing(gc, "attack", c / TILE, d / TILE, tick);
-        } else if (myTeam >= 0 && !ui.spectator && f.players[a]?.team === myTeam) {
+        } else if ((e & ATTACKED_HOME) !== 0 && myTeam >= 0 && !ui.spectator && f.players[a]?.team === myTeam) {
+          // un allié n'est « attaqué » que chez lui : ses troupes touchées loin de ses bâtiments, c'est lui qui attaque
           onAllyAttacked(gc, a, tick, c / TILE, d / TILE);
           alertPing(gc, "ally", c / TILE, d / TILE, tick);
         }
@@ -730,7 +732,8 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
 }
 
 /**
- * Un allié est attaqué (son événement d'attaque, au plus toutes les 2 s) : annonce vocale, message et journal, sauf
+ * Un allié est attaqué chez lui (son événement d'attaque avec ATTACKED_HOME, au plus toutes les 2 s : un de ses
+ * bâtiments, ou une de ses unités près de l'un d'eux ; pas ses troupes à l'assaut) : annonce vocale, message et journal, sauf
  * si une attaque d'allié a déjà été signalée sans interruption (délai de 30 s remis à zéro à chaque dégât).
  */
 function onAllyAttacked(c: GameClient, who: number, tick: number, x: number, z: number): void {

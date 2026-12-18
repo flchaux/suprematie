@@ -762,7 +762,7 @@ fn strike(w: &mut World, o: u8, x: i32, y: i32, first: bool) {
             w.dead_units.push(s as u32);
             w.nature.dunes.gulp.push(w.unit_id(s));
             let (uo, ux, uy) = (w.units.owner[s], w.units.x[s], w.units.y[s]);
-            w.note_attacked(uo, o, ux, uy, false);
+            w.note_attacked(uo, o, ux, uy, false, false);
             w.players[o as usize].kills += 1;
             continue;
         }

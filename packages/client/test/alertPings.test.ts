@@ -12,7 +12,7 @@ vi.mock("../src/game/keys.svelte.ts", () => ({ keyOf: () => "Espace" }));
 
 const { handleEvents } = await import("../src/game/clientEvents.ts");
 const { AlertPings, ALERT_PING_TICKS, ALERT_GAP, ALERT_ZONE, pingLook } = await import("../src/game/alertPings.ts");
-const { EV, WORM_PHASE, INVASION_PHASE, ORE_LOW_FLAG } = await import("@supreme/shared");
+const { EV, WORM_PHASE, INVASION_PHASE, ORE_LOW_FLAG, ATTACKED_COMMANDER, ATTACKED_HOME } = await import("@supreme/shared");
 const TILE = 256;
 
 /** Image au tick donné ; `vis` : grille de vision 16 × 16 (cellules de 4 cases), tout vu par défaut. */
@@ -60,11 +60,30 @@ describe("naissance d'un ping", () => {
     expect(kinds(c)).toEqual([["attack", 40, 40]]);
   });
 
-  it("allié touché : ping orange ; ennemi touché : rien", () => {
+  it("allié touché chez lui : ping orange et message ; ennemi touché : rien", () => {
     const c = client();
     const players = [{ team: 0 }, { team: 0 }, { team: 1 }];
-    run(c, frame(100, [[EV.ATTACKED, 1, 5 * TILE, 5 * TILE, 0], [EV.ATTACKED, 2, 50 * TILE, 50 * TILE, 0]], players));
+    run(c, frame(100, [[EV.ATTACKED, 1, 5 * TILE, 5 * TILE, ATTACKED_HOME], [EV.ATTACKED, 2, 50 * TILE, 50 * TILE, ATTACKED_HOME]], players));
     expect(kinds(c)).toEqual([["ally", 5, 5]]);
+    expect(messages.some((m) => m.text.includes("est attaqué"))).toBe(true);
+  });
+
+  it("allié touché loin de ses bâtiments (c'est lui qui attaque) : ni ping, ni message, ni journal", () => {
+    const c = client();
+    const noted: unknown[] = [];
+    c.journal.add = (e: unknown) => noted.push(e);
+    const players = [{ team: 0 }, { team: 0 }];
+    run(c, frame(100, [[EV.ATTACKED, 1, 5 * TILE, 5 * TILE, 0], [EV.ATTACKED, 1, 9 * TILE, 9 * TILE, ATTACKED_COMMANDER]], players));
+    expect(kinds(c)).toEqual([]);
+    expect(messages.length).toBe(0);
+    expect(noted.length).toBe(0);
+  });
+
+  it("nos troupes touchées loin de la base : alerte comme avant (seule celle de l'allié change)", () => {
+    const c = client();
+    run(c, frame(100, [[EV.ATTACKED, 0, 70 * TILE, 70 * TILE, 0]]));
+    expect(kinds(c)).toEqual([["attack", 70, 70]]);
+    expect(messages.some((m) => m.kind === "alert")).toBe(true);
   });
 
   it("invasion et ver des dunes : seulement pour le joueur dont les unités sont visées", () => {
@@ -109,7 +128,7 @@ describe("brouillard de guerre et spectateur", () => {
     ui.me = -1;
     ui.spectator = true;
     const c = client();
-    run(c, frame(100, [[EV.ATTACKED, 0, 10 * TILE, 10 * TILE, 0], [EV.ATTACKED, 1, 20 * TILE, 20 * TILE, 0], [EV.NUKE, 1, 30 * TILE, 30 * TILE, 300]]));
+    run(c, frame(100, [[EV.ATTACKED, 0, 10 * TILE, 10 * TILE, ATTACKED_HOME], [EV.ATTACKED, 1, 20 * TILE, 20 * TILE, ATTACKED_HOME], [EV.NUKE, 1, 30 * TILE, 30 * TILE, 300]]));
     expect(kinds(c)).toEqual([]);
   });
 });

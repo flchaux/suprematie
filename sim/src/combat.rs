@@ -995,7 +995,7 @@ pub fn damage_unit(w: &mut World, s: usize, dmg: i32, attacker: u8) {
     if raw > 0 {
         crate::postures::note_unit_hit(w, s);
         let (o, x, y) = (w.units.owner[s], w.units.x[s], w.units.y[s]);
-        w.note_attacked(o, attacker, x, y, crate::races::is_commander(w.units.kind[s]));
+        w.note_attacked(o, attacker, x, y, crate::races::is_commander(w.units.kind[s]), false);
         if w.team_of(o) == crate::nature::NATURE_TEAM && w.team_of(attacker) != crate::nature::NATURE_TEAM {
             let id = w.unit_id(s);
             crate::nature::on_hit(w, x, y, id, attacker);
@@ -1043,7 +1043,7 @@ pub fn damage_building(w: &mut World, b: usize, dmg: i32, attacker: u8) {
         crate::postures::note_building_hit(w, b);
         let (cx, cy) = w.buildings[b].center();
         let o = w.buildings[b].owner;
-        w.note_attacked(o, attacker, cx, cy, false);
+        w.note_attacked(o, attacker, cx, cy, false, true);
         if w.team_of(o) == crate::nature::NATURE_TEAM && w.team_of(attacker) != crate::nature::NATURE_TEAM {
             // un nid durcit avec l'évolution
             if w.buildings[b].kind == B_NEST {
