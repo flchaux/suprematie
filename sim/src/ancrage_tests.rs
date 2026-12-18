@@ -390,6 +390,17 @@ fn deployment_survives_a_save() {
     assert_eq!(w2.hash(), w.hash(), "même suite");
 }
 
+/// Règle du camp : un module face au camp, de l'autre côté d'une allée d'une case, en fait partie ; à deux cases, non.
+#[test]
+fn a_one_cell_alley_keeps_a_module_in_the_camp() {
+    let (w, _) = game();
+    let (bx, by) = (w.arks[0].bx, w.arks[0].by);
+    assert!(camp_ok(&w, 0, B_T_FURNACE, bx - 2, by), "collée");
+    assert!(camp_ok(&w, 0, B_T_FURNACE, bx - 3, by), "allée d'une case");
+    assert!(!camp_ok(&w, 0, B_T_FURNACE, bx - 4, by), "deux cases");
+    assert!(!camp_ok(&w, 0, B_T_FURNACE, bx - 3, by - 3), "en diagonale");
+}
+
 /// Les tests et démos en réseau infini, et les autres races, ne sont pas soumis à la règle du camp.
 #[test]
 fn the_camp_rule_is_only_for_transhumants_with_an_ark() {

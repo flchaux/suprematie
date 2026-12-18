@@ -416,7 +416,7 @@ function transhWhy(gc: GameClient, key: string, x: number, y: number): string {
   const ark = ui.unitInfo?.mods?.ark;
   if (!ark || ark.anchor !== ANCHOR.ANCHORED) return "l'Arche doit être déployée";
   if (Math.hypot(ark.base[0] + 2 - x, ark.base[1] + 2 - y) > (gc.data?.depot?.near ?? 30)) return "à plus de 30 cases de l'Arche déployée";
-  if (CAMP_MODULES.has(key)) return "hors du camp : collé à l'Arche ou à un module relié à elle";
+  if (CAMP_MODULES.has(key)) return "hors du camp : collé à l'Arche ou à un module relié à elle (ou face à lui, à une case)";
   return "pas la place : terrain plat et libre";
 }
 

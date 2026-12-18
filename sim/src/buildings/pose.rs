@@ -587,6 +587,11 @@ pub fn complete_building(w: &mut World, b: usize) {
         let team = w.team_of(owner);
         crate::flow::add_gate(w, x, y, team);
     }
+    // Transhumants : les jonctions avec ses voisins collés sont des passages pour son équipe
+    if def.race == RACE_TRANSH {
+        let (bw, bh) = w.buildings[b].size();
+        crate::transfert::refresh_junctions(w, x, y, bw, bh);
+    }
 }
 
 pub fn remove_building(w: &mut World, b: usize, with_wreck: bool) {
@@ -646,6 +651,9 @@ pub fn remove_building(w: &mut World, b: usize, with_wreck: bool) {
     w.buildings[b].watchers.clear();
     w.buildings[b].queue.clear();
     crate::transfert::mark(w, kind);
+    if def.race == RACE_TRANSH {
+        crate::transfert::refresh_junctions(w, x, y, bw, bh);
+    }
     crate::gaz::mark(w, kind);
     w.bfree.push(b as u32);
     w.buildings_version = w.buildings_version.wrapping_add(1);
