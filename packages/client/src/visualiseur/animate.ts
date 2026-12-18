@@ -5,14 +5,14 @@
 // (battants), d'une porte de dépôt ou des trappes d'un silo. Les pièces « rotor »,
 // « hélice »… tournent toujours, comme en jeu. Module pur : testé dans packages/client/test/visualiseur.test.ts.
 import * as THREE from "three/webgpu";
-import { depMatrix, doorMatrix, parseCond, parseDep, parseDoor, parseRecoil, parseStrike, parseWheel, recoilPhase, strikePhase, wheelAngle, type BuiltModel, type DepStep, type PivotCond, type Recoil, type Strike } from "../models/generator.ts";
+import { depMatrix, doorMatrix, parseCond, parseDep, parseDoor, parseRecoil, parseStrike, parseWheel, recoilPhase, strikePhase, strikeRotation, wheelAngle, type BuiltModel, type DepStep, type PivotCond, type Recoil, type Strike } from "../models/generator.ts";
 import { ankleKnee, halfStride, isHip, kneeHip, legAngles, legFold, type LegFold, legCode, splayAngles, splayStride, stanceDrop, stepSurge, surgeCadence, surgeMax, type LegAngles, type Splay, type SplayAngles } from "../render/gait.ts";
 import { splayLegs, splayMatrix } from "../render/splayLegs.ts";
 import { kneelDrop, legFolds, legMatrix } from "../render/legChain.ts";
 import { leafAngle } from "../render/gateAnim.ts";
 import { parseWork, workMatrix, WORK_OGIVE, WORK_OUVRE, WORK_SILO, type WorkPivot, type WorkPose } from "../render/workAnim.ts";
 import { vehPivot, VP } from "../render/vehicleAnim.ts";
-import { anklePeel, bipedPose, idleLook, newBipedPose, torsoTwist } from "../render/bipedPose.ts";
+import { anklePeel, bipedPose, newBipedPose, torsoTwist } from "../render/bipedPose.ts";
 import { bipedRig, limbMatrix, ROLE_ARM_D, upperMatrix, type BipedRig } from "../render/bipedRig.ts";
 import { biteMatrix, bitePhase, breathScale, isBreath, parseBite, type Bite } from "../render/creatures.ts";
 
@@ -241,13 +241,13 @@ const UP = new THREE.Matrix4();
 
 /**
  * Haut du corps d'un bipède à l'état `st` (comme en jeu, render/bipedRig.ts) : torsion et roulis du pas, recul du buste
- * au tir, respiration au repos ; tête qui devance le torse quand il vise, jette des coups d'œil au repos et regarde
- * devant en marche. Remplit POSE et UP.
+ * au tir ; tête qui devance le torse quand il vise et regarde devant sinon (au repos, rien ne bouge). Remplit POSE et
+ * UP.
  */
 function bipedState(rig: BipedRig, st: AnimState): void {
-  bipedPose(POSE, st.phase, st.amp, st.hitAge, st.t, 0, 1);
+  bipedPose(POSE, st.phase, st.amp, st.hitAge, 1);
   const aiming = st.torso !== 0;
-  POSE.head = aiming ? 0.35 * Math.cos(st.t * 0.9) : st.amp ? -torsoTwist(st.phase, st.amp) : idleLook(st.t, 0);
+  POSE.head = aiming ? 0.35 * Math.cos(st.t * 0.9) : st.amp ? -torsoTwist(st.phase, st.amp) : 0;
   upperMatrix(UP, rig, POSE, st.torso, 1);
 }
 
@@ -281,7 +281,7 @@ export function pivotMatrix(r: PivotRole, st: AnimState, s: number, turretAt: TH
     const t0 = turretAt;
     out.makeTranslation(t0.x, t0.y, t0.z).multiply(M.makeRotationY(st.torso)).multiply(M.makeTranslation(o.x - t0.x, o.y - t0.y, o.z - t0.z));
     const a = r.strike.rad * strikePhase(st.hitAge, st.strikeT);
-    out.multiply(r.strike.axis === "x" ? M.makeRotationX(a) : r.strike.axis === "y" ? M.makeRotationY(a) : M.makeRotationZ(a));
+    out.multiply(strikeRotation(M, r.strike, a));
   } else if (r.recoil) {
     out.multiply(M.makeRotationY(st.torso));
     const k = recoilPhase(st.hitAge, r.recoil.T);

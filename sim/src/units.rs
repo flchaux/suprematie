@@ -117,11 +117,47 @@ pub fn pass_mask(layer: Layer) -> u8 {
         Layer::Air => 0xff,
     }
 }
-/// Avion à voilure fixe : avance toujours, tourne en rond autour de sa cible.
+/// L'unité `s` passe-t-elle sur la lave (voir lave.rs) ? Les « bâtiments » des Transhumants : l'Arche, ses remorques
+/// et ses tourelles, les chenillards ; et le chariot de convoi qui a des patins réfractaires, ou qui est attelé à une
+/// Arche (remorqué, il la suit). Pas les robots ni les autres unités.
+pub fn crosses_lava(w: &World, s: usize) -> bool {
+    let kind = w.units.kind[s];
+    match kind {
+        U_ARK | U_ARK_CAR => true,
+        U_T_CART => crate::ameliorations::at(w.units.cold[s].mods, 0) == crate::ameliorations::M_CART_LAVA || w.unit(w.units.cold[s].parent).is_some_and(|a| w.units.kind[a] == U_ARK),
+        _ => crate::ameliorations::is_turret(kind) || udef(kind).deploys != NO_KIND,
+    }
+}
+
+/// Masque de passabilité de l'unité `s` : celui de sa couche, plus la lave pour un glisseur qui la traverse.
+#[inline]
+pub fn unit_mask(w: &World, s: usize) -> u8 {
+    let m = pass_mask(udef(w.units.kind[s]).layer);
+    if m == P_HOVER && !w.map.lava.is_empty() && crosses_lava(w, s) {
+        crate::map::P_LAVA_HOVER
+    } else {
+        m
+    }
+}
+
+/// Classe de déplacement de l'unité `s` (champs de flux) : celle de sa couche, ou celle de la lave pour un glisseur qui
+/// la traverse, sur une carte qui en a (sinon, la lave n'existe pas : la classe des glisseurs suffit).
+#[inline]
+pub fn unit_class(w: &World, s: usize) -> Option<u8> {
+    let c = move_class(udef(w.units.kind[s]).layer);
+    if c == Some(1) && w.nav.classes > flow::LAVA_CLASS && crosses_lava(w, s) {
+        Some(flow::LAVA_CLASS as u8)
+    } else {
+        c
+    }
+}
+
+/// Avion à voilure fixe : avance toujours, tourne en rond autour de sa cible. (Les autres volants, dont la méduse céleste,
+/// font du surplace.)
 #[inline]
 pub fn fixed_wing(kind: u16) -> bool {
     let d = udef(kind);
-    d.layer == Layer::Air && !matches!(kind, U_TRANSPORT | U_HEAVY_TRANSPORT | U_MOTHERSHIP | U_HYPER | U_DRAGON | U_STAR_CRUISER) && !matches!(d.key, "gunship" | "heavy_gunship")
+    d.layer == Layer::Air && !matches!(kind, U_TRANSPORT | U_HEAVY_TRANSPORT | U_MOTHERSHIP | U_HYPER | U_DRAGON | U_STAR_CRUISER | U_MEDUSA) && !matches!(d.key, "gunship" | "heavy_gunship")
 }
 /// Unité à pattes (robots, marcheurs) : elle change de direction en marchant, sans pivoter sur place,
 /// et le haut de son corps vise sa prochaine cible pendant la marche.
@@ -229,7 +265,6 @@ const SIDESTEP: u16 = 10923;
 /// `form` : déplacement en formation (la place (tx, ty) garde son écart au but du groupe (gx, gy)).
 pub fn steer_paced(w: &mut World, s: usize, tx: i32, ty: i32, gx: i32, gy: i32, stop: i32, cap: i32, patience: u16, form: bool) -> bool {
     let kind = w.units.kind[s];
-    let def = udef(kind);
     let (x, y) = (w.units.x[s], w.units.y[s]);
     let d = dist(x, y, tx, ty);
     if d <= stop && !fixed_wing(kind) {
@@ -253,7 +288,7 @@ pub fn steer_paced(w: &mut World, s: usize, tx: i32, ty: i32, gx: i32, gy: i32, 
         // (en combat, la visée de l'arme prend le relais : voir combat::unit_weapons)
         w.units.cold[s].turret = w.trig.atan2((gy - y) as i64, (gx - x) as i64);
     }
-    if let Some(class) = move_class(def.layer) {
+    if let Some(class) = unit_class(w, s) {
         // le champ de flux mène au but du groupe ; une unité dont la place est loin de ce but (grand
         // groupe, formation) la rejoint en ligne droite dès qu'elle en est aussi près que sa place,
         // sinon elle tournerait autour du but du groupe sans jamais atteindre sa place
@@ -367,7 +402,7 @@ fn try_move(w: &mut World, s: usize, vx: i32, vy: i32) {
         w.units.y[s] = ny;
         return;
     }
-    let m = pass_mask(layer);
+    let m = unit_mask(w, s);
     // portail : seules les unités terrestres (et glisseurs) de son équipe le franchissent (buildings::gate_lets)
     let owner = w.units.owner[s];
     let ok = |w: &World, tx: i32, ty: i32| w.map.passable(tx, ty, m) || (m != P_NAVAL && buildings::gate_lets(w, tx, ty, w.team_of(owner)));
@@ -582,6 +617,15 @@ pub const SEP_REST: i32 = 90;
 /// À 6, deux unités en marche corrigeaient 150 % à elles deux : elles se repoussaient trop loin.
 const SEP_MARCH_PUSH: i64 = 3;
 
+/// La grosse unité à pattes (`strides`, rayon `r`) enjambe-t-elle l'autre (`o_strides`, rayon `ro`) ? Seulement une
+/// unité nettement plus petite (au plus la moitié de son rayon) et qui n'enjambe pas elle-même : deux grosses unités à
+/// pattes se repoussent. Les deux s'ignorent alors à la séparation, dans les deux sens : la grosse passe au-dessus sans
+/// pousser ni être ralentie, la petite passe entre ses jambes ; à l'arrêt, chacune reste où elle est.
+#[inline]
+pub fn strides_over(strides: bool, r: i32, o_strides: bool, ro: i32) -> bool {
+    strides && !o_strides && 2 * ro <= r
+}
+
 /// Unité en marche : elle suit un ordre de déplacement et n'est pas arrêtée pour tirer. Ne dépend que de
 /// l'ordre, jamais du mouvement réel : une unité bousculée à l'arrêt ne passe pas pour une unité en marche.
 fn marching(units: &Units, s: usize) -> bool {
@@ -589,7 +633,7 @@ fn marching(units: &Units, s: usize) -> bool {
     match c.orders.first() {
         Some(Order::Move { attack, .. }) => !attack || c.wtarget[0] == NONE,
         Some(Order::Patrol { .. } | Order::Attack { .. }) => c.wtarget[0] == NONE,
-        Some(Order::Enter { .. } | Order::DeployAt { .. } | Order::Haul { .. } | Order::Tow { .. } | Order::Gather | Order::LayMines { .. } | Order::PlantBeacon { .. }) => true,
+        Some(Order::Enter { .. } | Order::DeployAt { .. } | Order::Haul { .. } | Order::Tow { .. } | Order::Gather | Order::LayMines { .. } | Order::PlantBeacon { .. } | Order::Fuse { .. }) => true,
         _ => false,
     }
 }
@@ -608,7 +652,7 @@ pub fn update_units(w: &mut World) {
         // (immobiles : ce sont les autres qui s'en écartent)
         // (ni une tourelle d'Arche déployée, ni une remorque d'Arche, ni un fouisseur ou un ver-gouffre sous terre : on lui marche dessus)
         // (ni une mine enfouie : on roule dessus, elle ne bouge pas)
-        let fixed = crate::ponte::is_egg(k) || crate::metamorphose::is_chrysalis(k) || crate::convoi::is_car(k) || crate::trains::is_rail_car(k) || crate::essaim::underground(w, s) || (w.units.cold[s].deployed && crate::ameliorations::is_turret(k)) || crate::convoi::towed_by(w, s).is_some() || k == U_DUNE_WORM || crate::mine::armed(w, s);
+        let fixed = crate::ponte::is_egg(k) || crate::metamorphose::is_chrysalis(k) || crate::convoi::is_car(k) || crate::trains::is_rail_car(k) || crate::essaim::underground(w, s) || (w.units.cold[s].deployed && crate::ameliorations::is_turret(k)) || crate::convoi::towed_by(w, s).is_some() || k == U_DUNE_WORM || crate::mine::armed(w, s) || (k == U_ARK && crate::ancrage::held(w, s));
         if fixed_wing(k) || fixed || (w.tick + s as u32) & 1 == 1 {
             continue;
         }
@@ -619,12 +663,13 @@ pub fn update_units(w: &mut World) {
         let march = marching(&w.units, s);
         let team = w.team_of(w.units.owner[s]);
         let big = r > 500;
+        let st = def.strides;
         let id = w.unit_id(s);
         let mut px = 0i64;
         let mut py = 0i64;
         let units = &w.units;
         w.grid.fine.query(x, y, r + 200, |o| {
-            if o == s || (crate::essaim::burrows(units.kind[o]) && units.cold[o].deployed) || (crate::mine::is_mine(units.kind[o]) && units.cold[o].reveal == 0) {
+            if o == s || ((crate::essaim::burrows(units.kind[o]) || units.kind[o] == U_CHIMERA) && units.cold[o].deployed) || (crate::mine::is_mine(units.kind[o]) && units.cold[o].reveal == 0) {
                 return;
             }
             // l'Arche et ses remorques, et les chenillards qui s'y attellent : c'est elle qui les place (voir convoi.rs)
@@ -635,11 +680,16 @@ pub fn update_units(w: &mut World) {
             if (od.layer == Layer::Air) != air {
                 return;
             }
-            let rr = r + if units.kind[o] == U_ARK { crate::ameliorations::ark_radius(units.cold[o].mods) } else { od.radius };
+            let ro = if units.kind[o] == U_ARK { crate::ameliorations::ark_radius(units.cold[o].mods) } else { od.radius };
+            let rr = r + ro;
             let dx = (x - units.x[o]) as i64;
             let dy = (y - units.y[o]) as i64;
             let d2 = dx * dx + dy * dy;
             if d2 >= (rr as i64) * (rr as i64) {
+                return;
+            }
+            // grosse unité à pattes et petite unité : l'une enjambe l'autre, aucune ne pousse
+            if strides_over(st, r, od.strides, ro) || strides_over(od.strides, ro, st, r) {
                 return;
             }
             if od.radius > 500 && !big {
@@ -676,10 +726,11 @@ pub fn update_units(w: &mut World) {
             let units = &w.units;
             let mut extra: Vec<(usize, i32, i32)> = Vec::new();
             w.grid.fine.query(x, y, r + 320, |o| {
-                if o == s || (udef(units.kind[o]).layer == Layer::Air) != air || udef(units.kind[o]).radius > 500 {
+                let od = udef(units.kind[o]);
+                if o == s || (od.layer == Layer::Air) != air || od.radius > 500 || strides_over(st, r, od.strides, crate::ameliorations::radius(units, o)) {
                     return;
                 }
-                let rr = r + udef(units.kind[o]).radius;
+                let rr = r + od.radius;
                 let dx = (units.x[o] - x) as i64;
                 let dy = (units.y[o] - y) as i64;
                 let d2 = dx * dx + dy * dy;
@@ -725,6 +776,7 @@ pub fn update_units(w: &mut World) {
         }
         if w.units.cold[s].stun > 0 {
             w.units.cold[s].stun -= 1;
+            crate::combat::spin_down(w, s);
             continue;
         }
         let kind = w.units.kind[s];
@@ -758,6 +810,10 @@ pub fn update_units(w: &mut World) {
                 }
             }
         }
+        // robot de commandement, Arche : régénération hors combat
+        if matches!(kind, U_COMMANDER | U_ARK) {
+            crate::races::commander_regen(w, s);
+        }
         // ver des dunes sorti du sable : c'est ver.rs qui le mène (immobile, ses coups sont réglés là)
         if kind == U_DUNE_WORM {
             continue;
@@ -775,11 +831,20 @@ pub fn update_units(w: &mut World) {
         if w.units.cold[s].pack != 0
             && match kind {
                 U_QUEEN => crate::essaim::tick_queen(w, s),
+                U_SYLVAN => crate::sylve::tick_pack(w, s),
                 U_WORM => crate::essaim::tick_worm(w, s),
                 U_TRIPOD => crate::invasion::tick_pack(w, s),
                 _ => crate::transhumants::tick_unit(w, s),
             }
         {
+            continue;
+        }
+        // Arche qui s'ancre, ancrée ou qui lève l'ancre : immobile, elle tire ; ses ordres attendent (ancrage.rs)
+        if kind == U_ARK && crate::ancrage::held(w, s) {
+            crate::combat::unit_weapons(w, s, NONE);
+            if w.units.cold[s].mods != 0 {
+                crate::ameliorations::tick_unit(w, s);
+            }
             continue;
         }
         // chenillard attelé à une Arche : c'est elle qui le mène (convoi.rs) ; il reste une unité comme les autres
@@ -788,6 +853,10 @@ pub fn update_units(w: &mut World) {
             if w.units.cold[s].mods != 0 {
                 crate::ameliorations::tick_unit(w, s);
             }
+            continue;
+        }
+        // sangsue de la Souche fixée sur sa cible : immobile, elle la vide (sangsue.rs)
+        if kind == U_LEECH && crate::sangsue::tick(w, s) {
             continue;
         }
         let t_ord = prof_now();
@@ -824,7 +893,7 @@ pub fn update_units(w: &mut World) {
         }
         // sortir d'une case bloquée (bâtiment posé dessus)
         if def.layer != Layer::Air {
-            let m = pass_mask(def.layer);
+            let m = unit_mask(w, s);
             let (x, y) = (w.units.x[s], w.units.y[s]);
             if !w.map.passable(x / TILE, y / TILE, m) && !(m != P_NAVAL && buildings::gate_lets(w, x / TILE, y / TILE, w.team_of(w.units.owner[s]))) {
                 let (fx, fy) = buildings::free_spot_near(w, x, y, m);
@@ -848,7 +917,7 @@ fn run_order(w: &mut World, s: usize) -> u32 {
     let kind = w.units.kind[s];
     let prey = if kind == U_MASTIFF {
         crate::troupeau::chase(w, s)
-    } else if crate::morsure::melee(kind) {
+    } else if crate::morsure::melee(kind) && !crate::chimere::keeps_range(w, s) {
         crate::morsure::chase(w, s)
     } else {
         NONE
@@ -889,6 +958,11 @@ fn run_order(w: &mut World, s: usize) -> u32 {
                 c.stuck = 0;
                 c.best_dist = i32::MAX;
             }
+            NONE
+        }
+        // sangsue : elle court à sa cible et s'y fixe (sangsue.rs)
+        Order::Attack { target } if kind == U_LEECH => {
+            crate::sangsue::approach(w, s, target);
             NONE
         }
         Order::Attack { target } => {
@@ -1247,6 +1321,16 @@ fn run_order(w: &mut World, s: usize) -> u32 {
         }
         Order::Tame { target } => {
             crate::souche::tame_step(w, s, target);
+            NONE
+        }
+        Order::Fuse { x, y } => {
+            // fusion en Chimère : il rejoint le point et y attend les autres (chimere::update fait la fusion)
+            if dist(w.units.x[s], w.units.y[s], x, y) > crate::chimere::GATHER_R {
+                steer(w, s, x, y, x, y, crate::chimere::GATHER_R - TILE);
+                w.units.cold[s].stuck = 0;
+            } else {
+                clear_goal(w, s);
+            }
             NONE
         }
         Order::Harvest { x, y } => {
@@ -1789,6 +1873,8 @@ fn special(w: &mut World, s: usize) {
         U_BURROWER => crate::essaim::burrow_step(w, s),
         U_WORM => crate::essaim::worm_step(w, s),
         U_HIVE => crate::essaim::hive_lay(w, s),
+        U_MEDUSA => crate::essaim::medusa_trail(w, s),
+        U_CHIMERA => crate::chimere::step(w, s),
         U_COMMANDO => {
             let c = &mut w.units.cold[s];
             c.reveal = c.reveal.saturating_sub(1);

@@ -656,6 +656,19 @@ pub fn showcase_demo() -> World {
         }
         wx += bw as i32 + 2;
     }
+    // gaz d'un geyser pur : un extracteur posé dessus, une conduite de tuyaux, une centrale géothermique au bout
+    flat(&mut w, wx - 1, fy - 2, wx + 12, fy + 3);
+    for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+        let i = w.map.idx(wx + dx, fy + dy);
+        w.map.deposit[i] = GEYSER;
+    }
+    w.map.spots.push(crate::map::Spot { kind: GEYSER, x: wx, y: fy, purity: crate::map::PURITY_PURE });
+    w.wear.resize(w.map.spots.len(), 0);
+    for (kind, x, y) in [(B_EXTRACTOR, wx, fy), (B_GEOTHERMAL, wx + 7, fy - 1)].into_iter().chain((wx + 2..wx + 7).map(|x| (B_GAS_PIPE, x, fy))) {
+        if let Some(b) = place_building(&mut w, 0, kind, x, y, 0) {
+            complete_building(&mut w, b);
+        }
+    }
     w
 }
 
@@ -1030,12 +1043,12 @@ pub fn essaim_demo() -> World {
         w.spawn_unit(kind, 0, (hx - 2 + 3 * k as i32) * TILE, (hy - 9) * TILE);
     }
     // les organismes des paliers supérieurs, en second rang
-    for (k, kind) in [U_GREAT_SPITTER, U_STRANGLER, U_CRUSHER, U_RAY, U_MATRON].into_iter().enumerate() {
+    for (k, kind) in [U_GREAT_SPITTER, U_STRANGLER, U_CRUSHER, U_RAY, U_MATRON, U_ICHNEUMON].into_iter().enumerate() {
         w.spawn_unit(kind, 0, (hx - 2 + 4 * k as i32) * TILE, (hy - 14) * TILE);
     }
-    // les géants de fin de partie, en troisième rang : le pilonneur, la ruche errante (elle pond ses rongeurs) et le
-    // ver-gouffre (il s'enterre à l'arrêt)
-    for (kind, dx) in [(U_POUNDER, -3), (U_HIVE, 5), (U_WORM, 15)] {
+    // les géants de fin de partie, en troisième rang : le pilonneur, la ruche errante (elle pond ses rongeurs), le
+    // ver-gouffre (il s'enterre à l'arrêt) et la méduse céleste
+    for (kind, dx) in [(U_POUNDER, -3), (U_HIVE, 5), (U_WORM, 15), (U_MEDUSA, 25)] {
         w.spawn_unit(kind, 0, (hx + dx) * TILE, (hy - 22) * TILE);
     }
     w.spawn_unit(U_MORAY, 0, (hx - 5) * TILE, (hy + 16) * TILE);
@@ -1055,6 +1068,10 @@ pub fn essaim_demo() -> World {
             }
         }
     }
+    // Chimères (voir chimere.rs) : une cuirassée à dards, vrilles et crocs au troisième rang, et un cocon à moitié mûr
+    // (cracheur, vessie, nourrice) sur le câble est
+    crate::chimere::spawn_demo(&mut w, 0, &[U_SHELL, U_CRUSHER, U_DART, U_VINE, U_GNAWER], (hx + 27) * TILE, (hy - 15) * TILE, None);
+    crate::chimere::spawn_demo(&mut w, 0, &[U_SPITTER, U_BURSTER, U_NURSE], (hx + 19) * TILE + TILE / 2, (hy + 3) * TILE + TILE / 2, Some(50));
     // des chars arrivent de l'est ; des vessies et des cracheurs les attendent
     for k in 0..6 {
         let id = w.spawn_unit(U_LIGHT_TANK, 1, (hx + 46) * TILE, (hy - 4 + 2 * k) * TILE);

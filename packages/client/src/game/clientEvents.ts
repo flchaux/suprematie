@@ -4,7 +4,7 @@
 // Méthodes de GameClient (client.ts) sorties en fonctions libres : le client est leur premier paramètre, `c`
 // (`gc` dans les fonctions qui ont déjà une variable `c`).
 import * as THREE from "three/webgpu";
-import { EV, BClass, Layer, RACE_SOUCHE, RACE_TRANSH, WORM_PHASE, INVASION_PHASE, ORE_LOW_FLAG } from "@supreme/shared";
+import { EV, BClass, Layer, RACE_SOUCHE, RACE_TRANSH, WORM_PHASE, INVASION_PHASE, ORE_LOW_FLAG, CHIMERA_PHASE, ATTACKED_COMMANDER, ATTACKED_HOME, CAMP_MODULES } from "@supreme/shared";
 import type { Frame } from "@supreme/shared";
 import { groundHeight } from "../render/terrain.ts";
 import { buildingDied, unitDied } from "../render/entities/deaths.ts";
@@ -14,6 +14,7 @@ import { ui, pushMessage } from "./state.svelte.ts";
 import { say } from "../audio/voice.ts";
 import { sfx } from "../audio/sound.ts";
 import { weaponSounds } from "../audio/weaponSounds.ts";
+import { musicAttacked } from "../audio/music.ts";
 import { keyOf } from "./keys.svelte.ts";
 import { ADAPT_FAMILIES } from "./traits.ts";
 import type { GameClient } from "./client.ts";
@@ -21,6 +22,9 @@ import { TILE } from "./clientConsts.ts";
 import type { JEvent } from "./journal.ts";
 import { energyMessage } from "./energyAlerts.ts";
 import { linkFailText } from "./linkFail.ts";
+import { fuseRefusalText } from "./chimere.ts";
+import type { AlertKind } from "./alertPings.ts";
+import { PROJ_BITE } from "../render/meleeStrike.ts";
 
 // ---------- pings ----------
 /** Signale un point (cases) à son équipe ; dans une démo, seulement à soi. */
@@ -40,8 +44,18 @@ export function showPing(c: GameClient, slot: number, x: number, z: number): voi
     note(c, { kind: "ping", tick: f.tick, x, z, who: slot });
     syncJournal(c);
     const k = keyOf("alert");
-    pushMessage(`${ui.names[slot] ?? "Un allié"} signale un point${k ? ` (${k} pour y aller)` : ""}`, "info");
+    pushMessage(`${ui.names[slot] ?? "Un allié"} signale un point${k ? ` (${k} pour y aller)` : ""}`, "info", { x, z });
   }
+}
+
+// ---------- pings d'alerte de la minicarte ----------
+/**
+ * Ping d'alerte sur la minicarte (alertPings.ts), né du même événement que le message ou l'annonce : seulement pour un
+ * joueur (pas en spectateur), regroupé par zone et par délai. Un ping né devient la « dernière alerte » (touche Espace).
+ */
+function alertPing(c: GameClient, kind: AlertKind, x: number, z: number, tick: number): void {
+  if (ui.spectator || ui.me < 0) return;
+  if (c.alertPings.add(kind, x, z, tick)) c.alertPos = { x, z };
 }
 
 // ---------- journal des événements ----------
@@ -121,16 +135,21 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         break;
       }
       case EV.FIRE: {
+        const w = gc.data!.weapons[a];
+        // morsure : notée pour l'animation du mordeur (le Béhémoth ne frappe des faux que sur ses griffes, pas sur
+        // ses dards : render/meleeStrike.ts) ; seul un mordeur visible s'en sert
+        if (w?.proj === PROJ_BITE) sc.entities?.addMelee(a, e, c / TILE, d / TILE, tick);
         // tir (au tireur ; morsure : au point mordu) : rien à entendre sous le brouillard
         if (!seen(c / TILE, d / TILE)) break;
-        const w = gc.data!.weapons[a];
         // (corps-à-corps de la Souche : mandibules d'insecte, voir weaponSounds)
         if (w) sfx.fire(weaponSounds(gc.data!)[a], near(c / TILE, d / TILE), pan(c / TILE, d / TILE));
-        // morsure (proj 12) : pas de projectile, un éclat au point mordu
-        if (w?.proj === 12) {
+        // morsure (proj 12) : pas de projectile, un éclat au point mordu ; griffes qui balaient une zone (Béhémoth) :
+        // le sol est fauché sur tout le rayon du coup
+        if (w?.proj === PROJ_BITE) {
           const x = c / TILE;
           const z = d / TILE;
           fx?.bite(x, groundHeight(gc.map!, x, z) + 0.4, z, w.dmg > 60 ? 1.6 : w.dmg > 20 ? 1.2 : 0.8);
+          if (w.aoe > 0) fx?.clawSweep(x, z, w.aoe / TILE);
         }
         break;
       }
@@ -145,19 +164,26 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         break;
       case EV.ATTACKED:
         if (a === ui.me) {
-          note(gc, { kind: e === 1 ? "cmdAttack" : "attack", tick, x: c / TILE, z: d / TILE });
-          onAttacked(gc, c / TILE, d / TILE, e === 1);
-        } else if (myTeam >= 0 && !ui.spectator && f.players[a]?.team === myTeam) onAllyAttacked(gc, a, tick, c / TILE, d / TILE);
+          const cmd = (e & ATTACKED_COMMANDER) !== 0;
+          note(gc, { kind: cmd ? "cmdAttack" : "attack", tick, x: c / TILE, z: d / TILE });
+          onAttacked(gc, c / TILE, d / TILE, cmd);
+          alertPing(gc, "attack", c / TILE, d / TILE, tick);
+          // musique de combat (audio/music.ts : deux attaques en 15 s, retour au calme 45 s après la dernière)
+          musicAttacked(performance.now());
+        } else if ((e & ATTACKED_HOME) !== 0 && myTeam >= 0 && !ui.spectator && f.players[a]?.team === myTeam) {
+          // un allié n'est « attaqué » que chez lui : ses troupes touchées loin de ses bâtiments, c'est lui qui attaque
+          onAllyAttacked(gc, a, tick, c / TILE, d / TILE);
+          alertPing(gc, "ally", c / TILE, d / TILE, tick);
+        }
         break;
       case EV.MACHINE_STALLED:
         // fabricant à l'arrêt faute d'ingrédient depuis 30 s : journal seulement (pas de message)
         if (a === ui.me) note(gc, { kind: "machineStalled", tick, x: c / TILE, z: d / TILE, sub: e & 0xffff, item: e >>> 16 });
         break;
-      case EV.FUEL_LOW:
       case EV.FUEL_DRY:
-        // générateur : moins d'une minute de combustible, puis à sec : journal seulement, pas de message à l'écran
-        // (seule « Énergie insuffisante » s'affiche : energyAlerts.ts)
-        if (a === ui.me) note(gc, { kind: type === EV.FUEL_DRY ? "fuelDry" : "fuelLow", tick, x: c / TILE, z: d / TILE, sub: e });
+        // générateur à sec : journal seulement, pas de message à l'écran (seule « Énergie insuffisante » s'affiche :
+        // energyAlerts.ts ; plus d'alerte « moins d'une minute de combustible » depuis le 15 décembre 2026)
+        if (a === ui.me) note(gc, { kind: "fuelDry", tick, x: c / TILE, z: d / TILE, sub: e });
         break;
       case EV.ORE_EMPTY:
         // gisement de minerai vidé (son extracteur s'arrête) ou presque vide (e : indice | ORE_LOW_FLAG, 15 % restants) ;
@@ -167,8 +193,12 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
           const kind = gc.map?.spots[e & ~ORE_LOW_FLAG]?.kind ?? -1;
           note(gc, { kind: low ? "oreLow" : "oreEmpty", tick, x: c / TILE, z: d / TILE, item: kind });
           const name = (gc.data?.items[kind]?.name ?? "minerai").toLowerCase();
-          if (low) pushMessage(`Gisement presque épuisé (${name}) : préparez-en un autre, ou creusez plus profond (Forage profond)`, "info");
-          else pushMessage(`Gisement épuisé (${name}) : son extracteur s'arrête. Ouvrez-en un autre, ou creusez plus profond (Forage profond)`, "alert");
+          const at = { x: c / TILE, z: d / TILE };
+          if (low) pushMessage(`Gisement presque épuisé (${name}) : préparez-en un autre, ou creusez plus profond (Forage profond)`, "info", at);
+          else {
+            pushMessage(`Gisement épuisé (${name}) : son extracteur s'arrête. Ouvrez-en un autre, ou creusez plus profond (Forage profond)`, "alert", at);
+            alertPing(gc, "ore", at.x, at.z, tick);
+          }
           const now = performance.now();
           if (now - gc.lastOreVoice > 60000) {
             gc.lastOreVoice = now;
@@ -220,7 +250,15 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         } else if (a === ui.me) {
           const u = gc.data!.units[e];
           const drill = (u?.deploys ?? -1) >= 0 && gc.data!.buildings[u.deploys].deposit !== 0;
-          pushMessage(`${u?.name ?? "Chenillard"} : pas la place de se déployer ici${drill ? " (une foreuse se déploie sur un gisement, à 3 cases au plus)" : " (terrain plat et libre, hors de l'eau)"}`, "alert");
+          const camp = (u?.deploys ?? -1) >= 0 && CAMP_MODULES.has(gc.data!.buildings[u.deploys].key);
+          const why = drill ? " (une foreuse se déploie sur un gisement, à 3 cases au plus)" : camp ? " (collé au camp d'une Arche déployée, terrain plat et libre)" : " (terrain plat et libre, hors de l'eau)";
+          pushMessage(`${u?.name ?? "Chenillard"} : pas la place de se déployer ici${why}`, "alert");
+          sfx.error();
+        }
+        break;
+      case EV.ANCHOR_FAILED:
+        if (a === ui.me) {
+          pushMessage("Arche : pas la place de se déployer ici (4 × 4 cases libres et plates sous elle)", "alert");
           sfx.error();
         }
         break;
@@ -245,14 +283,14 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         break;
       case EV.TURRET_LOST:
         if (a === ui.me) {
-          pushMessage(`${gc.data!.units[e]?.name ?? "Tourelle"} détruite : l'Arche la reconstruit (30 s)`, "alert");
+          pushMessage(`${gc.data!.units[e]?.name ?? "Tourelle"} détruite : l'Arche la reconstruit (30 s)`, "alert", { x: c / TILE, z: d / TILE });
           gc.alertPos = { x: c / TILE, z: d / TILE };
         }
         break;
       case EV.CAR_LOST:
         if (a === ui.me) {
           const m = gc.data!.mods[e];
-          pushMessage(`Remorque détruite : ${m?.name ?? "amélioration"} hors service, l'Arche la reconstruit (45 s)`, "alert");
+          pushMessage(`Remorque détruite : ${m?.name ?? "amélioration"} hors service, l'Arche la reconstruit (45 s)`, "alert", { x: c / TILE, z: d / TILE });
           gc.alertPos = { x: c / TILE, z: d / TILE };
         }
         break;
@@ -274,7 +312,7 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         if (a === ui.me && performance.now() - gc.lastStarveAlert > 30000) {
           gc.lastStarveAlert = performance.now();
           const item = gc.data!.items[e]?.name ?? "?";
-          pushMessage(ui.race === RACE_TRANSH ? `Atelier à l'arrêt, composant manquant : ${item} (aucune soute à moins de 30 cases n'en a)` : `Usine à l'arrêt, composant manquant : ${item} (collez un dépôt à l'usine ou amenez un tapis)`, "alert");
+          pushMessage(ui.race === RACE_TRANSH ? `Atelier à l'arrêt, composant manquant : ${item} (aucune soute à moins de 30 cases n'en a)` : `Usine à l'arrêt, composant manquant : ${item} (collez un dépôt à l'usine ou amenez un tapis)`, "alert", { x: c / TILE, z: d / TILE });
           gc.alertPos = { x: c / TILE, z: d / TILE };
         }
         break;
@@ -286,13 +324,17 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
           pushMessage(`Recherche terminée : ${gc.data!.techs[c].name}`, "good");
         }
         break;
-      case EV.NUKE:
+      case EV.NUKE: {
+        // (c, d : point visé) ; ping : missile ennemi qui vise un lieu que l'on voit (rien de caché n'est révélé)
+        const enemy = myTeam >= 0 && !ui.spectator && f.players[a]?.team !== myTeam;
         note(gc, { kind: "nuke", tick, x: c / TILE, z: d / TILE, who: a });
         sfx.nuke();
-        if (myTeam >= 0 && !ui.spectator && f.players[a]?.team !== myTeam) say("missile");
-        pushMessage(a === ui.me ? "Missile stratégique lancé" : "ALERTE : missile stratégique ennemi lancé !", "alert");
+        if (enemy) say("missile");
+        pushMessage(a === ui.me ? "Missile stratégique lancé" : "ALERTE : missile stratégique ennemi lancé !", "alert", a === ui.me || seen(c / TILE, d / TILE) ? { x: c / TILE, z: d / TILE } : undefined);
         gc.alertPos = { x: c / TILE, z: d / TILE };
+        if (enemy && seen(c / TILE, d / TILE)) alertPing(gc, "nuke", c / TILE, d / TILE, tick);
         break;
+      }
       case EV.ORBITAL:
         note(gc, { kind: "orbital", tick, who: a });
         if (myTeam >= 0 && !ui.spectator && f.players[a]?.team !== myTeam) say("orbitale");
@@ -343,7 +385,7 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
           sfx.hatch(near(x, z), pan(x, z));
         }
         if ((e & 0xff) === ui.me || seen(x, z)) note(gc, { kind: "behemoth", tick, x, z, who: e & 0xff });
-        pushMessage((e & 0xff) === ui.me ? "Le cocon s'est ouvert : un Béhémoth est né" : "Un Béhémoth vient de naître", (e & 0xff) === ui.me ? "good" : "alert");
+        pushMessage((e & 0xff) === ui.me ? "Le cocon s'est ouvert : un Béhémoth est né" : "Un Béhémoth vient de naître", (e & 0xff) === ui.me ? "good" : "alert", (e & 0xff) === ui.me || seen(x, z) ? { x, z } : undefined);
         gc.alertPos = { x, z };
         break;
       }
@@ -378,6 +420,39 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         if (owner === ui.me) pushMessage(`Métamorphose achevée : ${gc.data!.units[to]?.name ?? "un organisme"} est sorti de sa chrysalide`, "good");
         break;
       }
+      case EV.FUSE_REFUSED:
+        // fusion en Chimère refusée : recherche, nombre, vétérance, terreau
+        if (a !== ui.me) break;
+        pushMessage(fuseRefusalText(gc.data!, c, d, e), "alert");
+        sfx.error();
+        break;
+      case EV.CHIMERA: {
+        // fusion en Chimère : le cocon se forme (les sacrifiés s'y dissolvent), la Chimère en sort (le cocon crève en
+        // gerbe, elle sort en grandissant et rugit), ou le rassemblement est abandonné
+        const x = a / TILE, z = c / TILE;
+        const phase = d & 15, n = (d >> 4) & 7, owner = e & 0xff;
+        const mine = owner === ui.me;
+        if (phase === CHIMERA_PHASE.COCOON) {
+          if (seen(x, z)) {
+            fx?.hatch(x, groundHeight(gc.map!, x, z) + 0.6, z, 5, true);
+            sfx.hatch(near(x, z), pan(x, z));
+          }
+          if (mine) pushMessage(`Fusion : ${n} organismes se fondent dans un cocon`, "good");
+        } else if (phase === CHIMERA_PHASE.BORN) {
+          if (seen(x, z)) {
+            sc.entities?.addHatch(x, z, gc.data!.chimera?.cocoon ?? -1, owner, (((e >> 8) & 0xffff) * Math.PI * 2) / 65536, f.tick);
+            fx?.hatch(x, groundHeight(gc.map!, x, z) + 1, z, 8, true);
+            fx?.hatch(x, groundHeight(gc.map!, x, z) + 0.3, z, 5, true);
+            fx?.warp(x, z);
+            sfx.hatch(near(x, z), pan(x, z));
+            sfx.roar(near(x, z), pan(x, z));
+          }
+          if (mine || seen(x, z)) note(gc, { kind: "chimera", tick, x, z, who: owner });
+          pushMessage(mine ? "Le cocon s'est ouvert : une Chimère est née" : "Une Chimère ennemie vient de naître", mine ? "good" : "alert", mine || seen(x, z) ? { x, z } : undefined);
+          gc.alertPos = { x, z };
+        } else if (mine) pushMessage(`Fusion abandonnée : il ne reste que ${n} organisme${n > 1 ? "s" : ""} au rendez-vous`, "alert");
+        break;
+      }
       case EV.SACRIFICE: {
         const x = a / TILE, z = c / TILE;
         if (seen(x, z)) {
@@ -397,14 +472,14 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
           if (now - gc.lastDryAlert > 30000) {
             gc.lastDryAlert = now;
             say("dessechement");
-            pushMessage("Nos organismes se dessèchent : plus d'eau dans les réseaux (creusez des forages, construisez des puits, ou pondez moins)", "alert");
+            pushMessage("Nos organismes se dessèchent : plus d'eau dans les réseaux (creusez des forages, construisez des puits, ou pondez moins)", "alert", { x, z });
             gc.alertPos = { x, z };
           }
         } else if (now - gc.lastWaterAlert > 60000) {
           gc.lastWaterAlert = now;
           note(gc, { kind: "water", tick, x, z });
           say("eau");
-          pushMessage("Eau insuffisante : vos organismes boivent plus que l'apport, creusez des forages et construisez des puits", "alert");
+          pushMessage("Eau insuffisante : vos organismes boivent plus que l'apport, creusez des forages et construisez des puits", "alert", { x, z });
           gc.alertPos = { x, z };
         }
         break;
@@ -412,7 +487,7 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
       case EV.TERRAFORMED:
         if (e === ui.me) {
           gc.alertPos = { x: a / TILE, z: c / TILE };
-          pushMessage("Terraformation achevée : tout est prairie autour du terraformeur", "good");
+          pushMessage("Terraformation achevée : tout est prairie autour du terraformeur", "good", { x: a / TILE, z: c / TILE });
         }
         break;
       case EV.GRAZE:
@@ -451,7 +526,8 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
             note(gc, { kind: "worm", tick, x, z });
             gc.alertPos = { x, z };
             const k = keyOf("alert");
-            pushMessage(`Le sable tremble : un ver des dunes va surgir sous vos unités. Immobilisez-les ou sortez-les du cercle${k ? ` (${k} pour y aller)` : ""}`, "alert");
+            pushMessage(`Le sable tremble : un ver des dunes va surgir sous vos unités. Immobilisez-les ou sortez-les du cercle${k ? ` (${k} pour y aller)` : ""}`, "alert", { x, z });
+            alertPing(gc, "worm", x, z, tick);
             sfx.error();
             if (performance.now() - gc.lastWormVoice > 20000) {
               gc.lastWormVoice = performance.now();
@@ -473,6 +549,16 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         }
         break;
       }
+      case EV.HORDE_RETREAT: {
+        // horde de la faune qui rentre à son nid, assez repue ou trop décimée (sim/src/repli.rs)
+        // (a, c : centre de la horde ; d : joueur attaqué ; e : bâtiments abattus | unités tuées << 16)
+        if (d === ui.me) {
+          const razed = e & 0xffff, killed = e >>> 16;
+          const what = [razed ? `${razed} bâtiment${razed > 1 ? "s" : ""}` : "", killed ? `${killed} unité${killed > 1 ? "s" : ""}` : ""].filter(Boolean).join(" et ");
+          pushMessage(`La horde se replie vers son nid${what ? ` après avoir détruit ${what}` : ""} : la faune vous laisse en paix un moment`, "info", { x: a / TILE, z: c / TILE });
+        }
+        break;
+      }
       case EV.INVASION: {
         // invasion de tripodes (sim/src/invasion.rs) : annonce, impact, départ, tripode abattu, invasion repoussée ;
         // d : phase | rayon de la zone (cases) << 4 | durée << 12 ; e : joueurs qui ont des unités dans la zone, ou tueur
@@ -486,7 +572,8 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
             note(gc, { kind: "invasion", tick, x, z });
             gc.alertPos = { x, z };
             const k = keyOf("alert");
-            pushMessage(`Un cylindre tombe du ciel sur vos unités : des tripodes vont en sortir. Ils épargnent bâtiments et commandant, et repartent quand plus aucune unité n'est dans la zone${k ? ` (${k} pour y aller)` : ""}`, "alert");
+            pushMessage(`Un cylindre tombe du ciel sur vos unités : des tripodes vont en sortir. Ils épargnent bâtiments et commandant, et repartent quand plus aucune unité n'est dans la zone${k ? ` (${k} pour y aller)` : ""}`, "alert", { x, z });
+            alertPing(gc, "invasion", x, z, tick);
             sfx.alert();
             if (performance.now() - gc.lastInvasionVoice > 20000) {
               gc.lastInvasionVoice = performance.now();
@@ -504,6 +591,10 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
           sfx.confirm();
         } else if (phase === INVASION_PHASE.REPELLED && mine) {
           pushMessage("Invasion repoussée : tous les tripodes sont abattus", "good");
+        } else if (phase === INVASION_PHASE.CANCEL) {
+          // invasions coupées par le menu d'administration pendant l'annonce : le cylindre ne tombe plus
+          sc.entities?.removePodFall(x, z);
+          if (mine) pushMessage("Invasion annulée : le cylindre ne tombera pas", "info");
         }
         break;
       }
@@ -652,7 +743,8 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
 }
 
 /**
- * Un allié est attaqué (son événement d'attaque, au plus toutes les 2 s) : annonce vocale, message et journal, sauf
+ * Un allié est attaqué chez lui (son événement d'attaque avec ATTACKED_HOME, au plus toutes les 2 s : un de ses
+ * bâtiments, ou une de ses unités près de l'un d'eux ; pas ses troupes à l'assaut) : annonce vocale, message et journal, sauf
  * si une attaque d'allié a déjà été signalée sans interruption (délai de 30 s remis à zéro à chaque dégât).
  */
 function onAllyAttacked(c: GameClient, who: number, tick: number, x: number, z: number): void {
@@ -661,14 +753,14 @@ function onAllyAttacked(c: GameClient, who: number, tick: number, x: number, z: 
     note(c, { kind: "allyAttack", tick, x, z, who });
     const k = keyOf("alert");
     say("allie");
-    pushMessage(`${ui.names[who] ?? "Un allié"} est attaqué${k ? ` (${k} pour y aller)` : ""}`, "info");
+    pushMessage(`${ui.names[who] ?? "Un allié"} est attaqué${k ? ` (${k} pour y aller)` : ""}`, "info", { x, z });
     c.alertPos = { x, z };
   }
   c.lastAllyHit = now;
 }
 
 /** Bâtiments trop nombreux pour que leur fin de chantier aille au journal. */
-const JOURNAL_QUIET = new Set<number>([BClass.Belt, BClass.Inserter, BClass.Router, BClass.Wall, BClass.Pylon, BClass.Rail]);
+const JOURNAL_QUIET = new Set<number>([BClass.Belt, BClass.Inserter, BClass.Router, BClass.Wall, BClass.Pylon, BClass.Rail, BClass.Pipe]);
 
 /**
  * Attaque subie (événement de la simulation, au plus toutes les 2 s) : annonce vocale et message,
@@ -681,7 +773,7 @@ function onAttacked(c: GameClient, x: number, z: number, commander: boolean): vo
     if (now - c.lastCmdHit > 12000) {
       say("commandant");
       sfx.alert();
-      pushMessage(["Le robot de commandement est attaqué !", "La Reine est attaquée !", "L'Arche est attaquée !"][ui.race] ?? "Votre commandant est attaqué !", "alert");
+      pushMessage(["Le robot de commandement est attaqué !", "La Reine est attaquée !", "L'Arche est attaquée !"][ui.race] ?? "Votre commandant est attaqué !", "alert", { x, z });
       c.alertPos = { x, z };
     }
     c.lastCmdHit = now;
@@ -691,7 +783,7 @@ function onAttacked(c: GameClient, x: number, z: number, commander: boolean): vo
     const k = keyOf("alert");
     say("attaque");
     sfx.alert();
-    pushMessage(k ? `Nous sommes attaqués (${k} pour y aller)` : "Nous sommes attaqués", "alert");
+    pushMessage(k ? `Nous sommes attaqués (${k} pour y aller)` : "Nous sommes attaqués", "alert", { x, z });
     c.alertPos = { x, z };
   }
   c.lastBaseHit = now;

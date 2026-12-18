@@ -119,6 +119,9 @@ export function updateUi(c: GameClient): void {
     const n = f.players.filter((p) => p.team !== NATURE_TEAM).length;
     if (n !== ui.demoPlayers.length) ui.demoPlayers = f.players.flatMap((p, slot) => (p.team === NATURE_TEAM ? [] : [{ slot, race: p.race }]));
   }
+  const fauna = f.players.findIndex((p) => p.team === NATURE_TEAM);
+  if (fauna !== ui.faunaSlot) ui.faunaSlot = fauna;
+  if (f.invasionsOff !== ui.invasionsOff) ui.invasionsOff = f.invasionsOff;
   ui.players = realPlayers(f.players).map((p, i) => ({ name: ui.names[i] ?? `Joueur ${i + 1}`, alive: p.alive, team: p.team, units: p.unitCount, kills: p.kills, losses: p.losses, bot: p.bot, power: p.powerProd }));
   // sélection : retirer les morts, regrouper par type
   const groups = new Map<number, number[]>();

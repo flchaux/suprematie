@@ -11,6 +11,8 @@ import { groundHeight, HSCALE } from "../terrain.ts";
 import { sprite } from "../../ui/sprites.ts";
 import type { Entities } from "../entities.ts";
 import { TILE, UP, sendInstances, tmpM, tmpQ, tmpS, tmpV } from "./common.ts";
+import { flatItemOf } from "../economy.ts";
+import { PLATE_TOP } from "./economy.ts";
 
 /** barres de chantier : 3 instances au plus par chantier (fond, part faite, part perdue) */
 export const SITE_BARS_MAX = 16384;
@@ -267,8 +269,10 @@ const logoQ = new THREE.Quaternion();
  * peu superposées). Posées à plat, tournées vers le haut de l'écran, juste au-dessus du point le plus haut du
  * modèle dessiné (`KindMesh.top` : pièces mobiles et améliorations comprises), avec le test de profondeur :
  * aucune pièce de leur bâtiment ne peut les couper, un bâtiment plus haut placé devant elles les cache.
+ * Vue économique (`flat`) : posées sur les dalles (entities/economy.ts), dessinées après le voile ; s'y ajoutent le
+ * minerai d'un extracteur et le produit d'un organe de la Souche, dont le modèle teinté ne se voit plus.
  */
-export function updateLogos(e: Entities, f: Frame, strategic: boolean, myTeam: number, spectator: boolean): void {
+export function updateLogos(e: Entities, f: Frame, strategic: boolean, flat: boolean, myTeam: number, spectator: boolean): void {
   const cam = e.camera;
   let yaw = e.logoYaw;
   if (cam) {
@@ -281,9 +285,10 @@ export function updateLogos(e: Entities, f: Frame, strategic: boolean, myTeam: n
     e.logoFor = null;
     return;
   }
-  if (f === e.logoFor && Math.abs(yaw - e.logoYaw) < 0.01) return;
+  if (f === e.logoFor && Math.abs(yaw - e.logoYaw) < 0.01 && flat === e.logoFlat) return;
   e.logoFor = f;
   e.logoYaw = yaw;
+  e.logoFlat = flat;
   for (const m of e.logoMeshes.values()) if (m) m.count = 0;
   const q = logoQ.setFromAxisAngle(UP, yaw);
   const rx = Math.cos(yaw);
@@ -296,14 +301,18 @@ export function updateLogos(e: Entities, f: Frame, strategic: boolean, myTeam: n
     const kind = buf[o + 1] & 0xff;
     const def = e.data.buildings[kind];
     const cls = def.cls;
-    // (pas d'icône sur l'extracteur : ses pièces sont teintées selon le minerai exploité)
-    if (cls !== BClass.Crafter && cls !== BClass.Factory && cls !== BClass.Lab && cls !== BClass.Depot) continue;
+    // (pas d'icône sur l'extracteur hors de la vue économique : ses pièces sont teintées selon le minerai exploité)
+    const flatOnly = flat && (cls === BClass.Extractor || cls === BClass.Organ);
+    if (cls !== BClass.Crafter && cls !== BClass.Factory && cls !== BClass.Lab && cls !== BClass.Depot && !flatOnly) continue;
     if (buf[o + 4] < 65536) continue;
     const owner = (buf[o + 1] >> 8) & 0xff;
     if (!spectator && (f.players[owner]?.team ?? owner) !== myTeam) continue;
     const aux = buf[o + 5] & 0xff;
     let n = 0;
-    if (cls === BClass.Crafter && aux !== 255) {
+    if (flatOnly) {
+      const it = flatItemOf(buf, o, def, e.data);
+      if (it >= 0) logoCodes[n++] = it;
+    } else if (cls === BClass.Crafter && aux !== 255) {
       const it = e.data.recipes[aux]?.output[0];
       if (it !== undefined) logoCodes[n++] = it;
     } else if (cls === BClass.Factory && aux > 0) {
@@ -329,10 +338,11 @@ export function updateLogos(e: Entities, f: Frame, strategic: boolean, myTeam: n
     const bh = dir & 1 ? def.w : def.h;
     const cx = (buf[o + 2] & 0xffff) + bw / 2;
     const cz = ((buf[o + 2] >>> 16) & 0xffff) + bh / 2;
-    // modèle dessiné : celui de son niveau, comme dans drawBuildings ; posé au sol, ou sur l'eau
+    // modèle dessiné : celui de son niveau, comme dans drawBuildings ; posé au sol, ou sur l'eau ; vue économique :
+    // la dalle
     const lvl = cls === BClass.Depot || def.key === "furnace" || (cls === BClass.Factory && !def.race) ? (buf[o + 5] >>> 24) & 3 : 0;
     const km = (lvl > 0 ? e.levelMeshes.get(kind)?.[lvl - 1] : undefined) ?? e.buildingMeshes[kind];
-    const top = (def.water ? e.map.waterLevel * HSCALE : groundHeight(e.map, cx, cz)) + km.top + LOGO_LIFT;
+    const top = (def.water ? e.map.waterLevel * HSCALE : groundHeight(e.map, cx, cz)) + (flat ? PLATE_TOP + 0.03 : km.top + LOGO_LIFT);
     const size = Math.min(1.7, Math.max(0.55, Math.min(bw, bh) * 0.42));
     // icônes côte à côte, superposées d'un tiers, centrées sur le bâtiment
     const step = size * 0.68;
@@ -350,6 +360,12 @@ export function updateLogos(e: Entities, f: Frame, strategic: boolean, myTeam: n
     }
   }
   e.logoDiscs.count = nd;
+  // vue économique : après le voile (ordre 4) et les dalles (5) ; sinon avant le voile, assombries avec la scène
+  e.logoDiscs.renderOrder = flat ? 6 : 2;
   sendInstances(e.logoDiscs);
-  for (const m of e.logoMeshes.values()) if (m) sendInstances(m);
+  for (const m of e.logoMeshes.values()) {
+    if (!m) continue;
+    m.renderOrder = flat ? 7 : 3;
+    sendInstances(m);
+  }
 }

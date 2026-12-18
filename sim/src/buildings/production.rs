@@ -4,6 +4,17 @@
 use super::*;
 
 pub(super) fn tick_extractor(w: &mut World, b: usize) {
+    // extracteur sur un geyser : son gaz part par les tuyaux vers les centrales géothermiques (gaz.rs, compté par le
+    // réseau à chaque tick) ; il ne sort aucun objet et n'a pas besoin d'électricité. Il travaille quand une centrale
+    // reçoit son gaz.
+    if crate::gaz::is_gas_well(&w.buildings[b]) {
+        crate::gaz::ensure(w);
+        let on = !crate::gaz::well_unused(w, b) && crate::gaz::source_gas(w, &w.buildings[b]) > 0;
+        let bb = &mut w.buildings[b];
+        bb.working = on;
+        bb.wake = w.tick + 20;
+        return;
+    }
     let owner = w.buildings[b].owner as usize;
     // foreuse nomade : minerai métallique dès que la Fonte mixte est acquise
     if w.buildings[b].kind == B_T_DRILL {
@@ -74,6 +85,14 @@ pub(super) fn tick_extractor(w: &mut World, b: usize) {
     bb.progress += if k == 1000 { gain } else { (gain as u64 * k as u64 / 1000) as u32 };
     if bb.progress >= EXTRACT_TICKS * RECIPE_SCALE {
         bb.progress -= EXTRACT_TICKS * RECIPE_SCALE;
+        // écumoire de lave : fer et cuivre en alternance, quand rien n'attend en sortie (`out` ne compte qu'un minerai)
+        if bb.out == 0 && bb.kind == B_T_DRILL && crate::ameliorations::on_lava(bb) {
+            bb.recipe = match bb.recipe {
+                IRON_ORE => COPPER_ORE,
+                COPPER_ORE => IRON_ORE,
+                r => r,
+            };
+        }
         bb.out += 1;
         flow_add(bb, w.tick, 1);
         let it = bb.recipe as usize;
@@ -147,7 +166,7 @@ pub fn crafter_speed(bb: &Building) -> u32 {
 pub fn power_need(bb: &Building) -> i32 {
     match bb.def().class {
         BClass::Crafter => crafter_power(bb),
-        BClass::Extractor if bb.recipe == HYDROCARBON => 0,
+        BClass::Extractor if matches!(bb.recipe, HYDROCARBON | GEYSER) => 0,
         BClass::Extractor => {
             let lvl = &EXTRACTOR_LEVELS[(bb.level as usize).min(EXTRACTOR_LEVELS.len() - 1)];
             (bb.def().power_use as i64 * lvl.power as i64 / 100 * clock_power(bb) as i64 / 1000) as i32 * crate::ameliorations::module_power(bb) / 100
@@ -159,7 +178,7 @@ pub fn power_need(bb: &Building) -> i32 {
 /// Pureté (%) du gisement sous un extracteur ou une centrale géothermique, relevée à la pose.
 #[inline]
 pub fn purity_of(bb: &Building) -> u32 {
-    if bb.purity == 0 {
+    if bb.purity == 0 || bb.purity == crate::map::PURITY_LAVA {
         100
     } else {
         bb.purity as u32

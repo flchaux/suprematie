@@ -178,7 +178,7 @@ fn machine_rates(w: &World, b: usize, prod: &mut [u64; N], cons: &mut [u64; N]) 
         // une unité : build × 20 × RECIPE_SCALE de progrès, 1024 × build_mult par tick ; ses composants
         BClass::Factory => {
             // graine-mère : sa sève, en plus de sa ponte
-            if bb.kind == B_SEED_HEART {
+            if bb.kind == B_SEED_HEART || bb.kind == B_SYLVAN {
                 prod[SEVE as usize] += crate::souche::organ_rate(w, b).0.max(0) as u64 * 60;
             }
             let Some(&(kind, _)) = bb.queue.first() else { return };
@@ -234,14 +234,104 @@ fn machine_rates(w: &World, b: usize, prod: &mut [u64; N], cons: &mut [u64; N]) 
             prod[SELS as usize] += l.max(0) as u64 * 60;
             // eau : ce que tire un puits, ce que boit une frondaison
             if bb.kind == B_WELL {
-                let (cx, cy) = bb.center();
-                prod[EAU as usize] += crate::eau::rate_at(w, cx, cy) as u64 * crate::aide::mult_now(w, b) as u64 / 1000 * 60;
+                prod[EAU as usize] += crate::eau::well_rate(w, b) as u64 * crate::aide::mult_now(w, b) as u64 / 1000 * 60;
             } else if bb.kind == B_LEAVES {
                 cons[EAU as usize] += (crate::eau::LEAF_WATER * crate::eau::leaf_pct(bb) / 100) as u64 * 60;
+            } else if bb.kind == B_GANGLION {
+                // ganglion : de la sève de son réseau, un ADN toutes les GANGLION_SECS secondes (tick_ganglion)
+                cons[SEVE as usize] += crate::souche::GANGLION_SEVE as u64 * 100 * 60;
+                prod[ADN as usize] += 100 * 60 / crate::souche::GANGLION_SECS as u64;
+            } else if bb.kind == B_TERRAFORMER && (bb.terra as usize) < crate::biomes::order_len(crate::biomes::TERRAFORMER_R) {
+                // terraformeur pas fini : chaque case changée coûte de la sève et de l'eau (biomes::terraformer_tick)
+                let k = crate::biomes::TERRAFORMER_RATE as u64 * 100 * 60;
+                cons[SEVE as usize] += crate::biomes::TERRAFORMER_SEVE as u64 * k;
+                cons[EAU as usize] += crate::biomes::TERRAFORMER_EAU as u64 * k;
             }
         }
         _ => {}
     }
+}
+
+/// Débits de chaque bâtiment de la Souche, pour les chiffres de la vue économique (docs/spec/rendu.md, calque
+/// « Économie ») : joueur `p`, ou tous les joueurs de la Souche (-1). Suites [x, y (demi-cases : centre × 2), joueur,
+/// unité, n, puis n × (objet, production, consommation)], débits en centièmes par minute, mêmes calculs que la barre
+/// des ressources (`machine_rates` : à pleine vitesse). `unité` : -1 pour un lieu (bâtiment, œuf, Reine), sinon le
+/// type de l'organisme qui boit. S'y ajoutent les organes en chantier qui poussent (`grow_rates`), les œufs, comptés à
+/// leur graine-mère (à leur place si elle est morte), la Reine enracinée, à sa place, et l'eau bue par chaque
+/// organisme de l'armée (`eau::thirst_of`), à sa place (celle de son transporteur s'il est à bord). Les bâtiments par
+/// indice croissant, puis les unités (œuf ou organisme qui boit), puis les Reines. En lecture seule.
+pub fn souche_rates(w: &World, p: i32) -> Vec<i32> {
+    let mut out = Vec::new();
+    let push = |out: &mut Vec<i32>, x2: i32, y2: i32, q: u8, prod: &[u64; N], cons: &[u64; N]| {
+        let n = (0..N).filter(|&i| prod[i] > 0 || cons[i] > 0).count();
+        if n == 0 {
+            return;
+        }
+        out.extend_from_slice(&[x2, y2, q as i32, -1, n as i32]);
+        for i in (0..N).filter(|&i| prod[i] > 0 || cons[i] > 0) {
+            out.extend_from_slice(&[i as i32, prod[i].min(i32::MAX as u64) as i32, cons[i].min(i32::MAX as u64) as i32]);
+        }
+    };
+    let ours = |q: usize| (p < 0 || q == p as usize) && w.players[q].race == RACE_SOUCHE;
+    if !(0..w.players.len()).any(ours) {
+        return out;
+    }
+    let center2 = |b: usize| {
+        let bb = &w.buildings[b];
+        let (bw, bh) = bb.size();
+        (bb.x * 2 + bw, bb.y * 2 + bh)
+    };
+    for b in 0..w.buildings.len() {
+        let bb = &w.buildings[b];
+        if !bb.alive || !ours(bb.owner as usize) {
+            continue;
+        }
+        let (mut prod, mut cons) = ([0u64; N], [0u64; N]);
+        if bb.complete() {
+            machine_rates(w, b, &mut prod, &mut cons);
+        } else {
+            crate::souche::grow_rates(w, b, &mut cons);
+        }
+        let (x2, y2) = center2(b);
+        push(&mut out, x2, y2, bb.owner, &prod, &cons);
+    }
+    let unit2 = |s: usize| (w.units.x[s] * 2 / TILE, w.units.y[s] * 2 / TILE);
+    for s in 0..w.units.alive.len() {
+        let q = w.units.owner[s];
+        if !w.units.alive[s] || !ours(q as usize) {
+            continue;
+        }
+        let kind = w.units.kind[s];
+        let thirst = crate::eau::thirst_of(kind);
+        if thirst > 0 {
+            // un organisme à bord boit à la place de son transporteur
+            let at = w.unit(w.units.cold[s].carried_by).unwrap_or(s);
+            let (x2, y2) = unit2(at);
+            out.extend_from_slice(&[x2, y2, q as i32, kind as i32, 1, EAU as i32, 0, thirst as i32]);
+            continue;
+        }
+        if !crate::ponte::is_egg(kind) {
+            continue;
+        }
+        let Some((_, k, ticks)) = crate::ponte::egg_load(w, s) else { continue };
+        let mut cons = [0u64; N];
+        for &(it, c) in udef(k).cost {
+            cons[it as usize] += c as u64 * 100 * MIN / ticks.max(1) as u64;
+        }
+        let (x2, y2) = crate::ponte::mother(w, s).map_or_else(|| unit2(s), center2);
+        push(&mut out, x2, y2, q, &[0u64; N], &cons);
+    }
+    for q in 0..w.players.len() {
+        if !ours(q) || crate::essaim::queen_net(w, q as u8) == 0 {
+            continue;
+        }
+        let Some(s) = w.unit(w.players[q].commander) else { continue };
+        let mut prod = [0u64; N];
+        prod[SEVE as usize] = crate::essaim::q_seve(w, q as u8) as u64 * 100 * 60;
+        let (x2, y2) = unit2(s);
+        push(&mut out, x2, y2, q as u8, &prod, &[0u64; N]);
+    }
+    out
 }
 
 /// Économie de la zone au centre de l'écran (case tx, ty) pour le joueur `p` (JSON) :

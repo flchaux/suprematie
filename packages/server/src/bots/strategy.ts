@@ -273,7 +273,11 @@ export function postDistress(ai: SkirmishAI, x: number, y: number, power: number
 export function distressList(ai: SkirmishAI, x: number, y: number, power: number, air: boolean): Distress[] {
   if (ai.level === "facile") {
     const t = ai.army.threat;
-    return t && !air && ai.tick - t.tick < 60 ? [{ x: t.x, y: t.y, power: t.power, tick: t.tick, since: t.tick, player: ai.ctx.slot, air: false, vip: false }] : [];
+    const l: Distress[] = t && !air && ai.tick - t.tick < 60 ? [{ x: t.x, y: t.y, power: t.power, tick: t.tick, since: t.tick, player: ai.ctx.slot, air: false, vip: false }] : [];
+    // notre commandant pris par la faune (seul appel du commandant au niveau facile, commander.ts) : avant tout
+    const vip = ai.board.distress.find((d) => d.vip && !d.air && !air && d.player === ai.ctx.slot && ai.tick - d.tick <= 40);
+    if (vip) l.unshift(vip);
+    return l;
   }
   ai.board.distress = ai.board.distress.filter((d) => ai.tick - d.tick < DISTRESS_TTL && ai.view.players[d.player]?.alive);
   const l: { d: Distress; score: number }[] = [];

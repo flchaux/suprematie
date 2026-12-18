@@ -22,40 +22,42 @@ describe("données", () => {
     expect([data.weapons[46].speed, data.weapons[46].spread, data.weapons[46].salvo]).toEqual([16, 900, 16]);
     expect(data.weapons.every((w) => typeof w.speed === "number" && typeof w.spread === "number")).toBe(true);
   });
-  it("contient 129 unités (des Industriels et de la faune, dont les trois voitures du train blindé, le ver des dunes, le tripode, le Mastodonte, le Porte-faix et le char incendiaire, 28 de la Souche dont 3 œufs, 2 chrysalides et 3 géants, 30 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier, le mécano, le Bouvier, le Gardian, la mine IEM, la mine à charge creuse et le chariot mineur), 98 bâtiments (64 dont le relais logistique, les portails, les murs réactifs et les deux bâtiments des missiles tactiques, 22 dont le terraformeur, 12 : neuf modules, le poteau nomade, le groupe de l'Arche et la balise sismique) et 145 recherches (62 dont les cinq Forage profond, Missiles tactiques, Mastodonte, Porte-faix et Chars incendiaires, 48, 35)", () => {
-    expect(data.units.length).toBe(129);
-    expect(data.buildings.length).toBe(98);
+  it("contient 135 unités (des Industriels et de la faune, dont les trois voitures du train blindé, le ver des dunes, le tripode, le Mastodonte, le Porte-faix et le char incendiaire, 34 de la Souche dont 3 œufs, 2 chrysalides, 4 géants (méduse céleste comprise), l'ichneumon, la Sylve errante, la sangsue, la Chimère et son cocon, 30 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier, le mécano, le Bouvier, le Gardian, la mine IEM, la mine à charge creuse et le chariot mineur), 100 bâtiments (65 dont le relais logistique, les portails, les murs réactifs, les deux bâtiments des missiles tactiques et le tuyau de gaz, 23 dont le terraformeur et la Sylve enracinée, 12 : neuf modules, le poteau nomade, le groupe de l'Arche et la balise sismique) et 150 recherches (62 dont les cinq Forage profond, Missiles tactiques, Mastodonte, Porte-faix et Chars incendiaires, 53 dont Méduses célestes, Ichneumons, Sangsues, Sylves errantes et Chimères, 35)", () => {
+    expect(data.units.length).toBe(135);
+    expect(data.buildings.length).toBe(100);
     // murs et portails : trois niveaux, améliorés sur place ; les portails sont repérés par leur type
     const bk = (i: number) => data.buildings[i].key;
     expect((data.wallUpgrades ?? []).map(([a, b]) => [bk(a), bk(b)])).toEqual([["wall", "armored_wall"], ["armored_wall", "reactive_wall"], ["wall_gate", "armored_gate"], ["armored_gate", "reactive_gate"]]);
     expect((data.wallGates ?? []).map(bk)).toEqual(["wall_gate", "armored_gate", "reactive_gate"]);
-    expect(data.buildings.filter((b) => b.race === 1).length).toBe(22);
+    expect(data.buildings.filter((b) => b.race === 1).length).toBe(23);
     expect(data.buildings.filter((b) => b.race === 2).length).toBe(12);
-    expect(data.techs.length).toBe(145);
+    expect(data.techs.length).toBe(150);
     expect(data.techs.filter((t) => !t.race).length).toBe(62);
     expect(data.techs.filter((t) => t.key.startsWith("deep_mining")).map((t) => t.tier)).toEqual([1, 2, 3, 4, 5]);
     expect(data.techs.filter((t) => t.race === 2).length).toBe(35);
-    expect(data.techs.filter((t) => t.race === 1).length).toBe(48);
+    expect(data.techs.filter((t) => t.race === 1).length).toBe(53);
     expect(data.races.map((r) => r.key)).toEqual(["industriels", "souche", "transhumants"]);
-    expect(data.units.filter((u) => u.race === 1).length).toBe(28);
+    expect(data.units.filter((u) => u.race === 1).length).toBe(34);
     // Souche : les organismes naissent par portées de 3 à 6 œufs ; un œuf ne sort d'aucune usine
     const eggs = data.units.filter((u) => u.egg);
     expect(eggs.map((u) => u.key)).toEqual(["egg_s", "egg_m", "egg_l"]);
     for (const u of eggs) expect([u.factory, u.litter, u.speed, u.weapons.length]).toEqual([0, 0, 0, 0]);
-    // métamorphose : chrysalides immobiles, sans arme ni usine ; échelle d'évolution des organismes
+    // métamorphose : chrysalides immobiles, sans arme ni usine ; échelle d'évolution des organismes (le cocon de la
+    // Chimère se conduit comme une chrysalide)
     const chrys = data.units.filter((u) => u.chrysalis);
-    expect(chrys.map((u) => u.key)).toEqual(["chrysalis", "chrysalis_l"]);
+    expect(chrys.map((u) => u.key)).toEqual(["chrysalis", "chrysalis_l", "chimera_cocoon"]);
     for (const u of chrys) expect([u.factory, u.litter, u.speed, u.weapons.length, u.cost.length]).toEqual([0, 0, 0, 0, 0]);
     expect(data.units.filter((u) => (u.evolves ?? -1) >= 0).map((u) => [u.key, data.units[u.evolves!].key, u.morphTime])).toEqual([
       ["gnawer", "shell", 2700], ["spitter", "membrane", 2700], ["shell", "behemoth", 4500], ["vine", "nurse", 2700],
       ["burster", "membrane", 2700], ["dart", "hornet", 3300], ["burrower", "chasm_worm", 4500], ["nurse", "matron", 3900], ["leviathan", "behemoth", 4500],
-      ["great_spitter", "ray", 3900], ["strangler", "matron", 3900], ["crusher", "behemoth", 4500], ["matron", "hive", 4500],
+      ["great_spitter", "ray", 3900], ["strangler", "matron", 3900], ["crusher", "behemoth", 4500], ["ray", "medusa", 4500],
+      ["matron", "hive", 4500],
     ]);
     // gratuite, mais exige une vétérance : 1 jusqu'au palier 4, 2 au palier 5, 3 pour les géants
     expect(["gnawer", "nurse", "burrower", "matron"].map((k) => data.units.find((u) => u.key === k)?.morphLevel)).toEqual([1, 2, 3, 3]);
     // entretien en eau (centièmes par minute) : selon la taille ; la Reine, les semeurs, les œufs ne boivent pas
     expect(["gnawer", "shell", "behemoth", "queen", "sower", "egg_s", "light_tank"].map((k) => data.units.find((u) => u.key === k)?.thirst)).toEqual([400, 1975, 25600, 0, 0, 0, 0]);
-    expect(data.units.filter((u) => u.litter > 0).map((u) => [u.key, u.litter])).toEqual([["sower", 3], ["gnawer", 6], ["spitter", 4], ["shell", 3], ["vine", 4], ["membrane", 3], ["burster", 5], ["dart", 4], ["burrower", 4], ["nurse", 3], ["hornet", 4], ["great_spitter", 3], ["strangler", 3], ["crusher", 3], ["ray", 3], ["matron", 3], ["pounder", 3]]);
+    expect(data.units.filter((u) => u.litter > 0).map((u) => [u.key, u.litter])).toEqual([["sower", 3], ["gnawer", 6], ["spitter", 4], ["shell", 3], ["vine", 4], ["membrane", 3], ["burster", 5], ["dart", 4], ["burrower", 4], ["nurse", 3], ["hornet", 4], ["great_spitter", 3], ["strangler", 3], ["crusher", 3], ["ray", 3], ["matron", 3], ["pounder", 3], ["ichneumon", 4], ["sylvan", 1], ["leech", 3]]);
     expect(data.units.filter((u) => u.race === 2).length).toBe(30);
     // tourelles de l'Arche : aucune usine ne les produit, elles ne reçoivent pas d'ordres
     expect(data.units.filter((u) => u.turret).map((u) => [u.key, u.factory])).toEqual([["turret_gun", 0], ["turret_aa", 0], ["turret_mortar", 0]]);
@@ -72,7 +74,12 @@ describe("données", () => {
     const ark = data.units.findIndex((u) => u.key === "ark");
     expect(data.mods.filter((m) => m.host === ark).length).toBe(25);
     expect([data.unitSlots.map((s) => s.key), data.moduleSlots.map((s) => s.key)]).toEqual([["arm", "frame", "kit"], ["yield", "spec"]]);
-    for (const u of data.units.filter((u) => u.deploys >= 0)) expect(data.mods.filter((m) => data.units[m.host] === u).length, u.key).toBe(u.key === "ch_generator" || u.key === "ch_workshop" ? 6 : 4);
+    for (const u of data.units.filter((u) => u.deploys >= 0)) expect(data.mods.filter((m) => data.units[m.host] === u).length, u.key).toBe(u.key === "ch_generator" ? 7 : u.key === "ch_workshop" ? 6 : u.key === "ch_drill" ? 5 : 4);
+    // lave : l'écumoire (foreuse) et l'échangeur (générateur), troisièmes spécialités ; les patins du chariot
+    const drill = data.units.findIndex((u) => u.key === "ch_drill");
+    expect(data.mods.filter((m) => m.host === drill && m.slot === 1).map((m) => m.key)).toEqual(["drill_quick", "drill_deep", "drill_lava"]);
+    const tcart = data.units.findIndex((u) => u.key === "t_cart");
+    expect(data.mods.filter((m) => m.host === tcart).map((m) => m.key)).toEqual(["cart_big", "cart_fast", "cart_lava"]);
     expect(data.generatorSlots?.map((s) => s.key)).toEqual(["yield", "spec", "lines"]);
     // atelier : troisième emplacement, le tracteur de son mécano (deux paliers : 2 puis 3 épaves à la fois)
     expect(data.shopSlots?.map((s) => s.key)).toEqual(["yield", "spec", "tow"]);
@@ -81,7 +88,7 @@ describe("données", () => {
     // le Gardian : un quatrième emplacement, ses épaules
     expect(data.herderSlots?.map((s) => s.key)).toEqual(["arm", "frame", "kit", "shoulder"]);
     const gen = data.units.findIndex((u) => u.key === "ch_generator");
-    expect(data.mods.filter((m) => m.host === gen).map((m) => [m.key, m.slot, m.rank])).toEqual([["gen_big", 0, 1], ["gen_lean", 0, 1], ["gen_tank", 1, 1], ["gen_lines1", 2, 1], ["gen_lines2", 2, 2], ["gen_steam", 1, 1]]);
+    expect(data.mods.filter((m) => m.host === gen).map((m) => [m.key, m.slot, m.rank])).toEqual([["gen_big", 0, 1], ["gen_lean", 0, 1], ["gen_tank", 1, 1], ["gen_lines1", 2, 1], ["gen_lines2", 2, 2], ["gen_steam", 1, 1], ["gen_lava", 1, 1]]);
     expect(data.shieldSlots?.map((s) => s.key)).toEqual(["emitter", "cells", "regen"]);
     const cart = data.units.findIndex((u) => u.key === "t_shield_cart");
     expect(data.mods.filter((m) => m.host === cart).map((m) => [m.slot, m.rank])).toEqual([[0, 1], [0, 2], [0, 3], [0, 1], [1, 1], [1, 2], [1, 3], [2, 1], [2, 2]]);

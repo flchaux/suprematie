@@ -10,6 +10,7 @@ import type { Module } from "./layout.ts";
 import { newProject, type Project } from "./engineers.ts";
 import { moduleExt, type EngBuilder } from "./builders.ts";
 import { livePoles, trackWired } from "./power.ts";
+import { arsenalDepot } from "./arsenal.ts";
 import type { SkirmishAI } from "./ai.ts";
 
 /** État de la liaison d'un module : 0 à faire, 1 tracée ; essais et prochain essai. */
@@ -22,8 +23,11 @@ export interface FeedState {
 /** Cuivre (et fer) du dépôt d'un module lié en dessous duquel la liaison coule, au-dessus duquel elle s'arrête. */
 const LOW = 150;
 const HIGH = 400;
+/** Plafond des dépôts liés quand l'arsenal, lié à l'un d'eux, attend des plaques : il les vide lui-même. */
+const ARSENAL_HIGH = 1500;
 
-function depotOf(ai: SkirmishAI, m: Module): BotBuilding | null {
+/** Dépôt terminé au bout du tapis principal d'un module. */
+export function depotOf(ai: SkirmishAI, m: Module): BotBuilding | null {
   const dp = m.bus.find((p) => p.kind === ai.ids.b.depot);
   if (!dp) return null;
   const ref = ai.ctx.sim.buildingAt(dp.x, dp.y);
@@ -50,7 +54,9 @@ export function feedBuilders(ai: SkirmishAI, L: EngBuilder[]): void {
     const f = (ai.feeds[m.id] ??= { st: 0, tries: 0, next: ai.tick + 600 });
     // le module technologique est lié même avec une mine de cuivre (graine 7102 : une seule mine, 3 cuivres sur son tapis,
     // assembleur de lots 2 à l'arrêt, 630 cuivres dans le dépôt principal) ; les autres seulement sans mine
-    if (f.st === 1 || f.tries >= 3 || f.next > ai.tick || (m.role !== "tech" && moduleExt(ai, m, cu) > 0)) continue;
+    // et le module auquel l'arsenal est lié : l'arsenal puise dans son dépôt
+    const arsenal = ai.arsenal.link > 0 && ai.arsenal.linkMod === m.id;
+    if (f.st === 1 || f.tries >= 3 || f.next > ai.tick || (m.role !== "tech" && !arsenal && moduleExt(ai, m, cu) > 0)) continue;
     if (ai.projects.some((p) => p.name === "feed" + m.id)) continue;
     if ((stashOf(ai, main)[ai.ids.item.copper_plate] ?? 0) < LOW) continue;
     L.push({ name: "feed" + m.id, prio: 890 - m.id, remote: true, est: [40, 4], make: () => makeFeed(ai, m, main) });
@@ -82,7 +88,8 @@ function makeFeed(ai: SkirmishAI, m: Module, main: BotBuilding): Project | null 
 
 /**
  * Filtres du dépôt principal quand une liaison existe : le cuivre (le fer) ne sort que si un module lié en a moins de
- * 150 et qu'aucun n'en a plus de 400 (le surplus finit dans leur dépôt, qui boucherait leur tapis principal) ; sinon un
+ * 150 et qu'aucun n'en a plus de 400 (le surplus finit dans leur dépôt, qui boucherait leur tapis principal), ou si
+ * l'arsenal, lié au dépôt d'un de ces modules, en manque (plafond 1 500 : il vide ce dépôt lui-même) ; sinon un
  * objet absent du dépôt (rien ne sort). L'arsenal, s'il est lié au même dépôt, ajoute ces objets à ses propres filtres
  * (`ai.feedWant`).
  */
@@ -105,11 +112,12 @@ export function feedThink(ai: SkirmishAI, out: Cmd[]): void {
       lo = Math.min(lo, n);
       hi = Math.max(hi, n);
     }
-    if (lo < LOW && hi < HIGH && (ms[plate] ?? 0) > keep) want.push(plate);
+    const arsenal = ai.arsenalWant.includes(plate) && ai.feeds[ai.arsenal.linkMod]?.st === 1;
+    if (((lo < LOW && hi < HIGH) || (arsenal && hi < ARSENAL_HIGH)) && (ms[plate] ?? 0) > keep) want.push(plate);
   }
   ai.feedWant = want;
   // l'arsenal règle lui-même les filtres du dépôt auquel il est lié
-  if (ai.arsenal.link > 0 && ai.arsenal.linkMod === mods[0].id) return;
+  if (ai.arsenal.link > 0 && ai.arsenal.linkMod === mods[0].id && arsenalDepot(ai)) return;
   const filters = want.length ? want : [emptyItem(ms, ai.ctx.data.items.length)];
   if (filters.length !== ai.feedFilter.length || filters.some((x) => !ai.feedFilter.includes(x))) {
     out.push(setFilters(main.ref, filters));

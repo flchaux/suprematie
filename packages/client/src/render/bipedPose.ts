@@ -1,5 +1,6 @@
 // Bipèdes plus vivants (rendu seul, module pur) : torse qui balance à contre-temps des hanches, bras en opposition des
-// jambes, pied qui se décolle par le talon, recul du buste au tir, respiration au repos, tête qui suit la visée.
+// jambes (à peine : un robot tient ses armes en marche), pied qui se décolle par le talon, recul du buste au tir, tête
+// qui suit la visée. À l'arrêt, un robot ne bouge pas : ni respiration, ni balancement, ni coup d'œil.
 // Rôles des pivots et matrices : render/bipedRig.ts. Règles du pas : render/gait.ts.
 //
 // Conventions (celles de gait.ts) : la jambe 1 est « _d » (côté +x du modèle), la jambe 2 « _g » ; une hanche positive
@@ -10,10 +11,13 @@
 export const TORSO_TWIST = 0.08;
 /** Roulis du torse au milieu de l'appui (radians) : il penche du côté de la jambe posée. */
 export const TORSO_ROLL = 0.035;
-/** Balancement des bras au bout du pas (radians, autour de x). */
-export const ARM_SWING = 0.5;
-/** Bras d'un bipède qui vise ou vient de tirer : part du balancement gardée (l'arme reste pointée vers la cible). */
-export const ARM_AIMED = 0.15;
+/**
+ * Balancement des bras au bout du pas (radians, autour de x) : faible, un robot tient ses bras et ses armes en marche
+ * (environ 90 % de la tenue gardée).
+ */
+export const ARM_SWING = 0.05;
+/** Bras d'un bipède qui vise ou vient de tirer : part du balancement gardée (aucune : l'arme reste pointée). */
+export const ARM_AIMED = 0;
 /** Décollement du pied au plus (radians : talon levé au début du retour, pointe levée avant la pose). */
 export const ANKLE_PEEL = 0.45;
 /**
@@ -29,18 +33,9 @@ export const KICK_RISE = 0.06;
 export const KICK_RETURN = 0.5;
 /** Durée totale du recul du buste (s) : au-delà, il est revenu à zéro. */
 export const KICK_TIME = KICK_RISE + KICK_RETURN;
-/** Respiration au repos : période (s) et soulèvement du buste (part de la hauteur des hanches). */
-export const BREATH_T = 3.4;
-export const BREATH_LIFT = 0.012;
-/** Ajustement au repos : lent balancement du buste autour de la verticale et de côté (radians), et leurs périodes (s). */
-export const IDLE_YAW = 0.035;
-export const IDLE_ROLL = 0.012;
-export const IDLE_YAW_T = 9.1;
-export const IDLE_ROLL_T = 6.7;
-/** Tête : écart au plus avec le torse (radians), vitesse (radians par seconde), coup d'œil au repos (radians). */
+/** Tête : écart au plus avec le torse (radians), vitesse (radians par seconde). */
 export const HEAD_MAX = 0.8;
 export const HEAD_RATE = 7;
-export const HEAD_LOOK = 0.35;
 
 /** Pose du haut du corps d'un bipède à un instant. */
 export interface BipedPose {
@@ -124,16 +119,6 @@ export function torsoKick(age: number): number {
   return (1 - s) * (1 - s) * Math.cos(1.5 * Math.PI * s);
 }
 
-/** Respiration au repos : soulèvement du buste (0 à 1) au temps de la simulation `t` (s), décalé par `seed`. */
-export function breath(t: number, seed: number): number {
-  return 0.5 - 0.5 * Math.cos((2 * Math.PI * t) / BREATH_T + seed);
-}
-
-/** Coup d'œil au repos : la tête tourne lentement d'un côté puis de l'autre, avec des temps d'arrêt (radians). */
-export function idleLook(t: number, seed: number): number {
-  return HEAD_LOOK * Math.sin(0.45 * t + seed) * Math.max(0, Math.sin(0.17 * t + 2 * seed));
-}
-
 /** Tête : rapproche `cur` de `target` (bornée à ±HEAD_MAX) d'au plus HEAD_RATE radians par seconde. */
 export function headStep(cur: number, target: number, dt: number): number {
   const t = Math.max(-HEAD_MAX, Math.min(HEAD_MAX, target));
@@ -141,19 +126,18 @@ export function headStep(cur: number, target: number, dt: number): number {
 }
 
 /**
- * Pose du haut du corps : `phase` et `amp` du pas (gait.ts), `kickAge` secondes depuis le dernier tir, `t` temps de la
- * simulation (s), `seed` décalage propre à l'unité, `arms` part du balancement des bras gardée (1 : bras libres,
- * ARM_AIMED : arme pointée). La tête (`head`) est réglée à part. Au repos (amp 0), le buste respire et s'ajuste à peine ;
- * en marche, il tourne et penche au rythme du pas.
+ * Pose du haut du corps : `phase` et `amp` du pas (gait.ts), `kickAge` secondes depuis le dernier tir, `arms` part du
+ * balancement des bras gardée (1 : bras en marche, ARM_AIMED : arme pointée). La tête (`head`) est réglée à part. Au
+ * repos (amp 0), le buste est immobile (seul le recul du tir le fait bouger) ; en marche, il tourne et penche au rythme
+ * du pas.
  */
-export function bipedPose(out: BipedPose, phase: number, amp: number, kickAge: number, t: number, seed: number, arms: number): BipedPose {
-  const rest = 1 - amp;
+export function bipedPose(out: BipedPose, phase: number, amp: number, kickAge: number, arms: number): BipedPose {
   const k = torsoKick(kickAge);
-  out.yaw = torsoTwist(phase, amp) + rest * IDLE_YAW * Math.sin((2 * Math.PI * t) / IDLE_YAW_T + seed);
-  out.roll = torsoRoll(phase, amp) + rest * IDLE_ROLL * Math.sin((2 * Math.PI * t) / IDLE_ROLL_T + 2 * seed);
+  out.yaw = torsoTwist(phase, amp);
+  out.roll = torsoRoll(phase, amp);
   out.pitch = KICK_PITCH * k;
   out.back = KICK_BACK * k;
-  out.lift = rest * BREATH_LIFT * breath(t, seed);
+  out.lift = 0;
   out.armD = armSwing(phase, 1, amp * arms);
   out.armG = armSwing(phase, 2, amp * arms);
   return out;

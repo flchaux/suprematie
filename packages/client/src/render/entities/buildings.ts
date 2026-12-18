@@ -3,7 +3,8 @@
 // minerai, apprivoisement), porte de transit et anneaux de transport, piliers des tapis surélevés, pans de
 // mur, tronçons de racine, goulottes des extracteurs, et les repères posés au-dessus : cercle de
 // sélection, icône de diagnostic, barres de vie, de chantier, d'apprivoisement et de combustible ; passerelles des
-// Transhumants (render/walkways.ts).
+// Transhumants (render/walkways.ts). Vue économique : seules les pièces de transport gardent leur modèle, les autres
+// bâtiments sont des dalles (entities/economy.ts).
 import * as THREE from "three/webgpu";
 import type { GameData } from "@supreme/shared";
 import { BUILDING_WORDS, BF, BClass, NATURE_TEAM, RACE_SOUCHE, depletedOf, pausableClass, upgradeOf } from "@supreme/shared";
@@ -24,6 +25,7 @@ import { DIAG_CLASSES, SITE_BARS_MAX, pushSiteBar } from "./markers.ts";
 import { buildingGun } from "./vehicles.ts";
 import { DIAG_PRIO_HIGH, DIAG_PRIO_LOW, diagIconOf } from "../diagIcons.ts";
 import { workAnims, workFx, workMatrix, workPose } from "../workAnim.ts";
+import { economyRole, ROLE } from "../economy.ts";
 
 /** durée de l'apprivoisement (nature::TAME_TICKS), en secondes */
 const TAME_SECONDS = 30;
@@ -47,8 +49,14 @@ const LIFT_DASH_SPAN = FLOOR_H + 0.1;
 /** Teinte vive de chaque ressource extraite (plus lisible que la couleur d'objet, souvent terne). */
 const ORE_TINTS: Record<string, number> = { iron_ore: 0x6f9be0, copper_ore: 0xf07a2a, silicon: 0xf2e6b0, hydrocarbon: 0xa050e0, crystal: 0x40f0ff, metal_ore: 0xb09070 };
 const oreCache = new Map<number, THREE.Color>();
+/** Sorte de gisement des geysers (`GEYSER` dans sim/src/data.rs) : un extracteur posé dessus tire du gaz. */
+const GEYSER = 250;
+/** teinte du gaz des geysers sur un extracteur (vapeur pâle) */
+const GAS_TINT = new THREE.Color(0xcfe6ee);
+
 function oreTint(item: number, data: GameData): THREE.Color | null {
   if (!item || item === 255) return null;
+  if (item === GEYSER) return GAS_TINT;
   let c = oreCache.get(item);
   if (!c) {
     const it = data.items[item];
@@ -71,7 +79,7 @@ const TRESTLE = 0.42;
 export function drawBuildings(e: Entities, ctx: FrameCtx): void {
   e.siteWork.sweep(ctx.simT);
   workAnims.sweep();
-  const { f, buf, me, myTeam, selected, strategic, iconScale, dt, viewRect, seen, teamOf, modOf, cslot, now, simT, camQ, fx } = ctx;
+  const { f, buf, me, myTeam, selected, strategic, flat, iconScale, dt, viewRect, seen, teamOf, modOf, cslot, now, simT, camQ, fx } = ctx;
   let { nd, rings, bars, siteBars } = ctx;
   // ----- bâtiments -----
   let nvortex = 0;
@@ -95,6 +103,9 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
   };
   // murs : case -> équipe, pour relier chaque mur à ses voisins du même camp par des pans fins
   const walls = new Map<number, number>();
+  // gaz : case -> joueur, des tuyaux et des bâtiments qu'ils raccordent (extracteur sur un geyser, centrale
+  // géothermique) ; chaque tuyau tire un raccord vers ses voisins du même joueur (réseaux de gaz, sim/src/gaz.rs)
+  const gasCells = new Map<number, number>();
   // portails (types) et ouverture complète de leurs battants (ticks), fraction du tick en cours
   const gateKinds = e.data.wallGates ?? [];
   const gateSteps = e.data.gateOpenTicks ?? 8;
@@ -114,6 +125,11 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
     const bd = e.data.buildings[buf[o + 1] & 0xff];
     const cls = bd?.cls;
     if (cls === BClass.Wall) walls.set(buf[o + 2] >>> 0, teamOf((buf[o + 1] >> 8) & 0xff));
+    else if (cls === BClass.Pipe || bd?.key === "geothermal" || (cls === BClass.Extractor && (buf[o + 5] & 0xff) === GEYSER)) {
+      const bx = buf[o + 2] & 0xffff;
+      const bz = (buf[o + 2] >>> 16) & 0xffff;
+      for (let dz = 0; dz < bd!.h; dz++) for (let dx = 0; dx < bd!.w; dx++) gasCells.set(((bx + dx) | ((bz + dz) << 16)) >>> 0, (buf[o + 1] >> 8) & 0xff);
+    }
     // Souche : cases des racines et des graines-mères (poteaux du réseau) -> joueur + 1
     else if (bd && bd.race === 1 && bd.supply > 0) {
       const bx = buf[o + 2] & 0xffff;
@@ -159,6 +175,8 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
     // bâtiment ennemi : seulement là où il est vu ; ailleurs, la mémoire du joueur le montre en fantôme gris
     // à sa dernière place connue (render/overlay.ts setRemembered, game/fogMemory.ts)
     if (enemy && !seen(cx, cz, 1)) continue;
+    // vue économique : une dalle à la place du modèle et de tout ce qui s'y pose (repères, barres, fumées)
+    if (flat && economyRole(def) !== ROLE.KEEP) continue;
     const col = e.teamColors[cslot(owner)];
     if (strategic && def.cls !== BClass.Belt && def.cls !== BClass.Inserter) {
       const ic = e.icons[3];
@@ -212,12 +230,14 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
     const sc = wk ? km.scale * wk.body : km.scale;
     // les hauteurs du mât sont en cases du monde : seul son plan est à l'échelle du tapis
     // frondaison ou racine-puits épuisée (plus d'herbe autour) : elle s'affaisse
-    const wilt = def.cls === BClass.Organ && build >= 1 && bflags & BF.NO_INPUT ? 0.78 : 1;
+    // Sylve déracinée (bit 31 du mot 5) : ce qu'elle laisse dépérit, s'affaisse et noircit (mot 6 : avancement, ‰)
+    const wither = def.key === "sylvan_root" && buf[o + 5] < 0 ? Math.min(1, buf[o + 6] / 1000) : 0;
+    const wilt = def.cls === BClass.Organ && build >= 1 && bflags & BF.NO_INPUT ? 0.78 : wither > 0 ? 0.85 - 0.6 * wither : 1;
     const sy = (mast ? 1 : sc) * (build >= 1 ? wilt : Math.max(0.08, build));
     tmpM.compose(tmpV.set(cx, def.water ? e.map.waterLevel * HSCALE : y, cz), tmpQ, tmpS.set(sc, sy, sc));
     km.body!.mesh.setMatrixAt(km.n, tmpM);
     const tameTint = def.key === "nest" ? tameOf(buf, o, true) : null;
-    const c = tameTint && tameTint.progress > 0 ? tmpC.copy(col).lerp(e.teamColors[cslot(tameTint.tamer)], tameTint.progress * (0.65 + 0.35 * Math.sin(simT * 5))) : build < 1 ? tmpC.copy(col).lerp(new THREE.Color(0x9fe8ff), 0.5) : upg > 0 ? tmpC.copy(col).lerp(UPGRADE_TINT, 0.45 + 0.1 * Math.sin(performance.now() / 180)) : bflags & BF.UNPOWERED ? tmpC.copy(col).multiplyScalar(0.45) : col;
+    const c = tameTint && tameTint.progress > 0 ? tmpC.copy(col).lerp(e.teamColors[cslot(tameTint.tamer)], tameTint.progress * (0.65 + 0.35 * Math.sin(simT * 5))) : build < 1 ? tmpC.copy(col).lerp(new THREE.Color(0x9fe8ff), 0.5) : upg > 0 ? tmpC.copy(col).lerp(UPGRADE_TINT, 0.45 + 0.1 * Math.sin(performance.now() / 180)) : bflags & BF.UNPOWERED ? tmpC.copy(col).multiplyScalar(0.45) : wither > 0 ? tmpC.copy(col).multiplyScalar(0.6 - 0.3 * wither) : col;
     setTeamColor(km.body!, km.n, c);
     // chantier monté pièce par pièce (entities/sites.ts) : ni le corps ni les pièces mobiles du modèle
     const site = build < 1 && km === e.buildingMeshes[kind] && e.sites.draw(kind, km, cx, def.water ? e.map.waterLevel * HSCALE : y, cz, tmpQ, sc, build, c);
@@ -363,6 +383,21 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
         seg.body!.mesh.setMatrixAt(seg.n, tmpM2);
         setTeamColor(seg.body!, seg.n, c);
         seg.n++;
+      }
+    }
+    // tuyau de gaz : un raccord vers chaque voisin (est, sud, ouest, nord) du réseau de gaz du même joueur
+    if (def.cls === BClass.Pipe && e.pipeSeg) {
+      const ps = e.pipeSeg;
+      for (let d = 0; d < 4; d++) {
+        const nx = bx + [1, 0, -1, 0][d];
+        const nz = bz + [0, 1, 0, -1][d];
+        if (nx < 0 || nz < 0 || gasCells.get((nx | (nz << 16)) >>> 0) !== owner) continue;
+        ps.ensure(ps.n + 1);
+        tmpQ2.setFromAxisAngle(UP, (-d * Math.PI) / 2);
+        tmpM2.compose(tmpV.set(cx, y, cz), tmpQ2, tmpS.set(ps.scale, sy * (ps.scale / sc), ps.scale));
+        ps.body!.mesh.setMatrixAt(ps.n, tmpM2);
+        setTeamColor(ps.body!, ps.n, c);
+        ps.n++;
       }
     }
     // extracteur : pièces teintées selon la ressource exploitée

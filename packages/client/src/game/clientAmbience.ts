@@ -5,6 +5,8 @@ import { UNIT_MODELS } from "../../../../assets/models/units.ts";
 import { ambienceTables, gatherAmbience, mixAmbience, suctionRate, zoomMix, AmbienceState, type AmbienceTables, type AmbienceView } from "../audio/ambience.ts";
 import { playAmbience } from "../audio/ambienceAudio.ts";
 import { sfxVolume } from "../audio/sound.ts";
+import { lavaDistance, lavaLakes, type LavaLake } from "../render/lavaData.ts";
+import type { MapData } from "../render/terrain.ts";
 import { ui } from "./state.svelte.ts";
 import type { GameClient } from "./client.ts";
 
@@ -21,6 +23,9 @@ const view: AmbienceView = {
   camX: 0, camZ: 0, distance: 0, rightX: 1, rightZ: 0, skipOwner: -1, starved,
 };
 const Z = { global: 1, detail: 1 };
+/** Lacs de lave de la carte courante (calculés une fois par carte). */
+let lakes: LavaLake[] = [];
+let lakesFor: MapData | null = null;
 
 /** Appelée à chaque image de la partie (clientView.ts, `loop`) ; ne travaille que toutes les `EVERY` ms. */
 export function updateAmbience(gc: GameClient, now: number, paused: boolean): void {
@@ -51,6 +56,11 @@ export function updateAmbience(gc: GameClient, now: number, paused: boolean): vo
     view.rightX = Math.cos(sc.yaw);
     view.rightZ = -Math.sin(sc.yaw);
     view.skipOwner = -1;
+    if (gc.map !== lakesFor) {
+      lakesFor = gc.map;
+      lakes = gc.map ? lavaLakes(gc.map) : [];
+    }
+    view.lavaDist = lakes.length ? lavaDistance(lakes, sc.target.x, sc.target.z) : Infinity;
     starved.fill(0);
     for (let i = 0; i < f.players.length && i < starved.length; i++) {
       const p = f.players[i];

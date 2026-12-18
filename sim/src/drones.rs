@@ -37,6 +37,7 @@ pub fn is_store(bb: &Building) -> bool {
 /// Plafond du stock, par objet.
 pub fn store_cap(bb: &Building) -> u16 {
     match bb.def().class {
+        BClass::Depot if bb.kind == B_ARK_DOCK => crate::ancrage::dock_cap(bb),
         BClass::Depot if crate::ameliorations::fit(bb) == crate::ameliorations::M_HOLD_BIG => 1500,
         BClass::Depot => DEPOT_CAP[(bb.level as usize).min(DEPOT_CAP.len() - 1)] as u16,
         BClass::Warehouse => DEPOT_CAP[DEPOT_CAP.len() - 1] as u16,

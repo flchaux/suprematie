@@ -14,12 +14,15 @@ import type { LogiLayout } from "../render/logiNet.ts";
 import type { GameScene } from "../render/scene.ts";
 import type { GfxSettings } from "../render/gfx.ts";
 import type { MapData } from "../render/terrain.ts";
+import type { EcoLabels } from "../render/ecoLabels.ts";
+import type { RateEntry } from "../render/ecoRates.ts";
 import { ui } from "./state.svelte.ts";
 import { say, setVoiceEnabled } from "../audio/voice.ts";
 import { setVolume } from "../audio/sound.ts";
 import { setMusicVolume } from "../audio/music.ts";
 import { PlanTool } from "./plans.svelte.ts";
 import { Journal } from "./journal.ts";
+import { AlertPings } from "./alertPings.ts";
 import type { MenuRole } from "./gameMenu.ts";
 import type { LabCount } from "./labs.ts";
 import { BuildingMemory, type MapSight } from "./fogMemory.ts";
@@ -40,8 +43,9 @@ import * as Buildings from "./clientBuildings.ts";
 import * as Minimap from "./clientMinimap.ts";
 import * as Plans from "./clientPlans.ts";
 import * as Guerilla from "./clientGuerilla.ts";
+import * as Admin from "./clientAdmin.ts";
 import type { Plan } from "./planMove.ts";
-import type { QuickId, QuickLast, QuickThing } from "./quickSelect.ts";
+import type { QuickCam, QuickId, QuickLast, QuickThing } from "./quickSelect.ts";
 
 export class GameClient {
   // ---------- état ----------
@@ -89,8 +93,12 @@ export class GameClient {
   /** Marque-pages de caméra (F2..F4 ; Maj pour enregistrer). */
   bookmarks: ({ x: number; z: number; distance: number } | null)[] = [null, null, null];
   lastIdleEngineer = 0;
-  /** dernière sélection faite par la barre de sélection rapide (deuxième clic : centrer, usine suivante) */
+  /** dernière sélection faite par la barre de sélection rapide (clic suivant : le suivant) */
   quickLast: QuickLast | null = null;
+  /** caméra d'avant le dernier clic simple de la barre (un double clic l'y ramène) ; dernier appui d'un de ses
+   * raccourcis (deux appuis rapprochés : un double clic) */
+  quickCam: QuickCam | null = null;
+  quickKey: { id: QuickId; at: number } | null = null;
   /** nos usines (requête `quickFactories`, l'image n'ayant que les bâtiments de l'écran) et date de la dernière demande */
   quickFactories: QuickThing[] = [];
   quickFactoriesAt = 0;
@@ -109,6 +117,8 @@ export class GameClient {
   plans = new PlanTool(this);
   /** Journal des événements de la partie (ui/Journal.svelte). */
   journal = new Journal();
+  /** Pings d'alerte de la minicarte (attaques, invasions…), voir alertPings.ts. */
+  alertPings = new AlertPings();
 
   // pause, vitesse, menu de partie, démo (clientNet.ts)
   replayResume = 1;
@@ -241,6 +251,14 @@ export class GameClient {
   terraFor: unknown = null;
   lastSoil = 0;
   soilFor: unknown = null;
+  /** Souche, vue économique : étiquettes des débits, débits reçus, dernière demande, demande en cours, côté du carré de
+   * regroupement, regroupement à refaire (clientEcoRates.ts) */
+  ecoLabels: EcoLabels | null = null;
+  ecoEntries: RateEntry[] | null = null;
+  ecoAt = 0;
+  ecoPending = false;
+  ecoCell = 0;
+  ecoDirty = false;
   lootTimer = 0;
 
   // ---------- clientNet.ts : réseau, salon, envoi des ordres, pause, vitesse, menu de partie ----------
@@ -261,6 +279,10 @@ export class GameClient {
   chat(text: string): void { Net.chat(this, text); }
   cmd(c: Ord.Cmd): void { Net.cmd(this, c); }
   saveGame(): void { Net.saveGame(this); }
+  adminRefused(): string | null { return Admin.adminRefused(this); }
+  adminSpawnAt(kind: number, owner: number, n: number): void { Admin.adminSpawnAt(this, kind, owner, n); }
+  adminDestroySelection(): void { Admin.adminDestroySelection(this); }
+  adminToggleInvasions(): void { Admin.adminToggleInvasions(this); }
   surrender(): void { Net.surrender(this); }
 
   // ---------- clientSim.ts : démarrage, replay, démos, Worker de simulation ----------
@@ -301,7 +323,7 @@ export class GameClient {
   buildingAtTile(tx: number, tz: number): { ref: number; kind: number; owner: number; x: number; y: number; build: number; hp: number } | null { return Selection.buildingAtTile(this, tx, tz); }
   teamOf(p: number): number { return Selection.teamOf(this, p); }
   selectIdleEngineer(back = false): void { Selection.selectIdleEngineer(this, back); }
-  quickSelect(id: QuickId): Promise<void> { return Selection.quickSelect(this, id); }
+  quickSelect(id: QuickId, all = false): Promise<void> { return Selection.quickSelect(this, id, all); }
   cancelPlan(): void { Plans.cancelPlans(this); }
   depositUser(): { kind: number; owner: number } | null { return Selection.depositUser(this); }
   selectIds(ids: number[]): void { Selection.selectIds(this, ids); }
@@ -322,6 +344,7 @@ export class GameClient {
   arkTurretType(k: number, kind: number): void { Orders.arkTurretType(this, k, kind); }
   arkBoost(): void { Orders.arkBoost(this); }
   arkCamp(action: 0 | 1): void { Orders.arkCamp(this, action); }
+  arkAnchor(anchor: boolean): void { Orders.arkAnchor(this, anchor); }
   arkQueue(kind: number, delta: number): void { Orders.arkQueue(this, kind, delta); }
   updateCursor(force = false): void { Orders.updateCursor(this, force); }
   harvestRecipe(raw: number): number { return Orders.harvestRecipe(this, raw); }
@@ -334,6 +357,7 @@ export class GameClient {
   deploySelected(): void { Orders.deploySelected(this); }
   rampSelected(): void { Orders.rampSelected(this); }
   metamorphSelected(): void { Orders.metamorphSelected(this); }
+  fuseSelected(): void { Orders.fuseSelected(this); }
   towSelected(): boolean { return Orders.towSelected(this); }
   untowSelected(): void { Orders.untowSelected(this); }
   gatherSelected(): void { Orders.gatherSelected(this); }

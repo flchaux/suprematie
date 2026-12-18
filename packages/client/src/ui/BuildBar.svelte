@@ -13,7 +13,7 @@
   const CATS = $derived(buildCats(ui.race));
   const cat = $derived(Math.min(kb.buildCat, Math.max(0, CATS.length - 1)));
   const idx = $derived(ui.data ? Object.fromEntries(ui.data.buildings.map((b, i) => [b.key, i])) : {});
-  const short = (n: string) => n.replace("Tourelle ", "T. ").replace("Générateur de bouclier", "Bouclier").replace("Centrale à hydrocarbure", "Centrale").replace("Silo de missile stratégique", "Silo stratégique").replace("Plateforme de transfert", "Transfert").replace("Lanceur de missiles tactiques", "Missiles tactiques").replace("Défense antimissile", "Antimissile").replace("Balise d'hyperespace", "Balise").replace("Station de réparation", "Réparation");
+  const short = (n: string) => n.replace("Tourelle ", "T. ").replace("Générateur de bouclier", "Bouclier").replace("Centrale d'appoint", "C. d'appoint").replace("Silo de missile stratégique", "Silo stratégique").replace("Plateforme de transfert", "Transfert").replace("Lanceur de missiles tactiques", "Missiles tactiques").replace("Défense antimissile", "Antimissile").replace("Balise d'hyperespace", "Balise").replace("Station de réparation", "Réparation");
   const bKey = $derived(keyOf("buildMenu"));
   // lieu du disponible qui colore le coût (voir client.queryBuildReach)
   const REACH_AT = { cursor: "En rouge : ce qui manque à portée de l'emplacement visé", builder: "En rouge : ce qui manque à portée du constructeur choisi", view: "En rouge : ce qui manque à portée du centre de l'écran" };
@@ -37,7 +37,7 @@
   </div>
   <div class="grid" class:armed={kb.buildStep === "item"}>
     {#if CATS.length === 0}
-      <p class="nomad">Les Transhumants ne construisent pas : sélectionnez un chenillard et déployez-le (bouton « Déployer » ou touche de déploiement) pour qu'il devienne son module ; repliez un module depuis sa fiche pour repartir. Sélectionnez l'Arche seule pour ses améliorations.</p>
+      <p class="nomad">Les Transhumants posent leurs modules depuis l'Arche déployée : sélectionnez-la seule, déployez-la (bouton « Déployer »), puis choisissez un module dans sa fiche ; il se construit seul sur sa soute. Un chenillard (module replié) se déploie lui-même où il roule.</p>
     {/if}
     {#each CATS[cat]?.[2] ?? [] as key, n}
       {@const i = idx[key]}

@@ -26,6 +26,7 @@
     jump: '<path d="M3 12h11"/><path d="M10 6l6 6-6 6"/><path d="M19 5v14"/>',
     power: '<path d="M13 2 5 14h6l-1 8 8-12h-6z"/>',
     units: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6"/><path d="M16 5a3 3 0 0 1 0 6M18 14c2 .8 3 2.8 3 6"/>',
+    fuse: '<path d="M4 4l6 6M20 4l-6 6M12 3v7"/><circle cx="12" cy="15" r="5"/><path d="M10 14.5l2 1.5 2-1.5"/>',
     dna: '<path d="M8 3c0 5 8 5 8 9s-8 4-8 9"/><path d="M16 3c0 5-8 5-8 9s8 4 8 9"/><path d="M9 6h6M10 10h4M10 14h4M9 18h6"/>',
     research: '<path d="M9 3h6"/><path d="M10 3v6L4.5 19A1.5 1.5 0 0 0 6 21h12a1.5 1.5 0 0 0 1.5-2L14 9V3"/><path d="M7 15h10"/>',
     stats: '<path d="M4 20V4"/><path d="M4 20h16"/><path d="M8 16v-5M12 16V8M16 16v-8"/>',
@@ -53,9 +54,9 @@
     alert: '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.5"/>',
     team: '<path d="M12 3 20 7v6c0 4-3.4 7.2-8 8-4.6-.8-8-4-8-8V7z"/><path d="M12 8v8M8 12h8"/>',
     bot: '<rect x="5" y="8" width="14" height="11"/><path d="M12 4v4"/><circle cx="12" cy="3.5" r="1"/><path d="M9 13h.5M14.5 13h.5"/><path d="M9.5 16.5h5"/>',
-    // calques de la minicarte (game/layers.ts) : gisement (pierre taillée et éclats), terrain (relief et falaise)
+    // calques de la minicarte (game/layers.ts) : gisement (pierre taillée et éclats), économie (dalles vues d'en haut)
     ore: '<path d="M4 17l3-7 5-3 6 3 2 7-6 3z"/><path d="M7 10l5 3 6-3M12 13v7"/><path d="M17 3l1 2M20 5l-2 1"/>',
-    terrain: '<path d="M2 19l6-10 4 6 3-4 7 8z"/><path d="M8 9l1.5 4M15 11l1 3"/><path d="M2 21h20"/>',
+    economy: '<rect x="3" y="3" width="8" height="8"/><rect x="13" y="3" width="8" height="5"/><rect x="13" y="10" width="8" height="11"/><rect x="3" y="13" width="8" height="8"/><path d="M5.5 7h3M15.5 15.5h3"/>',
     map: '<path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/>',
     water: '<path d="M12 3c3.5 4.5 6 7.7 6 11a6 6 0 0 1-12 0c0-3.3 2.5-6.5 6-11z"/>',
     seed: '<path d="M4 12h16M12 4v16"/><circle cx="12" cy="12" r="8"/>',
@@ -105,6 +106,11 @@
     mod_lean: '<path d="M4 20C4 10 10 4 20 4c0 10-6 16-16 16z"/><path d="M4 20 14 10"/>',
     // turbine à vapeur : dôme de chaudière posé au sol, trois volutes de vapeur
     mod_steam: '<path d="M3 21h18"/><path d="M6 21v-5a6 6 0 0 1 12 0v5"/><path d="M9 9c-1.500-1.500 1.500-2.500 0-5M12 8c-1.500-1.500 1.500-2.500 0-5M15 9c-1.500-1.500 1.500-2.500 0-5"/>',
+    // lacs de lave : écumoire (louche au-dessus des vagues de lave), échangeur (serpentin au-dessus des vagues),
+    // patins réfractaires (patin recourbé au-dessus des vagues)
+    mod_lava_skim: '<path d="M3 20c2-1.500 4-1.500 6 0s4 1.500 6 0 4-1.500 6 0"/><path d="M5 12a4 4 0 0 0 8 0z"/><path d="M13 12l7-8"/>',
+    mod_lava_heat: '<path d="M3 20c2-1.500 4-1.500 6 0s4 1.500 6 0 4-1.500 6 0"/><path d="M6 15V5h3v8h3V5h3v8h3V3"/>',
+    mod_skids: '<path d="M3 20c2-1.500 4-1.500 6 0s4 1.500 6 0 4-1.500 6 0"/><path d="M4 15h13a3 3 0 0 0 3-3"/><path d="M7 15V9h8v6M9 9V6h4v3"/>',
     mod_yield: '<circle cx="12" cy="12" r="8"/><path d="M12 8v8M8 12h8"/>',
     mod_vet: '<path d="M12 3 15 9.500 22 10l-5 4.500 1.500 7L12 18l-6.500 3.500L7 14.500 2 10l7-.5z"/>',
     // fumigènes : boîte au sol d'où roulent trois volutes

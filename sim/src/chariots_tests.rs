@@ -12,6 +12,8 @@ use crate::world::*;
 fn base() -> (World, i32, i32) {
     let mut w = World::new(&[4242, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 1, RACE_TRANSH as i32, 0]);
     w.place_start_buildings();
+    // l'Arche en route, avec sa soute (ces tests la prennent comme réserve mobile) ; chenillards repliés autour
+    crate::ancrage::legacy_start(&mut w, 0);
     let (sx, sy) = w.map.starts[0];
     let (x0, y0, x1, y1) = (sx - 50, sy - 50, sx + 50, sy + 50);
     w.map.spots.retain(|s| !(s.x >= x0 - 2 && s.x <= x1 && s.y >= y0 - 2 && s.y <= y1));
@@ -21,7 +23,7 @@ fn base() -> (World, i32, i32) {
             w.map.height[i] = 150;
             w.map.cliff[i] = 0;
             w.map.deposit[i] = 0;
-            w.map.update_pass(x, y);
+            w.map.update_pass_with(x, y, w.map.occ[i] != 0);
         }
     }
     w.wear.resize(w.map.spots.len(), 0);
@@ -123,16 +125,16 @@ fn a_cart_feeds_a_far_workshop_until_its_unit_comes_out() {
     let (mut w, x, y) = base();
     let h = put(&mut w, B_T_HOLD, x, y, RECIPE_NONE);
     let s = put(&mut w, B_T_WORKSHOP, x + 40, y, RECIPE_NONE);
-    for &(it, n) in udef(U_CH_HOLD).cost {
+    for &(it, n) in udef(U_TRACKER).cost {
         stock(&mut w, h, it, n);
     }
     let r = w.building_ref(s) as i32;
-    order(&mut w, O_FACTORY_QUEUE, &[r, U_CH_HOLD as i32, 1]);
-    let before = units(&w, 0, U_CH_HOLD).len();
+    order(&mut w, O_FACTORY_QUEUE, &[r, U_TRACKER as i32, 1]);
+    let before = units(&w, 0, U_TRACKER).len();
     let c = cart(&mut w, h);
     haul(&mut w, c, s);
     steps(&mut w, 4000);
-    assert_eq!(units(&w, 0, U_CH_HOLD).len(), before + 1, "chenillard soute produit");
+    assert_eq!(units(&w, 0, U_TRACKER).len(), before + 1, "pisteur produit");
     assert_eq!(crate::drones::has(&w.buildings[h].stash, IRON_PLATE), 0);
 }
 
@@ -167,7 +169,7 @@ fn transhumants_have_no_drones() {
         stock(&mut w, h, it, 100);
     }
     let r = w.building_ref(s) as i32;
-    order(&mut w, O_FACTORY_QUEUE, &[r, U_CH_HOLD as i32, 1]);
+    order(&mut w, O_FACTORY_QUEUE, &[r, U_TRACKER as i32, 1]);
     for _ in 0..1200 {
         w.step(&[]);
         assert!(!w.carriers.iter().any(|c| c.alive && c.owner == 0), "un drone des Transhumants");

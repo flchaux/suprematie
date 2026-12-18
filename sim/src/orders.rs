@@ -104,6 +104,8 @@ pub const O_ARK_BOOST: i32 = 64;
 pub const O_ARK_QUEUE: i32 = 65;
 /// Camp de l'Arche : [action (0 replier les modules à portée, 1 les redéployer autour d'elle), n, Arches…] (voir camp.rs).
 pub const O_ARK_CAMP: i32 = 78;
+/// Ancrage de l'Arche : [action (1 ancrer, 0 lever l'ancre), n, Arches…] (voir ancrage.rs).
+pub const O_ARK_ANCHOR: i32 = 95;
 /// Déplacer des constructions prévues (fantômes, pas encore commencées) : [dx, dy (cases), n, puis n fois type, x,
 /// y (cases), direction (octet de pose)] (voir plans::move_plans ; un plan dont la nouvelle place n'est pas
 /// posable reste où il est).
@@ -134,6 +136,14 @@ pub const O_SET_SURPLUS: i32 = 89;
 /// Transport à rampe (Porte-faix) : se baisser, rampe ouverte, ou se relever : [état voulu (1 : posé, 0 : debout), n,
 /// unités…] (voir rampe.rs).
 pub const O_KNEEL: i32 = 90;
+/// Administration (menu de l'hôte) : faire apparaître des unités : [type d'unité, joueur propriétaire, x, y
+/// (sous-unités), nombre (1 à 50)] (voir admin::spawn). Le serveur ne laisse passer que les ordres de l'hôte.
+pub const O_ADMIN_SPAWN: i32 = 91;
+/// Administration : détruire des unités ou des bâtiments de n'importe quel joueur : [n, réf.…] (voir admin::destroy).
+pub const O_ADMIN_DESTROY: i32 = 92;
+/// Administration : invasions de tripodes actives ou coupées pour toute la partie : [1 actives, 0 coupées] (voir
+/// invasion::set_enabled).
+pub const O_ADMIN_INVASIONS: i32 = 94;
 
 /// Organismes de la Souche : se sacrifier dans une graine-mère en croissance : [drapeaux (bit 0 en file), réf. de
 /// la graine-mère, n, unités…] (voir souche::sacrifice).
@@ -156,6 +166,8 @@ pub const O_WATER: i32 = 72;
 /// Souche : métamorphose, l'organisme se met en cocon et mûrit en sa forme supérieure : [n, unités…] (voir
 /// metamorphose.rs).
 pub const O_METAMORPH: i32 = 75;
+/// Souche : fusion en Chimère de trois à cinq organismes vétérans : [n, unités…] (voir chimere.rs).
+pub const O_FUSE: i32 = 93;
 /// Industriels : une gare achète un train blindé : [réf. de la gare, réf. de la gare d'arrivée, wagons antiaériens,
 /// wagons canons] (voir trains::buy).
 pub const O_TRAIN: i32 = 73;
@@ -402,8 +414,10 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             if kind < 0 || kind as usize >= BUILDINGS.len() || !w.players[p as usize].has_tech(bdef(kind as u16).tech) || !crate::races::building_ok(w, p, kind as u16) {
                 return;
             }
-            // Transhumants : les modules viennent des chenillards et les poteaux des générateurs, jamais d'un chantier
+            // Transhumants : un module se pose depuis une Arche déployée et se construit seul (voir
+            // transhumants::order_build) ; pas de chantier d'ouvrier
             if bdef(kind as u16).race == crate::data::RACE_TRANSH {
+                crate::transhumants::order_build(w, p, kind as u16, x, y, (dir & 3) as u8);
                 return;
             }
             for id in units_list(&mut c) {
@@ -435,6 +449,10 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             if bb.def().class != BClass::Factory || ud.factory != bb.def().factory || !w.players[p as usize].has_tech(ud.tech) || !crate::races::unit_ok(w, p, kind as u16) {
                 return;
             }
+            // les chenillards des Transhumants viennent de l'Arche, pas des ateliers (voir ancrage.rs)
+            if delta > 0 && crate::ancrage::is_crawler(kind as u16) {
+                return;
+            }
             // usine des Industriels : une unité d'un palier supérieur attend le niveau d'usine qu'elle exige (on peut
             // toujours retirer de la file)
             if delta > 0 && bb.level < crate::data::factory_level_needed(kind as u16) {
@@ -443,6 +461,9 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             let front_before = bb.queue.first().map(|q| q.0);
             // Arches : ARKS_MAX au plus par joueur, celles en jeu et celles en file comprises
             let delta = if kind as u16 == crate::data::U_ARK && delta > 0 { delta.min(crate::transhumants::ARKS_MAX as i32 - crate::transhumants::arks_planned(w, p) as i32).max(0) } else { delta };
+            // Sylves errantes : SYLVAN_MAX au plus par joueur, de même ; ce qu'une Sylve déracinée laisse ne pond plus
+            let delta = if kind as u16 == U_SYLVAN && delta > 0 { delta.min(crate::sylve::SYLVAN_MAX as i32 - crate::sylve::planned(w, p) as i32).max(0) } else { delta };
+            let delta = if delta > 0 && crate::sylve::withering(&w.buildings[b]) { 0 } else { delta };
             if delta == 0 {
                 return;
             }
@@ -656,9 +677,15 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                     if udef(k).deploys != NO_KIND {
                         // chenillard des Transhumants : il devient son module (voir transhumants.rs)
                         crate::transhumants::start_deploy(w, s);
+                    } else if k == U_ARK {
+                        // Arche des Transhumants : elle se déploie en bâtiment, ou se replie (voir ancrage.rs)
+                        crate::ancrage::toggle(w, s);
                     } else if k == U_QUEEN {
                         // Reine de la Souche : elle s'enracine ou se déracine (voir essaim.rs)
                         crate::essaim::toggle_root(w, s);
+                    } else if k == U_SYLVAN {
+                        // Sylve errante de la Souche : elle s'enracine en graine-mère provisoire (voir sylve.rs)
+                        crate::sylve::toggle(w, s);
                     } else if k == U_SONDE || (crate::combat::needs_deploy(k) && !is_roll_droid(k)) {
                         // (le droïde roulant se déploie seul à l'arrêt)
                         clear_orders(w, s);
@@ -693,6 +720,18 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                     }
                 }
             }
+        }
+        O_ADMIN_SPAWN => {
+            let (kind, owner, x, y, n) = (c.next(), c.next(), c.next(), c.next(), c.next());
+            crate::admin::spawn(w, kind, owner, x, y, n);
+        }
+        O_ADMIN_DESTROY => {
+            let refs = units_list(&mut c);
+            crate::admin::destroy(w, &refs);
+        }
+        O_ADMIN_INVASIONS => {
+            let on = c.next() != 0;
+            crate::invasion::set_enabled(w, on);
         }
         O_KNEEL => {
             let down = c.next() != 0;
@@ -903,7 +942,12 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             for _ in 0..n {
                 let r = c.next();
                 if let Some(b) = own_building(w, p, r) {
-                    crate::transhumants::fold(w, b);
+                    // Sylve enracinée : elle se déracine (voir sylve.rs) ; module des Transhumants : il se replie
+                    if w.buildings[b].kind == B_SYLVAN {
+                        crate::sylve::uproot(w, b);
+                    } else {
+                        crate::transhumants::fold(w, b);
+                    }
                 }
             }
         }
@@ -994,6 +1038,14 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             for id in units_list(&mut c) {
                 if let Some(s) = own_unit(w, p, id) {
                     crate::ameliorations::boost(w, s);
+                }
+            }
+        }
+        O_ARK_ANCHOR => {
+            let anchor = c.next() == 1;
+            for id in units_list(&mut c) {
+                if let Some(s) = own_unit(w, p, id).filter(|&s| w.units.kind[s] == U_ARK) {
+                    crate::ancrage::order(w, s, anchor);
                 }
             }
         }
@@ -1111,6 +1163,10 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
         O_METAMORPH => {
             let list: Vec<usize> = units_list(&mut c).into_iter().filter_map(|id| own_unit(w, p, id)).collect();
             crate::metamorphose::order(w, p, &list);
+        }
+        O_FUSE => {
+            let list: Vec<usize> = units_list(&mut c).into_iter().filter_map(|id| own_unit(w, p, id)).collect();
+            crate::chimere::order(w, p, &list);
         }
         O_HULK => {
             let a = [c.next(), c.next(), c.next()];

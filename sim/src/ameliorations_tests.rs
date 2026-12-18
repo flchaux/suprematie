@@ -100,21 +100,26 @@ fn the_table_of_upgrades_is_sound() {
             assert_eq!(d.rank, 1, "{}", d.key);
         }
     }
-    // chaque emplacement d'un module ou d'un chariot : deux choix exclusifs ; d'une unité de combat : deux ou trois
+    // chaque emplacement d'un module ou d'un chariot : deux choix exclusifs (trois pour la spécialité de la foreuse et du
+    // générateur et pour le chariot, avec l'écumoire, l'échangeur et les patins de lave) ; d'une unité de combat : deux ou trois
     for (k, u) in UNITS.iter().enumerate() {
         let k = k as u16;
         let per: Vec<usize> = (0..slots(k).len() as u8).map(|sl| MODS.iter().filter(|d| d.host == k && d.slot == sl).count()).collect();
         if k == U_CH_GENERATOR {
-            // rendement : deux choix ; spécialité : le réservoir triplé ou la turbine à vapeur (les câbles longs sont
-            // devenus les lignes) ; lignes : deux paliers
-            assert_eq!(per, [2, 2, 2], "{}", u.key);
+            // rendement : deux choix ; spécialité : le réservoir triplé, la turbine à vapeur ou l'échangeur de lave (les
+            // câbles longs sont devenus les lignes) ; lignes : deux paliers
+            assert_eq!(per, [2, 3, 2], "{}", u.key);
         } else if k == U_CH_WORKSHOP {
             // tracteur du mécano : deux paliers
             assert_eq!(per, [2, 2, 2], "{}", u.key);
+        } else if k == U_CH_DRILL {
+            // spécialité : vérins rapides, sonde profonde ou écumoire de lave
+            assert_eq!(per, [2, 3], "{}", u.key);
         } else if u.deploys != NO_KIND {
             assert_eq!(per, [2, 2], "{}", u.key);
         } else if k == U_T_CART {
-            assert_eq!(per, [2], "{}", u.key);
+            // remorque, attelage léger ou patins réfractaires
+            assert_eq!(per, [3], "{}", u.key);
         } else if k == U_TRACKER {
             // le pisteur, éclaireur : quatre choix d'équipement (mât radar, filet, optique, fumigènes)
             assert_eq!(per, [2, 2, 4], "{}", u.key);
@@ -694,20 +699,24 @@ fn boost_workshop_dynamo_and_repair_work() {
     order(&mut w, 0, O_ARK_QUEUE, &[ark, U_TRACKER as i32, -1]);
     assert_eq!(hold(&w, s, IRON_PLATE), iron);
     steps(&mut w, 700);
-    // groupe de base, sans amélioration : posé à l'arrêt, 100 kW sans combustible
-    let d = w.building(w.arks[0].dock).expect("groupe de base posé");
-    assert_eq!(crate::buildings::gen_prod(&w, &w.buildings[d]), crate::buildings::DRY_RESERVE);
+    // à l'arrêt sans être ancrée : pas de générateur
+    assert!(w.building(w.arks[0].dock).is_none(), "pas de groupe au repos");
+    // ancrée : générateur de l'Arche, sans amélioration, 700 kW sans combustible
+    order(&mut w, 0, crate::orders::O_ARK_ANCHOR, &[1, 1, ark]);
+    steps(&mut w, crate::ancrage::ANCHOR_TICKS + 5);
+    let d = w.building(w.arks[0].dock).expect("générateur de l'Arche posé");
+    assert_eq!(crate::buildings::gen_prod(&w, &w.buildings[d]), crate::ancrage::ARK_GEN_BASE);
     assert!(w.buildings[d].net != 0, "il forme une zone");
-    // groupe électrogène : remplace le groupe de base, posé à l'arrêt, rembarqué au départ
+    // groupe électrogène : le générateur passe à 1 200 kW, rembarqué au départ
     fit_now(&mut w, ark, M_DYNAMO);
     steps(&mut w, 100);
     let d = w.building(w.arks[0].dock).expect("groupe posé");
     steps(&mut w, 10);
-    assert_eq!(crate::buildings::gen_prod(&w, &w.buildings[d]), 500);
+    assert_eq!(crate::buildings::gen_prod(&w, &w.buildings[d]), 1200);
     assert!(w.buildings[d].net != 0, "il forme une zone sans combustible");
     let gx = w.units.x[s] - 10 * TILE;
     order(&mut w, 0, O_MOVE, &[0, gx, y, 1, ark, gx, y]);
-    steps(&mut w, 120);
+    steps(&mut w, crate::ancrage::LIFT_TICKS + 120);
     assert!(!(0..w.buildings.len()).any(|b| w.buildings[b].alive && w.buildings[b].kind == B_ARK_DOCK), "rembarqué");
     // bras réparateurs
     fit_now(&mut w, ark, M_REPAIR);

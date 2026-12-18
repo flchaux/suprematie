@@ -2,7 +2,7 @@
 
 export interface ItemDef { key: string; name: string; color: number }
 export interface RecipeDef { key: string; crafter: number; inputs: [number, number][]; output: [number, number]; time: number; tech: number }
-export interface WeaponDef { dmg: number; range: number; cooldown: number; proj: number; aoe: number; mask: number; salvo: number; /** rayon prolongé : durée en ticks, dégâts infligés à chaque tick (0 : tir ordinaire) */ sustain: number; /** portée minimale (cases) */ minRange?: number; /** famille de l'arme (indice dans `GameData.families.fam`, sim/src/familles.rs) */ fam?: number; /** missile tactique, que la défense antimissile tactique abat en vol (data::tactical_missile) */ tactical?: boolean; /** vitesse du projectile (cases par seconde ; 0 : instantané) */ speed?: number; /** dispersion de la salve (1/256 de case) */ spread?: number }
+export interface WeaponDef { dmg: number; range: number; cooldown: number; proj: number; aoe: number; mask: number; salvo: number; /** rayon prolongé : durée en ticks, dégâts infligés à chaque tick (0 : tir ordinaire) */ sustain: number; /** portée minimale (cases) */ minRange?: number; /** famille de l'arme (indice dans `GameData.families.fam`, sim/src/familles.rs) */ fam?: number; /** missile tactique, que la défense antimissile tactique abat en vol (data::tactical_missile) */ tactical?: boolean; /** vitesse du projectile (cases par seconde ; 0 : instantané) */ speed?: number; /** dispersion de la salve (1/256 de case) */ spread?: number; /** arme à lancée (sulfateuse) : ticks de tir pour atteindre sa pleine cadence (0 : cadence fixe) */ spin?: number; /** recharge (ticks) à pleine lancée (`cooldown` sans lancée ; combat::spin_cooldown) */ fast?: number }
 export interface TechDef {
   key: string; name: string; tier: number; count: number; time: number; prereq: number[]; desc: string;
   /** race qui peut la rechercher ; choix exclusif (Souche) : recherche qu'elle interdit (0 : aucune) */
@@ -15,6 +15,11 @@ export interface RaceDef { key: string; name: string; desc: string }
 export const RACE_INDUS = 0;
 export const RACE_SOUCHE = 1;
 export const RACE_TRANSH = 2;
+/** Transhumants : modules de production, qui ne se déploient que collés au camp d'une Arche déployée (les foreuses,
+ * soutes, générateurs et bastions se posent où l'on veut ; sim/src/ancrage.rs, `production`). */
+export const CAMP_MODULES: ReadonlySet<string> = new Set(["t_furnace", "t_assembler", "t_refinery", "t_lab", "t_workshop"]);
+/** États d'ancrage de l'Arche (`anchor` de sa fiche ; sim/src/ancrage.rs). */
+export const ANCHOR = { FREE: 0, ANCHORING: 1, ANCHORED: 2, LIFTING: 3 } as const;
 export interface BuildingDef {
   key: string; name: string; w: number; h: number; hp: number; powerUse: number; powerProd: number; cost: [number, number][];
   build: number; tech: number; cls: number; speed: number; crafter: number; factory: number; weapon: number; supply: number;
@@ -39,6 +44,8 @@ export interface UnitDef {
   deploys: number;
   /** organisme de la Souche : taille de la portée pondue par la couveuse pour une entrée de file (0 : une unité à la fois) */
   litter: number;
+  /** grosse unité à pattes : elle enjambe les unités au sol d'au plus la moitié de son rayon (sim/src/units.rs, strides_over) */
+  strides: boolean;
   /** œuf de la Souche : unité immobile qui éclot en un organisme (voir sim/src/ponte.rs) */
   egg: boolean;
   /** tourelle déployée par une Arche des Transhumants : elle ne reçoit pas d'ordres (voir sim/src/ameliorations.rs) ;
@@ -78,6 +85,8 @@ export interface ModInfo {
   kits: [number, number, number, number, number][]; want: number; kit: number;
   /** chariot bouclier : [rayon (cases), points, ticks pour se remplir, ticks avant le retour après une rupture, part renvoyée (%)] */
   bubble?: [number, number, number, number, number] | null;
+  /** module posé sur la lave (écumoire, échangeur) : sa spécialité ne se change pas */
+  lava?: boolean;
 }
 /** État d'une Arche : tourelles [type, type voulu, état, ticks, PV ‰, déployée, unité], file de l'atelier embarqué… */
 export interface ArkInfo {
@@ -90,6 +99,9 @@ export interface ArkInfo {
   carts: number; cartsMax: number; cartCost: [number, number][];
   /** camp : modules à portée qu'elle replierait, chenillards repliés avec son camp (à redéployer) */
   campFold: number; campUnfold: number;
+  /** déploiement (ANCHOR : en route, se déploie, déployée, se replie), ticks restants pour se déployer ou se replier,
+   * coin de son emprise déployée (4 × 4 cases) */
+  anchor: number; anchorLeft: number; base: [number, number];
 }
 /** États d'une tourelle d'Arche (comme TU_* dans ameliorations.rs). */
 export const TU = { ABOARD: 0, OUT: 1, RETURN: 2, LOST: 3, CONVERT: 4 } as const;
@@ -97,6 +109,13 @@ export const TU = { ABOARD: 0, OUT: 1, RETURN: 2, LOST: 3, CONVERT: 4 } as const
 export const CAR = { STOWED: 0, OUT: 1, LOST: 2 } as const;
 /** Gabarits d'équipement par type d'unité (sim/src/gabarits.rs). */
 export const KITS = 3;
+export interface ChimeraData {
+  min: number; max: number; lvl: number; base: number; per: number;
+  hpPct: number; hpMin: number; hpMax: number; dmgMin: number; dmgSlope: number; dmgRef: number; dmgMax: number;
+  traits: { key: string; name: string; weapon: number }[];
+  families: [number, number][];
+  cocoon: number; chimera: number;
+}
 export interface GameData {
   /** cartes dessinées (sim/src/cartes.rs) : le double est DRAWN_MAPS (protocol.ts) */
   maps?: { key: string; name: string; desc: string }[];
@@ -127,6 +146,11 @@ export interface GameData {
   /** règles de débit hors des tables (sim `data::prod_json`, wiki en ligne) : ticks par objet extrait à vitesse 100, débit
    * des gisements de minerai (‰), foreuse nomade sur gisement neuf (×), puits d'hydrocarbure (réserve, plancher ‰),
    * contenu d'un gisement de minerai par niveau de Forage profond et facteur du fer, puretés (%), bornes de la cadence (%) */
+  /** Souche : Chimère (sim/src/chimere.rs, data_json) : organismes d'une fusion au moins et au plus, vétérance exigée,
+   * incubation (ticks : base, plus par sacrifié au-delà du minimum), points de vie (% de la somme, plancher, plafond),
+   * dégâts (%, plancher, pente par dmgRef points de vie, plafond), traits (clé, nom, arme qu'il donne ou -1), familles
+   * ([type d'unité, trait]), types du cocon et de la Chimère */
+  chimera?: ChimeraData;
   prod?: { extractTicks: number; oreSpeed: number; drillFresh: number; wellReserve: number; wellFloor: number; oreReserve: number[]; ironFactor: number; purity: number[]; clock: [number, number] };
   /** dépôts : plafond par objet et par niveau, amélioration, filtres de sortie ; drones de ravitaillement
    * (objets par voyage, vitesse), drones et rayon des usines, rayon « à portée » (paiements immédiats, affichage) */
@@ -163,7 +187,7 @@ export interface GameData {
 export const BClass = {
   Extractor: 0, Belt: 1, Inserter: 2, Crafter: 3, Lab: 4, Depot: 5, Power: 6, Pylon: 7, Factory: 8, Radar: 9, Wall: 10,
   Turret: 11, Shield: 12, Transfer: 13, Gate: 14, Silo: 15, AntiMissile: 16, Beacon: 17, Orbital: 18,
-  Warehouse: 19, Rail: 20, Station: 21, CargoPad: 22, Router: 23, Portal: 24, Roboport: 25, Nest: 26, Ruin: 27, Organ: 28, Relay: 29, Repair: 30, TacLauncher: 31, TacDefense: 32,
+  Warehouse: 19, Rail: 20, Station: 21, CargoPad: 22, Router: 23, Portal: 24, Roboport: 25, Nest: 26, Ruin: 27, Organ: 28, Relay: 29, Repair: 30, TacLauncher: 31, TacDefense: 32, Pipe: 33,
 } as const;
 /** Bâtiments qu'on peut mettre en pause (ordre SET_PAUSE) : extracteurs, fabricants, usines d'unités (comme buildings::pausable). */
 export function pausableClass(cls: number): boolean {

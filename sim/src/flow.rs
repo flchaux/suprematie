@@ -9,16 +9,24 @@
 //! voisines et aux portails voisins de la même équipe. Le but d'une unité dont l'équipe a des portails porte cette
 //! équipe (clé) : son parcours du graphe ne traverse que ses portails, et son champ fin compte leurs cases comme
 //! libres. Une équipe sans portail garde des buts sans équipe, partagés comme avant (même clé, même calcul) ; à son
-//! premier portail, ses unités terrestres oublient leur but et en reprennent un à son nom.
+//! premier portail, ses unités terrestres oublient leur but et en reprennent un à son nom. Les passages des jonctions
+//! entre bâtiments collés des Transhumants (`transfert::junction_team`) sont des portails de plus, une case chacun.
+//!
+//! Lave (voir lave.rs) : ceux qui la traversent (l'Arche, ses remorques et tourelles, les chenillards, le chariot à
+//! patins : `units::crosses_lava`) ont leur propre classe, `LAVA_CLASS` (masque `P_LAVA_HOVER` : glisseur, plus la
+//! lave). Elle n'existe que sur une carte qui a de la lave (`Nav::classes`) : ailleurs, elle se confond avec la classe
+//! glisseur (`units::unit_class`), et rien n'est calculé ni gardé pour elle.
 
-use crate::map::{Map, P_HOVER, P_LAND, P_NAVAL};
+use crate::map::{Map, P_HOVER, P_LAND, P_LAVA_HOVER, P_NAVAL};
 use crate::world::World;
 use std::collections::{BTreeMap, BinaryHeap, VecDeque};
 
 pub const SEC: i32 = 16;
 pub const MAXREG: usize = 4;
 pub const INF: u16 = u16::MAX;
-pub const MASKS: [u8; 3] = [P_LAND, P_HOVER, P_NAVAL];
+pub const MASKS: [u8; 4] = [P_LAND, P_HOVER, P_NAVAL, P_LAVA_HOVER];
+/// Classe de déplacement des glisseurs qui passent sur la lave (seulement sur une carte qui en a : `Nav::classes`).
+pub const LAVA_CLASS: usize = 3;
 pub const NO_DIR: u8 = 255;
 pub const AT_GOAL: u8 = 8;
 
@@ -38,11 +46,13 @@ pub struct GateTile {
 pub struct Nav {
     pub sw: i32,
     pub sh: i32,
-    pub region: [Vec<u8>; 3],
-    pub nreg: [Vec<u8>; 3],
+    /// Classes de déplacement calculées : 3, ou 4 sur une carte qui a de la lave (`LAVA_CLASS`).
+    pub classes: usize,
+    pub region: [Vec<u8>; 4],
+    pub nreg: [Vec<u8>; 4],
     /// Graphe des régions : nœud `secteur * MAXREG + région`, puis (classes terrestre et glisseur) un nœud par
     /// portail de `gates`, `base() + rang`.
-    pub adj: [Vec<Vec<u32>>; 3],
+    pub adj: [Vec<Vec<u32>>; 4],
     pub goals: BTreeMap<u64, Goal>,
     pub dirty: Vec<u32>,
     /// Portails reliés au graphe, triés par case.
@@ -53,8 +63,14 @@ pub struct Nav {
     pub gate_count: Vec<u32>,
 }
 
-/// Classes de déplacement qui franchissent les portails : terrestre et glisseur.
+/// Classes de déplacement qui franchissent les portails : terrestre et glisseur (navires exclus), lave comprise.
 pub const GATE_CLASSES: usize = 2;
+
+/// La classe `c` franchit-elle les portails (toutes, sauf les navires) ?
+#[inline]
+pub fn crosses_gates(c: usize) -> bool {
+    c < GATE_CLASSES || c == LAVA_CLASS
+}
 
 /// Clé d'un but : classe, case, et l'équipe + 1 de l'unité (0 : aucune, but qui ne traverse aucun portail).
 #[inline]
@@ -74,19 +90,23 @@ impl Nav {
         let sh = (map.h + SEC - 1) / SEC;
         let n = (map.w * map.h) as usize;
         let ns = (sw * sh) as usize;
+        // classe de la lave : seulement sur une carte qui en a (sinon, rien d'alloué)
+        let classes = if map.lava.is_empty() { 3 } else { 4 };
+        let lava = |v: Vec<u8>| if classes == 4 { v } else { Vec::new() };
         let mut nav = Nav {
             sw,
             sh,
-            region: [vec![255; n], vec![255; n], vec![255; n]],
-            nreg: [vec![0; ns], vec![0; ns], vec![0; ns]],
-            adj: [vec![Vec::new(); ns * MAXREG], vec![Vec::new(); ns * MAXREG], vec![Vec::new(); ns * MAXREG]],
+            classes,
+            region: [vec![255; n], vec![255; n], vec![255; n], lava(vec![255; n])],
+            nreg: [vec![0; ns], vec![0; ns], vec![0; ns], lava(vec![0; ns])],
+            adj: [vec![Vec::new(); ns * MAXREG], vec![Vec::new(); ns * MAXREG], vec![Vec::new(); ns * MAXREG], if classes == 4 { vec![Vec::new(); ns * MAXREG] } else { Vec::new() }],
             goals: BTreeMap::new(),
             dirty: Vec::new(),
             gates: Vec::new(),
             gates_next: Vec::new(),
             gate_count: vec![0; 257],
         };
-        for c in 0..3 {
+        for c in 0..classes {
             for s in 0..ns as i32 {
                 nav.label(map, c, s);
             }
@@ -194,7 +214,7 @@ impl Nav {
 
     /// Recalcule un secteur après la pose ou la destruction d'un bâtiment.
     pub fn refresh_sector(&mut self, map: &Map, s: i32) {
-        for c in 0..3 {
+        for c in 0..self.classes {
             // retirer les liens des nœuds de s
             for r in 0..MAXREG {
                 let node = s as u32 * MAXREG as u32 + r as u32;
@@ -229,7 +249,7 @@ impl Nav {
     /// Retire du graphe les nœuds des portails.
     fn unlink_gates(&mut self) {
         let base = self.base();
-        for c in 0..GATE_CLASSES {
+        for c in (0..self.classes).filter(|&c| crosses_gates(c)) {
             for g in 0..self.gates.len() {
                 let node = (base + g) as u32;
                 let old = std::mem::take(&mut self.adj[c][base + g]);
@@ -248,7 +268,7 @@ impl Nav {
     /// portails voisins de la même équipe.
     fn link_gates(&mut self, map: &Map) {
         let base = self.base();
-        for c in 0..GATE_CLASSES {
+        for c in (0..self.classes).filter(|&c| crosses_gates(c)) {
             self.adj[c].resize(base + self.gates.len(), Vec::new());
             for g in 0..self.gates.len() {
                 let t = self.gates[g].tile as i32;
@@ -302,7 +322,7 @@ pub fn acquire_goal(w: &mut World, class: u8, x: i32, y: i32, team: u8) -> u64 {
     let tx = x.clamp(0, w.map.w - 1);
     let ty = y.clamp(0, w.map.h - 1);
     let tile = passable_near(&w.map, class as usize, tx, ty);
-    let team = if (class as usize) < GATE_CLASSES && w.nav.gate_count[team as usize + 1] > 0 { team as u16 + 1 } else { 0 };
+    let team = if crosses_gates(class as usize) && w.nav.gate_count[team as usize + 1] > 0 { team as u16 + 1 } else { 0 };
     let key = goal_key(class, tile, team);
     if let Some(g) = w.nav.goals.get_mut(&key) {
         g.refs += 1;
@@ -389,7 +409,7 @@ pub fn add_gate(w: &mut World, x: i32, y: i32, team: u8) {
         // premier portail de l'équipe : ses unités terrestres oublient leur but sans équipe (le suivant la portera)
         for s in 0..w.units.alive.len() {
             let key = w.units.cold[s].goal;
-            if w.units.alive[s] && key != 0 && key_team(key) == 0 && (((key >> 32) & 0xff) as usize) < GATE_CLASSES && w.team_of(w.units.owner[s]) == team {
+            if w.units.alive[s] && key != 0 && key_team(key) == 0 && crosses_gates(((key >> 32) & 0xff) as usize) && w.team_of(w.units.owner[s]) == team {
                 release_goal(w, key);
                 w.units.cold[s].goal = 0;
             }
@@ -415,6 +435,10 @@ pub fn rebuild_gates(w: &mut World) {
         if bb.alive && bb.complete() && crate::data::is_wall_gate(bb.kind) {
             next.push(GateTile { tile: w.map.idx(bb.x, bb.y) as u32, team: w.team_of(bb.owner) as u16 + 1 });
         }
+    }
+    // passages des jonctions des Transhumants (transfert::junction_team)
+    for (tile, team) in crate::transfert::junction_tiles(w) {
+        next.push(GateTile { tile, team: team as u16 + 1 });
     }
     next.sort_unstable_by_key(|g| g.tile);
     w.nav.gate_count = vec![0; 257];
@@ -461,7 +485,7 @@ pub fn process_dirty(w: &mut World) {
         // portails de l'équipe du but dont la distance change (ou tous, si la liste a changé) : leur case est lue par
         // le champ de leur secteur et des secteurs autour
         let mut gate_secs: Vec<u32> = Vec::new();
-        if class < GATE_CLASSES && team != 0 {
+        if crosses_gates(class) && team != 0 {
             let old = &w.nav.goals[&key].dist;
             for (k, gt) in w.nav.gates.iter().enumerate() {
                 if gt.team == team && (gates_changed || old.get(base + k) != nd.get(base + k)) {
@@ -549,7 +573,7 @@ fn compute_field(nav: &Nav, map: &Map, class: usize, goal_tile: usize, dist: &[u
             let i = (y * map.w + x) as usize;
             if map.pass[i] & mask == 0 {
                 // portail de l'équipe du but : libre, à la distance de son nœud
-                if let Some(g) = nav.gate_of(i, team).filter(|_| class < GATE_CLASSES) {
+                if let Some(g) = nav.gate_of(i, team).filter(|_| crosses_gates(class)) {
                     let k = (ly * L + lx) as usize;
                     pass[k] = true;
                     nd[k] = dist.get(nav.base() + g).copied().unwrap_or(INF);
@@ -705,7 +729,7 @@ pub fn reachable(w: &World, key: u64, x: i32, y: i32) -> bool {
     let r = w.nav.region[class][i];
     if r == 255 {
         // sur un portail de son équipe
-        return class < GATE_CLASSES && w.nav.gate_of(i, key_team(key)).is_some_and(|k| g.dist.get(w.nav.base() + k).is_some_and(|&d| d != INF));
+        return crosses_gates(class) && w.nav.gate_of(i, key_team(key)).is_some_and(|k| g.dist.get(w.nav.base() + k).is_some_and(|&d| d != INF));
     }
     let s = (y / SEC) * w.nav.sw + x / SEC;
     g.dist[s as usize * MAXREG + r as usize] != INF
@@ -714,6 +738,12 @@ pub fn reachable(w: &World, key: u64, x: i32, y: i32) -> bool {
 /// Après restauration : recompte les références des buts à partir des unités.
 pub fn rebuild_goal_refs(w: &mut World) {
     w.nav.goals.clear();
+    // (un but d'une classe que cette carte n'a pas, la lave d'une sauvegarde rechargée sans elle : oublié)
+    for s in 0..w.units.alive.len() {
+        if w.units.cold[s].goal != 0 && ((w.units.cold[s].goal >> 32) & 0xff) as usize >= w.nav.classes {
+            w.units.cold[s].goal = 0;
+        }
+    }
     let keys: Vec<u64> = (0..w.units.alive.len()).filter(|&s| w.units.alive[s] && w.units.cold[s].goal != 0).map(|s| w.units.cold[s].goal).collect();
     for key in keys {
         if let Some(g) = w.nav.goals.get_mut(&key) {

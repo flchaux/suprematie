@@ -8,15 +8,48 @@ import { availableAt } from "./factories.ts";
 import { deepWanted, DEEP_KEYS } from "./mines.ts";
 import type { SkirmishAI } from "./ai.ts";
 
-/** La recherche a-t-elle encore besoin de lots de ce palier ? */
+/**
+ * La recherche a-t-elle encore besoin de lots de ce palier ? Oui tant qu'une recherche de notre race de ce palier ou
+ * d'un palier plus haut reste à faire : le gestionnaire finit par les prendre toutes (`rest`, `researchMgr`).
+ *
+ * Avant le 16 décembre 2026, seule la liste de la personnalité comptait : une fois cette liste finie, l'arsenal
+ * cessait de faire les lots de la recherche en cours (prise dans le reste de l'arbre), qui restait à l'arrêt jusqu'à
+ * la fin de la partie (partie longue, graine 7001 : Forage profond 4 de la 70e à la 120e minute).
+ */
 export function researchWants(ai: SkirmishAI, tier: number): boolean {
   const techs = ai.ctx.data.techs;
-  for (const k of researchList(ai)) {
-    const t = ai.ids.t[k];
-    if (t === undefined || ai.has(t)) continue;
-    if (techs[t].tier >= tier) return true;
+  const cur = ai.me.research;
+  if (cur && techs[cur].tier >= tier) return true;
+  const race = ai.ctx.race ?? 0;
+  for (let t = 1; t < techs.length; t++) {
+    const td = techs[t];
+    if ((td.race ?? 0) !== race || td.tier < tier || ai.has(t)) continue;
+    return true;
   }
   return false;
+}
+
+/** Temps sans progrès (4 minutes) après lequel une recherche dont les lots ne viennent pas est laissée de côté. */
+const STALL = 4 * 1200;
+/** Durée (8 minutes) pendant laquelle un palier dont les lots ne viennent pas n'est plus pris. */
+const SHELF = 8 * 1200;
+
+/**
+ * Recherche en cours à l'arrêt : sa progression n'a pas bougé depuis 4 minutes. Les lots de son palier ne sont pas
+ * fabriqués (assembleur posé sans ses ingrédients, palier que seul un module plein devait servir…) : ce palier et
+ * ceux au-dessus attendent 8 minutes (`researchCap`), et une recherche d'un palier plus bas est lancée à sa place ;
+ * sa progression est gardée (la simulation la conserve quand une autre recherche la remplace).
+ */
+function stalled(ai: SkirmishAI): boolean {
+  const W = ai.researchWatch;
+  const t = ai.me.research;
+  if (t !== W.tech || ai.me.researchProgress !== W.prog) {
+    W.tech = t;
+    W.prog = ai.me.researchProgress;
+    W.at = ai.tick;
+    return false;
+  }
+  return t !== 0 && ai.tick - W.at > STALL;
 }
 
 /** Recherches voulues : celles de la marine et des transports, puis de la personnalité, puis leur suite. */
@@ -28,7 +61,12 @@ export function researchList(ai: SkirmishAI): string[] {
 
 // ---------- Recherche ----------
 export function researchMgr(ai: SkirmishAI, out: Cmd[]): void {
-  if (ai.me.research !== 0) return;
+  if (stalled(ai)) {
+    const td = ai.ctx.data.techs[ai.me.research];
+    ai.researchCap = { tier: td.tier, until: ai.tick + SHELF };
+    ai.researchWatch.at = ai.tick;
+    ai.log("recherche à l'arrêt, palier", td.tier, "mis de côté :", td.key);
+  } else if (ai.me.research !== 0) return;
   if (ai.tick - ai.lastResearch < 40) return;
   const techs = ai.ctx.data.techs;
   // lots produits en amont d'un laboratoire
@@ -66,10 +104,12 @@ export function researchMgr(ai: SkirmishAI, out: Cmd[]): void {
     const t = ai.ids.t[k];
     if (t === undefined || ai.has(t)) continue;
     const td = techs[t];
+    if (td.tier >= ai.researchCap.tier && ai.researchCap.until > ai.tick) continue;
     if (!td.prereq.every((q) => ai.has(q))) continue;
     let ok = true;
     for (let tier = 1; tier <= td.tier; tier++) if (!packs.has(pack1 + tier - 1)) ok = false;
     if (!ok) continue;
+    if (t === ai.me.research) return;
     out.push(research(t));
     ai.lastResearch = ai.tick;
     return;

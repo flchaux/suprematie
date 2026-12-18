@@ -131,3 +131,99 @@ export function joints(a: Vec3, b: Vec3, n: number, pas: Vec3, l = 0.012, color:
   size[ax] = q(Math.abs(d[ax]));
   return { shape: "box", size, pos: m, color, fine: true, repeat: { count: n, step: pas }, ...extra };
 }
+
+// Marquages : motifs peints, posés à plat sur une plaque (face +z du repère local `rot`, centrés sur `pos`). Pas de
+// texture à placer (les textures des modèles sont triplanaires, sans coordonnées) : chaque motif est fait de contours
+// extrudés très minces (`MARQUE` d'épaisseur), qui dépassent à peine de la plaque. Tous fins (retirés au loin).
+const MARQUE = 0.012;
+
+/** Contour du motif à plat, en contour extrudé mince (forme partagée par les marquages). */
+const motif = (profile: [number, number][], pos: Vec3, rot: Vec3, color: Part["color"], extra: Extra, depth = MARQUE): Part => ({
+  shape: "extrude", profile: profile.map(([x, y]): [number, number] => [q(x), q(y)]), depth, pos, rot, color, fine: true, ...extra,
+});
+
+/** Coupe un contour convexe entre x = `a` et x = `b` (Sutherland-Hodgman sur deux droites verticales). */
+function entreX(poly: [number, number][], a: number, b: number): [number, number][] {
+  const cut = (pts: [number, number][], x0: number, keepAbove: boolean): [number, number][] => {
+    const inside = (p: [number, number]) => (keepAbove ? p[0] >= x0 : p[0] <= x0);
+    const out: [number, number][] = [];
+    pts.forEach((p, i) => {
+      const prev = pts[(i + pts.length - 1) % pts.length];
+      const t = (x0 - prev[0]) / (p[0] - prev[0]);
+      const cross: [number, number] = [x0, prev[1] + (p[1] - prev[1]) * t];
+      if (inside(p)) {
+        if (!inside(prev)) out.push(cross);
+        out.push(p);
+      } else if (inside(prev)) out.push(cross);
+    });
+    return out;
+  };
+  return cut(cut(poly, a, true), b, false);
+}
+
+/**
+ * Bande de chevrons de danger : `w` × `h`, bandes obliques à 45° de largeur `pas`, couleurs alternées (`couleurs`).
+ * Bandes coupées aux bords de la bande : son contour reste un rectangle.
+ */
+export function chevrons(pos: Vec3, w: number, h: number, pas: number, rot: Vec3 = [0, 0, 0], couleurs: [Part["color"], Part["color"]] = ["hazard", "black"], extra: Extra = {}): Part[] {
+  const out: Part[] = [];
+  const n = Math.ceil((w + h) / pas);
+  for (let i = 0; i < n; i++) {
+    const x0 = -w / 2 - h + i * pas;
+    const poly = entreX([[x0, -h / 2], [x0 + pas, -h / 2], [x0 + pas + h, h / 2], [x0 + h, h / 2]], -w / 2, w / 2);
+    if (poly.length >= 3) out.push(motif(poly, pos, rot, couleurs[i % 2], extra));
+  }
+  return out;
+}
+
+/** Segments allumés de chaque chiffre (afficheur à sept segments : a haut, b et c droite, d bas, e et f gauche, g milieu). */
+const SEPT: Record<string, string> = { "0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "4": "fgbc", "5": "afgcd", "6": "afgedc", "7": "abc", "8": "abcdefg", "9": "abcdfg" };
+
+/**
+ * Numéro peint (chiffres de hauteur `h`, à sept segments, centré sur `pos`) : numéro de châssis, d'escouade.
+ * Un caractère qui n'est pas un chiffre laisse un blanc.
+ */
+export function numero(pos: Vec3, h: number, texte: string, rot: Vec3 = [0, 0, 0], color: Part["color"] = "light", extra: Extra = {}): Part[] {
+  const cw = h * 0.5; // largeur d'un chiffre
+  const t = h * 0.13; // épaisseur d'un segment
+  const gap = h * 0.22;
+  const total = texte.length * cw + (texte.length - 1) * gap;
+  const out: Part[] = [];
+  const rect = (x0: number, y0: number, x1: number, y1: number): [number, number][] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  [...texte].forEach((ch, i) => {
+    const on = SEPT[ch];
+    if (!on) return;
+    const x = -total / 2 + i * (cw + gap);
+    const segs: Record<string, [number, number][]> = {
+      a: rect(x, h / 2 - t, x + cw, h / 2),
+      d: rect(x, -h / 2, x + cw, -h / 2 + t),
+      g: rect(x, -t / 2, x + cw, t / 2),
+      f: rect(x, t / 2, x + t, h / 2 - t),
+      b: rect(x + cw - t, t / 2, x + cw, h / 2 - t),
+      e: rect(x, -h / 2 + t, x + t, -t / 2),
+      c: rect(x + cw - t, -h / 2 + t, x + cw, -t / 2),
+    };
+    for (const s of on) out.push(motif(segs[s], pos, rot, color, extra));
+  });
+  return out;
+}
+
+/**
+ * Emblème : écu de hauteur `h` (fond `fond`), bordé (`bord`), frappé d'une étoile à cinq branches (`etoile`).
+ * L'étoile, en deux contours convexes par branche (un contour extrudé ne prend qu'un contour simple), dépasse un peu
+ * de l'écu.
+ */
+export function embleme(pos: Vec3, h: number, rot: Vec3 = [0, 0, 0], fond: Part["color"] = "light", etoile: Part["color"] = "faction", bord: Part["color"] = "black", extra: Extra = {}): Part[] {
+  const w = h * 0.4;
+  const ecu = (k: number): [number, number][] => [[-w * k, h * 0.5 * k], [w * k, h * 0.5 * k], [w * k, -h * 0.05 * k], [w * 0.55 * k, -h * 0.35 * k], [0, -h * 0.5 * k], [-w * 0.55 * k, -h * 0.35 * k], [-w * k, -h * 0.05 * k]];
+  const out: Part[] = [motif(ecu(1), pos, rot, bord, extra), motif(ecu(0.86), pos, rot, fond, extra, MARQUE * 1.6)];
+  const R = h * 0.3;
+  const r = R * 0.4;
+  const cy = h * 0.04;
+  const at = (a: number, rr: number): [number, number] => [Math.sin(a) * rr, cy + Math.cos(a) * rr];
+  // centre de l'étoile (pentagone) puis une pointe par branche
+  const step = (2 * Math.PI) / 5;
+  out.push(motif([0, 1, 2, 3, 4].map((i) => at(step * i + step / 2, r)), pos, rot, etoile, extra, MARQUE * 2.2));
+  for (let i = 0; i < 5; i++) out.push(motif([at(step * i - step / 2, r), at(step * i + step / 2, r), at(step * i, R)], pos, rot, etoile, extra, MARQUE * 2.2));
+  return out;
+}

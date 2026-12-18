@@ -5,8 +5,9 @@
   import { UNIT_DESCS } from "../game/unitDescs.ts";
   import { BUILDING_DESCS } from "../game/buildingDescs.ts";
   import { client } from "../game/client.ts";
-  import { unitMatchup, BClass, RECIPE_NONE, ADN, SEVE, SELS, EAU, PACK1, HYDROCARBON, ENERGY_CELL, RACE_TRANSH, LAST_RAW, pausableClass, recipeIn } from "@supreme/shared";
+  import { unitMatchup, BClass, RECIPE_NONE, ADN, SEVE, SELS, EAU, PACK1, HYDROCARBON, ENERGY_CELL, RACE_TRANSH, ANCHOR, LAST_RAW, pausableClass, recipeIn } from "@supreme/shared";
   import { recipeOfRace } from "../game/research.ts";
+  import { GEYSER, gasOf, gasNetText, gasLost } from "../game/gas.ts";
   import { recipeSheet, type CrafterInfo } from "../game/recipeSheet.ts";
   import Item from "./Item.svelte";
   import Cost from "./Cost.svelte";
@@ -17,9 +18,9 @@
   import { canPay } from "../game/reach.ts";
   import Icon from "./Icon.svelte";
   import { sprite } from "./sprites.ts";
-  import { PLAYER_COLORS } from "../models/generator.ts";
+  import { playerColorOf } from "../game/colors.ts";
   import { NATURE_COLOR } from "@supreme/shared";
-  import { factoryUnitKinds } from "../game/catalog.ts";
+  import { workshopUnitKinds } from "../game/catalog.ts";
   import { UNIT_TABS, queuedIn, queuedInTier, shownTab, shownTier, tierTabs, unitTabs, visibleKinds } from "../game/shopTabs.ts";
   import { keyOf } from "../game/keys.svelte.ts";
   import { BIOMES, BIOME_NAMES } from "../render/biomes.ts";
@@ -27,6 +28,7 @@
   import { isHarvester } from "../game/harvest.ts";
   import { ferryText } from "../game/ferryRoutes.ts";
   import { unitStats, fmtStat, fmtRange } from "../game/unitStats.ts";
+  import { chimeraLines, fuseState } from "../game/chimere.ts";
   import UnitStats from "./UnitStats.svelte";
   import Requests from "./Requests.svelte";
   import { wallGain, wallUpgradeOf } from "../game/wallUpgrade.ts";
@@ -34,8 +36,6 @@
   import { SURPLUS_BUTTONS, SURPLUS_KEEPS, surplusKeepShown, surplusRule, surplusSame, surplusSummary } from "../game/surplus.ts";
   import { STANCES, STANCE_HOLD, stanceBuilding, stanceTitle, stanceUnit } from "../game/stances.ts";
   import { cargoGroups, rampButton } from "../game/soute.ts";
-  /** geyser : « gisement » de vapeur, pour la centrale géothermique (voir sim/src/data.rs) */
-  const GEYSER = 250;
 
   const d = $derived(ui.data);
   const sb = $derived(ui.selBuilding);
@@ -70,7 +70,12 @@
   // Reine de la Souche : « Enraciner » (sur son terreau) ou « Déraciner »
   const queen = $derived(has("queen"));
   const rooted = $derived(queen && !!ui.unitInfo?.deployed);
-  const deployable = $derived(queen || has("sonde") || has("heavy_artillery") || has("towed_gun") || chenillards);
+  // Sylve errante de la Souche : « S'enraciner » en graine-mère provisoire (voir sim/src/sylve.rs)
+  const sylvanSel = $derived(has("sylvan"));
+  // Arche des Transhumants : elle se déploie en bâtiment (générateur, soute du camp, atelier des chenillards) ou se replie
+  const arkSel = $derived(has("ark"));
+  const arkDeployed = $derived(arkSel && (ui.unitInfo?.mods?.ark?.anchor ?? 0) >= ANCHOR.ANCHORING && (ui.unitInfo?.mods?.ark?.anchor ?? 0) <= ANCHOR.ANCHORED);
+  const deployable = $derived(queen || sylvanSel || arkSel || has("sonde") || has("heavy_artillery") || has("towed_gun") || chenillards);
   // Souche : organismes qui ont une forme supérieure (métamorphose, voir sim/src/metamorphose.rs)
   const morphs = $derived(!!d && kinds.some((k) => (d.units[k].evolves ?? -1) >= 0));
   /** Durée (ticks) lisible : « 1 min 30 », « 45 s ». */
@@ -88,14 +93,16 @@
     });
     return `Métamorphose : gratuite pour un organisme assez vétéran, en cocon sur votre terreau seulement, immobile et sans arme, garde sa vétérance\n${lines.join("\n")}`;
   });
+  // Souche : fusion en Chimère de la sélection (trois à cinq organismes vétérans ; game/chimere.ts)
+  const fuse = $derived(d ? fuseState(d, ui.selUnits, hasTechUI) : null);
   /** Raison d'un refus, pour un organisme seul (fiche de la simulation) ; "" : possible. */
   const morphWhy = $derived.by(() => {
     const m = ui.unitInfo?.morph;
     if (!d || !m || m.from !== undefined || total !== 1) return "";
     return m.why === 1 ? "Hors du terreau : il ne peut pas se mettre en cocon ici" : m.why === 2 ? `Il faut d'abord la recherche ${d.techs[d.units[m.to].tech]?.name}` : m.why === 3 ? `Pas assez vétéran : vétérance ${m.level} exigée (il l'acquiert en tuant)` : "";
   });
-  /** toutes les unités de l'usine */
-  const factoryKinds = $derived(bdef && d && bdef.cls === BClass.Factory ? factoryUnitKinds(d, bdef.factory, bdef.race ?? 0) : []);
+  /** toutes les unités de l'usine (sans les chenillards, fabriqués par l'Arche) */
+  const factoryKinds = $derived(bdef && d && bdef.cls === BClass.Factory ? workshopUnitKinds(d, bdef.factory, bdef.race ?? 0) : []);
   /** atelier des Transhumants : onglets d'unités non vides (combat, chariots ; aucun s'il n'y en a qu'un) et celui affiché */
   const unitTabList = $derived(d ? unitTabs(d, factoryKinds, bdef?.race ?? 0) : []);
   const unitTab = $derived(shownTab(unitTabList, ui.unitTab));
@@ -150,7 +157,7 @@
       const l = info.level ?? 0;
       const n = (d.extractorLevels ?? [])[l + 1];
       if (!n) return null;
-      return { label: `Améliorer au niveau ${l + 2}`, cost: n.cost, tech: n.tech, time: n.time ?? 0, gain: `vitesse ×${(n.speed / 100).toFixed(1)}, énergie ×${(n.power / 100).toFixed(1)}` };
+      return { label: `Améliorer au niveau ${l + 2}`, cost: n.cost, tech: n.tech, time: n.time ?? 0, gain: info.recipe === GEYSER ? `gaz ×${(n.speed / 100).toFixed(1)}` : `vitesse ×${(n.speed / 100).toFixed(1)}, énergie ×${(n.power / 100).toFixed(1)}` };
     }
     if (bdef.key === "furnace" && d.furnaceLevels) {
       const l = info.level ?? 0;
@@ -247,7 +254,7 @@
     if (paused) return { text: "En pause : ni énergie, ni ingrédients, ni production ; il reprendra là où il en était", kind: "paused" };
     if (info.upgrade > 0) return { text: `Amélioration en cours ${Math.floor(info.upgrade / 10)} % (${bdef.key === "main_generator" ? "toujours en service" : layer ? "elle pond toujours" : "arrêté"} pendant le chantier)`, kind: "build" };
     // un extracteur sur un gisement d'hydrocarbure n'a pas besoin d'électricité
-    const powered = bdef.powerUse > 0 && !(bdef.cls === BClass.Extractor && info.recipe === HYDROCARBON);
+    const powered = bdef.powerUse > 0 && !(bdef.cls === BClass.Extractor && (info.recipe === HYDROCARBON || info.recipe === GEYSER));
     // appoint : il brûle le combustible reçu en trop (hydrocarbure, carburant, cellule d'énergie ; sim use_power_fueled)
     if (powered && info.fuelPower === 2) return { text: info.net ? "Réseau insuffisant : complété par le combustible qu'il reçoit en trop" : "Hors zone : alimenté par le combustible qu'il reçoit en trop", kind: "good" };
     if (powered && !info.net) return { text: "Hors zone électrique : rapprochez-le d'un générateur ou d'un relais" + (info.fuelPower === 1 ? ", ou livrez-lui plus de combustible qu'il n'en consomme" : ""), kind: "warn" };
@@ -256,7 +263,14 @@
     if (powered && info.sat < 512) return { text: info.sat === 0 ? "Sans courant : plus de combustible dans la zone" : `Sous-alimenté (${Math.round((info.sat / 1024) * 100)} %) : pas assez d'énergie`, kind: "warn" };
     // module des Transhumants : amélioration en cours d'installation
     if (info.transh?.mods?.job) return { text: `Installation d'une amélioration${bdef.cls === BClass.Depot || bdef.cls === BClass.Power ? " (toujours en service)" : " : à l'arrêt jusqu'à la fin"}`, kind: "build" };
-    if (bdef.cls === BClass.Power && !["geothermal", "eppz_socket", "ark_dock"].includes(bdef.key) && !info.transh?.steam && (info.fuel ?? 0) <= 0 && info.build >= 65536) return { text: "Sans combustible : il ne produit rien", kind: "warn" };
+    if (bdef.cls === BClass.Power && !["geothermal", "eppz_socket", "ark_dock"].includes(bdef.key) && !info.transh?.steam && !info.transh?.lava && (info.fuel ?? 0) <= 0 && info.build >= 65536) return { text: "Sans combustible : il ne produit rien", kind: "warn" };
+    // gaz des geysers (sim/src/gaz.rs) : centrale sans source, extracteur sans centrale
+    if (bdef.key === "geothermal" && info.build >= 65536 && !gasOf(info)[2]) return { text: "Sans gaz : reliez-la par des tuyaux de gaz à un extracteur posé sur un geyser", kind: "warn" };
+    if (bdef.cls === BClass.Extractor && info.recipe === GEYSER && info.build >= 65536) {
+      const g = gasOf(info);
+      if (!g[3]) return { text: "Aucune centrale géothermique reliée : posez des tuyaux de gaz jusqu'à une centrale", kind: "warn" };
+      if (info.working) return { text: `En marche : ${g[5]} kW de gaz vers ${g[3] > 1 ? `${g[3]} centrales` : "la centrale"}`, kind: "good" };
+    }
     if (bdef.cls === BClass.Crafter && info.recipe !== RECIPE_NONE && !info.working) {
       const r = recipeIn(d, sb!.kind, d.recipes[info.recipe]);
       if (info.out + r.output[1] > Math.max(4, r.output[1] * 3)) return { text: `Sortie bloquée : ${d.items[r.output[0]].name} n'est pas emporté`, kind: "warn" };
@@ -279,7 +293,7 @@
       if (miss.length) return { text: `En attente de : ${miss.join(", ")} (${how})`, kind: "warn" };
     }
     if (bdef.cls === BClass.Lab && !info.working && ui.research) return { text: `En attente ${bdef.race === 1 ? "d'ADN" : bdef.race === 2 ? "de relevés" : "de lots de recherche"}`, kind: "warn" };
-    const low = bdef.powerUse > 0 && !(bdef.cls === BClass.Extractor && info.recipe === HYDROCARBON) && info.sat < 900 ? ` · énergie ${Math.round((info.sat / 1024) * 100)} %` : "";
+    const low = bdef.powerUse > 0 && !(bdef.cls === BClass.Extractor && (info.recipe === HYDROCARBON || info.recipe === GEYSER)) && info.sat < 900 ? ` · énergie ${Math.round((info.sat / 1024) * 100)} %` : "";
     // en marche : performance de la dernière minute (débit réel rapporté au maximum de la machine)
     const perf = info.flowMax > 0 && (bdef.cls === BClass.Crafter || bdef.cls === BClass.Extractor) ? Math.min(100, Math.round((info.flow / info.flowMax) * 100)) : null;
     const perfTxt = perf !== null ? ` · ${perf} % de performance sur la dernière minute` : "";
@@ -375,7 +389,7 @@
   /** la faune est le propriétaire caché qui suit les vrais joueurs */
   const isFauna = (o: number) => ui.players.length > 0 && o >= ui.players.length;
   const ownerName = (o: number) => (isFauna(o) ? "Faune" : (ui.names[o] ?? ""));
-  const hexOf = (o: number) => "#" + (isFauna(o) ? NATURE_COLOR : PLAYER_COLORS[o % 8]).toString(16).padStart(6, "0");
+  const hexOf = (o: number) => "#" + (isFauna(o) ? NATURE_COLOR : playerColorOf(o)).toString(16).padStart(6, "0");
   const foreignColor = $derived(ui.selForeign >= 0 ? hexOf(ui.selForeign) : "");
   const enemyTeam = $derived(ui.selForeign >= 0 && (ui.players[ui.selForeign]?.team ?? -1) !== (ui.players[ui.me]?.team ?? -2));
   const dep = $derived(ui.selDeposit);
@@ -495,6 +509,16 @@
         <button class="icon-btn danger" onclick={() => client.cancelBuilding()}><Icon name="close" size={14} /> Annuler le chantier {#if keyOf("cancelBuilding")}<span class="key">{keyOf("cancelBuilding")}</span>{/if}</button>
       {:else if bdef.key === "ark_dock"}
         <span class="dim small">L'Arche le rembarque en partant.</span>
+      {:else if bdef.key === "sylvan_root"}
+        <!-- Sylve errante enracinée : elle se déracine ; ce qu'elle laisse dépérit en 2 min -->
+        {#if (info.souche?.sylvan?.wither ?? 0) > 0}
+          {@const sy = info.souche.sylvan}
+          <div class="status warn"><span class="led"></span>Déracinée : dépérit dans {Math.ceil(sy.wither / 20)} s, puis disparaît (le terreau que d'autres racines tiennent reste)</div>
+          <div class="upbar"><span style="width: {100 - (sy.wither / sy.total) * 100}%"></span></div>
+        {:else}
+          <button class="icon-btn" title="La Sylve repart (4 s) ; ce qu'elle laisse ici dépérit en 2 min" onclick={() => client.packSelected()}><Icon name="deploy" size={14} /> Déraciner {#if keyOf("cancelBuilding")}<span class="key">{keyOf("cancelBuilding")}</span>{/if}</button>
+          {#if info.souche?.sylvan}<span class="dim small">Graine-mère provisoire : ne compte pas dans la limite des graines-mères · Sylves {info.souche.sylvan.n} / {info.souche.sylvan.max}</span>{/if}
+        {/if}
       {:else if (bdef.race ?? 0) === 2 && bdef.key !== "t_pole"}
         <button class="icon-btn" title="Redevient un chenillard en 10 s" onclick={() => client.packSelected()}><Icon name="deploy" size={14} /> Replier {#if keyOf("cancelBuilding")}<span class="key">{keyOf("cancelBuilding")}</span>{/if}</button>
       {:else}
@@ -540,6 +564,7 @@
         {#if sv.well}
           {@const wl = sv.well}
           <div class="row small" title="L'eau vient des nappes cachées sous la carte et des étendues d'eau proches ; un puits les épuise peu à peu"><span class="kicker">{bdef.key === "well" ? "Eau" : "Nappe"}</span>{#if wl.rate > 0}<Item id={EAU} size={14} /> <b class="num">{fmtX(wl.rate / 100)}</b><span class="dim"> /s{bdef.key === "well" ? "" : " pour un puits"} · {wl.avail.toLocaleString("fr-FR")} alentour</span>{:else}<span class="bad">sèche</span>{/if}</div>
+          {#if wl.rate > 0 && wl.share !== undefined && wl.share < 950}<div class="row small" title="Les zones de puits voisins se chevauchent : chaque partie commune est partagée entre eux ; un puits à l'écart garde tout son débit"><span class="kicker">Part</span> <span class="num">{Math.round(wl.share / 10)} %</span><span class="dim"> (zone partagée avec d'autres puits)</span></div>{/if}
           {#if bdef.key === "well"}<div class="upbar"><span style="width: {Math.min(100, (wl.rate / Math.max(1, wl.max)) * 100)}%"></span></div>{/if}
         {/if}
         {#if sv.water}
@@ -603,6 +628,9 @@
       {#if info.transh?.geyser && !info.transh.steam}
         <span class="dim small">Posé sur un geyser : la turbine à vapeur (spécialité) l'y ferait tourner sans combustible.</span>
       {/if}
+      {#if info.transh?.onLava && bdef.key === "t_drill"}
+        <div class="row small" title="Écumoire de lave : ni gisement, ni usure, ni épuisement"><span class="kicker">Lave</span> <span>fer et cuivre en alternance</span><span class="dim"> · débit ×<span class="num">{((info.transh.drill ?? 0) / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 2 })}</span> un extracteur, sans usure</span></div>
+      {/if}
       {#if info.transh?.net}
         <div class="row small" title="Les bâtiments qui se touchent se passent tous les objets, de proche en proche"><span class="kicker">Réseau</span> <b class="num">{info.transh.net}</b> <span class="dim">{info.transh.net > 1 ? "bâtiments" : "bâtiment"}</span></div>
       {/if}
@@ -639,12 +667,25 @@
         <div class="upbar"><span style="width: {or[1] > 0 ? Math.min(100, (or[0] / or[1]) * 100) : 0}%"></span></div>
         {#if or[0] <= 0}<div class="status warn"><span class="led"></span>Gisement épuisé : l'extracteur est à l'arrêt. Ouvrez un autre gisement, ou creusez plus profond (Forage profond).</div>{/if}
       {/if}
-      {#if (bdef.key === "geothermal" || info.transh?.steam) && info.build >= 65536}
+      {#if bdef.key === "geothermal" && info.build >= 65536}
         {@const out = info.genOut ?? 0}
-        {@const purity = info.transh?.steam ? info.transh.geyser : info.purity || 100}
-        {@const base = Math.round(((info.transh?.steam ? info.transh.kw : bdef.powerProd) * purity * (info.clock ?? 100)) / 10000)}
+        {@const g = gasOf(info)}
+        <div class="row small"><span class="kicker">Fournit</span> <span class="num">{out}</span> / <span class="num">{Math.round((bdef.powerProd * (info.clock ?? 100)) / 100)}</span> kW <span class="dim">· selon le gaz reçu, qui ondule avec les geysers</span></div>
+        {#if g[2]}
+          <div class="row small" title="Tuyaux, extracteurs posés sur un geyser et centrales géothermiques qui se touchent par un côté"><span class="kicker">Réseau de gaz</span> <span>{gasNetText(g)}</span></div>
+          {#if gasLost(g)}<span class="dim small">Gaz perdu : <span class="num">{gasLost(g)}</span> kW de plus que ses centrales n'en brûlent. Une centrale de plus sur ce réseau le changerait en électricité.</span>{/if}
+        {/if}
+        <span class="dim small">Aucune combustion : brûle le gaz des geysers que lui portent les tuyaux, ou celui du geyser sous elle.</span>
+      {:else if info.transh?.lava && info.build >= 65536}
+        {@const out = info.genOut ?? 0}
+        <div class="row small"><span class="kicker">Fournit</span> <span class="num">{out}</span> / <span class="num">{Math.round((info.transh.kw * 1.5 * (info.clock ?? 100)) / 100)}</span> kW</div>
+        <span class="dim small">Échangeur de lave : aucune combustion, une fois et demie sa puissance, sans ondulation.</span>
+      {:else if info.transh?.steam && info.build >= 65536}
+        {@const out = info.genOut ?? 0}
+        {@const purity = info.transh.geyser}
+        {@const base = Math.round((info.transh.kw * purity * (info.clock ?? 100)) / 10000)}
         <div class="row small"><span class="kicker">Fournit</span> <span class="num">{out}</span> kW <span class="dim">· de <span class="num">{Math.round(base / 2)}</span> à <span class="num">{Math.round(base * 1.5)}</span> kW selon le geyser</span></div>
-        <span class="dim small">Moyenne : <span class="num">{base}</span> kW{#if info.transh?.steam} · turbine à vapeur sur un geyser {purity >= 200 ? "pur" : purity <= 50 ? "impur" : "normal"} : aucune combustion{/if}</span>
+        <span class="dim small">Moyenne : <span class="num">{base}</span> kW · turbine à vapeur sur un geyser {purity >= 200 ? "pur" : purity <= 50 ? "impur" : "normal"} : aucune combustion</span>
       {:else if (bdef.key === "eppz_socket" || bdef.key === "ark_dock") && info.build >= 65536}
         {@const out = info.genOut ?? 0}
         <div class="row small"><span class="kicker">Fournit</span> <span class="num">{out}</span> / <span class="num">{Math.round((bdef.powerProd * (info.clock ?? 100)) / 100)}</span> kW</div>
@@ -670,13 +711,17 @@
           {@const lv = Math.min(info.level ?? 0, ml.length - 1)}
           <div class="row small"><span class="kicker">Zone</span> <span class="num">{ml[lv].supply}</span> cases autour <span class="dim">· niveau {lv + 1}/{ml.length}</span></div>
         {/if}
-        <span class="dim small">Brûle {cell ? "des cellules d'énergie" : "de l'hydrocarbure, ou du carburant (5 fois plus d'énergie)"}, d'autant plus vite que sa zone consomme.</span>
+        {#if bdef.key === "hydro_plant"}
+          <span class="dim small">Centrale d'appoint : ne produit que ce que les autres sources de sa zone ne couvrent pas{out <= 0 ? " ; au repos, elle ne brûle rien" : ""}. Brûle de l'hydrocarbure, ou du carburant (5 fois plus d'énergie).</span>
+        {:else}
+          <span class="dim small">Brûle {cell ? "des cellules d'énergie" : "de l'hydrocarbure, ou du carburant (5 fois plus d'énergie)"}, d'autant plus vite que sa zone consomme.</span>
+        {/if}
       {/if}
       {#if flow && bdef.cls !== BClass.Crafter && bdef.cls !== BClass.Extractor}
         <div class="row small" title="Produit sur la dernière minute"><span class="kicker">Dernière minute</span> {#if flow.item}<Item id={flow.item} size={16} />{/if} <span class="num">{flow.v.toFixed(1)}</span> {flow.unit}/min{#if flow.pct !== null} <span class="num pct" class:good={flow.pct >= 90} class:warn={flow.pct < 50}>{flow.pct} %</span> <span class="dim">du max ({flow.max.toFixed(1)}/min)</span>{/if}</div>
       {/if}
       {#if info.twins}
-        <div class="row small twins" title="Les machines identiques collées se partagent leur contenu"><span class="kicker">Jumelée</span> {bdef.cls === BClass.Crafter ? "ingrédients et produits partagés" : bdef.cls === BClass.Power ? "combustible partagé" : "ingrédients partagés"} avec {bdef.cls === BClass.Power ? (info.twins === 1 ? "le générateur collé" : `${info.twins} générateurs collés`) : info.twins === 1 ? "la machine collée" : `${info.twins} machines collées`}</div>
+        <div class="row small twins" title="Les machines identiques collées se partagent leur contenu"><span class="kicker">Jumelée</span> {bdef.cls === BClass.Crafter ? "ingrédients et produits partagés" : bdef.key === "hydro_plant" ? "donne son combustible, sans en recevoir," : bdef.cls === BClass.Power ? "combustible partagé" : "ingrédients partagés"} avec {bdef.cls === BClass.Power ? (info.twins === 1 ? "le générateur collé" : `${info.twins} générateurs collés`) : info.twins === 1 ? "la machine collée" : `${info.twins} machines collées`}</div>
       {/if}
       {#if belt}
         {@const slots = belt.tiles ? belt.cap / belt.tiles : 4}
@@ -927,6 +972,24 @@
                 <button class="icon-btn num" class:on={(info.keep ?? 100) === k} disabled={!mine} title={`Laisser ${k} de chaque objet au stock`} onclick={() => client.setSurplusSelected(true, k)}>{k}</button>
               {/each}
             </div>
+          {/if}
+        {/if}
+      {:else if bdef.cls === BClass.Pipe}
+        {@const g = gasOf(info)}
+        {#if g[2] || g[3]}
+          <div class="row small" title="Tuyaux, extracteurs posés sur un geyser et centrales géothermiques qui se touchent par un côté"><span class="kicker">Réseau de gaz</span> <span>{gasNetText(g)}</span></div>
+          <div class="row small"><span class="kicker">Gaz</span> <b class="num">{g[0]}</b> kW <span class="dim">· les centrales en brûlent <span class="num">{g[1]}</span> kW au plus</span></div>
+        {:else}
+          <span class="dim small">Relié à aucun extracteur sur un geyser ni à aucune centrale géothermique.</span>
+        {/if}
+      {:else if bdef.cls === BClass.Extractor && info.recipe === GEYSER}
+        {@const g = gasOf(info)}
+        <div class="row"><span class="kicker">Extrait</span> du gaz du geyser <span class="dim small">· sans électricité</span></div>
+        {#if info.build >= 65536}
+          <div class="row small"><span class="kicker">Gaz</span> <b class="num">{g[5]}</b> kW <span class="dim">· ondule avec le geyser ; niveau, pureté et cadence le multiplient</span></div>
+          {#if g[3]}
+            <div class="row small" title="Tuyaux, extracteurs posés sur un geyser et centrales géothermiques qui se touchent par un côté"><span class="kicker">Réseau de gaz</span> <span>{gasNetText(g)}</span></div>
+            {#if gasLost(g)}<span class="dim small">Gaz perdu : <span class="num">{gasLost(g)}</span> kW de plus que les centrales n'en brûlent.</span>{/if}
           {/if}
         {/if}
       {:else if bdef.cls === BClass.Extractor}
@@ -1252,11 +1315,24 @@
       {:else if queen}
         <span class="dim small">{ui.unitInfo.soil ? "Sur votre terreau : elle peut s'y enraciner" : "Hors du terreau : elle ne peut pas s'enraciner ici"}</span>
       {/if}
+      {#if sylvanSel && (ui.unitInfo.pack === 3 || ui.unitInfo.pack === 4)}
+        <!-- Sylve errante : enracinement (5 s, un ordre l'annule) ou déracinement (4 s) -->
+        <div class="row small"><span class="kicker">{ui.unitInfo.pack === 3 ? "S'enracine" : "Se déracine"}</span> <span class="num">{Math.ceil((ui.unitInfo.packLeft ?? 0) / 20)} s</span>{#if ui.unitInfo.pack === 3}<span class="dim"> · un ordre l'annule</span>{/if}</div>
+        <div class="upbar"><span style="width: {100 - ((ui.unitInfo.packLeft ?? 0) / (ui.unitInfo.pack === 3 ? 100 : 80)) * 100}%"></span></div>
+      {:else if ui.unitInfo.sylvan}
+        <span class="dim small">{ui.unitInfo.sylvan.spot ? "Elle peut s'enraciner ici" : "Pas de place pour s'enraciner ici (désert, terres volcaniques, lave, eau, gisement ou bâtiment)"} · Sylves {ui.unitInfo.sylvan.n} / {ui.unitInfo.sylvan.max}</span>
+      {/if}
+      {#if ui.unitInfo.leech}
+        <!-- sangsue : fixée sur un générateur, un poteau ou un bouclier ennemi -->
+        {#if ui.unitInfo.leech.what === 1}<div class="status good"><span class="led"></span>Fixée : la zone électrique ennemie perd un quart de sa puissance (la moitié au plus) ; vos réseaux gagnent de la sève · un ordre la détache</div>
+        {:else if ui.unitInfo.leech.what === 2}<div class="status good"><span class="led"></span>Fixée : elle vide le bouclier ennemi · un ordre la détache</div>
+        {:else}<span class="dim small">Clic droit sur un générateur, une centrale, un poteau ou un bouclier ennemi : elle s'y fixe</span>{/if}
+      {/if}
       {#if ui.unitInfo.pack === 5 || ui.unitInfo.pack === 6}
         <!-- ver-gouffre qui plonge (1,5 s) ou remonte (1 s) -->
         <div class="row small"><span class="kicker">{ui.unitInfo.pack === 5 ? "Plonge" : "Remonte"}</span> <span class="num">{Math.ceil((ui.unitInfo.packLeft ?? 0) / 20)} s</span></div>
         <div class="upbar"><span style="width: {100 - ((ui.unitInfo.packLeft ?? 0) / (ui.unitInfo.pack === 5 ? 30 : 20)) * 100}%"></span></div>
-      {:else if ui.unitInfo.pack && !queen}
+      {:else if ui.unitInfo.pack && !queen && !sylvanSel}
         <!-- chenillard des Transhumants : déploiement (15 s) ou repli (10 s) en cours, deux fois moins avec des vérins rapides -->
         {@const quick = (ui.unitInfo.mods?.mods ?? []).some((m) => d.mods[m]?.quick)}
         {@const total = d.units[ui.selUnits[0].kind].turret ? (ui.unitInfo.pack === 1 ? 40 : 30) : (ui.unitInfo.pack === 1 ? 300 : 200) / (quick ? 2 : 1)}
@@ -1278,6 +1354,22 @@
         {#if eg.paid?.length}<div class="row small"><span class="kicker">Puisé</span> {#each eg.paid as [it, got, n]}<Item id={it} n={got} need={n} size={16} />{/each}</div>{/if}
         {#if eg.wait}<div class="status warn"><span class="led"></span>En attente : pas de sève ou de sels à puiser dans le réseau</div>{/if}
         <div class="upbar"><span style="width: {100 - (eg.left / Math.max(1, eg.total)) * 100}%"></span></div>
+      {/if}
+      {#if ui.unitInfo.chimera?.traits}
+        <!-- cocon ou Chimère de la Souche : nom composé, traits et niveaux, sacrifiés d'origine, puissance -->
+        {@const ci = ui.unitInfo.chimera}
+        {@const cl = chimeraLines(d, ci)}
+        <div class="row"><b>{cl.name}</b></div>
+        <div class="row small"><span class="kicker">Traits</span> {cl.traits || "aucun : une morsure"}</div>
+        {#if cl.from}<div class="row small"><span class="kicker">Fusion de</span> {cl.from}</div>{/if}
+        {#if cl.power}<div class="row small dim">{cl.power}</div>{/if}
+        {#if ci.total}
+          <div class="row small"><span class="kicker">Cocon</span> <span class="num">{ci.sleep ? "endormi" : `éclosion dans ${dur(ci.left ?? 0)}`}</span></div>
+          {#if ci.sleep}<div class="status warn"><span class="led"></span>Endormi : plus de terreau sous lui. Il reprendra quand le terreau reviendra</div>{/if}
+          <div class="upbar"><span style="width: {100 - ((ci.left ?? 0) / Math.max(1, ci.total)) * 100}%"></span></div>
+        {/if}
+      {:else if ui.unitInfo.chimera?.gather}
+        <div class="row small"><span class="kicker">Fusion</span> en route vers le rendez-vous ({ui.unitInfo.chimera.gather} organismes)</div>
       {/if}
       {#if ui.unitInfo.morph?.from !== undefined}
         <!-- chrysalide de la Souche : la forme qui y mûrit, le temps avant l'éclosion -->
@@ -1408,7 +1500,7 @@
         <button class="cmd" onclick={() => client.setMode("assist")} title="Escorter / assister"><Icon name="assist" size={17} /><span class="key">{keyOf("assist")}</span></button>
         <button class="cmd" onclick={() => client.setMode("attackGround")} title="Tir au sol"><Icon name="ground" size={17} /></button>
         {#if anyEng}<button class="cmd" onclick={() => client.setMode("reclaim")} title="Recycler"><Icon name="reclaim" size={17} /><span class="key">{keyOf("reclaim")}</span></button>{/if}
-        {#if deployable}<button class="cmd" class:on={rooted} onclick={() => client.deploySelected()} title={queen ? (rooted ? "Déraciner la Reine (3 s)" : "Enraciner (3 s) : immobile, nourrit son réseau, résiste et frappe mieux") : chenillards ? "Déployer : cliquez l'emplacement (R : tourner)" : "Déployer"}><Icon name="deploy" size={17} /><span class="key">{keyOf("deploy")}</span></button>{/if}
+        {#if deployable}<button class="cmd" class:on={rooted || arkDeployed} onclick={() => client.deploySelected()} title={arkSel ? (arkDeployed ? "Replier l'Arche (10 s) : elle reprend la route, son camp replié derrière elle" : "Déployer l'Arche (15 s) : elle devient un bâtiment, générateur, soute du camp et atelier des chenillards ; les modules se posent depuis sa fiche") : queen ? (rooted ? "Déraciner la Reine (3 s)" : "Enraciner (3 s) : immobile, nourrit son réseau, résiste et frappe mieux") : sylvanSel ? "S'enraciner (5 s) : elle devient une graine-mère provisoire, avec son terreau, son réseau et sa ponte (pas dans le désert, les terres volcaniques ni sur la lave)" : chenillards ? "Déployer : cliquez l'emplacement (R : tourner)" : "Déployer"}><Icon name="deploy" size={17} /><span class="key">{keyOf("deploy")}</span></button>{/if}
         {#if chenillards && ui.race === 2}
           <!-- chenillards des Transhumants : s'atteler au convoi de l'Arche (aussi clic droit sur l'Arche), ou le quitter -->
           <button class="cmd" onclick={() => client.towSelected()} title="Atteler à l'Arche : derrière ses remorques, neuf au plus, −3 % de vitesse de l'Arche chacun (aussi : clic droit sur l'Arche)"><Icon name="link" size={17} /><span class="key">{keyOf("tow")}</span></button>
@@ -1421,6 +1513,7 @@
           <button class="cmd" class:off={dens.have >= dens.max} onclick={() => client.tameMode()} title="Apprivoiser un nid ({dens.have} / {dens.max}) : 30 s tout près, sans frapper"><Icon name="tame" size={17} /><span class="key">{keyOf("tame")}</span></button>
         {/if}
         {#if morphs}<button class="cmd" class:off={!!morphWhy} onclick={() => client.metamorphSelected()} title={morphWhy ? `${morphWhy}\n${morphTitle}` : morphTitle}><Icon name="dna" size={17} /></button>{/if}
+        {#if fuse?.show}<button class="cmd" class:off={!fuse.ok} onclick={() => client.fuseSelected()} title={fuse.why ? `${fuse.why}\n${fuse.title}` : fuse.title}><Icon name="fuse" size={17} /></button>{/if}
         {#if has("t_mine_cart")}
           {@const gm = ui.unitInfo?.guerilla}
           <button class="cmd" class:off={total === 1 && (gm?.mines ?? 0) === 0} onclick={() => client.minesMode()} title={`Poser des mines : cliquez le début, puis la fin du tracé ; une mine à charge creuse toutes les trois cases, tant qu'il en a (Maj : en file)${total === 1 && gm ? `\nÀ bord : ${gm.mines} / ${gm.minesMax}` : ""}\nRecharge à l'arrêt près d'une soute, de l'Arche ou d'un atelier : une mine toutes les 5 s, payée sur place`}><Icon name="mine" size={17} /><span class="key">{keyOf("layMines")}</span></button>

@@ -1,7 +1,7 @@
 // Descriptions des unités (fiche, infobulles de l'usine) : l'essentiel en une ou deux phrases (docs/spec/rendu.md).
 // Une entrée par clé d'unité (UNITS dans sim/src/data.rs) ; un test vérifie qu'aucune ne manque.
 export const UNIT_DESCS: Record<string, string> = {
-  commander: "Construit, répare, récolte et combat, mais ne tire pas en travaillant. Sa soute sert de dépôt. Sa mort vous élimine.",
+  commander: "Construit, répare, récolte et combat, mais ne tire pas en travaillant. Hors combat, se répare seul (0,5 % de ses PV par seconde). Sa soute sert de dépôt. Sa mort vous élimine.",
   eng1: "Construit, répare, recycle, démonte et récolte ; ses drones prennent les matériaux dans les dépôts. Sans arme, passe sur l'eau.",
   eng3: "Ingénieur plus rapide et plus robuste. Sans arme, passe sur l'eau.",
   eng5: "Le plus rapide des ingénieurs. Sans arme, passe sur l'eau.",
@@ -33,7 +33,7 @@ export const UNIT_DESCS: Record<string, string> = {
   destroyer: "Longue portée contre le sol et la mer, torpilles contre les sous-marins. Radar et sonar.",
   missile_cruiser: "Missiles à très longue portée, vers les bâtiments d'abord, pas de près. Antiaérien, radar et sonar.",
   spider: "Laser prolongé contre le sol et la mer, antiaérien. Très lente.",
-  colossus: "Double laser prolongé, un rayon par bras, contre le sol et la mer. Écrase les petites unités ; sans antiaérien.",
+  colossus: "Laser prolongé au bras gauche, sulfateuse au bras droit : lente au départ, dévastatrice une fois lancée. Écrase les petites unités ; sans antiaérien.",
   mastodon: "Char géant sur quatre jambes : obusiers jumelés contre le sol et la mer, mitrailleuses aussi antiaériennes.",
   hauler: "Transporte 12 unités terrestres : il se pose et ouvre sa rampe pour charger et décharger. Mitrailleuses et roquettes contre le sol et la mer ; sans antiaérien.",
   fortress: "Géant à bouclier, qui couvre ses voisins. Produit des robots de ligne payés par les dépôts proches.",
@@ -102,6 +102,14 @@ export const UNIT_DESCS: Record<string, string> = {
   pounder: "Colosse de siège : pilonne les bâtiments de très loin, hors de portée des tourelles ; ne tire pas de près.",
   hive: "Pond un rongeur toutes les 4 s où qu'elle soit, payé par vos réseaux, douze au plus ; soigne comme la matrone.",
   chasm_worm: "Ver géant qui ne se déplace que sous terre, invisible à l'arrêt ; il remonte pour broyer toute une zone et guérit de chaque proie.",
+  medusa: "Géant volant et lent qui sème l'acide derrière lui ; ses filaments saisissent une petite unité au sol, l'immobilisent et la digèrent. Sans défense contre les avions.",
+  ichneumon: "Volant qui pond dans les unités ennemies : une victime qui meurt dans les 20 s libère 2 à 4 rongeurs, payés par vos réseaux.",
+  // organismes qui changent l'économie (voir sim/src/sylve.rs, sim/src/sangsue.rs)
+  sylvan: "Arbre géant qui marche, sans arme. Enracinée, c'est une graine-mère provisoire : terreau, réseau et ponte ; déracinée, ce qu'elle laisse dépérit en 2 min. Deux au plus.",
+  leech: "Se fixe sur un générateur, une centrale, un poteau ou un bouclier ennemi : sa zone perd un quart de sa puissance et nourrit vos réseaux ; vide les boucliers. Fixée, elle ne bouge plus.",
+  // Chimère : fusion d'organismes vétérans (voir sim/src/chimere.rs)
+  chimera: "Fusion de trois à cinq organismes vétérans : un trait par famille sacrifiée, et leur puissance réunie.",
+  chimera_cocoon: "Cocon où fusionnent les organismes sacrifiés. Dort hors du terreau ; détruit, tout est perdu.",
   // œufs pondus par les graines-mères (voir sim/src/ponte.rs)
   egg_s: "Puise son prix dans le réseau, puis éclot. Détruit, ce qu'il a puisé est perdu.",
   egg_m: "Puise son prix dans le réseau, puis éclot. Détruit, ce qu'il a puisé est perdu.",
@@ -110,20 +118,20 @@ export const UNIT_DESCS: Record<string, string> = {
   chrysalis: "Cocon où un organisme mûrit en sa forme supérieure, en gardant sa vétérance. Dort hors du terreau ; détruit, tout est perdu.",
   chrysalis_l: "Cocon géant où mûrit un Béhémoth, une ruche errante ou un ver-gouffre, en gardant sa vétérance. Dort hors du terreau ; détruit, tout est perdu.",
   // ----- Transhumants -----
-  ark: "Commandement amphibie des Transhumants : combat, répare, s'améliore, refait un atelier perdu. Sa mort vous élimine.",
+  ark: "Commandement amphibie des Transhumants : combat, répare, s'améliore ; déployée, elle est le cœur du campement (générateur, soute, chenillards) et construit les modules posés autour d'elle ; passe sur la lave. Hors combat, se répare seule (0,5 % de ses PV par seconde). Sa mort vous élimine.",
   turret_gun: "Tourelle de l'Arche, contre le sol. Détruite, elle se reconstruit à bord.",
   turret_aa: "Tourelle de l'Arche, contre les avions. Détruite, elle se reconstruit à bord.",
   turret_mortar: "Tourelle de l'Arche à dégâts de zone, jamais de près. Détruite, elle se reconstruit à bord.",
   ark_car: "Remorque attelée à l'Arche : elle porte une de ses améliorations. Détruite, l'amélioration est perdue jusqu'à sa reconstruction.",
-  ch_drill: "Se déploie en foreuse sur un gisement libre.",
+  ch_drill: "Se déploie en foreuse sur un gisement libre ; avec l'écumoire, sur la lave. Passe sur la lave.",
   ch_furnace: "Se déploie en fonderie nomade.",
   ch_assembler: "Se déploie en assembleur nomade.",
   ch_refinery: "Se déploie en raffinerie nomade.",
-  ch_generator: "Se déploie en générateur nomade ; emporte son combustible. Sur un geyser, avec la turbine à vapeur, il n'en brûle plus.",
+  ch_generator: "Se déploie en générateur nomade ; emporte son combustible. Sur un geyser avec la turbine à vapeur, ou sur la lave avec l'échangeur, il n'en brûle plus.",
   ch_hold: "Se déploie en soute ; emporte son stock.",
   ch_lab: "Se déploie en laboratoire nomade.",
   ch_workshop: "Se déploie en atelier, l'usine des chenillards et de l'armée.",
-  t_cart: "Fait la navette entre sa soute (ou son Arche) et un module éloigné : lui porte ce qu'il demande, en rapporte la production. En collecte, fait le tour des bâtiments de production.",
+  t_cart: "Fait la navette entre sa soute (ou son Arche) et un module éloigné : lui porte ce qu'il demande, en rapporte la production. En collecte, fait le tour des bâtiments de production. Passe sur la lave avec ses patins réfractaires, ou derrière l'Arche.",
   ch_bastion: "Se déploie en tourelle lourde.",
   tracker: "Éclaireur très rapide à grande vision, cher mais solide ; ce qu'il découvre donne des relevés. Passe sur l'eau.",
   rider: "Char rapide à canon cinétique, cher et long à produire mais très robuste. Passe sur l'eau.",

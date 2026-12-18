@@ -46,9 +46,13 @@ const TRAIL_STEP: i32 = 64;
 const TRAIL_MAX: usize = 96;
 const TRAIL_MAX_TOW: usize = 192;
 /// Chenillards attelés à une Arche, au plus.
-pub const TOW_MAX: usize = 9;
+pub const TOW_MAX: usize = 40;
 /// Ralentissement de l'Arche par chenillard attelé (%).
 pub const TOW_SLOW: i32 = 3;
+/// Ralentissement (%) au plus, quel que soit le nombre de chenillards attelés (un camp entier replié).
+pub const TOW_SLOW_MAX: i32 = 30;
+/// Points de trace par chenillard attelé (timon et caisse, environ 2,3 cases).
+const TOW_TRAIL: usize = 12;
 /// Timon d'un chenillard attelé : de son centre à l'attelage du véhicule qui le précède, son rayon plus TOW_GAP ;
 /// de son centre à son propre crochet, son rayon plus TOW_HOOK (le timon des modèles, `chenillard` dans
 /// assets/models/transhumants.ts, est à cette longueur).
@@ -240,7 +244,8 @@ fn lose_turrets(w: &mut World, i: usize, s: usize, c: usize) {
 /// Trace de l'Arche : un point tous les TRAIL_STEP, le plus récent à la fin ; effacée par un saut (porte, anneaux).
 fn record_trail(w: &mut World, i: usize, s: usize) {
     let (x, y) = (w.units.x[s], w.units.y[s]);
-    let max = if w.arks[i].tow.is_empty() { TRAIL_MAX } else { TRAIL_MAX_TOW };
+    // (un chenillard attelé tient environ TOW_TRAIL points de trace)
+    let max = if w.arks[i].tow.is_empty() { TRAIL_MAX } else { TRAIL_MAX_TOW.max(TRAIL_MAX + TOW_TRAIL * w.arks[i].tow.len()) };
     let t = &mut w.arks[i].trail;
     match t.last() {
         Some(&(lx, ly)) if dist(x, y, lx, ly) > 3 * TILE => t.clear(),
@@ -274,9 +279,9 @@ pub fn reach_back(mods: u64, k: usize) -> i32 {
     HITCH[(at(mods, SLOT_DRIVE) != 0) as usize] + DRAWBAR + k as i32 * (CAR_BACK + DRAWBAR)
 }
 
-/// Une remorque passe-t-elle en (x, y) ? (comme l'Arche : sur terre et sur l'eau)
+/// Une remorque passe-t-elle en (x, y) ? (comme l'Arche : sur terre, sur l'eau et sur la lave)
 fn pass_ok(w: &World, x: i32, y: i32) -> bool {
-    x >= 0 && y >= 0 && x < w.map.w * TILE && y < w.map.h * TILE && w.map.passable(x / TILE, y / TILE, crate::units::pass_mask(udef(U_ARK_CAR).layer))
+    x >= 0 && y >= 0 && x < w.map.w * TILE && y < w.map.h * TILE && w.map.passable(x / TILE, y / TILE, crate::map::P_LAVA_HOVER)
 }
 
 /// Où apparaît la remorque `k` : droit derrière l'Arche, sinon sur sa trace, sinon là où est l'Arche.
@@ -382,7 +387,7 @@ pub fn towed_by(w: &World, s: usize) -> Option<(usize, usize)> {
 pub fn tow_pct(w: &World, s: usize) -> i32 {
     let id = w.unit_id(s);
     let n = w.arks.iter().find(|a| a.unit == id).map_or(0, |a| a.tow.len()) as i32;
-    100 - TOW_SLOW * n
+    100 - (TOW_SLOW * n).min(TOW_SLOW_MAX)
 }
 
 /// Attelage à la queue du convoi de l'Arche `s` (état `i`) : derrière le dernier véhicule attelé.

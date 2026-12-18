@@ -319,7 +319,7 @@ fn the_commander_outruns_a_line_robot_from_contact() {
     for _ in 0..200 {
         w.step(&[]);
     }
-    let (gap10, hp10) = (gap(&w), w.units.hp[c]);
+    let (gap10, hp10, tick10) = (gap(&w), w.units.hp[c], w.tick);
     assert!(hp10 < udef(U_COMMANDER).hp, "parti du contact, il est touché au début de sa fuite");
     for _ in 0..200 {
         w.step(&[]);
@@ -328,7 +328,9 @@ fn the_commander_outruns_a_line_robot_from_contact() {
     assert!(matches!(w.units.cold[robot].orders.first(), Some(Order::Attack { .. })), "le robot de ligne le poursuit toujours");
     assert!(gap(&w) > range + 4 * TILE, "hors de portée au bout de 20 s : {} cases", gap(&w) / TILE);
     assert!(gap(&w) > gap10 + 4 * TILE, "l'écart se creuse : {} puis {} cases", gap10 / TILE, gap(&w) / TILE);
-    assert_eq!(w.units.hp[c], hp10, "plus aucun tir ne l'atteint de la 10e à la 20e seconde");
+    // (ses PV ne disent plus rien : hors combat, il régénère ; voir commandant_tests.rs)
+    assert!(w.units.cold[c].hurt_at <= tick10, "plus aucun tir ne l'atteint de la 10e à la 20e seconde (dernier coup au tick {}, 10e seconde au tick {})", w.units.cold[c].hurt_at, tick10);
+    assert!(w.units.hp[c] >= hp10);
     // mesuré : ni éclaireur ni unité de harcèlement, il reste plus lent qu'un drone ingénieur
     assert!(udef(U_COMMANDER).speed < udef(U_ENG1).speed);
 }

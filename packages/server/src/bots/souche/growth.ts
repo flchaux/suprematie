@@ -580,8 +580,13 @@ function wreckNearSoil(ai: SkirmishAI, T: Terrain): [number, number] | null {
 
 // ---------- Eau ----------
 
-/** Case d'eau la plus proche du cœur à moins de `r` cases (bord d'un lac). */
-function nearestShore(ai: SkirmishAI, hx: number, hy: number, r: number): [number, number] | null {
+/** Écart (cases) gardé entre un nouveau puits au bord de l'eau et nos autres puits : leurs zones se chevauchent en
+ * deçà, et chaque maille commune est partagée (eau::share_at ; plus de chevauchement du tout à 32 cases). */
+const WELL_GAP = 24;
+
+/** Case d'eau la plus proche du cœur à moins de `r` cases (bord d'un lac) ; à `WELL_GAP` cases au moins des puits
+ * `avoid` (cases d'emprise). */
+function nearestShore(ai: SkirmishAI, hx: number, hy: number, r: number, avoid: readonly { x: number; y: number }[] = []): [number, number] | null {
   let best: [number, number] | null = null;
   let bd = Infinity;
   const g = ground(ai);
@@ -591,6 +596,7 @@ function nearestShore(ai: SkirmishAI, hx: number, hy: number, r: number): [numbe
       if (!isWater(ai, x, y)) continue;
       // bord : une case à terre constructible à côté
       if (!g[y * w + x + 1] && !g[y * w + x - 1] && !g[(y + 1) * w + x] && !g[(y - 1) * w + x]) continue;
+      if (avoid.some((o) => (o.x + 1 - x) ** 2 + (o.y + 1 - y) ** 2 < WELL_GAP * WELL_GAP)) continue;
       const d = (x - hx) ** 2 + (y - hy) ** 2;
       if (d < bd) {
         bd = d;
@@ -654,8 +660,10 @@ function waterBuilders(ai: SkirmishAI, S: SoucheState, T: Terrain, keep: Uint8Ar
   const want = Math.min(10 * Math.max(1, T.hearts.length), Math.max(base, short || rich ? wells + 1 : 0));
   if (wells >= want) return;
   const low = ai.me.eau < 120 || need > supply;
-  let shore = nearestShore(ai, hx, hy, 40);
-  for (const h of T.hearts) if (!shore) shore = nearestShore(ai, h.x + 1, h.y + 1, 40);
+  // loin de nos autres puits : des puits serrés sur la même côte se partagent la même zone
+  const ours = T.byKind.get(b.well) ?? [];
+  let shore = nearestShore(ai, hx, hy, 40, ours);
+  for (const h of T.hearts) if (!shore) shore = nearestShore(ai, h.x + 1, h.y + 1, 40, ours);
   if (shore) {
     const [sx, sy] = shore;
     out.push({

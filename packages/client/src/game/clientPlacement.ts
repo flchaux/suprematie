@@ -5,7 +5,7 @@
 // (`gc` dans les fonctions qui ont déjà une variable `c`).
 import type * as THREE from "three/webgpu";
 import * as Ord from "@supreme/shared/orders.ts";
-import { BUILDING_WORDS, BClass } from "@supreme/shared";
+import { ANCHOR, BUILDING_WORDS, BClass, CAMP_MODULES, RACE_TRANSH } from "@supreme/shared";
 import { ui, pushMessage } from "./state.svelte.ts";
 import { sfx } from "../audio/sound.ts";
 import { isMachine, machineRow } from "./machineRow.ts";
@@ -15,6 +15,7 @@ import type { GameClient } from "./client.ts";
 import { TILE } from "./clientConsts.ts";
 import { reachStock } from "./clientUiSync.ts";
 import { BIOME_NAMES, biomeMap } from "../render/biomes.ts";
+import { footprintOnLava, lavaWhy } from "../render/lavaData.ts";
 
 /** Mode placement du déploiement : le fantôme du module du premier chenillard suit la souris. */
 export function startDeploy(c: GameClient, list: { id: number; kind: number }[]): void {
@@ -38,7 +39,7 @@ export function placeDeploy(gc: GameClient, shift: boolean): void {
   const c = gc.ghostCells[0];
   if (!cur || !c || !c.ok) {
     const def = gc.data!.buildings[ui.buildKind];
-    pushMessage(`Pas la place de déployer ici${def?.deposit ? " : la foreuse se pose sur un gisement libre" : " : terrain plat et libre"}`, "alert");
+    pushMessage(ui.placeWhy ?? `Pas la place de déployer ici${def?.deposit ? " : la foreuse se pose sur un gisement libre (ou, avec l'écumoire, sur la lave)" : " : terrain plat et libre"}`, "alert");
     sfx.error();
     return;
   }
@@ -56,14 +57,16 @@ export function placeDeploy(gc: GameClient, shift: boolean): void {
 /** Transhumants : le générateur sélectionné plante ses poteaux relais (fantôme du poteau, clic pour le planter). */
 export function startPole(c: GameClient): void {
   const info = ui.buildingInfo as Record<string, any> | null;
-  const sel = ui.selBuildings.find((b) => b.owner === ui.me && c.data?.buildings[b.kind].key === "t_generator");
+  // générateur nomade ou Arche déployée (le générateur du campement)
+  const sel = ui.selBuildings.find((b) => b.owner === ui.me && ["t_generator", "ark_dock"].includes(c.data?.buildings[b.kind].key ?? ""));
   const kind = c.data?.buildings.findIndex((b) => b.key === "t_pole") ?? -1;
   if (!sel || !info?.transh?.poles || kind < 0) return;
   if (ui.mode === "copy" || ui.mode === "paste") c.cancelMode();
   c.deployUnits = [];
   c.beaconUnits = [];
   const t = info.transh;
-  c.poleGen = { ref: sel.ref, cx: t.at[0] + 1, cy: t.at[1] + 1, poles: [...t.poles], reach: t.poleReach, max: t.polesMax };
+  const half = (c.data?.buildings[sel.kind].w ?? 2) / 2;
+  c.poleGen = { ref: sel.ref, cx: t.at[0] + half, cy: t.at[1] + half, poles: [...t.poles], reach: t.poleReach, max: t.polesMax };
   if (c.poleGen.poles.length >= c.poleGen.max) {
     pushMessage(`Ce générateur a déjà planté ses ${c.poleGen.max} poteaux : repliez-en un ou plantez avec un autre générateur`, "alert");
     sfx.error();
@@ -128,8 +131,9 @@ export function snapBuild(c: GameClient, g: THREE.Vector3): { x: number; y: numb
     const b = c.buildingAtTile(Math.floor(g.x), Math.floor(g.z));
     if (b && b.owner === ui.me && c.data!.buildings[b.kind]?.key === "borehole") return { x: b.x, y: b.y };
   }
-  if (def.key === "t_generator" && c.map) {
-    // générateur nomade : se cale sur un geyser survolé (il doit le couvrir en entier ; turbine à vapeur)
+  if ((def.key === "t_generator" || def.key === "geothermal") && c.map) {
+    // générateur nomade (turbine à vapeur) et centrale géothermique (qui se pose aussi ailleurs, reliée par des
+    // tuyaux de gaz) : se calent sur un geyser survolé, qu'ils doivent couvrir en entier
     for (const s of c.map.spots) if (s.kind === 250 && Math.abs(s.x + 1 - g.x) < 2 && Math.abs(s.y + 1 - g.z) < 2) return { x: s.x, y: s.y };
   }
   if (def.deposit !== 0 && c.map) {
@@ -255,7 +259,7 @@ export async function updateGhost(gc: GameClient): Promise<void> {
   // machines qui peuvent se jumeler : une rangée se pose en glissant
   const machine = isMachine(def.cls);
   // placement d'un module de chenillard : un seul fantôme, pas de file
-  const lineable = !gc.deployUnits.length && !gc.poleGen && !gc.beaconUnits.length && (def.cls === BClass.Belt || def.cls === BClass.Rail || def.cls === BClass.Wall || (def.cls === BClass.Pylon && def.key !== "rhizome") || machine);
+  const lineable = !gc.deployUnits.length && !gc.poleGen && !gc.beaconUnits.length && (def.cls === BClass.Belt || def.cls === BClass.Rail || def.cls === BClass.Wall || def.cls === BClass.Pipe || (def.cls === BClass.Pylon && def.key !== "rhizome") || machine);
   const isBelt = def.cls === BClass.Belt;
   const belts = isBelt ? beltTiles(gc) : new Map<number, { dir: number; owner: number }>();
   const splitters = isBelt ? splitterTiles(gc) : new Map<number, { dir: number; outs: number; owner: number }>();
@@ -295,6 +299,12 @@ export async function updateGhost(gc: GameClient): Promise<void> {
   const base = isBelt ? ui.buildFloor : 0;
   // pose possible de chaque case à un niveau donné
   const canAt = async (floor: number): Promise<boolean[]> => {
+    // déploiement d'un chenillard : la règle de son module, avec ses améliorations (sur la lave : écumoire, échangeur)
+    if (gc.deployUnits.length) {
+      const args = [gc.deployUnits[0].id];
+      for (const c of cells) args.push(c.x, c.y, c.dir);
+      return (await gc.query<boolean[]>("canDeployMany", args)) ?? [];
+    }
     const args = [ui.me, ui.buildKind];
     for (const c of cells) args.push(c.x, c.y, c.dir | rf | ((floor & 3) << 3));
     return (await gc.query<boolean[]>("canPlaceMany", args)) ?? [];
@@ -359,6 +369,18 @@ export async function updateGhost(gc: GameClient): Promise<void> {
       for (let z = c.y; z < c.y + fh && !why; z++) for (let x = c.x; x < c.x + fw && !why; x++) if (bm.forbidden(x, z)) why = `${BIOME_NAMES[bm.biomeAt(x, z)]} : la Souche n'y pousse pas (un terraformeur le change en prairie)`;
     }
   }
+  // Transhumants : pourquoi un module est refusé (portée de l'Arche déployée, règle du camp ; voir sim/src/ancrage.rs)
+  if ((def.race ?? 0) === RACE_TRANSH && !gc.deployUnits.length && cells.length && !okAt[0]) why = transhWhy(gc, def.key, cells[0].x + def.w / 2, cells[0].y + def.h / 2);
+  // lave (sim/src/lave.rs) : rien ne s'y pose, quelle que soit la race
+  if (!why && gc.map?.lava) {
+    for (let i = 0; i < cells.length && !why; i++) {
+      if (okAt[i]) continue;
+      const c = cells[i];
+      const fw = c.dir & 1 ? def.h : def.w;
+      const fh = c.dir & 1 ? def.w : def.h;
+      if (footprintOnLava(gc.map, c.x, c.y, fw, fh)) why = lavaWhy(gc.map, c.x, c.y, fw, fh, gc.deployUnits.length ? def.key : null);
+    }
+  }
   if (seq !== gc.ghostSeq || ui.mode !== "build") return;
   ui.placeWhy = why;
   ui.lineCost = lineCost;
@@ -388,10 +410,22 @@ export async function updateGhost(gc: GameClient): Promise<void> {
   gc.scene.showRange(cur.x + def.w / 2, cur.y + def.h / 2, wpn ? wpn.range : def.radar || def.shieldR || relayR || grassR || detectR, wpn?.minRange ?? 0);
 }
 
+/** Raison d'un refus de pose d'un module des Transhumants au point (x, y) (cases), d'après la fiche de l'Arche
+ * sélectionnée. */
+function transhWhy(gc: GameClient, key: string, x: number, y: number): string {
+  const ark = ui.unitInfo?.mods?.ark;
+  if (!ark || ark.anchor !== ANCHOR.ANCHORED) return "l'Arche doit être déployée";
+  if (Math.hypot(ark.base[0] + 2 - x, ark.base[1] + 2 - y) > (gc.data?.depot?.near ?? 30)) return "à plus de 30 cases de l'Arche déployée";
+  if (CAMP_MODULES.has(key)) return "hors du camp : collé à l'Arche ou à un module relié à elle (ou face à lui, à une case)";
+  return "pas la place : terrain plat et libre";
+}
+
 export function placeBuildings(gc: GameClient, shift: boolean): void {
-  const engs = gc.engineers();
+  // module des Transhumants : posé depuis l'Arche sélectionnée, il se construit seul sur sa soute
+  const transh = (gc.data?.buildings[ui.buildKind]?.race ?? 0) === RACE_TRANSH;
+  const engs = transh ? gc.selectedUnits().filter((u) => gc.data!.units[u.kind].key === "ark").map((u) => u.id) : gc.engineers();
   if (!engs.length) {
-    pushMessage("Sélectionnez un ingénieur ou le robot de commandement", "alert");
+    pushMessage(transh ? "Sélectionnez l'Arche déployée" : "Sélectionnez un ingénieur ou le robot de commandement", "alert");
     sfx.error();
     return;
   }
@@ -409,7 +443,7 @@ export function placeBuildings(gc: GameClient, shift: boolean): void {
   resetLine(gc);
   if (!shift) {
     const def = gc.data!.buildings[ui.buildKind];
-    if (!(def.cls === BClass.Belt || def.cls === BClass.Rail || def.cls === BClass.Wall || def.cls === BClass.Pylon || def.cls === BClass.Inserter)) gc.cancelMode();
+    if (!(def.cls === BClass.Belt || def.cls === BClass.Rail || def.cls === BClass.Wall || def.cls === BClass.Pipe || def.cls === BClass.Pylon || def.cls === BClass.Inserter)) gc.cancelMode();
     else gc.updateGhost();
   }
   gc.scene?.showRange(0, 0, 0);

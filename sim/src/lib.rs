@@ -2,8 +2,10 @@
 //! Interface : init, step, render_buffer, snapshot, restore (+ fonctions d'aide pour l'interface et les bots).
 //! Les échanges passent par un tampon d'entrée (`in_buf`) et un tampon de sortie (`out_ptr`/`out_len`).
 
+pub mod admin;
 pub mod aide;
 pub mod ameliorations;
+pub mod ancrage;
 pub mod belts;
 pub mod biomes;
 pub mod cartes;
@@ -22,11 +24,14 @@ pub mod fixed;
 pub mod flow;
 pub mod formation;
 pub mod gabarits;
+pub mod gaz;
 pub mod gisements;
+pub mod lave;
 pub mod grid;
 pub mod liaisons;
 pub mod logistics;
 pub mod metamorphose;
+pub mod chimere;
 pub mod morsure;
 pub mod missiles;
 pub mod map;
@@ -44,6 +49,7 @@ pub mod puits;
 pub mod ponte;
 pub mod races;
 pub mod rampe;
+pub mod repli;
 pub mod ravitaillement;
 pub mod render;
 pub mod reseau_logi;
@@ -53,6 +59,8 @@ pub mod ser;
 pub mod soil;
 pub mod sorties;
 pub mod souche;
+pub mod sangsue;
+pub mod sylve;
 pub mod transfert;
 pub mod trains;
 pub mod transhumants;
@@ -227,6 +235,8 @@ pub extern "C" fn data_json() -> *const u8 {
     set_out_bytes(data::data_json().into_bytes())
 }
 
+/// Carte (voir render::map_info) : dimensions, eau, départs, gisements, leur pureté, puis les lacs de lave (nombre de
+/// suites, puis début et longueur de chaque suite de cases ; voir lave::runs).
 #[no_mangle]
 pub extern "C" fn map_info() -> *const u8 {
     let v = with_world(|w| render::map_info(w), Vec::new());
@@ -293,6 +303,13 @@ pub extern "C" fn power_zones(player: i32) -> *const u8 {
 pub extern "C" fn zone_economy(player: i32, tx: i32, ty: i32) -> *const u8 {
     let s = with_world(|w| zone_eco::zone_economy(w, player, tx, ty), "null".into());
     set_out_bytes(s.into_bytes())
+}
+
+/// Débits de chaque bâtiment de la Souche, pour la vue économique (voir zone_eco::souche_rates).
+#[no_mangle]
+pub extern "C" fn souche_rates(player: i32) -> *const u8 {
+    let v = with_world(|w| zone_eco::souche_rates(w, player), Vec::new());
+    set_out_i32(&v)
 }
 
 /// Chemin de tapis du tapis `r` (double clic) : références des tapis, voir belts::belt_path.
@@ -386,8 +403,8 @@ pub extern "C" fn reach_stock(n_words: u32) -> *const u8 {
     set_out_i32(&v)
 }
 
-/// Aperçu de pose d'une file (voir buildings::can_place_line). Tampon d'entrée (i32) : [joueur, type, puis
-/// (x, y, dir)…] ; renvoie 1 ou 0 par emplacement.
+/// Aperçu de pose d'une file (voir buildings::can_place_line ; module des Transhumants : transhumants::build_ok).
+/// Tampon d'entrée (i32) : [joueur, type, puis (x, y, dir)…] ; renvoie 1 ou 0 par emplacement.
 #[no_mangle]
 pub extern "C" fn can_place_line(n_words: u32) -> *const u8 {
     let a = read_i32s(n_words);
@@ -397,7 +414,32 @@ pub extern "C" fn can_place_line(n_words: u32) -> *const u8 {
                 return Vec::new();
             }
             let cells: Vec<(i32, i32, u8)> = a[2..].chunks_exact(3).map(|c| (c[0], c[1], c[2] as u8)).collect();
+            // module des Transhumants : posé depuis une Arche déployée (portée, règle du camp)
+            if data::bdef(a[1] as u16).race == data::RACE_TRANSH {
+                return cells.iter().map(|&(x, y, d)| crate::transhumants::build_ok(w, a[0] as u8, a[1] as u16, x, y, d & 3) as i32).collect();
+            }
             buildings::can_place_line(w, a[0] as u8, a[1] as u16, &cells).into_iter().map(|b| b as i32).collect()
+        },
+        Vec::new(),
+    );
+    set_out_i32(&v)
+}
+
+/// Aperçu du déploiement d'un chenillard (voir buildings::can_deploy : son module, avec ses améliorations ; l'écumoire
+/// et l'échangeur se posent sur la lave). Tampon d'entrée (i32) : [identifiant du chenillard, puis (x, y, dir)…] ;
+/// renvoie 1 ou 0 par emplacement (rien si ce n'est pas un chenillard).
+#[no_mangle]
+pub extern "C" fn can_deploy_line(n_words: u32) -> *const u8 {
+    let a = read_i32s(n_words);
+    let v = with_world(
+        |w| {
+            let Some(s) = a.first().and_then(|&id| w.unit(id as u32)) else { return Vec::new() };
+            let bkind = data::udef(w.units.kind[s]).deploys;
+            if bkind == data::NO_KIND {
+                return Vec::new();
+            }
+            let (owner, mods) = (w.units.owner[s], w.units.cold[s].mods);
+            a[1..].chunks_exact(3).map(|c| (buildings::can_deploy(w, owner, bkind, c[0], c[1], c[2] as u8, mods) && crate::ancrage::camp_ok(w, owner, bkind, c[0], c[1])) as i32).collect()
         },
         Vec::new(),
     );
@@ -771,6 +813,8 @@ mod tests;
 #[cfg(test)]
 mod missiles_tests;
 #[cfg(test)]
+mod gaz_tests;
+#[cfg(test)]
 mod priorite_tests;
 #[cfg(test)]
 mod gisements_tests;
@@ -780,6 +824,10 @@ mod ravitaillement_tests;
 mod biomes_tests;
 #[cfg(test)]
 mod cartes_tests;
+#[cfg(test)]
+mod lave_tests;
+#[cfg(test)]
+mod lave_modules_tests;
 #[cfg(test)]
 mod terraforme_tests;
 #[cfg(test)]
@@ -809,6 +857,8 @@ mod usines_tests;
 #[cfg(test)]
 mod nature_tests;
 #[cfg(test)]
+mod repli_tests;
+#[cfg(test)]
 mod ver_tests;
 #[cfg(test)]
 mod morsure_tests;
@@ -824,6 +874,8 @@ mod twins_tests;
 mod harvest_tests;
 #[cfg(test)]
 mod reparation_tests;
+#[cfg(test)]
+mod commandant_tests;
 #[cfg(test)]
 mod production_tests;
 #[cfg(test)]
@@ -841,11 +893,15 @@ mod reseau_logi_tests;
 #[cfg(test)]
 mod separation_tests;
 #[cfg(test)]
+mod enjambe_tests;
+#[cfg(test)]
 mod pickup_tests;
 #[cfg(test)]
 mod races_tests;
 #[cfg(test)]
 mod aide_tests;
+#[cfg(test)]
+mod admin_tests;
 #[cfg(test)]
 mod eau_tests;
 #[cfg(test)]
@@ -857,9 +913,17 @@ mod ponte_tests;
 #[cfg(test)]
 mod metamorphose_tests;
 #[cfg(test)]
+mod chimere_tests;
+#[cfg(test)]
 mod profondeur_tests;
 #[cfg(test)]
 mod geants_tests;
+#[cfg(test)]
+mod volants_tests;
+#[cfg(test)]
+mod sylve_tests;
+#[cfg(test)]
+mod sangsue_tests;
 #[cfg(test)]
 mod zone_eco_tests;
 #[cfg(test)]
@@ -872,6 +936,8 @@ mod plans_tests;
 mod postures_tests;
 #[cfg(test)]
 mod canons_tests;
+#[cfg(test)]
+mod sulfateuse_tests;
 pub mod stress;
 #[cfg(test)]
 mod ameliorations_tests;
@@ -880,9 +946,13 @@ mod equipement_tests;
 #[cfg(test)]
 mod transhumants_tests;
 #[cfg(test)]
+mod ancrage_tests;
+#[cfg(test)]
 mod camp_tests;
 #[cfg(test)]
 mod transfert_tests;
+#[cfg(test)]
+mod passages_tests;
 #[cfg(test)]
 mod recherches_tests;
 #[cfg(test)]

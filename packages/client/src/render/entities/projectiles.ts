@@ -101,11 +101,11 @@ const P_TWIN_LASER = 16;
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 /**
  * Bouches des rayons prolongés tirés au bout d'un fût, en unités du modèle : [écart de chaque bouche à l'axe, hauteur,
- * avancée]. Double laser (écart non nul) : colosse, bouts des deux bras-canons ; tourelle laser, de part et d'autre de
- * la lentille du focalisateur (un seul fût au modèle). Rayon simple (écart 0) : araignée de siège, bouche du long
- * canon de sa tourelle (SPIDER_MUZZLE, assets/models/experimentales/spider.ts).
+ * avancée]. Double laser (écart non nul) : tourelle laser, de part et d'autre de la lentille du focalisateur (un seul
+ * fût au modèle). Rayon simple (écart 0) : araignée de siège, bouche du long canon de sa tourelle (SPIDER_MUZZLE,
+ * assets/models/experimentales/spider.ts). (Laser du colosse : bouche « 0 » de son modèle.)
  */
-const TWIN_MUZZLES: Record<string, [number, number, number]> = { colossus: [1.87, 2.86, 1.98], laser_turret: [0.14, 1.12, 0.98], spider: [SPIDER_MUZZLE[0], SPIDER_MUZZLE[1], SPIDER_MUZZLE[2]] };
+const TWIN_MUZZLES: Record<string, [number, number, number]> = { laser_turret: [0.14, 1.12, 0.98], spider: [SPIDER_MUZZLE[0], SPIDER_MUZZLE[1], SPIDER_MUZZLE[2]] };
 /** Écart des deux rayons à l'arrivée (cases, de part et d'autre du point visé) : ils convergent un peu sur la cible. */
 const TWIN_HIT_SPREAD = 0.18;
 /**
@@ -510,7 +510,9 @@ function muzzleOf(e: ProjHost, kind: number, wi: number): MuzzleAim | null {
   if (!km || !def) return null;
   const slot = weaponSlot(def.weapons, wi);
   const mod = slot.rank < 0 ? e.data.mods.find((m) => m.host === kind && m.weapon[1] === wi) : undefined;
-  const k = slot.rank >= 0 ? String(slot.rank) : mod ? mod.key : "0";
+  // (Chimère de la Souche : arme d'un trait, bouches de ses pièces « si:t_clé#… »)
+  const trait = slot.rank < 0 && !mod ? e.data.chimera?.traits.find((t) => t.weapon === wi) : undefined;
+  const k = slot.rank >= 0 ? String(slot.rank) : mod ? mod.key : trait ? "t_" + trait.key : "0";
   const sc = km.scale;
   const flat = (ps: THREE.Vector3[]) => {
     const out = new Float32Array(ps.length * 3);

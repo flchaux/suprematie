@@ -55,19 +55,20 @@ export const LAYER_COUNT = 22;
  * prennent cette couche à la place de celle de MATERIAL_LAYER ; les autres (pièces lumineuses) gardent la
  * leur. Un modèle sans `skin` ne lit jamais cette table : son maillage est le même qu'avant elle.
  * Souche : 9 chitine (plaques noires ou à la couleur du joueur), 10 écorce (racines, tertres), 11 chair
- * (chairs, feuilles, membranes), 12 os (crocs, griffes, côtes, épines).
+ * (chairs, feuilles, membranes ; `glass` y devient une membrane bleu nuit, celle de la méduse céleste), 12 os (crocs,
+ * griffes, côtes, épines).
  * Transhumants : 13 plaques rapiécées, 14 acier usé, 15 tôle grasse, 16 peinture écaillée (couleur du joueur, panneaux
  * clairs, rouges et de danger), 17 rouille, 18 bâche, 19 planches, 20 cuivre martelé.
  * Ver-gouffre : la Souche, sauf sa chair, 21 peau annelée (deux tons : rouille et bois, anneaux alternés).
  */
 export const SKIN_LAYER: Record<NonNullable<Model["skin"]>, Partial<Record<ColorName, number>>> = {
-  souche: { faction: 9, black: 9, wood: 10, rust: 11, leaf_dark: 11, leaf: 11, flower: 11, rubber: 11, dry: 12 },
+  souche: { faction: 9, black: 9, wood: 10, rust: 11, leaf_dark: 11, leaf: 11, flower: 11, rubber: 11, glass: 11, dry: 12 },
   ver: { faction: 9, black: 9, wood: 21, rust: 21, leaf_dark: 11, leaf: 11, flower: 11, rubber: 11, dry: 12 },
   nomade: { metal: 13, steel: 14, dark: 15, black: 15, faction: 16, light: 16, red: 16, hazard: 16, rust: 17, dry: 18, snow: 18, wood: 19, copper: 20 },
 };
 
-export const PLAYER_COLORS = [0x3b82f6, 0xef4444, 0x22c55e, 0xeab308, 0xa855f7, 0xf97316, 0x06b6d4, 0xec4899];
-export const PLAYER_COLOR_NAMES = ["Bleu", "Rouge", "Vert", "Jaune", "Violet", "Orange", "Cyan", "Rose"];
+// palette des joueurs : dans le code partagé (choix de la couleur au salon, packages/shared/src/protocol.ts)
+export { PLAYER_COLORS, PLAYER_COLOR_NAMES } from "@supreme/shared";
 
 export interface BuiltPivot {
   name: string;
@@ -604,6 +605,37 @@ function partMatrix(part: Part, mirror: boolean): THREE.Matrix4 {
 }
 
 /** Retire les triangles d'aire nulle (pôles des profils tournés qui reviennent à l'axe, tracés droits). */
+/**
+ * Arêtes chanfreinées d'une pièce plate : attribut « edge » (1 sur les facettes de chanfrein, 0 ailleurs), repris par
+ * `colorize` dans le troisième composant de « mat ». Le shader y use la peinture jusqu'au métal (usure des arêtes,
+ * render/materials.ts). Facettes reconnues à leur normale dans le repère de la pièce : bloc chanfreiné, normale sur
+ * deux ou trois axes ; contour extrudé chanfreiné, normale à la fois dans le plan du contour et le long de z ;
+ * cylindre chanfreiné, à la fois radiale et le long de y. Rien sur les autres formes.
+ */
+function markChamfers(g: THREE.BufferGeometry, m: THREE.Matrix4, part: Part): void {
+  const kind = part.shape === "bevel" ? 0 : part.shape === "extrude" && (part.bevel ?? 0) > 0 ? 3 : part.shape === "cylinder" && (part.bevel ?? 0) > 0 ? 2 : -1;
+  if (kind < 0) return;
+  const p = g.getAttribute("position");
+  const edge = new Float32Array(p.count);
+  // normale du repère de la pièce : transposée de la partie linéaire appliquée à la normale du modèle
+  const lt = new THREE.Matrix3().setFromMatrix4(m).transpose();
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let i = 0; i + 2 < p.count; i += 3) {
+    a.fromBufferAttribute(p, i);
+    b.fromBufferAttribute(p, i + 1).sub(a);
+    c.fromBufferAttribute(p, i + 2).sub(a);
+    const n = b.cross(c).applyMatrix3(lt).normalize();
+    let on: boolean;
+    if (kind === 0) on = (Math.abs(n.x) > 0.2 ? 1 : 0) + (Math.abs(n.y) > 0.2 ? 1 : 0) + (Math.abs(n.z) > 0.2 ? 1 : 0) >= 2;
+    else {
+      const along = Math.abs(kind === 3 ? n.z : n.y);
+      on = along > 0.15 && along < 0.97;
+    }
+    if (on) edge[i] = edge[i + 1] = edge[i + 2] = 1;
+  }
+  g.setAttribute("edge", new THREE.BufferAttribute(edge, 1));
+}
+
 function dropDegenerate(g: THREE.BufferGeometry): THREE.BufferGeometry {
   const p = g.getAttribute("position");
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
@@ -683,7 +715,8 @@ export function flatten(parts: Part[], parentMatrix: THREE.Matrix4, out: Flat[],
         }
         continue;
       }
-      let g = shapeGeometry(lo ? coarser(part) : world > 0 ? finer(part, world * matScale(m)) : part);
+      const shaped = lo ? coarser(part) : world > 0 ? finer(part, world * matScale(m)) : part;
+      let g = shapeGeometry(shaped);
       g.computeBoundingBox();
       const local = g.boundingBox!.clone();
       g.applyMatrix4(m);
@@ -699,6 +732,7 @@ export function flatten(parts: Part[], parentMatrix: THREE.Matrix4, out: Flat[],
         }
       }
       const smooth = isSmooth(part);
+      if (!smooth) markChamfers(g, m, shaped);
       if (smooth) {
         g.deleteAttribute("normal");
         g.deleteAttribute("uv");
@@ -714,6 +748,7 @@ export function flatten(parts: Part[], parentMatrix: THREE.Matrix4, out: Flat[],
 export function colorize(g: THREE.BufferGeometry, color: ColorName, smooth = false, skin?: Partial<Record<ColorName, number>>): THREE.BufferGeometry {
   let ng = g.index ? g.toNonIndexed() : g;
   const normal = ng.getAttribute("normal");
+  const edge = ng.getAttribute("edge");
   ng = new THREE.BufferGeometry().setAttribute("position", ng.getAttribute("position"));
   // pièce lissée : normales moyennées déjà calculées ; sinon une normale par facette
   if (smooth && normal) ng.setAttribute("normal", normal);
@@ -722,14 +757,15 @@ export function colorize(g: THREE.BufferGeometry, color: ColorName, smooth = fal
   const c = new THREE.Color(PALETTE[color]);
   const col = new Float32Array(n * 3);
   const mask = new Float32Array(n);
-  // « mat » = (couche de matière, occlusion ambiante) dans un seul tampon : WebGPU limite un maillage à
-  // 8 tampons de sommets, et les unités en utilisent déjà 7 sans celui-ci (instances comprises)
-  const mat = new Float32Array(n * 2);
+  // « mat » = (couche de matière, occlusion ambiante, arête chanfreinée) dans un seul tampon : WebGPU limite un
+  // maillage à 8 tampons de sommets, et les unités en utilisent déjà 7 sans celui-ci (instances comprises)
+  const mat = new Float32Array(n * 3);
   // matière de la pièce : celle du jeu de matières du modèle (Souche) si la couleur y figure, sinon la commune
   const layer = skin?.[color] ?? MATERIAL_LAYER[color] ?? 1;
   for (let i = 0; i < n; i++) {
-    mat[i * 2] = layer;
-    mat[i * 2 + 1] = 1;
+    mat[i * 3] = layer;
+    mat[i * 3 + 1] = 1;
+    mat[i * 3 + 2] = edge && edge.count === n ? edge.getX(i) : 0;
   }
   const isFaction = color === "faction" ? 1 : 0;
   const glow = color === "glow" || color === "amber" || color === "acid" || color === "crystal" ? 1 : 0;
@@ -741,7 +777,7 @@ export function colorize(g: THREE.BufferGeometry, color: ColorName, smooth = fal
   }
   ng.setAttribute("color", new THREE.BufferAttribute(col, 3));
   ng.setAttribute("mask", new THREE.BufferAttribute(mask, 1));
-  ng.setAttribute("mat", new THREE.BufferAttribute(mat, 2));
+  ng.setAttribute("mat", new THREE.BufferAttribute(mat, 3));
   return ng;
 }
 
@@ -751,7 +787,7 @@ function emptyGeometry(): THREE.BufferGeometry {
   g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(9), 3));
   g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(9), 3));
   g.setAttribute("mask", new THREE.BufferAttribute(new Float32Array(3), 1));
-  g.setAttribute("mat", new THREE.BufferAttribute(new Float32Array([0, 1, 0, 1, 0, 1]), 2));
+  g.setAttribute("mat", new THREE.BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]), 3));
   return g;
 }
 
@@ -996,13 +1032,30 @@ export function withVariant(has: (key: string) => boolean, v: number): (key: str
   return (k) => (isVariantKey(k) ? k === vk : has(k));
 }
 /**
- * Frappe ou tir (mâchoire, bras, mât émetteur, recul d'un mortier) : pivot « coup|x,DEG#nom ». Modélisée au repos, la pièce tourne de DEG degrés
- * autour de l'axe donné, par son origine, quand l'unité frappe, puis revient ; elle suit l'orientation du haut du corps.
+ * Frappe ou tir (mâchoire, bras, mât émetteur, recul d'un mortier) : pivot « coup|AXE,DEG#nom ». Modélisée au repos, la
+ * pièce tourne de DEG degrés autour de l'axe AXE, par son origine, quand l'unité frappe, puis revient ; elle suit
+ * l'orientation du haut du corps. AXE : x, y, z, ou un vecteur « ax,ay,az » (repère du modèle, comme « croc|… » ; faux
+ * du Béhémoth qui fauchent vers le bas et vers l'intérieur).
  */
-export interface Strike { axis: "x" | "y" | "z"; rad: number }
+export interface Strike { x: number; y: number; z: number; rad: number }
 export function parseStrike(name: string): Strike | null {
-  const m = /^coup\|([xyz]),(-?[\d.]+)#/.exec(name);
-  return m ? { axis: m[1] as "x" | "y" | "z", rad: (Number(m[2]) * Math.PI) / 180 } : null;
+  const m = /^coup\|(?:([xyz])|(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)),(-?[\d.]+)#/.exec(name);
+  if (!m) return null;
+  let [x, y, z] = m[1] ? [Number(m[1] === "x"), Number(m[1] === "y"), Number(m[1] === "z")] : [Number(m[2]), Number(m[3]), Number(m[4])];
+  const l = Math.hypot(x, y, z) || 1;
+  x /= l;
+  y /= l;
+  z /= l;
+  return { x, y, z, rad: (Number(m[5]) * Math.PI) / 180 };
+}
+const STRIKE_AX = new THREE.Vector3();
+/** Rotation d'une frappe d'angle `a` (radians) autour de son axe, écrite dans `out` ; aucune allocation. */
+export function strikeRotation(out: THREE.Matrix4, s: Strike, a: number): THREE.Matrix4 {
+  return out.makeRotationAxis(STRIKE_AX.set(s.x, s.y, s.z), a);
+}
+/** Durée d'une frappe (secondes) : lente et lourde pour un géant (palier 6), sèche pour les autres. */
+export function strikeTime(tier: number): number {
+  return tier === 6 ? 1.1 : 0.4;
 }
 /** Avancement d'une frappe (0 au repos, 1 au plus fort) `age` secondes après le coup, sur une durée `T`. */
 export function strikePhase(age: number, T: number): number {

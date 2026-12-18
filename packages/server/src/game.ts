@@ -1,7 +1,7 @@
 // Partie en cours : relais lockstep, copie de référence de la simulation, bots, hash, replays,
 // sauvegardes (à la demande et automatiques) et reprise d'une sauvegarde.
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { Sim, pack, validCmd, parseBotDump, ORDER_DELAY, HASH_EVERY, TICK_MS, GAME_SPEEDS, simParams, resolveBotRaces, racesFromParams, validMapId } from "@supreme/shared";
+import { Sim, pack, validCmd, isAdminCmd, adminText, parseBotDump, ORDER_DELAY, HASH_EVERY, TICK_MS, GAME_SPEEDS, simParams, resolveBotRaces, racesFromParams, validMapId, colorOrder } from "@supreme/shared";
 import type { LobbyState, GameStart, GameData, Cmd, SaveMeta, BotView, StatSample } from "@supreme/shared";
 import { createBot, type Bot, type MapInfo } from "./bots/index.ts";
 import { writeSave, pruneAutosaves, autoGroup, autosaveId, type SaveData } from "./saves.ts";
@@ -33,6 +33,8 @@ export class Game {
   tick = 0; // prochain tick à produire
   params: number[];
   names: string[];
+  /** couleur de chaque joueur (indice dans PLAYER_COLORS) : affichage seulement, hors de la simulation */
+  colors: number[];
   lobby: LobbyState;
   pending: { tick: number; player: number; cmd: Cmd }[] = [];
   replay: [number, number[]][] = [];
@@ -70,6 +72,7 @@ export class Game {
     resolveBotRaces(this.lobby);
     this.params = simParams(this.lobby);
     this.names = lobby.players.map((p) => p.name);
+    this.colors = colorOrder(this.lobby.players);
     this.hooks = hooks;
     this.wasmPath = wasmPath;
     this.dataDir = dataDir;
@@ -124,7 +127,25 @@ export class Game {
   }
 
   startInfo(you: number): GameStart {
-    return { params: this.params, names: this.names, you, startTick: 0 };
+    return { params: this.params, names: this.names, you, startTick: 0, colors: this.colors };
+  }
+
+  /**
+   * Ordre reçu d'un joueur humain par le réseau. Un ordre d'administration (menu F6 : faire apparaître des unités,
+   * détruire) ne passe que de l'hôte, sinon il est refusé et le message d'erreur est rendu ; accepté, il est annoncé à
+   * tous les joueurs dans la messagerie et noté au journal du serveur.
+   */
+  submitFrom(peer: { slot: number; name: string }, host: boolean, wantTick: number, cmd: unknown): string | null {
+    if (this.ended || !validCmd(cmd)) return null;
+    if (isAdminCmd(cmd)) {
+      if (!host) return "Le menu d'administration est réservé à l'hôte de la partie";
+      const who = (s: number) => this.names[s] ?? (s === this.names.length ? "la faune" : `joueur ${s + 1}`);
+      const text = `${peer.name} ${adminText(cmd, this.data.units, who)}`;
+      this.hooks.broadcast({ t: "chat", from: "Administration", text });
+      this.hooks.log(`administration, tick ${this.tick} : ${text}`);
+    }
+    this.submit(peer.slot, wantTick, cmd);
+    return null;
   }
 
   /** Ordre reçu d'un joueur (ou d'un bot). */
@@ -323,7 +344,7 @@ export class Game {
         mapId: validMapId(this.lobby.mapId),
         fauna: this.lobby.fauna,
         fog: this.lobby.fog,
-        players: this.lobby.players.map((p) => ({ name: p.name, bot: p.bot, team: p.team, personality: p.personality, aix: p.aix, level: p.level, race: p.race ?? 0 })),
+        players: this.lobby.players.map((p, i) => ({ name: p.name, bot: p.bot, team: p.team, personality: p.personality, aix: p.aix, level: p.level, race: p.race ?? 0, color: this.colors[i] })),
       };
       const bots = this.bots.filter((b) => b.bot.save).map((b) => ({ slot: b.slot, state: Buffer.from(b.bot.save!()).toString("base64") }));
       const data: SaveData = { version: 1, meta, params: this.params, snapshot: Buffer.from(this.sim.snapshot()).toString("base64"), bots, pending: this.pending, replay: this.replay, stats: this.history };
@@ -341,7 +362,7 @@ export class Game {
   }
 
   replayData(): unknown {
-    return { version: 1, params: this.params, names: this.names, ticks: this.tick, orders: this.replay, stats: this.history };
+    return { version: 1, params: this.params, names: this.names, colors: this.colors, ticks: this.tick, orders: this.replay, stats: this.history };
   }
 
   stop(): void {

@@ -22,7 +22,8 @@ import { chariotBouclier } from "./nomades/bouclier.ts";
 import { mecano } from "./nomades/mecano.ts";
 import { annexesAssembleur, annexesFonderie, annexesForeuse, annexesRaffinerie } from "./nomades/annexes-production.ts";
 import { annexesAtelier, annexesBastion, annexesGenerateur, annexesLaboratoire, annexesSoute } from "./nomades/annexes-service.ts";
-import { ameliorationsArche, CANON, FLAK, groupeArche, rampeArche, SORTIE_ARCHE, tourelleArche } from "./nomades/arche.ts";
+import { ameliorationsArche, CANON, FLAK, rampeArche, SORTIE_ARCHE, tourelleArche } from "./nomades/arche.ts";
+import { campArche, deploiementArche } from "./nomades/arche-camp.ts";
 import { SORTIE_REMORQUE, remorqueArche } from "./nomades/remorque.ts";
 import { droideRoulant } from "./anciens.ts";
 import { empMine } from "./tripode.ts";
@@ -33,6 +34,7 @@ import { berger, SORTIE_BERGER, TELESCOPE } from "./nomades/berger.ts";
 import { bouvier, rivets } from "./nomades/bouvier.ts";
 import { aeration, antenne, boulons, cable, joints } from "./details.ts";
 import { gardian } from "./nomades/gardian.ts";
+import { finitionsBelier, finitionsCanon, finitionsCavalier, finitionsHerse, finitionsPisteur } from "./nomades/finitions.ts";
 import {
   ARME_CANON, ARME_CAVALIER, ARME_HERSE, ARME_PISTEUR, BOUCLIER_CANON, COFFRE_HERSE, DENTS_BELIER, PLAGE_CAVALIER, POUPE_BELIER,
   equipementBelier, equipementCanon, equipementCavalier, equipementHerse, equipementPisteur, groupe, noyau,
@@ -75,8 +77,8 @@ export const TRANSH_BUILDING_MODELS: Record<string, Model> = nomades({
   t_pole: { parts: poteauNomade() },
   // t_beacon : balise sismique plantée par le pisteur, presque à ras du sol (voir nomades/guerilla.ts)
   t_beacon: { parts: baliseSismique() },
-  // ark_dock : groupe électrogène posé par l'Arche à l'arrêt (voir nomades/arche.ts)
-  ark_dock: { parts: groupeArche() },
+  // ark_dock : campement de l'Arche déployée, 4 × 4 cases sous elle (voir nomades/arche-camp.ts)
+  ark_dock: { parts: campArche() },
 });
 
 // ——— Unités ———
@@ -217,6 +219,8 @@ export const TRANSH_UNIT_MODELS: Record<string, Model> = nomades({
       cable([[-0.45, 2.7, 0.75], [-0.1, 1.55, 0.58]], 0.008, "steel"),
       // rampe de débarquement du flanc gauche (pivot « porte|… »)
       ...rampeArche(),
+      // déploiement : stabilisateurs, volets en auvent, mât télescopique (pivots « dep|… », voir nomades/arche-camp.ts)
+      ...deploiementArche(),
       // améliorations installées : gaillard, bloc arrière, encorbellements (pivots « si:… », voir nomades/arche.ts)
       ...ameliorationsArche(),
     ],
@@ -298,6 +302,7 @@ export const TRANSH_UNIT_MODELS: Record<string, Model> = nomades({
       noyau(ARME_PISTEUR, [0, 0.78, -0.3]),
       { shape: "box", size: [0.1, 0.1, 0.24], pos: [0, 0.78, -0.25], color: "dark", parent: ARME_PISTEUR },
       ...recul(ARME_PISTEUR, [0, 0.78, -0.3], [0, 0, -0.06], "canon", [{ shape: "cylinder", sides: 6, radius: 0.025, height: 0.5, pos: [0, 0.8, 0.1], rot: [90, 0, 0], color: "steel" }]),
+      ...finitionsPisteur(),
       ...equipementPisteur(),
       ...variantesPisteur(),
     ],
@@ -327,6 +332,7 @@ export const TRANSH_UNIT_MODELS: Record<string, Model> = nomades({
       ...recul(ARME_CAVALIER, [0, 0.72, -0.05], [0, 0, -0.14], "canon", [{ shape: "lathe", sides: 10, pos: [0, 0.72, 0.34], rot: [90, 0, 0], color: "steel", profile: fut(0.05, 0.95) }]),
       { shape: "cylinder", sides: 8, radius: 0.09, height: 0.06, pos: [-0.15, 0.89, -0.2], color: "dark", parent: "tourelle" },
       { shape: "tube", radius: 0.01, sides: 4, path: [[0.22, 0.85, -0.35], [0.22, 1.35, -0.42]], color: "steel", parent: "tourelle", fine: true },
+      ...finitionsCavalier(),
       ...equipementCavalier(),
       ...variantesCavalier(),
     ],
@@ -360,6 +366,7 @@ export const TRANSH_UNIT_MODELS: Record<string, Model> = nomades({
         incl([0.45, 0.92, -0.3], 52, 1.33, 0, { shape: "cylinder", sides: 6, radius: 0.045, height: 0.1, rot: [90, 0, 0], color: "dark", mirror: true, fine: true }),
       ]),
       incl([0.4, 0.92, -0.3], 52, 0.62, 0, { shape: "box", size: [0.18, 0.06, 0.06], color: "dark", mirror: true, parent: ARME_HERSE, fine: true }),
+      ...finitionsHerse(),
       ...equipementHerse(),
       ...variantesHerse(),
     ],
@@ -400,6 +407,7 @@ export const TRANSH_UNIT_MODELS: Record<string, Model> = nomades({
       { shape: "box", size: [0.22, 0.16, 0.05], pos: [0.78, 0.06, -1.03], rot: [0, -40, 0], color: "dark", mirror: true, parent: "deplie" },
       { shape: "cylinder", sides: 8, radius: 0.1, height: 0.04, pos: [0.5, 0.02, -0.25], color: "dark", mirror: true, parent: "deplie" },
       { shape: "cylinder", sides: 6, radius: 0.03, height: 0.26, pos: [0.5, 0.15, -0.25], color: "steel", mirror: true, parent: "deplie" },
+      ...finitionsCanon(),
       ...equipementCanon(),
       ...variantesCanon(),
     ],
@@ -432,6 +440,7 @@ export const TRANSH_UNIT_MODELS: Record<string, Model> = nomades({
         { shape: "tube", radius: 0.045, path: [[0.38, 0.8, -1.05], [0.38, 1.1, -1.1], [0.38, 1.16, -1.2]], bend: 0.06, color: "rust", mirror: true },
         ...coffre([0, 0.95, -1.08], [0.4, 0.16, 0.2], "wood"),
       ]),
+      ...finitionsBelier(),
       ...equipementBelier(),
       ...variantesBelier(),
     ],

@@ -522,7 +522,7 @@ pub fn generate(id: usize, seed: u32, size: i32, nplayers: usize) -> Map {
         SHALLOW => level - 1,
         _ => level - 4,
     }).collect();
-    let mut m = Map { w, h, water_level: level, height, deposit, cliff: vec![0; n], spots, starts, occ: vec![0; n], occ_up: vec![0; n * (FLOORS as usize - 1)], pass: vec![0; n] };
+    let mut m = Map { w, h, water_level: level, height, deposit, cliff: vec![0; n], spots, starts, occ: vec![0; n], occ_up: vec![0; n * (FLOORS as usize - 1)], pass: vec![0; n], lava: Vec::new() };
     m.compute_cliffs();
     for y in 0..h {
         for x in 0..w {
@@ -548,6 +548,20 @@ pub fn fold_biomes(b: &mut crate::biomes::Biomes, id: usize, seed: u32, size: i3
         let (x, y) = fold.src(&trig, hx as i64, hy as i64);
         (x as i32, y as i32)
     });
+}
+
+/// Lacs de lave d'une carte dessinée (biomes déjà repliés) : tirés dans la part du premier joueur et recopiés dans
+/// chaque part comme les biomes (voir lave.rs) : chaque joueur a les mêmes.
+pub fn place_lava(m: &mut Map, b: &crate::biomes::Biomes, id: usize, seed: u32, size: i32, nplayers: usize) {
+    let Some(def) = def(id) else { return };
+    let fold = fold_of(def, seed, size, nplayers);
+    let trig = Trig::new();
+    let src = |hx: i64, hy: i64| fold.src(&trig, hx, hy);
+    let copies = |x: i32, y: i32| {
+        let (r, local) = fold.polar(&trig, 2 * x as i64 + 1, 2 * y as i64 + 1);
+        fold.copies(&trig, r, local)
+    };
+    crate::lave::place(m, b, seed, Some(crate::lave::Folding { src: &src, copies: &copies }));
 }
 
 /// Liste des cartes dessinées (données du jeu) : [{key, name, desc}], dans l'ordre des numéros (1 à 10).

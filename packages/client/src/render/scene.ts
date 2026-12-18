@@ -805,7 +805,8 @@ export class GameScene {
       this.terrain.deposits.setCovered(this.entities.coveredSpots);
     }
     if (this.decor) this.decor.terreau = this.terreau;
-    this.decor?.update(frame, this.camera, this.distance, this.strategic, view, this.target, this.time);
+    // décor (arbres, roches) masqué en vue stratégique et dans la vue économique, où tout est à plat
+    this.decor?.update(frame, this.camera, this.distance, this.strategic || this.entities?.economy === true, view, this.target, this.time);
     // portées de la sélection (trait d'environ 2 pixels) et pings
     const px = worldPerPixel(this.distance, this.camera.fov, this.canvasParent.clientHeight || innerHeight);
     this.ranges?.update(this.gfx.ranges !== false ? this.rangeCircles : null, Math.max(0.12, px * 2));

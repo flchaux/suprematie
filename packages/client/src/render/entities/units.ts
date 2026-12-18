@@ -4,8 +4,8 @@
 // rayons des ingénieurs ; puis les fantômes (unités qui viennent de passer une porte ou des anneaux) et
 // les coques vides des œufs éclos.
 import * as THREE from "three/webgpu";
-import { UNIT_WORDS, UF, Layer } from "@supreme/shared";
-import { condShown, depMatrix, doorMatrix, recoilPhase, strikePhase, unitSize, variantOf, wheelAngle, withTow, withVariant } from "../../models/generator.ts";
+import { PARASITE_WORDS, UNIT_WORDS, UF, Layer } from "@supreme/shared";
+import { condShown, depMatrix, doorMatrix, recoilPhase, strikePhase, strikeRotation, strikeTime, unitSize, variantOf, wheelAngle, withTow, withVariant } from "../../models/generator.ts";
 import { BIRTH_TIME, birthScale, CHRYSALIS_STILL, chrysalisPose, eggPose, HUSK_LIFE, huskPose } from "../eggAnim.ts";
 import { footfalls, GAIT_STILL, gaitAmp, halfStride, KNEEL_TIME, legAngles, legFold, splayAngles, splayStride, stanceDrop, stepSurge, stepWeight, surgeCadence, type LegAngles, type SplayAngles } from "../gait.ts";
 import { splayMatrix } from "../splayLegs.ts";
@@ -13,12 +13,15 @@ import { legMatrix } from "../legChain.ts";
 import { bodyTilt, footLift, footprint, splayDip, tiltQuat } from "../footing.ts";
 import { anklePeel } from "../bipedPose.ts";
 import { BIPED_POSE, bipedFrame, bipedRig, limbMatrix, ROLE_ARM_D, UPPER } from "../bipedRig.ts";
-import { biteMatrix, bitePhase, breathScale } from "../creatures.ts";
+import { BITE_TIME, biteMatrix, bitePhase, breathScale, pulseScale } from "../creatures.ts";
+import { meleeGateOf, meleeStruck } from "../meleeStrike.ts";
 import { boardPose, doorAt, doorLive, EGG_GAP, emergePose, EXIT_GAP, exitTime, pathLength, type ExitPose } from "../sorties.ts";
 import { setTeamColor } from "../materials.ts";
+import { barrelAngle, barrelSpin, spinWeaponOf } from "../barillet.ts";
 import { groundHeight, HSCALE } from "../terrain.ts";
 import type { Entities } from "../entities.ts";
 import { scanShots, unitGunAim, vehicleBody, vehiclePivot } from "./vehicles.ts";
+import { approach, hoverBob } from "../vehicleAnim.ts";
 import { ANG, ORDER_TAME, TAME_SHOW, TILE, UP, ZAXIS, tmpC, tmpM, tmpM2, tmpM3, tmpQ, tmpQ2, tmpQ3, tmpS, tmpV, tmpV2, type FrameCtx } from "./common.ts";
 
 /** code de l'ordre de récolte du commandant (Order::Harvest), dans le mot aux des unités */
@@ -41,6 +44,9 @@ const DUNE_DIVE = 30;
 const TRIPOD_UNFOLD = 40;
 const TRIPOD_LEAVE = 60;
 const TRIPOD_LIFT = 60;
+/** Arche : elle se déploie, se replie (ticks, ANCHOR_TICKS et LIFT_TICKS de sim/src/ancrage.rs). */
+const ARK_DEPLOY = 300;
+const ARK_FOLD = 200;
 /** Mine IEM enfouie : enfoncement (part de sa hauteur). */
 const MINE_DEPTH = 0.75;
 const smooth = (t: number): number => t * t * (3 - 2 * t);
@@ -57,12 +63,20 @@ const END = { x: 0, y: 0, z: 0 };
 /** Avions, navires, fûts qui visent en hauteur (vehicles.ts) : emplacement de l'unité (-1 : rien), houle. */
 const VEH = { slot: -1, dy: 0 };
 
+/** Taille (part de celle du modèle) d'une Chimère ou de son cocon de `n` sacrifiés (3 à 5). */
+export function chimeraScale(n: number): number {
+  return 0.86 + 0.07 * (Math.min(5, Math.max(3, n)) - 3);
+}
+
 /** Unités de l'image : icône en vue stratégique ou au radar, sinon modèle animé et ses repères. */
 export function drawUnits(e: Entities, ctx: FrameCtx): void {
   const { f, buf, alpha, myTeam, selected, strategic, iconScale, dt, seen, teamOf, modOf, cslot, now, simT, camQ, vx0, vz0, vx1, vz1, fx } = ctx;
   let { rings, bars, nr } = ctx;
   e.nCartLoads = 0;
   scanShots(f, buf);
+  // unités parasitées par un ichneumon (Souche) : des larves grouillent sur elles (plus bas)
+  e.parasites.clear();
+  for (let i = 0, p = f.parasiteOff; i < f.nParasites; i++, p += PARASITE_WORDS) e.parasites.add(buf[p] >>> 0);
   // ----- unités -----
   let o = f.unitOff;
   for (let i = 0; i < f.nUnits; i++, o += UNIT_WORDS) {
@@ -109,8 +123,6 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     const cart = kind === e.cartKind;
     const turret = cart ? 0 : ((buf[o + 6] >>> 16) & 0xffff) * ANG;
     let bob = 0;
-    // en vol, ou flottant sur l'eau
-    if (def.layer === Layer.Air || (def.layer === Layer.Hover && (def.altitude > 0 || y < e.map.waterLevel * HSCALE))) bob = Math.sin(simT * 2.5 + id) * 0.06;
     // marche : la phase avance avec la distance parcourue, l'amplitude suit la vitesse
     let st = e.anim.get(id);
     if (!st || st.kind !== kind) {
@@ -141,6 +153,11 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     const per = Math.hypot(buf[o + 2] - buf[o + 4], buf[o + 3] - buf[o + 5]) / TILE; // cases par tick
     const vmax = Math.max(0.1, def.speed / 10); // cases par seconde
     const walk = Math.min(1, (per * 20) / vmax);
+    // en vol, ou flottant sur l'eau : flottement qui vient avec l'allure lissée (immobile à l'arrêt)
+    if (def.layer === Layer.Air || (def.layer === Layer.Hover && (def.altitude > 0 || y < e.map.waterLevel * HSCALE))) {
+      st.fly = approach(st.fly ?? 0, walk, dt, 1.2);
+      bob = hoverBob(simT, id, st.fly);
+    }
     // chenillard des Transhumants : déploiement (15 s) ou repli (10 s) ; stabilisateurs sortis de 0 à 1
     const packing = (buf[o + 1] >>> 29) & 1 ? 1 : (buf[o + 1] >>> 30) & 1 ? 2 : 0;
     if (packing !== (st.pack ?? 0)) {
@@ -167,12 +184,14 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     const worm = def.key === "chasm_worm";
     const dune = def.key === "dune_worm";
     const tripod = def.key === "tripod";
-    const packLen = queen ? 60 : worm ? (packing === 1 ? WORM_DIVE : WORM_RISE) : dune ? (packing === 1 ? DUNE_DIVE : DUNE_RISE) : tripod ? (packing === 1 ? TRIPOD_LEAVE : TRIPOD_UNFOLD) : def.turret ? (packing === 1 ? 40 : 30) : (packing === 1 ? 300 : 200) / (packing && e.quickKeys.some(has) ? 2 : 1);
+    // Arche : stabilisateurs, volets en auvent et mât sortent quand elle se déploie (pivots « dep|… »)
+    const ark = def.key === "ark";
+    const packLen = queen ? 60 : worm ? (packing === 1 ? WORM_DIVE : WORM_RISE) : dune ? (packing === 1 ? DUNE_DIVE : DUNE_RISE) : tripod ? (packing === 1 ? TRIPOD_LEAVE : TRIPOD_UNFOLD) : def.turret ? (packing === 1 ? 40 : 30) : ark ? (packing === 1 ? ARK_DEPLOY : ARK_FOLD) : (packing === 1 ? 300 : 200) / (packing && e.quickKeys.some(has) ? 2 : 1);
     const packT = packing ? Math.min(1, (f.tick - (st.packTick ?? f.tick) + alpha) / packLen) : 0;
     // animations décrites dans le modèle (pivots « dep|… ») : avancement 0 replié, 1 déployé
     // (transport : sa porte suit sa pose, `st.dep`, pendant qu'il se pose aussi ; le bit 29, qui la signale, n'est pas
     // ici un déploiement de chenillard : avec `packT`, la rampe restait fermée puis s'ouvrait d'un coup une fois posé)
-    let depP = def.carry > 0 ? (st.dep ?? 0) : packing === 1 ? packT : packing === 2 ? 1 - packT : lands ? (st.dep ?? 0) : def.turret && flags & UF.DEPLOYED ? 1 : 0;
+    let depP = def.carry > 0 ? (st.dep ?? 0) : packing === 1 ? packT : packing === 2 ? 1 - packT : lands ? (st.dep ?? 0) : (def.turret || ark) && flags & UF.DEPLOYED ? 1 : 0;
     // Porte-faix qui débarque : les jambes plient, le ventre descend jusqu'au sol (pieds posés, à plat), puis la rampe
     // de la soute s'abaisse (pivot « dep|… » du modèle, sur la fin de l'avancement)
     const kneel = km.kneel > 0 ? smooth(st.dep ?? 0) * km.kneel : 0;
@@ -183,7 +202,13 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     if (flags & UF.FIRING && st.hitTick !== f.tick) {
       st.hitTick = f.tick;
       st.hit = simT;
+      // morsure parmi d'autres armes (Béhémoth : griffes et dards) : les faux et la gueule ne partent qu'avec un coup
+      // de griffes annoncé à sa portée (render/meleeStrike.ts)
+      if (km.melee === undefined) km.melee = meleeGateOf(e.data, def, km.pivots.some((p) => p.strike !== null), TILE);
+      if (km.melee && meleeStruck(e.melee, f.tick, km.melee, owner, x, z)) st.melee = simT;
     }
+    // âge du coup pour les pièces de frappe et de morsure (unité gardée : le dernier coup au corps-à-corps)
+    const strikeAge = simT - ((km.melee ? st.melee : st.hit) ?? -9);
     // jambes télescopiques : tout le modèle est rehaussé
     if (km.built.lift) for (const [k, h] of km.built.lift) if (has(k)) bob += h * km.scale;
     // jambes : la phase avance de π par demi-pas, dont la longueur vient de la hauteur des hanches (le pied en
@@ -270,6 +295,8 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     if ((def.key === "emp_mine" || def.key === "t_shaped_mine") && (buf[o + 1] >>> 27) & 1) bob -= MINE_DEPTH * km.height;
     // machine paralysée (ions, impulsion) : arcs électriques qui crépitent
     if (flags & UF.STUNNED && visible) fx.stunned(x, y + bob, z, Math.max(0.5, (def.radius * 2) / TILE), dt);
+    // parasitée par un ichneumon : larves lumineuses qui grouillent sur elle tant que la ponte court
+    if (e.parasites.size > 0 && visible && e.parasites.has(id)) fx.parasite(x, y + bob, z, Math.max(0.5, (def.radius * 2) / TILE), dt);
     // Reine qui apprivoise un nid : elle se dresse et se balance, des spores volent de sa tête vers le nid
     if (queen && buf[o + 8] >>> 24 === ORDER_TAME && (!enemy || visible)) {
       const tx = (buf[o + 8] & 0xfff) + 0.5;
@@ -291,7 +318,8 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       if (dt > 0 && Math.random() < dt * 3) fx.dirt(x + Math.cos(facing) * 0.55, z + Math.sin(facing) * 0.55, 0.3);
     }
     // fouisseur enterré : seules les épines de son dos dépassent ; la terre vole quand il s'enterre ou surgit
-    if (def.key === "burrower") {
+    // (Chimère aux griffes fouisseuses : de même, seuls ses piquants et son échine dépassent)
+    if (def.key === "burrower" || def.key === "chimera") {
       bob -= (st.dep ?? 0) * km.height * BURIED_DEPTH;
       if (Math.abs(depT - (st.dep ?? 0)) > 0.02 && Math.random() < dt * 20) fx.dirt(x, z, 0.8);
     }
@@ -382,7 +410,9 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     st.ly = y + bob;
     // portes du modèle (« porte|… ») : ouvertes quand une unité en sort ou y monte
     const doorK = km.hasDoor && e.doors.length ? doorAt(e.doors, kind, true, x, z, simT, 3) : 0;
-    const sc = km.scale * (0.05 + 0.95 * emerge) * grow * exitK;
+    // Chimère et son cocon : taille selon le nombre de sacrifiés (cinq : la taille du modèle ; trois : 86 %)
+    const chim = def.key === "chimera" || def.key === "chimera_cocoon" ? chimeraScale(e.modViews.get(id)?.n ?? 5) : 1;
+    const sc = km.scale * (0.05 + 0.95 * emerge) * grow * exitK * chim;
     // les origines des pivots sont à l'échelle du modèle : elles suivent l'unité quand elle grandit
     const og = sc / km.scale;
     if (tilt) tmpQ.premultiply(tiltQuat(facing, tilt, tmpQ3));
@@ -397,7 +427,15 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     st.torso += dA;
     // bipède : torse à contre-temps des hanches, bras, tête, recul du buste au tir, respiration (render/bipedRig.ts)
     const rig = km.legs ? bipedRig(km.built) : null;
-    if (rig) bipedFrame(rig, st, st.phase, amp, simT - (st.hit ?? -9), simT, (id % 97) * 0.37, aim, st.torso, dt, sc);
+    if (rig) bipedFrame(rig, st, st.phase, amp, simT - (st.hit ?? -9), aim, st.torso, dt, sc);
+    // sulfateuse : le barillet accélère tant que l'arme a une cible, ralentit sans (render/barillet.ts)
+    if (km.barrel) {
+      if (km.spinW === undefined) km.spinW = spinWeaponOf(e.data, def);
+      if (km.spinW) {
+        st.spinV = barrelSpin(st.spinV ?? 0, (flags & UF.CHARGING) !== 0, dt, km.spinW);
+        st.spinA = barrelAngle(st.spinA ?? 0, st.spinV, dt, km.spinW);
+      }
+    }
     for (let pi = 0; pi < km.pivots.length; pi++) {
       const p = km.pivots[pi];
       const role = rig ? rig.roles[pi] : 0;
@@ -417,8 +455,8 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         // pièce qui frappe : portée par le haut du corps, elle tourne autour de son origine au moment du coup
         const t0 = km.turretAt;
         tmpM2.makeTranslation(t0.x * og, t0.y * og, t0.z * og).multiply(tmpM3.makeRotationY(st.torso)).multiply(tmpM3.makeTranslation((p.origin.x - t0.x) * og, (p.origin.y - t0.y) * og, (p.origin.z - t0.z) * og));
-        const a = p.strike.rad * strikePhase(simT - (st.hit ?? -9), def.tier === 6 ? 1.1 : 0.4);
-        tmpM2.multiply(p.strike.axis === "x" ? tmpM3.makeRotationX(a) : p.strike.axis === "y" ? tmpM3.makeRotationY(a) : tmpM3.makeRotationZ(a));
+        const a = p.strike.rad * strikePhase(strikeAge, strikeTime(def.tier));
+        tmpM2.multiply(strikeRotation(tmpM3, p.strike, a));
       } else if (p.recoil) {
         // canon qui recule : il vise avec sa tourelle (son origine est sur l'axe de celle-ci), part en arrière au
         // tir et revient en batterie
@@ -428,10 +466,10 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         if (k > 0) tmpM2.multiply(tmpM3.makeTranslation(p.recoil.x * k, p.recoil.y * k, p.recoil.z * k));
       } else if (p.bite) {
         // mâchoire ou mandibule : elle s'ouvre au tir ou à la morsure, puis se referme d'un coup sec (render/creatures.ts)
-        biteMatrix(tmpM2, p.bite, p.origin, km.turretAt, st.torso, bitePhase(simT - (st.hit ?? -9)), og);
+        biteMatrix(tmpM2, p.bite, p.origin, km.turretAt, st.torso, bitePhase(strikeAge, km.melee ? strikeTime(def.tier) : BITE_TIME), og);
       } else if (p.breath) {
-        // ventre ou sac qui respire, chaque unité à son rythme (render/creatures.ts)
-        const b = breathScale(simT, id);
+        // ventre ou sac qui respire, chaque unité à son rythme ; poche ou outre qui bat comme un cœur (render/creatures.ts)
+        const b = p.pulse ? pulseScale(simT, id) : breathScale(simT, id);
         tmpM2.multiply(tmpM3.makeScale(b, b, b));
       } else if (p.wheel > 0) {
         // roue : elle tourne avec la distance parcourue
@@ -471,7 +509,10 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       } else if (p.veh && VEH.slot >= 0) vehiclePivot(tmpM2, p, VEH.slot, st.torso, sc, og);
       else if (role >= ROLE_ARM_D) {
         // bras ou tête d'un bipède : portés par le torse, ils se balancent ou tournent sur eux-mêmes
-        limbMatrix(tmpM2, role, p.origin.x * og, p.origin.y * og, p.origin.z * og, rig!.torso.x * sc, rig!.torso.y * sc, rig!.torso.z * sc, st.torso, BIPED_POSE);
+        const arm = p.barrel ?? p.origin;
+        limbMatrix(tmpM2, role, arm.x * og, arm.y * og, arm.z * og, rig!.torso.x * sc, rig!.torso.y * sc, rig!.torso.z * sc, st.torso, BIPED_POSE);
+        // barillet de sulfateuse : porté par son bras, il tourne sur son axe
+        if (p.barrel) tmpM2.multiply(tmpM3.makeTranslation((p.origin.x - arm.x) * og, (p.origin.y - arm.y) * og, (p.origin.z - arm.z) * og)).multiply(tmpM3.makeRotationZ(st.spinA ?? 0));
       } else if (!p.fixed) tmpM2.multiply(tmpM3.makeRotationY(p.spin ? (simT * 1000) / (p.cond ? 400 : 80) : st.torso));
       // haut du corps d'un bipède : il penche, tourne, recule au tir et respire autour de la taille
       if (role > 0) tmpM2.premultiply(UPPER);

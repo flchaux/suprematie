@@ -524,6 +524,7 @@ fn splash_damage_spares_the_nest_being_tamed_and_its_calm_horde() {
 /// Transhumant (joueur 0) avec un gisement de fer tout près d'un chenillard foreuse.
 fn nomads() -> (World, usize, usize) {
     let mut w = game(RACE_TRANSH, RACE_INDUS);
+    crate::ancrage::legacy_start(&mut w, 0);
     // (le chariot de départ de l'Arche, qui croise les chenillards, est mis de côté : ces tests mesurent des positions)
     let start_carts: Vec<usize> = (0..w.units.alive.len()).filter(|&c| w.units.alive[c] && w.units.kind[c] == U_T_CART).collect();
     for c in start_carts {
@@ -536,14 +537,14 @@ fn nomads() -> (World, usize, usize) {
     (w, s, k)
 }
 
+/// Les Transhumants partent avec leur Arche seule, déployée (voir ancrage_tests), et vingt relevés.
 #[test]
-fn transhumants_start_with_their_chenillards() {
+fn transhumants_start_with_their_ark_alone() {
     let w = game(RACE_TRANSH, RACE_INDUS);
-    for k in [U_CH_GENERATOR, U_CH_DRILL, U_CH_FURNACE, U_CH_HOLD, U_CH_ASSEMBLER, U_CH_WORKSHOP] {
-        assert!(find_unit(&w, 0, k).is_some(), "chenillard {}", udef(k).key);
+    for k in [U_CH_DRILL, U_CH_FURNACE, U_CH_HOLD, U_CH_ASSEMBLER, U_CH_GENERATOR, U_CH_WORKSHOP] {
+        assert!(find_unit(&w, 0, k).is_none(), "chenillard {}", udef(k).key);
     }
-    let g = find_unit(&w, 0, U_CH_GENERATOR).unwrap();
-    assert_eq!(w.units.cold[g].pack_fuel, START_FUEL_UNITS * FUEL_HYDROCARBON);
+    assert_eq!(find_building(&w, 0, B_ARK_DOCK).map(|b| w.buildings[b].size()), Some((4, 4)), "l'Arche déployée");
     assert_eq!(w.players[0].purse[RELEVES as usize], 20);
 }
 
@@ -658,6 +659,8 @@ fn exploration_and_labs_give_releves() {
 #[test]
 fn transhumant_start_stock_rides_in_the_hold_and_v3_reserve_converts() {
     let mut w = game(RACE_TRANSH, RACE_INDUS);
+    // (départ d'avant l'Arche déployée : le stock dans le chenillard soute)
+    crate::ancrage::legacy_start(&mut w, 0);
     let h = find_unit(&w, 0, U_CH_HOLD).unwrap();
     assert_eq!(crate::drones::has(&w.units.cold[h].hold, IRON_PLATE), 300, "stock de départ à bord");
     assert_eq!(w.stock(0, IRON_PLATE), 300);
@@ -675,6 +678,7 @@ fn transhumant_start_stock_rides_in_the_hold_and_v3_reserve_converts() {
 #[test]
 fn a_drill_sent_to_a_deposit_rolls_there_and_deploys_on_it() {
     let mut w = game(RACE_TRANSH, RACE_INDUS);
+    crate::ancrage::legacy_start(&mut w, 0);
     let s = find_unit(&w, 0, U_CH_DRILL).unwrap();
     let (tx, ty) = (w.units.x[s] / TILE, w.units.y[s] / TILE);
     flatten(&mut w, tx - 4, ty - 4, tx + 20, ty + 6);
@@ -801,6 +805,7 @@ fn a_drill_feeds_its_neighbours_on_every_side() {
 /// sens de ce terrain (+1 vers l'est, -1 vers l'ouest).
 fn camp() -> (World, usize, i32) {
     let mut w = game(RACE_TRANSH, RACE_INDUS);
+    crate::ancrage::legacy_start(&mut w, 0);
     let g = find_unit(&w, 0, U_CH_GENERATOR).unwrap();
     let (tx, ty) = (w.units.x[g] / TILE, w.units.y[g] / TILE);
     let sx = if tx < w.map.w / 2 { 1 } else { -1 };
@@ -961,6 +966,7 @@ fn recipe(key: &str) -> u8 {
 /// en stock ; renvoie la soute et le sens du terrain.
 fn hold_camp() -> (World, usize, i32) {
     let mut w = game(RACE_TRANSH, RACE_INDUS);
+    crate::ancrage::legacy_start(&mut w, 0);
     let h = find_unit(&w, 0, U_CH_HOLD).unwrap();
     let (tx, ty) = (w.units.x[h] / TILE, w.units.y[h] / TILE);
     let sx = if tx < w.map.w / 2 { 1 } else { -1 };

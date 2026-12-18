@@ -30,7 +30,7 @@ let BOREHOLE = -1;
 let WELL = -1;
 
 export function drawWells(e: Entities, ctx: FrameCtx): void {
-  const { f, buf, me, spectator, strategic } = ctx;
+  const { f, buf, me, spectator, strategic, flat } = ctx;
   if (kindsOf !== e.data) {
     kindsOf = e.data;
     BOREHOLE = e.data.buildings.findIndex((b) => b.key === "borehole");
@@ -38,7 +38,7 @@ export function drawWells(e: Entities, ctx: FrameCtx): void {
   }
   let nr = 0;
   let nw = 0;
-  if (!strategic && BOREHOLE >= 0) {
+  if (!strategic && !flat && BOREHOLE >= 0) {
     let o = f.buildingOff;
     for (let i = 0; i < f.nBuildings && nr < WELLS_MAX; i++, o += BUILDING_WORDS) {
       const kind = buf[o + 1] & 0xff;

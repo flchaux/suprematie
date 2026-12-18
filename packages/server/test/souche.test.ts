@@ -247,8 +247,9 @@ describe("bot de la Souche", () => {
     view.tick = 40 * 1200;
     face(g, ai, view);
     const set = (k: number) => setTech(ai.me, k);
-    // les recherches des géants sont dans la liste de la personnalité, après tout le reste
-    expect(SOUCHE_PERSONAS.tech.research.slice(-8)).toEqual(expect.arrayContaining(["s_pounders", "s_worms", "s_hives"]));
+    // les recherches des géants sont dans la liste de la personnalité, après tout le reste (puis Chimères, la dernière)
+    expect(SOUCHE_PERSONAS.tech.research.slice(-11, -1)).toEqual(expect.arrayContaining(["s_pounders", "s_worms", "s_hives", "s_ichneumons", "s_medusas"]));
+    expect(SOUCHE_PERSONAS.tech.research.at(-1)).toBe("s_chimeras");
     for (const k of ["s_pounders", "s_worms", "s_hives"]) expect(prereqOk(ai, t[k]), k).toBe(false);
     // poids d'armée : les pilonneurs ; fouisseurs et matrones seulement une fois leur forme géante recherchée
     const before = soucheWeights(ai);

@@ -5,7 +5,8 @@ use crate::data::*;
 use crate::fixed::TILE;
 use crate::world::*;
 
-pub const HEADER: usize = 19;
+/// En-tête de l'image ; mot 20 : drapeaux de la partie (bit 0 : invasions de tripodes coupées, `Invasion::off`).
+pub const HEADER: usize = 21;
 /// ... + plafond total des dépôts, fragments, EPPZ, race, recherches 64 à 127, réserves de la Souche, entretien en eau
 /// (besoin, apport, secondes de manque), recherches 128 à 255 (quatre mots de 32 bits)
 pub const PLAYER_WORDS: usize = 13 + 4 * NUM_ITEMS + 13 + 2 * (TECH_WORDS - 2);
@@ -14,6 +15,8 @@ pub const CARRIER_WORDS: usize = 5;
 pub const MOD_WORDS: usize = 3;
 /// Mots d'un nuage de fumigènes : x, y (sous-unités), rayon (cases) | joueur << 8, ticks restants | durée << 16.
 pub const SMOKE_WORDS: usize = 4;
+/// Mots d'une unité parasitée par un ichneumon (Souche) : référence, ticks restants | joueur de l'ichneumon << 16.
+pub const PARASITE_WORDS: usize = 2;
 pub const UNIT_WORDS: usize = 9;
 pub const BUILDING_WORDS: usize = 8;
 
@@ -119,7 +122,9 @@ fn unit_words(w: &World, s: usize, out: &mut Vec<i32>) {
     if c.stun > 0 {
         flags |= 8;
     }
-    if c.deployed {
+    // Arche : déployée (drapeau 16) ; elle se déploie, se replie (bits 29 et 30, ci-dessous)
+    let ark = if w.units.kind[s] == crate::data::U_ARK { crate::ameliorations::ark_of(w, s).map(|a| w.arks[a].anchor) } else { None };
+    if c.deployed || ark == Some(crate::ancrage::ST_ANCHORED) {
         flags |= 16;
     }
     if c.shield > 0 && c.shield_down == 0 {
@@ -131,16 +136,20 @@ fn unit_words(w: &World, s: usize, out: &mut Vec<i32>) {
     if !c.cargo.is_empty() {
         flags |= 128;
     }
+    // bit 2 (UF_CHARGING) : aussi l'arme à lancée qui accélère (sulfateuse du colosse ; voir combat::spinning_up)
+    if crate::combat::spinning_up(w, s) {
+        flags |= UF_CHARGING as i32;
+    }
     // bit 27 du mot : camouflé (commando) ; bit 28 : absent des radars ennemis (furtif, brouillé) ;
     // bits 29 et 30 : chenillard des Transhumants qui se déploie, qui se replie (animation des stabilisateurs) ;
     // droïde roulant qui se déplie, transport qui se pose pour débarquer, Porte-faix qui s'agenouille pour charger,
     // débarquer ou au bouton de sa fiche (bit 29) ;
-    // Reine qui s'enracine, qui se déracine ; ver-gouffre qui plonge, qui remonte ;
+    // Reine qui s'enracine, qui se déracine ; ver-gouffre qui plonge, qui remonte ; Arche qui se déploie, qui se replie ;
     // bit 31 : chenillard attelé à une Arche (son timon est dessiné)
     let stealth = (crate::combat::cloaked(w, s) as i32) << 27
         | (crate::combat::radar_stealth(w, s) as i32) << 28
-        | ((matches!(c.pack, crate::transhumants::PACK_DEPLOYING | crate::essaim::Q_ROOTING | crate::essaim::W_DIVING) || (is_roll_droid(w.units.kind[s]) && !c.deployed && c.timer > 0) || crate::units::kneeling(w, s)) as i32) << 29
-        | (matches!(c.pack, crate::transhumants::PACK_FOLDING | crate::essaim::Q_UPROOTING | crate::essaim::W_RISING) as i32) << 30
+        | ((matches!(c.pack, crate::transhumants::PACK_DEPLOYING | crate::essaim::Q_ROOTING | crate::essaim::W_DIVING) || (is_roll_droid(w.units.kind[s]) && !c.deployed && c.timer > 0) || crate::units::kneeling(w, s) || ark == Some(crate::ancrage::ST_ANCHORING)) as i32) << 29
+        | ((matches!(c.pack, crate::transhumants::PACK_FOLDING | crate::essaim::Q_UPROOTING | crate::essaim::W_RISING) || ark == Some(crate::ancrage::ST_LIFTING)) as i32) << 30
         | (crate::convoi::towed_by(w, s).is_some() as i32) << 31;
     let aux = match c.orders.first() {
         Some(o) => {
@@ -160,6 +169,7 @@ fn unit_words(w: &World, s: usize, out: &mut Vec<i32>) {
                 Order::DeployAt { x, y, .. } => (x, y),
                 Order::LayMines { bx, by, .. } => (bx, by),
                 Order::PlantBeacon { x, y } => (x * TILE + TILE / 2, y * TILE + TILE / 2),
+                Order::Fuse { x, y } => (x, y),
                 Order::Deliver { item } => crate::drones::deliver_target(w, s, item).map_or((w.units.x[s], w.units.y[s]), |(_, st)| st.pos(w)),
             };
             ((tx / TILE) & 0xfff) | (((ty / TILE) & 0xfff) << 12) | ((o.code() as i32) << 24)
@@ -243,6 +253,12 @@ fn building_words(w: &World, b: usize, broods: &[(u32, u32)], out: &mut Vec<i32>
                 }
             }
             BClass::Extractor if bb.out >= 5 => flags |= 64,
+            // extracteur sur un geyser : son gaz ne va à aucune centrale géothermique (sortie bloquée ; gaz.rs)
+            BClass::Extractor if crate::gaz::is_gas_well(bb) => {
+                if crate::gaz::well_unused(w, b) {
+                    flags |= 64;
+                }
+            }
             // gisement de minerai vide (gisements.rs) : entrée manquante, marquée « gisement épuisé » (croix rouge)
             BClass::Extractor if crate::gisements::rate_of(w, b) == 0 => {
                 flags |= 32;
@@ -267,6 +283,8 @@ fn building_words(w: &World, b: usize, broods: &[(u32, u32)], out: &mut Vec<i32>
                     if u.litter > 0 {
                         if bb.net == 0 {
                             flags |= 32;
+                        } else if k == U_SYLVAN && crate::sylve::count(w, bb.owner) >= crate::sylve::SYLVAN_MAX {
+                            flags |= 64;
                         }
                     } else if let Some(c) = u.cost.iter().find(|c| crate::buildings::factory_has(bb, c.0) < c.1 * batch(k)) {
                         flags |= 32;
@@ -286,6 +304,12 @@ fn building_words(w: &World, b: usize, broods: &[(u32, u32)], out: &mut Vec<i32>
             BClass::Organ if bb.kind == B_GANGLION && !bb.working && bb.net != 0 => {
                 flags |= 32;
                 missing = SEVE as i32 + 1;
+            }
+            // centrale géothermique sans gaz : ni geyser sous elle, ni extracteur relié par des tuyaux (gaz.rs)
+            BClass::Power if bb.kind == B_GEOTHERMAL => {
+                if crate::gaz::plant_starved(w, b) {
+                    flags |= 32;
+                }
             }
             BClass::Power if bb.fuel <= 0 && !crate::buildings::no_fuel(bb) => flags |= 32,
             _ => {}
@@ -339,7 +363,13 @@ fn building_words(w: &World, b: usize, broods: &[(u32, u32)], out: &mut Vec<i32>
             } else {
                 0
             };
-            (front | (total & 0xffff) << 8 | brood, pr)
+            // Sylve déracinée : ce qu'elle a laissé dépérit (bit 31), avancement du dépérissement (‰) au lieu de la file
+            if crate::sylve::withering(bb) {
+                let done = (crate::sylve::WITHER_TICKS - bb.charge.min(crate::sylve::WITHER_TICKS)) as u64 * 1000 / crate::sylve::WITHER_TICKS as u64;
+                (brood | 1 << 31, done as i32)
+            } else {
+                (front | (total & 0xffff) << 8 | brood, pr)
+            }
         }
         BClass::Turret => (bb.turret as i32, 0),
         // bras : main, phase, minuterie ; dans aux2, rotation (quarts de tour, bits 0-1) et réglage sur le surplus (bit 8)
@@ -436,6 +466,7 @@ pub fn render_pinned(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32,
     out[0] = 1;
     out[1] = w.tick as i32;
     out[2] = w.players.len() as i32;
+    out[20] = w.nature.invasion.off as i32;
     player_block(w, &mut out);
     // unités : toutes (pour la minicarte et les icônes), sauf les unités ennemies furtives que
     // l'équipe du joueur ne repère pas (commando camouflé, unité brouillée ou furtive vue au seul radar)
@@ -616,12 +647,24 @@ pub fn render_pinned(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32,
             push(w.building_ref(b), bb.mods, bb.mod_job);
         }
     }
+    // Souche : traits des cocons et des Chimères (pièces de leur modèle), dans la même liste (chimere::view_words)
+    nm += crate::chimere::view_words(w, &mut out);
     out[15] = nm;
     // Transhumants : nuages de fumigènes (tous : la fumée se voit ; le client les montre là où il voit)
     for c in &w.smokes {
         out.extend_from_slice(&[c.x, c.y, crate::guerilla::SMOKE_R | (c.owner as i32) << 8, (c.until.saturating_sub(w.tick) as i32).min(0xffff) | (crate::guerilla::SMOKE_TICKS as i32) << 16]);
     }
     out[18] = w.smokes.len() as i32;
+    // Souche : unités parasitées par un ichneumon (toutes, comme les unités de l'image ; voir essaim::parasitize)
+    let mut npar = 0;
+    for s in 0..w.units.alive.len() {
+        let c = &w.units.cold[s];
+        if w.units.alive[s] && c.carried_by == NONE && c.parasite > w.tick && c.parasite_by > 0 {
+            out.extend_from_slice(&[w.unit_id(s) as i32, ((c.parasite - w.tick).min(0xffff) as i32) | ((c.parasite_by - 1) as i32) << 16]);
+            npar += 1;
+        }
+    }
+    out[19] = npar;
     // Souche : cases d'herbe mangées (le client redemande le sol quand ce nombre change, voir soil::layer)
     out[16] = w.soil_n as i32;
     // Souche : cases terraformées (le client redemande la couche quand ce nombre change, voir biomes::terra_layer)
@@ -797,8 +840,9 @@ pub fn info_building(w: &World, r: u32) -> String {
     let stash = if bb.stash.is_empty() { "[]".to_string() } else { js_list(bb.stash.iter()) };
     // bras : part réglée, part effective (millièmes) et nombre de bras sur la même source
     let (share_eff, takers) = if bb.def().class == crate::data::BClass::Inserter { crate::buildings::share_info(w, b) } else { (1000, 1) };
-    // extracteur : débit (dixièmes d'objet par minute) au niveau d'énergie actuel et à pleine puissance
-    let (extract_now, extract_max) = if bb.def().class == crate::data::BClass::Extractor {
+    // extracteur : débit (dixièmes d'objet par minute) au niveau d'énergie actuel et à pleine puissance ; aucun sur un
+    // geyser (du gaz, pas des objets : voir `gaz`)
+    let (extract_now, extract_max) = if bb.def().class == crate::data::BClass::Extractor && !crate::gaz::is_gas_well(bb) {
         let mult = w.players[bb.owner as usize].res_mult.max(0) as u64;
         let per = |s: u64| (1200 * 10 * s * mult / (30 * crate::buildings::RECIPE_SCALE as u64)) as i32;
         // niveau d'amélioration : même multiplicateur que tick_extractor
@@ -862,8 +906,8 @@ pub fn info_building(w: &World, r: u32) -> String {
         None => "null".to_string(),
     };
     format!(
-        "{{\"belt\":{},\"nest\":{},\"kind\":{},\"owner\":{},\"hp\":{},\"build\":{},\"recipe\":{},\"inv\":{},\"out\":{},\"queue\":{},\"repeat\":{},\"net\":{},\"sat\":{},\"working\":{},\"link\":{},\"ammo\":{},\"charge\":{},\"enabled\":{},\"shield\":{},\"cooldown\":{},\"tech\":{},\"progress\":{},\"stalled\":{},\"paid\":{},\"stash\":{},\"carriers\":{},\"share\":{},\"shareEff\":{},\"takers\":{},\"extractNow\":{},\"extractMax\":{},\"level\":{},\"upgrade\":{},\"filters\":{},\"depots\":{},\"flow\":{},\"flowMax\":{},\"turn\":{},\"lot\":{},\"fuel\":{},\"fuelTank\":{},\"genOut\":{},\"twins\":{},\"split\":{},\"clock\":{},\"shards\":{},\"clockable\":{},\"clockPower\":{},\"purity\":{},\"ruin\":{},\"missing\":{},\"storeCap\":{},\"drones\":{},\"reach\":{},\"relayNet\":{},\"kwMax\":{},\"feeds\":{},\"prio\":{},\"prioOk\":{},\"prioWhy\":{},\"fuelPower\":{}{}{}{}}}",
-        belt, nest, bb.kind, bb.owner, bb.hp, bb.build, bb.recipe, js_list(bb.inv.iter()), bb.out, q, bb.repeat, bb.net, sat, bb.working, bb.link as i32, bb.ammo, bb.charge, bb.enabled, bb.shield, bb.cooldown, bb.tech, bb.progress, bb.stalled, js_list(bb.paid.iter()), stash, carriers, bb.share, share_eff, takers, extract_now, extract_max, bb.level, upgrade_permille(bb), js_list(bb.filters.iter()), depots, crate::buildings::flow_per_min(bb, w.tick), crate::buildings::flow_max(w, b), crate::buildings::arm_turn(bb), bb.lot, bb.fuel, crate::buildings::tank_of(bb), crate::buildings::gen_output(w, b), twins, bb.split, crate::buildings::clock_of(bb), bb.shards, crate::buildings::clockable(bb), crate::buildings::clock_power(bb), if bb.def().deposit != 0 { crate::buildings::purity_of(bb) } else { 0 }, crate::nature::ruin_info(w, b), missing, store_cap, drones, reach, relay, crate::buildings::power_need(bb), js_list(crate::buildings::input_feeds(w, b).iter()), bb.prio, crate::priorite::settable(bb), crate::priorite::why(w, b), crate::buildings::fuel_power_state(w, b), well_info(w, b), race_info(w, b), arm_info(w, b)
+        "{{\"belt\":{},\"nest\":{},\"kind\":{},\"owner\":{},\"hp\":{},\"build\":{},\"recipe\":{},\"inv\":{},\"out\":{},\"queue\":{},\"repeat\":{},\"net\":{},\"sat\":{},\"working\":{},\"link\":{},\"ammo\":{},\"charge\":{},\"enabled\":{},\"shield\":{},\"cooldown\":{},\"tech\":{},\"progress\":{},\"stalled\":{},\"paid\":{},\"stash\":{},\"carriers\":{},\"share\":{},\"shareEff\":{},\"takers\":{},\"extractNow\":{},\"extractMax\":{},\"level\":{},\"upgrade\":{},\"filters\":{},\"depots\":{},\"flow\":{},\"flowMax\":{},\"turn\":{},\"lot\":{},\"fuel\":{},\"fuelTank\":{},\"genOut\":{},\"twins\":{},\"split\":{},\"clock\":{},\"shards\":{},\"clockable\":{},\"clockPower\":{},\"purity\":{},\"ruin\":{},\"missing\":{},\"storeCap\":{},\"drones\":{},\"reach\":{},\"relayNet\":{},\"kwMax\":{},\"feeds\":{},\"prio\":{},\"prioOk\":{},\"prioWhy\":{},\"fuelPower\":{}{}{}{}{}}}",
+        belt, nest, bb.kind, bb.owner, bb.hp, bb.build, bb.recipe, js_list(bb.inv.iter()), bb.out, q, bb.repeat, bb.net, sat, bb.working, bb.link as i32, bb.ammo, bb.charge, bb.enabled, bb.shield, bb.cooldown, bb.tech, bb.progress, bb.stalled, js_list(bb.paid.iter()), stash, carriers, bb.share, share_eff, takers, extract_now, extract_max, bb.level, upgrade_permille(bb), js_list(bb.filters.iter()), depots, crate::buildings::flow_per_min(bb, w.tick), crate::buildings::flow_max(w, b), crate::buildings::arm_turn(bb), bb.lot, bb.fuel, crate::buildings::tank_of(bb), crate::buildings::gen_output(w, b), twins, bb.split, crate::buildings::clock_of(bb), bb.shards, crate::buildings::clockable(bb), crate::buildings::clock_power(bb), if bb.def().deposit != 0 || crate::gaz::on_geyser(bb) { crate::buildings::purity_of(bb) } else { 0 }, crate::nature::ruin_info(w, b), missing, store_cap, drones, reach, relay, crate::buildings::power_need(bb), js_list(crate::buildings::input_feeds(w, b).iter()), bb.prio, crate::priorite::settable(bb), crate::priorite::why(w, b), crate::buildings::fuel_power_state(w, b), well_info(w, b), race_info(w, b), arm_info(w, b), crate::gaz::info(w, b)
     )
 }
 
@@ -1008,7 +1052,7 @@ pub fn info_unit(w: &World, id: u32) -> String {
     let reach = if d.drones > 0 { js_list(crate::drones::in_reach(w, w.units.owner[s], w.units.x[s], w.units.y[s], d.supply * TILE, Some(crate::drones::Store::U(s))).iter()) } else { "[]".into() };
     let drones = w.carriers.iter().filter(|k| k.alive && k.kind == crate::drones::DRONE && k.a == id && k.relay == 0).count();
     format!(
-        "{{\"kind\":{},\"owner\":{},\"hp\":{},\"shield\":{},\"orders\":{},\"cargo\":{},\"cargoKinds\":{},\"deployed\":{},\"ready\":{},\"children\":{},\"xp\":{},\"lvl\":{},\"maxHp\":{},\"cloaked\":{},\"radarStealth\":{},\"harvest\":{},\"hold\":{},\"reach\":{},\"drones\":{},\"loading\":{},\"pack\":{},\"packLeft\":{},\"pickup\":{},\"deliver\":{},\"mods\":{},\"egg\":{},\"soil\":{},\"tame\":{},\"tow\":{},\"morph\":{},\"thirst\":{},\"home\":{},\"requests\":{},\"guerilla\":{}}}",
+        "{{\"kind\":{},\"owner\":{},\"hp\":{},\"shield\":{},\"orders\":{},\"cargo\":{},\"cargoKinds\":{},\"deployed\":{},\"ready\":{},\"children\":{},\"xp\":{},\"lvl\":{},\"maxHp\":{},\"cloaked\":{},\"radarStealth\":{},\"harvest\":{},\"hold\":{},\"reach\":{},\"drones\":{},\"loading\":{},\"pack\":{},\"packLeft\":{},\"pickup\":{},\"deliver\":{},\"mods\":{},\"egg\":{},\"soil\":{},\"tame\":{},\"tow\":{},\"morph\":{},\"thirst\":{},\"home\":{},\"requests\":{},\"guerilla\":{}{}{},\"chimera\":{}}}",
         w.units.kind[s],
         w.units.owner[s],
         w.units.hp[s],
@@ -1052,7 +1096,12 @@ pub fn info_unit(w: &World, id: u32) -> String {
         // demandes de ravitaillement : [objet, quantité, …] (null : l'unité ne peut pas en recevoir)
         if crate::ravitaillement::can_request(w, s) { js_list(c.requests.iter().flat_map(|&(it, n)| [it as u32, n as u32])) } else { "null".into() },
         // Transhumants : mines du chariot mineur, balises du pisteur, recharge des fumigènes (guerilla::info)
-        crate::guerilla::info(w, s)
+        crate::guerilla::info(w, s),
+        // Souche : sangsue (sa cible) ; Sylve errante (place où s'enraciner, Sylves du joueur)
+        crate::sangsue::info(w, s),
+        crate::sylve::unit_info(w, s),
+        // Souche : cocon ou Chimère (traits, sacrifiés), organisme en route vers une fusion (chimere::info)
+        crate::chimere::info(w, s)
     )
 }
 
@@ -1128,6 +1177,8 @@ pub fn map_info(w: &World) -> Vec<i32> {
     for s in &m.spots {
         out.push(if s.purity == 0 { 100 } else { s.purity as i32 });
     }
+    // lacs de lave : nombre de suites, puis (début, longueur) de chaque suite de cases (voir lave::runs)
+    out.extend(crate::lave::runs(m));
     out
 }
 
@@ -1148,6 +1199,7 @@ fn order_point(w: &World, s: usize, o: &Order) -> Option<(i32, i32)> {
         Order::DeployAt { x, y, .. } => Some((x, y)),
         Order::LayMines { ax, ay, .. } => Some((ax, ay)),
         Order::PlantBeacon { x, y } => Some((x * TILE + TILE / 2, y * TILE + TILE / 2)),
+        Order::Fuse { x, y } => Some((x, y)),
         Order::Deliver { item } => crate::drones::deliver_target(w, s, item).map(|(_, st)| st.pos(w)),
     }
 }

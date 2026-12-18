@@ -7,7 +7,7 @@
 // l'écho d'un terrain ouvert (convolution), puis rejoint un bus commun compressé : une grosse bataille
 // reste lisible. Le nombre de voix de combat est plafonné.
 
-import { boomClass, BOOM_MIX, BOOM_NUKE, ORBITAL_MIX, PROJ_DEPLOY, runJob, shotMix, shotSpec, specKey, stepClass, STEP_MIX, type Mix, type SynthJob, type SynthResult } from "./synth.ts";
+import { boomClass, BOOM_MIX, BOOM_NUKE, ORBITAL_MIX, PROJ_DEPLOY, PROJ_ROAR, runJob, shotMix, shotSpec, specKey, stepClass, STEP_MIX, type Mix, type SynthJob, type SynthResult } from "./synth.ts";
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -353,6 +353,9 @@ function voice(buf: AudioBuffer, near: number, pan: number, level: number, wet: 
 /** Son des vérins d'un chenillard des Transhumants (voir sfx.deploy). */
 const DEPLOY_SOUND: WeaponSound = { proj: PROJ_DEPLOY, dmg: 0, aoe: 0, cooldown: 60, salvo: 1, sustain: 0 };
 
+/** Rugissement d'une Chimère qui sort de son cocon (voir sfx.roar). */
+const ROAR_SOUND: WeaponSound = { proj: PROJ_ROAR, dmg: 0, aoe: 0, cooldown: 60, salvo: 1, sustain: 0 };
+
 /** Son de l'éclosion : celui d'un petit crachat (voir sfx.hatch). */
 const HATCH_SOUND: WeaponSound = { proj: 13, dmg: 20, aoe: 0, cooldown: 30, salvo: 1, sustain: 0 };
 let hatchVoice = 0;
@@ -395,6 +398,17 @@ export const sfx = {
     const r = take("s" + specKey(spec), m, { kind: "shot", spec });
     if (!r) return;
     voice(r.buf, near * 0.8, pan, r.gain * 0.6, m.wet, Math.random() * 0.2, 1.25 + 0.3 * Math.random());
+  },
+  /**
+   * Chimère qui sort de son cocon : un rugissement (rare et fort : il s'entend de plus loin qu'un tir). Un seul à la fois.
+   */
+  roar(near: number, pan = 0): void {
+    near = Math.max(near, 0.25);
+    if (volume <= 0 || !throttle("roar", 1500)) return;
+    const spec = shotSpec(ROAR_SOUND);
+    const m = shotMix(spec);
+    const r = take("s" + specKey(spec), m, { kind: "shot", spec });
+    if (r) voice(r.buf, near, pan, r.gain, m.wet, 0, 0.95 + 0.1 * Math.random());
   },
   /**
    * Chenillard des Transhumants qui se déploie ou se replie (`fold`) : vérins, moteur, pieds qui se posent. Discret ;

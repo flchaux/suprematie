@@ -451,6 +451,7 @@ function faceFauna(mine: [number, number][], beasts: [number, number][], level: 
   ai.tick = 20 * 1200;
   ai.enemyIds = [1];
   ai.hostileIds = [1, fauna];
+  ai.faunaIds = [fauna];
   ai.friendIds = [0];
   ai.setupBase();
   ai.intel = intelOf(view, data, map.w, map.h);

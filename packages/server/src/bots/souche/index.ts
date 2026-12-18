@@ -19,7 +19,7 @@ import { terrain, type Terrain } from "./grid.ts";
 import { sowersThink } from "./sowers.ts";
 import { broodThink, broodUpgrades } from "./brood.ts";
 import { soucheResearch } from "./research.ts";
-import { morphThink } from "./morph.ts";
+import { fuseThink, morphThink } from "./morph.ts";
 import { queenThink } from "./queen.ts";
 import { harass } from "./harass.ts";
 import { armyPersona, souchePersona } from "./personas.ts";
@@ -66,6 +66,7 @@ export function soucheThink(ai: SkirmishAI, out: Cmd[]): void {
   if (ai.thinkN % 4 === 1) soucheResearch(ai, S, T, out);
   if (ai.thinkN % 20 === 13) broodUpgrades(ai, S, T, out);
   if (ai.thinkN % 6 === 3) morphThink(ai, S, T, out);
+  if (ai.thinkN % 6 === 3) fuseThink(ai, S, T, out);
   if (ai.thinkN % 30 === 7) leafWater(ai, S, T, out);
   lap("ponte/recherche");
   if (ai.level !== "normal" || ai.thinkN % 2 === 0) {

@@ -1,6 +1,8 @@
 // Ordres des joueurs. Un ordre est un tableau d'entiers [type, ...arguments] ; le relais
 // y ajoute le numéro du joueur et la longueur : [longueur, type, joueur, ...arguments].
 
+import type { UnitDef } from "./data.ts";
+
 export const O = {
   MOVE: 1,
   ATTACK: 2,
@@ -74,6 +76,8 @@ export const O = {
   ARK_QUEUE: 65,
   /** camp de l'Arche : [action (0 replier les modules à portée, 1 les redéployer autour d'elle), n, Arches…] */
   ARK_CAMP: 78,
+  /** déploiement de l'Arche (sim/src/ancrage.rs ; comme DEPLOY, mais sans bascule) : [action (1 déployer, 0 replier), n, Arches…] */
+  ARK_ANCHOR: 95,
   /** déplacer des constructions prévues (fantômes) : [dx, dy (cases), n, puis type, x, y, direction (octet de pose) par plan] */
   MOVE_PLANS: 79,
   /** commandant, ingénieurs : demande de ravitaillement, quantité d'un objet à garder dans la soute (0 : retirer) : [objet, quantité, n, unités…] */
@@ -94,6 +98,12 @@ export const O = {
   SET_SURPLUS: 89,
   /** transport à rampe (Porte-faix) : se baisser, rampe ouverte, ou se relever : [état voulu (1 : posé, 0 : debout), n, unités…] */
   KNEEL: 90,
+  /** administration (menu de l'hôte, F6) : faire apparaître des unités : [type d'unité, joueur propriétaire, x, y (sous-unités), nombre 1 à 50] ; le serveur ne laisse passer que l'hôte */
+  ADMIN_SPAWN: 91,
+  /** administration : détruire des unités ou des bâtiments de n'importe quel joueur : [n, réf.…] */
+  ADMIN_DESTROY: 92,
+  /** administration : invasions de tripodes actives ou coupées pour toute la partie : [1 actives, 0 coupées] */
+  ADMIN_INVASIONS: 94,
   KIT_SET: 67,
   KIT_ACTIVE: 68,
   KIT_APPLY: 69,
@@ -105,6 +115,8 @@ export const O = {
   WATER: 72,
   /** Souche : métamorphose, l'organisme se met en cocon et mûrit en sa forme supérieure : [n, unités…] */
   METAMORPH: 75,
+  /** Souche : fusion en Chimère de trois à cinq organismes vétérans : [n, unités…] (sim/src/chimere.rs) */
+  FUSE: 93,
   /** Industriels : une gare achète un train blindé : [réf. de la gare, réf. de la gare d'arrivée, wagons antiaériens, wagons canons] */
   TRAIN: 73,
   /** Transhumants : épave ramenée par le mécano : [réf. de l'atelier, numéro de l'épave, action (0 réparer, 1 annuler, 2 supprimer)] */
@@ -312,6 +324,10 @@ export function arkBoost(arks: number[]): Cmd {
 export function arkCamp(arks: number[], action: 0 | 1): Cmd {
   return [O.ARK_CAMP, action, arks.length, ...arks.map((x) => x | 0)];
 }
+/** Déployer l'Arche (elle devient un bâtiment et son camp se redéploie) ou la replier (le camp se replie derrière elle). */
+export function arkAnchor(arks: number[], anchor: boolean): Cmd {
+  return [O.ARK_ANCHOR, anchor ? 1 : 0, arks.length, ...arks.map((x) => x | 0)];
+}
 /** File de l'atelier embarqué : `delta` unités de plus (ou de moins). */
 export function arkQueue(ark: number, kind: number, delta: number): Cmd {
   return [O.ARK_QUEUE, ark | 0, kind | 0, delta | 0];
@@ -415,6 +431,10 @@ export function launchSmoke(ids: number[]): Cmd {
 export function metamorph(ids: number[]): Cmd {
   return [O.METAMORPH, ids.length, ...ids.map((x) => x | 0)];
 }
+/** Souche : les organismes vétérans sélectionnés (trois à cinq) se rejoignent et fusionnent en une Chimère. */
+export function fuse(ids: number[]): Cmd {
+  return [O.FUSE, ids.length, ...ids.map((x) => x | 0)];
+}
 export function water(refs: number[], pct: number): Cmd {
   return [O.WATER, Math.max(0, Math.min(200, Math.round(pct))), refs.length, ...refs.map((r) => r | 0)];
 }
@@ -447,6 +467,54 @@ export function cancel(ref: number): Cmd {
 }
 export function surrender(): Cmd {
   return [O.SURRENDER];
+}
+
+/** Nombre d'unités au plus par ordre d'apparition (sim : admin::MAX_SPAWN). */
+export const ADMIN_MAX_SPAWN = 50;
+/** Administration : `n` unités de type `kind` pour le joueur `owner`, en carré autour de (x, y) (sous-unités). */
+export function adminSpawn(kind: number, owner: number, x: number, y: number, n: number): Cmd {
+  return [O.ADMIN_SPAWN, kind | 0, owner | 0, Math.round(x), Math.round(y), Math.max(1, Math.min(ADMIN_MAX_SPAWN, n | 0))];
+}
+/** Administration : détruire des unités ou des bâtiments, de n'importe quel joueur. */
+export function adminDestroy(refs: number[]): Cmd {
+  return [O.ADMIN_DESTROY, refs.length, ...refs.map((r) => r | 0)];
+}
+/** Administration : invasions de tripodes actives (`on`) ou coupées, pour toute la partie (sim : invasion::set_enabled). */
+export function adminInvasions(on: boolean): Cmd {
+  return [O.ADMIN_INVASIONS, on ? 1 : 0];
+}
+/** Ordre d'administration : le serveur ne le laisse passer que de l'hôte de la partie, et l'annonce à tous. */
+export function isAdminCmd(cmd: Cmd): boolean {
+  return cmd[0] === O.ADMIN_SPAWN || cmd[0] === O.ADMIN_DESTROY || cmd[0] === O.ADMIN_INVASIONS;
+}
+/**
+ * Le type d'unité peut-il apparaître seul (sim : admin::spawnable) ? Non pour un œuf, une chrysalide, une tourelle ou
+ * une remorque d'Arche, une voiture de train blindé.
+ */
+export function adminSpawnable(u: UnitDef): boolean {
+  return !u.egg && !u.chrysalis && !u.turret && !u.car && !u.rail;
+}
+/**
+ * Annonce d'un ordre d'administration, montrée à tous les joueurs (« fait apparaître 5 × Char léger pour Alice »),
+ * ou null si l'ordre n'en est pas un.
+ */
+export function adminText(cmd: Cmd, units: UnitDef[], playerName: (slot: number) => string): string | null {
+  if (cmd[0] === O.ADMIN_SPAWN) {
+    const n = Math.max(1, Math.min(ADMIN_MAX_SPAWN, cmd[5] | 0));
+    const name = units[cmd[1]]?.name ?? `unité ${cmd[1]}`;
+    return `fait apparaître ${n} × ${name} pour ${playerName(cmd[2])}`;
+  }
+  if (cmd[0] === O.ADMIN_DESTROY) {
+    const refs = cmd.slice(2, 2 + Math.max(0, cmd[1] | 0));
+    const b = refs.filter(isBuildingRef).length;
+    const u = refs.length - b;
+    const parts = [];
+    if (u > 0) parts.push(`${u} unité${u > 1 ? "s" : ""}`);
+    if (b > 0) parts.push(`${b} bâtiment${b > 1 ? "s" : ""}`);
+    return `détruit ${parts.length ? parts.join(" et ") : "rien"}`;
+  }
+  if (cmd[0] === O.ADMIN_INVASIONS) return cmd[1] ? "rétablit les invasions de tripodes" : "coupe les invasions de tripodes";
+  return null;
 }
 
 /** Ajoute longueur et joueur à un ordre, pour le paquet d'un tick. */

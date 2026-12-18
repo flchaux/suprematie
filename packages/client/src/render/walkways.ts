@@ -1,7 +1,8 @@
 // Passerelles des Transhumants (visuel seulement) : deux bâtiments du même joueur transhumant qui se touchent par
-// un côté (réseau de transfert, voir docs/spec/races.md) sont reliés par une courte passerelle en métal à
-// caillebotis et garde-corps, posée à cheval sur la jonction, centrée sur la partie commune des deux côtés, à
-// hauteur du plancher des modules. Calculées d'après les bâtiments de la trame, refaites seulement quand ils
+// un côté, ou se font face de part et d'autre d'une allée d'une case libre (réseau de transfert, voir
+// docs/spec/races.md), sont reliés par une courte passerelle en métal à caillebotis et garde-corps, posée à cheval
+// sur la jonction (ou enjambant l'allée), centrée sur la partie commune des deux côtés, à hauteur du plancher des
+// modules. Calculées d'après les bâtiments de la trame, refaites seulement quand ils
 // changent (version des bâtiments, ou bâtiments de la zone vue que porte la trame) ; un seul maillage instancié
 // (géométrie fusionnée : position, normale).
 // Celles d'un ennemi suivent le brouillard comme ses bâtiments.
@@ -31,9 +32,10 @@ export interface WalkBuilding {
 }
 
 /**
- * Jonction entre deux bâtiments `a` et `b` (indices dans la liste) : centre (x, z) sur la ligne de contact, longueur
- * de la partie commune des deux côtés, et sens : `axis` 0 si la ligne de contact est parallèle à z (les bâtiments sont
- * côte à côte en x : la passerelle va selon x), 1 si elle est parallèle à x.
+ * Jonction entre deux bâtiments `a` et `b` (indices dans la liste) : centre (x, z) sur la ligne de contact (au milieu
+ * de l'allée s'ils sont séparés par une case : `gap` 1), longueur de la partie commune des deux côtés, et sens : `axis`
+ * 0 si la ligne de contact est parallèle à z (les bâtiments sont côte à côte en x : la passerelle va selon x), 1 si elle
+ * est parallèle à x.
  */
 export interface Junction {
   a: number;
@@ -42,20 +44,23 @@ export interface Junction {
   z: number;
   len: number;
   axis: 0 | 1;
+  gap: 0 | 1;
 }
 
 /**
- * Jonctions entre bâtiments du même joueur qui se touchent par un côté (même partiellement) ; un contact par un coin
- * seulement ne compte pas. Chaque paire une fois, dans l'ordre des bâtiments.
+ * Jonctions entre bâtiments du même joueur qui se touchent par un côté (même partiellement), ou qui se font face de part
+ * et d'autre d'une allée d'une case sans bâtiment (`occupied` : case portant un bâtiment, quel qu'il soit) ; un contact
+ * par un coin seulement ne compte pas. Chaque paire une fois, dans l'ordre des bâtiments.
  */
-export function junctions(bs: readonly WalkBuilding[]): Junction[] {
+export function junctions(bs: readonly WalkBuilding[], occupied: (x: number, z: number) => boolean = () => false): Junction[] {
   const cells = new Map<number, number>();
   const key = (x: number, z: number) => x * 65536 + z;
   bs.forEach((b, i) => {
     for (let z = b.z; z < b.z + b.h; z++) for (let x = b.x; x < b.x + b.w; x++) cells.set(key(x, z), i);
   });
   const out: Junction[] = [];
-  // côté +x puis côté +z de chaque bâtiment : chaque paire n'est vue qu'une fois
+  // côté +x puis côté +z de chaque bâtiment : chaque paire n'est vue qu'une fois ; voisin collé (clé j) ou de
+  // l'autre côté de l'allée (clé j + bs.length)
   const span = new Map<number, [number, number]>();
   for (let i = 0; i < bs.length; i++) {
     const b = bs[i];
@@ -63,16 +68,28 @@ export function junctions(bs: readonly WalkBuilding[]): Junction[] {
       span.clear();
       const n = axis === 0 ? b.h : b.w;
       for (let k = 0; k < n; k++) {
-        const j = axis === 0 ? cells.get(key(b.x + b.w, b.z + k)) : cells.get(key(b.x + k, b.z + b.h));
+        // case collée au côté, puis la suivante
+        const at = (d: number): [number, number] => (axis === 0 ? [b.x + b.w + d, b.z + k] : [b.x + k, b.z + b.h + d]);
+        let [cx, cz] = at(0);
+        let j = cells.get(key(cx, cz));
+        let gap = 0;
+        if (j === undefined && !occupied(cx, cz)) {
+          [cx, cz] = at(1);
+          j = cells.get(key(cx, cz));
+          gap = 1;
+        }
         if (j === undefined || j === i || bs[j].owner !== b.owner) continue;
-        const s = span.get(j);
+        const id = j + gap * bs.length;
+        const s = span.get(id);
         const t = (axis === 0 ? b.z : b.x) + k;
         if (s) s[1] = t + 1;
-        else span.set(j, [t, t + 1]);
+        else span.set(id, [t, t + 1]);
       }
-      for (const [j, [lo, hi]] of span) {
+      for (const [id, [lo, hi]] of span) {
+        const gap = id >= bs.length ? 1 : 0;
+        const j = id - gap * bs.length;
         const mid = (lo + hi) / 2;
-        out.push(axis === 0 ? { a: i, b: j, x: b.x + b.w, z: mid, len: hi - lo, axis } : { a: i, b: j, x: mid, z: b.z + b.h, len: hi - lo, axis });
+        out.push(axis === 0 ? { a: i, b: j, x: b.x + b.w + gap / 2, z: mid, len: hi - lo, axis, gap } : { a: i, b: j, x: mid, z: b.z + b.h + gap / 2, len: hi - lo, axis, gap });
       }
     }
   }
@@ -92,6 +109,22 @@ export function walkBuildings(f: Frame, data: GameData): WalkBuilding[] {
     v.push({ x: buf[o + 2] & 0xffff, z: (buf[o + 2] >>> 16) & 0xffff, w: dir & 1 ? def.h : def.w, h: dir & 1 ? def.w : def.h, owner: (buf[o + 1] >> 8) & 0xff });
   }
   return v;
+}
+
+/** Cases portant un bâtiment de la trame, quel qu'il soit (emprise tournée selon son sens), en clés x × 65536 + z. */
+export function occupiedCells(f: Frame, data: GameData): Set<number> {
+  const buf = f.buf;
+  const out = new Set<number>();
+  let o = f.buildingOff;
+  for (let i = 0; i < f.nBuildings; i++, o += BUILDING_WORDS) {
+    const def = data.buildings[buf[o + 1] & 0xff];
+    if (!def) continue;
+    const dir = (buf[o + 1] >> 16) & 3;
+    const [x0, z0] = [buf[o + 2] & 0xffff, (buf[o + 2] >>> 16) & 0xffff];
+    const [w, h] = dir & 1 ? [def.h, def.w] : [def.w, def.h];
+    for (let z = z0; z < z0 + h; z++) for (let x = x0; x < x0 + w; x++) out.add(x * 65536 + z);
+  }
+  return out;
 }
 
 /** Empreinte des bâtiments d'une trame (références et cases) : change quand la zone vue en montre d'autres. */
@@ -157,7 +190,8 @@ export class Walkways {
   /** Recalcule les passerelles d'après les bâtiments de la trame (seulement quand ils ont changé). */
   private rebuild(f: Frame, data: GameData, map: Parameters<typeof groundHeight>[0]): void {
     const bs = walkBuildings(f, data);
-    const js = junctions(bs);
+    const occ = occupiedCells(f, data);
+    const js = junctions(bs, (x, z) => occ.has(x * 65536 + z));
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const p = new THREE.Vector3();
@@ -168,6 +202,8 @@ export class Walkways {
       if (n >= WALKWAYS_MAX) break;
       q.setFromAxisAngle(up, j.axis === 0 ? 0 : Math.PI / 2);
       p.set(j.x, groundHeight(map, j.x, j.z) + WALK_Y, j.z);
+      // au-dessus d'une allée : une case de plus
+      s.x = WALK_LEN + j.gap;
       m.compose(p, q, s);
       m.toArray(this.mats, n * 16);
       this.at[2 * n] = j.x;
@@ -184,8 +220,8 @@ export class Walkways {
    * seulement là où il est vu, comme ses bâtiments ; aucune en vue stratégique. Rien à faire entre deux trames.
    */
   update(ctx: FrameCtx, data: GameData, map: Parameters<typeof groundHeight>[0]): void {
-    const { f, strategic, seen, teamOf, myTeam } = ctx;
-    if (strategic) {
+    const { f, strategic, flat, seen, teamOf, myTeam } = ctx;
+    if (strategic || flat) {
       this.mesh.count = 0;
       this.frame = null;
       return;

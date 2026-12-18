@@ -167,7 +167,8 @@ pub fn on_terreau(w: &World, owner: u8, x: i32, y: i32, bw: i32, bh: i32) -> boo
 /// Règles de pose propres à la Souche : terreau (sauf graine-mère), nombre de graines-mères ; la couveuse ne se pose
 /// plus (la graine-mère pond).
 pub fn can_place(w: &World, owner: u8, kind: u16, x: i32, y: i32, bw: i32, bh: i32) -> bool {
-    if kind == B_BROOD {
+    // (la Sylve enracinée ne se pose pas : la Sylve devient ce bâtiment en s'enracinant, voir sylve.rs)
+    if kind == B_BROOD || kind == B_SYLVAN {
         return false;
     }
     // forage : n'importe où à terre ; puits posé directement : au bord de l'eau, sur le terreau (sinon sur un forage)
@@ -417,12 +418,13 @@ pub fn is_far_priced(kind: u16) -> bool {
     d.race == RACE_SOUCHE && d.supply > 0 && kind != B_SEED_HEART
 }
 
-/// Emprises (x, y, largeur, hauteur) des graines-mères poussées du joueur ; à défaut, de celles qui poussent.
+/// Emprises (x, y, largeur, hauteur) des graines-mères poussées du joueur (Sylves enracinées comprises : des
+/// graines-mères provisoires) ; à défaut, de celles qui poussent.
 pub fn hearts(w: &World, owner: u8) -> Vec<(i32, i32, i32, i32)> {
     let of = |done: bool| -> Vec<(i32, i32, i32, i32)> {
         w.buildings
             .iter()
-            .filter(|b| b.alive && b.owner == owner && b.kind == B_SEED_HEART && b.complete() == done)
+            .filter(|b| b.alive && b.owner == owner && (b.kind == B_SEED_HEART || crate::sylve::rooted_tree(b)) && b.complete() == done)
             .map(|b| {
                 let (bw, bh) = b.size();
                 (b.x, b.y, bw, bh)
@@ -500,14 +502,7 @@ pub fn grow(w: &mut World, b: usize) {
         return;
     }
     let def = bdef(kind);
-    let mut speed = 2; // tiers : croissance 1,5 fois plus lente qu'un chantier de puissance 10
-    if has(w, owner, T_S_FERTILITY) {
-        speed = 3;
-    }
-    // Reine enracinée : les organes de son réseau poussent plus vite
-    let royal = if w.buildings[b].net != 0 && crate::essaim::royal_net(w, owner) == w.buildings[b].net { crate::essaim::q_grow(w, owner) as u64 } else { 100 };
-    let work = def.build.max(1) as u64 * 20 * 3;
-    let delta = ((GROW_PERIOD as u64 * speed * BUILD_FULL as u64 * w.players[owner as usize].build_mult.max(1) as u64 / 100 * royal / 100) / work).max(1) as u32;
+    let delta = grow_delta(w, b);
     let bb = &w.buildings[b];
     let p2 = (bb.build + delta).min(BUILD_FULL);
     let net = bb.net;
@@ -535,11 +530,44 @@ pub fn grow(w: &mut World, b: usize) {
     }
 }
 
+/// Avancement d'un organe en chantier à chaque passage de `grow` (toutes les GROW_PERIOD ticks), sur BUILD_FULL.
+fn grow_delta(w: &World, b: usize) -> u32 {
+    let (kind, owner) = (w.buildings[b].kind, w.buildings[b].owner);
+    let def = bdef(kind);
+    let mut speed = 2; // tiers : croissance 1,5 fois plus lente qu'un chantier de puissance 10
+    if has(w, owner, T_S_FERTILITY) {
+        speed = 3;
+    }
+    // Reine enracinée : les organes de son réseau poussent plus vite
+    let royal = if w.buildings[b].net != 0 && crate::essaim::royal_net(w, owner) == w.buildings[b].net { crate::essaim::q_grow(w, owner) as u64 } else { 100 };
+    let work = def.build.max(1) as u64 * 20 * 3;
+    ((GROW_PERIOD as u64 * speed * BUILD_FULL as u64 * w.players[owner as usize].build_mult.max(1) as u64 / 100 * royal / 100) / work).max(1) as u32
+}
+
+/// Ce que tire de son réseau un organe en chantier qui pousse, en centièmes par minute, ajouté à `cons` (vue
+/// économique, zone_eco::souche_rates) : son prix (distance comprise) au rythme de `grow`. Rien pour une graine-mère
+/// ou un forage, qui ne poussent pas ainsi.
+pub fn grow_rates(w: &World, b: usize, cons: &mut [u64; NUM_ITEMS]) {
+    let bb = &w.buildings[b];
+    if bb.complete() || bb.kind == B_SEED_HEART || bb.kind == B_BOREHOLE {
+        return;
+    }
+    let delta = grow_delta(w, b) as u64;
+    let far = far_of(bb);
+    for &(it, n) in bdef(bb.kind).cost {
+        cons[it as usize] += far_cost(n, far) as u64 * delta * 100 * 1200 / (GROW_PERIOD as u64 * BUILD_FULL as u64);
+    }
+}
+
 /// Production par seconde d'un organe (sève, sels), en centièmes, aide des semeurs comprise (aide.rs). Celle d'une
 /// frondaison ou d'une racine vient de l'herbe qu'elle mange (distance, concurrence ; voir soil.rs).
 pub fn organ_rate(w: &World, b: usize) -> (i32, i32) {
     let (s, l) = full_rate(w, b);
     let bb = &w.buildings[b];
+    // ce qu'une Sylve déracinée laisse ne produit plus
+    if crate::sylve::withering(bb) {
+        return (0, 0);
+    }
     if !crate::soil::eats(bb.kind) {
         let m = if bb.complete() { crate::aide::mult_now(w, b) as i32 } else { 1000 };
         return (s * m / 1000, l * m / 1000);
@@ -571,6 +599,7 @@ fn rate_of(w: &World, owner: u8, kind: u16, item: u8, pur: i32) -> (i32, i32) {
     let big = if has(w, owner, T_S_BIG_LEAVES) { 150 } else { 100 };
     match kind {
         B_SEED_HEART => (100, 0),
+        B_SYLVAN => (crate::sylve::SYLVAN_SEVE * 100, 0),
         // une case (LEAVES_SEVE) toutes les LEAVES_NOMINAL ticks
         B_LEAVES => (crate::soil::LEAVES_SEVE * 100 * 20 / crate::soil::LEAVES_NOMINAL as i32 * big / 100, 0),
         // une case toutes les ROOT_NOMINAL ticks
@@ -676,11 +705,21 @@ pub fn regen_organs(w: &mut World) {
     if !w.tick.is_multiple_of(ORGAN_PERIOD) || !w.players.iter().any(|p| p.race == RACE_SOUCHE) {
         return;
     }
+    let mut withered: Vec<usize> = Vec::new();
     for i in 0..w.active.len() {
         let b = w.active[i] as usize;
         let bb = &w.buildings[b];
         if bb.alive && bb.complete() && bb.def().race == RACE_SOUCHE && !matches!(bb.def().class, BClass::Organ | BClass::Pylon | BClass::Wall) {
-            if bb.kind == B_SEED_HEART {
+            let kind = bb.kind;
+            // Sylve enracinée : sa sève ; ce qu'elle a laissé en se déracinant dépérit (sans se régénérer)
+            if kind == B_SYLVAN && crate::sylve::second(w, b) {
+                withered.push(b);
+                continue;
+            }
+            if crate::sylve::withering(&w.buildings[b]) {
+                continue;
+            }
+            if kind == B_SEED_HEART {
                 // elle change en prairie le désert et les terres volcaniques autour d'elle
                 crate::biomes::heart_tick(w, b);
                 // sa sève, en centièmes (aide des semeurs comprise) : le reste est gardé dans `charge`
@@ -693,6 +732,9 @@ pub fn regen_organs(w: &mut World) {
             }
             regen_building(w, b);
         }
+    }
+    for b in withered {
+        crate::sylve::wither_away(w, b);
     }
 }
 
@@ -1157,6 +1199,7 @@ pub fn info(w: &World, b: usize) -> String {
     let adapt = match bb.kind {
         B_MATRIX => crate::essaim::adapt_info(w, bb.owner),
         B_BROOD | B_SEED_HEART => crate::ponte::brood_info(w, b),
+        B_SYLVAN => format!("{}{}", crate::ponte::brood_info(w, b), crate::sylve::info(w, b)),
         _ => String::new(),
     };
     // cocon : ticks avant l'ouverture (-1 : pas un cocon, ou encore en croissance)

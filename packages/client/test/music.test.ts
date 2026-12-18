@@ -69,7 +69,12 @@ async function until(t: number) {
   await vi.advanceTimersByTimeAsync(Math.max(0, t * 1000 - (Date.now() - t0)));
 }
 
-const track = (s: Started) => (/theme-transhumants/.test(s.name) ? "T" : /theme-souche/.test(s.name) ? "S" : /theme-industriels/.test(s.name) ? "I" : /theme2/.test(s.name) ? 2 : 1);
+const track = (s: Started) => {
+  const n = s.name;
+  const race = /transhumants/.test(n) ? "T" : /souche/.test(n) ? "S" : /industriels/.test(n) ? "I" : "";
+  if (race) return /combat-/.test(n) ? `${race}!` : /-2\./.test(n) ? `${race}2` : race;
+  return /theme2/.test(n) ? 2 : 1;
+};
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -165,8 +170,8 @@ describe("musique de fond", () => {
     music.setMusicRace(2);
     await until(10.2);
     expect(started.length).toBe(2);
-    for (let i = 2; i < 5; i++) await until(started[i - 1].at + DURATION - 6 - 19);
-    expect(started.map(track)).toEqual([1, "T", 1, 2, "T"]);
+    for (let i = 2; i < 6; i++) await until(started[i - 1].at + DURATION - 6 - 19);
+    expect(started.map(track)).toEqual([1, "T", 1, "T2", 2, "T"]);
   });
 
   it("race connue avant le démarrage : son morceau ouvre la musique", async () => {
@@ -184,5 +189,52 @@ describe("musique de fond", () => {
     await music.startMusic();
     expect(started.length).toBe(0);
     expect(fetched.length).toBe(0);
+  });
+
+  it("deux attaques rapprochées font entrer le combat de la race, qui boucle, puis le calme revient", async () => {
+    const { music } = await load();
+    music.setMusicRace(0);
+    await music.startMusic();
+    expect(started.map(track)).toEqual(["I"]);
+    // le morceau de combat est téléchargé d'avance
+    expect(fetched.some((u) => /combat-industriels/.test(u))).toBe(true);
+    await until(10);
+    // une attaque isolée ne change rien
+    music.musicAttacked(10000);
+    await until(11);
+    expect(started.length).toBe(1);
+    expect(music.musicState().combat).toBe(false);
+    // la seconde, moins de 15 s après : combat, fondu de 3 s
+    await until(14);
+    music.musicAttacked(14000);
+    await until(14.1);
+    expect(started.map(track)).toEqual(["I", "I!"]);
+    expect(started[1].ramps[0]).toEqual([1, started[1].at + 3]);
+    expect(music.musicState().combat).toBe(true);
+    // le combat dure : le morceau de combat reprend à sa fin
+    let last = 0;
+    for (let t = 16; t < 140; t += 10) {
+      await until(t);
+      music.musicAttacked(t * 1000);
+      last = t;
+    }
+    await until(started[1].at + DURATION - 6 - 19);
+    expect(started.map(track)).toEqual(["I", "I!", "I!"]);
+    // 45 s sans attaque : retour au calme, sur le morceau qui suit le dernier calme joué
+    await until(last + 44);
+    expect(music.musicState().combat).toBe(true);
+    await until(last + 45 + 0.5);
+    expect(music.musicState().combat).toBe(false);
+    expect(started.map(track)).toEqual(["I", "I!", "I!", 1]);
+    expect(started[3].ramps[0][1]).toBeCloseTo(started[3].at + 6, 6);
+  });
+
+  it("combat avant que la race soit connue : rien ne change", async () => {
+    const { music } = await load();
+    await music.startMusic();
+    music.musicAttacked(1000);
+    music.musicAttacked(2000);
+    await until(3);
+    expect(started.map(track)).toEqual([1]);
   });
 });

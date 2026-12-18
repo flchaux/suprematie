@@ -2,6 +2,7 @@
 import { BUILD_FULL, setRecipe, type BotBuilding, type Cmd } from "@supreme/shared";
 import { landComponents } from "./land.ts";
 import { newProject, type Project, type SpotState } from "./engineers.ts";
+import { geoKw } from "./geo.ts";
 import type { EngBuilder } from "./builders.ts";
 import type { SkirmishAI } from "./ai.ts";
 
@@ -75,7 +76,7 @@ export function fuelCapacity(ai: SkirmishAI): number {
 /** L'énergie manque et nos puits ne couvrent plus la charge (ils ont faibli, ou des mines sont perdues) : il faut des
  * puits neufs, pas des générateurs de plus (builders.ts). */
 export function fuelWeak(ai: SkirmishAI): boolean {
-  return ai.tick >= 2400 && ai.me.powerProd < ai.me.powerUse * 0.9 && fuelCapacity(ai) < ai.loadAvg;
+  return ai.tick >= 2400 && ai.me.powerProd < ai.me.powerUse * 0.9 && fuelCapacity(ai) + geoKw(ai) < ai.loadAvg;
 }
 
 /** La réserve d'hydrocarbure est restée presque vide ces 30 dernières secondes. */
@@ -155,13 +156,31 @@ export function gensGlued(ai: SkirmishAI, d: BotBuilding): number {
   return n;
 }
 
-/** Notre dépôt achevé le mieux pourvu en combustible (hydrocarbure et carburant, `min` au moins), avec moins de deux générateurs collés. */
+/**
+ * Dépôt dont l'hydrocarbure va à la raffinerie de l'arsenal : celui d'un puits de l'arsenal (airlift.ts), qui lui envoie
+ * tout, et, dès qu'il en a un, celui de l'arsenal. Aucun générateur de la base ne s'y colle.
+ */
+export function arsenalFuelDepot(ai: SkirmishAI, b: BotBuilding): boolean {
+  const exp = ai.lift.exp ?? [];
+  if (!exp.length) return false;
+  const d = ai.arsenal.plan?.depot;
+  if (d && b.x === d[0] && b.y === d[1]) return true;
+  return exp.some((i) => {
+    const s = ai.spots[i];
+    return Math.abs(b.x - s.x) + Math.abs(b.y - s.y) === 2 && (b.x === s.x || b.y === s.y);
+  });
+}
+
+/**
+ * Notre dépôt achevé le mieux pourvu en combustible (hydrocarbure et carburant, `min` au moins), avec moins de deux
+ * générateurs collés ; pas celui d'un puits de l'arsenal ni celui de l'arsenal (`arsenalFuelDepot`).
+ */
 function fuelSource(ai: SkirmishAI, min: number): BotBuilding | null {
   const it = ai.ids.item;
   let best: BotBuilding | null = null;
   let bn = min - 1;
   for (const b of ai.ix.buildingsBy[ai.ctx.slot]) {
-    if (b.kind !== ai.ids.b.depot || b.build < BUILD_FULL || (ai.noFuelDepot.get(b.ref) ?? 0) > ai.tick) continue;
+    if (b.kind !== ai.ids.b.depot || b.build < BUILD_FULL || (ai.noFuelDepot.get(b.ref) ?? 0) > ai.tick || arsenalFuelDepot(ai, b)) continue;
     const d = ai.ctx.sim.infoBuilding(b.ref) as { stash: number[] } | null;
     const n = (d?.stash[it.hydrocarbon] ?? 0) + (d?.stash[it.fuel] ?? 0);
     if (n > bn && gensGlued(ai, b) < 2) {
@@ -247,7 +266,8 @@ export function fuelBuilders(ai: SkirmishAI, L: EngBuilder[]): void {
   // que leurs puits donnent encore ; une de plus si la réserve reste vide
   const n = fuelMineCount(ai);
   const cap = fuelCapacity(ai);
-  const weak = cap < Math.max(1000, (ai.loadAvg * 1000) / 900);
+  // (les centrales géothermiques couvrent leur part de la charge, sans combustible : geo.ts)
+  const weak = cap + geoKw(ai) < Math.max(1000, (ai.loadAvg * 1000) / 900);
   if (ai.debug && ai.thinkN % 120 === 1) ai.log("combustible :", n, "mines,", Math.round(cap), "kW de puits pour", Math.round(ai.loadAvg), "kW de charge, production", ai.me.powerProd, "kW");
   let want = weak ? n + 1 : n;
   // réserve vide : une mine de plus, le temps que la précédente se fasse sentir ; de même quand un générateur voulu
@@ -267,7 +287,7 @@ const MAX_FUEL_MINES = 14;
 const PLANT_DIST = 26;
 
 /** Notre bâtiment producteur d'énergie le plus proche de (x, y) et sa distance (générateurs, centrales, relais). */
-function nearestPower(ai: SkirmishAI, x: number, y: number): { x: number; y: number; d: number; gen: boolean } | null {
+export function nearestPower(ai: SkirmishAI, x: number, y: number): { x: number; y: number; d: number; gen: boolean } | null {
   let best: { x: number; y: number; d: number; gen: boolean } | null = null;
   for (const b of ai.ix.buildingsBy[ai.ctx.slot]) {
     const s = ai.ctx.data.buildings[b.kind];
@@ -356,7 +376,7 @@ function arsenalRefineryAt(ai: SkirmishAI, i: number): { x: number; y: number } 
 }
 
 /** Dépôt achevé collé devant l'extracteur de la mine (sx, sy). */
-function mineDepot(ai: SkirmishAI, sx: number, sy: number): BotBuilding | null {
+export function mineDepot(ai: SkirmishAI, sx: number, sy: number): BotBuilding | null {
   return ai.ix.buildingsBy[ai.ctx.slot].find((b) => b.kind === ai.ids.b.depot && b.build >= BUILD_FULL && Math.abs(b.x - sx) + Math.abs(b.y - sy) === 2 && (b.x === sx || b.y === sy)) ?? null;
 }
 

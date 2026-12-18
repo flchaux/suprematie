@@ -326,6 +326,9 @@ pub enum Order {
     /// pisteur des Transhumants : rouler jusqu'à la case (x, y) et y planter une balise sismique (voir
     /// guerilla::plant_step)
     PlantBeacon { x: i32, y: i32 },
+    /// organisme de la Souche : rejoindre le point (x, y) (sous-unités) d'une fusion en Chimère et y attendre les
+    /// autres (voir chimere.rs)
+    Fuse { x: i32, y: i32 },
 }
 
 impl Order {
@@ -359,6 +362,7 @@ impl Order {
             Order::Gather => 26,
             Order::LayMines { .. } => 27,
             Order::PlantBeacon { .. } => 28,
+            Order::Fuse { .. } => 29,
         }
     }
 }
@@ -424,7 +428,7 @@ impl Ser for Order {
                 by.ser(w);
                 k.ser(w);
             }
-            Order::PlantBeacon { x, y } => {
+            Order::PlantBeacon { x, y } | Order::Fuse { x, y } => {
                 x.ser(w);
                 y.ser(w);
             }
@@ -471,6 +475,7 @@ impl Ser for Order {
             26 => Order::Gather,
             27 => Order::LayMines { ax: i(r), ay: i(r), bx: i(r), by: i(r), k: u16::de(r) },
             28 => Order::PlantBeacon { x: i(r), y: i(r) },
+            29 => Order::Fuse { x: i(r), y: i(r) },
             _ => Order::Enter { target: u(r) },
         }
     }
@@ -573,8 +578,17 @@ pub struct UnitCold {
     /// recharge (ticks) des canons au-delà du deuxième (cuirassé stellaire, Forteresse…), dans l'ordre de
     /// `UnitDef::weapons` ; vide tant qu'aucun n'a tiré (voir combat::gun_cd)
     pub reload: Vec<u16>,
+    /// Souche : ponte d'un ichneumon dans cette unité : tick jusqu'auquel elle est parasitée (0 : jamais) et joueur de
+    /// l'ichneumon + 1 ; morte avant ce tick, elle libère des rongeurs à ce joueur (voir essaim::parasitize)
+    pub parasite: u32,
+    pub parasite_by: u8,
+    /// arme à lancée (sulfateuse du colosse) : ticks de lancée, de 0 (arrêtée) à `WeaponDef::spin` (pleine cadence) ;
+    /// une seule par unité (voir combat::spin_cooldown)
+    pub spin: u16,
+    /// robot de commandement, Arche : tick du dernier coup reçu (régénération hors combat, voir races::commander_regen)
+    pub hurt_at: u32,
 }
-crate::ser_struct!(UnitCold { orders, turret, cooldown, wtarget, stun, shield, shield_down, goal, stuck, best_dist, carried_by, cargo, deployed, timer, parent, children, work, flags, salvo_left, ready_tick, noprog, xp, lvl, last_hit, reveal; since 2: warp; since 3: pack, pack_recipe, pack_fuel; since 4: hold, supply_at; since 5: calm; since 8: mods, mod_job, mod_left; since 11: want; since 12: aboard; since 19: camp; since 24: requests; since 29: stance, post, hit_by, hit_tick; since 30: mines, smoke_at; since 33: reload });
+crate::ser_struct!(UnitCold { orders, turret, cooldown, wtarget, stun, shield, shield_down, goal, stuck, best_dist, carried_by, cargo, deployed, timer, parent, children, work, flags, salvo_left, ready_tick, noprog, xp, lvl, last_hit, reveal; since 2: warp; since 3: pack, pack_recipe, pack_fuel; since 4: hold, supply_at; since 5: calm; since 8: mods, mod_job, mod_left; since 11: want; since 12: aboard; since 19: camp; since 24: requests; since 29: stance, post, hit_by, hit_tick; since 30: mines, smoke_at; since 33: reload; since 35: parasite, parasite_by; since 39: spin; since 40: hurt_at });
 
 /// Niveau de vétérance maximal ; chaque niveau : +10 % de points de vie, +5 % de dégâts.
 pub const MAX_LVL: u8 = 5;
@@ -648,7 +662,7 @@ pub struct Building {
     pub lot: u16,
     /// générateur : combustible en réserve, en kW × ticks (voir FUEL_HYDROCARBON)
     pub fuel: i32,
-    /// générateur : alerte déjà donnée (0 aucune, 1 moins d'une minute, 2 à sec)
+    /// générateur : alerte « à sec » (0 aucune, 1 de nouveau alimenté mais pas encore à moitié plein, 2 donnée)
     pub fuel_alert: u8,
     /// bras : compteur de tour de rôle (ordonnancement à pas pondérés)
     pub pass: u64,
@@ -864,12 +878,16 @@ pub const EV_GAME_OVER: i32 = 16;
 pub const EV_PROMOTED: i32 = 17;
 /// unité donnée à un allié par un portail : x, y, ancien propriétaire, nouveau propriétaire
 pub const EV_GIFT: i32 = 18;
-/// Attaque subie : joueur visé, x, y, 1 si c'est son commandant (au plus un toutes les 2 s par joueur et par type).
+/// Attaque subie : joueur visé, x, y, puis bits : 1 si c'est son commandant, 2 si le coup tombe chez lui (un de ses
+/// bâtiments, ou une de ses unités à HOME_R cases au plus de l'un d'eux ou de l'Arche des Transhumants : voir
+/// `World::at_home`). Au plus un toutes les 2 s par joueur, par type (commandant ou non) et par lieu (chez lui ou
+/// loin) : une offensive lointaine ne retarde pas l'alerte d'une base attaquée.
 pub const EV_ATTACKED: i32 = 19;
+/// Rayon (cases) autour des bâtiments d'un joueur où un coup sur ses unités compte « chez lui » (EV_ATTACKED).
+pub const HOME_R: i32 = 20;
 /// Usine à l'arrêt faute de composants depuis 10 s : joueur, x, y (centre), premier composant manquant.
 pub const EV_FACTORY_STARVED: i32 = 20;
-/// générateur : moins d'une minute de combustible à la charge actuelle [joueur, x, y, type]
-pub const EV_FUEL_LOW: i32 = 41;
+// (41 : ancien EV_FUEL_LOW, « moins d'une minute de combustible », retiré le 15 décembre 2026 ; numéro à ne pas reprendre)
 /// générateur à sec : sa zone s'éteint [joueur, x, y, type]
 pub const EV_FUEL_DRY: i32 = 42;
 /// nid détruit : le joueur a gagné des fragments d'énergie (a : joueur, e : nombre)
@@ -904,6 +922,9 @@ pub struct World {
     /// réseau partout (tests et démos seulement, jamais dans une vraie partie) : un bâtiment hors de toute
     /// zone est quand même alimenté, sans limite
     pub infinite_grid: bool,
+    /// tests seulement (jamais sauvegardé, faux en jeu) : la règle du camp de l'Arche ne s'applique pas, pour les tests
+    /// d'un module qui n'en dépend pas (voir ancrage::rule_on)
+    pub camp_free: bool,
     pub nav: Nav,
     pub winner: i32,
     // ---- dérivé (reconstruit) ----
@@ -932,9 +953,12 @@ pub struct World {
     pub hit_from: (i32, i32),
     /// arme du tir en cours de résolution (réplicateurs : seules certaines armes les blessent) ; 255 : inconnue
     pub hit_weapon: u8,
-    /// prochain tick où un événement « attaque subie » peut être émis, par joueur et par type
-    /// (sortie pour l'interface seulement : ni hachée ni sauvegardée)
+    /// prochain tick où un événement « attaque subie » peut être émis, par joueur, par type (commandant ou non) et
+    /// par lieu (loin, chez lui) (sortie pour l'interface seulement : ni hachée ni sauvegardée)
     pub attack_ev: Vec<u32>,
+    /// tick + 1 de la dernière recherche « chez lui » (`at_home`), par joueur et par type : une au plus par tick
+    /// (sortie pour l'interface seulement : ni hachée ni sauvegardée)
+    pub attack_scan: Vec<u32>,
     /// faune : nids, hordes, expansion (voir nature.rs) ; son joueur caché est le dernier de `players`
     pub nature: crate::nature::Nature,
     /// brouillard de guerre (réglage du salon, tiré de `params`) ; sans lui, chaque équipe voit toute la
@@ -976,12 +1000,18 @@ pub struct World {
     /// Transhumants : réseaux de transfert (dérivés, recalculés quand un de leurs bâtiments apparaît ou disparaît ;
     /// voir transfert.rs)
     pub tnets: crate::transfert::TNets,
+    /// réseaux de gaz (tuyaux, extracteurs sur un geyser, centrales géothermiques ; dérivés, recalculés quand l'un
+    /// d'eux est posé, achevé ou retiré ; voir gaz.rs)
+    pub gas: crate::gaz::GasNets,
     /// Transhumants : épaves ramenées par les mécanos, gardées dans les ateliers (dans l'ordre d'arrivée), et numéro
     /// de la prochaine (voir mecano.rs)
     pub hulks: Vec<crate::mecano::Hulk>,
     pub hulk_seq: u32,
     /// Transhumants : nuages de fumigènes, par fin croissante (voir guerilla.rs ; sauvegardés, format 30)
     pub smokes: Vec<crate::guerilla::Smoke>,
+    /// Souche : fusions en Chimère (rassemblements, cocons, Chimères nées), par création (voir chimere.rs ; sauvegardées,
+    /// format 37)
+    pub chimeras: Vec<crate::chimere::Chimera>,
 }
 
 impl World {
@@ -1003,6 +1033,11 @@ impl World {
         let mut biomes = crate::biomes::Biomes::compute(&map);
         if let Some(id) = drawn {
             crate::cartes::fold_biomes(&mut biomes, id, seed, size, np);
+        }
+        // lacs de lave : d'après la carte et ses biomes (repliés pour une carte dessinée), avant la navigation
+        match drawn {
+            Some(id) => crate::cartes::place_lava(&mut map, &biomes, id, seed, size, np),
+            None => crate::lave::place(&mut map, &biomes, seed, None),
         }
         // emplacements : un par joueur, après les races (numéro de son départ sur l'anneau) ; absents, ou pas une
         // permutation (anciennes parties) : le joueur i part du i-ème départ. Après les biomes, qui dépendent de
@@ -1080,6 +1115,7 @@ impl World {
             nets: vec![Net::default()],
             power_dirty: true,
             infinite_grid: false,
+            camp_free: false,
             nav,
             winner: -1,
             vis: vec![vec![0u8; (vis_w * vis_w) as usize]; n_teams as usize],
@@ -1099,6 +1135,7 @@ impl World {
             hit_from: (i32::MIN, 0),
             hit_weapon: 255,
             attack_ev: Vec::new(),
+            attack_scan: Vec::new(),
             nature,
             fog,
             wear: Vec::new(),
@@ -1118,9 +1155,11 @@ impl World {
             arks: Vec::new(),
             flock: Vec::new(),
             tnets: crate::transfert::TNets { dirty: true, ..Default::default() },
+            gas: crate::gaz::GasNets { dirty: true, ..Default::default() },
             hulks: Vec::new(),
             hulk_seq: 0,
             smokes: Vec::new(),
+            chimeras: Vec::new(),
         };
         w.wear = vec![0; w.map.spots.len()];
         for p in 0..np {
@@ -1167,21 +1206,68 @@ impl World {
         self.players.get(p as usize).map(|x| x.team).unwrap_or(255)
     }
 
-    /// Signale une attaque subie par `owner` (au plus un événement toutes les 2 s par joueur et par type).
-    pub fn note_attacked(&mut self, owner: u8, attacker: u8, x: i32, y: i32, commander: bool) {
+    /// Signale une attaque subie par `owner` en (x, y) (sous-unités) : sur un de ses bâtiments (`building`) ou une de
+    /// ses unités (`commander` : son commandant). Au plus un événement toutes les 2 s par joueur, par type et par lieu
+    /// (chez lui ou loin, voir EV_ATTACKED). Une unité touchée demande de chercher un bâtiment proche (`at_home`) :
+    /// une recherche au plus par tick, par joueur et par type ; un coup qui n'en a pas eu attend le suivant.
+    pub fn note_attacked(&mut self, owner: u8, attacker: u8, x: i32, y: i32, commander: bool, building: bool) {
         let np = self.players.len();
         if attacker as usize >= np || owner as usize >= np || self.team_of(attacker) == self.team_of(owner) {
             return;
         }
-        if self.attack_ev.len() < np * 2 {
-            self.attack_ev.resize(np * 2, 0);
+        if self.attack_ev.len() < np * 4 {
+            self.attack_ev.resize(np * 4, 0);
+            self.attack_scan.resize(np * 2, 0);
         }
-        let k = owner as usize * 2 + commander as usize;
+        let t = owner as usize * 2 + commander as usize;
+        let (away_open, home_open) = (self.tick >= self.attack_ev[t * 2], self.tick >= self.attack_ev[t * 2 + 1]);
+        let home = if building {
+            true
+        } else {
+            if !away_open && !home_open || self.attack_scan[t] == self.tick + 1 {
+                return;
+            }
+            self.attack_scan[t] = self.tick + 1;
+            self.at_home(owner, x, y)
+        };
+        let k = t * 2 + home as usize;
         if self.tick < self.attack_ev[k] {
             return;
         }
         self.attack_ev[k] = self.tick + 40;
-        self.ev(EV_ATTACKED, owner as i32, x, y, commander as i32);
+        self.ev(EV_ATTACKED, owner as i32, x, y, commander as i32 | (home as i32) << 1);
+    }
+
+    /// Le point (x, y) (sous-unités) est-il chez `owner` : à HOME_R cases au plus d'un de ses bâtiments (au sol ; une
+    /// case sur deux est regardée, dans un carré), ou de son Arche s'il est des Transhumants (sa base se déplace) ?
+    pub fn at_home(&self, owner: u8, x: i32, y: i32) -> bool {
+        let pl = &self.players[owner as usize];
+        if pl.race == RACE_TRANSH {
+            if let Some(a) = self.unit(pl.commander) {
+                let r = HOME_R as i64 * TILE as i64;
+                let (dx, dy) = ((self.units.x[a] - x) as i64, (self.units.y[a] - y) as i64);
+                if dx * dx + dy * dy <= r * r {
+                    return true;
+                }
+            }
+        }
+        let (tx, ty) = (x.div_euclid(TILE), y.div_euclid(TILE));
+        let m = &self.map;
+        let mine = |o: u32| o != 0 && self.buildings.get(o as usize - 1).is_some_and(|b| b.alive && b.owner == owner);
+        for cy in (ty - HOME_R..=ty + HOME_R).step_by(2) {
+            if cy < 0 || cy >= m.h {
+                continue;
+            }
+            for cx in (tx - HOME_R..=tx + HOME_R).step_by(2) {
+                if cx < 0 || cx >= m.w {
+                    continue;
+                }
+                if mine(m.occ[m.idx(cx, cy)]) {
+                    return true;
+                }
+            }
+        }
+        false
     }
 
     pub fn ev(&mut self, a: i32, b: i32, c: i32, d: i32, e: i32) {
@@ -1306,7 +1392,9 @@ impl World {
     /// Points de vie maximum d'une unité (vétérance comprise).
     #[inline]
     pub fn max_hp(&self, s: usize) -> i32 {
-        let base = udef(self.units.kind[s]).hp * (100 + 10 * self.units.cold[s].lvl as i32) / 100;
+        // (Chimère de la Souche : ses points de vie viennent de sa fusion)
+        let hp = if self.units.kind[s] == U_CHIMERA { crate::chimere::base_hp(self, s) } else { udef(self.units.kind[s]).hp };
+        let base = hp * (100 + 10 * self.units.cold[s].lvl as i32) / 100;
         let m = self.race_hp_mult(self.units.owner[s], self.units.kind[s]);
         if m == 1000 {
             base
@@ -1334,6 +1422,11 @@ impl World {
     pub fn add_wreck(&mut self, x: i32, y: i32, cost: &[(u8, u16)], size: u8, model: u16, rot: u16, salvage: bool) -> Option<usize> {
         let (iron, steel) = wreck_value(cost);
         if iron + steel <= 0 {
+            return None;
+        }
+        // une épave tombée dans la lave y fond (voir lave.rs)
+        let (tx, ty) = (x.div_euclid(TILE), y.div_euclid(TILE));
+        if self.map.inside(tx, ty) && self.map.is_lava(self.map.idx(tx, ty)) {
             return None;
         }
         // un débris tout proche absorbe le nouveau (moins de débris sur un champ de bataille)
@@ -1416,6 +1509,8 @@ impl World {
         crate::troupeau::begin_tick(self);
         crate::units::update_units(self);
         crate::essaim::update_units(self);
+        crate::sangsue::update(self);
+        crate::chimere::update(self);
         crate::souche::regen_organs(self);
         crate::transhumants::update(self);
         crate::mecano::update(self);
@@ -1426,6 +1521,8 @@ impl World {
         crate::combat::cleanup_dead(self);
         crate::flow::process_dirty(self);
         crate::transfert::ensure(self);
+        // réseaux de gaz à jour pour l'affichage (fiche, icônes de diagnostic) ; dérivés, sans effet sur la partie
+        crate::gaz::ensure(self);
         if self.tick.is_multiple_of(10) {
             self.update_vis_all();
         }
@@ -1477,6 +1574,10 @@ impl World {
                 // posture de combat (Feu à volonté : rien d'ajouté, hash inchangé)
                 if u.cold[s].stance != 0 {
                     h.add(u.cold[s].stance as u64 | 1 << 48);
+                }
+                // ponte d'un ichneumon (hash inchangé sans elle)
+                if u.cold[s].parasite != 0 {
+                    h.add(u.cold[s].parasite as u64 | (u.cold[s].parasite_by as u64) << 32 | 1 << 44);
                 }
                 // chenillard : navettes ou file à bord
                 for &(a, b) in &u.cold[s].aboard {

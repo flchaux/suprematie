@@ -757,6 +757,38 @@ function spit(sr: number, rng: Rng): Float32Array {
  * de la Souche) et vérins d'un chenillard des Transhumants qui se déploie ou se replie. */
 export const PROJ_MANDIBLE = 100;
 export const PROJ_DEPLOY = 101;
+/** Rugissement d'une Chimère qui sort de son cocon (pas une arme : voir sfx.roar). */
+export const PROJ_ROAR = 102;
+
+/**
+ * Rugissement de bête géante (2,4 s) : deux voix rauques très graves, désaccordées, qui montent puis retombent,
+ * hachées d'une modulation lente (le grondement de la gorge), filtrées par trois formants qui s'assombrissent ; souffle
+ * de gueule, infra-grave qui tremble, saturation.
+ */
+function roar(sr: number, rng: Rng): Float32Array {
+  const dur = 2.4;
+  const o = new Float32Array(Math.ceil(dur * sr));
+  const src = new Float32Array(o.length);
+  const p = rng.range(0.92, 1.08);
+  const w = wobble(rng, 9, dur);
+  const g = wobble(rng, 31, dur);
+  // contour : montée en 0,3 s, tenue, retombée grave à la fin
+  const pitch = (t: number) => (52 + 26 * Math.min(1, t / 0.3) - 34 * Math.max(0, (t - 1.2) / 1.2) ** 1.5) * p * (0.94 + 0.12 * w(t));
+  const rough = (t: number) => 0.55 + 0.45 * g(t);
+  for (const [k, gain] of [[1, 1], [1.013, 0.8], [2.006, 0.35]] as [number, number][]) {
+    toneLayer(src, sr, { f0: 0, fn: (t) => pitch(t) * k, shape: "saw", attack: 0.12, hold: 1.25, tau: 0.32, gain, am: rough });
+  }
+  noiseLayer(src, sr, rng, { mode: "bp", f: (t) => 1500 - 500 * Math.min(1, t / 2), q: 0.9, color: "pink", attack: 0.1, hold: 1.2, tau: 0.35, gain: 0.5 });
+  for (const [f, q, gn] of [[420, 4, 1], [950, 5, 0.75], [2300, 6, 0.35]] as [number, number, number][]) {
+    const y = svf(src, sr, "bp", (t: number) => f * p * (1.08 - 0.2 * Math.min(1, t / dur)), q);
+    for (let i = 0; i < o.length; i++) o[i] += y[i] * gn * 2.4;
+  }
+  // infra-grave qui tremble, souffle de la gueule qui se referme
+  toneLayer(o, sr, { f0: 0, fn: (t) => 38 * p * (0.9 + 0.2 * w(t)), attack: 0.2, hold: 1.2, tau: 0.4, gain: 0.55, am: rough });
+  noiseLayer(o, sr, rng, { at: 1.6, mode: "lp", f: 900, q: 0.7, color: "pink", attack: 0.05, tau: 0.25, gain: 0.25 });
+  saturate(o, 3.2);
+  return finish(svf(o, sr, "lp", 6000, 0.7), sr, 24);
+}
 
 /**
  * Mandibules d'insecte : crépitement de chitine (train de petits clics secs), deux claquements de pinces qui
@@ -893,6 +925,8 @@ export function renderShot(s: ShotSpec, seed: number, sr: number): Float32Array 
       return mandible(sr, rng, s.size);
     case PROJ_DEPLOY:
       return deployRig(sr, rng);
+    case PROJ_ROAR:
+      return roar(sr, rng);
     default:
       return gun(sr, rng, s.size, s.rapid);
   }
@@ -1061,6 +1095,9 @@ export function shotMix(s: ShotSpec): Mix {
     case PROJ_DEPLOY:
       // discret : une base qui se déploie s'entend sans couvrir le reste
       return { target: -38, wet: 0.25, variants: 2 };
+    case PROJ_ROAR:
+      // un événement rare : il domine, avec un long écho
+      return { target: -20, wet: 0.55, variants: 2 };
     default:
       return { target: -29 + 5.5 * up(0.7, 0.9), wet: s.rapid ? 0.35 : 0.5, variants: n };
   }

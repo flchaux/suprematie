@@ -258,7 +258,35 @@ pub fn floor_of(dir: u8) -> u8 {
 }
 
 pub fn can_place(w: &World, owner: u8, kind: u16, x: i32, y: i32, dir: u8) -> bool {
-    can_place_with(w, owner, kind, x, y, dir, false)
+    can_place_with(w, owner, kind, x, y, dir, false, false)
+}
+
+/// Le module `kind` des Transhumants, avec les améliorations `mods` (celles de son chenillard), se pose-t-il sur la
+/// lave : la foreuse avec l'écumoire de lave, le générateur avec l'échangeur de lave (spécialités) ?
+pub fn lava_module(kind: u16, mods: u64) -> bool {
+    use crate::ameliorations::{at, M_DRILL_LAVA, M_GEN_LAVA, SLOT_SPEC};
+    let spec = at(mods, SLOT_SPEC);
+    (kind == B_T_DRILL && spec == M_DRILL_LAVA) || (kind == B_T_GENERATOR && spec == M_GEN_LAVA)
+}
+
+/// Pose d'un module de chenillard équipé de `mods` (voir `lava_module`) : comme `can_place`, mais l'écumoire et
+/// l'échangeur de lave se posent aussi sur la lave, l'emprise entière dessus (et la foreuse, alors, sans gisement).
+pub fn can_deploy(w: &World, owner: u8, kind: u16, x: i32, y: i32, dir: u8, mods: u64) -> bool {
+    can_place_with(w, owner, kind, x, y, dir, false, lava_module(kind, mods))
+}
+
+/// Cases de lave sous l'emprise (x, y, bw, bh) (déjà dans la carte).
+fn lava_cells(w: &World, x: i32, y: i32, bw: i32, bh: i32) -> i32 {
+    if w.map.lava.is_empty() {
+        return 0;
+    }
+    let mut n = 0;
+    for ty in y..y + bh {
+        for tx in x..x + bw {
+            n += w.map.is_lava(w.map.idx(tx, ty)) as i32;
+        }
+    }
+    n
 }
 
 /// Aperçu d'une file posée d'un coup : chaque emplacement est-il posable ? Une file de racines de la Souche
@@ -273,7 +301,7 @@ pub fn can_place_line(w: &World, owner: u8, kind: u16, cells: &[(i32, i32, u8)])
             let mut ok = can_place(w, owner, kind, x, y, dir);
             // une racine collée par un côté à la précédente de la file est acceptée (la file pousse de proche en proche)
             if !ok && chain && done.iter().any(|&(px, py)| (x - px).abs() + (y - py).abs() == 1) {
-                ok = can_place_with(w, owner, kind, x, y, dir, true);
+                ok = can_place_with(w, owner, kind, x, y, dir, true, false);
             }
             if ok && chain {
                 done.push((x, y));
@@ -283,8 +311,10 @@ pub fn can_place_line(w: &World, owner: u8, kind: u16, cells: &[(i32, i32, u8)])
         .collect()
 }
 
-/// `terreau` : pour une racine de la Souche plantée dans une file, le terreau est supposé (voir can_place_line).
-fn can_place_with(w: &World, owner: u8, kind: u16, x: i32, y: i32, dir: u8, terreau: bool) -> bool {
+/// `terreau` : pour une racine de la Souche plantée dans une file, le terreau est supposé (voir can_place_line) ;
+/// `lava` : module équipé pour la lave (voir `can_deploy`).
+#[allow(clippy::too_many_arguments)]
+fn can_place_with(w: &World, owner: u8, kind: u16, x: i32, y: i32, dir: u8, terreau: bool, lava: bool) -> bool {
     if kind as usize >= BUILDINGS.len() || owner as usize >= w.players.len() {
         return false;
     }
@@ -307,6 +337,12 @@ fn can_place_with(w: &World, owner: u8, kind: u16, x: i32, y: i32, dir: u8, terr
     }
     let (bw, bh) = dims(kind, dir);
     if x < 1 || y < 1 || x + bw > w.map.w - 1 || y + bh > w.map.h - 1 {
+        return false;
+    }
+    // lave (voir lave.rs) : rien ne s'y pose, pas même un tapis surélevé ; sauf l'écumoire et l'échangeur de lave des
+    // Transhumants (`lava`), l'emprise entière sur la lave, au sol
+    let on_lava = lava_cells(w, x, y, bw, bh);
+    if on_lava > 0 && !(lava && on_lava == bw * bh && floor_of(dir) == 0) {
         return false;
     }
     // tapis surélevé : seule sa case à son niveau compte (il passe au-dessus du sol, de l'eau, des falaises)
@@ -332,14 +368,16 @@ fn can_place_with(w: &World, owner: u8, kind: u16, x: i32, y: i32, dir: u8, terr
             if def.water != water {
                 return false;
             }
-            // (le générateur nomade se déploie aussi sur un geyser, qu'il couvre en entier : voir plus bas)
-            if def.deposit == 0 && w.map.deposit[i] != 0 && !(kind == B_T_GENERATOR && w.map.deposit[i] == GEYSER) {
+            // (le générateur nomade et la centrale géothermique se posent aussi sur un geyser, qu'ils couvrent en
+            // entier : voir plus bas)
+            if def.deposit == 0 && w.map.deposit[i] != 0 && !(matches!(kind, B_T_GENERATOR | B_GEOTHERMAL) && w.map.deposit[i] == GEYSER) {
                 return false;
             }
         }
     }
-    // générateur nomade sur un geyser : il le couvre en entier (sa turbine à vapeur s'en sert, voir ameliorations::steam)
-    if kind == B_T_GENERATOR && crate::map::deposit_under(&w.map, x, y, bw, bh) == GEYSER && geyser_under(w, x, y, bw, bh).is_none() {
+    // générateur nomade ou centrale géothermique sur un geyser : ils le couvrent en entier (la turbine à vapeur s'en
+    // sert, voir ameliorations::steam ; la centrale en brûle le gaz, voir gaz.rs)
+    if matches!(kind, B_T_GENERATOR | B_GEOTHERMAL) && crate::map::deposit_under(&w.map, x, y, bw, bh) == GEYSER && geyser_under(w, x, y, bw, bh).is_none() {
         return false;
     }
     // Souche : rien ne pousse dans le désert ni dans les terres volcaniques (sauf terraformés), sauf la
@@ -351,8 +389,9 @@ fn can_place_with(w: &World, owner: u8, kind: u16, x: i32, y: i32, dir: u8, terr
     if def.race == RACE_SOUCHE && !w.infinite_grid && !terreau && !crate::souche::can_place(w, owner, kind, x, y, bw, bh) {
         return false;
     }
-    if def.deposit != 0 {
-        let ok = w.map.spots.iter().any(|s| ((def.deposit == 255 && s.kind != GEYSER) || s.kind == def.deposit) && s.x >= x && s.y >= y && s.x + 2 <= x + bw && s.y + 2 <= y + bh);
+    if def.deposit != 0 && on_lava == 0 {
+        // (n'importe quel gisement : pas un geyser, sauf pour l'extracteur des Industriels, qui en tire du gaz, voir gaz.rs)
+        let ok = w.map.spots.iter().any(|s| ((def.deposit == 255 && (s.kind != GEYSER || kind == B_EXTRACTOR)) || s.kind == def.deposit) && s.x >= x && s.y >= y && s.x + 2 <= x + bw && s.y + 2 <= y + bh);
         if !ok {
             return false;
         }
@@ -374,9 +413,34 @@ pub fn site_hp_gain(max_hp: i32, from: u32, to: u32) -> i32 {
 }
 
 pub fn place_building(w: &mut World, owner: u8, kind: u16, x: i32, y: i32, dir: u8) -> Option<usize> {
-    if !can_place(w, owner, kind, x, y, dir) {
+    place_module(w, owner, kind, x, y, dir, 0)
+}
+
+/// Pose d'un bâtiment ; pour un module de chenillard, avec les améliorations `mods` de son chenillard (l'écumoire et
+/// l'échangeur se posent sur la lave : voir `can_deploy`).
+pub fn place_module(w: &mut World, owner: u8, kind: u16, x: i32, y: i32, dir: u8, mods: u64) -> Option<usize> {
+    if !can_deploy(w, owner, kind, x, y, dir, mods) {
         return None;
     }
+    place_checked(w, owner, kind, x, y, dir)
+}
+
+/// Sylve errante de la Souche qui s'enracine (voir sylve.rs) : son bâtiment se pose-t-il là ? Comme `can_place`, sans
+/// la règle du terreau (elle en fait naître) ; pas dans les biomes interdits, ni sur la lave ni sur un gisement.
+pub fn can_root(w: &World, owner: u8, kind: u16, x: i32, y: i32) -> bool {
+    can_place_with(w, owner, kind, x, y, 0, true, false)
+}
+
+/// Pose du bâtiment d'une Sylve qui s'enracine (voir `can_root`).
+pub fn place_rooted(w: &mut World, owner: u8, kind: u16, x: i32, y: i32, dir: u8) -> Option<usize> {
+    if !can_root(w, owner, kind, x, y) {
+        return None;
+    }
+    place_checked(w, owner, kind, x, y, dir)
+}
+
+/// Pose d'un bâtiment dont l'emplacement a été vérifié.
+fn place_checked(w: &mut World, owner: u8, kind: u16, x: i32, y: i32, dir: u8) -> Option<usize> {
     // puits posé sur un forage : le forage devient un puits (amélioration payée par son réseau, comme son bouton)
     if kind == B_WELL {
         if let Some(b) = crate::eau::borehole_at(w, owner, x, y) {
@@ -424,8 +488,11 @@ pub fn place_building(w: &mut World, owner: u8, kind: u16, x: i32, y: i32, dir: 
         rally: (fx * TILE + TILE / 2 + DIRS[(dir & 3) as usize].0 * TILE * 3, fy * TILE + TILE / 2 + DIRS[(dir & 3) as usize].1 * TILE * 3),
         enabled: true,
         stash: if crate::logistics::carrier_kind(def.class).is_some() { vec![0; 2 * NUM_ITEMS] } else { Vec::new() },
-        // pureté du gisement (extracteur, centrale géothermique ; générateur nomade sur un geyser)
-        purity: if def.deposit != 0 || (kind == B_T_GENERATOR && geyser_under(w, x, y, bw, bh).is_some()) { w.map.purity_under(x, y, bw, bh) as u8 } else { 0 },
+        // pureté du gisement (extracteur ; générateur nomade ou centrale géothermique sur un geyser) ; module posé sur
+        // la lave : PURITY_LAVA (rendement normal)
+        purity: if lava_cells(w, x, y, bw, bh) > 0 {
+            crate::map::PURITY_LAVA
+        } else if def.deposit != 0 || (matches!(kind, B_T_GENERATOR | B_GEOTHERMAL) && geyser_under(w, x, y, bw, bh).is_some()) { w.map.purity_under(x, y, bw, bh) as u8 } else { 0 },
         ..Building::default()
     };
     for ty in y..y + bh {
@@ -505,8 +572,10 @@ pub fn complete_building(w: &mut World, b: usize) {
     crate::drones::store_added(w, b);
     // fabricant sans recette collé à une machine identique : il prend sa recette (machines jumelles)
     crate::twins::adopt_twin_recipe(w, b);
-    // Transhumants : les réseaux de transfert sont à recalculer
+    // Transhumants : les réseaux de transfert sont à recalculer ; tuyau, extracteur, centrale géothermique : les
+    // réseaux de gaz
     crate::transfert::mark(w, kind);
+    crate::gaz::mark(w, kind);
     w.buildings_version = w.buildings_version.wrapping_add(1);
     w.ev(EV_BUILT, owner as i32, kind as i32, x, y);
     // atelier des Transhumants : son mécano sort avec lui
@@ -518,6 +587,11 @@ pub fn complete_building(w: &mut World, b: usize) {
         let team = w.team_of(owner);
         crate::flow::add_gate(w, x, y, team);
     }
+    // Transhumants : les jonctions avec ses voisins collés sont des passages pour son équipe
+    if def.race == RACE_TRANSH {
+        let (bw, bh) = w.buildings[b].size();
+        crate::transfert::refresh_junctions(w, x, y, bw, bh);
+    }
 }
 
 pub fn remove_building(w: &mut World, b: usize, with_wreck: bool) {
@@ -525,8 +599,8 @@ pub fn remove_building(w: &mut World, b: usize, with_wreck: bool) {
     let (bw, bh) = w.buildings[b].size();
     let def = bdef(kind);
     let floor = w.buildings[b].floor;
-    // générateur nomade : ses poteaux partent avec lui (replié, détruit ou démonté)
-    if kind == B_T_GENERATOR {
+    // générateur nomade, Arche déployée : ses poteaux partent avec lui (replié, détruit ou démonté)
+    if crate::transhumants::planter(kind) {
         crate::transhumants::pull_poles(w, b);
     }
     // atelier : son mécano et les épaves qu'il gardait sont perdus (replié : déjà à bord, voir mecano::stow)
@@ -569,7 +643,7 @@ pub fn remove_building(w: &mut World, b: usize, with_wreck: bool) {
     }
     crate::soil::eater_removed(w, b);
     // un organe de la Souche ne laisse pas d'épave (il est digéré, voir souche::digest)
-    if with_wreck && def.race != RACE_SOUCHE && !matches!(def.class, BClass::Belt | BClass::Inserter | BClass::Pylon | BClass::Wall) && w.buildings[b].build > BUILD_FULL / 2 {
+    if with_wreck && def.race != RACE_SOUCHE && !matches!(def.class, BClass::Belt | BClass::Inserter | BClass::Pylon | BClass::Wall | BClass::Pipe) && w.buildings[b].build > BUILD_FULL / 2 {
         let (cx, cy) = w.buildings[b].center();
         let (kind, dir) = (w.buildings[b].kind, w.buildings[b].dir & 3);
         w.spawn_wreck(cx, cy, def.cost, (bw.max(bh)) as u8, WRECK_BUILDING | kind, dir as u16 * 16384);
@@ -577,6 +651,10 @@ pub fn remove_building(w: &mut World, b: usize, with_wreck: bool) {
     w.buildings[b].watchers.clear();
     w.buildings[b].queue.clear();
     crate::transfert::mark(w, kind);
+    if def.race == RACE_TRANSH {
+        crate::transfert::refresh_junctions(w, x, y, bw, bh);
+    }
+    crate::gaz::mark(w, kind);
     w.bfree.push(b as u32);
     w.buildings_version = w.buildings_version.wrapping_add(1);
 }

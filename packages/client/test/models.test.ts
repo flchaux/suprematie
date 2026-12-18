@@ -5,6 +5,7 @@ import { Sim } from "../../shared/src/sim.ts";
 import type { GameData } from "../../shared/src/data.ts";
 import type { BufferGeometry } from "three/webgpu";
 import { buildModel, condShown, isStateKey, isVariantKey, modelTop, parseCond, variantOf, withVariant } from "../src/models/generator.ts";
+import { isChimeraKey } from "../../shared/src/chimere.ts";
 import { UNIT_MODELS } from "../../../assets/models/units.ts";
 import { BUILDING_MODELS } from "../../../assets/models/buildings.ts";
 
@@ -35,7 +36,8 @@ describe("modèles", () => {
         for (const t of c?.all ?? []) {
           for (const k of t.keys) {
             // (« vN » : variante de l'unité, « attele » : chenillard attelé ; pas des améliorations)
-            expect(keys.has(k) || isVariantKey(k) || isStateKey(k), `${key} : ${k}`).toBe(true);
+            // (Chimère de la Souche : pièces de ses traits, « t_acide »… : voir chimere.test.ts)
+            expect(keys.has(k) || isVariantKey(k) || isStateKey(k) || (key === "chimera" && isChimeraKey(k)), `${key} : ${k}`).toBe(true);
             if (c!.on && t.on) shown.add(k);
           }
         }
@@ -82,7 +84,8 @@ describe("modèles", () => {
   it("portent une occlusion ambiante entre 0,3 et 1, plus sombre dans les creux", () => {
     const built = buildModel(UNIT_MODELS.colossus);
     const mat = built.body.getAttribute("mat");
-    expect(mat.itemSize).toBe(2);
+    // (couche, occlusion, arête chanfreinée : voir usure.test.ts)
+    expect(mat.itemSize).toBe(3);
     let min = 1;
     let max = 0;
     for (let i = 0; i < mat.count; i++) {

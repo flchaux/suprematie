@@ -74,7 +74,8 @@ describe("statistiques lues dans les tables de la simulation", () => {
       let dps = 0;
       for (const wi of u.vetWeapons?.length ? [u.vetWeapons[0], ...u.weapons.slice(1)] : u.weapons) {
         const w = d.weapons[wi];
-        dps += (w.dmg * Math.max(1, w.salvo) * Math.max(1, w.sustain) * TICKS_PER_SEC) / Math.max(1, w.cooldown);
+        // (arme à lancée : à sa pleine cadence)
+        dps += (w.dmg * Math.max(1, w.salvo) * Math.max(1, w.sustain) * TICKS_PER_SEC) / Math.max(1, w.spin ? w.fast! : w.cooldown);
       }
       expect(st.dps).toBeCloseTo(dps);
       for (const w of st.weapons) {

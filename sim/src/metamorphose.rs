@@ -22,9 +22,10 @@ use crate::fixed::TILE;
 use crate::world::*;
 
 /// Échelle d'évolution : (organisme, forme supérieure). Pas de forme supérieure pour la Reine, le semeur, les
-/// œufs, les organismes volants (planeur à membranes, frelon, raie : une chrysalide se tient au sol), la murène (elle
-/// ne quitte pas l'eau, donc jamais le terreau), le Béhémoth, la ruche errante ni le ver-gouffre.
-pub const LADDER: [(u16, u16); 13] = [
+/// œufs, les petits volants (planeur à membranes, frelon, ichneumon), la murène (elle ne quitte pas l'eau, donc jamais
+/// le terreau), le Béhémoth, la ruche errante, le ver-gouffre ni la méduse céleste. La raie, seul volant qui évolue,
+/// se pose pour son cocon (une chrysalide se tient au sol : voir `check`).
+pub const LADDER: [(u16, u16); 14] = [
     (U_GNAWER, U_SHELL),
     // le fouisseur devient le ver-gouffre, géant qui s'enterre comme lui (la carapace jusqu'au 2 décembre 2026)
     (U_BURROWER, U_WORM),
@@ -41,6 +42,8 @@ pub const LADDER: [(u16, u16); 13] = [
     (U_CRUSHER, U_BEHEMOTH),
     // géants de fin de partie : la matrone, qui soigne, devient une ruche qui pond en marchant
     (U_MATRON, U_HIVE),
+    // la raie, bombardier volant, devient la méduse céleste, géant volant qui sème l'acide
+    (U_RAY, U_MEDUSA),
 ];
 
 /// Durée de la métamorphose : 45 s, plus 30 s par palier de la forme supérieure (ticks).
@@ -62,7 +65,8 @@ pub const STILL_BIT: u32 = 0x8000;
 
 #[inline]
 pub fn is_chrysalis(kind: u16) -> bool {
-    matches!(kind, U_CHRYSALIS | U_CHRYSALIS_L)
+    // (cocon de la Chimère : même conduite, voir chimere.rs)
+    matches!(kind, U_CHRYSALIS | U_CHRYSALIS_L | U_CHIMERA_COCOON)
 }
 
 /// Forme supérieure d'un organisme, s'il en a une.
@@ -129,6 +133,11 @@ pub fn check(w: &World, s: usize) -> Result<u16, i32> {
         return Err(R_LEVEL);
     }
     if soil(w, s) == 0 {
+        return Err(R_SOIL);
+    }
+    // un volant (la raie) se pose pour son cocon : il faut sous lui une case où une unité au sol tient (ni eau, ni
+    // falaise, ni bâtiment)
+    if udef(w.units.kind[s]).layer == Layer::Air && !w.map.passable(w.units.x[s] / TILE, w.units.y[s] / TILE, crate::units::pass_mask(Layer::Land)) {
         return Err(R_SOIL);
     }
     Ok(to)
@@ -198,6 +207,10 @@ fn progress(w: &World, s: usize, to: u16) -> (u32, u32) {
 /// Un tick d'une chrysalide (appelé par `units::update_units` à la place des ordres et des armes) : sur son
 /// terreau, elle mûrit d'un tick ; hors du terreau, elle dort.
 pub fn tick(w: &mut World, s: usize) {
+    if w.units.kind[s] == U_CHIMERA_COCOON {
+        crate::chimere::tick_cocoon(w, s);
+        return;
+    }
     let Some((_, to)) = content(w, s) else { return };
     if soil(w, s) == 0 {
         return;
@@ -228,6 +241,9 @@ pub fn emerge(w: &mut World, s: usize, to: u16) {
 /// Tampon de rendu : maturation d'une chrysalide (‰), avec STILL_BIT si elle ne progresse pas (endormie hors du
 /// terreau).
 pub fn view(w: &World, s: usize) -> u32 {
+    if w.units.kind[s] == U_CHIMERA_COCOON {
+        return crate::chimere::view(w, s);
+    }
     let Some((_, to)) = content(w, s) else { return STILL_BIT };
     let (p, total) = progress(w, s, to);
     let still = soil(w, s) == 0;

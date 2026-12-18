@@ -1,5 +1,6 @@
 // La Souche, géants de fin de partie : pilonneur (siège), ruche errante (forme supérieure de la matrone), ver-gouffre
-// (forme supérieure du fouisseur). Voir docs/spec/races.md, « Géants de la Souche », et souche.ts pour le style.
+// (forme supérieure du fouisseur), méduse céleste (forme supérieure de la raie). Voir docs/spec/races.md, « Géants de la
+// Souche », et souche.ts pour le style.
 //
 // Mêmes matières que les autres organismes : chitine noire luisante (black), os (dry), chair rouille et verte
 // (rust, leaf_dark), écorce (wood), sève vert acide lumineuse (acid), yeux ambrés ; la couleur du joueur sur les
@@ -8,9 +9,11 @@
 // avant du ver levé).
 //
 // Pivots : pattes articulées, cuisse « patte… », tibia « pgenou… » et tarse « pcheville… » (trépied alterné) ; « tourelle » (bouche à feu du pilonneur, tête de la ruche, avant
-// dressé du ver) ; anneaux « ondule… » du corps du ver couché au sol (de la nuque vers la queue).
+// dressé du ver) ; anneaux « ondule… » du corps du ver couché au sol (de la nuque vers la queue). Méduse céleste : poche
+// qui respire (« souffle », et sa membrane translucide « souffle_voile »), deux faisceaux de filaments qui se balancent (« ondule2 », « ondule3 »), quatre bras
+// buccaux qui se referment sur la proie à chaque prise (« croc|… »).
 import type { ColorName, Model, Part, Vec3 } from "./types.ts";
-import { D, SIX_PATTES, add, along, bille, blob, chaine, corne, courbe, cross, effile, eul, frame, lame, levres, meridien, oeuf, plaque, pol, r3, sixPattes, sub, unit, V, vivants, yeux } from "./souche.ts";
+import { D, SIX_PATTES, add, along, bille, blob, chaine, corne, courbe, cross, effile, eul, frame, lame, levres, meridien, oeuf, plaque, pol, r3, respire, sixPattes, sub, unit, V, vivants, yeux } from "./souche.ts";
 
 type Prof = [number, number][];
 
@@ -330,8 +333,94 @@ const chasmWorm: Model = {
   ],
 };
 
+// =====================================================================================================
+// Méduse céleste
+// =====================================================================================================
+
+// immense poche de gaz qui dérive à basse altitude (le modèle est posé à son altitude : y = 0 sous l'ombrelle, les
+// filaments descendent presque jusqu'au sol), créature des abysses plutôt que bête de chair : haute ombrelle bleu nuit
+// translucide (membrane : couleur « glass », chair de la Souche) qui laisse voir son estomac cyan et ses quatre
+// gonades vert acide, parcourue de veines cyan lumineuses et de côtes pâles, doublure
+// bleu glacier, sommet coiffé d'une couronne de plaques de chitine d'équipe et de sacs de gaz vert acide (la sève de la
+// Souche), bourrelet d'équipe au bord et collerette de lobes festonnés ; dessous, une gorge cyan lumineuse, quatre bras
+// buccaux pâles frangés (ils se referment sur la proie) et une forêt de longs filaments pâles perlés de gouttes
+// d'acide, qui se balancent en deux faisceaux
+const OMBRELLE: Prof = [[1.92, -0.12], [1.98, 0.12], [1.9, 0.5], [1.68, 0.92], [1.32, 1.3], [0.86, 1.58], [0.4, 1.74], [0, 1.78]];
+/** Point de la surface de l'ombrelle à l'angle `a` (degrés) et au rang `i` du profil, poussé de `off`. */
+const omb = (a: number, i: number, off = 0): Vec3 => pol(OMBRELLE[i][0] + off, a, OMBRELLE[i][1]);
+/** Filament : de l'ombrelle (rayon `r`, angle `a`) jusqu'à `bas`, ondulé ; perles d'acide le long et goutte au bout. */
+function filament(r: number, a: number, bas: number, epais: number, pivot: string, k: number): Part[] {
+  const pts: Vec3[] = [0, 1, 2, 3, 4].map((i): Vec3 => {
+    const t = i / 4;
+    const ondul = Math.sin(t * Math.PI * 1.6 + a * D * 3) * 0.12 * t;
+    return pol(r * (1 - 0.12 * t) + ondul, a + 9 * t * (k % 2 ? 1 : -1), -0.05 + (bas + 0.05) * t);
+  });
+  return [
+    { shape: "tube", radius: epais, sides: 4, path: pts, bend: 0.3, color: k % 3 === 0 ? "glass" : "ice", parent: pivot },
+    ...[1, 3].map((i): Part => bille(epais * 1.9, pts[i], [1, 1.5, 1], "acid", { parent: pivot, fine: true })),
+    bille(epais * 2.2, pts[4], [1, 1.8, 1], "acid", { parent: pivot }),
+  ];
+}
+/** Bras buccal : ruban frangé qui pend du centre, charnière à la gorge (pivot de morsure). */
+function brasBuccal(a: number, pivot: string): Part[] {
+  const path: Vec3[] = [pol(0.32, a, -0.25), pol(0.42, a, -0.8), pol(0.34, a + 12, -1.4), pol(0.48, a - 8, -2.0), pol(0.4, a, -2.35)];
+  return [
+    // (la charnière : une bossette à la gorge porte le pivot)
+    bille(0.13, path[0], 1, "ice", { pivot }),
+    { shape: "tube", radius: 0.11, sides: 5, path, bend: 0.25, color: "ice", parent: pivot },
+    ...[1, 2, 3].map((i): Part => ({ ...lame(path[i], pol(1, a, 0.2), pol(-1, a, 0), 0.4, 0.18, 0.4, 0.03, "faction"), parent: pivot, fine: i === 2 })),
+    ...[1, 3].map((i): Part => bille(0.09, add(path[i], pol(0.1, a, 0)), 1, "acid", { parent: pivot, fine: true })),
+  ];
+}
+const FIL_A = [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330];
+const medusa: Model = {
+  parts: [
+    // ombrelle qui respire : membrane translucide bleu nuit et sa doublure glacier (pivot « souffle_voile », dessiné
+    // transparent : voir isVeil, render/materials.ts) ; on voit au travers les organes lumineux du dedans
+    ...respire([
+      { shape: "lathe", sides: 20, profile: OMBRELLE, pos: [0, 0, 0], color: "glass" },
+      { shape: "lathe", sides: 18, profile: [[1.7, -0.1], [1.3, 0.2], [0.7, 0.36], [0, 0.4]], pos: [0, 0, 0], color: "ice" },
+    ], "souffle_voile"),
+    // le reste de l'ombrelle respire avec elle : organes du dedans (estomac cyan, quatre gonades en fer à cheval vert
+    // acide), veines cyan et côtes pâles à sa surface, bourrelet et lobes d'équipe au bord
+    ...respire([
+      blob(0.36, [0, 0.95, 0], [1, 0.75, 1], "crystal"),
+      ...[45, 135, 225, 315].map((a): Part => ({ shape: "torus", radius: 0.3, tube: 0.075, sides: 12, arc: 250, pos: pol(0.62, a, 0.62), rot: [0, -a + 55, 0], scale: [1, 1.6, 1], color: "acid" })),
+      ...[0, 90, 180, 270].map((a): Part => ({ shape: "tube", radius: 0.035, sides: 4, path: [[0, 0.7, 0], pol(0.5, a, 0.55), pol(1.2, a, 0.75)], bend: 0.2, color: "crystal", fine: true })),
+      ...FIL_A.map((a, i) => meridien(OMBRELLE, [0, 0, 0], a + 15, 0.015, 1, 6, 0.035, "crystal", { fine: i % 2 === 1 })),
+      ...[0, 60, 120, 180, 240, 300].map((a) => meridien(OMBRELLE, [0, 0, 0], a, 0.02, 0, 5, 0.06, "ice")),
+      { shape: "torus", radius: 1.95, tube: 0.1, sides: 20, pos: [0, -0.05, 0], color: "faction" },
+      ...[0, 24, 48, 72, 96, 120, 144, 168, 192, 216, 240, 264, 288, 312, 336].map((a, i): Part => ({
+        shape: "extrude", profile: [[-0.26, 0], [-0.2, -0.22], [0, -0.32], [0.2, -0.22], [0.26, 0]], depth: 0.04,
+        pos: pol(1.95, a, -0.08), rot: [0, a, 0], color: i % 2 ? "ice" : "faction", fine: i % 3 === 2,
+      })),
+      // couronne du sommet : plaques d'équipe, épines d'os, sacs de gaz lumineux
+      ...[0, 72, 144, 216, 288].map((a): Part => plaque(0.42, omb(a, 5, 0.02), add(pol(1, a, 0), [0, 1.6, 0]), pol(1, a, 0), [1, 0.3, 1.3], "faction")),
+      ...[36, 108, 180, 252, 324].map((a, i): Part => epine(omb(a, 6, 0.02), add(sub(omb(a, 6, 0.1), omb(a, 6)), [0, 1.2, 0]), 0.06, 0.4, "dry", { fine: i % 2 === 1 })),
+      blob(0.42, [0, 1.84, 0], [1, 0.7, 1], "acid"),
+      ...[0, 120, 240].map((a): Part => bille(0.24, pol(0.55, a + 60, 1.72), [1, 1.2, 1], "acid")),
+      ...[0, 120, 240].map((a): Part => ({ shape: "torus", radius: 0.22, tube: 0.04, sides: 10, pos: pol(0.55, a + 60, 1.66), color: "black", fine: true })),
+      ...fin([[1.3, 0.3], [1.55, 0.6], [0.9, 1.0]].flatMap(([r, y]) => [20, 100, 160, 260, 320].map((a): Part => bille(0.08, pol(r + 0.18, a + r * 40, y + 0.32), 1, "crystal")))),
+    ]),
+    // gorge lumineuse sous l'ombrelle
+    blob(0.5, [0, -0.1, 0], [1, 0.5, 1], "crystal"),
+    { shape: "torus", radius: 0.5, tube: 0.07, sides: 14, pos: [0, -0.18, 0], color: "black" },
+    // bras buccaux : ils se referment sur la proie à chaque prise
+    ...brasBuccal(0, "croc|x,-24#bras_av"),
+    ...brasBuccal(180, "croc|x,24#bras_ar"),
+    ...brasBuccal(90, "croc|z,24#bras_d"),
+    ...brasBuccal(270, "croc|z,-24#bras_g"),
+    // filaments : un faisceau extérieur et un intérieur qui se balancent à contretemps (chaque faisceau tourne autour
+    // de l'axe de l'ombrelle : une perle cachée dans la gorge porte son pivot)
+    bille(0.05, [0, -0.05, 0], 1, "acid", { pivot: "ondule3" }),
+    bille(0.05, [0, -0.06, 0], 1, "acid", { pivot: "ondule2" }),
+    ...FIL_A.flatMap((a, k) => filament(1.72, a + 5, -3.55 + (k % 3) * 0.2, 0.045, "ondule3", k)),
+    ...FIL_A.flatMap((a, k) => filament(1.1, a + 20, -3.1 + (k % 2) * 0.3, 0.035, "ondule2", k)).map((p, i): Part => (i > 30 ? { ...p, fine: true } : p)),
+  ],
+};
+
 export const SOUCHE_GIANT_MODELS: Record<string, Model> = {
-  ...vivants({ pounder, hive }),
+  ...vivants({ pounder, hive, medusa }),
   // peau annelée à lui (SKIN_LAYER « ver » : celles de la Souche, sauf la chair)
   chasm_worm: { ...chasmWorm, skin: "ver" },
 };

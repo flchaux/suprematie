@@ -1,4 +1,4 @@
-// Améliorations visibles de l'Arche, ses tourelles déployables, son groupe électrogène, et les aménagements des
+// Améliorations visibles de l'Arche, ses tourelles déployables, et les aménagements des
 // modules (voir sim/src/ameliorations.rs et docs/spec/races.md).
 // L'Arche grandit : l'armement lui ajoute un gaillard d'avant (arche-armement.ts), la mobilité un bloc arrière
 // (arche-mobilite.ts), la coque des encorbellements (arche-coque.ts) ; ce que portent les emplacements de pont et de
@@ -113,21 +113,3 @@ export function rampeArche(): Part[] {
 
 /** Sortie des unités de l'Arche : de la tente du milieu du pont, par le bord gauche du pont, puis la rampe jusqu'au sol. */
 export const SORTIE_ARCHE: Vec3[][] = [[[-0.3, 0.98, ZR], [-1.1, 0.97, ZR], [-2.12, 0.07, ZR], [-2.5, 0, ZR]]];
-
-/** Groupe électrogène posé par l'Arche (« ark_dock », 1 × 1) : générateur sur patins, prise et mât à lanterne. */
-export function groupeArche(): Part[] {
-  return [
-    { shape: "box", size: [0.8, 0.08, 0.14], pos: [0, 0.04, 0.28], color: "rust" },
-    { shape: "box", size: [0.8, 0.08, 0.14], pos: [0, 0.04, -0.28], color: "rust" },
-    { shape: "bevel", size: [0.62, 0.36, 0.62], pos: [-0.04, 0.27, 0], bevel: 0.05, color: "hazard" },
-    { shape: "box", size: [0.5, 0.04, 0.5], pos: [-0.04, 0.46, 0], color: "dark" },
-    { shape: "box", size: [0.64, 0.06, 0.3], pos: [-0.04, 0.36, 0], color: "faction" },
-    { shape: "cylinder", sides: 10, radius: 0.16, height: 0.14, pos: [0.34, 0.28, 0], rot: [0, 0, 90], color: "copper" },
-    { shape: "torus", radius: 0.17, tube: 0.03, sides: 12, pos: [0.42, 0.28, 0], rot: [0, 0, 90], color: "black" },
-    { shape: "tube", radius: 0.035, sides: 5, path: [[-0.22, 0.48, 0.16], [-0.22, 0.76, 0.16], [-0.28, 0.82, 0.16]], bend: 0.06, color: "rust" },
-    { shape: "cylinder", sides: 6, radius: 0.03, height: 1.1, pos: [0.2, 1.0, -0.2], color: "steel" },
-    { shape: "box", size: [0.4, 0.04, 0.04], pos: [0.2, 1.46, -0.2], color: "wood" },
-    { shape: "sphere", radius: 0.06, pos: [0.2, 1.6, -0.2], color: "amber" },
-    { shape: "box", size: [0.1, 0.1, 0.02], pos: [-0.1, 0.3, 0.32], color: "glow" },
-  ];
-}

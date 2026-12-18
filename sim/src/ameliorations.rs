@@ -121,6 +121,10 @@ pub fn weapons_of(w: &World, s: usize) -> ([u8; MAX_GUNS], usize) {
     if w.units.kind[s] == U_SPITTER {
         v[0] = spitter_weapon(w.units.cold[s].lvl);
     }
+    // Chimère de la Souche : armes selon ses traits (voir chimere.rs)
+    if w.units.kind[s] == U_CHIMERA {
+        n = crate::chimere::weapons(w, s, &mut v);
+    }
     let mods = w.units.cold[s].mods;
     if mods != 0 {
         let kind = w.units.kind[s];
@@ -223,6 +227,8 @@ pub fn speed(w: &World, s: usize) -> i32 {
     let base = base * (100 + crate::troupeau::flock_speed(w, s)) / 100;
     // Arche : chaque chenillard attelé la ralentit (voir convoi.rs)
     let base = if w.units.kind[s] == U_ARK { base * crate::convoi::tow_pct(w, s) / 100 } else { base };
+    // Chimère : crocs
+    let base = if w.units.kind[s] == U_CHIMERA { crate::chimere::speed(w, s, base) } else { base };
     if mods == 0 {
         return base;
     }
@@ -361,10 +367,16 @@ pub fn tick_unit(w: &mut World, s: usize) {
     crate::guerilla::auto_smoke(w, s);
     if w.tick.is_multiple_of(20) {
         let k: i64 = fitted(w.units.cold[s].mods).map(|d| d.regen as i64).sum();
-        let max = w.max_hp(s);
-        if k > 0 && w.units.hp[s] < max {
-            w.units.hp[s] = (w.units.hp[s] + ((max as i64 * k / 1000) as i32).max(1)).min(max);
-        }
+        regen(w, s, k);
+    }
+}
+
+/// Une seconde de régénération de l'unité `s` : `permil` ‰ de ses points de vie maximum (au moins 1), sans dépasser
+/// le maximum. Bras de réparation des Transhumants (`ModDef::regen`), robot de commandement (races::commander_regen).
+pub fn regen(w: &mut World, s: usize, permil: i64) {
+    let max = w.max_hp(s);
+    if permil > 0 && w.units.hp[s] > 0 && w.units.hp[s] < max {
+        w.units.hp[s] = (w.units.hp[s] + ((max as i64 * permil / 1000) as i32).max(1)).min(max);
     }
 }
 
@@ -522,7 +534,30 @@ pub fn tank_mult(bb: &Building) -> i32 {
 /// il ne brûle rien et produit selon le geyser (`buildings::gen_prod`).
 #[inline]
 pub fn steam(bb: &Building) -> bool {
-    bb.kind == B_T_GENERATOR && bb.purity > 0 && spec(bb) == M_GEN_STEAM
+    bb.kind == B_T_GENERATOR && bb.purity >= crate::map::PURITY_IMPURE && spec(bb) == M_GEN_STEAM
+}
+
+/// Générateur nomade à échangeur de lave posé sur la lave (`map::PURITY_LAVA`, relevé à la pose) : il ne brûle rien et
+/// donne `LAVA_HEAT_PCT` % de sa puissance, sans ondulation (`buildings::gen_prod`).
+#[inline]
+pub fn lava_heat(bb: &Building) -> bool {
+    bb.kind == B_T_GENERATOR && bb.purity == crate::map::PURITY_LAVA && spec(bb) == M_GEN_LAVA
+}
+
+/// Puissance d'un générateur à échangeur de lave, en % de la sienne (600 kW : 900 ; 1 000 avec la grosse turbine : 1 500).
+pub const LAVA_HEAT_PCT: i32 = 150;
+
+/// Générateur qui ne prend pas de combustible : turbine à vapeur sur un geyser, échangeur sur la lave.
+#[inline]
+pub fn fuelfree(bb: &Building) -> bool {
+    steam(bb) || lava_heat(bb)
+}
+
+/// Foreuse nomade posée sur la lave (`map::PURITY_LAVA`) : avec l'écumoire, elle en tire fer et cuivre à
+/// `LAVA_SKIM` ‰ d'un extracteur, sans usure ni épuisement (`transhumants::drill_speed`).
+#[inline]
+pub fn on_lava(bb: &Building) -> bool {
+    bb.purity == crate::map::PURITY_LAVA
 }
 
 /// Poteaux relais d'un générateur nomade avec les lignes I et II.
@@ -703,7 +738,7 @@ pub fn install_ticks(w: &World, p: u8, id: u8) -> u16 {
 
 /// Pourquoi l'amélioration `id` ne peut pas s'installer sur `h`, hors paiement : 0 elle le peut, 1 autre type
 /// de porteur, 2 recherche manquante, 3 palier précédent manquant, 4 déjà installée (ou palier plus haut), 5 une
-/// installation est déjà en cours.
+/// installation est déjà en cours, 6 module posé sur la lave : sa spécialité (écumoire, échangeur) ne se change pas.
 pub fn blocked(w: &World, h: Host, id: u8) -> u8 {
     let Some(d) = MODS.get(id as usize).filter(|_| id != 0) else { return 1 };
     if h.kind(w) != d.host {
@@ -721,6 +756,11 @@ pub fn blocked(w: &World, h: Host, id: u8) -> u8 {
     }
     if h.job(w).0 != 0 {
         return 5;
+    }
+    if let Host::B(b) = h {
+        if d.slot == SLOT_SPEC && on_lava(&w.buildings[b]) {
+            return 6;
+        }
     }
     0
 }
@@ -860,9 +900,8 @@ const TURRET_EVERY: u32 = 8;
 /// Points de vie (‰) regagnés par seconde à bord ; il en faut TURRET_FIT ‰ pour ressortir.
 const TURRET_HEAL: u16 = 30;
 const TURRET_FIT: u16 = 400;
-/// Repos (ticks) avant de déployer les tourelles, de poser le groupe électrogène.
+/// Repos (ticks) avant de déployer les tourelles.
 const REST_TURRETS: u16 = 20;
-const REST_DOCK: u16 = 60;
 /// L'Arche est partie quand elle s'éloigne de plus de cette distance de son point d'arrêt.
 const LEAVE: i32 = 2 * TILE;
 /// Retour d'une tourelle : au-delà de cette durée (ticks), elle est reprise là où elle est.
@@ -872,8 +911,6 @@ pub const BOOST_TICKS: u32 = 240;
 pub const BOOST_READY: u32 = 1800;
 /// Atelier embarqué : vitesse (% d'un atelier), unités d'un type en file au plus.
 pub const WORKSHOP_PCT: u32 = 60;
-/// Vitesse (% d'un atelier) à laquelle l'Arche refait un chenillard atelier sans son atelier embarqué.
-pub const RESCUE_PCT: u32 = 20;
 const QUEUE_MAX: u16 = 100;
 /// Bras réparateurs, cour de réparation d'un atelier : rayon (cases).
 const REPAIR_RANGE: i32 = 10;
@@ -913,7 +950,7 @@ pub struct Ark {
     pub paid: bool,
     pub boost_until: u32,
     pub boost_ready: u32,
-    /// groupe électrogène posé (référence de bâtiment, NONE : aucun)
+    /// bâtiment de l'Arche déployée (référence de bâtiment, NONE : aucun)
     pub dock: u32,
     /// équipement déjà payé de l'unité en cours de l'atelier embarqué (voir gabarits.rs)
     pub kit: u32,
@@ -922,8 +959,17 @@ pub struct Ark {
     pub trail: Vec<(i32, i32)>,
     /// chenillards attelés derrière les remorques, dans l'ordre d'attelage (identifiants ; voir convoi.rs)
     pub tow: Vec<u32>,
+    /// déploiement (voir ancrage.rs) : état, fin du déploiement ou du repli, coin de son emprise (cases) ; `shop`,
+    /// `aboard` et `gen_at` ne servent plus (usine de base de la sauvegarde 42)
+    pub anchor: u8,
+    pub anchor_end: u32,
+    pub bx: i32,
+    pub by: i32,
+    pub shop: crate::ancrage::Ref,
+    pub aboard: crate::ancrage::Ref,
+    pub gen_at: u32,
 }
-crate::ser_struct!(Ark { unit, out, hold, ax, ay, rest, turrets, queue, prog, paid, boost_until, boost_ready, dock; since 11: kit, cars, trail; since 13: tow });
+crate::ser_struct!(Ark { unit, out, hold, ax, ay, rest, turrets, queue, prog, paid, boost_until, boost_ready, dock; since 11: kit, cars, trail; since 13: tow; since 42: anchor, anchor_end, bx, by, shop, aboard, gen_at });
 
 /// Indice de l'état de l'Arche `s` dans World::arks.
 pub fn ark_of(w: &World, s: usize) -> Option<usize> {
@@ -1037,18 +1083,16 @@ fn update_ark(w: &mut World, i: usize, s: usize) {
         a.ay = y;
     }
     a.rest = if left || moving { 0 } else { a.rest.saturating_add(1) };
+    crate::ancrage::update(w, i, s);
     crate::convoi::update(w, i, s);
     update_turrets(w, i, s, left);
-    update_dock(w, i, s, left);
+    update_dock(w, i);
     if carried {
         return;
     }
-    if !w.arks[i].queue.is_empty() && w.units.cold[s].stun == 0 {
-        if workshop_aboard(w, s) {
-            update_workshop(w, i, s, WORKSHOP_PCT);
-        } else if rescue_first(w, i, s) {
-            update_workshop(w, i, s, RESCUE_PCT);
-        }
+    if !w.arks[i].queue.is_empty() && w.units.cold[s].stun == 0 && doable_first(w, i, s) {
+        let pct = workshop_pct(w, i, s, w.arks[i].queue[0].0);
+        update_workshop(w, i, s, pct);
     }
     if mods == 0 {
         return;
@@ -1076,7 +1120,8 @@ fn post(w: &World, s: usize, k: usize, n: usize) -> (i32, i32) {
     let x = w.units.x[s] + (w.trig.cos(a) as i64 * r as i64 / 16384) as i32;
     let y = w.units.y[s] + (w.trig.sin(a) as i64 * r as i64 / 16384) as i32;
     let (mx, my) = (w.map.w * TILE - 1, w.map.h * TILE - 1);
-    buildings::free_spot_near(w, x.clamp(0, mx), y.clamp(0, my), crate::units::pass_mask(udef(U_ARK).layer))
+    // (les tourelles passent sur la lave, comme l'Arche)
+    buildings::free_spot_near(w, x.clamp(0, mx), y.clamp(0, my), crate::map::P_LAVA_HOVER)
 }
 
 /// Retire la tourelle `u` du monde sans mort ni épave (remise à bord) ; renvoie ses points de vie (‰).
@@ -1302,19 +1347,12 @@ fn workshop_ok(w: &World, p: u8, kind: u16) -> bool {
     kind != U_ARK && crate::races::unit_ok(w, p, kind) && udef(kind).race == RACE_TRANSH && udef(kind).factory == FactoryKind::Land && w.players[p as usize].has_tech(udef(kind).tech)
 }
 
-/// Atelier de secours de l'Arche : ce qu'elle refait toujours, même sans atelier embarqué. Un campement qui a perdu
-/// ses ateliers, ou ses générateurs (l'atelier sans courant ne peut plus en fabriquer), peut repartir.
-#[inline]
-pub fn rescue_kind(kind: u16) -> bool {
-    kind == U_CH_WORKSHOP || kind == U_CH_GENERATOR
-}
-
-/// Ordre : file de l'atelier embarqué de l'Arche `s` (delta < 0 : retire ; l'unité en cours retirée est remboursée).
-/// Sans atelier embarqué, elle ne peut fabriquer qu'un chenillard atelier ou générateur (secours, RESCUE_PCT).
+/// Ordre : file de l'Arche `s` (delta < 0 : retire ; l'unité en cours retirée est remboursée). Elle fabrique toujours
+/// les chenillards ; les autres unités, avec l'atelier embarqué seulement.
 pub fn workshop_queue(w: &mut World, s: usize, kind: i32, delta: i32) {
     let Some(i) = ark_of(w, s) else { return };
     let p = w.units.owner[s];
-    if !(0..UNITS.len() as i32).contains(&kind) || (delta > 0 && !has(w.units.cold[s].mods, M_WORKSHOP) && !rescue_kind(kind as u16)) {
+    if !(0..UNITS.len() as i32).contains(&kind) || (delta > 0 && !has(w.units.cold[s].mods, M_WORKSHOP) && !crate::ancrage::is_crawler(kind as u16)) {
         return;
     }
     let kind = kind as u16;
@@ -1343,10 +1381,22 @@ pub fn workshop_queue(w: &mut World, s: usize, kind: i32, delta: i32) {
     }
 }
 
-/// Sans atelier embarqué en service : le premier chenillard de secours de la file (atelier ou générateur) passe en
-/// tête (l'unité en cours, que l'Arche ne peut pas finir, est remboursée et reste en file) ; faux s'il n'y en a pas.
-fn rescue_first(w: &mut World, i: usize, s: usize) -> bool {
-    let Some(k) = w.arks[i].queue.iter().position(|e| rescue_kind(e.0)) else { return false };
+/// Vitesse (% d'un atelier) à laquelle l'Arche `s` fabrique `kind` : un chenillard à pleine vitesse (c'est son
+/// atelier) ; le reste à WORKSHOP_PCT avec l'atelier embarqué en service ; 0 : pas maintenant.
+fn workshop_pct(w: &World, _i: usize, s: usize, kind: u16) -> u32 {
+    if crate::ancrage::is_crawler(kind) {
+        100
+    } else if workshop_aboard(w, s) {
+        WORKSHOP_PCT
+    } else {
+        0
+    }
+}
+
+/// La première unité de la file que l'Arche peut fabriquer maintenant passe en tête (l'unité en cours, qu'elle ne peut
+/// pas finir, est remboursée et reste en file) ; faux s'il n'y en a pas.
+fn doable_first(w: &mut World, i: usize, s: usize) -> bool {
+    let Some(k) = w.arks[i].queue.iter().position(|e| workshop_pct(w, i, s, e.0) > 0) else { return false };
     if k > 0 {
         let head = w.arks[i].queue[0].0;
         drop_work(w, i, s, head);
@@ -1377,9 +1427,12 @@ fn update_workshop(w: &mut World, i: usize, s: usize, pct: u32) {
     let p = w.units.owner[s];
     let full = w.players[p as usize].unit_count >= UNIT_CAP;
     if !w.arks[i].paid {
-        // payée dans la soute de l'Arche seule (soutes de pont comprises) : pas de drone chez les Transhumants, ce qui
-        // lui manque vient par contact (chariots de convoi)
-        if full || !w.tick.is_multiple_of(10) || !pay_from(w, p, &[Store::U(s)], udef(kind).cost) {
+        // en route, payée dans la soute de l'Arche seule (soutes de pont comprises) : pas de drone chez les
+        // Transhumants, ce qui lui manque vient par contact (chariots de convoi) ; déployée, dans les réserves à portée
+        // (la soute du camp, qu'elle est devenue, et les autres soutes), la plus proche d'abord
+        let camp = w.arks[i].anchor == crate::ancrage::ST_ANCHORED;
+        let (ax, ay) = (w.units.x[s], w.units.y[s]);
+        if full || !w.tick.is_multiple_of(10) || !(if camp { pay(w, p, ax, ay, udef(kind).cost) } else { pay_from(w, p, &[Store::U(s)], udef(kind).cost) }) {
             return;
         }
         let (x, y) = (w.units.x[s], w.units.y[s]);
@@ -1415,46 +1468,16 @@ fn update_workshop(w: &mut World, i: usize, s: usize, pct: u32) {
     }
 }
 
-/// Groupe de l'Arche : posé à côté d'elle au repos, rembarqué quand elle part (ou change de soutien). Groupe de base
-/// (`level` 0) : `DRY_RESERVE` sans combustible, pour qu'un campement privé de tout courant puisse repartir ; avec
-/// l'amélioration Groupe électrogène (`level` 1) : 500 kW.
-fn update_dock(w: &mut World, i: usize, s: usize, left: bool) {
-    let big = has(w.units.cold[s].mods, M_DYNAMO) && crate::convoi::in_service(w, s, SLOT_SUPPORT);
-    let dock = w.arks[i].dock;
-    if let Some(b) = w.building(dock) {
-        if left || (w.buildings[b].level == 1) != big {
-            buildings::remove_building(w, b, false);
-            w.arks[i].dock = NONE;
-        }
+/// Bâtiment de l'Arche déployée (voir ancrage.rs) : une Arche qui n'est plus déployée le retire.
+fn update_dock(w: &mut World, i: usize) {
+    if w.arks[i].anchor == crate::ancrage::ST_ANCHORED {
         return;
     }
-    w.arks[i].dock = NONE;
-    // (réseau infini des tests et démos : le groupe de base n'y servirait à rien et cacherait le réseau infini)
-    if left || (!big && w.infinite_grid) || w.arks[i].rest < REST_DOCK || !w.arks[i].rest.is_multiple_of(20) {
-        return;
-    }
-    let owner = w.units.owner[s];
-    let (tx, ty) = (w.units.x[s] / TILE, w.units.y[s] / TILE);
-    // la case libre la plus proche, hors de l'emprise de l'Arche
-    let mut best: Option<(i32, i32, i32)> = None;
-    for dy in -4..=4i32 {
-        for dx in -4..=4i32 {
-            let d = dx * dx + dy * dy;
-            if d < 5 || best.is_some_and(|b| b.0 <= d) {
-                continue;
-            }
-            if buildings::can_place(w, owner, B_ARK_DOCK, tx + dx, ty + dy, 0) {
-                best = Some((d, tx + dx, ty + dy));
-            }
-        }
-    }
-    let Some((_, bx, by)) = best else { return };
-    if let Some(b) = buildings::place_building(w, owner, B_ARK_DOCK, bx, by, 0) {
-        buildings::complete_building(w, b);
-        w.buildings[b].level = big as u8;
-        w.arks[i].dock = w.building_ref(b);
+    if let Some(b) = w.building(w.arks[i].dock) {
+        buildings::remove_building(w, b, false);
         w.power_dirty = true;
     }
+    w.arks[i].dock = NONE;
 }
 
 /// Bras réparateurs, cour de réparation : unités (et modules, si `modules`) du joueur `owner` à moins de `range` cases
@@ -1556,6 +1579,7 @@ pub fn hash_into(w: &World, h: &mut crate::ser::Hasher) {
             h.add(a.kit as u64);
         }
         crate::convoi::hash_into(a, h);
+        crate::ancrage::hash_into(a, h);
     }
 }
 
@@ -1654,7 +1678,7 @@ pub fn info(w: &World, h: Host) -> String {
         _ => "null".into(),
     };
     format!(
-        "{{\"host\":{},\"mods\":[{}],\"job\":{},\"left\":{},\"total\":{},\"reach\":[{}],\"ark\":{},\"kits\":{},\"want\":{},\"kit\":{},\"bubble\":{}}}",
+        "{{\"host\":{},\"mods\":[{}],\"job\":{},\"left\":{},\"total\":{},\"reach\":[{}],\"ark\":{},\"kits\":{},\"want\":{},\"kit\":{},\"bubble\":{},\"lava\":{}}}",
         kind,
         list.join(","),
         job,
@@ -1665,7 +1689,9 @@ pub fn info(w: &World, h: Host) -> String {
         crate::gabarits::json(w, p),
         want,
         kit,
-        bubble
+        bubble,
+        // module posé sur la lave : sa spécialité ne se change pas (`blocked`, 6)
+        matches!(h, Host::B(b) if on_lava(&w.buildings[b]))
     )
 }
 
@@ -1692,7 +1718,7 @@ fn ark_info(w: &World, s: usize) -> String {
     let carts = format!(",\"carts\":{},\"cartsMax\":{},\"cartCost\":[{}]", crate::chariots::ark_carts(w, s).len(), crate::chariots::CARTS_PER_HOLD, cart_cost.join(","));
     // camp : modules à portée qu'elle replierait, chenillards de son camp à redéployer
     let (fold_n, camp_n) = crate::camp::info(w, s);
-    let carts = format!("{carts},\"campFold\":{fold_n},\"campUnfold\":{camp_n}");
+    let carts = format!("{carts},\"campFold\":{fold_n},\"campUnfold\":{camp_n}{}", crate::ancrage::info(w, i));
     format!(
         "{{\"turrets\":[{}],\"out\":{},\"hold\":{},\"queue\":[{}],\"prog\":{},\"paid\":{},\"boost\":{},\"boostReady\":{},\"shieldR\":{},\"shieldMax\":{},\"dock\":{},\"cap\":{},\"cars\":{},\"kit\":{}{}}}",
         tur.join(","),

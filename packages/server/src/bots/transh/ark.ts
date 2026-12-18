@@ -1,15 +1,16 @@
 // L'Arche (commandant des Transhumants) et les éclaireurs.
-// - L'Arche stationne derrière le campement, du côté opposé aux adversaires : son canon et ses tourelles le
-//   défendent, ses bras réparent ; elle se met à l'abri d'une force qui la dépasse (commander.ts) et suit le
-//   campement quand il migre. Ses tourelles se déploient au premier stationnement (consigne « suivre » : elles
-//   se replient et la suivent quand elle repart). Plus aucun atelier sous tension : elle stationne contre l'atelier,
-//   que son groupe (100 kW, 500 avec le Groupe électrogène) fait tourner. Plus aucun générateur : l'atelier, sans
-//   courant, ne peut plus en fabriquer ; l'Arche en refait un (atelier de secours). Plus aucun atelier, ni déployé ni
-//   replié : l'Arche en refait un aussi, sinon plus rien ne reconstruit les modules détruits.
+// - L'Arche stationne au centre de la base prévue du campement (camp.ts) et s'y déploie : elle devient le cœur du
+//   campement (générateur, soute, atelier des chenillards), où se collent les modules de production qu'elle pose.
+//   Déployée, elle ne recule plus devant une escarmouche (tout ordre la replierait avec le camp) : son canon, ses
+//   tourelles et l'armée la défendent ; seule une force écrasante la fait partir (`evade`), le camp attelé derrière
+//   elle, et elle revient se déployer au même endroit une fois la force passée. Quand le campement migre, elle se
+//   replie (le camp la suit en file) et se déploie au nouveau site, où le camp se redéploie dans la même disposition.
+//   Ses tourelles se déploient au premier stationnement (consigne « suivre » : elles se replient et la suivent quand
+//   elle repart). Plus aucun générateur ou atelier en route : l'Arche en fabrique le chenillard.
 // - Les pisteurs découvrent la carte : chaque case de vision découverte rapporte des relevés (recherche,
 //   améliorations). Ils vont aux cases que nos unités n'ont pas encore vues, loin des menaces.
 import type { BotUnit, Cmd } from "@supreme/shared";
-import { BUILD_FULL, Layer, arkQueue, arkTurrets, move } from "@supreme/shared";
+import { ANCHOR, Layer, arkAnchor, arkQueue, arkTurrets, move } from "@supreme/shared";
 import { TILE, dist2, unitsNear } from "../util.ts";
 import { T } from "../intel.ts";
 import { commander } from "../commander.ts";
@@ -24,22 +25,40 @@ export function arkThink(ai: TranshAI, out: Cmd[]): void {
   const ark = ai.unitById(ai.me.commander);
   if (!ark) return;
   const camp = ai.camp;
+  const info = ai.arkInfo();
   rescueGenerator(ai, ark.id, out);
   rescueWorkshop(ai, ark.id, out);
   // une force écrasante approche : l'Arche, lente, part avant qu'elle n'arrive
   if (evade(ai, ark, out)) return;
-  // en danger : à l'abri (comme le commandant des Industriels)
-  commander(ai, out);
-  if (ai.tick < ai.cmdHoldUntil || !camp || ai.migrating()) return;
-  const [px, py] = parkPoint(ai, camp.park);
-  const far = dist2(ark.x, ark.y, px, py) > (5 * TILE) ** 2;
-  if (far) {
-    if (ark.nOrders === 0 && ai.tick - ai.cmdMoved > 100) {
+  // en danger : à l'abri (comme le commandant des Industriels), sauf déployée : elle tient sa place
+  const held = !!info && info.anchor !== ANCHOR.FREE;
+  if (!held) commander(ai, out);
+  if (ai.tick < ai.cmdHoldUntil || !camp) return;
+  const [px, py] = camp.park;
+  const d2 = dist2(ark.x, ark.y, px, py);
+  if (d2 > (5 * TILE) ** 2) {
+    // (déployée ailleurs : l'ordre la replie, le camp suit en file)
+    if (ark.nOrders === 0 && ai.tick - ai.cmdMoved > 100 && info?.anchor !== ANCHOR.LIFTING) {
       out.push(move([ark], px, py));
       ai.cmdMoved = ai.tick;
+      ai.arkParkTries = 0;
     }
     ai.arkParkedAt = -1e9;
     return;
+  }
+  if (info?.anchor === ANCHOR.FREE && ark.nOrders === 0) {
+    // au plus près du stationnement (le centre de la base), puis le déploiement
+    if (d2 > (1.2 * TILE) ** 2 && ai.arkParkTries < 3 && ai.tick - ai.cmdMoved > 60) {
+      out.push(move([ark], px, py));
+      ai.cmdMoved = ai.tick;
+      ai.arkParkTries++;
+      return;
+    }
+    if (ai.tick - ai.arkAnchorAt > 200 && ai.tick - ai.cmdMoved > 20) {
+      out.push(arkAnchor([ark.id], true));
+      ai.arkAnchorAt = ai.tick;
+      ai.log("Arche : ancrage");
+    }
   }
   if (ai.arkParkedAt < 0) ai.arkParkedAt = ai.tick;
   // tourelles : une fois installées, déployées au stationnement (elles suivent ensuite l'Arche d'elles-mêmes)
@@ -50,25 +69,6 @@ export function arkThink(ai: TranshAI, out: Cmd[]): void {
       ai.arkTurretsOut = true;
     }
   }
-}
-
-/** Rayon de la zone électrique du groupe de l'Arche (`ark_dock`, `supply`), en cases. */
-const DOCK_REACH = 8;
-
-/**
- * Stationnement de l'Arche. Plus aucun atelier sous tension (générateurs détruits ou à sec) : l'Arche se range à côté
- * du premier atelier, du côté de son stationnement habituel, pour que son groupe le fasse tourner.
- */
-function parkPoint(ai: TranshAI, park: [number, number]): [number, number] {
-  const shops = ai.buildingsOf("t_workshop").filter((s) => s.build >= BUILD_FULL);
-  const shop = shops[0];
-  if (!shop || shops.some((s) => !s.unpowered)) return park;
-  const cx = (shop.x + 1.5) * TILE;
-  const cy = (shop.y + 1.5) * TILE;
-  const d = Math.hypot(park[0] - cx, park[1] - cy);
-  const r = (DOCK_REACH - 2) * TILE;
-  if (d <= r) return park;
-  return [Math.round(cx + ((park[0] - cx) * r) / d), Math.round(cy + ((park[1] - cy) * r) / d)];
 }
 
 /** Rayon (cases) où l'Arche guette une grande armée ennemie, et longueur de chaque fuite. */
@@ -127,9 +127,10 @@ function evade(ai: TranshAI, ark: BotUnit, out: Cmd[]): boolean {
   return true;
 }
 
-/** Plus aucun générateur, ni déployé ni replié : l'Arche en refait un, une demande toutes les deux minutes au plus. */
+/** Plus aucun générateur, ni déployé ni replié : l'Arche en route en fabrique le chenillard (déployée, elle le pose
+ *  comme les autres modules), une demande toutes les deux minutes au plus. */
 function rescueGenerator(ai: TranshAI, ark: number, out: Cmd[]): void {
-  if (!ai.camp || ai.migrating() || ai.tick < 3 * MIN || ai.tick - ai.arkGenAsked < 2 * MIN) return;
+  if (!ai.camp || ai.migrating() || ai.arkInfo()?.anchor === ANCHOR.ANCHORED || ai.tick < 3 * MIN || ai.tick - ai.arkGenAsked < 2 * MIN) return;
   if (ai.buildingsOf("t_generator").length > 0 || ai.unitsOf("ch_generator").length > 0) return;
   out.push(arkQueue(ark, ai.ids.u.ch_generator, 1));
   ai.arkGenAsked = ai.tick;
@@ -140,12 +141,12 @@ function rescueGenerator(ai: TranshAI, ark: number, out: Cmd[]): void {
  *  minutes au plus, après le générateur (sans courant, l'atelier ne sert à rien) ; il se paie dans les réserves à
  *  30 cases, comme à l'atelier. */
 function rescueWorkshop(ai: TranshAI, ark: number, out: Cmd[]): void {
-  if (!ai.camp || ai.migrating() || ai.tick < 5 * MIN || ai.tick - ai.arkShopAsked < 3 * MIN) return;
+  if (!ai.camp || ai.migrating() || ai.arkInfo()?.anchor === ANCHOR.ANCHORED || ai.tick < 5 * MIN || ai.tick - ai.arkShopAsked < 3 * MIN) return;
   if (ai.buildingsOf("t_workshop").length > 0 || ai.unitsOf("ch_workshop").length > 0) return;
   if (!ai.buildingsOf("t_generator").length && !ai.unitsOf("ch_generator").length) return;
   out.push(arkQueue(ark, ai.ids.u.ch_workshop, 1));
   ai.arkShopAsked = ai.tick;
-  ai.log("Arche : chenillard atelier de secours");
+  ai.log("Arche : chenillard atelier");
 }
 
 /** Éclaireurs : les premiers pisteurs, autant que la personnalité en veut (les autres se battent dans les pelotons). */

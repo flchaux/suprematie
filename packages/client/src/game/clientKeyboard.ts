@@ -11,13 +11,13 @@ import { LAYERS, layerAvailable } from "./layers.ts";
 import { sfx } from "../audio/sound.ts";
 import { keymap, kb, keysChanged } from "./keys.svelte.ts";
 import { groupKey, digitOf, isModifierCode, actionDef } from "./keymap.ts";
-import { buildCats, factoryUnitKinds } from "./catalog.ts";
+import { buildCats, workshopUnitKinds } from "./catalog.ts";
 import { visibleKinds } from "./shopTabs.ts";
 import { plans } from "./plans.svelte.ts";
 import { escapeAction } from "./gameMenu.ts";
 import { isTextField, syncModifiers, type FocusLike } from "./heldKeys.ts";
 import type { GameClient } from "./client.ts";
-import { selectAllArmy } from "./clientSelection.ts";
+import { quickKeyTwice, selectAllArmy } from "./clientSelection.ts";
 import { harvestersOf } from "./clientOrders.ts";
 import { rotatableSelection } from "./clientBuildings.ts";
 import { STANCES } from "./stances.ts";
@@ -77,13 +77,13 @@ export function onKey(c: GameClient, e: KeyboardEvent, down: boolean): void {
       menuOpen: ui.menuOpen,
       buildStep: !!kb.buildStep,
       mode: !!ui.mode,
-      panel: ui.chatOpen || kb.showKeys || ui.showResearch || ui.showStats || ui.showHelp || ui.showRecipes || ui.showJournal || plans.show || ui.showGfx,
+      panel: ui.chatOpen || kb.showKeys || ui.showResearch || ui.showStats || ui.showHelp || ui.showRecipes || ui.showJournal || ui.showAdmin || plans.show || ui.showGfx,
       selection: c.selected.size > 0 || !!ui.selDeposit || !!ui.selPlan,
     });
     if (act === "closeMenu") c.closeMenu();
     else if (act === "buildStep") kb.buildStep = "";
     else if (act === "mode") c.cancelMode();
-    else if (act === "panels") ui.chatOpen = kb.showKeys = ui.showResearch = ui.showStats = ui.showHelp = ui.showRecipes = ui.showJournal = plans.show = ui.showGfx = false;
+    else if (act === "panels") ui.chatOpen = kb.showKeys = ui.showResearch = ui.showStats = ui.showHelp = ui.showRecipes = ui.showJournal = ui.showAdmin = plans.show = ui.showGfx = false;
     else if (act === "deselect") {
       c.selected.clear();
       ui.selDeposit = null;
@@ -202,10 +202,10 @@ export function runAction(c: GameClient, id: string, shift = false): void {
       selectAllArmy(c);
       break;
     case "selectWorkers":
-      void c.quickSelect("workers");
+      void c.quickSelect("workers", quickKeyTwice(c, "workers"));
       break;
     case "selectFactories":
-      void c.quickSelect("factories");
+      void c.quickSelect("factories", quickKeyTwice(c, "factories"));
       break;
     case "idleEngineer":
       c.selectIdleEngineer(shift);
@@ -249,12 +249,12 @@ export function runAction(c: GameClient, id: string, shift = false): void {
     case "bottleneckView":
       toggleLayer("bottleneck");
       break;
+    case "economyLayer":
     case "powerLayer":
     case "logisticsLayer":
     case "oresLayer":
     case "defenseLayer":
-    case "intelLayer":
-    case "terrainLayer": {
+    case "intelLayer": {
       const l = LAYERS.find((x) => x.action === id);
       if (l && layerAvailable(l.id, ui.me >= 0, ui.race)) toggleLayer(l.id);
       break;
@@ -273,6 +273,9 @@ export function runAction(c: GameClient, id: string, shift = false): void {
       break;
     case "perf":
       ui.showPerf = !ui.showPerf;
+      break;
+    case "adminMenu":
+      ui.showAdmin = !ui.showAdmin;
       break;
     case "speedUp":
       c.stepSpeed(1);
@@ -338,7 +341,7 @@ function queueSlot(c: GameClient, slot: number, delta: number): void {
   const fac = c.myFactory();
   if (!fac || !c.data) return;
   // la rangée de touches suit l'onglet affiché : combat ou chariots (Transhumants), palier (Industriels)
-  const kind = visibleKinds(c.data, factoryUnitKinds(c.data, fac.factory, ui.race), ui.race, ui.unitTab, ui.tierTab[fac.factory])[slot];
+  const kind = visibleKinds(c.data, workshopUnitKinds(c.data, fac.factory, ui.race), ui.race, ui.unitTab, ui.tierTab[fac.factory])[slot];
   if (kind === undefined) return;
   const me = c.frame?.players[ui.me];
   const u = c.data.units[kind];

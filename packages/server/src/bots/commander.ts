@@ -4,6 +4,8 @@ import { Layer, move, stop, BUILD_FULL } from "@supreme/shared";
 import { TILE, dist2, unitsNear } from "./util.ts";
 import { T, kindPowers } from "./intel.ts";
 import { postDistress } from "./strategy.ts";
+import { R_FAUNA } from "./army.ts";
+import type { BotUnit } from "@supreme/shared";
 import type { SkirmishAI } from "./ai.ts";
 
 /** codes des ordres de travail (Order::code : Build, Assist, Reclaim) */
@@ -37,11 +39,14 @@ export function commander(ai: SkirmishAI, out: Cmd[]): void {
     if (c.order >= ORDER_BUILD && c.order <= ORDER_RECLAIM) out.push(stop([c.id]));
     ai.cmdFightUntil = ai.tick + 60;
   }
+  // la faune sur lui (tous niveaux) : il recule vers ses défenses et appelle l'armée
+  if (faunaEscape(ai, c, bx, by, out)) return;
   if (ai.level === "facile") {
     if (c.hp < def.hp * 0.35 && ai.army.threat && far && ai.tick % 100 === 0) out.push(move([c], sx, sy));
     return;
   }
-  // LOUD : le commandant n'affronte pas une force qui le dépasse (ses points de vie ne se réparent pas) :
+  // LOUD : le commandant n'affronte pas une force qui le dépasse (le robot des Industriels et l'Arche ne se réparent
+  // seuls que hors combat, lentement : voir « Régénération du robot de commandement et de l'Arche », docs/spec/contenu.md) :
   // il recule à l'opposé, derrière notre armée si elle est assez forte.
   const air = ai.enemySum(T.Air, c.x, c.y, 16);
   const enemy = ai.enemySum(T.Surface, c.x, c.y, 22) + air;
@@ -103,6 +108,52 @@ export function commander(ai: SkirmishAI, out: Cmd[]): void {
     out.push(move([c], tx, ty));
     ai.cmdMoved = ai.tick;
   }
+}
+
+/**
+ * La faune sur le commandant, à tous les niveaux (16 décembre 2026). Le robot de commandement ne distance aucun mordeur
+ * (docs/spec/faune.md, « Charge ») : fuir à l'opposé des bêtes, loin de la base, le perd (graine 8506, duel au niveau
+ * facile : parti bâtir une centrale à 70 cases de sa base près d'une colonie, il fuyait vers le large, mordu par 39
+ * bêtes, pendant que ses 80 unités attendaient au point de ralliement). Dès que des bêtes sont autour de lui, il appelle
+ * l'armée (appel du commandant, même au niveau facile) ; si la défense locale ne les vaut pas, il lâche son chantier et
+ * recule vers la plus forte de nos défenses (`safeHaven`), à défaut vers le centre de la base. Vrai s'il a reçu un ordre
+ * (ou s'il en a reçu un tout récemment) : le reste de la mise à l'abri ne s'applique pas.
+ */
+function faunaEscape(ai: SkirmishAI, c: BotUnit, bx: number, by: number, out: Cmd[]): boolean {
+  const beasts = ai.faunaSum(c.x, c.y, R_FAUNA, true);
+  if (beasts <= 0) return false;
+  // la faune d'abord : contre un adversaire plus fort qu'elle, la mise à l'abri ordinaire (plus bas)
+  if (ai.intel.sum(ai.enemyIds, T.Surface, c.x, c.y, 22) > beasts) return false;
+  postDistress(ai, c.x, c.y, beasts, false, true);
+  // lui, nos tourelles et nos unités autour : de quoi tenir, il se bat sur place
+  if (ai.friendSum(T.Surface, c.x, c.y, R_FAUNA) >= beasts * 1.25) return false;
+  ai.cmdHoldUntil = ai.tick + 300;
+  if (ai.tick - ai.cmdMoved < 40) return true;
+  const fauna = new Set(ai.faunaIds);
+  let ex = 0;
+  let ey = 0;
+  let en = 0;
+  unitsNear(ai.ix, c.x, c.y, R_FAUNA * TILE, (u) => {
+    if (!fauna.has(u.owner)) return;
+    ex += u.x;
+    ey += u.y;
+    en++;
+  });
+  if (en > 0) {
+    ex /= en;
+    ey /= en;
+  } else [ex, ey] = [c.x, c.y];
+  let [tx, ty] = safeHaven(ai, c.x, c.y, ex, ey, beasts) ?? [bx, by];
+  // déjà au cœur de la base : il s'y bat avec ce qu'il a
+  if (dist2(c.x, c.y, tx, ty) < (4 * TILE) ** 2) return false;
+  const m = ai.ctx.map;
+  tx = Math.max(2 * TILE, Math.min((m.w - 3) * TILE, tx));
+  ty = Math.max(2 * TILE, Math.min((m.h - 3) * TILE, ty));
+  if (c.order >= ORDER_BUILD && c.order <= ORDER_RECLAIM) out.push(stop([c.id]));
+  out.push(move([c], tx, ty));
+  ai.cmdMoved = ai.tick;
+  ai.log("commandant : repli devant la faune", Math.round(beasts), "vers", Math.round(tx / TILE), Math.round(ty / TILE));
+  return true;
 }
 
 /**

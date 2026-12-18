@@ -87,7 +87,7 @@ fn egg_aid(mult: u32) -> u32 {
 }
 
 /// Couveuse de l'œuf, si elle vit encore.
-fn mother(w: &World, s: usize) -> Option<usize> {
+pub fn mother(w: &World, s: usize) -> Option<usize> {
     w.building(w.units.cold[s].parent).filter(|&b| w.buildings[b].owner == w.units.owner[s])
 }
 
@@ -104,7 +104,7 @@ fn egg_net(w: &World, s: usize) -> u16 {
 /// Bâtiment qui pond les organismes : la graine-mère, ou la couveuse d'une ancienne partie.
 #[inline]
 pub fn lays(kind: u16) -> bool {
-    matches!(kind, B_SEED_HEART | B_BROOD)
+    matches!(kind, B_SEED_HEART | B_BROOD | B_SYLVAN)
 }
 
 /// Portées de plus par couveuse avec la mutation Couvée profonde.
@@ -430,7 +430,9 @@ pub fn tick_egg(w: &mut World, s: usize) {
     if (0..cost.len()).any(|k| need(k) > 0) {
         let net = egg_net(w, s);
         let dues: Vec<(u8, i32)> = (0..cost.len()).map(|k| (cost[k].0, need(k) as i32)).collect();
-        if !crate::souche::take_all(w, owner, net, &dues) {
+        // pondu par une Sylve enracinée : à défaut de son réseau, le premier réseau du joueur qui a de quoi (sylve.rs)
+        let sylvan = mum.is_some_and(|b| w.buildings[b].kind == B_SYLVAN);
+        if !crate::souche::take_all(w, owner, net, &dues) && !(sylvan && crate::souche::take_any(w, owner, &dues)) {
             w.units.cold[s].stuck = RETRY;
             return;
         }

@@ -39,6 +39,23 @@ export function breathScale(t: number, id: number): number {
   return 1 + BREATH_AMP * Math.sin((t * Math.PI * 2) / breathPeriod(id) + ph);
 }
 
+/**
+ * Pivot qui bat comme un cœur (« souffle_pouls… » : poche d'acide, outres de sang de la Chimère) : double battement
+ * (systole, puis un écho moitié moins fort) toutes les PULSE_T secondes, de PULSE_AMP au plus, phase tirée de
+ * l'identifiant, au temps de la simulation.
+ */
+export const PULSE_AMP = 0.09;
+export const PULSE_T = 1.1;
+export function isPulse(name: string): boolean {
+  return /^souffle_pouls/.test(name);
+}
+export function pulseScale(t: number, id: number): number {
+  const ph = ((id >>> 0) * 0.381966) % 1;
+  const u = (((t / PULSE_T + ph) % 1) + 1) % 1;
+  const beat = Math.exp(-((u - 0.12) ** 2) / 0.003) + 0.5 * Math.exp(-((u - 0.3) ** 2) / 0.003);
+  return 1 + PULSE_AMP * beat;
+}
+
 /** Morsure : axe de rotation (unitaire, repère du modèle), angle d'ouverture au plus (radians), pièce de la tête. */
 export interface Bite {
   x: number;

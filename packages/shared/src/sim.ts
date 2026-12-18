@@ -22,11 +22,13 @@ export interface SimExports {
   power_zones(player: number): number;
   logi_net(player: number, ref: number): number;
   zone_economy(player: number, tx: number, ty: number): number;
+  souche_rates(player: number): number;
   can_place(owner: number, kind: number, x: number, y: number, dir: number): number;
   twin_preview(nWords: number): number;
   formation_preview(nWords: number): number;
   reach_stock(nWords: number): number;
   can_place_line(nWords: number): number;
+  can_deploy_line(nWords: number): number;
   line_cost(nWords: number): number;
   soil_layer(player: number): number;
   terra_layer(player: number): number;
@@ -137,6 +139,8 @@ export class Sim {
   dataJson(): string {
     return this.outString(this.ex.data_json());
   }
+  /** Carte : [l, h, eau, n départs, départs (x, y)…, n gisements, gisements (type, x, y)…, pureté de chaque gisement…,
+   * n suites de lave, suites (début, longueur)…] (sim render::map_info, lave::runs ; lue par `parseMapInfo` du client). */
   mapInfo(): Int32Array {
     return this.outI32(this.ex.map_info());
   }
@@ -199,6 +203,14 @@ export class Sim {
   zoneEconomy(player: number, tx: number, ty: number): ZoneEconomy {
     return JSON.parse(this.outString(this.ex.zone_economy(player | 0, tx | 0, ty | 0))) as ZoneEconomy;
   }
+  /**
+   * Débits de chaque bâtiment de la Souche du joueur (-1 : tous) et eau bue par chaque organisme de son armée, pour la
+   * vue économique : suites [x, y (demi-cases), joueur, unité (-1 : un lieu, sinon le type de l'organisme), n, puis
+   * n × (objet, production, consommation)], en centièmes par minute (sim/src/zone_eco.rs, souche_rates).
+   */
+  soucheRates(player: number): Int32Array {
+    return this.outI32(this.ex.souche_rates(player | 0)).slice();
+  }
   infoBuilding(ref: number): unknown {
     return JSON.parse(this.outString(this.ex.info_building(ref >>> 0)));
   }
@@ -232,6 +244,10 @@ export class Sim {
   /** Aperçu de pose d'une file : `args` = [joueur, type, puis (x, y, dir)…] ; posable ou non, par emplacement. */
   canPlaceLine(args: number[]): boolean[] {
     return Array.from(this.outI32(this.ex.can_place_line(this.writeI32(args))), (v) => v !== 0);
+  }
+  /** Aperçu du déploiement d'un chenillard : `args` = [identifiant du chenillard, puis (x, y, dir)…] ; posable ou non, par emplacement (l'écumoire et l'échangeur de lave se posent sur la lave). */
+  canDeployLine(args: number[]): boolean[] {
+    return Array.from(this.outI32(this.ex.can_deploy_line(this.writeI32(args))), (v) => v !== 0);
   }
   /** Aperçu du déplacement de constructions prévues : `args` = [joueur, dx, dy, puis (type, x, y, direction)…] ; par plan, sa nouvelle place est-elle posable ? (même règle que l'ordre) */
   planMovePreview(args: number[]): boolean[] {

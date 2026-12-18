@@ -53,3 +53,28 @@ export function morphThink(ai: SkirmishAI, S: SoucheState, T: Terrain, out: Cmd[
   S.stats.morphs += pick.length;
   ai.log("métamorphose", pick.map((u) => data.units[u.kind].key).join(","));
 }
+
+/**
+ * Fusion en Chimère, opportuniste : une fois la recherche acquise, trois à cinq organismes vétérans du peloton en
+ * formation, sur notre terreau, les plus gros d'abord, fusionnent (un cocon à la fois), si l'eau suffit à entretenir la
+ * Chimère à leur place. Voir sim/src/chimere.rs.
+ */
+export function fuseThink(ai: SkirmishAI, S: SoucheState, T: Terrain, out: Cmd[]): void {
+  const data = ai.ctx.data;
+  const c = data.chimera;
+  if (!c || !ai.has(data.units[c.chimera].tech) || ai.tick - S.lastMorph < 200 || ai.underPressure || ai.level === "facile") return;
+  const mine = ai.ix.unitsBy[ai.ctx.slot];
+  if (mine.some((u) => u.kind === c.cocoon)) return;
+  const forming = new Set<number>();
+  for (const p of ai.army.platoons) if (p.mission === "form") for (const id of p.units) forming.add(id);
+  const fam = new Set(c.families.map((f) => f[0]));
+  const cands = mine.filter((u) => forming.has(u.id) && fam.has(u.kind) && u.lvl >= c.lvl && T.soil[Math.floor(u.y / 256) * T.w + Math.floor(u.x / 256)]);
+  if (cands.length < c.min) return;
+  cands.sort((a, b) => data.units[b.kind].hp - data.units[a.kind].hp || a.id - b.id);
+  const pick = cands.slice(0, c.max);
+  const drink = thirstOf(ai, c.chimera) - pick.reduce((a, u) => a + thirstOf(ai, u.kind), 0);
+  if (drink > waterRoom(ai, S)) return;
+  out.push([O.FUSE, pick.length, ...pick.map((u) => u.id)]);
+  S.lastMorph = ai.tick;
+  ai.log("fusion", pick.map((u) => data.units[u.kind].key).join(","));
+}

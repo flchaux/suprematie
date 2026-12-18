@@ -19,7 +19,7 @@ fn base() -> (World, i32, i32) {
             w.map.height[i] = 150;
             w.map.cliff[i] = 0;
             w.map.deposit[i] = 0;
-            w.map.update_pass(x, y);
+            w.map.update_pass_with(x, y, w.map.occ[i] != 0);
         }
     }
     w.wear.resize(w.map.spots.len(), 0);
@@ -123,18 +123,19 @@ fn the_hold_feeds_a_crafter_three_buildings_away() {
     assert!(has(&w, h, GEAR) >= 10);
 }
 
-/// Deux réseaux séparés par une case ne s'échangent rien ; un poteau relais posé dans le trou les relie.
+/// Deux réseaux séparés par deux cases ne s'échangent rien (une seule : l'allée les relie, voir passages_tests.rs) ;
+/// un poteau relais posé dans le trou les relie.
 #[test]
 fn separate_networks_exchange_nothing_until_a_pole_joins_them() {
     let (mut w, x, y) = base();
     spot(&mut w, IRON_ORE, x, y);
     let d = put(&mut w, B_T_DRILL, x, y, RECIPE_NONE);
     put(&mut w, B_T_BASTION, x + 2, y, RECIPE_NONE);
-    // une case libre en x + 4
-    let f = put(&mut w, B_T_FURNACE, x + 5, y, RECIPE_NONE);
-    let h = put(&mut w, B_T_HOLD, x + 7, y, RECIPE_NONE);
+    // deux cases libres en x + 4 et x + 5
+    let f = put(&mut w, B_T_FURNACE, x + 6, y, RECIPE_NONE);
+    let h = put(&mut w, B_T_HOLD, x + 8, y, RECIPE_NONE);
     // un générateur (le poteau ouvre une zone électrique : il lui faut du courant)
-    put(&mut w, B_T_GENERATOR, x + 9, y, RECIPE_NONE);
+    put(&mut w, B_T_GENERATOR, x + 10, y, RECIPE_NONE);
     stock(&mut w, h, HYDROCARBON, 200);
     steps(&mut w, 800);
     assert!(!crate::transfert::same_net(&w, d, f));
@@ -152,7 +153,8 @@ fn corners_do_not_link_but_a_partial_side_does() {
     let (mut w, x, y) = base();
     let a = put(&mut w, B_T_BASTION, x, y, RECIPE_NONE);
     let b = put(&mut w, B_T_BASTION, x + 2, y + 2, RECIPE_NONE);
-    let c = put(&mut w, B_T_BASTION, x + 2, y - 1, RECIPE_NONE);
+    // (à gauche : à droite, il ferait face à `b` de l'autre côté d'une allée d'une case, qui les relie)
+    let c = put(&mut w, B_T_BASTION, x - 2, y - 1, RECIPE_NONE);
     steps(&mut w, 1);
     assert!(!crate::transfert::same_net(&w, a, b), "coin seulement");
     assert!(crate::transfert::same_net(&w, a, c), "une case de côté en commun");
@@ -209,11 +211,11 @@ fn a_far_workshop_of_the_network_is_served_first() {
         put(&mut w, B_T_POLE, x + 2 + k, y, RECIPE_NONE);
     }
     let s = put(&mut w, B_T_WORKSHOP, x + 36, y, RECIPE_NONE);
-    for &(it, n) in udef(U_CH_HOLD).cost {
+    for &(it, n) in udef(U_TRACKER).cost {
         stock(&mut w, h, it, n);
     }
     let r = w.building_ref(s) as i32;
-    order(&mut w, O_FACTORY_QUEUE, &[r, U_CH_HOLD as i32, 1]);
+    order(&mut w, O_FACTORY_QUEUE, &[r, U_TRACKER as i32, 1]);
     for _ in 0..3600 {
         w.step(&[]);
         if w.buildings[s].working {

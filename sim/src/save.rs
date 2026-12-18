@@ -70,7 +70,23 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 /// - 33 : unités à plusieurs canons : recharge des canons au-delà du deuxième (`UnitCold::reload`, à la fin), canon
 ///   et orientation du tireur des projectiles (`Projectile::gun`, `face`, rendu seulement) ; aucun canon en recharge
 ///   au-delà du deuxième dans une sauvegarde plus ancienne.
-pub const VERSION: u32 = 33;
+/// - 34 : lacs de lave (voir lave.rs) : le format ne change pas, la lave est recalculée d'après la carte ; une
+///   sauvegarde plus ancienne se recharge sans lave (ses bâtiments et ses unités ont pu être posés là où elle serait).
+/// - 35 : ponte de l'ichneumon de la Souche (`UnitCold::parasite`, `parasite_by`, à la fin ; voir essaim.rs) ; aucune
+///   unité parasitée dans une sauvegarde plus ancienne.
+/// - 37 : Souche : fusions en Chimère (`World::chimeras`, à la fin du fichier : rassemblements, cocons et traits des
+///   Chimères ; voir chimere.rs) ; aucune dans une sauvegarde plus ancienne. (Pas de format 36.)
+/// - 38 : invasions de tripodes coupées par le menu d'administration (`Invasion::off`, à la fin ; voir
+///   invasion::set_enabled) ; actives dans une sauvegarde plus ancienne.
+/// - 39 : arme à lancée (sulfateuse du colosse) : lancée de l'unité (`UnitCold::spin`, à la fin ; voir
+///   combat::spin_cooldown) ; arrêtée dans une sauvegarde plus ancienne.
+/// - 40 : régénération du robot de commandement hors combat : tick de son dernier coup reçu (`UnitCold::hurt_at`, à
+///   la fin ; voir races::commander_regen) ; 0 dans une sauvegarde plus ancienne (il régénère dès la relecture).
+/// - 41 : repli des hordes de la faune (`Raid::razed`, `killed`, `size` ; `Nature::truce`, à la fin ; voir repli.rs) ;
+///   dans une sauvegarde plus ancienne, les hordes en route n'ont rien compté et aucun joueur n'est sous trêve.
+/// - 42 : ancrage de l'Arche (`Ark::anchor`, `anchor_end`, `bx`, `by`, `shop`, `aboard`, `gen_at`, à la fin ; voir
+///   ancrage.rs) ; dans une sauvegarde plus ancienne, les Arches sont en route, sans usine de base.
+pub const VERSION: u32 = 43;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])
@@ -136,6 +152,9 @@ pub fn write(w: &World, version: u32, team_stock: &[[i32; crate::data::NUM_ITEMS
     if version >= 30 {
         w.smokes.ser(&mut o);
     }
+    if version >= 37 {
+        w.chimeras.ser(&mut o);
+    }
     o.buf
 }
 
@@ -165,7 +184,12 @@ pub fn restore(bytes: &[u8]) -> Option<World> {
             if r.version == 0 || r.version > VERSION {
                 return None;
             }
-            let (w, team_stock) = read_world(&mut r)?;
+            let (mut w, team_stock) = read_world(&mut r)?;
+            // l'Arche déployée a changé de taille (format 43) : l'ancien groupe de l'Arche est retiré avant le calcul
+            // de l'occupation, ses Arches repartent en route
+            if r.version < 43 {
+                crate::ancrage::drop_old_docks(&mut w);
+            }
             let mut w = rebuild(w);
             if r.version < 4 {
                 convert_reserve(&mut w, &team_stock);
@@ -190,6 +214,10 @@ fn read_world(r: &mut R) -> Option<(World, Vec<[i32; crate::data::NUM_ITEMS]>)> 
         return None;
     }
     let mut w = World::new(&params);
+    // lacs de lave : depuis le format 34 (une partie plus ancienne a été jouée sans eux ; `rebuild` refait la passabilité)
+    if r.version < 34 {
+        w.map.lava.clear();
+    }
     w.tick = Ser::de(r);
     w.rng = Rng { state: Ser::de(r) };
     w.players = Ser::de(r);
@@ -253,6 +281,9 @@ fn read_world(r: &mut R) -> Option<(World, Vec<[i32; crate::data::NUM_ITEMS]>)> 
     }
     if r.version >= 30 {
         w.smokes = Ser::de(r);
+    }
+    if r.version >= 37 {
+        w.chimeras = Ser::de(r);
     }
     Some((w, team_stock))
 }

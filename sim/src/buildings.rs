@@ -97,9 +97,11 @@ pub fn update_buildings(w: &mut World) {
             continue;
         }
         if !bb.complete() {
-            // Souche : l'organe pousse seul
+            // Souche : l'organe pousse seul ; Transhumants : le module se construit sur la soute du camp
             if bb.def().race == RACE_SOUCHE {
                 crate::souche::grow(w, b);
+            } else if bb.def().race == RACE_TRANSH {
+                crate::transhumants::grow(w, b);
             }
             continue;
         }
@@ -154,8 +156,9 @@ pub fn update_buildings(w: &mut World) {
         }
         match bb.def().class {
             BClass::Extractor => tick_extractor(w, b),
-            // soute des Transhumants : elle alimente les fabricants collés (pas de sorties filtrées)
-            BClass::Depot if bb.kind == B_T_HOLD => {
+            // soute des Transhumants (et Arche déployée) : elle alimente les fabricants de son réseau (pas de sorties
+            // filtrées)
+            BClass::Depot if matches!(bb.kind, B_T_HOLD | B_ARK_DOCK) => {
                 let owner = bb.owner;
                 w.buildings[b].wake = crate::transfert::next_pass(w, owner, DEPOT_FEED_PERIOD);
                 crate::transhumants::feed_crafters(w, b);

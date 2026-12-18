@@ -7,9 +7,9 @@ import { extname, join, normalize } from "node:path";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { WebSocketServer, WebSocket } from "ws";
 import type { LobbyState, LobbyPlayer, ClientMsg, SaveMeta, Fauna } from "@supreme/shared";
-import { FAUNA_LEVELS, RACE_COUNT, RACE_RANDOM, BOT_RACES, startOrder, validMapId, mapName } from "@supreme/shared";
+import { FAUNA_LEVELS, RACE_COUNT, RACE_RANDOM, BOT_RACES, startOrder, validMapId, mapName, setPlayerColor } from "@supreme/shared";
 import { Game, type Peer } from "./game.ts";
-import { listSaves, readSave, readSaveMeta, deleteSave, validSaveId, markRunning, clearRunning, readRunning, resumeSave } from "./saves.ts";
+import { listSaves, readSave, readSaveMeta, deleteSave, validSaveId, markRunning, clearRunning, readRunning, resumeSave, lobbyPlayersFromSave } from "./saves.ts";
 import { PERSONALITIES } from "./bots/index.ts";
 import { markAllowed, markPeers, markPoint, type MarkPeer } from "./mark.ts";
 import { publicPath } from "./public.ts";
@@ -261,19 +261,7 @@ function loadSaveInLobby(meta: SaveMeta): void {
   lobby.seed = meta.seed;
   lobby.fauna = meta.fauna ?? "none";
   lobby.fog = meta.fog ?? true;
-  lobby.players = meta.players.map((p, i) => ({
-    slot: i,
-    name: p.name,
-    bot: p.bot,
-    personality: p.personality,
-    aix: p.aix,
-    level: p.level,
-    team: p.team,
-    race: p.race ?? 0,
-    connected: p.bot,
-    host: false,
-    ...(p.bot ? {} : { savedName: p.name }),
-  }));
+  lobby.players = lobbyPlayersFromSave(meta);
   tokens.clear();
   for (const c of humans) c.slot = -1;
   // les noms identiques d'abord, puis les autres dans l'ordre (l'hôte en tête)
@@ -453,6 +441,14 @@ wss.on("connection", (ws, req) => {
           }
           return;
         }
+        // couleur : chacun la sienne, l'hôte celle de tous (bots compris) ; une couleur portée par un autre joueur est
+        // refusée (deux demandes simultanées : la première traitée l'emporte) ; une partie chargée garde les siennes
+        if (msg.action === "setColor") {
+          const refused = setPlayerColor(lobby, client.slot, hostSlot(), msg.slot ?? -1, msg.color);
+          if (refused) client.send({ t: "error", message: refused });
+          sendLobby();
+          return;
+        }
         // emplacement de départ : chacun le sien, l'hôte celui de tous (bots compris) ; -1 : automatique. Pris par un
         // autre joueur : les deux échangent
         if (msg.action === "setStart") {
@@ -520,7 +516,11 @@ wss.on("connection", (ws, req) => {
         return;
       }
       case "cmd":
-        if (game && client.slot >= 0 && !game.ended) game.submit(client.slot, msg.tick, msg.cmd);
+        if (game && client.slot >= 0 && !game.ended) {
+          // ordre d'administration (menu F6) : l'hôte seulement, annoncé à tous (Game.submitFrom)
+          const refused = game.submitFrom(client, client.slot === hostSlot(), msg.tick, msg.cmd);
+          if (refused) client.send({ t: "error", message: refused });
+        }
         return;
       case "save":
         if (game && client.slot >= 0 && !game.ended && game.tick > 0) {

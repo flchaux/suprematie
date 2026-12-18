@@ -105,6 +105,15 @@ export function swell(t: number, x: number, z: number, size: number, depth: numb
 }
 
 /**
+ * Flottement vertical (cases) d'un appareil en vol ou d'un glisseur sur l'eau, au temps `t` (secondes) ; `motion` :
+ * allure lissée (0 à l'arrêt, 1 à pleine vitesse). Un appareil immobile (vaisseau en vol stationnaire) ne monte ni
+ * ne descend : le flottement ne vient qu'avec l'allure.
+ */
+export function hoverBob(t: number, id: number, motion: number): number {
+  return Math.sin(t * 2.5 + id) * 0.06 * Math.max(0, Math.min(1, motion));
+}
+
+/**
  * Gîte d'un navire qui vire à `turnRate` radians par seconde à la part `walk` de sa vitesse : il penche vers
  * l'extérieur du virage (signe opposé au roulis d'un avion), bornée à ± HEEL_MAX.
  */

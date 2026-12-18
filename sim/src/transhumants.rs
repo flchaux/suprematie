@@ -38,6 +38,11 @@ const PLAN_CHOSEN: u16 = 0x100;
 const PLAN_STRICT: u16 = 0x200;
 /// `dir` de `Order::DeployAt` : déploiement strict (voir PLAN_STRICT), seulement pour le camp de l'Arche.
 pub const DEPLOY_STRICT: u8 = 0x10;
+/// Drapeau de `Order::DeployAt` : redéploiement d'un camp à la fin de l'ancrage de l'Arche (la règle du camp ne
+/// s'applique pas : la configuration tenait au repli ; voir ancrage.rs).
+pub const DEPLOY_CAMP: u8 = 0x20;
+/// Plan d'un redéploiement de camp (`timer`).
+const PLAN_CAMP: u16 = 0x400;
 pub const PACK_FOLDING: u8 = 2;
 /// Durées du déploiement et du repli (ticks).
 pub const DEPLOY_TICKS: u16 = 300;
@@ -52,6 +57,9 @@ pub const WEAR_MAX: u16 = 875;
 /// Débit d'une foreuse nomade sur un gisement neuf, en multiple d'un extracteur (la fonderie et la raffinerie nomades
 /// prennent deux fois plus de ressources brutes : `data::RAW_MULT_TRANSH`).
 pub const DRILL_FRESH: u32 = 6;
+/// Débit (‰ d'un extracteur, avant ses améliorations de rendement) d'une foreuse à écumoire posée sur la lave : le double
+/// d'un extracteur des Industriels sur un gisement normal (`gisements::ORE_SPEED`), sans usure ni épuisement.
+pub const LAVA_SKIM: u32 = 2 * crate::gisements::ORE_SPEED;
 /// Relevés par palier pour une unité de recherche ; relevés par palier d'un ennemi détruit.
 pub const RELEVES_PER_TIER: i32 = 3;
 pub const RELEVES_PER_KILL_TIER: i32 = 4;
@@ -75,6 +83,11 @@ pub const START_FUEL_RESERVE: u16 = 40;
 pub const POLES_PER_GEN: usize = 3;
 /// Arches qu'un joueur peut avoir en même temps (la première comprise ; recherche Arche de relève).
 pub const ARKS_MAX: usize = 3;
+/// Module posé depuis l'Arche déployée : il se construit en GROW_PCT % du temps de fabrication de son chenillard
+/// (`grow`), son prix pris petit à petit toutes les GROW_PERIOD ticks dans les réserves à NEAR_SUPPLY cases de lui.
+pub const GROW_PCT: u32 = 200;
+pub const GROW_PERIOD: u32 = 10;
+
 
 /// Arches en jeu du joueur `p`.
 pub fn arks_of(w: &World, p: u8) -> usize {
@@ -104,36 +117,105 @@ pub fn chenillard_of(bkind: u16) -> u16 {
     UNITS.iter().position(|u| u.deploys == bkind).map_or(NO_KIND, |i| i as u16)
 }
 
-/// Départ : l'Arche (déjà posée) et ses chenillards repliés autour d'elle.
+/// Départ : l'Arche seule, déjà déployée ; sa soute porte le stock de départ des Industriels, le prix des cinq
+/// chenillards d'avant (deux foreuses, fonderie, soute, assembleur) et la réserve d'hydrocarbure ; un chariot de convoi
+/// attelé à elle, offert.
 pub fn place_start(w: &mut World, p: usize) {
-    let land = crate::units::pass_mask(Layer::Land);
-    let kit: [(u16, i32, i32); 7] = [
-        (U_CH_GENERATOR, 4, 0),
-        (U_CH_DRILL, -4, 0),
-        (U_CH_DRILL, 0, 4),
-        (U_CH_FURNACE, 0, -4),
-        (U_CH_HOLD, 4, 4),
-        (U_CH_ASSEMBLER, -4, -4),
-        (U_CH_WORKSHOP, 5, -5),
-    ];
-    for (kind, dx, dy) in kit {
-        let (x, y) = crate::races::start_spot(w, p, dx, dy, land);
-        let id = w.spawn_unit(kind, p as u8, x, y);
-        if let Some(s) = w.unit(id) {
-            if kind == U_CH_GENERATOR {
-                w.units.cold[s].pack_fuel = START_FUEL_UNITS * FUEL_HYDROCARBON;
-            }
-            // stock de départ des Industriels, à bord de la soute repliée (il n'y a pas de réserve commune)
-            if kind == U_CH_HOLD {
-                for &(it, n) in START_ITEMS.iter().chain(&[(HYDROCARBON, START_FUEL_RESERVE)]) {
-                    crate::drones::put(&mut w.units.cold[s].hold, it, n);
-                }
-            }
-        }
+    let Some(a) = w.unit(w.players[p].commander).filter(|&a| w.units.kind[a] == U_ARK) else { return };
+    let kit = [U_CH_DRILL, U_CH_DRILL, U_CH_FURNACE, U_CH_HOLD, U_CH_ASSEMBLER];
+    let items = START_ITEMS.iter().chain(&[(HYDROCARBON, START_FUEL_RESERVE)]).chain(kit.iter().flat_map(|&k| udef(k).cost.iter()));
+    for &(it, n) in items {
+        crate::drones::put(&mut w.units.cold[a].hold, it, n);
     }
-    // un chariot de convoi attelé à l'Arche, offert
-    if let Some(a) = w.unit(w.players[p].commander).filter(|&a| w.units.kind[a] == U_ARK) {
-        crate::chariots::spawn_cart(w, crate::drones::Store::U(a));
+    crate::chariots::spawn_cart(w, crate::drones::Store::U(a));
+    crate::ancrage::deploy_at_start(w, a);
+}
+
+/// Module que l'Arche déployée peut faire poser : ceux qui ont un chenillard (pas le poteau, planté par les
+/// générateurs, ni la balise, plantée par les éclaireurs).
+#[inline]
+pub fn buildable(bkind: u16) -> bool {
+    bdef(bkind).race == RACE_TRANSH && bkind != B_ARK_DOCK && chenillard_of(bkind) != NO_KIND
+}
+
+/// Le module `bkind` se pose-t-il en (bx, by) depuis une Arche déployée du joueur ? Place libre (`can_place`), règle du
+/// camp (module de production : collé au camp), et sinon à NEAR_SUPPLY cases au plus d'une Arche déployée.
+pub fn build_ok(w: &World, owner: u8, bkind: u16, bx: i32, by: i32, dir: u8) -> bool {
+    if !buildable(bkind) || !buildings::can_place(w, owner, bkind, bx, by, dir) {
+        return false;
+    }
+    let (bw, bh) = buildings::dims(bkind, dir);
+    let (cx, cy) = (bx * TILE + bw * TILE / 2, by * TILE + bh * TILE / 2);
+    let r = (NEAR_SUPPLY * TILE) as i64;
+    let near = w.arks.iter().any(|a| a.anchor == crate::ancrage::ST_ANCHORED && w.unit(a.unit).is_some_and(|s| w.units.owner[s] == owner && dist2(cx, cy, w.units.x[s], w.units.y[s]) <= r * r));
+    near && crate::ancrage::camp_ok(w, owner, bkind, bx, by)
+}
+
+/// Ordre de pose d'un module des Transhumants (`O_BUILD` donné à une Arche) : posé en chantier s'il se pose là
+/// (`build_ok`) ; il se construit ensuite seul (`grow`).
+pub fn order_build(w: &mut World, owner: u8, bkind: u16, bx: i32, by: i32, dir: u8) {
+    if !build_ok(w, owner, bkind, bx, by, dir & 3) {
+        return;
+    }
+    let Some(b) = buildings::place_building(w, owner, bkind, bx, by, dir & 3) else { return };
+    let bb = &mut w.buildings[b];
+    // sens choisi par le joueur : l'orientation automatique ne le change plus
+    bb.turn = 1;
+    if let Err(p) = w.active.binary_search(&(b as u32)) {
+        w.active.insert(p, b as u32);
+    }
+}
+
+/// Construction d'un module posé (appelée par `update_buildings`, toutes les GROW_PERIOD ticks) : il avance d'une part
+/// et prend la part de son prix qui y correspond dans les réserves à NEAR_SUPPLY cases de lui (soute du camp, soutes),
+/// la plus proche d'abord ; s'il manque quelque chose, il attend.
+pub fn grow(w: &mut World, b: usize) {
+    w.buildings[b].wake = w.tick + GROW_PERIOD;
+    let kind = w.buildings[b].kind;
+    if !buildable(kind) {
+        return;
+    }
+    let def = bdef(kind);
+    let owner = w.buildings[b].owner;
+    let work = (def.build.max(1) as u64 * 20 * GROW_PCT as u64 / 100).max(1);
+    let delta = ((GROW_PERIOD as u64 * BUILD_FULL as u64 * w.players[owner as usize].build_mult.max(1) as u64 / 100) / work).max(1) as u32;
+    let bb = &w.buildings[b];
+    let p2 = (bb.build + delta).min(BUILD_FULL);
+    let (cx, cy) = bb.center();
+    let mut need = [0u16; 4];
+    for (k, &(_, n)) in def.cost.iter().enumerate() {
+        let total = (n as u64 * p2 as u64).div_ceil(BUILD_FULL as u64) as u16;
+        need[k] = total.saturating_sub(bb.paid[k]);
+    }
+    let part: Vec<(u8, u16)> = def.cost.iter().enumerate().filter(|&(k, _)| need[k] > 0).map(|(k, &(it, _))| (it, need[k])).collect();
+    if !part.is_empty() && !crate::ameliorations::pay(w, owner, cx, cy, &part) {
+        w.buildings[b].stalled = true;
+        return;
+    }
+    for (k, n) in need.iter().enumerate().take(def.cost.len()) {
+        w.buildings[b].paid[k] += n;
+    }
+    let bb = &mut w.buildings[b];
+    bb.stalled = false;
+    bb.hp = (bb.hp + buildings::site_hp_gain(def.hp, bb.build, p2)).min(def.hp);
+    bb.build = p2;
+    if p2 < BUILD_FULL {
+        return;
+    }
+    buildings::complete_building(w, b);
+    if def.class == BClass::Extractor {
+        let (bx, by) = (w.buildings[b].x, w.buildings[b].y);
+        let (bw, bh) = buildings::dims(kind, 0);
+        w.buildings[b].link = spot_under(w, bx, by, bw, bh);
+        let raw = w.buildings[b].recipe;
+        w.buildings[b].recipe = drill_output(w, owner, raw);
+    }
+    if def.class == BClass::Factory {
+        set_rally(w, b);
+    }
+    orient(w, b);
+    for o in glued(w, b) {
+        orient(w, o);
     }
 }
 
@@ -159,13 +241,15 @@ pub fn start_deploy(w: &mut World, s: usize) {
 /// PLAN_CHOSEN si le joueur l'a choisi, PLAN_STRICT pour un déploiement strict.
 fn begin_deploy(w: &mut World, s: usize, at: Option<(i32, i32)>, dir: u8) {
     let strict = dir & DEPLOY_STRICT != 0;
+    let camp = dir & DEPLOY_CAMP != 0;
     let dir = dir & 7;
     let end = w.tick + (if crate::ameliorations::quick(w.units.cold[s].mods & 0xffff) { DEPLOY_TICKS / 2 } else { DEPLOY_TICKS }) as u32;
     let (kind, owner) = (w.units.kind[s], w.units.owner[s]);
     let bkind = udef(kind).deploys;
     let (bw, bh) = buildings::dims(bkind, 0);
-    let wanted = at.map(|(x, y)| (x / TILE - bw / 2, y / TILE - bh / 2)).filter(|&(bx, by)| buildings::can_place(w, owner, bkind, bx, by, 0));
-    let plan = if strict { wanted } else { wanted.or_else(|| deploy_spot(w, owner, bkind, w.units.x[s], w.units.y[s])) };
+    let mods = w.units.cold[s].mods;
+    let wanted = at.map(|(x, y)| (x / TILE - bw / 2, y / TILE - bh / 2)).filter(|&(bx, by)| deploy_ok(w, owner, bkind, bx, by, mods, camp));
+    let plan = if strict { wanted } else { wanted.or_else(|| deploy_spot(w, owner, bkind, mods, w.units.x[s], w.units.y[s])) };
     if strict && plan.is_none() {
         // place prise ou impossible : il reste replié
         return;
@@ -173,10 +257,10 @@ fn begin_deploy(w: &mut World, s: usize, at: Option<(i32, i32)>, dir: u8) {
     let (work, timer) = match plan {
         Some((bx, by)) => {
             let cur = (((w.units.facing[s] as u32 + 8192) / 16384) & 3) as u8;
-            let raw = if bdef(bkind).class == BClass::Extractor { drill_output(w, owner, w.map.deposit[w.map.idx(bx, by)]) } else { 0 };
+            let raw = if bdef(bkind).class == BClass::Extractor { drill_output(w, owner, lava_or_deposit(w, bx, by)) } else { 0 };
             let recipe = if bdef(bkind).class == BClass::Extractor { raw } else { w.units.cold[s].pack_recipe };
             let (d, chosen) = if dir > 0 { ((dir - 1) & 3, PLAN_CHOSEN) } else { (best_dir(w, owner, bkind, recipe, bx, by, cur), 0) };
-            ((bx as u32 + 1) | (by as u32) << 16, d as u16 + 1 + chosen + if strict { PLAN_STRICT } else { 0 })
+            ((bx as u32 + 1) | (by as u32) << 16, d as u16 + 1 + chosen + if strict { PLAN_STRICT } else { 0 } + if camp { PLAN_CAMP } else { 0 })
         }
         None => (0, 0),
     };
@@ -196,7 +280,7 @@ fn align(w: &mut World, s: usize) {
         return;
     }
     let (bx, by) = ((c.work & 0xffff) as i32 - 1, (c.work >> 16) as i32);
-    let d = ((c.timer & !(PLAN_CHOSEN | PLAN_STRICT)) - 1) as u8 & 3;
+    let d = ((c.timer & !(PLAN_CHOSEN | PLAN_STRICT | PLAN_CAMP)) - 1) as u8 & 3;
     let bkind = udef(w.units.kind[s]).deploys;
     let (bw, bh) = buildings::dims(bkind, 0);
     let (tx, ty) = (bx * TILE + bw * TILE / 2, by * TILE + bh * TILE / 2);
@@ -244,9 +328,20 @@ pub fn tick_unit(w: &mut World, s: usize) -> bool {
     }
 }
 
-/// Emplacement du module d'un chenillard en (x, y) (sous-unités) : la place libre la plus proche, à 3
-/// cases au plus ; une foreuse doit couvrir un gisement.
-fn deploy_spot(w: &World, owner: u8, bkind: u16, x: i32, y: i32) -> Option<(i32, i32)> {
+/// Minerai d'une foreuse posée en (x, y) : celui du gisement, ou, sur la lave (écumoire), du fer pour commencer (elle
+/// alterne ensuite fer et cuivre : `buildings::tick_extractor`).
+fn lava_or_deposit(w: &World, x: i32, y: i32) -> u8 {
+    let i = w.map.idx(x, y);
+    if w.map.is_lava(i) {
+        IRON_ORE
+    } else {
+        w.map.deposit[i]
+    }
+}
+
+/// Emplacement du module d'un chenillard (améliorations `mods`) en (x, y) (sous-unités) : la place libre la plus
+/// proche, à 3 cases au plus ; une foreuse doit couvrir un gisement (ou, avec l'écumoire, la lave).
+fn deploy_spot(w: &World, owner: u8, bkind: u16, mods: u64, x: i32, y: i32) -> Option<(i32, i32)> {
     let (bw, bh) = buildings::dims(bkind, 0);
     let (bx, by) = (x / TILE - bw / 2, y / TILE - bh / 2);
     let mut best: Option<(i32, i32, i32)> = None;
@@ -256,12 +351,33 @@ fn deploy_spot(w: &World, owner: u8, bkind: u16, x: i32, y: i32) -> Option<(i32,
             if best.is_some_and(|b| b.0 <= d) {
                 continue;
             }
-            if buildings::can_place(w, owner, bkind, bx + dx, by + dy, 0) {
+            if deploy_ok(w, owner, bkind, bx + dx, by + dy, mods, false) {
                 best = Some((d, bx + dx, by + dy));
             }
         }
     }
     best.map(|b| (b.1, b.2))
+}
+
+/// Le module `bkind` d'un chenillard (améliorations `mods`) peut-il se poser en (bx, by) ? Place libre
+/// (`buildings::can_deploy`) et règle du camp de l'Arche (`ancrage::camp_ok`), sauf au redéploiement d'un camp.
+pub fn deploy_ok(w: &World, owner: u8, bkind: u16, bx: i32, by: i32, mods: u64, camp: bool) -> bool {
+    buildings::can_deploy(w, owner, bkind, bx, by, 0, mods) && (camp || crate::ancrage::camp_ok(w, owner, bkind, bx, by))
+}
+
+/// Déploie tout de suite le chenillard `s` en (bx, by) (usine de base de l'Arche ancrée) ; renvoie le bâtiment posé.
+pub fn deploy_now(w: &mut World, s: usize, bx: i32, by: i32) -> Option<usize> {
+    let id = w.unit_id(s);
+    let c = &mut w.units.cold[s];
+    c.work = (bx as u32 + 1) | (by as u32) << 16;
+    c.timer = 1 + PLAN_STRICT + PLAN_CAMP;
+    deploy(w, s);
+    // (la case du chenillard peut déjà servir au mécano de l'atelier)
+    if w.unit(id).is_some() {
+        return None;
+    }
+    let o = w.map.occ[w.map.idx(bx, by)];
+    (o != 0).then(|| (o - 1) as usize)
 }
 
 /// Indice du gisement sous l'emprise d'un bâtiment (NONE : aucun).
@@ -287,16 +403,18 @@ fn deploy(w: &mut World, s: usize) {
     w.units.cold[s].pack = 0;
     // le plan du début du déploiement s'il tient toujours, sinon la place libre la plus proche
     let (pw, pt) = (w.units.cold[s].work, w.units.cold[s].timer);
-    let planned = (pw != 0).then(|| ((pw & 0xffff) as i32 - 1, (pw >> 16) as i32)).filter(|&(bx, by)| buildings::can_place(w, owner, bkind, bx, by, 0));
+    let pmods = w.units.cold[s].mods;
+    let camp = pt & PLAN_CAMP != 0;
+    let planned = (pw != 0).then(|| ((pw & 0xffff) as i32 - 1, (pw >> 16) as i32)).filter(|&(bx, by)| deploy_ok(w, owner, bkind, bx, by, pmods, camp));
     // (plan strict : la place prévue ou rien ; il reste replié)
     let strict = pt & PLAN_STRICT != 0;
-    let Some((bx, by)) = planned.or_else(|| if strict { None } else { deploy_spot(w, owner, bkind, x, y) }) else {
+    let Some((bx, by)) = planned.or_else(|| if strict { None } else { deploy_spot(w, owner, bkind, pmods, x, y) }) else {
         if !strict {
             w.ev(EV_DEPLOY_FAILED, owner as i32, x, y, kind as i32);
         }
         return;
     };
-    let Some(b) = buildings::place_building(w, owner, bkind, bx, by, 0) else {
+    let Some(b) = buildings::place_module(w, owner, bkind, bx, by, 0, crate::ameliorations::own_mods(kind, pmods)) else {
         w.ev(EV_DEPLOY_FAILED, owner as i32, x, y, kind as i32);
         return;
     };
@@ -352,12 +470,14 @@ fn deploy(w: &mut World, s: usize) {
         let (bw, bh) = buildings::dims(bkind, 0);
         let spot = spot_under(w, bx, by, bw, bh);
         w.buildings[b].link = spot;
-        w.buildings[b].recipe = drill_output(w, owner, w.buildings[b].recipe);
+        // (sur la lave : pas de gisement, du fer pour commencer)
+        let raw = if crate::ameliorations::on_lava(&w.buildings[b]) { IRON_ORE } else { w.buildings[b].recipe };
+        w.buildings[b].recipe = drill_output(w, owner, raw);
     }
     // sens logique : celui du plan (le chenillard s'y est tourné), puis le module et ses voisins collés se
     // tournent selon leurs liaisons (à égalité, chacun garde le sien)
     if pt != 0 {
-        w.buildings[b].dir = ((pt & !(PLAN_CHOSEN | PLAN_STRICT)) - 1) as u8 & 3;
+        w.buildings[b].dir = ((pt & !(PLAN_CHOSEN | PLAN_STRICT | PLAN_CAMP)) - 1) as u8 & 3;
         if def.class == BClass::Factory {
             set_rally(w, b);
         }
@@ -411,14 +531,14 @@ const AUTO_ASSEMBLY: [&str; 6] = ["gear", "cable", "circuit", "ammo", "engine", 
 /// première recette permise d'`AUTO_ASSEMBLY` qu'aucun ne fait, en recette automatique (pas fixée par le joueur) ;
 /// s'il n'en reste aucune, il reste sans recette. Sans voisin qui fabrique, il reste sans recette, comme avant.
 pub fn auto_assembler_recipe(w: &mut World, b: usize) {
-    // réseau du nouvel assembleur : parcours en largeur des modules collés, par indice croissant
+    // réseau du nouvel assembleur : parcours en largeur des modules collés (ou de part et d'autre d'une allée)
     let mut seen = vec![false; w.buildings.len()];
     seen[b] = true;
     let mut todo = vec![b];
     let mut taken = [false; RECIPES.len()];
     let mut any = false;
     while let Some(m) = todo.pop() {
-        for o in glued(w, m) {
+        for o in crate::transfert::neighbours(w, m) {
             if seen[o] {
                 continue;
             }
@@ -667,7 +787,8 @@ pub fn fold(w: &mut World, b: usize) -> Option<u32> {
             crate::drones::refund(w, owner as u8, cx, cy, it, n as u32);
         }
     }
-    let m = crate::units::pass_mask(Layer::Land);
+    // (sur la terre ; un module posé sur la lave laisse son chenillard sur la lave, qu'il traverse)
+    let m = crate::units::pass_mask(Layer::Land) | crate::map::P_LAVA;
     let (x, y) = buildings::free_spot_near(w, cx, cy, m);
     let id = w.spawn_unit(ukind, owner as u8, x, y);
     if let Some(s) = w.unit(id) {
@@ -692,7 +813,8 @@ pub fn fold(w: &mut World, b: usize) -> Option<u32> {
     w.unit(id).map(|_| id)
 }
 
-/// Poteaux relais plantés par le générateur nomade `g` (leur `link` est sa référence), par indice croissant.
+/// Poteaux relais plantés par le générateur nomade ou l'Arche déployée `g` (leur `link` est sa référence), par indice
+/// croissant.
 pub fn poles_of(w: &World, g: usize) -> Vec<usize> {
     let r = w.building_ref(g);
     (0..w.buildings.len()).filter(|&i| w.buildings[i].alive && w.buildings[i].kind == B_T_POLE && w.buildings[i].link == r).collect()
@@ -709,11 +831,12 @@ pub fn pole_in_reach(w: &World, g: usize, x: i32, y: i32) -> bool {
     })
 }
 
-/// Le générateur nomade `g` plante un poteau relais sur la case (x, y) : tout de suite, sans coût, s'il en a
-/// moins que sa limite (`ameliorations::poles_max` : POLES_PER_GEN, plus avec les lignes), si la case est libre et à portée de lui ou d'un de ses poteaux.
+/// Le générateur nomade ou l'Arche déployée `g` plante un poteau relais sur la case (x, y) : tout de suite, sans coût,
+/// s'il en a moins que sa limite (`ameliorations::poles_max` : POLES_PER_GEN, plus avec les lignes), si la case est libre
+/// et à portée de lui ou d'un de ses poteaux.
 pub fn plant_pole(w: &mut World, g: usize, x: i32, y: i32) -> bool {
     let gb = &w.buildings[g];
-    if !gb.alive || gb.kind != B_T_GENERATOR || !gb.complete() {
+    if !gb.alive || !planter(gb.kind) || !gb.complete() {
         return false;
     }
     let owner = gb.owner;
@@ -726,15 +849,26 @@ pub fn plant_pole(w: &mut World, g: usize, x: i32, y: i32) -> bool {
     true
 }
 
-/// Le générateur nomade `g` s'en va (replié, détruit ou démonté) : il rembarque ses poteaux.
+/// Plante des poteaux relais : le générateur nomade, et l'Arche déployée (le générateur du campement).
+pub fn planter(kind: u16) -> bool {
+    kind == B_T_GENERATOR || kind == B_ARK_DOCK
+}
+
+/// Le générateur nomade ou l'Arche déployée `g` s'en va (replié, détruit ou démonté) : il rembarque ses poteaux.
 pub fn pull_poles(w: &mut World, g: usize) {
     for b in poles_of(w, g) {
         buildings::remove_building(w, b, false);
     }
 }
 
-/// Vitesse (‰) d'une foreuse nomade : six fois un extracteur (DRILL_FRESH), moins l'usure de son gisement.
+/// Vitesse (‰) d'une foreuse nomade : six fois un extracteur (DRILL_FRESH), moins l'usure de son gisement ; sur la lave,
+/// avec l'écumoire, LAVA_SKIM (rien sans elle).
 pub fn drill_speed(w: &World, b: usize) -> u32 {
+    let bb = &w.buildings[b];
+    if crate::ameliorations::on_lava(bb) {
+        let skim = if crate::ameliorations::spec(bb) == crate::ameliorations::M_DRILL_LAVA { LAVA_SKIM } else { 0 };
+        return skim * crate::ameliorations::module_speed(bb) / 100;
+    }
     let spot = w.buildings[b].link;
     let wear = if spot == NONE { 0 } else { w.wear.get(spot as usize).copied().unwrap_or(0) as u32 };
     DRILL_FRESH * (1000 - crate::ameliorations::wear_felt(&w.buildings[b], wear)) * crate::ameliorations::module_speed(&w.buildings[b]) / 100
@@ -798,7 +932,7 @@ pub fn mixed_recipe(w: &World, b: usize) -> u8 {
     let mut todo = vec![b];
     let (mut ni, mut nc) = (0u32, 0u32);
     while let Some(m) = todo.pop() {
-        for o in glued(w, m) {
+        for o in crate::transfert::neighbours(w, m) {
             if seen[o] {
                 continue;
             }
@@ -975,19 +1109,25 @@ pub fn info(w: &World, b: usize) -> String {
     let bb = &w.buildings[b];
     let wear = if bb.kind == B_T_DRILL && bb.link != NONE { w.wear.get(bb.link as usize).copied().unwrap_or(0) as i32 } else { -1 };
     // générateur : ses poteaux (nombre, plafond, cases) pour le bouton « Planter un poteau » et la portée affichée
-    let poles = if bb.kind == B_T_GENERATOR {
+    let poles = if planter(bb.kind) {
         let at: Vec<String> = poles_of(w, b).iter().map(|&p| format!("[{},{}]", w.buildings[p].x, w.buildings[p].y)).collect();
-        // geyser : sa pureté s'il est posé dessus (0 : ailleurs), et s'il y tourne à la vapeur
+        // geyser : sa pureté s'il est posé dessus (0 : ailleurs), et s'il y tourne à la vapeur ; lave : posé dessus, et s'il
+        // y tourne avec l'échangeur
         format!(
-            ",\"poles\":[{}],\"polesMax\":{},\"poleReach\":{},\"at\":[{},{}],\"geyser\":{},\"steam\":{}",
+            ",\"poles\":[{}],\"polesMax\":{},\"poleReach\":{},\"at\":[{},{}],\"geyser\":{},\"steam\":{},\"onLava\":{},\"lava\":{}",
             at.join(","),
             crate::ameliorations::poles_max(bb),
             bdef(B_T_POLE).connect,
             bb.x,
             bb.y,
-            bb.purity,
-            crate::ameliorations::steam(bb)
+            if crate::ameliorations::on_lava(bb) { 0 } else { bb.purity },
+            crate::ameliorations::steam(bb),
+            crate::ameliorations::on_lava(bb),
+            crate::ameliorations::lava_heat(bb)
         )
+    } else if bb.kind == B_T_DRILL {
+        // foreuse : posée sur la lave (écumoire)
+        format!(",\"onLava\":{}", crate::ameliorations::on_lava(bb))
     } else if bb.kind == B_T_HOLD {
         let cost: Vec<String> = udef(U_T_CART).cost.iter().map(|&(it, n)| format!("[{},{}]", it, n)).collect();
         format!(",\"carts\":{},\"cartsMax\":{},\"cartCost\":[{}]", carts_of(w, b).len(), CARTS_PER_HOLD, cost.join(","))
@@ -1006,7 +1146,7 @@ pub fn info(w: &World, b: usize) -> String {
         ",\"transh\":{{\"unit\":{},\"wear\":{},\"drill\":{},\"speed\":{},\"kw\":{},\"net\":{},\"mods\":{}{}}}",
         if ch == NO_KIND { -1 } else { ch as i32 },
         wear,
-        if wear >= 0 { drill_speed(w, b) as i32 } else { -1 },
+        if wear >= 0 || (bb.kind == B_T_DRILL && crate::ameliorations::on_lava(bb)) { drill_speed(w, b) as i32 } else { -1 },
         crate::ameliorations::module_speed(bb),
         crate::buildings::power_prod_of(bb),
         net,

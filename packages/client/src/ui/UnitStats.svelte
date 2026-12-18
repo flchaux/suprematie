@@ -58,8 +58,8 @@
             <span class="wname">{w.fam || "Arme"}{#if w.count > 1} <span class="num dim">× {w.count}</span>{/if}<span class="dim"> · {w.targets}</span></span>
             <span class="wstats">
               <span class="chip" title={w.salvo > 1 ? `Salve de ${w.salvo} projectiles` : "Dégâts d'un tir"}><Icon name="attack" size={12} /><span class="num">{fmtShot(w)}</span></span>
-              <span class="chip" title="Temps entre deux tirs"><Icon name="clock" size={12} /><span class="num">{fmtSecs(w.every)}</span></span>
-              <span class="chip strong" title="Dégâts par seconde{w.count > 1 ? ` (les ${w.count} armes)` : ''}"><Icon name="dps" size={12} /><span class="num">{fmtStat(w.dps)}/s</span></span>
+              {#if w.spin}<span class="chip" title={`Temps entre deux tirs : lente au départ, elle accélère tant qu'elle tire (pleine cadence après ${fmtSecs(w.spin.secs)} de tir)`}><Icon name="clock" size={12} /><span class="num">{fmtSecs(w.spin.from)} → {fmtSecs(w.every)}</span></span>{:else}<span class="chip" title="Temps entre deux tirs"><Icon name="clock" size={12} /><span class="num">{fmtSecs(w.every)}</span></span>{/if}
+              <span class="chip strong" title="Dégâts par seconde{w.spin ? ' une fois lancée' : ''}{w.count > 1 ? ` (les ${w.count} armes)` : ''}"><Icon name="dps" size={12} /><span class="num">{fmtStat(w.dps)}/s</span></span>
               <span class="chip" title={w.minRange ? `Portée ; ne tire pas au sol à moins de ${fmtTiles(w.minRange)}` : "Portée"}><Icon name="target" size={12} /><span class="num">{fmtRange(w.range, w.minRange)}</span></span>
               {#if w.aoe >= 0.25}<span class="chip" title="Rayon des dégâts de zone"><Icon name="ping" size={12} /><span class="num">zone {fmtTiles(w.aoe)}</span></span>{/if}
             </span>

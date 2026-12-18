@@ -29,7 +29,7 @@ import type { Bot, BotContext } from "./types.ts";
 import { serialize, deserialize } from "node:v8";
 import type { BotView, Cmd, BotUnit, PlayerView } from "@supreme/shared";
 import { hasTech, isFauna, RACE_SOUCHE } from "@supreme/shared";
-import { Ids, indexView, TILE, type ViewIndex } from "./util.ts";
+import { Ids, indexView, TILE, unitsNear, type ViewIndex } from "./util.ts";
 import { Planner, type Module, type Placement, type Slot } from "./layout.ts";
 import { PERSONAS, type Persona } from "./personas.ts";
 import { Army } from "./army.ts";
@@ -38,13 +38,14 @@ import { mineRefineThink } from "./fuel.ts";
 import { mineUpkeep } from "./mines.ts";
 import { newNavy, navyGoal, navyFactories, navyThink, type NavyState } from "./navy.ts";
 import { newLanding, landingGoal, landingFactories, landingThink, type LandingState } from "./landing.ts";
-import { intelOf, teamBoard, T, type Intel, type TeamBoard } from "./intel.ts";
+import { intelOf, teamBoard, kindPowers, T, type Intel, type TeamBoard } from "./intel.ts";
 import { landComponents } from "./land.ts";
 import { analyse, frontRally } from "./strategy.ts";
 import { engineers, builderUnits, type Project, type SpotState } from "./engineers.ts";
 import { engBuilders } from "./builders.ts";
-import { economy, mainGenUpgrade, type Crafter } from "./economy.ts";
+import { economy, mainGenUpgrade, crafterUpgrades, type Crafter } from "./economy.ts";
 import { feedThink, type FeedState } from "./feed.ts";
+import { liftThink, newLift, type LiftState } from "./airlift.ts";
 import { factories, factoryUpgrades } from "./factories.ts";
 import { researchMgr } from "./research.ts";
 import { commander } from "./commander.ts";
@@ -76,6 +77,12 @@ export class SkirmishAI implements Bot {
   pendingPlan = new Map<Module, string[]>();
   modulePlansUsed = 0;
   lastResearch = -1e9;
+  /** recherche en cours suivie (research.ts `stalled`) : sa progression, et le tick où elle a bougé pour la dernière fois */
+  researchWatch = { tech: 0, prog: -1, at: 0 };
+  /** palier dont les lots ne viennent pas : les recherches de ce palier et au-dessus attendent jusqu'au tick `until` */
+  researchCap = { tier: 0, until: 0 };
+  /** assembleurs : prochain essai d'amélioration (référence -> tick ; economy.ts `crafterUpgrades`) */
+  upgradeNext = new Map<number, number>();
   lastThreat = -1e9;
   underPressure = false;
   rng: number;
@@ -147,6 +154,8 @@ export class SkirmishAI implements Bot {
   enemyIds: number[] = [];
   /** tout ce qui menace : adversaires et faune (cartes de menace) */
   hostileIds: number[] = [];
+  /** la faune (joueur caché), s'il y en a une : menace à part, jugée de près (`faunaSum`) */
+  faunaIds: number[] = [];
   friendIds: number[] = [];
   /** aviation ennemie / défense antiaérienne : > 1 = il manque de l'antiaérien */
   airRatio = 0;
@@ -192,11 +201,18 @@ export class SkirmishAI implements Bot {
   ironForArsenal = false;
   /** générateurs sans combustible (compté seulement quand l'IA a un arsenal) */
   dryGens = 0;
+  /** centrales géothermiques : geyser (indice dans `spots`) et coin de la centrale ; tick avant le prochain essai (geo.ts) */
+  geoSpots: { i: number; x: number; y: number }[] = [];
+  geoNext = 0;
+  /** héliports de fret (airlift.ts) */
+  lift: LiftState = newLift();
   /** dépôts (cases) bien pourvus en hydrocarbure, à relier aux générateurs à sec */
   fuelDepots: [number, number][] = [];
   /** liaisons du dépôt principal aux autres modules, par module (feed.ts) ; objets qu'elles demandent ; filtres posés */
   feeds: Record<number, FeedState> = {};
   feedWant: number[] = [];
+  /** Plaques que l'arsenal attend du dépôt de son module lié quand ce n'est pas le principal (feed.ts les y amène). */
+  arsenalWant: number[] = [];
   feedFilter: number[] = [];
   /** bâtiments électriques des chantiers de modules (x * 4096 + y -> type), à garder en zone (power.ts) */
   wired = new Map<number, number>();
@@ -306,6 +322,26 @@ export class SkirmishAI implements Bot {
   friendSum(layer: T, x: number, y: number, rTiles: number): number {
     return this.intel.sum(this.friendIds, layer, x, y, rTiles);
   }
+  /**
+   * Menace de la faune autour d'un point (bêtes au sol, puissance de `kindPowers` pondérée par leurs points de vie, comme
+   * les cartes de menace) : la seule mesure de la faune des bots. Par défaut sur les cellules des cartes de menace
+   * (pelotons en marche, `Army.localThreat`) ; `exact` : seulement les bêtes à moins de `rTiles` cases (commandant et
+   * ses chantiers, commander.ts et engineers.ts, où une cellule voisine, à 40 cases, ne le menace pas encore).
+   */
+  faunaSum(x: number, y: number, rTiles: number, exact = false): number {
+    if (!this.faunaIds.length) return 0;
+    if (!exact) return this.intel.sum(this.faunaIds, T.Surface, x, y, rTiles);
+    const kp = kindPowers(this.ctx.data).units;
+    const units = this.ctx.data.units;
+    const r2 = (rTiles * TILE) ** 2;
+    let s = 0;
+    unitsNear(this.ix, x, y, rTiles * TILE, (u) => {
+      if (u.carried || !this.faunaIds.includes(u.owner) || (u.x - x) ** 2 + (u.y - y) ** 2 > r2) return;
+      const k = kp[u.kind];
+      if (k && !k.air) s += k.ground * Math.sqrt(Math.max(0.05, Math.min(1, u.hp / Math.max(1, units[u.kind].hp))));
+    });
+    return s;
+  }
   enemyAirTotal(): number {
     let s = 0;
     for (const e of this.enemyIds) s += this.intel.air[e];
@@ -360,7 +396,7 @@ export class SkirmishAI implements Bot {
   placementState(p: Placement): number {
     const ti = this.ctx.sim.tileInfo(p.x, p.y);
     if (ti <= 0) return 0; // vide
-    if ((ti & 0xff) === p.kind + 1 && ((ti >> 8) & 0xff) === this.ctx.slot) return (ti >> 20) & 1 ? 3 : 1; // 1 en chantier, 3 fini
+    if (this.ids.sameKind((ti & 0xff) - 1, p.kind) && ((ti >> 8) & 0xff) === this.ctx.slot) return (ti >> 20) & 1 ? 3 : 1; // 1 en chantier, 3 fini
     return 2; // occupé par autre chose
   }
 
@@ -406,13 +442,14 @@ export class SkirmishAI implements Bot {
       if (t1 - t0 > 15) console.log(`[J${this.ctx.slot} t${this.tick}] lent : ${name} ${(t1 - t0).toFixed(1)} ms`);
       t0 = t1;
     };
-    mineUpkeep(this);
+    mineUpkeep(this, out);
     engineers(this, out);
     lap("ingénieurs");
     if (this.thinkN % 2 === 0) {
       economy(this, out);
       feedThink(this, out);
       arsenalThink(this, out);
+      liftThink(this, out);
       mineRefineThink(this, out);
     }
     if (this.thinkN % 60 === 5) this.moveRally();
@@ -425,6 +462,7 @@ export class SkirmishAI implements Bot {
     if (this.thinkN % 4 === 0) researchMgr(this, out);
     if (this.thinkN % 20 === 7) mainGenUpgrade(this, out);
     if (this.thinkN % 20 === 13) factoryUpgrades(this, out);
+    if (this.thinkN % 20 === 17) crafterUpgrades(this, out);
     // niveau normal : tactique deux fois moins réactive que le niveau difficile
     if (this.level !== "normal" || this.thinkN % 2 === 0) {
       this.army.think(this, this.ix, this.tick, out);
@@ -461,6 +499,7 @@ export class SkirmishAI implements Bot {
     }
     this.enemyIds = [];
     this.hostileIds = [];
+    this.faunaIds = [];
     this.friendIds = [];
     for (let i = 0; i < view.players.length; i++) {
       const pl = view.players[i];
@@ -469,6 +508,7 @@ export class SkirmishAI implements Bot {
       else {
         this.hostileIds.push(i);
         if (!isFauna(view.players, i)) this.enemyIds.push(i);
+        else this.faunaIds.push(i);
       }
     }
   }

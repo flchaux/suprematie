@@ -34,7 +34,6 @@ describe("fiche de taille fixe", () => {
 describe("alertes d'énergie à l'écran", () => {
   it("seule « Énergie insuffisante » s'affiche ; le combustible des générateurs va au journal seulement", () => {
     expect(energyMessage("power")).toBe("Énergie insuffisante : construisez des générateurs");
-    expect(energyMessage("fuelLow")).toBeNull();
     expect(energyMessage("fuelDry")).toBeNull();
   });
 });

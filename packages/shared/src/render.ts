@@ -1,7 +1,8 @@
 // Lecture du tampon de rendu produit par la simulation (voir sim/src/render.rs).
 import { NATURE_TEAM } from "./data.ts";
 
-export const HEADER = 19;
+/** En-tête de l'image ; mot 20 : drapeaux de la partie (bit 0 : invasions de tripodes coupées, `invasionsOff`). */
+export const HEADER = 21;
 export const NUM_ITEMS = 33;
 /** Recherches possibles (sim/src/world.rs, `MAX_TECHS`) : mots de 32 bits des recherches acquises d'un joueur. */
 export const MAX_TECHS = 256;
@@ -43,11 +44,13 @@ export const CARRIER_WORDS = 5;
 export const MOD_WORDS = 3;
 /** Nuage de fumigènes des Transhumants (sim/src/guerilla.rs) : x, y (sous-unités), rayon (cases) | joueur << 8, ticks restants | durée << 16. */
 export const SMOKE_WORDS = 4;
+/** Mots d'une unité parasitée par un ichneumon (Souche) : référence, ticks restants | joueur de l'ichneumon << 16. */
+export const PARASITE_WORDS = 2;
 
 export const EV = {
   /** EXPLOSION : x, y, rayon, genre (bits 0-7) | puissance (bits 8 et suivants : dégâts ou points de vie détruits) */
   BEAM: 2, EXPLOSION: 3, UNIT_DIED: 4, BUILDING_DIED: 5, BUILT: 6, RESEARCH: 7, NUKE: 8, ELIMINATED: 9,
-  UNIT_CREATED: 10, SHIELD_HIT: 11, TELEPORT: 12, FIRE: 13, INTERCEPT: 14, ORBITAL: 15, GAME_OVER: 16, PROMOTED: 17, GIFT: 18, ATTACKED: 19, FACTORY_STARVED: 20, FUEL_LOW: 41, FUEL_DRY: 42, SHARDS: 43, EPPZ: 44, DEPLOY_FAILED: 45, NO_DEPOT: 46, TAMED: 47,
+  UNIT_CREATED: 10, SHIELD_HIT: 11, TELEPORT: 12, FIRE: 13, INTERCEPT: 14, ORBITAL: 15, GAME_OVER: 16, PROMOTED: 17, GIFT: 18, ATTACKED: 19, FACTORY_STARVED: 20, FUEL_DRY: 42, SHARDS: 43, EPPZ: 44, DEPLOY_FAILED: 45, NO_DEPOT: 46, TAMED: 47,
   /** éclosion d'un œuf de la Souche : x, y, type de l'œuf | type de l'organisme << 8, joueur | orientation << 8 */
   HATCH: 48,
   /** une unité sort visiblement de sa source (usine, couveuse, nid, porteur, transport qui débarque) : identifiant de
@@ -78,6 +81,9 @@ export const EV = {
    * 3 pas assez vétéran, organismes refusés, type du premier) ; chrysalide éclose (x, y, type de la chrysalide | forme supérieure << 8,
    * joueur | orientation << 8) */
   MORPH_REFUSED: 65, EMERGE: 66,
+  /** Souche : fusion en Chimère refusée (joueur, raison FUSE_REFUSAL, organismes en cause, type du premier) ; fusion
+   * (x, y, phase CHIMERA_PHASE | sacrifiés << 4, joueur | orientation << 8) ; sim/src/chimere.rs */
+  FUSE_REFUSED: 122, CHIMERA: 123,
   /** Transhumants : amélioration installée : (joueur, amélioration, x, y) ; tourelle d'Arche détruite : (joueur, x, y, type d'unité) ; surcharge de l'Arche : (x, y, joueur) */
   MOD_DONE: 70, TURRET_LOST: 71, ARK_BOOST: 72, CAR_LOST: 73,
   /** Transhumants : un chenillard commence à se déployer ou un module à se replier (x, y, type d'unité, joueur | phase << 8 : 1 déploiement, 2 repli) */
@@ -104,6 +110,11 @@ export const EV = {
   /** invasion de tripodes (sim/src/invasion.rs) : (x, y, phase | rayon de la zone en cases << 4 | durée en ticks << 12,
    * masque des joueurs qui ont des unités dans la zone, ou du tueur) ; phases INVASION_PHASE */
   INVASION: 111,
+  /** une horde de la faune se replie vers son nid (sim/src/repli.rs) : (x, y du centre de la horde, joueur attaqué,
+   * bâtiments abattus | unités tuées << 16) ; ce joueur est ensuite sous trêve */
+  HORDE_RETREAT: 124,
+  /** l'Arche ne trouve pas la place de sa base pour s'ancrer (sim/src/ancrage.rs) : (joueur, x, y, 0) */
+  ANCHOR_FAILED: 125,
   /** mine IEM qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine) */
   EMP: 112,
   /** mine à charge creuse qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine) ; l'explosion
@@ -118,8 +129,16 @@ export const EV = {
    * défense, x, y du missile, sa hauteur au-dessus du sol en 1/256 de case) */
   TAC_INTERCEPT: 114,
 } as const;
+/** Raisons de EV.FUSE_REFUSED (R_… dans sim/src/chimere.rs). */
+export const FUSE_REFUSAL = { FEW: 1, MANY: 2, LEVEL: 3, TECH: 4, SOIL: 5 } as const;
+/** Phases de EV.CHIMERA : cocon formé, Chimère née, rassemblement abandonné. */
+export const CHIMERA_PHASE = { COCOON: 0, BORN: 1, FAILED: 2 } as const;
 /** Drapeau de l'indice du gisement dans EV.ORE_EMPTY : presque épuisé, pas encore vide (sim gisements.rs). */
 export const ORE_LOW_FLAG = 1 << 24;
+/** Bits du dernier mot de EV.ATTACKED (joueur, x, y, bits) : c'est son commandant ; le coup tombe chez lui (un de
+ * ses bâtiments, ou une de ses unités près de l'un d'eux ou de l'Arche ; sim world.rs, `at_home`). */
+export const ATTACKED_COMMANDER = 1;
+export const ATTACKED_HOME = 2;
 /**
  * Phases de EV.WORM : présage (le sable ondule), frappe (il crève le sable), plongée, mort, présage retombé (les
  * proies se sont figées : il ne sort pas ; masque : les joueurs qui avaient une proie près du point).
@@ -128,9 +147,9 @@ export const WORM_PHASE = { WARN: 0, STRIKE: 1, DIVE: 2, DEATH: 3, CALM: 4 } as 
 /**
  * Phases de EV.INVASION : annonce (le cylindre tombe ; durée : ticks avant l'impact), impact (les tripodes se
  * déplient), départ (ils s'élèvent), un tripode abattu (durée : fragments gagnés ; masque : le tueur), invasion
- * repoussée (tous abattus).
+ * repoussée (tous abattus), annonce annulée (invasions coupées par le menu d'administration : le cylindre s'efface).
  */
-export const INVASION_PHASE = { FALL: 0, LAND: 1, LEAVE: 2, DEATH: 3, REPELLED: 4 } as const;
+export const INVASION_PHASE = { FALL: 0, LAND: 1, LEAVE: 2, DEATH: 3, REPELLED: 4, CANCEL: 5 } as const;
 
 /** Raisons de EV.LINK_FAILED (R_… dans sim/src/liaisons.rs). Détail : FULL, véhicules au plus par gare ; COST, objet |
  * quantité qui manque << 8 ; UNIT_CAP, plafond d'unités ; WAITS, liaison faite mais en attente (LINK_WAIT) ; RECHARGE,
@@ -142,6 +161,7 @@ export const LINK_MECH = { TRAIN: 0, DRONE: 1, ARMORED: 2, GATE: 3, BURROW: 4, R
  * d'arrivée ; terrier hors de tout réseau de racines, sortie sur un autre réseau, sortie qui pousse encore. */
 export const LINK_WAIT = { CUT: 0, NO_RAIL_SRC: 1, NO_RAIL_DST: 2, OFF_NET: 3, OTHER_NET: 4, GROWING: 5 } as const;
 
+/** Drapeaux d'une unité (mot 1, bits 16-23). CHARGING : saut qui se charge, ou arme à lancée qui accélère (sulfateuse du colosse, combat::spinning_up). */
 export const UF = { FIRING: 1, WORKING: 2, CHARGING: 4, STUNNED: 8, DEPLOYED: 16, SHIELD: 32, IDLE: 64, CARGO: 128 } as const;
 export const BF = { WORKING: 1, UNPOWERED: 2, STALLED: 4, ENABLED: 8, STUNNED: 16, NO_INPUT: 32, OUT_BLOCKED: 64, LOW_POWER: 128 } as const;
 
@@ -229,6 +249,8 @@ export interface Frame {
   nMods: number; modOff: number;
   /** nuages de fumigènes des Transhumants (SMOKE_WORDS mots chacun) */
   nSmokes: number; smokeOff: number;
+  /** Souche : unités parasitées par un ichneumon (PARASITE_WORDS mots chacune ; sim/src/essaim.rs) */
+  nParasites: number; parasiteOff: number;
   buildingsVersion: number;
   /** Souche : cases d'herbe mangées (le sol se redemande quand ce nombre change) */
   soilN: number;
@@ -237,6 +259,8 @@ export interface Frame {
   winner: number;
   vis: Uint8Array | null;
   visW: number;
+  /** invasions de tripodes coupées par le menu d'administration (sim : `Invasion::off`) */
+  invasionsOff: boolean;
 }
 
 /** Le joueur `i` est-il la faune (joueur caché) ? */
@@ -310,7 +334,9 @@ export function parseFrame(buf: Int32Array): Frame {
     nCarriers: buf[14], carrierOff: 0,
     nMods: buf[15], modOff: 0,
     nSmokes: buf[18], smokeOff: 0,
+    nParasites: buf[19], parasiteOff: 0,
     buildingsVersion: buf[9], soilN: buf[16], terraN: buf[17], winner: buf[10], vis: null, visW: buf[12],
+    invasionsOff: (buf[20] & 1) !== 0,
   };
   o += f.nUnits * UNIT_WORDS;
   f.buildingOff = o;
@@ -331,6 +357,8 @@ export function parseFrame(buf: Int32Array): Frame {
   o += f.nMods * MOD_WORDS;
   f.smokeOff = o;
   o += f.nSmokes * SMOKE_WORDS;
+  f.parasiteOff = o;
+  o += f.nParasites * PARASITE_WORDS;
   if (buf[11]) {
     f.vis = new Uint8Array(buf.buffer, buf.byteOffset + o * 4, f.visW * f.visW);
   }
@@ -392,14 +420,21 @@ export function parseBotDump(buf: Int32Array): BotView {
   return { tick: buf[0], players, units, buildings, wrecks, winner: buf[5], worms };
 }
 
-/** Améliorations d'une unité ou d'un module : installées (une par emplacement, 0 : rien) et en cours d'installation (0 : aucune). */
-export interface ModView { mods: number[]; job: number }
+/** Améliorations d'une unité ou d'un module : installées (une par emplacement, 0 : rien) et en cours d'installation (0 : aucune).
+ * Cocon ou Chimère de la Souche (même liste, sim chimere::view_words) : `traits` (niveaux, deux bits par trait) et `n` (sacrifiés). */
+export interface ModView { mods: number[]; job: number; traits?: number; n?: number }
+/** Drapeau (troisième mot) d'une entrée de cocon ou de Chimère dans la liste des améliorations. */
+export const CHIMERA_VIEW_FLAG = 1 << 31;
 /** Améliorations de l'image, par référence (identifiant d'unité ou référence de bâtiment). */
 export function frameMods(f: Frame): Map<number, ModView> {
   const m = new Map<number, ModView>();
   for (let i = 0, o = f.modOff; i < f.nMods; i++, o += MOD_WORDS) {
     const lo = f.buf[o + 1];
     const hi = f.buf[o + 2];
+    if (hi & CHIMERA_VIEW_FLAG) {
+      m.set(f.buf[o] >>> 0, { mods: [], job: 0, traits: lo & 0xffff, n: (lo >>> 16) & 7 });
+      continue;
+    }
     m.set(f.buf[o] >>> 0, { mods: [lo & 255, (lo >>> 8) & 255, (lo >>> 16) & 255, lo >>> 24, hi & 255], job: (hi >>> 8) & 255 });
   }
   return m;

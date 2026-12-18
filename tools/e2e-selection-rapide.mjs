@@ -1,7 +1,7 @@
 // Barre de sélection rapide en haut à droite (ui/QuickBar.svelte, logique game/quickSelect.ts, testée dans Node) :
 // dans `?demo=relais` (joueur 0 des Industriels : robot de commandement, un drone ingénieur, une usine terrestre),
-// les trois boutons, ce que sélectionne un clic et un deuxième clic (caméra centrée), et la barre qui ne recouvre ni
-// la barre du haut ni les panneaux du bas, aussi sur un écran étroit.
+// les trois boutons, ce que sélectionne un clic (un seul, caméra centrée) et un double clic (tous, caméra revenue où
+// elle était), et la barre qui ne recouvre ni la barre du haut ni les panneaux du bas, aussi sur un écran étroit.
 // Usage : node tools/e2e-selection-rapide.mjs http://127.0.0.1:3061 [dossier des captures]
 import { launchBrowser } from "./browser.mjs";
 import { mkdirSync } from "node:fs";
@@ -50,31 +50,38 @@ const state = () => page.evaluate(() => {
   return { n: sel.length, kinds: kinds.sort(), target: { x: client.scene.target.x, z: client.scene.target.z } };
 });
 const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) > 5;
+/** Caméra posée loin de tout (coin de la carte), pour voir si un clic la déplace. */
+const away = () => page.evaluate(() => {
+  const sc = window.__game.client.scene;
+  sc.target.x = 8;
+  sc.target.z = 8;
+  return { x: sc.target.x, z: sc.target.z };
+});
 
+let parked = await away();
 await click("workers");
 let s = await state();
-check(s.n === 1 && s.kinds[0] === "eng1", "Ingénieurs : le drone ingénieur (au travail, donc tous)", s.kinds.join());
+check(s.n === 1 && s.kinds[0] === "eng1" && far(parked, s.target), "Ingénieurs : un clic, le drone ingénieur, caméra centrée dessus", s.kinds.join());
+parked = await away();
 await click("commander");
 s = await state();
-check(s.n === 1 && s.kinds[0] === "commander", "Commandant : le robot de commandement", s.kinds.join());
-const before = s.target;
-await click("commander");
+check(s.n === 1 && s.kinds[0] === "commander" && far(parked, s.target), "Commandant : un clic, le robot de commandement, caméra centrée dessus", `${parked.x.toFixed(0)},${parked.z.toFixed(0)} → ${s.target.x.toFixed(0)},${s.target.z.toFixed(0)}`);
+// double clic : tous (ici un seul ingénieur), et la caméra revient où elle était avant le premier clic
+parked = await away();
+await page.locator(".quick [data-quick=workers]").dblclick();
 s = await state();
-check(far(before, s.target), "deuxième clic : la caméra se centre sur le commandant", `${before.x.toFixed(0)},${before.z.toFixed(0)} → ${s.target.x.toFixed(0)},${s.target.z.toFixed(0)}`);
+check(s.n === 1 && s.kinds[0] === "eng1" && !far(parked, s.target), "Ingénieurs, double clic : tous, caméra revenue", `${s.kinds} ${s.target.x.toFixed(0)},${s.target.z.toFixed(0)}`);
+await click("commander");
 await page.evaluate(() => new Promise((r) => { let n = 0; const f = () => (++n >= 6 ? r() : requestAnimationFrame(f)); f(); }));
 await page.waitForTimeout(3000);
 await shot("commandant");
 // le bouton Usines attend la liste des usines du Worker : on attend que la sélection change
+const t1 = await away();
 await click("factories");
 await page.waitForFunction(() => window.__game.client.quickLast?.id === "factories", null, { timeout: 120000 }).catch(() => {});
 await page.waitForTimeout(1500);
 s = await state();
-check(s.n === 1 && s.kinds[0] === "land_factory", "Usines : l'usine terrestre, hors de l'écran", s.kinds.join());
-const t1 = s.target;
-await click("factories");
-await page.waitForFunction((t) => Math.hypot(window.__game.client.scene.target.x - t.x, window.__game.client.scene.target.z - t.z) > 5, t1, { timeout: 120000 }).catch(() => {});
-s = await state();
-check(s.n === 1 && s.kinds[0] === "land_factory" && far(t1, s.target), "deuxième clic : usine seule, caméra centrée dessus", `${s.kinds} ${t1.x.toFixed(0)},${t1.z.toFixed(0)} → ${s.target.x.toFixed(0)},${s.target.z.toFixed(0)}`);
+check(s.n === 1 && s.kinds[0] === "land_factory" && far(t1, s.target), "Usines : un clic, l'usine terrestre seule, caméra centrée dessus", `${s.kinds} ${t1.x.toFixed(0)},${t1.z.toFixed(0)} → ${s.target.x.toFixed(0)},${s.target.z.toFixed(0)}`);
 await page.evaluate(() => new Promise((r) => { let n = 0; const f = () => (++n >= 6 ? r() : requestAnimationFrame(f)); f(); }));
 await page.waitForTimeout(3000);
 await shot("usine");

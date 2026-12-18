@@ -125,6 +125,12 @@ export function arkCamp(c: GameClient, action: 0 | 1): void {
   if (a.length) c.cmd(Ord.arkCamp(a, action));
   sfx.confirm();
 }
+/** Déployer l'Arche sélectionnée (elle devient un bâtiment, son camp replié se redéploie) ou la replier (le camp la suit en file). */
+export function arkAnchor(c: GameClient, anchor: boolean): void {
+  const a = arks(c);
+  if (a.length) c.cmd(Ord.arkAnchor(a, anchor));
+  sfx.confirm();
+}
 export function arkBoost(c: GameClient): void {
   const a = arks(c);
   if (a.length) c.cmd(Ord.arkBoost(a));
@@ -845,6 +851,15 @@ export function metamorphSelected(c: GameClient): void {
   c.cmd(Ord.metamorph(ids));
   sfx.click();
 }
+/** « Fusionner » : les organismes sélectionnés qui fusionnent (trois à cinq vétérans) se rejoignent et se fondent en
+ * une Chimère (la simulation refuse, et le dit par un événement : recherche, nombre, vétérance, terreau). */
+export function fuseSelected(c: GameClient): void {
+  const fam = c.data!.chimera?.families ?? [];
+  const ids = c.selectedUnits().filter((u) => fam.some((f) => f[0] === u.kind)).map((u) => u.id);
+  if (!ids.length) return;
+  c.cmd(Ord.fuse(ids));
+  sfx.click();
+}
 /**
  * Porte-faix sélectionnés : se baisser, rampe ouverte (prêts à charger et à décharger), ou se relever. Tant qu'il en
  * reste un debout, tous se baissent ; tous posés, tous se relèvent (soute.ts, `rampButton` ; sim rampe.rs).
@@ -857,18 +872,15 @@ export function rampSelected(c: GameClient): void {
 }
 /**
  * Déployer : les chenillards des Transhumants passent en mode placement (fantôme du module : position et
- * sens, R pour tourner) ; l'Arche déploie ou replie ses tourelles ; les autres unités déployables (sonde,
- * artillerie) se déploient sur place.
+ * sens, R pour tourner) ; l'Arche se déploie en bâtiment ou se replie, comme les autres unités déployables (sonde,
+ * artillerie), sur place.
  */
 export function deploySelected(c: GameClient): void {
   const sel = c.selectedUnits();
   const ch = sel.filter((u) => (c.data!.units[u.kind].deploys ?? -1) >= 0);
-  const other = sel.filter((u) => !ch.includes(u) && c.data!.units[u.kind].key !== "ark" && !hasRamp(c.data!.units[u.kind].key)).map((u) => u.id);
+  const other = sel.filter((u) => !ch.includes(u) && !hasRamp(c.data!.units[u.kind].key)).map((u) => u.id);
   // Porte-faix : sa rampe
   rampSelected(c);
-  // Arche : ses tourelles
-  const ark = ui.unitInfo?.mods?.ark;
-  if (ark?.turrets.length) c.arkTurrets(ark.out ? 0 : 1);
   if (other.length) c.cmd(Ord.deploy(other));
   if (ch.length) startDeploy(c, ch.map((u) => ({ id: u.id, kind: u.kind })));
 }

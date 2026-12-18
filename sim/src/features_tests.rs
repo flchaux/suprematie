@@ -334,7 +334,7 @@ fn attacked_event_is_throttled_and_flags_commander() {
     flatten(&mut w, 90, 90, 115, 115);
     let u = w.spawn_unit(U_LINE_ROBOT, 0, 100 * TILE, 100 * TILE);
     let s = w.unit(u).unwrap();
-    let count = |w: &World, cmd: i32| w.events.chunks(5).filter(|e| e[0] == EV_ATTACKED && e[1] == 0 && e[4] == cmd).count();
+    let count = |w: &World, cmd: i32| w.events.chunks(5).filter(|e| e[0] == EV_ATTACKED && e[1] == 0 && e[4] & 1 == cmd).count();
     w.events.clear();
     crate::combat::damage_unit(&mut w, s, 5, 1);
     crate::combat::damage_unit(&mut w, s, 5, 1);
@@ -357,6 +357,43 @@ fn attacked_event_is_throttled_and_flags_commander() {
     };
     crate::combat::damage_unit(&mut w, cs, 5, 1);
     assert_eq!(count(&w, 1), 1, "commandant attaqué");
+}
+
+/// Chez lui ou loin : un coup sur un bâtiment, ou sur une unité près d'un bâtiment, tombe chez lui ; une unité
+/// touchée loin de tout bâtiment attaque (pas d'alerte « allié attaqué » côté client). Chaque lieu a son créneau de
+/// 2 s : une offensive lointaine ne retarde pas l'événement d'une base attaquée.
+#[test]
+fn attacked_event_says_home_or_away() {
+    let mut w = world(&[0, 1]);
+    flatten(&mut w, 90, 90, 200, 115);
+    let wall = place_building(&mut w, 0, B_WALL, 100, 100, 0).unwrap();
+    complete_building(&mut w, wall);
+    let near = w.spawn_unit(U_LINE_ROBOT, 0, 110 * TILE, 100 * TILE);
+    let near = w.unit(near).unwrap();
+    let far = w.spawn_unit(U_LINE_ROBOT, 0, 180 * TILE, 100 * TILE);
+    let far = w.unit(far).unwrap();
+    assert!(w.at_home(0, 110 * TILE, 100 * TILE) && !w.at_home(0, 180 * TILE, 100 * TILE));
+    let flags = |w: &World| w.events.chunks(5).filter(|e| e[0] == EV_ATTACKED && e[1] == 0).map(|e| e[4]).collect::<Vec<_>>();
+    w.events.clear();
+    // loin : bit 2 à zéro ; près des murs : bit 2
+    crate::combat::damage_unit(&mut w, far, 5, 1);
+    assert_eq!(flags(&w), vec![0]);
+    w.tick += 1;
+    crate::combat::damage_unit(&mut w, near, 5, 1);
+    assert_eq!(flags(&w), vec![0, 2], "l'offensive lointaine ne prend pas le créneau de la base");
+    // créneaux fermés pendant 2 s, chacun le sien
+    w.tick += 1;
+    w.events.clear();
+    crate::combat::damage_unit(&mut w, far, 5, 1);
+    crate::combat::damage_building(&mut w, wall, 5, 1);
+    assert!(flags(&w).is_empty());
+    // un bâtiment touché : chez lui
+    w.tick += 40;
+    crate::combat::damage_building(&mut w, wall, 5, 1);
+    assert_eq!(flags(&w), vec![2]);
+    // le mur détruit, l'unité qui en était proche est loin de tout
+    w.buildings[wall].alive = false;
+    assert!(!w.at_home(0, 110 * TILE, 100 * TILE));
 }
 
 #[test]
@@ -1966,7 +2003,7 @@ fn fuel_carrying_belts_and_arms_run_without_power_and_alerts_fire_once() {
     // reçu (le générateur, de nouveau alimenté, en brûle déjà un peu pour le bras et le tapis)
     assert!(w.buildings[gen].fuel > FUEL_HYDROCARBON / 2, "mais il passe l'hydrocarbure au générateur : {}", w.buildings[gen].fuel);
     let _ = arm;
-    // alertes : moins d'une minute, puis à sec, une seule fois chacune
+    // alerte : à sec, une seule fois (plus d'alerte « moins d'une minute » depuis le 15 décembre 2026)
     let mut w = world(&[0]);
     w.infinite_grid = false;
     flatten(&mut w, 80, 80, 130, 130);
@@ -1974,17 +2011,16 @@ fn fuel_carrying_belts_and_arms_run_without_power_and_alerts_fire_once() {
     let lab = put(&mut w, 0, B_LAB, 100, 103, 0);
     w.buildings[g].fuel = 2 * FUEL_HYDROCARBON;
     crate::buildings::rebuild_power(&mut w);
-    let (mut low, mut dry) = (0, 0);
+    let mut dry = 0;
     for _ in 0..1200 {
         crate::buildings::use_power(&mut w, lab, 300);
         w.events.clear();
         crate::buildings::power_tick(&mut w);
         for e in w.events.chunks(5) {
-            low += (e[0] == EV_FUEL_LOW) as i32;
             dry += (e[0] == EV_FUEL_DRY) as i32;
         }
     }
-    assert_eq!((low, dry), (1, 1), "une alerte « moins d'une minute », puis une « à sec »");
+    assert_eq!(dry, 1, "une alerte « à sec », une seule fois");
 }
 
 /// Deux assembleurs collés qui font la même recette partagent leurs ingrédients : celui qui ne reçoit

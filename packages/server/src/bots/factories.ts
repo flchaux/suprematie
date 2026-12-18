@@ -4,11 +4,12 @@ import type { Cmd } from "@supreme/shared";
 import { factoryQueue, rally, upgrade, unitVsMix, BUILD_FULL, CAT, Layer } from "@supreme/shared";
 import type { BotBuilding } from "@supreme/shared";
 import type { Module, Slot } from "./layout.ts";
-import { arsenalDepot, pendingYard } from "./arsenal.ts";
+import { arsenalDepot, arsenalSupply, pendingYard } from "./arsenal.ts";
 import { transports } from "./landing.ts";
 import { pickTarget, anticipate } from "./strategy.ts";
 import { engineerCount } from "./engineers.ts";
 import { moduleExt } from "./builders.ts";
+import { depotOf } from "./feed.ts";
 import { capTierFloor } from "./util.ts";
 import type { SkirmishAI } from "./ai.ts";
 
@@ -50,8 +51,10 @@ export function factories(ai: SkirmishAI, out: Cmd[]): void {
       fi.rallied = true;
     }
     if (b.queue >= 1) {
-      // unité en attente de composants trop longtemps : l'annuler et éviter ce type un moment
-      if (!b.working && fi.front >= 0 && data.buildings[b.kind].factory !== 2 && ai.tick - fi.lastQ > 1800 && ai.tick - fi.lastStart > 1800 && needsBus(ai, fi.front, fi.slot)) {
+      // unité en attente de composants trop longtemps : l'annuler et éviter ce type un moment (usine aérienne : après
+      // 3 minutes ; un planeur sans munitions bloquait l'usine de toute la partie, quand un chasseur n'en demande pas)
+      const late = data.buildings[b.kind].factory === 2 ? 3600 : 1800;
+      if (!b.working && fi.front >= 0 && ai.tick - fi.lastQ > late && ai.tick - fi.lastStart > late && needsBus(ai, fi.front, fi.slot)) {
         out.push(factoryQueue(b.ref, fi.front, -1));
         ai.starved.set(fi.module.id * 100 + fi.front, ai.tick + 6000);
         fi.lastQ = ai.tick;
@@ -61,8 +64,11 @@ export function factories(ai: SkirmishAI, out: Cmd[]): void {
     }
     if (ai.tick - fi.lastQ < 40) continue;
     if (ai.me.unitCount >= 950) continue;
-    const avail = availableAt(ai, fi.module, fi.slot);
     const fk = data.buildings[b.kind].factory;
+    const avail = availableAt(ai, fi.module, fi.slot);
+    // ses drones puisent aussi dans les dépôts à leur portée (usine terrestre : acier et munitions n'arrivent que par là)
+    // et, par les relais, dans celui de l'arsenal (usine aérienne : ses moteurs, pour les hélicoptères et bombardiers)
+    const reach = fk === 1 || fk === 2 ? droneStock(ai, b, avail) : null;
     if (fk === 1 && fi.module.noLand && !ai.underPressure && !boarding) continue;
     // usine aérienne que ses drones nourrissent au dépôt de l'arsenal : elle lui laisse l'acier des navires et
     // des transports
@@ -70,10 +76,10 @@ export function factories(ai: SkirmishAI, out: Cmd[]): void {
     if (fed && (ai.stock(ai.ids.item.steel) < 60 || pendingYard(ai))) continue;
     let pick = -1;
     const eng = ai.ids.u.eng1;
-    if (fk === 1 && engs < engTarget && canBuild(ai, eng, avail)) {
+    if (fk === 1 && engs < engTarget && canBuild(ai, eng, avail, reach)) {
       pick = eng;
       engs++;
-    } else if (fk === 1 && pickTarget(ai, true) < 0 && !(canBuild(ai, ai.ids.u.hover_tank, avail) && levelOk(ai, b, ai.ids.u.hover_tank)) && ((landArmy > landCap && !ai.underPressure) || (landArmy > 50 && !ai.baseInvaded()))) {
+    } else if (fk === 1 && pickTarget(ai, true) < 0 && !(canBuild(ai, ai.ids.u.hover_tank, avail, reach) && levelOk(ai, b, ai.ids.u.hover_tank)) && ((landArmy > landCap && !ai.underPressure) || (landArmy > 50 && !ai.baseInvaded()))) {
       // personne n'est joignable par la terre (et pas d'amphibies) : garder les ressources pour l'aviation
       continue;
     } else if (ai.stock(ai.ids.item.iron_plate) < 40 && !ai.underPressure && engs >= 1 && !boarding) {
@@ -99,9 +105,10 @@ export function factories(ai: SkirmishAI, out: Cmd[]): void {
       let top = 0;
       for (const [key, wgt] of Object.entries(weights)) {
         const k = ai.ids.u[key];
-        if (k === undefined || data.units[k].factory !== fk || !canBuild(ai, k, avail) || !levelOk(ai, b, k) || saving(ai, k)) continue;
-        // (et pas de nuée de chasseurs quand l'ennemi ne vole pas)
-        if (fed && (key === "interceptor" || key === "asf") && (counts.get(k) ?? 0) >= 6 + ai.airRatio * 12) continue;
+        if (k === undefined || data.units[k].factory !== fk || !canBuild(ai, k, avail, reach) || !levelOk(ai, b, k) || saving(ai, k)) continue;
+        // (et pas de nuée de chasseurs quand l'ennemi ne vole pas, dans aucune usine : un planeur sans munitions annulé,
+        // le chasseur restait seul possible, 61 chasseurs contre un adversaire sans aviation)
+        if ((key === "interceptor" || key === "asf") && (counts.get(k) ?? 0) >= 6 + ai.airRatio * 12) continue;
         if ((ai.starved.get(fi.module.id * 100 + k) ?? 0) > ai.tick) continue;
         cands.push([k, wgt]);
         top = Math.max(top, data.units[k].tier);
@@ -251,6 +258,7 @@ export function armyWeights(ai: SkirmishAI): Record<string, number> {
   const late = new Set(ai.persona.name === "turtle" && ai.tick > 28 * 1200 ? ["artillery", "rocket_battery", "siege_walker", "heavy_artillery"] : []);
   for (const k of late) w[k] = (w[k] ?? 0) * 2 + 1;
   if (ai.level === "facile") return w;
+  tierWeights(ai, w);
   const r = Math.min(2.5, ai.airRatio);
   // antiaérien : chasseurs et antiaérien mobile, d'autant plus que l'aviation ennemie domine
   w.interceptor = (w.interceptor ?? 0) + 0.6 + r * 3;
@@ -304,6 +312,43 @@ export function armyWeights(ai: SkirmishAI): Record<string, number> {
   return w;
 }
 
+/**
+ * Unités que toute personnalité des Industriels fabrique une fois débloquées, avec ce poids au moins : partie longue du
+ * 16 décembre 2026 (graine 7001), six types en deux heures, dont 70 % de robots de ligne ; gardiens, lance-roquettes et
+ * lance-missiles débloqués mais jamais produits, faute de poids.
+ */
+const VARIETY: Record<string, number> = {
+  guardian: 1,
+  roll_droid: 0.8,
+  missile_launcher: 1,
+  rocket_battery: 1,
+  flame_tank: 0.8,
+  ion_cannon: 1,
+  drone_launcher: 1,
+  siege_walker: 1,
+  shock_robot: 1.2,
+  heavy_tank: 1.2,
+  heavy_artillery: 1,
+};
+
+/**
+ * Poids selon le palier atteint (Industriels) : les unités de `VARIETY` débloquées entrent dans l'armée, et les robots de
+ * ligne et les chars légers pèsent moins à chaque palier de recherche terminé au-delà du premier (le robot de ligne ne
+ * coûte que du fer : il reste le bouche-trou quand les composants manquent).
+ */
+function tierWeights(ai: SkirmishAI, w: Record<string, number>): void {
+  if ((ai.ctx.race ?? 0) !== 0) return;
+  const data = ai.ctx.data;
+  let tier = 1;
+  for (let t = 1; t < data.techs.length; t++) if (data.techs[t].race === 0 && ai.has(t)) tier = Math.max(tier, data.techs[t].tier);
+  for (const [key, v] of Object.entries(VARIETY)) {
+    const k = ai.ids.u[key];
+    if (k !== undefined && ai.has(data.units[k].tech)) w[key] = Math.max(w[key] ?? 0, v);
+  }
+  if (w.line_robot) w.line_robot *= Math.max(0.35, 1 - 0.2 * (tier - 1));
+  if (w.light_tank) w.light_tank *= Math.max(0.5, 1 - 0.12 * (tier - 1));
+}
+
 /** Bornes du facteur de forces et faiblesses appliqué aux poids d'armée. */
 export const MATCHUP_MIN = 0.75;
 export const MATCHUP_MAX = 1.35;
@@ -352,9 +397,92 @@ export function availableAt(ai: SkirmishAI, m: Module, slot: Slot): Set<number> 
   }
   return s;
 }
-export function canBuild(ai: SkirmishAI, kind: number, avail: Set<number>): boolean {
+
+/** Portée (cases, entre centres) des drones d'une usine : 30 dans la simulation (`drones.rs`), une case de marge. */
+export const DRONE_REACH = 29;
+/** Un objet d'un dépôt à portée compte s'il y en a pour ce nombre d'unités (l'usine en garde deux d'avance). */
+export const DRONE_UNITS = 2;
+
+/** Le dépôt `d` est-il à portée des drones de l'usine `f` ? */
+function inReach(ai: SkirmishAI, f: BotBuilding, d: BotBuilding): boolean {
+  const B = ai.ctx.data.buildings;
+  return Math.hypot(f.x + B[f.kind].w / 2 - d.x - B[d.kind].w / 2, f.y + B[f.kind].w / 2 - d.y - B[d.kind].w / 2) <= DRONE_REACH;
+}
+
+/** Stocks de nos dépôts, lus une fois par décision. */
+const stashes = new WeakMap<SkirmishAI, { tick: number; by: Map<number, number[]> }>();
+function stashOf(ai: SkirmishAI, ref: number): number[] {
+  let c = stashes.get(ai);
+  if (!c || c.tick !== ai.tick) stashes.set(ai, (c = { tick: ai.tick, by: new Map() }));
+  let v = c.by.get(ref);
+  if (!v) c.by.set(ref, (v = (ai.ctx.sim.infoBuilding(ref) as { stash: number[] } | null)?.stash ?? []));
+  return v;
+}
+
+/**
+ * Ce que les drones de l'usine terrestre `b` trouvent dans nos dépôts à leur portée, par objet (Dépôts et drones,
+ * docs/spec/economie.md : une usine reçoit ses composants par tapis, par bras ou par ses quatre drones, qui puisent
+ * à 30 cases). Les plaques n'y comptent pas : elles servent aux chantiers, et une usine dont le tapis n'a pas de fer
+ * (`avail`) n'a pas non plus les engrenages de sa cellule : rien à attendre des drones seuls.
+ */
+export function droneStock(ai: SkirmishAI, b: BotBuilding, avail: Set<number>): number[] {
+  const it = ai.ids.item;
+  const sum: number[] = [];
+  if (!avail.has(it.iron_plate)) return sum;
+  for (const d of ai.ix.buildingsBy[ai.ctx.slot]) {
+    if (d.kind !== ai.ids.b.depot || d.build < BUILD_FULL || !inReach(ai, b, d)) continue;
+    const st = stashOf(ai, d.ref);
+    for (let i = 0; i < st.length; i++) if (st[i] > 0 && i !== it.iron_plate && i !== it.copper_plate) sum[i] = (sum[i] ?? 0) + st[i];
+  }
+  // le dépôt de l'arsenal, par les relais logistiques
+  const rel = arsenalSupply(ai, b);
+  if (rel) for (let i = 0; i < rel.length; i++) if (rel[i] > 0 && i !== it.iron_plate && i !== it.copper_plate) sum[i] = (sum[i] ?? 0) + rel[i];
+  return sum;
+}
+
+/**
+ * Réserve d'avance du dépôt d'un module qui a une usine terrestre (acier, munitions) : sa fonderie et son assembleur
+ * tournent tant qu'elle n'y est pas (`armyReserve`), et l'usine ne lance une unité qui en coûte que si ses drones en
+ * trouvent pour `DRONE_UNITS` unités (`canBuild`). Commandée sans réserve, l'unité occupait l'usine le temps de fondre
+ * son acier (8 s l'acier, 24 s le char) : l'armée du duel de la graine 205562593 tombait de 94 à 51 unités à la
+ * 17e minute.
+ */
+export const ARMY_RESERVE: [string, number][] = [
+  ["steel", 24],
+  ["ammo", 16],
+];
+
+/**
+ * Objets de la réserve d'armée que le dépôt du module n'a pas encore : à fabriquer (régulation des recettes,
+ * economy.ts). Le dépôt sert les usines terrestres de son module, et celles d'un autre module dont les drones
+ * l'atteignent (module principal trop court pour une fonderie, graine 13506 : l'acier du module technologique voisin).
+ */
+export function armyReserve(ai: SkirmishAI, m: Module): number[] {
+  // comme les unités de combat : le stock de construction et les chantiers qui épargnent passent d'abord
+  if (!ai.underPressure && (ai.stock(ai.ids.item.iron_plate) < 40 || buildWaits(ai))) return [];
+  const dep = depotOf(ai, m);
+  if (!dep) return [];
+  const B = ai.ctx.data.buildings;
+  const fw = B[ai.ids.b.land_factory].w / 2;
+  const dw = B[dep.kind].w / 2;
+  const served = ai.planner.modules.some((o) => !o.noLand && o.slots.some((s) => s.type === "factory:land_factory" && (o === m || Math.hypot(s.x + fw - dep.x - dw, s.y + fw - dep.y - dw) <= DRONE_REACH)));
+  if (!served) return [];
+  const st = stashOf(ai, dep.ref);
+  return ARMY_RESERVE.filter(([k, n]) => (st[ai.ids.item[k]] ?? 0) < n).map(([k]) => ai.ids.item[k]);
+}
+
+/**
+ * L'usine peut-elle lancer l'unité : recherche faite, et chaque composant en amont sur son tapis (`avail`) ou (`reach` :
+ * ce que ses drones trouvent dans les dépôts à leur portée et, par les relais, à l'arsenal) en dépôt pour `DRONE_UNITS`
+ * unités. L'acier et les munitions d'une usine terrestre ne comptent qu'en dépôt (`ARMY_RESERVE`).
+ */
+export function canBuild(ai: SkirmishAI, kind: number, avail: Set<number>, reach: number[] | null = null): boolean {
   const u = ai.ctx.data.units[kind];
   if (!ai.has(u.tech)) return false;
-  for (const [it] of u.cost) if (!avail.has(it)) return false;
+  for (const [it, n] of u.cost) {
+    const stocked = reach !== null && (reach[it] ?? 0) >= n * DRONE_UNITS;
+    // (acier et munitions d'une usine terrestre : seulement par ses drones ; l'usine aérienne les a sur son tapis)
+    if (reach !== null && u.factory === 1 && ARMY_RESERVE.some(([k]) => ai.ids.item[k] === it) ? !stocked : !avail.has(it) && !stocked) return false;
+  }
   return true;
 }

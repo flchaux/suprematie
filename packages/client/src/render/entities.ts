@@ -17,9 +17,10 @@
 //   hatches.ts      trappes ouvertes et conduites des machines jumelles
 import * as THREE from "three/webgpu";
 import type { GameData, Frame, ModView } from "@supreme/shared";
-import { frameMods, BClass, Layer, NATURE_COLOR, NATURE_TEAM, RACE_TRANSH, SMOKE_WORDS } from "@supreme/shared";
+import { chimeraHas, frameMods, BClass, Layer, NATURE_COLOR, NATURE_TEAM, RACE_TRANSH, SMOKE_WORDS } from "@supreme/shared";
 import { texture as tslTexture, uv, vec2, instancedBufferAttribute } from "three/tsl";
-import { buildingScale, buildingSize, buildModel, fallbackModel, PLAYER_COLORS, unitSize, withHatches } from "../models/generator.ts";
+import { buildingScale, buildingSize, buildModel, fallbackModel, unitSize, withHatches } from "../models/generator.ts";
+import { playerColorOf } from "../game/colors.ts";
 import { FLOOR_H } from "./liftAnim.ts";
 import { updateAmbiance } from "./ambiance.ts";
 import { SiteWork } from "./siteWork.ts";
@@ -47,8 +48,10 @@ import { drawShields, shieldMaterial, vortexMaterial } from "./entities/energyFx
 import { diagAtlas, SITE_BARS_MAX, updateLogistics, updateLogos } from "./entities/markers.ts";
 import { DIAG_ICONS } from "./diagIcons.ts";
 import { bottleMesh, bottleShade, updateBottlenecks } from "./entities/bottlenecks.ts";
+import { econMesh, updateEconomy } from "./entities/economy.ts";
 import { RECEIVERS, updateHatches } from "./entities/hatches.ts";
 import { Walkways } from "./walkways.ts";
+import { newMeleeNotes, noteMelee } from "./meleeStrike.ts";
 
 export { FLOOR_H };
 
@@ -89,6 +92,8 @@ export class Entities {
   rootSeg: KindMesh | null = null;
   /** Souche : pan de ronce entre deux ronces voisines du même camp */
   brambleSeg: KindMesh | null = null;
+  /** raccord d'un tuyau de gaz vers un voisin du même réseau (à l'échelle du tuyau) */
+  pipeSeg: KindMesh | null = null;
   /** goulottes entre les sorties d'un extracteur et les tapis devant lui */
   chute: KindMesh | null = null;
   /** niveau d'un extracteur amélioré : une barre ambrée par niveau sur la façade avant du socle */
@@ -102,6 +107,12 @@ export class Entities {
   bottlenecks = false;
   bottleBoxes: THREE.InstancedMesh;
   bottleShade: THREE.Mesh;
+  /**
+   * vue économique (calque « Économie ») : modèles des bâtiments remplacés par des dalles à plat, de la couleur de leur
+   * état ou de leur rôle (entities/economy.ts), sous les icônes de production
+   */
+  economy = false;
+  econPlates: THREE.InstancedMesh;
   /**
    * Ascenseurs des tapis, là où un tapis change de niveau : le mât (commun à tous les tapis), les plateaux
    * qui y coulissent (un sous l'objet en course, un en attente au palier d'entrée), et les quais par type
@@ -117,8 +128,8 @@ export class Entities {
   /** tapis surélevés : piliers ; ascenseurs : mât prolongé jusqu'au sol quand il est en hauteur, anneaux lumineux du mât */
   supports: THREE.InstancedMesh;
   liftGlow: THREE.InstancedMesh;
-  /** couleurs des joueurs, puis (indice 8) celle de la faune */
-  teamColors: THREE.Color[] = [...PLAYER_COLORS, NATURE_COLOR].map((c) => new THREE.Color(c));
+  /** couleurs des joueurs (par numéro, choisies au salon : game/colors.ts), puis (indice 8) celle de la faune */
+  teamColors: THREE.Color[] = [...Array.from({ length: 8 }, (_, p) => playerColorOf(p)), NATURE_COLOR].map((c) => new THREE.Color(c));
   /** objets des tapis : un maillage instancié par type d'objet (créé à la première apparition) */
   itemMeshes: (KindMesh | undefined)[] = [];
   itemColors: THREE.Color[] = [];
@@ -128,6 +139,8 @@ export class Entities {
    * par la passe des unités, leur chargement est dessiné par celle des objets) */
   cartLoads: { m: THREE.Matrix4; item: number; n: number; scale: number }[] = [];
   nCartLoads = 0;
+  /** Souche : unités parasitées par un ichneumon dans l'image (identifiants, refait par la passe des unités) */
+  parasites = new Set<number>();
   proj: THREE.InstancedMesh;
   /** gouttes de plasma : cœur lumineux en goutte, pointe arrière, orienté selon la course (même matériau que `proj`) */
   drops: THREE.InstancedMesh;
@@ -209,7 +222,9 @@ export class Entities {
    */
   steps = Array.from({ length: 24 }, () => ({ x: 0, z: 0, w: 0, metal: true }));
   nSteps = 0;
-  anim = new Map<number, { phase: number; /** poses de pied comptées (gait.ts, footfalls) */ steps?: number; /** enveloppe de marche (0 repos, 1 marche ; gait.ts) */ amp?: number; torso: number; seen: number; dep?: number; lx?: number; lz?: number; warp?: number; dist?: number; pack?: number; packTick?: number; born?: number; hit?: number; hitTick?: number; kind?: number; /** joueur, orientation (radians) et hauteur dessinée : pour la dessiner encore quand elle monte à bord (sorties.ts) */ owner?: number; face?: number; ly?: number }>();
+  anim = new Map<number, { phase: number; /** poses de pied comptées (gait.ts, footfalls) */ steps?: number; /** enveloppe de marche (0 repos, 1 marche ; gait.ts) */ amp?: number; torso: number; seen: number; dep?: number; /** allure lissée d'un appareil en vol (flottement, vehicleAnim.ts hoverBob) */ fly?: number; lx?: number; lz?: number; warp?: number; dist?: number; pack?: number; packTick?: number; born?: number; hit?: number; hitTick?: number; /** dernier coup au corps-à-corps d'une unité gardée (render/meleeStrike.ts) */ melee?: number; kind?: number; /** joueur, orientation (radians) et hauteur dessinée : pour la dessiner encore quand elle monte à bord (sorties.ts) */ owner?: number; face?: number; ly?: number; /** sulfateuse : lancée (0 à 1) et angle du barillet (render/barillet.ts) */ spinV?: number; spinA?: number }>();
+  /** morsures annoncées à ce tick (EV.FIRE d'une arme de morsure) : le Béhémoth frappe sur ses griffes, pas sur ses dards (render/meleeStrike.ts) */
+  melee = newMeleeNotes();
   /** éclosions récentes (t0 : temps de simulation, s) : l'organisme qui apparaît là sort de son œuf */
   hatches: { x: number; z: number; t0: number }[] = [];
   /** coques vides des œufs éclos : elles se fanent puis rentrent dans le sol (voir eggAnim.ts) */
@@ -264,6 +279,8 @@ export class Entities {
   wellWater: THREE.InstancedMesh;
   logoFor: Frame | null = null;
   logoYaw = 0;
+  /** icônes posées sur les dalles de la vue économique au dernier calcul */
+  logoFlat = false;
   playerColor: number[] = [];
 
   constructor(
@@ -331,6 +348,7 @@ export class Entities {
       if (b.key === "armored_wall" && !this.armoredWallSeg && BUILDING_MODELS.armored_wall_seg) this.armoredWallSeg = new KindMesh(this.group, () => buildModel(BUILDING_MODELS.armored_wall_seg), () => km.scale, TEX_PER_TILE_BUILDING, true, hab);
       if (b.key === "reactive_wall" && !this.reactiveWallSeg && BUILDING_MODELS.reactive_wall_seg) this.reactiveWallSeg = new KindMesh(this.group, () => buildModel(BUILDING_MODELS.reactive_wall_seg), () => km.scale, TEX_PER_TILE_BUILDING, true, hab);
       if (b.key === "bramble" && !this.brambleSeg && BUILDING_MODELS.bramble_seg) this.brambleSeg = new KindMesh(this.group, () => buildModel(BUILDING_MODELS.bramble_seg), () => km.scale, TEX_PER_TILE_BUILDING, true, hab);
+      if (b.key === "gas_pipe" && !this.pipeSeg && BUILDING_MODELS.gas_pipe_seg) this.pipeSeg = new KindMesh(this.group, () => buildModel(BUILDING_MODELS.gas_pipe_seg), () => km.scale, TEX_PER_TILE_BUILDING, true, hab);
       if (b.key === "root" && !this.rootSeg && BUILDING_MODELS.root_seg) this.rootSeg = new KindMesh(this.group, () => buildModel(BUILDING_MODELS.root_seg), () => km.scale, TEX_PER_TILE_BUILDING, true, hab);
       if (b.cls === BClass.Extractor && !this.chute && BUILDING_MODELS.goulotte) this.chute = new KindMesh(this.group, buildModel(BUILDING_MODELS.goulotte), 1, TEX_PER_TILE_BUILDING, true, hab);
     }
@@ -361,7 +379,8 @@ export class Entities {
     this.group.add(this.logiPads);
     this.bottleBoxes = bottleMesh();
     this.bottleShade = bottleShade();
-    this.group.add(this.bottleBoxes, this.bottleShade);
+    this.econPlates = econMesh();
+    this.group.add(this.bottleBoxes, this.bottleShade, this.econPlates);
     this.effects = new Effects(map);
     this.group.add(this.effects.group);
     // traces au sol : déplacements, cratères, usure (marks.ts)
@@ -493,6 +512,11 @@ export class Entities {
     this.group.add(this.ghostGroup);
   }
 
+  /** Morsure de l'arme `weapon` du joueur `owner` au point (x, z) (cases), au tick `tick` (événement EV.FIRE). */
+  addMelee(weapon: number, owner: number, x: number, z: number, tick: number): void {
+    noteMelee(this.melee, tick, weapon, owner, x, z);
+  }
+
   /**
    * Éclosion d'un œuf (type d'unité `kind`, joueur `owner`) en (x, z) au tick `tick` : sa coque vide reste
    * là un instant, et l'organisme qui apparaît à cet endroit en sort en grandissant.
@@ -616,6 +640,7 @@ export class Entities {
     if (this.reactiveWallSeg) all.push(this.reactiveWallSeg);
     if (this.rootSeg) all.push(this.rootSeg);
     if (this.brambleSeg) all.push(this.brambleSeg);
+    if (this.pipeSeg) all.push(this.pipeSeg);
     for (const m of [this.liftMast, this.liftTray, ...this.beltQuays.values()]) if (m) all.push(m);
     let i = 0;
     const idle: (cb: (d?: { timeRemaining(): number }) => void) => void =
@@ -633,7 +658,7 @@ export class Entities {
 
   /** Niveau de détail réduit pour tous les modèles (pièces fines retirées), selon la distance de la caméra. */
   setDetail(lo: boolean): void {
-    const all: (KindMesh | null)[] = [...this.unitMeshes, ...this.buildingMeshes, this.wallSeg, this.armoredWallSeg, this.reactiveWallSeg, this.rootSeg, this.brambleSeg, this.chute, this.liftMast, this.liftTray, ...this.beltQuays.values()];
+    const all: (KindMesh | null)[] = [...this.unitMeshes, ...this.buildingMeshes, this.wallSeg, this.armoredWallSeg, this.reactiveWallSeg, this.rootSeg, this.brambleSeg, this.pipeSeg, this.chute, this.liftMast, this.liftTray, ...this.beltQuays.values()];
     for (const l of this.levelMeshes.values()) all.push(...l);
     for (const l of this.beltCurves.values()) all.push(...l);
     for (const l of this.beltJunctions.values()) all.push(...l);
@@ -660,8 +685,14 @@ export class Entities {
       this.modViews = frameMods(f);
     }
     const mods = this.modViews;
+    // (Chimère de la Souche : pièces de ses traits, « si:t_clé#… », voir @supreme/shared chimere.ts)
     const modOf = (ref: number) => {
-      const m = mods.get(ref)?.mods;
+      const v = mods.get(ref);
+      if (v?.traits !== undefined) {
+        const t = v.traits, n = v.n ?? 0;
+        return (key: string) => chimeraHas(t, n, key);
+      }
+      const m = v?.mods;
       return (key: string) => !!m && m.includes(this.modIds.get(key) ?? -1);
     };
     /** indice de couleur d'un propriétaire : 0 à 7 pour les joueurs, 8 pour la faune */
@@ -680,6 +711,7 @@ export class Entities {
     this.reactiveWallSeg?.begin();
     this.rootSeg?.begin();
     this.brambleSeg?.begin();
+    this.pipeSeg?.begin();
     this.chute?.begin();
     this.liftMast?.begin();
     this.liftTray?.begin();
@@ -752,7 +784,7 @@ export class Entities {
     // les passes de dessin, dans l'ordre (voir entities/) : chacune reprend les compteurs d'instances là où
     // la précédente les a laissés
     const ctx: FrameCtx = {
-      f, buf, alpha, me, myTeam, selected, strategic, iconScale, dt, spectator, viewRect,
+      f, buf, alpha, me, myTeam, selected, strategic, flat: this.economy, iconScale, dt, spectator, viewRect,
       seen, teamOf, modOf, cslot, now, simT, camQ, vx0, vz0, vx1, vz1, fx, tickDelta,
       nd: 0, nr: 0, rings: 0, bars: 0, siteBars: 0, npip: 0, nsup: 0, nlift: 0,
       nvortex: 0, nkawoosh: 0, nring: 0, nbeam: 0,
@@ -793,6 +825,7 @@ export class Entities {
     this.reactiveWallSeg?.end();
     this.rootSeg?.end();
     this.brambleSeg?.end();
+    this.pipeSeg?.end();
     this.chute?.end();
     this.liftMast?.end();
     for (const m of this.beltQuays.values()) m.end();
@@ -803,10 +836,11 @@ export class Entities {
     sendInstances(this.supports);
     updateLogistics(this, f, strategic, myTeam, spectator);
     updateBottlenecks(this, f, me, spectator, viewRect);
+    updateEconomy(this, ctx);
     this.liftGlow.count = nlift;
     sendInstances(this.liftGlow);
-    updateHatches(this, f, strategic, myTeam, spectator);
-    updateLogos(this, f, strategic, myTeam, spectator);
+    updateHatches(this, f, strategic || this.economy, myTeam, spectator);
+    updateLogos(this, f, strategic, this.economy, myTeam, spectator);
     for (const ic of this.icons) sendInstances(ic, true);
     this.rings.count = rings;
     sendInstances(this.rings, true);
@@ -837,6 +871,11 @@ export class Entities {
   /** Invasion annoncée : le cylindre tombe vers (x, z) (cases) du tick `t0` à l'impact, au tick `t1` ; zone de rayon `r`. */
   addPodFall(x: number, z: number, r: number, t0: number, t1: number): void {
     if (this.podFalls.length < 16) this.podFalls.push({ x, z, r, t0, t1 });
+  }
+
+  /** Invasion annoncée puis annulée (menu d'administration) : le cylindre qui tombe vers (x, z) (cases) s'efface. */
+  removePodFall(x: number, z: number): void {
+    this.podFalls = this.podFalls.filter((s) => s.x !== x || s.z !== z);
   }
 
   /** Présage retombé (les proies se sont figées) : le sable autour de (x, z) (cases) cesse de trembler. */

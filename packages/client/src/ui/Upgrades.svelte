@@ -5,9 +5,10 @@
   import { ui, hasTechUI } from "../game/state.svelte.ts";
   import { client } from "../game/client.ts";
   import { canPay } from "../game/reach.ts";
-  import { factoryUnitKinds } from "../game/catalog.ts";
+  import { arkBuildKinds, arkUnitKinds, isCrawler } from "../game/catalog.ts";
+  import { BUILDING_DESCS } from "../game/buildingDescs.ts";
   import { UNIT_DESCS } from "../game/unitDescs.ts";
-  import { CAR, Factory, RACE_TRANSH, RELEVES, TU, type ModInfo } from "@supreme/shared";
+  import { ANCHOR, CAR, RACE_TRANSH, RELEVES, TU, type ModInfo } from "@supreme/shared";
   import { keyOf } from "../game/keys.svelte.ts";
   import { sprite } from "./sprites.ts";
   import Cost from "./Cost.svelte";
@@ -46,7 +47,7 @@
       top = n;
     }
   };
-  type St = "on" | "past" | "job" | "lock" | "base" | "busy" | "poor" | "ok";
+  type St = "on" | "past" | "job" | "lock" | "base" | "busy" | "lava" | "poor" | "ok";
   const stateOf = (id: number): St => {
     const m = mods[id];
     if (mi.job === id) return "job";
@@ -55,6 +56,8 @@
     if (!hasTechUI(m.tech)) return "lock";
     if (m.base && mi.mods[m.slot] !== m.base) return "base";
     if (mi.job) return "busy";
+    // module posé sur la lave : l'écumoire ou l'échangeur le tient (sim : ameliorations::blocked, 6)
+    if (mi.lava && m.slot === 1) return "lava";
     return canPay(mi.reach, m.cost) ? "ok" : "poor";
   };
   const secs = (t: number) => Math.ceil(t / 20);
@@ -78,7 +81,19 @@
   const outN = $derived(ark ? ark.turrets.filter((t) => t[2] === TU.OUT || t[2] === TU.RETURN).length : 0);
   /** atelier embarqué installé ; sans lui, l'Arche ne peut refaire qu'un chenillard atelier, lentement */
   const shopAboard = $derived(mods[mi.mods[2]]?.key === "ark_workshop");
-  const workKinds = $derived(d && isArk && ark ? factoryUnitKinds(d, Factory.Land, RACE_TRANSH).filter((i) => shopAboard || d.units[i].key === "ch_workshop") : []);
+  // chenillards : toujours (l'Arche seule les fabrique) ; unités de combat : avec l'atelier embarqué
+  const workKinds = $derived(d && isArk && ark ? arkUnitKinds(d, shopAboard) : []);
+  const anchored = $derived(ark?.anchor === ANCHOR.ANCHORED);
+  /** durée de fabrication à l'Arche, en secondes : chenillard à pleine vitesse (c'est son atelier) ; le reste à 60 %
+   * avec l'atelier embarqué, rien sans lui */
+  const arkSecs = (i: number): number => {
+    const b = d!.units[i].build;
+    if (isCrawler(d!, i)) return Math.ceil(b);
+    return shopAboard ? Math.ceil(b / 0.6) : 0;
+  };
+  const ANCHOR_TEXT = ["en route", "se déploie", "déployée", "se replie"];
+  /** modules que l'Arche déployée fait poser (ils se construisent seuls sur sa soute) */
+  const buildKinds = $derived(d && isArk ? arkBuildKinds(d) : []);
   /** onglets d'unités (combat, chariots), choix partagé avec les ateliers déployés (game/shopTabs.ts) */
   const workTabs = $derived(d ? unitTabs(d, workKinds, RACE_TRANSH) : []);
   const workTab = $derived(shownTab(workTabs, ui.unitTab));
@@ -119,6 +134,7 @@
                   {#if s === "lock"}<span class="bad">Recherche : {d.techs[m.tech].name}</span><br />{/if}
                   {#if s === "base"}<span class="bad">Demande d'abord : {mods[m.base].name}</span><br />{/if}
                   {#if s === "busy"}<span class="dim">Une installation est déjà en cours</span><br />{/if}
+                  {#if s === "lava"}<span class="bad">Posé sur la lave : sa spécialité ne se change pas (repliez-le d'abord)</span><br />{/if}
                   {#if s === "poor"}<span class="bad">Il manque des composants ou des relevés à portée (30 cases)</span><br />{/if}
                   {#if m.base && mi.mods[si] === m.base}<span class="dim">Remplace {mods[m.base].name} (palier suivant)</span>
                   {:else if mi.mods[si] && !reached(i)}<span class="dim">Remplace {cur.name}, moitié rendue</span>{/if}
@@ -160,6 +176,15 @@
    {#if ark}
    <div class="col side">
     <div class="sub">
+      <div class="mh">
+        <span class="kicker">Déploiement</span>
+        <span class={anchored ? "good small" : "dim small"}>{ANCHOR_TEXT[ark.anchor] ?? ""}{#if ark.anchorLeft} <span class="num">{secs(ark.anchorLeft)} s</span>{/if}</span>
+        {#if ark.anchor === ANCHOR.FREE || ark.anchor === ANCHOR.LIFTING}
+          <button class="icon-btn" disabled={ark.anchor === ANCHOR.LIFTING} title={`S'arrête et devient un bâtiment en 15 s : générateur (700 kW sans combustible), soute du camp et atelier des chenillards ; les modules se posent alors depuis elle. Le camp replié qui la suit se redéploie dans la même disposition${keyOf("deploy") ? ` (${keyOf("deploy")})` : ""}`} onclick={() => client.arkAnchor(true)}><Icon name="deploy" size={14} /> Déployer</button>
+        {:else}
+          <button class="icon-btn" title={`Se replie et reprend la route : la soute du camp remonte à bord, les modules reliés à elle se replient et se mettent en file derrière elle en retenant leur place. Tout ordre de déplacement la replie aussi${keyOf("deploy") ? ` (${keyOf("deploy")})` : ""}`} onclick={() => client.arkAnchor(false)}><Icon name="deploy" size={14} /> Replier</button>
+        {/if}
+      </div>
       <div class="mh">
         <span class="kicker">Camp</span>
         <button class="icon-btn" disabled={!ark.campFold} title="Replie tous les modules à moins de 30 cases de l'Arche ; chacun retient sa place autour d'elle" onclick={() => client.arkCamp(0)}><Icon name="deploy" size={14} /> Replier{#if ark.campFold} <span class="num">{ark.campFold}</span>{/if}</button>
@@ -221,12 +246,35 @@
         {#if ark.carts < ark.cartsMax}<button class="icon-btn" disabled={poor} onclick={() => client.hitchCart()} title={poor ? "Il manque des composants dans les réserves à moins de 30 cases" : "Atteler un chariot de convoi, payé par la soute de l'Arche, puis par les réserves à moins de 30 cases"}>Atteler un chariot <Cost cost={ark.cartCost} /></button>{/if}
       </div>
     {/if}
-    {#if mods[mi.mods[4]]?.key === "ark_dynamo"}
-      <div class="row small"><span class="kicker">Groupe</span><span class={ark.dock ? "good" : "dim"}>{ark.dock ? "posé : 500 kW sans combustible" : "à bord : posé après 3 s à l'arrêt"}</span></div>
+    <div class="row small"><span class="kicker">Générateur</span><span class={ark.dock ? "good" : "dim"}>{ark.dock ? `${mods[mi.mods[4]]?.key === "ark_dynamo" ? 1200 : 700} kW sans combustible` : "en marche une fois l'Arche déployée"}</span></div>
+    {#if buildKinds.length}
+      <div class="sub">
+        <div class="mh"><span class="kicker" title="Le module se pose tout de suite et se construit seul, petit à petit, en prenant son prix dans la soute de l'Arche (et les soutes à moins de 30 cases). Les modules de production se posent collés à l'Arche ou à un module relié à elle ; les autres, à moins de 30 cases d'elle">Construire</span>{#if !anchored}<span class="dim small">déployez l'Arche</span>{/if}</div>
+        <div class="bgrid">
+          {#each buildKinds as i}
+            {@const b = d.buildings[i]}
+            {@const src = sprite("buildings", b.key)}
+            {@const ok = anchored && hasTechUI(b.tech)}
+            <div class="tip">
+              <button class="bcard" class:on={ui.mode === "build" && ui.buildKind === i} disabled={!ok} onclick={() => client.startBuild(i)}>
+                {#if src}<img {src} alt="" />{:else}<Icon name="production" size={22} />{/if}
+                <span class="bname">{b.name.replace(" nomade", "")}</span>
+              </button>
+              <div class="tt">
+                <b>{b.name}</b> <span class="dim num">{b.w}×{b.h}</span><br />
+                {#if BUILDING_DESCS[b.key]}<span class="bdesc">{BUILDING_DESCS[b.key]}</span><br />{/if}
+                {#if !hasTechUI(b.tech)}<span class="bad">Recherche requise : {d.techs[b.tech].name}</span><br />{/if}
+                <Cost cost={b.cost} have={mi.reach} />
+                <span class="dim">Construit en {Math.ceil(b.build * 2)} s, payé au fur et à mesure</span>
+              </div>
+            </div>
+          {/each}
+        </div>
+      </div>
     {/if}
     {#if workUnits.length}
       <div class="sub">
-        <div class="mh"><span class="kicker" title={shopAboard ? "" : "Sans atelier embarqué, l'Arche ne sait refaire qu'un chenillard atelier"}>{shopAboard ? "Atelier embarqué" : "Atelier de secours"}</span>{#if ark.queue.length}<span class="small">{d.units[ark.queue[0][0]].name}{#if !ark.paid}<span class="bad"> · attend ses composants</span>{/if}</span>{:else}<span class="dim small">file vide</span>{/if}</div>
+        <div class="mh"><span class="kicker" title={`L'Arche fabrique les chenillards à pleine vitesse, payés par sa soute${anchored ? " puis les réserves à moins de 30 cases" : ""} : un module replié qui roule jusqu'à sa place (foreuse lointaine, avant-poste)${shopAboard ? " ; avec l'atelier embarqué, les unités de combat à 60 %" : ""}`}>{shopAboard ? "Atelier" : "Chenillards"}</span>{#if ark.queue.length}<span class="small">{d.units[ark.queue[0][0]].name}{#if !ark.paid}<span class="bad"> · attend ses composants</span>{/if}</span>{:else}<span class="dim small">file vide</span>{/if}</div>
         <!-- barre toujours là (vide file vide) : le panneau ne bouge pas quand une unité commence -->
         <div class="upbar"><span style:width={(ark.queue.length ? ark.prog / 10 : 0) + "%"}></span></div>
         {#if workTabs.length}
@@ -247,7 +295,7 @@
                 {#if q}<span class="qn num">{q[1]}</span>{/if}
                 {#if kitsOf(mi.kits, i).active}<span class="kk" title="Sort équipé">{["I", "II", "III"][kitsOf(mi.kits, i).active - 1]}</span>{/if}
               </button>
-              <div class="tt"><b>{u.name}</b><br />{#if UNIT_DESCS[u.key]}{UNIT_DESCS[u.key]}<br />{/if}{#if !ok}<span class="bad">Recherche : {d.techs[u.tech].name}</span><br />{/if}<span class="num">{Math.ceil(u.build / (shopAboard ? 0.6 : 0.2))} s</span><Cost cost={u.cost} have={mi.reach} /><span class="dim">Clic : +1 (Maj : +5) · clic droit : −1</span></div>
+              <div class="tt"><b>{u.name}</b><br />{#if UNIT_DESCS[u.key]}{UNIT_DESCS[u.key]}<br />{/if}{#if !ok}<span class="bad">Recherche : {d.techs[u.tech].name}</span><br />{/if}{#if arkSecs(i)}<span class="num">{arkSecs(i)} s</span>{:else}<span class="dim">Attend le déploiement</span>{/if}<Cost cost={u.cost} have={mi.reach} /><span class="dim">Clic : +1 (Maj : +5) · clic droit : −1</span></div>
             </div>
           {/each}
         </div>
@@ -285,7 +333,7 @@
   .mb.on { color: var(--accent-ink, #04121a); background: var(--accent); --b-line: var(--accent); }
   .mb.past { color: var(--accent); --b-line: rgba(62, 240, 255, 0.4); opacity: 0.75; }
   .mb.poor { color: var(--bad); --b-line: rgba(255, 90, 79, 0.4); }
-  .mb.lock, .mb.base, .mb.busy { color: var(--dim); opacity: 0.55; }
+  .mb.lock, .mb.base, .mb.busy, .mb.lava { color: var(--dim); opacity: 0.55; }
   .mb.job { color: var(--amber); --b-line: var(--amber); }
   .rk { position: absolute; left: 2px; bottom: 0; font-size: 8px; font-weight: 700; letter-spacing: 0; }
   .mk { position: absolute; right: 1px; top: 0; line-height: 1; }
@@ -301,6 +349,11 @@
   .icon-btn.on { color: var(--accent); border-color: var(--accent); background: rgba(62, 240, 255, 0.12); }
   .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .turs { display: flex; gap: 4px; flex-wrap: wrap; }
+  .bgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 4px; }
+  .bcard { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; width: 100%; font-size: 10.5px; }
+  .bcard img { width: 30px; height: 30px; object-fit: contain; }
+  .bcard.on { border-color: var(--accent); }
+  .bname { text-align: center; line-height: 1.1; }
   .tb { position: relative; width: 30px; height: 32px; padding: 0 0 3px; display: grid; place-items: center; color: var(--dim); }
   .tb.s1 { color: var(--amber); --b-line: rgba(255, 181, 71, 0.5); }
   .tb.up { color: var(--good); --b-line: rgba(77, 255, 176, 0.55); }

@@ -408,6 +408,23 @@ export class Effects {
     }
   }
 
+  /**
+   * Griffes qui balaient une zone (Béhémoth) en (x, z), de rayon `r` (cases) : onde au sol sur tout le rayon, terre
+   * fauchée projetée vers l'extérieur au ras du sol, cailloux.
+   */
+  clawSweep(x: number, z: number, r: number): void {
+    if (!this.inView(x, z, r + 3)) return;
+    const g = groundHeight(this.map, x, z);
+    this.waves.spawn(x, g + 0.2, z, r * 0.3, r * 2.2, 0.55, this.normalAt(x, z));
+    for (let i = 0, n = this.n(18); i < n; i++) {
+      const a = rnd(0, Math.PI * 2);
+      const d = r * rnd(0.4, 1);
+      const sp = rnd(1.5, 4);
+      this.smoke.spawn({ x: x + Math.cos(a) * d, y: g + 0.25, z: z + Math.sin(a) * d, vx: Math.cos(a) * sp, vy: rnd(0.8, 2.6), vz: Math.sin(a) * sp, life: rnd(0.6, 1.2), s0: 0.35, s1: 1.3, c0: [0.24, 0.17, 0.12], c1: [0.38, 0.31, 0.24], a: 0.6, drag: 1.6, grav: -2 });
+    }
+    for (let i = 0, n = this.n(10); i < n; i++) this.debris.spawn(x + rnd(-r, r) * 0.6, g + 0.3, z + rnd(-r, r) * 0.6, rnd(3, 6), rnd(0.08, 0.18), pebble.setRGB(rnd(0.2, 0.32), rnd(0.16, 0.24), rnd(0.12, 0.18)));
+  }
+
   /** Terre soulevée (terrier, fouisseur qui surgit). */
   dirt(x: number, z: number, big = 1): void {
     if (!this.inView(x, z, 2)) return;
@@ -567,6 +584,22 @@ export class Effects {
     for (let i = 0, n = this.n(4); i < n; i++) {
       this.fire.spawn({ x: px, y: py, z: pz, vx: rnd(-2, 2), vy: rnd(-0.5, 2), vz: rnd(-2, 2), life: rnd(0.1, 0.25), s0: 0.1, s1: 0.03, c0: [2, 3.2, 5], grav: -6 });
     }
+  }
+
+  /**
+   * Unité parasitée par un ichneumon (par image) : larves vert-jaune lumineuses qui sortent d'elle, grouillent un instant
+   * et retombent ; taille `size` (cases).
+   */
+  parasite(x: number, y: number, z: number, size: number, dt: number): void {
+    if (dt <= 0 || !this.inView(x, z, size + 1)) return;
+    if (Math.random() > dt * 7 * this.quality * Math.min(2.5, 0.6 + size)) return;
+    const a = rnd(0, Math.PI * 2);
+    const d = size * rnd(0.12, 0.45);
+    this.fire.spawn({
+      x: x + Math.cos(a) * d, y: y + rnd(0.25, 0.3 + size * 0.45), z: z + Math.sin(a) * d,
+      vx: rnd(-0.35, 0.35), vy: rnd(0.4, 0.9), vz: rnd(-0.35, 0.35),
+      life: rnd(0.45, 0.8), s0: 0.17, s1: 0.06, c0: [1.5, 2.3, 0.3], c1: [0.35, 0.6, 0.05], grav: -2.5,
+    });
   }
 
   /** Le ver des dunes crève le sable (`big` 1) ou replonge (moins) : onde et gerbe de sable sur tout le cercle. */

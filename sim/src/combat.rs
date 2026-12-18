@@ -214,6 +214,10 @@ fn unit_target_ok(w: &World, team: u8, wi: usize, t: usize, x: i32, y: i32, rang
     if wi == W_TRIPOD as usize && !crate::invasion::prey(w, t) {
         return false;
     }
+    // filaments de la méduse céleste : une petite unité seulement (essaim.rs)
+    if wi == W_MEDUSA as usize && !crate::essaim::small_prey(w, t) {
+        return false;
+    }
     let wd = &WEAPONS[wi];
     let lm = layer_mask(w, t);
     if wd.mask & lm == 0 {
@@ -238,8 +242,8 @@ fn unit_target_ok(w: &World, team: u8, wi: usize, t: usize, x: i32, y: i32, rang
 fn building_target_ok(w: &World, team: u8, wi: usize, b: usize, x: i32, y: i32, range: i32) -> bool {
     let bb = &w.buildings[b];
     // une ruine des Anciens ne se vise pas (indestructible)
-    // (le rayon du tripode ne vise aucun bâtiment)
-    if !bb.alive || bb.hp <= 0 || w.team_of(bb.owner) == team || bb.kind == B_RUIN || wi == W_TRIPOD as usize {
+    // (le rayon du tripode et les filaments de la méduse céleste ne visent aucun bâtiment)
+    if !bb.alive || bb.hp <= 0 || w.team_of(bb.owner) == team || bb.kind == B_RUIN || wi == W_TRIPOD as usize || wi == W_MEDUSA as usize {
         return false;
     }
     // nid qu'une Reine de notre équipe apprivoise : on l'épargne
@@ -269,7 +273,8 @@ pub(crate) fn target_ok(w: &World, team: u8, wi: usize, t: u32, x: i32, y: i32) 
         let tx = ((t & 0xfff) as i32) * TILE + TILE / 2;
         let ty = (((t >> 12) & 0xfff) as i32) * TILE + TILE / 2;
         let wd = &WEAPONS[wi];
-        if wd.mask & M_SURF == 0 {
+        // (les filaments de la méduse céleste ne saisissent qu'une unité)
+        if wd.mask & M_SURF == 0 || wi == W_MEDUSA as usize {
             return false;
         }
         let r = wd.range * TILE;
@@ -453,7 +458,8 @@ pub(crate) fn fire(w: &mut World, owner: u8, wi: usize, x: i32, y: i32, t: u32, 
             area_damage(w, tx, ty, wd.aoe, dmg, owner, wd.mask, false);
             stun_area(w, owner, wi, tx, ty);
         } else {
-            hit_ref(w, t, dmg, owner, 0);
+            // (les filaments de la méduse céleste immobilisent leur proie, comme la liane)
+            hit_ref(w, t, dmg, owner, wd.stun);
         }
         w.shooter = NONE;
         w.hit_from = (i32::MIN, 0);
@@ -550,6 +556,8 @@ fn armor(w: &World, s: usize, dmg: i32) -> i32 {
         U_DEPLOY_TURRET if w.units.cold[s].deployed => dmg * 70 / 100,
         // Reine de la Souche enracinée
         U_QUEEN if w.units.cold[s].deployed => dmg * crate::essaim::Q_ARMOR / 100,
+        // Chimère : cuirasse
+        U_CHIMERA => crate::chimere::armor(w, s, dmg),
         _ => dmg,
     }
 }
@@ -652,6 +660,12 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
             t = NONE;
         }
         w.units.cold[s].wtarget[i] = t;
+        // arme à lancée : elle accélère tant qu'elle a une cible, ralentit sans
+        let spin_max = WEAPONS[wi].spin;
+        if spin_max > 0 {
+            let c = &mut w.units.cold[s];
+            c.spin = if t == NONE { c.spin.saturating_sub(SPIN_DECAY) } else { (c.spin + 1).min(spin_max) };
+        }
         if t == NONE {
             continue;
         }
@@ -675,7 +689,7 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
             }
             continue;
         }
-        let wcd = WEAPONS[wi].cooldown;
+        let wcd = spin_cooldown(&WEAPONS[wi], w.units.cold[s].spin);
         // tir en cascade : écart minimal entre deux canons de cette arme
         let gap = wcd / (end - first) as u16;
         for k in first..end {
@@ -703,7 +717,8 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
                 if crate::essaim::buried(w, s) {
                     w.units.cold[s].deployed = false;
                     w.units.cold[s].timer = 0;
-                    mult *= 3;
+                    // (Chimère : selon ses griffes fouisseuses)
+                    mult *= if kind == U_CHIMERA { crate::chimere::surge(w, s) } else { 3 };
                 } else if kind == U_WORM && w.units.cold[s].reveal > 0 {
                     w.units.cold[s].reveal = 0;
                     mult *= 3;
@@ -711,6 +726,10 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
             }
             if kind == U_MASTIFF {
                 mult = mult * crate::troupeau::pack_mult(w, s) / 100;
+            }
+            // Chimère : dégâts de sa fusion, et du trait qui donne l'arme
+            if kind == U_CHIMERA {
+                mult = mult * crate::chimere::weapon_pct(w, s, wi) / 100;
             }
             let me = w.unit_id(s);
             if kind == U_COMMANDO {
@@ -721,6 +740,10 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
             }
             let p0 = w.projectiles.len();
             fire(w, owner, wi, x, y, t, mult, me);
+            // Chimère : ses vrilles enlacent ce qu'elle mord
+            if kind == U_CHIMERA && WEAPONS[wi].proj == Proj::Bite {
+                crate::chimere::entangle(w, s, t);
+            }
             // (rendu : le tir part de l'affût de ce canon)
             let face = w.units.facing[s];
             for p in &mut w.projectiles[p0..] {
@@ -731,11 +754,50 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
     }
 }
 
+/// Recharge (ticks) d'un tir de l'arme `wd` à la lancée `spin` : `cooldown` à l'arrêt, `cooldown / SPIN_FAST` lancée
+/// à plein (`WeaponDef::spin` ticks de tir), en ligne droite entre les deux. Arme sans lancée : `cooldown`.
+pub fn spin_cooldown(wd: &WeaponDef, spin: u16) -> u16 {
+    if wd.spin == 0 {
+        return wd.cooldown;
+    }
+    let fast = (wd.cooldown / SPIN_FAST).max(1);
+    let k = spin.min(wd.spin) as u32;
+    wd.cooldown - ((wd.cooldown - fast) as u32 * k / wd.spin as u32) as u16
+}
+
+/// L'arme à lancée de l'unité `s` accélère-t-elle (sa sorte d'arme a une cible, l'unité n'est pas paralysée) ?
+/// Rendu : le client fait tourner la batterie au même rythme que la lancée (mot 1 de l'unité, bit 18).
+pub fn spinning_up(w: &World, s: usize) -> bool {
+    let c = &w.units.cold[s];
+    if c.stun > 0 {
+        return false;
+    }
+    let ws = udef(w.units.kind[s]).weapons;
+    let mut sort = 0;
+    for (k, &wi) in ws.iter().enumerate() {
+        if k > 0 && ws[k - 1] == wi {
+            continue;
+        }
+        if WEAPONS[wi as usize].spin > 0 {
+            return c.wtarget[sort.min(MAX_WEAPON_KINDS - 1)] != NONE;
+        }
+        sort += 1;
+    }
+    false
+}
+
+/// Arme à lancée d'une unité qui ne tire pas (paralysée, rayon de construction) : elle ralentit.
+pub fn spin_down(w: &mut World, s: usize) {
+    let c = &mut w.units.cold[s];
+    c.spin = c.spin.saturating_sub(SPIN_DECAY);
+}
+
 /// Constructeur armé dont le rayon travaille (construction, réparation, recyclage) : ses armes restent
 /// froides. Il ne vise rien et ne tire pas ; ses armes finissent de recharger.
 pub fn hold_fire(w: &mut World, s: usize) {
     let c = &mut w.units.cold[s];
     c.wtarget = [NONE; 2];
+    c.spin = c.spin.saturating_sub(SPIN_DECAY);
     for cd in c.cooldown.iter_mut().chain(c.reload.iter_mut()) {
         *cd = cd.saturating_sub(1);
     }
@@ -853,7 +915,7 @@ pub fn collect_shields(w: &mut World) {
 /// ou venu du ciel (`from_air` : un avion ou une bombe au-dessus de la bulle la heurte aussi). `src` : le tireur
 /// (une bulle réfléchissante lui renvoie une part du coup, voir bouclier::reflect).
 #[allow(clippy::too_many_arguments)]
-fn shield_absorb(w: &mut World, team: u8, x0: i32, y0: i32, tx: i32, ty: i32, dmg: i32, from_air: bool, src: u32) -> bool {
+pub(crate) fn shield_absorb(w: &mut World, team: u8, x0: i32, y0: i32, tx: i32, ty: i32, dmg: i32, from_air: bool, src: u32) -> bool {
     for i in 0..w.shields.len() {
         let (sx, sy, r, st, rf) = w.shields[i];
         if st == team {
@@ -863,7 +925,12 @@ fn shield_absorb(w: &mut World, team: u8, x0: i32, y0: i32, tx: i32, ty: i32, dm
         if dist2(sx, sy, tx, ty) <= r2 && (from_air || dist2(sx, sy, x0, y0) > r2) {
             let down = if let Some(u) = w.unit(rf) {
                 let pause = crate::bouclier::unit_recharge(w.units.kind[u], w.units.cold[u].mods).1;
+                let (ark, tick) = (w.units.kind[u] == U_ARK, w.tick);
                 let c = &mut w.units.cold[u];
+                // la bulle de l'Arche encaisse : l'Arche est au combat (régénération suspendue, races::commander_regen)
+                if ark {
+                    c.hurt_at = tick;
+                }
                 let taken = dmg.min(c.shield.max(0));
                 c.shield -= dmg;
                 let broke = if c.shield <= 0 {
@@ -903,6 +970,12 @@ pub fn damage_unit(w: &mut World, s: usize, dmg: i32, attacker: u8) {
         return;
     }
     let mut dmg = armor(w, s, dmg);
+    // robot de commandement, Arche : un coup, même pris par le bouclier du robot, suspend leur régénération
+    // (races::commander_regen ; la bulle de l'Arche : shield_absorb)
+    if dmg > 0 && matches!(w.units.kind[s], U_COMMANDER | U_ARK) {
+        let tick = w.tick;
+        w.units.cold[s].hurt_at = tick;
+    }
     if w.units.kind[s] == U_COMMANDER {
         let c = &mut w.units.cold[s];
         if c.shield > 0 && c.shield_down == 0 {
@@ -928,7 +1001,7 @@ pub fn damage_unit(w: &mut World, s: usize, dmg: i32, attacker: u8) {
     if raw > 0 {
         crate::postures::note_unit_hit(w, s);
         let (o, x, y) = (w.units.owner[s], w.units.x[s], w.units.y[s]);
-        w.note_attacked(o, attacker, x, y, crate::races::is_commander(w.units.kind[s]));
+        w.note_attacked(o, attacker, x, y, crate::races::is_commander(w.units.kind[s]), false);
         if w.team_of(o) == crate::nature::NATURE_TEAM && w.team_of(attacker) != crate::nature::NATURE_TEAM {
             let id = w.unit_id(s);
             crate::nature::on_hit(w, x, y, id, attacker);
@@ -946,6 +1019,10 @@ pub fn damage_unit(w: &mut World, s: usize, dmg: i32, attacker: u8) {
         w.dead_units.push(s as u32);
         if (attacker as usize) < w.players.len() {
             w.players[attacker as usize].kills += 1;
+            // mordue par une horde de la faune : elle la compte (repli, voir repli.rs)
+            if w.team_of(attacker) == crate::nature::NATURE_TEAM && w.team_of(w.units.owner[s]) != crate::nature::NATURE_TEAM {
+                crate::repli::unit_killed(w);
+            }
         }
     }
     // carapaces d'épines : une part de la morsure revient à l'agresseur
@@ -962,6 +1039,13 @@ pub fn damage_building(w: &mut World, b: usize, dmg: i32, attacker: u8) {
     if !w.buildings[b].alive || w.buildings[b].hp <= 0 || w.buildings[b].kind == B_RUIN {
         return;
     }
+    // Arche déployée : un même corps, les coups vont à l'Arche (voir ancrage.rs)
+    if w.buildings[b].kind == B_ARK_DOCK {
+        if let Some(s) = crate::ancrage::ark_of_dock(w, b) {
+            damage_unit(w, s, dmg, attacker);
+        }
+        return;
+    }
     // forces et faiblesses : famille de l'arme contre un bâtiment (explosifs et acide plus forts ; balles, feu,
     // morsures et ions moins ; mitrailleuse rotative à moitié)
     let dmg = crate::familles::apply(w.hit_weapon, crate::familles::building_category(w.buildings[b].kind), dmg);
@@ -972,7 +1056,7 @@ pub fn damage_building(w: &mut World, b: usize, dmg: i32, attacker: u8) {
         crate::postures::note_building_hit(w, b);
         let (cx, cy) = w.buildings[b].center();
         let o = w.buildings[b].owner;
-        w.note_attacked(o, attacker, cx, cy, false);
+        w.note_attacked(o, attacker, cx, cy, false, true);
         if w.team_of(o) == crate::nature::NATURE_TEAM && w.team_of(attacker) != crate::nature::NATURE_TEAM {
             // un nid durcit avec l'évolution
             if w.buildings[b].kind == B_NEST {
@@ -1005,6 +1089,8 @@ pub fn damage_building(w: &mut World, b: usize, dmg: i32, attacker: u8) {
         if w.team_of(w.buildings[b].owner) != crate::nature::NATURE_TEAM {
             let (cx, cy) = w.buildings[b].center();
             crate::nature::building_killed(w, cx, cy);
+            let kind = w.buildings[b].kind;
+            crate::repli::building_razed(w, kind);
         }
     }
 }
@@ -1027,8 +1113,15 @@ fn hit_ref(w: &mut World, t: u32, dmg: i32, owner: u8, stun: u16) {
     }
 }
 
-/// Dégâts de zone. `all` : touche aussi les alliés (explosions, missiles stratégiques).
+/// Dégâts de zone. `all` : touche aussi les alliés (explosions, missiles stratégiques), avec des dégâts dégressifs.
 pub fn area_damage(w: &mut World, x: i32, y: i32, r: i32, dmg: i32, owner: u8, mask: u8, all: bool) {
+    area_damage_with(w, x, y, r, dmg, owner, mask, all, all);
+}
+
+/// Dégâts de zone. `falloff` : pleins au point d'impact, la moitié au bord de la zone et au-delà (une unité est
+/// touchée tant que la zone atteint son rayon) ; sinon pleins partout.
+#[allow(clippy::too_many_arguments)]
+pub fn area_damage_with(w: &mut World, x: i32, y: i32, r: i32, dmg: i32, owner: u8, mask: u8, all: bool, falloff: bool) {
     let team = w.team_of(owner);
     let r = r.max(32);
     let r2 = (r as i64) * (r as i64);
@@ -1059,8 +1152,8 @@ pub fn area_damage(w: &mut World, x: i32, y: i32, r: i32, dmg: i32, owner: u8, m
             let rr = r + crate::ameliorations::radius(units, o);
             let d2 = dist2(x, y, units.x[o], units.y[o]);
             if d2 <= (rr as i64) * (rr as i64) {
-                let falloff = if all { (dmg as i64 * (2 * r2 - d2.min(r2)) / (2 * r2)) as i32 } else { dmg };
-                hits.push((o, falloff));
+                let d = if falloff { (dmg as i64 * (2 * r2 - d2.min(r2)) / (2 * r2)) as i32 } else { dmg };
+                hits.push((o, d));
             }
         });
     }
@@ -1085,8 +1178,8 @@ pub fn area_damage(w: &mut World, x: i32, y: i32, r: i32, dmg: i32, owner: u8, m
         let ny = y.clamp(bb.y * TILE, (bb.y + bhh) * TILE);
         let d2 = dist2(x, y, nx, ny);
         if d2 <= r2 {
-            let falloff = if all { (dmg as i64 * (2 * r2 - d2.min(r2)) / (2 * r2)) as i32 } else { dmg };
-            bh.push((b, falloff));
+            let d = if falloff { (dmg as i64 * (2 * r2 - d2.min(r2)) / (2 * r2)) as i32 } else { dmg };
+            bh.push((b, d));
         }
     });
     // petits éléments : tapis et bras
@@ -1277,7 +1370,8 @@ fn impact(w: &mut World, p: &Projectile) {
         if wd.proj == Proj::Spit {
             crate::essaim::spill_from(w, p.weapon, p.owner, p.tx, p.ty);
         }
-        area_damage(w, p.tx, p.ty, p.aoe, p.dmg, p.owner, wd.mask, false);
+        // crachat du cracheur : plein effet au point d'impact, moitié autour (voir races.md)
+        area_damage_with(w, p.tx, p.ty, p.aoe, p.dmg, p.owner, wd.mask, false, is_spitter_weapon(p.weapon));
         stun_area(w, p.owner, p.weapon as usize, p.tx, p.ty);
         return;
     }
@@ -1288,6 +1382,10 @@ fn impact(w: &mut World, p: &Projectile) {
             damage_unit(w, u, p.dmg, p.owner);
             if wd.stun > 0 {
                 w.units.cold[u].stun = w.units.cold[u].stun.max(wd.stun);
+            }
+            // aiguillon de l'ichneumon : il pond dans sa cible (essaim::parasitize)
+            if p.weapon == W_ICHNEUMON {
+                crate::essaim::parasitize(w, p.target, p.owner);
             }
         }
     } else if let Some(b) = w.building(p.target) {
@@ -1375,8 +1473,10 @@ fn credit_kill(w: &mut World, victim: usize) {
     if w.team_of(w.units.owner[k]) == w.team_of(w.units.owner[victim]) {
         return;
     }
-    let gain = udef(w.units.kind[victim]).hp.max(1) as u32;
-    let own = udef(w.units.kind[k]).hp.max(1) as u32;
+    // (Chimère : à la mesure de sa fusion)
+    let hp_of = |w: &World, u: usize| if w.units.kind[u] == U_CHIMERA { crate::chimere::base_hp(w, u) } else { udef(w.units.kind[u]).hp };
+    let gain = hp_of(w, victim).max(1) as u32;
+    let own = hp_of(w, k).max(1) as u32;
     // Transhumants : un ennemi détruit donne des relevés
     let (killer, tier) = (w.units.owner[k], udef(w.units.kind[victim]).tier);
     crate::transhumants::kill_credit(w, killer, tier);
@@ -1397,9 +1497,13 @@ fn credit_kill(w: &mut World, victim: usize) {
 
 fn kill_unit(w: &mut World, s: usize) {
     credit_kill(w, s);
+    // Chimère : sang explosif ; cocon ou Chimère : la fusion est oubliée
+    crate::chimere::on_death(w, s);
     let kind = w.units.kind[s];
     let owner = w.units.owner[s];
     let (x, y) = (w.units.x[s], w.units.y[s]);
+    // ponte d'un ichneumon : relue avant que l'emplacement ne soit libéré (les rongeurs naissent à la fin)
+    let (parasite, parasite_by, facing) = (w.units.cold[s].parasite, w.units.cold[s].parasite_by, w.units.facing[s]);
     let def = udef(kind);
     w.ev(EV_UNIT_DIED, x, y, kind as i32, owner as i32);
     // un œuf ou une chrysalide de la Souche crève sans exploser ; une unité avalée par un ver des dunes disparaît
@@ -1457,6 +1561,9 @@ fn kill_unit(w: &mut World, s: usize) {
             None => eliminate(w, owner),
         }
     }
+    // unité parasitée par un ichneumon : des rongeurs sortent de la carcasse (après tout le reste : ils peuvent reprendre
+    // l'emplacement libéré)
+    crate::essaim::parasite_hatch(w, kind, parasite, parasite_by, x, y, facing);
 }
 
 /// Un autre commandant vivant du joueur `p` que l'unité `dead` (plus petite case d'unité), s'il en a un.

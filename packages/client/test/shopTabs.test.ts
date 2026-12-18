@@ -5,7 +5,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { readFileSync } from "node:fs";
 import { Sim, Factory, RACE_INDUS, RACE_SOUCHE, RACE_TRANSH } from "@supreme/shared";
 import type { GameData } from "@supreme/shared";
-import { factoryUnitKinds } from "../src/game/catalog.ts";
+import { arkBuildKinds, arkUnitKinds, factoryUnitKinds, workshopUnitKinds } from "../src/game/catalog.ts";
 import { queuedIn, queuedInTier, shownTab, shownTier, tierTabs, unitTabOf, unitTabs, visibleKinds } from "../src/game/shopTabs.ts";
 
 let d: GameData;
@@ -17,6 +17,28 @@ beforeAll(async () => {
   const sim = await Sim.load(readFileSync(new URL("../public/sim.wasm", import.meta.url)));
   d = JSON.parse(sim.dataJson()) as GameData;
   shop = factoryUnitKinds(d, Factory.Land, RACE_TRANSH);
+});
+
+describe("chenillards et unités de combat des Transhumants", () => {
+  it("les chenillards viennent de l'Arche, les unités de combat de l'atelier", () => {
+    const crawlers = shop.filter((i) => d.units[i].deploys >= 0);
+    expect(crawlers.length).toBeGreaterThan(5);
+    const ws = workshopUnitKinds(d, Factory.Land, RACE_TRANSH);
+    expect(ws.some((i) => d.units[i].deploys >= 0)).toBe(false);
+    expect(keys(ws)).toContain("rider");
+    // Arche sans atelier embarqué : les chenillards seuls ; avec, les unités de combat en plus
+    expect(arkUnitKinds(d, false).sort()).toEqual([...crawlers].sort());
+    expect(keys(arkUnitKinds(d, true))).toContain("rider");
+    // les autres races gardent tout leur catalogue
+    expect(workshopUnitKinds(d, Factory.Land, RACE_INDUS)).toEqual(factoryUnitKinds(d, Factory.Land, RACE_INDUS));
+  });
+
+  it("l'Arche déployée fait poser les modules qui ont un chenillard, pas elle-même ni les poteaux", () => {
+    const b = arkBuildKinds(d).map((i) => d.buildings[i].key);
+    for (const k of ["t_drill", "t_furnace", "t_assembler", "t_hold", "t_generator", "t_workshop"]) expect(b).toContain(k);
+    for (const k of ["ark_dock", "t_pole", "t_beacon"]) expect(b).not.toContain(k);
+    expect(arkBuildKinds(d).every((i) => (d.buildings[i].race ?? 0) === RACE_TRANSH)).toBe(true);
+  });
 });
 
 describe("onglets des ateliers des Transhumants", () => {

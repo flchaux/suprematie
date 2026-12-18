@@ -1,7 +1,7 @@
 // Descriptions des bâtiments (barre de construction, fiche) : l'essentiel en une ou deux phrases (docs/spec/rendu.md).
 // Une entrée par clé de bâtiment (BUILDINGS dans sim/src/data.rs) ; un test vérifie qu'aucune ne manque.
 export const BUILDING_DESCS: Record<string, string> = {
-  extractor: "Extrait la ressource d'un gisement et la livre devant lui ou au bâtiment collé. Sans électricité sur l'hydrocarbure.",
+  extractor: "Extrait la ressource d'un gisement et la livre devant lui ou au bâtiment collé. Sur un geyser, en tire du gaz pour les centrales géothermiques. Sans électricité sur l'hydrocarbure et les geysers.",
   belt1: "Transporte les objets et livre le bâtiment en bout de ligne. Peut passer en hauteur, sur deux niveaux.",
   belt2: "Deux fois plus rapide que le tapis roulant.",
   belt3: "Trois fois plus rapide que le tapis roulant.",
@@ -20,8 +20,8 @@ export const BUILDING_DESCS: Record<string, string> = {
   eppz_socket: "Reçoit un EPPZ capturé : énergie massive sans combustible. Démonté, il le rend ; détruit, il le perd.",
   replicator_hive: "Fait naître des réplicateurs. Seuls armes à feu, obus, canon de rail et disrupteur la blessent.",
   ancient_ruin: "Abrite un EPPZ : restez seul à côté 10 s avec des unités terrestres pour le capturer.",
-  geothermal: "Produit sans combustible sur un geyser, selon sa pureté ; la puissance ondule.",
-  hydro_plant: "Grosse centrale à hydrocarbure ou carburant, brûlé selon la demande. Partage son combustible avec les générateurs collés.",
+  geothermal: "Brûle le gaz des geysers que lui portent les tuyaux, ou celui du geyser sous elle. Sans combustible ; la puissance ondule avec les geysers.",
+  hydro_plant: "Réserve de secours : ne produit que ce que les autres sources de sa zone ne couvrent pas, et ne brûle rien sinon. Grand réservoir ; ravitaille les générateurs collés sans rien leur prendre.",
   land_factory: "Produit unités terrestres et ingénieurs. Ses drones prennent les composants dans les dépôts proches.",
   air_factory: "Produit les avions. Ses drones prennent les composants dans les dépôts proches. Sans assez de courant, brûle le carburant de sa réserve.",
   naval_factory: "Produit navires et sous-marins. Se pose entièrement sur l'eau.",
@@ -88,17 +88,19 @@ export const BUILDING_DESCS: Record<string, string> = {
   bile_gland: "Défense lourde : crache l'acide en zone, contre le sol et l'air.",
   membrane_dome: "Bouclier vivant qui arrête les tirs ; il ne tient que dans un réseau.",
   terraformer: "Change en prairie, case par case, le désert et les terres volcaniques autour de lui (16 cases), pour toujours : 2 sève et 1 eau par case.",
+  sylvan_root: "Sylve errante enracinée : graine-mère provisoire, avec son terreau, son réseau et sa ponte, sans compter dans la limite des graines-mères. Déracinée, ce qu'elle laisse dépérit en 2 min.",
   // ----- Transhumants -----
-  t_drill: "Six fois plus vite qu'un extracteur sur un gisement neuf, qu'elle épuise en cinq minutes. Livre les modules de son réseau.",
+  t_drill: "Six fois plus vite qu'un extracteur sur un gisement neuf, qu'elle épuise en cinq minutes. Livre les modules de son réseau. Avec l'écumoire, sur la lave : fer et cuivre sans fin.",
   t_furnace: "Recettes de la fonderie, deux fois plus gourmandes en minerai ; échange avec les modules de son réseau. Garde sa recette au repli.",
   t_assembler: "Recettes de l'assembleur ; échange avec les modules de son réseau. Garde sa recette au repli.",
   t_refinery: "Raffine l'hydrocarbure en carburant, et le cristal une fois la recherche faite ; deux fois plus gourmande en ressources brutes. Sans assez de courant, brûle l'hydrocarbure en trop.",
-  t_generator: "Alimente les modules proches. Brûle hydrocarbure ou carburant, gardé au repli ; sur un geyser, avec la turbine à vapeur, rien.",
+  t_generator: "Alimente les modules proches. Brûle hydrocarbure ou carburant, gardé au repli ; sur un geyser, avec la turbine à vapeur, ou sur la lave, avec l'échangeur, rien.",
   t_hold: "Dépôt des Transhumants : sert les ateliers, puis les modules de son réseau. Garde son stock et ses navettes au repli.",
   t_lab: "Change les relevés en recherche ; sans relevés, en tire lentement des environs.",
   t_workshop: "Produit chenillards et armée. La soute de son réseau et les chariots de convoi lui apportent les composants.",
   t_bastion: "Tourelle lourde à canon cinétique.",
-  ark_dock: "Petit générateur sans combustible, posé par l'Arche à l'arrêt.",
+  ark_dock: "L'Arche déployée : générateur sans combustible du campement, soute du camp et atelier des chenillards ; les modules posés depuis elle s'y construisent.",
   t_pole: "Agrandit la zone du générateur nomade, qui le rembarque au repli.",
   t_beacon: "Balise enfouie plantée par le pisteur : elle détecte à 10 cases les unités camouflées et les mines, et reste invisible sans détection.",
+  gas_pipe: "Porte le gaz des extracteurs posés sur un geyser aux centrales géothermiques qu'il touche. Se pose en ligne ; les unités passent dessus.",
 };

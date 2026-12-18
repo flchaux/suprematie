@@ -51,6 +51,9 @@ pub const PH_LEAVE: i32 = 2;
 pub const PH_DEATH: i32 = 3;
 /// Tous abattus : l'invasion est repoussée (masque : joueurs qui ont des unités dans la zone).
 pub const PH_REPELLED: i32 = 4;
+/// Annonce annulée : les invasions ont été coupées par le menu d'administration avant l'impact, le cylindre
+/// s'efface (masque : joueurs qui ont des unités dans la zone).
+pub const PH_CANCEL: i32 = 5;
 
 /// États d'une zone d'invasion.
 pub const L_FALL: u8 = 0;
@@ -90,8 +93,10 @@ pub struct Invasion {
     pub seen: Vec<u16>,
     /// par joueur : pas de nouvelle vague sur lui avant ce tick (délai minimal entre deux vagues)
     pub ready: Vec<u32>,
+    /// invasions coupées par le menu d'administration (`set_enabled`) : aucune annonce tant que c'est vrai
+    pub off: bool,
 }
-crate::ser_struct!(Invasion { next, wave, turn, landings; since 31: seen, ready });
+crate::ser_struct!(Invasion { next, wave, turn, landings; since 31: seen, ready; since 38: off });
 
 /// Délai minimal entre deux vagues sur le même joueur (ticks, bornes du tirage) : paisible 35 à 40 min, normale
 /// 25 à 30, agressive 16 à 20. Plusieurs paliers franchis d'un coup se paient donc un par un.
@@ -297,7 +302,7 @@ pub fn update(w: &mut World) {
     }
     let Some(o) = owner(w) else { return };
     let next = w.nature.invasion.next;
-    if next != 0 && w.tick >= next {
+    if next != 0 && w.tick >= next && !w.nature.invasion.off {
         announce(w);
     }
     let mut k = 0;
@@ -510,6 +515,51 @@ fn leave(w: &mut World, k: usize) {
     w.ev(EV_INVASION, x, y, PH_LEAVE | ZONE_R << 4 | (LEAVE_TICKS as i32) << 12, 0);
 }
 
+/// Menu d'administration (ordre O_ADMIN_INVASIONS) : invasions actives (`on`) ou coupées pour toute la partie.
+/// Coupées : l'annonce en cours est annulée (le cylindre ne tombe pas) et les tripodes déjà posés s'élèvent et
+/// repartent tout de suite, comme quand leur zone se vide (sans fragments : ils ne sont pas abattus) ; plus aucun
+/// palier n'est examiné. Rétablies : les paliers que chaque joueur a franchis comptent comme payés, la prochaine
+/// vague tombe au palier suivant (pas d'avalanche de vagues en retard) ; le délai par joueur reste ce qu'il était.
+pub fn set_enabled(w: &mut World, on: bool) {
+    if w.nature.invasion.off != on {
+        return;
+    }
+    if on {
+        let np = w.players.len();
+        let army = army_hp(w);
+        let paid: Vec<u16> = (0..np).map(|p| if w.players[p].team == NATURE_TEAM { 0 } else { stage(w, p as u8, army[p]) }).collect();
+        let check = w.tick + CHECK;
+        let inv = &mut w.nature.invasion;
+        inv.off = false;
+        inv.seen.resize(np, 0);
+        inv.ready.resize(np, 0);
+        for (s, k) in inv.seen.iter_mut().zip(paid) {
+            *s = (*s).max(k);
+        }
+        if inv.next != 0 {
+            inv.next = inv.next.max(check);
+        }
+        return;
+    }
+    w.nature.invasion.off = true;
+    let mut k = 0;
+    while k < w.nature.invasion.landings.len() {
+        let l = &w.nature.invasion.landings[k];
+        match l.state {
+            L_FALL => {
+                let (x, y) = (l.x, l.y);
+                w.nature.invasion.landings.remove(k);
+                let mask = players_near(w, x, y);
+                w.ev(EV_INVASION, x, y, PH_CANCEL | ZONE_R << 4, mask);
+                continue;
+            }
+            L_ACTIVE => leave(w, k),
+            _ => {}
+        }
+        k += 1;
+    }
+}
+
 /// Un joueur frappe un tripode (combat::damage_unit) : il est retenu comme son dernier agresseur.
 pub fn on_hit(w: &mut World, victim: u32, attacker: u8) {
     for l in w.nature.invasion.landings.iter_mut() {
@@ -522,6 +572,9 @@ pub fn on_hit(w: &mut World, victim: u32, attacker: u8) {
 /// État des invasions pour le hash.
 pub fn hash_into(w: &World, h: &mut crate::ser::Hasher) {
     let inv = &w.nature.invasion;
+    if inv.off {
+        h.add(0x0ff);
+    }
     if inv.next == 0 && inv.landings.is_empty() {
         return;
     }
