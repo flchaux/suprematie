@@ -135,6 +135,10 @@ export const FUSE_REFUSAL = { FEW: 1, MANY: 2, LEVEL: 3, TECH: 4, SOIL: 5 } as c
 export const CHIMERA_PHASE = { COCOON: 0, BORN: 1, FAILED: 2 } as const;
 /** Drapeau de l'indice du gisement dans EV.ORE_EMPTY : presque épuisé, pas encore vide (sim gisements.rs). */
 export const ORE_LOW_FLAG = 1 << 24;
+/** Bits du dernier mot de EV.ATTACKED (joueur, x, y, bits) : c'est son commandant ; le coup tombe chez lui (un de
+ * ses bâtiments, ou une de ses unités près de l'un d'eux ou de l'Arche ; sim world.rs, `at_home`). */
+export const ATTACKED_COMMANDER = 1;
+export const ATTACKED_HOME = 2;
 /**
  * Phases de EV.WORM : présage (le sable ondule), frappe (il crève le sable), plongée, mort, présage retombé (les
  * proies se sont figées : il ne sort pas ; masque : les joueurs qui avaient une proie près du point).
