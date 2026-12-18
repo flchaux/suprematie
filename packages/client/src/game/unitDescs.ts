@@ -118,7 +118,7 @@ export const UNIT_DESCS: Record<string, string> = {
   chrysalis: "Cocon où un organisme mûrit en sa forme supérieure, en gardant sa vétérance. Dort hors du terreau ; détruit, tout est perdu.",
   chrysalis_l: "Cocon géant où mûrit un Béhémoth, une ruche errante ou un ver-gouffre, en gardant sa vétérance. Dort hors du terreau ; détruit, tout est perdu.",
   // ----- Transhumants -----
-  ark: "Commandement amphibie des Transhumants : combat, répare, s'améliore, refait un atelier perdu ; passe sur la lave. Sa mort vous élimine.",
+  ark: "Commandement amphibie des Transhumants : combat, répare, s'améliore, refait un atelier perdu ; passe sur la lave. Hors combat, se répare seule (0,5 % de ses PV par seconde). Sa mort vous élimine.",
   turret_gun: "Tourelle de l'Arche, contre le sol. Détruite, elle se reconstruit à bord.",
   turret_aa: "Tourelle de l'Arche, contre les avions. Détruite, elle se reconstruit à bord.",
   turret_mortar: "Tourelle de l'Arche à dégâts de zone, jamais de près. Détruite, elle se reconstruit à bord.",

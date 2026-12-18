@@ -21,15 +21,16 @@ pub fn is_commander(kind: u16) -> bool {
     udef(kind).commander
 }
 
-/// Régénération du robot de commandement des Industriels : ‰ de ses points de vie maximum regagnés par seconde
-/// (0,5 % : 60 PV/s sur 12 000, remis à neuf en 3 min 20 s), seulement après COMMANDER_CALM ticks sans coup reçu.
+/// Régénération du robot de commandement des Industriels et de l'Arche des Transhumants : ‰ de leurs points de vie
+/// maximum regagnés par seconde (0,5 % : 60 PV/s sur 12 000, 80 sur 16 000 ; remis à neuf en 3 min 20 s), seulement
+/// après COMMANDER_CALM ticks sans coup reçu. Pas la Reine : elle guérit comme les organismes (essaim::update_units).
 pub const COMMANDER_REGEN: i64 = 5;
 pub const COMMANDER_CALM: u32 = 200;
 
-/// Chaque tick, robot de commandement des Industriels : une fois par seconde, hors combat, il regagne seul
-/// COMMANDER_REGEN ‰ de ses points de vie, en plus des réparations (ingénieurs, drones).
+/// Chaque tick, robot de commandement ou Arche : une fois par seconde, hors combat, il regagne seul COMMANDER_REGEN ‰
+/// de ses points de vie, en plus des réparations (ingénieurs, drones, bras réparateurs de l'Arche).
 pub fn commander_regen(w: &mut World, s: usize) {
-    if w.units.kind[s] == U_COMMANDER && w.tick.is_multiple_of(20) && w.tick.wrapping_sub(w.units.cold[s].hurt_at) >= COMMANDER_CALM {
+    if matches!(w.units.kind[s], U_COMMANDER | U_ARK) && w.tick.is_multiple_of(20) && w.tick.wrapping_sub(w.units.cold[s].hurt_at) >= COMMANDER_CALM {
         crate::ameliorations::regen(w, s, COMMANDER_REGEN);
     }
 }
