@@ -1,7 +1,7 @@
 // Descriptions des unités. Clé = clé de l'unité dans les données du jeu (sim/src/data.rs).
 // Généré depuis des descriptions de pièces simples (voir types.ts et kit.ts) ; aucune géométrie brute.
 import type { Model, Part, Vec3 } from "./types.ts";
-import { aeration, antenne, boulons, cable, caisse, echappement, faisceau, frettes, joints, phare, plaques, verin } from "./details.ts";
+import { aeration, antenne, boulons, cable, caisse, chevrons, echappement, embleme, faisceau, frettes, joints, numero, phare, plaques, verin } from "./details.ts";
 import { penteSol, piedRampe, pivoteX, rampe } from "./rampes.ts";
 import { piecesAvion } from "./avions.ts";
 import { deuxBras, tete } from "./membres.ts";
@@ -372,7 +372,10 @@ export const UNIT_MODELS: Record<string, Model> = {
   },
   // line_robot : petit fantassin bipède, fusil au bras droit (unité la plus nombreuse : peu de triangles) ;
   // jambes et torse profilés, genouillères et torse d'équipe, casque à visière, sac à dos ; pièces fines :
-  // filets des tibias, lunette, antenne
+  // filets des tibias, lunette, antenne. Détail à la manière du Colosse (pièces fines, la version de loin ne change
+  // pas) : vérins de mollet et boîtiers de hanche, liserés, rivets, numéro 24 sur l'épaulière droite et emblème sur
+  // la gauche, flexibles du sac à dos, grille et chevrons du sac, frettes et frein de bouche du fusil, plaques
+  // d'avant-bras, antenne à feu
   line_robot: {
     parts: [
       // jambes articulées (pivots à la hanche) et bassin
@@ -391,6 +394,12 @@ export const UNIT_MODELS: Record<string, Model> = {
           { use: "axe", pos: [x, 0.09, 0.01], pivot: cv },
           { shape: "extrude", profile: [[-0.12, 0], [0.22, 0], [0.23, 0.04], [0.13, 0.085], [-0.09, 0.09], [-0.13, 0.04]], depth: 0.22, pos: [x, 0, 0.01], rot: [0, -90, 0], color: "dark", parent: cv },
           { shape: "box", size: [0.03, 0.12, 0.02], pos: [x, 0.2, 0.145], color: "glow", parent: gv, fine: true },
+          // détail : vérin de mollet, liseré d'équipe sous la genouillère, rivets de genou, boîtier de hanche
+          ...verin([x, 0.38, -0.12], [x, 0.12, -0.155], 0.022, { parent: gv }),
+          { shape: "box", size: [0.2, 0.02, 0.02], pos: [x, 0.37, 0.115], rot: [-24, 0, 0], color: "faction", parent: gv, fine: true },
+          ...boulons([x + s * 0.09, 0.44, 0], [x + s * 0.09, 0.44, 0.08], 2, "x", 0.012, { parent: gv }),
+          { shape: "bevel", size: [0.035, 0.14, 0.12], pos: [x + s * 0.085, 0.6, -0.01], bevel: 0.01, color: "dark", parent: pv, fine: true },
+          { shape: "box", size: [0.012, 0.1, 0.012], pos: [x + s * 0.104, 0.6, 0.03], color: "light", parent: pv, fine: true },
         ];
       }),
       { shape: "extrude", profile: [[-0.2, 0.68], [0.2, 0.68], [0.22, 0.78], [0.15, 0.85], [-0.15, 0.85], [-0.22, 0.78]], depth: 0.26, color: "dark" },
@@ -421,17 +430,35 @@ export const UNIT_MODELS: Record<string, Model> = {
         { shape: "box", size: [0.05, 0.05, 0.03], pos: [0.38, 0.82, 0.665], color: "glow" },
         { shape: "box", size: [0.05, 0.1, 0.06], pos: [0.38, 0.72, 0.22], rot: [-10, 0, 0], color: "black" },
         { shape: "box", size: [0.04, 0.04, 0.14], pos: [0.38, 0.9, 0.3], color: "black", fine: true },
+        // détail : frettes du canon, frein de bouche, plaques d'avant-bras d'équipe à liseré
+        ...frettes([0.38, 0.82, 0.47], [0, 0.08], 0.034, 0.008, "dark"),
+        { shape: "cylinder", sides: 6, radius: 0.036, height: 0.05, pos: [0.38, 0.82, 0.64], rot: [90, 0, 0], color: "dark", fine: true },
+        { shape: "bevel", size: [0.025, 0.14, 0.11], pos: [0.443, 0.88, 0.06], bevel: 0.007, color: "faction", fine: true },
+        { shape: "bevel", size: [0.025, 0.14, 0.11], pos: [-0.443, 0.88, 0.06], bevel: 0.007, color: "faction", fine: true },
+        { shape: "box", size: [0.012, 0.012, 0.11], pos: [-0.458, 0.95, 0.06], color: "light", fine: true },
       ]),
       // sac à dos, voyant, antenne
       { shape: "extrude", profile: [[-0.16, 0.92], [-0.33, 0.94], [-0.34, 1.15], [-0.16, 1.2]], depth: 0.34, rot: [0, -90, 0], color: "dark", parent: "torse" },
       { shape: "box", size: [0.24, 0.02, 0.12], pos: [0, 1.175, -0.25], color: "faction", parent: "torse" },
       { shape: "box", size: [0.06, 0.04, 0.03], pos: [0.12, 1.08, -0.34], color: "amber", parent: "torse" },
       { shape: "cylinder", sides: 8, radius: 0.04, height: 0.2, pos: [0.19, 1.04, -0.25], color: "steel", mirror: true, parent: "torse", fine: true },
-      { shape: "tube", radius: 0.01, sides: 4, path: [[-0.12, 1.17, -0.26], [-0.12, 1.42, -0.3]], color: "light", parent: "torse", fine: true },
+      ...antenne([-0.12, 1.17, -0.26], 0.3, "amber", { parent: "torse", fine: true }),
+      // détail : liseré et rivets du plastron, numéro et emblème des épaulières, rivets des épaulières, flexibles du
+      // sac, grille et chevrons du sac
+      joints([-0.17, 1.05, 0.226], [0.17, 1.05, 0.226], 1, [0, 0, 0], 0.012, "black", { parent: "torse" }),
+      ...boulons([-0.15, 1.16, 0.222], [0.15, 1.16, 0.222], 4, "z", 0.01, { parent: "torse" }),
+      ...numero([0.466, 1.2, 0], 0.08, "24", [0, 90, 0], "faction", { parent: "torse" }),
+      ...embleme([-0.466, 1.2, 0], 0.12, [0, -90, 0], "faction", "light", "black", { parent: "torse" }),
+      ...boulons([0.31, 1.283, -0.1], [0.31, 1.283, 0.1], 3, "y", 0.011, { parent: "torse", mirror: true }),
+      cable([[0.17, 0.96, -0.3], [0.27, 0.9, -0.12], [0.28, 0.98, 0.08]], 0.014, "copper", { parent: "torse", mirror: true }),
+      ...aeration([0, 1.08, -0.345], [0.2, 0.1, 0.02], 3, [0, 180, 0], "metal", { parent: "torse", fine: true }),
+      ...chevrons([0, 0.97, -0.346], 0.28, 0.045, 0.05, [0, 180, 0], ["hazard", "black"], { parent: "torse" }),
     ],
   },
   // moto : glisseur effilé, nez clair, verrière, nacelles latérales à liseré cyan, ailerons ; coque profilée,
-  // capot d'équipe, nacelles tournées à tuyère lumineuse ; pièces fines : guidon, ouïes, patins de sustentation
+  // capot d'équipe, nacelles tournées à tuyère lumineuse ; pièces fines : guidon, ouïes, patins de sustentation.
+  // Détail à la manière du Colosse (pièces fines) : phares du nez, numéro 07 à droite et emblème à gauche, lignes de
+  // panneaux et rivets du capot, frettes des nacelles, flexibles, chevrons à l'arrière
   moto: {
     parts: [
       // coque profilée sombre, nez clair, capot d'équipe
@@ -458,11 +485,23 @@ export const UNIT_MODELS: Record<string, Model> = {
       { shape: "box", size: [0.46, 0.04, 1.2], pos: [0, 0.3, -0.1], color: "glow" },
       { shape: "cylinder", sides: 10, radius: 0.12, height: 0.06, pos: [0, 0.33, 0.62], color: "dark", fine: true },
       { shape: "cylinder", sides: 10, radius: 0.12, height: 0.06, pos: [0, 0.33, -0.8], color: "dark", fine: true },
+      // détail
+      ...phare([0.15, 0.47, 1.37], 0.032, 1, "glow", { mirror: true }),
+      ...numero([0.356, 0.5, 0.45], 0.09, "07", [0, 90, 0], "light"),
+      ...embleme([-0.356, 0.5, 0.45], 0.13, [0, -90, 0], "light", "faction", "black"),
+      joints([-0.25, 0.68, 0.05], [0.25, 0.68, 0.05], 2, [0, 0.025, -0.35], 0.01),
+      ...boulons([-0.2, 0.715, -0.62], [0.2, 0.715, -0.62], 4, "y", 0.012),
+      ...frettes([0.46, 0.42, -0.5], [0, 0.18, 0.36], 0.127, 0.01, "dark", { mirror: true }),
+      cable([[0.3, 0.6, -0.55], [0.38, 0.56, -0.45], [0.43, 0.54, -0.3]], 0.014, "copper", { mirror: true }),
+      ...chevrons([0, 0.47, -1.025], 0.4, 0.1, 0.07, [0, 180, 0]),
     ],
   },
   // light_tank : char léger à chenilles détaillées (galets visibles sous les jupes), caisse profilée d'équipe,
   // plage moteur à grilles et échappements, tourelle à pans à tourelleau, canon à évacuateur et frein de bouche ;
-  // pièces fines : lames des grilles, lance-fumigènes, crochets, antenne
+  // pièces fines : lames des grilles, lance-fumigènes, crochets, antenne. Détail à la manière du Colosse (pièces
+  // fines) : rivets des jupes et de la plaque avant, phares, numéro 31 à droite et emblème à gauche, plaques de
+  // surblindage en tuiles sur les flancs de la tourelle, caisses de la nuque, frettes du canon, câble de remorquage et
+  // chevrons à l'arrière, antenne à feu
   light_tank: {
     parts: [
       { use: "chenille_d", pos: [0.95,0,0], mirror: true },
@@ -498,12 +537,32 @@ export const UNIT_MODELS: Record<string, Model> = {
       { shape: "box", size: [0.24,0.05,0.08], pos: [0,1.0,1.63], color: "dark", parent: "recul|0,0,-0.22#canon", fine: true },
       // lance-fumigènes, antenne
       ...[0, 1, 2].map((i): Part => ({ shape: "cylinder", sides: 6, radius: 0.035, height: 0.14, pos: [0.42,1.12 + i * 0.0,0.2 - i * 0.09], rot: [-60,0,-25], color: "dark", mirror: true, parent: "tourelle", fine: true })),
-      { shape: "tube", radius: 0.012, sides: 4, path: [[-0.38,1.18,-0.62],[-0.38,1.72,-0.66]], color: "light", parent: "tourelle", fine: true },
+      ...antenne([-0.38, 1.18, -0.62], 0.5, "amber", { parent: "tourelle", fine: true }),
+      // détail : caisse (rivets, phares, marquages, câble, chevrons)
+      ...boulons([1.222, 0.47, -0.85], [1.222, 0.47, 0.95], 7, "x", 0.016, { mirror: true }),
+      ...boulons([-0.55, 0.875, 0.9], [0.55, 0.875, 0.9], 5, "y", 0.016),
+      ...phare([0.3, 0.66, 1.17], 0.05, 1, "glow", { mirror: true }),
+      // flancs de la caisse au-dessus des jupes : numéro à droite, emblème à gauche, joints de panneaux, liseré haut
+      ...numero([0.736, 0.68, 0.45], 0.14, "31", [0, 90, 0], "light"),
+      ...embleme([-0.736, 0.68, 0.45], 0.2, [0, -90, 0], "light", "faction", "black"),
+      joints([0.737, 0.58, -0.25], [0.737, 0.78, -0.25], 3, [0, 0, -0.25], 0.012, "black", { mirror: true }),
+      { shape: "box", size: [0.02, 0.025, 1.9], pos: [0.737, 0.8, -0.05], color: "light", mirror: true, fine: true },
+      joints([-0.72, 0.83, 0.1], [0.72, 0.83, 0.1], 1, [0, 0, 0]),
+      cable([[-0.42, 0.72, -1.12], [0, 0.6, -1.14], [0.42, 0.72, -1.12]], 0.018, "steel"),
+      ...chevrons([0, 0.42, -1.118], 0.8, 0.1, 0.08, [0, 180, 0]),
+      // tourelle : surblindage en tuiles, caisses de nuque, rivets du dessus, numéro de nuque, frettes du canon
+      ...plaques([0.572, 0.93, -0.4], [0.03, 0.12, 0.22], 2, [0, 0, 0.24], [1, 0, 0], 0.006, [0, 0, 0], "faction", { mirror: true, parent: "tourelle", fine: true }),
+      ...caisse([0.465, 1.0, -0.72], [0.12, 0.16, 0.26], "dark", { mirror: true, parent: "tourelle", fine: true }),
+      ...boulons([-0.3, 1.2, 0.3], [0.3, 1.2, 0.3], 4, "y", 0.015, { parent: "tourelle" }),
+      ...numero([0, 1.0, -0.906], 0.12, "31", [0, 180, 0], "light", { parent: "tourelle" }),
+      ...frettes([0, 1.0, 0.55], [0.75, 0.9], 0.082, 0.012, "dark", { parent: "recul|0,0,-0.22#canon" }),
     ],
   },
   // artillery : véhicule à quatre grosses roues, long canon relevé à filet cyan ; roues à pneus et garde-boue,
   // caisse profilée, cabine à pare-brise, tourelle à pans, fût d'acier à évacuateur et frein de bouche ;
-  // pièces fines : grilles moteur, freins de recul, antenne, crochets
+  // pièces fines : grilles moteur, freins de recul, antenne, crochets. Détail à la manière du Colosse (pièces fines) :
+  // vérins de pointage, frettes du fût, phares, rivets des flancs, numéro 52 à droite de la tourelle et emblème à
+  // gauche, chevrons des bêches, caisse à munitions, antenne à feu
   artillery: {
     parts: [
       // roues : elles tournent avec la distance parcourue (origine des pivots sur les essieux)
@@ -530,7 +589,6 @@ export const UNIT_MODELS: Record<string, Model> = {
       { shape: "box", size: [0.08, 0.28, 0.66], pos: [0.47, 1.2, -0.3], color: "light", mirror: true, parent: "tourelle" },
       { shape: "cylinder", sides: 10, radius: 0.14, height: 0.05, bevel: 0.015, pos: [-0.2, 1.4, -0.45], color: "light", parent: "tourelle" },
       { shape: "box", size: [0.08, 0.05, 0.05], pos: [0.2, 1.41, -0.05], color: "amber", parent: "tourelle" },
-      { shape: "tube", radius: 0.012, sides: 4, path: [[0.3, 1.38, -0.6], [0.3, 1.95, -0.66]], color: "light", parent: "tourelle", fine: true },
       // berceau, tourillons, fût d'acier (évacuateur, frein de bouche), filet cyan, freins de recul
       incl([0, 1.32, 0.1], 24, 0.2, 0, { shape: "box", size: [0.34, 0.32, 0.6], color: "dark", parent: "tourelle" }),
       { shape: "cylinder", sides: 10, radius: 0.1, height: 0.5, pos: [0, 1.32, 0.1], rot: [0, 0, 90], color: "steel", parent: "tourelle" },
@@ -539,6 +597,16 @@ export const UNIT_MODELS: Record<string, Model> = {
       incl([0, 1.32, 0.1], 24, 1.25, 0, { shape: "cylinder", sides: 10, radius: 0.145, height: 0.24, rot: [90, 0, 0], color: "steel", parent: "recul|0,-0.122,-0.274#fut" }),
       incl([0, 1.32, 0.1], 24, 0.95, 0.125, { shape: "box", size: [0.04, 0.03, 1.1], color: "glow", parent: "recul|0,-0.122,-0.274#fut" }),
       incl([0.12, 1.32, 0.1], 24, 0.62, -0.1, { shape: "cylinder", sides: 6, radius: 0.035, height: 0.6, rot: [90, 0, 0], color: "steel", mirror: true, parent: "tourelle", fine: true }),
+      // détail : frettes du fût, vérins de pointage, phares, rivets des flancs, marquages, bêches à chevrons, caisse
+      ...[0.62, 1.7].map((d): Part => incl([0, 1.32, 0.1], 24, d, 0, { shape: "torus", radius: 0.122, tube: 0.014, sides: 12, rot: [90, 0, 0], color: "dark", parent: "recul|0,-0.122,-0.274#fut", fine: true })),
+      ...verin([0.24, 1.24, -0.2], [0.24, 1.46, 0.6], 0.035, { mirror: true, parent: "tourelle" }),
+      ...phare([0.3, 0.68, 1.2], 0.045, 1, "glow", { mirror: true }),
+      ...boulons([0.693, 0.52, -0.3], [0.693, 0.52, 0.3], 5, "x", 0.016, { mirror: true }),
+      ...numero([0.514, 1.22, -0.3], 0.12, "52", [0, 90, 0], "dark", { parent: "tourelle" }),
+      ...embleme([-0.514, 1.22, -0.3], 0.17, [0, -90, 0], "faction", "light", "black", { parent: "tourelle" }),
+      ...chevrons([0.36, 0.493, -1.187], 0.28, 0.22, 0.08, [-15, 180, 0], ["hazard", "black"], { mirror: true }),
+      ...caisse([0.42, 0.98, -1.0], [0.3, 0.14, 0.26], "dark", { fine: true }),
+      ...antenne([0.3, 1.38, -0.6], 0.55, "amber", { parent: "tourelle", fine: true }),
     ],
   },
   // mobile_aa : véhicule à quatre roues, tourelle à deux nacelles de canons jumelés relevés ; roues à pneus et
