@@ -27,7 +27,11 @@ pub fn gate_lets(w: &World, x: i32, y: i32, team: u8) -> bool {
         return false;
     }
     let bb = &w.buildings[(o - 1) as usize];
-    bb.alive && is_wall_gate(bb.kind) && bb.complete() && w.team_of(bb.owner) == team
+    if !bb.alive || !bb.complete() || w.team_of(bb.owner) != team {
+        return false;
+    }
+    // portail de mur, ou passage d'une jonction entre deux bâtiments collés des Transhumants (transfert.rs)
+    is_wall_gate(bb.kind) || (bb.def().race == RACE_TRANSH && crate::transfert::junction_team(w, x, y).is_some())
 }
 
 /// Unité terrestre ou glisseur de l'équipe `team` à moins de GATE_SENSE cases de (x, y) ?

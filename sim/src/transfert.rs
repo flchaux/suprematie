@@ -1,5 +1,6 @@
 //! Réseau de transfert des Transhumants (voir docs/spec/races.md) : les bâtiments terminés d'un même joueur
-//! transhumant qui se touchent par un côté (même partiellement, pas seulement par un coin) forment un réseau ;
+//! transhumant qui se touchent par un côté (même partiellement, pas seulement par un coin), ou qui se font face de part
+//! et d'autre d'une allée d'une case libre, forment un réseau ;
 //! tous comptent, poteaux relais et bastion compris, même ceux qui ne produisent ni ne consomment rien (ils
 //! servent de chemin). Un objet produit ou stocké dans le réseau va à n'importe quel destinataire du même réseau,
 //! comme si les deux étaient collés (transfert direct, jumelles, soute, générateur).
@@ -53,17 +54,26 @@ pub fn ensure(w: &mut World) {
     }
 }
 
-/// Voisins de `b` dans un réseau : bâtiments transhumants terminés du même joueur collés à une de ses faces, par
+/// Voisins de `b` dans un réseau : bâtiments transhumants terminés du même joueur collés à une de ses faces, ou en
+/// face d'elle de l'autre côté d'une allée d'une case (case sans bâtiment entre les deux : la passerelle l'enjambe), par
 /// indice croissant, sans doublon.
 fn touching(w: &World, b: usize, out: &mut Vec<u32>) {
     out.clear();
     let bb = &w.buildings[b];
     let (bw, bh) = bb.size();
-    let mut probe = |x: i32, y: i32| {
+    let mut probe = |x: i32, y: i32, dx: i32, dy: i32| {
         if !w.map.inside(x, y) {
             return;
         }
-        let o = w.map.occ[w.map.idx(x, y)];
+        let mut o = w.map.occ[w.map.idx(x, y)];
+        if o == 0 {
+            // allée : le bâtiment d'en face, une case plus loin
+            let (ax, ay) = (x + dx, y + dy);
+            if !w.map.inside(ax, ay) {
+                return;
+            }
+            o = w.map.occ[w.map.idx(ax, ay)];
+        }
         if o == 0 || (o - 1) as usize == b {
             return;
         }
@@ -74,15 +84,110 @@ fn touching(w: &World, b: usize, out: &mut Vec<u32>) {
         }
     };
     for x in bb.x..bb.x + bw {
-        probe(x, bb.y - 1);
-        probe(x, bb.y + bh);
+        probe(x, bb.y - 1, 0, -1);
+        probe(x, bb.y + bh, 0, 1);
     }
     for y in bb.y..bb.y + bh {
-        probe(bb.x - 1, y);
-        probe(bb.x + bw, y);
+        probe(bb.x - 1, y, -1, 0);
+        probe(bb.x + bw, y, 1, 0);
     }
     out.sort_unstable();
     out.dedup();
+}
+
+/// Voisins de `b` dans un réseau de transfert (collés, ou de l'autre côté d'une allée), par indice croissant, sans
+/// attendre le recalcul des réseaux.
+pub fn neighbours(w: &World, b: usize) -> Vec<usize> {
+    let mut out = Vec::new();
+    touching(w, b, &mut out);
+    out.into_iter().map(|c| c as usize).collect()
+}
+
+/// Équipe dont les unités franchissent la case (x, y) (voir docs/spec/races.md, « Passages ») : case d'un bâtiment
+/// du réseau collée, par un côté de case, à une case d'un autre bâtiment du réseau du même joueur. Les deux rangées de
+/// cases de part et d'autre d'une jonction forment ainsi une voie que ses unités terrestres et glisseurs suivent, comme
+/// un portail (`buildings::gate_lets`, nœuds du graphe des régions : `flow::add_gate`).
+pub fn junction_team(w: &World, x: i32, y: i32) -> Option<u8> {
+    if !w.map.inside(x, y) {
+        return None;
+    }
+    let o = w.map.occ[w.map.idx(x, y)];
+    if o == 0 {
+        return None;
+    }
+    let bb = &w.buildings[(o - 1) as usize];
+    if !member(bb) {
+        return None;
+    }
+    for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+        let (nx, ny) = (x + dx, y + dy);
+        if !w.map.inside(nx, ny) {
+            continue;
+        }
+        let p = w.map.occ[w.map.idx(nx, ny)];
+        if p == 0 || p == o {
+            continue;
+        }
+        let cb = &w.buildings[(p - 1) as usize];
+        if member(cb) && cb.owner == bb.owner {
+            return Some(w.team_of(bb.owner));
+        }
+    }
+    None
+}
+
+/// Un bâtiment des Transhumants d'emprise (x, y, bw, bh) est apparu ou a disparu : remet à jour les passages des
+/// jonctions sur son emprise et la rangée de cases autour (le statut d'une case ne dépend que de ses quatre voisines).
+pub fn refresh_junctions(w: &mut World, x: i32, y: i32, bw: i32, bh: i32) {
+    if !w.players.iter().any(|p| p.race == RACE_TRANSH) {
+        return;
+    }
+    for ty in y - 1..=y + bh {
+        for tx in x - 1..=x + bw {
+            if !w.map.inside(tx, ty) {
+                continue;
+            }
+            let tile = w.map.idx(tx, ty);
+            let want = junction_team(w, tx, ty).map(|t| t as u16 + 1);
+            let have = w.nav.gates_next.binary_search_by_key(&(tile as u32), |g| g.tile).ok().map(|i| w.nav.gates_next[i].team);
+            match (want, have) {
+                (Some(t), h) if h != Some(t) => crate::flow::add_gate(w, tx, ty, (t - 1) as u8),
+                (None, Some(_)) => {
+                    // (un portail de mur voisin reste un portail)
+                    let o = w.map.occ[tile];
+                    let wall = o != 0 && w.buildings[(o - 1) as usize].alive && is_wall_gate(w.buildings[(o - 1) as usize].kind);
+                    if !wall {
+                        crate::flow::remove_gate(w, tx, ty);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+/// Passages de toutes les jonctions (case, équipe), par case croissante : après une restauration (`flow::rebuild_gates`).
+pub fn junction_tiles(w: &World) -> Vec<(u32, u8)> {
+    let mut out = Vec::new();
+    if !w.players.iter().any(|p| p.race == RACE_TRANSH) {
+        return out;
+    }
+    for bb in &w.buildings {
+        if !member(bb) {
+            continue;
+        }
+        let (bw, bh) = bb.size();
+        for ty in bb.y..bb.y + bh {
+            for tx in bb.x..bb.x + bw {
+                if let Some(t) = junction_team(w, tx, ty) {
+                    out.push((w.map.idx(tx, ty) as u32, t));
+                }
+            }
+        }
+    }
+    out.sort_unstable();
+    out.dedup();
+    out
 }
 
 /// Recalcule toutes les composantes connexes et les sauts entre leurs membres.
@@ -203,10 +308,10 @@ pub fn same_net(w: &World, a: usize, b: usize) -> bool {
 }
 
 /// Bâtiments reliés à `b` (son réseau, sans lui), du plus proche (bâtiments traversés) au plus loin, puis par
-/// indice croissant. Réseau pas encore calculé : ses voisins collés (`transhumants::glued`).
+/// indice croissant. Réseau pas encore calculé : ses voisins collés ou de l'autre côté d'une allée (`neighbours`).
 pub fn linked(w: &World, b: usize) -> Vec<usize> {
     let Some(id) = net_of(w, b) else {
-        return if member(&w.buildings[b]) { crate::transhumants::glued(w, b) } else { Vec::new() };
+        return if member(&w.buildings[b]) { neighbours(w, b) } else { Vec::new() };
     };
     let mem = &w.tnets.members[id];
     if mem.len() <= 1 {

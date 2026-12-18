@@ -531,14 +531,14 @@ const AUTO_ASSEMBLY: [&str; 6] = ["gear", "cable", "circuit", "ammo", "engine", 
 /// première recette permise d'`AUTO_ASSEMBLY` qu'aucun ne fait, en recette automatique (pas fixée par le joueur) ;
 /// s'il n'en reste aucune, il reste sans recette. Sans voisin qui fabrique, il reste sans recette, comme avant.
 pub fn auto_assembler_recipe(w: &mut World, b: usize) {
-    // réseau du nouvel assembleur : parcours en largeur des modules collés, par indice croissant
+    // réseau du nouvel assembleur : parcours en largeur des modules collés (ou de part et d'autre d'une allée)
     let mut seen = vec![false; w.buildings.len()];
     seen[b] = true;
     let mut todo = vec![b];
     let mut taken = [false; RECIPES.len()];
     let mut any = false;
     while let Some(m) = todo.pop() {
-        for o in glued(w, m) {
+        for o in crate::transfert::neighbours(w, m) {
             if seen[o] {
                 continue;
             }
@@ -932,7 +932,7 @@ pub fn mixed_recipe(w: &World, b: usize) -> u8 {
     let mut todo = vec![b];
     let (mut ni, mut nc) = (0u32, 0u32);
     while let Some(m) = todo.pop() {
-        for o in glued(w, m) {
+        for o in crate::transfert::neighbours(w, m) {
             if seen[o] {
                 continue;
             }

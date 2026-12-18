@@ -96,10 +96,13 @@ fn base_rect(bx: i32, by: i32) -> (i32, i32, i32, i32) {
     (bx, by, BASE, BASE)
 }
 
-/// Deux emprises (x, y, l, h) collées par une face (pas seulement par un coin).
+/// Deux emprises (x, y, l, h) collées par une face (pas seulement par un coin), ou face à face de part et d'autre d'une
+/// allée d'une case (réseau de transfert : la passerelle l'enjambe).
 fn touch(a: (i32, i32, i32, i32), b: (i32, i32, i32, i32)) -> bool {
-    let tx = (a.0 + a.2 == b.0 || b.0 + b.2 == a.0) && a.1 < b.1 + b.3 && b.1 < a.1 + a.3;
-    let ty = (a.1 + a.3 == b.1 || b.1 + b.3 == a.1) && a.0 < b.0 + b.2 && b.0 < a.0 + a.2;
+    let gx = |g: i32| a.0 + a.2 + g == b.0 || b.0 + b.2 + g == a.0;
+    let gy = |g: i32| a.1 + a.3 + g == b.1 || b.1 + b.3 + g == a.1;
+    let tx = (gx(0) || gx(1)) && a.1 < b.1 + b.3 && b.1 < a.1 + a.3;
+    let ty = (gy(0) || gy(1)) && a.0 < b.0 + b.2 && b.0 < a.0 + a.2;
     tx || ty
 }
 
