@@ -1,12 +1,12 @@
-// Production des Transhumants. L'Arche ancrée fabrique les chenillards (l'économie grandit en modules) : ceux qui
-// manquent (foreuses, générateurs quand le courant manque, fonderies, assembleurs, laboratoires, bastions). Les ateliers
-// (l'usine de base comprise) font les éclaireurs, les chariots mineurs et l'armée, selon la composition de la
-// personnalité. Deux unités en file au plus, choisies à chaque décision. Gabarits d'équipement : les unités sortent
-// équipées quand les relevés le permettent.
+// Production des Transhumants. L'Arche déployée fait grandir l'économie en modules : ceux qui manquent (foreuses,
+// générateurs quand le courant manque, fonderies, assembleurs, ateliers, laboratoires, bastions), posés depuis elle à
+// moins de 30 cases, sinon fabriqués en chenillards. Les ateliers font les éclaireurs, les chariots mineurs et l'armée,
+// selon la composition de la personnalité. Deux unités en file au plus, choisies à chaque décision. Gabarits
+// d'équipement : les unités sortent équipées quand les relevés le permettent.
 import type { BotBuilding, Cmd } from "@supreme/shared";
 import { ANCHOR, BUILD_FULL, arkQueue, factoryQueue, kitActive, kitSet } from "@supreme/shared";
 import type { TranshAI } from "./ai.ts";
-import { assemblerRoles, chenillards, deploysOf, geyserFor, outposts, producible } from "./camp.ts";
+import { assemblerRoles, buildSlot, chenillards, deploysOf, geyserFor, outposts, producible } from "./camp.ts";
 import { researchReserve } from "./research.ts";
 import { capTierFloor } from "../util.ts";
 import { anticipate } from "../strategy.ts";
@@ -49,6 +49,9 @@ export function econWants(ai: TranshAI): [string, number][] {
   const w: [string, number][] = [];
   const outs = camp ? outposts(camp).length : 0;
   const asm = (n: number) => Math.min(assemblerRoles(ai).length, n);
+  // le départ : deux foreuses, la soute et l'usine terrestre (l'Arche déployée ne fait que les chenillards ; sans elle
+  // tôt, le Rush attaquait passé 18 minutes : graine 7001, décembre 2026), puis fonderie et assembleur, puis le reste
+  w.push(["ch_drill", 2], ["ch_hold", 1], ["ch_workshop", 1], ["ch_furnace", 1], ["ch_assembler", 1]);
   w.push(["ch_drill", 3]);
   w.push(["ch_hold", 1 + Math.max(1, outs)]);
   if (powerShort(ai)) w.push(["ch_generator", ai.buildingsOf("t_generator").length + 1]);
@@ -89,7 +92,7 @@ export function powerShort(ai: TranshAI): boolean {
     const k = deploysOf(ai, u.kind);
     if (k >= 0) use += b[k].powerUse;
   }
-  // un générateur en route compte ; le générateur de l'Arche ancrée aussi (700 kW, 1 200 avec le Groupe électrogène)
+  // un générateur en route compte ; l'Arche déployée aussi (700 kW, 1 200 avec le Groupe électrogène)
   const gens = ai.buildingsOf("t_generator").length + ai.unitsOf("ch_generator").length + pendingOf(ai, "ch_generator");
   const dock = ai.buildingsOf("ark_dock").length ? 700 : 0;
   return use > (gens * 600 + dock) * 0.9;
@@ -177,13 +180,42 @@ export function workshopThink(ai: TranshAI, out: Cmd[]): void {
   }
 }
 
-/** File de l'Arche ancrée : les chenillards qui manquent, deux en file au plus (elle les fabrique à pleine vitesse et
- *  les paie dans les réserves à 30 cases : la soute du campement). En route, elle n'en fabrique pas. */
+/** Chantiers des modules posés depuis l'Arche en même temps au plus (ils se paient petit à petit sur la soute du camp). */
+const SITES = 2;
+
+/** Reste à payer des modules en chantier (leur prix, au prorata de ce qui reste à construire). */
+function siteDebt(ai: TranshAI): Cost {
+  const sum = new Map<number, number>();
+  for (const o of ai.my.buildings) {
+    const def = ai.ctx.data.buildings[o.kind];
+    if (o.build >= BUILD_FULL || def.race !== 2) continue;
+    const left = 1 - o.build / BUILD_FULL;
+    for (const [it, n] of def.cost as Cost) sum.set(it, (sum.get(it) ?? 0) + Math.ceil(n * left));
+  }
+  return [...sum];
+}
+
+/** Modules en chantier (posés depuis l'Arche, pas encore construits). */
+function sites(ai: TranshAI): number {
+  let n = 0;
+  for (const o of ai.my.buildings) if (o.build < BUILD_FULL && ai.ctx.data.buildings[o.kind].race === 2) n++;
+  return n;
+}
+
+/** Arche déployée : les modules qui manquent. À moins de 30 cases d'elle, posés depuis elle (ils se construisent sur sa
+ *  soute, SITES chantiers à la fois au plus) ; plus loin, leur chenillard, deux en file au plus (elle les fabrique à
+ *  pleine vitesse et les paie dans les réserves à 30 cases). En route, elle n'en fabrique pas. */
 export function arkQueueThink(ai: TranshAI, out: Cmd[]): void {
-  if (ai.migrating()) return;
+  if (ai.migrating() || !ai.camp?.anchored) return;
   const ark = ai.unitById(ai.me.commander);
   const info = ai.arkInfo();
   if (!ark || !info || info.anchor !== ANCHOR.ANCHORED) return;
+  // le premier module voulu : posé depuis l'Arche s'il est à portée (un chantier de libre), sinon son chenillard
+  const first = choose(ai, true, true);
+  if (first && isModule(ai, first)) {
+    const where = buildSlot(ai, ai.ids.u[first], sites(ai) < SITES, out);
+    if (where === "near") return;
+  }
   const n = info.queue.reduce((a, [, c]) => a + c, 0);
   const head = info.queue[0];
   if (head && !info.paid) {
@@ -239,7 +271,7 @@ function payable(ai: TranshAI, key: string, keep: Cost | null): boolean {
 }
 
 /**
- * Unité à mettre en file, ou null ; `idle` : la file est vide. `ark` : file de l'Arche ancrée (chenillards) ; sinon
+ * Unité à mettre en file, ou null ; `idle` : la file est vide. `ark` : file de l'Arche (chenillards) ; sinon
  * un atelier (éclaireurs, chariots mineurs, unités de combat). Les deux files se partagent la soute du campement :
  * - la tête de file de l'Arche est gardée par la soute (sim chariots.rs, `reserved_at`), comme la prochaine unité des
  *   ateliers ;
@@ -258,7 +290,10 @@ export function choose(ai: TranshAI, idle: boolean, ark: boolean): string | null
   // sous la menace : l'armée d'abord
   const threatened = ai.underPressure && army < 12;
   const troops = troopOrder(ai);
-  const base = haveOf(ai, "ch_furnace") >= ai.tp.armyFirst;
+  // l'économie de base en place : `armyFirst` fonderies, ou 8 minutes passées (l'Arche déployée part de son seul stock :
+  // le Turtle, 10 fonderies avant l'armée, n'a fait aucune unité de combat de 2,5 à 11 minutes, graine 7102, et le
+  // Tech, 11, aucune en 24 minutes, graine 7001 ; décembre 2026)
+  const base = haveOf(ai, "ch_furnace") >= ai.tp.armyFirst || ai.tick > 8 * MIN;
   let order: string[];
   let keep: Cost | null = null;
   // en plus, sans empêcher la file vide de recevoir sa première unité : de quoi atteler un chariot qui manque
@@ -267,6 +302,11 @@ export function choose(ai: TranshAI, idle: boolean, ark: boolean): string | null
     order = mods;
     if (troops.length && (threatened || (base && !critical && armyShort(ai)))) keep = costOf(ai, troops[0]);
     if (cartShort(ai)) spare = costOf(ai, "t_cart");
+    // ce qui reste à payer des chantiers en cours (ils se paient petit à petit sur la soute, rien ne leur est gardé) :
+    // sans cela, l'Arche posait un chantier de plus avec le stock que les précédents allaient prendre, et plusieurs
+    // restaient bloqués à moitié (graine 7001, décembre 2026)
+    const debt = siteDebt(ai);
+    if (debt.length) spare = addCost(spare, debt);
   } else {
     // éclaireurs : les relevés de la recherche viennent surtout de la carte découverte
     if (ai.scoutGoal.size < ai.tp.scouts && ai.tick > 2 * MIN && unitOk(ai, "tracker") && pendingOf(ai, "tracker") === 0 && ai.affords(costOf(ai, "tracker"))) return "tracker";
@@ -274,7 +314,7 @@ export function choose(ai: TranshAI, idle: boolean, ark: boolean): string | null
     const others = wanted.filter((k) => !isModule(ai, k));
     order = threatened ? [...troops, ...others] : [...others, ...troops];
     // l'économie avant l'armée tant que les fonderies sont moins que `armyFirst`, hors menace : l'atelier laisse le coût
-    // du prochain chenillard voulu. Sans cela, l'usine de base mettait en file une unité de combat qu'elle ne pouvait
+    // du prochain chenillard voulu. Sans cela, l'atelier mettait en file une unité de combat qu'il ne pouvait
     // pas payer, la soute lui gardait plaques et engrenages, et l'Arche ne faisait plus de fonderies (graine 7001, J2
     // Tech, décembre 2026 : deux fonderies de 2 à 10 minutes, 240 minerais de fer dans la soute, plaques à 0).
     if (!threatened && !base && econ) keep = costOf(ai, econ);
@@ -295,7 +335,7 @@ export function choose(ai: TranshAI, idle: boolean, ark: boolean): string | null
   if (ark) ai.arkSaving = { key: first, since };
   else ai.saving = { key: first, since };
   // (atelier : une unité de combat bon marché qui manque n'est pas remplacée par une autre, elle est mise en file vide
-  // et la soute lui garde ce qui manque ; sans cela, l'usine de base enchaînait les pisteurs, toujours payables, et le
+  // et la soute lui garde ce qui manque ; sans cela, l'atelier enchaînait les pisteurs, toujours payables, et le
   // cavalier ne sortait jamais : graine 8001, J0 Rush, décembre 2026)
   if ((ark && !big) || ai.tick - since > 400) for (const alt of order) if (alt !== first && payable(ai, alt, keep)) return alt;
   // rien de payable : la file vide reçoit quand même la première unité, sans quoi les fabricants prendraient tout (la

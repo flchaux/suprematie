@@ -1,12 +1,12 @@
 // L'Arche (commandant des Transhumants) et les éclaireurs.
-// - L'Arche stationne au nord de la base prévue du campement (camp.ts) et s'y ancre : elle pose sa base (générateur et
-//   usine de base), où se collent les modules de production, et fabrique les chenillards. Ancrée, elle ne recule plus
-//   devant une escarmouche (tout ordre lèverait l'ancre et replierait le camp) : son canon, ses tourelles et l'armée la
-//   défendent ; seule une force écrasante la fait partir (`evade`), le camp attelé derrière elle, et elle revient
-//   s'ancrer au même endroit une fois la force passée. Quand le campement migre, elle lève l'ancre (le camp la suit en
-//   file) et s'ancre au nouveau site, où le camp se redéploie dans la même disposition. Ses tourelles se déploient au
-//   premier stationnement (consigne « suivre » : elles se replient et la suivent quand elle repart). Plus aucun
-//   générateur ou atelier en route : l'Arche en refait un (atelier de secours).
+// - L'Arche stationne au centre de la base prévue du campement (camp.ts) et s'y déploie : elle devient le cœur du
+//   campement (générateur, soute, atelier des chenillards), où se collent les modules de production qu'elle pose.
+//   Déployée, elle ne recule plus devant une escarmouche (tout ordre la replierait avec le camp) : son canon, ses
+//   tourelles et l'armée la défendent ; seule une force écrasante la fait partir (`evade`), le camp attelé derrière
+//   elle, et elle revient se déployer au même endroit une fois la force passée. Quand le campement migre, elle se
+//   replie (le camp la suit en file) et se déploie au nouveau site, où le camp se redéploie dans la même disposition.
+//   Ses tourelles se déploient au premier stationnement (consigne « suivre » : elles se replient et la suivent quand
+//   elle repart). Plus aucun générateur ou atelier en route : l'Arche en fabrique le chenillard.
 // - Les pisteurs découvrent la carte : chaque case de vision découverte rapporte des relevés (recherche,
 //   améliorations). Ils vont aux cases que nos unités n'ont pas encore vues, loin des menaces.
 import type { BotUnit, Cmd } from "@supreme/shared";
@@ -30,14 +30,14 @@ export function arkThink(ai: TranshAI, out: Cmd[]): void {
   rescueWorkshop(ai, ark.id, out);
   // une force écrasante approche : l'Arche, lente, part avant qu'elle n'arrive
   if (evade(ai, ark, out)) return;
-  // en danger : à l'abri (comme le commandant des Industriels), sauf ancrée : elle tient sa place
+  // en danger : à l'abri (comme le commandant des Industriels), sauf déployée : elle tient sa place
   const held = !!info && info.anchor !== ANCHOR.FREE;
   if (!held) commander(ai, out);
   if (ai.tick < ai.cmdHoldUntil || !camp) return;
   const [px, py] = camp.park;
   const d2 = dist2(ark.x, ark.y, px, py);
   if (d2 > (5 * TILE) ** 2) {
-    // (ancrée ailleurs : l'ordre lève l'ancre, le camp suit en file)
+    // (déployée ailleurs : l'ordre la replie, le camp suit en file)
     if (ark.nOrders === 0 && ai.tick - ai.cmdMoved > 100 && info?.anchor !== ANCHOR.LIFTING) {
       out.push(move([ark], px, py));
       ai.cmdMoved = ai.tick;
@@ -47,7 +47,7 @@ export function arkThink(ai: TranshAI, out: Cmd[]): void {
     return;
   }
   if (info?.anchor === ANCHOR.FREE && ark.nOrders === 0) {
-    // au plus près du stationnement (la base se pose juste au sud d'elle), puis l'ancre
+    // au plus près du stationnement (le centre de la base), puis le déploiement
     if (d2 > (1.2 * TILE) ** 2 && ai.arkParkTries < 3 && ai.tick - ai.cmdMoved > 60) {
       out.push(move([ark], px, py));
       ai.cmdMoved = ai.tick;
@@ -127,8 +127,8 @@ function evade(ai: TranshAI, ark: BotUnit, out: Cmd[]): boolean {
   return true;
 }
 
-/** Plus aucun générateur, ni déployé ni replié : l'Arche en route en refait un (atelier de secours ; ancrée, elle le
- *  fabrique comme les autres chenillards), une demande toutes les deux minutes au plus. */
+/** Plus aucun générateur, ni déployé ni replié : l'Arche en route en fabrique le chenillard (déployée, elle le pose
+ *  comme les autres modules), une demande toutes les deux minutes au plus. */
 function rescueGenerator(ai: TranshAI, ark: number, out: Cmd[]): void {
   if (!ai.camp || ai.migrating() || ai.arkInfo()?.anchor === ANCHOR.ANCHORED || ai.tick < 3 * MIN || ai.tick - ai.arkGenAsked < 2 * MIN) return;
   if (ai.buildingsOf("t_generator").length > 0 || ai.unitsOf("ch_generator").length > 0) return;
@@ -146,7 +146,7 @@ function rescueWorkshop(ai: TranshAI, ark: number, out: Cmd[]): void {
   if (!ai.buildingsOf("t_generator").length && !ai.unitsOf("ch_generator").length) return;
   out.push(arkQueue(ark, ai.ids.u.ch_workshop, 1));
   ai.arkShopAsked = ai.tick;
-  ai.log("Arche : chenillard atelier de secours");
+  ai.log("Arche : chenillard atelier");
 }
 
 /** Éclaireurs : les premiers pisteurs, autant que la personnalité en veut (les autres se battent dans les pelotons). */

@@ -99,7 +99,7 @@ export const BUILDING_DESCS: Record<string, string> = {
   t_lab: "Change les relevés en recherche ; sans relevés, en tire lentement des environs.",
   t_workshop: "Produit chenillards et armée. La soute de son réseau et les chariots de convoi lui apportent les composants.",
   t_bastion: "Tourelle lourde à canon cinétique.",
-  ark_dock: "Petit générateur sans combustible, posé par l'Arche à l'arrêt.",
+  ark_dock: "L'Arche déployée : générateur sans combustible du campement, soute du camp et atelier des chenillards ; les modules posés depuis elle s'y construisent.",
   t_pole: "Agrandit la zone du générateur nomade, qui le rembarque au repli.",
   t_beacon: "Balise enfouie plantée par le pisteur : elle détecte à 10 cases les unités camouflées et les mines, et reste invisible sans détection.",
   gas_pipe: "Porte le gaz des extracteurs posés sur un geyser aux centrales géothermiques qu'il touche. Se pose en ligne ; les unités passent dessus.",

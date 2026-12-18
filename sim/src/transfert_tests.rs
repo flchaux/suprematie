@@ -19,7 +19,7 @@ fn base() -> (World, i32, i32) {
             w.map.height[i] = 150;
             w.map.cliff[i] = 0;
             w.map.deposit[i] = 0;
-            w.map.update_pass(x, y);
+            w.map.update_pass_with(x, y, w.map.occ[i] != 0);
         }
     }
     w.wear.resize(w.map.spots.len(), 0);

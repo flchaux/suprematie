@@ -22,7 +22,8 @@ import { chariotBouclier } from "./nomades/bouclier.ts";
 import { mecano } from "./nomades/mecano.ts";
 import { annexesAssembleur, annexesFonderie, annexesForeuse, annexesRaffinerie } from "./nomades/annexes-production.ts";
 import { annexesAtelier, annexesBastion, annexesGenerateur, annexesLaboratoire, annexesSoute } from "./nomades/annexes-service.ts";
-import { ameliorationsArche, CANON, FLAK, groupeArche, rampeArche, SORTIE_ARCHE, tourelleArche } from "./nomades/arche.ts";
+import { ameliorationsArche, CANON, FLAK, rampeArche, SORTIE_ARCHE, tourelleArche } from "./nomades/arche.ts";
+import { campArche, deploiementArche } from "./nomades/arche-camp.ts";
 import { SORTIE_REMORQUE, remorqueArche } from "./nomades/remorque.ts";
 import { droideRoulant } from "./anciens.ts";
 import { empMine } from "./tripode.ts";
@@ -75,8 +76,8 @@ export const TRANSH_BUILDING_MODELS: Record<string, Model> = nomades({
   t_pole: { parts: poteauNomade() },
   // t_beacon : balise sismique plantée par le pisteur, presque à ras du sol (voir nomades/guerilla.ts)
   t_beacon: { parts: baliseSismique() },
-  // ark_dock : groupe électrogène posé par l'Arche à l'arrêt (voir nomades/arche.ts)
-  ark_dock: { parts: groupeArche() },
+  // ark_dock : campement de l'Arche déployée, 4 × 4 cases sous elle (voir nomades/arche-camp.ts)
+  ark_dock: { parts: campArche() },
 });
 
 // ——— Unités ———
@@ -217,6 +218,8 @@ export const TRANSH_UNIT_MODELS: Record<string, Model> = nomades({
       cable([[-0.45, 2.7, 0.75], [-0.1, 1.55, 0.58]], 0.008, "steel"),
       // rampe de débarquement du flanc gauche (pivot « porte|… »)
       ...rampeArche(),
+      // déploiement : stabilisateurs, volets en auvent, mât télescopique (pivots « dep|… », voir nomades/arche-camp.ts)
+      ...deploiementArche(),
       // améliorations installées : gaillard, bloc arrière, encorbellements (pivots « si:… », voir nomades/arche.ts)
       ...ameliorationsArche(),
     ],

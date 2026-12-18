@@ -656,7 +656,7 @@ pub fn gen_prod(w: &World, bb: &Building) -> i32 {
     (p as i64 * clock_of(bb) as i64 / 100) as i32
 }
 
-/// Générateur sans combustible : centrale géothermique, socle à EPPZ, groupe de l'Arche.
+/// Générateur sans combustible : centrale géothermique, socle à EPPZ, Arche déployée.
 #[inline]
 pub fn fuelless(kind: u16) -> bool {
     matches!(kind, B_GEOTHERMAL | B_EPPZ_SOCKET | B_ARK_DOCK)
@@ -689,8 +689,8 @@ pub fn power_prod_of(bb: &Building) -> i32 {
         0
     } else if bb.kind == B_GENERATOR {
         GENERATOR_LEVELS[(bb.level as usize).min(GENERATOR_LEVELS.len() - 1)].prod
-    } else if bb.kind == B_ARK_DOCK && bb.level == 0 {
-        // générateur de l'Arche ancrée, sans l'amélioration Groupe électrogène
+    } else if bb.kind == B_ARK_DOCK && bb.level & crate::ancrage::LV_DYNAMO == 0 {
+        // Arche déployée, sans l'amélioration Groupe électrogène
         crate::ancrage::ARK_GEN_BASE
     } else if crate::ameliorations::fit(bb) == crate::ameliorations::M_GEN_BIG {
         1000

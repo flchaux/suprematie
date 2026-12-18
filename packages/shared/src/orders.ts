@@ -76,7 +76,7 @@ export const O = {
   ARK_QUEUE: 65,
   /** camp de l'Arche : [action (0 replier les modules à portée, 1 les redéployer autour d'elle), n, Arches…] */
   ARK_CAMP: 78,
-  /** ancrage de l'Arche (sim/src/ancrage.rs) : [action (1 ancrer, 0 lever l'ancre), n, Arches…] */
+  /** déploiement de l'Arche (sim/src/ancrage.rs ; comme DEPLOY, mais sans bascule) : [action (1 déployer, 0 replier), n, Arches…] */
   ARK_ANCHOR: 95,
   /** déplacer des constructions prévues (fantômes) : [dx, dy (cases), n, puis type, x, y, direction (octet de pose) par plan] */
   MOVE_PLANS: 79,
@@ -324,7 +324,7 @@ export function arkBoost(arks: number[]): Cmd {
 export function arkCamp(arks: number[], action: 0 | 1): Cmd {
   return [O.ARK_CAMP, action, arks.length, ...arks.map((x) => x | 0)];
 }
-/** Ancrer l'Arche (elle pose sa base et son camp se redéploie) ou lever l'ancre (le camp se replie derrière elle). */
+/** Déployer l'Arche (elle devient un bâtiment et son camp se redéploie) ou la replier (le camp se replie derrière elle). */
 export function arkAnchor(arks: number[], anchor: boolean): Cmd {
   return [O.ARK_ANCHOR, anchor ? 1 : 0, arks.length, ...arks.map((x) => x | 0)];
 }

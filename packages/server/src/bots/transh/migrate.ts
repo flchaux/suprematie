@@ -3,7 +3,7 @@
 // - Un avant-poste dont le gisement est usé se replie (foreuse et soute) et va sur un gisement neuf.
 // - Quand le gisement de fer du campement est usé, le campement entier migre : un nouveau campement est choisi (gisement
 //   de fer neuf, ou de fer ou de cuivre avec la Fonte mixte, hydrocarbure libre et cuivre ou métal autour, loin des
-//   adversaires). L'Arche lève l'ancre : les modules reliés à sa base se replient et la suivent en file, et se
+//   adversaires). L'Arche se replie : les modules reliés à sa base se replient et la suivent en file, et se
 //   redéploient dans la même disposition quand elle s'ancre au nouveau site. Les foreuses et les modules hors de ce
 //   réseau (centrale, avant-postes) se replient et vont d'eux-mêmes aux places du nouveau plan.
 import type { Cmd } from "@supreme/shared";
@@ -11,7 +11,7 @@ import { ANCHOR, fold } from "@supreme/shared";
 import { TILE } from "../util.ts";
 import { T } from "../intel.ts";
 import type { TranshAI } from "./ai.ts";
-import { CORE, isBaseShop, newCamp, oreOk, outposts, pickSite, placeDrill } from "./camp.ts";
+import { CORE, newCamp, oreOk, outposts, pickSite, placeDrill } from "./camp.ts";
 
 const MIN = 1200;
 // mêmes valeurs que sim/src/transhumants.rs
@@ -45,7 +45,7 @@ export function wearThink(ai: TranshAI): void {
   void WEAR_STEP;
 }
 
-/** Migration en cours : l'Arche conduit le camp attelé au nouveau site (ark.ts) ; elle finit quand l'Arche y est ancrée
+/** Migration en cours : l'Arche conduit le camp attelé au nouveau site (ark.ts) ; elle finit quand l'Arche y est déployée
  *  (au plus tard après 6 minutes : le plan continue alors sans elle). Vrai : la migration continue. */
 export function migrationGoes(ai: TranshAI): boolean {
   const mig = ai.migration;
@@ -97,12 +97,12 @@ export function migrateThink(ai: TranshAI, out: Cmd[]): void {
   // pas de migration vers un endroit menacé
   if (ai.enemySum(T.Surface, site.ax * TILE, site.ay * TILE, 30) > ai.defensePower(site.ax * TILE, site.ay * TILE) + 200) return;
   ai.migration = { site, since: ai.tick };
-  // les modules de production du campement (reliés à la base) suivent l'Arche quand elle lève l'ancre ; les autres se
+  // les modules de production du campement (reliés à la base) suivent l'Arche quand elle se replie ; les autres se
   // replient ici et vont aux places du nouveau plan
   const towed = new Set(camp.slots.filter((s) => s.group === CORE && s.spot < 0 && s.kind !== ai.ids.b.t_hold && s.ref).map((s) => s.ref));
   const b = ai.ids.b;
   const refs = ai.my.buildings
-    .filter((o) => ai.ctx.data.buildings[o.kind].race === 2 && o.kind !== b.t_pole && o.kind !== b.ark_dock && !isBaseShop(camp, o, b.t_workshop) && !towed.has(o.ref))
+    .filter((o) => ai.ctx.data.buildings[o.kind].race === 2 && o.kind !== b.t_pole && o.kind !== b.ark_dock && !towed.has(o.ref))
     .map((o) => o.ref);
   if (refs.length) out.push(fold(refs));
   ai.camp = newCamp(ai, site);

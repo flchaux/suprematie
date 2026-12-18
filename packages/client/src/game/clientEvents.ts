@@ -248,14 +248,14 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
           const u = gc.data!.units[e];
           const drill = (u?.deploys ?? -1) >= 0 && gc.data!.buildings[u.deploys].deposit !== 0;
           const camp = (u?.deploys ?? -1) >= 0 && CAMP_MODULES.has(gc.data!.buildings[u.deploys].key);
-          const why = drill ? " (une foreuse se déploie sur un gisement, à 3 cases au plus)" : camp ? " (collé au camp d'une Arche ancrée, terrain plat et libre)" : " (terrain plat et libre, hors de l'eau)";
+          const why = drill ? " (une foreuse se déploie sur un gisement, à 3 cases au plus)" : camp ? " (collé au camp d'une Arche déployée, terrain plat et libre)" : " (terrain plat et libre, hors de l'eau)";
           pushMessage(`${u?.name ?? "Chenillard"} : pas la place de se déployer ici${why}`, "alert");
           sfx.error();
         }
         break;
       case EV.ANCHOR_FAILED:
         if (a === ui.me) {
-          pushMessage("Arche : pas la place de poser sa base ici (5 × 3 cases libres et plates à côté d'elle)", "alert");
+          pushMessage("Arche : pas la place de se déployer ici (4 × 4 cases libres et plates sous elle)", "alert");
           sfx.error();
         }
         break;

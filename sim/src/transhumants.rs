@@ -83,6 +83,11 @@ pub const START_FUEL_RESERVE: u16 = 40;
 pub const POLES_PER_GEN: usize = 3;
 /// Arches qu'un joueur peut avoir en même temps (la première comprise ; recherche Arche de relève).
 pub const ARKS_MAX: usize = 3;
+/// Module posé depuis l'Arche déployée : il se construit en GROW_PCT % du temps de fabrication de son chenillard
+/// (`grow`), son prix pris petit à petit toutes les GROW_PERIOD ticks dans les réserves à NEAR_SUPPLY cases de lui.
+pub const GROW_PCT: u32 = 200;
+pub const GROW_PERIOD: u32 = 10;
+
 
 /// Arches en jeu du joueur `p`.
 pub fn arks_of(w: &World, p: u8) -> usize {
@@ -112,27 +117,105 @@ pub fn chenillard_of(bkind: u16) -> u16 {
     UNITS.iter().position(|u| u.deploys == bkind).map_or(NO_KIND, |i| i as u16)
 }
 
-/// Départ : l'Arche (déjà posée) et ses chenillards repliés autour d'elle.
+/// Départ : l'Arche seule, déjà déployée ; sa soute porte le stock de départ des Industriels, le prix des cinq
+/// chenillards d'avant (deux foreuses, fonderie, soute, assembleur) et la réserve d'hydrocarbure ; un chariot de convoi
+/// attelé à elle, offert.
 pub fn place_start(w: &mut World, p: usize) {
-    let land = crate::units::pass_mask(Layer::Land);
-    // (le générateur et l'usine de base viennent de l'Arche ancrée : voir ancrage.rs)
-    let kit: [(u16, i32, i32); 5] = [(U_CH_DRILL, -4, 0), (U_CH_DRILL, 0, 4), (U_CH_FURNACE, 0, -4), (U_CH_HOLD, 4, 4), (U_CH_ASSEMBLER, -4, -4)];
-    for (kind, dx, dy) in kit {
-        let (x, y) = crate::races::start_spot(w, p, dx, dy, land);
-        let id = w.spawn_unit(kind, p as u8, x, y);
-        if let Some(s) = w.unit(id) {
-            // stock de départ des Industriels, à bord de la soute repliée (il n'y a pas de réserve commune)
-            if kind == U_CH_HOLD {
-                for &(it, n) in START_ITEMS.iter().chain(&[(HYDROCARBON, START_FUEL_RESERVE)]) {
-                    crate::drones::put(&mut w.units.cold[s].hold, it, n);
-                }
-            }
-        }
+    let Some(a) = w.unit(w.players[p].commander).filter(|&a| w.units.kind[a] == U_ARK) else { return };
+    let kit = [U_CH_DRILL, U_CH_DRILL, U_CH_FURNACE, U_CH_HOLD, U_CH_ASSEMBLER];
+    let items = START_ITEMS.iter().chain(&[(HYDROCARBON, START_FUEL_RESERVE)]).chain(kit.iter().flat_map(|&k| udef(k).cost.iter()));
+    for &(it, n) in items {
+        crate::drones::put(&mut w.units.cold[a].hold, it, n);
     }
-    // un chariot de convoi attelé à l'Arche, offert ; l'usine de base, à bord
-    if let Some(a) = w.unit(w.players[p].commander).filter(|&a| w.units.kind[a] == U_ARK) {
-        crate::chariots::spawn_cart(w, crate::drones::Store::U(a));
-        crate::ancrage::give_shop(w, a);
+    crate::chariots::spawn_cart(w, crate::drones::Store::U(a));
+    crate::ancrage::deploy_at_start(w, a);
+}
+
+/// Module que l'Arche déployée peut faire poser : ceux qui ont un chenillard (pas le poteau, planté par les
+/// générateurs, ni la balise, plantée par les éclaireurs).
+#[inline]
+pub fn buildable(bkind: u16) -> bool {
+    bdef(bkind).race == RACE_TRANSH && bkind != B_ARK_DOCK && chenillard_of(bkind) != NO_KIND
+}
+
+/// Le module `bkind` se pose-t-il en (bx, by) depuis une Arche déployée du joueur ? Place libre (`can_place`), règle du
+/// camp (module de production : collé au camp), et sinon à NEAR_SUPPLY cases au plus d'une Arche déployée.
+pub fn build_ok(w: &World, owner: u8, bkind: u16, bx: i32, by: i32, dir: u8) -> bool {
+    if !buildable(bkind) || !buildings::can_place(w, owner, bkind, bx, by, dir) {
+        return false;
+    }
+    let (bw, bh) = buildings::dims(bkind, dir);
+    let (cx, cy) = (bx * TILE + bw * TILE / 2, by * TILE + bh * TILE / 2);
+    let r = (NEAR_SUPPLY * TILE) as i64;
+    let near = w.arks.iter().any(|a| a.anchor == crate::ancrage::ST_ANCHORED && w.unit(a.unit).is_some_and(|s| w.units.owner[s] == owner && dist2(cx, cy, w.units.x[s], w.units.y[s]) <= r * r));
+    near && crate::ancrage::camp_ok(w, owner, bkind, bx, by)
+}
+
+/// Ordre de pose d'un module des Transhumants (`O_BUILD` donné à une Arche) : posé en chantier s'il se pose là
+/// (`build_ok`) ; il se construit ensuite seul (`grow`).
+pub fn order_build(w: &mut World, owner: u8, bkind: u16, bx: i32, by: i32, dir: u8) {
+    if !build_ok(w, owner, bkind, bx, by, dir & 3) {
+        return;
+    }
+    let Some(b) = buildings::place_building(w, owner, bkind, bx, by, dir & 3) else { return };
+    let bb = &mut w.buildings[b];
+    // sens choisi par le joueur : l'orientation automatique ne le change plus
+    bb.turn = 1;
+    if let Err(p) = w.active.binary_search(&(b as u32)) {
+        w.active.insert(p, b as u32);
+    }
+}
+
+/// Construction d'un module posé (appelée par `update_buildings`, toutes les GROW_PERIOD ticks) : il avance d'une part
+/// et prend la part de son prix qui y correspond dans les réserves à NEAR_SUPPLY cases de lui (soute du camp, soutes),
+/// la plus proche d'abord ; s'il manque quelque chose, il attend.
+pub fn grow(w: &mut World, b: usize) {
+    w.buildings[b].wake = w.tick + GROW_PERIOD;
+    let kind = w.buildings[b].kind;
+    if !buildable(kind) {
+        return;
+    }
+    let def = bdef(kind);
+    let owner = w.buildings[b].owner;
+    let work = (def.build.max(1) as u64 * 20 * GROW_PCT as u64 / 100).max(1);
+    let delta = ((GROW_PERIOD as u64 * BUILD_FULL as u64 * w.players[owner as usize].build_mult.max(1) as u64 / 100) / work).max(1) as u32;
+    let bb = &w.buildings[b];
+    let p2 = (bb.build + delta).min(BUILD_FULL);
+    let (cx, cy) = bb.center();
+    let mut need = [0u16; 4];
+    for (k, &(_, n)) in def.cost.iter().enumerate() {
+        let total = (n as u64 * p2 as u64).div_ceil(BUILD_FULL as u64) as u16;
+        need[k] = total.saturating_sub(bb.paid[k]);
+    }
+    let part: Vec<(u8, u16)> = def.cost.iter().enumerate().filter(|&(k, _)| need[k] > 0).map(|(k, &(it, _))| (it, need[k])).collect();
+    if !part.is_empty() && !crate::ameliorations::pay(w, owner, cx, cy, &part) {
+        w.buildings[b].stalled = true;
+        return;
+    }
+    for (k, n) in need.iter().enumerate().take(def.cost.len()) {
+        w.buildings[b].paid[k] += n;
+    }
+    let bb = &mut w.buildings[b];
+    bb.stalled = false;
+    bb.hp = (bb.hp + buildings::site_hp_gain(def.hp, bb.build, p2)).min(def.hp);
+    bb.build = p2;
+    if p2 < BUILD_FULL {
+        return;
+    }
+    buildings::complete_building(w, b);
+    if def.class == BClass::Extractor {
+        let (bx, by) = (w.buildings[b].x, w.buildings[b].y);
+        let (bw, bh) = buildings::dims(kind, 0);
+        w.buildings[b].link = spot_under(w, bx, by, bw, bh);
+        let raw = w.buildings[b].recipe;
+        w.buildings[b].recipe = drill_output(w, owner, raw);
+    }
+    if def.class == BClass::Factory {
+        set_rally(w, b);
+    }
+    orient(w, b);
+    for o in glued(w, b) {
+        orient(w, o);
     }
 }
 
@@ -730,7 +813,8 @@ pub fn fold(w: &mut World, b: usize) -> Option<u32> {
     w.unit(id).map(|_| id)
 }
 
-/// Poteaux relais plantés par le générateur nomade `g` (leur `link` est sa référence), par indice croissant.
+/// Poteaux relais plantés par le générateur nomade ou l'Arche déployée `g` (leur `link` est sa référence), par indice
+/// croissant.
 pub fn poles_of(w: &World, g: usize) -> Vec<usize> {
     let r = w.building_ref(g);
     (0..w.buildings.len()).filter(|&i| w.buildings[i].alive && w.buildings[i].kind == B_T_POLE && w.buildings[i].link == r).collect()
@@ -747,11 +831,12 @@ pub fn pole_in_reach(w: &World, g: usize, x: i32, y: i32) -> bool {
     })
 }
 
-/// Le générateur nomade `g` plante un poteau relais sur la case (x, y) : tout de suite, sans coût, s'il en a
-/// moins que sa limite (`ameliorations::poles_max` : POLES_PER_GEN, plus avec les lignes), si la case est libre et à portée de lui ou d'un de ses poteaux.
+/// Le générateur nomade ou l'Arche déployée `g` plante un poteau relais sur la case (x, y) : tout de suite, sans coût,
+/// s'il en a moins que sa limite (`ameliorations::poles_max` : POLES_PER_GEN, plus avec les lignes), si la case est libre
+/// et à portée de lui ou d'un de ses poteaux.
 pub fn plant_pole(w: &mut World, g: usize, x: i32, y: i32) -> bool {
     let gb = &w.buildings[g];
-    if !gb.alive || gb.kind != B_T_GENERATOR || !gb.complete() {
+    if !gb.alive || !planter(gb.kind) || !gb.complete() {
         return false;
     }
     let owner = gb.owner;
@@ -764,7 +849,12 @@ pub fn plant_pole(w: &mut World, g: usize, x: i32, y: i32) -> bool {
     true
 }
 
-/// Le générateur nomade `g` s'en va (replié, détruit ou démonté) : il rembarque ses poteaux.
+/// Plante des poteaux relais : le générateur nomade, et l'Arche déployée (le générateur du campement).
+pub fn planter(kind: u16) -> bool {
+    kind == B_T_GENERATOR || kind == B_ARK_DOCK
+}
+
+/// Le générateur nomade ou l'Arche déployée `g` s'en va (replié, détruit ou démonté) : il rembarque ses poteaux.
 pub fn pull_poles(w: &mut World, g: usize) {
     for b in poles_of(w, g) {
         buildings::remove_building(w, b, false);
@@ -1019,7 +1109,7 @@ pub fn info(w: &World, b: usize) -> String {
     let bb = &w.buildings[b];
     let wear = if bb.kind == B_T_DRILL && bb.link != NONE { w.wear.get(bb.link as usize).copied().unwrap_or(0) as i32 } else { -1 };
     // générateur : ses poteaux (nombre, plafond, cases) pour le bouton « Planter un poteau » et la portée affichée
-    let poles = if bb.kind == B_T_GENERATOR {
+    let poles = if planter(bb.kind) {
         let at: Vec<String> = poles_of(w, b).iter().map(|&p| format!("[{},{}]", w.buildings[p].x, w.buildings[p].y)).collect();
         // geyser : sa pureté s'il est posé dessus (0 : ailleurs), et s'il y tourne à la vapeur ; lave : posé dessus, et s'il
         // y tourne avec l'échangeur

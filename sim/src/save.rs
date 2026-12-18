@@ -86,7 +86,7 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   dans une sauvegarde plus ancienne, les hordes en route n'ont rien compté et aucun joueur n'est sous trêve.
 /// - 42 : ancrage de l'Arche (`Ark::anchor`, `anchor_end`, `bx`, `by`, `shop`, `aboard`, `gen_at`, à la fin ; voir
 ///   ancrage.rs) ; dans une sauvegarde plus ancienne, les Arches sont en route, sans usine de base.
-pub const VERSION: u32 = 42;
+pub const VERSION: u32 = 43;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])
@@ -184,7 +184,12 @@ pub fn restore(bytes: &[u8]) -> Option<World> {
             if r.version == 0 || r.version > VERSION {
                 return None;
             }
-            let (w, team_stock) = read_world(&mut r)?;
+            let (mut w, team_stock) = read_world(&mut r)?;
+            // l'Arche déployée a changé de taille (format 43) : l'ancien groupe de l'Arche est retiré avant le calcul
+            // de l'occupation, ses Arches repartent en route
+            if r.version < 43 {
+                crate::ancrage::drop_old_docks(&mut w);
+            }
             let mut w = rebuild(w);
             if r.version < 4 {
                 convert_reserve(&mut w, &team_stock);

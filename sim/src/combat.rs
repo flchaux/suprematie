@@ -1039,6 +1039,13 @@ pub fn damage_building(w: &mut World, b: usize, dmg: i32, attacker: u8) {
     if !w.buildings[b].alive || w.buildings[b].hp <= 0 || w.buildings[b].kind == B_RUIN {
         return;
     }
+    // Arche déployée : un même corps, les coups vont à l'Arche (voir ancrage.rs)
+    if w.buildings[b].kind == B_ARK_DOCK {
+        if let Some(s) = crate::ancrage::ark_of_dock(w, b) {
+            damage_unit(w, s, dmg, attacker);
+        }
+        return;
+    }
     // forces et faiblesses : famille de l'arme contre un bâtiment (explosifs et acide plus forts ; balles, feu,
     // morsures et ions moins ; mitrailleuse rotative à moitié)
     let dmg = crate::familles::apply(w.hit_weapon, crate::familles::building_category(w.buildings[b].kind), dmg);

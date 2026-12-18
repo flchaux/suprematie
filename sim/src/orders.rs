@@ -414,8 +414,10 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             if kind < 0 || kind as usize >= BUILDINGS.len() || !w.players[p as usize].has_tech(bdef(kind as u16).tech) || !crate::races::building_ok(w, p, kind as u16) {
                 return;
             }
-            // Transhumants : les modules viennent des chenillards et les poteaux des générateurs, jamais d'un chantier
+            // Transhumants : un module se pose depuis une Arche déployée et se construit seul (voir
+            // transhumants::order_build) ; pas de chantier d'ouvrier
             if bdef(kind as u16).race == crate::data::RACE_TRANSH {
+                crate::transhumants::order_build(w, p, kind as u16, x, y, (dir & 3) as u8);
                 return;
             }
             for id in units_list(&mut c) {
@@ -675,6 +677,9 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                     if udef(k).deploys != NO_KIND {
                         // chenillard des Transhumants : il devient son module (voir transhumants.rs)
                         crate::transhumants::start_deploy(w, s);
+                    } else if k == U_ARK {
+                        // Arche des Transhumants : elle se déploie en bâtiment, ou se replie (voir ancrage.rs)
+                        crate::ancrage::toggle(w, s);
                     } else if k == U_QUEEN {
                         // Reine de la Souche : elle s'enracine ou se déracine (voir essaim.rs)
                         crate::essaim::toggle_root(w, s);

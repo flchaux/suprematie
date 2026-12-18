@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { Sim } from "@supreme/shared/sim.ts";
 import { parseMapInfo, type MapData } from "../src/render/terrain.ts";
 import { footprintOnLava, LAVA_WHY, lavaAt, lavaDistance, lavaLakes, lavaMask, lavaWhy } from "../src/render/lavaData.ts";
-import { parseBotDump } from "@supreme/shared";
+import { arkQueue, pack, parseBotDump } from "@supreme/shared";
 import { AmbienceState, LOOP_LAVA, mixAmbience, gatherAmbience, ambienceTables, type AmbienceView } from "../src/audio/ambience.ts";
 
 const wasm = readFileSync(new URL("../public/sim.wasm", import.meta.url));
@@ -95,6 +95,12 @@ describe("lacs de lave", async () => {
     expect(map).not.toBeNull();
     const data = JSON.parse(sim.dataJson()) as { units: { key: string }[] };
     const drill = data.units.findIndex((u) => u.key === "ch_drill");
+    // l'Arche (déployée au départ) fabrique un chenillard foreuse
+    const ark0 = parseBotDump(sim.botDump()).units.find((u) => u.owner === 0 && data.units[u.kind].key === "ark")!;
+    const o: number[] = [];
+    pack(0, arkQueue(ark0.id, drill, 1), o);
+    sim.step(o);
+    for (let t = 0; t < 600; t++) sim.step([]);
     const crawler = parseBotDump(sim.botDump()).units.find((u) => u.owner === 0 && u.kind === drill);
     expect(crawler).toBeDefined();
     const l = lavaLakes(map!)[0];

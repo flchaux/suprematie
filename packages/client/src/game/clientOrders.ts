@@ -125,7 +125,7 @@ export function arkCamp(c: GameClient, action: 0 | 1): void {
   if (a.length) c.cmd(Ord.arkCamp(a, action));
   sfx.confirm();
 }
-/** Ancrer l'Arche sélectionnée (pose de la base, redéploiement du camp) ou lever l'ancre (le camp la suit en file). */
+/** Déployer l'Arche sélectionnée (elle devient un bâtiment, son camp replié se redéploie) ou la replier (le camp la suit en file). */
 export function arkAnchor(c: GameClient, anchor: boolean): void {
   const a = arks(c);
   if (a.length) c.cmd(Ord.arkAnchor(a, anchor));
@@ -872,18 +872,15 @@ export function rampSelected(c: GameClient): void {
 }
 /**
  * Déployer : les chenillards des Transhumants passent en mode placement (fantôme du module : position et
- * sens, R pour tourner) ; l'Arche déploie ou replie ses tourelles ; les autres unités déployables (sonde,
- * artillerie) se déploient sur place.
+ * sens, R pour tourner) ; l'Arche se déploie en bâtiment ou se replie, comme les autres unités déployables (sonde,
+ * artillerie), sur place.
  */
 export function deploySelected(c: GameClient): void {
   const sel = c.selectedUnits();
   const ch = sel.filter((u) => (c.data!.units[u.kind].deploys ?? -1) >= 0);
-  const other = sel.filter((u) => !ch.includes(u) && c.data!.units[u.kind].key !== "ark" && !hasRamp(c.data!.units[u.kind].key)).map((u) => u.id);
+  const other = sel.filter((u) => !ch.includes(u) && !hasRamp(c.data!.units[u.kind].key)).map((u) => u.id);
   // Porte-faix : sa rampe
   rampSelected(c);
-  // Arche : ses tourelles
-  const ark = ui.unitInfo?.mods?.ark;
-  if (ark?.turrets.length) c.arkTurrets(ark.out ? 0 : 1);
   if (other.length) c.cmd(Ord.deploy(other));
   if (ch.length) startDeploy(c, ch.map((u) => ({ id: u.id, kind: u.kind })));
 }

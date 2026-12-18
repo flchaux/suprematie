@@ -5,7 +5,7 @@
 // (`gc` dans les fonctions qui ont déjà une variable `c`).
 import type * as THREE from "three/webgpu";
 import * as Ord from "@supreme/shared/orders.ts";
-import { BUILDING_WORDS, BClass } from "@supreme/shared";
+import { ANCHOR, BUILDING_WORDS, BClass, CAMP_MODULES, RACE_TRANSH } from "@supreme/shared";
 import { ui, pushMessage } from "./state.svelte.ts";
 import { sfx } from "../audio/sound.ts";
 import { isMachine, machineRow } from "./machineRow.ts";
@@ -57,14 +57,16 @@ export function placeDeploy(gc: GameClient, shift: boolean): void {
 /** Transhumants : le générateur sélectionné plante ses poteaux relais (fantôme du poteau, clic pour le planter). */
 export function startPole(c: GameClient): void {
   const info = ui.buildingInfo as Record<string, any> | null;
-  const sel = ui.selBuildings.find((b) => b.owner === ui.me && c.data?.buildings[b.kind].key === "t_generator");
+  // générateur nomade ou Arche déployée (le générateur du campement)
+  const sel = ui.selBuildings.find((b) => b.owner === ui.me && ["t_generator", "ark_dock"].includes(c.data?.buildings[b.kind].key ?? ""));
   const kind = c.data?.buildings.findIndex((b) => b.key === "t_pole") ?? -1;
   if (!sel || !info?.transh?.poles || kind < 0) return;
   if (ui.mode === "copy" || ui.mode === "paste") c.cancelMode();
   c.deployUnits = [];
   c.beaconUnits = [];
   const t = info.transh;
-  c.poleGen = { ref: sel.ref, cx: t.at[0] + 1, cy: t.at[1] + 1, poles: [...t.poles], reach: t.poleReach, max: t.polesMax };
+  const half = (c.data?.buildings[sel.kind].w ?? 2) / 2;
+  c.poleGen = { ref: sel.ref, cx: t.at[0] + half, cy: t.at[1] + half, poles: [...t.poles], reach: t.poleReach, max: t.polesMax };
   if (c.poleGen.poles.length >= c.poleGen.max) {
     pushMessage(`Ce générateur a déjà planté ses ${c.poleGen.max} poteaux : repliez-en un ou plantez avec un autre générateur`, "alert");
     sfx.error();
@@ -367,6 +369,8 @@ export async function updateGhost(gc: GameClient): Promise<void> {
       for (let z = c.y; z < c.y + fh && !why; z++) for (let x = c.x; x < c.x + fw && !why; x++) if (bm.forbidden(x, z)) why = `${BIOME_NAMES[bm.biomeAt(x, z)]} : la Souche n'y pousse pas (un terraformeur le change en prairie)`;
     }
   }
+  // Transhumants : pourquoi un module est refusé (portée de l'Arche déployée, règle du camp ; voir sim/src/ancrage.rs)
+  if ((def.race ?? 0) === RACE_TRANSH && !gc.deployUnits.length && cells.length && !okAt[0]) why = transhWhy(gc, def.key, cells[0].x + def.w / 2, cells[0].y + def.h / 2);
   // lave (sim/src/lave.rs) : rien ne s'y pose, quelle que soit la race
   if (!why && gc.map?.lava) {
     for (let i = 0; i < cells.length && !why; i++) {
@@ -406,10 +410,22 @@ export async function updateGhost(gc: GameClient): Promise<void> {
   gc.scene.showRange(cur.x + def.w / 2, cur.y + def.h / 2, wpn ? wpn.range : def.radar || def.shieldR || relayR || grassR || detectR, wpn?.minRange ?? 0);
 }
 
+/** Raison d'un refus de pose d'un module des Transhumants au point (x, y) (cases), d'après la fiche de l'Arche
+ * sélectionnée. */
+function transhWhy(gc: GameClient, key: string, x: number, y: number): string {
+  const ark = ui.unitInfo?.mods?.ark;
+  if (!ark || ark.anchor !== ANCHOR.ANCHORED) return "l'Arche doit être déployée";
+  if (Math.hypot(ark.base[0] + 2 - x, ark.base[1] + 2 - y) > (gc.data?.depot?.near ?? 30)) return "à plus de 30 cases de l'Arche déployée";
+  if (CAMP_MODULES.has(key)) return "hors du camp : collé à l'Arche ou à un module relié à elle";
+  return "pas la place : terrain plat et libre";
+}
+
 export function placeBuildings(gc: GameClient, shift: boolean): void {
-  const engs = gc.engineers();
+  // module des Transhumants : posé depuis l'Arche sélectionnée, il se construit seul sur sa soute
+  const transh = (gc.data?.buildings[ui.buildKind]?.race ?? 0) === RACE_TRANSH;
+  const engs = transh ? gc.selectedUnits().filter((u) => gc.data!.units[u.kind].key === "ark").map((u) => u.id) : gc.engineers();
   if (!engs.length) {
-    pushMessage("Sélectionnez un ingénieur ou le robot de commandement", "alert");
+    pushMessage(transh ? "Sélectionnez l'Arche déployée" : "Sélectionnez un ingénieur ou le robot de commandement", "alert");
     sfx.error();
     return;
   }

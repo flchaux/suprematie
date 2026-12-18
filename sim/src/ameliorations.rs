@@ -911,8 +911,6 @@ pub const BOOST_TICKS: u32 = 240;
 pub const BOOST_READY: u32 = 1800;
 /// Atelier embarqué : vitesse (% d'un atelier), unités d'un type en file au plus.
 pub const WORKSHOP_PCT: u32 = 60;
-/// Vitesse (% d'un atelier) à laquelle l'Arche refait un chenillard atelier sans son atelier embarqué.
-pub const RESCUE_PCT: u32 = 20;
 const QUEUE_MAX: u16 = 100;
 /// Bras réparateurs, cour de réparation d'un atelier : rayon (cases).
 const REPAIR_RANGE: i32 = 10;
@@ -952,7 +950,7 @@ pub struct Ark {
     pub paid: bool,
     pub boost_until: u32,
     pub boost_ready: u32,
-    /// groupe électrogène posé (référence de bâtiment, NONE : aucun)
+    /// bâtiment de l'Arche déployée (référence de bâtiment, NONE : aucun)
     pub dock: u32,
     /// équipement déjà payé de l'unité en cours de l'atelier embarqué (voir gabarits.rs)
     pub kit: u32,
@@ -961,8 +959,8 @@ pub struct Ark {
     pub trail: Vec<(i32, i32)>,
     /// chenillards attelés derrière les remorques, dans l'ordre d'attelage (identifiants ; voir convoi.rs)
     pub tow: Vec<u32>,
-    /// ancrage (voir ancrage.rs) : état, fin de l'ancrage ou de la levée, coin de la base (cases), usine de base
-    /// déployée (référence de bâtiment) ou à bord (identifiant du chenillard), tick où le générateur peut être reposé
+    /// déploiement (voir ancrage.rs) : état, fin du déploiement ou du repli, coin de son emprise (cases) ; `shop`,
+    /// `aboard` et `gen_at` ne servent plus (usine de base de la sauvegarde 42)
     pub anchor: u8,
     pub anchor_end: u32,
     pub bx: i32,
@@ -1349,19 +1347,12 @@ fn workshop_ok(w: &World, p: u8, kind: u16) -> bool {
     kind != U_ARK && crate::races::unit_ok(w, p, kind) && udef(kind).race == RACE_TRANSH && udef(kind).factory == FactoryKind::Land && w.players[p as usize].has_tech(udef(kind).tech)
 }
 
-/// Atelier de secours de l'Arche : ce qu'elle refait toujours, même sans atelier embarqué. Un campement qui a perdu
-/// ses ateliers, ou ses générateurs (l'atelier sans courant ne peut plus en fabriquer), peut repartir.
-#[inline]
-pub fn rescue_kind(kind: u16) -> bool {
-    kind == U_CH_WORKSHOP || kind == U_CH_GENERATOR
-}
-
-/// Ordre : file de l'atelier embarqué de l'Arche `s` (delta < 0 : retire ; l'unité en cours retirée est remboursée).
-/// Sans atelier embarqué, elle ne peut fabriquer qu'un chenillard atelier ou générateur (secours, RESCUE_PCT).
+/// Ordre : file de l'Arche `s` (delta < 0 : retire ; l'unité en cours retirée est remboursée). Elle fabrique toujours
+/// les chenillards ; les autres unités, avec l'atelier embarqué seulement.
 pub fn workshop_queue(w: &mut World, s: usize, kind: i32, delta: i32) {
     let Some(i) = ark_of(w, s) else { return };
     let p = w.units.owner[s];
-    if !(0..UNITS.len() as i32).contains(&kind) || (delta > 0 && !has(w.units.cold[s].mods, M_WORKSHOP) && !rescue_kind(kind as u16) && !crate::ancrage::is_crawler(kind as u16)) {
+    if !(0..UNITS.len() as i32).contains(&kind) || (delta > 0 && !has(w.units.cold[s].mods, M_WORKSHOP) && !crate::ancrage::is_crawler(kind as u16)) {
         return;
     }
     let kind = kind as u16;
@@ -1390,16 +1381,13 @@ pub fn workshop_queue(w: &mut World, s: usize, kind: i32, delta: i32) {
     }
 }
 
-/// Vitesse (% d'un atelier) à laquelle l'Arche `s` (état `i`) fabrique `kind` : un chenillard à pleine vitesse quand
-/// elle est ancrée ; sinon tout à WORKSHOP_PCT avec l'atelier embarqué en service ; sinon un chenillard de secours à
-/// RESCUE_PCT ; 0 : pas maintenant.
-fn workshop_pct(w: &World, i: usize, s: usize, kind: u16) -> u32 {
-    if w.arks[i].anchor == crate::ancrage::ST_ANCHORED && crate::ancrage::is_crawler(kind) {
+/// Vitesse (% d'un atelier) à laquelle l'Arche `s` fabrique `kind` : un chenillard à pleine vitesse (c'est son
+/// atelier) ; le reste à WORKSHOP_PCT avec l'atelier embarqué en service ; 0 : pas maintenant.
+fn workshop_pct(w: &World, _i: usize, s: usize, kind: u16) -> u32 {
+    if crate::ancrage::is_crawler(kind) {
         100
     } else if workshop_aboard(w, s) {
         WORKSHOP_PCT
-    } else if rescue_kind(kind) {
-        RESCUE_PCT
     } else {
         0
     }
@@ -1439,10 +1427,10 @@ fn update_workshop(w: &mut World, i: usize, s: usize, pct: u32) {
     let p = w.units.owner[s];
     let full = w.players[p as usize].unit_count >= UNIT_CAP;
     if !w.arks[i].paid {
-        // payée dans la soute de l'Arche seule (soutes de pont comprises) : pas de drone chez les Transhumants, ce qui
-        // lui manque vient par contact (chariots de convoi) ; ancrée, un chenillard se paie aussi dans les réserves à
-        // portée (soutes du camp), la plus proche d'abord
-        let camp = w.arks[i].anchor == crate::ancrage::ST_ANCHORED && crate::ancrage::is_crawler(kind);
+        // en route, payée dans la soute de l'Arche seule (soutes de pont comprises) : pas de drone chez les
+        // Transhumants, ce qui lui manque vient par contact (chariots de convoi) ; déployée, dans les réserves à portée
+        // (la soute du camp, qu'elle est devenue, et les autres soutes), la plus proche d'abord
+        let camp = w.arks[i].anchor == crate::ancrage::ST_ANCHORED;
         let (ax, ay) = (w.units.x[s], w.units.y[s]);
         if full || !w.tick.is_multiple_of(10) || !(if camp { pay(w, p, ax, ay, udef(kind).cost) } else { pay_from(w, p, &[Store::U(s)], udef(kind).cost) }) {
             return;
@@ -1478,12 +1466,9 @@ fn update_workshop(w: &mut World, i: usize, s: usize, pct: u32) {
     if q[0].1 == 0 {
         q.remove(0);
     }
-    // un chenillard atelier refait l'usine de base qui manque
-    crate::ancrage::produced(w, i, s, id);
 }
 
-/// Générateur de l'Arche : posé par l'Arche ancrée (voir ancrage.rs) ; une Arche qui n'est plus ancrée, ou un ancien
-/// groupe posé au repos (sauvegarde d'avant l'ancrage), le rembarque.
+/// Bâtiment de l'Arche déployée (voir ancrage.rs) : une Arche qui n'est plus déployée le retire.
 fn update_dock(w: &mut World, i: usize) {
     if w.arks[i].anchor == crate::ancrage::ST_ANCHORED {
         return;

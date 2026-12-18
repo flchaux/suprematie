@@ -44,6 +44,16 @@ export function workshopUnitKinds(data: GameData, factory: number, race = 0): nu
   return factoryUnitKinds(data, factory, race).filter((i) => !isCrawler(data, i));
 }
 
+/** Modules que l'Arche déployée fait poser (indice dans data.buildings) : ceux des Transhumants qui ont un chenillard
+ * (comme transhumants::buildable), dans l'ordre des bâtiments. */
+export function arkBuildKinds(data: GameData): number[] {
+  const out: number[] = [];
+  data.buildings.forEach((b, i) => {
+    if ((b.race ?? 0) === RACE_TRANSH && b.key !== "ark_dock" && data.units.some((u) => u.deploys === i && (u.race ?? 0) === RACE_TRANSH)) out.push(i);
+  });
+  return out;
+}
+
 /** Unités de la file de l'Arche : tous les chenillards, et les unités de combat avec l'atelier embarqué. */
 export function arkUnitKinds(data: GameData, shopAboard: boolean): number[] {
   return factoryUnitKinds(data, Factory.Land, RACE_TRANSH).filter((i) => shopAboard || isCrawler(data, i));

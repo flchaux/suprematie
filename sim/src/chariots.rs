@@ -122,13 +122,19 @@ pub fn rehome(w: &mut World, s: usize, home: Store) -> bool {
     true
 }
 
-/// Foyer d'un chariot : sa soute ou son Arche, ou, s'il n'en a plus (détruite, repliée), la soute déployée la plus
+/// Foyer d'un chariot : sa soute ou son Arche (déployée : son bâtiment), ou, s'il n'en a plus (détruite, repliée), la soute déployée la plus
 /// proche qui a une place libre, sinon l'Arche la plus proche qui en a une, à laquelle il s'attelle.
 fn cart_home(w: &mut World, s: usize) -> Option<Store> {
     let owner = w.units.owner[s];
     let p = w.units.cold[s].parent;
     if let Some(h) = w.building(p).map(Store::B).or_else(|| w.unit(p).map(Store::U)) {
         if home_ok(w, owner, h) {
+            // Arche déployée : ses chariots servent la soute du camp, qu'elle est devenue (ils restent attelés à elle)
+            if let Store::U(a) = h {
+                if let Some(d) = crate::ancrage::dock_of(w, a) {
+                    return Some(Store::B(d));
+                }
+            }
             return Some(h);
         }
     }
@@ -170,7 +176,7 @@ pub fn haul_ok(w: &World, p: u8, b: usize, feed: bool) -> bool {
     match bb.def().class {
         BClass::Crafter => !feed || bb.recipe != RECIPE_NONE,
         BClass::Extractor | BClass::Power | BClass::Factory => !feed,
-        BClass::Depot => feed && bb.kind == B_T_HOLD,
+        BClass::Depot => feed && matches!(bb.kind, B_T_HOLD | B_ARK_DOCK),
         _ => false,
     }
 }
@@ -322,7 +328,7 @@ pub fn haul_step(w: &mut World, s: usize, site: u32, feed: bool) {
             if roaming {
                 follow(w);
             } else if cart_home_at(w, s, h) {
-                if w.buildings[b].kind == B_T_HOLD {
+                if matches!(w.buildings[b].kind, B_T_HOLD | B_ARK_DOCK) {
                     unload(w, s, h);
                     load_surplus(w, s, h, b);
                 } else {
@@ -644,7 +650,7 @@ fn load_surplus(w: &mut World, s: usize, h: Store, b: usize) {
 /// À l'arrivée d'une livraison : le chariot met dans `b` (fabricant ou soute) ce qu'il accepte.
 fn deliver(w: &mut World, s: usize, b: usize) {
     let before = crate::drones::total(&w.units.cold[s].hold);
-    if w.buildings[b].kind == B_T_HOLD {
+    if matches!(w.buildings[b].kind, B_T_HOLD | B_ARK_DOCK) {
         unload(w, s, Store::B(b));
     } else {
         for it in 1..NUM_ITEMS as u8 {

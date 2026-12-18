@@ -122,7 +122,9 @@ fn unit_words(w: &World, s: usize, out: &mut Vec<i32>) {
     if c.stun > 0 {
         flags |= 8;
     }
-    if c.deployed {
+    // Arche : déployée (drapeau 16) ; elle se déploie, se replie (bits 29 et 30, ci-dessous)
+    let ark = if w.units.kind[s] == crate::data::U_ARK { crate::ameliorations::ark_of(w, s).map(|a| w.arks[a].anchor) } else { None };
+    if c.deployed || ark == Some(crate::ancrage::ST_ANCHORED) {
         flags |= 16;
     }
     if c.shield > 0 && c.shield_down == 0 {
@@ -142,12 +144,12 @@ fn unit_words(w: &World, s: usize, out: &mut Vec<i32>) {
     // bits 29 et 30 : chenillard des Transhumants qui se déploie, qui se replie (animation des stabilisateurs) ;
     // droïde roulant qui se déplie, transport qui se pose pour débarquer, Porte-faix qui s'agenouille pour charger,
     // débarquer ou au bouton de sa fiche (bit 29) ;
-    // Reine qui s'enracine, qui se déracine ; ver-gouffre qui plonge, qui remonte ;
+    // Reine qui s'enracine, qui se déracine ; ver-gouffre qui plonge, qui remonte ; Arche qui se déploie, qui se replie ;
     // bit 31 : chenillard attelé à une Arche (son timon est dessiné)
     let stealth = (crate::combat::cloaked(w, s) as i32) << 27
         | (crate::combat::radar_stealth(w, s) as i32) << 28
-        | ((matches!(c.pack, crate::transhumants::PACK_DEPLOYING | crate::essaim::Q_ROOTING | crate::essaim::W_DIVING) || (is_roll_droid(w.units.kind[s]) && !c.deployed && c.timer > 0) || crate::units::kneeling(w, s)) as i32) << 29
-        | (matches!(c.pack, crate::transhumants::PACK_FOLDING | crate::essaim::Q_UPROOTING | crate::essaim::W_RISING) as i32) << 30
+        | ((matches!(c.pack, crate::transhumants::PACK_DEPLOYING | crate::essaim::Q_ROOTING | crate::essaim::W_DIVING) || (is_roll_droid(w.units.kind[s]) && !c.deployed && c.timer > 0) || crate::units::kneeling(w, s) || ark == Some(crate::ancrage::ST_ANCHORING)) as i32) << 29
+        | ((matches!(c.pack, crate::transhumants::PACK_FOLDING | crate::essaim::Q_UPROOTING | crate::essaim::W_RISING) || ark == Some(crate::ancrage::ST_LIFTING)) as i32) << 30
         | (crate::convoi::towed_by(w, s).is_some() as i32) << 31;
     let aux = match c.orders.first() {
         Some(o) => {

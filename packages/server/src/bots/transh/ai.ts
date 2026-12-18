@@ -1,13 +1,13 @@
 // Bot des Transhumants : même cadre que celui des Industriels (SkirmishAI : vue, renseignement, pelotons,
-// sauvegarde), autre économie. Pas d'ingénieurs ni de chantiers : les chenillards se déploient en modules collés
-// (réseau de transfert) autour d'un gisement d'hydrocarbure, les chariots de convoi ramènent le minerai des foreuses
-// isolées, l'Arche ancrée pose sa base (générateur, usine de base) et fabrique les chenillards, les ateliers produisent
+// sauvegarde), autre économie. Pas d'ingénieurs : l'Arche déployée (générateur, soute du camp) pose les modules collés
+// (réseau de transfert) autour d'elle, qui se construisent sur sa soute, et fabrique les chenillards des modules
+// lointains ; les chariots de convoi ramènent le minerai des foreuses isolées, les ateliers produisent
 // l'armée, les relevés paient la recherche et les améliorations.
 //
 // La boucle de décision (think) appelle les gestionnaires dans un ordre fixe, chacun dans son module :
 //   camp.ts      emplacement du campement, plan des modules, déploiement, recettes, poteaux
 //   carts.ts     chariots de convoi (attelage, collecte)
-//   workshop.ts  production des ateliers (armée) et de l'Arche ancrée (chenillards), gabarits d'équipement
+//   workshop.ts  production des ateliers (armée) et de l'Arche déployée (modules posés, chenillards), gabarits d'équipement
 //   research.ts  recherche
 //   upgrades.ts  améliorations (Arche, modules, chariots)
 //   repair.ts    épaves ramenées par le mécano
@@ -76,11 +76,13 @@ export class TranshAI extends SkirmishAI {
   arkEvadedAt = -1e9;
   /** Arche : dernier ordre d'ancrage (ark.ts) */
   arkAnchorAt = -1e9;
+  /** Arche : déployée une fois à la place du plan (au départ, elle est déployée là où elle arrive : camp.ts) */
+  arkSettled = false;
   /** Arche : déplacements de précision vers son stationnement avant l'ancrage */
   arkParkTries = 0;
-  /** Dernière demande d'un chenillard générateur à l'atelier de secours de l'Arche (ark.ts) */
+  /** Dernière demande d'un chenillard générateur à l'Arche en route (ark.ts) */
   arkGenAsked = -1e9;
-  /** Dernière demande d'un chenillard atelier à l'atelier de secours de l'Arche (ark.ts, `rescueWorkshop`) */
+  /** Dernière demande d'un chenillard atelier à l'Arche en route (ark.ts, `rescueWorkshop`) */
   arkShopAsked = -1e9;
   /** migration du campement en cours (repli des modules) */
   migration: Migration | null = null;

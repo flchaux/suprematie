@@ -12,6 +12,8 @@ use crate::world::*;
 fn base() -> (World, i32, i32) {
     let mut w = World::new(&[4242, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 1, RACE_TRANSH as i32, 0]);
     w.place_start_buildings();
+    // l'Arche en route, avec sa soute (ces tests la prennent comme réserve mobile) ; chenillards repliés autour
+    crate::ancrage::legacy_start(&mut w, 0);
     let (sx, sy) = w.map.starts[0];
     let (x0, y0, x1, y1) = (sx - 50, sy - 50, sx + 50, sy + 50);
     w.map.spots.retain(|s| !(s.x >= x0 - 2 && s.x <= x1 && s.y >= y0 - 2 && s.y <= y1));
@@ -21,7 +23,7 @@ fn base() -> (World, i32, i32) {
             w.map.height[i] = 150;
             w.map.cliff[i] = 0;
             w.map.deposit[i] = 0;
-            w.map.update_pass(x, y);
+            w.map.update_pass_with(x, y, w.map.occ[i] != 0);
         }
     }
     w.wear.resize(w.map.spots.len(), 0);
@@ -141,7 +143,6 @@ fn a_cart_feeds_a_far_workshop_until_its_unit_comes_out() {
 #[test]
 fn the_start_workshop_produces_with_a_cart() {
     let (mut w, _, _) = base();
-    crate::ancrage::legacy_start(&mut w, 0);
     let ids: Vec<i32> = [U_CH_HOLD, U_CH_WORKSHOP].iter().map(|&k| w.unit_id(units(&w, 0, k)[0]) as i32).collect();
     order(&mut w, O_DEPLOY, &[2, ids[0], ids[1]]);
     steps(&mut w, crate::transhumants::DEPLOY_TICKS as u32 + 5);

@@ -213,7 +213,7 @@ describe("bot des Transhumants", () => {
       ctx: { slot: 0, map: { spots }, sim: { canPlace: () => true } },
       enemySum: () => 0,
     } as unknown as TranshAI;
-    const slot = (kind: number, bx: number, by: number, spot: number, group: number, ref: number): Slot => ({ kind, bx, by, w: 2, h: 2, recipe: "", spot, group, unit: 0, ref, sent: 0, idle: 0, tries: 0 });
+    const slot = (kind: number, bx: number, by: number, spot: number, group: number, ref: number): Slot => ({ kind, bx, by, w: 2, h: 2, recipe: "", spot, group, unit: 0, ref, sent: 0, idle: 0, tries: 0, site: 0 });
     const camp = { ax: 96, ay: 96, hc: 0, slots: [slot(drill, 100, 100, 0, POWER, 11), slot(gen, 102, 100, -1, POWER, 12)] } as unknown as Camp;
     expect(geyserFor(ai, camp), "sans la recherche Modules lourds").toBe(-1);
     researched = true;

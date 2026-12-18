@@ -594,8 +594,8 @@ pub fn remove_building(w: &mut World, b: usize, with_wreck: bool) {
     let (bw, bh) = w.buildings[b].size();
     let def = bdef(kind);
     let floor = w.buildings[b].floor;
-    // générateur nomade : ses poteaux partent avec lui (replié, détruit ou démonté)
-    if kind == B_T_GENERATOR {
+    // générateur nomade, Arche déployée : ses poteaux partent avec lui (replié, détruit ou démonté)
+    if crate::transhumants::planter(kind) {
         crate::transhumants::pull_poles(w, b);
     }
     // atelier : son mécano et les épaves qu'il gardait sont perdus (replié : déjà à bord, voir mecano::stow)

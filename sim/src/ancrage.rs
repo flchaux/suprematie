@@ -1,16 +1,17 @@
-//! Ancrage de l'Arche (Transhumants ; voir docs/spec/races.md, « Arche ancrée »).
+//! Arche déployée (Transhumants ; voir docs/spec/races.md, « Arche déployée »).
 //!
-//! - Ordre « Ancrer » : l'Arche s'immobilise ANCHOR_TICKS, puis pose sa base à côté d'elle : le générateur de
-//!   l'Arche (`B_ARK_DOCK`, sans combustible) et l'usine de base (un atelier, `B_T_WORKSHOP`, dont le chenillard voyage
-//!   à bord de l'Arche). Ancrée, elle tire, se répare et fabrique les chenillards à pleine vitesse ; ses ordres
-//!   attendent.
-//! - Un ordre donné à une Arche ancrée lève l'ancre (LIFT_TICKS) : tous les modules reliés à la base (réseau de
-//!   transfert) se replient et s'attellent derrière elle, en retenant leur place par rapport à la base ; l'usine de
-//!   base remonte à bord, le générateur est rembarqué. À l'ancrage suivant, ils se redéploient dans la même
-//!   configuration autour de la nouvelle base.
-//! - Règle du camp : un module de production (fonderie, assembleur, raffinerie, laboratoire, atelier) ne se déploie
-//!   que collé, directement ou de proche en proche, à la base d'une Arche ancrée (ou qui s'ancre) de son joueur. Les
-//!   foreuses, soutes, générateurs et bastions se posent où l'on veut.
+//! - Ordre « Déployer » (`O_DEPLOY`, ou `O_ARK_ANCHOR`) : l'Arche s'immobilise ANCHOR_TICKS, puis devient un bâtiment :
+//!   `B_ARK_DOCK`, 4 × 4 cases sous elle (BASE), à la fois son générateur (sans combustible), la soute du camp (ce que
+//!   l'Arche porte y passe, et tout ce qui y entre ensuite) et l'atelier de ses chenillards. Déployée, elle tire, se
+//!   répare et fabrique ; ses ordres attendent.
+//! - Un ordre donné à une Arche déployée la replie (LIFT_TICKS) : tous les modules reliés à elle (réseau de proche en
+//!   proche) se replient et s'attellent derrière elle, en retenant leur place par rapport à elle ; la soute du camp
+//!   remonte à bord. Au déploiement suivant, ils se redéploient dans la même configuration.
+//! - Règle du camp : un module de production (fonderie, assembleur, raffinerie, laboratoire, atelier) ne se pose que
+//!   collé, directement ou de proche en proche, à une Arche déployée (ou qui se déploie) de son joueur. Les foreuses,
+//!   soutes, générateurs et bastions se posent où l'on veut, à portée de l'Arche (`transhumants::build_ok`).
+//! - Les modules se posent depuis l'Arche déployée (menu de construction) et se construisent seuls, petit à petit, en
+//!   prenant leur prix dans la soute du camp (`transhumants::grow`).
 
 use crate::buildings;
 use crate::camp::{pack, unpack};
@@ -22,10 +23,13 @@ use crate::world::*;
 /// Durées de l'ancrage et de la levée de l'ancre (ticks : 15 s, 10 s).
 pub const ANCHOR_TICKS: u32 = 300;
 pub const LIFT_TICKS: u32 = 200;
-/// Générateur de l'Arche détruit : reposé ARK_GEN_DELAY ticks plus tard (45 s), tant qu'elle reste ancrée.
-pub const ARK_GEN_DELAY: u32 = 900;
 /// Puissance du générateur de l'Arche (kW), sans l'amélioration Groupe électrogène (avec : `power_prod` du type).
 pub const ARK_GEN_BASE: i32 = 700;
+/// Arche déployée : son bâtiment fait BASE × BASE cases, centré sur elle.
+pub const BASE: i32 = 4;
+/// `Building::level` de l'Arche déployée : bit 0, Groupe électrogène ; bit 1, Soutes de pont (plafond de la soute).
+pub const LV_DYNAMO: u8 = 1;
+pub const LV_HOLDS: u8 = 2;
 
 /// États de l'Arche (`Ark::anchor`).
 pub const ST_FREE: u8 = 0;
@@ -36,11 +40,7 @@ pub const ST_LIFTING: u8 = 3;
 /// Mémoire de camp d'un chenillard replié à la levée de l'ancre (`UnitCold::camp[3]`) : place relative à la base.
 pub const CAMP_ANCHOR: i32 = 1 << 16;
 
-/// Emprise de la base : usine de 3 × 3 en (bx, by), générateur de 2 × 2 collé à sa droite.
-const SHOP: (i32, i32) = (3, 3);
-const GEN: (i32, i32) = (2, 2);
-
-/// Événement : l'Arche ne trouve pas la place de sa base [joueur, x, y].
+/// Événement : l'Arche ne trouve pas la place de se déployer [joueur, x, y].
 pub const EV_ANCHOR_FAILED: i32 = 125;
 
 /// Référence (unité ou bâtiment) qui vaut NONE par défaut (champs ajoutés aux sauvegardes).
@@ -91,12 +91,9 @@ pub fn held(w: &World, s: usize) -> bool {
     state(w, s) != ST_FREE
 }
 
-fn shop_rect(bx: i32, by: i32) -> (i32, i32, i32, i32) {
-    (bx, by, SHOP.0, SHOP.1)
-}
-
-fn gen_rect(bx: i32, by: i32) -> (i32, i32, i32, i32) {
-    (bx + SHOP.0, by, GEN.0, GEN.1)
+/// Emprise de l'Arche déployée dont le coin est (bx, by).
+fn base_rect(bx: i32, by: i32) -> (i32, i32, i32, i32) {
+    (bx, by, BASE, BASE)
 }
 
 /// Deux emprises (x, y, l, h) collées par une face (pas seulement par un coin).
@@ -117,9 +114,9 @@ pub fn rule_on(w: &World, owner: u8) -> bool {
 }
 
 /// Le module `bkind` posé en (bx, by) respecte-t-il la règle du camp ? Il touche, directement ou de proche en
-/// proche, la base d'une Arche ancrée ou qui s'ancre du joueur ; les bâtiments du chemin sont les bâtiments des
-/// Transhumants terminés du joueur et les modules que ses chenillards sont en train de déployer ou vont déployer à une
-/// place choisie (« Déployer ici »), pour qu'un camp qui se déploie d'un coup tienne.
+/// proche, une Arche déployée ou qui se déploie du joueur ; les bâtiments du chemin sont les bâtiments des
+/// Transhumants du joueur, en construction compris, et les modules que ses chenillards sont en train de déployer ou vont
+/// déployer à une place choisie (« Déployer ici »), pour qu'un camp posé d'un coup tienne.
 pub fn camp_ok(w: &World, owner: u8, bkind: u16, bx: i32, by: i32) -> bool {
     if !production(bkind) || !rule_on(w, owner) {
         return true;
@@ -129,15 +126,14 @@ pub fn camp_ok(w: &World, owner: u8, bkind: u16, bx: i32, by: i32) -> bool {
         if !matches!(a.anchor, ST_ANCHORING | ST_ANCHORED) || !w.unit(a.unit).is_some_and(|s| w.units.owner[s] == owner) {
             continue;
         }
-        nodes.push(shop_rect(a.bx, a.by));
-        nodes.push(gen_rect(a.bx, a.by));
+        nodes.push(base_rect(a.bx, a.by));
     }
     let roots = nodes.len();
     if roots == 0 {
         return false;
     }
     for bb in &w.buildings {
-        if bb.alive && bb.owner == owner && bb.complete() && bb.def().race == RACE_TRANSH && bb.kind != B_T_BEACON {
+        if bb.alive && bb.owner == owner && bb.def().race == RACE_TRANSH && bb.kind != B_T_BEACON {
             let (bw, bh) = bb.size();
             nodes.push((bb.x, bb.y, bw, bh));
         }
@@ -179,44 +175,24 @@ pub fn camp_ok(w: &World, owner: u8, bkind: u16, bx: i32, by: i32) -> bool {
     false
 }
 
-/// Place de la base de l'Arche `s` : un bloc de 5 × 3 cases libre, collé (à une case près) au carré de 5 × 5 cases
-/// centré sur l'Arche ; au sud de préférence, sinon le plus proche du centre de l'Arche (à égalité, la plus petite
-/// rangée, puis la plus petite colonne).
+/// Coin de l'emprise de l'Arche `s` déployée : le carré de BASE × BASE cases le plus proche d'elle (son centre sur un
+/// coin de case), sinon le premier libre à une ou deux cases de là (anneaux, rangée puis colonne croissantes).
 fn base_spot(w: &World, s: usize) -> Option<(i32, i32)> {
     let owner = w.units.owner[s];
-    let (acx, acy) = (w.units.x[s] / TILE, w.units.y[s] / TILE);
-    let (bw, bh) = (SHOP.0 + GEN.0, SHOP.1);
-    let ark = (acx - 2, acy - 2, 5, 5);
-    let fits = |bx: i32, by: i32| buildings::can_place(w, owner, B_T_WORKSHOP, bx, by, 0) && buildings::can_place(w, owner, B_ARK_DOCK, bx + SHOP.0, by, 0);
-    // au sud, centré
-    if fits(acx - 2, acy + 3) {
-        return Some((acx - 2, acy + 3));
-    }
-    let mut best: Option<(i64, i32, i32)> = None;
-    for by in acy - 2 - bh - 1..=acy + 4 {
-        for bx in acx - 2 - bw - 1..=acx + 4 {
-            let r = (bx, by, bw, bh);
-            if overlap(r, ark) {
-                continue;
-            }
-            // à une case au plus du carré de l'Arche
-            let near = overlap((r.0 - 1, r.1 - 1, r.2 + 2, r.3 + 2), ark);
-            if !near {
-                continue;
-            }
-            let d = dist2(2 * bx + bw, 2 * by + bh, 2 * acx + 1, 2 * acy + 1);
-            if best.is_some_and(|b| (b.0, b.1, b.2) <= (d, by, bx)) {
-                continue;
-            }
-            if fits(bx, by) {
-                best = Some((d, by, bx));
+    let (cx, cy) = ((w.units.x[s] + TILE / 2) / TILE - BASE / 2, (w.units.y[s] + TILE / 2) / TILE - BASE / 2);
+    for r in 0..=2i32 {
+        for dy in -r..=r {
+            for dx in -r..=r {
+                if dx.abs().max(dy.abs()) == r && buildings::can_place(w, owner, B_ARK_DOCK, cx + dx, cy + dy, 0) {
+                    return Some((cx + dx, cy + dy));
+                }
             }
         }
     }
-    best.map(|b| (b.2, b.1))
+    None
 }
 
-/// Ordre « Ancrer » (`anchor`) ou « Lever l'ancre » sur l'Arche `s`.
+/// Ordre « Déployer » (`anchor`) ou « Replier » sur l'Arche `s`.
 pub fn order(w: &mut World, s: usize, anchor: bool) {
     let Some(i) = ark_index(w, s) else { return };
     let st = w.arks[i].anchor;
@@ -244,7 +220,13 @@ pub fn order(w: &mut World, s: usize, anchor: bool) {
     }
 }
 
-/// Chaque tick, pour l'Arche `s` (état `i`), avant ses tourelles et son groupe.
+/// Ordre « Déployer » (`O_DEPLOY`) donné à l'Arche `s` : elle se déploie, ou se replie si elle l'est (ou l'annule).
+pub fn toggle(w: &mut World, s: usize) {
+    let free = state(w, s) == ST_FREE;
+    order(w, s, free);
+}
+
+/// Chaque tick, pour l'Arche `s` (état `i`), avant ses tourelles.
 pub fn update(w: &mut World, i: usize, s: usize) {
     let st = w.arks[i].anchor;
     if st == ST_FREE {
@@ -256,10 +238,7 @@ pub fn update(w: &mut World, i: usize, s: usize) {
             if busy {
                 w.arks[i].anchor = ST_FREE;
             } else if w.tick >= w.arks[i].anchor_end {
-                w.arks[i].anchor = ST_ANCHORED;
-                w.arks[i].gen_at = w.tick;
-                upkeep(w, i, s);
-                unfold(w, i, s);
+                settle(w, i, s);
             }
         }
         ST_ANCHORED => {
@@ -277,125 +256,99 @@ pub fn update(w: &mut World, i: usize, s: usize) {
     }
 }
 
-/// Arche ancrée : usine de base à bord redéployée à sa place, générateur reposé (après ARK_GEN_DELAY s'il a été
-/// détruit), usine détruite oubliée.
-fn upkeep(w: &mut World, i: usize, s: usize) {
+/// Fin du déploiement : l'Arche se cale au centre de son emprise et devient son bâtiment ; les modules de son camp
+/// replié se redéploient autour. Emprise prise entre-temps : elle reste en route (événement).
+fn settle(w: &mut World, i: usize, s: usize) {
     let (bx, by) = (w.arks[i].bx, w.arks[i].by);
     let owner = w.units.owner[s];
-    if w.arks[i].shop.0 != NONE && w.building(w.arks[i].shop.0).is_none() {
-        w.arks[i].shop = Ref(NONE);
+    if !buildings::can_place(w, owner, B_ARK_DOCK, bx, by, 0) {
+        w.arks[i].anchor = ST_FREE;
+        let (x, y) = (w.units.x[s], w.units.y[s]);
+        w.ev(EV_ANCHOR_FAILED, owner as i32, x, y, 0);
+        return;
     }
-    if w.arks[i].shop.0 == NONE {
-        deploy_shop(w, i, s);
+    let (x, y) = ((bx + BASE / 2) * TILE, (by + BASE / 2) * TILE);
+    w.units.x[s] = x;
+    w.units.y[s] = y;
+    w.units.px[s] = x;
+    w.units.py[s] = y;
+    w.arks[i].anchor = ST_ANCHORED;
+    upkeep(w, i, s);
+    unfold(w, i, s);
+}
+
+/// Départ : l'Arche `s` est déjà déployée (sans délai).
+pub fn deploy_at_start(w: &mut World, s: usize) {
+    let Some(i) = ark_index(w, s) else { return };
+    let Some((bx, by)) = base_spot(w, s) else { return };
+    w.arks[i].bx = bx;
+    w.arks[i].by = by;
+    settle(w, i, s);
+}
+
+/// Bâtiment de l'Arche `s` déployée (None : en route).
+pub fn dock_of(w: &World, s: usize) -> Option<usize> {
+    let i = ark_index(w, s)?;
+    (w.arks[i].anchor == ST_ANCHORED).then(|| w.building(w.arks[i].dock)).flatten()
+}
+
+/// Arche (indice d'unité) dont `b` est le bâtiment déployé.
+pub fn ark_of_dock(w: &World, b: usize) -> Option<usize> {
+    let r = w.building_ref(b);
+    w.arks.iter().find(|a| a.dock == r).and_then(|a| w.unit(a.unit))
+}
+
+/// Plafond de la soute de l'Arche déployée (par objet) : celui de la soute de l'Arche.
+pub fn dock_cap(bb: &Building) -> u16 {
+    if bb.level & LV_HOLDS != 0 {
+        2000
+    } else {
+        crate::drones::COMMANDER_CAP
     }
-    // générateur : la puissance de l'amélioration Groupe électrogène (remorque de soutien en service), sinon celle de base
-    let big = crate::ameliorations::has(w.units.cold[s].mods, crate::ameliorations::M_DYNAMO) && crate::convoi::in_service(w, s, crate::ameliorations::SLOT_SUPPORT);
-    let dock = w.arks[i].dock;
-    if let Some(b) = w.building(dock) {
-        if (w.buildings[b].level == 1) != big {
-            buildings::remove_building(w, b, false);
-            w.arks[i].dock = NONE;
-            w.arks[i].gen_at = w.tick;
-        } else {
-            return;
+}
+
+/// Arche déployée : son bâtiment posé (reposé s'il manque), ses améliorations suivies (Groupe électrogène, Soutes de
+/// pont), et ce qui entre dans la soute de l'Arche (chariots, butin) passe dans celle du camp.
+fn upkeep(w: &mut World, i: usize, s: usize) {
+    let owner = w.units.owner[s];
+    let mods = w.units.cold[s].mods;
+    let dynamo = crate::ameliorations::has(mods, crate::ameliorations::M_DYNAMO) && crate::convoi::in_service(w, s, crate::ameliorations::SLOT_SUPPORT);
+    let holds = crate::ameliorations::store_cap(w, s) > crate::drones::COMMANDER_CAP;
+    let level = if dynamo { LV_DYNAMO } else { 0 } | if holds { LV_HOLDS } else { 0 };
+    let b = match w.building(w.arks[i].dock) {
+        Some(b) => b,
+        None => {
+            let (bx, by) = (w.arks[i].bx, w.arks[i].by);
+            let Some(b) = buildings::place_building(w, owner, B_ARK_DOCK, bx, by, 0) else { return };
+            buildings::complete_building(w, b);
+            w.arks[i].dock = w.building_ref(b);
+            w.power_dirty = true;
+            b
         }
-    } else if dock != NONE {
-        // détruit
-        w.arks[i].dock = NONE;
-        w.arks[i].gen_at = w.tick + ARK_GEN_DELAY;
-    }
-    if w.tick < w.arks[i].gen_at {
-        return;
-    }
-    let (gx, gy, _, _) = gen_rect(bx, by);
-    if !buildings::can_place(w, owner, B_ARK_DOCK, gx, gy, 0) {
-        return;
-    }
-    if let Some(b) = buildings::place_building(w, owner, B_ARK_DOCK, gx, gy, 0) {
-        buildings::complete_building(w, b);
-        w.buildings[b].level = big as u8;
-        w.arks[i].dock = w.building_ref(b);
+    };
+    if w.buildings[b].level != level {
+        w.buildings[b].level = level;
         w.power_dirty = true;
     }
-}
-
-/// L'usine de base à bord de l'Arche se déploie à sa place, si elle est libre.
-fn deploy_shop(w: &mut World, i: usize, s: usize) {
-    let Some(u) = w.unit(w.arks[i].aboard.0) else {
-        w.arks[i].aboard = Ref(NONE);
-        return;
-    };
-    let (bx, by) = (w.arks[i].bx, w.arks[i].by);
-    let owner = w.units.owner[s];
-    if !buildings::can_deploy(w, owner, B_T_WORKSHOP, bx, by, 0, w.units.cold[u].mods) {
-        return;
-    }
-    let id = w.arks[i].aboard.0;
-    w.units.cold[s].cargo.retain(|&c| c != id);
-    w.units.cold[u].carried_by = NONE;
-    let (x, y) = (bx * TILE + SHOP.0 * TILE / 2, by * TILE + SHOP.1 * TILE / 2);
-    w.units.x[u] = x;
-    w.units.y[u] = y;
-    w.units.px[u] = x;
-    w.units.py[u] = y;
-    crate::sorties::from_unit(w, id, s);
-    match crate::transhumants::deploy_now(w, u, bx, by) {
-        Some(b) => {
-            w.arks[i].shop = Ref(w.building_ref(b));
-            w.arks[i].aboard = Ref(NONE);
+    let cap = dock_cap(&w.buildings[b]);
+    for it in 1..NUM_ITEMS as u8 {
+        let n = crate::drones::has(&w.units.cold[s].hold, it).min(cap.saturating_sub(crate::drones::has(&w.buildings[b].stash, it)));
+        if n > 0 {
+            crate::drones::take(&mut w.units.cold[s].hold, it, n);
+            crate::drones::put(&mut w.buildings[b].stash, it, n);
         }
-        None => board(w, i, s, u),
     }
 }
 
-/// Le chenillard `u` monte à bord de l'Arche `s` : c'est son usine de base.
-fn board(w: &mut World, i: usize, s: usize, u: usize) {
-    let (id, ark) = (w.unit_id(u), w.unit_id(s));
-    crate::units::clear_orders(w, u);
-    let c = &mut w.units.cold[u];
-    c.pack = 0;
-    c.carried_by = ark;
-    c.camp = [0; 4];
-    if !w.units.cold[s].cargo.contains(&id) {
-        w.units.cold[s].cargo.push(id);
-    }
-    w.arks[i].aboard = Ref(id);
-    crate::sorties::board(w, id, s);
-}
-
-/// Départ : l'usine de base de l'Arche `s`, à bord.
-pub fn give_shop(w: &mut World, s: usize) {
-    let Some(i) = ark_index(w, s) else { return };
-    let (p, x, y) = (w.units.owner[s], w.units.x[s], w.units.y[s]);
-    let id = w.spawn_unit(U_CH_WORKSHOP, p, x, y);
-    if let Some(u) = w.unit(id) {
-        board(w, i, s, u);
-    }
-}
-
-/// L'Arche `s` (état `i`) vient de fabriquer l'unité `id` : un chenillard atelier, si elle n'a plus d'usine de base,
-/// le devient (à bord, déployé à sa place si elle est ancrée).
-pub fn produced(w: &mut World, i: usize, s: usize, id: u32) {
-    let Some(u) = w.unit(id) else { return };
-    if w.units.kind[u] != U_CH_WORKSHOP || w.arks[i].aboard.0 != NONE || w.building(w.arks[i].shop.0).is_some() {
-        return;
-    }
-    w.arks[i].shop = Ref(NONE);
-    board(w, i, s, u);
-    if w.arks[i].anchor == ST_ANCHORED {
-        deploy_shop(w, i, s);
-    }
-}
-
-/// Bâtiments du joueur reliés à la base de l'Arche (état `i`) : bâtiments des Transhumants terminés qui touchent la
-/// base, puis de proche en proche ; par indice croissant, sans la base.
+/// Bâtiments du joueur reliés à l'Arche déployée (état `i`) : bâtiments des Transhumants terminés qui la touchent, puis
+/// de proche en proche ; par indice croissant, sans elle.
 fn network(w: &World, i: usize, owner: u8) -> Vec<usize> {
     let (bx, by) = (w.arks[i].bx, w.arks[i].by);
-    let base = [shop_rect(bx, by), gen_rect(bx, by)];
-    let skip = [w.building(w.arks[i].shop.0), w.building(w.arks[i].dock)];
+    let base = [base_rect(bx, by)];
+    let dock = w.building(w.arks[i].dock);
     let member = |b: usize| {
         let bb = &w.buildings[b];
-        bb.alive && bb.owner == owner && bb.complete() && bb.def().race == RACE_TRANSH && bb.kind != B_T_BEACON && !skip.contains(&Some(b))
+        bb.alive && bb.owner == owner && bb.complete() && bb.def().race == RACE_TRANSH && bb.kind != B_T_BEACON && Some(b) != dock
     };
     let rect = |b: usize| {
         let bb = &w.buildings[b];
@@ -437,8 +390,8 @@ fn network(w: &World, i: usize, owner: u8) -> Vec<usize> {
     (0..seen.len()).filter(|&b| seen[b]).collect()
 }
 
-/// Lever l'ancre : les modules reliés à la base se replient et s'attellent derrière l'Arche (les plus proches
-/// d'abord), l'usine de base remonte à bord, le générateur est rembarqué.
+/// Replier l'Arche : les modules reliés à elle se replient et s'attellent derrière elle (les plus proches d'abord) ;
+/// la soute du camp remonte à bord (ce qui n'y tient pas va à la réserve la plus proche), le bâtiment disparaît.
 fn begin_lift(w: &mut World, i: usize, s: usize) {
     let owner = w.units.owner[s];
     let ark = w.unit_id(s);
@@ -466,30 +419,38 @@ fn begin_lift(w: &mut World, i: usize, s: usize) {
             give(w, u, false, Order::Tow { ark });
         }
     }
-    // usine de base : à bord
-    if let Some(b) = w.building(w.arks[i].shop.0) {
-        if let Some(u) = crate::transhumants::fold(w, b).and_then(|id| w.unit(id)) {
-            board(w, i, s, u);
-        }
-    }
-    w.arks[i].shop = Ref(NONE);
     if let Some(b) = w.building(w.arks[i].dock) {
+        let stash = std::mem::take(&mut w.buildings[b].stash);
+        let mut left: Vec<(u8, u32)> = Vec::new();
+        let cap = crate::ameliorations::store_cap(w, s);
+        for (it, &n) in stash.iter().enumerate().take(NUM_ITEMS).skip(1) {
+            let room = cap.saturating_sub(crate::drones::has(&w.units.cold[s].hold, it as u8));
+            let k = n.min(room);
+            crate::drones::put(&mut w.units.cold[s].hold, it as u8, k);
+            if n > k {
+                left.push((it as u8, (n - k) as u32));
+            }
+        }
         buildings::remove_building(w, b, false);
         w.power_dirty = true;
+        let (x, y) = (w.units.x[s], w.units.y[s]);
+        for (it, n) in left {
+            crate::drones::refund(w, owner, x, y, it, n);
+        }
     }
     w.arks[i].dock = NONE;
     w.arks[i].anchor = ST_LIFTING;
     w.arks[i].anchor_end = w.tick + LIFT_TICKS;
 }
 
-/// Fin de l'ancrage : les chenillards repliés à une levée de l'ancre de cette Arche se redéploient à leur place par
-/// rapport à la nouvelle base (déploiement strict ; une foreuse sans gisement de son minerai à sa place, ou un module
-/// dont la place est prise, reste attelé).
+/// Fin du déploiement : les chenillards repliés au dernier repli de cette Arche se redéploient à leur place par rapport
+/// à elle (déploiement strict ; une foreuse sans gisement de son minerai à sa place, ou un module dont la place est
+/// prise, reste attelé).
 fn unfold(w: &mut World, i: usize, s: usize) {
     let ark = w.unit_id(s) as i32;
     let owner = w.units.owner[s];
     let (bx, by) = (w.arks[i].bx, w.arks[i].by);
-    let mut placed: Vec<(i32, i32, i32, i32)> = vec![shop_rect(bx, by), gen_rect(bx, by)];
+    let mut placed: Vec<(i32, i32, i32, i32)> = vec![base_rect(bx, by)];
     let mut taken: Vec<u32> = Vec::new();
     for u in 0..w.units.alive.len() {
         let c = &w.units.cold[u];
@@ -520,49 +481,69 @@ fn unfold(w: &mut World, i: usize, s: usize) {
     }
 }
 
-/// Champs de la fiche de l'Arche (état `i`) : état d'ancrage, ticks restants, usine de base (0 : aucune, 1 : à bord,
-/// 2 : déployée), générateur posé, emprise de la base.
+/// Champs de la fiche de l'Arche (état `i`) : état (0 en route, 1 se déploie, 2 déployée, 3 se replie), ticks
+/// restants, coin de son emprise.
 pub fn info(w: &World, i: usize) -> String {
     let a = &w.arks[i];
     let left = if matches!(a.anchor, ST_ANCHORING | ST_LIFTING) { a.anchor_end.saturating_sub(w.tick) } else { 0 };
-    let shop = if w.building(a.shop.0).is_some() {
-        2
-    } else if w.unit(a.aboard.0).is_some() {
-        1
-    } else {
-        0
-    };
-    format!(",\"anchor\":{},\"anchorLeft\":{},\"baseShop\":{},\"base\":[{},{}]", a.anchor, left, shop, a.bx, a.by)
+    format!(",\"anchor\":{},\"anchorLeft\":{},\"base\":[{},{}]", a.anchor, left, a.bx, a.by)
 }
 
-/// Hachage de l'état d'ancrage (empreinte de la partie).
-pub fn hash_into(a: &crate::ameliorations::Ark, h: &mut crate::ser::Hasher) {
-    if a.anchor != ST_FREE || a.aboard.0 != NONE || a.shop.0 != NONE {
-        h.add(a.anchor as u64 | (a.anchor_end as u64) << 8 | (a.gen_at as u64) << 40);
-        h.add((a.bx as u32) as u64 | ((a.by as u32) as u64) << 32);
-        h.add(a.shop.0 as u64 | (a.aboard.0 as u64) << 32);
+/// Sauvegarde d'avant le format 43 (relue avant le calcul de l'occupation) : le groupe de l'Arche (2 × 2 cases à
+/// l'époque, 4 × 4 depuis) disparaît ; les Arches sont en route.
+pub fn drop_old_docks(w: &mut World) {
+    for b in 0..w.buildings.len() {
+        if w.buildings[b].alive && w.buildings[b].kind == B_ARK_DOCK {
+            w.buildings[b].alive = false;
+            w.bfree.push(b as u32);
+        }
+    }
+    let gone = |b: &u32| w.buildings.get(*b as usize).is_some_and(|bb| !bb.alive);
+    let keep: Vec<u32> = w.active.iter().copied().filter(|b| !gone(b)).collect();
+    w.active = keep;
+    for a in w.arks.iter_mut() {
+        a.anchor = ST_FREE;
+        a.dock = NONE;
     }
 }
 
-/// Tests d'un module qui ne dépendent pas de l'ancrage : le départ d'avant l'ancrage (chenillards générateur, au
-/// réservoir plein, et atelier autour de l'Arche, pas d'usine de base à bord) et la règle du camp levée.
+/// Hachage de l'état de déploiement (empreinte de la partie).
+pub fn hash_into(a: &crate::ameliorations::Ark, h: &mut crate::ser::Hasher) {
+    if a.anchor != ST_FREE {
+        h.add(a.anchor as u64 | (a.anchor_end as u64) << 8);
+        h.add((a.bx as u32) as u64 | ((a.by as u32) as u64) << 32);
+    }
+}
+
+/// Tests d'un module qui ne dépendent pas de l'Arche déployée : le départ d'avant (l'Arche en route, sa soute vide ;
+/// sept chenillards repliés autour d'elle : deux foreuses, fonderie, assembleur, générateur au réservoir plein, atelier
+/// et soute qui porte le stock de départ) et la règle du camp levée.
 #[cfg(test)]
 pub(crate) fn legacy_start(w: &mut World, p: usize) {
     w.camp_free = true;
     let Some(a) = w.unit(w.players[p].commander) else { return };
     if let Some(i) = ark_index(w, a) {
-        if let Some(u) = w.unit(w.arks[i].aboard.0) {
-            w.units.cold[a].cargo.clear();
-            crate::transhumants::vanish(w, u);
+        if let Some(b) = w.building(w.arks[i].dock) {
+            buildings::remove_building(w, b, false);
+            w.power_dirty = true;
         }
-        w.arks[i].aboard = Ref(NONE);
+        w.arks[i].dock = NONE;
+        w.arks[i].anchor = ST_FREE;
     }
+    w.units.cold[a].hold.clear();
     let land = crate::units::pass_mask(Layer::Land);
-    for (kind, dx, dy) in [(U_CH_GENERATOR, 4, 0), (U_CH_WORKSHOP, 5, -5)] {
+    let kit = [(U_CH_DRILL, -4, 0), (U_CH_DRILL, 0, 4), (U_CH_FURNACE, 0, -4), (U_CH_HOLD, 4, 4), (U_CH_ASSEMBLER, -4, -4), (U_CH_GENERATOR, 4, 0), (U_CH_WORKSHOP, 5, -5)];
+    for (kind, dx, dy) in kit {
         let (x, y) = crate::races::start_spot(w, p, dx, dy, land);
         let id = w.spawn_unit(kind, p as u8, x, y);
-        if let (Some(s), true) = (w.unit(id), kind == U_CH_GENERATOR) {
+        let Some(s) = w.unit(id) else { continue };
+        if kind == U_CH_GENERATOR {
             w.units.cold[s].pack_fuel = START_FUEL_UNITS * FUEL_HYDROCARBON;
+        }
+        if kind == U_CH_HOLD {
+            for &(it, n) in START_ITEMS.iter().chain(&[(HYDROCARBON, crate::transhumants::START_FUEL_RESERVE)]) {
+                crate::drones::put(&mut w.units.cold[s].hold, it, n);
+            }
         }
     }
 }
