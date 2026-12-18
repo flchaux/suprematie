@@ -9,7 +9,8 @@
 //! voisines et aux portails voisins de la même équipe. Le but d'une unité dont l'équipe a des portails porte cette
 //! équipe (clé) : son parcours du graphe ne traverse que ses portails, et son champ fin compte leurs cases comme
 //! libres. Une équipe sans portail garde des buts sans équipe, partagés comme avant (même clé, même calcul) ; à son
-//! premier portail, ses unités terrestres oublient leur but et en reprennent un à son nom.
+//! premier portail, ses unités terrestres oublient leur but et en reprennent un à son nom. Les passages des jonctions
+//! entre bâtiments collés des Transhumants (`transfert::junction_team`) sont des portails de plus, une case chacun.
 //!
 //! Lave (voir lave.rs) : ceux qui la traversent (l'Arche, ses remorques et tourelles, les chenillards, le chariot à
 //! patins : `units::crosses_lava`) ont leur propre classe, `LAVA_CLASS` (masque `P_LAVA_HOVER` : glisseur, plus la
@@ -434,6 +435,10 @@ pub fn rebuild_gates(w: &mut World) {
         if bb.alive && bb.complete() && crate::data::is_wall_gate(bb.kind) {
             next.push(GateTile { tile: w.map.idx(bb.x, bb.y) as u32, team: w.team_of(bb.owner) as u16 + 1 });
         }
+    }
+    // passages des jonctions des Transhumants (transfert::junction_team)
+    for (tile, team) in crate::transfert::junction_tiles(w) {
+        next.push(GateTile { tile, team: team as u16 + 1 });
     }
     next.sort_unstable_by_key(|g| g.tile);
     w.nav.gate_count = vec![0; 257];

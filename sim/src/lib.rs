@@ -954,6 +954,8 @@ mod camp_tests;
 #[cfg(test)]
 mod transfert_tests;
 #[cfg(test)]
+mod passages_tests;
+#[cfg(test)]
 mod recherches_tests;
 #[cfg(test)]
 mod chariots_tests;

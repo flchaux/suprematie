@@ -14,6 +14,7 @@ import { ui, pushMessage } from "./state.svelte.ts";
 import { say } from "../audio/voice.ts";
 import { sfx } from "../audio/sound.ts";
 import { weaponSounds } from "../audio/weaponSounds.ts";
+import { musicAttacked } from "../audio/music.ts";
 import { keyOf } from "./keys.svelte.ts";
 import { ADAPT_FAMILIES } from "./traits.ts";
 import type { GameClient } from "./client.ts";
@@ -167,6 +168,8 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
           note(gc, { kind: cmd ? "cmdAttack" : "attack", tick, x: c / TILE, z: d / TILE });
           onAttacked(gc, c / TILE, d / TILE, cmd);
           alertPing(gc, "attack", c / TILE, d / TILE, tick);
+          // musique de combat (audio/music.ts : deux attaques en 15 s, retour au calme 45 s après la dernière)
+          musicAttacked(performance.now());
         } else if ((e & ATTACKED_HOME) !== 0 && myTeam >= 0 && !ui.spectator && f.players[a]?.team === myTeam) {
           // un allié n'est « attaqué » que chez lui : ses troupes touchées loin de ses bâtiments, c'est lui qui attaque
           onAllyAttacked(gc, a, tick, c / TILE, d / TILE);

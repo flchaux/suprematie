@@ -1,7 +1,8 @@
 //! Postures de combat (idée de Supreme Commander et de StarCraft), réglées par le joueur sur une sélection
 //! (ordre `O_STANCE`) :
-//! - Feu à volonté (par défaut) : le comportement de toujours. L'unité prend d'elle-même pour cible ce qui entre à sa
-//!   portée, sans jamais quitter sa place pour le poursuivre (seul le Mâtin chasse) ;
+//! - Feu à volonté (par défaut) : l'unité prend d'elle-même pour cible ce qui entre à sa portée. Sans ordre, elle va
+//!   soutenir un allié proche qui se fait attaquer par un ennemi hors de sa portée, puis revient à sa place
+//!   (entraide, `help`) ; le Mâtin et les organismes au corps-à-corps chassent ;
 //! - Tenir la position : elle tire de même, mais ne quitte jamais sa place d'elle-même : le Mâtin ne chasse pas, et
 //!   une unité poussée à plus d'une case de sa place (voisins qui passent, foule) y revient. Sa place est celle où
 //!   s'achève son dernier ordre ; les ordres explicites (déplacement, attaque d'une cible…) restent obéis ;
@@ -30,6 +31,12 @@ pub const NO_POST: i32 = i32::MIN;
 pub const RIPOSTE_TICKS: u32 = 100;
 /// Riposter : rayon (cases) dans lequel une agression contre un allié compte.
 pub const RIPOSTE_R: i32 = 10;
+/// Entraide : rayon (cases) au-delà de sa portée dans lequel une unité sans ordre va chercher l'agresseur d'un allié
+/// proche (à moins de `RIPOSTE_R` cases d'elle) ; elle le lâche s'il s'éloigne de plus de `HELP_STEP + HELP_SLACK`
+/// cases au-delà de sa portée depuis sa place. Recherche tous les `HELP_SCAN` ticks.
+pub const HELP_STEP: i32 = 12;
+pub const HELP_SLACK: i32 = 4;
+pub const HELP_SCAN: u32 = 10;
 /// Tenir la position : écart toléré à sa place avant d'y revenir (sous-unités : une case), et écart au-delà duquel
 /// l'unité a été déplacée autrement que poussée (transport, téléportation, porte de transit) : sa place est alors
 /// là où elle se trouve.
@@ -187,14 +194,141 @@ pub fn auto_target(w: &World, stance: u8, team: u8, wi: usize, x: i32, y: i32) -
     }
 }
 
-/// Unité en Tenir la position qui suit un ordre : sa place sera prise là où elle s'arrêtera.
+/// Unité qui suit un ordre : en Tenir la position, sa place sera prise là où elle s'arrêtera ; dans une autre
+/// posture, elle oublie l'entraide en cours (proie et place où revenir).
 #[inline]
 pub fn leave_post(w: &mut World, s: usize) {
-    let c = &mut w.units.cold[s];
-    if c.stance & STANCE_MASK == STANCE_HOLD && (c.post[0] != NO_POST || c.stance & STANCE_BACK != 0) {
+    let c = &w.units.cold[s];
+    if c.stance & STANCE_MASK == STANCE_HOLD {
+        if c.post[0] != NO_POST || c.stance & STANCE_BACK != 0 {
+            let c = &mut w.units.cold[s];
+            c.post = [NO_POST, 0];
+            c.stance &= !STANCE_BACK;
+        }
+    } else if c.post[0] != NO_POST {
+        let helper = helps(w, s);
+        let c = &mut w.units.cold[s];
         c.post = [NO_POST, 0];
-        c.stance &= !STANCE_BACK;
+        if helper {
+            c.work = 0;
+        }
     }
+}
+
+/// L'unité `s` prend-elle part à l'entraide ? Unité mobile et armée d'un joueur, au sol, glisseur ou navire. Ni
+/// commandant, ni constructeur, ni chenillard, ni pièce d'Arche, ni unité qui ne tire que déployée ; le Mâtin et les
+/// organismes au corps-à-corps ont leur propre chasse ; la Reine enracinée, le fouisseur enterré restent où ils sont.
+pub fn helps(w: &World, s: usize) -> bool {
+    let kind = w.units.kind[s];
+    let d = udef(kind);
+    !d.weapons.is_empty()
+        && d.speed > 0
+        && !d.commander
+        && d.build_power == 0
+        && d.deploys == NO_KIND
+        && matches!(d.layer, Layer::Land | Layer::Hover | Layer::Naval | Layer::Sub)
+        && kind != U_MASTIFF
+        && !crate::combat::needs_deploy(kind)
+        && !crate::ameliorations::is_ark_part(kind)
+        && !crate::morsure::melee(kind)
+        && w.team_of(w.units.owner[s]) != crate::nature::NATURE_TEAM
+        && !crate::essaim::underground(w, s)
+        && !crate::essaim::rooted(w, s)
+}
+
+/// Entraide, en Feu à volonté, pour une unité sans ordre (`units::idle`) : la cible qu'elle va chercher ce tick, ou
+/// NONE. Un allié (unité ou bâtiment de son équipe, elle comprise) à moins de `RIPOSTE_R` cases a été touché depuis
+/// moins de `RIPOSTE_TICKS` par un ennemi que l'équipe voit, à moins de `HELP_STEP` cases au-delà de la portée d'une
+/// de ses armes qui peut le viser : elle s'en approche jusqu'à sa portée et le combat. Sa place de départ est notée
+/// (`UnitCold::post`), la proie gardée dans `UnitCold::work` ; proie perdue (détruite, hors de vue, partie à plus de
+/// `HELP_STEP + HELP_SLACK` cases au-delà de sa portée depuis sa place) et plus d'agresseur, elle revient à sa place.
+/// Une unité qui a déjà une cible à sa portée ne va pas en chercher d'autre. Un ordre du joueur annule tout
+/// (`leave_post`, `units::clear_orders`).
+pub fn help(w: &mut World, s: usize) -> u32 {
+    if unit_stance(w, s) != STANCE_FIRE || !helps(w, s) {
+        return NONE;
+    }
+    let (x, y) = (w.units.x[s], w.units.y[s]);
+    let team = w.team_of(w.units.owner[s]);
+    let mut prey = w.units.cold[s].work;
+    // proie sans place notée (posture changée en route) : oubliée
+    if prey != 0 && (w.units.cold[s].post[0] == NO_POST || !prey_ok(w, s, team, prey)) {
+        prey = 0;
+        w.units.cold[s].work = 0;
+        crate::units::clear_goal(w, s);
+    }
+    if prey == 0 && (w.tick + s as u32).is_multiple_of(HELP_SCAN) && w.units.cold[s].wtarget[0] == NONE {
+        let t = to_help(w, s, team, x, y);
+        if t != NONE {
+            prey = t;
+            crate::units::clear_goal(w, s);
+            let c = &mut w.units.cold[s];
+            if c.post[0] == NO_POST {
+                c.post = [x, y];
+            }
+            c.work = t;
+            c.best_dist = i32::MAX;
+            c.stuck = 0;
+            c.noprog = 0;
+        }
+    }
+    if prey != 0 {
+        let Some((tx, ty)) = w.ref_pos(prey) else { return NONE };
+        let reach = crate::ameliorations::attack_range(w, s, prey) * TILE;
+        if dist(x, y, tx, ty) > reach * 9 / 10 {
+            crate::units::retarget(w, s, tx, ty);
+            crate::units::steer(w, s, tx, ty, tx, ty, reach * 8 / 10);
+            let c = &mut w.units.cold[s];
+            c.stuck = 0;
+            c.noprog = 0;
+        }
+        return prey;
+    }
+    // plus rien à soutenir : retour à sa place (bloquée, elle s'arrête là)
+    let [px, py] = w.units.cold[s].post;
+    if px != NO_POST && crate::units::steer(w, s, px, py, px, py, TILE / 4) {
+        crate::units::clear_goal(w, s);
+        let c = &mut w.units.cold[s];
+        c.post = [NO_POST, 0];
+        c.stuck = 0;
+        c.noprog = 0;
+        c.best_dist = i32::MAX;
+    }
+    NONE
+}
+
+/// L'agresseur le plus proche qu'une des armes de l'unité `s` peut aller chercher (voir `help`), ou NONE.
+fn to_help(w: &World, s: usize, team: u8, x: i32, y: i32) -> u32 {
+    let (v, n) = crate::ameliorations::weapons_of(w, s);
+    let mut best = (i64::MAX, NONE);
+    for (k, &wi) in v[..n].iter().enumerate() {
+        if v[..k].contains(&wi) {
+            continue;
+        }
+        let wi = wi as usize;
+        let t = riposte_within(w, team, wi, x, y, WEAPONS[wi].range + HELP_STEP);
+        if let Some((tx, ty)) = w.ref_pos(t) {
+            let d = dist2(x, y, tx, ty);
+            if (d, t) < best {
+                best = (d, t);
+            }
+        }
+    }
+    best.1
+}
+
+/// La proie de l'entraide reste-t-elle à poursuivre ? Visée possible par une de ses armes, et pas partie trop loin
+/// de sa place.
+fn prey_ok(w: &World, s: usize, team: u8, prey: u32) -> bool {
+    let Some((tx, ty)) = w.ref_pos(prey) else { return false };
+    let [px, py] = w.units.cold[s].post;
+    let (x, y) = (w.units.x[s], w.units.y[s]);
+    let (v, n) = crate::ameliorations::weapons_of(w, s);
+    v[..n].iter().any(|&wi| {
+        let r = WEAPONS[wi as usize].range + HELP_STEP + HELP_SLACK;
+        let leash = (r * TILE) as i64;
+        dist2(px, py, tx, ty) <= leash * leash && crate::combat::target_within(w, team, wi as usize, prey, x, y, r)
+    })
 }
 
 /// Unité sans ordre en Tenir la position : elle prend sa place là où elle est, ou y revient si on l'en a poussée à
