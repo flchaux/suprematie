@@ -37,8 +37,10 @@ export function arkThink(ai: TranshAI, out: Cmd[]): void {
   const [px, py] = camp.park;
   const d2 = dist2(ark.x, ark.y, px, py);
   if (d2 > (5 * TILE) ** 2) {
-    // (déployée ailleurs : l'ordre la replie, le camp suit en file)
-    if (ark.nOrders === 0 && ai.tick - ai.cmdMoved > 100 && info?.anchor !== ANCHOR.LIFTING) {
+    // déployée ailleurs : « Déployer » de nouveau remet le camp en route (il suit en file) ; un ordre de marche ne la
+    // ferait pas partir
+    if (lift(ai, ark.id, out)) return;
+    if (ark.nOrders === 0 && ai.tick - ai.cmdMoved > 100 && info?.anchor === ANCHOR.FREE) {
       out.push(move([ark], px, py));
       ai.cmdMoved = ai.tick;
       ai.arkParkTries = 0;
@@ -69,6 +71,19 @@ export function arkThink(ai: TranshAI, out: Cmd[]): void {
       ai.arkTurretsOut = true;
     }
   }
+}
+
+/** L'Arche déployée (ou qui se déploie) doit partir : « Déployer » remet le camp en route (deux fois au plus en 10 s).
+ *  Vrai tant qu'elle n'est pas en route (repli en cours compris). */
+function lift(ai: TranshAI, id: number, out: Cmd[]): boolean {
+  const a = ai.arkInfo()?.anchor;
+  if (a === undefined || a === ANCHOR.FREE) return false;
+  if (a !== ANCHOR.LIFTING && ai.tick - ai.arkAnchorAt > 200) {
+    out.push(arkAnchor([id], false));
+    ai.arkAnchorAt = ai.tick;
+    ai.log("Arche : le camp part");
+  }
+  return true;
 }
 
 /** Rayon (cases) où l'Arche guette une grande armée ennemie, et longueur de chaque fuite. */
@@ -120,6 +135,8 @@ function evade(ai: TranshAI, ark: BotUnit, out: Cmd[]): boolean {
     }
   }
   if (best < 0) return false;
+  // déployée : le camp part d'abord (un ordre de marche ne la ferait pas partir)
+  if (lift(ai, ark.id, out)) return true;
   out.push(move([ark], Math.round(tx), Math.round(ty)));
   if (ai.tick - ai.arkEvadedAt > MIN) ai.log("Arche : fuite devant une force écrasante");
   ai.arkEvadedAt = ai.tick;

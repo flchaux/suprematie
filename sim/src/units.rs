@@ -255,6 +255,108 @@ pub fn steer(w: &mut World, s: usize, tx: i32, ty: i32, gx: i32, gy: i32, stop: 
 /// Écart de cap (16 bits) d'une unité en formation qui contourne un voisin : 60 degrés.
 const SIDESTEP: u16 = 10923;
 
+/// Anticipation : horizon (ticks) sur lequel un chenillard ou un chariot prolonge son trajet et celui de ses voisins.
+const ANTICIPATE_TICKS: i64 = 50;
+/// Caps essayés (écart au cap voulu, 16 bits) : tout droit, puis 20, 40 et 60 degrés, à droite d'abord.
+const ANTICIPATE_TURNS: [i32; 7] = [0, -3641, 3641, -7282, 7282, -10923, 10923];
+/// Distance gardée entre deux unités qui se croisent, en pour cent de la somme de leurs rayons.
+const ANTICIPATE_GAP: i64 = 100;
+
+/// Chenillards et chariots des Transhumants : ils anticipent le trajet de leurs voisins (`anticipate`).
+pub fn anticipates(kind: u16) -> bool {
+    crate::ancrage::is_crawler(kind) || kind == U_T_CART
+}
+
+/// Anticipation d'un chenillard ou d'un chariot `s` qui veut aller au cap `heading` à `speed` : chaque voisin au sol
+/// (unités et remorques, alliées ou non) a un trajet prévu, son dernier pas prolongé (`World::moves`) s'il est en marche,
+/// l'arrêt sinon (un chariot qui attend à un module, sa navette en cours, ne roule pas).
+/// Parmi quelques caps (tout droit, 20, 40 ou 60 degrés de part et d'autre, à droite d'abord) et allures (pleine,
+/// moitié, arrêt), l'unité prend celui qui coûte le moins : l'écart au cap voulu et le ralentissement, plus, pour chaque
+/// voisin que ce trajet toucherait dans les ANTICIPATE_TICKS ticks, d'autant plus que le choc est proche. Deux unités
+/// face à face s'écartent donc toutes deux sur leur droite, au lieu de se bousculer ; la plus rapide double la plus
+/// lente par le côté. Ne comptent pas : l'Arche déployée (son bâtiment bloque déjà), ni le voisin auquel l'unité se rend
+/// (but (tx, ty) sous lui). Calcul en entiers, voisins par la grille (indices croissants dans chaque case).
+fn anticipate(w: &World, s: usize, heading: u16, speed: i32, tx: i32, ty: i32) -> (u16, i32) {
+    let (x, y) = (w.units.x[s], w.units.y[s]);
+    let r = crate::ameliorations::radius(&w.units, s);
+    let st = udef(w.units.kind[s]).strides;
+    let h = ANTICIPATE_TICKS;
+    let reach = r + 700 + h as i32 * (speed + 40);
+    let units = &w.units;
+    // voisins : position relative, vitesse prévue (sous-unités par tick), distance à garder
+    let mut near: Vec<(i64, i64, i64, i64, i64)> = Vec::new();
+    w.grid.fine.query(x, y, reach, |o| {
+        if o == s || !units.alive[o] || units.cold[o].carried_by != NONE {
+            return;
+        }
+        let ok = units.kind[o];
+        let od = udef(ok);
+        if od.layer == Layer::Air || crate::essaim::underground(w, o) || crate::mine::is_mine(ok) {
+            return;
+        }
+        let ro = crate::ameliorations::radius(units, o);
+        if strides_over(st, r, od.strides, ro) || strides_over(od.strides, ro, st, r) {
+            return;
+        }
+        // l'Arche déployée (son bâtiment bloque déjà) ; le voisin auquel il se rend (Arche, chariot : il y va)
+        if (ok == U_ARK && crate::ancrage::held(w, o)) || dist(units.x[o], units.y[o], tx, ty) <= ro + r {
+            return;
+        }
+        let (dx, dy) = ((units.x[o] - x) as i64, (units.y[o] - y) as i64);
+        let rr = (r + ro) as i64 * ANTICIPATE_GAP / 100;
+        let far = reach as i64 + ro as i64;
+        if dx * dx + dy * dy > far * far {
+            return;
+        }
+        let (vx, vy) = match w.moves.get(o) {
+            // (un saut, apparition ou mise en place, n'est pas un pas)
+            Some(&(mx, my)) if marching(units, o) => (mx.clamp(-TILE / 2, TILE / 2) as i64, my.clamp(-TILE / 2, TILE / 2) as i64),
+            _ => (0, 0),
+        };
+        near.push((dx, dy, vx, vy, rr));
+    });
+    if near.is_empty() {
+        return (heading, speed);
+    }
+    let mut best = (i64::MAX, heading, speed);
+    let mut consider = |turn: i32, sp: i32, extra: i64| {
+        let a = heading.wrapping_add(turn as u16);
+        let (cx, cy) = (w.trig.cos(a) as i64 * sp as i64 / 16384, w.trig.sin(a) as i64 * sp as i64 / 16384);
+        let mut cost = turn.unsigned_abs() as i64 / 64 + if turn > 0 { 12 } else { 0 } + extra;
+        for &(px, py, vx, vy, rr) in &near {
+            // temps avant le choc : |p - v t| = rr, v vitesse relative (la nôtre moins la sienne)
+            let (rvx, rvy) = (cx - vx, cy - vy);
+            let b = px * rvx + py * rvy;
+            if b <= 0 {
+                continue; // ils s'éloignent
+            }
+            // déjà au contact : la séparation s'en charge (s'arrêter devant un voisin immobile ne mènerait à rien)
+            let c = px * px + py * py - rr * rr;
+            if c <= 0 {
+                continue;
+            }
+            let a2 = rvx * rvx + rvy * rvy;
+            let disc = b * b - a2 * c;
+            if a2 == 0 || disc < 0 {
+                continue;
+            }
+            let ttc = (b - crate::fixed::isqrt(disc as u64) as i64) / a2;
+            if ttc < h {
+                cost += (h - ttc) * 12;
+            }
+        }
+        if cost < best.0 {
+            best = (cost, a, sp);
+        }
+    };
+    for turn in ANTICIPATE_TURNS {
+        consider(turn, speed, 0);
+        consider(turn, speed / 2, 150);
+    }
+    consider(0, 0, 300);
+    (best.1, best.2)
+}
+
 /// Comme `steer`, à une vitesse d'au plus `cap` sous-unités par tick (allure d'un groupe en formation).
 /// `patience` : ticks sans rapprochement, près du but, avant de s'arrêter là (foule autour du but).
 #[allow(clippy::too_many_arguments)]
@@ -333,23 +435,30 @@ pub fn steer_paced(w: &mut World, s: usize, tx: i32, ty: i32, gx: i32, gy: i32, 
     // sur le terreau de la Souche, plus lente (ennemie) ou plus rapide (organisme chez lui)
     let speed = crate::ameliorations::speed(w, s).min(cap.max(1));
     let speed = crate::essaim::speed(w, s, crate::nature::charge_speed(w, s, speed));
+    // chenillards et chariots : ils anticipent le trajet de leurs voisins (pas près du but, pas attelés, pas s'ils sont
+    // coincés depuis 2 s ni s'ils ne se rapprochent plus du but depuis 3 s : la séparation reprend la main)
+    let (heading, go) = if anticipates(kind) && d > 3 * TILE && w.units.cold[s].stuck < 40 && w.units.cold[s].noprog < 60 && crate::convoi::towed_by(w, s).is_none() {
+        anticipate(w, s, heading, speed, tx, ty)
+    } else {
+        (heading, speed)
+    };
     let f = w.units.facing[s];
     let nf = turn_towards(f, heading, turn_rate(kind));
     w.units.facing[s] = nf;
     let diff = angle_diff(heading, nf).abs();
     let mut sp = if fixed_wing(kind) {
-        speed
+        go
     } else if legged(kind) {
         // une unité à pattes ne s'arrête jamais pour tourner : elle ralentit dans les virages serrés
         if diff < 6000 {
-            speed
+            go
         } else {
-            speed / 2
+            go / 2
         }
     } else if diff < 6000 {
-        speed
+        go
     } else if diff < 14000 {
-        speed / 2
+        go / 2
     } else {
         0
     };
@@ -743,10 +852,13 @@ pub fn update_units(w: &mut World) {
         }
     }
     prof_add(0, t_sep);
+    w.moves.clear();
+    w.moves.resize(n, (0, 0));
     for s in 0..n {
         if !w.units.alive[s] {
             continue;
         }
+        w.moves[s] = (w.units.x[s] - w.units.px[s], w.units.y[s] - w.units.py[s]);
         w.units.px[s] = w.units.x[s];
         w.units.py[s] = w.units.y[s];
         let carrier = w.units.cold[s].carried_by;
@@ -1512,6 +1624,10 @@ fn run_order(w: &mut World, s: usize) -> u32 {
 
 fn idle(w: &mut World, s: usize) {
     let kind = w.units.kind[s];
+    // chariot de convoi sans ordre : il livre de lui-même les chantiers hors du camp (une fois par seconde)
+    if kind == U_T_CART && (w.tick + s as u32).is_multiple_of(20) {
+        crate::chariots::supply(w, s);
+    }
     if w.units.cold[s].stance & crate::postures::STANCE_MASK == crate::postures::STANCE_HOLD && !fixed_wing(kind) {
         crate::postures::hold_post(w, s);
     } else if fixed_wing(kind) {

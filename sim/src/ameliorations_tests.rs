@@ -714,8 +714,8 @@ fn boost_workshop_dynamo_and_repair_work() {
     steps(&mut w, 10);
     assert_eq!(crate::buildings::gen_prod(&w, &w.buildings[d]), 1200);
     assert!(w.buildings[d].net != 0, "il forme une zone sans combustible");
-    let gx = w.units.x[s] - 10 * TILE;
-    order(&mut w, 0, O_MOVE, &[0, gx, y, 1, ark, gx, y]);
+    // « Déployer » de nouveau : le camp repart (un ordre de marche ne la ferait pas partir)
+    order(&mut w, 0, crate::orders::O_ARK_ANCHOR, &[0, 1, ark]);
     steps(&mut w, crate::ancrage::LIFT_TICKS + 120);
     assert!(!(0..w.buildings.len()).any(|b| w.buildings[b].alive && w.buildings[b].kind == B_ARK_DOCK), "rembarqué");
     // bras réparateurs

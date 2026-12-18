@@ -891,6 +891,8 @@ mod relays_tests;
 #[cfg(test)]
 mod reseau_logi_tests;
 #[cfg(test)]
+mod anticipation_tests;
+#[cfg(test)]
 mod separation_tests;
 #[cfg(test)]
 mod enjambe_tests;

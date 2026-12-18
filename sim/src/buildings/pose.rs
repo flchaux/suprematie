@@ -246,6 +246,13 @@ pub fn clear_for_replace(w: &mut World, owner: u8, kind: u16, x: i32, y: i32, di
             let n = if complete { n as u32 } else { w.buildings[b].paid[k] as u32 };
             crate::drones::refund_at(w, owner, b, it, n);
         }
+        // chantier des Transhumants hors du camp : ce que les chariots lui ont apporté
+        if !complete {
+            let stash = std::mem::take(&mut w.buildings[b].stash);
+            for (it, &n) in stash.iter().enumerate().skip(1) {
+                crate::drones::refund_at(w, owner, b, it as u8, n as u32);
+            }
+        }
         remove_building(w, b, false);
     }
     None

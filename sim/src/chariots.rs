@@ -4,6 +4,8 @@
 //!   ateliers à portée ce qui manque à leur prochaine unité (`reserved`).
 //! - Chariots : six au plus par soute, ils font la navette entre elle et un module (ramassage, livraison) ou une autre
 //!   soute (livraison jusqu'à égalité des stocks).
+//! - Chantiers hors du camp (modules posés qui ne touchent pas le camp d'une Arche déployée) : un chariot y porte de
+//!   son foyer ce qui leur manque (navette de livraison) ; un chariot sans ordre s'en charge de lui-même (`supply`).
 
 use crate::buildings;
 use crate::data::*;
@@ -127,15 +129,16 @@ pub fn rehome(w: &mut World, s: usize, home: Store) -> bool {
 fn cart_home(w: &mut World, s: usize) -> Option<Store> {
     let owner = w.units.owner[s];
     let p = w.units.cold[s].parent;
-    if let Some(h) = w.building(p).map(Store::B).or_else(|| w.unit(p).map(Store::U)) {
+    // Arche déployée : ses chariots servent la soute du camp, qu'elle est devenue (ils restent attelés à elle)
+    let camp = |w: &World, h: Store| match h {
+        Store::U(a) => crate::ancrage::dock_of(w, a).map_or(h, Store::B),
+        _ => h,
+    };
+    // (une référence d'unité peut aussi se lire comme une référence de bâtiment, celui de l'Arche déployée par exemple :
+    // les deux lectures sont essayées)
+    for h in [w.building(p).map(Store::B), w.unit(p).map(Store::U)].into_iter().flatten() {
         if home_ok(w, owner, h) {
-            // Arche déployée : ses chariots servent la soute du camp, qu'elle est devenue (ils restent attelés à elle)
-            if let Store::U(a) = h {
-                if let Some(d) = crate::ancrage::dock_of(w, a) {
-                    return Some(Store::B(d));
-                }
-            }
-            return Some(h);
+            return Some(camp(w, h));
         }
     }
     let (x, y) = (w.units.x[s], w.units.y[s]);
@@ -155,7 +158,7 @@ fn cart_home(w: &mut World, s: usize) -> Option<Store> {
             .map(Store::U)
     })?;
     w.units.cold[s].parent = best.id(w);
-    Some(best)
+    Some(camp(w, best))
 }
 
 /// L'Arche `a` est-elle à l'arrêt depuis ARK_HAUL_REST ticks (ses chariots font alors leurs navettes) ?
@@ -170,8 +173,11 @@ fn ark_resting(w: &World, a: usize) -> bool {
 /// fabricant terminé qui a une recette, ou une soute.
 pub fn haul_ok(w: &World, p: u8, b: usize, feed: bool) -> bool {
     let bb = &w.buildings[b];
-    if !bb.alive || bb.owner != p || !bb.complete() {
+    if !bb.alive || bb.owner != p {
         return false;
+    }
+    if !bb.complete() {
+        return feed && site_ok(w, b);
     }
     match bb.def().class {
         BClass::Crafter => !feed || bb.recipe != RECIPE_NONE,
@@ -328,7 +334,15 @@ pub fn haul_step(w: &mut World, s: usize, site: u32, feed: bool) {
             if roaming {
                 follow(w);
             } else if cart_home_at(w, s, h) {
-                if matches!(w.buildings[b].kind, B_T_HOLD | B_ARK_DOCK) {
+                if !w.buildings[b].complete() {
+                    load_site(w, s, h, b);
+                    // rien à lui porter (le foyer n'a pas, ou le garde pour les ateliers) : il le laisse, sans attendre,
+                    // et pourra en servir un autre (sans ordre, `supply`)
+                    if crate::drones::total(&w.units.cold[s].hold) == 0 {
+                        crate::units::pop_order(w, s);
+                        return;
+                    }
+                } else if matches!(w.buildings[b].kind, B_T_HOLD | B_ARK_DOCK) {
                     unload(w, s, h);
                     load_surplus(w, s, h, b);
                 } else {
@@ -627,6 +641,91 @@ fn load_inputs(w: &mut World, s: usize, h: Store, b: usize) {
     }
 }
 
+// ---------- chantiers hors du camp ----------
+
+/// Le chantier `b` attend-il des chariots : module posé, pas terminé, qui ne touche pas le camp d'une Arche déployée de
+/// son joueur (relié, il se paie dans la soute du camp) ?
+pub fn site_ok(w: &World, b: usize) -> bool {
+    let bb = &w.buildings[b];
+    bb.alive && !bb.complete() && crate::transhumants::buildable(bb.kind) && crate::ancrage::rule_on(w, bb.owner) && !crate::ancrage::linked(w, b)
+}
+
+/// Au foyer `h`, pour le chantier `b` : le chariot y rend ce qui ne lui sert pas et prend ce qui lui manque (sans ce que
+/// les autres chariots lui portent déjà, ni ce que le foyer garde pour les ateliers), dans la place de sa cale.
+fn load_site(w: &mut World, s: usize, h: Store, b: usize) {
+    let need = crate::transhumants::site_need(w, b);
+    unload_but(w, s, h, &|it| need.iter().any(|x| x.0 == it));
+    let r = w.building_ref(b);
+    let owner = w.units.owner[s];
+    let mut coming = [0u32; NUM_ITEMS];
+    for o in 0..w.units.alive.len() {
+        if o != s && w.units.alive[o] && w.units.kind[o] == U_T_CART && w.units.owner[o] == owner && matches!(w.units.cold[o].orders.first(), Some(&Order::Haul { site, feed: true }) if site == r) {
+            for (it, &n) in w.units.cold[o].hold.iter().enumerate() {
+                coming[it] += n as u32;
+            }
+        }
+    }
+    let keep = reserved_at(w, h);
+    let mut left = crate::ameliorations::cart_cap(w, s).saturating_sub(crate::drones::total(&w.units.cold[s].hold));
+    for (it, n) in need {
+        let aboard = crate::drones::has(&w.units.cold[s].hold, it) as u32;
+        let want = (n as u32).saturating_sub(aboard + coming[it as usize]).min(left);
+        let k = (want.min(u16::MAX as u32) as u16).min(h.has(w, it).saturating_sub(keep[it as usize]));
+        if k > 0 {
+            h.take(w, it, k);
+            crate::drones::put(&mut w.units.cold[s].hold, it, k);
+            left -= k as u32;
+        }
+    }
+}
+
+/// Chariot `s` sans ordre : s'il a un foyer à l'arrêt (soute, Arche déployée), il part livrer le chantier hors du camp le
+/// plus proche de son foyer (à GATHER_RANGE au plus) auquel il manque quelque chose que son foyer a (sans ce qu'il garde
+/// pour les ateliers), et qu'aucun autre chariot ne sert ; à égalité, le plus petit indice. Arrivé au foyer sans rien à
+/// lui porter, il le laisse (`haul_step`).
+pub fn supply(w: &mut World, s: usize) {
+    let Some(h) = cart_home(w, s) else { return };
+    if matches!(h, Store::U(_)) {
+        return; // Arche en route : rien à livrer
+    }
+    let owner = w.units.owner[s];
+    let (hx, hy) = h.pos(w);
+    let keep = reserved_at(w, h);
+    let mut served: Vec<u32> = (0..w.units.alive.len())
+        .filter(|&o| o != s && w.units.alive[o] && w.units.kind[o] == U_T_CART && w.units.owner[o] == owner)
+        .filter_map(|o| match w.units.cold[o].orders.first() {
+            Some(&Order::Haul { site, feed: true }) => Some(site),
+            _ => None,
+        })
+        .collect();
+    served.sort_unstable();
+    let mut cand: Vec<usize> = Vec::new();
+    w.grid.query_buildings(hx, hy, GATHER_RANGE * TILE, |b| cand.push(b));
+    cand.sort_unstable();
+    cand.dedup();
+    let r = GATHER_RANGE as i64 * TILE as i64;
+    let best = cand
+        .into_iter()
+        .filter(|&b| {
+            let bb = &w.buildings[b];
+            let (cx, cy) = bb.center();
+            bb.owner == owner
+                && !bb.complete()
+                && dist2(hx, hy, cx, cy) <= r * r
+                && served.binary_search(&w.building_ref(b)).is_err()
+                && site_ok(w, b)
+                && crate::transhumants::site_need(w, b).iter().any(|&(it, _)| h.has(w, it) > keep[it as usize])
+        })
+        .min_by_key(|&b| {
+            let (cx, cy) = w.buildings[b].center();
+            (dist2(hx, hy, cx, cy), b)
+        });
+    if let Some(b) = best {
+        let site = w.building_ref(b);
+        crate::orders::give(w, s, false, Order::Haul { site, feed: true });
+    }
+}
+
 /// Au foyer `h`, pour l'autre soute `b` : le chariot prend ce que le sien a de plus, objet par objet à tour de rôle,
 /// jusqu'à ce que les deux (son chargement compris) en aient autant.
 fn load_surplus(w: &mut World, s: usize, h: Store, b: usize) {
@@ -647,10 +746,17 @@ fn load_surplus(w: &mut World, s: usize, h: Store, b: usize) {
     }
 }
 
-/// À l'arrivée d'une livraison : le chariot met dans `b` (fabricant ou soute) ce qu'il accepte.
+/// À l'arrivée d'une livraison : le chariot met dans `b` (fabricant, soute, ou chantier : ce qui lui manque) ce qu'il
+/// accepte.
 fn deliver(w: &mut World, s: usize, b: usize) {
     let before = crate::drones::total(&w.units.cold[s].hold);
-    if matches!(w.buildings[b].kind, B_T_HOLD | B_ARK_DOCK) {
+    if !w.buildings[b].complete() {
+        for (it, n) in crate::transhumants::site_need(w, b) {
+            let k = crate::drones::take(&mut w.units.cold[s].hold, it, n);
+            crate::drones::put(&mut w.buildings[b].stash, it, k);
+        }
+        w.buildings[b].wake = 0;
+    } else if matches!(w.buildings[b].kind, B_T_HOLD | B_ARK_DOCK) {
         unload(w, s, Store::B(b));
     } else {
         for it in 1..NUM_ITEMS as u8 {

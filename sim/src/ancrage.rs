@@ -3,15 +3,17 @@
 //! - Ordre « Déployer » (`O_DEPLOY`, ou `O_ARK_ANCHOR`) : l'Arche s'immobilise ANCHOR_TICKS, puis devient un bâtiment :
 //!   `B_ARK_DOCK`, 4 × 4 cases sous elle (BASE), à la fois son générateur (sans combustible), la soute du camp (ce que
 //!   l'Arche porte y passe, et tout ce qui y entre ensuite) et l'atelier de ses chenillards. Déployée, elle tire, se
-//!   répare et fabrique ; ses ordres attendent.
-//! - Un ordre donné à une Arche déployée la replie (LIFT_TICKS) : tous les modules reliés à elle (réseau de proche en
-//!   proche) se replient et s'attellent derrière elle, en retenant leur place par rapport à elle ; la soute du camp
+//!   répare et fabrique. Un ordre de déplacement ou d'attaque ne la replie pas : elle reste déployée et l'ignore.
+//! - « Déployer » de nouveau sur l'Arche déployée : le camp entier reprend la route (LIFT_TICKS) ; tous les modules
+//!   reliés à elle (réseau de proche en proche) se replient et s'attellent derrière elle, en retenant leur place par
+//!   rapport à elle ; les chantiers reliés sont annulés (ce qu'ils ont reçu revient à la soute) ; la soute du camp
 //!   remonte à bord. Au déploiement suivant, ils se redéploient dans la même configuration.
 //! - Règle du camp : un module de production (fonderie, assembleur, raffinerie, laboratoire, atelier) ne se pose que
 //!   collé, directement ou de proche en proche, à une Arche déployée (ou qui se déploie) de son joueur. Les foreuses,
 //!   soutes, générateurs et bastions se posent où l'on veut, à portée de l'Arche (`transhumants::build_ok`).
-//! - Les modules se posent depuis l'Arche déployée (menu de construction) et se construisent seuls, petit à petit, en
-//!   prenant leur prix dans la soute du camp (`transhumants::grow`).
+//! - Les modules se posent depuis l'Arche déployée (menu de construction) et se construisent seuls, petit à petit : reliés
+//!   au camp, en prenant leur prix dans sa soute ; sinon, avec ce que les chariots leur apportent (`transhumants::grow`,
+//!   `chariots::supply`).
 
 use crate::buildings;
 use crate::camp::{pack, unpack};
@@ -232,19 +234,20 @@ pub fn update(w: &mut World, i: usize, s: usize) {
     if st == ST_FREE {
         return;
     }
-    let busy = !w.units.cold[s].orders.is_empty() || w.units.cold[s].carried_by != NONE;
+    // un ordre (déplacement, attaque…) donné à l'Arche qui se déploie ou déployée ne la replie pas : il est ignoré
+    if matches!(st, ST_ANCHORING | ST_ANCHORED) && !w.units.cold[s].orders.is_empty() {
+        crate::units::clear_orders(w, s);
+    }
     match st {
         ST_ANCHORING => {
-            if busy {
+            if w.units.cold[s].carried_by != NONE {
                 w.arks[i].anchor = ST_FREE;
             } else if w.tick >= w.arks[i].anchor_end {
                 settle(w, i, s);
             }
         }
         ST_ANCHORED => {
-            if busy {
-                begin_lift(w, i, s);
-            } else if w.tick.is_multiple_of(20) {
+            if w.tick.is_multiple_of(20) {
                 upkeep(w, i, s);
             }
         }
@@ -275,6 +278,16 @@ fn settle(w: &mut World, i: usize, s: usize) {
     w.arks[i].anchor = ST_ANCHORED;
     upkeep(w, i, s);
     unfold(w, i, s);
+}
+
+/// Tests : le camp de l'Arche `s` repart sans délai (l'Arche est en route tout de suite).
+#[cfg(test)]
+pub fn lift_now(w: &mut World, s: usize) {
+    let Some(i) = ark_index(w, s) else { return };
+    if w.arks[i].anchor == ST_ANCHORED {
+        begin_lift(w, i, s);
+    }
+    w.arks[i].anchor = ST_FREE;
 }
 
 /// Départ : l'Arche `s` est déjà déployée (sans délai).
@@ -340,15 +353,15 @@ fn upkeep(w: &mut World, i: usize, s: usize) {
     }
 }
 
-/// Bâtiments du joueur reliés à l'Arche déployée (état `i`) : bâtiments des Transhumants terminés qui la touchent, puis
-/// de proche en proche ; par indice croissant, sans elle.
-fn network(w: &World, i: usize, owner: u8) -> Vec<usize> {
+/// Bâtiments du joueur reliés à l'Arche déployée (état `i`) : bâtiments des Transhumants terminés (et les chantiers des
+/// modules posés, avec `sites`) qui la touchent, puis de proche en proche ; par indice croissant, sans elle.
+fn network(w: &World, i: usize, owner: u8, sites: bool) -> Vec<usize> {
     let (bx, by) = (w.arks[i].bx, w.arks[i].by);
     let base = [base_rect(bx, by)];
     let dock = w.building(w.arks[i].dock);
     let member = |b: usize| {
         let bb = &w.buildings[b];
-        bb.alive && bb.owner == owner && bb.complete() && bb.def().race == RACE_TRANSH && bb.kind != B_T_BEACON && Some(b) != dock
+        bb.alive && bb.owner == owner && (bb.complete() || (sites && crate::transhumants::buildable(bb.kind))) && bb.def().race == RACE_TRANSH && bb.kind != B_T_BEACON && Some(b) != dock
     };
     let rect = |b: usize| {
         let bb = &w.buildings[b];
@@ -390,14 +403,41 @@ fn network(w: &World, i: usize, owner: u8) -> Vec<usize> {
     (0..seen.len()).filter(|&b| seen[b]).collect()
 }
 
-/// Replier l'Arche : les modules reliés à elle se replient et s'attellent derrière elle (les plus proches d'abord) ;
-/// la soute du camp remonte à bord (ce qui n'y tient pas va à la réserve la plus proche), le bâtiment disparaît.
+/// Le chantier ou bâtiment `b` est-il relié (de proche en proche) à une Arche déployée de son joueur ?
+pub fn linked(w: &World, b: usize) -> bool {
+    let owner = w.buildings[b].owner;
+    (0..w.arks.len()).any(|i| w.arks[i].anchor == ST_ANCHORED && w.unit(w.arks[i].unit).is_some_and(|s| w.units.owner[s] == owner) && network(w, i, owner, true).binary_search(&b).is_ok())
+}
+
+/// Le camp reprend la route : les modules reliés à l'Arche se replient et s'attellent derrière elle (les plus proches
+/// d'abord) ; les chantiers reliés sont annulés (ce qu'ils ont reçu revient à la soute du camp) ; la soute du camp
+/// remonte à bord (ce qui n'y tient pas va à la réserve la plus proche), le bâtiment disparaît.
 fn begin_lift(w: &mut World, i: usize, s: usize) {
     let owner = w.units.owner[s];
     let ark = w.unit_id(s);
     let (bx, by) = (w.arks[i].bx, w.arks[i].by);
+    let dock = w.building(w.arks[i].dock);
+    for b in network(w, i, owner, true) {
+        if w.buildings[b].complete() {
+            continue;
+        }
+        let mut back: Vec<(u8, u16)> = Vec::new();
+        let bb = &w.buildings[b];
+        for (k, &(it, _)) in bb.def().cost.iter().enumerate() {
+            back.push((it, bb.paid[k]));
+        }
+        for (it, &n) in bb.stash.iter().enumerate() {
+            back.push((it as u8, n));
+        }
+        buildings::remove_building(w, b, false);
+        if let Some(d) = dock {
+            for (it, n) in back {
+                crate::drones::put(&mut w.buildings[d].stash, it, n);
+            }
+        }
+    }
     // emprise, sens et minerai de tous d'abord : replier un module réoriente ses voisins
-    let list: Vec<(usize, i32, i32, u8, i32)> = network(w, i, owner)
+    let list: Vec<(usize, i32, i32, u8, i32)> = network(w, i, owner, false)
         .into_iter()
         .filter(|&b| crate::transhumants::chenillard_of(w.buildings[b].kind) != NO_KIND && w.buildings[b].upgrade == 0)
         .map(|b| {

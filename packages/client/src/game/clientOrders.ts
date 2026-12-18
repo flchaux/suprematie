@@ -119,13 +119,8 @@ export function arkTurretType(c: GameClient, k: number, kind: number): void {
   if (a.length) c.cmd(Ord.arkTurretType(a[0], k, kind));
   sfx.click();
 }
-/** Camp de l'Arche : 0 replier tous les modules à portée, 1 les redéployer autour d'elle. */
-export function arkCamp(c: GameClient, action: 0 | 1): void {
-  const a = arks(c);
-  if (a.length) c.cmd(Ord.arkCamp(a, action));
-  sfx.confirm();
-}
-/** Déployer l'Arche sélectionnée (elle devient un bâtiment, son camp replié se redéploie) ou la replier (le camp la suit en file). */
+/** « Déployer le camp » sur l'Arche sélectionnée : elle devient un bâtiment, son camp en file se redéploie ; de nouveau
+ *  (`anchor` faux), le camp entier repart (les modules reliés à elle se replient et la suivent en file). */
 export function arkAnchor(c: GameClient, anchor: boolean): void {
   const a = arks(c);
   if (a.length) c.cmd(Ord.arkAnchor(a, anchor));

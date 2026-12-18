@@ -37,7 +37,7 @@
   </div>
   <div class="grid" class:armed={kb.buildStep === "item"}>
     {#if CATS.length === 0}
-      <p class="nomad">Les Transhumants posent leurs modules depuis l'Arche déployée : sélectionnez-la seule, déployez-la (bouton « Déployer »), puis choisissez un module dans sa fiche ; il se construit seul sur sa soute. Un chenillard (module replié) se déploie lui-même où il roule.</p>
+      <p class="nomad">Les Transhumants posent leurs modules depuis l'Arche déployée : sélectionnez-la seule, déployez le camp (bouton « Déployer »), puis choisissez un module dans sa fiche ; il se construit seul, sur la soute du camp s'il le touche, sinon avec ce que les chariots lui apportent. Un chenillard (module replié) se déploie lui-même où il roule.</p>
     {/if}
     {#each CATS[cat]?.[2] ?? [] as key, n}
       {@const i = idx[key]}

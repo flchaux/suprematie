@@ -318,6 +318,11 @@ export function choose(ai: TranshAI, idle: boolean, ark: boolean): string | null
     // pas payer, la soute lui gardait plaques et engrenages, et l'Arche ne faisait plus de fonderies (graine 7001, J2
     // Tech, décembre 2026 : deux fonderies de 2 à 10 minutes, 240 minerais de fer dans la soute, plaques à 0).
     if (!threatened && !base && econ) keep = costOf(ai, econ);
+    // ce qui reste à payer des chantiers : hors du camp, ils ne reçoivent que ce que les chariots prennent au-delà de ce
+    // que la soute garde pour la prochaine unité des ateliers ; sans cela, une soute d'avant-poste en chantier restait à
+    // 0 % pendant 4 minutes, plaques et engrenages partant en pisteurs (graine 7001, décembre 2026)
+    const debt = siteDebt(ai);
+    if (!threatened && debt.length) keep = addCost(keep, debt);
   }
   const hold = keep !== null;
   if (spare) keep = addCost(keep, spare);

@@ -35,6 +35,9 @@ const R: i32 = 6;
 fn game() -> (World, i32, i32) {
     let mut w = World::new(&[4242, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 1, RACE_TRANSH as i32, RACE_INDUS as i32]);
     w.place_start_buildings();
+    // l'Arche part déployée : son camp se remet en route (un ordre de marche ne la ferait pas partir)
+    let ark = w.unit(w.players[0].commander).unwrap();
+    crate::ancrage::lift_now(&mut w, ark);
     let (sx, sy) = w.map.starts[0];
     let (x0, y0, x1, y1) = (sx - 40, sy - 20, sx + 40, sy + 50);
     w.map.spots.retain(|s| !(s.x >= x0 - 2 && s.x <= x1 && s.y >= y0 - 2 && s.y <= y1));
@@ -375,6 +378,7 @@ fn lava_modules_and_crossings_survive_save_and_load() {
     let (x0, x1) = (cells.iter().map(|&i| i as i32 % w.map.w).min().unwrap(), cells.iter().map(|&i| i as i32 % w.map.w).max().unwrap());
     let cy = cells.iter().map(|&i| i as i32 / w.map.w).sum::<i32>() / cells.len() as i32;
     let ark = w.unit(w.players[0].commander).expect("Arche");
+    crate::ancrage::lift_now(&mut w, ark);
     w.units.x[ark] = (x0 - 3) * TILE;
     w.units.y[ark] = cy * TILE + TILE / 2;
     w.units.px[ark] = w.units.x[ark];

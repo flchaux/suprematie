@@ -642,6 +642,7 @@ fn hold_feeds_glued_crafters_from_its_stock() {
 fn exploration_and_labs_give_releves() {
     let mut w = game(RACE_TRANSH, RACE_INDUS);
     let ark = w.unit(w.players[0].commander).unwrap();
+    crate::ancrage::lift_now(&mut w, ark);
     let start = w.players[0].purse[RELEVES as usize];
     let (x, y) = (w.units.x[ark], w.units.y[ark]);
     let tx = if x > 256 * TILE { x - 60 * TILE } else { x + 60 * TILE };

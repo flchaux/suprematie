@@ -98,8 +98,9 @@ describe("bot des Transhumants", () => {
     const gen = data.buildings.findIndex((d) => d.key === "t_generator");
     const nets = v.buildings.filter((o) => o.owner === 0 && o.kind === gen).map((o) => (sim.infoBuilding(o.ref) as { transh: { net: number } }).transh.net);
     expect(Math.max(...nets)).toBeGreaterThan(1);
-    // aucun module sans courant (les poteaux relais portent le courant aux avant-postes)
-    const dark = v.buildings.filter((o) => o.owner === 0 && o.unpowered && data.buildings[o.kind].powerUse > 0);
+    // aucun module fini sans courant (les poteaux relais portent le courant aux avant-postes ; un chantier n'est encore
+    // sur aucun réseau : `net` 0, il ne consomme rien)
+    const dark = v.buildings.filter((o) => o.owner === 0 && o.build >= BUILD_FULL && o.unpowered && data.buildings[o.kind].powerUse > 0);
     expect(dark).toEqual([]);
     // l'atelier a produit des unités de combat, la recherche avance
     const bot = run.bots[0] as TranshAI;

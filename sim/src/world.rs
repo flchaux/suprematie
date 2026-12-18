@@ -934,6 +934,9 @@ pub struct World {
     pub shields: Vec<(i32, i32, i32, u8, u32)>,
     /// missiles tactiques en vol de ce tick (indices dans `projectiles`, croissants ; voir missiles::collect_tactical)
     pub tac_missiles: Vec<u32>,
+    /// dernier pas de chaque unité (x − px, y − py), relevé dans `update_units` avant la remise à zéro de px : le trajet
+    /// prévu des voisins pour l'anticipation (units::anticipate) ; recalculé à chaque tick depuis l'état sauvegardé
+    pub moves: Vec<(i32, i32)>,
     pub events: Vec<i32>,
     pub dead_units: Vec<u32>,
     pub dead_buildings: Vec<u32>,
@@ -1122,6 +1125,7 @@ impl World {
             vis_w,
             shields: Vec::new(),
             tac_missiles: Vec::new(),
+            moves: Vec::new(),
             events: Vec::new(),
             dead_units: Vec::new(),
             dead_buildings: Vec::new(),

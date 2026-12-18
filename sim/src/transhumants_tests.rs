@@ -736,6 +736,8 @@ fn transhumants_cross_the_water() {
     for (k, &kind) in kinds.iter().enumerate() {
         w.spawn_unit(kind, 0, (x - 2) * TILE, (y - 9 + 3 * k as i32) * TILE);
     }
+    let ark = all(&w, U_ARK)[0];
+    crate::ancrage::lift_now(&mut w, ark);
     let ids: Vec<i32> = (0..w.units.alive.len()).filter(|&s| w.units.alive[s] && w.units.owner[s] == 0).map(|s| w.unit_id(s) as i32).collect();
     let mut args = vec![0, (x + 30) * TILE, y * TILE, ids.len() as i32];
     for &i in &ids {
@@ -805,6 +807,7 @@ fn the_ark_convoy_floats() {
     let (mut w, x, y) = strait();
     let ark = all(&w, U_ARK)[0];
     w.units.cold[ark].mods = (crate::ameliorations::M_TURRETS2 as u64) << (8 * crate::ameliorations::SLOT_DECK as u32);
+    crate::ancrage::lift_now(&mut w, ark);
     steps(&mut w, 60);
     let id = w.unit_id(ark) as i32;
     order(&mut w, O_MOVE, &[0, (x + 16) * TILE, y * TILE, 1, id, (x + 16) * TILE, y * TILE]);

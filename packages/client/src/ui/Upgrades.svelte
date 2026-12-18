@@ -91,7 +91,7 @@
     if (isCrawler(d!, i)) return Math.ceil(b);
     return shopAboard ? Math.ceil(b / 0.6) : 0;
   };
-  const ANCHOR_TEXT = ["en route", "se déploie", "déployée", "se replie"];
+  const ANCHOR_TEXT = ["en route", "se déploie", "camp déployé", "le camp part"];
   /** modules que l'Arche déployée fait poser (ils se construisent seuls sur sa soute) */
   const buildKinds = $derived(d && isArk ? arkBuildKinds(d) : []);
   /** onglets d'unités (combat, chariots), choix partagé avec les ateliers déployés (game/shopTabs.ts) */
@@ -179,16 +179,9 @@
       <div class="mh">
         <span class="kicker">Déploiement</span>
         <span class={anchored ? "good small" : "dim small"}>{ANCHOR_TEXT[ark.anchor] ?? ""}{#if ark.anchorLeft} <span class="num">{secs(ark.anchorLeft)} s</span>{/if}</span>
-        {#if ark.anchor === ANCHOR.FREE || ark.anchor === ANCHOR.LIFTING}
-          <button class="icon-btn" disabled={ark.anchor === ANCHOR.LIFTING} title={`S'arrête et devient un bâtiment en 15 s : générateur (700 kW sans combustible), soute du camp et atelier des chenillards ; les modules se posent alors depuis elle. Le camp replié qui la suit se redéploie dans la même disposition${keyOf("deploy") ? ` (${keyOf("deploy")})` : ""}`} onclick={() => client.arkAnchor(true)}><Icon name="deploy" size={14} /> Déployer</button>
-        {:else}
-          <button class="icon-btn" title={`Se replie et reprend la route : la soute du camp remonte à bord, les modules reliés à elle se replient et se mettent en file derrière elle en retenant leur place. Tout ordre de déplacement la replie aussi${keyOf("deploy") ? ` (${keyOf("deploy")})` : ""}`} onclick={() => client.arkAnchor(false)}><Icon name="deploy" size={14} /> Replier</button>
-        {/if}
-      </div>
-      <div class="mh">
-        <span class="kicker">Camp</span>
-        <button class="icon-btn" disabled={!ark.campFold} title="Replie tous les modules à moins de 30 cases de l'Arche ; chacun retient sa place autour d'elle" onclick={() => client.arkCamp(0)}><Icon name="deploy" size={14} /> Replier{#if ark.campFold} <span class="num">{ark.campFold}</span>{/if}</button>
-        <button class="icon-btn" disabled={!ark.campUnfold} title="Redéploie les chenillards du camp autour de l'Arche : les modules collés gardent leur disposition, calés sur un gisement du même minerai s'ils ont une foreuse ; une place impossible laisse le module replié" onclick={() => client.arkCamp(1)}><Icon name="deploy" size={14} /> Déplier{#if ark.campUnfold} <span class="num">{ark.campUnfold}</span>{/if}</button>
+        <!-- un seul bouton, comme l'ordre standard « Déployer » : il déploie le camp, et de nouveau, le remet en route
+             (l'Arche ne part jamais seule : tous les modules reliés à elle se replient et la suivent en file) -->
+        <button class="icon-btn" class:on={ark.anchor === ANCHOR.ANCHORED || ark.anchor === ANCHOR.ANCHORING} disabled={ark.anchor === ANCHOR.LIFTING} title={ark.anchor === ANCHOR.FREE ? `Déployer le camp (15 s) : l'Arche s'arrête et devient un bâtiment, générateur (700 kW sans combustible), soute du camp et atelier des chenillards ; les modules se posent alors depuis elle. Le camp qui la suit en file se redéploie dans la même disposition${keyOf("deploy") ? ` (${keyOf("deploy")})` : ""}` : `Camp déployé : appuyer de nouveau le remet en route (10 s). Tous les modules reliés à l'Arche se replient et se mettent en file derrière elle en retenant leur place ; les chantiers reliés sont annulés, la soute du camp remonte à bord. Un ordre de déplacement ou d'attaque ne la fait pas partir${keyOf("deploy") ? ` (${keyOf("deploy")})` : ""}`} onclick={() => client.arkAnchor(ark.anchor === ANCHOR.FREE)}><Icon name="deploy" size={14} /> Déployer le camp</button>
       </div>
     </div>
     {#if ark.cars.length}
@@ -249,7 +242,7 @@
     <div class="row small"><span class="kicker">Générateur</span><span class={ark.dock ? "good" : "dim"}>{ark.dock ? `${mods[mi.mods[4]]?.key === "ark_dynamo" ? 1200 : 700} kW sans combustible` : "en marche une fois l'Arche déployée"}</span></div>
     {#if buildKinds.length}
       <div class="sub">
-        <div class="mh"><span class="kicker" title="Le module se pose tout de suite et se construit seul, petit à petit, en prenant son prix dans la soute de l'Arche (et les soutes à moins de 30 cases). Les modules de production se posent collés à l'Arche ou à un module relié à elle ; les autres, à moins de 30 cases d'elle">Construire</span>{#if !anchored}<span class="dim small">déployez l'Arche</span>{/if}</div>
+        <div class="mh"><span class="kicker" title="Le module se pose tout de suite et se construit seul, petit à petit : relié au camp, il prend son prix dans la soute de l'Arche (et les soutes à moins de 30 cases) ; hors du camp, les chariots de convoi lui apportent ses matériaux (un chariot sans ordre s'en charge). Les modules de production se posent collés à l'Arche ou à un module relié à elle ; les autres, à moins de 30 cases d'elle">Construire</span>{#if !anchored}<span class="dim small">déployez l'Arche</span>{/if}</div>
         <div class="bgrid">
           {#each buildKinds as i}
             {@const b = d.buildings[i]}

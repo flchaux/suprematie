@@ -167,8 +167,9 @@ pub fn order_build(w: &mut World, owner: u8, bkind: u16, bx: i32, by: i32, dir: 
 }
 
 /// Construction d'un module posé (appelée par `update_buildings`, toutes les GROW_PERIOD ticks) : il avance d'une part
-/// et prend la part de son prix qui y correspond dans les réserves à NEAR_SUPPLY cases de lui (soute du camp, soutes),
-/// la plus proche d'abord ; s'il manque quelque chose, il attend.
+/// et prend la part de son prix qui y correspond. Relié au camp d'une Arche déployée (`ancrage::linked`) : dans les
+/// réserves à NEAR_SUPPLY cases de lui (soute du camp, soutes), la plus proche d'abord ; sinon, dans ce que les chariots
+/// lui ont apporté (`Building::stash`, voir `chariots::supply`). S'il manque quelque chose, il attend.
 pub fn grow(w: &mut World, b: usize) {
     w.buildings[b].wake = w.tick + GROW_PERIOD;
     let kind = w.buildings[b].kind;
@@ -188,7 +189,20 @@ pub fn grow(w: &mut World, b: usize) {
         need[k] = total.saturating_sub(bb.paid[k]);
     }
     let part: Vec<(u8, u16)> = def.cost.iter().enumerate().filter(|&(k, _)| need[k] > 0).map(|(k, &(it, _))| (it, need[k])).collect();
-    if !part.is_empty() && !crate::ameliorations::pay(w, owner, cx, cy, &part) {
+    // relié au camp : ce que les chariots lui ont apporté d'abord (il a pu être hors du camp), le reste dans les réserves
+    let paid = part.is_empty()
+        || if !crate::ancrage::rule_on(w, owner) || crate::ancrage::linked(w, b) {
+            let own: Vec<(u8, u16)> = part.iter().map(|&(it, n)| (it, n.min(crate::drones::has(&w.buildings[b].stash, it)))).collect();
+            let rest: Vec<(u8, u16)> = part.iter().zip(&own).map(|(&(it, n), &(_, k))| (it, n - k)).filter(|&(_, n)| n > 0).collect();
+            let ok = rest.is_empty() || crate::ameliorations::pay(w, owner, cx, cy, &rest);
+            if ok {
+                pay_site(&mut w.buildings[b].stash, &own);
+            }
+            ok
+        } else {
+            pay_site(&mut w.buildings[b].stash, &part)
+        };
+    if !paid {
         w.buildings[b].stalled = true;
         return;
     }
@@ -217,6 +231,33 @@ pub fn grow(w: &mut World, b: usize) {
     for o in glued(w, b) {
         orient(w, o);
     }
+}
+
+/// Chantier hors du camp : prend `part` dans ce que les chariots lui ont apporté, tout ou rien.
+fn pay_site(stash: &mut [u16], part: &[(u8, u16)]) -> bool {
+    if part.iter().any(|&(it, n)| crate::drones::has(stash, it) < n) {
+        return false;
+    }
+    for &(it, n) in part {
+        crate::drones::take(stash, it, n);
+    }
+    true
+}
+
+/// Ce qui manque encore au chantier `b` (prix moins ce qu'il a payé et ce que les chariots lui ont déjà apporté) ;
+/// vide pour un bâtiment terminé ou qui n'est pas un module posé.
+pub fn site_need(w: &World, b: usize) -> Vec<(u8, u16)> {
+    let bb = &w.buildings[b];
+    if bb.complete() || !buildable(bb.kind) {
+        return Vec::new();
+    }
+    bb.def()
+        .cost
+        .iter()
+        .enumerate()
+        .map(|(k, &(it, n))| (it, n.saturating_sub(bb.paid[k]).saturating_sub(crate::drones::has(&bb.stash, it))))
+        .filter(|&(_, n)| n > 0)
+        .collect()
 }
 
 /// Ordre « Déployer » sur un chenillard.
@@ -1142,14 +1183,17 @@ pub fn info(w: &World, b: usize) -> String {
     let mods = crate::ameliorations::info(w, crate::ameliorations::Host::B(b));
     // réseau de transfert : nombre de bâtiments (1 : seul)
     let net = crate::transfert::size(w, b).max(1);
+    // chantier hors du camp : il attend ce que les chariots lui apportent (1), sinon 0
+    let outside = crate::chariots::site_ok(w, b) as i32;
     format!(
-        ",\"transh\":{{\"unit\":{},\"wear\":{},\"drill\":{},\"speed\":{},\"kw\":{},\"net\":{},\"mods\":{}{}}}",
+        ",\"transh\":{{\"unit\":{},\"wear\":{},\"drill\":{},\"speed\":{},\"kw\":{},\"net\":{},\"outside\":{},\"mods\":{}{}}}",
         if ch == NO_KIND { -1 } else { ch as i32 },
         wear,
         if wear >= 0 || (bb.kind == B_T_DRILL && crate::ameliorations::on_lava(bb)) { drill_speed(w, b) as i32 } else { -1 },
         crate::ameliorations::module_speed(bb),
         crate::buildings::power_prod_of(bb),
         net,
+        outside,
         mods,
         poles
     )

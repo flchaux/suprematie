@@ -167,9 +167,70 @@ fn the_deploy_order_folds_and_deploys_the_ark() {
     steps(&mut w, 15);
     assert_eq!(w.arks[0].anchor, ST_ANCHORED);
     assert_eq!(stock(&w, dock(&w), IRON_PLATE), iron, "le stock redescend");
-    // un ordre de marche replie aussi
-    move_to(&mut w, ark, x, y);
-    assert_eq!(w.arks[0].anchor, ST_LIFTING);
+}
+
+/// Un ordre de marche ou d'attaque ne replie pas l'Arche déployée : elle reste déployée et l'ignore.
+#[test]
+fn orders_do_not_fold_the_deployed_ark() {
+    let (mut w, ark) = game();
+    let (x, y) = (w.units.x[ark], w.units.y[ark]);
+    move_to(&mut w, ark, x + 20 * TILE, y);
+    steps(&mut w, 100);
+    assert_eq!(w.arks[0].anchor, ST_ANCHORED, "toujours déployée");
+    assert_eq!(buildings(&w, B_ARK_DOCK).len(), 1);
+    assert!(w.units.cold[ark].orders.is_empty(), "l'ordre est ignoré");
+    assert_eq!((w.units.x[ark], w.units.y[ark]), (x, y), "immobile");
+    // pendant le déploiement aussi
+    deploy(&mut w, ark);
+    steps(&mut w, LIFT_TICKS + 5);
+    deploy(&mut w, ark);
+    assert_eq!(w.arks[0].anchor, ST_ANCHORING);
+    move_to(&mut w, ark, x + 20 * TILE, y);
+    steps(&mut w, ANCHOR_TICKS + 5);
+    assert_eq!(w.arks[0].anchor, ST_ANCHORED, "le déploiement va jusqu'au bout");
+}
+
+/// Un module posé hors du camp (qui ne le touche pas) ne prend rien dans la soute du camp : les chariots lui portent son
+/// prix, il se construit avec ce qu'ils lui apportent. Un chariot sans ordre s'en charge de lui-même.
+#[test]
+fn a_site_outside_the_camp_is_built_from_what_carts_bring() {
+    let (mut w, ark) = game();
+    let (bx, by) = (w.arks[0].bx, w.arks[0].by);
+    let d = dock(&w);
+    // sans chariot : il attend
+    for c in crate::chariots::ark_carts(&w, ark) {
+        w.units.alive[c] = false;
+    }
+    let iron = stock(&w, d, IRON_PLATE);
+    spot(&mut w, IRON_ORE, bx - 12, by - 10);
+    build(&mut w, ark, B_T_DRILL, bx - 12, by - 10);
+    let f = buildings(&w, B_T_DRILL)[0];
+    steps(&mut w, grow_ticks(B_T_DRILL) + 40);
+    assert_eq!(w.buildings[f].build, 0, "rien sans chariot");
+    assert_eq!(stock(&w, d, IRON_PLATE), iron, "la soute du camp n'est pas touchée");
+    assert!(crate::chariots::site_ok(&w, f));
+    // un chariot attelé à l'Arche, sans ordre, livre le chantier
+    assert!(crate::chariots::hitch_at(&mut w, crate::drones::Store::U(ark)));
+    let iron = stock(&w, d, IRON_PLATE);
+    steps(&mut w, grow_ticks(B_T_DRILL) + 1500);
+    assert!(w.buildings[f].complete(), "construit avec ce que le chariot apporte");
+    let cost = bdef(B_T_DRILL).cost.iter().find(|e| e.0 == IRON_PLATE).unwrap().1;
+    assert_eq!(iron - stock(&w, d, IRON_PLATE), cost, "pris une fois dans la soute du camp, par le chariot");
+}
+
+/// Le camp reprend la route : les chantiers reliés à lui sont annulés, ce qu'ils avaient reçu revient à la soute.
+#[test]
+fn folding_the_camp_cancels_its_sites() {
+    let (mut w, ark) = game();
+    let (bx, by) = (w.arks[0].bx, w.arks[0].by);
+    let iron = stock(&w, dock(&w), IRON_PLATE);
+    build(&mut w, ark, B_T_FURNACE, bx - 2, by);
+    steps(&mut w, grow_ticks(B_T_FURNACE) / 2);
+    let f = buildings(&w, B_T_FURNACE)[0];
+    assert!(w.buildings[f].build > 0 && !w.buildings[f].complete());
+    deploy(&mut w, ark);
+    assert!(buildings(&w, B_T_FURNACE).is_empty() && units(&w, U_CH_FURNACE).is_empty(), "chantier annulé");
+    assert_eq!(crate::drones::has(&w.units.cold[ark].hold, IRON_PLATE), iron, "ce qu'il avait reçu est revenu");
 }
 
 /// L'Arche déployée est le générateur du campement : elle plante des poteaux relais (porter le courant à un avant-poste),
@@ -242,7 +303,8 @@ fn production_modules_must_touch_the_camp() {
     spot(&mut w, IRON_ORE, bx + 45, by);
     build(&mut w, ark, B_T_DRILL, bx + 45, by);
     assert_eq!(buildings(&w, B_T_DRILL).len(), 1, "hors de portée de l'Arche");
-    steps(&mut w, grow_ticks(B_T_DRILL) + 40);
+    // (hors du camp : son chariot lui porte son prix)
+    steps(&mut w, grow_ticks(B_T_DRILL) + 1500);
     assert!(buildings(&w, B_T_DRILL).iter().all(|&b| w.buildings[b].complete()));
     // repliée : plus de pose
     deploy(&mut w, ark);
@@ -267,7 +329,7 @@ fn the_camp_folds_behind_the_ark_and_unfolds_the_same_way() {
     assert!(kinds.iter().all(|&k| buildings(&w, k).len() == 1 && w.buildings[buildings(&w, k)[0]].complete()));
     let rel: Vec<(u16, i32, i32)> = kinds.iter().map(|&k| buildings(&w, k)[0]).map(|b| (w.buildings[b].kind, w.buildings[b].x - bx, w.buildings[b].y - by)).collect();
     let (x, y) = (w.units.x[ark], w.units.y[ark]);
-    move_to(&mut w, ark, x + 40 * TILE, y);
+    deploy(&mut w, ark);
     assert!(kinds.iter().all(|&k| buildings(&w, k).is_empty()), "camp replié");
     assert_eq!(buildings(&w, B_T_DRILL).len(), 1, "la foreuse hors du réseau reste");
     for k in [U_CH_FURNACE, U_CH_ASSEMBLER, U_CH_HOLD] {
@@ -275,6 +337,8 @@ fn the_camp_folds_behind_the_ark_and_unfolds_the_same_way() {
         assert!(w.units.cold[u].camp[3] & CAMP_ANCHOR != 0, "{} retient sa place", udef(k).key);
         assert!(matches!(w.units.cold[u].orders.first(), Some(&Order::Tow { .. })), "{} s'attelle", udef(k).key);
     }
+    steps(&mut w, LIFT_TICKS + 5);
+    move_to(&mut w, ark, x + 40 * TILE, y);
     steps(&mut w, 2400);
     assert_eq!(w.arks[0].tow.len(), 3, "le camp suit l'Arche en file");
     assert!(w.units.x[ark] > x + 30 * TILE);
@@ -329,7 +393,7 @@ fn ark_carts_haul_into_the_deployed_ark() {
     let (bx, by) = (w.arks[0].bx, w.arks[0].by);
     spot(&mut w, IRON_ORE, bx + BASE + 3, by);
     build(&mut w, ark, B_T_DRILL, bx + BASE + 3, by);
-    steps(&mut w, grow_ticks(B_T_DRILL) + 40);
+    steps(&mut w, grow_ticks(B_T_DRILL) + 1500);
     let d = buildings(&w, B_T_DRILL)[0];
     assert!(w.buildings[d].complete() && w.buildings[d].net != 0, "sous tension");
     assert!(!crate::transfert::same_net(&w, d, dock(&w)), "pas collée");
@@ -340,7 +404,9 @@ fn ark_carts_haul_into_the_deployed_ark() {
     assert!(stock(&w, dock(&w), IRON_ORE) > 0, "minerai livré à la soute du camp");
     // et elle ravitaille, depuis la soute du camp, un générateur nomade lointain
     build(&mut w, ark, B_T_GENERATOR, bx, by - 6);
-    steps(&mut w, grow_ticks(B_T_GENERATOR) + 40);
+    // (le chariot finit sa navette, puis livre le chantier hors du camp de lui-même)
+    order(&mut w, O_STOP, &[1, id]);
+    steps(&mut w, grow_ticks(B_T_GENERATOR) + 1500);
     let g = buildings(&w, B_T_GENERATOR)[0];
     assert!(w.buildings[g].complete() && w.buildings[g].fuel == 0);
     let fuel = stock(&w, dock(&w), HYDROCARBON);
@@ -399,4 +465,17 @@ fn the_camp_rule_is_only_for_transhumants_with_an_ark() {
     assert!(camp_ok(&w, 0, B_T_FURNACE, 10, 10));
     w.infinite_grid = false;
     assert!(camp_ok(&w, 1, B_T_FURNACE, 10, 10), "un Industriel");
+}
+
+/// Une soute posée hors du camp (un chantier qui est lui-même une soute) est livrée comme les autres chantiers : le
+/// chariot ne la prend pas pour une soute à équilibrer.
+#[test]
+fn a_hold_site_outside_the_camp_is_delivered_too() {
+    let (mut w, ark) = game();
+    let (bx, by) = (w.arks[0].bx, w.arks[0].by);
+    build(&mut w, ark, B_T_HOLD, bx - 6, by - 14);
+    let f = buildings(&w, B_T_HOLD)[0];
+    assert!(crate::chariots::site_ok(&w, f));
+    steps(&mut w, grow_ticks(B_T_HOLD) + 1500);
+    assert!(w.buildings[f].complete(), "construite avec ce que le chariot de l'Arche apporte");
 }
