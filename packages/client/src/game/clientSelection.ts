@@ -13,7 +13,7 @@ import type { GameClient } from "./client.ts";
 import { TILE } from "./clientConsts.ts";
 import { ownBuilders } from "./clientBuildings.ts";
 import { planUnder, plansInRect, selectPlans, setPlanSel } from "./clientPlans.ts";
-import { factoriesFrom, factoryQuery, quickPick, scanQuick, type QuickId } from "./quickSelect.ts";
+import { factoriesFrom, factoryQuery, keyTwice, quickCamera, quickPick, scanQuick, type QuickId } from "./quickSelect.ts";
 
 export function findBuilding(c: GameClient, ref: number): { ref: number; kind: number; owner: number; x: number; y: number } | null {
   const f = c.frame;
@@ -84,15 +84,18 @@ export async function refreshQuickFactories(c: GameClient): Promise<void> {
   if (rows && c.data) c.quickFactories = factoriesFrom(c.data, rows);
 }
 
-/** Barre de sélection rapide (game/quickSelect.ts) : bouton ou raccourci. */
-export async function quickSelect(c: GameClient, id: QuickId): Promise<void> {
+/**
+ * Barre de sélection rapide (game/quickSelect.ts) : bouton ou raccourci. Clic : un seul, caméra centrée sur lui (le
+ * suivant au clic suivant). Double clic (`all`) : tous, et la caméra revient où elle était avant le premier clic.
+ */
+export async function quickSelect(c: GameClient, id: QuickId, all = false): Promise<void> {
   if (!c.frame || !c.data || ui.me < 0) return;
   // usines : la liste à jour (une usine finie ou détruite depuis la dernière relecture)
   if (id === "factories") await refreshQuickFactories(c);
   const f = c.frame;
   if (!f || !c.data) return;
   const s = scanQuick(c.data, f.buf, f.unitOff, f.nUnits, ui.me, c.quickFactories);
-  const p = quickPick(id, s, c.selected, c.quickLast);
+  const p = quickPick(id, s, c.selected, c.quickLast, all);
   if (!p.ids.length) {
     pushMessage(QUICK_NONE[id]);
     sfx.error();
@@ -102,13 +105,25 @@ export async function quickSelect(c: GameClient, id: QuickId): Promise<void> {
   c.quickLast = { id, ids: p.ids };
   ui.selDeposit = null;
   if (ui.selPlans.length || ui.selPlan) setPlanSel(c, []);
-  if (p.focus && c.scene) {
-    c.scene.target.x = p.focus.x;
-    c.scene.target.z = p.focus.y;
-    c.scene.clampCamera();
+  const sc = c.scene;
+  if (sc) {
+    const m = quickCamera(id, all, p.focus, c.quickCam, sc.target, performance.now());
+    c.quickCam = m.cam;
+    if (m.to) {
+      sc.target.x = m.to.x;
+      sc.target.z = m.to.z;
+      sc.clampCamera();
+    }
   }
   sfx.click();
   c.updateUi();
+}
+
+/** Raccourci de la barre : vrai au deuxième appui rapproché, qui vaut un double clic (quickSelect.ts, keyTwice). */
+export function quickKeyTwice(c: GameClient, id: QuickId): boolean {
+  const k = keyTwice(c.quickKey, id, performance.now());
+  c.quickKey = k.key;
+  return k.twice;
 }
 
 // ---------- sélection ----------

@@ -1,12 +1,14 @@
 // Barre de sélection rapide (en haut à droite, ui/QuickBar.svelte) : ouvriers, commandant, usines du joueur.
 // - Ouvriers : bâtisseurs qui ne sont pas un commandant (ingénieurs des Industriels, `units::is_engineer` ; semeurs de
-//   la Souche ; les Transhumants n'en ont pas, le bouton est caché). Clic : les inactifs, ou tous s'il n'y en a aucun.
-// - Commandant : robot de commandement, Reine ou Arche(s). Clic : le sélectionner.
+//   la Souche ; les Transhumants n'en ont pas, le bouton est caché).
+// - Commandant : robot de commandement, Reine ou Arche(s).
 // - Usines : bâtiments de classe Factory terminés (usines terrestre, aérienne, navale, portique ; graine-mère, couveuse,
-//   frayère ; atelier). Clic : toutes.
-// Le même bouton, ou son raccourci, une deuxième fois sur la sélection qu'il vient de faire : ouvriers et commandant,
-// la caméra se centre sur eux ; usines, l'usine suivante seule (les inactives, file vide, s'il y en a, sinon toutes ; par
-// référence croissante, en boucle), caméra centrée sur elle.
+//   frayère ; atelier).
+// Clic (ou raccourci) : un seul, caméra centrée sur lui ; à chaque clic suivant sur la sélection qu'il vient de faire,
+// le suivant (ouvriers et usines : parmi les inactifs s'il y en a, sinon tous ; par identifiant croissant, en boucle).
+// Double clic (ou raccourci deux fois de suite) : tous, et la caméra revient où elle était avant le premier clic
+// (game/clientSelection.ts, `quickSelect`). Demandé par l'utilisateur le 18 décembre 2026 ; avant, un clic prenait
+// tout (ouvriers : les inactifs) et le deuxième centrait la caméra ou passait aux usines une à une.
 // L'image de rendu porte toutes les unités mais seulement les bâtiments de la zone vue : les usines viennent d'une
 // requête au Worker (`quickFactories`, sur les données pour les bots), relue au plus une fois par seconde et à chaque clic.
 // Ce module ne dépend ni de Svelte ni du DOM, pour être testé seul.
@@ -143,7 +145,7 @@ export function quickCounts(s: QuickScan): Record<QuickId, { n: number; idle: nu
   return { workers: c(s.workers), commander: c(s.commanders), factories: c(s.factories) };
 }
 
-/** Dernière sélection faite par la barre (pour reconnaître le deuxième clic). */
+/** Dernière sélection faite par la barre (pour reconnaître le clic suivant, qui passe au suivant). */
 export interface QuickLast {
   id: QuickId;
   ids: number[];
@@ -157,40 +159,56 @@ export interface QuickPick {
 }
 
 const idsOf = (l: QuickThing[]) => l.map((t) => t.id);
-const center = (l: QuickThing[]) => (l.length ? { x: l.reduce((a, t) => a + t.x, 0) / l.length, y: l.reduce((a, t) => a + t.y, 0) / l.length } : null);
 
-/** La sélection actuelle est exactement celle que ce bouton vient de faire (deuxième clic, double clic). */
+/** La sélection actuelle est exactement celle que ce bouton vient de faire (clic suivant). */
 export function isRepeat(id: QuickId, last: QuickLast | null, selected: ReadonlySet<number>): boolean {
   return !!last && last.id === id && last.ids.length > 0 && last.ids.length === selected.size && last.ids.every((x) => selected.has(x));
 }
 
-/** Ce que fait un clic (ou le raccourci) sur un bouton de la barre. */
-export function quickPick(id: QuickId, s: QuickScan, selected: ReadonlySet<number>, last: QuickLast | null): QuickPick {
-  const again = isRepeat(id, last, selected);
-  if (id === "workers") {
-    const idle = s.workers.filter((t) => t.idle);
-    const pick = idle.length ? idle : s.workers;
-    // deuxième clic : la même sélection (encore vivante), caméra centrée dessus
-    if (again) {
-      const live = s.workers.filter((t) => selected.has(t.id));
-      if (live.length) return { ids: idsOf(live), focus: center(live) };
-    }
-    return { ids: idsOf(pick), focus: null };
-  }
-  if (id === "commander") {
-    if (again) {
-      const live = s.commanders.filter((t) => selected.has(t.id));
-      if (live.length) return { ids: idsOf(live), focus: center(live) };
-    }
-    return { ids: idsOf(s.commanders), focus: null };
-  }
-  // usines : toutes, puis une à une (les inactives d'abord), caméra centrée
-  if (!again) return { ids: idsOf(s.factories), focus: null };
-  const idle = s.factories.filter((t) => t.idle);
-  const ring = idle.length ? idle : s.factories;
+/**
+ * Ce que fait un bouton de la barre. Clic (`all` faux) : un seul, caméra centrée sur lui ; le suivant si la sélection
+ * est celui que ce bouton vient de choisir (ouvriers et usines : parmi les inactifs s'il y en a). Double clic (`all`) :
+ * tous, sans centrer la caméra.
+ */
+export function quickPick(id: QuickId, s: QuickScan, selected: ReadonlySet<number>, last: QuickLast | null, all = false): QuickPick {
+  const list = id === "workers" ? s.workers : id === "commander" ? s.commanders : s.factories;
+  if (all) return { ids: idsOf(list), focus: null };
+  const idle = id === "commander" ? [] : list.filter((t) => t.idle);
+  const ring = idle.length ? idle : list;
   if (!ring.length) return { ids: [], focus: null };
-  // après l'usine seule de la sélection précédente ; après toutes (premier passage) : la première
-  const cur = last && last.ids.length === 1 ? last.ids[0] : -1;
+  // après celui que ce bouton vient de choisir (s'il est encore la sélection) ; sinon le premier
+  const cur = last && isRepeat(id, last, selected) && last.ids.length === 1 ? last.ids[0] : -1;
   const next = ring.find((t) => t.id > cur) ?? ring[0];
   return { ids: [next.id], focus: { x: next.x, y: next.y } };
+}
+
+/** Deux appuis du même raccourci de la barre à moins de tant de millisecondes : un double clic. */
+export const QUICK_TWICE_MS = 400;
+/** Délai (ms) pendant lequel un double clic ramène la caméra où elle était avant son premier clic. */
+export const QUICK_CAM_MS = 1500;
+
+/** Caméra (cases) d'avant le dernier clic simple d'un bouton de la barre, et sa date (ms). */
+export interface QuickCam {
+  id: QuickId;
+  x: number;
+  z: number;
+  at: number;
+}
+
+/**
+ * Caméra après un bouton de la barre : `to`, où la mettre (null : elle ne bouge pas), et `cam`, celle à retenir. Clic
+ * simple : centrée sur l'élu, en retenant où elle était ; double clic (`all`) : elle revient où elle était avant son
+ * premier clic, qui l'avait centrée sur un seul.
+ */
+export function quickCamera(id: QuickId, all: boolean, focus: { x: number; y: number } | null, cam: QuickCam | null, here: { x: number; z: number }, now: number): { to: { x: number; z: number } | null; cam: QuickCam | null } {
+  if (all) return { to: cam && cam.id === id && now - cam.at < QUICK_CAM_MS ? { x: cam.x, z: cam.z } : null, cam: null };
+  if (!focus) return { to: null, cam };
+  return { to: { x: focus.x, z: focus.y }, cam: { id, x: here.x, z: here.z, at: now } };
+}
+
+/** Raccourci de la barre : `twice` au deuxième appui rapproché (QUICK_TWICE_MS), qui vaut un double clic ; `key`,
+ * l'appui à retenir. */
+export function keyTwice(prev: { id: QuickId; at: number } | null, id: QuickId, now: number): { twice: boolean; key: { id: QuickId; at: number } | null } {
+  const twice = !!prev && prev.id === id && now - prev.at < QUICK_TWICE_MS;
+  return { twice, key: twice ? null : { id, at: now } };
 }
