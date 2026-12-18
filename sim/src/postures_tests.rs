@@ -332,3 +332,102 @@ fn the_commander_outruns_a_line_robot_from_contact() {
     // mesuré : ni éclaireur ni unité de harcèlement, il reste plus lent qu'un drone ingénieur
     assert!(udef(U_COMMANDER).speed < udef(U_ENG1).speed);
 }
+
+/// Entraide : un char léger ennemi (portée 18) tire sur le robot de ligne de devant (portée 14). Le robot de derrière,
+/// sans ordre et hors de portée, va le soutenir ; celui de devant aussi, qui ne pouvait pas répondre. Une fois le char
+/// détruit, chacun revient à sa place.
+#[test]
+fn idle_units_step_up_when_a_nearby_ally_is_attacked() {
+    let (mut w, cx, cy) = field();
+    let front = unit(&mut w, U_LINE_ROBOT, 0, cx, cy);
+    let back = unit(&mut w, U_LINE_ROBOT, 0, cx - 8, cy);
+    for s in [front, back] {
+        w.units.hp[s] = 1_000_000;
+    }
+    let tank = unit(&mut w, U_LIGHT_TANK, 1, cx + 16, cy);
+    w.units.hp[tank] = 1_000_000;
+    let home = |w: &World, s: usize| (w.units.x[s], w.units.y[s]);
+    let (h_front, h_back) = (home(&w, front), home(&w, back));
+    let gap = |w: &World, s: usize| dist(w.units.x[s], w.units.y[s], w.units.x[tank], w.units.y[tank]);
+    for _ in 0..200 {
+        w.step(&[]);
+    }
+    let range = WEAPONS[udef(U_LINE_ROBOT).weapons[0] as usize].range * TILE;
+    assert!(w.units.hp[front] < 1_000_000, "le char tire sur le robot de devant");
+    for (s, what) in [(front, "devant"), (back, "derrière")] {
+        assert!(gap(&w, s) <= range, "le robot de {what} est venu à portée : {} cases", gap(&w, s) / TILE);
+        assert!(w.units.cold[s].orders.is_empty(), "sans ordre");
+    }
+    assert!(w.units.hp[tank] < 1_000_000, "le char est touché");
+    // le char détruit, chacun revient à sa place
+    w.units.hp[tank] = 1;
+    for _ in 0..300 {
+        w.step(&[]);
+    }
+    assert!(!w.units.alive[tank], "le char est détruit");
+    for (s, h, what) in [(front, h_front, "devant"), (back, h_back, "derrière")] {
+        let d = dist(w.units.x[s], w.units.y[s], h.0, h.1);
+        assert!(d <= TILE, "le robot de {what} est revenu à sa place : à {} cases", d / TILE);
+    }
+}
+
+/// Entraide mesurée : un agresseur trop loin (artillerie, plus de 12 cases au-delà de la portée) n'attire personne ;
+/// ni le commandant, ni une unité en Tenir la position, en Riposter ou en Halte au feu ne quittent leur place.
+#[test]
+fn helping_stays_measured() {
+    let (mut w, cx, cy) = field();
+    let front = unit(&mut w, U_LINE_ROBOT, 0, cx, cy);
+    let mates: Vec<(usize, u8)> = [STANCE_HOLD, STANCE_RETURN, STANCE_CEASE].iter().enumerate().map(|(k, &st)| (unit(&mut w, U_LINE_ROBOT, 0, cx - 4, cy - 2 + 2 * k as i32), st)).collect();
+    for &(s, st) in &mates {
+        let id = w.unit_id(s) as i32;
+        set(&mut w, 0, st as i32, &[id]);
+    }
+    let cmd = w.unit(w.players[0].commander).unwrap();
+    for (s, (x, y)) in [(cmd, (cx - 6, cy + 4))] {
+        w.units.x[s] = x * TILE;
+        w.units.y[s] = y * TILE;
+        w.units.px[s] = x * TILE;
+        w.units.py[s] = y * TILE;
+    }
+    w.units.hp[front] = 1_000_000;
+    // un char léger à 16 cases du robot de devant
+    let tank = unit(&mut w, U_LIGHT_TANK, 1, cx + 16, cy);
+    w.units.hp[tank] = 1_000_000;
+    // une artillerie (portée 34) à 30 cases d'un robot isolé, loin de là
+    let lone = unit(&mut w, U_LINE_ROBOT, 0, cx - 40, cy - 40);
+    w.units.hp[lone] = 1_000_000;
+    let arty = unit(&mut w, U_ARTILLERY, 1, cx - 10, cy - 40);
+    w.units.hp[arty] = 1_000_000;
+    let start: Vec<(usize, i32, i32)> = mates.iter().map(|&(s, _)| s).chain([cmd, lone]).map(|s| (s, w.units.x[s], w.units.y[s])).collect();
+    for _ in 0..200 {
+        w.step(&[]);
+    }
+    assert!(w.units.hp[lone] < 1_000_000, "l'artillerie tire sur le robot isolé");
+    for (s, x, y) in start {
+        let d = dist(w.units.x[s], w.units.y[s], x, y);
+        assert!(d <= TILE, "{} (posture {}) est resté à sa place : {} cases", udef(w.units.kind[s]).key, unit_stance(&w, s), d / TILE);
+    }
+}
+
+/// Un ordre du joueur annule l'entraide : arrêté pendant qu'il soutient un allié, le robot reste où il est.
+#[test]
+fn an_order_cancels_the_return() {
+    let (mut w, cx, cy) = field();
+    let front = unit(&mut w, U_LINE_ROBOT, 0, cx, cy);
+    let back = unit(&mut w, U_LINE_ROBOT, 0, cx - 8, cy);
+    w.units.hp[front] = 1_000_000;
+    let tank = unit(&mut w, U_LIGHT_TANK, 1, cx + 16, cy);
+    w.units.hp[tank] = 1_000_000;
+    let x0 = w.units.x[back];
+    for _ in 0..100 {
+        w.step(&[]);
+    }
+    assert!(w.units.x[back] > x0 + 2 * TILE, "il est parti soutenir le robot de devant");
+    let id = w.unit_id(back) as i32;
+    order(&mut w, 0, O_STOP, &[1, id]);
+    w.units.hp[tank] = 1;
+    for _ in 0..200 {
+        w.step(&[]);
+    }
+    assert!(w.units.x[back] > x0 + 2 * TILE, "arrêté, il ne revient pas : {} cases de sa place d'avant", (w.units.x[back] - x0) / TILE);
+}

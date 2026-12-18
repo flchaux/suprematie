@@ -202,6 +202,10 @@ pub fn pop_order(w: &mut World, s: usize) {
 pub fn clear_orders(w: &mut World, s: usize) {
     clear_goal(w, s);
     let c = &mut w.units.cold[s];
+    // (entraide en cours : la place où revenir est oubliée ; Tenir la position garde la sienne)
+    if c.stance & crate::postures::STANCE_MASK != crate::postures::STANCE_HOLD {
+        c.post = [crate::postures::NO_POST, 0];
+    }
     c.orders.clear();
     c.stuck = 0;
     c.noprog = 0;
@@ -853,8 +857,7 @@ fn run_order(w: &mut World, s: usize) -> u32 {
         return prey;
     }
     let Some(&o) = w.units.cold[s].orders.first() else {
-        idle(w, s);
-        return NONE;
+        return idle(w, s);
     };
     // Tenir la position : sa place sera là où s'achèvent ses ordres
     crate::postures::leave_post(w, s);
@@ -1426,7 +1429,8 @@ fn run_order(w: &mut World, s: usize) -> u32 {
     }
 }
 
-fn idle(w: &mut World, s: usize) {
+/// Unité sans ordre. Renvoie la cible imposée aux armes (entraide, postures.rs), ou NONE.
+fn idle(w: &mut World, s: usize) -> u32 {
     let kind = w.units.kind[s];
     if w.units.cold[s].stance & crate::postures::STANCE_MASK == crate::postures::STANCE_HOLD && !fixed_wing(kind) {
         crate::postures::hold_post(w, s);
@@ -1438,7 +1442,10 @@ fn idle(w: &mut World, s: usize) {
         let vx = (w.trig.cos(a) as i64 * sp as i64 / 16384) as i32;
         let vy = (w.trig.sin(a) as i64 * sp as i64 / 16384) as i32;
         try_move(w, s, vx, vy);
+    } else {
+        return crate::postures::help(w, s);
     }
+    NONE
 }
 
 /// Recul d'une unité trop près de sa cible (tx, ty) pour sa portée minimale `min` (sous-unités ; `range` : sa portée) :
