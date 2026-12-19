@@ -130,8 +130,10 @@ fn the_table_of_upgrades_is_sound() {
             // le Gardian : un quatrième emplacement, ses épaules, trois armes au choix qui s'ajoutent à la sienne
             assert!(per.len() == 4 && per.iter().all(|n| (2..=3).contains(n)), "{} : {per:?}", u.key);
         } else if k == U_CITE {
-            // évolutions de la Cité : deux paliers par emplacement (défense, capteurs, structure)
-            assert_eq!(per, [2, 2, 2], "{}", u.key);
+            // évolutions de la Cité : deux paliers par emplacement (défense, capteurs, structure), puis les six dalles
+            // d'extension, enchaînées, sans effet de la table (`fitted` ne lit que trois emplacements ; voir
+            // legataires::stage)
+            assert_eq!(per, [2, 2, 2, 6], "{}", u.key);
         } else if k == U_SHIELD_CART {
             // émetteur : trois paliers ou la bulle réfléchissante ; accumulateurs : trois paliers ; régénérateurs : deux
             assert_eq!(per, [4, 3, 2], "{}", u.key);

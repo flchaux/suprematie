@@ -532,6 +532,7 @@ export const LEGAT_BUILDINGS = {
 /** Unités des Légataires (assets/models/legataires.ts). */
 export const LEGAT_UNITS = {
   cite: "a compact hexagonal sci-fi city of light silvery-grey metal: seven hexagonal platforms fitted together, a tall tiered central spire with pale blue glass bands and glowing cyan rings surrounded by six slender needles, three tall glass-banded towers and three domed halls on the outer platforms, high curved skybridges, glowing cyan seams",
+  cite_vol: "the same hexagonal sci-fi city of light silvery-grey metal seen flying: long thin skybridge branches, a tall glass spire with glowing cyan rings, glowing cyan antigravity emitters under its hull, a faint shimmer of air below it",
   l_collector: "a small antigravity saucer drone of light silvery-grey metal with a pale blue glass dome on top, a ring of small glowing cyan portholes on its rim, a thin steel-blue rim, three glowing cyan antigravity discs and a beam emitter underneath",
   l_pointe: "a small wingless antigravity fighter shaped like a spearhead of light silvery-grey metal, a pale blue glass canopy, two thin forward emitter prongs with glowing cyan tips, a floating ring around its rear and a glowing cyan disc at the back",
   l_navette: "a small boxy research shuttle of light silvery-grey metal with rounded edges, a large sloped pale blue windshield, a flat rear ramp, two long rounded antigravity pods on its flanks with glowing cyan rings, glowing cyan discs underneath",

@@ -876,10 +876,11 @@ const sizedCache = new WeakMap<Model, Map<number, BuiltModel>>();
 export const BIG_UNIT = 1.4;
 
 /**
- * Unités dessinées plus grandes que leur rayon : le ver-gouffre, presque tout entier sous terre (seule sa partie
- * visible compte pour les collisions) ; le tripode, dont seuls les pieds touchent le sol.
+ * Unités dessinées à une autre taille que leur rayon : le ver-gouffre, presque tout entier sous terre (seule sa partie
+ * visible compte pour les collisions) ; le tripode, dont seuls les pieds touchent le sol ; la Cité des Légataires,
+ * dont les branches passent au-dessus de ce qui l'entoure ; leur collecteur, petite soucoupe au rayon de collision large.
  */
-const LOOK_SCALE: Record<string, number> = { chasm_worm: 2.2, tripod: 1.6 };
+const LOOK_SCALE: Record<string, number> = { chasm_worm: 2.2, tripod: 1.6, cite: 1.2, cite_vol: 1.2, l_collector: 0.55 };
 
 /**
  * Taille d'une unité en jeu (cases) : la plus grande dimension au sol de son modèle mis à l'échelle. Un œuf garde

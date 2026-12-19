@@ -1143,6 +1143,9 @@ pub const U_CITE: u16 = 135;
 pub const U_L_COLLECTOR: u16 = 136;
 pub const U_L_POINTE: u16 = 137;
 pub const U_L_NAVETTE: u16 = 138;
+/// La Cité en vol (Légataires) : la même unité que `U_CITE`, qui change de sorte en décollant et en se posant (voir
+/// legataires.rs). Volante : seuls l'antiaérien et les avions la touchent ; elle passe au-dessus de tout.
+pub const U_CITE_VOL: u16 = 139;
 
 // ---------- Bâtiments ----------
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1560,7 +1563,7 @@ pub const BUILDINGS: [BuildingDef; 101] = [
     // la Sylve devient ce bâtiment en s'enracinant (voir sylve.rs)
     BuildingDef { key: "sylvan_root", name: "Sylve enracinée", size: (3, 3), hp: 24000, build: 1, class: BClass::Factory, factory: FactoryKind::Land, supply: 2, connect: 8, vision: 30, race: RACE_SOUCHE, ..BD },
     // Légataires : hangars de la Cité posée (son emprise au sol ; ses coups vont à la Cité, voir legataires.rs)
-    BuildingDef { key: "cite_dock", name: "Hangars de la Cité", size: (4, 4), hp: 12000, build: 1, class: BClass::Factory, factory: FactoryKind::Air, vision: 30, race: RACE_LEGAT, ..BD },
+    BuildingDef { key: "cite_dock", name: "Hangars de la Cité", size: (6, 6), hp: 12000, build: 1, class: BClass::Factory, factory: FactoryKind::Air, vision: 30, race: RACE_LEGAT, ..BD },
 ];
 
 /// Rayon d'action d'une base de robots (cases) et nombre de robots par base.
@@ -1809,7 +1812,7 @@ pub const JAM_RADIUS: i32 = 12;
 /// intercepteurs embarqués au plus par porte-avions
 pub const CARRIER_WING: u16 = 6;
 
-pub static UNITS: [UnitDef; 139] = [
+pub static UNITS: [UnitDef; 140] = [
     UnitDef { key: "commander", name: "Robot de commandement", hp: 12000, speed: 34, radius: 180, weapons: &[0], vision: 26, factory: FactoryKind::None, build_power: 20, drones: 4, supply: 30, hold: 100, tier: 0, commander: true, ..UD },
     UnitDef { key: "eng1", name: "Drone ingénieur", layer: Layer::Hover, hp: 300, speed: 40, radius: 100, cost: &[(IRON_PLATE, 6), (GEAR, 2), (CIRCUIT, 2)], build: 6, tech: 2, build_power: 10, drones: 2, supply: 25, hold: 40, altitude: 160, ..UD },
     UnitDef { key: "eng3", name: "Drone ingénieur avancé", layer: Layer::Hover, hp: 700, speed: 45, radius: 110, cost: &[(STEEL, 5), (CIRCUIT, 4), (ENGINE, 2)], build: 10, tech: 10, build_power: 25, drones: 3, supply: 35, hold: 80, tier: 3, altitude: 170, ..UD },
@@ -2000,10 +2003,11 @@ pub static UNITS: [UnitDef; 139] = [
     UnitDef { key: "chimera", name: "Chimère", hp: 12000, speed: 24, radius: 460, weapons: &[W_CHIM_BITE], vision: 28, build: 0, tech: T_S_CHIMERAS, factory: FactoryKind::None, tier: 6, bio: true, race: RACE_SOUCHE, ..UD },
     UnitDef { key: "chimera_cocoon", name: "Cocon de Chimère", hp: 5000, speed: 0, radius: 480, vision: 6, factory: FactoryKind::None, tier: 0, bio: true, race: RACE_SOUCHE, ..UD },
     // Légataires (voir legataires.rs) : la Cité, commandant et seule base ; le collecteur, sans arme ; la Pointe, chasseur léger
-    UnitDef { key: "cite", name: "Cité", layer: Layer::Hover, hp: 12000, speed: 20, radius: 512, weapons: &[35, 34], vision: 32, radar: 40, factory: FactoryKind::None, build: 1, shield_r: 6, shield_hp: 4000, tier: 0, commander: true, race: RACE_LEGAT, ..UD },
+    UnitDef { key: "cite", name: "Cité", layer: Layer::Hover, hp: 12000, speed: 20, radius: 768, weapons: &[35, 34], vision: 32, radar: 40, factory: FactoryKind::None, build: 1, shield_r: 6, shield_hp: 4000, tier: 0, commander: true, race: RACE_LEGAT, ..UD },
     UnitDef { key: "l_collector", name: "Collecteur", layer: Layer::Air, hp: 250, speed: 60, radius: 150, vision: 16, cost: &[(MASSE, 30), (ENERGIE, 20)], build: 8, factory: FactoryKind::Air, hold: 200, tier: 1, altitude: 2048, race: RACE_LEGAT, ..UD },
     UnitDef { key: "l_pointe", name: "Pointe", layer: Layer::Air, hp: 500, speed: 120, radius: 140, weapons: &[15, 2], vision: 22, cost: &[(MASSE, 45), (ENERGIE, 60)], build: 12, factory: FactoryKind::Air, tier: 1, altitude: 2816, race: RACE_LEGAT, ..UD },
     UnitDef { key: "l_navette", name: "Navette de recherche", layer: Layer::Air, hp: 700, speed: 90, radius: 170, vision: 30, radar: 36, cost: &[(MASSE, 40), (ENERGIE, 90)], build: 16, factory: FactoryKind::Air, tier: 1, altitude: 2304, race: RACE_LEGAT, ..UD },
+    UnitDef { key: "cite_vol", name: "Cité en vol", layer: Layer::Air, hp: 12000, speed: 20, radius: 768, weapons: &[35, 34], vision: 32, radar: 40, factory: FactoryKind::None, build: 1, shield_r: 6, shield_hp: 4000, tier: 0, commander: true, altitude: 1536, race: RACE_LEGAT, ..UD },
 ];
 
 /// Vitesse d'une unité en sous-unités par tick.

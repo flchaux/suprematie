@@ -70,11 +70,11 @@ describe("races", () => {
     expect([g.players[1].eauNeed, g.players[1].eauSupply, g.players[1].eauDry]).toEqual([0, 4800, 0]);
     expect([g.players[0].eauSupply, g.players[2].eauSupply]).toEqual([0, 0]);
     expect(parseBotDump(s.botDump()).players[1].eauSupply).toBe(4800);
-    // commandants : robot, Reine, Arche, Cité
+    // commandants : robot, Reine, Arche, Cité (posée ou en vol)
     const kinds = f.players.map((p) => p.commander);
     expect(kinds.every((id) => id > 0)).toBe(true);
     const keys = new Set(data.units.filter((u) => u.commander).map((u) => u.key));
-    expect(keys).toEqual(new Set(["commander", "queen", "ark", "cite"]));
+    expect(keys).toEqual(new Set(["commander", "queen", "ark", "cite", "cite_vol"]));
   });
 
   it("Transhumants : une amélioration s'installe sur l'Arche et apparaît dans le tampon de rendu", async () => {

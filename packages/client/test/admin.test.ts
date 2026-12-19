@@ -17,8 +17,8 @@ describe("menu d'administration", () => {
     const all = groups.flatMap((g) => g.kinds);
     expect(new Set(all).size).toBe(all.length);
     expect(all.length).toBe(data.units.filter(adminSpawnable).length);
-    // pas d'œuf, de chrysalide, de tourelle ni de remorque d'Arche, ni de voiture de train
-    for (const k of ["egg_s", "chrysalis", "turret_gun", "ark_car", "armored_loco", "gun_wagon"]) expect(all.map(key)).not.toContain(k);
+    // pas d'œuf, de chrysalide, de tourelle ni de remorque d'Arche, ni de voiture de train, ni de Cité en vol
+    for (const k of ["egg_s", "chrysalis", "turret_gun", "ark_car", "armored_loco", "gun_wagon", "cite_vol"]) expect(all.map(key)).not.toContain(k);
     const ind = groups[0].kinds.map(key);
     expect(ind[0]).toBe("commander");
     expect(ind).toContain("light_tank");

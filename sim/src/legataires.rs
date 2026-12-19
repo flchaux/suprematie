@@ -12,6 +12,16 @@
 //!   soute (200), puis la collecte attend. Les gisements s'épuisent comme pour les autres races (`gisements`, `puits`).
 //! - Les hangars se paient sur le compte : l'usine prend dans le compte ce que sa file demande (`feed_factory`), rend
 //!   au compte ce qu'elle n'utilise plus (`buildings::factory_trim`), et fabrique sans électricité.
+//! - Vol (ordre « Déployer », `toggle`) : posée, la Cité fait trembler le sol LIFT_TICKS (10 s), puis décolle : ses
+//!   hangars disparaissent (leur file est rendue au compte) et elle devient la Cité en vol (`U_CITE_VOL`, volante :
+//!   antiaérien et avions seulement). En vol, elle paie FLY_E énergie par seconde ; sans réserve, elle vole à
+//!   demi-vitesse (`fly_speed`). « Déployer » en vol : elle se pose en LAND_TICKS (10 s), immobile, là où ses hangars
+//!   trouvent leur place (`base_spot`) ; sans place, elle reste en l'air (EV_CITE_NO_LAND).
+//! - Extensions : les six paliers de l'emplacement `SLOT_CITE_EXT` de ses évolutions (`stage`) ajoutent chacun une
+//!   dalle au bout d'une branche, dans l'ordre 0, 3, 1, 4, 2, 5 : deux de hangars (fabrication +25 % chacune), deux
+//!   de défense (bulle +1 case et +1 500 points), deux de savoir (cœur +5 E/s, réserve d'énergie +1 000). Toute dalle
+//!   donne 1 500 PV et 250 de réserve de masse. Elles se paient et se construisent comme les autres évolutions,
+//!   Cité posée seulement.
 
 use crate::ancrage::Ref;
 use crate::buildings;
@@ -20,7 +30,7 @@ use crate::fixed::{dist2, TILE};
 use crate::world::*;
 
 /// Emprise de la Cité posée : BASE × BASE cases, centrée sur elle.
-pub const BASE: i32 = 4;
+pub const BASE: i32 = 6;
 /// Énergie produite par le cœur de la Cité (par seconde), et par chaque EPPZ capturé.
 pub const CORE_E: i32 = 20;
 pub const EPPZ_E: i32 = 40;
@@ -44,6 +54,26 @@ const HYDRO_PER_DRAW: u32 = 12;
 const CRYSTAL_PER_DRAW: u32 = 40;
 /// Soute du collecteur vidée vers la Cité à portée : unités par tick.
 const BEAM_FLOW: u16 = 2;
+/// Décollage (le sol tremble) et atterrissage : 10 s chacun.
+pub const LIFT_TICKS: u16 = 200;
+pub const LAND_TICKS: u16 = 200;
+/// Énergie payée par seconde de vol.
+pub const FLY_E: i32 = 30;
+/// Phases de vol de la Cité (`Cite::phase`).
+pub const PH_LANDED: u8 = 0;
+pub const PH_LIFTING: u8 = 1;
+pub const PH_FLYING: u8 = 2;
+pub const PH_LANDING: u8 = 3;
+/// Cité ne trouvant pas où se poser : (joueur, x, y) en sous-unités.
+pub const EV_CITE_NO_LAND: i32 = 126;
+/// Effets d'une dalle d'extension : points de vie (‰ des PV de base), réserve de masse ; hangars, défense, savoir.
+const DALLE_HP: i32 = 125;
+const DALLE_MASSE: i32 = 250;
+const HANGAR_PCT: u32 = 25;
+const DEF_R: i32 = 1;
+const DEF_HP: i32 = 1500;
+const SAVOIR_E: i32 = 5;
+const SAVOIR_CAP: i32 = 1000;
 
 /// État d'une Cité (par Cité, rangé par case d'unité croissante).
 #[derive(Clone, Default, Debug)]
@@ -54,13 +84,22 @@ pub struct Cite {
     /// coin de son emprise (cases)
     pub bx: i32,
     pub by: i32,
+    /// phase de vol (PH_…) et ticks restants du décollage ou de l'atterrissage
+    pub phase: u8,
+    pub timer: u16,
 }
-crate::ser_struct!(Cite { unit, dock, bx, by });
+crate::ser_struct!(Cite { unit, dock, bx, by; since 45: phase, timer });
 
 /// Joueur de la race.
 #[inline]
 pub fn is_legat(w: &World, p: u8) -> bool {
     w.players.get(p as usize).is_some_and(|pl| pl.race == RACE_LEGAT)
+}
+
+/// La Cité, posée ou en vol.
+#[inline]
+pub fn is_cite(kind: u16) -> bool {
+    kind == U_CITE || kind == U_CITE_VOL
 }
 
 #[inline]
@@ -101,20 +140,65 @@ pub fn landed_cite(w: &World, p: u8) -> Option<usize> {
     held(w, s).then_some(s)
 }
 
-/// Plafond du compte pour `it`.
-#[inline]
-pub fn cap(it: u8) -> i32 {
-    if it == MASSE {
-        CAP_MASSE
+/// Dalles d'extension de la Cité de mods `mods` (0 à 6 : le palier de l'emplacement `SLOT_CITE_EXT`).
+pub fn stage_of(mods: u64) -> i32 {
+    use crate::ameliorations::*;
+    match at(mods, SLOT_CITE_EXT) {
+        m @ M_CITE_EXT1..=M_CITE_EXT6 => (m - M_CITE_EXT1 + 1) as i32,
+        _ => 0,
+    }
+}
+
+/// Dalles d'extension de la Cité du joueur `p` (0 sans Cité).
+pub fn stage(w: &World, p: u8) -> i32 {
+    w.players.get(p as usize).and_then(|pl| w.unit(pl.commander)).filter(|&s| is_cite(w.units.kind[s])).map_or(0, |s| stage_of(w.units.cold[s].mods))
+}
+
+/// Dalles de chaque quartier pour `n` dalles (ordre des branches 0, 3, 1, 4, 2, 5) : hangars, défense, savoir.
+pub fn quarters(n: i32) -> (i32, i32, i32) {
+    (n.min(2), (n - 2).clamp(0, 2), (n - 4).clamp(0, 2))
+}
+
+/// Points de vie de la Cité (‰) : 1 500 de plus par dalle d'extension.
+pub fn hp_mult(w: &World, p: u8, kind: u16) -> i32 {
+    if is_cite(kind) {
+        1000 + DALLE_HP * stage(w, p)
     } else {
-        CAP_ENERGIE
+        1000
+    }
+}
+
+/// Bulle de la Cité `s` (rayon en cases, points) : celle de ses évolutions, plus les dalles de défense.
+pub fn shield(w: &World, s: usize, base: (i32, i32)) -> (i32, i32) {
+    let (_, d, _) = quarters(stage_of(w.units.cold[s].mods));
+    (base.0 + DEF_R * d, base.1 + DEF_HP * d)
+}
+
+/// Vitesse de fabrication des hangars du joueur `p` (%) : +25 % par dalle de hangars.
+pub fn hangar_pct(w: &World, p: u8) -> u32 {
+    100 + HANGAR_PCT * quarters(stage(w, p)).0 as u32
+}
+
+/// Énergie produite par seconde par le cœur de la Cité du joueur `p` (EPPZ et dalles de savoir comprises).
+pub fn core_e(w: &World, p: u8) -> i32 {
+    CORE_E + EPPZ_E * w.players[p as usize].eppz as i32 + SAVOIR_E * quarters(stage(w, p)).2
+}
+
+/// Plafond du compte du joueur `p` pour `it` (dalles d'extension comprises).
+pub fn cap(w: &World, p: u8, it: u8) -> i32 {
+    let n = stage(w, p);
+    if it == MASSE {
+        CAP_MASSE + DALLE_MASSE * n
+    } else {
+        CAP_ENERGIE + SAVOIR_CAP * quarters(n).2
     }
 }
 
 /// Ajoute au plus `n` unités de `it` au compte du joueur `p` (dans la limite du plafond) ; renvoie ce qui est entré.
 pub fn credit(w: &mut World, p: u8, it: u8, n: i32) -> i32 {
+    let room = cap(w, p, it);
     let pl = &mut w.players[p as usize];
-    let room = (cap(it) - pl.purse[it as usize]).max(0);
+    let room = (room - pl.purse[it as usize]).max(0);
     let n = n.min(room).max(0);
     pl.purse[it as usize] += n;
     pl.produced[it as usize] += n as u32;
@@ -379,18 +463,19 @@ pub fn update(w: &mut World) {
     }
     let mut k = 0;
     while k < w.cites.len() {
-        let Some(s) = w.unit(w.cites[k].unit).filter(|&s| w.units.alive[s] && w.units.kind[s] == U_CITE) else {
+        let Some(s) = w.unit(w.cites[k].unit).filter(|&s| w.units.alive[s] && is_cite(w.units.kind[s])) else {
             if let Some(b) = w.building(w.cites[k].dock.0) {
                 buildings::remove_building(w, b, false);
             }
             w.cites.remove(k);
             continue;
         };
+        let p = w.units.owner[s];
         if w.tick.is_multiple_of(20) {
-            let p = w.units.owner[s];
-            let e = CORE_E + EPPZ_E * w.players[p as usize].eppz as i32;
+            let e = core_e(w, p);
             credit(w, p, ENERGIE, e);
         }
+        flight(w, k, s);
         k += 1;
     }
 }
@@ -398,7 +483,7 @@ pub fn update(w: &mut World) {
 /// Après la lecture d'une sauvegarde : état des Cités manquant (aucune sauvegarde n'en a sans état ; par sûreté).
 pub fn rebuild(w: &mut World) {
     for s in 0..w.units.alive.len() {
-        if w.units.alive[s] && w.units.kind[s] == U_CITE && cite_of(w, s).is_none() {
+        if w.units.alive[s] && is_cite(w.units.kind[s]) && cite_of(w, s).is_none() {
             cite_added(w, s);
         }
     }
@@ -407,7 +492,7 @@ pub fn rebuild(w: &mut World) {
 pub fn hash_into(w: &World, h: &mut crate::ser::Hasher) {
     for c in &w.cites {
         h.add(c.unit as u64 | (c.dock.0 as u64) << 32);
-        h.add((c.bx as u32 as u64) | (c.by as u32 as u64) << 32);
+        h.add((c.bx as u32 as u64) | (c.by as u32 as u64) << 32 | (c.phase as u64) << 40 | (c.timer as u64) << 48);
     }
     for p in &w.players {
         if p.race == RACE_LEGAT {
@@ -416,17 +501,138 @@ pub fn hash_into(w: &World, h: &mut crate::ser::Hasher) {
     }
 }
 
-/// Fiche de la Cité pour l'interface (JSON) : compte, plafonds, revenu du cœur, état.
+/// Fiche de la Cité pour l'interface (JSON) : compte, plafonds, revenu du cœur, état, phase de vol (PH_…) et ticks
+/// qu'il lui reste, coût du vol par seconde, dalles d'extension.
 pub fn info(w: &World, s: usize) -> String {
-    let p = w.units.owner[s] as usize;
-    let pl = &w.players[p];
+    let p = w.units.owner[s];
+    let pl = &w.players[p as usize];
+    let (phase, left) = cite_of(w, s).map_or((PH_LANDED, 0), |i| (w.cites[i].phase, w.cites[i].timer));
     format!(
-        "{{\"masse\":{},\"energie\":{},\"capMasse\":{},\"capEnergie\":{},\"core\":{},\"landed\":{}}}",
+        "{{\"masse\":{},\"energie\":{},\"capMasse\":{},\"capEnergie\":{},\"core\":{},\"landed\":{},\"phase\":{},\"left\":{},\"flyE\":{},\"stage\":{}}}",
         pl.purse[MASSE as usize],
         pl.purse[ENERGIE as usize],
-        CAP_MASSE,
-        CAP_ENERGIE,
-        CORE_E + EPPZ_E * pl.eppz as i32,
-        held(w, s)
+        cap(w, p, MASSE),
+        cap(w, p, ENERGIE),
+        core_e(w, p),
+        held(w, s),
+        phase,
+        left,
+        FLY_E,
+        stage_of(w.units.cold[s].mods)
     )
+}
+
+/// Ordre « Déployer » sur la Cité `s` : posée, elle commence à décoller (le sol tremble) ; en vol, elle commence à se
+/// poser, s'il y a la place. Un second ordre pendant le décollage ou l'atterrissage l'annule.
+pub fn toggle(w: &mut World, s: usize) {
+    if cite_of(w, s).is_none() {
+        cite_added(w, s);
+    }
+    let Some(i) = cite_of(w, s) else { return };
+    match w.cites[i].phase {
+        PH_LANDED if held(w, s) => {
+            w.cites[i].phase = PH_LIFTING;
+            w.cites[i].timer = LIFT_TICKS;
+        }
+        PH_LIFTING => {
+            w.cites[i].phase = PH_LANDED;
+            w.cites[i].timer = 0;
+        }
+        PH_FLYING => {
+            if base_spot(w, s).is_some() {
+                crate::units::clear_orders(w, s);
+                crate::units::clear_goal(w, s);
+                w.cites[i].phase = PH_LANDING;
+                w.cites[i].timer = LAND_TICKS;
+            } else {
+                let (x, y, o) = (w.units.x[s], w.units.y[s], w.units.owner[s]);
+                w.ev(EV_CITE_NO_LAND, o as i32, x, y, 0);
+            }
+        }
+        PH_LANDING => {
+            w.cites[i].phase = PH_FLYING;
+            w.cites[i].timer = 0;
+        }
+        _ => {}
+    }
+}
+
+/// Phase de vol de la Cité `s` (PH_LANDED si ce n'est pas une Cité).
+pub fn phase(w: &World, s: usize) -> u8 {
+    if !is_cite(w.units.kind[s]) {
+        return PH_LANDED;
+    }
+    cite_of(w, s).map_or(PH_LANDED, |i| w.cites[i].phase)
+}
+
+/// Vitesse de la Cité en vol : la moitié sans réserve d'énergie pour payer le vol.
+pub fn fly_speed(w: &World, s: usize, base: i32) -> i32 {
+    if w.players[w.units.owner[s] as usize].purse[ENERGIE as usize] < FLY_E {
+        base / 2
+    } else {
+        base
+    }
+}
+
+/// Un tick de vol de la Cité `s` (état `k` de `World::cites`) : décollage, prix du vol, atterrissage.
+fn flight(w: &mut World, k: usize, s: usize) {
+    match w.cites[k].phase {
+        PH_LIFTING => {
+            if !held(w, s) {
+                w.cites[k].phase = PH_LANDED;
+                return;
+            }
+            w.cites[k].timer = w.cites[k].timer.saturating_sub(1);
+            if w.cites[k].timer == 0 {
+                take_off(w, k, s);
+            }
+        }
+        PH_FLYING => {
+            if w.tick.is_multiple_of(20) {
+                let pl = &mut w.players[w.units.owner[s] as usize];
+                let n = pl.purse[ENERGIE as usize].min(FLY_E);
+                pl.purse[ENERGIE as usize] -= n;
+                pl.consumed[ENERGIE as usize] += n as u32;
+            }
+        }
+        PH_LANDING => {
+            w.units.cold[s].orders.clear();
+            crate::units::clear_goal(w, s);
+            w.cites[k].timer = w.cites[k].timer.saturating_sub(1);
+            if w.cites[k].timer == 0 {
+                w.units.kind[s] = U_CITE;
+                if land(w, s) {
+                    w.cites[k].phase = PH_LANDED;
+                } else {
+                    w.units.kind[s] = U_CITE_VOL;
+                    w.cites[k].phase = PH_FLYING;
+                    let (x, y, o) = (w.units.x[s], w.units.y[s], w.units.owner[s]);
+                    w.ev(EV_CITE_NO_LAND, o as i32, x, y, 0);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// La Cité `s` décolle : ses hangars disparaissent (ce qu'ils avaient pris au compte y retourne, leur file est perdue)
+/// et elle devient la Cité en vol.
+fn take_off(w: &mut World, k: usize, s: usize) {
+    if let Some(b) = w.building(w.cites[k].dock.0) {
+        let owner = w.buildings[b].owner;
+        w.buildings[b].queue.clear();
+        for it in [MASSE, ENERGIE] {
+            let n = w.buildings[b].stash.get_mut(it as usize).map_or(0, std::mem::take);
+            if n > 0 {
+                refund(w, owner, it, n as i32);
+            }
+        }
+        buildings::remove_building(w, b, false);
+    }
+    let c = &mut w.cites[k];
+    c.dock = Ref::default();
+    c.phase = PH_FLYING;
+    c.timer = 0;
+    w.units.kind[s] = U_CITE_VOL;
+    w.units.cold[s].orders.clear();
 }

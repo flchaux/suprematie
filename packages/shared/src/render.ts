@@ -124,6 +124,9 @@ export const EV = {
   HORDE_RETREAT: 124,
   /** l'Arche ne trouve pas la place de sa base pour s'ancrer (sim/src/ancrage.rs) : (joueur, x, y, 0) */
   ANCHOR_FAILED: 125,
+  /** la Cité des Légataires ne trouve pas la place de se poser (sim/src/legataires.rs) : (joueur, x, y, 0) ; elle reste
+   * en vol */
+  CITE_NO_LAND: 126,
   /** mine IEM qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine) */
   EMP: 112,
   /** mine à charge creuse qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine) ; l'explosion

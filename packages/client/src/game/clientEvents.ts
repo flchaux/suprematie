@@ -256,6 +256,12 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
           sfx.error();
         }
         break;
+      case EV.CITE_NO_LAND:
+        if (a === ui.me) {
+          pushMessage("Cité : pas la place de se poser ici (6 × 6 cases libres sous elle). Elle reste en vol", "alert");
+          sfx.error();
+        }
+        break;
       case EV.ANCHOR_FAILED:
         if (a === ui.me) {
           pushMessage("Arche : pas la place de se déployer ici (4 × 4 cases libres et plates sous elle)", "alert");

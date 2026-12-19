@@ -7,7 +7,8 @@
 // La Cité : un cœur hexagonal portant une haute flèche à étages, six longues branches qui partent de ses côtés et, au bout
 // de chacune, une dalle hexagonale : trois portent une tour vitrée basse, trois un hall à coupole. Ses évolutions
 // (ameliorations/table.rs, emplacements défense, capteurs, structure) ajoutent des pièces sur ces sections, sans en
-// ajouter : pivots « si:clé#fixe_… ».
+// ajouter : pivots « si:clé#fixe_… ». Ses extensions (même table, emplacement « extensions ») la font grandir d'une
+// passerelle et d'une dalle au bout d'une branche par palier.
 // Repère : +x à droite, +y en haut, +z vers l'avant ; le jeu met chaque modèle à la taille de son unité ou de son emprise.
 import type { Model, Part } from "./types.ts";
 
@@ -113,6 +114,87 @@ function pavillon(z: number, sx: number): Part[] {
 
 /** Sommet des trois tours vitrées (canon contre le sol, tiré par chacune à son tour). */
 const TOURS: [number, number, number][] = [30, 150, 270].map((a) => [BOUT * Math.sin((a * Math.PI) / 180), DALLE_Y + 0.62, BOUT * Math.cos((a * Math.PI) / 180)]);
+
+/**
+ * Extensions (ameliorations/table.rs, emplacement « extensions », paliers 1 à 6 en chaîne) : chaque palier prolonge une
+ * branche d'une passerelle et d'une dalle de plus, dans l'ordre avant, arrière, droite, gauche, puis les deux dernières.
+ * Le palier n montre les dalles 1 à n : la dalle k se voit dès le palier k (pivot « si:cite_extk+…+cite_ext6 »).
+ * Quartiers : hangars (dalles 1 et 2), défense (3 et 4), savoir (5 et 6).
+ */
+const EXT_L = 0.85;
+const EXT_R = 0.5;
+const EXT = BOUT + DALLE_R * COS30 + EXT_L + EXT_R * COS30;
+const EXT_MI = BOUT + DALLE_R * COS30 + EXT_L / 2;
+/** Angle (degrés autour de l'axe) de la branche prolongée par chaque palier d'extension. */
+const EXT_ANGLES = [30, 210, 90, 270, 150, 330];
+
+/** Aire de pose des hangars d'une dalle d'extension : plateau, balisage, hangar vitré à l'arrière. */
+function quartierHangars(z: number, y: number): Part[] {
+  return [
+    { shape: "cylinder", sides: 6, radius: 0.3, radiusTop: 0.29, height: 0.03, pos: [0, y + 0.015, z + 0.06], rot: [0, 30, 0], color: "steel" },
+    { shape: "torus", sides: 6, radius: 0.25, tube: 0.008, pos: [0, y + 0.032, z + 0.06], rot: [0, 30, 0], color: "glow" },
+    { shape: "box", size: [0.03, 0.006, 0.18], pos: [-0.05, y + 0.034, z + 0.06], color: "light", fine: true },
+    { shape: "box", size: [0.03, 0.006, 0.18], pos: [0.05, y + 0.034, z + 0.06], color: "light", fine: true },
+    { shape: "box", size: [0.1, 0.006, 0.03], pos: [0, y + 0.034, z + 0.06], color: "light", fine: true },
+    ...cercle({ shape: "sphere", radius: 0.012, color: "amber", fine: true }, 6, 0.33, y + 0.03, z + 0.06, 30),
+    { shape: "box", size: [0.42, 0.13, 0.14], pos: [0, y + 0.065, z - 0.3], bevel: 0.02, color: "light" },
+    { shape: "box", size: [0.36, 0.07, 0.006], pos: [0, y + 0.07, z - 0.228], color: "vitre" },
+    { shape: "box", size: [0.38, 0.012, 0.02], pos: [0, y + 0.135, z - 0.23], color: "faction" },
+  ];
+}
+
+/** Tourelle de défense d'une dalle d'extension : fût vitré, tête tournante, deux canons fins. */
+function quartierDefense(z: number, y: number): Part[] {
+  return [
+    { shape: "lathe", sides: 12, pos: [0, y, z], color: "light", profile: [[0, 0], [0.2, 0], [0.19, 0.04], [0.12, 0.08], [0.11, 0.3], [0.15, 0.34], [0.15, 0.4], [0.1, 0.46], [0, 0.47]] },
+    { shape: "cylinder", sides: 12, radius: 0.113, height: 0.16, pos: [0, y + 0.18, z], color: "vitre" },
+    ...facade(0.113, y + 0.18, 0.16, z, 6, 0.08),
+    { shape: "torus", sides: 12, radius: 0.15, tube: 0.008, pos: [0, y + 0.37, z], color: "glow" },
+    { shape: "cylinder", sides: 8, radius: 0.016, height: 0.34, pos: [0.04, y + 0.4, z + 0.2], rot: [90, 0, 0], color: "steel" },
+    { shape: "cylinder", sides: 8, radius: 0.016, height: 0.34, pos: [-0.04, y + 0.4, z + 0.2], rot: [90, 0, 0], color: "steel" },
+    { shape: "sphere", radius: 0.02, pos: [0.04, y + 0.4, z + 0.37], color: "glow", fine: true },
+    { shape: "sphere", radius: 0.02, pos: [-0.04, y + 0.4, z + 0.37], color: "glow", fine: true },
+    ...cercle({ shape: "box", size: [0.08, 0.05, 0.03], color: "steel", fine: true }, 3, 0.36, y + 0.025, z, 60),
+  ];
+}
+
+/** Laboratoire d'une dalle d'extension : rotonde vitrée, coupole de verre, aiguille à capteur. */
+function quartierSavoir(z: number, y: number): Part[] {
+  return [
+    { shape: "cylinder", sides: 12, radius: 0.27, radiusTop: 0.26, height: 0.05, pos: [0, y + 0.025, z], bevel: 0.01, color: "light" },
+    { shape: "cylinder", sides: 16, radius: 0.2, height: 0.12, pos: [0, y + 0.11, z], color: "vitre" },
+    ...facade(0.2, y + 0.11, 0.12, z, 12, 0.06),
+    { shape: "cylinder", sides: 16, radius: 0.23, radiusTop: 0.21, height: 0.025, pos: [0, y + 0.18, z], color: "light" },
+    { shape: "lathe", sides: 20, pos: [0, y + 0.19, z], color: "vitre", profile: [[0.2, 0], [0.19, 0.06], [0.15, 0.12], [0.08, 0.165], [0, 0.18]] },
+    { shape: "torus", sides: 20, radius: 0.2, tube: 0.007, pos: [0, y + 0.195, z], color: "glow" },
+    { shape: "cylinder", sides: 6, radius: 0.008, height: 0.3, pos: [0, y + 0.52, z], color: "steel", fine: true },
+    { shape: "sphere", radius: 0.02, pos: [0, y + 0.68, z], color: "glow" },
+    ...cercle({ shape: "cylinder", sides: 6, radius: 0.01, height: 0.13, color: "light", fine: true }, 8, 0.25, y + 0.115, z),
+  ];
+}
+
+/** Passerelle et dalle d'extension du palier `n` (1 à 6), au bout de sa branche. */
+function extension(n: number): Part[] {
+  const pivot = `si:${Array.from({ length: 7 - n }, (_, i) => `cite_ext${n + i}`).join("+")}#fixe_ext${n}`;
+  const quartier = n <= 2 ? quartierHangars : n <= 4 ? quartierDefense : quartierSavoir;
+  const parts: Part[] = [
+    { shape: "box", size: [BRANCHE_W * 0.85, 0.045, EXT_L + 0.2], pos: [0, BRANCHE_Y - 0.022, EXT_MI], bevel: 0.01, color: "light" },
+    { shape: "box", size: [0.07, 0.06, EXT_L + 0.1], pos: [0, BRANCHE_Y - 0.075, EXT_MI], color: "steel" },
+    { shape: "box", size: [BRANCHE_W * 0.85 + 0.01, 0.012, EXT_L + 0.2], pos: [0, BRANCHE_Y - 0.032, EXT_MI], color: "faction", fine: true },
+    { shape: "box", size: [0.01, 0.01, EXT_L], pos: [0.085, BRANCHE_Y + 0.002, EXT_MI], color: "glow", fine: true },
+    { shape: "box", size: [0.01, 0.01, EXT_L], pos: [-0.085, BRANCHE_Y + 0.002, EXT_MI], color: "glow", fine: true },
+    { shape: "box", size: [0.006, 0.028, EXT_L + 0.1], pos: [0.112, BRANCHE_Y - 0.028, EXT_MI], color: "vitre", fine: true },
+    { shape: "box", size: [0.006, 0.028, EXT_L + 0.1], pos: [-0.112, BRANCHE_Y - 0.028, EXT_MI], color: "vitre", fine: true },
+    { shape: "cylinder", sides: 6, radius: 0.035, radiusTop: 0.026, height: BRANCHE_Y - 0.1, pos: [0, (BRANCHE_Y - 0.1) / 2, EXT_MI], color: "steel" },
+    ...dalle(EXT, DALLE_Y, EXT_R),
+    { shape: "cone", sides: 6, radius: EXT_R * 0.66, height: 0.09, pos: [0, DALLE_Y - 0.2, EXT], rot: [180, 0, 0], color: "steel" },
+    { shape: "cylinder", sides: 12, radius: 0.08, height: 0.014, pos: [0, DALLE_Y - 0.25, EXT], color: "glow", fine: true },
+    { shape: "cylinder", sides: 6, radius: 0.045, radiusTop: 0.03, height: DALLE_Y - 0.24, pos: [0, (DALLE_Y - 0.24) / 2, EXT], color: "steel" },
+    { shape: "sphere", radius: 0.016, pos: [0, DALLE_Y + 0.02, EXT + EXT_R * 0.9], color: "amber", fine: true },
+    ...quartier(EXT, DALLE_Y),
+  ];
+  return parts.map((p) => autour({ ...p, pivot }, 1, EXT_ANGLES[n - 1]));
+}
 
 const cite: Model = {
   skin: "legat",
@@ -228,6 +310,8 @@ const cite: Model = {
       { shape: "cylinder", sides: 6, radius: 0.07, height: 0.02, pos: [0.32, DALLE_Y + 0.01, BOUT - 0.2], color: "steel" },
       { shape: "cylinder", sides: 6, radius: 0.07, height: 0.02, pos: [-0.32, DALLE_Y + 0.01, BOUT - 0.2], color: "steel" },
     ].map((p): Part => autour({ ...(p as Part), pivot: "si:cite_coque2#fixe_cristaux" })),
+    // Extensions 1 à 6 : une passerelle et une dalle de plus au bout d'une branche, avec son quartier
+    ...[1, 2, 3, 4, 5, 6].flatMap(extension),
   ],
 };
 
@@ -310,7 +394,7 @@ const navette: Model = {
   ],
 };
 
-/** Hangars de la Cité posée (« cite_dock », 4 × 4 cases) : l'aire de pose sous la Cité, ses balises et ses portes. */
+/** Hangars de la Cité posée (« cite_dock », 6 × 6 cases) : l'aire de pose sous la Cité, ses balises et ses portes. */
 const hangars: Model = {
   skin: "legat",
   parts: [
@@ -327,5 +411,5 @@ const hangars: Model = {
   exits: [[[0, 0.2, 0], [0, 0.2, 1.6]]],
 };
 
-export const LEGAT_UNIT_MODELS: Record<string, Model> = { cite, l_collector: collecteur, l_pointe: pointe, l_navette: navette };
+export const LEGAT_UNIT_MODELS: Record<string, Model> = { cite, cite_vol: cite, l_collector: collecteur, l_pointe: pointe, l_navette: navette };
 export const LEGAT_BUILDING_MODELS: Record<string, Model> = { cite_dock: hangars };

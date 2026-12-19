@@ -31,7 +31,7 @@ pub const COMMANDER_CALM: u32 = 200;
 /// Chaque tick, robot de commandement ou Arche : une fois par seconde, hors combat, il regagne seul COMMANDER_REGEN ‰
 /// de ses points de vie, en plus des réparations (ingénieurs, drones, bras réparateurs de l'Arche).
 pub fn commander_regen(w: &mut World, s: usize) {
-    if matches!(w.units.kind[s], U_COMMANDER | U_ARK | U_CITE) && w.tick.is_multiple_of(20) && w.tick.wrapping_sub(w.units.cold[s].hurt_at) >= COMMANDER_CALM {
+    if matches!(w.units.kind[s], U_COMMANDER | U_ARK | U_CITE | U_CITE_VOL) && w.tick.is_multiple_of(20) && w.tick.wrapping_sub(w.units.cold[s].hurt_at) >= COMMANDER_CALM {
         crate::ameliorations::regen(w, s, COMMANDER_REGEN);
     }
 }

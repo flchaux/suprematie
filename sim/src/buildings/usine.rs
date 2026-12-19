@@ -211,9 +211,9 @@ pub(super) fn tick_factory(w: &mut World, b: usize) {
 /// Souche : couvaison, Reine enracinée, semeurs qui aident).
 pub fn factory_rate(w: &mut World, b: usize) -> u32 {
     let owner = w.buildings[b].owner as usize;
-    // hangars de la Cité : sans électricité
+    // hangars de la Cité : sans électricité ; +25 % par dalle de hangars
     if w.buildings[b].def().race == RACE_LEGAT {
-        return 1024 * w.players[owner].build_mult as u32;
+        return 1024 * w.players[owner].build_mult as u32 * crate::legataires::hangar_pct(w, owner as u8) / 100;
     }
     let use_ = power_need(&w.buildings[b]);
     // le combustible reçu en surplus de la file complète le réseau (`use_power_fueled`)

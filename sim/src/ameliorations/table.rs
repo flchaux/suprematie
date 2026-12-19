@@ -41,7 +41,10 @@ pub const SHIELD_SLOTS: [(&str, &str, &str); 3] = [("emitter", "Émetteur", "mod
 
 /// Emplacements de la Cité des Légataires (ses évolutions, voir legataires.rs) : défense (bulle), capteurs (radar et
 /// vision), structure (blindage, réparation).
-pub const CITE_SLOTS: [(&str, &str, &str); 3] = [("defense", "Défense", "mod_shield"), ("sensors", "Capteurs", "mod_radar"), ("structure", "Structure", "mod_plate")];
+pub const CITE_SLOTS: [(&str, &str, &str); 4] = [("defense", "Défense", "mod_shield"), ("sensors", "Capteurs", "mod_radar"), ("structure", "Structure", "mod_plate"), ("extensions", "Extensions", "mod_dalle")];
+/// Emplacement des extensions de la Cité : ses six paliers sont les dalles ajoutées au bout des branches (voir
+/// legataires::stage).
+pub const SLOT_CITE_EXT: u8 = 3;
 
 /// Emplacements d'un porteur (type d'unité ; pour un module : son chenillard).
 pub fn slots(host: u16) -> &'static [(&'static str, &'static str, &'static str)] {
@@ -294,6 +297,9 @@ pub const M_CITE_CAPTEURS1: u8 = 165;
 pub const M_CITE_CAPTEURS2: u8 = 166;
 pub const M_CITE_COQUE1: u8 = 167;
 pub const M_CITE_COQUE2: u8 = 168;
+// extensions de la Cité : une dalle de plus au bout d'une branche par palier (voir legataires::stage)
+pub const M_CITE_EXT1: u8 = 169;
+pub const M_CITE_EXT6: u8 = 174;
 
 /// Valeurs communes à toutes les améliorations (premier palier, sans recherche).
 const MD: ModDef = ModDef {
@@ -337,7 +343,7 @@ macro_rules! md {
 /// Les améliorations ; l'indice est sauvegardé : toute nouvelle amélioration va à la fin. (Un `static` : la table dépasse
 /// la taille au-delà de laquelle Clippy refuse un tableau `const`, copié à chaque usage.)
 #[rustfmt::skip]
-pub static MODS: [ModDef; 169] = [
+pub static MODS: [ModDef; 175] = [
     MD,
     // ----- Arche : armement (remplace le canon d'origine : 120 dégâts par seconde à 24 cases) -----
     md!(U_ARK, SLOT_ARM, "ark_w_siege", "Canon lourd", "mod_gun", T_T_ARMORY, 40, 20, [(STEEL, 24), (GEAR, 12), (AMMO, 6)], "Remplace le canon : 164 dégâts/s en zone, portée 42 cases, pas à moins de 5."),
@@ -521,11 +527,19 @@ pub static MODS: [ModDef; 169] = [
     md!(U_CH_DRILL, SLOT_SPEC, "drill_lava", "Écumoire de lave", "mod_lava_skim", T_T_FITTINGS2, 30, 12, [(STEEL, 10), (COPPER_PLATE, 12), (CIRCUIT, 4)], "Se déploie sur la lave (emprise entière) : fer et cuivre en alternance, sans usure ni épuisement, au double d'un extracteur sur un gisement normal."),
     md!(U_CH_GENERATOR, SLOT_SPEC, "gen_lava", "Échangeur de lave", "mod_lava_heat", T_T_FITTINGS2, 30, 12, [(STEEL, 8), (COPPER_PLATE, 24), (GEAR, 6)], "Se déploie sur la lave (emprise entière) : ne brûle rien et donne une fois et demie sa puissance (900 kW), sans ondulation. Ailleurs, générateur ordinaire."),
     md!(U_T_CART, 0, "cart_lava", "Patins réfractaires", "mod_skids", T_T_FITTINGS2, 10, 4, [(STEEL, 4), (IRON_PLATE, 6)], "Traverse la lave."),
-    // ----- Cité des Légataires : évolutions (bulle d'origine : 10 cases, 4 000 points ; radar 40, vision 32) -----
+    // ----- Cité des Légataires : évolutions (bulle d'origine : 6 cases, 4 000 points ; radar 40, vision 32) -----
     md!(U_CITE, 0, "cite_bulle1", "Émetteurs de bulle", "mod_shield", 0, 30, 0, [(MASSE, 150), (ENERGIE, 300)], "Un émetteur au bout de chaque dalle : bulle de 12 cases, 6 000 points."; shield: (12, 6000)),
     md!(U_CITE, 0, "cite_bulle2", "Grands émetteurs", "mod_shield", 0, 45, 0, [(MASSE, 300), (ENERGIE, 700)], "Anneaux émetteurs sur la flèche : bulle de 14 cases, 9 000 points."; shield: (14, 9000), rank: 2, base: M_CITE_BULLE1),
     md!(U_CITE, 1, "cite_capteurs1", "Réseau d'antennes", "mod_radar", 0, 25, 0, [(MASSE, 100), (ENERGIE, 200)], "Antennes sur les coupoles : radar de 60 cases, vision de 40 cases."; radar: 60, vision: 40),
     md!(U_CITE, 1, "cite_capteurs2", "Observatoire", "mod_radar", 0, 40, 0, [(MASSE, 200), (ENERGIE, 500)], "Couronne de capteurs au sommet de la flèche : radar de 90 cases, vision de 48 cases."; radar: 90, vision: 48, rank: 2, base: M_CITE_CAPTEURS1),
     md!(U_CITE, 2, "cite_coque1", "Blindage des dalles", "mod_plate", 0, 30, 0, [(MASSE, 250), (ENERGIE, 150)], "Plaques sur les bords des dalles et des branches : dégâts subis −15 %."; armor: 15),
     md!(U_CITE, 2, "cite_coque2", "Cristaux réparateurs", "mod_repair", 0, 45, 0, [(MASSE, 350), (ENERGIE, 600)], "Cristaux sur les terrasses : dégâts subis −25 %, la Cité regagne 0,3 % de ses points de vie par seconde."; armor: 25, regen: 3, rank: 2, base: M_CITE_COQUE1),
+    // ----- Cité des Légataires : extensions, une dalle au bout d'une branche par palier (branches 0, 3, 1, 4, 2, 5 :
+    // deux de hangars, deux de défense, deux de savoir ; effets dans legataires.rs, pas dans ces fiches) -----
+    md!(U_CITE, 3, "cite_ext1", "Dalle de hangars", "mod_dalle", 0, 30, 0, [(MASSE, 150), (ENERGIE, 300)], "Une dalle de hangars au bout d'une branche : fabrication +25 %, +1 500 PV, +250 de réserve de masse."),
+    md!(U_CITE, 3, "cite_ext2", "Seconde dalle de hangars", "mod_dalle", 0, 35, 0, [(MASSE, 170), (ENERGIE, 340)], "Une dalle de hangars sur la branche opposée : fabrication +25 % (+50 % en tout), +1 500 PV, +250 de réserve de masse.", 2, M_CITE_EXT1),
+    md!(U_CITE, 3, "cite_ext3", "Dalle de défense", "mod_dalle", 0, 40, 0, [(MASSE, 190), (ENERGIE, 380)], "Une dalle de défense : bulle +1 case et +1 500 points, +1 500 PV, +250 de réserve de masse.", 3, M_CITE_EXT1 + 1),
+    md!(U_CITE, 3, "cite_ext4", "Seconde dalle de défense", "mod_dalle", 0, 45, 0, [(MASSE, 210), (ENERGIE, 420)], "Une dalle de défense sur la branche opposée : bulle +1 case et +1 500 points (+2 et +3 000 en tout), +1 500 PV, +250 de réserve de masse.", 4, M_CITE_EXT1 + 2),
+    md!(U_CITE, 3, "cite_ext5", "Dalle de savoir", "mod_dalle", 0, 50, 0, [(MASSE, 230), (ENERGIE, 460)], "Une dalle de savoir : le cœur produit 5 énergie/s de plus, +1 000 de réserve d'énergie, +1 500 PV, +250 de réserve de masse.", 5, M_CITE_EXT1 + 3),
+    md!(U_CITE, 3, "cite_ext6", "Seconde dalle de savoir", "mod_dalle", 0, 55, 0, [(MASSE, 250), (ENERGIE, 500)], "Une dalle de savoir sur la branche opposée : +5 énergie/s au cœur, +1 000 de réserve d'énergie, +1 500 PV, +250 de réserve de masse.", 6, M_CITE_EXT6 - 1),
 ];

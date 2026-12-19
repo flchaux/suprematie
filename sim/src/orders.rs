@@ -683,6 +683,9 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                     } else if k == U_QUEEN {
                         // Reine de la Souche : elle s'enracine ou se déracine (voir essaim.rs)
                         crate::essaim::toggle_root(w, s);
+                    } else if crate::legataires::is_cite(k) {
+                        // Cité des Légataires : elle décolle ou se pose (voir legataires.rs)
+                        crate::legataires::toggle(w, s);
                     } else if k == U_SYLVAN {
                         // Sylve errante de la Souche : elle s'enracine en graine-mère provisoire (voir sylve.rs)
                         crate::sylve::toggle(w, s);

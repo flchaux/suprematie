@@ -145,11 +145,13 @@ fn unit_words(w: &World, s: usize, out: &mut Vec<i32>) {
     // droïde roulant qui se déplie, transport qui se pose pour débarquer, Porte-faix qui s'agenouille pour charger,
     // débarquer ou au bouton de sa fiche (bit 29) ;
     // Reine qui s'enracine, qui se déracine ; ver-gouffre qui plonge, qui remonte ; Arche qui se déploie, qui se replie ;
+    // Cité des Légataires qui décolle (le sol tremble), qui se pose ;
     // bit 31 : chenillard attelé à une Arche (son timon est dessiné)
+    let cite = if crate::legataires::is_cite(w.units.kind[s]) { crate::legataires::phase(w, s) } else { crate::legataires::PH_LANDED };
     let stealth = (crate::combat::cloaked(w, s) as i32) << 27
         | (crate::combat::radar_stealth(w, s) as i32) << 28
-        | ((matches!(c.pack, crate::transhumants::PACK_DEPLOYING | crate::essaim::Q_ROOTING | crate::essaim::W_DIVING) || (is_roll_droid(w.units.kind[s]) && !c.deployed && c.timer > 0) || crate::units::kneeling(w, s) || ark == Some(crate::ancrage::ST_ANCHORING)) as i32) << 29
-        | ((matches!(c.pack, crate::transhumants::PACK_FOLDING | crate::essaim::Q_UPROOTING | crate::essaim::W_RISING) || ark == Some(crate::ancrage::ST_LIFTING)) as i32) << 30
+        | ((matches!(c.pack, crate::transhumants::PACK_DEPLOYING | crate::essaim::Q_ROOTING | crate::essaim::W_DIVING) || (is_roll_droid(w.units.kind[s]) && !c.deployed && c.timer > 0) || crate::units::kneeling(w, s) || ark == Some(crate::ancrage::ST_ANCHORING) || cite == crate::legataires::PH_LIFTING) as i32) << 29
+        | ((matches!(c.pack, crate::transhumants::PACK_FOLDING | crate::essaim::Q_UPROOTING | crate::essaim::W_RISING) || ark == Some(crate::ancrage::ST_LIFTING) || cite == crate::legataires::PH_LANDING) as i32) << 30
         | (crate::convoi::towed_by(w, s).is_some() as i32) << 31;
     let aux = match c.orders.first() {
         Some(o) => {
@@ -1054,7 +1056,7 @@ pub fn info_unit(w: &World, id: u32) -> String {
     let reach = if d.drones > 0 { js_list(crate::drones::in_reach(w, w.units.owner[s], w.units.x[s], w.units.y[s], d.supply * TILE, Some(crate::drones::Store::U(s))).iter()) } else { "[]".into() };
     let drones = w.carriers.iter().filter(|k| k.alive && k.kind == crate::drones::DRONE && k.a == id && k.relay == 0).count();
     format!(
-        "{{\"kind\":{},\"owner\":{},\"hp\":{},\"shield\":{},\"orders\":{},\"cargo\":{},\"cargoKinds\":{},\"deployed\":{},\"ready\":{},\"children\":{},\"xp\":{},\"lvl\":{},\"maxHp\":{},\"cloaked\":{},\"radarStealth\":{},\"harvest\":{},\"hold\":{},\"reach\":{},\"drones\":{},\"loading\":{},\"pack\":{},\"packLeft\":{},\"pickup\":{},\"deliver\":{},\"mods\":{},\"egg\":{},\"soil\":{},\"tame\":{},\"tow\":{},\"morph\":{},\"thirst\":{},\"home\":{},\"requests\":{},\"guerilla\":{}{}{},\"chimera\":{}}}",
+        "{{\"kind\":{},\"owner\":{},\"hp\":{},\"shield\":{},\"orders\":{},\"cargo\":{},\"cargoKinds\":{},\"deployed\":{},\"ready\":{},\"children\":{},\"xp\":{},\"lvl\":{},\"maxHp\":{},\"cloaked\":{},\"radarStealth\":{},\"harvest\":{},\"hold\":{},\"reach\":{},\"drones\":{},\"loading\":{},\"pack\":{},\"packLeft\":{},\"pickup\":{},\"deliver\":{},\"mods\":{},\"egg\":{},\"soil\":{},\"tame\":{},\"tow\":{},\"morph\":{},\"thirst\":{},\"home\":{},\"requests\":{},\"guerilla\":{}{}{},\"chimera\":{},\"cite\":{}}}",
         w.units.kind[s],
         w.units.owner[s],
         w.units.hp[s],
@@ -1103,7 +1105,9 @@ pub fn info_unit(w: &World, id: u32) -> String {
         crate::sangsue::info(w, s),
         crate::sylve::unit_info(w, s),
         // Souche : cocon ou Chimère (traits, sacrifiés), organisme en route vers une fusion (chimere::info)
-        crate::chimere::info(w, s)
+        crate::chimere::info(w, s),
+        // Légataires : fiche de la Cité (compte, phase de vol, dalles), ou null
+        if crate::legataires::is_cite(w.units.kind[s]) { crate::legataires::info(w, s) } else { "null".into() }
     )
 }
 

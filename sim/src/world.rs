@@ -1421,6 +1421,7 @@ impl World {
         match self.players.get(owner as usize).map_or(0, |p| p.race) {
             RACE_SOUCHE => crate::souche::hp_mult(self, owner, kind),
             RACE_TRANSH => crate::transhumants::hp_mult(self, owner, kind),
+            RACE_LEGAT => crate::legataires::hp_mult(self, owner, kind),
             _ => 1000,
         }
     }

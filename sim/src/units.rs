@@ -896,8 +896,8 @@ pub fn update_units(w: &mut World) {
         }
         let kind = w.units.kind[s];
         let def = udef(kind);
-        // amélioration des Transhumants en cours d'installation
-        if w.units.cold[s].mod_job != 0 {
+        // amélioration des Transhumants en cours d'installation (évolution de la Cité : en pause pendant le vol)
+        if w.units.cold[s].mod_job != 0 && kind != U_CITE_VOL {
             crate::ameliorations::tick_job(w, crate::ameliorations::Host::U(s));
         }
         // équipement voulu (gabarit) : une fois par seconde
@@ -926,7 +926,7 @@ pub fn update_units(w: &mut World) {
             }
         }
         // robot de commandement, Arche : régénération hors combat
-        if matches!(kind, U_COMMANDER | U_ARK | U_CITE) {
+        if matches!(kind, U_COMMANDER | U_ARK | U_CITE | U_CITE_VOL) {
             crate::races::commander_regen(w, s);
         }
         // ver des dunes sorti du sable : c'est ver.rs qui le mène (immobile, ses coups sont réglés là)

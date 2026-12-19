@@ -299,8 +299,8 @@ Les mécaniques demandées qui ne sont pas dans la version réduite :
 - **Taille : grosse.** Étapes proposées :
   1. Race, cité posée, masse, énergie, collecteurs, hangars, Collecteur et Pointe. Réalisée le 19 décembre 2026 (voir « Légataires » dans docs/spec/races.md).
   2. Curseurs, bulle, tourelles, lien.
-  3. Vol, pose sur l'eau.
-  4. Croissance et modèle par dalles.
+  3. Vol, pose sur l'eau. Le vol est réalisé le 19 décembre 2026 dans une forme simple : bouton « Déployer », sol qui tremble 10 s, 30 E par seconde de vol, demi-vitesse réserve vide. La pose sur l'eau reste à faire.
+  4. Croissance et modèle par dalles. Une première forme est réalisée le 19 décembre 2026 : six extensions achetées comme des évolutions (hangars, défense, savoir), une dalle au bout d'une branche par palier, dans l'ordre 0, 3, 1, 4, 2, 5. Les rameaux et la croissance en boucle restent à faire.
   5. Recherche, artefacts, EPPZ, les autres unités.
   6. Interface complète, équilibrage.
 

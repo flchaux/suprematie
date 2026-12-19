@@ -22,6 +22,7 @@ import { groundHeight, HSCALE } from "../terrain.ts";
 import type { Entities } from "../entities.ts";
 import { scanShots, unitGunAim, vehicleBody, vehiclePivot } from "./vehicles.ts";
 import { approach, hoverBob } from "../vehicleAnim.ts";
+import { citeDrop, citeTremor } from "../citeAnim.ts";
 import { ANG, ORDER_TAME, TAME_SHOW, TILE, UP, ZAXIS, tmpC, tmpM, tmpM2, tmpM3, tmpQ, tmpQ2, tmpQ3, tmpS, tmpV, tmpV2, type FrameCtx } from "./common.ts";
 
 /** code de l'ordre de récolte du commandant (Order::Harvest), dans le mot aux des unités */
@@ -198,6 +199,31 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     bob -= kneel;
     // transport aérien qui débarque : il atterrit (son altitude descend jusqu'au sol), puis redécolle en repartant
     if (def.carry > 0 && def.layer === Layer.Air) bob -= smooth(st.dep ?? 0) * (def.altitude / TILE);
+    // Cité des Légataires : le sol tremble pendant le décollage, puis elle monte ; elle descend en se posant
+    // (render/citeAnim.ts). Le tremblement soulève de la poussière autour d'elle et gronde (Entities.steps)
+    if (def.key === "cite" || def.key === "cite_vol") {
+      const since = f.tick - (st.packTick ?? -1e9) + alpha;
+      bob -= citeDrop(def.key === "cite_vol", packing, since, def.altitude / TILE);
+      const q = citeTremor(packing, since);
+      if (q > 0) {
+        bob += Math.sin(simT * 53 + id) * 0.04 * q;
+        const r0 = unitSize(def) * 0.45;
+        if (dt > 0 && Math.random() < dt * 30 * q) {
+          const a = Math.random() * Math.PI * 2;
+          const r = r0 * (0.8 + 0.6 * Math.random());
+          fx.dirt(x + Math.cos(a) * r, z + Math.sin(a) * r, 1 + 1.6 * q);
+        }
+        // un grondement toutes les 0,3 s, une seule fois par tick
+        if (f.tick % 6 === 0 && st.quake !== f.tick && e.nSteps < e.steps.length) {
+          st.quake = f.tick;
+          const s = e.steps[e.nSteps++];
+          s.x = x;
+          s.z = z;
+          s.w = 0.4 + 0.6 * q;
+          s.metal = true;
+        }
+      }
+    }
     // frappe ou tir (mâchoire, mât émetteur, mortier) : part au tick où l'unité tire ou mord
     if (flags & UF.FIRING && st.hitTick !== f.tick) {
       st.hitTick = f.tick;

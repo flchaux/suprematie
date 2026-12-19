@@ -492,7 +492,8 @@ export function isAdminCmd(cmd: Cmd): boolean {
  * une remorque d'Arche, une voiture de train blindé.
  */
 export function adminSpawnable(u: UnitDef): boolean {
-  return !u.egg && !u.chrysalis && !u.turret && !u.car && !u.rail;
+  // (la Cité en vol n'est que la Cité des Légataires qui a décollé : sim/src/legataires.rs)
+  return !u.egg && !u.chrysalis && !u.turret && !u.car && !u.rail && u.key !== "cite_vol";
 }
 /**
  * Annonce d'un ordre d'administration, montrée à tous les joueurs (« fait apparaître 5 × Char léger pour Alice »),

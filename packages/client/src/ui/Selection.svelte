@@ -75,7 +75,18 @@
   // Arche des Transhumants : elle se déploie en bâtiment (générateur, soute du camp, atelier des chenillards) ou se replie
   const arkSel = $derived(has("ark"));
   const arkDeployed = $derived(arkSel && (ui.unitInfo?.mods?.ark?.anchor ?? 0) >= ANCHOR.ANCHORING && (ui.unitInfo?.mods?.ark?.anchor ?? 0) <= ANCHOR.ANCHORED);
-  const deployable = $derived(queen || sylvanSel || arkSel || has("sonde") || has("heavy_artillery") || has("towed_gun") || chenillards);
+  // Cité des Légataires : « Déployer » la fait décoller (le sol tremble 10 s) ou se poser (10 s) ; voir sim/src/legataires.rs
+  const citeSel = $derived(has("cite") || has("cite_vol"));
+  const citePhase = $derived(citeSel ? (ui.unitInfo?.cite?.phase ?? (has("cite_vol") ? 2 : 0)) : 0);
+  const citeLeft = $derived(Math.ceil((ui.unitInfo?.cite?.left ?? 0) / 20));
+  const citeTitle = $derived.by(() => {
+    const e = ui.unitInfo?.cite?.flyE ?? 30;
+    if (citePhase === 1) return `Décollage dans ${citeLeft} s, le sol tremble : « Déployer » de nouveau l'annule`;
+    if (citePhase === 2) return `Se poser (10 s) : elle redéploie ses hangars là où elle se trouve, s'il y a la place. En vol, elle coûte ${e} d'énergie par seconde`;
+    if (citePhase === 3) return `Atterrissage dans ${citeLeft} s : « Déployer » de nouveau la fait remonter`;
+    return `Décoller : le sol tremble 10 s, puis la Cité s'envole et replie ses hangars (la fabrication en cours est remboursée). En vol, elle coûte ${e} d'énergie par seconde`;
+  });
+  const deployable = $derived(queen || sylvanSel || arkSel || citeSel || has("sonde") || has("heavy_artillery") || has("towed_gun") || chenillards);
   // Souche : organismes qui ont une forme supérieure (métamorphose, voir sim/src/metamorphose.rs)
   const morphs = $derived(!!d && kinds.some((k) => (d.units[k].evolves ?? -1) >= 0));
   /** Durée (ticks) lisible : « 1 min 30 », « 45 s ». */
@@ -1325,6 +1336,17 @@
       {:else if ui.unitInfo.sylvan}
         <span class="dim small">{ui.unitInfo.sylvan.spot ? "Elle peut s'enraciner ici" : "Pas de place pour s'enraciner ici (désert, terres volcaniques, lave, eau, gisement ou bâtiment)"} · Sylves {ui.unitInfo.sylvan.n} / {ui.unitInfo.sylvan.max}</span>
       {/if}
+      {#if ui.unitInfo.cite}
+        {@const ct = ui.unitInfo.cite}
+        <!-- Cité des Légataires : décollage (le sol tremble 10 s), vol payé en énergie, atterrissage (10 s) -->
+        {#if ct.phase === 1 || ct.phase === 3}
+          <div class="row small"><span class="kicker">{ct.phase === 1 ? "Décolle, le sol tremble" : "Se pose"}</span> <span class="num">{Math.ceil(ct.left / 20)} s</span><span class="dim"> · « Déployer » l'annule</span></div>
+          <div class="upbar"><span style="width: {100 - (ct.left / 200) * 100}%"></span></div>
+        {:else if ct.phase === 2}
+          <div class="status {ct.energie >= ct.flyE ? 'good' : 'warn'}"><span class="led"></span>{ct.energie >= ct.flyE ? `En vol : ${ct.flyE} énergie par seconde, hangars repliés` : "En vol, réserve d'énergie vide : elle va deux fois moins vite"}</div>
+        {/if}
+        {#if ct.stage > 0}<span class="dim small">Dalles d'extension : <span class="num">{ct.stage}</span> sur 6</span>{/if}
+      {/if}
       {#if ui.unitInfo.leech}
         <!-- sangsue : fixée sur un générateur, un poteau ou un bouclier ennemi -->
         {#if ui.unitInfo.leech.what === 1}<div class="status good"><span class="led"></span>Fixée : la zone électrique ennemie perd un quart de sa puissance (la moitié au plus) ; vos réseaux gagnent de la sève · un ordre la détache</div>
@@ -1503,7 +1525,7 @@
         <button class="cmd" onclick={() => client.setMode("assist")} title="Escorter / assister"><Icon name="assist" size={17} /><span class="key">{keyOf("assist")}</span></button>
         <button class="cmd" onclick={() => client.setMode("attackGround")} title="Tir au sol"><Icon name="ground" size={17} /></button>
         {#if anyEng}<button class="cmd" onclick={() => client.setMode("reclaim")} title="Recycler"><Icon name="reclaim" size={17} /><span class="key">{keyOf("reclaim")}</span></button>{/if}
-        {#if deployable}<button class="cmd" class:on={rooted || arkDeployed} onclick={() => client.deploySelected()} title={arkSel ? (arkDeployed ? "Camp déployé : « Déployer » de nouveau le remet en route (10 s), tous les modules reliés à l'Arche la suivent en file" : "Déployer le camp (15 s) : l'Arche devient un bâtiment, générateur, soute du camp et atelier des chenillards ; les modules se posent depuis sa fiche") : queen ? (rooted ? "Déraciner la Reine (3 s)" : "Enraciner (3 s) : immobile, nourrit son réseau, résiste et frappe mieux") : sylvanSel ? "S'enraciner (5 s) : elle devient une graine-mère provisoire, avec son terreau, son réseau et sa ponte (pas dans le désert, les terres volcaniques ni sur la lave)" : chenillards ? "Déployer : cliquez l'emplacement (R : tourner)" : "Déployer"}><Icon name="deploy" size={17} /><span class="key">{keyOf("deploy")}</span></button>{/if}
+        {#if deployable}<button class="cmd" class:on={rooted || arkDeployed || citePhase === 1 || citePhase === 3} onclick={() => client.deploySelected()} title={citeSel ? citeTitle : arkSel ? (arkDeployed ? "Camp déployé : « Déployer » de nouveau le remet en route (10 s), tous les modules reliés à l'Arche la suivent en file" : "Déployer le camp (15 s) : l'Arche devient un bâtiment, générateur, soute du camp et atelier des chenillards ; les modules se posent depuis sa fiche") : queen ? (rooted ? "Déraciner la Reine (3 s)" : "Enraciner (3 s) : immobile, nourrit son réseau, résiste et frappe mieux") : sylvanSel ? "S'enraciner (5 s) : elle devient une graine-mère provisoire, avec son terreau, son réseau et sa ponte (pas dans le désert, les terres volcaniques ni sur la lave)" : chenillards ? "Déployer : cliquez l'emplacement (R : tourner)" : "Déployer"}><Icon name="deploy" size={17} /><span class="key">{keyOf("deploy")}</span></button>{/if}
         {#if chenillards && ui.race === 2}
           <!-- chenillards des Transhumants : s'atteler au convoi de l'Arche (aussi clic droit sur l'Arche), ou le quitter -->
           <button class="cmd" onclick={() => client.towSelected()} title="Atteler à l'Arche : derrière ses remorques, neuf au plus, −3 % de vitesse de l'Arche chacun (aussi : clic droit sur l'Arche)"><Icon name="link" size={17} /><span class="key">{keyOf("tow")}</span></button>

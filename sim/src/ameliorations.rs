@@ -231,6 +231,8 @@ pub fn speed(w: &World, s: usize) -> i32 {
     let base = if w.units.kind[s] == U_ARK { base * crate::convoi::tow_pct(w, s) / 100 } else { base };
     // Chimère : crocs
     let base = if w.units.kind[s] == U_CHIMERA { crate::chimere::speed(w, s, base) } else { base };
+    // Cité en vol : demi-vitesse sans réserve d'énergie
+    let base = if w.units.kind[s] == U_CITE_VOL { crate::legataires::fly_speed(w, s, base) } else { base };
     if mods == 0 {
         return base;
     }
@@ -296,6 +298,11 @@ pub fn unit_shield(w: &World, s: usize) -> (i32, i32) {
     let mods = w.units.cold[s].mods;
     if w.units.kind[s] == U_SHIELD_CART {
         return crate::bouclier::bubble(mods);
+    }
+    // Cité (posée ou en vol) : bulle de ses évolutions (celles de la Cité posée), plus ses dalles de défense
+    if crate::legataires::is_cite(w.units.kind[s]) {
+        let base = fitted(mods).find(|d| d.shield.1 > 0).map_or((udef(U_CITE).shield_r, udef(U_CITE).shield_hp), |d| d.shield);
+        return crate::legataires::shield(w, s, base);
     }
     if mods != 0 && w.units.kind[s] != U_CH_HOLD {
         if let Some(d) = fitted(mods).find(|d| d.shield.1 > 0) {

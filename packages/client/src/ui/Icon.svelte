@@ -89,6 +89,7 @@
     mod_rail: '<path d="M2 9h20M2 15h20"/><path d="M6 6v12M11 6v12M16 6v12"/>',
     mod_flak: '<path d="M6 20 12 6M18 20 12 6M9 14h6"/><path d="M12 6V2M8 4l-2-1M16 4l2-1"/>',
     mod_plate: '<path d="M4 5h16v6l-3 8H7l-3-8z"/><path d="M4 11h16M12 5v14"/>',
+    mod_dalle: '<path d="M8 6l4-2 4 2v5l-4 2-4-2z"/><path d="M12 13v7M5 18l3-2M19 18l-3-2"/>',
     mod_reactive: '<rect x="3" y="4" width="7" height="7"/><rect x="14" y="4" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 17.500h7M17.500 14v7"/>',
     mod_shield: '<path d="M3 18a9 9 0 0 1 18 0"/><path d="M6.500 18a5.500 5.500 0 0 1 11 0M2 21h20"/>',
     mod_turret: '<path d="M6 20h12l-2-6H8z"/><path d="M9 14V9h6v5M12 9V3M10 3h4"/>',

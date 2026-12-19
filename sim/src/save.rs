@@ -89,7 +89,9 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 /// - 44 : Légataires : masse et énergie (objets 33 et 34 ; les tableaux d'objets ont deux cases de plus,
 ///   `data::items_in`, les stocks des sauvegardes plus anciennes sont élargis à la lecture, `widen_items`) et état des
 ///   Cités (`World::cites`, à la fin du fichier ; voir legataires.rs).
-pub const VERSION: u32 = 44;
+/// - 45 : vol de la Cité (`Cite::phase`, `timer`, à la fin ; voir legataires.rs) ; posée dans une sauvegarde plus
+///   ancienne.
+pub const VERSION: u32 = 45;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])

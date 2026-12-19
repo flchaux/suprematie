@@ -285,3 +285,166 @@ fn the_repair_crystals_heal_the_landed_cite() {
     }
     assert!(w.units.hp[cite] > 6000 + 50, "{}", w.units.hp[cite]);
 }
+
+/// Ordre « Déployer » sur la Cité du joueur 0.
+fn deploy(w: &mut World, cite: usize) {
+    let id = w.unit_id(cite) as i32;
+    order(w, 0, crate::orders::O_DEPLOY, &[1, id]);
+}
+
+fn steps(w: &mut World, n: u32) {
+    for _ in 0..n {
+        w.step(&[]);
+    }
+}
+
+#[test]
+fn the_cite_shakes_the_ground_ten_seconds_then_takes_off() {
+    let mut w = game();
+    let cite = units_of(&w, 0, U_CITE)[0];
+    let (x, y) = (w.units.x[cite], w.units.y[cite]);
+    deploy(&mut w, cite);
+    assert_eq!(phase(&w, cite), PH_LIFTING);
+    // le sol tremble : bit 29 du mot 1 de l'unité dans le tampon de rendu
+    let id = w.unit_id(cite) as i32;
+    let buf = crate::render::render(&w, 0, 0, w.map.w, w.map.h, 2, -1, false);
+    let o = (0..buf.len() - 1).find(|&k| buf[k] == id && buf[k + 1] & 0xff == U_CITE as i32).expect("la Cité dans le tampon");
+    assert_ne!(buf[o + 1] & (1 << 29), 0, "elle décolle");
+    steps(&mut w, LIFT_TICKS as u32 - 3);
+    assert_eq!(w.units.kind[cite], U_CITE, "encore posée");
+    assert!(held(&w, cite) && docks(&w).len() == 1);
+    steps(&mut w, 4);
+    assert_eq!(w.units.kind[cite], U_CITE_VOL, "en vol après 10 s");
+    assert_eq!(phase(&w, cite), PH_FLYING);
+    assert!(docks(&w).is_empty(), "ses hangars ne sont plus au sol");
+    assert_eq!((w.units.x[cite], w.units.y[cite]), (x, y));
+    assert_eq!(w.unit(w.players[0].commander), Some(cite), "toujours le commandant");
+    // en vol : seuls l'antiaérien et les avions la touchent ; elle vole où on l'envoie
+    assert_eq!(crate::combat::layer_mask(&w, cite), M_AIR);
+    order(&mut w, 0, crate::orders::O_MOVE, &[0, x + 20 * TILE, y, 1, id, x + 20 * TILE, y]);
+    steps(&mut w, 100);
+    assert!(w.units.x[cite] > x + 5 * TILE, "elle avance");
+}
+
+#[test]
+fn a_second_order_cancels_the_take_off() {
+    let mut w = game();
+    let cite = units_of(&w, 0, U_CITE)[0];
+    deploy(&mut w, cite);
+    steps(&mut w, 50);
+    deploy(&mut w, cite);
+    steps(&mut w, LIFT_TICKS as u32);
+    assert_eq!(w.units.kind[cite], U_CITE);
+    assert_eq!(phase(&w, cite), PH_LANDED);
+    assert_eq!(docks(&w).len(), 1);
+}
+
+#[test]
+fn flying_costs_energy_and_an_empty_reserve_halves_the_speed() {
+    let mut w = game();
+    let cite = units_of(&w, 0, U_CITE)[0];
+    deploy(&mut w, cite);
+    steps(&mut w, LIFT_TICKS as u32 + 1);
+    assert_eq!(w.units.kind[cite], U_CITE_VOL);
+    w.players[0].purse[ENERGIE as usize] = 1000;
+    steps(&mut w, 200);
+    // 10 s de vol : le cœur donne 20 E/s, le vol en coûte FLY_E
+    let e = w.players[0].purse[ENERGIE as usize];
+    assert_eq!(e, 1000 - 10 * (FLY_E - CORE_E), "{e}");
+    let full = crate::ameliorations::speed(&w, cite);
+    w.players[0].purse[ENERGIE as usize] = 0;
+    assert_eq!(crate::ameliorations::speed(&w, cite), full / 2, "réserve vide : demi-vitesse");
+    // posée, elle ne paie plus rien
+    deploy(&mut w, cite);
+    steps(&mut w, LAND_TICKS as u32 + 1);
+    w.players[0].purse[ENERGIE as usize] = 1000;
+    steps(&mut w, 200);
+    assert_eq!(w.players[0].purse[ENERGIE as usize], 1000 + 10 * CORE_E);
+}
+
+#[test]
+fn the_flying_cite_lands_in_ten_seconds_without_moving() {
+    let mut w = game();
+    let cite = units_of(&w, 0, U_CITE)[0];
+    deploy(&mut w, cite);
+    steps(&mut w, LIFT_TICKS as u32 + 1);
+    let id = w.unit_id(cite) as i32;
+    let (x, y) = (w.units.x[cite] + 30 * TILE, w.units.y[cite]);
+    order(&mut w, 0, crate::orders::O_MOVE, &[0, x, y, 1, id, x, y]);
+    steps(&mut w, 400);
+    let at = (w.units.x[cite], w.units.y[cite]);
+    deploy(&mut w, cite);
+    assert_eq!(phase(&w, cite), PH_LANDING);
+    order(&mut w, 0, crate::orders::O_MOVE, &[0, x + 40 * TILE, y, 1, id, x + 40 * TILE, y]);
+    steps(&mut w, LAND_TICKS as u32 - 3);
+    assert_eq!(w.units.kind[cite], U_CITE_VOL, "encore en l'air");
+    assert!(crate::fixed::dist(w.units.x[cite], w.units.y[cite], at.0, at.1) < TILE, "immobile pendant qu'elle se pose");
+    steps(&mut w, 4);
+    assert_eq!(w.units.kind[cite], U_CITE);
+    assert!(held(&w, cite), "posée, avec ses hangars");
+    assert_eq!(docks(&w).len(), 1);
+    assert!(crate::fixed::dist(w.units.x[cite], w.units.y[cite], at.0, at.1) < 4 * TILE);
+}
+
+#[test]
+fn a_flying_cite_saves_and_reloads_identically() {
+    let mut w = game();
+    let cite = units_of(&w, 0, U_CITE)[0];
+    deploy(&mut w, cite);
+    steps(&mut w, LIFT_TICKS as u32 + 20);
+    let snap = crate::save::snapshot(&w);
+    let mut r = crate::save::restore(&snap).expect("relue");
+    assert_eq!(phase(&r, cite), PH_FLYING);
+    assert_eq!(r.hash(), w.hash());
+    deploy(&mut w, cite);
+    deploy(&mut r, cite);
+    steps(&mut w, 300);
+    steps(&mut r, 300);
+    assert_eq!(r.hash(), w.hash(), "même suite après relecture");
+}
+
+#[test]
+fn each_extension_adds_a_slab_and_its_quarter_bonus() {
+    use crate::ameliorations::*;
+    let mut w = game();
+    let cite = units_of(&w, 0, U_CITE)[0];
+    let hp0 = w.max_hp(cite);
+    let rich = |w: &mut World| {
+        w.players[0].purse[MASSE as usize] = 900;
+        w.players[0].purse[ENERGIE as usize] = 1900;
+    };
+    // une dalle à la fois, dans l'ordre
+    let id = w.unit_id(cite) as i32;
+    rich(&mut w);
+    order(&mut w, 0, crate::orders::O_MOD_INSTALL, &[M_CITE_EXT1 as i32 + 1, 1, id]);
+    assert_eq!(w.units.cold[cite].mod_job, 0, "la deuxième dalle demande la première");
+    evolve(&mut w, cite, M_CITE_EXT1);
+    assert_eq!(stage(&w, 0), 1);
+    assert_eq!(w.max_hp(cite), hp0 + 1500);
+    assert_eq!(hangar_pct(&w, 0), 125);
+    assert_eq!(cap(&w, 0, MASSE), CAP_MASSE + 250);
+    for k in 1..4 {
+        rich(&mut w);
+        evolve(&mut w, cite, M_CITE_EXT1 + k);
+    }
+    assert_eq!(stage(&w, 0), 4);
+    assert_eq!(hangar_pct(&w, 0), 150);
+    assert_eq!(unit_shield(&w, cite), (6 + 2, 4000 + 3000), "deux dalles de défense");
+    rich(&mut w);
+    evolve(&mut w, cite, M_CITE_EXT1 + 4);
+    assert_eq!(cap(&w, 0, ENERGIE), CAP_ENERGIE + 1000);
+    assert_eq!(core_e(&w, 0), CORE_E + 5);
+    assert_eq!(w.max_hp(cite), hp0 + 5 * 1500);
+    // en vol, les dalles restent, mais aucune ne se construit
+    rich(&mut w);
+    order(&mut w, 0, crate::orders::O_MOD_INSTALL, &[M_CITE_EXT6 as i32, 1, id]);
+    assert_eq!(w.units.cold[cite].mod_job, M_CITE_EXT6);
+    deploy(&mut w, cite);
+    steps(&mut w, LIFT_TICKS as u32 + 1);
+    let left = w.units.cold[cite].mod_left;
+    steps(&mut w, 100);
+    assert_eq!(w.units.cold[cite].mod_left, left, "chantier en pause pendant le vol");
+    assert_eq!(stage(&w, 0), 5);
+    assert_eq!(unit_shield(&w, cite), (8, 7000));
+    assert_eq!(w.max_hp(cite), hp0 + 5 * 1500);
+}

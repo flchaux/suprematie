@@ -75,7 +75,7 @@ fn spawn_refuses_attached_kinds_bad_owners_and_impossible_places() {
     let mut w = game(false);
     let (cx, cy) = commander_at(&w, 0);
     let units = w.units.alive.iter().filter(|&&a| a).count();
-    for kind in [U_EGG_S, U_CHRYSALIS, U_TUR_GUN, U_ARK_CAR, U_ARMORED_LOCO, U_FLAK_WAGON] {
+    for kind in [U_EGG_S, U_CHRYSALIS, U_TUR_GUN, U_ARK_CAR, U_ARMORED_LOCO, U_FLAK_WAGON, U_CITE_VOL] {
         assert!(!spawnable(kind as usize), "type {kind}");
         order(&mut w, 0, O_ADMIN_SPAWN, &[kind as i32, 0, cx, cy + 6 * TILE, 3]);
     }

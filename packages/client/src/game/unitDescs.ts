@@ -110,7 +110,8 @@ export const UNIT_DESCS: Record<string, string> = {
   // Chimère : fusion d'organismes vétérans (voir sim/src/chimere.rs)
   chimera: "Fusion de trois à cinq organismes vétérans : un trait par famille sacrifiée, et leur puissance réunie.",
   chimera_cocoon: "Cocon où fusionnent les organismes sacrifiés. Dort hors du terreau ; détruit, tout est perdu.",
-  cite: "La Cité des Légataires : leur commandant et leur seule base. Posée, elle tire au sol et contre les avions, se protège d'une bulle de 6 cases et fabrique les unités dans ses hangars. Détruite, le joueur a perdu.",
+  cite: "La Cité des Légataires : leur commandant et leur seule base. Posée, elle tire au sol et contre les avions, se protège d'une bulle de 6 cases et fabrique les unités dans ses hangars. Le bouton Déployer la fait trembler le sol, puis décoller 10 secondes après. Détruite, le joueur a perdu.",
+  cite_vol: "La Cité en vol : elle a quitté le sol et se déplace au-dessus de tout, eau comprise. Seuls l'antiaérien et les avions l'atteignent. Ses hangars sont repliés : elle ne fabrique rien et ses évolutions attendent qu'elle se pose. Rester en l'air coûte 30 d'énergie par seconde, et elle va deux fois moins vite quand la réserve est vide. Le bouton Déployer la fait se poser en 10 secondes.",
   l_collector: "Collecteur volant, sans arme : au-dessus d'un gisement, il en tire de la masse (fer, cuivre, silicium) ou de l'énergie (hydrocarbure, cristal, geyser), qu'il envoie à la Cité posée à 60 cases au plus.",
   l_pointe: "Chasseur léger à antigravité : rapide, fort contre les vaisseaux, faible contre le sol. Escorte les collecteurs.",
   l_navette: "Navette de recherche, sans arme : grande vue et radar. Elle part explorer la carte loin de la Cité.",

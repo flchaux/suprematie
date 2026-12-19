@@ -38,7 +38,7 @@
     for (let k = mi.mods[mods[id].slot] ?? 0; k; k = mods[k].base) if (k === id) return true;
     return false;
   };
-  const ROMAN = ["", "I", "II", "III"];
+  const ROMAN = ["", "I", "II", "III", "IV", "V", "VI"];
   /** plus haut palier de la branche de `id` (1 : pas de paliers) */
   const branchRanks = (id: number): number => {
     let top = id;
