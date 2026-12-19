@@ -151,6 +151,14 @@ export class TerreauCover {
    */
   private known = new Map<number, { x: number; z: number; w: number; h: number; s: number; miss: number }>();
 
+  /** poteaux vus en croissance (leur terreau est neuf quand ils ont poussé : la flore y germe, render/flore.ts) */
+  private sprouting = new Set<number>();
+  /**
+   * Rectangles de cases [x0, z0, x1, z1[ dont le terreau était déjà là quand on l'a découvert (poteau poussé vu pour la
+   * première fois, herbe mangée reçue au chargement) : la flore y est d'emblée adulte. Vidé par la flore.
+   */
+  mature: [number, number, number, number][] = [];
+
   /** biomes de la carte : pas de terreau sur une case interdite à la Souche (désert, terres volcaniques) */
   private biomes: BiomeMap | null;
 
@@ -214,6 +222,7 @@ export class TerreauCover {
       } else if (!first) this.growing.set(k, 1);
     }
     this.soil = soil;
+    if (first) this.mature.push([0, 0, this.cw, this.ch]);
     if (first || gone) this.rebuild(0, 0, this.cw, this.ch);
   }
 
@@ -241,13 +250,19 @@ export class TerreauCover {
     for (const p of this.known.values()) p.miss++;
     for (let i = 0, o = f.buildingOff; i < f.nBuildings; i++, o += BUILDING_WORDS) {
       const d = data.buildings[buf[o + 1] & 0xff];
-      if (!d || d.race !== 1 || d.supply <= 0 || buf[o + 4] < 65536) continue;
+      if (!d || d.race !== 1 || d.supply <= 0) continue;
       const ref = buf[o] >>> 0;
+      if (buf[o + 4] < 65536) {
+        this.sprouting.add(ref);
+        continue;
+      }
       const p = this.known.get(ref);
       if (p) p.miss = 0;
       else {
         const q = { x: buf[o + 2] & 0xffff, z: (buf[o + 2] >>> 16) & 0xffff, w: d.w, h: d.h, s: d.supply, miss: 0 };
         this.known.set(ref, q);
+        // vu en croissance : terreau neuf ; sinon il était déjà là (la marge couvre l'adoucissement du bord)
+        if (!this.sprouting.delete(ref)) this.mature.push([q.x - q.s - 2, q.z - q.s - 2, q.x + q.w + q.s + 2, q.z + q.h + q.s + 2]);
         this.rebuild(q.x - IRRIGATION, q.z - IRRIGATION, q.x + q.w + IRRIGATION, q.z + q.h + IRRIGATION);
       }
     }
@@ -258,6 +273,7 @@ export class TerreauCover {
       if (p.miss > 0 && !inView) p.miss = 0;
       else if (p.miss >= 3) {
         this.known.delete(ref);
+        this.sprouting.delete(ref);
         this.rebuild(p.x - IRRIGATION, p.z - IRRIGATION, p.x + p.w + IRRIGATION, p.z + p.h + IRRIGATION);
       }
     }
