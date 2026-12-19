@@ -14,6 +14,7 @@ import { TILE } from "./clientConsts.ts";
 import { ownBuilders } from "./clientBuildings.ts";
 import { planUnder, plansInRect, selectPlans, setPlanSel } from "./clientPlans.ts";
 import { factoriesFrom, factoryQuery, keyTwice, quickCamera, quickPick, scanQuick, type QuickId } from "./quickSelect.ts";
+import { boxPick } from "./boxPick.ts";
 
 export function findBuilding(c: GameClient, ref: number): { ref: number; kind: number; owner: number; x: number; y: number } | null {
   const f = c.frame;
@@ -269,18 +270,15 @@ export function boxSelect(c: GameClient, x0: number, y0: number, x1: number, y1:
   if (!add) c.selected.clear();
   const p = { x: 0, y: 0 };
   let n = 0;
-  const hits: number[][] = [];
+  const hits: [number, number][] = [];
   for (const u of sc.entities.screen) {
     if (u.owner !== ui.me) continue;
     if (!sc.project(u.x, u.y + 0.3, u.z, p)) continue;
     if (p.x >= ax && p.x <= bx && p.y >= ay && p.y <= by) hits.push([u.id, u.kind]);
   }
-  // les œufs et les chrysalides de la Souche, les tourelles et les remorques d'Arche, les voitures des trains blindés ne
-  // reçoivent pas d'ordres : le cadre ne les prend que s'il n'y a qu'eux
-  const inert = (kind: number) => c.data!.units[kind].egg || c.data!.units[kind].chrysalis || c.data!.units[kind].turret || c.data!.units[kind].car || c.data!.units[kind].rail;
-  const eggsOnly = hits.every(([, kind]) => inert(kind));
-  for (const [id, kind] of hits) {
-    if (!eggsOnly && inert(kind)) continue;
+  // les inertes (œufs, chrysalides, tourelles et remorques d'Arche, voitures des trains blindés) seulement s'il n'y a
+  // qu'eux ; les ouvriers seulement s'il n'y a pas d'unité de combat (game/boxPick.ts)
+  for (const id of boxPick(hits, c.data!.units)) {
     c.selected.add(id);
     n++;
   }
