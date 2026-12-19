@@ -292,3 +292,57 @@ fn the_growth_loop_starts_each_dalle_when_it_can() {
     assert!(m <= n + 1);
     assert_eq!(w.units.cold[s].mod_job, 0);
 }
+
+#[test]
+fn eight_artefacts_are_hidden_far_from_the_cite_and_only_its_player_sees_them() {
+    use crate::legataires::artefacts::*;
+    let mut w = game();
+    steps(&mut w, 21);
+    let s = cite(&w);
+    let k = cite_of(&w, s).unwrap();
+    let arts = w.cites[k].arts.clone();
+    assert_eq!(arts.len(), ARTEFACTS);
+    let (cx, cy) = (w.units.x[s] / TILE, w.units.y[s] / TILE);
+    for (i, a) in arts.iter().enumerate() {
+        assert!((a.x - cx).pow(2) + (a.y - cy).pow(2) >= FAR_FROM_START.pow(2), "loin de la Cité");
+        assert!(!w.map.is_water(a.x, a.y), "sur la terre ferme");
+        for b in &arts[..i] {
+            assert!((a.x - b.x).pow(2) + (a.y - b.y).pow(2) >= GAP.pow(2), "loin les uns des autres");
+        }
+        assert_eq!(a.state, ST_HIDDEN);
+    }
+    // personne ne les voit tant qu'ils ne sont pas repérés ; l'autre joueur jamais
+    assert!(words(&w, 0).is_empty());
+    assert!(words(&w, 1).is_empty());
+}
+
+#[test]
+fn the_research_shuttle_finds_and_digs_an_artefact() {
+    use crate::legataires::artefacts::*;
+    let mut w = game();
+    steps(&mut w, 21);
+    let s = cite(&w);
+    let k = cite_of(&w, s).unwrap();
+    let a = w.cites[k].arts[0].clone();
+    // la recherche en cours reçoit l'avance de l'artefact
+    order(&mut w, 0, crate::orders::O_RESEARCH, &[T_L_COLLECTE as i32]);
+    // une navette posée à six cases : elle le repère, sans le fouiller
+    let (ax, ay) = (a.x * TILE + TILE / 2, a.y * TILE + TILE / 2);
+    let id = w.spawn_unit(U_L_NAVETTE, 0, ax + 6 * TILE, ay);
+    let nav = w.unit(id).unwrap();
+    steps(&mut w, 40);
+    assert_eq!(w.cites[k].arts[0].state, ST_SEEN);
+    assert_eq!(words(&w, 0)[..3], [a.x, a.y, ST_SEEN as i32]);
+    assert!(words(&w, 1).is_empty(), "l'autre joueur ne le voit pas");
+    steps(&mut w, DIG_TICKS as u32 + 40);
+    assert_eq!(w.cites[k].arts[0].state, ST_SEEN, "trop loin pour fouiller");
+    // au-dessus : vingt secondes de fouille
+    w.units.x[nav] = ax;
+    w.units.y[nav] = ay;
+    let core0 = core_e(&w, 0);
+    steps(&mut w, DIG_TICKS as u32 + 40);
+    assert_eq!(w.cites[k].arts[0].state, ST_FOUND);
+    assert_eq!(w.cites[k].relics, 1);
+    assert!(w.players[0].has_tech(T_L_COLLECTE), "l'avance paie la recherche en cours");
+    assert!(core_e(&w, 0) > core0, "le cœur produit plus");
+}

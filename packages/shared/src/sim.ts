@@ -14,6 +14,7 @@ export interface SimExports {
   map_info(): number;
   well_levels(): number;
   ore_levels(p: number): number;
+  artefacts(p: number): number;
   map_heights(): number;
   map_biomes(): number;
   bot_dump(): number;
@@ -153,6 +154,10 @@ export class Sim {
    * niveau de Forage profond (unités ; -1, -1 : ne s'épuise pas ainsi ; sim gisements.rs). */
   oreLevels(p: number): Int32Array {
     return this.outI32(this.ex.ore_levels(p));
+  }
+  /** Anciens : artefacts repérés ou trouvés par le joueur `p` ([x, y, état, fouille ‰] par artefact). */
+  artefacts(p: number): Int32Array {
+    return this.outI32(this.ex.artefacts(p));
   }
   mapHeights(): Uint8Array {
     return this.outBytes(this.ex.map_heights());

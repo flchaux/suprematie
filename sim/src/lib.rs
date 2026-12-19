@@ -259,6 +259,14 @@ pub extern "C" fn ore_levels(p: i32) -> *const u8 {
     set_out_i32(&v)
 }
 
+/// Artefacts des Anciens que le joueur `p` a repérés ou trouvés : par artefact, case x, case y, état, fouille (‰)
+/// (legataires/artefacts.rs ; vide pour les autres joueurs).
+#[no_mangle]
+pub extern "C" fn artefacts(p: i32) -> *const u8 {
+    let v = with_world(|w| legataires::artefacts::words(w, p), Vec::new());
+    set_out_i32(&v)
+}
+
 #[no_mangle]
 pub extern "C" fn map_heights() -> *const u8 {
     let v = with_world(|w| w.map.height.clone(), Vec::new());

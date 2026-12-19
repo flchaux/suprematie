@@ -25,6 +25,7 @@ import { Cables } from "./cables.ts";
 import { worldPerPixel } from "./siteBars.ts";
 import { RANGE_COLORS, RangeRings, type Circle, type RangeKind } from "./ranges.ts";
 import { Pings } from "./pings.ts";
+import { ArtefactMarks } from "./artefacts.ts";
 import { FerryView } from "./ferries.ts";
 import type { FerryDraw } from "../game/ferryRoutes.ts";
 import { SUN_DIR } from "./habillage.ts";
@@ -97,6 +98,8 @@ export class GameScene {
   /** vue du réseau logistique (relais, dépôt ou base de robots sélectionné, ou en cours de pose) */
   logi: LogiNetView | null = null;
   pings: Pings | null = null;
+  /** Anciens : artefacts repérés par le joueur (à lui seul) */
+  artefacts: ArtefactMarks | null = null;
   /** cercles à tracer (null : aucun) */
   rangeCircles: Record<RangeKind, Circle[]> | null = null;
   /** navettes de transport de l'équipe et aperçu de la pose (game/clientFerries.ts) */
@@ -310,12 +313,13 @@ export class GameScene {
     this.power = new PowerCoverage(map.w, map.h, this.scene);
     this.terreau = new TerreauCover(map.w, map.h, biomeMap(map));
     if (this.overlay) this.scene.remove(this.overlay.group);
-    for (const o of [this.ranges?.mesh, this.pings?.group]) if (o) this.scene.remove(o);
+    for (const o of [this.ranges?.mesh, this.pings?.group, this.artefacts?.group]) if (o) this.scene.remove(o);
     this.logi?.dispose();
     this.ranges = new RangeRings(map);
     this.pings = new Pings(map);
+    this.artefacts = new ArtefactMarks(map);
     this.logi = new LogiNetView(map);
-    this.scene.add(this.ranges.mesh, this.pings.group, this.logi.mesh);
+    this.scene.add(this.ranges.mesh, this.pings.group, this.artefacts.group, this.logi.mesh);
     this.overlay = new CommandOverlay(data, map);
     this.scene.add(this.overlay.group);
     // navettes : matériaux des cercles de portée, des flèches de formation, des cadres de bras et des repères d'ordres
@@ -812,6 +816,7 @@ export class GameScene {
     this.ranges?.update(this.gfx.ranges !== false ? this.rangeCircles : null, Math.max(0.12, px * 2));
     this.logi?.update(Math.max(0.12, px * 2));
     this.pings?.update(dt, Math.max(2.5, this.distance / 18));
+    this.artefacts?.update(this.time);
     // repères de clic
     const m = new THREE.Matrix4();
     this.markerList = this.markerList.filter((k) => (k.age += dt) < 0.8);

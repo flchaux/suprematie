@@ -25,6 +25,8 @@
   const nextMod = $derived(nextId >= 0 ? d.mods[nextId] : null);
   const growing = $derived(!!mi && mi.job > 0 && d.mods[mi.job]?.key.startsWith("cite_ext"));
   const nextLock = $derived(nextMod && !hasTechUI(nextMod.tech) ? d.techs[nextMod.tech].name : "");
+  /** artefacts repérés, pas encore trouvés (état 1, voir render/artefacts.ts) */
+  const seenArts = $derived(ui.artefacts.filter((v, i) => i % 4 === 2 && v === 1).length);
   const nextPoor = $derived(!!nextMod && !!mi && !canPay(mi.reach, nextMod.cost));
 </script>
 
@@ -93,7 +95,7 @@
     <div class="row small dim">
       <span title="Autour de la Cité, vos unités rechargent leur bouclier et se réparent.">Lien <span class="num">{ct.lien}</span> cases</span>
       · <span>{ct.labs} laboratoire{ct.labs > 1 ? "s" : ""}</span>
-      · <span title="Artefacts enfouis sur la carte, que seuls vos vaisseaux voient. Chacun donne de l'avance à la recherche et 5 % de production au cœur.">artefacts <span class="num">{ct.relics}</span> sur 8</span>
+      · <span title="Artefacts enfouis sur la carte, que seuls vos vaisseaux voient. Chacun donne de l'avance à la recherche et 5 % de production au cœur.">artefacts <span class="num">{ct.relics}</span> sur 8{#if seenArts}, <span class="num">{seenArts}</span> à fouiller{/if}</span>
       {#if ct.bank > 0}· <span title="Énergie de recherche gagnée par les artefacts, versée d'abord à la recherche en cours">avance <span class="num">{ct.bank}</span></span>{/if}
     </div>
   </div>

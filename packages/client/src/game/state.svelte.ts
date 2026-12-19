@@ -89,6 +89,8 @@ export const ui = $state({
   eauDry: 0,
   /** Anciens : plafond de masse, plafond d'énergie, débit de la Cité (E/s), revenu du cœur (E/s) */
   legat: [0, 0, 0, 0] as [number, number, number, number],
+  /** Anciens : artefacts repérés ou trouvés ([x, y, état, fouille ‰] par artefact) */
+  artefacts: [] as number[],
   players: [] as { name: string; alive: boolean; team: number; units: number; kills: number; losses: number; bot: boolean; power: number }[],
   // sélection
   selUnits: [] as SelUnitGroup[],

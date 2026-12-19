@@ -1,0 +1,70 @@
+// Artefacts des Anciens (sim/src/legataires/artefacts.rs) : ceux que le joueur a repérés, montrés à lui seul. Un
+// cristal qui tourne au-dessus du sol et un anneau au sol ; l'anneau se remplit pendant la fouille. Un artefact
+// trouvé disparaît. La liste vient du Worker une fois par seconde (clientUiSync.ts, requête `artefacts`).
+import * as THREE from "three/webgpu";
+import { groundHeight, type MapData } from "./terrain.ts";
+import { sendInstances } from "./entities/common.ts";
+
+const MAX = 16;
+/** État d'un artefact repéré (artefacts.rs, ST_SEEN). */
+const ST_SEEN = 1;
+
+export class ArtefactMarks {
+  group = new THREE.Group();
+  /** [x, y, état, fouille ‰] par artefact (cases) */
+  private list: number[] = [];
+  private crystals: THREE.InstancedMesh;
+  private rings: THREE.InstancedMesh;
+  private readonly m = new THREE.Matrix4();
+  private readonly q = new THREE.Quaternion();
+  private readonly p = new THREE.Vector3();
+  private readonly s = new THREE.Vector3();
+  private readonly up = new THREE.Vector3(0, 1, 0);
+
+  constructor(private map: MapData) {
+    const glow = new THREE.MeshBasicNodeMaterial({ color: 0x9ff3ff, transparent: true, opacity: 0.9, depthWrite: false });
+    const ring = new THREE.MeshBasicNodeMaterial({ color: 0x7fe0ff, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide });
+    this.crystals = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.45, 0).scale(0.7, 1.3, 0.7), glow, MAX);
+    this.rings = new THREE.InstancedMesh(new THREE.RingGeometry(1.1, 1.35, 6).rotateX(-Math.PI / 2), ring, MAX);
+    for (const k of [this.crystals, this.rings]) {
+      k.count = 0;
+      k.frustumCulled = false;
+      k.renderOrder = 9;
+      this.group.add(k);
+    }
+  }
+
+  /** Nouvelle liste du Worker (copiée seulement si elle change). */
+  set(words: readonly number[] | null): void {
+    const w = words ?? [];
+    if (w.length === this.list.length && w.every((v, i) => v === this.list[i])) return;
+    this.list = w.slice();
+  }
+
+  /** `time` : temps de la simulation (s), pour la rotation et le battement. */
+  update(time: number): void {
+    let n = 0;
+    for (let i = 0; i + 3 < this.list.length && n < MAX; i += 4) {
+      if (this.list[i + 2] !== ST_SEEN) continue;
+      const x = this.list[i] + 0.5;
+      const z = this.list[i + 1] + 0.5;
+      const dig = this.list[i + 3] / 1000;
+      const y = groundHeight(this.map, x, z);
+      this.q.setFromAxisAngle(this.up, time * 1.2 + i);
+      this.p.set(x, y + 1.4 + 0.15 * Math.sin(time * 2 + i), z);
+      this.s.setScalar(1 + 0.4 * dig);
+      this.m.compose(this.p, this.q, this.s);
+      this.crystals.setMatrixAt(n, this.m);
+      this.q.identity();
+      this.p.set(x, y + 0.08, z);
+      this.s.set(1 + dig, 1, 1 + dig);
+      this.m.compose(this.p, this.q, this.s);
+      this.rings.setMatrixAt(n, this.m);
+      n++;
+    }
+    this.crystals.count = n;
+    this.rings.count = n;
+    sendInstances(this.crystals);
+    sendInstances(this.rings);
+  }
+}

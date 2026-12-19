@@ -23,6 +23,7 @@
 //!   dalle donne 1 500 PV et 250 de réserve de masse. Elles se paient et se construisent comme les autres évolutions,
 //!   Cité posée seulement ; « en boucle », la Cité lance la suivante dès qu'elle le peut.
 
+pub mod artefacts;
 pub mod croissance;
 pub mod energie;
 pub mod lien;
@@ -110,8 +111,11 @@ pub struct Cite {
     pub relics: u8,
     /// croissance en boucle : la dalle suivante se lance dès qu'elle peut (croissance.rs)
     pub grow: bool,
+    /// artefacts du joueur (artefacts.rs), posés au premier tick
+    pub placed: bool,
+    pub arts: Vec<artefacts::Artefact>,
 }
-crate::ser_struct!(Cite { unit, dock, bx, by; since 45: phase, timer; since 46: cursors, mode, fire_cut, prod_cut, got, dem, bank, relics, grow });
+crate::ser_struct!(Cite { unit, dock, bx, by; since 45: phase, timer; since 46: cursors, mode, fire_cut, prod_cut, got, dem, bank, relics, grow, placed, arts });
 
 /// Joueur de la race.
 #[inline]
@@ -503,6 +507,7 @@ pub fn update(w: &mut World) {
         if w.tick.is_multiple_of(20) {
             energie::second(w, k, s);
             croissance::second(w, k, s);
+            artefacts::second(w, k, s);
         }
         k += 1;
     }
@@ -522,7 +527,10 @@ pub fn hash_into(w: &World, h: &mut crate::ser::Hasher) {
         h.add(c.unit as u64 | (c.dock.0 as u64) << 32);
         h.add((c.bx as u32 as u64) | (c.by as u32 as u64) << 32 | (c.phase as u64) << 40 | (c.timer as u64) << 48);
         h.add(c.cursors.iter().fold(c.mode as u64, |a, &v| a << 11 ^ v as u64) ^ (c.fire_cut as u64) << 40 ^ (c.prod_cut as u64) << 52);
-        h.add(c.bank as u32 as u64 | (c.relics as u64) << 32 | (c.grow as u64) << 40);
+        h.add(c.bank as u32 as u64 | (c.relics as u64) << 32 | (c.grow as u64) << 40 | (c.placed as u64) << 41);
+        for a in &c.arts {
+            h.add(a.x as u32 as u64 | (a.y as u32 as u64) << 24 | (a.state as u64) << 48 | (a.dig as u64) << 50);
+        }
     }
     for p in &w.players {
         if p.race == RACE_LEGAT {

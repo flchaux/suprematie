@@ -262,6 +262,18 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
           sfx.error();
         }
         break;
+      case EV.ARTEFACT_SEEN:
+        if (a === ui.me) {
+          pushMessage("Artefact repéré : arrêtez une navette de recherche au-dessus pour le fouiller (20 s)", "info", { x: c / TILE, z: d / TILE });
+          sfx.confirm();
+        }
+        break;
+      case EV.ARTEFACT:
+        if (a === ui.me) {
+          pushMessage("Artefact trouvé : avance de recherche (1 500 énergie) et +5 % d'énergie au cœur de la Cité", "good", { x: c / TILE, z: d / TILE });
+          sfx.confirm();
+        }
+        break;
       case EV.ANCHOR_FAILED:
         if (a === ui.me) {
           pushMessage("Arche : pas la place de se déployer ici (4 × 4 cases libres et plates sous elle)", "alert");

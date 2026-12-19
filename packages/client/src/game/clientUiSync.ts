@@ -4,7 +4,7 @@
 // Méthodes de GameClient (client.ts) sorties en fonctions libres : le client est leur premier paramètre, `c`
 // (`gc` dans les fonctions qui ont déjà une variable `c`).
 import * as Ord from "@supreme/shared/orders.ts";
-import { UNIT_WORDS, BUILDING_WORDS, BF, UF, BClass, SEVE, SELS, EAU, armSurplusOf, NATURE_TEAM, pausableClass, prioOf, realPlayers, upgradeOf } from "@supreme/shared";
+import { UNIT_WORDS, BUILDING_WORDS, BF, UF, BClass, SEVE, SELS, EAU, RACE_LEGAT, armSurplusOf, NATURE_TEAM, pausableClass, prioOf, realPlayers, upgradeOf } from "@supreme/shared";
 import type { ModInfo, ZoneEconomy } from "@supreme/shared";
 import type { GameScene } from "../render/scene.ts";
 import { DEAD_COLOR } from "../render/power.ts";
@@ -21,6 +21,9 @@ import { selectionLosses } from "./fogMemory.ts";
 import { stanceRefs } from "./clientOrders.ts";
 import { stanceMask } from "./stances.ts";
 import { hasRamp } from "./soute.ts";
+
+/** Tick de la dernière demande des artefacts des Anciens. */
+let artefactsTick = -100;
 
 /** Barre des ressources : économie de la zone électrique au centre de l'écran (4 fois par seconde au plus,
  * une requête à la fois). */
@@ -113,6 +116,14 @@ export function updateUi(c: GameClient): void {
   // (un nouvel objet seulement quand un compteur change : la barre ne se redessine pas pour rien)
   // (usines : relues au plus une fois par seconde, `refreshQuickFactories`)
   if (ui.me >= 0 && performance.now() - c.quickFactoriesAt > 1000) void refreshQuickFactories(c);
+  // Anciens : artefacts repérés (à ce joueur seul), une fois par seconde de jeu
+  if (ui.race === RACE_LEGAT && ui.me >= 0 && (f.tick - artefactsTick >= 20 || f.tick < artefactsTick)) {
+    artefactsTick = f.tick;
+    void c.query<number[] | null>("artefacts", [ui.me]).then((r) => {
+      c.scene?.artefacts?.set(r);
+      ui.artefacts = r ?? [];
+    });
+  }
   const quick = ui.me >= 0 ? quickCounts(scanQuick(c.data, f.buf, f.unitOff, f.nUnits, ui.me, c.quickFactories)) : null;
   if (JSON.stringify(quick) !== JSON.stringify(ui.quick)) ui.quick = quick;
   // la faune (joueur caché, le dernier) n'apparaît pas parmi les joueurs
