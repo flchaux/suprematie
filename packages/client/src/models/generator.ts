@@ -37,6 +37,7 @@ export const PALETTE: Record<ColorName, number> = {
   rubber: 0x26282b,
   concrete: 0x9a968c,
   acid: 0x9dff3a,
+  vitre: 0x6f9fc4,
 };
 
 /**
@@ -45,10 +46,10 @@ export const PALETTE: Record<ColorName, number> = {
  * 9 à 12 (chitine, écorce, chair, os) et 13 à 20 (matières de récupération) ne viennent que de SKIN_LAYER.
  */
 export const MATERIAL_LAYER: Record<ColorName, number> = { faction: 0, light: 0, metal: 1, red: 1, steel: 1, dark: 2, black: 2, hazard: 3, glass: 4, glow: 5, amber: 5, ore: 5,
-  leaf: 5, leaf_dark: 5, wood: 5, dry: 5, rock: 5, snow: 5, ice: 5, crystal: 5, flower: 5, rust: 5, rubber: 6, copper: 7, concrete: 8, acid: 5 };
+  leaf: 5, leaf_dark: 5, wood: 5, dry: 5, rock: 5, snow: 5, ice: 5, crystal: 5, flower: 5, rust: 5, rubber: 6, copper: 7, concrete: 8, acid: 5, vitre: 4 };
 
 /** Nombre de couches de matière : longueur des tables par couche (LAYER_CELL de render/textures.ts, LAYER_METAL et LAYER_ROUGH de render/materials.ts). */
-export const LAYER_COUNT = 22;
+export const LAYER_COUNT = 25;
 
 /**
  * Matières des modèles marqués `skin` (assets/models/types.ts) : pour eux seulement, les couleurs citées
@@ -60,10 +61,12 @@ export const LAYER_COUNT = 22;
  * Transhumants : 13 plaques rapiécées, 14 acier usé, 15 tôle grasse, 16 peinture écaillée (couleur du joueur, panneaux
  * clairs, rouges et de danger), 17 rouille, 18 bâche, 19 planches, 20 cuivre martelé.
  * Ver-gouffre : la Souche, sauf sa chair, 21 peau annelée (deux tons : rouille et bois, anneaux alternés).
+ * Légataires : 22 métal clair poli (coque, couleur du joueur), 23 acier poli, 24 verre miroir.
  */
 export const SKIN_LAYER: Record<NonNullable<Model["skin"]>, Partial<Record<ColorName, number>>> = {
   souche: { faction: 9, black: 9, wood: 10, rust: 11, leaf_dark: 11, leaf: 11, flower: 11, rubber: 11, glass: 11, dry: 12 },
   ver: { faction: 9, black: 9, wood: 21, rust: 21, leaf_dark: 11, leaf: 11, flower: 11, rubber: 11, dry: 12 },
+  legat: { faction: 22, light: 22, metal: 23, steel: 23, glass: 24, vitre: 24 },
   nomade: { metal: 13, steel: 14, dark: 15, black: 15, faction: 16, light: 16, red: 16, hazard: 16, rust: 17, dry: 18, snow: 18, wood: 19, copper: 20 },
 };
 

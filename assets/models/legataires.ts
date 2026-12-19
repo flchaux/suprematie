@@ -1,6 +1,8 @@
 // Les Légataires (voir docs/propositions/legataires.md) : la Cité, ses hangars, le collecteur, la Pointe et la navette.
-// Héritiers d'un peuple savant : métal gris très clair, lisse, en plaques hexagonales minces ; des filets lumineux cyan
+// Héritiers d'un peuple savant : métal gris très clair, poli, en plaques hexagonales minces ; des filets lumineux cyan
 // courent le long des joints ; la couleur du joueur ne fait qu'un liseré. Rien de rouillé, peu de pièces apparentes.
+// Beaucoup de verre : façades vitrées à meneaux minces, fenêtres allumées. Jeu de matières « legat » (métal et verre
+// polis, presque des miroirs).
 // Tous leurs vaisseaux volent par antigravité : pas d'ailes ni de tuyères, des anneaux et des disques émetteurs.
 // La Cité : un cœur hexagonal portant une haute flèche à étages, six longues branches qui partent de ses côtés et, au bout
 // de chacune, une dalle hexagonale : trois portent une tour vitrée basse, trois un hall à coupole. Ses évolutions
@@ -18,6 +20,28 @@ function cercle(p: Part, count: number, r: number, y: number, z: number, start =
     const t = (a * Math.PI) / 180;
     return { ...p, pos: [r * Math.sin(t), y, z + r * Math.cos(t)], rot: [0, a, 0] };
   });
+}
+
+/**
+ * Façade vitrée en anneau de rayon `r` autour de (0, `y`, `z`) (centre de la bande, hauteur `h`) : `count` meneaux
+ * minces, un plancher par étage de hauteur `etage` environ, et des fenêtres allumées, une vitre sur trois en
+ * quinconce d'un étage à l'autre. Le verre lui-même est une autre pièce. Tout est fin : la vue de loin garde le verre seul.
+ */
+function facade(r: number, y: number, h: number, z: number, count: number, etage: number): Part[] {
+  const floors = Math.max(1, Math.round(h / etage));
+  const fh = h / floors;
+  const pane = (2 * Math.PI * r) / count;
+  // plancher à 12 côtés, tangent au cercle du verre (sinon il rentre dans le verre entre deux sommets)
+  const ring = (r + 0.003) / Math.cos(Math.PI / 12);
+  const out: Part[] = cercle({ shape: "box", size: [0.006, h, 0.008], color: "steel", fine: true }, count, r + 0.002, y, z);
+  for (let i = 1; i < floors; i++) {
+    out.push({ shape: "cylinder", sides: 12, radius: ring, height: 0.005, pos: [0, y - h / 2 + i * fh, z], color: "steel", fine: true });
+  }
+  for (let i = 0; i < floors; i++) {
+    const lit = cercle({ shape: "box", size: [pane * 0.55, fh * 0.5, 0.004], color: "glow", fine: true }, count, r + 0.001, y - h / 2 + (i + 0.5) * fh, z, 180 / count);
+    out.push(...lit.filter((_, j) => (j + i * 2) % 3 === 0));
+  }
+  return out;
 }
 
 /** Cœur : rayon (hexagone pointe vers +z, côtés plats face aux branches) et hauteur du dessus. */
@@ -43,6 +67,7 @@ function dalle(z: number, y: number, r: number): Part[] {
     { shape: "cylinder", sides: 6, radius: r, height: 0.014, pos: [0, y - 0.07, z], color: "faction" },
     { shape: "torus", sides: 6, radius: r * 0.82, tube: 0.007, pos: [0, y + 0.003, z], color: "glow", fine: true },
     { shape: "cylinder", sides: 6, radius: r * 0.56, radiusTop: r * 0.55, height: 0.025, pos: [0, y + 0.012, z], rot: [0, 30, 0], color: "light", fine: true },
+    { shape: "cylinder", sides: 6, radius: r * 0.975, radiusTop: r * 0.955, height: 0.03, pos: [0, y - 0.035, z], color: "vitre", fine: true },
   ];
 }
 
@@ -50,15 +75,16 @@ function dalle(z: number, y: number, r: number): Part[] {
 function tourVitree(z: number, y: number): Part[] {
   return [
     { shape: "lathe", sides: 16, pos: [0, y, z], color: "light", profile: [[0, 0], [0.2, 0], [0.19, 0.05], [0.14, 0.08], [0.125, 0.42], [0.16, 0.48], [0.16, 0.53], [0.11, 0.6], [0.1, 0.86], [0.13, 0.92], [0.08, 1.0], [0.03, 1.14], [0, 1.18]] },
-    { shape: "cylinder", sides: 16, radius: 0.132, height: 0.12, pos: [0, y + 0.24, z], color: "glass" },
-    { shape: "cylinder", sides: 16, radius: 0.108, height: 0.14, pos: [0, y + 0.72, z], color: "glass", fine: true },
+    { shape: "cylinder", sides: 16, radius: 0.132, height: 0.3, pos: [0, y + 0.26, z], color: "vitre" },
+    { shape: "cylinder", sides: 16, radius: 0.108, height: 0.24, pos: [0, y + 0.73, z], color: "vitre" },
     { shape: "torus", sides: 16, radius: 0.16, tube: 0.01, pos: [0, y + 0.505, z], color: "glow" },
-    ...cercle({ shape: "box", size: [0.016, 0.34, 0.03], color: "steel", fine: true }, 8, 0.13, y + 0.25, z),
+    ...facade(0.132, y + 0.26, 0.3, z, 8, 0.1),
+    ...facade(0.108, y + 0.73, 0.24, z, 6, 0.12),
     { shape: "cylinder", sides: 6, radius: 0.007, height: 0.2, pos: [0, y + 1.26, z], color: "steel", fine: true },
     { shape: "sphere", radius: 0.022, detail: 1, pos: [0, y + 1.37, z], color: "glow" },
     // deux tourelles basses de part et d'autre
     ...[-1, 1].map((sx): Part => ({ shape: "lathe", sides: 10, pos: [sx * 0.36, y, z + 0.18], color: "light", fine: true, profile: [[0, 0], [0.075, 0], [0.07, 0.26], [0.09, 0.3], [0.05, 0.37], [0.012, 0.46], [0, 0.47]] })),
-    ...[-1, 1].map((sx): Part => ({ shape: "cylinder", sides: 10, radius: 0.073, height: 0.05, pos: [sx * 0.36, y + 0.2, z + 0.18], color: "glass", fine: true })),
+    ...[-1, 1].map((sx): Part => ({ shape: "cylinder", sides: 10, radius: 0.073, height: 0.05, pos: [sx * 0.36, y + 0.2, z + 0.18], color: "vitre", fine: true })),
   ];
 }
 
@@ -66,10 +92,12 @@ function tourVitree(z: number, y: number): Part[] {
 function hall(z: number, y: number): Part[] {
   return [
     { shape: "cylinder", sides: 6, radius: 0.42, radiusTop: 0.4, height: 0.1, pos: [0, y + 0.05, z], bevel: 0.012, color: "light" },
-    { shape: "cylinder", sides: 6, radius: 0.34, height: 0.09, pos: [0, y + 0.145, z], color: "glass" },
+    { shape: "cylinder", sides: 6, radius: 0.34, height: 0.09, pos: [0, y + 0.145, z], color: "vitre" },
+    ...cercle({ shape: "box", size: [0.006, 0.09, 0.008], color: "steel", fine: true }, 12, 0.3, y + 0.145, z),
     { shape: "cylinder", sides: 6, radius: 0.37, radiusTop: 0.33, height: 0.04, pos: [0, y + 0.21, z], color: "light" },
-    { shape: "lathe", sides: 24, pos: [0, y + 0.23, z], color: "light", profile: [[0.3, 0], [0.295, 0.05], [0.26, 0.13], [0.2, 0.2], [0.12, 0.245], [0, 0.265]] },
-    { shape: "lathe", sides: 24, pos: [0, y + 0.235, z], color: "glass", arc: 120, fine: true, profile: [[0.304, 0.01], [0.298, 0.055], [0.264, 0.13], [0.205, 0.195]] },
+    // coupole de verre, couronne claire au sommet
+    { shape: "lathe", sides: 24, pos: [0, y + 0.23, z], color: "vitre", profile: [[0.3, 0], [0.295, 0.05], [0.26, 0.13], [0.2, 0.2], [0.12, 0.245], [0, 0.265]] },
+    { shape: "cylinder", sides: 12, radius: 0.07, radiusTop: 0.05, height: 0.03, pos: [0, y + 0.49, z], color: "light", fine: true },
     { shape: "torus", sides: 24, radius: 0.3, tube: 0.008, pos: [0, y + 0.235, z], color: "glow", fine: true },
     ...cercle({ shape: "cylinder", sides: 6, radius: 0.014, height: 0.11, color: "light", fine: true }, 12, 0.38, y + 0.155, z),
   ];
@@ -79,7 +107,7 @@ function hall(z: number, y: number): Part[] {
 function pavillon(z: number, sx: number): Part[] {
   return [
     { shape: "box", size: [0.13, 0.07, 0.24], pos: [sx * 0.07, BRANCHE_Y + 0.035, z], bevel: 0.015, color: "light", fine: true },
-    { shape: "box", size: [0.135, 0.022, 0.2], pos: [sx * 0.07, BRANCHE_Y + 0.05, z], color: "glass", fine: true },
+    { shape: "box", size: [0.135, 0.022, 0.2], pos: [sx * 0.07, BRANCHE_Y + 0.05, z], color: "vitre", fine: true },
   ];
 }
 
@@ -87,6 +115,7 @@ function pavillon(z: number, sx: number): Part[] {
 const TOURS: [number, number, number][] = [30, 150, 270].map((a) => [BOUT * Math.sin((a * Math.PI) / 180), DALLE_Y + 0.62, BOUT * Math.cos((a * Math.PI) / 180)]);
 
 const cite: Model = {
+  skin: "legat",
   // canon contre le sol : en haut des tours vitrées ; flak : au milieu de la flèche
   muzzles: { "0": TOURS, "1": [[0, COEUR_Y + 1.2, 0.18]] },
   parts: [
@@ -101,10 +130,16 @@ const cite: Model = {
       shape: "lathe", sides: 24, pos: [0, COEUR_Y, 0], color: "light",
       profile: [[0, 0], [0.36, 0], [0.345, 0.06], [0.28, 0.1], [0.265, 0.36], [0.215, 0.4], [0.205, 0.82], [0.17, 0.86], [0.155, 1.38], [0.125, 1.42], [0.11, 1.95], [0.08, 1.99], [0.06, 2.45], [0.03, 2.75], [0.012, 2.95], [0, 3.0]],
     },
-    { shape: "cylinder", sides: 24, radius: 0.268, height: 0.1, pos: [0, COEUR_Y + 0.24, 0], color: "glass" },
-    { shape: "cylinder", sides: 24, radius: 0.208, height: 0.2, pos: [0, COEUR_Y + 0.6, 0], color: "glass" },
-    { shape: "cylinder", sides: 24, radius: 0.158, height: 0.24, pos: [0, COEUR_Y + 1.12, 0], color: "glass" },
-    { shape: "cylinder", sides: 24, radius: 0.113, height: 0.22, pos: [0, COEUR_Y + 1.68, 0], color: "glass", fine: true },
+    // façades vitrées de la flèche : presque tout le fût entre deux bagues
+    { shape: "cylinder", sides: 24, radius: 0.268, height: 0.22, pos: [0, COEUR_Y + 0.23, 0], color: "vitre" },
+    { shape: "cylinder", sides: 24, radius: 0.208, height: 0.36, pos: [0, COEUR_Y + 0.61, 0], color: "vitre" },
+    { shape: "cylinder", sides: 24, radius: 0.158, height: 0.44, pos: [0, COEUR_Y + 1.12, 0], color: "vitre" },
+    { shape: "cylinder", sides: 24, radius: 0.113, height: 0.44, pos: [0, COEUR_Y + 1.685, 0], color: "vitre", fine: true },
+    { shape: "cylinder", sides: 16, radius: 0.063, height: 0.36, pos: [0, COEUR_Y + 2.2, 0], color: "vitre", fine: true },
+    ...facade(0.268, COEUR_Y + 0.23, 0.22, 0, 14, 0.11),
+    ...facade(0.208, COEUR_Y + 0.61, 0.36, 0, 12, 0.12),
+    ...facade(0.158, COEUR_Y + 1.12, 0.44, 0, 10, 0.11),
+    ...facade(0.113, COEUR_Y + 1.685, 0.44, 0, 8, 0.11),
     { shape: "torus", sides: 24, radius: 0.25, tube: 0.014, pos: [0, COEUR_Y + 0.38, 0], color: "glow", fine: true },
     { shape: "torus", sides: 24, radius: 0.18, tube: 0.011, pos: [0, COEUR_Y + 0.84, 0], color: "glow", fine: true },
     { shape: "torus", sides: 24, radius: 0.135, tube: 0.009, pos: [0, COEUR_Y + 1.4, 0], color: "glow", fine: true },
@@ -116,12 +151,13 @@ const cite: Model = {
     autour({ shape: "box", size: [0.01, 0.85, 0.01], pos: [0, COEUR_Y + 0.48, 0.3], rot: [-7, 0, 0], color: "glow", fine: true }, 6, 0),
     // six aiguilles basses autour de la flèche
     autour({ shape: "lathe", sides: 12, pos: [0, COEUR_Y, 0.58], color: "light", profile: [[0, 0], [0.07, 0], [0.065, 0.3], [0.05, 0.33], [0.045, 0.56], [0.018, 0.7], [0, 0.74]] }, 6, 30),
-    autour({ shape: "cylinder", sides: 12, radius: 0.052, height: 0.06, pos: [0, COEUR_Y + 0.33, 0.58], color: "glass", fine: true }, 6, 30),
+    autour({ shape: "cylinder", sides: 12, radius: 0.052, height: 0.06, pos: [0, COEUR_Y + 0.33, 0.58], color: "vitre", fine: true }, 6, 30),
+    autour({ shape: "cylinder", sides: 12, radius: 0.0665, height: 0.22, pos: [0, COEUR_Y + 0.15, 0.58], color: "vitre", fine: true }, 6, 30),
     autour({ shape: "sphere", radius: 0.016, pos: [0, COEUR_Y + 0.76, 0.58], color: "glow", fine: true }, 6, 30),
     autour({ shape: "cylinder", sides: 6, radius: 0.014, height: 0.05, pos: [0, COEUR_Y + 0.025, 0.86], color: "glow", fine: true }, 12, 0),
     // gradins bas du cœur, face aux angles (entre les branches)
     autour({ shape: "box", size: [0.34, 0.07, 0.16], pos: [0, COEUR_Y + 0.035, 0.74], bevel: 0.012, color: "light", fine: true }, 6, 0),
-    autour({ shape: "box", size: [0.3, 0.025, 0.165], pos: [0, COEUR_Y + 0.04, 0.74], color: "glass", fine: true }, 6, 0),
+    autour({ shape: "box", size: [0.3, 0.025, 0.165], pos: [0, COEUR_Y + 0.04, 0.74], color: "vitre", fine: true }, 6, 0),
     autour({ shape: "box", size: [0.22, 0.05, 0.1], pos: [0, COEUR_Y + 0.095, 0.7], bevel: 0.01, color: "light", fine: true }, 6, 0),
     // ---- six branches : tablier, quille, filets, rambardes, appuis au sol, pavillons
     autour({ shape: "box", size: [BRANCHE_W, 0.05, BRANCHE_L + 0.3], pos: [0, BRANCHE_Y - 0.025, MI], bevel: 0.012, color: "light" }),
@@ -129,6 +165,8 @@ const cite: Model = {
     autour({ shape: "box", size: [0.012, 0.01, BRANCHE_L], pos: [0.1, BRANCHE_Y + 0.003, MI], color: "glow", fine: true }),
     autour({ shape: "box", size: [0.012, 0.01, BRANCHE_L], pos: [-0.1, BRANCHE_Y + 0.003, MI], color: "glow", fine: true }),
     autour({ shape: "box", size: [BRANCHE_W + 0.01, 0.012, BRANCHE_L + 0.3], pos: [0, BRANCHE_Y - 0.035, MI], color: "faction", fine: true }),
+    autour({ shape: "box", size: [0.006, 0.03, BRANCHE_L + 0.2], pos: [0.131, BRANCHE_Y - 0.03, MI], color: "vitre", fine: true }),
+    autour({ shape: "box", size: [0.006, 0.03, BRANCHE_L + 0.2], pos: [-0.131, BRANCHE_Y - 0.03, MI], color: "vitre", fine: true }),
     autour({ shape: "box", size: [0.008, 0.035, BRANCHE_L], pos: [0.125, BRANCHE_Y + 0.02, MI], color: "steel", fine: true }),
     autour({ shape: "box", size: [0.008, 0.035, BRANCHE_L], pos: [-0.125, BRANCHE_Y + 0.02, MI], color: "steel", fine: true }),
     autour({ shape: "cylinder", sides: 6, radius: 0.04, radiusTop: 0.03, height: BRANCHE_Y - 0.12, pos: [0, (BRANCHE_Y - 0.12) / 2, MI], color: "steel" }),
@@ -194,10 +232,11 @@ const cite: Model = {
 };
 
 const collecteur: Model = {
+  skin: "legat",
   parts: [
     // soucoupe : coque claire nervurée, dôme de verre, couronne du joueur
     { shape: "lathe", sides: 32, pos: [0, 0.5, 0], color: "light", profile: [[0, -0.18], [0.3, -0.17], [0.55, -0.13], [0.8, -0.07], [0.95, -0.03], [1.0, 0.02], [0.97, 0.06], [0.82, 0.12], [0.6, 0.17], [0.4, 0.2], [0, 0.22]] },
-    { shape: "sphere", radius: 0.32, detail: 2, pos: [0, 0.7, 0], scale: [1, 0.55, 1], color: "glass" },
+    { shape: "sphere", radius: 0.32, detail: 2, pos: [0, 0.7, 0], scale: [1, 0.55, 1], color: "vitre" },
     { shape: "torus", sides: 32, radius: 0.33, tube: 0.02, pos: [0, 0.71, 0], color: "steel" },
     { shape: "torus", sides: 32, radius: 0.97, tube: 0.03, pos: [0, 0.52, 0], color: "faction" },
     { shape: "torus", sides: 32, radius: 0.72, tube: 0.012, pos: [0, 0.63, 0], color: "glow" },
@@ -216,12 +255,13 @@ const collecteur: Model = {
 
 /** La Pointe : un fer de lance sans ailes, porté par un anneau d'antigravité ; deux lames émettrices à l'avant. */
 const pointe: Model = {
+  skin: "legat",
   parts: [
     // coque en fer de lance, section en losange arrondi
     { shape: "loft", sides: 16, color: "light", sections: [[-1.0, 0.3, 0.1, 0.5], [-0.75, 0.42, 0.16, 0.5], [-0.2, 0.4, 0.17, 0.51], [0.5, 0.25, 0.13, 0.5], [1.1, 0.1, 0.06, 0.48], [1.5, 0, 0, 0.47]] },
     { shape: "loft", sides: 12, color: "steel", sections: [[-0.95, 0.24, 0.06, 0.36], [-0.3, 0.32, 0.09, 0.37], [0.6, 0.14, 0.05, 0.38], [1.0, 0, 0, 0.4]] },
     // verrière et arête du joueur
-    { shape: "sphere", radius: 1, detail: 2, pos: [0, 0.63, 0.15], scale: [0.13, 0.07, 0.42], color: "glass" },
+    { shape: "sphere", radius: 1, detail: 2, pos: [0, 0.63, 0.15], scale: [0.13, 0.07, 0.42], color: "vitre" },
     { shape: "box", size: [0.03, 0.02, 0.9], pos: [0, 0.665, -0.45], color: "faction" },
     { shape: "box", size: [0.02, 0.012, 0.9], pos: [0.2, 0.6, -0.1], rot: [0, -12, 0], color: "glow", fine: true, mirror: true },
     // lames émettrices à l'avant : bras effilés, pointes lumineuses
@@ -240,12 +280,13 @@ const pointe: Model = {
 
 /** Navette de recherche : coque courte à section carrée arrondie, grand pare-brise, deux nacelles sur les flancs. */
 const navette: Model = {
+  skin: "legat",
   parts: [
     // coque : arrière droit (rampe), nez incliné vers le bas
     { shape: "loft", sides: 20, round: 4, color: "light", sections: [[-1.15, 0.48, 0.36, 0.52], [-0.95, 0.52, 0.4, 0.52], [0.35, 0.52, 0.4, 0.52], [0.8, 0.46, 0.32, 0.48], [1.1, 0.34, 0.2, 0.42], [1.2, 0.22, 0.1, 0.4]] },
     // pare-brise incliné et vitres latérales
-    { shape: "loft", sides: 16, round: 4, color: "glass", sections: [[0.4, 0.44, 0.06, 0.88], [0.78, 0.4, 0.05, 0.75], [1.05, 0.28, 0.04, 0.6]] },
-    { shape: "box", size: [0.02, 0.1, 0.5], pos: [0.52, 0.66, 0.35], color: "glass", mirror: true },
+    { shape: "loft", sides: 16, round: 4, color: "vitre", sections: [[0.4, 0.44, 0.06, 0.88], [0.78, 0.4, 0.05, 0.75], [1.05, 0.28, 0.04, 0.6]] },
+    { shape: "box", size: [0.02, 0.1, 0.5], pos: [0.52, 0.66, 0.35], color: "vitre", mirror: true },
     // liseré du joueur et filets lumineux le long de la coque
     { shape: "box", size: [0.02, 0.05, 1.6], pos: [0.525, 0.5, -0.25], color: "faction", mirror: true },
     { shape: "box", size: [0.015, 0.015, 1.4], pos: [0.525, 0.42, -0.25], color: "glow", fine: true, mirror: true },
@@ -264,13 +305,14 @@ const navette: Model = {
     { shape: "cylinder", sides: 12, radius: 0.12, height: 0.03, pos: [0.28, 0.14, 0.45], color: "glow", mirror: true },
     { shape: "cylinder", sides: 12, radius: 0.12, height: 0.03, pos: [0.28, 0.14, -0.75], color: "glow", mirror: true },
     // capteurs de recherche : dôme sous le nez, deux antennes
-    { shape: "sphere", radius: 0.09, detail: 1, pos: [0, 0.22, 0.85], color: "glass" },
+    { shape: "sphere", radius: 0.09, detail: 1, pos: [0, 0.22, 0.85], color: "vitre" },
     { shape: "cylinder", sides: 6, radius: 0.012, height: 0.3, pos: [0.2, 1.0, -0.8], color: "steel", fine: true, mirror: true },
   ],
 };
 
 /** Hangars de la Cité posée (« cite_dock », 4 × 4 cases) : l'aire de pose sous la Cité, ses balises et ses portes. */
 const hangars: Model = {
+  skin: "legat",
   parts: [
     { shape: "cylinder", sides: 6, radius: 2.15, height: 0.1, pos: [0, 0.05, 0], bevel: 0.03, color: "steel" },
     { shape: "cylinder", sides: 6, radius: 1.9, height: 0.03, pos: [0, 0.11, 0], color: "light" },
