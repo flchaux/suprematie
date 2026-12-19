@@ -171,12 +171,13 @@ pub fn can_place(w: &World, owner: u8, kind: u16, x: i32, y: i32, bw: i32, bh: i
     if kind == B_BROOD || kind == B_SYLVAN {
         return false;
     }
-    // forage : n'importe où à terre ; puits posé directement : au bord de l'eau, sur le terreau (sinon sur un forage)
+    // forage : n'importe où à terre ; puits posé directement : au bord de l'eau (d'un lac, ou de la mer avec la
+    // Désalinisation), sur le terreau (sinon sur un forage)
     if kind == B_BOREHOLE {
         return true;
     }
     if kind == B_WELL {
-        return on_terreau(w, owner, x, y, bw, bh) && crate::eau::near_water(w, x, y, bw, bh);
+        return on_terreau(w, owner, x, y, bw, bh) && crate::eau::near_water(w, owner, x, y, bw, bh);
     }
     if kind == B_SEED_HEART {
         let n = w.buildings.iter().filter(|b| b.alive && b.owner == owner && b.kind == B_SEED_HEART).count();

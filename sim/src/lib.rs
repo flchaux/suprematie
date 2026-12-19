@@ -325,6 +325,13 @@ pub extern "C" fn info_unit(id: u32) -> *const u8 {
     set_out_bytes(s.into_bytes())
 }
 
+/// Case de mer (eau salée de la Souche, voir eau::seas) : 1 si oui ; 0 aussi tant que les mers ne sont pas calculées
+/// (partie sans la Souche).
+#[no_mangle]
+pub extern "C" fn is_sea(x: i32, y: i32) -> i32 {
+    with_world(|w| (w.map.inside(x, y) && eau::is_sea(w, w.map.idx(x, y))) as i32, 0)
+}
+
 #[no_mangle]
 pub extern "C" fn can_place(owner: i32, kind: i32, x: i32, y: i32, dir: i32) -> i32 {
     with_world(|w| buildings::can_place(w, owner as u8, kind as u16, x, y, dir as u8) as i32, 0)

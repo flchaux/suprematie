@@ -804,7 +804,7 @@ pub const T_LOGISTICS3: u8 = 31;
 /// Forage profond I (les quatre suivants à la suite, voir gisements.rs)
 pub const T_DEEP_MINING1: u8 = 134;
 
-pub const TECHS: [TechDef; 150] = [
+pub const TECHS: [TechDef; 151] = [
     t!("none", "Base", 0, 0, 0, [], ""),
     t!("automation", "Automatisation", 1, 10, 5, [], "Bras long, rail et gare, répartiteur ; améliorations : extracteur, générateur et dépôt"),
     t!("land_prod", "Production terrestre", 1, 15, 5, [], "Usine terrestre, drone ingénieur, robot de ligne, moto-glisseur, char léger"),
@@ -971,9 +971,13 @@ pub const TECHS: [TechDef; 150] = [
     t!("s_leeches", "Sangsues", 4, 25, 12, [T_S_GANGLIA], "Sangsue : se fixe sur un générateur, une centrale, un poteau ou un générateur de bouclier ennemi ; sa zone électrique perd un quart de sa puissance, et la Souche en tire de la sève", race: RACE_SOUCHE),
     t!("s_sylvans", "Sylves errantes", 6, 45, 15, [T_S_ROOTWAYS, T_S_SWARMING], "Sylve errante : arbre géant qui marche et s'enracine en graine-mère provisoire (terreau, réseau, ponte) ; deux au plus", race: RACE_SOUCHE),
     t!("s_chimeras", "Chimères", 6, 50, 15, [T_S_BEHEMOTH, T_S_MEMORY], "Fusion de 3 à 5 organismes vétérans en une Chimère unique, qui hérite d'un trait par famille sacrifiée", race: RACE_SOUCHE),
+    // ----- Souche, suite : eau des mers (voir eau.rs) -----
+    t!("s_desalination", "Désalinisation", 2, 15, 8, [], "Les puits tirent aussi l'eau des mers (étendues d'eau au bord de la carte ou très grandes) et se posent sur leurs rivages.", race: RACE_SOUCHE),
 ];
 /// Chimères (palier 6, après Métamorphose et Mémoire du sang) : fusion d'organismes vétérans (voir chimere.rs).
 pub const T_S_CHIMERAS: u8 = 149;
+/// Désalinisation : les puits de la Souche boivent l'eau des mers (voir eau.rs).
+pub const T_S_DESALINATION: u8 = 150;
 /// Transhumants : Champs de mines (chariot mineur) et Balises sismiques (le pisteur les plante ; voir guerilla.rs).
 pub const T_T_MINEFIELDS: u8 = 140;
 pub const T_T_BEACONS: u8 = 141;

@@ -3,12 +3,15 @@
 //! - Nappes phréatiques : sous la carte, une réserve d'eau par maille (CELL × CELL cases), invisible. Elle vient d'un
 //!   bruit tiré de la graine de la carte (`ensure`, dérivé, jamais sauvegardé) : des poches riches, beaucoup de mailles
 //!   sèches. Les étendues d'eau en ajoutent : PER_WATER_TILE par case d'eau de la maille.
+//! - Mers (`seas`, dérivé) : une étendue d'eau qui touche le bord de la carte (la mer continue au-delà) ou qui couvre
+//!   plus de 1/SEA_DIV de la carte est salée. Sans la recherche Désalinisation (`salt_ok`), un joueur n'en tire rien
+//!   (`World::salt`, la part de mer de chaque maille, ne compte pas pour lui) et ne pose pas de puits sur son rivage.
 //! - Forage (B_BOREHOLE) : un semeur (ou la Reine) le creuse n'importe où à terre ; il ne pousse pas seul, il faut le
 //!   creuser (chantier de BOREHOLE_BUILD s). Creusé, c'est un point d'eau : sa fiche dit ce qu'un puits y tirerait, et
 //!   on y construit un puits (amélioration du forage, payée par son réseau : il doit être sur le terreau), par le
 //!   bouton de sa fiche ou en posant un puits dessus depuis le menu de construction (`borehole_at`, `well_on`).
-//! - Puits (B_WELL) : sur un forage, ou posé directement au bord de l'eau (`near_water`), sur le terreau comme tout
-//!   organe. Il tire l'eau des mailles à WELL_R mailles au plus : un centième d'eau par seconde pour WELL_DIV d'eau
+//! - Puits (B_WELL) : sur un forage, ou posé directement au bord de l'eau (`near_water` ; d'un lac, ou de la mer avec
+//!   la Désalinisation), sur le terreau comme tout organe. Il tire l'eau des mailles à WELL_R mailles au plus : un centième d'eau par seconde pour WELL_DIV d'eau
 //!   alentour, WELL_MAX au plus, aide des semeurs comprise. Ce qu'il tire est pris aux mailles les plus riches de son
 //!   disque (`World::drawn`, sauvegardé) : un puits épuise les nappes et l'eau libre autour de lui, et deux puits
 //!   voisins se partagent la même eau. Il ne tire pas ce que son réseau, plein, ne pourrait pas garder.
@@ -41,6 +44,8 @@ const NAPPE_SEUIL: u32 = 150;
 const PER_LEVEL: u32 = 70;
 /// Eau d'une case d'eau libre (lac, mer) dans sa maille.
 pub const PER_WATER_TILE: u32 = 400;
+/// Une étendue d'eau qui ne touche pas le bord de la carte est une mer au-delà de 1/SEA_DIV de la carte (4 %).
+pub const SEA_DIV: usize = 25;
 /// Rayon (mailles) où un puits tire son eau, débit au plus (centièmes par seconde) et eau alentour par centième.
 pub const WELL_R: i32 = 3;
 pub const WELL_MAX: u32 = 60;
@@ -132,7 +137,7 @@ pub fn upkeep(w: &mut World) -> Vec<bool> {
             }
         } else {
             let (cx, cy) = bb.center();
-            supply[owner as usize] += (rate_at(w, cx, cy) as u64 * crate::aide::mult_now(w, b) as u64 / 1000) as u32 * 60;
+            supply[owner as usize] += (rate_at(w, cx, cy, salt_ok(w, owner)) as u64 * crate::aide::mult_now(w, b) as u64 / 1000) as u32 * 60;
         }
     }
     // besoin des organismes, par joueur
@@ -194,13 +199,68 @@ fn grid(w: &World) -> (i32, i32) {
     ((w.map.w + CELL - 1) / CELL, (w.map.h + CELL - 1) / CELL)
 }
 
-/// Calcule la réserve d'eau de chaque maille s'il ne l'est pas encore (premier tick d'une partie avec la Souche,
-/// partie relue) : la fiche d'un forage la lit.
+/// Le joueur boit-il l'eau de mer (recherche Désalinisation) ?
+#[inline]
+pub fn salt_ok(w: &World, owner: u8) -> bool {
+    w.players.get(owner as usize).is_some_and(|p| p.has_tech(T_S_DESALINATION))
+}
+
+/// La case d'indice `i` est-elle de la mer ? (Faux tant que `ensure` n'a pas tourné.)
+#[inline]
+pub fn is_sea(w: &World, i: usize) -> bool {
+    w.sea.get(i >> 6).is_some_and(|&b| (b >> (i & 63)) & 1 != 0)
+}
+
+/// Cases de mer (un bit par case) : étendues d'eau (cases voisines par un côté) qui touchent le bord de la carte, ou
+/// de plus de 1/SEA_DIV de la carte. Parcours par indice de case croissant, sans table de hachage.
+pub fn seas(m: &crate::map::Map) -> Vec<u64> {
+    let n = (m.w * m.h) as usize;
+    let mut out = vec![0u64; n.div_ceil(64)];
+    if m.water_level == 0 {
+        return out;
+    }
+    let water = |i: usize| m.height[i] < m.water_level;
+    let mut seen = vec![false; n];
+    let (mut todo, mut body) = (Vec::new(), Vec::new());
+    for start in 0..n {
+        if seen[start] || !water(start) {
+            continue;
+        }
+        seen[start] = true;
+        todo.push(start);
+        body.clear();
+        let mut edge = false;
+        while let Some(i) = todo.pop() {
+            body.push(i);
+            let (x, y) = (i as i32 % m.w, i as i32 / m.w);
+            edge |= x == 0 || y == 0 || x == m.w - 1 || y == m.h - 1;
+            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                if m.inside(x + dx, y + dy) {
+                    let j = m.idx(x + dx, y + dy);
+                    if !seen[j] && water(j) {
+                        seen[j] = true;
+                        todo.push(j);
+                    }
+                }
+            }
+        }
+        if edge || body.len() * SEA_DIV > n {
+            for &i in &body {
+                out[i >> 6] |= 1 << (i & 63);
+            }
+        }
+    }
+    out
+}
+
+/// Calcule la réserve d'eau de chaque maille, sa part de mer et les cases de mer s'ils ne le sont pas encore (premier
+/// tick d'une partie avec la Souche, partie relue) : la fiche d'un forage la lit.
 pub fn ensure(w: &mut World) {
     let (gw, gh) = grid(w);
     if w.aquifer.len() == (gw * gh) as usize || !w.players.iter().any(|p| p.race == RACE_SOUCHE) {
         return;
     }
+    w.sea = seas(&w.map);
     let seed = w.params.first().copied().unwrap_or(1) as u32 ^ 0x4EA0_5EED;
     let corner = |lx: i32, ly: i32, s: u32| (crate::rng::hash3(lx, ly, s) & 255) as i32;
     // bruit de valeur, interpolé entre les points d'un réseau de LATTICE mailles, plus une octave plus fine
@@ -212,21 +272,29 @@ pub fn ensure(w: &mut World) {
         (top * (step - fy) + bot * fy) / (step * step)
     };
     let mut aq = vec![0u32; (gw * gh) as usize];
+    let mut salt = vec![0u32; (gw * gh) as usize];
     for gy in 0..gh {
         for gx in 0..gw {
             let v = (2 * value(gx, gy, LATTICE, seed) + value(gx, gy, 3, seed ^ 0x9E37)) / 3;
             let mut r = (v as u32).saturating_sub(NAPPE_SEUIL) * PER_LEVEL;
+            let mut s = 0;
             for ty in gy * CELL..((gy + 1) * CELL).min(w.map.h) {
                 for tx in gx * CELL..((gx + 1) * CELL).min(w.map.w) {
-                    if w.map.height[w.map.idx(tx, ty)] < w.map.water_level {
+                    let i = w.map.idx(tx, ty);
+                    if w.map.height[i] < w.map.water_level {
                         r += PER_WATER_TILE;
+                        if is_sea(w, i) {
+                            s += PER_WATER_TILE;
+                        }
                     }
                 }
             }
             aq[(gy * gw + gx) as usize] = r;
+            salt[(gy * gw + gx) as usize] = s;
         }
     }
     w.aquifer = aq;
+    w.salt = salt;
 }
 
 /// Eau déjà tirée de la maille `c`.
@@ -235,10 +303,13 @@ fn drawn_of(w: &World, c: u32) -> u32 {
     w.drawn.binary_search_by_key(&c, |d| d.0).map_or(0, |k| w.drawn[k].1)
 }
 
-/// Eau qui reste dans la maille `c`.
+/// Eau qui reste dans la maille `c` pour un joueur qui boit l'eau de mer (`salt`) ou non. Sans elle, la part de mer de
+/// la maille ne compte pas, et l'eau déjà tirée (par tous les puits) est prise d'abord à l'eau douce.
 #[inline]
-pub fn remaining(w: &World, c: u32) -> u32 {
-    w.aquifer.get(c as usize).copied().unwrap_or(0).saturating_sub(drawn_of(w, c))
+pub fn remaining(w: &World, c: u32, salt: bool) -> u32 {
+    let all = w.aquifer.get(c as usize).copied().unwrap_or(0);
+    let usable = if salt { all } else { all.saturating_sub(w.salt.get(c as usize).copied().unwrap_or(0)) };
+    usable.saturating_sub(drawn_of(w, c))
 }
 
 /// Mailles (indices croissants) du disque d'un puits centré en (x, y) (sous-unités).
@@ -257,18 +328,18 @@ fn disc(w: &World, x: i32, y: i32) -> Vec<u32> {
     out
 }
 
-/// Eau qui reste à portée d'un puits centré en (x, y) (sous-unités).
-pub fn available(w: &World, x: i32, y: i32) -> u32 {
+/// Eau qui reste à portée d'un puits centré en (x, y) (sous-unités), eau de mer comprise ou non (`salt`).
+pub fn available(w: &World, x: i32, y: i32, salt: bool) -> u32 {
     if w.aquifer.is_empty() {
         return 0;
     }
-    disc(w, x, y).into_iter().map(|c| remaining(w, c)).sum()
+    disc(w, x, y).into_iter().map(|c| remaining(w, c, salt)).sum()
 }
 
-/// Débit (centièmes d'eau par seconde) d'un puits centré en (x, y), sans l'aide des semeurs ni le partage de sa zone
-/// avec ses voisins (`share_at`).
-pub fn rate_at(w: &World, x: i32, y: i32) -> u32 {
-    (available(w, x, y) / WELL_DIV).min(WELL_MAX)
+/// Débit (centièmes d'eau par seconde) d'un puits centré en (x, y), eau de mer comprise ou non (`salt`), sans l'aide
+/// des semeurs ni le partage de sa zone avec ses voisins (`share_at`).
+pub fn rate_at(w: &World, x: i32, y: i32, salt: bool) -> u32 {
+    (available(w, x, y, salt) / WELL_DIV).min(WELL_MAX)
 }
 
 /// Rayon du disque d'un puits (sous-unités, d'un centre à l'autre des mailles qu'il contient).
@@ -323,7 +394,7 @@ pub fn share_at(w: &World, x: i32, y: i32, own: usize) -> u32 {
 /// des semeurs ; pour un forage, ce que tirerait un puits construit dessus.
 pub fn well_rate(w: &World, b: usize) -> u32 {
     let (cx, cy) = w.buildings[b].center();
-    let r = rate_at(w, cx, cy);
+    let r = rate_at(w, cx, cy, salt_ok(w, w.buildings[b].owner));
     if r == 0 {
         return 0;
     }
@@ -351,9 +422,18 @@ pub fn well_on(w: &World, owner: u8, x: i32, y: i32) -> bool {
     borehole_at(w, owner, x, y).is_some_and(|b| w.buildings[b].net != 0)
 }
 
-/// Une case d'eau libre touche-t-elle l'emprise (x, y, bw, bh) ou sa bordure ?
-pub fn near_water(w: &World, x: i32, y: i32, bw: i32, bh: i32) -> bool {
-    (y - 1..y + bh + 1).any(|ty| (x - 1..x + bw + 1).any(|tx| w.map.inside(tx, ty) && w.map.height[w.map.idx(tx, ty)] < w.map.water_level))
+/// Une case d'eau libre que le joueur peut boire (d'un lac ; de la mer avec la Désalinisation) touche-t-elle l'emprise
+/// (x, y, bw, bh) ou sa bordure ?
+pub fn near_water(w: &World, owner: u8, x: i32, y: i32, bw: i32, bh: i32) -> bool {
+    let salt = salt_ok(w, owner);
+    (y - 1..y + bh + 1).any(|ty| {
+        (x - 1..x + bw + 1).any(|tx| {
+            w.map.inside(tx, ty) && {
+                let i = w.map.idx(tx, ty);
+                w.map.height[i] < w.map.water_level && (salt || !is_sea(w, i))
+            }
+        })
+    })
 }
 
 /// Puits (toutes les ORGAN_PERIOD ticks, une seconde) : il tire l'eau de son disque (aide des semeurs comprise),
@@ -380,9 +460,10 @@ pub fn tick_well(w: &mut World, b: usize) {
         return;
     }
     let cells = disc(w, cx, cy);
+    let salt = salt_ok(w, owner);
     for _ in 0..n {
-        // la maille la plus riche (la première à égalité)
-        let Some(c) = cells.iter().copied().max_by_key(|&c| (remaining(w, c), std::cmp::Reverse(c))) else { break };
+        // la maille la plus riche (la première à égalité), eau de mer comprise avec la Désalinisation
+        let Some(c) = cells.iter().copied().max_by_key(|&c| (remaining(w, c, salt), std::cmp::Reverse(c))) else { break };
         match w.drawn.binary_search_by_key(&c, |d| d.0) {
             Ok(k) => w.drawn[k].1 += 1,
             Err(k) => w.drawn.insert(k, (c, 1)),
@@ -435,7 +516,11 @@ pub fn info(w: &World, b: usize) -> String {
             let aid = if bb.kind == B_WELL && bb.complete() { crate::aide::mult_now(w, b) } else { 1000 };
             let rate = well_rate(w, b) as u64 * aid as u64 / 1000;
             let share = share_at(w, cx, cy, b);
-            format!(",\"well\":{{\"rate\":{},\"avail\":{},\"max\":{},\"share\":{}}}", rate, available(w, cx, cy), WELL_MAX, share)
+            let salt = salt_ok(w, bb.owner);
+            let avail = available(w, cx, cy, salt);
+            // eau de mer à portée qu'il ne peut pas tirer sans la Désalinisation
+            let sea = if salt { 0 } else { available(w, cx, cy, true) - avail };
+            format!(",\"well\":{{\"rate\":{},\"avail\":{},\"max\":{},\"share\":{},\"sea\":{}}}", rate, avail, WELL_MAX, share, sea)
         }
         B_LEAVES if bb.complete() => {
             let pct = leaf_pct(bb);

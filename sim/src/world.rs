@@ -986,6 +986,10 @@ pub struct World {
     pub aid: Vec<(u32, u16)>,
     /// Souche : eau des nappes et des étendues d'eau, par maille (dérivé de la carte, voir eau::ensure)
     pub aquifer: Vec<u32>,
+    /// Souche : part de `aquifer` qui est de l'eau de mer, par maille (dérivé, voir eau::ensure)
+    pub salt: Vec<u32>,
+    /// Souche : cases de mer, un bit par case (dérivé de la carte, voir eau::seas)
+    pub sea: Vec<u64>,
     /// Souche : eau déjà tirée par les puits, par maille (maille, quantité ; mailles croissantes, sauvegardé)
     pub drawn: Vec<(u32, u32)>,
     /// Biomes de la carte (dérivés de la carte générée, jamais sauvegardés ; voir biomes.rs)
@@ -1151,6 +1155,8 @@ impl World {
             eaters: Vec::new(),
             aid: Vec::new(),
             aquifer: Vec::new(),
+            salt: Vec::new(),
+            sea: Vec::new(),
             drawn: Vec::new(),
             biomes,
             terra: Vec::new(),
@@ -1490,6 +1496,8 @@ impl World {
         if self.tick.is_multiple_of(100) {
             self.expire_wrecks();
         }
+        // nappes et mers avant les ordres : la pose d'un puits au bord de l'eau lit les mers (eau::near_water)
+        crate::eau::ensure(self);
         crate::orders::apply_orders(self, orders);
         if self.power_dirty && self.tick.is_multiple_of(5) {
             crate::buildings::rebuild_power(self);
@@ -1500,7 +1508,6 @@ impl World {
         crate::combat::collect_shields(self);
         crate::missiles::collect_tactical(self);
         crate::soil::ensure(self);
-        crate::eau::ensure(self);
         crate::essaim::refresh_royal(self);
         crate::transfert::ensure(self);
         crate::buildings::update_buildings(self);
