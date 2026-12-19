@@ -24,6 +24,7 @@
 //!   Cité posée seulement ; « en boucle », la Cité lance la suivante dès qu'elle le peut.
 
 pub mod artefacts;
+pub mod collecte;
 pub mod croissance;
 pub mod energie;
 pub mod lien;
@@ -412,6 +413,17 @@ pub fn collect(w: &mut World, s: usize, x: i32, y: i32) {
         return;
     }
     clear_goal(w, s);
+    // un seul collecteur par gisement : en arrivant sur un gisement déjà tenu, il part vers le plus proche qui est libre
+    if w.units.cold[s].timer != HV_WORKING && collecte::taken(w, s, i) {
+        match collecte::free_spot(w, s, i) {
+            Some(k) => {
+                let sp = w.map.spots[k];
+                w.units.cold[s].orders[0] = Order::Harvest { x: sp.x, y: sp.y };
+            }
+            None => pop_order(w, s),
+        }
+        return;
+    }
     let r = rate(w, i, owner);
     if r == 0 && per_draw(sp.kind) > 0 && sp.kind != HYDROCARBON {
         // gisement de minerai ou de cristal vide pour ce joueur : la collecte cesse

@@ -1282,6 +1282,11 @@ fn run_order(w: &mut World, s: usize) -> u32 {
             NONE
         }
         Order::Reclaim { target } => {
+            // collecteur des Anciens : il recycle l'épave en masse (legataires/collecte.rs)
+            if crate::legataires::is_collector(kind) {
+                crate::legataires::collecte::reclaim(w, s, target);
+                return NONE;
+            }
             if def.build_power == 0 {
                 pop_order(w, s);
                 return NONE;

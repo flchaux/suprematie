@@ -21,6 +21,7 @@ import { FERRY_MIN_GAP, ferryRefusal } from "./ferryRoutes.ts";
 import { stanceBuilding } from "./stances.ts";
 import { minesClick } from "./clientGuerilla.ts";
 import { hasRamp, rampButton } from "./soute.ts";
+import { recycles } from "./cite.ts";
 
 // ---------- navette de transport ----------
 /** Clic des modes de la navette : l'embarquement, puis le débarquement. */
@@ -250,7 +251,7 @@ function cursorIntent(gc: GameClient, x: number, y: number): CursorKind {
     const s = spotAt(gc, Math.floor(g.x), Math.floor(g.z));
     if (s && units.some((u) => gc.data!.units[u.kind].key === crawlerFor(s.kind))) return "harvest";
   }
-  if (engs) {
+  if (engs || units.some((u) => recycles(gc.data!.units[u.kind]))) {
     const f = gc.frame;
     for (let i = 0, o = f.wreckOff; i < f.nWrecks; i++, o += WRECK_WORDS) {
       if (Math.hypot(f.buf[o] / TILE - g.x, f.buf[o + 1] / TILE - g.z) < 1.5) return "reclaim";
@@ -413,14 +414,16 @@ export function contextCommand(c: GameClient, x: number, y: number, queue: boole
   if (!tb && crawlerDeployAt(c, units, g.x, g.z, queue)) return;
   // commandant ou ingénieur sur un gisement libre (sans extracteur) : récolte (fonderie intégrée du commandant)
   if (!tb && harvestAt(c, units, g.x, g.z, queue, false)) return;
-  // épave
-  if (engs.length && c.frame) {
+  // épave (ingénieurs, et collecteurs des Anciens qui la recyclent en masse)
+  const recyclers = units.filter((u) => recycles(c.data!.units[u.kind])).map((u) => u.id);
+  if (recyclers.length && c.frame) {
     const f = c.frame;
     for (let i = 0, o = f.wreckOff; i < f.nWrecks; i++, o += WRECK_WORDS) {
       if (Math.hypot(f.buf[o] / TILE - g.x, f.buf[o + 1] / TILE - g.z) < 1.5) {
         // référence d'épave : on la retrouve côté simulation par position → ordre de recyclage par zone
-        void reclaimNear(c, engs, g.x, g.z, queue);
-        if (others.length) c.cmd(Ord.move(others, gx, gy, queue));
+        void reclaimNear(c, recyclers, g.x, g.z, queue);
+        const rest = units.filter((u) => !recyclers.includes(u.id));
+        if (rest.length) c.cmd(Ord.move(rest, gx, gy, queue));
         return;
       }
     }

@@ -100,3 +100,58 @@ fn the_pathfinder_hides_at_rest_and_shows_when_it_moves_or_fires() {
     }
     assert!(crate::combat::cloaked(&w, s), "cinq secondes plus tard, il se fond de nouveau");
 }
+
+fn collectors(w: &World) -> Vec<usize> {
+    (0..w.units.alive.len()).filter(|&s| w.units.alive[s] && w.units.kind[s] == U_L_COLLECTOR && w.units.owner[s] == 0).collect()
+}
+
+fn harvest_spot(w: &World, s: usize) -> Option<(i32, i32)> {
+    match w.units.cold[s].orders.first() {
+        Some(&Order::Harvest { x, y }) => Some((x, y)),
+        _ => None,
+    }
+}
+
+#[test]
+fn one_collector_per_deposit_the_second_goes_to_a_free_one() {
+    let mut w = game();
+    let cs = collectors(&w);
+    let (x, y) = harvest_spot(&w, cs[0]).unwrap();
+    // les deux premiers collecteurs envoyés sur le même gisement
+    for &s in &cs[..2] {
+        w.units.cold[s].orders.clear();
+        w.units.cold[s].orders.push(Order::Harvest { x, y });
+    }
+    for _ in 0..20 * 30 {
+        w.step(&[]);
+    }
+    let a = harvest_spot(&w, cs[0]);
+    let b = harvest_spot(&w, cs[1]);
+    assert!(a.is_some() && b.is_some(), "les deux collectent encore");
+    assert_ne!(a, b, "deux gisements différents");
+    assert!(a == Some((x, y)) || b == Some((x, y)), "l'un d'eux garde le gisement");
+}
+
+#[test]
+fn a_collector_recycles_a_wreck_into_mass() {
+    let mut w = game();
+    let cs = collectors(&w);
+    for &s in &cs {
+        w.units.cold[s].orders.clear();
+    }
+    let c = cite(&w);
+    let (x, y) = (w.units.x[c] + 12 * TILE, w.units.y[c] + 12 * TILE);
+    let wk = w.add_wreck(x, y, &[(IRON_PLATE, 60), (STEEL, 20)], 2, 0, 0, false).unwrap();
+    let scrap = w.wrecks[wk].iron + w.wrecks[wk].steel;
+    assert!(scrap > 0);
+    let r = w.wreck_ref(wk);
+    let s = cs[0];
+    let id = w.unit_id(s);
+    order(&mut w, 0, crate::orders::O_RECLAIM, &[0, r as i32, 1, id as i32]);
+    w.players[0].purse[MASSE as usize] = 0;
+    for _ in 0..20 * 40 {
+        w.step(&[]);
+    }
+    assert!(!w.wrecks[wk].alive, "l'épave est recyclée");
+    assert_eq!(w.players[0].purse[MASSE as usize], scrap, "sa ferraille arrive en masse à la Cité");
+}

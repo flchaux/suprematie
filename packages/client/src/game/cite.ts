@@ -111,3 +111,8 @@ export function levelLock(u: { flevel?: number; race: number }): string {
   const n = u.flevel ?? 0;
   return u.race === RACE_LEGAT ? `${n} dalles de hangars requises : faites grandir la Cité` : `Usine de niveau ${n + 1} requise : améliorez l'usine`;
 }
+
+/** Unité qui recycle les épaves : ingénieurs (puissance de construction) et collecteurs des Anciens (en masse). */
+export function recycles(u: { buildPower: number; key: string }): boolean {
+  return u.buildPower > 0 || u.key === "l_collector";
+}
