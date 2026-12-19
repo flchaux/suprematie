@@ -24,6 +24,7 @@ export interface SimExports {
   zone_economy(player: number, tx: number, ty: number): number;
   souche_rates(player: number): number;
   can_place(owner: number, kind: number, x: number, y: number, dir: number): number;
+  is_sea(x: number, y: number): number;
   twin_preview(nWords: number): number;
   formation_preview(nWords: number): number;
   reach_stock(nWords: number): number;
@@ -219,6 +220,10 @@ export class Sim {
   }
   canPlace(owner: number, kind: number, x: number, y: number, dir: number): boolean {
     return this.ex.can_place(owner, kind, x, y, dir) !== 0;
+  }
+  /** Case de mer (eau salée : la Souche n'en tire rien sans la Désalinisation) ; faux dans une partie sans la Souche. */
+  isSea(x: number, y: number): boolean {
+    return this.ex.is_sea(x, y) !== 0;
   }
   /**
    * Aperçu de pose des machines jumelles : `args` = [joueur, type, puis (x, y, dir)…] ; par emplacement,

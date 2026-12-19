@@ -71,7 +71,7 @@ export const BUILDING_DESCS: Record<string, string> = {
   leaves: "Change l'herbe au bord du terreau en terreau : 10 sève par case. Plus l'herbe est loin, plus c'est lent.",
   taproot: "Racine saline : tire des sels de n'importe quel gisement, sans manger d'herbe.",
   borehole: "Forage : un semeur le creuse, n'importe où à terre. Sa fiche dit l'eau de la nappe dessous ; sur le terreau, on y construit un puits.",
-  well: "Puits : tire l'eau des nappes et de l'eau libre alentour, et les épuise. Se pose au bord de l'eau, ou se construit sur un forage.",
+  well: "Puits : tire l'eau des nappes et des lacs alentour, et les épuise ; l'eau de mer demande la Désalinisation. Se pose au bord d'un lac (de la mer avec la Désalinisation), ou se construit sur un forage.",
   bulb: "Agrandit la réserve de sève et de sels du réseau.",
   brood: "Ancienne couveuse : ne se construit plus, la graine-mère pond. Celle d'une partie en cours pond encore.",
   matrix: "Laboratoire de la Souche : consomme l'ADN de ce qui meurt sur le terreau, ou en tire lentement de la sève.",

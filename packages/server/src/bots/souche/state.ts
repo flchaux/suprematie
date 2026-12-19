@@ -72,6 +72,8 @@ export interface SoucheState {
   leafWater: number[];
   /** décisions de ponte refusées faute d'eau (statistique) */
   waterBound?: number;
+  /** puits voulu, mais seule la mer est à portée (pas de lac) : la Désalinisation devient urgente ; absent : non */
+  seaOnly?: boolean;
   /** depuis quel tick la ponte n'a plus d'eau pour une portée (0 : elle en a) ; absent d'une sauvegarde plus ancienne */
   dryFrom?: number;
   /** dernier tick où l'armée était plafonnée par l'eau (absent : jamais) */

@@ -16,7 +16,7 @@ import { waterCapped, waterLimited } from "../src/bots/souche/water.ts";
 import { wantHeart, heartSite, feedHearts } from "../src/bots/souche/hearts.ts";
 import { thornPlan, heartSpokes, spokeTask, keepMask } from "../src/bots/souche/growth.ts";
 import { morphThink } from "../src/bots/souche/morph.ts";
-import { newSouche } from "../src/bots/souche/state.ts";
+import { newSouche, type SoucheState } from "../src/bots/souche/state.ts";
 import { SOUCHE_PERSONAS } from "../src/bots/souche/personas.ts";
 
 const wasm = readFileSync(new URL("../../client/public/sim.wasm", import.meta.url));
@@ -162,6 +162,18 @@ describe("bot de la Souche", () => {
     set(t.s_incubation);
     set(t.s_shells);
     expect(nextResearch(ai)).toBe(t.s_acid);
+  });
+
+  it("la mer seule à portée de ses puits : la Désalinisation passe avant tout", async () => {
+    const g = await game();
+    const ai = bot(g, 0);
+    g.sim.step([]);
+    face(g, ai, parseBotDump(g.sim.botDump()));
+    const t = ai.ids.t;
+    expect(nextResearch(ai, { seaOnly: false } as SoucheState)).toBe(t.s_spitters);
+    expect(nextResearch(ai, { seaOnly: true } as SoucheState)).toBe(t.s_desalination);
+    setTech(ai.me, t.s_desalination);
+    expect(nextResearch(ai, { seaOnly: true } as SoucheState)).toBe(t.s_spitters);
   });
 
   it("liste de recherche épuisée : la Matrice cherche le reste, sans prendre l'autre mutation d'une paire de la liste", async () => {
