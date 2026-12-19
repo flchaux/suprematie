@@ -88,6 +88,9 @@ pub fn is_engineer(kind: u16) -> bool {
 /// Ingénieur : la ressource brute de tout gisement (minerais, silicium, hydrocarbure, cristal ; pas un
 /// geyser), sans recherche. Les autres unités ne récoltent pas.
 pub fn harvest_yield(w: &World, owner: u8, kind: u16, x: i32, y: i32) -> Option<(u8, u8, u32)> {
+    if crate::legataires::is_collector(kind) {
+        return crate::legataires::yield_at(w, x, y).map(|it| (it, it, 0));
+    }
     if kind == U_COMMANDER {
         let r = harvest_recipe(w, owner, x, y)?;
         return Some((RECIPES[r].inputs[0].0, RECIPES[r].output.0, harvest_cycle(r)));
@@ -303,7 +306,7 @@ fn anticipate(w: &World, s: usize, heading: u16, speed: i32, tx: i32, ty: i32) -
             return;
         }
         // l'Arche déployée (son bâtiment bloque déjà) ; le voisin auquel il se rend (Arche, chariot : il y va)
-        if (ok == U_ARK && crate::ancrage::held(w, o)) || dist(units.x[o], units.y[o], tx, ty) <= ro + r {
+        if (ok == U_ARK && crate::ancrage::held(w, o)) || (ok == U_CITE && crate::legataires::held(w, o)) || dist(units.x[o], units.y[o], tx, ty) <= ro + r {
             return;
         }
         let (dx, dy) = ((units.x[o] - x) as i64, (units.y[o] - y) as i64);
@@ -761,7 +764,7 @@ pub fn update_units(w: &mut World) {
         // (immobiles : ce sont les autres qui s'en écartent)
         // (ni une tourelle d'Arche déployée, ni une remorque d'Arche, ni un fouisseur ou un ver-gouffre sous terre : on lui marche dessus)
         // (ni une mine enfouie : on roule dessus, elle ne bouge pas)
-        let fixed = crate::ponte::is_egg(k) || crate::metamorphose::is_chrysalis(k) || crate::convoi::is_car(k) || crate::trains::is_rail_car(k) || crate::essaim::underground(w, s) || (w.units.cold[s].deployed && crate::ameliorations::is_turret(k)) || crate::convoi::towed_by(w, s).is_some() || k == U_DUNE_WORM || crate::mine::armed(w, s) || (k == U_ARK && crate::ancrage::held(w, s));
+        let fixed = crate::ponte::is_egg(k) || crate::metamorphose::is_chrysalis(k) || crate::convoi::is_car(k) || crate::trains::is_rail_car(k) || crate::essaim::underground(w, s) || (w.units.cold[s].deployed && crate::ameliorations::is_turret(k)) || crate::convoi::towed_by(w, s).is_some() || k == U_DUNE_WORM || crate::mine::armed(w, s) || (k == U_ARK && crate::ancrage::held(w, s)) || (k == U_CITE && crate::legataires::held(w, s));
         if fixed_wing(k) || fixed || (w.tick + s as u32) & 1 == 1 {
             continue;
         }
@@ -923,7 +926,7 @@ pub fn update_units(w: &mut World) {
             }
         }
         // robot de commandement, Arche : régénération hors combat
-        if matches!(kind, U_COMMANDER | U_ARK) {
+        if matches!(kind, U_COMMANDER | U_ARK | U_CITE) {
             crate::races::commander_regen(w, s);
         }
         // ver des dunes sorti du sable : c'est ver.rs qui le mène (immobile, ses coups sont réglés là)
@@ -952,6 +955,12 @@ pub fn update_units(w: &mut World) {
             continue;
         }
         // Arche qui s'ancre, ancrée ou qui lève l'ancre : immobile, elle tire ; ses ordres attendent (ancrage.rs)
+        // Cité posée (Légataires) : immobile, elle tire ; ses ordres attendent (legataires.rs)
+        if kind == U_CITE && crate::legataires::held(w, s) {
+            w.units.cold[s].orders.clear();
+            crate::combat::unit_weapons(w, s, NONE);
+            continue;
+        }
         if kind == U_ARK && crate::ancrage::held(w, s) {
             crate::combat::unit_weapons(w, s, NONE);
             if w.units.cold[s].mods != 0 {
@@ -1446,6 +1455,11 @@ fn run_order(w: &mut World, s: usize) -> u32 {
             NONE
         }
         Order::Harvest { x, y } => {
+            // collecteur des Légataires : il tire masse ou énergie du gisement (legataires.rs)
+            if crate::legataires::is_collector(kind) {
+                crate::legataires::collect(w, s, x, y);
+                return NONE;
+            }
             // commandant : extraire le minerai du gisement et le fondre dans sa fonderie intégrée ;
             // ingénieur : extraire la ressource brute
             let Some((raw, out, cycle)) = harvest_yield(w, owner, kind, x, y) else {

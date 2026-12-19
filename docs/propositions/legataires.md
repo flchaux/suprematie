@@ -285,7 +285,7 @@ Les mécaniques demandées qui ne sont pas dans la version réduite :
   - Élimination : la règle générale du dernier commandant suffit.
   - Équilibre des curseurs : à mesurer avec des duels automatiques une fois un bot écrit.
 - **Taille : grosse.** Étapes proposées :
-  1. Race, cité posée, masse, énergie, collecteurs, hangars, Collecteur et Pointe.
+  1. Race, cité posée, masse, énergie, collecteurs, hangars, Collecteur et Pointe. Réalisée le 19 décembre 2026 (voir « Légataires » dans docs/spec/races.md).
   2. Curseurs, bulle, tourelles, lien.
   3. Vol, pose sur l'eau.
   4. Croissance et modèle par dalles.

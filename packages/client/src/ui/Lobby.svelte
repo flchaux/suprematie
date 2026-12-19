@@ -11,6 +11,7 @@
     "Usines à tapis, électricité par zones, recherche par lots",
     "Base vivante : racines, sève et sels partagés, recherche par l'ADN",
     "Industrie mobile et amphibie qui se déploie, Arche à améliorer, recherche par l'exploration et butin",
+    "Une seule base, la Cité, qui grandit seule. Collecteurs volants, masse et énergie, peu d'unités et puissantes. Pas encore de bot",
   ];
   const FAUNA_DESC: Record<Fauna, string> = {
     none: "Pas de nids sur la carte",

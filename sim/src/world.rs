@@ -1015,6 +1015,8 @@ pub struct World {
     /// Souche : fusions en Chimère (rassemblements, cocons, Chimères nées), par création (voir chimere.rs ; sauvegardées,
     /// format 37)
     pub chimeras: Vec<crate::chimere::Chimera>,
+    /// Légataires : état de chaque Cité, rangé par case d'unité croissante (voir legataires.rs ; sauvegardé, format 44)
+    pub cites: Vec<crate::legataires::Cite>,
 }
 
 impl World {
@@ -1164,6 +1166,7 @@ impl World {
             hulk_seq: 0,
             smokes: Vec::new(),
             chimeras: Vec::new(),
+            cites: Vec::new(),
         };
         w.wear = vec![0; w.map.spots.len()];
         for p in 0..np {
@@ -1517,6 +1520,7 @@ impl World {
         crate::chimere::update(self);
         crate::souche::regen_organs(self);
         crate::transhumants::update(self);
+        crate::legataires::update(self);
         crate::mecano::update(self);
         crate::guerilla::update(self);
         crate::ameliorations::update(self);
@@ -1696,6 +1700,7 @@ impl World {
         crate::ver::hash_into(self, &mut h);
         crate::invasion::hash_into(self, &mut h);
         crate::ameliorations::hash_into(self, &mut h);
+        crate::legataires::hash_into(self, &mut h);
         crate::guerilla::hash_into(self, &mut h);
         h.finish32()
     }

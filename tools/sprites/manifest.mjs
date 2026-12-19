@@ -499,6 +499,43 @@ export const TRANSH_UNITS = {
   mecano: "a squat scrap-metal mechanic droid on two short tracks: a barrel-shaped riveted rusty body, a small domed head with a single amber eye lens, two jointed manipulator arms with a clamp and a wrench, a copper tractor-beam emitter on a short mast at its back, a small dish ringed with copper coils around a glowing cyan core, toolboxes and a coiled cable",
 };
 
+/**
+ * Style des icônes des Légataires (héritiers d'un peuple savant, cité volante) : même cadrage que STYLE. Matières des
+ * modèles (assets/models/legataires.ts) : métal gris très clair et lisse, plaques hexagonales, filets lumineux cyan
+ * le long des joints, verre bleuté ; la couleur du joueur, un simple liseré, est rendue en bleu acier.
+ */
+export const LEGAT_STYLE =
+  "Single game icon for a sci-fi real-time strategy game interface, showing one ship or structure of an ancient, highly advanced scientific civilisation. " +
+  "Clean stylized 3D hard-surface render with smooth elegant shapes, three-quarter top-down view, very light silvery-grey polished metal, hexagonal plates, " +
+  "thin glowing cyan light lines along the seams, pale blue glass, a thin steel-blue trim, soft studio rim light, " +
+  "high contrast readable silhouette, centered, subject fills about 80% of the frame, " +
+  "isolated on a fully transparent background, no text, no letters, no numbers, no border, no frame, no ground, no cast shadow.";
+
+/** Style des objets des Légataires (masse, énergie) : lisibles à 18 pixels. */
+export const LEGAT_ITEM_STYLE =
+  "Single resource item icon for a sci-fi strategy game interface, one simple symbol of an advanced scientific civilisation. " +
+  "Clean stylized 3D render with a very simple bold shape, three-quarter view, soft studio light with a thin cool rim light, " +
+  "high contrast readable silhouette, centered, fills about 75% of the frame, isolated on a fully transparent background, " +
+  "no text, no letters, no border, no frame, no ground, no cast shadow.";
+
+/** Objets des Légataires (couleurs de sim/src/data.rs). */
+export const LEGAT_ITEMS = {
+  masse: "a small stack of three smooth hexagonal ingots of very light silvery-grey metal (#b8c0c8), with thin cyan glowing seams",
+  energie: "a floating faceted crystal of pale blue light (#8fd8ff) inside a thin silver hexagonal ring, glowing softly",
+};
+
+/** Hangars de la Cité posée (assets/models/legataires.ts). */
+export const LEGAT_BUILDINGS = {
+  cite_dock: "a flat hexagonal landing platform of light silvery-grey metal with a glowing cyan hexagonal ring, six small amber beacons at its corners and a dark hangar door set in the deck at the front",
+};
+
+/** Unités des Légataires (assets/models/legataires.ts). */
+export const LEGAT_UNITS = {
+  cite: "a compact hexagonal city: seven hexagonal platforms of light silvery-grey metal fitted together (one raised central platform ringed by six), a tall slender tapering central spire with pale blue glass bands and a glowing cyan tip, three tall hexagonal towers and three low towers on the outer platforms, glowing cyan seams",
+  l_collector: "a small flying saucer drone of light silvery-grey metal with a pale blue glass dome on top, a thin steel-blue rim, three small stabilizer fins and a glowing cyan beam emitter underneath shining downward",
+  l_pointe: "a small sleek dart-shaped fighter of light silvery-grey metal with swept-back wings, a pale blue glass canopy, glowing cyan wingtips and two glowing cyan engine nozzles",
+};
+
 export const ART = {
   keyart: {
     size: "1536x1024",

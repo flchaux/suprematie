@@ -13,7 +13,7 @@ import { TILE, O } from "./clientConsts.ts";
 import { ownedUnitAt, spotAt } from "./clientSelection.ts";
 import { planUnder } from "./clientPlans.ts";
 import { planMoveCursor } from "./planMove.ts";
-import { harvestYield, isHarvester } from "./harvest.ts";
+import { harvestYield, isCollector, isHarvester } from "./harvest.ts";
 import { canRequest } from "./requests.ts";
 import { linkFailText, sourceMech, targetFits, type LinkEnd } from "./linkFail.ts";
 import { startDeploy, resetLine } from "./clientPlacement.ts";
@@ -631,7 +631,7 @@ function harvestAt(c: GameClient, units: { id: number; kind: number; x: number; 
     }
     return false;
   };
-  if (!harvestersOf(c, units).length) return fail("Récolte : sélectionnez votre commandant ou des ingénieurs");
+  if (!harvestersOf(c, units).length) return fail("Récolte : sélectionnez votre commandant, des ingénieurs ou des collecteurs");
   if (!spot) return fail("Récolte : cliquez sur un gisement");
   const items = c.data!.items;
   const who = harvestersFor(c, units, spot.kind);
@@ -648,6 +648,13 @@ function harvestAt(c: GameClient, units: { id: number; kind: number; x: number; 
   const cmdr = commandersOf(c, units).find((id) => who.includes(id)) !== undefined;
   const engs = who.length - (cmdr ? 1 : 0);
   const r = c.harvestRecipe(spot.kind);
+  const collectors = who.filter((id) => units.some((u) => u.id === id && isCollector(c.data!.units[u.kind])));
+  if (collectors.length === who.length) {
+    const out = harvestYield(c.data!, c.data!.units[units.find((u) => u.id === who[0])!.kind], spot.kind, () => true)?.out ?? 0;
+    pushMessage(`Collecte : ${spot.kind === 250 ? "geyser" : name}, changé en ${items[out]?.name.toLowerCase()} et envoyé à la Cité`, "info");
+    sfx.confirm();
+    return true;
+  }
   pushMessage(
     cmdr && r >= 0
       ? `Récolte : ${name}, fondu en ${items[c.data!.recipes[r].output[0]]?.name.toLowerCase()} par le commandant${engs ? `, brut par ${engs > 1 ? `les ${engs} ingénieurs` : "l'ingénieur"}` : ""}`

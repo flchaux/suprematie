@@ -67,6 +67,8 @@ pub fn factory_trim(w: &mut World, b: usize) {
             if w.buildings[b].def().race == RACE_SOUCHE {
                 let net = w.buildings[b].net;
                 crate::souche::refund(w, net, it as u8, extra as i32);
+            } else if w.buildings[b].def().race == RACE_LEGAT {
+                crate::legataires::refund(w, owner, it as u8, extra as i32);
             } else {
                 crate::drones::refund_at(w, owner, b, it as u8, extra as u32);
             }
@@ -99,6 +101,10 @@ pub(super) fn tick_factory(w: &mut World, b: usize) {
         } else {
             crate::souche::feed_factory(w, b);
         }
+    }
+    // hangars de la Cité : payés sur le compte de masse et d'énergie (legataires.rs)
+    if w.buildings[b].def().race == RACE_LEGAT {
+        crate::legataires::feed_factory(w, b);
     }
     share_with_twins(w, b);
     // une entrée de file : une unité, ou la portée entière d'un organisme de la Souche (voir ponte.rs)
@@ -205,6 +211,10 @@ pub(super) fn tick_factory(w: &mut World, b: usize) {
 /// Souche : couvaison, Reine enracinée, semeurs qui aident).
 pub fn factory_rate(w: &mut World, b: usize) -> u32 {
     let owner = w.buildings[b].owner as usize;
+    // hangars de la Cité : sans électricité
+    if w.buildings[b].def().race == RACE_LEGAT {
+        return 1024 * w.players[owner].build_mult as u32;
+    }
     let use_ = power_need(&w.buildings[b]);
     // le combustible reçu en surplus de la file complète le réseau (`use_power_fueled`)
     let s = use_power_fueled(w, b, use_);

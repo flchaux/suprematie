@@ -77,6 +77,8 @@ export const LOCOMOTION: Record<string, LocoSpec> = {
   t_shaped_mine: { loco: "roues" }, t_mine_cart: { loco: "roues" },
   // Transhumants : chien de fer, bipèdes d'assaut, marcheur géant
   mastiff: paw, drover: boot, herder: boot, shepherd: sole,
+  // Légataires : la Cité se pose et vole, sans trace au sol
+  cite: hover,
 };
 
 /** Défaut par couche, pour une clé absente de la table. */

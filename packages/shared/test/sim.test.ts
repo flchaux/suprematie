@@ -22,21 +22,23 @@ describe("données", () => {
     expect([data.weapons[46].speed, data.weapons[46].spread, data.weapons[46].salvo]).toEqual([16, 900, 16]);
     expect(data.weapons.every((w) => typeof w.speed === "number" && typeof w.spread === "number")).toBe(true);
   });
-  it("contient 135 unités (des Industriels et de la faune, dont les trois voitures du train blindé, le ver des dunes, le tripode, le Mastodonte, le Porte-faix et le char incendiaire, 34 de la Souche dont 3 œufs, 2 chrysalides, 4 géants (méduse céleste comprise), l'ichneumon, la Sylve errante, la sangsue, la Chimère et son cocon, 30 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier, le mécano, le Bouvier, le Gardian, la mine IEM, la mine à charge creuse et le chariot mineur), 100 bâtiments (65 dont le relais logistique, les portails, les murs réactifs, les deux bâtiments des missiles tactiques et le tuyau de gaz, 23 dont le terraformeur et la Sylve enracinée, 12 : neuf modules, le poteau nomade, le groupe de l'Arche et la balise sismique) et 150 recherches (62 dont les cinq Forage profond, Missiles tactiques, Mastodonte, Porte-faix et Chars incendiaires, 53 dont Méduses célestes, Ichneumons, Sangsues, Sylves errantes et Chimères, 35)", () => {
-    expect(data.units.length).toBe(135);
-    expect(data.buildings.length).toBe(100);
+  it("contient 138 unités (des Industriels et de la faune, dont les trois voitures du train blindé, le ver des dunes, le tripode, le Mastodonte, le Porte-faix et le char incendiaire, 34 de la Souche dont 3 œufs, 2 chrysalides, 4 géants (méduse céleste comprise), l'ichneumon, la Sylve errante, la sangsue, la Chimère et son cocon, 30 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier, le mécano, le Bouvier, le Gardian, la mine IEM, la mine à charge creuse et le chariot mineur, 3 des Légataires : la Cité, le collecteur et la Pointe), 101 bâtiments (65 dont le relais logistique, les portails, les murs réactifs, les deux bâtiments des missiles tactiques et le tuyau de gaz, 23 dont le terraformeur et la Sylve enracinée, 12 : neuf modules, le poteau nomade, le groupe de l'Arche et la balise sismique, 1 des Légataires : les hangars de la Cité) et 150 recherches (62 dont les cinq Forage profond, Missiles tactiques, Mastodonte, Porte-faix et Chars incendiaires, 53 dont Méduses célestes, Ichneumons, Sangsues, Sylves errantes et Chimères, 35)", () => {
+    expect(data.units.length).toBe(138);
+    expect(data.buildings.length).toBe(101);
     // murs et portails : trois niveaux, améliorés sur place ; les portails sont repérés par leur type
     const bk = (i: number) => data.buildings[i].key;
     expect((data.wallUpgrades ?? []).map(([a, b]) => [bk(a), bk(b)])).toEqual([["wall", "armored_wall"], ["armored_wall", "reactive_wall"], ["wall_gate", "armored_gate"], ["armored_gate", "reactive_gate"]]);
     expect((data.wallGates ?? []).map(bk)).toEqual(["wall_gate", "armored_gate", "reactive_gate"]);
     expect(data.buildings.filter((b) => b.race === 1).length).toBe(23);
     expect(data.buildings.filter((b) => b.race === 2).length).toBe(12);
+    expect(data.buildings.filter((b) => b.race === 3).map((b) => b.key)).toEqual(["cite_dock"]);
     expect(data.techs.length).toBe(150);
     expect(data.techs.filter((t) => !t.race).length).toBe(62);
     expect(data.techs.filter((t) => t.key.startsWith("deep_mining")).map((t) => t.tier)).toEqual([1, 2, 3, 4, 5]);
     expect(data.techs.filter((t) => t.race === 2).length).toBe(35);
     expect(data.techs.filter((t) => t.race === 1).length).toBe(53);
-    expect(data.races.map((r) => r.key)).toEqual(["industriels", "souche", "transhumants"]);
+    expect(data.races.map((r) => r.key)).toEqual(["industriels", "souche", "transhumants", "legataires"]);
+    expect(data.units.filter((u) => u.race === 3).map((u) => u.key)).toEqual(["cite", "l_collector", "l_pointe"]);
     expect(data.units.filter((u) => u.race === 1).length).toBe(34);
     // Souche : les organismes naissent par portées de 3 à 6 œufs ; un œuf ne sort d'aucune usine
     const eggs = data.units.filter((u) => u.egg);
@@ -95,7 +97,7 @@ describe("données", () => {
     for (const key of ["tracker", "rider", "harrow", "towed_gun", "ram", "mastiff", "shepherd", "t_roll_droid"]) expect(new Set(data.mods.filter((m) => data.units[m.host]?.key === key).map((m) => m.slot)), key).toEqual(new Set([0, 1, 2]));
     expect(data.mods.find((m) => m.key === "ark_turrets2")?.cost).toContainEqual([30, 40]);
     // une unité de commandement par race
-    expect(data.units.filter((u) => u.commander).map((u) => u.key)).toEqual(["commander", "queen", "ark"]);
+    expect(data.units.filter((u) => u.commander).map((u) => u.key)).toEqual(["commander", "queen", "ark", "cite"]);
     expect(data.units[0].key).toBe("commander");
     // la faune : aucune usine ne produit ses bêtes, et son nid n'est pas une construction de joueur
     for (const k of ["beast_s", "beast_m", "beast_l"]) expect(data.units.find((u) => u.key === k)?.factory).toBe(0);

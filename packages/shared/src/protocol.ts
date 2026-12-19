@@ -8,7 +8,7 @@ export interface LobbyPlayer {
   aix?: number; // multiplicateur AIx en %, 100 = normal
   level?: string; // difficulté de l'IA : "facile" | "normal" | "difficile"
   team: number;
-  /** race (0 Industriels, 1 Souche, 2 Transhumants ; voir data.races) ; un bot : une des BOT_RACES, ou RACE_RANDOM */
+  /** race (0 Industriels, 1 Souche, 2 Transhumants, 3 Légataires ; voir data.races) ; un bot : une des BOT_RACES, ou RACE_RANDOM */
   race?: number;
   /** emplacement de départ choisi (numéro sur l'anneau des départs, 0 à n-1) ; absent : automatique (startOrder) */
   start?: number;
@@ -292,9 +292,9 @@ export function resolveBotRaces(lobby: LobbyState): void {
 }
 
 /** Nombre de races jouables (voir sim/src/data.rs, RACES). */
-export const RACE_COUNT = 3;
+export const RACE_COUNT = 4;
 /** Noms des races, dans l'ordre de la simulation. */
-export const RACE_NAMES = ["Industriels", "Souche", "Transhumants"];
+export const RACE_NAMES = ["Industriels", "Souche", "Transhumants", "Légataires"];
 
 /** Race de chaque joueur d'une partie, lue dans ses paramètres d'init (absente : Industriels), comme la simulation. */
 export function racesFromParams(params: number[]): number[] {

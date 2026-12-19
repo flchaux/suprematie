@@ -38,7 +38,11 @@ pub const EAU: u8 = 31;
 /// Transhumants : minerai métallique, ce que donne la foreuse nomade sur un gisement de fer ou de cuivre après la
 /// recherche Fonte mixte (`T_T_MIXED_ORE`) ; la fonderie nomade en tire des plaques de fer ou de cuivre.
 pub const METAL_ORE: u8 = 32;
-pub const NUM_ITEMS: usize = 33;
+/// Légataires : masse et énergie, les deux seules ressources de la race, sur le compte du joueur (`Player::purse`,
+/// voir legataires.rs).
+pub const MASSE: u8 = 33;
+pub const ENERGIE: u8 = 34;
+pub const NUM_ITEMS: usize = 35;
 /// Nombre d'objets des sauvegardes d'avant les races (format 2 et moins) : les tableaux d'objets
 /// sauvegardés n'avaient que ces cases (voir ser.rs).
 pub const NUM_ITEMS_V2: usize = 27;
@@ -46,6 +50,8 @@ pub const NUM_ITEMS_V2: usize = 27;
 pub const NUM_ITEMS_V13: usize = 31;
 /// Nombre d'objets des sauvegardes d'avant le minerai métallique (format 20 et moins).
 pub const NUM_ITEMS_V20: usize = 32;
+/// Nombre d'objets des sauvegardes d'avant la masse et l'énergie des Légataires (format 43 et moins).
+pub const NUM_ITEMS_V43: usize = 33;
 
 /// Cases des tableaux d'objets d'une sauvegarde au format `version`.
 #[inline]
@@ -54,6 +60,7 @@ pub fn items_in(version: u32) -> usize {
         0..=2 => NUM_ITEMS_V2,
         3..=13 => NUM_ITEMS_V13,
         14..=20 => NUM_ITEMS_V20,
+        21..=43 => NUM_ITEMS_V43,
         _ => NUM_ITEMS,
     }
 }
@@ -98,6 +105,8 @@ pub const ITEMS: [ItemDef; NUM_ITEMS] = [
     ItemDef { key: "releves", name: "Relevés", color: 0xe8b84a },
     ItemDef { key: "eau", name: "Eau", color: 0x4aa8e0 },
     ItemDef { key: "metal_ore", name: "Minerai métallique", color: 0x8f7d6b },
+    ItemDef { key: "masse", name: "Masse", color: 0xb8c0c8 },
+    ItemDef { key: "energie", name: "Énergie", color: 0x8fd8ff },
 ];
 
 /// Ressource brute : minerais, silicium, hydrocarbure, cristal, et le minerai métallique des Transhumants. Une
@@ -120,7 +129,8 @@ pub fn is_metal(it: u8) -> bool {
 pub const RACE_INDUS: u8 = 0;
 pub const RACE_SOUCHE: u8 = 1;
 pub const RACE_TRANSH: u8 = 2;
-pub const NUM_RACES: usize = 3;
+pub const RACE_LEGAT: u8 = 3;
+pub const NUM_RACES: usize = 4;
 
 pub struct RaceDef {
     pub key: &'static str,
@@ -132,6 +142,7 @@ pub const RACES: [RaceDef; NUM_RACES] = [
     RaceDef { key: "industriels", name: "Industriels", desc: "Usines à tapis, électricité par zones, recherche par lots." },
     RaceDef { key: "souche", name: "Souche", desc: "Base vivante : racines, sève et sels partagés, recherche par l'ADN." },
     RaceDef { key: "transhumants", name: "Transhumants", desc: "Industrie mobile qui se déploie, Arche à améliorer, recherche par l'exploration et butin." },
+    RaceDef { key: "legataires", name: "Légataires", desc: "Une seule base, la Cité, qui grandit seule. Collecteurs volants, masse et énergie, peu d'unités et puissantes." },
 ];
 
 // ---------- Recettes ----------
@@ -1123,6 +1134,10 @@ pub const U_LEECH: u16 = 132;
 /// Chimère de la Souche et son cocon (voir chimere.rs).
 pub const U_CHIMERA: u16 = 133;
 pub const U_CHIMERA_COCOON: u16 = 134;
+/// Légataires : la Cité (commandant et seule base), le collecteur et la Pointe (voir legataires.rs).
+pub const U_CITE: u16 = 135;
+pub const U_L_COLLECTOR: u16 = 136;
+pub const U_L_POINTE: u16 = 137;
 
 // ---------- Bâtiments ----------
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1383,6 +1398,8 @@ pub const B_TAC_DEFENSE: u16 = 96;
 pub const B_GAS_PIPE: u16 = 98;
 /// Souche : Sylve errante enracinée (voir sylve.rs).
 pub const B_SYLVAN: u16 = 99;
+/// Légataires : hangars de la Cité posée, l'emprise au sol sous elle (voir legataires.rs).
+pub const B_CITE_DOCK: u16 = 100;
 /// Recherche « Artillerie fixe » (palier 4) : elle ouvre aussi le mur et le portail réactifs.
 pub const T_FIXED_ARTILLERY: u8 = 23;
 /// Mur ou portail réactif : part (%) des dégâts d'un tir direct reçu qui revient à l'unité qui a tiré.
@@ -1405,7 +1422,7 @@ pub fn is_reactive_wall(kind: u16) -> bool {
 /// Station de réparation : rayon (cases) ; elle rend 1 % des points de vie par seconde (sans cumul entre stations).
 pub const REPAIR_RANGE: i32 = 10;
 
-pub const BUILDINGS: [BuildingDef; 100] = [
+pub const BUILDINGS: [BuildingDef; 101] = [
     BuildingDef { key: "extractor", name: "Extracteur", size: (2, 2), hp: 800, power_use: 90, cost: &[(IRON_PLATE, 10), (COPPER_PLATE, 5)], build: 4, class: BClass::Extractor, deposit: 255, ..BD },
     BuildingDef { key: "belt1", name: "Tapis roulant", hp: 60, cost: &[(IRON_PLATE, 1)], build: 1, power_use: 1, class: BClass::Belt, speed: 24, passable: true, vision: 0, ..BD },
     BuildingDef { key: "belt2", name: "Tapis rapide", hp: 80, cost: &[(IRON_PLATE, 1), (GEAR, 1)], build: 1, tech: 8, power_use: 2, class: BClass::Belt, speed: 48, passable: true, vision: 0, ..BD },
@@ -1537,6 +1554,8 @@ pub const BUILDINGS: [BuildingDef; 100] = [
     // Souche : Sylve errante enracinée, graine-mère provisoire (pôle du réseau, pond par portées) ; elle ne se pose pas,
     // la Sylve devient ce bâtiment en s'enracinant (voir sylve.rs)
     BuildingDef { key: "sylvan_root", name: "Sylve enracinée", size: (3, 3), hp: 24000, build: 1, class: BClass::Factory, factory: FactoryKind::Land, supply: 2, connect: 8, vision: 30, race: RACE_SOUCHE, ..BD },
+    // Légataires : hangars de la Cité posée (son emprise au sol ; ses coups vont à la Cité, voir legataires.rs)
+    BuildingDef { key: "cite_dock", name: "Hangars de la Cité", size: (4, 4), hp: 12000, build: 1, class: BClass::Factory, factory: FactoryKind::Air, vision: 30, race: RACE_LEGAT, ..BD },
 ];
 
 /// Rayon d'action d'une base de robots (cases) et nombre de robots par base.
@@ -1785,7 +1804,7 @@ pub const JAM_RADIUS: i32 = 12;
 /// intercepteurs embarqués au plus par porte-avions
 pub const CARRIER_WING: u16 = 6;
 
-pub static UNITS: [UnitDef; 135] = [
+pub static UNITS: [UnitDef; 138] = [
     UnitDef { key: "commander", name: "Robot de commandement", hp: 12000, speed: 34, radius: 180, weapons: &[0], vision: 26, factory: FactoryKind::None, build_power: 20, drones: 4, supply: 30, hold: 100, tier: 0, commander: true, ..UD },
     UnitDef { key: "eng1", name: "Drone ingénieur", layer: Layer::Hover, hp: 300, speed: 40, radius: 100, cost: &[(IRON_PLATE, 6), (GEAR, 2), (CIRCUIT, 2)], build: 6, tech: 2, build_power: 10, drones: 2, supply: 25, hold: 40, altitude: 160, ..UD },
     UnitDef { key: "eng3", name: "Drone ingénieur avancé", layer: Layer::Hover, hp: 700, speed: 45, radius: 110, cost: &[(STEEL, 5), (CIRCUIT, 4), (ENGINE, 2)], build: 10, tech: 10, build_power: 25, drones: 3, supply: 35, hold: 80, tier: 3, altitude: 170, ..UD },
@@ -1975,6 +1994,10 @@ pub static UNITS: [UnitDef; 135] = [
     // de sa fusion (ceux-ci : une Chimère sans fusion, vitrine des modèles) ; ni elle ni son cocon ne sortent d'une graine-mère
     UnitDef { key: "chimera", name: "Chimère", hp: 12000, speed: 24, radius: 460, weapons: &[W_CHIM_BITE], vision: 28, build: 0, tech: T_S_CHIMERAS, factory: FactoryKind::None, tier: 6, bio: true, race: RACE_SOUCHE, ..UD },
     UnitDef { key: "chimera_cocoon", name: "Cocon de Chimère", hp: 5000, speed: 0, radius: 480, vision: 6, factory: FactoryKind::None, tier: 0, bio: true, race: RACE_SOUCHE, ..UD },
+    // Légataires (voir legataires.rs) : la Cité, commandant et seule base ; le collecteur, sans arme ; la Pointe, chasseur léger
+    UnitDef { key: "cite", name: "Cité", layer: Layer::Hover, hp: 12000, speed: 20, radius: 512, weapons: &[35, 34], vision: 32, radar: 40, factory: FactoryKind::None, build: 1, shield_r: 10, shield_hp: 4000, tier: 0, commander: true, race: RACE_LEGAT, ..UD },
+    UnitDef { key: "l_collector", name: "Collecteur", layer: Layer::Air, hp: 250, speed: 60, radius: 150, vision: 16, cost: &[(MASSE, 30), (ENERGIE, 20)], build: 8, factory: FactoryKind::Air, hold: 200, tier: 1, altitude: 2048, race: RACE_LEGAT, ..UD },
+    UnitDef { key: "l_pointe", name: "Pointe", layer: Layer::Air, hp: 500, speed: 120, radius: 140, weapons: &[15, 2], vision: 22, cost: &[(MASSE, 45), (ENERGIE, 60)], build: 12, factory: FactoryKind::Air, tier: 1, altitude: 2816, race: RACE_LEGAT, ..UD },
 ];
 
 /// Vitesse d'une unité en sous-unités par tick.

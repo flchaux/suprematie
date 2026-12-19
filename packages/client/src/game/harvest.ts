@@ -1,8 +1,18 @@
 // Récolte d'un gisement (ordre Harvest) et collecte sur un tapis (ordre Collect) : quelles unités le peuvent, et
 // ce qu'elles tirent d'un gisement. Même règle que la simulation (`units::harvest_yield`, `units::is_engineer`).
 // Le robot de commandement fond le minerai dans sa fonderie intégrée ; un ingénieur, sans fonderie, garde la
-// ressource brute de tout gisement (minerais, silicium, hydrocarbure, cristal ; pas un geyser).
-import { LAST_RAW, smeltRecipe, type GameData, type UnitDef } from "@supreme/shared";
+// ressource brute de tout gisement (minerais, silicium, hydrocarbure, cristal ; pas un geyser). Le collecteur des
+// Légataires tire de la masse des minerais et du silicium, de l'énergie de l'hydrocarbure, du cristal et des geysers
+// (`legataires::yield_at`).
+import { ENERGIE, LAST_RAW, MASSE, smeltRecipe, type GameData, type UnitDef } from "@supreme/shared";
+
+/** Geyser : « gisement » de vapeur (sim/src/data.rs, GEYSER). */
+const GEYSER = 250;
+
+/** Collecteur des Légataires. */
+export function isCollector(u: UnitDef): boolean {
+  return u.key === "l_collector";
+}
 
 /** Ingénieur : constructeur à soute qui n'est pas un commandant (drones ingénieurs des trois modèles). */
 export function isEngineer(u: UnitDef): boolean {
@@ -11,7 +21,7 @@ export function isEngineer(u: UnitDef): boolean {
 
 /** Unité qui récolte les gisements et collecte sur nos tapis : le robot de commandement ou un ingénieur. */
 export function isHarvester(u: UnitDef): boolean {
-  return u.key === "commander" || isEngineer(u);
+  return u.key === "commander" || isEngineer(u) || isCollector(u);
 }
 
 /** Ce que l'unité récolte sur un gisement de `raw` : ressource brute, produit (le brut pour un ingénieur) et recette
@@ -22,5 +32,9 @@ export function harvestYield(d: GameData, u: UnitDef, raw: number, researched: (
     return r >= 0 && researched(d.recipes[r].tech) ? { raw, out: d.recipes[r].output[0], recipe: r } : null;
   }
   if (isEngineer(u) && raw >= 1 && raw <= LAST_RAW) return { raw, out: raw, recipe: -1 };
+  if (isCollector(u)) {
+    if (raw >= 1 && raw <= 3) return { raw, out: MASSE, recipe: -1 };
+    if (raw === 4 || raw === 5 || raw === GEYSER) return { raw, out: ENERGIE, recipe: -1 };
+  }
   return null;
 }

@@ -15,6 +15,7 @@ export interface RaceDef { key: string; name: string; desc: string }
 export const RACE_INDUS = 0;
 export const RACE_SOUCHE = 1;
 export const RACE_TRANSH = 2;
+export const RACE_LEGAT = 3;
 /** Transhumants : modules de production, qui ne se déploient que collés au camp d'une Arche déployée (les foreuses,
  * soutes, générateurs et bastions se posent où l'on veut ; sim/src/ancrage.rs, `production`). */
 export const CAMP_MODULES: ReadonlySet<string> = new Set(["t_furnace", "t_assembler", "t_refinery", "t_lab", "t_workshop"]);
@@ -233,6 +234,12 @@ export const RELEVES = 30;
 export const EAU = 31;
 /** Transhumants : minerai métallique (foreuse nomade sur le fer ou le cuivre, après la Fonte mixte) */
 export const METAL_ORE = 32;
+/** Légataires : masse et énergie, sur le compte du joueur (voir sim/src/legataires.rs) */
+export const MASSE = 33;
+export const ENERGIE = 34;
+/** Légataires : plafonds du compte de masse et d'énergie (sim/src/legataires.rs, CAP_MASSE et CAP_ENERGIE). */
+export const CAP_MASSE = 1000;
+export const CAP_ENERGIE = 2000;
 /** Équipe de la faune (joueur caché, toujours le dernier de la liste des joueurs ; voir sim/src/nature.rs). */
 export const NATURE_TEAM = 8;
 /** Couleur des bêtes et des nids de la faune (brun de terre, distinct des 8 couleurs de joueur). */

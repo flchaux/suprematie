@@ -7,6 +7,7 @@ pub mod aide;
 pub mod ameliorations;
 pub mod ancrage;
 pub mod belts;
+pub mod legataires;
 pub mod biomes;
 pub mod cartes;
 pub mod bouclier;
@@ -949,6 +950,8 @@ mod equipement_tests;
 mod transhumants_tests;
 #[cfg(test)]
 mod ancrage_tests;
+#[cfg(test)]
+mod legataires_tests;
 #[cfg(test)]
 mod camp_tests;
 #[cfg(test)]

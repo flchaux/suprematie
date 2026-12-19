@@ -1,0 +1,200 @@
+//! Légataires : Cité posée, compte de masse et d'énergie, collecteurs, hangars (voir legataires.rs).
+
+use crate::data::*;
+use crate::fixed::TILE;
+use crate::legataires::*;
+use crate::world::*;
+
+fn order(w: &mut World, p: u8, code: i32, args: &[i32]) {
+    let mut o = vec![0, code, p as i32];
+    o.extend_from_slice(args);
+    o[0] = o.len() as i32 - 1;
+    w.step(&o);
+}
+
+/// Partie à deux joueurs : le joueur 0 est Légataire, le joueur 1 Industriel.
+fn game() -> World {
+    let mut w = World::new(&[4242, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 1, RACE_LEGAT as i32, 0]);
+    w.place_start_buildings();
+    w
+}
+
+fn units_of(w: &World, p: u8, kind: u16) -> Vec<usize> {
+    (0..w.units.alive.len()).filter(|&s| w.units.alive[s] && w.units.owner[s] == p && w.units.kind[s] == kind).collect()
+}
+
+fn docks(w: &World) -> Vec<usize> {
+    (0..w.buildings.len()).filter(|&b| w.buildings[b].alive && w.buildings[b].kind == B_CITE_DOCK).collect()
+}
+
+#[test]
+fn the_cite_starts_landed_with_its_collectors() {
+    let w = game();
+    assert_eq!(w.players[0].race, RACE_LEGAT);
+    let c = units_of(&w, 0, U_CITE);
+    assert_eq!(c.len(), 1, "une Cité, le commandant");
+    assert_eq!(w.unit(w.players[0].commander), Some(c[0]));
+    assert!(held(&w, c[0]), "posée au départ");
+    assert_eq!(docks(&w).len(), 1, "ses hangars sous elle");
+    assert_eq!(w.buildings[docks(&w)[0]].size(), (BASE, BASE));
+    assert_eq!(units_of(&w, 0, U_L_COLLECTOR).len(), START_COLLECTORS);
+    assert_eq!(w.players[0].purse[MASSE as usize], START_MASSE);
+    assert_eq!(w.players[0].purse[ENERGIE as usize], START_ENERGIE);
+    assert_eq!(w.players[1].purse[MASSE as usize], 0, "l'Industriel n'a pas de compte de masse");
+}
+
+#[test]
+fn the_core_produces_energy_up_to_the_cap() {
+    let mut w = game();
+    let e0 = w.players[0].purse[ENERGIE as usize];
+    for _ in 0..200 {
+        w.step(&[]);
+    }
+    let e1 = w.players[0].purse[ENERGIE as usize];
+    assert!(e1 >= e0 + 10 * CORE_E, "dix secondes de cœur au moins : {e0} puis {e1}");
+    w.players[0].purse[ENERGIE as usize] = CAP_ENERGIE - 5;
+    for _ in 0..40 {
+        w.step(&[]);
+    }
+    assert!(w.players[0].purse[ENERGIE as usize] <= CAP_ENERGIE, "plafond");
+}
+
+#[test]
+fn collectors_bring_mass_and_deplete_the_deposit() {
+    let mut w = game();
+    let m0 = w.players[0].purse[MASSE as usize];
+    let ore = w.map.spots.iter().position(|s| matches!(s.kind, IRON_ORE | COPPER_ORE | SILICON)).unwrap();
+    let left0 = crate::gisements::left(&w, ore as u32, 0);
+    let sp = w.map.spots[ore];
+    let col = units_of(&w, 0, U_L_COLLECTOR)[0];
+    let id = w.unit_id(col);
+    order(&mut w, 0, crate::orders::O_HARVEST, &[0, sp.x, sp.y, 1, id as i32]);
+    // collecteur posé sur le gisement : on l'y place pour ne pas compter le trajet
+    w.units.x[col] = (sp.x + 1) * TILE;
+    w.units.y[col] = (sp.y + 1) * TILE;
+    for _ in 0..20 * 60 {
+        w.step(&[]);
+    }
+    let gained = w.players[0].purse[MASSE as usize] - m0;
+    let held_mass = w.units.cold[col].hold.get(MASSE as usize).copied().unwrap_or(0) as i32;
+    assert!(gained + held_mass >= 20, "une minute de collecte : {gained} au compte, {held_mass} en soute");
+    assert!(crate::gisements::left(&w, ore as u32, 0) < left0, "le gisement s'épuise");
+}
+
+#[test]
+fn out_of_beam_range_the_collector_keeps_its_load() {
+    let mut w = game();
+    let m0 = w.players[0].purse[MASSE as usize];
+    let col = units_of(&w, 0, U_L_COLLECTOR)[0];
+    let cite = units_of(&w, 0, U_CITE)[0];
+    // un gisement de minerai loin de la Cité
+    let (cx, cy) = (w.units.x[cite], w.units.y[cite]);
+    let far = w.map.spots.iter().position(|s| matches!(s.kind, IRON_ORE | COPPER_ORE | SILICON) && crate::fixed::dist(cx, cy, (s.x + 1) * TILE, (s.y + 1) * TILE) > (BEAM_RANGE + 5) * TILE);
+    let Some(far) = far else { return };
+    let sp = w.map.spots[far];
+    w.units.cold[col].orders.clear();
+    w.units.cold[col].orders.push(Order::Harvest { x: sp.x, y: sp.y });
+    w.units.x[col] = (sp.x + 1) * TILE;
+    w.units.y[col] = (sp.y + 1) * TILE;
+    // les deux autres collecteurs s'arrêtent
+    for s in units_of(&w, 0, U_L_COLLECTOR).into_iter().skip(1) {
+        w.units.cold[s].orders.clear();
+    }
+    for _ in 0..20 * 30 {
+        w.step(&[]);
+    }
+    assert_eq!(w.players[0].purse[MASSE as usize], m0, "rien n'arrive hors de portée");
+    assert!(w.units.cold[col].hold.get(MASSE as usize).copied().unwrap_or(0) > 0, "la soute se remplit");
+}
+
+#[test]
+fn the_hangars_build_from_the_account() {
+    let mut w = game();
+    // collecteurs arrêtés : le compte ne bouge que par les hangars (et l'énergie du cœur)
+    for s in units_of(&w, 0, U_L_COLLECTOR) {
+        w.units.cold[s].orders.clear();
+    }
+    let dock = docks(&w)[0];
+    let before = units_of(&w, 0, U_L_COLLECTOR).len();
+    let m0 = w.players[0].purse[MASSE as usize];
+    let r = w.building_ref(dock);
+    order(&mut w, 0, crate::orders::O_FACTORY_QUEUE, &[r as i32, U_L_COLLECTOR as i32, 1]);
+    assert!(w.players[0].purse[MASSE as usize] <= m0, "le compte paie");
+    for _ in 0..20 * 12 {
+        w.step(&[]);
+    }
+    assert_eq!(units_of(&w, 0, U_L_COLLECTOR).len(), before + 1, "un collecteur de plus");
+    // une Pointe : file puis annulation, tout revient au compte
+    let (m1, e1) = (w.players[0].purse[MASSE as usize], w.players[0].purse[ENERGIE as usize]);
+    order(&mut w, 0, crate::orders::O_FACTORY_QUEUE, &[r as i32, U_L_POINTE as i32, 1]);
+    assert!(w.players[0].purse[MASSE as usize] < m1, "la Pointe se paie d'avance");
+    order(&mut w, 0, crate::orders::O_FACTORY_QUEUE, &[r as i32, U_L_POINTE as i32, -1]);
+    assert_eq!(w.players[0].purse[MASSE as usize], m1, "la masse revient");
+    assert!(w.players[0].purse[ENERGIE as usize] >= e1, "l'énergie revient");
+}
+
+#[test]
+fn hits_on_the_hangars_go_to_the_cite_and_its_death_removes_them() {
+    let mut w = game();
+    let dock = docks(&w)[0];
+    let cite = units_of(&w, 0, U_CITE)[0];
+    let hp = w.units.hp[cite];
+    let bhp = w.buildings[dock].hp;
+    crate::combat::damage_building(&mut w, dock, 500, 1);
+    assert!(w.units.hp[cite] < hp, "la Cité prend le coup");
+    assert_eq!(w.buildings[dock].hp, bhp, "pas ses hangars");
+    crate::combat::damage_unit(&mut w, cite, 1_000_000, 1);
+    for _ in 0..3 {
+        w.step(&[]);
+    }
+    assert!(docks(&w).is_empty(), "les hangars disparaissent avec la Cité");
+    assert!(w.cites.is_empty());
+}
+
+#[test]
+fn the_landed_cite_does_not_move() {
+    let mut w = game();
+    let cite = units_of(&w, 0, U_CITE)[0];
+    let (x, y) = (w.units.x[cite], w.units.y[cite]);
+    let id = w.unit_id(cite);
+    order(&mut w, 0, crate::orders::O_MOVE, &[0, x + 20 * TILE, y, 1, id as i32, x + 20 * TILE, y]);
+    for _ in 0..100 {
+        w.step(&[]);
+    }
+    assert_eq!((w.units.x[cite], w.units.y[cite]), (x, y));
+}
+
+#[test]
+fn a_game_with_the_race_saves_and_reloads_identically() {
+    let mut w = game();
+    for _ in 0..300 {
+        w.step(&[]);
+    }
+    let snap = crate::save::snapshot(&w);
+    let mut r = crate::save::restore(&snap).expect("relue");
+    assert_eq!(r.cites.len(), 1);
+    assert_eq!(r.hash(), w.hash());
+    for _ in 0..200 {
+        w.step(&[]);
+        r.step(&[]);
+    }
+    assert_eq!(r.hash(), w.hash(), "même suite après relecture");
+}
+
+#[test]
+fn a_save_of_the_previous_format_loads_with_empty_new_items() {
+    let mut w = World::new(&[4242, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 1, 0, 0]);
+    w.place_start_buildings();
+    for _ in 0..100 {
+        w.step(&[]);
+    }
+    let old = crate::save::write(&w, 43, &[]);
+    let r = crate::save::restore(&old).expect("format 43 relu");
+    assert_eq!(r.players.len(), w.players.len());
+    for p in &r.players {
+        assert_eq!(p.purse[MASSE as usize], 0);
+        assert_eq!(p.purse[ENERGIE as usize], 0);
+    }
+    assert_eq!(r.players[0].produced[..NUM_ITEMS_V43], w.players[0].produced[..NUM_ITEMS_V43]);
+    assert!(r.cites.is_empty());
+}
