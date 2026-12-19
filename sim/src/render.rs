@@ -113,6 +113,18 @@ fn player_block(w: &World, out: &mut Vec<i32>) {
             out.push(x as u32 as i32);
             out.push((x >> 32) as u32 as i32);
         }
+        // Anciens : plafonds du compte de masse et d'énergie, débit de la Cité, revenu du cœur (0 pour les autres)
+        if p.race == crate::data::RACE_LEGAT {
+            let i = i as u8;
+            out.extend_from_slice(&[
+                crate::legataires::cap(w, i, crate::data::MASSE),
+                crate::legataires::cap(w, i, crate::data::ENERGIE),
+                crate::legataires::energie::debit(w, i),
+                crate::legataires::core_e(w, i),
+            ]);
+        } else {
+            out.extend_from_slice(&[0; 4]);
+        }
     }
 }
 

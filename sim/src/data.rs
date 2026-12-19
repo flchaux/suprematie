@@ -815,7 +815,7 @@ pub const T_LOGISTICS3: u8 = 31;
 /// Forage profond I (les quatre suivants à la suite, voir gisements.rs)
 pub const T_DEEP_MINING1: u8 = 134;
 
-pub const TECHS: [TechDef; 151] = [
+pub const TECHS: [TechDef; 163] = [
     t!("none", "Base", 0, 0, 0, [], ""),
     t!("automation", "Automatisation", 1, 10, 5, [], "Bras long, rail et gare, répartiteur ; améliorations : extracteur, générateur et dépôt"),
     t!("land_prod", "Production terrestre", 1, 15, 5, [], "Usine terrestre, drone ingénieur, robot de ligne, moto-glisseur, char léger"),
@@ -984,11 +984,38 @@ pub const TECHS: [TechDef; 151] = [
     t!("s_chimeras", "Chimères", 6, 50, 15, [T_S_BEHEMOTH, T_S_MEMORY], "Fusion de 3 à 5 organismes vétérans en une Chimère unique, qui hérite d'un trait par famille sacrifiée", race: RACE_SOUCHE),
     // ----- Souche, suite : eau des mers (voir eau.rs) -----
     t!("s_desalination", "Désalinisation", 2, 15, 8, [], "Les puits tirent aussi l'eau des mers (étendues d'eau au bord de la carte ou très grandes) et se posent sur leurs rivages.", race: RACE_SOUCHE),
+    // ----- Anciens : recherches payées en énergie par le poste Recherche de la Cité ; `count` est leur prix en E
+    // (voir legataires/recherche.rs) -----
+    t!("l_collecte", "Collecte fine", 1, 300, 0, [], "Les collecteurs tirent 25 % de plus de leur gisement", race: RACE_LEGAT),
+    t!("l_pointes", "Pointes", 1, 300, 0, [], "Pointe : chasseur léger, contre les avions et un peu contre le sol", race: RACE_LEGAT),
+    t!("l_egides", "Égides", 2, 800, 0, [T_L_POINTES], "Égide : marcheur qui porte une bulle de 4 cases et un canon", race: RACE_LEGAT),
+    t!("l_plans2", "Plans de la Cité II", 2, 800, 0, [T_L_COLLECTE], "La Cité peut croître des stades 7 à 12", race: RACE_LEGAT),
+    t!("l_accus", "Accumulateurs", 2, 800, 0, [T_L_COLLECTE], "Réserve d'énergie de la Cité +50 %", race: RACE_LEGAT),
+    t!("l_lames", "Lames", 3, 2000, 0, [T_L_EGIDES], "Lame : vaisseau d'attaque au sol, qui vole sur place", race: RACE_LEGAT),
+    t!("l_surcharge", "Surcharge du bouclier", 3, 2000, 0, [T_L_ACCUS], "Un bouton envoie toute la réserve d'énergie dans la bulle de la Cité, au-delà de son maximum, pendant 20 s", race: RACE_LEGAT),
+    t!("l_reacteur", "Réacteur II", 3, 2000, 0, [T_L_ACCUS], "Le cœur de la Cité produit 50 % de plus", race: RACE_LEGAT),
+    t!("l_plans3", "Plans de la Cité III", 4, 5000, 0, [T_L_PLANS2, T_L_REACTEUR], "La Cité peut croître des stades 13 à 18", race: RACE_LEGAT),
+    t!("l_bulle", "Bulle dense", 4, 5000, 0, [T_L_SURCHARGE], "Points de la bulle de la Cité +50 %", race: RACE_LEGAT),
+    t!("l_prismes", "Prismes", 5, 12000, 0, [T_L_LAMES, T_L_PLANS3], "Prisme : grand vaisseau à rayon continu, contre le sol et les bâtiments", race: RACE_LEGAT),
+    t!("l_synthese", "Synthèse", 5, 12000, 0, [T_L_REACTEUR], "La Cité peut changer 10 énergie en 1 masse, jusqu'à 5 masse par seconde", race: RACE_LEGAT),
 ];
 /// Chimères (palier 6, après Métamorphose et Mémoire du sang) : fusion d'organismes vétérans (voir chimere.rs).
 pub const T_S_CHIMERAS: u8 = 149;
 /// Désalinisation : les puits de la Souche boivent l'eau des mers (voir eau.rs).
 pub const T_S_DESALINATION: u8 = 150;
+/// Anciens : leurs recherches (voir legataires/recherche.rs).
+pub const T_L_COLLECTE: u8 = 151;
+pub const T_L_POINTES: u8 = 152;
+pub const T_L_EGIDES: u8 = 153;
+pub const T_L_PLANS2: u8 = 154;
+pub const T_L_ACCUS: u8 = 155;
+pub const T_L_LAMES: u8 = 156;
+pub const T_L_SURCHARGE: u8 = 157;
+pub const T_L_REACTEUR: u8 = 158;
+pub const T_L_PLANS3: u8 = 159;
+pub const T_L_BULLE: u8 = 160;
+pub const T_L_PRISMES: u8 = 161;
+pub const T_L_SYNTHESE: u8 = 162;
 /// Transhumants : Champs de mines (chariot mineur) et Balises sismiques (le pisteur les plante ; voir guerilla.rs).
 pub const T_T_MINEFIELDS: u8 = 140;
 pub const T_T_BEACONS: u8 = 141;
@@ -2005,7 +2032,7 @@ pub static UNITS: [UnitDef; 140] = [
     // Anciens (voir legataires.rs) : la Cité, commandant et seule base ; le collecteur, sans arme ; la Pointe, chasseur léger
     UnitDef { key: "cite", name: "Cité", layer: Layer::Hover, hp: 12000, speed: 20, radius: 768, weapons: &[35, 34], vision: 32, radar: 40, factory: FactoryKind::None, build: 1, shield_r: 6, shield_hp: 4000, tier: 0, commander: true, race: RACE_LEGAT, ..UD },
     UnitDef { key: "l_collector", name: "Collecteur", layer: Layer::Air, hp: 250, speed: 60, radius: 150, vision: 16, cost: &[(MASSE, 30), (ENERGIE, 20)], build: 8, factory: FactoryKind::Air, hold: 200, tier: 1, altitude: 2048, race: RACE_LEGAT, ..UD },
-    UnitDef { key: "l_pointe", name: "Pointe", layer: Layer::Air, hp: 500, speed: 120, radius: 140, weapons: &[15, 2], vision: 22, cost: &[(MASSE, 45), (ENERGIE, 60)], build: 12, factory: FactoryKind::Air, tier: 1, altitude: 2816, race: RACE_LEGAT, ..UD },
+    UnitDef { key: "l_pointe", name: "Pointe", layer: Layer::Air, hp: 500, speed: 120, radius: 140, weapons: &[15, 2], vision: 22, cost: &[(MASSE, 45), (ENERGIE, 60)], build: 12, factory: FactoryKind::Air, shield_hp: 250, tier: 1, tech: T_L_POINTES, altitude: 2816, race: RACE_LEGAT, ..UD },
     UnitDef { key: "l_navette", name: "Navette de recherche", layer: Layer::Air, hp: 700, speed: 90, radius: 170, vision: 30, radar: 36, cost: &[(MASSE, 40), (ENERGIE, 90)], build: 16, factory: FactoryKind::Air, tier: 1, altitude: 2304, race: RACE_LEGAT, ..UD },
     UnitDef { key: "cite_vol", name: "Cité en vol", layer: Layer::Air, hp: 12000, speed: 20, radius: 768, weapons: &[35, 34], vision: 32, radar: 40, factory: FactoryKind::None, build: 1, shield_r: 6, shield_hp: 4000, tier: 0, commander: true, altitude: 1536, race: RACE_LEGAT, ..UD },
 ];

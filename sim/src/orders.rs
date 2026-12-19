@@ -106,6 +106,9 @@ pub const O_ARK_QUEUE: i32 = 65;
 pub const O_ARK_CAMP: i32 = 78;
 /// Ancrage de l'Arche : [action (1 ancrer, 0 lever l'ancre), n, Arches…] (voir ancrage.rs).
 pub const O_ARK_ANCHOR: i32 = 95;
+/// Cité des Anciens (legataires.rs) : [action, …] ; action CITE_CURSORS [quatre curseurs en ‰], CITE_MODE [bits
+/// energie::MODE_…], CITE_SURGE [], CITE_GROW [en boucle (0 ou 1)], CITE_GROW_STOP [].
+pub const O_CITE: i32 = 96;
 /// Déplacer des constructions prévues (fantômes, pas encore commencées) : [dx, dy (cases), n, puis n fois type, x,
 /// y (cases), direction (octet de pose)] (voir plans::move_plans ; un plan dont la nouvelle place n'est pas
 /// posable reste où il est).
@@ -1042,6 +1045,13 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                 if let Some(s) = own_unit(w, p, id) {
                     crate::ameliorations::boost(w, s);
                 }
+            }
+        }
+        O_CITE => {
+            let a = c.next();
+            let args = [c.next(), c.next(), c.next(), c.next()];
+            if let Some(s) = crate::legataires::lien::cite(w, p as u8) {
+                crate::legataires::order(w, s, a, args);
             }
         }
         O_ARK_ANCHOR => {

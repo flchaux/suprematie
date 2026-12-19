@@ -1,0 +1,212 @@
+//! Énergie des Anciens (docs/spec/races.md, « Énergie et curseurs ») : chaque seconde, la Cité dépense au plus son
+//! débit (`debit`), dans la limite de sa réserve, entre quatre postes : bouclier, armes, production, recherche. Le
+//! joueur règle la part de chacun (`Cite::cursors`, en ‰). Chaque poste reçoit sa part sans dépasser ce qu'il
+//! demande ; ce qu'il n'utilise pas revient aux autres, au prorata de leurs curseurs (`split`).
+//!
+//! - Bouclier : la bulle de la Cité ne se recharge qu'ainsi, 1 E pour SHIELD_PER_E points. Percée, elle revient quand
+//!   elle a regagné le quart de ses points.
+//! - Armes : ARM_E E par seconde par tourelle qui a une cible ; avec une partie seulement, elles tirent moins vite
+//!   (`Cite::fire_cut`, lu par `combat::unit_weapons`).
+//! - Production : hangars au travail, chantier (croissance ou évolution) et réparation (1 E rend REPAIR_HP PV) ; les
+//!   hangars et le chantier avancent à proportion de ce qu'ils reçoivent (`Cite::prod_cut`).
+//! - Recherche : LAB_E E par seconde par laboratoire (`recherche`).
+//! - Brûler la masse (`MODE_BURN`) : BURN_M masse par seconde au plus deviennent BURN_E fois plus d'énergie ;
+//!   Synthèse (`MODE_SYNTH`, recherche) : SYNTH_E énergie font 1 masse, SYNTH_M masse par seconde au plus.
+
+use super::*;
+
+/// Débit de la Cité : par seconde, au départ et par dalle ajoutée.
+pub const DEBIT_BASE: i32 = 40;
+pub const DEBIT_DALLE: i32 = 5;
+/// Postes, dans l'ordre des curseurs.
+pub const P_SHIELD: usize = 0;
+pub const P_ARMS: usize = 1;
+pub const P_PROD: usize = 2;
+pub const P_RES: usize = 3;
+/// Réglages enregistrés (‰ par poste) : Équilibre, Rempart, Feu, Chantier.
+pub const PRESETS: [[u16; 4]; 4] = [[250, 250, 250, 250], [700, 200, 50, 50], [200, 600, 100, 100], [100, 100, 500, 300]];
+/// Points de bulle par E.
+pub const SHIELD_PER_E: i32 = 8;
+/// E par seconde d'une tourelle qui a une cible.
+pub const ARM_E: i32 = 2;
+/// E par seconde des hangars au travail et du chantier ; PV rendus par E de réparation, E de réparation au plus.
+pub const HANGAR_E: i32 = 5;
+pub const WORKS_E: i32 = 5;
+pub const REPAIR_HP: i32 = 5;
+pub const REPAIR_MAX_E: i32 = 20;
+/// Brûler la masse ; Synthèse.
+pub const MODE_BURN: u8 = 1;
+pub const MODE_SYNTH: u8 = 2;
+pub const BURN_M: i32 = 4;
+pub const BURN_E: i32 = 5;
+pub const SYNTH_M: i32 = 5;
+pub const SYNTH_E: i32 = 10;
+
+/// Débit de la Cité du joueur `p` (E par seconde).
+pub fn debit(w: &World, p: u8) -> i32 {
+    DEBIT_BASE + DEBIT_DALLE * stage(w, p)
+}
+
+/// Curseurs de la Cité (‰, 1 000 en tout) ; à zéro (état d'avant les curseurs), l'Équilibre.
+pub fn cursors(c: &Cite) -> [u16; 4] {
+    if c.cursors.iter().map(|&v| v as u32).sum::<u32>() == 0 {
+        PRESETS[0]
+    } else {
+        c.cursors
+    }
+}
+
+/// Curseurs demandés par le joueur, ramenés à 1 000 en tout (le reste de l'arrondi va au premier poste non nul).
+pub fn normalize(v: [i32; 4]) -> [u16; 4] {
+    let v = v.map(|x| x.clamp(0, 1000) as u32);
+    let sum: u32 = v.iter().sum();
+    if sum == 0 {
+        return PRESETS[0];
+    }
+    let mut out = v.map(|x| (x * 1000 / sum) as u16);
+    let rest = 1000 - out.iter().map(|&x| x as u32).sum::<u32>();
+    if let Some(i) = (0..4).find(|&i| v[i] > 0) {
+        out[i] += rest as u16;
+    }
+    out
+}
+
+/// Partage de `budget` entre les postes qui demandent `dem`, au prorata des curseurs `cur` : chacun au plus sa
+/// demande ; ce qu'un poste laisse revient aux autres. Entiers, ordre fixe des postes.
+pub fn split(budget: i32, dem: [i32; 4], cur: [u16; 4]) -> [i32; 4] {
+    let mut got = [0i32; 4];
+    let mut left = budget.max(0);
+    for _ in 0..4 {
+        let open: Vec<usize> = (0..4).filter(|&i| got[i] < dem[i]).collect();
+        if open.is_empty() || left == 0 {
+            return got;
+        }
+        // (postes à curseur nul : servis seulement avec ce que les autres laissent, à parts égales)
+        let weights: Vec<i64> = open.iter().map(|&i| cur[i] as i64).collect();
+        let wsum: i64 = weights.iter().sum();
+        let mut given = 0;
+        for (k, &i) in open.iter().enumerate() {
+            let share = if wsum > 0 { (left as i64 * weights[k] / wsum) as i32 } else { left / open.len() as i32 };
+            let g = share.min(dem[i] - got[i]);
+            got[i] += g;
+            given += g;
+        }
+        left -= given;
+        if given == 0 {
+            break;
+        }
+    }
+    // reste de l'arrondi : un à un, dans l'ordre des postes
+    for i in 0..4 {
+        let g = left.min(dem[i] - got[i]).max(0);
+        got[i] += g;
+        left -= g;
+    }
+    got
+}
+
+/// Tourelles de la Cité `s` : canons contre le sol, puis antiaériens (une de chaque au départ, une de plus par dalle de
+/// défense, en alternance).
+pub fn turrets(w: &World, s: usize) -> (usize, usize) {
+    let d = quarters(stage_of(w.units.cold[s].mods)).1 as usize;
+    (1 + d.div_ceil(2), 1 + d / 2)
+}
+
+/// Demandes de la seconde (E) de la Cité `s` (état `k`) : bouclier, armes, production (et sa part de réparation),
+/// recherche.
+fn demands(w: &World, k: usize, s: usize) -> ([i32; 4], i32) {
+    let p = w.units.owner[s];
+    let c = &w.units.cold[s];
+    let (_, max) = crate::ameliorations::unit_shield(w, s);
+    let shield = ((max - c.shield).max(0) + SHIELD_PER_E - 1) / SHIELD_PER_E;
+    let (g, a) = turrets(w, s);
+    let arms = ARM_E * (if c.wtarget[0] != NONE { g as i32 } else { 0 } + if c.wtarget[1] != NONE { a as i32 } else { 0 });
+    let busy = w.building(w.cites[k].dock.0).is_some_and(|b| !w.buildings[b].queue.is_empty());
+    let works = c.mod_job != 0 && w.units.kind[s] == U_CITE;
+    let repair = ((w.max_hp(s) - w.units.hp[s]).max(0) + REPAIR_HP - 1) / REPAIR_HP;
+    let repair = repair.min(REPAIR_MAX_E);
+    let prod = if busy { HANGAR_E } else { 0 } + if works { WORKS_E } else { 0 } + repair;
+    let res = super::recherche::demand(w, p);
+    ([shield, arms, prod, res], repair)
+}
+
+/// Une seconde d'énergie de la Cité `s` (état `k`), après le revenu du cœur et le prix du vol.
+pub fn second(w: &mut World, k: usize, s: usize) {
+    let p = w.units.owner[s];
+    let mode = w.cites[k].mode;
+    if mode & MODE_BURN != 0 {
+        let m = w.players[p as usize].purse[MASSE as usize].min(BURN_M);
+        let room = cap(w, p, ENERGIE) - w.players[p as usize].purse[ENERGIE as usize];
+        let m = m.min((room / BURN_E).max(0));
+        if m > 0 {
+            w.players[p as usize].purse[MASSE as usize] -= m;
+            w.players[p as usize].consumed[MASSE as usize] += m as u32;
+            credit(w, p, ENERGIE, m * BURN_E);
+        }
+    }
+    if mode & MODE_SYNTH != 0 && w.players[p as usize].has_tech(T_L_SYNTHESE) {
+        let room = cap(w, p, MASSE) - w.players[p as usize].purse[MASSE as usize];
+        let m = (w.players[p as usize].purse[ENERGIE as usize] / SYNTH_E).min(SYNTH_M).min(room.max(0));
+        if m > 0 {
+            w.players[p as usize].purse[ENERGIE as usize] -= m * SYNTH_E;
+            w.players[p as usize].consumed[ENERGIE as usize] += (m * SYNTH_E) as u32;
+            credit(w, p, MASSE, m);
+        }
+    }
+    let budget = debit(w, p).min(w.players[p as usize].purse[ENERGIE as usize]);
+    let (dem, repair) = demands(w, k, s);
+    let got = split(budget, dem, cursors(&w.cites[k]));
+    let spent: i32 = got.iter().sum();
+    let pl = &mut w.players[p as usize];
+    pl.purse[ENERGIE as usize] -= spent;
+    pl.consumed[ENERGIE as usize] += spent as u32;
+    // bouclier : percé, il remonte sans protéger jusqu'au quart de ses points
+    let (_, max) = crate::ameliorations::unit_shield(w, s);
+    {
+        let c = &mut w.units.cold[s];
+        c.shield = (c.shield + got[P_SHIELD] * SHIELD_PER_E).min(max);
+        if c.shield_down > 0 && c.shield >= max / 4 {
+            c.shield_down = 0;
+        }
+    }
+    let pm = |g: i32, d: i32| if d <= 0 { 1000 } else { (g * 1000 / d) as u16 };
+    let fire = pm(got[P_ARMS], dem[P_ARMS]);
+    let prod = pm(got[P_PROD], dem[P_PROD]);
+    // réparation : sa part de l'énergie de production
+    let heal = repair * prod as i32 / 1000 * REPAIR_HP;
+    if heal > 0 {
+        let max_hp = w.max_hp(s);
+        w.units.hp[s] = (w.units.hp[s] + heal).min(max_hp);
+    }
+    super::recherche::feed(w, p, got[P_RES]);
+    let c = &mut w.cites[k];
+    c.fire_cut = 1000 - fire.min(1000);
+    c.prod_cut = 1000 - prod.min(1000);
+    c.got = got;
+    c.dem = dem;
+}
+
+/// Avancée régulière à `pm` ‰ : vrai pour `pm` ticks sur 1 000.
+fn pm_tick(tick: u32, pm: u64) -> bool {
+    if pm >= 1000 {
+        return true;
+    }
+    let t = tick as u64;
+    (t * pm) / 1000 != (t.wrapping_sub(1) * pm) / 1000
+}
+
+/// La Cité `s` tire à la cadence permise par son énergie : vrai si ses canons avancent ce tick.
+pub fn guns_tick(w: &World, s: usize) -> bool {
+    cite_of(w, s).is_none_or(|i| pm_tick(w.tick, 1000 - w.cites[i].fire_cut.min(1000) as u64))
+}
+
+/// Le chantier de la Cité `s` (croissance, évolution) avance-t-il ce tick (part de la production reçue) ?
+pub fn works_tick(w: &World, s: usize) -> bool {
+    cite_of(w, s).is_none_or(|i| pm_tick(w.tick, 1000 - w.cites[i].prod_cut.min(1000) as u64))
+}
+
+/// Part (‰) de ce que la production demande qu'elle reçoit : hangars et chantier de la Cité du joueur `p`.
+pub fn prod_pm(w: &World, p: u8) -> u32 {
+    let Some(s) = w.players.get(p as usize).and_then(|pl| w.unit(pl.commander)) else { return 1000 };
+    cite_of(w, s).map_or(1000, |i| 1000 - w.cites[i].prod_cut.min(1000) as u32)
+}

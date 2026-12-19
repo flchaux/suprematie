@@ -127,6 +127,14 @@ pub fn weapons_of(w: &World, s: usize) -> ([u8; MAX_GUNS], usize) {
     if w.units.kind[s] == U_CHIMERA {
         n = crate::chimere::weapons(w, s, &mut v);
     }
+    // Cité des Anciens : une tourelle de plus par dalle de défense, en alternance (legataires/energie.rs)
+    if crate::legataires::is_cite(w.units.kind[s]) && def.weapons.len() == 2 {
+        let (g, a) = crate::legataires::energie::turrets(w, s);
+        let (g, a) = (g.min(MAX_GUNS / 2), a.min(MAX_GUNS / 2));
+        v[..g].fill(def.weapons[0]);
+        v[g..g + a].fill(def.weapons[1]);
+        n = g + a;
+    }
     let mods = w.units.cold[s].mods;
     if mods != 0 {
         let kind = w.units.kind[s];

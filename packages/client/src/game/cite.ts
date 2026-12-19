@@ -1,0 +1,91 @@
+// Fiche de la Cité des Anciens : ce que la simulation en dit (sim/src/legataires.rs, `info`) et les calculs des
+// curseurs d'énergie, sortis du composant pour être testés dans Node (ui/CitePanel.svelte les affiche).
+
+/** Fiche de la Cité (JSON de `legataires::info`). */
+export interface CiteInfo {
+  masse: number;
+  energie: number;
+  capMasse: number;
+  capEnergie: number;
+  /** revenu du cœur, E par seconde */
+  core: number;
+  landed: boolean;
+  /** phase de vol : 0 posée, 1 décolle, 2 en vol, 3 se pose */
+  phase: number;
+  /** ticks restants du décollage ou de l'atterrissage */
+  left: number;
+  /** prix du vol, E par seconde */
+  flyE: number;
+  /** stade de croissance (dalles ajoutées) */
+  stage: number;
+  /** débit : E dépensés au plus par seconde */
+  debit: number;
+  /** curseurs (‰) : bouclier, armes, production, recherche */
+  cursors: number[];
+  /** bit 1 : brûler la masse ; bit 2 : synthèse */
+  mode: number;
+  /** énergie reçue et demandée par poste, la seconde passée */
+  got: number[];
+  dem: number[];
+  /** avance de recherche (E), gagnée par les artefacts */
+  bank: number;
+  /** artefacts trouvés */
+  relics: number;
+  /** rayon du lien (cases) */
+  lien: number;
+  /** laboratoires */
+  labs: number;
+}
+
+/** Postes d'énergie, dans l'ordre des curseurs. */
+export const POSTES = ["Bouclier", "Armes", "Production", "Recherche"] as const;
+export const POSTE_TIPS = [
+  "Recharge la bulle de la Cité : 1 énergie donne 8 points. Elle ne se recharge que par ce poste.",
+  "Fait tirer les tourelles : 2 énergie par seconde par tourelle qui a une cible. Avec moins, elles tirent moins vite.",
+  "Hangars, croissance et évolutions de la Cité, et sa réparation (1 énergie rend 5 points de vie).",
+  "Paie la recherche en cours : 10 énergie par seconde au plus par laboratoire.",
+] as const;
+
+/** Réglages enregistrés (sim/src/legataires/energie.rs, `PRESETS`). */
+export const PRESETS: readonly { name: string; tip: string; v: readonly number[] }[] = [
+  { name: "Équilibre", tip: "Un quart à chaque poste", v: [250, 250, 250, 250] },
+  { name: "Rempart", tip: "Le bouclier d'abord : 70 % au bouclier, 20 % aux armes", v: [700, 200, 50, 50] },
+  { name: "Feu", tip: "Les armes d'abord : 60 % aux armes, 20 % au bouclier", v: [200, 600, 100, 100] },
+  { name: "Chantier", tip: "Construire et chercher : 50 % à la production, 30 % à la recherche", v: [100, 100, 500, 300] },
+];
+
+export const MODE_BURN = 1;
+export const MODE_SYNTH = 2;
+
+/** Réglage enregistré égal aux curseurs (-1 : aucun). */
+export function presetOf(cur: readonly number[]): number {
+  return PRESETS.findIndex((p) => p.v.every((x, k) => x === (cur[k] ?? 0)));
+}
+
+/**
+ * Curseur `k` mis à `v` (‰) : les autres se partagent le reste en gardant leurs proportions (à parts égales s'ils
+ * étaient tous à zéro). Toujours 1 000 en tout.
+ */
+export function moveCursor(cur: readonly number[], k: number, v: number): number[] {
+  const val = Math.max(0, Math.min(1000, Math.round(v)));
+  const others = [0, 1, 2, 3].filter((i) => i !== k);
+  const sum = others.reduce((a, i) => a + (cur[i] ?? 0), 0);
+  const rest = 1000 - val;
+  const out = [0, 0, 0, 0];
+  out[k] = val;
+  let given = 0;
+  for (const i of others) {
+    out[i] = sum > 0 ? Math.floor((rest * (cur[i] ?? 0)) / sum) : Math.floor(rest / 3);
+    given += out[i];
+  }
+  // reste de l'arrondi : au premier des autres qui a déjà une part (au premier sinon)
+  const first = others.find((i) => out[i] > 0) ?? others[0];
+  out[first] += rest - given;
+  return out;
+}
+
+/** Part (%) d'un curseur, pour l'affichage. */
+export const pct = (pm: number): number => Math.round(pm / 10);
+
+/** Poste servi en entier la seconde passée ? (vrai s'il ne demandait rien) */
+export const served = (c: CiteInfo, k: number): boolean => (c.got[k] ?? 0) >= (c.dem[k] ?? 0);

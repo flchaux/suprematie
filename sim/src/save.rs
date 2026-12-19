@@ -91,7 +91,9 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   Cités (`World::cites`, à la fin du fichier ; voir legataires.rs).
 /// - 45 : vol de la Cité (`Cite::phase`, `timer`, à la fin ; voir legataires.rs) ; posée dans une sauvegarde plus
 ///   ancienne.
-pub const VERSION: u32 = 45;
+/// - 46 : Anciens : énergie et recherche de la Cité (`Cite::cursors`, `mode`, `fire_cut`, `prod_cut`, `got`, `dem`,
+///   `bank`, à la fin ; voir legataires/energie.rs) ; l'Équilibre dans une sauvegarde plus ancienne.
+pub const VERSION: u32 = 46;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])

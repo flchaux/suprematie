@@ -637,8 +637,13 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
         if upgraded && first == 0 {
             wi = W_CMD_UP as usize;
         }
+        // (Cité des Anciens : ses canons avancent à la cadence que son énergie permet)
+        let slow = crate::legataires::is_cite(kind) && !crate::legataires::energie::guns_tick(w, s);
         let c = &mut w.units.cold[s];
         for k in first..end {
+            if slow {
+                break;
+            }
             let mut cd = gun_cd(c, k).saturating_sub(1);
             if boost {
                 cd = cd.saturating_sub(1);
@@ -976,7 +981,9 @@ pub fn damage_unit(w: &mut World, s: usize, dmg: i32, attacker: u8) {
         let tick = w.tick;
         w.units.cold[s].hurt_at = tick;
     }
-    if w.units.kind[s] == U_COMMANDER {
+    // (bouclier personnel, sans bulle : unités des Anciens, rechargé dans le lien, legataires/lien.rs)
+    let personal = { let d = udef(w.units.kind[s]); d.race == RACE_LEGAT && d.shield_r == 0 && d.shield_hp > 0 };
+    if w.units.kind[s] == U_COMMANDER || personal {
         let c = &mut w.units.cold[s];
         if c.shield > 0 && c.shield_down == 0 {
             let a = dmg.min(c.shield);

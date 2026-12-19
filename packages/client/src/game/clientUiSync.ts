@@ -106,6 +106,8 @@ export function updateUi(c: GameClient): void {
     ui.eauNeed = me.eauNeed ?? 0;
     ui.eauSupply = me.eauSupply ?? 0;
     ui.eauDry = me.eauDry ?? 0;
+    const lg = me.legat ?? [0, 0, 0, 0];
+    if (lg.some((v, k) => v !== ui.legat[k])) ui.legat = [lg[0], lg[1], lg[2], lg[3]];
   }
   // barre de sélection rapide : nos ouvriers, commandants et usines (total, inactifs)
   // (un nouvel objet seulement quand un compteur change : la barre ne se redessine pas pour rien)

@@ -41,7 +41,7 @@
     <div class="panel left" bind:clientHeight={leftH}>
       {#if ui.race === RACE_LEGAT}
         <!-- Anciens : le compte de masse et d'énergie de la Cité (pas de zone électrique) -->
-        {#each [[MASSE, CAP_MASSE], [ENERGIE, CAP_ENERGIE]] as [id, cap] (id)}
+        {#each [[MASSE, ui.legat[0] || CAP_MASSE], [ENERGIE, ui.legat[1] || CAP_ENERGIE]] as [id, cap] (id)}
           {@const n = ui.stock[id] ?? 0}
           <span class="tip gauge legat" class:bad={n < cap / 20}>
             <Item {id} size={18} />
@@ -49,9 +49,15 @@
               <span class="num">{n}<span class="faint"> / {cap}</span></span>
               <span class="meter"><span style:width={Math.min(100, (n / cap) * 100) + "%"}></span></span>
             </span>
-            <span class="tt"><b>{ui.data?.items[id].name}</b><br />{id === MASSE ? "Tirée des gisements de fer, de cuivre et de silicium par les collecteurs." : "Produite par le cœur de la Cité, et tirée de l'hydrocarbure, du cristal et des geysers par les collecteurs."}<br />Compte de la Cité : <span class="num">{n}</span>, plafond <span class="num">{cap}</span>.</span>
+            <span class="tt"><b>{ui.data?.items[id].name}</b><br />{id === MASSE ? "Tirée des gisements de fer, de cuivre et de silicium par les collecteurs." : "Produite par le cœur de la Cité, et tirée de l'hydrocarbure, du cristal et des geysers par les collecteurs."}<br />Compte de la Cité : <span class="num">{n}</span>, plafond <span class="num">{cap}</span>.{#if id === ENERGIE && ui.legat[2]}<br />Le cœur produit <span class="num">{ui.legat[3]}</span> par seconde. La Cité en dépense au plus <span class="num">{ui.legat[2]}</span> par seconde (son débit), partagés entre bouclier, armes, production et recherche.{/if}</span>
           </span>
         {/each}
+        {#if ui.legat[2]}
+          <span class="tip gauge legat">
+            <span class="g"><span class="num">+{ui.legat[3]}<span class="faint"> · débit {ui.legat[2]}/s</span></span></span>
+            <span class="tt"><b>Énergie de la Cité</b><br />Revenu du cœur : <span class="num">{ui.legat[3]}</span> par seconde.<br />Débit : la Cité dépense au plus <span class="num">{ui.legat[2]}</span> par seconde. Les curseurs de sa fiche disent comment ce débit se partage.</span>
+          </span>
+        {/if}
       {:else}
       <ZoneBar />
       {/if}

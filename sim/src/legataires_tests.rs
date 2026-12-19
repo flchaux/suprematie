@@ -124,7 +124,8 @@ fn the_hangars_build_from_the_account() {
         w.step(&[]);
     }
     assert_eq!(units_of(&w, 0, U_L_COLLECTOR).len(), before + 1, "un collecteur de plus");
-    // une Pointe : file puis annulation, tout revient au compte
+    // une Pointe (après sa recherche) : file puis annulation, tout revient au compte
+    w.players[0].set_tech(T_L_POINTES);
     let (m1, e1) = (w.players[0].purse[MASSE as usize], w.players[0].purse[ENERGIE as usize]);
     order(&mut w, 0, crate::orders::O_FACTORY_QUEUE, &[r as i32, U_L_POINTE as i32, 1]);
     assert!(w.players[0].purse[MASSE as usize] < m1, "la Pointe se paie d'avance");

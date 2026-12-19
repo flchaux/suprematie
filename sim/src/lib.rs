@@ -960,6 +960,8 @@ mod ancrage_tests;
 #[cfg(test)]
 mod legataires_tests;
 #[cfg(test)]
+mod legataires_energie_tests;
+#[cfg(test)]
 mod camp_tests;
 #[cfg(test)]
 mod transfert_tests;

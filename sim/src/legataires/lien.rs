@@ -1,0 +1,41 @@
+//! Le lien des Anciens (docs/spec/races.md, « Le lien ») : autour de leur Cité, posée ou en vol, dans un rayon de
+//! RANGE_BASE cases plus RANGE_DALLE par dalle ajoutée, leurs unités rechargent leur bouclier (de vide à plein en
+//! SHIELD_TICKS) et regagnent HEAL_PM ‰ de leurs PV par seconde. Hors du lien, rien ne recharge ni ne répare.
+
+use super::*;
+
+pub const RANGE_BASE: i32 = 40;
+pub const RANGE_DALLE: i32 = 2;
+/// Bouclier personnel : de vide à plein en 20 s dans le lien.
+pub const SHIELD_TICKS: i32 = 400;
+/// PV regagnés par seconde dans le lien (‰ des PV).
+pub const HEAL_PM: i32 = 10;
+
+/// Rayon du lien du joueur `p` (cases).
+pub fn range(w: &World, p: u8) -> i32 {
+    RANGE_BASE + RANGE_DALLE * stage(w, p)
+}
+
+/// Cité (indice d'unité) du joueur `p`, posée ou en vol.
+pub fn cite(w: &World, p: u8) -> Option<usize> {
+    w.unit(w.players.get(p as usize)?.commander).filter(|&s| is_cite(w.units.kind[s]))
+}
+
+/// L'unité `s` est-elle dans le lien de la Cité de son joueur ?
+pub fn inside(w: &World, s: usize) -> bool {
+    let p = w.units.owner[s];
+    let Some(c) = cite(w, p) else { return false };
+    let r = (range(w, p) * TILE) as i64;
+    dist2(w.units.x[s], w.units.y[s], w.units.x[c], w.units.y[c]) <= r * r
+}
+
+/// Une fois par seconde (décalée selon l'unité), une unité des Anciens dans le lien regagne HEAL_PM ‰ de ses PV.
+pub fn heal(w: &mut World, s: usize) {
+    if !(w.tick + s as u32).is_multiple_of(20) || is_cite(w.units.kind[s]) || !inside(w, s) {
+        return;
+    }
+    let max = w.max_hp(s);
+    if w.units.hp[s] < max {
+        w.units.hp[s] = (w.units.hp[s] + (max * HEAL_PM / 1000).max(1)).min(max);
+    }
+}

@@ -126,6 +126,11 @@ export function arkAnchor(c: GameClient, anchor: boolean): void {
   if (a.length) c.cmd(Ord.arkAnchor(a, anchor));
   sfx.confirm();
 }
+/** Anciens : ordre à la Cité du joueur (curseurs, mode, surcharge, croissance…). */
+export function citeOrder(c: GameClient, action: number, args: number[] = []): void {
+  c.cmd(Ord.cite(action, args));
+  sfx.click();
+}
 export function arkBoost(c: GameClient): void {
   const a = arks(c);
   if (a.length) c.cmd(Ord.arkBoost(a));

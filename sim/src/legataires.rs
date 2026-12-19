@@ -23,6 +23,10 @@
 //!   donne 1 500 PV et 250 de réserve de masse. Elles se paient et se construisent comme les autres évolutions,
 //!   Cité posée seulement.
 
+pub mod energie;
+pub mod lien;
+pub mod recherche;
+
 use crate::ancrage::Ref;
 use crate::buildings;
 use crate::data::*;
@@ -87,8 +91,22 @@ pub struct Cite {
     /// phase de vol (PH_…) et ticks restants du décollage ou de l'atterrissage
     pub phase: u8,
     pub timer: u16,
+    /// curseurs des postes (‰ : bouclier, armes, production, recherche ; tout à zéro : l'Équilibre, voir energie.rs)
+    pub cursors: [u16; 4],
+    /// brûler la masse, Synthèse (energie::MODE_…)
+    pub mode: u8,
+    /// ce qui manque (‰) aux armes et à la production de ce qu'ils ont demandé la seconde passée
+    pub fire_cut: u16,
+    pub prod_cut: u16,
+    /// énergie reçue et demandée par chaque poste la seconde passée (interface)
+    pub got: [i32; 4],
+    pub dem: [i32; 4],
+    /// énergie de recherche gagnée d'avance (artefacts), versée aux recherches suivantes
+    pub bank: i32,
+    /// artefacts trouvés (chacun : +ARTEFACT_PCT % de production du cœur)
+    pub relics: u8,
 }
-crate::ser_struct!(Cite { unit, dock, bx, by; since 45: phase, timer });
+crate::ser_struct!(Cite { unit, dock, bx, by; since 45: phase, timer; since 46: cursors, mode, fire_cut, prod_cut, got, dem, bank, relics });
 
 /// Joueur de la race.
 #[inline]
@@ -149,6 +167,14 @@ pub fn stage_of(mods: u64) -> i32 {
     }
 }
 
+/// Fixe à `n` les dalles d'extension inscrites dans `mods` (tests, scènes).
+pub fn set_stage(mods: &mut u64, n: i32) {
+    use crate::ameliorations::*;
+    let sh = 8 * SLOT_CITE_EXT as u32;
+    let v = if n <= 0 { 0 } else { M_CITE_EXT1 + (n.min(6) - 1) as u8 };
+    *mods = (*mods & !(0xffu64 << sh)) | (v as u64) << sh;
+}
+
 /// Dalles d'extension de la Cité du joueur `p` (0 sans Cité).
 pub fn stage(w: &World, p: u8) -> i32 {
     w.players.get(p as usize).and_then(|pl| w.unit(pl.commander)).filter(|&s| is_cite(w.units.kind[s])).map_or(0, |s| stage_of(w.units.cold[s].mods))
@@ -171,7 +197,10 @@ pub fn hp_mult(w: &World, p: u8, kind: u16) -> i32 {
 /// Bulle de la Cité `s` (rayon en cases, points) : celle de ses évolutions, plus les dalles de défense.
 pub fn shield(w: &World, s: usize, base: (i32, i32)) -> (i32, i32) {
     let (_, d, _) = quarters(stage_of(w.units.cold[s].mods));
-    (base.0 + DEF_R * d, base.1 + DEF_HP * d)
+    let hp = base.1 + DEF_HP * d;
+    // (Bulle dense : +50 %)
+    let hp = if w.players[w.units.owner[s] as usize].has_tech(T_L_BULLE) { hp * 3 / 2 } else { hp };
+    (base.0 + DEF_R * d, hp)
 }
 
 /// Vitesse de fabrication des hangars du joueur `p` (%) : +25 % par dalle de hangars.
@@ -179,9 +208,17 @@ pub fn hangar_pct(w: &World, p: u8) -> u32 {
     100 + HANGAR_PCT * quarters(stage(w, p)).0 as u32
 }
 
-/// Énergie produite par seconde par le cœur de la Cité du joueur `p` (EPPZ et dalles de savoir comprises).
+/// Production du cœur en plus par artefact trouvé (%), et avec le Réacteur II.
+pub const ARTEFACT_PCT: i32 = 5;
+pub const REACTEUR_PCT: i32 = 50;
+
+/// Énergie produite par seconde par le cœur de la Cité du joueur `p` : le cœur et les dalles de savoir (plus 50 % avec
+/// le Réacteur II, 5 % par artefact trouvé), et les EPPZ capturés.
 pub fn core_e(w: &World, p: u8) -> i32 {
-    CORE_E + EPPZ_E * w.players[p as usize].eppz as i32 + SAVOIR_E * quarters(stage(w, p)).2
+    let pl = &w.players[p as usize];
+    let relics = lien::cite(w, p).and_then(|s| cite_of(w, s)).map_or(0, |i| w.cites[i].relics as i32);
+    let pct = 100 + if pl.has_tech(T_L_REACTEUR) { REACTEUR_PCT } else { 0 } + ARTEFACT_PCT * relics;
+    (CORE_E + SAVOIR_E * quarters(stage(w, p)).2) * pct / 100 + EPPZ_E * pl.eppz as i32
 }
 
 /// Plafond du compte du joueur `p` pour `it` (dalles d'extension comprises).
@@ -190,7 +227,9 @@ pub fn cap(w: &World, p: u8, it: u8) -> i32 {
     if it == MASSE {
         CAP_MASSE + DALLE_MASSE * n
     } else {
-        CAP_ENERGIE + SAVOIR_CAP * quarters(n).2
+        // (Accumulateurs : +50 %)
+        let e = CAP_ENERGIE + SAVOIR_CAP * quarters(n).2;
+        if w.players[p as usize].has_tech(T_L_ACCUS) { e * 3 / 2 } else { e }
     }
 }
 
@@ -373,6 +412,8 @@ pub fn collect(w: &mut World, s: usize, x: i32, y: i32) {
         return;
     }
     let mult = w.players[owner as usize].res_mult.max(1) as u32;
+    // (Collecte fine : +25 %)
+    let r = if w.players[owner as usize].has_tech(T_L_COLLECTE) { r * 5 / 4 } else { r };
     let c = &mut w.units.cold[s];
     c.timer = HV_WORKING;
     c.flags |= UF_WORKING;
@@ -476,6 +517,9 @@ pub fn update(w: &mut World) {
             credit(w, p, ENERGIE, e);
         }
         flight(w, k, s);
+        if w.tick.is_multiple_of(20) {
+            energie::second(w, k, s);
+        }
         k += 1;
     }
 }
@@ -493,6 +537,8 @@ pub fn hash_into(w: &World, h: &mut crate::ser::Hasher) {
     for c in &w.cites {
         h.add(c.unit as u64 | (c.dock.0 as u64) << 32);
         h.add((c.bx as u32 as u64) | (c.by as u32 as u64) << 32 | (c.phase as u64) << 40 | (c.timer as u64) << 48);
+        h.add(c.cursors.iter().fold(c.mode as u64, |a, &v| a << 11 ^ v as u64) ^ (c.fire_cut as u64) << 40 ^ (c.prod_cut as u64) << 52);
+        h.add(c.bank as u32 as u64);
     }
     for p in &w.players {
         if p.race == RACE_LEGAT {
@@ -502,13 +548,17 @@ pub fn hash_into(w: &World, h: &mut crate::ser::Hasher) {
 }
 
 /// Fiche de la Cité pour l'interface (JSON) : compte, plafonds, revenu du cœur, état, phase de vol (PH_…) et ticks
-/// qu'il lui reste, coût du vol par seconde, dalles d'extension.
+/// qu'il lui reste, coût du vol par seconde, dalles d'extension ; débit, curseurs (‰), mode, énergie reçue et demandée
+/// par poste la seconde passée, avance de recherche, artefacts trouvés, rayon du lien, laboratoires.
 pub fn info(w: &World, s: usize) -> String {
     let p = w.units.owner[s];
     let pl = &w.players[p as usize];
-    let (phase, left) = cite_of(w, s).map_or((PH_LANDED, 0), |i| (w.cites[i].phase, w.cites[i].timer));
+    let c = cite_of(w, s).map(|i| w.cites[i].clone()).unwrap_or_default();
+    let (phase, left) = (c.phase, c.timer);
+    let list = |v: &[i32]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",");
+    let cur = energie::cursors(&c).map(|x| x as i32);
     format!(
-        "{{\"masse\":{},\"energie\":{},\"capMasse\":{},\"capEnergie\":{},\"core\":{},\"landed\":{},\"phase\":{},\"left\":{},\"flyE\":{},\"stage\":{}}}",
+        "{{\"masse\":{},\"energie\":{},\"capMasse\":{},\"capEnergie\":{},\"core\":{},\"landed\":{},\"phase\":{},\"left\":{},\"flyE\":{},\"stage\":{},\"debit\":{},\"cursors\":[{}],\"mode\":{},\"got\":[{}],\"dem\":[{}],\"bank\":{},\"relics\":{},\"lien\":{},\"labs\":{}}}",
         pl.purse[MASSE as usize],
         pl.purse[ENERGIE as usize],
         cap(w, p, MASSE),
@@ -518,8 +568,37 @@ pub fn info(w: &World, s: usize) -> String {
         phase,
         left,
         FLY_E,
-        stage_of(w.units.cold[s].mods)
+        stage_of(w.units.cold[s].mods),
+        energie::debit(w, p),
+        list(&cur),
+        c.mode,
+        list(&c.got),
+        list(&c.dem),
+        c.bank,
+        c.relics,
+        lien::range(w, p),
+        recherche::labs(w, p)
     )
+}
+
+/// Actions de l'ordre `O_CITE`.
+pub const CITE_CURSORS: i32 = 0;
+pub const CITE_MODE: i32 = 1;
+pub const CITE_SURGE: i32 = 2;
+pub const CITE_GROW: i32 = 3;
+pub const CITE_GROW_STOP: i32 = 4;
+
+/// Ordre `O_CITE` sur la Cité `s` de son joueur.
+pub fn order(w: &mut World, s: usize, a: i32, args: [i32; 4]) {
+    if cite_of(w, s).is_none() {
+        cite_added(w, s);
+    }
+    let Some(i) = cite_of(w, s) else { return };
+    match a {
+        CITE_CURSORS => w.cites[i].cursors = energie::normalize(args),
+        CITE_MODE => w.cites[i].mode = (args[0] & (energie::MODE_BURN | energie::MODE_SYNTH) as i32) as u8,
+        _ => {}
+    }
 }
 
 /// Ordre « Déployer » sur la Cité `s` : posée, elle commence à décoller (le sol tremble) ; en vol, elle commence à se

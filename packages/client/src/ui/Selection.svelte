@@ -12,6 +12,7 @@
   import Item from "./Item.svelte";
   import Cost from "./Cost.svelte";
   import Upgrades from "./Upgrades.svelte";
+  import CitePanel from "./CitePanel.svelte";
   import KitPanel from "./KitPanel.svelte";
   import Hulks from "./Hulks.svelte";
   import { hasKits, kitsOf } from "../game/kits.ts";
@@ -1337,15 +1338,8 @@
         <span class="dim small">{ui.unitInfo.sylvan.spot ? "Elle peut s'enraciner ici" : "Pas de place pour s'enraciner ici (désert, terres volcaniques, lave, eau, gisement ou bâtiment)"} · Sylves {ui.unitInfo.sylvan.n} / {ui.unitInfo.sylvan.max}</span>
       {/if}
       {#if ui.unitInfo.cite}
-        {@const ct = ui.unitInfo.cite}
-        <!-- Cité des Anciens : décollage (le sol tremble 10 s), vol payé en énergie, atterrissage (10 s) -->
-        {#if ct.phase === 1 || ct.phase === 3}
-          <div class="row small"><span class="kicker">{ct.phase === 1 ? "Décolle, le sol tremble" : "Se pose"}</span> <span class="num">{Math.ceil(ct.left / 20)} s</span><span class="dim"> · « Déployer » l'annule</span></div>
-          <div class="upbar"><span style="width: {100 - (ct.left / 200) * 100}%"></span></div>
-        {:else if ct.phase === 2}
-          <div class="status {ct.energie >= ct.flyE ? 'good' : 'warn'}"><span class="led"></span>{ct.energie >= ct.flyE ? `En vol : ${ct.flyE} énergie par seconde, hangars repliés` : "En vol, réserve d'énergie vide : elle va deux fois moins vite"}</div>
-        {/if}
-        {#if ct.stage > 0}<span class="dim small">Dalles d'extension : <span class="num">{ct.stage}</span> sur 6</span>{/if}
+        <!-- Cité des Anciens : vol, énergie et curseurs (CitePanel.svelte) -->
+        <CitePanel ct={ui.unitInfo.cite} mine={ui.me >= 0 && ui.unitInfo.owner === ui.me} />
       {/if}
       {#if ui.unitInfo.leech}
         <!-- sangsue : fixée sur un générateur, un poteau ou un bouclier ennemi -->

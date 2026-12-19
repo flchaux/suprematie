@@ -897,7 +897,7 @@ pub fn update_units(w: &mut World) {
         let kind = w.units.kind[s];
         let def = udef(kind);
         // amélioration des Transhumants en cours d'installation (évolution de la Cité : en pause pendant le vol)
-        if w.units.cold[s].mod_job != 0 && kind != U_CITE_VOL {
+        if w.units.cold[s].mod_job != 0 && kind != U_CITE_VOL && (kind != U_CITE || crate::legataires::energie::works_tick(w, s)) {
             crate::ameliorations::tick_job(w, crate::ameliorations::Host::U(s));
         }
         // équipement voulu (gabarit) : une fois par seconde
@@ -908,10 +908,12 @@ pub fn update_units(w: &mut World) {
         if crate::convoi::is_car(kind) {
             continue;
         }
-        // boucliers
-        {
+        // boucliers (Anciens : la bulle de la Cité se recharge par son énergie, les boucliers des autres unités dans le
+        // lien seulement ; voir legataires/lien.rs)
+        let legat = def.race == RACE_LEGAT;
+        if !legat || (!crate::legataires::is_cite(kind) && crate::legataires::lien::inside(w, s)) {
             let shield_max = crate::ameliorations::unit_shield(w, s).1;
-            let full = crate::bouclier::unit_recharge(kind, w.units.cold[s].mods).0;
+            let full = if legat { crate::legataires::lien::SHIELD_TICKS } else { crate::bouclier::unit_recharge(kind, w.units.cold[s].mods).0 };
             let c = &mut w.units.cold[s];
             let max = if kind == U_COMMANDER { if w.players[w.units.owner[s] as usize].has_tech(T_CMD_SHIELD) { 4000 } else { 0 } } else { shield_max };
             if max > 0 {
@@ -926,7 +928,10 @@ pub fn update_units(w: &mut World) {
             }
         }
         // robot de commandement, Arche : régénération hors combat
-        if matches!(kind, U_COMMANDER | U_ARK | U_CITE | U_CITE_VOL) {
+        if legat {
+            crate::legataires::lien::heal(w, s);
+        }
+        if matches!(kind, U_COMMANDER | U_ARK) {
             crate::races::commander_regen(w, s);
         }
         // ver des dunes sorti du sable : c'est ver.rs qui le mène (immobile, ses coups sont réglés là)

@@ -1,11 +1,11 @@
 <script lang="ts">
   // Carte d'une recherche : nom, état, effet, ce qu'elle débloque (unités, bâtiments, améliorations, recettes : vignettes avec fiche au survol), durée et
-  // coût, prérequis. Clic : en file avec ses prérequis, ou retirée de la file ; Maj+clic : lancée tout de suite.
+  // coût (Anciens : prix en énergie), prérequis. Clic : en file avec ses prérequis, ou retirée de la file ; Maj+clic : lancée tout de suite.
   import { ui, hasTechUI } from "../game/state.svelte.ts";
   import { client } from "../game/client.ts";
   import Icon from "./Icon.svelte";
   import Unlock from "./Unlock.svelte";
-  import { RACE_SOUCHE, RACE_TRANSH } from "@supreme/shared";
+  import { RACE_SOUCHE, RACE_TRANSH, RACE_LEGAT } from "@supreme/shared";
   import { techStatus, techUnlocks, prereqText } from "../game/research.ts";
 
   /** `tiers` : nommer le palier des prérequis (ils sont dans un autre onglet) */
@@ -27,7 +27,7 @@
       {#if done}<span class="st good"><Icon name="check" size={13} /></span>{:else if qn}<span class="qn num" title="Position dans la file">{qn}</span>{:else if status === "locked" || status === "barred"}<span class="st faint"><Icon name="lock" size={12} /></span>{/if}
     </span>
     <span class="desc">{t.desc}</span>
-    <span class="meta num"><span>{t.count} × {t.time} s</span>{#if unitCost(t.tier)}<span>· {t.count} × {unitCost(t.tier)}</span>{/if}{#if status === "barred"}<span class="faint">· exclue par {d.techs[t.excl].name}</span>{/if}{#if t.prereq.length}<span class="faint">· après {prereqText(d, t.prereq, tiers)}</span>{/if}</span>
+    <span class="meta num">{#if ui.race === RACE_LEGAT}<span title="Payée par le poste Recherche de la Cité, et par l'avance des artefacts">{t.count} énergie</span>{:else}<span>{t.count} × {t.time} s</span>{/if}{#if unitCost(t.tier)}<span>· {t.count} × {unitCost(t.tier)}</span>{/if}{#if status === "barred"}<span class="faint">· exclue par {d.techs[t.excl].name}</span>{/if}{#if t.prereq.length}<span class="faint">· après {prereqText(d, t.prereq, tiers)}</span>{/if}</span>
     {#if status === "current"}<span class="bar amber"><span style:width={(ui.researchProgress / t.count) * 100 + "%"}></span></span>{/if}
   </button>
   {#if unlocks.units.length + unlocks.buildings.length + unlocks.mods.length + unlocks.recipes.length}
