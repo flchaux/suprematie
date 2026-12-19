@@ -1,36 +1,61 @@
 // Rendu des entités, champs d'énergie : bulles des boucliers (passe de dessin, matière détaillée et son
 // motif d'alvéoles) et horizon des événements d'une porte de transit (matière ; la porte elle-même est
-// placée par la passe des bâtiments, voir buildings.ts).
+// placée par la passe des bâtiments, voir buildings.ts). Bulles de la Souche : membrane vivante à part.
 import * as THREE from "three/webgpu";
-import { SHIELD_WORDS } from "@supreme/shared";
+import { SHIELD_WORDS, shieldCharge, shieldOrganic, type Frame } from "@supreme/shared";
 import { texture as tslTexture, uv, vec2, vec3, float, time, normalView } from "three/tsl";
 import { groundHeight } from "../terrain.ts";
+import { membraneTexels } from "../membrane.ts";
 import type { Entities } from "../entities.ts";
 import { TILE, sendInstances, tmpC, tmpM, tmpQ, tmpS, tmpV, type FrameCtx } from "./common.ts";
 
-/** Bulles des boucliers de l'image, à la couleur de leur équipe. */
+/** Teinte des bulles d'énergie (mêlée à la couleur de l'équipe) et des membranes de la Souche. */
+const ENERGY_TINT = new THREE.Color(0x88ddff);
+const MEMBRANE_TINT = new THREE.Color(0xffffff);
+
+/** Premier joueur d'une équipe (sa couleur est celle de la bulle), 0 à défaut. */
+function firstOfTeam(f: Frame, team: number): number {
+  for (let p = 0; p < f.players.length; p++) if (f.players[p].team === team) return p;
+  return 0;
+}
+
+/**
+ * Bulles des boucliers de l'image : champs d'énergie à la couleur de leur équipe, et membranes vivantes
+ * pour celles de la Souche (couleurs propres de la membrane, à peine teintées par l'équipe).
+ */
 export function drawShields(e: Entities, ctx: FrameCtx): void {
   const { f, buf, seen } = ctx;
-  // ----- boucliers -----
+  // respiration des membranes : temps de la simulation (figée en pause), un peu plus de 4 s par souffle
+  const t = (f.tick + ctx.alpha) / 20;
   let ns = 0;
+  let nm = 0;
   let o = f.shieldOff;
-  for (let i = 0; i < f.nShields && ns < 400; i++, o += SHIELD_WORDS) {
+  for (let i = 0; i < f.nShields && ns + nm < 400; i++, o += SHIELD_WORDS) {
     const x = buf[o] / TILE;
     const z = buf[o + 1] / TILE;
     if (!seen(x, z, 1)) continue;
     const r = buf[o + 2] / TILE;
-    const team = buf[o + 3] & 0xff;
-    const pct = (buf[o + 3] >> 8) / 100;
-    // (bulle d'une case ou moins : bouclier personnel du droïde roulant, une sphère qui l'enveloppe)
-    tmpM.compose(tmpV.set(x, groundHeight(e.map, x, z), z), tmpQ.identity(), tmpS.set(r, r < 1 ? r * 1.3 : r * 0.6, r));
-    e.shields.setMatrixAt(ns, tmpM);
-    // couleur de l'équipe : premier joueur de cette équipe
-    const p = f.players.findIndex((pl) => pl.team === team);
-    e.shields.setColorAt(ns, tmpC.copy(e.teamColors[Math.max(0, p) % 8]).lerp(new THREE.Color(0x88ddff), 0.5).multiplyScalar(0.4 + pct * 0.6));
-    ns++;
+    const word = buf[o + 3];
+    const pct = shieldCharge(word);
+    const organic = shieldOrganic(word);
+    const mesh = organic ? e.membranes : e.shields;
+    const n = organic ? nm++ : ns++;
+    // (bulle d'une case ou moins : bouclier personnel du droïde roulant, une sphère qui l'enveloppe ;
+    // membrane : dôme un peu plus haut, comme gonflé)
+    const breath = organic ? 1 + 0.018 * Math.sin(t * 1.5 + x * 0.37 + z * 0.23) : 1;
+    const h = (r < 1 ? r * 1.3 : r * (organic ? 0.68 : 0.6)) * breath;
+    const rr = r * (organic ? 1 + (breath - 1) * 0.5 : 1);
+    tmpM.compose(tmpV.set(x, groundHeight(e.map, x, z), z), tmpQ.identity(), tmpS.set(rr, h, rr));
+    mesh.setMatrixAt(n, tmpM);
+    tmpC.copy(e.teamColors[firstOfTeam(f, word & 0xff) % 8]);
+    if (organic) tmpC.lerp(MEMBRANE_TINT, 0.72).multiplyScalar(0.45 + pct * 0.55);
+    else tmpC.lerp(ENERGY_TINT, 0.5).multiplyScalar(0.4 + pct * 0.6);
+    mesh.setColorAt(n, tmpC);
   }
   e.shields.count = ns;
   sendInstances(e.shields, true);
+  e.membranes.count = nm;
+  sendInstances(e.membranes, true);
 }
 
 /**
@@ -93,5 +118,43 @@ export function shieldMaterial(): THREE.Material {
   const a = rim.pow(1.6).mul(0.42).add(hex.mul(0.09).mul(wave.mul(0.6).add(0.4))).add(0.008);
   m.colorNode = vec3(1).mul(rim.mul(0.8).add(1));
   m.opacityNode = a.clamp(0, 1);
+  return m;
+}
+
+/** Motif de la membrane (cellules, nervures, noyaux), raccordable. */
+function membraneTexture(): THREE.DataTexture {
+  const size = 128;
+  const t = new THREE.DataTexture(membraneTexels(size), size, size, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  return t;
+}
+
+/**
+ * Bulle de la Souche (Dôme de membrane) : membrane rose et translucide, parois de cellules ambrées,
+ * nervures de sève vert acide où monte une pulsation, noyaux qui luisent au rythme d'une respiration
+ * lente. Le dôme lui-même se gonfle et se relâche (échelle de l'instance, `drawShields`). Teinte : celle de
+ * l'instance.
+ */
+export function membraneMaterial(): THREE.Material {
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  const tex = tslTexture(membraneTexture(), uv().mul(vec2(10, 5)).add(vec2(time.mul(0.004), 0)));
+  const walls = tex.r;
+  const veins = tex.g;
+  const nuclei = tex.b;
+  const breath = time.mul(0.9).sin().mul(0.5).add(0.5);
+  // sève qui monte le long des nervures
+  const flow = uv().y.mul(12).sub(time.mul(0.8)).sin().mul(0.5).add(0.5);
+  const rim = float(1).sub(normalView.z.abs()).pow(2);
+  const skin = vec3(1.0, 0.42, 0.36).mul(rim.mul(0.9).add(0.2));
+  const wallCol = vec3(1.0, 0.68, 0.38).mul(walls.mul(0.7));
+  const veinCol = vec3(0.5, 1.35, 0.22).mul(veins.mul(flow.mul(0.9).add(0.35)));
+  const nucCol = vec3(0.95, 1.0, 0.45).mul(nuclei.mul(breath.mul(0.6).add(0.4)));
+  m.colorNode = skin.add(wallCol).add(veinCol).add(nucCol);
+  const a = rim.pow(1.4).mul(0.34).add(walls.mul(0.075)).add(veins.mul(0.17).mul(flow.mul(0.6).add(0.4))).add(nuclei.mul(0.05)).add(0.014);
+  m.opacityNode = a.mul(breath.mul(0.15).add(0.85)).clamp(0, 1);
   return m;
 }

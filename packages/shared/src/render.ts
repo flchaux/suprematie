@@ -38,7 +38,16 @@ export function projFace(word: number): number {
 }
 export const EVENT_WORDS = 5;
 export const WRECK_WORDS = 6;
+/** Bouclier : x, y (sous-unités), rayon (sous-unités), puis équipe | charge en % << 8 | bulle organique << 16. */
 export const SHIELD_WORDS = 4;
+/** Charge d'une bulle, de 0 à 1 (mot 3 d'un bouclier). */
+export function shieldCharge(word: number): number {
+  return ((word >> 8) & 0xff) / 100;
+}
+/** Bulle émise par la Souche (Dôme de membrane) : membrane vivante au lieu du champ d'énergie. */
+export function shieldOrganic(word: number): boolean {
+  return ((word >> 16) & 1) === 1;
+}
 export const CARRIER_WORDS = 5;
 /** Transhumants : améliorations d'une unité ou d'un module */
 export const MOD_WORDS = 3;

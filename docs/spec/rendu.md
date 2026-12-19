@@ -19,7 +19,7 @@ Le jeu cible Chrome uniquement. Le rendu utilise Three.js avec son moteur WebGPU
     - `projectiles.ts` : projectiles et rayons prolongés (`drawProjectiles`) ; hauteur d'un bout de tir en vol et d'une explosion en vol dans `render/shotHeight.ts` ;
     - `wrecks.ts` : épaves (`drawWrecks`), et rayons tracteurs des mécanos des Transhumants vers les épaves qu'ils tractent (ajoutés aux rayons prolongés de l'image) ;
     - `deaths.ts` : morts animées (`unitDied`, `buildingDied`, `drawDeathUnits`, `drawDeathWrecks` ; logique pure dans `render/deathAnim.ts`, voir « Morts animées ») ;
-    - `energyFx.ts` : bulles des boucliers (`drawShields`, `shieldMaterial`), matière de l'horizon d'une porte (`vortexMaterial`) ;
+    - `energyFx.ts` : bulles des boucliers (`drawShields`, `shieldMaterial` ; bulles de la Souche à part, `membraneMaterial`, motif dans `render/membrane.ts`), matière de l'horizon d'une porte (`vortexMaterial`) ;
     - `markers.ts` : barres de chantier (`pushSiteBar`), atlas des icônes de diagnostic (`diagAtlas` ; indices et choix de l'icône d'un bâtiment dans `render/diagIcons.ts`, `diagIconOf`), vue logistique (`updateLogistics`), icônes de production au-dessus des bâtiments (`updateLogos`) ;
     - `hatches.ts` : trappes ouvertes et conduites des machines jumelles (`updateHatches`) ;
     - `bottlenecks.ts` : boîtes colorées du calque des goulots (`updateBottlenecks`, logique dans `render/bottlenecks.ts`) et voile sombre, repris par la vue économique ;
