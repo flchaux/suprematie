@@ -86,17 +86,20 @@ pub fn is_engineer(kind: u16) -> bool {
 /// Ce que l'unité `kind` du joueur `owner` récolte sur la case (x, y) : (ressource brute, produit, ticks
 /// d'un cycle à 100 %). Commandant (robot de commandement) : il fond le minerai (`harvest_recipe`).
 /// Ingénieur : la ressource brute de tout gisement (minerais, silicium, hydrocarbure, cristal ; pas un
-/// geyser), sans recherche. Les autres unités ne récoltent pas.
+/// geyser), sans recherche. Chariot de convoi des Transhumants : la même, deux fois plus lentement qu'un
+/// ingénieur (`chariots::CART_HARVEST_TICKS` : un dépannage), qu'il rapporte à son foyer. Les autres unités
+/// ne récoltent pas.
 pub fn harvest_yield(w: &World, owner: u8, kind: u16, x: i32, y: i32) -> Option<(u8, u8, u32)> {
     if kind == U_COMMANDER {
         let r = harvest_recipe(w, owner, x, y)?;
         return Some((RECIPES[r].inputs[0].0, RECIPES[r].output.0, harvest_cycle(r)));
     }
-    if !is_engineer(kind) || !w.map.inside(x, y) {
+    let cycle = if kind == U_T_CART { crate::chariots::CART_HARVEST_TICKS } else { ENG_HARVEST_TICKS };
+    if !(kind == U_T_CART || is_engineer(kind)) || !w.map.inside(x, y) {
         return None;
     }
     let raw = w.map.deposit[w.map.idx(x, y)];
-    (raw != 0 && raw <= CRYSTAL).then_some((raw, raw, ENG_HARVEST_TICKS))
+    (raw != 0 && raw <= CRYSTAL).then_some((raw, raw, cycle))
 }
 
 #[inline]
@@ -1452,6 +1455,11 @@ fn run_order(w: &mut World, s: usize) -> u32 {
                 pop_order(w, s);
                 return NONE;
             };
+            // chariot de convoi : cale pleine, il rentre la vider à son foyer, puis revient
+            if kind == U_T_CART && crate::chariots::mine_full(w, s) {
+                w.units.cold[s].timer = HV_FULL;
+                return NONE;
+            }
             let (tx, ty) = (x * TILE + TILE / 2, y * TILE + TILE / 2);
             if dist(w.units.x[s], w.units.y[s], tx, ty) > HARVEST_RANGE {
                 w.units.cold[s].timer = HV_GOING;
@@ -1466,8 +1474,9 @@ fn run_order(w: &mut World, s: usize) -> u32 {
             }
             let n = 1u16;
             let o = owner as usize;
-            // soute pleine : la récolte attend que les drones la vident dans un dépôt
-            if crate::drones::hold_room(w, s, out) < n as u32 {
+            // soute pleine : la récolte attend que les drones la vident dans un dépôt (chariot : sa cale, `mine_full`)
+            let room = if kind == U_T_CART { crate::ameliorations::cart_cap(w, s).saturating_sub(crate::drones::total(&w.units.cold[s].hold)) } else { crate::drones::hold_room(w, s, out) };
+            if room < n as u32 {
                 w.units.cold[s].timer = HV_FULL;
                 return NONE;
             }
@@ -1482,6 +1491,10 @@ fn run_order(w: &mut World, s: usize) -> u32 {
             let mult = w.players[o].res_mult.max(1) as u32 * w.map.purity_under(x, y, 1, 1) / 100 * crate::puits::rate(w, well) / 1000;
             let need = cycle * 100;
             let c = &mut w.units.cold[s];
+            // (le chariot range autre chose dans `work` en collecte : un reste au-delà d'un cycle n'est pas une avance)
+            if kind == U_T_CART && c.work >= need {
+                c.work = 0;
+            }
             c.timer = HV_WORKING;
             c.flags |= UF_WORKING;
             c.work += mult;

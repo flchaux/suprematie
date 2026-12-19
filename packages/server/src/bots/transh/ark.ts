@@ -37,8 +37,8 @@ export function arkThink(ai: TranshAI, out: Cmd[]): void {
   const [px, py] = camp.park;
   const d2 = dist2(ark.x, ark.y, px, py);
   if (d2 > (5 * TILE) ** 2) {
-    // déployée ailleurs : « Déployer » de nouveau remet le camp en route (il suit en file) ; un ordre de marche ne la
-    // ferait pas partir
+    // déployée ailleurs : « Replier » remet le camp en route (il suit en file) ; un ordre de marche ne la ferait pas
+    // partir
     if (lift(ai, ark.id, out)) return;
     if (ark.nOrders === 0 && ai.tick - ai.cmdMoved > 100 && info?.anchor === ANCHOR.FREE) {
       out.push(move([ark], px, py));

@@ -4,7 +4,7 @@
 //!   `B_ARK_DOCK`, 4 × 4 cases sous elle (BASE), à la fois son générateur (sans combustible), la soute du camp (ce que
 //!   l'Arche porte y passe, et tout ce qui y entre ensuite) et l'atelier de ses chenillards. Déployée, elle tire, se
 //!   répare et fabrique. Un ordre de déplacement ou d'attaque ne la replie pas : elle reste déployée et l'ignore.
-//! - « Déployer » de nouveau sur l'Arche déployée : le camp entier reprend la route (LIFT_TICKS) ; tous les modules
+//! - « Replier » (`O_ARK_ANCHOR` 0 ; « Déployer » ne fait que déployer) : le camp entier reprend la route (LIFT_TICKS) ; tous les modules
 //!   reliés à elle (réseau de proche en proche) se replient et s'attellent derrière elle, en retenant leur place par
 //!   rapport à elle ; les chantiers reliés sont annulés (ce qu'ils ont reçu revient à la soute) ; la soute du camp
 //!   remonte à bord. Au déploiement suivant, ils se redéploient dans la même configuration.
@@ -225,10 +225,12 @@ pub fn order(w: &mut World, s: usize, anchor: bool) {
     }
 }
 
-/// Ordre « Déployer » (`O_DEPLOY`) donné à l'Arche `s` : elle se déploie, ou se replie si elle l'est (ou l'annule).
-pub fn toggle(w: &mut World, s: usize) {
-    let free = state(w, s) == ST_FREE;
-    order(w, s, free);
+/// Ordre « Déployer » (`O_DEPLOY`) donné à l'Arche `s` : elle se déploie (déployée, rien ; en train de repartir, elle
+/// reste). Le repli est un ordre à part, « Replier » (`O_ARK_ANCHOR` 0).
+pub fn deploy(w: &mut World, s: usize) {
+    if state(w, s) == ST_FREE {
+        order(w, s, true);
+    }
 }
 
 /// Chaque tick, pour l'Arche `s` (état `i`), avant ses tourelles.

@@ -21,6 +21,8 @@
     harvest: '<path d="M5 20h14"/><path d="M7 20v-7h10v7"/><path d="M10 16h4"/><path d="M12 3c2 2.3 3 4 3 5.6A3 3 0 0 1 9 8.6c0-1 .5-1.8 1.2-2.5.2 1 .7 1.5 1.3 1.6-.3-1.6 0-3.1.5-4.7z"/>',
     reclaim: '<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/><path d="M9 12h6"/>',
     deploy: '<path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 21h16"/><path d="M6 21l2-4M18 21l-2-4"/>',
+    // replier : la flèche du déploiement remonte (le camp quitte le sol)
+    fold: '<path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 21h16"/><path d="M6 21l2-4M18 21l-2-4"/>',
     unload: '<path d="M4 7h16v6H4z"/><path d="M12 13v8"/><path d="M8 17l4 4 4-4"/>',
     teleport: '<ellipse cx="12" cy="18" rx="7" ry="2.5"/><path d="M12 3v11"/><path d="M8 7l4-4 4 4"/>',
     jump: '<path d="M3 12h11"/><path d="M10 6l6 6-6 6"/><path d="M19 5v14"/>',
