@@ -14,6 +14,7 @@ import { groundHeight, rockWeight, type MapData } from "./terrain.ts";
 import { biomeMap, BIOME_COUNT, PRAIRIE } from "./biomes.ts";
 import { buildModel } from "../models/generator.ts";
 import { DECOR_MODELS } from "../../../../assets/models/decor.ts";
+import { TerreauFlora } from "./flore.ts";
 
 /**
  * Sortes de décorations : taille (plus grande dimension, en cases), balancement au vent, petite
@@ -43,6 +44,12 @@ export const DECOR_KINDS = {
   acacia: { size: [1.7, 2.4], sway: 0.08, small: false, sink: 0.03, shadow: true },
   basalt: { size: [0.8, 1.3], sway: 0, small: false, sink: 0.08, shadow: true },
   fumarole: { size: [1.0, 1.5], sway: 0, small: false, sink: 0.1, shadow: true },
+  // flore du terreau de la Souche (render/flore.ts) : jamais tirée par les zones, elle pousse sur le terreau
+  sap_bloom: { size: [0.42, 0.66], sway: 0.7, small: true, sink: 0.02, shadow: false },
+  fungi: { size: [0.32, 0.52], sway: 0, small: true, sink: 0.03, shadow: false },
+  pustule: { size: [0.34, 0.56], sway: 0, small: true, sink: 0.12, shadow: false },
+  tendrils: { size: [0.42, 0.7], sway: 0.5, small: true, sink: 0.02, shadow: false },
+  moss: { size: [0.45, 0.72], sway: 0, small: true, sink: 0.06, shadow: false },
 } as const;
 export type DecorKind = keyof typeof DECOR_KINDS;
 const KINDS = DECOR_KINDS;
@@ -259,7 +266,13 @@ export class Decorations {
       return b;
     });
     this.mesh.visible = false;
+    // flore du terreau de la Souche : mêmes matériau et cases couvertes par les bâtiments
+    this.flora = new TerreauFlora(map, this.mat, this.covered);
+    this.mesh.add(this.flora.mesh);
   }
+
+  /** flore qui pousse sur le terreau de la Souche (render/flore.ts) */
+  readonly flora: TerreauFlora;
 
   /** Ombres portées des décorations (celles dont la sorte en a une) ; coupées en ombres économiques. */
   setShadows(on: boolean): void {
@@ -270,6 +283,7 @@ export class Decorations {
 
   dispose(): void {
     for (const b of this.batches) b?.geo.dispose();
+    this.flora.dispose();
     this.mat.dispose();
   }
 
@@ -427,6 +441,7 @@ export class Decorations {
     if (!show) {
       this.mesh.visible = false;
       this.count = 0;
+      this.flora.update(null, 0, viewRect, distance, false, this.coverVersion);
       return;
     }
     this.time.value = time;
@@ -442,7 +457,9 @@ export class Decorations {
       this.fillKey = key;
       this.fill(c0, r0, c1, r1, k, target);
     }
-    this.mesh.visible = this.count > 0;
+    // (temps de la simulation : la flore se fige en pause)
+    this.flora.update(this.terreau, f?.tick ?? 0, viewRect, distance, !!f, this.coverVersion);
+    this.mesh.visible = this.count > 0 || this.flora.count > 0;
   }
 
   private fill(c0: number, r0: number, c1: number, r1: number, k: number, target: THREE.Vector3): void {
