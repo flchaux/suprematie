@@ -120,6 +120,8 @@ export function sourceMech(src: LinkEnd): number | null {
  * distance, énergie) est vérifié par la simulation.
  */
 export function targetFits(src: LinkEnd, target: LinkEnd | null): boolean {
+  // anneaux des Anciens : vers une autre plateforme, ou vers les hangars de la Cité posée (sim/src/liaisons.rs)
+  if (src.key === "l_anneaux" && target?.key === "cite_dock") return true;
   if (!target || target.cls !== src.cls) return false;
   const mech = sourceMech(src);
   if (mech === LINK_MECH.TRAIN || mech === LINK_MECH.DRONE) return true;

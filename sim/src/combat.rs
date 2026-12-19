@@ -17,7 +17,10 @@ pub(crate) fn layer_mask(w: &World, s: usize) -> u8 {
         Layer::Land => M_LAND,
         Layer::Hover => {
             let (x, y) = (w.units.x[s] / TILE, w.units.y[s] / TILE);
-            if w.map.inside(x, y) && w.map.is_water(x, y) {
+            // (Cité des Anciens immergée : sous-marine)
+            if d.race == RACE_LEGAT && crate::legataires::pouvoirs::submerged(w, s) {
+                M_SUB
+            } else if w.map.inside(x, y) && w.map.is_water(x, y) {
                 M_NAVAL
             } else {
                 M_LAND
@@ -142,7 +145,7 @@ fn vis_at(w: &World, team: usize, x: i32, y: i32) -> u8 {
 /// Transhumants à l'arrêt sous son filet, mine enfouie, ou toute unité dans un nuage de fumigènes.
 #[inline]
 pub fn cloaked(w: &World, s: usize) -> bool {
-    (w.units.kind[s] == U_COMMANDO && w.units.cold[s].reveal == 0) || crate::legataires::camouflaged(w, s) || crate::essaim::buried(w, s) || crate::ameliorations::hidden(w, s) || crate::mine::armed(w, s) || crate::guerilla::in_smoke(w, s)
+    (w.units.kind[s] == U_COMMANDO && w.units.cold[s].reveal == 0) || crate::legataires::camouflaged(w, s) || crate::legataires::pouvoirs::veiled(w, s) || crate::essaim::buried(w, s) || crate::ameliorations::hidden(w, s) || crate::mine::armed(w, s) || crate::guerilla::in_smoke(w, s)
 }
 
 /// Bâtiment caché à l'équipe `team` : balise sismique ennemie (enfouie) qu'aucune vraie détection de l'équipe ne
@@ -150,10 +153,17 @@ pub fn cloaked(w: &World, s: usize) -> bool {
 #[inline]
 pub fn building_hidden(w: &World, team: u8, b: usize) -> bool {
     let bb = &w.buildings[b];
-    if bb.kind != B_T_BEACON || w.team_of(bb.owner) == team || omniscient(w, team) {
+    if w.team_of(bb.owner) == team || omniscient(w, team) {
         return false;
     }
     let (cx, cy) = bb.center();
+    // hangars d'une Cité des Anciens sous son voile : comme la Cité, vus de près ou par une détection
+    if bb.kind == B_CITE_DOCK {
+        return crate::legataires::cite_of_dock(w, b).is_some_and(|s| crate::legataires::pouvoirs::veiled(w, s)) && vis_at(w, team as usize, cx, cy) & (4 | VIS_NEAR) == 0;
+    }
+    if bb.kind != B_T_BEACON {
+        return false;
+    }
     vis_at(w, team as usize, cx, cy) & 4 == 0
 }
 
@@ -638,7 +648,8 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
             wi = W_CMD_UP as usize;
         }
         // (Cité des Anciens : ses canons avancent à la cadence que son énergie permet)
-        let slow = crate::legataires::is_cite(kind) && !crate::legataires::energie::guns_tick(w, s);
+        // (immergée, elle ne tire pas)
+        let slow = crate::legataires::is_cite(kind) && (!crate::legataires::energie::guns_tick(w, s) || crate::legataires::pouvoirs::submerged(w, s));
         let c = &mut w.units.cold[s];
         for k in first..end {
             if slow {
@@ -740,6 +751,9 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
             if kind == U_COMMANDO || kind == U_L_ARPENTEUR {
                 // le tir trahit le commando (et l'Arpenteur des Anciens) pendant 5 s
                 w.units.cold[s].reveal = 100;
+            } else if crate::legataires::is_cite(kind) {
+                // un tir de la Cité lève son voile pendant 10 s
+                w.units.cold[s].reveal = crate::legataires::pouvoirs::VEIL_REVEAL;
             } else if crate::ameliorations::has_net(w, s) {
                 w.units.cold[s].reveal = crate::ameliorations::NET_FIRED;
             }
@@ -1249,6 +1263,9 @@ pub fn update_projectiles(w: &mut World) {
             if let Some((tx, ty)) = w.ref_pos(p.target) {
                 p.tx = tx;
                 p.ty = ty;
+            } else if p.weapon as usize == W_NEEDLE && p.target != NONE {
+                // aiguille des Anciens : sa cible a disparu, elle en prend une autre tout près
+                crate::legataires::pouvoirs::retarget(w, &mut p);
             }
         }
         if p.t < p.total {

@@ -22,18 +22,18 @@ describe("données", () => {
     expect([data.weapons[46].speed, data.weapons[46].spread, data.weapons[46].salvo]).toEqual([16, 900, 16]);
     expect(data.weapons.every((w) => typeof w.speed === "number" && typeof w.spread === "number")).toBe(true);
   });
-  it("contient 144 unités (des Industriels et de la faune, dont les trois voitures du train blindé, le ver des dunes, le tripode, le Mastodonte, le Porte-faix et le char incendiaire, 34 de la Souche dont 3 œufs, 2 chrysalides, 4 géants (méduse céleste comprise), l'ichneumon, la Sylve errante, la sangsue, la Chimère et son cocon, 30 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier, le mécano, le Bouvier, le Gardian, la mine IEM, la mine à charge creuse et le chariot mineur, 9 des Anciens : la Cité, posée et en vol, le collecteur, la Pointe, la navette de recherche, l'Arpenteur, l'Égide, la Lame et le Prisme), 101 bâtiments (65 dont le relais logistique, les portails, les murs réactifs, les deux bâtiments des missiles tactiques et le tuyau de gaz, 23 dont le terraformeur et la Sylve enracinée, 12 : neuf modules, le poteau nomade, le groupe de l'Arche et la balise sismique, 1 des Anciens : les hangars de la Cité) et 163 recherches (62 dont les cinq Forage profond, Missiles tactiques, Mastodonte, Porte-faix et Chars incendiaires, 54 dont Méduses célestes, Ichneumons, Sangsues, Sylves errantes, Chimères et Désalinisation, 35, 12 des Anciens)", () => {
+  it("contient 144 unités (des Industriels et de la faune, dont les trois voitures du train blindé, le ver des dunes, le tripode, le Mastodonte, le Porte-faix et le char incendiaire, 34 de la Souche dont 3 œufs, 2 chrysalides, 4 géants (méduse céleste comprise), l'ichneumon, la Sylve errante, la sangsue, la Chimère et son cocon, 30 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier, le mécano, le Bouvier, le Gardian, la mine IEM, la mine à charge creuse et le chariot mineur, 9 des Anciens : la Cité, posée et en vol, le collecteur, la Pointe, la navette de recherche, l'Arpenteur, l'Égide, la Lame et le Prisme), 102 bâtiments (65 dont le relais logistique, les portails, les murs réactifs, les deux bâtiments des missiles tactiques et le tuyau de gaz, 23 dont le terraformeur et la Sylve enracinée, 12 : neuf modules, le poteau nomade, le groupe de l'Arche et la balise sismique, 2 des Anciens : les hangars de la Cité et les anneaux) et 168 recherches (62 dont les cinq Forage profond, Missiles tactiques, Mastodonte, Porte-faix et Chars incendiaires, 54 dont Méduses célestes, Ichneumons, Sangsues, Sylves errantes, Chimères et Désalinisation, 35, 17 des Anciens)", () => {
     expect(data.units.length).toBe(144);
-    expect(data.buildings.length).toBe(101);
+    expect(data.buildings.length).toBe(102);
     // murs et portails : trois niveaux, améliorés sur place ; les portails sont repérés par leur type
     const bk = (i: number) => data.buildings[i].key;
     expect((data.wallUpgrades ?? []).map(([a, b]) => [bk(a), bk(b)])).toEqual([["wall", "armored_wall"], ["armored_wall", "reactive_wall"], ["wall_gate", "armored_gate"], ["armored_gate", "reactive_gate"]]);
     expect((data.wallGates ?? []).map(bk)).toEqual(["wall_gate", "armored_gate", "reactive_gate"]);
     expect(data.buildings.filter((b) => b.race === 1).length).toBe(23);
     expect(data.buildings.filter((b) => b.race === 2).length).toBe(12);
-    expect(data.buildings.filter((b) => b.race === 3).map((b) => b.key)).toEqual(["cite_dock"]);
-    expect(data.techs.length).toBe(163);
-    expect(data.techs.filter((t) => t.race === 3).length).toBe(12);
+    expect(data.buildings.filter((b) => b.race === 3).map((b) => b.key)).toEqual(["cite_dock", "l_anneaux"]);
+    expect(data.techs.length).toBe(168);
+    expect(data.techs.filter((t) => t.race === 3).length).toBe(17);
     expect(data.techs.filter((t) => !t.race).length).toBe(62);
     expect(data.techs.filter((t) => t.key.startsWith("deep_mining")).map((t) => t.tier)).toEqual([1, 2, 3, 4, 5]);
     expect(data.techs.filter((t) => t.race === 2).length).toBe(35);

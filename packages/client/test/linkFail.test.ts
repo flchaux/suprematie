@@ -88,6 +88,9 @@ describe("clic sur l'arrivée d'une liaison", () => {
     expect(targetFits(gate, gate)).toBe(false);
     expect(targetFits(rings, rings)).toBe(false);
     expect(targetFits(rings, null)).toBe(false);
+    // anneaux des Anciens : aussi vers les hangars de la Cité ; les anneaux ordinaires, non
+    expect(targetFits(at(4, BClass.Transfer, "l_anneaux"), at(9, BClass.Factory, "cite_dock"))).toBe(true);
+    expect(targetFits(rings, at(9, BClass.Factory, "cite_dock"))).toBe(false);
     expect(targetFits(station, station)).toBe(true);
     expect(targetFits(station, at(9, BClass.CargoPad, "cargo_pad"))).toBe(false);
   });

@@ -168,7 +168,9 @@ pub fn link_gate(w: &mut World, p: u8, b: usize, target: u32) {
 /// Ordre « Transférer les unités proches » (plateforme `b`, terminée, du joueur `p`) : portée moyenne (RINGS_RANGE
 /// cases) ; les anneaux montent sur les deux plateformes, puis ce qui est dessus s'échange (logistics::rings_exchange).
 pub fn start_rings(w: &mut World, p: u8, b: usize, target: u32) {
-    let Some(t) = w.building(target).filter(|&t| t != b && w.buildings[t].def().class == BClass::Transfer) else {
+    // (anneaux des Anciens : vers une autre plateforme, ou vers les hangars de la Cité posée)
+    let legat = w.buildings[b].kind == B_L_ANNEAUX;
+    let Some(t) = w.building(target).filter(|&t| t != b && (w.buildings[t].def().class == BClass::Transfer || (legat && w.buildings[t].kind == B_CITE_DOCK))) else {
         return link_failed(w, p, R_NOT_TARGET, M_RINGS, 0);
     };
     let (src, dst) = (&w.buildings[b], &w.buildings[t]);
@@ -197,7 +199,10 @@ pub fn start_rings(w: &mut World, p: u8, b: usize, target: u32) {
     let rt = w.building_ref(t);
     w.buildings[b].charge = RINGS_TIME;
     w.buildings[b].link = rt;
-    w.buildings[t].charge = RINGS_TIME;
+    // (les hangars ne montent pas d'anneaux : seule la plateforme compte la séquence)
+    if w.buildings[t].kind != B_CITE_DOCK {
+        w.buildings[t].charge = RINGS_TIME;
+    }
     w.buildings[t].link = NONE;
 }
 

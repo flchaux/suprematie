@@ -32,3 +32,14 @@ export function citeTremor(packing: number, since: number): number {
   if (packing === 2 && since > CITE_LAND * 0.8) return 0.6;
   return 0;
 }
+
+/** Plongée (`DIVE_TICKS`, 8 s) : la Cité s'enfonce sous l'eau, ou remonte, dans ce temps-là. */
+export const CITE_DIVE_S = 8;
+/** Profondeur de la Cité immergée, en part de sa taille dessinée. */
+export const CITE_SINK = 0.4;
+
+/** Avancement de la plongée (0 en surface, 1 immergée) après `dt` secondes, vers `target` (1 : elle plonge). */
+export function sinkStep(cur: number, target: number, dt: number): number {
+  const v = dt / CITE_DIVE_S;
+  return cur + Math.max(-v, Math.min(v, target - cur));
+}

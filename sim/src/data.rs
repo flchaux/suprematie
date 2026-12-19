@@ -476,7 +476,7 @@ macro_rules! w {
     };
 }
 
-pub const WEAPONS: [WeaponDef; 177] = [
+pub const WEAPONS: [WeaponDef; 178] = [
     w!(90, 22, 20, Bullet, 40, 0, M_SURF),                              // 0 canon du commandant
     w!(220, 26, 20, Plasma, 40, 256, M_SURF),                           // 1 canon renforcé
     w!(14, 14, 20, Blaster, 35, 0, M_SURF),                             // 2 robot de ligne
@@ -681,6 +681,7 @@ pub const WEAPONS: [WeaponDef; 177] = [
     w!(70, 20, 24, Plasma, 40, 128, M_SURF),                            // 174 Égide : canon à plasma
     w!(55, 22, 20, Blaster, 60, 0, M_SURF, salvo: 2),                   // 175 Lame : canons jumelés (110 dégâts/s)
     w!(15, 30, 40, Laser, 0, 96, M_SURF, sustain: 40, prefer_buildings: true), // 176 Prisme : rayon continu (300 dégâts/s)
+    w!(45, 45, 0, Missile, 30, 0, M_SURF | M_AIR),                     // 177 Cité des Anciens : aiguille (drone guidé)
 ];
 /// Armes du colosse : laser de la lance, sulfateuse à lancée.
 pub const W_COLOSSUS_LASER: u8 = 171;
@@ -820,7 +821,7 @@ pub const T_LOGISTICS3: u8 = 31;
 /// Forage profond I (les quatre suivants à la suite, voir gisements.rs)
 pub const T_DEEP_MINING1: u8 = 134;
 
-pub const TECHS: [TechDef; 163] = [
+pub const TECHS: [TechDef; 168] = [
     t!("none", "Base", 0, 0, 0, [], ""),
     t!("automation", "Automatisation", 1, 10, 5, [], "Bras long, rail et gare, répartiteur ; améliorations : extracteur, générateur et dépôt"),
     t!("land_prod", "Production terrestre", 1, 15, 5, [], "Usine terrestre, drone ingénieur, robot de ligne, moto-glisseur, char léger"),
@@ -993,16 +994,21 @@ pub const TECHS: [TechDef; 163] = [
     // (voir legataires/recherche.rs) -----
     t!("l_collecte", "Collecte fine", 1, 300, 0, [], "Les collecteurs tirent 25 % de plus de leur gisement", race: RACE_LEGAT),
     t!("l_pointes", "Pointes", 1, 300, 0, [], "Pointe : chasseur léger, contre les avions et un peu contre le sol", race: RACE_LEGAT),
-    t!("l_egides", "Égides", 2, 800, 0, [T_L_POINTES], "Égide : marcheur qui porte une bulle de 4 cases et un canon", race: RACE_LEGAT),
+    t!("l_egides", "Égides", 2, 800, 0, [T_L_POINTES], "Égide : plate-forme flottante au sol, qui porte une bulle de 4 cases et un canon à plasma", race: RACE_LEGAT),
     t!("l_plans2", "Plans de la Cité II", 2, 800, 0, [T_L_COLLECTE], "La Cité peut croître des stades 7 à 12", race: RACE_LEGAT),
     t!("l_accus", "Accumulateurs", 2, 800, 0, [T_L_COLLECTE], "Réserve d'énergie de la Cité +50 %", race: RACE_LEGAT),
-    t!("l_lames", "Lames", 3, 2000, 0, [T_L_EGIDES], "Lame : vaisseau d'attaque au sol, qui vole sur place", race: RACE_LEGAT),
+    t!("l_lames", "Lames", 3, 2000, 0, [T_L_EGIDES], "Lame : vaisseau d'attaque à deux canons", race: RACE_LEGAT),
     t!("l_surcharge", "Surcharge du bouclier", 3, 2000, 0, [T_L_ACCUS], "Un bouton envoie toute la réserve d'énergie dans la bulle de la Cité, au-delà de son maximum, pendant 20 s", race: RACE_LEGAT),
     t!("l_reacteur", "Réacteur II", 3, 2000, 0, [T_L_ACCUS], "Le cœur de la Cité produit 50 % de plus", race: RACE_LEGAT),
     t!("l_plans3", "Plans de la Cité III", 4, 5000, 0, [T_L_PLANS2, T_L_REACTEUR], "La Cité peut croître des stades 13 à 18", race: RACE_LEGAT),
     t!("l_bulle", "Bulle dense", 4, 5000, 0, [T_L_SURCHARGE], "Points de la bulle de la Cité +50 %", race: RACE_LEGAT),
     t!("l_prismes", "Prismes", 5, 12000, 0, [T_L_LAMES, T_L_PLANS3], "Prisme : grand vaisseau à rayon continu, contre le sol et les bâtiments", race: RACE_LEGAT),
     t!("l_synthese", "Synthèse", 5, 12000, 0, [T_L_REACTEUR], "La Cité peut changer 10 énergie en 1 masse, jusqu'à 5 masse par seconde", race: RACE_LEGAT),
+    t!("l_immersion", "Immersion", 2, 800, 0, [T_L_ACCUS], "Posée sur l'eau, la Cité peut plonger : seuls le sonar et les torpilles la trouvent ; elle ne collecte, ne produit ni ne tire, et paie 10 énergie par seconde", race: RACE_LEGAT),
+    t!("l_anneaux", "Anneaux", 2, 800, 0, [T_L_EGIDES], "L'Arpenteur pose une plateforme d'anneaux, qui échange les unités au sol avec les hangars de la Cité, à 60 cases au plus", race: RACE_LEGAT),
+    t!("l_voile", "Voile", 3, 2000, 0, [T_L_ACCUS], "La bulle de la Cité peut passer en voile : la Cité ne se voit que de près ou par une détection, mais la bulle ne tient que la moitié de ses points", race: RACE_LEGAT),
+    t!("l_aiguilles", "Aiguilles", 4, 5000, 0, [T_L_LAMES], "La Cité fabrique des drones guidés, 20 par dalle de défense, et les tire par salves sur les ennemis à 45 cases", race: RACE_LEGAT),
+    t!("l_decharge", "Décharge", 5, 12000, 0, [T_L_BULLE], "Toute la réserve d'énergie part dans un rayon tiré par le cœur, à 40 cases au plus : 3 dégâts par énergie, sur 3 cases", race: RACE_LEGAT),
 ];
 /// Chimères (palier 6, après Métamorphose et Mémoire du sang) : fusion d'organismes vétérans (voir chimere.rs).
 pub const T_S_CHIMERAS: u8 = 149;
@@ -1021,6 +1027,13 @@ pub const T_L_PLANS3: u8 = 159;
 pub const T_L_BULLE: u8 = 160;
 pub const T_L_PRISMES: u8 = 161;
 pub const T_L_SYNTHESE: u8 = 162;
+pub const T_L_IMMERSION: u8 = 163;
+pub const T_L_ANNEAUX: u8 = 164;
+pub const T_L_VOILE: u8 = 165;
+pub const T_L_AIGUILLES: u8 = 166;
+pub const T_L_DECHARGE: u8 = 167;
+/// Aiguille de la Cité des Anciens (legataires/pouvoirs.rs).
+pub const W_NEEDLE: usize = 177;
 /// Transhumants : Champs de mines (chariot mineur) et Balises sismiques (le pisteur les plante ; voir guerilla.rs).
 pub const T_T_MINEFIELDS: u8 = 140;
 pub const T_T_BEACONS: u8 = 141;
@@ -1446,6 +1459,8 @@ pub const B_GAS_PIPE: u16 = 98;
 pub const B_SYLVAN: u16 = 99;
 /// Anciens : hangars de la Cité posée, l'emprise au sol sous elle (voir legataires.rs).
 pub const B_CITE_DOCK: u16 = 100;
+/// Plateforme d'anneaux des Anciens, posée par l'Arpenteur (legataires/pouvoirs.rs).
+pub const B_L_ANNEAUX: u16 = 101;
 /// Recherche « Artillerie fixe » (palier 4) : elle ouvre aussi le mur et le portail réactifs.
 pub const T_FIXED_ARTILLERY: u8 = 23;
 /// Mur ou portail réactif : part (%) des dégâts d'un tir direct reçu qui revient à l'unité qui a tiré.
@@ -1468,7 +1483,7 @@ pub fn is_reactive_wall(kind: u16) -> bool {
 /// Station de réparation : rayon (cases) ; elle rend 1 % des points de vie par seconde (sans cumul entre stations).
 pub const REPAIR_RANGE: i32 = 10;
 
-pub const BUILDINGS: [BuildingDef; 101] = [
+pub const BUILDINGS: [BuildingDef; 102] = [
     BuildingDef { key: "extractor", name: "Extracteur", size: (2, 2), hp: 800, power_use: 90, cost: &[(IRON_PLATE, 10), (COPPER_PLATE, 5)], build: 4, class: BClass::Extractor, deposit: 255, ..BD },
     BuildingDef { key: "belt1", name: "Tapis roulant", hp: 60, cost: &[(IRON_PLATE, 1)], build: 1, power_use: 1, class: BClass::Belt, speed: 24, passable: true, vision: 0, ..BD },
     BuildingDef { key: "belt2", name: "Tapis rapide", hp: 80, cost: &[(IRON_PLATE, 1), (GEAR, 1)], build: 1, tech: 8, power_use: 2, class: BClass::Belt, speed: 48, passable: true, vision: 0, ..BD },
@@ -1602,6 +1617,7 @@ pub const BUILDINGS: [BuildingDef; 101] = [
     BuildingDef { key: "sylvan_root", name: "Sylve enracinée", size: (3, 3), hp: 24000, build: 1, class: BClass::Factory, factory: FactoryKind::Land, supply: 2, connect: 8, vision: 30, race: RACE_SOUCHE, ..BD },
     // Anciens : hangars de la Cité posée (son emprise au sol ; ses coups vont à la Cité, voir legataires.rs)
     BuildingDef { key: "cite_dock", name: "Hangars de la Cité", size: (6, 6), hp: 12000, build: 1, class: BClass::Factory, factory: FactoryKind::Air, vision: 30, race: RACE_LEGAT, ..BD },
+    BuildingDef { key: "l_anneaux", name: "Anneaux", size: (2, 2), hp: 1500, build: 1, tech: T_L_ANNEAUX, class: BClass::Transfer, passable: true, vision: 10, race: RACE_LEGAT, ..BD },
 ];
 
 /// Rayon d'action d'une base de robots (cases) et nombre de robots par base.

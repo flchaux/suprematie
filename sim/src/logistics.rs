@@ -980,7 +980,10 @@ pub fn rings_exchange(w: &mut World, b: usize) {
     let p = w.buildings[b].owner;
     let (ax, ay) = w.buildings[b].center();
     let (bx, by) = w.buildings[t].center();
-    let pick = |w: &World, cx: i32, cy: i32| -> Vec<usize> {
+    // (hangars de la Cité des Anciens : ce qui se tient autour de la Cité)
+    let reach = |w: &World, b: usize| if w.buildings[b].kind == B_CITE_DOCK { (crate::legataires::BASE / 2 + 3) * TILE } else { RINGS_R };
+    let (ra, rb) = (reach(w, b), reach(w, t));
+    let pick = |w: &World, cx: i32, cy: i32, r: i32| -> Vec<usize> {
         let mut out = Vec::new();
         for s in 0..w.units.alive.len() {
             if out.len() >= 12 {
@@ -990,17 +993,17 @@ pub fn rings_exchange(w: &mut World, b: usize) {
                 continue;
             }
             let d = udef(w.units.kind[s]);
-            if !matches!(d.layer, Layer::Land | Layer::Hover) || d.tier == 6 || crate::trains::is_rail_car(w.units.kind[s]) {
+            if !matches!(d.layer, Layer::Land | Layer::Hover) || d.tier == 6 || crate::trains::is_rail_car(w.units.kind[s]) || crate::legataires::is_cite(w.units.kind[s]) {
                 continue;
             }
-            if crate::fixed::dist2(w.units.x[s], w.units.y[s], cx, cy) <= (RINGS_R as i64).pow(2) {
+            if crate::fixed::dist2(w.units.x[s], w.units.y[s], cx, cy) <= (r as i64).pow(2) {
                 out.push(s);
             }
         }
         out
     };
-    let here = pick(w, ax, ay);
-    let there = pick(w, bx, by);
+    let here = pick(w, ax, ay, ra);
+    let there = pick(w, bx, by, rb);
     for (list, (fx, fy), (tx, ty)) in [(here, (ax, ay), (bx, by)), (there, (bx, by), (ax, ay))] {
         for s in list {
             let (ox, oy) = (w.units.x[s] - fx, w.units.y[s] - fy);

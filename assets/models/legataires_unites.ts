@@ -149,3 +149,32 @@ const prisme: Model = {
 };
 
 export const LEGAT_COMBAT_MODELS: Record<string, Model> = { l_arpenteur: arpenteur, l_egide: egide, l_lame: lame, l_prisme: prisme };
+
+/**
+ * Les anneaux des Anciens : dalle hexagonale de métal poli posée par un Arpenteur. Au centre, une lentille de verre
+ * cerclée de lumière ; autour, cinq anneaux fins empilés dans une cuve, qui montent pour emporter troupes et fret
+ * vers les hangars de la Cité. Trois bornes fines aux angles, chacune coiffée d'un cristal lumineux.
+ */
+const anneaux: Model = {
+  skin: "legat",
+  parts: [
+    { shape: "cylinder", sides: 6, radius: 1.45, height: 0.12, bevel: 0.03, pos: [0, 0.06, 0], color: "steel" },
+    { shape: "lathe", sides: 24, pos: [0, 0.12, 0], color: "light", profile: [[0, 0], [1.2, 0], [1.2, 0.05], [1.12, 0.1], [0, 0.1]] },
+    // cuve des anneaux et lentille centrale
+    { shape: "cylinder", sides: 32, radius: 0.98, height: 0.04, pos: [0, 0.23, 0], color: "glow" },
+    { shape: "cylinder", sides: 32, radius: 0.9, height: 0.04, pos: [0, 0.235, 0], color: "steel" },
+    { shape: "lathe", sides: 24, pos: [0, 0.25, 0], color: "vitre", profile: [[0, 0], [0.55, 0], [0.55, 0.02], [0.35, 0.06], [0, 0.07]] },
+    { shape: "cylinder", sides: 16, radius: 0.12, height: 0.02, pos: [0, 0.33, 0], color: "glow" },
+    ...[0, 1, 2, 3, 4].map((i): Part => ({ shape: "torus", sides: 32, radius: 0.78, tube: 0.035, pos: [0, 0.29 + i * 0.075, 0], color: i % 2 ? "light" : "steel" })),
+    ...[0, 1, 2, 3].map((i): Part => ({ shape: "torus", sides: 32, radius: 0.74, tube: 0.008, pos: [0, 0.325 + i * 0.075, 0], color: "glow", fine: true })),
+    // liseré du joueur sur trois côtés de la dalle
+    autour({ shape: "box", size: [0.9, 0.03, 0.05], pos: [0, 0.13, 1.24], color: "faction" }, 3, 0),
+    autour({ shape: "box", size: [0.6, 0.015, 0.03], pos: [0, 0.13, 1.24], color: "glow", fine: true }, 3, 60),
+    // bornes fines aux angles : fût poli, bandeau vitré, cristal lumineux
+    autour({ shape: "cylinder", sides: 8, radius: 0.07, height: 0.9, pos: [0, 0.55, 1.28], color: "light" }, 3, 30),
+    autour({ shape: "cylinder", sides: 8, radius: 0.075, height: 0.3, pos: [0, 0.6, 1.28], color: "vitre" }, 3, 30),
+    autour({ shape: "cone", sides: 6, radius: 0.08, height: 0.22, pos: [0, 1.11, 1.28], color: "glow" }, 3, 30),
+  ],
+};
+
+export const LEGAT_ANNEAUX_MODELS: Record<string, Model> = { l_anneaux: anneaux };

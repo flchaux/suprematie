@@ -28,6 +28,7 @@ pub mod collecte;
 pub mod croissance;
 pub mod energie;
 pub mod lien;
+pub mod pouvoirs;
 pub mod recherche;
 
 pub use croissance::{quarters, set_stage, stage_of, STAGES};
@@ -115,8 +116,15 @@ pub struct Cite {
     /// artefacts du joueur (artefacts.rs), posés au premier tick
     pub placed: bool,
     pub arts: Vec<artefacts::Artefact>,
+    /// surcharge (pouvoirs.rs) : recharge partagée avec la décharge, et ticks où la bulle garde son surplus
+    pub surge_cd: u16,
+    pub surge_left: u16,
+    /// bulle en voile
+    pub veil: bool,
+    /// aiguilles rangées
+    pub needles: u16,
 }
-crate::ser_struct!(Cite { unit, dock, bx, by; since 45: phase, timer; since 46: cursors, mode, fire_cut, prod_cut, got, dem, bank, relics, grow, placed, arts });
+crate::ser_struct!(Cite { unit, dock, bx, by; since 45: phase, timer; since 46: cursors, mode, fire_cut, prod_cut, got, dem, bank, relics, grow, placed, arts, surge_cd, surge_left, veil, needles });
 
 /// Joueur de la race.
 #[inline]
@@ -194,6 +202,16 @@ pub fn dock_level(w: &World, b: usize) -> Option<u8> {
     (bb.kind == B_CITE_DOCK).then(|| quarters(stage(w, bb.owner)).0 as u8)
 }
 
+/// Hangars `b` posés sur l'eau : une unité au sol de la file attend que la Cité se pose à terre.
+pub fn dock_blocked(w: &World, b: usize, kind: u16) -> bool {
+    let bb = &w.buildings[b];
+    if bb.kind != B_CITE_DOCK || udef(kind).layer != Layer::Land {
+        return false;
+    }
+    let (cx, cy) = bb.center();
+    w.map.is_water(cx / TILE, cy / TILE)
+}
+
 /// Arpenteur camouflé : à l'arrêt (sans ordre) et sans avoir tiré depuis peu, aucun ennemi ne le voit sans détection.
 pub fn camouflaged(w: &World, s: usize) -> bool {
     w.units.kind[s] == U_L_ARPENTEUR && w.units.cold[s].reveal == 0 && w.units.cold[s].orders.is_empty()
@@ -214,7 +232,8 @@ pub fn shield(w: &World, s: usize, base: (i32, i32)) -> (i32, i32) {
     let hp = base.1 + DEF_HP * d;
     // (Bulle dense : +50 %)
     let hp = if w.players[w.units.owner[s] as usize].has_tech(T_L_BULLE) { hp * 3 / 2 } else { hp };
-    (base.0 + DEF_R * d, hp)
+    // (sous voile : la moitié)
+    (base.0 + DEF_R * d, pouvoirs::veil_hp(w, s, hp))
 }
 
 /// Vitesse de fabrication des hangars du joueur `p` (%) : +25 % par dalle de hangars.
@@ -537,12 +556,15 @@ pub fn update(w: &mut World) {
             continue;
         };
         let p = w.units.owner[s];
-        if w.tick.is_multiple_of(20) {
+        // (immergée, le cœur ne produit plus : la réserve se vide, la Cité doit remonter)
+        if w.tick.is_multiple_of(20) && !pouvoirs::submerged(w, s) {
             let e = core_e(w, p);
             credit(w, p, ENERGIE, e);
         }
         flight(w, k, s);
+        pouvoirs::tick(w, k, s);
         if w.tick.is_multiple_of(20) {
+            pouvoirs::second(w, k, s);
             energie::second(w, k, s);
             croissance::second(w, k, s);
             artefacts::second(w, k, s);
@@ -566,6 +588,7 @@ pub fn hash_into(w: &World, h: &mut crate::ser::Hasher) {
         h.add((c.bx as u32 as u64) | (c.by as u32 as u64) << 32 | (c.phase as u64) << 40 | (c.timer as u64) << 48);
         h.add(c.cursors.iter().fold(c.mode as u64, |a, &v| a << 11 ^ v as u64) ^ (c.fire_cut as u64) << 40 ^ (c.prod_cut as u64) << 52);
         h.add(c.bank as u32 as u64 | (c.relics as u64) << 32 | (c.grow as u64) << 40 | (c.placed as u64) << 41);
+        h.add(c.surge_cd as u64 | (c.surge_left as u64) << 16 | (c.needles as u64) << 32 | (c.veil as u64) << 48);
         for a in &c.arts {
             h.add(a.x as u32 as u64 | (a.y as u32 as u64) << 24 | (a.state as u64) << 48 | (a.dig as u64) << 50);
         }
@@ -588,7 +611,7 @@ pub fn info(w: &World, s: usize) -> String {
     let list = |v: &[i32]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",");
     let cur = energie::cursors(&c).map(|x| x as i32);
     format!(
-        "{{\"masse\":{},\"energie\":{},\"capMasse\":{},\"capEnergie\":{},\"core\":{},\"landed\":{},\"phase\":{},\"left\":{},\"flyE\":{},\"stage\":{},\"debit\":{},\"cursors\":[{}],\"mode\":{},\"got\":[{}],\"dem\":[{}],\"bank\":{},\"relics\":{},\"lien\":{},\"labs\":{},\"grow\":{},\"stages\":{}}}",
+        "{{\"masse\":{},\"energie\":{},\"capMasse\":{},\"capEnergie\":{},\"core\":{},\"landed\":{},\"phase\":{},\"left\":{},\"flyE\":{},\"stage\":{},\"debit\":{},\"cursors\":[{}],\"mode\":{},\"got\":[{}],\"dem\":[{}],\"bank\":{},\"relics\":{},\"lien\":{},\"labs\":{},\"grow\":{},\"stages\":{},\"surgeCd\":{},\"surgeLeft\":{},\"veil\":{},\"needles\":{},\"needleCap\":{},\"water\":{},\"revealed\":{}}}",
         pl.purse[MASSE as usize],
         pl.purse[ENERGIE as usize],
         cap(w, p, MASSE),
@@ -609,7 +632,14 @@ pub fn info(w: &World, s: usize) -> String {
         lien::range(w, p),
         recherche::labs(w, p),
         c.grow,
-        STAGES
+        STAGES,
+        c.surge_cd,
+        c.surge_left,
+        c.veil,
+        c.needles,
+        pouvoirs::needle_cap(w, s),
+        pouvoirs::on_water(w, s),
+        w.units.cold[s].reveal
     )
 }
 
@@ -625,6 +655,9 @@ pub fn order(w: &mut World, s: usize, a: i32, args: [i32; 4]) {
         cite_added(w, s);
     }
     let Some(i) = cite_of(w, s) else { return };
+    if pouvoirs::order(w, i, s, a, args) {
+        return;
+    }
     match a {
         CITE_CURSORS => w.cites[i].cursors = energie::normalize(args),
         CITE_MODE => w.cites[i].mode = (args[0] & (energie::MODE_BURN | energie::MODE_SYNTH) as i32) as u8,
@@ -734,6 +767,17 @@ fn flight(w: &mut World, k: usize, s: usize) {
 /// La Cité `s` décolle : ses hangars disparaissent (ce qu'ils avaient pris au compte y retourne, leur file est perdue)
 /// et elle devient la Cité en vol.
 fn take_off(w: &mut World, k: usize, s: usize) {
+    remove_dock(w, k);
+    let c = &mut w.cites[k];
+    c.phase = PH_FLYING;
+    c.timer = 0;
+    w.units.kind[s] = U_CITE_VOL;
+    w.units.cold[s].orders.clear();
+}
+
+/// Les hangars de la Cité `k` disparaissent (décollage, plongée) : ce qu'ils avaient pris au compte y retourne, leur
+/// file est perdue.
+fn remove_dock(w: &mut World, k: usize) {
     if let Some(b) = w.building(w.cites[k].dock.0) {
         let owner = w.buildings[b].owner;
         w.buildings[b].queue.clear();
@@ -745,10 +789,5 @@ fn take_off(w: &mut World, k: usize, s: usize) {
         }
         buildings::remove_building(w, b, false);
     }
-    let c = &mut w.cites[k];
-    c.dock = Ref::default();
-    c.phase = PH_FLYING;
-    c.timer = 0;
-    w.units.kind[s] = U_CITE_VOL;
-    w.units.cold[s].orders.clear();
+    w.cites[k].dock = Ref::default();
 }

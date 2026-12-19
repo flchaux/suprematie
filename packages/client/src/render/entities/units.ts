@@ -22,7 +22,7 @@ import { groundHeight, HSCALE } from "../terrain.ts";
 import type { Entities } from "../entities.ts";
 import { scanShots, unitGunAim, vehicleBody, vehiclePivot } from "./vehicles.ts";
 import { approach, hoverBob } from "../vehicleAnim.ts";
-import { citeDrop, citeTremor } from "../citeAnim.ts";
+import { CITE_SINK, citeDrop, citeTremor, sinkStep } from "../citeAnim.ts";
 import { ANG, ORDER_TAME, TAME_SHOW, TILE, UP, ZAXIS, tmpC, tmpM, tmpM2, tmpM3, tmpQ, tmpQ2, tmpQ3, tmpS, tmpV, tmpV2, type FrameCtx } from "./common.ts";
 
 /** code de l'ordre de récolte du commandant (Order::Harvest), dans le mot aux des unités */
@@ -204,6 +204,9 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     if (def.key === "cite" || def.key === "cite_vol") {
       const since = f.tick - (st.packTick ?? -1e9) + alpha;
       bob -= citeDrop(def.key === "cite_vol", packing, since, def.altitude / TILE);
+      // plongée (bit 31) : elle s'enfonce sous l'eau en 8 s, et remonte de même
+      st.sink = sinkStep(st.sink ?? (buf[o + 1] < 0 ? 1 : 0), buf[o + 1] < 0 ? 1 : 0, dt);
+      bob -= smooth(st.sink) * CITE_SINK * unitSize(def);
       const q = citeTremor(packing, since);
       if (q > 0) {
         bob += Math.sin(simT * 53 + id) * 0.04 * q;

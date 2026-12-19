@@ -158,13 +158,14 @@ fn unit_words(w: &World, s: usize, out: &mut Vec<i32>) {
     // débarquer ou au bouton de sa fiche (bit 29) ;
     // Reine qui s'enracine, qui se déracine ; ver-gouffre qui plonge, qui remonte ; Arche qui se déploie, qui se replie ;
     // Cité des Anciens qui décolle (le sol tremble), qui se pose ;
-    // bit 31 : chenillard attelé à une Arche (son timon est dessiné)
+    // bit 31 : chenillard attelé à une Arche (son timon est dessiné) ; Cité des Anciens qui plonge ou est immergée (elle
+    // s'enfonce sous l'eau)
     let cite = if crate::legataires::is_cite(w.units.kind[s]) { crate::legataires::phase(w, s) } else { crate::legataires::PH_LANDED };
     let stealth = (crate::combat::cloaked(w, s) as i32) << 27
         | (crate::combat::radar_stealth(w, s) as i32) << 28
         | ((matches!(c.pack, crate::transhumants::PACK_DEPLOYING | crate::essaim::Q_ROOTING | crate::essaim::W_DIVING) || (is_roll_droid(w.units.kind[s]) && !c.deployed && c.timer > 0) || crate::units::kneeling(w, s) || ark == Some(crate::ancrage::ST_ANCHORING) || cite == crate::legataires::PH_LIFTING) as i32) << 29
         | ((matches!(c.pack, crate::transhumants::PACK_FOLDING | crate::essaim::Q_UPROOTING | crate::essaim::W_RISING) || ark == Some(crate::ancrage::ST_LIFTING) || cite == crate::legataires::PH_LANDING) as i32) << 30
-        | (crate::convoi::towed_by(w, s).is_some() as i32) << 31;
+        | ((crate::convoi::towed_by(w, s).is_some() || matches!(cite, crate::legataires::pouvoirs::PH_DIVING | crate::legataires::pouvoirs::PH_IMMERSED)) as i32) << 31;
     let aux = match c.orders.first() {
         Some(o) => {
             let (tx, ty) = match *o {

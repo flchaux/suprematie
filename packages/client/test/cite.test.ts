@@ -1,6 +1,6 @@
 // Curseurs d'énergie de la Cité des Anciens (game/cite.ts).
 import { describe, expect, it } from "vitest";
-import { levelLock, moveCursor, presetOf, PRESETS } from "../src/game/cite.ts";
+import { PH_DIVING, PH_IMMERSED, PH_RISING, diveAction, divePhase, levelLock, moveCursor, presetOf, PRESETS } from "../src/game/cite.ts";
 import * as Ord from "@supreme/shared/orders.ts";
 import { O, CITE_ACT } from "@supreme/shared";
 
@@ -33,5 +33,21 @@ describe("verrou de niveau des unités", () => {
   it("les Anciens attendent des dalles de hangars, les Industriels un niveau d'usine", () => {
     expect(levelLock({ flevel: 2, race: 3 })).toBe("2 dalles de hangars requises : faites grandir la Cité");
     expect(levelLock({ flevel: 1, race: 0 })).toBe("Usine de niveau 2 requise : améliorez l'usine");
+  });
+});
+
+describe("plongée de la Cité", () => {
+  it("le bouton n'apparaît que posée sur l'eau, puis devient Annuler et Remonter", () => {
+    expect(diveAction({ phase: 0, landed: true, water: false })).toBeNull();
+    expect(diveAction({ phase: 2, landed: false, water: true })).toBeNull();
+    expect(diveAction({ phase: 0, landed: true, water: true })?.label).toBe("Plonger");
+    expect(diveAction({ phase: PH_DIVING, landed: true, water: true })?.label).toBe("Annuler");
+    expect(diveAction({ phase: PH_IMMERSED, landed: true, water: true })?.label).toBe("Remonter");
+  });
+  it("la phase affichée donne les secondes restantes, et rien hors plongée", () => {
+    expect(divePhase({ phase: PH_DIVING, left: 41 })).toBe("Plonge, sous l'eau dans 3 s");
+    expect(divePhase({ phase: PH_RISING, left: 20 })).toBe("Remonte, en surface dans 1 s");
+    expect(divePhase({ phase: PH_IMMERSED, left: 0 })).toContain("sonar");
+    expect(divePhase({ phase: 2, left: 0 })).toBeNull();
   });
 });

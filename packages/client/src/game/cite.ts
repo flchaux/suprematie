@@ -41,6 +41,44 @@ export interface CiteInfo {
   grow: boolean;
   /** stades de croissance en tout */
   stages: number;
+  /** recharge partagée de la surcharge et de la décharge, ticks restants ; surcharge en cours, ticks restants */
+  surgeCd: number;
+  surgeLeft: number;
+  /** bulle en voile */
+  veil: boolean;
+  /** aiguilles rangées, et combien la Cité peut en ranger */
+  needles: number;
+  needleCap: number;
+  /** la Cité est sur l'eau */
+  water: boolean;
+  /** ticks pendant lesquels un tir la montre malgré son voile */
+  revealed: number;
+}
+
+/** Phases de la plongée (suite des phases de vol ; sim/src/legataires/pouvoirs.rs). */
+export const PH_DIVING = 4;
+export const PH_IMMERSED = 5;
+export const PH_RISING = 6;
+/** Points de bulle par énergie de la surcharge, dégâts par énergie de la décharge, portée de la décharge (cases). */
+export const SURGE_PER_E = 4;
+export const DISCHARGE_PER_E = 3;
+export const DISCHARGE_RANGE = 40;
+
+/** Bouton de plongée : « Plonger » posée sur l'eau, « Remonter » immergée, « Annuler » en train de plonger ; null sinon. */
+export function diveAction(ct: Pick<CiteInfo, "phase" | "water" | "landed">): { label: string; tip: string } | null {
+  if (ct.phase === PH_IMMERSED) return { label: "Remonter", tip: "La Cité remonte en 8 s et retrouve ses hangars" };
+  if (ct.phase === PH_DIVING) return { label: "Annuler", tip: "La Cité reste en surface" };
+  if (ct.phase === 0 && ct.landed && ct.water) return { label: "Plonger", tip: "En 8 s, la Cité passe sous l'eau : seuls le sonar et les torpilles la trouvent. Elle perd ses hangars, ne tire plus, son cœur s'arrête et elle paie 10 énergie par seconde ; réserve vide, elle remonte." };
+  return null;
+}
+
+/** Texte de la phase de plongée (null hors plongée). */
+export function divePhase(ct: Pick<CiteInfo, "phase" | "left">): string | null {
+  const s = Math.ceil(ct.left / 20);
+  if (ct.phase === PH_DIVING) return `Plonge, sous l'eau dans ${s} s`;
+  if (ct.phase === PH_IMMERSED) return "Immergée : seuls le sonar et les torpilles la trouvent ; 10 énergie par seconde";
+  if (ct.phase === PH_RISING) return `Remonte, en surface dans ${s} s`;
+  return null;
 }
 
 /** Postes d'énergie, dans l'ordre des curseurs. */

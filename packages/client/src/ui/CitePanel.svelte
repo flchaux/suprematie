@@ -1,7 +1,8 @@
 <script lang="ts">
   // Fiche de la Cité des Anciens (sélection) : vol (décollage, le sol tremble 10 s ; vol payé en énergie ;
   // atterrissage), énergie (réserve, débit, revenu du cœur), quatre curseurs qui partagent le débit entre bouclier,
-  // armes, production et recherche, réglages enregistrés, masse brûlée ou synthèse, lien, laboratoires, artefacts.
+  // armes, production et recherche, réglages enregistrés, masse brûlée ou synthèse, pouvoirs (CitePowers.svelte), lien,
+  // laboratoires, artefacts.
   // Calculs : game/cite.ts.
   import { ui, hasTechUI } from "../game/state.svelte.ts";
   import { client } from "../game/client.ts";
@@ -9,8 +10,9 @@
   import type { ModInfo } from "@supreme/shared";
   import Cost from "./Cost.svelte";
   import Icon from "./Icon.svelte";
+  import CitePowers from "./CitePowers.svelte";
   import { canPay } from "../game/reach.ts";
-  import { POSTES, POSTE_TIPS, PRESETS, MODE_BURN, MODE_SYNTH, QUARTERS, moveCursor, presetOf, pct, quarterOf, served, stageMod, type CiteInfo } from "../game/cite.ts";
+  import { POSTES, POSTE_TIPS, PRESETS, MODE_BURN, MODE_SYNTH, QUARTERS, divePhase, moveCursor, presetOf, pct, quarterOf, served, stageMod, type CiteInfo } from "../game/cite.ts";
 
   /** `mi` : fiche des évolutions de la Cité (chantier en cours, compte) ; `refs` : la Cité sélectionnée */
   let { ct, mine, mi = null, refs = [] }: { ct: CiteInfo; mine: boolean; mi?: ModInfo | null; refs?: number[] } = $props();
@@ -33,6 +35,8 @@
 {#if ct.phase === 1 || ct.phase === 3}
   <div class="row small"><span class="kicker">{ct.phase === 1 ? "Décolle, le sol tremble" : "Se pose"}</span> <span class="num">{Math.ceil(ct.left / 20)} s</span><span class="dim"> · « Déployer » l'annule</span></div>
   <div class="upbar"><span style="width: {100 - (ct.left / 200) * 100}%"></span></div>
+{:else if divePhase(ct)}
+  <div class="status {ct.phase === 5 ? 'warn' : 'good'}"><span class="led"></span>{divePhase(ct)}</div>
 {:else if ct.phase === 2}
   <div class="status {ct.energie >= ct.flyE ? 'good' : 'warn'}"><span class="led"></span>{ct.energie >= ct.flyE ? `En vol : ${ct.flyE} énergie par seconde, hangars repliés` : "En vol, réserve d'énergie vide : elle va deux fois moins vite"}</div>
 {/if}
@@ -68,6 +72,7 @@
         </label>
       {/if}
     </div>
+    <CitePowers {ct} />
     <div class="grow">
       <div class="row small">
         <span class="kicker">Croissance</span>

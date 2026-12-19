@@ -162,9 +162,15 @@ pub fn second(w: &mut World, k: usize, s: usize) {
     pl.consumed[ENERGIE as usize] += spent as u32;
     // bouclier : percé, il remonte sans protéger jusqu'au quart de ses points
     let (_, max) = crate::ameliorations::unit_shield(w, s);
+    let surging = super::pouvoirs::surging(w, s);
     {
         let c = &mut w.units.cold[s];
-        c.shield = (c.shield + got[P_SHIELD] * SHIELD_PER_E).min(max);
+        // (surcharge en cours : la bulle garde ce qui dépasse son maximum, voir pouvoirs.rs)
+        if c.shield < max {
+            c.shield = (c.shield + got[P_SHIELD] * SHIELD_PER_E).min(max);
+        } else if !surging {
+            c.shield = max;
+        }
         if c.shield_down > 0 && c.shield >= max / 4 {
             c.shield_down = 0;
         }

@@ -5,7 +5,7 @@
 // (`gc` dans les fonctions qui ont déjà une variable `c`).
 import * as Ord from "@supreme/shared/orders.ts";
 import { cursorCss, type CursorKind } from "../ui/cursors.ts";
-import { SEVE, BUILDING_WORDS, WRECK_WORDS, BClass, Layer, hasTech, smeltRecipe, NATURE_TEAM, LINK_FAIL, LINK_MECH } from "@supreme/shared";
+import { CITE_ACT, SEVE, BUILDING_WORDS, WRECK_WORDS, BClass, Layer, hasTech, smeltRecipe, NATURE_TEAM, LINK_FAIL, LINK_MECH } from "@supreme/shared";
 import { ui, pushMessage } from "./state.svelte.ts";
 import { sfx } from "../audio/sound.ts";
 import type { GameClient } from "./client.ts";
@@ -728,6 +728,12 @@ export async function modeClick(c: GameClient, x: number, y: number, queue: bool
     case "ping":
       c.sendPing(g.x, g.z);
       if (!queue) c.cancelMode();
+      return;
+    case "citeDischarge":
+      // décharge de la Cité des Anciens : le point visé (la simulation refuse au-delà de sa portée)
+      c.citeOrder(CITE_ACT.DISCHARGE, [gx, gy]);
+      c.scene?.addMarker(g.x, g.z, 0x80e0ff);
+      c.cancelMode();
       return;
     case "unload":
       c.cmd(Ord.point(O.UNLOAD, ids, gx, gy, queue));

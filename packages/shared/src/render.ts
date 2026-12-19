@@ -135,6 +135,8 @@ export const EV = {
   /** Anciens : artefact repéré, trouvé (joueur, x, y ; legataires/artefacts.rs) */
   ARTEFACT_SEEN: 127,
   ARTEFACT: 128,
+  /** Anciens : décharge de la Cité [joueur, x, y, dégâts] (sim/src/legataires/pouvoirs.rs) */
+  CITE_DISCHARGE: 129,
   /** mine IEM qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine) */
   EMP: 112,
   /** mine à charge creuse qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine) ; l'explosion

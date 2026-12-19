@@ -534,6 +534,7 @@ export const LEGAT_ITEMS = {
 /** Hangars de la Cité posée (assets/models/legataires.ts) : l'aire de pose sous la Cité ; à distinguer de la Cité elle-même. */
 export const LEGAT_BUILDINGS = {
   cite_dock: "a wide flat hexagonal landing pad of polished pale silver metal seen from above, a glowing cyan hexagonal ring inlaid in the deck and a smaller inner ring, six small amber beacon lights at its six corners, a large dark rectangular hangar door opening in the deck at the front edge with a thin steel-blue trim, a small sleek silver shuttle parked on the pad",
+  l_anneaux: "a small flat hexagonal platform of polished pale silver metal seen from above, five thin stacked metal rings inside a round recess around a glowing pale blue glass lens, three slender silver pylons at the corners each tipped with a glowing cyan crystal",
 };
 
 /** Unités des Anciens (assets/models/legataires.ts). Deux vaisseaux voisins se distinguent par la silhouette : soucoupe, fer de lance, navette trapue. */

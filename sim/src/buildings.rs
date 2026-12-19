@@ -213,7 +213,8 @@ pub fn update_buildings(w: &mut World) {
                 let need = bb.def().power_use;
                 let s = use_power(w, b, need);
                 let bb = &mut w.buildings[b];
-                bb.working = s >= 512;
+                // (anneaux des Anciens : sans réseau électrique, toujours en marche)
+                bb.working = s >= 512 || bb.def().race == RACE_LEGAT;
                 if bb.cooldown > 0 {
                     bb.cooldown -= 1;
                 }

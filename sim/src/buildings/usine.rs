@@ -120,6 +120,8 @@ pub(super) fn tick_factory(w: &mut World, b: usize) {
         let ark_full = kind == U_ARK && crate::transhumants::arks_of(w, owner as u8) >= crate::transhumants::ARKS_MAX;
         // Sylve errante : pas plus de SYLVAN_MAX en jeu (en marche, enracinées, dans un œuf ; voir sylve.rs)
         let ark_full = ark_full || (kind == U_SYLVAN && crate::sylve::count(w, owner as u8) >= crate::sylve::SYLVAN_MAX);
+        // hangars de la Cité posée sur l'eau : une unité au sol attend que la Cité se pose à terre
+        let ark_full = ark_full || crate::legataires::dock_blocked(w, b, kind);
         if missing.is_some() || ark_full || w.players[owner].unit_count + n as u32 > UNIT_CAP {
             // en panne de composants depuis FACTORY_ALERT_DELAY : une alerte pour son joueur (une seule par attente)
             let bb = &mut w.buildings[b];

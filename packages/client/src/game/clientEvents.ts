@@ -262,6 +262,10 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
           sfx.error();
         }
         break;
+      case EV.CITE_DISCHARGE:
+        // [joueur, x, y, dégâts] : décharge de la Cité (le rayon est dessiné par EV.BEAM)
+        if (a === ui.me) pushMessage(`Décharge de la Cité : ${e} dégâts sur 3 cases`, "good", { x: c / TILE, z: d / TILE });
+        break;
       case EV.ARTEFACT_SEEN:
         if (a === ui.me) {
           pushMessage("Artefact repéré : arrêtez une navette de recherche au-dessus pour le fouiller (20 s)", "info", { x: c / TILE, z: d / TILE });

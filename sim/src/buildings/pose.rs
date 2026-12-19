@@ -372,7 +372,9 @@ fn can_place_with(w: &World, owner: u8, kind: u16, x: i32, y: i32, dir: u8, terr
                 return false;
             }
             let water = w.map.height[i] < w.map.water_level;
-            if def.water != water {
+            // hangars de la Cité des Anciens : toute l'emprise à terre, ou toute sur l'eau (la Cité s'y pose aussi)
+            let want = if kind == B_CITE_DOCK { w.map.height[w.map.idx(x, y)] < w.map.water_level } else { def.water };
+            if want != water {
                 return false;
             }
             // (le générateur nomade et la centrale géothermique se posent aussi sur un geyser, qu'ils couvrent en
