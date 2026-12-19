@@ -3,8 +3,8 @@
 // minerai, apprivoisement), porte de transit et anneaux de transport, piliers des tapis surélevés, pans de
 // mur, tronçons de racine, goulottes des extracteurs, et les repères posés au-dessus : cercle de
 // sélection, icône de diagnostic, barres de vie, de chantier, d'apprivoisement et de combustible ; passerelles des
-// Transhumants (render/walkways.ts). Vue économique : seules les pièces de transport gardent leur modèle, les autres
-// bâtiments sont des dalles (entities/economy.ts).
+// Transhumants (render/walkways.ts) et décor des allées (render/alleys.ts). Vue économique : seules les pièces de
+// transport gardent leur modèle, les autres bâtiments sont des dalles (entities/economy.ts).
 import * as THREE from "three/webgpu";
 import type { GameData } from "@supreme/shared";
 import { BUILDING_WORDS, BF, BClass, NATURE_TEAM, RACE_SOUCHE, depletedOf, pausableClass, upgradeOf } from "@supreme/shared";
@@ -643,6 +643,8 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
   ctx.gates = gates;
   // passerelles entre les bâtiments des Transhumants qui se touchent (refaites quand les bâtiments changent)
   e.walkways.update(ctx, e.data, e.map);
+  // décor des allées qu'elles enjambent (refait avec elles)
+  e.alleys.update(ctx, e.walkways, e.map, e.teamColors);
 }
 
 /** Avancement affiché d'un nid qu'une Reine apprivoise : la simulation l'avance d'une seconde à la fois. */

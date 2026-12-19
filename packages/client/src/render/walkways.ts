@@ -29,6 +29,8 @@ export interface WalkBuilding {
   w: number;
   h: number;
   owner: number;
+  /** clé du bâtiment (data.rs) : décor de l'allée qui le borde (render/alleys.ts) */
+  key?: string;
 }
 
 /**
@@ -106,7 +108,7 @@ export function walkBuildings(f: Frame, data: GameData): WalkBuilding[] {
     // (la balise sismique n'est pas du réseau de transfert : pas de passerelle)
     if (!def || (def.race ?? 0) !== RACE_TRANSH || buf[o + 4] < 65536 || def.key === "t_beacon") continue;
     const dir = (buf[o + 1] >> 16) & 3;
-    v.push({ x: buf[o + 2] & 0xffff, z: (buf[o + 2] >>> 16) & 0xffff, w: dir & 1 ? def.h : def.w, h: dir & 1 ? def.w : def.h, owner: (buf[o + 1] >> 8) & 0xff });
+    v.push({ x: buf[o + 2] & 0xffff, z: (buf[o + 2] >>> 16) & 0xffff, w: dir & 1 ? def.h : def.w, h: dir & 1 ? def.w : def.h, owner: (buf[o + 1] >> 8) & 0xff, key: def.key });
   }
   return v;
 }
@@ -177,6 +179,14 @@ export class Walkways {
   private n = 0;
   /** empreinte des bâtiments de la trame des passerelles calculées */
   private sig = 0;
+  /**
+   * Dernier calcul, repris par le décor des allées (render/alleys.ts) : bâtiments, jonctions, cases occupées, et
+   * nombre de calculs (change à chaque nouveau calcul).
+   */
+  bs: WalkBuilding[] = [];
+  js: Junction[] = [];
+  occ = new Set<number>();
+  builds = 0;
 
   constructor() {
     const mat = new THREE.MeshStandardNodeMaterial({ color: 0x8c949c, roughness: 0.42, metalness: 0.75 });
@@ -192,6 +202,10 @@ export class Walkways {
     const bs = walkBuildings(f, data);
     const occ = occupiedCells(f, data);
     const js = junctions(bs, (x, z) => occ.has(x * 65536 + z));
+    this.bs = bs;
+    this.js = js;
+    this.occ = occ;
+    this.builds++;
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const p = new THREE.Vector3();
