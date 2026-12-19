@@ -353,7 +353,21 @@ pub fn feed_factory(w: &mut World, b: usize) {
     }
 }
 
-/// Ce que les hangars rendent (file réduite) revient au compte, sans plafond (rien ne se perd).
+/// Paie `cost` sur le compte du joueur `p` (évolutions de la Cité) ; faux, sans rien prendre, s'il ne le couvre pas.
+pub fn pay(w: &mut World, p: u8, cost: &[(u8, u16)]) -> bool {
+    let pl = &mut w.players[p as usize];
+    if !cost.iter().all(|&(it, n)| pl.purse[it as usize] >= n as i32) {
+        return false;
+    }
+    for &(it, n) in cost {
+        pl.purse[it as usize] -= n as i32;
+        pl.consumed[it as usize] += n as u32;
+    }
+    true
+}
+
+/// Ce que les hangars rendent (file réduite) et ce qu'une évolution annulée ou remplacée rend reviennent au compte,
+/// sans plafond (rien ne se perd).
 pub fn refund(w: &mut World, p: u8, it: u8, n: i32) {
     w.players[p as usize].purse[it as usize] += n;
 }

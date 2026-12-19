@@ -16,7 +16,7 @@ La race est une création du jeu : son nom, sa cité, ses vaisseaux et son histo
 
 - Trois noms proposés : **les Légataires** (ceux qui ont reçu un legs ; nom gardé dans ce document), les Veilleurs, les Géomètres.
 - La base s'appelle simplement la Cité.
-- Allure : métal gris très clair, presque blanc, mat. La cité est faite de dalles hexagonales plates, posées bord à bord comme un nid d'abeilles. Chaque dalle porte des constructions basses : coupoles, terrasses, hangars ouverts, mâts courts. Au centre, la dalle du cœur est percée d'un puits rond d'où sort la lumière du réacteur. Les joints entre les dalles sont des lignes de lumière à la couleur du joueur.
+- Allure : métal gris très clair, presque blanc, mat. La cité est faite de dalles hexagonales minces reliées par de longues branches, comme une étoile. Une haute flèche domine le cœur. Chaque dalle porte des constructions basses : coupoles, tours vitrées, terrasses, mâts courts. Au centre, la dalle du cœur est percée d'un puits rond d'où sort la lumière du réacteur. Les joints entre les dalles sont des lignes de lumière à la couleur du joueur.
 - Vaisseaux : coques lisses du même gris, formes de lames et de pointes de flèche, une ligne de lumière à la couleur du joueur. Pas de fumée ni de flammes : ils glissent.
 
 ## Histoire
@@ -69,8 +69,7 @@ La Cité est posée au départ. Elle décolle et se pose sur ordre.
 
 Le joueur lance la croissance (un bouton, avec mise en boucle). Il ne choisit ni la place ni la fonction de la nouvelle dalle : une règle fixe les donne.
 
-- La cité est dessinée sur une grille d'hexagones. Au départ : la dalle du cœur entourée de six dalles, soit un hexagone de 7 dalles.
-- Six branches partent des six côtés de cet hexagone, numérotées de 0 à 5 en tournant.
+- Au départ : la dalle du cœur, qui porte la flèche, et six longues branches (des passerelles) qui partent de ses six côtés, chacune terminée par une dalle. Les branches sont numérotées de 0 à 5 en tournant.
 - Chaque stade ajoute une dalle au bout de la branche la plus courte. À égalité, l'ordre est toujours 0, 3, 1, 4, 2, 5 : deux branches opposées se suivent, la cité reste équilibrée.
 - Deux branches n'ont donc jamais plus d'une dalle d'écart.
 - Version complète : à partir de la quatrième dalle d'une branche, des rameaux de 2 dalles partent sur le côté, à 60°, à gauche puis à droite. Un rameau est plus court que la distance qui le sépare du cœur, donc deux branches voisines ne se touchent jamais.
@@ -91,6 +90,16 @@ Toute dalle apporte en plus 1 500 PV, 5 E par seconde de débit, 250 M de réser
 - Durée d'un stade : 30 s plus 5 s par stade déjà atteint, avec toute l'énergie demandée.
 - La recherche ouvre les stades par groupes de six : 1 à 6 sans recherche, 7 à 12 avec Plans de la cité II, 13 à 18 avec Plans de la cité III.
 - La croissance s'arrête en vol et reprend quand la cité est posée.
+
+### Évolutions de la cité
+
+Une évolution ajoute des éléments sur les sections qui existent (tours, émetteurs, antennes, plaques, cristaux), sans ajouter de dalle. La croissance agrandit la cité, les évolutions l'équipent. Trois emplacements, deux paliers chacun. Le palier II demande le palier I et le remplace. Payées tout de suite sur le compte, remboursées en entier si on annule.
+
+| Emplacement | Palier I | Palier II |
+| --- | --- | --- |
+| Défense | Émetteurs de bulle : un émetteur au bout de chaque dalle. Bulle de 12 cases, 6 000 points. 150 M, 300 E, 30 s. | Grands émetteurs : anneaux autour de la flèche. Bulle de 14 cases, 9 000 points. 300 M, 700 E, 45 s. |
+| Capteurs | Réseau d'antennes : une antenne sur chaque coupole. Radar 60 cases, vision 40. 100 M, 200 E, 25 s. | Observatoire : couronne de capteurs en haut de la flèche, mâts sur les tours. Radar 90 cases, vision 48. 200 M, 500 E, 40 s. |
+| Structure | Blindage des dalles : plaques sur les flancs des branches et le bord du cœur. Dégâts subis −15 %. 250 M, 150 E, 30 s. | Cristaux réparateurs : cristaux sur les terrasses. Dégâts subis −25 % et 0,3 % des PV regagnés par seconde, même en combat. 350 M, 600 E, 45 s. |
 
 ## Masse et collecteurs
 

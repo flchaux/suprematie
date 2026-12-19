@@ -1,129 +1,195 @@
 // Les Légataires (voir docs/propositions/legataires.md) : la Cité, ses hangars, le collecteur, la Pointe et la navette.
-// Héritiers d'un peuple savant : métal gris très clair, lisse, en plaques hexagonales ; des filets lumineux cyan
+// Héritiers d'un peuple savant : métal gris très clair, lisse, en plaques hexagonales minces ; des filets lumineux cyan
 // courent le long des joints ; la couleur du joueur ne fait qu'un liseré. Rien de rouillé, peu de pièces apparentes.
 // Tous leurs vaisseaux volent par antigravité : pas d'ailes ni de tuyères, des anneaux et des disques émetteurs.
-// La Cité : sept dalles hexagonales (le cœur et six autour), une flèche à étages au centre entourée de six aiguilles,
-// trois tours vitrées et trois halls à coupole sur les dalles, des passerelles hautes, une coque à émetteurs dessous.
+// La Cité : un cœur hexagonal portant une haute flèche à étages, six longues branches qui partent de ses côtés et, au bout
+// de chacune, une dalle hexagonale : trois portent une tour vitrée basse, trois un hall à coupole. Ses évolutions
+// (ameliorations/table.rs, emplacements défense, capteurs, structure) ajoutent des pièces sur ces sections, sans en
+// ajouter : pivots « si:clé#fixe_… ».
 // Repère : +x à droite, +y en haut, +z vers l'avant ; le jeu met chaque modèle à la taille de son unité ou de son emprise.
 import type { Model, Part } from "./types.ts";
 
-/** Distance entre les centres de deux dalles voisines (hexagones de rayon 1, pointe vers +z). */
-const PAS = Math.sqrt(3);
-/** Pièce posée sur +z, répétée en tournant autour de l'axe du modèle (six dalles : côtés plats face aux voisines). */
+/** Pièce posée sur +z, répétée en tournant autour de l'axe du modèle (six branches : une par côté du cœur). */
 const autour = (p: Part, count = 6, start = 30): Part => ({ ...p, repeat: { count, turn: 360 / count, start } });
 /** `count` copies de `p` en cercle de rayon `r` autour du point (0, y, `z`), chacune tournée face au dehors. */
-function cercle(p: Part, count: number, r: number, y: number, z: number): Part[] {
+function cercle(p: Part, count: number, r: number, y: number, z: number, start = 0): Part[] {
   return Array.from({ length: count }, (_, i) => {
-    const a = (i * 360) / count;
+    const a = start + (i * 360) / count;
     const t = (a * Math.PI) / 180;
     return { ...p, pos: [r * Math.sin(t), y, z + r * Math.cos(t)], rot: [0, a, 0] };
   });
 }
 
-/** Dalle hexagonale : plaque, sous-face, liseré du joueur, filet lumineux. `y` : hauteur du dessus. */
-function dalle(z: number, y: number, r = 1): Part[] {
+/** Cœur : rayon (hexagone pointe vers +z, côtés plats face aux branches) et hauteur du dessus. */
+const COEUR_R = 1;
+const COEUR_Y = 0.42;
+/** Branches : longueur entre le bord du cœur et celui de la dalle du bout, largeur, hauteur du tablier. */
+const BRANCHE_L = 1.25;
+const BRANCHE_W = 0.26;
+const BRANCHE_Y = 0.36;
+/** Dalles du bout des branches : rayon, hauteur du dessus, distance de leur centre au centre de la Cité. */
+const DALLE_R = 0.66;
+const DALLE_Y = 0.36;
+const COS30 = Math.cos(Math.PI / 6);
+const BOUT = COEUR_R * COS30 + BRANCHE_L + DALLE_R * COS30;
+/** Milieu d'une branche (distance au centre). */
+const MI = COEUR_R * COS30 + BRANCHE_L / 2;
+
+/** Dalle hexagonale mince : plaque, sous-face effilée, liseré du joueur, filet lumineux, terrasse. `y` : dessus. */
+function dalle(z: number, y: number, r: number): Part[] {
   return [
-    { shape: "cylinder", sides: 6, radius: r * 0.97, radiusTop: r * 0.92, height: 0.16, pos: [0, y - 0.08, z], bevel: 0.03, color: "light" },
-    { shape: "cylinder", sides: 6, radius: r * 0.86, radiusTop: r * 0.98, height: 0.1, pos: [0, y - 0.21, z], color: "steel" },
-    { shape: "cylinder", sides: 6, radius: r * 0.99, height: 0.025, pos: [0, y - 0.15, z], color: "faction" },
-    { shape: "torus", sides: 6, radius: r * 0.78, tube: 0.012, pos: [0, y + 0.005, z], color: "glow", fine: true },
-    // dalle de terrasse plus petite, tournée d'un douzième de tour
-    { shape: "cylinder", sides: 6, radius: r * 0.62, radiusTop: r * 0.6, height: 0.04, pos: [0, y + 0.02, z], rot: [0, 30, 0], color: "light", fine: true },
+    { shape: "cylinder", sides: 6, radius: r * 0.98, radiusTop: r * 0.95, height: 0.07, pos: [0, y - 0.035, z], bevel: 0.015, color: "light" },
+    { shape: "cylinder", sides: 6, radius: r * 0.7, radiusTop: r * 0.96, height: 0.09, pos: [0, y - 0.115, z], color: "steel" },
+    { shape: "cylinder", sides: 6, radius: r, height: 0.014, pos: [0, y - 0.07, z], color: "faction" },
+    { shape: "torus", sides: 6, radius: r * 0.82, tube: 0.007, pos: [0, y + 0.003, z], color: "glow", fine: true },
+    { shape: "cylinder", sides: 6, radius: r * 0.56, radiusTop: r * 0.55, height: 0.025, pos: [0, y + 0.012, z], rot: [0, 30, 0], color: "light", fine: true },
   ];
 }
 
-/** Tour vitrée d'une dalle extérieure, posée sur la dalle de dessus `y`, au centre `z`. */
+/** Tour vitrée basse d'une dalle du bout, posée sur le dessus `y`, au centre `z`. */
 function tourVitree(z: number, y: number): Part[] {
   return [
-    { shape: "lathe", sides: 16, pos: [0, y, z], color: "light", profile: [[0, 0], [0.32, 0], [0.3, 0.08], [0.23, 0.13], [0.2, 0.62], [0.19, 1.0], [0.25, 1.1], [0.25, 1.18], [0.17, 1.28], [0.15, 1.7], [0.2, 1.8], [0.12, 1.98], [0.05, 2.2], [0, 2.26]] },
-    { shape: "cylinder", sides: 16, radius: 0.225, height: 0.16, pos: [0, y + 0.36, z], color: "glass" , fine: true },
-    { shape: "cylinder", sides: 16, radius: 0.205, height: 0.2, pos: [0, y + 0.82, z], color: "glass" },
-    { shape: "cylinder", sides: 16, radius: 0.165, height: 0.24, pos: [0, y + 1.48, z], color: "glass" , fine: true },
-    { shape: "torus", sides: 16, radius: 0.25, tube: 0.018, pos: [0, y + 1.14, z], color: "glow" , fine: true },
-    // nervures verticales du fût
-    ...cercle({ shape: "box", size: [0.03, 0.9, 0.05], color: "steel", fine: true }, 8, 0.2, y + 0.55, z),
-    // antenne et feu
-    { shape: "cylinder", sides: 6, radius: 0.012, height: 0.35, pos: [0, y + 2.4, z], color: "steel", fine: true },
-    { shape: "sphere", radius: 0.035, detail: 1, pos: [0, y + 2.58, z], color: "glow" },
+    { shape: "lathe", sides: 16, pos: [0, y, z], color: "light", profile: [[0, 0], [0.2, 0], [0.19, 0.05], [0.14, 0.08], [0.125, 0.42], [0.16, 0.48], [0.16, 0.53], [0.11, 0.6], [0.1, 0.86], [0.13, 0.92], [0.08, 1.0], [0.03, 1.14], [0, 1.18]] },
+    { shape: "cylinder", sides: 16, radius: 0.132, height: 0.12, pos: [0, y + 0.24, z], color: "glass" },
+    { shape: "cylinder", sides: 16, radius: 0.108, height: 0.14, pos: [0, y + 0.72, z], color: "glass", fine: true },
+    { shape: "torus", sides: 16, radius: 0.16, tube: 0.01, pos: [0, y + 0.505, z], color: "glow" },
+    ...cercle({ shape: "box", size: [0.016, 0.34, 0.03], color: "steel", fine: true }, 8, 0.13, y + 0.25, z),
+    { shape: "cylinder", sides: 6, radius: 0.007, height: 0.2, pos: [0, y + 1.26, z], color: "steel", fine: true },
+    { shape: "sphere", radius: 0.022, detail: 1, pos: [0, y + 1.37, z], color: "glow" },
+    // deux tourelles basses de part et d'autre
+    ...[-1, 1].map((sx): Part => ({ shape: "lathe", sides: 10, pos: [sx * 0.36, y, z + 0.18], color: "light", fine: true, profile: [[0, 0], [0.075, 0], [0.07, 0.26], [0.09, 0.3], [0.05, 0.37], [0.012, 0.46], [0, 0.47]] })),
+    ...[-1, 1].map((sx): Part => ({ shape: "cylinder", sides: 10, radius: 0.073, height: 0.05, pos: [sx * 0.36, y + 0.2, z + 0.18], color: "glass", fine: true })),
   ];
 }
 
-/** Hall à coupole d'une dalle extérieure : socle à gradins, bandeau vitré, coupole, colonnade. */
+/** Hall à coupole d'une dalle du bout : socle à gradins, bandeau vitré, coupole, colonnade. */
 function hall(z: number, y: number): Part[] {
   return [
-    { shape: "cylinder", sides: 6, radius: 0.6, radiusTop: 0.56, height: 0.2, pos: [0, y + 0.1, z], bevel: 0.02, color: "light" },
-    { shape: "cylinder", sides: 6, radius: 0.5, height: 0.14, pos: [0, y + 0.27, z], color: "glass" },
-    { shape: "cylinder", sides: 6, radius: 0.53, radiusTop: 0.46, height: 0.08, pos: [0, y + 0.38, z], color: "light" },
-    { shape: "lathe", sides: 20, pos: [0, y + 0.42, z], color: "light", profile: [[0.44, 0], [0.43, 0.08], [0.38, 0.2], [0.3, 0.3], [0.18, 0.37], [0, 0.4]] },
-    { shape: "lathe", sides: 20, pos: [0, y + 0.43, z], color: "glass", arc: 120, profile: [[0.445, 0.02], [0.435, 0.09], [0.39, 0.2], [0.31, 0.29]] , fine: true },
-    { shape: "torus", sides: 20, radius: 0.44, tube: 0.015, pos: [0, y + 0.43, z], color: "glow" , fine: true },
-    { shape: "cylinder", sides: 8, radius: 0.06, height: 0.12, pos: [0, y + 0.86, z], color: "steel" , fine: true },
-    // colonnade autour du socle
-    ...cercle({ shape: "cylinder", sides: 6, radius: 0.025, height: 0.22, color: "light", fine: true }, 12, 0.56, y + 0.31, z),
+    { shape: "cylinder", sides: 6, radius: 0.42, radiusTop: 0.4, height: 0.1, pos: [0, y + 0.05, z], bevel: 0.012, color: "light" },
+    { shape: "cylinder", sides: 6, radius: 0.34, height: 0.09, pos: [0, y + 0.145, z], color: "glass" },
+    { shape: "cylinder", sides: 6, radius: 0.37, radiusTop: 0.33, height: 0.04, pos: [0, y + 0.21, z], color: "light" },
+    { shape: "lathe", sides: 24, pos: [0, y + 0.23, z], color: "light", profile: [[0.3, 0], [0.295, 0.05], [0.26, 0.13], [0.2, 0.2], [0.12, 0.245], [0, 0.265]] },
+    { shape: "lathe", sides: 24, pos: [0, y + 0.235, z], color: "glass", arc: 120, fine: true, profile: [[0.304, 0.01], [0.298, 0.055], [0.264, 0.13], [0.205, 0.195]] },
+    { shape: "torus", sides: 24, radius: 0.3, tube: 0.008, pos: [0, y + 0.235, z], color: "glow", fine: true },
+    ...cercle({ shape: "cylinder", sides: 6, radius: 0.014, height: 0.11, color: "light", fine: true }, 12, 0.38, y + 0.155, z),
   ];
 }
 
+/** Petit pavillon le long d'une branche, à la distance `z` du centre. */
+function pavillon(z: number, sx: number): Part[] {
+  return [
+    { shape: "box", size: [0.13, 0.07, 0.24], pos: [sx * 0.07, BRANCHE_Y + 0.035, z], bevel: 0.015, color: "light", fine: true },
+    { shape: "box", size: [0.135, 0.022, 0.2], pos: [sx * 0.07, BRANCHE_Y + 0.05, z], color: "glass", fine: true },
+  ];
+}
+
+/** Sommet des trois tours vitrées (canon contre le sol, tiré par chacune à son tour). */
+const TOURS: [number, number, number][] = [30, 150, 270].map((a) => [BOUT * Math.sin((a * Math.PI) / 180), DALLE_Y + 0.62, BOUT * Math.cos((a * Math.PI) / 180)]);
+
 const cite: Model = {
+  // canon contre le sol : en haut des tours vitrées ; flak : au milieu de la flèche
+  muzzles: { "0": TOURS, "1": [[0, COEUR_Y + 1.2, 0.18]] },
   parts: [
-    // ---- dalles : le cœur, plus haut, et six autour
-    ...dalle(0, 0.62, 1.02),
-    ...dalle(PAS, 0.5).map((p) => autour(p)),
-    // ---- coque de dessous et émetteurs d'antigravité (visibles en vol)
-    { shape: "lathe", sides: 24, pos: [0, 0, 0], color: "steel", profile: [[0, 0.16], [0.3, 0.15], [0.55, 0.2], [0.8, 0.3], [0.95, 0.38], [0.98, 0.42]] },
-    { shape: "cylinder", sides: 24, radius: 0.24, height: 0.03, pos: [0, 0.15, 0], color: "glow" },
-    { shape: "torus", sides: 24, radius: 0.55, tube: 0.02, pos: [0, 0.2, 0], color: "glow" , fine: true },
-    autour({ shape: "cone", sides: 6, radius: 0.72, height: 0.16, pos: [0, 0.16, PAS], rot: [180, 0, 0], color: "steel" }),
-    autour({ shape: "cylinder", sides: 12, radius: 0.16, height: 0.025, pos: [0, 0.075, PAS], color: "glow", fine: true }),
-    autour({ shape: "torus", sides: 12, radius: 0.36, tube: 0.012, pos: [0, 0.12, PAS], color: "glow", fine: true }),
-    // pieds de la Cité posée : trois patins sous le cœur, six sous les dalles
-    autour({ shape: "cylinder", sides: 6, radius: 0.12, radiusTop: 0.08, height: 0.3, pos: [0, 0.15, 0.6], color: "steel" }, 3, 0),
-    autour({ shape: "cylinder", sides: 6, radius: 0.1, radiusTop: 0.07, height: 0.24, pos: [0.42, 0.12, PAS + 0.2], color: "steel" , fine: true }, 6, 30),
-    // ---- flèche centrale à étages
+    // ---- cœur
+    ...dalle(0, COEUR_Y, COEUR_R),
+    { shape: "lathe", sides: 24, pos: [0, 0, 0], color: "steel", profile: [[0, 0.12], [0.22, 0.11], [0.45, 0.15], [0.68, 0.24], [0.8, 0.3]] },
+    { shape: "cylinder", sides: 24, radius: 0.16, height: 0.02, pos: [0, 0.11, 0], color: "glow" },
+    { shape: "torus", sides: 24, radius: 0.46, tube: 0.012, pos: [0, 0.15, 0], color: "glow", fine: true },
+    autour({ shape: "cylinder", sides: 6, radius: 0.07, radiusTop: 0.05, height: 0.22, pos: [0, 0.11, 0.55], color: "steel" }, 3, 0),
+    // flèche centrale, haute et fine
     {
-      shape: "lathe", sides: 24, pos: [0, 0.62, 0], color: "light",
-      profile: [[0, 0], [0.5, 0], [0.48, 0.1], [0.4, 0.15], [0.38, 0.42], [0.31, 0.47], [0.3, 0.92], [0.25, 0.97], [0.23, 1.5], [0.19, 1.55], [0.17, 2.1], [0.12, 2.15], [0.09, 2.6], [0.045, 2.9], [0.018, 3.1], [0, 3.15]],
+      shape: "lathe", sides: 24, pos: [0, COEUR_Y, 0], color: "light",
+      profile: [[0, 0], [0.36, 0], [0.345, 0.06], [0.28, 0.1], [0.265, 0.36], [0.215, 0.4], [0.205, 0.82], [0.17, 0.86], [0.155, 1.38], [0.125, 1.42], [0.11, 1.95], [0.08, 1.99], [0.06, 2.45], [0.03, 2.75], [0.012, 2.95], [0, 3.0]],
     },
-    { shape: "cylinder", sides: 24, radius: 0.385, height: 0.12, pos: [0, 0.62 + 0.3, 0], color: "glass" },
-    { shape: "cylinder", sides: 24, radius: 0.305, height: 0.22, pos: [0, 0.62 + 0.7, 0], color: "glass" },
-    { shape: "cylinder", sides: 24, radius: 0.235, height: 0.26, pos: [0, 0.62 + 1.25, 0], color: "glass" },
-    { shape: "cylinder", sides: 24, radius: 0.175, height: 0.24, pos: [0, 0.62 + 1.82, 0], color: "glass" },
-    { shape: "torus", sides: 24, radius: 0.36, tube: 0.025, pos: [0, 0.62 + 0.48, 0], color: "glow" },
-    { shape: "torus", sides: 24, radius: 0.27, tube: 0.02, pos: [0, 0.62 + 0.98, 0], color: "glow" , fine: true },
-    { shape: "torus", sides: 24, radius: 0.2, tube: 0.016, pos: [0, 0.62 + 1.56, 0], color: "glow" , fine: true },
-    { shape: "torus", sides: 24, radius: 0.14, tube: 0.014, pos: [0, 0.62 + 2.16, 0], color: "glow" , fine: true },
-    { shape: "cylinder", sides: 8, radius: 0.012, height: 0.5, pos: [0, 0.62 + 3.35, 0], color: "steel" },
-    { shape: "sphere", radius: 0.06, detail: 1, pos: [0, 0.62 + 3.62, 0], color: "glow" },
-    // contreforts de la flèche, penchés vers elle
-    autour({ shape: "box", size: [0.05, 1.25, 0.14], pos: [0, 0.62 + 0.62, 0.36], rot: [-9, 0, 0], color: "steel" }, 6, 0),
-    autour({ shape: "box", size: [0.02, 1.1, 0.02], pos: [0, 0.62 + 0.62, 0.44], rot: [-9, 0, 0], color: "glow", fine: true }, 6, 0),
-    // six aiguilles autour de la flèche
-    autour({ shape: "lathe", sides: 12, pos: [0, 0.62, 0.7], color: "light", profile: [[0, 0], [0.11, 0], [0.1, 0.55], [0.075, 0.6], [0.07, 1.05], [0.03, 1.3], [0, 1.36]] }, 6, 30),
-    autour({ shape: "cylinder", sides: 12, radius: 0.08, height: 0.1, pos: [0, 0.62 + 0.62, 0.7], color: "glass" , fine: true }, 6, 30),
-    autour({ shape: "sphere", radius: 0.025, pos: [0, 0.62 + 1.38, 0.7], color: "glow", fine: true }, 6, 30),
-    // couronne de bornes lumineuses au bord du cœur
-    autour({ shape: "cylinder", sides: 6, radius: 0.025, height: 0.08, pos: [0, 0.66, 0.92], color: "glow", fine: true }, 12, 0),
-    // ---- trois tours vitrées (une dalle sur deux) et leurs deux tourelles
-    ...tourVitree(PAS, 0.5).map((p) => autour(p, 3, 30)),
-    autour({ shape: "lathe", sides: 10, pos: [0.48, 0.5, PAS + 0.28], color: "light", profile: [[0, 0], [0.12, 0], [0.11, 0.6], [0.14, 0.66], [0.08, 0.78], [0.02, 0.95], [0, 0.97]] , fine: true }, 3, 30),
-    autour({ shape: "lathe", sides: 10, pos: [-0.48, 0.5, PAS + 0.28], color: "light", profile: [[0, 0], [0.12, 0], [0.11, 0.6], [0.14, 0.66], [0.08, 0.78], [0.02, 0.95], [0, 0.97]] , fine: true }, 3, 30),
-    autour({ shape: "cylinder", sides: 10, radius: 0.115, height: 0.1, pos: [0.48, 0.5 + 0.45, PAS + 0.28], color: "glass" , fine: true }, 3, 30),
-    autour({ shape: "cylinder", sides: 10, radius: 0.115, height: 0.1, pos: [-0.48, 0.5 + 0.45, PAS + 0.28], color: "glass" , fine: true }, 3, 30),
-    // ---- trois halls à coupole sur les autres dalles, et leur aire de pose
-    ...hall(PAS, 0.5).map((p) => autour(p, 3, 90)),
-    autour({ shape: "cylinder", sides: 6, radius: 0.26, height: 0.03, pos: [0, 0.52, PAS + 0.62], color: "steel", fine: true }, 3, 90),
-    autour({ shape: "torus", sides: 6, radius: 0.22, tube: 0.01, pos: [0, 0.54, PAS + 0.62], color: "amber", fine: true }, 3, 90),
-    // ---- passerelles basses du cœur vers les dalles, et passerelles hautes de la flèche vers les tours
-    autour({ shape: "box", size: [0.16, 0.06, 0.9], pos: [0, 0.6, 1.05], color: "steel" }, 6, 30),
-    autour({ shape: "box", size: [0.03, 0.02, 0.9], pos: [0.07, 0.64, 1.05], color: "glow", fine: true }, 6, 30),
-    autour({ shape: "box", size: [0.03, 0.02, 0.9], pos: [-0.07, 0.64, 1.05], color: "glow", fine: true }, 6, 30),
-    autour({ shape: "tube", radius: 0.03, path: [[0, 0.62 + 1.2, 0.26], [0, 0.62 + 1.42, 0.85], [0, 0.5 + 1.15, PAS - 0.24]], color: "light" , fine: true }, 3, 30),
-    autour({ shape: "tube", radius: 0.02, path: [[0, 0.62 + 0.7, 0.33], [0, 0.62 + 0.62, 1.0], [0, 0.5 + 0.6, PAS - 0.56]], color: "light" , fine: true }, 3, 90),
-    // ---- bords des dalles extérieures : bandeaux de fenêtres, balises, rambardes
-    autour({ shape: "box", size: [0.5, 0.03, 0.03], pos: [0, 0.4, PAS + 0.86], color: "glow", fine: true }, 6, 30),
-    autour({ shape: "box", size: [0.5, 0.03, 0.03], pos: [0.62, 0.4, PAS + 0.43], rot: [0, 60, 0], color: "glow", fine: true }, 6, 30),
-    autour({ shape: "box", size: [0.5, 0.03, 0.03], pos: [-0.62, 0.4, PAS + 0.43], rot: [0, -60, 0], color: "glow", fine: true }, 6, 30),
-    autour({ shape: "sphere", radius: 0.03, pos: [0, 0.53, PAS + 0.95], color: "amber", fine: true }, 6, 30),
-    autour({ shape: "box", size: [0.7, 0.05, 0.02], pos: [0, 0.55, PAS + 0.8], color: "steel", fine: true }, 6, 30),
+    { shape: "cylinder", sides: 24, radius: 0.268, height: 0.1, pos: [0, COEUR_Y + 0.24, 0], color: "glass" },
+    { shape: "cylinder", sides: 24, radius: 0.208, height: 0.2, pos: [0, COEUR_Y + 0.6, 0], color: "glass" },
+    { shape: "cylinder", sides: 24, radius: 0.158, height: 0.24, pos: [0, COEUR_Y + 1.12, 0], color: "glass" },
+    { shape: "cylinder", sides: 24, radius: 0.113, height: 0.22, pos: [0, COEUR_Y + 1.68, 0], color: "glass", fine: true },
+    { shape: "torus", sides: 24, radius: 0.25, tube: 0.014, pos: [0, COEUR_Y + 0.38, 0], color: "glow", fine: true },
+    { shape: "torus", sides: 24, radius: 0.18, tube: 0.011, pos: [0, COEUR_Y + 0.84, 0], color: "glow", fine: true },
+    { shape: "torus", sides: 24, radius: 0.135, tube: 0.009, pos: [0, COEUR_Y + 1.4, 0], color: "glow", fine: true },
+    { shape: "torus", sides: 24, radius: 0.095, tube: 0.008, pos: [0, COEUR_Y + 1.97, 0], color: "glow", fine: true },
+    { shape: "cylinder", sides: 8, radius: 0.006, height: 0.4, pos: [0, COEUR_Y + 3.18, 0], color: "steel" },
+    { shape: "sphere", radius: 0.035, detail: 1, pos: [0, COEUR_Y + 3.4, 0], color: "glow" },
+    // contreforts minces de la flèche
+    autour({ shape: "box", size: [0.025, 0.95, 0.07], pos: [0, COEUR_Y + 0.48, 0.26], rot: [-7, 0, 0], color: "steel" }, 6, 0),
+    autour({ shape: "box", size: [0.01, 0.85, 0.01], pos: [0, COEUR_Y + 0.48, 0.3], rot: [-7, 0, 0], color: "glow", fine: true }, 6, 0),
+    // six aiguilles basses autour de la flèche
+    autour({ shape: "lathe", sides: 12, pos: [0, COEUR_Y, 0.58], color: "light", profile: [[0, 0], [0.07, 0], [0.065, 0.3], [0.05, 0.33], [0.045, 0.56], [0.018, 0.7], [0, 0.74]] }, 6, 30),
+    autour({ shape: "cylinder", sides: 12, radius: 0.052, height: 0.06, pos: [0, COEUR_Y + 0.33, 0.58], color: "glass", fine: true }, 6, 30),
+    autour({ shape: "sphere", radius: 0.016, pos: [0, COEUR_Y + 0.76, 0.58], color: "glow", fine: true }, 6, 30),
+    autour({ shape: "cylinder", sides: 6, radius: 0.014, height: 0.05, pos: [0, COEUR_Y + 0.025, 0.86], color: "glow", fine: true }, 12, 0),
+    // gradins bas du cœur, face aux angles (entre les branches)
+    autour({ shape: "box", size: [0.34, 0.07, 0.16], pos: [0, COEUR_Y + 0.035, 0.74], bevel: 0.012, color: "light", fine: true }, 6, 0),
+    autour({ shape: "box", size: [0.3, 0.025, 0.165], pos: [0, COEUR_Y + 0.04, 0.74], color: "glass", fine: true }, 6, 0),
+    autour({ shape: "box", size: [0.22, 0.05, 0.1], pos: [0, COEUR_Y + 0.095, 0.7], bevel: 0.01, color: "light", fine: true }, 6, 0),
+    // ---- six branches : tablier, quille, filets, rambardes, appuis au sol, pavillons
+    autour({ shape: "box", size: [BRANCHE_W, 0.05, BRANCHE_L + 0.3], pos: [0, BRANCHE_Y - 0.025, MI], bevel: 0.012, color: "light" }),
+    autour({ shape: "box", size: [0.08, 0.07, BRANCHE_L + 0.2], pos: [0, BRANCHE_Y - 0.085, MI], color: "steel" }),
+    autour({ shape: "box", size: [0.012, 0.01, BRANCHE_L], pos: [0.1, BRANCHE_Y + 0.003, MI], color: "glow", fine: true }),
+    autour({ shape: "box", size: [0.012, 0.01, BRANCHE_L], pos: [-0.1, BRANCHE_Y + 0.003, MI], color: "glow", fine: true }),
+    autour({ shape: "box", size: [BRANCHE_W + 0.01, 0.012, BRANCHE_L + 0.3], pos: [0, BRANCHE_Y - 0.035, MI], color: "faction", fine: true }),
+    autour({ shape: "box", size: [0.008, 0.035, BRANCHE_L], pos: [0.125, BRANCHE_Y + 0.02, MI], color: "steel", fine: true }),
+    autour({ shape: "box", size: [0.008, 0.035, BRANCHE_L], pos: [-0.125, BRANCHE_Y + 0.02, MI], color: "steel", fine: true }),
+    autour({ shape: "cylinder", sides: 6, radius: 0.04, radiusTop: 0.03, height: BRANCHE_Y - 0.12, pos: [0, (BRANCHE_Y - 0.12) / 2, MI], color: "steel" }),
+    ...pavillon(MI - 0.25, 1).map((p) => autour(p)),
+    ...pavillon(MI + 0.25, -1).map((p) => autour(p)),
+    // ---- dalles du bout, émetteurs dessous, appuis
+    ...dalle(BOUT, DALLE_Y, DALLE_R).map((p) => autour(p)),
+    autour({ shape: "cone", sides: 6, radius: DALLE_R * 0.66, height: 0.1, pos: [0, DALLE_Y - 0.21, BOUT], rot: [180, 0, 0], color: "steel" }),
+    autour({ shape: "cylinder", sides: 12, radius: 0.1, height: 0.016, pos: [0, DALLE_Y - 0.27, BOUT], color: "glow", fine: true }),
+    autour({ shape: "cylinder", sides: 6, radius: 0.05, radiusTop: 0.035, height: DALLE_Y - 0.25, pos: [0, (DALLE_Y - 0.25) / 2, BOUT], color: "steel" }),
+    // tours vitrées (branches avant et arrière-côtés) et halls à coupole (les trois autres)
+    ...tourVitree(BOUT, DALLE_Y).map((p) => autour(p, 3, 30)),
+    ...hall(BOUT, DALLE_Y).map((p) => autour(p, 3, 90)),
+    // bords des dalles du bout : balise et bandeau
+    autour({ shape: "sphere", radius: 0.018, pos: [0, DALLE_Y + 0.02, BOUT + DALLE_R * 0.9], color: "amber", fine: true }),
+    autour({ shape: "box", size: [0.4, 0.016, 0.016], pos: [0, DALLE_Y - 0.03, BOUT + DALLE_R * COS30 + 0.005], color: "glow", fine: true }),
+
+    // ==== évolutions (pivots conditionnels : ne coûtent rien tant qu'elles ne sont pas installées)
+    // Défense I et II : un émetteur de bulle au bout de chaque dalle
+    ...[
+      { shape: "cylinder", sides: 6, radius: 0.06, radiusTop: 0.045, height: 0.04, pos: [0, DALLE_Y + 0.02, BOUT + DALLE_R * 0.72], color: "steel" },
+      { shape: "cylinder", sides: 8, radius: 0.014, radiusTop: 0.008, height: 0.36, pos: [0, DALLE_Y + 0.2, BOUT + DALLE_R * 0.72], color: "light" },
+      { shape: "sphere", radius: 0.035, detail: 1, pos: [0, DALLE_Y + 0.4, BOUT + DALLE_R * 0.72], color: "glow" },
+      { shape: "torus", sides: 12, radius: 0.05, tube: 0.006, pos: [0, DALLE_Y + 0.3, BOUT + DALLE_R * 0.72], color: "glow" },
+    ].map((p): Part => autour({ ...(p as Part), pivot: "si:cite_bulle1+cite_bulle2#fixe_emetteurs" })),
+    // Défense II : anneaux émetteurs autour de la flèche, tenus par des rayons
+    ...[
+      { shape: "torus", sides: 32, radius: 0.36, tube: 0.012, pos: [0, COEUR_Y + 1.0, 0], color: "glow" },
+      { shape: "torus", sides: 32, radius: 0.28, tube: 0.01, pos: [0, COEUR_Y + 1.6, 0], color: "glow" },
+      { shape: "torus", sides: 32, radius: 0.36, tube: 0.02, tubeSides: 6, pos: [0, COEUR_Y + 0.97, 0], color: "light" },
+    ].map((p): Part => ({ ...(p as Part), pivot: "si:cite_bulle2#fixe_anneaux" })),
+    autour({ shape: "box", size: [0.012, 0.012, 0.2], pos: [0, COEUR_Y + 0.97, 0.26], color: "steel", pivot: "si:cite_bulle2#fixe_anneaux" }, 6, 0),
+    autour({ shape: "box", size: [0.01, 0.01, 0.16], pos: [0, COEUR_Y + 1.6, 0.2], color: "steel", pivot: "si:cite_bulle2#fixe_anneaux" }, 6, 30),
+    // Capteurs I et II : une antenne parabolique sur chaque coupole
+    ...[
+      { shape: "cylinder", sides: 6, radius: 0.01, height: 0.16, pos: [0, DALLE_Y + 0.56, BOUT], color: "steel" },
+      { shape: "lathe", sides: 16, pos: [0, DALLE_Y + 0.62, BOUT + 0.02], rot: [-35, 0, 0], color: "light", profile: [[0, 0], [0.06, 0.008], [0.11, 0.03], [0.13, 0.045], [0.125, 0.05], [0.1, 0.038], [0.05, 0.016], [0, 0.01]] },
+      { shape: "cylinder", sides: 6, radius: 0.005, height: 0.08, pos: [0, DALLE_Y + 0.68, BOUT + 0.05], rot: [-35, 0, 0], color: "steel" },
+      { shape: "sphere", radius: 0.012, pos: [0, DALLE_Y + 0.71, BOUT + 0.07], color: "glow" },
+    ].map((p): Part => autour({ ...(p as Part), pivot: "si:cite_capteurs1+cite_capteurs2#fixe_antennes" }, 3, 90)),
+    // Capteurs II : couronne de capteurs au sommet de la flèche, mâts sur les tours
+    { shape: "torus", sides: 24, radius: 0.15, tube: 0.01, pos: [0, COEUR_Y + 2.3, 0], color: "light", pivot: "si:cite_capteurs2#fixe_observatoire" },
+    { shape: "torus", sides: 24, radius: 0.15, tube: 0.005, pos: [0, COEUR_Y + 2.28, 0], color: "glow", pivot: "si:cite_capteurs2#fixe_observatoire" },
+    autour({ shape: "box", size: [0.008, 0.008, 0.18], pos: [0, COEUR_Y + 2.3, 0.2], rot: [-20, 0, 0], color: "steel", pivot: "si:cite_capteurs2#fixe_observatoire" }, 6, 0),
+    autour({ shape: "sphere", radius: 0.014, pos: [0, COEUR_Y + 2.33, 0.29], color: "glow", pivot: "si:cite_capteurs2#fixe_observatoire" }, 6, 0),
+    autour({ shape: "cylinder", sides: 6, radius: 0.006, height: 0.3, pos: [0.06, DALLE_Y + 1.2, BOUT], color: "steel", pivot: "si:cite_capteurs2#fixe_observatoire" }, 3, 30),
+    autour({ shape: "box", size: [0.1, 0.004, 0.004], pos: [0.06, DALLE_Y + 1.3, BOUT], color: "steel", pivot: "si:cite_capteurs2#fixe_observatoire" }, 3, 30),
+    // Structure I et II : plaques de blindage sur les flancs des branches et le bord du cœur
+    autour({ shape: "box", size: [0.02, 0.08, BRANCHE_L - 0.1], pos: [0.14, BRANCHE_Y - 0.04, MI], bevel: 0.006, color: "steel", pivot: "si:cite_coque1+cite_coque2#fixe_blindage" }),
+    autour({ shape: "box", size: [0.02, 0.08, BRANCHE_L - 0.1], pos: [-0.14, BRANCHE_Y - 0.04, MI], bevel: 0.006, color: "steel", pivot: "si:cite_coque1+cite_coque2#fixe_blindage" }),
+    autour({ shape: "box", size: [0.7, 0.1, 0.03], pos: [0, COEUR_Y - 0.06, COEUR_R * COS30 + 0.015], bevel: 0.008, color: "steel", pivot: "si:cite_coque1+cite_coque2#fixe_blindage" }, 6, 0),
+    autour({ shape: "box", size: [0.6, 0.012, 0.035], pos: [0, COEUR_Y - 0.02, COEUR_R * COS30 + 0.02], color: "faction", pivot: "si:cite_coque1+cite_coque2#fixe_blindage" }, 6, 0),
+    // Structure II : cristaux réparateurs sur les terrasses des dalles du bout
+    ...[
+      { shape: "cone", sides: 5, radius: 0.04, height: 0.2, pos: [0.3, DALLE_Y + 0.1, BOUT - 0.22], rot: [0, 0, -12], color: "glow" },
+      { shape: "cone", sides: 5, radius: 0.03, height: 0.14, pos: [0.36, DALLE_Y + 0.07, BOUT - 0.16], rot: [10, 0, -25], color: "glow" },
+      { shape: "cone", sides: 5, radius: 0.035, height: 0.17, pos: [-0.3, DALLE_Y + 0.085, BOUT - 0.22], rot: [0, 0, 14], color: "glow" },
+      { shape: "cone", sides: 5, radius: 0.025, height: 0.12, pos: [-0.35, DALLE_Y + 0.06, BOUT - 0.15], rot: [-10, 0, 22], color: "glow" },
+      { shape: "cylinder", sides: 6, radius: 0.07, height: 0.02, pos: [0.32, DALLE_Y + 0.01, BOUT - 0.2], color: "steel" },
+      { shape: "cylinder", sides: 6, radius: 0.07, height: 0.02, pos: [-0.32, DALLE_Y + 0.01, BOUT - 0.2], color: "steel" },
+    ].map((p): Part => autour({ ...(p as Part), pivot: "si:cite_coque2#fixe_cristaux" })),
   ],
 };
 

@@ -959,6 +959,9 @@ pub fn update_units(w: &mut World) {
         if kind == U_CITE && crate::legataires::held(w, s) {
             w.units.cold[s].orders.clear();
             crate::combat::unit_weapons(w, s, NONE);
+            if w.units.cold[s].mods != 0 {
+                crate::ameliorations::tick_unit(w, s);
+            }
             continue;
         }
         if kind == U_ARK && crate::ancrage::held(w, s) {

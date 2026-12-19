@@ -14,6 +14,8 @@
 //! - Arche : tourelles déployables, atelier embarqué, surcharge, groupe électrogène (`Ark`, un par Arche, dans
 //!   `World::arks`). Ses améliorations de pont et de soutien sont portées par des remorques (convoi.rs).
 //! - Gabarits d'équipement des unités (gabarits.rs).
+//! - Évolutions de la Cité des Légataires : mêmes règles, payées et remboursées sur le compte de masse et d'énergie du
+//!   joueur (`legataires::pay`, `legataires::refund`) au lieu des réserves à portée.
 
 mod table;
 pub use table::*;
@@ -773,7 +775,11 @@ pub fn install(w: &mut World, h: Host, id: u8) -> bool {
     let d = &MODS[id as usize];
     let p = h.owner(w);
     let (x, y) = h.pos(w);
-    if w.players[p as usize].purse[RELEVES as usize] < d.releves as i32 || !pay(w, p, x, y, d.cost) {
+    if w.players[p as usize].purse[RELEVES as usize] < d.releves as i32 {
+        return false;
+    }
+    let paid = if udef(d.host).race == RACE_LEGAT { crate::legataires::pay(w, p, d.cost) } else { pay(w, p, x, y, d.cost) };
+    if !paid {
         return false;
     }
     w.players[p as usize].purse[RELEVES as usize] -= d.releves as i32;
@@ -781,6 +787,16 @@ pub fn install(w: &mut World, h: Host, id: u8) -> bool {
     let t = install_ticks(w, p, id);
     h.set_job(w, id, t);
     true
+}
+
+/// Rend `n` objets `it` d'une amélioration de `host` : au compte du joueur pour la Cité des Légataires, aux réserves
+/// proches du point (x, y) sinon.
+fn give_back(w: &mut World, host: u16, p: u8, x: i32, y: i32, it: u8, n: u32) {
+    if udef(host).race == RACE_LEGAT {
+        crate::legataires::refund(w, p, it, n as i32);
+    } else {
+        crate::drones::refund(w, p, x, y, it, n);
+    }
 }
 
 /// Ordre « annuler l'installation » : composants et relevés rendus en entier.
@@ -794,7 +810,7 @@ pub fn cancel(w: &mut World, h: Host) -> bool {
     let (x, y) = h.pos(w);
     h.set_job(w, 0, 0);
     for &(it, n) in d.cost {
-        crate::drones::refund(w, p, x, y, it, n as u32);
+        give_back(w, d.host, p, x, y, it, n as u32);
     }
     w.players[p as usize].purse[RELEVES as usize] += d.releves as i32;
     true
@@ -820,7 +836,7 @@ pub fn tick_job(w: &mut World, h: Host) {
         let mut k = old;
         while k != 0 {
             for &(it, n) in MODS[k as usize].cost {
-                crate::drones::refund(w, p, x, y, it, n as u32 / 2);
+                give_back(w, d.host, p, x, y, it, n as u32 / 2);
             }
             k = MODS[k as usize].base;
         }
@@ -1620,8 +1636,9 @@ pub fn mods_json() -> String {
     let rs: Vec<String> = ARK_RADII.iter().map(|r| r.to_string()).collect();
     let tk: Vec<String> = TURRET_KINDS.iter().map(|k| k.to_string()).collect();
     format!(
-        "\"mods\":[{}],\"arkSlots\":[{}],\"unitSlots\":[{}],\"moduleSlots\":[{}],\"oneSlot\":{},\"shieldSlots\":[{}],\"generatorSlots\":[{}],\"shopSlots\":[{}],\"herderSlots\":[{}],\"turretKinds\":[{}],\"arkRadii\":[{}]",
+        "\"mods\":[{}],\"citeSlots\":[{}],\"arkSlots\":[{}],\"unitSlots\":[{}],\"moduleSlots\":[{}],\"oneSlot\":{},\"shieldSlots\":[{}],\"generatorSlots\":[{}],\"shopSlots\":[{}],\"herderSlots\":[{}],\"turretKinds\":[{}],\"arkRadii\":[{}]",
         list.join(","),
+        all(&CITE_SLOTS),
         all(&ARK_SLOTS),
         all(&UNIT_SLOTS),
         all(&MODULE_SLOTS),

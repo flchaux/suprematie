@@ -219,3 +219,69 @@ fn the_antigravity_ships_hover_on_the_spot() {
     assert_eq!((w.units.x[slot], w.units.y[slot]), at, "arrivée, elle fait du surplace");
     assert!(crate::fixed::dist(at.0, at.1, tx, ty) < 2 * TILE);
 }
+
+/// Évolution `m` installée sur la Cité du joueur 0 (payée sur le compte), puis le temps de l'installation.
+fn evolve(w: &mut World, cite: usize, m: u8) {
+    let id = w.unit_id(cite) as i32;
+    order(w, 0, crate::orders::O_MOD_INSTALL, &[m as i32, 1, id]);
+    for _ in 0..crate::ameliorations::install_ticks(w, 0, m) as u32 + 2 {
+        w.step(&[]);
+    }
+}
+
+#[test]
+fn the_evolutions_of_the_cite_are_paid_from_the_account_and_change_it() {
+    use crate::ameliorations::*;
+    let mut w = game();
+    let cite = units_of(&w, 0, U_CITE)[0];
+    // le palier 2 demande le palier 1
+    let id = w.unit_id(cite) as i32;
+    order(&mut w, 0, crate::orders::O_MOD_INSTALL, &[M_CITE_BULLE2 as i32, 1, id]);
+    assert_eq!(w.units.cold[cite].mod_job, 0);
+    // payée sur le compte, tout de suite
+    w.players[0].purse[MASSE as usize] = 900;
+    w.players[0].purse[ENERGIE as usize] = 1900;
+    order(&mut w, 0, crate::orders::O_MOD_INSTALL, &[M_CITE_BULLE1 as i32, 1, id]);
+    assert_eq!(w.units.cold[cite].mod_job, M_CITE_BULLE1);
+    assert_eq!(w.players[0].purse[MASSE as usize], 900 - 150);
+    // annulée : tout revient au compte
+    order(&mut w, 0, crate::orders::O_MOD_CANCEL, &[1, id]);
+    assert_eq!(w.units.cold[cite].mod_job, 0);
+    assert_eq!(w.players[0].purse[MASSE as usize], 900);
+    assert_eq!(unit_shield(&w, cite), (10, 4000));
+    evolve(&mut w, cite, M_CITE_BULLE1);
+    assert!(has(w.units.cold[cite].mods, M_CITE_BULLE1));
+    assert_eq!(unit_shield(&w, cite), (12, 6000));
+    evolve(&mut w, cite, M_CITE_BULLE2);
+    assert_eq!(unit_shield(&w, cite), (14, 9000));
+    w.players[0].purse[MASSE as usize] = 900;
+    w.players[0].purse[ENERGIE as usize] = 1900;
+    evolve(&mut w, cite, M_CITE_CAPTEURS1);
+    assert_eq!((unit_radar(&w, cite), unit_vision(&w, cite)), (60, 40));
+    // trop cher : rien ne se passe
+    w.players[0].purse[MASSE as usize] = 10;
+    order(&mut w, 0, crate::orders::O_MOD_INSTALL, &[M_CITE_COQUE1 as i32, 1, id]);
+    assert_eq!(w.units.cold[cite].mod_job, 0);
+}
+
+#[test]
+fn the_repair_crystals_heal_the_landed_cite() {
+    use crate::ameliorations::*;
+    let mut w = game();
+    let cite = units_of(&w, 0, U_CITE)[0];
+    w.players[0].purse[MASSE as usize] = 1000;
+    w.players[0].purse[ENERGIE as usize] = 2000;
+    evolve(&mut w, cite, M_CITE_COQUE1);
+    assert_eq!(unit_armor(&w, cite, 1000), 850);
+    w.players[0].purse[MASSE as usize] = 1000;
+    w.players[0].purse[ENERGIE as usize] = 2000;
+    evolve(&mut w, cite, M_CITE_COQUE2);
+    assert_eq!(unit_armor(&w, cite, 1000), 750);
+    // blessée : elle regagne des points de vie chaque seconde, même en combat
+    w.units.hp[cite] = 6000;
+    w.units.cold[cite].hurt_at = w.tick;
+    for _ in 0..40 {
+        w.step(&[]);
+    }
+    assert!(w.units.hp[cite] > 6000 + 50, "{}", w.units.hp[cite]);
+}

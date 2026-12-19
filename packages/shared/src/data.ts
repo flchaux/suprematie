@@ -125,7 +125,7 @@ export interface GameData {
   /** forces et faiblesses (sim/src/familles.rs) : noms des familles d'armes et des catégories de cible, matrice
    * des multiplicateurs (‰, une rangée par famille), part de l'arme antipersonnel (apWeapon) contre un blindé ou un bâtiment */
   families?: { fam: string[]; cat: string[]; mult: number[][]; antipersonnel: number; apWeapon: number };
-  /** améliorations des Transhumants (indice 0 : rien), emplacements de l'Arche et des autres, types de tourelles (indices d'unités) */
+  /** améliorations des Transhumants et évolutions de la Cité des Légataires (indice 0 : rien), emplacements de l'Arche et des autres, types de tourelles (indices d'unités) */
   mods: ModDef[]; arkSlots: ModSlot[]; unitSlots: ModSlot[]; moduleSlots: ModSlot[]; oneSlot: ModSlot; turretKinds: number[];
   /** emplacements du chariot bouclier (émetteur, accumulateurs, régénérateurs) */
   shieldSlots?: ModSlot[];
@@ -135,6 +135,8 @@ export interface GameData {
   shopSlots?: ModSlot[];
   /** emplacements du Gardian : ceux d'une unité de combat, plus ses épaules (une arme en plus) */
   herderSlots?: ModSlot[];
+  /** emplacements des évolutions de la Cité des Légataires (défense, capteurs, structure) */
+  citeSlots?: ModSlot[];
   /** rayon de l'Arche selon ses tronçons (0 à 3) */
   arkRadii: number[];
   missileCost: [number, number][]; interceptorCost: [number, number][];
