@@ -1,16 +1,11 @@
 // Ce que prend le cadre de sélection (game/clientSelection.ts, `boxSelect`) parmi nos unités qu'il couvre. Logique
-// pure, testée sous Node (test/boxPick.test.ts).
+// pure, testée sous Node (test/boxPick.test.ts). Unités de l'économie : `isCivilian` (quickSelect.ts).
 import type { UnitDef } from "@supreme/shared";
-import { isWorker } from "./quickSelect.ts";
+import { isCivilian } from "./quickSelect.ts";
 
 /** Ne reçoit pas d'ordres : œufs et chrysalides de la Souche, tourelles et remorques d'Arche, voitures des trains blindés. */
 export function isInert(u: UnitDef): boolean {
   return !!(u.egg || u.chrysalis || u.turret || u.car || u.rail);
-}
-
-/** Unité de l'économie : ouvrier (ingénieur, semeur) ou chariot de convoi des Transhumants (navettes de leurs soutes). */
-export function isCivilian(u: UnitDef): boolean {
-  return isWorker(u) || u.key === "t_cart";
 }
 
 /** Unité de combat : armée, ni de l'économie, ni commandant, ni inerte. */
