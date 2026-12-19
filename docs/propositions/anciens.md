@@ -298,11 +298,13 @@ Les mécaniques demandées qui ne sont pas dans la version réduite :
   - Équilibre des curseurs : à mesurer avec des duels automatiques une fois un bot écrit.
 - **Taille : grosse.** Étapes proposées :
   1. Race, cité posée, masse, énergie, collecteurs, hangars, Collecteur et Pointe. Réalisée le 19 décembre 2026 (voir « Anciens » dans docs/spec/races.md).
-  2. Curseurs, bulle, tourelles, lien.
-  3. Vol, pose sur l'eau. Le vol est réalisé le 19 décembre 2026 dans une forme simple : bouton « Déployer », sol qui tremble 10 s, 30 E par seconde de vol, demi-vitesse réserve vide. La pose sur l'eau reste à faire.
-  4. Croissance et modèle par dalles. Une première forme est réalisée le 19 décembre 2026 : six extensions achetées comme des évolutions (hangars, défense, savoir), une dalle au bout d'une branche par palier, dans l'ordre 0, 3, 1, 4, 2, 5. Les rameaux et la croissance en boucle restent à faire.
-  5. Recherche, artefacts, EPPZ, les autres unités.
-  6. Interface complète, équilibrage.
+  2. Curseurs, bulle, tourelles, lien. Réalisée le 19 décembre 2026.
+  3. Vol, pose sur l'eau. Réalisée le 19 décembre 2026 (bouton « Déployer », sol qui tremble 10 s, 30 E par seconde de vol, demi-vitesse réserve vide ; hangars posés tout en terre ou tout en eau).
+  4. Croissance et modèle par dalles. Réalisée le 19 décembre 2026 : 18 stades en trois cercles, lancés un par un ou en boucle. Les rameaux restent à faire.
+  5. Recherche, artefacts, EPPZ, les autres unités. Réalisée le 19 décembre 2026, avec en plus le lot suivant : immersion, anneaux, voile, aiguilles, décharge, satellite de veille et frappe orbitale.
+  6. Interface complète, équilibrage. L'interface est faite ; l'équilibrage attend le bot.
+
+État au 19 décembre 2026 : tout est réalisé sauf les rameaux (stades 19 à 60, vaisseau amiral), le bot et l'équilibrage. Les règles réalisées sont dans « Anciens », [docs/spec/races.md](../spec/races.md), qui fait foi quand elle diffère de ce document (par exemple : la frappe orbitale reprend le tir orbital des Industriels, 6 000 dégâts sur 6 cases).
 
 ## Points à confirmer
 
