@@ -1,6 +1,8 @@
 // Fiche de la Cité des Anciens : ce que la simulation en dit (sim/src/legataires.rs, `info`) et les calculs des
 // curseurs d'énergie, sortis du composant pour être testés dans Node (ui/CitePanel.svelte les affiche).
 
+import { RACE_LEGAT } from "@supreme/shared";
+
 /** Fiche de la Cité (JSON de `legataires::info`). */
 export interface CiteInfo {
   masse: number;
@@ -101,4 +103,11 @@ export const QUARTERS = ["hangars", "défense", "savoir"] as const;
 /** Amélioration (indice dans `d.mods`) du stade `n`, -1 s'il n'y en a pas. */
 export function stageMod(mods: readonly { key: string }[], n: number): number {
   return mods.findIndex((m) => m.key === `cite_ext${n}`);
+}
+
+/** Raison pour laquelle une unité ne peut pas encore entrer en file faute de niveau : usine des Industriels, ou
+ * dalles de hangars de la Cité pour les Anciens (le niveau des hangars est leur nombre de dalles). */
+export function levelLock(u: { flevel?: number; race: number }): string {
+  const n = u.flevel ?? 0;
+  return u.race === RACE_LEGAT ? `${n} dalles de hangars requises : faites grandir la Cité` : `Usine de niveau ${n + 1} requise : améliorez l'usine`;
 }

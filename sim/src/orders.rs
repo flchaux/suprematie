@@ -461,6 +461,11 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             if delta > 0 && bb.level < crate::data::factory_level_needed(kind as u16) {
                 return;
             }
+            // hangars des Anciens : les grandes unités attendent des dalles de hangars (croissance de la Cité)
+            if delta > 0 && crate::legataires::dock_level(w, b).is_some_and(|n| n < crate::legataires::hangars_needed(kind as u16)) {
+                return;
+            }
+            let bb = &w.buildings[b];
             let front_before = bb.queue.first().map(|q| q.0);
             // Arches : ARKS_MAX au plus par joueur, celles en jeu et celles en file comprises
             let delta = if kind as u16 == crate::data::U_ARK && delta > 0 { delta.min(crate::transhumants::ARKS_MAX as i32 - crate::transhumants::arks_planned(w, p) as i32).max(0) } else { delta };

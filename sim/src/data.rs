@@ -476,7 +476,7 @@ macro_rules! w {
     };
 }
 
-pub const WEAPONS: [WeaponDef; 173] = [
+pub const WEAPONS: [WeaponDef; 177] = [
     w!(90, 22, 20, Bullet, 40, 0, M_SURF),                              // 0 canon du commandant
     w!(220, 26, 20, Plasma, 40, 256, M_SURF),                           // 1 canon renforcé
     w!(14, 14, 20, Blaster, 35, 0, M_SURF),                             // 2 robot de ligne
@@ -676,6 +676,11 @@ pub const WEAPONS: [WeaponDef; 173] = [
     // sulfateuse de la batterie rotative (bras droit), lente au départ, 8 fois plus rapide une fois lancée (4 s de tir)
     w!(32, 28, 66, Laser, 0, 128, M_SURF, sustain: 50),                 // 171 colosse : laser de la lance (2,5 s)
     w!(55, 26, 16, Bullet, 50, 0, M_SURF, spin: 80),                    // 172 colosse : sulfateuse (0,8 s, puis 0,1 s)
+    // Anciens (voir legataires.rs) : armes de leurs unités
+    w!(10, 14, 16, Blaster, 45, 0, M_SURF),                             // 173 Arpenteur : émetteur léger
+    w!(70, 20, 24, Plasma, 40, 128, M_SURF),                            // 174 Égide : canon à plasma
+    w!(55, 22, 20, Blaster, 60, 0, M_SURF, salvo: 2),                   // 175 Lame : canons jumelés (110 dégâts/s)
+    w!(15, 30, 40, Laser, 0, 96, M_SURF, sustain: 40, prefer_buildings: true), // 176 Prisme : rayon continu (300 dégâts/s)
 ];
 /// Armes du colosse : laser de la lance, sulfateuse à lancée.
 pub const W_COLOSSUS_LASER: u8 = 171;
@@ -1173,6 +1178,12 @@ pub const U_L_NAVETTE: u16 = 138;
 /// La Cité en vol (Anciens) : la même unité que `U_CITE`, qui change de sorte en décollant et en se posant (voir
 /// legataires.rs). Volante : seuls l'antiaérien et les avions la touchent ; elle passe au-dessus de tout.
 pub const U_CITE_VOL: u16 = 139;
+/// Anciens : Arpenteur (au sol, prend les EPPZ, se camoufle à l'arrêt), Égide (marcheur à bulle), Lame (vaisseau
+/// d'attaque au sol), Prisme (grand vaisseau à rayon).
+pub const U_L_ARPENTEUR: u16 = 140;
+pub const U_L_EGIDE: u16 = 141;
+pub const U_L_LAME: u16 = 142;
+pub const U_L_PRISME: u16 = 143;
 
 // ---------- Bâtiments ----------
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1839,7 +1850,7 @@ pub const JAM_RADIUS: i32 = 12;
 /// intercepteurs embarqués au plus par porte-avions
 pub const CARRIER_WING: u16 = 6;
 
-pub static UNITS: [UnitDef; 140] = [
+pub static UNITS: [UnitDef; 144] = [
     UnitDef { key: "commander", name: "Robot de commandement", hp: 12000, speed: 34, radius: 180, weapons: &[0], vision: 26, factory: FactoryKind::None, build_power: 20, drones: 4, supply: 30, hold: 100, tier: 0, commander: true, ..UD },
     UnitDef { key: "eng1", name: "Drone ingénieur", layer: Layer::Hover, hp: 300, speed: 40, radius: 100, cost: &[(IRON_PLATE, 6), (GEAR, 2), (CIRCUIT, 2)], build: 6, tech: 2, build_power: 10, drones: 2, supply: 25, hold: 40, altitude: 160, ..UD },
     UnitDef { key: "eng3", name: "Drone ingénieur avancé", layer: Layer::Hover, hp: 700, speed: 45, radius: 110, cost: &[(STEEL, 5), (CIRCUIT, 4), (ENGINE, 2)], build: 10, tech: 10, build_power: 25, drones: 3, supply: 35, hold: 80, tier: 3, altitude: 170, ..UD },
@@ -2035,6 +2046,13 @@ pub static UNITS: [UnitDef; 140] = [
     UnitDef { key: "l_pointe", name: "Pointe", layer: Layer::Air, hp: 500, speed: 120, radius: 140, weapons: &[15, 2], vision: 22, cost: &[(MASSE, 45), (ENERGIE, 60)], build: 12, factory: FactoryKind::Air, shield_hp: 250, tier: 1, tech: T_L_POINTES, altitude: 2816, race: RACE_LEGAT, ..UD },
     UnitDef { key: "l_navette", name: "Navette de recherche", layer: Layer::Air, hp: 700, speed: 90, radius: 170, vision: 30, radar: 36, cost: &[(MASSE, 40), (ENERGIE, 90)], build: 16, factory: FactoryKind::Air, tier: 1, altitude: 2304, race: RACE_LEGAT, ..UD },
     UnitDef { key: "cite_vol", name: "Cité en vol", layer: Layer::Air, hp: 12000, speed: 20, radius: 768, weapons: &[35, 34], vision: 32, radar: 40, factory: FactoryKind::None, build: 1, shield_r: 6, shield_hp: 4000, tier: 0, commander: true, altitude: 1536, race: RACE_LEGAT, ..UD },
+    // Anciens : unités des hangars (FactoryKind::Air pour toutes : les hangars de la Cité fabriquent aussi celles du sol),
+    // bouclier personnel rechargé dans le lien (legataires/lien.rs) ; la Lame demande deux dalles de hangars, le
+    // Prisme quatre (legataires::hangars_needed)
+    UnitDef { key: "l_arpenteur", name: "Arpenteur", layer: Layer::Land, hp: 400, speed: 75, radius: 110, weapons: &[173], vision: 24, cost: &[(MASSE, 30), (ENERGIE, 30)], build: 10, factory: FactoryKind::Air, shield_hp: 200, tier: 1, race: RACE_LEGAT, ..UD },
+    UnitDef { key: "l_egide", name: "Égide", layer: Layer::Land, hp: 1800, speed: 50, radius: 220, weapons: &[174], vision: 24, cost: &[(MASSE, 110), (ENERGIE, 120)], build: 25, factory: FactoryKind::Air, shield_r: 4, shield_hp: 1500, tier: 2, tech: T_L_EGIDES, race: RACE_LEGAT, ..UD },
+    UnitDef { key: "l_lame", name: "Lame", layer: Layer::Air, hp: 2400, speed: 100, radius: 230, weapons: &[175], vision: 26, cost: &[(MASSE, 220), (ENERGIE, 300)], build: 35, factory: FactoryKind::Air, shield_hp: 1200, tier: 3, tech: T_L_LAMES, altitude: 2816, race: RACE_LEGAT, ..UD },
+    UnitDef { key: "l_prisme", name: "Prisme", layer: Layer::Air, hp: 9000, speed: 55, radius: 420, weapons: &[176], vision: 32, radar: 40, cost: &[(MASSE, 1100), (ENERGIE, 1800)], build: 90, factory: FactoryKind::Air, shield_hp: 5000, tier: 5, tech: T_L_PRISMES, altitude: 3328, race: RACE_LEGAT, ..UD },
 ];
 
 /// Vitesse d'une unité en sous-unités par tick.
@@ -2220,7 +2238,7 @@ pub fn data_json() -> String {
             morph.map_or(-1, |t| t as i32),
             morph.map_or(0, crate::metamorphose::level),
             morph.map_or(0, crate::metamorphose::duration),
-            factory_level_needed(i as u16),
+            if u.race == RACE_LEGAT { crate::legataires::hangars_needed(i as u16) } else { factory_level_needed(i as u16) },
             crate::trains::is_rail_car(i as u16),
             crate::eau::thirst_of(i as u16),
             crate::familles::unit_category(i as u16) as u8,

@@ -142,7 +142,7 @@ fn vis_at(w: &World, team: usize, x: i32, y: i32) -> u8 {
 /// Transhumants à l'arrêt sous son filet, mine enfouie, ou toute unité dans un nuage de fumigènes.
 #[inline]
 pub fn cloaked(w: &World, s: usize) -> bool {
-    (w.units.kind[s] == U_COMMANDO && w.units.cold[s].reveal == 0) || crate::essaim::buried(w, s) || crate::ameliorations::hidden(w, s) || crate::mine::armed(w, s) || crate::guerilla::in_smoke(w, s)
+    (w.units.kind[s] == U_COMMANDO && w.units.cold[s].reveal == 0) || crate::legataires::camouflaged(w, s) || crate::essaim::buried(w, s) || crate::ameliorations::hidden(w, s) || crate::mine::armed(w, s) || crate::guerilla::in_smoke(w, s)
 }
 
 /// Bâtiment caché à l'équipe `team` : balise sismique ennemie (enfouie) qu'aucune vraie détection de l'équipe ne
@@ -737,8 +737,8 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
                 mult = mult * crate::chimere::weapon_pct(w, s, wi) / 100;
             }
             let me = w.unit_id(s);
-            if kind == U_COMMANDO {
-                // le tir trahit le commando pendant 5 s
+            if kind == U_COMMANDO || kind == U_L_ARPENTEUR {
+                // le tir trahit le commando (et l'Arpenteur des Anciens) pendant 5 s
                 w.units.cold[s].reveal = 100;
             } else if crate::ameliorations::has_net(w, s) {
                 w.units.cold[s].reveal = crate::ameliorations::NET_FIRED;

@@ -172,6 +172,32 @@ pub fn stage(w: &World, p: u8) -> i32 {
     w.players.get(p as usize).and_then(|pl| w.unit(pl.commander)).filter(|&s| is_cite(w.units.kind[s])).map_or(0, |s| stage_of(w.units.cold[s].mods))
 }
 
+/// Dalles de hangars qu'une unité des Anciens demande pour sortir des hangars : aucune jusqu'au palier 2, deux aux
+/// paliers 3 et 4, quatre au palier 5, six au-delà.
+pub fn hangars_needed(kind: u16) -> u8 {
+    let d = udef(kind);
+    if d.race != RACE_LEGAT {
+        return 0;
+    }
+    match d.tier {
+        0..=2 => 0,
+        3 | 4 => 2,
+        5 => 4,
+        _ => 6,
+    }
+}
+
+/// Dalles de hangars de la Cité dont `b` est l'emprise (None : un autre bâtiment).
+pub fn dock_level(w: &World, b: usize) -> Option<u8> {
+    let bb = &w.buildings[b];
+    (bb.kind == B_CITE_DOCK).then(|| quarters(stage(w, bb.owner)).0 as u8)
+}
+
+/// Arpenteur camouflé : à l'arrêt (sans ordre) et sans avoir tiré depuis peu, aucun ennemi ne le voit sans détection.
+pub fn camouflaged(w: &World, s: usize) -> bool {
+    w.units.kind[s] == U_L_ARPENTEUR && w.units.cold[s].reveal == 0 && w.units.cold[s].orders.is_empty()
+}
+
 /// Points de vie de la Cité (‰) : 1 500 de plus par dalle d'extension.
 pub fn hp_mult(w: &World, p: u8, kind: u16) -> i32 {
     if is_cite(kind) {

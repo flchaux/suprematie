@@ -1,6 +1,6 @@
 // Curseurs d'énergie de la Cité des Anciens (game/cite.ts).
 import { describe, expect, it } from "vitest";
-import { moveCursor, presetOf, PRESETS } from "../src/game/cite.ts";
+import { levelLock, moveCursor, presetOf, PRESETS } from "../src/game/cite.ts";
 import * as Ord from "@supreme/shared/orders.ts";
 import { O, CITE_ACT } from "@supreme/shared";
 
@@ -26,5 +26,12 @@ describe("curseurs de la Cité", () => {
   it("l'ordre de la Cité porte l'action et quatre nombres", () => {
     expect(Ord.cite(CITE_ACT.CURSORS, [700, 200, 50, 50])).toEqual([O.CITE, 0, 700, 200, 50, 50]);
     expect(Ord.cite(CITE_ACT.MODE, [1])).toEqual([O.CITE, 1, 1, 0, 0, 0]);
+  });
+});
+
+describe("verrou de niveau des unités", () => {
+  it("les Anciens attendent des dalles de hangars, les Industriels un niveau d'usine", () => {
+    expect(levelLock({ flevel: 2, race: 3 })).toBe("2 dalles de hangars requises : faites grandir la Cité");
+    expect(levelLock({ flevel: 1, race: 0 })).toBe("Usine de niveau 2 requise : améliorez l'usine");
   });
 });

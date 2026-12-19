@@ -11,6 +11,7 @@
 // passerelle et d'une dalle au bout d'une branche par palier.
 // Repère : +x à droite, +y en haut, +z vers l'avant ; le jeu met chaque modèle à la taille de son unité ou de son emprise.
 import type { Model, Part } from "./types.ts";
+import { LEGAT_COMBAT_MODELS } from "./legataires_unites.ts";
 
 /** Pièce posée sur +z, répétée en tournant autour de l'axe du modèle (six branches : une par côté du cœur). */
 const autour = (p: Part, count = 6, start = 30): Part => ({ ...p, repeat: { count, turn: 360 / count, start } });
@@ -420,5 +421,5 @@ const hangars: Model = {
   exits: [[[0, 0.2, 0], [0, 0.2, 1.6]]],
 };
 
-export const LEGAT_UNIT_MODELS: Record<string, Model> = { cite, cite_vol: cite, l_collector: collecteur, l_pointe: pointe, l_navette: navette };
+export const LEGAT_UNIT_MODELS: Record<string, Model> = { cite, cite_vol: cite, l_collector: collecteur, l_pointe: pointe, l_navette: navette, ...LEGAT_COMBAT_MODELS };
 export const LEGAT_BUILDING_MODELS: Record<string, Model> = { cite_dock: hangars };

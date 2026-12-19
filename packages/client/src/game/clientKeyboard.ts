@@ -13,6 +13,7 @@ import { keymap, kb, keysChanged } from "./keys.svelte.ts";
 import { groupKey, digitOf, isModifierCode, actionDef } from "./keymap.ts";
 import { buildCats, workshopUnitKinds } from "./catalog.ts";
 import { visibleKinds } from "./shopTabs.ts";
+import { levelLock } from "./cite.ts";
 import { plans } from "./plans.svelte.ts";
 import { escapeAction } from "./gameMenu.ts";
 import { isTextField, syncModifiers, type FocusLike } from "./heldKeys.ts";
@@ -350,10 +351,10 @@ function queueSlot(c: GameClient, slot: number, delta: number): void {
     sfx.error();
     return;
   }
-  // usine des Industriels : niveau d'usine exigé par l'unité (la fiche du bâtiment donne son niveau)
+  // usine des Industriels (ou hangars des Anciens) : niveau d'usine exigé par l'unité (la fiche du bâtiment donne son niveau)
   const level = (ui.buildingInfo as { level?: number } | null)?.level ?? 0;
   if (delta > 0 && (u.flevel ?? 0) > level) {
-    pushMessage(`${u.name} : usine de niveau ${(u.flevel ?? 0) + 1} requise (améliorez l'usine)`, "alert");
+    pushMessage(`${u.name}. ${levelLock(u)}.`, "alert");
     sfx.error();
     return;
   }

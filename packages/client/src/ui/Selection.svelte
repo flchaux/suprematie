@@ -13,6 +13,7 @@
   import Cost from "./Cost.svelte";
   import Upgrades from "./Upgrades.svelte";
   import CitePanel from "./CitePanel.svelte";
+  import { levelLock } from "../game/cite.ts";
   import KitPanel from "./KitPanel.svelte";
   import Hulks from "./Hulks.svelte";
   import { hasKits, kitsOf } from "../game/kits.ts";
@@ -834,7 +835,7 @@
               {@const nq = queuedInTier(d, info.queue, t)}
               {@const open = factoryKinds.some((i) => d.units[i].tier === t && hasTechUI(d.units[i].tech) && (d.units[i].flevel ?? 0) <= (info.level ?? 0))}
               {@const pack = d.items[PACK1 + t - 1]}
-              <button class="icon-btn small" class:on={tierTab === t} class:shut={!open} role="tab" aria-selected={tierTab === t} title={open ? `Unités du palier ${t}` : `Unités du palier ${t} : aucune encore ouverte (recherche ou niveau d'usine)`} onclick={() => (ui.tierTab[bdef.factory] = t)}>{#if pack && sprite("items", pack.key)}<img class="tico" src={sprite("items", pack.key)} alt="" width="14" height="14" />{/if} Palier {t}{#if nq}<span class="tq num" title="{nq} en file">{nq}</span>{/if}</button>
+              <button class="icon-btn small" class:on={tierTab === t} class:shut={!open} role="tab" aria-selected={tierTab === t} title={open ? `Unités du palier ${t}` : `Unités du palier ${t} : aucune encore ouverte (recherche, niveau d'usine ou dalles de hangars)`} onclick={() => (ui.tierTab[bdef.factory] = t)}>{#if pack && sprite("items", pack.key)}<img class="tico" src={sprite("items", pack.key)} alt="" width="14" height="14" />{/if} Palier {t}{#if nq}<span class="tq num" title="{nq} en file">{nq}</span>{/if}</button>
             {/each}
             {#each UNIT_TABS.filter((t) => unitTabList.includes(t.key)) as t (t.key)}
               {@const on = shopTab === "prod" && unitTab === t.key}
@@ -883,7 +884,7 @@
                 {#if !ok}<span class="lk"><Icon name="lock" size={12} /></span>{/if}
                 {#if hk}<span class="hk key">{hk}</span>{/if}
               </button>
-              <div class="tt"><b>{u.name}</b><br />{#if UNIT_DESCS[u.key]}<span class="udesc">{UNIT_DESCS[u.key]}</span>{/if}{@render matchup(i)}{#if !hasTechUI(u.tech)}<span class="bad"><Icon name="lock" size={12} /> Recherche : {d.techs[u.tech].name}</span><br />{/if}{#if lowLevel}<span class="bad"><Icon name="lock" size={12} /> Usine de niveau {(u.flevel ?? 0) + 1} requise : améliorez l'usine</span><br />{/if}{#if hasTechUI(u.tech) && arkFull}<span class="bad"><Icon name="lock" size={12} /> {info.transh.arks[2]} Arches au plus : {info.transh.arks[0]} en jeu, {info.transh.arks[1] - info.transh.arks[0]} en file</span><br />{/if}
+              <div class="tt"><b>{u.name}</b><br />{#if UNIT_DESCS[u.key]}<span class="udesc">{UNIT_DESCS[u.key]}</span>{/if}{@render matchup(i)}{#if !hasTechUI(u.tech)}<span class="bad"><Icon name="lock" size={12} /> Recherche : {d.techs[u.tech].name}</span><br />{/if}{#if lowLevel}<span class="bad"><Icon name="lock" size={12} /> {levelLock(u)}</span><br />{/if}{#if hasTechUI(u.tech) && arkFull}<span class="bad"><Icon name="lock" size={12} /> {info.transh.arks[2]} Arches au plus : {info.transh.arks[0]} en jeu, {info.transh.arks[1] - info.transh.arks[0]} en file</span><br />{/if}
                 <span class="num">PV {u.hp} · {(u.speed / 10).toFixed(1)} c/s · {u.litter ? `éclosion en ${10 + 2 * u.build} s` : `${u.build} s`}</span><br />
                 {#if u.litter}<span class="good">Portée de {u.litter} œufs{brood ? `, ${brood.max} portées à la fois` : ""}</span><br /><span class="dim">La portée, en tout :</span> <Cost cost={u.cost.map(([it, n]): [number, number] => [it, n * u.litter])} have={info.souche ? upgHave : undefined} />{:else}<Cost cost={u.cost} have={(bdef.race ?? 0) === 0 ? info.reach : undefined} />{/if}</div>
             </div>

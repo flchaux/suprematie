@@ -1,0 +1,151 @@
+// Les Anciens (voir docs/propositions/anciens.md) : leurs unités de combat. Même style que legataires.ts : métal gris
+// très clair poli, verre miroir, filets lumineux cyan, la couleur du joueur en liseré. Aucune roue, aucune chenille,
+// aucune aile : tout flotte par antigravité, au ras du sol pour l'Arpenteur et l'Égide, en altitude pour la Lame et le
+// Prisme. Repère : +x à droite, +y en haut, +z vers l'avant.
+import type { Model, Part } from "./types.ts";
+
+/** Pièce répétée `count` fois en tournant autour de l'axe du modèle. */
+const autour = (p: Part, count: number, start = 0): Part => ({ ...p, repeat: { count, turn: 360 / count, start } });
+
+/**
+ * L'Arpenteur : éclaireur au sol, fin traîneau flottant à un pilote. Coque basse en goutte, verrière, deux patins
+ * lumineux d'antigravité, un mât de capteurs, un petit canon sur tourelle.
+ */
+const arpenteur: Model = {
+  skin: "legat",
+  parts: [
+    { shape: "loft", sides: 16, color: "light", sections: [[-0.9, 0.2, 0.1, 0.42], [-0.6, 0.34, 0.15, 0.44], [0.1, 0.36, 0.16, 0.45], [0.6, 0.24, 0.11, 0.43], [0.95, 0.06, 0.04, 0.4]] },
+    { shape: "loft", sides: 12, color: "steel", sections: [[-0.85, 0.14, 0.05, 0.3], [0, 0.26, 0.07, 0.3], [0.7, 0.1, 0.04, 0.31]] },
+    // verrière du pilote et liseré du joueur
+    { shape: "sphere", radius: 1, detail: 2, pos: [0, 0.6, 0.15], scale: [0.16, 0.1, 0.36], color: "vitre" },
+    { shape: "box", size: [0.025, 0.02, 0.7], pos: [0.3, 0.5, -0.1], rot: [0, -6, 0], color: "faction", mirror: true },
+    { shape: "box", size: [0.015, 0.012, 0.8], pos: [0.34, 0.44, -0.05], rot: [0, -6, 0], color: "glow", fine: true, mirror: true },
+    // patins d'antigravité sous les flancs
+    { shape: "capsule", radius: 0.06, height: 1.3, pos: [0.3, 0.2, -0.05], rot: [90, 0, 0], color: "steel", mirror: true },
+    { shape: "box", size: [0.06, 0.012, 1.1], pos: [0.3, 0.135, -0.05], color: "glow", mirror: true },
+    { shape: "box", size: [0.08, 0.1, 0.06], pos: [0.22, 0.3, 0.3], color: "steel", mirror: true },
+    { shape: "box", size: [0.08, 0.1, 0.06], pos: [0.22, 0.3, -0.45], color: "steel", mirror: true },
+    // mât de capteurs à l'arrière
+    { shape: "cylinder", sides: 6, radius: 0.015, height: 0.4, pos: [0, 0.75, -0.6], color: "steel", fine: true },
+    { shape: "sphere", radius: 0.04, detail: 1, pos: [0, 0.96, -0.6], color: "glow", fine: true },
+    { shape: "torus", sides: 16, radius: 0.09, tube: 0.01, pos: [0, 0.86, -0.6], color: "glow", fine: true },
+    // petit canon sur tourelle basse
+    { shape: "cylinder", sides: 12, radius: 0.13, height: 0.06, pos: [0, 0.6, -0.3], color: "steel", pivot: "tourelle" },
+    { shape: "cylinder", sides: 8, radius: 0.025, height: 0.42, pos: [0, 0.64, -0.05], rot: [90, 0, 0], color: "light", parent: "tourelle" },
+    { shape: "cylinder", sides: 8, radius: 0.03, height: 0.03, pos: [0, 0.64, 0.17], rot: [90, 0, 0], color: "glow", parent: "tourelle" },
+  ],
+};
+
+/**
+ * L'Égide : bouclier mobile au sol, plate-forme hexagonale flottante. Au centre, un dôme émetteur entouré de trois
+ * anneaux qui projettent la bulle ; à l'avant, un canon à plasma court.
+ */
+const egide: Model = {
+  skin: "legat",
+  parts: [
+    // plate-forme hexagonale épaisse, bord chanfreiné, dessous lumineux
+    { shape: "cylinder", sides: 6, radius: 0.95, radiusTop: 0.82, height: 0.3, bevel: 0.04, pos: [0, 0.4, 0], rot: [0, 30, 0], color: "light" },
+    { shape: "cylinder", sides: 6, radius: 0.8, radiusTop: 0.95, height: 0.1, pos: [0, 0.2, 0], rot: [0, 30, 0], color: "steel" },
+    { shape: "torus", sides: 6, radius: 0.72, tube: 0.025, pos: [0, 0.15, 0], rot: [0, 30, 0], color: "glow" },
+    autour({ shape: "cylinder", sides: 12, radius: 0.16, height: 0.04, pos: [0, 0.14, 0.58], color: "glow" }, 3, 60),
+    // liseré du joueur et vitrages sur les six pans
+    { shape: "torus", sides: 6, radius: 0.86, tube: 0.025, pos: [0, 0.46, 0], rot: [0, 30, 0], color: "faction" },
+    autour({ shape: "box", size: [0.5, 0.08, 0.02], pos: [0, 0.4, 0.9], rot: [-12, 0, 0], color: "vitre" }, 6, 0),
+    autour({ shape: "box", size: [0.4, 0.015, 0.02], pos: [0, 0.4, 0.915], rot: [-12, 0, 0], color: "glow", fine: true }, 6, 0),
+    // dôme émetteur, trois anneaux de projection, trois pylônes qui les portent
+    { shape: "lathe", sides: 24, pos: [0, 0.55, 0], color: "steel", profile: [[0.42, 0], [0.4, 0.08], [0.3, 0.16], [0.15, 0.2], [0, 0.21]] },
+    { shape: "sphere", radius: 0.24, detail: 2, pos: [0, 0.78, 0], scale: [1, 0.8, 1], color: "vitre" },
+    { shape: "sphere", radius: 0.1, detail: 1, pos: [0, 0.8, 0], color: "glow" },
+    { shape: "torus", sides: 32, radius: 0.55, tube: 0.03, tubeSides: 8, pos: [0, 0.9, 0], color: "light" },
+    { shape: "torus", sides: 32, radius: 0.55, tube: 0.012, pos: [0, 0.86, 0], color: "glow" },
+    { shape: "torus", sides: 32, radius: 0.4, tube: 0.02, pos: [0, 1.05, 0], color: "light" },
+    { shape: "torus", sides: 32, radius: 0.26, tube: 0.015, pos: [0, 1.17, 0], color: "glow" },
+    autour({ shape: "box", size: [0.04, 0.5, 0.04], pos: [0, 0.85, 0.5], rot: [-15, 0, 0], color: "steel" }, 3, 0),
+    // canon à plasma à l'avant, sur tourelle
+    { shape: "cylinder", sides: 12, radius: 0.2, height: 0.1, pos: [0, 0.6, 0.55], color: "steel", pivot: "tourelle" },
+    { shape: "loft", sides: 10, color: "light", sections: [[0.45, 0.1, 0.08, 0.66], [0.75, 0.09, 0.07, 0.66], [1.0, 0.06, 0.05, 0.66]], parent: "tourelle" },
+    { shape: "torus", sides: 16, radius: 0.07, tube: 0.015, pos: [0, 0.66, 0.9], rot: [90, 0, 0], color: "glow", parent: "tourelle" },
+    { shape: "sphere", radius: 0.045, detail: 1, pos: [0, 0.66, 1.0], color: "glow", parent: "tourelle" },
+  ],
+};
+
+/**
+ * La Lame : vaisseau d'attaque. Coque longue et plate en lame, deux longues ailettes de coque parallèles qui ne
+ * portent rien (ce ne sont pas des ailes), un grand anneau d'antigravité au tiers arrière, deux canons sous le nez.
+ */
+const lame: Model = {
+  skin: "legat",
+  parts: [
+    // coque centrale en lame
+    { shape: "loft", sides: 16, color: "light", sections: [[-1.3, 0.22, 0.1, 0.5], [-1.0, 0.34, 0.15, 0.5], [-0.2, 0.36, 0.16, 0.5], [0.6, 0.24, 0.12, 0.5], [1.3, 0.08, 0.05, 0.48], [1.7, 0, 0, 0.47]] },
+    { shape: "loft", sides: 12, color: "steel", sections: [[-1.25, 0.18, 0.05, 0.38], [-0.3, 0.28, 0.08, 0.37], [0.8, 0.14, 0.05, 0.38], [1.3, 0, 0, 0.4]] },
+    // deux coques latérales fines, reliées par des nervures
+    { shape: "loft", sides: 10, color: "light", sections: [[-1.1, 0.05, 0.05, 0.5], [-0.6, 0.08, 0.07, 0.5], [0.4, 0.07, 0.06, 0.5], [1.0, 0.02, 0.02, 0.5]], pos: [0.62, 0, 0], mirror: true },
+    { shape: "box", size: [0.012, 0.015, 1.4], pos: [0.62, 0.57, -0.1], color: "glow", fine: true, mirror: true },
+    { shape: "box", size: [0.5, 0.04, 0.12], pos: [0.4, 0.5, 0.2], color: "steel", mirror: true },
+    { shape: "box", size: [0.5, 0.04, 0.12], pos: [0.4, 0.5, -0.6], color: "steel", mirror: true },
+    // verrière et liseré du joueur
+    { shape: "sphere", radius: 1, detail: 2, pos: [0, 0.65, 0.4], scale: [0.14, 0.07, 0.4], color: "vitre" },
+    { shape: "box", size: [0.04, 0.02, 1.2], pos: [0, 0.665, -0.5], color: "faction" },
+    { shape: "box", size: [0.015, 0.012, 1.4], pos: [0.24, 0.58, -0.1], rot: [0, -4, 0], color: "glow", fine: true, mirror: true },
+    // vitrages de flanc
+    { shape: "box", size: [0.02, 0.05, 0.5], pos: [0.34, 0.52, -0.3], color: "vitre", mirror: true },
+    // grand anneau d'antigravité
+    { shape: "torus", sides: 40, radius: 0.85, tube: 0.05, tubeSides: 8, pos: [0, 0.5, -0.75], color: "light" },
+    { shape: "torus", sides: 40, radius: 0.85, tube: 0.022, pos: [0, 0.45, -0.75], color: "glow" },
+    { shape: "torus", sides: 40, radius: 0.78, tube: 0.01, pos: [0, 0.55, -0.75], color: "faction", fine: true },
+    // émetteurs sous la coque et disque arrière
+    { shape: "cylinder", sides: 16, radius: 0.22, height: 0.03, pos: [0, 0.33, -0.4], color: "glow" },
+    { shape: "cylinder", sides: 16, radius: 0.15, height: 0.03, pos: [0, 0.36, 0.5], color: "glow" },
+    { shape: "cylinder", sides: 16, radius: 0.2, height: 0.04, pos: [0, 0.5, -1.3], rot: [90, 0, 0], color: "glow" },
+    // deux canons jumelés sous le nez
+    { shape: "cylinder", sides: 8, radius: 0.035, height: 0.7, pos: [0.13, 0.38, 0.95], rot: [90, 0, 0], color: "steel", mirror: true },
+    { shape: "sphere", radius: 0.04, detail: 1, pos: [0.13, 0.38, 1.3], color: "glow", mirror: true },
+  ],
+  muzzles: { "0": [[0.13, 0.38, 1.32], [-0.13, 0.38, 1.32]] },
+};
+
+/**
+ * Le Prisme : vaisseau capital. Long cristal hexagonal de verre serti dans une armature claire, trois anneaux
+ * d'antigravité à l'arrière, une lentille à l'avant d'où part son rayon continu.
+ */
+const prisme: Model = {
+  skin: "legat",
+  parts: [
+    // armature : coque hexagonale allongée, en deux pièces chanfreinées autour du cristal
+    { shape: "loft", sides: 6, round: 2, color: "light", sections: [[-1.6, 0.3, 0.22, 0.6], [-1.3, 0.5, 0.36, 0.6], [0.4, 0.55, 0.4, 0.6], [1.2, 0.38, 0.28, 0.6], [1.6, 0.2, 0.15, 0.6]] },
+    { shape: "loft", sides: 6, round: 2, color: "steel", sections: [[-1.55, 0.26, 0.24, 0.52], [-1.2, 0.46, 0.38, 0.52], [0.5, 0.5, 0.42, 0.52], [1.25, 0.34, 0.3, 0.52]] },
+    // cristal central, apparent sur le dessus et les flancs
+    { shape: "loft", sides: 6, round: 2, color: "vitre", sections: [[-1.2, 0.12, 0.1, 0.98], [-0.8, 0.3, 0.12, 1.0], [0.6, 0.3, 0.12, 1.0], [1.15, 0.1, 0.06, 0.92]] },
+    { shape: "box", size: [0.02, 0.16, 1.6], pos: [0.56, 0.66, -0.1], color: "vitre", mirror: true },
+    { shape: "box", size: [0.015, 0.02, 1.5], pos: [0.565, 0.6, -0.1], color: "glow", fine: true, mirror: true },
+    { shape: "box", size: [0.015, 0.02, 1.5], pos: [0.565, 0.72, -0.1], color: "glow", fine: true, mirror: true },
+    // fenêtres allumées le long du cristal
+    { shape: "box", size: [0.04, 0.02, 0.08], pos: [0.2, 1.11, -0.6], color: "glow", fine: true, mirror: true, repeat: { count: 8, step: [0, 0, 0.2] } },
+    // liseré du joueur et nervures de l'armature
+    { shape: "box", size: [0.04, 0.025, 2.4], pos: [0, 1.02, -0.1], color: "faction" },
+    { shape: "box", size: [1.12, 0.06, 0.08], pos: [0, 0.99, -0.9], color: "steel" },
+    { shape: "box", size: [1.12, 0.06, 0.08], pos: [0, 0.99, 0.6], color: "steel" },
+    // trois anneaux d'antigravité à l'arrière, de plus en plus petits
+    { shape: "torus", sides: 48, radius: 1.0, tube: 0.06, tubeSides: 8, pos: [0, 0.6, -1.0], rot: [90, 0, 0], color: "light" },
+    { shape: "torus", sides: 48, radius: 1.0, tube: 0.025, pos: [0, 0.6, -1.05], rot: [90, 0, 0], color: "glow" },
+    { shape: "torus", sides: 40, radius: 0.8, tube: 0.04, pos: [0, 0.6, -1.4], rot: [90, 0, 0], color: "light" },
+    { shape: "torus", sides: 32, radius: 0.6, tube: 0.03, pos: [0, 0.6, -1.75], rot: [90, 0, 0], color: "glow" },
+    autour({ shape: "box", size: [0.05, 0.4, 0.05], pos: [0, 0.6, -1.0], color: "steel" }, 4, 45),
+    { shape: "box", size: [0.05, 0.05, 0.8], pos: [0.7, 0.6, -1.35], color: "steel", mirror: true },
+    // émetteurs sous la coque
+    { shape: "cylinder", sides: 16, radius: 0.28, height: 0.04, pos: [0, 0.2, -0.6], color: "glow" },
+    { shape: "cylinder", sides: 16, radius: 0.22, height: 0.04, pos: [0, 0.24, 0.5], color: "glow" },
+    { shape: "cylinder", sides: 12, radius: 0.12, height: 0.03, pos: [0.4, 0.26, -0.05], color: "glow", mirror: true },
+    // lentille du rayon à l'avant, sertie d'une bague
+    { shape: "torus", sides: 32, radius: 0.22, tube: 0.04, pos: [0, 0.6, 1.62], rot: [90, 0, 0], color: "steel" },
+    { shape: "sphere", radius: 0.2, detail: 2, pos: [0, 0.6, 1.62], scale: [1, 1, 0.4], color: "vitre" },
+    { shape: "sphere", radius: 0.08, detail: 1, pos: [0, 0.6, 1.7], color: "glow" },
+    // deux tourelles de défense sur le dos
+    { shape: "cylinder", sides: 12, radius: 0.12, height: 0.06, pos: [0.3, 1.05, 0.2], color: "steel", mirror: true },
+    { shape: "cylinder", sides: 8, radius: 0.02, height: 0.3, pos: [0.3, 1.1, 0.35], rot: [90, 0, 0], color: "light", fine: true, mirror: true },
+  ],
+  muzzles: { "0": [[0, 0.6, 1.75]] },
+};
+
+export const LEGAT_COMBAT_MODELS: Record<string, Model> = { l_arpenteur: arpenteur, l_egide: egide, l_lame: lame, l_prisme: prisme };

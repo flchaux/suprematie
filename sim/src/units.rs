@@ -2013,7 +2013,7 @@ fn special(w: &mut World, s: usize) {
         U_HIVE => crate::essaim::hive_lay(w, s),
         U_MEDUSA => crate::essaim::medusa_trail(w, s),
         U_CHIMERA => crate::chimere::step(w, s),
-        U_COMMANDO => {
+        U_COMMANDO | U_L_ARPENTEUR => {
             let c = &mut w.units.cold[s];
             c.reveal = c.reveal.saturating_sub(1);
         }

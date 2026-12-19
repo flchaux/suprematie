@@ -114,7 +114,11 @@ export const UNIT_DESCS: Record<string, string> = {
   cite_vol: "La Cité en vol : elle a quitté le sol et se déplace au-dessus de tout, eau comprise. Seuls l'antiaérien et les avions l'atteignent. Ses hangars sont repliés : elle ne fabrique rien et ses évolutions attendent qu'elle se pose. Rester en l'air coûte 30 d'énergie par seconde, et elle va deux fois moins vite quand la réserve est vide. Le bouton Déployer la fait se poser en 10 secondes.",
   l_collector: "Collecteur volant, sans arme : au-dessus d'un gisement, il en tire de la masse (fer, cuivre, silicium) ou de l'énergie (hydrocarbure, cristal, geyser), qu'il envoie à la Cité posée à 60 cases au plus.",
   l_pointe: "Chasseur léger à antigravité : rapide, fort contre les vaisseaux, faible contre le sol. Escorte les collecteurs.",
-  l_navette: "Navette de recherche, sans arme : grande vue et radar. Elle part explorer la carte loin de la Cité.",
+  l_navette: "Navette de recherche, sans arme : grande vue et radar. Arrêtée au-dessus d'un artefact repéré, elle le fouille.",
+  l_arpenteur: "Éclaireur au sol, invisible à l'arrêt tant qu'il ne tire pas. Prend les EPPZ.",
+  l_egide: "Plate-forme au sol qui couvre les unités proches de sa propre bulle. Tire au plasma.",
+  l_lame: "Vaisseau d'attaque à deux canons, bon contre tout. Demande deux dalles de hangars.",
+  l_prisme: "Vaisseau capital : un rayon continu qui fond les bâtiments. Demande quatre dalles de hangars.",
   // œufs pondus par les graines-mères (voir sim/src/ponte.rs)
   egg_s: "Puise son prix dans le réseau, puis éclot. Détruit, ce qu'il a puisé est perdu.",
   egg_m: "Puise son prix dans le réseau, puis éclot. Détruit, ce qu'il a puisé est perdu.",
