@@ -198,3 +198,24 @@ fn a_save_of_the_previous_format_loads_with_empty_new_items() {
     assert_eq!(r.players[0].produced[..NUM_ITEMS_V43], w.players[0].produced[..NUM_ITEMS_V43]);
     assert!(r.cites.is_empty());
 }
+
+#[test]
+fn the_antigravity_ships_hover_on_the_spot() {
+    // un avion à voilure fixe tourne en rond autour du point visé ; une Pointe s'y arrête et ne bouge plus
+    assert!(!crate::units::fixed_wing(U_L_POINTE));
+    assert!(!crate::units::fixed_wing(U_L_COLLECTOR));
+    let mut w = game();
+    let s = w.spawn_unit(U_L_POINTE, 0, 200 * TILE, 200 * TILE);
+    let slot = (0..w.units.alive.len()).find(|&k| w.units.alive[k] && w.unit_id(k) == s).unwrap();
+    let (tx, ty) = (210 * TILE, 200 * TILE);
+    order(&mut w, 0, crate::orders::O_MOVE, &[0, tx, ty, 1, s as i32, tx, ty]);
+    for _ in 0..200 {
+        w.step(&[]);
+    }
+    let at = (w.units.x[slot], w.units.y[slot]);
+    for _ in 0..40 {
+        w.step(&[]);
+    }
+    assert_eq!((w.units.x[slot], w.units.y[slot]), at, "arrivée, elle fait du surplace");
+    assert!(crate::fixed::dist(at.0, at.1, tx, ty) < 2 * TILE);
+}

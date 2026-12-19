@@ -8,7 +8,7 @@
 // place. L'état propre à chaque unité (cap au tick précédent, roulis lissé…) est rangé dans des tableaux typés,
 // indexés par les bits bas de son identifiant (vérifié : un autre occupant repart de zéro).
 import * as THREE from "three/webgpu";
-import { Layer, PROJ_WORDS, projShooter, type Frame, type GameData, type UnitDef } from "@supreme/shared";
+import { Layer, PROJ_WORDS, RACE_LEGAT, projShooter, type Frame, type GameData, type UnitDef } from "@supreme/shared";
 import { recoilPhase, type Recoil } from "../../models/generator.ts";
 import { shotH0, shotH1 } from "../shotHeight.ts";
 import { approach, bankMax, bankTarget, climbPitch, GUN, gearOut, gunElevation, heel, surfaces, swell, throttle, VP, wrapAngle, type Surfaces, type Swell, type VehPivot } from "../vehicleAnim.ts";
@@ -223,8 +223,10 @@ export function vehicleBody(data: GameData, def: UnitDef, f: Frame, id: number, 
   const vh = per * 20;
   if (air) {
     const size = def.radius / TILE;
-    const rollT = bankTarget(U.rate[s], bankMax(size));
-    const pitchT = climbPitch(Math.max(-8, Math.min(8, vy)), vh);
+    // vaisseau à antigravité (Légataires) : il reste à plat en virage, en montée et en descente
+    const level = def.race === RACE_LEGAT;
+    const rollT = level ? 0 : bankTarget(U.rate[s], bankMax(size));
+    const pitchT = level ? 0 : climbPitch(Math.max(-8, Math.min(8, vy)), vh);
     U.roll[s] = approach(U.roll[s], rollT, dt, 0.3);
     U.pitch[s] = approach(U.pitch[s], pitchT, dt, 0.45);
     surfaces(U.roll[s], rollT, U.pitch[s], pitchT, SURF);

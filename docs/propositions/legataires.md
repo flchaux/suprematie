@@ -190,8 +190,8 @@ Avec Synthèse, la masse ne dépend plus des gisements : c'est une des raisons d
 
 - À la création de la partie, 8 artefacts sont enfouis pour chaque joueur Légataire, à terre, à plus de 60 cases de son départ, la moitié près des ruines et du cristal. Ils sont tirés par un générateur à graine à part : rien d'autre ne bouge sur la carte.
 - Seul leur joueur les voit. Ni ses alliés ni ses adversaires ne les voient, et chaque Légataire a les siens.
-- Le joueur ne sait pas où ils sont. Un Arpenteur détecte un artefact à 20 cases, la Cité à 30 : un signal apparaît alors sur sa carte.
-- Fouille : un Arpenteur reste 20 s à moins de 2 cases, sans bouger. S'il part ou meurt, la fouille repart de zéro.
+- Le joueur ne sait pas où ils sont. Une navette de recherche détecte un artefact à 20 cases, la Cité à 30 : un signal apparaît alors sur sa carte.
+- Fouille : la navette reste 20 s en vol stationnaire au-dessus de l'artefact, à moins de 2 cases. S'il part ou meurt, la fouille repart de zéro.
 - Gain d'un artefact : 1 500 E de recherche (versés à la recherche en cours, le reste gardé pour la suivante) et 5 % de production du cœur en plus pour toute la partie. Les 8 artefacts : 12 000 E de recherche et +40 % au cœur.
 
 ## Unités de la version réduite
@@ -200,7 +200,8 @@ Avec Synthèse, la masse ne dépend plus des gisements : c'est une des raisons d
 | --- | --- | --- | --- | --- | --- |
 | **Cité** | | sol, eau ou air | Commandement, seule base | 12 000 à 39 000, bulle de 4 000 à 13 000 | |
 | **Collecteur** | 1 | air | Tire la masse et l'énergie des gisements, recycle les épaves. Sans arme. | 250 | 30 M, 20 E |
-| **Arpenteur** | 1 | sol | Éclaireur à grande vue. Détecte et fouille les artefacts, capture les EPPZ. Arme légère (20 dégâts par seconde). | 400, 200 | 30 M, 30 E |
+| **Navette de recherche** | 1 | air | Petit vaisseau d'exploration, sans arme, à grande vue et à radar. Détecte et fouille les artefacts. | 700 | 40 M, 90 E |
+| **Arpenteur** | 1 | sol | Éclaireur au sol. Capture les EPPZ. Arme légère (20 dégâts par seconde). | 400, 200 | 30 M, 30 E |
 | **Pointe** | 1 | air | Chasseur léger : 50 dégâts par seconde contre les avions, 25 contre le sol. Escorte les collecteurs. | 500, 250 | 45 M, 60 E |
 | **Égide** | 2 | sol | Marcheur qui porte une bulle de 4 cases (1 500 points) et un canon (45 dégâts par seconde). Tient un point : une ruine, un gisement. | 1 800 | 110 M, 120 E |
 | **Lame** | 3 | air | Vaisseau d'attaque au sol, qui vole sur place : 110 dégâts par seconde. | 2 400, 1 200 | 220 M, 300 E |
@@ -208,9 +209,11 @@ Avec Synthèse, la masse ne dépend plus des gisements : c'est une des raisons d
 
 Aucune marine. Toutes les armes de la race sont de la famille « énergie » de la matrice des dégâts.
 
+Tous les vaisseaux volent par antigravité : ils n'ont pas d'ailes, font du surplace et restent à plat en virage. Aucun ne tourne en rond autour de sa cible comme un avion.
+
 ## Déroulement visé
 
-- **0 à 5 min** : trois collecteurs sur le fer, le cuivre et l'hydrocarbure du départ, puis deux ou trois de plus. Un Arpenteur part chercher les artefacts. Premiers stades de croissance. La bulle et les deux tourelles suffisent contre une première attaque.
+- **0 à 5 min** : trois collecteurs sur le fer, le cuivre et l'hydrocarbure du départ, puis deux ou trois de plus. Une navette de recherche part chercher les artefacts. Premiers stades de croissance. La bulle et les deux tourelles suffisent contre une première attaque.
 - **5 à 12 min** : la race ne peut presque pas attaquer. Elle grandit (stades 1 à 6), fait des Pointes pour protéger ses collecteurs, recherche les Plans de la cité II. L'adversaire a intérêt à tuer les collecteurs.
 - **12 à 20 min** : Lames, Égides sur une ruine pour l'EPPZ. Elle est à égalité avec les autres races près de sa cité, plus faible loin d'elle.
 - **20 à 35 min** : stades 13 à 18, premiers Prismes. Les gisements du départ se vident : la cité déménage, ou passe à la Synthèse.
@@ -237,7 +240,7 @@ Aucune marine. Toutes les armes de la race sont de la famille « énergie » de 
 - La bulle et sa surcharge, les tourelles de la cité.
 - Le lien.
 - Les 12 recherches, les artefacts, les EPPZ branchés dans la cité.
-- Six unités : Collecteur, Arpenteur, Pointe, Égide, Lame, Prisme.
+- Sept unités : Collecteur, Navette de recherche, Arpenteur, Pointe, Égide, Lame, Prisme.
 - Interface : barre du haut (masse, énergie, débit), panneau des curseurs, fiche de la cité (stade, file des hangars, recherche), signaux des artefacts.
 - Pas de bot : le salon ne propose pas la race aux bots tant que son bot n'existe pas.
 

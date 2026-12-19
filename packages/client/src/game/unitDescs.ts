@@ -112,7 +112,8 @@ export const UNIT_DESCS: Record<string, string> = {
   chimera_cocoon: "Cocon où fusionnent les organismes sacrifiés. Dort hors du terreau ; détruit, tout est perdu.",
   cite: "La Cité des Légataires : leur commandant et leur seule base. Posée, elle tire au sol et contre les avions, se protège d'une bulle de 10 cases et fabrique les unités dans ses hangars. Détruite, le joueur a perdu.",
   l_collector: "Collecteur volant, sans arme : au-dessus d'un gisement, il en tire de la masse (fer, cuivre, silicium) ou de l'énergie (hydrocarbure, cristal, geyser), qu'il envoie à la Cité posée à 60 cases au plus.",
-  l_pointe: "Chasseur léger des Légataires : rapide, fort contre les avions, faible contre le sol. Escorte les collecteurs.",
+  l_pointe: "Chasseur léger à antigravité : rapide, fort contre les vaisseaux, faible contre le sol. Escorte les collecteurs.",
+  l_navette: "Navette de recherche, sans arme : grande vue et radar. Elle part explorer la carte loin de la Cité.",
   // œufs pondus par les graines-mères (voir sim/src/ponte.rs)
   egg_s: "Puise son prix dans le réseau, puis éclot. Détruit, ce qu'il a puisé est perdu.",
   egg_m: "Puise son prix dans le réseau, puis éclot. Détruit, ce qu'il a puisé est perdu.",

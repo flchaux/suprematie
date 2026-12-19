@@ -155,12 +155,12 @@ pub fn unit_class(w: &World, s: usize) -> Option<u8> {
     }
 }
 
-/// Avion à voilure fixe : avance toujours, tourne en rond autour de sa cible. (Les autres volants, dont la méduse céleste,
-/// font du surplace.)
+/// Avion à voilure fixe : avance toujours, tourne en rond autour de sa cible. (Les autres volants, dont la méduse céleste
+/// et les vaisseaux à antigravité des Légataires, font du surplace.)
 #[inline]
 pub fn fixed_wing(kind: u16) -> bool {
     let d = udef(kind);
-    d.layer == Layer::Air && !matches!(kind, U_TRANSPORT | U_HEAVY_TRANSPORT | U_MOTHERSHIP | U_HYPER | U_DRAGON | U_STAR_CRUISER | U_MEDUSA) && !matches!(d.key, "gunship" | "heavy_gunship")
+    d.layer == Layer::Air && d.race != RACE_LEGAT && !matches!(kind, U_TRANSPORT | U_HEAVY_TRANSPORT | U_MOTHERSHIP | U_HYPER | U_DRAGON | U_STAR_CRUISER | U_MEDUSA) && !matches!(d.key, "gunship" | "heavy_gunship")
 }
 /// Unité à pattes (robots, marcheurs) : elle change de direction en marchant, sans pivoter sur place,
 /// et le haut de son corps vise sa prochaine cible pendant la marche.
