@@ -40,7 +40,7 @@
     <!-- la zone au centre de l'écran : ressources et énergie -->
     <div class="panel left" bind:clientHeight={leftH}>
       {#if ui.race === RACE_LEGAT}
-        <!-- Légataires : le compte de masse et d'énergie de la Cité (pas de zone électrique) -->
+        <!-- Anciens : le compte de masse et d'énergie de la Cité (pas de zone électrique) -->
         {#each [[MASSE, CAP_MASSE], [ENERGIE, CAP_ENERGIE]] as [id, cap] (id)}
           {@const n = ui.stock[id] ?? 0}
           <span class="tip gauge legat" class:bad={n < cap / 20}>

@@ -43,7 +43,7 @@ for (const [k, s] of Object.entries(SOUCHE_UNITS)) add("units", k, `${SOUCHE_STY
 for (const [k, s] of Object.entries(TRANSH_ITEMS)) add("items", k, `${TRANSH_ITEM_STYLE} Subject: ${s}.`);
 for (const [k, s] of Object.entries(TRANSH_BUILDINGS)) add("buildings", k, `${TRANSH_STYLE} Subject: ${s}.`);
 for (const [k, s] of Object.entries(TRANSH_UNITS)) add("units", k, `${TRANSH_STYLE} Subject: ${s}.`);
-// les Légataires : mêmes catégories, métal clair et filets lumineux
+// les Anciens : mêmes catégories, métal clair et filets lumineux
 for (const [k, s] of Object.entries(LEGAT_ITEMS)) add("items", k, `${LEGAT_ITEM_STYLE} Subject: ${s}.`);
 for (const [k, s] of Object.entries(LEGAT_BUILDINGS)) add("buildings", k, `${LEGAT_STYLE} Subject: ${s}.`);
 for (const [k, s] of Object.entries(LEGAT_UNITS)) add("units", k, `${LEGAT_STYLE} Subject: ${s}.`);

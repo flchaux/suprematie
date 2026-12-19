@@ -156,7 +156,7 @@ pub fn unit_class(w: &World, s: usize) -> Option<u8> {
 }
 
 /// Avion à voilure fixe : avance toujours, tourne en rond autour de sa cible. (Les autres volants, dont la méduse céleste
-/// et les vaisseaux à antigravité des Légataires, font du surplace.)
+/// et les vaisseaux à antigravité des Anciens, font du surplace.)
 #[inline]
 pub fn fixed_wing(kind: u16) -> bool {
     let d = udef(kind);
@@ -955,7 +955,7 @@ pub fn update_units(w: &mut World) {
             continue;
         }
         // Arche qui s'ancre, ancrée ou qui lève l'ancre : immobile, elle tire ; ses ordres attendent (ancrage.rs)
-        // Cité posée (Légataires) : immobile, elle tire ; ses ordres attendent (legataires.rs)
+        // Cité posée (Anciens) : immobile, elle tire ; ses ordres attendent (legataires.rs)
         if kind == U_CITE && crate::legataires::held(w, s) {
             w.units.cold[s].orders.clear();
             crate::combat::unit_weapons(w, s, NONE);
@@ -1458,7 +1458,7 @@ fn run_order(w: &mut World, s: usize) -> u32 {
             NONE
         }
         Order::Harvest { x, y } => {
-            // collecteur des Légataires : il tire masse ou énergie du gisement (legataires.rs)
+            // collecteur des Anciens : il tire masse ou énergie du gisement (legataires.rs)
             if crate::legataires::is_collector(kind) {
                 crate::legataires::collect(w, s, x, y);
                 return NONE;

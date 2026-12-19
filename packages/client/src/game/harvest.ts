@@ -2,14 +2,14 @@
 // ce qu'elles tirent d'un gisement. Même règle que la simulation (`units::harvest_yield`, `units::is_engineer`).
 // Le robot de commandement fond le minerai dans sa fonderie intégrée ; un ingénieur, sans fonderie, garde la
 // ressource brute de tout gisement (minerais, silicium, hydrocarbure, cristal ; pas un geyser). Le collecteur des
-// Légataires tire de la masse des minerais et du silicium, de l'énergie de l'hydrocarbure, du cristal et des geysers
+// Anciens tire de la masse des minerais et du silicium, de l'énergie de l'hydrocarbure, du cristal et des geysers
 // (`legataires::yield_at`).
 import { ENERGIE, LAST_RAW, MASSE, smeltRecipe, type GameData, type UnitDef } from "@supreme/shared";
 
 /** Geyser : « gisement » de vapeur (sim/src/data.rs, GEYSER). */
 const GEYSER = 250;
 
-/** Collecteur des Légataires. */
+/** Collecteur des Anciens. */
 export function isCollector(u: UnitDef): boolean {
   return u.key === "l_collector";
 }

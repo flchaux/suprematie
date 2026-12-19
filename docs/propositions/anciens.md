@@ -1,6 +1,6 @@
-# Les Légataires : règles proposées
+# Les Anciens : règles proposées
 
-Dec 19, 2026 · document de conception, complète la section Légataires de [races.md](races.md). Rien n'est codé.
+Dec 19, 2026 · document de conception, complète la section Anciens de [races.md](races.md). Rien n'est codé.
 
 Les chiffres sont des valeurs de départ, calées sur celles des races existantes : un char léger coûte environ 18 minerais pour 550 PV, une canonnière environ 100 minerais pour 1 600 PV, l'Arche a 16 000 PV, le Vaisseau-mère 45 000, le bouclier de zone des Industriels tient 30 000 points sur 30 cases. Ils seront fixés pendant l'équilibrage. Les noms sont provisoires.
 
@@ -14,18 +14,18 @@ La race est une création du jeu : son nom, sa cité, ses vaisseaux et son histo
 
 ## Nom et allure
 
-- Trois noms proposés : **les Légataires** (ceux qui ont reçu un legs ; nom gardé dans ce document), les Veilleurs, les Géomètres.
+- Nom retenu le 19 décembre 2026 : **les Anciens**, le peuple des ruines, revenu sur son monde. Noms proposés d'abord : les Légataires (nom de la race jusqu'au 19 décembre 2026, resté dans le code : `legataires.rs`, `RACE_LEGAT`), les Veilleurs, les Géomètres.
 - La base s'appelle simplement la Cité.
 - Allure : métal gris très clair, presque blanc, mat. La cité est faite de dalles hexagonales minces reliées par de longues branches, comme une étoile. Une haute flèche domine le cœur. Chaque dalle porte des constructions basses : coupoles, tours vitrées, terrasses, mâts courts. Au centre, la dalle du cœur est percée d'un puits rond d'où sort la lumière du réacteur. Les joints entre les dalles sont des lignes de lumière à la couleur du joueur.
 - Vaisseaux : coques lisses du même gris, formes de lames et de pointes de flèche, une ligne de lumière à la couleur du joueur. Pas de fumée ni de flammes : ils glissent.
 
 ## Histoire
 
-Les Anciens ont quitté ce monde. Ils y ont laissé des ruines, des modules à énergie du point zéro, et dans un chantier une cité inachevée, conçue pour se construire seule si on lui donne de la matière et de l'énergie.
+Les Anciens ont bâti sur ce monde, puis l'ont quitté. Ils y ont laissé des ruines, des modules à énergie du point zéro, et dans un chantier une cité inachevée, conçue pour se construire seule si on lui donne de la matière et de l'énergie.
 
-Les Légataires descendent des équipes d'entretien restées sur ce chantier. Ils savent faire marcher la cité, mais ils ne savent pas en bâtir une autre : ils n'ont qu'elle. Ils ne décident pas de sa forme, elle suit le plan de ses premiers bâtisseurs.
+Ils reviennent après un long exil, une seule cité avec eux. Ils savent encore la faire marcher, mais ils ne savent plus en bâtir une autre : ils n'ont qu'elle. Ils ne décident pas de sa forme, elle suit le plan de ses premiers bâtisseurs.
 
-Ils ont perdu presque tout le savoir des Anciens et le retrouvent pièce par pièce, dans les artefacts enfouis qu'eux seuls savent reconnaître. Tant qu'ils savent peu, la cité est petite et ils tiennent derrière son bouclier. Chaque découverte la fait grandir et ouvre de nouveaux vaisseaux.
+L'exil leur a fait perdre presque tout leur propre savoir. Ils le retrouvent pièce par pièce, dans les artefacts qu'ils ont enfouis avant leur départ et qu'eux seuls savent reconnaître. Les ruines des Anciens qu'on trouve sur la carte sont les leurs. Tant qu'ils savent peu, la cité est petite et ils tiennent derrière son bouclier. Chaque découverte la fait grandir et ouvre de nouveaux vaisseaux.
 
 ## Vocabulaire
 
@@ -40,7 +40,7 @@ Ils ont perdu presque tout le savoir des Anciens et le retrouvent pièce par pi�
 | **Débit** | Énergie que la cité peut dépenser par seconde. |
 | **Curseurs** | Réglage du joueur : la part du débit donnée au bouclier, aux armes, à la production et à la recherche. |
 | **Lien** | Zone autour de la Cité où ses unités se réparent et rechargent leur bouclier. |
-| **Artefact** | Objet des Anciens enfoui sur la carte, que seul son joueur voit. |
+| **Artefact** | Objet enfoui par les Anciens avant leur départ, que seul son joueur voit. |
 
 ## La Cité
 
@@ -123,7 +123,7 @@ Une évolution ajoute des éléments sur les sections qui existent (tours, émet
 - Sources :
   - le cœur de la cité : 20 E par seconde au départ, 5 de plus par dalle de savoir ;
   - les collecteurs posés sur l'hydrocarbure, les geysers et le cristal ;
-  - les EPPZ capturés dans les ruines des Anciens : chacun est branché d'office dans la cité et donne 40 E par seconde, sans socle à construire.
+  - les EPPZ capturés dans les ruines des Anciens (leurs propres ruines) : chacun est branché d'office dans la cité et donne 40 E par seconde, sans socle à construire.
 - Brûler de la masse : un bouton à bascule. La cité change 1 M en 5 E, jusqu'à 4 M par seconde. C'est un secours pendant un siège.
 - Réserve d'énergie : 2 000 E au départ. Réserve de masse : 1 000 M.
 - Débit : 40 E par seconde au départ.
@@ -173,7 +173,7 @@ Quatre postes se partagent le débit : **Bouclier**, **Armes**, **Production**, 
 ## Le lien
 
 - Rayon : 40 cases autour de la Cité, 2 de plus par dalle ajoutée (76 au stade 18).
-- Dans le lien, les unités des Légataires rechargent leur bouclier personnel en 20 s et regagnent 1 % de leurs PV par seconde.
+- Dans le lien, les unités des Anciens rechargent leur bouclier personnel en 20 s et regagnent 1 % de leurs PV par seconde.
 - Hors du lien, le bouclier personnel ne se recharge pas et rien ne répare. Les armes tirent normalement.
 - Une petite armée de vaisseaux chers tient donc longtemps près de la cité, et s'use loin d'elle. Pour attaquer une base lointaine sans pertes, il faut amener la Cité, donc exposer son commandant.
 
@@ -197,8 +197,8 @@ Avec Synthèse, la masse ne dépend plus des gisements : c'est une des raisons d
 
 ### Artefacts
 
-- À la création de la partie, 8 artefacts sont enfouis pour chaque joueur Légataire, à terre, à plus de 60 cases de son départ, la moitié près des ruines et du cristal. Ils sont tirés par un générateur à graine à part : rien d'autre ne bouge sur la carte.
-- Seul leur joueur les voit. Ni ses alliés ni ses adversaires ne les voient, et chaque Légataire a les siens.
+- À la création de la partie, 8 artefacts sont enfouis pour chaque joueur des Anciens, à terre, à plus de 60 cases de son départ, la moitié près des ruines et du cristal. Ils sont tirés par un générateur à graine à part : rien d'autre ne bouge sur la carte.
+- Seul leur joueur les voit. Ni ses alliés ni ses adversaires ne les voient, et chaque joueur des Anciens a les siens.
 - Le joueur ne sait pas où ils sont. Une navette de recherche détecte un artefact à 20 cases, la Cité à 30 : un signal apparaît alors sur sa carte.
 - Fouille : la navette reste 20 s en vol stationnaire au-dessus de l'artefact, à moins de 2 cases. S'il part ou meurt, la fouille repart de zéro.
 - Gain d'un artefact : 1 500 E de recherche (versés à la recherche en cours, le reste gardé pour la suivante) et 5 % de production du cœur en plus pour toute la partie. Les 8 artefacts : 12 000 E de recherche et +40 % au cœur.
@@ -297,7 +297,7 @@ Les mécaniques demandées qui ne sont pas dans la version réduite :
   - Élimination : la règle générale du dernier commandant suffit.
   - Équilibre des curseurs : à mesurer avec des duels automatiques une fois un bot écrit.
 - **Taille : grosse.** Étapes proposées :
-  1. Race, cité posée, masse, énergie, collecteurs, hangars, Collecteur et Pointe. Réalisée le 19 décembre 2026 (voir « Légataires » dans docs/spec/races.md).
+  1. Race, cité posée, masse, énergie, collecteurs, hangars, Collecteur et Pointe. Réalisée le 19 décembre 2026 (voir « Anciens » dans docs/spec/races.md).
   2. Curseurs, bulle, tourelles, lien.
   3. Vol, pose sur l'eau.
   4. Croissance et modèle par dalles.

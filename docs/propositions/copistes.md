@@ -168,7 +168,7 @@ Le Calculateur rend la recherche possible sans combattre, mais lente : un niveau
 
 - **Industriels** : tenir le terrain avec de l'artillerie (cinétique, dégâts de zone +50 %) et des disrupteurs ; recycler les épaves avant eux ; protéger le silicium. Les tourelles légères suffisent contre les petits essaims, pas contre un Agrégat.
 - **Souche** : l'acide ne fait rien. Il faut les Carapaces (corps-à-corps sans gain pour l'essaim, puisqu'elles sont vivantes) et digérer les épaves sur son terreau avant eux.
-- **Légataires** : leurs armes à énergie font moitié moins de dégâts. Il faut se replier vers la cité, et frapper les Brouteurs isolés.
+- **Anciens** : leurs armes à énergie font moitié moins de dégâts. Il faut se replier vers la cité, et frapper les Brouteurs isolés.
 - **Sapeurs** : mines et grenades (dégâts de zone) sous les gros groupes ; sape sous les Ruches.
 - **Transhumants** : canons cinétiques lourds, et partir quand l'essaim arrive : une base repliée ne se mange pas.
 

@@ -14,7 +14,7 @@
 //! - Arche : tourelles déployables, atelier embarqué, surcharge, groupe électrogène (`Ark`, un par Arche, dans
 //!   `World::arks`). Ses améliorations de pont et de soutien sont portées par des remorques (convoi.rs).
 //! - Gabarits d'équipement des unités (gabarits.rs).
-//! - Évolutions de la Cité des Légataires : mêmes règles, payées et remboursées sur le compte de masse et d'énergie du
+//! - Évolutions de la Cité des Anciens : mêmes règles, payées et remboursées sur le compte de masse et d'énergie du
 //!   joueur (`legataires::pay`, `legataires::refund`) au lieu des réserves à portée.
 
 mod table;
@@ -789,7 +789,7 @@ pub fn install(w: &mut World, h: Host, id: u8) -> bool {
     true
 }
 
-/// Rend `n` objets `it` d'une amélioration de `host` : au compte du joueur pour la Cité des Légataires, aux réserves
+/// Rend `n` objets `it` d'une amélioration de `host` : au compte du joueur pour la Cité des Anciens, aux réserves
 /// proches du point (x, y) sinon.
 fn give_back(w: &mut World, host: u16, p: u8, x: i32, y: i32, it: u8, n: u32) {
     if udef(host).race == RACE_LEGAT {

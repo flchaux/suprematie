@@ -42,7 +42,7 @@ export const SECTIONS: [string, string][] = [
 ];
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const RACE_NAMES = ["Industriels", "Souche", "Transhumants", "Légataires"];
+const RACE_NAMES = ["Industriels", "Souche", "Transhumants", "Anciens"];
 const raceName = (d: GameData, r: number) => d.races[r]?.name ?? RACE_NAMES[r] ?? "?";
 /** Races qui fabriquent des objets par recettes (tableaux de production). */
 export const MAKERS = [RACE_INDUS, RACE_TRANSH];

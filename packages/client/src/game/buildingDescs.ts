@@ -19,7 +19,7 @@ export const BUILDING_DESCS: Record<string, string> = {
   pylon: "Étend une zone électrique et relie générateurs et relais à portée.",
   eppz_socket: "Reçoit un EPPZ capturé : énergie massive sans combustible. Démonté, il le rend ; détruit, il le perd.",
   replicator_hive: "Fait naître des réplicateurs. Seuls armes à feu, obus, canon de rail et disrupteur la blessent.",
-  ancient_ruin: "Abrite un EPPZ : restez seul à côté 10 s avec des unités terrestres pour le capturer.",
+  ancient_ruin: "Vestige des Anciens, laissé avant leur exil. Abrite un EPPZ : restez seul à côté 10 s avec des unités terrestres pour le capturer.",
   geothermal: "Brûle le gaz des geysers que lui portent les tuyaux, ou celui du geyser sous elle. Sans combustible ; la puissance ondule avec les geysers.",
   hydro_plant: "Réserve de secours : ne produit que ce que les autres sources de sa zone ne couvrent pas, et ne brûle rien sinon. Grand réservoir ; ravitaille les générateurs collés sans rien leur prendre.",
   land_factory: "Produit unités terrestres et ingénieurs. Ses drones prennent les composants dans les dépôts proches.",
@@ -88,7 +88,7 @@ export const BUILDING_DESCS: Record<string, string> = {
   bile_gland: "Défense lourde : crache l'acide en zone, contre le sol et l'air.",
   membrane_dome: "Bouclier vivant qui arrête les tirs ; il ne tient que dans un réseau.",
   terraformer: "Change en prairie, case par case, le désert et les terres volcaniques autour de lui (16 cases), pour toujours : 2 sève et 1 eau par case.",
-  cite_dock: "Hangars de la Cité posée : ils fabriquent les unités des Légataires en prenant leur prix sur le compte de masse et d'énergie, sans électricité. Les coups qu'ils reçoivent vont à la Cité.",
+  cite_dock: "Hangars de la Cité posée : ils fabriquent les unités des Anciens en prenant leur prix sur le compte de masse et d'énergie, sans électricité. Les coups qu'ils reçoivent vont à la Cité.",
   sylvan_root: "Sylve errante enracinée : graine-mère provisoire, avec son terreau, son réseau et sa ponte, sans compter dans la limite des graines-mères. Déracinée, ce qu'elle laisse dépérit en 2 min.",
   // ----- Transhumants -----
   t_drill: "Six fois plus vite qu'un extracteur sur un gisement neuf, qu'elle épuise en cinq minutes. Livre les modules de son réseau. Avec l'écumoire, sur la lave : fer et cuivre sans fin.",

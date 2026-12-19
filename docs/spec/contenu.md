@@ -138,7 +138,7 @@ Régénération du robot de commandement et de l'Arche (16 décembre 2026, remar
 | Lance-missiles mobile | Missiles à longue portée contre les défenses fixes | 3 | Supreme Commander |
 | Générateur de bouclier mobile | Bouclier d'énergie qui protège les unités proches (rayon de 5 cases) | 4 | Supreme Commander |
 | Canon à ions mobile | Paralyse quelques secondes les unités et bâtiments touchés, sans les endommager | 4 | Star Wars |
-| Lanceur de drones guidés | Tire des essaims de petits drones explosifs à tête chercheuse | 4 | Stargate (drones des Anciens) |
+| Lanceur de drones guidés | Tire des essaims de petits drones explosifs à tête chercheuse | 4 | Stargate (drones de la série) |
 | Marcheur de siège | Quadripède très blindé, canons lourds, transporte des robots de ligne | 4 | Star Wars (marcheurs quadripèdes) |
 | Robot de choc | Robot d'assaut lourd, arme à plasma | 5 | Supreme Commander (robots d'assaut), Stargate (armes à plasma) |
 | Artillerie lourde mobile | Très longue portée, se déploie avant de tirer | 5 | Supreme Commander |

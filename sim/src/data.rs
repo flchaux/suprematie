@@ -38,7 +38,7 @@ pub const EAU: u8 = 31;
 /// Transhumants : minerai métallique, ce que donne la foreuse nomade sur un gisement de fer ou de cuivre après la
 /// recherche Fonte mixte (`T_T_MIXED_ORE`) ; la fonderie nomade en tire des plaques de fer ou de cuivre.
 pub const METAL_ORE: u8 = 32;
-/// Légataires : masse et énergie, les deux seules ressources de la race, sur le compte du joueur (`Player::purse`,
+/// Anciens : masse et énergie, les deux seules ressources de la race, sur le compte du joueur (`Player::purse`,
 /// voir legataires.rs).
 pub const MASSE: u8 = 33;
 pub const ENERGIE: u8 = 34;
@@ -50,7 +50,7 @@ pub const NUM_ITEMS_V2: usize = 27;
 pub const NUM_ITEMS_V13: usize = 31;
 /// Nombre d'objets des sauvegardes d'avant le minerai métallique (format 20 et moins).
 pub const NUM_ITEMS_V20: usize = 32;
-/// Nombre d'objets des sauvegardes d'avant la masse et l'énergie des Légataires (format 43 et moins).
+/// Nombre d'objets des sauvegardes d'avant la masse et l'énergie des Anciens (format 43 et moins).
 pub const NUM_ITEMS_V43: usize = 33;
 
 /// Cases des tableaux d'objets d'une sauvegarde au format `version`.
@@ -142,7 +142,7 @@ pub const RACES: [RaceDef; NUM_RACES] = [
     RaceDef { key: "industriels", name: "Industriels", desc: "Usines à tapis, électricité par zones, recherche par lots." },
     RaceDef { key: "souche", name: "Souche", desc: "Base vivante : racines, sève et sels partagés, recherche par l'ADN." },
     RaceDef { key: "transhumants", name: "Transhumants", desc: "Industrie mobile qui se déploie, Arche à améliorer, recherche par l'exploration et butin." },
-    RaceDef { key: "legataires", name: "Légataires", desc: "Une seule base, la Cité, qui grandit seule. Collecteurs volants, masse et énergie, peu d'unités et puissantes." },
+    RaceDef { key: "anciens", name: "Anciens", desc: "Les bâtisseurs des ruines, revenus sur leur monde. Une seule base, la Cité, qui grandit seule. Collecteurs volants, masse et énergie, peu d'unités et puissantes." },
 ];
 
 // ---------- Recettes ----------
@@ -1138,7 +1138,7 @@ pub const U_LEECH: u16 = 132;
 /// Chimère de la Souche et son cocon (voir chimere.rs).
 pub const U_CHIMERA: u16 = 133;
 pub const U_CHIMERA_COCOON: u16 = 134;
-/// Légataires : la Cité (commandant et seule base), le collecteur et la Pointe (voir legataires.rs).
+/// Anciens : la Cité (commandant et seule base), le collecteur et la Pointe (voir legataires.rs).
 pub const U_CITE: u16 = 135;
 pub const U_L_COLLECTOR: u16 = 136;
 pub const U_L_POINTE: u16 = 137;
@@ -1403,7 +1403,7 @@ pub const B_TAC_DEFENSE: u16 = 96;
 pub const B_GAS_PIPE: u16 = 98;
 /// Souche : Sylve errante enracinée (voir sylve.rs).
 pub const B_SYLVAN: u16 = 99;
-/// Légataires : hangars de la Cité posée, l'emprise au sol sous elle (voir legataires.rs).
+/// Anciens : hangars de la Cité posée, l'emprise au sol sous elle (voir legataires.rs).
 pub const B_CITE_DOCK: u16 = 100;
 /// Recherche « Artillerie fixe » (palier 4) : elle ouvre aussi le mur et le portail réactifs.
 pub const T_FIXED_ARTILLERY: u8 = 23;
@@ -1559,7 +1559,7 @@ pub const BUILDINGS: [BuildingDef; 101] = [
     // Souche : Sylve errante enracinée, graine-mère provisoire (pôle du réseau, pond par portées) ; elle ne se pose pas,
     // la Sylve devient ce bâtiment en s'enracinant (voir sylve.rs)
     BuildingDef { key: "sylvan_root", name: "Sylve enracinée", size: (3, 3), hp: 24000, build: 1, class: BClass::Factory, factory: FactoryKind::Land, supply: 2, connect: 8, vision: 30, race: RACE_SOUCHE, ..BD },
-    // Légataires : hangars de la Cité posée (son emprise au sol ; ses coups vont à la Cité, voir legataires.rs)
+    // Anciens : hangars de la Cité posée (son emprise au sol ; ses coups vont à la Cité, voir legataires.rs)
     BuildingDef { key: "cite_dock", name: "Hangars de la Cité", size: (4, 4), hp: 12000, build: 1, class: BClass::Factory, factory: FactoryKind::Air, vision: 30, race: RACE_LEGAT, ..BD },
 ];
 
@@ -1999,7 +1999,7 @@ pub static UNITS: [UnitDef; 139] = [
     // de sa fusion (ceux-ci : une Chimère sans fusion, vitrine des modèles) ; ni elle ni son cocon ne sortent d'une graine-mère
     UnitDef { key: "chimera", name: "Chimère", hp: 12000, speed: 24, radius: 460, weapons: &[W_CHIM_BITE], vision: 28, build: 0, tech: T_S_CHIMERAS, factory: FactoryKind::None, tier: 6, bio: true, race: RACE_SOUCHE, ..UD },
     UnitDef { key: "chimera_cocoon", name: "Cocon de Chimère", hp: 5000, speed: 0, radius: 480, vision: 6, factory: FactoryKind::None, tier: 0, bio: true, race: RACE_SOUCHE, ..UD },
-    // Légataires (voir legataires.rs) : la Cité, commandant et seule base ; le collecteur, sans arme ; la Pointe, chasseur léger
+    // Anciens (voir legataires.rs) : la Cité, commandant et seule base ; le collecteur, sans arme ; la Pointe, chasseur léger
     UnitDef { key: "cite", name: "Cité", layer: Layer::Hover, hp: 12000, speed: 20, radius: 512, weapons: &[35, 34], vision: 32, radar: 40, factory: FactoryKind::None, build: 1, shield_r: 6, shield_hp: 4000, tier: 0, commander: true, race: RACE_LEGAT, ..UD },
     UnitDef { key: "l_collector", name: "Collecteur", layer: Layer::Air, hp: 250, speed: 60, radius: 150, vision: 16, cost: &[(MASSE, 30), (ENERGIE, 20)], build: 8, factory: FactoryKind::Air, hold: 200, tier: 1, altitude: 2048, race: RACE_LEGAT, ..UD },
     UnitDef { key: "l_pointe", name: "Pointe", layer: Layer::Air, hp: 500, speed: 120, radius: 140, weapons: &[15, 2], vision: 22, cost: &[(MASSE, 45), (ENERGIE, 60)], build: 12, factory: FactoryKind::Air, tier: 1, altitude: 2816, race: RACE_LEGAT, ..UD },

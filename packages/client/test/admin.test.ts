@@ -13,7 +13,7 @@ const key = (k: number) => data.units[k].key;
 describe("menu d'administration", () => {
   it("un onglet par race puis la faune ; chaque type qui peut apparaître seul est dans un seul onglet", () => {
     const groups = adminGroups(data);
-    expect(groups.map((g) => g.label)).toEqual(["Industriels", "Souche", "Transhumants", "Légataires", "Faune"]);
+    expect(groups.map((g) => g.label)).toEqual(["Industriels", "Souche", "Transhumants", "Anciens", "Faune"]);
     const all = groups.flatMap((g) => g.kinds);
     expect(new Set(all).size).toBe(all.length);
     expect(all.length).toBe(data.units.filter(adminSpawnable).length);

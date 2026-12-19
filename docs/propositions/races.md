@@ -10,7 +10,7 @@ Ce document propose cinq races de plus. Chacune change la façon de jouer, pas s
 | --- | --- |
 | [Les Copistes](#1-les-copistes-réplication) | Des machines faites de briques qui se recopient : chaque unité est à la fois soldat, usine et réserve de matière. |
 | [La Souche](#2-la-souche-biologie) | Une base vivante qui pousse : un réseau de racines remplace les tapis et l'électricité, et la race évolue par mutations. |
-| [Les Légataires](#3-les-légataires-cité-volante) | Les héritiers des Anciens : une seule base, une cité volante qui grandit seule, et l'énergie répartie par curseurs entre bouclier, armes, production et recherche. |
+| [Les Anciens](#3-les-anciens-cité-volante) | Les bâtisseurs des ruines, revenus sur leur monde : une seule base, une cité volante qui grandit seule, et l'énergie répartie par curseurs entre bouclier, armes, production et recherche. |
 | [Les Sapeurs](#4-les-sapeurs-souterrain) | Un peuple de mineurs qui vit sous terre, creuse pour extraire et se déplacer, et fait s'effondrer les bases ennemies. |
 | [Les Transhumants](#5-les-transhumants-nomades) | Un peuple sans base fixe : toute l'industrie roule sur d'immenses chenillards qui se déploient pour produire. |
 
@@ -80,7 +80,7 @@ Pas de laboratoires ni de lots : les Copistes progressent par **rétro-ingénier
 - **Forces** : croissance rapide, aucune chaîne de production à protéger, récupère ses pertes et celles de l'ennemi, change de composition en quelques secondes.
 - **Faiblesses** : le silicium fixe le nombre d'assemblages ; une unité blessée est aussi une unité plus faible ; peu de portée avant le milieu de partie ; défense fixe médiocre (les figements sont de la masse immobilisée).
 - **Résistances** : armes à énergie −50 % (pas de circuits à griller), acide et poison sans effet. Dégâts de zone (explosions, obus) +50 % : les briques se détachent. Le disrupteur des Industriels leur fait trois fois ses dégâts normaux (cinq fois moins que contre la faune).
-- **Bat** la Souche (immunisés à l'acide) et les Légataires (leurs armes à énergie font moitié moins de dégâts).
+- **Bat** la Souche (immunisés à l'acide) et les Anciens (leurs armes à énergie font moitié moins de dégâts).
 - **Perd contre** les Sapeurs (mines et explosifs) et les Transhumants (canons cinétiques lourds, et une base qui part quand on veut la manger).
 - **Face aux Industriels** : leur disrupteur et leur artillerie les gênent ; les Copistes gagnent s'ils mangent les épaves du premier combat.
 
@@ -161,7 +161,7 @@ Pas de laboratoires : la Souche **évolue**.
 - **Forces** : pas de chaînes de production complexes ; sève disponible partout ; régénération ; s'adapte à l'arme de l'ennemi ; profite des combats sur son terrain ; la faune peut devenir une alliée.
 - **Faiblesses** : tout dépend du réseau (une racine coupée affame une partie de la base) ; croissance lente ; organes immobiles ; aucune régénération loin de chez soi ; feu +50 %.
 - **Bat** les Sapeurs (les racines profondes détectent les galeries) et les Transhumants (lianes qui immobilisent, dégâts sur la durée contre les gros chenillards).
-- **Perd contre** les Copistes (immunisés à l'acide, mangent ses cadavres avant elle) et les Légataires (leurs vaisseaux volent hors de portée des morsures).
+- **Perd contre** les Copistes (immunisés à l'acide, mangent ses cadavres avant elle) et les Anciens (leurs vaisseaux volent hors de portée des morsures).
 - **Face aux Industriels** : le souffle de feu et l'artillerie qui coupe les racines la gênent ; elle gagne si le combat a lieu sur son terreau.
 
 ### Ce qu'il faut changer dans le code
@@ -186,11 +186,11 @@ Les mycorhizes (réseaux de champignons qui relient les arbres d'une forêt), la
 
 ---
 
-## 3. Les Légataires (cité volante)
+## 3. Les Anciens (cité volante)
 
-**Principe.** Les héritiers des Anciens n'ont qu'une base : une cité hexagonale qui se pose, qui vole et qui grandit seule par branches. Deux ressources, la masse et l'énergie ; l'énergie paie tout et le joueur la répartit avec quatre curseurs.
+**Principe.** Les Anciens, bâtisseurs des ruines revenus sur leur monde, n'ont qu'une base : une cité hexagonale qui se pose, qui vole et qui grandit seule par branches. Deux ressources, la masse et l'énergie ; l'énergie paie tout et le joueur la répartit avec quatre curseurs.
 
-Règles détaillées : [legataires.md](legataires.md).
+Règles détaillées : [anciens.md](anciens.md).
 
 - **Économie** : des collecteurs volants tirent la masse des gisements de fer, de cuivre et de silicium, et l'énergie de l'hydrocarbure, des geysers et du cristal. Aucun bâtiment, aucun ouvrier.
 - **Recherche** : payée en énergie, avec des gains sur les artefacts enfouis que seul leur joueur voit.
@@ -257,7 +257,7 @@ Pas d'avions de combat : un ballon d'observation et des canons de puits (antiaé
 - **Forces** : base invisible et protégée, mobilité souterraine et surprise, extraction partout dès le début, cristal sans zone disputée en fin de partie, sape contre les bases fixes.
 - **Faiblesses** : quasiment pas d'aviation ni de flotte ; développement lent (creuser prend du temps) ; cheminées et puits de forage exposés ; les galeries s'effondrent sous les armes perforantes.
 - **Bat** les Copistes (mines et explosifs de zone) et les Transhumants (mines sur leurs routes, sape sous les camps déployés).
-- **Perd contre** la Souche (les racines profondes détectent les galeries) et les Légataires (rien à saper sous une cité qui vole).
+- **Perd contre** la Souche (les racines profondes détectent les galeries) et les Anciens (rien à saper sous une cité qui vole).
 - **Face aux Industriels** : l'aviation et l'artillerie perforante les gênent ; ils gagnent en sapant une base qui ne bouge pas.
 
 ### Ce qu'il faut changer dans le code
@@ -330,7 +330,7 @@ Pas de lots fabriqués : les Transhumants progressent par **relevés**.
 
 - **Forces** : on ne peut pas raser sa base en un raid, elle s'en va ; elle prend les meilleurs gisements où qu'ils soient ; chenillards très résistants ; armée qui frappe les bases fixes.
 - **Faiblesses** : production arrêtée pendant les déplacements ; peu de défenses ; l'Arche est grosse et facile à repérer ; le raclage l'oblige à bouger ; marine faible.
-- **Bat** les Copistes (canons cinétiques lourds, et une base qui part quand on veut la manger) et les Légataires (raids rapides contre les collecteurs).
+- **Bat** les Copistes (canons cinétiques lourds, et une base qui part quand on veut la manger) et les Anciens (raids rapides contre les collecteurs).
 - **Perd contre** la Souche (les lianes immobilisent les chenillards) et les Sapeurs (mines sur les routes, sape sous les camps).
 - **Face aux Industriels** : l'artillerie lourde punit un convoi déployé ; les Transhumants gagnent en allant prendre les gisements éloignés que l'autre ne peut pas défendre.
 
@@ -356,7 +356,7 @@ Les villes mobiles des romans post-apocalyptiques, la transhumance des bergers (
 
 ## Tableau comparatif
 
-| | Industriels (actuels) | Copistes | Souche | Légataires | Sapeurs | Transhumants |
+| | Industriels (actuels) | Copistes | Souche | Anciens | Sapeurs | Transhumants |
 | --- | --- | --- | --- | --- | --- | --- |
 | **Ressources** | 5 minerais, chaînes de produits | Masse (fer, cuivre), noyaux (silicium), matrices (cristal) | Sève (frondaisons, hydrocarbure), sels (minerais), ADN | Masse et énergie | 5 minerais, en filons sur 3 étages | 5 minerais, chaînes de produits |
 | **Transport** | Tapis, bras, trains | Aucun : la matière marche | Réseaux de racines (une réserve par réseau) | Faisceaux des collecteurs | Wagonnets dans les galeries | Transfert direct, arrimage |
@@ -366,20 +366,20 @@ Les villes mobiles des romans post-apocalyptiques, la transhumance des bergers (
 | **Construction** | Drones ingénieurs | Figement et dégel | Graines qui poussent | Aucune : la cité grandit seule | Galibots, deux grilles | Modules sur châssis |
 | **Production** | Usines | Scission | Couveuses, œufs | Hangars de la cité | Ateliers de fond, débouchés | Ateliers embarqués |
 | **Combat, trait marquant** | Polyvalence | Le combat fait grossir | Régénération, adaptation | Cité volante à bouclier | Surprise, sape | Base qui bouge |
-| **Bat** | — | Souche, Légataires | Sapeurs, Transhumants | Souche, Sapeurs | Copistes, Transhumants | Copistes, Légataires |
-| **Perd contre** | — | Sapeurs, Transhumants | Copistes, Légataires | Copistes, Transhumants | Souche, Légataires | Souche, Sapeurs |
+| **Bat** | — | Souche, Anciens | Sapeurs, Transhumants | Souche, Sapeurs | Copistes, Transhumants | Copistes, Anciens |
+| **Perd contre** | — | Sapeurs, Transhumants | Copistes, Anciens | Copistes, Transhumants | Souche, Anciens | Souche, Sapeurs |
 | **Coût de simulation** | Référence | Plus faible | Proche | Proche | Plus faible sous terre | Pics aux déploiements |
 | **Difficulté pour les bots** | Existant | Faible | Moyenne | Moyenne | Élevée | Élevée |
 | **Taille** | — | Moyenne | Grosse | Moyenne | Grosse | Grosse |
 
-Chaque nouvelle race en bat deux et perd contre deux : le cercle est fermé, aucune n'est dominante. Les Industriels restent la race polyvalente : ils ont une réponse contre chacune (disrupteur et artillerie contre les Copistes, souffle de feu contre la Souche, canon à ions et antiaérien contre les Légataires, aviation contre les Sapeurs, artillerie lourde contre les Transhumants), sans avoir d'avantage net.
+Chaque nouvelle race en bat deux et perd contre deux : le cercle est fermé, aucune n'est dominante. Les Industriels restent la race polyvalente : ils ont une réponse contre chacune (disrupteur et artillerie contre les Copistes, souffle de feu contre la Souche, canon à ions et antiaérien contre les Anciens, aviation contre les Sapeurs, artillerie lourde contre les Transhumants), sans avoir d'avantage net.
 
 ## Ordre de réalisation recommandé
 
 0. **Le socle commun** (ci-dessous), en faisant des Industriels la race 0. Rien ne change pour le joueur, mais tout ce qui suit en dépend.
 1. **Les Copistes** (moyenne). Race demandée ; elle réutilise la récolte du commandant, le recyclage des épaves et les règles des réplicateurs ; elle n'a ni tapis ni électricité, donc elle vérifie que le socle tient une race très différente. Le bot est simple à écrire.
 2. **La Souche** (grosse). Race demandée ; elle oblige à rendre générique le calcul des zones électriques (réseaux avec réserve), qui servira ensuite aux Sapeurs. Elle donne aussi un usage nouveau à la faune (domestication).
-3. **Les Légataires** (grosse). Race demandée le 19 décembre 2026 ; elle n'a ni bâtiment ni réseau, et reprend l'état par commandant de l'Arche. Version réduite d'abord.
+3. **Les Anciens** (grosse). Race demandée le 19 décembre 2026 ; elle n'a ni bâtiment ni réseau, et reprend l'état par commandant de l'Arche. Version réduite d'abord.
 4. **Les Sapeurs** (grosse). Seconde grille et vue souterraine : beaucoup de travail neuf, mais isolé du reste ; les galeries réutilisent rails et trains.
 5. **Les Transhumants** (grosse). La plus risquée pour la performance (bâtiments qui deviennent des unités) et pour les bots. À faire en dernier, après une mesure au banc d'un prototype de déploiement et de repli.
 
@@ -393,7 +393,7 @@ Chaque race peut sortir d'abord en version réduite : son économie, son command
 4. **Commandant générique** : un drapeau `commander` sur `UnitDef` au lieu de `U_COMMANDER` en dur (19 usages dans `sim/src/`) : victoire, explosion finale, bots, interface.
 5. **Familles de dégâts et armures** : une famille par arme (cinétique, énergie, explosif, feu et acide, ions), déduite de `Proj` avec un champ pour les exceptions, et une classe d'armure par unité et par bâtiment, avec une table de multiplicateurs en ‰. `kinetic` et `replicator_damage` (`nature.rs`) deviennent des cas de cette table.
 6. **Réseaux génériques** : l'algorithme des zones électriques rendu générique (connecteurs, liaisons, réserve par réseau, partage à la coupure), pour les racines et l'air comprimé. À faire avec la Souche, sans changer le comportement de l'électricité (le test de déterminisme doit garder le même hash pour une partie d'Industriels).
-7. **Client** : barre de construction et fiches filtrées par race ; modèles dans `assets/models/<race>/`, décrits en pièces comme aujourd'hui, avec une identité visuelle par race (briques gris argent pour les Copistes, formes rondes vert et brun pour la Souche, dalles hexagonales gris très clair pour les Légataires, chevalements et étais en bois pour les Sapeurs, chenilles et toiles ocre pour les Transhumants).
+7. **Client** : barre de construction et fiches filtrées par race ; modèles dans `assets/models/<race>/`, décrits en pièces comme aujourd'hui, avec une identité visuelle par race (briques gris argent pour les Copistes, formes rondes vert et brun pour la Souche, dalles hexagonales gris très clair pour les Anciens, chevalements et étais en bois pour les Sapeurs, chenilles et toiles ocre pour les Transhumants).
 8. **Bots** : un champ `race` dans le bot et un module de builders par race (`packages/server/src/bots/races/`). Tant qu'une race n'a pas son bot, le salon ne la propose pas aux bots.
 9. **Banc et équilibrage** : le banc de performance avec des races mêlées (8 joueurs, une race chacun), un test de déterminisme par race, et des duels automatiques race contre race à graine fixe, sans affichage, pour suivre les taux de victoire à chaque modification d'équilibrage.
 

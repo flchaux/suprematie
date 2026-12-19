@@ -12,7 +12,7 @@ export type ColorName =
   | "copper" | "steel" | "rubber" | "concrete"
   // sève luminescente de la Souche (vert acide)
   | "acid"
-  // verre clair des Légataires, bleu ciel (« glass » est un verre fumé sombre)
+  // verre clair des Anciens, bleu ciel (« glass » est un verre fumé sombre)
   | "vitre";
 // glow (cyan), amber (voyants) et acid (sève de la Souche) sont lumineux : ils nourrissent le halo du rendu ;
 // crystal a un léger éclat propre.
@@ -122,7 +122,7 @@ export interface Model {
    * SKIN_LAYER du générateur). Les couleurs et la teinte du joueur ne changent pas. « nomade » : matières de
    * récupération des Transhumants (plaques rapiécées, tôle, rouille, peinture écaillée, bâche, planches, cuivre).
    * « ver » : celles de la Souche, sauf la chair, remplacée par la peau annelée du ver-gouffre. « legat » :
-   * métal clair et acier polis, verre miroir (Légataires).
+   * métal clair et acier polis, verre miroir (Anciens).
    */
   skin?: "souche" | "nomade" | "ver" | "legat";
   /**

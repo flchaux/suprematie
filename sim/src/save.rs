@@ -86,7 +86,7 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   dans une sauvegarde plus ancienne, les hordes en route n'ont rien compté et aucun joueur n'est sous trêve.
 /// - 42 : ancrage de l'Arche (`Ark::anchor`, `anchor_end`, `bx`, `by`, `shop`, `aboard`, `gen_at`, à la fin ; voir
 ///   ancrage.rs) ; dans une sauvegarde plus ancienne, les Arches sont en route, sans usine de base.
-/// - 44 : Légataires : masse et énergie (objets 33 et 34 ; les tableaux d'objets ont deux cases de plus,
+/// - 44 : Anciens : masse et énergie (objets 33 et 34 ; les tableaux d'objets ont deux cases de plus,
 ///   `data::items_in`, les stocks des sauvegardes plus anciennes sont élargis à la lecture, `widen_items`) et état des
 ///   Cités (`World::cites`, à la fin du fichier ; voir legataires.rs).
 pub const VERSION: u32 = 44;

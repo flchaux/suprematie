@@ -61,7 +61,7 @@ export const LAYER_COUNT = 25;
  * Transhumants : 13 plaques rapiécées, 14 acier usé, 15 tôle grasse, 16 peinture écaillée (couleur du joueur, panneaux
  * clairs, rouges et de danger), 17 rouille, 18 bâche, 19 planches, 20 cuivre martelé.
  * Ver-gouffre : la Souche, sauf sa chair, 21 peau annelée (deux tons : rouille et bois, anneaux alternés).
- * Légataires : 22 métal clair poli (coque, couleur du joueur), 23 acier poli, 24 verre miroir.
+ * Anciens : 22 métal clair poli (coque, couleur du joueur), 23 acier poli, 24 verre miroir.
  */
 export const SKIN_LAYER: Record<NonNullable<Model["skin"]>, Partial<Record<ColorName, number>>> = {
   souche: { faction: 9, black: 9, wood: 10, rust: 11, leaf_dark: 11, leaf: 11, flower: 11, rubber: 11, glass: 11, dry: 12 },

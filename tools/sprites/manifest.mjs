@@ -500,7 +500,7 @@ export const TRANSH_UNITS = {
 };
 
 /**
- * Style des icônes des Légataires (héritiers d'un peuple savant, cité volante) : même cadrage que STYLE. Matières des
+ * Style des icônes des Anciens (peuple savant revenu sur son monde, cité volante) : même cadrage que STYLE. Matières des
  * modèles (assets/models/legataires.ts) : métal gris très clair et lisse, plaques hexagonales, filets lumineux cyan
  * le long des joints, verre bleuté ; la couleur du joueur, un simple liseré, est rendue en bleu acier.
  */
@@ -511,14 +511,14 @@ export const LEGAT_STYLE =
   "high contrast readable silhouette, centered, subject fills about 80% of the frame, " +
   "isolated on a fully transparent background, no text, no letters, no numbers, no border, no frame, no ground, no cast shadow.";
 
-/** Style des objets des Légataires (masse, énergie) : lisibles à 18 pixels. */
+/** Style des objets des Anciens (masse, énergie) : lisibles à 18 pixels. */
 export const LEGAT_ITEM_STYLE =
   "Single resource item icon for a sci-fi strategy game interface, one simple symbol of an advanced scientific civilisation. " +
   "Clean stylized 3D render with a very simple bold shape, three-quarter view, soft studio light with a thin cool rim light, " +
   "high contrast readable silhouette, centered, fills about 75% of the frame, isolated on a fully transparent background, " +
   "no text, no letters, no border, no frame, no ground, no cast shadow.";
 
-/** Objets des Légataires (couleurs de sim/src/data.rs). */
+/** Objets des Anciens (couleurs de sim/src/data.rs). */
 export const LEGAT_ITEMS = {
   masse: "a small stack of three smooth hexagonal ingots of very light silvery-grey metal (#b8c0c8), with thin cyan glowing seams",
   energie: "a floating faceted crystal of pale blue light (#8fd8ff) inside a thin silver hexagonal ring, glowing softly",
@@ -529,7 +529,7 @@ export const LEGAT_BUILDINGS = {
   cite_dock: "a flat hexagonal landing platform of light silvery-grey metal with a glowing cyan hexagonal ring, six small amber beacons at its corners and a dark hangar door set in the deck at the front",
 };
 
-/** Unités des Légataires (assets/models/legataires.ts). */
+/** Unités des Anciens (assets/models/legataires.ts). */
 export const LEGAT_UNITS = {
   cite: "a compact hexagonal sci-fi city of light silvery-grey metal: seven hexagonal platforms fitted together, a tall tiered central spire with pale blue glass bands and glowing cyan rings surrounded by six slender needles, three tall glass-banded towers and three domed halls on the outer platforms, high curved skybridges, glowing cyan seams",
   l_collector: "a small antigravity saucer drone of light silvery-grey metal with a pale blue glass dome on top, a ring of small glowing cyan portholes on its rim, a thin steel-blue rim, three glowing cyan antigravity discs and a beam emitter underneath",
