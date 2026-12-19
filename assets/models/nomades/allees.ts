@@ -4,14 +4,15 @@
 // - Bords (« bord_… ») : rangés contre le module, mur à x = -0,5, dans x de -0,49 à -0,27 et z de -0,27 à 0,27 (la
 //   ruelle court selon z) ; le milieu de la case reste libre (les unités y passent) ; hauteur 0,34 au plus, sauf
 //   l'antenne fine du laboratoire.
-// - Sol : tôle striée de toute la case, liseré à la couleur du joueur le long des deux murs (x = ±0,5).
+// - Sol (« sol_… ») : épars, un modèle par case ou la terre nue (plaques jetées de travers, bandes de roulement, bout de
+//   caillebotis, débris), jamais deux fois le même d'une case à la suivante.
 // - Seuil : deux piquets à lanterne au débouché de la ruelle (côté +z), fanion du joueur sur l'un.
 // - Placette (case où deux ruelles se croisent) : brasero dans un coin, mât à fanions dans le coin opposé.
 import type { Model, Part, Vec3 } from "../types.ts";
 import { q, coffre } from "./commun.ts";
 
-/** Hauteur de la tôle du sol (dessus). */
-export const SOL_Y = 0.025;
+/** Pied des objets posés (un peu enfoncés : posés sur la terre nue comme sur une tôle du sol). */
+export const SOL_Y = 0.008;
 
 const bidon = (x: number, z: number, color: Part["color"] = "red"): Part[] => [
   { shape: "bevel", size: [0.08, 0.16, 0.11], pos: [x, q(SOL_Y + 0.08), z], color, bevel: 0.012 },
@@ -185,14 +186,38 @@ const bastion: Part[] = [
 
 // ——— Sol, seuil, placette ———
 
-/** Tôle striée de toute la case (stries en travers de la ruelle), rebords sombres et liseré d'équipe le long des murs. */
-const sol: Part[] = [
-  { shape: "box", size: [0.98, 0.02, 0.98], pos: [0, 0.01, 0], color: "metal" },
-  { shape: "box", size: [0.8, 0.006, 0.03], pos: [0, 0.022, -0.4], color: "dark", repeat: { count: 6, step: [0, 0, 0.16] } },
-  ...[-1, 1].flatMap((s): Part[] => [
-    { shape: "box", size: [0.05, 0.03, 0.98], pos: [q(s * 0.465), 0.015, 0], color: "dark" },
-    { shape: "box", size: [0.02, 0.008, 0.98], pos: [q(s * 0.43), 0.023, 0], color: "faction" },
-  ]),
+// Sol épars (un modèle tiré par case, ou rien : terre nue), décalé et tourné un peu au placement ; tout dans |x|, |z|
+// < 0,42 et plus bas que 0,03 : on roule dessus.
+
+/** Plaques : trois tôles jetées de travers qui se chevauchent, une marque peinte à la couleur du joueur. */
+const solPlaques: Part[] = [
+  { shape: "box", size: [0.5, 0.012, 0.42], pos: [-0.12, 0.006, -0.14], rot: [0, 7, 0], color: "metal" },
+  { shape: "box", size: [0.3, 0.004, 0.04], pos: [-0.12, 0.013, -0.2], rot: [0, 7, 0], color: "faction" },
+  { shape: "box", size: [0.36, 0.012, 0.3], pos: [0.16, 0.014, 0.16], rot: [0, -12, 0], color: "rust" },
+  { shape: "box", size: [0.24, 0.01, 0.22], pos: [-0.2, 0.021, 0.24], rot: [0, 25, 0], color: "dark" },
+];
+
+/** Bandes : deux tôles perforées de roulement le long de la ruelle, inégales et pas tout à fait droites. */
+const solBandes: Part[] = [
+  { shape: "box", size: [0.16, 0.012, 0.8], pos: [-0.17, 0.006, -0.02], rot: [0, 2, 0], color: "steel" },
+  { shape: "box", size: [0.1, 0.004, 0.03], pos: [-0.17, 0.013, -0.34], rot: [0, 2, 0], color: "dark", repeat: { count: 5, step: [0, 0, 0.16] }, fine: true },
+  { shape: "box", size: [0.16, 0.012, 0.56], pos: [0.18, 0.006, 0.1], rot: [0, -3, 0], color: "steel" },
+  { shape: "box", size: [0.1, 0.004, 0.03], pos: [0.18, 0.013, -0.12], rot: [0, -3, 0], color: "dark", repeat: { count: 4, step: [0, 0, 0.15] }, fine: true },
+];
+
+/** Caillebotis : un bout de grille posé de biais sur deux longerons, une tôle rouillée dans un coin. */
+const solCaillebotis: Part[] = [
+  ...[-0.22, 0.3].map((x): Part => ({ shape: "box", size: [0.03, 0.022, 0.5], pos: [x, 0.011, -0.06], color: "dark" })),
+  { shape: "box", size: [0.56, 0.008, 0.025], pos: [0.04, 0.024, -0.28], color: "metal", repeat: { count: 6, step: [0, 0, 0.088] } },
+  { shape: "box", size: [0.2, 0.01, 0.18], pos: [-0.27, 0.005, 0.31], rot: [0, 18, 0], color: "rust" },
+];
+
+/** Épars : un éclat de tôle, une tache d'huile, des écrous, une tige tordue. */
+const solEpars: Part[] = [
+  { shape: "box", size: [0.22, 0.01, 0.17], pos: [0.15, 0.005, -0.2], rot: [0, 30, 0], color: "metal" },
+  { shape: "cylinder", radius: 0.13, height: 0.003, pos: [-0.14, 0.0015, 0.12], color: "black", sides: 10 },
+  ...([[-0.3, -0.25], [0.05, 0.3], [0.28, 0.12]] as const).map(([x, z]): Part => ({ shape: "cylinder", radius: 0.022, height: 0.014, pos: [x, 0.007, z], color: "steel", sides: 6 })),
+  { shape: "box", size: [0.2, 0.014, 0.016], pos: [0.2, 0.007, 0.3], rot: [0, 40, 0], color: "rust" },
 ];
 
 /** Seuil, au débouché de la ruelle (côté +z) : deux piquets à lanterne contre les murs, fanion d'équipe sur l'un. */
@@ -221,6 +246,9 @@ const placette: Part[] = [
 
 const m = (parts: Part[]): Model => ({ parts, skin: "nomade" });
 
+/** Sols épars, et leur part du tirage (en %, le reste : terre nue). */
+export const SOLS: readonly [string, number][] = [["sol_plaques", 28], ["sol_bandes", 22], ["sol_caillebotis", 18], ["sol_epars", 20]];
+
 /** Bords communs (tirés au hasard, par hachage de la case). */
 export const BORDS_COMMUNS = ["bord_bagages", "bord_mecano", "bord_eau", "bord_pause"] as const;
 
@@ -238,7 +266,10 @@ export const BORD_DU_MODULE: Record<string, string> = {
 };
 
 export const ALLEE_MODELS: Record<string, Model> = {
-  sol: m(sol),
+  sol_plaques: m(solPlaques),
+  sol_bandes: m(solBandes),
+  sol_caillebotis: m(solCaillebotis),
+  sol_epars: m(solEpars),
   seuil: m(seuil),
   placette: m(placette),
   bord_bagages: m(bagages),

@@ -1,6 +1,6 @@
 // Décor des allées des Transhumants (visuel seulement : rien dans la simulation ni dans la sauvegarde ; voir
 // docs/spec/rendu.md). Une allée d'une case entre deux modules reliés (passerelle qui l'enjambe, render/walkways.ts)
-// devient une ruelle du camp : tôle au sol, et contre chaque module des objets tirés de ce qu'il fait (lingots de la
+// devient une ruelle du camp : sol épars (plaques, bandes, caillebotis, débris ou terre nue), et contre chaque module des objets tirés de ce qu'il fait (lingots de la
 // fonderie, carottes de la foreuse…) ou communs (bagages, établi, citerne, lanterne). Seuils à lanterne au débouché,
 // placette (brasero, mât à fanions) où deux ruelles se croisent. Le milieu de la case reste libre : les unités y
 // passent. Rien sous la passerelle.
@@ -8,7 +8,7 @@
 // des passerelles, refait seulement quand elles le sont ; un maillage instancié par modèle (matériau partagé des
 // modèles, pièces « faction » à la couleur du joueur). Le décor d'un ennemi suit le brouillard comme ses passerelles.
 import * as THREE from "three/webgpu";
-import { ALLEE_MODELS, BORDS_COMMUNS, BORD_DU_MODULE } from "../../../../assets/models/nomades/allees.ts";
+import { ALLEE_MODELS, BORDS_COMMUNS, BORD_DU_MODULE, SOLS } from "../../../../assets/models/nomades/allees.ts";
 import { buildModel } from "../models/generator.ts";
 import { teamInstancedMesh, setTeamColor, TEX_PER_TILE_UNIT, type TeamMesh } from "./materials.ts";
 import { sendInstances, sendRange, type FrameCtx } from "./entities/common.ts";
@@ -58,6 +58,29 @@ export function pickBord(module: string | undefined, h: number, avoid: readonly 
   return list[i];
 }
 
+/**
+ * Sol tiré pour une case (`SOLS`, sinon la terre nue : undefined) ; jamais `avoid` (celui de la case précédente de la
+ * ruelle) : on prend alors le suivant de la liste (la terre nue comprise).
+ */
+export function pickSol(h: number, avoid: string | undefined): string | undefined {
+  const all: (string | undefined)[] = [...SOLS.map(([k]) => k), undefined];
+  let r = h % 100;
+  let i = SOLS.length;
+  for (let k = 0; k < SOLS.length; k++) {
+    if (r < SOLS[k][1]) {
+      i = k;
+      break;
+    }
+    r -= SOLS[k][1];
+  }
+  if (all[i] === avoid) i = (i + 1) % all.length;
+  return all[i];
+}
+
+/** Décalage (cases) et écart d'angle (radians) au plus du sol d'une case : pas deux cases posées pareil. */
+const SOL_SHIFT = 0.04;
+const SOL_TWIST = 0.18;
+
 /** Case d'une ruelle : coin (cases), sens (0 : la ruelle court selon z, modules en -x et +x), modules, passerelle. */
 interface Cell {
   x: number;
@@ -106,10 +129,22 @@ export function alleyLayout(bs: readonly WalkBuilding[], js: readonly Junction[]
     !cells.has(key(x, z)) && !occupied(x, z) && (alleyOf(x, z - 1, 0) || alleyOf(x, z + 1, 0)) && (alleyOf(x - 1, z, 1) || alleyOf(x + 1, z, 1));
   const out: AlleyItem[] = [];
   const plazas = new Set<number>();
+  // sol de chaque case, pour ne pas répéter celui de la précédente
+  const sols = new Map<number, string | undefined>();
+  const ground = (x: number, z: number, axis: 0 | 1, owner: number, prev: string | undefined) => {
+    const h = cellHash(x, z, 3);
+    const sol = pickSol(h, prev);
+    sols.set(key(x, z), sol);
+    if (!sol) return;
+    // retourné une fois sur deux, un peu tourné et décalé
+    const u = (n: number) => (((h >>> n) & 255) / 255) * 2 - 1;
+    const rot = (axis === 0 ? 0 : Math.PI / 2) + ((h >>> 7) & 1 ? Math.PI : 0) + u(8) * SOL_TWIST;
+    out.push({ model: sol, x: x + 0.5 + u(16) * SOL_SHIFT, z: z + 0.5 + u(24) * SOL_SHIFT, rot, owner });
+  };
   const addPlaza = (x: number, z: number, owner: number) => {
     if (plazas.has(key(x, z))) return;
     plazas.add(key(x, z));
-    out.push({ model: "sol", x: x + 0.5, z: z + 0.5, rot: 0, owner });
+    ground(x, z, 0, owner, undefined);
     out.push({ model: "placette", x: x + 0.5, z: z + 0.5, rot: ((cellHash(x, z, 7) & 3) * Math.PI) / 2, owner });
   };
   // bords choisis (côté -, côté +) de chaque case, pour ne pas répéter la case précédente
@@ -121,9 +156,10 @@ export function alleyLayout(bs: readonly WalkBuilding[], js: readonly Junction[]
       addPlaza(c.x, c.z, c.owner);
       continue;
     }
-    out.push({ model: "sol", x: cx, z: cz, rot: c.axis === 0 ? 0 : Math.PI / 2, owner: c.owner });
     // voisines le long de la ruelle (avant, après)
     const step = (d: number): [number, number] => (c.axis === 0 ? [c.x, c.z + d] : [c.x + d, c.z]);
+    const [bx, bz] = step(-1);
+    ground(c.x, c.z, c.axis, c.owner, sols.get(key(bx, bz)));
     const t = c.axis === 0 ? c.z : c.x;
     // partie libre de la case le long de la ruelle : sans la bande de la passerelle ni le seuil des débouchés
     let free: [number, number][] = [[t, t + 1]];
@@ -164,9 +200,8 @@ export function alleyLayout(bs: readonly WalkBuilding[], js: readonly Junction[]
   return out;
 }
 
-/** Nombre maximal d'objets d'un même modèle (le sol : un par case). */
+/** Nombre maximal d'objets d'un même modèle. */
 const CAP = 2048;
-const CAP_SOL = 4096;
 
 interface Batch {
   tm: TeamMesh;
@@ -190,7 +225,7 @@ export class Alleys {
     let b = this.batches.get(model);
     if (!b) {
       const built = buildModel(ALLEE_MODELS[model]);
-      const cap = model === "sol" ? CAP_SOL : CAP;
+      const cap = CAP;
       const tm = teamInstancedMesh(built.body, cap, TEX_PER_TILE_UNIT);
       // petits objets au ras du sol : pas d'ombre portée (ils reçoivent celles des modules)
       tm.mesh.castShadow = false;
