@@ -148,7 +148,7 @@ Quatre postes se partagent le débit : **Bouclier**, **Armes**, **Production**, 
 
 ## Bouclier
 
-- Dès le début de la partie : une bulle de 10 cases de rayon et de 4 000 points autour de la Cité. Elle suit les règles des autres bulles du jeu : elle arrête ce qui vise l'intérieur depuis le dehors ou depuis le ciel.
+- Dès le début de la partie : une bulle de 6 cases de rayon et de 4 000 points autour de la Cité. Elle suit les règles des autres bulles du jeu : elle arrête ce qui vise l'intérieur depuis le dehors ou depuis le ciel.
 - Elle protège aussi les collecteurs et les unités qui sont dessous.
 - Elle ne se recharge pas seule. Elle se recharge avec l'énergie du poste Bouclier.
 - Percée, elle revient dès qu'elle a regagné le quart de ses points.

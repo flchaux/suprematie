@@ -110,7 +110,7 @@ export const UNIT_DESCS: Record<string, string> = {
   // Chimère : fusion d'organismes vétérans (voir sim/src/chimere.rs)
   chimera: "Fusion de trois à cinq organismes vétérans : un trait par famille sacrifiée, et leur puissance réunie.",
   chimera_cocoon: "Cocon où fusionnent les organismes sacrifiés. Dort hors du terreau ; détruit, tout est perdu.",
-  cite: "La Cité des Légataires : leur commandant et leur seule base. Posée, elle tire au sol et contre les avions, se protège d'une bulle de 10 cases et fabrique les unités dans ses hangars. Détruite, le joueur a perdu.",
+  cite: "La Cité des Légataires : leur commandant et leur seule base. Posée, elle tire au sol et contre les avions, se protège d'une bulle de 6 cases et fabrique les unités dans ses hangars. Détruite, le joueur a perdu.",
   l_collector: "Collecteur volant, sans arme : au-dessus d'un gisement, il en tire de la masse (fer, cuivre, silicium) ou de l'énergie (hydrocarbure, cristal, geyser), qu'il envoie à la Cité posée à 60 cases au plus.",
   l_pointe: "Chasseur léger à antigravité : rapide, fort contre les vaisseaux, faible contre le sol. Escorte les collecteurs.",
   l_navette: "Navette de recherche, sans arme : grande vue et radar. Elle part explorer la carte loin de la Cité.",

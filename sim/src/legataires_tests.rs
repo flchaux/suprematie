@@ -248,7 +248,7 @@ fn the_evolutions_of_the_cite_are_paid_from_the_account_and_change_it() {
     order(&mut w, 0, crate::orders::O_MOD_CANCEL, &[1, id]);
     assert_eq!(w.units.cold[cite].mod_job, 0);
     assert_eq!(w.players[0].purse[MASSE as usize], 900);
-    assert_eq!(unit_shield(&w, cite), (10, 4000));
+    assert_eq!(unit_shield(&w, cite), (6, 4000));
     evolve(&mut w, cite, M_CITE_BULLE1);
     assert!(has(w.units.cold[cite].mods, M_CITE_BULLE1));
     assert_eq!(unit_shield(&w, cite), (12, 6000));
