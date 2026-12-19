@@ -567,6 +567,7 @@
           {@const wl = sv.well}
           <div class="row small" title="L'eau vient des nappes cachées sous la carte et des étendues d'eau proches ; un puits les épuise peu à peu"><span class="kicker">{bdef.key === "well" ? "Eau" : "Nappe"}</span>{#if wl.rate > 0}<Item id={EAU} size={14} /> <b class="num">{fmtX(wl.rate / 100)}</b><span class="dim"> /s{bdef.key === "well" ? "" : " pour un puits"} · {wl.avail.toLocaleString("fr-FR")} alentour</span>{:else}<span class="bad">sèche</span>{/if}</div>
           {#if wl.rate > 0 && wl.share !== undefined && wl.share < 950}<div class="row small" title="Les zones de puits voisins se chevauchent : chaque partie commune est partagée entre eux ; un puits à l'écart garde tout son débit"><span class="kicker">Part</span> <span class="num">{Math.round(wl.share / 10)} %</span><span class="dim"> (zone partagée avec d'autres puits)</span></div>{/if}
+          {#if wl.sea > 0}<div class="row small" title="Les mers (étendues d'eau qui touchent le bord de la carte, ou très grandes) sont salées : un puits n'en tire rien sans la recherche Désalinisation. Les lacs sont d'eau douce."><span class="kicker">Mer</span> <span class="num">{wl.sea.toLocaleString("fr-FR")}</span><span class="bad"> alentour, salée : il faut la Désalinisation</span></div>{/if}
           {#if bdef.key === "well"}<div class="upbar"><span style="width: {Math.min(100, (wl.rate / Math.max(1, wl.max)) * 100)}%"></span></div>{/if}
         {/if}
         {#if sv.water}

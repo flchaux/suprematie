@@ -89,7 +89,8 @@ fn turrets(w: &World) -> Vec<usize> {
 fn the_table_of_upgrades_is_sound() {
     for (i, d) in MODS.iter().enumerate().skip(1) {
         let i = i as u8;
-        assert_eq!(udef(d.host).race, RACE_TRANSH, "{}", d.key);
+        // (évolutions de la Cité des Anciens : leur seul porteur hors des Transhumants)
+        assert!(udef(d.host).race == RACE_TRANSH || d.host == U_CITE, "{}", d.key);
         assert!((d.slot as usize) < slots(d.host).len(), "{}", d.key);
         assert!(d.time > 0 && !d.cost.is_empty() && !d.desc.is_empty(), "{}", d.key);
         assert!(d.tech == 0 || TECHS[d.tech as usize].race == RACE_TRANSH, "{}", d.key);
@@ -128,6 +129,9 @@ fn the_table_of_upgrades_is_sound() {
         } else if k == U_HERDER {
             // le Gardian : un quatrième emplacement, ses épaules, trois armes au choix qui s'ajoutent à la sienne
             assert!(per.len() == 4 && per.iter().all(|n| (2..=3).contains(n)), "{} : {per:?}", u.key);
+        } else if k == U_CITE {
+            // évolutions de la Cité : deux paliers par emplacement (défense, capteurs, structure)
+            assert_eq!(per, [2, 2, 2], "{}", u.key);
         } else if k == U_SHIELD_CART {
             // émetteur : trois paliers ou la bulle réfléchissante ; accumulateurs : trois paliers ; régénérateurs : deux
             assert_eq!(per, [4, 3, 2], "{}", u.key);

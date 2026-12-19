@@ -1,0 +1,432 @@
+//! Anciens (voir docs/spec/races.md, « Anciens », et docs/propositions/anciens.md).
+//!
+//! - Une seule base, la Cité (`U_CITE`) : c'est le commandant du joueur. Posée, elle a sous elle son emprise au sol
+//!   (`B_CITE_DOCK`, BASE × BASE cases) : les hangars, qui fabriquent les unités de la race. Les coups reçus par
+//!   l'emprise vont à la Cité (`combat::damage_building`). Posée, la Cité ne bouge pas et tire (`held`).
+//! - Deux ressources, sur le compte du joueur (`Player::purse`) : la masse (`MASSE`) et l'énergie (`ENERGIE`),
+//!   plafonnées (CAP_MASSE, CAP_ENERGIE). Le cœur de la Cité produit de l'énergie (CORE_E par seconde, EPPZ_E de plus
+//!   par EPPZ capturé).
+//! - Les collecteurs (`U_L_COLLECTOR`, volants, sans arme) se placent au-dessus d'un gisement (ordre de récolte) et en
+//!   tirent de la masse (fer, cuivre, silicium) ou de l'énergie (hydrocarbure, geyser, cristal). Ce qu'ils tirent part
+//!   par faisceau vers la Cité posée à BEAM_RANGE cases au plus ; sinon, ou si le compte est plein, il reste dans leur
+//!   soute (200), puis la collecte attend. Les gisements s'épuisent comme pour les autres races (`gisements`, `puits`).
+//! - Les hangars se paient sur le compte : l'usine prend dans le compte ce que sa file demande (`feed_factory`), rend
+//!   au compte ce qu'elle n'utilise plus (`buildings::factory_trim`), et fabrique sans électricité.
+
+use crate::ancrage::Ref;
+use crate::buildings;
+use crate::data::*;
+use crate::fixed::{dist2, TILE};
+use crate::world::*;
+
+/// Emprise de la Cité posée : BASE × BASE cases, centrée sur elle.
+pub const BASE: i32 = 4;
+/// Énergie produite par le cœur de la Cité (par seconde), et par chaque EPPZ capturé.
+pub const CORE_E: i32 = 20;
+pub const EPPZ_E: i32 = 40;
+/// Plafonds du compte.
+pub const CAP_MASSE: i32 = 1000;
+pub const CAP_ENERGIE: i32 = 2000;
+/// Compte de départ et collecteurs de départ.
+pub const START_MASSE: i32 = 300;
+pub const START_ENERGIE: i32 = 600;
+pub const START_COLLECTORS: usize = 3;
+/// Portée du faisceau des collecteurs vers la Cité posée (cases).
+pub const BEAM_RANGE: i32 = 60;
+/// Débits de collecte, en millièmes d'unité par tick (20 ticks par seconde), avant la pureté : 0,5 M/s sur le minerai,
+/// 8 E/s sur l'hydrocarbure, 12 E/s sur un geyser, 20 E/s sur le cristal.
+const ORE_RATE: u32 = 25;
+const HYDRO_RATE: u32 = 400;
+const GEYSER_RATE: u32 = 600;
+const CRYSTAL_RATE: u32 = 1000;
+/// Énergie tirée d'un puits d'hydrocarbure ou d'un gisement de cristal pour une unité de sa réserve.
+const HYDRO_PER_DRAW: u32 = 12;
+const CRYSTAL_PER_DRAW: u32 = 40;
+/// Soute du collecteur vidée vers la Cité à portée : unités par tick.
+const BEAM_FLOW: u16 = 2;
+
+/// État d'une Cité (par Cité, rangé par case d'unité croissante).
+#[derive(Clone, Default, Debug)]
+pub struct Cite {
+    pub unit: u32,
+    /// emprise au sol (hangars) de la Cité posée (NONE : en vol)
+    pub dock: Ref,
+    /// coin de son emprise (cases)
+    pub bx: i32,
+    pub by: i32,
+}
+crate::ser_struct!(Cite { unit, dock, bx, by });
+
+/// Joueur de la race.
+#[inline]
+pub fn is_legat(w: &World, p: u8) -> bool {
+    w.players.get(p as usize).is_some_and(|pl| pl.race == RACE_LEGAT)
+}
+
+#[inline]
+pub fn is_collector(kind: u16) -> bool {
+    kind == U_L_COLLECTOR
+}
+
+/// Indice de l'état de la Cité `s` dans `World::cites`.
+pub fn cite_of(w: &World, s: usize) -> Option<usize> {
+    let id = w.unit_id(s);
+    w.cites.iter().position(|c| c.unit == id)
+}
+
+/// Emprise au sol de la Cité `s` posée (None : en vol, ou pas une Cité).
+pub fn dock_of(w: &World, s: usize) -> Option<usize> {
+    if w.units.kind[s] != U_CITE {
+        return None;
+    }
+    let i = cite_of(w, s)?;
+    w.building(w.cites[i].dock.0)
+}
+
+/// Cité (indice d'unité) dont `b` est l'emprise.
+pub fn cite_of_dock(w: &World, b: usize) -> Option<usize> {
+    let r = Ref(w.building_ref(b));
+    w.cites.iter().find(|c| c.dock == r).and_then(|c| w.unit(c.unit))
+}
+
+/// La Cité `s` est posée : immobile, elle tire ; ses ordres attendent.
+#[inline]
+pub fn held(w: &World, s: usize) -> bool {
+    w.units.kind[s] == U_CITE && dock_of(w, s).is_some()
+}
+
+/// Cité posée du joueur `p` (indice d'unité).
+pub fn landed_cite(w: &World, p: u8) -> Option<usize> {
+    let s = w.unit(w.players.get(p as usize)?.commander)?;
+    held(w, s).then_some(s)
+}
+
+/// Plafond du compte pour `it`.
+#[inline]
+pub fn cap(it: u8) -> i32 {
+    if it == MASSE {
+        CAP_MASSE
+    } else {
+        CAP_ENERGIE
+    }
+}
+
+/// Ajoute au plus `n` unités de `it` au compte du joueur `p` (dans la limite du plafond) ; renvoie ce qui est entré.
+pub fn credit(w: &mut World, p: u8, it: u8, n: i32) -> i32 {
+    let pl = &mut w.players[p as usize];
+    let room = (cap(it) - pl.purse[it as usize]).max(0);
+    let n = n.min(room).max(0);
+    pl.purse[it as usize] += n;
+    pl.produced[it as usize] += n as u32;
+    n
+}
+
+/// Une Cité vient d'apparaître : son état, rangé par case d'unité croissante.
+pub fn cite_added(w: &mut World, s: usize) {
+    let id = w.unit_id(s);
+    w.cites.retain(|c| slot_of(c.unit) != s);
+    let k = w.cites.partition_point(|c| slot_of(c.unit) < s);
+    w.cites.insert(k, Cite { unit: id, ..Cite::default() });
+}
+
+/// Coin de l'emprise de la Cité `s` qui se pose : le carré le plus proche d'elle, sinon le premier libre à trois cases
+/// au plus (anneaux, rangée puis colonne croissantes).
+fn base_spot(w: &World, s: usize) -> Option<(i32, i32)> {
+    let owner = w.units.owner[s];
+    let (cx, cy) = ((w.units.x[s] + TILE / 2) / TILE - BASE / 2, (w.units.y[s] + TILE / 2) / TILE - BASE / 2);
+    for r in 0..=3i32 {
+        for dy in -r..=r {
+            for dx in -r..=r {
+                if dx.abs().max(dy.abs()) == r && buildings::can_place(w, owner, B_CITE_DOCK, cx + dx, cy + dy, 0) {
+                    return Some((cx + dx, cy + dy));
+                }
+            }
+        }
+    }
+    None
+}
+
+/// La Cité `s` se pose : son emprise au sol, et elle se cale au centre. Renvoie faux s'il n'y a pas de place.
+pub fn land(w: &mut World, s: usize) -> bool {
+    if cite_of(w, s).is_none() {
+        cite_added(w, s);
+    }
+    let Some(i) = cite_of(w, s) else { return false };
+    if w.building(w.cites[i].dock.0).is_some() {
+        return true;
+    }
+    let Some((bx, by)) = base_spot(w, s) else { return false };
+    let owner = w.units.owner[s];
+    let Some(b) = buildings::place_building(w, owner, B_CITE_DOCK, bx, by, 0) else { return false };
+    buildings::complete_building(w, b);
+    // les unités fabriquées se rassemblent devant la Cité
+    let (x, y) = ((bx + BASE / 2) * TILE, (by + BASE / 2) * TILE);
+    w.buildings[b].rally = (x, y + (BASE + 3) * TILE);
+    let r = Ref(w.building_ref(b));
+    let c = &mut w.cites[i];
+    c.dock = r;
+    c.bx = bx;
+    c.by = by;
+    w.units.x[s] = x;
+    w.units.y[s] = y;
+    w.units.px[s] = x;
+    w.units.py[s] = y;
+    w.units.cold[s].orders.clear();
+    true
+}
+
+/// Départ d'un joueur de la race : la Cité posée, ses collecteurs, envoyés sur les gisements les plus proches.
+pub fn place_start(w: &mut World, p: usize) {
+    let Some(s) = w.unit(w.players[p].commander).filter(|&s| w.units.kind[s] == U_CITE) else { return };
+    land(w, s);
+    let (x, y) = (w.units.x[s], w.units.y[s]);
+    let mut spots: Vec<(i64, usize)> = w.map.spots.iter().enumerate().filter(|(_, sp)| sp.kind != 0).map(|(i, sp)| (dist2(x, y, (sp.x + 1) * TILE, (sp.y + 1) * TILE), i)).collect();
+    spots.sort_unstable();
+    for k in 0..START_COLLECTORS {
+        let (cx, cy) = (x + (k as i32 - 1) * 2 * TILE, y + (BASE + 2) * TILE);
+        let id = w.spawn_unit(U_L_COLLECTOR, p as u8, cx, cy);
+        if let Some(&(_, i)) = spots.get(k) {
+            let sp = w.map.spots[i];
+            w.units.cold[slot_of(id)].orders.push(Order::Harvest { x: sp.x, y: sp.y });
+        }
+    }
+}
+
+/// Gisement (indice de `map.spots`, geysers compris) dont la case (x, y) fait partie.
+fn spot_at(w: &World, x: i32, y: i32) -> Option<usize> {
+    w.map.spots.iter().position(|s| s.x <= x && x < s.x + 2 && s.y <= y && y < s.y + 2)
+}
+
+/// Ce que le collecteur tire de la case (x, y) : l'objet (masse ou énergie) ; None si ce n'est pas un gisement.
+pub fn yield_at(w: &World, x: i32, y: i32) -> Option<u8> {
+    if !w.map.inside(x, y) {
+        return None;
+    }
+    let i = spot_at(w, x, y)?;
+    match w.map.spots[i].kind {
+        IRON_ORE | COPPER_ORE | SILICON => Some(MASSE),
+        HYDROCARBON | CRYSTAL | GEYSER => Some(ENERGIE),
+        _ => None,
+    }
+}
+
+/// Débit du collecteur sur le gisement `i` (millièmes d'unité par tick), pureté, débit du puits et ondulation du geyser
+/// compris ; 0 si le gisement est vide pour ce joueur.
+fn rate(w: &World, i: usize, owner: u8) -> u32 {
+    let sp = w.map.spots[i];
+    let purity = if sp.purity == 0 { crate::map::PURITY_NORMAL as u32 } else { sp.purity as u32 };
+    let i32_ = i as u32;
+    match sp.kind {
+        IRON_ORE | COPPER_ORE | SILICON => {
+            if crate::gisements::left(w, i32_, owner) == 0 {
+                0
+            } else {
+                ORE_RATE * purity / 100
+            }
+        }
+        HYDROCARBON => HYDRO_RATE * purity / 100 * crate::puits::rate(w, i32_) / 1000,
+        CRYSTAL => {
+            if crate::gisements::left(w, i32_, owner) == 0 {
+                0
+            } else {
+                CRYSTAL_RATE
+            }
+        }
+        GEYSER => {
+            // ondulation du geyser : de 50 % à 150 % en triangle sur une minute (comme `buildings::geyser_wave`)
+            let period = crate::buildings::GEO_PERIOD;
+            let t = (w.tick + crate::rng::hash3(sp.x, sp.y, 0x6e0) % period) % period;
+            let half = period / 2;
+            let tri = if t < half { t } else { period - t };
+            GEYSER_RATE * purity / 100 * (500 + tri * 1000 / half) / 1000
+        }
+        _ => 0,
+    }
+}
+
+/// Énergie (ou masse) tirée pour une unité de la réserve du gisement de type `kind` (0 : il ne s'épuise pas).
+fn per_draw(kind: u8) -> u32 {
+    match kind {
+        IRON_ORE | COPPER_ORE | SILICON => 1,
+        HYDROCARBON => HYDRO_PER_DRAW,
+        CRYSTAL => CRYSTAL_PER_DRAW,
+        _ => 0,
+    }
+}
+
+/// `UnitCold::work` d'un collecteur : millièmes d'unité accumulés (16 bits bas), unités tirées depuis la dernière unité
+/// prise à la réserve du gisement (bits hauts).
+const ACC_MASK: u32 = 0xffff;
+const DRAWN_SHIFT: u32 = 16;
+
+/// Ordre de récolte d'un collecteur `s` sur la case (x, y) (chaque tick) : il se place au-dessus du gisement et en
+/// tire ce qu'il contient ; ce qu'il tire part vers la Cité posée à portée, sinon dans sa soute.
+pub fn collect(w: &mut World, s: usize, x: i32, y: i32) {
+    use crate::units::{clear_goal, pop_order, steer, HARVEST_RANGE, HV_FULL, HV_GOING, HV_WORKING};
+    let owner = w.units.owner[s];
+    let (Some(out), Some(i)) = (yield_at(w, x, y), spot_at(w, x, y)) else {
+        pop_order(w, s);
+        return;
+    };
+    let sp = w.map.spots[i];
+    let (tx, ty) = ((sp.x + 1) * TILE, (sp.y + 1) * TILE);
+    if crate::fixed::dist(w.units.x[s], w.units.y[s], tx, ty) > HARVEST_RANGE {
+        w.units.cold[s].timer = HV_GOING;
+        steer(w, s, tx, ty, tx, ty, HARVEST_RANGE - TILE);
+        return;
+    }
+    clear_goal(w, s);
+    let r = rate(w, i, owner);
+    if r == 0 && per_draw(sp.kind) > 0 && sp.kind != HYDROCARBON {
+        // gisement de minerai ou de cristal vide pour ce joueur : la collecte cesse
+        pop_order(w, s);
+        return;
+    }
+    beam(w, s);
+    let room = crate::drones::hold_room(w, s, out);
+    if room == 0 {
+        w.units.cold[s].timer = HV_FULL;
+        return;
+    }
+    let mult = w.players[owner as usize].res_mult.max(1) as u32;
+    let c = &mut w.units.cold[s];
+    c.timer = HV_WORKING;
+    c.flags |= UF_WORKING;
+    let acc = (c.work & ACC_MASK) + r * mult;
+    let mut drawn = c.work >> DRAWN_SHIFT;
+    let n = (acc / 1000).min(room);
+    c.work = (acc - n * 1000).min(ACC_MASK) | (drawn << DRAWN_SHIFT);
+    if n == 0 {
+        return;
+    }
+    crate::drones::put(&mut c.hold, out, n as u16);
+    // la réserve du gisement baisse d'une unité toutes les `per_draw` unités tirées
+    let pd = per_draw(sp.kind);
+    if pd > 0 {
+        drawn += n;
+        while drawn >= pd {
+            drawn -= pd;
+            if sp.kind == HYDROCARBON {
+                crate::puits::draw(w, i as u32, owner);
+            } else {
+                crate::gisements::draw(w, i as u32, owner);
+            }
+        }
+        let c = &mut w.units.cold[s];
+        c.work = (c.work & ACC_MASK) | (drawn << DRAWN_SHIFT);
+    }
+    beam(w, s);
+}
+
+/// Faisceau du collecteur `s` : sa soute part vers la Cité posée de son joueur, si elle est à portée (BEAM_FLOW unités
+/// de chaque ressource par tick au plus, dans la limite du compte).
+fn beam(w: &mut World, s: usize) {
+    if crate::drones::total(&w.units.cold[s].hold) == 0 {
+        return;
+    }
+    let owner = w.units.owner[s];
+    let Some(c) = landed_cite(w, owner) else { return };
+    let r = (BEAM_RANGE * TILE) as i64;
+    if dist2(w.units.x[s], w.units.y[s], w.units.x[c], w.units.y[c]) > r * r {
+        return;
+    }
+    for it in [MASSE, ENERGIE] {
+        let has = w.units.cold[s].hold.get(it as usize).copied().unwrap_or(0).min(BEAM_FLOW);
+        if has == 0 {
+            continue;
+        }
+        let n = credit(w, owner, it, has as i32);
+        crate::drones::take(&mut w.units.cold[s].hold, it, n as u16);
+    }
+}
+
+/// Hangars de la Cité : ils prennent dans le compte du joueur ce que leur file demande d'avance.
+pub fn feed_factory(w: &mut World, b: usize) {
+    let owner = w.buildings[b].owner as usize;
+    for it in [MASSE, ENERGIE] {
+        let room = buildings::factory_room(&w.buildings[b], it) as i32;
+        let n = room.min(w.players[owner].purse[it as usize]);
+        if n > 0 {
+            w.players[owner].purse[it as usize] -= n;
+            buildings::factory_put(&mut w.buildings[b], it, n as u16);
+        }
+    }
+}
+
+/// Paie `cost` sur le compte du joueur `p` (évolutions de la Cité) ; faux, sans rien prendre, s'il ne le couvre pas.
+pub fn pay(w: &mut World, p: u8, cost: &[(u8, u16)]) -> bool {
+    let pl = &mut w.players[p as usize];
+    if !cost.iter().all(|&(it, n)| pl.purse[it as usize] >= n as i32) {
+        return false;
+    }
+    for &(it, n) in cost {
+        pl.purse[it as usize] -= n as i32;
+        pl.consumed[it as usize] += n as u32;
+    }
+    true
+}
+
+/// Ce que les hangars rendent (file réduite) et ce qu'une évolution annulée ou remplacée rend reviennent au compte,
+/// sans plafond (rien ne se perd).
+pub fn refund(w: &mut World, p: u8, it: u8, n: i32) {
+    w.players[p as usize].purse[it as usize] += n;
+}
+
+/// Chaque tick : une fois par seconde, l'énergie du cœur de chaque Cité ; l'emprise d'une Cité détruite disparaît.
+pub fn update(w: &mut World) {
+    if w.cites.is_empty() {
+        return;
+    }
+    let mut k = 0;
+    while k < w.cites.len() {
+        let Some(s) = w.unit(w.cites[k].unit).filter(|&s| w.units.alive[s] && w.units.kind[s] == U_CITE) else {
+            if let Some(b) = w.building(w.cites[k].dock.0) {
+                buildings::remove_building(w, b, false);
+            }
+            w.cites.remove(k);
+            continue;
+        };
+        if w.tick.is_multiple_of(20) {
+            let p = w.units.owner[s];
+            let e = CORE_E + EPPZ_E * w.players[p as usize].eppz as i32;
+            credit(w, p, ENERGIE, e);
+        }
+        k += 1;
+    }
+}
+
+/// Après la lecture d'une sauvegarde : état des Cités manquant (aucune sauvegarde n'en a sans état ; par sûreté).
+pub fn rebuild(w: &mut World) {
+    for s in 0..w.units.alive.len() {
+        if w.units.alive[s] && w.units.kind[s] == U_CITE && cite_of(w, s).is_none() {
+            cite_added(w, s);
+        }
+    }
+}
+
+pub fn hash_into(w: &World, h: &mut crate::ser::Hasher) {
+    for c in &w.cites {
+        h.add(c.unit as u64 | (c.dock.0 as u64) << 32);
+        h.add((c.bx as u32 as u64) | (c.by as u32 as u64) << 32);
+    }
+    for p in &w.players {
+        if p.race == RACE_LEGAT {
+            h.add(p.purse[MASSE as usize] as u32 as u64 | (p.purse[ENERGIE as usize] as u32 as u64) << 32);
+        }
+    }
+}
+
+/// Fiche de la Cité pour l'interface (JSON) : compte, plafonds, revenu du cœur, état.
+pub fn info(w: &World, s: usize) -> String {
+    let p = w.units.owner[s] as usize;
+    let pl = &w.players[p];
+    format!(
+        "{{\"masse\":{},\"energie\":{},\"capMasse\":{},\"capEnergie\":{},\"core\":{},\"landed\":{}}}",
+        pl.purse[MASSE as usize],
+        pl.purse[ENERGIE as usize],
+        CAP_MASSE,
+        CAP_ENERGIE,
+        CORE_E + EPPZ_E * pl.eppz as i32,
+        held(w, s)
+    )
+}

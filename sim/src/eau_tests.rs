@@ -229,7 +229,7 @@ fn wells_stand_on_the_shore_or_on_a_borehole() {
     crate::buildings::rebuild_power(&mut w);
     let (cx, cy) = w.buildings[b].center();
     eau::ensure(&mut w);
-    assert!(eau::rate_at(&w, cx, cy) > 0, "l'étang la nourrit");
+    assert!(eau::rate_at(&w, cx, cy, false) > 0, "l'étang la nourrit");
 }
 
 /// Deux puits voisins se partagent la même eau ; la nappe épuisée, ils ne tirent plus rien.
@@ -256,7 +256,7 @@ fn a_borehole_shows_its_flow_in_the_scene() {
     soak(&mut w, hx, hy - 20, hx + 40, hy + 20, 40);
     let (cx, cy) = w.buildings[b].center();
     let mid = word(&w);
-    assert!(mid > 0 && mid < 1000 && mid == (eau::rate_at(&w, cx, cy) * 1000 / eau::WELL_MAX) as i32, "{mid}");
+    assert!(mid > 0 && mid < 1000 && mid == (eau::rate_at(&w, cx, cy, false) * 1000 / eau::WELL_MAX) as i32, "{mid}");
     soak(&mut w, hx, hy - 20, hx + 40, hy + 20, 0);
     assert_eq!(word(&w), 0, "sec");
     // le puits garde la même lecture
@@ -287,8 +287,8 @@ fn wells_drain_their_surroundings() {
     };
     let p1 = mk(&mut w, hx + 3, hy);
     let (cx, cy) = w.buildings[p1].center();
-    let start = eau::available(&w, cx, cy);
-    let r1 = eau::rate_at(&w, cx, cy);
+    let start = eau::available(&w, cx, cy, false);
+    let r1 = eau::rate_at(&w, cx, cy, false);
     let p2 = mk(&mut w, hx, hy + 3);
     let net = w.buildings[h].net as usize;
     w.nets[net].eau = 0;
@@ -298,13 +298,13 @@ fn wells_drain_their_surroundings() {
     for _ in 0..36 {
         let t0 = w.tick;
         steps(&mut w, 1000);
-        last = eau::rate_at(&w, cx, cy);
+        last = eau::rate_at(&w, cx, cy, false);
         got += w.nets[net].eau - gift(t0, w.tick);
         w.nets[net].eau = 0;
     }
     println!("eau alentour {start}, débit {r1} puis {last}, tirée {got}");
     assert!(got > 0 && last * 10 < r1 * 9, "la nappe baisse, lentement : {r1} puis {last}");
-    assert!(eau::available(&w, cx, cy) < start, "la nappe alentour baisse");
+    assert!(eau::available(&w, cx, cy, false) < start, "la nappe alentour baisse");
     assert_eq!(w.drawn.iter().map(|d| d.1).sum::<u32>(), got as u32, "tirée de la nappe, goutte à goutte");
     assert!(w.buildings[p2].alive);
     // tout tiré : plus rien
@@ -680,4 +680,127 @@ fn rebuilding_the_network_does_not_speed_up_organs() {
     let got = (w.players[0].produced[EAU as usize] - p0) as i32 - gift(t0, w.tick);
     let want = (eau::WELL_MAX * 60 / 100) as i32;
     assert!((want - 1..=want + 1).contains(&got), "une minute : {want} eau, pas quatre fois plus : {got}");
+}
+
+/// Mers : une étendue d'eau qui touche le bord de la carte, ou qui couvre plus de 1/SEA_DIV de la carte ; les autres
+/// sont des lacs.
+#[test]
+fn seas_touch_the_edge_or_are_large() {
+    let mut w = game();
+    let m = &mut w.map;
+    m.water_level = 20;
+    for h in m.height.iter_mut() {
+        *h = 150;
+    }
+    let dig = |m: &mut crate::map::Map, x0: i32, y0: i32, x1: i32, y1: i32| {
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let i = m.idx(x, y);
+                m.height[i] = 0;
+            }
+        }
+    };
+    // un lac de 10 × 10, un bras de mer de 3 cases qui touche le bord, un grand lac (11 000 cases) et un lac d'autant
+    // de cases que le seuil (10 485 : 4 % de la carte)
+    assert_eq!((m.w * m.h) as usize / eau::SEA_DIV, 10_485);
+    dig(m, 20, 20, 30, 30);
+    dig(m, 0, 60, 3, 90);
+    dig(m, 100, 100, 210, 200);
+    dig(m, 100, 300, 204, 400);
+    dig(m, 204, 300, 205, 385);
+    let seas = eau::seas(m);
+    let sea = |x: i32, y: i32| {
+        let i = m.idx(x, y) as usize;
+        seas[i >> 6] >> (i & 63) & 1 != 0
+    };
+    assert!(!sea(25, 25), "petit lac");
+    assert!(sea(2, 75), "touche le bord");
+    assert!(sea(150, 150), "grand lac : une mer");
+    assert!(!sea(150, 350), "au seuil : un lac");
+    assert!(!sea(200, 30), "terre");
+}
+
+/// Les cartes dessinées : l'océan qui les entoure est une mer, les oasis sont des lacs, le lac du Cratère (plus de 6 %
+/// de la carte) est une mer.
+#[test]
+fn drawn_maps_have_seas_and_lakes() {
+    let bodies = |id: usize| {
+        let m = crate::cartes::generate(id, 7001, 512, 2);
+        let seas = eau::seas(&m);
+        let n = (m.w * m.h) as usize;
+        let water = (0..n).filter(|&i| m.height[i] < m.water_level).count();
+        let sea = (0..n).filter(|&i| seas[i >> 6] >> (i & 63) & 1 != 0).count();
+        assert!(seas[0] & 1 != 0, "carte {id} : le coin est de l'océan");
+        (water, sea)
+    };
+    let (water, sea) = bodies(8);
+    assert!(sea < water && water - sea > 5000, "Oasis : lacs d'eau douce ({water}, {sea})");
+    let (water, sea) = bodies(2);
+    assert_eq!(sea, water, "Cratère : tout est mer");
+}
+
+/// Mer au sud de la graine-mère du joueur 0 (un bras d'eau relié au bord de la carte) ; renvoie (x, y) de son rivage
+/// nord, à deux cases au sud de la graine-mère.
+fn sea_south(w: &mut World, hx: i32, hy: i32) {
+    for y in hy + 5..hy + 10 {
+        for x in 0..hx + 6 {
+            let i = w.map.idx(x, y);
+            w.map.height[i] = 0;
+            w.map.update_pass(x, y);
+        }
+    }
+    w.map.water_level = 20;
+    w.aquifer.clear();
+    eau::ensure(w);
+}
+
+/// Sans la Désalinisation, l'eau de mer ne compte pas : pas de puits sur le rivage, et un forage au bord de la mer ne
+/// tire que la nappe ; avec elle, le puits se pose et tire la mer.
+#[test]
+fn sea_water_needs_desalination() {
+    let mut w = game();
+    let (_, hx, hy) = base(&mut w, 30);
+    sea_south(&mut w, hx, hy);
+    assert!(eau::is_sea(&w, w.map.idx(hx, hy + 6)), "le bras d'eau touche le bord : une mer");
+    // nappe sèche partout : seule la mer donne de l'eau
+    let n = w.aquifer.len();
+    for c in 0..n {
+        w.aquifer[c] = w.salt[c];
+    }
+    assert!(place_building(&mut w, 0, B_WELL, hx, hy + 3, 0).is_none(), "rivage de la mer : pas de puits sans la Désalinisation");
+    let (cx, cy) = ((hx + 1) * TILE, (hy + 4) * TILE);
+    assert_eq!(eau::rate_at(&w, cx, cy, false), 0, "sans elle, la mer ne donne rien");
+    assert_eq!(eau::rate_at(&w, cx, cy, true), eau::WELL_MAX, "avec elle, la mer donne tout");
+    w.players[0].set_tech(T_S_DESALINATION);
+    let b = place_building(&mut w, 0, B_WELL, hx, hy + 3, 0).expect("rivage de la mer, avec la Désalinisation");
+    complete_building(&mut w, b);
+    crate::buildings::rebuild_power(&mut w);
+    assert_eq!(eau::well_rate(&w, b), eau::WELL_MAX);
+    let before = net_eau(&w, b);
+    steps(&mut w, 200);
+    assert!(net_eau(&w, b) > before, "le puits tire la mer");
+}
+
+/// La fiche d'un forage au bord de la mer dit l'eau de mer qu'il ne peut pas tirer ; un joueur sans la Désalinisation
+/// ne tire que l'eau douce, et l'eau déjà tirée par un autre puits est prise d'abord à l'eau douce.
+#[test]
+fn a_borehole_by_the_sea_shows_the_salt_water() {
+    let mut w = game();
+    let (_, hx, hy) = base(&mut w, 30);
+    sea_south(&mut w, hx, hy);
+    let b = place_building(&mut w, 0, B_BOREHOLE, hx, hy + 3, 0).expect("forage");
+    complete_building(&mut w, b);
+    let info = eau::info(&w, b);
+    let sea: u32 = info.split("\"sea\":").nth(1).and_then(|s| s.trim_end_matches(['}', ' ']).parse().ok()).expect(&info);
+    assert!(sea > 0, "{info}");
+    let (cx, cy) = w.buildings[b].center();
+    assert_eq!(eau::available(&w, cx, cy, true) - eau::available(&w, cx, cy, false), sea);
+    w.players[0].set_tech(T_S_DESALINATION);
+    assert!(eau::info(&w, b).contains("\"sea\":0}"), "avec la Désalinisation, rien de perdu");
+    // une maille de mer à moitié tirée : sans la Désalinisation, son eau douce est partie la première
+    let c = (0..w.aquifer.len() as u32).find(|&c| w.salt[c as usize] > 0 && w.aquifer[c as usize] > w.salt[c as usize]).expect("maille de rivage");
+    let fresh = w.aquifer[c as usize] - w.salt[c as usize];
+    w.drawn = vec![(c, fresh)];
+    assert_eq!(eau::remaining(&w, c, false), 0);
+    assert_eq!(eau::remaining(&w, c, true), w.salt[c as usize]);
 }

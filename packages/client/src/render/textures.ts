@@ -20,9 +20,10 @@ export const NO_TEXTURE = 5;
 /**
  * Case de l'atlas de chaque matière (attribut « mat », voir MATERIAL_LAYER et SKIN_LAYER du générateur) :
  * les cinq premières ont la leur, le caoutchouc reprend le métal sombre, le cuivre le métal, le béton sa
- * case ; les couches 9 à 12 (Souche), 13 à 20 (Transhumants) et 21 (peau du ver-gouffre) ont chacune la leur.
+ * case ; les couches 9 à 12 (Souche), 13 à 20 (Transhumants) et 21 (peau du ver-gouffre) ont chacune la leur ;
+ * celles des Anciens (22 à 24) reprennent le blindage, le métal et le verre.
  */
-export const LAYER_CELL = [0, 1, 2, 3, 4, 0, 2, 1, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
+export const LAYER_CELL = [0, 1, 2, 3, 4, 0, 2, 1, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 0, 1, 4];
 
 const files = import.meta.glob("../assets/textures/*.webp", { eager: true, query: "?url", import: "default" }) as Record<string, string>;
 

@@ -104,7 +104,7 @@ Taille à l'écran : le rayon suit la racine carrée de la masse, entre 0,4 case
 
 - C'est l'arme des Essaims et de l'Agrégat : une attaque au corps-à-corps qui fait 3 dégâts par brique de l'essaim par seconde (un essaim de 8 briques : 24 dégâts par seconde).
 - **Contre une cible mécanique** (unités et bâtiments des Industriels, des Transhumants, des Sapeurs, et les autres Copistes) : un quart des dégâts faits revient à l'essaim en briques, à raison d'une brique pour 25 PV arrachés. Un essaim qui détruit un char léger (550 PV) gagne environ 5 briques.
-- **Contre une cible vivante ou de lumière** (Souche, Diaphanes, faune biologique) : pas de gain.
+- **Contre une cible vivante** (Souche, faune biologique) : pas de gain.
 - Le gain s'arrête à la capacité des noyaux de l'essaim. Un essaim plein frappe normalement mais ne grossit plus.
 - Garde-fou : la masse gagnée ne peut pas dépasser la moitié de la masse de la cible. Une cible très résistante (bouclier, blindage) ne nourrit pas l'essaim plus qu'elle ne pèse.
 
@@ -168,7 +168,7 @@ Le Calculateur rend la recherche possible sans combattre, mais lente : un niveau
 
 - **Industriels** : tenir le terrain avec de l'artillerie (cinétique, dégâts de zone +50 %) et des disrupteurs ; recycler les épaves avant eux ; protéger le silicium. Les tourelles légères suffisent contre les petits essaims, pas contre un Agrégat.
 - **Souche** : l'acide ne fait rien. Il faut les Carapaces (corps-à-corps sans gain pour l'essaim, puisqu'elles sont vivantes) et digérer les épaves sur son terreau avant eux.
-- **Diaphanes** : leurs armes à énergie font moitié moins de dégâts. Il faut se replier, et frapper les Brouteurs isolés.
+- **Anciens** : leurs armes à énergie font moitié moins de dégâts. Il faut se replier vers la cité, et frapper les Brouteurs isolés.
 - **Sapeurs** : mines et grenades (dégâts de zone) sous les gros groupes ; sape sous les Ruches.
 - **Transhumants** : canons cinétiques lourds, et partir quand l'essaim arrive : une base repliée ne se mange pas.
 

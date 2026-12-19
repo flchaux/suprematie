@@ -13,10 +13,13 @@ export function prereqOk(ai: SkirmishAI, t: number): boolean {
   return techs[t].prereq.every((q) => ai.has(q) || (techs[q].excl !== 0 && ai.has(techs[q].excl)));
 }
 
-/** Recherches voulues dans l'ordre : urgences (aviation ennemie, armée plus forte), puis la personnalité. */
-export function soucheResearchList(ai: SkirmishAI): string[] {
+/** Recherches voulues dans l'ordre : urgences (eau de mer seule à portée, aviation ennemie, armée plus forte), puis la
+ * personnalité. */
+export function soucheResearchList(ai: SkirmishAI, S?: SoucheState): string[] {
   const P = souchePersona(ai.persona.name);
   const urgent: string[] = [];
+  // un puits voulu, la mer seule à portée : sans la Désalinisation, son rivage ne donne rien (growth.ts, waterBuilders)
+  if (S?.seaOnly) urgent.push("s_desalination");
   if (ai.level !== "facile") {
     // aviation ennemie : dards (antiaérien) ; base menacée : épines plus solides (Racines profondes)
     if (ai.airRatio > 0.5) urgent.push("s_spitters", "s_darts");
@@ -30,7 +33,7 @@ export function soucheResearch(ai: SkirmishAI, S: SoucheState, T: Terrain, out: 
   if (!matrix.length) return;
   adapt(ai, S, matrix[0].ref, out);
   if (ai.me.research !== 0 || ai.tick - ai.lastResearch < 40) return;
-  const t = nextResearch(ai);
+  const t = nextResearch(ai, S);
   if (t < 0) return;
   out.push(research(t));
   ai.lastResearch = ai.tick;
@@ -44,9 +47,9 @@ export function soucheResearch(ai: SkirmishAI, S: SoucheState, T: Terrain, out: 
  * est encore dans la liste (partie du 6 décembre 2026 : liste Adaptive finie vers 130 min, Matrice inactive 100 minutes
  * avec onze recherches ouvertes).
  */
-export function nextResearch(ai: SkirmishAI): number {
+export function nextResearch(ai: SkirmishAI, S?: SoucheState): number {
   const techs = ai.ctx.data.techs;
-  const list = soucheResearchList(ai);
+  const list = soucheResearchList(ai, S);
   const ok = (t: number): boolean => {
     const td = techs[t];
     // mutation : l'autre de la paire est déjà prise

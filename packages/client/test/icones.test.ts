@@ -11,9 +11,9 @@ const loadData = async (): Promise<GameData> => {
   return JSON.parse(sim.dataJson()) as GameData;
 };
 const tables: Record<string, Record<string, string>[]> = {
-  units: [M.UNITS, M.SOUCHE_UNITS, M.TRANSH_UNITS],
-  buildings: [M.BUILDINGS, M.SOUCHE_BUILDINGS, M.TRANSH_BUILDINGS],
-  items: [M.ITEMS, M.SOUCHE_ITEMS, M.TRANSH_ITEMS],
+  units: [M.UNITS, M.SOUCHE_UNITS, M.TRANSH_UNITS, M.LEGAT_UNITS],
+  buildings: [M.BUILDINGS, M.SOUCHE_BUILDINGS, M.TRANSH_BUILDINGS, M.LEGAT_BUILDINGS],
+  items: [M.ITEMS, M.SOUCHE_ITEMS, M.TRANSH_ITEMS, M.LEGAT_ITEMS],
 };
 
 describe("icônes", () => {

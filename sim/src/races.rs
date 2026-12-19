@@ -11,6 +11,7 @@ pub fn commander_kind(race: u8) -> u16 {
     match race {
         RACE_SOUCHE => U_QUEEN,
         RACE_TRANSH => U_ARK,
+        RACE_LEGAT => U_CITE,
         _ => U_COMMANDER,
     }
 }
@@ -30,7 +31,7 @@ pub const COMMANDER_CALM: u32 = 200;
 /// Chaque tick, robot de commandement ou Arche : une fois par seconde, hors combat, il regagne seul COMMANDER_REGEN ‰
 /// de ses points de vie, en plus des réparations (ingénieurs, drones, bras réparateurs de l'Arche).
 pub fn commander_regen(w: &mut World, s: usize) {
-    if matches!(w.units.kind[s], U_COMMANDER | U_ARK) && w.tick.is_multiple_of(20) && w.tick.wrapping_sub(w.units.cold[s].hurt_at) >= COMMANDER_CALM {
+    if matches!(w.units.kind[s], U_COMMANDER | U_ARK | U_CITE) && w.tick.is_multiple_of(20) && w.tick.wrapping_sub(w.units.cold[s].hurt_at) >= COMMANDER_CALM {
         crate::ameliorations::regen(w, s, COMMANDER_REGEN);
     }
 }
@@ -46,6 +47,11 @@ pub fn start_stock(p: &mut Player) {
         // les Transhumants recherchent par relevés : quelques-uns pour lancer la première étude
         p.purse[RELEVES as usize] = 20;
     }
+    if p.race == RACE_LEGAT {
+        // les Anciens n'ont que leur compte de masse et d'énergie (voir legataires.rs)
+        p.purse[MASSE as usize] = crate::legataires::START_MASSE;
+        p.purse[ENERGIE as usize] = crate::legataires::START_ENERGIE;
+    }
 }
 
 /// Recherches acquises au départ par une race, en plus de la recherche 0 : les Industriels ont l'usine terrestre et
@@ -58,10 +64,11 @@ pub fn start_techs(race: u8) -> crate::world::Techs {
     t
 }
 
-/// Monnaie de race (ADN, relevés) : un compte du joueur (`Player::purse`), pas un objet en dépôt.
+/// Monnaie de race (ADN, relevés, masse et énergie des Anciens) : un compte du joueur (`Player::purse`), pas un
+/// objet en dépôt.
 #[inline]
 pub fn is_currency(it: u8) -> bool {
-    it == ADN || it == RELEVES
+    matches!(it, ADN | RELEVES | MASSE | ENERGIE)
 }
 
 /// Bâtiments et unités de départ d'une race autre que les Industriels. Renvoie vrai si la race a
@@ -74,6 +81,10 @@ pub fn place_start(w: &mut World, p: usize) -> bool {
         }
         RACE_TRANSH => {
             crate::transhumants::place_start(w, p);
+            true
+        }
+        RACE_LEGAT => {
+            crate::legataires::place_start(w, p);
             true
         }
         _ => false,

@@ -11,6 +11,7 @@ import { SOUCHE_BUILDING_MODELS } from "./souche.ts";
 import { SOUCHE_ORGAN_MODELS } from "./souche-organes.ts";
 import { SOUCHE_TIER_BUILDING_MODELS } from "./souche-paliers.ts";
 import { TRANSH_BUILDING_MODELS } from "./transhumants.ts";
+import { LEGAT_BUILDING_MODELS } from "./legataires.ts";
 import { DEFENSE_BUILDING_MODELS } from "./defenses.ts";
 import { WALL_BUILDING_MODELS } from "./murs.ts";
 
@@ -2981,6 +2982,7 @@ export const BUILDING_MODELS: Record<string, Model> = {
   ...SOUCHE_ORGAN_MODELS,
   ...SOUCHE_TIER_BUILDING_MODELS,
   ...TRANSH_BUILDING_MODELS,
+  ...LEGAT_BUILDING_MODELS,
   // défenses : lance-flammes, ions, laser, station de réparation, mur blindé (voir defenses.ts)
   ...DEFENSE_BUILDING_MODELS,
   ...WALL_BUILDING_MODELS,

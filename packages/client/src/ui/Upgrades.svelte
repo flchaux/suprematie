@@ -23,6 +23,7 @@
   const d = $derived(ui.data);
   const mods = $derived(d?.mods ?? []);
   const isArk = $derived(!!d && d.units[mi.host]?.key === "ark");
+  const isCite = $derived(!!d && d.units[mi.host]?.key === "cite");
   const slots = $derived(d ? slotsOf(d, mi.host) : []);
   const pending = $derived(kitPending(mi.want, mi.mods));
   /** atelier embarqué : type d'unité dont on règle les gabarits (-1 : aucun) */
@@ -105,7 +106,7 @@
 {#if d && list.length}
   <div class="mods" class:wide={isArk}>
    <div class="col">
-    <div class="mh"><span class="kicker">Améliorations{isArk ? " de l'Arche" : ""}</span>{#if isArk}<span class="dim small" title="Relevés : gagnés en explorant et en détruisant des ennemis"><span class="num">{mi.reach[RELEVES] ?? 0}</span> relevés</span>{/if}{#if refs.length > 1}<span class="dim small">appliquées aux <span class="num">{refs.length}</span> sélectionnés, payées une à une</span>{/if}</div>
+    <div class="mh"><span class="kicker">{isCite ? "Évolutions de la Cité" : `Améliorations${isArk ? " de l'Arche" : ""}`}</span>{#if isArk}<span class="dim small" title="Relevés : gagnés en explorant et en détruisant des ennemis"><span class="num">{mi.reach[RELEVES] ?? 0}</span> relevés</span>{/if}{#if refs.length > 1}<span class="dim small">appliquées aux <span class="num">{refs.length}</span> sélectionnés, payées une à une</span>{/if}</div>
     {#each slots as sl, si}
       {@const cur = mods[mi.mods[si] ?? 0]}
       <div class="slot">

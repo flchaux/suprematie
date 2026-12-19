@@ -851,7 +851,7 @@ fn plan_building(w: &mut World, b: usize, fl: &Flights, rb: &mut RelayBusy) {
         return;
     }
     // les Transhumants n'ont pas de drones : tout passe par contact (réseau de transfert) ou par les chariots
-    if bb.def().race == RACE_TRANSH {
+    if matches!(bb.def().race, RACE_TRANSH | RACE_LEGAT) {
         return;
     }
     match bb.def().class {

@@ -1046,6 +1046,13 @@ pub fn damage_building(w: &mut World, b: usize, dmg: i32, attacker: u8) {
         }
         return;
     }
+    // Cité posée des Anciens : de même, les coups portés à son emprise vont à la Cité (voir legataires.rs)
+    if w.buildings[b].kind == B_CITE_DOCK {
+        if let Some(s) = crate::legataires::cite_of_dock(w, b) {
+            damage_unit(w, s, dmg, attacker);
+        }
+        return;
+    }
     // forces et faiblesses : famille de l'arme contre un bâtiment (explosifs et acide plus forts ; balles, feu,
     // morsures et ions moins ; mitrailleuse rotative à moitié)
     let dmg = crate::familles::apply(w.hit_weapon, crate::familles::building_category(w.buildings[b].kind), dmg);

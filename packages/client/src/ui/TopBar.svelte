@@ -1,7 +1,7 @@
 <script lang="ts">
   import { ui } from "../game/state.svelte.ts";
   import { client } from "../game/client.ts";
-  import { PACK1, GAME_SPEEDS, ADN, RELEVES, RACE_SOUCHE, RACE_TRANSH } from "@supreme/shared";
+  import { PACK1, GAME_SPEEDS, ADN, RELEVES, RACE_SOUCHE, RACE_TRANSH, RACE_LEGAT, MASSE, ENERGIE, CAP_MASSE, CAP_ENERGIE } from "@supreme/shared";
   import Item from "./Item.svelte";
   import ZoneBar from "./ZoneBar.svelte";
   import Icon from "./Icon.svelte";
@@ -39,8 +39,23 @@
   {#if ui.me >= 0}
     <!-- la zone au centre de l'écran : ressources et énergie -->
     <div class="panel left" bind:clientHeight={leftH}>
+      {#if ui.race === RACE_LEGAT}
+        <!-- Anciens : le compte de masse et d'énergie de la Cité (pas de zone électrique) -->
+        {#each [[MASSE, CAP_MASSE], [ENERGIE, CAP_ENERGIE]] as [id, cap] (id)}
+          {@const n = ui.stock[id] ?? 0}
+          <span class="tip gauge legat" class:bad={n < cap / 20}>
+            <Item {id} size={18} />
+            <span class="g">
+              <span class="num">{n}<span class="faint"> / {cap}</span></span>
+              <span class="meter"><span style:width={Math.min(100, (n / cap) * 100) + "%"}></span></span>
+            </span>
+            <span class="tt"><b>{ui.data?.items[id].name}</b><br />{id === MASSE ? "Tirée des gisements de fer, de cuivre et de silicium par les collecteurs." : "Produite par le cœur de la Cité, et tirée de l'hydrocarbure, du cristal et des geysers par les collecteurs."}<br />Compte de la Cité : <span class="num">{n}</span>, plafond <span class="num">{cap}</span>.</span>
+          </span>
+        {/each}
+      {:else}
       <ZoneBar />
-      {#if ui.race !== RACE_SOUCHE && zp}
+      {/if}
+      {#if ui.race !== RACE_SOUCHE && ui.race !== RACE_LEGAT && zp}
         <div class="sep"></div>
         <span class="tip gauge" class:bad={zp[1] > zp[0]}>
           <Icon name="power" size={15} />
@@ -64,7 +79,7 @@
       <div class="sep"></div>
       <button class="research" class:idle={!tech} onclick={() => (ui.showResearch = !ui.showResearch)} title={t("Recherche", "research")}>
         {#if tech}
-          <Item id={ui.race === RACE_SOUCHE ? ADN : ui.race === RACE_TRANSH ? RELEVES : PACK1 + tech.tier - 1} size={18} />
+          <Item id={ui.race === RACE_SOUCHE ? ADN : ui.race === RACE_TRANSH ? RELEVES : ui.race === RACE_LEGAT ? ENERGIE : PACK1 + tech.tier - 1} size={18} />
           <span class="rt">
             <span class="rn">{tech.name}</span>
             <span class="bar amber"><span style:width={(ui.researchProgress / tech.count) * 100 + "%"}></span></span>
@@ -130,6 +145,7 @@
   .sep { width: 1px; height: 24px; background: linear-gradient(180deg, transparent, var(--line-hi), transparent); flex-shrink: 0; }
   .gauge { display: flex; align-items: center; gap: 7px; color: var(--accent); white-space: nowrap; }
   .gauge.bad { color: var(--bad); }
+  .gauge.legat .g { min-width: 92px; }
   .g { display: flex; flex-direction: column; gap: 3px; color: var(--text); font-size: 12px; }
   .meter { display: block; height: 3px; width: 100%; background: rgba(62, 240, 255, 0.12); }
   .meter > span { display: block; height: 100%; background: var(--accent); box-shadow: 0 0 6px var(--accent); }

@@ -53,15 +53,15 @@ function frame(units: { id: number; kind: number; owner: number; idle?: boolean;
 const B = 0x40000000; // références de bâtiments : valeurs quelconques, seul l'ordre compte ici
 
 describe("barre de sélection rapide", () => {
-  it("boutons par race : ingénieurs, robot de commandement et usines ; semeurs, Reine et pondoirs ; Arche et ateliers", () => {
+  it("boutons par race : ingénieurs, robot de commandement et usines ; semeurs, Reine et pondoirs ; chariots, Arche et ateliers", () => {
     expect(quickButtons(d, RACE_INDUS).map((b) => [b.id, b.label, b.sprite])).toEqual([
       ["workers", "Ingénieurs", "eng1"],
       ["commander", d.units[uk("commander")].name, "commander"],
       ["factories", "Usines", "land_factory"],
     ]);
     expect(quickButtons(d, RACE_SOUCHE).map((b) => [b.id, b.sprite])).toEqual([["workers", "sower"], ["commander", "queen"], ["factories", "seed_heart"]]);
-    // les Transhumants n'ont pas d'ouvriers : pas de bouton
-    expect(quickButtons(d, RACE_TRANSH).map((b) => [b.id, b.sprite])).toEqual([["commander", "ark"], ["factories", "t_workshop"]]);
+    // les Transhumants n'ont pas de bâtisseurs : leurs chariots de convoi
+    expect(quickButtons(d, RACE_TRANSH).map((b) => [b.id, b.label, b.sprite])).toEqual([["workers", "Chariots", "t_cart"], ["commander", d.units[uk("ark")].name, "ark"], ["factories", "Ateliers", "t_workshop"]]);
   });
 
   it("lit nos ingénieurs, notre commandant et nos usines terminées (inactive : file vide), pas ceux des autres ni les chantiers ni les unités de combat", () => {
@@ -114,6 +114,13 @@ describe("barre de sélection rapide", () => {
     expect(quickPick("workers", busy, new Set(), null).ids).toEqual([1]);
     // double clic : tous, inactifs ou non, sans centrer la caméra
     expect(quickPick("workers", scan, new Set(first.ids), last, true)).toEqual({ ids: [1, 2, 7], focus: null });
+  });
+
+  it("Transhumants : les chariots de convoi sont lus comme des ouvriers, pas le chariot bouclier", () => {
+    const scan = frame([{ id: 2, kind: uk("t_cart"), owner: 0, idle: true }, { id: 5, kind: uk("t_shield_cart"), owner: 0, idle: true }, { id: 9, kind: uk("t_cart"), owner: 0 }], [])(0);
+    expect(scan.workers.map((t) => [t.id, t.idle])).toEqual([[2, true], [9, false]]);
+    expect(quickPick("workers", scan, new Set(), null).ids).toEqual([2]);
+    expect(quickPick("workers", scan, new Set(), null, true).ids).toEqual([2, 9]);
   });
 
   it("commandant : le sélectionner, caméra centrée ; plusieurs Arches : l'une après l'autre, double clic : toutes", () => {

@@ -1,5 +1,5 @@
-//! Table des améliorations des Transhumants : emplacements, effets, coûts (voir ameliorations.rs). L'indice d'une
-//! amélioration est sauvegardé : toute nouvelle amélioration va à la fin.
+//! Table des améliorations des Transhumants, et des évolutions de la Cité des Anciens : emplacements, effets, coûts
+//! (voir ameliorations.rs). L'indice d'une amélioration est sauvegardé : toute nouvelle amélioration va à la fin.
 
 use crate::data::*;
 
@@ -39,9 +39,15 @@ pub const ONE_SLOT: (&str, &str, &str) = ("fit", "Aménagement", "mod_fit");
 /// Emplacements du chariot bouclier : émetteur (rayon, ou bulle réfléchissante), accumulateurs (points), régénérateurs (recharge).
 pub const SHIELD_SLOTS: [(&str, &str, &str); 3] = [("emitter", "Émetteur", "mod_shield"), ("cells", "Accumulateurs", "mod_cells"), ("regen", "Régénérateurs", "mod_fast")];
 
+/// Emplacements de la Cité des Anciens (ses évolutions, voir legataires.rs) : défense (bulle), capteurs (radar et
+/// vision), structure (blindage, réparation).
+pub const CITE_SLOTS: [(&str, &str, &str); 3] = [("defense", "Défense", "mod_shield"), ("sensors", "Capteurs", "mod_radar"), ("structure", "Structure", "mod_plate")];
+
 /// Emplacements d'un porteur (type d'unité ; pour un module : son chenillard).
 pub fn slots(host: u16) -> &'static [(&'static str, &'static str, &'static str)] {
-    if host == U_ARK {
+    if host == U_CITE {
+        &CITE_SLOTS
+    } else if host == U_ARK {
         &ARK_SLOTS
     } else if host == U_T_CART {
         std::slice::from_ref(&ONE_SLOT)
@@ -281,6 +287,13 @@ pub const M_RIDER_SMOKE: u8 = 159;
 pub const M_DRILL_LAVA: u8 = 160;
 pub const M_GEN_LAVA: u8 = 161;
 pub const M_CART_LAVA: u8 = 162;
+// évolutions de la Cité des Anciens (payées sur le compte de masse et d'énergie, voir legataires.rs)
+pub const M_CITE_BULLE1: u8 = 163;
+pub const M_CITE_BULLE2: u8 = 164;
+pub const M_CITE_CAPTEURS1: u8 = 165;
+pub const M_CITE_CAPTEURS2: u8 = 166;
+pub const M_CITE_COQUE1: u8 = 167;
+pub const M_CITE_COQUE2: u8 = 168;
 
 /// Valeurs communes à toutes les améliorations (premier palier, sans recherche).
 const MD: ModDef = ModDef {
@@ -324,7 +337,7 @@ macro_rules! md {
 /// Les améliorations ; l'indice est sauvegardé : toute nouvelle amélioration va à la fin. (Un `static` : la table dépasse
 /// la taille au-delà de laquelle Clippy refuse un tableau `const`, copié à chaque usage.)
 #[rustfmt::skip]
-pub static MODS: [ModDef; 163] = [
+pub static MODS: [ModDef; 169] = [
     MD,
     // ----- Arche : armement (remplace le canon d'origine : 120 dégâts par seconde à 24 cases) -----
     md!(U_ARK, SLOT_ARM, "ark_w_siege", "Canon lourd", "mod_gun", T_T_ARMORY, 40, 20, [(STEEL, 24), (GEAR, 12), (AMMO, 6)], "Remplace le canon : 164 dégâts/s en zone, portée 42 cases, pas à moins de 5."),
@@ -508,4 +521,11 @@ pub static MODS: [ModDef; 163] = [
     md!(U_CH_DRILL, SLOT_SPEC, "drill_lava", "Écumoire de lave", "mod_lava_skim", T_T_FITTINGS2, 30, 12, [(STEEL, 10), (COPPER_PLATE, 12), (CIRCUIT, 4)], "Se déploie sur la lave (emprise entière) : fer et cuivre en alternance, sans usure ni épuisement, au double d'un extracteur sur un gisement normal."),
     md!(U_CH_GENERATOR, SLOT_SPEC, "gen_lava", "Échangeur de lave", "mod_lava_heat", T_T_FITTINGS2, 30, 12, [(STEEL, 8), (COPPER_PLATE, 24), (GEAR, 6)], "Se déploie sur la lave (emprise entière) : ne brûle rien et donne une fois et demie sa puissance (900 kW), sans ondulation. Ailleurs, générateur ordinaire."),
     md!(U_T_CART, 0, "cart_lava", "Patins réfractaires", "mod_skids", T_T_FITTINGS2, 10, 4, [(STEEL, 4), (IRON_PLATE, 6)], "Traverse la lave."),
+    // ----- Cité des Anciens : évolutions (bulle d'origine : 10 cases, 4 000 points ; radar 40, vision 32) -----
+    md!(U_CITE, 0, "cite_bulle1", "Émetteurs de bulle", "mod_shield", 0, 30, 0, [(MASSE, 150), (ENERGIE, 300)], "Un émetteur au bout de chaque dalle : bulle de 12 cases, 6 000 points."; shield: (12, 6000)),
+    md!(U_CITE, 0, "cite_bulle2", "Grands émetteurs", "mod_shield", 0, 45, 0, [(MASSE, 300), (ENERGIE, 700)], "Anneaux émetteurs sur la flèche : bulle de 14 cases, 9 000 points."; shield: (14, 9000), rank: 2, base: M_CITE_BULLE1),
+    md!(U_CITE, 1, "cite_capteurs1", "Réseau d'antennes", "mod_radar", 0, 25, 0, [(MASSE, 100), (ENERGIE, 200)], "Antennes sur les coupoles : radar de 60 cases, vision de 40 cases."; radar: 60, vision: 40),
+    md!(U_CITE, 1, "cite_capteurs2", "Observatoire", "mod_radar", 0, 40, 0, [(MASSE, 200), (ENERGIE, 500)], "Couronne de capteurs au sommet de la flèche : radar de 90 cases, vision de 48 cases."; radar: 90, vision: 48, rank: 2, base: M_CITE_CAPTEURS1),
+    md!(U_CITE, 2, "cite_coque1", "Blindage des dalles", "mod_plate", 0, 30, 0, [(MASSE, 250), (ENERGIE, 150)], "Plaques sur les bords des dalles et des branches : dégâts subis −15 %."; armor: 15),
+    md!(U_CITE, 2, "cite_coque2", "Cristaux réparateurs", "mod_repair", 0, 45, 0, [(MASSE, 350), (ENERGIE, 600)], "Cristaux sur les terrasses : dégâts subis −25 %, la Cité regagne 0,3 % de ses points de vie par seconde."; armor: 25, regen: 3, rank: 2, base: M_CITE_COQUE1),
 ];

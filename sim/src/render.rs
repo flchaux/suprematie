@@ -597,15 +597,17 @@ pub fn render_pinned(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32,
     out[10] = w.winner;
     // boucliers
     let mut ns = 0;
+    // mot 3 : équipe, charge en % << 8, bulle organique (émetteur de la Souche) << 16
     for &(x, y, r, team, rf) in &w.shields {
-        let pct = if let Some(u) = w.unit(rf) {
-            w.units.cold[u].shield * 100 / crate::ameliorations::unit_shield(w, u).1.max(1)
+        let (pct, race) = if let Some(u) = w.unit(rf) {
+            (w.units.cold[u].shield * 100 / crate::ameliorations::unit_shield(w, u).1.max(1), udef(w.units.kind[u]).race)
         } else if let Some(b) = w.building(rf) {
-            w.buildings[b].shield * 100 / crate::ameliorations::building_shield(&w.buildings[b]).1.max(1)
+            (w.buildings[b].shield * 100 / crate::ameliorations::building_shield(&w.buildings[b]).1.max(1), w.buildings[b].def().race)
         } else {
-            0
+            (0, 0)
         };
-        out.extend_from_slice(&[x, y, r, team as i32 | pct << 8]);
+        let organic = (race == RACE_SOUCHE) as i32;
+        out.extend_from_slice(&[x, y, r, team as i32 | pct.clamp(0, 255) << 8 | organic << 16]);
         ns += 1;
     }
     out[13] = ns;

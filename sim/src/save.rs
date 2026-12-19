@@ -86,7 +86,10 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   dans une sauvegarde plus ancienne, les hordes en route n'ont rien compté et aucun joueur n'est sous trêve.
 /// - 42 : ancrage de l'Arche (`Ark::anchor`, `anchor_end`, `bx`, `by`, `shop`, `aboard`, `gen_at`, à la fin ; voir
 ///   ancrage.rs) ; dans une sauvegarde plus ancienne, les Arches sont en route, sans usine de base.
-pub const VERSION: u32 = 43;
+/// - 44 : Anciens : masse et énergie (objets 33 et 34 ; les tableaux d'objets ont deux cases de plus,
+///   `data::items_in`, les stocks des sauvegardes plus anciennes sont élargis à la lecture, `widen_items`) et état des
+///   Cités (`World::cites`, à la fin du fichier ; voir legataires.rs).
+pub const VERSION: u32 = 44;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])
@@ -154,6 +157,9 @@ pub fn write(w: &World, version: u32, team_stock: &[[i32; crate::data::NUM_ITEMS
     }
     if version >= 37 {
         w.chimeras.ser(&mut o);
+    }
+    if version >= 44 {
+        w.cites.ser(&mut o);
     }
     o.buf
 }
@@ -268,7 +274,7 @@ fn read_world(r: &mut R) -> Option<(World, Vec<[i32; crate::data::NUM_ITEMS]>)> 
             w.terra.clear();
         }
     }
-    if r.version < 21 {
+    if r.version < 44 {
         widen_items(&mut w, crate::data::items_in(r.version));
     }
     if r.version < 22 {
@@ -284,6 +290,9 @@ fn read_world(r: &mut R) -> Option<(World, Vec<[i32; crate::data::NUM_ITEMS]>)> 
     }
     if r.version >= 37 {
         w.chimeras = Ser::de(r);
+    }
+    if r.version >= 44 {
+        w.cites = Ser::de(r);
     }
     Some((w, team_stock))
 }
@@ -428,5 +437,6 @@ fn rebuild(mut w: World) -> World {
     crate::flow::rebuild_goal_refs(&mut w);
     crate::drones::rebuild_stores(&mut w);
     crate::ameliorations::rebuild_arks(&mut w);
+    crate::legataires::rebuild(&mut w);
     w
 }

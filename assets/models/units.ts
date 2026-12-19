@@ -24,6 +24,7 @@ import { SOUCHE_CHRYSALIS_MODELS } from "./souche-chrysalides.ts";
 import { SOUCHE_SWARM_MODELS } from "./souche-essaim.ts";
 import { SOUCHE_TIER_UNIT_MODELS } from "./souche-paliers.ts";
 import { TRANSH_UNIT_MODELS } from "./transhumants.ts";
+import { LEGAT_UNIT_MODELS } from "./legataires.ts";
 import { PALIERS_AIR } from "./paliers-air.ts";
 import { PALIERS_TERRE_MER } from "./paliers-terre-mer.ts";
 import { TRAINS_BLINDES } from "./trains-blindes.ts";
@@ -2359,4 +2360,5 @@ export const UNIT_MODELS: Record<string, Model> = {
   ...SOUCHE_SWARM_MODELS,
   ...SOUCHE_TIER_UNIT_MODELS,
   ...TRANSH_UNIT_MODELS,
+  ...LEGAT_UNIT_MODELS,
 };

@@ -15,15 +15,16 @@ export const TEX_PER_TILE_BUILDING = 0.33;
  * Aspect métallique et rugosité de chaque couche de matière (attribut « mat », MATERIAL_LAYER et SKIN_LAYER du
  * générateur). Couches 6 à 8 : caoutchouc (mat), cuivre (très métallique, lisse), béton (mat, minéral) ;
  * 9 à 12, Souche : chitine (luisante), écorce (mate), chair (humide), os (mat) ; 13 à 20, Transhumants : plaques
- * rapiécées, acier usé, tôle grasse, peinture écaillée, rouille, bâche, planches, cuivre martelé ; 21 peau du ver-gouffre.
+ * rapiécées, acier usé, tôle grasse, peinture écaillée, rouille, bâche, planches, cuivre martelé ; 21 peau du ver-gouffre ;
+ * 22 à 24, Anciens : métal clair poli, acier poli, verre miroir (très lisses : ils reflètent le ciel).
  */
-export const LAYER_METAL = [0.3, 0.62, 0.45, 0.2, 0.1, 0, 0, 0.85, 0, 0.2, 0, 0, 0, 0.5, 0.58, 0.4, 0.15, 0.1, 0, 0, 0.75, 0];
-export const LAYER_ROUGH = [0.5, 0.36, 0.5, 0.55, 0.1, 0.6, 0.85, 0.3, 0.88, 0.4, 0.85, 0.55, 0.62, 0.55, 0.46, 0.62, 0.58, 0.9, 0.95, 0.88, 0.42, 0.34];
+export const LAYER_METAL = [0.3, 0.62, 0.45, 0.2, 0.1, 0, 0, 0.85, 0, 0.2, 0, 0, 0, 0.5, 0.58, 0.4, 0.15, 0.1, 0, 0, 0.75, 0, 0.38, 0.8, 0.2];
+export const LAYER_ROUGH = [0.5, 0.36, 0.5, 0.55, 0.1, 0.6, 0.85, 0.3, 0.88, 0.4, 0.85, 0.55, 0.62, 0.55, 0.46, 0.62, 0.58, 0.9, 0.95, 0.88, 0.42, 0.34, 0.3, 0.18, 0.05];
 
 /** Première couche de récupération (Transhumants) : pour elles, le canal bleu de la texture est une part d'usure. */
 export const LAYER_SALVAGE = 13;
 const LAYER_SALVAGE_END = 20;
-/** Peau du ver-gouffre : matière vivante, après celles de récupération. */
+/** Peau du ver-gouffre : matière vivante, après celles de récupération (la seule : les Anciens suivent). */
 const LAYER_WORM = 21;
 /** Couches des matières vivantes de la Souche (chitine à os) : l'habillage s'y pose moins. */
 const LAYER_ORGANIC = 9;
@@ -205,7 +206,7 @@ function teamMaterial(tex: boolean, withHab: boolean, habUnit: boolean): THREE.M
       // habillage du biome : bruit tiré du détail de la texture et de la salissure (déjà calculés) ; pas sur
       // les pièces lumineuses ni le minerai, à peine sur la couleur du joueur, moins sur les matières vivantes
       const noise = mix(float(0.5), t.detail, t.amount).add(grime.mul(3));
-      const organic = step(float(LAYER_ORGANIC - 0.5), layer).mul(float(1).sub(step(float(LAYER_ORGANIC_END + 0.5), layer))).add(step(float(LAYER_WORM - 0.5), layer));
+      const organic = step(float(LAYER_ORGANIC - 0.5), layer).mul(float(1).sub(step(float(LAYER_ORGANIC_END + 0.5), layer))).add(step(float(LAYER_WORM - 0.5), layer).mul(float(1).sub(step(float(LAYER_WORM + 0.5), layer))));
       const keep = clamp(glow.add(isOre).add(isFaction.mul(0.75)).add(organic.mul(0.4)), float(0), float(1));
       const hab = {
         k: uniform(0).onObjectUpdate((f) => meshData(f)?.hab?.k ?? 0),

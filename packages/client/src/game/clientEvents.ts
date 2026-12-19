@@ -773,7 +773,7 @@ function onAttacked(c: GameClient, x: number, z: number, commander: boolean): vo
     if (now - c.lastCmdHit > 12000) {
       say("commandant");
       sfx.alert();
-      pushMessage(["Le robot de commandement est attaqué !", "La Reine est attaquée !", "L'Arche est attaquée !"][ui.race] ?? "Votre commandant est attaqué !", "alert", { x, z });
+      pushMessage(["Le robot de commandement est attaqué !", "La Reine est attaquée !", "L'Arche est attaquée !", "La Cité est attaquée !"][ui.race] ?? "Votre commandant est attaqué !", "alert", { x, z });
       c.alertPos = { x, z };
     }
     c.lastCmdHit = now;

@@ -585,15 +585,15 @@ function wreckNearSoil(ai: SkirmishAI, T: Terrain): [number, number] | null {
 const WELL_GAP = 24;
 
 /** Case d'eau la plus proche du cœur à moins de `r` cases (bord d'un lac) ; à `WELL_GAP` cases au moins des puits
- * `avoid` (cases d'emprise). */
-function nearestShore(ai: SkirmishAI, hx: number, hy: number, r: number, avoid: readonly { x: number; y: number }[] = []): [number, number] | null {
+ * `avoid` (cases d'emprise). `fresh` : eau douce seulement (sans la Désalinisation, pas de puits au bord de la mer). */
+function nearestShore(ai: SkirmishAI, hx: number, hy: number, r: number, avoid: readonly { x: number; y: number }[] = [], fresh = false): [number, number] | null {
   let best: [number, number] | null = null;
   let bd = Infinity;
   const g = ground(ai);
   const w = ai.ctx.map.w;
   for (let y = Math.max(1, hy - r); y < Math.min(ai.ctx.map.h - 1, hy + r); y += 2) {
     for (let x = Math.max(1, hx - r); x < Math.min(w - 1, hx + r); x += 2) {
-      if (!isWater(ai, x, y)) continue;
+      if (!isWater(ai, x, y) || (fresh && ai.ctx.sim.isSea(x, y))) continue;
       // bord : une case à terre constructible à côté
       if (!g[y * w + x + 1] && !g[y * w + x - 1] && !g[(y + 1) * w + x] && !g[(y - 1) * w + x]) continue;
       if (avoid.some((o) => (o.x + 1 - x) ** 2 + (o.y + 1 - y) ** 2 < WELL_GAP * WELL_GAP)) continue;
@@ -662,8 +662,12 @@ function waterBuilders(ai: SkirmishAI, S: SoucheState, T: Terrain, keep: Uint8Ar
   const low = ai.me.eau < 120 || need > supply;
   // loin de nos autres puits : des puits serrés sur la même côte se partagent la même zone
   const ours = T.byKind.get(b.well) ?? [];
-  let shore = nearestShore(ai, hx, hy, 40, ours);
-  for (const h of T.hearts) if (!shore) shore = nearestShore(ai, h.x + 1, h.y + 1, 40, ours);
+  // sans la Désalinisation, le rivage d'un lac seulement (la mer ne donne rien)
+  const fresh = !ai.has(ai.ids.t.s_desalination);
+  let shore = nearestShore(ai, hx, hy, 40, ours, fresh);
+  for (const h of T.hearts) if (!shore) shore = nearestShore(ai, h.x + 1, h.y + 1, 40, ours, fresh);
+  // la mer seule à portée : la Désalinisation devient urgente (research.ts)
+  S.seaOnly = fresh && !shore && nearestShore(ai, hx, hy, 40, ours) !== null;
   if (shore) {
     const [sx, sy] = shore;
     out.push({

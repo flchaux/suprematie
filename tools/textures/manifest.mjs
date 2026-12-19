@@ -13,7 +13,7 @@ export const MATERIALS = [
   { key: "metal", colors: ["metal", "red"], desc: "medium grey machined industrial metal with smaller interlocking plates, rows of rivets, narrow vent slots and a faint brushed finish." },
   { key: "dark", colors: ["dark", "black"], desc: "dark grey mechanical surface with ventilation grilles, cooling fins, cable conduits and small technical greebles." },
   { key: "hazard", colors: ["hazard"], desc: "diagonal hazard stripes, alternating light grey and near-black bands of equal width, painted on worn metal with chipped edges." },
-  { key: "glass", colors: ["glass"], desc: "dark tinted glass panels separated by a thin metal frame grid, with faint diagonal reflection streaks." },
+  { key: "glass", colors: ["glass", "vitre"], desc: "dark tinted glass panels separated by a thin metal frame grid, with faint diagonal reflection streaks." },
   { key: "concrete", colors: ["concrete"], desc: "poured industrial concrete slabs with a few straight expansion joints, small air pores, faint formwork marks and light weathering stains." },
   // Matières vivantes de la Souche : elles remplacent les précédentes sur les modèles marqués
   // `skin: "souche"` (SKIN_LAYER du générateur), pour les couleurs de pièce citées ici.

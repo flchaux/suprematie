@@ -13,7 +13,7 @@ const key = (k: number) => data.units[k].key;
 describe("menu d'administration", () => {
   it("un onglet par race puis la faune ; chaque type qui peut apparaître seul est dans un seul onglet", () => {
     const groups = adminGroups(data);
-    expect(groups.map((g) => g.label)).toEqual(["Industriels", "Souche", "Transhumants", "Faune"]);
+    expect(groups.map((g) => g.label)).toEqual(["Industriels", "Souche", "Transhumants", "Anciens", "Faune"]);
     const all = groups.flatMap((g) => g.kinds);
     expect(new Set(all).size).toBe(all.length);
     expect(all.length).toBe(data.units.filter(adminSpawnable).length);
@@ -24,8 +24,9 @@ describe("menu d'administration", () => {
     expect(ind).toContain("light_tank");
     expect(groups[1].kinds.map(key)).toContain("queen");
     expect(groups[2].kinds.map(key)).toContain("ark");
-    expect(groups[3].kinds.map(key)).toEqual(expect.arrayContaining(["beast_s", "beast_m", "beast_l", "replicator"]));
-    expect(groups[3].kinds.every((k) => isFaunaUnit(data.units[k]))).toBe(true);
+    expect(groups[3].kinds.map(key)).toEqual(["cite", "l_collector", "l_pointe", "l_navette"]);
+    expect(groups[4].kinds.map(key)).toEqual(expect.arrayContaining(["beast_s", "beast_m", "beast_l", "replicator"]));
+    expect(groups[4].kinds.every((k) => isFaunaUnit(data.units[k]))).toBe(true);
   });
 
   it("propriétaires : les joueurs en vie, puis la faune", () => {

@@ -3,6 +3,7 @@
 // (KINDS de packages/client/src/render/decor.ts). Repère : base à y = 0 ; le jeu ramène la plus
 // grande dimension du modèle à 1 puis applique la taille de la décoration, une rotation et une teinte.
 import type { ColorName, Model, Part } from "./types.ts";
+import { FLORE_MODELS } from "./flore.ts";
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
@@ -326,4 +327,6 @@ export const DECOR_MODELS: Record<string, Model> = {
       { shape: "sphere", radius: 0.12, pos: [-0.3, 0.05, 0.45], scale: [1, 0.6, 1.3], color: "rock" },
     ],
   },
+  // flore du terreau de la Souche (assets/models/flore.ts, render/flore.ts)
+  ...FLORE_MODELS,
 };

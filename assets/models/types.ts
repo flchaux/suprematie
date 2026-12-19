@@ -11,7 +11,9 @@ export type ColorName =
   // matières supplémentaires : cuivre (tuyauteries, bobines), acier clair poli, caoutchouc (pneus, chenilles, joints), béton (socles, bunkers)
   | "copper" | "steel" | "rubber" | "concrete"
   // sève luminescente de la Souche (vert acide)
-  | "acid";
+  | "acid"
+  // verre clair des Anciens, bleu ciel (« glass » est un verre fumé sombre)
+  | "vitre";
 // glow (cyan), amber (voyants) et acid (sève de la Souche) sont lumineux : ils nourrissent le halo du rendu ;
 // crystal a un léger éclat propre.
 
@@ -119,9 +121,10 @@ export interface Model {
    * matières vivantes (chitine, écorce, chair, os) à la place, pour les mêmes couleurs de pièce (table
    * SKIN_LAYER du générateur). Les couleurs et la teinte du joueur ne changent pas. « nomade » : matières de
    * récupération des Transhumants (plaques rapiécées, tôle, rouille, peinture écaillée, bâche, planches, cuivre).
-   * « ver » : celles de la Souche, sauf la chair, remplacée par la peau annelée du ver-gouffre.
+   * « ver » : celles de la Souche, sauf la chair, remplacée par la peau annelée du ver-gouffre. « legat » :
+   * métal clair et acier polis, verre miroir (Anciens).
    */
-  skin?: "souche" | "nomade" | "ver";
+  skin?: "souche" | "nomade" | "ver" | "legat";
   /**
    * Amélioration qui rehausse l'unité (échasses) : hauteur, en unités du modèle, dont tout le modèle est soulevé quand
    * elle est installée. Ses pièces « si:clé#… » descendent sous y = 0 de cette hauteur.

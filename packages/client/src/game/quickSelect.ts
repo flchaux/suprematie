@@ -1,6 +1,7 @@
 // Barre de sélection rapide (en haut à droite, ui/QuickBar.svelte) : ouvriers, commandant, usines du joueur.
-// - Ouvriers : bâtisseurs qui ne sont pas un commandant (ingénieurs des Industriels, `units::is_engineer` ; semeurs de
-//   la Souche ; les Transhumants n'en ont pas, le bouton est caché).
+// - Ouvriers : unités de l'économie (`isCivilian`) : bâtisseurs qui ne sont pas un commandant (ingénieurs des
+//   Industriels, `units::is_engineer` ; semeurs de la Souche) et chariots de convoi des Transhumants (« Chariots »,
+//   19 décembre 2026 ; avant, pas de bouton pour eux).
 // - Commandant : robot de commandement, Reine ou Arche(s).
 // - Usines : bâtiments de classe Factory terminés (usines terrestre, aérienne, navale, portique ; graine-mère, couveuse,
 //   frayère ; atelier).
@@ -24,6 +25,12 @@ export function isWorker(u: UnitDef): boolean {
   return !u.commander && u.buildPower > 0;
 }
 
+/** Unité de l'économie : ouvrier (ingénieur, semeur) ou chariot de convoi des Transhumants (navettes de leurs soutes ;
+ * ils n'ont pas de bâtisseurs). Bouton « ouvriers » de la barre, et cadre de sélection (boxPick.ts). */
+export function isCivilian(u: UnitDef): boolean {
+  return isWorker(u) || u.key === "t_cart";
+}
+
 export interface QuickButton {
   id: QuickId;
   /** libellé (pluriel pour les ouvriers et les usines) */
@@ -40,9 +47,9 @@ export interface QuickButton {
 /** Boutons de la barre pour une race (ceux qui n'ont pas de sens pour elle sont absents). */
 export function quickButtons(d: GameData, race: number): QuickButton[] {
   const out: QuickButton[] = [];
-  const workers = d.units.filter((u) => (u.race ?? 0) === race && isWorker(u));
+  const workers = d.units.filter((u) => (u.race ?? 0) === race && isCivilian(u));
   if (workers.length) {
-    const label = race === RACE_SOUCHE ? "Semeurs" : "Ingénieurs";
+    const label = race === RACE_SOUCHE ? "Semeurs" : race === RACE_TRANSH ? "Chariots" : "Ingénieurs";
     out.push({ id: "workers", label, cat: "units", sprite: workers[0].key, icon: "production", action: "selectWorkers" });
   }
   const cmd = d.units.find((u) => (u.race ?? 0) === race && u.commander);
@@ -86,7 +93,7 @@ export function scanQuick(d: GameData, buf: Int32Array, unitOff: number, nUnits:
     if (((w1 >> 8) & 0xff) !== me) continue;
     const u = d.units[w1 & 0xff];
     if (!u) continue;
-    const worker = isWorker(u);
+    const worker = isCivilian(u);
     if (!worker && !u.commander) continue;
     const t = { id: buf[o] >>> 0, x: buf[o + 2] / TILE, y: buf[o + 3] / TILE, idle: (((w1 >>> 16) & 0xff) & UF.IDLE) !== 0 };
     (worker ? s.workers : s.commanders).push(t);
