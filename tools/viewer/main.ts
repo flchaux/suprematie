@@ -1,5 +1,5 @@
 // Visualiseur : toutes les unités (ou tous les bâtiments) côte à côte, avec l'angle de caméra du jeu.
-// ?set=units|buildings|items|decor|vehicles  &only=clé1,clé2  &zoom=2 (plus près)  &lo (niveau de détail réduit)
+// ?set=units|buildings|items|decor|vehicles|allees  &only=clé1,clé2  &zoom=2 (plus près)  &lo (niveau de détail réduit)
 // &var=2 (variante 2 de chaque modèle : pièces « si:vN ») ou &var=all (chaque modèle une fois par variante, côte à côte)
 // &elev=15 (caméra basse, degrés) &pas=1 (jambes au bout de leur balancement ; 0,5 : à mi-course, genou plié ; voir render/gait.ts) &recul=1 (canons « recul|… » au plus loin, mâchoires « croc|… » ouvertes)
 import * as THREE from "three/webgpu";
@@ -21,6 +21,7 @@ import { BUILDING_MODELS } from "../../assets/models/buildings.ts";
 import { ITEM_MODELS } from "../../assets/models/items.ts";
 import { DECOR_MODELS } from "../../assets/models/decor.ts";
 import { VEHICLE_MODELS } from "../../assets/models/vehicles.ts";
+import { ALLEE_MODELS } from "../../assets/models/nomades/allees.ts";
 import { DECOR_KINDS, decorBatch, decorGeometry, decorMaterial, type DecorKind } from "../../packages/client/src/render/decor.ts";
 import data from "./data.json";
 import { NATURE_COLOR } from "../../packages/shared/src/data.ts";
@@ -41,6 +42,8 @@ const only = params.get("only")?.split(",");
 const defs: { key: string; name: string; size: number; w: number; h: number; cls?: number }[] =
   set === "decor"
     ? Object.keys(DECOR_MODELS).map((k) => ({ key: k, name: k, size: DECOR_KINDS[k as DecorKind]?.size[1] ?? 1, w: 0, h: 0 }))
+    : set === "allees"
+    ? Object.keys(ALLEE_MODELS).map((k) => ({ key: k, name: k, size: 1, w: 0, h: 0 }))
     : set === "vehicles"
     ? Object.keys(VEHICLE_MODELS).map((k) => ({ key: k, name: k, size: k === "train" ? 2.6 : k === "cargo_drone" ? 1.1 : 0.8, w: 0, h: 0 }))
     : set === "units"
@@ -48,7 +51,7 @@ const defs: { key: string; name: string; size: number; w: number; h: number; cls
     : set === "items"
       ? data.items.slice(1).map((it: { key: string; name: string }) => ({ key: it.key, name: it.name, size: 1, w: 0, h: 0 }))
       : data.buildings.map((b: { key: string; name: string; w: number; h: number; reach?: number; cls: number }) => ({ key: b.key, name: b.name, size: Math.max(b.w, b.h) * Math.max(1, b.reach ?? 1), w: b.w, h: b.h, cls: b.cls }));
-const models = set === "decor" ? DECOR_MODELS : set === "vehicles" ? VEHICLE_MODELS : set === "units" ? UNIT_MODELS : set === "items" ? ITEM_MODELS : BUILDING_MODELS;
+const models = set === "decor" ? DECOR_MODELS : set === "allees" ? ALLEE_MODELS : set === "vehicles" ? VEHICLE_MODELS : set === "units" ? UNIT_MODELS : set === "items" ? ITEM_MODELS : BUILDING_MODELS;
 // variantes de modèles sans définition propre (virages des tapis…) : affichées si demandées par leur clé
 // (un modèle de niveau amélioré, clé_n2…, prend la taille de son bâtiment)
 const variants = (only ?? [])
@@ -84,7 +87,7 @@ sun.position.set(-3, 6, 4);
 scene.add(sun);
 
 const cols = Math.min(list.length, Math.ceil(Math.sqrt(list.length * 1.6)));
-const cell = set === "vehicles" ? 3.2 : set === "units" ? 3.2 : set === "items" ? 1.6 : set === "decor" ? 3 : 8;
+const cell = set === "allees" ? 1.6 : set === "vehicles" ? 3.2 : set === "units" ? 3.2 : set === "items" ? 1.6 : set === "decor" ? 3 : 8;
 const labels = document.getElementById("labels")!;
 let tris = 0;
 const placed: { pos: THREE.Vector3; name: string; tri: number }[] = [];
@@ -137,7 +140,8 @@ if (set !== "decor") list.forEach((d, i) => {
   const size = new THREE.Vector3();
   built.box.getSize(size);
   const target = set === "units" ? Math.min(d.size, cell * 0.75) : Math.min(d.size, cell * 0.9);
-  const s = target / Math.max(size.x, size.z, 0.01);
+  // (décor des allées : à sa taille en cases, le jeu ne le redimensionne pas)
+  const s = set === "allees" ? 1 : target / Math.max(size.x, size.z, 0.01);
   const x = (i % cols) * cell;
   const z = Math.floor(i / cols) * cell;
   // ?dep=1 : Porte-faix agenouillé (jambes à cheville pliées, ventre au sol ; render/legChain.ts), comme en jeu

@@ -51,6 +51,7 @@ import { bottleMesh, bottleShade, updateBottlenecks } from "./entities/bottlenec
 import { econMesh, updateEconomy } from "./entities/economy.ts";
 import { RECEIVERS, updateHatches } from "./entities/hatches.ts";
 import { Walkways } from "./walkways.ts";
+import { Alleys } from "./alleys.ts";
 import { newMeleeNotes, noteMelee } from "./meleeStrike.ts";
 
 export { FLOOR_H };
@@ -270,6 +271,8 @@ export class Entities {
   twinGlow: THREE.InstancedMesh;
   /** passerelles des Transhumants entre bâtiments qui se touchent (render/walkways.ts) */
   walkways = new Walkways();
+  /** décor des allées des Transhumants, sous les passerelles qui les enjambent (render/alleys.ts) */
+  alleys = new Alleys();
   /** icônes de production au-dessus des bâtiments : un maillage instancié par icône (par code, voir
    * entities/markers.ts ; null : pas d'image pour ce code), et les pastilles de fond */
   logoMeshes = new Map<number, THREE.InstancedMesh | null>();
@@ -462,6 +465,7 @@ export class Entities {
     }
     this.wellRings.setColorAt(0, new THREE.Color());
     this.group.add(this.walkways.mesh);
+    this.group.add(this.alleys.group);
     this.wrecks.receiveShadow = true;
     this.group.add(this.wrecks);
     const ring = new THREE.RingGeometry(0.85, 1, 24).rotateX(-Math.PI / 2);
