@@ -214,3 +214,72 @@ fn the_pathfinder_lays_rings_that_swap_units_with_the_hangars() {
     assert!(d < 12 * TILE, "l'Arpenteur est passé près de la Cité ({} cases)", d / TILE);
     assert_eq!((w.units.x[c], w.units.y[c]), (cx, cy), "la Cité reste où elle est");
 }
+
+/// L'équipe du joueur 0 voit-elle le point (x, y) ?
+fn seen0(w: &World, x: i32, y: i32) -> bool {
+    let vw = w.vis_w;
+    let (cx, cy) = (x / (4 * TILE), y / (4 * TILE));
+    w.vis[w.players[0].team as usize][(cy * vw + cx) as usize] & 1 != 0
+}
+
+/// Ennemi (joueur 1) loin de la Cité, hors de sa vue : 90 cases vers le centre de la carte.
+fn far_enemy(w: &mut World) -> usize {
+    let c = cite(w);
+    let mid = w.map.w * TILE / 2;
+    let dx = if w.units.x[c] < mid { 90 } else { -90 };
+    enemy_at(w, dx)
+}
+
+#[test]
+fn the_watch_satellite_shows_a_far_zone_for_thirty_seconds() {
+    use crate::legataires::orbite::*;
+    let mut w = game();
+    let e = far_enemy(&mut w);
+    let (x, y) = (w.units.x[e], w.units.y[e]);
+    steps(&mut w, 20);
+    assert!(!seen0(&w, x, y), "trop loin pour la Cité");
+    w.players[0].purse[ENERGIE as usize] = 1000;
+    cite_order(&mut w, CITE_SAT, [x, y, 0, 0]);
+    assert_eq!(w.cites[k(&w)].sat_left, 0, "sans la recherche, rien");
+    w.players[0].set_tech(T_L_SATELLITE);
+    w.players[0].purse[ENERGIE as usize] = 1000;
+    cite_order(&mut w, CITE_SAT, [x, y, 0, 0]);
+    assert!(w.players[0].purse[ENERGIE as usize] <= 1000 - SAT_E + 40, "400 énergie");
+    steps(&mut w, 20);
+    assert!(seen0(&w, x, y), "la zone est vue");
+    let vw = w.vis_w;
+    assert!(w.vis[0][((y / (4 * TILE)) * vw + x / (4 * TILE)) as usize] & 4 != 0, "avec la détection (sous-marins, camouflés)");
+    let e0 = w.players[0].purse[ENERGIE as usize];
+    cite_order(&mut w, CITE_SAT, [x, y, 0, 0]);
+    assert!(w.players[0].purse[ENERGIE as usize] >= e0, "en recharge : refusé");
+    steps(&mut w, SAT_TICKS as u32);
+    assert!(!seen0(&w, x, y), "trente secondes plus tard, plus rien");
+}
+
+#[test]
+fn the_orbital_strike_needs_sight_is_announced_and_falls_five_seconds_later() {
+    use crate::legataires::orbite::*;
+    let mut w = game();
+    w.players[0].set_tech(T_L_ORBITE);
+    w.players[0].set_tech(T_L_SATELLITE);
+    let e = far_enemy(&mut w);
+    let (x, y) = (w.units.x[e], w.units.y[e]);
+    steps(&mut w, 20);
+    w.players[0].purse[ENERGIE as usize] = 2000;
+    cite_order(&mut w, CITE_STRIKE, [x, y, 0, 0]);
+    assert_eq!(w.cites[k(&w)].strike_cd, 0, "point non vu : refusée");
+    cite_order(&mut w, CITE_SAT, [x, y, 0, 0]);
+    steps(&mut w, 20);
+    w.players[0].purse[ENERGIE as usize] = 2000;
+    cite_order(&mut w, CITE_STRIKE, [x, y, 0, 0]);
+    assert!(w.cites[k(&w)].strike_cd > 0, "annoncée");
+    assert!(w.players[0].purse[ENERGIE as usize] <= 2000 - STRIKE_E + 40, "1 500 énergie");
+    let hp0 = w.units.hp[e];
+    steps(&mut w, STRIKE_DELAY as u32 - 5);
+    assert_eq!(w.units.hp[e], hp0, "rien avant l'impact");
+    steps(&mut w, 10);
+    assert!(!w.units.alive[e] || w.units.hp[e] < hp0, "l'impact");
+    let e0 = w.players[0].purse[ENERGIE as usize];
+    cite_order(&mut w, CITE_STRIKE, [x, y, 0, 0]);
+    assert!(w.players[0].purse[ENERGIE as usize] >= e0, "en recharge : refusée");
+}

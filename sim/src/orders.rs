@@ -1058,7 +1058,7 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
         O_CITE => {
             let a = c.next();
             let args = [c.next(), c.next(), c.next(), c.next()];
-            if let Some(s) = crate::legataires::lien::cite(w, p as u8) {
+            if let Some(s) = crate::legataires::lien::cite(w, p) {
                 crate::legataires::order(w, s, a, args);
             }
         }

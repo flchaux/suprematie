@@ -53,6 +53,11 @@ export interface CiteInfo {
   water: boolean;
   /** ticks pendant lesquels un tir la montre malgré son voile */
   revealed: number;
+  /** satellite de veille : recharge et veille restantes (ticks) */
+  satCd: number;
+  satLeft: number;
+  /** frappe orbitale : recharge (ticks) */
+  strikeCd: number;
 }
 
 /** Phases de la plongée (suite des phases de vol ; sim/src/legataires/pouvoirs.rs). */
@@ -63,6 +68,10 @@ export const PH_RISING = 6;
 export const SURGE_PER_E = 4;
 export const DISCHARGE_PER_E = 3;
 export const DISCHARGE_RANGE = 40;
+/** Orbite (sim/src/legataires/orbite.rs) : satellite (rayon en cases, énergie), frappe (énergie). */
+export const SAT_R = 16;
+export const SAT_E = 400;
+export const STRIKE_E = 1500;
 
 /** Bouton de plongée : « Plonger » posée sur l'eau, « Remonter » immergée, « Annuler » en train de plonger ; null sinon. */
 export function diveAction(ct: Pick<CiteInfo, "phase" | "water" | "landed">): { label: string; tip: string } | null {

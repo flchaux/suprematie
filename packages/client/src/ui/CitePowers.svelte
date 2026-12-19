@@ -1,11 +1,11 @@
 <script lang="ts">
   // Pouvoirs de la Cité des Anciens (fiche de la Cité), chacun ouvert par sa recherche : surcharge, décharge (visée
-  // au clic), voile, plongée, aiguilles. Simulation : sim/src/legataires/pouvoirs.rs ; calculs : game/cite.ts.
+  // au clic), voile, plongée, aiguilles, satellite de veille et frappe orbitale (visés au clic sur la carte). Simulation : sim/src/legataires/pouvoirs.rs ; calculs : game/cite.ts.
   import { hasTechUI, ui } from "../game/state.svelte.ts";
   import { client } from "../game/client.ts";
   import { CITE_ACT } from "@supreme/shared";
   import Icon from "./Icon.svelte";
-  import { DISCHARGE_PER_E, DISCHARGE_RANGE, PH_IMMERSED, PH_RISING, SURGE_PER_E, diveAction, type CiteInfo } from "../game/cite.ts";
+  import { DISCHARGE_PER_E, DISCHARGE_RANGE, PH_IMMERSED, PH_RISING, SAT_E, SAT_R, STRIKE_E, SURGE_PER_E, diveAction, type CiteInfo } from "../game/cite.ts";
 
   let { ct }: { ct: CiteInfo } = $props();
   const d = $derived(ui.data!);
@@ -13,7 +13,7 @@
   const under = $derived(ct.phase === PH_IMMERSED || ct.phase === PH_RISING);
   const wait = $derived(Math.ceil(ct.surgeCd / 20));
   const dive = $derived(has("l_immersion") ? diveAction(ct) : null);
-  const any = $derived(has("l_surcharge") || has("l_decharge") || has("l_voile") || has("l_aiguilles") || !!dive);
+  const any = $derived(has("l_surcharge") || has("l_decharge") || has("l_voile") || has("l_aiguilles") || has("l_satellite") || has("l_orbite") || !!dive);
 </script>
 
 {#if any}
@@ -34,6 +34,12 @@
     {/if}
     {#if dive}
       <button class="icon-btn" title={dive.tip} onclick={() => client.citeOrder(CITE_ACT.DIVE)}><Icon name="deploy" size={13} /> {dive.label}</button>
+    {/if}
+    {#if has("l_satellite")}
+      <button class="icon-btn" class:on={ui.mode === "citeSat"} disabled={ct.satCd > 0 || ct.energie < SAT_E} title="Cliquez un point de la carte : pendant 30 s, votre équipe y voit tout sur {SAT_R} cases, camouflés et sous-marins compris. {SAT_E} énergie, recharge de 60 s." onclick={() => client.setMode("citeSat")}><Icon name="target" size={13} /> Satellite{#if ct.satLeft > 0} <span class="good num">{Math.ceil(ct.satLeft / 20)} s</span>{:else if ct.satCd > 0} <span class="dim num">{Math.ceil(ct.satCd / 20)} s</span>{/if}</button>
+    {/if}
+    {#if has("l_orbite")}
+      <button class="icon-btn" class:on={ui.mode === "citeStrike"} disabled={ct.strikeCd > 0 || ct.energie < STRIKE_E} title="Cliquez un point que votre équipe voit : un tir depuis l'orbite y tombe 5 s plus tard, annoncé à tous. 6 000 dégâts sur 6 cases, alliés compris. {STRIKE_E} énergie, recharge de 3 min." onclick={() => client.setMode("citeStrike")}><Icon name="target" size={13} /> Frappe orbitale{#if ct.strikeCd > 0} <span class="dim num">{Math.ceil(ct.strikeCd / 20)} s</span>{/if}</button>
     {/if}
     {#if has("l_aiguilles")}
       <span title="Drones guidés fabriqués par la Cité (4 masse et 10 énergie pièce, une par seconde), tirés par salves sur les ennemis à 45 cases. 20 de plus par dalle de défense.">aiguilles <span class="num">{ct.needles}</span><span class="dim"> / {ct.needleCap}</span></span>

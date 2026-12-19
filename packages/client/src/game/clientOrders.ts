@@ -735,6 +735,13 @@ export async function modeClick(c: GameClient, x: number, y: number, queue: bool
       c.scene?.addMarker(g.x, g.z, 0x80e0ff);
       c.cancelMode();
       return;
+    case "citeSat":
+    case "citeStrike":
+      // satellite de veille, frappe orbitale (la simulation refuse une frappe sur un point que l'équipe ne voit pas)
+      c.citeOrder(ui.mode === "citeSat" ? CITE_ACT.SAT : CITE_ACT.STRIKE, [gx, gy]);
+      c.scene?.addMarker(g.x, g.z, ui.mode === "citeSat" ? 0x80e0ff : 0xff6040);
+      c.cancelMode();
+      return;
     case "unload":
       c.cmd(Ord.point(O.UNLOAD, ids, gx, gy, queue));
       c.scene?.addMarker(g.x, g.z, 0x50b0ff);

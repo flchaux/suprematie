@@ -1769,6 +1769,14 @@ pub fn update_visibility(w: &mut World) {
             stamp(vis, x, y, mod_radar, 2);
         }
     }
+    // Anciens : zone que montre un satellite de veille (vue, radar, détection)
+    for k in 0..w.cites.len() {
+        let Some((x, y, r, p)) = crate::legataires::orbite::watch(w, k) else { continue };
+        let team = w.players[p as usize].team as usize;
+        if let Some(vis) = w.vis.get_mut(team) {
+            stamp(vis, x, y, r, 1 | 2 | 4 | 8 | VIS_NEAR);
+        }
+    }
     if w.tick > 0 {
         for (team, n) in found.into_iter().enumerate() {
             crate::transhumants::explored(w, team, n);
