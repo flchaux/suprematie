@@ -8,8 +8,9 @@ use crate::world::*;
 /// En-tête de l'image ; mot 20 : drapeaux de la partie (bit 0 : invasions de tripodes coupées, `Invasion::off`).
 pub const HEADER: usize = 21;
 /// ... + plafond total des dépôts, fragments, EPPZ, race, recherches 64 à 127, réserves de la Souche, entretien en eau
-/// (besoin, apport, secondes de manque), recherches 128 à 255 (quatre mots de 32 bits)
-pub const PLAYER_WORDS: usize = 13 + 4 * NUM_ITEMS + 13 + 2 * (TECH_WORDS - 2);
+/// (besoin, apport, secondes de manque), recherches 128 à 255 (quatre mots de 32 bits), Anciens (plafonds de masse et
+/// d'énergie, débit, revenu du cœur ; quatre mots)
+pub const PLAYER_WORDS: usize = 13 + 4 * NUM_ITEMS + 13 + 2 * (TECH_WORDS - 2) + 4;
 pub const CARRIER_WORDS: usize = 5;
 /// Transhumants : améliorations d'une unité ou d'un module.
 pub const MOD_WORDS: usize = 3;

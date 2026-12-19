@@ -449,3 +449,16 @@ fn each_extension_adds_a_slab_and_its_quarter_bonus() {
     assert_eq!(unit_shield(&w, cite), (8, 7000));
     assert_eq!(w.max_hp(cite), hp0 + 5 * 1500);
 }
+
+/// Le bloc de chaque joueur dans l'image fait bien PLAYER_WORDS mots (les quatre mots des Anciens compris) : les
+/// unités et les bâtiments se lisent à la bonne place.
+#[test]
+fn the_player_block_of_the_render_has_its_announced_size() {
+    use crate::render::{render, HEADER, PLAYER_WORDS, UNIT_WORDS};
+    let w = World::new(&[4242, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 1, RACE_LEGAT as i32, 0]);
+    let buf = render(&w, 0, 0, w.map.w, w.map.h, 2, 0, false);
+    let (np, nu) = (buf[2] as usize, buf[3] as usize);
+    let off = HEADER + np * PLAYER_WORDS;
+    let first = w.unit_id(w.unit(w.players[0].commander).unwrap()) as i32;
+    assert!((0..nu).any(|i| buf[off + i * UNIT_WORDS] == first), "la Cité est lue à sa place");
+}
