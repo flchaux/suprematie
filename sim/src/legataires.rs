@@ -1,4 +1,4 @@
-//! Légataires (voir docs/spec/races.md, « Légataires », et docs/propositions/legataires.md).
+//! Anciens (voir docs/spec/races.md, « Anciens », et docs/propositions/anciens.md).
 //!
 //! - Une seule base, la Cité (`U_CITE`) : c'est le commandant du joueur. Posée, elle a sous elle son emprise au sol
 //!   (`B_CITE_DOCK`, BASE × BASE cases) : les hangars, qui fabriquent les unités de la race. Les coups reçus par

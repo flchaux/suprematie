@@ -145,7 +145,7 @@ fn unit_words(w: &World, s: usize, out: &mut Vec<i32>) {
     // droïde roulant qui se déplie, transport qui se pose pour débarquer, Porte-faix qui s'agenouille pour charger,
     // débarquer ou au bouton de sa fiche (bit 29) ;
     // Reine qui s'enracine, qui se déracine ; ver-gouffre qui plonge, qui remonte ; Arche qui se déploie, qui se replie ;
-    // Cité des Légataires qui décolle (le sol tremble), qui se pose ;
+    // Cité des Anciens qui décolle (le sol tremble), qui se pose ;
     // bit 31 : chenillard attelé à une Arche (son timon est dessiné)
     let cite = if crate::legataires::is_cite(w.units.kind[s]) { crate::legataires::phase(w, s) } else { crate::legataires::PH_LANDED };
     let stealth = (crate::combat::cloaked(w, s) as i32) << 27
@@ -1106,7 +1106,7 @@ pub fn info_unit(w: &World, id: u32) -> String {
         crate::sylve::unit_info(w, s),
         // Souche : cocon ou Chimère (traits, sacrifiés), organisme en route vers une fusion (chimere::info)
         crate::chimere::info(w, s),
-        // Légataires : fiche de la Cité (compte, phase de vol, dalles), ou null
+        // Anciens : fiche de la Cité (compte, phase de vol, dalles), ou null
         if crate::legataires::is_cite(w.units.kind[s]) { crate::legataires::info(w, s) } else { "null".into() }
     )
 }

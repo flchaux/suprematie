@@ -1,4 +1,4 @@
-//! Légataires : Cité posée, compte de masse et d'énergie, collecteurs, hangars (voir legataires.rs).
+//! Anciens : Cité posée, compte de masse et d'énergie, collecteurs, hangars (voir legataires.rs).
 
 use crate::data::*;
 use crate::fixed::TILE;
@@ -12,7 +12,7 @@ fn order(w: &mut World, p: u8, code: i32, args: &[i32]) {
     w.step(&o);
 }
 
-/// Partie à deux joueurs : le joueur 0 est Légataire, le joueur 1 Industriel.
+/// Partie à deux joueurs : le joueur 0 joue les Anciens, le joueur 1 les Industriels.
 fn game() -> World {
     let mut w = World::new(&[4242, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 1, RACE_LEGAT as i32, 0]);
     w.place_start_buildings();

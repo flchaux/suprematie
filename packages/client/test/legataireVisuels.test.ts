@@ -1,4 +1,4 @@
-// Matières des Légataires : métal et verre polis, propres à leurs modèles (skin « legat »).
+// Matières des Anciens : métal et verre polis, propres à leurs modèles (skin « legat »).
 import { describe, it, expect } from "vitest";
 import { buildModel, MATERIAL_LAYER, SKIN_LAYER } from "../src/models/generator.ts";
 import { LAYER_METAL, LAYER_ROUGH } from "../src/render/materials.ts";
@@ -14,7 +14,7 @@ const layersOf = (m: Parameters<typeof buildModel>[0]): Set<number> => {
   return out;
 };
 
-describe("matières des Légataires", () => {
+describe("matières des Anciens", () => {
   it("leurs modèles sont en métal et verre polis, plus lisses que ceux des machines", () => {
     const legat = SKIN_LAYER.legat;
     expect(legat.vitre).toBe(legat.glass);

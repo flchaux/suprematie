@@ -75,7 +75,7 @@
   // Arche des Transhumants : elle se déploie en bâtiment (générateur, soute du camp, atelier des chenillards) ou se replie
   const arkSel = $derived(has("ark"));
   const arkDeployed = $derived(arkSel && (ui.unitInfo?.mods?.ark?.anchor ?? 0) >= ANCHOR.ANCHORING && (ui.unitInfo?.mods?.ark?.anchor ?? 0) <= ANCHOR.ANCHORED);
-  // Cité des Légataires : « Déployer » la fait décoller (le sol tremble 10 s) ou se poser (10 s) ; voir sim/src/legataires.rs
+  // Cité des Anciens : « Déployer » la fait décoller (le sol tremble 10 s) ou se poser (10 s) ; voir sim/src/legataires.rs
   const citeSel = $derived(has("cite") || has("cite_vol"));
   const citePhase = $derived(citeSel ? (ui.unitInfo?.cite?.phase ?? (has("cite_vol") ? 2 : 0)) : 0);
   const citeLeft = $derived(Math.ceil((ui.unitInfo?.cite?.left ?? 0) / 20));
@@ -1338,7 +1338,7 @@
       {/if}
       {#if ui.unitInfo.cite}
         {@const ct = ui.unitInfo.cite}
-        <!-- Cité des Légataires : décollage (le sol tremble 10 s), vol payé en énergie, atterrissage (10 s) -->
+        <!-- Cité des Anciens : décollage (le sol tremble 10 s), vol payé en énergie, atterrissage (10 s) -->
         {#if ct.phase === 1 || ct.phase === 3}
           <div class="row small"><span class="kicker">{ct.phase === 1 ? "Décolle, le sol tremble" : "Se pose"}</span> <span class="num">{Math.ceil(ct.left / 20)} s</span><span class="dim"> · « Déployer » l'annule</span></div>
           <div class="upbar"><span style="width: {100 - (ct.left / 200) * 100}%"></span></div>

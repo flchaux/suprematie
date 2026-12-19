@@ -13,8 +13,8 @@ const bytes = readFileSync(new URL("../packages/client/public/sim.wasm", import.
 // sans brouillard de guerre (paramètre après la faune : 0)
 const base = [12345, 512, 1, 4, 0, 0, 100, 100, 1, 0, 100, 100, 2, 0, 100, 100, 3, 0, 100, 100];
 // puis des races (une par joueur, après le brouillard) : Souche, Transhumants, Industriels, Souche ; enfin les
-// Légataires contre les trois autres races
-const configs = [["sans faune", base], ["faune agressive", [...base, 3]], ["sans brouillard", [...base, 2, 0]], ["races", [...base, 2, 1, 1, 2, 0, 1]], ["Légataires", [...base, 2, 1, 3, 1, 2, 0]]];
+// Anciens contre les trois autres races
+const configs = [["sans faune", base], ["faune agressive", [...base, 3]], ["sans brouillard", [...base, 2, 0]], ["races", [...base, 2, 1, 1, 2, 0, 1]], ["Anciens", [...base, 2, 1, 3, 1, 2, 0]]];
 for (const [label, params] of configs) {
   await check(label, params);
 }

@@ -492,7 +492,7 @@ export function isAdminCmd(cmd: Cmd): boolean {
  * une remorque d'Arche, une voiture de train blindé.
  */
 export function adminSpawnable(u: UnitDef): boolean {
-  // (la Cité en vol n'est que la Cité des Légataires qui a décollé : sim/src/legataires.rs)
+  // (la Cité en vol n'est que la Cité des Anciens qui a décollé : sim/src/legataires.rs)
   return !u.egg && !u.chrysalis && !u.turret && !u.car && !u.rail && u.key !== "cite_vol";
 }
 /**

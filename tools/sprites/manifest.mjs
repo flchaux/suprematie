@@ -500,42 +500,51 @@ export const TRANSH_UNITS = {
 };
 
 /**
- * Style des icônes des Légataires (héritiers d'un peuple savant, cité volante) : même cadrage que STYLE. Matières des
- * modèles (assets/models/legataires.ts) : métal gris très clair et lisse, plaques hexagonales, filets lumineux cyan
- * le long des joints, verre bleuté ; la couleur du joueur, un simple liseré, est rendue en bleu acier.
+ * Style des icônes des Anciens (peuple savant, bâtisseur des ruines, revenu d'exil avec une cité volante) : même cadrage
+ * que STYLE. Matières des modèles (assets/models/legataires.ts, jeu de matières « legat ») : métal gris très clair et
+ * acier polis, presque des miroirs, en plaques hexagonales minces ; verre miroir bleu ciel ; filets lumineux cyan le long
+ * des joints ; la couleur du joueur, un simple liseré, est rendue en bleu acier. Tout vole par antigravité : ni ailes, ni
+ * tuyères, ni fumée, des anneaux et des disques émetteurs. Un contre-jour froid détache le métal clair du fond sombre.
  */
 export const LEGAT_STYLE =
-  "Single game icon for a sci-fi real-time strategy game interface, showing one ship or structure of an ancient, highly advanced scientific civilisation. " +
-  "Clean stylized 3D hard-surface render with smooth elegant shapes, three-quarter top-down view, very light silvery-grey polished metal, hexagonal plates, " +
-  "thin glowing cyan light lines along the seams, pale blue glass, a thin steel-blue trim, soft studio rim light, " +
+  "Single game icon for a sci-fi real-time strategy game interface, showing one floating ship or structure of an ancient, highly advanced civilisation " +
+  "that built great ruins long ago and has returned from exile, using antigravity technology. " +
+  "Clean stylized 3D hard-surface render with smooth, elegant, slender shapes and blade-like edges, three-quarter top-down view, " +
+  "mirror-polished very light silvery-white metal and polished steel in thin hexagonal plates, mirror-like sky-blue glass reflecting light, " +
+  "thin glowing cyan light lines along the seams, a thin steel-blue trim, glowing cyan antigravity rings and discs, " +
+  "no wings, no jet engines, no exhaust, no smoke, no rust, no weapons bolted on, sleek and timeless, " +
+  "crisp cool rim light outlining the pale shapes so they stand out on a dark interface, " +
   "high contrast readable silhouette, centered, subject fills about 80% of the frame, " +
   "isolated on a fully transparent background, no text, no letters, no numbers, no border, no frame, no ground, no cast shadow.";
 
-/** Style des objets des Légataires (masse, énergie) : lisibles à 18 pixels. */
+/** Style des objets des Anciens (masse, énergie) : un symbole très simple, lisible à 18 pixels. */
 export const LEGAT_ITEM_STYLE =
-  "Single resource item icon for a sci-fi strategy game interface, one simple symbol of an advanced scientific civilisation. " +
-  "Clean stylized 3D render with a very simple bold shape, three-quarter view, soft studio light with a thin cool rim light, " +
+  "Single resource item icon for a sci-fi strategy game interface, one simple symbolic object of an ancient, highly advanced civilisation " +
+  "with mirror-polished silvery metal and sky-blue glass. " +
+  "Clean stylized 3D render with a very simple bold shape, three-quarter view, soft studio light with a crisp cool rim light, " +
   "high contrast readable silhouette, centered, fills about 75% of the frame, isolated on a fully transparent background, " +
   "no text, no letters, no border, no frame, no ground, no cast shadow.";
 
-/** Objets des Légataires (couleurs de sim/src/data.rs). */
+/** Objets des Anciens (couleurs de sim/src/data.rs) : deux symboles qui ne se confondent pas, l'un plein, l'autre lumineux. */
 export const LEGAT_ITEMS = {
-  masse: "a small stack of three smooth hexagonal ingots of very light silvery-grey metal (#b8c0c8), with thin cyan glowing seams",
-  energie: "a floating faceted crystal of pale blue light (#8fd8ff) inside a thin silver hexagonal ring, glowing softly",
+  masse: "a compact stack of three thick hexagonal ingots of mirror-polished pale silver metal (#b8c0c8), two side by side and one on top, bevelled edges catching the light, a thin glowing cyan line along each seam",
+  energie: "a single tall faceted crystal of glowing sky-blue light (#8fd8ff), pointed at both ends, floating upright inside a thin polished silver hexagonal ring, a soft blue glow around it",
 };
 
-/** Hangars de la Cité posée (assets/models/legataires.ts). */
+/** Hangars de la Cité posée (assets/models/legataires.ts) : l'aire de pose sous la Cité ; à distinguer de la Cité elle-même. */
 export const LEGAT_BUILDINGS = {
-  cite_dock: "a flat hexagonal landing platform of light silvery-grey metal with a glowing cyan hexagonal ring, six small amber beacons at its corners and a dark hangar door set in the deck at the front",
+  cite_dock: "a wide flat hexagonal landing pad of polished pale silver metal seen from above, a glowing cyan hexagonal ring inlaid in the deck and a smaller inner ring, six small amber beacon lights at its six corners, a large dark rectangular hangar door opening in the deck at the front edge with a thin steel-blue trim, a small sleek silver shuttle parked on the pad",
 };
 
-/** Unités des Légataires (assets/models/legataires.ts). */
+/** Unités des Anciens (assets/models/legataires.ts). Deux vaisseaux voisins se distinguent par la silhouette : soucoupe, fer de lance, navette trapue. */
 export const LEGAT_UNITS = {
-  cite: "a compact hexagonal sci-fi city of light silvery-grey metal: seven hexagonal platforms fitted together, a tall tiered central spire with pale blue glass bands and glowing cyan rings surrounded by six slender needles, three tall glass-banded towers and three domed halls on the outer platforms, high curved skybridges, glowing cyan seams",
+  cite: "a compact floating sky city seen from a low three-quarter angle, its dominant feature a massive tall tiered central spire of polished silver banded with mirror sky-blue glass and glowing cyan rings, rising from a broad thick hexagonal core platform, " +
+    "six short sturdy bridges radiating from the core like a star to six smaller hexagonal platforms close around it, three carrying round sky-blue glass towers and three carrying glass domes, " +
+    "a deep tapered hull under the core with a glowing cyan antigravity emitter at its tip, the whole city hovering, bold chunky silhouette",
   cite_vol: "the same hexagonal sci-fi city of light silvery-grey metal seen flying: long thin skybridge branches, a tall glass spire with glowing cyan rings, glowing cyan antigravity emitters under its hull, a faint shimmer of air below it",
-  l_collector: "a small antigravity saucer drone of light silvery-grey metal with a pale blue glass dome on top, a ring of small glowing cyan portholes on its rim, a thin steel-blue rim, three glowing cyan antigravity discs and a beam emitter underneath",
-  l_pointe: "a small wingless antigravity fighter shaped like a spearhead of light silvery-grey metal, a pale blue glass canopy, two thin forward emitter prongs with glowing cyan tips, a floating ring around its rear and a glowing cyan disc at the back",
-  l_navette: "a small boxy research shuttle of light silvery-grey metal with rounded edges, a large sloped pale blue windshield, a flat rear ramp, two long rounded antigravity pods on its flanks with glowing cyan rings, glowing cyan discs underneath",
+  l_collector: "a small round antigravity collector saucer: a smooth disc of polished pale silver metal with a mirror sky-blue glass dome on top, a ring of small glowing cyan portholes along its rim, a thin steel-blue trim, three glowing cyan antigravity discs underneath and a thin cyan tractor beam shining straight down from its belly",
+  l_pointe: "a small wingless antigravity fighter seen from above, pointing to the upper right, shaped like a broad arrowhead of mirror-polished pale silver metal, wide and flat at the back and sharp at the front, a sky-blue glass canopy in its middle, two short blade-like emitter prongs at the nose with glowing cyan tips, a large glowing cyan antigravity ring encircling its rear half, bold compact silhouette",
+  l_navette: "a stubby research shuttle of polished pale silver metal with rounded square edges, a large sloped mirror sky-blue windshield at the front, a small glass sensor dome under the nose and two thin antennas, a flat rear ramp, two long rounded antigravity pods on its flanks held by short pylons and ringed with glowing cyan bands, glowing cyan discs underneath",
 };
 
 export const ART = {

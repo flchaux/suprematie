@@ -1019,7 +1019,7 @@ pub struct World {
     /// Souche : fusions en Chimère (rassemblements, cocons, Chimères nées), par création (voir chimere.rs ; sauvegardées,
     /// format 37)
     pub chimeras: Vec<crate::chimere::Chimera>,
-    /// Légataires : état de chaque Cité, rangé par case d'unité croissante (voir legataires.rs ; sauvegardé, format 44)
+    /// Anciens : état de chaque Cité, rangé par case d'unité croissante (voir legataires.rs ; sauvegardé, format 44)
     pub cites: Vec<crate::legataires::Cite>,
 }
 

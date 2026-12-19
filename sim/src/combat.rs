@@ -1046,7 +1046,7 @@ pub fn damage_building(w: &mut World, b: usize, dmg: i32, attacker: u8) {
         }
         return;
     }
-    // Cité posée des Légataires : de même, les coups portés à son emprise vont à la Cité (voir legataires.rs)
+    // Cité posée des Anciens : de même, les coups portés à son emprise vont à la Cité (voir legataires.rs)
     if w.buildings[b].kind == B_CITE_DOCK {
         if let Some(s) = crate::legataires::cite_of_dock(w, b) {
             damage_unit(w, s, dmg, attacker);

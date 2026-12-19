@@ -12,7 +12,7 @@ import { UNIT_MODELS } from "../../../assets/models/units.ts";
 
 const base = (name: string): string => parseCond(name)?.base ?? name;
 const phases = Array.from({ length: 48 }, (_, i) => (i / 48) * 2 * Math.PI + 0.01);
-/** Bipèdes des Industriels et des Anciens : chevilles et tête ; bras pivotants quand ils sont séparables. */
+/** Bipèdes des Industriels (dont ceux de assets/models/anciens.ts) : chevilles et tête ; bras pivotants quand ils sont séparables. */
 const BIPEDS = ["commander", "line_robot", "shock_robot", "commando", "minigun_robot", "colossus", "disruptor"];
 const ARMED = ["commander", "line_robot", "shock_robot", "minigun_robot", "colossus"];
 

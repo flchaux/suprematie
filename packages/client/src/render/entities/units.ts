@@ -199,7 +199,7 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     bob -= kneel;
     // transport aérien qui débarque : il atterrit (son altitude descend jusqu'au sol), puis redécolle en repartant
     if (def.carry > 0 && def.layer === Layer.Air) bob -= smooth(st.dep ?? 0) * (def.altitude / TILE);
-    // Cité des Légataires : le sol tremble pendant le décollage, puis elle monte ; elle descend en se posant
+    // Cité des Anciens : le sol tremble pendant le décollage, puis elle monte ; elle descend en se posant
     // (render/citeAnim.ts). Le tremblement soulève de la poussière autour d'elle et gronde (Entities.steps)
     if (def.key === "cite" || def.key === "cite_vol") {
       const since = f.tick - (st.packTick ?? -1e9) + alpha;

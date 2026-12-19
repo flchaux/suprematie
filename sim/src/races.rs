@@ -48,7 +48,7 @@ pub fn start_stock(p: &mut Player) {
         p.purse[RELEVES as usize] = 20;
     }
     if p.race == RACE_LEGAT {
-        // les Légataires n'ont que leur compte de masse et d'énergie (voir legataires.rs)
+        // les Anciens n'ont que leur compte de masse et d'énergie (voir legataires.rs)
         p.purse[MASSE as usize] = crate::legataires::START_MASSE;
         p.purse[ENERGIE as usize] = crate::legataires::START_ENERGIE;
     }
@@ -64,7 +64,7 @@ pub fn start_techs(race: u8) -> crate::world::Techs {
     t
 }
 
-/// Monnaie de race (ADN, relevés, masse et énergie des Légataires) : un compte du joueur (`Player::purse`), pas un
+/// Monnaie de race (ADN, relevés, masse et énergie des Anciens) : un compte du joueur (`Player::purse`), pas un
 /// objet en dépôt.
 #[inline]
 pub fn is_currency(it: u8) -> bool {

@@ -125,7 +125,7 @@ export interface GameData {
   /** forces et faiblesses (sim/src/familles.rs) : noms des familles d'armes et des catégories de cible, matrice
    * des multiplicateurs (‰, une rangée par famille), part de l'arme antipersonnel (apWeapon) contre un blindé ou un bâtiment */
   families?: { fam: string[]; cat: string[]; mult: number[][]; antipersonnel: number; apWeapon: number };
-  /** améliorations des Transhumants et évolutions de la Cité des Légataires (indice 0 : rien), emplacements de l'Arche et des autres, types de tourelles (indices d'unités) */
+  /** améliorations des Transhumants et évolutions de la Cité des Anciens (indice 0 : rien), emplacements de l'Arche et des autres, types de tourelles (indices d'unités) */
   mods: ModDef[]; arkSlots: ModSlot[]; unitSlots: ModSlot[]; moduleSlots: ModSlot[]; oneSlot: ModSlot; turretKinds: number[];
   /** emplacements du chariot bouclier (émetteur, accumulateurs, régénérateurs) */
   shieldSlots?: ModSlot[];
@@ -135,7 +135,7 @@ export interface GameData {
   shopSlots?: ModSlot[];
   /** emplacements du Gardian : ceux d'une unité de combat, plus ses épaules (une arme en plus) */
   herderSlots?: ModSlot[];
-  /** emplacements des évolutions de la Cité des Légataires (défense, capteurs, structure) */
+  /** emplacements des évolutions de la Cité des Anciens (défense, capteurs, structure) */
   citeSlots?: ModSlot[];
   /** rayon de l'Arche selon ses tronçons (0 à 3) */
   arkRadii: number[];
@@ -236,10 +236,10 @@ export const RELEVES = 30;
 export const EAU = 31;
 /** Transhumants : minerai métallique (foreuse nomade sur le fer ou le cuivre, après la Fonte mixte) */
 export const METAL_ORE = 32;
-/** Légataires : masse et énergie, sur le compte du joueur (voir sim/src/legataires.rs) */
+/** Anciens : masse et énergie, sur le compte du joueur (voir sim/src/legataires.rs) */
 export const MASSE = 33;
 export const ENERGIE = 34;
-/** Légataires : plafonds du compte de masse et d'énergie (sim/src/legataires.rs, CAP_MASSE et CAP_ENERGIE). */
+/** Anciens : plafonds du compte de masse et d'énergie (sim/src/legataires.rs, CAP_MASSE et CAP_ENERGIE). */
 export const CAP_MASSE = 1000;
 export const CAP_ENERGIE = 2000;
 /** Équipe de la faune (joueur caché, toujours le dernier de la liste des joueurs ; voir sim/src/nature.rs). */

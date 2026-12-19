@@ -223,7 +223,7 @@ export function vehicleBody(data: GameData, def: UnitDef, f: Frame, id: number, 
   const vh = per * 20;
   if (air) {
     const size = def.radius / TILE;
-    // vaisseau à antigravité (Légataires) : il reste à plat en virage, en montée et en descente
+    // vaisseau à antigravité (Anciens) : il reste à plat en virage, en montée et en descente
     const level = def.race === RACE_LEGAT;
     const rollT = level ? 0 : bankTarget(U.rate[s], bankMax(size));
     const pitchT = level ? 0 : climbPitch(Math.max(-8, Math.min(8, vy)), vh);

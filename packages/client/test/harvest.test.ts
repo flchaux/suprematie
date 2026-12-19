@@ -43,7 +43,7 @@ describe("récolte des gisements et collecte sur les tapis", () => {
     expect(harvestYield(d, unit("light_tank"), 1, all)).toBeNull();
   });
 
-  it("le collecteur des Légataires tire de la masse des minerais et de l'énergie des autres gisements, geysers compris", () => {
+  it("le collecteur des Anciens tire de la masse des minerais et de l'énergie des autres gisements, geysers compris", () => {
     const col = unit("l_collector");
     expect(d.units.filter(isCollector).map((u) => u.key)).toEqual(["l_collector"]);
     for (const raw of [1, 2, 3]) expect(harvestYield(d, col, raw, none)?.out).toBe(MASSE);

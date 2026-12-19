@@ -1,4 +1,4 @@
-// Cité des Légataires en vol (sim/src/legataires.rs), logique pure testée dans packages/client/test/citeAnim.test.ts et
+// Cité des Anciens en vol (sim/src/legataires.rs), logique pure testée dans packages/client/test/citeAnim.test.ts et
 // appliquée par render/entities/units.ts : le sol tremble pendant les 10 s du décollage, de plus en plus fort, puis la
 // Cité monte à son altitude de vol ; en se posant, elle descend pendant les 10 s de l'atterrissage et le sol tremble
 // quand elle touche. Les durées sont celles de la simulation (ticks) ; aucune allocation.

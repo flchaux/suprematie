@@ -1,4 +1,4 @@
-// Cité des Légataires en vol (render/citeAnim.ts) : le sol tremble pendant le décollage, elle monte ensuite à son
+// Cité des Anciens en vol (render/citeAnim.ts) : le sol tremble pendant le décollage, elle monte ensuite à son
 // altitude de vol, et descend pendant l'atterrissage.
 import { describe, it, expect } from "vitest";
 import { CITE_LAND, CITE_LIFT, CITE_RISE, citeDrop, citeTremor } from "../src/render/citeAnim.ts";

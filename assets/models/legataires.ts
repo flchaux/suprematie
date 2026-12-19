@@ -1,4 +1,4 @@
-// Les Légataires (voir docs/propositions/legataires.md) : la Cité, ses hangars, le collecteur, la Pointe et la navette.
+// Les Anciens (voir docs/propositions/anciens.md) : la Cité, ses hangars, le collecteur, la Pointe et la navette.
 // Héritiers d'un peuple savant : métal gris très clair, poli, en plaques hexagonales minces ; des filets lumineux cyan
 // courent le long des joints ; la couleur du joueur ne fait qu'un liseré. Rien de rouillé, peu de pièces apparentes.
 // Beaucoup de verre : façades vitrées à meneaux minces, fenêtres allumées. Jeu de matières « legat » (métal et verre
