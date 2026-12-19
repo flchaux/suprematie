@@ -300,6 +300,9 @@ pub const M_CITE_COQUE2: u8 = 168;
 // extensions de la Cité : une dalle de plus au bout d'une branche par palier (voir legataires::stage)
 pub const M_CITE_EXT1: u8 = 169;
 pub const M_CITE_EXT6: u8 = 174;
+// stades 7 à 18 : deuxième et troisième cercles de dalles, plus loin sur les mêmes branches
+pub const M_CITE_EXT7: u8 = 175;
+pub const M_CITE_EXT18: u8 = 186;
 
 /// Valeurs communes à toutes les améliorations (premier palier, sans recherche).
 const MD: ModDef = ModDef {
@@ -343,7 +346,7 @@ macro_rules! md {
 /// Les améliorations ; l'indice est sauvegardé : toute nouvelle amélioration va à la fin. (Un `static` : la table dépasse
 /// la taille au-delà de laquelle Clippy refuse un tableau `const`, copié à chaque usage.)
 #[rustfmt::skip]
-pub static MODS: [ModDef; 175] = [
+pub static MODS: [ModDef; 187] = [
     MD,
     // ----- Arche : armement (remplace le canon d'origine : 120 dégâts par seconde à 24 cases) -----
     md!(U_ARK, SLOT_ARM, "ark_w_siege", "Canon lourd", "mod_gun", T_T_ARMORY, 40, 20, [(STEEL, 24), (GEAR, 12), (AMMO, 6)], "Remplace le canon : 164 dégâts/s en zone, portée 42 cases, pas à moins de 5."),
@@ -542,4 +545,16 @@ pub static MODS: [ModDef; 175] = [
     md!(U_CITE, 3, "cite_ext4", "Seconde dalle de défense", "mod_dalle", 0, 45, 0, [(MASSE, 210), (ENERGIE, 420)], "Une dalle de défense sur la branche opposée : bulle +1 case et +1 500 points (+2 et +3 000 en tout), +1 500 PV, +250 de réserve de masse.", 4, M_CITE_EXT1 + 2),
     md!(U_CITE, 3, "cite_ext5", "Dalle de savoir", "mod_dalle", 0, 50, 0, [(MASSE, 230), (ENERGIE, 460)], "Une dalle de savoir : le cœur produit 5 énergie/s de plus, +1 000 de réserve d'énergie, +1 500 PV, +250 de réserve de masse.", 5, M_CITE_EXT1 + 3),
     md!(U_CITE, 3, "cite_ext6", "Seconde dalle de savoir", "mod_dalle", 0, 55, 0, [(MASSE, 250), (ENERGIE, 500)], "Une dalle de savoir sur la branche opposée : +5 énergie/s au cœur, +1 000 de réserve d'énergie, +1 500 PV, +250 de réserve de masse.", 6, M_CITE_EXT6 - 1),
+    md!(U_CITE, 3, "cite_ext7", "Dalle de hangars (2e cercle)", "mod_dalle", T_L_PLANS2, 60, 0, [(MASSE, 270), (ENERGIE, 540)], "Stade 7 : dalle de hangars du deuxième cercle, au bout de sa branche : fabrication +25 %, +1 500 PV, +250 de réserve de masse.", 7, M_CITE_EXT6),
+    md!(U_CITE, 3, "cite_ext8", "Seconde dalle de hangars (2e cercle)", "mod_dalle", T_L_PLANS2, 65, 0, [(MASSE, 290), (ENERGIE, 580)], "Stade 8 : seconde dalle de hangars du deuxième cercle, au bout de sa branche : fabrication +25 %, +1 500 PV, +250 de réserve de masse.", 8, M_CITE_EXT7),
+    md!(U_CITE, 3, "cite_ext9", "Dalle de défense (2e cercle)", "mod_dalle", T_L_PLANS2, 70, 0, [(MASSE, 310), (ENERGIE, 620)], "Stade 9 : dalle de défense du deuxième cercle, au bout de sa branche : une tourelle, bulle +1 case et +1 500 points, +1 500 PV, +250 de réserve de masse.", 9, M_CITE_EXT7 + 1),
+    md!(U_CITE, 3, "cite_ext10", "Seconde dalle de défense (2e cercle)", "mod_dalle", T_L_PLANS2, 75, 0, [(MASSE, 330), (ENERGIE, 660)], "Stade 10 : seconde dalle de défense du deuxième cercle, au bout de sa branche : une tourelle, bulle +1 case et +1 500 points, +1 500 PV, +250 de réserve de masse.", 10, M_CITE_EXT7 + 2),
+    md!(U_CITE, 3, "cite_ext11", "Dalle de savoir (2e cercle)", "mod_dalle", T_L_PLANS2, 80, 0, [(MASSE, 350), (ENERGIE, 700)], "Stade 11 : dalle de savoir du deuxième cercle, au bout de sa branche : un laboratoire, le cœur produit 5 énergie/s de plus, +1 000 de réserve d'énergie, +1 500 PV, +250 de réserve de masse.", 11, M_CITE_EXT7 + 3),
+    md!(U_CITE, 3, "cite_ext12", "Seconde dalle de savoir (2e cercle)", "mod_dalle", T_L_PLANS2, 85, 0, [(MASSE, 370), (ENERGIE, 740)], "Stade 12 : seconde dalle de savoir du deuxième cercle, au bout de sa branche : un laboratoire, le cœur produit 5 énergie/s de plus, +1 000 de réserve d'énergie, +1 500 PV, +250 de réserve de masse.", 12, M_CITE_EXT7 + 4),
+    md!(U_CITE, 3, "cite_ext13", "Dalle de hangars (3e cercle)", "mod_dalle", T_L_PLANS3, 90, 0, [(MASSE, 390), (ENERGIE, 780)], "Stade 13 : dalle de hangars du troisième cercle, au bout de sa branche : fabrication +25 %, +1 500 PV, +250 de réserve de masse.", 13, M_CITE_EXT7 + 5),
+    md!(U_CITE, 3, "cite_ext14", "Seconde dalle de hangars (3e cercle)", "mod_dalle", T_L_PLANS3, 95, 0, [(MASSE, 410), (ENERGIE, 820)], "Stade 14 : seconde dalle de hangars du troisième cercle, au bout de sa branche : fabrication +25 %, +1 500 PV, +250 de réserve de masse.", 14, M_CITE_EXT7 + 6),
+    md!(U_CITE, 3, "cite_ext15", "Dalle de défense (3e cercle)", "mod_dalle", T_L_PLANS3, 100, 0, [(MASSE, 430), (ENERGIE, 860)], "Stade 15 : dalle de défense du troisième cercle, au bout de sa branche : une tourelle, bulle +1 case et +1 500 points, +1 500 PV, +250 de réserve de masse.", 15, M_CITE_EXT7 + 7),
+    md!(U_CITE, 3, "cite_ext16", "Seconde dalle de défense (3e cercle)", "mod_dalle", T_L_PLANS3, 105, 0, [(MASSE, 450), (ENERGIE, 900)], "Stade 16 : seconde dalle de défense du troisième cercle, au bout de sa branche : une tourelle, bulle +1 case et +1 500 points, +1 500 PV, +250 de réserve de masse.", 16, M_CITE_EXT7 + 8),
+    md!(U_CITE, 3, "cite_ext17", "Dalle de savoir (3e cercle)", "mod_dalle", T_L_PLANS3, 110, 0, [(MASSE, 470), (ENERGIE, 940)], "Stade 17 : dalle de savoir du troisième cercle, au bout de sa branche : un laboratoire, le cœur produit 5 énergie/s de plus, +1 000 de réserve d'énergie, +1 500 PV, +250 de réserve de masse.", 17, M_CITE_EXT7 + 9),
+    md!(U_CITE, 3, "cite_ext18", "Seconde dalle de savoir (3e cercle)", "mod_dalle", T_L_PLANS3, 115, 0, [(MASSE, 490), (ENERGIE, 980)], "Stade 18 : seconde dalle de savoir du troisième cercle, au bout de sa branche : un laboratoire, le cœur produit 5 énergie/s de plus, +1 000 de réserve d'énergie, +1 500 PV, +250 de réserve de masse.", 18, M_CITE_EXT7 + 10),
 ];

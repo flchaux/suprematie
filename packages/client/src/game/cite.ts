@@ -35,6 +35,10 @@ export interface CiteInfo {
   lien: number;
   /** laboratoires */
   labs: number;
+  /** croissance en boucle */
+  grow: boolean;
+  /** stades de croissance en tout */
+  stages: number;
 }
 
 /** Postes d'énergie, dans l'ordre des curseurs. */
@@ -89,3 +93,12 @@ export const pct = (pm: number): number => Math.round(pm / 10);
 
 /** Poste servi en entier la seconde passée ? (vrai s'il ne demandait rien) */
 export const served = (c: CiteInfo, k: number): boolean => (c.got[k] ?? 0) >= (c.dem[k] ?? 0);
+
+/** Quartier d'une dalle du stade `n` (1 à 18) : 0 hangars, 1 défense, 2 savoir. */
+export const quarterOf = (n: number): number => Math.floor(((n - 1) % 6) / 2);
+export const QUARTERS = ["hangars", "défense", "savoir"] as const;
+
+/** Amélioration (indice dans `d.mods`) du stade `n`, -1 s'il n'y en a pas. */
+export function stageMod(mods: readonly { key: string }[], n: number): number {
+  return mods.findIndex((m) => m.key === `cite_ext${n}`);
+}

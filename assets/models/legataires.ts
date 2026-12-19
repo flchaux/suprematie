@@ -116,15 +116,20 @@ function pavillon(z: number, sx: number): Part[] {
 const TOURS: [number, number, number][] = [30, 150, 270].map((a) => [BOUT * Math.sin((a * Math.PI) / 180), DALLE_Y + 0.62, BOUT * Math.cos((a * Math.PI) / 180)]);
 
 /**
- * Extensions (ameliorations/table.rs, emplacement « extensions », paliers 1 à 6 en chaîne) : chaque palier prolonge une
+ * Croissance (ameliorations/table.rs, emplacement « extensions », stades 1 à 18 en chaîne) : chaque stade prolonge une
  * branche d'une passerelle et d'une dalle de plus, dans l'ordre avant, arrière, droite, gauche, puis les deux dernières.
- * Le palier n montre les dalles 1 à n : la dalle k se voit dès le palier k (pivot « si:cite_extk+…+cite_ext6 »).
- * Quartiers : hangars (dalles 1 et 2), défense (3 et 4), savoir (5 et 6).
+ * Trois cercles de six : le stade 7 ouvre le deuxième cercle, plus loin sur la branche du stade 1, le stade 13 le
+ * troisième. Le stade n montre les dalles 1 à n : la dalle k se voit dès le stade k (pivot « si:cite_extk+…+cite_ext18 »).
+ * Quartiers de chaque cercle : hangars (deux premières dalles), défense (deux suivantes), savoir (deux dernières).
  */
 const EXT_L = 0.85;
 const EXT_R = 0.5;
-const EXT = BOUT + DALLE_R * COS30 + EXT_L + EXT_R * COS30;
-const EXT_MI = BOUT + DALLE_R * COS30 + EXT_L / 2;
+/** Bout de la dalle précédente sur la branche, pour le cercle `r` (1 à 3). */
+const prevEnd = (r: number): number => BOUT + DALLE_R * COS30 + (r - 1) * (EXT_L + 2 * EXT_R * COS30);
+/** Centre de la dalle du cercle `r`, et milieu de sa passerelle. */
+const extAt = (r: number): number => prevEnd(r) + EXT_L + EXT_R * COS30;
+const extMid = (r: number): number => prevEnd(r) + EXT_L / 2;
+const STAGES = 18;
 /** Angle (degrés autour de l'axe) de la branche prolongée par chaque palier d'extension. */
 const EXT_ANGLES = [30, 210, 90, 270, 150, 330];
 
@@ -173,10 +178,14 @@ function quartierSavoir(z: number, y: number): Part[] {
   ];
 }
 
-/** Passerelle et dalle d'extension du palier `n` (1 à 6), au bout de sa branche. */
+/** Passerelle et dalle d'extension du stade `n` (1 à 18), au bout de sa branche. */
 function extension(n: number): Part[] {
-  const pivot = `si:${Array.from({ length: 7 - n }, (_, i) => `cite_ext${n + i}`).join("+")}#fixe_ext${n}`;
-  const quartier = n <= 2 ? quartierHangars : n <= 4 ? quartierDefense : quartierSavoir;
+  const pivot = `si:${Array.from({ length: STAGES + 1 - n }, (_, i) => `cite_ext${n + i}`).join("+")}#fixe_ext${n}`;
+  const k = (n - 1) % 6;
+  const quartier = k < 2 ? quartierHangars : k < 4 ? quartierDefense : quartierSavoir;
+  const ring = Math.floor((n - 1) / 6) + 1;
+  const EXT = extAt(ring);
+  const EXT_MI = extMid(ring);
   const parts: Part[] = [
     { shape: "box", size: [BRANCHE_W * 0.85, 0.045, EXT_L + 0.2], pos: [0, BRANCHE_Y - 0.022, EXT_MI], bevel: 0.01, color: "light" },
     { shape: "box", size: [0.07, 0.06, EXT_L + 0.1], pos: [0, BRANCHE_Y - 0.075, EXT_MI], color: "steel" },
@@ -193,7 +202,7 @@ function extension(n: number): Part[] {
     { shape: "sphere", radius: 0.016, pos: [0, DALLE_Y + 0.02, EXT + EXT_R * 0.9], color: "amber", fine: true },
     ...quartier(EXT, DALLE_Y),
   ];
-  return parts.map((p) => autour({ ...p, pivot }, 1, EXT_ANGLES[n - 1]));
+  return parts.map((p) => autour({ ...p, pivot }, 1, EXT_ANGLES[k]));
 }
 
 const cite: Model = {
@@ -310,8 +319,8 @@ const cite: Model = {
       { shape: "cylinder", sides: 6, radius: 0.07, height: 0.02, pos: [0.32, DALLE_Y + 0.01, BOUT - 0.2], color: "steel" },
       { shape: "cylinder", sides: 6, radius: 0.07, height: 0.02, pos: [-0.32, DALLE_Y + 0.01, BOUT - 0.2], color: "steel" },
     ].map((p): Part => autour({ ...(p as Part), pivot: "si:cite_coque2#fixe_cristaux" })),
-    // Extensions 1 à 6 : une passerelle et une dalle de plus au bout d'une branche, avec son quartier
-    ...[1, 2, 3, 4, 5, 6].flatMap(extension),
+    // Croissance, stades 1 à 18 : une passerelle et une dalle de plus au bout d'une branche, avec son quartier
+    ...Array.from({ length: STAGES }, (_, i) => i + 1).flatMap(extension),
   ],
 };
 

@@ -93,7 +93,8 @@ fn the_table_of_upgrades_is_sound() {
         assert!(udef(d.host).race == RACE_TRANSH || d.host == U_CITE, "{}", d.key);
         assert!((d.slot as usize) < slots(d.host).len(), "{}", d.key);
         assert!(d.time > 0 && !d.cost.is_empty() && !d.desc.is_empty(), "{}", d.key);
-        assert!(d.tech == 0 || TECHS[d.tech as usize].race == RACE_TRANSH, "{}", d.key);
+        // (recherche de la race de son porteur : Transhumants, ou Anciens pour la Cité)
+        assert!(d.tech == 0 || TECHS[d.tech as usize].race == udef(d.host).race, "{}", d.key);
         if d.base != 0 {
             let b = &MODS[d.base as usize];
             assert!(d.base < i && b.host == d.host && b.slot == d.slot && b.rank + 1 == d.rank, "palier de {}", d.key);
@@ -130,10 +131,10 @@ fn the_table_of_upgrades_is_sound() {
             // le Gardian : un quatrième emplacement, ses épaules, trois armes au choix qui s'ajoutent à la sienne
             assert!(per.len() == 4 && per.iter().all(|n| (2..=3).contains(n)), "{} : {per:?}", u.key);
         } else if k == U_CITE {
-            // évolutions de la Cité : deux paliers par emplacement (défense, capteurs, structure), puis les six dalles
-            // d'extension, enchaînées, sans effet de la table (`fitted` ne lit que trois emplacements ; voir
-            // legataires::stage)
-            assert_eq!(per, [2, 2, 2, 6], "{}", u.key);
+            // évolutions de la Cité : deux paliers par emplacement (défense, capteurs, structure), puis les 18 dalles de
+            // croissance, enchaînées, sans effet de la table (`fitted` ne lit que trois emplacements ; voir
+            // legataires/croissance.rs)
+            assert_eq!(per, [2, 2, 2, 18], "{}", u.key);
         } else if k == U_SHIELD_CART {
             // émetteur : trois paliers ou la bulle réfléchissante ; accumulateurs : trois paliers ; régénérateurs : deux
             assert_eq!(per, [4, 3, 2], "{}", u.key);

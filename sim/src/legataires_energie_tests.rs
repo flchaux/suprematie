@@ -228,3 +228,67 @@ fn the_research_of_the_ancients_is_paid_in_energy() {
     assert!(w.players[0].has_tech(T_L_POINTES));
     assert_eq!(recherche::bank(&w, 0), 1000 - TECHS[T_L_POINTES as usize].count as i32);
 }
+
+#[test]
+fn the_cite_grows_in_three_rings_of_six_dalles() {
+    use crate::legataires::croissance::*;
+    assert_eq!(quarters(0), (0, 0, 0));
+    assert_eq!(quarters(4), (2, 2, 0));
+    assert_eq!(quarters(6), (2, 2, 2));
+    assert_eq!(quarters(7), (3, 2, 2));
+    assert_eq!(quarters(16), (6, 6, 4));
+    assert_eq!(quarters(STAGES), (6, 6, 6));
+    for n in 0..=STAGES {
+        let mut m = 0u64;
+        set_stage(&mut m, n);
+        assert_eq!(stage_of(m), n);
+    }
+    // la chaîne : chaque stade demande le précédent
+    for n in 2..=STAGES {
+        assert_eq!(crate::ameliorations::MODS[mod_of(n) as usize].base, mod_of(n - 1));
+    }
+    let mut w = game();
+    let s = cite(&w);
+    set_stage(&mut w.units.cold[s].mods, 6);
+    w.players[0].purse[MASSE as usize] = 1000;
+    w.players[0].purse[ENERGIE as usize] = 2000;
+    // le deuxième cercle demande Plans de la Cité II
+    assert!(!next(&mut w, s));
+    w.players[0].set_tech(T_L_PLANS2);
+    assert!(next(&mut w, s));
+    assert_eq!(w.units.cold[s].mod_job, mod_of(7));
+    // six tourelles de défense au dernier stade : quatre canons et quatre antiaériens
+    set_stage(&mut w.units.cold[s].mods, STAGES);
+    assert_eq!(turrets(&w, s), (4, 4));
+    assert_eq!(recherche::labs(&w, 0), 7);
+}
+
+#[test]
+fn the_growth_loop_starts_each_dalle_when_it_can() {
+    let mut w = game();
+    let s = cite(&w);
+    cite_order(&mut w, CITE_CURSORS, [0, 0, 1000, 0]);
+    // trop pauvre : rien ne se lance, mais la boucle attend
+    w.players[0].purse[MASSE as usize] = 10;
+    cite_order(&mut w, CITE_GROW, [1, 0, 0, 0]);
+    assert_eq!(w.units.cold[s].mod_job, 0);
+    assert!(w.cites[cite_of(&w, s).unwrap()].grow);
+    // assez riche : les dalles se suivent sans autre ordre
+    for _ in 0..1500 {
+        w.players[0].purse[MASSE as usize] = 1000;
+        w.players[0].purse[ENERGIE as usize] = 2000;
+        w.step(&[]);
+    }
+    let n = stage_of(w.units.cold[s].mods);
+    assert!(n >= 2, "deux dalles (30 et 35 s) en 75 s : {n}");
+    // arrêtée : la dalle en cours finit, aucune autre ne commence
+    cite_order(&mut w, CITE_GROW, [0, 0, 0, 0]);
+    for _ in 0..3000 {
+        w.players[0].purse[MASSE as usize] = 1000;
+        w.players[0].purse[ENERGIE as usize] = 2000;
+        w.step(&[]);
+    }
+    let m = stage_of(w.units.cold[s].mods);
+    assert!(m <= n + 1);
+    assert_eq!(w.units.cold[s].mod_job, 0);
+}

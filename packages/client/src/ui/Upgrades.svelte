@@ -109,6 +109,8 @@
     <div class="mh"><span class="kicker">{isCite ? "Évolutions de la Cité" : `Améliorations${isArk ? " de l'Arche" : ""}`}</span>{#if isArk}<span class="dim small" title="Relevés : gagnés en explorant et en détruisant des ennemis"><span class="num">{mi.reach[RELEVES] ?? 0}</span> relevés</span>{/if}{#if refs.length > 1}<span class="dim small">appliquées aux <span class="num">{refs.length}</span> sélectionnés, payées une à une</span>{/if}</div>
     {#each slots as sl, si}
       {@const cur = mods[mi.mods[si] ?? 0]}
+      <!-- Cité : ses dalles de croissance (emplacement 3) se lancent depuis CitePanel.svelte -->
+      {#if !(isCite && si === 3)}
       <div class="slot">
         <div class="sn" title={isArk ? `Emplacement ${sl.name.toLowerCase()} : une seule branche à la fois` : "Un seul choix à la fois"}>
           <Icon name={sl.icon} size={15} />
@@ -145,6 +147,7 @@
           {/each}
         </div>
       </div>
+      {/if}
     {/each}
     {#if job}
       <div class="job">

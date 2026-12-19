@@ -1339,7 +1339,7 @@
       {/if}
       {#if ui.unitInfo.cite}
         <!-- Cité des Anciens : vol, énergie et curseurs (CitePanel.svelte) -->
-        <CitePanel ct={ui.unitInfo.cite} mine={ui.me >= 0 && ui.unitInfo.owner === ui.me} />
+        <CitePanel ct={ui.unitInfo.cite} mine={ui.me >= 0 && ui.unitInfo.owner === ui.me} mi={ui.unitInfo.mods ?? null} refs={ui.selUnits[0].ids} />
       {/if}
       {#if ui.unitInfo.leech}
         <!-- sangsue : fixée sur un générateur, un poteau ou un bouclier ennemi -->

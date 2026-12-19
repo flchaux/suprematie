@@ -6,15 +6,26 @@
   import { ui, hasTechUI } from "../game/state.svelte.ts";
   import { client } from "../game/client.ts";
   import { CITE_ACT } from "@supreme/shared";
-  import { POSTES, POSTE_TIPS, PRESETS, MODE_BURN, MODE_SYNTH, moveCursor, presetOf, pct, served, type CiteInfo } from "../game/cite.ts";
+  import type { ModInfo } from "@supreme/shared";
+  import Cost from "./Cost.svelte";
+  import Icon from "./Icon.svelte";
+  import { canPay } from "../game/reach.ts";
+  import { POSTES, POSTE_TIPS, PRESETS, MODE_BURN, MODE_SYNTH, QUARTERS, moveCursor, presetOf, pct, quarterOf, served, stageMod, type CiteInfo } from "../game/cite.ts";
 
-  let { ct, mine }: { ct: CiteInfo; mine: boolean } = $props();
+  /** `mi` : fiche des évolutions de la Cité (chantier en cours, compte) ; `refs` : la Cité sélectionnée */
+  let { ct, mine, mi = null, refs = [] }: { ct: CiteInfo; mine: boolean; mi?: ModInfo | null; refs?: number[] } = $props();
   const d = $derived(ui.data!);
   const techId = (key: string) => d.techs.findIndex((t) => t.key === key);
   const synth = $derived(hasTechUI(techId("l_synthese")));
   const preset = $derived(presetOf(ct.cursors));
   const setCursors = (v: number[]) => client.citeOrder(CITE_ACT.CURSORS, v);
   const setMode = (m: number) => client.citeOrder(CITE_ACT.MODE, [m]);
+  // croissance : la dalle suivante, et le chantier en cours s'il s'agit d'une dalle
+  const nextId = $derived(ct.stage < ct.stages ? stageMod(d.mods, ct.stage + 1) : -1);
+  const nextMod = $derived(nextId >= 0 ? d.mods[nextId] : null);
+  const growing = $derived(!!mi && mi.job > 0 && d.mods[mi.job]?.key.startsWith("cite_ext"));
+  const nextLock = $derived(nextMod && !hasTechUI(nextMod.tech) ? d.techs[nextMod.tech].name : "");
+  const nextPoor = $derived(!!nextMod && !!mi && !canPay(mi.reach, nextMod.cost));
 </script>
 
 {#if ct.phase === 1 || ct.phase === 3}
@@ -53,6 +64,30 @@
           <input type="checkbox" checked={(ct.mode & MODE_SYNTH) !== 0} onchange={(e) => setMode(((e.currentTarget as HTMLInputElement).checked ? MODE_SYNTH : 0) | (ct.mode & MODE_BURN))} />
           Synthèse
         </label>
+      {/if}
+    </div>
+    <div class="grow">
+      <div class="row small">
+        <span class="kicker">Croissance</span>
+        <span>stade <span class="num">{ct.stage}</span> sur {ct.stages}</span>
+        <label class="loop" title="En boucle : la Cité lance la dalle suivante dès qu'elle est posée, sans chantier, et qu'elle peut la payer">
+          <input type="checkbox" checked={ct.grow} onchange={(e) => client.citeOrder(CITE_ACT.GROW, [(e.currentTarget as HTMLInputElement).checked ? 1 : 0])} /> En boucle
+        </label>
+      </div>
+      {#if growing && mi}
+        <div class="row small"><span class="dim">Dalle en chantier : <b>{d.mods[mi.job].name}</b> · <span class="num">{Math.ceil(mi.left / 20)} s</span></span></div>
+        <div class="upbar"><span style:width={100 - (mi.left / Math.max(1, mi.total)) * 100 + "%"}></span></div>
+      {:else if nextMod}
+        <div class="row small next">
+          <button class="icon-btn" disabled={!!nextLock || nextPoor || ct.phase !== 0 || (mi?.job ?? 0) > 0} title={nextMod.desc} onclick={() => client.installMod(nextId, refs)}><Icon name="mod_dalle" size={14} /> Croître</button>
+          <span class="dim">dalle de {QUARTERS[quarterOf(ct.stage + 1)]}, {nextMod.time} s</span>
+          <Cost cost={nextMod.cost} have={mi?.reach ?? []} />
+        </div>
+        {#if nextLock}<span class="bad small">Demande la recherche {nextLock}</span>
+        {:else if ct.phase !== 0}<span class="dim small">La Cité ne grandit que posée</span>
+        {:else if (mi?.job ?? 0) > 0}<span class="dim small">Une évolution est en chantier</span>{/if}
+      {:else}
+        <span class="good small">La Cité a toutes ses dalles</span>
       {/if}
     </div>
     <div class="row small dim">
@@ -97,6 +132,22 @@
   }
   .use.short {
     color: var(--warn, #e0a040);
+  }
+  .grow {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-top: 2px;
+  }
+  .loop {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+  .next {
+    gap: 6px;
+    align-items: center;
   }
   .toggles {
     gap: 10px;

@@ -17,15 +17,18 @@
 //!   antiaérien et avions seulement). En vol, elle paie FLY_E énergie par seconde ; sans réserve, elle vole à
 //!   demi-vitesse (`fly_speed`). « Déployer » en vol : elle se pose en LAND_TICKS (10 s), immobile, là où ses hangars
 //!   trouvent leur place (`base_spot`) ; sans place, elle reste en l'air (EV_CITE_NO_LAND).
-//! - Extensions : les six paliers de l'emplacement `SLOT_CITE_EXT` de ses évolutions (`stage`) ajoutent chacun une
-//!   dalle au bout d'une branche, dans l'ordre 0, 3, 1, 4, 2, 5 : deux de hangars (fabrication +25 % chacune), deux
-//!   de défense (bulle +1 case et +1 500 points), deux de savoir (cœur +5 E/s, réserve d'énergie +1 000). Toute dalle
-//!   donne 1 500 PV et 250 de réserve de masse. Elles se paient et se construisent comme les autres évolutions,
-//!   Cité posée seulement.
+//! - Croissance (`croissance`) : 18 stades, les paliers de l'emplacement `SLOT_CITE_EXT` de ses évolutions. Chacun
+//!   ajoute une dalle au bout d'une branche, trois cercles de six : hangars (fabrication +25 %), défense (une
+//!   tourelle, bulle +1 case et +1 500 points), savoir (un laboratoire, cœur +5 E/s, réserve d'énergie +1 000). Toute
+//!   dalle donne 1 500 PV et 250 de réserve de masse. Elles se paient et se construisent comme les autres évolutions,
+//!   Cité posée seulement ; « en boucle », la Cité lance la suivante dès qu'elle le peut.
 
+pub mod croissance;
 pub mod energie;
 pub mod lien;
 pub mod recherche;
+
+pub use croissance::{quarters, set_stage, stage_of, STAGES};
 
 use crate::ancrage::Ref;
 use crate::buildings;
@@ -105,8 +108,10 @@ pub struct Cite {
     pub bank: i32,
     /// artefacts trouvés (chacun : +ARTEFACT_PCT % de production du cœur)
     pub relics: u8,
+    /// croissance en boucle : la dalle suivante se lance dès qu'elle peut (croissance.rs)
+    pub grow: bool,
 }
-crate::ser_struct!(Cite { unit, dock, bx, by; since 45: phase, timer; since 46: cursors, mode, fire_cut, prod_cut, got, dem, bank, relics });
+crate::ser_struct!(Cite { unit, dock, bx, by; since 45: phase, timer; since 46: cursors, mode, fire_cut, prod_cut, got, dem, bank, relics, grow });
 
 /// Joueur de la race.
 #[inline]
@@ -158,31 +163,9 @@ pub fn landed_cite(w: &World, p: u8) -> Option<usize> {
     held(w, s).then_some(s)
 }
 
-/// Dalles d'extension de la Cité de mods `mods` (0 à 6 : le palier de l'emplacement `SLOT_CITE_EXT`).
-pub fn stage_of(mods: u64) -> i32 {
-    use crate::ameliorations::*;
-    match at(mods, SLOT_CITE_EXT) {
-        m @ M_CITE_EXT1..=M_CITE_EXT6 => (m - M_CITE_EXT1 + 1) as i32,
-        _ => 0,
-    }
-}
-
-/// Fixe à `n` les dalles d'extension inscrites dans `mods` (tests, scènes).
-pub fn set_stage(mods: &mut u64, n: i32) {
-    use crate::ameliorations::*;
-    let sh = 8 * SLOT_CITE_EXT as u32;
-    let v = if n <= 0 { 0 } else { M_CITE_EXT1 + (n.min(6) - 1) as u8 };
-    *mods = (*mods & !(0xffu64 << sh)) | (v as u64) << sh;
-}
-
 /// Dalles d'extension de la Cité du joueur `p` (0 sans Cité).
 pub fn stage(w: &World, p: u8) -> i32 {
     w.players.get(p as usize).and_then(|pl| w.unit(pl.commander)).filter(|&s| is_cite(w.units.kind[s])).map_or(0, |s| stage_of(w.units.cold[s].mods))
-}
-
-/// Dalles de chaque quartier pour `n` dalles (ordre des branches 0, 3, 1, 4, 2, 5) : hangars, défense, savoir.
-pub fn quarters(n: i32) -> (i32, i32, i32) {
-    (n.min(2), (n - 2).clamp(0, 2), (n - 4).clamp(0, 2))
 }
 
 /// Points de vie de la Cité (‰) : 1 500 de plus par dalle d'extension.
@@ -519,6 +502,7 @@ pub fn update(w: &mut World) {
         flight(w, k, s);
         if w.tick.is_multiple_of(20) {
             energie::second(w, k, s);
+            croissance::second(w, k, s);
         }
         k += 1;
     }
@@ -538,7 +522,7 @@ pub fn hash_into(w: &World, h: &mut crate::ser::Hasher) {
         h.add(c.unit as u64 | (c.dock.0 as u64) << 32);
         h.add((c.bx as u32 as u64) | (c.by as u32 as u64) << 32 | (c.phase as u64) << 40 | (c.timer as u64) << 48);
         h.add(c.cursors.iter().fold(c.mode as u64, |a, &v| a << 11 ^ v as u64) ^ (c.fire_cut as u64) << 40 ^ (c.prod_cut as u64) << 52);
-        h.add(c.bank as u32 as u64);
+        h.add(c.bank as u32 as u64 | (c.relics as u64) << 32 | (c.grow as u64) << 40);
     }
     for p in &w.players {
         if p.race == RACE_LEGAT {
@@ -558,7 +542,7 @@ pub fn info(w: &World, s: usize) -> String {
     let list = |v: &[i32]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",");
     let cur = energie::cursors(&c).map(|x| x as i32);
     format!(
-        "{{\"masse\":{},\"energie\":{},\"capMasse\":{},\"capEnergie\":{},\"core\":{},\"landed\":{},\"phase\":{},\"left\":{},\"flyE\":{},\"stage\":{},\"debit\":{},\"cursors\":[{}],\"mode\":{},\"got\":[{}],\"dem\":[{}],\"bank\":{},\"relics\":{},\"lien\":{},\"labs\":{}}}",
+        "{{\"masse\":{},\"energie\":{},\"capMasse\":{},\"capEnergie\":{},\"core\":{},\"landed\":{},\"phase\":{},\"left\":{},\"flyE\":{},\"stage\":{},\"debit\":{},\"cursors\":[{}],\"mode\":{},\"got\":[{}],\"dem\":[{}],\"bank\":{},\"relics\":{},\"lien\":{},\"labs\":{},\"grow\":{},\"stages\":{}}}",
         pl.purse[MASSE as usize],
         pl.purse[ENERGIE as usize],
         cap(w, p, MASSE),
@@ -577,7 +561,9 @@ pub fn info(w: &World, s: usize) -> String {
         c.bank,
         c.relics,
         lien::range(w, p),
-        recherche::labs(w, p)
+        recherche::labs(w, p),
+        c.grow,
+        STAGES
     )
 }
 
@@ -586,7 +572,6 @@ pub const CITE_CURSORS: i32 = 0;
 pub const CITE_MODE: i32 = 1;
 pub const CITE_SURGE: i32 = 2;
 pub const CITE_GROW: i32 = 3;
-pub const CITE_GROW_STOP: i32 = 4;
 
 /// Ordre `O_CITE` sur la Cité `s` de son joueur.
 pub fn order(w: &mut World, s: usize, a: i32, args: [i32; 4]) {
@@ -597,6 +582,12 @@ pub fn order(w: &mut World, s: usize, a: i32, args: [i32; 4]) {
     match a {
         CITE_CURSORS => w.cites[i].cursors = energie::normalize(args),
         CITE_MODE => w.cites[i].mode = (args[0] & (energie::MODE_BURN | energie::MODE_SYNTH) as i32) as u8,
+        CITE_GROW => {
+            w.cites[i].grow = args[0] != 0;
+            if w.cites[i].grow {
+                croissance::next(w, s);
+            }
+        }
         _ => {}
     }
 }
