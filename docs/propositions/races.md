@@ -10,7 +10,7 @@ Ce document propose cinq races de plus. Chacune change la façon de jouer, pas s
 | --- | --- |
 | [Les Copistes](#1-les-copistes-réplication) | Des machines faites de briques qui se recopient : chaque unité est à la fois soldat, usine et réserve de matière. |
 | [La Souche](#2-la-souche-biologie) | Une base vivante qui pousse : un réseau de racines remplace les tapis et l'électricité, et la race évolue par mutations. |
-| [Les Diaphanes](#3-les-diaphanes-lumière) | Des êtres de lumière : bâtiments et unités sont des projections qui n'existent que tant qu'un prisme les alimente. |
+| [Les Légataires](#3-les-légataires-cité-volante) | Les héritiers des Anciens : une seule base, une cité volante qui grandit seule, et l'énergie répartie par curseurs entre bouclier, armes, production et recherche. |
 | [Les Sapeurs](#4-les-sapeurs-souterrain) | Un peuple de mineurs qui vit sous terre, creuse pour extraire et se déplacer, et fait s'effondrer les bases ennemies. |
 | [Les Transhumants](#5-les-transhumants-nomades) | Un peuple sans base fixe : toute l'industrie roule sur d'immenses chenillards qui se déploient pour produire. |
 
@@ -80,7 +80,7 @@ Pas de laboratoires ni de lots : les Copistes progressent par **rétro-ingénier
 - **Forces** : croissance rapide, aucune chaîne de production à protéger, récupère ses pertes et celles de l'ennemi, change de composition en quelques secondes.
 - **Faiblesses** : le silicium fixe le nombre d'assemblages ; une unité blessée est aussi une unité plus faible ; peu de portée avant le milieu de partie ; défense fixe médiocre (les figements sont de la masse immobilisée).
 - **Résistances** : armes à énergie −50 % (pas de circuits à griller), acide et poison sans effet. Dégâts de zone (explosions, obus) +50 % : les briques se détachent. Le disrupteur des Industriels leur fait trois fois ses dégâts normaux (cinq fois moins que contre la faune).
-- **Bat** la Souche (immunisés à l'acide) et les Diaphanes (armes à énergie).
+- **Bat** la Souche (immunisés à l'acide) et les Légataires (leurs armes à énergie font moitié moins de dégâts).
 - **Perd contre** les Sapeurs (mines et explosifs) et les Transhumants (canons cinétiques lourds, et une base qui part quand on veut la manger).
 - **Face aux Industriels** : leur disrupteur et leur artillerie les gênent ; les Copistes gagnent s'ils mangent les épaves du premier combat.
 
@@ -161,7 +161,7 @@ Pas de laboratoires : la Souche **évolue**.
 - **Forces** : pas de chaînes de production complexes ; sève disponible partout ; régénération ; s'adapte à l'arme de l'ennemi ; profite des combats sur son terrain ; la faune peut devenir une alliée.
 - **Faiblesses** : tout dépend du réseau (une racine coupée affame une partie de la base) ; croissance lente ; organes immobiles ; aucune régénération loin de chez soi ; feu +50 %.
 - **Bat** les Sapeurs (les racines profondes détectent les galeries) et les Transhumants (lianes qui immobilisent, dégâts sur la durée contre les gros chenillards).
-- **Perd contre** les Copistes (immunisés à l'acide, mangent ses cadavres avant elle) et les Diaphanes (la lumière brûle : leurs rayons comptent comme du feu).
+- **Perd contre** les Copistes (immunisés à l'acide, mangent ses cadavres avant elle) et les Légataires (leurs vaisseaux volent hors de portée des morsures).
 - **Face aux Industriels** : le souffle de feu et l'artillerie qui coupe les racines la gênent ; elle gagne si le combat a lieu sur son terreau.
 
 ### Ce qu'il faut changer dans le code
@@ -186,76 +186,21 @@ Les mycorhizes (réseaux de champignons qui relient les arbres d'une forêt), la
 
 ---
 
-## 3. Les Diaphanes (lumière)
+## 3. Les Légataires (cité volante)
 
-**Principe.** Des êtres de lumière : bâtiments et unités sont des projections d'énergie qui n'existent que tant qu'un prisme les alimente.
+**Principe.** Les héritiers des Anciens n'ont qu'une base : une cité hexagonale qui se pose, qui vole et qui grandit seule par branches. Deux ressources, la masse et l'énergie ; l'énergie paie tout et le joueur la répartit avec quatre curseurs.
 
-### Économie
+Règles détaillées : [legataires.md](legataires.md).
 
-- **Une seule monnaie, l'énergie**, gardée dans des **accumulateurs** : c'est leur réserve commune. Tout se paie en énergie, plus un peu de cristal (focalisation) et de silicium (lentilles) pour les projections avancées.
-- **Produire de l'énergie** :
-  - **Collecteurs** sur les geysers (deux fois le rendement d'une centrale géothermique) et sur le cristal (la meilleure source) ;
-  - **Voiles** posées n'importe où (faible rendement) ;
-  - **Capteurs** sur les gisements de fer, de cuivre, de silicium et d'hydrocarbure : ils dissolvent le minerai en énergie (transmutation, faible rendement) et envoient le silicium et le cristal par faisceau au prisme le plus proche. Pas de tapis ni de bras.
-- **Prismes** au lieu de générateurs et de relais : ils créent un **champ** (la zone électrique des Industriels, avec les mêmes règles de liaison). Un prisme relié à au moins un collecteur ou à un accumulateur chargé est allumé.
-- **Entretien** : chaque projection consomme de l'énergie en continu, bâtiment comme unité. La taille de l'armée est donc limitée par le revenu, pas par le stock. Quand les accumulateurs sont vides, les projections s'éteignent une à une, des plus récentes aux plus anciennes (identifiants décroissants).
-- **L'EPPZ** (ruines des Anciens) vaut pour eux un accumulateur sans fond : c'est un objectif majeur sur la carte, à équilibrer à part (par exemple production divisée par deux pour cette race).
-
-### Recherche
-
-Pas de lots : la recherche ne consomme que de l'énergie, mais elle demande des **harmoniques**.
-
-- Un **Résonateur** posé sur un site remarquable donne une note : geyser, gisement de cristal, ruine des Anciens, sommet (maximum local du relief), rivage.
-- Chaque recherche demande un **accord** : un ensemble de notes différentes tenues en même temps. Exemple : la projection aérienne demande trois notes (geyser, sommet, rivage) ; les projections lourdes demandent la note de ruine, qu'on n'obtient qu'en tenant une ruine.
-- L'arbre est donc organisé par accords plutôt que par paliers : les recherches simples demandent une ou deux notes faciles, les grandes recherches des notes rares. La recherche des Diaphanes dépend du contrôle de la carte, et un résonateur détruit au mauvais moment arrête la recherche en cours.
-
-### Construction et production
-
-- **Projection** : un bâtiment apparaît dans un champ allumé à mesure que l'énergie arrive ; le débit dépend de la puissance du prisme. L'**Éclat** (ouvrier) projette aussi, dans un petit champ qu'il porte.
-- **Empreintes** : si le champ s'éteint, une projection devient une **empreinte**, sans PV, qui ne bloque plus le passage. Quand le champ revient, elle se rematérialise pour un quart de son coût. Une base coupée de son énergie ne meurt pas, elle s'efface.
-- **Pas d'usines de sortie** : des **Foyers** (terrestre, aérien, naval) débloquent des types d'unités et fixent le débit de projection. L'unité apparaît au prisme allumé que le joueur choisit, n'importe où sur son réseau.
-- **Repli** : on dissout une unité dans un champ et on récupère 80 % de son énergie, aussitôt. Une armée peut donc disparaître d'un front et réapparaître sur un autre, au rythme du débit de projection.
-- **Hors champ**, une unité s'étiole (−2 % de PV par seconde). Les raids lointains demandent de déplacer des Porteurs, prismes mobiles qui emmènent le champ avec eux.
-
-### Unités
-
-| Projection | Rôle |
-| --- | --- |
-| **Le Luminaire** (commandement) | Ne peut pas être dissous. Porte un grand champ et projette lui-même. |
-| **Éclat** | Ouvrier : projette les bâtiments, petit champ personnel. |
-| **Lancier** | Unité de ligne bon marché, rayon à courte portée. |
-| **Miroir** | Soutien : fait rebondir les tirs à énergie alliés sur une seconde cible, et renvoie 30 % des tirs à énergie ennemis. |
-| **Porteur** | Prisme mobile : emmène le champ avec l'armée. |
-| **Arc** | Artillerie à rayon prolongé (la famille d'armes de l'araignée de siège). |
-| **Aurore** | Unité aérienne : une nappe de lumière qui réduit la vision ennemie dessous. |
-| **Reflet** (eau) | Glisse sur l'eau, rapide. |
-
-### Forces, faiblesses, contres
-
-- **Forces** : mobilité stratégique (repli puis projection ailleurs), aucune logistique, une base coupée qui revient seule pour un quart du prix, boucliers et rayons.
-- **Faiblesses** : entretien continu (garder une grosse armée coûte cher), dépend de la chaîne de prismes, s'étiole hors champ, recherche liée à des sites qu'il faut tenir. Ions et impulsions électromagnétiques : une projection paralysée subit le double des dégâts.
-- **Bat** la Souche (leurs rayons comptent comme du feu) et les Sapeurs (les résonateurs détectent les vibrations des galeries ; une impulsion harmonique endommage ce qui est sous le champ).
-- **Perd contre** les Copistes (−50 % aux armes à énergie) et les Transhumants (raids rapides contre les prismes, armée lourde qui écrase les projections légères).
-- **Face aux Industriels** : le canon à ions et le bombardement des prismes les gênent ; ils gagnent en faisant apparaître l'armée là où l'autre n'est pas.
-
-### Ce qu'il faut changer dans le code
-
-- **Réseau** : les zones électriques existantes, presque telles quelles (prisme = classe `Pylon`).
-- **Énergie** : `Player::energy` en entier sur 64 bits ; l'entretien est une somme gardée à jour quand une projection apparaît ou disparaît, pas recalculée à chaque tick.
-- **Couverture** : une grille d'un bit par case et par joueur Diaphane, recalculée quand les zones changent (`power_dirty`) ; un test par unité et par tick pour l'étiolement.
-- **Empreintes** : un état de bâtiment qui rend la case franchissable ; le secteur du champ de flux est recalculé (mécanisme existant).
-- **Projection d'unités** : la sortie d'usine, placée au prisme choisi.
-- **Harmoniques** : détection des sites (geysers, cristal, ruines, maxima du relief, rivages) au chargement de la carte.
-- **Points délicats** :
-  - Performance : une panne générale éteint d'un coup des centaines de bâtiments et fait recalculer beaucoup de secteurs. Il faut étaler l'extinction (par exemple 50 projections par tick, des plus récentes aux plus anciennes).
-  - Déterminisme : l'ordre d'extinction et de rematérialisation suit les identifiants.
-  - Interface : vue des champs (comme la vue électrique), choix du prisme de sortie, jauge d'entretien à côté de la réserve, carte des sites et des notes tenues.
-  - Bots : les règles d'électricité existantes servent de base ; il faut leur apprendre l'entretien et le repli. Difficulté moyenne.
-- **Taille : moyenne.**
-
-### Inspirations
-
-La « lumière solide » des hologrammes de science-fiction, les êtres d'énergie de nombreuses séries, le prisme de Newton, les vitraux. Les champs d'énergie nécessaires pour bâtir sont un clin d'œil à un grand jeu de stratégie spatiale, mais ici c'est l'armée elle-même qui s'éteint avec le champ. Diaphane, comme une aile de libellule.
+- **Économie** : des collecteurs volants tirent la masse des gisements de fer, de cuivre et de silicium, et l'énergie de l'hydrocarbure, des geysers et du cristal. Aucun bâtiment, aucun ouvrier.
+- **Recherche** : payée en énergie, avec des gains sur les artefacts enfouis que seul leur joueur voit.
+- **Construction et production** : la cité grandit dalle par dalle selon une règle fixe ; ses hangars fabriquent les unités.
+- **Unités** : peu de vaisseaux, chers, à bouclier personnel ; quelques unités au sol pour fouiller les artefacts et tenir les ruines ; aucune marine.
+- **Forces** : défense très forte dès le début (bouclier), base qui s'en va en volant, fin de partie dominante.
+- **Faiblesses** : une seule cité, des collecteurs fragiles, aucune attaque sérieuse avant 12 minutes, des vaisseaux qui ne se réparent pas loin de la cité.
+- **Bat** la Souche (ses vaisseaux volent hors de portée des morsures) et les Sapeurs (rien à saper sous une cité qui vole).
+- **Perd contre** les Copistes (ses armes à énergie leur font moitié moins de dégâts) et les Transhumants (raids rapides contre les collecteurs, antiaérien mobile).
+- **Taille : grosse.**
 
 ---
 
@@ -312,7 +257,7 @@ Pas d'avions de combat : un ballon d'observation et des canons de puits (antiaé
 - **Forces** : base invisible et protégée, mobilité souterraine et surprise, extraction partout dès le début, cristal sans zone disputée en fin de partie, sape contre les bases fixes.
 - **Faiblesses** : quasiment pas d'aviation ni de flotte ; développement lent (creuser prend du temps) ; cheminées et puits de forage exposés ; les galeries s'effondrent sous les armes perforantes.
 - **Bat** les Copistes (mines et explosifs de zone) et les Transhumants (mines sur leurs routes, sape sous les camps déployés).
-- **Perd contre** la Souche (les racines profondes détectent les galeries) et les Diaphanes (les résonateurs captent les vibrations).
+- **Perd contre** la Souche (les racines profondes détectent les galeries) et les Légataires (rien à saper sous une cité qui vole).
 - **Face aux Industriels** : l'aviation et l'artillerie perforante les gênent ; ils gagnent en sapant une base qui ne bouge pas.
 
 ### Ce qu'il faut changer dans le code
@@ -385,7 +330,7 @@ Pas de lots fabriqués : les Transhumants progressent par **relevés**.
 
 - **Forces** : on ne peut pas raser sa base en un raid, elle s'en va ; elle prend les meilleurs gisements où qu'ils soient ; chenillards très résistants ; armée qui frappe les bases fixes.
 - **Faiblesses** : production arrêtée pendant les déplacements ; peu de défenses ; l'Arche est grosse et facile à repérer ; le raclage l'oblige à bouger ; marine faible.
-- **Bat** les Copistes (canons cinétiques lourds, et une base qui part quand on veut la manger) et les Diaphanes (raids rapides contre les prismes).
+- **Bat** les Copistes (canons cinétiques lourds, et une base qui part quand on veut la manger) et les Légataires (raids rapides contre les collecteurs).
 - **Perd contre** la Souche (les lianes immobilisent les chenillards) et les Sapeurs (mines sur les routes, sape sous les camps).
 - **Face aux Industriels** : l'artillerie lourde punit un convoi déployé ; les Transhumants gagnent en allant prendre les gisements éloignés que l'autre ne peut pas défendre.
 
@@ -411,30 +356,30 @@ Les villes mobiles des romans post-apocalyptiques, la transhumance des bergers (
 
 ## Tableau comparatif
 
-| | Industriels (actuels) | Copistes | Souche | Diaphanes | Sapeurs | Transhumants |
+| | Industriels (actuels) | Copistes | Souche | Légataires | Sapeurs | Transhumants |
 | --- | --- | --- | --- | --- | --- | --- |
-| **Ressources** | 5 minerais, chaînes de produits | Masse (fer, cuivre), noyaux (silicium), matrices (cristal) | Sève (frondaisons, hydrocarbure), sels (minerais), ADN | Énergie, un peu de silicium et de cristal | 5 minerais, en filons sur 3 étages | 5 minerais, chaînes de produits |
-| **Transport** | Tapis, bras, trains | Aucun : la matière marche | Réseaux de racines (une réserve par réseau) | Faisceaux des capteurs | Wagonnets dans les galeries | Transfert direct, arrimage |
-| **Énergie** | Zones électriques, combustible | Aucune | La sève | Prismes et champs | Air comprimé par les galeries | Générateurs embarqués |
-| **Réserve** | Dépôts, commune | Dans les unités, Ruches | Par réseau, Bulbes | Accumulateurs | Magasin du fond | Soutes, communes si arrimées |
-| **Recherche** | Labos et lots, 6 paliers | Rétro-ingénierie (épaves), 5 branches | Évolution à choix exclusifs, caractères acquis | Harmoniques (sites tenus), accords | Carottage, strates | Relevés (exploration) |
-| **Construction** | Drones ingénieurs | Figement et dégel | Graines qui poussent | Projection, empreintes | Galibots, deux grilles | Modules sur châssis |
-| **Production** | Usines | Scission | Couveuses, œufs | Foyers, sortie à n'importe quel prisme | Ateliers de fond, débouchés | Ateliers embarqués |
-| **Combat, trait marquant** | Polyvalence | Le combat fait grossir | Régénération, adaptation | Repli et reprojection | Surprise, sape | Base qui bouge |
-| **Bat** | — | Souche, Diaphanes | Sapeurs, Transhumants | Souche, Sapeurs | Copistes, Transhumants | Copistes, Diaphanes |
-| **Perd contre** | — | Sapeurs, Transhumants | Copistes, Diaphanes | Copistes, Transhumants | Souche, Diaphanes | Souche, Sapeurs |
+| **Ressources** | 5 minerais, chaînes de produits | Masse (fer, cuivre), noyaux (silicium), matrices (cristal) | Sève (frondaisons, hydrocarbure), sels (minerais), ADN | Masse et énergie | 5 minerais, en filons sur 3 étages | 5 minerais, chaînes de produits |
+| **Transport** | Tapis, bras, trains | Aucun : la matière marche | Réseaux de racines (une réserve par réseau) | Faisceaux des collecteurs | Wagonnets dans les galeries | Transfert direct, arrimage |
+| **Énergie** | Zones électriques, combustible | Aucune | La sève | Cœur de la cité, curseurs | Air comprimé par les galeries | Générateurs embarqués |
+| **Réserve** | Dépôts, commune | Dans les unités, Ruches | Par réseau, Bulbes | Dans la cité | Magasin du fond | Soutes, communes si arrimées |
+| **Recherche** | Labos et lots, 6 paliers | Rétro-ingénierie (épaves), 5 branches | Évolution à choix exclusifs, caractères acquis | Énergie, artefacts | Carottage, strates | Relevés (exploration) |
+| **Construction** | Drones ingénieurs | Figement et dégel | Graines qui poussent | Aucune : la cité grandit seule | Galibots, deux grilles | Modules sur châssis |
+| **Production** | Usines | Scission | Couveuses, œufs | Hangars de la cité | Ateliers de fond, débouchés | Ateliers embarqués |
+| **Combat, trait marquant** | Polyvalence | Le combat fait grossir | Régénération, adaptation | Cité volante à bouclier | Surprise, sape | Base qui bouge |
+| **Bat** | — | Souche, Légataires | Sapeurs, Transhumants | Souche, Sapeurs | Copistes, Transhumants | Copistes, Légataires |
+| **Perd contre** | — | Sapeurs, Transhumants | Copistes, Légataires | Copistes, Transhumants | Souche, Légataires | Souche, Sapeurs |
 | **Coût de simulation** | Référence | Plus faible | Proche | Proche | Plus faible sous terre | Pics aux déploiements |
 | **Difficulté pour les bots** | Existant | Faible | Moyenne | Moyenne | Élevée | Élevée |
 | **Taille** | — | Moyenne | Grosse | Moyenne | Grosse | Grosse |
 
-Chaque nouvelle race en bat deux et perd contre deux : le cercle est fermé, aucune n'est dominante. Les Industriels restent la race polyvalente : ils ont une réponse contre chacune (disrupteur et artillerie contre les Copistes, souffle de feu contre la Souche, canon à ions contre les Diaphanes, aviation contre les Sapeurs, artillerie lourde contre les Transhumants), sans avoir d'avantage net.
+Chaque nouvelle race en bat deux et perd contre deux : le cercle est fermé, aucune n'est dominante. Les Industriels restent la race polyvalente : ils ont une réponse contre chacune (disrupteur et artillerie contre les Copistes, souffle de feu contre la Souche, canon à ions et antiaérien contre les Légataires, aviation contre les Sapeurs, artillerie lourde contre les Transhumants), sans avoir d'avantage net.
 
 ## Ordre de réalisation recommandé
 
 0. **Le socle commun** (ci-dessous), en faisant des Industriels la race 0. Rien ne change pour le joueur, mais tout ce qui suit en dépend.
 1. **Les Copistes** (moyenne). Race demandée ; elle réutilise la récolte du commandant, le recyclage des épaves et les règles des réplicateurs ; elle n'a ni tapis ni électricité, donc elle vérifie que le socle tient une race très différente. Le bot est simple à écrire.
-2. **La Souche** (grosse). Race demandée ; elle oblige à rendre générique le calcul des zones électriques (réseaux avec réserve), qui servira ensuite aux Diaphanes et aux Sapeurs. Elle donne aussi un usage nouveau à la faune (domestication).
-3. **Les Diaphanes** (moyenne). Rapide une fois les réseaux génériques posés ; elle apporte la ressource non matérielle et l'entretien.
+2. **La Souche** (grosse). Race demandée ; elle oblige à rendre générique le calcul des zones électriques (réseaux avec réserve), qui servira ensuite aux Sapeurs. Elle donne aussi un usage nouveau à la faune (domestication).
+3. **Les Légataires** (grosse). Race demandée le 19 décembre 2026 ; elle n'a ni bâtiment ni réseau, et reprend l'état par commandant de l'Arche. Version réduite d'abord.
 4. **Les Sapeurs** (grosse). Seconde grille et vue souterraine : beaucoup de travail neuf, mais isolé du reste ; les galeries réutilisent rails et trains.
 5. **Les Transhumants** (grosse). La plus risquée pour la performance (bâtiments qui deviennent des unités) et pour les bots. À faire en dernier, après une mesure au banc d'un prototype de déploiement et de repli.
 
@@ -447,8 +392,8 @@ Chaque race peut sortir d'abord en version réduite : son économie, son command
 3. **Recherche** : `researched: u64` est plein à 48 recherches sur 64 ; le passer à un ensemble de bits plus grand (`[u64; 4]`, 256 recherches). Un arbre par race ; le panneau de recherche du client devient générique (paliers, branches, accords ou strates selon la race), et la façon de payer la recherche (lots, schémas, ADN, harmoniques, carottes, relevés) devient une règle de race.
 4. **Commandant générique** : un drapeau `commander` sur `UnitDef` au lieu de `U_COMMANDER` en dur (19 usages dans `sim/src/`) : victoire, explosion finale, bots, interface.
 5. **Familles de dégâts et armures** : une famille par arme (cinétique, énergie, explosif, feu et acide, ions), déduite de `Proj` avec un champ pour les exceptions, et une classe d'armure par unité et par bâtiment, avec une table de multiplicateurs en ‰. `kinetic` et `replicator_damage` (`nature.rs`) deviennent des cas de cette table.
-6. **Réseaux génériques** : l'algorithme des zones électriques rendu générique (connecteurs, liaisons, réserve par réseau, partage à la coupure), pour les racines, les prismes et l'air comprimé. À faire avec la Souche, sans changer le comportement de l'électricité (le test de déterminisme doit garder le même hash pour une partie d'Industriels).
-7. **Client** : barre de construction et fiches filtrées par race ; modèles dans `assets/models/<race>/`, décrits en pièces comme aujourd'hui, avec une identité visuelle par race (briques gris argent pour les Copistes, formes rondes vert et brun pour la Souche, prismes translucides et lumineux pour les Diaphanes, chevalements et étais en bois pour les Sapeurs, chenilles et toiles ocre pour les Transhumants).
+6. **Réseaux génériques** : l'algorithme des zones électriques rendu générique (connecteurs, liaisons, réserve par réseau, partage à la coupure), pour les racines et l'air comprimé. À faire avec la Souche, sans changer le comportement de l'électricité (le test de déterminisme doit garder le même hash pour une partie d'Industriels).
+7. **Client** : barre de construction et fiches filtrées par race ; modèles dans `assets/models/<race>/`, décrits en pièces comme aujourd'hui, avec une identité visuelle par race (briques gris argent pour les Copistes, formes rondes vert et brun pour la Souche, dalles hexagonales gris très clair pour les Légataires, chevalements et étais en bois pour les Sapeurs, chenilles et toiles ocre pour les Transhumants).
 8. **Bots** : un champ `race` dans le bot et un module de builders par race (`packages/server/src/bots/races/`). Tant qu'une race n'a pas son bot, le salon ne la propose pas aux bots.
 9. **Banc et équilibrage** : le banc de performance avec des races mêlées (8 joueurs, une race chacun), un test de déterminisme par race, et des duels automatiques race contre race à graine fixe, sans affichage, pour suivre les taux de victoire à chaque modification d'équilibrage.
 

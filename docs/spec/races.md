@@ -2,7 +2,7 @@
 
 > Partie de la spécification. Index et liste des fichiers : [docs/SPEC.md](../SPEC.md).
 
-Trois races sont jouables : les **Industriels** (la faction d'origine, décrite dans les autres fichiers), la **Souche** et les **Transhumants**. Les propositions de départ, et les trois races pas encore réalisées (Copistes, Diaphanes, Sapeurs), sont dans [docs/propositions/races.md](../propositions/races.md).
+Trois races sont jouables : les **Industriels** (la faction d'origine, décrite dans les autres fichiers), la **Souche** et les **Transhumants**. Les propositions de départ, et les trois races pas encore réalisées (Copistes, Légataires, Sapeurs), sont dans [docs/propositions/races.md](../propositions/races.md).
 
 La Souche et les Transhumants sont livrés en version réduite : économie, recherche, construction et production propres, commandant, une poignée d'unités, sans marine pour les Transhumants. Les bots jouent les trois races : les Industriels, la Souche et les Transhumants (voir « Bot de la Souche » et « Bot des Transhumants » dans [bots.md](bots.md)).
 
