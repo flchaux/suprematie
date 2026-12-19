@@ -44,7 +44,7 @@ import { drawCarriers, drawItems, type Lift } from "./entities/cargo.ts";
 import { drawProjectiles, projectileMeshes, type MuzzleAim } from "./entities/projectiles.ts";
 import { drawWrecks } from "./entities/wrecks.ts";
 import { Deaths, drawDeathUnits } from "./entities/deaths.ts";
-import { drawShields, shieldMaterial, vortexMaterial } from "./entities/energyFx.ts";
+import { drawShields, membraneMaterial, shieldMaterial, vortexMaterial } from "./entities/energyFx.ts";
 import { diagAtlas, SITE_BARS_MAX, updateLogistics, updateLogos } from "./entities/markers.ts";
 import { DIAG_ICONS } from "./diagIcons.ts";
 import { bottleMesh, bottleShade, updateBottlenecks } from "./entities/bottlenecks.ts";
@@ -173,6 +173,8 @@ export class Entities {
   frameN = 0;
   lastFxTick = -1;
   shields: THREE.InstancedMesh;
+  /** bulles de la Souche (Dôme de membrane) : membrane vivante */
+  membranes: THREE.InstancedMesh;
   /** porte de transit : horizon des événements (disque ondulant) et gerbe d'ouverture */
   vortex!: THREE.InstancedMesh;
   kawoosh!: THREE.InstancedMesh;
@@ -187,9 +189,11 @@ export class Entities {
   /** bulle simple (réglage graphique « boucliers détaillés » coupé) et bulle détaillée */
   private shieldPlain: THREE.Material;
   private shieldFancy: THREE.Material;
-  /** Boucliers détaillés (alvéoles, bord lumineux, ondulation) ou simple bulle translucide. */
+  private membraneFancy: THREE.Material;
+  /** Boucliers détaillés (alvéoles ou membrane, bord lumineux, ondulation) ou simple bulle translucide. */
   setShieldFx(on: boolean): void {
     this.shields.material = on ? this.shieldFancy : this.shieldPlain;
+    this.membranes.material = on ? this.membraneFancy : this.shieldPlain;
   }
   wrecks: THREE.InstancedMesh;
   /** épaves dessinées avec le modèle détruit (noir, en partie arraché), une par modèle */
@@ -429,11 +433,16 @@ export class Entities {
     }
     this.shieldPlain = basic({ transparent: true, opacity: 0.08, depthWrite: false, blending: THREE.AdditiveBlending });
     this.shieldFancy = shieldMaterial();
-    this.shields = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 48, 24), this.shieldFancy, 400);
-    this.shields.count = 0;
-    this.shields.frustumCulled = false;
-    this.shields.setColorAt(0, new THREE.Color());
-    this.group.add(this.shields);
+    this.membraneFancy = membraneMaterial();
+    const bubble = new THREE.SphereGeometry(1, 48, 24);
+    this.shields = new THREE.InstancedMesh(bubble, this.shieldFancy, 400);
+    this.membranes = new THREE.InstancedMesh(bubble, this.membraneFancy, 400);
+    for (const m of [this.shields, this.membranes]) {
+      m.count = 0;
+      m.frustumCulled = false;
+      m.setColorAt(0, new THREE.Color());
+      this.group.add(m);
+    }
     this.wrecks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.5, 0), new THREE.MeshStandardNodeMaterial({ color: 0x4a3b30, roughness: 1 }), 6000);
     this.wrecks.count = 0;
     this.wrecks.frustumCulled = false;
