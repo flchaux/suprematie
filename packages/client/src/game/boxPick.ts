@@ -8,17 +8,22 @@ export function isInert(u: UnitDef): boolean {
   return !!(u.egg || u.chrysalis || u.turret || u.car || u.rail);
 }
 
-/** Unité de combat : armée, ni ouvrier, ni commandant, ni inerte. */
+/** Unité de l'économie : ouvrier (ingénieur, semeur) ou chariot de convoi des Transhumants (navettes de leurs soutes). */
+export function isCivilian(u: UnitDef): boolean {
+  return isWorker(u) || u.key === "t_cart";
+}
+
+/** Unité de combat : armée, ni de l'économie, ni commandant, ni inerte. */
 export function isMilitary(u: UnitDef): boolean {
-  return u.weapons.length > 0 && !u.commander && !isWorker(u) && !isInert(u);
+  return u.weapons.length > 0 && !u.commander && !isCivilian(u) && !isInert(u);
 }
 
 /**
  * Unités prises par le cadre parmi `hits` ([identifiant, type], dans l'ordre de l'écran) :
  * - les inertes seulement s'il n'y a qu'eux ;
- * - les ouvriers (ingénieurs, semeurs) seulement s'il n'y a aucune unité de combat, comme dans Supreme Commander : un
- *   cadre sur l'armée et les ingénieurs qui la suivent ne prend que l'armée. Le commandant et les unités sans arme
- *   (transports, éclaireurs désarmés) restent pris.
+ * - les unités de l'économie (ingénieurs, semeurs, chariots de convoi) seulement s'il n'y a aucune unité de combat,
+ *   comme dans Supreme Commander : un cadre sur l'armée et les ingénieurs ou les chariots qui la suivent ne prend que
+ *   l'armée. Le commandant et les autres unités sans arme (transports, chariot bouclier) restent pris.
  */
 export function boxPick(hits: readonly (readonly [number, number])[], units: readonly UnitDef[]): number[] {
   const def = (kind: number) => units[kind];
@@ -27,7 +32,7 @@ export function boxPick(hits: readonly (readonly [number, number])[], units: rea
   const out: number[] = [];
   for (const [id, kind] of hits) {
     const u = def(kind);
-    if (!u || (!eggsOnly && isInert(u)) || (army && isWorker(u))) continue;
+    if (!u || (!eggsOnly && isInert(u)) || (army && isCivilian(u))) continue;
     out.push(id);
   }
   return out;

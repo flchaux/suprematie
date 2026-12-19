@@ -1,5 +1,5 @@
-// Cadre de sélection (game/boxPick.ts) : les ouvriers ne sont pris que s'il n'y a pas d'unité de combat dans le cadre,
-// comme dans Supreme Commander ; les inertes (œufs, tourelles d'Arche…) que s'il n'y a qu'eux.
+// Cadre de sélection (game/boxPick.ts) : les ouvriers et les chariots de convoi ne sont pris que s'il n'y a pas d'unité
+// de combat dans le cadre, comme dans Supreme Commander ; les inertes (œufs, tourelles d'Arche…) que s'il n'y a qu'eux.
 import { describe, it, expect, beforeAll } from "vitest";
 import { readFileSync } from "node:fs";
 import { Sim } from "@supreme/shared";
@@ -32,6 +32,15 @@ describe("cadre de sélection", () => {
     expect(boxPick([[1, uk("sower")], [2, uk("queen")], [3, uk("gnawer")]], d.units)).toEqual([2, 3]);
   });
 
+  it("Transhumants : les chariots de convoi comme des ouvriers ; l'Arche et le chariot bouclier restent pris", () => {
+    const army = [[1, uk("t_cart")], [2, uk("ark")], [3, uk("t_shield_cart")], [4, uk("t_cart")]] as [number, number][];
+    // sans unité de combat : tous
+    expect(boxPick(army, d.units)).toEqual([1, 2, 3, 4]);
+    const fighter = d.units.findIndex((u) => (u.race ?? 0) === 2 && isMilitary(u));
+    expect(fighter).toBeGreaterThan(0);
+    expect(boxPick([...army, [5, fighter]], d.units)).toEqual([2, 3, 5]);
+  });
+
   it("les inertes seulement s'il n'y a qu'eux ; un œuf ne fait pas lâcher les semeurs", () => {
     const egg = d.units.findIndex((u) => u.egg);
     expect(boxPick([[1, egg], [2, uk("sower")]], d.units)).toEqual([2]);
@@ -43,5 +52,6 @@ describe("cadre de sélection", () => {
     expect(isMilitary(d.units[uk("eng1")])).toBe(false);
     expect(isMilitary(d.units[uk("commander")])).toBe(false);
     expect(isMilitary(d.units[uk("ark")])).toBe(false);
+    expect(isMilitary(d.units[uk("t_cart")])).toBe(false);
   });
 });
