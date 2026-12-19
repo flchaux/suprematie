@@ -8,14 +8,14 @@ La race est une création du jeu : son nom, sa cité, ses vaisseaux et son histo
 
 ## L'idée en trois phrases
 
-1. Le joueur n'a qu'une base, la Rosace : une cité hexagonale qui se pose, qui vole et qui grandit seule, par branches. Il ne pose aucun bâtiment et n'a aucun ouvrier.
+1. Le joueur n'a qu'une base, la Cité : une cité hexagonale qui se pose, qui vole et qui grandit seule, par branches. Il ne pose aucun bâtiment et n'a aucun ouvrier.
 2. La race a deux ressources. La masse vient des gisements et des épaves, par des collecteurs volants. L'énergie vient du cœur de la cité et paie tout : bouclier, armes, production, recherche. Le joueur la répartit avec quatre curseurs.
 3. La race démarre lentement, à l'abri de son bouclier, avec peu de vaisseaux. La recherche et la taille de la cité la renforcent sans cesse, et elle domine en fin de partie si on l'a laissée grandir.
 
 ## Nom et allure
 
 - Trois noms proposés : **les Légataires** (ceux qui ont reçu un legs ; nom gardé dans ce document), les Veilleurs, les Géomètres.
-- La cité s'appelle **la Rosace**.
+- La base s'appelle simplement la Cité.
 - Allure : métal gris très clair, presque blanc, mat. La cité est faite de dalles hexagonales plates, posées bord à bord comme un nid d'abeilles. Chaque dalle porte des constructions basses : coupoles, terrasses, hangars ouverts, mâts courts. Au centre, la dalle du cœur est percée d'un puits rond d'où sort la lumière du réacteur. Les joints entre les dalles sont des lignes de lumière à la couleur du joueur.
 - Vaisseaux : coques lisses du même gris, formes de lames et de pointes de flèche, une ligne de lumière à la couleur du joueur. Pas de fumée ni de flammes : ils glissent.
 
@@ -31,18 +31,18 @@ Ils ont perdu presque tout le savoir des Anciens et le retrouvent pièce par pi�
 
 | Terme | Sens |
 | --- | --- |
-| **Rosace** | La cité. C'est l'unité de commandement du joueur, et sa seule base. |
-| **Dalle** | Plaque hexagonale de la cité. La Rosace de départ en a 7. |
-| **Branche** | File de dalles qui part d'un des six côtés de la Rosace de départ. |
+| **Cité** | La cité. C'est l'unité de commandement du joueur, et sa seule base. |
+| **Dalle** | Plaque hexagonale de la cité. La Cité de départ en a 7. |
+| **Branche** | File de dalles qui part d'un des six côtés de la Cité de départ. |
 | **Stade** | Nombre de dalles ajoutées depuis le départ. |
 | **Masse** | Matière tirée des gisements de fer, de cuivre et de silicium, et des épaves. Notée M. |
 | **Énergie** | Produite par le cœur de la cité et tirée de l'hydrocarbure, des geysers et du cristal. Notée E. |
 | **Débit** | Énergie que la cité peut dépenser par seconde. |
 | **Curseurs** | Réglage du joueur : la part du débit donnée au bouclier, aux armes, à la production et à la recherche. |
-| **Lien** | Zone autour de la Rosace où ses unités se réparent et rechargent leur bouclier. |
+| **Lien** | Zone autour de la Cité où ses unités se réparent et rechargent leur bouclier. |
 | **Artefact** | Objet des Anciens enfoui sur la carte, que seul son joueur voit. |
 
-## La Rosace
+## La Cité
 
 - C'est le commandant de la race : sa destruction élimine le joueur. On ne peut jamais en construire une seconde.
 - Elle remplace tous les bâtiments. Elle porte le réacteur, les réserves de masse et d'énergie, les hangars, les laboratoires, les tourelles et le bouclier.
@@ -51,7 +51,7 @@ Ils ont perdu presque tout le savoir des Anciens et le retrouvent pièce par pi�
 
 ### Posée ou en vol
 
-La Rosace est posée au départ. Elle décolle et se pose sur ordre.
+La Cité est posée au départ. Elle décolle et se pose sur ordre.
 
 | État | Qui peut la toucher | Ce qui fonctionne |
 | --- | --- | --- |
@@ -94,7 +94,7 @@ Toute dalle apporte en plus 1 500 PV, 5 E par seconde de débit, 250 M de réser
 
 ## Masse et collecteurs
 
-- Le **collecteur** est une unité volante sans arme, fabriquée par la Rosace. Le joueur en a trois au départ.
+- Le **collecteur** est une unité volante sans arme, fabriquée par la Cité. Le joueur en a trois au départ.
 - Clic droit sur un gisement : le collecteur se place au-dessus et en tire ce qu'il contient. Un seul collecteur par gisement.
 
 | Gisement | Donne | Débit de base |
@@ -104,8 +104,8 @@ Toute dalle apporte en plus 1 500 PV, 5 E par seconde de débit, 250 M de réser
 | Geyser | Énergie | 12 E par seconde × pureté, avec l'ondulation du geyser |
 | Cristal | Énergie | 20 E par seconde |
 
-- Les gisements s'épuisent comme pour les Industriels, avec les mêmes compteurs : un gisement de minerai se vide (800 unités, 2 400 pour le fer, selon la pureté), un puits d'hydrocarbure faiblit jusqu'au quart de son débit, un geyser ne s'épuise jamais. La Rosace doit donc changer de place quand les gisements autour d'elle sont vides.
-- Portée de collecte : le collecteur envoie ce qu'il tire à la Rosace par faisceau, si elle est posée à 60 cases ou moins. Aucun collecteur ne fait d'aller-retour. Hors de portée, ou quand la Rosace vole, il garde ce qu'il tire dans sa soute (200), puis s'arrête. Il vide sa soute dès que la Rosace est de nouveau posée à portée.
+- Les gisements s'épuisent comme pour les Industriels, avec les mêmes compteurs : un gisement de minerai se vide (800 unités, 2 400 pour le fer, selon la pureté), un puits d'hydrocarbure faiblit jusqu'au quart de son débit, un geyser ne s'épuise jamais. La Cité doit donc changer de place quand les gisements autour d'elle sont vides.
+- Portée de collecte : le collecteur envoie ce qu'il tire à la Cité par faisceau, si elle est posée à 60 cases ou moins. Aucun collecteur ne fait d'aller-retour. Hors de portée, ou quand la Cité vole, il garde ce qu'il tire dans sa soute (200), puis s'arrête. Il vide sa soute dès que la Cité est de nouveau posée à portée.
 - Épaves : clic droit sur une épave, le collecteur la recycle en masse.
 - Le collecteur est fragile (250 PV). C'est la cible des raids adverses.
 
@@ -139,7 +139,7 @@ Quatre postes se partagent le débit : **Bouclier**, **Armes**, **Production**, 
 
 ## Bouclier
 
-- Dès le début de la partie : une bulle de 10 cases de rayon et de 4 000 points autour de la Rosace. Elle suit les règles des autres bulles du jeu : elle arrête ce qui vise l'intérieur depuis le dehors ou depuis le ciel.
+- Dès le début de la partie : une bulle de 10 cases de rayon et de 4 000 points autour de la Cité. Elle suit les règles des autres bulles du jeu : elle arrête ce qui vise l'intérieur depuis le dehors ou depuis le ciel.
 - Elle protège aussi les collecteurs et les unités qui sont dessous.
 - Elle ne se recharge pas seule. Elle se recharge avec l'énergie du poste Bouclier.
 - Percée, elle revient dès qu'elle a regagné le quart de ses points.
@@ -163,10 +163,10 @@ Quatre postes se partagent le débit : **Bouclier**, **Armes**, **Production**, 
 
 ## Le lien
 
-- Rayon : 40 cases autour de la Rosace, 2 de plus par dalle ajoutée (76 au stade 18).
+- Rayon : 40 cases autour de la Cité, 2 de plus par dalle ajoutée (76 au stade 18).
 - Dans le lien, les unités des Légataires rechargent leur bouclier personnel en 20 s et regagnent 1 % de leurs PV par seconde.
 - Hors du lien, le bouclier personnel ne se recharge pas et rien ne répare. Les armes tirent normalement.
-- Une petite armée de vaisseaux chers tient donc longtemps près de la cité, et s'use loin d'elle. Pour attaquer une base lointaine sans pertes, il faut amener la Rosace, donc exposer son commandant.
+- Une petite armée de vaisseaux chers tient donc longtemps près de la cité, et s'use loin d'elle. Pour attaquer une base lointaine sans pertes, il faut amener la Cité, donc exposer son commandant.
 
 ## Recherche et artefacts
 
@@ -190,7 +190,7 @@ Avec Synthèse, la masse ne dépend plus des gisements : c'est une des raisons d
 
 - À la création de la partie, 8 artefacts sont enfouis pour chaque joueur Légataire, à terre, à plus de 60 cases de son départ, la moitié près des ruines et du cristal. Ils sont tirés par un générateur à graine à part : rien d'autre ne bouge sur la carte.
 - Seul leur joueur les voit. Ni ses alliés ni ses adversaires ne les voient, et chaque Légataire a les siens.
-- Le joueur ne sait pas où ils sont. Un Arpenteur détecte un artefact à 20 cases, la Rosace à 30 : un signal apparaît alors sur sa carte.
+- Le joueur ne sait pas où ils sont. Un Arpenteur détecte un artefact à 20 cases, la Cité à 30 : un signal apparaît alors sur sa carte.
 - Fouille : un Arpenteur reste 20 s à moins de 2 cases, sans bouger. S'il part ou meurt, la fouille repart de zéro.
 - Gain d'un artefact : 1 500 E de recherche (versés à la recherche en cours, le reste gardé pour la suivante) et 5 % de production du cœur en plus pour toute la partie. Les 8 artefacts : 12 000 E de recherche et +40 % au cœur.
 
@@ -198,7 +198,7 @@ Avec Synthèse, la masse ne dépend plus des gisements : c'est une des raisons d
 
 | Unité | Palier | Couche | Rôle | PV, bouclier personnel | Prix |
 | --- | --- | --- | --- | --- | --- |
-| **Rosace** | | sol, eau ou air | Commandement, seule base | 12 000 à 39 000, bulle de 4 000 à 13 000 | |
+| **Cité** | | sol, eau ou air | Commandement, seule base | 12 000 à 39 000, bulle de 4 000 à 13 000 | |
 | **Collecteur** | 1 | air | Tire la masse et l'énergie des gisements, recycle les épaves. Sans arme. | 250 | 30 M, 20 E |
 | **Arpenteur** | 1 | sol | Éclaireur à grande vue. Détecte et fouille les artefacts, capture les EPPZ. Arme légère (20 dégâts par seconde). | 400, 200 | 30 M, 30 E |
 | **Pointe** | 1 | air | Chasseur léger : 50 dégâts par seconde contre les avions, 25 contre le sol. Escorte les collecteurs. | 500, 250 | 45 M, 60 E |
@@ -220,18 +220,18 @@ Aucune marine. Toutes les armes de la race sont de la famille « énergie » de 
 
 - **Forces** : défense très forte dès le début, une base qui s'en va quand elle veut, aucune logistique au sol, des unités à bouclier qui reviennent se recharger au lieu de mourir, une économie qui finit par ne plus dépendre de la carte.
 - **Faiblesses** :
-  - Tout repose sur une seule cité. Une Rosace sans énergie n'a plus ni bouclier ni tourelles.
+  - Tout repose sur une seule cité. Une Cité sans énergie n'a plus ni bouclier ni tourelles.
   - Les collecteurs sont fragiles et dispersés. Un adversaire qui les tue sans cesse arrête la croissance.
   - Peu d'unités : la race ne tient pas plusieurs endroits à la fois.
   - Loin de la cité, ses vaisseaux ne se réparent plus.
   - Aucune attaque sérieuse avant 12 minutes.
-- **Contre elle** : raids rapides sur les collecteurs, puis antiaérien en nombre et canon à ions quand la cité approche. Les sangsues de la Souche se fixent sur les porteurs de bulle : une sangsue sur la Rosace lui retirerait 25 % de son débit. Les Copistes subissent la moitié des dégâts des armes à énergie.
+- **Contre elle** : raids rapides sur les collecteurs, puis antiaérien en nombre et canon à ions quand la cité approche. Les sangsues de la Souche se fixent sur les porteurs de bulle : une sangsue sur la Cité lui retirerait 25 % de son débit. Les Copistes subissent la moitié des dégâts des armes à énergie.
 - **Elle bat** la Souche (ses vaisseaux volent hors de portée des morsures) et les Sapeurs (rien à saper sous une cité qui vole).
 - **Elle perd contre** les Copistes (armes à énergie) et les Transhumants (raids rapides sur les collecteurs, antiaérien mobile).
 
 ## Version réduite : ce qu'elle contient
 
-- La Rosace : posée à terre ou sur l'eau, en vol, 18 stades de croissance, sans rameaux.
+- La Cité : posée à terre ou sur l'eau, en vol, 18 stades de croissance, sans rameaux.
 - Masse et énergie, collecteurs sur les quatre sortes de gisements, épuisement, portée de collecte, recyclage des épaves.
 - Les quatre curseurs et leurs quatre réglages enregistrés. Brûler de la masse.
 - La bulle et sa surcharge, les tourelles de la cité.
@@ -245,8 +245,8 @@ Aucune marine. Toutes les armes de la race sont de la famille « énergie » de 
 
 Les mécaniques demandées qui ne sont pas dans la version réduite :
 
-- **Immersion** : posée sur l'eau, la Rosace plonge (8 s). Immergée, seuls le sonar et les torpilles la trouvent et la touchent. Elle ne collecte pas, ne produit pas et ne tire pas. La recherche continue. L'immersion coûte 10 E par seconde et aucun collecteur ne l'alimente : la réserve se vide, la cité doit remonter. Elle ne peut donc pas se cacher toute une partie, ce qui compte face aux Transhumants, qui n'ont pas de marine.
-- **Anneaux** : la Rosace porte une plateforme d'anneaux, et l'Arpenteur en déploie une au sol. Les deux échangent leurs unités terrestres à 60 cases au plus, avec la règle des anneaux de transport existants. Les Égides arrivent sur une ruine sans transport.
+- **Immersion** : posée sur l'eau, la Cité plonge (8 s). Immergée, seuls le sonar et les torpilles la trouvent et la touchent. Elle ne collecte pas, ne produit pas et ne tire pas. La recherche continue. L'immersion coûte 10 E par seconde et aucun collecteur ne l'alimente : la réserve se vide, la cité doit remonter. Elle ne peut donc pas se cacher toute une partie, ce qui compte face aux Transhumants, qui n'ont pas de marine.
+- **Anneaux** : la Cité porte une plateforme d'anneaux, et l'Arpenteur en déploie une au sol. Les deux échangent leurs unités terrestres à 60 cases au plus, avec la règle des anneaux de transport existants. Les Égides arrivent sur une ruine sans transport.
 - **Voile** (camouflage) : l'Arpenteur à l'arrêt est camouflé. Plus tard, la bulle de la cité peut passer en voile : la cité et ce qui est dessous ne sont plus vus au-delà de 15 cases, et la bulle ne tient plus que la moitié de ses points. Un tir de la cité la révèle 10 s.
 - **Aiguilles** (drones guidés) : munitions à tête chercheuse rangées dans les dalles de défense (20 par dalle), fabriquées par la cité (4 M et 10 E pièce). Elle les tire par salves sur ce qui approche à 45 cases. Une aiguille dont la cible meurt en prend une autre à 8 cases. En fin de partie, la cité en garde plus de cent. Ce sont des projectiles, pas des unités : elles ne comptent pas dans la limite de 1 000 unités.
 - **Décharge** : seconde surcharge. Toute la réserve d'énergie part dans un rayon tiré par le cœur sur un point à 40 cases : 3 dégâts par E dépensé, sur 3 cases.
@@ -265,7 +265,7 @@ Les mécaniques demandées qui ne sont pas dans la version réduite :
 ## Ce qu'il faut changer dans le code
 
 - **Race** : race 3 dans `data::RACES`, `races::commander_kind`, champ `race` des unités et des recherches. Aucun bâtiment de race. Hors de `BOT_RACES`.
-- **État de la cité** : un `World::cites`, un état par Rosace comme `World::arks` pour l'Arche : stade, croissance en cours, réserves de masse et d'énergie, curseurs, points de la bulle, file des hangars, recherche, surcharge. Nouveau format de sauvegarde, état compté dans le hash.
+- **État de la cité** : un `World::cites`, un état par Cité comme `World::arks` pour l'Arche : stade, croissance en cours, réserves de masse et d'énergie, curseurs, points de la bulle, file des hangars, recherche, surcharge. Nouveau format de sauvegarde, état compté dans le hash.
 - **Posée, en vol** : deux types d'unité (posée, en vol) échangés sur place en gardant l'identifiant, comme l'organisme qui devient chrysalide. Posée à terre, un bâtiment d'emprise fixe sous le cœur bloque les cases et renvoie ses coups à la cité, comme `ark_dock` sous l'Arche déployée (`ancrage.rs`). Posée sur l'eau, cible navale comme une unité de la couche `Hover`.
 - **Taille** : le rayon de collision reste celui du cœur (environ 4 cases, comme le Vaisseau-mère). Les branches ne sont que dessinées. Le rayon grandit par crans comme celui de l'Arche (`ameliorations::ark_radius`) si l'équilibrage le demande.
 - **Croissance** : la simulation ne connaît que le stade et ce qu'il donne (nombres de dalles par quartier). La place de chaque dalle est une fonction du stade, écrite une fois dans `packages/shared`, lue par le client pour le modèle, avec son test (dalles reliées, aucune superposée, écart d'une dalle).
