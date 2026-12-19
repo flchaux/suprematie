@@ -36,6 +36,9 @@ const HAUL_STUCK: u16 = 15;
 /// puis vers le second.
 const HAUL_OUT: u16 = 0;
 const HAUL_BACK: u16 = 1;
+/// Extraction d'un chariot (ordre Harvest, `units::harvest_yield`) : ticks pour une unité de ressource brute à 100 %,
+/// deux fois le temps d'un ingénieur. Un dépannage (pas de foreuse, gisement hors de portée), pas une économie.
+pub const CART_HARVEST_TICKS: u32 = 160;
 /// Minerais et matières brutes qu'une soute donne à un fabricant collé en recette automatique.
 const RAW: [u8; 6] = [IRON_ORE, COPPER_ORE, SILICON, HYDROCARBON, CRYSTAL, METAL_ORE];
 
@@ -220,6 +223,20 @@ fn cart_home_at(w: &mut World, s: usize, home: Store) -> bool {
             true
         }
     }
+}
+
+/// Chariot `s` en extraction (ordre Harvest) : cale pleine (`cart_cap`), il rentre la vider à son foyer (soute, Arche
+/// déployée ou non), puis l'extraction reprend au gisement ; sans foyer, il attend plein. Vrai tant qu'il n'extrait pas.
+pub fn mine_full(w: &mut World, s: usize) -> bool {
+    if crate::drones::total(&w.units.cold[s].hold) < crate::ameliorations::cart_cap(w, s) {
+        return false;
+    }
+    if let Some(h) = cart_home(w, s) {
+        if cart_home_at(w, s, h) {
+            unload(w, s, h);
+        }
+    }
+    true
 }
 
 /// L'Arche `a` du chariot `s` roule : il la suit à distance (escorte), sans naviguer.

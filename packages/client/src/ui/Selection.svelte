@@ -27,7 +27,7 @@
   import { keyOf } from "../game/keys.svelte.ts";
   import { BIOMES, BIOME_NAMES } from "../render/biomes.ts";
   import { fixedSelPanel } from "../game/selPanel.ts";
-  import { isHarvester } from "../game/harvest.ts";
+  import { isMiner } from "../game/harvest.ts";
   import { ferryText } from "../game/ferryRoutes.ts";
   import { unitStats, fmtStat, fmtRange } from "../game/unitStats.ts";
   import { chimeraLines, fuseState } from "../game/chimere.ts";
@@ -537,7 +537,7 @@
           {#if info.souche?.sylvan}<span class="dim small">Graine-mère provisoire : ne compte pas dans la limite des graines-mères · Sylves {info.souche.sylvan.n} / {info.souche.sylvan.max}</span>{/if}
         {/if}
       {:else if (bdef.race ?? 0) === 2 && bdef.key !== "t_pole"}
-        <button class="icon-btn" title="Redevient un chenillard en 10 s" onclick={() => client.packSelected()}><Icon name="deploy" size={14} /> Replier {#if keyOf("cancelBuilding")}<span class="key">{keyOf("cancelBuilding")}</span>{/if}</button>
+        <button class="icon-btn" title="Redevient un chenillard en 10 s" onclick={() => client.packSelected()}><Icon name="fold" size={14} /> Replier {#if keyOf("cancelBuilding")}<span class="key">{keyOf("cancelBuilding")}</span>{/if}</button>
       {:else}
         <button class="icon-btn danger" title="Démonté par les constructeurs proches, matériaux rendus" onclick={() => client.demolishSelected()}><Icon name="reclaim" size={14} /> Démolir {#if keyOf("cancelBuilding")}<span class="key">{keyOf("cancelBuilding")}</span>{/if}</button>
       {/if}
@@ -1255,7 +1255,7 @@
       {@const nd = own.length - foldables.length}
       <div class="row">
         {#if foldables.length}
-          <button class="icon-btn" title="Redeviennent des chenillards en 10 s" onclick={() => client.packSelected()}><Icon name="deploy" size={14} /> Replier {foldables.length > 1 ? `les ${foldables.length} modules` : "le module"} {#if keyOf("cancelBuilding")}<span class="key">{keyOf("cancelBuilding")}</span>{/if}</button>
+          <button class="icon-btn" title="Redeviennent des chenillards en 10 s" onclick={() => client.packSelected()}><Icon name="fold" size={14} /> Replier {foldables.length > 1 ? `les ${foldables.length} modules` : "le module"} {#if keyOf("cancelBuilding")}<span class="key">{keyOf("cancelBuilding")}</span>{/if}</button>
         {/if}
         {#if nd > 0}
           <button class="icon-btn danger" title="Démonter, matériaux rendus ; chantiers annulés" onclick={() => client.demolishSelected()}><Icon name="reclaim" size={14} /> Démolir {nd > 1 ? `les ${nd} bâtiments` : "le bâtiment"} {#if keyOf("cancelBuilding")}<span class="key">{keyOf("cancelBuilding")}</span>{/if}</button>
@@ -1522,7 +1522,8 @@
         <button class="cmd" onclick={() => client.setMode("assist")} title="Escorter / assister"><Icon name="assist" size={17} /><span class="key">{keyOf("assist")}</span></button>
         <button class="cmd" onclick={() => client.setMode("attackGround")} title="Tir au sol"><Icon name="ground" size={17} /></button>
         {#if anyEng}<button class="cmd" onclick={() => client.setMode("reclaim")} title="Recycler"><Icon name="reclaim" size={17} /><span class="key">{keyOf("reclaim")}</span></button>{/if}
-        {#if deployable}<button class="cmd" class:on={rooted || arkDeployed || citePhase === 1 || citePhase === 3} onclick={() => client.deploySelected()} title={citeSel ? citeTitle : arkSel ? (arkDeployed ? "Camp déployé : « Déployer » de nouveau le remet en route (10 s), tous les modules reliés à l'Arche la suivent en file" : "Déployer le camp (15 s) : l'Arche devient un bâtiment, générateur, soute du camp et atelier des chenillards ; les modules se posent depuis sa fiche") : queen ? (rooted ? "Déraciner la Reine (3 s)" : "Enraciner (3 s) : immobile, nourrit son réseau, résiste et frappe mieux") : sylvanSel ? "S'enraciner (5 s) : elle devient une graine-mère provisoire, avec son terreau, son réseau et sa ponte (pas dans le désert, les terres volcaniques ni sur la lave)" : chenillards ? "Déployer : cliquez l'emplacement (R : tourner)" : ringsSel ? "Poser une plateforme d'anneaux sous l'Arpenteur (40 masse, 60 énergie) : reliée aux hangars de la Cité, elle échange avec eux les unités au sol" : "Déployer"}><Icon name="deploy" size={17} /><span class="key">{keyOf("deploy")}</span></button>{/if}
+        {#if deployable}<button class="cmd" class:on={rooted || arkDeployed || citePhase === 1 || citePhase === 3} disabled={arkSel && arkDeployed && kinds.length === 1} onclick={() => client.deploySelected()} title={citeSel ? citeTitle : arkSel ? (arkDeployed ? "Camp déployé (Replier : il reprend la route)" : "Déployer le camp (15 s) : l'Arche devient un bâtiment, générateur, soute du camp et atelier des chenillards ; les modules se posent depuis sa fiche") : queen ? (rooted ? "Déraciner la Reine (3 s)" : "Enraciner (3 s) : immobile, nourrit son réseau, résiste et frappe mieux") : sylvanSel ? "S'enraciner (5 s) : elle devient une graine-mère provisoire, avec son terreau, son réseau et sa ponte (pas dans le désert, les terres volcaniques ni sur la lave)" : chenillards ? "Déployer : cliquez l'emplacement (R : tourner)" : ringsSel ? "Poser une plateforme d'anneaux sous l'Arpenteur (40 masse, 60 énergie) : reliée aux hangars de la Cité, elle échange avec eux les unités au sol" : "Déployer"}><Icon name="deploy" size={17} /><span class="key">{keyOf("deploy")}</span></button>{/if}
+        {#if arkSel && arkDeployed}<button class="cmd" onclick={() => client.arkAnchor(false)} title="Replier le camp (10 s) : tous les modules reliés à l'Arche se replient et la suivent en file, dans la même disposition au déploiement suivant"><Icon name="fold" size={17} />{#if keyOf("cancelBuilding")}<span class="key">{keyOf("cancelBuilding")}</span>{/if}</button>{/if}
         {#if chenillards && ui.race === 2}
           <!-- chenillards des Transhumants : s'atteler au convoi de l'Arche (aussi clic droit sur l'Arche), ou le quitter -->
           <button class="cmd" onclick={() => client.towSelected()} title="Atteler à l'Arche : derrière ses remorques, neuf au plus, −3 % de vitesse de l'Arche chacun (aussi : clic droit sur l'Arche)"><Icon name="link" size={17} /><span class="key">{keyOf("tow")}</span></button>
@@ -1549,7 +1550,7 @@
           <button class="cmd" class:off={total === 1 && left > 0} onclick={() => client.smokeSelected()} title={`Fumigènes : un nuage de 6 cases pendant 10 s ; tout ce qui s'y trouve n'est vu que de près ou par une vraie détection. Aussi de lui-même sous 40 % de points de vie (sauf en Halte au feu) ; recharge 40 s${total === 1 && left > 0 ? `\nPrêts dans ${Math.ceil(left / 20)} s` : ""}`}><Icon name="mod_smoke" size={17} /><span class="key">{keyOf("smoke")}</span></button>
         {/if}
         {#if anyFerry}<button class="cmd" class:on={!!ui.ferryInfo} onclick={() => client.setMode("ferryFrom")} title="Navette : allers-retours entre deux points"><Icon name="ferry" size={17} /><span class="key">{keyOf("ferry")}</span></button>{/if}
-        {#if d && kinds.some((k) => isHarvester(d.units[k]))}<button class="cmd" onclick={() => client.setMode("harvest")} title="Récolter un gisement (le commandant fond le minerai, un ingénieur le garde brut)"><Icon name="harvest" size={17} /><span class="key">{keyOf("harvest")}</span></button>{/if}
+        {#if d && kinds.some((k) => isMiner(d.units[k]))}<button class="cmd" onclick={() => client.setMode("harvest")} title="Récolter un gisement (le commandant fond le minerai, un ingénieur le garde brut ; un chariot de convoi, lentement, le rapporte à sa soute)"><Icon name="harvest" size={17} /><span class="key">{keyOf("harvest")}</span></button>{/if}
         {#if has("commander") && hasTechUI(35)}<button class="cmd" onclick={() => client.setMode("teleport")} title="Téléportation"><Icon name="teleport" size={17} /></button>{/if}
         {#if has("hyper_cruiser")}<button class="cmd" onclick={() => client.setMode("jump")} title="Saut hyperespace"><Icon name="jump" size={17} /></button>{/if}
       </div>

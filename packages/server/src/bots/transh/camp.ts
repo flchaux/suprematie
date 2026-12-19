@@ -862,12 +862,17 @@ function assign(ai: TranshAI, camp: Camp, out: Cmd[]): void {
   }
 }
 
-/** Recettes des fabricants déployés. */
+/** Recettes des fabricants déployés. Pas d'assembleur d'engrenages terminé (le sien en chantier, ou en route) et presque
+ *  plus d'engrenages : le premier assembleur terminé en fait, le temps que le sien soit construit. Sans cela, le
+ *  chantier de l'assembleur d'engrenages attendait des engrenages que rien ne faisait, et les ateliers aussi (graine
+ *  7001, J0 Rush, décembre 2026 : engrenages à 0 de 7 à 14 minutes, après une migration). */
 function recipes(ai: TranshAI, camp: Camp, out: Cmd[]): void {
+  const asm = camp.slots.filter((s) => s.ref && s.recipe && s.kind === ai.ids.b.t_assembler && (ai.ix.bref.get(s.ref)?.build ?? 0) >= BUILD_FULL);
+  const stand = !asm.some((s) => s.recipe === "gear") && ai.stock(ai.ids.item.gear) < 20 ? asm[0] : undefined;
   for (const s of camp.slots) {
     if (!s.ref || !s.recipe) continue;
     const b = ai.ix.bref.get(s.ref);
-    const key = s.kind === ai.ids.b.t_furnace ? furnaceRecipe(ai, s.recipe) : s.recipe;
+    const key = s === stand ? "gear" : s.kind === ai.ids.b.t_furnace ? furnaceRecipe(ai, s.recipe) : s.recipe;
     const r = ai.ids.r[key];
     if (!b || r === undefined || b.recipe === r || !recipeOk(ai, key)) continue;
     const k = "rcp:" + s.ref;

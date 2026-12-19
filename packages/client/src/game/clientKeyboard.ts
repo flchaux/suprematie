@@ -19,7 +19,7 @@ import { escapeAction } from "./gameMenu.ts";
 import { isTextField, syncModifiers, type FocusLike } from "./heldKeys.ts";
 import type { GameClient } from "./client.ts";
 import { quickKeyTwice, selectAllArmy } from "./clientSelection.ts";
-import { harvestersOf } from "./clientOrders.ts";
+import { minersOf } from "./clientOrders.ts";
 import { rotatableSelection } from "./clientBuildings.ts";
 import { STANCES } from "./stances.ts";
 import { syncJournal } from "./clientEvents.ts";
@@ -128,7 +128,7 @@ export function runAction(c: GameClient, id: string, shift = false): void {
       if (c.selected.size) c.setMode("assist");
       break;
     case "harvest":
-      if (harvestersOf(c, c.selectedUnits()).length) c.setMode("harvest");
+      if (minersOf(c, c.selectedUnits()).length) c.setMode("harvest");
       break;
     case "deploy":
       c.deploySelected();
@@ -212,7 +212,9 @@ export function runAction(c: GameClient, id: string, shift = false): void {
       c.selectIdleEngineer(shift);
       break;
     case "cancelBuilding":
-      c.demolishSelected();
+      // l'Arche déployée sélectionnée : « Replier » (son camp reprend la route), comme pour un module
+      if (!ui.selBuilding && c.selectedUnits().some((u) => c.data?.units[u.kind].key === "ark")) c.arkAnchor(false);
+      else c.demolishSelected();
       break;
     case "pauseBuilding":
       c.togglePauseSelected();

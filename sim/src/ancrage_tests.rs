@@ -75,6 +75,12 @@ fn deploy(w: &mut World, ark: usize) {
     order(w, O_DEPLOY, &[1, id]);
 }
 
+/// « Replier » : le camp de l'Arche reprend la route.
+fn fold(w: &mut World, ark: usize) {
+    let id = ark_id(w, ark);
+    order(w, O_ARK_ANCHOR, &[0, 1, id]);
+}
+
 /// Déploie l'Arche et attend la fin ; renvoie le coin de son emprise.
 fn deployed(w: &mut World, ark: usize) -> (i32, i32) {
     deploy(w, ark);
@@ -142,14 +148,18 @@ fn the_ark_starts_alone_and_deployed() {
     assert_eq!(crate::buildings::gen_prod(&w, &w.buildings[d]), ARK_GEN_BASE);
 }
 
-/// « Déployer » replie l'Arche déployée (la soute du camp remonte à bord), puis la redéploie ailleurs ; elle est
-/// immobile pendant le repli et le déploiement.
+/// « Replier » remet l'Arche déployée en route (la soute du camp remonte à bord), « Déployer » la redéploie ailleurs ;
+/// elle est immobile pendant le repli et le déploiement. « Déployer » sur l'Arche déployée ne la replie pas.
 #[test]
-fn the_deploy_order_folds_and_deploys_the_ark() {
+fn fold_and_deploy_are_two_orders() {
     let (mut w, ark) = game();
     let iron = stock(&w, dock(&w), IRON_PLATE);
     let (x, y) = (w.units.x[ark], w.units.y[ark]);
     deploy(&mut w, ark);
+    steps(&mut w, 5);
+    assert_eq!(w.arks[0].anchor, ST_ANCHORED, "déjà déployée : « Déployer » ne la replie pas");
+    assert_eq!(buildings(&w, B_ARK_DOCK).len(), 1);
+    fold(&mut w, ark);
     assert_eq!(w.arks[0].anchor, ST_LIFTING);
     assert!(buildings(&w, B_ARK_DOCK).is_empty(), "le bâtiment disparaît");
     assert_eq!(crate::drones::has(&w.units.cold[ark].hold, IRON_PLATE), iron, "le stock remonte à bord");
@@ -181,7 +191,7 @@ fn orders_do_not_fold_the_deployed_ark() {
     assert!(w.units.cold[ark].orders.is_empty(), "l'ordre est ignoré");
     assert_eq!((w.units.x[ark], w.units.y[ark]), (x, y), "immobile");
     // pendant le déploiement aussi
-    deploy(&mut w, ark);
+    fold(&mut w, ark);
     steps(&mut w, LIFT_TICKS + 5);
     deploy(&mut w, ark);
     assert_eq!(w.arks[0].anchor, ST_ANCHORING);
@@ -228,7 +238,7 @@ fn folding_the_camp_cancels_its_sites() {
     steps(&mut w, grow_ticks(B_T_FURNACE) / 2);
     let f = buildings(&w, B_T_FURNACE)[0];
     assert!(w.buildings[f].build > 0 && !w.buildings[f].complete());
-    deploy(&mut w, ark);
+    fold(&mut w, ark);
     assert!(buildings(&w, B_T_FURNACE).is_empty() && units(&w, U_CH_FURNACE).is_empty(), "chantier annulé");
     assert_eq!(crate::drones::has(&w.units.cold[ark].hold, IRON_PLATE), iron, "ce qu'il avait reçu est revenu");
 }
@@ -249,7 +259,7 @@ fn the_deployed_ark_plants_relay_poles() {
     // trop loin d'elle et de ses poteaux : refusé
     order(&mut w, O_PLANT_POLE, &[r, bx + BASE + 40, by + 1]);
     assert_eq!(buildings(&w, B_T_POLE).len(), 1);
-    deploy(&mut w, ark);
+    fold(&mut w, ark);
     assert!(buildings(&w, B_T_POLE).is_empty(), "rembarqués au repli");
 }
 
@@ -307,7 +317,7 @@ fn production_modules_must_touch_the_camp() {
     steps(&mut w, grow_ticks(B_T_DRILL) + 1500);
     assert!(buildings(&w, B_T_DRILL).iter().all(|&b| w.buildings[b].complete()));
     // repliée : plus de pose
-    deploy(&mut w, ark);
+    fold(&mut w, ark);
     steps(&mut w, LIFT_TICKS + 5);
     build(&mut w, ark, B_T_HOLD, bx + 6, by);
     assert!(buildings(&w, B_T_HOLD).is_empty(), "sans Arche déployée");
@@ -329,7 +339,7 @@ fn the_camp_folds_behind_the_ark_and_unfolds_the_same_way() {
     assert!(kinds.iter().all(|&k| buildings(&w, k).len() == 1 && w.buildings[buildings(&w, k)[0]].complete()));
     let rel: Vec<(u16, i32, i32)> = kinds.iter().map(|&k| buildings(&w, k)[0]).map(|b| (w.buildings[b].kind, w.buildings[b].x - bx, w.buildings[b].y - by)).collect();
     let (x, y) = (w.units.x[ark], w.units.y[ark]);
-    deploy(&mut w, ark);
+    fold(&mut w, ark);
     assert!(kinds.iter().all(|&k| buildings(&w, k).is_empty()), "camp replié");
     assert_eq!(buildings(&w, B_T_DRILL).len(), 1, "la foreuse hors du réseau reste");
     for k in [U_CH_FURNACE, U_CH_ASSEMBLER, U_CH_HOLD] {
@@ -367,7 +377,7 @@ fn crawlers_come_from_the_ark_and_combat_units_from_the_land_factory() {
     assert_eq!(units(&w, U_CH_FURNACE).len(), 1, "fabriqué à pleine vitesse");
     assert!(stock(&w, d, IRON_PLATE) < iron, "payé dans la soute du camp");
     // en route : à pleine vitesse aussi, payé à bord
-    deploy(&mut w, ark);
+    fold(&mut w, ark);
     steps(&mut w, LIFT_TICKS + 5);
     order(&mut w, O_ARK_QUEUE, &[id, U_CH_DRILL as i32, 1]);
     steps(&mut w, factory_ticks(U_CH_DRILL) + 30);
@@ -489,4 +499,28 @@ fn a_hold_site_outside_the_camp_is_delivered_too() {
     assert!(crate::chariots::site_ok(&w, f));
     steps(&mut w, grow_ticks(B_T_HOLD) + 1500);
     assert!(w.buildings[f].complete(), "construite avec ce que le chariot de l'Arche apporte");
+}
+
+/// Le chariot de convoi extrait lentement le minerai brut d'un gisement (ordre Récolter, comme le robot de commandement) :
+/// cale pleine, il le rapporte à son foyer (la soute du camp), puis revient. Un dépannage : deux fois plus lent qu'un
+/// ingénieur.
+#[test]
+fn a_cart_mines_ore_slowly_and_brings_it_home() {
+    let (mut w, ark) = game();
+    let (bx, by) = (w.arks[0].bx, w.arks[0].by);
+    let d = dock(&w);
+    let c = crate::chariots::ark_carts(&w, ark)[0];
+    spot(&mut w, IRON_ORE, bx + 12, by);
+    let ore = stock(&w, d, IRON_ORE);
+    let id = w.unit_id(c) as i32;
+    order(&mut w, O_HARVEST, &[0, bx + 12, by, 1, id]);
+    assert!(matches!(w.units.cold[c].orders.first(), Some(&Order::Harvest { .. })), "le chariot accepte l'ordre");
+    // 20 minerais à 8 s chacun, plus le trajet : rien à la soute avant, tout après
+    let cap = crate::ameliorations::cart_cap(&w, c);
+    steps(&mut w, crate::chariots::CART_HARVEST_TICKS * (cap - 1));
+    assert_eq!(stock(&w, d, IRON_ORE), ore, "pas encore plein");
+    assert!(crate::drones::has(&w.units.cold[c].hold, IRON_ORE) > 0, "il extrait");
+    steps(&mut w, crate::chariots::CART_HARVEST_TICKS * 2 + 400);
+    assert!(stock(&w, d, IRON_ORE) >= ore + cap as u16, "rapporté à la soute du camp");
+    assert!(matches!(w.units.cold[c].orders.first(), Some(&Order::Harvest { .. })), "il y retourne");
 }

@@ -76,6 +76,8 @@ export class TranshAI extends SkirmishAI {
   arkEvadedAt = -1e9;
   /** Arche : dernier ordre d'ancrage (ark.ts) */
   arkAnchorAt = -1e9;
+  /** Depuis quand la file vide d'un atelier attend que les chantiers soient payés (`choose`), ou null. */
+  debtWait: number | null = null;
   /** Arche : déployée une fois à la place du plan (au départ, elle est déployée là où elle arrive : camp.ts) */
   arkSettled = false;
   /** Arche : déplacements de précision vers son stationnement avant l'ancrage */

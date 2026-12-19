@@ -686,8 +686,8 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                         // chenillard des Transhumants : il devient son module (voir transhumants.rs)
                         crate::transhumants::start_deploy(w, s);
                     } else if k == U_ARK {
-                        // Arche des Transhumants : elle se déploie en bâtiment, ou se replie (voir ancrage.rs)
-                        crate::ancrage::toggle(w, s);
+                        // Arche des Transhumants : elle se déploie en bâtiment (le repli : O_ARK_ANCHOR 0, voir ancrage.rs)
+                        crate::ancrage::deploy(w, s);
                     } else if k == U_QUEEN {
                         // Reine de la Souche : elle s'enracine ou se déracine (voir essaim.rs)
                         crate::essaim::toggle_root(w, s);

@@ -13,7 +13,7 @@ import { TILE, O } from "./clientConsts.ts";
 import { ownedUnitAt, spotAt } from "./clientSelection.ts";
 import { planUnder } from "./clientPlans.ts";
 import { planMoveCursor } from "./planMove.ts";
-import { harvestYield, isCollector, isHarvester } from "./harvest.ts";
+import { harvestYield, isCollector, isHarvester, isMiner } from "./harvest.ts";
 import { canRequest } from "./requests.ts";
 import { linkFailText, sourceMech, targetFits, type LinkEnd } from "./linkFail.ts";
 import { startDeploy, resetLine } from "./clientPlacement.ts";
@@ -120,8 +120,8 @@ export function arkTurretType(c: GameClient, k: number, kind: number): void {
   if (a.length) c.cmd(Ord.arkTurretType(a[0], k, kind));
   sfx.click();
 }
-/** « Déployer le camp » sur l'Arche sélectionnée : elle devient un bâtiment, son camp en file se redéploie ; de nouveau
- *  (`anchor` faux), le camp entier repart (les modules reliés à elle se replient et la suivent en file). */
+/** « Déployer » (`anchor` vrai) l'Arche sélectionnée : elle devient un bâtiment, son camp en file se redéploie ;
+ *  « Replier » (`anchor` faux) : le camp entier repart (les modules reliés à elle se replient et la suivent en file). */
 export function arkAnchor(c: GameClient, anchor: boolean): void {
   const a = arks(c);
   if (a.length) c.cmd(Ord.arkAnchor(a, anchor));
@@ -242,7 +242,7 @@ function cursorIntent(gc: GameClient, x: number, y: number): CursorKind {
     if (canPickup(gc, def.cls, tb.build) && holdersOf(gc, units).length) return "load";
     if (carts && (canHaul(def.cls, tb.build) || (def.key === "t_hold" && tb.build >= 65536))) return "load";
   }
-  if (!tb && harvestersOf(gc, units).length) {
+  if (!tb && minersOf(gc, units).length) {
     const s = spotAt(gc, Math.floor(g.x), Math.floor(g.z));
     if (s && harvestersFor(gc, units, s.kind).length) return "harvest";
   }
@@ -618,6 +618,11 @@ export function harvestersOf(c: GameClient, units: { id: number; kind: number }[
   return units.filter((u) => isHarvester(c.data!.units[u.kind])).map((u) => u.id);
 }
 
+/** Unités qui récoltent les gisements : commandant, ingénieurs, chariots de convoi (game/harvest.ts). */
+export function minersOf(c: GameClient, units: { id: number; kind: number }[]): number[] {
+  return units.filter((u) => isMiner(c.data!.units[u.kind])).map((u) => u.id);
+}
+
 /** Unités de `units` qui récoltent un gisement de `raw` (commandant : recette de fonderie recherchée ; ingénieurs : tout gisement). */
 function harvestersFor(c: GameClient, units: { id: number; kind: number }[], raw: number): number[] {
   const me = c.frame?.players[ui.me];
@@ -639,7 +644,7 @@ function harvestAt(c: GameClient, units: { id: number; kind: number; x: number; 
     }
     return false;
   };
-  if (!harvestersOf(c, units).length) return fail("Récolte : sélectionnez votre commandant, des ingénieurs ou des collecteurs");
+  if (!minersOf(c, units).length) return fail("Récolte : sélectionnez votre commandant, des ingénieurs, des collecteurs ou des chariots de convoi");
   if (!spot) return fail("Récolte : cliquez sur un gisement");
   const items = c.data!.items;
   const who = harvestersFor(c, units, spot.kind);
@@ -654,7 +659,8 @@ function harvestAt(c: GameClient, units: { id: number; kind: number; x: number; 
   c.scene?.addMarker(x, z, 0xff9a3c);
   const name = items[spot.kind]?.name.toLowerCase();
   const cmdr = commandersOf(c, units).find((id) => who.includes(id)) !== undefined;
-  const engs = who.length - (cmdr ? 1 : 0);
+  const carts = units.filter((u) => who.includes(u.id) && c.data!.units[u.kind].key === "t_cart").length;
+  const engs = who.length - (cmdr ? 1 : 0) - carts;
   const r = c.harvestRecipe(spot.kind);
   const collectors = who.filter((id) => units.some((u) => u.id === id && isCollector(c.data!.units[u.kind])));
   if (collectors.length === who.length) {
@@ -666,7 +672,9 @@ function harvestAt(c: GameClient, units: { id: number; kind: number; x: number; 
   pushMessage(
     cmdr && r >= 0
       ? `Récolte : ${name}, fondu en ${items[c.data!.recipes[r].output[0]]?.name.toLowerCase()} par le commandant${engs ? `, brut par ${engs > 1 ? `les ${engs} ingénieurs` : "l'ingénieur"}` : ""}`
-      : `Récolte : ${name} brut, dans la soute (ses drones la vident dans un dépôt)`,
+      : carts && !engs && !cmdr
+        ? `Récolte : ${name} brut, lentement (un dépannage) ; cale pleine, ${carts > 1 ? "les chariots le rapportent" : "le chariot le rapporte"} à la soute`
+        : `Récolte : ${name} brut, dans la soute (ses drones la vident dans un dépôt)`,
     "info",
   );
   sfx.confirm();
