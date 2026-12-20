@@ -393,7 +393,7 @@ function ownBuildingsInRect(c: GameClient, ax: number, ay: number, bx: number, b
     const w1 = f.buf[o + 1];
     if (((w1 >> 8) & 0xff) !== ui.me || (kind !== undefined && (w1 & 0xff) !== kind)) continue;
     const d = c.data.buildings[w1 & 0xff];
-    // hangars de la Cité : ils ne se sélectionnent pas (la Cité, unité, se prend dans le cadre)
+    // aire de pose de la Cité : elle ne se sélectionne pas (la Cité, unité, se prend dans le cadre)
     if (d.key === "cite_dock") continue;
     const dir = (w1 >> 16) & 3;
     const x = (f.buf[o + 2] & 0xffff) + (dir & 1 ? d.h : d.w) / 2;

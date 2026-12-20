@@ -355,7 +355,7 @@ function queueSlot(c: GameClient, slot: number, delta: number): void {
     sfx.error();
     return;
   }
-  // usine des Industriels (ou hangars des Anciens) : niveau d'usine exigé par l'unité, dock amiral (la fiche du
+  // usine des Industriels (ou hangars des Anciens) : niveau d'usine exigé par l'unité, chantier du vaisseau amiral (la fiche du
   // bâtiment donne son niveau)
   const lock = delta > 0 ? queueLock(u, ui.buildingInfo as { level?: number; legat?: { dockAmiral?: boolean } } | null) : null;
   if (lock) {
