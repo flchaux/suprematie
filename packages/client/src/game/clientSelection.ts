@@ -139,13 +139,21 @@ export function ownedUnitAt(c: GameClient, x: number, y: number, anyOwner = fals
   const top = { x: 0, y: 0 };
   const side = { x: 0, y: 0 };
   const right = new THREE.Vector3().setFromMatrixColumn(sc.camera.matrixWorld, 0);
+  // sol sous le curseur et bâtiment qui s'y trouve (hors quai de l'Arche déployée, qui est l'Arche elle-même)
+  const g = c.groundAt(x, y);
+  const under = g ? c.buildingAtTile(Math.floor(g.x), Math.floor(g.z)) : null;
+  const behind = under && c.data!.buildings[under.kind]?.key !== "ark_dock" ? g : null;
   for (const u of sc.entities.screen) {
     // une unité qu'on ne voit pas ne se clique pas : hors du dessin de cette image, ou cachée par le relief
     if (!u.visible || !u.drawn) continue;
     if (!anyOwner && u.owner !== ui.me) continue;
     const km = sc.entities.unitMeshes[u.kind];
     const h = Math.max(0.4, km?.height ?? 0.8);
-    const half = Math.max(0.35, (sc.entities.unitRadius(u.kind, u.id) * 2.3) / TILE / 2);
+    const r = sc.entities.unitRadius(u.kind, u.id) / TILE;
+    // grande unité (l'Arche…) : sa silhouette couvre les bâtiments derrière elle ; un clic dont le sol tombe sur un
+    // bâtiment hors de son emprise va au bâtiment
+    if (behind && r >= 1 && Math.hypot(behind.x - u.x, behind.z - u.z) > r) continue;
+    const half = Math.max(0.35, (r * 2.3) / 2);
     if (!sc.project(u.x, u.y, u.z, foot) || !sc.project(u.x, u.y + h, u.z, top)) continue;
     sc.project(u.x + right.x * half, u.y + h / 2, u.z + right.z * half, side);
     const mid = { x: (foot.x + top.x) / 2, y: (foot.y + top.y) / 2 };

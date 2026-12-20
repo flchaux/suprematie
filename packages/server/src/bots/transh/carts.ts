@@ -24,9 +24,13 @@ export function cartsThink(ai: TranshAI, out: Cmd[]): void {
   // foyer de chaque chariot : celui que donne la simulation (fiche du chariot). Après un repli, un chariot sans soute
   // s'attelle de lui-même à la soute déployée la plus proche (souvent celle du campement) : le croire encore attelé à
   // son avant-poste l'enverrait en navette de sa soute à elle-même, et le minerai s'entasserait à l'avant-poste.
+  // navette en cours de chaque chariot : un chariot sans ordre en prend une de lui-même (chantier, foreuse isolée…,
+  // `chariots::supply`) ; celle d'un chariot d'avant-poste qui ne va pas à la soute du campement n'est pas la nôtre
+  const target = new Map<number, number>();
   for (const c of carts) {
-    const j = ai.ctx.sim.infoUnit(c.id) as { home?: number } | null;
+    const j = ai.ctx.sim.infoUnit(c.id) as { home?: number; haul?: number } | null;
     if (j?.home && (ai.ix.bref.has(j.home) || ai.unitById(j.home))) ai.cartHome.set(c.id, j.home);
+    target.set(c.id, j?.haul ?? 0);
   }
   // à défaut (fiche sans foyer) : relevé quand il sort, à côté de la soute qui l'attelle
   for (const c of carts) {
@@ -59,7 +63,7 @@ export function cartsThink(ai: TranshAI, out: Cmd[]): void {
   // navettes : de la soute de l'avant-poste à celle du campement
   const idle = carts.filter((c) => {
     const h = ai.cartHome.get(c.id);
-    return h !== undefined && h !== coreHold && homes.includes(h) && (c.order !== ORDER_HAUL || c.nOrders === 0);
+    return h !== undefined && h !== coreHold && homes.includes(h) && (c.order !== ORDER_HAUL || c.nOrders === 0 || target.get(c.id) !== coreHold);
   });
   if (idle.length) out.push(haul(idle.map((c) => c.id), coreHold, true));
 }

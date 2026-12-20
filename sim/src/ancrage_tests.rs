@@ -396,7 +396,7 @@ fn crawlers_come_from_the_ark_and_combat_units_from_the_land_factory() {
 }
 
 /// Les chariots de l'Arche déployée font la navette avec sa soute de camp : le minerai d'une foreuse lointaine y
-/// arrive, le combustible d'un générateur lointain en part.
+/// arrive ; le combustible d'un générateur lointain en part (le chariot sans ordre s'en charge de lui-même).
 #[test]
 fn ark_carts_haul_into_the_deployed_ark() {
     let (mut w, ark) = game();
@@ -413,16 +413,14 @@ fn ark_carts_haul_into_the_deployed_ark() {
     steps(&mut w, 3000);
     assert!(stock(&w, dock(&w), IRON_ORE) > 0, "minerai livré à la soute du camp");
     // et elle ravitaille, depuis la soute du camp, un générateur nomade lointain
-    build(&mut w, ark, B_T_GENERATOR, bx, by - 6);
-    // (le chariot finit sa navette, puis livre le chantier hors du camp de lui-même)
-    order(&mut w, O_STOP, &[1, id]);
-    steps(&mut w, grow_ticks(B_T_GENERATOR) + 1500);
-    let g = buildings(&w, B_T_GENERATOR)[0];
-    assert!(w.buildings[g].complete() && w.buildings[g].fuel == 0);
     let fuel = stock(&w, dock(&w), HYDROCARBON);
-    let r = w.building_ref(g) as i32;
-    order(&mut w, O_HAUL, &[0, r, 1, id]);
-    steps(&mut w, 1500);
+    build(&mut w, ark, B_T_GENERATOR, bx, by - 6);
+    // (le chariot finit sa navette ; sans ordre, il livre le chantier hors du camp, puis porte au générateur son
+    // combustible, de lui-même)
+    order(&mut w, O_STOP, &[1, id]);
+    steps(&mut w, grow_ticks(B_T_GENERATOR) + 3000);
+    let g = buildings(&w, B_T_GENERATOR)[0];
+    assert!(w.buildings[g].complete());
     assert!(w.buildings[g].fuel > 0 && stock(&w, dock(&w), HYDROCARBON) < fuel, "combustible pris dans la soute du camp");
 }
 
@@ -523,4 +521,44 @@ fn a_cart_mines_ore_slowly_and_brings_it_home() {
     steps(&mut w, crate::chariots::CART_HARVEST_TICKS * 2 + 400);
     assert!(stock(&w, d, IRON_ORE) >= ore + cap as u16, "rapporté à la soute du camp");
     assert!(matches!(w.units.cold[c].orders.first(), Some(&Order::Harvest { .. })), "il y retourne");
+}
+
+/// Un chariot sans ordre cherche la mission la plus utile : la foreuse hors du camp que rien ne sert d'abord (avant un
+/// fabricant plus proche), jamais celle qu'un autre chariot sert déjà ; il en rapporte le minerai à la soute du camp.
+#[test]
+fn an_idle_cart_takes_the_drill_no_cart_serves() {
+    let (mut w, ark) = game();
+    let (bx, by) = (w.arks[0].bx, w.arks[0].by);
+    let d = dock(&w);
+    let carts = crate::chariots::ark_carts(&w, ark);
+    assert!(!carts.is_empty(), "l'Arche a un chariot");
+    for &c in &carts[1..] {
+        w.units.alive[c] = false;
+    }
+    let c = carts[0];
+    let place = |w: &mut World, kind: u16, x: i32, y: i32| {
+        let b = crate::buildings::place_building(w, 0, kind, x, y, 0).expect("pose");
+        crate::buildings::complete_building(w, b);
+        b
+    };
+    // une foreuse déjà servie (un autre chariot y fait la navette), une libre plus loin, un fabricant plus près
+    spot(&mut w, IRON_ORE, bx - 14, by);
+    spot(&mut w, COPPER_ORE, bx + 20, by);
+    let taken = place(&mut w, B_T_DRILL, bx - 14, by);
+    let free = place(&mut w, B_T_DRILL, bx + 20, by);
+    let f = place(&mut w, B_T_FURNACE, bx + 10, by + 10);
+    w.buildings[f].out = 4;
+    w.buildings[f].recipe = RECIPES.iter().position(|r| r.key == "iron_plate").unwrap() as u8;
+    w.buildings[taken].out = 5;
+    w.buildings[free].out = 5;
+    let o = crate::chariots::spawn_cart(&mut w, crate::drones::Store::U(ark)).expect("second chariot");
+    w.units.cold[o].orders.clear();
+    let site = w.building_ref(taken);
+    w.units.cold[o].orders.push(Order::Haul { site, feed: false });
+    w.units.cold[c].orders.clear();
+    steps(&mut w, 21);
+    assert!(matches!(w.units.cold[c].orders.first(), Some(&Order::Haul { site, feed: false }) if site == w.building_ref(free)), "la foreuse libre, pas la servie ni le fabricant : {:?}", w.units.cold[c].orders.first());
+    let copper = stock(&w, d, COPPER_ORE);
+    steps(&mut w, 1200);
+    assert!(stock(&w, d, COPPER_ORE) > copper, "le minerai arrive à la soute du camp");
 }
