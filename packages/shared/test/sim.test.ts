@@ -32,6 +32,8 @@ describe("données", () => {
     expect(data.buildings.filter((b) => b.race === 1).length).toBe(23);
     expect(data.buildings.filter((b) => b.race === 2).length).toBe(12);
     expect(data.buildings.filter((b) => b.race === 3).map((b) => b.key)).toEqual(["cite_dock", "l_anneaux", "l_forge"]);
+    // une seule arme est le drone des Anciens (data::W_DRONE), dessinée à part par le client
+    expect(data.weapons.flatMap((w, i) => (w.drone ? [i] : []))).toEqual([177]);
     expect(data.techs.length).toBe(172);
     expect(data.techs.filter((t) => t.race === 3).length).toBe(21);
     expect(data.techs.filter((t) => !t.race).length).toBe(62);

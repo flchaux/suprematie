@@ -13,6 +13,7 @@ import { SURFACE_STYLE } from "../marksData.ts";
 import { parseCond, type BuiltModel } from "../../models/generator.ts";
 import { muzzlesOf, mountsOf, weaponSlot } from "../muzzles.ts";
 import { SPIDER_MUZZLE } from "../../../../../assets/models/experimentales/spider.ts";
+import { DRONE_P, dronePoint, droneSeed } from "../dronePath.ts";
 import { TILE, sendInstances, tmpC, tmpM, tmpQ, tmpS, tmpV, tmpV2, type FrameCtx } from "./common.ts";
 
 /** Modèle d'une sorte d'unité ou de bâtiment, tel que les rayons le lisent (KindMesh, ou le stand de tir du visualiseur). */
@@ -293,6 +294,10 @@ export function drawProjectiles(e: ProjHost, ctx: ProjCtx): void {
     // départ et arrivée : une case au-dessus du sol, ou à l'altitude de l'avion qui tire ou qui est visé
     const ya = Number.isNaN(sy) ? shotEndY(gy0, water, h0) : sy;
     const yb = shotEndY(gy1, water, h1);
+    if (special === 0 && w?.drone) {
+      np = drawDrone(e, np, sx, ya, sz, x1, yb, z1, tt, buf[o], buf[o + 1], f.tick - (buf[o + 4] & 0xffff), simT);
+      continue;
+    }
     let y = ya + (yb - ya) * tt + Math.sin(Math.PI * tt) * arc;
     let vy = yb - ya + Math.PI * Math.cos(Math.PI * tt) * arc;
     if (tac) {
@@ -440,6 +445,51 @@ function beamTube(e: ProjMeshes, n: number, ax: number, ay: number, az: number, 
   e.beamGlow.setMatrixAt(n, tmpM);
   e.beamGlow.setColorAt(n, tmpC.setRGB(gr, gg, gb));
   return n + 1;
+}
+
+/** Lueur jaune des drones des Anciens : cœur, halo et traînée. */
+const DRONE_CORE = 0xfff27a;
+const DRONE_HALO = 0xffc61a;
+/** Points de la traînée d'un drone, et écart entre deux points (fraction de la course). */
+const DRONE_TRAIL = 6;
+const DRONE_TRAIL_STEP = 0.018;
+
+/**
+ * Un drone des Anciens en vol : lueur jaune vive orientée selon sa course, halo qui palpite, et une traînée de lueurs
+ * de plus en plus pâles sur les points qu'il vient de passer, qui montre sa course sinueuse. Renvoie le nouveau
+ * compte de lueurs. (ox, oz) : départ du tir dans la simulation (1/256 de case), `fired` : tick du tir.
+ */
+function drawDrone(e: ProjMeshes, np: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number, t: number, ox: number, oz: number, fired: number, simT: number): number {
+  // graine : point de départ de la simulation et tick du tir (la bouche, elle, tourne avec la cible)
+  const seed = droneSeed(ox, oz, fired);
+  // direction : d'un point un peu avant à un point un peu après
+  const t0 = Math.max(0, t - 0.01);
+  const t1 = Math.min(1, t + 0.01);
+  dronePoint(t1, ax, ay, az, bx, by, bz, seed);
+  const fx = DRONE_P[0];
+  const fy = DRONE_P[1];
+  const fz = DRONE_P[2];
+  dronePoint(t0, ax, ay, az, bx, by, bz, seed);
+  tmpV.set(fx - DRONE_P[0], fy - DRONE_P[1], fz - DRONE_P[2]);
+  if (tmpV.lengthSq() < 1e-8) tmpV.set(bx - ax, by - ay, bz - az);
+  if (tmpV.lengthSq() < 1e-8) tmpV.set(0, 0, 1);
+  tmpQ.setFromUnitVectors(Z_AXIS, tmpV.normalize());
+  dronePoint(t, ax, ay, az, bx, by, bz, seed);
+  const x = DRONE_P[0];
+  const y = DRONE_P[1];
+  const z = DRONE_P[2];
+  const pulse = 0.85 + 0.15 * Math.sin(simT * 23 + (seed & 0xff));
+  np = glow(e, np, x, y, z, 0.13, 0.13, 0.3, 0xffffff, 3.2);
+  np = glow(e, np, x, y, z, 0.2 * pulse, 0.2 * pulse, 0.38, DRONE_CORE, 3);
+  np = glow(e, np, x, y, z, 0.62 * pulse, 0.62 * pulse, 0.75, DRONE_HALO, 0.75);
+  for (let k = 1; k <= DRONE_TRAIL; k++) {
+    const tk = t - k * DRONE_TRAIL_STEP;
+    if (tk <= 0) break;
+    dronePoint(tk, ax, ay, az, bx, by, bz, seed);
+    const fade = 1 - k / (DRONE_TRAIL + 1);
+    np = glow(e, np, DRONE_P[0], DRONE_P[1], DRONE_P[2], 0.15 * fade, 0.15 * fade, 0.15 * fade, DRONE_HALO, 1.6 * fade);
+  }
+  return np;
 }
 
 /** Une lueur (ellipsoïde additif d'axe la course courante, tmpQ) ; renvoie le nouveau compte. */

@@ -179,7 +179,7 @@ const anneaux: Model = {
 
 /**
  * Forge à drones des Anciens : dalle hexagonale polie, rotonde vitrée où les drones sont assemblés, et au-dessus un
- * anneau de lancement porté par trois bras ; six drones prêts (petits fuseaux lumineux) attendent sur leurs berceaux
+ * anneau de lancement porté par trois bras ; six drones prêts (petits fuseaux jaunes lumineux) attendent sur leurs berceaux
  * autour de l'anneau.
  */
 const forge: Model = {
@@ -203,7 +203,7 @@ const forge: Model = {
     { shape: "sphere", radius: 0.12, detail: 1, pos: [0, 1.3, 0], color: "glow" },
     // six drones sur leurs berceaux, autour de l'anneau
     autour({ shape: "box", size: [0.1, 0.03, 0.16], pos: [0, 1.53, 0.72], color: "steel", fine: true }, 6, 30),
-    autour({ shape: "sphere", radius: 0.05, detail: 1, pos: [0, 1.6, 0.72], scale: [0.7, 0.6, 1.8], color: "glow" }, 6, 30),
+    autour({ shape: "sphere", radius: 0.05, detail: 1, pos: [0, 1.6, 0.72], scale: [0.7, 0.6, 1.8], color: "amber" }, 6, 30),
   ],
 };
 
