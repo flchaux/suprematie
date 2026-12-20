@@ -138,6 +138,11 @@ export function arkBoost(c: GameClient): void {
   sfx.confirm();
 }
 /** File de l'atelier embarqué de l'Arche sélectionnée. */
+/** Recette de l'Arche déployée (fonderie ou assembleur ; RECIPE_NONE : rien), ordre de recette à son bâtiment. */
+export function arkCraft(c: GameClient, dockRef: number, recipe: number): void {
+  if (dockRef) c.cmd(Ord.setRecipe(dockRef, recipe));
+  sfx.click();
+}
 export function arkQueue(c: GameClient, kind: number, delta: number): void {
   const a = arks(c);
   if (a.length) c.cmd(Ord.arkQueue(a[0], kind, delta));

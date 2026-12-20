@@ -95,7 +95,9 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   `bank`, à la fin ; voir legataires/energie.rs) ; l'Équilibre dans une sauvegarde plus ancienne.
 /// - 47 : Anciens : drones (`Cite::drone_work`, `drone_hold` ; `UnitCold::rack`, à la fin ; voir
 ///   legataires/munitions.rs) ; aucun drone en fabrication ni à bord dans une sauvegarde plus ancienne.
-pub const VERSION: u32 = 47;
+/// - 48 : Transhumants : fabrication de l'Arche déployée (`Ark::craft`, à la fin ; voir ancrage::craft) ; aucune
+///   dans une sauvegarde plus ancienne.
+pub const VERSION: u32 = 48;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])

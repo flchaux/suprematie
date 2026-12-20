@@ -10,7 +10,7 @@
 // - Les pisteurs découvrent la carte : chaque case de vision découverte rapporte des relevés (recherche,
 //   améliorations). Ils vont aux cases que nos unités n'ont pas encore vues, loin des menaces.
 import type { BotUnit, Cmd } from "@supreme/shared";
-import { ANCHOR, Layer, arkAnchor, arkQueue, arkTurrets, move } from "@supreme/shared";
+import { ANCHOR, Layer, arkAnchor, arkTurrets, move } from "@supreme/shared";
 import { TILE, dist2, unitsNear } from "../util.ts";
 import { T } from "../intel.ts";
 import { commander } from "../commander.ts";
@@ -26,8 +26,6 @@ export function arkThink(ai: TranshAI, out: Cmd[]): void {
   if (!ark) return;
   const camp = ai.camp;
   const info = ai.arkInfo();
-  rescueGenerator(ai, ark.id, out);
-  rescueWorkshop(ai, ark.id, out);
   // une force écrasante approche : l'Arche, lente, part avant qu'elle n'arrive
   if (evade(ai, ark, out)) return;
   // en danger : à l'abri (comme le commandant des Industriels), sauf déployée : elle tient sa place
@@ -142,28 +140,6 @@ function evade(ai: TranshAI, ark: BotUnit, out: Cmd[]): boolean {
   ai.arkEvadedAt = ai.tick;
   ai.cmdMoved = ai.tick;
   return true;
-}
-
-/** Plus aucun générateur, ni déployé ni replié : l'Arche en route en fabrique le chenillard (déployée, elle le pose
- *  comme les autres modules), une demande toutes les deux minutes au plus. */
-function rescueGenerator(ai: TranshAI, ark: number, out: Cmd[]): void {
-  if (!ai.camp || ai.migrating() || ai.arkInfo()?.anchor === ANCHOR.ANCHORED || ai.tick < 3 * MIN || ai.tick - ai.arkGenAsked < 2 * MIN) return;
-  if (ai.buildingsOf("t_generator").length > 0 || ai.unitsOf("ch_generator").length > 0) return;
-  out.push(arkQueue(ark, ai.ids.u.ch_generator, 1));
-  ai.arkGenAsked = ai.tick;
-  ai.log("Arche : chenillard générateur de secours");
-}
-
-/** Plus aucun atelier, ni déployé ni replié (campement détruit) : l'Arche en refait un, une demande toutes les trois
- *  minutes au plus, après le générateur (sans courant, l'atelier ne sert à rien) ; il se paie dans les réserves à
- *  30 cases, comme à l'atelier. */
-function rescueWorkshop(ai: TranshAI, ark: number, out: Cmd[]): void {
-  if (!ai.camp || ai.migrating() || ai.arkInfo()?.anchor === ANCHOR.ANCHORED || ai.tick < 5 * MIN || ai.tick - ai.arkShopAsked < 3 * MIN) return;
-  if (ai.buildingsOf("t_workshop").length > 0 || ai.unitsOf("ch_workshop").length > 0) return;
-  if (!ai.buildingsOf("t_generator").length && !ai.unitsOf("ch_generator").length) return;
-  out.push(arkQueue(ark, ai.ids.u.ch_workshop, 1));
-  ai.arkShopAsked = ai.tick;
-  ai.log("Arche : chenillard atelier");
 }
 
 /** Éclaireurs : les premiers pisteurs, autant que la personnalité en veut (les autres se battent dans les pelotons). */

@@ -75,7 +75,7 @@ pub(super) fn tick_extractor(w: &mut World, b: usize) {
     let mult = w.players[owner].res_mult as u32;
     // pureté du gisement : 50 % (impur), 100 % ou 200 % (pur)
     let purity = purity_of(&w.buildings[b]);
-    // foreuse nomade des Transhumants : six fois plus vite sur un gisement neuf (DRILL_FRESH), moins l'usure du gisement
+    // foreuse nomade des Transhumants : neuf fois plus vite sur un gisement neuf (DRILL_FRESH), moins l'usure du gisement
     let nomad = if w.buildings[b].kind == B_T_DRILL { crate::transhumants::drill_speed(w, b) } else { 1000 };
     let k = if well == 1000 { nomad } else { nomad * well / 1000 };
     let bb = &mut w.buildings[b];

@@ -999,8 +999,10 @@ pub struct Ark {
     pub shop: crate::ancrage::Ref,
     pub aboard: crate::ancrage::Ref,
     pub gen_at: u32,
+    /// fabrication de l'Arche déployée, fonderie ou assembleur (voir ancrage::craft) : recette + 1 (0 : aucune)
+    pub craft: u8,
 }
-crate::ser_struct!(Ark { unit, out, hold, ax, ay, rest, turrets, queue, prog, paid, boost_until, boost_ready, dock; since 11: kit, cars, trail; since 13: tow; since 42: anchor, anchor_end, bx, by, shop, aboard, gen_at });
+crate::ser_struct!(Ark { unit, out, hold, ax, ay, rest, turrets, queue, prog, paid, boost_until, boost_ready, dock; since 11: kit, cars, trail; since 13: tow; since 42: anchor, anchor_end, bx, by, shop, aboard, gen_at; since 48: craft });
 
 /// Indice de l'état de l'Arche `s` dans World::arks.
 pub fn ark_of(w: &World, s: usize) -> Option<usize> {
@@ -1118,6 +1120,7 @@ fn update_ark(w: &mut World, i: usize, s: usize) {
     crate::convoi::update(w, i, s);
     update_turrets(w, i, s, left);
     update_dock(w, i);
+    crate::ancrage::craft(w, i);
     if carried {
         return;
     }
@@ -1383,7 +1386,9 @@ fn workshop_ok(w: &World, p: u8, kind: u16) -> bool {
 pub fn workshop_queue(w: &mut World, s: usize, kind: i32, delta: i32) {
     let Some(i) = ark_of(w, s) else { return };
     let p = w.units.owner[s];
-    if !(0..UNITS.len() as i32).contains(&kind) || (delta > 0 && !has(w.units.cold[s].mods, M_WORKSHOP) && !crate::ancrage::is_crawler(kind as u16)) {
+    // l'Arche ne fabrique pas de chenillards (20 décembre 2026 : seuls les ateliers les font) ; ses unités de combat
+    // demandent l'atelier embarqué
+    if !(0..UNITS.len() as i32).contains(&kind) || (delta > 0 && (!has(w.units.cold[s].mods, M_WORKSHOP) || crate::ancrage::is_crawler(kind as u16))) {
         return;
     }
     let kind = kind as u16;
@@ -1412,11 +1417,12 @@ pub fn workshop_queue(w: &mut World, s: usize, kind: i32, delta: i32) {
     }
 }
 
-/// Vitesse (% d'un atelier) à laquelle l'Arche `s` fabrique `kind` : un chenillard à pleine vitesse (c'est son
-/// atelier) ; le reste à WORKSHOP_PCT avec l'atelier embarqué en service ; 0 : pas maintenant.
+/// Vitesse (% d'un atelier) à laquelle l'Arche `s` fabrique `kind` : WORKSHOP_PCT avec l'atelier embarqué en service ;
+/// 0 : pas maintenant, ou jamais (un chenillard : seuls les ateliers les font ; une file d'avant le 20 décembre 2026 en
+/// a peut-être encore).
 fn workshop_pct(w: &World, _i: usize, s: usize, kind: u16) -> u32 {
     if crate::ancrage::is_crawler(kind) {
-        100
+        0
     } else if workshop_aboard(w, s) {
         WORKSHOP_PCT
     } else {

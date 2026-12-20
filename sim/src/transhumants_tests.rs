@@ -266,22 +266,22 @@ fn a_cart_leaves_what_the_hold_keeps_for_the_workshops() {
     let a = put(&mut w, B_T_ASSEMBLER, x + 24, y + 20, rec("gear"));
     let c = cart(&mut w, h);
     haul(&mut w, c, a, false);
-    // l'Arche attend une soute (16 plaques, 4 engrenages) qu'elle ne peut pas lancer : plus de place pour une unité
+    // l'Arche attend un pisteur (20 plaques, 6 engrenages) qu'elle ne peut pas lancer : plus de place pour une unité
     let ark = all(&w, U_ARK)[0];
     let i = crate::ameliorations::ark_of(&w, ark).unwrap();
-    w.arks[i].queue = vec![(U_CH_HOLD, 1)];
+    w.arks[i].queue = vec![(U_TRACKER, 1)];
     w.players[0].unit_count = UNIT_CAP;
-    stock(&mut w, h, IRON_PLATE, 16);
+    stock(&mut w, h, IRON_PLATE, 20);
     for _ in 0..1800 {
         w.step(&[]);
         assert_eq!(crate::drones::total(&w.units.cold[c].hold), 0, "les plaques gardées restent");
     }
-    assert_eq!(has(&w, h, IRON_PLATE), 16);
-    // dix de plus : elles partent, pas les seize gardées
+    assert_eq!(has(&w, h, IRON_PLATE), 20);
+    // dix de plus : elles partent, pas les vingt gardées
     stock(&mut w, h, IRON_PLATE, 10);
     for _ in 0..2400 {
         w.step(&[]);
-        assert!(has(&w, h, IRON_PLATE) >= 16);
+        assert!(has(&w, h, IRON_PLATE) >= 20);
     }
     assert!(w.players[0].produced[GEAR as usize] > 0, "l'assembleur a reçu le surplus");
 }
@@ -694,21 +694,14 @@ fn exploring_gives_one_releve_for_four_cells() {
 
 // ---------- Arche ----------
 
-/// L'Arche fabrique tous les chenillards, à pleine vitesse, sans atelier embarqué ni recherche.
+/// L'Arche ne fabrique pas de chenillards (20 décembre 2026 : les ateliers seuls), ni déployée ni en route.
 #[test]
-fn the_ark_makes_crawlers_at_full_speed() {
+fn the_ark_makes_no_crawlers() {
     let (mut w, _, _) = base();
     let ark = all(&w, U_ARK)[0];
     let id = w.unit_id(ark) as i32;
     let i = crate::ameliorations::ark_of(&w, ark).unwrap();
     order(&mut w, O_ARK_QUEUE, &[id, U_CH_GENERATOR as i32, 1]);
-    assert_eq!(w.arks[i].queue, vec![(U_CH_GENERATOR, 1)]);
-    for &(it, n) in udef(U_CH_GENERATOR).cost {
-        crate::drones::put(&mut w.units.cold[ark].hold, it, n);
-    }
-    let gens = all(&w, U_CH_GENERATOR).len();
-    steps(&mut w, factory_ticks(U_CH_GENERATOR) + 60);
-    assert_eq!(all(&w, U_CH_GENERATOR).len(), gens + 1);
     assert!(w.arks[i].queue.is_empty());
 }
 

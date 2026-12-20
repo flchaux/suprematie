@@ -419,7 +419,7 @@ pub extern "C" fn reach_stock(n_words: u32) -> *const u8 {
     set_out_i32(&v)
 }
 
-/// Aperçu de pose d'une file (voir buildings::can_place_line ; module des Transhumants : transhumants::build_ok).
+/// Aperçu de pose d'une file (voir transhumants::preview_line).
 /// Tampon d'entrée (i32) : [joueur, type, puis (x, y, dir)…] ; renvoie 1 ou 0 par emplacement.
 #[no_mangle]
 pub extern "C" fn can_place_line(n_words: u32) -> *const u8 {
@@ -430,11 +430,7 @@ pub extern "C" fn can_place_line(n_words: u32) -> *const u8 {
                 return Vec::new();
             }
             let cells: Vec<(i32, i32, u8)> = a[2..].chunks_exact(3).map(|c| (c[0], c[1], c[2] as u8)).collect();
-            // module des Transhumants : posé depuis une Arche déployée (portée, règle du camp)
-            if data::bdef(a[1] as u16).race == data::RACE_TRANSH {
-                return cells.iter().map(|&(x, y, d)| crate::transhumants::build_ok(w, a[0] as u8, a[1] as u16, x, y, d & 3) as i32).collect();
-            }
-            buildings::can_place_line(w, a[0] as u8, a[1] as u16, &cells).into_iter().map(|b| b as i32).collect()
+            crate::transhumants::preview_line(w, a[0] as u8, a[1] as u16, &cells).into_iter().map(|b| b as i32).collect()
         },
         Vec::new(),
     );
