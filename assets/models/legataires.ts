@@ -50,7 +50,7 @@ function facade(r: number, y: number, h: number, z: number, count: number, etage
 const COEUR_R = 1;
 const COEUR_Y = 0.42;
 /** Branches : longueur entre le bord du cœur et celui de la dalle du bout, largeur, hauteur du tablier. */
-const BRANCHE_L = 1.05;
+const BRANCHE_L = 0.85;
 const BRANCHE_W = 0.26;
 const BRANCHE_Y = 0.36;
 /** Dalles du bout des branches : rayon, hauteur du dessus, distance de leur centre au centre de la Cité. */
@@ -129,7 +129,7 @@ const AIGUILLES: [number, number, number][] = [30, 150, 270].map((a) => [AIGUILL
  * s'il est bâti sur cette dalle (pivot « si:dallek_h », « _d » ou « _s », voir `slotKey` et le tampon de rendu,
  * CITE_VIEW_FLAG de packages/shared/src/render.ts).
  */
-const EXT_L = 0.7;
+const EXT_L = 0.55;
 const EXT_R = 0.5;
 const STAGES = 36;
 /** Angle (degrés autour de l'axe) des grandes branches, dans l'ordre des stades d'un cercle. */
@@ -346,7 +346,7 @@ function passerelle(from: number, to: number, w: number): Part[] {
     { shape: "box", size: [0.006, 0.03, l + 0.14], pos: [-e - 0.001, BRANCHE_Y - 0.03, mi], color: "vitre", fine: true },
     { shape: "cylinder", sides: 6, radius: 0.038, radiusTop: 0.028, height: BRANCHE_Y - 0.11, pos: [0, (BRANCHE_Y - 0.11) / 2, mi], color: "steel" },
   ];
-  if (l > 1) parts.push(...pavillon(mi - l * 0.22, 1), ...pavillon(mi + l * 0.22, -1));
+  if (l > 0.8) parts.push(...pavillon(mi - l * 0.22, 1), ...pavillon(mi + l * 0.22, -1));
   return parts;
 }
 
