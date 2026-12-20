@@ -29,6 +29,7 @@ pub mod collecte;
 pub mod croissance;
 pub mod energie;
 pub mod lien;
+pub mod munitions;
 pub mod orbite;
 pub mod pouvoirs;
 pub mod recherche;
@@ -123,8 +124,8 @@ pub struct Cite {
     pub surge_left: u16,
     /// bulle en voile
     pub veil: bool,
-    /// aiguilles rangées
-    pub needles: u16,
+    /// drones rangés (munitions.rs)
+    pub drones: u16,
     /// satellite de veille (orbite.rs) : point veillé, ticks de veille restants, recharge
     pub sat_x: i32,
     pub sat_y: i32,
@@ -132,8 +133,11 @@ pub struct Cite {
     pub sat_cd: u16,
     /// frappe orbitale : recharge
     pub strike_cd: u16,
+    /// drones : fabrication du suivant (points, sur munitions::DRONE_WORK), drones retenus
+    pub drone_work: u16,
+    pub drone_hold: bool,
 }
-crate::ser_struct!(Cite { unit, dock, bx, by; since 45: phase, timer; since 46: cursors, mode, fire_cut, prod_cut, got, dem, bank, relics, grow, placed, arts, surge_cd, surge_left, veil, needles, sat_x, sat_y, sat_left, sat_cd, strike_cd });
+crate::ser_struct!(Cite { unit, dock, bx, by; since 45: phase, timer; since 46: cursors, mode, fire_cut, prod_cut, got, dem, bank, relics, grow, placed, arts, surge_cd, surge_left, veil, drones, sat_x, sat_y, sat_left, sat_cd, strike_cd; since 47: drone_work, drone_hold });
 
 /// Joueur de la race.
 #[inline]
@@ -572,9 +576,11 @@ pub fn update(w: &mut World) {
         }
         flight(w, k, s);
         pouvoirs::tick(w, k, s);
+        munitions::tick(w, k, s);
         orbite::tick(w, k);
         if w.tick.is_multiple_of(20) {
             pouvoirs::second(w, k, s);
+            munitions::second(w, k, s);
             energie::second(w, k, s);
             croissance::second(w, k, s);
             artefacts::second(w, k, s);
@@ -598,9 +604,10 @@ pub fn hash_into(w: &World, h: &mut crate::ser::Hasher) {
         h.add((c.bx as u32 as u64) | (c.by as u32 as u64) << 32 | (c.phase as u64) << 40 | (c.timer as u64) << 48);
         h.add(c.cursors.iter().fold(c.mode as u64, |a, &v| a << 11 ^ v as u64) ^ (c.fire_cut as u64) << 40 ^ (c.prod_cut as u64) << 52);
         h.add(c.bank as u32 as u64 | (c.relics as u64) << 32 | (c.grow as u64) << 40 | (c.placed as u64) << 41);
-        h.add(c.surge_cd as u64 | (c.surge_left as u64) << 16 | (c.needles as u64) << 32 | (c.veil as u64) << 48);
+        h.add(c.surge_cd as u64 | (c.surge_left as u64) << 16 | (c.drones as u64) << 32 | (c.veil as u64) << 48);
         h.add(c.sat_x as u32 as u64 | (c.sat_y as u32 as u64) << 32);
         h.add(c.sat_left as u64 | (c.sat_cd as u64) << 16 | (c.strike_cd as u64) << 32);
+        h.add(c.drone_work as u64 | (c.drone_hold as u64) << 16);
         for a in &c.arts {
             h.add(a.x as u32 as u64 | (a.y as u32 as u64) << 24 | (a.state as u64) << 48 | (a.dig as u64) << 50);
         }
@@ -623,7 +630,7 @@ pub fn info(w: &World, s: usize) -> String {
     let list = |v: &[i32]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",");
     let cur = energie::cursors(&c).map(|x| x as i32);
     format!(
-        "{{\"masse\":{},\"energie\":{},\"capMasse\":{},\"capEnergie\":{},\"core\":{},\"landed\":{},\"phase\":{},\"left\":{},\"flyE\":{},\"stage\":{},\"debit\":{},\"cursors\":[{}],\"mode\":{},\"got\":[{}],\"dem\":[{}],\"bank\":{},\"relics\":{},\"lien\":{},\"labs\":{},\"grow\":{},\"stages\":{},\"surgeCd\":{},\"surgeLeft\":{},\"veil\":{},\"needles\":{},\"needleCap\":{},\"water\":{},\"revealed\":{},\"satCd\":{},\"satLeft\":{},\"strikeCd\":{}}}",
+        "{{\"masse\":{},\"energie\":{},\"capMasse\":{},\"capEnergie\":{},\"core\":{},\"landed\":{},\"phase\":{},\"left\":{},\"flyE\":{},\"stage\":{},\"debit\":{},\"cursors\":[{}],\"mode\":{},\"got\":[{}],\"dem\":[{}],\"bank\":{},\"relics\":{},\"lien\":{},\"labs\":{},\"grow\":{},\"stages\":{},\"surgeCd\":{},\"surgeLeft\":{},\"veil\":{},\"drones\":{},\"droneCap\":{},\"droneWork\":{},\"droneRate\":{},\"droneHold\":{},\"forges\":{},\"water\":{},\"revealed\":{},\"satCd\":{},\"satLeft\":{},\"strikeCd\":{}}}",
         pl.purse[MASSE as usize],
         pl.purse[ENERGIE as usize],
         cap(w, p, MASSE),
@@ -648,8 +655,12 @@ pub fn info(w: &World, s: usize) -> String {
         c.surge_cd,
         c.surge_left,
         c.veil,
-        c.needles,
-        pouvoirs::needle_cap(w, s),
+        c.drones,
+        munitions::cap(w, s),
+        c.drone_work,
+        munitions::rate(w, p),
+        c.drone_hold,
+        munitions::forges(w, p),
         pouvoirs::on_water(w, s),
         w.units.cold[s].reveal,
         c.sat_cd,
@@ -670,7 +681,7 @@ pub fn order(w: &mut World, s: usize, a: i32, args: [i32; 4]) {
         cite_added(w, s);
     }
     let Some(i) = cite_of(w, s) else { return };
-    if pouvoirs::order(w, i, s, a, args) || orbite::order(w, i, s, a, args) {
+    if pouvoirs::order(w, i, s, a, args) || orbite::order(w, i, s, a, args) || munitions::order(w, i, s, a, args) {
         return;
     }
     match a {

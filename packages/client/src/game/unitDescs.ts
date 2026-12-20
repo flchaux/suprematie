@@ -117,8 +117,8 @@ export const UNIT_DESCS: Record<string, string> = {
   l_navette: "Navette de recherche, sans arme : grande vue et radar. Arrêtée au-dessus d'un artefact repéré, elle le fouille.",
   l_arpenteur: "Éclaireur au sol, invisible à l'arrêt tant qu'il ne tire pas. Prend les EPPZ.",
   l_egide: "Plate-forme au sol qui couvre les unités proches de sa propre bulle. Tire au plasma.",
-  l_lame: "Vaisseau d'attaque à deux canons, bon contre tout. Demande deux dalles de hangars.",
-  l_prisme: "Vaisseau capital : un rayon continu qui fond les bâtiments. Demande quatre dalles de hangars.",
+  l_lame: "Vaisseau d'attaque à deux canons, bon contre tout. Il emporte deux drones pris à la Cité. Demande deux dalles de hangars.",
+  l_prisme: "Vaisseau capital : un rayon continu qui fond les bâtiments, et six drones pris à la Cité. Demande quatre dalles de hangars.",
   // œufs pondus par les graines-mères (voir sim/src/ponte.rs)
   egg_s: "Puise son prix dans le réseau, puis éclot. Détruit, ce qu'il a puisé est perdu.",
   egg_m: "Puise son prix dans le réseau, puis éclot. Détruit, ce qu'il a puisé est perdu.",

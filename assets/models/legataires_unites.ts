@@ -177,4 +177,34 @@ const anneaux: Model = {
   ],
 };
 
-export const LEGAT_ANNEAUX_MODELS: Record<string, Model> = { l_anneaux: anneaux };
+/**
+ * Forge à drones des Anciens : dalle hexagonale polie, rotonde vitrée où les drones sont assemblés, et au-dessus un
+ * anneau de lancement porté par trois bras ; six drones prêts (petits fuseaux jaunes lumineux) attendent sur leurs berceaux
+ * autour de l'anneau.
+ */
+const forge: Model = {
+  skin: "legat",
+  parts: [
+    { shape: "cylinder", sides: 6, radius: 1.45, height: 0.12, bevel: 0.03, pos: [0, 0.06, 0], color: "steel" },
+    { shape: "cylinder", sides: 6, radius: 1.3, radiusTop: 1.22, height: 0.08, pos: [0, 0.16, 0], color: "light" },
+    autour({ shape: "box", size: [1.1, 0.03, 0.05], pos: [0, 0.16, 1.12], color: "faction" }, 6, 30),
+    { shape: "torus", sides: 6, radius: 1.05, tube: 0.012, pos: [0, 0.205, 0], color: "glow", fine: true },
+    // rotonde vitrée d'assemblage
+    { shape: "lathe", sides: 20, pos: [0, 0.2, 0], color: "light", profile: [[0, 0], [0.62, 0], [0.6, 0.06], [0.52, 0.1], [0.5, 0.42], [0.56, 0.46], [0.4, 0.52], [0, 0.54]] },
+    { shape: "cylinder", sides: 20, radius: 0.505, height: 0.28, pos: [0, 0.44, 0], color: "vitre" },
+    autour({ shape: "box", size: [0.012, 0.28, 0.014], pos: [0, 0.44, 0.507], color: "steel", fine: true }, 10, 0),
+    autour({ shape: "box", size: [0.12, 0.1, 0.006], pos: [0, 0.44, 0.508], color: "glow", fine: true }, 5, 18),
+    // trois bras qui portent l'anneau de lancement
+    autour({ shape: "box", size: [0.07, 0.9, 0.08], pos: [0, 1.05, 0.55], rot: [12, 0, 0], color: "light" }, 3, 0),
+    autour({ shape: "box", size: [0.012, 0.8, 0.012], pos: [0, 1.05, 0.6], rot: [12, 0, 0], color: "glow", fine: true }, 3, 0),
+    { shape: "torus", sides: 32, radius: 0.72, tube: 0.05, tubeSides: 8, pos: [0, 1.5, 0], color: "light" },
+    { shape: "torus", sides: 32, radius: 0.72, tube: 0.02, pos: [0, 1.46, 0], color: "glow" },
+    { shape: "cylinder", sides: 16, radius: 0.18, height: 0.5, pos: [0, 1.0, 0], color: "steel" },
+    { shape: "sphere", radius: 0.12, detail: 1, pos: [0, 1.3, 0], color: "glow" },
+    // six drones sur leurs berceaux, autour de l'anneau
+    autour({ shape: "box", size: [0.1, 0.03, 0.16], pos: [0, 1.53, 0.72], color: "steel", fine: true }, 6, 30),
+    autour({ shape: "sphere", radius: 0.05, detail: 1, pos: [0, 1.6, 0.72], scale: [0.7, 0.6, 1.8], color: "amber" }, 6, 30),
+  ],
+};
+
+export const LEGAT_ANNEAUX_MODELS: Record<string, Model> = { l_anneaux: anneaux, l_forge: forge };
