@@ -680,8 +680,8 @@ pub const WEAPONS: [WeaponDef; 179] = [
     w!(10, 14, 16, Blaster, 45, 0, M_SURF),                             // 173 éclaireur au sol : émetteur léger
     w!(70, 20, 24, Plasma, 40, 128, M_SURF),                            // 174 bouclier mobile : canon à plasma
     w!(55, 22, 20, Blaster, 60, 0, M_SURF, salvo: 2),                   // 175 vaisseau d'attaque : canons jumelés (110 dégâts/s)
-    w!(15, 30, 40, Laser, 0, 96, M_SURF, sustain: 40, prefer_buildings: true), // 176 croiseur à rayon : rayon continu (300 dégâts/s)
-    w!(400, 45, 0, Missile, 40, 128, M_SURF | M_AIR),                  // 177 Anciens : drone guidé (Cité, vaisseau d'attaque, croiseur à rayon, amiral)
+    w!(15, 30, 40, Laser, 0, 96, M_SURF, sustain: 40, prefer_buildings: true), // 176 croiseur : rayon continu (300 dégâts/s)
+    w!(400, 45, 0, Missile, 40, 128, M_SURF | M_AIR),                  // 177 Anciens : drone guidé (Cité, vaisseau d'attaque, croiseur, amiral)
     w!(30, 34, 50, Laser, 0, 96, M_SURF | M_AIR, sustain: 40),         // 178 Vaisseau amiral : rayon lourd (600 dégâts/s, sol et air)
 ];
 /// Armes du colosse : laser de la lance, sulfateuse à lancée.
@@ -1003,17 +1003,17 @@ pub const TECHS: [TechDef; 176] = [
     t!("l_reacteur", "Cœur plus puissant", 3, 2000, 0, [T_L_ACCUS], "Le cœur de la Cité produit 50 % de plus", race: RACE_LEGAT),
     t!("l_plans3", "Agrandissement de la Cité III", 4, 5000, 0, [T_L_PLANS2, T_L_REACTEUR], "La Cité peut croître des stades 13 à 18", race: RACE_LEGAT),
     t!("l_bulle", "Bulle de la Cité renforcée", 4, 5000, 0, [T_L_SURCHARGE], "Points de la bulle de la Cité +50 %", race: RACE_LEGAT),
-    t!("l_prismes", "Croiseurs à rayon", 5, 12000, 0, [T_L_LAMES, T_L_PLANS3], "Croiseur à rayon : grand vaisseau à rayon continu, contre le sol et les bâtiments", race: RACE_LEGAT),
+    t!("l_prismes", "Croiseurs", 5, 12000, 0, [T_L_LAMES, T_L_PLANS3], "Croiseur : grand vaisseau à rayon continu, contre le sol et les bâtiments", race: RACE_LEGAT),
     t!("l_synthese", "Synthèse de masse", 5, 12000, 0, [T_L_REACTEUR], "La Cité peut changer 10 énergie en 1 masse, jusqu'à 5 masse par seconde", race: RACE_LEGAT),
     t!("l_immersion", "Plongée de la Cité", 2, 800, 0, [T_L_ACCUS], "Posée sur l'eau, la Cité peut plonger : seuls le sonar et les torpilles la trouvent ; elle ne collecte, ne produit ni ne tire, et paie 10 énergie par seconde", race: RACE_LEGAT),
     t!("l_anneaux", "Plateformes de liaison", 2, 800, 0, [T_L_EGIDES], "L'éclaireur au sol pose une plateforme de liaison, qui échange les unités au sol avec les hangars de la Cité, à 60 cases au plus", race: RACE_LEGAT),
     t!("l_voile", "Camouflage de la Cité", 3, 2000, 0, [T_L_ACCUS], "La bulle de la Cité peut la camoufler : la Cité ne se voit que de près ou par une détection, mais la bulle ne tient que la moitié de ses points", race: RACE_LEGAT),
-    t!("l_aiguilles", "Drones de la Cité", 4, 5000, 0, [T_L_LAMES], "La Cité fabrique des drones guidés, très puissants mais en nombre limité, et les tire sur les ennemis à 45 cases ; les vaisseaux d'attaque et les croiseurs à rayon en emportent. Ouvre la forge à drones", race: RACE_LEGAT),
+    t!("l_aiguilles", "Drones de la Cité", 4, 5000, 0, [T_L_LAMES], "La Cité fabrique des drones guidés, très puissants mais en nombre limité, et les tire sur les ennemis à 45 cases ; les vaisseaux d'attaque et les croiseurs en emportent. Ouvre la forge à drones", race: RACE_LEGAT),
     t!("l_decharge", "Décharge d'énergie", 5, 12000, 0, [T_L_BULLE], "Toute la réserve d'énergie part dans un rayon tiré par le cœur, à 40 cases au plus : 3 dégâts par énergie, sur 3 cases", race: RACE_LEGAT),
     t!("l_satellite", "Satellite de veille", 4, 5000, 0, [T_L_REACTEUR], "Un satellite montre une zone de 16 cases choisie sur toute la carte pendant 30 s, camouflés et sous-marins compris : 400 énergie, recharge de 60 s", race: RACE_LEGAT),
     t!("l_orbite", "Frappe orbitale", 6, 25000, 0, [T_L_DECHARGE, T_L_SATELLITE], "Sur un point vu par l'équipe, un tir depuis l'orbite tombe 5 s après avoir été annoncé à tous : 6 000 dégâts sur 6 cases, alliés compris ; 1 500 énergie, recharge de 3 min", race: RACE_LEGAT),
     t!("l_plans4", "Agrandissement de la Cité IV", 6, 25000, 0, [T_L_PLANS3, T_L_SYNTHESE], "La Cité peut croître des stades 19 à 36 : trois rangs de dalles sur six branches intermédiaires, entre les branches existantes", race: RACE_LEGAT),
-    t!("l_essaims", "Production de drones doublée", 5, 12000, 0, [T_L_AIGUILLES], "La Cité fabrique ses drones deux fois plus vite, et les vaisseaux d'attaque et les croiseurs à rayon en emportent deux fois plus", race: RACE_LEGAT),
+    t!("l_essaims", "Production de drones doublée", 5, 12000, 0, [T_L_AIGUILLES], "La Cité fabrique ses drones deux fois plus vite, et les vaisseaux d'attaque et les croiseurs en emportent deux fois plus", race: RACE_LEGAT),
     t!("l_amiral", "Vaisseau amiral", 6, 25000, 0, [T_L_PRISMES, T_L_ESSAIMS], "Les hangars fabriquent le vaisseau amiral, un seul à la fois. À 24 cases autour de lui, les vaisseaux sont dans le lien comme près de la Cité", race: RACE_LEGAT),
     t!("l_absorption", "Bulle absorbante", 4, 5000, 0, [T_L_BULLE], "La bulle de la Cité rend en énergie le quart des dégâts des armes d'énergie qu'elle arrête", race: RACE_LEGAT),
     t!("l_stase", "Champ de ralentissement", 5, 12000, 0, [T_L_BULLE], "Les unités ennemies au sol sous la bulle de la Cité avancent deux fois moins vite, tant que le poste Bouclier est servi", race: RACE_LEGAT),
@@ -2091,8 +2091,8 @@ pub static UNITS: [UnitDef; 145] = [
     UnitDef { key: "l_arpenteur", name: "Éclaireur au sol", layer: Layer::Land, hp: 400, speed: 75, radius: 110, weapons: &[173], vision: 24, cost: &[(MASSE, 30), (ENERGIE, 30)], build: 10, factory: FactoryKind::Air, shield_hp: 200, tier: 1, race: RACE_LEGAT, ..UD },
     UnitDef { key: "l_egide", name: "Bouclier mobile", layer: Layer::Land, hp: 1800, speed: 50, radius: 220, weapons: &[174], vision: 24, cost: &[(MASSE, 110), (ENERGIE, 120)], build: 25, factory: FactoryKind::Air, shield_r: 4, shield_hp: 1500, tier: 2, tech: T_L_EGIDES, race: RACE_LEGAT, ..UD },
     UnitDef { key: "l_lame", name: "Vaisseau d'attaque", layer: Layer::Air, hp: 2400, speed: 100, radius: 230, weapons: &[175], vision: 26, cost: &[(MASSE, 220), (ENERGIE, 300)], build: 35, factory: FactoryKind::Air, shield_hp: 1200, tier: 3, tech: T_L_LAMES, altitude: 2816, race: RACE_LEGAT, ..UD },
-    UnitDef { key: "l_prisme", name: "Croiseur à rayon", layer: Layer::Air, hp: 9000, speed: 55, radius: 420, weapons: &[176], vision: 32, radar: 40, cost: &[(MASSE, 1100), (ENERGIE, 1800)], build: 90, factory: FactoryKind::Air, shield_hp: 5000, tier: 5, tech: T_L_PRISMES, altitude: 3328, race: RACE_LEGAT, ..UD },
-    UnitDef { key: "l_amiral", name: "Vaisseau amiral", layer: Layer::Air, hp: 24000, speed: 35, radius: 900, weapons: &[178], vision: 36, radar: 60, cost: &[(MASSE, 3000), (ENERGIE, 6000)], build: 180, factory: FactoryKind::Air, shield_hp: 12000, tier: 6, tech: T_L_AMIRAL, altitude: 3840, race: RACE_LEGAT, ..UD },
+    UnitDef { key: "l_prisme", name: "Croiseur", layer: Layer::Air, hp: 9000, speed: 55, radius: 420, weapons: &[176], vision: 32, radar: 40, cost: &[(MASSE, 1100), (ENERGIE, 1800)], build: 90, factory: FactoryKind::Air, shield_hp: 5000, tier: 5, tech: T_L_PRISMES, altitude: 3328, race: RACE_LEGAT, ..UD },
+    UnitDef { key: "l_amiral", name: "Vaisseau amiral", layer: Layer::Air, hp: 24000, speed: 35, radius: 1350, weapons: &[178], vision: 36, radar: 60, cost: &[(MASSE, 3000), (ENERGIE, 6000)], build: 180, factory: FactoryKind::Air, shield_hp: 12000, tier: 6, tech: T_L_AMIRAL, altitude: 3840, race: RACE_LEGAT, ..UD },
 ];
 
 /// Vitesse d'une unité en sous-unités par tick.
