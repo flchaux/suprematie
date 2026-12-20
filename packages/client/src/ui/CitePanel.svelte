@@ -2,7 +2,8 @@
   // Fiche de la Cité des Anciens (sélection) : vol (décollage, le sol tremble 3 s ; vol payé en énergie ;
   // atterrissage), énergie (réserve, débit, revenu du cœur), quatre curseurs qui partagent le débit entre bouclier,
   // armes, production et recherche, réglages enregistrés, masse brûlée ou synthèse, pouvoirs (CitePowers.svelte),
-  // croissance, dalles et leurs bâtiments (CiteSlots.svelte), lien, laboratoires, artefacts.
+  // croissance, dalles et leurs bâtiments (CiteSlots.svelte), lien, laboratoires, artefacts. Production en tête
+  // (CiteFactory.svelte) : la Cité fabrique ses unités elle-même.
   // Calculs : game/cite.ts.
   import { ui, hasTechUI } from "../game/state.svelte.ts";
   import { client } from "../game/client.ts";
@@ -12,6 +13,7 @@
   import Icon from "./Icon.svelte";
   import CitePowers from "./CitePowers.svelte";
   import CiteSlots from "./CiteSlots.svelte";
+  import CiteFactory from "./CiteFactory.svelte";
   import { canPay } from "../game/reach.ts";
   import { POSTES, POSTE_TIPS, PRESETS, MODE_BURN, MODE_SYNTH, divePhase, moveCursor, presetOf, pct, served, stageMod, type CiteInfo } from "../game/cite.ts";
 
@@ -43,6 +45,7 @@
 {/if}
 {#if mine}
   <div class="cite">
+    <CiteFactory have={mi?.reach ?? ui.stock} />
     <div class="row small">
       <span class="kicker">Énergie</span>
       <span class="num">{ct.energie}<span class="dim"> / {ct.capEnergie}</span></span>
@@ -97,7 +100,7 @@
       {:else}
         <span class="good small">La Cité a toutes ses dalles</span>
       {/if}
-      <CiteSlots {ct} have={mi?.reach ?? ui.stock} />
+      <CiteSlots {ct} host={refs[0] ?? -1} />
     </div>
     <div class="row small dim">
       <span title="Autour de la Cité, vos unités rechargent leur bouclier et se réparent.">Lien <span class="num">{ct.lien}</span> cases</span>

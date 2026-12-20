@@ -72,6 +72,8 @@ export interface CiteInfo {
   jobKind: number;
   jobWork: number;
   jobTicks: number;
+  /** hangars de la Cité posée (référence de bâtiment), -1 en vol : la fiche de la Cité commande leur file */
+  dock: number;
 }
 
 /** Bâtiments d'une dalle (sim/src/legataires/batiments.rs : `COSTS`, `SECS`), par numéro (1 à 3). */

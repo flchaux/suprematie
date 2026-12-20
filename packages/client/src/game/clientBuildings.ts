@@ -132,11 +132,17 @@ export function rotatableSelection(c: GameClient): number[] {
 }
 
 // ---------- usines et bâtiments ----------
+/** Usine que commandent la file et la répétition : le bâtiment sélectionné, ou l'aire de pose de la Cité sélectionnée. */
+function queueTarget(): number {
+  return ui.selBuilding?.ref ?? ui.citeDock?.ref ?? -1;
+}
 export function queueUnit(c: GameClient, kind: number, delta: number): void {
-  if (ui.selBuilding) c.cmd(Ord.factoryQueue(ui.selBuilding.ref, kind, delta));
+  const ref = queueTarget();
+  if (ref >= 0) c.cmd(Ord.factoryQueue(ref, kind, delta));
 }
 export function toggleRepeat(c: GameClient, on: boolean): void {
-  if (ui.selBuilding) c.cmd(Ord.factoryRepeat(ui.selBuilding.ref, on));
+  const ref = queueTarget();
+  if (ref >= 0) c.cmd(Ord.factoryRepeat(ref, on));
 }
 export function setRecipe(c: GameClient, r: number): void {
   if (ui.selBuilding) c.cmd(Ord.setRecipe(ui.selBuilding.ref, r));

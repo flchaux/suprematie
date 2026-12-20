@@ -15,6 +15,8 @@ import { ownBuilders } from "./clientBuildings.ts";
 import { planUnder, plansInRect, selectPlans, setPlanSel } from "./clientPlans.ts";
 import { factoriesFrom, factoryQuery, keyTwice, quickCamera, quickPick, scanQuick, type QuickId } from "./quickSelect.ts";
 import { boxPick } from "./boxPick.ts";
+import type { UnitScreen } from "../render/entities.ts";
+import { citeStage, slabAt, SLAB_TOP, type SubSel } from "./subSelect.ts";
 
 export function findBuilding(c: GameClient, ref: number): { ref: number; kind: number; owner: number; x: number; y: number } | null {
   const f = c.frame;
@@ -139,10 +141,11 @@ export function ownedUnitAt(c: GameClient, x: number, y: number, anyOwner = fals
   const top = { x: 0, y: 0 };
   const side = { x: 0, y: 0 };
   const right = new THREE.Vector3().setFromMatrixColumn(sc.camera.matrixWorld, 0);
-  // sol sous le curseur et bâtiment qui s'y trouve (hors quai de l'Arche déployée, qui est l'Arche elle-même)
+  // sol sous le curseur et bâtiment qui s'y trouve (hors quai de l'Arche déployée et aire de pose de la Cité, qui
+  // sont l'Arche et la Cité elles-mêmes)
   const g = c.groundAt(x, y);
   const under = g ? c.buildingAtTile(Math.floor(g.x), Math.floor(g.z)) : null;
-  const behind = under && c.data!.buildings[under.kind]?.key !== "ark_dock" ? g : null;
+  const behind = under && !isPartOfUnit(c.data!.buildings[under.kind]?.key) ? g : null;
   for (const u of sc.entities.screen) {
     // une unité qu'on ne voit pas ne se clique pas : hors du dessin de cette image, ou cachée par le relief
     if (!u.visible || !u.drawn) continue;
@@ -194,8 +197,77 @@ function hiddenByTerrain(gc: GameClient, x: number, y: number, z: number): boole
   return false;
 }
 
+/** Bâtiment qui n'est que l'emprise d'une unité (quai de l'Arche déployée, aire de pose de la Cité) : il ne se sélectionne pas seul. */
+function isPartOfUnit(key: string | undefined): boolean {
+  return key === "ark_dock" || key === "cite_dock";
+}
+
+/** Cité des Anciens posée sur son aire de pose `b` (cite_dock) : l'unité de l'image dont le centre est dans leur emprise. */
+function citeOnDock(c: GameClient, b: { owner: number; x: number; y: number; kind: number }): UnitScreen | null {
+  const def = c.data!.buildings[b.kind];
+  for (const u of c.scene?.entities.screen ?? []) {
+    if (u.owner === b.owner && c.data!.units[u.kind]?.key === "cite" && u.x >= b.x && u.x <= b.x + def.w && u.z >= b.y && u.z <= b.y + def.h) return u;
+  }
+  return null;
+}
+
+/** Change la sous-sélection (composant de l'entité sélectionnée, game/subSelect.ts). */
+export function setSub(_c: GameClient, sub: SubSel | null): void {
+  ui.sub = sub;
+}
+
+const slabRay = new THREE.Raycaster();
+const slabNdc = new THREE.Vector2();
+
+/**
+ * Dalle d'une de nos Cités sous le point écran (x, y) : l'identifiant de la Cité et l'index de la dalle. Le rayon de
+ * la caméra coupe le plan du dessus des dalles de chaque Cité à l'écran ; la plus proche de la caméra l'emporte.
+ */
+export function slabUnder(c: GameClient, x: number, y: number): { host: number; index: number } | null {
+  const sc = c.scene;
+  const d = c.data;
+  const el = c.canvasEl;
+  if (!sc?.entities || !d || !el) return null;
+  slabNdc.set((x / el.clientWidth) * 2 - 1, -(y / el.clientHeight) * 2 + 1);
+  slabRay.setFromCamera(slabNdc, sc.camera);
+  const o = slabRay.ray.origin;
+  const dir = slabRay.ray.direction;
+  if (Math.abs(dir.y) < 1e-4) return null;
+  let best: { host: number; index: number } | null = null;
+  let bestT = Infinity;
+  for (const u of sc.entities.screen) {
+    if (u.owner !== ui.me || !u.drawn || d.units[u.kind]?.key !== "cite") continue;
+    const km = sc.entities.unitMeshes[u.kind];
+    const stage = citeStage(sc.entities.modViews.get(u.id)?.mods, d.mods);
+    if (!km || stage === 0) continue;
+    const t = (u.y + SLAB_TOP * km.scale - o.y) / dir.y;
+    if (t <= 0 || t >= bestT) continue;
+    const i = slabAt(u.x, u.z, u.face, km.scale, stage, o.x + dir.x * t, o.z + dir.z * t);
+    if (i >= 0) {
+      best = { host: u.id, index: i };
+      bestT = t;
+    }
+  }
+  return best;
+}
+
 export function clickSelect(c: GameClient, x: number, y: number, add: boolean, _ctrl: boolean): void {
-  const u = ownedUnitAt(c, x, y, true);
+  // dalle de la Cité sous le curseur : la Cité, et la dalle en sous-sélection (game/subSelect.ts)
+  const slab = slabUnder(c, x, y);
+  if (slab && !add) {
+    c.selected.clear();
+    c.selected.add(slab.host);
+    setSub(c, { host: slab.host, kind: "dalle", index: slab.index });
+    c.lastClick = { time: performance.now(), id: slab.host };
+    sfx.click();
+    c.updateUi();
+    return;
+  }
+  // aire de pose de la Cité : un clic sur son emprise choisit la Cité
+  if (!add) setSub(c, null);
+  const g0 = ownedUnitAt(c, x, y, true) ? null : c.groundAt(x, y);
+  const dock = g0 ? c.buildingAtTile(Math.floor(g0.x), Math.floor(g0.z)) : null;
+  const u = (dock && c.data!.buildings[dock.kind]?.key === "cite_dock" ? citeOnDock(c, dock) : null) ?? ownedUnitAt(c, x, y, true);
   if (!add) c.selected.clear();
   if (u) {
     const now = performance.now();
@@ -217,7 +289,9 @@ export function clickSelect(c: GameClient, x: number, y: number, add: boolean, _
   } else {
     const g = c.groundAt(x, y);
     if (g) {
-      const b = c.buildingAtTile(Math.floor(g.x), Math.floor(g.z));
+      const b0 = c.buildingAtTile(Math.floor(g.x), Math.floor(g.z));
+      // aire de pose de la Cité : jamais sélectionnée seule (la fiche de la Cité commande sa file)
+      const b = b0 && c.data!.buildings[b0.kind]?.key === "cite_dock" ? null : b0;
       if (b) {
         const now = performance.now();
         if (!add) c.selected.clear();
@@ -319,6 +393,8 @@ function ownBuildingsInRect(c: GameClient, ax: number, ay: number, bx: number, b
     const w1 = f.buf[o + 1];
     if (((w1 >> 8) & 0xff) !== ui.me || (kind !== undefined && (w1 & 0xff) !== kind)) continue;
     const d = c.data.buildings[w1 & 0xff];
+    // hangars de la Cité : ils ne se sélectionnent pas (la Cité, unité, se prend dans le cadre)
+    if (d.key === "cite_dock") continue;
     const dir = (w1 >> 16) & 3;
     const x = (f.buf[o + 2] & 0xffff) + (dir & 1 ? d.h : d.w) / 2;
     const z = ((f.buf[o + 2] >>> 16) & 0xffff) + (dir & 1 ? d.w : d.h) / 2;

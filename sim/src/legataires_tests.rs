@@ -465,3 +465,16 @@ fn the_player_block_of_the_render_has_its_announced_size() {
     let first = w.unit_id(w.unit(w.players[0].commander).unwrap()) as i32;
     assert!((0..nu).any(|i| buf[off + i * UNIT_WORDS] == first), "la Cité est lue à sa place");
 }
+
+/// La fiche de la Cité donne la référence de son aire de pose, à qui sa fiche envoie la file des unités ; -1 en vol.
+#[test]
+fn the_cite_sheet_names_its_dock_and_none_in_flight() {
+    let mut w = game();
+    let cite = units_of(&w, 0, U_CITE)[0];
+    let dock = w.building_ref(docks(&w)[0]);
+    assert!(info(&w, cite).ends_with(&format!(",\"dock\":{dock}}}")), "posée : {}", info(&w, cite));
+    deploy(&mut w, cite);
+    steps(&mut w, LIFT_TICKS as u32 + 1);
+    assert_eq!(phase(&w, cite), PH_FLYING);
+    assert!(info(&w, cite).ends_with(",\"dock\":-1}"), "en vol : {}", info(&w, cite));
+}

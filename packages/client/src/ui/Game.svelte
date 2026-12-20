@@ -6,6 +6,7 @@
   import TopBar from "./TopBar.svelte";
   import BuildBar from "./BuildBar.svelte";
   import Selection from "./Selection.svelte";
+  import SubPanel from "./SubPanel.svelte";
   import Upgrades from "./Upgrades.svelte";
   import Research from "./Research.svelte";
   import Stats from "./Stats.svelte";
@@ -129,6 +130,8 @@
         {#if ui.me >= 0}<button class="pingbtn" class:on={ui.mode === "ping"} title={`Ping : signaler un point à votre équipe${keyOf("ping") ? ` (${keyOf("ping")} : sous la souris)` : ""}, ou Alt+clic`} onclick={() => (ui.mode === "ping" ? client.cancelMode() : client.setMode("ping"))}><Icon name="ping" size={15} /></button>{/if}
         <span class="corner tl"></span><span class="corner br"></span>
       </div>
+      <!-- composant choisi de la sélection (dalle de la Cité…) : sa fiche, à gauche de celle de l'hôte -->
+      <SubPanel />
       <Selection />
       <!-- Arche des Transhumants : ses améliorations à la place du menu de construction (la race ne construit pas) ;
            taille fixe, comme la fiche d'une usine (son atelier embarqué produit) : le contenu défile dedans -->

@@ -6,18 +6,22 @@ export interface EscapeState {
   buildStep: boolean;
   mode: boolean;
   panel: boolean;
+  /** composant choisi de la sélection (dalle de la Cité…) : sa fiche est ouverte à gauche */
+  sub?: boolean;
   selection: boolean;
 }
 
 /** Ce qu'Échap fait : refermer le menu, annuler le menu de construction ou l'outil en cours, fermer les
- * panneaux, désélectionner ; le menu ne s'ouvre que s'il n'y a plus rien à annuler. */
-export type EscapeAction = "closeMenu" | "buildStep" | "mode" | "panels" | "deselect" | "openMenu";
+ * panneaux, fermer la fiche du composant (l'hôte reste sélectionné), désélectionner ; le menu ne s'ouvre que s'il
+ * n'y a plus rien à annuler. */
+export type EscapeAction = "closeMenu" | "buildStep" | "mode" | "panels" | "sub" | "deselect" | "openMenu";
 
 export function escapeAction(s: EscapeState): EscapeAction {
   if (s.menuOpen) return "closeMenu";
   if (s.buildStep) return "buildStep";
   if (s.mode) return "mode";
   if (s.panel) return "panels";
+  if (s.sub) return "sub";
   if (s.selection) return "deselect";
   return "openMenu";
 }

@@ -88,7 +88,7 @@ export const BUILDING_DESCS: Record<string, string> = {
   bile_gland: "Défense lourde : crache l'acide en zone, contre le sol et l'air.",
   membrane_dome: "Bouclier vivant qui arrête les tirs ; il ne tient que dans un réseau.",
   terraformer: "Change en prairie, case par case, le désert et les terres volcaniques autour de lui (16 cases), pour toujours : 2 sève et 1 eau par case.",
-  cite_dock: "Hangars de la Cité posée : ils fabriquent les unités des Anciens en prenant leur prix sur le compte de masse et d'énergie, sans électricité. Les coups qu'ils reçoivent vont à la Cité.",
+  cite_dock: "Aire de pose de la Cité. Les unités des Anciens en sortent. La fiche de la Cité commande leur fabrication. Les coups qu'elle reçoit vont à la Cité.",
   l_anneaux: "Plateforme posée par un Arpenteur : reliée aux hangars de la Cité, elle échange avec eux les unités au sol, sans électricité.",
   l_forge: "Forge des parties d'avant, posée dans le lien de la Cité : elle agrandit le stock de drones et accélère leur fabrication. Les forges se bâtissent maintenant sur les dalles de la Cité.",
   sylvan_root: "Sylve errante enracinée : graine-mère provisoire, avec son terreau, son réseau et sa ponte, sans compter dans la limite des graines-mères. Déracinée, ce qu'elle laisse dépérit en 2 min.",

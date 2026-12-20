@@ -55,7 +55,7 @@ const BRANCHE_W = 0.26;
 const BRANCHE_Y = 0.36;
 /** Dalles du bout des branches : rayon, hauteur du dessus, distance de leur centre au centre de la Cité. */
 const DALLE_R = 0.66;
-const DALLE_Y = 0.36;
+export const DALLE_Y = 0.36;
 const COS30 = Math.cos(Math.PI / 6);
 const BOUT = COEUR_R * COS30 + BRANCHE_L + DALLE_R * COS30;
 
@@ -547,7 +547,8 @@ const navette: Model = {
   ],
 };
 
-/** Hangars de la Cité posée (« cite_dock », 6 × 6 cases) : l'aire de pose sous la Cité, ses balises et ses portes. */
+/** Aire de pose de la Cité posée (« cite_dock », 6 × 6 cases), sous la Cité, et ses balises. Ce n'est pas un hangar :
+ * les hangars sont des bâtiments de dalle, sur les branches. */
 const hangars: Model = {
   skin: "legat",
   parts: [
@@ -557,9 +558,6 @@ const hangars: Model = {
     { shape: "torus", sides: 6, radius: 1.2, tube: 0.012, pos: [0, 0.13, 0], color: "glow", fine: true },
     autour({ shape: "sphere", radius: 0.06, pos: [0, 0.16, 2.0], color: "amber", fine: true }, 6, 0),
     autour({ shape: "box", size: [0.04, 0.02, 0.5], pos: [0, 0.13, 1.45], color: "steel", fine: true }, 6, 30),
-    // portes des hangars, à l'avant
-    { shape: "box", size: [0.9, 0.04, 0.5], pos: [0, 0.13, 1.45], color: "dark" },
-    { shape: "box", size: [0.9, 0.02, 0.04], pos: [0, 0.16, 1.7], color: "faction" },
   ],
   exits: [[[0, 0.2, 0], [0, 0.2, 1.6]]],
 };

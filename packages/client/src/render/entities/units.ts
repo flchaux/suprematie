@@ -106,7 +106,7 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     const def = e.data.units[kind];
     const y = e.unitHeight(kind, x, z);
     const inView = x > vx0 - 4 && x < vx1 + 4 && z > vz0 - 4 && z < vz1 + 4;
-    e.screen.push({ id, kind, owner, x, y, z, visible, drawn: strategic || inView });
+    e.screen.push({ id, kind, owner, x, y, z, face: (buf[o + 6] & 0xffff) * ANG, visible, drawn: strategic || inView });
     const col = e.teamColors[cslot(owner)];
     if (strategic || radar) {
       const layer = def.layer;

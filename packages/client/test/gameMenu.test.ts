@@ -14,6 +14,10 @@ describe("Échap", () => {
     expect(escapeAction({ ...idle, panel: true, selection: true })).toBe("panels");
     expect(escapeAction({ ...idle, selection: true })).toBe("deselect");
   });
+  it("ferme la fiche d'un composant avant de désélectionner son hôte", () => {
+    expect(escapeAction({ ...idle, sub: true, selection: true })).toBe("sub");
+    expect(escapeAction({ ...idle, panel: true, sub: true, selection: true })).toBe("panels");
+  });
   it("n'ouvre le menu que s'il n'y a plus rien à annuler", () => {
     expect(escapeAction(idle)).toBe("openMenu");
   });

@@ -79,12 +79,14 @@ export function onKey(c: GameClient, e: KeyboardEvent, down: boolean): void {
       buildStep: !!kb.buildStep,
       mode: !!ui.mode,
       panel: ui.chatOpen || kb.showKeys || ui.showResearch || ui.showStats || ui.showHelp || ui.showRecipes || ui.showJournal || ui.showAdmin || plans.show || ui.showGfx,
+      sub: !!ui.sub,
       selection: c.selected.size > 0 || !!ui.selDeposit || !!ui.selPlan,
     });
     if (act === "closeMenu") c.closeMenu();
     else if (act === "buildStep") kb.buildStep = "";
     else if (act === "mode") c.cancelMode();
     else if (act === "panels") ui.chatOpen = kb.showKeys = ui.showResearch = ui.showStats = ui.showHelp = ui.showRecipes = ui.showJournal = ui.showAdmin = plans.show = ui.showGfx = false;
+    else if (act === "sub") ui.sub = null;
     else if (act === "deselect") {
       c.selected.clear();
       ui.selDeposit = null;

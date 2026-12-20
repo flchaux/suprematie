@@ -21,6 +21,7 @@ import { selectionLosses } from "./fogMemory.ts";
 import { stanceRefs } from "./clientOrders.ts";
 import { stanceMask } from "./stances.ts";
 import { hasRamp } from "./soute.ts";
+import { subStillValid } from "./subSelect.ts";
 
 /** Tick de la dernière demande des artefacts des Anciens. */
 let artefactsTick = -100;
@@ -243,6 +244,10 @@ export function updateUi(c: GameClient): void {
   // une seule unité (la nôtre ou une autre) : ses points de vie (rafraîchis dans la boucle d'affichage)
   if (ui.selUnits.length === 1 && ui.selUnits[0].count === 1) refreshUnitInfo(c);
   else ui.unitInfo = null;
+  // composant choisi : seulement tant que son hôte est seul sélectionné ; aire de pose de la Cité : Cité seule
+  const only = ui.selUnits.length === 1 && ui.selUnits[0].count === 1 ? ui.selUnits[0].ids[0] : -1;
+  if (ui.sub && !subStillValid(ui.sub, only >= 0 ? [only] : [], -1)) ui.sub = null;
+  if (ui.citeDock && (only < 0 || c.data?.units[ui.selUnits[0].kind]?.key !== "cite")) ui.citeDock = null;
   refreshGroupHp(c);
   refreshGroupMods(c);
   refreshStances(c);
@@ -307,7 +312,30 @@ export function refreshUnitInfo(c: GameClient): void {
   const id = g.ids[0];
   void c.query<{ hp: number; maxHp: number; lvl: number; cloaked?: boolean; radarStealth?: boolean; harvest?: HarvestInfo | null; pack?: number; packLeft?: number; pickup?: PickupInfo | null; deliver?: DeliverInfo | null } | null>("unit", [id]).then((r) => {
     // la sélection a pu changer pendant la requête
-    if (ui.selUnits.length === 1 && ui.selUnits[0].count === 1 && ui.selUnits[0].ids[0] === id) ui.unitInfo = r;
+    if (ui.selUnits.length === 1 && ui.selUnits[0].count === 1 && ui.selUnits[0].ids[0] === id) {
+      ui.unitInfo = r;
+      refreshCiteDock(c, id);
+    }
+  });
+}
+
+/**
+ * Cité seule sélectionnée et posée : fiche de son aire de pose cachée (file, niveau, dock amiral) et avancement de l'unité
+ * en cours, que sa fiche montre et commande. Sous-sélection : retirée si son hôte n'est plus seul sélectionné ou si le
+ * composant n'existe plus.
+ */
+function refreshCiteDock(c: GameClient, id: number): void {
+  const ct = (ui.unitInfo as { cite?: { dock?: number; slots?: number[] } | null } | null)?.cite;
+  const ref = ct?.dock ?? -1;
+  if (ui.sub && !subStillValid(ui.sub, [id], ct?.slots?.length ?? -1)) ui.sub = null;
+  if (ref < 0) {
+    ui.citeDock = null;
+    return;
+  }
+  const prod = findBuildingState(c, ref)?.prod ?? -1;
+  void c.query<Record<string, unknown> | null>("building", [ref]).then((info) => {
+    const g = ui.selUnits.length === 1 && ui.selUnits[0].count === 1 ? ui.selUnits[0] : null;
+    ui.citeDock = g && g.ids[0] === id ? { ref, info, prod } : null;
   });
 }
 

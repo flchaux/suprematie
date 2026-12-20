@@ -63,6 +63,8 @@ export interface UnitScreen {
   x: number; // monde (cases)
   y: number; // hauteur
   z: number;
+  /** orientation (radians, comme `facing` au rendu) */
+  face: number;
   visible: boolean;
   /** dessinée à cette image (modèle dans la vue, ou icône en vue stratégique) : seule une unité dessinée se clique */
   drawn: boolean;

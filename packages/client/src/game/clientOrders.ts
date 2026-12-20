@@ -228,6 +228,7 @@ function cursorIntent(gc: GameClient, x: number, y: number): CursorKind {
   }
   const ids = units.map((u) => u.id);
   if (unit && enemy(unit.owner)) return "attack";
+  if (!unit && citeDockOf(gc, units) >= 0) return "rally";
   // Reine de la Souche sur un nid de mordeurs sauvage : elle l'apprivoise
   if (tb && wildNest(gc, tb) && units.some((u) => gc.data!.units[u.kind].key === "queen")) return "load";
   if (tb && enemy(tb.owner)) return "attack";
@@ -267,6 +268,16 @@ function cursorIntent(gc: GameClient, x: number, y: number): CursorKind {
   return "move";
 }
 
+/**
+ * Aire de pose de la Cité quand la sélection n'est qu'une Cité posée à nous (référence, -1 sinon) : ses ordres de
+ * production (file, ralliement) vont à ce bâtiment caché, qui fabrique ses unités.
+ */
+export function citeDockOf(c: GameClient, units: readonly { id: number; kind: number }[]): number {
+  if (units.length !== 1 || c.data?.units[units[0].kind]?.key !== "cite") return -1;
+  const cd = ui.citeDock;
+  return cd && ui.unitInfo?.cite?.dock === cd.ref ? cd.ref : -1;
+}
+
 // ---------- ordres ----------
 export function contextCommand(c: GameClient, x: number, y: number, queue: boolean): void {
   const g = c.groundAt(x, y);
@@ -292,6 +303,14 @@ export function contextCommand(c: GameClient, x: number, y: number, queue: boole
   }
   const ids = units.map((u) => u.id);
   const target = ownedUnitAt(c, x, y, true);
+  // Cité posée seule : un clic droit sur le terrain règle le ralliement de ses unités (elle ne se déplace qu'en vol)
+  const dock = citeDockOf(c, units);
+  if (dock >= 0 && !target) {
+    c.cmd(Ord.rally(dock, gx, gy));
+    c.scene?.addMarker(g.x, g.z, 0x7dff9a);
+    sfx.confirm();
+    return;
+  }
   if (target && c.teamOf(target.owner) !== c.teamOf(ui.me)) {
     c.cmd(Ord.target(O.ATTACK, ids, target.id, queue));
     c.scene?.addMarker(g.x, g.z, 0xff5050);

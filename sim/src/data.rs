@@ -1637,7 +1637,7 @@ pub const BUILDINGS: [BuildingDef; 103] = [
     // la Sylve devient ce bâtiment en s'enracinant (voir sylve.rs)
     BuildingDef { key: "sylvan_root", name: "Sylve enracinée", size: (3, 3), hp: 24000, build: 1, class: BClass::Factory, factory: FactoryKind::Land, supply: 2, connect: 8, vision: 30, race: RACE_SOUCHE, ..BD },
     // Anciens : hangars de la Cité posée (son emprise au sol ; ses coups vont à la Cité, voir legataires.rs)
-    BuildingDef { key: "cite_dock", name: "Hangars de la Cité", size: (6, 6), hp: 12000, build: 1, class: BClass::Factory, factory: FactoryKind::Air, vision: 30, race: RACE_LEGAT, ..BD },
+    BuildingDef { key: "cite_dock", name: "Aire de pose de la Cité", size: (6, 6), hp: 12000, build: 1, class: BClass::Factory, factory: FactoryKind::Air, vision: 30, race: RACE_LEGAT, ..BD },
     BuildingDef { key: "l_anneaux", name: "Anneaux", size: (2, 2), hp: 1500, build: 1, tech: T_L_ANNEAUX, class: BClass::Transfer, passable: true, vision: 10, race: RACE_LEGAT, ..BD },
     // Anciens : forge à drones, posée par la Cité dans son lien (legataires/munitions.rs)
     BuildingDef { key: "l_forge", name: "Forge à drones", size: (2, 2), hp: 2000, build: 1, tech: T_L_AIGUILLES, vision: 10, race: RACE_LEGAT, ..BD },
