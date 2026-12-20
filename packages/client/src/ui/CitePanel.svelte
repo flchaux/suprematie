@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Fiche de la Cité des Anciens (sélection) : vol (décollage, le sol tremble 10 s ; vol payé en énergie ;
+  // Fiche de la Cité des Anciens (sélection) : vol (décollage, le sol tremble 3 s ; vol payé en énergie ;
   // atterrissage), énergie (réserve, débit, revenu du cœur), quatre curseurs qui partagent le débit entre bouclier,
   // armes, production et recherche, réglages enregistrés, masse brûlée ou synthèse, pouvoirs (CitePowers.svelte), lien,
   // laboratoires, artefacts.

@@ -12,7 +12,7 @@
 //!   soute (200), puis la collecte attend. Les gisements s'épuisent comme pour les autres races (`gisements`, `puits`).
 //! - Les hangars se paient sur le compte : l'usine prend dans le compte ce que sa file demande (`feed_factory`), rend
 //!   au compte ce qu'elle n'utilise plus (`buildings::factory_trim`), et fabrique sans électricité.
-//! - Vol (ordre « Déployer », `toggle`) : posée, la Cité fait trembler le sol LIFT_TICKS (10 s), puis décolle : ses
+//! - Vol (ordre « Déployer », `toggle`) : posée, la Cité fait trembler le sol LIFT_TICKS (3 s), puis décolle : ses
 //!   hangars disparaissent (leur file est rendue au compte) et elle devient la Cité en vol (`U_CITE_VOL`, volante :
 //!   antiaérien et avions seulement). En vol, elle paie FLY_E énergie par seconde ; sans réserve, elle vole à
 //!   demi-vitesse (`fly_speed`). « Déployer » en vol : elle se pose en LAND_TICKS (10 s), immobile, là où ses hangars
@@ -67,8 +67,8 @@ const HYDRO_PER_DRAW: u32 = 12;
 const CRYSTAL_PER_DRAW: u32 = 40;
 /// Soute du collecteur vidée vers la Cité à portée : unités par tick.
 const BEAM_FLOW: u16 = 2;
-/// Décollage (le sol tremble) et atterrissage : 10 s chacun.
-pub const LIFT_TICKS: u16 = 200;
+/// Décollage (le sol tremble ; au rendu, elle commence à monter) : 3 s. Atterrissage : 10 s.
+pub const LIFT_TICKS: u16 = 60;
 pub const LAND_TICKS: u16 = 200;
 /// Énergie payée par seconde de vol.
 pub const FLY_E: i32 = 30;

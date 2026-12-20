@@ -300,7 +300,7 @@ fn steps(w: &mut World, n: u32) {
 }
 
 #[test]
-fn the_cite_shakes_the_ground_ten_seconds_then_takes_off() {
+fn the_cite_shakes_the_ground_three_seconds_then_takes_off() {
     let mut w = game();
     let cite = units_of(&w, 0, U_CITE)[0];
     let (x, y) = (w.units.x[cite], w.units.y[cite]);
@@ -315,7 +315,7 @@ fn the_cite_shakes_the_ground_ten_seconds_then_takes_off() {
     assert_eq!(w.units.kind[cite], U_CITE, "encore posée");
     assert!(held(&w, cite) && docks(&w).len() == 1);
     steps(&mut w, 4);
-    assert_eq!(w.units.kind[cite], U_CITE_VOL, "en vol après 10 s");
+    assert_eq!(w.units.kind[cite], U_CITE_VOL, "en vol après 3 s");
     assert_eq!(phase(&w, cite), PH_FLYING);
     assert!(docks(&w).is_empty(), "ses hangars ne sont plus au sol");
     assert_eq!((w.units.x[cite], w.units.y[cite]), (x, y));
@@ -332,7 +332,7 @@ fn a_second_order_cancels_the_take_off() {
     let mut w = game();
     let cite = units_of(&w, 0, U_CITE)[0];
     deploy(&mut w, cite);
-    steps(&mut w, 50);
+    steps(&mut w, LIFT_TICKS as u32 / 2);
     deploy(&mut w, cite);
     steps(&mut w, LIFT_TICKS as u32);
     assert_eq!(w.units.kind[cite], U_CITE);
