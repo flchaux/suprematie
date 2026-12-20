@@ -821,7 +821,7 @@ pub const T_LOGISTICS3: u8 = 31;
 /// Forage profond I (les quatre suivants à la suite, voir gisements.rs)
 pub const T_DEEP_MINING1: u8 = 134;
 
-pub const TECHS: [TechDef; 170] = [
+pub const TECHS: [TechDef; 171] = [
     t!("none", "Base", 0, 0, 0, [], ""),
     t!("automation", "Automatisation", 1, 10, 5, [], "Bras long, rail et gare, répartiteur ; améliorations : extracteur, générateur et dépôt"),
     t!("land_prod", "Production terrestre", 1, 15, 5, [], "Usine terrestre, drone ingénieur, robot de ligne, moto-glisseur, char léger"),
@@ -1011,6 +1011,7 @@ pub const TECHS: [TechDef; 170] = [
     t!("l_decharge", "Décharge", 5, 12000, 0, [T_L_BULLE], "Toute la réserve d'énergie part dans un rayon tiré par le cœur, à 40 cases au plus : 3 dégâts par énergie, sur 3 cases", race: RACE_LEGAT),
     t!("l_satellite", "Satellite de veille", 4, 5000, 0, [T_L_REACTEUR], "Un satellite montre une zone de 16 cases choisie sur toute la carte pendant 30 s, camouflés et sous-marins compris : 400 énergie, recharge de 60 s", race: RACE_LEGAT),
     t!("l_orbite", "Frappe orbitale", 6, 25000, 0, [T_L_DECHARGE, T_L_SATELLITE], "Sur un point vu par l'équipe, un tir depuis l'orbite tombe 5 s après avoir été annoncé à tous : 6 000 dégâts sur 6 cases, alliés compris ; 1 500 énergie, recharge de 3 min", race: RACE_LEGAT),
+    t!("l_plans4", "Plans de la Cité IV", 6, 25000, 0, [T_L_PLANS3, T_L_SYNTHESE], "La Cité peut croître des stades 19 à 36 : trois rangs de dalles sur six branches intermédiaires, entre les branches existantes", race: RACE_LEGAT),
 ];
 /// Chimères (palier 6, après Métamorphose et Mémoire du sang) : fusion d'organismes vétérans (voir chimere.rs).
 pub const T_S_CHIMERAS: u8 = 149;
@@ -1036,6 +1037,7 @@ pub const T_L_AIGUILLES: u8 = 166;
 pub const T_L_DECHARGE: u8 = 167;
 pub const T_L_SATELLITE: u8 = 168;
 pub const T_L_ORBITE: u8 = 169;
+pub const T_L_PLANS4: u8 = 170;
 /// Aiguille de la Cité des Anciens (legataires/pouvoirs.rs).
 pub const W_NEEDLE: usize = 177;
 /// Transhumants : Champs de mines (chariot mineur) et Balises sismiques (le pisteur les plante ; voir guerilla.rs).

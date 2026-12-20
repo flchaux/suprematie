@@ -2,7 +2,7 @@
 import { describe, it, expect } from "vitest";
 import { buildModel, MATERIAL_LAYER, SKIN_LAYER } from "../src/models/generator.ts";
 import { LAYER_METAL, LAYER_ROUGH } from "../src/render/materials.ts";
-import { LEGAT_BUILDING_MODELS, LEGAT_UNIT_MODELS } from "../../../assets/models/legataires.ts";
+import { extPlace, LEGAT_BUILDING_MODELS, LEGAT_UNIT_MODELS } from "../../../assets/models/legataires.ts";
 
 const layersOf = (m: Parameters<typeof buildModel>[0]): Set<number> => {
   const built = buildModel(m);
@@ -33,5 +33,44 @@ describe("matières des Anciens", () => {
     }
     // la Cité est très vitrée : du verre poli dans la vue de près
     expect(layersOf(LEGAT_UNIT_MODELS.cite).has(legat.vitre!)).toBe(true);
+  });
+});
+
+describe("croissance de la Cité", () => {
+  const STAGES = 36;
+  const xy = (angle: number, d: number): [number, number] => [d * Math.sin((angle * Math.PI) / 180), d * Math.cos((angle * Math.PI) / 180)];
+  const places = Array.from({ length: STAGES }, (_, i) => extPlace(i + 1));
+
+  it("trois rangs sur les grandes branches, puis trois sur les branches intermédiaires, jamais de quatrième rang", () => {
+    expect(places.slice(0, 18).every((p) => !p.inter && p.angle % 60 === 30)).toBe(true);
+    expect(places.slice(18).every((p) => p.inter && p.angle % 60 === 0)).toBe(true);
+    expect(Math.max(...places.map((p) => p.rank))).toBe(3);
+    // chaque branche reçoit ses rangs dans l'ordre, chacun plus loin que le précédent
+    for (const p of places) {
+      const prev = places.find((q) => q.angle === p.angle && q.rank === p.rank - 1);
+      if (p.rank > 1) expect(prev && prev.dist < p.dist).toBe(true);
+    }
+  });
+
+  it("aucune dalle ne touche le cœur, une autre dalle ou la passerelle d'une autre branche", () => {
+    const margin = 0.1;
+    for (const [i, a] of places.entries()) {
+      const [ax, ay] = xy(a.angle, a.dist);
+      expect(a.dist - a.radius, `dalle ${i + 1} / cœur`).toBeGreaterThan(1);
+      for (const [j, b] of places.entries()) {
+        if (j <= i) continue;
+        const [bx, by] = xy(b.angle, b.dist);
+        expect(Math.hypot(ax - bx, ay - by), `dalles ${i + 1} et ${j + 1}`).toBeGreaterThan(a.radius + b.radius + margin);
+      }
+      // passerelle de b : segment sur l'angle de b, de b.from au bord de b
+      for (const b of places) {
+        if (b.angle === a.angle) continue;
+        const t = (a.angle - b.angle) * (Math.PI / 180);
+        const along = a.dist * Math.cos(t);
+        const across = Math.abs(a.dist * Math.sin(t));
+        const inSpan = along > b.from && along < b.dist;
+        if (inSpan) expect(across, `dalle ${i + 1} / passerelle de ${places.indexOf(b) + 1}`).toBeGreaterThan(a.radius + 0.13 + margin);
+      }
+    }
   });
 });

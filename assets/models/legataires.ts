@@ -4,11 +4,11 @@
 // Beaucoup de verre : façades vitrées à meneaux minces, fenêtres allumées. Jeu de matières « legat » (métal et verre
 // polis, presque des miroirs).
 // Tous leurs vaisseaux volent par antigravité : pas d'ailes ni de tuyères, des anneaux et des disques émetteurs.
-// La Cité : un cœur hexagonal portant une haute flèche à étages, six longues branches qui partent de ses côtés et, au bout
-// de chacune, une dalle hexagonale : trois portent une tour vitrée basse, trois un hall à coupole. Ses évolutions
-// (ameliorations/table.rs, emplacements défense, capteurs, structure) ajoutent des pièces sur ces sections, sans en
-// ajouter : pivots « si:clé#fixe_… ». Ses extensions (même table, emplacement « extensions ») la font grandir d'une
-// passerelle et d'une dalle au bout d'une branche par palier.
+// La Cité : un cœur hexagonal portant une haute flèche à étages, six aiguilles et des gradins. Elle commence ainsi,
+// sans extension. Ses extensions (ameliorations/table.rs, emplacement « extensions », 36 stades en chaîne) la font
+// grandir d'une passerelle et d'une dalle par stade : trois rangs sur six grandes branches, puis trois rangs sur six
+// branches intermédiaires (règle de placement : `extPlace`). Ses évolutions (même table, emplacements défense,
+// capteurs, structure) ajoutent des pièces sur le cœur, sans ajouter de section : pivots « si:clé#fixe_… ».
 // Repère : +x à droite, +y en haut, +z vers l'avant ; le jeu met chaque modèle à la taille de son unité ou de son emprise.
 import type { Model, Part } from "./types.ts";
 import { LEGAT_ANNEAUX_MODELS, LEGAT_COMBAT_MODELS } from "./legataires_unites.ts";
@@ -50,7 +50,7 @@ function facade(r: number, y: number, h: number, z: number, count: number, etage
 const COEUR_R = 1;
 const COEUR_Y = 0.42;
 /** Branches : longueur entre le bord du cœur et celui de la dalle du bout, largeur, hauteur du tablier. */
-const BRANCHE_L = 1.25;
+const BRANCHE_L = 1.05;
 const BRANCHE_W = 0.26;
 const BRANCHE_Y = 0.36;
 /** Dalles du bout des branches : rayon, hauteur du dessus, distance de leur centre au centre de la Cité. */
@@ -58,8 +58,6 @@ const DALLE_R = 0.66;
 const DALLE_Y = 0.36;
 const COS30 = Math.cos(Math.PI / 6);
 const BOUT = COEUR_R * COS30 + BRANCHE_L + DALLE_R * COS30;
-/** Milieu d'une branche (distance au centre). */
-const MI = COEUR_R * COS30 + BRANCHE_L / 2;
 
 /** Dalle hexagonale mince : plaque, sous-face effilée, liseré du joueur, filet lumineux, terrasse. `y` : dessus. */
 function dalle(z: number, y: number, r: number): Part[] {
@@ -105,7 +103,7 @@ function hall(z: number, y: number): Part[] {
   ];
 }
 
-/** Petit pavillon le long d'une branche, à la distance `z` du centre. */
+/** Petit pavillon le long d'une passerelle, à la distance `z` du centre. */
 function pavillon(z: number, sx: number): Part[] {
   return [
     { shape: "box", size: [0.13, 0.07, 0.24], pos: [sx * 0.07, BRANCHE_Y + 0.035, z], bevel: 0.015, color: "light", fine: true },
@@ -113,26 +111,67 @@ function pavillon(z: number, sx: number): Part[] {
   ];
 }
 
-/** Sommet des trois tours vitrées (canon contre le sol, tiré par chacune à son tour). */
-const TOURS: [number, number, number][] = [30, 150, 270].map((a) => [BOUT * Math.sin((a * Math.PI) / 180), DALLE_Y + 0.62, BOUT * Math.cos((a * Math.PI) / 180)]);
+/** Aiguilles du cœur : distance au centre, et sommet de trois d'entre elles (canon contre le sol, tiré par chacune à son tour). */
+const AIGUILLE_R = 0.58;
+const AIGUILLES: [number, number, number][] = [30, 150, 270].map((a) => [AIGUILLE_R * Math.sin((a * Math.PI) / 180), COEUR_Y + 0.74, AIGUILLE_R * Math.cos((a * Math.PI) / 180)]);
 
 /**
- * Croissance (ameliorations/table.rs, emplacement « extensions », stades 1 à 18 en chaîne) : chaque stade prolonge une
- * branche d'une passerelle et d'une dalle de plus, dans l'ordre avant, arrière, droite, gauche, puis les deux dernières.
- * Trois cercles de six : le stade 7 ouvre le deuxième cercle, plus loin sur la branche du stade 1, le stade 13 le
- * troisième. Le stade n montre les dalles 1 à n : la dalle k se voit dès le stade k (pivot « si:cite_extk+…+cite_ext18 »).
- * Quartiers de chaque cercle : hangars (deux premières dalles), défense (deux suivantes), savoir (deux dernières).
+ * Croissance (ameliorations/table.rs, emplacement « extensions », stades 1 à 36 en chaîne). Six cercles de six stades,
+ * chacun dans l'ordre avant, arrière, droite, gauche, puis les deux dernières directions :
+ * - cercles 1 à 3 : les six grandes branches, qui partent des côtés plats du cœur. Le cercle 1 pose la passerelle et
+ *   la grande dalle du premier rang, les cercles 2 et 3 prolongent la branche d'une passerelle et d'une dalle plus petite ;
+ * - cercles 4 à 6 : six branches intermédiaires, qui partent des coins du cœur, à mi-chemin entre deux grandes branches.
+ *   Leurs dalles sont à mi-distance entre deux rangs des grandes branches (la troisième, un demi-pas au-delà du dernier
+ *   rang) : elles tombent dans les vides, sans toucher les voisines.
+ * Il n'y a pas de quatrième rang. Le stade n montre les dalles 1 à n : la dalle k se voit dès le stade k
+ * (pivot « si:cite_extk+…+cite_ext36 »). Quartier d'une dalle, par sa place dans le cercle : hangars (deux premières),
+ * défense (deux suivantes), savoir (deux dernières).
  */
-const EXT_L = 0.85;
+const EXT_L = 0.7;
 const EXT_R = 0.5;
-/** Bout de la dalle précédente sur la branche, pour le cercle `r` (1 à 3). */
-const prevEnd = (r: number): number => BOUT + DALLE_R * COS30 + (r - 1) * (EXT_L + 2 * EXT_R * COS30);
-/** Centre de la dalle du cercle `r`, et milieu de sa passerelle. */
-const extAt = (r: number): number => prevEnd(r) + EXT_L + EXT_R * COS30;
-const extMid = (r: number): number => prevEnd(r) + EXT_L / 2;
-const STAGES = 18;
-/** Angle (degrés autour de l'axe) de la branche prolongée par chaque palier d'extension. */
+const STAGES = 36;
+/** Angle (degrés autour de l'axe) des grandes branches, dans l'ordre des stades d'un cercle. */
 const EXT_ANGLES = [30, 210, 90, 270, 150, 330];
+/** Rayon de la dalle d'un rang de grande branche (1 à 3) : la première est la grande dalle du bout. */
+const rayonRang = (r: number): number => (r === 1 ? DALLE_R : EXT_R);
+/** Centre de la dalle du rang `r` (1 à 3) d'une grande branche (distance au centre de la Cité). */
+function rangMain(r: number): number {
+  let c = BOUT;
+  for (let i = 2; i <= r; i++) c += rayonRang(i - 1) * COS30 + EXT_L + EXT_R * COS30;
+  return c;
+}
+/** Centre de la dalle du rang `r` (1 à 3) d'une branche intermédiaire : à mi-distance entre deux rangs voisins. */
+const rangInter = (r: number): number => (r < 3 ? (rangMain(r) + rangMain(r + 1)) / 2 : rangMain(3) + (rangMain(3) - rangMain(2)) / 2);
+
+/** Place de la dalle du stade `n` (1 à 36). */
+export interface ExtPlace {
+  /** Angle de sa branche (degrés autour de l'axe, 0 vers +z). */
+  angle: number;
+  /** Distance de son centre au centre de la Cité, et son rayon. */
+  dist: number;
+  radius: number;
+  /** Rang sur la branche (1 à 3), et branche intermédiaire ou non. */
+  rank: number;
+  inter: boolean;
+  /** Début de sa passerelle (bord du cœur ou de la dalle précédente sur la branche). */
+  from: number;
+  /** Quartier : 0 hangars, 1 défense, 2 savoir. */
+  quartier: number;
+}
+
+/** Règle de placement des dalles de croissance (voir le commentaire de la croissance). */
+export function extPlace(n: number): ExtPlace {
+  const k = (n - 1) % 6;
+  const ring = Math.floor((n - 1) / 6) + 1;
+  const inter = ring > 3;
+  const rank = inter ? ring - 3 : ring;
+  const radius = inter ? EXT_R : rayonRang(rank);
+  const dist = inter ? rangInter(rank) : rangMain(rank);
+  let from: number;
+  if (inter) from = rank === 1 ? COEUR_R : rangInter(rank - 1) + EXT_R * COS30;
+  else from = rank === 1 ? COEUR_R * COS30 : rangMain(rank - 1) + rayonRang(rank - 1) * COS30;
+  return { angle: EXT_ANGLES[k] - (inter ? 30 : 0), dist, radius, rank, inter, from, quartier: k >> 1 };
+}
 
 /** Aire de pose des hangars d'une dalle d'extension : plateau, balisage, hangar vitré à l'arrière. */
 function quartierHangars(z: number, y: number): Part[] {
@@ -179,37 +218,53 @@ function quartierSavoir(z: number, y: number): Part[] {
   ];
 }
 
-/** Passerelle et dalle d'extension du stade `n` (1 à 18), au bout de sa branche. */
+/**
+ * Passerelle de `from` à `to` (distances au centre) : tablier, quille, liseré, filets lumineux, garde-corps vitrés,
+ * appui au sol. Une longue passerelle (plus d'une unité) porte deux pavillons.
+ */
+function passerelle(from: number, to: number, w: number): Part[] {
+  const l = to - from;
+  const mi = (from + to) / 2;
+  const e = w / 2;
+  const parts: Part[] = [
+    { shape: "box", size: [w, 0.05, l + 0.24], pos: [0, BRANCHE_Y - 0.025, mi], bevel: 0.012, color: "light" },
+    { shape: "box", size: [0.075, 0.065, l + 0.14], pos: [0, BRANCHE_Y - 0.08, mi], color: "steel" },
+    { shape: "box", size: [w + 0.01, 0.012, l + 0.24], pos: [0, BRANCHE_Y - 0.035, mi], color: "faction", fine: true },
+    { shape: "box", size: [0.011, 0.01, l], pos: [e - 0.03, BRANCHE_Y + 0.003, mi], color: "glow", fine: true },
+    { shape: "box", size: [0.011, 0.01, l], pos: [0.03 - e, BRANCHE_Y + 0.003, mi], color: "glow", fine: true },
+    { shape: "box", size: [0.006, 0.03, l + 0.14], pos: [e + 0.001, BRANCHE_Y - 0.03, mi], color: "vitre", fine: true },
+    { shape: "box", size: [0.006, 0.03, l + 0.14], pos: [-e - 0.001, BRANCHE_Y - 0.03, mi], color: "vitre", fine: true },
+    { shape: "cylinder", sides: 6, radius: 0.038, radiusTop: 0.028, height: BRANCHE_Y - 0.11, pos: [0, (BRANCHE_Y - 0.11) / 2, mi], color: "steel" },
+  ];
+  if (l > 1) parts.push(...pavillon(mi - l * 0.22, 1), ...pavillon(mi + l * 0.22, -1));
+  return parts;
+}
+
+/** Passerelle et dalle du stade `n` (1 à 36), à sa place (`extPlace`), avec son quartier. */
 function extension(n: number): Part[] {
   const pivot = `si:${Array.from({ length: STAGES + 1 - n }, (_, i) => `cite_ext${n + i}`).join("+")}#fixe_ext${n}`;
-  const k = (n - 1) % 6;
-  const quartier = k < 2 ? quartierHangars : k < 4 ? quartierDefense : quartierSavoir;
-  const ring = Math.floor((n - 1) / 6) + 1;
-  const EXT = extAt(ring);
-  const EXT_MI = extMid(ring);
+  const at = extPlace(n);
+  const z = at.dist;
+  const r = at.radius;
+  // la grande dalle du premier rang porte une tour vitrée ou un hall à coupole ; les autres un quartier plus petit
+  const big = !at.inter && at.rank === 1;
+  const quartier = big ? [quartierHangars, tourVitree, hall][at.quartier] : [quartierHangars, quartierDefense, quartierSavoir][at.quartier];
   const parts: Part[] = [
-    { shape: "box", size: [BRANCHE_W * 0.85, 0.045, EXT_L + 0.2], pos: [0, BRANCHE_Y - 0.022, EXT_MI], bevel: 0.01, color: "light" },
-    { shape: "box", size: [0.07, 0.06, EXT_L + 0.1], pos: [0, BRANCHE_Y - 0.075, EXT_MI], color: "steel" },
-    { shape: "box", size: [BRANCHE_W * 0.85 + 0.01, 0.012, EXT_L + 0.2], pos: [0, BRANCHE_Y - 0.032, EXT_MI], color: "faction", fine: true },
-    { shape: "box", size: [0.01, 0.01, EXT_L], pos: [0.085, BRANCHE_Y + 0.002, EXT_MI], color: "glow", fine: true },
-    { shape: "box", size: [0.01, 0.01, EXT_L], pos: [-0.085, BRANCHE_Y + 0.002, EXT_MI], color: "glow", fine: true },
-    { shape: "box", size: [0.006, 0.028, EXT_L + 0.1], pos: [0.112, BRANCHE_Y - 0.028, EXT_MI], color: "vitre", fine: true },
-    { shape: "box", size: [0.006, 0.028, EXT_L + 0.1], pos: [-0.112, BRANCHE_Y - 0.028, EXT_MI], color: "vitre", fine: true },
-    { shape: "cylinder", sides: 6, radius: 0.035, radiusTop: 0.026, height: BRANCHE_Y - 0.1, pos: [0, (BRANCHE_Y - 0.1) / 2, EXT_MI], color: "steel" },
-    ...dalle(EXT, DALLE_Y, EXT_R),
-    { shape: "cone", sides: 6, radius: EXT_R * 0.66, height: 0.09, pos: [0, DALLE_Y - 0.2, EXT], rot: [180, 0, 0], color: "steel" },
-    { shape: "cylinder", sides: 12, radius: 0.08, height: 0.014, pos: [0, DALLE_Y - 0.25, EXT], color: "glow", fine: true },
-    { shape: "cylinder", sides: 6, radius: 0.045, radiusTop: 0.03, height: DALLE_Y - 0.24, pos: [0, (DALLE_Y - 0.24) / 2, EXT], color: "steel" },
-    { shape: "sphere", radius: 0.016, pos: [0, DALLE_Y + 0.02, EXT + EXT_R * 0.9], color: "amber", fine: true },
-    ...quartier(EXT, DALLE_Y),
+    ...passerelle(at.from, z - r * COS30, big ? BRANCHE_W : BRANCHE_W * 0.85),
+    ...dalle(z, DALLE_Y, r),
+    { shape: "cone", sides: 6, radius: r * 0.66, height: 0.09, pos: [0, DALLE_Y - 0.2, z], rot: [180, 0, 0], color: "steel" },
+    { shape: "cylinder", sides: 12, radius: r * 0.16, height: 0.014, pos: [0, DALLE_Y - 0.25, z], color: "glow", fine: true },
+    { shape: "cylinder", sides: 6, radius: 0.045, radiusTop: 0.03, height: DALLE_Y - 0.24, pos: [0, (DALLE_Y - 0.24) / 2, z], color: "steel" },
+    { shape: "sphere", radius: 0.016, pos: [0, DALLE_Y + 0.02, z + r * 0.9], color: "amber", fine: true },
+    ...quartier(z, DALLE_Y),
   ];
-  return parts.map((p) => autour({ ...p, pivot }, 1, EXT_ANGLES[k]));
+  return parts.map((p) => autour({ ...p, pivot }, 1, at.angle));
 }
 
 const cite: Model = {
   skin: "legat",
-  // canon contre le sol : en haut des tours vitrées ; flak : au milieu de la flèche
-  muzzles: { "0": TOURS, "1": [[0, COEUR_Y + 1.2, 0.18]] },
+  // canon contre le sol : au sommet de trois aiguilles ; flak : au milieu de la flèche
+  muzzles: { "0": AIGUILLES, "1": [[0, COEUR_Y + 1.2, 0.18]] },
   parts: [
     // ---- cœur
     ...dalle(0, COEUR_Y, COEUR_R),
@@ -242,48 +297,24 @@ const cite: Model = {
     autour({ shape: "box", size: [0.025, 0.95, 0.07], pos: [0, COEUR_Y + 0.48, 0.26], rot: [-7, 0, 0], color: "steel" }, 6, 0),
     autour({ shape: "box", size: [0.01, 0.85, 0.01], pos: [0, COEUR_Y + 0.48, 0.3], rot: [-7, 0, 0], color: "glow", fine: true }, 6, 0),
     // six aiguilles basses autour de la flèche
-    autour({ shape: "lathe", sides: 12, pos: [0, COEUR_Y, 0.58], color: "light", profile: [[0, 0], [0.07, 0], [0.065, 0.3], [0.05, 0.33], [0.045, 0.56], [0.018, 0.7], [0, 0.74]] }, 6, 30),
-    autour({ shape: "cylinder", sides: 12, radius: 0.052, height: 0.06, pos: [0, COEUR_Y + 0.33, 0.58], color: "vitre", fine: true }, 6, 30),
-    autour({ shape: "cylinder", sides: 12, radius: 0.0665, height: 0.22, pos: [0, COEUR_Y + 0.15, 0.58], color: "vitre", fine: true }, 6, 30),
-    autour({ shape: "sphere", radius: 0.016, pos: [0, COEUR_Y + 0.76, 0.58], color: "glow", fine: true }, 6, 30),
+    autour({ shape: "lathe", sides: 12, pos: [0, COEUR_Y, AIGUILLE_R], color: "light", profile: [[0, 0], [0.07, 0], [0.065, 0.3], [0.05, 0.33], [0.045, 0.56], [0.018, 0.7], [0, 0.74]] }, 6, 30),
+    autour({ shape: "cylinder", sides: 12, radius: 0.052, height: 0.06, pos: [0, COEUR_Y + 0.33, AIGUILLE_R], color: "vitre", fine: true }, 6, 30),
+    autour({ shape: "cylinder", sides: 12, radius: 0.0665, height: 0.22, pos: [0, COEUR_Y + 0.15, AIGUILLE_R], color: "vitre", fine: true }, 6, 30),
+    autour({ shape: "sphere", radius: 0.016, pos: [0, COEUR_Y + 0.76, AIGUILLE_R], color: "glow", fine: true }, 6, 30),
     autour({ shape: "cylinder", sides: 6, radius: 0.014, height: 0.05, pos: [0, COEUR_Y + 0.025, 0.86], color: "glow", fine: true }, 12, 0),
     // gradins bas du cœur, face aux angles (entre les branches)
     autour({ shape: "box", size: [0.34, 0.07, 0.16], pos: [0, COEUR_Y + 0.035, 0.74], bevel: 0.012, color: "light", fine: true }, 6, 0),
     autour({ shape: "box", size: [0.3, 0.025, 0.165], pos: [0, COEUR_Y + 0.04, 0.74], color: "vitre", fine: true }, 6, 0),
     autour({ shape: "box", size: [0.22, 0.05, 0.1], pos: [0, COEUR_Y + 0.095, 0.7], bevel: 0.01, color: "light", fine: true }, 6, 0),
-    // ---- six branches : tablier, quille, filets, rambardes, appuis au sol, pavillons
-    autour({ shape: "box", size: [BRANCHE_W, 0.05, BRANCHE_L + 0.3], pos: [0, BRANCHE_Y - 0.025, MI], bevel: 0.012, color: "light" }),
-    autour({ shape: "box", size: [0.08, 0.07, BRANCHE_L + 0.2], pos: [0, BRANCHE_Y - 0.085, MI], color: "steel" }),
-    autour({ shape: "box", size: [0.012, 0.01, BRANCHE_L], pos: [0.1, BRANCHE_Y + 0.003, MI], color: "glow", fine: true }),
-    autour({ shape: "box", size: [0.012, 0.01, BRANCHE_L], pos: [-0.1, BRANCHE_Y + 0.003, MI], color: "glow", fine: true }),
-    autour({ shape: "box", size: [BRANCHE_W + 0.01, 0.012, BRANCHE_L + 0.3], pos: [0, BRANCHE_Y - 0.035, MI], color: "faction", fine: true }),
-    autour({ shape: "box", size: [0.006, 0.03, BRANCHE_L + 0.2], pos: [0.131, BRANCHE_Y - 0.03, MI], color: "vitre", fine: true }),
-    autour({ shape: "box", size: [0.006, 0.03, BRANCHE_L + 0.2], pos: [-0.131, BRANCHE_Y - 0.03, MI], color: "vitre", fine: true }),
-    autour({ shape: "box", size: [0.008, 0.035, BRANCHE_L], pos: [0.125, BRANCHE_Y + 0.02, MI], color: "steel", fine: true }),
-    autour({ shape: "box", size: [0.008, 0.035, BRANCHE_L], pos: [-0.125, BRANCHE_Y + 0.02, MI], color: "steel", fine: true }),
-    autour({ shape: "cylinder", sides: 6, radius: 0.04, radiusTop: 0.03, height: BRANCHE_Y - 0.12, pos: [0, (BRANCHE_Y - 0.12) / 2, MI], color: "steel" }),
-    ...pavillon(MI - 0.25, 1).map((p) => autour(p)),
-    ...pavillon(MI + 0.25, -1).map((p) => autour(p)),
-    // ---- dalles du bout, émetteurs dessous, appuis
-    ...dalle(BOUT, DALLE_Y, DALLE_R).map((p) => autour(p)),
-    autour({ shape: "cone", sides: 6, radius: DALLE_R * 0.66, height: 0.1, pos: [0, DALLE_Y - 0.21, BOUT], rot: [180, 0, 0], color: "steel" }),
-    autour({ shape: "cylinder", sides: 12, radius: 0.1, height: 0.016, pos: [0, DALLE_Y - 0.27, BOUT], color: "glow", fine: true }),
-    autour({ shape: "cylinder", sides: 6, radius: 0.05, radiusTop: 0.035, height: DALLE_Y - 0.25, pos: [0, (DALLE_Y - 0.25) / 2, BOUT], color: "steel" }),
-    // tours vitrées (branches avant et arrière-côtés) et halls à coupole (les trois autres)
-    ...tourVitree(BOUT, DALLE_Y).map((p) => autour(p, 3, 30)),
-    ...hall(BOUT, DALLE_Y).map((p) => autour(p, 3, 90)),
-    // bords des dalles du bout : balise et bandeau
-    autour({ shape: "sphere", radius: 0.018, pos: [0, DALLE_Y + 0.02, BOUT + DALLE_R * 0.9], color: "amber", fine: true }),
-    autour({ shape: "box", size: [0.4, 0.016, 0.016], pos: [0, DALLE_Y - 0.03, BOUT + DALLE_R * COS30 + 0.005], color: "glow", fine: true }),
 
     // ==== évolutions (pivots conditionnels : ne coûtent rien tant qu'elles ne sont pas installées)
-    // Défense I et II : un émetteur de bulle au bout de chaque dalle
+    // Défense I et II : un émetteur de bulle à chaque coin du cœur
     ...[
-      { shape: "cylinder", sides: 6, radius: 0.06, radiusTop: 0.045, height: 0.04, pos: [0, DALLE_Y + 0.02, BOUT + DALLE_R * 0.72], color: "steel" },
-      { shape: "cylinder", sides: 8, radius: 0.014, radiusTop: 0.008, height: 0.36, pos: [0, DALLE_Y + 0.2, BOUT + DALLE_R * 0.72], color: "light" },
-      { shape: "sphere", radius: 0.035, detail: 1, pos: [0, DALLE_Y + 0.4, BOUT + DALLE_R * 0.72], color: "glow" },
-      { shape: "torus", sides: 12, radius: 0.05, tube: 0.006, pos: [0, DALLE_Y + 0.3, BOUT + DALLE_R * 0.72], color: "glow" },
-    ].map((p): Part => autour({ ...(p as Part), pivot: "si:cite_bulle1+cite_bulle2#fixe_emetteurs" })),
+      { shape: "cylinder", sides: 6, radius: 0.06, radiusTop: 0.045, height: 0.04, pos: [0, COEUR_Y + 0.02, 0.9], color: "steel" },
+      { shape: "cylinder", sides: 8, radius: 0.014, radiusTop: 0.008, height: 0.36, pos: [0, COEUR_Y + 0.2, 0.9], color: "light" },
+      { shape: "sphere", radius: 0.035, detail: 1, pos: [0, COEUR_Y + 0.4, 0.9], color: "glow" },
+      { shape: "torus", sides: 12, radius: 0.05, tube: 0.006, pos: [0, COEUR_Y + 0.3, 0.9], color: "glow" },
+    ].map((p): Part => autour({ ...(p as Part), pivot: "si:cite_bulle1+cite_bulle2#fixe_emetteurs" }, 6, 0)),
     // Défense II : anneaux émetteurs autour de la flèche, tenus par des rayons
     ...[
       { shape: "torus", sides: 32, radius: 0.36, tube: 0.012, pos: [0, COEUR_Y + 1.0, 0], color: "glow" },
@@ -292,35 +323,34 @@ const cite: Model = {
     ].map((p): Part => ({ ...(p as Part), pivot: "si:cite_bulle2#fixe_anneaux" })),
     autour({ shape: "box", size: [0.012, 0.012, 0.2], pos: [0, COEUR_Y + 0.97, 0.26], color: "steel", pivot: "si:cite_bulle2#fixe_anneaux" }, 6, 0),
     autour({ shape: "box", size: [0.01, 0.01, 0.16], pos: [0, COEUR_Y + 1.6, 0.2], color: "steel", pivot: "si:cite_bulle2#fixe_anneaux" }, 6, 30),
-    // Capteurs I et II : une antenne parabolique sur chaque coupole
+    // Capteurs I et II : une antenne parabolique au sommet de trois aiguilles
     ...[
-      { shape: "cylinder", sides: 6, radius: 0.01, height: 0.16, pos: [0, DALLE_Y + 0.56, BOUT], color: "steel" },
-      { shape: "lathe", sides: 16, pos: [0, DALLE_Y + 0.62, BOUT + 0.02], rot: [-35, 0, 0], color: "light", profile: [[0, 0], [0.06, 0.008], [0.11, 0.03], [0.13, 0.045], [0.125, 0.05], [0.1, 0.038], [0.05, 0.016], [0, 0.01]] },
-      { shape: "cylinder", sides: 6, radius: 0.005, height: 0.08, pos: [0, DALLE_Y + 0.68, BOUT + 0.05], rot: [-35, 0, 0], color: "steel" },
-      { shape: "sphere", radius: 0.012, pos: [0, DALLE_Y + 0.71, BOUT + 0.07], color: "glow" },
+      { shape: "cylinder", sides: 6, radius: 0.01, height: 0.12, pos: [0, COEUR_Y + 0.8, AIGUILLE_R], color: "steel" },
+      { shape: "lathe", sides: 16, pos: [0, COEUR_Y + 0.86, AIGUILLE_R + 0.02], rot: [-35, 0, 0], color: "light", profile: [[0, 0], [0.06, 0.008], [0.11, 0.03], [0.13, 0.045], [0.125, 0.05], [0.1, 0.038], [0.05, 0.016], [0, 0.01]] },
+      { shape: "cylinder", sides: 6, radius: 0.005, height: 0.08, pos: [0, COEUR_Y + 0.92, AIGUILLE_R + 0.05], rot: [-35, 0, 0], color: "steel" },
+      { shape: "sphere", radius: 0.012, pos: [0, COEUR_Y + 0.95, AIGUILLE_R + 0.07], color: "glow" },
     ].map((p): Part => autour({ ...(p as Part), pivot: "si:cite_capteurs1+cite_capteurs2#fixe_antennes" }, 3, 90)),
-    // Capteurs II : couronne de capteurs au sommet de la flèche, mâts sur les tours
+    // Capteurs II : couronne de capteurs au sommet de la flèche, mâts sur les trois autres aiguilles
     { shape: "torus", sides: 24, radius: 0.15, tube: 0.01, pos: [0, COEUR_Y + 2.3, 0], color: "light", pivot: "si:cite_capteurs2#fixe_observatoire" },
     { shape: "torus", sides: 24, radius: 0.15, tube: 0.005, pos: [0, COEUR_Y + 2.28, 0], color: "glow", pivot: "si:cite_capteurs2#fixe_observatoire" },
     autour({ shape: "box", size: [0.008, 0.008, 0.18], pos: [0, COEUR_Y + 2.3, 0.2], rot: [-20, 0, 0], color: "steel", pivot: "si:cite_capteurs2#fixe_observatoire" }, 6, 0),
     autour({ shape: "sphere", radius: 0.014, pos: [0, COEUR_Y + 2.33, 0.29], color: "glow", pivot: "si:cite_capteurs2#fixe_observatoire" }, 6, 0),
-    autour({ shape: "cylinder", sides: 6, radius: 0.006, height: 0.3, pos: [0.06, DALLE_Y + 1.2, BOUT], color: "steel", pivot: "si:cite_capteurs2#fixe_observatoire" }, 3, 30),
-    autour({ shape: "box", size: [0.1, 0.004, 0.004], pos: [0.06, DALLE_Y + 1.3, BOUT], color: "steel", pivot: "si:cite_capteurs2#fixe_observatoire" }, 3, 30),
-    // Structure I et II : plaques de blindage sur les flancs des branches et le bord du cœur
-    autour({ shape: "box", size: [0.02, 0.08, BRANCHE_L - 0.1], pos: [0.14, BRANCHE_Y - 0.04, MI], bevel: 0.006, color: "steel", pivot: "si:cite_coque1+cite_coque2#fixe_blindage" }),
-    autour({ shape: "box", size: [0.02, 0.08, BRANCHE_L - 0.1], pos: [-0.14, BRANCHE_Y - 0.04, MI], bevel: 0.006, color: "steel", pivot: "si:cite_coque1+cite_coque2#fixe_blindage" }),
-    autour({ shape: "box", size: [0.7, 0.1, 0.03], pos: [0, COEUR_Y - 0.06, COEUR_R * COS30 + 0.015], bevel: 0.008, color: "steel", pivot: "si:cite_coque1+cite_coque2#fixe_blindage" }, 6, 0),
-    autour({ shape: "box", size: [0.6, 0.012, 0.035], pos: [0, COEUR_Y - 0.02, COEUR_R * COS30 + 0.02], color: "faction", pivot: "si:cite_coque1+cite_coque2#fixe_blindage" }, 6, 0),
-    // Structure II : cristaux réparateurs sur les terrasses des dalles du bout
+    autour({ shape: "cylinder", sides: 6, radius: 0.006, height: 0.3, pos: [0, COEUR_Y + 0.88, AIGUILLE_R], color: "steel", pivot: "si:cite_capteurs2#fixe_observatoire" }, 3, 30),
+    autour({ shape: "box", size: [0.1, 0.004, 0.004], pos: [0, COEUR_Y + 0.98, AIGUILLE_R], color: "steel", pivot: "si:cite_capteurs2#fixe_observatoire" }, 3, 30),
+    // Structure I et II : plaques de blindage sur les six côtés du cœur, de part et d'autre des passerelles
+    autour({ shape: "box", size: [0.26, 0.1, 0.03], pos: [0.29, COEUR_Y - 0.06, COEUR_R * COS30 + 0.015], bevel: 0.008, color: "steel", pivot: "si:cite_coque1+cite_coque2#fixe_blindage" }, 6, 30),
+    autour({ shape: "box", size: [0.22, 0.012, 0.035], pos: [0.29, COEUR_Y - 0.02, COEUR_R * COS30 + 0.02], color: "faction", pivot: "si:cite_coque1+cite_coque2#fixe_blindage" }, 6, 30),
+    autour({ shape: "box", size: [0.26, 0.1, 0.03], pos: [-0.29, COEUR_Y - 0.06, COEUR_R * COS30 + 0.015], bevel: 0.008, color: "steel", pivot: "si:cite_coque1+cite_coque2#fixe_blindage" }, 6, 30),
+    autour({ shape: "box", size: [0.22, 0.012, 0.035], pos: [-0.29, COEUR_Y - 0.02, COEUR_R * COS30 + 0.02], color: "faction", pivot: "si:cite_coque1+cite_coque2#fixe_blindage" }, 6, 30),
+    autour({ shape: "box", size: [0.5, 0.07, 0.03], pos: [0, COEUR_Y - 0.2, COEUR_R * COS30 - 0.14], rot: [-25, 0, 0], bevel: 0.006, color: "steel", pivot: "si:cite_coque1+cite_coque2#fixe_blindage" }, 6, 30),
+    // Structure II : cristaux réparateurs sur la terrasse du cœur, entre les aiguilles
     ...[
-      { shape: "cone", sides: 5, radius: 0.04, height: 0.2, pos: [0.3, DALLE_Y + 0.1, BOUT - 0.22], rot: [0, 0, -12], color: "glow" },
-      { shape: "cone", sides: 5, radius: 0.03, height: 0.14, pos: [0.36, DALLE_Y + 0.07, BOUT - 0.16], rot: [10, 0, -25], color: "glow" },
-      { shape: "cone", sides: 5, radius: 0.035, height: 0.17, pos: [-0.3, DALLE_Y + 0.085, BOUT - 0.22], rot: [0, 0, 14], color: "glow" },
-      { shape: "cone", sides: 5, radius: 0.025, height: 0.12, pos: [-0.35, DALLE_Y + 0.06, BOUT - 0.15], rot: [-10, 0, 22], color: "glow" },
-      { shape: "cylinder", sides: 6, radius: 0.07, height: 0.02, pos: [0.32, DALLE_Y + 0.01, BOUT - 0.2], color: "steel" },
-      { shape: "cylinder", sides: 6, radius: 0.07, height: 0.02, pos: [-0.32, DALLE_Y + 0.01, BOUT - 0.2], color: "steel" },
-    ].map((p): Part => autour({ ...(p as Part), pivot: "si:cite_coque2#fixe_cristaux" })),
-    // Croissance, stades 1 à 18 : une passerelle et une dalle de plus au bout d'une branche, avec son quartier
+      { shape: "cone", sides: 5, radius: 0.035, height: 0.18, pos: [0.1, COEUR_Y + 0.09, 0.48], rot: [0, 0, -12], color: "glow" },
+      { shape: "cone", sides: 5, radius: 0.025, height: 0.12, pos: [0.15, COEUR_Y + 0.06, 0.53], rot: [10, 0, -25], color: "glow" },
+      { shape: "cone", sides: 5, radius: 0.03, height: 0.15, pos: [-0.1, COEUR_Y + 0.075, 0.48], rot: [0, 0, 14], color: "glow" },
+      { shape: "cylinder", sides: 6, radius: 0.09, height: 0.02, pos: [0, COEUR_Y + 0.01, 0.5], color: "steel" },
+    ].map((p): Part => autour({ ...(p as Part), pivot: "si:cite_coque2#fixe_cristaux" }, 6, 0)),
+    // Croissance, stades 1 à 36 : une passerelle et une dalle de plus, avec son quartier (voir `extPlace`)
     ...Array.from({ length: STAGES }, (_, i) => i + 1).flatMap(extension),
   ],
 };

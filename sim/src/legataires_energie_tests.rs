@@ -230,14 +230,16 @@ fn the_research_of_the_ancients_is_paid_in_energy() {
 }
 
 #[test]
-fn the_cite_grows_in_three_rings_of_six_dalles() {
+fn the_cite_grows_in_six_rings_of_six_dalles() {
     use crate::legataires::croissance::*;
     assert_eq!(quarters(0), (0, 0, 0));
     assert_eq!(quarters(4), (2, 2, 0));
     assert_eq!(quarters(6), (2, 2, 2));
     assert_eq!(quarters(7), (3, 2, 2));
     assert_eq!(quarters(16), (6, 6, 4));
-    assert_eq!(quarters(STAGES), (6, 6, 6));
+    assert_eq!(quarters(18), (6, 6, 6));
+    assert_eq!(quarters(20), (8, 6, 6));
+    assert_eq!(quarters(STAGES), (12, 12, 12));
     for n in 0..=STAGES {
         let mut m = 0u64;
         set_stage(&mut m, n);
@@ -257,10 +259,22 @@ fn the_cite_grows_in_three_rings_of_six_dalles() {
     w.players[0].set_tech(T_L_PLANS2);
     assert!(next(&mut w, s));
     assert_eq!(w.units.cold[s].mod_job, mod_of(7));
-    // six tourelles de défense au dernier stade : quatre canons et quatre antiaériens
-    set_stage(&mut w.units.cold[s].mods, STAGES);
-    assert_eq!(turrets(&w, s), (4, 4));
+    // trois cercles faits : les branches intermédiaires demandent Plans de la Cité IV
+    set_stage(&mut w.units.cold[s].mods, 18);
+    w.units.cold[s].mod_job = 0;
+    assert_eq!(turrets(&w, s), (4, 4), "six dalles de défense : quatre canons et quatre antiaériens");
     assert_eq!(recherche::labs(&w, 0), 7);
+    w.players[0].set_tech(T_L_PLANS3);
+    w.players[0].purse[MASSE as usize] = 1000;
+    w.players[0].purse[ENERGIE as usize] = 2000;
+    assert!(!next(&mut w, s), "pas de quatrième rang sans les branches intermédiaires");
+    w.players[0].set_tech(T_L_PLANS4);
+    assert!(next(&mut w, s));
+    assert_eq!(w.units.cold[s].mod_job, mod_of(19));
+    // dernier stade : douze dalles de défense, sept canons et sept antiaériens, treize laboratoires
+    set_stage(&mut w.units.cold[s].mods, STAGES);
+    assert_eq!(turrets(&w, s), (7, 7));
+    assert_eq!(recherche::labs(&w, 0), 13);
 }
 
 #[test]

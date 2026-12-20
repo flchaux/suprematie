@@ -17,8 +17,9 @@
 //!   antiaérien et avions seulement). En vol, elle paie FLY_E énergie par seconde ; sans réserve, elle vole à
 //!   demi-vitesse (`fly_speed`). « Déployer » en vol : elle se pose en LAND_TICKS (10 s), immobile, là où ses hangars
 //!   trouvent leur place (`base_spot`) ; sans place, elle reste en l'air (EV_CITE_NO_LAND).
-//! - Croissance (`croissance`) : 18 stades, les paliers de l'emplacement `SLOT_CITE_EXT` de ses évolutions. Chacun
-//!   ajoute une dalle au bout d'une branche, trois cercles de six : hangars (fabrication +25 %), défense (une
+//! - Croissance (`croissance`) : 36 stades, les paliers de l'emplacement `SLOT_CITE_EXT` de ses évolutions. La Cité
+//!   commence par son cœur seul. Chaque stade ajoute une passerelle et une dalle, six cercles de six : trois rangs
+//!   sur les grandes branches, puis trois sur les branches intermédiaires. hangars (fabrication +25 %), défense (une
 //!   tourelle, bulle +1 case et +1 500 points), savoir (un laboratoire, cœur +5 E/s, réserve d'énergie +1 000). Toute
 //!   dalle donne 1 500 PV et 250 de réserve de masse. Elles se paient et se construisent comme les autres évolutions,
 //!   Cité posée seulement ; « en boucle », la Cité lance la suivante dès qu'elle le peut.

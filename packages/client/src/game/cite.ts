@@ -143,7 +143,7 @@ export const pct = (pm: number): number => Math.round(pm / 10);
 /** Poste servi en entier la seconde passée ? (vrai s'il ne demandait rien) */
 export const served = (c: CiteInfo, k: number): boolean => (c.got[k] ?? 0) >= (c.dem[k] ?? 0);
 
-/** Quartier d'une dalle du stade `n` (1 à 18) : 0 hangars, 1 défense, 2 savoir. */
+/** Quartier d'une dalle du stade `n` (1 à 36) : 0 hangars, 1 défense, 2 savoir. */
 export const quarterOf = (n: number): number => Math.floor(((n - 1) % 6) / 2);
 export const QUARTERS = ["hangars", "défense", "savoir"] as const;
 

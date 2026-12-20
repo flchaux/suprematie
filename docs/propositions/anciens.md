@@ -46,7 +46,7 @@ L'exil leur a fait perdre presque tout leur propre savoir. Ils le retrouvent pi�
 
 - C'est le commandant de la race : sa destruction élimine le joueur. On ne peut jamais en construire une seconde.
 - Elle remplace tous les bâtiments. Elle porte le réacteur, les réserves de masse et d'énergie, les hangars, les laboratoires, les tourelles et le bouclier.
-- Points de vie : 12 000 au départ, 1 500 de plus par dalle ajoutée (39 000 au stade 18).
+- Points de vie : 12 000 au départ, 1 500 de plus par dalle ajoutée (66 000 au stade 36).
 - Elle se répare seule avec de l'énergie (poste Production des curseurs) : 1 E rend 5 PV.
 
 ### Posée ou en vol
@@ -60,7 +60,7 @@ La Cité est posée au départ. Elle décolle et se pose sur ordre.
 | En vol | L'antiaérien et les avions seulement | Bouclier, armes, recherche. Pas de collecte, pas de hangars, pas de croissance. |
 
 - Décoller prend 10 s, se poser aussi. Pendant ce temps elle ne bouge pas.
-- Pour se poser, il lui faut sous son cœur un carré de terre plate et libre, ou de l'eau. Les branches dépassent en porte-à-faux : elles n'ont pas besoin de place au sol.
+- Pour se poser, il lui faut sous son cœur un carré de terre plate et libre, ou de l'eau. Les dalles dépassent en porte-à-faux : elles n'ont pas besoin de place au sol.
 - Vitesse en vol : 2 cases par seconde au départ, 2 % de moins par dalle ajoutée, jamais moins de 1,2. Elle passe au-dessus de tout : falaises, eau, lave, bâtiments.
 - Le vol coûte de l'énergie : la propulsion prend 30 % du débit avant les curseurs. Réserve vide, elle vole à demi-vitesse sur sa seule production. Elle ne tombe pas.
 - Raisons de voler : les gisements autour d'elle sont vides, une attaque trop forte arrive, ou le joueur veut porter le lien, le bouclier et les tourelles au front.
@@ -69,11 +69,13 @@ La Cité est posée au départ. Elle décolle et se pose sur ordre.
 
 Le joueur lance la croissance (un bouton, avec mise en boucle). Il ne choisit ni la place ni la fonction de la nouvelle dalle : une règle fixe les donne.
 
-- Au départ : la dalle du cœur, qui porte la flèche, et six longues branches (des passerelles) qui partent de ses six côtés, chacune terminée par une dalle. Les branches sont numérotées de 0 à 5 en tournant.
-- Chaque stade ajoute une dalle au bout de la branche la plus courte. À égalité, l'ordre est toujours 0, 3, 1, 4, 2, 5 : deux branches opposées se suivent, la cité reste équilibrée.
-- Deux branches n'ont donc jamais plus d'une dalle d'écart.
-- Version complète : à partir de la quatrième dalle d'une branche, des rameaux de 2 dalles partent sur le côté, à 60°, à gauche puis à droite. Un rameau est plus court que la distance qui le sépare du cœur, donc deux branches voisines ne se touchent jamais.
-- Un test vérifie à chaque stade que toutes les dalles se tiennent, qu'aucune n'en recouvre une autre et que la règle d'écart est respectée.
+- Au départ : la dalle du cœur seule, qui porte la flèche et six aiguilles. Aucune branche.
+- Six directions sont numérotées de 0 à 5 en tournant. Chaque stade ajoute une passerelle et une dalle, dans l'ordre 0, 3, 1, 4, 2, 5 : deux directions opposées se suivent, la cité reste équilibrée. Six stades font un cercle.
+- Cercle 1 (stades 1 à 6) : six grandes branches partent des six côtés plats du cœur, chacune avec une grande dalle au bout.
+- Cercles 2 et 3 (stades 7 à 18) : chaque grande branche s'allonge d'une passerelle courte et d'une dalle plus petite. Une grande branche a donc trois rangs.
+- Cercles 4 à 6 (stades 19 à 36) : au lieu d'un quatrième rang, six branches intermédiaires partent des six coins du cœur, à mi-chemin entre deux grandes branches. Chacune a trois rangs. Leurs dalles sont à mi-distance entre deux rangs des grandes branches voisines (la troisième, un demi-pas au-delà du dernier rang) : elles tombent dans les vides.
+- Deux directions n'ont jamais plus d'une dalle d'écart.
+- Un test vérifie qu'aucune dalle ne touche le cœur, une autre dalle ou la passerelle d'une autre branche.
 
 Fonction d'une dalle, selon sa branche :
 
@@ -85,19 +87,19 @@ Fonction d'une dalle, selon sa branche :
 
 Toute dalle apporte en plus 1 500 PV, 5 E par seconde de débit, 250 M de réserve et 2 cases de lien.
 
-- Avec l'ordre 0, 3, 1, 4, 2, 5, chaque tour de six stades donne deux dalles de hangar, deux de défense et deux de savoir.
-- Coût d'un stade : 150 M plus 20 M par stade déjà atteint, et deux fois autant d'énergie. Stade 1 : 150 M et 300 E. Stade 18 : 490 M et 980 E. Les 18 stades : environ 6 100 M et 12 200 E.
+- Avec l'ordre 0, 3, 1, 4, 2, 5, chaque cercle donne deux dalles de hangar, deux de défense et deux de savoir.
+- Coût d'un stade : 150 M plus 20 M par stade déjà atteint, et deux fois autant d'énergie. Stade 1 : 150 M et 300 E. Stade 18 : 490 M et 980 E. Stade 36 : 850 M et 1 700 E. Les 36 stades : 18 000 M et 36 000 E.
 - Durée d'un stade : 30 s plus 5 s par stade déjà atteint, avec toute l'énergie demandée.
-- La recherche ouvre les stades par groupes de six : 1 à 6 sans recherche, 7 à 12 avec Plans de la cité II, 13 à 18 avec Plans de la cité III.
+- La recherche ouvre les stades par groupes de six : 1 à 6 sans recherche, 7 à 12 avec Plans de la cité II, 13 à 18 avec Plans de la cité III, 19 à 36 (branches intermédiaires) avec Plans de la cité IV.
 - La croissance s'arrête en vol et reprend quand la cité est posée.
 
 ### Évolutions de la cité
 
-Une évolution ajoute des éléments sur les sections qui existent (tours, émetteurs, antennes, plaques, cristaux), sans ajouter de dalle. La croissance agrandit la cité, les évolutions l'équipent. Trois emplacements, deux paliers chacun. Le palier II demande le palier I et le remplace. Payées tout de suite sur le compte, remboursées en entier si on annule.
+Une évolution ajoute des éléments sur le cœur (émetteurs, anneaux, antennes, plaques, cristaux), sans ajouter de dalle. La croissance agrandit la cité, les évolutions l'équipent. Trois emplacements, deux paliers chacun. Le palier II demande le palier I et le remplace. Payées tout de suite sur le compte, remboursées en entier si on annule.
 
 | Emplacement | Palier I | Palier II |
 | --- | --- | --- |
-| Défense | Émetteurs de bulle : un émetteur au bout de chaque dalle. Bulle de 12 cases, 6 000 points. 150 M, 300 E, 30 s. | Grands émetteurs : anneaux autour de la flèche. Bulle de 14 cases, 9 000 points. 300 M, 700 E, 45 s. |
+| Défense | Émetteurs de bulle : un émetteur à chaque coin du cœur. Bulle de 12 cases, 6 000 points. 150 M, 300 E, 30 s. | Grands émetteurs : anneaux autour de la flèche. Bulle de 14 cases, 9 000 points. 300 M, 700 E, 45 s. |
 | Capteurs | Réseau d'antennes : une antenne sur chaque coupole. Radar 60 cases, vision 40. 100 M, 200 E, 25 s. | Observatoire : couronne de capteurs en haut de la flèche, mâts sur les tours. Radar 90 cases, vision 48. 200 M, 500 E, 40 s. |
 | Structure | Blindage des dalles : plaques sur les flancs des branches et le bord du cœur. Dégâts subis −15 %. 250 M, 150 E, 30 s. | Cristaux réparateurs : cristaux sur les terrasses. Dégâts subis −25 % et 0,3 % des PV regagnés par seconde, même en combat. 350 M, 600 E, 45 s. |
 
@@ -152,14 +154,14 @@ Quatre postes se partagent le débit : **Bouclier**, **Armes**, **Production**, 
 - Elle protège aussi les collecteurs et les unités qui sont dessous.
 - Elle ne se recharge pas seule. Elle se recharge avec l'énergie du poste Bouclier.
 - Percée, elle revient dès qu'elle a regagné le quart de ses points.
-- Elle grandit avec les dalles de défense : 13 000 points et 16 cases au stade 18.
+- Elle grandit avec les dalles de défense : 13 000 points et 12 cases au stade 18, 22 000 points et 18 cases au stade 36.
 - Elle reste levée en vol.
 - **Surcharge du bouclier** (recherche) : un bouton envoie d'un coup toute la réserve d'énergie dans la bulle. Chaque E donne 4 points au-delà du maximum, gardés 20 s. La réserve tombe à zéro. Le bouton se recharge en 90 s.
 
 ## Armes de la cité
 
 - Au départ : une tourelle contre le sol (60 dégâts par seconde, 24 cases) et une tourelle antiaérienne (60 dégâts par seconde en zone, 28 cases).
-- Chaque dalle de défense en ajoute une. Au stade 18 : quatre de chaque sorte.
+- Chaque dalle de défense en ajoute une. Au stade 18 : quatre de chaque sorte. Au stade 36 : sept.
 - Elles tirent en vol comme posées.
 
 ## Production
@@ -172,7 +174,7 @@ Quatre postes se partagent le débit : **Bouclier**, **Armes**, **Production**, 
 
 ## Le lien
 
-- Rayon : 40 cases autour de la Cité, 2 de plus par dalle ajoutée (76 au stade 18).
+- Rayon : 40 cases autour de la Cité, 2 de plus par dalle ajoutée (76 au stade 18, 112 au stade 36).
 - Dans le lien, les unités des Anciens rechargent leur bouclier personnel en 20 s et regagnent 1 % de leurs PV par seconde.
 - Hors du lien, le bouclier personnel ne se recharge pas et rien ne répare. Les armes tirent normalement.
 - Une petite armée de vaisseaux chers tient donc longtemps près de la cité, et s'use loin d'elle. Pour attaquer une base lointaine sans pertes, il faut amener la Cité, donc exposer son commandant.
@@ -192,6 +194,7 @@ Arbre de la version réduite (12 recherches) :
 | 3 | Lames, Surcharge du bouclier, Réacteur II (cœur +50 %) |
 | 4 | Plans de la cité III (stades 13 à 18), Bulle dense (points de bouclier +50 %) |
 | 5 | Prismes, Synthèse (la cité change 10 E en 1 M, jusqu'à 5 M par seconde) |
+| 6 | Plans de la cité IV (stades 19 à 36, branches intermédiaires), ajoutée après la version réduite |
 
 Avec Synthèse, la masse ne dépend plus des gisements : c'est une des raisons de la force de la race en fin de partie.
 
@@ -226,7 +229,7 @@ Tous les vaisseaux volent par antigravité : ils n'ont pas d'ailes, font du surp
 - **5 à 12 min** : la race ne peut presque pas attaquer. Elle grandit (stades 1 à 6), fait des Pointes pour protéger ses collecteurs, recherche les Plans de la cité II. L'adversaire a intérêt à tuer les collecteurs.
 - **12 à 20 min** : Lames, Égides sur une ruine pour l'EPPZ. Elle est à égalité avec les autres races près de sa cité, plus faible loin d'elle.
 - **20 à 35 min** : stades 13 à 18, premiers Prismes. Les gisements du départ se vident : la cité déménage, ou passe à la Synthèse.
-- **Après 35 min** : la cité au stade 18 (39 000 PV, bulle de 13 000 points, huit tourelles, lien de 76 cases) vole vers l'adversaire avec ses Prismes. À ce moment elle doit dominer.
+- **Après 35 min** : la cité au stade 18 (39 000 PV, bulle de 13 000 points, huit tourelles, lien de 76 cases) vole vers l'adversaire avec ses Prismes. À ce moment elle doit dominer. Les branches intermédiaires (stades 19 à 36) la rendent ensuite encore plus forte.
 
 ## Forces, faiblesses, contres
 
@@ -243,7 +246,7 @@ Tous les vaisseaux volent par antigravité : ils n'ont pas d'ailes, font du surp
 
 ## Version réduite : ce qu'elle contient
 
-- La Cité : posée à terre ou sur l'eau, en vol, 18 stades de croissance, sans rameaux.
+- La Cité : posée à terre ou sur l'eau, en vol, 36 stades de croissance.
 - Masse et énergie, collecteurs sur les quatre sortes de gisements, épuisement, portée de collecte, recyclage des épaves.
 - Les quatre curseurs et leurs quatre réglages enregistrés. Brûler de la masse.
 - La bulle et sa surcharge, les tourelles de la cité.
@@ -300,11 +303,11 @@ Les mécaniques demandées qui ne sont pas dans la version réduite :
   1. Race, cité posée, masse, énergie, collecteurs, hangars, Collecteur et Pointe. Réalisée le 19 décembre 2026 (voir « Anciens » dans docs/spec/races.md).
   2. Curseurs, bulle, tourelles, lien. Réalisée le 19 décembre 2026.
   3. Vol, pose sur l'eau. Réalisée le 19 décembre 2026 (bouton « Déployer », sol qui tremble 10 s, 30 E par seconde de vol, demi-vitesse réserve vide ; hangars posés tout en terre ou tout en eau).
-  4. Croissance et modèle par dalles. Réalisée le 19 décembre 2026 : 18 stades en trois cercles, lancés un par un ou en boucle. Les rameaux restent à faire.
+  4. Croissance et modèle par dalles. Réalisée le 19 décembre 2026 : stades lancés un par un ou en boucle. Le 20 décembre 2026 : la Cité commence sans extension, 36 stades, trois rangs sur les grandes branches puis trois sur des branches intermédiaires.
   5. Recherche, artefacts, EPPZ, les autres unités. Réalisée le 19 décembre 2026, avec en plus le lot suivant : immersion, anneaux, voile, aiguilles, décharge, satellite de veille et frappe orbitale.
   6. Interface complète, équilibrage. L'interface est faite ; l'équilibrage attend le bot.
 
-État au 19 décembre 2026 : tout est réalisé sauf les rameaux (stades 19 à 60, vaisseau amiral), le bot et l'équilibrage. Les règles réalisées sont dans « Anciens », [docs/spec/races.md](../spec/races.md), qui fait foi quand elle diffère de ce document (par exemple : la frappe orbitale reprend le tir orbital des Industriels, 6 000 dégâts sur 6 cases).
+État au 19 décembre 2026 : tout est réalisé sauf le vaisseau amiral, le bot et l'équilibrage. Les rameaux prévus d'abord sont remplacés par les branches intermédiaires (stades 19 à 36). Les règles réalisées sont dans « Anciens », [docs/spec/races.md](../spec/races.md), qui fait foi quand elle diffère de ce document (par exemple : la frappe orbitale reprend le tir orbital des Industriels, 6 000 dégâts sur 6 cases).
 
 ## Points à confirmer
 

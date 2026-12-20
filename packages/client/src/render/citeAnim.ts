@@ -35,8 +35,8 @@ export function citeTremor(packing: number, since: number): number {
 
 /** Plongée (`DIVE_TICKS`, 8 s) : la Cité s'enfonce sous l'eau, ou remonte, dans ce temps-là. */
 export const CITE_DIVE_S = 8;
-/** Profondeur de la Cité immergée, en part de sa taille dessinée. */
-export const CITE_SINK = 0.4;
+/** Profondeur de la Cité immergée, en part de sa taille dessinée (celle de son cœur, voir unitSize). */
+export const CITE_SINK = 1.3;
 
 /** Avancement de la plongée (0 en surface, 1 immergée) après `dt` secondes, vers `target` (1 : elle plonge). */
 export function sinkStep(cur: number, target: number, dt: number): number {

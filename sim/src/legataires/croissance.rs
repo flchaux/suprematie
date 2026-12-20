@@ -1,9 +1,11 @@
 //! Croissance de la Cité des Anciens (docs/spec/races.md, « Croissance ») : STAGES stades, les paliers en chaîne de
-//! l'emplacement `SLOT_CITE_EXT` de ses évolutions (ameliorations/table.rs, `cite_ext1` à `cite_ext18`). Le stade k
-//! ajoute une dalle au bout d'une branche, dans l'ordre des branches 0, 3, 1, 4, 2, 5 : trois cercles de six dalles,
-//! chaque cercle plus loin sur les mêmes branches. Dans un cercle, les deux premières dalles sont des hangars, les deux
-//! suivantes de défense, les deux dernières de savoir (`quarters`). Le deuxième cercle demande la recherche Plans de la
-//! Cité II, le troisième Plans de la Cité III.
+//! l'emplacement `SLOT_CITE_EXT` de ses évolutions (ameliorations/table.rs, `cite_ext1` à `cite_ext36`), en six cercles
+//! de six dalles. Les cercles 1 à 3 (stades 1 à 18) prolongent les six branches de la Cité, chaque cercle plus loin
+//! sur les mêmes branches. Les cercles 4 à 6 (stades 19 à 36) font pousser six branches intermédiaires, une entre
+//! deux branches, avec trois rangs de dalles. Dans un cercle, les dalles vont aux branches dans l'ordre 0, 3, 1, 4, 2,
+//! 5 ; les deux premières sont des hangars, les deux suivantes de défense, les deux dernières de savoir (`quarters`).
+//! Le deuxième cercle demande la recherche Plans de la Cité II, le troisième Plans de la Cité III, les branches
+//! intermédiaires Plans de la Cité IV. La place de chaque dalle à l'écran : `extPlace` (assets/models/legataires.ts).
 //!
 //! Le joueur lance la dalle suivante (ordre « installer » des évolutions, payée tout de suite sur le compte), ou met
 //! la croissance en boucle (`Cite::grow`) : chaque seconde, si la Cité est posée, sans chantier, et que la dalle
@@ -11,16 +13,17 @@
 //! Production (energie.rs, `works_tick`).
 
 use super::*;
-use crate::ameliorations::{at, Host, M_CITE_EXT1, M_CITE_EXT18, M_CITE_EXT6, M_CITE_EXT7, SLOT_CITE_EXT};
+use crate::ameliorations::{at, Host, M_CITE_EXT1, M_CITE_EXT18, M_CITE_EXT19, M_CITE_EXT36, M_CITE_EXT6, M_CITE_EXT7, SLOT_CITE_EXT};
 
-/// Stades de croissance (dalles), en cercles de six.
-pub const STAGES: i32 = 18;
+/// Stades de croissance (dalles), en cercles de six : trois sur les branches, trois sur les branches intermédiaires.
+pub const STAGES: i32 = 36;
 
 /// Stade de la Cité de mods `mods` (0 à STAGES : le palier de l'emplacement `SLOT_CITE_EXT`).
 pub fn stage_of(mods: u64) -> i32 {
     match at(mods, SLOT_CITE_EXT) {
         m @ M_CITE_EXT1..=M_CITE_EXT6 => (m - M_CITE_EXT1 + 1) as i32,
         m @ M_CITE_EXT7..=M_CITE_EXT18 => (m - M_CITE_EXT7 + 7) as i32,
+        m @ M_CITE_EXT19..=M_CITE_EXT36 => (m - M_CITE_EXT19 + 19) as i32,
         _ => 0,
     }
 }
@@ -29,8 +32,10 @@ pub fn stage_of(mods: u64) -> i32 {
 pub fn mod_of(n: i32) -> u8 {
     if n <= 6 {
         M_CITE_EXT1 + (n - 1) as u8
-    } else {
+    } else if n <= 18 {
         M_CITE_EXT7 + (n - 7) as u8
+    } else {
+        M_CITE_EXT19 + (n - 19) as u8
     }
 }
 
