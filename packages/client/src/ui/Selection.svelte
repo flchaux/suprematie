@@ -77,7 +77,7 @@
   // Arche des Transhumants : elle se déploie en bâtiment (générateur, soute du camp, atelier des chenillards) ou se replie
   const arkSel = $derived(has("ark"));
   const arkDeployed = $derived(arkSel && (ui.unitInfo?.mods?.ark?.anchor ?? 0) >= ANCHOR.ANCHORING && (ui.unitInfo?.mods?.ark?.anchor ?? 0) <= ANCHOR.ANCHORED);
-  // Cité des Anciens : « Déployer » la fait décoller (le sol tremble 10 s) ou se poser (10 s) ; voir sim/src/legataires.rs
+  // Cité des Anciens : « Déployer » la fait décoller (le sol tremble 3 s) ou se poser (10 s) ; voir sim/src/legataires.rs
   const citeSel = $derived(has("cite") || has("cite_vol"));
   const citePhase = $derived(citeSel ? (ui.unitInfo?.cite?.phase ?? (has("cite_vol") ? 2 : 0)) : 0);
   const citeLeft = $derived(Math.ceil((ui.unitInfo?.cite?.left ?? 0) / 20));
@@ -86,7 +86,7 @@
     if (citePhase === 1) return `Décollage dans ${citeLeft} s, le sol tremble : « Déployer » de nouveau l'annule`;
     if (citePhase === 2) return `Se poser (10 s) : elle redéploie ses hangars là où elle se trouve, s'il y a la place. En vol, elle coûte ${e} d'énergie par seconde`;
     if (citePhase === 3) return `Atterrissage dans ${citeLeft} s : « Déployer » de nouveau la fait remonter`;
-    return `Décoller : le sol tremble 10 s, puis la Cité s'envole et replie ses hangars (la fabrication en cours est remboursée). En vol, elle coûte ${e} d'énergie par seconde`;
+    return `Décoller : le sol tremble 3 s, la Cité s'élève et s'envole et replie ses hangars (la fabrication en cours est remboursée). En vol, elle coûte ${e} d'énergie par seconde`;
   });
   // Arpenteur des Anciens : pose une plateforme d'anneaux une fois la recherche faite
   const ringsSel = $derived(has("l_arpenteur") && !!d && hasTechUI(d.techs.findIndex((t) => t.key === "l_anneaux")));

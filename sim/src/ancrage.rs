@@ -408,6 +408,20 @@ fn network(w: &World, i: usize, owner: u8, sites: bool) -> Vec<usize> {
     (0..seen.len()).filter(|&b| seen[b]).collect()
 }
 
+/// Modules terminés du joueur `owner` reliés à l'une de ses Arches déployées (ils échangent avec la soute du camp),
+/// par indice croissant.
+pub fn camp(w: &World, owner: u8) -> Vec<usize> {
+    let mut v: Vec<usize> = Vec::new();
+    for i in 0..w.arks.len() {
+        if w.arks[i].anchor == ST_ANCHORED && w.unit(w.arks[i].unit).is_some_and(|s| w.units.owner[s] == owner) {
+            v.extend(network(w, i, owner, false));
+        }
+    }
+    v.sort_unstable();
+    v.dedup();
+    v
+}
+
 /// Le chantier ou bâtiment `b` est-il relié (de proche en proche) à une Arche déployée de son joueur ?
 pub fn linked(w: &World, b: usize) -> bool {
     let owner = w.buildings[b].owner;

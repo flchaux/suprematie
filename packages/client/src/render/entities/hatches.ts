@@ -3,7 +3,7 @@
 // nouvel état de la partie, pas à chaque image.
 import * as THREE from "three/webgpu";
 import type { Frame } from "@supreme/shared";
-import { BUILDING_WORDS, BClass, PACK1, RECEIVER_CLASSES, armDropDir, upgradeOf } from "@supreme/shared";
+import { BUILDING_WORDS, BClass, PACK1, RACE_TRANSH, RECEIVER_CLASSES, armDropDir, upgradeOf } from "@supreme/shared";
 import { hatchFace, HATCH_Y } from "../../models/generator.ts";
 import { groundHeight, HSCALE } from "../terrain.ts";
 import type { Entities } from "../entities.ts";
@@ -151,6 +151,7 @@ export function updateHatches(e: Entities, f: Frame, strategic: boolean, myTeam:
     // la Souche n'a pas de trappes (voir hatched)
     if (!RECEIVERS.has(def.cls) || (def.race ?? 0) === 1 || buf[o + 4] < 65536) continue;
     const owner = (buf[o + 1] >> 8) & 0xff;
+    const transh = (def.race ?? 0) === RACE_TRANSH;
     if (!spectator && (f.players[owner]?.team ?? owner) !== myTeam) continue;
     const dir = (buf[o + 1] >> 16) & 3;
     const bx = buf[o + 2] & 0xffff;
@@ -187,10 +188,12 @@ export function updateHatches(e: Entities, f: Frame, strategic: boolean, myTeam:
           if (inside(ox + r * DX[d], oz + r * DZ[d])) state = 1;
           else if (inside(ox + r * DX[p], oz + r * DZ[p])) state = 2;
         }
-        // transfert direct avec un bâtiment collé ; machine jumelle (3) : ingrédients, produits ou combustible partagés
+        // transfert direct avec un bâtiment collé ; machine jumelle (3) : ingrédients, produits ou combustible partagés.
+        // Deux modules des Transhumants collés (camp relié) : rien à montrer, ils partagent la soute du camp
         if (state === 0) {
           const nb = cells.get(oz * W + ox);
-          if (nb !== undefined && nb !== o && twins(o, nb)) state = 3;
+          if (nb !== undefined && transh && (e.data.buildings[buf[nb + 1] & 0xff].race ?? 0) === RACE_TRANSH) state = 0;
+          else if (nb !== undefined && nb !== o && twins(o, nb)) state = 3;
           else if (nb !== undefined && nb !== o) {
             if (takes(nb, o, gives(nb)) || feeds(nb, o)) state = 1;
             else if (takes(o, nb, gives(o)) || feeds(o, nb)) state = 2;

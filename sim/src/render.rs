@@ -1073,7 +1073,7 @@ pub fn info_unit(w: &World, id: u32) -> String {
     let reach = if d.drones > 0 { js_list(crate::drones::in_reach(w, w.units.owner[s], w.units.x[s], w.units.y[s], d.supply * TILE, Some(crate::drones::Store::U(s))).iter()) } else { "[]".into() };
     let drones = w.carriers.iter().filter(|k| k.alive && k.kind == crate::drones::DRONE && k.a == id && k.relay == 0).count();
     format!(
-        "{{\"kind\":{},\"owner\":{},\"hp\":{},\"shield\":{},\"orders\":{},\"cargo\":{},\"cargoKinds\":{},\"deployed\":{},\"ready\":{},\"children\":{},\"xp\":{},\"lvl\":{},\"maxHp\":{},\"cloaked\":{},\"radarStealth\":{},\"harvest\":{},\"hold\":{},\"reach\":{},\"drones\":{},\"loading\":{},\"pack\":{},\"packLeft\":{},\"pickup\":{},\"deliver\":{},\"mods\":{},\"egg\":{},\"soil\":{},\"tame\":{},\"tow\":{},\"morph\":{},\"thirst\":{},\"home\":{},\"requests\":{},\"guerilla\":{}{}{},\"chimera\":{},\"rack\":{},\"cite\":{}}}",
+        "{{\"kind\":{},\"owner\":{},\"hp\":{},\"shield\":{},\"orders\":{},\"cargo\":{},\"cargoKinds\":{},\"deployed\":{},\"ready\":{},\"children\":{},\"xp\":{},\"lvl\":{},\"maxHp\":{},\"cloaked\":{},\"radarStealth\":{},\"harvest\":{},\"hold\":{},\"reach\":{},\"drones\":{},\"loading\":{},\"pack\":{},\"packLeft\":{},\"pickup\":{},\"deliver\":{},\"mods\":{},\"egg\":{},\"soil\":{},\"tame\":{},\"tow\":{},\"morph\":{},\"thirst\":{},\"home\":{},\"haul\":{},\"requests\":{},\"guerilla\":{}{}{},\"chimera\":{},\"rack\":{},\"cite\":{}}}",
         w.units.kind[s],
         w.units.owner[s],
         w.units.hp[s],
@@ -1114,6 +1114,11 @@ pub fn info_unit(w: &World, id: u32) -> String {
         crate::eau::unit_info(w, s),
         // chariot de convoi des Transhumants : son foyer (référence de la soute ou identifiant de l'Arche ; 0 : aucun)
         if w.units.kind[s] == U_T_CART && crate::drones::Store::resolve(w, c.parent).is_some() { c.parent } else { 0 },
+        // chariot de convoi : bâtiment de sa navette en cours (ordre Haul en tête de file ; 0 : aucune)
+        match c.orders.first() {
+            Some(&Order::Haul { site, .. }) => site,
+            _ => 0,
+        },
         // demandes de ravitaillement : [objet, quantité, …] (null : l'unité ne peut pas en recevoir)
         if crate::ravitaillement::can_request(w, s) { js_list(c.requests.iter().flat_map(|&(it, n)| [it as u32, n as u32])) } else { "null".into() },
         // Transhumants : mines du chariot mineur, balises du pisteur, recharge des fumigènes (guerilla::info)
