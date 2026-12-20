@@ -241,6 +241,8 @@ pub fn speed(w: &World, s: usize) -> i32 {
     let base = if w.units.kind[s] == U_CHIMERA { crate::chimere::speed(w, s, base) } else { base };
     // Cité en vol : demi-vitesse sans réserve d'énergie
     let base = if w.units.kind[s] == U_CITE_VOL { crate::legataires::fly_speed(w, s, base) } else { base };
+    // sous le champ de stase d'une Cité ennemie : ralentie
+    let base = if w.cites.is_empty() { base } else { crate::legataires::bulle::stasis(w, s, base) };
     if mods == 0 {
         return base;
     }

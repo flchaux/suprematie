@@ -119,6 +119,7 @@ export const UNIT_DESCS: Record<string, string> = {
   l_egide: "Plate-forme au sol qui couvre les unités proches de sa propre bulle. Tire au plasma.",
   l_lame: "Vaisseau d'attaque à deux canons, bon contre tout. Il emporte deux drones pris à la Cité. Demande deux dalles de hangars.",
   l_prisme: "Vaisseau capital : un rayon continu qui fond les bâtiments, et six drones pris à la Cité. Demande quatre dalles de hangars.",
+  l_amiral: "Un seul à la fois : rayon lourd contre le sol et l'air, douze drones. À 24 cases autour de lui, vos vaisseaux sont dans le lien. Demande six dalles de hangars.",
   // œufs pondus par les graines-mères (voir sim/src/ponte.rs)
   egg_s: "Puise son prix dans le réseau, puis éclot. Détruit, ce qu'il a puisé est perdu.",
   egg_m: "Puise son prix dans le réseau, puis éclot. Détruit, ce qu'il a puisé est perdu.",

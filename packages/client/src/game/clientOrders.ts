@@ -21,7 +21,7 @@ import { FERRY_MIN_GAP, ferryRefusal } from "./ferryRoutes.ts";
 import { stanceBuilding } from "./stances.ts";
 import { minesClick } from "./clientGuerilla.ts";
 import { hasRamp, rampButton } from "./soute.ts";
-import { recycles } from "./cite.ts";
+import { recallList, recycles } from "./cite.ts";
 
 // ---------- navette de transport ----------
 /** Clic des modes de la navette : l'embarquement, puis le débarquement. */
@@ -131,6 +131,13 @@ export function arkAnchor(c: GameClient, anchor: boolean): void {
 export function citeOrder(c: GameClient, action: number, args: number[] = []): void {
   c.cmd(Ord.cite(action, args));
   sfx.click();
+}
+/** Anciens : rappel des vaisseaux sélectionnés auprès de la Cité (recherche Rappel). */
+export function recallSelected(c: GameClient): void {
+  const { ids } = recallList(c.data!.units, c.selectedUnits(), Layer.Air);
+  if (!ids.length) return;
+  c.cmd(Ord.recall(ids));
+  sfx.confirm();
 }
 export function arkBoost(c: GameClient): void {
   const a = arks(c);

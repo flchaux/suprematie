@@ -6,7 +6,7 @@
 //!   DRONE_E énergie) et rangé. Sans de quoi payer, la fabrication attend.
 //! - La Cité tire, toutes les DRONE_PERIOD ticks, une salve de DRONE_SALVO drones sur les ennemis vus à DRONE_RANGE
 //!   cases, les plus proches d'abord. Un drone dont la cible meurt en prend une autre à DRONE_RETARGET cases.
-//! - Les Lames et les Prismes en emportent (`rack`, deux fois plus avec Essaims). Dans le lien, ils prennent un drone
+//! - Les Lames, les Prismes et le vaisseau amiral en emportent (`rack`, deux fois plus avec Essaims). Dans le lien, ils prennent un drone
 //!   par seconde dans le stock de la Cité. Ils les tirent sur les ennemis vus à SHIP_RANGE cases d'eux.
 //! - « Drones retenus » (`Cite::drone_hold`) : ni la Cité ni ses vaisseaux ne tirent de drone.
 //! - Forge à drones (B_L_FORGE) : posée par la Cité dans son lien (FORGE_M, FORGE_E). Seules les FORGES_MAX premières
@@ -44,6 +44,7 @@ pub fn rack(w: &World, p: u8, kind: u16) -> u8 {
     let n = match kind {
         U_L_LAME => 2,
         U_L_PRISME => 6,
+        U_L_AMIRAL => 12,
         _ => return 0,
     };
     if w.players[p as usize].has_tech(T_L_ESSAIMS) {
@@ -117,7 +118,7 @@ pub fn tick(w: &mut World, k: usize, s: usize) {
     }
 }
 
-/// Lame ou Prisme `s` (à chaque tick, appelé par la boucle des unités) : dans le lien, il prend un drone par seconde
+/// Lame, Prisme ou vaisseau amiral `s` (à chaque tick, appelé par la boucle des unités) : dans le lien, il prend un drone par seconde
 /// au stock de la Cité ; il tire ses drones sur les ennemis proches.
 pub fn ship(w: &mut World, s: usize) {
     let p = w.units.owner[s];
@@ -132,7 +133,11 @@ pub fn ship(w: &mut World, s: usize) {
         w.units.cold[s].rack += 1;
     }
     if phase == 0 && !w.cites[k].drone_hold && w.units.cold[s].rack > 0 {
-        let salvo = if w.units.kind[s] == U_L_PRISME { 2 } else { 1 };
+        let salvo = match w.units.kind[s] {
+            U_L_PRISME => 2,
+            U_L_AMIRAL => flotte::SALVO,
+            _ => 1,
+        };
         let n = (w.units.cold[s].rack as usize).min(salvo);
         let shot = fire(w, s, SHIP_RANGE, n);
         w.units.cold[s].rack -= shot as u8;

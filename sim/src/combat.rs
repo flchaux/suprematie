@@ -481,7 +481,7 @@ pub(crate) fn fire(w: &mut World, owner: u8, wi: usize, x: i32, y: i32, t: u32, 
         // rayon instantané
         w.ev(EV_BEAM, x, y, tx, ty);
         let team = w.team_of(owner);
-        if !passes_over_shields(w, t, wd) && shield_absorb(w, team, x, y, tx, ty, dmg, from_air(w, src, wd), src) {
+        if !passes_over_shields(w, t, wd) && shield_absorb(w, team, x, y, tx, ty, dmg, from_air(w, src, wd), src, wi as u8) {
             return;
         }
         w.shooter = src;
@@ -932,9 +932,10 @@ pub fn collect_shields(w: &mut World) {
 
 /// Un bouclier ennemi entre la source et l'impact absorbe le coup : impact dans la bulle, tiré du dehors
 /// ou venu du ciel (`from_air` : un avion ou une bombe au-dessus de la bulle la heurte aussi). `src` : le tireur
-/// (une bulle réfléchissante lui renvoie une part du coup, voir bouclier::reflect).
+/// (une bulle réfléchissante lui renvoie une part du coup, voir bouclier::reflect) ; `weapon` : son arme (bulle de la Cité
+/// qui absorbe, legataires::pouvoirs::absorb).
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn shield_absorb(w: &mut World, team: u8, x0: i32, y0: i32, tx: i32, ty: i32, dmg: i32, from_air: bool, src: u32) -> bool {
+pub(crate) fn shield_absorb(w: &mut World, team: u8, x0: i32, y0: i32, tx: i32, ty: i32, dmg: i32, from_air: bool, src: u32, weapon: u8) -> bool {
     for i in 0..w.shields.len() {
         let (sx, sy, r, st, rf) = w.shields[i];
         if st == team {
@@ -960,6 +961,8 @@ pub(crate) fn shield_absorb(w: &mut World, team: u8, x0: i32, y0: i32, tx: i32, 
                     false
                 };
                 crate::bouclier::reflect(w, u, src, taken);
+                // Anciens : la bulle de la Cité rend en énergie une part des tirs d'énergie qu'elle arrête
+                crate::legataires::bulle::absorb(w, u, weapon, taken);
                 broke
             } else if let Some(b) = w.building(rf) {
                 let bb = &mut w.buildings[b];
@@ -1320,7 +1323,7 @@ fn beam_tick(w: &mut World, p: &mut Projectile) -> bool {
     };
     p.tx = pos.0;
     p.ty = pos.1;
-    if !passes_over_shields(w, p.target, wd) && shield_absorb(w, team, p.x0, p.y0, p.tx, p.ty, p.dmg, from_air(w, p.src, wd), p.src) {
+    if !passes_over_shields(w, p.target, wd) && shield_absorb(w, team, p.x0, p.y0, p.tx, p.ty, p.dmg, from_air(w, p.src, wd), p.src, p.weapon) {
         return true;
     }
     w.shooter = p.src;
@@ -1390,7 +1393,7 @@ fn impact(w: &mut World, p: &Projectile) {
         _ => {}
     }
     let wd = &WEAPONS[p.weapon as usize];
-    if !passes_over_shields(w, p.target, wd) && shield_absorb(w, team, p.x0, p.y0, p.tx, p.ty, p.dmg, from_air(w, p.src, wd), p.src) {
+    if !passes_over_shields(w, p.target, wd) && shield_absorb(w, team, p.x0, p.y0, p.tx, p.ty, p.dmg, from_air(w, p.src, wd), p.src, p.weapon) {
         return;
     }
     let size = if p.aoe > 0 { p.aoe } else { 64 };

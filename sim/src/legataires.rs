@@ -25,9 +25,11 @@
 //!   Cité posée seulement ; « en boucle », la Cité lance la suivante dès qu'elle le peut.
 
 pub mod artefacts;
+pub mod bulle;
 pub mod collecte;
 pub mod croissance;
 pub mod energie;
+pub mod flotte;
 pub mod lien;
 pub mod munitions;
 pub mod orbite;
@@ -136,8 +138,10 @@ pub struct Cite {
     /// drones : fabrication du suivant (points, sur munitions::DRONE_WORK), drones retenus
     pub drone_work: u16,
     pub drone_hold: bool,
+    /// vaisseau amiral du joueur (flotte.rs ; relu chaque seconde)
+    pub amiral: u32,
 }
-crate::ser_struct!(Cite { unit, dock, bx, by; since 45: phase, timer; since 46: cursors, mode, fire_cut, prod_cut, got, dem, bank, relics, grow, placed, arts, surge_cd, surge_left, veil, drones, sat_x, sat_y, sat_left, sat_cd, strike_cd; since 47: drone_work, drone_hold });
+crate::ser_struct!(Cite { unit, dock, bx, by; since 45: phase, timer; since 46: cursors, mode, fire_cut, prod_cut, got, dem, bank, relics, grow, placed, arts, surge_cd, surge_left, veil, drones, sat_x, sat_y, sat_left, sat_cd, strike_cd; since 47: drone_work, drone_hold; since 48: amiral });
 
 /// Joueur de la race.
 #[inline]
@@ -579,6 +583,7 @@ pub fn update(w: &mut World) {
         munitions::tick(w, k, s);
         orbite::tick(w, k);
         if w.tick.is_multiple_of(20) {
+            flotte::second(w, k, s);
             pouvoirs::second(w, k, s);
             munitions::second(w, k, s);
             energie::second(w, k, s);
@@ -607,7 +612,7 @@ pub fn hash_into(w: &World, h: &mut crate::ser::Hasher) {
         h.add(c.surge_cd as u64 | (c.surge_left as u64) << 16 | (c.drones as u64) << 32 | (c.veil as u64) << 48);
         h.add(c.sat_x as u32 as u64 | (c.sat_y as u32 as u64) << 32);
         h.add(c.sat_left as u64 | (c.sat_cd as u64) << 16 | (c.strike_cd as u64) << 32);
-        h.add(c.drone_work as u64 | (c.drone_hold as u64) << 16);
+        h.add(c.drone_work as u64 | (c.drone_hold as u64) << 16 | (c.amiral as u64) << 24);
         for a in &c.arts {
             h.add(a.x as u32 as u64 | (a.y as u32 as u64) << 24 | (a.state as u64) << 48 | (a.dig as u64) << 50);
         }

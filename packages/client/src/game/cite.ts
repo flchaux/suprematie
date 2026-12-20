@@ -181,3 +181,25 @@ export function levelLock(u: { flevel?: number; race: number }): string {
 export function recycles(u: { buildPower: number; key: string }): boolean {
   return u.buildPower > 0 || u.key === "l_collector";
 }
+
+/** Énergie du rappel : 1 par RECALL_HP_PER_E points de vie du vaisseau (sim/src/legataires/flotte.rs). */
+export const RECALL_HP_PER_E = 10;
+
+/**
+ * Vaisseaux d'une sélection que le Rappel ramène auprès de la Cité (volants des Anciens, pas la Cité) : leurs
+ * identifiants, leur nombre et l'énergie qu'il coûte en tout. `sel` : unités (`id`), ou groupes d'une sorte (`count`).
+ */
+export function recallList(units: readonly { key: string; race: number; layer: number; hp: number }[], sel: readonly { id?: number; kind: number; count?: number }[], air: number): { ids: number[]; n: number; cost: number } {
+  const ids: number[] = [];
+  let n = 0;
+  let cost = 0;
+  for (const s of sel) {
+    const u = units[s.kind];
+    if (!u || u.race !== RACE_LEGAT || u.layer !== air || u.key === "cite" || u.key === "cite_vol") continue;
+    if (s.id !== undefined) ids.push(s.id);
+    const k = s.count ?? 1;
+    n += k;
+    cost += Math.max(1, Math.floor(u.hp / RECALL_HP_PER_E)) * k;
+  }
+  return { ids, n, cost };
+}

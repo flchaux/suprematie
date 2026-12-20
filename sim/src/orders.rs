@@ -109,6 +109,8 @@ pub const O_ARK_ANCHOR: i32 = 95;
 /// Cité des Anciens (legataires.rs) : [action, …] ; action CITE_CURSORS [quatre curseurs en ‰], CITE_MODE [bits
 /// energie::MODE_…], CITE_SURGE [], CITE_GROW [en boucle (0 ou 1)], CITE_GROW_STOP [].
 pub const O_CITE: i32 = 96;
+/// Anciens : rappel de vaisseaux auprès de la Cité : [n, unités…] (legataires::flotte::recall).
+pub const O_L_RECALL: i32 = 97;
 /// Déplacer des constructions prévues (fantômes, pas encore commencées) : [dx, dy (cases), n, puis n fois type, x,
 /// y (cases), direction (octet de pose)] (voir plans::move_plans ; un plan dont la nouvelle place n'est pas
 /// posable reste où il est).
@@ -472,6 +474,8 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             // Sylves errantes : SYLVAN_MAX au plus par joueur, de même ; ce qu'une Sylve déracinée laisse ne pond plus
             let delta = if kind as u16 == U_SYLVAN && delta > 0 { delta.min(crate::sylve::SYLVAN_MAX as i32 - crate::sylve::planned(w, p) as i32).max(0) } else { delta };
             let delta = if delta > 0 && crate::sylve::withering(&w.buildings[b]) { 0 } else { delta };
+            // vaisseau amiral des Anciens : un seul par joueur, en jeu et en file compris
+            let delta = if kind as u16 == U_L_AMIRAL && delta > 0 { delta.min(1 - crate::legataires::flotte::planned(w, p) as i32).max(0) } else { delta };
             if delta == 0 {
                 return;
             }
@@ -1060,6 +1064,13 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             let args = [c.next(), c.next(), c.next(), c.next()];
             if let Some(s) = crate::legataires::lien::cite(w, p) {
                 crate::legataires::order(w, s, a, args);
+            }
+        }
+        O_L_RECALL => {
+            for id in units_list(&mut c) {
+                if let Some(s) = own_unit(w, p, id) {
+                    crate::legataires::flotte::recall(w, s);
+                }
             }
         }
         O_ARK_ANCHOR => {

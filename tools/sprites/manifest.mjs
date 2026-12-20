@@ -550,6 +550,7 @@ export const LEGAT_UNITS = {
   l_arpenteur: "a slim one-seat antigravity scout sled hovering just above the ground, a low teardrop hull of polished pale silver metal with a sky-blue glass canopy, two thin steel skids glowing cyan underneath, a small sensor mast with a cyan ring at the back and a short gun on a low turret",
   l_egide: "a hovering hexagonal shield platform of polished pale silver metal, a mirror sky-blue glass dome in the middle surrounded by three stacked glowing cyan projector rings held by slim pylons, thin glass panels along its six sides and a short plasma cannon at the front",
   l_lame: "a long flat wingless antigravity attack ship shaped like a blade, of mirror-polished pale silver metal, two thin parallel side hulls with cyan light lines, a sky-blue glass canopy, a large glowing cyan antigravity ring around its rear third and twin guns under the nose",
+  l_amiral: "a huge flagship like a small flying city: a long pale silver hexagonal hull with two slim outrigger hulls joined by arches, a tiered sky-blue glass spire with glowing cyan rings on its deck, open side bays holding small glowing yellow drones, four glowing cyan antigravity rings underneath and a large round glowing lens at the bow",
   l_prisme: "a large capital ship shaped like a long hexagonal glass crystal set in a pale silver frame, rows of lit windows along the sky-blue crystal, three glowing cyan antigravity rings of decreasing size at the stern and a round glowing lens at the bow",
 };
 

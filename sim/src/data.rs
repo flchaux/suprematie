@@ -476,7 +476,7 @@ macro_rules! w {
     };
 }
 
-pub const WEAPONS: [WeaponDef; 178] = [
+pub const WEAPONS: [WeaponDef; 179] = [
     w!(90, 22, 20, Bullet, 40, 0, M_SURF),                              // 0 canon du commandant
     w!(220, 26, 20, Plasma, 40, 256, M_SURF),                           // 1 canon renforcé
     w!(14, 14, 20, Blaster, 35, 0, M_SURF),                             // 2 robot de ligne
@@ -681,7 +681,8 @@ pub const WEAPONS: [WeaponDef; 178] = [
     w!(70, 20, 24, Plasma, 40, 128, M_SURF),                            // 174 Égide : canon à plasma
     w!(55, 22, 20, Blaster, 60, 0, M_SURF, salvo: 2),                   // 175 Lame : canons jumelés (110 dégâts/s)
     w!(15, 30, 40, Laser, 0, 96, M_SURF, sustain: 40, prefer_buildings: true), // 176 Prisme : rayon continu (300 dégâts/s)
-    w!(400, 45, 0, Missile, 40, 128, M_SURF | M_AIR),                  // 177 Anciens : drone guidé (Cité, Lame, Prisme)
+    w!(400, 45, 0, Missile, 40, 128, M_SURF | M_AIR),                  // 177 Anciens : drone guidé (Cité, Lame, Prisme, amiral)
+    w!(30, 34, 50, Laser, 0, 96, M_SURF | M_AIR, sustain: 40),         // 178 Vaisseau amiral : rayon lourd (600 dégâts/s, sol et air)
 ];
 /// Armes du colosse : laser de la lance, sulfateuse à lancée.
 pub const W_COLOSSUS_LASER: u8 = 171;
@@ -821,7 +822,7 @@ pub const T_LOGISTICS3: u8 = 31;
 /// Forage profond I (les quatre suivants à la suite, voir gisements.rs)
 pub const T_DEEP_MINING1: u8 = 134;
 
-pub const TECHS: [TechDef; 172] = [
+pub const TECHS: [TechDef; 176] = [
     t!("none", "Base", 0, 0, 0, [], ""),
     t!("automation", "Automatisation", 1, 10, 5, [], "Bras long, rail et gare, répartiteur ; améliorations : extracteur, générateur et dépôt"),
     t!("land_prod", "Production terrestre", 1, 15, 5, [], "Usine terrestre, drone ingénieur, robot de ligne, moto-glisseur, char léger"),
@@ -1013,6 +1014,10 @@ pub const TECHS: [TechDef; 172] = [
     t!("l_orbite", "Frappe orbitale", 6, 25000, 0, [T_L_DECHARGE, T_L_SATELLITE], "Sur un point vu par l'équipe, un tir depuis l'orbite tombe 5 s après avoir été annoncé à tous : 6 000 dégâts sur 6 cases, alliés compris ; 1 500 énergie, recharge de 3 min", race: RACE_LEGAT),
     t!("l_plans4", "Plans de la Cité IV", 6, 25000, 0, [T_L_PLANS3, T_L_SYNTHESE], "La Cité peut croître des stades 19 à 36 : trois rangs de dalles sur six branches intermédiaires, entre les branches existantes", race: RACE_LEGAT),
     t!("l_essaims", "Essaims", 5, 12000, 0, [T_L_AIGUILLES], "La Cité fabrique ses drones deux fois plus vite, et les Lames et les Prismes en emportent deux fois plus", race: RACE_LEGAT),
+    t!("l_amiral", "Vaisseau amiral", 6, 25000, 0, [T_L_PRISMES, T_L_ESSAIMS], "Les hangars fabriquent le vaisseau amiral, un seul à la fois. À 24 cases autour de lui, les vaisseaux sont dans le lien comme près de la Cité", race: RACE_LEGAT),
+    t!("l_absorption", "Absorption", 4, 5000, 0, [T_L_BULLE], "La bulle de la Cité rend en énergie le quart des dégâts des armes d'énergie qu'elle arrête", race: RACE_LEGAT),
+    t!("l_stase", "Champ de stase", 5, 12000, 0, [T_L_BULLE], "Les unités ennemies au sol sous la bulle de la Cité avancent deux fois moins vite, tant que le poste Bouclier est servi", race: RACE_LEGAT),
+    t!("l_rappel", "Rappel", 3, 2000, 0, [T_L_LAMES], "Les vaisseaux choisis reviennent d'un coup auprès de la Cité, d'où qu'ils soient. Chacun coûte en énergie le dixième de ses points de vie", race: RACE_LEGAT),
 ];
 /// Chimères (palier 6, après Métamorphose et Mémoire du sang) : fusion d'organismes vétérans (voir chimere.rs).
 pub const T_S_CHIMERAS: u8 = 149;
@@ -1040,6 +1045,11 @@ pub const T_L_SATELLITE: u8 = 168;
 pub const T_L_ORBITE: u8 = 169;
 pub const T_L_PLANS4: u8 = 170;
 pub const T_L_ESSAIMS: u8 = 171;
+/// Anciens : vaisseau amiral, bulle qui absorbe, champ de stase, rappel (legataires/flotte.rs, legataires/bulle.rs).
+pub const T_L_AMIRAL: u8 = 172;
+pub const T_L_ABSORPTION: u8 = 173;
+pub const T_L_STASE: u8 = 174;
+pub const T_L_RAPPEL: u8 = 175;
 /// Drone des Anciens (legataires/munitions.rs).
 pub const W_DRONE: usize = 177;
 /// Transhumants : Champs de mines (chariot mineur) et Balises sismiques (le pisteur les plante ; voir guerilla.rs).
@@ -1205,6 +1215,8 @@ pub const U_L_ARPENTEUR: u16 = 140;
 pub const U_L_EGIDE: u16 = 141;
 pub const U_L_LAME: u16 = 142;
 pub const U_L_PRISME: u16 = 143;
+/// Anciens : vaisseau amiral, un seul par joueur, qui relaie le lien autour de lui (voir legataires/flotte.rs).
+pub const U_L_AMIRAL: u16 = 144;
 
 // ---------- Bâtiments ----------
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1877,7 +1889,7 @@ pub const JAM_RADIUS: i32 = 12;
 /// intercepteurs embarqués au plus par porte-avions
 pub const CARRIER_WING: u16 = 6;
 
-pub static UNITS: [UnitDef; 144] = [
+pub static UNITS: [UnitDef; 145] = [
     UnitDef { key: "commander", name: "Robot de commandement", hp: 12000, speed: 34, radius: 180, weapons: &[0], vision: 26, factory: FactoryKind::None, build_power: 20, drones: 4, supply: 30, hold: 100, tier: 0, commander: true, ..UD },
     UnitDef { key: "eng1", name: "Drone ingénieur", layer: Layer::Hover, hp: 300, speed: 40, radius: 100, cost: &[(IRON_PLATE, 6), (GEAR, 2), (CIRCUIT, 2)], build: 6, tech: 2, build_power: 10, drones: 2, supply: 25, hold: 40, altitude: 160, ..UD },
     UnitDef { key: "eng3", name: "Drone ingénieur avancé", layer: Layer::Hover, hp: 700, speed: 45, radius: 110, cost: &[(STEEL, 5), (CIRCUIT, 4), (ENGINE, 2)], build: 10, tech: 10, build_power: 25, drones: 3, supply: 35, hold: 80, tier: 3, altitude: 170, ..UD },
@@ -2080,6 +2092,7 @@ pub static UNITS: [UnitDef; 144] = [
     UnitDef { key: "l_egide", name: "Égide", layer: Layer::Land, hp: 1800, speed: 50, radius: 220, weapons: &[174], vision: 24, cost: &[(MASSE, 110), (ENERGIE, 120)], build: 25, factory: FactoryKind::Air, shield_r: 4, shield_hp: 1500, tier: 2, tech: T_L_EGIDES, race: RACE_LEGAT, ..UD },
     UnitDef { key: "l_lame", name: "Lame", layer: Layer::Air, hp: 2400, speed: 100, radius: 230, weapons: &[175], vision: 26, cost: &[(MASSE, 220), (ENERGIE, 300)], build: 35, factory: FactoryKind::Air, shield_hp: 1200, tier: 3, tech: T_L_LAMES, altitude: 2816, race: RACE_LEGAT, ..UD },
     UnitDef { key: "l_prisme", name: "Prisme", layer: Layer::Air, hp: 9000, speed: 55, radius: 420, weapons: &[176], vision: 32, radar: 40, cost: &[(MASSE, 1100), (ENERGIE, 1800)], build: 90, factory: FactoryKind::Air, shield_hp: 5000, tier: 5, tech: T_L_PRISMES, altitude: 3328, race: RACE_LEGAT, ..UD },
+    UnitDef { key: "l_amiral", name: "Vaisseau amiral", layer: Layer::Air, hp: 24000, speed: 35, radius: 900, weapons: &[178], vision: 36, radar: 60, cost: &[(MASSE, 3000), (ENERGIE, 6000)], build: 180, factory: FactoryKind::Air, shield_hp: 12000, tier: 6, tech: T_L_AMIRAL, altitude: 3840, race: RACE_LEGAT, ..UD },
 ];
 
 /// Vitesse d'une unité en sous-unités par tick.

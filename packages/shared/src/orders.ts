@@ -85,6 +85,8 @@ export const O = {
    * frappe orbitale (a, b : point visé), drones retenus (a : 1 ou 0), forge à drones (a, b : son centre)
    */
   CITE: 96,
+  /** Anciens : rappel de vaisseaux auprès de la Cité (sim/src/legataires/flotte.rs, `recall`) : [n, unités…] */
+  L_RECALL: 97,
   /** déplacer des constructions prévues (fantômes) : [dx, dy (cases), n, puis type, x, y, direction (octet de pose) par plan] */
   MOVE_PLANS: 79,
   /** commandant, ingénieurs : demande de ravitaillement, quantité d'un objet à garder dans la soute (0 : retirer) : [objet, quantité, n, unités…] */
@@ -341,6 +343,10 @@ export const CITE_ACT = { CURSORS: 0, MODE: 1, SURGE: 2, GROW: 3, DIVE: 4, VEIL:
 export function cite(action: number, args: number[] = []): Cmd {
   const a = [0, 1, 2, 3].map((k) => (args[k] ?? 0) | 0);
   return [O.CITE, action | 0, ...a];
+}
+/** Anciens : rappel des vaisseaux `ships` auprès de la Cité. */
+export function recall(ships: number[]): Cmd {
+  return [O.L_RECALL, ships.length, ...ships.map((x) => x | 0)];
 }
 /** File de l'atelier embarqué : `delta` unités de plus (ou de moins). */
 export function arkQueue(ark: number, kind: number, delta: number): Cmd {

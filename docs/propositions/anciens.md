@@ -268,16 +268,16 @@ Les mécaniques demandées qui ne sont pas dans la version réduite :
   - la **forge à drones** : un bâtiment que la cité pose dans son lien (150 M, 300 E). Chaque forge, trois au plus, ajoute 6 drones au stock et accélère la fabrication.
   Ce sont des projectiles, pas des unités : ils ne comptent pas dans la limite de 1 000 unités.
 - **Décharge** : seconde surcharge. Toute la réserve d'énergie part dans un rayon tiré par le cœur sur un point à 40 cases : 3 dégâts par E dépensé, sur 3 cases.
-- **Rameaux** : stades 19 à 60, palier 6, un vaisseau amiral.
+- **Rameaux** : stades 19 à 60, palier 6, un vaisseau amiral. Les rameaux sont remplacés par les branches intermédiaires. Le vaisseau amiral est réalisé le 20 décembre 2026 : un seul par joueur, il porte le lien avec lui à 24 cases.
 - **Orbite** : en fin d'arbre, un satellite de veille (vue sur une zone choisie) et une frappe depuis l'orbite. Le reste de la race vole dans la couche aérienne actuelle.
 - **Bot**.
 
 ## Autres idées, à trier
 
 - **Bulle réglable** : le joueur règle le rayon de la bulle. Petite, elle est dense. Grande, elle couvre les collecteurs voisins mais chaque point coûte plus d'énergie.
-- **Absorption** : une part des dégâts d'armes à énergie arrêtés par la bulle revient en énergie dans la réserve.
-- **Rappel** : contre de l'énergie, les vaisseaux désignés reviennent d'un coup à la cité, d'où qu'ils soient.
-- **Champ de stase** : les unités ennemies au sol sous la bulle avancent deux fois moins vite, tant que le poste Bouclier reçoit assez d'énergie.
+- **Absorption** : une part des dégâts d'armes à énergie arrêtés par la bulle revient en énergie dans la réserve. Réalisée le 20 décembre 2026 (recherche, le quart des dégâts).
+- **Rappel** : contre de l'énergie, les vaisseaux désignés reviennent d'un coup à la cité, d'où qu'ils soient. Réalisé le 20 décembre 2026 (recherche, un dixième des PV en énergie par vaisseau).
+- **Champ de stase** : les unités ennemies au sol sous la bulle avancent deux fois moins vite, tant que le poste Bouclier reçoit assez d'énergie. Réalisé le 20 décembre 2026 (recherche).
 - **Dalles éteintes** : sous un certain niveau de PV, les dernières dalles posées s'éteignent une à une (leur tourelle, leur laboratoire, leur hangar) jusqu'à la réparation.
 
 ## Ce qu'il faut changer dans le code
@@ -310,7 +310,7 @@ Les mécaniques demandées qui ne sont pas dans la version réduite :
   5. Recherche, artefacts, EPPZ, les autres unités. Réalisée le 19 décembre 2026, avec en plus le lot suivant : immersion, anneaux, voile, aiguilles, décharge, satellite de veille et frappe orbitale.
   6. Interface complète, équilibrage. L'interface est faite ; l'équilibrage attend le bot.
 
-État au 19 décembre 2026 : tout est réalisé sauf le vaisseau amiral, le bot et l'équilibrage. Les rameaux prévus d'abord sont remplacés par les branches intermédiaires (stades 19 à 36). Les règles réalisées sont dans « Anciens », [docs/spec/races.md](../spec/races.md), qui fait foi quand elle diffère de ce document (par exemple : la frappe orbitale reprend le tir orbital des Industriels, 6 000 dégâts sur 6 cases).
+État au 20 décembre 2026 : tout est réalisé sauf le bot et l'équilibrage, ainsi que deux idées à trier (bulle réglable, dalles éteintes). Les rameaux prévus d'abord sont remplacés par les branches intermédiaires (stades 19 à 36). Les règles réalisées sont dans « Anciens », [docs/spec/races.md](../spec/races.md), qui fait foi quand elle diffère de ce document (par exemple : la frappe orbitale reprend le tir orbital des Industriels, 6 000 dégâts sur 6 cases).
 
 ## Points à confirmer
 
