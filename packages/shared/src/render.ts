@@ -448,9 +448,30 @@ export function parseBotDump(buf: Int32Array): BotView {
 
 /** Améliorations d'une unité ou d'un module : installées (une par emplacement, 0 : rien) et en cours d'installation (0 : aucune).
  * Cocon ou Chimère de la Souche (même liste, sim chimere::view_words) : `traits` (niveaux, deux bits par trait) et `n` (sacrifiés). */
-export interface ModView { mods: number[]; job: number; traits?: number; n?: number }
+export interface ModView { mods: number[]; job: number; traits?: number; n?: number; slots?: number[] }
 /** Drapeau (troisième mot) d'une entrée de cocon ou de Chimère dans la liste des améliorations. */
 export const CHIMERA_VIEW_FLAG = 1 << 31;
+/**
+ * Drapeau (troisième mot) d'une entrée de bâtiments de dalle de la Cité des Anciens (sim legataires::batiments::
+ * view_words) : le deuxième mot porte 16 dalles, deux bits chacune (0 vide, 1 hangars, 2 défense, 3 savoir), le
+ * troisième, sous le drapeau, le rang de ce groupe de 16 dalles. Les bâtiments vont dans `slots` de la vue de la Cité.
+ */
+export const CITE_VIEW_FLAG = 1 << 30;
+export const CITE_VIEW_SLOTS = 16;
+/** Dalles de la Cité (sim legataires::croissance::STAGES). */
+export const CITE_SLOTS = 36;
+/**
+ * Clés de condition des bâtiments de dalle dans le modèle de la Cité (« dalle7_d » : la tourelle de la dalle du stade
+ * 7 ; assets/models/legataires.ts, `slotKey`) : dalle (de 0) × 4 + bâtiment (1 hangars, 2 défense, 3 savoir).
+ */
+export const CITE_SLOT_KEYS: ReadonlyMap<string, number> = new Map(Array.from({ length: CITE_SLOTS * 3 }, (_, i) => [`dalle${Math.floor(i / 3) + 1}_${"hds"[i % 3]}`, Math.floor(i / 3) * 4 + (i % 3) + 1]));
+/** La clé `k` est celle d'un bâtiment de dalle de la Cité. */
+export const isCiteSlotKey = (k: string): boolean => CITE_SLOT_KEYS.has(k);
+/** Le bâtiment de la clé `k` est-il bâti, d'après les dalles `slots` de la vue ? (faux si `k` n'en est pas une) */
+export function citeSlotBuilt(slots: readonly number[] | undefined, k: string): boolean {
+  const q = CITE_SLOT_KEYS.get(k);
+  return q !== undefined && !!slots && slots[q >> 2] === (q & 3);
+}
 /** Améliorations de l'image, par référence (identifiant d'unité ou référence de bâtiment). */
 export function frameMods(f: Frame): Map<number, ModView> {
   const m = new Map<number, ModView>();
@@ -459,6 +480,15 @@ export function frameMods(f: Frame): Map<number, ModView> {
     const hi = f.buf[o + 2];
     if (hi & CHIMERA_VIEW_FLAG) {
       m.set(f.buf[o] >>> 0, { mods: [], job: 0, traits: lo & 0xffff, n: (lo >>> 16) & 7 });
+      continue;
+    }
+    if (hi & CITE_VIEW_FLAG) {
+      const ref = f.buf[o] >>> 0;
+      let v = m.get(ref);
+      if (!v) m.set(ref, (v = { mods: [], job: 0 }));
+      const slots = (v.slots ??= []);
+      const base = (hi & 0xff) * CITE_VIEW_SLOTS;
+      for (let k = 0; k < CITE_VIEW_SLOTS; k++) slots[base + k] = (lo >>> (2 * k)) & 3;
       continue;
     }
     m.set(f.buf[o] >>> 0, { mods: [lo & 255, (lo >>> 8) & 255, (lo >>> 16) & 255, lo >>> 24, hi & 255], job: (hi >>> 8) & 255 });

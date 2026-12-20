@@ -74,7 +74,7 @@ pub fn forges(w: &World, p: u8) -> i32 {
 /// Drones que la Cité `s` peut ranger.
 pub fn cap(w: &World, s: usize) -> i32 {
     let p = w.units.owner[s];
-    DRONES_BASE + DRONES_PER_DALLE * quarters(stage_of(w.units.cold[s].mods)).1 + DRONES_PER_FORGE * forges(w, p)
+    DRONES_BASE + DRONES_PER_DALLE * batiments::of_unit(w, s).1 + DRONES_PER_FORGE * forges(w, p)
 }
 
 /// Points de fabrication gagnés par seconde par le joueur `p`.

@@ -97,7 +97,10 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   legataires/munitions.rs) ; aucun drone en fabrication ni à bord dans une sauvegarde plus ancienne.
 /// - 48 : Anciens : vaisseau amiral retenu par la Cité (`Cite::amiral`, à la fin ; voir legataires/flotte.rs) ; relu
 ///   à la première seconde dans une sauvegarde plus ancienne.
-pub const VERSION: u32 = 48;
+/// - 49 : Anciens : dalles vides et bâtiments de dalle (`Cite::slots`, `job_slot`, `job_kind`, `job_work`, à la fin ;
+///   voir legataires/batiments.rs) ; dans une sauvegarde plus ancienne, chaque dalle reçoit le bâtiment que sa place
+///   lui donnait (`batiments::upgrade`).
+pub const VERSION: u32 = 49;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])
@@ -213,6 +216,9 @@ pub fn restore(bytes: &[u8]) -> Option<World> {
             }
             if r.version <= 13 {
                 crate::ameliorations::convert_gen_poles(&mut w);
+            }
+            if r.version < 49 {
+                crate::legataires::batiments::upgrade(&mut w);
             }
             Some(w)
         }

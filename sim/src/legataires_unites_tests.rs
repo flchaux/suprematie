@@ -53,14 +53,15 @@ fn the_big_ships_wait_for_hangar_dalles() {
     assert!(queues(&mut w, U_L_ARPENTEUR) && queues(&mut w, U_L_EGIDE), "unités légères : dès le départ");
     assert!(!queues(&mut w, U_L_LAME), "Lame : deux dalles de hangars");
     let c = cite(&w);
-    set_stage(&mut w.units.cold[c].mods, 1);
+    use crate::legataires::batiments::{classic, set_slots};
+    set_slots(&mut w, c, &classic(1));
     assert_eq!(dock_level(&w, dock(&w)), Some(1));
     assert!(!queues(&mut w, U_L_LAME), "une dalle ne suffit pas");
-    set_stage(&mut w.units.cold[c].mods, 2);
+    set_slots(&mut w, c, &classic(2));
     assert!(queues(&mut w, U_L_LAME), "deux dalles de hangars : la Lame sort");
     assert!(!queues(&mut w, U_L_PRISME), "Prisme : quatre dalles de hangars");
-    // les dalles 7 et 8 sont les deux suivantes de hangars (deuxième anneau)
-    set_stage(&mut w.units.cold[c].mods, 8);
+    // les dalles 7 et 8 portent les deux hangars suivants (deuxième anneau)
+    set_slots(&mut w, c, &classic(8));
     assert_eq!(dock_level(&w, dock(&w)), Some(4));
     assert!(queues(&mut w, U_L_PRISME));
 }

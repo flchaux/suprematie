@@ -1,8 +1,9 @@
 // Matières des Anciens : métal et verre polis, propres à leurs modèles (skin « legat »).
 import { describe, it, expect } from "vitest";
-import { buildModel, MATERIAL_LAYER, SKIN_LAYER } from "../src/models/generator.ts";
+import { buildModel, MATERIAL_LAYER, parseCond, SKIN_LAYER } from "../src/models/generator.ts";
 import { LAYER_METAL, LAYER_ROUGH } from "../src/render/materials.ts";
-import { extPlace, LEGAT_BUILDING_MODELS, LEGAT_UNIT_MODELS } from "../../../assets/models/legataires.ts";
+import { extPlace, LEGAT_BUILDING_MODELS, LEGAT_UNIT_MODELS, slotKey } from "../../../assets/models/legataires.ts";
+import { CITE_SLOT_KEYS, CITE_SLOTS, citeSlotBuilt } from "../../shared/src/render.ts";
 
 const layersOf = (m: Parameters<typeof buildModel>[0]): Set<number> => {
   const built = buildModel(m);
@@ -72,5 +73,19 @@ describe("croissance de la Cité", () => {
         if (inSpan) expect(across, `dalle ${i + 1} / passerelle de ${places.indexOf(b) + 1}`).toBeGreaterThan(a.radius + 0.13 + margin);
       }
     }
+  });
+
+  it("chaque dalle peut porter trois bâtiments, montrés chacun par sa propre pièce", () => {
+    const pivots = buildModel(LEGAT_UNIT_MODELS.cite).pivots.map((p) => parseCond(p.name));
+    for (let n = 1; n <= CITE_SLOTS; n++) {
+      for (let k = 1; k <= 3; k++) {
+        const key = slotKey(n, k);
+        expect(CITE_SLOT_KEYS.get(key), key).toBe((n - 1) * 4 + k);
+        expect(pivots.some((c) => c?.on && c.all.length === 1 && c.all[0].keys.length === 1 && c.all[0].keys[0] === key), key).toBe(true);
+      }
+    }
+    // la dalle 2 porte une tourelle : seule sa clé de défense est vraie
+    const slots = [1, 2];
+    expect([citeSlotBuilt(slots, "dalle2_d"), citeSlotBuilt(slots, "dalle2_h"), citeSlotBuilt(slots, "dalle1_h"), citeSlotBuilt(slots, "dalle3_h"), citeSlotBuilt(slots, "cite_ext1")]).toEqual([true, false, true, false, false]);
   });
 });

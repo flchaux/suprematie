@@ -124,8 +124,10 @@ const AIGUILLES: [number, number, number][] = [30, 150, 270].map((a) => [AIGUILL
  *   Leurs dalles sont à mi-distance entre deux rangs des grandes branches (la troisième, un demi-pas au-delà du dernier
  *   rang) : elles tombent dans les vides, sans toucher les voisines.
  * Il n'y a pas de quatrième rang. Le stade n montre les dalles 1 à n : la dalle k se voit dès le stade k
- * (pivot « si:cite_extk+…+cite_ext36 »). Quartier d'une dalle, par sa place dans le cercle : hangars (deux premières),
- * défense (deux suivantes), savoir (deux dernières).
+ * (pivot « si:cite_extk+…+cite_ext36 »). La dalle pousse vide. Le joueur y bâtit ensuite des hangars, une tourelle
+ * ou un laboratoire (sim legataires/batiments.rs) : chaque bâtiment possible est une pièce à part, montrée seulement
+ * s'il est bâti sur cette dalle (pivot « si:dallek_h », « _d » ou « _s », voir `slotKey` et le tampon de rendu,
+ * CITE_VIEW_FLAG de packages/shared/src/render.ts).
  */
 const EXT_L = 0.7;
 const EXT_R = 0.5;
@@ -155,8 +157,6 @@ export interface ExtPlace {
   inter: boolean;
   /** Début de sa passerelle (bord du cœur ou de la dalle précédente sur la branche). */
   from: number;
-  /** Quartier : 0 hangars, 1 défense, 2 savoir. */
-  quartier: number;
 }
 
 /** Règle de placement des dalles de croissance (voir le commentaire de la croissance). */
@@ -170,8 +170,13 @@ export function extPlace(n: number): ExtPlace {
   let from: number;
   if (inter) from = rank === 1 ? COEUR_R : rangInter(rank - 1) + EXT_R * COS30;
   else from = rank === 1 ? COEUR_R * COS30 : rangMain(rank - 1) + rayonRang(rank - 1) * COS30;
-  return { angle: EXT_ANGLES[k] - (inter ? 30 : 0), dist, radius, rank, inter, from, quartier: k >> 1 };
+  return { angle: EXT_ANGLES[k] - (inter ? 30 : 0), dist, radius, rank, inter, from };
 }
+
+/** Bâtiments d'une dalle, dans l'ordre de la simulation (1 hangars, 2 défense, 3 savoir) : lettre de leur clé. */
+const SLOT_LETTERS = ["h", "d", "s"] as const;
+/** Clé de condition du bâtiment `kind` (1 à 3) sur la dalle du stade `n` : « dalle7_d ». */
+export const slotKey = (n: number, kind: number): string => `dalle${n}_${SLOT_LETTERS[kind - 1]}`;
 
 /** Aire de pose des hangars d'une dalle d'extension : plateau, balisage, hangar vitré à l'arrière. */
 function quartierHangars(z: number, y: number): Part[] {
@@ -240,15 +245,18 @@ function passerelle(from: number, to: number, w: number): Part[] {
   return parts;
 }
 
-/** Passerelle et dalle du stade `n` (1 à 36), à sa place (`extPlace`), avec son quartier. */
+/**
+ * Passerelle et dalle vide du stade `n` (1 à 36), à sa place (`extPlace`), puis chacun des trois bâtiments qu'elle
+ * peut porter, montré seulement s'il y est bâti.
+ */
 function extension(n: number): Part[] {
   const pivot = `si:${Array.from({ length: STAGES + 1 - n }, (_, i) => `cite_ext${n + i}`).join("+")}#fixe_ext${n}`;
   const at = extPlace(n);
   const z = at.dist;
   const r = at.radius;
-  // la grande dalle du premier rang porte une tour vitrée ou un hall à coupole ; les autres un quartier plus petit
+  // la grande dalle du premier rang porte une tour vitrée ou un hall à coupole ; les autres un bâtiment plus petit
   const big = !at.inter && at.rank === 1;
-  const quartier = big ? [quartierHangars, tourVitree, hall][at.quartier] : [quartierHangars, quartierDefense, quartierSavoir][at.quartier];
+  const kinds = big ? [quartierHangars, tourVitree, hall] : [quartierHangars, quartierDefense, quartierSavoir];
   const parts: Part[] = [
     ...passerelle(at.from, z - r * COS30, big ? BRANCHE_W : BRANCHE_W * 0.85),
     ...dalle(z, DALLE_Y, r),
@@ -256,9 +264,9 @@ function extension(n: number): Part[] {
     { shape: "cylinder", sides: 12, radius: r * 0.16, height: 0.014, pos: [0, DALLE_Y - 0.25, z], color: "glow", fine: true },
     { shape: "cylinder", sides: 6, radius: 0.045, radiusTop: 0.03, height: DALLE_Y - 0.24, pos: [0, (DALLE_Y - 0.24) / 2, z], color: "steel" },
     { shape: "sphere", radius: 0.016, pos: [0, DALLE_Y + 0.02, z + r * 0.9], color: "amber", fine: true },
-    ...quartier(z, DALLE_Y),
   ];
-  return parts.map((p) => autour({ ...p, pivot }, 1, at.angle));
+  const buildings = kinds.flatMap((make, k) => make(z, DALLE_Y).map((p): Part => ({ ...p, pivot: `si:${slotKey(n, k + 1)}#fixe_bat${n}${SLOT_LETTERS[k]}` })));
+  return [...parts.map((p) => ({ ...p, pivot })), ...buildings].map((p) => autour(p, 1, at.angle));
 }
 
 const cite: Model = {

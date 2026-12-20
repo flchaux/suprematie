@@ -2,7 +2,6 @@
 
 use crate::data::*;
 use crate::fixed::{dist2, TILE};
-use crate::legataires::croissance::set_stage;
 use crate::legataires::flotte::*;
 use crate::legataires::*;
 use crate::world::*;
@@ -107,7 +106,7 @@ fn only_one_flagship_at_a_time() {
     let mut w = game();
     w.players[0].set_tech(T_L_AMIRAL);
     let c = cite(&w);
-    set_stage(&mut w.units.cold[c].mods, 18);
+    crate::legataires::batiments::set_slots(&mut w, c, &crate::legataires::batiments::classic(18));
     let dock = (0..w.buildings.len()).find(|&b| w.buildings[b].alive && w.buildings[b].kind == B_CITE_DOCK && w.buildings[b].owner == 0).unwrap();
     let r = w.building_ref(dock) as i32;
     order(&mut w, 0, crate::orders::O_FACTORY_QUEUE, &[r, U_L_AMIRAL as i32, 3]);

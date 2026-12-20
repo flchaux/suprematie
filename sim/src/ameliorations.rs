@@ -881,6 +881,10 @@ pub fn applied(w: &mut World, h: Host) {
             c.shield_down = 0;
             // nouvelle arme : elle cherche une cible à sa portée
             w.units.cold[s].wtarget = [NONE; 2];
+            // Cité des Anciens : une dalle de plus, vide
+            if crate::legataires::is_cite(w.units.kind[s]) {
+                crate::legataires::batiments::sync(w, s);
+            }
         }
         Host::B(b) => {
             let max = building_shield(&w.buildings[b]).1;

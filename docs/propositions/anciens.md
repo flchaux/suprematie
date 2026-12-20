@@ -310,7 +310,7 @@ Les mécaniques demandées qui ne sont pas dans la version réduite :
   5. Recherche, artefacts, EPPZ, les autres unités. Réalisée le 19 décembre 2026, avec en plus le lot suivant : immersion, anneaux, voile, aiguilles, décharge, satellite de veille et frappe orbitale.
   6. Interface complète, équilibrage. L'interface est faite ; l'équilibrage attend le bot.
 
-État au 20 décembre 2026 : tout est réalisé sauf le bot et l'équilibrage, ainsi que deux idées à trier (bulle réglable, dalles éteintes). Les rameaux prévus d'abord sont remplacés par les branches intermédiaires (stades 19 à 36). Les règles réalisées sont dans « Anciens », [docs/spec/races.md](../spec/races.md), qui fait foi quand elle diffère de ce document (par exemple : la frappe orbitale reprend le tir orbital des Industriels, 6 000 dégâts sur 6 cases).
+État au 20 décembre 2026 : tout est réalisé sauf le bot et l'équilibrage, ainsi que deux idées à trier (bulle réglable, dalles éteintes). Les rameaux prévus d'abord sont remplacés par les branches intermédiaires (stades 19 à 36). Les règles réalisées sont dans « Anciens », [docs/spec/races.md](../spec/races.md), qui fait foi quand elle diffère de ce document (par exemple : la frappe orbitale reprend le tir orbital des Industriels, 6 000 dégâts sur 6 cases). Depuis le 20 décembre 2026, une dalle pousse vide et le joueur choisit son bâtiment (hangars, tourelle ou laboratoire) : les quartiers fixes de ce document ne sont plus la règle.
 
 ## Points à confirmer
 

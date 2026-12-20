@@ -25,6 +25,7 @@
 //!   Cité posée seulement ; « en boucle », la Cité lance la suivante dès qu'elle le peut.
 
 pub mod artefacts;
+pub mod batiments;
 pub mod bulle;
 pub mod collecte;
 pub mod croissance;
@@ -36,7 +37,7 @@ pub mod orbite;
 pub mod pouvoirs;
 pub mod recherche;
 
-pub use croissance::{quarters, set_stage, stage_of, STAGES};
+pub use croissance::{set_stage, stage_of, STAGES};
 
 use crate::ancrage::Ref;
 use crate::buildings;
@@ -85,10 +86,10 @@ pub const EV_CITE_NO_LAND: i32 = 126;
 const DALLE_HP: i32 = 125;
 const DALLE_MASSE: i32 = 250;
 const HANGAR_PCT: u32 = 25;
-const DEF_R: i32 = 1;
-const DEF_HP: i32 = 1500;
-const SAVOIR_E: i32 = 5;
-const SAVOIR_CAP: i32 = 1000;
+pub const DEF_R: i32 = 1;
+pub const DEF_HP: i32 = 1500;
+pub const SAVOIR_E: i32 = 5;
+pub const SAVOIR_CAP: i32 = 1000;
 
 /// État d'une Cité (par Cité, rangé par case d'unité croissante).
 #[derive(Clone, Default, Debug)]
@@ -140,8 +141,15 @@ pub struct Cite {
     pub drone_hold: bool,
     /// vaisseau amiral du joueur (flotte.rs ; relu chaque seconde)
     pub amiral: u32,
+    /// bâtiment de chaque dalle d'extension, dans l'ordre des stades (batiments.rs : 0 vide, 1 hangars, 2 défense,
+    /// 3 savoir)
+    pub slots: Vec<u8>,
+    /// chantier d'un bâtiment de dalle : dalle (indice + 1 ; 0 : aucun), bâtiment, ticks de travail faits
+    pub job_slot: u8,
+    pub job_kind: u8,
+    pub job_work: u16,
 }
-crate::ser_struct!(Cite { unit, dock, bx, by; since 45: phase, timer; since 46: cursors, mode, fire_cut, prod_cut, got, dem, bank, relics, grow, placed, arts, surge_cd, surge_left, veil, drones, sat_x, sat_y, sat_left, sat_cd, strike_cd; since 47: drone_work, drone_hold; since 48: amiral });
+crate::ser_struct!(Cite { unit, dock, bx, by; since 45: phase, timer; since 46: cursors, mode, fire_cut, prod_cut, got, dem, bank, relics, grow, placed, arts, surge_cd, surge_left, veil, drones, sat_x, sat_y, sat_left, sat_cd, strike_cd; since 47: drone_work, drone_hold; since 48: amiral; since 49: slots, job_slot, job_kind, job_work });
 
 /// Joueur de la race.
 #[inline]
@@ -216,7 +224,7 @@ pub fn hangars_needed(kind: u16) -> u8 {
 /// Dalles de hangars de la Cité dont `b` est l'emprise (None : un autre bâtiment).
 pub fn dock_level(w: &World, b: usize) -> Option<u8> {
     let bb = &w.buildings[b];
-    (bb.kind == B_CITE_DOCK).then(|| quarters(stage(w, bb.owner)).0 as u8)
+    (bb.kind == B_CITE_DOCK).then(|| batiments::of_player(w, bb.owner).0 as u8)
 }
 
 /// Hangars `b` posés sur l'eau : une unité au sol de la file attend que la Cité se pose à terre.
@@ -245,7 +253,7 @@ pub fn hp_mult(w: &World, p: u8, kind: u16) -> i32 {
 
 /// Bulle de la Cité `s` (rayon en cases, points) : celle de ses évolutions, plus les dalles de défense.
 pub fn shield(w: &World, s: usize, base: (i32, i32)) -> (i32, i32) {
-    let (_, d, _) = quarters(stage_of(w.units.cold[s].mods));
+    let (_, d, _) = batiments::of_unit(w, s);
     let hp = base.1 + DEF_HP * d;
     // (Bulle dense : +50 %)
     let hp = if w.players[w.units.owner[s] as usize].has_tech(T_L_BULLE) { hp * 3 / 2 } else { hp };
@@ -255,7 +263,7 @@ pub fn shield(w: &World, s: usize, base: (i32, i32)) -> (i32, i32) {
 
 /// Vitesse de fabrication des hangars du joueur `p` (%) : +25 % par dalle de hangars.
 pub fn hangar_pct(w: &World, p: u8) -> u32 {
-    100 + HANGAR_PCT * quarters(stage(w, p)).0 as u32
+    100 + HANGAR_PCT * batiments::of_player(w, p).0 as u32
 }
 
 /// Production du cœur en plus par artefact trouvé (%), et avec le Réacteur II.
@@ -268,7 +276,7 @@ pub fn core_e(w: &World, p: u8) -> i32 {
     let pl = &w.players[p as usize];
     let relics = lien::cite(w, p).and_then(|s| cite_of(w, s)).map_or(0, |i| w.cites[i].relics as i32);
     let pct = 100 + if pl.has_tech(T_L_REACTEUR) { REACTEUR_PCT } else { 0 } + ARTEFACT_PCT * relics;
-    (CORE_E + SAVOIR_E * quarters(stage(w, p)).2) * pct / 100 + EPPZ_E * pl.eppz as i32
+    (CORE_E + SAVOIR_E * batiments::of_player(w, p).2) * pct / 100 + EPPZ_E * pl.eppz as i32
 }
 
 /// Plafond du compte du joueur `p` pour `it` (dalles d'extension comprises).
@@ -278,7 +286,7 @@ pub fn cap(w: &World, p: u8, it: u8) -> i32 {
         CAP_MASSE + DALLE_MASSE * n
     } else {
         // (Accumulateurs : +50 %)
-        let e = CAP_ENERGIE + SAVOIR_CAP * quarters(n).2;
+        let e = CAP_ENERGIE + SAVOIR_CAP * batiments::of_player(w, p).2;
         if w.players[p as usize].has_tech(T_L_ACCUS) { e * 3 / 2 } else { e }
     }
 }
@@ -581,6 +589,7 @@ pub fn update(w: &mut World) {
         flight(w, k, s);
         pouvoirs::tick(w, k, s);
         munitions::tick(w, k, s);
+        batiments::tick(w, k, s);
         orbite::tick(w, k);
         if w.tick.is_multiple_of(20) {
             flotte::second(w, k, s);
@@ -613,6 +622,7 @@ pub fn hash_into(w: &World, h: &mut crate::ser::Hasher) {
         h.add(c.sat_x as u32 as u64 | (c.sat_y as u32 as u64) << 32);
         h.add(c.sat_left as u64 | (c.sat_cd as u64) << 16 | (c.strike_cd as u64) << 32);
         h.add(c.drone_work as u64 | (c.drone_hold as u64) << 16 | (c.amiral as u64) << 24);
+        h.add(c.slots.iter().fold(c.slots.len() as u64, |a, &v| a.rotate_left(2) ^ v as u64) ^ (c.job_slot as u64) << 40 ^ (c.job_kind as u64) << 48 ^ (c.job_work as u64) << 52);
         for a in &c.arts {
             h.add(a.x as u32 as u64 | (a.y as u32 as u64) << 24 | (a.state as u64) << 48 | (a.dig as u64) << 50);
         }
@@ -635,7 +645,7 @@ pub fn info(w: &World, s: usize) -> String {
     let list = |v: &[i32]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",");
     let cur = energie::cursors(&c).map(|x| x as i32);
     format!(
-        "{{\"masse\":{},\"energie\":{},\"capMasse\":{},\"capEnergie\":{},\"core\":{},\"landed\":{},\"phase\":{},\"left\":{},\"flyE\":{},\"stage\":{},\"debit\":{},\"cursors\":[{}],\"mode\":{},\"got\":[{}],\"dem\":[{}],\"bank\":{},\"relics\":{},\"lien\":{},\"labs\":{},\"grow\":{},\"stages\":{},\"surgeCd\":{},\"surgeLeft\":{},\"veil\":{},\"drones\":{},\"droneCap\":{},\"droneWork\":{},\"droneRate\":{},\"droneHold\":{},\"forges\":{},\"water\":{},\"revealed\":{},\"satCd\":{},\"satLeft\":{},\"strikeCd\":{}}}",
+        "{{\"masse\":{},\"energie\":{},\"capMasse\":{},\"capEnergie\":{},\"core\":{},\"landed\":{},\"phase\":{},\"left\":{},\"flyE\":{},\"stage\":{},\"debit\":{},\"cursors\":[{}],\"mode\":{},\"got\":[{}],\"dem\":[{}],\"bank\":{},\"relics\":{},\"lien\":{},\"labs\":{},\"grow\":{},\"stages\":{},\"surgeCd\":{},\"surgeLeft\":{},\"veil\":{},\"drones\":{},\"droneCap\":{},\"droneWork\":{},\"droneRate\":{},\"droneHold\":{},\"forges\":{},\"water\":{},\"revealed\":{},\"satCd\":{},\"satLeft\":{},\"strikeCd\":{},\"slots\":[{}],\"jobSlot\":{},\"jobKind\":{},\"jobWork\":{},\"jobTicks\":{}}}",
         pl.purse[MASSE as usize],
         pl.purse[ENERGIE as usize],
         cap(w, p, MASSE),
@@ -670,7 +680,12 @@ pub fn info(w: &World, s: usize) -> String {
         w.units.cold[s].reveal,
         c.sat_cd,
         c.sat_left,
-        c.strike_cd
+        c.strike_cd,
+        c.slots.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(","),
+        c.job_slot as i32 - 1,
+        c.job_kind,
+        c.job_work,
+        if c.job_kind > 0 { batiments::ticks(w, p, c.job_kind) } else { 0 }
     )
 }
 
@@ -686,7 +701,7 @@ pub fn order(w: &mut World, s: usize, a: i32, args: [i32; 4]) {
         cite_added(w, s);
     }
     let Some(i) = cite_of(w, s) else { return };
-    if pouvoirs::order(w, i, s, a, args) || orbite::order(w, i, s, a, args) || munitions::order(w, i, s, a, args) {
+    if pouvoirs::order(w, i, s, a, args) || orbite::order(w, i, s, a, args) || munitions::order(w, i, s, a, args) || batiments::order(w, i, s, a, args) {
         return;
     }
     match a {

@@ -1,7 +1,7 @@
 // Fiche de la Cité des Anciens : ce que la simulation en dit (sim/src/legataires.rs, `info`) et les calculs des
 // curseurs d'énergie, sortis du composant pour être testés dans Node (ui/CitePanel.svelte les affiche).
 
-import { RACE_LEGAT } from "@supreme/shared";
+import { ENERGIE, MASSE, RACE_LEGAT } from "@supreme/shared";
 
 /** Fiche de la Cité (JSON de `legataires::info`). */
 export interface CiteInfo {
@@ -65,6 +65,45 @@ export interface CiteInfo {
   satLeft: number;
   /** frappe orbitale : recharge (ticks) */
   strikeCd: number;
+  /** bâtiment de chaque dalle poussée, dans l'ordre des stades (0 vide, 1 hangars, 2 défense, 3 savoir) */
+  slots: number[];
+  /** chantier de bâtiment : dalle (de 0 ; -1 : aucun), bâtiment, ticks faits et ticks en tout */
+  jobSlot: number;
+  jobKind: number;
+  jobWork: number;
+  jobTicks: number;
+}
+
+/** Bâtiments d'une dalle (sim/src/legataires/batiments.rs : `COSTS`, `SECS`), par numéro (1 à 3). */
+export interface SlotKind {
+  kind: number;
+  name: string;
+  icon: string;
+  cost: [number, number][];
+  secs: number;
+  desc: string;
+}
+export const SLOT_KINDS: readonly SlotKind[] = [
+  { kind: 1, name: "Hangars", icon: "factory", cost: [[MASSE, 120], [ENERGIE, 240]], secs: 20, desc: "Les hangars fabriquent 25 % plus vite. Les unités lourdes demandent un nombre de dalles de hangars." },
+  { kind: 2, name: "Tourelle", icon: "defense", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Une tourelle de plus sur la Cité. La bulle grandit d'une case et gagne 1 500 points." },
+  { kind: 3, name: "Laboratoire", icon: "research", cost: [[MASSE, 120], [ENERGIE, 360]], secs: 25, desc: "Un laboratoire de plus. Le cœur produit 5 énergie par seconde de plus, et la réserve d'énergie gagne 1 000." },
+];
+/** Part du prix rendue par une démolition (un chantier annulé rend tout). */
+export const RAZE_SHARE = 0.5;
+
+/** État d'une dalle `i` (de 0) : vide, en chantier (bâtiment et part faite, de 0 à 1) ou bâtie. */
+export type SlotState = { state: "vide" } | { state: "chantier"; kind: number; done: number } | { state: "bati"; kind: number };
+export function slotState(ct: Pick<CiteInfo, "slots" | "jobSlot" | "jobKind" | "jobWork" | "jobTicks">, i: number): SlotState {
+  if (ct.jobSlot === i) return { state: "chantier", kind: ct.jobKind, done: ct.jobTicks > 0 ? Math.min(1, ct.jobWork / ct.jobTicks) : 0 };
+  const k = ct.slots[i] ?? 0;
+  return k > 0 ? { state: "bati", kind: k } : { state: "vide" };
+}
+
+/** Place d'une dalle du stade `n` (1 à 36), pour la fiche : cercle et branche. */
+export function slotPlace(n: number): string {
+  const ring = Math.floor((n - 1) / 6) + 1;
+  if (ring <= 3) return ring === 1 ? "bout de branche" : `${ring}e cercle`;
+  return ring === 4 ? "branche intermédiaire" : `branche intermédiaire, ${ring - 3}e rang`;
 }
 
 /** Phases de la plongée (suite des phases de vol ; sim/src/legataires/pouvoirs.rs). */
@@ -161,10 +200,6 @@ export const pct = (pm: number): number => Math.round(pm / 10);
 /** Poste servi en entier la seconde passée ? (vrai s'il ne demandait rien) */
 export const served = (c: CiteInfo, k: number): boolean => (c.got[k] ?? 0) >= (c.dem[k] ?? 0);
 
-/** Quartier d'une dalle du stade `n` (1 à 36) : 0 hangars, 1 défense, 2 savoir. */
-export const quarterOf = (n: number): number => Math.floor(((n - 1) % 6) / 2);
-export const QUARTERS = ["hangars", "défense", "savoir"] as const;
-
 /** Amélioration (indice dans `d.mods`) du stade `n`, -1 s'il n'y en a pas. */
 export function stageMod(mods: readonly { key: string }[], n: number): number {
   return mods.findIndex((m) => m.key === `cite_ext${n}`);
@@ -174,7 +209,7 @@ export function stageMod(mods: readonly { key: string }[], n: number): number {
  * dalles de hangars de la Cité pour les Anciens (le niveau des hangars est leur nombre de dalles). */
 export function levelLock(u: { flevel?: number; race: number }): string {
   const n = u.flevel ?? 0;
-  return u.race === RACE_LEGAT ? `${n} dalles de hangars requises : faites grandir la Cité` : `Usine de niveau ${n + 1} requise : améliorez l'usine`;
+  return u.race === RACE_LEGAT ? `${n} dalles de hangars requises : bâtissez des hangars sur les dalles de la Cité` : `Usine de niveau ${n + 1} requise : améliorez l'usine`;
 }
 
 /** Unité qui recycle les épaves : ingénieurs (puissance de construction) et collecteurs des Anciens (en masse). */

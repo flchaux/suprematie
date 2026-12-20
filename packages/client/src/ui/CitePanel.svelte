@@ -1,8 +1,8 @@
 <script lang="ts">
   // Fiche de la Cité des Anciens (sélection) : vol (décollage, le sol tremble 10 s ; vol payé en énergie ;
   // atterrissage), énergie (réserve, débit, revenu du cœur), quatre curseurs qui partagent le débit entre bouclier,
-  // armes, production et recherche, réglages enregistrés, masse brûlée ou synthèse, pouvoirs (CitePowers.svelte), lien,
-  // laboratoires, artefacts.
+  // armes, production et recherche, réglages enregistrés, masse brûlée ou synthèse, pouvoirs (CitePowers.svelte),
+  // croissance, dalles et leurs bâtiments (CiteSlots.svelte), lien, laboratoires, artefacts.
   // Calculs : game/cite.ts.
   import { ui, hasTechUI } from "../game/state.svelte.ts";
   import { client } from "../game/client.ts";
@@ -11,8 +11,9 @@
   import Cost from "./Cost.svelte";
   import Icon from "./Icon.svelte";
   import CitePowers from "./CitePowers.svelte";
+  import CiteSlots from "./CiteSlots.svelte";
   import { canPay } from "../game/reach.ts";
-  import { POSTES, POSTE_TIPS, PRESETS, MODE_BURN, MODE_SYNTH, QUARTERS, divePhase, moveCursor, presetOf, pct, quarterOf, served, stageMod, type CiteInfo } from "../game/cite.ts";
+  import { POSTES, POSTE_TIPS, PRESETS, MODE_BURN, MODE_SYNTH, divePhase, moveCursor, presetOf, pct, served, stageMod, type CiteInfo } from "../game/cite.ts";
 
   /** `mi` : fiche des évolutions de la Cité (chantier en cours, compte) ; `refs` : la Cité sélectionnée */
   let { ct, mine, mi = null, refs = [] }: { ct: CiteInfo; mine: boolean; mi?: ModInfo | null; refs?: number[] } = $props();
@@ -87,7 +88,7 @@
       {:else if nextMod}
         <div class="row small next">
           <button class="icon-btn" disabled={!!nextLock || nextPoor || ct.phase !== 0 || (mi?.job ?? 0) > 0} title={nextMod.desc} onclick={() => client.installMod(nextId, refs)}><Icon name="mod_dalle" size={14} /> Croître</button>
-          <span class="dim">dalle de {QUARTERS[quarterOf(ct.stage + 1)]}, {nextMod.time} s</span>
+          <span class="dim">dalle vide, {nextMod.time} s</span>
           <Cost cost={nextMod.cost} have={mi?.reach ?? []} />
         </div>
         {#if nextLock}<span class="bad small">Demande la recherche {nextLock}</span>
@@ -96,6 +97,7 @@
       {:else}
         <span class="good small">La Cité a toutes ses dalles</span>
       {/if}
+      <CiteSlots {ct} have={mi?.reach ?? ui.stock} />
     </div>
     <div class="row small dim">
       <span title="Autour de la Cité, vos unités rechargent leur bouclier et se réparent.">Lien <span class="num">{ct.lien}</span> cases</span>

@@ -17,7 +17,7 @@
 //   hatches.ts      trappes ouvertes et conduites des machines jumelles
 import * as THREE from "three/webgpu";
 import type { GameData, Frame, ModView } from "@supreme/shared";
-import { chimeraHas, frameMods, BClass, Layer, NATURE_COLOR, NATURE_TEAM, RACE_TRANSH, SMOKE_WORDS } from "@supreme/shared";
+import { chimeraHas, citeSlotBuilt, frameMods, BClass, Layer, NATURE_COLOR, NATURE_TEAM, RACE_TRANSH, SMOKE_WORDS } from "@supreme/shared";
 import { texture as tslTexture, uv, vec2, instancedBufferAttribute } from "three/tsl";
 import { buildingScale, buildingSize, buildModel, fallbackModel, unitSize, withHatches } from "../models/generator.ts";
 import { playerColorOf } from "../game/colors.ts";
@@ -706,6 +706,9 @@ export class Entities {
         return (key: string) => chimeraHas(t, n, key);
       }
       const m = v?.mods;
+      // (Cité des Anciens : bâtiments de ses dalles, « dalle7_d »…)
+      const slots = v?.slots;
+      if (slots) return (key: string) => citeSlotBuilt(slots, key) || (!!m && m.includes(this.modIds.get(key) ?? -1));
       return (key: string) => !!m && m.includes(this.modIds.get(key) ?? -1);
     };
     /** indice de couleur d'un propriétaire : 0 à 7 pour les joueurs, 8 pour la faune */

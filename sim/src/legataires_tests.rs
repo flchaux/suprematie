@@ -405,7 +405,7 @@ fn a_flying_cite_saves_and_reloads_identically() {
 }
 
 #[test]
-fn each_extension_adds_a_slab_and_its_quarter_bonus() {
+fn each_extension_adds_an_empty_slab() {
     use crate::ameliorations::*;
     let mut w = game();
     let cite = units_of(&w, 0, U_CITE)[0];
@@ -422,19 +422,22 @@ fn each_extension_adds_a_slab_and_its_quarter_bonus() {
     evolve(&mut w, cite, M_CITE_EXT1);
     assert_eq!(stage(&w, 0), 1);
     assert_eq!(w.max_hp(cite), hp0 + 1500);
-    assert_eq!(hangar_pct(&w, 0), 125);
     assert_eq!(cap(&w, 0, MASSE), CAP_MASSE + 250);
+    // la dalle pousse vide : aucun bâtiment, aucun de leurs effets
+    assert_eq!(w.cites[0].slots, vec![batiments::VIDE]);
+    assert_eq!(hangar_pct(&w, 0), 100);
     for k in 1..4 {
         rich(&mut w);
         evolve(&mut w, cite, M_CITE_EXT1 + k);
     }
     assert_eq!(stage(&w, 0), 4);
-    assert_eq!(hangar_pct(&w, 0), 150);
-    assert_eq!(unit_shield(&w, cite), (6 + 2, 4000 + 3000), "deux dalles de défense");
+    assert_eq!(w.cites[0].slots, vec![batiments::VIDE; 4]);
+    assert_eq!(hangar_pct(&w, 0), 100);
+    assert_eq!(unit_shield(&w, cite), (6, 4000), "aucune tourelle bâtie");
     rich(&mut w);
     evolve(&mut w, cite, M_CITE_EXT1 + 4);
-    assert_eq!(cap(&w, 0, ENERGIE), CAP_ENERGIE + 1000);
-    assert_eq!(core_e(&w, 0), CORE_E + 5);
+    assert_eq!(cap(&w, 0, ENERGIE), CAP_ENERGIE);
+    assert_eq!(core_e(&w, 0), CORE_E);
     assert_eq!(w.max_hp(cite), hp0 + 5 * 1500);
     // en vol, les dalles restent, mais aucune ne se construit
     rich(&mut w);
@@ -446,7 +449,7 @@ fn each_extension_adds_a_slab_and_its_quarter_bonus() {
     steps(&mut w, 100);
     assert_eq!(w.units.cold[cite].mod_left, left, "chantier en pause pendant le vol");
     assert_eq!(stage(&w, 0), 5);
-    assert_eq!(unit_shield(&w, cite), (8, 7000));
+    assert_eq!(unit_shield(&w, cite), (6, 4000));
     assert_eq!(w.max_hp(cite), hp0 + 5 * 1500);
 }
 
