@@ -88,7 +88,7 @@
     if (citePhase === 3) return `Atterrissage dans ${citeLeft} s : « Déployer » de nouveau la fait remonter`;
     return `Décoller : le sol tremble 3 s, la Cité s'élève et s'envole et replie ses hangars (la fabrication en cours est remboursée). En vol, elle coûte ${e} d'énergie par seconde`;
   });
-  // Arpenteur des Anciens : pose une plateforme d'anneaux une fois la recherche faite
+  // éclaireur au sol des Anciens (l_arpenteur) : pose une plateforme de liaison une fois la recherche faite
   const ringsSel = $derived(has("l_arpenteur") && !!d && hasTechUI(d.techs.findIndex((t) => t.key === "l_anneaux")));
   // Anciens : rappel des vaisseaux sélectionnés auprès de la Cité (recherche Rappel ; sim/src/legataires/flotte.rs)
   const recall = $derived(d && hasTechUI(d.techs.findIndex((t) => t.key === "l_rappel")) ? recallList(d.units, ui.selUnits, Layer.Air) : null);

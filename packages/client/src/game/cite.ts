@@ -96,8 +96,8 @@ export const SLOT_KINDS: readonly SlotKind[] = [
   { kind: 5, name: "Silo de masse", icon: "ore", cost: [[MASSE, 100], [ENERGIE, 200]], secs: 20, desc: "La réserve de masse gagne 750, et les collecteurs ramassent 10 % plus vite." },
   { kind: 6, name: "Batterie antiaérienne", icon: "target", cost: [[MASSE, 180], [ENERGIE, 300]], secs: 25, desc: "Deux antiaériens de plus sur la Cité." },
   { kind: 7, name: "Forge à drones", icon: "factory", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Les drones se fabriquent plus vite, et le stock gagne 6 drones. Trois forges au plus.", tech: "l_aiguilles", max: 3 },
-  { kind: 8, name: "Anneaux", icon: "teleport", cost: [[MASSE, 120], [ENERGIE, 300]], secs: 25, desc: "Les plateformes d'anneaux se relient aux hangars de la Cité à toute distance, et se rechargent deux fois plus vite. Une seule.", tech: "l_anneaux", max: 1 },
-  { kind: 9, name: "Dock amiral", icon: "flag", cost: [[MASSE, 400], [ENERGIE, 800]], secs: 60, desc: "Les hangars peuvent fabriquer le vaisseau amiral. Un seul.", tech: "l_amiral", max: 1 },
+  { kind: 8, name: "Relais des plateformes", icon: "teleport", cost: [[MASSE, 120], [ENERGIE, 300]], secs: 25, desc: "Les plateformes de liaison se relient aux hangars de la Cité à toute distance, et se rechargent deux fois plus vite. Une seule.", tech: "l_anneaux", max: 1 },
+  { kind: 9, name: "Chantier du vaisseau amiral", icon: "flag", cost: [[MASSE, 400], [ENERGIE, 800]], secs: 60, desc: "Les hangars peuvent fabriquer le vaisseau amiral. Un seul.", tech: "l_amiral", max: 1 },
 ];
 
 /**
@@ -181,9 +181,9 @@ export const POSTE_TIPS = [
 /** Réglages enregistrés (sim/src/legataires/energie.rs, `PRESETS`). */
 export const PRESETS: readonly { name: string; tip: string; v: readonly number[] }[] = [
   { name: "Équilibre", tip: "Un quart à chaque poste", v: [250, 250, 250, 250] },
-  { name: "Rempart", tip: "Le bouclier d'abord : 70 % au bouclier, 20 % aux armes", v: [700, 200, 50, 50] },
-  { name: "Feu", tip: "Les armes d'abord : 60 % aux armes, 20 % au bouclier", v: [200, 600, 100, 100] },
-  { name: "Chantier", tip: "Construire et chercher : 50 % à la production, 30 % à la recherche", v: [100, 100, 500, 300] },
+  { name: "Bouclier d'abord", tip: "Le bouclier d'abord : 70 % au bouclier, 20 % aux armes", v: [700, 200, 50, 50] },
+  { name: "Armes d'abord", tip: "Les armes d'abord : 60 % aux armes, 20 % au bouclier", v: [200, 600, 100, 100] },
+  { name: "Production et recherche", tip: "Construire et chercher : 50 % à la production, 30 % à la recherche", v: [100, 100, 500, 300] },
 ];
 
 export const MODE_BURN = 1;
@@ -236,12 +236,12 @@ export function levelLock(u: { flevel?: number; race: number }): string {
 
 /**
  * Verrou de la file d'une usine ou des hangars de la Cité (fiche `info` du bâtiment) pour l'unité `u` : le texte à
- * montrer, ou null si elle peut entrer en file. Niveau d'usine ou dalles de hangars, et dock amiral pour le vaisseau
+ * montrer, ou null si elle peut entrer en file. Niveau d'usine ou dalles de hangars, et chantier du vaisseau amiral pour le vaisseau
  * amiral (sim legataires::queue_locked).
  */
 export function queueLock(u: { flevel?: number; race: number; key: string }, info: { level?: number; legat?: { dockAmiral?: boolean } } | null): string | null {
   if ((u.flevel ?? 0) > (info?.level ?? 0)) return levelLock(u);
-  if (u.key === "l_amiral" && info?.legat && !info.legat.dockAmiral) return "Dock amiral requis : bâtissez-le sur une dalle de la Cité";
+  if (u.key === "l_amiral" && info?.legat && !info.legat.dockAmiral) return "Chantier du vaisseau amiral requis : bâtissez-le sur une dalle de la Cité";
   return null;
 }
 
