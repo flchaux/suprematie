@@ -25,7 +25,7 @@ import type { BotContext } from "../types.ts";
 import { TRANSH_PERSONAS, type TranshPersona } from "./personas.ts";
 import { campThink, coreStash, type Camp } from "./camp.ts";
 import { cartsThink } from "./carts.ts";
-import { arkQueueThink, workshopThink, kitsThink } from "./workshop.ts";
+import { arkCraftThink, arkQueueThink, workshopThink, kitsThink } from "./workshop.ts";
 import { researchThink } from "./research.ts";
 import { modsOf, upgradesThink } from "./upgrades.ts";
 import { repairThink } from "./repair.ts";
@@ -82,10 +82,6 @@ export class TranshAI extends SkirmishAI {
   arkSettled = false;
   /** Arche : déplacements de précision vers son stationnement avant l'ancrage */
   arkParkTries = 0;
-  /** Dernière demande d'un chenillard générateur à l'Arche en route (ark.ts) */
-  arkGenAsked = -1e9;
-  /** Dernière demande d'un chenillard atelier à l'Arche en route (ark.ts, `rescueWorkshop`) */
-  arkShopAsked = -1e9;
   /** migration du campement en cours (repli des modules) */
   migration: Migration | null = null;
   /** dernière foreuse déplacée (tick) */
@@ -105,10 +101,10 @@ export class TranshAI extends SkirmishAI {
   shopToggle = 0;
   /** unité trop chère que l'atelier attend de pouvoir payer, depuis ce tick */
   saving: { key: string; since: number } | null = null;
-  /** de même pour la file de l'Arche (chenillards) */
+  /** de même pour les modules de l'Arche (posés depuis elle, ou chenillards d'atelier) */
   arkSaving: { key: string; since: number } | null = null;
-  /** tête de file de l'Arche (type d'unité) et tick depuis lequel elle attend d'être payée */
-  arkHead: { kind: number; since: number } | null = null;
+  /** tick du dernier changement de recette de l'Arche déployée (workshop.ts, `arkCraftThink`) */
+  craftSince = -1e9;
   /** mise au point : décisions où l'atelier est resté sans file, par unité attendue */
   idleWhy: Record<string, number> = {};
   /** chenillard sans place : pas de nouvel essai avant ce tick */
@@ -214,6 +210,7 @@ export class TranshAI extends SkirmishAI {
     if (n % 4 === 2) cartsThink(this, out);
     if (n % 2 === 0) workshopThink(this, out);
     if (n % 2 === 1) arkQueueThink(this, out);
+    if (n % 4 === 1) arkCraftThink(this, out);
     if (n % 4 === 0) researchThink(this, out);
     if (n % 10 === 5) upgradesThink(this, out);
     if (n % 20 === 9) kitsThink(this, out);

@@ -347,6 +347,7 @@ export class GameClient {
   arkAnchor(anchor: boolean): void { Orders.arkAnchor(this, anchor); }
   citeOrder(action: number, args: number[] = []): void { Orders.citeOrder(this, action, args); }
   arkQueue(kind: number, delta: number): void { Orders.arkQueue(this, kind, delta); }
+  arkCraft(dockRef: number, recipe: number): void { Orders.arkCraft(this, dockRef, recipe); }
   updateCursor(force = false): void { Orders.updateCursor(this, force); }
   harvestRecipe(raw: number): number { return Orders.harvestRecipe(this, raw); }
   tameMode(): void { Orders.tameMode(this); }

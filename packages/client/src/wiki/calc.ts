@@ -23,7 +23,7 @@ export interface Machine {
 }
 
 /** Valeurs par défaut des règles d'extraction, si les données ne les portent pas (ancienne simulation). */
-const PROD = { extractTicks: 30, oreSpeed: 1200, drillFresh: 6, wellReserve: 750, wellFloor: 250, oreReserve: [800, 1200, 1700, 2400, 3300, 4500], ironFactor: 3, purity: [50, 100, 200], clock: [10, 250] as [number, number] };
+const PROD = { extractTicks: 30, oreSpeed: 1200, drillFresh: 9, wellReserve: 750, wellFloor: 250, oreReserve: [800, 1200, 1700, 2400, 3300, 4500], ironFactor: 3, purity: [50, 100, 200], clock: [10, 250] as [number, number] };
 export const prodRules = (d: GameData) => d.prod ?? PROD;
 
 /** Les fabricants de la famille `crafter` qu'une race pose, chacun à chacun de ses niveaux, du moins au plus rapide. */

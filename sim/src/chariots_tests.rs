@@ -178,40 +178,16 @@ fn transhumants_have_no_drones() {
     assert_eq!(udef(U_ARK).drones, 0);
 }
 
-/// L'atelier embarqué de l'Arche ne se paie que dans sa propre soute, pas dans une soute voisine.
-#[test]
-fn the_ark_workshop_pays_from_the_ark_hold_only() {
-    let (mut w, _, _) = base();
-    let a = ark(&w);
-    let (ax, ay) = (w.units.x[a] / TILE, w.units.y[a] / TILE);
-    let h = put(&mut w, B_T_HOLD, ax + 6, ay + 6, RECIPE_NONE);
-    for &(it, n) in udef(U_CH_WORKSHOP).cost {
-        stock(&mut w, h, it, n);
-    }
-    for s in units(&w, 0, U_CH_WORKSHOP) {
-        crate::transhumants::vanish(&mut w, s);
-    }
-    w.units.cold[a].hold = Vec::new();
-    let id = w.unit_id(a) as i32;
-    order(&mut w, O_ARK_QUEUE, &[id, U_CH_WORKSHOP as i32, 1]);
-    let i = crate::ameliorations::ark_of(&w, a).unwrap();
-    steps(&mut w, 200);
-    assert!(!w.arks[i].paid, "pas payé dans la soute voisine");
-    for &(it, n) in udef(U_CH_WORKSHOP).cost {
-        crate::drones::put(&mut w.units.cold[a].hold, it, n);
-    }
-    steps(&mut w, 20);
-    assert!(w.arks[i].paid, "payé dans la soute de l'Arche");
-}
-
 // ---------- l'Arche comme soute ----------
 
-/// L'Arche part avec un chariot attelé ; elle en attelle jusqu'à six, payés dans sa soute ; sa fiche les compte.
+/// L'Arche part avec START_CARTS chariots attelés ; elle en attelle jusqu'à six, payés dans sa soute ; sa fiche les
+/// compte.
 #[test]
-fn the_ark_starts_with_a_cart_and_hitches_six_at_most() {
+fn the_ark_starts_with_carts_and_hitches_six_at_most() {
     let (mut w, _, _) = base();
     let a = ark(&w);
-    assert_eq!(crate::chariots::ark_carts(&w, a).len(), 1, "un chariot au départ");
+    let start = crate::transhumants::START_CARTS;
+    assert_eq!(crate::chariots::ark_carts(&w, a).len(), start, "chariots du départ");
     for &(it, n) in udef(U_T_CART).cost {
         crate::drones::put(&mut w.units.cold[a].hold, it, 10 * n);
     }
@@ -221,7 +197,8 @@ fn the_ark_starts_with_a_cart_and_hitches_six_at_most() {
     }
     assert_eq!(crate::chariots::ark_carts(&w, a).len(), crate::chariots::CARTS_PER_HOLD);
     let plates = crate::drones::has(&w.units.cold[a].hold, IRON_PLATE);
-    assert_eq!(plates, 60 - 5 * 6, "cinq payés dans la soute de l'Arche");
+    let cost = udef(U_T_CART).cost.iter().find(|c| c.0 == IRON_PLATE).unwrap().1;
+    assert_eq!(plates, 10 * cost - cost * (crate::chariots::CARTS_PER_HOLD - start) as u16, "les autres payés dans la soute de l'Arche");
     let info = crate::ameliorations::info(&w, crate::ameliorations::Host::U(a));
     assert!(info.contains("\"carts\":6,\"cartsMax\":6"), "{info}");
 }
@@ -298,7 +275,7 @@ fn a_hold_cart_rehomes_to_the_ark() {
     let (aid, cid) = (w.unit_id(a), w.unit_id(c) as i32);
     order(&mut w, O_HAUL, &[0, aid as i32, 1, cid]);
     assert_eq!(w.units.cold[c].parent, aid);
-    assert_eq!(crate::chariots::ark_carts(&w, a).len(), 2);
+    assert_eq!(crate::chariots::ark_carts(&w, a).len(), crate::transhumants::START_CARTS + 1);
     assert!(crate::chariots::carts_of(&w, h).is_empty());
 }
 
@@ -311,10 +288,11 @@ fn ark_carts_leave_what_its_workshop_waits_for() {
     let (ax, ay) = (w.units.x[a] / TILE, w.units.y[a] / TILE);
     let asm = put(&mut w, B_T_ASSEMBLER, ax + 20, ay, rec("gear"));
     let i = crate::ameliorations::ark_of(&w, a).unwrap();
-    w.arks[i].queue = vec![(U_CH_HOLD, 1)];
+    // (un pisteur, 20 plaques : l'Arche ne fait plus de chenillards)
+    w.arks[i].queue = vec![(U_TRACKER, 1)];
     w.players[0].unit_count = UNIT_CAP;
     w.units.cold[a].hold = Vec::new();
-    crate::drones::put(&mut w.units.cold[a].hold, IRON_PLATE, 16);
+    crate::drones::put(&mut w.units.cold[a].hold, IRON_PLATE, 20);
     haul(&mut w, c, asm);
     for _ in 0..1500 {
         w.step(&[]);
@@ -323,7 +301,7 @@ fn ark_carts_leave_what_its_workshop_waits_for() {
     crate::drones::put(&mut w.units.cold[a].hold, IRON_PLATE, 10);
     steps(&mut w, 2000);
     assert!(w.players[0].produced[GEAR as usize] > 0, "le surplus part");
-    assert!(crate::drones::has(&w.units.cold[a].hold, IRON_PLATE) >= 16);
+    assert!(crate::drones::has(&w.units.cold[a].hold, IRON_PLATE) >= 20);
 }
 
 // ---------- collecte ----------

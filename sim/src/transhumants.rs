@@ -10,7 +10,7 @@
 //!   objet va à n'importe quel destinataire du réseau, comme s'ils étaient collés (transfert direct, machines
 //!   jumelles) ; la soute (un dépôt, avec son propre stock) alimente les fabricants du réseau. Repliée, la soute
 //!   garde son stock à bord (`UnitCold::hold` du chenillard).
-//! - Raclage : la foreuse nomade extrait six fois plus vite qu'un extracteur sur un gisement neuf, mais l'use vite
+//! - Raclage : la foreuse nomade extrait neuf fois plus vite qu'un extracteur sur un gisement neuf, mais l'use vite
 //!   (`World::wear`, ‰) : +15 ‰ toutes les 5 s de forage, jusqu'à 875 ‰ ; il se reconstitue cinq fois
 //!   moins vite quand aucune foreuse nomade n'y travaille. La fonderie et la raffinerie nomades prennent deux fois
 //!   plus de ressources brutes par fabrication (`data::RAW_MULT_TRANSH`) : le campement doit migrer souvent.
@@ -48,15 +48,17 @@ pub const PACK_FOLDING: u8 = 2;
 pub const DEPLOY_TICKS: u16 = 300;
 pub const FOLD_TICKS: u16 = 200;
 /// Usure des gisements (‰) : toutes les WEAR_PERIOD ticks, elle monte de WEAR_STEP sous une foreuse nomade (plafond
-/// WEAR_MAX : un gisement neuf rend six fois un extracteur, épuisé en cinq minutes environ, 0,75 fois) et redescend
+/// WEAR_MAX : un gisement neuf rend neuf fois un extracteur, épuisé en cinq minutes environ, 1,125 fois) et redescend
 /// de WEAR_RECOVER sans foreuse (25 minutes pour se reconstituer).
 pub const WEAR_PERIOD: u32 = 100;
 pub const WEAR_STEP: u16 = 15;
 pub const WEAR_RECOVER: u16 = 3;
 pub const WEAR_MAX: u16 = 875;
 /// Débit d'une foreuse nomade sur un gisement neuf, en multiple d'un extracteur (la fonderie et la raffinerie nomades
-/// prennent deux fois plus de ressources brutes : `data::RAW_MULT_TRANSH`).
-pub const DRILL_FRESH: u32 = 6;
+/// prennent deux fois plus de ressources brutes : `data::RAW_MULT_TRANSH`). 9 depuis le 20 décembre 2026 (6 avant) : les
+/// modules coûtent une fois et demie plus cher, et la foreuse rend une fois et demie plus pour que l'économie suive (à 6,
+/// les bots des Transhumants manquaient 24 jalons sur les 8 parties de contrôle, contre 9 aux anciens prix).
+pub const DRILL_FRESH: u32 = 9;
 /// Débit (‰ d'un extracteur, avant ses améliorations de rendement) d'une foreuse à écumoire posée sur la lave : le double
 /// d'un extracteur des Industriels sur un gisement normal (`gisements::ORE_SPEED`), sans usure ni épuisement.
 pub const LAVA_SKIM: u32 = 2 * crate::gisements::ORE_SPEED;
@@ -86,6 +88,8 @@ pub const ARKS_MAX: usize = 3;
 /// Module posé depuis l'Arche déployée : il se construit en GROW_PCT % du temps de fabrication de son chenillard
 /// (`grow`), son prix pris petit à petit toutes les GROW_PERIOD ticks dans les réserves à NEAR_SUPPLY cases de lui.
 pub const GROW_PCT: u32 = 200;
+/// Chariots de convoi offerts au départ, attelés à l'Arche (un seul avant le 20 décembre 2026).
+pub const START_CARTS: usize = 3;
 pub const GROW_PERIOD: u32 = 10;
 
 
@@ -118,8 +122,8 @@ pub fn chenillard_of(bkind: u16) -> u16 {
 }
 
 /// Départ : l'Arche seule, déjà déployée ; sa soute porte le stock de départ des Industriels, le prix des cinq
-/// chenillards d'avant (deux foreuses, fonderie, soute, assembleur) et la réserve d'hydrocarbure ; un chariot de convoi
-/// attelé à elle, offert.
+/// chenillards d'avant (deux foreuses, fonderie, soute, assembleur) et la réserve d'hydrocarbure ; START_CARTS chariots
+/// de convoi attelés à elle, offerts.
 pub fn place_start(w: &mut World, p: usize) {
     let Some(a) = w.unit(w.players[p].commander).filter(|&a| w.units.kind[a] == U_ARK) else { return };
     let kit = [U_CH_DRILL, U_CH_DRILL, U_CH_FURNACE, U_CH_HOLD, U_CH_ASSEMBLER];
@@ -127,7 +131,9 @@ pub fn place_start(w: &mut World, p: usize) {
     for &(it, n) in items {
         crate::drones::put(&mut w.units.cold[a].hold, it, n);
     }
-    crate::chariots::spawn_cart(w, crate::drones::Store::U(a));
+    for _ in 0..START_CARTS {
+        crate::chariots::spawn_cart(w, crate::drones::Store::U(a));
+    }
     crate::ancrage::deploy_at_start(w, a);
 }
 
@@ -138,10 +144,18 @@ pub fn buildable(bkind: u16) -> bool {
     bdef(bkind).race == RACE_TRANSH && bkind != B_ARK_DOCK && chenillard_of(bkind) != NO_KIND
 }
 
+/// Le joueur `owner` a-t-il la recherche du chenillard du module `bkind` (raffinerie : Raffinage nomade ; bastion :
+/// Bastion) ? Un module ne se pose depuis l'Arche qu'avec elle, comme son chenillard ne se fabrique qu'avec elle
+/// (20 décembre 2026 ; avant, la raffinerie et le bastion se posaient dès le départ).
+pub fn module_researched(w: &World, owner: u8, bkind: u16) -> bool {
+    let c = chenillard_of(bkind);
+    c != NO_KIND && w.players.get(owner as usize).is_some_and(|p| p.has_tech(udef(c).tech))
+}
+
 /// Le module `bkind` se pose-t-il en (bx, by) depuis une Arche déployée du joueur ? Place libre (`can_place`), règle du
 /// camp (module de production : collé au camp), et sinon à NEAR_SUPPLY cases au plus d'une Arche déployée.
 pub fn build_ok(w: &World, owner: u8, bkind: u16, bx: i32, by: i32, dir: u8) -> bool {
-    if !buildable(bkind) || !buildings::can_place(w, owner, bkind, bx, by, dir) {
+    if !buildable(bkind) || !module_researched(w, owner, bkind) || !buildings::can_place(w, owner, bkind, bx, by, dir) {
         return false;
     }
     let (bw, bh) = buildings::dims(bkind, dir);
@@ -149,6 +163,18 @@ pub fn build_ok(w: &World, owner: u8, bkind: u16, bx: i32, by: i32, dir: u8) -> 
     let r = (NEAR_SUPPLY * TILE) as i64;
     let near = w.arks.iter().any(|a| a.anchor == crate::ancrage::ST_ANCHORED && w.unit(a.unit).is_some_and(|s| w.units.owner[s] == owner && dist2(cx, cy, w.units.x[s], w.units.y[s]) <= r * r));
     near && crate::ancrage::camp_ok(w, owner, bkind, bx, by)
+}
+
+/// Aperçu de pose d'une file de bâtiments `kind` (fantôme du client) : un module des Transhumants qui se pose depuis
+/// l'Arche (`buildable`) suit `build_ok` ; le reste, dont le poteau relais (planté par un générateur, voir `plant_pole`)
+/// et la balise sismique, la règle de pose commune (`buildings::can_place_line`). (Avant le 20 décembre 2026, tout
+/// bâtiment de la race passait par `build_ok`, qui refuse le poteau : le fantôme du poteau restait rouge, même collé au
+/// générateur ; test `a_pole_preview_follows_the_common_rule`.)
+pub fn preview_line(w: &World, owner: u8, kind: u16, cells: &[(i32, i32, u8)]) -> Vec<bool> {
+    if buildable(kind) {
+        return cells.iter().map(|&(x, y, d)| build_ok(w, owner, kind, x, y, d & 3)).collect();
+    }
+    buildings::can_place_line(w, owner, kind, cells)
 }
 
 /// Ordre de pose d'un module des Transhumants (`O_BUILD` donné à une Arche) : posé en chantier s'il se pose là
@@ -902,7 +928,7 @@ pub fn pull_poles(w: &mut World, g: usize) {
     }
 }
 
-/// Vitesse (‰) d'une foreuse nomade : six fois un extracteur (DRILL_FRESH), moins l'usure de son gisement ; sur la lave,
+/// Vitesse (‰) d'une foreuse nomade : neuf fois un extracteur (DRILL_FRESH), moins l'usure de son gisement ; sur la lave,
 /// avec l'écumoire, LAVA_SKIM (rien sans elle).
 pub fn drill_speed(w: &World, b: usize) -> u32 {
     let bb = &w.buildings[b];

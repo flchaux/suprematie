@@ -91,13 +91,12 @@ describe("bot des Transhumants", () => {
     }
     expect(hauled).toBe(true);
     const v = parseBotDump(sim.botDump());
-    // campement : soute, fonderies, assembleurs, atelier, laboratoire ; centrale : générateurs collés à une foreuse
-    for (const key of ["t_hold", "t_workshop", "t_lab", "t_generator"]) expect(mine(v, data, key)).toBeGreaterThanOrEqual(1);
-    expect(mine(v, data, "t_furnace")).toBeGreaterThanOrEqual(5);
+    // campement : soute, fonderies, assembleurs, atelier, laboratoire, autour de l'Arche déployée, qui donne le courant
+    // (modules une fois et demie plus chers depuis le 20 décembre 2026 : à 6 minutes, trois fonderies au lieu de cinq,
+    // deux au plus par foreuse de minerai, et pas encore de générateur nomade, l'Arche suffit)
+    for (const key of ["t_hold", "t_workshop", "t_lab", "ark_dock"]) expect(mine(v, data, key)).toBeGreaterThanOrEqual(1);
+    expect(mine(v, data, "t_furnace")).toBeGreaterThanOrEqual(3);
     expect(mine(v, data, "t_drill")).toBeGreaterThanOrEqual(3);
-    const gen = data.buildings.findIndex((d) => d.key === "t_generator");
-    const nets = v.buildings.filter((o) => o.owner === 0 && o.kind === gen).map((o) => (sim.infoBuilding(o.ref) as { transh: { net: number } }).transh.net);
-    expect(Math.max(...nets)).toBeGreaterThan(1);
     // aucun module fini sans courant (les poteaux relais portent le courant aux avant-postes ; un chantier n'est encore
     // sur aucun réseau : `net` 0, il ne consomme rien)
     const dark = v.buildings.filter((o) => o.owner === 0 && o.build >= BUILD_FULL && o.unpowered && data.buildings[o.kind].powerUse > 0);
@@ -159,22 +158,21 @@ describe("bot des Transhumants", () => {
     troops("tracker", 2);
     for (const u of units) ai.scoutGoal.set(u.id, 0);
     expect(powerShort(ai)).toBe(false);
-    // la soute paie une fonderie (fer 12, cuivre 4, engrenages 4), mais ni le cavalier ni un pisteur (engrenages 6) :
-    // avant, une fonderie passait à chaque tour, celui de l'armée compris, et prenait les engrenages du cavalier
-    hold({ iron_plate: 100, copper_plate: 30, gear: 5, steel: 14, circuit: 8 });
-    // l'Arche fabrique les chenillards, l'atelier l'armée : l'Arche laisse au cavalier ce qu'il lui faut (pas de
-    // fonderie, même file vide) ; l'atelier vide met le cavalier en file (la soute lui garde ce qui manque), l'atelier
-    // occupé attend
+    // la soute paie une fonderie (fer 36, cuivre 12, engrenages 12), mais pas le cavalier (acier 14) : avant, une
+    // fonderie passait à chaque tour, celui de l'armée compris, et prenait les engrenages du cavalier
+    hold({ iron_plate: 100, copper_plate: 30, gear: 12, steel: 10, circuit: 8 });
+    // l'Arche pose les modules, l'atelier fait l'armée : l'Arche laisse au cavalier ce qu'il lui faut (pas de fonderie,
+    // même sans chantier) ; l'atelier vide met le cavalier en file, l'atelier occupé attend
     for (const idle of [true, false]) expect(choose(ai, idle, true)).toBeNull();
     expect(choose(ai, true, false)).toBe("rider");
     expect(choose(ai, false, false)).toBeNull();
     // de quoi payer la fonderie et le cavalier : l'une à l'Arche, l'autre à l'atelier
-    hold({ iron_plate: 100, copper_plate: 30, gear: 14, steel: 14, circuit: 8 });
+    hold({ iron_plate: 100, copper_plate: 30, gear: 22, steel: 14, circuit: 8 });
     expect(choose(ai, false, true)).toBe("ch_furnace");
     expect(choose(ai, false, false)).toBe("rider");
     // armée assez grande (six unités) : la fonderie passe à l'Arche quand le cavalier n'est pas payable
     troops("rider", 4);
-    hold({ iron_plate: 100, copper_plate: 30, gear: 5, steel: 14, circuit: 8 });
+    hold({ iron_plate: 100, copper_plate: 30, gear: 12, steel: 10, circuit: 8 });
     expect(choose(ai, false, true)).toBe("ch_furnace");
     // l'atelier ne fabrique jamais de chenillard
     expect(choose(ai, true, false)).not.toMatch(/^ch_/);

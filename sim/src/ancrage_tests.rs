@@ -142,6 +142,8 @@ fn the_ark_starts_alone_and_deployed() {
         assert_eq!(stock(&w, d, it), want(it), "objet {it} dans la soute du camp");
     }
     assert_eq!(stock(&w, d, HYDROCARBON), START_FUEL_RESERVE);
+    assert_eq!(units(&w, U_T_CART).len(), crate::transhumants::START_CARTS, "chariots offerts");
+    assert!(crate::transhumants::START_CARTS > 1);
     assert_eq!(crate::drones::total(&w.units.cold[ark].hold), 0, "tout est passé dans la soute du camp");
     let mut w = w;
     steps(&mut w, 5);
@@ -363,36 +365,101 @@ fn the_camp_folds_behind_the_ark_and_unfolds_the_same_way() {
     assert!(w.arks[0].tow.is_empty(), "tous dételés");
 }
 
-/// Les chenillards viennent de l'Arche, à pleine vitesse, déployée (payés dans la soute du camp) ou en route (dans sa
-/// soute) ; l'usine terrestre, posée et construite comme les autres modules, fait les unités de combat, pas les
-/// chenillards.
+/// Les chenillards viennent des ateliers seuls (20 décembre 2026 ; avant, de l'Arche seule) : l'Arche, déployée ou
+/// en route, n'en met pas en file ; l'atelier les fabrique comme ses unités de combat.
 #[test]
-fn crawlers_come_from_the_ark_and_combat_units_from_the_land_factory() {
+fn crawlers_come_from_the_workshop_only() {
     let (mut w, ark) = game();
     let id = ark_id(&w, ark);
-    let d = dock(&w);
-    let iron = stock(&w, d, IRON_PLATE);
     order(&mut w, O_ARK_QUEUE, &[id, U_CH_FURNACE as i32, 1]);
-    steps(&mut w, factory_ticks(U_CH_FURNACE) + 30);
-    assert_eq!(units(&w, U_CH_FURNACE).len(), 1, "fabriqué à pleine vitesse");
-    assert!(stock(&w, d, IRON_PLATE) < iron, "payé dans la soute du camp");
-    // en route : à pleine vitesse aussi, payé à bord
-    fold(&mut w, ark);
-    steps(&mut w, LIFT_TICKS + 5);
-    order(&mut w, O_ARK_QUEUE, &[id, U_CH_DRILL as i32, 1]);
-    steps(&mut w, factory_ticks(U_CH_DRILL) + 30);
-    assert_eq!(units(&w, U_CH_DRILL).len(), 1, "en route aussi");
-    // l'usine terrestre
-    let (bx, by) = deployed(&mut w, ark);
+    assert!(w.arks[0].queue.is_empty(), "pas de chenillard à l'Arche déployée");
+    let (bx, by) = (w.arks[0].bx, w.arks[0].by);
     build(&mut w, ark, B_T_WORKSHOP, bx - 3, by);
     let s = buildings(&w, B_T_WORKSHOP)[0];
     steps(&mut w, grow_ticks(B_T_WORKSHOP) + 40);
     assert!(w.buildings[s].complete());
     let r = w.building_ref(s) as i32;
     order(&mut w, O_FACTORY_QUEUE, &[r, U_CH_DRILL as i32, 1]);
-    assert!(w.buildings[s].queue.is_empty(), "pas de chenillard à l'usine");
+    assert_eq!(w.buildings[s].queue, vec![(U_CH_DRILL, 1)], "l'atelier fait les chenillards");
+    // (la soute du camp lui passe un objet de chaque sorte par seconde : 21 plaques de fer, 21 s)
+    steps(&mut w, factory_ticks(U_CH_DRILL) + 60 * 20);
+    assert_eq!(units(&w, U_CH_DRILL).len(), 1, "chenillard foreuse sorti de l'atelier");
     order(&mut w, O_FACTORY_QUEUE, &[r, U_TRACKER as i32, 1]);
-    assert_eq!(w.buildings[s].queue, vec![(U_TRACKER, 1)]);
+    assert_eq!(w.buildings[s].queue, vec![(U_TRACKER, 1)], "et les unités de combat");
+    // en route non plus
+    fold(&mut w, ark);
+    steps(&mut w, LIFT_TICKS + 5);
+    order(&mut w, O_ARK_QUEUE, &[id, U_CH_DRILL as i32, 1]);
+    assert!(w.arks[0].queue.is_empty(), "pas de chenillard à l'Arche en route");
+}
+
+/// Le fantôme d'un poteau relais suit la règle de pose commune : vert près du générateur du camp (avant le 20 décembre
+/// 2026, l'aperçu passait par la règle des modules posés depuis l'Arche, qui refuse le poteau : rouge partout).
+#[test]
+fn a_pole_preview_follows_the_common_rule() {
+    let (w, _) = game();
+    let d = dock(&w);
+    let (bx, by) = at(&w, d);
+    let ok = crate::transhumants::preview_line(&w, 0, B_T_POLE, &[(bx + BASE + 4, by + 1, 0)]);
+    assert_eq!(ok, vec![true], "poteau à 4 cases de l'Arche déployée");
+    // un module suit toujours la règle de l'Arche (portée de 30 cases)
+    let far = crate::transhumants::preview_line(&w, 0, B_T_DRILL, &[(bx + 45, by, 0)]);
+    assert_eq!(far, vec![false]);
+}
+
+/// Un module se pose depuis l'Arche seulement avec la recherche de son chenillard (raffinerie : Raffinage nomade).
+#[test]
+fn a_module_needs_the_research_of_its_crawler() {
+    let (mut w, ark) = game();
+    let (bx, by) = (w.arks[0].bx, w.arks[0].by);
+    let (x, y) = (bx + BASE, by);
+    assert!(!crate::transhumants::build_ok(&w, 0, B_T_REFINERY, x, y, 0), "sans Raffinage nomade");
+    build(&mut w, ark, B_T_REFINERY, x, y);
+    assert!(buildings(&w, B_T_REFINERY).is_empty(), "ordre refusé");
+    w.players[0].researched[0] |= 1u64 << T_T_REFINING;
+    assert!(crate::transhumants::build_ok(&w, 0, B_T_REFINERY, x, y, 0), "avec la recherche");
+    build(&mut w, ark, B_T_REFINERY, x, y);
+    assert_eq!(buildings(&w, B_T_REFINERY).len(), 1);
+}
+
+/// L'Arche déployée sert de fonderie ou d'assembleur, une recette à la fois, dans la soute du camp ; le choix tient
+/// quand le camp repart et revient.
+#[test]
+fn the_deployed_ark_smelts_in_its_hold() {
+    let (mut w, ark) = game();
+    let d = dock(&w);
+    crate::drones::put(&mut w.buildings[d].stash, IRON_ORE, 40);
+    let plates = stock(&w, d, IRON_PLATE);
+    let r = RECIPES.iter().position(|r| r.key == "iron_plate").unwrap();
+    let dr = w.building_ref(d) as i32;
+    order(&mut w, O_SET_RECIPE, &[dr, r as i32]);
+    assert_eq!(w.arks[0].craft, r as u8 + 1);
+    let need = input_need(B_T_FURNACE, RECIPES[r].inputs[0]);
+    steps(&mut w, RECIPES[r].time as u32 * 3 + 60);
+    let made = stock(&w, d, IRON_PLATE) - plates;
+    assert!(made >= 3 * RECIPES[r].output.1 as u16, "plaques fondues : {made}");
+    assert_eq!(stock(&w, d, IRON_ORE), 40 - made / RECIPES[r].output.1 as u16 * need, "minerai pris (économie gourmande)");
+    // une recette de raffinerie : refusée
+    let gas = RECIPES.iter().position(|r| r.crafter == Crafter::Refinery).unwrap();
+    order(&mut w, O_SET_RECIPE, &[dr, gas as i32]);
+    assert_eq!(w.arks[0].craft, r as u8 + 1, "ni raffinerie ni autre fabricant");
+    // assembleur : une recette à la fois, elle remplace la fonte
+    let gear = RECIPES.iter().position(|r| r.key == "gear").unwrap();
+    order(&mut w, O_SET_RECIPE, &[dr, gear as i32]);
+    let gears = stock(&w, d, GEAR);
+    steps(&mut w, RECIPES[gear].time as u32 + 40);
+    assert!(stock(&w, d, GEAR) > gears, "engrenages assemblés");
+    // le camp repart et revient : elle garde sa recette
+    fold(&mut w, ark);
+    steps(&mut w, LIFT_TICKS + 5);
+    deployed(&mut w, ark);
+    assert_eq!(w.arks[0].craft, gear as u8 + 1);
+    assert!(crate::ancrage::info(&w, 0).contains(&format!("\"craft\":{gear}")), "fiche de l'Arche");
+    // sauvegarde 50 : la recette est gardée ; une sauvegarde 49 n'en a pas
+    let w2 = crate::save::restore(&crate::save::snapshot(&w)).expect("sauvegarde lue");
+    assert_eq!(w2.arks[0].craft, gear as u8 + 1);
+    let w49 = crate::save::restore(&crate::save::write(&w, 49, &[])).expect("format 49");
+    assert_eq!(w49.arks[0].craft, 0);
 }
 
 /// Les chariots de l'Arche déployée font la navette avec sa soute de camp : le minerai d'une foreuse lointaine y
@@ -410,7 +477,10 @@ fn ark_carts_haul_into_the_deployed_ark() {
     let c = crate::chariots::ark_carts(&w, ark)[0];
     let (id, r) = (w.unit_id(c) as i32, w.building_ref(d) as i32);
     order(&mut w, O_HAUL, &[0, r, 1, id]);
-    steps(&mut w, 3000);
+    // (pas plus longtemps : rien ne fond ce minerai, et la foreuse nomade, une fois et demie plus rapide depuis le
+    // 20 décembre 2026, remplissait la soute du camp en 3 000 ticks ; le chariot restait alors chargé, sans pouvoir
+    // décharger ni prendre le combustible)
+    steps(&mut w, 1200);
     assert!(stock(&w, dock(&w), IRON_ORE) > 0, "minerai livré à la soute du camp");
     // et elle ravitaille, depuis la soute du camp, un générateur nomade lointain
     let fuel = stock(&w, dock(&w), HYDROCARBON);

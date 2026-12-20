@@ -584,8 +584,8 @@ fn drills_wear_the_deposit_according_to_their_upgrade() {
     assert!(w0 > 0 && nf > n0 * 7 / 5 && nc < n0, "{n0} {nf} {nc}");
 }
 
-/// Migration : un gisement neuf rend six fois un extracteur ; sous une foreuse nomade, il s'use en cinq minutes
-/// environ (dix avant décembre 2026) jusqu'à 0,75 fois, puis se reconstitue lentement (25 minutes) quand elle s'en va.
+/// Migration : un gisement neuf rend neuf fois un extracteur (six avant le 20 décembre 2026) ; sous une foreuse nomade,
+/// il s'use en cinq minutes environ (dix avant décembre 2026) jusqu'à 1,125 fois, puis se reconstitue lentement (25 minutes) quand elle s'en va.
 #[test]
 fn a_fresh_deposit_gives_much_then_wears_out_fast() {
     use crate::transhumants::{drill_speed, WEAR_MAX, WEAR_PERIOD};
@@ -602,7 +602,7 @@ fn a_fresh_deposit_gives_much_then_wears_out_fast() {
     w.buildings[b].link = k as u32;
     w.infinite_grid = true;
     w.power_dirty = true;
-    assert_eq!(drill_speed(&w, b), 6000, "gisement neuf : six fois un extracteur");
+    assert_eq!(drill_speed(&w, b), 9000, "gisement neuf : neuf fois un extracteur");
     // la sortie vidée à chaque tick : la foreuse ne s'arrête jamais
     let run = |w: &mut World, n: u32| {
         for _ in 0..n {
@@ -615,7 +615,7 @@ fn a_fresh_deposit_gives_much_then_wears_out_fast() {
     assert!((400..=450).contains(&half), "usure après 2 min 30 : {half} ‰");
     run(&mut w, 150 * 20);
     assert_eq!(w.wear[k], WEAR_MAX, "épuisé après 5 min");
-    assert_eq!(drill_speed(&w, b), 750, "épuisé : 0,75 fois un extracteur");
+    assert_eq!(drill_speed(&w, b), 1125, "épuisé : 1,125 fois un extracteur");
     // la foreuse s'en va : le gisement se reconstitue cinq fois moins vite qu'il s'use
     crate::buildings::remove_building(&mut w, b, false);
     steps(&mut w, 10 * WEAR_PERIOD);
@@ -881,4 +881,27 @@ fn upgrades_are_deterministic() {
         h
     };
     assert_eq!(run(), run());
+}
+
+/// L'atelier embarqué de l'Arche ne se paie que dans sa propre soute, pas dans une soute voisine.
+#[test]
+fn the_ark_workshop_pays_from_the_ark_hold_only() {
+    let (mut w, s) = ark_game(true);
+    let ark = id(&w, s);
+    fit_now(&mut w, ark, M_WORKSHOP);
+    let (ax, ay) = (w.units.x[s] / TILE, w.units.y[s] / TILE);
+    let h = place_building(&mut w, 0, B_T_HOLD, ax + 6, ay + 6, 0).unwrap();
+    complete_building(&mut w, h);
+    for &(it, n) in udef(U_TRACKER).cost {
+        put(&mut w.buildings[h].stash, it, n);
+    }
+    w.units.cold[s].hold = Vec::new();
+    order(&mut w, 0, O_ARK_QUEUE, &[ark, U_TRACKER as i32, 1]);
+    steps(&mut w, 200);
+    assert!(!w.arks[0].paid, "pas payé dans la soute voisine");
+    for &(it, n) in udef(U_TRACKER).cost {
+        put(&mut w.units.cold[s].hold, it, n);
+    }
+    steps(&mut w, 20);
+    assert!(w.arks[0].paid, "payé dans la soute de l'Arche");
 }
