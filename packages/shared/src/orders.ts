@@ -81,7 +81,8 @@ export const O = {
   /**
    * Anciens, la Cité du joueur (sim/src/legataires.rs, `order`) : [action, a, b, c, d]. Actions (`CITE_ACT`) : curseurs
    * (‰ bouclier, armes, production, recherche), mode (1 brûler la masse, 2 synthèse), surcharge, croissance en boucle
-   * (a : 1 ou 0), plonger ou remonter, voile (a : 1 ou 0), décharge (a, b : point visé, en sous-unités)
+   * (a : 1 ou 0), plonger ou remonter, voile (a : 1 ou 0), décharge (a, b : point visé, en sous-unités), satellite et
+   * frappe orbitale (a, b : point visé), drones retenus (a : 1 ou 0), forge à drones (a, b : son centre)
    */
   CITE: 96,
   /** déplacer des constructions prévues (fantômes) : [dx, dy (cases), n, puis type, x, y, direction (octet de pose) par plan] */
@@ -335,7 +336,7 @@ export function arkAnchor(arks: number[], anchor: boolean): Cmd {
   return [O.ARK_ANCHOR, anchor ? 1 : 0, arks.length, ...arks.map((x) => x | 0)];
 }
 /** Actions de l'ordre `O.CITE` (sim/src/legataires.rs). */
-export const CITE_ACT = { CURSORS: 0, MODE: 1, SURGE: 2, GROW: 3, DIVE: 4, VEIL: 5, DISCHARGE: 6, SAT: 7, STRIKE: 8 } as const;
+export const CITE_ACT = { CURSORS: 0, MODE: 1, SURGE: 2, GROW: 3, DIVE: 4, VEIL: 5, DISCHARGE: 6, SAT: 7, STRIKE: 8, DRONE_HOLD: 9, FORGE: 10 } as const;
 /** Anciens : ordre à la Cité du joueur. */
 export function cite(action: number, args: number[] = []): Cmd {
   const a = [0, 1, 2, 3].map((k) => (args[k] ?? 0) | 0);

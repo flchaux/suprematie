@@ -1263,9 +1263,9 @@ pub fn update_projectiles(w: &mut World) {
             if let Some((tx, ty)) = w.ref_pos(p.target) {
                 p.tx = tx;
                 p.ty = ty;
-            } else if p.weapon as usize == W_NEEDLE && p.target != NONE {
-                // aiguille des Anciens : sa cible a disparu, elle en prend une autre tout près
-                crate::legataires::pouvoirs::retarget(w, &mut p);
+            } else if p.weapon as usize == W_DRONE && p.target != NONE {
+                // drone des Anciens : sa cible a disparu, il en prend une autre tout près
+                crate::legataires::munitions::retarget(w, &mut p);
             }
         }
         if p.t < p.total {

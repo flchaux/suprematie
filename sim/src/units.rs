@@ -933,6 +933,7 @@ pub fn update_units(w: &mut World) {
         // robot de commandement, Arche : régénération hors combat
         if legat {
             crate::legataires::lien::heal(w, s);
+            crate::legataires::munitions::ship(w, s);
         }
         if matches!(kind, U_COMMANDER | U_ARK) {
             crate::races::commander_regen(w, s);

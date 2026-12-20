@@ -1,4 +1,4 @@
-//! Anciens : pouvoirs de la Cité (pose sur l'eau, surcharge, immersion, voile, aiguilles, décharge, anneaux ; voir
+//! Anciens : pouvoirs de la Cité (pose sur l'eau, surcharge, immersion, voile, décharge, anneaux ; voir
 //! legataires/pouvoirs.rs).
 
 use crate::data::*;
@@ -149,24 +149,6 @@ fn the_veil_hides_the_cite_halves_its_bubble_and_a_shot_lifts_it() {
     assert!(crate::combat::cloaked(&w, c), "dix secondes plus tard, elle se voile de nouveau");
     cite_order(&mut w, CITE_VEIL, [0, 0, 0, 0]);
     assert_eq!(crate::ameliorations::unit_shield(&w, c).1, max);
-}
-
-#[test]
-fn the_cite_makes_needles_and_fires_them_at_enemies_nearby() {
-    let mut w = game();
-    w.players[0].set_tech(T_L_AIGUILLES);
-    let c = cite(&w);
-    w.players[0].purse[MASSE as usize] = 1000;
-    w.players[0].purse[ENERGIE as usize] = 2000;
-    steps(&mut w, 20 * 10);
-    let n = w.cites[k(&w)].needles;
-    assert!((9..=11).contains(&n), "une aiguille par seconde ({n})");
-    assert_eq!(needle_cap(&w, c), NEEDLES_BASE);
-    let e = enemy_at(&mut w, 30);
-    let hp0 = w.units.hp[e];
-    steps(&mut w, 60);
-    assert!(w.cites[k(&w)].needles < n, "des aiguilles partent");
-    assert!(!w.units.alive[e] || w.units.hp[e] < hp0, "et touchent l'ennemi");
 }
 
 #[test]

@@ -587,8 +587,10 @@ pub struct UnitCold {
     pub spin: u16,
     /// robot de commandement, Arche : tick du dernier coup reçu (régénération hors combat, voir races::commander_regen)
     pub hurt_at: u32,
+    /// Anciens : drones à bord d'une Lame ou d'un Prisme (legataires/munitions.rs)
+    pub rack: u8,
 }
-crate::ser_struct!(UnitCold { orders, turret, cooldown, wtarget, stun, shield, shield_down, goal, stuck, best_dist, carried_by, cargo, deployed, timer, parent, children, work, flags, salvo_left, ready_tick, noprog, xp, lvl, last_hit, reveal; since 2: warp; since 3: pack, pack_recipe, pack_fuel; since 4: hold, supply_at; since 5: calm; since 8: mods, mod_job, mod_left; since 11: want; since 12: aboard; since 19: camp; since 24: requests; since 29: stance, post, hit_by, hit_tick; since 30: mines, smoke_at; since 33: reload; since 35: parasite, parasite_by; since 39: spin; since 40: hurt_at });
+crate::ser_struct!(UnitCold { orders, turret, cooldown, wtarget, stun, shield, shield_down, goal, stuck, best_dist, carried_by, cargo, deployed, timer, parent, children, work, flags, salvo_left, ready_tick, noprog, xp, lvl, last_hit, reveal; since 2: warp; since 3: pack, pack_recipe, pack_fuel; since 4: hold, supply_at; since 5: calm; since 8: mods, mod_job, mod_left; since 11: want; since 12: aboard; since 19: camp; since 24: requests; since 29: stance, post, hit_by, hit_tick; since 30: mines, smoke_at; since 33: reload; since 35: parasite, parasite_by; since 39: spin; since 40: hurt_at; since 47: rack });
 
 /// Niveau de vétérance maximal ; chaque niveau : +10 % de points de vie, +5 % de dégâts.
 pub const MAX_LVL: u8 = 5;
@@ -1582,6 +1584,10 @@ impl World {
                 }
                 if u.cold[s].want != 0 {
                     h.add(u.cold[s].want as u64);
+                }
+                // drones à bord (hash inchangé sans eux)
+                if u.cold[s].rack != 0 {
+                    h.add(u.cold[s].rack as u64 | 1 << 52);
                 }
                 // chariot mineur, fumigènes (hash inchangé sans eux)
                 if u.cold[s].mines != 0 || u.cold[s].smoke_at != 0 {

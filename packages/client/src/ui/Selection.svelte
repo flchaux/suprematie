@@ -1561,6 +1561,10 @@
       {@const gm = ui.unitInfo.guerilla}
       <span class="small" title="Mines à charge creuse à bord ; à l'arrêt près d'une soute, de l'Arche ou d'un atelier, il en recharge une toutes les 5 s, payée sur place"><Icon name="mine" size={13} /> Mines à bord : <b class="num">{gm.mines} / {gm.minesMax}</b>{#if (gm.reload ?? -1) >= 0}<span class="dim"> · recharge {Math.min(100, gm.reload ?? 0)} % (5 s par mine)</span>{/if}</span>
     {/if}
+    {#if total === 1 && ui.unitInfo?.rack}
+      {@const rk = ui.unitInfo.rack}
+      <span class="small" title="Drones guidés à bord, 400 dégâts chacun : tirés sur les ennemis à 30 cases. Dans le lien, le vaisseau en prend un par seconde au stock de la Cité.">Drones à bord : <b class="num">{rk[0]} / {rk[1]}</b></span>
+    {/if}
     {#if ui.ferryInfo && ui.me >= 0}<span class="dim small" title="Route au sol : cercle cyan d'embarquement (8 cases), carré ambre de débarquement, flèches dans le sens du trajet">{ferryText(ui.ferryInfo)}</span>{/if}
   </div>
 {:else if ui.selPlan && d}

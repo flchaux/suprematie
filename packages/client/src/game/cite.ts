@@ -46,9 +46,16 @@ export interface CiteInfo {
   surgeLeft: number;
   /** bulle en voile */
   veil: boolean;
-  /** aiguilles rangées, et combien la Cité peut en ranger */
-  needles: number;
-  needleCap: number;
+  /** drones rangés, et combien la Cité peut en ranger (sim/src/legataires/munitions.rs) */
+  drones: number;
+  droneCap: number;
+  /** fabrication du drone suivant (points sur DRONE_WORK), points gagnés par seconde */
+  droneWork: number;
+  droneRate: number;
+  /** drones retenus : ni la Cité ni ses vaisseaux n'en tirent */
+  droneHold: boolean;
+  /** forges à drones qui comptent (dans le lien, 3 au plus) */
+  forges: number;
   /** la Cité est sur l'eau */
   water: boolean;
   /** ticks pendant lesquels un tir la montre malgré son voile */
@@ -72,6 +79,17 @@ export const DISCHARGE_RANGE = 40;
 export const SAT_R = 16;
 export const SAT_E = 400;
 export const STRIKE_E = 1500;
+/** Drones (sim/src/legataires/munitions.rs) : points de fabrication d'un drone, prix d'un drone et d'une forge. */
+export const DRONE_WORK = 100;
+export const DRONE_M = 20;
+export const DRONE_E = 60;
+export const FORGE_M = 150;
+export const FORGE_E = 300;
+
+/** Secondes pour fabriquer un drone à `rate` points par seconde. */
+export function droneSeconds(rate: number): number {
+  return rate > 0 ? Math.ceil(DRONE_WORK / rate) : Infinity;
+}
 
 /** Bouton de plongée : « Plonger » posée sur l'eau, « Remonter » immergée, « Annuler » en train de plonger ; null sinon. */
 export function diveAction(ct: Pick<CiteInfo, "phase" | "water" | "landed">): { label: string; tip: string } | null {
