@@ -173,9 +173,12 @@ export function extPlace(n: number): ExtPlace {
   return { angle: EXT_ANGLES[k] - (inter ? 30 : 0), dist, radius, rank, inter, from };
 }
 
-/** Bâtiments d'une dalle, dans l'ordre de la simulation (1 hangars, 2 défense, 3 savoir) : lettre de leur clé. */
-const SLOT_LETTERS = ["h", "d", "s"] as const;
-/** Clé de condition du bâtiment `kind` (1 à 3) sur la dalle du stade `n` : « dalle7_d ». */
+/**
+ * Bâtiments d'une dalle, dans l'ordre de la simulation (1 hangars, 2 défense, 3 savoir, 4 réacteur, 5 silo de masse,
+ * 6 antiaérien, 7 forge à drones, 8 anneaux, 9 dock amiral) : lettre de leur clé (CITE_SLOT_LETTERS du code partagé).
+ */
+const SLOT_LETTERS = "hdsrmafnq";
+/** Clé de condition du bâtiment `kind` (1 à 9) sur la dalle du stade `n` : « dalle7_d ». */
 export const slotKey = (n: number, kind: number): string => `dalle${n}_${SLOT_LETTERS[kind - 1]}`;
 
 /** Aire de pose des hangars d'une dalle d'extension : plateau, balisage, hangar vitré à l'arrière. */
@@ -223,6 +226,108 @@ function quartierSavoir(z: number, y: number): Part[] {
   ];
 }
 
+/** Réacteur d'une dalle : cœur lumineux dans une enveloppe de verre, anneaux de confinement empilés, quatre pylônes. */
+function quartierReacteur(z: number, y: number): Part[] {
+  return [
+    { shape: "cylinder", sides: 12, radius: 0.26, radiusTop: 0.24, height: 0.05, pos: [0, y + 0.025, z], bevel: 0.01, color: "light" },
+    { shape: "torus", sides: 12, radius: 0.24, tube: 0.007, pos: [0, y + 0.052, z], color: "glow", fine: true },
+    { shape: "sphere", radius: 0.09, detail: 1, pos: [0, y + 0.2, z], color: "glow" },
+    { shape: "cylinder", sides: 16, radius: 0.13, height: 0.26, pos: [0, y + 0.18, z], color: "vitre" },
+    ...[0, 1, 2].map((i): Part => ({ shape: "torus", sides: 16, radius: 0.15, tube: 0.016, tubeSides: 6, pos: [0, y + 0.1 + i * 0.08, z], color: i === 1 ? "steel" : "light" })),
+    { shape: "lathe", sides: 16, pos: [0, y + 0.31, z], color: "light", profile: [[0.15, 0], [0.15, 0.02], [0.08, 0.06], [0.02, 0.1], [0, 0.1]] },
+    { shape: "cylinder", sides: 6, radius: 0.012, height: 0.12, pos: [0, y + 0.47, z], color: "steel", fine: true },
+    { shape: "sphere", radius: 0.022, pos: [0, y + 0.54, z], color: "glow", fine: true },
+    ...cercle({ shape: "box", size: [0.035, 0.3, 0.035], bevel: 0.008, color: "light" }, 4, 0.21, y + 0.2, z, 45),
+    ...cercle({ shape: "box", size: [0.01, 0.26, 0.01], color: "glow", fine: true }, 4, 0.23, y + 0.2, z, 45),
+  ];
+}
+
+/** Silo de masse d'une dalle : trois réservoirs trapus à coupole, cerclés du liseré du joueur, reliés au centre. */
+function quartierSilo(z: number, y: number): Part[] {
+  const out: Part[] = [{ shape: "cylinder", sides: 6, radius: 0.28, radiusTop: 0.27, height: 0.03, pos: [0, y + 0.015, z], rot: [0, 30, 0], color: "steel" }];
+  for (let i = 0; i < 3; i++) {
+    const t = ((i * 120 + 30) * Math.PI) / 180;
+    const [x, zz] = [0.15 * Math.sin(t), z + 0.15 * Math.cos(t)];
+    out.push(
+      { shape: "cylinder", sides: 12, radius: 0.1, height: 0.15, pos: [x, y + 0.105, zz], color: "light" },
+      { shape: "lathe", sides: 12, pos: [x, y + 0.18, zz], color: "light", profile: [[0.1, 0], [0.09, 0.04], [0.05, 0.07], [0, 0.08]] },
+      { shape: "cylinder", sides: 12, radius: 0.103, height: 0.02, pos: [x, y + 0.12, zz], color: "faction" },
+      { shape: "cylinder", sides: 12, radius: 0.102, height: 0.04, pos: [x, y + 0.07, zz], color: "vitre" },
+      { shape: "box", size: [0.03, 0.03, 0.12], pos: [x / 2, y + 0.06, (zz + z) / 2], rot: [0, i * 120 + 30, 0], color: "steel", fine: true },
+    );
+  }
+  out.push({ shape: "cylinder", sides: 8, radius: 0.05, height: 0.12, pos: [0, y + 0.09, z], color: "steel" }, { shape: "sphere", radius: 0.025, pos: [0, y + 0.16, z], color: "glow", fine: true });
+  return out;
+}
+
+/** Batterie antiaérienne d'une dalle : socle à pans, deux tourelles rondes, chacune à quatre tubes fins pointés vers le ciel. */
+function quartierAntiaerien(z: number, y: number): Part[] {
+  const out: Part[] = [
+    { shape: "cylinder", sides: 6, radius: 0.28, radiusTop: 0.24, height: 0.06, pos: [0, y + 0.03, z], bevel: 0.01, color: "light" },
+    { shape: "torus", sides: 6, radius: 0.24, tube: 0.006, pos: [0, y + 0.062, z], color: "glow", fine: true },
+  ];
+  for (const x of [-0.12, 0.12]) {
+    out.push(
+      { shape: "cylinder", sides: 10, radius: 0.07, height: 0.08, pos: [x, y + 0.1, z], color: "steel" },
+      { shape: "sphere", radius: 0.075, detail: 1, pos: [x, y + 0.16, z], scale: [1, 0.8, 1], color: "light" },
+      { shape: "box", size: [0.09, 0.02, 0.004], pos: [x, y + 0.17, z + 0.073], color: "vitre", fine: true },
+    );
+    for (const [dx, dy] of [[-0.022, 0], [0.022, 0], [-0.022, 0.03], [0.022, 0.03]]) {
+      out.push({ shape: "cylinder", sides: 6, radius: 0.008, height: 0.22, pos: [x + dx, y + 0.24 + dy, z + 0.1], rot: [40, 0, 0], color: "steel", fine: true });
+    }
+    out.push({ shape: "sphere", radius: 0.014, pos: [x, y + 0.33, z + 0.17], color: "glow", fine: true });
+  }
+  return out;
+}
+
+/** Forge à drones d'une dalle : rotonde vitrée d'assemblage, anneau de lancement sur trois bras, six drones jaunes. */
+function quartierForge(z: number, y: number): Part[] {
+  return [
+    { shape: "cylinder", sides: 6, radius: 0.27, radiusTop: 0.26, height: 0.04, pos: [0, y + 0.02, z], rot: [0, 30, 0], color: "light" },
+    { shape: "lathe", sides: 16, pos: [0, y + 0.04, z], color: "light", profile: [[0, 0], [0.16, 0], [0.15, 0.02], [0.13, 0.03], [0.13, 0.12], [0.15, 0.13], [0.1, 0.15], [0, 0.16]] },
+    { shape: "cylinder", sides: 16, radius: 0.132, height: 0.08, pos: [0, y + 0.11, z], color: "vitre" },
+    ...facade(0.132, y + 0.11, 0.08, z, 8, 0.08),
+    ...cercle({ shape: "box", size: [0.025, 0.26, 0.03], rot: [12, 0, 0], color: "light" }, 3, 0.15, y + 0.3, z),
+    { shape: "torus", sides: 24, radius: 0.19, tube: 0.014, tubeSides: 6, pos: [0, y + 0.43, z], color: "light" },
+    { shape: "torus", sides: 24, radius: 0.19, tube: 0.006, pos: [0, y + 0.415, z], color: "glow", fine: true },
+    { shape: "sphere", radius: 0.035, pos: [0, y + 0.33, z], color: "glow" },
+    ...cercle({ shape: "sphere", radius: 0.016, scale: [0.7, 0.6, 1.8], color: "amber", fine: true }, 6, 0.19, y + 0.45, z, 30),
+  ];
+}
+
+/** Anneaux d'une dalle : cuve cerclée de lumière, cinq anneaux fins empilés, trois bornes à cristal. */
+function quartierAnneaux(z: number, y: number): Part[] {
+  return [
+    { shape: "cylinder", sides: 6, radius: 0.28, height: 0.03, pos: [0, y + 0.015, z], color: "steel" },
+    { shape: "cylinder", sides: 24, radius: 0.22, height: 0.02, pos: [0, y + 0.035, z], color: "glow" },
+    { shape: "cylinder", sides: 24, radius: 0.2, height: 0.022, pos: [0, y + 0.037, z], color: "light" },
+    { shape: "lathe", sides: 16, pos: [0, y + 0.048, z], color: "vitre", profile: [[0, 0], [0.11, 0], [0.07, 0.014], [0, 0.016]] },
+    ...[0, 1, 2, 3, 4].map((i): Part => ({ shape: "torus", sides: 24, radius: 0.17, tube: 0.009, pos: [0, y + 0.07 + i * 0.022, z], color: i % 2 ? "light" : "steel" })),
+    ...cercle({ shape: "cylinder", sides: 6, radius: 0.016, height: 0.24, color: "light" }, 3, 0.25, y + 0.15, z, 30),
+    ...cercle({ shape: "cone", sides: 6, radius: 0.02, height: 0.06, color: "glow", fine: true }, 3, 0.25, y + 0.3, z, 30),
+  ];
+}
+
+/** Dock amiral d'une dalle : deux longs bras de berceau, un portique vitré qui les enjambe, une tour de contrôle. */
+function quartierDock(z: number, y: number): Part[] {
+  return [
+    { shape: "box", size: [0.34, 0.03, 0.62], pos: [0, y + 0.015, z], bevel: 0.01, color: "steel" },
+    ...[-0.13, 0.13].flatMap((x): Part[] => [
+      { shape: "box", size: [0.05, 0.1, 0.58], pos: [x, y + 0.08, z], bevel: 0.012, color: "light" },
+      { shape: "box", size: [0.012, 0.01, 0.54], pos: [x - Math.sign(x) * 0.026, y + 0.12, z], color: "glow", fine: true },
+      { shape: "box", size: [0.054, 0.012, 0.58], pos: [x, y + 0.06, z], color: "faction", fine: true },
+    ]),
+    { shape: "box", size: [0.04, 0.3, 0.05], pos: [-0.17, y + 0.18, z + 0.1], color: "light" },
+    { shape: "box", size: [0.04, 0.3, 0.05], pos: [0.17, y + 0.18, z + 0.1], color: "light" },
+    { shape: "box", size: [0.38, 0.05, 0.08], pos: [0, y + 0.35, z + 0.1], bevel: 0.01, color: "light" },
+    { shape: "box", size: [0.3, 0.025, 0.004], pos: [0, y + 0.35, z + 0.142], color: "vitre", fine: true },
+    { shape: "box", size: [0.3, 0.006, 0.006], pos: [0, y + 0.322, z + 0.1], color: "glow", fine: true },
+    { shape: "cylinder", sides: 8, radius: 0.04, height: 0.2, pos: [0.2, y + 0.13, z - 0.24], color: "light" },
+    { shape: "cylinder", sides: 8, radius: 0.043, height: 0.06, pos: [0.2, y + 0.2, z - 0.24], color: "vitre" },
+    { shape: "sphere", radius: 0.015, pos: [0.2, y + 0.25, z - 0.24], color: "glow", fine: true },
+  ];
+}
+
 /**
  * Passerelle de `from` à `to` (distances au centre) : tablier, quille, liseré, filets lumineux, garde-corps vitrés,
  * appui au sol. Une longue passerelle (plus d'une unité) porte deux pavillons.
@@ -246,7 +351,7 @@ function passerelle(from: number, to: number, w: number): Part[] {
 }
 
 /**
- * Passerelle et dalle vide du stade `n` (1 à 36), à sa place (`extPlace`), puis chacun des trois bâtiments qu'elle
+ * Passerelle et dalle vide du stade `n` (1 à 36), à sa place (`extPlace`), puis chacun des neuf bâtiments qu'elle
  * peut porter, montré seulement s'il y est bâti.
  */
 function extension(n: number): Part[] {
@@ -256,7 +361,7 @@ function extension(n: number): Part[] {
   const r = at.radius;
   // la grande dalle du premier rang porte une tour vitrée ou un hall à coupole ; les autres un bâtiment plus petit
   const big = !at.inter && at.rank === 1;
-  const kinds = big ? [quartierHangars, tourVitree, hall] : [quartierHangars, quartierDefense, quartierSavoir];
+  const kinds = [quartierHangars, ...(big ? [tourVitree, hall] : [quartierDefense, quartierSavoir]), quartierReacteur, quartierSilo, quartierAntiaerien, quartierForge, quartierAnneaux, quartierDock];
   const parts: Part[] = [
     ...passerelle(at.from, z - r * COS30, big ? BRANCHE_W : BRANCHE_W * 0.85),
     ...dalle(z, DALLE_Y, r),

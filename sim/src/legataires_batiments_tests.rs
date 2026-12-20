@@ -57,7 +57,7 @@ fn a_building_rises_on_an_empty_slab_and_gives_its_bonus() {
     assert_eq!(crate::legataires::hangar_pct(&w, 0), 100);
     // pas sur une dalle qui n'a pas poussé, ni un bâtiment inconnu
     build_on(&mut w, 1, HANGARS);
-    build_on(&mut w, 0, 4);
+    build_on(&mut w, 0, KINDS + 1);
     assert_eq!(w.cites[0].job_slot, 0);
     let m = w.players[0].purse[MASSE as usize];
     build_on(&mut w, 0, HANGARS);
@@ -192,13 +192,82 @@ fn the_render_carries_the_building_of_each_slab() {
     slots[0] = VIDE;
     set_slots(&mut w, s, &slots);
     let mut out = Vec::new();
-    assert_eq!(view_words(&w, &mut out), 2, "deux groupes de seize dalles");
+    slots[17] = DOCK;
+    set_slots(&mut w, s, &slots);
+    assert_eq!(view_words(&w, &mut out), 3, "trois groupes de huit dalles");
     assert_eq!(out[0], w.unit_id(s) as i32);
-    let bits = out[1] as u32;
-    for (k, &v) in slots.iter().take(16).enumerate() {
-        assert_eq!((bits >> (2 * k)) & 3, v as u32);
+    for g in 0..3 {
+        assert_eq!(out[3 * g + 2] as u32, VIEW_FLAG | g as u32);
+        let bits = out[3 * g + 1] as u32;
+        for (k, &v) in slots.iter().skip(8 * g).take(8).enumerate() {
+            assert_eq!((bits >> (4 * k)) & 15, v as u32, "dalle {}", 8 * g + k);
+        }
     }
-    assert_eq!(out[2] as u32, VIEW_FLAG);
-    assert_eq!(out[5] as u32, VIEW_FLAG | 1);
-    assert_eq!(out[4] as u32 & 15, (slots[16] as u32) | (slots[17] as u32) << 2);
+    assert_eq!(out[7] as u32 >> 4 & 15, DOCK as u32, "quatre bits : les neuf sortes passent");
+}
+
+#[test]
+fn reactor_silo_and_battery_bring_their_effects() {
+    let mut w = game();
+    let s = cite(&w);
+    set_slots(&mut w, s, &[VIDE; 3]);
+    let (core, cap_m, labs) = (core_e(&w, 0), cap(&w, 0, MASSE), recherche::labs(&w, 0));
+    assert_eq!(collect_rate(&w, 0, 1000), 1000);
+    w.cites[0].slots = vec![REACTEUR, SILO, FLAK];
+    assert_eq!(core_e(&w, 0), core + REACTEUR_E, "le réacteur nourrit le cœur");
+    assert_eq!(recherche::labs(&w, 0), labs, "sans laboratoire de plus");
+    assert_eq!(cap(&w, 0, MASSE), cap_m + SILO_MASSE);
+    assert_eq!(collect_rate(&w, 0, 1000), 1000 + 10 * SILO_PCT);
+    assert_eq!(energie::turrets(&w, s), (1, 1 + FLAK_AA), "deux antiaériens");
+    let aa = crate::ameliorations::weapons_of(&w, s);
+    assert_eq!(aa.1, 2 + FLAK_AA, "les armes de la Cité suivent");
+    // plafond des tourelles
+    w.cites[0].slots = vec![FLAK; 12];
+    assert_eq!(energie::turrets(&w, s).1, MAX_GUNS / 2);
+}
+
+#[test]
+fn some_buildings_need_their_research_and_are_limited() {
+    let mut w = game();
+    let s = cite(&w);
+    set_slots(&mut w, s, &[VIDE; 8]);
+    for (kind, tech) in [(FORGE, T_L_AIGUILLES), (ANNEAUX, T_L_ANNEAUX), (DOCK, T_L_AMIRAL)] {
+        let m = w.players[0].purse[MASSE as usize];
+        assert!(!build(&mut w, 0, s, 0, kind as i32), "sans la recherche, refusé");
+        assert_eq!(w.players[0].purse[MASSE as usize], m, "rien payé");
+        w.players[0].set_tech(tech);
+    }
+    // trois forges au plus, une chambre d'anneaux et un dock amiral
+    for (kind, max) in [(FORGE, 3), (ANNEAUX, 1), (DOCK, 1)] {
+        for _ in 0..max {
+            let slot = w.cites[0].slots.iter().position(|&v| v == VIDE).unwrap() as i32;
+            assert!(build(&mut w, 0, s, slot, kind as i32));
+            finish(&mut w);
+        }
+        let slot = w.cites[0].slots.iter().position(|&v| v == VIDE).unwrap() as i32;
+        assert!(!build(&mut w, 0, s, slot, kind as i32), "{} au plus", max);
+    }
+    assert_eq!(w.cites[0].slots[..5], [FORGE, FORGE, FORGE, ANNEAUX, DOCK]);
+}
+
+#[test]
+fn the_flagship_waits_for_the_admiral_dock() {
+    let mut w = game();
+    w.players[0].set_tech(T_L_AMIRAL);
+    w.players[0].purse[MASSE as usize] = 10_000;
+    w.players[0].purse[ENERGIE as usize] = 10_000;
+    let s = cite(&w);
+    set_slots(&mut w, s, &classic(18));
+    let dock = (0..w.buildings.len()).find(|&b| w.buildings[b].alive && w.buildings[b].kind == B_CITE_DOCK).unwrap();
+    assert_eq!(hangars_needed(U_L_AMIRAL), 0, "il ne demande plus de dalles de hangars");
+    assert!(queue_locked(&w, dock, U_L_AMIRAL), "six dalles de hangars ne suffisent plus");
+    assert!(dock_info(&w, dock).contains("\"dockAmiral\":false"));
+    let r = w.building_ref(dock) as i32;
+    order(&mut w, 0, crate::orders::O_FACTORY_QUEUE, &[r, U_L_AMIRAL as i32, 1]);
+    assert!(w.buildings[dock].queue.is_empty());
+    w.cites[0].slots[0] = DOCK;
+    assert!(!queue_locked(&w, dock, U_L_AMIRAL));
+    assert!(dock_info(&w, dock).contains("\"dockAmiral\":true"));
+    order(&mut w, 0, crate::orders::O_FACTORY_QUEUE, &[r, U_L_AMIRAL as i32, 1]);
+    assert_eq!(w.buildings[dock].queue.len(), 1);
 }

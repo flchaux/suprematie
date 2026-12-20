@@ -1,6 +1,7 @@
 <script lang="ts">
   // Dalles de la Cité des Anciens (fiche de la Cité) : une case par dalle poussée, vide, en chantier ou bâtie. La case
-  // choisie montre son détail : sur une dalle vide, les trois bâtiments à choisir (hangars, tourelle, laboratoire) ;
+  // choisie montre son détail : sur une dalle vide, les bâtiments à choisir (SLOT_KINDS ; ceux dont la recherche
+  // manque ou qui sont déjà au nombre permis restent grisés, avec la raison) ;
   // en chantier, l'avancement et l'annulation ; bâtie, son bâtiment et la démolition.
   // Calculs : game/cite.ts (`slotState`, `SLOT_KINDS`). Ordres : CITE_ACT.BUILD et CITE_ACT.RAZE.
   import { client } from "../game/client.ts";
@@ -8,7 +9,8 @@
   import Cost from "./Cost.svelte";
   import Icon from "./Icon.svelte";
   import { canPay } from "../game/reach.ts";
-  import { RAZE_SHARE, SLOT_KINDS, slotPlace, slotState, type CiteInfo } from "../game/cite.ts";
+  import { hasTechUI, ui } from "../game/state.svelte.ts";
+  import { RAZE_SHARE, SLOT_KINDS, slotLock, slotPlace, slotState, type CiteInfo } from "../game/cite.ts";
 
   let { ct, have }: { ct: CiteInfo; have: number[] } = $props();
   let picked = $state(-1);
@@ -18,6 +20,8 @@
   const st = $derived(shown >= 0 ? states[shown] : null);
   const busy = $derived(ct.jobSlot >= 0);
   const kindOf = (k: number) => SLOT_KINDS[k - 1];
+  const has = (key: string) => hasTechUI((ui.data?.techs ?? []).findIndex((t) => t.key === key));
+  const techName = (key: string) => ui.data?.techs.find((t) => t.key === key)?.name ?? key;
   const build = (i: number, k: number) => client.citeOrder(CITE_ACT.BUILD, [i, k]);
   const raze = (i: number) => client.citeOrder(CITE_ACT.RAZE, [i]);
 </script>
@@ -42,10 +46,11 @@
         {#if st.state === "vide"}
           <span class="dim small">Dalle vide : choisissez ce qu'on y bâtit.</span>
           {#each SLOT_KINDS as k (k.kind)}
+            {@const lock = slotLock(ct, k, has)}
             <div class="choice">
-              <button class="icon-btn" disabled={busy || !canPay(have, k.cost) || ct.phase !== 0} title={k.desc} onclick={() => build(shown, k.kind)}><Icon name={k.icon} size={13} /> {k.name}</button>
-              <span class="dim small">{k.secs} s</span>
-              <Cost cost={k.cost} {have} />
+              <button class="icon-btn" disabled={busy || !!lock || !canPay(have, k.cost) || ct.phase !== 0} title={k.desc + (k.tech && lock === "recherche manquante" ? ` Demande la recherche ${techName(k.tech)}.` : "")} onclick={() => build(shown, k.kind)}><Icon name={k.icon} size={13} /> {k.name}</button>
+              {#if lock}<span class="dim small">{lock === "recherche manquante" && k.tech ? techName(k.tech) : lock}</span>{:else}<span class="dim small">{k.secs} s</span>
+                <Cost cost={k.cost} {have} />{/if}
             </div>
           {/each}
           {#if busy}<span class="dim small">Un bâtiment est déjà en chantier : un seul à la fois.</span>

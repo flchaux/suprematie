@@ -106,7 +106,9 @@ fn only_one_flagship_at_a_time() {
     let mut w = game();
     w.players[0].set_tech(T_L_AMIRAL);
     let c = cite(&w);
-    crate::legataires::batiments::set_slots(&mut w, c, &crate::legataires::batiments::classic(18));
+    let mut slots = crate::legataires::batiments::classic(18);
+    slots[17] = crate::legataires::batiments::DOCK;
+    crate::legataires::batiments::set_slots(&mut w, c, &slots);
     let dock = (0..w.buildings.len()).find(|&b| w.buildings[b].alive && w.buildings[b].kind == B_CITE_DOCK && w.buildings[b].owner == 0).unwrap();
     let r = w.building_ref(dock) as i32;
     order(&mut w, 0, crate::orders::O_FACTORY_QUEUE, &[r, U_L_AMIRAL as i32, 3]);

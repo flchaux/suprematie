@@ -197,6 +197,31 @@ fn the_pathfinder_lays_rings_that_swap_units_with_the_hangars() {
     assert_eq!((w.units.x[c], w.units.y[c]), (cx, cy), "la Cité reste où elle est");
 }
 
+#[test]
+fn the_rings_chamber_links_the_hangars_at_any_distance() {
+    let mut w = game();
+    w.players[0].set_tech(T_L_ANNEAUX);
+    let c = cite(&w);
+    let (cx, cy) = (w.units.x[c], w.units.y[c]);
+    let dx = if cx < w.map.w * TILE / 2 { 80 } else { -80 };
+    let a = slot_of(w.spawn_unit(U_L_ARPENTEUR, 0, cx + dx * TILE, cy));
+    let id = w.unit_id(a) as i32;
+    order(&mut w, 0, crate::orders::O_DEPLOY, &[1, id]);
+    let ring = (0..w.buildings.len()).find(|&b| w.buildings[b].alive && w.buildings[b].kind == B_L_ANNEAUX).expect("posée");
+    steps(&mut w, 2);
+    let dock = (0..w.buildings.len()).find(|&b| w.buildings[b].alive && w.buildings[b].kind == B_CITE_DOCK).unwrap();
+    let dref = w.building_ref(dock);
+    crate::liaisons::start_rings(&mut w, 0, ring, dref);
+    assert_eq!(w.buildings[ring].charge, 0, "à 80 cases, sans chambre : trop loin");
+    crate::legataires::batiments::set_slots(&mut w, c, &[crate::legataires::batiments::ANNEAUX]);
+    crate::liaisons::start_rings(&mut w, 0, ring, dref);
+    assert!(w.buildings[ring].charge > 0, "avec la chambre, à toute distance");
+    steps(&mut w, crate::logistics::RINGS_TIME + 2);
+    let d = crate::fixed::dist(w.units.x[a], w.units.y[a], cx, cy);
+    assert!(d < 12 * TILE, "l'Arpenteur est passé près de la Cité ({} cases)", d / TILE);
+    assert!(w.buildings[ring].cooldown > 0 && w.buildings[ring].cooldown <= crate::logistics::RINGS_COOLDOWN / 2, "recharge deux fois plus courte");
+}
+
 /// L'équipe du joueur 0 voit-elle le point (x, y) ?
 fn seen0(w: &World, x: i32, y: i32) -> bool {
     let vw = w.vis_w;

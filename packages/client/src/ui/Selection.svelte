@@ -13,7 +13,7 @@
   import Cost from "./Cost.svelte";
   import Upgrades from "./Upgrades.svelte";
   import CitePanel from "./CitePanel.svelte";
-  import { levelLock, recallList } from "../game/cite.ts";
+  import { queueLock, recallList } from "../game/cite.ts";
   import KitPanel from "./KitPanel.svelte";
   import Hulks from "./Hulks.svelte";
   import { hasKits, kitsOf } from "../game/kits.ts";
@@ -874,7 +874,8 @@
         <div class="units">
           {#each factoryUnits as { u, i }, slot}
             {@const arkFull = u.key === "ark" && !!info.transh?.arks && info.transh.arks[1] >= info.transh.arks[2]}
-            {@const lowLevel = (u.flevel ?? 0) > (info.level ?? 0)}
+            {@const lock = queueLock(u, info)}
+            {@const lowLevel = lock !== null}
             {@const ok = hasTechUI(u.tech) && !arkFull && !lowLevel}
             {@const q = info.queue.find((e: [number, number]) => e[0] === i)}
             {@const hk = keyOf(`factory${slot + 1}`)}
@@ -888,7 +889,7 @@
                 {#if !ok}<span class="lk"><Icon name="lock" size={12} /></span>{/if}
                 {#if hk}<span class="hk key">{hk}</span>{/if}
               </button>
-              <div class="tt"><b>{u.name}</b><br />{#if UNIT_DESCS[u.key]}<span class="udesc">{UNIT_DESCS[u.key]}</span>{/if}{@render matchup(i)}{#if !hasTechUI(u.tech)}<span class="bad"><Icon name="lock" size={12} /> Recherche : {d.techs[u.tech].name}</span><br />{/if}{#if lowLevel}<span class="bad"><Icon name="lock" size={12} /> {levelLock(u)}</span><br />{/if}{#if hasTechUI(u.tech) && arkFull}<span class="bad"><Icon name="lock" size={12} /> {info.transh.arks[2]} Arches au plus : {info.transh.arks[0]} en jeu, {info.transh.arks[1] - info.transh.arks[0]} en file</span><br />{/if}
+              <div class="tt"><b>{u.name}</b><br />{#if UNIT_DESCS[u.key]}<span class="udesc">{UNIT_DESCS[u.key]}</span>{/if}{@render matchup(i)}{#if !hasTechUI(u.tech)}<span class="bad"><Icon name="lock" size={12} /> Recherche : {d.techs[u.tech].name}</span><br />{/if}{#if lock}<span class="bad"><Icon name="lock" size={12} /> {lock}</span><br />{/if}{#if hasTechUI(u.tech) && arkFull}<span class="bad"><Icon name="lock" size={12} /> {info.transh.arks[2]} Arches au plus : {info.transh.arks[0]} en jeu, {info.transh.arks[1] - info.transh.arks[0]} en file</span><br />{/if}
                 <span class="num">PV {u.hp} · {(u.speed / 10).toFixed(1)} c/s · {u.litter ? `éclosion en ${10 + 2 * u.build} s` : `${u.build} s`}</span><br />
                 {#if u.litter}<span class="good">Portée de {u.litter} œufs{brood ? `, ${brood.max} portées à la fois` : ""}</span><br /><span class="dim">La portée, en tout :</span> <Cost cost={u.cost.map(([it, n]): [number, number] => [it, n * u.litter])} have={info.souche ? upgHave : undefined} />{:else}<Cost cost={u.cost} have={(bdef.race ?? 0) === 0 ? info.reach : undefined} />{/if}</div>
             </div>

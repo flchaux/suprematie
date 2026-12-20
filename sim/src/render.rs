@@ -1028,6 +1028,7 @@ fn race_info(w: &World, b: usize) -> String {
     match w.buildings[b].def().race {
         crate::data::RACE_SOUCHE => crate::souche::info(w, b),
         crate::data::RACE_TRANSH => crate::transhumants::info(w, b),
+        crate::data::RACE_LEGAT => crate::legataires::dock_info(w, b),
         _ => String::new(),
     }
 }

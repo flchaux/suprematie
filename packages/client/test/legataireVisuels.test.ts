@@ -75,17 +75,19 @@ describe("croissance de la Cité", () => {
     }
   });
 
-  it("chaque dalle peut porter trois bâtiments, montrés chacun par sa propre pièce", () => {
+  it("chaque dalle peut porter neuf bâtiments, montrés chacun par sa propre pièce", () => {
     const pivots = buildModel(LEGAT_UNIT_MODELS.cite).pivots.map((p) => parseCond(p.name));
     for (let n = 1; n <= CITE_SLOTS; n++) {
-      for (let k = 1; k <= 3; k++) {
+      for (let k = 1; k <= 9; k++) {
         const key = slotKey(n, k);
-        expect(CITE_SLOT_KEYS.get(key), key).toBe((n - 1) * 4 + k);
+        expect(CITE_SLOT_KEYS.get(key), key).toBe((n - 1) * 16 + k);
         expect(pivots.some((c) => c?.on && c.all.length === 1 && c.all[0].keys.length === 1 && c.all[0].keys[0] === key), key).toBe(true);
       }
     }
     // la dalle 2 porte une tourelle : seule sa clé de défense est vraie
     const slots = [1, 2];
     expect([citeSlotBuilt(slots, "dalle2_d"), citeSlotBuilt(slots, "dalle2_h"), citeSlotBuilt(slots, "dalle1_h"), citeSlotBuilt(slots, "dalle3_h"), citeSlotBuilt(slots, "cite_ext1")]).toEqual([true, false, true, false, false]);
+    // un dock amiral (9) sur la dalle 3, une forge (7) sur la dalle 4
+    expect([citeSlotBuilt([1, 2, 9, 7], "dalle3_q"), citeSlotBuilt([1, 2, 9, 7], "dalle4_f"), citeSlotBuilt([1, 2, 9, 7], "dalle4_q")]).toEqual([true, true, false]);
   });
 });

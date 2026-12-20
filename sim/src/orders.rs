@@ -463,8 +463,8 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             if delta > 0 && bb.level < crate::data::factory_level_needed(kind as u16) {
                 return;
             }
-            // hangars des Anciens : les grandes unités attendent des dalles de hangars (croissance de la Cité)
-            if delta > 0 && crate::legataires::dock_level(w, b).is_some_and(|n| n < crate::legataires::hangars_needed(kind as u16)) {
+            // hangars des Anciens : les grandes unités attendent des dalles de hangars, le vaisseau amiral le dock amiral
+            if delta > 0 && crate::legataires::queue_locked(w, b, kind as u16) {
                 return;
             }
             let bb = &w.buildings[b];

@@ -188,7 +188,8 @@ pub fn start_rings(w: &mut World, p: u8, b: usize, target: u32) {
         Some((R_BUSY, 1))
     } else if dst.charge > 0 {
         Some((R_BUSY, 2))
-    } else if dist2(cx, cy, tx, ty) > (RINGS_RANGE as i64 * TILE as i64).pow(2) {
+    } else if !(legat && dst.kind == B_CITE_DOCK && crate::legataires::batiments::chamber(w, p)) && dist2(cx, cy, tx, ty) > (RINGS_RANGE as i64 * TILE as i64).pow(2) {
+        // (la chambre d'anneaux de la Cité relie ses hangars à toute distance)
         Some((R_TOO_FAR, (dist(cx, cy, tx, ty) / TILE).min(0xffff) | (RINGS_RANGE as i32) << 16))
     } else {
         None

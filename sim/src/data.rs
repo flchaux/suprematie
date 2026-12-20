@@ -2087,7 +2087,7 @@ pub static UNITS: [UnitDef; 145] = [
     UnitDef { key: "cite_vol", name: "Cité en vol", layer: Layer::Air, hp: 12000, speed: 20, radius: 768, weapons: &[35, 34], vision: 32, radar: 40, factory: FactoryKind::None, build: 1, shield_r: 6, shield_hp: 4000, tier: 0, commander: true, altitude: 1536, race: RACE_LEGAT, ..UD },
     // Anciens : unités des hangars (FactoryKind::Air pour toutes : les hangars de la Cité fabriquent aussi celles du sol),
     // bouclier personnel rechargé dans le lien (legataires/lien.rs) ; la Lame demande deux dalles de hangars, le
-    // Prisme quatre (legataires::hangars_needed)
+    // Prisme quatre (legataires::hangars_needed) ; le vaisseau amiral demande le dock amiral bâti sur une dalle
     UnitDef { key: "l_arpenteur", name: "Arpenteur", layer: Layer::Land, hp: 400, speed: 75, radius: 110, weapons: &[173], vision: 24, cost: &[(MASSE, 30), (ENERGIE, 30)], build: 10, factory: FactoryKind::Air, shield_hp: 200, tier: 1, race: RACE_LEGAT, ..UD },
     UnitDef { key: "l_egide", name: "Égide", layer: Layer::Land, hp: 1800, speed: 50, radius: 220, weapons: &[174], vision: 24, cost: &[(MASSE, 110), (ENERGIE, 120)], build: 25, factory: FactoryKind::Air, shield_r: 4, shield_hp: 1500, tier: 2, tech: T_L_EGIDES, race: RACE_LEGAT, ..UD },
     UnitDef { key: "l_lame", name: "Lame", layer: Layer::Air, hp: 2400, speed: 100, radius: 230, weapons: &[175], vision: 26, cost: &[(MASSE, 220), (ENERGIE, 300)], build: 35, factory: FactoryKind::Air, shield_hp: 1200, tier: 3, tech: T_L_LAMES, altitude: 2816, race: RACE_LEGAT, ..UD },

@@ -338,8 +338,8 @@ export function arkCamp(arks: number[], action: 0 | 1): Cmd {
 export function arkAnchor(arks: number[], anchor: boolean): Cmd {
   return [O.ARK_ANCHOR, anchor ? 1 : 0, arks.length, ...arks.map((x) => x | 0)];
 }
-/** Actions de l'ordre `O.CITE` (sim/src/legataires.rs). */
-export const CITE_ACT = { CURSORS: 0, MODE: 1, SURGE: 2, GROW: 3, DIVE: 4, VEIL: 5, DISCHARGE: 6, SAT: 7, STRIKE: 8, DRONE_HOLD: 9, FORGE: 10, BUILD: 11, RAZE: 12 } as const;
+/** Actions de l'ordre `O.CITE` (sim/src/legataires.rs). Le numéro 10 (forge posée sur la carte) est retiré : la forge se bâtit sur une dalle. */
+export const CITE_ACT = { CURSORS: 0, MODE: 1, SURGE: 2, GROW: 3, DIVE: 4, VEIL: 5, DISCHARGE: 6, SAT: 7, STRIKE: 8, DRONE_HOLD: 9, BUILD: 11, RAZE: 12 } as const;
 /** Anciens : ordre à la Cité du joueur. */
 export function cite(action: number, args: number[] = []): Cmd {
   const a = [0, 1, 2, 3].map((k) => (args[k] ?? 0) | 0);

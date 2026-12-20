@@ -207,10 +207,11 @@ pub fn stage(w: &World, p: u8) -> i32 {
 }
 
 /// Dalles de hangars qu'une unité des Anciens demande pour sortir des hangars : aucune jusqu'au palier 2, deux aux
-/// paliers 3 et 4, quatre au palier 5, six au-delà.
+/// paliers 3 et 4, quatre au palier 5, six au-delà. Le vaisseau amiral n'en demande pas : il demande le dock amiral
+/// (`queue_locked`).
 pub fn hangars_needed(kind: u16) -> u8 {
     let d = udef(kind);
-    if d.race != RACE_LEGAT {
+    if d.race != RACE_LEGAT || kind == U_L_AMIRAL {
         return 0;
     }
     match d.tier {
@@ -225,6 +226,22 @@ pub fn hangars_needed(kind: u16) -> u8 {
 pub fn dock_level(w: &World, b: usize) -> Option<u8> {
     let bb = &w.buildings[b];
     (bb.kind == B_CITE_DOCK).then(|| batiments::of_player(w, bb.owner).0 as u8)
+}
+
+/// Vrai si les hangars `b` de la Cité ne peuvent pas mettre `kind` en file : il manque des dalles de hangars, ou le
+/// dock amiral pour le vaisseau amiral.
+pub fn queue_locked(w: &World, b: usize, kind: u16) -> bool {
+    let Some(n) = dock_level(w, b) else { return false };
+    n < hangars_needed(kind) || (kind == U_L_AMIRAL && !batiments::dock(w, w.buildings[b].owner))
+}
+
+/// Fiche des hangars `b` de la Cité : `,"legat":{"dockAmiral":…}` (vide pour un autre bâtiment).
+pub fn dock_info(w: &World, b: usize) -> String {
+    let bb = &w.buildings[b];
+    if bb.kind != B_CITE_DOCK {
+        return String::new();
+    }
+    format!(",\"legat\":{{\"dockAmiral\":{}}}", batiments::dock(w, bb.owner))
 }
 
 /// Hangars `b` posés sur l'eau : une unité au sol de la file attend que la Cité se pose à terre.
@@ -270,20 +287,27 @@ pub fn hangar_pct(w: &World, p: u8) -> u32 {
 pub const ARTEFACT_PCT: i32 = 5;
 pub const REACTEUR_PCT: i32 = 50;
 
-/// Énergie produite par seconde par le cœur de la Cité du joueur `p` : le cœur et les dalles de savoir (plus 50 % avec
-/// le Réacteur II, 5 % par artefact trouvé), et les EPPZ capturés.
+/// Énergie produite par seconde par le cœur de la Cité du joueur `p` : le cœur, les laboratoires et les réacteurs bâtis
+/// sur ses dalles (plus 50 % avec le Réacteur II, 5 % par artefact trouvé), et les EPPZ capturés.
 pub fn core_e(w: &World, p: u8) -> i32 {
     let pl = &w.players[p as usize];
     let relics = lien::cite(w, p).and_then(|s| cite_of(w, s)).map_or(0, |i| w.cites[i].relics as i32);
     let pct = 100 + if pl.has_tech(T_L_REACTEUR) { REACTEUR_PCT } else { 0 } + ARTEFACT_PCT * relics;
-    (CORE_E + SAVOIR_E * batiments::of_player(w, p).2) * pct / 100 + EPPZ_E * pl.eppz as i32
+    let dalles = SAVOIR_E * batiments::of_player(w, p).2 + batiments::REACTEUR_E * batiments::n_player(w, p, batiments::REACTEUR);
+    (CORE_E + dalles) * pct / 100 + EPPZ_E * pl.eppz as i32
 }
 
-/// Plafond du compte du joueur `p` pour `it` (dalles d'extension comprises).
+/// Débit `r` d'un collecteur du joueur `p`, avec ses bonus : Collecte fine +25 %, puis +SILO_PCT % par silo de la Cité.
+pub fn collect_rate(w: &World, p: u8, r: u32) -> u32 {
+    let r = if w.players[p as usize].has_tech(T_L_COLLECTE) { r * 5 / 4 } else { r };
+    r * (100 + batiments::SILO_PCT * batiments::n_player(w, p, batiments::SILO) as u32) / 100
+}
+
+/// Plafond du compte du joueur `p` pour `it` (dalles d'extension, silos et laboratoires compris).
 pub fn cap(w: &World, p: u8, it: u8) -> i32 {
     let n = stage(w, p);
     if it == MASSE {
-        CAP_MASSE + DALLE_MASSE * n
+        CAP_MASSE + DALLE_MASSE * n + batiments::SILO_MASSE * batiments::n_player(w, p, batiments::SILO)
     } else {
         // (Accumulateurs : +50 %)
         let e = CAP_ENERGIE + SAVOIR_CAP * batiments::of_player(w, p).2;
@@ -481,8 +505,7 @@ pub fn collect(w: &mut World, s: usize, x: i32, y: i32) {
         return;
     }
     let mult = w.players[owner as usize].res_mult.max(1) as u32;
-    // (Collecte fine : +25 %)
-    let r = if w.players[owner as usize].has_tech(T_L_COLLECTE) { r * 5 / 4 } else { r };
+    let r = collect_rate(w, owner, r);
     let c = &mut w.units.cold[s];
     c.timer = HV_WORKING;
     c.flags |= UF_WORKING;
@@ -701,7 +724,7 @@ pub fn order(w: &mut World, s: usize, a: i32, args: [i32; 4]) {
         cite_added(w, s);
     }
     let Some(i) = cite_of(w, s) else { return };
-    if pouvoirs::order(w, i, s, a, args) || orbite::order(w, i, s, a, args) || munitions::order(w, i, s, a, args) || batiments::order(w, i, s, a, args) {
+    if pouvoirs::order(w, i, s, a, args) || orbite::order(w, i, s, a, args) || munitions::order(w, i, a, args) || batiments::order(w, i, s, a, args) {
         return;
     }
     match a {

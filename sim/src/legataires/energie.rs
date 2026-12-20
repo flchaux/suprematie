@@ -105,11 +105,14 @@ pub fn split(budget: i32, dem: [i32; 4], cur: [u16; 4]) -> [i32; 4] {
     got
 }
 
-/// Tourelles de la Cité `s` : canons contre le sol, puis antiaériens (une de chaque au départ, une de plus par dalle de
-/// défense, en alternance).
+/// Tourelles de la Cité `s` : canons contre le sol, puis antiaériens (une de chaque au départ, une de plus par tourelle
+/// bâtie sur une dalle, en alternance, et FLAK_AA antiaériens par batterie antiaérienne), MAX_GUNS / 2 de chaque au
+/// plus.
 pub fn turrets(w: &World, s: usize) -> (usize, usize) {
     let d = batiments::of_unit(w, s).1 as usize;
-    (1 + d.div_ceil(2), 1 + d / 2)
+    let flak = batiments::n_unit(w, s, batiments::FLAK) as usize * batiments::FLAK_AA;
+    let half = MAX_GUNS / 2;
+    ((1 + d.div_ceil(2)).min(half), (1 + d / 2 + flak).min(half))
 }
 
 /// Demandes de la seconde (E) de la Cité `s` (état `k`) : bouclier, armes, production (et sa part de réparation),

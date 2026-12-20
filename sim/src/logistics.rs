@@ -963,6 +963,8 @@ fn update_robot(w: &mut World, ci: usize) {
 
 /// Portée des anneaux (cases) : moyenne ; au-delà, il faut une porte de transit.
 pub const RINGS_RANGE: u32 = 60;
+/// Recharge des anneaux après un échange (ticks).
+pub const RINGS_COOLDOWN: u16 = 400;
 /// Montée des anneaux avant l'échange (ticks).
 pub const RINGS_TIME: u32 = 30;
 /// Rayon (sous-unités) de ce que les anneaux emportent.
@@ -976,8 +978,10 @@ pub fn rings_exchange(w: &mut World, b: usize) {
         return;
     };
     w.buildings[b].link = NONE;
-    w.buildings[b].cooldown = 400;
     let p = w.buildings[b].owner;
+    // (chambre d'anneaux de la Cité des Anciens : recharge deux fois plus courte)
+    let chamber = w.buildings[b].kind == B_L_ANNEAUX && crate::legataires::batiments::chamber(w, p);
+    w.buildings[b].cooldown = if chamber { RINGS_COOLDOWN / 2 } else { RINGS_COOLDOWN };
     let (ax, ay) = w.buildings[b].center();
     let (bx, by) = w.buildings[t].center();
     // (hangars de la Cité des Anciens : ce qui se tient autour de la Cité)

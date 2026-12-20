@@ -750,12 +750,6 @@ export async function modeClick(c: GameClient, x: number, y: number, queue: bool
       c.scene?.addMarker(g.x, g.z, 0x80e0ff);
       c.cancelMode();
       return;
-    case "citeForge":
-      // forge à drones des Anciens : posée centrée sur le point (la simulation refuse hors du lien ou sur une place prise)
-      c.citeOrder(CITE_ACT.FORGE, [gx, gy]);
-      c.scene?.addMarker(g.x, g.z, 0x80e0ff);
-      c.cancelMode();
-      return;
     case "citeSat":
     case "citeStrike":
       // satellite de veille, frappe orbitale (la simulation refuse une frappe sur un point que l'équipe ne voit pas)
