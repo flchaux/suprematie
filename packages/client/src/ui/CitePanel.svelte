@@ -69,7 +69,7 @@
       {#if synth}
         <label title="10 énergie font 1 masse, jusqu'à 5 masse par seconde.">
           <input type="checkbox" checked={(ct.mode & MODE_SYNTH) !== 0} onchange={(e) => setMode(((e.currentTarget as HTMLInputElement).checked ? MODE_SYNTH : 0) | (ct.mode & MODE_BURN))} />
-          Synthèse
+          Synthèse de masse
         </label>
       {/if}
     </div>
