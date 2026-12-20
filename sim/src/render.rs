@@ -667,6 +667,8 @@ pub fn render_pinned(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32,
     }
     // Souche : traits des cocons et des Chimères (pièces de leur modèle), dans la même liste (chimere::view_words)
     nm += crate::chimere::view_words(w, &mut out);
+    // Anciens : bâtiments des dalles de la Cité (pièces de son modèle), dans la même liste (batiments::view_words)
+    nm += crate::legataires::batiments::view_words(w, &mut out);
     out[15] = nm;
     // Transhumants : nuages de fumigènes (tous : la fumée se voit ; le client les montre là où il voit)
     for c in &w.smokes {
@@ -1026,6 +1028,7 @@ fn race_info(w: &World, b: usize) -> String {
     match w.buildings[b].def().race {
         crate::data::RACE_SOUCHE => crate::souche::info(w, b),
         crate::data::RACE_TRANSH => crate::transhumants::info(w, b),
+        crate::data::RACE_LEGAT => crate::legataires::dock_info(w, b),
         _ => String::new(),
     }
 }

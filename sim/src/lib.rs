@@ -972,6 +972,10 @@ mod legataires_pouvoirs_tests;
 #[cfg(test)]
 mod legataires_drones_tests;
 #[cfg(test)]
+mod legataires_batiments_tests;
+#[cfg(test)]
+mod legataires_flotte_tests;
+#[cfg(test)]
 mod camp_tests;
 #[cfg(test)]
 mod transfert_tests;

@@ -6,11 +6,11 @@
 //!   DRONE_E énergie) et rangé. Sans de quoi payer, la fabrication attend.
 //! - La Cité tire, toutes les DRONE_PERIOD ticks, une salve de DRONE_SALVO drones sur les ennemis vus à DRONE_RANGE
 //!   cases, les plus proches d'abord. Un drone dont la cible meurt en prend une autre à DRONE_RETARGET cases.
-//! - Les Lames et les Prismes en emportent (`rack`, deux fois plus avec Essaims). Dans le lien, ils prennent un drone
+//! - Les Lames, les Prismes et le vaisseau amiral en emportent (`rack`, deux fois plus avec Essaims). Dans le lien, ils prennent un drone
 //!   par seconde dans le stock de la Cité. Ils les tirent sur les ennemis vus à SHIP_RANGE cases d'eux.
 //! - « Drones retenus » (`Cite::drone_hold`) : ni la Cité ni ses vaisseaux ne tirent de drone.
-//! - Forge à drones (B_L_FORGE) : posée par la Cité dans son lien (FORGE_M, FORGE_E). Seules les FORGES_MAX premières
-//!   forges dans le lien comptent.
+//! - Forge à drones : un bâtiment de dalle de la Cité (batiments.rs). Les forges B_L_FORGE posées sur la carte par les
+//!   parties d'avant comptent encore quand elles sont dans le lien. Seules les FORGES_MAX premières forges comptent.
 
 use super::*;
 use crate::fixed::dist;
@@ -32,18 +32,17 @@ pub const DRONE_SALVO: usize = 2;
 pub const DRONE_PERIOD: u32 = 40;
 pub const DRONE_RETARGET: i32 = 8;
 pub const SHIP_RANGE: i32 = 30;
-pub const FORGE_M: i32 = 150;
-pub const FORGE_E: i32 = 300;
 
-/// Actions de l'ordre O_CITE : retenir les drones (args[0] : 1 retenus, 0 tir libre), poser une forge en (x, y).
+/// Action de l'ordre O_CITE : retenir les drones (args[0] : 1 retenus, 0 tir libre). L'action 10, qui posait une forge
+/// sur la carte, est retirée : la forge se bâtit sur une dalle.
 pub const CITE_DRONE_HOLD: i32 = 9;
-pub const CITE_FORGE: i32 = 10;
 
 /// Drones qu'emporte un vaisseau du joueur `p` (0 : il n'en emporte pas).
 pub fn rack(w: &World, p: u8, kind: u16) -> u8 {
     let n = match kind {
         U_L_LAME => 2,
         U_L_PRISME => 6,
+        U_L_AMIRAL => 12,
         _ => return 0,
     };
     if w.players[p as usize].has_tech(T_L_ESSAIMS) {
@@ -53,9 +52,11 @@ pub fn rack(w: &World, p: u8, kind: u16) -> u8 {
     }
 }
 
-/// Forges à drones du joueur `p` dans le lien de sa Cité, FORGES_MAX au plus.
+/// Forges à drones du joueur `p` : celles des dalles de sa Cité, et celles d'avant posées sur la carte dans son lien,
+/// FORGES_MAX au plus.
 pub fn forges(w: &World, p: u8) -> i32 {
     let Some(c) = lien::cite(w, p) else { return 0 };
+    let dalles = batiments::n_unit(w, c, batiments::FORGE);
     let r = (lien::range(w, p) * TILE) as i64;
     let (cx, cy) = (w.units.x[c], w.units.y[c]);
     let n = w
@@ -67,13 +68,13 @@ pub fn forges(w: &World, p: u8) -> i32 {
             dist2(bx, by, cx, cy) <= r * r
         })
         .count() as i32;
-    n.min(FORGES_MAX)
+    (dalles + n).min(FORGES_MAX)
 }
 
 /// Drones que la Cité `s` peut ranger.
 pub fn cap(w: &World, s: usize) -> i32 {
     let p = w.units.owner[s];
-    DRONES_BASE + DRONES_PER_DALLE * quarters(stage_of(w.units.cold[s].mods)).1 + DRONES_PER_FORGE * forges(w, p)
+    DRONES_BASE + DRONES_PER_DALLE * batiments::of_unit(w, s).1 + DRONES_PER_FORGE * forges(w, p)
 }
 
 /// Points de fabrication gagnés par seconde par le joueur `p`.
@@ -117,7 +118,7 @@ pub fn tick(w: &mut World, k: usize, s: usize) {
     }
 }
 
-/// Lame ou Prisme `s` (à chaque tick, appelé par la boucle des unités) : dans le lien, il prend un drone par seconde
+/// Lame, Prisme ou vaisseau amiral `s` (à chaque tick, appelé par la boucle des unités) : dans le lien, il prend un drone par seconde
 /// au stock de la Cité ; il tire ses drones sur les ennemis proches.
 pub fn ship(w: &mut World, s: usize) {
     let p = w.units.owner[s];
@@ -132,7 +133,11 @@ pub fn ship(w: &mut World, s: usize) {
         w.units.cold[s].rack += 1;
     }
     if phase == 0 && !w.cites[k].drone_hold && w.units.cold[s].rack > 0 {
-        let salvo = if w.units.kind[s] == U_L_PRISME { 2 } else { 1 };
+        let salvo = match w.units.kind[s] {
+            U_L_PRISME => 2,
+            U_L_AMIRAL => flotte::SALVO,
+            _ => 1,
+        };
         let n = (w.units.cold[s].rack as usize).min(salvo);
         let shot = fire(w, s, SHIP_RANGE, n);
         w.units.cold[s].rack -= shot as u8;
@@ -187,44 +192,12 @@ pub fn retarget(w: &World, p: &mut Projectile) {
     }
 }
 
-/// Ordres des drones : les retenir, poser une forge. Faux si `a` n'en est pas un.
-pub fn order(w: &mut World, k: usize, s: usize, a: i32, args: [i32; 4]) -> bool {
-    match a {
-        CITE_DRONE_HOLD => w.cites[k].drone_hold = args[0] != 0,
-        CITE_FORGE => {
-            place_forge(w, s, args[0], args[1]);
-        }
-        _ => return false,
-    }
-    true
-}
-
-/// Pose une forge à drones, centrée sur le point (x, y) (sous-unités), si la recherche est faite, que le point est
-/// dans le lien, la place libre et le compte assez riche. Vrai si elle est posée.
-pub fn place_forge(w: &mut World, s: usize, x: i32, y: i32) -> bool {
-    let p = w.units.owner[s];
-    if !w.players[p as usize].has_tech(T_L_AIGUILLES) {
+/// Ordre des drones : les retenir. Faux si `a` n'en est pas un.
+pub fn order(w: &mut World, k: usize, a: i32, args: [i32; 4]) -> bool {
+    if a != CITE_DRONE_HOLD {
         return false;
     }
-    let r = (lien::range(w, p) * TILE) as i64;
-    if dist2(x, y, w.units.x[s], w.units.y[s]) > r * r {
-        return false;
-    }
-    let pl = &w.players[p as usize];
-    if pl.purse[MASSE as usize] < FORGE_M || pl.purse[ENERGIE as usize] < FORGE_E {
-        return false;
-    }
-    let (bx, by) = (x / TILE - 1, y / TILE - 1);
-    if !buildings::can_place(w, p, B_L_FORGE, bx, by, 0) {
-        return false;
-    }
-    let Some(b) = buildings::place_building(w, p, B_L_FORGE, bx, by, 0) else { return false };
-    buildings::complete_building(w, b);
-    let pl = &mut w.players[p as usize];
-    pl.purse[MASSE as usize] -= FORGE_M;
-    pl.purse[ENERGIE as usize] -= FORGE_E;
-    pl.consumed[MASSE as usize] += FORGE_M as u32;
-    pl.consumed[ENERGIE as usize] += FORGE_E as u32;
+    w.cites[k].drone_hold = args[0] != 0;
     true
 }
 

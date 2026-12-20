@@ -114,25 +114,42 @@ fn ships_take_drones_in_the_link_and_fire_them() {
 
 #[test]
 fn forges_and_swarms_speed_up_the_drones() {
+    use crate::legataires::batiments::{set_slots, FORGE, VIDE};
     let mut w = game();
     let c = cite(&w);
     assert_eq!(rate(&w, 0), WORK_BASE);
-    // trop loin : refusée
-    let r = crate::legataires::lien::range(&w, 0);
-    let (cx, cy) = (w.units.x[c], w.units.y[c]);
-    cite_order(&mut w, CITE_FORGE, [cx + (r + 5) * TILE, cy, 0, 0]);
-    assert_eq!(forges(&w, 0), 0);
-    cite_order(&mut w, CITE_FORGE, [cx + 15 * TILE, cy + 15 * TILE, 0, 0]);
-    assert_eq!(forges(&w, 0), 1, "posée dans le lien");
+    // une forge bâtie sur une dalle de la Cité
+    set_slots(&mut w, c, &[FORGE, VIDE]);
+    assert_eq!(forges(&w, 0), 1);
     assert_eq!(munitions::cap(&w, c), DRONES_BASE + DRONES_PER_FORGE);
     assert_eq!(rate(&w, 0), WORK_BASE + WORK_FORGE);
-    assert_eq!(w.players[0].purse[MASSE as usize], 2000 - FORGE_M);
     w.players[0].set_tech(T_L_ESSAIMS);
     assert_eq!(rate(&w, 0), WORK_BASE + WORK_FORGE + WORK_ESSAIMS);
     assert_eq!(rack(&w, 0, U_L_LAME), 4, "Essaims : deux fois plus à bord");
     // 15 points par seconde : un drone toutes les 7 s
     steps(&mut w, 20 * 15);
     assert_eq!(w.cites[k(&w)].drones, 2);
+    // FORGES_MAX au plus
+    set_slots(&mut w, c, &[FORGE; 5]);
+    assert_eq!(forges(&w, 0), FORGES_MAX);
+}
+
+#[test]
+fn the_forge_is_no_longer_placed_on_the_map_but_old_ones_still_count() {
+    let mut w = game();
+    let c = cite(&w);
+    let (cx, cy) = (w.units.x[c], w.units.y[c]);
+    let n0 = w.buildings.iter().filter(|b| b.alive).count();
+    // l'action 10 de l'ordre de la Cité posait une forge sur la carte : elle ne fait plus rien
+    cite_order(&mut w, 10, [cx + 15 * TILE, cy + 15 * TILE, 0, 0]);
+    assert_eq!(w.buildings.iter().filter(|b| b.alive).count(), n0);
+    assert_eq!(w.players[0].purse[MASSE as usize], 2000);
+    // une forge d'une partie d'avant, posée dans le lien, compte encore
+    let (bx, by) = ((cx + 15 * TILE) / TILE - 1, (cy + 15 * TILE) / TILE - 1);
+    let b = crate::buildings::place_building(&mut w, 0, B_L_FORGE, bx, by, 0).expect("posée");
+    crate::buildings::complete_building(&mut w, b);
+    assert_eq!(forges(&w, 0), 1);
+    assert_eq!(munitions::cap(&w, c), DRONES_BASE + DRONES_PER_FORGE);
 }
 
 #[test]

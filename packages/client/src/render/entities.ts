@@ -17,7 +17,7 @@
 //   hatches.ts      trappes ouvertes et conduites des machines jumelles
 import * as THREE from "three/webgpu";
 import type { GameData, Frame, ModView } from "@supreme/shared";
-import { chimeraHas, frameMods, BClass, Layer, NATURE_COLOR, NATURE_TEAM, RACE_TRANSH, SMOKE_WORDS } from "@supreme/shared";
+import { chimeraHas, citeSlotBuilt, frameMods, BClass, Layer, NATURE_COLOR, NATURE_TEAM, RACE_TRANSH, SMOKE_WORDS } from "@supreme/shared";
 import { texture as tslTexture, uv, vec2, instancedBufferAttribute } from "three/tsl";
 import { buildingScale, buildingSize, buildModel, fallbackModel, unitSize, withHatches } from "../models/generator.ts";
 import { playerColorOf } from "../game/colors.ts";
@@ -227,7 +227,7 @@ export class Entities {
    */
   steps = Array.from({ length: 24 }, () => ({ x: 0, z: 0, w: 0, metal: true }));
   nSteps = 0;
-  anim = new Map<number, { phase: number; /** poses de pied comptées (gait.ts, footfalls) */ steps?: number; /** enveloppe de marche (0 repos, 1 marche ; gait.ts) */ amp?: number; torso: number; seen: number; dep?: number; /** allure lissée d'un appareil en vol (flottement, vehicleAnim.ts hoverBob) */ fly?: number; lx?: number; lz?: number; warp?: number; dist?: number; pack?: number; packTick?: number; born?: number; hit?: number; hitTick?: number; /** dernier coup au corps-à-corps d'une unité gardée (render/meleeStrike.ts) */ melee?: number; kind?: number; /** joueur, orientation (radians) et hauteur dessinée : pour la dessiner encore quand elle monte à bord (sorties.ts) */ owner?: number; face?: number; ly?: number; /** sulfateuse : lancée (0 à 1) et angle du barillet (render/barillet.ts) */ spinV?: number; spinA?: number; /** Cité des Anciens : dernier tick où le sol a grondé, plongée (0 à 1) (render/citeAnim.ts) */ quake?: number; sink?: number }>();
+  anim = new Map<number, { phase: number; /** poses de pied comptées (gait.ts, footfalls) */ steps?: number; /** enveloppe de marche (0 repos, 1 marche ; gait.ts) */ amp?: number; torso: number; seen: number; dep?: number; /** allure lissée d'un appareil en vol (flottement, vehicleAnim.ts hoverBob) */ fly?: number; lx?: number; lz?: number; warp?: number; dist?: number; pack?: number; packTick?: number; born?: number; hit?: number; hitTick?: number; /** dernier coup au corps-à-corps d'une unité gardée (render/meleeStrike.ts) */ melee?: number; kind?: number; /** joueur, orientation (radians) et hauteur dessinée : pour la dessiner encore quand elle monte à bord (sorties.ts) */ owner?: number; face?: number; ly?: number; /** sulfateuse : lancée (0 à 1) et angle du barillet (render/barillet.ts) */ spinV?: number; spinA?: number; /** Cité des Anciens : dernier tick où le sol a grondé, plongée (0 à 1) (render/citeAnim.ts) */ quake?: number; sink?: number; /** hauteur dessinée (0 au sol, 1 en vol) */ lift?: number }>();
   /** morsures annoncées à ce tick (EV.FIRE d'une arme de morsure) : le Béhémoth frappe sur ses griffes, pas sur ses dards (render/meleeStrike.ts) */
   melee = newMeleeNotes();
   /** éclosions récentes (t0 : temps de simulation, s) : l'organisme qui apparaît là sort de son œuf */
@@ -706,6 +706,9 @@ export class Entities {
         return (key: string) => chimeraHas(t, n, key);
       }
       const m = v?.mods;
+      // (Cité des Anciens : bâtiments de ses dalles, « dalle7_d »…)
+      const slots = v?.slots;
+      if (slots) return (key: string) => citeSlotBuilt(slots, key) || (!!m && m.includes(this.modIds.get(key) ?? -1));
       return (key: string) => !!m && m.includes(this.modIds.get(key) ?? -1);
     };
     /** indice de couleur d'un propriétaire : 0 à 7 pour les joueurs, 8 pour la faune */

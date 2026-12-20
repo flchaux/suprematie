@@ -343,6 +343,7 @@ export class GameClient {
   arkTurrets(action: 0 | 1 | 2 | 3): void { Orders.arkTurrets(this, action); }
   arkTurretType(k: number, kind: number): void { Orders.arkTurretType(this, k, kind); }
   arkBoost(): void { Orders.arkBoost(this); }
+  recallSelected(): void { Orders.recallSelected(this); }
   arkAnchor(anchor: boolean): void { Orders.arkAnchor(this, anchor); }
   citeOrder(action: number, args: number[] = []): void { Orders.citeOrder(this, action, args); }
   arkQueue(kind: number, delta: number): void { Orders.arkQueue(this, kind, delta); }

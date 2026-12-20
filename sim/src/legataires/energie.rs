@@ -105,11 +105,14 @@ pub fn split(budget: i32, dem: [i32; 4], cur: [u16; 4]) -> [i32; 4] {
     got
 }
 
-/// Tourelles de la Cité `s` : canons contre le sol, puis antiaériens (une de chaque au départ, une de plus par dalle de
-/// défense, en alternance).
+/// Tourelles de la Cité `s` : canons contre le sol, puis antiaériens (une de chaque au départ, une de plus par tourelle
+/// bâtie sur une dalle, en alternance, et FLAK_AA antiaériens par batterie antiaérienne), MAX_GUNS / 2 de chaque au
+/// plus.
 pub fn turrets(w: &World, s: usize) -> (usize, usize) {
-    let d = quarters(stage_of(w.units.cold[s].mods)).1 as usize;
-    (1 + d.div_ceil(2), 1 + d / 2)
+    let d = batiments::of_unit(w, s).1 as usize;
+    let flak = batiments::n_unit(w, s, batiments::FLAK) as usize * batiments::FLAK_AA;
+    let half = MAX_GUNS / 2;
+    ((1 + d.div_ceil(2)).min(half), (1 + d / 2 + flak).min(half))
 }
 
 /// Demandes de la seconde (E) de la Cité `s` (état `k`) : bouclier, armes, production (et sa part de réparation),
@@ -122,7 +125,7 @@ fn demands(w: &World, k: usize, s: usize) -> ([i32; 4], i32) {
     let (g, a) = turrets(w, s);
     let arms = ARM_E * (if c.wtarget[0] != NONE { g as i32 } else { 0 } + if c.wtarget[1] != NONE { a as i32 } else { 0 });
     let busy = w.building(w.cites[k].dock.0).is_some_and(|b| !w.buildings[b].queue.is_empty());
-    let works = c.mod_job != 0 && w.units.kind[s] == U_CITE;
+    let works = (c.mod_job != 0 || w.cites[k].job_slot != 0) && w.units.kind[s] == U_CITE;
     let repair = ((w.max_hp(s) - w.units.hp[s]).max(0) + REPAIR_HP - 1) / REPAIR_HP;
     let repair = repair.min(REPAIR_MAX_E);
     let prod = if busy { HANGAR_E } else { 0 } + if works { WORKS_E } else { 0 } + repair;

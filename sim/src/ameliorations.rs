@@ -241,6 +241,8 @@ pub fn speed(w: &World, s: usize) -> i32 {
     let base = if w.units.kind[s] == U_CHIMERA { crate::chimere::speed(w, s, base) } else { base };
     // Cité en vol : demi-vitesse sans réserve d'énergie
     let base = if w.units.kind[s] == U_CITE_VOL { crate::legataires::fly_speed(w, s, base) } else { base };
+    // sous le champ de stase d'une Cité ennemie : ralentie
+    let base = if w.cites.is_empty() { base } else { crate::legataires::bulle::stasis(w, s, base) };
     if mods == 0 {
         return base;
     }
@@ -879,6 +881,10 @@ pub fn applied(w: &mut World, h: Host) {
             c.shield_down = 0;
             // nouvelle arme : elle cherche une cible à sa portée
             w.units.cold[s].wtarget = [NONE; 2];
+            // Cité des Anciens : une dalle de plus, vide
+            if crate::legataires::is_cite(w.units.kind[s]) {
+                crate::legataires::batiments::sync(w, s);
+            }
         }
         Host::B(b) => {
             let max = building_shield(&w.buildings[b]).1;
@@ -1002,7 +1008,7 @@ pub struct Ark {
     /// fabrication de l'Arche déployée, fonderie ou assembleur (voir ancrage::craft) : recette + 1 (0 : aucune)
     pub craft: u8,
 }
-crate::ser_struct!(Ark { unit, out, hold, ax, ay, rest, turrets, queue, prog, paid, boost_until, boost_ready, dock; since 11: kit, cars, trail; since 13: tow; since 42: anchor, anchor_end, bx, by, shop, aboard, gen_at; since 48: craft });
+crate::ser_struct!(Ark { unit, out, hold, ax, ay, rest, turrets, queue, prog, paid, boost_until, boost_ready, dock; since 11: kit, cars, trail; since 13: tow; since 42: anchor, anchor_end, bx, by, shop, aboard, gen_at; since 50: craft });
 
 /// Indice de l'état de l'Arche `s` dans World::arks.
 pub fn ark_of(w: &World, s: usize) -> Option<usize> {

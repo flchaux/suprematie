@@ -180,7 +180,7 @@ fn a_shot_stopped_by_the_bubble_of_the_ark_pauses_its_regeneration() {
     w.units.hp[s] = max / 2;
     let (x, y) = (w.units.x[s], w.units.y[s]);
     // tiré de 12 cases (hors de la bulle de 6) par le joueur 1, au centre de l'Arche
-    assert!(crate::combat::shield_absorb(&mut w, 1, x + 12 * crate::fixed::TILE, y, x, y, 50, false, NONE), "la bulle arrête le tir");
+    assert!(crate::combat::shield_absorb(&mut w, 1, x + 12 * crate::fixed::TILE, y, x, y, 50, false, NONE, 255), "la bulle arrête le tir");
     assert_eq!(hp(&w), max / 2, "pris par la bulle");
     steps(&mut w, 190);
     assert_eq!(hp(&w), max / 2, "pas de régénération dans les 10 s qui suivent");

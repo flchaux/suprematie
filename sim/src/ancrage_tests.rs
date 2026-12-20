@@ -455,11 +455,11 @@ fn the_deployed_ark_smelts_in_its_hold() {
     deployed(&mut w, ark);
     assert_eq!(w.arks[0].craft, gear as u8 + 1);
     assert!(crate::ancrage::info(&w, 0).contains(&format!("\"craft\":{gear}")), "fiche de l'Arche");
-    // sauvegarde 48 : la recette est gardée ; une sauvegarde 47 n'en a pas
+    // sauvegarde 50 : la recette est gardée ; une sauvegarde 49 n'en a pas
     let w2 = crate::save::restore(&crate::save::snapshot(&w)).expect("sauvegarde lue");
     assert_eq!(w2.arks[0].craft, gear as u8 + 1);
-    let w47 = crate::save::restore(&crate::save::write(&w, 47, &[])).expect("format 47");
-    assert_eq!(w47.arks[0].craft, 0);
+    let w49 = crate::save::restore(&crate::save::write(&w, 49, &[])).expect("format 49");
+    assert_eq!(w49.arks[0].craft, 0);
 }
 
 /// Les chariots de l'Arche déployée font la navette avec sa soute de camp : le minerai d'une foreuse lointaine y

@@ -148,7 +148,67 @@ const prisme: Model = {
   muzzles: { "0": [[0, 0.6, 1.75]] },
 };
 
-export const LEGAT_COMBAT_MODELS: Record<string, Model> = { l_arpenteur: arpenteur, l_egide: egide, l_lame: lame, l_prisme: prisme };
+/**
+ * Le vaisseau amiral : une petite cité qui vole. Longue coque hexagonale claire, portée par deux coques latérales
+ * reliées par des arches ; sur le dos, une flèche vitrée à étages entre deux tours basses, comme sur la Cité. Sur les
+ * flancs, deux soutes à drones ouvertes où attendent des drones jaunes. Quatre anneaux d'antigravité dessous, et à
+ * l'avant une grande lentille sertie d'où part son rayon lourd.
+ */
+const amiral: Model = {
+  skin: "legat",
+  parts: [
+    // coque centrale hexagonale, longue, en deux pièces (armature claire, carène d'acier poli)
+    { shape: "loft", sides: 6, round: 2, color: "light", sections: [[-2.2, 0.3, 0.2, 0.7], [-1.8, 0.55, 0.34, 0.72], [0.6, 0.62, 0.38, 0.72], [1.6, 0.42, 0.26, 0.7], [2.2, 0.18, 0.12, 0.68]] },
+    { shape: "loft", sides: 6, round: 2, color: "steel", sections: [[-2.15, 0.26, 0.2, 0.58], [-1.7, 0.5, 0.34, 0.58], [0.7, 0.56, 0.36, 0.58], [1.65, 0.36, 0.24, 0.6]] },
+    // pont supérieur : terrasse claire, bandes vitrées et liseré du joueur
+    { shape: "box", size: [0.9, 0.05, 3.2], pos: [0, 1.06, -0.2], bevel: 0.02, color: "light" },
+    { shape: "box", size: [0.05, 0.03, 3.3], pos: [0, 1.1, -0.2], color: "faction" },
+    { shape: "box", size: [0.02, 0.08, 3.0], pos: [0.6, 0.86, -0.2], color: "vitre", mirror: true },
+    { shape: "box", size: [0.015, 0.015, 2.9], pos: [0.61, 0.8, -0.2], color: "glow", fine: true, mirror: true },
+    { shape: "box", size: [0.04, 0.02, 0.08], pos: [0.62, 0.92, -1.4], color: "glow", fine: true, mirror: true, repeat: { count: 12, step: [0, 0, 0.22] } },
+    // flèche vitrée à étages au milieu du pont, deux tours basses de part et d'autre
+    { shape: "cylinder", sides: 6, radius: 0.24, radiusTop: 0.2, height: 0.5, pos: [0, 1.33, -0.3], color: "vitre" },
+    { shape: "cylinder", sides: 6, radius: 0.17, radiusTop: 0.12, height: 0.5, pos: [0, 1.83, -0.3], color: "vitre" },
+    { shape: "cylinder", sides: 6, radius: 0.1, radiusTop: 0.02, height: 0.45, pos: [0, 2.3, -0.3], color: "light" },
+    { shape: "torus", sides: 24, radius: 0.27, tube: 0.02, pos: [0, 1.58, -0.3], color: "glow" },
+    { shape: "torus", sides: 24, radius: 0.2, tube: 0.015, pos: [0, 2.08, -0.3], color: "glow" },
+    { shape: "sphere", radius: 0.04, detail: 1, pos: [0, 2.55, -0.3], color: "glow", fine: true },
+    { shape: "cylinder", sides: 6, radius: 0.16, radiusTop: 0.14, height: 0.3, pos: [0, 1.23, 0.6], color: "vitre" },
+    { shape: "cylinder", sides: 6, radius: 0.16, radiusTop: 0.14, height: 0.3, pos: [0, 1.23, -1.2], color: "vitre" },
+    { shape: "cylinder", sides: 6, radius: 0.17, height: 0.04, pos: [0, 1.4, 0.6], color: "light" },
+    { shape: "cylinder", sides: 6, radius: 0.17, height: 0.04, pos: [0, 1.4, -1.2], color: "light" },
+    // deux coques latérales, reliées à la coque centrale par trois arches
+    { shape: "loft", sides: 10, color: "light", sections: [[-1.7, 0.08, 0.08, 0.6], [-1.2, 0.14, 0.12, 0.62], [0.8, 0.13, 0.11, 0.62], [1.5, 0.04, 0.04, 0.6]], pos: [1.05, 0, 0], mirror: true },
+    { shape: "box", size: [0.015, 0.02, 2.6], pos: [1.05, 0.76, -0.15], color: "glow", fine: true, mirror: true },
+    { shape: "box", size: [0.5, 0.06, 0.14], pos: [0.78, 0.78, 0.6], rot: [0, 0, -8], color: "steel", mirror: true },
+    { shape: "box", size: [0.5, 0.06, 0.14], pos: [0.78, 0.78, -0.4], rot: [0, 0, -8], color: "steel", mirror: true },
+    { shape: "box", size: [0.5, 0.06, 0.14], pos: [0.78, 0.78, -1.3], rot: [0, 0, -8], color: "steel", mirror: true },
+    // soutes à drones ouvertes sur les flancs de la coque centrale, six drones jaunes de chaque côté
+    { shape: "box", size: [0.06, 0.2, 1.3], pos: [0.62, 0.55, 0.1], color: "dark", mirror: true },
+    { shape: "box", size: [0.05, 0.02, 1.3], pos: [0.65, 0.66, 0.1], color: "steel", mirror: true },
+    { shape: "box", size: [0.05, 0.02, 1.3], pos: [0.65, 0.44, 0.1], color: "steel", mirror: true },
+    { shape: "sphere", radius: 0.05, detail: 1, pos: [0.67, 0.55, -0.45], scale: [0.6, 0.6, 1.8], color: "amber", mirror: true, repeat: { count: 6, step: [0, 0, 0.22] } },
+    // quatre anneaux d'antigravité sous la coque, et leurs émetteurs
+    { shape: "torus", sides: 40, radius: 0.55, tube: 0.05, tubeSides: 8, pos: [0.55, 0.28, 0.9], color: "light", mirror: true },
+    { shape: "torus", sides: 40, radius: 0.55, tube: 0.022, pos: [0.55, 0.24, 0.9], color: "glow", mirror: true },
+    { shape: "torus", sides: 40, radius: 0.55, tube: 0.05, tubeSides: 8, pos: [0.55, 0.28, -1.3], color: "light", mirror: true },
+    { shape: "torus", sides: 40, radius: 0.55, tube: 0.022, pos: [0.55, 0.24, -1.3], color: "glow", mirror: true },
+    { shape: "cylinder", sides: 16, radius: 0.3, height: 0.04, pos: [0, 0.16, -0.2], color: "glow" },
+    { shape: "cylinder", sides: 16, radius: 0.2, height: 0.04, pos: [0, 0.18, 1.2], color: "glow" },
+    { shape: "cylinder", sides: 16, radius: 0.2, height: 0.04, pos: [0, 0.18, -1.6], color: "glow" },
+    // propulseurs arrière : deux disques lumineux sous capots
+    { shape: "cylinder", sides: 16, radius: 0.18, height: 0.12, pos: [0.3, 0.62, -2.2], rot: [90, 0, 0], color: "steel", mirror: true },
+    { shape: "cylinder", sides: 16, radius: 0.15, height: 0.03, pos: [0.3, 0.62, -2.27], rot: [90, 0, 0], color: "glow", mirror: true },
+    // grande lentille du rayon lourd à l'avant, sertie d'une double bague
+    { shape: "torus", sides: 32, radius: 0.3, tube: 0.05, pos: [0, 0.62, 2.18], rot: [90, 0, 0], color: "steel" },
+    { shape: "torus", sides: 32, radius: 0.36, tube: 0.02, pos: [0, 0.62, 2.12], rot: [90, 0, 0], color: "glow" },
+    { shape: "sphere", radius: 0.27, detail: 2, pos: [0, 0.62, 2.18], scale: [1, 1, 0.4], color: "vitre" },
+    { shape: "sphere", radius: 0.1, detail: 1, pos: [0, 0.62, 2.26], color: "glow" },
+  ],
+  muzzles: { "0": [[0, 0.62, 2.3]] },
+};
+
+export const LEGAT_COMBAT_MODELS: Record<string, Model> = { l_arpenteur: arpenteur, l_egide: egide, l_lame: lame, l_prisme: prisme, l_amiral: amiral };
 
 /**
  * Les anneaux des Anciens : dalle hexagonale de métal poli posée par un Arpenteur. Au centre, une lentille de verre

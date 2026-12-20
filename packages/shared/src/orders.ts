@@ -82,9 +82,12 @@ export const O = {
    * Anciens, la Cité du joueur (sim/src/legataires.rs, `order`) : [action, a, b, c, d]. Actions (`CITE_ACT`) : curseurs
    * (‰ bouclier, armes, production, recherche), mode (1 brûler la masse, 2 synthèse), surcharge, croissance en boucle
    * (a : 1 ou 0), plonger ou remonter, voile (a : 1 ou 0), décharge (a, b : point visé, en sous-unités), satellite et
-   * frappe orbitale (a, b : point visé), drones retenus (a : 1 ou 0), forge à drones (a, b : son centre)
+   * frappe orbitale (a, b : point visé), drones retenus (a : 1 ou 0), forge à drones (a, b : son centre), bâtir sur
+   * une dalle vide (a : dalle, de 0 ; b : 1 hangars, 2 défense, 3 savoir), démolir ou annuler (a : dalle)
    */
   CITE: 96,
+  /** Anciens : rappel de vaisseaux auprès de la Cité (sim/src/legataires/flotte.rs, `recall`) : [n, unités…] */
+  L_RECALL: 97,
   /** déplacer des constructions prévues (fantômes) : [dx, dy (cases), n, puis type, x, y, direction (octet de pose) par plan] */
   MOVE_PLANS: 79,
   /** commandant, ingénieurs : demande de ravitaillement, quantité d'un objet à garder dans la soute (0 : retirer) : [objet, quantité, n, unités…] */
@@ -335,12 +338,16 @@ export function arkCamp(arks: number[], action: 0 | 1): Cmd {
 export function arkAnchor(arks: number[], anchor: boolean): Cmd {
   return [O.ARK_ANCHOR, anchor ? 1 : 0, arks.length, ...arks.map((x) => x | 0)];
 }
-/** Actions de l'ordre `O.CITE` (sim/src/legataires.rs). */
-export const CITE_ACT = { CURSORS: 0, MODE: 1, SURGE: 2, GROW: 3, DIVE: 4, VEIL: 5, DISCHARGE: 6, SAT: 7, STRIKE: 8, DRONE_HOLD: 9, FORGE: 10 } as const;
+/** Actions de l'ordre `O.CITE` (sim/src/legataires.rs). Le numéro 10 (forge posée sur la carte) est retiré : la forge se bâtit sur une dalle. */
+export const CITE_ACT = { CURSORS: 0, MODE: 1, SURGE: 2, GROW: 3, DIVE: 4, VEIL: 5, DISCHARGE: 6, SAT: 7, STRIKE: 8, DRONE_HOLD: 9, BUILD: 11, RAZE: 12 } as const;
 /** Anciens : ordre à la Cité du joueur. */
 export function cite(action: number, args: number[] = []): Cmd {
   const a = [0, 1, 2, 3].map((k) => (args[k] ?? 0) | 0);
   return [O.CITE, action | 0, ...a];
+}
+/** Anciens : rappel des vaisseaux `ships` auprès de la Cité. */
+export function recall(ships: number[]): Cmd {
+  return [O.L_RECALL, ships.length, ...ships.map((x) => x | 0)];
 }
 /** File de l'atelier embarqué : `delta` unités de plus (ou de moins). */
 export function arkQueue(ark: number, kind: number, delta: number): Cmd {

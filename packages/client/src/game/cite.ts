@@ -1,7 +1,7 @@
 // Fiche de la Cité des Anciens : ce que la simulation en dit (sim/src/legataires.rs, `info`) et les calculs des
 // curseurs d'énergie, sortis du composant pour être testés dans Node (ui/CitePanel.svelte les affiche).
 
-import { RACE_LEGAT } from "@supreme/shared";
+import { ENERGIE, MASSE, RACE_LEGAT } from "@supreme/shared";
 
 /** Fiche de la Cité (JSON de `legataires::info`). */
 export interface CiteInfo {
@@ -54,7 +54,7 @@ export interface CiteInfo {
   droneRate: number;
   /** drones retenus : ni la Cité ni ses vaisseaux n'en tirent */
   droneHold: boolean;
-  /** forges à drones qui comptent (dans le lien, 3 au plus) */
+  /** forges à drones qui comptent (bâties sur les dalles, et celles d'avant posées dans le lien ; 3 au plus) */
   forges: number;
   /** la Cité est sur l'eau */
   water: boolean;
@@ -65,6 +65,69 @@ export interface CiteInfo {
   satLeft: number;
   /** frappe orbitale : recharge (ticks) */
   strikeCd: number;
+  /** bâtiment de chaque dalle poussée, dans l'ordre des stades (0 vide, 1 hangars, 2 défense, 3 savoir) */
+  slots: number[];
+  /** chantier de bâtiment : dalle (de 0 ; -1 : aucun), bâtiment, ticks faits et ticks en tout */
+  jobSlot: number;
+  jobKind: number;
+  jobWork: number;
+  jobTicks: number;
+}
+
+/** Bâtiments d'une dalle (sim/src/legataires/batiments.rs : `COSTS`, `SECS`), par numéro (1 à 3). */
+export interface SlotKind {
+  kind: number;
+  name: string;
+  icon: string;
+  cost: [number, number][];
+  secs: number;
+  desc: string;
+  /** clé de la recherche demandée */
+  tech?: string;
+  /** nombre permis sur la Cité */
+  max?: number;
+}
+/** Bâtiments de dalle, dans l'ordre de leurs numéros (sim/src/legataires/batiments.rs : COSTS, SECS, TECH, MAX). */
+export const SLOT_KINDS: readonly SlotKind[] = [
+  { kind: 1, name: "Hangars", icon: "factory", cost: [[MASSE, 120], [ENERGIE, 240]], secs: 20, desc: "Les hangars fabriquent 25 % plus vite. Les unités lourdes demandent un nombre de dalles de hangars." },
+  { kind: 2, name: "Tourelle", icon: "defense", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Une tourelle de plus sur la Cité. La bulle grandit d'une case et gagne 1 500 points." },
+  { kind: 3, name: "Laboratoire", icon: "research", cost: [[MASSE, 120], [ENERGIE, 360]], secs: 25, desc: "Un laboratoire de plus. Le cœur produit 5 énergie par seconde de plus, et la réserve d'énergie gagne 1 000." },
+  { kind: 4, name: "Réacteur", icon: "energy", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Le cœur produit 12 énergie par seconde de plus. Il n'ajoute pas de laboratoire." },
+  { kind: 5, name: "Silo de masse", icon: "ore", cost: [[MASSE, 100], [ENERGIE, 200]], secs: 20, desc: "La réserve de masse gagne 750, et les collecteurs ramassent 10 % plus vite." },
+  { kind: 6, name: "Batterie antiaérienne", icon: "target", cost: [[MASSE, 180], [ENERGIE, 300]], secs: 25, desc: "Deux antiaériens de plus sur la Cité." },
+  { kind: 7, name: "Forge à drones", icon: "factory", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Les drones se fabriquent plus vite, et le stock gagne 6 drones. Trois forges au plus.", tech: "l_aiguilles", max: 3 },
+  { kind: 8, name: "Anneaux", icon: "teleport", cost: [[MASSE, 120], [ENERGIE, 300]], secs: 25, desc: "Les plateformes d'anneaux se relient aux hangars de la Cité à toute distance, et se rechargent deux fois plus vite. Une seule.", tech: "l_anneaux", max: 1 },
+  { kind: 9, name: "Dock amiral", icon: "flag", cost: [[MASSE, 400], [ENERGIE, 800]], secs: 60, desc: "Les hangars peuvent fabriquer le vaisseau amiral. Un seul.", tech: "l_amiral", max: 1 },
+];
+
+/**
+ * Raison pour laquelle le bâtiment `k` ne peut pas être choisi sur une dalle de la Cité `ct` (null : il peut l'être) :
+ * recherche manquante (`has` dit si une clé de recherche est faite) ou nombre permis atteint, chantier compris.
+ */
+export function slotLock(ct: Pick<CiteInfo, "slots" | "jobSlot" | "jobKind">, k: SlotKind, has: (key: string) => boolean): string | null {
+  if (k.tech && !has(k.tech)) return "recherche manquante";
+  if (k.max) {
+    const n = ct.slots.filter((v) => v === k.kind).length + (ct.jobSlot >= 0 && ct.jobKind === k.kind ? 1 : 0);
+    if (n >= k.max) return k.max === 1 ? "déjà bâti" : `${k.max} au plus`;
+  }
+  return null;
+}
+/** Part du prix rendue par une démolition (un chantier annulé rend tout). */
+export const RAZE_SHARE = 0.5;
+
+/** État d'une dalle `i` (de 0) : vide, en chantier (bâtiment et part faite, de 0 à 1) ou bâtie. */
+export type SlotState = { state: "vide" } | { state: "chantier"; kind: number; done: number } | { state: "bati"; kind: number };
+export function slotState(ct: Pick<CiteInfo, "slots" | "jobSlot" | "jobKind" | "jobWork" | "jobTicks">, i: number): SlotState {
+  if (ct.jobSlot === i) return { state: "chantier", kind: ct.jobKind, done: ct.jobTicks > 0 ? Math.min(1, ct.jobWork / ct.jobTicks) : 0 };
+  const k = ct.slots[i] ?? 0;
+  return k > 0 ? { state: "bati", kind: k } : { state: "vide" };
+}
+
+/** Place d'une dalle du stade `n` (1 à 36), pour la fiche : cercle et branche. */
+export function slotPlace(n: number): string {
+  const ring = Math.floor((n - 1) / 6) + 1;
+  if (ring <= 3) return ring === 1 ? "bout de branche" : `${ring}e cercle`;
+  return ring === 4 ? "branche intermédiaire" : `branche intermédiaire, ${ring - 3}e rang`;
 }
 
 /** Phases de la plongée (suite des phases de vol ; sim/src/legataires/pouvoirs.rs). */
@@ -79,12 +142,10 @@ export const DISCHARGE_RANGE = 40;
 export const SAT_R = 16;
 export const SAT_E = 400;
 export const STRIKE_E = 1500;
-/** Drones (sim/src/legataires/munitions.rs) : points de fabrication d'un drone, prix d'un drone et d'une forge. */
+/** Drones (sim/src/legataires/munitions.rs) : points de fabrication d'un drone, prix d'un drone. */
 export const DRONE_WORK = 100;
 export const DRONE_M = 20;
 export const DRONE_E = 60;
-export const FORGE_M = 150;
-export const FORGE_E = 300;
 
 /** Secondes pour fabriquer un drone à `rate` points par seconde. */
 export function droneSeconds(rate: number): number {
@@ -120,9 +181,9 @@ export const POSTE_TIPS = [
 /** Réglages enregistrés (sim/src/legataires/energie.rs, `PRESETS`). */
 export const PRESETS: readonly { name: string; tip: string; v: readonly number[] }[] = [
   { name: "Équilibre", tip: "Un quart à chaque poste", v: [250, 250, 250, 250] },
-  { name: "Rempart", tip: "Le bouclier d'abord : 70 % au bouclier, 20 % aux armes", v: [700, 200, 50, 50] },
-  { name: "Feu", tip: "Les armes d'abord : 60 % aux armes, 20 % au bouclier", v: [200, 600, 100, 100] },
-  { name: "Chantier", tip: "Construire et chercher : 50 % à la production, 30 % à la recherche", v: [100, 100, 500, 300] },
+  { name: "Bouclier d'abord", tip: "Le bouclier d'abord : 70 % au bouclier, 20 % aux armes", v: [700, 200, 50, 50] },
+  { name: "Armes d'abord", tip: "Les armes d'abord : 60 % aux armes, 20 % au bouclier", v: [200, 600, 100, 100] },
+  { name: "Production et recherche", tip: "Construire et chercher : 50 % à la production, 30 % à la recherche", v: [100, 100, 500, 300] },
 ];
 
 export const MODE_BURN = 1;
@@ -161,10 +222,6 @@ export const pct = (pm: number): number => Math.round(pm / 10);
 /** Poste servi en entier la seconde passée ? (vrai s'il ne demandait rien) */
 export const served = (c: CiteInfo, k: number): boolean => (c.got[k] ?? 0) >= (c.dem[k] ?? 0);
 
-/** Quartier d'une dalle du stade `n` (1 à 36) : 0 hangars, 1 défense, 2 savoir. */
-export const quarterOf = (n: number): number => Math.floor(((n - 1) % 6) / 2);
-export const QUARTERS = ["hangars", "défense", "savoir"] as const;
-
 /** Amélioration (indice dans `d.mods`) du stade `n`, -1 s'il n'y en a pas. */
 export function stageMod(mods: readonly { key: string }[], n: number): number {
   return mods.findIndex((m) => m.key === `cite_ext${n}`);
@@ -174,10 +231,43 @@ export function stageMod(mods: readonly { key: string }[], n: number): number {
  * dalles de hangars de la Cité pour les Anciens (le niveau des hangars est leur nombre de dalles). */
 export function levelLock(u: { flevel?: number; race: number }): string {
   const n = u.flevel ?? 0;
-  return u.race === RACE_LEGAT ? `${n} dalles de hangars requises : faites grandir la Cité` : `Usine de niveau ${n + 1} requise : améliorez l'usine`;
+  return u.race === RACE_LEGAT ? `${n} dalles de hangars requises : bâtissez des hangars sur les dalles de la Cité` : `Usine de niveau ${n + 1} requise : améliorez l'usine`;
+}
+
+/**
+ * Verrou de la file d'une usine ou des hangars de la Cité (fiche `info` du bâtiment) pour l'unité `u` : le texte à
+ * montrer, ou null si elle peut entrer en file. Niveau d'usine ou dalles de hangars, et dock amiral pour le vaisseau
+ * amiral (sim legataires::queue_locked).
+ */
+export function queueLock(u: { flevel?: number; race: number; key: string }, info: { level?: number; legat?: { dockAmiral?: boolean } } | null): string | null {
+  if ((u.flevel ?? 0) > (info?.level ?? 0)) return levelLock(u);
+  if (u.key === "l_amiral" && info?.legat && !info.legat.dockAmiral) return "Dock amiral requis : bâtissez-le sur une dalle de la Cité";
+  return null;
 }
 
 /** Unité qui recycle les épaves : ingénieurs (puissance de construction) et collecteurs des Anciens (en masse). */
 export function recycles(u: { buildPower: number; key: string }): boolean {
   return u.buildPower > 0 || u.key === "l_collector";
+}
+
+/** Énergie du rappel : 1 par RECALL_HP_PER_E points de vie du vaisseau (sim/src/legataires/flotte.rs). */
+export const RECALL_HP_PER_E = 10;
+
+/**
+ * Vaisseaux d'une sélection que le Rappel ramène auprès de la Cité (volants des Anciens, pas la Cité) : leurs
+ * identifiants, leur nombre et l'énergie qu'il coûte en tout. `sel` : unités (`id`), ou groupes d'une sorte (`count`).
+ */
+export function recallList(units: readonly { key: string; race: number; layer: number; hp: number }[], sel: readonly { id?: number; kind: number; count?: number }[], air: number): { ids: number[]; n: number; cost: number } {
+  const ids: number[] = [];
+  let n = 0;
+  let cost = 0;
+  for (const s of sel) {
+    const u = units[s.kind];
+    if (!u || u.race !== RACE_LEGAT || u.layer !== air || u.key === "cite" || u.key === "cite_vol") continue;
+    if (s.id !== undefined) ids.push(s.id);
+    const k = s.count ?? 1;
+    n += k;
+    cost += Math.max(1, Math.floor(u.hp / RECALL_HP_PER_E)) * k;
+  }
+  return { ids, n, cost };
 }

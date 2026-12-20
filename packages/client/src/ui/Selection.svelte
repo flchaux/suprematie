@@ -5,7 +5,7 @@
   import { UNIT_DESCS } from "../game/unitDescs.ts";
   import { BUILDING_DESCS } from "../game/buildingDescs.ts";
   import { client } from "../game/client.ts";
-  import { unitMatchup, BClass, RECIPE_NONE, ADN, SEVE, SELS, EAU, PACK1, HYDROCARBON, ENERGY_CELL, RACE_TRANSH, ANCHOR, LAST_RAW, pausableClass, recipeIn } from "@supreme/shared";
+  import { unitMatchup, BClass, Layer, RECIPE_NONE, ADN, SEVE, SELS, EAU, PACK1, HYDROCARBON, ENERGY_CELL, RACE_TRANSH, ANCHOR, LAST_RAW, pausableClass, recipeIn } from "@supreme/shared";
   import { recipeOfRace } from "../game/research.ts";
   import { GEYSER, gasOf, gasNetText, gasLost } from "../game/gas.ts";
   import { recipeSheet, type CrafterInfo } from "../game/recipeSheet.ts";
@@ -13,7 +13,7 @@
   import Cost from "./Cost.svelte";
   import Upgrades from "./Upgrades.svelte";
   import CitePanel from "./CitePanel.svelte";
-  import { levelLock } from "../game/cite.ts";
+  import { queueLock, recallList } from "../game/cite.ts";
   import KitPanel from "./KitPanel.svelte";
   import Hulks from "./Hulks.svelte";
   import { hasKits, kitsOf } from "../game/kits.ts";
@@ -77,7 +77,7 @@
   // Arche des Transhumants : elle se déploie en bâtiment (générateur, soute du camp, fonderie ou assembleur) ou se replie
   const arkSel = $derived(has("ark"));
   const arkDeployed = $derived(arkSel && (ui.unitInfo?.mods?.ark?.anchor ?? 0) >= ANCHOR.ANCHORING && (ui.unitInfo?.mods?.ark?.anchor ?? 0) <= ANCHOR.ANCHORED);
-  // Cité des Anciens : « Déployer » la fait décoller (le sol tremble 10 s) ou se poser (10 s) ; voir sim/src/legataires.rs
+  // Cité des Anciens : « Déployer » la fait décoller (le sol tremble 3 s) ou se poser (10 s) ; voir sim/src/legataires.rs
   const citeSel = $derived(has("cite") || has("cite_vol"));
   const citePhase = $derived(citeSel ? (ui.unitInfo?.cite?.phase ?? (has("cite_vol") ? 2 : 0)) : 0);
   const citeLeft = $derived(Math.ceil((ui.unitInfo?.cite?.left ?? 0) / 20));
@@ -86,10 +86,12 @@
     if (citePhase === 1) return `Décollage dans ${citeLeft} s, le sol tremble : « Déployer » de nouveau l'annule`;
     if (citePhase === 2) return `Se poser (10 s) : elle redéploie ses hangars là où elle se trouve, s'il y a la place. En vol, elle coûte ${e} d'énergie par seconde`;
     if (citePhase === 3) return `Atterrissage dans ${citeLeft} s : « Déployer » de nouveau la fait remonter`;
-    return `Décoller : le sol tremble 10 s, puis la Cité s'envole et replie ses hangars (la fabrication en cours est remboursée). En vol, elle coûte ${e} d'énergie par seconde`;
+    return `Décoller : le sol tremble 3 s, la Cité s'élève et s'envole et replie ses hangars (la fabrication en cours est remboursée). En vol, elle coûte ${e} d'énergie par seconde`;
   });
-  // Arpenteur des Anciens : pose une plateforme d'anneaux une fois la recherche faite
+  // éclaireur au sol des Anciens (l_arpenteur) : pose une plateforme d'anneaux une fois la recherche faite
   const ringsSel = $derived(has("l_arpenteur") && !!d && hasTechUI(d.techs.findIndex((t) => t.key === "l_anneaux")));
+  // Anciens : rappel des vaisseaux sélectionnés auprès de la Cité (recherche Rappel ; sim/src/legataires/flotte.rs)
+  const recall = $derived(d && hasTechUI(d.techs.findIndex((t) => t.key === "l_rappel")) ? recallList(d.units, ui.selUnits, Layer.Air) : null);
   const deployable = $derived(queen || sylvanSel || arkSel || citeSel || ringsSel || has("sonde") || has("heavy_artillery") || has("towed_gun") || chenillards);
   // Souche : organismes qui ont une forme supérieure (métamorphose, voir sim/src/metamorphose.rs)
   const morphs = $derived(!!d && kinds.some((k) => (d.units[k].evolves ?? -1) >= 0));
@@ -872,7 +874,8 @@
         <div class="units">
           {#each factoryUnits as { u, i }, slot}
             {@const arkFull = u.key === "ark" && !!info.transh?.arks && info.transh.arks[1] >= info.transh.arks[2]}
-            {@const lowLevel = (u.flevel ?? 0) > (info.level ?? 0)}
+            {@const lock = queueLock(u, info)}
+            {@const lowLevel = lock !== null}
             {@const ok = hasTechUI(u.tech) && !arkFull && !lowLevel}
             {@const q = info.queue.find((e: [number, number]) => e[0] === i)}
             {@const hk = keyOf(`factory${slot + 1}`)}
@@ -886,7 +889,7 @@
                 {#if !ok}<span class="lk"><Icon name="lock" size={12} /></span>{/if}
                 {#if hk}<span class="hk key">{hk}</span>{/if}
               </button>
-              <div class="tt"><b>{u.name}</b><br />{#if UNIT_DESCS[u.key]}<span class="udesc">{UNIT_DESCS[u.key]}</span>{/if}{@render matchup(i)}{#if !hasTechUI(u.tech)}<span class="bad"><Icon name="lock" size={12} /> Recherche : {d.techs[u.tech].name}</span><br />{/if}{#if lowLevel}<span class="bad"><Icon name="lock" size={12} /> {levelLock(u)}</span><br />{/if}{#if hasTechUI(u.tech) && arkFull}<span class="bad"><Icon name="lock" size={12} /> {info.transh.arks[2]} Arches au plus : {info.transh.arks[0]} en jeu, {info.transh.arks[1] - info.transh.arks[0]} en file</span><br />{/if}
+              <div class="tt"><b>{u.name}</b><br />{#if UNIT_DESCS[u.key]}<span class="udesc">{UNIT_DESCS[u.key]}</span>{/if}{@render matchup(i)}{#if !hasTechUI(u.tech)}<span class="bad"><Icon name="lock" size={12} /> Recherche : {d.techs[u.tech].name}</span><br />{/if}{#if lock}<span class="bad"><Icon name="lock" size={12} /> {lock}</span><br />{/if}{#if hasTechUI(u.tech) && arkFull}<span class="bad"><Icon name="lock" size={12} /> {info.transh.arks[2]} Arches au plus : {info.transh.arks[0]} en jeu, {info.transh.arks[1] - info.transh.arks[0]} en file</span><br />{/if}
                 <span class="num">PV {u.hp} · {(u.speed / 10).toFixed(1)} c/s · {u.litter ? `éclosion en ${10 + 2 * u.build} s` : `${u.build} s`}</span><br />
                 {#if u.litter}<span class="good">Portée de {u.litter} œufs{brood ? `, ${brood.max} portées à la fois` : ""}</span><br /><span class="dim">La portée, en tout :</span> <Cost cost={u.cost.map(([it, n]): [number, number] => [it, n * u.litter])} have={info.souche ? upgHave : undefined} />{:else}<Cost cost={u.cost} have={(bdef.race ?? 0) === 0 ? info.reach : undefined} />{/if}</div>
             </div>
@@ -1553,6 +1556,7 @@
         {#if d && kinds.some((k) => isMiner(d.units[k]))}<button class="cmd" onclick={() => client.setMode("harvest")} title="Récolter un gisement (le commandant fond le minerai, un ingénieur le garde brut ; un chariot de convoi, lentement, le rapporte à sa soute)"><Icon name="harvest" size={17} /><span class="key">{keyOf("harvest")}</span></button>{/if}
         {#if has("commander") && hasTechUI(35)}<button class="cmd" onclick={() => client.setMode("teleport")} title="Téléportation"><Icon name="teleport" size={17} /></button>{/if}
         {#if has("hyper_cruiser")}<button class="cmd" onclick={() => client.setMode("jump")} title="Saut hyperespace"><Icon name="jump" size={17} /></button>{/if}
+        {#if recall?.n}<button class="cmd" onclick={() => client.recallSelected()} title={`Rappel : ${recall.n > 1 ? `les ${recall.n} vaisseaux reviennent` : "le vaisseau revient"} d'un coup auprès de la Cité, d'où qu'ils soient, et leurs ordres sont effacés. Coût : ${recall.cost} d'énergie`}><Icon name="teleport" size={17} /></button>{/if}
       </div>
       {#if armedSel}{@render stanceRow(true, false)}{/if}
     {/if}

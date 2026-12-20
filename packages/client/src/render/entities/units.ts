@@ -22,7 +22,7 @@ import { groundHeight, HSCALE } from "../terrain.ts";
 import type { Entities } from "../entities.ts";
 import { scanShots, unitGunAim, vehicleBody, vehiclePivot } from "./vehicles.ts";
 import { approach, hoverBob } from "../vehicleAnim.ts";
-import { CITE_SINK, citeDrop, citeTremor, sinkStep } from "../citeAnim.ts";
+import { CITE_SINK, citeLift, citeTremor, liftStep, sinkStep } from "../citeAnim.ts";
 import { ANG, ORDER_TAME, TAME_SHOW, TILE, UP, ZAXIS, tmpC, tmpM, tmpM2, tmpM3, tmpQ, tmpQ2, tmpQ3, tmpS, tmpV, tmpV2, type FrameCtx } from "./common.ts";
 
 /** code de l'ordre de récolte du commandant (Order::Harvest), dans le mot aux des unités */
@@ -51,6 +51,18 @@ const ARK_FOLD = 200;
 /** Mine IEM enfouie : enfoncement (part de sa hauteur). */
 const MINE_DEPTH = 0.75;
 const smooth = (t: number): number => t * t * (3 - 2 * t);
+/** La Cité des Anciens, posée ou en vol. */
+const citeKey = (key: string | undefined): boolean => key === "cite" || key === "cite_vol";
+/** Altitude de vol de la Cité (cases), lue une fois dans les données. */
+let citeAltOf: readonly { key: string; altitude: number }[] | null = null;
+let citeAltV = 0;
+function citeAlt(units: readonly { key: string; altitude: number }[]): number {
+  if (citeAltOf !== units) {
+    citeAltOf = units;
+    citeAltV = (units.find((u) => u.key === "cite_vol")?.altitude ?? 0) / TILE;
+  }
+  return citeAltV;
+}
 /** Temporaires des passes (aucune allocation par image) : repère d'une pièce mobile, teinte d'une unité qui
  * passe une porte. */
 const PIV_BASE = new THREE.Matrix4();
@@ -130,6 +142,14 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       // (métamorphose : même identifiant, autre type)
       const was = st;
       e.anim.set(id, (st = { phase: (id % 7) * 0.9, torso: 0, seen: 0, kind }));
+      // Cité des Anciens qui décolle ou se pose (elle change de sorte) : sa montée, sa plongée et sa phase continuent
+      if (was && citeKey(def.key) && citeKey(e.data.units[was.kind ?? 0]?.key)) {
+        st.pack = was.pack;
+        st.packTick = was.packTick;
+        st.lift = was.lift;
+        st.sink = was.sink;
+        st.quake = was.quake;
+      }
       // apparu là où un œuf ou une chrysalide vient d'éclore : il en sort en grandissant
       const h = def.egg ? undefined : e.hatches.find((h) => Math.abs(h.x - x) < 0.4 && Math.abs(h.z - z) < 0.4);
       if (h) st.born = h.t0;
@@ -199,11 +219,16 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     bob -= kneel;
     // transport aérien qui débarque : il atterrit (son altitude descend jusqu'au sol), puis redécolle en repartant
     if (def.carry > 0 && def.layer === Layer.Air) bob -= smooth(st.dep ?? 0) * (def.altitude / TILE);
-    // Cité des Anciens : le sol tremble pendant le décollage, puis elle monte ; elle descend en se posant
-    // (render/citeAnim.ts). Le tremblement soulève de la poussière autour d'elle et gronde (Entities.steps)
-    if (def.key === "cite" || def.key === "cite_vol") {
+    // Cité des Anciens : elle monte d'un seul mouvement dès l'ordre de décoller, pendant que le sol tremble, puis
+    // en vol jusqu'à son altitude ; elle descend en se posant (render/citeAnim.ts). Hauteur comptée depuis le sol
+    // (la Cité en vol est déjà dessinée à son altitude). Le tremblement soulève de la poussière autour d'elle et
+    // gronde (Entities.steps)
+    if (citeKey(def.key)) {
       const since = f.tick - (st.packTick ?? -1e9) + alpha;
-      bob -= citeDrop(def.key === "cite_vol", packing, since, def.altitude / TILE);
+      const flying = def.key === "cite_vol";
+      const lift = citeLift(flying, packing, since);
+      st.lift = st.lift === undefined ? lift : liftStep(st.lift, lift, dt);
+      bob += (st.lift - (flying ? 1 : 0)) * citeAlt(e.data.units);
       // plongée (bit 31) : elle s'enfonce sous l'eau en 8 s, et remonte de même
       st.sink = sinkStep(st.sink ?? (buf[o + 1] < 0 ? 1 : 0), buf[o + 1] < 0 ? 1 : 0, dt);
       bob -= smooth(st.sink) * CITE_SINK * unitSize(def);

@@ -1,6 +1,6 @@
 // Curseurs d'énergie de la Cité des Anciens (game/cite.ts).
 import { describe, expect, it } from "vitest";
-import { PH_DIVING, PH_IMMERSED, PH_RISING, diveAction, divePhase, levelLock, moveCursor, presetOf, PRESETS } from "../src/game/cite.ts";
+import { PH_DIVING, PH_IMMERSED, PH_RISING, SLOT_KINDS, diveAction, divePhase, levelLock, moveCursor, presetOf, PRESETS, queueLock, slotLock, slotPlace, slotState } from "../src/game/cite.ts";
 import * as Ord from "@supreme/shared/orders.ts";
 import { O, CITE_ACT } from "@supreme/shared";
 
@@ -31,8 +31,13 @@ describe("curseurs de la Cité", () => {
 
 describe("verrou de niveau des unités", () => {
   it("les Anciens attendent des dalles de hangars, les Industriels un niveau d'usine", () => {
-    expect(levelLock({ flevel: 2, race: 3 })).toBe("2 dalles de hangars requises : faites grandir la Cité");
+    expect(levelLock({ flevel: 2, race: 3 })).toBe("2 dalles de hangars requises : bâtissez des hangars sur les dalles de la Cité");
     expect(levelLock({ flevel: 1, race: 0 })).toBe("Usine de niveau 2 requise : améliorez l'usine");
+    // le vaisseau amiral attend le dock amiral des hangars de la Cité
+    const amiral = { flevel: 0, race: 3, key: "l_amiral" };
+    expect(queueLock(amiral, { level: 6, legat: { dockAmiral: false } })).toBe("Dock amiral requis : bâtissez-le sur une dalle de la Cité");
+    expect(queueLock(amiral, { level: 0, legat: { dockAmiral: true } })).toBeNull();
+    expect(queueLock({ flevel: 2, race: 3, key: "l_lame" }, { level: 1, legat: { dockAmiral: true } })).toBe("2 dalles de hangars requises : bâtissez des hangars sur les dalles de la Cité");
   });
 });
 
@@ -49,5 +54,50 @@ describe("plongée de la Cité", () => {
     expect(divePhase({ phase: PH_RISING, left: 20 })).toBe("Remonte, en surface dans 1 s");
     expect(divePhase({ phase: PH_IMMERSED, left: 0 })).toContain("sonar");
     expect(divePhase({ phase: 2, left: 0 })).toBeNull();
+  });
+});
+
+describe("dalles de la Cité", () => {
+  it("une dalle pousse vide, reçoit le bâtiment choisi, et l'image comme la fiche le montrent", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { Sim } = await import("../../shared/src/sim.ts");
+    const { citeSlotBuilt, frameMods, parseFrame, RACE_LEGAT } = await import("@supreme/shared");
+    const sim = await Sim.load(readFileSync(new URL("../public/sim.wasm", import.meta.url)));
+    sim.init([4242, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 1, RACE_LEGAT, 0]);
+    const data = JSON.parse(sim.dataJson()) as { mods: { key: string }[] };
+    const frame = () => parseFrame(sim.render(0, 0, 512, 512, 2, -1, false));
+    const id = frame().players[0].commander;
+    const send = (cmd: number[]) => sim.step([cmd.length + 1, cmd[0], 0, ...cmd.slice(1)]);
+    const info = () => (sim.infoUnit(id) as { cite: { slots: number[]; jobSlot: number; stage: number } }).cite;
+    // toute l'énergie à la production, puis la première dalle
+    send(Ord.cite(CITE_ACT.CURSORS, [0, 0, 1000, 0]));
+    send(Ord.installMod(data.mods.findIndex((m) => m.key === "cite_ext1"), [id]));
+    for (let t = 0; t < 1200 && info().stage < 1; t++) sim.step([]);
+    expect(info().slots).toEqual([0]);
+    expect(citeSlotBuilt(frameMods(frame()).get(id)?.slots, "dalle1_d")).toBe(false);
+    // un réacteur sur la dalle vide
+    send(Ord.cite(CITE_ACT.BUILD, [0, 4]));
+    expect(info().jobSlot).toBe(0);
+    for (let t = 0; t < 1500 && info().jobSlot >= 0; t++) sim.step([]);
+    expect(info().slots).toEqual([4]);
+    const v = frameMods(frame()).get(id);
+    expect([citeSlotBuilt(v?.slots, "dalle1_r"), citeSlotBuilt(v?.slots, "dalle1_h"), citeSlotBuilt(v?.slots, "dalle2_r")]).toEqual([true, false, false]);
+  });
+
+  it("l'état de chaque dalle et sa place", () => {
+    const ct = { slots: [0, 1, 3], jobSlot: 0, jobKind: 2, jobWork: 50, jobTicks: 200 };
+    expect(slotState(ct, 0)).toEqual({ state: "chantier", kind: 2, done: 0.25 });
+    expect(slotState(ct, 1)).toEqual({ state: "bati", kind: 1 });
+    expect(slotState({ ...ct, jobSlot: -1 }, 0)).toEqual({ state: "vide" });
+    expect(SLOT_KINDS.map((k) => k.kind)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    // forge : recherche Drones, trois au plus, chantier compris ; dock amiral : un seul
+    const [forge, dock] = [SLOT_KINDS[6], SLOT_KINDS[8]];
+    const yes = () => true;
+    expect(slotLock(ct, forge, () => false)).toBe("recherche manquante");
+    expect(slotLock({ slots: [7, 7, 0], jobSlot: -1, jobKind: 0 }, forge, yes)).toBeNull();
+    expect(slotLock({ slots: [7, 7, 0], jobSlot: 2, jobKind: 7 }, forge, yes)).toBe("3 au plus");
+    expect(slotLock({ slots: [9, 0], jobSlot: -1, jobKind: 0 }, dock, yes)).toBe("déjà bâti");
+    expect(slotLock({ slots: [0], jobSlot: -1, jobKind: 0 }, SLOT_KINDS[3], () => false)).toBeNull();
+    expect([slotPlace(1), slotPlace(8), slotPlace(19), slotPlace(36)]).toEqual(["bout de branche", "2e cercle", "branche intermédiaire", "branche intermédiaire, 3e rang"]);
   });
 });
