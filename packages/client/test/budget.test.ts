@@ -1,6 +1,6 @@
 // Budget de triangles : chaque unité et chaque bâtiment, construits comme en jeu (taille, trappes), dans leur
 // configuration de base, restent sous les plafonds de près et de loin (models/budget.ts, docs/spec/rendu.md).
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, afterAll } from "vitest";
 import { readFileSync } from "node:fs";
 import { Sim } from "../../shared/src/sim.ts";
 import { RECEIVER_CLASSES, type GameData } from "../../shared/src/data.ts";
@@ -8,6 +8,12 @@ import { buildingSize, buildModel, unitSize, withHatches } from "../src/models/g
 import { baseTriangles, buildingBudget, hatchCount, TRI_BUDGET, unitBudget } from "../src/models/budget.ts";
 import { UNIT_MODELS } from "../../../assets/models/units.ts";
 import { BUILDING_MODELS } from "../../../assets/models/buildings.ts";
+import { loadScultaFromDisk } from "../../../tools/sculta-disk.ts";
+import { clearSculta } from "../src/models/sculta.ts";
+
+// modèles Sculta exportés (npm run sculta) : comptés à la place de leurs pièces, comme en jeu
+loadScultaFromDisk();
+afterAll(() => clearSculta());
 
 const data = JSON.parse((await Sim.load(readFileSync(new URL("../public/sim.wasm", import.meta.url)))).dataJson()) as GameData;
 
@@ -22,6 +28,8 @@ describe("budget de triangles", () => {
     expect(unitBudget(1.62, true)).toEqual([10000, 2600]);
     expect(buildingBudget(2, 8)).toEqual([8000 + 8 * 96, 2000 + 8 * 24]);
     expect(buildingBudget(3)).toEqual([14000, 3800]);
+    // artefacts des Anciens : rares et immobiles, plafond propre
+    expect(buildingBudget(12, 0, "art_ver")).toEqual([60000, 15000]);
   });
 
   it("chaque unité, à sa taille en jeu, reste sous son plafond de près et de loin", () => {
@@ -45,7 +53,7 @@ describe("budget de triangles", () => {
       const hatched = RECEIVER_CLASSES.has(def.cls) && def.w === def.h && def.w > 1;
       const b = hatched ? withHatches(buildModel(m, buildingSize(def.w)), def.w) : buildModel(m, buildingSize(def.w));
       const [hi, lo] = baseTriangles(b);
-      const [bh, bl] = buildingBudget(def.w, hatched ? hatchCount(b, def.w) : 0);
+      const [bh, bl] = buildingBudget(def.w, hatched ? hatchCount(b, def.w) : 0, key);
       if (hi > bh || lo > bl) over.push(`${key} : ${hi} / ${lo} pour ${bh} / ${bl}`);
     }
     expect(over).toEqual([]);

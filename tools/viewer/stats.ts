@@ -13,6 +13,10 @@ import { BUILDING_MODELS } from "../../assets/models/buildings.ts";
 import { ITEM_MODELS } from "../../assets/models/items.ts";
 import { DECOR_MODELS } from "../../assets/models/decor.ts";
 import type { Model } from "../../assets/models/types.ts";
+import { loadScultaFromDisk } from "../sculta-disk.ts";
+
+// modèles Sculta exportés (npm run sculta) : comptés à la place de leurs pièces
+loadScultaFromDisk();
 
 const set = process.argv[2] ?? "units";
 const only = process.argv[3]?.split(",");
@@ -38,7 +42,7 @@ for (const [key, m] of Object.entries(models)) {
   let budget = "";
   if (u || def) {
     const [bh, bl] = baseTriangles(b);
-    const [ch, cl] = u ? unitBudget(size, u.commander) : buildingBudget(def!.w, hatched ? hatchCount(b, def!.w) : 0);
+    const [ch, cl] = u ? unitBudget(size, u.commander) : buildingBudget(def!.w, hatched ? hatchCount(b, def!.w) : 0, key);
     const part = Math.max(bh / ch, bl / cl);
     baseTri += bh;
     baseLo += bl;

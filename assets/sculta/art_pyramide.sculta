@@ -1,0 +1,91 @@
+# Pyramide-astroport (8 × 8). Description du jeu : « Pyramide de pierre tronquée, dont le sommet servait d'aire de
+# pose. »
+# Référence assumée : la pyramide d'Abydos du film Stargate, où se pose le vaisseau : pyramide à degrés aux parements
+# lisses, sommet tronqué portant une aire de pose circulaire, grand portail trapézoïdal sur la face avant, obélisques,
+# hiéroglyphes, sable du désert ; au centre de l'aire, les anneaux empilés du téléporteur à anneaux. Proportions,
+# signes et motifs propres au jeu (pas de copie des symboles du film).
+# Pièces : socle de dalles ; quatre gradins à parement incliné lisse, corniches et lignes d'assises ; frises de
+# hiéroglyphes en relief sur chaque gradin et disque ailé doré au dernier gradin de chaque face ; pylône d'entrée
+# trapézoïdal (cadre doré, fond sombre, colonnes de signes, corniche) au-dessus d'un escalier, deux grands obélisques
+# à pyramidion doré qui l'encadrent ; au sommet, dalle et aire de pose polie à motifs concentriques (bordure dorée,
+# cercle lumineux, rayons gravés, feux ambre), quatre petits obélisques aux angles, puits lumineux et cinq anneaux de
+# transport empilés ; dunes de sable au pied.
+
+ZS = 0.15        # dessus du socle
+TH = 1.12        # hauteur d'un gradin
+TI = 0.4         # retrait du parement sur un gradin (puis 0,1 de terrasse)
+TA = atan(TI / TH) * 180 / pi   # inclinaison du parement depuis la verticale
+ZH = ZS + 4 * TH # dessus du dernier gradin (4,63)
+R2 = sqrt(2)
+def bk(k) = 3.4 - 0.5 * k          # demi-côté au pied du gradin k
+def zk(k) = ZS + k * TH            # pied du gradin k
+def or_(m) = m | mat("copper", color=(0.78, 0.6, 0.3), metallic=0.8, roughness=0.32)
+# pose une pièce dessinée face à -y (plan xz) sur le parement du gradin k, à la hauteur relative f, en x, sur la face j
+def parement(m, k, f, x, j) = m | rot(-TA, 0, 0) | move(x, -(bk(k) - TI * f) - 0.012, zk(k) + TH * f) | rot(0, 0, 90 * j)
+
+# --- socle de dalles ---
+_js = [box(0.035, 8.0, 0.06, at=(x, 0, ZS)) for x in [-2.6, -1.3, 0, 1.3, 2.6]] + [box(8.0, 0.035, 0.06, at=(0, y, ZS)) for y in [-2.6, -1.3, 0, 1.3, 2.6]]
+socle = beton(box(7.75, 7.75, ZS, z0=0) | bevel(top_rim, 0.04) | cut(_js))
+
+# --- quatre gradins à parement lisse, corniches et lignes d'assises ---
+gradins = pierre([cone(bk(k) * R2, (bk(k) - TI) * R2, TH + 0.02, segs=4, z0=zk(k) - 0.01) | rot(0, 0, 45) for k in range(4)])
+_assises = [cone((bk(k) - TI * f + 0.03) * R2, (bk(k) - TI * (f + 0.05) + 0.03) * R2, TH * 0.05, segs=4, z0=zk(k) + TH * f) | rot(0, 0, 45) for (k, f) in [(floor(i / 2), 0.12 + 0.72 * (i % 2)) for i in range(8)]]
+corniches = beton([box(2 * (bk(k) - TI) + 0.12, 2 * (bk(k) - TI) + 0.12, 0.1, z0=zk(k + 1) - 0.06) | bevel(top_rim, 0.025) for k in range(4)] + _assises)
+
+# --- hiéroglyphes en relief : deux frises par gradin et par face, de part et d'autre d'un disque ailé ---
+NH = 9
+# (sans macro : le nombre d'appels de macro est limité)
+_hiero_a = [box(0.06 + 0.1 * rand(n, 1), 0.07, 0.08 + 0.1 * rand(n, 2)) | rot(-TA, 0, 0) | move(sg * (0.82 + (ii + 0.5) * (3.4 - 0.5 * k - TI * 0.36 - 1.32) / NH), -(3.4 - 0.5 * k - TI * 0.36) - 0.012, ZS + k * TH + TH * 0.36 + 0.04 * (rand(n, 3) - 0.5)) | rot(0, 0, 90 * j) for (n, j, k, sg, ii) in [(n + 0, n % 4, floor(n / 4) % 4, (floor(n / 16) % 2) * 2 - 1, floor(n / 32)) for n in range(floor(D) * 32 * NH)]]
+_hiero_b = [box(0.06 + 0.1 * rand(n, 1), 0.07, 0.08 + 0.1 * rand(n, 2)) | rot(-TA, 0, 0) | move(sg * (0.82 + (ii + 0.5) * (3.4 - 0.5 * k - TI * 0.66 - 1.32) / NH), -(3.4 - 0.5 * k - TI * 0.66) - 0.012, ZS + k * TH + TH * 0.66 + 0.04 * (rand(n, 3) - 0.5)) | rot(0, 0, 90 * j) for (n, j, k, sg, ii) in [(n + 1000, n % 4, floor(n / 4) % 4, (floor(n / 16) % 2) * 2 - 1, floor(n / 32)) for n in range(floor(D) * 32 * NH)]]
+# cartouches dorés aux deux bouts des frises, avec un signe sombre en relief dessus
+_cart = extrude2d(ell(0.14, 0.24, seg(16)), -0.04, 0.04) | rot(90, 0, 0)
+_cartouches = [parement(_cart, k, 0.5, sg * (bk(k) - TI * 0.5 - 0.3), j) for (j, k, sg) in [(n % 4, floor(n / 4) % 4, (floor(n / 16) % 2) * 2 - 1) for n in range(32)]]
+_signes = [parement(box(0.07, 0.15, 0.24), k, 0.5, sg * (bk(k) - TI * 0.5 - 0.3), j) for (j, k, sg) in [(n % 4, floor(n / 4) % 4, (floor(n / 16) % 2) * 2 - 1) for n in range(32)]]
+# disque ailé au milieu de chaque gradin (sauf derrière le pylône)
+_disque = [cyl(0.19, 0.08, segs=seg(20), axis=y), box(0.4, 0.09, 0.12, at=(-0.4, 0, 0.05)) | rot(0, 12, 0), box(0.4, 0.09, 0.12, at=(0.4, 0, 0.05)) | rot(0, -12, 0), box(0.3, 0.09, 0.1, at=(-0.38, 0, -0.07)) | rot(0, 8, 0), box(0.3, 0.09, 0.1, at=(0.38, 0, -0.07)) | rot(0, -8, 0)]
+_disques = [parement(_disque, k, 0.5, 0, j) for (j, k) in [(0, 3), (1, 3), (2, 3), (3, 3), (0, 2), (1, 2), (2, 2), (3, 2), (1, 1), (2, 1), (3, 1), (1, 0), (2, 0), (3, 0)]]
+
+# --- pylône d'entrée trapézoïdal sur la face avant (-y), escalier, obélisques ---
+_ouv = [(-0.72, 0.75), (0.72, 0.75), (0.48, 2.35), (-0.48, 2.35)]
+pylone = pierre(extrude2d([(-1.5, ZS - 0.01), (1.5, ZS - 0.01), (1.15, 2.95), (-1.15, 2.95)], 1.6, 3.05) | rot(90, 0, 0) | bevel(sharp, 0.03) | cut(extrude2d(_ouv, 2.15, 3.3) | rot(90, 0, 0)))
+corniche_p = beton([extrude2d([(-1.25, 2.9), (1.25, 2.9), (1.42, 3.06), (1.42, 3.16), (-1.42, 3.16), (-1.42, 3.06)], 1.6, 3.17) | rot(90, 0, 0) | bevel(sharp, 0.02), tube([(-1.5, -3.07, ZS), (-1.15, -3.07, 2.9), (1.15, -3.07, 2.9), (1.5, -3.07, ZS)], r=0.05)])
+_cadre = [extrude2d([(-0.92, 0.62), (0.92, 0.62), (0.64, 2.55), (-0.64, 2.55)], 3.02, 3.11, holes=[_ouv]) | rot(90, 0, 0), box(1.95, 0.1, 0.13, at=(0, -3.08, 2.7)) | bevel(sharp, 0.02)]
+# colonnes de signes de part et d'autre du cadre
+_colonnes = [box(0.07 + 0.08 * rand(i, 21), 0.06, 0.08 + 0.06 * rand(i, 22), at=(sg * (1.17 - 0.012 * floor(i / 2)), -3.06, 0.55 + 0.21 * floor(i / 2))) for (i, sg) in [(i, (i % 2) * 2 - 1) for i in range(floor(D) * 22)]]
+# escalier de quatre marches jusqu'au seuil, deux murets en rampe
+marches = pierre([box(1.6, 0.9 - 0.2 * k, 0.15 * (k + 1) + 0.01, z0=ZS - 0.01, at=(0, (-3.85 + 0.2 * k - 2.95) / 2, 0)) for k in range(4)])
+nez = beton([box(1.64, 0.06, 0.04, at=(0, -3.85 + 0.2 * k + 0.03, ZS + 0.15 * (k + 1) - 0.01)) for k in range(4)])
+murets = pierre([extrude2d([(-3.88, ZS - 0.01), (-3.0, ZS - 0.01), (-3.0, 1.0), (-3.3, 1.0), (-3.88, 0.42)], x - 0.1, x + 0.1) | rot(90, 0, 90) | bevel(sharp, 0.02) for x in [-0.9, 0.9]])
+# grands obélisques qui encadrent l'escalier, signes gravés sur leurs quatre faces
+def obelisque(x, y, s) = [box(0.56 * s, 0.56 * s, 0.24 * s, z0=ZS - 0.01) | bevel(top_rim, 0.03), cone(0.19 * s * R2, 0.12 * s * R2, 2.1 * s, segs=4, z0=ZS + 0.22 * s) | rot(0, 0, 45)] | move(x, y, 0)
+obelisques = pierre([obelisque(-1.42, -3.52, 1.0), obelisque(1.42, -3.52, 1.0)])
+_signes_ob = [box(0.06 + 0.08 * rand(i, 31), 0.05, 0.07 + 0.05 * rand(i, 32)) | move(0, -(0.19 - 0.07 * (0.55 + 0.2 * (i % 8)) / 2.1) - 0.005, ZS + 0.22 + 0.55 + 0.2 * (i % 8)) | rot(0, 0, 90 * (floor(i / 8) % 4)) | move(1.42 * ((floor(i / 32) % 2) * 2 - 1), -3.52, 0) for i in range(floor(D) * 64)]
+pyramidions = or_([cone(0.125 * R2, 0.0, 0.24, segs=4, z0=ZS + 2.3) | rot(0, 0, 45) | move(x, -3.52, 0) for x in [-1.42, 1.42]] + [cone(0.125 * 0.45 * R2, 0.0, 0.14, segs=4, z0=ZH + 1.12) | rot(0, 0, 45) | move(x, y, 0) for (x, y) in [(1.3, 1.3), (-1.3, 1.3), (1.3, -1.3), (-1.3, -1.3)]])
+
+# --- sommet : dalle, aire de pose à motifs concentriques, petits obélisques, anneaux de transport ---
+dalle = beton(box(3.24, 3.24, 0.12, z0=ZH - 0.02) | bevel(top_rim, 0.03))
+aire = coque(revolve([(0, ZH + 0.06), (1.44, ZH + 0.06), (1.44, ZH + 0.15), (1.36, ZH + 0.17), (1.04, ZH + 0.17), (1.04, ZH + 0.14), (0.68, ZH + 0.14), (0.68, ZH + 0.12), (0, ZH + 0.12)], segs=seg(96)))
+_bordure = [revolve([(1.35, ZH + 0.15), (1.5, ZH + 0.15), (1.5, ZH + 0.23), (1.35, ZH + 0.23), (1.35, ZH + 0.15)], segs=seg(96)), revolve([(0.6, ZH + 0.1), (0.7, ZH + 0.1), (0.7, ZH + 0.19), (0.6, ZH + 0.19), (0.6, ZH + 0.1)], segs=seg(64))]
+petits_obelisques = pierre([obelisque(x, y, 0.45) | move(0, 0, ZH - ZS + 0.09) for (x, y) in [(1.3, 1.3), (-1.3, 1.3), (1.3, -1.3), (-1.3, -1.3)]])
+# cinq anneaux empilés, flottant au-dessus du puits
+_anneaux = ([revolve([(0.42, 0), (0.58, 0), (0.6, 0.03), (0.6, 0.09), (0.58, 0.12), (0.42, 0.12), (0.4, 0.09), (0.4, 0.03), (0.42, 0)], segs=seg(64)) | move(0, 0, ZH + 0.3 + 0.21 * k) for k in range(5)])
+_crans = [box(0.06, 0.07, 0.07) | move(0, -0.6, ZH + 0.36 + 0.21 * k) | rot(0, 0, a + 22.5 * (k % 2)) for (k, a) in [(floor(i / 8), (i % 8) * 45) for i in range(floor(D) * 40)]]
+_rayons = [box(0.035, 0.3, 0.03, at=(0, -1.19, ZH + 0.175)) | rot(0, 0, i * 22.5 + 11.25) for i in range(16)]
+_cercle = revolve([(0.8, ZH + 0.13), (0.84, ZH + 0.13), (0.84, ZH + 0.155), (0.8, ZH + 0.155), (0.8, ZH + 0.13)], segs=seg(96))
+# parties sombres : fond du portail (profond), hiéroglyphes, signes, crans des anneaux, rayons et cercle gravés
+gravures = sombre([extrude2d([(-0.66, 0.76), (0.66, 0.76), (0.45, 2.3), (-0.45, 2.3)], 1.7, 2.25) | rot(90, 0, 0), _cercle] + _colonnes + _signes_ob + _crans + [union(_signes + _hiero_a), union(_rayons + _hiero_b)])
+# lueurs : anneaux, fond du puits, cercle de l'aire, flèches de guidage
+_fleche = extrude2d([(-0.13, 0.0), (-0.05, 0.0), (0, -0.07), (0.05, 0.0), (0.13, 0.0), (0, -0.16)], ZH + 0.15, ZH + 0.2)
+lueurs = lueur([torus(0.405, 0.025, segs=seg(48), rings=4) | move(0, 0, ZH + 0.36 + 0.21 * k) for k in range(5)] + [cyl(0.6, 0.06, segs=seg(48), z0=ZH + 0.1), revolve([(0.88, ZH + 0.13), (0.95, ZH + 0.13), (0.95, ZH + 0.19), (0.88, ZH + 0.19), (0.88, ZH + 0.13)], segs=seg(96))] + [_fleche | move(0, -1.12 + 0.2 * r, 0) | rot(0, 0, a) for (a, r) in [(floor(i / 2) * 90, i % 2) for i in range(8)]])
+feux = ambre([cyl(0.045, 0.06, segs=seg(8), z0=ZH + 0.21) | move(1.425 * cos(i * pi / 6), 1.425 * sin(i * pi / 6), 0) for i in range(12)])
+
+# dorures : bordure de l'aire, anneaux, cadre du portail, cartouches, disques ailés (celui du pylône compris)
+_disque_p = _disque | scale(1.25, 1, 1.25) | move(0, -3.21, 3.06)
+dorures = or_(_bordure + _anneaux + _cadre + _cartouches + _disques + [_disque_p])
+# toit du pylône : attique en retrait
+attique = pierre(box(2.3, 1.2, 0.16, z0=3.14, at=(0, -2.3, 0)) | bevel(top_rim, 0.03))
+
+# --- sable amoncelé au pied ---
+def dune(x, y, r, h, sx, a) = revolve([(r, 0), (r * 0.82, h * 0.42), (r * 0.48, h * 0.86), (0, h)], segs=seg(24)) | scale(sx, 1, 1) | rot(0, 0, a) | move(x, y, 0)
+dunes = sable([dune(-3.3, 3.2, 0.7, 0.6, 1.0, 0), dune(3.35, 3.0, 0.62, 0.5, 1.0, 0), dune(3.45, -0.6, 0.52, 0.45, 2.8, 90), dune(-3.45, 0.5, 0.52, 0.55, 3.2, 90), dune(0.6, 3.45, 0.5, 0.45, 3.6, 0), dune(3.3, -3.25, 0.6, 0.4, 1.0, 0), dune(-2.6, -3.42, 0.45, 0.36, 2.0, 0)])
+eboulis = pierre([box(0.4, 0.32, 0.28) | bevel(sharp, 0.03) | rot(7, 11, 37) | move(2.6, -3.55, 0.28), box(0.32, 0.28, 0.22) | bevel(sharp, 0.03) | rot(20, 5, 70) | move(-3.55, -2.3, 0.26), box(0.3, 0.24, 0.2) | bevel(sharp, 0.03) | rot(3, 15, 20) | move(-3.0, 3.62, 0.3)])

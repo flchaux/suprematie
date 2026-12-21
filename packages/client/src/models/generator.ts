@@ -865,8 +865,21 @@ function hasDetail(parts: Part[], depth = 0): boolean {
  * Modèles déjà construits (par description) : le rendu des entités, les fantômes de pose et les
  * vignettes reprennent les mêmes géométries, qu'il ne faut pas modifier (les cloner avant).
  */
-const builtCache = new WeakMap<Model, BuiltModel>();
-const sizedCache = new WeakMap<Model, Map<number, BuiltModel>>();
+let builtCache = new WeakMap<Model, BuiltModel>();
+let sizedCache = new WeakMap<Model, Map<number, BuiltModel>>();
+
+/**
+ * Modèles qui ne viennent pas de leurs pièces : un modèle à clé `sculta` est pris dans son fichier exporté par Sculta
+ * (models/sculta.ts) quand celui-ci est chargé ; sinon (fichier absent, chargement en échec, outil de test) le
+ * générateur le construit d'après ses pièces, qui servent de repli. `null` : aucun modèle externe.
+ */
+let externalBuild: ((model: Model) => BuiltModel | null) | null = null;
+export function setExternalBuilder(fn: ((model: Model) => BuiltModel | null) | null): void {
+  externalBuild = fn;
+  // les modèles déjà construits d'après leurs pièces seront refaits
+  builtCache = new WeakMap();
+  sizedCache = new WeakMap();
+}
 
 /**
  * Taille en jeu (cases, plus grande dimension au sol) à partir de laquelle une unité est construite plus finement :
@@ -880,7 +893,7 @@ export const BIG_UNIT = 1.4;
  * visible compte pour les collisions) ; le tripode, dont seuls les pieds touchent le sol ; la Cité des Anciens, dont la
  * taille est celle de son cœur seul (2 unités de modèle, 5 cases ; 2,5 avant le 20 décembre 2026) : ses dalles de croissance, qui ne comptent pas
  * dans la taille du modèle, s'étendent au-delà et passent au-dessus de ce qui l'entoure ; leur collecteur, petite
- * soucoupe au rayon de collision large.
+ * machine d'extraction au rayon de collision large.
  */
 const LOOK_SCALE: Record<string, number> = { chasm_worm: 2.2, tripod: 1.6, cite: 0.72, cite_vol: 0.72, l_collector: 0.55 };
 
@@ -910,6 +923,10 @@ export function footprintWidth(model: Model): number {
  * à partir de `BIG_UNIT`, le modèle est construit plus finement de près.
  */
 export function buildModel(model: Model, size = 0): BuiltModel {
+  if (model.sculta && externalBuild) {
+    const ext = externalBuild(model);
+    if (ext) return ext;
+  }
   if (size >= BIG_UNIT) {
     let m = sizedCache.get(model);
     if (!m) sizedCache.set(model, (m = new Map()));

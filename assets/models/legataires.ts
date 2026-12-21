@@ -538,25 +538,77 @@ const cite: Model = {
   ],
 };
 
+/**
+ * Collecteur : une machine d'extraction volante, pas une soucoupe. Au centre, la soute, un caisson hexagonal vitré
+ * dont les jauges lumineuses montrent la charge ; dessous, la tête d'extraction : entonnoir, foreuse à spires et trois
+ * pinces articulées qui se referment sur le gisement ; dessus, l'émetteur du faisceau vers la Cité, une lentille sur
+ * fourche ; autour, trois nacelles d'antigravité sur bras, chacune avec sa jambe repliable et son patin.
+ * Nacelles à 0°, 120° et 240° (l'une vers l'avant), pinces entre elles.
+ */
 const collecteur: Model = {
   skin: "legat",
   parts: [
-    // soucoupe : coque claire nervurée, dôme de verre, couronne du joueur
-    { shape: "lathe", sides: 32, pos: [0, 0.5, 0], color: "light", profile: [[0, -0.18], [0.3, -0.17], [0.55, -0.13], [0.8, -0.07], [0.95, -0.03], [1.0, 0.02], [0.97, 0.06], [0.82, 0.12], [0.6, 0.17], [0.4, 0.2], [0, 0.22]] },
-    { shape: "sphere", radius: 0.32, detail: 2, pos: [0, 0.7, 0], scale: [1, 0.55, 1], color: "vitre" },
-    { shape: "torus", sides: 32, radius: 0.33, tube: 0.02, pos: [0, 0.71, 0], color: "steel" },
-    { shape: "torus", sides: 32, radius: 0.97, tube: 0.03, pos: [0, 0.52, 0], color: "faction" },
-    { shape: "torus", sides: 32, radius: 0.72, tube: 0.012, pos: [0, 0.63, 0], color: "glow" },
-    // hublots lumineux sur le rebord
-    { shape: "box", size: [0.1, 0.03, 0.02], pos: [0, 0.54, 0.99], color: "glow", fine: true, repeat: { count: 16, turn: 22.5 } },
-    // émetteur du faisceau sous la coque, et trois disques d'antigravité
-    { shape: "lathe", sides: 16, pos: [0, 0.32, 0], color: "steel", profile: [[0.3, 0], [0.24, -0.1], [0.14, -0.18], [0.08, -0.26], [0, -0.27]] },
-    { shape: "cylinder", sides: 16, radius: 0.08, height: 0.04, pos: [0, 0.05, 0], color: "glow" },
-    { shape: "torus", sides: 24, radius: 0.55, tube: 0.02, pos: [0, 0.33, 0], color: "glow" },
-    { shape: "cylinder", sides: 12, radius: 0.16, height: 0.06, pos: [0, 0.33, 0.66], color: "steel", repeat: { count: 3, turn: 120, start: 60 } },
-    { shape: "cylinder", sides: 12, radius: 0.12, height: 0.02, pos: [0, 0.3, 0.66], color: "glow", repeat: { count: 3, turn: 120, start: 60 } },
-    // trois ailettes de capteurs sur le dessus
-    autour({ shape: "wedge", size: [0.04, 0.16, 0.3], pos: [0, 0.7, 0.62], rot: [0, 180, 0], color: "steel" }, 3, 0),
+    // soute : caisson hexagonal (sommet vers +z), nervures aux arêtes, vitres et jauges de charge sur les six faces
+    { shape: "cylinder", sides: 6, radius: 0.42, height: 0.5, pos: [0, 0.8, 0], bevel: 0.03, color: "light" },
+    { shape: "box", size: [0.045, 0.52, 0.045], pos: [0, 0.8, 0.42], color: "steel", repeat: { count: 6, turn: 60 } },
+    { shape: "box", size: [0.24, 0.3, 0.02], pos: [0, 0.83, 0.362], color: "steel", repeat: { count: 6, turn: 60, start: 30 } },
+    { shape: "box", size: [0.2, 0.26, 0.02], pos: [0, 0.83, 0.37], color: "vitre", repeat: { count: 6, turn: 60, start: 30 } },
+    { shape: "box", size: [0.17, 0.05, 0.012], pos: [0, 0.73, 0.381], color: "glow", repeat: { count: 6, turn: 60, start: 30 } },
+    { shape: "box", size: [0.17, 0.012, 0.01], pos: [0, 0.79, 0.381], color: "glow", fine: true, repeat: { count: 6, turn: 60, start: 30 } },
+    { shape: "cylinder", sides: 6, radius: 0.44, height: 0.045, pos: [0, 1.02, 0], color: "faction" },
+    { shape: "torus", sides: 6, radius: 0.44, tube: 0.009, pos: [0, 0.6, 0], rot: [0, 30, 0], color: "glow", fine: true },
+    // toit en pointe de diamant, trappe et antenne
+    { shape: "cylinder", sides: 6, radius: 0.41, radiusTop: 0.24, height: 0.12, pos: [0, 1.105, 0], color: "light" },
+    { shape: "cylinder", sides: 6, radius: 0.2, height: 0.03, pos: [0, 1.18, 0], rot: [0, 30, 0], color: "steel" },
+    { shape: "box", size: [0.12, 0.01, 0.025], pos: [0, 1.17, 0.27], rot: [-17, 0, 0], color: "glow", fine: true, repeat: { count: 3, turn: 120, start: 60 } },
+    { shape: "cylinder", sides: 6, radius: 0.01, height: 0.32, pos: [0.12, 1.33, -0.14], color: "steel", fine: true },
+    { shape: "sphere", radius: 0.022, detail: 1, pos: [0.12, 1.5, -0.14], color: "glow", fine: true },
+    // émetteur du faisceau : mât, fourche, lentille tournée vers le haut et l'avant, foyer lumineux
+    { shape: "cylinder", sides: 6, radius: 0.07, radiusTop: 0.05, height: 0.16, pos: [0, 1.27, 0], color: "steel" },
+    { shape: "torus", sides: 12, radius: 0.075, tube: 0.012, pos: [0, 1.25, 0], color: "glow", fine: true },
+    { shape: "box", size: [0.3, 0.04, 0.07], pos: [0, 1.36, 0], bevel: 0.01, color: "light" },
+    { shape: "box", size: [0.035, 0.2, 0.06], pos: [0.135, 1.45, 0], color: "light", mirror: true },
+    { shape: "cylinder", sides: 8, radius: 0.035, height: 0.05, pos: [0.115, 1.5, 0], rot: [0, 0, 90], color: "steel", fine: true, mirror: true },
+    { shape: "cylinder", sides: 12, radius: 0.1, height: 0.05, pos: [0, 1.5, 0], rot: [55, 0, 0], color: "steel" },
+    { shape: "torus", sides: 12, radius: 0.1, tube: 0.014, tubeSides: 6, pos: [0, 1.5, 0], rot: [55, 0, 0], color: "faction" },
+    { shape: "cylinder", sides: 12, radius: 0.075, height: 0.02, pos: [0, 1.52, 0.015], rot: [55, 0, 0], color: "glow" },
+    { shape: "cone", sides: 6, radius: 0.03, height: 0.12, pos: [0, 1.57, 0.06], rot: [55, 0, 0], color: "glow" },
+    // tête d'extraction : collet, entonnoir, anneau de champ, foreuse à spires
+    { shape: "cylinder", sides: 6, radius: 0.34, radiusTop: 0.42, height: 0.08, pos: [0, 0.51, 0], color: "steel" },
+    { shape: "lathe", sides: 12, pos: [0, 0.26, 0], color: "light", fine: true, profile: [[0.1, 0], [0.13, 0.03], [0.24, 0.13], [0.3, 0.2], [0.33, 0.21]] },
+    { shape: "torus", sides: 12, radius: 0.12, tube: 0.016, pos: [0, 0.27, 0], color: "glow", fine: true },
+    { shape: "cylinder", sides: 8, radius: 0.045, height: 0.28, pos: [0, 0.18, 0], color: "dark", fine: true },
+    { shape: "gear", radius: 0.17, height: 0.025, count: 6, tooth: 0.05, pos: [0, 0.23, 0], color: "steel", fine: true },
+    { shape: "gear", radius: 0.135, height: 0.025, count: 6, tooth: 0.045, pos: [0, 0.165, 0], rot: [0, 20, 0], color: "steel", fine: true },
+    { shape: "gear", radius: 0.1, height: 0.025, count: 6, tooth: 0.035, pos: [0, 0.1, 0], rot: [0, 40, 0], color: "steel", fine: true },
+    { shape: "cone", sides: 6, radius: 0.06, height: 0.13, pos: [0, 0.02, 0], rot: [180, 0, 0], color: "steel" },
+    // trois pinces articulées, entre les nacelles : charnière sous le collet, bras qui s'écarte, coude, doigt qui se
+    // referme vers la foreuse avec sa griffe lumineuse, vérin
+    ...[
+      { shape: "cylinder", sides: 8, radius: 0.04, height: 0.12, pos: [0, 0.5, 0.36], rot: [0, 0, 90], color: "steel", fine: true },
+      { shape: "box", size: [0.075, 0.055, 0.34], pos: [0, 0.43, 0.51], rot: [25, 0, 0], bevel: 0.012, color: "light" },
+      { shape: "box", size: [0.077, 0.014, 0.2], pos: [0, 0.462, 0.52], rot: [25, 0, 0], color: "faction" },
+      { shape: "cylinder", sides: 8, radius: 0.04, height: 0.11, pos: [0, 0.36, 0.66], rot: [0, 0, 90], color: "steel", fine: true },
+      { shape: "box", size: [0.06, 0.045, 0.44], pos: [0, 0.2, 0.51], rot: [133, 0, 0], bevel: 0.01, color: "light" },
+      { shape: "wedge", size: [0.06, 0.05, 0.1], pos: [0, 0.12, 0.43], rot: [133, 0, 0], color: "steel", fine: true },
+      { shape: "cone", sides: 6, radius: 0.03, height: 0.08, pos: [0, 0.066, 0.384], rot: [-137, 0, 0], color: "glow" },
+      { shape: "cylinder", sides: 6, radius: 0.014, height: 0.34, pos: [0, 0.5, 0.42], rot: [116, 0, 0], color: "steel", fine: true },
+    ].map((p): Part => ({ ...(p as Part), repeat: { count: 3, turn: 120, start: 60 } })),
+    // trois nacelles d'antigravité sur bras, et leurs jambes à genou et patin
+    ...[
+      { shape: "box", size: [0.08, 0.06, 0.26], pos: [0, 0.86, 0.5], bevel: 0.015, color: "steel" },
+      { shape: "box", size: [0.035, 0.035, 0.24], pos: [0, 0.68, 0.5], rot: [-25, 0, 0], color: "steel", fine: true },
+      { shape: "cylinder", sides: 6, radius: 0.13, height: 0.3, pos: [0, 0.8, 0.72], color: "light" },
+      { shape: "cylinder", sides: 6, radius: 0.136, height: 0.035, pos: [0, 0.89, 0.72], color: "faction" },
+      { shape: "cylinder", sides: 6, radius: 0.13, radiusTop: 0.05, height: 0.08, pos: [0, 0.99, 0.72], color: "steel" },
+      { shape: "cylinder", sides: 6, radius: 0.1, height: 0.025, pos: [0, 0.64, 0.72], color: "glow" },
+      { shape: "torus", sides: 6, radius: 0.12, tube: 0.008, pos: [0, 0.72, 0.72], color: "glow", fine: true },
+      { shape: "box", size: [0.055, 0.05, 0.33], pos: [0, 0.52, 0.83], rot: [57, 0, 0], color: "steel" },
+      { shape: "cylinder", sides: 8, radius: 0.038, height: 0.08, pos: [0, 0.38, 0.92], rot: [0, 0, 90], color: "light", fine: true },
+      { shape: "box", size: [0.045, 0.34, 0.045], pos: [0, 0.21, 0.935], rot: [-5, 0, 0], color: "steel" },
+      { shape: "cylinder", sides: 6, radius: 0.075, radiusTop: 0.06, height: 0.03, pos: [0, 0.015, 0.95], color: "light" },
+      { shape: "box", size: [0.05, 0.01, 0.012], pos: [0, 0.03, 1.0], color: "glow", fine: true },
+    ].map((p): Part => ({ ...(p as Part), repeat: { count: 3, turn: 120 } })),
   ],
 };
 

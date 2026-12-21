@@ -1,0 +1,115 @@
+# Marcheur géant renversé (10 × 4). Description du jeu : « Machine de guerre géante à quatre pattes, renversée sur le
+# flanc. »
+# Référence assumée : le marcheur impérial à quatre pattes (AT-AT, bataille de Hoth, Star Wars), dessiné avec ses propres
+# proportions. Signes distinctifs : corps en caisson allongé aux pans biseautés couvert de plaques, tête en coin au bout
+# d'un cou à soufflets, deux canons lourds sous le menton et deux canons légers sur les joues, quatre longues pattes
+# (logement de hanche, cuisse, genou articulé, tibia, cheville) à vérins et pieds en disques épais.
+# Épave : couché sur le flanc droit dans la neige, les pattes à l'horizontale vers l'avant (-y) ; les pattes du dessus
+# s'écartent et retombent, l'avant-droite a perdu son pied (moignon, câbles ; le pied gît plus loin) ; la tête,
+# tournée vers le sol, repose dans une congère ; une brèche fume sur le flanc. Neige accumulée contre le dos, le ventre
+# et sur le flanc ; un sillon soufflé dans la neige part d'un cratère fumant (terre noircie, braises ambre faibles).
+# Pièces : corps (caisson, plaques, brèche), cou, tête, canons, pattes (logements, cuisses, genoux, tibias, vérins,
+# pieds), neige, cratère, braises, débris.
+#
+# Le marcheur est décrit debout (z en haut, pattes vers le sol, tête vers +x), puis couché par couche() : son dos
+# regarde l'arrière (+y), ses pattes l'avant (-y), son flanc gauche (-y debout) devient le dessus.
+ZC = 3.3
+NPD = 4 + 3 * floor(D)
+def couche(m) = m | rot(-90, 0, 0) | move(-1.3, -2.1, 1.35)
+def lx(s) = loft(s) | rot(0, 90, 0)
+
+# ---- corps : caisson aux pans biseautés (section à huit pans, réduite aux deux bouts) ----
+def bsec(x, s) = (x, [(-(ZC + 0.5 * s), 1.0 * s), (-(ZC + 0.9 * s), 0.62 * s), (-(ZC + 0.9 * s), -0.62 * s), (-(ZC + 0.5 * s), -1.0 * s), (-(ZC - 0.62 * s), -1.0 * s), (-(ZC - 0.9 * s), -0.74 * s), (-(ZC - 0.9 * s), 0.74 * s), (-(ZC - 0.62 * s), 1.0 * s)])
+_caisse = lx([bsec(-2.78, 0.8), bsec(-2.55, 1.0), bsec(2.45, 1.0), bsec(2.75, 0.86)])
+# arête du dos et bourrelet du ventre
+_dos = box(4.6, 0.5, 0.12, at=(-0.1, 0, ZC + 0.93)) | bevel(top_rim, 0.04)
+_ventre = box(4.2, 1.0, 0.14, at=(-0.1, 0, ZC - 0.93)) | bevel(bottom_rim, 0.05) | cut([box(0.04, 1.2, 0.1, at=(-1.9 + 0.62 * i, 0, ZC - 1.0)) for i in range(7)])
+_plVentre = [box(3.4 / NPD, 0.3 + 0.12 * rand(i, 41), 0.04, at=(-1.62 + 4.34 / NPD * (i % NPD), (floor(i / NPD) * 2 - 1) * 0.28, ZC - 1.022)) for i in range(2 * NPD)] + [box(0.9, 0.36, 0.05, at=(0.4, 0, ZC - 1.01)) | bevel(vertical, 0.04)]
+# plaques des flancs (trois rangs), du dessus et des biseaux, jointures sombres
+NPX = 5 + 4 * floor(D)
+_plFl = [box(5.0 / NPX * (0.55 + 0.35 * rand(i, 1)), 0.05, 0.3 + 0.12 * rand(i, 2)) | move(-2.3 + (i % NPX) * 5.0 / NPX, (1 - 2 * floor(i / (NPX * 3))) * 1.027, ZC - 0.42 + floor(i / NPX) % 3 * 0.42) for i in range(NPX * 6)]
+_plDos = [box(4.4 / NPD, 0.3, 0.05, at=(-2.2 + (i % NPD) * 4.76 / NPD, (floor(i / NPD) * 2 - 1) * 0.43, ZC + 0.927)) for i in range(2 * NPD)]
+_plBis = [box(4.6, 0.32, 0.05) | rot(s * 47, 0, 0) | move(-0.1, s * 0.82, ZC + 0.71) for s in [-1, 1]] + [box(4.4, 0.24, 0.05) | rot(-s * 47, 0, 0) | move(-0.1, s * 0.88, ZC - 0.77) for s in [-1, 1]]
+_joints = [lx([bsec(x - 0.025, 1.012), bsec(x + 0.025, 1.012)]) for x in [-1.55, 0.0, 1.55]]
+# trappes, grilles et évents
+_trappes = [box(0.7, 0.06, 0.5, at=(0.6, s * 1.01, ZC + 0.05)) | bevel(vertical, 0.025) for s in [-1, 1]]
+_grilles = [box(0.05, 0.06, 0.32, at=(-2.0 + 0.1 * i, -1.025, ZC + 0.3)) for i in range(4 + 4 * floor(D))] + [box(0.06, 0.05, 0.3, at=(-0.9 + 0.12 * i, 1.025, ZC - 0.3)) for i in range(3 + 3 * floor(D))]
+_arriere = [box(0.08, 1.2, 0.9, at=(-2.79, 0, ZC + 0.05)) | bevel(vertical, 0.035), box(0.06, 0.5, 0.5, at=(-2.84, 0, ZC + 0.05))]
+# brèche sur le flanc gauche (le dessus une fois couché) : trou déchiqueté, intérieur noir, braise
+_trou = [box(0.6, 0.6, 0.45) | rot(0, 25, 10) | move(0.3, -1.0, ZC + 0.1), box(0.42, 0.6, 0.4) | rot(0, -30, -15) | move(0.62, -1.0, ZC + 0.3), box(0.36, 0.6, 0.34) | rot(0, 40, 20) | move(-0.02, -1.0, ZC - 0.1)]
+_fond = box(1.1, 0.08, 0.8, at=(0.3, -0.74, ZC + 0.1))
+_tole = [box(0.36, 0.04, 0.16) | rot(-35, 0, 20) | move(0.6, -1.1, ZC + 0.42), box(0.28, 0.04, 0.14) | rot(30, 0, -25) | move(-0.08, -1.1, ZC - 0.2)]
+_braiseB = box(0.26, 0.05, 0.16, at=(0.32, -0.8, ZC + 0.08))
+
+# ---- cou à soufflets et tête en coin, tournés vers le sol (pivot à la base du cou) ----
+ZH = ZC - 0.1
+def tete(m) = m | move(-2.7, 0, -ZH) | scale(1.22, 1.22, 1.22) | rot(0, 0, 26) | move(2.7, 0, ZH)
+_souf = [cyl(0.36, 0.07 + 0.08 * (1 - D), segs=seg(20), axis="x") | move(2.78 + 0.84 / (4 + 3 * floor(D)) * i, 0, ZH + 0.06) for i in range(4 + 3 * floor(D))]
+_cou = [cyl(0.29, 0.95, segs=seg(20), axis="x") | move(3.12, 0, ZH + 0.06), box(0.95, 0.18, 0.12, at=(3.12, 0, ZH + 0.38))]
+_tete = extrude2d([(3.5, ZH - 0.44), (4.35, ZH - 0.44), (4.78, ZH - 0.16), (4.92, ZH + 0.04), (4.72, ZH + 0.33), (4.1, ZH + 0.44), (3.5, ZH + 0.44)], -0.52, 0.52) | rot(90, 0, 0) | move(0, 0, 0) | intersect(extrude2d([(3.4, -0.56), (4.35, -0.56), (5.0, -0.33), (5.0, 0.33), (4.35, 0.56), (3.4, 0.56)], ZH - 0.6, ZH + 0.6)) | bevel(sharp, 0.025)
+_casque = [box(0.55, 0.7, 0.06, at=(3.95, 0, ZH + 0.46)) | bevel(top_rim, 0.03), box(0.35, 0.07, 0.3, at=(3.75, 0.56, ZH + 0.05)), box(0.35, 0.07, 0.3, at=(3.75, -0.56, ZH + 0.05))]
+_hublots = [box(0.05, 0.5, 0.05) | rot(0, -34, 0) | move(4.83, 0, ZH + 0.21), box(0.05, 0.16, 0.04) | rot(0, -34, 0) | move(4.86, 0.2, ZH + 0.18), box(0.05, 0.16, 0.04) | rot(0, -34, 0) | move(4.86, -0.2, ZH + 0.18)]
+# canons : deux lourds sous le menton, deux légers sur les joues
+_canons = [cyl(0.075, 0.95, segs=seg(12), axis="x") | move(4.75, y, ZH - 0.36) for y in [-0.2, 0.2]] + [cyl(0.105, 0.16, segs=seg(12), axis="x") | move(5.26, y, ZH - 0.36) for y in [-0.2, 0.2]] + [cyl(0.045, 0.8, segs=seg(10), axis="x") | move(4.6, y, ZH - 0.02) for y in [-0.5, 0.5]]
+_affuts = [box(0.42, 0.18, 0.16, at=(4.38, y, ZH - 0.36)) | bevel(vertical, 0.03) for y in [-0.2, 0.2]] + [box(0.4, 0.12, 0.13, at=(4.3, y, ZH - 0.02)) for y in [-0.53, 0.53]]
+
+# ---- une patte, hanche à l'origine, pied en bas (z = -2.85) ----
+_logement = [cyl(0.42, 0.4, segs=seg(28), axis="y"), cyl(0.3, 0.5, segs=seg(20), axis="y")]
+_cuisse = loft([(0.05, [(-0.24, -0.19), (0.24, -0.19), (0.29, 0), (0.24, 0.19), (-0.24, 0.19), (-0.29, 0)]), (-1.3, [(-0.04, -0.16), (0.34, -0.16), (0.39, 0), (0.34, 0.16), (-0.04, 0.16), (-0.09, 0)])])
+_genou = [cyl(0.29, 0.42, segs=seg(24), axis="y") | move(0.15, 0, -1.3), cyl(0.16, 0.5, segs=seg(16), axis="y") | move(0.15, 0, -1.3)]
+_tibia = loft([(-1.3, [(-0.03, -0.17), (0.33, -0.17), (0.38, 0), (0.33, 0.17), (-0.03, 0.17), (-0.08, 0)]), (-2.45, [(-0.08, -0.13), (0.18, -0.13), (0.23, 0), (0.18, 0.13), (-0.08, 0.13), (-0.13, 0)])])
+_plaques = [box(0.06, 0.28, 0.9) | rot(0, -6, 0) | move(0.31, 0, -0.62), box(0.06, 0.26, 0.85) | rot(0, 4, 0) | move(0.27, 0, -1.85)]
+_cheville = cyl(0.16, 0.32, segs=seg(16), axis="y") | move(0.05, 0, -2.45)
+_pied = [cyl(0.47, 0.2, segs=seg(28), z0=-2.85) | move(0.05, 0, 0), cone(0.47, 0.26, 0.14, segs=seg(28)) | move(0.05, 0, -2.58), cyl(0.2, 0.18, segs=seg(16), z0=-2.6) | move(0.05, 0, 0)]
+_orteils = [box(0.16, 0.1, 0.12) | move(0.42, 0, 0) | rot(0, 0, 90 * i) | move(0.05, 0, -2.79) for i in range(1 + 3 * floor(D))]
+_semelle = cyl(0.44, 0.05, segs=seg(28), z0=-2.88) | move(0.05, 0, 0)
+_verins = [tube([(-0.27, 0, -0.3), (-0.14, 0, -1.15)], r=0.045), tube([(-0.12, 0, -1.45), (-0.1, 0, -2.3)], r=0.04)] + [tube(bezier([(-0.1, (2 * k - 1) * 0.21, -0.2), (-0.34, (2 * k - 1) * 0.25, -0.8), (-0.06, (2 * k - 1) * 0.2, -1.5)], segs=seg(8)), r=0.022) for k in range(2 * floor(D))]
+_fourreaux = [tube([(-0.27, 0, -0.3), (-0.2, 0, -0.72)], r=0.07), tube([(-0.12, 0, -1.45), (-0.11, 0, -1.85)], r=0.065)]
+_bagues = [box(0.56, 0.42 - 0.03 * i, 0.04, at=(0.08 + 0.05 * i, 0, -0.55 - 0.4 * i - 0.4 * floor(i / 2))) for i in range(1 + 2 * floor(D))]
+# moignon de la patte avant gauche : la cheville arrachée, câbles qui pendent
+_moignon = [cyl(0.12, 0.14, segs=seg(10)) | move(0.06, 0, -2.5) | rot(0, 8, 0)]
+_cables = [tube([(0.05 + dx, dy, -2.4), (0.08 + dx, dy, -2.62), (0.0 + dx, dy + 0.05, -2.78)], r=0.022) for (dx, dy) in [(-0.06, 0.04), (0.04, -0.05), (0.08, 0.06)]]
+# quatre pattes : (x de la hanche, côté, écart avant/arrière, retombée) ; côté -1 = le dessus une fois couché
+def patte(m, xh, s, ay, ax) = m | rot(ax, ay, 0) | move(xh, s * 1.17, ZC - 0.45)
+_PAT = [(1.75, 1, -4, 0), (-1.75, 1, 5, 0), (-1.75, -1, 14, 34)]
+def quatre(m) = [patte(m, xh, s, ay, ax) for (xh, s, ay, ax) in _PAT]
+def avg(m) = patte(m, 1.75, -1, -16, 30)
+_pattes_coque = quatre([_cuisse, _tibia]) + [avg([_cuisse, _tibia])]
+_pattes_acier = quatre(_genou + [_cheville] + _verins) + [avg(_genou + _verins)]
+_pattes_sombre = quatre(_logement + _bagues + _fourreaux + _orteils) + [avg(_logement + _bagues + _fourreaux + _moignon)]
+_pattes_metal = quatre(_plaques + _pied) + [avg(_plaques)]
+_semelles = quatre([_semelle])
+
+# ---- le marcheur couché ----
+corps = couche(coque([_caisse | cut(_trou), _dos, _ventre]))
+plaques = couche(metal(_plFl + _plVentre + _plBis))
+plaques_dos = couche(acier(_plDos))
+jointures = couche(sombre(_joints + _trappes + _arriere))
+grilles = couche(noir(_grilles))
+breche = couche(union([noir(_fond), sombre(_tole)]))
+braise_corps = couche(ambre(_braiseB))
+cou = couche(tete(union([sombre(_souf), metal(_cou)])))
+tete_ = couche(tete(union([coque(_tete), metal(_casque), noir(_hublots)])))
+canons = couche(tete(union([acier(_canons), sombre(_affuts)])))
+pattes = couche(coque(_pattes_coque))
+pattes_acier = couche(acier(_pattes_acier))
+pattes_sombre = couche(sombre(_pattes_sombre))
+pieds = couche(metal(_pattes_metal))
+semelles = couche(noir(_semelles))
+cables = couche(noir(avg(_cables)))
+
+# ---- neige : nappe (manteau, congères contre le dos, le ventre, les pattes et la tête ; cratère ; sillon soufflé) ----
+NSX = max(28, round(84 * D))
+NSY = max(14, round(42 * D))
+_XS = [-5 + 10 * i / NSX for i in range(NSX + 1)]
+def rang(y) = [(x, y, (1 - pow(x / 5, 8)) * (1 - pow(y / 2.45, 8)) * (0.08 + 0.55 * pow(2.718, -(pow((x + 1.3) / 3.6, 2) + pow((y - 2.3) / 0.38, 2))) + 0.32 * pow(2.718, -(pow((x + 1.3) / 2.9, 2) + pow((y - 0.12) / 0.32, 2))) + 0.12 * pow(2.718, -(pow((x + 3.05) / 0.7, 2) + pow((y + 0.9) / 1.2, 2))) + 0.12 * pow(2.718, -(pow((x - 0.45) / 0.7, 2) + pow((y + 0.9) / 1.2, 2))) + 0.45 * pow(2.718, -(pow((x - 3.2) / 1.2, 2) + pow((y - 1.0) / 0.6, 2))) + 0.24 * pow(2.718, -pow((sqrt(pow(x - 2.8, 2) + pow(y + 1.2, 2)) - 0.74) / 0.24, 2)) - 0.3 * pow(2.718, -pow(sqrt(pow(x - 2.8, 2) + pow(y + 1.2, 2)) / 0.62, 2)) + (0.1 * pow(2.718, -pow((abs((x - 2.8) * 0.466 + (y + 1.2) * 0.885) - 0.4) / 0.14, 2)) - 0.18 * pow(2.718, -pow(((x - 2.8) * 0.466 + (y + 1.2) * 0.885) / 0.28, 2))) / (1 + pow(2.718, -10 * ((x - 2.8) * 0.885 - (y + 1.2) * 0.466 - 0.55))) / (1 + pow(2.718, 6 * ((x - 2.8) * 0.885 - (y + 1.2) * 0.466 - 2.3))) + 0.03 * sin(3 * x + 2 * y) * sin(2.3 * y - 1.7 * x)) - 0.04) for x in _XS]
+neige_sol = neige(sheet([rang(-2.45 + 4.9 * j / NSY) for j in range(NSY + 1)], t=0.07) | smooth(angle=70))
+# neige accumulée sur le flanc (le dessus), les logements de hanche et les pattes du dessus
+neige_dessus = neige([tas(0, 0, 0.5, 0.13) | scale(2.0, 0.85, 1) | move(-2.5, 1.35, 2.33), tas(0, 0, 0.5, 0.1) | scale(1.5, 0.7, 1) | move(-1.6, 1.7, 2.33), tas(0, 0, 0.4, 0.09) | scale(1.2, 0.8, 1) | move(0.9, 0.85, 2.33), tas(0, 0, 0.35, 0.08) | scale(1.3, 0.6, 1) | move(-3.6, 0.7, 2.31)])
+# cratère fumant : terre noircie, mottes, braises ambre faibles
+cratere = noir([revolve([(0, 0.02), (0.45, 0.025), (0.6, 0.0), (0.6, -0.06), (0, -0.06)], segs=seg(24)) | move(2.8, -1.2, 0)])
+mottes = sombre([icosphere(1, subdiv=floor(D)) | scale(0.07 + 0.08 * rand(i, 1), 0.06 + 0.06 * rand(i, 2), 0.05 + 0.05 * rand(i, 3)) | move(2.8 + (0.15 + 0.4 * rand(i, 4)) * cos(6.283 * rand(i, 5)), -1.2 + (0.15 + 0.4 * rand(i, 4)) * sin(6.283 * rand(i, 5)), 0.03) for i in range(6 + floor(D) * 10)])
+braises = ambre([icosphere(1, subdiv=0) | scale(0.05 + 0.04 * rand(i, 7), 0.04 + 0.03 * rand(i, 8), 0.025) | move(2.8 + 0.3 * (rand(i, 9) - 0.5), -1.2 + 0.3 * (rand(i, 10) - 0.5), 0.03) for i in range(5)])
+# le pied arraché, couché dans la neige, et des plaques tombées
+pied_arrache = union([metal(_pied | move(-0.05, 0, 2.6) | rot(62, 0, 25) | move(1.25, -2.0, 0.22)), noir(_semelle | move(-0.05, 0, 2.6) | rot(62, 0, 25) | move(1.25, -2.0, 0.22))])
+debris = metal([box(0.3 + 0.25 * rand(i, 31), 0.2 + 0.2 * rand(i, 32), 0.1) | rot(25 * rand(i, 33) - 12, 25 * rand(i, 34) - 12, 360 * rand(i, 35)) | move(x, y, 0.08) for (i, x, y) in [(0, -1.4, -1.0), (1, 3.7, -1.9), (2, -4.3, -1.6), (3, 2.1, -2.1), (4, 4.2, -0.6), (5, -2.0, -2.15)]])

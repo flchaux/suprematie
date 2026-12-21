@@ -16,6 +16,7 @@ import { splayLegs, splayMatrix } from "../../packages/client/src/render/splayLe
 import { parseWork, stepsMatrix, WORK_OGIVE, WORK_OUVRE, WORK_SILO, WORK_VA } from "../../packages/client/src/render/workAnim.ts";
 import { isBreath, parseBite } from "../../packages/client/src/render/creatures.ts";
 import { loadModelTextures, setTexturesEnabled } from "../../packages/client/src/render/textures.ts";
+import { loadScultaModels } from "../../packages/client/src/models/scultaLoad.ts";
 import { UNIT_MODELS } from "../../assets/models/units.ts";
 import { BUILDING_MODELS } from "../../assets/models/buildings.ts";
 import { ITEM_MODELS } from "../../assets/models/items.ts";
@@ -78,6 +79,8 @@ document.body.appendChild(renderer.domElement);
 await renderer.init();
 // textures des modèles (?unies pour comparer avec les couleurs unies)
 await loadModelTextures();
+// modèles Sculta (?pieces : les modèles en pièces, pour comparer)
+if (!new URLSearchParams(location.search).has("pieces")) await loadScultaModels();
 setTexturesEnabled(!new URLSearchParams(location.search).has("unies"));
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x26303a);

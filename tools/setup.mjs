@@ -1,5 +1,5 @@
 // Prépare ce dossier (dossier principal ou worktree) pour lancer les tests et les outils.
-//   npm run setup            liens du code partagé, puis compilation de la simulation
+//   npm run setup            liens du code partagé, compilation de la simulation, export des modèles Sculta
 //   npm run setup -- --liens liens seulement
 //
 // Un worktree n'a ni node_modules ni sim.wasm. Les dépendances se trouvent toutes seules : Node, Vite
@@ -57,5 +57,8 @@ if (worktree) {
 if (!process.argv.includes("--liens")) {
   const r = spawnSync(process.execPath, [join(root, "tools/build-sim.mjs")], { stdio: "inherit" });
   if (r.status !== 0) process.exit(r.status ?? 1);
+  // modèles Sculta : sources assets/sculta/ exportées en GLB (non versionnés) pour le client et ses tests
+  const s = spawnSync(process.execPath, [join(root, "tools/sculta.mjs")], { stdio: "inherit" });
+  if (s.status !== 0) process.exit(s.status ?? 1);
 }
 console.log("Prêt : npm run test:js, npm run test:rust, npm run test:determinism, node tools/bench/…");

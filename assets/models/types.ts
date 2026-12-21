@@ -126,6 +126,12 @@ export interface Model {
    */
   skin?: "souche" | "nomade" | "ver" | "legat";
   /**
+   * Modèle fait avec Sculta : clé de sa source `assets/sculta/<clé>.sculta`, exportée en GLB par `npm run sculta`
+   * (packages/client/src/models/sculta.ts). Quand le GLB est chargé, il remplace les pièces ; sinon les pièces
+   * servent de repli. Le reste de la description (skin, bouches, sorties…) vaut pour les deux.
+   */
+  sculta?: string;
+  /**
    * Amélioration qui rehausse l'unité (échasses) : hauteur, en unités du modèle, dont tout le modèle est soulevé quand
    * elle est installée. Ses pièces « si:clé#… » descendent sous y = 0 de cette hauteur.
    */

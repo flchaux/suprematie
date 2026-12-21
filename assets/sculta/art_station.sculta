@@ -1,0 +1,91 @@
+# Station sphérique échouée (8 × 8) — « Station spatiale sphérique tombée du ciel, à moitié enfoncée dans le sol. »
+# Clin d'œil au genre des stations de combat sphériques du space opera, en dessin original propre au jeu (ce n'est la
+# copie d'aucun vaisseau de film) : ceinture d'amarrage creusée en tranchée entre deux colliers, grande coupole
+# concave en gradins avec rayons et pointe focale, flèche polaire, coque en mosaïque de plaques.
+# La sphère est à demi enfoncée et penchée par la chute : son côté avant (-y), qui porte la coupole, est relevé vers
+# le joueur qui regarde de haut. Tout est dessiné dans le repère de la sphère (pôle en z), puis penché et posé.
+# Pièces : coque grise (rainures de latitude et de longitude), tranchée équatoriale profonde à fond sombre et feux,
+# deux colliers de part et d'autre, plaques en relief de hauteurs différentes, tours et blocs, flèche polaire et
+# antennes, coupole concave (gradins concentriques, six rayons, moyeu et pointe focale lumineuse), hublots ambre et
+# cyan, large déchirure à bords noircis (ponts intérieurs, poutres arrachées) d'où monte une colonne de fumée,
+# cratère à bourrelet de terre, blocs de roche et plaques de coque éparses.
+
+R = 3.0
+ZC = 0.45
+# inclinaison due à la chute (degrés autour de x puis de z)
+TX = -16
+TZ = 20
+# coupole : latitude et longitude de son axe, rayon de la sphère qui la creuse, distance de son centre
+LD = 33
+LO = -92
+RD = 1.45
+DD = R + 0.36
+# déchirure : latitude, longitude
+LT = 22
+LN = -28
+
+def poser(m) = m | rot(TX, 0, 0) | rot(0, 0, TZ) | move(0, 0, ZC)
+# même chose, sans ce qui reste sous le sol
+def poser_s(m) = poser(m) | bisect(normal=(0, 0, -1), offset=0)
+def plat(m) = m | rot(0, 90 - LD, 0) | rot(0, 0, LO)
+# pièce dessinée le long de +x, posée à la latitude lat, la longitude lon, à la distance r du centre
+def sur(m, lat, lon, r) = m | move(r, 0, 0) | rot(0, -lat, 0) | rot(0, 0, lon)
+# position dans le monde d'un point de la sphère (lat, lon, r) : pour poser la fumée
+def px(lat, lon, r) = r * cos(lat * pi / 180) * cos(lon * pi / 180)
+def py(lat, lon, r) = r * cos(lat * pi / 180) * sin(lon * pi / 180)
+def pz(lat, lon, r) = r * sin(lat * pi / 180)
+def wy0(lat, lon, r) = py(lat, lon, r) * cos(TX * pi / 180) - pz(lat, lon, r) * sin(TX * pi / 180)
+def wx(lat, lon, r) = px(lat, lon, r) * cos(TZ * pi / 180) - wy0(lat, lon, r) * sin(TZ * pi / 180)
+def wy(lat, lon, r) = px(lat, lon, r) * sin(TZ * pi / 180) + wy0(lat, lon, r) * cos(TZ * pi / 180)
+def wz(lat, lon, r) = py(lat, lon, r) * sin(TX * pi / 180) + pz(lat, lon, r) * cos(TX * pi / 180) + ZC
+
+# --- outils de découpe (repère de la sphère) ---
+_creux = plat(sphere(RD, segs=seg(40), rings=seg(20)) | move(0, 0, DD))
+_tranchee = pipe(R + 0.6, R - 0.42, 0.4, segs=seg(64))
+_paralleles = [pipe(R + 0.6, R * cos(lat * pi / 180) - 0.06, 0.07, segs=seg(64)) | move(0, 0, R * sin(lat * pi / 180)) for lat in [-24, -12, 17, 34, 50, 64, 76]]
+_meridiens = [pipe(R + 0.6, R - 0.06, 0.07, segs=seg(64)) | rot(90, 0, lon) for lon in [0, 30, 60, 90, 120, 150]]
+_dechirure = [icosphere(0.55 + 0.35 * rand(i, 2), subdiv=1) | scale(1.4, 1, 0.8) | move(R + 0.15 - 0.3 * rand(i, 3), (rand(i, 4) - 0.5) * 1.3, (rand(i, 5) - 0.5) * 0.9) | rot(0, -LT, LN) for i in range(5)]
+_dechirure_in = [icosphere(0.55 + 0.35 * rand(i, 2), subdiv=1) | scale(1.4, 1, 0.8) | scale(0.86, 0.86, 0.86) | move(R + 0.15 - 0.3 * rand(i, 3), (rand(i, 4) - 0.5) * 1.3, (rand(i, 5) - 0.5) * 0.9) | rot(0, -LT, LN) for i in range(5)]
+
+# --- coque ---
+coque = poser_s(metal(sphere(R, segs=seg(80), rings=seg(40)) | cut([_tranchee] + _paralleles + _meridiens + [_creux]) | cut(_dechirure)))
+# fond de la tranchée et deux colliers qui la bordent
+fond = poser_s(noir(pipe(R - 0.38, R - 0.6, 0.38, segs=seg(64))))
+colliers = poser_s(acier([torus(R * cos(a * pi / 180) + 0.02, 0.07, segs=seg(64), rings=seg(6)) | scale(1, 1, 1.4) | move(0, 0, R * sin(a * pi / 180)) for a in [-5.5, 5.5]] | cut(_dechirure)))
+# plaques en relief, de hauteurs différentes, en bandes de latitude
+plaques = poser_s(metal([sur(box(0.05 + 0.13 * rand(i, 7), (0.55 + 0.4 * rand(i, 8)) * 2 * pi * R * cos(lat * pi / 180) / 24 * 0.8, 0.42 * (0.6 + 0.4 * rand(i, 9))), lat, (i % 24) * 15 + 7.5 * (floor(i / 24) % 2) + 3 * rand(i, 10), R - 0.02) for (i, lat) in [(i, 8.5 + 16.4 * floor(i / 24) - floor(i / 96) * (29.9 * floor(i / 24) - 28)) for i in range(72 + floor(D) * 72)]] | cut([_creux] + _dechirure)))
+# tours et blocs : grappe autour de la flèche polaire et rangée le long de la tranchée
+tours = poser(sombre([sur(box(0.25 + 0.55 * rand(i, 11), 0.22 + 0.2 * rand(i, 12), 0.22 + 0.2 * rand(i, 13)), 64 + 14 * rand(i, 14), 360 * rand(i, 15), R) for i in range(6 + floor(D) * 10)] + [sur(box(0.3 + 0.3 * rand(i, 16), 0.3, 0.16), 10.5, i * 360 / 18 + 4, R - 0.02) for i in range(6 + floor(D) * 12)] | cut([_creux] + _dechirure)))
+fleche = poser(acier([cyl(0.32, 0.5, segs=seg(16), z0=R - 0.12), cyl(0.18, 0.7, segs=seg(12), z0=R + 0.35), cone(0.12, 0.02, 1.1, segs=seg(10), z0=R + 1.0), box(1.1, 0.08, 0.08, at=(0, 0, R + 0.7)), box(0.08, 0.9, 0.08, at=(0, 0, R + 0.95))]))
+antennes = poser(acier([cyl(0.035, 0.9 + 0.6 * rand(i, 17), segs=seg(6), z0=0) | rot(0, 90, 0) | move(R - 0.05, 0, 0) | rot(0, -(70 + 10 * rand(i, 18)), 360 * rand(i, 19)) for i in range(3 + floor(D) * 3)]))
+
+# --- coupole concave (repère de la coupole : axe z, centre de la sphère creuse en (0, 0, DD)) ---
+def gradin(a) = torus(RD * sin(a * pi / 180), 0.045, segs=seg(40), rings=seg(6)) | move(0, 0, DD - RD * cos(a * pi / 180))
+gradins = poser(plat(acier([gradin(a) for a in [14, 24, 34, 44, 54]])))
+rayons = poser(plat(acier([tube([(RD * 0.985 * sin(a * pi / 180) * cos(b * pi / 180), RD * 0.985 * sin(a * pi / 180) * sin(b * pi / 180), DD - RD * 0.985 * cos(a * pi / 180)) for a in [8, 20, 32, 44, 56, 63]], r=0.06, segs=6) for b in [0, 60, 120, 180, 240, 300]])))
+moyeu = poser(plat(sombre([cyl(0.25, 0.3, segs=seg(16), z0=DD - RD - 0.12), cyl(0.12, 0.5, segs=seg(10), z0=DD - RD + 0.1)])))
+pointe = poser(plat(lueur([sphere(0.13, segs=seg(12), rings=seg(6)) | move(0, 0, DD - RD + 0.66), cyl(0.2, 0.05, segs=seg(16), z0=DD - RD + 0.17)])))
+bord = poser(plat(acier(torus(RD * sin(63 * pi / 180) + 0.04, 0.07, segs=seg(40), rings=seg(6)) | move(0, 0, DD - RD * cos(63 * pi / 180)))))
+
+# --- hublots : rangées le long de la tranchée et semis sur la coque ---
+hublots = poser_s(ambre([sur(box(0.26, 0.13, 0.13), 7.6 - 15.2 * (i % 2), floor(i / 2) * 360 / (24 + floor(D) * 36) + 2, R - 0.08) for i in range(2 * (24 + floor(D) * 36))]))
+feux = poser_s(lueur([sur(box(0.26, 0.12, 0.13), -14 + 84 * rand(i, 21), -4 + 238 * rand(i, 22), R - 0.08) for i in range(20 + floor(D) * 50)] + [sur(box(0.26, 0.13, 0.13), 0, i * 360 / (12 + floor(D) * 24), R - 0.46) for i in range(12 + floor(D) * 24)]))
+
+# --- déchirure : bords noircis, ponts intérieurs, poutres arrachées, fumée ---
+plaie = poser(noir(sphere(R - 0.02, segs=seg(48), rings=seg(24)) | intersect(_dechirure) | cut(_dechirure_in)))
+ponts = poser(sombre([box(2.4, 2.4, 0.07, at=(R - 0.6, 0, z)) | rot(0, -LT * 0.5, LN) | intersect(_dechirure_in) for z in [0.95, 1.35, 1.75]]))
+poutres = poser(acier([tube([(0, 0, 0), (0.5 + 0.4 * rand(i, 31), (rand(i, 32) - 0.5) * 0.5, (rand(i, 33) - 0.3) * 0.6)], r=0.05, segs=6) | move(R - 0.35, (rand(i, 34) - 0.5) * 1.6, (rand(i, 35) - 0.5) * 1.0) | rot(0, -LT, LN) for i in range(4 + floor(D) * 6)]))
+# fumée : bouffées qui grossissent en montant et dérivent vers l'arrière (+y)
+_FX = wx(LT, LN, R)
+_FY = wy(LT, LN, R)
+_FZ = wz(LT, LN, R)
+fumee = noir([icosphere(0.22 + 0.07 * k + 0.06 * rand(k, 72), subdiv=1) | scale(1.15, 1, 0.8) | rot(0, 0, 70 * k) | move(_FX - 0.08 * k + 0.2 * (rand(k, 73) - 0.5), _FY + 0.06 * k * k + 0.2 * (rand(k, 74) - 0.5), _FZ + 0.12 + 0.3 * k) for k in range(4)])
+fumee_haut = sombre([icosphere(0.36 + 0.07 * k + 0.08 * rand(k, 75), subdiv=1) | scale(1.2, 1, 0.75) | rot(0, 0, 50 * k) | move(_FX - 0.3 - 0.06 * k + 0.35 * (rand(k, 76) - 0.5), _FY + 0.45 + 0.3 * k + 0.3 * (rand(k, 77) - 0.5), _FZ + 1.25 + 0.36 * k) for k in range(4)])
+
+# --- cratère : bourrelet de terre, blocs, plaques éparses ---
+# motte de terre à facettes, tournée au hasard
+def butte(x, y, r, h) = revolve([(r, 0), (r * 0.75, h * 0.5), (r * 0.38, h * 0.9), (0, h)], segs=seg(9)) | scale(1.3, 0.8, 1) | rot(0, 0, atan2(y, x) * 180 / pi + 90) | move(x, y, 0)
+cratere = sable(revolve([(2.4, -0.2), (3.98, -0.02), (3.9, 0.12), (3.55, 0.48), (3.2, 0.78), (3.0, 0.72), (2.6, 0.35), (2.4, -0.2)], segs=seg(40)) | scale(1, 0.96, 1))
+mottes = sable([butte(3.3 * cos(a * pi / 180), 3.15 * sin(a * pi / 180), 0.6 + 0.3 * rand(i, 41), 0.8 + 0.25 * rand(i, 42)) for (i, a) in [(i, i * 360 / (7 + floor(D) * 7) + 20 * rand(i, 43)) for i in range(7 + floor(D) * 7)]])
+blocs = pierre([icosphere(0.14 + 0.2 * rand(i, 51), subdiv=floor(D)) | scale(1.3, 1, 0.7) | rot(rand(i, 52) * 50, rand(i, 53) * 40, rand(i, 54) * 360) | move((3.45 + 0.45 * rand(i, 55)) * cos(rand(i, 56) * 2 * pi), (3.4 + 0.35 * rand(i, 55)) * sin(rand(i, 56) * 2 * pi), 0.2 + 0.35 * rand(i, 57)) for i in range(8 + floor(D) * 18)])
+debris = metal([box(0.5 + 0.4 * rand(i, 61), 0.35 + 0.3 * rand(i, 62), 0.07) | rot(rand(i, 63) * 50 - 25, rand(i, 64) * 50 - 25, rand(i, 65) * 360) | move((3.45 + 0.35 * rand(i, 66)) * cos(rand(i, 67) * 2 * pi), (3.4 + 0.3 * rand(i, 66)) * sin(rand(i, 67) * 2 * pi), 0.5) for i in range(3 + floor(D) * 5)])

@@ -5,6 +5,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { readFileSync, existsSync, statSync, mkdirSync, writeFileSync, readdirSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { randomBytes, timingSafeEqual } from "node:crypto";
+import { gzipSync } from "node:zlib";
 import { WebSocketServer, WebSocket } from "ws";
 import type { LobbyState, LobbyPlayer, ClientMsg, SaveMeta, Fauna } from "@supreme/shared";
 import { FAUNA_LEVELS, RACE_COUNT, RACE_RANDOM, BOT_RACES, startOrder, validMapId, mapName, setPlayerColor } from "@supreme/shared";
@@ -50,6 +51,7 @@ const MIME: Record<string, string> = {
   ".png": "image/png",
   ".ico": "image/x-icon",
   ".woff2": "font/woff2",
+  ".glb": "model/gltf-binary",
 };
 
 function deny(res: ServerResponse): void {
@@ -122,9 +124,28 @@ const server = createServer((req, res) => {
   const ext = extname(file);
   headers["content-type"] = MIME[ext] ?? "application/octet-stream";
   headers["cache-control"] = path.includes("/assets/") ? "public, max-age=31536000, immutable" : "no-cache";
+  // modèles Sculta (GLB, 0,5 à 2 Mo chacun) : compressés ici, le proxy ne compresse pas ce type
+  if (ext === ".glb" && /\bgzip\b/.test(String(req.headers["accept-encoding"] ?? ""))) {
+    headers["content-encoding"] = "gzip";
+    headers["vary"] = "accept-encoding";
+    res.writeHead(200, headers);
+    res.end(gzipped(file));
+    return;
+  }
   res.writeHead(200, headers);
   res.end(readFileSync(file));
 });
+
+/** Fichiers compressés une fois pour toutes (gardés tant que leur date ne change pas). */
+const gzCache = new Map<string, { mtime: number; data: Buffer }>();
+function gzipped(file: string): Buffer {
+  const mtime = statSync(file).mtimeMs;
+  const hit = gzCache.get(file);
+  if (hit && hit.mtime === mtime) return hit.data;
+  const data = gzipSync(readFileSync(file), { level: 9 });
+  gzCache.set(file, { mtime, data });
+  return data;
+}
 
 // ---------- Lobby ----------
 interface Client extends Peer, MarkPeer {
