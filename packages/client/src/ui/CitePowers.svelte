@@ -1,11 +1,13 @@
 <script lang="ts">
   // Pouvoirs de la Cité des Anciens (fiche de la Cité), chacun ouvert par sa recherche : surcharge, décharge (visée
-  // au clic), camouflage (voile), plongée, drones, satellite de veille et frappe orbitale (visés au clic sur la carte). Simulation : sim/src/legataires/pouvoirs.rs, munitions.rs ; calculs : game/cite.ts.
+  // au clic), camouflage (voile), plongée, échange par anneaux (CiteRings.svelte), drones (CiteDrones.svelte), satellite de veille et frappe orbitale (visés au clic sur la carte). Simulation : sim/src/legataires/pouvoirs.rs, munitions.rs ; calculs : game/cite.ts.
   import { hasTechUI, ui } from "../game/state.svelte.ts";
   import { client } from "../game/client.ts";
   import { CITE_ACT } from "@supreme/shared";
   import Icon from "./Icon.svelte";
-  import { DISCHARGE_PER_E, DISCHARGE_RANGE, DRONE_E, DRONE_M, PH_IMMERSED, PH_RISING, SAT_E, SAT_R, STRIKE_E, SURGE_PER_E, diveAction, droneSeconds, type CiteInfo } from "../game/cite.ts";
+  import CiteDrones from "./CiteDrones.svelte";
+  import CiteRings from "./CiteRings.svelte";
+  import { DISCHARGE_PER_E, DISCHARGE_RANGE, PH_IMMERSED, PH_RISING, SAT_E, SAT_R, STRIKE_E, SURGE_PER_E, diveAction, type CiteInfo } from "../game/cite.ts";
 
   let { ct }: { ct: CiteInfo } = $props();
   const d = $derived(ui.data!);
@@ -13,7 +15,7 @@
   const under = $derived(ct.phase === PH_IMMERSED || ct.phase === PH_RISING);
   const wait = $derived(Math.ceil(ct.surgeCd / 20));
   const dive = $derived(has("l_immersion") ? diveAction(ct) : null);
-  const any = $derived(has("l_surcharge") || has("l_decharge") || has("l_voile") || has("l_aiguilles") || has("l_satellite") || has("l_orbite") || !!dive);
+  const any = $derived(has("l_surcharge") || has("l_decharge") || has("l_voile") || has("l_aiguilles") || has("l_satellite") || has("l_orbite") || has("l_anneaux") || !!dive);
 </script>
 
 {#if any}
@@ -41,12 +43,8 @@
     {#if has("l_orbite")}
       <button class="icon-btn" class:on={ui.mode === "citeStrike"} disabled={ct.strikeCd > 0 || ct.energie < STRIKE_E} title="Cliquez un point que votre équipe voit : un tir depuis l'orbite y tombe 5 s plus tard, annoncé à tous. 6 000 dégâts sur 6 cases, alliés compris. {STRIKE_E} énergie, recharge de 3 min." onclick={() => client.setMode("citeStrike")}><Icon name="target" size={13} /> Frappe orbitale{#if ct.strikeCd > 0} <span class="dim num">{Math.ceil(ct.strikeCd / 20)} s</span>{/if}</button>
     {/if}
-    {#if has("l_aiguilles")}
-      <span title="Drones guidés, 400 dégâts chacun. La Cité en fabrique un toutes les {droneSeconds(ct.droneRate)} s ({DRONE_M} masse et {DRONE_E} énergie pièce) et les tire sur les ennemis à 45 cases. Les vaisseaux d'attaque et les croiseurs en prennent dans le lien. Stock : 8, plus 2 par tourelle et 6 par forge bâties sur les dalles.">drones <span class="num">{ct.drones}</span><span class="dim"> / {ct.droneCap}</span>{#if ct.drones < ct.droneCap}<span class="dim num"> · {Math.min(100, ct.droneWork)} %</span>{/if}</span>
-      <label title="Retenus : ni la Cité ni ses vaisseaux ne tirent de drone. Le stock se garde pour le moment choisi.">
-        <input type="checkbox" checked={ct.droneHold} onchange={(e) => client.citeOrder(CITE_ACT.DRONE_HOLD, [(e.currentTarget as HTMLInputElement).checked ? 1 : 0])} /> Retenus
-      </label>
-      {#if ct.forges > 0}<span class="dim" title="Forges à drones bâties sur les dalles de la Cité (trois au plus comptent)">forges <span class="num">{ct.forges}</span></span>{/if}
+    {#if has("l_anneaux")}<CiteRings {ct} />{/if}
+    {#if has("l_aiguilles")}<CiteDrones {ct} />
     {/if}
   </div>
 {/if}

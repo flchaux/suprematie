@@ -13,14 +13,16 @@
   import { workshopUnitKinds } from "../game/catalog.ts";
   import { queueLock } from "../game/cite.ts";
 
-  let { have }: { have: number[] } = $props();
+  /** `only` : clé de la seule unité montrée (fiche du dock amiral : le vaisseau amiral) */
+  let { have, only = "" }: { have: number[]; only?: string } = $props();
   const d = $derived(ui.data!);
   const dock = $derived(ui.citeDock);
   const info = $derived((dock?.info ?? null) as { queue?: [number, number][]; repeat?: boolean; working?: boolean; level?: number; legat?: { dockAmiral?: boolean } } | null);
   const queue = $derived(info?.queue ?? []);
   const kinds = $derived.by(() => {
     const def = d.buildings.find((b) => b.key === "cite_dock");
-    return def ? workshopUnitKinds(d, def.factory, RACE_LEGAT) : [];
+    const all = def ? workshopUnitKinds(d, def.factory, RACE_LEGAT) : [];
+    return only ? all.filter((i) => d.units[i].key === only) : all;
   });
   const prod = $derived(dock?.prod ?? -1);
   const abbrev = (n: string) => n.split(/[\s-]/).map((w) => w[0]).join("").slice(0, 3).toUpperCase();

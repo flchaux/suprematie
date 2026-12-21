@@ -2,7 +2,7 @@
   // Fiche de la Cité des Anciens (sélection) : vol (décollage, le sol tremble 3 s ; vol payé en énergie ;
   // atterrissage), énergie (réserve, débit, revenu du cœur), quatre curseurs qui partagent le débit entre bouclier,
   // armes, production et recherche, réglages enregistrés, masse brûlée ou synthèse, pouvoirs (CitePowers.svelte),
-  // croissance, dalles et leurs bâtiments (CiteSlots.svelte), lien, laboratoires, artefacts. Production en tête
+  // recherche (CiteResearch.svelte), croissance, dalles et leurs bâtiments (CiteSlots.svelte), lien, artefacts. Production en tête
   // (CiteFactory.svelte) : la Cité fabrique ses unités elle-même.
   // Calculs : game/cite.ts.
   import { ui, hasTechUI } from "../game/state.svelte.ts";
@@ -14,6 +14,7 @@
   import CitePowers from "./CitePowers.svelte";
   import CiteSlots from "./CiteSlots.svelte";
   import CiteFactory from "./CiteFactory.svelte";
+  import CiteResearch from "./CiteResearch.svelte";
   import { canPay } from "../game/reach.ts";
   import { POSTES, POSTE_TIPS, PRESETS, MODE_BURN, MODE_SYNTH, divePhase, moveCursor, presetOf, pct, served, stageMod, type CiteInfo } from "../game/cite.ts";
 
@@ -76,6 +77,7 @@
         </label>
       {/if}
     </div>
+    <CiteResearch {ct} />
     <CitePowers {ct} />
     <div class="grow">
       <div class="row small">
@@ -104,9 +106,7 @@
     </div>
     <div class="row small dim">
       <span title="Autour de la Cité, vos unités rechargent leur bouclier et se réparent.">Lien <span class="num">{ct.lien}</span> cases</span>
-      · <span>{ct.labs} laboratoire{ct.labs > 1 ? "s" : ""}</span>
       · <span title="Artefacts enfouis sur la carte, que seuls vos vaisseaux voient. Chacun donne de l'avance à la recherche et 5 % de production au cœur.">artefacts <span class="num">{ct.relics}</span> sur 8{#if seenArts}, <span class="num">{seenArts}</span> à fouiller{/if}</span>
-      {#if ct.bank > 0}· <span title="Énergie de recherche gagnée par les artefacts, versée d'abord à la recherche en cours">avance <span class="num">{ct.bank}</span></span>{/if}
     </div>
   </div>
 {/if}

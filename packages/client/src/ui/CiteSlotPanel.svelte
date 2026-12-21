@@ -2,11 +2,15 @@
   // Fiche d'une dalle de la Cité des Anciens (sous-sélection, ouverte à gauche de la fiche de la Cité par
   // SubPanel.svelte). Dalle vide : les bâtiments à choisir (SLOT_KINDS ; ceux dont la recherche manque ou qui sont déjà
   // au nombre permis restent grisés, avec la raison). En chantier : l'avancement et l'annulation. Bâtie : son
-  // bâtiment et la démolition. Calculs : game/cite.ts. Ordres : CITE_ACT.BUILD et CITE_ACT.RAZE.
+  // bâtiment, ce qu'il permet (production, recherche, drones, vaisseau amiral, ou ses chiffres) et la démolition. Calculs : game/cite.ts. Ordres : CITE_ACT.BUILD et CITE_ACT.RAZE.
   import { client } from "../game/client.ts";
   import { CITE_ACT } from "@supreme/shared";
   import Cost from "./Cost.svelte";
   import Icon from "./Icon.svelte";
+  import CiteFactory from "./CiteFactory.svelte";
+  import CiteResearch from "./CiteResearch.svelte";
+  import CiteDrones from "./CiteDrones.svelte";
+  import CiteRings from "./CiteRings.svelte";
   import { canPay } from "../game/reach.ts";
   import { hasTechUI, ui } from "../game/state.svelte.ts";
   import { RAZE_SHARE, SLOT_KINDS, slotLock, slotPlace, slotState, type CiteInfo } from "../game/cite.ts";
@@ -20,6 +24,8 @@
   const techName = (key: string) => ui.data?.techs.find((t) => t.key === key)?.name ?? key;
   const build = (k: number) => client.citeOrder(CITE_ACT.BUILD, [index, k]);
   const raze = () => client.citeOrder(CITE_ACT.RAZE, [index]);
+  /** dalles bâties de ce bâtiment sur la Cité */
+  const count = (k: number) => ct.slots.filter((x) => x === k).length;
 </script>
 
 <div class="head">
@@ -49,6 +55,19 @@
   {#if mine}<button class="icon-btn" title="Le chantier s'arrête, tout son prix revient au compte" onclick={raze}><Icon name="close" size={13} /> Annuler</button>{/if}
 {:else}
   <span class="dim small">{kindOf(st.kind).desc}</span>
+  {#if mine}
+    <!-- ce que le bâtiment permet, commandé d'ici comme depuis la fiche de la Cité -->
+    <div class="does">
+      {#if st.kind === 1}<CiteFactory {have} />
+      {:else if st.kind === 3}<CiteResearch {ct} />
+      {:else if st.kind === 7}<CiteDrones {ct} />
+      {:else if st.kind === 9}<CiteFactory {have} only="l_amiral" />
+      {:else if st.kind === 2 || st.kind === 6}<span class="small">Sur la Cité : <span class="num">{count(2)}</span> tourelle{count(2) > 1 ? "s" : ""} et <span class="num">{count(6)}</span> batterie{count(6) > 1 ? "s" : ""} antiaérienne{count(6) > 1 ? "s" : ""} bâties. Elles tirent seules sur ce qui entre à portée, payées par le poste « Armes ».</span>
+      {:else if st.kind === 4}<span class="small">Le cœur produit <span class="num">+{ct.core}</span> énergie par seconde ({count(4)} réacteur{count(4) > 1 ? "s" : ""}).</span>
+      {:else if st.kind === 5}<span class="small">Masse <span class="num">{ct.masse}</span><span class="dim"> / {ct.capMasse}</span> ({count(5)} silo{count(5) > 1 ? "s" : ""}).</span>
+      {:else if st.kind === 8}<CiteRings {ct} />{/if}
+    </div>
+  {/if}
   {#if mine}<button class="icon-btn" title="La dalle redevient vide, la moitié du prix du bâtiment revient au compte" onclick={raze}><Icon name="trash" size={13} /> Démolir <span class="dim num">+{Math.round(kindOf(st.kind).cost[0][1] * RAZE_SHARE)} masse</span></button>{/if}
 {/if}
 
@@ -61,6 +80,12 @@
   .title {
     font-size: 16px;
     color: var(--accent);
+  }
+  .does {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    margin: 4px 0;
   }
   .choice {
     display: flex;

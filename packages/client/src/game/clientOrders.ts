@@ -789,6 +789,17 @@ export async function modeClick(c: GameClient, x: number, y: number, queue: bool
       c.scene?.addMarker(g.x, g.z, ui.mode === "citeSat" ? 0x80e0ff : 0xff6040);
       c.cancelMode();
       return;
+    case "citeRings":
+      // Anciens, fiche de la Cité (chambre d'anneaux) : une plateforme d'anneaux cliquée échange ses unités avec
+      // l'aire de pose de la Cité (même ordre qu'une liaison partie de la plateforme ; refus : EV.LINK_FAILED)
+      if (tb && tb.owner === ui.me && c.data.buildings[tb.kind]?.key === "l_anneaux" && ui.citeDock) {
+        c.cmd(Ord.special(tb.ref, gx, gy, ui.citeDock.ref));
+        c.cancelMode();
+      } else {
+        pushMessage("Cliquez une de vos plateformes d'anneaux", "alert");
+        sfx.error();
+      }
+      return;
     case "unload":
       c.cmd(Ord.point(O.UNLOAD, ids, gx, gy, queue));
       c.scene?.addMarker(g.x, g.z, 0x50b0ff);
