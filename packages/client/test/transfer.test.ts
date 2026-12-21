@@ -8,6 +8,9 @@ describe("transfert des collecteurs", () => {
     expect(packetHz(25, false)).toBeCloseTo(0.5 / MASS_PACKET, 6);
     // 400 millièmes d'énergie par tick (8 par seconde)
     expect(packetHz(400, true)).toBeCloseTo(8 / ENERGY_PACKET, 6);
+    // un paquet vaut 1 masse ou 5 énergie : un paquet toutes les 2 s à 0,5 M/s, 1,6 par seconde à 8 E/s
+    expect(packetHz(25, false)).toBeCloseTo(0.5, 6);
+    expect(packetHz(400, true)).toBeCloseTo(1.6, 6);
     // deux fois moins de débit (deux fois plus loin) : deux fois moins de paquets
     expect(packetHz(12, false) / packetHz(24, false)).toBeCloseTo(0.5, 6);
     expect(packetHz(0, true)).toBe(0);

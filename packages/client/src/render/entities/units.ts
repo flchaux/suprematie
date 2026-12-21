@@ -283,12 +283,14 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     bob -= kneel;
     // transport aérien qui débarque : il atterrit (son altitude descend jusqu'au sol), puis redécolle en repartant
     if (def.carry > 0 && def.layer === Layer.Air) bob -= smooth(st.dep ?? 0) * (def.altitude / TILE);
-    // collecteur des Anciens posé sur son gisement (bit 29) : il descend s'y poser sur ses patins, et redécolle de même
+    // collecteur des Anciens posé sur son gisement (bit 29) : il descend s'y poser sur ses patins, et redécolle de même.
+    // Sa hauteur `y` descend avec lui : le modèle, le cercle de sélection, la barre de vie et les autres repères qui
+    // suivent sont dessinés au sol, sur le gisement, et non à son altitude de vol
     if (collector) {
       const v = dt / COLLECTOR_LAND_TIME;
       const tgt = (buf[o + 1] >>> 29) & 1;
       st.land = (st.land ?? tgt) + Math.max(-v, Math.min(v, tgt - (st.land ?? tgt)));
-      bob -= smooth(st.land) * (def.altitude / TILE);
+      y -= smooth(st.land) * (def.altitude / TILE);
     }
     // Cité des Anciens : elle monte d'un seul mouvement dès l'ordre de décoller, pendant que le sol tremble, puis
     // en vol jusqu'à son altitude ; elle descend en se posant (render/citeAnim.ts). Hauteur comptée depuis le sol

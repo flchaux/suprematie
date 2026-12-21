@@ -19,8 +19,8 @@ import { sendInstances } from "./entities/common.ts";
 export const TRANSFER_FULL = 12;
 export const TRANSFER_RANGE = 60;
 /** Quantité portée par un paquet (unités de la ressource). */
-export const MASS_PACKET = 0.2;
-export const ENERGY_PACKET = 4;
+export const MASS_PACKET = 1;
+export const ENERGY_PACKET = 5;
 /** Vitesse d'un paquet (cases par seconde). */
 export const PACKET_SPEED = 14;
 /** Paquets en route au plus sur un trait. */
