@@ -506,12 +506,12 @@ pub fn collect(w: &mut World, s: usize, x: i32, y: i32) {
     };
     let sp = w.map.spots[i];
     let (tx, ty) = ((sp.x + 1) * TILE, (sp.y + 1) * TILE);
-    if crate::fixed::dist(w.units.x[s], w.units.y[s], tx, ty) > HARVEST_RANGE {
+    let d = crate::fixed::dist(w.units.x[s], w.units.y[s], tx, ty);
+    if d > HARVEST_RANGE {
         w.units.cold[s].timer = HV_GOING;
-        steer(w, s, tx, ty, tx, ty, HARVEST_RANGE - TILE);
+        steer(w, s, tx, ty, tx, ty, collecte::LAND_RANGE);
         return;
     }
-    clear_goal(w, s);
     // un seul collecteur par gisement : en arrivant sur un gisement déjà tenu, il part vers le plus proche qui est libre
     if w.units.cold[s].timer != HV_WORKING && collecte::taken(w, s, i) {
         match collecte::free_spot(w, s, i) {
@@ -522,6 +522,17 @@ pub fn collect(w: &mut World, s: usize, x: i32, y: i32) {
             None => pop_order(w, s),
         }
         return;
+    }
+    // il se pose au centre du gisement, pas à côté ; posé et poussé un peu (voisins en vol), il y revient sans lâcher
+    // son gisement
+    if d > collecte::LAND_RANGE {
+        steer(w, s, tx, ty, tx, ty, collecte::LAND_RANGE);
+        if w.units.cold[s].timer != HV_WORKING {
+            w.units.cold[s].timer = HV_GOING;
+            return;
+        }
+    } else {
+        clear_goal(w, s);
     }
     let r = rate(w, i, owner);
     if r == 0 && per_draw(sp.kind) > 0 && sp.kind != HYDROCARBON {
@@ -539,9 +550,7 @@ pub fn collect(w: &mut World, s: usize, x: i32, y: i32) {
     if room == 0 || r == 0 {
         return;
     }
-    // (multiplicateur de ressources du joueur en pour cent : 100, ×1 ; il était compté tel quel, cent fois trop)
-    let mult = w.players[owner as usize].res_mult.max(1) as u32;
-    let r = collect_rate(w, owner, r) * mult / 100 * pm / 1000;
+    let r = collecte::draw_rate(w, s, i, pm);
     let c = &mut w.units.cold[s];
     c.flags |= UF_WORKING;
     let acc = (c.work & ACC_MASK) + r;

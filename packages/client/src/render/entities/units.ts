@@ -145,7 +145,9 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       y = surface + modeH;
     }
     const inView = x > vx0 - 4 && x < vx1 + 4 && z > vz0 - 4 && z < vz1 + 4;
-    e.screen.push({ id, kind, owner, x, y, z, face: (buf[o + 6] & 0xffff) * ANG, visible, drawn: strategic || inView });
+    // (collecteur des Anciens posé : il se choisit là où il est dessiné, sur son gisement, pas à son altitude de vol)
+    const landed = def.key === "l_collector" ? smooth(e.anim.get(id)?.land ?? 0) * (def.altitude / TILE) : 0;
+    e.screen.push({ id, kind, owner, x, y: y - landed, z, face: (buf[o + 6] & 0xffff) * ANG, visible, drawn: strategic || inView });
     // Cité : sa place pour ses bâtiments de dalle (entities/slabs.ts)
     if (citeKey(def.key) && owner < e.citeId.length) {
       e.citeId[owner] = id;
@@ -178,7 +180,8 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       const si = e.spotAt.get(((aux >> 12) & 0xfff) * e.map.w + (aux & 0xfff));
       const raw = si === undefined ? 1 : e.map.spots[si].kind;
       const land = e.anim.get(id)?.land ?? 1;
-      e.transfers.add(owner, x, y - smooth(land) * (def.altitude / TILE) + COLLECTOR_LENS_H, z, id % 23, raw > 3);
+      // (débit réel du collecteur, mot 6 : collecte::flow)
+      e.transfers.add(id, owner, x, y - smooth(land) * (def.altitude / TILE) + COLLECTOR_LENS_H, z, (buf[o + 6] >>> 16) & 0xffff, raw > 3);
     }
     if (!inView) continue;
     const km = e.unitMeshes[kind];
@@ -189,9 +192,10 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     const workX = (buf[o + 8] & 0xfff) + 0.5;
     const workZ = ((buf[o + 8] >> 12) & 0xfff) + 0.5;
     const facing = digging && Math.hypot(workX - x, workZ - z) > 0.2 ? Math.atan2(workZ - z, workX - x) : (buf[o + 6] & 0xffff) * ANG;
-    // chariot de convoi : ce que montre sa benne tient la place de l'angle de tourelle (il n'en a pas)
+    // chariot de convoi : ce que montre sa benne tient la place de l'angle de tourelle (il n'en a pas) ; collecteur des
+    // Anciens : son débit
     const cart = kind === e.cartKind;
-    const turret = cart ? 0 : ((buf[o + 6] >>> 16) & 0xffff) * ANG;
+    const turret = cart || collector ? 0 : ((buf[o + 6] >>> 16) & 0xffff) * ANG;
     let bob = 0;
     // marche : la phase avance avec la distance parcourue, l'amplitude suit la vitesse
     let st = e.anim.get(id);

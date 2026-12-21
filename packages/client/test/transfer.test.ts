@@ -1,50 +1,40 @@
 // Anciens : trait de transfert des collecteurs vers la Cité (render/transfer.ts ; sim/src/legataires/collecte.rs).
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
-import { MAX_PACKETS, PACKET_HZ, PACKET_SPEED, TRANSFER_FULL, TRANSFER_RANGE, packets, transferPm } from "../src/render/transfer.ts";
+import { ENERGY_PACKET, MASS_PACKET, MAX_PACKETS, PACKET_SPEED, packetHz, packets } from "../src/render/transfer.ts";
 
 describe("transfert des collecteurs", () => {
-  it("les bornes sont celles de la simulation", () => {
-    const rs = readFileSync(new URL("../../../sim/src/legataires/collecte.rs", import.meta.url), "utf8");
-    expect(rs).toContain(`pub const FULL_RANGE: i32 = ${TRANSFER_FULL};`);
-    const lib = readFileSync(new URL("../../../sim/src/legataires.rs", import.meta.url), "utf8");
-    expect(lib).toContain(`pub const BEAM_RANGE: i32 = ${TRANSFER_RANGE};`);
+  it("un paquet porte une quantité fixe : leur rythme suit le débit réel", () => {
+    // 25 millièmes de masse par tick (0,5 par seconde) : 0,5 / MASS_PACKET paquets par seconde
+    expect(packetHz(25, false)).toBeCloseTo(0.5 / MASS_PACKET, 6);
+    // 400 millièmes d'énergie par tick (8 par seconde)
+    expect(packetHz(400, true)).toBeCloseTo(8 / ENERGY_PACKET, 6);
+    // deux fois moins de débit (deux fois plus loin) : deux fois moins de paquets
+    expect(packetHz(12, false) / packetHz(24, false)).toBeCloseTo(0.5, 6);
+    expect(packetHz(0, true)).toBe(0);
   });
 
-  it("le débit est inversement proportionnel à la distance, plafonné tout près, nul au-delà de la portée", () => {
-    expect(transferPm(0)).toBe(1000);
-    expect(transferPm(12)).toBe(1000);
-    expect(transferPm(24)).toBe(500);
-    expect(transferPm(36)).toBe(333);
-    expect(transferPm(48)).toBe(250);
-    expect(transferPm(60)).toBe(200);
-    expect(transferPm(60.1)).toBe(0);
-  });
-
-  it("les paquets filent du collecteur à la Cité, plus serrés quand le débit est fort", () => {
+  it("les paquets filent du collecteur à la Cité, à raison de hz par seconde", () => {
     const out = new Float32Array(MAX_PACKETS);
-    const near = packets(10, 12, 1000, out);
-    for (let i = 0; i < near; i++) expect(out[i]).toBeGreaterThanOrEqual(0), expect(out[i]).toBeLessThanOrEqual(1);
-    // sur un même trait, au cinquième du débit : moins de paquets en route
-    const len = 40;
-    let full = 0;
-    let fifth = 0;
-    for (let t = 0; t < 20; t += 0.05) {
-      full += packets(t, len, 1000, out);
-      fifth += packets(t, len, 200, out);
+    const len = 20;
+    const hz = 2.5;
+    let total = 0;
+    let frames = 0;
+    for (let t = 0; t < 40; t += 0.05) {
+      const n = packets(t * hz, hz, len, out);
+      for (let i = 0; i < n; i++) expect(out[i]).toBeGreaterThanOrEqual(0), expect(out[i]).toBeLessThanOrEqual(1);
+      total += n;
+      frames++;
     }
-    expect(fifth).toBeLessThan(full / 3);
-    // à plein débit, en moyenne PACKET_HZ × trajet paquets en route
-    const avg = full / 400;
-    expect(avg).toBeCloseTo((PACKET_HZ * len) / PACKET_SPEED, 0);
-    expect(packets(5, len, 0, out)).toBe(0);
+    // en moyenne, hz × durée du trajet paquets en route
+    expect(total / frames).toBeCloseTo((hz * len) / PACKET_SPEED, 0);
+    expect(packets(5, 0, len, out)).toBe(0);
   });
 
   it("un paquet avance avec le temps", () => {
     const out = new Float32Array(MAX_PACKETS);
-    packets(1.0, 30, 1000, out);
+    packets(2.5, 2.5, 30, out);
     const a = out[0];
-    packets(1.1, 30, 1000, out);
+    packets(2.75, 2.5, 30, out);
     expect(out[0]).toBeGreaterThan(a);
   });
 });

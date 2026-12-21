@@ -40,6 +40,33 @@ pub fn landed(w: &World, s: usize) -> bool {
     is_collector(w.units.kind[s]) && w.units.cold[s].timer == HV_WORKING && matches!(w.units.cold[s].orders.first(), Some(Order::Harvest { .. }))
 }
 
+/// Distance (1/256 de case) au centre du gisement en deçà de laquelle le collecteur s'y pose : il vole jusqu'au
+/// centre, au lieu de s'arrêter à côté (portée de récolte des autres unités).
+pub const LAND_RANGE: i32 = TILE / 4;
+
+/// Débit du collecteur `s` posé sur le gisement `i` de son joueur, sa Cité recevant la part `pm` (‰) : millièmes
+/// d'unité par tick qui arrivent au compte (pureté, puits, geyser, recherche Collecte, silos et multiplicateur de
+/// ressources du joueur compris).
+pub(super) fn draw_rate(w: &World, s: usize, i: usize, pm: u32) -> u32 {
+    let owner = w.units.owner[s];
+    let r = super::rate(w, i, owner);
+    // (multiplicateur de ressources du joueur en pour cent : 100, ×1)
+    let mult = w.players[owner as usize].res_mult.max(1) as u32;
+    super::collect_rate(w, owner, r) * mult / 100 * pm / 1000
+}
+
+/// Débit réel du collecteur `s` à ce tick (millièmes d'unité par tick qui arrivent au compte) : 0 s'il ne
+/// transfère pas (en route, Cité en vol ou trop loin, compte plein…). Lu par le tampon de rendu (render.rs, mot 6) :
+/// le client lance ses paquets au rythme de ce débit.
+pub fn flow(w: &World, s: usize) -> u32 {
+    if !landed(w, s) || w.units.cold[s].flags & UF_WORKING == 0 {
+        return 0;
+    }
+    let Some(&Order::Harvest { x, y }) = w.units.cold[s].orders.first() else { return 0 };
+    let (Some(i), Some((_, pm))) = (spot_at(w, x, y), transfer(w, s)) else { return 0 };
+    draw_rate(w, s, i, pm)
+}
+
 /// Distance (cases) jusqu'où un collecteur cherche un autre gisement libre quand le sien est pris.
 pub const FREE_SPOT_RANGE: i32 = 30;
 /// Ferraille d'épave recyclée par tick (une unité de fer ou d'acier donne une unité de masse).
