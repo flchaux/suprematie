@@ -980,11 +980,29 @@ pub(crate) fn shield_absorb(w: &mut World, team: u8, x0: i32, y0: i32, tx: i32, 
             if down {
                 w.shields[i].2 = 0;
             }
-            w.ev(EV_SHIELD_HIT, tx, ty, sx, sy);
+            // lieu du coup sur la bulle (affichage) : venu du ciel, au-dessus de l'impact ; sinon, là où le tir y entre
+            let (ex, ey) = if from_air { (tx, ty) } else { entry_point(sx, sy, r2, x0, y0, tx, ty) };
+            w.ev(EV_SHIELD_HIT, ex, ey, sx, sy);
             return true;
         }
     }
     false
+}
+
+/// Point où le segment (ox, oy) → (ix, iy) entre dans le cercle de centre (cx, cy) et de rayon au carré `r2` :
+/// (ox, oy) est dehors, (ix, iy) dedans. Recherche par dichotomie, en entiers.
+fn entry_point(cx: i32, cy: i32, r2: i64, ox: i32, oy: i32, ix: i32, iy: i32) -> (i32, i32) {
+    let (mut ax, mut ay, mut bx, mut by) = (ox as i64, oy as i64, ix as i64, iy as i64);
+    for _ in 0..20 {
+        let (mx, my) = ((ax + bx) >> 1, (ay + by) >> 1);
+        let (dx, dy) = (mx - cx as i64, my - cy as i64);
+        if dx * dx + dy * dy > r2 {
+            (ax, ay) = (mx, my);
+        } else {
+            (bx, by) = (mx, my);
+        }
+    }
+    (bx as i32, by as i32)
 }
 
 pub fn damage_unit(w: &mut World, s: usize, dmg: i32, attacker: u8) {

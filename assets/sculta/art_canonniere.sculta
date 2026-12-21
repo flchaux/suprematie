@@ -1,0 +1,145 @@
+# Canonnière abattue (9 × 7). Description du jeu : « Canonnière de débarquement à tourelles en bulle, abattue, la soute
+# ouverte. »
+# Référence assumée : la canonnière de débarquement des soldats clones (LAAT/i, bataille de l'arène de l'épisode II de
+# Star Wars), dessinée avec ses propres proportions. Signes distinctifs : fuselage massif en caisson arrondi, nez bombé
+# et verrière à deux places en gradins (le tireur devant et plus bas, le pilote derrière et plus haut), grandes portes
+# latérales de la soute ouvertes sur un intérieur sombre, deux tourelles en bulle vitrée aux racines des ailes, ailes
+# courtes en flèche portant des lanceurs de missiles, poutre de queue à dérives ; peinture claire à bandes rouges
+# (aucun insigne).
+# Épave : posée sur le ventre, le nez enfoncé dans un bourrelet de terre rouge, l'aile gauche arrachée (le moignon
+# déchiqueté reste, le reste gît plus loin avec son lanceur), traces de brûlure sur la coque et au sol, plaques et
+# débris épars, braises ; bourrelets de terre repoussée le long de la coque et sillon derrière la queue. Sol rouge et
+# rocailleux de désert, plaques de sable, pierres et aiguilles de roche dans les coins.
+# Pièces : coque (caisson, nez, poutre de queue), verrières et cadres, soute (portes ouvertes, intérieur, panneaux
+# coulissants), tourelles en bulle, ailes et lanceurs, dérives, réacteurs, bandes rouges, brûlures, sol, sable,
+# pierres, aiguilles, débris, braises.
+#
+# La canonnière est décrite dans son propre repère (nez vers +x, ventre en z = 0, côté gauche vers -y), puis posée par
+# pose().
+def pose(m) = m | scale(1, 1.05, 1.15) | rot(-7, 0, 0) | rot(0, 4, 0) | rot(0, 0, 36) | move(0.2, 0.0, -0.12)
+def lx(s) = loft(s) | rot(0, 90, 0)
+def ly(s) = loft(s) | rot(-90, 0, 0)
+def terre(m) = m | mat("rust", color=(0.6, 0.3, 0.2), roughness=0.95)
+def soute(m) = m | mat("dark", color=(0.16, 0.17, 0.2), metallic=0.3, roughness=0.6)
+
+# ---- coque : sections en super-ellipse (demi-largeur w, demi-hauteur h, centre zc) ----
+NC = seg(28)
+def hs(x, w, h, zc) = (x, [(-(zc + h * sin(6.283 * (i + 0.5) / NC) * pow(abs(sin(6.283 * (i + 0.5) / NC)), -0.75)), w * cos(6.283 * (i + 0.5) / NC) * pow(abs(cos(6.283 * (i + 0.5) / NC)), -0.75)) for i in range(NC)])
+_HULL = [(-3.62, 0.22, 0.22, 1.02), (-3.2, 0.32, 0.3, 0.98), (-2.5, 0.44, 0.42, 0.92), (-1.95, 0.74, 0.64, 0.74), (-1.6, 0.84, 0.7, 0.71), (1.15, 0.84, 0.7, 0.71), (1.75, 0.76, 0.64, 0.68), (2.45, 0.6, 0.53, 0.62), (2.95, 0.44, 0.42, 0.58), (3.25, 0.26, 0.28, 0.56), (3.38, 0.08, 0.1, 0.55)]
+_coque = lx([hs(x, w, h, zc) for (x, w, h, zc) in _HULL])
+# soute traversante : grandes portes ouvertes des deux côtés
+_baie = box(2.3, 2.2, 1.0, at=(-0.2, 0, 0.72))
+# jointures, bandes rouges du nez et des flancs
+_joints = [lx([hs(x - 0.015, w + 0.012, h + 0.012, zc), hs(x + 0.015, w + 0.012, h + 0.012, zc)]) for (x, w, h, zc) in [(-1.75, 0.8, 0.67, 0.725), (1.45, 0.8, 0.67, 0.695), (2.62, 0.55, 0.49, 0.6)]]
+_rougeNez = lx([hs(2.28, 0.66, 0.58, 0.635), hs(2.42, 0.625, 0.555, 0.625)])
+_rougeFlancs = [lx([hs(-1.42, 0.852, 0.712, 0.71), hs(1.02, 0.852, 0.712, 0.71)]) | intersect(box(2.5, 2.0, 0.07, at=(-0.2, 0, 1.29))), lx([hs(-1.42, 0.852, 0.712, 0.71), hs(1.02, 0.852, 0.712, 0.71)]) | intersect(box(2.5, 2.0, 0.07, at=(-0.2, 0, 0.15)))] + [lx([hs(x - 0.05, 0.852, 0.712, 0.71), hs(x + 0.05, 0.852, 0.712, 0.71)]) | intersect(box(0.12, 0.5, 1.2, at=(x, s * 0.75, 0.72))) for (x, s) in [(-1.4, -1), (1.0, -1), (-1.4, 1), (1.0, 1)]]
+# toit : plaques, prises, antenne ; dessous du nez : menton
+_toit = [box(0.6, 0.7, 0.05, at=(0.6 - 0.75 * i, 0, 1.415)) for i in range(3)] + [box(0.3, 0.18, 0.12, at=(-2.2, s * 0.25, 1.3)) for s in [-1, 1]]
+_antenne = [cyl(0.012, 0.5, segs=4) | move(0.95, 0.3, 1.65), cyl(0.01, 0.35, segs=4) | move(-2.7, 0, 1.45)]
+_menton = sphere(1, segs=seg(16), rings=seg(8)) | scale(0.45, 0.4, 0.22) | move(2.85, 0, 0.3)
+
+# ---- verrière à deux places en gradins : le tireur devant et en bas, le pilote derrière et en haut ----
+_bulleAv = sphere(1, segs=seg(24), rings=seg(12)) | scale(0.42, 0.36, 0.27) | move(2.9, 0, 0.93)
+_bulleAr = sphere(1, segs=seg(24), rings=seg(12)) | scale(0.48, 0.42, 0.26) | move(2.05, 0, 1.36)
+_sourcil = sphere(1, segs=seg(20), rings=seg(10)) | scale(0.62, 0.5, 0.22) | move(1.75, 0, 1.3)
+_cadres = [torus(1, 0.06, segs=seg(24), rings=4) | scale(0.43, 0.37, 0.6) | rot(0, -12, 0) | move(2.9, 0, 0.94), torus(1, 0.06, segs=seg(24), rings=4) | scale(0.49, 0.43, 0.6) | rot(0, -8, 0) | move(2.05, 0, 1.37), box(0.85, 0.035, 0.04, at=(2.45, 0, 1.4)) | rot(0, 22, 0) | move(-0.5, 0, 0.86)]
+
+# ---- soute : intérieur sombre, montants, barres d'appui, panneaux coulissants poussés vers l'arrière ----
+_souteInt = [box(2.25, 1.5, 0.06, at=(-0.2, 0, 0.25)), box(2.25, 1.5, 0.05, at=(-0.2, 0, 1.2)), box(0.05, 1.5, 1.0, at=(-1.33, 0, 0.72)), box(0.05, 1.5, 1.0, at=(0.93, 0, 0.72))] + [box(0.06, 1.4, 0.06, at=(-1.0 + 0.4 * i, 0, 1.16)) for i in range(5)]
+_banquette = [box(2.0, 0.18, 0.25, at=(-0.2, s * 0.12, 0.45)) for s in [-1, 1]] + [box(0.06, 0.06, 0.55, at=(-0.2 + 0.5 * i, 0, 0.85)) for i in range(-2, 3)]
+_barres = [cyl(0.018, 2.1, segs=seg(6), axis="x") | move(-0.2, s * 0.5, 1.1) for s in [-1, 1]] + [cyl(0.03, 1.0, segs=seg(8)) | move(x, s * 0.79, 0.72) for (x, s) in [(-1.3, -1), (0.9, -1), (-1.3, 1), (0.9, 1)]]
+_panneaux = [box(1.05, 0.05, 0.92, at=(-1.68, s * 0.87, 0.72)) | bevel(vertical, 0.02) for s in [-1, 1]] + [box(0.85, 0.03, 0.1, at=(-1.65, s * 0.9, 0.95)) for s in [-1, 1]]
+_rails = [box(2.6, 0.04, 0.04, at=(-1.0, s * 0.87, z)) for (s, z) in [(-1, 1.22), (-1, 0.21), (1, 1.22), (1, 0.21)]]
+
+# ---- tourelles en bulle vitrée de chaque côté, à la racine des ailes ----
+XT = -1.6
+_bulles = [sphere(0.33, segs=seg(24), rings=seg(12)) | move(XT, s * 1.08, 1.12) for s in [-1, 1]]
+_affuts = [cyl(0.17, 0.3, segs=seg(16), axis="y") | move(XT, s * 0.86, 1.12) for s in [-1, 1]] + [torus(0.335, 0.035, segs=seg(24), rings=4) | rot(90, 0, 0) | move(XT, s * 1.08, 1.12) for s in [-1, 1]] + [torus(0.335, 0.03, segs=seg(24), rings=4) | rot(0, 90, 0) | move(XT, s * 1.08, 1.12) for s in [-1, 1]]
+_canonsT = [cyl(0.03, 0.55, segs=seg(8), axis="x") | move(XT + 0.5, s * 1.08 + d, 1.06) for (s, d) in [(-1, -0.07), (-1, 0.07), (1, -0.07), (1, 0.07)]] + [cyl(0.055, 0.12, segs=seg(10), axis="x") | move(XT + 0.3, s * 1.08 + d, 1.06) for (s, d) in [(-1, -0.07), (-1, 0.07), (1, -0.07), (1, 0.07)]]
+
+# ---- ailes courtes en flèche, sur le dos (côté +y entier ; le côté -y est arraché plus bas) ----
+def wing(y, xle, xte, t, z) = (y, [(xle, -z), (xle - 0.3 * (xle - xte), -z - t / 2), (xte + 0.15 * (xle - xte), -z - t / 2), (xte, -z), (xte + 0.15 * (xle - xte), -z + t / 2), (xle - 0.3 * (xle - xte), -z + t / 2)])
+_aile = ly([wing(0.3, -0.25, -2.05, 0.14, 1.42), wing(2.6, -1.75, -2.55, 0.07, 1.22)])
+_bandeAile = ly([wing(2.2, -1.5 + 0.01, -2.463 - 0.01, 0.082 + 0.012, 1.255), wing(2.45, -1.65 + 0.01, -2.517 - 0.01, 0.075 + 0.012, 1.235)])
+# lanceur de missiles sur l'aile : caisson rond, quatre bouches, pylône
+YL = 1.2
+_lanceur = [cyl(0.2, 1.05, segs=seg(18), axis="x") | move(-1.05, YL, 1.62), sphere(0.2, segs=seg(18), rings=seg(8)) | scale(0.6, 1, 1) | move(-0.53, YL, 1.62), box(0.7, 0.12, 0.2, at=(-1.1, YL, 1.45))]
+_bouches = [cyl(0.05, 0.1, segs=seg(8), axis="x") | move(-0.43, YL + dy, 1.62 + dz) for (dy, dz) in [(-0.08, -0.08), (0.08, -0.08), (-0.08, 0.08), (0.08, 0.08)]]
+_saumon = [cyl(0.045, 0.7, segs=seg(8), axis="x") | move(-1.9, 2.6, 1.22), cyl(0.07, 0.25, segs=seg(10), axis="x") | move(-2.1, 2.6, 1.22)]
+# aile gauche : moignon déchiqueté
+_dents = extrude2d([(-3, -1.25), (0.5, -1.25), (0.5, -0.95), (-0.5, -1.12), (-0.8, -0.98), (-1.1, -1.18), (-1.4, -1.0), (-1.7, -1.22), (-2.0, -1.05), (-3, -1.2)], 0.8, 2.0)
+_aileG = _aile | mirror(y) | cut(box(5, 3, 2, at=(-1.5, 1.5, 1.4))) | cut(box(5, 2.5, 2, at=(-1.5, -2.2, 1.4))) | cut(_dents)
+_aileGout = _aile | scale(1, -1, 1) | intersect(box(5, 2.5, 2, at=(-1.5, -2.2, 1.4)))
+
+# ---- poutre de queue : dérive dorsale, deux empennages, réacteurs ----
+_derive = extrude2d([(-2.4, 1.25), (-3.55, 1.25), (-3.85, 2.25), (-3.5, 2.28)], -0.035, 0.035) | rot(90, 0, 0)
+_emp = [extrude2d([(-3.0, 0), (-3.6, 0), (-3.75, s * 0.95), (-3.5, s * 0.97)], 0.98, 1.03) | rot(s * 10, 0, 0) for s in [-1, 1]]
+_reacQ = [cyl(0.2, 0.9, segs=seg(16), axis="x") | move(-2.55, s * 0.45, 0.72) for s in [-1, 1]]
+_tuyeres = [cyl(0.16, 0.06, segs=seg(14), axis="x") | move(-3.02, s * 0.45, 0.72) for s in [-1, 1]] + [cyl(0.14, 0.05, segs=seg(12), axis="x") | move(-3.64, 0, 1.02)]
+
+# ---- détails de coque : plaques des flancs du nez et de la poutre, tourelles dorsales, évents ----
+_plaquesNez = [box(0.42, 0.03, 0.3) | rot(0, 0, s * 9) | move(2.2, s * 0.69, 0.48) for s in [-1, 1]] + [box(0.5, 0.03, 0.22) | rot(0, 0, s * 4) | move(-2.25, s * 0.48, 0.9) for s in [-1, 1]] + [box(0.3, 0.03, 0.4, at=(x, s * 0.845, 0.72)) for (x, s) in [(-1.75, -1), (1.3, -1), (1.3, 1)]]
+_dorsales = [sphere(0.14, segs=seg(14), rings=seg(7)) | scale(1, 1, 0.8) | move(x, 0, 1.43) for x in [1.15, -2.0]] + [cyl(0.018, 0.4, segs=seg(6), axis="x") | move(x + 0.25, d, 1.47) for (x, d) in [(1.15, -0.04), (1.15, 0.04), (-2.0, -0.04), (-2.0, 0.04)]]
+_events = [box(0.04, 0.22, 0.03, at=(0.2 + 0.09 * i, s * 0.4, 1.415)) for (i, s) in [(0, -1), (1, -1), (2, -1), (3, -1), (0, 1), (1, 1), (2, 1), (3, 1)]]
+# flammèches sur les brûlures (le flanc gauche et le moignon d'aile)
+_flammes = [cone(0.06 + 0.03 * rand(i, 51), 0.0, 0.18 + 0.14 * rand(i, 52), segs=seg(6)) | move(0, 0, 0.1) | move(x, y, z) for (i, x, y, z) in [(0, -1.2, -0.95, 1.43), (1, -0.95, -1.05, 1.42), (2, -1.4, -0.4, 1.44), (3, -2.65, -0.47, 0.95)]]
+
+# ---- brûlures sur la coque (plaques aplaties posées sur la tôle) ----
+_bru = icosphere(1, subdiv=floor(D))
+_brulures = [_bru | scale(0.45, 0.06, 0.3) | rot(0, 25, 0) | move(-1.85, -0.73, 1.0), _bru | scale(0.35, 0.05, 0.22) | move(1.5, -0.8, 0.7), _bru | scale(0.5, 0.35, 0.05) | move(-1.3, -0.3, 1.4), _bru | scale(0.3, 0.05, 0.2) | rot(0, -20, 0) | move(-2.7, -0.42, 0.85), _bru | scale(0.4, 0.25, 0.05) | rot(8, 0, 0) | move(-1.5, -1.0, 1.39), _bru | scale(0.6, 0.18, 0.04) | rot(0, 0, 8) | move(0.3, -0.2, 1.42), _bru | scale(0.25, 0.04, 0.18) | move(2.55, -0.55, 0.45)]
+
+# ---- la canonnière posée ----
+coque_ = pose(coque(_coque | cut(_baie)))
+bandes = pose(union([sombre(_joints), rouge([_rougeNez] + _rougeFlancs)]))
+toit = pose(union([metal(_toit + [_menton]), sombre(_antenne)]))
+verrieres = pose(vitre([_bulleAv, _bulleAr]))
+sourcil = pose(coque(_sourcil))
+cadres = pose(metal(_cadres))
+interieur = pose(union([soute(_souteInt + _banquette), acier(_barres + _rails)]))
+panneaux = pose(coque(_panneaux))
+bulles = pose(vitre(_bulles))
+affuts = pose(metal(_affuts))
+canons_t = pose(sombre(_canonsT))
+ailes = pose(coque([_aile, _aileG]))
+bande_aile = pose(rouge(_bandeAile))
+lanceur = pose(metal(_lanceur))
+bouches = pose(noir(_bouches))
+saumon = pose(acier(_saumon))
+derive = pose(coque([_derive] + _emp))
+reacteurs = pose(metal(_reacQ))
+tuyeres = pose(noir(_tuyeres))
+brulures = pose(noir(_brulures))
+details = pose(union([metal(_plaquesNez), sombre(_dorsales), noir(_events)]))
+flammes = pose(ambre(_flammes))
+
+# ---- sol : désert rouge et rocailleux ; bourrelet de terre devant le nez, bourrelets le long de la coque, sillon
+# derrière la queue, socles des aiguilles ; le bord descend sous z = 0 ----
+NSX = max(24, round(62 * D))
+NSY = max(18, round(48 * D))
+_XS = [-4.45 + 8.9 * i / NSX for i in range(NSX + 1)]
+def rang(y) = [(x, y, (1 - pow(x / 4.45, 8)) * (1 - pow(y / 3.45, 8)) * (0.06 + 0.05 * sin(1.3 * x + 0.4) * sin(1.1 * y - 0.3) + 0.03 * sin(4 * x + 2 * y) * sin(3 * y - 2.5 * x) + 0.5 * pow(2.718, -(pow(((x - 0.2) * 0.8090 + (y - 0.0) * 0.5878) - 3.55, 2) / 0.3025 + pow(((y - 0.0) * 0.8090 - (x - 0.2) * 0.5878), 2) / 0.5625)) + 0.16 * pow(2.718, -pow(abs(((y - 0.0) * 0.8090 - (x - 0.2) * 0.5878)) - 1.05, 2) / 0.0625) / (1 + pow(2.718, -3 * (((x - 0.2) * 0.8090 + (y - 0.0) * 0.5878) + 3.2))) / (1 + pow(2.718, 3 * (((x - 0.2) * 0.8090 + (y - 0.0) * 0.5878) - 3.3))) - 0.08 * pow(2.718, -pow(((y - 0.0) * 0.8090 - (x - 0.2) * 0.5878), 2) / 0.36) / (1 + pow(2.718, 3 * (((x - 0.2) * 0.8090 + (y - 0.0) * 0.5878) + 3.0))) + 0.22 * pow(2.718, -(pow(x - -3.68, 2) + pow(y - 2.72, 2)) / 0.64) + 0.22 * pow(2.718, -(pow(x - 3.82, 2) + pow(y - 2.85, 2)) / 0.64) + 0.22 * pow(2.718, -(pow(x - 3.85, 2) + pow(y - -2.78, 2)) / 0.64) + 0.22 * pow(2.718, -(pow(x - -3.86, 2) + pow(y - -2.86, 2)) / 0.64) + 0.22 * pow(2.718, -(pow(x - 1.3, 2) + pow(y - 3.05, 2)) / 0.64) + 0.08) - 0.08) for x in _XS]
+sol = terre(sheet([rang(-3.45 + 6.9 * j / NSY) for j in range(NSY + 1)], t=0.08) | smooth(angle=70))
+# plaques de sable clair ; suie au sol sous le flanc gauche et dans le sillon
+def plaque(cx, cy, z, r, ph, k) = extrude2d([(cx + r * (1 + 0.28 * sin(3 * 6.283 * i / 16 + ph) + 0.1 * sin(7 * 6.283 * i / 16 + 2 * ph)) * cos(6.283 * i / 16), cy + r * k * (1 + 0.28 * sin(3 * 6.283 * i / 16 + ph) + 0.1 * sin(7 * 6.283 * i / 16 + 2 * ph)) * sin(6.283 * i / 16)) for i in range(16)], z - 0.06, z + 0.03)
+sable_ = sable([plaque(0.8, -2.53, 0.04, 0.55, 0.3, 0.6) | rot(0, 0, 0), plaque(2.95, -0.72, 0.09, 0.5, 1.4, 0.55) | rot(0, 0, 0), plaque(-0.81, 2.24, 0.05, 0.6, 2.2, 0.5) | rot(0, 0, 0), plaque(1.11, 3.01, 0.16, 0.45, 3.1, 0.7) | rot(0, 0, 0), plaque(-3.07, -1.63, 0.02, 0.4, 4.0, 0.8) | rot(0, 0, 0), plaque(4.23, 0.58, -0.03, 0.4, 5.2, 0.5) | rot(0, 0, 0)])
+suie = noir([plaque(1.24, -0.92, 0.05, 0.5, 0.7, 0.5), plaque(-0.05, -2.04, 0.06, 0.45, 2.6, 0.55), plaque(-2.71, -2.12, -0.01, 0.35, 1.9, 0.6), plaque(2.59, -1.42, 0.11, 0.35, 4.4, 0.6)])
+# pierres et cailloux épars (hors de l'emprise de la coque)
+_cail = icosphere(1, subdiv=floor(D))
+pierres = pierre([_cail | scale(0.07 + 0.13 * rand(i, 1), 0.06 + 0.1 * rand(i, 2), 0.05 + 0.08 * rand(i, 3)) | rot(0, 0, 360 * rand(i, 4)) | move(x, y, z) for (i, x, y, z) in [(0, -3.96, -0.22, -0.01), (1, 3.72, 0.95, 0.04), (2, 3.37, -2.48, 0.15), (3, -4.09, -1.81, 0.0), (4, -1.85, 2.66, 0.02), (5, 2.23, -2.18, 0.05), (6, 0.99, -2.39, 0.04), (7, 4.05, 2.38, 0.06), (8, -2.48, 2.82, 0.06), (9, 1.6, 2.99, 0.15), (10, 3.31, -1.29, 0.08), (11, -2.98, -2.78, 0.02), (12, -1.67, 0.66, 0.04), (13, -4.17, 1.14, -0.02), (14, 2.68, -0.12, 0.09), (15, 1.72, -2.84, 0.03), (16, -4.05, 1.84, 0.05), (17, -2.55, 1.64, 0.07), (18, 0.21, 1.76, 0.14), (19, -3.29, 1.59, 0.11), (20, -3.43, -1.02, 0.02), (21, 0.93, 2.68, 0.18), (22, -1.34, 2.71, 0.02), (23, -3.54, -2.25, 0.07), (24, 4.09, 0.21, -0.01), (25, 0.79, 2.09, 0.15), (26, 2.84, -2.36, 0.08), (27, 1.95, 2.88, 0.14), (28, -3.3, -0.42, 0.01), (29, -2.95, 2.21, 0.1), (30, 4.0, -0.3, 0.02), (31, -0.1, 1.47, 0.09), (32, -0.81, -2.26, 0.12), (33, -1.03, 3.13, -0.01), (34, -1.16, 1.83, -0.01), (35, -1.15, 1.31, 0.01), (36, -4.1, 0.3, -0.01), (37, -0.31, 2.03, 0.06), (38, -1.28, 0.92, 0.03), (39, -1.26, 2.19, 0.02), (40, 3.67, -0.15, 0.05), (41, -3.97, -2.18, 0.04), (42, 1.1, -2.93, 0.02), (43, -2.58, -2.97, 0.01)]])
+# mottes de terre rouge projetées devant le nez
+mottes = terre([_cail | scale(0.1 + 0.12 * rand(i, 11), 0.08 + 0.1 * rand(i, 12), 0.07 + 0.07 * rand(i, 13)) | rot(0, 0, 360 * rand(i, 14)) | move(3.07, 2.09, 0.3) | move(0.9 * (rand(i, 15) - 0.4), 0.9 * (rand(i, 16) - 0.5), 0.1 * rand(i, 17)) for i in range(5 + 9 * floor(D))])
+
+# ---- aiguilles de roche rouge, à strates, dans les coins ----
+NA = seg(14)
+def sa(cx, cy, z, r, ph) = (z, [(cx + r * (1 + 0.18 * sin(4 * 6.283 * i / NA + ph) + 0.08 * sin(9 * 6.283 * i / NA + 3 * ph)) * cos(6.283 * i / NA), cy + r * (1 + 0.18 * sin(4 * 6.283 * i / NA + ph) + 0.08 * sin(9 * 6.283 * i / NA + 3 * ph)) * sin(6.283 * i / NA)) for i in range(NA)])
+def aiguille(cx, cy, z, r, hg, ph) = loft([sa(cx, cy, z - 0.3, r * 1.55, ph), sa(cx, cy, z + 0.12 * hg, r * 1.15, ph + 0.4), sa(cx + 0.03, cy, z + 0.3 * hg, r * 0.95, ph + 0.9), sa(cx + 0.06, cy + 0.02, z + 0.42 * hg, r * 1.02, ph + 1.3), sa(cx + 0.08, cy + 0.03, z + 0.62 * hg, r * 0.72, ph + 1.9), sa(cx + 0.1, cy + 0.05, z + 0.78 * hg, r * 0.66, ph + 2.3), sa(cx + 0.12, cy + 0.06, z + 0.93 * hg, r * 0.38, ph + 2.8), sa(cx + 0.12, cy + 0.06, z + hg, r * 0.12, ph + 3.2)])
+aiguilles = terre([aiguille(-3.68, 2.72, 0.18, 0.36, 2.6, 0.3), aiguille(3.82, 2.85, 0.11, 0.28, 1.7, 1.7), aiguille(3.85, -2.78, 0.11, 0.22, 1.0, 2.9), aiguille(-3.86, -2.86, 0.07, 0.2, 1.2, 4.1), aiguille(1.3, 3.05, 0.15, 0.16, 0.75, 5.0)])
+# éboulis au pied des aiguilles
+eboulis = pierre([_cail | scale(0.12 + 0.12 * rand(i, 21), 0.1 + 0.1 * rand(i, 22), 0.08 + 0.08 * rand(i, 23)) | rot(0, 0, 360 * rand(i, 24)) | move(cx + (0.5 + 0.3 * rand(i, 25)) * cos(6.283 * rand(i, 26)), cy + (0.45 + 0.25 * rand(i, 25)) * sin(6.283 * rand(i, 26)), z) for (i, cx, cy, z) in [(0, -3.68, 2.72, 0.16), (1, 3.82, 2.85, 0.09), (2, 3.85, -2.78, 0.09), (3, -3.86, -2.86, 0.05), (4, 1.3, 3.05, 0.13), (5, -3.68, 2.72, 0.16), (6, 3.82, 2.85, 0.09), (7, 3.85, -2.78, 0.09)]])
+
+# ---- l'aile gauche arrachée, couchée plus loin, et son lanceur ; plaques et débris ; braises ----
+def chute(m) = m | move(2.1, 1.9, -1.3) | rot(6, -4, 0) | rot(0, 0, 70) | move(1.57, -2.4, 0.09)
+aile_tombee = chute(coque(_aileGout))
+lanceur_tombe = metal(_lanceur | scale(1, -1, 1) | move(1.05, 1.2, -1.62) | rot(75, 0, 0) | rot(0, 0, -20) | move(-0.12, -3.14, 0.15))
+debris = union([coque([box(0.22 + 0.2 * rand(i, 31), 0.14 + 0.14 * rand(i, 32), 0.08) | rot(30 * rand(i, 33) - 15, 30 * rand(i, 34) - 15, 360 * rand(i, 35)) | move(x, y, z + 0.03) for (i, x, y, z) in [(0, 1.21, -1.74, -0.0), (1, 2.62, -0.1, 0.09), (2, -1.14, -2.58, 0.1), (3, 3.53, -0.67, 0.08), (4, 0.9, -2.83, 0.02), (5, -3.39, -1.87, 0.03), (6, -0.39, 1.67, 0.05)]]), rouge(box(0.3, 0.12, 0.06) | rot(10, 5, 40) | move(0.9, -1.3, 0.1)), sombre([box(0.12, 0.12, 0.3) | rot(50, 20, 10) | move(2.2, -1.0, 0.1), cyl(0.04, 0.6, segs=seg(8), axis="x") | rot(0, 8, 70) | move(-0.8, -2.6, 0.12)])])
+braises = ambre([_cail | scale(0.06 + 0.05 * rand(i, 41), 0.05 + 0.04 * rand(i, 42), 0.025) | move(x + 0.25 * (rand(i, 43) - 0.5), y + 0.2 * (rand(i, 44) - 0.5), z + 0.04) for (i, x, y, z) in [(0, 1.24, -0.92, 0.05), (1, 1.3, -0.75, 0.09), (2, -0.05, -2.04, 0.06), (3, 2.59, -1.42, 0.11), (4, 1.18, -1.02, 0.04)]])

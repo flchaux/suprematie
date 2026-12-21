@@ -9,13 +9,12 @@
   import { client } from "../game/client.ts";
   import { ARTEFACT_WORDS, CITE_ACT } from "@supreme/shared";
   import type { ModInfo } from "@supreme/shared";
-  import Cost from "./Cost.svelte";
+  import FlowCost from "./FlowCost.svelte";
   import Icon from "./Icon.svelte";
   import CitePowers from "./CitePowers.svelte";
   import CiteSlots from "./CiteSlots.svelte";
   import CiteFactory from "./CiteFactory.svelte";
   import CiteResearch from "./CiteResearch.svelte";
-  import { canPay } from "../game/reach.ts";
   import { POSTES, POSTE_TIPS, PRESETS, MODE_BURN, MODE_SYNTH, divePhase, moveCursor, presetOf, pct, served, stageMod, type CiteInfo } from "../game/cite.ts";
 
   /** `mi` : fiche des évolutions de la Cité (chantier en cours, compte) ; `refs` : la Cité sélectionnée */
@@ -34,7 +33,8 @@
   /** artefacts de la carte, et ceux repérés pas encore étudiés (état 1, voir render/artefacts.ts) */
   const allArts = $derived(Math.floor(ui.artefacts.length / ARTEFACT_WORDS));
   const seenArts = $derived(ui.artefacts.filter((v, i) => i % ARTEFACT_WORDS === 2 && v === 1).length);
-  const nextPoor = $derived(!!nextMod && !!mi && !canPay(mi.reach, nextMod.cost));
+  /** la dalle suivante peut se lancer (payée au fil du chantier : pas besoin d'avoir tout le prix) */
+  const growReady = $derived(!!nextMod && !nextLock && ct.phase === 0 && (mi?.job ?? 0) === 0);
 </script>
 
 {#if ct.phase === 1 || ct.phase === 3}
@@ -48,6 +48,34 @@
 {#if mine}
   <div class="cite">
     <CiteFactory have={mi?.reach ?? ui.stock} />
+    <!-- croissance : bloc mis en avant (21 décembre 2026, demandé : « le bouton pour faire croître la Cité doit être
+         bien plus en évidence ») -->
+    <div class="growcard" class:ready={growReady} class:busy={growing}>
+      <div class="row small">
+        <Icon name="mod_dalle" size={16} />
+        <span class="kicker">Croissance</span>
+        <span class="num">{ct.stage}<span class="dim"> / {ct.stages} dalles</span></span>
+        <label class="loop" title="En boucle : la Cité lance la dalle suivante dès qu'elle est posée et sans chantier">
+          <input type="checkbox" checked={ct.grow} onchange={(e) => client.citeOrder(CITE_ACT.GROW, [(e.currentTarget as HTMLInputElement).checked ? 1 : 0])} /> En boucle
+        </label>
+      </div>
+      {#if growing && mi}
+        <div class="row small"><span>Dalle en chantier : <b>{d.mods[mi.job].name}</b> · <span class="num">{Math.ceil(mi.left / 20)} s</span></span></div>
+        <div class="upbar big"><span style:width={100 - (mi.left / Math.max(1, mi.total)) * 100 + "%"}></span></div>
+      {:else if nextMod}
+        <button class="growbtn" disabled={!growReady} title={nextMod.desc} onclick={() => client.installMod(nextId, refs)}>
+          <Icon name="mod_dalle" size={20} />
+          <span class="gl">Croître</span>
+          <span class="gs">dalle {ct.stage + 1} · {nextMod.time} s</span>
+        </button>
+        <FlowCost cost={nextMod.cost} secs={nextMod.time} have={mi?.reach ?? ui.stock} />
+        {#if nextLock}<span class="bad small">Demande la recherche {nextLock}</span>
+        {:else if ct.phase !== 0}<span class="dim small">La Cité ne grandit que posée</span>
+        {:else if (mi?.job ?? 0) > 0}<span class="dim small">Une évolution est en chantier</span>{/if}
+      {:else}
+        <span class="good small">La Cité a toutes ses dalles</span>
+      {/if}
+    </div>
     <div class="row small">
       <span class="kicker">Énergie</span>
       <span class="num">{ct.energie}<span class="dim"> / {ct.capEnergie}</span></span>
@@ -82,27 +110,9 @@
     <CitePowers {ct} />
     <div class="grow">
       <div class="row small">
-        <span class="kicker">Croissance</span>
+        <span class="kicker">Dalles</span>
         <span>stade <span class="num">{ct.stage}</span> sur {ct.stages}</span>
-        <label class="loop" title="En boucle : la Cité lance la dalle suivante dès qu'elle est posée, sans chantier, et qu'elle peut la payer">
-          <input type="checkbox" checked={ct.grow} onchange={(e) => client.citeOrder(CITE_ACT.GROW, [(e.currentTarget as HTMLInputElement).checked ? 1 : 0])} /> En boucle
-        </label>
       </div>
-      {#if growing && mi}
-        <div class="row small"><span class="dim">Dalle en chantier : <b>{d.mods[mi.job].name}</b> · <span class="num">{Math.ceil(mi.left / 20)} s</span></span></div>
-        <div class="upbar"><span style:width={100 - (mi.left / Math.max(1, mi.total)) * 100 + "%"}></span></div>
-      {:else if nextMod}
-        <div class="row small next">
-          <button class="icon-btn" disabled={!!nextLock || nextPoor || ct.phase !== 0 || (mi?.job ?? 0) > 0} title={nextMod.desc} onclick={() => client.installMod(nextId, refs)}><Icon name="mod_dalle" size={14} /> Croître</button>
-          <span class="dim">dalle vide, {nextMod.time} s</span>
-          <Cost cost={nextMod.cost} have={mi?.reach ?? []} />
-        </div>
-        {#if nextLock}<span class="bad small">Demande la recherche {nextLock}</span>
-        {:else if ct.phase !== 0}<span class="dim small">La Cité ne grandit que posée</span>
-        {:else if (mi?.job ?? 0) > 0}<span class="dim small">Une évolution est en chantier</span>{/if}
-      {:else}
-        <span class="good small">La Cité a toutes ses dalles</span>
-      {/if}
       <CiteSlots {ct} host={refs[0] ?? -1} />
     </div>
     <div class="row small dim">
@@ -146,6 +156,80 @@
   .use.short {
     color: var(--warn, #e0a040);
   }
+  .growcard {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    margin: 4px 0 2px;
+    padding: 6px 8px;
+    border: 1px solid rgba(127, 216, 255, 0.35);
+    border-radius: 6px;
+    background: linear-gradient(180deg, rgba(127, 216, 255, 0.1), rgba(127, 216, 255, 0.03));
+  }
+  .growcard.ready {
+    border-color: rgba(127, 216, 255, 0.85);
+    box-shadow: 0 0 10px rgba(127, 216, 255, 0.35);
+  }
+  .growcard .row {
+    align-items: center;
+    gap: 6px;
+  }
+  .growbtn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 7px 10px;
+    border: 1px solid #7fd8ff;
+    border-radius: 5px;
+    background: linear-gradient(180deg, #2f7fa3, #1b5470);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .growbtn:hover:not(:disabled) {
+    background: linear-gradient(180deg, #3a95bd, #216482);
+  }
+  .growbtn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .growcard.ready .growbtn {
+    animation: growpulse 1.6s ease-in-out infinite;
+  }
+  @keyframes growpulse {
+    0%,
+    100% {
+      box-shadow: 0 0 0 rgba(127, 216, 255, 0);
+    }
+    50% {
+      box-shadow: 0 0 12px rgba(127, 216, 255, 0.8);
+    }
+  }
+  .gl {
+    letter-spacing: 0.04em;
+  }
+  .gs {
+    margin-left: auto;
+    font-size: 11px;
+    font-weight: 400;
+    opacity: 0.85;
+  }
+  .upbar {
+    height: 6px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+  }
+  .upbar span {
+    display: block;
+    height: 100%;
+    background: #7fd8ff;
+  }
+  .upbar.big {
+    height: 8px;
+  }
   .grow {
     display: flex;
     flex-direction: column;
@@ -157,10 +241,6 @@
     display: inline-flex;
     align-items: center;
     gap: 3px;
-  }
-  .next {
-    gap: 6px;
-    align-items: center;
   }
   .toggles {
     gap: 10px;

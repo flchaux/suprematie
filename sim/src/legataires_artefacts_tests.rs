@@ -131,6 +131,9 @@ fn an_artefact_blocks_the_ground_and_nothing_harms_it() {
 #[test]
 fn a_shuttle_studies_an_artefact_on_order_and_the_research_gets_its_advance() {
     let mut w = game();
+    // un laboratoire : sans lui, l'avance attend
+    let c = w.unit(w.players[0].commander).unwrap();
+    crate::legataires::batiments::set_slots(&mut w, c, &[crate::legataires::batiments::SAVOIR]);
     steps(&mut w, 21);
     order(&mut w, 0, O_RESEARCH, &[T_L_COLLECTE as i32]);
     let b = artefacts(&w)[0];
@@ -247,4 +250,25 @@ fn an_older_save_forgets_the_private_artefacts_and_keeps_its_studied_count() {
     assert_eq!(old.cites[k].arts.len(), PER_GAME);
     assert_eq!(old.cites[k].arts.iter().filter(|a| a.state == ST_FOUND).count(), 2, "les deux étudiés comptent");
     assert_eq!(artefacts(&old).len(), PER_GAME, "ceux de la carte restent, sans double");
+}
+
+#[test]
+fn six_saga_artefacts_one_per_film_join_the_draw() {
+    // un artefact par film des deux premières trilogies de la saga spatiale (21 décembre 2026)
+    let keys = ["art_bolide", "art_canonniere", "art_araignee", "art_chenillard", "art_croix", "art_barge"];
+    for key in keys {
+        let k = (0..BUILDINGS.len()).find(|&k| BUILDINGS[k].key == key).unwrap_or_else(|| panic!("{key} manque")) as u16;
+        assert!(is_artefact(k), "{key} est un artefact");
+        assert!(crate::buildings::untouchable(k), "{key} est indestructible");
+    }
+    assert_eq!((B_ART_FIRST..=B_ART_LAST).count(), 17, "dix-sept types tirés au sort");
+    // les nouveaux types sortent bien au tirage, d'une graine à l'autre
+    let mut seen = std::collections::BTreeSet::new();
+    for seed in 0..12 {
+        let mut w = World::new(&[4242 + seed, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 1, RACE_LEGAT as i32, RACE_INDUS as i32]);
+        w.place_start_buildings();
+        steps(&mut w, 21);
+        seen.extend(artefacts(&w).iter().map(|&b| w.buildings[b].kind));
+    }
+    assert!(seen.iter().any(|&k| k > B_ART_FIRST + 10), "un des nouveaux types posé sur au moins une carte");
 }

@@ -22,6 +22,7 @@ export function startDeploy(c: GameClient, list: { id: number; kind: number }[])
   if (ui.mode === "copy" || ui.mode === "paste") c.cancelMode();
   c.poleGen = null;
   c.beaconUnits = [];
+  c.relayUnits = [];
   c.deployUnits = list;
   ui.buildKind = c.data!.units[list[0].kind].deploys;
   ui.mode = "build";
@@ -64,6 +65,7 @@ export function startPole(c: GameClient): void {
   if (ui.mode === "copy" || ui.mode === "paste") c.cancelMode();
   c.deployUnits = [];
   c.beaconUnits = [];
+  c.relayUnits = [];
   const t = info.transh;
   const half = (c.data?.buildings[sel.kind].w ?? 2) / 2;
   c.poleGen = { ref: sel.ref, cx: t.at[0] + half, cy: t.at[1] + half, poles: [...t.poles], reach: t.poleReach, max: t.polesMax };
@@ -114,6 +116,7 @@ export function startBuild(c: GameClient, kind: number): void {
   c.deployUnits = [];
   c.poleGen = null;
   c.beaconUnits = [];
+  c.relayUnits = [];
   ui.buildKind = kind;
   ui.mode = "build";
   resetLine(c);
@@ -259,7 +262,7 @@ export async function updateGhost(gc: GameClient): Promise<void> {
   // machines qui peuvent se jumeler : une rangée se pose en glissant
   const machine = isMachine(def.cls);
   // placement d'un module de chenillard : un seul fantôme, pas de file
-  const lineable = !gc.deployUnits.length && !gc.poleGen && !gc.beaconUnits.length && (def.cls === BClass.Belt || def.cls === BClass.Rail || def.cls === BClass.Wall || def.cls === BClass.Pipe || (def.cls === BClass.Pylon && def.key !== "rhizome") || machine);
+  const lineable = !gc.deployUnits.length && !gc.poleGen && !gc.beaconUnits.length && !gc.relayUnits.length && (def.cls === BClass.Belt || def.cls === BClass.Rail || def.cls === BClass.Wall || def.cls === BClass.Pipe || (def.cls === BClass.Pylon && def.key !== "rhizome") || machine);
   const isBelt = def.cls === BClass.Belt;
   const belts = isBelt ? beltTiles(gc) : new Map<number, { dir: number; owner: number }>();
   const splitters = isBelt ? splitterTiles(gc) : new Map<number, { dir: number; outs: number; owner: number }>();

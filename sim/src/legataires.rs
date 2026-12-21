@@ -33,6 +33,7 @@ pub mod batiments;
 pub mod bulle;
 pub mod collecte;
 pub mod croissance;
+pub mod debit;
 pub mod energie;
 pub mod flotte;
 pub mod lien;
@@ -41,6 +42,7 @@ pub mod munitions;
 pub mod orbite;
 pub mod pouvoirs;
 pub mod recherche;
+pub mod relai;
 
 pub use croissance::{set_stage, stage_of, STAGES};
 
@@ -167,8 +169,10 @@ pub struct Cite {
     pub job_work: u16,
     /// bâtiment-cible de chaque dalle (unité `U_L_DALLE`, NONE : aucun ; batiments::units_tick)
     pub slab_units: Vec<u32>,
+    /// relais en service du joueur (références de bâtiments ; relai.rs, relu chaque seconde)
+    pub relays: Vec<u32>,
 }
-crate::ser_struct!(Cite { unit, dock, bx, by; since 45: phase, timer; since 46: cursors, mode, fire_cut, prod_cut, got, dem, bank, relics, grow, placed, arts, surge_cd, surge_left, veil, drones, sat_x, sat_y, sat_left, sat_cd, strike_cd; since 47: drone_work, drone_hold; since 48: amiral; since 49: slots, job_slot, job_kind, job_work; since 53: slab_units });
+crate::ser_struct!(Cite { unit, dock, bx, by; since 45: phase, timer; since 46: cursors, mode, fire_cut, prod_cut, got, dem, bank, relics, grow, placed, arts, surge_cd, surge_left, veil, drones, sat_x, sat_y, sat_left, sat_cd, strike_cd; since 47: drone_work, drone_hold; since 48: amiral; since 49: slots, job_slot, job_kind, job_work; since 53: slab_units; since 54: relays });
 
 /// Joueur de la race.
 #[inline]
@@ -230,11 +234,12 @@ pub fn stage(w: &World, p: u8) -> i32 {
 /// (`queue_locked`).
 pub fn hangars_needed(kind: u16) -> u8 {
     let d = udef(kind);
-    if d.race != RACE_LEGAT || kind == U_L_AMIRAL {
+    // (sans hangars, la Cité ne fabrique que des collecteurs : 21 décembre 2026)
+    if d.race != RACE_LEGAT || kind == U_L_AMIRAL || is_collector(kind) {
         return 0;
     }
     match d.tier {
-        0..=2 => 0,
+        0..=2 => 1,
         3 | 4 => 2,
         5 => 4,
         _ => 6,
@@ -545,10 +550,13 @@ pub fn collect(w: &mut World, s: usize, x: i32, y: i32) {
     // (ce qui reste dans sa soute : recyclage d'épave, ancienne sauvegarde)
     beam(w, s);
     // Cité en vol, qui plonge, détruite ou hors de portée : rien ne part, rien n'est tiré
-    let Some((_, pm)) = collecte::transfer(w, s) else { return };
+    let Some((_, pm, relay)) = collecte::transfer_via(w, s) else { return };
     let room = (cap(w, owner, out) - w.players[owner as usize].purse[out as usize]).max(0) as u32;
     if room == 0 || r == 0 {
         return;
+    }
+    if let Some(b) = relay {
+        relai::used(w, b);
     }
     let r = collecte::draw_rate(w, s, i, pm);
     let c = &mut w.units.cold[s];
@@ -592,19 +600,6 @@ fn beam(w: &mut World, s: usize) {
         }
         let n = credit(w, owner, it, has as i32);
         crate::drones::take(&mut w.units.cold[s].hold, it, n as u16);
-    }
-}
-
-/// Hangars de la Cité : ils prennent dans le compte du joueur ce que leur file demande d'avance.
-pub fn feed_factory(w: &mut World, b: usize) {
-    let owner = w.buildings[b].owner as usize;
-    for it in [MASSE, ENERGIE] {
-        let room = buildings::factory_room(&w.buildings[b], it) as i32;
-        let n = room.min(w.players[owner].purse[it as usize]);
-        if n > 0 {
-            w.players[owner].purse[it as usize] -= n;
-            buildings::factory_put(&mut w.buildings[b], it, n as u16);
-        }
     }
 }
 
@@ -655,6 +650,7 @@ pub fn update(w: &mut World) {
         batiments::units_tick(w, k, s);
         orbite::tick(w, k);
         if w.tick.is_multiple_of(20) {
+            relai::second(w, k);
             flotte::second(w, k, s);
             pouvoirs::second(w, k, s);
             munitions::second(w, k, s);
@@ -687,6 +683,7 @@ pub fn hash_into(w: &World, h: &mut crate::ser::Hasher) {
         h.add(c.drone_work as u64 | (c.drone_hold as u64) << 16 | (c.amiral as u64) << 24);
         h.add(c.slots.iter().fold(c.slots.len() as u64, |a, &v| a.rotate_left(2) ^ v as u64) ^ (c.job_slot as u64) << 40 ^ (c.job_kind as u64) << 48 ^ (c.job_work as u64) << 52);
         h.add(c.slab_units.iter().fold(c.slab_units.len() as u64, |a, &v| a.rotate_left(5) ^ v as u64));
+        h.add(c.relays.iter().fold(c.relays.len() as u64, |a, &v| a.rotate_left(7) ^ v as u64));
         for a in &c.arts {
             h.add(a.x as u32 as u64 | (a.y as u32 as u64) << 24 | (a.state as u64) << 48 | (a.dig as u64) << 50);
         }

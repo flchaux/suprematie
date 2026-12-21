@@ -110,7 +110,9 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   comptent comme étudiés.
 /// - 53 : Anciens : bâtiments de dalle attaquables (`Cite::slab_units`, à la fin ; voir legataires/batiments.rs) ;
 ///   dans une sauvegarde plus ancienne, ils sont posés au premier tick.
-pub const VERSION: u32 = 53;
+/// - 54 : Anciens : relais des collecteurs (`Cite::relays`, à la fin ; legataires/relai.rs), paiement au fil des
+///   chantiers (ce qu'un chantier en cours avait payé d'avance revient au compte : `legataires::debit::upgrade`).
+pub const VERSION: u32 = 54;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])
@@ -229,6 +231,9 @@ pub fn restore(bytes: &[u8]) -> Option<World> {
             }
             if r.version < 49 {
                 crate::legataires::batiments::upgrade(&mut w);
+            }
+            if r.version < 54 {
+                crate::legataires::debit::upgrade(&mut w);
             }
             Some(w)
         }

@@ -968,6 +968,8 @@ mod legataires_energie_tests;
 #[cfg(test)]
 mod legataires_unites_tests;
 #[cfg(test)]
+mod legataires_relai_tests;
+#[cfg(test)]
 mod legataires_pouvoirs_tests;
 #[cfg(test)]
 mod legataires_drones_tests;

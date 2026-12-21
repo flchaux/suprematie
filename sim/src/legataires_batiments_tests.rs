@@ -62,7 +62,7 @@ fn a_building_rises_on_an_empty_slab_and_gives_its_bonus() {
     let m = w.players[0].purse[MASSE as usize];
     build_on(&mut w, 0, HANGARS);
     assert_eq!((w.cites[0].job_slot, w.cites[0].job_kind), (1, HANGARS));
-    assert!(w.players[0].purse[MASSE as usize] <= m - 120, "payé tout de suite");
+    assert_eq!(w.players[0].purse[MASSE as usize], m, "rien d'avance : payé au fil du chantier");
     assert_eq!(w.cites[0].slots, vec![VIDE], "pas d'effet avant la fin du chantier");
     finish(&mut w);
     assert_eq!(w.cites[0].slots, vec![HANGARS]);
@@ -105,10 +105,14 @@ fn a_cancelled_site_refunds_everything_and_a_razed_building_half() {
     let purse = |w: &World| (w.players[0].purse[MASSE as usize], w.players[0].purse[ENERGIE as usize]);
     let before = purse(&w);
     assert!(build(&mut w, 0, s, 1, HANGARS as i32));
-    assert_eq!(purse(&w), (before.0 - 120, before.1 - 240));
-    // annulé : tout revient, la dalle reste vide
+    assert_eq!(purse(&w), before, "rien d'avance");
+    // à mi-chemin, la moitié est payée ; annulé : elle revient, la dalle reste vide
+    let need = batiments::ticks(&w, 0, HANGARS) as u32;
+    w.cites[0].job_work = (need / 2) as u16;
+    let (pm, pe) = (crate::legataires::debit::paid(120, need / 2, need), crate::legataires::debit::paid(240, need / 2, need));
     assert!(batiments::order(&mut w, 0, s, CITE_RAZE, [1, 0, 0, 0]));
-    assert_eq!(purse(&w), before);
+    assert_eq!(purse(&w), (before.0 + pm, before.1 + pe), "ce qui est payé revient");
+    let before = purse(&w);
     assert_eq!((w.cites[0].job_slot, w.cites[0].slots[1]), (0, VIDE));
     // démoli : la moitié revient, la dalle redevient vide et l'effet s'en va
     w.cites[0].slots[1] = HANGARS;

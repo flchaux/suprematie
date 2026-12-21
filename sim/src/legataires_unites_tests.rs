@@ -48,15 +48,16 @@ fn the_big_ships_wait_for_hangar_dalles() {
     }
     w.players[0].purse[MASSE as usize] = 100_000;
     w.players[0].purse[ENERGIE as usize] = 100_000;
-    assert_eq!((hangars_needed(U_L_ARPENTEUR), hangars_needed(U_L_EGIDE), hangars_needed(U_L_LAME), hangars_needed(U_L_PRISME)), (0, 0, 2, 4));
+    assert_eq!((hangars_needed(U_L_COLLECTOR), hangars_needed(U_L_ARPENTEUR), hangars_needed(U_L_EGIDE), hangars_needed(U_L_LAME), hangars_needed(U_L_PRISME)), (0, 1, 1, 2, 4));
     assert_eq!(hangars_needed(U_COMMANDO), 0, "les autres races n'en demandent pas");
-    assert!(queues(&mut w, U_L_ARPENTEUR) && queues(&mut w, U_L_EGIDE), "unités légères : dès le départ");
-    assert!(!queues(&mut w, U_L_LAME), "Lame : deux dalles de hangars");
+    assert!(queues(&mut w, U_L_COLLECTOR), "le collecteur : dès le départ");
+    assert!(!queues(&mut w, U_L_ARPENTEUR) && !queues(&mut w, U_L_EGIDE), "sans hangars, rien d'autre");
     let c = cite(&w);
     use crate::legataires::batiments::{classic, set_slots};
     set_slots(&mut w, c, &classic(1));
     assert_eq!(dock_level(&w, dock(&w)), Some(1));
-    assert!(!queues(&mut w, U_L_LAME), "une dalle ne suffit pas");
+    assert!(queues(&mut w, U_L_ARPENTEUR) && queues(&mut w, U_L_EGIDE), "unités légères : une dalle de hangars");
+    assert!(!queues(&mut w, U_L_LAME), "une dalle ne suffit pas à la Lame");
     set_slots(&mut w, c, &classic(2));
     assert!(queues(&mut w, U_L_LAME), "deux dalles de hangars : la Lame sort");
     assert!(!queues(&mut w, U_L_PRISME), "Prisme : quatre dalles de hangars");
@@ -71,6 +72,8 @@ fn the_ground_units_leave_the_hangars_on_the_ground() {
     let mut w = game();
     w.players[0].purse[MASSE as usize] = 100_000;
     w.players[0].purse[ENERGIE as usize] = 100_000;
+    let c = cite(&w);
+    crate::legataires::batiments::set_slots(&mut w, c, &[crate::legataires::batiments::HANGARS]);
     let b = dock(&w);
     let r = w.building_ref(b);
     order(&mut w, 0, crate::orders::O_FACTORY_QUEUE, &[r as i32, U_L_ARPENTEUR as i32, 1]);

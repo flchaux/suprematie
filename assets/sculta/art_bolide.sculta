@@ -1,0 +1,166 @@
+# Bolide de course échoué (10 × 5). Description du jeu : « Bolide de course fait de deux longs réacteurs reliés par des
+# câbles au petit habitacle qu'ils tiraient, échoué dans le sable. »
+# Référence assumée : le module de course du désert de l'épisode I de la saga spatiale (course de modules), dessiné avec
+# ses propres proportions. Signes distinctifs : deux très longs réacteurs côte à côte, prises d'air avant fendues en
+# mâchoires entrouvertes, carénages à panneaux et bandes jaunes, petits ailerons en étoile à l'arrière, tuyères ; entre
+# les réacteurs, l'arc d'énergie qui les liait ; deux longs câbles qui tiraient un minuscule habitacle ouvert (baquet au
+# nez arrondi, siège, manettes, tableau de bord).
+# Épave : le réacteur sud (-y) s'est planté de biais, la prise d'air enfouie dans un tas de sable au bout du sillon
+# qu'il a labouré, la tuyère dressée vers le ciel ; sa mâchoire inférieure arrachée gît plus loin. Le réacteur nord est
+# couché sur le flanc dans son propre sillon peu profond. L'arc d'énergie crépite encore entre les deux. L'habitacle,
+# renversé sur le côté un peu plus loin (+x), reste attaché au bout des câbles détendus qui serpentent dans le sable.
+# Pièces : réacteurs (corps tourné, mâchoires, grille et cône d'entrée, bagues, bandes, plaques, boulons, ailerons,
+# mâts de l'arc, tuyère, attaches de câble), arc d'énergie, câbles, habitacle (baquet, nez jaune, siège, manettes,
+# tableau, pare-brise, propulseur arrière, patins), sol (nappe du sillon, tas, dunes, rides de vent), pierres, débris.
+#
+# Chaque réacteur est décrit dans son propre repère (axe x, prise d'air vers -x, tuyère vers +x, axe en z = 0) et posé
+# par EA() ou EB() : roulis, tangage, lacet, puis déplacement. Les fonctions px/py/pz donnent la position d'un point
+# de ce repère une fois posé (attaches de l'arc et des câbles).
+def lx(s) = loft(s) | rot(0, 90, 0)
+def jaune(m) = m | mat("hazard", color=(0.88, 0.69, 0.19), metallic=0.4, roughness=0.4)
+
+# ---- pose des pièces et position des points posés ----
+def ry1(y, z, r) = y * cos(r * pi / 180) - z * sin(r * pi / 180)
+def rz1(y, z, r) = y * sin(r * pi / 180) + z * cos(r * pi / 180)
+def px2(x, z1, p) = x * cos(p * pi / 180) + z1 * sin(p * pi / 180)
+def pz2(x, z1, p) = z1 * cos(p * pi / 180) - x * sin(p * pi / 180)
+def px(x, y, z, r, p, w, X) = X + px2(x, rz1(y, z, r), p) * cos(w * pi / 180) - ry1(y, z, r) * sin(w * pi / 180)
+def py(x, y, z, r, p, w, Y) = Y + px2(x, rz1(y, z, r), p) * sin(w * pi / 180) + ry1(y, z, r) * cos(w * pi / 180)
+def pz(x, y, z, r, p, Z) = Z + pz2(x, rz1(y, z, r), p)
+# réacteur nord, couché sur le flanc
+RA = -18
+PA = -2
+WA = 5
+XA = -1.75
+YA = 1.2
+ZA = 0.44
+# réacteur sud, planté de biais, la prise d'air enfouie
+RB = 16
+PB = -28
+WB = -7
+XB = -1.3
+YB = -1.0
+ZB = 0.7
+def EA(m) = m | rot(RA, 0, 0) | rot(0, PA, 0) | rot(0, 0, WA) | move(XA, YA, ZA)
+def EB(m) = m | rot(RB, 0, 0) | rot(0, PB, 0) | rot(0, 0, WB) | move(XB, YB, ZB)
+
+# ---- réacteur : corps tourné (le profil va de la prise d'air, z = 0.75, à la tuyère, z = 5.42) ----
+NE = seg(40)
+_corps = revolve([(0, 0.75), (0.36, 0.75), (0.43, 0.7), (0.5, 0.76), (0.535, 0.95), (0.548, 1.5), (0.556, 2.5), (0.55, 3.4), (0.525, 4.1), (0.47, 4.7), (0.415, 5.02), (0.445, 5.1), (0.455, 5.42), (0.385, 5.42), (0.3, 5.16), (0, 5.16)], segs=NE) | rot(0, 90, 0) | move(-2.7, 0, 0)
+# mâchoires de la prise d'air : deux demi-coques qui s'ouvrent autour d'une charnière en x = -1.93
+_coqueM = pipe(0.545, 0.47, 0.86, segs=NE) | rot(0, 90, 0) | intersect(box(1.0, 1.3, 0.7, at=(0, 0, 0.36))) | cut(box(0.5, 1.3, 0.8, at=(-0.46, 0, 0.62)) | rot(0, -28, 0)) | move(-0.43, 0, 0)
+_doublure = pipe(0.475, 0.455, 0.8, segs=NE) | rot(0, 90, 0) | intersect(box(1.0, 1.3, 0.7, at=(0, 0, 0.36))) | move(-0.43, 0, 0)
+_arete = box(0.86, 0.06, 0.08, at=(-0.43, 0, 0.53))
+def haute(m) = m | rot(0, 13, 0) | move(-1.93, 0, 0)
+def basse(m) = m | rot(180, 0, 0) | rot(0, -13, 0) | move(-1.93, 0, 0)
+# fond de la prise d'air : disque noir, grille en croix, cône central
+_fondE = cyl(0.47, 0.06, segs=NE, axis="x") | move(-1.93, 0, 0)
+_grilleE = [box(0.04, 0.92, 0.035) | rot(a, 0, 0) | move(-1.98, 0, 0) for a in [0, 45, 90, 135]]
+_cone = revolve([(0, 0), (0.17, 0), (0.12, 0.2), (0.04, 0.42), (0, 0.46)], segs=seg(16)) | rot(0, -90, 0) | move(-1.95, 0, 0)
+# bagues de jointure, bandes jaunes et rouge
+def bague(x, r, l) = pipe(r + 0.018, r - 0.05, l, segs=NE) | rot(0, 90, 0) | move(x, 0, 0)
+_bagues = [bague(x, r, 0.05) for (x, r) in [(-1.62, 0.548), (-0.62, 0.556), (0.38, 0.553), (1.25, 0.53)]]
+_jaunes = [bague(-1.32, 0.552, 0.18), bague(-1.08, 0.554, 0.06), bague(1.9, 0.46, 0.12)]
+_rougeE = [bague(0.82, 0.546, 0.14)]
+# plaques en relief, deux teintes, en quinconce sur trois rangs
+def plq(xc, a, l) = box(l, 0.27, 0.04, at=(xc, 0, 0.552)) | bevel(top_rim, 0.012) | rot(a, 0, 0)
+_plA = [plq(-1.12 + (i % 3) * 1.0, 8 + floor(i / 3) * 45 + 18 * (i % 2), 0.82) for i in range(9 + 15 * floor(D))]
+_plB = [plq(-1.36 + (i % 2) * 1.5, 30 + floor(i / 2) * 90, 0.36) for i in range(3 + 5 * floor(D))]
+# boulons sur les bagues
+NBO = 4 + 12 * floor(D)
+_boulons = [box(0.035, 0.035, 0.03, at=(x, 0, 0.575)) | rot(360 * i / NBO, 0, 0) for (x, i) in [(-1.62 + floor(k / NBO) * 1.0, k % NBO) for k in range(NBO * 3)]]
+# trappes d'évent sur le flanc et grille d'aération
+_events = [box(0.05, 0.16, 0.04, at=(0.55 + 0.09 * i, 0, 0.54)) | rot(s, 0, 0) for (i, s) in [(k % 5, 90 - 180 * floor(k / 5)) for k in range(10)]]
+# ailerons : trois en étoile à l'arrière, bout jaune
+_aileron = extrude2d([(0.95, 0.36), (2.4, 0.3), (2.55, 0.92), (2.0, 0.95)], -0.022, 0.022) | rot(90, 0, 0)
+_ailerons = [_aileron | rot(a, 0, 0) for a in [0, 120, 240]]
+_bouts = [box(0.5, 0.05, 0.06, at=(2.3, 0, 0.93)) | rot(a, 0, 0) for a in [0, 120, 240]]
+# mâts de l'arc d'énergie (un de chaque côté, penchés vers l'extérieur), boule de l'émetteur
+_mat = [box(0.3, 0.06, 0.42, at=(-0.6, 0, 0.66)) | rot(s, 0, 0) for s in [-40, 40]]
+_mat2 = [box(0.12, 0.12, 0.08, at=(-0.6, 0, 0.88)) | rot(s, 0, 0) for s in [-40, 40]]
+_emet = [sphere(0.07, segs=seg(12), rings=seg(6)) | move(-0.6, 0, 0.95) | rot(s, 0, 0) for s in [-40, 40]]
+# tuyère : fond noir, aubes en couronne
+_fondT = cyl(0.33, 0.04, segs=NE, axis="x") | move(2.47, 0, 0)
+NAU = 6 + 6 * floor(D)
+_aubes = [box(0.3, 0.035, 0.06, at=(2.55, 0, 0.38)) | rot(360 * i / NAU, 0, 0) for i in range(NAU)]
+# attaches de câble (des deux côtés)
+_attache = [cyl(0.07, 0.18, segs=seg(10), axis="y") | move(2.05, s * 0.53, -0.08) for s in [-1, 1]] + [torus(0.06, 0.02, segs=seg(12), rings=seg(6)) | rot(90, 0, 0) | move(2.05, s * 0.64, -0.08) for s in [-1, 1]]
+
+# chaque réacteur en trois pièces qui se recouvrent sans se fondre (une liste passée à mat() est fondue en une
+# seule pièce, ce qui redécoupe le corps autour de chaque plaque et boulon)
+def corps(levres) = union([coque([_corps, haute(_coqueM)] + _ailerons + levres), sombre([haute(_doublure), haute(_arete), _cone] + _grilleE + _mat + _attache), noir([_fondE, _fondT]), metal(_mat2)])
+def anneaux() = union([sombre(_bagues), jaune(_jaunes + _bouts), rouge(_rougeE), acier(_boulons), noir(_events), metal(_aubes)])
+def plaques() = union([metal(_plA), acier(_plB)])
+nord_corps = EA(corps([basse(_coqueM), basse(_doublure), basse(_arete)]))
+nord_anneaux = EA(anneaux())
+nord_plaques = EA(plaques())
+sud_corps = EB(corps([basse(_arete)]))
+sud_anneaux = EB(anneaux())
+sud_plaques = EB(plaques())
+emetteurs = union([lueur(EA(_emet)), lueur(EB(_emet))])
+
+# ---- arc d'énergie entre les émetteurs intérieurs (côté -y du réacteur nord, +y du réacteur sud) ----
+EAX = px(-0.6, -0.95 * sin(40 * pi / 180), 0.95 * cos(40 * pi / 180), RA, PA, WA, XA)
+EAY = py(-0.6, -0.95 * sin(40 * pi / 180), 0.95 * cos(40 * pi / 180), RA, PA, WA, YA)
+EAZ = pz(-0.6, -0.95 * sin(40 * pi / 180), 0.95 * cos(40 * pi / 180), RA, PA, ZA)
+EBX = px(-0.6, 0.95 * sin(40 * pi / 180), 0.95 * cos(40 * pi / 180), RB, PB, WB, XB)
+EBY = py(-0.6, 0.95 * sin(40 * pi / 180), 0.95 * cos(40 * pi / 180), RB, PB, WB, YB)
+EBZ = pz(-0.6, 0.95 * sin(40 * pi / 180), 0.95 * cos(40 * pi / 180), RB, PB, ZB)
+NAR = 9
+def arc_(t, c, amp) = (EAX + (EBX - EAX) * t + amp * (rand(c, round(t * 90)) - 0.5) * sin(pi * t), EAY + (EBY - EAY) * t, EAZ + (EBZ - EAZ) * t + 0.3 * sin(pi * t) + amp * (rand(c + 7, round(t * 90)) - 0.5) * sin(pi * t))
+arc = lueur([tube([arc_(i / NAR, 1, 0.34) for i in range(NAR + 1)], r=0.036), tube([arc_(i / NAR, 2, 0.5) for i in range(NAR + 1)], r=0.022), tube([arc_(i / 5, 3, 0.4) for i in range(4)], r=0.014)])
+
+# ---- habitacle (repère propre : nez vers -x, fond en z ≈ -0.18), posé par EC() ----
+NS = seg(28)
+def sec(x, hw, hh, zc) = (x, [(-zc - hh * cos(2 * pi * i / NS), hw * sin(2 * pi * i / NS)) for i in range(NS)])
+_baquet = lx([sec(-0.86, 0.06, 0.05, 0.12), sec(-0.82, 0.19, 0.15, 0.12), sec(-0.72, 0.3, 0.23, 0.13), sec(-0.52, 0.38, 0.29, 0.14), sec(-0.2, 0.43, 0.31, 0.14), sec(0.3, 0.45, 0.32, 0.14), sec(0.62, 0.43, 0.3, 0.14), sec(0.8, 0.38, 0.26, 0.14), sec(0.87, 0.31, 0.2, 0.14)]) | cut(box(0.78, 0.62, 0.5, at=(0.18, 0, 0.52)) | bevel(vertical, 0.12))
+_nez = lx([sec(-0.875, 0.07, 0.06, 0.12), sec(-0.83, 0.2, 0.16, 0.12), sec(-0.72, 0.312, 0.242, 0.13), sec(-0.56, 0.38, 0.295, 0.14)])
+_fondH = box(0.76, 0.58, 0.04, at=(0.18, 0, 0.25))
+_siege = [box(0.32, 0.46, 0.1, at=(0.3, 0, 0.32)) | bevel(top_rim, 0.03), box(0.08, 0.46, 0.38, at=(0.52, 0, 0.47)) | rot(0, -12, 0) | bevel(vertical, 0.025), box(0.06, 0.2, 0.12, at=(0.56, 0, 0.72))]
+_tableau = box(0.05, 0.56, 0.2) | rot(0, 30, 0) | move(-0.2, 0, 0.4)
+_voyants = [box(0.02, 0.04, 0.03) | rot(0, 30, 0) | move(-0.17 - 0.03 * (i % 2), -0.2 + 0.08 * floor(i / 2), 0.38 + 0.05 * (i % 2)) for i in range(12)]
+_pare = box(0.025, 0.5, 0.16) | rot(0, -35, 0) | move(-0.28, 0, 0.53)
+_manettes = [tube([(-0.06, s * 0.15, 0.3), (0.02, s * 0.15, 0.42), (0.06, s * 0.15, 0.5)], r=0.016) for s in [-1, 1]] + [box(0.05, 0.1, 0.05, at=(0.07, s * 0.15, 0.52)) for s in [-1, 1]]
+_bandes = [box(1.1, 0.02, 0.06, at=(0.12, s * 0.445, 0.17)) for s in [-1, 1]] + [box(0.9, 0.02, 0.03, at=(0.16, s * 0.442, 0.07)) for s in [-1, 1]]
+_propu = [cyl(0.2, 0.16, segs=seg(16), axis="x") | move(0.92, 0, 0.12), cyl(0.15, 0.05, segs=seg(16), axis="x") | move(1.01, 0, 0.12)]
+_ailettes = [extrude2d([(0.62, 0.32), (0.95, 0.3), (1.05, 0.5), (0.85, 0.5)], -0.018, 0.018) | rot(90, 0, 0) | rot(s, 0, 0) for s in [-50, 50]]
+_patins = [box(1.3, 0.06, 0.06, at=(0.05, s * 0.24, -0.18)) | bevel(vertical, 0.02) for s in [-1, 1]] + [box(0.5, 0.36, 0.03, at=(-0.1, 0, -0.17))]
+_attH = [torus(0.05, 0.018, segs=seg(10), rings=seg(6)) | move(-0.6, s * 0.36, 0.1) for s in [-1, 1]]
+RC = 60
+WC = 18
+XC = 3.55
+YC = 0.25
+ZC = 0.34
+def EC(m) = m | rot(RC, 0, 0) | rot(0, 0, WC) | move(XC, YC, ZC)
+habitacle = EC(union([coque(_baquet), jaune(_nez), sombre([_fondH] + _siege + _manettes + _patins + _attH), noir([_tableau] + _propu), ambre(_voyants), vitre(_pare), rouge(_bandes), metal(_ailettes)]))
+
+# ---- câbles : des attaches arrière des réacteurs au nez de l'habitacle, détendus dans le sable ----
+LAX = px(2.05, -0.64, -0.08, RA, PA, WA, XA)
+LAY = py(2.05, -0.64, -0.08, RA, PA, WA, YA)
+LAZ = pz(2.05, -0.64, -0.08, RA, PA, ZA)
+LBX = px(2.05, 0.64, -0.08, RB, PB, WB, XB)
+LBY = py(2.05, 0.64, -0.08, RB, PB, WB, YB)
+LBZ = pz(2.05, 0.64, -0.08, RB, PB, ZB)
+C1X = px(-0.62, 0.36, 0.1, RC, 0, WC, XC)
+C1Y = py(-0.62, 0.36, 0.1, RC, 0, WC, YC)
+C1Z = pz(-0.62, 0.36, 0.1, RC, 0, ZC)
+C2X = px(-0.62, -0.36, 0.1, RC, 0, WC, XC)
+C2Y = py(-0.62, -0.36, 0.1, RC, 0, WC, YC)
+C2Z = pz(-0.62, -0.36, 0.1, RC, 0, ZC)
+cables = sombre([tube(nurbs([(LAX, LAY, LAZ), (LAX + 0.3, LAY - 0.05, 0.08), (1.3, 0.55, 0.06), (1.9, 0.95, 0.06), (2.5, 1.2, 0.06), (2.95, 0.95, 0.06), (C1X - 0.35, C1Y + 0.1, 0.07), (C1X, C1Y, C1Z)], segs=seg(40)), r=0.032), tube(nurbs([(LBX, LBY, LBZ), (LBX + 0.12, LBY + 0.02, LBZ - 0.6), (LBX + 0.35, LBY + 0.05, 0.07), (1.4, -0.55, 0.06), (2.0, -0.95, 0.06), (2.6, -0.55, 0.06), (C2X - 0.4, C2Y - 0.2, 0.06), (C2X, C2Y, C2Z)], segs=seg(40)), r=0.032)])
+
+# ---- sol : nappe du sillon labouré par le réacteur sud, tas au bout, sillon léger du réacteur nord, dunes, rides ----
+YF = -1.0
+# hauteur du sol en (x, y) (écrite en entier : la nappe l'évalue à chaque sommet, sans appel de fonction)
+def hs(x, y) = (1 - pow(x / 5, 8)) * (1 - pow(y / 2.5, 8)) * (0.12 + (0.13 * pow(2.718, -pow((abs(y - YF - 0.07 * (x + 1)) - 0.55) / 0.17, 2)) - 0.13 * pow(2.718, -pow((y - YF - 0.07 * (x + 1)) / 0.3, 2))) / (1 + pow(2.718, -5 * (x + 3.4))) / (1 + pow(2.718, -4 * (3.0 - x))) + 0.72 * pow(2.718, -(pow((x + 3.6) / 1.3, 2) + pow((y - YF + 0.1) / 1.1, 2)) / 0.4) + (0.08 * pow(2.718, -pow((abs(y - YA) - 0.66) / 0.16, 2)) - 0.06 * pow(2.718, -pow((y - YA) / 0.3, 2))) / (1 + pow(2.718, -5 * (x + 4.3))) / (1 + pow(2.718, -4 * (2.6 - x))) + 0.22 * pow(2.718, -(pow(x - 3.9, 2) + pow(y + 0.15, 2)) / 0.3) + 0.32 * pow(2.718, -(pow(x - 4.0, 2) + pow(y - 2.0, 2)) / 0.81) + 0.28 * pow(2.718, -(pow(x + 4.0, 2) + pow(y - 2.2, 2)) / 0.64) + 0.24 * pow(2.718, -(pow(x - 0.3, 2) + pow(y + 2.3, 2)) / 0.81) + 0.03 * sin(2.6 * x + 1.1 * y) * sin(1.7 * y - 0.6 * x) + 0.018 * sin(7.5 * x + 2.5 * y)) - 0.1
+NSX = max(24, round(72 * D))
+NSY = max(12, round(36 * D))
+_XS = [-4.97 + 9.94 * i / NSX for i in range(NSX + 1)]
+def rang(y) = [(x, y, (1 - pow(x / 5, 8)) * (1 - pow(y / 2.5, 8)) * (0.12 + (0.13 * pow(2.718, -pow((abs(y - YF - 0.07 * (x + 1)) - 0.55) / 0.17, 2)) - 0.13 * pow(2.718, -pow((y - YF - 0.07 * (x + 1)) / 0.3, 2))) / (1 + pow(2.718, -5 * (x + 3.4))) / (1 + pow(2.718, -4 * (3.0 - x))) + 0.72 * pow(2.718, -(pow((x + 3.6) / 1.3, 2) + pow((y - YF + 0.1) / 1.1, 2)) / 0.4) + (0.08 * pow(2.718, -pow((abs(y - YA) - 0.66) / 0.16, 2)) - 0.06 * pow(2.718, -pow((y - YA) / 0.3, 2))) / (1 + pow(2.718, -5 * (x + 4.3))) / (1 + pow(2.718, -4 * (2.6 - x))) + 0.22 * pow(2.718, -(pow(x - 3.9, 2) + pow(y + 0.15, 2)) / 0.3) + 0.32 * pow(2.718, -(pow(x - 4.0, 2) + pow(y - 2.0, 2)) / 0.81) + 0.28 * pow(2.718, -(pow(x + 4.0, 2) + pow(y - 2.2, 2)) / 0.64) + 0.24 * pow(2.718, -(pow(x - 0.3, 2) + pow(y + 2.3, 2)) / 0.81) + 0.03 * sin(2.6 * x + 1.1 * y) * sin(1.7 * y - 0.6 * x) + 0.018 * sin(7.5 * x + 2.5 * y)) - 0.1) for x in _XS]
+sol = sable(sheet([rang(-2.47 + 4.94 * j / NSY) for j in range(NSY + 1)], t=0.06) | smooth(angle=70))
+
+# ---- pierres et débris ----
+_cail = icosphere(1, subdiv=floor(D))
+pierres = pierre([_cail | scale(0.06 + 0.12 * rand(i, 11), 0.05 + 0.09 * rand(i, 12), 0.04 + 0.06 * rand(i, 13)) | rot(0, 0, 360 * rand(i, 14)) | move(x, y, hs(x, y)) for (i, x, y) in [(k, -4.7 + 9.4 * rand(k, 15), -2.3 + 4.6 * rand(k, 16)) for k in range(8 + floor(D) * 12)]])
+# la mâchoire inférieure du réacteur sud, arrachée ; un aileron cassé ; plaques, tronçon de tuyau, boulons
+debris = union([coque(_coqueM | rot(180, 0, 0) | rot(150, 0, 0) | rot(0, 0, 90) | move(-0.6, -1.62, 0.1)), sombre(_doublure | rot(180, 0, 0) | rot(150, 0, 0) | rot(0, 0, 90) | move(-0.6, -1.62, 0.1)), coque(_aileron | move(-1.6, 0, -0.6) | rot(-86, 0, 0) | rot(0, 0, -60) | move(0.6, 1.75, 0.06)), coque([box(0.22 + 0.2 * rand(i, 21), 0.14 + 0.14 * rand(i, 22), 0.035) | bevel(vertical, 0.02) | rot(30 * rand(i, 23) - 15, 30 * rand(i, 24) - 15, 360 * rand(i, 25)) | move(x, y, hs(x, y) + 0.02) for (i, x, y) in [(0, -2.6, 0.2), (1, -0.4, 0.15), (2, 0.8, -1.95), (3, 1.9, 0.3), (4, 2.6, -1.4), (5, -3.6, -0.05), (6, 0.2, 2.05), (7, 2.3, 1.9)]]), metal([box(0.25 + 0.15 * rand(i, 31), 0.12, 0.03) | rot(0, 20 * rand(i, 32) - 10, 360 * rand(i, 33)) | move(x, y, hs(x, y) + 0.02) for (i, x, y) in [(0, -1.2, -2.05), (1, 1.2, 1.5), (2, 3.0, 1.65), (3, -4.2, 0.6)]]), sombre([cyl(0.07, 0.8, segs=seg(10), axis="x") | rot(0, 6, 25) | move(1.5, -1.7, 0.06), torus(0.12, 0.03, segs=seg(12), rings=seg(6)) | rot(70, 0, 20) | move(2.9, -2.0, 0.08)]), acier([box(0.05, 0.05, 0.04) | rot(0, 0, 360 * rand(i, 41)) | move(-3.5 + 7 * rand(i, 42), -1.9 + 3.8 * rand(i, 43), hs(-3.5 + 7 * rand(i, 42), -1.9 + 3.8 * rand(i, 43)) + 0.02) for i in range(4 + floor(D) * 12)])])

@@ -190,9 +190,7 @@ pub fn build(w: &mut World, k: usize, s: usize, slot: i32, kind: i32) -> bool {
     if TECH[i] != 0 && !w.players[p as usize].has_tech(TECH[i]) {
         return false;
     }
-    if !pay(w, p, cost(kind as u8)) {
-        return false;
-    }
+    // (payé au fil du chantier : debit.rs)
     let c = &mut w.cites[k];
     c.job_slot = slot as u8 + 1;
     c.job_kind = kind as u8;
@@ -207,21 +205,24 @@ fn raze(w: &mut World, k: usize, s: usize, slot: i32) {
     if slot < 0 {
         return;
     }
-    let (kind, div) = if c.job_slot as i32 == slot + 1 {
-        let kind = c.job_kind;
+    let kind = if c.job_slot as i32 == slot + 1 {
+        let (kind, work) = (c.job_kind, c.job_work);
         c.job_slot = 0;
         c.job_kind = 0;
         c.job_work = 0;
-        (kind, 1)
+        // chantier annulé : ce qui en est payé revient (debit.rs)
+        let need = ticks(w, p, kind) as u32;
+        super::debit::give_back(w, p, cost(kind), work as u32, need);
+        return;
     } else if let Some(v) = c.slots.get_mut(slot as usize).filter(|v| **v != VIDE) {
         let kind = *v;
         *v = VIDE;
-        (kind, 2)
+        kind
     } else {
         return;
     };
     for &(it, n) in cost(kind) {
-        refund(w, p, it, n as i32 / div);
+        refund(w, p, it, n as i32 / 2);
     }
     cap_shield(w, s);
 }
@@ -334,8 +335,13 @@ pub fn tick(w: &mut World, k: usize, s: usize) {
     if c.job_slot == 0 || w.units.kind[s] != U_CITE || !energie::works_tick(w, s) {
         return;
     }
-    let (slot, kind) = (c.job_slot as usize - 1, c.job_kind);
-    let need = ticks(w, w.units.owner[s], kind);
+    let (slot, kind, work) = (c.job_slot as usize - 1, c.job_kind, c.job_work);
+    let p = w.units.owner[s];
+    let need = ticks(w, p, kind);
+    // chaque tick se paie sur le compte ; à vide, le chantier attend (debit.rs)
+    if super::debit::advance(w, p, cost(kind), work as u32, work as u32 + 1, need as u32) == work as u32 && work < need {
+        return;
+    }
     let c = &mut w.cites[k];
     c.job_work += 1;
     if c.job_work < need {

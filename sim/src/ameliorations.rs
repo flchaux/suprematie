@@ -782,7 +782,7 @@ pub fn blocked(w: &World, h: Host, id: u8) -> u8 {
     0
 }
 
-/// Ordre « installer l'amélioration `id` » sur `h` : payée tout de suite.
+/// Ordre « installer l'amélioration `id` » sur `h` : payée tout de suite (Anciens : au fil de l'installation).
 pub fn install(w: &mut World, h: Host, id: u8) -> bool {
     if blocked(w, h, id) != 0 {
         return false;
@@ -793,7 +793,8 @@ pub fn install(w: &mut World, h: Host, id: u8) -> bool {
     if w.players[p as usize].purse[RELEVES as usize] < d.releves as i32 {
         return false;
     }
-    let paid = if udef(d.host).race == RACE_LEGAT { crate::legataires::pay(w, p, d.cost) } else { pay(w, p, x, y, d.cost) };
+    // (Anciens : payée au fil de l'installation, legataires/debit.rs)
+    let paid = udef(d.host).race == RACE_LEGAT || pay(w, p, x, y, d.cost);
     if !paid {
         return false;
     }
@@ -823,9 +824,16 @@ pub fn cancel(w: &mut World, h: Host) -> bool {
     let d = &MODS[id as usize];
     let p = h.owner(w);
     let (x, y) = h.pos(w);
+    let left = h.job(w).1;
     h.set_job(w, 0, 0);
-    for &(it, n) in d.cost {
-        give_back(w, d.host, p, x, y, it, n as u32);
+    if udef(d.host).race == RACE_LEGAT {
+        // Anciens : ce qui est payé de l'installation revient (legataires/debit.rs)
+        let total = install_ticks(w, p, id) as u32;
+        crate::legataires::debit::give_back(w, p, d.cost, total.saturating_sub(left as u32), total);
+    } else {
+        for &(it, n) in d.cost {
+            give_back(w, d.host, p, x, y, it, n as u32);
+        }
     }
     w.players[p as usize].purse[RELEVES as usize] += d.releves as i32;
     true
@@ -834,6 +842,15 @@ pub fn cancel(w: &mut World, h: Host) -> bool {
 /// Un tick d'installation sur `h` (il en a une en cours).
 pub fn tick_job(w: &mut World, h: Host) {
     let (id, left) = h.job(w);
+    // Anciens : chaque tick de l'installation se paie sur le compte ; à vide, elle attend (legataires/debit.rs)
+    if udef(MODS[id as usize].host).race == RACE_LEGAT {
+        let p = h.owner(w);
+        let total = install_ticks(w, p, id) as u32;
+        let done = total.saturating_sub(left as u32);
+        if crate::legataires::debit::advance(w, p, MODS[id as usize].cost, done, done + 1, total) == done && done < total {
+            return;
+        }
+    }
     if left > 1 {
         match h {
             Host::U(s) => w.units.cold[s].mod_left = left - 1,

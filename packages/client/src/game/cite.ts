@@ -254,7 +254,8 @@ export function stageMod(mods: readonly { key: string }[], n: number): number {
  * dalles de hangars de la Cité pour les Anciens (le niveau des hangars est leur nombre de dalles). */
 export function levelLock(u: { flevel?: number; race: number }): string {
   const n = u.flevel ?? 0;
-  return u.race === RACE_LEGAT ? `${n} dalles de hangars requises : bâtissez des hangars sur les dalles de la Cité` : `Usine de niveau ${n + 1} requise : améliorez l'usine`;
+  if (u.race === RACE_LEGAT) return n <= 1 ? "Hangars requis : bâtissez des hangars sur une dalle de la Cité (sans eux, elle ne fait que des collecteurs)" : `${n} dalles de hangars requises : bâtissez des hangars sur les dalles de la Cité`;
+  return `Usine de niveau ${n + 1} requise : améliorez l'usine`;
 }
 
 /**
@@ -293,4 +294,36 @@ export function recallList(units: readonly { key: string; race: number; layer: n
     cost += Math.max(1, Math.floor(u.hp / RECALL_HP_PER_E)) * k;
   }
   return { ids, n, cost };
+}
+
+// ---------- débit et coût total (paiement au fil du chantier, sim legataires/debit.rs) ----------
+
+/** Énergie qu'un relai coûte par seconde où il relaie (sim legataires/relai.rs, RELAI_E). */
+export const RELAI_E = 2;
+/** Durée du chantier d'un relai, en secondes (sim legataires/relai.rs, RELAI_SECS). */
+export const RELAI_SECS = 20;
+/** Énergie qu'un laboratoire peut verser à la recherche par seconde (sim legataires/recherche.rs, LAB_E). */
+export const LAB_E = 10;
+
+/**
+ * Débit d'un prix `n` payé sur `secs` secondes, en texte : entier à partir de 10, une décimale en dessous (virgule
+ * française), « — » sans durée.
+ */
+export function rateText(n: number, secs: number): string {
+  if (!(secs > 0)) return "—";
+  const r = n / secs;
+  return r >= 10 ? String(Math.round(r)) : (Math.round(r * 10) / 10).toString().replace(".", ",");
+}
+
+/**
+ * Prix d'un chantier des Anciens, total et débit, une entrée par ressource : `[objet, total, débit en texte]`.
+ * Le chantier prend chaque seconde le débit, et s'arrête quand le compte est vide.
+ */
+export function flowCost(cost: readonly (readonly [number, number])[], secs: number): [number, number, string][] {
+  return cost.map(([it, n]) => [it, n, rateText(n, secs)]);
+}
+
+/** Durée réelle d'une unité des hangars : la durée de base, plus vite de 25 % par dalle de hangars (sim hangar_pct). */
+export function hangarSecs(build: number, hangars: number): number {
+  return (build * 100) / (100 + 25 * hangars);
 }

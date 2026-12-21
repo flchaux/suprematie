@@ -26,6 +26,7 @@ import { linkFailText } from "./linkFail.ts";
 import { fuseRefusalText } from "./chimere.ts";
 import type { AlertKind } from "./alertPings.ts";
 import { PROJ_BITE } from "../render/meleeStrike.ts";
+import { shieldHit } from "../render/shieldImpacts.ts";
 
 // ---------- pings ----------
 /** Signale un point (cases) à son équipe ; dans une démo, seulement à soi. */
@@ -277,6 +278,13 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         // [joueur, x, y, bâtiment] : bâtiment de dalle détruit (la dalle redevient vide)
         if (a === ui.me) {
           pushMessage(`Cité : bâtiment de dalle détruit (${SLOT_KINDS.find((k) => k.kind === e)?.name ?? "bâtiment"}). La dalle est vide`, "alert", { x: c / TILE, z: d / TILE });
+          sfx.error();
+        }
+        break;
+      case EV.L_RELAY_BLOCKED:
+        // [joueur, x, y] : le collecteur n'a pas pu poser le relai à cet endroit
+        if (a === ui.me) {
+          pushMessage("Relai impossible ici : terre ferme et libre, 2 × 2 cases", "alert", { x: c / TILE, z: d / TILE });
           sfx.error();
         }
         break;
@@ -770,7 +778,11 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         break;
       }
       case EV.SHIELD_HIT:
-        if (Math.random() < 0.4 && seen(a / TILE, c / TILE)) fx?.sparks(a / TILE, groundHeight(gc.map!, a / TILE, c / TILE) + 1, c / TILE, [1.2, 2.6, 4], 3);
+        // (a, c) : point où le tir entre dans la bulle ; (d, e) : son centre
+        if (fx && sc.entities && seen(a / TILE, c / TILE)) {
+          shieldHit(fx.shieldHits, f, gc.map!, sc.entities.teamColors, a, c, d, e);
+          if (Math.random() < 0.4) fx.sparks(a / TILE, groundHeight(gc.map!, a / TILE, c / TILE) + 1, c / TILE, [1.2, 2.6, 4], 3);
+        }
         break;
     }
   }

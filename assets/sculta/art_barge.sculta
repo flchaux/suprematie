@@ -1,0 +1,120 @@
+# Barge à voiles et fosse dentée (12 × 8). Description du jeu : « Épave d'une barge à voiles déchirées, au bord d'une
+# fosse de sable bordée de dents. »
+# Référence assumée : la barge à voiles du seigneur du désert et la fosse du monstre des sables, dans l'épisode VI de la
+# saga spatiale, dessinées avec leurs propres proportions. Signes distinctifs : grande barge à coque plate couleur sable
+# et proue effilée, bordages de bois, rangée de hublots, bastingages ouvragés à balustres, pont supérieur sur un rouf aux
+# baies sombres, mâts portant des voiles de toile, canon de pont ; la fosse : un grand entonnoir de sable, au fond une
+# bouche sombre bordée d'un bourrelet et de deux couronnes de dents pointues, un bec au centre, des tentacules.
+# Épave : la barge a brûlé (trou noirci dans le flanc, bordages arrachés et membrures à nu, pont supérieur percé,
+# plaques de suie, bastingage rompu, voiles déchirées et trouées, la bôme du second mât tombée) ; elle s'est échouée au
+# bord de la fosse, gîtée vers elle, la proue au-dessus de l'entonnoir ; un tentacule se tend vers la proue. Planches,
+# débris calcinés et un lambeau de voile jonchent le sable et glissent dans la fosse.
+# Pièces : coque (sections lissées), pont et rouf, bordages, hublots, suie, trou et membrures, bastingages (balustres et
+# lisses), mâts, vergues, voiles, canon, sol (nappe des dunes et de l'entonnoir aux stries rayonnantes), bouche (gorge,
+# bourrelet, dents, bec), tentacules, débris, pierres.
+#
+# La barge est décrite dans son propre repère (proue vers +x, fond de la coque en z = 0, pont en z = 1), puis posée par
+# BG() : gîte, tangage, lacet, déplacement.
+def lx(s) = loft(s) | rot(0, 90, 0)
+def bois(m) = m | mat("wood", color=(0.43, 0.30, 0.19), roughness=0.8)
+def toile(m) = m | mat("snow", color=(0.9, 0.88, 0.82), roughness=0.9)
+def coquille(m) = m | mat("dry", color=(0.72, 0.62, 0.42), roughness=0.85)
+RB = 10
+PB = 4
+WB = -18
+XB = -2.15
+YB = 1.05
+ZB = -0.12
+def BG(m) = m | rot(RB, 0, 0) | rot(0, PB, 0) | rot(0, 0, WB) | move(XB, YB, ZB)
+# fosse : centre et rayon de l'entonnoir
+PX = 2.6
+PY = -0.45
+PR = 3.2
+
+# ---- coque : sections à six pans (fond plat, flancs évasés, plat-bord), proue effilée et relevée ----
+def hsec(x, wb, wt, zb, zt) = (x, [(-zt, -wt * 0.97), (-zt, wt * 0.97), (-(zt - 0.12), wt), (-zb, wb), (-zb, -wb), (-(zt - 0.12), -wt)])
+_coque = lx([hsec(-3.55, 0.75, 0.98, 0.32, 1.04), hsec(-3.35, 0.9, 1.1, 0.1, 1.01), hsec(-3.0, 0.95, 1.15, 0.0, 1.0), hsec(1.0, 0.95, 1.15, 0.0, 1.0), hsec(2.1, 0.7, 0.94, 0.08, 1.02), hsec(2.9, 0.36, 0.6, 0.3, 1.06), hsec(3.45, 0.1, 0.22, 0.6, 1.1), hsec(3.7, 0.02, 0.05, 0.85, 1.13)])
+# trou brûlé dans le flanc -y : découpes en dents de scie
+_trouF = [box(0.7, 0.6, 0.5) | rot(0, 28, 0) | move(-0.75, -1.1, 0.55), box(0.55, 0.6, 0.45) | rot(0, -22, 0) | move(-0.3, -1.1, 0.5), box(0.4, 0.6, 0.35) | rot(0, 40, 0) | move(-1.15, -1.1, 0.45)]
+_coqueT = _coque | cut(_trouF)
+_fondTrou = box(1.4, 0.3, 0.62, at=(-0.72, -0.82, 0.52))
+_membrures = [box(0.06, 0.14, 0.75) | rot(11, 0, 0) | move(x, -1.0, 0.55) for x in [-1.12, -0.8, -0.48, -0.16]]
+# bordages : trois lisses de bois par flanc sur la partie droite, rompues au trou
+def bord(x0, x1, z, s) = box(x1 - x0, 0.04, 0.1) | rot(-s * 11.3, 0, 0) | move((x0 + x1) / 2, s * (0.965 + 0.2 * z), z)
+_bordages = [bord(-3.1, 1.2, z, 1) for z in [0.2, 0.42, 0.88]] + [bord(-3.1, -1.25, z, -1) for z in [0.2, 0.42, 0.88]] + [bord(-0.05, 1.2, z, -1) for z in [0.2, 0.42, 0.88]]
+_arraches = [box(0.5, 0.04, 0.1) | rot(-12, 0, 0) | rot(0, 0, -25) | move(-1.38, -1.12, 0.42), box(0.4, 0.04, 0.1) | rot(0, 30, 20) | move(0.1, -1.18, 0.88), box(0.45, 0.04, 0.1) | rot(-20, 0, 30) | move(-1.3, -1.2, 0.9)]
+# hublots (sombres) entre les bordages
+_hublots = [box(0.26, 0.04, 0.18) | rot(-s * 11.3, 0, 0) | move(x, s * (0.965 + 0.2 * 0.65), 0.65) for (x, s) in [(-2.8 + 0.48 * (k % 9), 1 - 2 * floor(k / 9)) for k in range(18)]]
+# plaques de suie sur les flancs, autour du trou
+_suie = [box(0.4 + 0.5 * rand(i, 1), 0.03, 0.25 + 0.3 * rand(i, 2)) | rot(0, 50 * rand(i, 3) - 25, 0) | rot(11.3, 0, 0) | move(x, -(0.97 + 0.2 * z), z) for (i, x, z) in [(0, -1.45, 0.75), (1, -0.05, 0.8), (2, -0.7, 0.86), (3, 0.5, 0.35), (4, -1.6, 0.3), (5, -2.4, 0.7)]]
+# pont principal (bois) et rouf : murs couleur sable, baies sombres inclinées, pont supérieur débordant
+_pont = extrude2d([(-3.4, -1.06), (1.0, -1.06), (2.1, -0.86), (2.9, -0.52), (3.5, -0.14), (3.5, 0.14), (2.9, 0.52), (2.1, 0.86), (1.0, 1.06), (-3.4, 1.06)], 0.98, 1.03)
+_roufC = [(-3.05, -0.82), (0.75, -0.82), (1.25, -0.5), (1.42, 0), (1.25, 0.5), (0.75, 0.82), (-3.05, 0.82)]
+_rouf = extrude2d(_roufC, 1.0, 1.74)
+_baies = [box(0.34, 0.05, 0.24) | rot(s * 14, 0, 0) | move(-2.7 + 0.46 * (k % 7), s * 0.83, 1.42) for (k, s) in [(k, 1 - 2 * floor(k / 7)) for k in range(14)]]
+_pontSup = extrude2d([(-3.2, -0.95), (0.85, -0.95), (1.4, -0.58), (1.58, 0), (1.4, 0.58), (0.85, 0.95), (-3.2, 0.95)], 1.74, 1.82) | cut(extrude2d([(-1.9, -0.6), (-1.3, -0.75), (-0.9, -0.45), (-1.2, -0.15), (-1.7, -0.25)], 1.6, 2.0))
+_fondPont = box(1.1, 0.75, 0.12, at=(-1.4, -0.45, 1.66))
+_rouf2 = box(0.9, 1.1, 0.42, at=(-2.65, 0, 2.03)) | bevel(top_rim, 0.06)
+_toit2 = box(1.05, 1.25, 0.06, at=(-2.65, 0, 2.26))
+# suie sur le pont supérieur
+_suieP = [box(0.35 + 0.25 * rand(i, 11), 0.2 + 0.15 * rand(i, 12), 0.02) | rot(0, 0, 360 * rand(i, 13)) | move(x, y, 1.825) for (i, x, y) in [(0, -0.75, -0.3), (1, -2.1, -0.65)]]
+# beaupré à la proue, étambot ouvragé à la poupe
+_beaupre = cyl(0.045, 1.0, segs=seg(8), axis="x") | rot(0, -12, 0) | move(4.1, 0, 1.22)
+_poupe = [tube([(-3.55, 0, 1.0), (-3.75, 0, 1.3), (-3.7, 0, 1.6), (-3.5, 0, 1.68)], r=0.05), box(0.12, 1.6, 0.12, at=(-3.45, 0, 1.08))]
+
+# ---- bastingages ouvragés : balustres tournés et deux lisses ----
+_balustre = revolve([(0, 0), (0.035, 0), (0.05, 0.06), (0.024, 0.12), (0.04, 0.18), (0.026, 0.23), (0, 0.23)], segs=seg(8))
+# pont principal : flanc droit (x de -3.4 à 1.0) puis le long de la proue ; balustres absents au droit du trou (-y)
+NBA = 6 + 9 * floor(D)
+NBQ = 4 + 4 * floor(D)
+_balusP = [_balustre | move(-3.35 + 4.35 * k / NBA, 1.03, 1.02) for k in range(NBA + 1)] + [_balustre | move(-3.35 + 4.35 * k / NBA, -1.03, 1.02) for k in range(NBA + 1)]
+_balusQ = [_balustre | move(1.0 + 2.4 * k / NBQ, s * (1.03 - 0.88 * k / NBQ), 1.02 + 0.08 * k / NBQ) for (k, s) in [(k % NBQ + 1, 1 - 2 * floor(k / NBQ)) for k in range(2 * NBQ)]]
+_lisses = [tube([(-3.35, 1.03, 1.26), (1.0, 1.03, 1.26), (3.4, 0.15, 1.34)], r=0.03), tube([(-3.35, 1.03, 1.08), (1.0, 1.03, 1.08), (3.4, 0.15, 1.16)], r=0.018), tube([(-3.35, -1.03, 1.26), (-1.3, -1.03, 1.26), (-1.1, -1.08, 1.12)], r=0.03), tube([(-0.2, -1.12, 1.15), (0.0, -1.03, 1.26), (1.0, -1.03, 1.26), (3.4, -0.15, 1.34)], r=0.03), tube([(0.0, -1.03, 1.08), (1.0, -1.03, 1.08), (3.4, -0.15, 1.16)], r=0.018)]
+# pont supérieur : balustres sur les deux longs côtés
+NBS = 5 + 6 * floor(D)
+_balusS = [_balustre | scale(0.8, 0.8, 0.8) | move(-3.1 + 3.9 * k / NBS, s * 0.9, 1.82) for (k, s) in [(k % (NBS + 1), 1 - 2 * floor(k / (NBS + 1))) for k in range(2 * NBS + 2)]]
+_lissesS = [tube([(-3.1, s * 0.9, 2.0), (0.8, s * 0.9, 2.0), (1.35, s * 0.55, 2.0)], r=0.025) for s in [-1, 1]]
+
+# ---- mâts, vergues, voiles déchirées, canon ----
+_mats = [cyl(0.075, 2.9, segs=seg(10)) | move(-1.0, 0, 3.25), cyl(0.065, 2.1, segs=seg(10)) | move(0.55, 0, 2.85), sphere(0.1, segs=seg(10), rings=seg(5)) | move(-1.0, 0, 4.72), sphere(0.09, segs=seg(10), rings=seg(5)) | move(0.55, 0, 3.92)]
+_vergues = [cyl(0.045, 1.8, segs=seg(8), axis="x") | move(-1.8, 0, 4.45), cyl(0.04, 1.7, segs=seg(8), axis="x") | move(-1.8, 0, 2.2), cyl(0.04, 1.5, segs=seg(8), axis="x") | move(-0.15, 0, 3.75), cyl(0.035, 1.4, segs=seg(8), axis="x") | rot(0, -38, 0) | move(-0.05, 0, 2.15)]
+# voiles : contour en dents de scie, trous ; dans le plan xz (profil (x, z) épaissi en y)
+def voile(pts, trous) = extrude2d(pts, -0.02, 0.02, holes=trous) | rot(90, 0, 0)
+_voile1 = voile([(-1.05, 4.42), (-2.6, 4.42), (-2.63, 3.65), (-2.45, 3.35), (-2.6, 2.95), (-2.32, 2.6), (-2.08, 2.8), (-1.86, 2.32), (-1.62, 2.62), (-1.42, 2.22), (-1.22, 2.48), (-1.05, 2.2)], [[(-1.95, 3.95), (-1.6, 3.8), (-1.72, 3.48), (-2.06, 3.58)], [(-1.42, 3.22), (-1.22, 3.02), (-1.48, 2.86)], [(-2.35, 3.2), (-2.2, 3.05), (-2.4, 2.92)]])
+_voile2 = voile([(0.5, 3.73), (-0.85, 3.73), (-0.88, 3.22), (-0.6, 2.98), (-0.4, 3.12), (-0.15, 2.72), (0.08, 2.98), (0.28, 2.62), (0.5, 2.78)], [[(-0.35, 3.52), (-0.08, 3.44), (-0.24, 3.26)]])
+_lambeau = voile([(-0.6, 2.4), (-0.05, 2.3), (0.1, 1.95), (-0.15, 2.05), (-0.3, 1.92), (-0.5, 2.1)], [[(-0.35, 2.25), (-0.22, 2.2), (-0.3, 2.12)]])
+_canon = [cyl(0.2, 0.14, segs=seg(16)) | move(1.0, 0, 1.89), box(0.42, 0.34, 0.22, at=(1.05, 0, 2.06)) | bevel(top_rim, 0.05), cyl(0.06, 1.3, segs=seg(10), axis="x") | rot(0, -8, 0) | move(1.82, 0, 2.15), cyl(0.085, 0.16, segs=seg(10), axis="x") | rot(0, -8, 0) | move(2.45, 0, 2.24)]
+
+# coque, pont, rouf et leurs détails en une seule pièce (les balustres, lisses et bordages seuls seraient trop fins)
+barge = BG(union([coquille([_coqueT, _rouf, _rouf2]), bois([_pont, _pontSup, _toit2, _beaupre] + _poupe + _bordages + _arraches + _membrures + _balusP + _balusQ + _balusS), noir([_fondTrou, _fondPont] + _hublots + _baies + _suie + _suieP), sombre(_lisses + _lissesS)]))
+greement = BG(union([bois(_mats + _vergues), toile([_voile1, _voile2, _lambeau])]))
+canon = BG(sombre(_canon))
+
+# ---- sol : dunes, sable amassé contre la coque, entonnoir de la fosse (bourrelet, stries rayonnantes) ----
+# (hauteur écrite en entier : la nappe l'évalue à chaque sommet, sans appel de fonction)
+def hs(x, y) = (1 - pow(x / 6, 8)) * (1 - pow(y / 4, 8)) * (0.1 + 0.25 * pow(2.718, -pow((sqrt(pow(x - PX, 2) + pow(y - PY, 2)) - 3.35) / 0.42, 2)) + 0.24 * pow(2.718, -(pow((0.951 * (x - XB) - 0.309 * (y - YB)) / 3.9, 4) + pow((0.309 * (x - XB) + 0.951 * (y - YB)) / 1.45, 2))) + 0.35 * pow(2.718, -(pow(x + 4.6, 2) + pow(y + 2.9, 2)) / 1.4) + 0.3 * pow(2.718, -(pow(x - 0.4, 2) + pow(y - 3.4, 2)) / 1.0) + 0.28 * pow(2.718, -(pow(x - 5.0, 2) + pow(y - 3.3, 2)) / 0.8) + 0.03 * sin(2.2 * x + 0.9 * y) * sin(1.5 * y - 0.5 * x) + 0.015 * sin(6.5 * x + 2 * y)) - 0.1 - 1.35 * pow(clamp(1 - sqrt(pow(x - PX, 2) + pow(y - PY, 2)) / PR, 0, 1), 1.2) + 0.045 * sin(13 * atan2(y - PY, x - PX)) * clamp((sqrt(pow(x - PX, 2) + pow(y - PY, 2)) - 0.9) / 0.6, 0, 1) * clamp((3.0 - sqrt(pow(x - PX, 2) + pow(y - PY, 2))) / 0.6, 0, 1)
+NSX = max(30, round(78 * D))
+NSY = max(20, round(52 * D))
+_XS = [-5.97 + 11.94 * i / NSX for i in range(NSX + 1)]
+def rang(y) = [(x, y, (1 - pow(x / 6, 8)) * (1 - pow(y / 4, 8)) * (0.1 + 0.25 * pow(2.718, -pow((sqrt(pow(x - PX, 2) + pow(y - PY, 2)) - 3.35) / 0.42, 2)) + 0.24 * pow(2.718, -(pow((0.951 * (x - XB) - 0.309 * (y - YB)) / 3.9, 4) + pow((0.309 * (x - XB) + 0.951 * (y - YB)) / 1.45, 2))) + 0.35 * pow(2.718, -(pow(x + 4.6, 2) + pow(y + 2.9, 2)) / 1.4) + 0.3 * pow(2.718, -(pow(x - 0.4, 2) + pow(y - 3.4, 2)) / 1.0) + 0.28 * pow(2.718, -(pow(x - 5.0, 2) + pow(y - 3.3, 2)) / 0.8) + 0.03 * sin(2.2 * x + 0.9 * y) * sin(1.5 * y - 0.5 * x) + 0.015 * sin(6.5 * x + 2 * y)) - 0.1 - 1.35 * pow(clamp(1 - sqrt(pow(x - PX, 2) + pow(y - PY, 2)) / PR, 0, 1), 1.2) + 0.045 * sin(13 * atan2(y - PY, x - PX)) * clamp((sqrt(pow(x - PX, 2) + pow(y - PY, 2)) - 0.9) / 0.6, 0, 1) * clamp((3.0 - sqrt(pow(x - PX, 2) + pow(y - PY, 2))) / 0.6, 0, 1)) for x in _XS]
+sol = sable(sheet([rang(-3.97 + 7.94 * j / NSY) for j in range(NSY + 1)], t=0.12) | smooth(angle=70))
+
+# ---- bouche au fond de la fosse : gorge noire, bourrelet, deux couronnes de dents, bec ----
+ZM = -0.93
+gorge = noir(revolve([(0, ZM - 0.5), (0.5, ZM - 0.3), (0.86, ZM - 0.06), (0.9, ZM + 0.02), (0, ZM - 0.02)], segs=seg(32)) | move(PX, PY, 0))
+bourrelet = rouille(torus(0.88, 0.11, segs=seg(36), rings=seg(10)) | scale(1, 1, 0.8) | move(PX, PY, ZM + 0.03))
+def dent(a, rr, z, h, pente) = cone(0.065, 0.012, h, segs=seg(6)) | rot(0, 90 + pente, 0) | rot(0, 0, a + 180) | move(PX + rr * cos(a * pi / 180), PY + rr * sin(a * pi / 180), z)
+NDE = 12 + floor(D) * 10
+NDI = 8 + floor(D) * 6
+dents = neige([dent(360 * i / NDE + 5, 0.9, ZM + 0.18, 0.4, -38) for i in range(NDE)] + [dent(360 * i / NDI + 17, 0.66, ZM + 0.02, 0.3, -58) for i in range(NDI)])
+bec = union([rouille(revolve([(0, 0), (0.24, 0), (0.2, 0.16), (0.12, 0.34), (0, 0.5)], segs=seg(14)) | rot(0, 14, 0) | move(PX, PY, ZM - 0.12)), noir(box(0.5, 0.025, 0.36, at=(0, 0, 0.18)) | rot(0, 14, 0) | move(PX, PY, ZM - 0.1))])
+# tentacules : partent de la bouche et rampent sur la pente ; l'un se dresse vers la proue de la barge
+def ten(a0, c, n) = [(PX + (0.8 + 0.34 * k) * cos((a0 + c * k * k) * pi / 180), PY + (0.8 + 0.34 * k) * sin((a0 + c * k * k) * pi / 180), 0.07 - 1.35 * pow(1 - (0.8 + 0.34 * k) / PR, 1.2)) for k in range(n)]
+tentacules = rouille([sweep(ell(0.1, 0.085, seg(10)), nurbs(ten(a0, c, n), segs=seg(28)), scale_end=0.25) for (a0, c, n) in [(-100, 3.2, 6), (-20, -2.6, 5), (70, 2.4, 5), (205, -2.8, 6), (-150, -3.0, 4)]] + [sweep(ell(0.12, 0.1, seg(10)), nurbs([(PX - 0.6, PY + 0.45, ZM + 0.05), (PX - 1.0, PY + 0.7, ZM + 0.6), (PX - 1.3, PY + 0.65, ZM + 1.3), (PX - 1.45, PY + 0.35, ZM + 1.55), (PX - 1.25, PY + 0.2, ZM + 1.45)], segs=seg(28)), scale_end=0.2)])
+
+# ---- débris : planches, morceaux calcinés, tonneaux, lambeau de voile ; pierres ----
+debris = union([bois([box(0.7 + 0.5 * rand(i, 21), 0.14, 0.07) | rot(10 * rand(i, 22) - 5, 14 * rand(i, 23) - 7, 360 * rand(i, 24)) | move(x, y, hs(x, y) + 0.03) for (i, x, y) in [(0, -0.6, -1.2), (1, -1.4, -1.9), (2, 0.4, -2.6), (3, 1.0, 1.9), (4, -4.4, -0.8), (5, -3.0, -2.4), (6, 1.3, 0.6), (7, 0.9, -1.4), (8, 4.6, 2.4), (9, -5.1, 1.0)]]), noir([box(0.45 + 0.35 * rand(i, 31), 0.12, 0.08) | rot(15 * rand(i, 33), 10, 360 * rand(i, 34)) | move(x, y, hs(x, y) + 0.04) for (i, x, y) in [(0, -1.8, -1.3), (1, -0.2, -0.6), (2, 0.7, 0.2), (3, -2.6, -1.6)]]), bois([cyl(0.18, 0.4, segs=seg(12)) | rot(85, 0, 30) | move(-3.6, -1.6, 0.17), cyl(0.18, 0.4, segs=seg(12)) | move(-4.1, -1.3, 0.2), cyl(0.16, 0.38, segs=seg(12)) | rot(80, 0, 110) | move(1.3, -2.1, hs(1.3, -2.1) + 0.12)])])
+def lrow(j) = [(x, -2.2 + 0.18 * j + 0.06 * sin(3 * x), hs(x, -2.2 + 0.18 * j) + 0.04 + 0.05 * sin(5 * x + j)) for x in [-2.9, -2.6, -2.3, -2.0, -1.75]]
+lambeau_sable = toile(sheet([lrow(j) for j in range(5)], t=0.03))
+_cail = icosphere(1, subdiv=floor(D))
+pierres = pierre([_cail | scale(0.08 + 0.14 * rand(i, 41), 0.07 + 0.1 * rand(i, 42), 0.05 + 0.07 * rand(i, 43)) | rot(0, 0, 360 * rand(i, 44)) | move(x, y, hs(x, y)) for (i, x, y) in [(k, -5.6 + 11.2 * rand(k, 45), -3.6 + 7.2 * rand(k, 46)) for k in range(8 + floor(D) * 12)]])

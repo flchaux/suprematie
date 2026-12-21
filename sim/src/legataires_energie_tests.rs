@@ -207,6 +207,9 @@ fn the_link_recharges_and_repairs_the_units_near_the_cite_only() {
 #[test]
 fn the_research_of_the_ancients_is_paid_in_energy() {
     let mut w = game();
+    // un laboratoire (sans lui, pas de recherche)
+    let s = cite(&w);
+    batiments::set_slots(&mut w, s, &[batiments::SAVOIR]);
     // pas les recherches d'une autre race
     order(&mut w, 0, crate::orders::O_RESEARCH, &[1]);
     assert_eq!(w.players[0].research, 0);
@@ -260,7 +263,7 @@ fn the_cite_grows_in_six_rings_of_six_dalles() {
     set_slots(&mut w, s, &classic(18));
     w.units.cold[s].mod_job = 0;
     assert_eq!(turrets(&w, s), (4, 4), "six dalles de défense : quatre canons et quatre antiaériens");
-    assert_eq!(recherche::labs(&w, 0), 7);
+    assert_eq!(recherche::labs(&w, 0), 6);
     w.players[0].set_tech(T_L_PLANS3);
     w.players[0].purse[MASSE as usize] = 1000;
     w.players[0].purse[ENERGIE as usize] = 2000;
@@ -268,10 +271,10 @@ fn the_cite_grows_in_six_rings_of_six_dalles() {
     w.players[0].set_tech(T_L_PLANS4);
     assert!(next(&mut w, s));
     assert_eq!(w.units.cold[s].mod_job, mod_of(19));
-    // dernier stade : douze dalles de défense, sept canons et sept antiaériens, treize laboratoires
+    // dernier stade : douze dalles de défense, sept canons et sept antiaériens, douze laboratoires
     set_slots(&mut w, s, &classic(STAGES as usize));
     assert_eq!(turrets(&w, s), (7, 7));
-    assert_eq!(recherche::labs(&w, 0), 13);
+    assert_eq!(recherche::labs(&w, 0), 12);
 }
 
 #[test]
@@ -279,11 +282,18 @@ fn the_growth_loop_starts_each_dalle_when_it_can() {
     let mut w = game();
     let s = cite(&w);
     cite_order(&mut w, CITE_CURSORS, [0, 0, 1000, 0]);
-    // trop pauvre : rien ne se lance, mais la boucle attend
-    w.players[0].purse[MASSE as usize] = 10;
+    // compte vide : la dalle se lance (payée au fil du chantier) et attend
     cite_order(&mut w, CITE_GROW, [1, 0, 0, 0]);
-    assert_eq!(w.units.cold[s].mod_job, 0);
     assert!(w.cites[cite_of(&w, s).unwrap()].grow);
+    steps(&mut w, 21);
+    assert_eq!(w.units.cold[s].mod_job, crate::legataires::croissance::mod_of(1));
+    let left = w.units.cold[s].mod_left;
+    for _ in 0..100 {
+        w.players[0].purse[MASSE as usize] = 0;
+        w.step(&[]);
+    }
+    // (une part de tick ne coûte rien à l'arrondi : quelques ticks passent, pas plus)
+    assert!(left - w.units.cold[s].mod_left < 10, "sans masse, le chantier attend : {left} → {}", w.units.cold[s].mod_left);
     // assez riche : les dalles se suivent sans autre ordre
     for _ in 0..1500 {
         w.players[0].purse[MASSE as usize] = 1000;

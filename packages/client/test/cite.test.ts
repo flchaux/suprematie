@@ -1,6 +1,6 @@
 // Curseurs d'énergie de la Cité des Anciens (game/cite.ts).
 import { describe, expect, it } from "vitest";
-import { PH_DIVING, PH_IMMERSED, PH_RISING, SLOT_KINDS, diveAction, divePhase, levelLock, moveCursor, presetOf, PRESETS, queueLock, slotLock, slotPlace, slotState } from "../src/game/cite.ts";
+import { PH_DIVING, PH_IMMERSED, PH_RISING, SLOT_KINDS, diveAction, divePhase, flowCost, hangarSecs, levelLock, moveCursor, rateText, presetOf, PRESETS, queueLock, slotLock, slotPlace, slotState } from "../src/game/cite.ts";
 import * as Ord from "@supreme/shared/orders.ts";
 import { O, CITE_ACT } from "@supreme/shared";
 
@@ -33,6 +33,7 @@ describe("verrou de niveau des unités", () => {
   it("les Anciens attendent des dalles de hangars, les Industriels un niveau d'usine", () => {
     expect(levelLock({ flevel: 2, race: 3 })).toBe("2 dalles de hangars requises : bâtissez des hangars sur les dalles de la Cité");
     expect(levelLock({ flevel: 1, race: 0 })).toBe("Usine de niveau 2 requise : améliorez l'usine");
+    expect(levelLock({ flevel: 1, race: 3 })).toBe("Hangars requis : bâtissez des hangars sur une dalle de la Cité (sans eux, elle ne fait que des collecteurs)");
     // le vaisseau amiral attend le dock amiral des hangars de la Cité
     const amiral = { flevel: 0, race: 3, key: "l_amiral" };
     expect(queueLock(amiral, { level: 6, legat: { dockAmiral: false } })).toBe("Dock amiral requis : bâtissez-le sur une dalle de la Cité");
@@ -99,5 +100,22 @@ describe("dalles de la Cité", () => {
     expect(slotLock({ slots: [9, 0], jobSlot: -1, jobKind: 0 }, dock, yes)).toBe("déjà bâti");
     expect(slotLock({ slots: [0], jobSlot: -1, jobKind: 0 }, SLOT_KINDS[3], () => false)).toBeNull();
     expect([slotPlace(1), slotPlace(8), slotPlace(19), slotPlace(36)]).toEqual(["bout de branche", "2e cercle", "branche intermédiaire", "branche intermédiaire, 3e rang"]);
+  });
+});
+
+describe("prix des Anciens : total et débit", () => {
+  it("donne le débit par seconde, entier dès 10, sinon à une décimale", () => {
+    expect(rateText(120, 20)).toBe("6");
+    expect(rateText(150, 30)).toBe("5");
+    expect(rateText(25, 10)).toBe("2,5");
+    expect(rateText(400, 20)).toBe("20");
+    expect(rateText(10, 0)).toBe("—");
+    expect(flowCost([[1, 60], [2, 120]], 20)).toEqual([[1, 60, "3"], [2, 120, "6"]]);
+  });
+
+  it("chaque dalle de hangars raccourcit la fabrication de 25 %", () => {
+    expect(hangarSecs(12, 0)).toBe(12);
+    expect(hangarSecs(25, 1)).toBe(20);
+    expect(hangarSecs(30, 4)).toBe(15);
   });
 });

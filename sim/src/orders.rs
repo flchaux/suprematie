@@ -139,6 +139,9 @@ pub const O_LAY_MINES: i32 = 86;
 /// Transhumants, pisteurs : planter une balise sismique : [drapeaux (bit 0 en file), x, y (cases), n, unités…] ; le
 /// pisteur de la liste le plus proche du point y va (voir guerilla::plant_step).
 pub const O_PLANT_BEACON: i32 = 87;
+/// Anciens : poser un relai (legataires/relai.rs) : [drapeaux (bit 0 en file), x, y (coin, cases), n, unités…] ; le
+/// collecteur de la liste le plus proche du point y va.
+pub const O_L_RELAY: i32 = 101;
 /// Transhumants : lancer les fumigènes : [n, unités…] (celles qui en portent et dont la recharge est finie ; voir
 /// guerilla::smoke).
 pub const O_SMOKE: i32 = 88;
@@ -509,6 +512,11 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             }
             let front_after = bb.queue.first().map(|q| q.0);
             if front_before != front_after && bb.working {
+                // hangars des Anciens : ce qui est payé de l'unité abandonnée revient au compte (legataires/debit.rs)
+                if let Some(k) = front_before.filter(|_| w.buildings[b].def().race == RACE_LEGAT) {
+                    crate::legataires::debit::factory_cancel(w, b, k);
+                }
+                let bb = &mut w.buildings[b];
                 bb.working = false;
                 bb.progress = 0;
                 // unité des Transhumants : son équipement déjà payé est rendu
@@ -519,7 +527,7 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                 }
                 // unité (ou portée) en cours abandonnée : ses composants reviennent dans la réserve de l'usine
                 // (une portée d'œufs ne coûte rien à la couveuse : ses œufs paient leur éclosion)
-                if let Some(k) = front_before.filter(|&k| udef(k).litter == 0) {
+                if let Some(k) = front_before.filter(|&k| udef(k).litter == 0 && w.buildings[b].def().race != RACE_LEGAT) {
                     for &(it, n) in udef(k).cost {
                         let n = n * batch(k);
                         crate::buildings::factory_put(&mut w.buildings[b], it, n);
@@ -951,6 +959,28 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             }
             if let Some((_, s)) = best {
                 give(w, s, q, Order::PlantBeacon { x, y });
+            }
+        }
+        O_L_RELAY => {
+            let q = c.next() & 1 != 0;
+            let (x, y) = (c.next().clamp(0, w.map.w - 2), c.next().clamp(0, w.map.h - 2));
+            let (px, py) = ((x + 1) * TILE, (y + 1) * TILE);
+            let mut best: Option<(i64, usize)> = None;
+            for id in units_list(&mut c) {
+                if let Some(s) = own_unit(w, p, id) {
+                    let d = crate::fixed::dist2(px, py, w.units.x[s], w.units.y[s]);
+                    if crate::legataires::is_collector(w.units.kind[s]) && best.is_none_or(|b| (d, s) < b) {
+                        best = Some((d, s));
+                    }
+                }
+            }
+            if let Some((_, s)) = best {
+                // un collecteur qui récolte y retourne une fois le relai posé
+                if !q && matches!(w.units.cold[s].orders.first(), Some(Order::Harvest { .. })) {
+                    w.units.cold[s].orders.insert(0, Order::PlaceRelay { x, y });
+                } else {
+                    give(w, s, q, Order::PlaceRelay { x, y });
+                }
             }
         }
         O_SMOKE => {

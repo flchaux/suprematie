@@ -27,12 +27,22 @@ pub fn transfer_pm(d: i32) -> u32 {
 /// posée de son joueur, ni en train de plonger ni sous l'eau, à BEAM_RANGE cases au plus. None : en vol, qui plonge,
 /// immergée, détruite, ou trop loin.
 pub fn transfer(w: &World, s: usize) -> Option<(usize, u32)> {
+    transfer_via(w, s).map(|(c, pm, _)| (c, pm))
+}
+
+/// Comme `transfer`, avec le relai par lequel passe le transfert (relai.rs) : celui des relais en service du joueur
+/// qui donne une plus grande part que la Cité elle-même (le relai renvoie tout à la Cité, à toute distance).
+pub fn transfer_via(w: &World, s: usize) -> Option<(usize, u32, Option<usize>)> {
     let c = landed_cite(w, w.units.owner[s])?;
     if super::pouvoirs::diving(w, c) {
         return None;
     }
     let pm = transfer_pm(dist(w.units.x[s], w.units.y[s], w.units.x[c], w.units.y[c]));
-    (pm > 0).then_some((c, pm))
+    let relay = super::cite_of(w, c).and_then(|k| super::relai::best(w, k, s)).filter(|r| r.1 > pm);
+    match relay {
+        Some((b, rpm)) => Some((c, rpm, Some(b))),
+        None => (pm > 0).then_some((c, pm, None)),
+    }
 }
 
 /// Collecteur posé sur son gisement : il y est arrivé et le tient (qu'il transfère ou qu'il attende la Cité).
