@@ -88,7 +88,7 @@ pub const CITE_CARRY: usize = 12;
 /// Améliorations de la Cité par la recherche (21 décembre 2026, demandé : « des recherches anciennes doivent pouvoir
 /// débloquer d'autres amélioration de la cité, comme les armes, la vitesse, etc. ») : dégâts de ses armes (%), recharge
 /// (%), vitesse (%), points de vie (‰ de plus), points de bulle par E, drones rangés de plus. La portée passe par les
-/// armes 179 et 180 (`cite_weapon`).
+/// armes 180 et 181 (`cite_weapon`).
 pub const CANONS_PCT: i32 = 130;
 pub const CADENCE_PCT: u16 = 75;
 pub const MOTEURS_PCT: i32 = 150;
@@ -96,13 +96,13 @@ pub const BLINDAGE: i32 = 250;
 pub const RECHARGE_PER_E: i32 = 12;
 pub const SOUTE_DRONES: i32 = 8;
 
-/// Arme de la Cité du joueur `p` : canon (35) et antiaérien (34) à longue portée avec Portée des canons de la Cité.
+/// Arme de la Cité du joueur `p` : canon (179) et antiaérien (34) à longue portée avec Portée des canons de la Cité.
 pub fn cite_weapon(w: &World, p: u8, wi: u8) -> u8 {
     if !w.players[p as usize].has_tech(T_L_CITE_PORTEE) {
         return wi;
     }
     match wi {
-        35 => W_CITE_CANON_LONG,
+        179 => W_CITE_CANON_LONG,
         34 => W_CITE_AA_LONG,
         _ => wi,
     }

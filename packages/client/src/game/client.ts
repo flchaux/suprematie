@@ -46,7 +46,7 @@ import * as Guerilla from "./clientGuerilla.ts";
 import * as Relai from "./clientRelai.ts";
 import * as Admin from "./clientAdmin.ts";
 import type { Plan } from "./planMove.ts";
-import type { QuickCam, QuickId, QuickLast, QuickThing } from "./quickSelect.ts";
+import type { NearSeries, QuickCam, QuickId, QuickLast, QuickThing } from "./quickSelect.ts";
 
 export class GameClient {
   // ---------- état ----------
@@ -93,7 +93,8 @@ export class GameClient {
   autoSelect = false;
   /** Marque-pages de caméra (F2..F4 ; Maj pour enregistrer). */
   bookmarks: ({ x: number; z: number; distance: number } | null)[] = [null, null, null];
-  lastIdleEngineer = 0;
+  /** constructeur inactif (Tab / I) : la série au plus près de la vue (quickSelect.ts, `nearPick`) */
+  idleSeries: NearSeries | null = null;
   /** dernière sélection faite par la barre de sélection rapide (clic suivant : le suivant) */
   quickLast: QuickLast | null = null;
   /** caméra d'avant le dernier clic simple de la barre (un double clic l'y ramène) ; dernier appui d'un de ses

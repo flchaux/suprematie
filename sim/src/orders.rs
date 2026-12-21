@@ -280,6 +280,8 @@ fn researched_or_current(pl: &crate::world::Player) -> crate::world::Techs {
 pub(crate) fn give(w: &mut World, s: usize, queue: bool, o: Order) {
     // un ordre du joueur arrête l'exploration automatique de la navette (legataires/artefacts.rs)
     w.units.cold[s].auto = crate::legataires::artefacts::AUTO_OFF;
+    // un ordre, même mis en file, passe avant la reconstruction automatique (buildings/pose.rs)
+    crate::buildings::drop_auto_rebuild(w, s);
     if !queue {
         clear_orders(w, s);
     }
