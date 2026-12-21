@@ -254,6 +254,35 @@ fn kind_of(key: &str) -> u16 {
     UNITS.iter().position(|u| u.key == key).unwrap() as u16
 }
 
+/// Drones partis de la Cité et des vaisseaux en vol (projectiles W_DRONE).
+fn drones_in_flight(w: &World) -> usize {
+    w.projectiles.iter().filter(|p| p.weapon as usize == W_DRONE).count()
+}
+
+#[test]
+fn the_cite_and_its_ships_launch_two_drones_a_second() {
+    let mut w = game();
+    let i = k(&w);
+    w.cites[i].drones = 30;
+    w.players[0].set_tech(T_L_AIGUILLES);
+    // un vaisseau d'attaque plein, et un ennemi (une grosse unité : les drones ne la tuent pas en 2 s) à 40 cases
+    let lame = put(&mut w, U_L_LAME, 0, 20, 0);
+    w.units.cold[lame].rack = 2;
+    let e = put(&mut w, kind_of("hover_tank"), 1, 40, 0);
+    w.units.hp[e] = 1_000_000;
+    // (loin du stock de la Cité : il ne se réapprovisionne pas ; la cible est à 20 cases de lui)
+    w.units.cold[lame].orders.clear();
+    w.units.cold[e].orders.clear();
+    let (c0, l0) = (w.cites[i].drones, w.units.cold[lame].rack);
+    // une seconde : deux drones de la Cité, deux de la Lame (elle n'en a que deux)
+    steps(&mut w, 20);
+    assert_eq!(c0 - w.cites[k(&w)].drones, 2, "la Cité lance deux drones par seconde");
+    assert_eq!(l0 - w.units.cold[lame].rack, 2, "la Lame aussi");
+    assert!(drones_in_flight(&w) >= 3);
+    steps(&mut w, 20);
+    assert_eq!(c0 - w.cites[k(&w)].drones, 4);
+}
+
 #[test]
 fn a_drone_loses_the_life_it_deals_and_flies_on_to_another_target() {
     let mut w = game();

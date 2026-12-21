@@ -4,8 +4,8 @@
 //!   DRONES_PER_FORGE par forge à drones. Chaque seconde, la fabrication avance de WORK_BASE points (WORK_ESSAIMS de
 //!   plus avec la recherche Essaims, WORK_FORGE par forge) ; à DRONE_WORK points, un drone est payé (DRONE_M masse et
 //!   DRONE_E énergie) et rangé. Sans de quoi payer, la fabrication attend.
-//! - La Cité tire, toutes les DRONE_PERIOD ticks, une salve de DRONE_SALVO drones sur les ennemis vus à DRONE_RANGE
-//!   cases, les plus proches d'abord. Un drone dont la cible meurt en vol en prend une autre à DRONE_RETARGET cases.
+//! - La Cité lance un drone toutes les DRONE_PERIOD ticks (deux par seconde ; DRONE_SALVO drone à la fois) sur les
+//!   ennemis vus à DRONE_RANGE cases, le plus proche d'abord. Ses vaisseaux aussi, à la même cadence. Un drone dont la cible meurt en vol en prend une autre à DRONE_RETARGET cases.
 //! - Un drone a DRONE_HP points de vie (`Projectile::hp`). À chaque contact (`strike`), il inflige ses dégâts (coup
 //!   direct, sans zone), au plus ce qui lui reste de vie ; il perd autant de points de vie que la cible en a perdu
 //!   (bouclier personnel compris), donc jamais plus que la vie qui restait à la cible, et au moins MIN_LOSS. S'il lui en reste, il repart vers l'ennemi le plus
@@ -34,9 +34,12 @@ pub const WORK_BASE: u16 = 5;
 pub const WORK_ESSAIMS: u16 = 5;
 pub const WORK_FORGE: u16 = 5;
 pub const DRONE_RANGE: i32 = 45;
-pub const DRONE_SALVO: usize = 2;
-/// Une salve toutes les DRONE_PERIOD ticks (Cité et vaisseaux).
-pub const DRONE_PERIOD: u32 = 40;
+pub const DRONE_SALVO: usize = 1;
+/// Un lancement toutes les DRONE_PERIOD ticks, Cité et vaisseaux : deux drones par seconde (21 décembre 2026 ; avant,
+/// une salve toutes les 2 s : 2 drones pour la Cité et le croiseur, 1 pour le vaisseau d'attaque, 3 pour l'amiral).
+pub const DRONE_PERIOD: u32 = 10;
+/// Un vaisseau près de la Cité y reprend un drone toutes les RESUPPLY ticks.
+pub const RESUPPLY: u32 = 20;
 pub const DRONE_RETARGET: i32 = 12;
 /// Points de vie d'un drone, et ce qu'il en perd au moins à chaque contact.
 pub const DRONE_HP: u16 = 1200;
@@ -55,9 +58,9 @@ pub const CITE_DRONE_HOLD: i32 = 9;
 /// drones tirés par salve et portée (cases). None : elle n'en tire pas.
 pub fn bay(kind: u16) -> Option<(u8, u8, i32)> {
     match kind {
-        U_L_LAME => Some((2, 1, SHIP_RANGE)),
-        U_L_PRISME => Some((6, 2, SHIP_RANGE)),
-        U_L_AMIRAL => Some((12, flotte::SALVO as u8, SHIP_RANGE)),
+        U_L_LAME => Some((2, DRONE_SALVO as u8, SHIP_RANGE)),
+        U_L_PRISME => Some((6, DRONE_SALVO as u8, SHIP_RANGE)),
+        U_L_AMIRAL => Some((12, DRONE_SALVO as u8, SHIP_RANGE)),
         k if is_cite(k) => Some((DRONES_BASE as u8, DRONE_SALVO as u8, DRONE_RANGE)),
         _ => None,
     }
@@ -104,7 +107,8 @@ pub fn forges(w: &World, p: u8) -> i32 {
 /// Drones que la Cité `s` peut ranger.
 pub fn cap(w: &World, s: usize) -> i32 {
     let p = w.units.owner[s];
-    DRONES_BASE + DRONES_PER_DALLE * batiments::of_unit(w, s).1 + DRONES_PER_FORGE * forges(w, p)
+    let soute = if w.players[p as usize].has_tech(T_L_CITE_DRONES) { SOUTE_DRONES } else { 0 };
+    DRONES_BASE + soute + DRONES_PER_DALLE * batiments::of_unit(w, s).1 + DRONES_PER_FORGE * forges(w, p)
 }
 
 /// Points de fabrication gagnés par seconde par le joueur `p`.
@@ -174,12 +178,11 @@ pub fn ship(w: &mut World, s: usize) {
     }
     let Some(c) = lien::cite(w, p) else { return };
     let Some(k) = cite_of(w, c) else { return };
-    let phase = (w.tick + s as u32) % DRONE_PERIOD;
-    if phase.is_multiple_of(20) && w.units.cold[s].rack < max && w.cites[k].drones > 0 && docked(w, s, c) {
+    if (w.tick + s as u32).is_multiple_of(RESUPPLY) && w.units.cold[s].rack < max && w.cites[k].drones > 0 && docked(w, s, c) {
         w.cites[k].drones -= 1;
         w.units.cold[s].rack += 1;
     }
-    if phase == 0 && !w.cites[k].drone_hold && w.units.cold[s].rack > 0 {
+    if (w.tick + s as u32).is_multiple_of(DRONE_PERIOD) && !w.cites[k].drone_hold && w.units.cold[s].rack > 0 {
         let salvo = bay(w.units.kind[s]).map_or(1, |b| b.1 as usize);
         let n = (w.units.cold[s].rack as usize).min(salvo);
         let shot = fire(w, s, SHIP_RANGE, n);

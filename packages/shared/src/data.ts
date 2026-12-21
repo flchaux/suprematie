@@ -43,6 +43,9 @@ export interface UnitDef {
   vetWeapons?: number[];
   /** Anciens : soute à drones (legataires/munitions.rs, `bay`) : [drones emportés, drones par salve, portée (cases), ticks entre deux salves, points de vie d'un drone] ; null : aucune */
   droneBay?: [number, number, number, number, number] | null;
+  /** places à bord (sim : units::carry_of) : `carry`, ou celles de la Cité des Anciens, qui embarque les petites unités
+   * sans être dessinée comme un transport (son `carry` reste 0) */
+  cabin?: number;
   /** chenillard des Transhumants : bâtiment qu'il devient une fois déployé (-1 : aucun) */
   deploys: number;
   /** organisme de la Souche : taille de la portée pondue par la couveuse pour une entrée de file (0 : une unité à la fois) */
@@ -293,6 +296,11 @@ export function keyIndex<T extends { key: string }>(list: T[]): Record<string, n
   const m: Record<string, number> = {};
   list.forEach((d, i) => (m[d.key] = i));
   return m;
+}
+
+/** Places à bord d'un type d'unité (sim : units::carry_of) : celles d'un transport, ou celles de la Cité des Anciens. */
+export function carryOf(u: UnitDef): number {
+  return u.cabin ?? u.carry;
 }
 
 /** Armes d'un type d'unité à un niveau de vétérance : l'arme principale du niveau (vetWeapons) remplace la première. */

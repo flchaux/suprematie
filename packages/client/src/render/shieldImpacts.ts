@@ -3,7 +3,7 @@
 // sur une calotte de sphère tournée vers le point frappé, puis étirée comme la bulle : il suit donc sa courbe.
 import * as THREE from "three/webgpu";
 import { instancedBufferAttribute, positionGeometry, vec2, vec3, float, exp, abs, smoothstep, texture as tslTexture } from "three/tsl";
-import { SHIELD_WORDS, shieldOrganic, type Frame } from "@supreme/shared";
+import { SHIELD_WORDS, shieldAlt, shieldOrganic, type Frame } from "@supreme/shared";
 import { bubbleHeight, firstOfTeam } from "./entities/energyFx.ts";
 import { TILE, sendInstances, sendRange } from "./entities/common.ts";
 import { groundHeight, type MapData } from "./terrain.ts";
@@ -235,5 +235,6 @@ export function shieldHit(impacts: ShieldImpacts, f: Frame, map: MapData, teamCo
   HIT_COLOR.lerp(organic ? MEMBRANE_HIT : ENERGY_HIT, 0.6).multiplyScalar(1.6);
   const x = sx / TILE;
   const z = sy / TILE;
-  impacts.add(x, groundHeight(map, x, z), z, r, bubbleHeight(r, organic), dx, dz, HIT_COLOR);
+  // (bulle portée en l'air : l'impact à sa hauteur)
+  impacts.add(x, groundHeight(map, x, z) + (word >= 0 ? shieldAlt(word) / TILE : 0), z, r, bubbleHeight(r, organic), dx, dz, HIT_COLOR);
 }

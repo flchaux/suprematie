@@ -5,7 +5,7 @@
 // (`gc` dans les fonctions qui ont déjà une variable `c`).
 import * as Ord from "@supreme/shared/orders.ts";
 import { cursorCss, type CursorKind } from "../ui/cursors.ts";
-import { ARTEFACT_WORDS, CITE_ACT, SEVE, BUILDING_WORDS, WRECK_WORDS, BClass, Layer, hasTech, smeltRecipe, NATURE_TEAM, LINK_FAIL, LINK_MECH } from "@supreme/shared";
+import { ARTEFACT_WORDS, CITE_ACT, SEVE, BUILDING_WORDS, WRECK_WORDS, BClass, Layer, hasTech, smeltRecipe, NATURE_TEAM, LINK_FAIL, LINK_MECH, carryOf } from "@supreme/shared";
 import { ui, pushMessage } from "./state.svelte.ts";
 import { sfx } from "../audio/sound.ts";
 import type { GameClient } from "./client.ts";
@@ -252,7 +252,7 @@ function cursorIntent(gc: GameClient, x: number, y: number): CursorKind {
   const carts = units.some((u) => gc.data!.units[u.kind].key === "t_cart");
   // chariots de convoi sur notre Arche : ils s'y rattachent
   if (unit && mine(unit.owner) && carts && gc.data.units[unit.kind].key === "ark") return "load";
-  if (unit && mine(unit.owner) && !ids.includes(unit.id)) return gc.data.units[unit.kind].carry > 0 ? "load" : "assist";
+  if (unit && mine(unit.owner) && !ids.includes(unit.id)) return carryOf(gc.data.units[unit.kind]) > 0 ? "load" : "assist";
   if (tb && hungryHeart(gc, tb) && units.some((u) => sacrificeValue(gc, u.kind) > 0)) return "load";
   if (tb && mine(tb.owner)) {
     const def = gc.data.buildings[tb.kind];
@@ -377,7 +377,7 @@ export function contextCommand(c: GameClient, x: number, y: number, queue: boole
       sfx.confirm();
       return;
     }
-    if (td.carry > 0) {
+    if (carryOf(td) > 0) {
       c.cmd(Ord.load(target.id, ids));
       sfx.confirm();
       return;

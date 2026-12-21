@@ -12,8 +12,6 @@ use super::*;
 
 /// Rayon du lien relayé par le vaisseau amiral (cases).
 pub const RELAY: i32 = 24;
-/// Drones tirés à la fois par le vaisseau amiral.
-pub const SALVO: usize = 3;
 /// Énergie du rappel : 1 par RECALL_HP_PER_E points de vie de la sorte du vaisseau.
 pub const RECALL_HP_PER_E: i32 = 10;
 /// Distance à la Cité où arrive un vaisseau rappelé (cases).

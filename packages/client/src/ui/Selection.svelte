@@ -5,7 +5,7 @@
   import { UNIT_DESCS } from "../game/unitDescs.ts";
   import { BUILDING_DESCS } from "../game/buildingDescs.ts";
   import { client } from "../game/client.ts";
-  import { unitMatchup, BClass, Layer, RECIPE_NONE, ADN, SEVE, SELS, EAU, PACK1, HYDROCARBON, ENERGY_CELL, RACE_TRANSH, RACE_LEGAT, ANCHOR, LAST_RAW, pausableClass, recipeIn } from "@supreme/shared";
+  import { unitMatchup, BClass, Layer, RECIPE_NONE, ADN, SEVE, SELS, EAU, PACK1, HYDROCARBON, ENERGY_CELL, RACE_TRANSH, RACE_LEGAT, ANCHOR, LAST_RAW, pausableClass, recipeIn, carryOf } from "@supreme/shared";
   import { recipeOfRace } from "../game/research.ts";
   import { GEYSER, gasOf, gasNetText, gasLost } from "../game/gas.ts";
   import { recipeSheet, type CrafterInfo } from "../game/recipeSheet.ts";
@@ -65,7 +65,7 @@
   const kinds = $derived(ui.selUnits.map((g) => g.kind));
   const has = (key: string) => !!d && kinds.some((k) => d.units[k].key === key);
   const anyFerry = $derived(!!d && kinds.some((k) => d.units[k].carry > 0 && d.units[k].layer === 4));
-  const anyCarrier = $derived(!!d && kinds.some((k) => d.units[k].carry > 0));
+  const anyCarrier = $derived(!!d && kinds.some((k) => carryOf(d.units[k]) > 0));
   const anyEng = $derived(!!d && kinds.some((k) => d.units[k].buildPower > 0));
   // déploiement : sonde, artillerie lourde, canon tracté, chenillards des Transhumants (ils deviennent leur module)
   const chenillards = $derived(!!d && kinds.some((k) => (d.units[k].deploys ?? -1) >= 0));
@@ -1472,10 +1472,10 @@
         <div class="status build"><span class="led"></span>Livre {dv.item ? (d.items[dv.item]?.name.toLowerCase() ?? "un objet") : "sa soute"}{dv.x >= 0 ? ` au dépôt (${dv.x}, ${dv.y})` : ""}</div>
       {/if}
       {@const ud = d.units[ui.selUnits[0].kind]}
-      {#if ud.carry > 0 && ui.unitInfo.cargoKinds}
+      {#if carryOf(ud) > 0 && ui.unitInfo.cargoKinds}
         <!-- transport : unités à bord, par type (soute.ts) -->
         {@const aboard = cargoGroups(ui.unitInfo.cargoKinds)}
-        <div class="row"><span class="kicker">À bord</span><span class="num small">{ui.unitInfo.cargoKinds.length} / {ud.carry}</span>{#if !aboard.length}<span class="dim small">· soute vide</span>{/if}</div>
+        <div class="row"><span class="kicker">À bord</span><span class="num small">{ui.unitInfo.cargoKinds.length} / {carryOf(ud)}</span>{#if !aboard.length}<span class="dim small">· soute vide</span>{/if}</div>
         {#if aboard.length}
           <div class="groups">
             {#each aboard as a}

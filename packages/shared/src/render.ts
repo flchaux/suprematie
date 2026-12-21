@@ -46,7 +46,8 @@ export function projFace(word: number): number {
 }
 export const EVENT_WORDS = 5;
 export const WRECK_WORDS = 6;
-/** Bouclier : x, y (sous-unités), rayon (sous-unités), puis équipe | charge en % << 8 | bulle organique << 16. */
+/** Bouclier : x, y (sous-unités), rayon (sous-unités), puis équipe | charge en % << 8 | bulle organique << 16 |
+ * hauteur de son centre au-dessus de la surface en 1/16 de case << 17 (bulle portée en l'air). */
 export const SHIELD_WORDS = 4;
 /** Charge d'une bulle, de 0 à 1 (mot 3 d'un bouclier). */
 export function shieldCharge(word: number): number {
@@ -55,6 +56,11 @@ export function shieldCharge(word: number): number {
 /** Bulle émise par la Souche (Dôme de membrane) : membrane vivante au lieu du champ d'énergie. */
 export function shieldOrganic(word: number): boolean {
   return ((word >> 16) & 1) === 1;
+}
+/** Hauteur du centre d'une bulle au-dessus de la surface (sous-unités) : celle de l'unité qui la porte quand elle vole
+ * (Cité en vol, bouclier mobile en vol : la bulle la suit), 0 au sol. */
+export function shieldAlt(word: number): number {
+  return ((word >>> 17) & 0x3fff) * 16;
 }
 export const CARRIER_WORDS = 5;
 /** Transhumants : améliorations d'une unité ou d'un module */

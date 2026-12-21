@@ -131,8 +131,9 @@ pub fn weapons_of(w: &World, s: usize) -> ([u8; MAX_GUNS], usize) {
     if crate::legataires::is_cite(w.units.kind[s]) && def.weapons.len() == 2 {
         let (g, a) = crate::legataires::energie::turrets(w, s);
         let (g, a) = (g.min(MAX_GUNS / 2), a.min(MAX_GUNS / 2));
-        v[..g].fill(def.weapons[0]);
-        v[g..g + a].fill(def.weapons[1]);
+        let p = w.units.owner[s];
+        v[..g].fill(crate::legataires::cite_weapon(w, p, def.weapons[0]));
+        v[g..g + a].fill(crate::legataires::cite_weapon(w, p, def.weapons[1]));
         n = g + a;
     }
     let mods = w.units.cold[s].mods;
@@ -241,6 +242,8 @@ pub fn speed(w: &World, s: usize) -> i32 {
     let base = if w.units.kind[s] == U_CHIMERA { crate::chimere::speed(w, s, base) } else { base };
     // sous le champ de stase d'une Cité ennemie : ralentie
     let base = if w.cites.is_empty() { base } else { crate::legataires::bulle::stasis(w, s, base) };
+    // Cité des Anciens : Moteurs de la Cité
+    let base = if crate::legataires::is_cite(w.units.kind[s]) && w.players[w.units.owner[s] as usize].has_tech(T_L_CITE_MOTEURS) { base * crate::legataires::MOTEURS_PCT / 100 } else { base };
     if mods == 0 {
         return base;
     }

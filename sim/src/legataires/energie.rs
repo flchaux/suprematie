@@ -25,8 +25,17 @@ pub const P_PROD: usize = 2;
 pub const P_RES: usize = 3;
 /// Réglages enregistrés (‰ par poste) : Équilibre, Rempart, Feu, Chantier.
 pub const PRESETS: [[u16; 4]; 4] = [[250, 250, 250, 250], [700, 200, 50, 50], [200, 600, 100, 100], [100, 100, 500, 300]];
-/// Points de bulle par E.
+/// Points de bulle par E (RECHARGE_PER_E avec Recharge de la bulle : `shield_per_e`).
 pub const SHIELD_PER_E: i32 = 8;
+
+/// Points de bulle par E du joueur `p`.
+pub fn shield_per_e(w: &World, p: u8) -> i32 {
+    if w.players[p as usize].has_tech(T_L_CITE_RECHARGE) {
+        RECHARGE_PER_E
+    } else {
+        SHIELD_PER_E
+    }
+}
 /// E par seconde d'une tourelle qui a une cible.
 pub const ARM_E: i32 = 2;
 /// E par seconde des hangars au travail et du chantier ; PV rendus par E de réparation, E de réparation au plus.
@@ -121,7 +130,8 @@ fn demands(w: &World, k: usize, s: usize) -> ([i32; 4], i32) {
     let p = w.units.owner[s];
     let c = &w.units.cold[s];
     let (_, max) = crate::ameliorations::unit_shield(w, s);
-    let shield = ((max - c.shield).max(0) + SHIELD_PER_E - 1) / SHIELD_PER_E;
+    let per = shield_per_e(w, p);
+    let shield = ((max - c.shield).max(0) + per - 1) / per;
     let (g, a) = turrets(w, s);
     let arms = ARM_E * (if c.wtarget[0] != NONE { g as i32 } else { 0 } + if c.wtarget[1] != NONE { a as i32 } else { 0 });
     let busy = w.building(w.cites[k].dock.0).is_some_and(|b| !w.buildings[b].queue.is_empty());
@@ -166,11 +176,12 @@ pub fn second(w: &mut World, k: usize, s: usize) {
     // bouclier : percé, il remonte sans protéger jusqu'au quart de ses points
     let (_, max) = crate::ameliorations::unit_shield(w, s);
     let surging = super::pouvoirs::surging(w, s);
+    let per = shield_per_e(w, p);
     {
         let c = &mut w.units.cold[s];
         // (surcharge en cours : la bulle garde ce qui dépasse son maximum, voir pouvoirs.rs)
         if c.shield < max {
-            c.shield = (c.shield + got[P_SHIELD] * SHIELD_PER_E).min(max);
+            c.shield = (c.shield + got[P_SHIELD] * per).min(max);
         } else if !surging {
             c.shield = max;
         }

@@ -396,7 +396,7 @@ function showStats(e: Entry): void {
     if (u.hold) html += row("Cale", `${u.hold} objets`);
     const bay = u.droneBay;
     const dw = data.weapons.find((w) => w.drone);
-    if (bay && dw) html += row("Drones guidés", `${u.commander ? `stock de ${bay[0]} au départ` : `${bay[0]} à bord`}, ${bay[1]} par salve toutes les ${fmtSecs(bay[3] / TICKS_PER_SEC)}, ${fmtTiles(bay[2])} ; chacun ${fmtStat(bay[4])} PV, ${fmtStat(dw.dmg)} dégâts par contact, perd ce qu'il inflige et repart`);
+    if (bay && dw) html += row("Drones guidés", `${u.commander ? `stock de ${bay[0]} au départ` : `${bay[0]} à bord`}, ${bay[1] === 1 ? "un" : bay[1]} toutes les ${fmtSecs(bay[3] / TICKS_PER_SEC)}, ${fmtTiles(bay[2])} ; chacun ${fmtStat(bay[4])} PV, ${fmtStat(dw.dmg)} dégâts par contact, perd ce qu'il inflige et repart`);
     html += `</table>`;
     if (st.weapons.length) html += `<h3>Armes</h3>${st.weapons.map(weaponHtml).join("")}`;
     if (st.good.length || st.bad.length) {

@@ -78,7 +78,7 @@ fn the_flagship_carries_the_link_around_it() {
 }
 
 #[test]
-fn the_flagship_carries_drones_and_fires_three() {
+fn the_flagship_carries_drones_and_launches_two_a_second() {
     let mut w = game();
     w.players[0].set_tech(T_L_AIGUILLES);
     assert_eq!(munitions::rack(&w, 0, U_L_AMIRAL), 12);
@@ -87,7 +87,7 @@ fn the_flagship_carries_drones_and_fires_three() {
     let d = inward(&w);
     let a = put(&mut w, U_L_AMIRAL, 0, 6 * d, 0);
     w.units.cold[a].rack = 5;
-    // trois cibles (un drone par ennemi) qui tiennent : le rayon du vaisseau amiral et les tourelles de la Cité tirent
+    // trois cibles qui tiennent : le rayon du vaisseau amiral et les tourelles de la Cité tirent
     // aussi
     for dy in [-4, 0, 4] {
         let e = put(&mut w, U_LIGHT_TANK, 1, 30 * d, dy);
@@ -97,8 +97,12 @@ fn the_flagship_carries_drones_and_fires_three() {
     let c = cite(&w);
     let i = cite_of(&w, c).unwrap();
     w.cites[i].drone_hold = false;
-    steps(&mut w, 41);
-    assert_eq!(w.units.cold[a].rack, 2, "trois drones par salve");
+    // (stock de la Cité vide : il ne reprend rien près d'elle)
+    w.cites[i].drones = 0;
+    steps(&mut w, 20);
+    assert_eq!(w.units.cold[a].rack, 3, "deux drones par seconde (avant : trois toutes les 2 s)");
+    steps(&mut w, 20);
+    assert_eq!(w.units.cold[a].rack, 1);
 }
 
 #[test]

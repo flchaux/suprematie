@@ -2,7 +2,7 @@
 // motif d'alvéoles) et horizon des événements d'une porte de transit (matière ; la porte elle-même est
 // placée par la passe des bâtiments, voir buildings.ts). Bulles de la Souche : membrane vivante à part.
 import * as THREE from "three/webgpu";
-import { SHIELD_WORDS, shieldCharge, shieldOrganic, type Frame } from "@supreme/shared";
+import { SHIELD_WORDS, shieldAlt, shieldCharge, shieldOrganic, type Frame } from "@supreme/shared";
 import { texture as tslTexture, uv, vec2, vec3, float, time, normalView } from "three/tsl";
 import { groundHeight } from "../terrain.ts";
 import { membraneTexels } from "../membrane.ts";
@@ -28,8 +28,21 @@ export function firstOfTeam(f: Frame, team: number): number {
 }
 
 /**
+ * Cité dont la bulle est centrée en (x, z) (cases ; à deux cases près, la place dessinée étant interpolée) : son
+ * joueur, ou -1. Sa bulle suit alors la Cité dessinée, au sol comme en vol (décollage et atterrissage compris).
+ */
+export function citeOfBubble(e: Entities, x: number, z: number): number {
+  for (let p = 0; p < e.citeId.length; p++) {
+    if (e.citeId[p] >= 0 && Math.abs(x - e.citeX[p]) <= 2 && Math.abs(z - e.citeZ[p]) <= 2) return p;
+  }
+  return -1;
+}
+
+/**
  * Bulles des boucliers de l'image : champs d'énergie à la couleur de leur équipe, et membranes vivantes
- * pour celles de la Souche (couleurs propres de la membrane, à peine teintées par l'équipe).
+ * pour celles de la Souche (couleurs propres de la membrane, à peine teintées par l'équipe). Une bulle portée en
+ * l'air est dessinée à la hauteur de son unité : celle de la Cité suit la Cité dessinée (place et hauteur), celle
+ * d'une autre unité volante (bouclier mobile en vol) est à son altitude (`shieldAlt`).
  */
 export function drawShields(e: Entities, ctx: FrameCtx): void {
   const { f, buf, seen } = ctx;
@@ -39,8 +52,8 @@ export function drawShields(e: Entities, ctx: FrameCtx): void {
   let nm = 0;
   let o = f.shieldOff;
   for (let i = 0; i < f.nShields && ns + nm < 400; i++, o += SHIELD_WORDS) {
-    const x = buf[o] / TILE;
-    const z = buf[o + 1] / TILE;
+    let x = buf[o] / TILE;
+    let z = buf[o + 1] / TILE;
     if (!seen(x, z, 1)) continue;
     const r = buf[o + 2] / TILE;
     const word = buf[o + 3];
@@ -51,7 +64,14 @@ export function drawShields(e: Entities, ctx: FrameCtx): void {
     const breath = organic ? 1 + 0.018 * Math.sin(t * 1.5 + x * 0.37 + z * 0.23) : 1;
     const h = bubbleHeight(r, organic) * breath;
     const rr = r * (organic ? 1 + (breath - 1) * 0.5 : 1);
-    tmpM.compose(tmpV.set(x, groundHeight(e.map, x, z), z), tmpQ.identity(), tmpS.set(rr, h, rr));
+    const cite = organic ? -1 : citeOfBubble(e, x, z);
+    let y = groundHeight(e.map, x, z) + shieldAlt(word) / TILE;
+    if (cite >= 0) {
+      x = e.citeX[cite];
+      z = e.citeZ[cite];
+      y = e.citeLy[cite];
+    }
+    tmpM.compose(tmpV.set(x, y, z), tmpQ.identity(), tmpS.set(rr, h, rr));
     mesh.setMatrixAt(n, tmpM);
     tmpC.copy(e.teamColors[firstOfTeam(f, word & 0xff) % 8]);
     if (organic) tmpC.lerp(MEMBRANE_TINT, 0.72).multiplyScalar(0.45 + pct * 0.55);

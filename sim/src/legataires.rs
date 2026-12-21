@@ -80,6 +80,34 @@ const CRYSTAL_PER_DRAW: u32 = 40;
 /// unités par tick.
 const BEAM_FLOW: u16 = 2;
 /// Décollage (le sol tremble ; au rendu, elle commence à monter) : 3 s. Atterrissage : 10 s.
+/// La Cité embarque les petites unités de son joueur comme un transport (units::can_load) : places à bord, et rayon
+/// le plus grand admis (sous-unités : celui des unités qu'emporte un transport ordinaire). Au sol comme en vol ; elles
+/// voyagent avec elle, et sortent autour d'elle si elle est détruite (combat::kill_unit).
+pub const CITE_CARRY: usize = 12;
+
+/// Améliorations de la Cité par la recherche (21 décembre 2026, demandé : « des recherches anciennes doivent pouvoir
+/// débloquer d'autres amélioration de la cité, comme les armes, la vitesse, etc. ») : dégâts de ses armes (%), recharge
+/// (%), vitesse (%), points de vie (‰ de plus), points de bulle par E, drones rangés de plus. La portée passe par les
+/// armes 179 et 180 (`cite_weapon`).
+pub const CANONS_PCT: i32 = 130;
+pub const CADENCE_PCT: u16 = 75;
+pub const MOTEURS_PCT: i32 = 150;
+pub const BLINDAGE: i32 = 250;
+pub const RECHARGE_PER_E: i32 = 12;
+pub const SOUTE_DRONES: i32 = 8;
+
+/// Arme de la Cité du joueur `p` : canon (35) et antiaérien (34) à longue portée avec Portée des canons de la Cité.
+pub fn cite_weapon(w: &World, p: u8, wi: u8) -> u8 {
+    if !w.players[p as usize].has_tech(T_L_CITE_PORTEE) {
+        return wi;
+    }
+    match wi {
+        35 => W_CITE_CANON_LONG,
+        34 => W_CITE_AA_LONG,
+        _ => wi,
+    }
+}
+pub const CITE_CARRY_R: i32 = 300;
 pub const LIFT_TICKS: u16 = 60;
 pub const LAND_TICKS: u16 = 200;
 /// Énergie payée par seconde de vol.
@@ -284,10 +312,11 @@ pub fn camouflaged(w: &World, s: usize) -> bool {
     w.units.kind[s] == U_L_ARPENTEUR && w.units.cold[s].reveal == 0 && w.units.cold[s].orders.is_empty()
 }
 
-/// Points de vie de la Cité (‰) : 1 500 de plus par dalle d'extension.
+/// Points de vie de la Cité (‰) : 1 500 de plus par dalle d'extension, 250 de plus avec Blindage de la Cité.
 pub fn hp_mult(w: &World, p: u8, kind: u16) -> i32 {
     if is_cite(kind) {
-        1000 + DALLE_HP * stage(w, p)
+        let armor = if w.players[p as usize].has_tech(T_L_CITE_BLINDAGE) { BLINDAGE } else { 0 };
+        1000 + DALLE_HP * stage(w, p) + armor
     } else {
         1000
     }

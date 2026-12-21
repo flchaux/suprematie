@@ -71,24 +71,25 @@ describe("stand de tir : rendu", () => {
   }
 
   it("drones des Anciens : la soute du croiseur et de l'amiral (data_json), tirée à la cadence de la simulation", () => {
-    expect(unit("l_prisme").droneBay).toEqual([6, 2, 30, 40, 1200]);
-    expect(unit("l_amiral").droneBay).toEqual([12, 3, 30, 40, 1200]);
+    expect(unit("l_prisme").droneBay).toEqual([6, 1, 30, 10, 1200]);
+    expect(unit("l_amiral").droneBay).toEqual([12, 1, 30, 10, 1200]);
     expect(unit("l_lame").droneBay?.[0]).toBe(2);
     expect(unit("cite").droneBay?.[2]).toBe(45);
     expect(data.units[0].droneBay ?? null).toBeNull();
     const wi = data.weapons.findIndex((w) => w.drone);
     expect(unit("l_prisme").weapons).not.toContain(wi);
     expect(data.weapons[wi].aoe).toBe(0);
-    // 2 drones par salve toutes les 2 s (la première après 0,15 s) : en 7,5 s, quatre salves, huit drones ; chacun a
-    // 1 200 PV et perd ses 400 dégâts à chaque contact (la cible du stand ne meurt pas) : trois contacts par drone
-    // (20 cases par seconde : 0,5 s jusqu'à la cible à 10 cases, 0,2 s par rebond de 4 cases)
+    // un drone toutes les 0,5 s (le premier après 0,15 s) : en 3 s, six drones ; chacun a 1 200 PV et perd ses 400
+    // dégâts à chaque contact (la cible du stand ne meurt pas) : trois contacts par drone (20 cases par seconde : 0,5 s
+    // jusqu'à la cible à 10 cases, 0,2 s par rebond de 4 cases) : l'avant-dernier, parti à 2,15 s, n'en fait que deux, et
+    // le dernier, parti à 2,65 s, n'arrive pas avant 3 s
     const [n, salvo, range, period, hp] = unit("l_prisme").droneBay!;
     expect(n).toBe(6);
     expect(data.weapons[wi].speed).toBe(20);
     const drone = { wi, w: { ...data.weapons[wi], salvo, range, cooldown: period }, hp };
-    const r = run([drone], 10, 7.5);
-    expect(r.fired).toBe(4);
-    expect(r.hits).toBe(4 * 2 * 3);
+    const r = run([drone], 10, 3);
+    expect(r.fired).toBe(6);
+    expect(r.hits).toBe(4 * 3 + 2);
     expect(r.glow).toBeGreaterThan(0);
   });
 

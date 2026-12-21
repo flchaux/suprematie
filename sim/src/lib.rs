@@ -970,6 +970,10 @@ mod legataires_unites_tests;
 #[cfg(test)]
 mod legataires_relai_tests;
 #[cfg(test)]
+mod legataires_soute_tests;
+#[cfg(test)]
+mod legataires_recherche_tests;
+#[cfg(test)]
 mod legataires_pouvoirs_tests;
 #[cfg(test)]
 mod legataires_drones_tests;

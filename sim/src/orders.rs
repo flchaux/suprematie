@@ -735,7 +735,8 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
         O_LOAD => {
             let carrier = c.next();
             let Some(cs) = own_unit(w, p, carrier) else { return };
-            let air = crate::units::layer_of(&w.units, cs) == Layer::Air;
+            // (un transport volant va chercher ses passagers ; la Cité en vol, elle, les attend)
+            let air = crate::units::layer_of(&w.units, cs) == Layer::Air && !crate::legataires::is_cite(w.units.kind[cs]);
             let cid = w.unit_id(cs);
             let list = units_list(&mut c);
             if air {
@@ -783,7 +784,10 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             let (x, y) = (c.next(), c.next());
             for id in units_list(&mut c) {
                 if let Some(s) = own_unit(w, p, id) {
-                    if udef(w.units.kind[s]).carry > 0 {
+                    if w.units.kind[s] == U_CITE {
+                        // Cité posée : immobile, ses ordres attendent ; ses passagers sortent aussitôt, sur place
+                        crate::units::unload_all(w, s);
+                    } else if crate::units::carry_of(w.units.kind[s]) > 0 {
                         give(w, s, q, Order::Unload { x, y });
                     }
                 }

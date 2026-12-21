@@ -476,7 +476,7 @@ macro_rules! w {
     };
 }
 
-pub const WEAPONS: [WeaponDef; 179] = [
+pub const WEAPONS: [WeaponDef; 181] = [
     w!(90, 22, 20, Bullet, 40, 0, M_SURF),                              // 0 canon du commandant
     w!(220, 26, 20, Plasma, 40, 256, M_SURF),                           // 1 canon renforcé
     w!(14, 14, 20, Blaster, 35, 0, M_SURF),                             // 2 robot de ligne
@@ -683,6 +683,8 @@ pub const WEAPONS: [WeaponDef; 179] = [
     w!(15, 30, 40, Laser, 0, 96, M_SURF, sustain: 40, prefer_buildings: true), // 176 croiseur : rayon continu (300 dégâts/s)
     w!(400, 45, 0, Missile, 20, 0, M_SURF | M_AIR),                    // 177 Anciens : drone guidé (Cité, vaisseau d'attaque, croiseur, amiral) : coup direct, points de vie (munitions::strike)
     w!(30, 34, 50, Laser, 0, 96, M_SURF | M_AIR, sustain: 40),         // 178 Vaisseau amiral : rayon lourd (600 dégâts/s, sol et air)
+    w!(150, 38, 40, Plasma, 40, 128, M_SURF),                           // 179 Cité : canon (35) avec Portée des canons de la Cité
+    w!(45, 42, 12, Bullet, 60, 256, M_AIR),                             // 180 Cité : antiaérien (34) avec Portée des canons de la Cité
 ];
 /// Armes du colosse : laser de la lance, sulfateuse à lancée.
 pub const W_COLOSSUS_LASER: u8 = 171;
@@ -822,7 +824,7 @@ pub const T_LOGISTICS3: u8 = 31;
 /// Forage profond I (les quatre suivants à la suite, voir gisements.rs)
 pub const T_DEEP_MINING1: u8 = 134;
 
-pub const TECHS: [TechDef; 177] = [
+pub const TECHS: [TechDef; 184] = [
     t!("none", "Base", 0, 0, 0, [], ""),
     t!("automation", "Automatisation", 1, 10, 5, [], "Bras long, rail et gare, répartiteur ; améliorations : extracteur, générateur et dépôt"),
     t!("land_prod", "Production terrestre", 1, 15, 5, [], "Usine terrestre, drone ingénieur, robot de ligne, moto-glisseur, char léger"),
@@ -1019,6 +1021,14 @@ pub const TECHS: [TechDef; 177] = [
     t!("l_stase", "Champ de ralentissement", 5, 12000, 0, [T_L_BULLE], "Les unités ennemies au sol sous la bulle de la Cité avancent deux fois moins vite, tant que le poste Bouclier est servi", race: RACE_LEGAT),
     t!("l_rappel", "Rappel des vaisseaux", 3, 2000, 0, [T_L_LAMES], "Les vaisseaux choisis reviennent d'un coup auprès de la Cité, d'où qu'ils soient. Chacun coûte en énergie le dixième de ses points de vie", race: RACE_LEGAT),
     t!("l_exploration", "Exploration automatique", 2, 800, 0, [T_L_COLLECTE], "La navette de recherche peut partir seule étudier les artefacts de la carte, et se replier vers la Cité quand on l'attaque", race: RACE_LEGAT),
+    // améliorations de la Cité (21 décembre 2026, legataires::upgrades)
+    t!("l_cite_canons", "Canons de la Cité renforcés", 3, 2000, 0, [T_L_PLANS2], "Dégâts des armes de la Cité +30 % (canons, antiaériens et tourelles des dalles)", race: RACE_LEGAT),
+    t!("l_cite_cadence", "Cadence des canons de la Cité", 4, 5000, 0, [T_L_CITE_CANONS], "Les armes de la Cité rechargent en 3/4 du temps : un tiers de tirs en plus", race: RACE_LEGAT),
+    t!("l_cite_portee", "Portée des canons de la Cité", 4, 5000, 0, [T_L_CITE_CANONS], "Portée des armes de la Cité +25 % : canons à 38 cases au lieu de 30, antiaériens à 42 au lieu de 34", race: RACE_LEGAT),
+    t!("l_cite_moteurs", "Moteurs de la Cité", 3, 2000, 0, [T_L_ACCUS], "La Cité vole 50 % plus vite", race: RACE_LEGAT),
+    t!("l_cite_blindage", "Blindage de la Cité", 3, 2000, 0, [T_L_PLANS2], "Points de vie de la Cité +25 %", race: RACE_LEGAT),
+    t!("l_cite_recharge", "Recharge de la bulle", 4, 5000, 0, [T_L_SURCHARGE], "Le poste Bouclier recharge la bulle de la Cité 50 % plus vite : 12 points par E au lieu de 8", race: RACE_LEGAT),
+    t!("l_cite_drones", "Soute à drones agrandie", 5, 12000, 0, [T_L_AIGUILLES], "La Cité range 8 drones de plus", race: RACE_LEGAT),
 ];
 /// Chimères (palier 6, après Métamorphose et Mémoire du sang) : fusion d'organismes vétérans (voir chimere.rs).
 pub const T_S_CHIMERAS: u8 = 149;
@@ -1052,6 +1062,16 @@ pub const T_L_ABSORPTION: u8 = 173;
 pub const T_L_STASE: u8 = 174;
 pub const T_L_RAPPEL: u8 = 175;
 pub const T_L_EXPLORATION: u8 = 176;
+/// Armes de la Cité à longue portée (Portée des canons de la Cité, legataires::cite_weapon).
+pub const W_CITE_CANON_LONG: u8 = 179;
+pub const W_CITE_AA_LONG: u8 = 180;
+pub const T_L_CITE_CANONS: u8 = 177;
+pub const T_L_CITE_CADENCE: u8 = 178;
+pub const T_L_CITE_PORTEE: u8 = 179;
+pub const T_L_CITE_MOTEURS: u8 = 180;
+pub const T_L_CITE_BLINDAGE: u8 = 181;
+pub const T_L_CITE_RECHARGE: u8 = 182;
+pub const T_L_CITE_DRONES: u8 = 183;
 /// Drone des Anciens (legataires/munitions.rs).
 pub const W_DRONE: usize = 177;
 /// Transhumants : Champs de mines (chariot mineur) et Balises sismiques (le pisteur les plante ; voir guerilla.rs).
@@ -2308,7 +2328,7 @@ pub fn data_json() -> String {
         // Souche : forme supérieure (métamorphose), la vétérance exigée et sa durée (ticks)
         let morph = crate::metamorphose::target_of(i as u16);
         s.push_str(&format!(
-            "{{\"key\":{},\"name\":{},\"layer\":{},\"hp\":{},\"speed\":{},\"radius\":{},\"weapons\":[{}],\"vision\":{},\"radar\":{},\"cost\":{},\"build\":{},\"tech\":{},\"factory\":{},\"buildPower\":{},\"carry\":{},\"drones\":{},\"supply\":{},\"hold\":{},\"shieldR\":{},\"tier\":{},\"altitude\":{},\"race\":{},\"commander\":{},\"bio\":{},\"deploys\":{},\"litter\":{},\"strides\":{},\"egg\":{},\"turret\":{},\"car\":{},\"chrysalis\":{},\"evolves\":{},\"morphLevel\":{},\"morphTime\":{},\"flevel\":{},\"rail\":{},\"thirst\":{},\"cat\":{},\"vetWeapons\":[{}],\"droneBay\":{}}}",
+            "{{\"key\":{},\"name\":{},\"layer\":{},\"hp\":{},\"speed\":{},\"radius\":{},\"weapons\":[{}],\"vision\":{},\"radar\":{},\"cost\":{},\"build\":{},\"tech\":{},\"factory\":{},\"buildPower\":{},\"carry\":{},\"drones\":{},\"supply\":{},\"hold\":{},\"shieldR\":{},\"tier\":{},\"altitude\":{},\"race\":{},\"commander\":{},\"bio\":{},\"deploys\":{},\"litter\":{},\"strides\":{},\"egg\":{},\"turret\":{},\"car\":{},\"chrysalis\":{},\"evolves\":{},\"morphLevel\":{},\"morphTime\":{},\"flevel\":{},\"rail\":{},\"thirst\":{},\"cat\":{},\"vetWeapons\":[{}],\"droneBay\":{},\"cabin\":{}}}",
             js(u.key), js(u.name), u.layer as u8, u.hp, u.speed, u.radius, ws.join(","), u.vision, u.radar, cost_js(u.cost), u.build, u.tech,
             u.factory as u8, u.build_power, u.carry, u.drones, u.supply, u.hold, u.shield_r, u.tier, u.altitude, u.race, u.commander, u.bio, if u.deploys == NO_KIND { -1 } else { u.deploys as i32 }, u.litter, u.strides, matches!(i as u16, U_EGG_S | U_EGG_M | U_EGG_L), crate::ameliorations::is_turret(i as u16), crate::convoi::is_car(i as u16),
             crate::metamorphose::is_chrysalis(i as u16),
@@ -2320,7 +2340,8 @@ pub fn data_json() -> String {
             crate::eau::thirst_of(i as u16),
             crate::familles::unit_category(i as u16) as u8,
             if i as u16 == U_SPITTER { (0..=crate::world::MAX_LVL).map(|l| spitter_weapon(l).to_string()).collect::<Vec<_>>().join(",") } else { String::new() },
-            crate::legataires::munitions::bay_json(i as u16)
+            crate::legataires::munitions::bay_json(i as u16),
+            crate::units::carry_of(i as u16)
         ));
     }
     let carriers: Vec<String> = CARRIERS.iter().map(|c| format!("{{\"capacity\":{},\"speed\":{},\"buffer\":{},\"cost\":{}}}", c.capacity, c.speed, c.buffer, cost_js(c.cost))).collect();

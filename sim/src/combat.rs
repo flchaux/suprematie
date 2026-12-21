@@ -33,9 +33,22 @@ pub(crate) fn layer_mask(w: &World, s: usize) -> u8 {
 }
 
 /// Tir qui passe au-dessus des boucliers : arme antiaérienne seule, ou cible en vol (un bouclier
-/// protège ce qui est au sol et sur l'eau, pas le ciel).
+/// protège ce qui est au sol et sur l'eau, pas le ciel). Sauf une cible en vol sous une bulle de son équipe portée
+/// en l'air (Cité en vol, bouclier mobile en vol : la bulle les suit, `airborne_shield`) : cette bulle l'arrête.
 pub(crate) fn passes_over_shields(w: &World, t: u32, wd: &WeaponDef) -> bool {
-    wd.mask == M_AIR || w.unit(t).is_some_and(|s| crate::units::layer_of(&w.units, s) == Layer::Air)
+    let air = w.unit(t).filter(|&s| crate::units::layer_of(&w.units, s) == Layer::Air);
+    if let Some(s) = air {
+        let team = w.team_of(w.units.owner[s]);
+        let (x, y) = (w.units.x[s], w.units.y[s]);
+        let covered = w.shields.iter().any(|&(sx, sy, r, st, rf)| st == team && airborne_shield(w, rf) && dist2(x, y, sx, sy) <= (r as i64) * (r as i64));
+        return !covered;
+    }
+    wd.mask == M_AIR
+}
+
+/// La bulle émise par `rf` est-elle portée en l'air (son unité vole) ?
+pub fn airborne_shield(w: &World, rf: u32) -> bool {
+    w.unit(rf).is_some_and(|u| crate::units::layer_of(&w.units, u) == Layer::Air)
 }
 
 /// Tir venu du ciel (avion, bombe) : il heurte un bouclier même s'il part d'au-dessus de la bulle.
@@ -709,6 +722,8 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
             continue;
         }
         let wcd = spin_cooldown(&WEAPONS[wi], w.units.cold[s].spin);
+        // (Cité des Anciens : Cadence des canons de la Cité)
+        let wcd = if crate::legataires::is_cite(kind) && w.players[owner as usize].has_tech(T_L_CITE_CADENCE) { (wcd * crate::legataires::CADENCE_PCT / 100).max(1) } else { wcd };
         // tir en cascade : écart minimal entre deux canons de cette arme
         let gap = wcd / (end - first) as u16;
         for k in first..end {
@@ -742,6 +757,10 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
                     w.units.cold[s].reveal = 0;
                     mult *= 3;
                 }
+            }
+            // Cité des Anciens : Canons de la Cité renforcés
+            if crate::legataires::is_cite(kind) && w.players[owner as usize].has_tech(T_L_CITE_CANONS) {
+                mult = mult * crate::legataires::CANONS_PCT / 100;
             }
             if kind == U_MASTIFF {
                 mult = mult * crate::troupeau::pack_mult(w, s) / 100;
@@ -1586,7 +1605,10 @@ fn kill_unit(w: &mut World, s: usize) {
         // (un avion explose en vol : sa hauteur dans les bits 16 et suivants de la taille)
         w.ev(EV_EXPLOSION, x, y, (def.radius * 2) | (unit_height(kind) as i32) << 16, boom(if def.tier == 6 { 2 } else { 0 }, def.hp / 10));
     }
-    // passagers
+    // passagers : ceux de la Cité des Anciens sortent autour d'elle ; ceux d'un autre transport meurent avec lui
+    if crate::legataires::is_cite(kind) {
+        crate::units::unload_all(w, s);
+    }
     let cargo = std::mem::take(&mut w.units.cold[s].cargo);
     for c in cargo {
         if let Some(cs) = w.unit(c) {
