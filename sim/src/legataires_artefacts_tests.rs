@@ -49,15 +49,15 @@ fn shuttle_near(w: &mut World, p: u8, b: usize, d: i32) -> i32 {
 }
 
 #[test]
-fn the_map_gets_ten_distinct_artefacts_far_from_the_starts_only_with_the_anciens() {
+fn the_map_gets_distinct_artefacts_far_from_the_starts_only_with_the_anciens() {
     let mut w = game();
     steps(&mut w, 21);
     let list = artefacts(&w);
-    assert_eq!(list.len(), PER_GAME, "dix artefacts sur une grande carte");
+    assert_eq!(list.len(), PER_GAME, "tous les artefacts sur une grande carte");
     let mut kinds: Vec<u16> = list.iter().map(|&b| w.buildings[b].kind).collect();
     kinds.sort_unstable();
     kinds.dedup();
-    assert_eq!(kinds.len(), PER_GAME, "dix types différents");
+    assert_eq!(kinds.len(), PER_GAME, "des types différents");
     let starts = w.map.starts.clone();
     for &b in &list {
         assert_eq!(w.buildings[b].owner, w.nature.owner, "à la faune");
@@ -76,6 +76,37 @@ fn the_map_gets_ten_distinct_artefacts_far_from_the_starts_only_with_the_anciens
     other.place_start_buildings();
     steps(&mut other, 41);
     assert!(artefacts(&other).is_empty());
+}
+
+#[test]
+fn the_map_has_only_five_artefacts() {
+    let mut w = game();
+    steps(&mut w, 21);
+    assert_eq!(artefacts(&w).len(), 5, "cinq artefacts par partie (dix avant le 21 décembre 2026)");
+    let k = cite_k(&w, 0);
+    assert_eq!(w.cites[k].arts.len(), 5);
+}
+
+#[test]
+fn studying_an_artefact_takes_eighty_seconds() {
+    let mut w = game();
+    steps(&mut w, 21);
+    let b = artefacts(&w)[0];
+    let rf = w.building_ref(b);
+    let k = cite_k(&w, 0);
+    let j = w.cites[k].arts.iter().position(|a| a.b == rf).unwrap();
+    // une navette déjà au bord de l'artefact : l'étude commence tout de suite
+    let id = shuttle_near(&mut w, 0, b, 1);
+    order(&mut w, 0, O_L_STUDY, &[0, rf as i32, 1, id]);
+    // 75 s plus tard (près de quatre fois l'ancienne durée de 20 s) : toujours à l'étude
+    steps(&mut w, 75 * 20);
+    assert_ne!(w.cites[k].arts[j].state, ST_FOUND, "pas encore étudié au bout de 75 s");
+    assert!(w.cites[k].arts[j].dig > 0, "l'étude avance");
+    assert_eq!(w.cites[k].relics, 0);
+    // 80 s : étudié
+    steps(&mut w, 10 * 20);
+    assert_eq!(w.cites[k].arts[j].state, ST_FOUND, "étudié en 80 s");
+    assert_eq!(w.cites[k].relics, 1);
 }
 
 #[test]

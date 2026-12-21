@@ -200,7 +200,9 @@ Avec Synthèse de masse, la masse ne dépend plus des gisements : c'est une des 
 
 ### Artefacts
 
-Révisé le 21 décembre 2026 (spécification : races.md, « Recherche et artefacts »). Les artefacts ne sont plus enfouis pour chaque joueur. Ce sont dix grands vestiges de la carte, tirés parmi onze, que tous les joueurs voient et qui bloquent le passage. Seuls les Anciens les étudient, chacun pour soi : clic droit d'une navette de recherche, 20 s près de l'artefact, ou exploration automatique avec sa recherche. Le gain ne change pas : 1 500 E de recherche et 5 % de production du cœur. Les vestiges évoquent des genres de la science-fiction et du jeu vidéo, avec leurs propres formes et noms.
+Révisé le 21 décembre 2026 (spécification : races.md, « Recherche et artefacts »). Les artefacts ne sont plus enfouis pour chaque joueur. Ce sont cinq grands vestiges de la carte, tirés parmi onze, que tous les joueurs voient et qui bloquent le passage. Seuls les Anciens les étudient, chacun pour soi : clic droit d'une navette de recherche, 80 s près de l'artefact, ou exploration automatique avec sa recherche. Le gain ne change pas : 1 500 E de recherche et 5 % de production du cœur. Une voix des Anciens annonce chaque étude finie.
+
+Révisé le même jour, à la demande de l'utilisateur (« la durée de l'étude d'un artefact doit être bien plus longue. Il doit y avoir moins d'artefact dans la map ») : dix artefacts et 20 s d'étude au départ, cinq et 80 s ensuite. Une étude de 80 s garde la navette, sans arme, plus d'une minute à découvert : l'adversaire peut la chasser, et les escorter devient un choix. Cinq artefacts à 80 s font près de 7 minutes d'étude pour tout le bonus (7 500 E et 25 % de production du cœur), contre un peu plus de 3 minutes pour 15 000 E et 50 % : un bonus qui se mérite, sans rien bloquer, puisque aucune recherche ni aucun stade n'en dépend. Les vestiges évoquent des genres de la science-fiction et du jeu vidéo, avec leurs propres formes et noms.
 
 ## Unités de la version réduite
 

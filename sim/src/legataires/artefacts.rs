@@ -9,7 +9,7 @@
 //! - Repérage : chaque seconde, un artefact à SEE_NAVETTE cases d'une navette de recherche du joueur, ou à SEE_CITE de
 //!   sa Cité, est repéré (EV_ARTEFACT_SEEN).
 //! - Étude (ordre Study, clic droit d'une navette sur un artefact) : la navette s'approche à STUDY_RANGE cases du bord,
-//!   s'arrête et projette son faisceau (UF_WORKING) ; au bout de STUDY_TICKS (20 s), l'artefact est étudié
+//!   s'arrête et projette son faisceau (UF_WORKING) ; au bout de STUDY_TICKS (80 s), l'artefact est étudié
 //!   (EV_ARTEFACT) : la recherche reçoit GRANT_E d'avance (`recherche::grant`) et le cœur produit ARTEFACT_PCT % de
 //!   plus (`core_e`, `Cite::relics`). Une étude interrompue est perdue. Deux navettes étudient deux fois plus vite.
 //! - Exploration automatique (recherche T_L_EXPLORATION, ordre O_L_AUTO) : la navette va étudier l'artefact non étudié
@@ -19,17 +19,19 @@
 
 use super::*;
 
-/// Artefacts posés par partie (au plus : une petite carte en prend moins).
-pub const PER_GAME: usize = 10;
+/// Artefacts posés par partie (au plus : une petite carte en prend moins). Cinq depuis le 21 décembre 2026 (dix
+/// avant) : chacun compte, et la carte n'en est pas couverte.
+pub const PER_GAME: usize = 5;
 /// Distance aux départs (cases) et entre deux artefacts, au moins, de centre à centre.
 pub const FAR_FROM_START: i32 = 30;
 pub const GAP: i32 = 24;
 /// Rayons de repérage (cases) : navette de recherche, Cité.
 pub const SEE_NAVETTE: i32 = 20;
 pub const SEE_CITE: i32 = 30;
-/// Étude : distance de la navette au bord de l'artefact (cases), durée (ticks), avance de recherche gagnée (E).
+/// Étude : distance de la navette au bord de l'artefact (cases), durée (ticks : 80 s depuis le 21 décembre 2026, 20 s
+/// avant ; la navette, sans arme, reste exposée), avance de recherche gagnée (E).
 pub const STUDY_RANGE: i32 = 3;
-pub const STUDY_TICKS: u16 = 400;
+pub const STUDY_TICKS: u16 = 1600;
 pub const GRANT_E: i32 = 1500;
 /// États d'un artefact pour un joueur.
 pub const ST_HIDDEN: u8 = 0;
