@@ -502,17 +502,18 @@ export const TRANSH_UNITS = {
 /**
  * Style des icônes des Anciens (peuple savant, bâtisseur des ruines, revenu d'exil avec une cité volante) : même cadrage
  * que STYLE. Matières des modèles (assets/models/legataires.ts, jeu de matières « legat ») : métal gris très clair et
- * acier polis, presque des miroirs, en plaques hexagonales minces ; verre miroir bleu ciel ; filets lumineux cyan le long
- * des joints ; la couleur du joueur, un simple liseré, est rendue en bleu acier. Tout vole par antigravité : ni ailes, ni
- * tuyères, ni fumée, des anneaux et des disques émetteurs. Un contre-jour froid détache le métal clair du fond sombre.
+ * acier polis, verre bleu ciel ; la couleur du joueur, un simple liseré, est rendue en bleu acier. Tout vole par
+ * antigravité : ni ailes, ni tuyères, ni fumée. Rendu technique et réaliste (demande du 21 décembre 2026 : « moins
+ * futuriste ») : structure et mécanique visibles, peu de lumière. Un contre-jour froid détache le métal clair du fond sombre.
  */
 export const LEGAT_STYLE =
-  "Single game icon for a sci-fi real-time strategy game interface, showing one floating ship or structure of an ancient, highly advanced civilisation " +
-  "that built great ruins long ago and has returned from exile, using antigravity technology. " +
-  "Clean stylized 3D hard-surface render with smooth, elegant, slender shapes and blade-like edges, three-quarter top-down view, " +
-  "mirror-polished very light silvery-white metal and polished steel in thin hexagonal plates, mirror-like sky-blue glass reflecting light, " +
-  "thin glowing cyan light lines along the seams, a thin steel-blue trim, glowing cyan antigravity rings and discs, " +
-  "no wings, no jet engines, no exhaust, no smoke, no rust, no weapons bolted on, sleek and timeless, " +
+  "Single game icon for a sci-fi real-time strategy game interface, showing one floating machine or structure of an ancient, highly advanced civilisation " +
+  "that built great ruins long ago and has returned from exile, using antigravity. " +
+  "Detailed realistic 3D render of a believable engineered object, like a high-end hard-surface concept model, three-quarter top-down view, " +
+  "visible structure and mechanics: ribs, girders, bolted panels, hinges, hydraulic pistons, cables, hatches, vents and seams, " +
+  "brushed and polished light-grey steel and pale aluminium with subtle wear, real glass with steel mullions, " +
+  "only a few small restrained pale-blue indicator lights and emitter plates, a thin steel-blue trim, " +
+  "no wings, no jet engines, no smoke, no rust, not cartoonish, not toy-like, no neon glow, " +
   "crisp cool rim light outlining the pale shapes so they stand out on a dark interface, " +
   "high contrast readable silhouette, centered, subject fills about 80% of the frame, " +
   "isolated on a fully transparent background, no text, no letters, no numbers, no border, no frame, no ground, no cast shadow.";
@@ -560,13 +561,17 @@ export const LEGAT_BUILDINGS = {
 
 /** Unités des Anciens (assets/models/legataires.ts). Les vaisseaux voisins se distinguent par la silhouette : machine d'extraction, fer de lance, navette trapue. */
 export const LEGAT_UNITS = {
-  cite: "a compact floating sky city seen from a low three-quarter angle, its dominant feature a massive tall tiered central spire of polished silver banded with mirror sky-blue glass and glowing cyan rings, rising from a broad thick hexagonal core platform, " +
-    "six short sturdy bridges radiating from the core like a star to six smaller hexagonal platforms close around it, three carrying round sky-blue glass towers and three carrying glass domes, " +
-    "a deep tapered hull under the core with a glowing cyan antigravity emitter at its tip, the whole city hovering, bold chunky silhouette",
-  cite_vol: "the same hexagonal sci-fi city of light silvery-grey metal seen flying: long thin skybridge branches, a tall glass spire with glowing cyan rings, glowing cyan antigravity emitters under its hull, a faint shimmer of air below it",
-  l_collector: "a compact flying mining machine of polished pale silver metal, not a saucer: in the middle a tall hexagonal hold with a sky-blue glass window and a glowing cyan charge gauge on each face, a diamond-pointed hexagonal roof, on top a round beam emitter lens on a fork, tilted up and forward, glowing cyan; " +
-    "below the hold an extraction head: a flared funnel and a spiral drill bit pointing down, three articulated claw arms bending inward around the drill with glowing cyan claw tips; " +
-    "around the hold three hexagonal antigravity pods on short arms with glowing cyan discs underneath, each with a thin jointed leg hanging down to a small foot pad; bold compact silhouette",
+  cite: "a floating city engineered like real architecture, seen from a three-quarter view: a thick hexagonal base platform of heavy light-grey steel with stepped terraces at its corners, " +
+    "under it a deep machine hull of ribs, girders and heat-sink fins with a ring of pale-blue emitter plates at the bottom; " +
+    "from its centre rises one tall tiered tower, the dominant feature, built like a skyscraper: stacked glass curtain-wall stages with steel mullions and floor slabs, each stage narrower than the one below, braced by six slim steel buttresses, ending in a thin antenna mast; " +
+    "six much lower slender needle towers with glass bases stand around it near the platform edges, small antennas and service hatches",
+  cite_vol: "a floating city in flight, engineered like real architecture, seen from a three-quarter view from slightly below: a thick hexagonal base platform of heavy light-grey steel with stepped terraces at its corners, " +
+    "under it a deep machine hull of ribs, girders and heat-sink fins with a ring of pale-blue emitter plates at the bottom; " +
+    "from its centre rises one tall tiered tower, the dominant feature, built like a skyscraper: stacked glass curtain-wall stages with steel mullions and floor slabs, each stage narrower than the one below, braced by six slim steel buttresses, ending in a thin antenna mast; " +
+    "six much lower slender needle towers with glass bases stand around it near the platform edges, small antennas and service hatches, a faint pale-blue shimmer of air under the hull",
+  l_collector: "a heavy flying mining drone, engineered and believable: a hexagonal armoured hold body of brushed light-grey steel with bolted panels, corner ribs and a small inspection window on each face, a pointed hexagonal roof with a hatch and a small transmitter lens on a fork mount; " +
+    "underneath, a stubby funnel and a heavy spiral drill bit pointing down, surrounded by three jointed hydraulic grab arms with pistons; " +
+    "around the body three cylindrical lift pods on strut arms, with pale-blue emitter plates underneath and folding landing legs with foot pads",
   l_pointe: "a small wingless antigravity fighter seen from above, pointing to the upper right, shaped like a broad arrowhead of mirror-polished pale silver metal, wide and flat at the back and sharp at the front, a sky-blue glass canopy in its middle, two short blade-like emitter prongs at the nose with glowing cyan tips, a large glowing cyan antigravity ring encircling its rear half, bold compact silhouette",
   l_navette: "a stubby research shuttle of polished pale silver metal with rounded square edges, a large sloped mirror sky-blue windshield at the front, a small glass sensor dome under the nose and two thin antennas, a flat rear ramp, two long rounded antigravity pods on its flanks held by short pylons and ringed with glowing cyan bands, glowing cyan discs underneath",
   l_arpenteur: "a slim one-seat antigravity scout sled hovering just above the ground, a low teardrop hull of polished pale silver metal with a sky-blue glass canopy, two thin steel skids glowing cyan underneath, a small sensor mast with a cyan ring at the back and a short gun on a low turret",
