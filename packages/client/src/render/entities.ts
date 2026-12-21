@@ -205,6 +205,10 @@ export class Entities {
   wreckMeshes = new Map<number, { mesh: THREE.InstancedMesh; scale: number; height: number }>();
   wreckMat: THREE.MeshStandardNodeMaterial | null = null;
   rings: THREE.InstancedMesh;
+  /** cercle du composant choisi de la sélection (dalle de la Cité, game/subSelect.ts) : plus fin, doré */
+  subRings: THREE.InstancedMesh;
+  /** composant choisi de la sélection (fixé par le client à chaque image) : hôte et dalle, ou rien */
+  sub: { host: number; kind: string; index: number } | null = null;
   bars: THREE.InstancedMesh;
   /** barres de progression des chantiers et des améliorations (fond, part faite, part perdue) */
   siteBars: THREE.InstancedMesh;
@@ -489,6 +493,11 @@ export class Entities {
     this.rings.frustumCulled = false;
     this.rings.setColorAt(0, new THREE.Color());
     this.group.add(this.rings);
+    this.subRings = new THREE.InstancedMesh(new THREE.RingGeometry(0.9, 1, 40).rotateX(-Math.PI / 2), basic({ color: 0xffc850, depthTest: false, transparent: true }), 4);
+    this.subRings.renderOrder = 5;
+    this.subRings.count = 0;
+    this.subRings.frustumCulled = false;
+    this.group.add(this.subRings);
     this.bars = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 0.12).rotateX(-Math.PI / 2), basic({ depthTest: false }), 6000);
     this.bars.renderOrder = 6;
     this.bars.count = 0;
@@ -814,6 +823,7 @@ export class Entities {
       gates: this.openGates,
     };
     this.nSteps = 0;
+    this.subRings.count = 0;
     this.studyBeams.begin();
     drawUnits(this, ctx);
     this.studyBeams.end();
@@ -868,6 +878,7 @@ export class Entities {
     for (const ic of this.icons) sendInstances(ic, true);
     this.rings.count = rings;
     sendInstances(this.rings, true);
+    sendInstances(this.subRings);
     this.bars.count = bars;
     sendInstances(this.bars, true);
     // barres des chantiers

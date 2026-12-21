@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Fiche d'un composant de l'entité sélectionnée (sous-sélection, game/subSelect.ts), à gauche de la fiche de son
+  // Fiche d'un composant de l'entité sélectionnée (sous-sélection, game/subSelect.ts), à droite de la fiche de son
   // hôte : l'hôte reste sélectionné et sa fiche garde ses statistiques. Une sorte de composant, une fiche : dalle de la
   // Cité des Anciens (CiteSlotPanel.svelte). Pour une sorte nouvelle : son nom dans `SubKind` et sa branche ici.
   import Icon from "./Icon.svelte";

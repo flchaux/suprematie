@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Fiche d'une dalle de la Cité des Anciens (sous-sélection, ouverte à gauche de la fiche de la Cité par
+  // Fiche d'une dalle de la Cité des Anciens (sous-sélection, ouverte à droite de la fiche de la Cité par
   // SubPanel.svelte). Dalle vide : les bâtiments à choisir (SLOT_KINDS ; ceux dont la recherche manque ou qui sont déjà
   // au nombre permis restent grisés, avec la raison). En chantier : l'avancement et l'annulation. Bâtie : son
   // bâtiment, ce qu'il permet (production, recherche, drones, vaisseau amiral, ou ses chiffres) et la démolition. Calculs : game/cite.ts. Ordres : CITE_ACT.BUILD et CITE_ACT.RAZE.
