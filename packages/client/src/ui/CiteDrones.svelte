@@ -9,7 +9,7 @@
 </script>
 
 <span class="drones">
-  <span title="Drones guidés, 400 dégâts chacun. La Cité en fabrique un toutes les {droneSeconds(ct.droneRate)} s ({DRONE_M} masse et {DRONE_E} énergie pièce) et les tire sur les ennemis à 45 cases. Les vaisseaux d'attaque et les croiseurs en prennent dans le lien. Stock : 8, plus 2 par tourelle et 6 par forge bâties sur les dalles.">drones <span class="num">{ct.drones}</span><span class="dim"> / {ct.droneCap}</span>{#if ct.drones < ct.droneCap}<span class="dim num"> · {Math.min(100, ct.droneWork)} %</span>{/if}<span class="dim"> · un toutes les {droneSeconds(ct.droneRate)} s</span></span>
+  <span title="Drones guidés : 1 200 PV chacun, 400 dégâts par contact ; un drone perd ce qu'il inflige et repart vers un autre ennemi tant qu'il a des PV. La Cité en fabrique un toutes les {droneSeconds(ct.droneRate)} s ({DRONE_M} masse et {DRONE_E} énergie pièce) et les tire sur les ennemis à 45 cases. Les vaisseaux d'attaque et les croiseurs en prennent dans le lien. Stock : 8, plus 2 par tourelle et 6 par forge bâties sur les dalles.">drones <span class="num">{ct.drones}</span><span class="dim"> / {ct.droneCap}</span>{#if ct.drones < ct.droneCap}<span class="dim num"> · {Math.min(100, ct.droneWork)} %</span>{/if}<span class="dim"> · un toutes les {droneSeconds(ct.droneRate)} s</span></span>
   <label title="Retenus : ni la Cité ni ses vaisseaux ne tirent de drone. Le stock se garde pour le moment choisi.">
     <input type="checkbox" checked={ct.droneHold} onchange={(e) => client.citeOrder(CITE_ACT.DRONE_HOLD, [(e.currentTarget as HTMLInputElement).checked ? 1 : 0])} /> Retenus
   </label>

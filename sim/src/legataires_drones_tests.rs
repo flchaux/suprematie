@@ -235,3 +235,117 @@ fn a_save_of_format_46_loads_without_drones_in_progress() {
     assert_eq!(r.units.cold[lame].rack, 0);
     assert_eq!(r.cites[i].drones, w.cites[k(&w)].drones, "le stock existait déjà");
 }
+
+/// Drone des Anciens en vol (le premier), s'il y en a un.
+fn drone(w: &World) -> Option<Projectile> {
+    w.projectiles.iter().find(|p| p.weapon as usize == W_DRONE).copied()
+}
+
+/// Vie d'une unité (bouclier personnel compris ; 0 détruite).
+fn life(w: &World, s: usize) -> i32 {
+    if w.units.alive[s] && w.units.hp[s] > 0 {
+        w.units.hp[s] + w.units.cold[s].shield
+    } else {
+        0
+    }
+}
+
+fn kind_of(key: &str) -> u16 {
+    UNITS.iter().position(|u| u.key == key).unwrap() as u16
+}
+
+#[test]
+fn a_drone_loses_the_life_it_deals_and_flies_on_to_another_target() {
+    let mut w = game();
+    let i = k(&w);
+    w.cites[i].drones = 0;
+    cite_order(&mut w, CITE_DRONE_HOLD, [1, 0, 0, 0]);
+    // (loin des canons de la Cité : seul le drone les touche ; il part à 20 cases d'eux)
+    let small = put(&mut w, U_LINE_ROBOT, 1, 60, 0);
+    let big = put(&mut w, kind_of("hover_tank"), 1, 64, 3);
+    for s in [small, big] {
+        w.units.cold[s].orders.clear();
+    }
+    let (s0, b0) = (life(&w, small), life(&w, big));
+    let c = cite(&w);
+    let (cx, cy) = (w.units.x[c] + 40 * TILE, w.units.y[c]);
+    let t = w.unit_id(small);
+    crate::combat::fire(&mut w, 0, W_DRONE, cx, cy, t, 100, NONE);
+    assert_eq!(drone(&w).expect("en vol").hp, DRONE_HP);
+    // premier contact : la petite unité meurt, le drone perd la vie qui lui restait et repart vers la grosse
+    for _ in 0..200 {
+        w.step(&[]);
+        if life(&w, small) == 0 {
+            break;
+        }
+    }
+    assert_eq!(life(&w, small), 0, "la petite unité est détruite");
+    let d = drone(&w).expect("il ne se détruit pas au premier contact");
+    assert_eq!(d.hp as i32, DRONE_HP as i32 - s0, "il perd autant de PV qu'il en a ôté ({s0})");
+    assert_eq!(d.target, w.unit_id(big), "il repart vers une autre cible");
+    // ensuite, chaque contact lui ôte ce que la grosse unité perd
+    let mut hp = d.hp as i32;
+    let mut was = b0;
+    let mut contacts = 0;
+    for _ in 0..20 * 30 {
+        w.step(&[]);
+        let now = life(&w, big);
+        if now < was {
+            contacts += 1;
+            let left = drone(&w).map_or(0, |d| d.hp as i32);
+            assert_eq!(hp - left, (was - now).max(MIN_LOSS).min(hp), "contact {contacts} : PV perdus = dégâts infligés");
+            hp = left;
+            was = now;
+        }
+        if drone(&w).is_none() {
+            break;
+        }
+    }
+    assert!(drone(&w).is_none(), "à 0 PV, il disparaît");
+    assert!(contacts >= 2, "plusieurs contacts avec la grosse unité ({contacts})");
+}
+
+#[test]
+fn a_drone_without_another_target_is_lost() {
+    let mut w = game();
+    let i = k(&w);
+    w.cites[i].drones = 0;
+    cite_order(&mut w, CITE_DRONE_HOLD, [1, 0, 0, 0]);
+    let small = put(&mut w, U_LINE_ROBOT, 1, 20, 0);
+    w.units.cold[small].orders.clear();
+    let c = cite(&w);
+    let (cx, cy) = (w.units.x[c], w.units.y[c]);
+    let t = w.unit_id(small);
+    crate::combat::fire(&mut w, 0, W_DRONE, cx, cy, t, 100, NONE);
+    for _ in 0..200 {
+        w.step(&[]);
+        if drone(&w).is_none() {
+            break;
+        }
+    }
+    assert_eq!(life(&w, small), 0);
+    assert!(drone(&w).is_none(), "plus d'ennemi à portée : il se perd");
+}
+
+#[test]
+fn a_drone_in_flight_keeps_its_life_in_a_save() {
+    let mut w = game();
+    let i = k(&w);
+    w.cites[i].drones = 0;
+    cite_order(&mut w, CITE_DRONE_HOLD, [1, 0, 0, 0]);
+    let e = put(&mut w, U_LINE_ROBOT, 1, 30, 0);
+    w.units.cold[e].orders.clear();
+    let c = cite(&w);
+    let (cx, cy) = (w.units.x[c], w.units.y[c]);
+    let t = w.unit_id(e);
+    crate::combat::fire(&mut w, 0, W_DRONE, cx, cy, t, 100, NONE);
+    let j = w.projectiles.iter().position(|p| p.weapon as usize == W_DRONE).unwrap();
+    w.projectiles[j].hp = 700;
+    w.step(&[]);
+    let r = crate::save::restore(&crate::save::snapshot(&w)).expect("relue");
+    assert_eq!(drone(&r).unwrap().hp, 700);
+    assert_eq!(r.hash(), w.hash());
+    // format 54 : pas de PV, il disparaîtra à son premier contact comme avant
+    let old = crate::save::restore(&crate::save::write(&w, 54, &[])).expect("format 54 relu");
+    assert_eq!(drone(&old).unwrap().hp, 0);
+}

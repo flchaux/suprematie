@@ -34,12 +34,12 @@ pub(crate) fn layer_mask(w: &World, s: usize) -> u8 {
 
 /// Tir qui passe au-dessus des boucliers : arme antiaérienne seule, ou cible en vol (un bouclier
 /// protège ce qui est au sol et sur l'eau, pas le ciel).
-fn passes_over_shields(w: &World, t: u32, wd: &WeaponDef) -> bool {
+pub(crate) fn passes_over_shields(w: &World, t: u32, wd: &WeaponDef) -> bool {
     wd.mask == M_AIR || w.unit(t).is_some_and(|s| crate::units::layer_of(&w.units, s) == Layer::Air)
 }
 
 /// Tir venu du ciel (avion, bombe) : il heurte un bouclier même s'il part d'au-dessus de la bulle.
-fn from_air(w: &World, src: u32, wd: &WeaponDef) -> bool {
+pub(crate) fn from_air(w: &World, src: u32, wd: &WeaponDef) -> bool {
     wd.proj == Proj::Bomb || w.unit(src).is_some_and(|s| crate::units::layer_of(&w.units, s) == Layer::Air)
 }
 
@@ -454,6 +454,7 @@ pub(crate) fn fire(w: &mut World, owner: u8, wi: usize, x: i32, y: i32, t: u32, 
             h1: shot_height(w, t),
             gun: 0,
             face: 0,
+            hp: 0,
         });
         w.ev(EV_FIRE, wi as i32, x, y, owner as i32);
         return;
@@ -532,6 +533,8 @@ pub(crate) fn fire(w: &mut World, owner: u8, wi: usize, x: i32, y: i32, t: u32, 
             h1,
             gun: 0,
             face: 0,
+            // drone des Anciens : ses points de vie (legataires/munitions.rs)
+            hp: if wi == W_DRONE { crate::legataires::munitions::DRONE_HP } else { 0 },
         });
     }
     w.ev(EV_FIRE, wi as i32, x, y, owner as i32);
@@ -1292,6 +1295,23 @@ pub fn update_projectiles(w: &mut World) {
         if p.t < p.total {
             w.projectiles[i] = p;
             i += 1;
+            continue;
+        }
+        if p.weapon as usize == W_DRONE && p.special == 0 {
+            // drone des Anciens : il inflige ses dégâts, perd autant de points de vie, et repart s'il lui en reste
+            w.shooter = p.src;
+            w.hit_from = (p.x0, p.y0);
+            w.hit_weapon = p.weapon;
+            let on = crate::legataires::munitions::strike(w, &mut p);
+            w.shooter = NONE;
+            w.hit_from = (i32::MIN, 0);
+            w.hit_weapon = 255;
+            if on {
+                w.projectiles[i] = p;
+                i += 1;
+            } else {
+                w.projectiles.swap_remove(i);
+            }
             continue;
         }
         w.projectiles.swap_remove(i);

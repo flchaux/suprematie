@@ -112,7 +112,9 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   dans une sauvegarde plus ancienne, ils sont posés au premier tick.
 /// - 54 : Anciens : relais des collecteurs (`Cite::relays`, à la fin ; legataires/relai.rs), paiement au fil des
 ///   chantiers (ce qu'un chantier en cours avait payé d'avance revient au compte : `legataires::debit::upgrade`).
-pub const VERSION: u32 = 54;
+/// - 55 : Anciens : points de vie des drones en vol (`Projectile::hp`, à la fin ; voir legataires/munitions.rs) ; un
+///   drone en vol d'une sauvegarde plus ancienne n'en a pas et disparaît à son premier contact, comme avant.
+pub const VERSION: u32 = 55;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])

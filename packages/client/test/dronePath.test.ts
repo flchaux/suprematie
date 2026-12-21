@@ -43,6 +43,22 @@ describe("course des drones des Anciens", () => {
     expect(turns).toBeGreaterThanOrEqual(2);
   });
 
+  it("vole de façon erratique : plusieurs crochets de côté et en hauteur, sur chaque tir", () => {
+    for (let f = 0; f < 20; f++) {
+      const pts = course(droneSeed(512 + f * 300, 768, 100 + f * 13), 400);
+      let side = 0;
+      let up = 0;
+      for (let k = 2; k < pts.length; k++) {
+        if ((pts[k]![2] - pts[k - 1]![2]) * (pts[k - 1]![2] - pts[k - 2]![2]) < 0) side++;
+        if ((pts[k]![1] - pts[k - 1]![1]) * (pts[k - 1]![1] - pts[k - 2]![1]) < 0) up++;
+      }
+      expect(side).toBeGreaterThanOrEqual(4);
+      expect(up).toBeGreaterThanOrEqual(3);
+      // toujours vers l'avant : l'abscisse ne recule jamais
+      for (let k = 1; k < pts.length; k++) expect(pts[k]![0]).toBeGreaterThan(pts[k - 1]![0] - 1e-9);
+    }
+  });
+
   it("garde la même course d'une image à l'autre, et deux tirs ne font pas la même", () => {
     expect(course(droneSeed(512, 768, 100))).toEqual(course(droneSeed(512, 768, 100)));
     const a = course(droneSeed(512, 768, 100));

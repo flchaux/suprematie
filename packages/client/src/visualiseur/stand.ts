@@ -3,7 +3,7 @@
 // puis dessinés par la passe des projectiles du jeu (render/entities/projectiles.ts) et les effets (render/effects.ts),
 // sur une carte plate où le tireur est au centre.
 import * as THREE from "three/webgpu";
-import { PROJ_WORDS, type GameData, type WeaponDef } from "@supreme/shared";
+import { PROJ_WORDS, DRONE_BOUNCE, type GameData, type WeaponDef } from "@supreme/shared";
 import { buildModel, fallbackModel, unitSize, buildingSize, buildingScale } from "../models/generator.ts";
 import { UNIT_MODELS } from "../../../../assets/models/units.ts";
 import { BUILDING_MODELS } from "../../../../assets/models/buildings.ts";
@@ -47,7 +47,7 @@ function lazyModel(make: () => ReturnType<typeof buildModel>, scaleOf: (b: Retur
 
 /** Arme donnée au stand : son indice dans data.weapons, ou l'indice et un réglage propre (drones des Anciens : portée,
  * salve et cadence de legataires/munitions.rs, qui ne sont pas ceux de la table des armes). */
-export type StandGun = number | { wi: number; w: WeaponDef };
+export type StandGun = number | { wi: number; w: WeaponDef; hp?: number };
 
 /** Arme que le stand fait tirer : son indice et le temps (secondes) avant son prochain tir. */
 interface Gun {
@@ -58,6 +58,8 @@ interface Gun {
   wait: number;
   /** arme à lancée : ticks de lancée (render/barillet.ts, spinCooldown) */
   spin: number;
+  /** drone des Anciens : ses points de vie au tir (0 : projectile ordinaire) */
+  hp: number;
 }
 
 export class Stand {
@@ -134,7 +136,7 @@ export class Stand {
     this.guns = list.flatMap((g, gun) => {
       const wi = typeof g === "number" ? g : g.wi;
       const w = typeof g === "number" ? this.data.weapons[wi] : g.w;
-      return w ? [{ wi, gun, w, wait: 0.15 + gun * 0.12, spin: 0 }] : [];
+      return w ? [{ wi, gun, w, wait: 0.15 + gun * 0.12, spin: 0, hp: typeof g === "number" ? 0 : (g.hp ?? 0) }] : [];
     });
     this.shooter = shooter;
     this.host.beamFrom.clear();
@@ -229,7 +231,15 @@ export class Stand {
       const r = (w.aoe > 0 ? w.aoe : 64) / TILE;
       const kind = w.aoe > 600 ? 1 : 0;
       this.fx.explosion(p.tx / TILE, p.ty / TILE, r, kind, p.h1 / TILE);
-      this.onHit(r, kind, w.dmg);
+      const dealt = p.hp ? Math.min(w.dmg, p.hp) : w.dmg;
+      this.onHit(r, kind, dealt);
+      // drone des Anciens (legataires/munitions.rs, strike) : la cible du stand ne meurt pas, il perd donc à chaque
+      // contact ses dégâts entiers ; s'il lui reste des PV, il repart vers une autre cible : un point à quelques
+      // cases à côté de la cible, puis de nouveau la cible
+      if (p.hp) {
+        const hp = p.hp - dealt;
+        if (hp > 0) keep.push(bounceShot(w, p, hp, this.h1));
+      }
     }
     this.shots = keep;
     const x = this.c * TILE;
@@ -245,9 +255,26 @@ export class Stand {
       if (g.w.proj === P_BITE) {
         this.fx.bite(tx / TILE, this.ground + 0.4, ty / TILE, 1);
       } else if (this.shots.length < MAX_SHOTS - 16) {
-        this.shots.push(...fireWeapon(g.w, g.wi, x, y, tx, ty, this.h1, Math.random, this.shooter, g.gun));
+        const fired = fireWeapon(g.w, g.wi, x, y, tx, ty, this.h1, Math.random, this.shooter, g.gun);
+        if (g.hp) for (const s of fired) s.hp = g.hp;
+        this.shots.push(...fired);
       }
       this.onFire(g.w);
     }
   }
+}
+
+/** Écart de côté (cases) de la cible suivante d'un drone qui repart au stand. */
+const BOUNCE_SIDE = 4;
+
+/** Drone du stand qui repart du point d'impact de `p` avec `hp` points de vie, à la vitesse de l'arme, comme
+ * munitions::relaunch : vers un point à BOUNCE_SIDE cases à côté de la cible s'il vient de la toucher, sinon de
+ * nouveau vers la cible. */
+export function bounceShot(w: WeaponDef, p: Shot, hp: number, h1: number): Shot {
+  const side = p.tx >= p.x0 ? -1 : 1;
+  const tx = p.tx + side * BOUNCE_SIDE * TILE;
+  const ty = p.ty;
+  const perTick = Math.max(1, Math.trunc(((w.speed ?? 0) * TILE) / 20));
+  const total = Math.min(600, Math.max(1, Math.trunc(Math.hypot(tx - p.tx, ty - p.ty) / perTick)));
+  return { ...p, x0: p.tx, y0: p.ty, tx, ty, t: 0, total, h0: p.h1, h1, gun: DRONE_BOUNCE, hp };
 }
