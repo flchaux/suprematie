@@ -23,9 +23,13 @@ const CAP = 4000;
 /** Sortes et poids : terreau irrigué, terreau sec. */
 const WET: [DecorKind, number][] = [["sap_bloom", 3], ["moss", 3], ["fungi", 2], ["pustule", 2], ["tendrils", 2], ["flowers", 1]];
 const DRY: [DecorKind, number][] = [["fungi", 3], ["tendrils", 2], ["moss", 2]];
-/** Chance d'une plante pour chaque place de la case (irrigué : jusqu'à trois plantes, sec : une). */
-const WET_SLOTS = [0.6, 0.35, 0.15];
-const DRY_SLOTS = [0.22];
+/**
+ * Chance d'une plante pour chaque place de la case (irrigué : jusqu'à trois plantes, sec : une). Total : 0,367 plante
+ * par case irriguée, 0,073 par case sèche (le tiers des 1,1 et 0,22 d'avant). La première place porte presque tout :
+ * une plante seule sur plus de cases plutôt que des touffes, pour une couverture régulière.
+ */
+const WET_SLOTS = [0.3, 0.05, 0.0167];
+const DRY_SLOTS = [0.0733];
 const WET_TOTAL = WET.reduce((a, [, w]) => a + w, 0);
 const DRY_TOTAL = DRY.reduce((a, [, w]) => a + w, 0);
 /** Case sans terreau (tableau des naissances). */
