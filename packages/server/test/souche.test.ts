@@ -204,7 +204,9 @@ describe("bot de la Souche", () => {
     g.sim.step([]);
     face(g, ai, parseBotDump(g.sim.botDump()));
     const calm = soucheWeights(ai);
+    // (une aviation réelle : au moins `AIR_REAL` de puissance, ici dix planeurs d'attaque)
     ai.airRatio = 1.5;
+    ai.enemyAir = 1250;
     const air = soucheWeights(ai);
     expect(air.dart).toBeGreaterThan((calm.dart ?? 0) + 2);
     ai.airRatio = 0;

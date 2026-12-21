@@ -72,6 +72,11 @@ export class TranshAI extends SkirmishAI {
   /** Arche : tick du dernier stationnement, tourelles déployées à ce stationnement */
   arkParkedAt = -1e9;
   arkTurretsOut = false;
+  /** tourelles de l'Arche mises en antiaérien (`arkAA`), sur `arkAATotal` ; tick de la dernière hausse, du dernier rappel */
+  arkAA = 0;
+  arkAATotal = 0;
+  arkAAAt = -1e9;
+  arkAARecall = -1e9;
   /** Arche : dernier ordre de fuite devant une force écrasante (ark.ts, `evade`) */
   arkEvadedAt = -1e9;
   /** Arche : dernier ordre d'ancrage (ark.ts) */
@@ -199,7 +204,7 @@ export class TranshAI extends SkirmishAI {
     const out: Cmd[] = [];
     if (!this.observe(view)) return out;
     this.survey(view);
-    if (this.thinkN % 10 === 1 && this.level !== "facile") analyse(this);
+    if (this.thinkN % 10 === 1) analyse(this);
     this.underPressure = this.tick - this.lastThreat < 1200;
     this.index();
     const n = this.thinkN;

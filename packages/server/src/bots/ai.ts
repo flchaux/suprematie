@@ -159,6 +159,8 @@ export class SkirmishAI implements Bot {
   friendIds: number[] = [];
   /** aviation ennemie / défense antiaérienne : > 1 = il manque de l'antiaérien */
   airRatio = 0;
+  /** puissance de l'aviation adverse (la plus forte, les autres en partie ; `analyse`) */
+  enemyAir = 0;
   /** puissance terrestre ennemie (la plus forte) / la nôtre */
   landRatio = 1;
   turretsAA = 0;
@@ -418,7 +420,8 @@ export class SkirmishAI implements Bot {
     const souche = this.me.race === RACE_SOUCHE;
     if (!souche && this.planner.modules.length === 0) this.setupBase();
     this.survey(view);
-    if (this.thinkN % 10 === 1 && this.level !== "facile") analyse(this);
+    // (à tous les niveaux : le niveau facile aussi répond à une aviation adverse, `aaPressure`)
+    if (this.thinkN % 10 === 1) analyse(this);
     // Souche : sa propre boucle (souche/index.ts), avec la même armée, la même stratégie et le même renseignement
     if (souche) {
       soucheThink(this, out);
