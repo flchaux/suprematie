@@ -81,8 +81,37 @@ export function analyse(ai: SkirmishAI): void {
   // l'adversaire le plus aérien compte plein, les autres en partie
   const enemyAir = airMax + (airSum - airMax) * 0.3;
   const myAA = I.airToAir[me] + I.aaUnits[me] + I.aaTurrets[me] * 0.5;
+  ai.enemyAir = enemyAir;
   ai.airRatio = enemyAir / Math.max(150, myAA);
-  ai.landRatio = landMax / Math.max(100, I.land[me]);
+  // (niveau facile : seule la menace aérienne est mesurée, sa production ne s'adapte pas à l'armée de terre adverse)
+  if (ai.level !== "facile") ai.landRatio = landMax / Math.max(100, I.land[me]);
+}
+
+/**
+ * Réponse antiaérienne selon le niveau (21 décembre 2026 : un bot facile ne faisait aucun antiaérien, même devant 40
+ * appareils, et le niveau normal n'en faisait presque pas) : part de la menace à laquelle il répond.
+ */
+const AA_LEVEL: Record<string, number> = { facile: 0.6, normal: 1, difficile: 1.3 };
+/** Puissance aérienne adverse (somme de l'aviation armée, `analyse`) en deçà de laquelle il n'y a pas de menace réelle
+ * (un planeur d'attaque pèse 125) : un éclaireur ou un transport désarmé ne déclenche rien. */
+export const AIR_REAL = 100;
+/** Pression aérienne au-delà de laquelle chaque race répond (unités antiaériennes, tourelles, recherches). */
+export const AA_RESPONSE = 0.35;
+/** Minute à partir de laquelle la base a un minimum d'antiaérien, même sans aviation adverse. */
+const AA_BASE_MINUTE: Record<string, number> = { facile: 20, normal: 15, difficile: 12 };
+
+/**
+ * Pression aérienne (toutes races, tous niveaux) : aviation adverse rapportée à notre antiaérien (`airRatio`), en
+ * proportion du niveau ; 0 sans menace réelle (`AIR_REAL`). Au-delà de `AA_RESPONSE`, le bot répond.
+ */
+export function aaPressure(ai: SkirmishAI): number {
+  if (ai.enemyAir < AIR_REAL) return 0;
+  return ai.airRatio * (AA_LEVEL[ai.level] ?? 1);
+}
+
+/** La base doit avoir son minimum d'antiaérien (`AA_BASE_MINUTE`). */
+export function aaBaseDue(ai: SkirmishAI): boolean {
+  return ai.tick >= (AA_BASE_MINUTE[ai.level] ?? 15) * 1200;
 }
 
 /**

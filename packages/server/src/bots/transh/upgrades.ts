@@ -6,6 +6,10 @@ import { BUILD_FULL, installMod } from "@supreme/shared";
 import type { TranshAI } from "./ai.ts";
 import { GEYSER } from "./camp.ts";
 import { researchReserve } from "./research.ts";
+import { aaPressure, AA_RESPONSE } from "../strategy.ts";
+
+/** Améliorations de l'Arche qui passent devant sous une menace aérienne (tourelles, mises en antiaérien). */
+const AA_UPGRADES = ["ark_turrets1", "ark_turrets2"];
 
 const MIN = 1200;
 
@@ -71,7 +75,10 @@ export function upgradesThink(ai: TranshAI, out: Cmd[]): void {
   const spare = ai.stock(rel) - researchReserve(ai);
   const ix = new Map(mods.map((m, i) => [m.key, i]));
   let looked = 0;
-  for (const key of ai.tp.upgrades) {
+  // aviation ennemie : les tourelles de l'Arche d'abord (elles passent en antiaérien, ark.ts `arkAA`)
+  const air = aaPressure(ai) > AA_RESPONSE;
+  const list = air ? [...AA_UPGRADES.filter((k) => ai.tp.upgrades.includes(k)), ...ai.tp.upgrades] : ai.tp.upgrades;
+  for (const key of list) {
     const i = ix.get(key);
     if (i === undefined) continue;
     const m = mods[i];
