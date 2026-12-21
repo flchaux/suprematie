@@ -3,7 +3,7 @@
 
 use crate::data::*;
 use crate::fixed::{dist, TILE};
-use crate::legataires::collecte::{landed, transfer, transfer_pm, FULL_RANGE};
+use crate::legataires::collecte::{flow, landed, transfer, transfer_pm, FULL_RANGE, LAND_RANGE};
 use crate::legataires::*;
 use crate::units::HV_WORKING;
 use crate::world::*;
@@ -179,4 +179,38 @@ fn the_render_says_the_collector_is_landed() {
     let o = (0..buf.len() - 1).find(|&i| buf[i] == id && buf[i + 1] & 0xff == U_L_COLLECTOR as i32).expect("le collecteur dans le tampon");
     assert_ne!(buf[o + 1] & (1 << 29), 0, "posé (bit 29)");
     assert_ne!((buf[o + 1] >> 16) & UF_WORKING as i32, 0, "il transfère");
+}
+
+#[test]
+fn the_collector_lands_on_the_centre_of_its_deposit() {
+    let mut w = game();
+    let k = ore_between(&w, 3, 40);
+    let col = post(&mut w, k);
+    // il part de 8 cases à côté du gisement
+    w.units.x[col] += 8 * TILE;
+    steps(&mut w, 400);
+    let sp = w.map.spots[k];
+    let d = dist(w.units.x[col], w.units.y[col], (sp.x + 1) * TILE, (sp.y + 1) * TILE);
+    assert!(landed(&w, col), "posé");
+    assert!(d <= LAND_RANGE, "posé au centre du gisement, pas à côté : {d}");
+}
+
+#[test]
+fn the_render_gives_the_real_flow_of_the_collector() {
+    let mut w = game();
+    let k = ore_between(&w, 3, 40);
+    let col = post(&mut w, k);
+    steps(&mut w, 2);
+    let f = flow(&w, col);
+    assert!(f > 0, "il transfère");
+    let id = w.unit_id(col) as i32;
+    let buf = crate::render::render(&w, 0, 0, w.map.w, w.map.h, 2, -1, false);
+    let o = (0..buf.len() - 1).find(|&i| buf[i] == id && buf[i + 1] & 0xff == U_L_COLLECTOR as i32).expect("le collecteur dans le tampon");
+    assert_eq!((buf[o + 6] >> 16) & 0xffff, f as i32, "débit (millièmes par tick) dans le mot 6");
+    // c'est bien ce qui arrive au compte : sur 1 200 ticks, au millième près par tick
+    let m0 = mass(&w);
+    steps(&mut w, 1200);
+    let got = (mass(&w) - m0) as i64;
+    let want = f as i64 * 1200 / 1000;
+    assert!((got - want).abs() <= 2, "arrivé {got}, débit annoncé {want}");
 }
