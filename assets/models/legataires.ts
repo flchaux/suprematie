@@ -515,35 +515,41 @@ const pointe: Model = {
   ],
 };
 
-/** Navette de recherche : coque courte à section carrée arrondie, grand pare-brise, deux nacelles sur les flancs. */
+/** Navette de recherche : coque courte à section presque carrée et arêtes vives, grand pare-brise à pans, deux nacelles
+ * en caisson chanfreiné sur les flancs. */
 const navette: Model = {
   skin: "legat",
   parts: [
-    // coque : arrière droit (rampe), nez incliné vers le bas
-    { shape: "loft", sides: 20, round: 4, color: "light", sections: [[-1.15, 0.48, 0.36, 0.52], [-0.95, 0.52, 0.4, 0.52], [0.35, 0.52, 0.4, 0.52], [0.8, 0.46, 0.32, 0.48], [1.1, 0.34, 0.2, 0.42], [1.2, 0.22, 0.1, 0.4]] },
-    // pare-brise incliné et vitres latérales
-    { shape: "loft", sides: 16, round: 4, color: "vitre", sections: [[0.4, 0.44, 0.06, 0.88], [0.78, 0.4, 0.05, 0.75], [1.05, 0.28, 0.04, 0.6]] },
-    { shape: "box", size: [0.02, 0.1, 0.5], pos: [0.52, 0.66, 0.35], color: "vitre", mirror: true },
+    // coque : arrière droit (rampe), nez incliné vers le bas ; sections presque carrées, coins à peine adoucis
+    { shape: "loft", sides: 28, round: 12, color: "light", sections: [[-1.15, 0.48, 0.36, 0.52], [-0.95, 0.52, 0.4, 0.52], [0.35, 0.52, 0.4, 0.52], [0.8, 0.46, 0.32, 0.48], [1.1, 0.34, 0.2, 0.42], [1.2, 0.22, 0.1, 0.4]] },
+    // arêtes du toit : deux pans chanfreinés le long de la coque
+    { shape: "box", size: [0.12, 0.03, 1.5], pos: [0.44, 0.9, -0.3], rot: [0, 0, -28], color: "steel", mirror: true },
+    { shape: "box", size: [0.56, 0.025, 1.3], pos: [0, 0.93, -0.4], color: "light" },
+    // pare-brise à pans et vitres latérales
+    { shape: "loft", sides: 20, round: 10, color: "vitre", sections: [[0.4, 0.44, 0.06, 0.88], [0.78, 0.4, 0.05, 0.75], [1.05, 0.28, 0.04, 0.6]] },
+    { shape: "box", size: [0.02, 0.012, 0.7], pos: [0, 0.83, 0.72], rot: [-22, 0, 0], color: "steel", fine: true },
+    { shape: "box", size: [0.02, 0.1, 0.5], pos: [0.525, 0.66, 0.35], color: "vitre", mirror: true },
     // liseré du joueur et filets lumineux le long de la coque
-    { shape: "box", size: [0.02, 0.05, 1.6], pos: [0.525, 0.5, -0.25], color: "faction", mirror: true },
-    { shape: "box", size: [0.015, 0.015, 1.4], pos: [0.525, 0.42, -0.25], color: "glow", fine: true, mirror: true },
-    { shape: "box", size: [0.7, 0.02, 0.03], pos: [0, 0.93, -0.3], color: "glow", fine: true },
-    // rampe arrière
-    { shape: "box", size: [0.72, 0.56, 0.04], pos: [0, 0.5, -1.16], bevel: 0.02, color: "steel" },
-    { shape: "box", size: [0.6, 0.02, 0.02], pos: [0, 0.8, -1.19], color: "glow", fine: true },
-    // nacelles d'antigravité sur les flancs, portées par deux pylônes
-    { shape: "capsule", radius: 0.14, height: 1.3, pos: [0.72, 0.6, -0.2], rot: [90, 0, 0], color: "light", mirror: true },
-    { shape: "torus", sides: 16, radius: 0.145, tube: 0.015, pos: [0.72, 0.6, 0.3], rot: [90, 0, 0], color: "glow", mirror: true },
-    { shape: "torus", sides: 16, radius: 0.145, tube: 0.015, pos: [0.72, 0.6, -0.7], rot: [90, 0, 0], color: "glow", mirror: true },
-    { shape: "box", size: [0.03, 0.02, 0.9], pos: [0.72, 0.46, -0.2], color: "glow", mirror: true },
-    { shape: "box", size: [0.2, 0.08, 0.18], pos: [0.6, 0.6, 0.15], color: "steel", mirror: true },
-    { shape: "box", size: [0.2, 0.08, 0.18], pos: [0.6, 0.6, -0.55], color: "steel", mirror: true },
-    // quatre disques émetteurs sous la coque
-    { shape: "cylinder", sides: 12, radius: 0.12, height: 0.03, pos: [0.28, 0.14, 0.45], color: "glow", mirror: true },
-    { shape: "cylinder", sides: 12, radius: 0.12, height: 0.03, pos: [0.28, 0.14, -0.75], color: "glow", mirror: true },
-    // capteurs de recherche : dôme sous le nez, deux antennes
-    { shape: "sphere", radius: 0.09, detail: 1, pos: [0, 0.22, 0.85], color: "vitre" },
-    { shape: "cylinder", sides: 6, radius: 0.012, height: 0.3, pos: [0.2, 1.0, -0.8], color: "steel", fine: true, mirror: true },
+    { shape: "box", size: [0.02, 0.05, 1.6], pos: [0.53, 0.5, -0.25], color: "faction", mirror: true },
+    { shape: "box", size: [0.015, 0.015, 1.4], pos: [0.53, 0.42, -0.25], color: "glow", fine: true, mirror: true },
+    { shape: "box", size: [0.5, 0.02, 0.03], pos: [0, 0.955, -0.3], color: "glow", fine: true },
+    // rampe arrière, cadre à pans
+    { shape: "bevel", size: [0.76, 0.6, 0.06], pos: [0, 0.5, -1.16], bevel: 0.03, color: "steel" },
+    { shape: "box", size: [0.6, 0.02, 0.02], pos: [0, 0.8, -1.2], color: "glow", fine: true },
+    // nacelles d'antigravité sur les flancs : caissons chanfreinés, nez en coin, deux pylônes
+    { shape: "bevel", size: [0.26, 0.24, 1.1], pos: [0.72, 0.6, -0.3], bevel: 0.035, color: "light", mirror: true },
+    { shape: "wedge", size: [0.26, 0.24, 0.3], pos: [0.72, 0.6, 0.4], color: "light", mirror: true },
+    { shape: "bevel", size: [0.28, 0.26, 0.03], pos: [0.72, 0.6, 0.18], bevel: 0.01, color: "glow", mirror: true },
+    { shape: "bevel", size: [0.28, 0.26, 0.03], pos: [0.72, 0.6, -0.74], bevel: 0.01, color: "glow", mirror: true },
+    { shape: "box", size: [0.03, 0.02, 0.9], pos: [0.72, 0.47, -0.3], color: "glow", mirror: true },
+    { shape: "box", size: [0.2, 0.08, 0.18], pos: [0.6, 0.6, 0.05], color: "steel", mirror: true },
+    { shape: "box", size: [0.2, 0.08, 0.18], pos: [0.6, 0.6, -0.6], color: "steel", mirror: true },
+    // quatre plaques émettrices sous la coque
+    { shape: "bevel", size: [0.22, 0.03, 0.22], pos: [0.28, 0.14, 0.45], bevel: 0.02, color: "glow", mirror: true },
+    { shape: "bevel", size: [0.22, 0.03, 0.22], pos: [0.28, 0.14, -0.75], bevel: 0.02, color: "glow", mirror: true },
+    // capteurs de recherche : boîtier vitré sous le nez, deux antennes
+    { shape: "bevel", size: [0.16, 0.08, 0.16], pos: [0, 0.22, 0.85], bevel: 0.02, color: "vitre" },
+    { shape: "cylinder", sides: 6, radius: 0.012, height: 0.3, pos: [0.2, 1.05, -0.8], color: "steel", fine: true, mirror: true },
   ],
 };
 
