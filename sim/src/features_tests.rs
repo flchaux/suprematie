@@ -1769,6 +1769,36 @@ fn bombs_dropped_over_a_shield_hit_the_shield() {
     assert!(hits > 0, "le bouclier a encaissé les bombes");
 }
 
+/// Un tir arrêté par une bulle signale où il l'a frappée (affichage de l'impact) : venu de côté, au bord de la
+/// bulle, du côté du tireur ; venu du ciel, au-dessus du point visé.
+#[test]
+fn a_shield_hit_tells_where_the_shot_meets_the_bubble() {
+    let mut w = world(&[0, 1]);
+    flatten(&mut w, 85, 85, 125, 125);
+    put(&mut w, 1, B_GENERATOR, 100, 96, 0);
+    put(&mut w, 1, B_SHIELD_GEN, 103, 100, 0);
+    run(&mut w, 40);
+    let team1 = w.players[1].team;
+    let (sx, sy, r, _, _) = *w.shields.iter().find(|s| s.3 == team1).expect("bulle active");
+    let team0 = w.players[0].team;
+    let hit = |w: &World| -> (i32, i32) {
+        let e = w.events.chunks(5).filter(|e| e[0] == EV_SHIELD_HIT).last().expect("coup signalé");
+        assert_eq!((e[3], e[4]), (sx, sy), "centre de la bulle");
+        (e[1], e[2])
+    };
+    // tir venu de l'est, en biais, vers le centre
+    w.events.clear();
+    assert!(crate::combat::shield_absorb(&mut w, team0, sx + 3 * r, sy + r, sx, sy, 10, false, NONE, 255));
+    let (ex, ey) = hit(&w);
+    let d = (((ex - sx) as f64).hypot((ey - sy) as f64)) as i32;
+    assert!((d - r).abs() <= TILE / 16, "au bord de la bulle : {d} pour un rayon de {r}");
+    assert!(ex > sx && ey > sy, "du côté du tireur");
+    // bombe larguée au-dessus : au-dessus du point visé
+    w.events.clear();
+    assert!(crate::combat::shield_absorb(&mut w, team0, sx + TILE, sy, sx + TILE, sy, 10, true, NONE, 255));
+    assert_eq!(hit(&w), (sx + TILE, sy));
+}
+
 /// Générateur au combustible : sans combustible il ne produit rien ; il brûle d'autant plus vite que sa
 /// zone consomme ; un dépôt collé l'alimente depuis la réserve.
 #[test]
