@@ -101,6 +101,7 @@ export const BUILDING_DESCS: Record<string, string> = {
   terraformer: "Change en prairie, case par case, le désert et les terres volcaniques autour de lui (16 cases), pour toujours : 2 sève et 1 eau par case.",
   cite_dock: "Aire de pose de la Cité. Les unités des Anciens en sortent. La fiche de la Cité commande leur fabrication. Les coups qu'elle reçoit vont à la Cité.",
   l_anneaux: "Plateforme posée par un éclaireur au sol : reliée à la Cité, elle échange avec elle les unités au sol, sans électricité.",
+  l_relai: "Posé par un collecteur hors de la Cité. Les collecteurs proches lui envoient ce qu'ils tirent, et il le renvoie aussitôt à la Cité, à toute distance. Il coûte 2 énergie par seconde où il relaie.",
   l_forge: "Forge des parties d'avant, posée dans le lien de la Cité : elle agrandit le stock de drones et accélère leur fabrication. Les forges se bâtissent maintenant sur les dalles de la Cité.",
   sylvan_root: "Sylve errante enracinée : graine-mère provisoire, avec son terreau, son réseau et sa ponte, sans compter dans la limite des graines-mères. Déracinée, ce qu'elle laisse dépérit en 2 min.",
   // ----- Transhumants -----

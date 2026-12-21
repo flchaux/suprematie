@@ -5,13 +5,12 @@
   // bâtiment, ce qu'il permet (production, recherche, drones, vaisseau amiral, ou ses chiffres) et la démolition. Calculs : game/cite.ts. Ordres : CITE_ACT.BUILD et CITE_ACT.RAZE.
   import { client } from "../game/client.ts";
   import { CITE_ACT } from "@supreme/shared";
-  import Cost from "./Cost.svelte";
+  import FlowCost from "./FlowCost.svelte";
   import Icon from "./Icon.svelte";
   import CiteFactory from "./CiteFactory.svelte";
   import CiteResearch from "./CiteResearch.svelte";
   import CiteDrones from "./CiteDrones.svelte";
   import CiteRings from "./CiteRings.svelte";
-  import { canPay } from "../game/reach.ts";
   import { hasTechUI, ui } from "../game/state.svelte.ts";
   import { RAZE_SHARE, SLOT_KINDS, slotHealth, slotLock, slotPlace, slotState, type CiteInfo } from "../game/cite.ts";
 
@@ -39,9 +38,8 @@
     {#each SLOT_KINDS as k (k.kind)}
       {@const lock = slotLock(ct, k, has)}
       <div class="choice">
-        <button class="icon-btn" disabled={busy || !!lock || !canPay(have, k.cost) || ct.phase !== 0} title={k.desc + (k.tech && lock === "recherche manquante" ? ` Demande la recherche ${techName(k.tech)}.` : "")} onclick={() => build(k.kind)}><Icon name={k.icon} size={13} /> {k.name}</button>
-        {#if lock}<span class="dim small">{lock === "recherche manquante" && k.tech ? techName(k.tech) : lock}</span>{:else}<span class="dim small">{k.secs} s</span>
-          <Cost cost={k.cost} {have} />{/if}
+        <button class="icon-btn" disabled={busy || !!lock || ct.phase !== 0} title={k.desc + (k.tech && lock === "recherche manquante" ? ` Demande la recherche ${techName(k.tech)}.` : "")} onclick={() => build(k.kind)}><Icon name={k.icon} size={13} /> {k.name}</button>
+        {#if lock}<span class="dim small">{lock === "recherche manquante" && k.tech ? techName(k.tech) : lock}</span>{:else}<FlowCost cost={k.cost} secs={k.secs} {have} />{/if}
       </div>
     {/each}
     {#if busy}<span class="dim small">Un bâtiment est déjà en chantier : un seul à la fois.</span>
@@ -53,7 +51,7 @@
   <div class="row small">En chantier · <span class="num">{Math.ceil(((1 - st.done) * ct.jobTicks) / 20)} s</span></div>
   <div class="upbar"><span style:width={st.done * 100 + "%"}></span></div>
   <span class="dim small">{kindOf(st.kind).desc}</span>
-  {#if mine}<button class="icon-btn" title="Le chantier s'arrête, tout son prix revient au compte" onclick={raze}><Icon name="close" size={13} /> Annuler</button>{/if}
+  {#if mine}<button class="icon-btn" title="Le chantier s'arrête, ce qui en est payé revient au compte" onclick={raze}><Icon name="close" size={13} /> Annuler</button>{/if}
 {:else}
   {#if life}
     {@const f = life.hp / life.max}

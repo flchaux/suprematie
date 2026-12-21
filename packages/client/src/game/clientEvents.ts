@@ -280,6 +280,13 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
           sfx.error();
         }
         break;
+      case EV.L_RELAY_BLOCKED:
+        // [joueur, x, y] : le collecteur n'a pas pu poser le relai à cet endroit
+        if (a === ui.me) {
+          pushMessage("Relai impossible ici : terre ferme et libre, 2 × 2 cases", "alert", { x: c / TILE, z: d / TILE });
+          sfx.error();
+        }
+        break;
       case EV.L_NO_SKIM:
         // [joueur, unité, x, y] : un vaisseau n'a pas pu descendre (un seul message par image, même pour un groupe)
         if (a === ui.me && !noSkimShown) {

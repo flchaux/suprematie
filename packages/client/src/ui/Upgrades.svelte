@@ -13,6 +13,7 @@
   import { keyOf } from "../game/keys.svelte.ts";
   import { sprite } from "./sprites.ts";
   import Cost from "./Cost.svelte";
+  import FlowCost from "./FlowCost.svelte";
   import Icon from "./Icon.svelte";
   import KitPanel from "./KitPanel.svelte";
   import { hasKits, kitPending, kitsOf, slotsOf } from "../game/kits.ts";
@@ -60,7 +61,8 @@
     if (mi.job) return "busy";
     // module posé sur la lave : l'écumoire ou l'échangeur le tient (sim : ameliorations::blocked, 6)
     if (mi.lava && m.slot === 1) return "lava";
-    return canPay(mi.reach, m.cost) ? "ok" : "poor";
+    // (Cité des Anciens : payée au fil de l'installation, sim legataires/debit.rs)
+    return isCite || canPay(mi.reach, m.cost) ? "ok" : "poor";
   };
   const secs = (t: number) => Math.ceil(t / 20);
   const ark = $derived(mi.ark);
@@ -131,8 +133,9 @@
                 {:else if s === "past"}<span class="good">Comprise dans le palier installé</span>
                 {:else if s === "job"}<span class="num">Installation : encore {secs(mi.left)} s</span>
                 {:else}
-                  <span class="num">{m.time} s d'installation</span>
-                  <Cost cost={m.cost} have={mi.reach} />
+                  {#if isCite}<FlowCost cost={m.cost} secs={m.time} have={mi.reach} />
+                  {:else}<span class="num">{m.time} s d'installation</span>
+                  <Cost cost={m.cost} have={mi.reach} />{/if}
                   {#if s === "lock"}<span class="bad">Recherche : {d.techs[m.tech].name}</span><br />{/if}
                   {#if s === "base"}<span class="bad">Demande d'abord : {mods[m.base].name}</span><br />{/if}
                   {#if s === "busy"}<span class="dim">Une installation est déjà en cours</span><br />{/if}

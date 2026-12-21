@@ -20,6 +20,7 @@ import { startPlanDrag, movePlanDrag, endPlanDrag } from "./clientPlans.ts";
 import { contextCommand, modeClick } from "./clientOrders.ts";
 import { placeDeploy, placePole, snapBuild, placeBuildings } from "./clientPlacement.ts";
 import { placeBeacon } from "./clientGuerilla.ts";
+import { placeRelay } from "./clientRelai.ts";
 import { reclaimArea } from "./clientBuildings.ts";
 import { noteClick } from "./clientAdmin.ts";
 
@@ -219,6 +220,7 @@ function onUp(c: GameClient, e: PointerEvent): void {
       if (c.deployUnits.length) placeDeploy(c, e.shiftKey);
       else if (c.poleGen) placePole(c, e.shiftKey);
       else if (c.beaconUnits.length) placeBeacon(c, e.shiftKey);
+      else if (c.relayUnits.length) placeRelay(c, e.shiftKey);
       else placeBuildings(c, e.shiftKey);
       return;
     }

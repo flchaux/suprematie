@@ -5,7 +5,7 @@
   import { UNIT_DESCS } from "../game/unitDescs.ts";
   import { BUILDING_DESCS } from "../game/buildingDescs.ts";
   import { client } from "../game/client.ts";
-  import { unitMatchup, BClass, Layer, RECIPE_NONE, ADN, SEVE, SELS, EAU, PACK1, HYDROCARBON, ENERGY_CELL, RACE_TRANSH, ANCHOR, LAST_RAW, pausableClass, recipeIn } from "@supreme/shared";
+  import { unitMatchup, BClass, Layer, RECIPE_NONE, ADN, SEVE, SELS, EAU, PACK1, HYDROCARBON, ENERGY_CELL, RACE_TRANSH, RACE_LEGAT, ANCHOR, LAST_RAW, pausableClass, recipeIn } from "@supreme/shared";
   import { recipeOfRace } from "../game/research.ts";
   import { GEYSER, gasOf, gasNetText, gasLost } from "../game/gas.ts";
   import { recipeSheet, type CrafterInfo } from "../game/recipeSheet.ts";
@@ -13,7 +13,7 @@
   import Cost from "./Cost.svelte";
   import Upgrades from "./Upgrades.svelte";
   import CitePanel from "./CitePanel.svelte";
-  import { LIFT_E, queueLock, recallList } from "../game/cite.ts";
+  import { LIFT_E, RELAI_E, RELAI_SECS, queueLock, recallList, rateText } from "../game/cite.ts";
   import KitPanel from "./KitPanel.svelte";
   import Hulks from "./Hulks.svelte";
   import { hasKits, kitsOf } from "../game/kits.ts";
@@ -94,6 +94,11 @@
   // Anciens : rappel des vaisseaux sélectionnés auprès de la Cité (recherche Rappel ; sim/src/legataires/flotte.rs)
   /** Anciens : exploration automatique des navettes de recherche, si la recherche est faite */
   const autoTech = $derived(!!d && hasTechUI(d.techs.findIndex((t) => t.key === "l_exploration")));
+  /** prix du relai en texte, total et débit (sim legataires/relai.rs) */
+  const relayCost = $derived.by(() => {
+    const b = d?.buildings.find((x) => x.key === "l_relai");
+    return b ? b.cost.map(([it, n]) => `${n} ${d!.items[it].name.toLowerCase()} (${rateText(n, RELAI_SECS)}/s)`).join(", ") : "";
+  });
   const recall = $derived(d && hasTechUI(d.techs.findIndex((t) => t.key === "l_rappel")) ? recallList(d.units, ui.selUnits, Layer.Air) : null);
   const deployable = $derived(queen || sylvanSel || arkSel || citeSel || ringsSel || has("sonde") || has("heavy_artillery") || has("towed_gun") || chenillards);
   // Souche : organismes qui ont une forme supérieure (métamorphose, voir sim/src/metamorphose.rs)
@@ -1575,6 +1580,7 @@
         {#if d && kinds.some((k) => isMiner(d.units[k]))}<button class="cmd" onclick={() => client.setMode("harvest")} title="Récolter un gisement (le commandant fond le minerai, un ingénieur le garde brut ; un chariot de convoi, lentement, le rapporte à sa soute)"><Icon name="harvest" size={17} /><span class="key">{keyOf("harvest")}</span></button>{/if}
         {#if has("commander") && hasTechUI(35)}<button class="cmd" onclick={() => client.setMode("teleport")} title="Téléportation"><Icon name="teleport" size={17} /></button>{/if}
         {#if has("hyper_cruiser")}<button class="cmd" onclick={() => client.setMode("jump")} title="Saut hyperespace"><Icon name="jump" size={17} /></button>{/if}
+        {#if has("l_collector") && ui.race === RACE_LEGAT}<button class="cmd" onclick={() => client.startRelay()} title={`Poser un relai : le collecteur le plus proche va le poser, puis retourne à son gisement. Les collecteurs envoient au relai ou à la Cité, au plus près ; le relai renvoie tout à la Cité d'un coup, à toute distance. Chantier : ${relayCost}, payé au fil du chantier (${RELAI_SECS} s) ; en service : ${RELAI_E} énergie par seconde où il relaie`}><Icon name="mod_relay" size={17} /></button>{/if}
         {#if recall?.n}<button class="cmd" onclick={() => client.recallSelected()} title={`Rappel : ${recall.n > 1 ? `les ${recall.n} vaisseaux reviennent` : "le vaisseau revient"} d'un coup auprès de la Cité, d'où qu'ils soient, et leurs ordres sont effacés. Coût : ${recall.cost} d'énergie`}><Icon name="teleport" size={17} /></button>{/if}
       </div>
       {#if armedSel}{@render stanceRow(true, false)}{/if}

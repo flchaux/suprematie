@@ -92,6 +92,7 @@ export const O = {
   L_MODE: 98,
   L_STUDY: 99,
   L_AUTO: 100,
+  L_RELAY: 101,
   /** déplacer des constructions prévues (fantômes) : [dx, dy (cases), n, puis type, x, y, direction (octet de pose) par plan] */
   MOVE_PLANS: 79,
   /** commandant, ingénieurs : demande de ravitaillement, quantité d'un objet à garder dans la soute (0 : retirer) : [objet, quantité, n, unités…] */
@@ -460,6 +461,10 @@ export function layMines(ids: number[], ax: number, ay: number, bx: number, by: 
 /** Transhumants : le pisteur de la liste le plus proche plante une balise sismique sur la case (x, y). */
 export function plantBeacon(ids: number[], x: number, y: number, queue = false): Cmd {
   return [O.PLANT_BEACON, queue ? 1 : 0, x | 0, y | 0, ids.length, ...ids.map((v) => v | 0)];
+}
+/** Anciens : le collecteur de la liste le plus proche pose un relai, coin (x, y) en cases (sim legataires/relai.rs). */
+export function placeRelay(ids: number[], x: number, y: number, queue = false): Cmd {
+  return [O.L_RELAY, queue ? 1 : 0, x | 0, y | 0, ids.length, ...ids.map((v) => v | 0)];
 }
 /** Transhumants : les unités qui portent des fumigènes (recharge finie) lancent un nuage. */
 export function launchSmoke(ids: number[]): Cmd {

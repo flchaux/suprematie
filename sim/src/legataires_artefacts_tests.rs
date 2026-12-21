@@ -131,6 +131,9 @@ fn an_artefact_blocks_the_ground_and_nothing_harms_it() {
 #[test]
 fn a_shuttle_studies_an_artefact_on_order_and_the_research_gets_its_advance() {
     let mut w = game();
+    // un laboratoire : sans lui, l'avance attend
+    let c = w.unit(w.players[0].commander).unwrap();
+    crate::legataires::batiments::set_slots(&mut w, c, &[crate::legataires::batiments::SAVOIR]);
     steps(&mut w, 21);
     order(&mut w, 0, O_RESEARCH, &[T_L_COLLECTE as i32]);
     let b = artefacts(&w)[0];

@@ -93,19 +93,63 @@ fn the_hangars_build_from_the_account() {
     let m0 = w.players[0].purse[MASSE as usize];
     let r = w.building_ref(dock);
     order(&mut w, 0, crate::orders::O_FACTORY_QUEUE, &[r as i32, U_L_COLLECTOR as i32, 1]);
-    assert!(w.players[0].purse[MASSE as usize] <= m0, "le compte paie");
+    assert_eq!(w.players[0].purse[MASSE as usize], m0, "rien n'est payé d'avance");
+    for _ in 0..40 {
+        w.step(&[]);
+    }
+    assert!(w.players[0].purse[MASSE as usize] < m0, "le compte paie au fil de la fabrication");
     for _ in 0..20 * 12 {
         w.step(&[]);
     }
     assert_eq!(units_of(&w, 0, U_L_COLLECTOR).len(), before + 1, "un collecteur de plus");
-    // une Pointe (après sa recherche) : file puis annulation, tout revient au compte
+    assert_eq!(w.players[0].purse[MASSE as usize], m0 - 30, "son prix entier, ni plus ni moins");
+    // une Pointe (après sa recherche, et avec des hangars) : en file, payée peu à peu, puis annulée : ce qui en est payé
+    // revient au compte
     w.players[0].set_tech(T_L_POINTES);
-    let (m1, e1) = (w.players[0].purse[MASSE as usize], w.players[0].purse[ENERGIE as usize]);
+    let s = units_of(&w, 0, U_CITE)[0];
+    batiments::set_slots(&mut w, s, &[batiments::HANGARS]);
+    w.step(&[]);
+    let m1 = w.players[0].purse[MASSE as usize];
     order(&mut w, 0, crate::orders::O_FACTORY_QUEUE, &[r as i32, U_L_POINTE as i32, 1]);
-    assert!(w.players[0].purse[MASSE as usize] < m1, "la Pointe se paie d'avance");
+    for _ in 0..40 {
+        w.step(&[]);
+    }
+    let m2 = w.players[0].purse[MASSE as usize];
+    assert!(m2 < m1 && m2 > m1 - 45, "la Pointe se paie au fil de la fabrication : {m1} → {m2}");
     order(&mut w, 0, crate::orders::O_FACTORY_QUEUE, &[r as i32, U_L_POINTE as i32, -1]);
-    assert_eq!(w.players[0].purse[MASSE as usize], m1, "la masse revient");
-    assert!(w.players[0].purse[ENERGIE as usize] >= e1, "l'énergie revient");
+    assert_eq!(w.players[0].purse[MASSE as usize], m1, "ce qui en est payé revient");
+}
+
+/// Sans hangars, la Cité ne fabrique que des collecteurs ; sans laboratoire, la recherche n'avance pas.
+#[test]
+fn without_hangars_only_collectors_and_without_lab_no_research() {
+    let mut w = game();
+    let s = units_of(&w, 0, U_CITE)[0];
+    let r = w.building_ref(docks(&w)[0]) as i32;
+    w.players[0].set_tech(T_L_POINTES);
+    order(&mut w, 0, crate::orders::O_FACTORY_QUEUE, &[r, U_L_NAVETTE as i32, 1]);
+    order(&mut w, 0, crate::orders::O_FACTORY_QUEUE, &[r, U_L_POINTE as i32, 1]);
+    order(&mut w, 0, crate::orders::O_FACTORY_QUEUE, &[r, U_L_COLLECTOR as i32, 1]);
+    let dock = docks(&w)[0];
+    assert_eq!(w.buildings[dock].queue, vec![(U_L_COLLECTOR, 1)], "sans hangars, seul le collecteur entre en file");
+    batiments::set_slots(&mut w, s, &[batiments::HANGARS]);
+    order(&mut w, 0, crate::orders::O_FACTORY_QUEUE, &[r, U_L_POINTE as i32, 1]);
+    assert_eq!(w.buildings[docks(&w)[0]].queue.len(), 2, "avec des hangars, la Pointe aussi");
+    // recherche : rien sans laboratoire, même l'avance des artefacts attend
+    assert_eq!(recherche::labs(&w, 0), 0);
+    w.players[0].research = T_L_COLLECTE;
+    recherche::grant(&mut w, 0, 50);
+    w.players[0].purse[ENERGIE as usize] = 2000;
+    for _ in 0..200 {
+        w.step(&[]);
+    }
+    assert_eq!(w.players[0].tech_progress[T_L_COLLECTE as usize], 0, "sans laboratoire, rien");
+    batiments::set_slots(&mut w, s, &[batiments::HANGARS, batiments::SAVOIR]);
+    assert_eq!(recherche::labs(&w, 0), 1);
+    for _ in 0..60 {
+        w.step(&[]);
+    }
+    assert!(w.players[0].tech_progress[T_L_COLLECTE as usize] > 0 || w.players[0].has_tech(T_L_COLLECTE), "un laboratoire : elle avance");
 }
 
 #[test]
@@ -213,16 +257,26 @@ fn the_evolutions_of_the_cite_are_paid_from_the_account_and_change_it() {
     let id = w.unit_id(cite) as i32;
     order(&mut w, 0, crate::orders::O_MOD_INSTALL, &[M_CITE_BULLE2 as i32, 1, id]);
     assert_eq!(w.units.cold[cite].mod_job, 0);
-    // payée sur le compte, tout de suite
+    // payée sur le compte, au fil de l'installation
     w.players[0].purse[MASSE as usize] = 900;
     w.players[0].purse[ENERGIE as usize] = 1900;
     order(&mut w, 0, crate::orders::O_MOD_INSTALL, &[M_CITE_BULLE1 as i32, 1, id]);
     assert_eq!(w.units.cold[cite].mod_job, M_CITE_BULLE1);
-    assert_eq!(w.players[0].purse[MASSE as usize], 900 - 150);
-    // annulée : tout revient au compte
+    assert_eq!(w.players[0].purse[MASSE as usize], 900, "rien d'avance");
+    let m = w.players[0].purse[MASSE as usize];
+    for _ in 0..100 {
+        w.step(&[]);
+    }
+    assert!(w.players[0].purse[MASSE as usize] < m, "une part payée");
+    // annulée : ce qui est payé revient au compte
+    w.players[0].purse[MASSE as usize] = 900;
+    let paid = {
+        let total = install_ticks(&w, 0, M_CITE_BULLE1) as u32;
+        crate::legataires::debit::paid(150, total - w.units.cold[cite].mod_left as u32, total)
+    };
     order(&mut w, 0, crate::orders::O_MOD_CANCEL, &[1, id]);
     assert_eq!(w.units.cold[cite].mod_job, 0);
-    assert_eq!(w.players[0].purse[MASSE as usize], 900);
+    assert_eq!(w.players[0].purse[MASSE as usize], 900 + paid);
     assert_eq!(unit_shield(&w, cite), (9, 4000));
     assert_eq!(bubble_level(&w, cite), 1);
     evolve(&mut w, cite, M_CITE_BULLE1);
@@ -236,10 +290,16 @@ fn the_evolutions_of_the_cite_are_paid_from_the_account_and_change_it() {
     w.players[0].purse[ENERGIE as usize] = 1900;
     evolve(&mut w, cite, M_CITE_CAPTEURS1);
     assert_eq!((unit_radar(&w, cite), unit_vision(&w, cite)), (60, 40));
-    // trop cher : rien ne se passe
-    w.players[0].purse[MASSE as usize] = 10;
+    // compte vide : l'évolution se lance quand même, et attend la masse
+    w.players[0].purse[MASSE as usize] = 0;
     order(&mut w, 0, crate::orders::O_MOD_INSTALL, &[M_CITE_COQUE1 as i32, 1, id]);
-    assert_eq!(w.units.cold[cite].mod_job, 0);
+    assert_eq!(w.units.cold[cite].mod_job, M_CITE_COQUE1);
+    let left = w.units.cold[cite].mod_left;
+    for _ in 0..100 {
+        w.players[0].purse[MASSE as usize] = 0;
+        w.step(&[]);
+    }
+    assert!(left - w.units.cold[cite].mod_left < 10, "sans masse, elle n'avance presque pas : {left} → {}", w.units.cold[cite].mod_left);
 }
 
 #[test]

@@ -5,7 +5,7 @@
   import { ui } from "../game/state.svelte.ts";
   import Icon from "./Icon.svelte";
   import { keyOf } from "../game/keys.svelte.ts";
-  import type { CiteInfo } from "../game/cite.ts";
+  import { LAB_E, type CiteInfo } from "../game/cite.ts";
 
   let { ct }: { ct: CiteInfo } = $props();
   const tech = $derived(ui.data && ui.research > 0 ? ui.data.techs[ui.research] : null);
@@ -14,7 +14,7 @@
 <div class="row small res">
   <span class="kicker">Recherche</span>
   {#if ct.labs <= 0}
-    <span class="dim">Aucun laboratoire : bâtissez-en un sur une dalle vide</span>
+    <span class="bad">Aucun laboratoire, aucune recherche : bâtissez-en un sur une dalle vide</span>
   {:else}
     <span class="name">{tech ? tech.name : "aucune"}</span>
     {#if tech}<span class="bar amber"><span style:width={Math.min(100, (ui.researchProgress / Math.max(1, tech.count)) * 100) + "%"}></span></span>{/if}
@@ -22,6 +22,12 @@
   {/if}
 </div>
 {#if ct.labs > 0}
+  {#if tech}
+    <!-- coût total et débit (les laboratoires versent au plus LAB_E énergie par seconde chacun) -->
+    <div class="row small dim" title="La recherche se paie en énergie, au fil de son avancement, par le poste Recherche">
+      <span>coût <span class="num">{tech.count}</span> énergie · <span class="num">{ct.labs * LAB_E}</span>/s · {Math.ceil(Math.max(0, tech.count - ui.researchProgress) / (ct.labs * LAB_E))} s restantes</span>
+    </div>
+  {/if}
   <div class="row small dim">
     <span>{ct.labs} laboratoire{ct.labs > 1 ? "s" : ""}</span>
     {#if ui.researchQueue.length}· <span>{ui.researchQueue.length} en file</span>{/if}

@@ -43,6 +43,7 @@ import * as Buildings from "./clientBuildings.ts";
 import * as Minimap from "./clientMinimap.ts";
 import * as Plans from "./clientPlans.ts";
 import * as Guerilla from "./clientGuerilla.ts";
+import * as Relai from "./clientRelai.ts";
 import * as Admin from "./clientAdmin.ts";
 import type { Plan } from "./planMove.ts";
 import type { QuickCam, QuickId, QuickLast, QuickThing } from "./quickSelect.ts";
@@ -148,6 +149,8 @@ export class GameClient {
   // Transhumants : premier point du tracé des mines (clientGuerilla.ts), pisteurs qui vont planter une balise
   minesFrom: { x: number; z: number } | null = null;
   beaconUnits: number[] = [];
+  /** collecteurs qui vont poser un relai (mode placement ; clientRelai.ts) */
+  relayUnits: number[] = [];
 
   // formation au clic droit glissé (clientMouse.ts)
   /** Clic droit glissé : point visé et angle choisi (radians, atan2(dz, dx)), null tant que le geste est trop court. */
@@ -369,6 +372,7 @@ export class GameClient {
   // ---------- clientGuerilla.ts : chariot mineur, balise sismique, fumigènes ----------
   minesMode(): void { Guerilla.minesMode(this); }
   startBeacon(): void { Guerilla.startBeacon(this); }
+  startRelay(): void { Relai.startRelay(this); }
   smokeSelected(): void { Guerilla.smokeSelected(this); }
 
   // ---------- clientPlacement.ts : mode construction et pose ----------

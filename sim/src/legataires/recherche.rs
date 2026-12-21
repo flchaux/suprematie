@@ -1,7 +1,7 @@
 //! Recherche des Anciens (docs/spec/races.md, « Recherche et artefacts ») : leurs recherches (`TechDef::race` =
 //! RACE_LEGAT) se paient en énergie seulement, par le poste Recherche de la Cité (`energie`). `TechDef::count` est leur
-//! prix en E ; `Player::tech_progress` compte ce qui est déjà payé. Chaque laboratoire (un au départ, un de plus par
-//! laboratoire bâti sur une dalle) peut dépenser LAB_E E par seconde. L'énergie de recherche gagnée d'avance (artefacts : `bank`)
+//! prix en E ; `Player::tech_progress` compte ce qui est déjà payé. Chaque laboratoire bâti sur une dalle peut dépenser
+//! LAB_E E par seconde ; sans laboratoire, rien n'avance. L'énergie de recherche gagnée d'avance (artefacts : `bank`)
 //! passe d'abord.
 
 use super::*;
@@ -9,9 +9,10 @@ use super::*;
 /// E par seconde d'un laboratoire.
 pub const LAB_E: i32 = 10;
 
-/// Laboratoires de la Cité du joueur `p`.
+/// Laboratoires de la Cité du joueur `p` : ceux bâtis sur ses dalles (aucun au départ : sans laboratoire, pas de
+/// recherche, 21 décembre 2026).
 pub fn labs(w: &World, p: u8) -> i32 {
-    1 + batiments::of_player(w, p).2
+    batiments::of_player(w, p).2
 }
 
 /// Recherche en cours du joueur `p` à payer en énergie, et ce qu'il en reste à payer.
@@ -53,6 +54,10 @@ pub fn grant(w: &mut World, p: u8, e: i32) {
 /// Paie `e` E (poste Recherche) et l'avance des artefacts à la recherche en cours du joueur `p` ; une recherche payée
 /// est acquise et la suivante de la file commence.
 pub fn feed(w: &mut World, p: u8, e: i32) {
+    // sans laboratoire, la recherche ne gagne rien, pas même l'avance des artefacts (elle attend)
+    if labs(w, p) == 0 {
+        return;
+    }
     let mut e = e;
     for _ in 0..4 {
         let Some((t, left)) = current(w, p) else { return };

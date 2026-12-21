@@ -32,6 +32,10 @@ pub fn factory_lot(bb: &Building, item: u8) -> u16 {
 /// Plafond de la réserve de l'usine pour `item` : deux fois son plus gros lot, plus la réserve d'appoint pour un
 /// combustible quand l'usine consomme de l'électricité.
 fn factory_limit(bb: &Building, item: u8) -> u16 {
+    // hangars de la Cité des Anciens : payés au fil de la fabrication, sans avance (legataires/debit.rs)
+    if bb.def().race == RACE_LEGAT {
+        return 0;
+    }
     let lot = factory_lot(bb, item);
     let reserve = if lot > 0 && backup_energy(item) > 0 && power_need(bb) > 0 { FACTORY_FUEL_RESERVE } else { 0 };
     lot.saturating_mul(FACTORY_AHEAD).saturating_add(reserve)
@@ -102,9 +106,10 @@ pub(super) fn tick_factory(w: &mut World, b: usize) {
             crate::souche::feed_factory(w, b);
         }
     }
-    // hangars de la Cité : payés sur le compte de masse et d'énergie (legataires.rs)
-    if w.buildings[b].def().race == RACE_LEGAT {
-        crate::legataires::feed_factory(w, b);
+    // hangars de la Cité : payés sur le compte de masse et d'énergie, au fil de la fabrication (legataires/debit.rs)
+    let legat = w.buildings[b].def().race == RACE_LEGAT;
+    if legat && !w.buildings[b].stash.is_empty() {
+        factory_trim(w, b);
     }
     share_with_twins(w, b);
     // une entrée de file : une unité, ou la portée entière d'un organisme de la Souche (voir ponte.rs)
@@ -115,7 +120,7 @@ pub(super) fn tick_factory(w: &mut World, b: usize) {
             w.buildings[b].wake = w.tick + crate::souche::ORGAN_PERIOD;
             return;
         }
-        let missing = if litter { None } else { def.cost.iter().find(|c| factory_has(&w.buildings[b], c.0) < c.1 * n).map(|c| c.0) };
+        let missing = if litter || legat { None } else { def.cost.iter().find(|c| factory_has(&w.buildings[b], c.0) < c.1 * n).map(|c| c.0) };
         // Arche : pas plus de ARKS_MAX en jeu (la suivante attend qu'une disparaisse)
         let ark_full = kind == U_ARK && crate::transhumants::arks_of(w, owner as u8) >= crate::transhumants::ARKS_MAX;
         // Sylve errante : pas plus de SYLVAN_MAX en jeu (en marche, enracinées, dans un œuf ; voir sylve.rs)
@@ -139,7 +144,7 @@ pub(super) fn tick_factory(w: &mut World, b: usize) {
             w.buildings[b].wake = w.tick + SLEEP;
             return;
         }
-        if !litter {
+        if !litter && !legat {
             for c in def.cost {
                 w.buildings[b].stash[c.0 as usize] -= c.1 * n;
                 w.players[owner].consumed[c.0 as usize] += (c.1 * n) as u32;
@@ -155,7 +160,15 @@ pub(super) fn tick_factory(w: &mut World, b: usize) {
         }
         wake_watchers(w, b);
     }
-    w.buildings[b].progress += factory_rate(w, b);
+    let rate = factory_rate(w, b);
+    if legat {
+        if !crate::legataires::debit::factory_step(w, b, kind, rate) {
+            w.buildings[b].wake = w.tick + 1;
+            return;
+        }
+    } else {
+        w.buildings[b].progress += rate;
+    }
     if w.buildings[b].progress >= (factory_ticks(kind) + crate::gabarits::ticks(w.buildings[b].kit)) * RECIPE_SCALE {
         w.buildings[b].working = false;
         let tick = w.tick;

@@ -166,4 +166,42 @@ const forge: Model = {
   ],
 };
 
-export const LEGAT_ANNEAUX_MODELS: Record<string, Model> = { l_anneaux: anneaux, l_forge: forge };
+/**
+ * Relai des collecteurs des Anciens (sim legataires/relai.rs) : dalle hexagonale polie, socle à trois pieds, haut mât
+ * effilé à trois ailettes, et au sommet la lentille de réception (sphère de verre bleu dans deux anneaux lumineux
+ * croisés) où arrivent les traits des collecteurs et d'où part celui vers la Cité. Trois petites coupelles basses
+ * tournées vers l'extérieur ; liseré du joueur sur la dalle. Lentille à 2,45 unités du modèle (RELAY_EMITTER_H
+ * dans packages/client/src/render/entities/buildings.ts).
+ */
+const relai: Model = {
+  skin: "legat",
+  parts: [
+    { shape: "cylinder", sides: 6, radius: 1.45, height: 0.12, bevel: 0.03, pos: [0, 0.06, 0], color: "steel" },
+    { shape: "cylinder", sides: 6, radius: 1.25, radiusTop: 1.15, height: 0.08, pos: [0, 0.16, 0], color: "light" },
+    autour({ shape: "box", size: [1.0, 0.03, 0.05], pos: [0, 0.16, 1.06], color: "faction" }, 6, 30),
+    { shape: "torus", sides: 6, radius: 0.98, tube: 0.012, pos: [0, 0.205, 0], color: "glow", fine: true },
+    // socle à trois pieds
+    autour({ shape: "box", size: [0.14, 0.5, 0.5], pos: [0, 0.42, 0.42], rot: [-28, 0, 0], bevel: 0.03, color: "light" }, 3, 0),
+    autour({ shape: "box", size: [0.03, 0.42, 0.02], pos: [0, 0.44, 0.55], rot: [-28, 0, 0], color: "glow", fine: true }, 3, 0),
+    { shape: "cylinder", sides: 12, radius: 0.32, radiusTop: 0.22, height: 0.4, pos: [0, 0.4, 0], color: "steel" },
+    // mât effilé à trois ailettes
+    { shape: "cylinder", sides: 12, radius: 0.13, radiusTop: 0.06, height: 1.7, pos: [0, 1.45, 0], color: "light" },
+    autour({ shape: "box", size: [0.02, 1.2, 0.24], pos: [0, 1.25, 0.14], color: "light" }, 3, 0),
+    autour({ shape: "box", size: [0.012, 1.0, 0.02], pos: [0, 1.25, 0.26], color: "glow", fine: true }, 3, 0),
+    { shape: "cylinder", sides: 12, radius: 0.15, height: 0.05, pos: [0, 0.9, 0], color: "glow" },
+    { shape: "cylinder", sides: 12, radius: 0.11, height: 0.05, pos: [0, 1.6, 0], color: "glow" },
+    // lentille de réception dans deux anneaux croisés
+    { shape: "sphere", radius: 0.2, detail: 2, pos: [0, 2.45, 0], color: "vitre" },
+    { shape: "sphere", radius: 0.09, detail: 1, pos: [0, 2.45, 0], color: "glow" },
+    { shape: "torus", sides: 32, radius: 0.36, tube: 0.025, pos: [0, 2.45, 0], color: "light" },
+    { shape: "torus", sides: 32, radius: 0.36, tube: 0.012, pos: [0, 2.45, 0], rot: [90, 0, 0], color: "glow" },
+    { shape: "torus", sides: 32, radius: 0.3, tube: 0.012, pos: [0, 2.45, 0], rot: [90, 90, 0], color: "glow", fine: true },
+    { shape: "cone", sides: 8, radius: 0.04, height: 0.25, pos: [0, 2.78, 0], color: "light" },
+    // trois coupelles basses tournées vers l'extérieur
+    autour({ shape: "cylinder", sides: 6, radius: 0.03, height: 0.3, pos: [0, 0.35, 0.95], color: "steel" }, 3, 60),
+    autour({ shape: "lathe", sides: 16, pos: [0, 0.5, 0.98], rot: [-60, 0, 0], color: "light", profile: [[0, 0], [0.2, 0.04], [0.24, 0.1]] }, 3, 60),
+    autour({ shape: "sphere", radius: 0.035, detail: 1, pos: [0, 0.55, 1.02], color: "glow", fine: true }, 3, 60),
+  ],
+};
+
+export const LEGAT_ANNEAUX_MODELS: Record<string, Model> = { l_anneaux: anneaux, l_forge: forge, l_relai: relai };

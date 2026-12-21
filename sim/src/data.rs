@@ -1490,6 +1490,8 @@ pub const B_L_FORGE: u16 = 102;
 /// Artefacts des Anciens, grands vestiges de la carte : du premier au dernier type (legataires/artefacts.rs).
 pub const B_ART_FIRST: u16 = 103;
 pub const B_ART_LAST: u16 = 113;
+/// Relai des collecteurs des Anciens, posé par un collecteur (legataires/relai.rs).
+pub const B_L_RELAI: u16 = 114;
 /// Type d'artefact des Anciens ?
 pub const fn is_artefact(kind: u16) -> bool {
     kind >= B_ART_FIRST && kind <= B_ART_LAST
@@ -1516,7 +1518,7 @@ pub fn is_reactive_wall(kind: u16) -> bool {
 /// Station de réparation : rayon (cases) ; elle rend 1 % des points de vie par seconde (sans cumul entre stations).
 pub const REPAIR_RANGE: i32 = 10;
 
-pub const BUILDINGS: [BuildingDef; 114] = [
+pub const BUILDINGS: [BuildingDef; 115] = [
     BuildingDef { key: "extractor", name: "Extracteur", size: (2, 2), hp: 800, power_use: 90, cost: &[(IRON_PLATE, 10), (COPPER_PLATE, 5)], build: 4, class: BClass::Extractor, deposit: 255, ..BD },
     BuildingDef { key: "belt1", name: "Tapis roulant", hp: 60, cost: &[(IRON_PLATE, 1)], build: 1, power_use: 1, class: BClass::Belt, speed: 24, passable: true, vision: 0, ..BD },
     BuildingDef { key: "belt2", name: "Tapis rapide", hp: 80, cost: &[(IRON_PLATE, 1), (GEAR, 1)], build: 1, tech: 8, power_use: 2, class: BClass::Belt, speed: 48, passable: true, vision: 0, ..BD },
@@ -1665,6 +1667,8 @@ pub const BUILDINGS: [BuildingDef; 114] = [
     BuildingDef { key: "art_ver", name: "Squelette de ver géant", size: (12, 5), hp: 1_000_000, class: BClass::Ruin, vision: 0, ..BD },
     BuildingDef { key: "art_epave", name: "Coque biomécanique et son nid", size: (10, 8), hp: 1_000_000, class: BClass::Ruin, vision: 0, ..BD },
     BuildingDef { key: "art_tuyau", name: "Cube flottant sur sa colonne", size: (4, 4), hp: 1_000_000, class: BClass::Ruin, vision: 0, ..BD },
+    // Anciens : relai des collecteurs, posé sur la carte par un collecteur (legataires/relai.rs)
+    BuildingDef { key: "l_relai", name: "Relai", size: (2, 2), hp: 1500, cost: &[(MASSE, 60), (ENERGIE, 120)], build: 20, vision: 12, race: RACE_LEGAT, ..BD },
 ];
 
 /// Rayon d'action d'une base de robots (cases) et nombre de robots par base.

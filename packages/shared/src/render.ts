@@ -150,6 +150,8 @@ export const EV = {
   /** Anciens : bâtiment de dalle détruit, la dalle redevient vide (joueur, x, y, bâtiment 1 à 9 ;
    * sim/src/legataires/batiments.rs) */
   CITE_SLOT_LOST: 133,
+  /** Anciens : relai impossible à poser au point choisi (joueur, x, y ; sim legataires/relai.rs) */
+  L_RELAY_BLOCKED: 134,
   /** mine IEM qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine) */
   EMP: 112,
   /** mine à charge creuse qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine) ; l'explosion

@@ -6,12 +6,12 @@
   import { ui, hasTechUI } from "../game/state.svelte.ts";
   import { client } from "../game/client.ts";
   import { RACE_LEGAT } from "@supreme/shared";
-  import Cost from "./Cost.svelte";
+  import FlowCost from "./FlowCost.svelte";
   import Icon from "./Icon.svelte";
   import { sprite } from "./sprites.ts";
   import { UNIT_DESCS } from "../game/unitDescs.ts";
   import { workshopUnitKinds } from "../game/catalog.ts";
-  import { queueLock } from "../game/cite.ts";
+  import { hangarSecs, queueLock } from "../game/cite.ts";
 
   /** `only` : clé de la seule unité montrée (fiche du dock amiral : le vaisseau amiral) */
   let { have, only = "" }: { have: number[]; only?: string } = $props();
@@ -40,6 +40,7 @@
         {@const lock = queueLock(u, info)}
         {@const ok = hasTechUI(u.tech) && !lock}
         {@const q = queue.find((e) => e[0] === i)}
+        {@const secs = hangarSecs(u.build, info?.level ?? 0)}
         <div class="tip">
           <button class="ub" class:locked={!ok} disabled={!hasTechUI(u.tech) || (!!lock && !q)} onclick={(e) => client.queueUnit(i, e.shiftKey ? 5 : 1)} oncontextmenu={(e) => { e.preventDefault(); client.queueUnit(i, e.shiftKey ? -5 : -1); }}>
             {#if sprite("units", u.key)}<img src={sprite("units", u.key)} alt="" />{:else}<span class="ab">{abbrev(u.name)}</span>{/if}
@@ -52,8 +53,8 @@
             {#if UNIT_DESCS[u.key]}<span class="udesc">{UNIT_DESCS[u.key]}</span><br />{/if}
             {#if !hasTechUI(u.tech)}<span class="bad"><Icon name="lock" size={12} /> Recherche : {d.techs[u.tech].name}</span><br />{/if}
             {#if lock}<span class="bad"><Icon name="lock" size={12} /> {lock}</span><br />{/if}
-            <span class="num">PV {u.hp} · {u.build} s</span><br />
-            <Cost cost={u.cost} {have} />
+            <span class="num">PV {u.hp} · {Math.round(secs)} s</span><br />
+            <FlowCost cost={u.cost} {secs} {have} />
           </div>
         </div>
       {/each}

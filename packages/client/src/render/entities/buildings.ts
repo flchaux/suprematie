@@ -22,6 +22,8 @@ import { ANG, TAME_RING, UP, dirQuat, tmpC, tmpM, tmpM2, tmpQ, tmpQ2, tmpQ3, tmp
 import type { KindMesh } from "./kindMesh.ts";
 import type { AssemblyState } from "./assembly.ts";
 import { DIAG_CLASSES, SITE_BARS_MAX, pushSiteBar } from "./markers.ts";
+/** Hauteur de la lentille d'un relai des Anciens, en unités du modèle (assets/models/legataires_unites.ts, `relai`). */
+const RELAY_EMITTER_H = 2.45;
 import { buildingGun } from "./vehicles.ts";
 import { DIAG_PRIO_HIGH, DIAG_PRIO_LOW, diagIconOf } from "../diagIcons.ts";
 import { workAnims, workFx, workMatrix, workPose } from "../workAnim.ts";
@@ -241,6 +243,8 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
     setTeamColor(km.body!, km.n, c);
     // chantier monté pièce par pièce (entities/sites.ts) : ni le corps ni les pièces mobiles du modèle
     const site = build < 1 && km === e.buildingMeshes[kind] && e.sites.draw(kind, km, cx, def.water ? e.map.waterLevel * HSCALE : y, cz, tmpQ, sc, build, c);
+    // relai des Anciens en service : les traits des collecteurs peuvent y aller (render/transfer.ts)
+    if (def.key === "l_relai" && build >= 1 && !(bflags & BF.STALLED)) e.transfers.relay(owner, cx, y + RELAY_EMITTER_H * sc, cz);
     // porte de transit (aux2 : charge d'ouverture, 0 à 100) : gerbe à l'ouverture, puis horizon ondulant
     if (def.key === "gate" && build >= 1) {
       const charge = buf[o + 6];

@@ -326,6 +326,8 @@ pub enum Order {
     /// pisteur des Transhumants : rouler jusqu'à la case (x, y) et y planter une balise sismique (voir
     /// guerilla::plant_step)
     PlantBeacon { x: i32, y: i32 },
+    /// Anciens : un collecteur pose un relai, coin (x, y) en cases (legataires/relai.rs).
+    PlaceRelay { x: i32, y: i32 },
     /// organisme de la Souche : rejoindre le point (x, y) (sous-unités) d'une fusion en Chimère et y attendre les
     /// autres (voir chimere.rs)
     Fuse { x: i32, y: i32 },
@@ -365,6 +367,7 @@ impl Order {
             Order::Gather => 26,
             Order::LayMines { .. } => 27,
             Order::PlantBeacon { .. } => 28,
+            Order::PlaceRelay { .. } => 31,
             Order::Fuse { .. } => 29,
             Order::Study { .. } => 30,
         }
@@ -432,7 +435,7 @@ impl Ser for Order {
                 by.ser(w);
                 k.ser(w);
             }
-            Order::PlantBeacon { x, y } | Order::Fuse { x, y } => {
+            Order::PlantBeacon { x, y } | Order::Fuse { x, y } | Order::PlaceRelay { x, y } => {
                 x.ser(w);
                 y.ser(w);
             }
@@ -481,6 +484,7 @@ impl Ser for Order {
             28 => Order::PlantBeacon { x: i(r), y: i(r) },
             29 => Order::Fuse { x: i(r), y: i(r) },
             30 => Order::Study { target: u(r) },
+            31 => Order::PlaceRelay { x: i(r), y: i(r) },
             _ => Order::Enter { target: u(r) },
         }
     }

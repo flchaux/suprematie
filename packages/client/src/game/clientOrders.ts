@@ -65,6 +65,7 @@ export function cancelMode(c: GameClient): void {
   c.ferryFrom = null;
   c.minesFrom = null;
   c.beaconUnits = [];
+  c.relayUnits = [];
   ui.mode = "";
   ui.buildKind = -1;
   ui.lineCost = null;
