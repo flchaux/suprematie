@@ -329,6 +329,9 @@ pub enum Order {
     /// organisme de la Souche : rejoindre le point (x, y) (sous-unités) d'une fusion en Chimère et y attendre les
     /// autres (voir chimere.rs)
     Fuse { x: i32, y: i32 },
+    /// navette de recherche des Anciens : s'approcher de l'artefact `target` (référence du bâtiment) et l'étudier
+    /// (voir legataires/artefacts.rs)
+    Study { target: u32 },
 }
 
 impl Order {
@@ -363,6 +366,7 @@ impl Order {
             Order::LayMines { .. } => 27,
             Order::PlantBeacon { .. } => 28,
             Order::Fuse { .. } => 29,
+            Order::Study { .. } => 30,
         }
     }
 }
@@ -395,7 +399,7 @@ impl Ser for Order {
                 ox.ser(w);
                 oy.ser(w);
             }
-            Order::Attack { target } | Order::Assist { target } | Order::Reclaim { target } | Order::Load { target } | Order::Enter { target } | Order::Collect { target } | Order::Pickup { target } | Order::Tame { target } | Order::Sacrifice { target } | Order::Tow { ark: target } => target.ser(w),
+            Order::Attack { target } | Order::Assist { target } | Order::Reclaim { target } | Order::Load { target } | Order::Enter { target } | Order::Collect { target } | Order::Pickup { target } | Order::Tame { target } | Order::Sacrifice { target } | Order::Tow { ark: target } | Order::Study { target } => target.ser(w),
             Order::Deliver { item } => item.ser(w),
             Order::Haul { site, feed } => {
                 site.ser(w);
@@ -476,6 +480,7 @@ impl Ser for Order {
             27 => Order::LayMines { ax: i(r), ay: i(r), bx: i(r), by: i(r), k: u16::de(r) },
             28 => Order::PlantBeacon { x: i(r), y: i(r) },
             29 => Order::Fuse { x: i(r), y: i(r) },
+            30 => Order::Study { target: u(r) },
             _ => Order::Enter { target: u(r) },
         }
     }
@@ -591,8 +596,10 @@ pub struct UnitCold {
     pub rack: u8,
     /// Anciens : unité qui a changé de mode (vaisseau qui rase le sol, unité au sol qui vole ; voir units::layer_of)
     pub flip: bool,
+    /// Anciens : exploration automatique de la navette de recherche (legataires/artefacts.rs, AUTO_…)
+    pub auto: u8,
 }
-crate::ser_struct!(UnitCold { orders, turret, cooldown, wtarget, stun, shield, shield_down, goal, stuck, best_dist, carried_by, cargo, deployed, timer, parent, children, work, flags, salvo_left, ready_tick, noprog, xp, lvl, last_hit, reveal; since 2: warp; since 3: pack, pack_recipe, pack_fuel; since 4: hold, supply_at; since 5: calm; since 8: mods, mod_job, mod_left; since 11: want; since 12: aboard; since 19: camp; since 24: requests; since 29: stance, post, hit_by, hit_tick; since 30: mines, smoke_at; since 33: reload; since 35: parasite, parasite_by; since 39: spin; since 40: hurt_at; since 47: rack; since 51: flip });
+crate::ser_struct!(UnitCold { orders, turret, cooldown, wtarget, stun, shield, shield_down, goal, stuck, best_dist, carried_by, cargo, deployed, timer, parent, children, work, flags, salvo_left, ready_tick, noprog, xp, lvl, last_hit, reveal; since 2: warp; since 3: pack, pack_recipe, pack_fuel; since 4: hold, supply_at; since 5: calm; since 8: mods, mod_job, mod_left; since 11: want; since 12: aboard; since 19: camp; since 24: requests; since 29: stance, post, hit_by, hit_tick; since 30: mines, smoke_at; since 33: reload; since 35: parasite, parasite_by; since 39: spin; since 40: hurt_at; since 47: rack; since 51: flip; since 52: auto });
 
 /// Niveau de vétérance maximal ; chaque niveau : +10 % de points de vie, +5 % de dégâts.
 pub const MAX_LVL: u8 = 5;

@@ -65,7 +65,7 @@ pub fn destroy(w: &mut World, refs: &[i32]) {
                 w.dead_units.push(s as u32);
             }
         } else if let Some(b) = w.building(r) {
-            if w.buildings[b].hp > 0 && w.buildings[b].kind != B_RUIN {
+            if w.buildings[b].hp > 0 && !crate::buildings::untouchable(w.buildings[b].kind) {
                 w.buildings[b].hp = 0;
                 w.dead_buildings.push(b as u32);
             }

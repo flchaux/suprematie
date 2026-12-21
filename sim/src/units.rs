@@ -1473,6 +1473,28 @@ fn run_order(w: &mut World, s: usize) -> u32 {
             crate::souche::tame_step(w, s, target);
             NONE
         }
+        Order::Study { target } => {
+            // navette de recherche des Anciens : s'approcher de l'artefact puis l'étudier (legataires/artefacts.rs)
+            let b = match w.building(target) {
+                Some(b) if kind == U_L_NAVETTE && crate::legataires::artefacts::studiable(w, owner, target).is_some() => b,
+                _ => {
+                    pop_order(w, s);
+                    return NONE;
+                }
+            };
+            let (near, tx, ty, reach) = near_building(w, s, b, crate::legataires::artefacts::STUDY_RANGE * TILE);
+            if near {
+                clear_goal(w, s);
+                w.units.cold[s].flags |= UF_WORKING;
+                if crate::legataires::artefacts::study_tick(w, s, target) {
+                    pop_order(w, s);
+                }
+            } else {
+                steer(w, s, tx, ty, tx, ty, reach - TILE / 2);
+                w.units.cold[s].stuck = 0;
+            }
+            NONE
+        }
         Order::Fuse { x, y } => {
             // fusion en Chimère : il rejoint le point et y attend les autres (chimere::update fait la fusion)
             if dist(w.units.x[s], w.units.y[s], x, y) > crate::chimere::GATHER_R {

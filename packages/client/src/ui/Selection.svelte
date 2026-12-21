@@ -92,6 +92,8 @@
   // éclaireur au sol des Anciens (l_arpenteur) : pose une plateforme d'anneaux une fois la recherche faite
   const ringsSel = $derived(has("l_arpenteur") && !!d && hasTechUI(d.techs.findIndex((t) => t.key === "l_anneaux")));
   // Anciens : rappel des vaisseaux sélectionnés auprès de la Cité (recherche Rappel ; sim/src/legataires/flotte.rs)
+  /** Anciens : exploration automatique des navettes de recherche, si la recherche est faite */
+  const autoTech = $derived(!!d && hasTechUI(d.techs.findIndex((t) => t.key === "l_exploration")));
   const recall = $derived(d && hasTechUI(d.techs.findIndex((t) => t.key === "l_rappel")) ? recallList(d.units, ui.selUnits, Layer.Air) : null);
   const deployable = $derived(queen || sylvanSel || arkSel || citeSel || ringsSel || has("sonde") || has("heavy_artillery") || has("towed_gun") || chenillards);
   // Souche : organismes qui ont une forme supérieure (métamorphose, voir sim/src/metamorphose.rs)
@@ -1510,6 +1512,14 @@
         <span class="kicker">Vol</span><span class="small">{modeState(ui.modes.fly, ui.modes.skim)}</span>
         {#if ui.modes.skim > 0}<button class="icon-btn" title="Voler : les unités s'élèvent. Elles passent au-dessus du relief, des bâtiments et de l'eau, et seules les armes antiaériennes et les avions les touchent" onclick={() => client.unitModeSelected(true)}><Icon name="jump" size={14} /> Voler</button>{/if}
         {#if ui.modes.fly > 0}<button class="icon-btn" title="Raser le sol : les vaisseaux descendent au ras du sol et de l'eau, et les unités au sol se reposent. Elles contournent le relief et les bâtiments, et les armes au sol les touchent. Refusé là où rien ne peut se poser" onclick={() => client.unitModeSelected(false)}><Icon name="deploy" size={14} /> Raser le sol</button>{/if}
+      </div>
+    {/if}
+    {#if (ui.autoExplore.on > 0 || ui.autoExplore.off > 0) && ui.me >= 0}
+      <!-- Anciens : exploration automatique des navettes de recherche (sim legataires/artefacts.rs) -->
+      <div class="row">
+        <span class="kicker">Artefacts</span><span class="small">{ui.autoExplore.on > 0 && ui.autoExplore.off > 0 ? "exploration en partie" : ui.autoExplore.on > 0 ? "exploration automatique" : "à la main : clic droit sur un artefact"}</span>
+        {#if ui.autoExplore.off > 0}<button class="icon-btn" disabled={!autoTech} title={autoTech ? "Exploration automatique : la navette va étudier l'artefact le plus proche qu'elle n'a pas étudié, puis le suivant. Touchée ou très abîmée, elle rentre à la Cité, et repart une fois réparée. Un ordre donné à la main l'arrête" : "Demande la recherche Exploration automatique"} onclick={() => client.autoExploreSelected(true)}><Icon name="mod_radar" size={14} /> Exploration auto</button>{/if}
+        {#if ui.autoExplore.on > 0}<button class="icon-btn" title="Arrêter l'exploration automatique : la navette s'arrête où elle est" onclick={() => client.autoExploreSelected(false)}><Icon name="stop" size={14} /> Arrêter</button>{/if}
       </div>
     {/if}
     {#if ui.groupMods && total > 1}<Upgrades mi={ui.groupMods.info} refs={ui.groupMods.refs} />{/if}

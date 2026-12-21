@@ -5,7 +5,7 @@
 // (`gc` dans les fonctions qui ont déjà une variable `c`).
 import * as Ord from "@supreme/shared/orders.ts";
 import { cursorCss, type CursorKind } from "../ui/cursors.ts";
-import { CITE_ACT, SEVE, BUILDING_WORDS, WRECK_WORDS, BClass, Layer, hasTech, smeltRecipe, NATURE_TEAM, LINK_FAIL, LINK_MECH } from "@supreme/shared";
+import { ARTEFACT_WORDS, CITE_ACT, SEVE, BUILDING_WORDS, WRECK_WORDS, BClass, Layer, hasTech, smeltRecipe, NATURE_TEAM, LINK_FAIL, LINK_MECH } from "@supreme/shared";
 import { ui, pushMessage } from "./state.svelte.ts";
 import { sfx } from "../audio/sound.ts";
 import type { GameClient } from "./client.ts";
@@ -335,6 +335,11 @@ export function contextCommand(c: GameClient, x: number, y: number, queue: boole
   const others = units.filter((u) => c.data!.units[u.kind].buildPower === 0);
   // Reine sur un nid de mordeurs sauvage : elle l'apprivoise (les autres unités restent à l'écart)
   if (tb && wildNest(c, tb) && tameNest(c, units, tb.ref, queue)) return;
+  // navettes de recherche des Anciens sur un artefact : elles l'étudient (les autres unités restent à l'écart)
+  if (tb && isArtefact(c, tb.kind) && studyArtefact(c, units, tb.ref, queue)) {
+    c.scene?.addMarker(g.x, g.z, 0x9ff3ff);
+    return;
+  }
   // organismes sur une graine-mère en croissance : ils s'y sacrifient
   if (tb && hungryHeart(c, tb)) {
     const fodder = units.filter((u) => sacrificeValue(c, u.kind) > 0);
@@ -586,6 +591,42 @@ export function denLimit(c: GameClient): { have: number; max: number } {
   const f = c.frame;
   if (f) for (let i = 0, o = f.buildingOff; i < f.nBuildings; i++, o += BUILDING_WORDS) if (((f.buf[o + 1] >> 8) & 0xff) === ui.me && c.data?.buildings[f.buf[o + 1] & 0xff]?.key === "nest") have++;
   return { have, max };
+}
+
+/** Artefact des Anciens (sim legataires/artefacts.rs) : un vestige de la carte, clé `art_…`. */
+export function isArtefact(c: GameClient, kind: number): boolean {
+  return c.data?.buildings[kind]?.key.startsWith("art_") ?? false;
+}
+
+/** État de l'artefact `ref` pour ce joueur (0 non repéré, 1 repéré, 2 étudié ; -1 inconnu). */
+export function artefactState(ref: number): number {
+  for (let i = 0; i + ARTEFACT_WORDS - 1 < ui.artefacts.length; i += ARTEFACT_WORDS) {
+    if (ui.artefacts[i + 4] === ref) return ui.artefacts[i + 2];
+  }
+  return -1;
+}
+
+/** Ordre « Étudier » pour les navettes de recherche de la sélection ; faux s'il n'y en a pas. */
+function studyArtefact(c: GameClient, units: { id: number; kind: number }[], art: number, queue: boolean): boolean {
+  const ships = units.filter((u) => c.data!.units[u.kind].key === "l_navette").map((u) => u.id);
+  if (!ships.length) return false;
+  if (artefactState(art) === 2) {
+    pushMessage("Artefact déjà étudié", "alert");
+    sfx.error();
+    return true;
+  }
+  c.cmd(Ord.study(ships, art, queue));
+  pushMessage("Étude de l'artefact : 20 s près de lui. La navette doit rester sur place, sinon l'étude est perdue", "info");
+  sfx.confirm();
+  return true;
+}
+
+/** Anciens : exploration automatique des navettes sélectionnées, en marche (`on`) ou arrêtée. */
+export function autoExploreSelected(c: GameClient, on: boolean): void {
+  const ids = c.selectedUnits().filter((u) => c.data!.units[u.kind].key === "l_navette").map((u) => u.id);
+  if (!ids.length) return;
+  c.cmd(Ord.autoExplore(on, ids));
+  sfx.confirm();
 }
 
 /** Ordre « Apprivoiser » pour les Reines de la sélection ; faux s'il n'y en a pas. */

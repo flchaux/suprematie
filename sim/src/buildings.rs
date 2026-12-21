@@ -243,3 +243,8 @@ pub fn update_buildings(w: &mut World) {
         }
     }
 }
+
+/// Bâtiment que rien n'atteint (ni tir, ni mine, ni action d'admin) : la ruine des Anciens et les artefacts de la carte.
+pub fn untouchable(kind: u16) -> bool {
+    kind == B_RUIN || is_artefact(kind)
+}

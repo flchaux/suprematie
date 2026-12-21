@@ -104,7 +104,11 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   dans une sauvegarde plus ancienne.
 /// - 51 : Anciens : mode des unités (`UnitCold::flip`, à la fin ; voir legataires/modes.rs) ; toutes dans le mode de
 ///   leur type dans une sauvegarde plus ancienne.
-pub const VERSION: u32 = 51;
+/// - 52 : Anciens : artefacts posés sur la carte et communs à tous les joueurs (`Artefact::b`, référence du bâtiment ;
+///   `UnitCold::auto`, exploration automatique, à la fin ; voir legataires/artefacts.rs). Dans une sauvegarde plus
+///   ancienne, les artefacts propres à chaque joueur sont oubliés et ceux de la carte posés ; les `relics` premiers
+///   comptent comme étudiés.
+pub const VERSION: u32 = 52;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])
@@ -311,6 +315,12 @@ fn read_world(r: &mut R) -> Option<(World, Vec<[i32; crate::data::NUM_ITEMS]>)> 
     }
     if r.version >= 44 {
         w.cites = Ser::de(r);
+        if r.version < 52 {
+            for c in w.cites.iter_mut() {
+                c.placed = false;
+                c.arts.clear();
+            }
+        }
     }
     Some((w, team_stock))
 }

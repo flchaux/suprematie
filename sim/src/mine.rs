@@ -139,7 +139,7 @@ pub fn pulse(w: &mut World, s: usize) {
     bl.dedup();
     for b in bl {
         let bb = &w.buildings[b];
-        if bb.alive && w.team_of(bb.owner) != team && bb.def().race != RACE_SOUCHE && bb.kind != B_RUIN {
+        if bb.alive && w.team_of(bb.owner) != team && bb.def().race != RACE_SOUCHE && !crate::buildings::untouchable(bb.kind) {
             w.buildings[b].stun = w.buildings[b].stun.max(EMP_STUN);
         }
     }

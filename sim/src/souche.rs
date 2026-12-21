@@ -762,7 +762,7 @@ fn strangle(w: &mut World, b: usize) {
         if o != 0 {
             let t = (o - 1) as usize;
             let tb = &w.buildings[t];
-            if tb.alive && w.team_of(tb.owner) != team && tb.kind != B_RUIN {
+            if tb.alive && w.team_of(tb.owner) != team && !crate::buildings::untouchable(tb.kind) {
                 prey.push(t);
             }
         }

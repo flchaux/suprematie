@@ -139,10 +139,12 @@ fn the_forge_is_no_longer_placed_on_the_map_but_old_ones_still_count() {
     let mut w = game();
     let c = cite(&w);
     let (cx, cy) = (w.units.x[c], w.units.y[c]);
-    let n0 = w.buildings.iter().filter(|b| b.alive).count();
+    // (les artefacts de la carte se posent à la première seconde : ils ne comptent pas)
+    let mapped = |w: &World| w.buildings.iter().filter(|b| b.alive && !is_artefact(b.kind)).count();
+    let n0 = mapped(&w);
     // l'action 10 de l'ordre de la Cité posait une forge sur la carte : elle ne fait plus rien
     cite_order(&mut w, 10, [cx + 15 * TILE, cy + 15 * TILE, 0, 0]);
-    assert_eq!(w.buildings.iter().filter(|b| b.alive).count(), n0);
+    assert_eq!(mapped(&w), n0);
     assert_eq!(w.players[0].purse[MASSE as usize], 2000);
     // une forge d'une partie d'avant, posée dans le lien, compte encore
     let (bx, by) = ((cx + 15 * TILE) / TILE - 1, (cy + 15 * TILE) / TILE - 1);

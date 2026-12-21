@@ -40,7 +40,7 @@ L'exil leur a fait perdre presque tout leur propre savoir. Ils le retrouvent pi�
 | **Débit** | Énergie que la cité peut dépenser par seconde. |
 | **Curseurs** | Réglage du joueur : la part du débit donnée au bouclier, aux armes, à la production et à la recherche. |
 | **Lien** | Zone autour de la Cité où ses unités se réparent et rechargent leur bouclier. |
-| **Artefact** | Objet enfoui par les Anciens avant leur départ, que seul son joueur voit. |
+| **Artefact** | Grand vestige de la carte, visible de tous, que seuls les Anciens savent étudier. |
 
 ## La Cité
 
@@ -200,11 +200,7 @@ Avec Synthèse de masse, la masse ne dépend plus des gisements : c'est une des 
 
 ### Artefacts
 
-- À la création de la partie, 8 artefacts sont enfouis pour chaque joueur des Anciens, à terre, à plus de 60 cases de son départ, la moitié près des ruines et du cristal. Ils sont tirés par un générateur à graine à part : rien d'autre ne bouge sur la carte.
-- Seul leur joueur les voit. Ni ses alliés ni ses adversaires ne les voient, et chaque joueur des Anciens a les siens.
-- Le joueur ne sait pas où ils sont. Une navette de recherche détecte un artefact à 20 cases, la Cité à 30 : un signal apparaît alors sur sa carte.
-- Fouille : la navette reste 20 s en vol stationnaire au-dessus de l'artefact, à moins de 2 cases. S'il part ou meurt, la fouille repart de zéro.
-- Gain d'un artefact : 1 500 E de recherche (versés à la recherche en cours, le reste gardé pour la suivante) et 5 % de production du cœur en plus pour toute la partie. Les 8 artefacts : 12 000 E de recherche et +40 % au cœur.
+Révisé le 21 décembre 2026 (spécification : races.md, « Recherche et artefacts »). Les artefacts ne sont plus enfouis pour chaque joueur. Ce sont dix grands vestiges de la carte, tirés parmi onze, que tous les joueurs voient et qui bloquent le passage. Seuls les Anciens les étudient, chacun pour soi : clic droit d'une navette de recherche, 20 s près de l'artefact, ou exploration automatique avec sa recherche. Le gain ne change pas : 1 500 E de recherche et 5 % de production du cœur. Les vestiges évoquent des genres de la science-fiction et du jeu vidéo, avec leurs propres formes et noms.
 
 ## Unités de la version réduite
 

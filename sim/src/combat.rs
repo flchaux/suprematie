@@ -253,7 +253,7 @@ fn building_target_ok(w: &World, team: u8, wi: usize, b: usize, x: i32, y: i32, 
     let bb = &w.buildings[b];
     // une ruine des Anciens ne se vise pas (indestructible)
     // (le rayon du tripode et les filaments de la méduse céleste ne visent aucun bâtiment)
-    if !bb.alive || bb.hp <= 0 || w.team_of(bb.owner) == team || bb.kind == B_RUIN || wi == W_TRIPOD as usize || wi == W_MEDUSA as usize {
+    if !bb.alive || bb.hp <= 0 || w.team_of(bb.owner) == team || crate::buildings::untouchable(bb.kind) || wi == W_TRIPOD as usize || wi == W_MEDUSA as usize {
         return false;
     }
     // nid qu'une Reine de notre équipe apprivoise : on l'épargne
@@ -1060,7 +1060,7 @@ pub fn damage_unit(w: &mut World, s: usize, dmg: i32, attacker: u8) {
 }
 
 pub fn damage_building(w: &mut World, b: usize, dmg: i32, attacker: u8) {
-    if !w.buildings[b].alive || w.buildings[b].hp <= 0 || w.buildings[b].kind == B_RUIN {
+    if !w.buildings[b].alive || w.buildings[b].hp <= 0 || crate::buildings::untouchable(w.buildings[b].kind) {
         return;
     }
     // Arche déployée : un même corps, les coups vont à l'Arche (voir ancrage.rs)

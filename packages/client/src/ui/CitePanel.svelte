@@ -7,7 +7,7 @@
   // Calculs : game/cite.ts.
   import { ui, hasTechUI } from "../game/state.svelte.ts";
   import { client } from "../game/client.ts";
-  import { CITE_ACT } from "@supreme/shared";
+  import { ARTEFACT_WORDS, CITE_ACT } from "@supreme/shared";
   import type { ModInfo } from "@supreme/shared";
   import Cost from "./Cost.svelte";
   import Icon from "./Icon.svelte";
@@ -31,8 +31,9 @@
   const nextMod = $derived(nextId >= 0 ? d.mods[nextId] : null);
   const growing = $derived(!!mi && mi.job > 0 && d.mods[mi.job]?.key.startsWith("cite_ext"));
   const nextLock = $derived(nextMod && !hasTechUI(nextMod.tech) ? d.techs[nextMod.tech].name : "");
-  /** artefacts repérés, pas encore trouvés (état 1, voir render/artefacts.ts) */
-  const seenArts = $derived(ui.artefacts.filter((v, i) => i % 4 === 2 && v === 1).length);
+  /** artefacts de la carte, et ceux repérés pas encore étudiés (état 1, voir render/artefacts.ts) */
+  const allArts = $derived(Math.floor(ui.artefacts.length / ARTEFACT_WORDS));
+  const seenArts = $derived(ui.artefacts.filter((v, i) => i % ARTEFACT_WORDS === 2 && v === 1).length);
   const nextPoor = $derived(!!nextMod && !!mi && !canPay(mi.reach, nextMod.cost));
 </script>
 
@@ -106,7 +107,7 @@
     </div>
     <div class="row small dim">
       <span title="Autour de la Cité, vos unités rechargent leur bouclier et se réparent.">Lien <span class="num">{ct.lien}</span> cases</span>
-      · <span title="Artefacts enfouis sur la carte, que seuls vos vaisseaux voient. Chacun donne de l'avance à la recherche et 5 % de production au cœur.">artefacts <span class="num">{ct.relics}</span> sur 8{#if seenArts}, <span class="num">{seenArts}</span> à fouiller{/if}</span>
+      · <span title="Grands vestiges posés sur la carte. Une navette de recherche les étudie : clic droit sur l'artefact. Chacun donne de l'avance à la recherche et 5 % de production au cœur.">artefacts étudiés <span class="num">{ct.relics}</span> sur {allArts}{#if seenArts}, <span class="num">{seenArts}</span> repérés à étudier{/if}</span>
     </div>
   </div>
 {/if}

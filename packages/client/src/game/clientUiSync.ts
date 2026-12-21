@@ -118,7 +118,7 @@ export function updateUi(c: GameClient): void {
   // (un nouvel objet seulement quand un compteur change : la barre ne se redessine pas pour rien)
   // (usines : relues au plus une fois par seconde, `refreshQuickFactories`)
   if (ui.me >= 0 && performance.now() - c.quickFactoriesAt > 1000) void refreshQuickFactories(c);
-  // Anciens : artefacts repérés (à ce joueur seul), une fois par seconde de jeu
+  // Anciens : artefacts de la carte et leur état pour ce joueur, une fois par seconde de jeu
   if (ui.race === RACE_LEGAT && ui.me >= 0 && (f.tick - artefactsTick >= 20 || f.tick < artefactsTick)) {
     artefactsTick = f.tick;
     void c.query<number[] | null>("artefacts", [ui.me]).then((r) => {
@@ -158,6 +158,9 @@ export function updateUi(c: GameClient): void {
   // unités des Anciens du joueur dans la sélection : combien volent, combien rasent le sol (boutons de mode)
   let modeFly = 0;
   let modeSkim = 0;
+  // navettes de recherche du joueur dans la sélection : en exploration automatique (bit 30), à la main
+  let autoOn = 0;
+  let autoOff = 0;
   c.selOwn.clear();
   for (let i = 0, o = f.unitOff; i < f.nUnits; i++, o += UNIT_WORDS) {
     const id = f.buf[o] >>> 0;
@@ -184,6 +187,10 @@ export function updateUi(c: GameClient): void {
     if (own === ui.me && hasModes(c.data!.units[k])) {
       if (modeFlies(c.data!.units[k], f.buf[o + 1] < 0)) modeFly++;
       else modeSkim++;
+    }
+    if (own === ui.me && c.data!.units[k].key === "l_navette") {
+      if ((f.buf[o + 1] >>> 30) & 1) autoOn++;
+      else autoOff++;
     }
     const lv = (f.buf[o + 1] >>> 24) & 7;
     lvls.set(k, Math.max(lvls.get(k) ?? 0, lv));
@@ -238,6 +245,7 @@ export function updateUi(c: GameClient): void {
   ui.selUnits = [...groups.entries()].map(([kind, ids]) => ({ kind, count: ids.length, ids, lvl: lvls.get(kind) ?? 0, hp: hps.get(kind) ?? 0, lvls: reps.get(kind) ?? [] })).sort((a, b) => a.kind - b.kind);
   if (ui.ramps.n !== ramps || ui.ramps.down !== rampsDown || ui.ramps.open !== rampsOpen) ui.ramps = { n: ramps, down: rampsDown, open: rampsOpen };
   if (ui.modes.fly !== modeFly || ui.modes.skim !== modeSkim) ui.modes = { fly: modeFly, skim: modeSkim };
+  if (ui.autoExplore.on !== autoOn || ui.autoExplore.off !== autoOff) ui.autoExplore = { on: autoOn, off: autoOff };
   ui.selBuilding = selB;
   ui.selBuildings = selBs;
   // unités d'un autre joueur (sans aucune des nôtres) : fiche de statistiques seulement

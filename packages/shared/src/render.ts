@@ -61,6 +61,9 @@ export const SMOKE_WORDS = 4;
 /** Mots d'une unité parasitée par un ichneumon (Souche) : référence, ticks restants | joueur de l'ichneumon << 16. */
 export const PARASITE_WORDS = 2;
 
+/** Anciens : mots par artefact de la liste `artefacts` du Worker (sim legataires/artefacts.rs, `words`) : case x et
+ * case y du centre, état (0 non repéré, 1 repéré, 2 étudié), étude en ‰, référence du bâtiment. */
+export const ARTEFACT_WORDS = 5;
 export const EV = {
   /** EXPLOSION : x, y, rayon, genre (bits 0-7) | puissance (bits 8 et suivants : dégâts ou points de vie détruits) */
   BEAM: 2, EXPLOSION: 3, UNIT_DIED: 4, BUILDING_DIED: 5, BUILT: 6, RESEARCH: 7, NUKE: 8, ELIMINATED: 9,

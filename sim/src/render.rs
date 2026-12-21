@@ -158,7 +158,8 @@ fn unit_words(w: &World, s: usize, out: &mut Vec<i32>) {
     // droïde roulant qui se déplie, transport qui se pose pour débarquer, Porte-faix qui s'agenouille pour charger,
     // débarquer ou au bouton de sa fiche (bit 29) ;
     // Reine qui s'enracine, qui se déracine ; ver-gouffre qui plonge, qui remonte ; Arche qui se déploie, qui se replie ;
-    // Cité des Anciens qui décolle (le sol tremble), qui se pose ;
+    // Cité des Anciens qui décolle (le sol tremble), qui se pose ; navette de recherche des Anciens en exploration
+    // automatique (bit 30 ; legataires/artefacts.rs) ;
     // bit 31 : chenillard attelé à une Arche (son timon est dessiné) ; Cité des Anciens qui plonge ou est immergée (elle
     // s'enfonce sous l'eau) ; autre unité des Anciens dans l'autre mode que son type (vaisseau qui rase le sol, unité au
     // sol qui vole ; legataires/modes.rs)
@@ -166,7 +167,7 @@ fn unit_words(w: &World, s: usize, out: &mut Vec<i32>) {
     let stealth = (crate::combat::cloaked(w, s) as i32) << 27
         | (crate::combat::radar_stealth(w, s) as i32) << 28
         | ((matches!(c.pack, crate::transhumants::PACK_DEPLOYING | crate::essaim::Q_ROOTING | crate::essaim::W_DIVING) || (is_roll_droid(w.units.kind[s]) && !c.deployed && c.timer > 0) || crate::units::kneeling(w, s) || ark == Some(crate::ancrage::ST_ANCHORING) || cite == crate::legataires::PH_LIFTING) as i32) << 29
-        | ((matches!(c.pack, crate::transhumants::PACK_FOLDING | crate::essaim::Q_UPROOTING | crate::essaim::W_RISING) || ark == Some(crate::ancrage::ST_LIFTING) || cite == crate::legataires::PH_LANDING) as i32) << 30
+        | ((matches!(c.pack, crate::transhumants::PACK_FOLDING | crate::essaim::Q_UPROOTING | crate::essaim::W_RISING) || ark == Some(crate::ancrage::ST_LIFTING) || cite == crate::legataires::PH_LANDING || (w.units.kind[s] == U_L_NAVETTE && c.auto != 0)) as i32) << 30
         | ((crate::convoi::towed_by(w, s).is_some() || matches!(cite, crate::legataires::pouvoirs::PH_DIVING | crate::legataires::pouvoirs::PH_IMMERSED) || c.flip) as i32) << 31;
     let aux = match c.orders.first() {
         Some(o) => {
@@ -176,7 +177,7 @@ fn unit_words(w: &World, s: usize, out: &mut Vec<i32>) {
                     let (bw, bh) = crate::buildings::dims(kind, dir);
                     (x * TILE + bw * TILE / 2, y * TILE + bh * TILE / 2)
                 }
-                Order::Attack { target } | Order::Assist { target } | Order::Reclaim { target } | Order::Load { target } | Order::Enter { target } | Order::Collect { target } | Order::Pickup { target } | Order::Tame { target } | Order::Sacrifice { target } | Order::Haul { site: target, .. } | Order::Jump { beacon: target } | Order::Tow { ark: target } => {
+                Order::Attack { target } | Order::Assist { target } | Order::Reclaim { target } | Order::Load { target } | Order::Enter { target } | Order::Collect { target } | Order::Pickup { target } | Order::Tame { target } | Order::Sacrifice { target } | Order::Haul { site: target, .. } | Order::Jump { beacon: target } | Order::Tow { ark: target } | Order::Study { target } => {
                     w.ref_pos(target).unwrap_or((w.units.x[s], w.units.y[s]))
                 }
                 Order::Face { .. } => (w.units.x[s], w.units.y[s]),
@@ -1221,7 +1222,7 @@ fn order_point(w: &World, s: usize, o: &Order) -> Option<(i32, i32)> {
             let (bw, bh) = crate::buildings::dims(kind, dir);
             Some((x * TILE + bw * TILE / 2, y * TILE + bh * TILE / 2))
         }
-        Order::Attack { target } | Order::Assist { target } | Order::Reclaim { target } | Order::Load { target } | Order::Enter { target } | Order::Collect { target } | Order::Pickup { target } | Order::Tame { target } | Order::Sacrifice { target } | Order::Haul { site: target, .. } | Order::Tow { ark: target } => w.ref_pos(target),
+        Order::Attack { target } | Order::Assist { target } | Order::Reclaim { target } | Order::Load { target } | Order::Enter { target } | Order::Collect { target } | Order::Pickup { target } | Order::Tame { target } | Order::Sacrifice { target } | Order::Haul { site: target, .. } | Order::Tow { ark: target } | Order::Study { target } => w.ref_pos(target),
         Order::Jump { beacon } => w.ref_pos(beacon),
         Order::Face { .. } => None,
         Order::Gather => crate::chariots::gather_point(w, s),

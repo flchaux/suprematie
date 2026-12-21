@@ -31,7 +31,7 @@ export interface CiteInfo {
   dem: number[];
   /** avance de recherche (E), gagnée par les artefacts */
   bank: number;
-  /** artefacts trouvés */
+  /** artefacts étudiés */
   relics: number;
   /** rayon du lien (cases) */
   lien: number;

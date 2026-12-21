@@ -28,6 +28,8 @@ import { ANG, ORDER_TAME, TAME_SHOW, TILE, UP, ZAXIS, tmpC, tmpM, tmpM2, tmpM3, 
 
 /** code de l'ordre de récolte du commandant (Order::Harvest), dans le mot aux des unités */
 const ORDER_HARVEST = 16;
+/** Code de l'ordre « Étudier » d'une navette de recherche des Anciens (sim world.rs, Order::Study). */
+const ORDER_STUDY = 30;
 /** Enfoncement d'un fouisseur enterré (part de sa hauteur). */
 const BURIED_DEPTH = 0.43;
 /** Ver-gouffre : durées de la plongée et de la remontée (ticks, comme WORM_DIVE et WORM_RISE de la simulation) ;
@@ -195,7 +197,8 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       bob = hoverBob(simT, id, st.fly);
     }
     // chenillard des Transhumants : déploiement (15 s) ou repli (10 s) ; stabilisateurs sortis de 0 à 1
-    const packing = (buf[o + 1] >>> 29) & 1 ? 1 : (buf[o + 1] >>> 30) & 1 ? 2 : 0;
+    // (navette de recherche des Anciens : le bit 30 dit son exploration automatique, sans animation)
+    const packing = def.key === "l_navette" ? 0 : (buf[o + 1] >>> 29) & 1 ? 1 : (buf[o + 1] >>> 30) & 1 ? 2 : 0;
     if (packing !== (st.pack ?? 0)) {
       st.pack = packing;
       st.packTick = f.tick;
@@ -652,7 +655,10 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       const aux = buf[o + 8];
       const tx = (aux & 0xfff) + 0.5;
       const tz = ((aux >> 12) & 0xfff) + 0.5;
-      if (aux >>> 24 === ORDER_HARVEST) {
+      if (aux >>> 24 === ORDER_STUDY) {
+        // navette de recherche des Anciens : faisceau d'étude sur l'artefact (render/studyBeam.ts)
+        e.studyBeams.add(x, y, z, tx, groundHeight(e.map, tx, tz), tz, simT, id % 17);
+      } else if (aux >>> 24 === ORDER_HARVEST) {
         // récolte du commandant : rayon d'extraction orangé vers le gisement, fonderie dorsale allumée
         if (Math.random() < 0.35) e.addBeam(new THREE.Vector3(x, y + 0.5, z), new THREE.Vector3(tx + (Math.random() - 0.5) * 1.4, groundHeight(e.map, tx, tz) + 0.1, tz + (Math.random() - 0.5) * 1.4), 0xff8a2a, 0.14);
         // bouche du four (modèle : 0, 1,32, -0,78) et cheminées du sac dorsal (2,7, -0,66), vers l'arrière

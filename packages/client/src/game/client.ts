@@ -345,6 +345,7 @@ export class GameClient {
   arkBoost(): void { Orders.arkBoost(this); }
   recallSelected(): void { Orders.recallSelected(this); }
   unitModeSelected(fly: boolean): void { Orders.unitModeSelected(this, fly); }
+  autoExploreSelected(on: boolean): void { Orders.autoExploreSelected(this, on); }
   arkAnchor(anchor: boolean): void { Orders.arkAnchor(this, anchor); }
   citeOrder(action: number, args: number[] = []): void { Orders.citeOrder(this, action, args); }
   arkQueue(kind: number, delta: number): void { Orders.arkQueue(this, kind, delta); }

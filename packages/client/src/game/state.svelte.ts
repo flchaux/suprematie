@@ -89,7 +89,7 @@ export const ui = $state({
   eauDry: 0,
   /** Anciens : plafond de masse, plafond d'énergie, débit de la Cité (E/s), revenu du cœur (E/s) */
   legat: [0, 0, 0, 0] as [number, number, number, number],
-  /** Anciens : artefacts repérés ou trouvés ([x, y, état, fouille ‰] par artefact) */
+  /** Anciens : artefacts de la carte, avec leur état pour ce joueur ([x, y, état, étude ‰, référence] par artefact) */
   artefacts: [] as number[],
   players: [] as { name: string; alive: boolean; team: number; units: number; kills: number; losses: number; bot: boolean; power: number }[],
   // sélection
@@ -106,6 +106,8 @@ export const ui = $state({
   /** Anciens : unités du joueur dans la sélection qui volent, qui rasent le sol ou roulent (boutons de mode ;
    * render/unitMode.ts) */
   modes: { fly: 0, skim: 0 },
+  /** Anciens : navettes de recherche du joueur sélectionnées, en exploration automatique (`on`) ou non */
+  autoExplore: { on: 0, off: 0 },
   /** gisement sélectionné (clic sur un gisement libre ou exploité) */
   selDeposit: null as null | { kind: number; x: number; y: number; purity: number },
   /** puits d'hydrocarbure sélectionné : réserve restante et débit, en ‰ (sim puits.rs ; requête `wells`) */

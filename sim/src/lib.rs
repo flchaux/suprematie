@@ -978,6 +978,8 @@ mod legataires_flotte_tests;
 #[cfg(test)]
 mod legataires_modes_tests;
 #[cfg(test)]
+mod legataires_artefacts_tests;
+#[cfg(test)]
 mod camp_tests;
 #[cfg(test)]
 mod transfert_tests;

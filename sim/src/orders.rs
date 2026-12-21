@@ -113,6 +113,11 @@ pub const O_CITE: i32 = 96;
 pub const O_L_RECALL: i32 = 97;
 /// Anciens : mode des unités : [1 voler ou 0 raser le sol, n, unités…] (legataires::modes::set).
 pub const O_L_MODE: i32 = 98;
+/// Anciens : étudier un artefact : [file (bit 0), artefact (référence du bâtiment), n, navettes…] (legataires/artefacts.rs).
+pub const O_L_STUDY: i32 = 99;
+/// Anciens : exploration automatique des navettes : [1 marche ou 0 arrêt, n, navettes…] ; demande la recherche
+/// Exploration automatique (legataires/artefacts.rs).
+pub const O_L_AUTO: i32 = 100;
 /// Déplacer des constructions prévues (fantômes, pas encore commencées) : [dx, dy (cases), n, puis n fois type, x,
 /// y (cases), direction (octet de pose)] (voir plans::move_plans ; un plan dont la nouvelle place n'est pas
 /// posable reste où il est).
@@ -270,6 +275,8 @@ fn researched_or_current(pl: &crate::world::Player) -> crate::world::Techs {
 }
 
 pub(crate) fn give(w: &mut World, s: usize, queue: bool, o: Order) {
+    // un ordre du joueur arrête l'exploration automatique de la navette (legataires/artefacts.rs)
+    w.units.cold[s].auto = crate::legataires::artefacts::AUTO_OFF;
     if !queue {
         clear_orders(w, s);
     }
@@ -440,6 +447,7 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
         O_STOP => {
             for id in units_list(&mut c) {
                 if let Some(s) = own_unit(w, p, id) {
+                    w.units.cold[s].auto = crate::legataires::artefacts::AUTO_OFF;
                     clear_orders(w, s);
                     w.units.cold[s].wtarget = [NONE; 2];
                 }
@@ -1073,6 +1081,36 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             for id in units_list(&mut c) {
                 if let Some(s) = own_unit(w, p, id) {
                     crate::legataires::flotte::recall(w, s);
+                }
+            }
+        }
+        O_L_STUDY => {
+            let q = c.next() & 1 != 0;
+            let target = c.next() as u32;
+            if crate::legataires::artefacts::studiable(w, p, target).is_none() {
+                return;
+            }
+            for id in units_list(&mut c) {
+                if let Some(s) = own_unit(w, p, id).filter(|&s| w.units.kind[s] == U_L_NAVETTE) {
+                    give(w, s, q, Order::Study { target });
+                }
+            }
+        }
+        O_L_AUTO => {
+            let on = c.next() == 1;
+            if on && !w.players[p as usize].has_tech(T_L_EXPLORATION) {
+                return;
+            }
+            for id in units_list(&mut c) {
+                if let Some(s) = own_unit(w, p, id).filter(|&s| w.units.kind[s] == U_L_NAVETTE) {
+                    if on {
+                        if w.units.cold[s].auto == crate::legataires::artefacts::AUTO_OFF {
+                            clear_orders(w, s);
+                            w.units.cold[s].auto = crate::legataires::artefacts::AUTO_ON;
+                        }
+                    } else {
+                        w.units.cold[s].auto = crate::legataires::artefacts::AUTO_OFF;
+                    }
                 }
             }
         }

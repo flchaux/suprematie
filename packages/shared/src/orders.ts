@@ -90,6 +90,8 @@ export const O = {
   L_RECALL: 97,
   /** Anciens : mode des unités (sim/src/legataires/modes.rs, `set`) : [1 voler ou 0 raser le sol, n, unités…] */
   L_MODE: 98,
+  L_STUDY: 99,
+  L_AUTO: 100,
   /** déplacer des constructions prévues (fantômes) : [dx, dy (cases), n, puis type, x, y, direction (octet de pose) par plan] */
   MOVE_PLANS: 79,
   /** commandant, ingénieurs : demande de ravitaillement, quantité d'un objet à garder dans la soute (0 : retirer) : [objet, quantité, n, unités…] */
@@ -354,6 +356,14 @@ export function recall(ships: number[]): Cmd {
 /** Anciens : les unités `ids` volent (`fly`) ou rasent le sol. */
 export function unitMode(fly: boolean, ids: number[]): Cmd {
   return [O.L_MODE, fly ? 1 : 0, ids.length, ...ids.map((x) => x | 0)];
+}
+/** Anciens : les navettes `ids` étudient l'artefact `art` (référence du bâtiment). */
+export function study(ids: number[], art: number, queue = false): Cmd {
+  return target(O.L_STUDY, ids, art, queue);
+}
+/** Anciens : exploration automatique des navettes `ids` en marche (`on`) ou arrêtée. */
+export function autoExplore(on: boolean, ids: number[]): Cmd {
+  return [O.L_AUTO, on ? 1 : 0, ids.length, ...ids.map((x) => x | 0)];
 }
 /** File de l'atelier embarqué : `delta` unités de plus (ou de moins). */
 export function arkQueue(ark: number, kind: number, delta: number): Cmd {

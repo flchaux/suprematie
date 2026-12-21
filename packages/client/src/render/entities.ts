@@ -33,6 +33,7 @@ import { groundHeight, HSCALE, type MapData } from "./terrain.ts";
 import { buildingYaw, exitPaths, exitTime, pathIndex, pathLength, unitYaw, worldPath, type Boarding, type Door, type Emerging } from "./sorties.ts";
 import { Effects } from "./effects.ts";
 import { Marks } from "./marks.ts";
+import { StudyBeams } from "./studyBeam.ts";
 import { TILE, sendInstances, sendRange, tmpQ, type FrameCtx } from "./entities/common.ts";
 import { KindMesh, type Built } from "./entities/kindMesh.ts";
 import { drawUnits, drawGhosts, drawHusks, drawBoarding } from "./entities/units.ts";
@@ -93,6 +94,8 @@ export class Entities {
   reactiveWallSeg: KindMesh | null = null;
   /** Souche : tronçon de racine, du centre de la case vers un voisin relié (comme les pans de mur) */
   rootSeg: KindMesh | null = null;
+  /** faisceaux d'étude des navettes de recherche des Anciens */
+  studyBeams = new StudyBeams();
   /** Souche : pan de ronce entre deux ronces voisines du même camp */
   brambleSeg: KindMesh | null = null;
   /** raccord d'un tuyau de gaz vers un voisin du même réseau (à l'échelle du tuyau) */
@@ -524,6 +527,7 @@ export class Entities {
     this.beams = new THREE.LineSegments(bg, new THREE.LineBasicNodeMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     this.beams.frustumCulled = false;
     this.group.add(this.beams);
+    this.group.add(this.studyBeams.group);
     this.group.add(this.ghostGroup);
   }
 
@@ -810,7 +814,9 @@ export class Entities {
       gates: this.openGates,
     };
     this.nSteps = 0;
+    this.studyBeams.begin();
     drawUnits(this, ctx);
+    this.studyBeams.end();
     this.marks.update(this, ctx);
     drawGhosts(this, ctx);
     drawBoarding(this, ctx);

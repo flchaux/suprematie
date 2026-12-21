@@ -822,7 +822,7 @@ pub const T_LOGISTICS3: u8 = 31;
 /// Forage profond I (les quatre suivants à la suite, voir gisements.rs)
 pub const T_DEEP_MINING1: u8 = 134;
 
-pub const TECHS: [TechDef; 176] = [
+pub const TECHS: [TechDef; 177] = [
     t!("none", "Base", 0, 0, 0, [], ""),
     t!("automation", "Automatisation", 1, 10, 5, [], "Bras long, rail et gare, répartiteur ; améliorations : extracteur, générateur et dépôt"),
     t!("land_prod", "Production terrestre", 1, 15, 5, [], "Usine terrestre, drone ingénieur, robot de ligne, moto-glisseur, char léger"),
@@ -1018,6 +1018,7 @@ pub const TECHS: [TechDef; 176] = [
     t!("l_absorption", "Bulle absorbante", 4, 5000, 0, [T_L_BULLE], "La bulle de la Cité rend en énergie le quart des dégâts des armes d'énergie qu'elle arrête", race: RACE_LEGAT),
     t!("l_stase", "Champ de ralentissement", 5, 12000, 0, [T_L_BULLE], "Les unités ennemies au sol sous la bulle de la Cité avancent deux fois moins vite, tant que le poste Bouclier est servi", race: RACE_LEGAT),
     t!("l_rappel", "Rappel des vaisseaux", 3, 2000, 0, [T_L_LAMES], "Les vaisseaux choisis reviennent d'un coup auprès de la Cité, d'où qu'ils soient. Chacun coûte en énergie le dixième de ses points de vie", race: RACE_LEGAT),
+    t!("l_exploration", "Exploration automatique", 2, 800, 0, [T_L_COLLECTE], "La navette de recherche peut partir seule étudier les artefacts de la carte, et se replier vers la Cité quand on l'attaque", race: RACE_LEGAT),
 ];
 /// Chimères (palier 6, après Métamorphose et Mémoire du sang) : fusion d'organismes vétérans (voir chimere.rs).
 pub const T_S_CHIMERAS: u8 = 149;
@@ -1050,6 +1051,7 @@ pub const T_L_AMIRAL: u8 = 172;
 pub const T_L_ABSORPTION: u8 = 173;
 pub const T_L_STASE: u8 = 174;
 pub const T_L_RAPPEL: u8 = 175;
+pub const T_L_EXPLORATION: u8 = 176;
 /// Drone des Anciens (legataires/munitions.rs).
 pub const W_DRONE: usize = 177;
 /// Transhumants : Champs de mines (chariot mineur) et Balises sismiques (le pisteur les plante ; voir guerilla.rs).
@@ -1482,6 +1484,13 @@ pub const B_CITE_DOCK: u16 = 100;
 /// Plateforme d'anneaux des Anciens, posée par l'Arpenteur (legataires/pouvoirs.rs).
 pub const B_L_ANNEAUX: u16 = 101;
 pub const B_L_FORGE: u16 = 102;
+/// Artefacts des Anciens, grands vestiges de la carte : du premier au dernier type (legataires/artefacts.rs).
+pub const B_ART_FIRST: u16 = 103;
+pub const B_ART_LAST: u16 = 113;
+/// Type d'artefact des Anciens ?
+pub const fn is_artefact(kind: u16) -> bool {
+    kind >= B_ART_FIRST && kind <= B_ART_LAST
+}
 /// Recherche « Artillerie fixe » (palier 4) : elle ouvre aussi le mur et le portail réactifs.
 pub const T_FIXED_ARTILLERY: u8 = 23;
 /// Mur ou portail réactif : part (%) des dégâts d'un tir direct reçu qui revient à l'unité qui a tiré.
@@ -1504,7 +1513,7 @@ pub fn is_reactive_wall(kind: u16) -> bool {
 /// Station de réparation : rayon (cases) ; elle rend 1 % des points de vie par seconde (sans cumul entre stations).
 pub const REPAIR_RANGE: i32 = 10;
 
-pub const BUILDINGS: [BuildingDef; 103] = [
+pub const BUILDINGS: [BuildingDef; 114] = [
     BuildingDef { key: "extractor", name: "Extracteur", size: (2, 2), hp: 800, power_use: 90, cost: &[(IRON_PLATE, 10), (COPPER_PLATE, 5)], build: 4, class: BClass::Extractor, deposit: 255, ..BD },
     BuildingDef { key: "belt1", name: "Tapis roulant", hp: 60, cost: &[(IRON_PLATE, 1)], build: 1, power_use: 1, class: BClass::Belt, speed: 24, passable: true, vision: 0, ..BD },
     BuildingDef { key: "belt2", name: "Tapis rapide", hp: 80, cost: &[(IRON_PLATE, 1), (GEAR, 1)], build: 1, tech: 8, power_use: 2, class: BClass::Belt, speed: 48, passable: true, vision: 0, ..BD },
@@ -1640,7 +1649,19 @@ pub const BUILDINGS: [BuildingDef; 103] = [
     BuildingDef { key: "cite_dock", name: "Aire de pose de la Cité", size: (6, 6), hp: 12000, build: 1, class: BClass::Factory, factory: FactoryKind::Air, vision: 30, race: RACE_LEGAT, ..BD },
     BuildingDef { key: "l_anneaux", name: "Anneaux", size: (2, 2), hp: 1500, build: 1, tech: T_L_ANNEAUX, class: BClass::Transfer, passable: true, vision: 10, race: RACE_LEGAT, ..BD },
     // Anciens : forge à drones, posée par la Cité dans son lien (legataires/munitions.rs)
-    BuildingDef { key: "l_forge", name: "Forge à drones", size: (2, 2), hp: 2000, build: 1, tech: T_L_AIGUILLES, vision: 10, race: RACE_LEGAT, ..BD },
+    BuildingDef { key: "l_forge", name: "Forge à drones", size: (2, 2), hp: 2000, build: 1, tech: T_L_AIGUILLES, vision: 10, race: RACE_LEGAT, ..BD },    // artefacts : grands vestiges posés par la carte quand un joueur des Anciens est dans la partie, indestructibles,
+    // à la faune ; seuls les Anciens les étudient (legataires/artefacts.rs)
+    BuildingDef { key: "art_porte", name: "Anneau de pierre à runes", size: (6, 4), hp: 1_000_000, class: BClass::Ruin, vision: 0, ..BD },
+    BuildingDef { key: "art_ruche", name: "Épave de vaisseau organique", size: (12, 7), hp: 1_000_000, class: BClass::Ruin, vision: 0, ..BD },
+    BuildingDef { key: "art_pyramide", name: "Pyramide d'atterrissage", size: (8, 8), hp: 1_000_000, class: BClass::Ruin, vision: 0, ..BD },
+    BuildingDef { key: "art_station", name: "Station sphérique écrasée", size: (8, 8), hp: 1_000_000, class: BClass::Ruin, vision: 0, ..BD },
+    BuildingDef { key: "art_croiseur", name: "Épave de croiseur en flèche", size: (12, 5), hp: 1_000_000, class: BClass::Ruin, vision: 0, ..BD },
+    BuildingDef { key: "art_marcheur", name: "Marcheur géant renversé", size: (10, 4), hp: 1_000_000, class: BClass::Ruin, vision: 0, ..BD },
+    BuildingDef { key: "art_chasseur", name: "Chasseur écrasé", size: (5, 5), hp: 1_000_000, class: BClass::Ruin, vision: 0, ..BD },
+    BuildingDef { key: "art_robot", name: "Carcasse de robot chromé", size: (10, 4), hp: 1_000_000, class: BClass::Ruin, vision: 0, ..BD },
+    BuildingDef { key: "art_ver", name: "Squelette de ver géant", size: (12, 5), hp: 1_000_000, class: BClass::Ruin, vision: 0, ..BD },
+    BuildingDef { key: "art_epave", name: "Coque biomécanique et son nid", size: (10, 8), hp: 1_000_000, class: BClass::Ruin, vision: 0, ..BD },
+    BuildingDef { key: "art_tuyau", name: "Cube flottant sur sa colonne", size: (4, 4), hp: 1_000_000, class: BClass::Ruin, vision: 0, ..BD },
 ];
 
 /// Rayon d'action d'une base de robots (cases) et nombre de robots par base.
