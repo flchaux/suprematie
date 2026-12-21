@@ -1787,13 +1787,13 @@ pub fn can_load(w: &World, carrier: usize, t: usize) -> bool {
     let cap = carry_of(w.units.kind[carrier]);
     let tk = w.units.kind[t];
     let td = udef(tk);
-    if cap == 0 || w.units.cold[carrier].cargo.len() >= cap || w.units.owner[carrier] != w.units.owner[t] || w.units.cold[t].carried_by != NONE {
+    if cap == 0 || w.units.cold[carrier].cargo.len() >= cap || w.units.owner[carrier] != w.units.owner[t] {
         return false;
     }
     // Cité des Anciens : les petites unités, au sol ou volantes (chasseurs, vaisseaux d'attaque), jamais un
     // commandant, une autre Cité ni un bâtiment de dalle
     if crate::legataires::is_cite(w.units.kind[carrier]) {
-        return td.radius <= crate::legataires::CITE_CARRY_R && !td.commander && td.tier != 6 && tk != U_L_DALLE && !crate::metamorphose::is_chrysalis(tk) && !crate::trains::is_rail_car(tk) && !crate::ponte::is_egg(tk);
+        return w.units.cold[t].carried_by == NONE && td.radius <= crate::legataires::CITE_CARRY_R && !td.commander && td.tier != 6 && tk != U_L_DALLE && !crate::metamorphose::is_chrysalis(tk) && !crate::trains::is_rail_car(tk) && !crate::ponte::is_egg(tk);
     }
     // le transport lourd emporte aussi les unités lourdes (marcheurs, artillerie lourde), jamais les expérimentales
     let max_r = if w.units.kind[carrier] == U_HEAVY_TRANSPORT { 520 } else { 300 };
