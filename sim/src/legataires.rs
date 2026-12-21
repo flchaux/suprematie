@@ -97,8 +97,11 @@ pub const EV_CITE_FORCED_LAND: i32 = 131;
 const DALLE_HP: i32 = 125;
 const DALLE_MASSE: i32 = 250;
 const HANGAR_PCT: u32 = 25;
-pub const DEF_R: i32 = 1;
 pub const DEF_HP: i32 = 1500;
+/// Rayon de la bulle de la Cité par niveau (cases) : le niveau 1 couvre le premier rang de dalles, le 2 deux rangs,
+/// le 3 les trois (dalles à 5,7 et 7,6 cases du centre au premier rang, 9,5 et 11,3 au deuxième, 13,1 et 14,8 au
+/// troisième ; batiments::SLAB_POS). Les évolutions de défense donnent les niveaux 2 et 3 (`M_CITE_BULLE1`, `2`).
+pub const BUBBLE_R: [i32; 3] = [9, 12, 16];
 pub const SAVOIR_E: i32 = 5;
 pub const SAVOIR_CAP: i32 = 1000;
 
@@ -159,8 +162,10 @@ pub struct Cite {
     pub job_slot: u8,
     pub job_kind: u8,
     pub job_work: u16,
+    /// bâtiment-cible de chaque dalle (unité `U_L_DALLE`, NONE : aucun ; batiments::units_tick)
+    pub slab_units: Vec<u32>,
 }
-crate::ser_struct!(Cite { unit, dock, bx, by; since 45: phase, timer; since 46: cursors, mode, fire_cut, prod_cut, got, dem, bank, relics, grow, placed, arts, surge_cd, surge_left, veil, drones, sat_x, sat_y, sat_left, sat_cd, strike_cd; since 47: drone_work, drone_hold; since 48: amiral; since 49: slots, job_slot, job_kind, job_work });
+crate::ser_struct!(Cite { unit, dock, bx, by; since 45: phase, timer; since 46: cursors, mode, fire_cut, prod_cut, got, dem, bank, relics, grow, placed, arts, surge_cd, surge_left, veil, drones, sat_x, sat_y, sat_left, sat_cd, strike_cd; since 47: drone_work, drone_hold; since 48: amiral; since 49: slots, job_slot, job_kind, job_work; since 53: slab_units });
 
 /// Joueur de la race.
 #[inline]
@@ -285,8 +290,20 @@ pub fn shield(w: &World, s: usize, base: (i32, i32)) -> (i32, i32) {
     let hp = base.1 + DEF_HP * d;
     // (Bulle dense : +50 %)
     let hp = if w.players[w.units.owner[s] as usize].has_tech(T_L_BULLE) { hp * 3 / 2 } else { hp };
-    // (sous voile : la moitié)
-    (base.0 + DEF_R * d, pouvoirs::veil_hp(w, s, hp))
+    // (sous voile : la moitié ; le rayon est celui du niveau, les tourelles de défense ne l'élargissent pas)
+    (base.0, pouvoirs::veil_hp(w, s, hp))
+}
+
+/// Niveau de la bulle de la Cité `s` (1 à 3) : 1 d'origine, puis un par évolution de défense.
+pub fn bubble_level(w: &World, s: usize) -> i32 {
+    let mods = w.units.cold[s].mods;
+    if crate::ameliorations::has(mods, crate::ameliorations::M_CITE_BULLE2) {
+        3
+    } else if crate::ameliorations::has(mods, crate::ameliorations::M_CITE_BULLE1) {
+        2
+    } else {
+        1
+    }
 }
 
 /// Vitesse de fabrication des hangars du joueur `p` (%) : +25 % par dalle de hangars.
@@ -611,6 +628,7 @@ pub fn update(w: &mut World) {
             if let Some(b) = w.building(w.cites[k].dock.0) {
                 buildings::remove_building(w, b, false);
             }
+            batiments::units_gone(w, k);
             w.cites.remove(k);
             continue;
         };
@@ -624,6 +642,7 @@ pub fn update(w: &mut World) {
         pouvoirs::tick(w, k, s);
         munitions::tick(w, k, s);
         batiments::tick(w, k, s);
+        batiments::units_tick(w, k, s);
         orbite::tick(w, k);
         if w.tick.is_multiple_of(20) {
             flotte::second(w, k, s);
@@ -657,6 +676,7 @@ pub fn hash_into(w: &World, h: &mut crate::ser::Hasher) {
         h.add(c.sat_left as u64 | (c.sat_cd as u64) << 16 | (c.strike_cd as u64) << 32);
         h.add(c.drone_work as u64 | (c.drone_hold as u64) << 16 | (c.amiral as u64) << 24);
         h.add(c.slots.iter().fold(c.slots.len() as u64, |a, &v| a.rotate_left(2) ^ v as u64) ^ (c.job_slot as u64) << 40 ^ (c.job_kind as u64) << 48 ^ (c.job_work as u64) << 52);
+        h.add(c.slab_units.iter().fold(c.slab_units.len() as u64, |a, &v| a.rotate_left(5) ^ v as u64));
         for a in &c.arts {
             h.add(a.x as u32 as u64 | (a.y as u32 as u64) << 24 | (a.state as u64) << 48 | (a.dig as u64) << 50);
         }
@@ -679,7 +699,7 @@ pub fn info(w: &World, s: usize) -> String {
     let list = |v: &[i32]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",");
     let cur = energie::cursors(&c).map(|x| x as i32);
     format!(
-        "{{\"masse\":{},\"energie\":{},\"capMasse\":{},\"capEnergie\":{},\"core\":{},\"landed\":{},\"phase\":{},\"left\":{},\"flyE\":{},\"stage\":{},\"debit\":{},\"cursors\":[{}],\"mode\":{},\"got\":[{}],\"dem\":[{}],\"bank\":{},\"relics\":{},\"lien\":{},\"labs\":{},\"grow\":{},\"stages\":{},\"surgeCd\":{},\"surgeLeft\":{},\"veil\":{},\"drones\":{},\"droneCap\":{},\"droneWork\":{},\"droneRate\":{},\"droneHold\":{},\"forges\":{},\"water\":{},\"revealed\":{},\"satCd\":{},\"satLeft\":{},\"strikeCd\":{},\"slots\":[{}],\"jobSlot\":{},\"jobKind\":{},\"jobWork\":{},\"jobTicks\":{},\"dock\":{}}}",
+        "{{\"masse\":{},\"energie\":{},\"capMasse\":{},\"capEnergie\":{},\"core\":{},\"landed\":{},\"phase\":{},\"left\":{},\"flyE\":{},\"stage\":{},\"debit\":{},\"cursors\":[{}],\"mode\":{},\"got\":[{}],\"dem\":[{}],\"bank\":{},\"relics\":{},\"lien\":{},\"labs\":{},\"grow\":{},\"stages\":{},\"surgeCd\":{},\"surgeLeft\":{},\"veil\":{},\"drones\":{},\"droneCap\":{},\"droneWork\":{},\"droneRate\":{},\"droneHold\":{},\"forges\":{},\"water\":{},\"revealed\":{},\"satCd\":{},\"satLeft\":{},\"strikeCd\":{},\"slots\":[{}],\"jobSlot\":{},\"jobKind\":{},\"jobWork\":{},\"jobTicks\":{},\"dock\":{},\"slotHp\":[{}],\"slotMax\":{},\"slotCover\":[{}],\"bubbleLevel\":{},\"bubbleR\":{},\"bubbleHp\":{},\"bubbleMax\":{}}}",
         pl.purse[MASSE as usize],
         pl.purse[ENERGIE as usize],
         cap(w, p, MASSE),
@@ -721,7 +741,16 @@ pub fn info(w: &World, s: usize) -> String {
         c.job_work,
         if c.job_kind > 0 { batiments::ticks(w, p, c.job_kind) } else { 0 },
         // aire de pose de la Cité posée, qui fabrique ses unités (référence de bâtiment ; -1 en vol) : la fiche de la Cité commande leur file
-        w.building(c.dock.0).map_or(-1, |_| c.dock.0 as i64)
+        w.building(c.dock.0).map_or(-1, |_| c.dock.0 as i64),
+        // bâtiments-cibles des dalles : points de vie (-1 : aucun), maximum ; dalles sous la bulle (1)
+        (0..c.slots.len()).map(|j| batiments::slab_unit(w, s, j).map_or(-1, |u| w.units.hp[u]).to_string()).collect::<Vec<_>>().join(","),
+        udef(U_L_DALLE).hp,
+        (0..c.slots.len()).map(|j| (batiments::covered(w, s, j) as i32).to_string()).collect::<Vec<_>>().join(","),
+        bubble_level(w, s),
+        crate::ameliorations::unit_shield(w, s).0,
+        // points de la bulle (0 percée) et maximum
+        if w.units.cold[s].shield_down > 0 { 0 } else { w.units.cold[s].shield },
+        crate::ameliorations::unit_shield(w, s).1
     )
 }
 

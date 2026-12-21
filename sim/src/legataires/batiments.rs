@@ -18,6 +18,12 @@
 //! - dock amiral (recherche Vaisseau amiral, un seul) : les hangars peuvent fabriquer le vaisseau amiral.
 //!
 //! La dalle seule donne ses points de vie, sa réserve de masse et deux cases de lien.
+//!
+//! Cible (21 décembre 2026) : chaque bâtiment fini est aussi une unité à part (`U_L_DALLE`, liste `Cite::slab_units`),
+//! posée sur sa dalle, que l'ennemi vise et détruit comme une autre. Elle suit la Cité (place tournée avec elle, en
+//! vol avec elle), ne bouge ni ne tire, et se répare dans le lien. Détruite, la dalle redevient vide (le bâtiment est
+//! perdu, rien n'est rendu) ; démolie ou la Cité morte, elle disparaît sans mort. La bulle de la Cité la protège quand
+//! elle est dans son rayon (niveau de la bulle : un rang de dalles par niveau, `BUBBLE_R`).
 
 use super::*;
 
@@ -61,6 +67,20 @@ pub const REACTEUR_E: i32 = 12;
 pub const SILO_MASSE: i32 = 750;
 pub const SILO_PCT: u32 = 10;
 pub const FLAK_AA: usize = 2;
+/// Bâtiment de dalle détruit : [joueur, x, y, bâtiment].
+pub const EV_CITE_SLOT_LOST: i32 = 133;
+
+/// Centre de chaque dalle (stades 1 à 36) dans le repère de la Cité, en sous-unités (x à droite, z vers l'avant) :
+/// la place que le modèle lui donne (`extPlace` d'assets/models/legataires.ts) à la taille de la Cité en jeu (2,484 cases
+/// par unité du modèle). Contrôlé par packages/client/test/citeSlabs.test.ts.
+pub const SLAB_POS: [(i32, i32); 36] = [
+    (727, 1260), (-727, -1260), (1455, 0), (-1455, 0), (727, -1260), (-727, 1260),
+    (1222, 2116), (-1222, -2116), (2443, 0), (-2443, 0), (1222, -2116), (-1222, 2116),
+    (1672, 2896), (-1672, -2896), (3344, 0), (-3344, 0), (1672, -2896), (-1672, 2896),
+    (0, 1949), (0, -1949), (1688, 974), (-1688, -974), (1688, -974), (-1688, 974),
+    (0, 2893), (0, -2893), (2506, 1447), (-2506, -1447), (2506, -1447), (-2506, 1447),
+    (0, 3794), (0, -3794), (3286, 1897), (-3286, -1897), (3286, -1897), (-3286, 1897),
+];
 
 /// Prix du bâtiment `kind` (1 à KINDS).
 pub fn cost(kind: u8) -> &'static [(u8, u16)] {
@@ -203,10 +223,109 @@ fn raze(w: &mut World, k: usize, s: usize, slot: i32) {
     for &(it, n) in cost(kind) {
         refund(w, p, it, n as i32 / div);
     }
-    // (moins de défense : la bulle ne garde pas plus que son nouveau maximum)
+    cap_shield(w, s);
+}
+
+/// Moins de défense : la bulle de la Cité `s` ne garde pas plus que son nouveau maximum.
+fn cap_shield(w: &mut World, s: usize) {
     let max = crate::ameliorations::unit_shield(w, s).1;
     let c = &mut w.units.cold[s];
     c.shield = c.shield.min(max);
+}
+
+/// Place (sous-unités) du bâtiment de la dalle `slot` (de 0) de la Cité `s` : son décalage tourné comme la Cité (le
+/// rendu tourne le modèle de π/2 − orientation), dans la carte.
+pub fn slab_pos(w: &World, s: usize, slot: usize) -> (i32, i32) {
+    let (lx, lz) = SLAB_POS[slot.min(SLAB_POS.len() - 1)];
+    let f = w.units.facing[s];
+    let (sn, cs, one) = (w.trig.sin(f) as i64, w.trig.cos(f) as i64, crate::fixed::TRIG_ONE as i64);
+    let x = w.units.x[s] + ((lx as i64 * sn + lz as i64 * cs) / one) as i32;
+    let y = w.units.y[s] + ((lz as i64 * sn - lx as i64 * cs) / one) as i32;
+    (x.clamp(0, w.map.w * TILE - 1), y.clamp(0, w.map.h * TILE - 1))
+}
+
+/// Un tick des bâtiments-cibles de la Cité `s` (état `k`) : un par bâtiment fini, posé sur sa dalle et tourné avec la
+/// Cité ; celui qui a été détruit vide sa dalle ; celui d'une dalle vide (démolie) disparaît.
+pub fn units_tick(w: &mut World, k: usize, s: usize) {
+    let n = w.cites[k].slots.len();
+    if w.cites[k].slab_units.len() < n {
+        w.cites[k].slab_units.resize(n, NONE);
+    }
+    let owner = w.units.owner[s];
+    let host = w.cites[k].unit;
+    let air = w.units.kind[s] == U_CITE_VOL;
+    let facing = w.units.facing[s];
+    for j in 0..n {
+        let kind = w.cites[k].slots[j];
+        let id = w.cites[k].slab_units[j];
+        let live = w.unit(id).filter(|&u| w.units.kind[u] == U_L_DALLE);
+        if id != NONE && live.is_none() {
+            // détruit : la dalle redevient vide, le bâtiment est perdu
+            w.cites[k].slab_units[j] = NONE;
+            if kind != VIDE {
+                w.cites[k].slots[j] = VIDE;
+                let (x, y) = slab_pos(w, s, j);
+                w.ev(EV_CITE_SLOT_LOST, owner as i32, x, y, kind as i32);
+                cap_shield(w, s);
+            }
+            continue;
+        }
+        let (x, y) = slab_pos(w, s, j);
+        match (kind != VIDE, live) {
+            (true, None) => {
+                let uid = w.spawn_unit(U_L_DALLE, owner, x, y);
+                let u = slot_of(uid);
+                let c = &mut w.units.cold[u];
+                c.parent = host;
+                c.turret = j as u16;
+                c.flip = air;
+                w.units.facing[u] = facing;
+                w.cites[k].slab_units[j] = uid;
+            }
+            (false, Some(u)) => {
+                crate::transhumants::vanish(w, u);
+                w.cites[k].slab_units[j] = NONE;
+            }
+            (true, Some(u)) => {
+                w.units.px[u] = w.units.x[u];
+                w.units.py[u] = w.units.y[u];
+                w.units.x[u] = x;
+                w.units.y[u] = y;
+                w.units.facing[u] = facing;
+                w.units.cold[u].flip = air;
+                w.units.cold[u].orders.clear();
+            }
+            (false, None) => {}
+        }
+    }
+}
+
+/// La Cité de l'état `k` n'est plus : ses bâtiments-cibles disparaissent avec elle (sans mort ni épave).
+pub fn units_gone(w: &mut World, k: usize) {
+    for id in std::mem::take(&mut w.cites[k].slab_units) {
+        if let Some(u) = w.unit(id).filter(|&u| w.units.kind[u] == U_L_DALLE) {
+            crate::transhumants::vanish(w, u);
+        }
+    }
+}
+
+/// Bâtiment-cible de la dalle `slot` de la Cité `s` : son unité, s'il y en a une.
+pub fn slab_unit(w: &World, s: usize, slot: usize) -> Option<usize> {
+    let i = cite_of(w, s)?;
+    w.cites[i].slab_units.get(slot).and_then(|&id| w.unit(id)).filter(|&u| w.units.kind[u] == U_L_DALLE)
+}
+
+/// La dalle `slot` de la Cité `s` est-elle dans le rayon de sa bulle (son centre) ? La bulle peut être percée : ses
+/// points sont dans la fiche de la Cité.
+pub fn covered(w: &World, s: usize, slot: usize) -> bool {
+    let r = crate::ameliorations::unit_shield(w, s).0 * TILE;
+    let (x, y) = slab_pos(w, s, slot);
+    r > 0 && crate::fixed::dist2(x, y, w.units.x[s], w.units.y[s]) <= r as i64 * r as i64
+}
+
+/// Cité d'un bâtiment-cible `u` (sa case), si elle vit.
+pub fn host_of(w: &World, u: usize) -> Option<usize> {
+    w.unit(w.units.cold[u].parent).filter(|&s| is_cite(w.units.kind[s]))
 }
 
 /// Un tick du chantier de bâtiment de la Cité `s` (état `k`) : il avance posée, à la part de la production reçue.
@@ -234,6 +353,9 @@ pub fn tick(w: &mut World, k: usize, s: usize) {
 /// (`CITE_VIEW_FLAG` de packages/shared/src/render.ts) ; huit dalles par entrée, quatre bits chacune.
 pub const VIEW_FLAG: u32 = 1 << 30;
 pub const VIEW_SLOTS: usize = 8;
+/// Sous VIEW_FLAG : entrée du chantier de bâtiment en cours ([identifiant, dalle | bâtiment << 8 | avancement ‰ << 16,
+/// VIEW_FLAG | VIEW_JOB] ; `CITE_VIEW_JOB` de packages/shared/src/render.ts), pour le montrer comme un chantier.
+pub const VIEW_JOB: u32 = 1 << 8;
 
 /// Entrées de rendu des bâtiments de dalle : pour chaque Cité, par groupe de huit dalles, [identifiant, quatre bits
 /// par dalle, VIEW_FLAG | rang du groupe] ; renvoie leur nombre.
@@ -247,6 +369,12 @@ pub fn view_words(w: &World, out: &mut Vec<i32>) -> i32 {
         for (g, chunk) in c.slots.chunks(VIEW_SLOTS).enumerate() {
             let bits = chunk.iter().enumerate().fold(0u32, |a, (k, &v)| a | ((v as u32 & 15) << (4 * k)));
             out.extend_from_slice(&[c.unit as i32, bits as i32, (VIEW_FLAG | g as u32) as i32]);
+            n += 1;
+        }
+        if c.job_slot != 0 {
+            let need = ticks(w, w.units.owner[s], c.job_kind).max(1) as i32;
+            let done = (c.job_work as i32 * 1000 / need).min(1000);
+            out.extend_from_slice(&[c.unit as i32, (c.job_slot as i32 - 1) | (c.job_kind as i32) << 8 | done << 16, (VIEW_FLAG | VIEW_JOB) as i32]);
             n += 1;
         }
     }

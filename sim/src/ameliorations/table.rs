@@ -533,9 +533,10 @@ pub static MODS: [ModDef; 205] = [
     md!(U_CH_DRILL, SLOT_SPEC, "drill_lava", "Écumoire de lave", "mod_lava_skim", T_T_FITTINGS2, 30, 12, [(STEEL, 10), (COPPER_PLATE, 12), (CIRCUIT, 4)], "Se déploie sur la lave (emprise entière) : fer et cuivre en alternance, sans usure ni épuisement, au double d'un extracteur sur un gisement normal."),
     md!(U_CH_GENERATOR, SLOT_SPEC, "gen_lava", "Échangeur de lave", "mod_lava_heat", T_T_FITTINGS2, 30, 12, [(STEEL, 8), (COPPER_PLATE, 24), (GEAR, 6)], "Se déploie sur la lave (emprise entière) : ne brûle rien et donne une fois et demie sa puissance (900 kW), sans ondulation. Ailleurs, générateur ordinaire."),
     md!(U_T_CART, 0, "cart_lava", "Patins réfractaires", "mod_skids", T_T_FITTINGS2, 10, 4, [(STEEL, 4), (IRON_PLATE, 6)], "Traverse la lave."),
-    // ----- Cité des Anciens : évolutions (bulle d'origine : 6 cases, 4 000 points ; radar 40, vision 32) -----
-    md!(U_CITE, 0, "cite_bulle1", "Bulle agrandie", "mod_shield", 0, 30, 0, [(MASSE, 150), (ENERGIE, 300)], "Un émetteur au bout de chaque dalle : bulle de 12 cases, 6 000 points."; shield: (12, 6000)),
-    md!(U_CITE, 0, "cite_bulle2", "Grande bulle", "mod_shield", 0, 45, 0, [(MASSE, 300), (ENERGIE, 700)], "Anneaux émetteurs sur la flèche : bulle de 14 cases, 9 000 points."; shield: (14, 9000), rank: 2, base: M_CITE_BULLE1),
+    // ----- Cité des Anciens : évolutions (bulle d'origine, niveau 1 : 9 cases, le premier rang de dalles, 4 000 points ;
+    // radar 40, vision 32) -----
+    md!(U_CITE, 0, "cite_bulle1", "Bulle agrandie", "mod_shield", 0, 30, 0, [(MASSE, 150), (ENERGIE, 300)], "Un émetteur au bout de chaque dalle : bulle de niveau 2, 12 cases (deux rangs de dalles), 6 000 points."; shield: (12, 6000)),
+    md!(U_CITE, 0, "cite_bulle2", "Grande bulle", "mod_shield", 0, 45, 0, [(MASSE, 300), (ENERGIE, 700)], "Anneaux émetteurs sur la flèche : bulle de niveau 3, 16 cases (les trois rangs de dalles), 9 000 points."; shield: (16, 9000), rank: 2, base: M_CITE_BULLE1),
     md!(U_CITE, 1, "cite_capteurs1", "Radar étendu", "mod_radar", 0, 25, 0, [(MASSE, 100), (ENERGIE, 200)], "Antennes sur les coupoles : radar de 60 cases, vision de 40 cases."; radar: 60, vision: 40),
     md!(U_CITE, 1, "cite_capteurs2", "Grand radar", "mod_radar", 0, 40, 0, [(MASSE, 200), (ENERGIE, 500)], "Couronne de capteurs au sommet de la flèche : radar de 90 cases, vision de 48 cases."; radar: 90, vision: 48, rank: 2, base: M_CITE_CAPTEURS1),
     md!(U_CITE, 2, "cite_coque1", "Blindage des dalles", "mod_plate", 0, 30, 0, [(MASSE, 250), (ENERGIE, 150)], "Plaques sur les bords des dalles et des branches : dégâts subis −15 %."; armor: 15),

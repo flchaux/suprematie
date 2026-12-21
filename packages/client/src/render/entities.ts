@@ -209,6 +209,13 @@ export class Entities {
   subRings: THREE.InstancedMesh;
   /** composant choisi de la sélection (fixé par le client à chaque image) : hôte et dalle, ou rien */
   sub: { host: number; kind: string; index: number } | null = null;
+  /** Cité de chaque joueur vue à cette image ou à une précédente (render/entities/slabs.ts) : identifiant (-1 :
+   * aucune), place dessinée (cases), hauteur dessinée et échelle de son modèle */
+  citeId = new Int32Array(16).fill(-1);
+  citeX = new Float32Array(16);
+  citeZ = new Float32Array(16);
+  citeLy = new Float32Array(16);
+  citeScale = new Float32Array(16).fill(1);
   bars: THREE.InstancedMesh;
   /** barres de progression des chantiers et des améliorations (fond, part faite, part perdue) */
   siteBars: THREE.InstancedMesh;

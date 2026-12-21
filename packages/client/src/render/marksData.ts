@@ -79,6 +79,8 @@ export const LOCOMOTION: Record<string, LocoSpec> = {
   mastiff: paw, drover: boot, herder: boot, shepherd: sole,
   // Anciens : la Cité se pose et vole, sans trace au sol
   cite: hover, l_arpenteur: hover, l_egide: hover,
+  // bâtiment de dalle : porté par la Cité, rien au sol
+  l_dalle: { loco: "immobile" },
 };
 
 /** Défaut par couche, pour une clé absente de la table. */
