@@ -113,6 +113,22 @@ fn ghost_taken_by(w: &World, id: u32, g: &Ghost) -> bool {
     w.units.cold[s].orders.iter().any(|o| matches!(*o, Order::Build { kind, x, y, .. } if kind == g.kind && x == g.x && y == g.y))
 }
 
+/// Un ordre du joueur (même mis en file) passe avant la reconstruction automatique : le constructeur `s` lâche le
+/// fantôme qu'il reconstruisait de lui-même (ordre en tête retiré, fantôme rendu à un autre constructeur au repos).
+/// Appelé par `orders::give`, avant que l'ordre du joueur soit ajouté.
+pub fn drop_auto_rebuild(w: &mut World, s: usize) {
+    if !matches!(w.units.cold[s].orders.first(), Some(Order::Build { .. })) {
+        return;
+    }
+    let id = w.unit_id(s);
+    let Some(g) = w.ghosts.iter().position(|g| g.taken == id) else { return };
+    w.ghosts[g].taken = NONE;
+    let g = w.ghosts[g];
+    if matches!(w.units.cold[s].orders.first(), Some(&Order::Build { kind, x, y, .. }) if kind == g.kind && x == g.x && y == g.y) {
+        crate::units::pop_order(w, s);
+    }
+}
+
 /// Ingénieur inactif (sans ordre, non transporté) du joueur le plus proche de (x, y), à portée.
 fn idle_engineer(w: &World, owner: u8, x: i32, y: i32) -> Option<usize> {
     let mut best = None;
@@ -159,6 +175,23 @@ pub fn rebuild_ghosts(w: &mut World) {
             let bb = &w.buildings[b];
             if bb.kind == g.kind && bb.x == g.x && bb.y == g.y && bb.owner == g.owner {
                 if !bb.complete() {
+                    // chantier lâché en route (son constructeur a reçu un ordre) : un autre constructeur au repos le
+                    // reprend ; un organe de la Souche pousse seul
+                    let grows = bb.def().race == RACE_SOUCHE && bb.kind != B_BOREHOLE;
+                    let (cx, cy) = bb.center();
+                    if g.taken != NONE && ghost_taken_by(w, g.taken, &g) {
+                        i += 1;
+                        continue;
+                    }
+                    w.ghosts[i].taken = NONE;
+                    if !grows && assigned < 16 {
+                        let r = w.building_ref(b);
+                        if let Some(s) = idle_engineer(w, g.owner, cx, cy) {
+                            crate::orders::give(w, s, false, Order::Build { kind: g.kind, x: g.x, y: g.y, dir: g.dir, bid: r });
+                            w.ghosts[i].taken = w.unit_id(s);
+                            assigned += 1;
+                        }
+                    }
                     i += 1;
                     continue;
                 }
