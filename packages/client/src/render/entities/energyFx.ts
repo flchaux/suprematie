@@ -13,8 +13,16 @@ import { TILE, sendInstances, tmpC, tmpM, tmpQ, tmpS, tmpV, type FrameCtx } from
 const ENERGY_TINT = new THREE.Color(0x88ddff);
 const MEMBRANE_TINT = new THREE.Color(0xffffff);
 
+/**
+ * Hauteur (cases) de la bulle de rayon `r` : une bulle d'une case ou moins (bouclier personnel du droïde roulant)
+ * est une sphère qui enveloppe l'unité ; une membrane de la Souche, un dôme un peu plus haut, comme gonflé.
+ */
+export function bubbleHeight(r: number, organic: boolean): number {
+  return r < 1 ? r * 1.3 : r * (organic ? 0.68 : 0.6);
+}
+
 /** Premier joueur d'une équipe (sa couleur est celle de la bulle), 0 à défaut. */
-function firstOfTeam(f: Frame, team: number): number {
+export function firstOfTeam(f: Frame, team: number): number {
   for (let p = 0; p < f.players.length; p++) if (f.players[p].team === team) return p;
   return 0;
 }
@@ -40,10 +48,8 @@ export function drawShields(e: Entities, ctx: FrameCtx): void {
     const organic = shieldOrganic(word);
     const mesh = organic ? e.membranes : e.shields;
     const n = organic ? nm++ : ns++;
-    // (bulle d'une case ou moins : bouclier personnel du droïde roulant, une sphère qui l'enveloppe ;
-    // membrane : dôme un peu plus haut, comme gonflé)
     const breath = organic ? 1 + 0.018 * Math.sin(t * 1.5 + x * 0.37 + z * 0.23) : 1;
-    const h = (r < 1 ? r * 1.3 : r * (organic ? 0.68 : 0.6)) * breath;
+    const h = bubbleHeight(r, organic) * breath;
     const rr = r * (organic ? 1 + (breath - 1) * 0.5 : 1);
     tmpM.compose(tmpV.set(x, groundHeight(e.map, x, z), z), tmpQ.identity(), tmpS.set(rr, h, rr));
     mesh.setMatrixAt(n, tmpM);
