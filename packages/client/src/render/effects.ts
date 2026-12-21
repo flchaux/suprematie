@@ -4,6 +4,7 @@
 import * as THREE from "three/webgpu";
 import { groundHeight, type MapData } from "./terrain.ts";
 import { ParticlePool, DebrisPool, DecalPool, acidTime, type Spawn } from "./fxPools.ts";
+import { ShieldImpacts } from "./shieldImpacts.ts";
 
 const tmpN = new THREE.Vector3();
 /** caillou qui tressaute sur le sable d'un présage (couleur recopiée par la réserve des débris) */
@@ -112,6 +113,8 @@ export class Effects {
   acidPool: DecalPool;
   private pools: { x: number; z: number; r: number; left: number; decal: number }[] = [];
   waves: DecalPool;
+  /** impacts des tirs sur les bulles des boucliers */
+  shieldHits = new ShieldImpacts();
   /**
    * Particules d'ambiance des biomes (render/ambiance.ts) : réserves à part, pour qu'une neige épaisse ne
    * chasse pas la fumée des combats de la réserve commune.
@@ -140,7 +143,7 @@ export class Effects {
     this.acidPool = new DecalPool(220, "acid");
     this.ambient = new ParticlePool(2400, "smoke");
     this.ambientGlow = new ParticlePool(500, "add");
-    this.group.add(this.scorch.mesh, this.acidPool.mesh, this.glow.mesh, this.debris.mesh, this.smoke.mesh, this.ambient.mesh, this.fire.mesh, this.flames.mesh, this.ambientGlow.mesh, this.waves.mesh);
+    this.group.add(this.scorch.mesh, this.acidPool.mesh, this.glow.mesh, this.debris.mesh, this.smoke.mesh, this.ambient.mesh, this.fire.mesh, this.flames.mesh, this.ambientGlow.mesh, this.waves.mesh, this.shieldHits.mesh);
   }
 
   get count(): number {
@@ -957,6 +960,7 @@ export class Effects {
     this.debris.update(dt);
     this.scorch.update(dt, (t) => (t > 0.7 ? (1 - t) / 0.3 : 1));
     this.waves.update(dt, (t) => (1 - t) * (1 - t));
+    this.shieldHits.update(dt);
     acidTime.value += dt * 0.7;
     this.acidPool.update(dt, (t) => Math.min(1, t * 20) * (t > 0.75 ? (1 - t) / 0.25 : 1));
     this.updateAcid(dt);
