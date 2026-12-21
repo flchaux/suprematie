@@ -343,6 +343,32 @@ fn organisms_regenerate_on_terreau() {
     assert_eq!(crate::familles::mult(41, crate::familles::Cat::Organique), 1500);
 }
 
+/// La Reine guérit sur le terreau un quart moins vite qu'un organisme : 1,5 % de ses PV par seconde au lieu de 2 %.
+#[test]
+fn the_queen_heals_slower_on_terreau() {
+    let mut w = game(RACE_SOUCHE, RACE_INDUS);
+    let heart = find_building(&w, 0, B_SEED_HEART).unwrap();
+    let (cx, cy) = w.buildings[heart].center();
+    let g = w.spawn_unit(U_GNAWER, 0, cx, cy + 5 * TILE / 2);
+    let q = w.players[0].commander;
+    let s = w.unit(q).unwrap();
+    assert_eq!(w.units.kind[s], U_QUEEN);
+    w.units.x[s] = cx + 3 * TILE;
+    w.units.y[s] = cy + 3 * TILE;
+    steps(&mut w, 40);
+    let (sq, sg) = (w.unit(q).unwrap(), w.unit(g).unwrap());
+    let (mq, mg) = (w.max_hp(sq), w.max_hp(sg));
+    w.units.hp[sq] = mq / 2;
+    w.units.hp[sg] = mg / 4;
+    // dix secondes : dix soins
+    let t0 = w.tick;
+    steps(&mut w, 10 * crate::souche::ORGAN_PERIOD);
+    assert_eq!(w.tick - t0, 200);
+    let (sq, sg) = (w.unit(q).unwrap(), w.unit(g).unwrap());
+    assert_eq!(w.units.hp[sq] - mq / 2, 10 * (mq * 15 / 1000), "Reine : 1,5 % par seconde");
+    assert_eq!(w.units.hp[sg] - mg / 4, 10 * (mg * 2 / 100), "rongeur : 2 % par seconde");
+}
+
 // ---------- Apprivoisement de la faune ----------
 
 /// Souche (joueur 0) contre les Industriels, faune normale, et un nid de mordeurs sauvage (3 bêtes) posé
