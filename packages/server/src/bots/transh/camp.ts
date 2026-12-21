@@ -128,9 +128,16 @@ export function oreOk(ai: TranshAI, kind: number, ore: number): boolean {
   return kind === ore || (mixed(ai) && metal(ai, kind) && metal(ai, ore));
 }
 
-/** Recette réelle d'une fonderie dont le rôle est `role` : avec la Fonte mixte, les plaques viennent du minerai métallique. */
+/** Recette réelle d'une fonderie dont le rôle est `role` : avec la Fonte mixte, les plaques viennent du minerai métallique,
+ *  tant qu'il n'y a pas plus de minerai de son métal dans la soute du campement (les foreuses déjà posées en donnent
+ *  jusqu'à leur prochain déploiement : sans cela, toutes les fonderies attendaient le minerai métallique, plaques de fer
+ *  à 0, pendant que 130 minerais de cuivre et 30 de fer attendaient ; Rush, graine 8001, 20 décembre 2026). */
 export function furnaceRecipe(ai: TranshAI, role: string): string {
-  if ((role === "iron_plate" || role === "copper_plate") && mixed(ai) && recipeOk(ai, role + "_mixed")) return role + "_mixed";
+  if ((role === "iron_plate" || role === "copper_plate") && mixed(ai) && recipeOk(ai, role + "_mixed")) {
+    const it = ai.ids.item;
+    const plain = ai.core(role === "iron_plate" ? it.iron_ore : it.copper_ore);
+    if (plain <= ai.core(it.metal_ore) || plain < 10) return role + "_mixed";
+  }
   return role;
 }
 
@@ -454,7 +461,17 @@ export function placeDrill(ai: TranshAI, camp: Camp, ore: number, maxWear = 550)
 function roleFor(ai: TranshAI, camp: Camp, bkind: number): string {
   const b = ai.ids.b;
   const same = camp.slots.filter((s) => s.kind === bkind);
-  if (bkind === b.t_furnace) return FURNACE_ROLES[same.length % FURNACE_ROLES.length];
+  if (bkind === b.t_furnace) {
+    // minerai qui attend dans la soute du campement (60 et plus) : la nouvelle fonderie le fond (sans cela, 218 minerais
+    // de cuivre attendaient l'unique fonderie de cuivre pendant que les nouvelles faisaient du fer ou de l'acier sans
+    // minerai de fer ; graine 8304, 20 décembre 2026)
+    const it = ai.ids.item;
+    const fe = ai.core(it.iron_ore);
+    const cu = ai.core(it.copper_ore);
+    if (cu >= 60 && cu > fe) return "copper_plate";
+    if (fe >= 60) return "iron_plate";
+    return FURNACE_ROLES[same.length % FURNACE_ROLES.length];
+  }
   if (bkind === b.t_assembler) {
     const have = new Map<string, number>();
     for (const s of same) have.set(s.recipe, (have.get(s.recipe) ?? 0) + 1);
@@ -525,8 +542,15 @@ export function planSlot(ai: TranshAI, camp: Camp, ukind: number): Slot | null {
   };
   if (bkind === b.t_drill) {
     const n = outposts(camp).length;
-    for (let k = 0; k < OUTPOST_ORES.length; k++) {
-      const p = placeDrill(ai, camp, ai.ids.item[OUTPOST_ORES[(n + k) % OUTPOST_ORES.length]]);
+    // le minerai des plaques qui manquent le plus d'abord (modules plus chers depuis le 20 décembre 2026 : la
+    // première foreuse d'avant-poste allait au cuivre, 100 plaques de cuivre dormaient dans la soute et le fer restait
+    // à 0, l'armée ne grossissait plus ; graine 7001)
+    const it = ai.ids.item;
+    const order = OUTPOST_ORES.map((_, k) => OUTPOST_ORES[(n + k) % OUTPOST_ORES.length]);
+    const short = ai.stock(it.copper_plate) >= ai.stock(it.iron_plate) + 40 ? "iron_ore" : ai.stock(it.iron_plate) >= ai.stock(it.copper_plate) + 80 ? "copper_ore" : "";
+    if (short) order.sort((a, b) => Number(b === short) - Number(a === short));
+    for (let k = 0; k < order.length; k++) {
+      const p = placeDrill(ai, camp, it[order[k]]);
       if (!p) continue;
       // gisement collé au campement : la foreuse en fait partie
       const core = camp.slots.some((o) => o.group === CORE && touches(o, p.bx, p.by, 2, 2));
@@ -681,7 +705,10 @@ function regulate(ai: TranshAI, camp: Camp, out: Cmd[]): void {
  */
 function movePower(ai: TranshAI, camp: Camp): void {
   const d = camp.slots.find((s) => s.group === POWER && s.spot >= 0);
-  if (!d || d.unit || d.ref || ai.ctx.sim.canPlace(ai.ctx.slot, d.kind, d.bx, d.by, 0)) return;
+  // (pas quand la pose est ordonnée depuis l'Arche, `site` : c'est notre chantier qui occupe le gisement ; sans cela, la
+  // centrale partait sur un autre puits et le premier chantier restait, deux foreuses d'hydrocarbure pour une, graine
+  // 7001, décembre 2026)
+  if (!d || d.unit || d.ref || d.site || ai.ctx.sim.canPlace(ai.ctx.slot, d.kind, d.bx, d.by, 0)) return;
   const spots = ai.ctx.map.spots;
   let best = -1;
   let bd = Infinity;
@@ -716,7 +743,7 @@ function movePower(ai: TranshAI, camp: Camp): void {
  */
 function ensurePower(ai: TranshAI, camp: Camp, out: Cmd[]): void {
   const d = camp.slots.find((s) => s.group === POWER && s.spot >= 0);
-  if (!d || d.unit || d.ref || ai.tick - camp.since < 1200) return;
+  if (!d || d.unit || d.ref || d.site || ai.tick - camp.since < 1200) return;
   const taken = new Set(camp.slots.map((s) => s.unit).filter((x) => x));
   if (ai.unitsOf("ch_drill").some((u) => !taken.has(u.id))) return;
   const g = outposts(camp).filter((k) => camp.slots.some((s) => s.group === k && s.spot >= 0 && s.ref)).pop();

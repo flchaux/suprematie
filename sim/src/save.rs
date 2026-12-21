@@ -100,7 +100,9 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 /// - 49 : Anciens : dalles vides et bâtiments de dalle (`Cite::slots`, `job_slot`, `job_kind`, `job_work`, à la fin ;
 ///   voir legataires/batiments.rs) ; dans une sauvegarde plus ancienne, chaque dalle reçoit le bâtiment que sa place
 ///   lui donnait (`batiments::upgrade`).
-pub const VERSION: u32 = 49;
+/// - 50 : Transhumants : fabrication de l'Arche déployée (`Ark::craft`, à la fin ; voir ancrage::craft) ; aucune
+///   dans une sauvegarde plus ancienne.
+pub const VERSION: u32 = 50;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])

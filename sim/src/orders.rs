@@ -454,10 +454,6 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             if bb.def().class != BClass::Factory || ud.factory != bb.def().factory || !w.players[p as usize].has_tech(ud.tech) || !crate::races::unit_ok(w, p, kind as u16) {
                 return;
             }
-            // les chenillards des Transhumants viennent de l'Arche, pas des ateliers (voir ancrage.rs)
-            if delta > 0 && crate::ancrage::is_crawler(kind as u16) {
-                return;
-            }
             // usine des Industriels : une unité d'un palier supérieur attend le niveau d'usine qu'elle exige (on peut
             // toujours retirer de la file)
             if delta > 0 && bb.level < crate::data::factory_level_needed(kind as u16) {
@@ -570,6 +566,11 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                     w.buildings[b].recipe = if r == RECIPE_NONE as i32 { 0 } else { r as u8 };
                     crate::buildings::wake_watchers(w, b);
                 }
+                return;
+            }
+            // l'Arche déployée : fonderie ou assembleur (voir ancrage::set_craft)
+            if bb.kind == B_ARK_DOCK {
+                crate::ancrage::set_craft(w, b, r);
                 return;
             }
             if bb.def().class != BClass::Crafter {

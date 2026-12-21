@@ -5,7 +5,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { readFileSync } from "node:fs";
 import { Sim, Factory, RACE_INDUS, RACE_SOUCHE, RACE_TRANSH } from "@supreme/shared";
 import type { GameData } from "@supreme/shared";
-import { arkBuildKinds, arkUnitKinds, factoryUnitKinds, workshopUnitKinds } from "../src/game/catalog.ts";
+import { arkBuildKinds, arkUnitKinds, factoryUnitKinds, moduleTech, workshopUnitKinds } from "../src/game/catalog.ts";
 import { queuedIn, queuedInTier, shownTab, shownTier, tierTabs, unitTabOf, unitTabs, visibleKinds } from "../src/game/shopTabs.ts";
 
 let d: GameData;
@@ -20,17 +20,25 @@ beforeAll(async () => {
 });
 
 describe("chenillards et unités de combat des Transhumants", () => {
-  it("les chenillards viennent de l'Arche, les unités de combat de l'atelier", () => {
+  it("les chenillards et les unités de combat viennent de l'atelier ; l'Arche, sans chenillards", () => {
     const crawlers = shop.filter((i) => d.units[i].deploys >= 0);
     expect(crawlers.length).toBeGreaterThan(5);
     const ws = workshopUnitKinds(d, Factory.Land, RACE_TRANSH);
-    expect(ws.some((i) => d.units[i].deploys >= 0)).toBe(false);
+    for (const c of crawlers) expect(ws).toContain(c);
     expect(keys(ws)).toContain("rider");
-    // Arche sans atelier embarqué : les chenillards seuls ; avec, les unités de combat en plus
-    expect(arkUnitKinds(d, false).sort()).toEqual([...crawlers].sort());
+    // Arche sans atelier embarqué : rien ; avec, les unités de combat, sans chenillard
+    expect(arkUnitKinds(d, false)).toEqual([]);
     expect(keys(arkUnitKinds(d, true))).toContain("rider");
+    expect(arkUnitKinds(d, true).some((i) => d.units[i].deploys >= 0)).toBe(false);
     // les autres races gardent tout leur catalogue
     expect(workshopUnitKinds(d, Factory.Land, RACE_INDUS)).toEqual(factoryUnitKinds(d, Factory.Land, RACE_INDUS));
+  });
+
+  it("un module demande la recherche de son chenillard", () => {
+    const ix = (k: string) => d.buildings.findIndex((b) => b.key === k);
+    expect(moduleTech(d, ix("t_refinery"))).toBe(d.units.find((u) => u.key === "ch_refinery")!.tech);
+    expect(moduleTech(d, ix("t_refinery"))).toBeGreaterThan(0);
+    expect(moduleTech(d, ix("t_drill"))).toBe(0);
   });
 
   it("l'Arche déployée fait poser les modules qui ont un chenillard, pas elle-même ni les poteaux", () => {

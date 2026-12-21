@@ -5,10 +5,11 @@
   import { ui, hasTechUI } from "../game/state.svelte.ts";
   import { client } from "../game/client.ts";
   import { canPay } from "../game/reach.ts";
-  import { arkBuildKinds, arkUnitKinds, isCrawler } from "../game/catalog.ts";
+  import { arkBuildKinds, arkRecipes, arkUnitKinds, moduleTech } from "../game/catalog.ts";
+  import Item from "./Item.svelte";
   import { BUILDING_DESCS } from "../game/buildingDescs.ts";
   import { UNIT_DESCS } from "../game/unitDescs.ts";
-  import { ANCHOR, CAR, RACE_TRANSH, RELEVES, TU, type ModInfo } from "@supreme/shared";
+  import { ANCHOR, CAR, RACE_TRANSH, RECIPE_NONE, RELEVES, TU, type ModInfo } from "@supreme/shared";
   import { keyOf } from "../game/keys.svelte.ts";
   import { sprite } from "./sprites.ts";
   import Cost from "./Cost.svelte";
@@ -80,18 +81,16 @@
     return `${TUR[kind]?.name ?? "?"} : ${s}${want !== kind ? ` ; deviendra ${TUR[want]?.name.toLowerCase()} à bord` : ""}`;
   };
   const outN = $derived(ark ? ark.turrets.filter((t) => t[2] === TU.OUT || t[2] === TU.RETURN).length : 0);
-  /** atelier embarqué installé ; sans lui, l'Arche ne peut refaire qu'un chenillard atelier, lentement */
+  /** atelier embarqué installé : l'Arche fabrique alors les unités de combat (jamais de chenillards : les ateliers) */
   const shopAboard = $derived(mods[mi.mods[2]]?.key === "ark_workshop");
-  // chenillards : toujours (l'Arche seule les fabrique) ; unités de combat : avec l'atelier embarqué
+  // unités de combat : avec l'atelier embarqué ; pas de chenillards (les ateliers les font, depuis le 20 décembre 2026)
   const workKinds = $derived(d && isArk && ark ? arkUnitKinds(d, shopAboard) : []);
   const anchored = $derived(ark?.anchor === ANCHOR.ANCHORED);
-  /** durée de fabrication à l'Arche, en secondes : chenillard à pleine vitesse (c'est son atelier) ; le reste à 60 %
-   * avec l'atelier embarqué, rien sans lui */
-  const arkSecs = (i: number): number => {
-    const b = d!.units[i].build;
-    if (isCrawler(d!, i)) return Math.ceil(b);
-    return shopAboard ? Math.ceil(b / 0.6) : 0;
-  };
+  /** durée de fabrication à l'Arche, en secondes : à 60 % avec l'atelier embarqué, rien sans lui */
+  const arkSecs = (i: number): number => (shopAboard ? Math.ceil(d!.units[i].build / 0.6) : 0);
+  /** recettes de l'Arche déployée (fonderie ou assembleur), celles que nos recherches ont débloquées */
+  const craftRecipes = $derived(d && isArk ? arkRecipes(d).filter(({ r }) => hasTechUI(r.tech)) : []);
+  let craftPicking = $state(false);
   const ANCHOR_TEXT = ["en route", "se déploie", "camp déployé", "le camp part"];
   /** modules que l'Arche déployée fait poser (ils se construisent seuls sur sa soute) */
   const buildKinds = $derived(d && isArk ? arkBuildKinds(d) : []);
@@ -185,7 +184,7 @@
         <span class={anchored ? "good small" : "dim small"}>{ANCHOR_TEXT[ark.anchor] ?? ""}{#if ark.anchorLeft} <span class="num">{secs(ark.anchorLeft)} s</span>{/if}</span>
         <!-- deux boutons : « Déployer » déploie le camp (l'ordre standard, touche de déploiement), « Replier » le remet
              en route (l'Arche ne part jamais seule : tous les modules reliés à elle se replient et la suivent en file) -->
-        <button class="icon-btn" class:on={ark.anchor === ANCHOR.ANCHORED || ark.anchor === ANCHOR.ANCHORING} disabled={ark.anchor !== ANCHOR.FREE} title={`Déployer le camp (15 s) : l'Arche s'arrête et devient un bâtiment, générateur (700 kW sans combustible), soute du camp et atelier des chenillards ; les modules se posent alors depuis elle. Le camp qui la suit en file se redéploie dans la même disposition${keyOf("deploy") ? ` (${keyOf("deploy")})` : ""}`} onclick={() => client.arkAnchor(true)}><Icon name="deploy" size={14} /> Déployer</button>
+        <button class="icon-btn" class:on={ark.anchor === ANCHOR.ANCHORED || ark.anchor === ANCHOR.ANCHORING} disabled={ark.anchor !== ANCHOR.FREE} title={`Déployer le camp (15 s) : l'Arche s'arrête et devient un bâtiment, générateur (700 kW sans combustible), soute du camp, fonderie ou assembleur ; les modules se posent alors depuis elle. Le camp qui la suit en file se redéploie dans la même disposition${keyOf("deploy") ? ` (${keyOf("deploy")})` : ""}`} onclick={() => client.arkAnchor(true)}><Icon name="deploy" size={14} /> Déployer</button>
         <button class="icon-btn" class:on={ark.anchor === ANCHOR.LIFTING} disabled={ark.anchor !== ANCHOR.ANCHORED && ark.anchor !== ANCHOR.ANCHORING} title={`Replier le camp (10 s) : tous les modules reliés à l'Arche se replient et se mettent en file derrière elle en retenant leur place ; les chantiers reliés sont annulés, la soute du camp remonte à bord. Un ordre de déplacement ou d'attaque ne la fait pas partir${keyOf("cancelBuilding") ? ` (${keyOf("cancelBuilding")})` : ""}`} onclick={() => client.arkAnchor(false)}><Icon name="fold" size={14} /> Replier</button>
       </div>
     </div>
@@ -244,6 +243,29 @@
         {#if ark.carts < ark.cartsMax}<button class="icon-btn" disabled={poor} onclick={() => client.hitchCart()} title={poor ? "Il manque des composants dans les réserves à moins de 30 cases" : "Atteler un chariot de convoi, payé par la soute de l'Arche, puis par les réserves à moins de 30 cases"}>Atteler un chariot <Cost cost={ark.cartCost} /></button>{/if}
       </div>
     {/if}
+    {#if ark.dockRef}
+      {@const cr = craftRecipes.find((e) => e.i === ark.craft)}
+      <div class="sub">
+        <div class="mh"><span class="kicker" title="Déployée, l'Arche fond ou assemble comme une fonderie ou un assembleur nomade, une recette à la fois : elle prend ses ingrédients dans la soute du camp (sans toucher à ce qu'elle garde pour les ateliers) et y met le produit">Fabrication</span>
+          {#if cr && !craftPicking}<span class="small">{d.items[cr.r.output[0]].name}</span><button class="icon-btn small" onclick={() => (craftPicking = true)}><Icon name="repeat" size={13} /> Changer</button>
+          {:else if craftPicking}<button class="icon-btn small ghost" onclick={() => (craftPicking = false)}><Icon name="close" size={13} /> Annuler</button>{/if}
+        </div>
+        {#if cr && !craftPicking}<div class="upbar"><span style:width={ark.craftPct / 10 + "%"}></span></div>{/if}
+        {#if !cr || craftPicking}
+          <div class="crafts">
+            <button class="icon-btn small" class:on={ark.craft === RECIPE_NONE} onclick={() => { client.arkCraft(ark.dockRef, RECIPE_NONE); craftPicking = false; }}>Rien</button>
+            {#each craftRecipes as { r, i }}
+              <div class="tip">
+                <button class="icon-btn small" class:on={ark.craft === i} onclick={() => { client.arkCraft(ark.dockRef, i); craftPicking = false; }}>
+                  {#each r.inputs as [it, n]}<Item id={it} {n} size={16} />{/each}▸<Item id={r.output[0]} n={r.output[1]} size={18} />
+                </button>
+                <div class="tt"><b>{d.items[r.output[0]].name} ×{r.output[1]}</b><br /><span class="dim">Coût :</span> {r.inputs.map(([it, n]) => `${n} ${d.items[it].name}`).join(", ")}<br /><span class="dim">Durée :</span> <span class="num">{(r.time / 20).toFixed(1)} s</span></div>
+              </div>
+            {/each}
+          </div>
+        {/if}
+      </div>
+    {/if}
     <div class="row small"><span class="kicker">Générateur</span><span class={ark.dock ? "good" : "dim"}>{ark.dock ? `${mods[mi.mods[4]]?.key === "ark_dynamo" ? 1200 : 700} kW sans combustible` : "en marche une fois l'Arche déployée"}</span></div>
     {#if buildKinds.length}
       <div class="sub">
@@ -252,7 +274,8 @@
           {#each buildKinds as i}
             {@const b = d.buildings[i]}
             {@const src = sprite("buildings", b.key)}
-            {@const ok = anchored && hasTechUI(b.tech)}
+            {@const tech = moduleTech(d, i) || b.tech}
+            {@const ok = anchored && hasTechUI(tech)}
             <div class="tip">
               <button class="bcard" class:on={ui.mode === "build" && ui.buildKind === i} disabled={!ok} onclick={() => client.startBuild(i)}>
                 {#if src}<img {src} alt="" />{:else}<Icon name="production" size={22} />{/if}
@@ -261,7 +284,7 @@
               <div class="tt">
                 <b>{b.name}</b> <span class="dim num">{b.w}×{b.h}</span><br />
                 {#if BUILDING_DESCS[b.key]}<span class="bdesc">{BUILDING_DESCS[b.key]}</span><br />{/if}
-                {#if !hasTechUI(b.tech)}<span class="bad">Recherche requise : {d.techs[b.tech].name}</span><br />{/if}
+                {#if !hasTechUI(tech)}<span class="bad">Recherche requise : {d.techs[tech].name}</span><br />{/if}
                 <Cost cost={b.cost} have={mi.reach} />
                 <span class="dim">Construit en {Math.ceil(b.build * 2)} s, payé au fur et à mesure</span>
               </div>
@@ -272,7 +295,7 @@
     {/if}
     {#if workUnits.length}
       <div class="sub">
-        <div class="mh"><span class="kicker" title={`L'Arche fabrique les chenillards à pleine vitesse, payés par sa soute${anchored ? " puis les réserves à moins de 30 cases" : ""} : un module replié qui roule jusqu'à sa place (foreuse lointaine, avant-poste)${shopAboard ? " ; avec l'atelier embarqué, les unités de combat à 60 %" : ""}`}>{shopAboard ? "Atelier" : "Chenillards"}</span>{#if ark.queue.length}<span class="small">{d.units[ark.queue[0][0]].name}{#if !ark.paid}<span class="bad"> · attend ses composants</span>{/if}</span>{:else}<span class="dim small">file vide</span>{/if}</div>
+        <div class="mh"><span class="kicker" title="Avec l'atelier embarqué, l'Arche fabrique les unités de combat à 60 %, payées par sa soute ; les chenillards viennent des ateliers">Atelier</span>{#if ark.queue.length}<span class="small">{d.units[ark.queue[0][0]].name}{#if !ark.paid}<span class="bad"> · attend ses composants</span>{/if}</span>{:else}<span class="dim small">file vide</span>{/if}</div>
         <!-- barre toujours là (vide file vide) : le panneau ne bouge pas quand une unité commence -->
         <div class="upbar"><span style:width={(ark.queue.length ? ark.prog / 10 : 0) + "%"}></span></div>
         {#if workTabs.length}
@@ -341,6 +364,7 @@
   .job { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; padding-top: 3px; border-top: 1px solid var(--line); }
   .job .upbar { grid-column: 1 / -1; }
   .job.idle button { visibility: hidden; }
+  .crafts { display: flex; flex-wrap: wrap; gap: 3px; }
   .upbar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
   .upbar span { display: block; height: 100%; background: #f5b342; }
   .sub { display: flex; flex-direction: column; gap: 4px; padding-top: 5px; border-top: 1px solid var(--line); }

@@ -74,7 +74,7 @@
   const rooted = $derived(queen && !!ui.unitInfo?.deployed);
   // Sylve errante de la Souche : « S'enraciner » en graine-mère provisoire (voir sim/src/sylve.rs)
   const sylvanSel = $derived(has("sylvan"));
-  // Arche des Transhumants : elle se déploie en bâtiment (générateur, soute du camp, atelier des chenillards) ou se replie
+  // Arche des Transhumants : elle se déploie en bâtiment (générateur, soute du camp, fonderie ou assembleur) ou se replie
   const arkSel = $derived(has("ark"));
   const arkDeployed = $derived(arkSel && (ui.unitInfo?.mods?.ark?.anchor ?? 0) >= ANCHOR.ANCHORING && (ui.unitInfo?.mods?.ark?.anchor ?? 0) <= ANCHOR.ANCHORED);
   // Cité des Anciens : « Déployer » la fait décoller (le sol tremble 3 s) ou se poser (10 s) ; voir sim/src/legataires.rs
@@ -88,7 +88,7 @@
     if (citePhase === 3) return `Atterrissage dans ${citeLeft} s : « Déployer » de nouveau la fait remonter`;
     return `Décoller : le sol tremble 3 s, la Cité s'élève et s'envole et replie ses hangars (la fabrication en cours est remboursée). En vol, elle coûte ${e} d'énergie par seconde`;
   });
-  // éclaireur au sol des Anciens (l_arpenteur) : pose une plateforme de liaison une fois la recherche faite
+  // éclaireur au sol des Anciens (l_arpenteur) : pose une plateforme d'anneaux une fois la recherche faite
   const ringsSel = $derived(has("l_arpenteur") && !!d && hasTechUI(d.techs.findIndex((t) => t.key === "l_anneaux")));
   // Anciens : rappel des vaisseaux sélectionnés auprès de la Cité (recherche Rappel ; sim/src/legataires/flotte.rs)
   const recall = $derived(d && hasTechUI(d.techs.findIndex((t) => t.key === "l_rappel")) ? recallList(d.units, ui.selUnits, Layer.Air) : null);
@@ -118,7 +118,7 @@
     if (!d || !m || m.from !== undefined || total !== 1) return "";
     return m.why === 1 ? "Hors du terreau : il ne peut pas se mettre en cocon ici" : m.why === 2 ? `Il faut d'abord la recherche ${d.techs[d.units[m.to].tech]?.name}` : m.why === 3 ? `Pas assez vétéran : vétérance ${m.level} exigée (il l'acquiert en tuant)` : "";
   });
-  /** toutes les unités de l'usine (sans les chenillards, fabriqués par l'Arche) */
+  /** toutes les unités de l'usine (atelier des Transhumants : chenillards compris) */
   const factoryKinds = $derived(bdef && d && bdef.cls === BClass.Factory ? workshopUnitKinds(d, bdef.factory, bdef.race ?? 0) : []);
   /** atelier des Transhumants : onglets d'unités non vides (combat, chariots ; aucun s'il n'y en a qu'un) et celui affiché */
   const unitTabList = $derived(d ? unitTabs(d, factoryKinds, bdef?.race ?? 0) : []);
@@ -1525,7 +1525,7 @@
         <button class="cmd" onclick={() => client.setMode("assist")} title="Escorter / assister"><Icon name="assist" size={17} /><span class="key">{keyOf("assist")}</span></button>
         <button class="cmd" onclick={() => client.setMode("attackGround")} title="Tir au sol"><Icon name="ground" size={17} /></button>
         {#if anyEng}<button class="cmd" onclick={() => client.setMode("reclaim")} title="Recycler"><Icon name="reclaim" size={17} /><span class="key">{keyOf("reclaim")}</span></button>{/if}
-        {#if deployable}<button class="cmd" class:on={rooted || arkDeployed || citePhase === 1 || citePhase === 3} disabled={arkSel && arkDeployed && kinds.length === 1} onclick={() => client.deploySelected()} title={citeSel ? citeTitle : arkSel ? (arkDeployed ? "Camp déployé (Replier : il reprend la route)" : "Déployer le camp (15 s) : l'Arche devient un bâtiment, générateur, soute du camp et atelier des chenillards ; les modules se posent depuis sa fiche") : queen ? (rooted ? "Déraciner la Reine (3 s)" : "Enraciner (3 s) : immobile, nourrit son réseau, résiste et frappe mieux") : sylvanSel ? "S'enraciner (5 s) : elle devient une graine-mère provisoire, avec son terreau, son réseau et sa ponte (pas dans le désert, les terres volcaniques ni sur la lave)" : chenillards ? "Déployer : cliquez l'emplacement (R : tourner)" : ringsSel ? "Poser une plateforme de liaison sous l'éclaireur au sol (40 masse, 60 énergie) : reliée à la Cité, elle échange avec elle les unités au sol" : "Déployer"}><Icon name="deploy" size={17} /><span class="key">{keyOf("deploy")}</span></button>{/if}
+        {#if deployable}<button class="cmd" class:on={rooted || arkDeployed || citePhase === 1 || citePhase === 3} disabled={arkSel && arkDeployed && kinds.length === 1} onclick={() => client.deploySelected()} title={citeSel ? citeTitle : arkSel ? (arkDeployed ? "Camp déployé (Replier : il reprend la route)" : "Déployer le camp (15 s) : l'Arche devient un bâtiment, générateur, soute du camp, fonderie ou assembleur ; les modules se posent depuis sa fiche") : queen ? (rooted ? "Déraciner la Reine (3 s)" : "Enraciner (3 s) : immobile, nourrit son réseau, résiste et frappe mieux") : sylvanSel ? "S'enraciner (5 s) : elle devient une graine-mère provisoire, avec son terreau, son réseau et sa ponte (pas dans le désert, les terres volcaniques ni sur la lave)" : chenillards ? "Déployer : cliquez l'emplacement (R : tourner)" : ringsSel ? "Poser une plateforme d'anneaux sous l'éclaireur au sol (40 masse, 60 énergie) : reliée à la Cité, elle échange avec elle les unités au sol" : "Déployer"}><Icon name="deploy" size={17} /><span class="key">{keyOf("deploy")}</span></button>{/if}
         {#if arkSel && arkDeployed}<button class="cmd" onclick={() => client.arkAnchor(false)} title="Replier le camp (10 s) : tous les modules reliés à l'Arche se replient et la suivent en file, dans la même disposition au déploiement suivant"><Icon name="fold" size={17} />{#if keyOf("cancelBuilding")}<span class="key">{keyOf("cancelBuilding")}</span>{/if}</button>{/if}
         {#if chenillards && ui.race === 2}
           <!-- chenillards des Transhumants : s'atteler au convoi de l'Arche (aussi clic droit sur l'Arche), ou le quitter -->

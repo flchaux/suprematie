@@ -115,11 +115,11 @@ export const UNIT_DESCS: Record<string, string> = {
   l_collector: "Collecteur volant, sans arme : au-dessus d'un gisement, il en tire de la masse (fer, cuivre, silicium) ou de l'énergie (hydrocarbure, cristal, geyser), qu'il envoie à la Cité posée à 60 cases au plus.",
   l_pointe: "Chasseur léger à antigravité : rapide, fort contre les vaisseaux, faible contre le sol. Escorte les collecteurs.",
   l_navette: "Navette de recherche, sans arme : grande vue et radar. Arrêtée au-dessus d'un artefact repéré, elle le fouille.",
-  l_arpenteur: "Éclaireur au sol, invisible à l'arrêt tant qu'il ne tire pas. Prend les EPPZ, et pose les plateformes de liaison une fois la recherche faite.",
+  l_arpenteur: "Éclaireur au sol, invisible à l'arrêt tant qu'il ne tire pas. Prend les EPPZ, et pose les plateformes d'anneaux une fois la recherche faite.",
   l_egide: "Plate-forme au sol qui couvre les unités proches de sa propre bulle. Tire au plasma.",
   l_lame: "Vaisseau d'attaque à deux canons, bon contre tout. Il emporte deux drones pris à la Cité. Demande deux dalles de hangars.",
-  l_prisme: "Vaisseau capital : un rayon continu qui fond les bâtiments, et six drones pris à la Cité. Demande quatre dalles de hangars.",
-  l_amiral: "Un seul à la fois : rayon lourd contre le sol et l'air, douze drones. À 24 cases autour de lui, vos vaisseaux sont dans le lien. Demande le chantier du vaisseau amiral, bâti sur une dalle de la Cité.",
+  l_prisme: "Croiseur : grand vaisseau de ligne. Son rayon continu fond les bâtiments, et il emporte six drones pris à la Cité. Demande quatre dalles de hangars.",
+  l_amiral: "Un seul à la fois : rayon lourd contre le sol et l'air, douze drones. À 24 cases autour de lui, vos vaisseaux sont dans le lien. Demande le dock amiral, bâti sur une dalle de la Cité.",
   // œufs pondus par les graines-mères (voir sim/src/ponte.rs)
   egg_s: "Puise son prix dans le réseau, puis éclot. Détruit, ce qu'il a puisé est perdu.",
   egg_m: "Puise son prix dans le réseau, puis éclot. Détruit, ce qu'il a puisé est perdu.",
@@ -128,7 +128,7 @@ export const UNIT_DESCS: Record<string, string> = {
   chrysalis: "Cocon où un organisme mûrit en sa forme supérieure, en gardant sa vétérance. Dort hors du terreau ; détruit, tout est perdu.",
   chrysalis_l: "Cocon géant où mûrit un Béhémoth, une ruche errante ou un ver-gouffre, en gardant sa vétérance. Dort hors du terreau ; détruit, tout est perdu.",
   // ----- Transhumants -----
-  ark: "Commandement amphibie des Transhumants : combat, répare, s'améliore ; déployée, elle est le cœur du campement (générateur, soute, chenillards) et construit les modules posés autour d'elle ; passe sur la lave. Hors combat, se répare seule (0,5 % de ses PV par seconde). Sa mort vous élimine.",
+  ark: "Commandement amphibie des Transhumants : combat, répare, s'améliore ; déployée, elle est le cœur du campement (générateur, soute, fonderie ou assembleur) et construit les modules posés autour d'elle ; passe sur la lave. Hors combat, se répare seule (0,5 % de ses PV par seconde). Sa mort vous élimine.",
   turret_gun: "Tourelle de l'Arche, contre le sol. Détruite, elle se reconstruit à bord.",
   turret_aa: "Tourelle de l'Arche, contre les avions. Détruite, elle se reconstruit à bord.",
   turret_mortar: "Tourelle de l'Arche à dégâts de zone, jamais de près. Détruite, elle se reconstruit à bord.",

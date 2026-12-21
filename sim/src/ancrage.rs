@@ -545,7 +545,102 @@ fn unfold(w: &mut World, i: usize, s: usize) {
 pub fn info(w: &World, i: usize) -> String {
     let a = &w.arks[i];
     let left = if matches!(a.anchor, ST_ANCHORING | ST_LIFTING) { a.anchor_end.saturating_sub(w.tick) } else { 0 };
-    format!(",\"anchor\":{},\"anchorLeft\":{},\"base\":[{},{}]", a.anchor, left, a.bx, a.by)
+    let (recipe, pct) = craft_info(w, i);
+    let dock = if w.building(a.dock).is_some() { a.dock } else { 0 };
+    format!(",\"anchor\":{},\"anchorLeft\":{},\"base\":[{},{}],\"craft\":{},\"craftPct\":{},\"dockRef\":{}", a.anchor, left, a.bx, a.by, recipe, pct, dock)
+}
+
+// ---------- Fabrication de l'Arche déployée ----------
+
+/// L'Arche déployée peut-elle prendre la recette `r` (fonderie ou assembleur, recherche faite) pour le joueur `p` ?
+pub fn craft_ok(w: &World, p: u8, r: usize) -> bool {
+    RECIPES.get(r).is_some_and(|rec| matches!(rec.crafter, Crafter::Furnace | Crafter::Assembler)) && w.players.get(p as usize).is_some_and(|pl| pl.has_tech(RECIPES[r].tech))
+}
+
+/// Fabricant nomade dont l'Arche tient lieu pour la recette `r` : ses quantités de matières brutes (`input_need`,
+/// économie gourmande de la fonderie nomade).
+fn craft_kind(r: usize) -> u16 {
+    if RECIPES[r].crafter == Crafter::Furnace {
+        B_T_FURNACE
+    } else {
+        B_T_ASSEMBLER
+    }
+}
+
+/// Ordre de recette (`O_SET_RECIPE`) donné au bâtiment `b` de l'Arche déployée : elle fabrique cette recette (une seule à
+/// la fois ; RECIPE_NONE : rien). Le choix reste à l'Arche quand le camp repart, et vaut au déploiement suivant.
+pub fn set_craft(w: &mut World, b: usize, r: i32) {
+    let rf = w.building_ref(b);
+    let Some(i) = w.arks.iter().position(|a| a.dock == rf) else { return };
+    let owner = w.buildings[b].owner;
+    let craft = if r == RECIPE_NONE as i32 {
+        0
+    } else if r >= 0 && craft_ok(w, owner, r as usize) {
+        r as u8 + 1
+    } else {
+        return;
+    };
+    if w.arks[i].craft != craft {
+        w.arks[i].craft = craft;
+        let bb = &mut w.buildings[b];
+        bb.progress = 0;
+        bb.working = false;
+    }
+}
+
+/// Recette de l'Arche `i` (RECIPE_NONE : aucune) et avancement de sa fabrication (‰).
+fn craft_info(w: &World, i: usize) -> (u8, u32) {
+    let c = w.arks[i].craft;
+    if c == 0 {
+        return (RECIPE_NONE, 0);
+    }
+    let r = (c - 1) as usize;
+    let pct = w.building(w.arks[i].dock).map_or(0, |d| w.buildings[d].progress * 1000 / (RECIPES[r].time as u32).max(1));
+    (r as u8, pct.min(1000))
+}
+
+/// L'Arche `i` déployée fabrique sa recette (`Ark::craft`), comme une fonderie ou un assembleur nomade à pleine vitesse
+/// (raffinerie, usine chimique : non), dans la soute du camp : les ingrédients y sont pris, le produit y est mis ; elle
+/// ne prend pas ce que la soute garde aux ateliers (`chariots::reserved_at`). Le temps court tant que les ingrédients
+/// sont là et que le produit a sa place ; ils ne sont pris qu'à la fin (rien à rendre quand le camp repart). Sans
+/// courant à payer : elle est son propre générateur. (20 décembre 2026, demandé par l'utilisateur ; test
+/// `the_deployed_ark_smelts_in_its_hold`.)
+pub fn craft(w: &mut World, i: usize) {
+    let c = w.arks[i].craft;
+    if c == 0 || w.arks[i].anchor != ST_ANCHORED {
+        return;
+    }
+    let Some(d) = w.building(w.arks[i].dock) else { return };
+    let r = (c - 1) as usize;
+    let rec = &RECIPES[r];
+    let kind = craft_kind(r);
+    let st = crate::drones::Store::B(d);
+    let owner = w.buildings[d].owner as usize;
+    // une fois par seconde, et à la fin d'un cycle : les ingrédients sont-ils là, le produit a-t-il sa place ?
+    let done = w.buildings[d].progress >= rec.time as u32;
+    if done || !w.buildings[d].working {
+        if !done && !(w.tick + d as u32).is_multiple_of(20) {
+            return;
+        }
+        let keep = crate::chariots::reserved_at(w, st);
+        let ok = st.room(w, rec.output.0) >= rec.output.1 as u16 && rec.inputs.iter().all(|&x| st.has(w, x.0) >= input_need(kind, x).saturating_add(keep[x.0 as usize]));
+        w.buildings[d].working = ok;
+        if !ok {
+            return;
+        }
+        if done {
+            for &x in rec.inputs {
+                let n = input_need(kind, x);
+                st.take(w, x.0, n);
+                w.players[owner].consumed[x.0 as usize] += n as u32;
+            }
+            st.put(w, rec.output.0, rec.output.1 as u16);
+            w.players[owner].produced[rec.output.0 as usize] += rec.output.1 as u32;
+            w.buildings[d].progress = 0;
+            return;
+        }
+    }
+    w.buildings[d].progress += 1;
 }
 
 /// Sauvegarde d'avant le format 43 (relue avant le calcul de l'occupation) : le groupe de l'Arche (2 × 2 cases à

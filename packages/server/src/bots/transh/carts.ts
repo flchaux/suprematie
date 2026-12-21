@@ -1,5 +1,5 @@
 // Chariots de convoi. Chaque avant-poste (foreuse et soute collées, voir camp.ts) attelle quatre chariots à sa soute
-// (sa foreuse rend six fois un extracteur, et la fonderie nomade prend deux minerais par plaque) ;
+// (sa foreuse rend neuf fois un extracteur, et la fonderie nomade prend deux minerais par plaque) ;
 // en navette vers la soute du campement, ils y portent ce que la leur a de plus (le minerai de la foreuse), vingt
 // objets par voyage. Le chariot offert au départ reste attelé à l'Arche (il ne travaille pas : ce qu'il rapporterait
 // finirait dans la soute de l'Arche).

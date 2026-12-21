@@ -680,8 +680,8 @@ pub const WEAPONS: [WeaponDef; 179] = [
     w!(10, 14, 16, Blaster, 45, 0, M_SURF),                             // 173 éclaireur au sol : émetteur léger
     w!(70, 20, 24, Plasma, 40, 128, M_SURF),                            // 174 bouclier mobile : canon à plasma
     w!(55, 22, 20, Blaster, 60, 0, M_SURF, salvo: 2),                   // 175 vaisseau d'attaque : canons jumelés (110 dégâts/s)
-    w!(15, 30, 40, Laser, 0, 96, M_SURF, sustain: 40, prefer_buildings: true), // 176 croiseur à rayon : rayon continu (300 dégâts/s)
-    w!(400, 45, 0, Missile, 40, 128, M_SURF | M_AIR),                  // 177 Anciens : drone guidé (Cité, vaisseau d'attaque, croiseur à rayon, amiral)
+    w!(15, 30, 40, Laser, 0, 96, M_SURF, sustain: 40, prefer_buildings: true), // 176 croiseur : rayon continu (300 dégâts/s)
+    w!(400, 45, 0, Missile, 40, 128, M_SURF | M_AIR),                  // 177 Anciens : drone guidé (Cité, vaisseau d'attaque, croiseur, amiral)
     w!(30, 34, 50, Laser, 0, 96, M_SURF | M_AIR, sustain: 40),         // 178 Vaisseau amiral : rayon lourd (600 dégâts/s, sol et air)
 ];
 /// Armes du colosse : laser de la lance, sulfateuse à lancée.
@@ -996,24 +996,24 @@ pub const TECHS: [TechDef; 176] = [
     t!("l_collecte", "Collecte renforcée", 1, 300, 0, [], "Les collecteurs tirent 25 % de plus de leur gisement", race: RACE_LEGAT),
     t!("l_pointes", "Chasseurs légers", 1, 300, 0, [], "Chasseur léger : contre les avions et un peu contre le sol", race: RACE_LEGAT),
     t!("l_egides", "Boucliers mobiles", 2, 800, 0, [T_L_POINTES], "Bouclier mobile : plate-forme flottante au sol, qui porte une bulle de 4 cases et un canon à plasma", race: RACE_LEGAT),
-    t!("l_plans2", "Agrandissement de la Cité II", 2, 800, 0, [T_L_COLLECTE], "La Cité peut croître des stades 7 à 12", race: RACE_LEGAT),
-    t!("l_accus", "Réserve d'énergie agrandie", 2, 800, 0, [T_L_COLLECTE], "Réserve d'énergie de la Cité +50 %", race: RACE_LEGAT),
+    t!("l_plans2", "Plans de la Cité II", 2, 800, 0, [T_L_COLLECTE], "La Cité peut croître des stades 7 à 12", race: RACE_LEGAT),
+    t!("l_accus", "Accumulateurs", 2, 800, 0, [T_L_COLLECTE], "Réserve d'énergie de la Cité +50 %", race: RACE_LEGAT),
     t!("l_lames", "Vaisseaux d'attaque", 3, 2000, 0, [T_L_EGIDES], "Vaisseau d'attaque : deux canons, bon contre tout", race: RACE_LEGAT),
     t!("l_surcharge", "Surcharge du bouclier", 3, 2000, 0, [T_L_ACCUS], "Un bouton envoie toute la réserve d'énergie dans la bulle de la Cité, au-delà de son maximum, pendant 20 s", race: RACE_LEGAT),
-    t!("l_reacteur", "Cœur plus puissant", 3, 2000, 0, [T_L_ACCUS], "Le cœur de la Cité produit 50 % de plus", race: RACE_LEGAT),
-    t!("l_plans3", "Agrandissement de la Cité III", 4, 5000, 0, [T_L_PLANS2, T_L_REACTEUR], "La Cité peut croître des stades 13 à 18", race: RACE_LEGAT),
+    t!("l_reacteur", "Réacteur II", 3, 2000, 0, [T_L_ACCUS], "Le cœur de la Cité produit 50 % de plus", race: RACE_LEGAT),
+    t!("l_plans3", "Plans de la Cité III", 4, 5000, 0, [T_L_PLANS2, T_L_REACTEUR], "La Cité peut croître des stades 13 à 18", race: RACE_LEGAT),
     t!("l_bulle", "Bulle de la Cité renforcée", 4, 5000, 0, [T_L_SURCHARGE], "Points de la bulle de la Cité +50 %", race: RACE_LEGAT),
-    t!("l_prismes", "Croiseurs à rayon", 5, 12000, 0, [T_L_LAMES, T_L_PLANS3], "Croiseur à rayon : grand vaisseau à rayon continu, contre le sol et les bâtiments", race: RACE_LEGAT),
+    t!("l_prismes", "Croiseurs", 5, 12000, 0, [T_L_LAMES, T_L_PLANS3], "Croiseur : grand vaisseau à rayon continu, contre le sol et les bâtiments", race: RACE_LEGAT),
     t!("l_synthese", "Synthèse de masse", 5, 12000, 0, [T_L_REACTEUR], "La Cité peut changer 10 énergie en 1 masse, jusqu'à 5 masse par seconde", race: RACE_LEGAT),
-    t!("l_immersion", "Plongée de la Cité", 2, 800, 0, [T_L_ACCUS], "Posée sur l'eau, la Cité peut plonger : seuls le sonar et les torpilles la trouvent ; elle ne collecte, ne produit ni ne tire, et paie 10 énergie par seconde", race: RACE_LEGAT),
-    t!("l_anneaux", "Plateformes de liaison", 2, 800, 0, [T_L_EGIDES], "L'éclaireur au sol pose une plateforme de liaison, qui échange les unités au sol avec la Cité posée, à 60 cases au plus", race: RACE_LEGAT),
+    t!("l_immersion", "Immersion", 2, 800, 0, [T_L_ACCUS], "Posée sur l'eau, la Cité peut plonger : seuls le sonar et les torpilles la trouvent ; elle ne collecte, ne produit ni ne tire, et paie 10 énergie par seconde", race: RACE_LEGAT),
+    t!("l_anneaux", "Anneaux", 2, 800, 0, [T_L_EGIDES], "L'éclaireur au sol pose une plateforme d'anneaux, qui échange les unités au sol avec la Cité posée, à 60 cases au plus", race: RACE_LEGAT),
     t!("l_voile", "Camouflage de la Cité", 3, 2000, 0, [T_L_ACCUS], "La bulle de la Cité peut la camoufler : la Cité ne se voit que de près ou par une détection, mais la bulle ne tient que la moitié de ses points", race: RACE_LEGAT),
-    t!("l_aiguilles", "Drones de la Cité", 4, 5000, 0, [T_L_LAMES], "La Cité fabrique des drones guidés, très puissants mais en nombre limité, et les tire sur les ennemis à 45 cases ; les vaisseaux d'attaque et les croiseurs à rayon en emportent. Ouvre la forge à drones", race: RACE_LEGAT),
+    t!("l_aiguilles", "Drones", 4, 5000, 0, [T_L_LAMES], "La Cité fabrique des drones guidés, très puissants mais en nombre limité, et les tire sur les ennemis à 45 cases ; les vaisseaux d'attaque et les croiseurs en emportent. Ouvre la forge à drones", race: RACE_LEGAT),
     t!("l_decharge", "Décharge d'énergie", 5, 12000, 0, [T_L_BULLE], "Toute la réserve d'énergie part dans un rayon tiré par le cœur, à 40 cases au plus : 3 dégâts par énergie, sur 3 cases", race: RACE_LEGAT),
     t!("l_satellite", "Satellite de veille", 4, 5000, 0, [T_L_REACTEUR], "Un satellite montre une zone de 16 cases choisie sur toute la carte pendant 30 s, camouflés et sous-marins compris : 400 énergie, recharge de 60 s", race: RACE_LEGAT),
     t!("l_orbite", "Frappe orbitale", 6, 25000, 0, [T_L_DECHARGE, T_L_SATELLITE], "Sur un point vu par l'équipe, un tir depuis l'orbite tombe 5 s après avoir été annoncé à tous : 6 000 dégâts sur 6 cases, alliés compris ; 1 500 énergie, recharge de 3 min", race: RACE_LEGAT),
-    t!("l_plans4", "Agrandissement de la Cité IV", 6, 25000, 0, [T_L_PLANS3, T_L_SYNTHESE], "La Cité peut croître des stades 19 à 36 : trois rangs de dalles sur six branches intermédiaires, entre les branches existantes", race: RACE_LEGAT),
-    t!("l_essaims", "Production de drones doublée", 5, 12000, 0, [T_L_AIGUILLES], "La Cité fabrique ses drones deux fois plus vite, et les vaisseaux d'attaque et les croiseurs à rayon en emportent deux fois plus", race: RACE_LEGAT),
+    t!("l_plans4", "Plans de la Cité IV", 6, 25000, 0, [T_L_PLANS3, T_L_SYNTHESE], "La Cité peut croître des stades 19 à 36 : trois rangs de dalles sur six branches intermédiaires, entre les branches existantes", race: RACE_LEGAT),
+    t!("l_essaims", "Production de drones doublée", 5, 12000, 0, [T_L_AIGUILLES], "La Cité fabrique ses drones deux fois plus vite, et les vaisseaux d'attaque et les croiseurs en emportent deux fois plus", race: RACE_LEGAT),
     t!("l_amiral", "Vaisseau amiral", 6, 25000, 0, [T_L_PRISMES, T_L_ESSAIMS], "Les hangars fabriquent le vaisseau amiral, un seul à la fois. À 24 cases autour de lui, les vaisseaux sont dans le lien comme près de la Cité", race: RACE_LEGAT),
     t!("l_absorption", "Bulle absorbante", 4, 5000, 0, [T_L_BULLE], "La bulle de la Cité rend en énergie le quart des dégâts des armes d'énergie qu'elle arrête", race: RACE_LEGAT),
     t!("l_stase", "Champ de ralentissement", 5, 12000, 0, [T_L_BULLE], "Les unités ennemies au sol sous la bulle de la Cité avancent deux fois moins vite, tant que le poste Bouclier est servi", race: RACE_LEGAT),
@@ -1581,15 +1581,15 @@ pub const BUILDINGS: [BuildingDef; 103] = [
     BuildingDef { key: "thorn", name: "Épine", size: (2, 2), hp: 1400, cost: &[(SEVE, 80), (SELS, 30)], build: 8, class: BClass::Turret, weapon: 67, vision: 24, race: RACE_SOUCHE, ..BD },
     BuildingDef { key: "bloom", name: "Floraison", size: (2, 2), hp: 300, cost: &[(SEVE, 40), (SELS, 20)], build: 6, class: BClass::Radar, radar: 55, vision: 14, race: RACE_SOUCHE, ..BD },
     // ----- Transhumants : modules déployés des chenillards ; ils ne se construisent pas (voir transhumants.rs) -----
-    BuildingDef { key: "t_drill", name: "Foreuse nomade", size: (2, 2), hp: 600, power_use: 90, cost: &[(IRON_PLATE, 14), (COPPER_PLATE, 6), (GEAR, 6)], build: 10, class: BClass::Extractor, deposit: 255, race: RACE_TRANSH, ..BD },
-    BuildingDef { key: "t_furnace", name: "Fonderie nomade", size: (2, 2), hp: 500, power_use: 90, cost: &[(IRON_PLATE, 12), (COPPER_PLATE, 4), (GEAR, 4)], build: 8, class: BClass::Crafter, crafter: Crafter::Furnace, race: RACE_TRANSH, raw_mult: RAW_MULT_TRANSH, ..BD },
-    BuildingDef { key: "t_assembler", name: "Assembleur nomade", size: (2, 2), hp: 600, power_use: 100, cost: &[(IRON_PLATE, 14), (COPPER_PLATE, 8), (GEAR, 6)], build: 10, class: BClass::Crafter, race: RACE_TRANSH, ..BD },
-    BuildingDef { key: "t_refinery", name: "Raffinerie nomade", size: (2, 2), hp: 800, power_use: 200, cost: &[(STEEL, 10), (GEAR, 8), (CIRCUIT, 4)], build: 14, class: BClass::Crafter, crafter: Crafter::Refinery, race: RACE_TRANSH, raw_mult: RAW_MULT_TRANSH, ..BD },
-    BuildingDef { key: "t_generator", name: "Générateur nomade", size: (2, 2), hp: 900, power_prod: 600, cost: &[(IRON_PLATE, 14), (COPPER_PLATE, 10), (GEAR, 6)], build: 10, class: BClass::Power, supply: 9, connect: 22, race: RACE_TRANSH, ..BD },
-    BuildingDef { key: "t_hold", name: "Soute", size: (2, 2), hp: 1200, cost: &[(IRON_PLATE, 16), (GEAR, 4)], build: 8, class: BClass::Depot, race: RACE_TRANSH, ..BD },
-    BuildingDef { key: "t_lab", name: "Laboratoire nomade", size: (2, 2), hp: 600, power_use: 60, cost: &[(IRON_PLATE, 14), (COPPER_PLATE, 14), (GEAR, 4)], build: 10, class: BClass::Lab, race: RACE_TRANSH, ..BD },
-    BuildingDef { key: "t_workshop", name: "Atelier", size: (3, 3), hp: 5000, power_use: 400, cost: &[(IRON_PLATE, 40), (GEAR, 16), (COPPER_PLATE, 12)], build: 24, class: BClass::Factory, factory: FactoryKind::Land, vision: 12, race: RACE_TRANSH, ..BD },
-    BuildingDef { key: "t_bastion", name: "Bastion", size: (2, 2), hp: 4000, cost: &[(STEEL, 24), (AMMO, 10), (CIRCUIT, 6)], build: 16, class: BClass::Turret, weapon: 74, vision: 30, race: RACE_TRANSH, ..BD },
+    BuildingDef { key: "t_drill", name: "Foreuse nomade", size: (2, 2), hp: 600, power_use: 90, cost: &[(IRON_PLATE, 21), (COPPER_PLATE, 9), (GEAR, 9)], build: 10, class: BClass::Extractor, deposit: 255, race: RACE_TRANSH, ..BD },
+    BuildingDef { key: "t_furnace", name: "Fonderie nomade", size: (2, 2), hp: 500, power_use: 90, cost: &[(IRON_PLATE, 18), (COPPER_PLATE, 6), (GEAR, 6)], build: 8, class: BClass::Crafter, crafter: Crafter::Furnace, race: RACE_TRANSH, raw_mult: RAW_MULT_TRANSH, ..BD },
+    BuildingDef { key: "t_assembler", name: "Assembleur nomade", size: (2, 2), hp: 600, power_use: 100, cost: &[(IRON_PLATE, 21), (COPPER_PLATE, 12), (GEAR, 9)], build: 10, class: BClass::Crafter, race: RACE_TRANSH, ..BD },
+    BuildingDef { key: "t_refinery", name: "Raffinerie nomade", size: (2, 2), hp: 800, power_use: 200, cost: &[(STEEL, 15), (GEAR, 12), (CIRCUIT, 6)], build: 14, class: BClass::Crafter, crafter: Crafter::Refinery, race: RACE_TRANSH, raw_mult: RAW_MULT_TRANSH, ..BD },
+    BuildingDef { key: "t_generator", name: "Générateur nomade", size: (2, 2), hp: 900, power_prod: 600, cost: &[(IRON_PLATE, 21), (COPPER_PLATE, 15), (GEAR, 9)], build: 10, class: BClass::Power, supply: 9, connect: 22, race: RACE_TRANSH, ..BD },
+    BuildingDef { key: "t_hold", name: "Soute", size: (2, 2), hp: 1200, cost: &[(IRON_PLATE, 24), (GEAR, 6)], build: 8, class: BClass::Depot, race: RACE_TRANSH, ..BD },
+    BuildingDef { key: "t_lab", name: "Laboratoire nomade", size: (2, 2), hp: 600, power_use: 60, cost: &[(IRON_PLATE, 21), (COPPER_PLATE, 21), (GEAR, 6)], build: 10, class: BClass::Lab, race: RACE_TRANSH, ..BD },
+    BuildingDef { key: "t_workshop", name: "Atelier", size: (3, 3), hp: 5000, power_use: 400, cost: &[(IRON_PLATE, 60), (GEAR, 24), (COPPER_PLATE, 18)], build: 24, class: BClass::Factory, factory: FactoryKind::Land, vision: 12, race: RACE_TRANSH, ..BD },
+    BuildingDef { key: "t_bastion", name: "Bastion", size: (2, 2), hp: 4000, cost: &[(STEEL, 36), (AMMO, 15), (CIRCUIT, 9)], build: 16, class: BClass::Turret, weapon: 74, vision: 30, race: RACE_TRANSH, ..BD },
     BuildingDef { key: "t_pole", name: "Poteau nomade", hp: 200, cost: &[], build: 1, class: BClass::Pylon, supply: 6, connect: 13, vision: 0, race: RACE_TRANSH, ..BD },
     // relais logistique (Industriels) : sans énergie ; zone de RELAY_RANGE cases, reliés à RELAY_LINK cases
     BuildingDef { key: "logistic_relay", name: "Relais logistique", size: (2, 2), hp: 1200, cost: &[(IRON_PLATE, 20), (GEAR, 10), (CIRCUIT, 10)], build: 8, tech: T_AUTOMATION, class: BClass::Relay, vision: 10, ..BD },
@@ -1638,7 +1638,7 @@ pub const BUILDINGS: [BuildingDef; 103] = [
     BuildingDef { key: "sylvan_root", name: "Sylve enracinée", size: (3, 3), hp: 24000, build: 1, class: BClass::Factory, factory: FactoryKind::Land, supply: 2, connect: 8, vision: 30, race: RACE_SOUCHE, ..BD },
     // Anciens : aire de pose de la Cité posée (son emprise au sol, jamais sélectionnée ; ses coups vont à la Cité, voir legataires.rs)
     BuildingDef { key: "cite_dock", name: "Aire de pose de la Cité", size: (6, 6), hp: 12000, build: 1, class: BClass::Factory, factory: FactoryKind::Air, vision: 30, race: RACE_LEGAT, ..BD },
-    BuildingDef { key: "l_anneaux", name: "Plateforme de liaison", size: (2, 2), hp: 1500, build: 1, tech: T_L_ANNEAUX, class: BClass::Transfer, passable: true, vision: 10, race: RACE_LEGAT, ..BD },
+    BuildingDef { key: "l_anneaux", name: "Anneaux", size: (2, 2), hp: 1500, build: 1, tech: T_L_ANNEAUX, class: BClass::Transfer, passable: true, vision: 10, race: RACE_LEGAT, ..BD },
     // Anciens : forge à drones, posée par la Cité dans son lien (legataires/munitions.rs)
     BuildingDef { key: "l_forge", name: "Forge à drones", size: (2, 2), hp: 2000, build: 1, tech: T_L_AIGUILLES, vision: 10, race: RACE_LEGAT, ..BD },
 ];
@@ -1960,15 +1960,15 @@ pub static UNITS: [UnitDef; 145] = [
     UnitDef { key: "membrane", name: "Planeur à membranes", layer: Layer::Air, hp: 280, speed: 110, radius: 160, weapons: &[68], vision: 26, cost: &[(SEVE, 49), (SELS, 18)], build: 10, tech: T_S_MEMBRANES, tier: 3, altitude: 1792, bio: true, race: RACE_SOUCHE, litter: 3, ..UD },
     // ----- Transhumants : l'Arche, les chenillards (modules repliés) et l'armée (voir transhumants.rs) -----
     UnitDef { key: "ark", name: "Arche", layer: Layer::Hover, hp: 16000, speed: 16, radius: 360, weapons: &[69, 6], vision: 30, factory: FactoryKind::Land, tech: T_T_RELIEF, cost: &[(STEEL, 300), (GEAR, 150), (CIRCUIT, 60), (ENGINE, 30)], build: 150, build_power: 20, drones: 0, supply: 30, hold: 100, tier: 0, commander: true, race: RACE_TRANSH, ..UD },
-    UnitDef { key: "ch_drill", name: "Chariot foreuse", layer: Layer::Hover, hp: 1200, speed: 20, radius: 209, cost: &[(IRON_PLATE, 14), (COPPER_PLATE, 6), (GEAR, 6)], build: 10, race: RACE_TRANSH, deploys: B_T_DRILL, ..UD },
-    UnitDef { key: "ch_furnace", name: "Chenillard fonderie", layer: Layer::Hover, hp: 1000, speed: 20, radius: 209, cost: &[(IRON_PLATE, 12), (COPPER_PLATE, 4), (GEAR, 4)], build: 8, race: RACE_TRANSH, deploys: B_T_FURNACE, ..UD },
-    UnitDef { key: "ch_assembler", name: "Chenillard assembleur", layer: Layer::Hover, hp: 1200, speed: 20, radius: 209, cost: &[(IRON_PLATE, 14), (COPPER_PLATE, 8), (GEAR, 6)], build: 10, race: RACE_TRANSH, deploys: B_T_ASSEMBLER, ..UD },
-    UnitDef { key: "ch_refinery", name: "Chenillard raffinerie", layer: Layer::Hover, hp: 1400, speed: 20, radius: 209, cost: &[(STEEL, 10), (GEAR, 8), (CIRCUIT, 4)], build: 14, tech: T_T_REFINING, race: RACE_TRANSH, deploys: B_T_REFINERY, ..UD },
-    UnitDef { key: "ch_generator", name: "Chenillard générateur", layer: Layer::Hover, hp: 1400, speed: 20, radius: 209, cost: &[(IRON_PLATE, 14), (COPPER_PLATE, 10), (GEAR, 6)], build: 10, race: RACE_TRANSH, deploys: B_T_GENERATOR, ..UD },
-    UnitDef { key: "ch_hold", name: "Chenillard soute", layer: Layer::Hover, hp: 2000, speed: 20, radius: 209, cost: &[(IRON_PLATE, 16), (GEAR, 4)], build: 8, race: RACE_TRANSH, deploys: B_T_HOLD, ..UD },
-    UnitDef { key: "ch_lab", name: "Chenillard laboratoire", layer: Layer::Hover, hp: 1000, speed: 20, radius: 209, cost: &[(IRON_PLATE, 14), (COPPER_PLATE, 14), (GEAR, 4)], build: 10, race: RACE_TRANSH, deploys: B_T_LAB, ..UD },
-    UnitDef { key: "ch_workshop", name: "Chenillard atelier", layer: Layer::Hover, hp: 6000, speed: 16, radius: 314, cost: &[(IRON_PLATE, 40), (GEAR, 16), (COPPER_PLATE, 12)], build: 24, race: RACE_TRANSH, deploys: B_T_WORKSHOP, ..UD },
-    UnitDef { key: "ch_bastion", name: "Chenillard bastion", layer: Layer::Hover, hp: 3000, speed: 18, radius: 209, cost: &[(STEEL, 24), (AMMO, 10), (CIRCUIT, 6)], build: 16, tech: T_T_BASTION, tier: 2, race: RACE_TRANSH, deploys: B_T_BASTION, ..UD },
+    UnitDef { key: "ch_drill", name: "Chariot foreuse", layer: Layer::Hover, hp: 1200, speed: 20, radius: 209, cost: &[(IRON_PLATE, 21), (COPPER_PLATE, 9), (GEAR, 9)], build: 10, race: RACE_TRANSH, deploys: B_T_DRILL, ..UD },
+    UnitDef { key: "ch_furnace", name: "Chenillard fonderie", layer: Layer::Hover, hp: 1000, speed: 20, radius: 209, cost: &[(IRON_PLATE, 18), (COPPER_PLATE, 6), (GEAR, 6)], build: 8, race: RACE_TRANSH, deploys: B_T_FURNACE, ..UD },
+    UnitDef { key: "ch_assembler", name: "Chenillard assembleur", layer: Layer::Hover, hp: 1200, speed: 20, radius: 209, cost: &[(IRON_PLATE, 21), (COPPER_PLATE, 12), (GEAR, 9)], build: 10, race: RACE_TRANSH, deploys: B_T_ASSEMBLER, ..UD },
+    UnitDef { key: "ch_refinery", name: "Chenillard raffinerie", layer: Layer::Hover, hp: 1400, speed: 20, radius: 209, cost: &[(STEEL, 15), (GEAR, 12), (CIRCUIT, 6)], build: 14, tech: T_T_REFINING, race: RACE_TRANSH, deploys: B_T_REFINERY, ..UD },
+    UnitDef { key: "ch_generator", name: "Chenillard générateur", layer: Layer::Hover, hp: 1400, speed: 20, radius: 209, cost: &[(IRON_PLATE, 21), (COPPER_PLATE, 15), (GEAR, 9)], build: 10, race: RACE_TRANSH, deploys: B_T_GENERATOR, ..UD },
+    UnitDef { key: "ch_hold", name: "Chenillard soute", layer: Layer::Hover, hp: 2000, speed: 20, radius: 209, cost: &[(IRON_PLATE, 24), (GEAR, 6)], build: 8, race: RACE_TRANSH, deploys: B_T_HOLD, ..UD },
+    UnitDef { key: "ch_lab", name: "Chenillard laboratoire", layer: Layer::Hover, hp: 1000, speed: 20, radius: 209, cost: &[(IRON_PLATE, 21), (COPPER_PLATE, 21), (GEAR, 6)], build: 10, race: RACE_TRANSH, deploys: B_T_LAB, ..UD },
+    UnitDef { key: "ch_workshop", name: "Chenillard atelier", layer: Layer::Hover, hp: 6000, speed: 16, radius: 314, cost: &[(IRON_PLATE, 60), (GEAR, 24), (COPPER_PLATE, 18)], build: 24, race: RACE_TRANSH, deploys: B_T_WORKSHOP, ..UD },
+    UnitDef { key: "ch_bastion", name: "Chenillard bastion", layer: Layer::Hover, hp: 3000, speed: 18, radius: 209, cost: &[(STEEL, 36), (AMMO, 15), (CIRCUIT, 9)], build: 16, tech: T_T_BASTION, tier: 2, race: RACE_TRANSH, deploys: B_T_BASTION, ..UD },
     UnitDef { key: "tracker", name: "Pisteur", layer: Layer::Hover, hp: 480, speed: 70, radius: 100, weapons: &[70], vision: 40, cost: &[(IRON_PLATE, 20), (GEAR, 6)], build: 8, race: RACE_TRANSH, ..UD },
     UnitDef { key: "rider", name: "Cavalier", layer: Layer::Hover, hp: 1760, speed: 40, radius: 140, weapons: &[71], cost: &[(STEEL, 14), (GEAR, 10), (CIRCUIT, 8)], build: 18, race: RACE_TRANSH, ..UD },
     UnitDef { key: "harrow", name: "Herse", layer: Layer::Hover, hp: 880, speed: 32, radius: 130, weapons: &[W_HARROW], cost: &[(STEEL, 10), (GEAR, 10), (CIRCUIT, 8), (AMMO, 8)], build: 18, race: RACE_TRANSH, ..UD },
@@ -2091,8 +2091,8 @@ pub static UNITS: [UnitDef; 145] = [
     UnitDef { key: "l_arpenteur", name: "Éclaireur au sol", layer: Layer::Land, hp: 400, speed: 75, radius: 110, weapons: &[173], vision: 24, cost: &[(MASSE, 30), (ENERGIE, 30)], build: 10, factory: FactoryKind::Air, shield_hp: 200, tier: 1, race: RACE_LEGAT, ..UD },
     UnitDef { key: "l_egide", name: "Bouclier mobile", layer: Layer::Land, hp: 1800, speed: 50, radius: 220, weapons: &[174], vision: 24, cost: &[(MASSE, 110), (ENERGIE, 120)], build: 25, factory: FactoryKind::Air, shield_r: 4, shield_hp: 1500, tier: 2, tech: T_L_EGIDES, race: RACE_LEGAT, ..UD },
     UnitDef { key: "l_lame", name: "Vaisseau d'attaque", layer: Layer::Air, hp: 2400, speed: 100, radius: 230, weapons: &[175], vision: 26, cost: &[(MASSE, 220), (ENERGIE, 300)], build: 35, factory: FactoryKind::Air, shield_hp: 1200, tier: 3, tech: T_L_LAMES, altitude: 2816, race: RACE_LEGAT, ..UD },
-    UnitDef { key: "l_prisme", name: "Croiseur à rayon", layer: Layer::Air, hp: 9000, speed: 55, radius: 420, weapons: &[176], vision: 32, radar: 40, cost: &[(MASSE, 1100), (ENERGIE, 1800)], build: 90, factory: FactoryKind::Air, shield_hp: 5000, tier: 5, tech: T_L_PRISMES, altitude: 3328, race: RACE_LEGAT, ..UD },
-    UnitDef { key: "l_amiral", name: "Vaisseau amiral", layer: Layer::Air, hp: 24000, speed: 35, radius: 900, weapons: &[178], vision: 36, radar: 60, cost: &[(MASSE, 3000), (ENERGIE, 6000)], build: 180, factory: FactoryKind::Air, shield_hp: 12000, tier: 6, tech: T_L_AMIRAL, altitude: 3840, race: RACE_LEGAT, ..UD },
+    UnitDef { key: "l_prisme", name: "Croiseur", layer: Layer::Air, hp: 9000, speed: 55, radius: 420, weapons: &[176], vision: 32, radar: 40, cost: &[(MASSE, 1100), (ENERGIE, 1800)], build: 90, factory: FactoryKind::Air, shield_hp: 5000, tier: 5, tech: T_L_PRISMES, altitude: 3328, race: RACE_LEGAT, ..UD },
+    UnitDef { key: "l_amiral", name: "Vaisseau amiral", layer: Layer::Air, hp: 24000, speed: 35, radius: 1350, weapons: &[178], vision: 36, radar: 60, cost: &[(MASSE, 3000), (ENERGIE, 6000)], build: 180, factory: FactoryKind::Air, shield_hp: 12000, tier: 6, tech: T_L_AMIRAL, altitude: 3840, race: RACE_LEGAT, ..UD },
 ];
 
 /// Vitesse d'une unité en sous-unités par tick.

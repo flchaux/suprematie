@@ -1,6 +1,7 @@
 // Listes partagées par l'interface et les raccourcis clavier : catégories du menu de construction
 // et unités proposées par une usine (même ordre à l'écran et au clavier).
-import { Factory, RACE_TRANSH, type GameData } from "@supreme/shared";
+import { Factory, RACE_TRANSH, recipeIn, type GameData, type RecipeDef } from "@supreme/shared";
+import { recipeOfRace } from "./research.ts";
 
 /** [nom, icône, clés des bâtiments] ; l'onglet n (1..7) et le bâtiment n (1..9) au clavier. */
 export const BUILD_CATS: [string, string, string[]][] = [
@@ -34,14 +35,21 @@ export function factoryUnitKinds(data: GameData, factory: number, race = 0): num
   return out;
 }
 
-/** Chenillard des Transhumants (il se déploie en module) : fabriqué par l'Arche seule, jamais par un atelier. */
+/** Chenillard des Transhumants (il se déploie en module) : fabriqué par les ateliers seuls (depuis le 20 décembre 2026 ;
+ * avant, par l'Arche seule). */
 export function isCrawler(data: GameData, kind: number): boolean {
   return data.units[kind].deploys >= 0 && (data.units[kind].race ?? 0) === RACE_TRANSH;
 }
 
-/** Unités qu'un atelier fabrique (indice dans data.units) : celles de l'usine, sans les chenillards. */
+/** Unités qu'un atelier fabrique (indice dans data.units) : tout le catalogue de l'usine, chenillards compris. */
 export function workshopUnitKinds(data: GameData, factory: number, race = 0): number[] {
-  return factoryUnitKinds(data, factory, race).filter((i) => !isCrawler(data, i));
+  return factoryUnitKinds(data, factory, race);
+}
+
+/** Recherche qu'un module des Transhumants demande pour se poser depuis l'Arche : celle de son chenillard
+ * (comme transhumants::module_researched ; 0 : aucune). */
+export function moduleTech(data: GameData, bkind: number): number {
+  return data.units.find((u) => u.deploys === bkind && (u.race ?? 0) === RACE_TRANSH)?.tech ?? 0;
 }
 
 /** Modules que l'Arche déployée fait poser (indice dans data.buildings) : ceux des Transhumants qui ont un chenillard
@@ -54,7 +62,20 @@ export function arkBuildKinds(data: GameData): number[] {
   return out;
 }
 
-/** Unités de la file de l'Arche : tous les chenillards, et les unités de combat avec l'atelier embarqué. */
+/** Unités de la file de l'Arche : les unités de combat avec l'atelier embarqué, rien sans lui (pas de chenillards). */
 export function arkUnitKinds(data: GameData, shopAboard: boolean): number[] {
-  return factoryUnitKinds(data, Factory.Land, RACE_TRANSH).filter((i) => shopAboard || isCrawler(data, i));
+  return shopAboard ? factoryUnitKinds(data, Factory.Land, RACE_TRANSH).filter((i) => !isCrawler(data, i)) : [];
+}
+
+/** Recettes que l'Arche déployée peut prendre (comme ancrage::craft_ok, recherche à part) : celles de la fonderie
+ * nomade, puis celles de l'assembleur nomade, avec leurs quantités (matières brutes doublées à la fonderie). */
+export function arkRecipes(data: GameData): { r: RecipeDef; i: number }[] {
+  const out: { r: RecipeDef; i: number }[] = [];
+  for (const [key, crafter] of [["t_furnace", 0], ["t_assembler", 1]] as const) {
+    const kind = data.buildings.findIndex((b) => b.key === key);
+    data.recipes.forEach((r, i) => {
+      if (r.crafter === crafter && recipeOfRace(data, RACE_TRANSH, r)) out.push({ r: recipeIn(data, kind, r), i });
+    });
+  }
+  return out;
 }

@@ -33,9 +33,9 @@ describe("verrou de niveau des unités", () => {
   it("les Anciens attendent des dalles de hangars, les Industriels un niveau d'usine", () => {
     expect(levelLock({ flevel: 2, race: 3 })).toBe("2 dalles de hangars requises : bâtissez des hangars sur les dalles de la Cité");
     expect(levelLock({ flevel: 1, race: 0 })).toBe("Usine de niveau 2 requise : améliorez l'usine");
-    // le vaisseau amiral attend le chantier du vaisseau amiral, sur une dalle de la Cité
+    // le vaisseau amiral attend le dock amiral des hangars de la Cité
     const amiral = { flevel: 0, race: 3, key: "l_amiral" };
-    expect(queueLock(amiral, { level: 6, legat: { dockAmiral: false } })).toBe("Chantier du vaisseau amiral requis : bâtissez-le sur une dalle de la Cité");
+    expect(queueLock(amiral, { level: 6, legat: { dockAmiral: false } })).toBe("Dock amiral requis : bâtissez-le sur une dalle de la Cité");
     expect(queueLock(amiral, { level: 0, legat: { dockAmiral: true } })).toBeNull();
     expect(queueLock({ flevel: 2, race: 3, key: "l_lame" }, { level: 1, legat: { dockAmiral: true } })).toBe("2 dalles de hangars requises : bâtissez des hangars sur les dalles de la Cité");
   });
@@ -90,7 +90,7 @@ describe("dalles de la Cité", () => {
     expect(slotState(ct, 1)).toEqual({ state: "bati", kind: 1 });
     expect(slotState({ ...ct, jobSlot: -1 }, 0)).toEqual({ state: "vide" });
     expect(SLOT_KINDS.map((k) => k.kind)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
-    // forge : recherche Drones de la Cité, trois au plus, chantier compris ; chantier du vaisseau amiral : un seul
+    // forge : recherche Drones, trois au plus, chantier compris ; dock amiral : un seul
     const [forge, dock] = [SLOT_KINDS[6], SLOT_KINDS[8]];
     const yes = () => true;
     expect(slotLock(ct, forge, () => false)).toBe("recherche manquante");

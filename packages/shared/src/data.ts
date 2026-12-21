@@ -103,6 +103,9 @@ export interface ArkInfo {
   /** déploiement (ANCHOR : en route, se déploie, déployée, se replie), ticks restants pour se déployer ou se replier,
    * coin de son emprise déployée (4 × 4 cases) */
   anchor: number; anchorLeft: number; base: [number, number];
+  /** fabrication de l'Arche déployée (fonderie ou assembleur, une recette à la fois ; 255 : aucune), avancement (‰),
+   * référence de son bâtiment (ordre de recette ; 0 : en route) */
+  craft: number; craftPct: number; dockRef: number;
 }
 /** États d'une tourelle d'Arche (comme TU_* dans ameliorations.rs). */
 export const TU = { ABOARD: 0, OUT: 1, RETURN: 2, LOST: 3, CONVERT: 4 } as const;

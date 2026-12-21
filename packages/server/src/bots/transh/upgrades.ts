@@ -58,6 +58,13 @@ function hostsFor(ai: TranshAI, m: ModDef): [number, boolean][] {
 export function upgradesThink(ai: TranshAI, out: Cmd[]): void {
   // l'économie d'abord : pas d'amélioration avant 3 min (les chenillards de départ se déploient)
   if (ai.migrating() || ai.tick < 3 * MIN) return;
+  // puis la première armée (5 unités de combat) avant les améliorations, sauf passé 8 minutes ou sous la menace : depuis
+  // que les modules coûtent plus cher (20 décembre 2026), le stock du départ part en modules, et huit remorques de
+  // chariot (10 plaques de fer et 2 engrenages chacune) prenaient entre 5 et 6 minutes ce qu'attendait l'atelier
+  // (Adaptive, graine 7102 : aucune armée en 25 minutes)
+  let combat = 0;
+  for (const u of ai.my.units) if (ai.isCombat(u.kind)) combat++;
+  if (combat < 5 && ai.tick < 8 * MIN && !ai.underPressure) return;
   if (ai.modSave && ai.tick > ai.modSave.until) ai.modSave = null;
   const mods = ai.ctx.data.mods as ModDef[];
   const rel = ai.ids.item.releves;
