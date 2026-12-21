@@ -236,13 +236,27 @@ pub fn helps(w: &World, s: usize) -> bool {
         && !crate::essaim::rooted(w, s)
 }
 
+/// Portée (en cases) à laquelle l'unité `s` va se mettre pour tirer sur `prey` : `attack_range`, ou la plus longue de
+/// ses armes du moment qui peut la viser si elle est plus grande (la Chimère tire de loin avec un trait acquis que la
+/// fiche ne porte pas). Les Transhumants gardent `attack_range`, qui les fait serrer avec leur première arme.
+fn help_reach(w: &World, s: usize, prey: u32) -> i32 {
+    let base = crate::ameliorations::attack_range(w, s, prey);
+    if udef(w.units.kind[s]).race == RACE_TRANSH {
+        return base;
+    }
+    let air = w.unit(prey).is_some_and(|t| crate::units::layer_of(&w.units, t) == Layer::Air);
+    let want = if air { M_AIR } else { M_SURF };
+    let (v, n) = crate::ameliorations::weapons_of(w, s);
+    v[..n].iter().map(|&wi| &WEAPONS[wi as usize]).filter(|d| d.mask & want != 0).map(|d| d.range).fold(base, i32::max)
+}
+
 /// Entraide, en Feu à volonté, pour une unité sans ordre (`units::idle`) : la cible qu'elle va chercher ce tick, ou
 /// NONE. Un allié (unité ou bâtiment de son équipe, elle comprise) à moins de `RIPOSTE_R` cases a été touché depuis
 /// moins de `RIPOSTE_TICKS` par un ennemi que l'équipe voit, à moins de `HELP_STEP` cases au-delà de la portée d'une
 /// de ses armes qui peut le viser : elle s'en approche jusqu'à sa portée et le combat. Sa place de départ est notée
 /// (`UnitCold::post`), la proie gardée dans `UnitCold::work` ; proie perdue (détruite, hors de vue, partie à plus de
 /// `HELP_STEP + HELP_SLACK` cases au-delà de sa portée depuis sa place) et plus d'agresseur, elle revient à sa place.
-/// Une unité qui a déjà une cible à sa portée ne va pas en chercher d'autre. Un ordre du joueur annule tout
+/// Une unité qui a déjà une cible à sa portée, pour l'une de ses armes, ne va pas en chercher d'autre. Un ordre du joueur annule tout
 /// (`leave_post`, `units::clear_orders`).
 pub fn help(w: &mut World, s: usize) -> u32 {
     if unit_stance(w, s) != STANCE_FIRE || !helps(w, s) {
@@ -257,7 +271,7 @@ pub fn help(w: &mut World, s: usize) -> u32 {
         w.units.cold[s].work = 0;
         crate::units::clear_goal(w, s);
     }
-    if prey == 0 && (w.tick + s as u32).is_multiple_of(HELP_SCAN) && w.units.cold[s].wtarget[0] == NONE {
+    if prey == 0 && (w.tick + s as u32).is_multiple_of(HELP_SCAN) && w.units.cold[s].wtarget.iter().all(|&t| t == NONE) {
         let t = to_help(w, s, team, x, y);
         if t != NONE {
             prey = t;
@@ -274,7 +288,7 @@ pub fn help(w: &mut World, s: usize) -> u32 {
     }
     if prey != 0 {
         let Some((tx, ty)) = w.ref_pos(prey) else { return NONE };
-        let reach = crate::ameliorations::attack_range(w, s, prey) * TILE;
+        let reach = help_reach(w, s, prey) * TILE;
         if dist(x, y, tx, ty) > reach * 9 / 10 {
             crate::units::retarget(w, s, tx, ty);
             crate::units::steer(w, s, tx, ty, tx, ty, reach * 8 / 10);
