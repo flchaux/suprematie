@@ -18,8 +18,8 @@ pub fn spawnable(kind: usize) -> bool {
         return false;
     }
     let k = kind as u16;
-    // (la Cité en vol n'est que la Cité qui a décollé : legataires.rs)
-    !crate::ponte::is_egg(k) && !crate::metamorphose::is_chrysalis(k) && !crate::ameliorations::is_ark_part(k) && !crate::trains::is_rail_car(k) && k != crate::data::U_CITE_VOL
+    // (la Cité en vol n'est que la Cité qui a décollé : legataires.rs ; un bâtiment de dalle, que la Cité qui le pose)
+    !crate::ponte::is_egg(k) && !crate::metamorphose::is_chrysalis(k) && !crate::ameliorations::is_ark_part(k) && !crate::trains::is_rail_car(k) && k != crate::data::U_CITE_VOL && k != crate::data::U_L_DALLE
 }
 
 /// Fait apparaître `n` unités de type `kind` pour le joueur `owner`, en carré autour de (x, y) (sous-unités).

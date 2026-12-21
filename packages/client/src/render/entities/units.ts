@@ -23,6 +23,8 @@ import type { Entities } from "../entities.ts";
 import { scanShots, unitGunAim, vehicleBody, vehiclePivot } from "./vehicles.ts";
 import { approach, hoverBob } from "../vehicleAnim.ts";
 import { SLAB_TOP } from "../../game/subSelect.ts";
+import { drawSlab, SLAB_OUT } from "./slabs.ts";
+import { drawCiteSite } from "./citeSites.ts";
 import { extPlace, type ExtPlace } from "../../../../../assets/models/legataires.ts";
 import { CITE_SINK, citeLift, citeTremor, liftStep, sinkStep } from "../citeAnim.ts";
 import { hasModes, modeAltitude, modeLayer, modeStep } from "../unitMode.ts";
@@ -120,6 +122,14 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     const radar = enemy && !visible && seen(x, z, 2) && e.data.units[kind].layer !== Layer.Sub;
     if (!visible && !radar) continue;
     const def = e.data.units[kind];
+    // bâtiment de dalle des Anciens : sans modèle (la Cité le dessine), ses repères seulement (entities/slabs.ts)
+    if (def.key === "l_dalle") {
+      const inView = x > vx0 - 4 && x < vx1 + 4 && z > vz0 - 4 && z < vz1 + 4;
+      drawSlab(e, ctx, o, id, kind, owner, x, z, visible, inView, rings, bars);
+      rings = SLAB_OUT.rings;
+      bars = SLAB_OUT.bars;
+      continue;
+    }
     let y = e.unitHeight(kind, x, z);
     // unité des Anciens qui vole ou rase le sol (bit 31 : l'autre mode que son type ; render/unitMode.ts) : elle
     // monte ou descend vers l'altitude de son mode
@@ -136,6 +146,13 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     }
     const inView = x > vx0 - 4 && x < vx1 + 4 && z > vz0 - 4 && z < vz1 + 4;
     e.screen.push({ id, kind, owner, x, y, z, face: (buf[o + 6] & 0xffff) * ANG, visible, drawn: strategic || inView });
+    // Cité : sa place pour ses bâtiments de dalle (entities/slabs.ts)
+    if (citeKey(def.key) && owner < e.citeId.length) {
+      e.citeId[owner] = id;
+      e.citeX[owner] = x;
+      e.citeZ[owner] = z;
+      if (!inView) e.citeLy[owner] = y;
+    }
     const col = e.teamColors[cslot(owner)];
     if (strategic || radar) {
       const layer = modes ? modeLayer(def, flip) : def.layer;
@@ -512,6 +529,12 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     st.owner = owner;
     st.face = facing;
     st.ly = y + bob;
+    if (citeKey(def.key) && owner < e.citeId.length) {
+      e.citeLy[owner] = st.ly;
+      e.citeScale[owner] = km.scale;
+      // chantier de bâtiment sur une dalle : monté comme les autres chantiers (entities/citeSites.ts)
+      drawCiteSite(e, ctx, id, x, z, facing, st.ly, km, col);
+    }
     // portes du modèle (« porte|… ») : ouvertes quand une unité en sort ou y monte
     const doorK = km.hasDoor && e.doors.length ? doorAt(e.doors, kind, true, x, z, simT, 3) : 0;
     // Chimère et son cocon : taille selon le nombre de sacrifiés (cinq : la taille du modèle ; trois : 86 %)

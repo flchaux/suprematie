@@ -13,7 +13,8 @@ import type { GameData } from "@supreme/shared";
 import { BClass, RACE_SOUCHE } from "@supreme/shared";
 import { BUILDING_MODELS } from "../../../../../assets/models/buildings.ts";
 import { buildAssembly, pieceStage, siteAttributes, SITE_ARRIVE, SITE_MIN_PIECES, type Assembly, type PieceStage } from "../../models/assembly.ts";
-import { buildingSize } from "../../models/generator.ts";
+import { buildingSize, footprintWidth } from "../../models/generator.ts";
+import type { Model } from "../../../../../assets/models/types.ts";
 import { setTeamColor, teamInstancedMesh, type TeamMesh } from "../materials.ts";
 import type { KindMesh } from "./kindMesh.ts";
 import { sendRange } from "./common.ts";
@@ -119,21 +120,40 @@ export class Sites {
   private kindOf(kind: number): SiteKind | null {
     let k = this.kinds[kind];
     if (k === undefined) {
-      k = null;
       const b = this.data.buildings[kind];
       const model = b && b.cls !== BClass.Belt && b.cls !== BClass.Rail && b.cls !== BClass.Inserter ? BUILDING_MODELS[b.key] : undefined;
-      if (model) {
-        const a = buildAssembly(model, buildingSize(b.w), true);
-        if (a.n >= SITE_MIN_PIECES) {
-          const sa = siteAttributes(a, b.race === RACE_SOUCHE);
-          const own: Record<string, THREE.BufferAttribute> = { piece: new THREE.BufferAttribute(sa.piece, 4), poff: new THREE.BufferAttribute(sa.poff, 3) };
-          k = { a, attrs: interleave({ ...a.geo.attributes, ...own } as Record<string, THREE.BufferAttribute>), tm: null, ghost: null, site: null, cap: 0, n: 0 };
-          this.made.push(k);
-        }
-      }
+      k = model ? this.make(model, buildingSize(b.w), b.race === RACE_SOUCHE) : null;
       this.kinds[kind] = k;
     }
     return k;
+  }
+
+  /** Montage d'un modèle (`size` : sa taille dans le monde) ; null s'il a trop peu de pièces. */
+  private make(model: Model, size: number, organic: boolean): SiteKind | null {
+    const a = buildAssembly(model, size, true);
+    if (a.n < SITE_MIN_PIECES) return null;
+    const sa = siteAttributes(a, organic);
+    const own: Record<string, THREE.BufferAttribute> = { piece: new THREE.BufferAttribute(sa.piece, 4), poff: new THREE.BufferAttribute(sa.poff, 3) };
+    const k: SiteKind = { a, attrs: interleave({ ...a.geo.attributes, ...own } as Record<string, THREE.BufferAttribute>), tm: null, ghost: null, site: null, cap: 0, n: 0 };
+    this.made.push(k);
+    return k;
+  }
+
+  /** montages des modèles hors de la table des bâtiments (bâtiments de dalle de la Cité), par clé */
+  private byKey = new Map<number, SiteKind | null>();
+
+  /**
+   * Chantier d'un modèle qui n'est pas un bâtiment de la table : bâtiment d'une dalle de la Cité des Anciens
+   * (entities/citeSites.ts). `key` le désigne (le montage est construit à sa première apparition, d'après `model`),
+   * `world` : cases du monde par unité du modèle. Mêmes paramètres et même résultat que `draw`.
+   */
+  drawModel(key: number, model: Model, world: number, km: KindMesh, x: number, y: number, z: number, q: THREE.Quaternion, sc: number, p: number, col: THREE.Color): boolean {
+    let k = this.byKey.get(key);
+    if (k === undefined) {
+      k = this.make(model, world * footprintWidth(model), false);
+      this.byKey.set(key, k);
+    }
+    return !!k && this.put(k, km, x, y, z, q, sc, p, col);
   }
 
   /**
@@ -143,7 +163,10 @@ export class Sites {
    */
   draw(kind: number, km: KindMesh, x: number, y: number, z: number, q: THREE.Quaternion, sc: number, p: number, col: THREE.Color): boolean {
     const k = this.kindOf(kind);
-    if (!k) return false;
+    return !!k && this.put(k, km, x, y, z, q, sc, p, col);
+  }
+
+  private put(k: SiteKind, km: KindMesh, x: number, y: number, z: number, q: THREE.Quaternion, sc: number, p: number, col: THREE.Color): boolean {
     if (k.n >= k.cap) this.grow(k, km);
     const i = k.n++;
     const tm = k.tm!;

@@ -108,7 +108,9 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   `UnitCold::auto`, exploration automatique, à la fin ; voir legataires/artefacts.rs). Dans une sauvegarde plus
 ///   ancienne, les artefacts propres à chaque joueur sont oubliés et ceux de la carte posés ; les `relics` premiers
 ///   comptent comme étudiés.
-pub const VERSION: u32 = 52;
+/// - 53 : Anciens : bâtiments de dalle attaquables (`Cite::slab_units`, à la fin ; voir legataires/batiments.rs) ;
+///   dans une sauvegarde plus ancienne, ils sont posés au premier tick.
+pub const VERSION: u32 = 53;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])

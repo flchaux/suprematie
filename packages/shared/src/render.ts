@@ -147,6 +147,9 @@ export const EV = {
   /** Anciens : un vaisseau n'a pas pu descendre raser le sol (case occupée ou infranchissable) : (joueur, unité, x, y ;
    * sim/src/legataires/modes.rs) */
   L_NO_SKIM: 132,
+  /** Anciens : bâtiment de dalle détruit, la dalle redevient vide (joueur, x, y, bâtiment 1 à 9 ;
+   * sim/src/legataires/batiments.rs) */
+  CITE_SLOT_LOST: 133,
   /** mine IEM qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine) */
   EMP: 112,
   /** mine à charge creuse qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine) ; l'explosion
@@ -458,7 +461,15 @@ export function parseBotDump(buf: Int32Array): BotView {
 
 /** Améliorations d'une unité ou d'un module : installées (une par emplacement, 0 : rien) et en cours d'installation (0 : aucune).
  * Cocon ou Chimère de la Souche (même liste, sim chimere::view_words) : `traits` (niveaux, deux bits par trait) et `n` (sacrifiés). */
-export interface ModView { mods: number[]; job: number; traits?: number; n?: number; slots?: number[] }
+export interface ModView {
+  mods: number[];
+  job: number;
+  traits?: number;
+  n?: number;
+  slots?: number[];
+  /** Cité des Anciens : chantier de bâtiment en cours, dalle (de 0), bâtiment (1 à 9) et avancement (0 à 1) */
+  site?: { slot: number; kind: number; done: number };
+}
 /** Drapeau (troisième mot) d'une entrée de cocon ou de Chimère dans la liste des améliorations. */
 export const CHIMERA_VIEW_FLAG = 1 << 31;
 /**
@@ -469,6 +480,9 @@ export const CHIMERA_VIEW_FLAG = 1 << 31;
  */
 export const CITE_VIEW_FLAG = 1 << 30;
 export const CITE_VIEW_SLOTS = 8;
+/** Sous CITE_VIEW_FLAG : entrée du chantier de bâtiment en cours ; deuxième mot : dalle | bâtiment << 8 | avancement ‰ << 16
+ * (sim legataires::batiments::VIEW_JOB). */
+export const CITE_VIEW_JOB = 1 << 8;
 /** Dalles de la Cité (sim legataires::croissance::STAGES). */
 export const CITE_SLOTS = 36;
 /**
@@ -507,6 +521,10 @@ export function frameMods(f: Frame): Map<number, ModView> {
       const ref = f.buf[o] >>> 0;
       let v = m.get(ref);
       if (!v) m.set(ref, (v = { mods: [], job: 0 }));
+      if (hi & CITE_VIEW_JOB) {
+        v.site = { slot: lo & 0xff, kind: (lo >>> 8) & 0xff, done: Math.min(1, ((lo >>> 16) & 0x7ff) / 1000) };
+        continue;
+      }
       const slots = (v.slots ??= []);
       const base = (hi & 0xff) * CITE_VIEW_SLOTS;
       for (let k = 0; k < CITE_VIEW_SLOTS; k++) slots[base + k] = (lo >>> (4 * k)) & 15;

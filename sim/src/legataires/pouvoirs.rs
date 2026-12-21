@@ -63,6 +63,11 @@ pub fn veiled(w: &World, s: usize) -> bool {
     is_cite(w.units.kind[s]) && w.units.cold[s].reveal == 0 && cite_of(w, s).is_some_and(|i| w.cites[i].veil)
 }
 
+/// Bâtiment de dalle d'une Cité sous son voile : caché comme elle.
+pub fn slab_veiled(w: &World, u: usize) -> bool {
+    w.units.kind[u] == U_L_DALLE && batiments::host_of(w, u).is_some_and(|s| veiled(w, s))
+}
+
 /// Bulle sous voile : la moitié de ses points.
 pub fn veil_hp(w: &World, s: usize, hp: i32) -> i32 {
     if cite_of(w, s).is_some_and(|i| w.cites[i].veil) {

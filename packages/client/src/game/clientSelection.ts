@@ -150,6 +150,8 @@ export function ownedUnitAt(c: GameClient, x: number, y: number, anyOwner = fals
     // une unité qu'on ne voit pas ne se clique pas : hors du dessin de cette image, ou cachée par le relief
     if (!u.visible || !u.drawn) continue;
     if (!anyOwner && u.owner !== ui.me) continue;
+    // nos bâtiments de dalle : c'est la dalle qu'on choisit (slabUnder), pas la cible ; ceux de l'ennemi se visent
+    if (u.owner === ui.me && c.data!.units[u.kind]?.key === "l_dalle") continue;
     const km = sc.entities.unitMeshes[u.kind];
     const h = Math.max(0.4, km?.height ?? 0.8);
     const r = sc.entities.unitRadius(u.kind, u.id) / TILE;
@@ -354,7 +356,7 @@ export function boxSelect(c: GameClient, x0: number, y0: number, x1: number, y1:
   let n = 0;
   const hits: [number, number][] = [];
   for (const u of sc.entities.screen) {
-    if (u.owner !== ui.me) continue;
+    if (u.owner !== ui.me || c.data!.units[u.kind]?.key === "l_dalle") continue;
     if (!sc.project(u.x, u.y + 0.3, u.z, p)) continue;
     if (p.x >= ax && p.x <= bx && p.y >= ay && p.y <= by) hits.push([u.id, u.kind]);
   }

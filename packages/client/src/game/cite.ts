@@ -74,6 +74,25 @@ export interface CiteInfo {
   jobTicks: number;
   /** aire de pose de la Cité posée (référence de bâtiment), -1 en vol : la fiche de la Cité commande sa file */
   dock: number;
+  /** points de vie du bâtiment de chaque dalle (-1 : aucun) et leur maximum (sim legataires/batiments.rs) ; dalles
+   * dans le rayon de la bulle (1) */
+  slotHp?: number[];
+  slotMax?: number;
+  slotCover?: number[];
+  /** bulle de la Cité : niveau (1 à 3, un rang de dalles couvert par niveau), rayon (cases), points (0 : percée) et maximum */
+  bubbleLevel?: number;
+  bubbleR?: number;
+  bubbleHp?: number;
+  bubbleMax?: number;
+}
+
+/** État du bâtiment d'une dalle pour sa fiche : points de vie, et la bulle qui le couvre (null : hors de la bulle). */
+export function slotHealth(ct: CiteInfo, i: number): { hp: number; max: number; bubble: { level: number; hp: number; max: number } | null } | null {
+  const hp = ct.slotHp?.[i] ?? -1;
+  if (hp < 0) return null;
+  const max = Math.max(1, ct.slotMax ?? 1);
+  const bubble = ct.slotCover?.[i] ? { level: ct.bubbleLevel ?? 1, hp: ct.bubbleHp ?? 0, max: Math.max(1, ct.bubbleMax ?? 1) } : null;
+  return { hp, max, bubble };
 }
 
 /** Bâtiments d'une dalle (sim/src/legataires/batiments.rs : `COSTS`, `SECS`), par numéro (1 à 3). */
@@ -92,7 +111,7 @@ export interface SlotKind {
 /** Bâtiments de dalle, dans l'ordre de leurs numéros (sim/src/legataires/batiments.rs : COSTS, SECS, TECH, MAX). */
 export const SLOT_KINDS: readonly SlotKind[] = [
   { kind: 1, name: "Hangars", icon: "factory", cost: [[MASSE, 120], [ENERGIE, 240]], secs: 20, desc: "Les hangars fabriquent 25 % plus vite. Les unités lourdes demandent un nombre de dalles de hangars." },
-  { kind: 2, name: "Tourelle", icon: "defense", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Une tourelle de plus sur la Cité. La bulle grandit d'une case et gagne 1 500 points." },
+  { kind: 2, name: "Tourelle", icon: "defense", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Une tourelle de plus sur la Cité. La bulle gagne 1 500 points." },
   { kind: 3, name: "Laboratoire", icon: "research", cost: [[MASSE, 120], [ENERGIE, 360]], secs: 25, desc: "Un laboratoire de plus. Le cœur produit 5 énergie par seconde de plus, et la réserve d'énergie gagne 1 000." },
   { kind: 4, name: "Réacteur", icon: "energy", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Le cœur produit 12 énergie par seconde de plus. Il n'ajoute pas de laboratoire." },
   { kind: 5, name: "Silo de masse", icon: "ore", cost: [[MASSE, 100], [ENERGIE, 200]], secs: 20, desc: "La réserve de masse gagne 750, et les collecteurs ramassent 10 % plus vite." },

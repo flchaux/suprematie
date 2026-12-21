@@ -43,7 +43,7 @@ pub fn other(l: Layer) -> Layer {
 pub fn has_modes(w: &World, s: usize) -> bool {
     let k = w.units.kind[s];
     let d = udef(k);
-    d.race == RACE_LEGAT && !is_cite(k) && !matches!(k, U_L_COLLECTOR | U_L_PRISME | U_L_AMIRAL) && matches!(d.layer, Layer::Air | Layer::Land | Layer::Hover)
+    d.race == RACE_LEGAT && !is_cite(k) && !matches!(k, U_L_COLLECTOR | U_L_PRISME | U_L_AMIRAL | U_L_DALLE) && matches!(d.layer, Layer::Air | Layer::Land | Layer::Hover)
 }
 
 /// Ordre de mode de l'unité `s` : `fly` vrai pour voler, faux pour raser le sol (ou se poser au sol).
