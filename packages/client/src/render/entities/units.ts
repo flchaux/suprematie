@@ -22,6 +22,8 @@ import { groundHeight, HSCALE } from "../terrain.ts";
 import type { Entities } from "../entities.ts";
 import { scanShots, unitGunAim, vehicleBody, vehiclePivot } from "./vehicles.ts";
 import { approach, hoverBob } from "../vehicleAnim.ts";
+import { SLAB_TOP } from "../../game/subSelect.ts";
+import { extPlace, type ExtPlace } from "../../../../../assets/models/legataires.ts";
 import { CITE_SINK, citeLift, citeTremor, liftStep, sinkStep } from "../citeAnim.ts";
 import { hasModes, modeAltitude, modeLayer, modeStep } from "../unitMode.ts";
 import { ANG, ORDER_TAME, TAME_SHOW, TILE, UP, ZAXIS, tmpC, tmpM, tmpM2, tmpM3, tmpQ, tmpQ2, tmpQ3, tmpS, tmpV, tmpV2, type FrameCtx } from "./common.ts";
@@ -55,6 +57,12 @@ const ARK_FOLD = 200;
 const MINE_DEPTH = 0.75;
 const smooth = (t: number): number => t * t * (3 - 2 * t);
 /** La Cité des Anciens, posée ou en vol. */
+/** emplacements des dalles de la Cité (extPlace), calculés une fois */
+const SLAB_PLACES: ExtPlace[] = [];
+function slabPlace(index: number): ExtPlace {
+  while (SLAB_PLACES.length <= index) SLAB_PLACES.push(extPlace(SLAB_PLACES.length + 1));
+  return SLAB_PLACES[index];
+}
 const citeKey = (key: string | undefined): boolean => key === "cite" || key === "cite_vol";
 /** Altitude de vol de la Cité (cases), lue une fois dans les données. */
 let citeAltOf: readonly { key: string; altitude: number }[] | null = null;
@@ -608,6 +616,21 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       e.rings.setMatrixAt(rings, tmpM);
       e.rings.setColorAt(rings, enemy ? tmpC.setRGB(1, 0.3, 0.3) : tmpC.setRGB(0.5, 1, 0.6));
       rings++;
+      // dalle de la Cité choisie en sous-sélection : son propre cercle, plus fin et doré, posé sur la dalle
+      const sub = e.sub;
+      if (sub && sub.host === id && sub.kind === "dalle" && citeKey(def.key) && e.subRings.count < 4) {
+        // centre de la dalle : même calcul que slabCenter (game/subSelect.ts), sans objet par image
+        const at = slabPlace(sub.index);
+        const a = (at.angle * Math.PI) / 180;
+        const lx = at.dist * Math.sin(a);
+        const lz = at.dist * Math.cos(a);
+        const th = Math.PI / 2 - facing;
+        const sx = x + (lx * Math.cos(th) + lz * Math.sin(th)) * km.scale;
+        const sz = z + (-lx * Math.sin(th) + lz * Math.cos(th)) * km.scale;
+        const sr = at.radius * km.scale * 1.12;
+        tmpM.compose(tmpV.set(sx, (st.ly ?? y) + SLAB_TOP * km.scale + 0.05, sz), tmpQ.identity(), tmpS.set(sr, 1, sr));
+        e.subRings.setMatrixAt(e.subRings.count++, tmpM);
+      }
     }
     const hp = buf[o + 7];
     // vétérance : niveau 0 à 5 (+10 % de points de vie par niveau)

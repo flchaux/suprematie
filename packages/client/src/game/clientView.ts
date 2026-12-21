@@ -84,6 +84,8 @@ export function loop(gc: GameClient, now: number): void {
   sc.paused = paused;
   const myTeam = gc.frame?.players[ui.me]?.team ?? -1;
   if (!NORENDER) {
+    // composant choisi de la sélection (dalle de la Cité) : son cercle (render/entities/units.ts)
+    if (sc.entities) sc.entities.sub = ui.sub;
     sc.render(gc.frame, alpha, ui.me, myTeam, gc.selected, dt, ui.spectator, ui.fog);
     ecoRates(gc, sc, now);
     if (!paused) heavySteps(gc);

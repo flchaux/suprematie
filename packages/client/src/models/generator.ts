@@ -893,7 +893,7 @@ export const BIG_UNIT = 1.4;
  * visible compte pour les collisions) ; le tripode, dont seuls les pieds touchent le sol ; la Cité des Anciens, dont la
  * taille est celle de son cœur seul (2 unités de modèle, 5 cases ; 2,5 avant le 20 décembre 2026) : ses dalles de croissance, qui ne comptent pas
  * dans la taille du modèle, s'étendent au-delà et passent au-dessus de ce qui l'entoure ; leur collecteur, petite
- * soucoupe au rayon de collision large.
+ * machine d'extraction au rayon de collision large.
  */
 const LOOK_SCALE: Record<string, number> = { chasm_worm: 2.2, tripod: 1.6, cite: 0.72, cite_vol: 0.72, l_collector: 0.55 };
 
