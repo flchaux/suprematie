@@ -18,7 +18,7 @@ export const TRI_BUDGET = {
   /** bâtiment de BIG_BUILDING cases ou plus, construit à sa taille */
   bigBuilding: [14000, 3800],
   /**
-   * artefact des Anciens (`art_*`, modèle Sculta) : au plus dix par carte, immobiles, à 24 cases au moins l'un de
+   * artefact des Anciens (`art_*`, modèle Sculta) : au plus cinq par carte, immobiles, à 24 cases au moins l'un de
    * l'autre ; on n'en voit qu'un ou deux de près à la fois
    */
   artefact: [60000, 15000],
