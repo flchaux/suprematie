@@ -385,6 +385,10 @@ fn a_second_order_cancels_the_take_off() {
 fn flying_costs_energy_every_second_but_not_once_landed() {
     let mut w = game();
     let cite = units_of(&w, 0, U_CITE)[0];
+    // (collecteurs arrêtés : un trait de plus de 12 cases coûte de l'énergie, collecte::transfer_cost)
+    for s in units_of(&w, 0, U_L_COLLECTOR) {
+        w.units.cold[s].orders.clear();
+    }
     deploy(&mut w, cite);
     steps(&mut w, LIFT_TICKS as u32 + 1);
     assert_eq!(w.units.kind[cite], U_CITE_VOL);

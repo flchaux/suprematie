@@ -4,8 +4,8 @@
 // de lumière glissent du collecteur vers la Cité au rythme du débit réel (collecte::flow, mot 6 du tampon de rendu) :
 // chaque paquet porte une quantité fixe (MASS_PACKET de masse, ENERGY_PACKET d'énergie). Paquets bleu pâle pour la
 // masse, cyan pour l'énergie. Tous les joueurs qui voient le collecteur et la Cité voient le trait.
-// Relais (sim legataires/relai.rs) : un collecteur envoie au relai en service de son joueur quand il lui donne une plus
-// grande part que la Cité ; son trait va alors au relai, et un trait plus large va du relai à la Cité, où passent les
+// Relais (sim legataires/relai.rs) : un collecteur envoie au relai en service de son joueur le plus proche, s'il est
+// plus près que la Cité (trait plus court, qui coûte moins d'énergie) ; son trait va alors au relai, et un trait plus large va du relai à la Cité, où passent les
 // paquets de tous les collecteurs qu'il sert (le relai renvoie tout d'un coup : la somme de leurs débits).
 // Maillages instanciés remplis à chaque image (begin, cite, add, end ; relay), sans allocation ; la Cité d'un joueur
 // peut être lue après ses collecteurs : les traits sont dessinés à la fin de la passe des unités. Les relais sont lus
@@ -14,9 +14,8 @@ import * as THREE from "three/webgpu";
 import { TICK_MS } from "@supreme/shared";
 import { sendInstances } from "./entities/common.ts";
 
-/** Plein débit jusqu'à TRANSFER_FULL cases, rien au-delà de TRANSFER_RANGE (FULL_RANGE et BEAM_RANGE de la
- * simulation) : sert à choisir, comme la simulation, entre la Cité et un relai. */
-export const TRANSFER_FULL = 12;
+/** Longueur de trait au plus (cases ; BEAM_RANGE de la simulation) : sert à choisir, comme la simulation, entre la
+ * Cité et un relai. */
 export const TRANSFER_RANGE = 60;
 /** Quantité portée par un paquet (unités de la ressource). */
 export const MASS_PACKET = 1;
@@ -25,13 +24,6 @@ export const ENERGY_PACKET = 5;
 export const PACKET_SPEED = 14;
 /** Paquets en route au plus sur un trait. */
 export const MAX_PACKETS = 12;
-
-/** Part du débit (‰) qui arrive à `d` cases : même formule que `collecte::transfer_pm`. */
-export function transferPm(d: number): number {
-  if (d > TRANSFER_RANGE) return 0;
-  if (d <= TRANSFER_FULL) return 1000;
-  return Math.floor((TRANSFER_FULL * 1000) / d);
-}
 
 /** Paquets lancés par seconde pour un débit `flow` (millièmes d'unité par tick, collecte::flow). */
 export function packetHz(flow: number, energy: boolean): number {
@@ -230,15 +222,15 @@ export class TransferBeams {
       let tx = this.cx[owner * 3];
       let ty = this.cx[owner * 3 + 1];
       let tz = this.cx[owner * 3 + 2];
-      let pm = transferPm(Math.hypot(tx - sx, tz - sz));
-      // relai du joueur qui donne une plus grande part que la Cité (même choix que la simulation)
+      // relai du joueur le plus proche, s'il est plus près que la Cité (même choix que la simulation)
+      let near = Math.hypot(tx - sx, tz - sz);
       let best = -1;
       for (let r = 0; r < this.nrd; r++) {
         const q = r * 4;
         if (this.rd[q + 3] !== owner) continue;
-        const rpm = transferPm(Math.hypot(this.rd[q] - sx, this.rd[q + 2] - sz));
-        if (rpm > pm) {
-          pm = rpm;
+        const rd = Math.hypot(this.rd[q] - sx, this.rd[q + 2] - sz);
+        if (rd <= TRANSFER_RANGE && rd < near) {
+          near = rd;
           best = r;
         }
       }

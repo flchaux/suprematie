@@ -1,9 +1,10 @@
 //! Anciens : relais des collecteurs (legataires/relai.rs) : posé par un collecteur, chantier payé au fil du chantier,
-//! transfert par le relai quand il donne une plus grande part que la Cité, énergie par seconde de service.
+//! transfert par le relai quand il est plus près que la Cité (trait plus court, moins cher), énergie par seconde de
+//! service.
 
 use crate::data::*;
 use crate::fixed::{dist, TILE};
-use crate::legataires::collecte::{transfer_pm, transfer_via, FULL_RANGE};
+use crate::legataires::collecte::{transfer_cost, transfer_via, FREE_RANGE};
 use crate::legataires::relai::RELAI_E;
 use crate::world::*;
 
@@ -111,32 +112,40 @@ fn a_collector_places_a_relay_paid_over_its_site_and_goes_back_to_harvest() {
 }
 
 #[test]
-fn a_relay_brings_the_far_collector_full_rate_and_costs_energy() {
-    // sans relai : la part de la distance
+fn a_relay_shortens_the_beam_of_a_far_collector_and_costs_energy() {
+    // sans relai : le trait va à la Cité, loin, et coûte de l'énergie par masse transférée
     let mut w = game();
     let (col, _) = far_collector(&mut w);
     let c = units_of(&w, 0, U_CITE)[0];
-    let pm = transfer_pm(dist(w.units.x[col], w.units.y[col], w.units.x[c], w.units.y[c]));
-    assert!(pm < 1000 * FULL_RANGE as u32 / 34 + 1, "loin : {pm} ‰");
-    let m0 = w.players[0].purse[MASSE as usize];
+    let d = dist(w.units.x[col], w.units.y[col], w.units.x[c], w.units.y[c]);
+    steps(&mut w, 21);
+    let (_, len, via) = transfer_via(&w, col).expect("il transfère");
+    assert_eq!((len, via), (dist(w.units.x[col], w.units.y[col], w.units.x[c], w.units.y[c]), None), "à la Cité");
+    assert!(transfer_cost(d, false) >= 1800, "loin : {} ‰ d'E la masse", transfer_cost(d, false));
+    let (m0, e0) = (w.players[0].purse[MASSE as usize], w.players[0].consumed[ENERGIE as usize]);
     steps(&mut w, 20 * 60);
     let direct = w.players[0].purse[MASSE as usize] - m0;
-    // avec un relai fini tout près du collecteur
+    let direct_e = w.players[0].consumed[ENERGIE as usize] - e0;
+    // avec un relai fini tout près du collecteur : le trait est court et gratuit, le relai coûte RELAI_E par seconde
     let mut w = game();
     let (col, _) = far_collector(&mut w);
     let (x, y) = free_spot(&w, col);
     let b = crate::buildings::place_building(&mut w, 0, B_L_RELAI, x, y, 0).unwrap();
     crate::buildings::complete_building(&mut w, b);
     steps(&mut w, 21);
-    let (_, rpm, via) = transfer_via(&w, col).expect("il transfère");
-    assert_eq!((rpm, via), (1000, Some(b)), "par le relai, au plein débit");
-    let m0 = w.players[0].purse[MASSE as usize];
-    let used0 = w.players[0].consumed[ENERGIE as usize];
+    let (_, len, via) = transfer_via(&w, col).expect("il transfère");
+    assert_eq!(via, Some(b), "par le relai");
+    assert!(len <= FREE_RANGE * TILE && transfer_cost(len, false) == 0, "trait court : {len}");
+    let (m0, e0) = (w.players[0].purse[MASSE as usize], w.players[0].consumed[ENERGIE as usize]);
     steps(&mut w, 20 * 60);
     let relayed = w.players[0].purse[MASSE as usize] - m0;
-    assert!(relayed * pm as i32 > direct * 1000 * 8 / 10 && relayed > direct * 3 / 2, "par le relai {relayed}, direct {direct} ({pm} ‰)");
-    let upkeep = w.players[0].consumed[ENERGIE as usize] - used0;
-    assert!(upkeep >= 58 * RELAI_E as u32, "{RELAI_E} E par seconde de service : {upkeep}");
+    let relayed_e = w.players[0].consumed[ENERGIE as usize] - e0;
+    assert!((relayed - direct).abs() <= 2, "même masse : par le relai {relayed}, direct {direct}");
+    // direct : la masse arrivée au coût du trait ; par le relai : son énergie de service seulement (RELAI_E par
+    // seconde, quel que soit le nombre de collecteurs qu'il sert)
+    let paid = direct as u32 * transfer_cost(d, false) / 1000;
+    assert!(paid >= 50 && (direct_e as i64 - paid as i64).abs() <= 4 + paid as i64 / 20, "direct : {direct_e} E, attendu {paid}");
+    assert!(relayed_e + 6 >= 60 * RELAI_E as u32 && relayed_e <= 61 * RELAI_E as u32, "{RELAI_E} E par seconde de service : {relayed_e}");
     // plus d'énergie à la fin d'une seconde de service : il s'éteint et le collecteur envoie de nouveau à la Cité
     // (le cœur remplit le compte à chaque tick : la seconde est jouée à la main)
     let k = crate::legataires::cite_of(&w, c).unwrap();

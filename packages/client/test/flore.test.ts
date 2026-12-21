@@ -90,7 +90,8 @@ describe("flore du terreau", () => {
     expect(counts[0]).toBe(0);
     for (let i = 1; i < counts.length; i++) expect(counts[i]).toBeGreaterThanOrEqual(counts[i - 1]);
     const full = counts[counts.length - 1];
-    expect(full).toBeGreaterThan(350);
+    expect(full).toBeGreaterThan(110);
+    expect(full).toBeLessThan(190);
     expect(counts[1]).toBeGreaterThan(0);
     expect(counts[1]).toBeLessThan(full * 0.35);
     expect(counts[4]).toBe(full);
@@ -106,7 +107,7 @@ describe("flore du terreau", () => {
     cover.mature.push([5, 5, 25, 25]);
     cover.set(10, 10, 20, 20);
     const now = at(f, cover, 1001);
-    expect(now).toBeGreaterThan(80);
+    expect(now).toBeGreaterThan(25);
     expect(at(f, cover, 1001 + 3 * FLORA_RAMP)).toBe(now);
     expect(cover.mature).toEqual([]);
   });

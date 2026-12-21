@@ -13,7 +13,7 @@
   import Cost from "./Cost.svelte";
   import Upgrades from "./Upgrades.svelte";
   import CitePanel from "./CitePanel.svelte";
-  import { LIFT_E, RELAI_E, RELAI_SECS, queueLock, recallList, rateText } from "../game/cite.ts";
+  import { LIFT_E, RELAI_E, RELAI_SECS, collectLines, queueLock, recallList, rateText } from "../game/cite.ts";
   import KitPanel from "./KitPanel.svelte";
   import Hulks from "./Hulks.svelte";
   import { hasKits, kitsOf } from "../game/kits.ts";
@@ -1415,6 +1415,15 @@
         {@const mo = ui.unitInfo.morph}
         <div class="row small"><span class="kicker">Forme supérieure</span> <b>{d.units[mo.to]?.name}</b> <span class="dim num">· {dur(mo.total)}</span> <span class="vet2" title="Vétérance exigée ; la métamorphose est gratuite">{"◆".repeat(mo.level ?? 1)}</span></div>
         {#if morphWhy}<span class="bad small">{morphWhy}</span>{/if}
+      {/if}
+      {#if ui.unitInfo.collect}
+        <!-- collecteur des Anciens posé : transfert par lévitation, même débit à toute distance, coût en énergie du trait -->
+        {@const cl = collectLines(ui.unitInfo.collect)}
+        <div class="harvest">
+          <div class="row small"><span class="kicker">Transfert</span> <b class="num">{cl.flow}</b> <span class="dim">· trait de</span> <span class="num">{cl.beam}</span></div>
+          <div class="row small" title="Le transfert coûte de l'énergie au-delà de 12 cases de trait : 1 E par masse (ou par 5 E) tous les 12 cases ; un relai raccourcit le trait"><span class="kicker">Coût du trait</span> <b class="num">{cl.cost}</b></div>
+          {#if cl.waiting}<div class="status warn"><span class="led"></span>{cl.waiting}</div>{/if}
+        </div>
       {/if}
       {#if ui.unitInfo.harvest}
         <!-- récolte du commandant : gisement -> fonderie intégrée -> stock ; d'un ingénieur : gisement -> soute (brut) -->

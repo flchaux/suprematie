@@ -1,6 +1,6 @@
 // Curseurs d'énergie de la Cité des Anciens (game/cite.ts).
 import { describe, expect, it } from "vitest";
-import { PH_DIVING, PH_IMMERSED, PH_RISING, SLOT_KINDS, diveAction, divePhase, flowCost, hangarSecs, levelLock, moveCursor, rateText, presetOf, PRESETS, queueLock, slotLock, slotPlace, slotState } from "../src/game/cite.ts";
+import { PH_DIVING, PH_IMMERSED, PH_RISING, SLOT_KINDS, collectLines, diveAction, divePhase, flowCost, hangarSecs, levelLock, moveCursor, rateText, presetOf, PRESETS, queueLock, slotLock, slotPlace, slotState } from "../src/game/cite.ts";
 import * as Ord from "@supreme/shared/orders.ts";
 import { O, CITE_ACT } from "@supreme/shared";
 
@@ -117,5 +117,21 @@ describe("prix des Anciens : total et débit", () => {
     expect(hangarSecs(12, 0)).toBe(12);
     expect(hangarSecs(25, 1)).toBe(20);
     expect(hangarSecs(30, 4)).toBe(15);
+  });
+});
+
+describe("fiche du collecteur posé", () => {
+  it("dit le débit, la longueur du trait et son coût en énergie", () => {
+    // 0,5 M/s à 36 cases : 2 E la masse, 1 E/s
+    const far = collectLines({ flow: 25, cost: 50, len: 36 * 256, relay: 0, energy: 0 });
+    expect(far).toEqual({ flow: "0,5 M/s", beam: "36 cases", cost: "1 E/s", waiting: null });
+    // trait court, par un relai : gratuit
+    const near = collectLines({ flow: 400, cost: 0, len: 5 * 256, relay: 1, energy: 1 });
+    expect(near.flow).toBe("8 E/s");
+    expect(near.beam).toBe("5 cases (par un relai)");
+    expect(near.cost).toMatch(/^gratuit/);
+    // rien ne part : en attente
+    expect(collectLines({ flow: 0, cost: 0, len: -1, relay: 0, energy: 0 }).waiting).toMatch(/en vol/);
+    expect(collectLines({ flow: 0, cost: 0, len: 40 * 256, relay: 0, energy: 0 }).waiting).toMatch(/énergie/);
   });
 });

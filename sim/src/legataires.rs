@@ -9,7 +9,8 @@
 //! - Les collecteurs (`U_L_COLLECTOR`, volants, sans arme) se posent sur un gisement (ordre de récolte) et y restent ;
 //!   ils en tirent de la masse (fer, cuivre, silicium) ou de l'énergie (hydrocarbure, geyser, cristal), qui arrive
 //!   directement au compte par lévitation, sans trajet, tant que la Cité est posée à BEAM_RANGE cases au plus. Le
-//!   débit baisse avec la distance (`collecte::transfer_pm`). Cité en vol, sous l'eau ou détruite, hors de portée, ou
+//!   débit ne dépend pas de la distance ; le transfert coûte de l'énergie selon la longueur du trait
+//!   (`collecte::transfer_cost`). Cité en vol, sous l'eau ou détruite, hors de portée, ou
 //!   compte plein : la collecte attend, le collecteur reste posé. Les gisements s'épuisent comme pour les autres races
 //!   (`gisements`, `puits`).
 //! - Les hangars se paient sur le compte : l'usine prend dans le compte ce que sa file demande (`feed_factory`), rend
@@ -496,12 +497,16 @@ fn per_draw(kind: u8) -> u32 {
 }
 
 /// `UnitCold::work` d'un collecteur : millièmes d'unité accumulés (16 bits bas), unités tirées depuis la dernière unité
-/// prise à la réserve du gisement (bits hauts).
+/// prise à la réserve du gisement (6 bits suivants, moins de 64), millièmes d'E du coût du transfert pas encore payés
+/// (10 bits hauts, moins de 1 000).
 const ACC_MASK: u32 = 0xffff;
 const DRAWN_SHIFT: u32 = 16;
+const DRAWN_MASK: u32 = 0x3f;
+const COST_SHIFT: u32 = 22;
 
 /// Ordre de récolte d'un collecteur `s` sur la case (x, y) (chaque tick) : il se pose sur le gisement et y reste ; ce
-/// qu'il en tire arrive au compte par lévitation, au débit que lui laisse sa distance à la Cité (`collecte::transfer`).
+/// qu'il en tire arrive au compte par lévitation (`collecte::transfer`), au même débit à toute distance, et coûte de
+/// l'énergie selon la longueur du trait (`collecte::transfer_cost`) : sans de quoi payer, rien ne part.
 pub fn collect(w: &mut World, s: usize, x: i32, y: i32) {
     use crate::units::{clear_goal, pop_order, steer, HARVEST_RANGE, HV_GOING, HV_WORKING};
     let owner = w.units.owner[s];
@@ -550,25 +555,39 @@ pub fn collect(w: &mut World, s: usize, x: i32, y: i32) {
     // (ce qui reste dans sa soute : recyclage d'épave, ancienne sauvegarde)
     beam(w, s);
     // Cité en vol, qui plonge, détruite ou hors de portée : rien ne part, rien n'est tiré
-    let Some((_, pm, relay)) = collecte::transfer_via(w, s) else { return };
+    let Some((_, len, relay)) = collecte::transfer_via(w, s) else { return };
     let room = (cap(w, owner, out) - w.players[owner as usize].purse[out as usize]).max(0) as u32;
     if room == 0 || r == 0 {
+        return;
+    }
+    let r = collecte::draw_rate(w, s, i);
+    let work = w.units.cold[s].work;
+    let acc = (work & ACC_MASK) + r;
+    let mut drawn = (work >> DRAWN_SHIFT) & DRAWN_MASK;
+    let n = (acc / 1000).min(room);
+    // coût du transfert : il se paie quand les unités arrivent, en E entières, le reste attend (millièmes) ; sans de
+    // quoi payer (l'énergie transférée paie d'elle-même), rien ne part et rien n'est tiré
+    let cost = (work >> COST_SHIFT) + n * collecte::transfer_cost(len, out == ENERGIE);
+    let pay = (cost / 1000) as i32;
+    let purse = w.players[owner as usize].purse[ENERGIE as usize];
+    if pay > purse + if out == ENERGIE { n as i32 } else { 0 } {
         return;
     }
     if let Some(b) = relay {
         relai::used(w, b);
     }
-    let r = collecte::draw_rate(w, s, i, pm);
     let c = &mut w.units.cold[s];
     c.flags |= UF_WORKING;
-    let acc = (c.work & ACC_MASK) + r;
-    let mut drawn = c.work >> DRAWN_SHIFT;
-    let n = (acc / 1000).min(room);
-    c.work = (acc - n * 1000).min(ACC_MASK) | (drawn << DRAWN_SHIFT);
+    c.work = (acc - n * 1000).min(ACC_MASK) | (drawn << DRAWN_SHIFT) | ((cost % 1000) << COST_SHIFT);
     if n == 0 {
         return;
     }
     credit(w, owner, out, n as i32);
+    if pay > 0 {
+        let pl = &mut w.players[owner as usize];
+        pl.purse[ENERGIE as usize] -= pay;
+        pl.consumed[ENERGIE as usize] += pay as u32;
+    }
     // la réserve du gisement baisse d'une unité toutes les `per_draw` unités tirées
     let pd = per_draw(sp.kind);
     if pd > 0 {
@@ -582,7 +601,7 @@ pub fn collect(w: &mut World, s: usize, x: i32, y: i32) {
             }
         }
         let c = &mut w.units.cold[s];
-        c.work = (c.work & ACC_MASK) | (drawn << DRAWN_SHIFT);
+        c.work = (c.work & !(DRAWN_MASK << DRAWN_SHIFT)) | (drawn << DRAWN_SHIFT);
     }
 }
 
