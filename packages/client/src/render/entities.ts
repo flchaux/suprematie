@@ -34,6 +34,7 @@ import { buildingYaw, exitPaths, exitTime, pathIndex, pathLength, unitYaw, world
 import { Effects } from "./effects.ts";
 import { Marks } from "./marks.ts";
 import { StudyBeams } from "./studyBeam.ts";
+import { TransferBeams } from "./transfer.ts";
 import { TILE, sendInstances, sendRange, tmpQ, type FrameCtx } from "./entities/common.ts";
 import { KindMesh, type Built } from "./entities/kindMesh.ts";
 import { drawUnits, drawGhosts, drawHusks, drawBoarding } from "./entities/units.ts";
@@ -96,6 +97,8 @@ export class Entities {
   rootSeg: KindMesh | null = null;
   /** faisceaux d'étude des navettes de recherche des Anciens */
   studyBeams = new StudyBeams();
+  /** traits de transfert des collecteurs des Anciens vers leur Cité */
+  transfers = new TransferBeams();
   /** Souche : pan de ronce entre deux ronces voisines du même camp */
   brambleSeg: KindMesh | null = null;
   /** raccord d'un tuyau de gaz vers un voisin du même réseau (à l'échelle du tuyau) */
@@ -236,7 +239,7 @@ export class Entities {
    */
   steps = Array.from({ length: 24 }, () => ({ x: 0, z: 0, w: 0, metal: true }));
   nSteps = 0;
-  anim = new Map<number, { phase: number; /** poses de pied comptées (gait.ts, footfalls) */ steps?: number; /** enveloppe de marche (0 repos, 1 marche ; gait.ts) */ amp?: number; torso: number; seen: number; dep?: number; /** allure lissée d'un appareil en vol (flottement, vehicleAnim.ts hoverBob) */ fly?: number; lx?: number; lz?: number; warp?: number; dist?: number; pack?: number; packTick?: number; born?: number; hit?: number; hitTick?: number; /** dernier coup au corps-à-corps d'une unité gardée (render/meleeStrike.ts) */ melee?: number; kind?: number; /** joueur, orientation (radians) et hauteur dessinée : pour la dessiner encore quand elle monte à bord (sorties.ts) */ owner?: number; face?: number; ly?: number; /** sulfateuse : lancée (0 à 1) et angle du barillet (render/barillet.ts) */ spinV?: number; spinA?: number; /** Cité des Anciens : dernier tick où le sol a grondé, plongée (0 à 1) (render/citeAnim.ts) */ quake?: number; sink?: number; /** hauteur dessinée (0 au sol, 1 en vol) */ lift?: number; /** unité des Anciens : altitude dessinée au-dessus de la surface, selon son mode (cases ; render/unitMode.ts) */ mode?: number }>();
+  anim = new Map<number, { phase: number; /** poses de pied comptées (gait.ts, footfalls) */ steps?: number; /** enveloppe de marche (0 repos, 1 marche ; gait.ts) */ amp?: number; torso: number; seen: number; dep?: number; /** allure lissée d'un appareil en vol (flottement, vehicleAnim.ts hoverBob) */ fly?: number; lx?: number; lz?: number; warp?: number; dist?: number; pack?: number; packTick?: number; born?: number; hit?: number; hitTick?: number; /** dernier coup au corps-à-corps d'une unité gardée (render/meleeStrike.ts) */ melee?: number; kind?: number; /** joueur, orientation (radians) et hauteur dessinée : pour la dessiner encore quand elle monte à bord (sorties.ts) */ owner?: number; face?: number; ly?: number; /** sulfateuse : lancée (0 à 1) et angle du barillet (render/barillet.ts) */ spinV?: number; spinA?: number; /** Cité des Anciens : dernier tick où le sol a grondé, plongée (0 à 1) (render/citeAnim.ts) */ quake?: number; sink?: number; /** hauteur dessinée (0 au sol, 1 en vol) */ lift?: number; /** unité des Anciens : altitude dessinée au-dessus de la surface, selon son mode (cases ; render/unitMode.ts) */ mode?: number; /** collecteur des Anciens : posé sur son gisement (0 en vol, 1 posé ; render/transfer.ts) */ land?: number }>();
   /** morsures annoncées à ce tick (EV.FIRE d'une arme de morsure) : le Béhémoth frappe sur ses griffes, pas sur ses dards (render/meleeStrike.ts) */
   melee = newMeleeNotes();
   /** éclosions récentes (t0 : temps de simulation, s) : l'organisme qui apparaît là sort de son œuf */
@@ -537,6 +540,7 @@ export class Entities {
     this.beams.frustumCulled = false;
     this.group.add(this.beams);
     this.group.add(this.studyBeams.group);
+    this.group.add(this.transfers.group);
     this.group.add(this.ghostGroup);
   }
 
@@ -825,8 +829,10 @@ export class Entities {
     this.nSteps = 0;
     this.subRings.count = 0;
     this.studyBeams.begin();
+    this.transfers.begin(simT);
     drawUnits(this, ctx);
     this.studyBeams.end();
+    this.transfers.end();
     this.marks.update(this, ctx);
     drawGhosts(this, ctx);
     drawBoarding(this, ctx);

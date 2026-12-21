@@ -6,10 +6,12 @@
 //! - Deux ressources, sur le compte du joueur (`Player::purse`) : la masse (`MASSE`) et l'énergie (`ENERGIE`),
 //!   plafonnées (CAP_MASSE, CAP_ENERGIE). Le cœur de la Cité produit de l'énergie (CORE_E par seconde, EPPZ_E de plus
 //!   par EPPZ capturé).
-//! - Les collecteurs (`U_L_COLLECTOR`, volants, sans arme) se placent au-dessus d'un gisement (ordre de récolte) et en
-//!   tirent de la masse (fer, cuivre, silicium) ou de l'énergie (hydrocarbure, geyser, cristal). Ce qu'ils tirent part
-//!   par faisceau vers la Cité posée à BEAM_RANGE cases au plus ; sinon, ou si le compte est plein, il reste dans leur
-//!   soute (200), puis la collecte attend. Les gisements s'épuisent comme pour les autres races (`gisements`, `puits`).
+//! - Les collecteurs (`U_L_COLLECTOR`, volants, sans arme) se posent sur un gisement (ordre de récolte) et y restent ;
+//!   ils en tirent de la masse (fer, cuivre, silicium) ou de l'énergie (hydrocarbure, geyser, cristal), qui arrive
+//!   directement au compte par lévitation, sans trajet, tant que la Cité est posée à BEAM_RANGE cases au plus. Le
+//!   débit baisse avec la distance (`collecte::transfer_pm`). Cité en vol, sous l'eau ou détruite, hors de portée, ou
+//!   compte plein : la collecte attend, le collecteur reste posé. Les gisements s'épuisent comme pour les autres races
+//!   (`gisements`, `puits`).
 //! - Les hangars se paient sur le compte : l'usine prend dans le compte ce que sa file demande (`feed_factory`), rend
 //!   au compte ce qu'elle n'utilise plus (`buildings::factory_trim`), et fabrique sans électricité.
 //! - Vol (ordre « Déployer », `toggle`) : posée, la Cité fait trembler le sol LIFT_TICKS (3 s), puis décolle : ses
@@ -60,7 +62,7 @@ pub const CAP_ENERGIE: i32 = 2000;
 pub const START_MASSE: i32 = 300;
 pub const START_ENERGIE: i32 = 600;
 pub const START_COLLECTORS: usize = 3;
-/// Portée du faisceau des collecteurs vers la Cité posée (cases).
+/// Portée du transfert des collecteurs vers la Cité posée (cases) : au-delà, rien n'arrive.
 pub const BEAM_RANGE: i32 = 60;
 /// Débits de collecte, en millièmes d'unité par tick (20 ticks par seconde), avant la pureté : 0,5 M/s sur le minerai,
 /// 8 E/s sur l'hydrocarbure, 12 E/s sur un geyser, 20 E/s sur le cristal.
@@ -71,7 +73,8 @@ const CRYSTAL_RATE: u32 = 1000;
 /// Énergie tirée d'un puits d'hydrocarbure ou d'un gisement de cristal pour une unité de sa réserve.
 const HYDRO_PER_DRAW: u32 = 12;
 const CRYSTAL_PER_DRAW: u32 = 40;
-/// Soute du collecteur vidée vers la Cité à portée : unités par tick.
+/// Soute du collecteur (recyclage des épaves, sauvegardes d'avant le transfert direct) vidée vers la Cité à portée :
+/// unités par tick.
 const BEAM_FLOW: u16 = 2;
 /// Décollage (le sol tremble ; au rendu, elle commence à monter) : 3 s. Atterrissage : 10 s.
 pub const LIFT_TICKS: u16 = 60;
@@ -475,10 +478,10 @@ fn per_draw(kind: u8) -> u32 {
 const ACC_MASK: u32 = 0xffff;
 const DRAWN_SHIFT: u32 = 16;
 
-/// Ordre de récolte d'un collecteur `s` sur la case (x, y) (chaque tick) : il se place au-dessus du gisement et en
-/// tire ce qu'il contient ; ce qu'il tire part vers la Cité posée à portée, sinon dans sa soute.
+/// Ordre de récolte d'un collecteur `s` sur la case (x, y) (chaque tick) : il se pose sur le gisement et y reste ; ce
+/// qu'il en tire arrive au compte par lévitation, au débit que lui laisse sa distance à la Cité (`collecte::transfer`).
 pub fn collect(w: &mut World, s: usize, x: i32, y: i32) {
-    use crate::units::{clear_goal, pop_order, steer, HARVEST_RANGE, HV_FULL, HV_GOING, HV_WORKING};
+    use crate::units::{clear_goal, pop_order, steer, HARVEST_RANGE, HV_GOING, HV_WORKING};
     let owner = w.units.owner[s];
     let (Some(out), Some(i)) = (yield_at(w, x, y), spot_at(w, x, y)) else {
         pop_order(w, s);
@@ -509,25 +512,29 @@ pub fn collect(w: &mut World, s: usize, x: i32, y: i32) {
         pop_order(w, s);
         return;
     }
+    // posé : il tient le gisement, qu'il transfère ou qu'il attende
+    w.units.cold[s].timer = HV_WORKING;
+    // (ce qui reste dans sa soute : recyclage d'épave, ancienne sauvegarde)
     beam(w, s);
-    let room = crate::drones::hold_room(w, s, out);
-    if room == 0 {
-        w.units.cold[s].timer = HV_FULL;
+    // Cité en vol, qui plonge, détruite ou hors de portée : rien ne part, rien n'est tiré
+    let Some((_, pm)) = collecte::transfer(w, s) else { return };
+    let room = (cap(w, owner, out) - w.players[owner as usize].purse[out as usize]).max(0) as u32;
+    if room == 0 || r == 0 {
         return;
     }
+    // (multiplicateur de ressources du joueur en pour cent : 100, ×1 ; il était compté tel quel, cent fois trop)
     let mult = w.players[owner as usize].res_mult.max(1) as u32;
-    let r = collect_rate(w, owner, r);
+    let r = collect_rate(w, owner, r) * mult / 100 * pm / 1000;
     let c = &mut w.units.cold[s];
-    c.timer = HV_WORKING;
     c.flags |= UF_WORKING;
-    let acc = (c.work & ACC_MASK) + r * mult;
+    let acc = (c.work & ACC_MASK) + r;
     let mut drawn = c.work >> DRAWN_SHIFT;
     let n = (acc / 1000).min(room);
     c.work = (acc - n * 1000).min(ACC_MASK) | (drawn << DRAWN_SHIFT);
     if n == 0 {
         return;
     }
-    crate::drones::put(&mut c.hold, out, n as u16);
+    credit(w, owner, out, n as i32);
     // la réserve du gisement baisse d'une unité toutes les `per_draw` unités tirées
     let pd = per_draw(sp.kind);
     if pd > 0 {
@@ -543,21 +550,15 @@ pub fn collect(w: &mut World, s: usize, x: i32, y: i32) {
         let c = &mut w.units.cold[s];
         c.work = (c.work & ACC_MASK) | (drawn << DRAWN_SHIFT);
     }
-    beam(w, s);
 }
 
-/// Faisceau du collecteur `s` : sa soute part vers la Cité posée de son joueur, si elle est à portée (BEAM_FLOW unités
-/// de chaque ressource par tick au plus, dans la limite du compte).
+/// Faisceau du collecteur `s` : sa soute (recyclage des épaves) part vers la Cité de son joueur quand elle reçoit ses
+/// transferts (`collecte::transfer`), BEAM_FLOW unités de chaque ressource par tick au plus, dans la limite du compte.
 fn beam(w: &mut World, s: usize) {
-    if crate::drones::total(&w.units.cold[s].hold) == 0 {
+    if crate::drones::total(&w.units.cold[s].hold) == 0 || collecte::transfer(w, s).is_none() {
         return;
     }
     let owner = w.units.owner[s];
-    let Some(c) = landed_cite(w, owner) else { return };
-    let r = (BEAM_RANGE * TILE) as i64;
-    if dist2(w.units.x[s], w.units.y[s], w.units.x[c], w.units.y[c]) > r * r {
-        return;
-    }
     for it in [MASSE, ENERGIE] {
         let has = w.units.cold[s].hold.get(it as usize).copied().unwrap_or(0).min(BEAM_FLOW);
         if has == 0 {

@@ -82,32 +82,6 @@ fn collectors_bring_mass_and_deplete_the_deposit() {
 }
 
 #[test]
-fn out_of_beam_range_the_collector_keeps_its_load() {
-    let mut w = game();
-    let m0 = w.players[0].purse[MASSE as usize];
-    let col = units_of(&w, 0, U_L_COLLECTOR)[0];
-    let cite = units_of(&w, 0, U_CITE)[0];
-    // un gisement de minerai loin de la Cité
-    let (cx, cy) = (w.units.x[cite], w.units.y[cite]);
-    let far = w.map.spots.iter().position(|s| matches!(s.kind, IRON_ORE | COPPER_ORE | SILICON) && crate::fixed::dist(cx, cy, (s.x + 1) * TILE, (s.y + 1) * TILE) > (BEAM_RANGE + 5) * TILE);
-    let Some(far) = far else { return };
-    let sp = w.map.spots[far];
-    w.units.cold[col].orders.clear();
-    w.units.cold[col].orders.push(Order::Harvest { x: sp.x, y: sp.y });
-    w.units.x[col] = (sp.x + 1) * TILE;
-    w.units.y[col] = (sp.y + 1) * TILE;
-    // les deux autres collecteurs s'arrêtent
-    for s in units_of(&w, 0, U_L_COLLECTOR).into_iter().skip(1) {
-        w.units.cold[s].orders.clear();
-    }
-    for _ in 0..20 * 30 {
-        w.step(&[]);
-    }
-    assert_eq!(w.players[0].purse[MASSE as usize], m0, "rien n'arrive hors de portée");
-    assert!(w.units.cold[col].hold.get(MASSE as usize).copied().unwrap_or(0) > 0, "la soute se remplit");
-}
-
-#[test]
 fn the_hangars_build_from_the_account() {
     let mut w = game();
     // collecteurs arrêtés : le compte ne bouge que par les hangars (et l'énergie du cœur)

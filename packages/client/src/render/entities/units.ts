@@ -32,6 +32,11 @@ import { ANG, ORDER_TAME, TAME_SHOW, TILE, UP, ZAXIS, tmpC, tmpM, tmpM2, tmpM3, 
 const ORDER_HARVEST = 16;
 /** Code de l'ordre « Étudier » d'une navette de recherche des Anciens (sim world.rs, Order::Study). */
 const ORDER_STUDY = 30;
+/** Anciens : hauteur du cœur de la Cité posée et de la lentille d'un collecteur posé (cases), bouts du trait de
+ * transfert ; temps de pose d'un collecteur (s). */
+const CITE_CORE_H = 2.2;
+const COLLECTOR_LENS_H = 0.9;
+const COLLECTOR_LAND_TIME = 1.5;
 /** Enfoncement d'un fouisseur enterré (part de sa hauteur). */
 const BURIED_DEPTH = 0.43;
 /** Ver-gouffre : durées de la plongée et de la remontée (ticks, comme WORM_DIVE et WORM_RISE de la simulation) ;
@@ -147,6 +152,17 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       if (radar || !inView) continue;
       if (strategic) continue;
     }
+    // Anciens : cœur de la Cité posée, et collecteurs qui lui transfèrent ce qu'ils tirent (trait et paquets,
+    // render/transfer.ts ; même hors de la vue : le trait peut la traverser)
+    const collector = def.key === "l_collector";
+    if (def.key === "cite") e.transfers.cite(owner, x, y + CITE_CORE_H, z);
+    else if (collector && flags & UF.WORKING && buf[o + 8] >>> 24 === ORDER_HARVEST) {
+      const aux = buf[o + 8];
+      const si = e.spotAt.get(((aux >> 12) & 0xfff) * e.map.w + (aux & 0xfff));
+      const raw = si === undefined ? 1 : e.map.spots[si].kind;
+      const land = e.anim.get(id)?.land ?? 1;
+      e.transfers.add(owner, x, y - smooth(land) * (def.altitude / TILE) + COLLECTOR_LENS_H, z, id % 23, raw > 3);
+    }
     if (!inView) continue;
     const km = e.unitMeshes[kind];
     km.ensure(km.n + 1);
@@ -206,7 +222,8 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     }
     // chenillard des Transhumants : déploiement (15 s) ou repli (10 s) ; stabilisateurs sortis de 0 à 1
     // (navette de recherche des Anciens : le bit 30 dit son exploration automatique, sans animation)
-    const packing = def.key === "l_navette" ? 0 : (buf[o + 1] >>> 29) & 1 ? 1 : (buf[o + 1] >>> 30) & 1 ? 2 : 0;
+    // (collecteur des Anciens : le bit 29 dit qu'il est posé sur son gisement ; voir plus bas)
+    const packing = def.key === "l_navette" || collector ? 0 : (buf[o + 1] >>> 29) & 1 ? 1 : (buf[o + 1] >>> 30) & 1 ? 2 : 0;
     if (packing !== (st.pack ?? 0)) {
       st.pack = packing;
       st.packTick = f.tick;
@@ -245,6 +262,13 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     bob -= kneel;
     // transport aérien qui débarque : il atterrit (son altitude descend jusqu'au sol), puis redécolle en repartant
     if (def.carry > 0 && def.layer === Layer.Air) bob -= smooth(st.dep ?? 0) * (def.altitude / TILE);
+    // collecteur des Anciens posé sur son gisement (bit 29) : il descend s'y poser sur ses patins, et redécolle de même
+    if (collector) {
+      const v = dt / COLLECTOR_LAND_TIME;
+      const tgt = (buf[o + 1] >>> 29) & 1;
+      st.land = (st.land ?? tgt) + Math.max(-v, Math.min(v, tgt - (st.land ?? tgt)));
+      bob -= smooth(st.land) * (def.altitude / TILE);
+    }
     // Cité des Anciens : elle monte d'un seul mouvement dès l'ordre de décoller, pendant que le sol tremble, puis
     // en vol jusqu'à son altitude ; elle descend en se posant (render/citeAnim.ts). Hauteur comptée depuis le sol
     // (la Cité en vol est déjà dessinée à son altitude). Le tremblement soulève de la poussière autour d'elle et
@@ -681,6 +705,8 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       if (aux >>> 24 === ORDER_STUDY) {
         // navette de recherche des Anciens : faisceau d'étude sur l'artefact (render/studyBeam.ts)
         e.studyBeams.add(x, y, z, tx, groundHeight(e.map, tx, tz), tz, simT, id % 17);
+      } else if (collector) {
+        // collecteur des Anciens : son transfert vers la Cité est dessiné par render/transfer.ts (plus haut)
       } else if (aux >>> 24 === ORDER_HARVEST) {
         // récolte du commandant : rayon d'extraction orangé vers le gisement, fonderie dorsale allumée
         if (Math.random() < 0.35) e.addBeam(new THREE.Vector3(x, y + 0.5, z), new THREE.Vector3(tx + (Math.random() - 0.5) * 1.4, groundHeight(e.map, tx, tz) + 0.1, tz + (Math.random() - 0.5) * 1.4), 0xff8a2a, 0.14);
