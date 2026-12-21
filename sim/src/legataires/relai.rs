@@ -5,9 +5,9 @@
 //! - Pose : ordre `O_L_RELAY` d'un collecteur (`Order::PlaceRelay`) : il vole jusqu'au point et y pose le chantier du
 //!   relai (`B_L_RELAI`, 2 × 2 cases), puis retourne à son gisement s'il en tenait un. Le chantier se monte seul, en
 //!   RELAI_SECS secondes, payé au fil du chantier sur le compte (debit.rs ; à vide, il attend).
-//! - Transfert : un collecteur envoie ce qu'il tire à la Cité ou au relai en service du joueur qui lui donne la plus
-//!   grande part (même loi de la distance : `collecte::transfer_pm`). Le relai renvoie tout à la Cité, d'un coup et à
-//!   toute distance, tant que la Cité est posée.
+//! - Transfert : un collecteur envoie ce qu'il tire à la Cité ou au relai en service du joueur le plus proche (le
+//!   trait le plus court, celui qui coûte le moins d'énergie : `collecte::transfer_cost`). Le relai renvoie tout à la
+//!   Cité, d'un coup et à toute distance, tant que la Cité est posée.
 //! - Énergie : un relai qui a relayé pendant la seconde passée coûte RELAI_E E au compte. Sans de quoi le payer, il
 //!   s'éteint (`Building::stalled`) et les collecteurs l'ignorent ; il se rallume quand le compte en a de nouveau.
 
@@ -28,15 +28,16 @@ fn in_service(w: &World, b: usize) -> bool {
     bb.alive && bb.kind == B_L_RELAI && bb.complete() && !bb.stalled
 }
 
-/// Meilleur relai en service du collecteur `s` (joueur de la Cité `k`) : bâtiment et part du débit (‰).
-pub fn best(w: &World, k: usize, s: usize) -> Option<(usize, u32)> {
-    let mut out: Option<(usize, u32)> = None;
+/// Relai en service le plus proche du collecteur `s` (joueur de la Cité `k`), à BEAM_RANGE cases au plus : bâtiment et
+/// longueur du trait (1/256 de case). À égalité, le premier de la liste.
+pub fn best(w: &World, k: usize, s: usize) -> Option<(usize, i32)> {
+    let mut out: Option<(usize, i32)> = None;
     for &r in &w.cites[k].relays {
         let Some(b) = w.building(r).filter(|&b| in_service(w, b)) else { continue };
         let (cx, cy) = w.buildings[b].center();
-        let pm = collecte::transfer_pm(dist(w.units.x[s], w.units.y[s], cx, cy));
-        if pm > out.map_or(0, |o| o.1) {
-            out = Some((b, pm));
+        let d = dist(w.units.x[s], w.units.y[s], cx, cy);
+        if d <= BEAM_RANGE * TILE && d < out.map_or(i32::MAX, |o| o.1) {
+            out = Some((b, d));
         }
     }
     out

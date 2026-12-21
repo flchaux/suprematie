@@ -1,9 +1,9 @@
-//! Anciens : collecteur posé sur son gisement, transfert direct vers la Cité, débit selon la distance
-//! (legataires.rs, `collect` ; legataires/collecte.rs, `transfer`).
+//! Anciens : collecteur posé sur son gisement, transfert direct vers la Cité, même débit à toute distance et coût en
+//! énergie selon la longueur du trait (legataires.rs, `collect` ; legataires/collecte.rs, `transfer`, `transfer_cost`).
 
 use crate::data::*;
 use crate::fixed::{dist, TILE};
-use crate::legataires::collecte::{flow, landed, transfer, transfer_pm, FULL_RANGE, LAND_RANGE};
+use crate::legataires::collecte::{flow, flow_cost, landed, transfer, transfer_cost, FREE_RANGE, LAND_RANGE};
 use crate::legataires::*;
 use crate::units::HV_WORKING;
 use crate::world::*;
@@ -64,45 +64,81 @@ fn hold(w: &World, s: usize) -> u32 {
 }
 
 #[test]
-fn the_transfer_rate_is_inversely_proportional_to_the_distance() {
-    assert_eq!(transfer_pm(0), 1000, "plein débit tout près");
-    assert_eq!(transfer_pm(FULL_RANGE * TILE), 1000, "plein débit jusqu'à FULL_RANGE cases");
-    assert_eq!(transfer_pm(24 * TILE), 500);
-    assert_eq!(transfer_pm(36 * TILE), 333);
-    assert_eq!(transfer_pm(48 * TILE), 250);
-    assert_eq!(transfer_pm(BEAM_RANGE * TILE), 200, "un cinquième à la portée maximale");
-    assert_eq!(transfer_pm(BEAM_RANGE * TILE + 1), 0, "rien au-delà");
-    // décroissante sur toute la portée
-    let mut last = 1000;
+fn the_transfer_cost_grows_with_the_length_of_the_beam() {
+    // millièmes d'E par unité transférée : rien jusqu'à FREE_RANGE cases, puis 1 E la masse tous les 12 cases
+    assert_eq!(transfer_cost(0, false), 0, "rien tout près");
+    assert_eq!(transfer_cost(FREE_RANGE * TILE, false), 0, "rien jusqu'à FREE_RANGE cases");
+    assert_eq!(transfer_cost(24 * TILE, false), 1000);
+    assert_eq!(transfer_cost(36 * TILE, false), 2000);
+    assert_eq!(transfer_cost(BEAM_RANGE * TILE, false), 4000, "4 E la masse à la portée maximale");
+    // l'énergie : cinq fois moins par unité (un paquet de 5 E coûte autant qu'une masse)
+    assert_eq!(transfer_cost(24 * TILE, true), 200);
+    assert_eq!(transfer_cost(BEAM_RANGE * TILE, true), 800);
+    // croissant sur toute la portée
+    let mut last = 0;
     for d in (0..=BEAM_RANGE * TILE).step_by(97) {
-        let pm = transfer_pm(d);
-        assert!(pm <= last && pm >= 200, "{d} : {pm}");
-        last = pm;
+        let c = transfer_cost(d, false);
+        assert!(c >= last, "{d} : {c}");
+        last = c;
     }
 }
 
 #[test]
-fn a_far_collector_brings_less_than_a_near_one() {
-    // même gisement de pureté normale, deux distances : la masse reçue suit la part du débit
-    let mut gains = Vec::new();
-    for (lo, hi) in [(3, FULL_RANGE - 2), (30, BEAM_RANGE - 4)] {
+fn a_far_collector_brings_as_much_as_a_near_one_but_pays_energy() {
+    // même gisement de pureté normale, deux distances : la même masse arrive ; le trait long coûte de l'énergie
+    let mut runs = Vec::new();
+    for (lo, hi) in [(3, FREE_RANGE - 2), (30, BEAM_RANGE - 4)] {
         let mut w = game();
         let k = ore_between(&w, lo, hi);
         let col = post(&mut w, k);
-        let m0 = mass(&w);
+        steps(&mut w, 40);
+        let (m0, e0) = (mass(&w), w.players[0].consumed[ENERGIE as usize]);
+        let (_, d) = transfer(&w, col).expect("il transfère");
+        let f = flow(&w, col);
+        let fc = flow_cost(&w, col);
         steps(&mut w, 20 * 120);
-        let c = units_of(&w, 0, U_CITE)[0];
-        let pm = transfer_pm(dist(w.units.x[col], w.units.y[col], w.units.x[c], w.units.y[c])) as i32;
         assert_eq!(hold(&w, col), 0, "rien ne passe par la soute");
-        gains.push((mass(&w) - m0, pm));
+        runs.push((mass(&w) - m0, w.players[0].consumed[ENERGIE as usize] - e0, d, f, fc));
     }
-    let ((near, pn), (far, pf)) = (gains[0], gains[1]);
-    assert_eq!(pn, 1000);
-    assert!(pf < 500, "loin : {pf} ‰");
-    assert!(near >= 50, "deux minutes tout près, à 0,5 M/s : {near}");
-    // far / near ≈ pf / 1000 (arrondis de l'accumulateur : quelques unités)
-    let ratio = far * 1000 / near;
-    assert!((ratio - pf).abs() <= 40, "loin {far}, près {near} : {ratio} ‰ pour {pf} ‰ attendus");
+    let ((near, used_n, dn, fn_, cn), (far, used_f, df, ff, cf)) = (runs[0], runs[1]);
+    assert!(dn <= FREE_RANGE * TILE && df >= 30 * TILE);
+    assert_eq!(fn_, ff, "même débit à toute distance");
+    assert!(near >= 50, "deux minutes, à 0,5 M/s : {near}");
+    assert!((far - near).abs() <= 2, "loin {far}, près {near}");
+    // coût : la masse arrivée au coût de son trait (fiche : flow_cost), en plus de ce que la Cité dépense ailleurs
+    assert_eq!(cn, 0, "trait court : gratuit");
+    assert_eq!(cf, ff * transfer_cost(df, false) / 1000);
+    let paid = (far as u32 * transfer_cost(df, false)) / 1000;
+    assert!(paid >= 100, "au moins 2 E la masse : {paid}");
+    let extra = used_f as i64 - used_n as i64;
+    assert!((extra - paid as i64).abs() <= 4 + paid as i64 / 20, "payé en plus {extra}, attendu {paid}");
+}
+
+#[test]
+fn without_energy_to_pay_the_transfer_nothing_leaves() {
+    let mut w = game();
+    let k = ore_between(&w, 30, BEAM_RANGE - 4);
+    let col = post(&mut w, k);
+    steps(&mut w, 40);
+    let sp = w.map.spots[k];
+    let left0 = crate::gisements::left(&w, k as u32, 0);
+    // la prochaine masse est prête ; à 30 cases ou plus, elle coûte au moins 1 E
+    w.units.cold[col].work = 999;
+    w.players[0].purse[ENERGIE as usize] = 0;
+    let m0 = mass(&w);
+    w.units.cold[col].flags = 0;
+    crate::legataires::collect(&mut w, col, sp.x, sp.y);
+    assert_eq!(mass(&w), m0, "sans énergie, rien ne part");
+    assert_eq!(w.units.cold[col].flags & UF_WORKING, 0, "pas de trait");
+    assert_eq!(crate::gisements::left(&w, k as u32, 0), left0, "rien n'est tiré");
+    assert!(landed(&w, col), "il reste posé");
+    // l'énergie revient : la masse part et se paie
+    w.players[0].purse[ENERGIE as usize] = 10;
+    crate::legataires::collect(&mut w, col, sp.x, sp.y);
+    assert_eq!(mass(&w), m0 + 1);
+    let (_, d) = transfer(&w, col).unwrap();
+    assert_eq!(w.players[0].purse[ENERGIE as usize], 10 - (transfer_cost(d, false) / 1000) as i32);
+    assert_ne!(w.units.cold[col].flags & UF_WORKING, 0);
 }
 
 #[test]

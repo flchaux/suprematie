@@ -315,6 +315,36 @@ export function rateText(n: number, secs: number): string {
   return r >= 10 ? String(Math.round(r)) : (Math.round(r * 10) / 10).toString().replace(".", ",");
 }
 
+/** Fiche d'un collecteur posé (sim legataires/collecte.rs, `info`) : débit et coût du transfert (millièmes par tick),
+ * longueur du trait (1/256 de case ; -1 : rien ne part), par un relai, ressource tirée (1 : énergie). */
+export interface CollectInfo {
+  flow: number;
+  cost: number;
+  len: number;
+  relay: number;
+  energy: number;
+}
+
+/** Trait gratuit jusqu'à cette longueur (cases ; sim collecte::FREE_RANGE), au-delà 1 E la masse (5 E d'énergie
+ * transférée) tous les COLLECT_COST_STEP cases (sim collecte::COST_STEP). */
+export const COLLECT_FREE = 12;
+export const COLLECT_COST_STEP = 12;
+
+/** Lignes de la fiche d'un collecteur posé : transfert (débit, longueur du trait, relai) et son coût en énergie. */
+export function collectLines(c: CollectInfo): { flow: string; beam: string; cost: string; waiting: string | null } {
+  // (millièmes par tick : × 20 / 1 000 par seconde)
+  const perSec = (m: number): string => rateText(m * 20, 1000);
+  const cases = Math.round(c.len / 256);
+  const res = c.energy ? "E" : "M";
+  if (c.len < 0) return { flow: `0 ${res}/s`, beam: "—", cost: "—", waiting: "En attente : la Cité est en vol, plonge, ou est à plus de 60 cases" };
+  return {
+    flow: `${perSec(c.flow)} ${res}/s`,
+    beam: `${cases} case${cases > 1 ? "s" : ""}${c.relay ? " (par un relai)" : ""}`,
+    cost: c.cost > 0 ? `${perSec(c.cost)} E/s` : cases <= COLLECT_FREE ? `gratuit (trait de ${COLLECT_FREE} cases au plus)` : "0 E/s",
+    waiting: c.flow === 0 ? "En attente : compte plein, ou pas assez d'énergie pour payer le trait" : null,
+  };
+}
+
 /**
  * Prix d'un chantier des Anciens, total et débit, une entrée par ressource : `[objet, total, débit en texte]`.
  * Le chantier prend chaque seconde le débit, et s'arrête quand le compte est vide.
