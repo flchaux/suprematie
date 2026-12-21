@@ -476,7 +476,7 @@ macro_rules! w {
     };
 }
 
-pub const WEAPONS: [WeaponDef; 179] = [
+pub const WEAPONS: [WeaponDef; 180] = [
     w!(90, 22, 20, Bullet, 40, 0, M_SURF),                              // 0 canon du commandant
     w!(220, 26, 20, Plasma, 40, 256, M_SURF),                           // 1 canon renforcé
     w!(14, 14, 20, Blaster, 35, 0, M_SURF),                             // 2 robot de ligne
@@ -510,9 +510,9 @@ pub const WEAPONS: [WeaponDef; 179] = [
     w!(160, 4, 20, Bomb, 8, 640, M_SURF),                               // 30 vaisseau-mère
     w!(280, 40, 30, Laser, 60, 384, M_SURF),                            // 31 croiseur hyperespace : une des deux tourelles laser
     w!(50, 30, 20, Bullet, 60, 0, M_AIR),                               // 32 croiseur hyperespace : une des deux tourelles AA
-    w!(30, 22, 20, Bullet, 40, 0, M_SURF),                              // 33 tourelle légère
+    w!(40, 22, 16, Bullet, 40, 0, M_SURF),                              // 33 tourelle légère
     w!(45, 34, 12, Bullet, 60, 256, M_AIR),                             // 34 tourelle AA
-    w!(150, 30, 40, Plasma, 40, 128, M_SURF),                           // 35 tourelle lourde
+    w!(200, 30, 40, Plasma, 40, 128, M_SURF),                           // 35 tourelle lourde
     w!(450, 150, 140, Shell, 20, 768, M_SURF, min_range: 45),           // 36 artillerie fixe
     w!(6000, 0, 1200, Beam, 0, 1536, M_SURF),                           // 37 canon orbital
     w!(35, 26, 20, Bullet, 50, 0, M_AIR),                               // 38 araignée : un des deux affûts AA jumelés
@@ -683,6 +683,7 @@ pub const WEAPONS: [WeaponDef; 179] = [
     w!(15, 30, 40, Laser, 0, 96, M_SURF, sustain: 40, prefer_buildings: true), // 176 croiseur : rayon continu (300 dégâts/s)
     w!(400, 45, 0, Missile, 20, 0, M_SURF | M_AIR),                    // 177 Anciens : drone guidé (Cité, vaisseau d'attaque, croiseur, amiral) : coup direct, points de vie (munitions::strike)
     w!(30, 34, 50, Laser, 0, 96, M_SURF | M_AIR, sustain: 40),         // 178 Vaisseau amiral : rayon lourd (600 dégâts/s, sol et air)
+    w!(150, 30, 40, Plasma, 40, 128, M_SURF),                           // 179 Cité des Légataires : plasma (l'ancienne arme de la tourelle lourde, gardée quand elle a été renforcée)
 ];
 /// Armes du colosse : laser de la lance, sulfateuse à lancée.
 pub const W_COLOSSUS_LASER: u8 = 171;
@@ -1542,9 +1543,9 @@ pub const BUILDINGS: [BuildingDef; 121] = [
     BuildingDef { key: "gantry", name: "Usine géante", size: (9, 9), hp: 15000, power_use: 1500, cost: &[(STEEL, 100), (PROCESSOR, 40), (COMPOSITE, 40)], build: 60, tech: 36, class: BClass::Factory, factory: FactoryKind::Exp, vision: 14, ..BD },
     BuildingDef { key: "radar", name: "Radar", size: (2, 2), hp: 600, power_use: 100, cost: &[(IRON_PLATE, 10), (CIRCUIT, 5)], build: 4, tech: 3, class: BClass::Radar, radar: 70, vision: 10, ..BD },
     BuildingDef { key: "wall", name: "Mur", hp: 1500, cost: &[(IRON_PLATE, 3)], build: 1, tech: 3, class: BClass::Wall, vision: 0, ..BD },
-    BuildingDef { key: "light_turret", name: "Tourelle légère", size: (2, 2), hp: 2200, cost: &[(IRON_PLATE, 12), (GEAR, 4), (CIRCUIT, 2)], build: 5, tech: 3, class: BClass::Turret, weapon: 33, vision: 24, ..BD },
+    BuildingDef { key: "light_turret", name: "Tourelle légère", size: (2, 2), hp: 3500, cost: &[(IRON_PLATE, 12), (GEAR, 4), (CIRCUIT, 2)], build: 5, tech: 3, class: BClass::Turret, weapon: 33, vision: 24, ..BD },
     BuildingDef { key: "aa_turret", name: "Tourelle antiaérienne", size: (2, 2), hp: 2000, cost: &[(STEEL, 8), (CIRCUIT, 4)], build: 6, tech: 7, class: BClass::Turret, weapon: 34, vision: 34, ..BD },
-    BuildingDef { key: "heavy_turret", name: "Tourelle lourde", size: (2, 2), hp: 5000, cost: &[(STEEL, 20), (AMMO, 10), (CIRCUIT, 5)], build: 10, tech: 14, class: BClass::Turret, weapon: 35, vision: 30, ..BD },
+    BuildingDef { key: "heavy_turret", name: "Tourelle lourde", size: (2, 2), hp: 8000, cost: &[(STEEL, 20), (AMMO, 10), (CIRCUIT, 5)], build: 10, tech: 14, class: BClass::Turret, weapon: 35, vision: 30, ..BD },
     BuildingDef { key: "fixed_artillery", name: "Artillerie fixe", size: (2, 2), hp: 4000, power_use: 100, cost: &[(STEEL, 40), (AMMO, 20), (PROCESSOR, 10)], build: 20, tech: 23, class: BClass::Turret, weapon: 36, vision: 20, ..BD },
     BuildingDef { key: "shield_gen", name: "Générateur de bouclier", size: (2, 2), hp: 1500, power_use: 400, cost: &[(STEEL, 15), (PROCESSOR, 8)], build: 10, tech: 15, class: BClass::Shield, shield_r: 14, shield_hp: 8000, ..BD },
     BuildingDef { key: "transfer", name: "Anneaux de transport", size: (2, 2), hp: 2000, power_use: 300, cost: &[(STEEL, 20), (PROCESSOR, 10)], build: 15, tech: 19, class: BClass::Transfer, passable: true, ..BD },
@@ -2115,11 +2116,11 @@ pub static UNITS: [UnitDef; 146] = [
     UnitDef { key: "chimera", name: "Chimère", hp: 12000, speed: 24, radius: 460, weapons: &[W_CHIM_BITE], vision: 28, build: 0, tech: T_S_CHIMERAS, factory: FactoryKind::None, tier: 6, bio: true, race: RACE_SOUCHE, ..UD },
     UnitDef { key: "chimera_cocoon", name: "Cocon de Chimère", hp: 5000, speed: 0, radius: 480, vision: 6, factory: FactoryKind::None, tier: 0, bio: true, race: RACE_SOUCHE, ..UD },
     // Anciens (voir legataires.rs) : la Cité, commandant et seule base ; le collecteur, sans arme ; la Pointe, chasseur léger
-    UnitDef { key: "cite", name: "Cité", layer: Layer::Hover, hp: 12000, speed: 20, radius: 768, weapons: &[35, 34], vision: 32, radar: 40, factory: FactoryKind::None, build: 1, shield_r: 9, shield_hp: 4000, tier: 0, commander: true, race: RACE_LEGAT, ..UD },
+    UnitDef { key: "cite", name: "Cité", layer: Layer::Hover, hp: 12000, speed: 20, radius: 768, weapons: &[179, 34], vision: 32, radar: 40, factory: FactoryKind::None, build: 1, shield_r: 9, shield_hp: 4000, tier: 0, commander: true, race: RACE_LEGAT, ..UD },
     UnitDef { key: "l_collector", name: "Collecteur", layer: Layer::Air, hp: 250, speed: 60, radius: 150, vision: 16, cost: &[(MASSE, 30), (ENERGIE, 20)], build: 8, factory: FactoryKind::Air, hold: 200, tier: 1, altitude: 2048, race: RACE_LEGAT, ..UD },
     UnitDef { key: "l_pointe", name: "Chasseur léger", layer: Layer::Air, hp: 500, speed: 120, radius: 140, weapons: &[15, 2], vision: 22, cost: &[(MASSE, 45), (ENERGIE, 60)], build: 12, factory: FactoryKind::Air, shield_hp: 250, tier: 1, tech: T_L_POINTES, altitude: 2816, race: RACE_LEGAT, ..UD },
     UnitDef { key: "l_navette", name: "Navette de recherche", layer: Layer::Air, hp: 700, speed: 90, radius: 170, vision: 30, radar: 36, cost: &[(MASSE, 40), (ENERGIE, 90)], build: 16, factory: FactoryKind::Air, tier: 1, altitude: 2304, race: RACE_LEGAT, ..UD },
-    UnitDef { key: "cite_vol", name: "Cité en vol", layer: Layer::Air, hp: 12000, speed: 20, radius: 768, weapons: &[35, 34], vision: 32, radar: 40, factory: FactoryKind::None, build: 1, shield_r: 9, shield_hp: 4000, tier: 0, commander: true, altitude: 1536, race: RACE_LEGAT, ..UD },
+    UnitDef { key: "cite_vol", name: "Cité en vol", layer: Layer::Air, hp: 12000, speed: 20, radius: 768, weapons: &[179, 34], vision: 32, radar: 40, factory: FactoryKind::None, build: 1, shield_r: 9, shield_hp: 4000, tier: 0, commander: true, altitude: 1536, race: RACE_LEGAT, ..UD },
     // Anciens : unités des hangars (FactoryKind::Air pour toutes : l'aire de pose de la Cité fabrique aussi celles du sol),
     // bouclier personnel rechargé dans le lien (legataires/lien.rs) ; la Lame demande deux dalles de hangars, le
     // Prisme quatre (legataires::hangars_needed) ; le vaisseau amiral demande le dock amiral bâti sur une dalle

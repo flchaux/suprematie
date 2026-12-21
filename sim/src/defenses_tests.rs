@@ -197,9 +197,10 @@ fn the_repair_station_heals_without_stacking() {
         (hp(&w, tank), hp(&w, far), hp(&w, foe), w.buildings[tur].hp)
     };
     let (tank, far, foe, tur) = setup(1);
-    // 10 s : 10 × 5 PV (1 % de 550) pour le char, 10 × 50 pour la tourelle lourde
+    // 10 s : 10 × 5 PV (1 % de 550) pour le char, 10 × 1 % de ses PV pour la tourelle lourde
     assert!((145..=155).contains(&tank), "char réparé : {tank}");
-    assert!((1450..=1550).contains(&tur), "tourelle réparée : {tur}");
+    let healed = 1000 + bdef(B_HEAVY_TURRET).hp / 10;
+    assert!((healed - 50..=healed + 50).contains(&tur), "tourelle réparée : {tur}, attendu {healed}");
     assert_eq!((far, foe), (100, 100), "hors de portée, ou à un autre joueur : rien");
     let (tank2, _, _, tur2) = setup(2);
     assert_eq!((tank2, tur2), (tank, tur), "deux stations ne se cumulent pas");
@@ -247,4 +248,37 @@ fn early_waves_against_the_new_defenses() {
     wave(B_LIGHT_TURRET, &[(U_LINE_ROBOT, 8), (U_LIGHT_TANK, 2)], true);
     wave(B_ION_TURRET, &[(U_LINE_ROBOT, 8), (U_LIGHT_TANK, 2)], true);
     wave(B_LASER_TURRET, &[(U_LINE_ROBOT, 8), (U_LIGHT_TANK, 2)], true);
+}
+
+/// Équilibre des tourelles légère et lourde (21 décembre 2026) : seules, chacune tient contre environ deux à trois
+/// fois son coût en unités de son palier qui la chargent, et tombe au-delà. Coûts en minerai : tourelle légère 25,
+/// robot de ligne 6, char léger 18 ; tourelle lourde 122, marcheur d'assaut 60, char glisseur 76.
+#[test]
+fn industrial_turrets_hold_against_their_tier() {
+    let unit = |key: &str| UNITS.iter().position(|u| u.key == key).unwrap() as u16;
+    let holds = |kind: u16, u: u16, n: i32| {
+        let mut w = world(&[0, 1]);
+        let t = put(&mut w, 0, kind, 100, 100);
+        let ids: Vec<u32> = (0..n)
+            .map(|j| {
+                let id = w.spawn_unit(u, 1, 124 * TILE, (90 + 2 * j) * TILE);
+                let (s, target) = (w.unit(id).unwrap(), w.building_ref(t));
+                w.units.cold[s].orders.push(Order::Attack { target });
+                id
+            })
+            .collect();
+        for _ in 0..2400 {
+            w.step(&[]);
+            if !w.buildings[t].alive || ids.iter().all(|&i| w.unit(i).is_none()) {
+                break;
+            }
+        }
+        w.buildings[t].alive
+    };
+    assert!(holds(B_LIGHT_TURRET, U_LINE_ROBOT, 12), "12 robots de ligne (72) contre la tourelle légère");
+    assert!(holds(B_LIGHT_TURRET, U_LIGHT_TANK, 3), "3 chars légers (54) contre la tourelle légère");
+    assert!(!holds(B_LIGHT_TURRET, U_LIGHT_TANK, 4), "4 chars légers (72) en viennent à bout");
+    assert!(holds(B_HEAVY_TURRET, unit("assault_walker"), 4), "4 marcheurs d'assaut (238) contre la tourelle lourde");
+    assert!(holds(B_HEAVY_TURRET, unit("hover_tank"), 3), "3 chars glisseurs (228) contre la tourelle lourde");
+    assert!(!holds(B_HEAVY_TURRET, U_LIGHT_TANK, 10), "10 chars légers (180) en viennent à bout");
 }
