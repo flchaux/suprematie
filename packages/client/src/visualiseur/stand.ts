@@ -45,6 +45,10 @@ function lazyModel(make: () => ReturnType<typeof buildModel>, scaleOf: (b: Retur
   };
 }
 
+/** Arme donnée au stand : son indice dans data.weapons, ou l'indice et un réglage propre (drones des Anciens : portée,
+ * salve et cadence de legataires/munitions.rs, qui ne sont pas ceux de la table des armes). */
+export type StandGun = number | { wi: number; w: WeaponDef };
+
 /** Arme que le stand fait tirer : son indice et le temps (secondes) avant son prochain tir. */
 interface Gun {
   wi: number;
@@ -123,10 +127,15 @@ export class Stand {
     this.group.visible = false;
   }
 
-  /** Armes à faire tirer (indices dans data.weapons) ; une même arme peut revenir (plusieurs canons). */
-  setWeapons(list: readonly number[], shooter = -1): void {
+  /** Armes à faire tirer (indices dans data.weapons, ou arme et réglage propre : drones) ; une même arme peut revenir
+   * (plusieurs canons). */
+  setWeapons(list: readonly StandGun[], shooter = -1): void {
     // (le canon garde son rang dans la liste : affût du modèle, Model.mounts)
-    this.guns = list.flatMap((wi, gun) => (this.data.weapons[wi] ? [{ wi, gun, w: this.data.weapons[wi], wait: 0.15 + gun * 0.12, spin: 0 }] : []));
+    this.guns = list.flatMap((g, gun) => {
+      const wi = typeof g === "number" ? g : g.wi;
+      const w = typeof g === "number" ? this.data.weapons[wi] : g.w;
+      return w ? [{ wi, gun, w, wait: 0.15 + gun * 0.12, spin: 0 }] : [];
+    });
     this.shooter = shooter;
     this.host.beamFrom.clear();
     this.clear();

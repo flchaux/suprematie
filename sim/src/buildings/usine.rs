@@ -199,6 +199,10 @@ pub(super) fn tick_factory(w: &mut World, b: usize) {
                 w.units.hp[s] = w.max_hp(s);
             }
             w.units.cold[s].orders.push(Order::Move { x: rally.0, y: rally.1, gx: rally.0, gy: rally.1, attack: false, pace: 0, wait: 0 });
+            // Anciens : un vaisseau prend ses drones au stock de la Cité à sa sortie (legataires/munitions.rs)
+            if def.race == RACE_LEGAT {
+                crate::legataires::munitions::arm(w, s);
+            }
             if def.race == RACE_TRANSH {
                 let kit = std::mem::take(&mut w.buildings[b].kit);
                 crate::gabarits::deliver(w, s, kit);

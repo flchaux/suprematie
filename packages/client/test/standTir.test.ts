@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { Sim, PROJ_WORDS, projShooter, type GameData } from "@supreme/shared";
 import * as THREE from "three/webgpu";
 import { fireWeapon, inReach, airOnly, writeShots, SPECIAL_BEAM, TILE, FACE_FORWARD } from "../src/visualiseur/shots.ts";
-import { Stand } from "../src/visualiseur/stand.ts";
+import { Stand, type StandGun } from "../src/visualiseur/stand.ts";
 
 const sim = await Sim.load(readFileSync(new URL("../public/sim.wasm", import.meta.url)));
 const data = JSON.parse(sim.dataJson()) as GameData;
@@ -50,7 +50,7 @@ describe("stand de tir : tirs", () => {
 describe("stand de tir : rendu", () => {
   const camera = new THREE.PerspectiveCamera();
   /** fait tirer les armes de l'unité `key` à `d` cases pendant `secs` secondes ; nombre max d'instances de chaque maillage */
-  function run(weapons: number[], d: number, secs: number) {
+  function run(weapons: StandGun[], d: number, secs: number) {
     const stand = new Stand(data);
     stand.setWeapons(weapons);
     stand.setDist(d);
@@ -69,6 +69,24 @@ describe("stand de tir : rendu", () => {
     // ordre des maillages : lueurs, gouttes, ogives, cœur et halo des rayons
     return { fired, hits, glow: peak[0], drops: peak[1], slugs: peak[2], beams: peak[3] };
   }
+
+  it("drones des Anciens : la soute du croiseur et de l'amiral (data_json), tirée à la cadence de la simulation", () => {
+    expect(unit("l_prisme").droneBay).toEqual([6, 2, 30, 40]);
+    expect(unit("l_amiral").droneBay).toEqual([12, 3, 30, 40]);
+    expect(unit("l_lame").droneBay?.[0]).toBe(2);
+    expect(unit("cite").droneBay?.[2]).toBe(45);
+    expect(data.units[0].droneBay ?? null).toBeNull();
+    const wi = data.weapons.findIndex((w) => w.drone);
+    expect(unit("l_prisme").weapons).not.toContain(wi);
+    // 2 drones par salve toutes les 2 s : en 5 s, trois salves (la première après 0,15 s), soit six drones
+    const [n, salvo, range, period] = unit("l_prisme").droneBay!;
+    expect(n).toBe(6);
+    const drone = { wi, w: { ...data.weapons[wi], salvo, range, cooldown: period } };
+    const r = run([drone], 25, 5);
+    expect(r.fired).toBe(3);
+    expect(r.hits).toBe(6);
+    expect(r.glow).toBeGreaterThan(0);
+  });
 
   it("roquettes : ogives en vol puis explosions à l'impact", () => {
     const r = run([46], 25, 4);
