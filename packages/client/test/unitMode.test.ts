@@ -13,7 +13,9 @@ describe("modes des unités des Anciens", () => {
     expect(rs).toContain(`pub const FLY_ALT: i32 = ${FLY_ALT};`);
   });
 
-  it("toutes les unités des Anciens en ont deux, sauf la Cité et ses collecteurs", () => {
+  it("toutes les unités des Anciens en ont deux, sauf la Cité, ses collecteurs et les gros vaisseaux", () => {
+    expect(hasModes(unit("l_prisme", Layer.Air, 3328))).toBe(false);
+    expect(hasModes(unit("l_amiral", Layer.Air, 3840))).toBe(false);
     expect(hasModes(unit("l_navette", Layer.Air, 2304))).toBe(true);
     expect(hasModes(unit("l_egide", Layer.Land))).toBe(true);
     expect(hasModes(unit("cite", Layer.Hover))).toBe(false);

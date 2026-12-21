@@ -12,9 +12,12 @@ export const FLY_ALT = 2048;
 export const MODE_SPEED = 6;
 const TILE = 256;
 
-/** L'unité de cette sorte a-t-elle deux modes ? (Anciens, sauf la Cité et ses collecteurs) */
+/** Sortes des Anciens qui n'ont qu'un mode : la Cité, ses collecteurs, et les gros vaisseaux qui restent en vol. */
+const ONE_MODE = new Set(["cite", "cite_vol", "l_collector", "l_prisme", "l_amiral"]);
+
+/** L'unité de cette sorte a-t-elle deux modes ? (Anciens, sauf ONE_MODE) */
 export function hasModes(def: UnitDef): boolean {
-  return def.race === RACE_LEGAT && def.key !== "cite" && def.key !== "cite_vol" && def.key !== "l_collector" && def.layer !== Layer.Naval && def.layer !== Layer.Sub;
+  return def.race === RACE_LEGAT && !ONE_MODE.has(def.key) && def.layer !== Layer.Naval && def.layer !== Layer.Sub;
 }
 
 /** Couche de l'unité dans son mode (`flip` : l'autre mode que son type). */

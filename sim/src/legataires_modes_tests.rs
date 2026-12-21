@@ -45,15 +45,17 @@ fn put(w: &mut World, kind: u16, p: u8, tx: i32, ty: i32) -> (usize, i32) {
 }
 
 #[test]
-fn every_unit_but_the_cite_and_its_collectors_has_two_modes() {
+fn every_unit_but_the_cite_its_collectors_and_the_big_ships_has_two_modes() {
     let mut w = game();
     let (x, y) = open_land(&w);
-    for k in [U_L_POINTE, U_L_NAVETTE, U_L_ARPENTEUR, U_L_EGIDE, U_L_LAME, U_L_PRISME, U_L_AMIRAL] {
+    for k in [U_L_POINTE, U_L_NAVETTE, U_L_ARPENTEUR, U_L_EGIDE, U_L_LAME] {
         let (s, _) = put(&mut w, k, 0, x, y);
         assert!(has_modes(&w, s), "{}", udef(k).key);
     }
-    let (s, _) = put(&mut w, U_L_COLLECTOR, 0, x, y);
-    assert!(!has_modes(&w, s));
+    for k in [U_L_COLLECTOR, U_L_PRISME, U_L_AMIRAL] {
+        let (s, _) = put(&mut w, k, 0, x, y);
+        assert!(!has_modes(&w, s), "{}", udef(k).key);
+    }
     let c = w.unit(w.players[0].commander).unwrap();
     assert!(!has_modes(&w, c));
     let (s, _) = put(&mut w, U_LIGHT_TANK, 1, x, y);
@@ -122,6 +124,18 @@ fn a_tank_hits_a_ship_only_when_it_skims_the_ground() {
 }
 
 #[test]
+fn the_cruiser_and_the_flagship_stay_in_the_air() {
+    let mut w = game();
+    let (x, y) = open_land(&w);
+    for k in [U_L_PRISME, U_L_AMIRAL] {
+        let (s, id) = put(&mut w, k, 0, x, y);
+        order(&mut w, 0, O_L_MODE, &[0, 1, id]);
+        assert!(!w.units.cold[s].flip, "{}", udef(k).key);
+        assert_eq!(layer_of(&w.units, s), Layer::Air);
+    }
+}
+
+#[test]
 fn a_ship_cannot_skim_where_nothing_can_stand() {
     let mut w = game();
     let (x, y) = open_land(&w);
@@ -159,7 +173,7 @@ fn a_flying_scout_does_not_set_down_rings() {
 fn the_mode_survives_a_save_and_older_saves_keep_the_mode_of_the_type() {
     let mut w = game();
     let (x, y) = open_land(&w);
-    let (s, id) = put(&mut w, U_L_PRISME, 0, x, y);
+    let (s, id) = put(&mut w, U_L_LAME, 0, x, y);
     order(&mut w, 0, O_L_MODE, &[0, 1, id]);
     let r = crate::save::restore(&crate::save::snapshot(&w)).expect("relue");
     assert!(r.units.cold[s].flip);

@@ -1,5 +1,6 @@
 //! Anciens : unités qui volent ou rasent le sol (docs/spec/races.md, « Modes des unités »).
-//! Chaque unité des Anciens, sauf la Cité, a deux modes et une seule fiche. Un vaisseau (type volant) peut descendre
+//! Chaque unité des Anciens, sauf la Cité, ses collecteurs et les gros vaisseaux (croiseur, vaisseau amiral), a deux
+//! modes et une seule fiche. Un vaisseau (type volant) peut descendre
 //! raser le sol : il devient un glisseur (couche Hover), qui passe sur la terre et sur l'eau, s'arrête devant les
 //! falaises et les bâtiments, et que les armes au sol touchent (plus la défense antiaérienne). Une unité au sol
 //! (Éclaireur au sol, Bouclier mobile) peut s'élever : elle devient volante. Le mode est gardé par unité
@@ -37,11 +38,12 @@ pub fn other(l: Layer) -> Layer {
     }
 }
 
-/// L'unité `s` a-t-elle deux modes ? (unité des Anciens, pas la Cité ni ses collecteurs)
+/// L'unité `s` a-t-elle deux modes ? (unité des Anciens, pas la Cité, ses collecteurs ni les gros vaisseaux : le
+/// croiseur et le vaisseau amiral restent en vol)
 pub fn has_modes(w: &World, s: usize) -> bool {
     let k = w.units.kind[s];
     let d = udef(k);
-    d.race == RACE_LEGAT && !is_cite(k) && k != U_L_COLLECTOR && matches!(d.layer, Layer::Air | Layer::Land | Layer::Hover)
+    d.race == RACE_LEGAT && !is_cite(k) && !matches!(k, U_L_COLLECTOR | U_L_PRISME | U_L_AMIRAL) && matches!(d.layer, Layer::Air | Layer::Land | Layer::Hover)
 }
 
 /// Ordre de mode de l'unité `s` : `fly` vrai pour voler, faux pour raser le sol (ou se poser au sol).
