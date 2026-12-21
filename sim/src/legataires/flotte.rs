@@ -1,7 +1,7 @@
 //! Anciens : le vaisseau amiral et le rappel (docs/spec/races.md, « Flotte »).
 //! - Vaisseau amiral (U_L_AMIRAL, recherche Vaisseau amiral) : un seul par joueur, en jeu ou dans la file des hangars
 //!   (`planned`). Autour de lui, à RELAY cases, les unités de son joueur sont dans le lien comme près de la Cité
-//!   (lien::inside) : bouclier rechargé, réparation, drones repris au stock de la Cité. Lui-même ne compte que dans le
+//!   (lien::inside) : bouclier rechargé, réparation (pas les drones : ils ne se reprennent que près de la Cité, munitions::DOCK). Lui-même ne compte que dans le
 //!   lien de la Cité. Il emporte des drones (munitions::rack) et en tire trois à la fois. La Cité retient son indice
 //!   (`Cite::amiral`), relu une fois par seconde (`second`).
 //! - Rappel (recherche Rappel, ordre O_L_RECALL) : un vaisseau des Anciens (volant, pas la Cité) revient d'un coup

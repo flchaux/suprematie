@@ -1601,7 +1601,7 @@
     {/if}
     {#if total === 1 && ui.unitInfo?.rack}
       {@const rk = ui.unitInfo.rack}
-      <span class="small" title="Drones guidés à bord, 400 dégâts chacun : tirés sur les ennemis à 30 cases. Dans le lien, le vaisseau en prend un par seconde au stock de la Cité.">Drones à bord : <b class="num">{rk[0]} / {rk[1]}</b></span>
+      <span class="small" title="Drones guidés à bord, 400 dégâts chacun : tirés sur les ennemis à 30 cases. Le vaisseau les prend au stock de la Cité à sa sortie des hangars ; ensuite, il en reprend un par seconde quand il est à {rk[3] ?? 16} cases au plus du centre de la Cité.">Drones à bord : <b class="num">{rk[0]} / {rk[1]}</b>{#if rk[0] < rk[1]}<span class="dim"> · {rk[2] ? "réapprovisionnement près de la Cité" : `à réapprovisionner : l'approcher à ${rk[3] ?? 16} cases de la Cité`}</span>{/if}</span>
     {/if}
     {#if ui.ferryInfo && ui.me >= 0}<span class="dim small" title="Route au sol : cercle cyan d'embarquement (8 cases), carré ambre de débarquement, flèches dans le sens du trajet">{ferryText(ui.ferryInfo)}</span>{/if}
   </div>

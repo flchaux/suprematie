@@ -6,8 +6,10 @@
 //!   DRONE_E énergie) et rangé. Sans de quoi payer, la fabrication attend.
 //! - La Cité tire, toutes les DRONE_PERIOD ticks, une salve de DRONE_SALVO drones sur les ennemis vus à DRONE_RANGE
 //!   cases, les plus proches d'abord. Un drone dont la cible meurt en prend une autre à DRONE_RETARGET cases.
-//! - Les Lames, les Prismes et le vaisseau amiral en emportent (`rack`, deux fois plus avec Essaims). Dans le lien, ils prennent un drone
-//!   par seconde dans le stock de la Cité. Ils les tirent sur les ennemis vus à SHIP_RANGE cases d'eux.
+//! - Les Lames, les Prismes et le vaisseau amiral en emportent (`rack`, deux fois plus avec Essaims). À sa sortie des
+//!   hangars, un vaisseau prend d'un coup ce qu'il peut emporter dans le stock de la Cité (`arm`). Ensuite, il ne se
+//!   réapprovisionne que près de la Cité, à DOCK cases au plus de son centre : un drone par seconde (ni ailleurs dans le
+//!   lien, ni près du vaisseau amiral). Ils tirent leurs drones sur les ennemis vus à SHIP_RANGE cases d'eux.
 //! - « Drones retenus » (`Cite::drone_hold`) : ni la Cité ni ses vaisseaux ne tirent de drone.
 //! - Forge à drones : un bâtiment de dalle de la Cité (batiments.rs). Les forges B_L_FORGE posées sur la carte par les
 //!   parties d'avant comptent encore quand elles sont dans le lien. Seules les FORGES_MAX premières forges comptent.
@@ -32,17 +34,35 @@ pub const DRONE_SALVO: usize = 2;
 pub const DRONE_PERIOD: u32 = 40;
 pub const DRONE_RETARGET: i32 = 8;
 pub const SHIP_RANGE: i32 = 30;
+/// Distance au centre de la Cité (cases) où un vaisseau reprend des drones à son stock.
+pub const DOCK: i32 = 16;
 
 /// Action de l'ordre O_CITE : retenir les drones (args[0] : 1 retenus, 0 tir libre). L'action 10, qui posait une forge
 /// sur la carte, est retirée : la forge se bâtit sur une dalle.
 pub const CITE_DRONE_HOLD: i32 = 9;
 
+/// Soute à drones d'une sorte d'unité : drones emportés (sans la recherche Essaims ; la Cité : son stock de départ),
+/// drones tirés par salve et portée (cases). None : elle n'en tire pas.
+pub fn bay(kind: u16) -> Option<(u8, u8, i32)> {
+    match kind {
+        U_L_LAME => Some((2, 1, SHIP_RANGE)),
+        U_L_PRISME => Some((6, 2, SHIP_RANGE)),
+        U_L_AMIRAL => Some((12, flotte::SALVO as u8, SHIP_RANGE)),
+        k if is_cite(k) => Some((DRONES_BASE as u8, DRONE_SALVO as u8, DRONE_RANGE)),
+        _ => None,
+    }
+}
+
+/// Fiche d'une sorte d'unité pour `data_json` : [drones emportés, salve, portée (cases), ticks entre deux salves], ou
+/// null.
+pub fn bay_json(kind: u16) -> String {
+    bay(kind).map_or("null".into(), |(n, salvo, range)| format!("[{n},{salvo},{range},{DRONE_PERIOD}]"))
+}
+
 /// Drones qu'emporte un vaisseau du joueur `p` (0 : il n'en emporte pas).
 pub fn rack(w: &World, p: u8, kind: u16) -> u8 {
-    let n = match kind {
-        U_L_LAME => 2,
-        U_L_PRISME => 6,
-        U_L_AMIRAL => 12,
+    let n = match bay(kind) {
+        Some((n, _, _)) if !is_cite(kind) => n,
         _ => return 0,
     };
     if w.players[p as usize].has_tech(T_L_ESSAIMS) {
@@ -118,26 +138,39 @@ pub fn tick(w: &mut World, k: usize, s: usize) {
     }
 }
 
-/// Lame, Prisme ou vaisseau amiral `s` (à chaque tick, appelé par la boucle des unités) : dans le lien, il prend un drone par seconde
-/// au stock de la Cité ; il tire ses drones sur les ennemis proches.
+/// Le vaisseau `s` est-il assez près de la Cité `c` pour y reprendre des drones ?
+pub fn docked(w: &World, s: usize, c: usize) -> bool {
+    let r = (DOCK * TILE) as i64;
+    dist2(w.units.x[s], w.units.y[s], w.units.x[c], w.units.y[c]) <= r * r
+}
+
+/// Vaisseau `s` qui sort des hangars : il prend d'un coup dans le stock de la Cité les drones qu'il peut emporter.
+pub fn arm(w: &mut World, s: usize) {
+    let p = w.units.owner[s];
+    let max = rack(w, p, w.units.kind[s]);
+    let Some(k) = lien::cite(w, p).and_then(|c| cite_of(w, c)) else { return };
+    let n = max.saturating_sub(w.units.cold[s].rack).min(w.cites[k].drones.min(u8::MAX as u16) as u8);
+    w.cites[k].drones -= n as u16;
+    w.units.cold[s].rack += n;
+}
+
+/// Lame, Prisme ou vaisseau amiral `s` (à chaque tick, appelé par la boucle des unités) : près de la Cité, il prend un
+/// drone par seconde à son stock ; il tire ses drones sur les ennemis proches.
 pub fn ship(w: &mut World, s: usize) {
     let p = w.units.owner[s];
     let max = rack(w, p, w.units.kind[s]);
     if max == 0 {
         return;
     }
-    let Some(k) = lien::cite(w, p).and_then(|c| cite_of(w, c)) else { return };
+    let Some(c) = lien::cite(w, p) else { return };
+    let Some(k) = cite_of(w, c) else { return };
     let phase = (w.tick + s as u32) % DRONE_PERIOD;
-    if phase.is_multiple_of(20) && w.units.cold[s].rack < max && w.cites[k].drones > 0 && lien::inside(w, s) {
+    if phase.is_multiple_of(20) && w.units.cold[s].rack < max && w.cites[k].drones > 0 && docked(w, s, c) {
         w.cites[k].drones -= 1;
         w.units.cold[s].rack += 1;
     }
     if phase == 0 && !w.cites[k].drone_hold && w.units.cold[s].rack > 0 {
-        let salvo = match w.units.kind[s] {
-            U_L_PRISME => 2,
-            U_L_AMIRAL => flotte::SALVO,
-            _ => 1,
-        };
+        let salvo = bay(w.units.kind[s]).map_or(1, |b| b.1 as usize);
         let n = (w.units.cold[s].rack as usize).min(salvo);
         let shot = fire(w, s, SHIP_RANGE, n);
         w.units.cold[s].rack -= shot as u8;
@@ -201,12 +234,13 @@ pub fn order(w: &mut World, k: usize, a: i32, args: [i32; 4]) -> bool {
     true
 }
 
-/// Fiche d'un vaisseau qui emporte des drones : [drones à bord, maximum], ou null.
+/// Fiche d'un vaisseau qui emporte des drones : [drones à bord, maximum, près de la Cité (1 ou 0), DOCK], ou null.
 pub fn info(w: &World, s: usize) -> String {
-    let max = rack(w, w.units.owner[s], w.units.kind[s]);
+    let p = w.units.owner[s];
+    let max = rack(w, p, w.units.kind[s]);
     if max == 0 {
-        "null".into()
-    } else {
-        format!("[{},{}]", w.units.cold[s].rack, max)
+        return "null".into();
     }
+    let near = lien::cite(w, p).is_some_and(|c| docked(w, s, c)) as u8;
+    format!("[{},{},{},{}]", w.units.cold[s].rack, max, near, DOCK)
 }

@@ -2,7 +2,7 @@
 // race, avec ses caractéristiques tirées des tables de la simulation (dataJson). Page à part, sans lien depuis le jeu.
 // L'adresse garde le choix (#units/clé, #buildings/clé). Construction des modèles : comme tools/viewer/main.ts.
 import * as THREE from "three/webgpu";
-import { Sim, BClass, RECEIVER_CLASSES, NATURE_COLOR, type GameData, type BuildingDef, type UnitDef } from "@supreme/shared";
+import { Sim, BClass, RECEIVER_CLASSES, NATURE_COLOR, type GameData, type BuildingDef, type UnitDef, type WeaponDef } from "@supreme/shared";
 import { buildingSize, buildModel, fallbackModel, condShown, PLAYER_COLORS, PLAYER_COLOR_NAMES, strikeTime, unitSize, withHatches, withVariant, type BuiltModel } from "../models/generator.ts";
 import { isVeil, teamInstancedMesh, setTeamColor, TEX_PER_TILE_UNIT, TEX_PER_TILE_BUILDING } from "../render/materials.ts";
 import { sendInstances } from "../render/entities/common.ts";
@@ -16,7 +16,7 @@ import { BUILDING_DESCS } from "../game/buildingDescs.ts";
 import { sprite } from "../ui/sprites.ts";
 import { entryOrder, type Entry } from "./entries.ts";
 import { animState, animsFor, bodyDrop, bodySurge, pivotMatrix, pivotRoles, strideOf, type AnimKey, type PivotRole } from "./animate.ts";
-import { Stand } from "./stand.ts";
+import { Stand, type StandGun } from "./stand.ts";
 import { startsOrbit } from "./orbit.ts";
 import { footfalls, stepWeight } from "../render/gait.ts";
 import { sfx } from "../audio/sound.ts";
@@ -205,7 +205,7 @@ function showModel(e: Entry): void {
   vSel.value = String(Math.min(variant, built.variants - 1));
   stats.dataset.tris = String(built.triangles);
   shooter = u ? data.units.indexOf(u) : -1;
-  setGuns(u ? u.weapons : b && b.weapon >= 0 ? [b.weapon] : []);
+  setGuns(u ? u.weapons : b && b.weapon >= 0 ? [b.weapon] : [], u?.droneBay);
 }
 
 // --- stand de tir ---
@@ -215,6 +215,8 @@ const rangeIn = $<HTMLInputElement>("range");
 const rangeOut = $<HTMLElement>("rangeOut");
 const soundOn = $<HTMLInputElement>("sound");
 let guns: number[] = [];
+/** drones des Anciens (soute du modèle montré) : l'arme du drone réglée comme legataires/munitions.rs les tire ; null : aucun */
+let drone: { wi: number; w: WeaponDef; carried: number } | null = null;
 /** secondes depuis le dernier tir (recul et coups des pièces) */
 let shotAge = 9;
 function gunName(wi: number): string {
@@ -224,19 +226,26 @@ function gunName(wi: number): string {
 }
 /** type de l'unité montrée (-1 : bâtiment) : le stand fait partir ses tirs des bouches de ses armes */
 let shooter = -1;
-function setGuns(list: number[]): void {
+function setGuns(list: number[], bay?: [number, number, number, number] | null): void {
   guns = list;
-  $("fireRow").hidden = !list.length;
-  const distinct = [...new Set(list)];
-  gunSel.innerHTML = (distinct.length > 1 ? `<option value="-1">Toutes les armes</option>` : "") + distinct.map((wi) => `<option value="${wi}">${esc(gunName(wi))}</option>`).join("");
-  gunSel.hidden = !list.length;
+  // les drones ne sont pas dans la liste des armes de l'unité : la simulation les tire à part, à sa portée, par salve
+  // et à sa cadence (UnitDef.droneBay)
+  const dwi = data.weapons.findIndex((w) => w.drone);
+  drone = bay && dwi >= 0 ? { wi: dwi, w: { ...data.weapons[dwi], salvo: bay[1], range: bay[2], cooldown: bay[3] }, carried: bay[0] } : null;
+  const all = drone ? [...list, drone.wi] : list;
+  $("fireRow").hidden = !all.length;
+  const distinct = [...new Set(all)];
+  const label = (wi: number) => (drone && wi === drone.wi ? `Drones guidés · ${fmtTiles(drone.w.range)}` : gunName(wi));
+  gunSel.innerHTML = (distinct.length > 1 ? `<option value="-1">Toutes les armes</option>` : "") + distinct.map((wi) => `<option value="${wi}">${esc(label(wi))}</option>`).join("");
+  gunSel.hidden = !all.length;
   aimGuns(true);
-  if (!list.length) setFire(false);
+  if (!all.length) setFire(false);
 }
 /** Armes du choix courant ; `reset` : distance remise aux trois quarts de la portée. */
 function aimGuns(reset: boolean): void {
   const wi = Number(gunSel.value);
-  stand.setWeapons(wi >= 0 ? guns.filter((g) => g === wi) : guns, shooter);
+  const pick: StandGun[] = drone && wi === drone.wi ? [drone] : wi >= 0 ? guns.filter((g) => g === wi) : drone ? [...guns, drone] : guns;
+  stand.setWeapons(pick, shooter);
   const { min, max } = stand.reach();
   rangeIn.min = String(min);
   rangeIn.max = String(Math.max(min, max));
@@ -385,6 +394,9 @@ function showStats(e: Entry): void {
     if (st.range) html += row("Portée", fmtRange(st.range, st.minRange));
     if (u.buildPower) html += row("Puissance de construction", fmtStat(u.buildPower));
     if (u.hold) html += row("Cale", `${u.hold} objets`);
+    const bay = u.droneBay;
+    const dw = data.weapons.find((w) => w.drone);
+    if (bay && dw) html += row("Drones guidés", `${u.commander ? `stock de ${bay[0]} au départ` : `${bay[0]} à bord`}, ${bay[1]} par salve toutes les ${fmtSecs(bay[3] / TICKS_PER_SEC)}, ${fmtStat(dw.dmg)} dégâts chacun, ${fmtTiles(bay[2])}`);
     html += `</table>`;
     if (st.weapons.length) html += `<h3>Armes</h3>${st.weapons.map(weaponHtml).join("")}`;
     if (st.good.length || st.bad.length) {
