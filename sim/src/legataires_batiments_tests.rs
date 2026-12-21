@@ -88,7 +88,7 @@ fn each_building_brings_its_own_effect() {
     assert_eq!(w.cites[0].job_slot, 1);
     finish(&mut w);
     assert_eq!(energie::turrets(&w, s), (2, 1), "une tourelle de plus");
-    assert_eq!(crate::ameliorations::unit_shield(&w, s), (base.0 + DEF_R, base.1 + DEF_HP), "bulle plus large et plus forte");
+    assert_eq!(crate::ameliorations::unit_shield(&w, s), (base.0, base.1 + DEF_HP), "bulle plus forte, pas plus large");
     build_on(&mut w, 1, SAVOIR);
     finish(&mut w);
     assert_eq!(recherche::labs(&w, 0), labs + 1);
@@ -271,4 +271,181 @@ fn the_flagship_waits_for_the_admiral_dock() {
     assert!(dock_info(&w, dock).contains("\"dockAmiral\":true"));
     order(&mut w, 0, crate::orders::O_FACTORY_QUEUE, &[r, U_L_AMIRAL as i32, 1]);
     assert_eq!(w.buildings[dock].queue.len(), 1);
+}
+
+// ---------- bâtiments-cibles (21 décembre 2026) ----------
+
+fn slab_units_of(w: &World) -> Vec<usize> {
+    (0..w.units.alive.len()).filter(|&u| w.units.alive[u] && w.units.kind[u] == U_L_DALLE).collect()
+}
+
+#[test]
+fn a_finished_building_stands_on_its_slab_and_turns_with_the_cite() {
+    let mut w = game();
+    let s = cite(&w);
+    set_slots(&mut w, s, &[HANGARS, VIDE, SAVOIR]);
+    w.step(&[]);
+    let v = slab_units_of(&w);
+    assert_eq!(v.len(), 2, "un bâtiment-cible par bâtiment fini, aucun sur la dalle vide");
+    let u = slab_unit(&w, s, 0).expect("dalle 0");
+    assert_eq!(w.units.owner[u], 0);
+    assert_eq!(w.units.cold[u].turret, 0);
+    assert!(slab_unit(&w, s, 1).is_none());
+    // orientation 0 (vers +x) : l'avant du modèle (+z) va vers +x, sa droite (+x) vers −y
+    w.units.facing[s] = 0;
+    w.step(&[]);
+    let (lx, lz) = SLAB_POS[2];
+    assert_eq!((w.units.x[slab_unit(&w, s, 2).unwrap()], w.units.y[slab_unit(&w, s, 2).unwrap()]), (w.units.x[s] + lz, w.units.y[s] - lx));
+    // un quart de tour : l'avant vers +y
+    w.units.facing[s] = 16384;
+    w.step(&[]);
+    let u2 = slab_unit(&w, s, 2).unwrap();
+    assert!((w.units.x[u2] - (w.units.x[s] + lx)).abs() <= 1 && (w.units.y[u2] - (w.units.y[s] + lz)).abs() <= 1);
+    // ni ordre, ni déplacement
+    let (gx, gy) = (w.units.x[s] + 4096, w.units.y[s]);
+    w.units.cold[u2].orders.push(Order::Move { x: gx, y: gy, gx, gy, attack: false, pace: 0, wait: 0 });
+    steps(&mut w, 20);
+    assert!(w.units.cold[u2].orders.is_empty());
+    assert!((w.units.x[u2] - (w.units.x[s] + lx)).abs() <= 1, "il reste sur sa dalle");
+}
+
+#[test]
+fn a_destroyed_building_empties_its_slab_without_wreck() {
+    let mut w = game();
+    let s = cite(&w);
+    set_slots(&mut w, s, &[DEFENSE, HANGARS]);
+    w.step(&[]);
+    let max = crate::ameliorations::unit_shield(&w, s).1;
+    w.units.cold[s].shield = max;
+    let wrecks = w.wrecks.iter().filter(|r| r.alive).count();
+    let u = slab_unit(&w, s, 0).unwrap();
+    w.units.hp[u] = 0;
+    w.dead_units.push(u as u32);
+    w.events.clear();
+    steps(&mut w, 2);
+    assert_eq!(w.cites[0].slots, vec![VIDE, HANGARS], "la dalle redevient vide, l'autre garde son bâtiment");
+    assert!(w.events.chunks(5).any(|e| e[0] == EV_CITE_SLOT_LOST && e[1] == 0 && e[4] == DEFENSE as i32), "le joueur est prévenu");
+    assert_eq!(w.wrecks.iter().filter(|r| r.alive).count(), wrecks, "pas d'épave");
+    assert_eq!(slab_units_of(&w).len(), 1);
+    assert!(w.units.cold[s].shield <= max - DEF_HP, "moins de défense : la bulle baisse");
+    // la dalle se rebâtit
+    build_on(&mut w, 0, SAVOIR);
+    finish(&mut w);
+    w.step(&[]);
+    assert_eq!(slab_units_of(&w).len(), 2);
+}
+
+#[test]
+fn a_razed_building_and_a_dead_cite_take_their_targets_away() {
+    let mut w = game();
+    let s = cite(&w);
+    set_slots(&mut w, s, &[HANGARS, SAVOIR]);
+    w.step(&[]);
+    batiments::order(&mut w, 0, s, CITE_RAZE, [1, 0, 0, 0]);
+    w.step(&[]);
+    assert_eq!(slab_units_of(&w).len(), 1);
+    let kill = |w: &mut World| {
+        let s = cite(w);
+        let losses = w.players[0].losses;
+        w.units.hp[s] = 0;
+        w.dead_units.push(s as u32);
+        steps(w, 3);
+        w.players[0].losses - losses
+    };
+    let lost = kill(&mut w);
+    assert!(slab_units_of(&w).is_empty(), "la Cité morte emporte ses bâtiments");
+    // même mort d'une Cité sans bâtiment : autant de pertes (les bâtiments ne comptent pas)
+    let mut bare = game();
+    assert_eq!(lost, kill(&mut bare), "les bâtiments ne comptent pas comme perdus");
+}
+
+#[test]
+fn the_bubble_covers_one_row_of_slabs_per_level() {
+    let mut w = game();
+    let s = cite(&w);
+    set_slots(&mut w, s, &classic(36));
+    let row = |j: usize| if j < 18 { j / 6 + 1 } else { (j - 18) / 6 + 1 };
+    for (level, m) in [(1, 0u8), (2, crate::ameliorations::M_CITE_BULLE1), (3, crate::ameliorations::M_CITE_BULLE2)] {
+        w.units.cold[s].mods = (w.units.cold[s].mods & !0xff) | m as u64;
+        assert_eq!(bubble_level(&w, s), level);
+        assert_eq!(crate::ameliorations::unit_shield(&w, s).0, BUBBLE_R[level as usize - 1]);
+        for j in 0..36 {
+            assert_eq!(covered(&w, s, j), row(j) <= level as usize, "niveau {level}, dalle {j} (rang {})", row(j));
+        }
+    }
+    // les tourelles de défense renforcent la bulle sans l'élargir
+    w.units.cold[s].mods &= !0xff;
+    set_slots(&mut w, s, &[VIDE; 8]);
+    let (r, hp) = crate::ameliorations::unit_shield(&w, s);
+    set_slots(&mut w, s, &[DEFENSE; 8]);
+    assert_eq!(crate::ameliorations::unit_shield(&w, s), (r, hp + 8 * DEF_HP));
+}
+
+/// Char ennemi posé à `d` cases du bâtiment de la dalle `slot`, à l'opposé de la Cité, qui l'attaque.
+fn tank_on(w: &mut World, s: usize, slot: usize, d: i32) -> usize {
+    let u = slab_unit(w, s, slot).unwrap();
+    let (cx, cy) = (w.units.x[s], w.units.y[s]);
+    let (x, y) = (w.units.x[u], w.units.y[u]);
+    let n = crate::fixed::dist(x, y, cx, cy).max(1);
+    let (tx, ty) = (x + (x - cx) * d * crate::fixed::TILE / n, y + (y - cy) * d * crate::fixed::TILE / n);
+    let t = slot_of(w.spawn_unit(U_LIGHT_TANK, 1, tx, ty));
+    let target = w.unit_id(u);
+    w.units.cold[t].orders.push(Order::Attack { target });
+    t
+}
+
+#[test]
+fn an_enemy_destroys_a_building_outside_the_bubble_but_not_inside() {
+    let mut w = game();
+    let s = cite(&w);
+    // dalle 6 : deuxième rang, hors de la bulle de niveau 1 ; dalle 0 : premier rang, dessous
+    let mut slots = vec![HANGARS; 7];
+    slots[0] = SAVOIR;
+    set_slots(&mut w, s, &slots);
+    w.step(&[]);
+    assert!(!covered(&w, s, 6) && covered(&w, s, 0));
+    let max = crate::ameliorations::unit_shield(&w, s).1;
+    w.units.cold[s].shield = max;
+    let inside = slab_unit(&w, s, 0).unwrap();
+    // quatre chars sur chacun (un seul ne bat pas la réparation dans le lien)
+    let tanks: Vec<usize> = (0..8).map(|i| tank_on(&mut w, s, if i < 4 { 6 } else { 0 }, 6)).collect();
+    let mut gone = false;
+    for _ in 0..6000 {
+        // la bulle tient (elle est rechargée à la main) : seul ce qui est dessous est protégé ; les chars tiennent
+        // aussi (la Cité tire sur eux)
+        w.units.cold[s].shield = max;
+        w.units.cold[s].shield_down = 0;
+        for &t in &tanks {
+            w.units.hp[t] = w.max_hp(t);
+        }
+        w.step(&[]);
+        if w.cites[0].slots[6] == VIDE {
+            gone = true;
+            break;
+        }
+    }
+    assert!(gone, "le bâtiment hors de la bulle tombe");
+    assert_eq!(w.units.hp[inside], w.max_hp(inside), "celui sous la bulle n'a rien pris");
+    assert_eq!(w.cites[0].slots[0], SAVOIR);
+}
+
+#[test]
+fn saves_keep_the_targets() {
+    let mut w = game();
+    let s = cite(&w);
+    set_slots(&mut w, s, &[HANGARS, SAVOIR]);
+    steps(&mut w, 3);
+    let u = slab_unit(&w, s, 1).unwrap();
+    w.units.hp[u] = 1000;
+    let r = crate::save::restore(&crate::save::snapshot(&w)).expect("relue");
+    assert_eq!(r.cites[0].slab_units, w.cites[0].slab_units);
+    assert_eq!(r.hash(), w.hash());
+    // format 52 (sans bâtiments-cibles) : ils sont posés au premier tick
+    let mut fresh = game();
+    let s = cite(&fresh);
+    set_slots(&mut fresh, s, &[HANGARS, VIDE, SAVOIR]);
+    let mut old = crate::save::restore(&crate::save::write(&fresh, 52, &[])).expect("format 52 relu");
+    assert!(old.cites[0].slab_units.is_empty());
+    old.step(&[]);
+    assert_eq!(slab_units_of(&old).len(), 2);
 }

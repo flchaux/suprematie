@@ -12,3 +12,5 @@ tools/viewer/captures/
 tools/sprites/raw/
 tools/textures/raw/
 .env
+# modèles Sculta exportés (npm run sculta) : refaits depuis assets/sculta/ à chaque construction
+packages/client/src/assets/sculta/

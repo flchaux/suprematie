@@ -22,6 +22,10 @@ import { groundHeight, HSCALE } from "../terrain.ts";
 import type { Entities } from "../entities.ts";
 import { scanShots, unitGunAim, vehicleBody, vehiclePivot } from "./vehicles.ts";
 import { approach, hoverBob } from "../vehicleAnim.ts";
+import { SLAB_TOP } from "../../game/subSelect.ts";
+import { drawSlab, SLAB_OUT } from "./slabs.ts";
+import { drawCiteSite } from "./citeSites.ts";
+import { extPlace, type ExtPlace } from "../../../../../assets/models/legataires.ts";
 import { CITE_SINK, citeLift, citeTremor, liftStep, sinkStep } from "../citeAnim.ts";
 import { hasModes, modeAltitude, modeLayer, modeStep } from "../unitMode.ts";
 import { ANG, ORDER_TAME, TAME_SHOW, TILE, UP, ZAXIS, tmpC, tmpM, tmpM2, tmpM3, tmpQ, tmpQ2, tmpQ3, tmpS, tmpV, tmpV2, type FrameCtx } from "./common.ts";
@@ -30,6 +34,11 @@ import { ANG, ORDER_TAME, TAME_SHOW, TILE, UP, ZAXIS, tmpC, tmpM, tmpM2, tmpM3, 
 const ORDER_HARVEST = 16;
 /** Code de l'ordre « Étudier » d'une navette de recherche des Anciens (sim world.rs, Order::Study). */
 const ORDER_STUDY = 30;
+/** Anciens : hauteur du cœur de la Cité posée et de la lentille d'un collecteur posé (cases), bouts du trait de
+ * transfert ; temps de pose d'un collecteur (s). */
+const CITE_CORE_H = 2.2;
+const COLLECTOR_LENS_H = 0.9;
+const COLLECTOR_LAND_TIME = 1.5;
 /** Enfoncement d'un fouisseur enterré (part de sa hauteur). */
 const BURIED_DEPTH = 0.43;
 /** Ver-gouffre : durées de la plongée et de la remontée (ticks, comme WORM_DIVE et WORM_RISE de la simulation) ;
@@ -55,6 +64,12 @@ const ARK_FOLD = 200;
 const MINE_DEPTH = 0.75;
 const smooth = (t: number): number => t * t * (3 - 2 * t);
 /** La Cité des Anciens, posée ou en vol. */
+/** emplacements des dalles de la Cité (extPlace), calculés une fois */
+const SLAB_PLACES: ExtPlace[] = [];
+function slabPlace(index: number): ExtPlace {
+  while (SLAB_PLACES.length <= index) SLAB_PLACES.push(extPlace(SLAB_PLACES.length + 1));
+  return SLAB_PLACES[index];
+}
 const citeKey = (key: string | undefined): boolean => key === "cite" || key === "cite_vol";
 /** Altitude de vol de la Cité (cases), lue une fois dans les données. */
 let citeAltOf: readonly { key: string; altitude: number }[] | null = null;
@@ -107,6 +122,14 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     const radar = enemy && !visible && seen(x, z, 2) && e.data.units[kind].layer !== Layer.Sub;
     if (!visible && !radar) continue;
     const def = e.data.units[kind];
+    // bâtiment de dalle des Anciens : sans modèle (la Cité le dessine), ses repères seulement (entities/slabs.ts)
+    if (def.key === "l_dalle") {
+      const inView = x > vx0 - 4 && x < vx1 + 4 && z > vz0 - 4 && z < vz1 + 4;
+      drawSlab(e, ctx, o, id, kind, owner, x, z, visible, inView, rings, bars);
+      rings = SLAB_OUT.rings;
+      bars = SLAB_OUT.bars;
+      continue;
+    }
     let y = e.unitHeight(kind, x, z);
     // unité des Anciens qui vole ou rase le sol (bit 31 : l'autre mode que son type ; render/unitMode.ts) : elle
     // monte ou descend vers l'altitude de son mode
@@ -123,6 +146,13 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     }
     const inView = x > vx0 - 4 && x < vx1 + 4 && z > vz0 - 4 && z < vz1 + 4;
     e.screen.push({ id, kind, owner, x, y, z, face: (buf[o + 6] & 0xffff) * ANG, visible, drawn: strategic || inView });
+    // Cité : sa place pour ses bâtiments de dalle (entities/slabs.ts)
+    if (citeKey(def.key) && owner < e.citeId.length) {
+      e.citeId[owner] = id;
+      e.citeX[owner] = x;
+      e.citeZ[owner] = z;
+      if (!inView) e.citeLy[owner] = y;
+    }
     const col = e.teamColors[cslot(owner)];
     if (strategic || radar) {
       const layer = modes ? modeLayer(def, flip) : def.layer;
@@ -138,6 +168,17 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       }
       if (radar || !inView) continue;
       if (strategic) continue;
+    }
+    // Anciens : cœur de la Cité posée, et collecteurs qui lui transfèrent ce qu'ils tirent (trait et paquets,
+    // render/transfer.ts ; même hors de la vue : le trait peut la traverser)
+    const collector = def.key === "l_collector";
+    if (def.key === "cite") e.transfers.cite(owner, x, y + CITE_CORE_H, z);
+    else if (collector && flags & UF.WORKING && buf[o + 8] >>> 24 === ORDER_HARVEST) {
+      const aux = buf[o + 8];
+      const si = e.spotAt.get(((aux >> 12) & 0xfff) * e.map.w + (aux & 0xfff));
+      const raw = si === undefined ? 1 : e.map.spots[si].kind;
+      const land = e.anim.get(id)?.land ?? 1;
+      e.transfers.add(owner, x, y - smooth(land) * (def.altitude / TILE) + COLLECTOR_LENS_H, z, id % 23, raw > 3);
     }
     if (!inView) continue;
     const km = e.unitMeshes[kind];
@@ -198,7 +239,8 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     }
     // chenillard des Transhumants : déploiement (15 s) ou repli (10 s) ; stabilisateurs sortis de 0 à 1
     // (navette de recherche des Anciens : le bit 30 dit son exploration automatique, sans animation)
-    const packing = def.key === "l_navette" ? 0 : (buf[o + 1] >>> 29) & 1 ? 1 : (buf[o + 1] >>> 30) & 1 ? 2 : 0;
+    // (collecteur des Anciens : le bit 29 dit qu'il est posé sur son gisement ; voir plus bas)
+    const packing = def.key === "l_navette" || collector ? 0 : (buf[o + 1] >>> 29) & 1 ? 1 : (buf[o + 1] >>> 30) & 1 ? 2 : 0;
     if (packing !== (st.pack ?? 0)) {
       st.pack = packing;
       st.packTick = f.tick;
@@ -237,6 +279,13 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     bob -= kneel;
     // transport aérien qui débarque : il atterrit (son altitude descend jusqu'au sol), puis redécolle en repartant
     if (def.carry > 0 && def.layer === Layer.Air) bob -= smooth(st.dep ?? 0) * (def.altitude / TILE);
+    // collecteur des Anciens posé sur son gisement (bit 29) : il descend s'y poser sur ses patins, et redécolle de même
+    if (collector) {
+      const v = dt / COLLECTOR_LAND_TIME;
+      const tgt = (buf[o + 1] >>> 29) & 1;
+      st.land = (st.land ?? tgt) + Math.max(-v, Math.min(v, tgt - (st.land ?? tgt)));
+      bob -= smooth(st.land) * (def.altitude / TILE);
+    }
     // Cité des Anciens : elle monte d'un seul mouvement dès l'ordre de décoller, pendant que le sol tremble, puis
     // en vol jusqu'à son altitude ; elle descend en se posant (render/citeAnim.ts). Hauteur comptée depuis le sol
     // (la Cité en vol est déjà dessinée à son altitude). Le tremblement soulève de la poussière autour d'elle et
@@ -480,6 +529,12 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     st.owner = owner;
     st.face = facing;
     st.ly = y + bob;
+    if (citeKey(def.key) && owner < e.citeId.length) {
+      e.citeLy[owner] = st.ly;
+      e.citeScale[owner] = km.scale;
+      // chantier de bâtiment sur une dalle : monté comme les autres chantiers (entities/citeSites.ts)
+      drawCiteSite(e, ctx, id, x, z, facing, st.ly, km, col);
+    }
     // portes du modèle (« porte|… ») : ouvertes quand une unité en sort ou y monte
     const doorK = km.hasDoor && e.doors.length ? doorAt(e.doors, kind, true, x, z, simT, 3) : 0;
     // Chimère et son cocon : taille selon le nombre de sacrifiés (cinq : la taille du modèle ; trois : 86 %)
@@ -608,6 +663,21 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       e.rings.setMatrixAt(rings, tmpM);
       e.rings.setColorAt(rings, enemy ? tmpC.setRGB(1, 0.3, 0.3) : tmpC.setRGB(0.5, 1, 0.6));
       rings++;
+      // dalle de la Cité choisie en sous-sélection : son propre cercle, plus fin et doré, posé sur la dalle
+      const sub = e.sub;
+      if (sub && sub.host === id && sub.kind === "dalle" && citeKey(def.key) && e.subRings.count < 4) {
+        // centre de la dalle : même calcul que slabCenter (game/subSelect.ts), sans objet par image
+        const at = slabPlace(sub.index);
+        const a = (at.angle * Math.PI) / 180;
+        const lx = at.dist * Math.sin(a);
+        const lz = at.dist * Math.cos(a);
+        const th = Math.PI / 2 - facing;
+        const sx = x + (lx * Math.cos(th) + lz * Math.sin(th)) * km.scale;
+        const sz = z + (-lx * Math.sin(th) + lz * Math.cos(th)) * km.scale;
+        const sr = at.radius * km.scale * 1.12;
+        tmpM.compose(tmpV.set(sx, (st.ly ?? y) + SLAB_TOP * km.scale + 0.05, sz), tmpQ.identity(), tmpS.set(sr, 1, sr));
+        e.subRings.setMatrixAt(e.subRings.count++, tmpM);
+      }
     }
     const hp = buf[o + 7];
     // vétérance : niveau 0 à 5 (+10 % de points de vie par niveau)
@@ -658,6 +728,8 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       if (aux >>> 24 === ORDER_STUDY) {
         // navette de recherche des Anciens : faisceau d'étude sur l'artefact (render/studyBeam.ts)
         e.studyBeams.add(x, y, z, tx, groundHeight(e.map, tx, tz), tz, simT, id % 17);
+      } else if (collector) {
+        // collecteur des Anciens : son transfert vers la Cité est dessiné par render/transfer.ts (plus haut)
       } else if (aux >>> 24 === ORDER_HARVEST) {
         // récolte du commandant : rayon d'extraction orangé vers le gisement, fonderie dorsale allumée
         if (Math.random() < 0.35) e.addBeam(new THREE.Vector3(x, y + 0.5, z), new THREE.Vector3(tx + (Math.random() - 0.5) * 1.4, groundHeight(e.map, tx, tz) + 0.1, tz + (Math.random() - 0.5) * 1.4), 0xff8a2a, 0.14);

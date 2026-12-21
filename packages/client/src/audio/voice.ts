@@ -3,7 +3,9 @@
 // - Industriels : voix posée rendue robotique (modulation en anneau discrète, filtre en peigne court, bande resserrée) ;
 // - Souche : voix chuchotée doublée en chœur (deux copies retardées qui ondulent, graves relevés) : la ruche parle ;
 // - Transhumants : voix humaine passée par une radio de caravane (bande téléphonique, légère saturation, souffle
-//   d'ouverture).
+//   d'ouverture) ;
+// - Anciens : voix grave et lente qui résonne comme sous une voûte (réverbération longue, graves relevés). Ils n'ont
+//   que leurs propres lignes (artefact étudié) ; les autres prennent la voix des Industriels, avec son traitement.
 // Une ligne qu'une race n'a pas prend la voix des Industriels. Une seule annonce à la fois ; une annonce identique
 // déjà en cours est ignorée.
 import commandantUrl from "../assets/audio/voix/commandant.mp3?url";
@@ -41,6 +43,7 @@ import tOrbitaleUrl from "../assets/audio/voix/transhumants/orbitale.mp3?url";
 import tAllieUrl from "../assets/audio/voix/transhumants/allie.mp3?url";
 import tSignalUrl from "../assets/audio/voix/transhumants/signal.mp3?url";
 import tTripodesUrl from "../assets/audio/voix/transhumants/tripodes.mp3?url";
+import aArtefactUrl from "../assets/audio/voix/anciens/artefact.mp3?url";
 import { audioContext, sfxVolume } from "./sound.ts";
 
 export type Line =
@@ -57,16 +60,18 @@ export type Line =
   | "gisementBas"
   | "allie"
   | "signal"
-  | "tripodes";
+  | "tripodes"
+  | "artefact";
 
-/** Voix des Industriels : toutes les lignes (et repli des autres races). */
-const BASE: Record<Line, string> = {
+/** Voix des Industriels : toutes les lignes communes (et repli des autres races) ; pas celles propres à une race. */
+const BASE: Partial<Record<Line, string>> = {
   commandant: commandantUrl, attaque: attaqueUrl, recherche: rechercheUrl, energie: energieUrl, eau: eauUrl, dessechement: dessechementUrl,
   ver: verUrl, missile: missileUrl, orbitale: orbitaleUrl, gisement: gisementUrl, gisementBas: gisementBasUrl, allie: allieUrl, signal: signalUrl, tripodes: tripodesUrl,
 };
 /**
- * Voix de chaque race (indice de race : Industriels, Souche, Transhumants). La Souche n'extrait pas de minerai (pas
- * de gisement) ; le ver des dunes ignore les Transhumants, qui n'ont ni eau ni minerai qui s'épuise.
+ * Voix de chaque race (indice de race : Industriels, Souche, Transhumants, Anciens). La Souche n'extrait pas de
+ * minerai (pas de gisement) ; le ver des dunes ignore les Transhumants, qui n'ont ni eau ni minerai qui s'épuise. Les
+ * Anciens n'ont que l'annonce de leurs artefacts.
  */
 const VOICES: Partial<Record<Line, string>>[] = [
   BASE,
@@ -78,17 +83,26 @@ const VOICES: Partial<Record<Line, string>>[] = [
     commandant: tCommandantUrl, attaque: tAttaqueUrl, recherche: tRechercheUrl, energie: tEnergieUrl,
     missile: tMissileUrl, orbitale: tOrbitaleUrl, allie: tAllieUrl, signal: tSignalUrl, tripodes: tTripodesUrl,
   },
+  { artefact: aArtefactUrl },
 ];
+/** Anciens : seules leurs propres lignes passent par leur traitement ; les autres gardent celui des Industriels. */
+const ANCIENS = 3;
 
-/** Fichier d'une annonce pour une race : sa voix, sinon celle des Industriels. */
-export function voiceUrl(race: number, line: Line): string {
+/** Fichier d'une annonce pour une race : sa voix, sinon celle des Industriels (aucun si la ligne est propre à une
+ * autre race). */
+export function voiceUrl(race: number, line: Line): string | undefined {
   return VOICES[race]?.[line] ?? BASE[line];
+}
+
+/** Traitement d'une annonce : celui de la race, sauf pour une ligne que les Anciens empruntent aux Industriels. */
+export function voiceChainRace(race: number, line: Line): number {
+  return race === ANCIENS && !VOICES[ANCIENS][line] ? 0 : race;
 }
 
 /** priorité : une annonce plus importante passe devant celles en attente */
 const PRIORITY: Record<Line, number> = {
   commandant: 3, missile: 3, orbitale: 3, attaque: 2, ver: 2, tripodes: 2,
-  dessechement: 1, energie: 1, eau: 1, gisement: 1, allie: 1, gisementBas: 0, signal: 0, recherche: 0,
+  dessechement: 1, energie: 1, eau: 1, gisement: 1, allie: 1, artefact: 1, gisementBas: 0, signal: 0, recherche: 0,
 };
 
 const buffers = new Map<string, AudioBuffer>();
@@ -252,10 +266,56 @@ function squelch(c: AudioContext, into: AudioNode, at: number, gain: number): vo
   src.start(at);
 }
 
+/** Réponse d'une grande voûte de pierre : bruit qui décroît en 2,2 s, un peu différent à gauche et à droite. */
+function vaultImpulse(c: AudioContext): AudioBuffer {
+  const len = Math.floor(c.sampleRate * 2.2);
+  const b = c.createBuffer(2, len, c.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = b.getChannelData(ch);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2);
+  }
+  return b;
+}
+
+/** Anciens : voix d'une salle immense et ancienne (réverbération longue et sombre mêlée à la voix directe, graves
+ * relevés, aigus adoucis). */
+function vaultChain(c: AudioContext): AudioNode {
+  const input = c.createGain();
+  const sum = c.createGain();
+  const dry = c.createGain();
+  dry.gain.value = 0.85;
+  input.connect(dry).connect(sum);
+  // réverbération : un peu de retard avant la queue, assombrie
+  const pre = c.createDelay(0.1);
+  pre.delayTime.value = 0.03;
+  const verb = c.createConvolver();
+  verb.buffer = vaultImpulse(c);
+  const dark = c.createBiquadFilter();
+  dark.type = "lowpass";
+  dark.frequency.value = 3200;
+  const wet = c.createGain();
+  wet.gain.value = 0.42;
+  input.connect(pre).connect(verb).connect(dark).connect(wet).connect(sum);
+  const low = c.createBiquadFilter();
+  low.type = "lowshelf";
+  low.frequency.value = 180;
+  low.gain.value = 3;
+  const hp = c.createBiquadFilter();
+  hp.type = "highpass";
+  hp.frequency.value = 60;
+  const lp = c.createBiquadFilter();
+  lp.type = "lowpass";
+  lp.frequency.value = 8000;
+  const out = c.createGain();
+  out.gain.value = 1.1;
+  sum.connect(low).connect(hp).connect(lp).connect(out).connect(c.destination);
+  return input;
+}
+
 function chainFor(c: AudioContext, r: number): AudioNode {
   let ch = chains.get(r);
   if (!ch) {
-    ch = r === 1 ? hiveChain(c) : r === 2 ? radioChain(c) : robotChain(c);
+    ch = r === 1 ? hiveChain(c) : r === 2 ? radioChain(c) : r === ANCIENS ? vaultChain(c) : robotChain(c);
     chains.set(r, ch);
   }
   return ch;
@@ -268,6 +328,7 @@ export function say(line: Line): void {
   if (!c) return;
   const r = race;
   const url = voiceUrl(r, line);
+  if (!url) return;
   const buf = buffers.get(url);
   if (!buf) {
     // premier appel de cette ligne : on joue dès que le fichier est chargé (rien s'il est introuvable)
@@ -286,7 +347,7 @@ export function say(line: Line): void {
   src.buffer = buf;
   const g = c.createGain();
   g.gain.value = Math.min(1, 0.4 + vol);
-  const chain = chainFor(c, r);
+  const chain = chainFor(c, voiceChainRace(r, line));
   src.connect(g).connect(chain);
   let start = now + 0.02;
   if (r === 2) {

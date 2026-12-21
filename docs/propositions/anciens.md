@@ -106,7 +106,7 @@ Une évolution ajoute des éléments sur le cœur (émetteurs, anneaux, antennes
 ## Masse et collecteurs
 
 - Le **collecteur** est une unité volante sans arme, fabriquée par la Cité. Le joueur en a trois au départ.
-- Clic droit sur un gisement : le collecteur se place au-dessus et en tire ce qu'il contient. Un seul collecteur par gisement.
+- Clic droit sur un gisement : le collecteur s'y pose et en tire ce qu'il contient. Un seul collecteur par gisement.
 
 | Gisement | Donne | Débit de base |
 | --- | --- | --- |
@@ -116,7 +116,7 @@ Une évolution ajoute des éléments sur le cœur (émetteurs, anneaux, antennes
 | Cristal | Énergie | 20 E par seconde |
 
 - Les gisements s'épuisent comme pour les Industriels, avec les mêmes compteurs : un gisement de minerai se vide (800 unités, 2 400 pour le fer, selon la pureté), un puits d'hydrocarbure faiblit jusqu'au quart de son débit, un geyser ne s'épuise jamais. La Cité doit donc changer de place quand les gisements autour d'elle sont vides.
-- Portée de collecte : le collecteur envoie ce qu'il tire à la Cité par faisceau, si elle est posée à 60 cases ou moins. Aucun collecteur ne fait d'aller-retour. Hors de portée, ou quand la Cité vole, il garde ce qu'il tire dans sa soute (200), puis s'arrête. Il vide sa soute dès que la Cité est de nouveau posée à portée.
+- Portée de collecte : le collecteur se pose sur le gisement et envoie ce qu'il tire à la Cité par lévitation, si elle est posée à 60 cases ou moins. Aucun collecteur ne fait d'aller-retour. Le débit est inversement proportionnel à la distance : plein jusqu'à 12 cases, moitié à 24, un cinquième à 60 (21 décembre 2026 ; formule dans docs/spec/races.md, « Transfert par lévitation »). Hors de portée, quand la Cité vole ou plonge, ou compte plein, il ne tire rien et attend, posé. Un trait semi-transparent relie le collecteur à la Cité, et des paquets de lumière y glissent au rythme du débit.
 - Épaves : clic droit sur une épave, le collecteur la recycle en masse.
 - Le collecteur est fragile (250 PV). C'est la cible des raids adverses.
 
@@ -200,7 +200,9 @@ Avec Synthèse de masse, la masse ne dépend plus des gisements : c'est une des 
 
 ### Artefacts
 
-Révisé le 21 décembre 2026 (spécification : races.md, « Recherche et artefacts »). Les artefacts ne sont plus enfouis pour chaque joueur. Ce sont dix grands vestiges de la carte, tirés parmi onze, que tous les joueurs voient et qui bloquent le passage. Seuls les Anciens les étudient, chacun pour soi : clic droit d'une navette de recherche, 20 s près de l'artefact, ou exploration automatique avec sa recherche. Le gain ne change pas : 1 500 E de recherche et 5 % de production du cœur. Les vestiges évoquent des genres de la science-fiction et du jeu vidéo, avec leurs propres formes et noms.
+Révisé le 21 décembre 2026 (spécification : races.md, « Recherche et artefacts »). Les artefacts ne sont plus enfouis pour chaque joueur. Ce sont cinq grands vestiges de la carte, tirés parmi onze, que tous les joueurs voient et qui bloquent le passage. Seuls les Anciens les étudient, chacun pour soi : clic droit d'une navette de recherche, 80 s près de l'artefact, ou exploration automatique avec sa recherche. Le gain ne change pas : 1 500 E de recherche et 5 % de production du cœur. Une voix des Anciens annonce chaque étude finie.
+
+Révisé le même jour, à la demande de l'utilisateur (« la durée de l'étude d'un artefact doit être bien plus longue. Il doit y avoir moins d'artefact dans la map ») : dix artefacts et 20 s d'étude au départ, cinq et 80 s ensuite. Une étude de 80 s garde la navette, sans arme, plus d'une minute à découvert : l'adversaire peut la chasser, et les escorter devient un choix. Cinq artefacts à 80 s font près de 7 minutes d'étude pour tout le bonus (7 500 E et 25 % de production du cœur), contre un peu plus de 3 minutes pour 15 000 E et 50 % : un bonus qui se mérite, sans rien bloquer, puisque aucune recherche ni aucun stade n'en dépend. Les vestiges évoquent des genres de la science-fiction et du jeu vidéo, avec leurs propres formes et noms.
 
 ## Unités de la version réduite
 

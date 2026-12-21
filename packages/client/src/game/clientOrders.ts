@@ -616,7 +616,7 @@ function studyArtefact(c: GameClient, units: { id: number; kind: number }[], art
     return true;
   }
   c.cmd(Ord.study(ships, art, queue));
-  pushMessage("Étude de l'artefact : 20 s près de lui. La navette doit rester sur place, sinon l'étude est perdue", "info");
+  pushMessage("Étude de l'artefact : 80 s près de lui. La navette doit rester sur place, sinon l'étude est perdue", "info");
   sfx.confirm();
   return true;
 }

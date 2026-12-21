@@ -980,6 +980,8 @@ mod legataires_modes_tests;
 #[cfg(test)]
 mod legataires_artefacts_tests;
 #[cfg(test)]
+mod legataires_collecte_tests;
+#[cfg(test)]
 mod camp_tests;
 #[cfg(test)]
 mod transfert_tests;

@@ -1,7 +1,7 @@
 <script lang="ts">
   // Dalles de la Cité des Anciens (fiche de la Cité) : une case par dalle poussée, vide, en chantier ou bâtie. Un clic
   // choisit la dalle en sous-sélection (ui.sub, game/subSelect.ts) : la Cité reste sélectionnée et la fiche de la
-  // dalle s'ouvre à gauche (CiteSlotPanel.svelte), d'où l'on bâtit, annule ou démolit.
+  // dalle s'ouvre à droite (CiteSlotPanel.svelte), d'où l'on bâtit, annule ou démolit.
   import Icon from "./Icon.svelte";
   import { ui } from "../game/state.svelte.ts";
   import { SLOT_KINDS, slotPlace, slotState, type CiteInfo } from "../game/cite.ts";

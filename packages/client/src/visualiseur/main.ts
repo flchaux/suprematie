@@ -7,6 +7,7 @@ import { buildingSize, buildModel, fallbackModel, condShown, PLAYER_COLORS, PLAY
 import { isVeil, teamInstancedMesh, setTeamColor, TEX_PER_TILE_UNIT, TEX_PER_TILE_BUILDING } from "../render/materials.ts";
 import { sendInstances } from "../render/entities/common.ts";
 import { loadModelTextures } from "../render/textures.ts";
+import { loadScultaModels } from "../models/scultaLoad.ts";
 import { UNIT_MODELS } from "../../../../assets/models/units.ts";
 import { BUILDING_MODELS } from "../../../../assets/models/buildings.ts";
 import { unitStats, targetsOf, fmtStat, fmtSecs, fmtTiles, fmtRange, fmtShot, TICKS_PER_SEC, type WeaponStats } from "../game/unitStats.ts";
@@ -33,6 +34,7 @@ renderer.setPixelRatio(Math.min(2, devicePixelRatio));
 view.appendChild(renderer.domElement);
 await renderer.init();
 await loadModelTextures();
+await loadScultaModels();
 $("loading").remove();
 
 const scene = new THREE.Scene();

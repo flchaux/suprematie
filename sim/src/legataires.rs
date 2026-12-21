@@ -6,10 +6,12 @@
 //! - Deux ressources, sur le compte du joueur (`Player::purse`) : la masse (`MASSE`) et l'énergie (`ENERGIE`),
 //!   plafonnées (CAP_MASSE, CAP_ENERGIE). Le cœur de la Cité produit de l'énergie (CORE_E par seconde, EPPZ_E de plus
 //!   par EPPZ capturé).
-//! - Les collecteurs (`U_L_COLLECTOR`, volants, sans arme) se placent au-dessus d'un gisement (ordre de récolte) et en
-//!   tirent de la masse (fer, cuivre, silicium) ou de l'énergie (hydrocarbure, geyser, cristal). Ce qu'ils tirent part
-//!   par faisceau vers la Cité posée à BEAM_RANGE cases au plus ; sinon, ou si le compte est plein, il reste dans leur
-//!   soute (200), puis la collecte attend. Les gisements s'épuisent comme pour les autres races (`gisements`, `puits`).
+//! - Les collecteurs (`U_L_COLLECTOR`, volants, sans arme) se posent sur un gisement (ordre de récolte) et y restent ;
+//!   ils en tirent de la masse (fer, cuivre, silicium) ou de l'énergie (hydrocarbure, geyser, cristal), qui arrive
+//!   directement au compte par lévitation, sans trajet, tant que la Cité est posée à BEAM_RANGE cases au plus. Le
+//!   débit baisse avec la distance (`collecte::transfer_pm`). Cité en vol, sous l'eau ou détruite, hors de portée, ou
+//!   compte plein : la collecte attend, le collecteur reste posé. Les gisements s'épuisent comme pour les autres races
+//!   (`gisements`, `puits`).
 //! - Les hangars se paient sur le compte : l'usine prend dans le compte ce que sa file demande (`feed_factory`), rend
 //!   au compte ce qu'elle n'utilise plus (`buildings::factory_trim`), et fabrique sans électricité.
 //! - Vol (ordre « Déployer », `toggle`) : posée, la Cité fait trembler le sol LIFT_TICKS (3 s), puis décolle : ses
@@ -60,7 +62,7 @@ pub const CAP_ENERGIE: i32 = 2000;
 pub const START_MASSE: i32 = 300;
 pub const START_ENERGIE: i32 = 600;
 pub const START_COLLECTORS: usize = 3;
-/// Portée du faisceau des collecteurs vers la Cité posée (cases).
+/// Portée du transfert des collecteurs vers la Cité posée (cases) : au-delà, rien n'arrive.
 pub const BEAM_RANGE: i32 = 60;
 /// Débits de collecte, en millièmes d'unité par tick (20 ticks par seconde), avant la pureté : 0,5 M/s sur le minerai,
 /// 8 E/s sur l'hydrocarbure, 12 E/s sur un geyser, 20 E/s sur le cristal.
@@ -71,7 +73,8 @@ const CRYSTAL_RATE: u32 = 1000;
 /// Énergie tirée d'un puits d'hydrocarbure ou d'un gisement de cristal pour une unité de sa réserve.
 const HYDRO_PER_DRAW: u32 = 12;
 const CRYSTAL_PER_DRAW: u32 = 40;
-/// Soute du collecteur vidée vers la Cité à portée : unités par tick.
+/// Soute du collecteur (recyclage des épaves, sauvegardes d'avant le transfert direct) vidée vers la Cité à portée :
+/// unités par tick.
 const BEAM_FLOW: u16 = 2;
 /// Décollage (le sol tremble ; au rendu, elle commence à monter) : 3 s. Atterrissage : 10 s.
 pub const LIFT_TICKS: u16 = 60;
@@ -97,8 +100,11 @@ pub const EV_CITE_FORCED_LAND: i32 = 131;
 const DALLE_HP: i32 = 125;
 const DALLE_MASSE: i32 = 250;
 const HANGAR_PCT: u32 = 25;
-pub const DEF_R: i32 = 1;
 pub const DEF_HP: i32 = 1500;
+/// Rayon de la bulle de la Cité par niveau (cases) : le niveau 1 couvre le premier rang de dalles, le 2 deux rangs,
+/// le 3 les trois (dalles à 5,7 et 7,6 cases du centre au premier rang, 9,5 et 11,3 au deuxième, 13,1 et 14,8 au
+/// troisième ; batiments::SLAB_POS). Les évolutions de défense donnent les niveaux 2 et 3 (`M_CITE_BULLE1`, `2`).
+pub const BUBBLE_R: [i32; 3] = [9, 12, 16];
 pub const SAVOIR_E: i32 = 5;
 pub const SAVOIR_CAP: i32 = 1000;
 
@@ -159,8 +165,10 @@ pub struct Cite {
     pub job_slot: u8,
     pub job_kind: u8,
     pub job_work: u16,
+    /// bâtiment-cible de chaque dalle (unité `U_L_DALLE`, NONE : aucun ; batiments::units_tick)
+    pub slab_units: Vec<u32>,
 }
-crate::ser_struct!(Cite { unit, dock, bx, by; since 45: phase, timer; since 46: cursors, mode, fire_cut, prod_cut, got, dem, bank, relics, grow, placed, arts, surge_cd, surge_left, veil, drones, sat_x, sat_y, sat_left, sat_cd, strike_cd; since 47: drone_work, drone_hold; since 48: amiral; since 49: slots, job_slot, job_kind, job_work });
+crate::ser_struct!(Cite { unit, dock, bx, by; since 45: phase, timer; since 46: cursors, mode, fire_cut, prod_cut, got, dem, bank, relics, grow, placed, arts, surge_cd, surge_left, veil, drones, sat_x, sat_y, sat_left, sat_cd, strike_cd; since 47: drone_work, drone_hold; since 48: amiral; since 49: slots, job_slot, job_kind, job_work; since 53: slab_units });
 
 /// Joueur de la race.
 #[inline]
@@ -285,8 +293,20 @@ pub fn shield(w: &World, s: usize, base: (i32, i32)) -> (i32, i32) {
     let hp = base.1 + DEF_HP * d;
     // (Bulle dense : +50 %)
     let hp = if w.players[w.units.owner[s] as usize].has_tech(T_L_BULLE) { hp * 3 / 2 } else { hp };
-    // (sous voile : la moitié)
-    (base.0 + DEF_R * d, pouvoirs::veil_hp(w, s, hp))
+    // (sous voile : la moitié ; le rayon est celui du niveau, les tourelles de défense ne l'élargissent pas)
+    (base.0, pouvoirs::veil_hp(w, s, hp))
+}
+
+/// Niveau de la bulle de la Cité `s` (1 à 3) : 1 d'origine, puis un par évolution de défense.
+pub fn bubble_level(w: &World, s: usize) -> i32 {
+    let mods = w.units.cold[s].mods;
+    if crate::ameliorations::has(mods, crate::ameliorations::M_CITE_BULLE2) {
+        3
+    } else if crate::ameliorations::has(mods, crate::ameliorations::M_CITE_BULLE1) {
+        2
+    } else {
+        1
+    }
 }
 
 /// Vitesse de fabrication des hangars du joueur `p` (%) : +25 % par dalle de hangars.
@@ -475,10 +495,10 @@ fn per_draw(kind: u8) -> u32 {
 const ACC_MASK: u32 = 0xffff;
 const DRAWN_SHIFT: u32 = 16;
 
-/// Ordre de récolte d'un collecteur `s` sur la case (x, y) (chaque tick) : il se place au-dessus du gisement et en
-/// tire ce qu'il contient ; ce qu'il tire part vers la Cité posée à portée, sinon dans sa soute.
+/// Ordre de récolte d'un collecteur `s` sur la case (x, y) (chaque tick) : il se pose sur le gisement et y reste ; ce
+/// qu'il en tire arrive au compte par lévitation, au débit que lui laisse sa distance à la Cité (`collecte::transfer`).
 pub fn collect(w: &mut World, s: usize, x: i32, y: i32) {
-    use crate::units::{clear_goal, pop_order, steer, HARVEST_RANGE, HV_FULL, HV_GOING, HV_WORKING};
+    use crate::units::{clear_goal, pop_order, steer, HARVEST_RANGE, HV_GOING, HV_WORKING};
     let owner = w.units.owner[s];
     let (Some(out), Some(i)) = (yield_at(w, x, y), spot_at(w, x, y)) else {
         pop_order(w, s);
@@ -509,25 +529,29 @@ pub fn collect(w: &mut World, s: usize, x: i32, y: i32) {
         pop_order(w, s);
         return;
     }
+    // posé : il tient le gisement, qu'il transfère ou qu'il attende
+    w.units.cold[s].timer = HV_WORKING;
+    // (ce qui reste dans sa soute : recyclage d'épave, ancienne sauvegarde)
     beam(w, s);
-    let room = crate::drones::hold_room(w, s, out);
-    if room == 0 {
-        w.units.cold[s].timer = HV_FULL;
+    // Cité en vol, qui plonge, détruite ou hors de portée : rien ne part, rien n'est tiré
+    let Some((_, pm)) = collecte::transfer(w, s) else { return };
+    let room = (cap(w, owner, out) - w.players[owner as usize].purse[out as usize]).max(0) as u32;
+    if room == 0 || r == 0 {
         return;
     }
+    // (multiplicateur de ressources du joueur en pour cent : 100, ×1 ; il était compté tel quel, cent fois trop)
     let mult = w.players[owner as usize].res_mult.max(1) as u32;
-    let r = collect_rate(w, owner, r);
+    let r = collect_rate(w, owner, r) * mult / 100 * pm / 1000;
     let c = &mut w.units.cold[s];
-    c.timer = HV_WORKING;
     c.flags |= UF_WORKING;
-    let acc = (c.work & ACC_MASK) + r * mult;
+    let acc = (c.work & ACC_MASK) + r;
     let mut drawn = c.work >> DRAWN_SHIFT;
     let n = (acc / 1000).min(room);
     c.work = (acc - n * 1000).min(ACC_MASK) | (drawn << DRAWN_SHIFT);
     if n == 0 {
         return;
     }
-    crate::drones::put(&mut c.hold, out, n as u16);
+    credit(w, owner, out, n as i32);
     // la réserve du gisement baisse d'une unité toutes les `per_draw` unités tirées
     let pd = per_draw(sp.kind);
     if pd > 0 {
@@ -543,21 +567,15 @@ pub fn collect(w: &mut World, s: usize, x: i32, y: i32) {
         let c = &mut w.units.cold[s];
         c.work = (c.work & ACC_MASK) | (drawn << DRAWN_SHIFT);
     }
-    beam(w, s);
 }
 
-/// Faisceau du collecteur `s` : sa soute part vers la Cité posée de son joueur, si elle est à portée (BEAM_FLOW unités
-/// de chaque ressource par tick au plus, dans la limite du compte).
+/// Faisceau du collecteur `s` : sa soute (recyclage des épaves) part vers la Cité de son joueur quand elle reçoit ses
+/// transferts (`collecte::transfer`), BEAM_FLOW unités de chaque ressource par tick au plus, dans la limite du compte.
 fn beam(w: &mut World, s: usize) {
-    if crate::drones::total(&w.units.cold[s].hold) == 0 {
+    if crate::drones::total(&w.units.cold[s].hold) == 0 || collecte::transfer(w, s).is_none() {
         return;
     }
     let owner = w.units.owner[s];
-    let Some(c) = landed_cite(w, owner) else { return };
-    let r = (BEAM_RANGE * TILE) as i64;
-    if dist2(w.units.x[s], w.units.y[s], w.units.x[c], w.units.y[c]) > r * r {
-        return;
-    }
     for it in [MASSE, ENERGIE] {
         let has = w.units.cold[s].hold.get(it as usize).copied().unwrap_or(0).min(BEAM_FLOW);
         if has == 0 {
@@ -611,6 +629,7 @@ pub fn update(w: &mut World) {
             if let Some(b) = w.building(w.cites[k].dock.0) {
                 buildings::remove_building(w, b, false);
             }
+            batiments::units_gone(w, k);
             w.cites.remove(k);
             continue;
         };
@@ -624,6 +643,7 @@ pub fn update(w: &mut World) {
         pouvoirs::tick(w, k, s);
         munitions::tick(w, k, s);
         batiments::tick(w, k, s);
+        batiments::units_tick(w, k, s);
         orbite::tick(w, k);
         if w.tick.is_multiple_of(20) {
             flotte::second(w, k, s);
@@ -657,6 +677,7 @@ pub fn hash_into(w: &World, h: &mut crate::ser::Hasher) {
         h.add(c.sat_left as u64 | (c.sat_cd as u64) << 16 | (c.strike_cd as u64) << 32);
         h.add(c.drone_work as u64 | (c.drone_hold as u64) << 16 | (c.amiral as u64) << 24);
         h.add(c.slots.iter().fold(c.slots.len() as u64, |a, &v| a.rotate_left(2) ^ v as u64) ^ (c.job_slot as u64) << 40 ^ (c.job_kind as u64) << 48 ^ (c.job_work as u64) << 52);
+        h.add(c.slab_units.iter().fold(c.slab_units.len() as u64, |a, &v| a.rotate_left(5) ^ v as u64));
         for a in &c.arts {
             h.add(a.x as u32 as u64 | (a.y as u32 as u64) << 24 | (a.state as u64) << 48 | (a.dig as u64) << 50);
         }
@@ -679,7 +700,7 @@ pub fn info(w: &World, s: usize) -> String {
     let list = |v: &[i32]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",");
     let cur = energie::cursors(&c).map(|x| x as i32);
     format!(
-        "{{\"masse\":{},\"energie\":{},\"capMasse\":{},\"capEnergie\":{},\"core\":{},\"landed\":{},\"phase\":{},\"left\":{},\"flyE\":{},\"stage\":{},\"debit\":{},\"cursors\":[{}],\"mode\":{},\"got\":[{}],\"dem\":[{}],\"bank\":{},\"relics\":{},\"lien\":{},\"labs\":{},\"grow\":{},\"stages\":{},\"surgeCd\":{},\"surgeLeft\":{},\"veil\":{},\"drones\":{},\"droneCap\":{},\"droneWork\":{},\"droneRate\":{},\"droneHold\":{},\"forges\":{},\"water\":{},\"revealed\":{},\"satCd\":{},\"satLeft\":{},\"strikeCd\":{},\"slots\":[{}],\"jobSlot\":{},\"jobKind\":{},\"jobWork\":{},\"jobTicks\":{},\"dock\":{}}}",
+        "{{\"masse\":{},\"energie\":{},\"capMasse\":{},\"capEnergie\":{},\"core\":{},\"landed\":{},\"phase\":{},\"left\":{},\"flyE\":{},\"stage\":{},\"debit\":{},\"cursors\":[{}],\"mode\":{},\"got\":[{}],\"dem\":[{}],\"bank\":{},\"relics\":{},\"lien\":{},\"labs\":{},\"grow\":{},\"stages\":{},\"surgeCd\":{},\"surgeLeft\":{},\"veil\":{},\"drones\":{},\"droneCap\":{},\"droneWork\":{},\"droneRate\":{},\"droneHold\":{},\"forges\":{},\"water\":{},\"revealed\":{},\"satCd\":{},\"satLeft\":{},\"strikeCd\":{},\"slots\":[{}],\"jobSlot\":{},\"jobKind\":{},\"jobWork\":{},\"jobTicks\":{},\"dock\":{},\"slotHp\":[{}],\"slotMax\":{},\"slotCover\":[{}],\"bubbleLevel\":{},\"bubbleR\":{},\"bubbleHp\":{},\"bubbleMax\":{}}}",
         pl.purse[MASSE as usize],
         pl.purse[ENERGIE as usize],
         cap(w, p, MASSE),
@@ -721,7 +742,16 @@ pub fn info(w: &World, s: usize) -> String {
         c.job_work,
         if c.job_kind > 0 { batiments::ticks(w, p, c.job_kind) } else { 0 },
         // aire de pose de la Cité posée, qui fabrique ses unités (référence de bâtiment ; -1 en vol) : la fiche de la Cité commande leur file
-        w.building(c.dock.0).map_or(-1, |_| c.dock.0 as i64)
+        w.building(c.dock.0).map_or(-1, |_| c.dock.0 as i64),
+        // bâtiments-cibles des dalles : points de vie (-1 : aucun), maximum ; dalles sous la bulle (1)
+        (0..c.slots.len()).map(|j| batiments::slab_unit(w, s, j).map_or(-1, |u| w.units.hp[u]).to_string()).collect::<Vec<_>>().join(","),
+        udef(U_L_DALLE).hp,
+        (0..c.slots.len()).map(|j| (batiments::covered(w, s, j) as i32).to_string()).collect::<Vec<_>>().join(","),
+        bubble_level(w, s),
+        crate::ameliorations::unit_shield(w, s).0,
+        // points de la bulle (0 percée) et maximum
+        if w.units.cold[s].shield_down > 0 { 0 } else { w.units.cold[s].shield },
+        crate::ameliorations::unit_shield(w, s).1
     )
 }
 

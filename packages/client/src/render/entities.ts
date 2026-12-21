@@ -34,6 +34,7 @@ import { buildingYaw, exitPaths, exitTime, pathIndex, pathLength, unitYaw, world
 import { Effects } from "./effects.ts";
 import { Marks } from "./marks.ts";
 import { StudyBeams } from "./studyBeam.ts";
+import { TransferBeams } from "./transfer.ts";
 import { TILE, sendInstances, sendRange, tmpQ, type FrameCtx } from "./entities/common.ts";
 import { KindMesh, type Built } from "./entities/kindMesh.ts";
 import { drawUnits, drawGhosts, drawHusks, drawBoarding } from "./entities/units.ts";
@@ -96,6 +97,8 @@ export class Entities {
   rootSeg: KindMesh | null = null;
   /** faisceaux d'étude des navettes de recherche des Anciens */
   studyBeams = new StudyBeams();
+  /** traits de transfert des collecteurs des Anciens vers leur Cité */
+  transfers = new TransferBeams();
   /** Souche : pan de ronce entre deux ronces voisines du même camp */
   brambleSeg: KindMesh | null = null;
   /** raccord d'un tuyau de gaz vers un voisin du même réseau (à l'échelle du tuyau) */
@@ -205,6 +208,17 @@ export class Entities {
   wreckMeshes = new Map<number, { mesh: THREE.InstancedMesh; scale: number; height: number }>();
   wreckMat: THREE.MeshStandardNodeMaterial | null = null;
   rings: THREE.InstancedMesh;
+  /** cercle du composant choisi de la sélection (dalle de la Cité, game/subSelect.ts) : plus fin, doré */
+  subRings: THREE.InstancedMesh;
+  /** composant choisi de la sélection (fixé par le client à chaque image) : hôte et dalle, ou rien */
+  sub: { host: number; kind: string; index: number } | null = null;
+  /** Cité de chaque joueur vue à cette image ou à une précédente (render/entities/slabs.ts) : identifiant (-1 :
+   * aucune), place dessinée (cases), hauteur dessinée et échelle de son modèle */
+  citeId = new Int32Array(16).fill(-1);
+  citeX = new Float32Array(16);
+  citeZ = new Float32Array(16);
+  citeLy = new Float32Array(16);
+  citeScale = new Float32Array(16).fill(1);
   bars: THREE.InstancedMesh;
   /** barres de progression des chantiers et des améliorations (fond, part faite, part perdue) */
   siteBars: THREE.InstancedMesh;
@@ -232,7 +246,7 @@ export class Entities {
    */
   steps = Array.from({ length: 24 }, () => ({ x: 0, z: 0, w: 0, metal: true }));
   nSteps = 0;
-  anim = new Map<number, { phase: number; /** poses de pied comptées (gait.ts, footfalls) */ steps?: number; /** enveloppe de marche (0 repos, 1 marche ; gait.ts) */ amp?: number; torso: number; seen: number; dep?: number; /** allure lissée d'un appareil en vol (flottement, vehicleAnim.ts hoverBob) */ fly?: number; lx?: number; lz?: number; warp?: number; dist?: number; pack?: number; packTick?: number; born?: number; hit?: number; hitTick?: number; /** dernier coup au corps-à-corps d'une unité gardée (render/meleeStrike.ts) */ melee?: number; kind?: number; /** joueur, orientation (radians) et hauteur dessinée : pour la dessiner encore quand elle monte à bord (sorties.ts) */ owner?: number; face?: number; ly?: number; /** sulfateuse : lancée (0 à 1) et angle du barillet (render/barillet.ts) */ spinV?: number; spinA?: number; /** Cité des Anciens : dernier tick où le sol a grondé, plongée (0 à 1) (render/citeAnim.ts) */ quake?: number; sink?: number; /** hauteur dessinée (0 au sol, 1 en vol) */ lift?: number; /** unité des Anciens : altitude dessinée au-dessus de la surface, selon son mode (cases ; render/unitMode.ts) */ mode?: number }>();
+  anim = new Map<number, { phase: number; /** poses de pied comptées (gait.ts, footfalls) */ steps?: number; /** enveloppe de marche (0 repos, 1 marche ; gait.ts) */ amp?: number; torso: number; seen: number; dep?: number; /** allure lissée d'un appareil en vol (flottement, vehicleAnim.ts hoverBob) */ fly?: number; lx?: number; lz?: number; warp?: number; dist?: number; pack?: number; packTick?: number; born?: number; hit?: number; hitTick?: number; /** dernier coup au corps-à-corps d'une unité gardée (render/meleeStrike.ts) */ melee?: number; kind?: number; /** joueur, orientation (radians) et hauteur dessinée : pour la dessiner encore quand elle monte à bord (sorties.ts) */ owner?: number; face?: number; ly?: number; /** sulfateuse : lancée (0 à 1) et angle du barillet (render/barillet.ts) */ spinV?: number; spinA?: number; /** Cité des Anciens : dernier tick où le sol a grondé, plongée (0 à 1) (render/citeAnim.ts) */ quake?: number; sink?: number; /** hauteur dessinée (0 au sol, 1 en vol) */ lift?: number; /** unité des Anciens : altitude dessinée au-dessus de la surface, selon son mode (cases ; render/unitMode.ts) */ mode?: number; /** collecteur des Anciens : posé sur son gisement (0 en vol, 1 posé ; render/transfer.ts) */ land?: number }>();
   /** morsures annoncées à ce tick (EV.FIRE d'une arme de morsure) : le Béhémoth frappe sur ses griffes, pas sur ses dards (render/meleeStrike.ts) */
   melee = newMeleeNotes();
   /** éclosions récentes (t0 : temps de simulation, s) : l'organisme qui apparaît là sort de son œuf */
@@ -489,6 +503,11 @@ export class Entities {
     this.rings.frustumCulled = false;
     this.rings.setColorAt(0, new THREE.Color());
     this.group.add(this.rings);
+    this.subRings = new THREE.InstancedMesh(new THREE.RingGeometry(0.9, 1, 40).rotateX(-Math.PI / 2), basic({ color: 0xffc850, depthTest: false, transparent: true }), 4);
+    this.subRings.renderOrder = 5;
+    this.subRings.count = 0;
+    this.subRings.frustumCulled = false;
+    this.group.add(this.subRings);
     this.bars = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 0.12).rotateX(-Math.PI / 2), basic({ depthTest: false }), 6000);
     this.bars.renderOrder = 6;
     this.bars.count = 0;
@@ -528,6 +547,7 @@ export class Entities {
     this.beams.frustumCulled = false;
     this.group.add(this.beams);
     this.group.add(this.studyBeams.group);
+    this.group.add(this.transfers.group);
     this.group.add(this.ghostGroup);
   }
 
@@ -814,9 +834,12 @@ export class Entities {
       gates: this.openGates,
     };
     this.nSteps = 0;
+    this.subRings.count = 0;
     this.studyBeams.begin();
+    this.transfers.begin(simT);
     drawUnits(this, ctx);
     this.studyBeams.end();
+    this.transfers.end();
     this.marks.update(this, ctx);
     drawGhosts(this, ctx);
     drawBoarding(this, ctx);
@@ -868,6 +891,7 @@ export class Entities {
     for (const ic of this.icons) sendInstances(ic, true);
     this.rings.count = rings;
     sendInstances(this.rings, true);
+    sendInstances(this.subRings);
     this.bars.count = bars;
     sendInstances(this.bars, true);
     // barres des chantiers

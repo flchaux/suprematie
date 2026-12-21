@@ -1,6 +1,6 @@
 // Sous-sélection : un composant d'une entité sélectionnée (la dalle d'une Cité des Anciens, et plus tard d'autres
 // composants de bâtiments). L'hôte reste la sélection : sa fiche reste ouverte avec ses statistiques. Le composant
-// choisi a sa propre fiche, à gauche de celle de l'hôte (ui/SubPanel.svelte). On le choisit dans la fiche de l'hôte
+// choisi a sa propre fiche, à droite de celle de l'hôte (ui/SubPanel.svelte). On le choisit dans la fiche de l'hôte
 // ou d'un clic dans la vue sur le composant lui-même.
 //
 // Pour ajouter une sorte de composant : son nom dans `SubKind`, sa branche dans ui/SubPanel.svelte, et,

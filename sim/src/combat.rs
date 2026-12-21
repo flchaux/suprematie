@@ -145,7 +145,7 @@ fn vis_at(w: &World, team: usize, x: i32, y: i32) -> u8 {
 /// Transhumants à l'arrêt sous son filet, mine enfouie, ou toute unité dans un nuage de fumigènes.
 #[inline]
 pub fn cloaked(w: &World, s: usize) -> bool {
-    (w.units.kind[s] == U_COMMANDO && w.units.cold[s].reveal == 0) || crate::legataires::camouflaged(w, s) || crate::legataires::pouvoirs::veiled(w, s) || crate::essaim::buried(w, s) || crate::ameliorations::hidden(w, s) || crate::mine::armed(w, s) || crate::guerilla::in_smoke(w, s)
+    (w.units.kind[s] == U_COMMANDO && w.units.cold[s].reveal == 0) || crate::legataires::camouflaged(w, s) || crate::legataires::pouvoirs::veiled(w, s) || crate::legataires::pouvoirs::slab_veiled(w, s) || crate::essaim::buried(w, s) || crate::ameliorations::hidden(w, s) || crate::mine::armed(w, s) || crate::guerilla::in_smoke(w, s)
 }
 
 /// Bâtiment caché à l'équipe `team` : balise sismique ennemie (enfouie) qu'aucune vraie détection de l'équipe ne
@@ -1589,7 +1589,8 @@ fn kill_unit(w: &mut World, s: usize) {
     // une bête de la faune ne laisse pas d'épave, un organisme de la Souche non plus
     // (unité de combat ou chariot des Transhumants : épave récupérable, que le mécano ramène, voir mecano.rs)
     let layer = crate::units::layer_of(&w.units, s);
-    if (layer != Layer::Air || def.tier == 6) && w.team_of(owner) != crate::nature::NATURE_TEAM && !def.bio && !swallowed && !crate::mine::is_mine(kind) && !crate::mecano::drop_hulk(w, s, (def.radius / TILE + 1) as u8) {
+    // (un bâtiment de dalle des Anciens non plus : il tombe avec sa dalle, legataires/batiments.rs)
+    if (layer != Layer::Air || def.tier == 6) && w.team_of(owner) != crate::nature::NATURE_TEAM && !def.bio && !swallowed && !crate::mine::is_mine(kind) && kind != U_L_DALLE && !crate::mecano::drop_hulk(w, s, (def.radius / TILE + 1) as u8) {
         let rot = w.units.facing[s];
         w.spawn_wreck(x, y, def.cost, (def.radius / TILE + 1) as u8, kind + 1, rot);
     }
@@ -1601,6 +1602,10 @@ fn kill_unit(w: &mut World, s: usize) {
         crate::souche::digest(w, x, y, owner, def.tier);
     }
     if def.commander {
+        // (Cité des Anciens : ses bâtiments de dalle disparaissent avec elle, avant le souffle)
+        if let Some(k) = crate::legataires::cite_of(w, s) {
+            crate::legataires::batiments::units_gone(w, k);
+        }
         w.ev(EV_EXPLOSION, x, y, 12 * TILE, boom(3, 5000));
         area_damage(w, x, y, 12 * TILE, 6000, owner, M_SURF, true);
         // un joueur ne tombe qu'avec son dernier commandant (Transhumants : plusieurs Arches) ; sinon le suivant

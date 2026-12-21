@@ -82,32 +82,6 @@ fn collectors_bring_mass_and_deplete_the_deposit() {
 }
 
 #[test]
-fn out_of_beam_range_the_collector_keeps_its_load() {
-    let mut w = game();
-    let m0 = w.players[0].purse[MASSE as usize];
-    let col = units_of(&w, 0, U_L_COLLECTOR)[0];
-    let cite = units_of(&w, 0, U_CITE)[0];
-    // un gisement de minerai loin de la Cité
-    let (cx, cy) = (w.units.x[cite], w.units.y[cite]);
-    let far = w.map.spots.iter().position(|s| matches!(s.kind, IRON_ORE | COPPER_ORE | SILICON) && crate::fixed::dist(cx, cy, (s.x + 1) * TILE, (s.y + 1) * TILE) > (BEAM_RANGE + 5) * TILE);
-    let Some(far) = far else { return };
-    let sp = w.map.spots[far];
-    w.units.cold[col].orders.clear();
-    w.units.cold[col].orders.push(Order::Harvest { x: sp.x, y: sp.y });
-    w.units.x[col] = (sp.x + 1) * TILE;
-    w.units.y[col] = (sp.y + 1) * TILE;
-    // les deux autres collecteurs s'arrêtent
-    for s in units_of(&w, 0, U_L_COLLECTOR).into_iter().skip(1) {
-        w.units.cold[s].orders.clear();
-    }
-    for _ in 0..20 * 30 {
-        w.step(&[]);
-    }
-    assert_eq!(w.players[0].purse[MASSE as usize], m0, "rien n'arrive hors de portée");
-    assert!(w.units.cold[col].hold.get(MASSE as usize).copied().unwrap_or(0) > 0, "la soute se remplit");
-}
-
-#[test]
 fn the_hangars_build_from_the_account() {
     let mut w = game();
     // collecteurs arrêtés : le compte ne bouge que par les hangars (et l'énergie du cœur)
@@ -249,12 +223,15 @@ fn the_evolutions_of_the_cite_are_paid_from_the_account_and_change_it() {
     order(&mut w, 0, crate::orders::O_MOD_CANCEL, &[1, id]);
     assert_eq!(w.units.cold[cite].mod_job, 0);
     assert_eq!(w.players[0].purse[MASSE as usize], 900);
-    assert_eq!(unit_shield(&w, cite), (6, 4000));
+    assert_eq!(unit_shield(&w, cite), (9, 4000));
+    assert_eq!(bubble_level(&w, cite), 1);
     evolve(&mut w, cite, M_CITE_BULLE1);
     assert!(has(w.units.cold[cite].mods, M_CITE_BULLE1));
     assert_eq!(unit_shield(&w, cite), (12, 6000));
+    assert_eq!(bubble_level(&w, cite), 2);
     evolve(&mut w, cite, M_CITE_BULLE2);
-    assert_eq!(unit_shield(&w, cite), (14, 9000));
+    assert_eq!(unit_shield(&w, cite), (16, 9000));
+    assert_eq!(bubble_level(&w, cite), 3);
     w.players[0].purse[MASSE as usize] = 900;
     w.players[0].purse[ENERGIE as usize] = 1900;
     evolve(&mut w, cite, M_CITE_CAPTEURS1);
@@ -492,7 +469,7 @@ fn each_extension_adds_an_empty_slab() {
     assert_eq!(stage(&w, 0), 4);
     assert_eq!(w.cites[0].slots, vec![batiments::VIDE; 4]);
     assert_eq!(hangar_pct(&w, 0), 100);
-    assert_eq!(unit_shield(&w, cite), (6, 4000), "aucune tourelle bâtie");
+    assert_eq!(unit_shield(&w, cite), (9, 4000), "aucune tourelle bâtie");
     rich(&mut w);
     evolve(&mut w, cite, M_CITE_EXT1 + 4);
     assert_eq!(cap(&w, 0, ENERGIE), CAP_ENERGIE);
@@ -508,7 +485,7 @@ fn each_extension_adds_an_empty_slab() {
     steps(&mut w, 100);
     assert_eq!(w.units.cold[cite].mod_left, left, "chantier en pause pendant le vol");
     assert_eq!(stage(&w, 0), 5);
-    assert_eq!(unit_shield(&w, cite), (6, 4000));
+    assert_eq!(unit_shield(&w, cite), (9, 4000));
     assert_eq!(w.max_hp(cite), hp0 + 5 * 1500);
 }
 
@@ -531,9 +508,9 @@ fn the_cite_sheet_names_its_dock_and_none_in_flight() {
     let mut w = game();
     let cite = units_of(&w, 0, U_CITE)[0];
     let dock = w.building_ref(docks(&w)[0]);
-    assert!(info(&w, cite).ends_with(&format!(",\"dock\":{dock}}}")), "posée : {}", info(&w, cite));
+    assert!(info(&w, cite).contains(&format!(",\"dock\":{dock},")), "posée : {}", info(&w, cite));
     deploy(&mut w, cite);
     steps(&mut w, LIFT_TICKS as u32 + 1);
     assert_eq!(phase(&w, cite), PH_FLYING);
-    assert!(info(&w, cite).ends_with(",\"dock\":-1}"), "en vol : {}", info(&w, cite));
+    assert!(info(&w, cite).contains(",\"dock\":-1,"), "en vol : {}", info(&w, cite));
 }

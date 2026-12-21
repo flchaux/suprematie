@@ -196,11 +196,17 @@ selon la race. Une ligne absente d'un dossier prend la voix des Industriels (`vo
   attaquée. » ; puis `attaque`, `recherche`, `energie`, `missile`, `orbitale`, `allie`, `signal`, `tripodes` (ni eau,
   ni ver des dunes, qui les ignore, ni gisement qui s'épuise).
 
+- `anciens/` (21 décembre 2026) : voix « Justin Doré - Documentary Narrator », française, grave, calme et lente,
+  faite pour les civilisations anciennes et les mystères ; modèle `eleven_v4`, une seule génération (une prise),
+  texte précédé de la balise `[solemn]`. Une seule ligne pour l'instant : `artefact.mp3`, « Artefact étudié. Un
+  savoir nous revient. » (fin de l'étude d'un artefact). Les autres lignes prennent la voix des Industriels.
+
 Traitement : silences de début et de fin coupés, volume normalisé à −16 LUFS, MP3 mono 64 kb/s :
 
     ffmpeg -i prise.mp3 -af "silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse,loudnorm=I=-16:TP=-1.5:LRA=7" -ac 1 -b:a 64k sortie.mp3
 
 Le timbre de chaque race est ajouté à la lecture (`voice.ts`) : chœur de chuchotements pour la Souche (copies
 retardées de 21 et 34 ms qui ondulent, graves relevés, +3,5 dB), radio de caravane pour les Transhumants (bande
-320 Hz – 3,4 kHz, présence à 1,8 kHz, saturation douce, souffle d'ouverture de 70 ms). Celui des Industriels, légèrement robotique : modulation en anneau
+320 Hz – 3,4 kHz, présence à 1,8 kHz, saturation douce, souffle d'ouverture de 70 ms), voûte de pierre pour les Anciens
+(réverbération calculée de 2,2 s, passée sous 3,2 kHz et mêlée à 42 %, graves relevés de 3 dB). Celui des Industriels, légèrement robotique : modulation en anneau
 discrète à 45 Hz, filtre en peigne de 6 ms, bande 220 Hz – 5,2 kHz), ce qui permet de le doser sans régénérer les voix.

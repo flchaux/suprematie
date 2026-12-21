@@ -779,7 +779,7 @@ pub fn update_units(w: &mut World) {
         // (immobiles : ce sont les autres qui s'en écartent)
         // (ni une tourelle d'Arche déployée, ni une remorque d'Arche, ni un fouisseur ou un ver-gouffre sous terre : on lui marche dessus)
         // (ni une mine enfouie : on roule dessus, elle ne bouge pas)
-        let fixed = crate::ponte::is_egg(k) || crate::metamorphose::is_chrysalis(k) || crate::convoi::is_car(k) || crate::trains::is_rail_car(k) || crate::essaim::underground(w, s) || (w.units.cold[s].deployed && crate::ameliorations::is_turret(k)) || crate::convoi::towed_by(w, s).is_some() || k == U_DUNE_WORM || crate::mine::armed(w, s) || (k == U_ARK && crate::ancrage::held(w, s)) || (k == U_CITE && (crate::legataires::held(w, s) || crate::legataires::pouvoirs::diving(w, s)));
+        let fixed = crate::ponte::is_egg(k) || crate::metamorphose::is_chrysalis(k) || crate::convoi::is_car(k) || crate::trains::is_rail_car(k) || crate::essaim::underground(w, s) || (w.units.cold[s].deployed && crate::ameliorations::is_turret(k)) || crate::convoi::towed_by(w, s).is_some() || k == U_DUNE_WORM || crate::mine::armed(w, s) || (k == U_ARK && crate::ancrage::held(w, s)) || (k == U_CITE && (crate::legataires::held(w, s) || crate::legataires::pouvoirs::diving(w, s))) || k == U_L_DALLE;
         if fixed_wing(k) || fixed || (w.tick + s as u32) & 1 == 1 {
             continue;
         }
@@ -796,7 +796,8 @@ pub fn update_units(w: &mut World) {
         let mut py = 0i64;
         let units = &w.units;
         w.grid.fine.query(x, y, r + 200, |o| {
-            if o == s || ((crate::essaim::burrows(units.kind[o]) || units.kind[o] == U_CHIMERA) && units.cold[o].deployed) || (crate::mine::is_mine(units.kind[o]) && units.cold[o].reveal == 0) {
+            // (bâtiment de dalle des Anciens : une cible posée sur la Cité, personne ne s'en écarte)
+            if o == s || units.kind[o] == U_L_DALLE || ((crate::essaim::burrows(units.kind[o]) || units.kind[o] == U_CHIMERA) && units.cold[o].deployed) || (crate::mine::is_mine(units.kind[o]) && units.cold[o].reveal == 0) {
                 return;
             }
             // l'Arche et ses remorques, et les chenillards qui s'y attellent : c'est elle qui les place (voir convoi.rs)
@@ -946,6 +947,10 @@ pub fn update_units(w: &mut World) {
         if legat {
             crate::legataires::lien::heal(w, s);
             crate::legataires::munitions::ship(w, s);
+        }
+        // bâtiment de dalle des Anciens : c'est la Cité qui le place (legataires/batiments.rs) ; il ne fait rien d'autre
+        if kind == U_L_DALLE {
+            continue;
         }
         if matches!(kind, U_COMMANDER | U_ARK) {
             crate::races::commander_regen(w, s);

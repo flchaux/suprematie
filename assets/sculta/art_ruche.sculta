@@ -1,0 +1,73 @@
+# Épave de vaisseau-ruche (12 × 7). Description du jeu : « Épave d'un vaisseau organique hérissé d'épines, à demi
+# enfoncée dans le sol. »
+# Référence assumée : les vaisseaux-ruches des essaims insectoïdes de la science-fiction (Starship Troopers et ses
+# arachnides, les flottes-ruches). Un énorme corps de chitine segmenté, tombé nez en avant : la tête a labouré la terre et
+# s'est fichée dans un amas de terre et de croûte brisée, la queue reste levée. Dix plaques de carapace se chevauchent
+# comme des tuiles (bord arrière évasé, dentelé, cerclé de rouille), hérissées de rangées d'épines recourbées vers la
+# queue ; orifices lumineux sur les flancs, pustules et sacs translucides acides, pattes repliées ou dressées, deux
+# tentacules échappés au sol, deux mandibules qui sortent de la terre, sillon et talus labourés derrière.
+# Pièces :
+#   chair        corps mou (loft), visible entre les plaques et sous le ventre
+#   plaques      carapace : dix plaques en tuiles (sheet), nervures : bandes de rouille et bords arrière
+#   epines       rangées d'épines recourbées (sweep effilé), crochets de la queue, dents des bords de plaque
+#   bourrelets, orifices    orifices des flancs (bourrelet de chitine, lueur acide)
+#   sacs, pustules          sacs translucides sous la queue et au bas des flancs, pustules sur le dos
+#   pattes, tentacules, mandibules
+#   sillon, talus, mottes, amas, dalles   sol labouré, talus le long des flancs, terre et croûte brisée à la tête
+# Repère du corps (fonction pose) : axe x de la queue (0) à la tête (11), y en travers, z vers le haut ; pose() le roule
+# de 7°, le pique de 19° nez en bas et l'enfonce. Les pattes, les tentacules, les mandibules et le sol sont placés
+# directement dans le repère du modèle.
+
+def pose(m) = m | rot(7, 0, 0) | move(-5.4, 0, 0) | rot(0, 19, 0) | scale(0.88, 0.88, 0.88) | move(0.4, 0, 0.78)
+# stations du corps (x, demi-largeur, demi-hauteur)
+_S = [(0.0, 0.3, 0.25), (0.6, 0.75, 0.6), (1.4, 1.15, 0.9), (2.4, 1.5, 1.15), (3.5, 1.8, 1.38), (4.7, 2.0, 1.52), (5.9, 2.05, 1.55), (7.1, 1.95, 1.45), (8.2, 1.7, 1.28), (9.1, 1.4, 1.08), (9.9, 1.25, 0.98), (10.6, 1.05, 0.85), (11.0, 0.6, 0.5)]
+chair = rouille(pose(loft([(x, ell(h, w, seg(28))) for (x, w, h) in _S]) | rot(0, 90, 0)))
+# plaques : de la station i à la suivante ; bord arrière (côté queue) évasé, qui recouvre la plaque suivante
+_PL = [(0.6, 0.75, 0.6, 1.4, 1.15, 0.9), (1.4, 1.15, 0.9, 2.4, 1.5, 1.15), (2.4, 1.5, 1.15, 3.5, 1.8, 1.38), (3.5, 1.8, 1.38, 4.7, 2.0, 1.52), (4.7, 2.0, 1.52, 5.9, 2.05, 1.55), (5.9, 2.05, 1.55, 7.1, 1.95, 1.45), (7.1, 1.95, 1.45, 8.2, 1.7, 1.28), (8.2, 1.7, 1.28, 9.1, 1.4, 1.08), (9.1, 1.4, 1.08, 9.9, 1.25, 0.98), (9.9, 1.25, 0.98, 10.6, 1.05, 0.85)]
+NP = seg(22)
+# un rang de points d'une plaque, de -115° à +115° autour du dos
+def rang(x, w, h) = [(x, w * sin(-2.0 + 4.0 * k / NP), h * cos(-2.0 + 4.0 * k / NP)) for k in range(NP + 1)]
+def plaque(x0, w0, h0, x1, w1, h1) = sheet([rang(x0 - 0.35 + (x1 - x0 + 0.35) * t, (w0 + (w1 - w0) * t) * (1.16 - 0.12 * t) + 0.04 * sin(pi * t), (h0 + (h1 - h0) * t) * (1.16 - 0.12 * t) + 0.04 * sin(pi * t)) for t in [0, 0.25, 0.5, 0.75, 1]], t=0.1)
+plaques = sombre(pose([plaque(x0, w0, h0, x1, w1, h1) for (x0, w0, h0, x1, w1, h1) in _PL]))
+# épines : au bord arrière de chaque plaque, couchées vers la queue
+def epine(x, w, h, f, ln, r) = sweep(ell(r, r, seg(6)), bezier([(x + 0.1, w * 1.08 * sin(f), h * 1.08 * cos(f)), (x - 0.1 * ln, (w * 1.08 + 0.5 * ln) * sin(f), (h * 1.08 + 0.5 * ln) * cos(f)), (x - 0.55 * ln, (w * 1.08 + 0.8 * ln) * sin(f), (h * 1.08 + 0.8 * ln) * cos(f)), (x - 0.95 * ln, (w * 1.08 + 0.85 * ln) * sin(f), (h * 1.08 + 0.85 * ln) * cos(f))], segs=seg(10)), scale_end=0.06)
+# rangée d'épines à l'angle f (0 sur le dos), plus longues au milieu du corps et sur le dos
+def rangee(f) = [(x0 - 0.2, w0 * 1.16, h0 * 1.16, f, (0.5 + 0.5 * w0) * (1.15 - 0.55 * abs(f)), 0.07 + 0.05 * w0) for (x0, w0, h0, x1, w1, h1) in _PL]
+_EP = rangee(0) + rangee(0.6) + rangee(-0.6) + rangee(1.2) + rangee(-1.2) + rangee(1.7) + rangee(-1.7)
+# trois grands crochets au bout de la queue
+_EQ = [(0.55, 0.45, 0.42, 0.0, 1.6, 0.13), (0.45, 0.45, 0.42, 0.75, 1.2, 0.11), (0.45, 0.45, 0.42, -0.75, 1.2, 0.11)]
+# dents : bord arrière de chaque plaque dentelé de petites pointes
+def dents(x0, w0, h0) = union([cone(0.06, 0.0, 0.3, segs=seg(5)) | rot(0, -65, 0) | rot(-57.3 * (-1.9 + 0.38 * k), 0, 0) | move(x0 - 0.33, w0 * 1.17 * sin(-1.9 + 0.38 * k), h0 * 1.17 * cos(-1.9 + 0.38 * k)) for k in range(1 + 10 * floor(D))])
+epines = noir(pose([epine(x, w, h, f, ln, r) for (x, w, h, f, ln, r) in _EP + _EQ] + [dents(x0, w0, h0) for (x0, w0, h0, x1, w1, h1) in _PL]))
+# nervure de rouille au milieu de chaque plaque et cerclage de son bord arrière
+def nervure(x0, w0, h0, x1, w1, h1) = union([tube(rang(x0 + (x1 - x0) * 0.4, (w0 + (w1 - w0) * 0.55) * 1.13, (h0 + (h1 - h0) * 0.55) * 1.13), r=0.07, segs=max(6, seg(8))), tube(rang(x0 - 0.33, w0 * 1.17, h0 * 1.17), r=0.075, segs=max(6, seg(8)))])
+nervures = rouille(pose([nervure(x0, w0, h0, x1, w1, h1) for (x0, w0, h0, x1, w1, h1) in _PL]))
+# orifices des flancs : bourrelet et lueur
+_OR = [(x0 + (x1 - x0) * 0.5, (w0 + w1) * 0.5 * 1.1, (h0 + h1) * 0.5 * 1.1) for (x0, w0, h0, x1, w1, h1) in _PL]
+bourrelets = sombre(pose([torus(0.26, 0.08, segs=seg(14), rings=max(6, seg(6))) | rot(-100, 0, 0) | move(x, w * 1.03 * sin(1.75), h * 1.03 * cos(1.75)) for (x, w, h) in _OR] + [torus(0.26, 0.08, segs=seg(14), rings=max(6, seg(6))) | rot(100, 0, 0) | move(x, -w * 1.03 * sin(1.75), h * 1.03 * cos(1.75)) for (x, w, h) in _OR]))
+orifices = acide(pose([sphere(0.21, segs=seg(10), rings=seg(6)) | move(x, w * sin(1.75) * 0.97, h * cos(1.75) * 0.97) for (x, w, h) in _OR] + [sphere(0.21, segs=seg(10), rings=seg(6)) | move(x, -w * sin(1.75) * 0.97, h * cos(1.75) * 0.97) for (x, w, h) in _OR]))
+# sacs translucides : grappe sous la queue, chapelet au bas des flancs
+sacs = acide(pose([sphere(r, segs=seg(12), rings=seg(8)) | scale(1.2, 1, 0.9) | move(x, y, z) for (x, y, z, r) in [(0.25, 0.1, -0.25, 0.32), (0.55, -0.35, -0.45, 0.36), (0.6, 0.4, -0.5, 0.3), (1.0, 0.0, -0.75, 0.4), (1.2, -0.7, -0.6, 0.28), (2.6, -1.25, -0.95, 0.3), (3.4, -1.5, -1.1, 0.34), (4.3, -1.7, -1.15, 0.3), (2.9, 1.3, -1.0, 0.3), (3.9, 1.6, -1.1, 0.33)]]))
+# --- pattes repliées (repère du monde) : hanche, genou, griffe
+def patte(ax, ay, az, kx, ky, kz, fx, fy, fz) = union([sweep(ell(0.15, 0.15, seg(8)), bezier([(ax, ay, az), ((ax + kx) / 2, (ay + ky) / 2, (az + kz) / 2 + 0.3), (kx, ky, kz)], segs=seg(8)), scale_end=0.7), sweep(ell(0.11, 0.11, seg(8)), bezier([(kx, ky, kz), ((kx + fx) / 2 + 0.2, (ky + fy) / 2, (kz + fz) / 2 + 0.25), (fx, fy, fz)], segs=seg(10)), scale_end=0.15), sphere(0.17, segs=seg(10), rings=seg(6)) | move(kx, ky, kz), cone(0.06, 0.0, 0.35, segs=seg(5)) | rot(0, -60, 0) | move((kx + fx) / 2, (ky + fy) / 2, (kz + fz) / 2)])
+_PA = [(0.6, -1.5, 0.5, 0.2, -2.6, 1.7, -0.9, -3.2, 0.0), (1.8, -1.5, 0.3, 1.6, -2.5, 2.4, 1.0, -3.0, 3.1), (2.9, -1.3, 0.1, 2.8, -2.6, 1.2, 2.1, -3.1, 0.0), (0.4, 1.5, 0.5, 0.0, 2.6, 1.6, -1.1, 3.1, 0.0), (1.6, 1.5, 0.3, 1.2, 2.7, 1.4, 0.3, 3.2, 0.0), (2.8, 1.3, 0.1, 2.4, 2.5, 1.9, 2.8, 2.9, 2.6)]
+pattes = sombre([patte(ax, ay, az, kx, ky, kz, fx, fy, fz) for (ax, ay, az, kx, ky, kz, fx, fy, fz) in _PA])
+# tentacules échappés sous le ventre, couchés au sol
+tentacules = rouille([sweep(ell(0.16, 0.13, seg(8)), bezier(pts, segs=seg(16)), scale_end=0.15) for pts in [[(-1.2, -1.2, 0.3), (-1.6, -2.6, 0.12), (-2.9, -3.0, 0.1), (-3.4, -2.2, 0.1), (-2.8, -1.9, 0.12)], [(3.3, -0.9, 0.2), (3.9, -2.3, 0.12), (3.2, -3.1, 0.1), (2.6, -2.6, 0.12)]]])
+# --- sol : sillon de terre labouré derrière la queue, talus le long des flancs, terre amoncelée et croûte brisée à la tête
+def motte(x, y, r, h) = revolve([(r, 0), (r * 0.8, h * 0.45), (r * 0.45, h * 0.85), (0, h)], segs=seg(14)) | scale(1.5, 1, 1) | rot(0, 0, 8 * sin(x * 3)) | move(x, y, 0)
+# berge : loft de sections en bosse (plus raide côté sillon), irrégulières
+_TL = [(-6.0, 1.45, 0.3, 0.06), (-5.3, 1.55, 0.42, 0.2), (-4.5, 1.68, 0.5, 0.3), (-3.6, 1.82, 0.58, 0.38), (-2.6, 1.98, 0.64, 0.46), (-1.5, 2.15, 0.7, 0.54), (-0.4, 2.32, 0.74, 0.6), (0.7, 2.48, 0.74, 0.62), (1.8, 2.62, 0.7, 0.58), (2.8, 2.74, 0.6, 0.5), (3.6, 2.85, 0.45, 0.3)]
+def bosse(c, yc, wb, hz, sd) = [(-hz * pow(sin(pi * k / 12), 0.7) * (1 + 0.12 * sin(k * 2.1 + sd)), c * (yc + wb * cos(pi * k / 12) * (1 + 0.25 * max(0, cos(pi * k / 12))))) for k in range(13)]
+def berge(c, sd) = loft([(x, bosse(c, yc + 0.12 * sin(x * 2.3 + sd), wb * (0.9 + 0.2 * rand(round(x * 10 + 70), sd)), hz * (0.85 + 0.3 * rand(round(x * 10 + 70), sd + 1)), sd + x)) for (x, yc, wb, hz) in _TL], segs=24) | rot(0, 90, 0)
+talus = sable([berge(1, 1), berge(-1, 4)] | smooth(angle=55))
+sillon = sombre(extrude2d([(-6.0, -0.9), (-5.2, -1.15), (-4.4, -1.2), (-3.4, -1.5), (-2.4, -1.65), (-2.4, 1.65), (-3.3, 1.5), (-4.2, 1.3), (-5.1, 1.05), (-6.0, 0.95)], 0.0, 0.04))
+mottes = sable([icosphere(0.16 + 0.12 * rand(i, 1), subdiv=floor(D)) | scale(1.3, 1, 0.6) | rot(0, 0, 50 * i) | move(-5.7 + 0.42 * i + 0.2 * rand(i, 2), 1.8 * rand(i, 3) - 0.9, 0.05) for i in range(9)])
+amas = sable([tas(4.4, 0, 1.6, 1.15) | scale(1, 1.35, 1), tas(5.2, 1.5, 0.8, 0.5), tas(5.0, -1.6, 0.9, 0.55), tas(3.4, 1.9, 0.6, 0.45), tas(3.6, -2.0, 0.6, 0.4)])
+# croûte brisée : dalles soulevées tout autour de la tête, bord intérieur relevé
+_DA = [(3.0, -2.9, 0.9, 0.6, 20), (4.1, -3.0, 1.0, 0.7, 0), (5.2, -2.5, 0.8, 0.8, -30), (5.85, -1.3, 0.5, 0.9, -70), (5.85, 0.4, 0.5, 0.8, -95), (5.6, 1.8, 0.7, 0.7, -130), (4.6, 2.8, 1.0, 0.6, -170), (3.3, 3.0, 0.9, 0.55, 160), (2.4, -3.3, 0.6, 0.45, 10), (2.5, 3.3, 0.55, 0.4, 175)]
+dalles = pierre([extrude2d([(-a / 2, -b / 2), (a / 2, -b * 0.4), (a * 0.4, b / 2), (-a * 0.45, b * 0.42)], -0.07, 0.07) | rot(-28, 0, 0) | rot(0, 0, g) | move(x, y, 0.16) for (x, y, a, b, g) in _DA])
+# pustules lumineuses sur le dos
+pustules = acide(pose([sphere(r, segs=seg(12), rings=seg(8)) | scale(1.3, 1, 0.8) | move(x, w * sin(f), h * cos(f)) for (x, w, h, f, r) in [(2.9, 1.62, 1.26, 0.35, 0.3), (5.3, 2.05, 1.58, -0.33, 0.36), (7.6, 1.9, 1.42, 0.3, 0.32), (4.1, 1.95, 1.5, 0.9, 0.26), (6.4, 2.0, 1.5, -0.95, 0.28)]]))
+# mandibles qui sortent de la terre devant la tête
+mandibules = noir([sweep(ell(0.17, 0.12, seg(8)), bezier([(4.7, c * 0.5, 0.8), (5.5, c * 1.35, 1.2), (5.95, c * 1.0, 1.75), (5.7, c * 0.4, 2.05)], segs=seg(12)), scale_end=0.08) for c in [1, -1]])

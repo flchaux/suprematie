@@ -3,6 +3,7 @@
 //
 // Méthodes de GameClient (client.ts) sorties en fonctions libres : le client est leur premier paramètre, `c`
 // (`gc` dans les fonctions qui ont déjà une variable `c`).
+import { SLOT_KINDS } from "./cite.ts";
 import * as THREE from "three/webgpu";
 import { EV, BClass, Layer, RACE_SOUCHE, RACE_TRANSH, WORM_PHASE, INVASION_PHASE, ORE_LOW_FLAG, CHIMERA_PHASE, ATTACKED_COMMANDER, ATTACKED_HOME, CAMP_MODULES } from "@supreme/shared";
 import type { Frame } from "@supreme/shared";
@@ -273,6 +274,13 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
       case EV.CITE_FORCED_LAND:
         if (a === ui.me) pushMessage("Cité : la réserve d'énergie ne paie plus le vol. Elle va se poser à la place libre la plus proche", "alert", { x: c / TILE, z: d / TILE });
         break;
+      case EV.CITE_SLOT_LOST:
+        // [joueur, x, y, bâtiment] : bâtiment de dalle détruit (la dalle redevient vide)
+        if (a === ui.me) {
+          pushMessage(`Cité : bâtiment de dalle détruit (${SLOT_KINDS.find((k) => k.kind === e)?.name ?? "bâtiment"}). La dalle est vide`, "alert", { x: c / TILE, z: d / TILE });
+          sfx.error();
+        }
+        break;
       case EV.L_NO_SKIM:
         // [joueur, unité, x, y] : un vaisseau n'a pas pu descendre (un seul message par image, même pour un groupe)
         if (a === ui.me && !noSkimShown) {
@@ -287,7 +295,7 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         break;
       case EV.ARTEFACT_SEEN:
         if (a === ui.me) {
-          pushMessage("Artefact repéré : clic droit dessus avec une navette de recherche pour l'étudier (20 s)", "info", { x: c / TILE, z: d / TILE });
+          pushMessage("Artefact repéré : clic droit dessus avec une navette de recherche pour l'étudier (80 s)", "info", { x: c / TILE, z: d / TILE });
           sfx.confirm();
         }
         break;
@@ -295,6 +303,7 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         if (a === ui.me) {
           pushMessage("Artefact étudié : avance de recherche (1 500 énergie) et +5 % d'énergie au cœur de la Cité", "good", { x: c / TILE, z: d / TILE });
           sfx.confirm();
+          say("artefact");
         }
         break;
       case EV.ANCHOR_FAILED:

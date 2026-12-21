@@ -17,6 +17,11 @@ export const TRI_BUDGET = {
   building: [8000, 2000],
   /** bâtiment de BIG_BUILDING cases ou plus, construit à sa taille */
   bigBuilding: [14000, 3800],
+  /**
+   * artefact des Anciens (`art_*`, modèle Sculta) : au plus cinq par carte, immobiles, à 24 cases au moins l'un de
+   * l'autre ; on n'en voit qu'un ou deux de près à la fois
+   */
+  artefact: [60000, 15000],
   /** par trappe, en plus (sous-ensemble `trappe` du kit) */
   hatch: [96, 24],
 } as const;
@@ -29,8 +34,9 @@ export function unitBudget(size: number, commander = false): [number, number] {
   return [Math.max(n, Math.round(pn * size)), Math.max(f, Math.round(pf * size))];
 }
 
-/** Plafonds [de près, de loin] d'un bâtiment de `w` cases de large, avec `hatches` trappes. */
-export function buildingBudget(w: number, hatches = 0): [number, number] {
+/** Plafonds [de près, de loin] d'un bâtiment de `w` cases de large, avec `hatches` trappes (`key` : sa clé). */
+export function buildingBudget(w: number, hatches = 0, key = ""): [number, number] {
+  if (key.startsWith("art_")) return [...TRI_BUDGET.artefact];
   const [n, f] = w >= BIG_BUILDING ? TRI_BUDGET.bigBuilding : TRI_BUDGET.building;
   return [n + hatches * TRI_BUDGET.hatch[0], f + hatches * TRI_BUDGET.hatch[1]];
 }

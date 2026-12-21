@@ -3,3 +3,8 @@ declare module "*?url" {
   const url: string;
   export default url;
 }
+
+// Vite : `import.meta.glob("motif", { eager: true, query: "?url", import: "default" })` (textures, sols, modèles Sculta).
+interface ImportMeta {
+  glob(pattern: string, options?: { eager?: boolean; query?: string; import?: string }): Record<string, unknown>;
+}

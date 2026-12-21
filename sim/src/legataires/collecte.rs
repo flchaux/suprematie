@@ -1,11 +1,44 @@
-//! Anciens : règles des collecteurs en plus de la collecte elle-même (`legataires::collect`) : un seul collecteur
-//! par gisement, et le recyclage des épaves en masse.
+//! Anciens : règles des collecteurs en plus de la collecte elle-même (`legataires::collect`) : transfert à distance
+//! vers la Cité (débit selon la distance), un seul collecteur par gisement, et le recyclage des épaves en masse.
 
-use super::{beam, is_collector, spot_at, yield_at};
+use super::{beam, is_collector, landed_cite, spot_at, yield_at, BEAM_RANGE};
 use crate::data::*;
 use crate::fixed::{dist, dist2, TILE};
 use crate::units::{clear_goal, pop_order, steer, HV_WORKING};
 use crate::world::*;
+
+/// Distance (cases) jusqu'où le transfert garde son plein débit.
+pub const FULL_RANGE: i32 = 12;
+
+/// Part du débit d'un collecteur (‰) qui arrive à la Cité à la distance `d` (1/256 de case) : 1 000 jusqu'à
+/// FULL_RANGE cases, puis inversement proportionnelle à la distance (1 000 × FULL_RANGE / d, arrondi vers le bas :
+/// 500 à 24 cases, 250 à 48, 200 à 60), et 0 au-delà de BEAM_RANGE.
+pub fn transfer_pm(d: i32) -> u32 {
+    if d > BEAM_RANGE * TILE {
+        0
+    } else if d <= FULL_RANGE * TILE {
+        1000
+    } else {
+        (FULL_RANGE as i64 * TILE as i64 * 1000 / d as i64) as u32
+    }
+}
+
+/// Cité qui reçoit les transferts du collecteur `s` (indice d'unité) et part du débit qui lui arrive (‰) : la Cité
+/// posée de son joueur, ni en train de plonger ni sous l'eau, à BEAM_RANGE cases au plus. None : en vol, qui plonge,
+/// immergée, détruite, ou trop loin.
+pub fn transfer(w: &World, s: usize) -> Option<(usize, u32)> {
+    let c = landed_cite(w, w.units.owner[s])?;
+    if super::pouvoirs::diving(w, c) {
+        return None;
+    }
+    let pm = transfer_pm(dist(w.units.x[s], w.units.y[s], w.units.x[c], w.units.y[c]));
+    (pm > 0).then_some((c, pm))
+}
+
+/// Collecteur posé sur son gisement : il y est arrivé et le tient (qu'il transfère ou qu'il attende la Cité).
+pub fn landed(w: &World, s: usize) -> bool {
+    is_collector(w.units.kind[s]) && w.units.cold[s].timer == HV_WORKING && matches!(w.units.cold[s].orders.first(), Some(Order::Harvest { .. }))
+}
 
 /// Distance (cases) jusqu'où un collecteur cherche un autre gisement libre quand le sien est pris.
 pub const FREE_SPOT_RANGE: i32 = 30;

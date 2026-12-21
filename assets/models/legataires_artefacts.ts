@@ -2,6 +2,8 @@
 // recherche étudient. Ce sont des clins d'œil à des genres de la science-fiction (porte de pierre, vaisseaux échoués,
 // machines de guerre, monstres géants, jeux vidéo), dessinés ici avec leurs propres formes et couleurs.
 //
+// Ces pièces sont le repli des modèles Sculta (assets/sculta/art_*.sculta), qui les dessinent en jeu.
+//
 // Repère : une unité vaut une case, x est la plus grande dimension du bâtiment (le jeu met la plus grande largeur du
 // modèle à la largeur du bâtiment), sol en y = 0.
 import type { Model, Part, Vec3 } from "./types.ts";
@@ -395,7 +397,14 @@ const cube: Model = {
   ],
 };
 
-export const ARTEFACT_MODELS: Record<string, Model> = {
+/**
+ * Les artefacts sont dessinés avec Sculta (assets/sculta/<clé>.sculta, voir docs/spec/rendu.md) : les pièces ci-dessus
+ * ne servent que de repli, si le modèle Sculta manque. Matières polies des Anciens (métal clair, acier, verre bleu ciel).
+ */
+const sculpted = (models: Record<string, Model>): Record<string, Model> =>
+  Object.fromEntries(Object.entries(models).map(([k, m]) => [k, { ...m, skin: "legat", sculta: k }]));
+
+export const ARTEFACT_MODELS: Record<string, Model> = sculpted({
   art_porte: porte,
   art_ruche: ruche,
   art_pyramide: pyramide,
@@ -407,4 +416,4 @@ export const ARTEFACT_MODELS: Record<string, Model> = {
   art_ver: ver,
   art_epave: epave,
   art_tuyau: cube,
-};
+});
