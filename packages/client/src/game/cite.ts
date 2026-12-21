@@ -144,6 +144,8 @@ export const DISCHARGE_RANGE = 40;
 export const SAT_R = 16;
 export const SAT_E = 400;
 export const STRIKE_E = 1500;
+/** Vol de la Cité (sim/src/legataires.rs) : énergie payée au décollage, rendue s'il est annulé. */
+export const LIFT_E = 800;
 /** Drones (sim/src/legataires/munitions.rs) : points de fabrication d'un drone, prix d'un drone. */
 export const DRONE_WORK = 100;
 export const DRONE_M = 20;

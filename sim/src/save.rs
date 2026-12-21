@@ -102,7 +102,9 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   lui donnait (`batiments::upgrade`).
 /// - 50 : Transhumants : fabrication de l'Arche déployée (`Ark::craft`, à la fin ; voir ancrage::craft) ; aucune
 ///   dans une sauvegarde plus ancienne.
-pub const VERSION: u32 = 50;
+/// - 51 : Anciens : mode des unités (`UnitCold::flip`, à la fin ; voir legataires/modes.rs) ; toutes dans le mode de
+///   leur type dans une sauvegarde plus ancienne.
+pub const VERSION: u32 = 51;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])

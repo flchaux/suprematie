@@ -22,6 +22,7 @@ import { stanceBuilding } from "./stances.ts";
 import { minesClick } from "./clientGuerilla.ts";
 import { hasRamp, rampButton } from "./soute.ts";
 import { recallList, recycles } from "./cite.ts";
+import { hasModes } from "../render/unitMode.ts";
 
 // ---------- navette de transport ----------
 /** Clic des modes de la navette : l'embarquement, puis le débarquement. */
@@ -137,6 +138,13 @@ export function recallSelected(c: GameClient): void {
   const { ids } = recallList(c.data!.units, c.selectedUnits(), Layer.Air);
   if (!ids.length) return;
   c.cmd(Ord.recall(ids));
+  sfx.confirm();
+}
+/** Anciens : les unités sélectionnées qui ont deux modes volent (`fly`) ou rasent le sol (render/unitMode.ts). */
+export function unitModeSelected(c: GameClient, fly: boolean): void {
+  const ids = c.selectedUnits().filter((u) => hasModes(c.data!.units[u.kind])).map((u) => u.id);
+  if (!ids.length) return;
+  c.cmd(Ord.unitMode(fly, ids));
   sfx.confirm();
 }
 export function arkBoost(c: GameClient): void {

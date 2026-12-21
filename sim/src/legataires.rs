@@ -14,9 +14,11 @@
 //!   au compte ce qu'elle n'utilise plus (`buildings::factory_trim`), et fabrique sans électricité.
 //! - Vol (ordre « Déployer », `toggle`) : posée, la Cité fait trembler le sol LIFT_TICKS (3 s), puis décolle : ses
 //!   hangars disparaissent (leur file est rendue au compte) et elle devient la Cité en vol (`U_CITE_VOL`, volante :
-//!   antiaérien et avions seulement). En vol, elle paie FLY_E énergie par seconde ; sans réserve, elle vole à
-//!   demi-vitesse (`fly_speed`). « Déployer » en vol : elle se pose en LAND_TICKS (10 s), immobile, là où ses hangars
-//!   trouvent leur place (`base_spot`) ; sans place, elle reste en l'air (EV_CITE_NO_LAND).
+//!   antiaérien et avions seulement). Le décollage coûte LIFT_E énergie, payée à l'ordre (rendue s'il est annulé ;
+//!   sans réserve, il est refusé : EV_CITE_NO_LIFT). En vol, elle paie FLY_E énergie par seconde. Quand la réserve ne
+//!   paie plus une seconde de vol, elle se pose d'elle-même à la place libre la plus proche (`forced_landing`,
+//!   EV_CITE_FORCED_LAND). « Déployer » en vol : elle se pose en LAND_TICKS (10 s), immobile, là où son aire de pose
+//!   trouve sa place (`base_spot`) ; sans place, elle reste en l'air (EV_CITE_NO_LAND).
 //! - Croissance (`croissance`) : 36 stades, les paliers de l'emplacement `SLOT_CITE_EXT` de ses évolutions. La Cité
 //!   commence par son cœur seul. Chaque stade ajoute une passerelle et une dalle, six cercles de six : trois rangs
 //!   sur les grandes branches, puis trois sur les branches intermédiaires. hangars (fabrication +25 %), défense (une
@@ -32,6 +34,7 @@ pub mod croissance;
 pub mod energie;
 pub mod flotte;
 pub mod lien;
+pub mod modes;
 pub mod munitions;
 pub mod orbite;
 pub mod pouvoirs;
@@ -75,6 +78,10 @@ pub const LIFT_TICKS: u16 = 60;
 pub const LAND_TICKS: u16 = 200;
 /// Énergie payée par seconde de vol.
 pub const FLY_E: i32 = 30;
+/// Énergie payée au décollage (à l'ordre ; rendue si le décollage est annulé).
+pub const LIFT_E: i32 = 800;
+/// Atterrissage forcé (réserve vide en vol) : la place libre est cherchée à cette distance au plus (cases).
+pub const FORCED_SEARCH: i32 = 40;
 /// Phases de vol de la Cité (`Cite::phase`).
 pub const PH_LANDED: u8 = 0;
 pub const PH_LIFTING: u8 = 1;
@@ -82,6 +89,10 @@ pub const PH_FLYING: u8 = 2;
 pub const PH_LANDING: u8 = 3;
 /// Cité ne trouvant pas où se poser : (joueur, x, y) en sous-unités.
 pub const EV_CITE_NO_LAND: i32 = 126;
+/// Décollage refusé faute d'énergie : (joueur, x, y, énergie demandée).
+pub const EV_CITE_NO_LIFT: i32 = 130;
+/// Réserve vide en vol, la Cité va se poser : (joueur, x, y) de la place choisie, en sous-unités.
+pub const EV_CITE_FORCED_LAND: i32 = 131;
 /// Effets d'une dalle d'extension : points de vie (‰ des PV de base), réserve de masse ; hangars, défense, savoir.
 const DALLE_HP: i32 = 125;
 const DALLE_MASSE: i32 = 250;
@@ -751,12 +762,22 @@ pub fn toggle(w: &mut World, s: usize) {
     let Some(i) = cite_of(w, s) else { return };
     match w.cites[i].phase {
         PH_LANDED if held(w, s) => {
+            let o = w.units.owner[s];
+            let pl = &mut w.players[o as usize];
+            if pl.purse[ENERGIE as usize] < LIFT_E {
+                let (x, y) = (w.units.x[s], w.units.y[s]);
+                w.ev(EV_CITE_NO_LIFT, o as i32, x, y, LIFT_E);
+                return;
+            }
+            pl.purse[ENERGIE as usize] -= LIFT_E;
+            pl.consumed[ENERGIE as usize] += LIFT_E as u32;
             w.cites[i].phase = PH_LIFTING;
             w.cites[i].timer = LIFT_TICKS;
         }
         PH_LIFTING => {
             w.cites[i].phase = PH_LANDED;
             w.cites[i].timer = 0;
+            refund(w, w.units.owner[s], ENERGIE, LIFT_E);
         }
         PH_FLYING => {
             if base_spot(w, s).is_some() {
@@ -785,12 +806,49 @@ pub fn phase(w: &World, s: usize) -> u8 {
     cite_of(w, s).map_or(PH_LANDED, |i| w.cites[i].phase)
 }
 
-/// Vitesse de la Cité en vol : la moitié sans réserve d'énergie pour payer le vol.
-pub fn fly_speed(w: &World, s: usize, base: i32) -> i32 {
-    if w.players[w.units.owner[s] as usize].purse[ENERGIE as usize] < FLY_E {
-        base / 2
-    } else {
-        base
+/// Place libre la plus proche de la Cité `s` pour son aire de pose (coin, en cases), à FORCED_SEARCH cases au plus :
+/// anneaux carrés de plus en plus grands, dans un ordre fixe.
+fn nearest_spot(w: &World, s: usize) -> Option<(i32, i32)> {
+    let owner = w.units.owner[s];
+    let (cx, cy) = ((w.units.x[s] + TILE / 2) / TILE - BASE / 2, (w.units.y[s] + TILE / 2) / TILE - BASE / 2);
+    for r in 0..=FORCED_SEARCH {
+        for dy in -r..=r {
+            for dx in -r..=r {
+                if dx.abs().max(dy.abs()) == r && buildings::can_place(w, owner, B_CITE_DOCK, cx + dx, cy + dy, 0) {
+                    return Some((cx + dx, cy + dy));
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Réserve vide en vol : la Cité `s` (état `k`) se pose sur place s'il y a la place, sinon elle part vers la place libre
+/// la plus proche (sans ordre en cours : un ordre du joueur la mène ailleurs, et elle se pose où elle passe).
+fn forced_landing(w: &mut World, k: usize, s: usize) {
+    let o = w.units.owner[s];
+    if base_spot(w, s).is_some() {
+        crate::units::clear_orders(w, s);
+        crate::units::clear_goal(w, s);
+        w.cites[k].phase = PH_LANDING;
+        w.cites[k].timer = LAND_TICKS;
+        let (x, y) = (w.units.x[s], w.units.y[s]);
+        w.ev(EV_CITE_FORCED_LAND, o as i32, x, y, 0);
+        return;
+    }
+    if !w.units.cold[s].orders.is_empty() {
+        return;
+    }
+    match nearest_spot(w, s) {
+        Some((bx, by)) => {
+            let (x, y) = ((bx + BASE / 2) * TILE, (by + BASE / 2) * TILE);
+            w.units.cold[s].orders.push(Order::Move { x, y, gx: x, gy: y, attack: false, pace: 0, wait: 0 });
+            w.ev(EV_CITE_FORCED_LAND, o as i32, x, y, 0);
+        }
+        None => {
+            let (x, y) = (w.units.x[s], w.units.y[s]);
+            w.ev(EV_CITE_NO_LAND, o as i32, x, y, 0);
+        }
     }
 }
 
@@ -800,6 +858,7 @@ fn flight(w: &mut World, k: usize, s: usize) {
         PH_LIFTING => {
             if !held(w, s) {
                 w.cites[k].phase = PH_LANDED;
+                refund(w, w.units.owner[s], ENERGIE, LIFT_E);
                 return;
             }
             w.cites[k].timer = w.cites[k].timer.saturating_sub(1);
@@ -813,6 +872,9 @@ fn flight(w: &mut World, k: usize, s: usize) {
                 let n = pl.purse[ENERGIE as usize].min(FLY_E);
                 pl.purse[ENERGIE as usize] -= n;
                 pl.consumed[ENERGIE as usize] += n as u32;
+                if n < FLY_E {
+                    forced_landing(w, k, s);
+                }
             }
         }
         PH_LANDING => {

@@ -13,7 +13,7 @@
   import Cost from "./Cost.svelte";
   import Upgrades from "./Upgrades.svelte";
   import CitePanel from "./CitePanel.svelte";
-  import { queueLock, recallList } from "../game/cite.ts";
+  import { LIFT_E, queueLock, recallList } from "../game/cite.ts";
   import KitPanel from "./KitPanel.svelte";
   import Hulks from "./Hulks.svelte";
   import { hasKits, kitsOf } from "../game/kits.ts";
@@ -38,6 +38,7 @@
   import { SURPLUS_BUTTONS, SURPLUS_KEEPS, surplusKeepShown, surplusRule, surplusSame, surplusSummary } from "../game/surplus.ts";
   import { STANCES, STANCE_HOLD, stanceBuilding, stanceTitle, stanceUnit } from "../game/stances.ts";
   import { cargoGroups, rampButton } from "../game/soute.ts";
+  import { modeState } from "../render/unitMode.ts";
 
   const d = $derived(ui.data);
   const sb = $derived(ui.selBuilding);
@@ -84,9 +85,9 @@
   const citeTitle = $derived.by(() => {
     const e = ui.unitInfo?.cite?.flyE ?? 30;
     if (citePhase === 1) return `Décollage dans ${citeLeft} s, le sol tremble : « Déployer » de nouveau l'annule`;
-    if (citePhase === 2) return `Se poser (10 s) : elle redéploie ses hangars là où elle se trouve, s'il y a la place. En vol, elle coûte ${e} d'énergie par seconde`;
+    if (citePhase === 2) return `Se poser (10 s) : elle redéploie son aire de pose là où elle se trouve, s'il y a la place. En vol, elle coûte ${e} d'énergie par seconde. Quand la réserve ne paie plus le vol, elle se pose d'elle-même à la place libre la plus proche`;
     if (citePhase === 3) return `Atterrissage dans ${citeLeft} s : « Déployer » de nouveau la fait remonter`;
-    return `Décoller : le sol tremble 3 s, la Cité s'élève et s'envole et replie ses hangars (la fabrication en cours est remboursée). En vol, elle coûte ${e} d'énergie par seconde`;
+    return `Décoller : ${LIFT_E} d'énergie, payée tout de suite. Le sol tremble 3 s, puis la Cité s'envole et replie son aire de pose (la fabrication en cours est remboursée). En vol, elle coûte ${e} d'énergie par seconde. Quand la réserve ne paie plus le vol, elle se pose d'elle-même à la place libre la plus proche`;
   });
   // éclaireur au sol des Anciens (l_arpenteur) : pose une plateforme d'anneaux une fois la recherche faite
   const ringsSel = $derived(has("l_arpenteur") && !!d && hasTechUI(d.techs.findIndex((t) => t.key === "l_anneaux")));
@@ -1501,6 +1502,14 @@
       <div class="row">
         <span class="kicker">Rampe</span><span class="small" class:good={ui.ramps.open === ui.ramps.n}>{rb.state}</span>
         <button class="icon-btn" title={rb.title} onclick={() => client.rampSelected()}><Icon name="deploy" size={14} /> {rb.label} {#if keyOf("deploy")}<span class="key">{keyOf("deploy")}</span>{/if}</button>
+      </div>
+    {/if}
+    {#if (ui.modes.fly > 0 || ui.modes.skim > 0) && ui.me >= 0}
+      <!-- Anciens : voler ou raser le sol ; les deux boutons quand la sélection mêle les deux modes (sim legataires/modes.rs) -->
+      <div class="row">
+        <span class="kicker">Vol</span><span class="small">{modeState(ui.modes.fly, ui.modes.skim)}</span>
+        {#if ui.modes.skim > 0}<button class="icon-btn" title="Voler : les unités s'élèvent. Elles passent au-dessus du relief, des bâtiments et de l'eau, et seules les armes antiaériennes et les avions les touchent" onclick={() => client.unitModeSelected(true)}><Icon name="jump" size={14} /> Voler</button>{/if}
+        {#if ui.modes.fly > 0}<button class="icon-btn" title="Raser le sol : les vaisseaux descendent au ras du sol et de l'eau, et les unités au sol se reposent. Elles contournent le relief et les bâtiments, et les armes au sol les touchent. Refusé là où rien ne peut se poser" onclick={() => client.unitModeSelected(false)}><Icon name="deploy" size={14} /> Raser le sol</button>{/if}
       </div>
     {/if}
     {#if ui.groupMods && total > 1}<Upgrades mi={ui.groupMods.info} refs={ui.groupMods.refs} />{/if}

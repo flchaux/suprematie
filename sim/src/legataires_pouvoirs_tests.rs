@@ -50,6 +50,7 @@ fn enemy_at(w: &mut World, d: i32) -> usize {
 fn land_on_lake(w: &mut World) -> usize {
     let c = cite(w);
     let id = w.unit_id(c) as i32;
+    w.players[0].purse[ENERGIE as usize] += LIFT_E + 1000;
     order(w, 0, crate::orders::O_DEPLOY, &[1, id]);
     steps(w, LIFT_TICKS as u32 + 2);
     assert_eq!(phase(w, c), PH_FLYING);

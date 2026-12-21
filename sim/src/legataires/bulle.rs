@@ -30,7 +30,7 @@ pub fn fed(c: &Cite) -> bool {
 
 /// Vitesse de l'unité `s` sous un champ de stase ennemi (`base` : sa vitesse sans lui).
 pub fn stasis(w: &World, s: usize, base: i32) -> i32 {
-    if udef(w.units.kind[s]).layer != Layer::Land {
+    if crate::units::layer_of(&w.units, s) != Layer::Land {
         return base;
     }
     let team = w.team_of(w.units.owner[s]);

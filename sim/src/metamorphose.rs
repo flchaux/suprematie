@@ -137,7 +137,7 @@ pub fn check(w: &World, s: usize) -> Result<u16, i32> {
     }
     // un volant (la raie) se pose pour son cocon : il faut sous lui une case où une unité au sol tient (ni eau, ni
     // falaise, ni bâtiment)
-    if udef(w.units.kind[s]).layer == Layer::Air && !w.map.passable(w.units.x[s] / TILE, w.units.y[s] / TILE, crate::units::pass_mask(Layer::Land)) {
+    if crate::units::layer_of(&w.units, s) == Layer::Air && !w.map.passable(w.units.x[s] / TILE, w.units.y[s] / TILE, crate::units::pass_mask(Layer::Land)) {
         return Err(R_SOIL);
     }
     Ok(to)

@@ -288,7 +288,11 @@ fn the_repair_crystals_heal_the_landed_cite() {
 }
 
 /// Ordre « Déployer » sur la Cité du joueur 0.
+/// Ordre « Déployer » sur la Cité. Posée, elle reçoit d'abord de quoi payer le décollage et quelques secondes de vol.
 fn deploy(w: &mut World, cite: usize) {
+    if phase(w, cite) == PH_LANDED {
+        w.players[0].purse[ENERGIE as usize] += LIFT_E + 1000;
+    }
     let id = w.unit_id(cite) as i32;
     order(w, 0, crate::orders::O_DEPLOY, &[1, id]);
 }
@@ -341,7 +345,7 @@ fn a_second_order_cancels_the_take_off() {
 }
 
 #[test]
-fn flying_costs_energy_and_an_empty_reserve_halves_the_speed() {
+fn flying_costs_energy_every_second_but_not_once_landed() {
     let mut w = game();
     let cite = units_of(&w, 0, U_CITE)[0];
     deploy(&mut w, cite);
@@ -352,15 +356,70 @@ fn flying_costs_energy_and_an_empty_reserve_halves_the_speed() {
     // 10 s de vol : le cœur donne 20 E/s, le vol en coûte FLY_E
     let e = w.players[0].purse[ENERGIE as usize];
     assert_eq!(e, 1000 - 10 * (FLY_E - CORE_E), "{e}");
-    let full = crate::ameliorations::speed(&w, cite);
-    w.players[0].purse[ENERGIE as usize] = 0;
-    assert_eq!(crate::ameliorations::speed(&w, cite), full / 2, "réserve vide : demi-vitesse");
     // posée, elle ne paie plus rien
     deploy(&mut w, cite);
     steps(&mut w, LAND_TICKS as u32 + 1);
     w.players[0].purse[ENERGIE as usize] = 1000;
     steps(&mut w, 200);
     assert_eq!(w.players[0].purse[ENERGIE as usize], 1000 + 10 * CORE_E);
+}
+
+/// Le décollage coûte LIFT_E, payé à l'ordre : refusé sans réserve, rendu s'il est annulé.
+#[test]
+fn the_take_off_costs_energy_and_is_refused_without_it() {
+    let mut w = game();
+    let cite = units_of(&w, 0, U_CITE)[0];
+    let id = w.unit_id(cite) as i32;
+    w.players[0].purse[ENERGIE as usize] = LIFT_E - 1;
+    order(&mut w, 0, crate::orders::O_DEPLOY, &[1, id]);
+    assert_eq!(phase(&w, cite), PH_LANDED, "pas assez d'énergie : elle reste posée");
+    assert!(w.events.chunks(5).any(|e| e[0] == EV_CITE_NO_LIFT), "le joueur est prévenu");
+    w.players[0].purse[ENERGIE as usize] = LIFT_E + 100;
+    order(&mut w, 0, crate::orders::O_DEPLOY, &[1, id]);
+    assert_eq!(phase(&w, cite), PH_LIFTING);
+    let paid = w.players[0].purse[ENERGIE as usize];
+    assert!(paid <= 100 + CORE_E, "décollage payé : {paid}");
+    order(&mut w, 0, crate::orders::O_DEPLOY, &[1, id]);
+    assert_eq!(phase(&w, cite), PH_LANDED);
+    assert!(w.players[0].purse[ENERGIE as usize] >= paid + LIFT_E, "annulé : rendu");
+}
+
+/// Réserve vide en vol : la Cité va d'elle-même à la place libre la plus proche et s'y pose.
+#[test]
+fn an_empty_reserve_lands_the_cite_at_the_nearest_free_place() {
+    let mut w = game();
+    let cite = units_of(&w, 0, U_CITE)[0];
+    deploy(&mut w, cite);
+    steps(&mut w, LIFT_TICKS as u32 + 1);
+    assert_eq!(phase(&w, cite), PH_FLYING);
+    // murs ennemis tous les 5 cases sous elle : aucune aire de 6 × 6 cases libre à moins de 12 cases
+    let (cx, cy) = (w.units.x[cite] / TILE, w.units.y[cite] / TILE);
+    w.players[1].set_tech(BUILDINGS[B_WALL as usize].tech);
+    for y in (cy - 14..=cy + 14).step_by(5) {
+        for x in (cx - 14..=cx + 14).step_by(5) {
+            crate::buildings::place_building(&mut w, 1, B_WALL, x, y, 0);
+        }
+    }
+    w.players[0].purse[ENERGIE as usize] = 0;
+    let mut told = false;
+    for _ in 0..21 {
+        w.step(&[]);
+        told |= w.events.chunks(5).any(|e| e[0] == EV_CITE_FORCED_LAND);
+    }
+    assert_eq!(phase(&w, cite), PH_FLYING, "pas de place sous elle");
+    assert!(told, "le joueur est prévenu");
+    assert!(!w.units.cold[cite].orders.is_empty(), "elle part vers une place libre");
+    for _ in 0..3000 {
+        w.step(&[]);
+        if phase(&w, cite) == PH_LANDED {
+            break;
+        }
+    }
+    assert_eq!(phase(&w, cite), PH_LANDED, "elle s'est posée");
+    assert_eq!(w.units.kind[cite], U_CITE);
+    assert_eq!(docks(&w).len(), 1);
+    let d = crate::fixed::dist(w.units.x[cite], w.units.y[cite], cx * TILE, cy * TILE) / TILE;
+    assert!((8..=30).contains(&d), "au plus près, hors des murs : {d} cases");
 }
 
 #[test]

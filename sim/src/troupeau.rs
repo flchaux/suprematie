@@ -209,7 +209,7 @@ pub fn reel(w: &mut World, src: u32, target: u32) {
     let light = t.filter(|&t| {
         let k = w.units.kind[t];
         let td = udef(k);
-        matches!(td.layer, Layer::Land | Layer::Hover) && td.tier <= HEAVY_TIER && td.radius <= HEAVY_RADIUS && !td.commander && !is_ark_part(k) && !crate::ponte::is_egg(k) && !crate::metamorphose::is_chrysalis(k) && w.units.cold[t].pack == 0
+        matches!(crate::units::layer_of(&w.units, t), Layer::Land | Layer::Hover) && td.tier <= HEAVY_TIER && td.radius <= HEAVY_RADIUS && !td.commander && !is_ark_part(k) && !crate::ponte::is_egg(k) && !crate::metamorphose::is_chrysalis(k) && w.units.cold[t].pack == 0
     });
     let (m, gx, gy) = match light {
         Some(t) => {
@@ -221,7 +221,7 @@ pub fn reel(w: &mut World, src: u32, target: u32) {
     let (mx, my) = (w.units.x[m], w.units.y[m]);
     let nx = mx + ((gx - mx) as i64 * REEL_STEP as i64 / d as i64) as i32;
     let ny = my + ((gy - my) as i64 * REEL_STEP as i64 / d as i64) as i32;
-    if w.map.inside(nx / TILE, ny / TILE) && w.map.passable(nx / TILE, ny / TILE, crate::units::pass_mask(udef(w.units.kind[m]).layer)) {
+    if w.map.inside(nx / TILE, ny / TILE) && w.map.passable(nx / TILE, ny / TILE, crate::units::pass_mask(crate::units::layer_of(&w.units, m))) {
         w.units.x[m] = nx;
         w.units.y[m] = ny;
     }
@@ -276,7 +276,7 @@ pub fn stomp(w: &mut World, s: usize, dmg: i32) {
     w.grid.fine.query(x, y, r, |o| {
         if units.alive[o] && units.cold[o].carried_by == NONE {
             let od = udef(units.kind[o]);
-            if matches!(od.layer, Layer::Land | Layer::Hover) && od.radius < 300 && dist2(x, y, units.x[o], units.y[o]) < (r as i64 * r as i64) {
+            if matches!(crate::units::layer_of(units, o), Layer::Land | Layer::Hover) && od.radius < 300 && dist2(x, y, units.x[o], units.y[o]) < (r as i64 * r as i64) {
                 hits.push(o);
             }
         }

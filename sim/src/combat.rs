@@ -13,7 +13,7 @@ pub const SPECIAL_BEAM: u8 = 3;
 #[inline]
 pub(crate) fn layer_mask(w: &World, s: usize) -> u8 {
     let d = udef(w.units.kind[s]);
-    match d.layer {
+    match crate::units::layer_of(&w.units, s) {
         Layer::Land => M_LAND,
         Layer::Hover => {
             let (x, y) = (w.units.x[s] / TILE, w.units.y[s] / TILE);
@@ -35,12 +35,12 @@ pub(crate) fn layer_mask(w: &World, s: usize) -> u8 {
 /// Tir qui passe au-dessus des boucliers : arme antiaérienne seule, ou cible en vol (un bouclier
 /// protège ce qui est au sol et sur l'eau, pas le ciel).
 fn passes_over_shields(w: &World, t: u32, wd: &WeaponDef) -> bool {
-    wd.mask == M_AIR || w.unit(t).is_some_and(|s| udef(w.units.kind[s]).layer == Layer::Air)
+    wd.mask == M_AIR || w.unit(t).is_some_and(|s| crate::units::layer_of(&w.units, s) == Layer::Air)
 }
 
 /// Tir venu du ciel (avion, bombe) : il heurte un bouclier même s'il part d'au-dessus de la bulle.
 fn from_air(w: &World, src: u32, wd: &WeaponDef) -> bool {
-    wd.proj == Proj::Bomb || w.unit(src).is_some_and(|s| udef(w.units.kind[s]).layer == Layer::Air)
+    wd.proj == Proj::Bomb || w.unit(src).is_some_and(|s| crate::units::layer_of(&w.units, s) == Layer::Air)
 }
 
 /// Tir direct (balle, plasma, trait, rail, rayon instantané) : un mur ennemi sur sa trajectoire l'arrête.
@@ -48,8 +48,8 @@ fn from_air(w: &World, src: u32, wd: &WeaponDef) -> bool {
 fn wall_blocks(w: &World, src: u32, t: u32, wd: &WeaponDef) -> bool {
     direct_fire(wd)
         && wd.mask != M_AIR
-        && !w.unit(src).is_some_and(|s| udef(w.units.kind[s]).layer == Layer::Air)
-        && !w.unit(t).is_some_and(|s| udef(w.units.kind[s]).layer == Layer::Air)
+        && !w.unit(src).is_some_and(|s| crate::units::layer_of(&w.units, s) == Layer::Air)
+        && !w.unit(t).is_some_and(|s| crate::units::layer_of(&w.units, s) == Layer::Air)
 }
 
 /// Arme à tir direct (balle, plasma, ions, trait, rail, rayon instantané) : celles qu'un mur arrête.
@@ -374,7 +374,7 @@ pub fn shot_height(w: &World, r: u32) -> i16 {
     if r & GROUND_TARGET != 0 {
         return 0;
     }
-    w.unit(r).map_or(0, |s| unit_height(w.units.kind[s]))
+    w.unit(r).map_or(0, |s| if w.units.cold[s].flip { crate::legataires::modes::height(w, s).clamp(0, i16::MAX as i32) as i16 } else { unit_height(w.units.kind[s]) })
 }
 
 /// Altitude d'un type d'unité au-dessus de la surface (1/256 de case), comme le client la dessine : avions et
@@ -1173,7 +1173,7 @@ pub fn area_damage_with(w: &mut World, x: i32, y: i32, r: i32, dmg: i32, owner: 
             if !all && calm != 0 && players.get(calm as usize - 1).is_some_and(|p| p.team == team) {
                 return;
             }
-            let air = udef(units.kind[o]).layer == Layer::Air;
+            let air = crate::units::layer_of(units, o) == Layer::Air;
             if air && mask & M_AIR == 0 && !all {
                 return;
             }
@@ -1570,7 +1570,8 @@ fn kill_unit(w: &mut World, s: usize) {
     }
     // une bête de la faune ne laisse pas d'épave, un organisme de la Souche non plus
     // (unité de combat ou chariot des Transhumants : épave récupérable, que le mécano ramène, voir mecano.rs)
-    if (def.layer != Layer::Air || def.tier == 6) && w.team_of(owner) != crate::nature::NATURE_TEAM && !def.bio && !swallowed && !crate::mine::is_mine(kind) && !crate::mecano::drop_hulk(w, s, (def.radius / TILE + 1) as u8) {
+    let layer = crate::units::layer_of(&w.units, s);
+    if (layer != Layer::Air || def.tier == 6) && w.team_of(owner) != crate::nature::NATURE_TEAM && !def.bio && !swallowed && !crate::mine::is_mine(kind) && !crate::mecano::drop_hulk(w, s, (def.radius / TILE + 1) as u8) {
         let rot = w.units.facing[s];
         w.spawn_wreck(x, y, def.cost, (def.radius / TILE + 1) as u8, kind + 1, rot);
     }
@@ -1578,7 +1579,7 @@ fn kill_unit(w: &mut World, s: usize) {
     // vessie qui éclate, sang acide
     crate::essaim::on_death(w, kind, owner, x, y);
     // cadavre tombé sur le terreau de la Souche : digéré
-    if def.layer != Layer::Air {
+    if layer != Layer::Air {
         crate::souche::digest(w, x, y, owner, def.tier);
     }
     if def.commander {

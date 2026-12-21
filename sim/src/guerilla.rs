@@ -260,7 +260,7 @@ pub fn auto_smoke(w: &mut World, s: usize) {
 /// L'unité `s` est-elle dans un nuage de fumigènes (au sol ou sur l'eau ; un avion passe au-dessus) ?
 #[inline]
 pub fn in_smoke(w: &World, s: usize) -> bool {
-    if w.smokes.is_empty() || w.units.cold[s].carried_by != NONE || udef(w.units.kind[s]).layer == Layer::Air {
+    if w.smokes.is_empty() || w.units.cold[s].carried_by != NONE || crate::units::layer_of(&w.units, s) == Layer::Air {
         return false;
     }
     let (x, y) = (w.units.x[s], w.units.y[s]);

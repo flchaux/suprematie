@@ -106,6 +106,7 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
   const fx = sc.entities?.effects; // absent en mode sans rendu
   // événements des ticks joués sans image (rattrapage, vitesse accélérée), puis ceux de l'image
   const nExtra = extra ? (extra.length / 5) | 0 : 0;
+  let noSkimShown = false;
   for (let i = 0, o = 0, n = nExtra + f.nEvents; i < n; i++, o += 5) {
     if (i === nExtra) o = f.eventOff;
     const src: ArrayLike<number> = i < nExtra ? extra! : b;
@@ -259,6 +260,23 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
       case EV.CITE_NO_LAND:
         if (a === ui.me) {
           pushMessage("Cité : pas la place de se poser ici (6 × 6 cases libres sous elle). Elle reste en vol", "alert");
+          sfx.error();
+        }
+        break;
+      case EV.CITE_NO_LIFT:
+        if (a === ui.me) {
+          pushMessage(`Cité : décoller demande ${e} d'énergie. Elle reste posée`, "alert");
+          sfx.error();
+        }
+        break;
+      case EV.CITE_FORCED_LAND:
+        if (a === ui.me) pushMessage("Cité : la réserve d'énergie ne paie plus le vol. Elle va se poser à la place libre la plus proche", "alert", { x: c / TILE, z: d / TILE });
+        break;
+      case EV.L_NO_SKIM:
+        // [joueur, unité, x, y] : un vaisseau n'a pas pu descendre (un seul message par image, même pour un groupe)
+        if (a === ui.me && !noSkimShown) {
+          noSkimShown = true;
+          pushMessage("Raser le sol : impossible ici (relief, bâtiment ou autre obstacle). L'unité reste en vol", "alert", { x: d / TILE, z: e / TILE });
           sfx.error();
         }
         break;

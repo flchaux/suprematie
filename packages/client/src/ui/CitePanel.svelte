@@ -41,7 +41,7 @@
 {:else if divePhase(ct)}
   <div class="status {ct.phase === 5 ? 'warn' : 'good'}"><span class="led"></span>{divePhase(ct)}</div>
 {:else if ct.phase === 2}
-  <div class="status {ct.energie >= ct.flyE ? 'good' : 'warn'}"><span class="led"></span>{ct.energie >= ct.flyE ? `En vol : ${ct.flyE} énergie par seconde, hangars repliés` : "En vol, réserve d'énergie vide : elle va deux fois moins vite"}</div>
+  <div class="status {ct.energie >= ct.flyE ? 'good' : 'warn'}"><span class="led"></span>{ct.energie >= ct.flyE ? `En vol : ${ct.flyE} énergie par seconde, aire de pose repliée` : "Réserve d'énergie vide : la Cité va se poser à la place libre la plus proche"}</div>
 {/if}
 {#if mine}
   <div class="cite">

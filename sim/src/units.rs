@@ -135,10 +135,22 @@ pub fn crosses_lava(w: &World, s: usize) -> bool {
     }
 }
 
+/// Couche de l'unité `s` : celle de son type, ou celle de l'autre mode pour une unité des Anciens qui vole au lieu de
+/// rouler, ou rase le sol au lieu de voler (legataires/modes.rs).
+#[inline]
+pub fn layer_of(units: &Units, s: usize) -> Layer {
+    let d = udef(units.kind[s]);
+    if d.race == RACE_LEGAT && units.cold[s].flip {
+        crate::legataires::modes::other(d.layer)
+    } else {
+        d.layer
+    }
+}
+
 /// Masque de passabilité de l'unité `s` : celui de sa couche, plus la lave pour un glisseur qui la traverse.
 #[inline]
 pub fn unit_mask(w: &World, s: usize) -> u8 {
-    let m = pass_mask(udef(w.units.kind[s]).layer);
+    let m = pass_mask(crate::units::layer_of(&w.units, s));
     if m == P_HOVER && !w.map.lava.is_empty() && crosses_lava(w, s) {
         crate::map::P_LAVA_HOVER
     } else {
@@ -150,7 +162,7 @@ pub fn unit_mask(w: &World, s: usize) -> u8 {
 /// la traverse, sur une carte qui en a (sinon, la lave n'existe pas : la classe des glisseurs suffit).
 #[inline]
 pub fn unit_class(w: &World, s: usize) -> Option<u8> {
-    let c = move_class(udef(w.units.kind[s]).layer);
+    let c = move_class(crate::units::layer_of(&w.units, s));
     if c == Some(1) && w.nav.classes > flow::LAVA_CLASS && crosses_lava(w, s) {
         Some(flow::LAVA_CLASS as u8)
     } else {
@@ -301,7 +313,7 @@ fn anticipate(w: &World, s: usize, heading: u16, speed: i32, tx: i32, ty: i32) -
         }
         let ok = units.kind[o];
         let od = udef(ok);
-        if od.layer == Layer::Air || crate::essaim::underground(w, o) || crate::mine::is_mine(ok) {
+        if layer_of(units, o) == Layer::Air || crate::essaim::underground(w, o) || crate::mine::is_mine(ok) {
             return;
         }
         let ro = crate::ameliorations::radius(units, o);
@@ -507,7 +519,7 @@ pub fn steer_paced(w: &mut World, s: usize, tx: i32, ty: i32, gx: i32, gy: i32, 
 }
 
 fn try_move(w: &mut World, s: usize, vx: i32, vy: i32) {
-    let layer = udef(w.units.kind[s]).layer;
+    let layer = crate::units::layer_of(&w.units, s);
     let (x, y) = (w.units.x[s], w.units.y[s]);
     let mx = w.map.w * TILE - 1;
     let my = w.map.h * TILE - 1;
@@ -772,7 +784,7 @@ pub fn update_units(w: &mut World) {
             continue;
         }
         let def = udef(k);
-        let air = def.layer == Layer::Air;
+        let air = layer_of(&w.units, s) == Layer::Air;
         let (x, y, r) = (w.units.x[s], w.units.y[s], crate::ameliorations::radius(&w.units, s));
         let moving = !w.units.cold[s].orders.is_empty();
         let march = marching(&w.units, s);
@@ -792,7 +804,7 @@ pub fn update_units(w: &mut World) {
                 return;
             }
             let od = udef(units.kind[o]);
-            if (od.layer == Layer::Air) != air {
+            if (layer_of(units, o) == Layer::Air) != air {
                 return;
             }
             let ro = if units.kind[o] == U_ARK { crate::ameliorations::ark_radius(units.cold[o].mods) } else { od.radius };
@@ -842,7 +854,7 @@ pub fn update_units(w: &mut World) {
             let mut extra: Vec<(usize, i32, i32)> = Vec::new();
             w.grid.fine.query(x, y, r + 320, |o| {
                 let od = udef(units.kind[o]);
-                if o == s || (od.layer == Layer::Air) != air || od.radius > 500 || strides_over(st, r, od.strides, crate::ameliorations::radius(units, o)) {
+                if o == s || (layer_of(units, o) == Layer::Air) != air || od.radius > 500 || strides_over(st, r, od.strides, crate::ameliorations::radius(units, o)) {
                     return;
                 }
                 let rr = r + od.radius;
@@ -1025,7 +1037,7 @@ pub fn update_units(w: &mut World) {
             try_move(w, s, dx, dy);
         }
         // sortir d'une case bloquée (bâtiment posé dessus)
-        if def.layer != Layer::Air {
+        if layer_of(&w.units, s) != Layer::Air {
             let m = unit_mask(w, s);
             let (x, y) = (w.units.x[s], w.units.y[s]);
             if !w.map.passable(x / TILE, y / TILE, m) && !(m != P_NAVAL && buildings::gate_lets(w, x / TILE, y / TILE, w.team_of(w.units.owner[s]))) {
@@ -1886,7 +1898,7 @@ pub fn unload_all(w: &mut World, carrier: usize) {
     let (mx, my) = (w.map.w * TILE - 1, w.map.h * TILE - 1);
     for (i, id) in cargo.into_iter().enumerate() {
         if let Some(t) = w.unit(id) {
-            let m = pass_mask(udef(w.units.kind[t]).layer);
+            let m = pass_mask(crate::units::layer_of(&w.units, t));
             // recul derrière la porte, écart sur le côté
             let r = back + TILE as i64 * (1 + i as i64 / 4);
             let l = TILE as i64 * (2 * (i as i64 % 4) - 3) / 2;
@@ -1936,7 +1948,7 @@ fn gate_check(w: &mut World, s: usize) {
     // l'unité ressort de l'horizon de la porte d'arrivée, puis s'en écarte de quelques cases vers l'avant
     let (tx, ty) = w.buildings[t].center();
     let (fdx, fdy) = crate::belts::DIRS[(w.buildings[t].dir & 3) as usize];
-    let m = pass_mask(udef(w.units.kind[s]).layer);
+    let m = pass_mask(crate::units::layer_of(&w.units, s));
     let (ox, oy) = (tx + fdx * TILE / 2, ty + fdy * TILE / 2);
     let out = if burrow { 3 } else { 5 };
     let (gx, gy) = buildings::free_spot_near(w, tx + fdx * out * TILE, ty + fdy * out * TILE, m);
@@ -1968,8 +1980,7 @@ fn carrier_repair(w: &mut World, s: usize) {
     });
     near.sort_unstable();
     for o in near {
-        let d = udef(w.units.kind[o]);
-        if d.layer == Layer::Air && w.units.cold[o].carried_by == NONE {
+        if layer_of(&w.units, o) == Layer::Air && w.units.cold[o].carried_by == NONE {
             let max = w.max_hp(o);
             w.units.hp[o] = (w.units.hp[o] + (max / 100).max(1)).min(max);
         }

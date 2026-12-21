@@ -137,6 +137,13 @@ export const EV = {
   ARTEFACT: 128,
   /** Anciens : décharge de la Cité [joueur, x, y, dégâts] (sim/src/legataires/pouvoirs.rs) */
   CITE_DISCHARGE: 129,
+  /** [joueur, x, y, énergie demandée] : décollage de la Cité refusé faute d'énergie (sim legataires.rs) */
+  CITE_NO_LIFT: 130,
+  /** [joueur, x, y] : réserve vide en vol, la Cité va se poser à cette place (sim legataires.rs) */
+  CITE_FORCED_LAND: 131,
+  /** Anciens : un vaisseau n'a pas pu descendre raser le sol (case occupée ou infranchissable) : (joueur, unité, x, y ;
+   * sim/src/legataires/modes.rs) */
+  L_NO_SKIM: 132,
   /** mine IEM qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine) */
   EMP: 112,
   /** mine à charge creuse qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine) ; l'explosion

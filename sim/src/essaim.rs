@@ -456,7 +456,7 @@ pub fn speed(w: &World, s: usize, speed: i32) -> i32 {
         return speed;
     }
     let d = udef(w.units.kind[s]);
-    if !matches!(d.layer, Layer::Land | Layer::Hover) {
+    if !matches!(crate::units::layer_of(&w.units, s), Layer::Land | Layer::Hover) {
         return speed;
     }
     let (tx, ty) = (w.units.x[s] / TILE, w.units.y[s] / TILE);

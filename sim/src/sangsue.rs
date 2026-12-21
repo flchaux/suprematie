@@ -70,8 +70,7 @@ pub fn prey_ok(w: &World, owner: u8, target: u32) -> bool {
         return bb.complete() && hostile(w, owner, bb.owner) && (power_prey(bb) || building_shield_max(bb) > 0);
     }
     if let Some(t) = w.unit(target) {
-        let d = udef(w.units.kind[t]);
-        return w.units.cold[t].carried_by == NONE && matches!(d.layer, Layer::Land | Layer::Hover) && hostile(w, owner, w.units.owner[t]) && unit_shield_max(w, t) > 0;
+        return w.units.cold[t].carried_by == NONE && matches!(crate::units::layer_of(&w.units, t), Layer::Land | Layer::Hover) && hostile(w, owner, w.units.owner[t]) && unit_shield_max(w, t) > 0;
     }
     false
 }

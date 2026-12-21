@@ -22,6 +22,7 @@ import { stanceRefs } from "./clientOrders.ts";
 import { stanceMask } from "./stances.ts";
 import { hasRamp } from "./soute.ts";
 import { subStillValid } from "./subSelect.ts";
+import { hasModes, modeFlies } from "../render/unitMode.ts";
 
 /** Tick de la dernière demande des artefacts des Anciens. */
 let artefactsTick = -100;
@@ -154,6 +155,9 @@ export function updateUi(c: GameClient): void {
   let ramps = 0;
   let rampsDown = 0;
   let rampsOpen = 0;
+  // unités des Anciens du joueur dans la sélection : combien volent, combien rasent le sol (boutons de mode)
+  let modeFly = 0;
+  let modeSkim = 0;
   c.selOwn.clear();
   for (let i = 0, o = f.unitOff; i < f.nUnits; i++, o += UNIT_WORDS) {
     const id = f.buf[o] >>> 0;
@@ -176,6 +180,10 @@ export function updateUi(c: GameClient): void {
       ramps++;
       if (open) rampsOpen++;
       if (open || ((f.buf[o + 1] >>> 29) & 1) === 1) rampsDown++;
+    }
+    if (own === ui.me && hasModes(c.data!.units[k])) {
+      if (modeFlies(c.data!.units[k], f.buf[o + 1] < 0)) modeFly++;
+      else modeSkim++;
     }
     const lv = (f.buf[o + 1] >>> 24) & 7;
     lvls.set(k, Math.max(lvls.get(k) ?? 0, lv));
@@ -229,6 +237,7 @@ export function updateUi(c: GameClient): void {
   for (const id of lost) c.selected.delete(id);
   ui.selUnits = [...groups.entries()].map(([kind, ids]) => ({ kind, count: ids.length, ids, lvl: lvls.get(kind) ?? 0, hp: hps.get(kind) ?? 0, lvls: reps.get(kind) ?? [] })).sort((a, b) => a.kind - b.kind);
   if (ui.ramps.n !== ramps || ui.ramps.down !== rampsDown || ui.ramps.open !== rampsOpen) ui.ramps = { n: ramps, down: rampsDown, open: rampsOpen };
+  if (ui.modes.fly !== modeFly || ui.modes.skim !== modeSkim) ui.modes = { fly: modeFly, skim: modeSkim };
   ui.selBuilding = selB;
   ui.selBuildings = selBs;
   // unités d'un autre joueur (sans aucune des nôtres) : fiche de statistiques seulement

@@ -377,7 +377,7 @@ fn biteable_unit(w: &World, o: usize) -> bool {
     if !w.units.alive[o] || w.units.cold[o].carried_by != NONE || w.units.hp[o] <= 0 {
         return false;
     }
-    match udef(w.units.kind[o]).layer {
+    match crate::units::layer_of(&w.units, o) {
         Layer::Land => true,
         Layer::Hover => {
             let (tx, ty) = (w.units.x[o] / TILE, w.units.y[o] / TILE);
@@ -732,7 +732,7 @@ fn update_ruins(w: &mut World) {
                 continue;
             }
             let p = w.units.owner[o];
-            if w.team_of(p) == NATURE_TEAM || !matches!(udef(w.units.kind[o]).layer, Layer::Land | Layer::Hover) {
+            if w.team_of(p) == NATURE_TEAM || !matches!(crate::units::layer_of(&w.units, o), Layer::Land | Layer::Hover) {
                 continue;
             }
             match who {

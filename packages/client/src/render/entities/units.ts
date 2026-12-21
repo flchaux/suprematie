@@ -23,6 +23,7 @@ import type { Entities } from "../entities.ts";
 import { scanShots, unitGunAim, vehicleBody, vehiclePivot } from "./vehicles.ts";
 import { approach, hoverBob } from "../vehicleAnim.ts";
 import { CITE_SINK, citeLift, citeTremor, liftStep, sinkStep } from "../citeAnim.ts";
+import { hasModes, modeAltitude, modeLayer, modeStep } from "../unitMode.ts";
 import { ANG, ORDER_TAME, TAME_SHOW, TILE, UP, ZAXIS, tmpC, tmpM, tmpM2, tmpM3, tmpQ, tmpQ2, tmpQ3, tmpS, tmpV, tmpV2, type FrameCtx } from "./common.ts";
 
 /** code de l'ordre de récolte du commandant (Order::Harvest), dans le mot aux des unités */
@@ -104,12 +105,25 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     const radar = enemy && !visible && seen(x, z, 2) && e.data.units[kind].layer !== Layer.Sub;
     if (!visible && !radar) continue;
     const def = e.data.units[kind];
-    const y = e.unitHeight(kind, x, z);
+    let y = e.unitHeight(kind, x, z);
+    // unité des Anciens qui vole ou rase le sol (bit 31 : l'autre mode que son type ; render/unitMode.ts) : elle
+    // monte ou descend vers l'altitude de son mode
+    const modes = hasModes(def);
+    const flip = modes && buf[o + 1] < 0;
+    let modeH = 0;
+    if (modes) {
+      const g = groundHeight(e.map, x, z);
+      const surface = def.layer === Layer.Air || flip ? Math.max(g, e.map.waterLevel * HSCALE) : g;
+      const was = e.anim.get(id);
+      const target = modeAltitude(def, flip);
+      modeH = was && was.kind === kind && was.mode !== undefined ? modeStep(was.mode, target, dt) : target;
+      y = surface + modeH;
+    }
     const inView = x > vx0 - 4 && x < vx1 + 4 && z > vz0 - 4 && z < vz1 + 4;
     e.screen.push({ id, kind, owner, x, y, z, face: (buf[o + 6] & 0xffff) * ANG, visible, drawn: strategic || inView });
     const col = e.teamColors[cslot(owner)];
     if (strategic || radar) {
-      const layer = def.layer;
+      const layer = modes ? modeLayer(def, flip) : def.layer;
       const ic = e.icons[layer === Layer.Air ? 1 : layer === Layer.Naval || layer === Layer.Sub ? 2 : 0];
       if (ic.count < 12000) {
         const s = iconScale * (def.tier === 6 ? 2.2 : def.key === "commander" ? 1.8 : def.buildPower > 0 ? 0.8 : 1) * (radar ? 0.8 : 1);
@@ -170,12 +184,13 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     st.lx = x;
     st.lz = z;
     st.seen = e.animFrame;
+    if (modes) st.mode = modeH;
     const emerge = st.warp !== undefined ? Math.min(1, (now - st.warp) / 350) : 1;
     const per = Math.hypot(buf[o + 2] - buf[o + 4], buf[o + 3] - buf[o + 5]) / TILE; // cases par tick
     const vmax = Math.max(0.1, def.speed / 10); // cases par seconde
     const walk = Math.min(1, (per * 20) / vmax);
     // en vol, ou flottant sur l'eau : flottement qui vient avec l'allure lissée (immobile à l'arrêt)
-    if (def.layer === Layer.Air || (def.layer === Layer.Hover && (def.altitude > 0 || y < e.map.waterLevel * HSCALE))) {
+    if (def.layer === Layer.Air || (def.layer === Layer.Hover && (def.altitude > 0 || y < e.map.waterLevel * HSCALE)) || (modes && modeH > 0)) {
       st.fly = approach(st.fly ?? 0, walk, dt, 1.2);
       bob = hoverBob(simT, id, st.fly);
     }

@@ -111,6 +111,8 @@ pub const O_ARK_ANCHOR: i32 = 95;
 pub const O_CITE: i32 = 96;
 /// Anciens : rappel de vaisseaux auprès de la Cité : [n, unités…] (legataires::flotte::recall).
 pub const O_L_RECALL: i32 = 97;
+/// Anciens : mode des unités : [1 voler ou 0 raser le sol, n, unités…] (legataires::modes::set).
+pub const O_L_MODE: i32 = 98;
 /// Déplacer des constructions prévues (fantômes, pas encore commencées) : [dx, dy (cases), n, puis n fois type, x,
 /// y (cases), direction (octet de pose)] (voir plans::move_plans ; un plan dont la nouvelle place n'est pas
 /// posable reste où il est).
@@ -717,7 +719,7 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
         O_LOAD => {
             let carrier = c.next();
             let Some(cs) = own_unit(w, p, carrier) else { return };
-            let air = udef(w.units.kind[cs]).layer == Layer::Air;
+            let air = crate::units::layer_of(&w.units, cs) == Layer::Air;
             let cid = w.unit_id(cs);
             let list = units_list(&mut c);
             if air {
@@ -1071,6 +1073,14 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             for id in units_list(&mut c) {
                 if let Some(s) = own_unit(w, p, id) {
                     crate::legataires::flotte::recall(w, s);
+                }
+            }
+        }
+        O_L_MODE => {
+            let fly = c.next() == 1;
+            for id in units_list(&mut c) {
+                if let Some(s) = own_unit(w, p, id) {
+                    crate::legataires::modes::set(w, s, fly);
                 }
             }
         }

@@ -140,6 +140,7 @@ fn the_site_waits_while_the_cite_flies() {
     set_slots(&mut w, s, &[VIDE]);
     build_on(&mut w, 0, SAVOIR);
     let id = w.unit_id(s) as i32;
+    w.players[0].purse[ENERGIE as usize] += LIFT_E + 1000;
     order(&mut w, 0, crate::orders::O_DEPLOY, &[1, id]);
     steps(&mut w, LIFT_TICKS as u32 + 1);
     let done = w.cites[0].job_work;

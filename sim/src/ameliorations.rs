@@ -203,7 +203,7 @@ pub fn attack_range(w: &World, s: usize, target: u32) -> i32 {
     if udef(kind).race != RACE_TRANSH {
         return crate::units::max_range(kind);
     }
-    let air = w.unit(target).is_some_and(|t| udef(w.units.kind[t]).layer == Layer::Air);
+    let air = w.unit(target).is_some_and(|t| crate::units::layer_of(&w.units, t) == Layer::Air);
     let want = if air { M_AIR } else { M_SURF };
     let (v, n) = weapons_of(w, s);
     let first = &WEAPONS[v[0] as usize];
@@ -218,7 +218,7 @@ pub fn attack_range(w: &World, s: usize, target: u32) -> i32 {
 /// peuvent la viser, 0 si l'une d'elles n'en a pas ou si la cible vole. Plus près, elle ne peut pas tirer : en ordre
 /// d'attaque, elle recule (voir units::back_off).
 pub fn attack_min_range(w: &World, s: usize, target: u32) -> i32 {
-    if w.unit(target).is_some_and(|t| udef(w.units.kind[t]).layer == Layer::Air) {
+    if w.unit(target).is_some_and(|t| crate::units::layer_of(&w.units, t) == Layer::Air) {
         return 0;
     }
     let (v, n) = weapons_of(w, s);
@@ -239,8 +239,6 @@ pub fn speed(w: &World, s: usize) -> i32 {
     let base = if w.units.kind[s] == U_ARK { base * crate::convoi::tow_pct(w, s) / 100 } else { base };
     // Chimère : crocs
     let base = if w.units.kind[s] == U_CHIMERA { crate::chimere::speed(w, s, base) } else { base };
-    // Cité en vol : demi-vitesse sans réserve d'énergie
-    let base = if w.units.kind[s] == U_CITE_VOL { crate::legataires::fly_speed(w, s, base) } else { base };
     // sous le champ de stase d'une Cité ennemie : ralentie
     let base = if w.cites.is_empty() { base } else { crate::legataires::bulle::stasis(w, s, base) };
     if mods == 0 {
@@ -1571,7 +1569,7 @@ fn spur(w: &mut World, s: usize) {
         if o != s && units.alive[o] && units.cold[o].carried_by == NONE {
             let d = udef(units.kind[o]);
             let rr = r + d.radius + 32;
-            if matches!(d.layer, Layer::Land | Layer::Hover) && dist2(x, y, units.x[o], units.y[o]) <= rr as i64 * rr as i64 {
+            if matches!(crate::units::layer_of(units, o), Layer::Land | Layer::Hover) && dist2(x, y, units.x[o], units.y[o]) <= rr as i64 * rr as i64 {
                 hits.push(o);
             }
         }

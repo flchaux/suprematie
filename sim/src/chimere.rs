@@ -370,7 +370,7 @@ pub fn order(w: &mut World, p: u8, units: &[usize]) {
     let n = vets.len() as i64;
     let bx = (vets.iter().map(|&s| w.units.x[s] as i64).sum::<i64>() / n) as i32;
     let by = (vets.iter().map(|&s| w.units.y[s] as i64).sum::<i64>() / n) as i32;
-    let anchor = vets.iter().copied().filter(|&s| udef(w.units.kind[s]).layer != Layer::Air).min_by_key(|&s| (dist2(bx, by, w.units.x[s], w.units.y[s]), s));
+    let anchor = vets.iter().copied().filter(|&s| crate::units::layer_of(&w.units, s) != Layer::Air).min_by_key(|&s| (dist2(bx, by, w.units.x[s], w.units.y[s]), s));
     let Some(a) = anchor.filter(|&a| crate::metamorphose::soil(w, a) != 0) else {
         refuse(w, R_SOIL, vets.len(), vets.first());
         return;
@@ -467,7 +467,7 @@ fn merge(w: &mut World, k: usize, here: &[usize]) {
     let n = here.len() as i64;
     let share = here.iter().map(|&s| share_of(w, s)).sum::<i64>() / n;
     let lvl = (here.iter().map(|&s| w.units.cold[s].lvl as u32).sum::<u32>() / n as u32) as u8;
-    let host = here.iter().copied().filter(|&s| udef(w.units.kind[s]).layer != Layer::Air).min_by_key(|&s| (dist2(c.x, c.y, w.units.x[s], w.units.y[s]), s));
+    let host = here.iter().copied().filter(|&s| crate::units::layer_of(&w.units, s) != Layer::Air).min_by_key(|&s| (dist2(c.x, c.y, w.units.x[s], w.units.y[s]), s));
     for &s in here {
         if Some(s) == host {
             continue;

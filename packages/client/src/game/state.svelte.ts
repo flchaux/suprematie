@@ -103,6 +103,9 @@ export const ui = $state({
   selForeign: -1,
   /** Porte-faix du joueur dans la sélection : nombre, posés ou en train de se baisser, posés rampe ouverte (soute.ts) */
   ramps: { n: 0, down: 0, open: 0 },
+  /** Anciens : unités du joueur dans la sélection qui volent, qui rasent le sol ou roulent (boutons de mode ;
+   * render/unitMode.ts) */
+  modes: { fly: 0, skim: 0 },
   /** gisement sélectionné (clic sur un gisement libre ou exploité) */
   selDeposit: null as null | { kind: number; x: number; y: number; purity: number },
   /** puits d'hydrocarbure sélectionné : réserve restante et débit, en ‰ (sim puits.rs ; requête `wells`) */

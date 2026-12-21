@@ -57,7 +57,7 @@ pub fn grounded(w: &World, s: usize) -> bool {
         return false;
     }
     let def = udef(w.units.kind[s]);
-    match def.layer {
+    match crate::units::layer_of(&w.units, s) {
         Layer::Land | Layer::Naval => true,
         Layer::Hover => def.altitude < FLY_ALT,
         Layer::Sub | Layer::Air => false,

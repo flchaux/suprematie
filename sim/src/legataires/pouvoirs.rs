@@ -242,7 +242,8 @@ pub fn second(w: &mut World, k: usize, s: usize) {
 /// compte. Vrai si elle est posée.
 pub fn deploy_rings(w: &mut World, s: usize) -> bool {
     let p = w.units.owner[s];
-    if w.units.kind[s] != U_L_ARPENTEUR || !w.players[p as usize].has_tech(T_L_ANNEAUX) {
+    // (au sol seulement : un Éclaireur qui vole ne pose pas de plateforme)
+    if w.units.kind[s] != U_L_ARPENTEUR || w.units.cold[s].flip || !w.players[p as usize].has_tech(T_L_ANNEAUX) {
         return false;
     }
     let pl = &w.players[p as usize];

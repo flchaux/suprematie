@@ -42,7 +42,7 @@ fn ally_near(w: &World, team: u8, x: i32, y: i32) -> bool {
         if found || w.team_of(w.units.owner[s]) != team {
             return;
         }
-        let layer = udef(w.units.kind[s]).layer;
+        let layer = crate::units::layer_of(&w.units, s);
         if matches!(layer, Layer::Land | Layer::Hover) && (w.units.x[s] - x).abs() <= r && (w.units.y[s] - y).abs() <= r {
             found = true;
         }
