@@ -4,7 +4,7 @@
 // est à l'altitude que porte l'image (shotHeight.ts).
 import * as THREE from "three/webgpu";
 import { normalView } from "three/tsl";
-import { PROJ_WORDS, Layer, projShooter, projGun, projFace, type Frame, type GameData } from "@supreme/shared";
+import { PROJ_WORDS, Layer, projShooter, projGun, projFace, DRONE_BOUNCE, type Frame, type GameData } from "@supreme/shared";
 import { groundHeight, HSCALE, type MapData } from "../terrain.ts";
 import { shotEndY, shotH0, shotH1 } from "../shotHeight.ts";
 import { blastStrength } from "../effects.ts";
@@ -179,7 +179,9 @@ export function drawProjectiles(e: ProjHost, ctx: ProjCtx): void {
     // tour), tournée vers la cible ; sinon la position de la simulation (bâtiment, arme spéciale, tireur disparu, bombe
     // lâchée de la soute)
     const shooter = projShooter(buf[o + 5]);
-    const mz = shooter >= 0 && (special === 0 || special === 3) && w?.proj !== 3 ? muzzleOf(e, shooter, wi) : null;
+    // (drone des Anciens reparti après un contact, canon DRONE_BOUNCE : il part du point d'impact, pas d'une bouche)
+    const bounce = w?.drone === true && projGun(buf[o + 7]) === DRONE_BOUNCE;
+    const mz = shooter >= 0 && (special === 0 || special === 3) && w?.proj !== 3 && !bounce ? muzzleOf(e, shooter, wi) : null;
     let sx = x0;
     let sz = z0;
     let sy = NaN;

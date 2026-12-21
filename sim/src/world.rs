@@ -797,8 +797,11 @@ pub struct Projectile {
     /// de l'affût de ce canon sur le modèle (Model.mounts). Rendu seulement, 0 pour un bâtiment.
     pub gun: u8,
     pub face: u16,
+    /// Drone des Anciens : points de vie qui lui restent (il en perd autant qu'il inflige à chaque contact, voir
+    /// legataires/munitions.rs, `strike`) ; 0 pour tout autre projectile.
+    pub hp: u16,
 }
-crate::ser_struct!(Projectile { weapon, owner, x0, y0, tx, ty, target, t, total, dmg, aoe, special, src; since 25: h0, h1; since 33: gun, face });
+crate::ser_struct!(Projectile { weapon, owner, x0, y0, tx, ty, target, t, total, dmg, aoe, special, src; since 25: h0, h1; since 33: gun, face; since 55: hp });
 
 #[derive(Clone, Copy, Default)]
 pub struct Wreck {
@@ -1705,6 +1708,9 @@ impl World {
             h.add_i32(pr.tx);
             h.add_i32(pr.ty);
             h.add(pr.t as u64);
+            if pr.hp != 0 {
+                h.add(pr.hp as u64 | 1 << 40);
+            }
         }
         for wk in &self.wrecks {
             if wk.alive {

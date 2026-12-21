@@ -2,10 +2,10 @@
 // projectiles du jeu.
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { Sim, PROJ_WORDS, projShooter, type GameData } from "@supreme/shared";
+import { Sim, PROJ_WORDS, DRONE_BOUNCE, projShooter, type GameData } from "@supreme/shared";
 import * as THREE from "three/webgpu";
 import { fireWeapon, inReach, airOnly, writeShots, SPECIAL_BEAM, TILE, FACE_FORWARD } from "../src/visualiseur/shots.ts";
-import { Stand, type StandGun } from "../src/visualiseur/stand.ts";
+import { Stand, bounceShot, type StandGun } from "../src/visualiseur/stand.ts";
 
 const sim = await Sim.load(readFileSync(new URL("../public/sim.wasm", import.meta.url)));
 const data = JSON.parse(sim.dataJson()) as GameData;
@@ -71,21 +71,36 @@ describe("stand de tir : rendu", () => {
   }
 
   it("drones des Anciens : la soute du croiseur et de l'amiral (data_json), tirée à la cadence de la simulation", () => {
-    expect(unit("l_prisme").droneBay).toEqual([6, 2, 30, 40]);
-    expect(unit("l_amiral").droneBay).toEqual([12, 3, 30, 40]);
+    expect(unit("l_prisme").droneBay).toEqual([6, 2, 30, 40, 1200]);
+    expect(unit("l_amiral").droneBay).toEqual([12, 3, 30, 40, 1200]);
     expect(unit("l_lame").droneBay?.[0]).toBe(2);
     expect(unit("cite").droneBay?.[2]).toBe(45);
     expect(data.units[0].droneBay ?? null).toBeNull();
     const wi = data.weapons.findIndex((w) => w.drone);
     expect(unit("l_prisme").weapons).not.toContain(wi);
-    // 2 drones par salve toutes les 2 s : en 5 s, trois salves (la première après 0,15 s), soit six drones
-    const [n, salvo, range, period] = unit("l_prisme").droneBay!;
+    expect(data.weapons[wi].aoe).toBe(0);
+    // 2 drones par salve toutes les 2 s (la première après 0,15 s) : en 7,5 s, quatre salves, huit drones ; chacun a
+    // 1 200 PV et perd ses 400 dégâts à chaque contact (la cible du stand ne meurt pas) : trois contacts par drone
+    // (20 cases par seconde : 0,5 s jusqu'à la cible à 10 cases, 0,2 s par rebond de 4 cases)
+    const [n, salvo, range, period, hp] = unit("l_prisme").droneBay!;
     expect(n).toBe(6);
-    const drone = { wi, w: { ...data.weapons[wi], salvo, range, cooldown: period } };
-    const r = run([drone], 25, 5);
-    expect(r.fired).toBe(3);
-    expect(r.hits).toBe(6);
+    expect(data.weapons[wi].speed).toBe(20);
+    const drone = { wi, w: { ...data.weapons[wi], salvo, range, cooldown: period }, hp };
+    const r = run([drone], 10, 7.5);
+    expect(r.fired).toBe(4);
+    expect(r.hits).toBe(4 * 2 * 3);
     expect(r.glow).toBeGreaterThan(0);
+  });
+
+  it("drone qui repart : du point d'impact, vers un point à côté de la cible, puis de nouveau la cible", () => {
+    const wi = data.weapons.findIndex((w) => w.drone);
+    const w = data.weapons[wi];
+    const [p] = fireWeapon(w, wi, 0, 0, 0, 20 * TILE, 0, half, 3);
+    const a = bounceShot(w, p, 800, 0);
+    expect([a.x0, a.y0, a.ty, a.t, a.hp, a.gun]).toEqual([0, 20 * TILE, 20 * TILE, 0, 800, DRONE_BOUNCE]);
+    expect(Math.abs(a.tx)).toBe(4 * TILE);
+    const b = bounceShot(w, { ...a, t: a.total }, 400, 0);
+    expect([b.x0, b.tx, b.ty]).toEqual([a.tx, 0, 20 * TILE]);
   });
 
   it("roquettes : ogives en vol puis explosions à l'impact", () => {

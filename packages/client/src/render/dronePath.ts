@@ -11,12 +11,27 @@ export function droneSeed(ox: number, oz: number, fired: number): number {
   return (seed ^ (seed >>> 12)) >>> 0;
 }
 
+/** Nombre tiré de la graine `seed` et du rang `k`, entre 0 et 1. */
+function pick(seed: number, k: number): number {
+  let x = Math.imul(seed ^ Math.imul(k + 1, 0x9e3779b1), 0x85ebca6b);
+  x ^= x >>> 13;
+  x = Math.imul(x, 0xc2b2ae35);
+  x ^= x >>> 16;
+  return (x >>> 0) / 4294967296;
+}
+
+/** Crochets de côté et en hauteur : ondulations superposées, de fréquences et de phases tirées pour chaque drone. */
+const JINKS = 5;
+const TAU = 2 * Math.PI;
+
 /**
  * Point de la course d'un drone à la fraction `t` (0 au départ, 1 à l'impact), écrit dans DRONE_P. Le drone part et
- * arrive aux points de la simulation, mais entre les deux il ondule : un grand détour d'un côté, deux ondulations de
- * côté de fréquences différentes, une montée en cloche qui respire, et une petite vrille. Il accélère et ralentit un
- * peu en chemin. Tout se tire de `seed` (départ et tick du tir) : la course d'un drone ne change pas d'une image à
- * l'autre, et deux drones ne font pas la même.
+ * arrive aux points de la simulation, mais entre les deux il vole de façon erratique (21 décembre 2026, demandé par
+ * l'utilisateur : « plus aléatoire dans leur direction ») : un détour d'un côté, cinq ondulations de côté et cinq en
+ * hauteur aux fréquences et phases tirées au hasard, qui se renforcent ou s'annulent et font des crochets brusques,
+ * une montée en cloche, une petite vrille, et une allure qui accélère et ralentit. Tout se tire de `seed` (départ et
+ * tick du tir) : la course d'un drone ne change pas d'une image à l'autre, et deux drones ne font pas la même. Pas
+ * d'allocation : appelé pour chaque drone à chaque image.
  */
 export function dronePoint(t: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number, seed: number): void {
   const dx = bx - ax;
@@ -24,25 +39,26 @@ export function dronePoint(t: number, ax: number, ay: number, az: number, bx: nu
   const d = Math.hypot(dx, dz);
   const px = d > 1e-4 ? -dz / d : 1;
   const pz = d > 1e-4 ? dx / d : 0;
-  // fractions tirées de la graine (0 à 1)
-  const r1 = (seed & 0xff) / 255;
-  const r2 = ((seed >>> 8) & 0xff) / 255;
-  const r3 = ((seed >>> 16) & 0xff) / 255;
-  const r4 = ((seed >>> 24) & 0xff) / 255;
-  // avance irrégulière : élan, puis ralenti, puis élan (toujours vers l'avant)
+  // avance irrégulière, toujours vers l'avant (pente de u positive) : élans et ralentis
+  const a1 = 0.03 + 0.04 * pick(seed, 0);
+  const a2 = 0.05 * (pick(seed, 1) - 0.5);
+  // (u vaut exactement 0 au départ et 1 à l'arrivée)
+  const u = t - a1 * Math.sin(TAU * t) - a2 * Math.sin(2 * TAU * t);
   // (nul au départ et à l'arrivée)
-  const u = t - (0.03 + 0.03 * r4) * Math.sin(2 * Math.PI * t);
   const env = Math.sin(Math.PI * Math.min(1, Math.max(0, u)));
-  const wide = Math.min(4.5, 0.8 + d * 0.22);
-  const tau = 2 * Math.PI;
-  const side =
-    wide * env * ((r1 - 0.5) * 1.3 + 0.6 * Math.sin(tau * (1 + r2) * u + r3 * tau) + 0.28 * Math.sin(tau * (2.6 + r3) * u + r1 * tau));
-  const lift = Math.min(7, 1.2 + d * 0.28) * env * (0.75 + 0.25 * Math.sin(tau * (1.5 + r4) * u + r2 * tau));
-  const spin = tau * (3.5 + 2 * r2) * u;
-  const curl = 0.22 * env;
-  const sd = side + curl * Math.cos(spin);
+  const wide = Math.min(6, 1.2 + d * 0.3);
+  let side = (pick(seed, 3) - 0.5) * 1.4;
+  let up = 0;
+  for (let i = 0; i < JINKS; i++) {
+    const amp = 0.75 / (1 + 0.5 * i);
+    side += amp * Math.sin(TAU * (1 + 1.4 * i + 1.6 * pick(seed, 10 + i)) * u + TAU * pick(seed, 20 + i));
+    up += amp * Math.sin(TAU * (1.2 + 1.3 * i + 1.6 * pick(seed, 30 + i)) * u + TAU * pick(seed, 40 + i));
+  }
+  const lift = Math.min(7, 1.2 + d * 0.28) * env * (0.8 + 0.35 * up);
+  const spin = TAU * (3.5 + 2 * pick(seed, 4)) * u;
+  const curl = 0.25 * env;
+  const sd = wide * env * side + curl * Math.cos(spin);
   DRONE_P[0] = ax + dx * u + px * sd;
   DRONE_P[1] = ay + (by - ay) * u + lift + curl * Math.sin(spin);
   DRONE_P[2] = az + dz * u + pz * sd;
 }
-
