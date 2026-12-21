@@ -6,7 +6,7 @@ import type { BotBuilding } from "@supreme/shared";
 import type { Module, Slot } from "./layout.ts";
 import { arsenalDepot, arsenalSupply, pendingYard } from "./arsenal.ts";
 import { transports } from "./landing.ts";
-import { pickTarget, anticipate } from "./strategy.ts";
+import { pickTarget, anticipate, aaPressure, AA_RESPONSE } from "./strategy.ts";
 import { engineerCount } from "./engineers.ts";
 import { moduleExt } from "./builders.ts";
 import { depotOf } from "./feed.ts";
@@ -257,14 +257,22 @@ export function armyWeights(ai: SkirmishAI): Record<string, number> {
   // comportement : lente, puis un siège)
   const late = new Set(ai.persona.name === "turtle" && ai.tick > 28 * 1200 ? ["artillery", "rocket_battery", "siege_walker", "heavy_artillery"] : []);
   for (const k of late) w[k] = (w[k] ?? 0) * 2 + 1;
-  if (ai.level === "facile") return w;
+  // antiaérien mobile, d'autant plus que l'aviation ennemie domine (à tous les niveaux : le niveau facile n'en faisait
+  // aucun, même devant 40 appareils ; `aaPressure` tient compte du niveau)
+  const p = Math.min(2.5, aaPressure(ai));
+  if (p > AA_RESPONSE) {
+    w.mobile_aa = (w.mobile_aa ?? 0) + p * 2.5;
+    w.flak = (w.flak ?? 0) + p * 2;
+  }
+  if (ai.level === "facile") {
+    if (p > AA_RESPONSE) w.interceptor = (w.interceptor ?? 0) + p * 2;
+    return w;
+  }
   tierWeights(ai, w);
   const r = Math.min(2.5, ai.airRatio);
-  // antiaérien : chasseurs et antiaérien mobile, d'autant plus que l'aviation ennemie domine
+  // chasseurs, d'autant plus que l'aviation ennemie domine
   w.interceptor = (w.interceptor ?? 0) + 0.6 + r * 3;
   w.asf = (w.asf ?? 0) + 0.5 + r * 3;
-  if (r > 0.35) w.mobile_aa = (w.mobile_aa ?? 0) + r * 2.5;
-  if (r > 0.35) w.flak = (w.flak ?? 0) + r * 2;
   // marine adverse : bombardiers torpilleurs
   if (ai.navy.enemy > 60) w.torpedo_bomber = (w.torpedo_bomber ?? 0) + 1.5;
   // frappes sur l'économie adverse

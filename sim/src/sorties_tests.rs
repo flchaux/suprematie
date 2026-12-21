@@ -194,7 +194,7 @@ fn depot_waits_on_a_jammed_belt_then_resumes() {
 }
 
 fn line(tiles: usize, speed: i32, gaps: &[i32]) -> Line {
-    Line { alive: true, tiles: vec![0; tiles], items: gaps.iter().map(|&g| (IRON_PLATE, g)).collect::<VecDeque<_>>(), speed, moving: 0, out_pos: -1, out_floor: 0, powered: true }
+    Line { alive: true, tiles: vec![0; tiles], items: gaps.iter().map(|&g| (IRON_PLATE, g)).collect::<VecDeque<_>>(), speed, moving: 0, out_pos: -1, out_floor: 0, powered: true, stuck: 0 }
 }
 
 /// Délai avant de pouvoir poser un objet : le temps que l'objet gênant s'écarte, ou rien de connu si la

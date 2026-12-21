@@ -77,8 +77,9 @@ export function drawCarriers(e: Entities, ctx: FrameCtx): void {
       let y = g + 0.05;
       if (kind >= 1) {
         // drone : vol à 5 cases au-dessus du sol (ou de l'eau), posé sur l'héliport à l'arrêt ; robot : 3 cases ;
-        // drone de ravitaillement : 2,5 cases
-        const target = moving ? Math.max(g, e.map.waterLevel * HSCALE) + (kind === 2 ? 3 : kind === 3 ? 2.5 : 5) : g + 0.45;
+        // drone de ravitaillement : 2,5 cases, posé sur le tapis à l'arrêt où il se sert (au niveau du tapis)
+        const floor = (buf[o + 3] >> 18) & 7;
+        const target = moving ? Math.max(g, e.map.waterLevel * HSCALE) + (kind === 2 ? 3 : kind === 3 ? 2.5 : 5) : g + 0.45 + floor * FLOOR_H;
         const a = e.carAlt.get(idx) ?? target;
         const na = a + (target - a) * Math.min(1, dt * 2.5);
         e.carAlt.set(idx, na);

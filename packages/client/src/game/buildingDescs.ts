@@ -2,7 +2,7 @@
 // Une entrée par clé de bâtiment (BUILDINGS dans sim/src/data.rs) ; un test vérifie qu'aucune ne manque.
 export const BUILDING_DESCS: Record<string, string> = {
   extractor: "Extrait la ressource d'un gisement et la livre devant lui ou au bâtiment collé. Sur un geyser, en tire du gaz pour les centrales géothermiques. Sans électricité sur l'hydrocarbure et les geysers.",
-  belt1: "Transporte les objets et livre le bâtiment en bout de ligne. Peut passer en hauteur, sur deux niveaux.",
+  belt1: "Transporte les objets et livre le bâtiment en bout de ligne. Peut passer en hauteur, sur deux niveaux. Bouché depuis 3 s, les drones y prennent les objets à l'arrêt.",
   belt2: "Deux fois plus rapide que le tapis roulant.",
   belt3: "Trois fois plus rapide que le tapis roulant.",
   inserter: "Prend un objet derrière lui et le pose devant, à droite ou à gauche (rotation), si la cible l'accepte. Part réglable.",
@@ -39,8 +39,8 @@ export const BUILDING_DESCS: Record<string, string> = {
   art_barge: "Artefact : Épave d'une barge à voiles déchirées, au bord d'une fosse de sable bordée de dents. Les navettes de recherche des Anciens l'étudient ; il bloque le passage au sol.",
   geothermal: "Brûle le gaz des geysers que lui portent les tuyaux, ou celui du geyser sous elle. Sans combustible ; la puissance ondule avec les geysers.",
   hydro_plant: "Réserve de secours : ne produit que ce que les autres sources de sa zone ne couvrent pas, et ne brûle rien sinon. Grand réservoir ; ravitaille les générateurs collés sans rien leur prendre.",
-  land_factory: "Produit unités terrestres et ingénieurs. Ses drones prennent les composants dans les dépôts proches.",
-  air_factory: "Produit les avions. Ses drones prennent les composants dans les dépôts proches. Sans assez de courant, brûle le carburant de sa réserve.",
+  land_factory: "Produit unités terrestres et ingénieurs. Ses drones prennent les composants dans les dépôts proches et sur les tapis à l'arrêt.",
+  air_factory: "Produit les avions. Ses drones prennent les composants dans les dépôts et sur les tapis à l'arrêt proches. Sans assez de courant, brûle le carburant de sa réserve.",
   naval_factory: "Produit navires et sous-marins. Se pose entièrement sur l'eau.",
   gantry: "Chantier à ciel ouvert où les unités expérimentales sont montées pièce par pièce. Très gourmand en énergie : sans assez de courant, brûle les cellules d'énergie de sa réserve.",
   radar: "Révèle les ennemis dans un large rayon, sauf sous-marins et unités furtives ou brouillées.",

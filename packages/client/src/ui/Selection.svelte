@@ -529,7 +529,7 @@
       <div class="row wrap"><span class="kicker">Manque</span>
         {#each info.missing as [it, n, near]}<span class="miss tip"><Item id={it} n={n} size={18} /><span class="small num" class:bad={near < n} class:dim={near >= n}>{near} à portée</span><span class="tt"><b>{d.items[it]?.name}</b><br /><span class="num">{n}</span> encore à apporter<br /><span class="num">{near}</span> dans vos dépôts à moins de {d.depot?.near ?? 30} cases</span></span>{/each}
       </div>
-      <span class="dim small"><Icon name="logistics" size={12} /> Les drones apportent les matériaux des dépôts proches.</span>
+      <span class="dim small"><Icon name="logistics" size={12} /> Les drones apportent les matériaux des dépôts proches et des tapis à l'arrêt.</span>
     {/if}
     {#if mine && info}
       {#if info.build < 65536}
