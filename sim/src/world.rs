@@ -964,6 +964,9 @@ pub struct World {
     pub stores: Vec<u32>,
     /// relais logistiques terminés, par indice croissant (dérivé, voir drones::store_added)
     pub relays: Vec<u32>,
+    /// files de tapis à l'arrêt où les drones se servent (dérivé, relevé au début de chaque drones::plan ; voir
+    /// drones/tapis.rs)
+    pub jams: Vec<crate::drones::tapis::Jam>,
     /// trains et drones de fret
     pub carriers: Vec<crate::logistics::Carrier>,
     /// bâtiments détruits à reconstruire (fantômes) : les ingénieurs inactifs s'en chargent
@@ -1157,6 +1160,7 @@ impl World {
             n_teams,
             stores: Vec::new(),
             relays: Vec::new(),
+            jams: Vec::new(),
             carriers: Vec::new(),
             ghosts: Vec::new(),
             shooter: NONE,

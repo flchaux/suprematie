@@ -901,6 +901,8 @@ mod energie_tests;
 #[cfg(test)]
 mod drones_tests;
 #[cfg(test)]
+mod drones_tapis_tests;
+#[cfg(test)]
 mod relays_tests;
 #[cfg(test)]
 mod reseau_logi_tests;

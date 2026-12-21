@@ -114,7 +114,9 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   chantiers (ce qu'un chantier en cours avait payé d'avance revient au compte : `legataires::debit::upgrade`).
 /// - 55 : Anciens : points de vie des drones en vol (`Projectile::hp`, à la fin ; voir legataires/munitions.rs) ; un
 ///   drone en vol d'une sauvegarde plus ancienne n'en a pas et disparaît à son premier contact, comme avant.
-pub const VERSION: u32 = 55;
+/// - 56 : tapis à l'arrêt où les drones des Industriels se servent (`Line::stuck`, à la fin ; voir drones/tapis.rs) ;
+///   0 dans une sauvegarde plus ancienne : une file bouchée y redevient « à l'arrêt » 3 s après le chargement.
+pub const VERSION: u32 = 56;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])

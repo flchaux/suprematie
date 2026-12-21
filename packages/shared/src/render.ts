@@ -285,7 +285,8 @@ export interface Frame {
   nEvents: number; eventOff: number;
   nWrecks: number; wreckOff: number;
   nShields: number; shieldOff: number;
-  /** trains et drones de fret : index, x, y, type | joueur << 8 | en route << 16 | chargé << 17, angle */
+  /** trains et drones de fret : index, x, y, type | joueur << 8 | en route << 16 | chargé << 17 | niveau du tapis où
+   *  un drone de ravitaillement est posé << 18 (3 bits), angle */
   nCarriers: number; carrierOff: number;
   /** améliorations des Transhumants : référence (unité ou bâtiment), emplacements 0 à 3 (un octet chacun), emplacement 4 | en cours << 8 */
   nMods: number; modOff: number;

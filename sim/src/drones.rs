@@ -26,6 +26,8 @@ const MAX_QUEUE: usize = 64;
 pub const SUPPLY_EN_ROUTE: u32 = 1 << 31 | REF_WRECK;
 const N: usize = NUM_ITEMS;
 
+pub mod tapis;
+
 // ---------- stocks ----------
 
 /// Dépôt ou entrepôt d'équipe (bâtiment qui garde un stock où les drones puisent).
@@ -776,6 +778,11 @@ fn launch(w: &mut World, owner: u8, home: u32, x: i32, y: i32, st: Store, it: u8
     c.to = st.pos(w);
     c.from = (x, y);
     c.angle = w.trig.atan2((c.to.1 - y) as i64, (c.to.0 - x) as i64);
+    add_carrier(w, c);
+}
+
+/// Range un véhicule dans la première place libre de `World::carriers`.
+fn add_carrier(w: &mut World, c: Carrier) {
     if let Some(slot) = w.carriers.iter().position(|c| !c.alive) {
         w.carriers[slot] = c;
     } else {
@@ -783,26 +790,71 @@ fn launch(w: &mut World, owner: u8, home: u32, x: i32, y: i32, st: Store, it: u8
     }
 }
 
-/// Envoie les drones libres chercher `n` objets `it` dans les stocks `near` (du plus proche au plus
+/// Source où les drones d'un constructeur se servent : un stock, ou une file de tapis à l'arrêt (indice dans
+/// `World::jams`, Industriels seulement). À égale distance, les stocks passent avant les tapis.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub enum Src {
+    S(Store),
+    T(usize),
+}
+
+/// Sources des drones de `p` à moins de `r` de (x, y) : les stocks de `stores_near` et les tapis à l'arrêt, du plus
+/// proche au plus loin.
+pub fn sources(w: &World, p: u8, x: i32, y: i32, r: i32) -> Vec<(i64, Src)> {
+    let mut v: Vec<(i64, Src)> = stores_near(w, p, x, y, r).into_iter().map(|(d, st)| (d, Src::S(st))).collect();
+    with_belts(w, p, x, y, r, &mut v);
+    v
+}
+
+/// Ajoute à `v` (trié) les tapis à l'arrêt de `p` à moins de `r` de (x, y), et le retrie.
+fn with_belts(w: &World, p: u8, x: i32, y: i32, r: i32, v: &mut Vec<(i64, Src)>) {
+    let n = v.len();
+    v.extend(tapis::near(w, p, x, y, r).map(|(d, k)| (d, Src::T(k))));
+    if v.len() > n {
+        v.sort_unstable();
+    }
+}
+
+/// Envoie les drones libres chercher `n` objets `it` dans les sources `near` (du plus proche au plus
 /// loin) ; `n` et `free` (drones libres) sont décomptés.
 #[allow(clippy::too_many_arguments)]
-fn fetch_item(w: &mut World, owner: u8, home: u32, x: i32, y: i32, near: &[(i64, Store)], it: u8, n: &mut u32, free: &mut usize) {
-    for &(_, st) in near {
+fn fetch_item(w: &mut World, owner: u8, home: u32, x: i32, y: i32, near: &[(i64, Src)], it: u8, n: &mut u32, free: &mut usize) {
+    for &(_, src) in near {
         while *free > 0 && *n > 0 {
-            let k = st.has(w, it).min(DRONE_CAP).min((*n).min(u16::MAX as u32) as u16);
-            if k == 0 {
-                break;
+            let want = (*n).min(u16::MAX as u32) as u16;
+            match src {
+                Src::S(st) => {
+                    let k = st.has(w, it).min(DRONE_CAP).min(want);
+                    if k == 0 {
+                        break;
+                    }
+                    st.take(w, it, k);
+                    launch(w, owner, home, x, y, st, it, k, false, 0);
+                    *n -= k as u32;
+                }
+                Src::T(j) => {
+                    // les objets restent sur le tapis jusqu'à l'arrivée du drone (tapis::pick) : réservés dans `jams`
+                    let k = w.jams[j].take(it, DRONE_CAP.min(want));
+                    if k == 0 {
+                        break;
+                    }
+                    let (b, to) = (w.jams[j].b as usize, (w.jams[j].x, w.jams[j].y));
+                    let mut c = Carrier { alive: true, kind: DRONE, owner, a: home, b: w.building_ref(b), state: 1, x, y, ready: false, load: k, ..Carrier::default() };
+                    c.cargo[it as usize] = k;
+                    c.to = to;
+                    c.from = (x, y);
+                    c.angle = w.trig.atan2((to.1 - y) as i64, (to.0 - x) as i64);
+                    add_carrier(w, c);
+                    *n -= k as u32;
+                }
             }
-            st.take(w, it, k);
-            launch(w, owner, home, x, y, st, it, k, false, 0);
-            *n -= k as u32;
             *free -= 1;
         }
     }
 }
 
-/// Envoie les drones libres chercher `want` dans les stocks `near` ; `free` : drones libres, décompté.
-fn fetch(w: &mut World, owner: u8, home: u32, x: i32, y: i32, near: &[(i64, Store)], want: &mut [u32; N], free: &mut usize) {
+/// Envoie les drones libres chercher `want` dans les sources `near` ; `free` : drones libres, décompté.
+fn fetch(w: &mut World, owner: u8, home: u32, x: i32, y: i32, near: &[(i64, Src)], want: &mut [u32; N], free: &mut usize) {
     for (it, n) in want.iter_mut().enumerate().skip(1) {
         fetch_item(w, owner, home, x, y, near, it as u8, n, free);
     }
@@ -814,6 +866,7 @@ pub fn plan(w: &mut World) {
     if w.tick % PLAN_PERIOD != 3 {
         return;
     }
+    tapis::collect(w);
     let fl = flights(w);
     let mut rb = relay_busy(w);
     // priorités (priorite.rs) : usines et générateurs de priorité haute d'abord (avant les constructeurs), puis les
@@ -878,12 +931,16 @@ fn plan_generator(w: &mut World, b: usize, fl: &Flights, rb: &mut RelayBusy) {
     for (it, &n) in incoming.iter().enumerate() {
         room -= n as i32 * crate::buildings::fuel_energy(kind, it as u8);
     }
-    let near = stores_near(w, owner, x, y, NEAR_SUPPLY * TILE);
+    let near = sources(w, owner, x, y, NEAR_SUPPLY * TILE);
     let all = if relays { supply_stores(w, owner, x, y, NEAR_SUPPLY * TILE, RELAY_RANGE * TILE) } else { Vec::new() };
     let mut want = [0u32; N];
+    let has = |w: &World, src: Src, it: u8| match src {
+        Src::S(st) => st.has(w, it),
+        Src::T(j) => w.jams[j].has(it),
+    };
     for it in crate::buildings::FUEL_ORDER {
         let e = crate::buildings::fuel_energy(kind, it);
-        if e > 0 && room >= e && near.iter().chain(all.iter()).any(|&(_, st)| st.has(w, it) > 0) {
+        if e > 0 && room >= e && (near.iter().any(|&(_, src)| has(w, src, it) > 0) || all.iter().any(|&(_, st)| st.has(w, it) > 0)) {
             want[it as usize] = (room / e) as u32;
             break;
         }
@@ -945,8 +1002,11 @@ fn plan_unit(w: &mut World, s: usize, fl: &Flights, rb: &mut RelayBusy) {
             continue;
         }
         let k = (c.load as u32).min(surplus) as u16;
-        if let Some(st) = Store::resolve(w, c.b) {
-            st.put(w, it as u8, k);
+        // prise sur un tapis : rien n'a encore été retiré de la file
+        if tapis::belt_target(w, c.b).is_none() {
+            if let Some(st) = Store::resolve(w, c.b) {
+                st.put(w, it as u8, k);
+            }
         }
         let c = &mut w.carriers[ci];
         c.cargo[it] -= k;
@@ -996,8 +1056,10 @@ fn plan_unit(w: &mut World, s: usize, fl: &Flights, rb: &mut RelayBusy) {
     }
     // prises : pendant un chargement d'abord ce qui manque aux environs des chantiers, puis tout le reste à
     // payer de la file, chantier par chantier dans l'ordre de la file
-    let mut near = stores_near(w, owner, x, y, r);
-    near.retain(|&(_, st)| st != me);
+    let mut near: Vec<(i64, Src)> = stores_near(w, owner, x, y, r).into_iter().filter(|&(_, st)| st != me).map(|(d, st)| (d, Src::S(st))).collect();
+    if !seq.is_empty() || requests {
+        with_belts(w, owner, x, y, r, &mut near);
+    }
     if !near.is_empty() || relays {
         let mut got = [0u32; N];
         for (it, g) in got.iter_mut().enumerate() {
@@ -1087,7 +1149,7 @@ fn plan_factory(w: &mut World, b: usize, fl: &Flights, rb: &mut RelayBusy) {
     }
     let owner = w.buildings[b].owner;
     let (x, y) = w.buildings[b].center();
-    let near = stores_near(w, owner, x, y, FACTORY_SUPPLY * TILE);
+    let near = sources(w, owner, x, y, FACTORY_SUPPLY * TILE);
     fetch(w, owner, home, x, y, &near, &mut want, &mut free);
     if relays {
         relay_fetch(w, owner, home, x, y, None, rb, &mut want);
@@ -1117,7 +1179,7 @@ fn plan_launcher(w: &mut World, b: usize, fl: &Flights, rb: &mut RelayBusy) {
     }
     let owner = w.buildings[b].owner;
     let (x, y) = w.buildings[b].center();
-    let near = stores_near(w, owner, x, y, FACTORY_SUPPLY * TILE);
+    let near = sources(w, owner, x, y, FACTORY_SUPPLY * TILE);
     fetch(w, owner, home, x, y, &near, &mut want, &mut free);
     if relays {
         relay_fetch(w, owner, home, x, y, None, rb, &mut want);
@@ -1186,7 +1248,38 @@ pub fn update_drone(w: &mut World, ci: usize) {
         return;
     }
     let home = home_pos(w, w.carriers[ci].a);
-    let store = Store::resolve(w, w.carriers[ci].b);
+    // prise sur un tapis à l'arrêt (tapis.rs) : vol jusqu'à la case de tête, pose, puis prise sur la file
+    let belt = tapis::belt_target(w, w.carriers[ci].b);
+    if let Some(b) = belt {
+        let state = w.carriers[ci].state;
+        if (state == 1 || state == tapis::ON_BELT) && !w.carriers[ci].ready {
+            if home.is_none() {
+                // constructeur disparu : rien n'a été pris, le drone disparaît
+                w.carriers[ci].alive = false;
+                return;
+            }
+            if state == 1 {
+                let (tx, ty) = w.buildings[b].center();
+                if fly(w, ci, tx, ty) {
+                    w.carriers[ci].state = tapis::ON_BELT;
+                    w.carriers[ci].timer = tapis::BELT_LAND;
+                }
+                return;
+            }
+            let c = &mut w.carriers[ci];
+            c.timer = c.timer.saturating_sub(1);
+            if c.timer > 0 {
+                return;
+            }
+            tapis::pick(w, ci, b);
+            let c = &mut w.carriers[ci];
+            c.ready = c.load > 0;
+            c.state = 3;
+            return;
+        }
+    }
+    // un tapis n'est pas un stock : rien n'y retourne
+    let store = if belt.is_some() { None } else { Store::resolve(w, w.carriers[ci].b) };
     if w.carriers[ci].state == 1 {
         let Some(st) = store else {
             // dépôt détruit : une prise réservée disparaît avec lui ; un vidage revient au constructeur
@@ -1220,7 +1313,16 @@ pub fn update_drone(w: &mut World, ci: usize) {
         return;
     }
     let Some((hx, hy)) = home else {
-        // constructeur disparu pendant le retour : le chargement repart à son dépôt
+        // constructeur disparu pendant le retour : le chargement repart à son dépôt ; pris sur un tapis, il va au
+        // dépôt le plus proche (remboursement)
+        if belt.is_some() {
+            let (owner, x, y, cargo) = (w.carriers[ci].owner, w.carriers[ci].x, w.carriers[ci].y, w.carriers[ci].cargo);
+            for (it, &n) in cargo.iter().enumerate() {
+                refund(w, owner, x, y, it as u8, n as u32);
+            }
+            w.carriers[ci].alive = false;
+            return;
+        }
         let c = &mut w.carriers[ci];
         if c.load > 0 && store.is_some() {
             c.state = 1;

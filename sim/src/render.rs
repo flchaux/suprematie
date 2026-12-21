@@ -651,7 +651,13 @@ pub fn render_pinned(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32,
         let moving = (c.state & 1) as i32;
         // drone de ravitaillement : chargé seulement quand il porte vraiment sa charge (pas à l'aller d'une prise)
         let loaded = c.load > 0 && (c.kind != crate::drones::DRONE || c.ready);
-        out.extend_from_slice(&[ci as i32, c.x, c.y, c.kind as i32 | (c.owner as i32) << 8 | moving << 16 | (loaded as i32) << 17, c.angle as i32]);
+        // drone posé sur un tapis à l'arrêt (drones/tapis.rs) : niveau du tapis, pour s'y poser au-dessus du sol
+        let floor = if c.kind == crate::drones::DRONE && c.state == crate::drones::tapis::ON_BELT {
+            crate::drones::tapis::belt_target(w, c.b).map_or(0, |b| w.buildings[b].floor as i32 & 7)
+        } else {
+            0
+        };
+        out.extend_from_slice(&[ci as i32, c.x, c.y, c.kind as i32 | (c.owner as i32) << 8 | moving << 16 | (loaded as i32) << 17 | floor << 18, c.angle as i32]);
         nc += 1;
     }
     out[14] = nc;
