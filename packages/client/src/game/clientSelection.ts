@@ -11,9 +11,8 @@ import { ui, pushMessage } from "./state.svelte.ts";
 import { sfx } from "../audio/sound.ts";
 import type { GameClient } from "./client.ts";
 import { TILE } from "./clientConsts.ts";
-import { ownBuilders } from "./clientBuildings.ts";
 import { planUnder, plansInRect, selectPlans, setPlanSel } from "./clientPlans.ts";
-import { factoriesFrom, factoryQuery, keyTwice, quickCamera, quickPick, scanQuick, type QuickId } from "./quickSelect.ts";
+import { factoriesFrom, factoryQuery, idleBuilders, keyTwice, nearPick, quickCamera, quickPick, scanQuick, type QuickId } from "./quickSelect.ts";
 import { boxPick } from "./boxPick.ts";
 import type { UnitScreen } from "../render/entities.ts";
 import { citeStage, slabAt, SLAB_TOP, type SubSel } from "./subSelect.ts";
@@ -52,27 +51,30 @@ export function teamOf(c: GameClient, p: number): number {
 }
 
 /**
- * Constructeur inactif suivant (ingénieurs et commandant sans ordre : ni déplacement, construction,
- * réparation ni récolte), par identifiant croissant et en boucle ; Maj : le précédent. Centre la caméra.
+ * Ouvrier inactif (`idleBuilders` : bâtisseurs et commandants sans ordre, chariots, collecteurs) le plus proche
+ * du centre de la vue, puis à chaque appui le suivant par distance à ce centre, tant que la vue n'a pas bougé
+ * (`nearPick`) ; Maj : le précédent de la série. Centre la caméra.
  */
 export function selectIdleEngineer(c: GameClient, back = false): void {
-  if (ui.me < 0) return;
-  const idle = ownBuilders(c).filter((b) => b.idle);
-  if (!idle.length) {
+  const f = c.frame;
+  if (ui.me < 0 || !f || !c.data) return;
+  const idle = idleBuilders(c.data, f.buf, f.unitOff, f.nUnits, ui.me);
+  const sc = c.scene;
+  const r = nearPick(idle, sc ? sc.target : { x: idle[0]?.x ?? 0, z: idle[0]?.y ?? 0 }, c.idleSeries, back);
+  if (!r) {
     pushMessage("Aucun constructeur inactif");
     sfx.error();
     return;
   }
-  idle.sort((a, b) => a.id - b.id);
-  const last = c.lastIdleEngineer;
-  if (back) idle.reverse();
-  const next = idle.find((u) => (back ? u.id < last : u.id > last)) ?? idle[0];
-  c.lastIdleEngineer = next.id;
-  c.selected = new Set([next.id]);
-  if (c.scene) {
-    c.scene.target.x = next.x;
-    c.scene.target.z = next.y;
+  c.selected = new Set([r.pick.id]);
+  if (sc) {
+    sc.target.x = r.pick.x;
+    sc.target.z = r.pick.y;
+    sc.clampCamera();
+    r.series.vx = sc.target.x;
+    r.series.vy = sc.target.z;
   }
+  c.idleSeries = r.series;
   sfx.click();
   c.updateUi();
 }
@@ -98,14 +100,14 @@ export async function quickSelect(c: GameClient, id: QuickId, all = false): Prom
   const f = c.frame;
   if (!f || !c.data) return;
   const s = scanQuick(c.data, f.buf, f.unitOff, f.nUnits, ui.me, c.quickFactories);
-  const p = quickPick(id, s, c.selected, c.quickLast, all);
+  const p = quickPick(id, s, c.selected, c.quickLast, all, c.scene?.target);
   if (!p.ids.length) {
     pushMessage(QUICK_NONE[id]);
     sfx.error();
     return;
   }
   c.selected = new Set(p.ids);
-  c.quickLast = { id, ids: p.ids };
+  c.quickLast = { id, ids: p.ids, near: p.near };
   ui.selDeposit = null;
   if (ui.selPlans.length || ui.selPlan) setPlanSel(c, []);
   const sc = c.scene;
@@ -116,6 +118,11 @@ export async function quickSelect(c: GameClient, id: QuickId, all = false): Prom
       sc.target.x = m.to.x;
       sc.target.z = m.to.z;
       sc.clampCamera();
+    }
+    // ouvriers : où la caméra est restée (l'appui suivant continue la série tant qu'elle n'a pas bougé)
+    if (p.near) {
+      p.near.vx = sc.target.x;
+      p.near.vy = sc.target.z;
     }
   }
   sfx.click();

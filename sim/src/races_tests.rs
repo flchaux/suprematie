@@ -225,6 +225,57 @@ fn a_line_of_roots_grows_step_by_step() {
     }
 }
 
+/// Partie du 21 décembre 2026 (Zohariel, tick 30000) : dans une file de racines en croissance, quelques racines
+/// finies avant leurs voisines formaient un petit réseau isolé, sans sève ; les chantiers voisins le rejoignaient
+/// (poteau d'indice plus bas, emplacement réutilisé) au lieu du réseau de la graine-mère, et attendaient pour
+/// toujours alors que la graine-mère avait des milliers de sève. Une racine en croissance relie son câble.
+#[test]
+fn a_root_site_belongs_to_the_network_of_its_cable() {
+    let mut w = game(RACE_SOUCHE, RACE_INDUS);
+    let heart = find_building(&w, 0, B_SEED_HEART).unwrap();
+    let (hx, hy) = (w.buildings[heart].x, w.buildings[heart].y);
+    flatten(&mut w, hx - 30, hy - 4, hx, hy + 6);
+    // l'herbe autour est déjà mangée (comme dans la partie) : les racines n'en tirent plus rien
+    crate::soil::ensure(&mut w);
+    for y in hy - 12..hy + 14 {
+        for x in hx - 40..hx + 10 {
+            let i = w.map.idx(x, y);
+            if w.terreau[i] == 0 {
+                crate::soil::eat(&mut w, 0, i);
+            }
+        }
+    }
+    // deux emplacements libérés : les racines du milieu de la file les reprendront (indices plus bas)
+    let spots = [(3, 0), (3, 1), (-2, 0), (-2, 1), (0, 3), (1, 3), (0, -2), (1, -2), (3, 3), (-2, -2), (3, -2), (-2, 3)];
+    let mut dummies: Vec<usize> = Vec::new();
+    for &(dx, dy) in &spots {
+        if dummies.len() < 2 {
+            if let Some(b) = place_building(&mut w, 0, B_ROOT, hx + dx, hy + dy, 0) {
+                dummies.push(b);
+            }
+        }
+    }
+    assert_eq!(dummies.len(), 2);
+    let mut roots: Vec<usize> = (0..8).map(|k| place_building(&mut w, 0, B_ROOT, hx - 1 - k, hy + 1, 2).expect("racine")).collect();
+    for &d in dummies.iter().rev() {
+        remove_building(&mut w, d, false);
+    }
+    roots.extend((8..18).map(|k| place_building(&mut w, 0, B_ROOT, hx - 1 - k, hy + 1, 2).expect("racine")));
+    assert!(roots[8] < roots[0] && roots[9] < roots[0], "le milieu de la file reprend les emplacements libérés");
+    // deux racines du milieu finissent avant leurs voisines
+    complete_building(&mut w, roots[8]);
+    complete_building(&mut w, roots[9]);
+    crate::buildings::rebuild_power(&mut w);
+    for (k, &r) in roots.iter().enumerate() {
+        assert_eq!(w.buildings[r].net, w.buildings[heart].net, "racine {k} : réseau de son câble");
+    }
+    steps(&mut w, 1500);
+    for (k, &r) in roots.iter().enumerate() {
+        assert!(w.buildings[r].complete(), "racine {k} poussée");
+        assert_eq!(w.buildings[r].net, w.buildings[heart].net);
+    }
+}
+
 #[test]
 fn roots_link_only_by_contact() {
     let mut w = game(RACE_SOUCHE, RACE_INDUS);

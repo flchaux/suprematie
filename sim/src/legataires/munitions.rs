@@ -5,7 +5,12 @@
 //!   plus avec la recherche Essaims, WORK_FORGE par forge) ; à DRONE_WORK points, un drone est payé (DRONE_M masse et
 //!   DRONE_E énergie) et rangé. Sans de quoi payer, la fabrication attend.
 //! - La Cité tire, toutes les DRONE_PERIOD ticks, une salve de DRONE_SALVO drones sur les ennemis vus à DRONE_RANGE
-//!   cases, les plus proches d'abord. Un drone dont la cible meurt en prend une autre à DRONE_RETARGET cases.
+//!   cases, les plus proches d'abord. Un drone dont la cible meurt en vol en prend une autre à DRONE_RETARGET cases.
+//! - Un drone a DRONE_HP points de vie (`Projectile::hp`). À chaque contact (`strike`), il inflige ses dégâts (coup
+//!   direct, sans zone), au plus ce qui lui reste de vie ; il perd autant de points de vie que la cible en a perdu
+//!   (bouclier personnel compris), donc jamais plus que la vie qui restait à la cible, et au moins MIN_LOSS. S'il lui en reste, il repart vers l'ennemi le plus
+//!   proche à DRONE_RETARGET cases du point d'impact (un autre que celui qu'il vient de toucher, s'il y en a un). Sans
+//!   cible, il se perd. Une bulle qui arrête le coup lui coûte ses dégâts entiers.
 //! - Les Lames, les Prismes et le vaisseau amiral en emportent (`rack`, deux fois plus avec Essaims). À sa sortie des
 //!   hangars, un vaisseau prend d'un coup ce qu'il peut emporter dans le stock de la Cité (`arm`). Ensuite, il ne se
 //!   réapprovisionne que près de la Cité, à DOCK cases au plus de son centre : un drone par seconde (ni ailleurs dans le
@@ -32,7 +37,12 @@ pub const DRONE_RANGE: i32 = 45;
 pub const DRONE_SALVO: usize = 2;
 /// Une salve toutes les DRONE_PERIOD ticks (Cité et vaisseaux).
 pub const DRONE_PERIOD: u32 = 40;
-pub const DRONE_RETARGET: i32 = 8;
+pub const DRONE_RETARGET: i32 = 12;
+/// Points de vie d'un drone, et ce qu'il en perd au moins à chaque contact.
+pub const DRONE_HP: u16 = 1200;
+pub const MIN_LOSS: i32 = 100;
+/// `Projectile::gun` d'un drone reparti après un contact : le rendu le fait partir du point d'impact, pas d'une bouche.
+pub const GUN_BOUNCE: u8 = 255;
 pub const SHIP_RANGE: i32 = 30;
 /// Distance au centre de la Cité (cases) où un vaisseau reprend des drones à son stock.
 pub const DOCK: i32 = 16;
@@ -53,10 +63,10 @@ pub fn bay(kind: u16) -> Option<(u8, u8, i32)> {
     }
 }
 
-/// Fiche d'une sorte d'unité pour `data_json` : [drones emportés, salve, portée (cases), ticks entre deux salves], ou
-/// null.
+/// Fiche d'une sorte d'unité pour `data_json` : [drones emportés, salve, portée (cases), ticks entre deux salves,
+/// points de vie d'un drone], ou null.
 pub fn bay_json(kind: u16) -> String {
-    bay(kind).map_or("null".into(), |(n, salvo, range)| format!("[{n},{salvo},{range},{DRONE_PERIOD}]"))
+    bay(kind).map_or("null".into(), |(n, salvo, range)| format!("[{n},{salvo},{range},{DRONE_PERIOD},{DRONE_HP}]"))
 }
 
 /// Drones qu'emporte un vaisseau du joueur `p` (0 : il n'en emporte pas).
@@ -201,19 +211,41 @@ fn fire(w: &mut World, s: usize, range: i32, n: usize) -> usize {
     shot
 }
 
-/// Drone dont la cible a disparu : il prend l'ennemi le plus proche à DRONE_RETARGET cases de son point visé ; sinon
-/// il finit sa course sans cible.
-pub fn retarget(w: &World, p: &mut Projectile) {
-    let team = w.team_of(p.owner);
+/// Ennemi le plus proche que le drone du joueur `owner` peut viser à DRONE_RETARGET cases de (x, y), autre que `not`
+/// (référence) ; à égalité de distance, la plus petite case.
+fn nearest(w: &World, owner: u8, x: i32, y: i32, not: u32) -> Option<usize> {
+    let team = w.team_of(owner);
     let r = (DRONE_RETARGET * TILE) as i64;
-    let best = (0..w.units.alive.len())
-        .filter(|&o| w.units.alive[o] && w.team_of(w.units.owner[o]) != team && w.units.cold[o].carried_by == NONE)
-        .filter(|&o| crate::combat::layer_mask(w, o) & WEAPONS[W_DRONE].mask != 0)
-        .map(|o| (dist2(p.tx, p.ty, w.units.x[o], w.units.y[o]), o))
+    (0..w.units.alive.len())
+        .filter(|&o| w.units.alive[o] && w.units.hp[o] > 0 && w.team_of(w.units.owner[o]) != team && w.units.cold[o].carried_by == NONE)
+        .filter(|&o| crate::combat::layer_mask(w, o) & WEAPONS[W_DRONE].mask != 0 && w.unit_id(o) != not)
+        .map(|o| (dist2(x, y, w.units.x[o], w.units.y[o]), o))
         .filter(|&(d, _)| d <= r * r)
-        .min();
-    match best {
-        Some((_, o)) => {
+        .min()
+        .map(|(_, o)| o)
+}
+
+/// Lance le drone `p` de son point d'arrivée vers l'unité `o` : nouveau vol, à la vitesse de l'arme.
+fn relaunch(w: &World, p: &mut Projectile, o: usize) {
+    let (nx, ny) = (w.units.x[o], w.units.y[o]);
+    let per_tick = (WEAPONS[W_DRONE].speed * TILE / 20).max(1);
+    p.x0 = p.tx;
+    p.y0 = p.ty;
+    p.h0 = p.h1;
+    p.t = 0;
+    p.total = (dist(p.x0, p.y0, nx, ny) / per_tick).clamp(1, 600) as u16;
+    p.target = w.unit_id(o);
+    p.tx = nx;
+    p.ty = ny;
+    p.h1 = crate::combat::shot_height(w, p.target);
+    p.gun = GUN_BOUNCE;
+}
+
+/// Drone dont la cible a disparu en vol : il prend l'ennemi le plus proche à DRONE_RETARGET cases de son point visé ;
+/// sinon il finit sa course sans cible.
+pub fn retarget(w: &World, p: &mut Projectile) {
+    match nearest(w, p.owner, p.tx, p.ty, NONE) {
+        Some(o) => {
             let (nx, ny) = (w.units.x[o], w.units.y[o]);
             let per_tick = (WEAPONS[W_DRONE].speed * TILE / 20).max(1);
             p.total = p.total.saturating_add((dist(p.tx, p.ty, nx, ny) / per_tick) as u16);
@@ -222,6 +254,51 @@ pub fn retarget(w: &World, p: &mut Projectile) {
             p.ty = ny;
         }
         None => p.target = NONE,
+    }
+}
+
+/// Le drone `p` arrive (fin de son vol) : contact avec sa cible, s'il en a une. Vrai s'il repart vers une autre cible ;
+/// faux s'il est détruit (plus de points de vie) ou perdu (aucune cible). Appelé par combat::update_projectiles, qui
+/// a posé le tireur et l'arme du coup (`World::shooter`, `hit_weapon`).
+pub fn strike(w: &mut World, p: &mut Projectile) -> bool {
+    let wd = &WEAPONS[W_DRONE];
+    let team = w.team_of(p.owner);
+    let mut hit = false;
+    let mut spent = 0;
+    // (un drone usé ne frappe pas plus fort que ce qui lui reste de vie)
+    let dmg = p.dmg.min(p.hp as i32);
+    if !crate::combat::passes_over_shields(w, p.target, wd)
+        && crate::combat::shield_absorb(w, team, p.x0, p.y0, p.tx, p.ty, dmg, crate::combat::from_air(w, p.src, wd), p.src, p.weapon)
+    {
+        // une bulle arrête le coup : elle prend les dégâts entiers
+        hit = true;
+        spent = dmg;
+    } else if let Some(u) = w.unit(p.target).filter(|&u| w.units.hp[u] > 0) {
+        let r = crate::ameliorations::radius(&w.units, u) + 96;
+        if dist2(w.units.x[u], w.units.y[u], p.tx, p.ty) <= (r as i64) * (r as i64) {
+            let life = |w: &World| if w.units.alive[u] && w.units.hp[u] > 0 { w.units.hp[u] + w.units.cold[u].shield } else { 0 };
+            let before = life(w);
+            crate::combat::damage_unit(w, u, dmg, p.owner);
+            hit = true;
+            spent = before - life(w);
+        }
+    }
+    if hit {
+        w.ev(EV_EXPLOSION, p.tx, p.ty, 64 | (p.h1 as i32) << 16, crate::world::boom(0, dmg));
+        p.hp = p.hp.saturating_sub(spent.max(MIN_LOSS).min(u16::MAX as i32) as u16);
+    }
+    if p.hp == 0 {
+        return false;
+    }
+    // il repart : un autre ennemi proche, sinon celui qu'il vient de toucher s'il vit encore
+    let last = p.target;
+    let next = nearest(w, p.owner, p.tx, p.ty, last).or_else(|| w.unit(last).filter(|&u| w.units.hp[u] > 0 && w.team_of(w.units.owner[u]) != team));
+    match next {
+        Some(o) => {
+            relaunch(w, p, o);
+            true
+        }
+        None => false,
     }
 }
 

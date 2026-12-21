@@ -15,7 +15,7 @@
     const keys = keysOf(b.action);
     const key = keys === "—" ? "" : keys;
     if (b.id === "workers")
-      return `${b.label} : ${n}${n ? `, ${plural(idle, "inactif", "inactifs")}` : ""}\nClic : un seul, caméra centrée ; clic suivant : le suivant (parmi les inactifs s'il y en a).\nDouble clic : tous.${key ? `\nRaccourci : ${key} (deux fois de suite : tous)` : ""}`;
+      return `${b.label} : ${n}${n ? `, ${plural(idle, "inactif", "inactifs")}` : ""}\nClic : le plus proche du centre de la vue, caméra centrée ; clic suivant : le suivant par distance (parmi les inactifs s'il y en a).\nDouble clic : tous.${key ? `\nRaccourci : ${key} (deux fois de suite : tous)` : ""}`;
     if (b.id === "commander")
       return `${b.label}${n > 1 ? ` (${n})` : ""}\nClic : le sélectionner, caméra centrée${n > 1 ? " ; clic suivant : le suivant.\nDouble clic : tous." : "."}${key ? `\n${key} : centrer la caméra sans changer la sélection` : ""}`;
     return `${b.label} : ${n}${n ? `, ${plural(idle, "inactive", "inactives")} (file vide)` : ""}\nClic : une seule, caméra centrée ; clic suivant : la suivante (parmi les inactives s'il y en a).\nDouble clic : toutes.${key ? `\nRaccourci : ${key} (deux fois de suite : toutes)` : ""}`;

@@ -37,6 +37,9 @@ export function projShooter(word: number): number {
 export function projGun(word: number): number {
   return word & 0xff;
 }
+/** Canon d'un drone des Anciens reparti après un contact (sim/src/legataires/munitions.rs, `GUN_BOUNCE`) : il part du
+ * point d'impact, pas d'une bouche du tireur. */
+export const DRONE_BOUNCE = 255;
 /** Orientation (radians, comme celle des unités) de l'unité qui a tiré, au tir : bits 16-31 du mot 7. */
 export function projFace(word: number): number {
   return ((word >>> 16) & 0xffff) * ((Math.PI * 2) / 65536);
