@@ -1,24 +1,92 @@
-# Anneau de pierre à runes (6 × 4). Description : « Grand anneau de pierre debout, couvert de runes lumineuses, au
-# sommet de quelques marches. » Trois marches de pierre tout autour, l'anneau de blocs taillés dressé au sommet sur
-# deux socles, ses deux faces couvertes de runes cyan, une fine lueur au bord intérieur.
-RZ = 2.72        # centre de l'anneau
-RI = 1.45        # rayon intérieur
-RO = 2.05        # rayon extérieur
-marches = pierre([box(6.0 - k * 1.0, 4.0 - k * 0.75, 0.22, z0=k * 0.22) | bevel(top_rim, 0.04) for k in range(3)])
-nez = beton([box(6.0 - k * 1.0, 0.12, 0.05, at=(0, -(2.0 - k * 0.375) + 0.06, k * 0.22 + 0.2)) for k in range(3)])
-# anneau de pierre : profil chanfreiné tourné, dressé face à l'avant (axe le long de y)
-_prof = [(RI, -0.26), (RO - 0.1, -0.26), (RO, -0.16), (RO, 0.16), (RO - 0.1, 0.26), (RI, 0.26), (RI - 0.06, 0.18), (RI - 0.06, -0.18), (RI, -0.26)]
-anneau = pierre(revolve(_prof, segs=seg(72)) | rot(90, 0, 0) | move(0, 0, RZ))
-# joints entre les blocs taillés de l'anneau, sur les deux faces et le dessus
-joints = sombre([box(0.05, 0.535, RO - RI + 0.02) | move(0, 0, (RO + RI) / 2) | rot(0, i * 30 + 15, 0) | move(0, 0, RZ) for i in range(12)])
-# socles de pierre qui tiennent l'anneau
-socles = pierre([extrude2d([(-0.6, 0), (0.6, 0), (0.28, 0.95), (-0.28, 0.95)], -0.4, 0.4) | rot(90, 0, 0) | bevel(sharp, 0.04) | move(sx * 1.5, 0, 0.66) for sx in [-1, 1]])
-# runes lumineuses sur les deux faces : traits verticaux, traits couchés et petits carrés, trois par bloc
-# (trois runes par bloc : un trait dressé, un trait couché, un carré ; même motif devant et derrière)
-runes_v = lueur([box(0.07, 0.07, 0.24) | move(0, sy * 0.27, 1.62) | rot(0, a + 5, 0) | move(0, 0, RZ) for (a, sy) in [(floor(i / 2) * 30, (i % 2) * 2 - 1) for i in range(24)]])
-runes_h = lueur([box(0.22, 0.07, 0.07) | move(0, sy * 0.27, 1.9) | rot(0, a + 15, 0) | move(0, 0, RZ) for (a, sy) in [(floor(i / 2) * 30, (i % 2) * 2 - 1) for i in range(24)]])
-runes_c = lueur([box(0.11, 0.07, 0.11) | move(0, sy * 0.27, 1.7) | rot(0, a + 23, 0) | move(0, 0, RZ) for (a, sy) in [(floor(i / 2) * 30, (i % 2) * 2 - 1) for i in range(24)]])
-# fine lueur au bord intérieur de l'anneau
-lisere = lueur(torus(RI - 0.06, 0.05, segs=seg(72), rings=6) | scale(1, 1, 2.2) | rot(90, 0, 0) | move(0, 0, RZ))
-# pierres tombées au pied des marches
-eboulis = pierre([box(0.42, 0.34, 0.26) | rot(7, 11, 37) | move(-2.65, -1.75, 0.13), box(0.32, 0.28, 0.2) | rot(20, 5, 70) | move(2.6, 1.7, 0.1), box(0.3, 0.24, 0.18) | rot(3, 15, 20) | move(2.75, -1.6, 0.09)])
+# Porte des étoiles (6 × 4). Description du jeu : « Grand anneau de pierre debout, couvert de runes lumineuses, au
+# sommet de quelques marches. »
+# Référence assumée : la porte des étoiles du film Stargate (et de la série) : anneau épais dressé, piste intérieure de
+# glyphes en relief, neuf chevrons en V régulièrement répartis sur le pourtour (le maître chevron en haut), voile d'eau
+# lumineuse ondulée dans l'anneau, pupitre de numérotation à boutons (DHD) au pied des marches. Proportions et glyphes
+# propres au jeu (pas de copie des symboles du film).
+# Pièces : estrade de pierre à trois gradins (dalles jointoyées, frise gravée sur la face avant), escalier à nez de
+# marche entre deux murs d'échiffre, bornes au pied de l'escalier ; berceau et deux contreforts qui tiennent l'anneau ;
+# anneau de métal patiné (couronne extérieure à rainure, joints entre segments, plaques), piste sombre à 39 cases et
+# glyphes en relief sur les deux faces, lèvre intérieure ; neuf chevrons de cuivre patiné à V ambre lumineux (devant,
+# derrière et sur le dessus) ; voile d'eau cyan très fin à rides concentriques ; pupitre à deux couronnes de 19 touches
+# (sept allumées) et dôme ambre ; stèle gravée, éboulis et sable amoncelé.
+
+Y0 = 0.4         # anneau : plan médian (y)
+ZT = 0.78        # dessus de l'estrade
+RZ = 3.2         # centre de l'anneau
+RO = 2.02        # rayon extérieur de la couronne
+RI = 1.42        # rayon intérieur (lèvre)
+NG = 39          # cases de glyphes
+
+# --- estrade : trois gradins de pierre, dalles jointoyées ---
+_joints0 = [box(0.035, 4.2, 0.06, at=(x, 0, 0.18)) for x in [-2.0, -1.0, 1.0, 2.0]] + [box(6.2, 0.035, 0.06, at=(0, y, 0.18)) for y in [-1.0, 1.0]]
+gradin_0 = pierre(box(6.0, 4.0, 0.18, z0=0) | bevel(top_rim, 0.03) | cut(_joints0))
+_joints1 = [box(0.035, 3.0, 0.06, at=(x, 0.4, 0.48)) for x in [-1.73, -0.87, 0.87, 1.73]] + [box(5.4, 0.035, 0.06, at=(0, 1.0, 0.48))]
+gradin_1 = pierre(box(5.2, 2.7, 0.3, z0=0.18, at=(0, 0.4, 0)) | bevel(top_rim, 0.03) | cut(_joints1))
+_joints2 = [box(0.035, 2.2, 0.06, at=(x, 0.4, 0.78)) for x in [-1.5, -0.75, 0.75, 1.5]] + [box(4.7, 0.035, 0.06, at=(0, y, 0.78)) for y in [-0.1, 0.9]]
+gradin_2 = beton(box(4.5, 2.0, 0.3, z0=0.48, at=(0, 0.4, 0)) | bevel(top_rim, 0.03) | cut(_joints2))
+# frise gravée en relief sur la face avant du gradin du milieu (cartouches et traits)
+frise = pierre([box(0.26, 0.05, 0.16, at=(-2.35 + i * 0.36, -0.97, 0.33)) | bevel(sharp, 0.015) for i in range(4)] + [box(0.26, 0.05, 0.16, at=(1.27 + i * 0.36, -0.97, 0.33)) | bevel(sharp, 0.015) for i in range(4)])
+_frise_t = ([box(1.5, 0.04, 0.2, at=(x, -0.965, 0.33)) for x in [-1.83, 1.83]] + [box(0.05, 0.03, 0.09 + 0.04 * rand(i, 3), at=(-2.4 + i * 0.12 + (floor(i / 4) * 0.12), -1.0, 0.33)) for i in range(floor(D) * 12)] + [box(0.05, 0.03, 0.09 + 0.04 * rand(i, 4), at=(1.22 + i * 0.12 + (floor(i / 4) * 0.12), -1.0, 0.33)) for i in range(floor(D) * 12)])
+
+# --- escalier avant : quatre contremarches, nez de marche, murs d'échiffre, bornes ---
+marches = pierre([box(2.0, 0.28 * (4 - k) + 0.02, 0.15 * (k + 1), z0=0.18, at=(0, -0.6 - 0.14 * (4 - k) + 0.01, 0)) for k in range(3)])
+nez = beton([box(2.04, 0.07, 0.04, at=(0, -0.6 - 0.28 * (3 - k) + 0.035, 0.18 + 0.15 * (k + 1) - 0.01)) for k in range(4)])
+echiffres = pierre([extrude2d([(-1.48, 0.18), (-0.6, 0.18), (-0.6, 0.96), (-0.9, 0.96), (-1.48, 0.5)], x - 0.11, x + 0.11) | rot(90, 0, 90) | bevel(sharp, 0.025) for x in [-1.12, 1.12]])
+bornes = pierre([cone(0.16, 0.12, 0.62, segs=4, z0=0.18) | rot(0, 0, 45) | move(x, -1.62, 0) for x in [-1.12, 1.12]])
+chapes = acier([cone(0.15, 0.04, 0.16, segs=4, z0=0.79) | rot(0, 0, 45) | move(x, -1.62, 0) for x in [-1.12, 1.12]])
+feux = ambre([box(0.05, 0.05, 0.16, at=(x, -1.62 - 0.115, 0.6)) for x in [-1.12, 1.12]])
+
+# --- berceau et contreforts qui tiennent l'anneau ---
+_arc = [(0.46 - 0.92 * i / 8, RZ - sqrt(1.99 * 1.99 - (0.46 - 0.92 * i / 8) * (0.46 - 0.92 * i / 8))) for i in range(9)]
+berceau = pierre(extrude2d([(-0.9, ZT - 0.02), (0.9, ZT - 0.02), (0.62, RZ - 1.9)] + _arc + [(-0.62, RZ - 1.9)], Y0 - 0.42, Y0 + 0.42) | rot(90, 0, 0) | move(0, 2 * Y0, 0))
+contreforts = pierre([extrude2d([(0.98, ZT - 0.02), (1.95, ZT - 0.02), (1.47, RZ - 1.32), (1.09, RZ - 1.64)], -0.3, 0.3) | rot(90, 0, 0) | bevel(sharp, 0.03) | scale(s, 1, 1) | move(0, Y0, 0) for s in [-1, 1]])
+sabots = acier([box(0.5, 0.7, 0.14) | move(0, 0, -1.98) | rot(0, a, 0) | move(0, Y0, RZ) for a in [-142, 142]])
+
+# --- l'anneau ---
+# couronne extérieure : faces planes à rainure, bord chanfreiné
+_pc = [(1.74, -0.24), (1.795, -0.24), (1.795, -0.215), (1.83, -0.215), (1.83, -0.24), (1.95, -0.24), (2.02, -0.17), (2.02, 0.17), (1.95, 0.24), (1.83, 0.24), (1.83, 0.215), (1.795, 0.215), (1.795, 0.24), (1.74, 0.24), (1.74, -0.24)]
+# plaques en relief sur la face avant de la couronne, entre chevrons et joints
+_plaques = ([box(0.2, 0.03, 0.1) | bevel(sharp, 0.01) | move(0, -0.25, 1.9) | rot(0, k * 20 + 10 + s * 5, 0) | move(0, Y0, RZ) for (k, s) in [(floor(i / 2), (i % 2) * 2 - 1) for i in range(floor(D) * 36)]])
+couronne = metal([revolve(_pc, segs=seg(128)) | rot(90, 0, 0) | move(0, Y0, RZ)] + _plaques)
+# joints entre les segments (à mi-chemin entre deux chevrons, et de part et d'autre de chaque chevron)
+_joints = ([box(0.04, 0.5, 0.3) | move(0, 0, 1.885) | rot(0, k * 40 + 20, 0) | move(0, Y0, RZ) for k in range(9)] + [box(0.03, 0.5, 0.3) | move(0, 0, 1.885) | rot(0, k * 20 + 10, 0) | move(0, Y0, RZ) for k in range(floor(D) * 18)])
+# piste des glyphes, en retrait, et lèvre intérieure
+piste = sombre([revolve([(1.5, -0.16), (1.75, -0.16), (1.75, 0.16), (1.5, 0.16), (1.5, -0.16)], segs=seg(128)) | rot(90, 0, 0) | move(0, Y0, RZ)] + _joints)
+_levre = (revolve([(1.4, -0.17), (1.43, -0.21), (1.51, -0.21), (1.51, 0.21), (1.43, 0.21), (1.4, 0.17), (1.4, -0.17)], segs=seg(128)) | rot(90, 0, 0) | move(0, Y0, RZ))
+# côtes entre les 39 cases, sur les deux faces
+_cotes = ([box(0.035, 0.36, 0.25) | move(0, 0, 1.625) | rot(0, i * 360 / NG, 0) | move(0, Y0, RZ) for i in range(NG)])
+# glyphes en relief : un trait dressé, un trait couché, une pastille, placés différemment dans chaque case
+def glyphe(i, sy) = [box(0.032, 0.04, 0.09 + 0.07 * rand(i, 1)) | move(-0.05 + 0.1 * rand(i, 2), 0, 0.0), box(0.06 + 0.06 * rand(i, 3), 0.04, 0.03) | move(-0.03 + 0.06 * rand(i, 4), 0, -0.07 + 0.14 * rand(i, 5)), cyl(0.026, 0.04, segs=6, axis=y) | move(-0.06 + 0.12 * rand(i, 6), 0, 0.075 - 0.15 * rand(i, 7)), extrude2d([(-0.035, 0), (0.035, 0), (0, 0.05)], -0.02, 0.02) | rot(90, 0, 180 * floor(2 * rand(i, 8))) | move(-0.06 + 0.12 * rand(i, 9), 0, -0.06 + 0.12 * rand(i, 10))] | move(0, sy * 0.175, 1.625) | rot(0, (i + 0.5) * 360 / NG, 0) | move(0, Y0, RZ)
+piste_glyphes = metal([_levre] + _cotes + [glyphe(i, -1) for i in range(floor(D) * NG)] + [glyphe(i + 50, 1) for i in range(floor(D) * NG)])
+
+# --- les neuf chevrons (maître chevron en haut) ---
+_boitier = extrude2d([(-0.15, 1.84), (0.15, 1.84), (0.25, 2.24), (0.25, 2.3), (-0.25, 2.3), (-0.25, 2.24)], -0.3, 0.3) | rot(90, 0, 0) | bevel(sharp, 0.025)
+_cap = box(0.4, 0.64, 0.07, at=(0, 0, 2.32)) | bevel(sharp, 0.02)
+_ailes = [box(0.12, 0.08, 0.2, at=(sx * 0.22, sy * 0.27, 2.0)) | rot(0, sx * -12, 0) for (sx, sy) in [(-1, -1), (1, -1), (-1, 1), (1, 1)]]
+chevrons = [(_boitier | add(_cap) | add(_ailes) | rot(0, k * 40, 0) | move(0, Y0, RZ)) for k in range(9)] | mat("copper", color=(0.55, 0.42, 0.30), metallic=0.75, roughness=0.45)
+_v = [(-0.21, 2.25), (-0.1, 2.25), (0, 2.09), (0.1, 2.25), (0.21, 2.25), (0, 1.93)]
+v_lueurs = ambre([extrude2d(_v, 0.28, 0.35) | rot(90, 0, 0) | rot(0, k * 40, 0) | move(0, Y0, RZ) for k in range(9)] + [extrude2d(_v, -0.35, -0.28) | rot(90, 0, 0) | rot(0, k * 40, 0) | move(0, Y0, RZ) for k in range(9)] + [extrude2d([(-0.13, -0.2), (-0.07, -0.2), (0, -0.05), (0.07, -0.2), (0.13, -0.2), (0, 0.06)], 2.33, 2.42) | rot(0, k * 40, 0) | move(0, Y0, RZ) for k in range(9)])
+
+# --- voile d'eau lumineuse : disque très fin à rides concentriques ---
+NV = max(12, round(30 * D))
+def ride(i) = 0.03 * sin(i * pi * 7.5 / NV) * (1.0 - 0.55 * i / NV)
+voile = lueur(revolve([(1.44 * i / NV, -0.018 + ride(i)) for i in range(NV + 1)] + [(1.44 * (NV - i) / NV, 0.018 + ride(NV - i)) for i in range(NV + 1)], segs=seg(96)) | rot(90, 0, 0) | move(0, Y0, RZ))
+
+# --- pupitre de numérotation (DHD), devant à gauche des marches ---
+XD = -2.15
+YD = -1.42
+pied = pierre(revolve([(0.34, 0.18), (0.34, 0.24), (0.24, 0.29), (0.15, 0.36), (0.12, 0.58), (0.15, 0.7), (0.24, 0.8), (0.24, 0.86)], segs=seg(32)) | move(XD, YD, 0))
+console = metal(revolve([(0.0, -0.09), (0.3, -0.09), (0.43, -0.02), (0.44, 0.02), (0.42, 0.04), (0.0, 0.04)], segs=seg(48)) | rot(24, 0, 0) | move(XD, YD, 0.9))
+anneau_dhd = sombre(revolve([(0.15, 0.03), (0.4, 0.03), (0.4, 0.055), (0.15, 0.055), (0.15, 0.03)], segs=seg(48)) | rot(24, 0, 0) | move(XD, YD, 0.9))
+_touche = extrude2d([(-0.03, -0.045), (0.03, -0.045), (0.045, 0.045), (-0.045, 0.045)], 0.04, 0.085) | bevel(top_rim, 0.008)
+_touche_i = extrude2d([(-0.022, -0.035), (0.022, -0.035), (0.034, 0.035), (-0.034, 0.035)], 0.04, 0.085) | bevel(top_rim, 0.008)
+touches = acier([_touche | move(0, 0.34, 0) | rot(0, 0, i * 360 / 19) | rot(24, 0, 0) | move(XD, YD, 0.9) for i in [1, 2, 4, 6, 7, 9, 10, 12, 13, 15, 16, 18]] + [_touche_i | move(0, 0.225, 0) | rot(0, 0, i * 360 / 19 + 9.5) | rot(24, 0, 0) | move(XD, YD, 0.9) for i in range(floor(D) * 19)])
+touches_allumees = ambre([_touche | move(0, 0.34, 0) | rot(0, 0, i * 360 / 19) | rot(24, 0, 0) | move(XD, YD, 0.9) for i in [0, 3, 5, 8, 11, 14, 17]])
+dome = ambre(sphere(0.1, segs=seg(20), rings=seg(10)) | scale(1, 1, 0.7) | move(0, 0, 0.04) | rot(24, 0, 0) | move(XD, YD, 0.9))
+
+# --- stèle gravée à droite, éboulis et sable ---
+stele = pierre(box(0.62, 0.16, 0.95, z0=0.18) | bevel(sharp, 0.03) | rot(0, 0, -12) | move(2.2, -1.45, 0))
+gravures = sombre(_frise_t + [box(0.06 + 0.1 * rand(i, 11), 0.03, 0.05 + 0.08 * rand(i, 12), at=(-0.2 + 0.13 * (i % 4), -0.085, 0.38 + 0.15 * floor(i / 4))) | rot(0, 0, -12) | move(2.2, -1.45, 0) for i in range(4 + floor(D) * 12)])
+eboulis = pierre([box(0.42, 0.34, 0.26) | bevel(sharp, 0.03) | rot(7, 11, 37) | move(-2.7, 1.6, 0.25), box(0.3, 0.26, 0.2) | bevel(sharp, 0.03) | rot(20, 5, 70) | move(2.7, 1.65, 0.23), box(0.26, 0.22, 0.18) | bevel(sharp, 0.03) | rot(3, 15, 20) | move(2.75, -0.7, 0.22), box(0.2, 0.18, 0.14) | rot(13, 25, 60) | move(-1.45, -1.85, 0.22)])
+dunes = sable([tas(-2.5, 1.5, 0.48, 0.3), tas(2.5, 1.4, 0.46, 0.24), tas(2.62, -1.0, 0.36, 0.2)])

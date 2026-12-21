@@ -42,7 +42,7 @@ for (const [key, m] of Object.entries(models)) {
   let budget = "";
   if (u || def) {
     const [bh, bl] = baseTriangles(b);
-    const [ch, cl] = u ? unitBudget(size, u.commander) : buildingBudget(def!.w, hatched ? hatchCount(b, def!.w) : 0);
+    const [ch, cl] = u ? unitBudget(size, u.commander) : buildingBudget(def!.w, hatched ? hatchCount(b, def!.w) : 0, key);
     const part = Math.max(bh / ch, bl / cl);
     baseTri += bh;
     baseLo += bl;

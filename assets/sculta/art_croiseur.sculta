@@ -1,43 +1,143 @@
-# Épave de croiseur en flèche (12 × 5). Description : « Épave d'un grand croiseur en pointe de flèche, brisée et
-# ensablée. » Coque polie en pointe de flèche cassée en deux : l'avant, la pointe plantée dans une dune ; l'arrière,
-# écarté et vrillé, avec la tour de passerelle et les tuyères ; lueur et câbles dans la cassure ; sable amoncelé.
-# avant : de la pointe (x = 5,8) à la cassure en dents de scie (x ≈ 0), piqué du nez
-def avant(m) = m | rot(0, 6, 0) | move(0.1, 0, 0.2)
-# arrière : de la cassure à la poupe, écarté, vrillé et incliné
-def arriere(m) = m | rot(-5, -2, 7) | move(-0.7, -0.2, 0.25)
-_AV = [(5.8, 0), (0.3, 1.29), (0.05, 0.8), (0.35, 0.35), (-0.05, -0.2), (0.3, -0.75), (0.1, -1.33)]
-_AR = [(0.0, 1.36), (-0.2, 0.85), (0.1, 0.3), (-0.25, -0.25), (0.05, -0.8), (-0.15, -1.38), (-4.4, -2.35), (-5.6, -2.0), (-5.6, 2.0), (-4.4, 2.35)]
-coque_av = avant(coque(extrude2d(_AV, 0.2, 1.05) | bevel(sharp, 0.06)))
-pont_av = avant(coque(extrude2d([(3.2, 0), (0.25, 0.72), (0.1, 0.2), (0.3, -0.3), (0.15, -0.72)], 1.0, 1.45) | bevel(sharp, 0.05)))
-coque_ar = arriere(coque(extrude2d(_AR, 0.2, 1.05) | bevel(sharp, 0.06)))
-pont_ar = arriere(coque(extrude2d([(-0.1, 0.78), (0.05, 0.2), (-0.2, -0.3), (-0.05, -0.8), (-3.9, -1.45), (-4.6, -1.2), (-4.6, 1.2), (-3.9, 1.45)], 1.0, 1.55) | bevel(sharp, 0.05)))
-quille_av = avant(sombre(extrude2d([(5.4, 0), (0.3, 1.1), (0.3, -1.1)], 0.0, 0.25)))
-quille_ar = arriere(sombre(extrude2d([(-0.1, 1.15), (-0.1, -1.15), (-4.4, -2.0), (-5.4, -1.7), (-5.4, 1.7), (-4.4, 2.0)], 0.0, 0.25)))
-# liserés lumineux le long des flancs, éteints dans la cassure
-liseres_av = avant(lueur([extrude2d([(5.3, 0.0), (0.45, 1.2), (0.45, 1.34), (5.6, 0.08)], 0.58, 0.72), extrude2d([(5.3, 0.0), (0.45, -1.24), (0.45, -1.38), (5.6, -0.08)], 0.58, 0.72)]))
-liseres_ar = arriere(lueur([extrude2d([(-0.3, 1.3), (-4.3, 2.28), (-4.3, 2.42), (-0.3, 1.44)], 0.58, 0.72), extrude2d([(-0.3, -1.32), (-4.3, -2.28), (-4.3, -2.42), (-0.3, -1.46)], 0.58, 0.72)]))
-# cassure : lueur des entrailles et câbles arrachés entre les deux morceaux
-entrailles = lueur([box(0.12, 2.3, 0.6, at=(0.12, 0, 0.62)) | rot(0, 6, 0), box(0.12, 2.5, 0.6, at=(-0.75, -0.2, 0.75)) | rot(0, 0, 7)])
-cables = sombre([tube([(0.2, y, 0.7), (-0.25, y + 0.1, 0.25), (-0.7, y - 0.05, 0.75)], r=0.05) for y in [-0.6, 0.1, 0.7]])
-# tourelles jumelles sur l'avant
-tourelles = avant(coque([cyl(0.34, 0.24, segs=seg(16), z0=1.45) | move(x, y, 0) for (x, y) in [(1.4, 0.38), (1.4, -0.38)]]))
-futs = avant(acier([cyl(0.05, 0.9, segs=seg(8), axis="x") | move(x + 0.55, y, 1.6) for (x, y) in [(1.4, 0.46), (1.4, 0.3), (1.4, -0.3), (1.4, -0.46)]]))
-# tour de passerelle à l'arrière, bandeau de vitres, mât
-tour = arriere(coque(box(1.5, 1.7, 0.8, at=(-3.4, 0, 1.95)) | bevel(vertical, 0.25)))
-toit = arriere(coque(box(1.1, 1.3, 0.25, at=(-3.5, 0, 2.47)) | bevel(top_rim, 0.08)))
-vitres = arriere(vitre(box(1.56, 1.2, 0.18, at=(-3.35, 0, 2.05))))
-mat_ = arriere(acier(cyl(0.05, 0.8, segs=seg(6), z0=2.55) | move(-3.7, 0.3, 0)))
-# bloc moteur et trois tuyères éteintes
-moteur = arriere(sombre(box(1.0, 3.6, 1.3, at=(-5.2, 0, 0.8)) | bevel(vertical, 0.2)))
-tuyeres = arriere(acier([cone(0.45, 0.34, 0.6, segs=seg(16), z0=0) | rot(0, -90, 0) | move(-5.65, y, 0.8) for y in [-1.1, 0, 1.1]]))
-# ensablée : dune sur la pointe, sable contre les flancs et dans la cassure
-dune = sable(tas(4.6, 0, 1.9, 1.0) | scale(1, 0.95, 1))
-sable_1 = sable(tas(-0.3, 0, 1.6, 0.55) | scale(0.8, 1.35, 1))
-sable_2 = sable(tas(-2.6, 2.0, 1.4, 0.6) | scale(1.6, 0.4, 1))
-sable_3 = sable(tas(2.4, -1.4, 1.2, 0.5) | scale(1.6, 0.5, 1))
-debris = coque([box(0.6, 0.4, 0.08) | rot(15, 20, 30) | move(0.8, 1.9, 0.15), box(0.5, 0.5, 0.08) | rot(-20, 8, 60) | move(-1.0, -2.1, 0.15)])
-# sillons sombres en travers des ponts, hangar ouvert sur le flanc arrière
-sillons_av = avant(sombre([box(0.08, w, 0.1, at=(x, 0, 1.04)) for (x, w) in [(1.0, 2.25), (2.3, 1.65), (3.6, 1.05)]]))
-sillons_ar = arriere(sombre([box(0.08, w, 0.1, at=(x, 0, 1.04)) for (x, w) in [(-1.1, 2.9), (-2.3, 3.45)]] + [box(0.07, w, 0.08, at=(x, 0, 1.54)) for (x, w) in [(-1.2, 1.95), (-2.4, 2.4)]]))
-hangar = arriere(sombre(box(1.4, 0.3, 0.42, at=(-2.0, -1.95, 0.6))))
-hangar_l = arriere(lueur(box(1.2, 0.08, 0.26, at=(-2.0, -2.08, 0.6))))
+# Épave de croiseur en flèche (12 × 5). Description du jeu : « Épave d'un grand croiseur en pointe de flèche, brisée et
+# ensablée. »
+# Référence assumée : le destroyer stellaire échoué dans le désert (Star Wars, Jakku), dessiné avec ses propres
+# proportions. Signes distinctifs : coque en dague à arêtes vives, dessus en pente à deux pans avec la rainure centrale,
+# ceinture sombre à l'équateur, superstructure à terrasses étagées vers l'arrière, tour de passerelle en T coiffée de
+# deux globes, bloc moteur arrière à trois grosses tuyères et quatre petites.
+# Épave : couchée et inclinée sur tribord, brisée en deux morceaux décalés par une cassure en dents de scie qui montre
+# les entrailles (ponts, poutres, câbles, une braise ambre mourante) ; l'avant, piqué du nez, plonge dans une dune ;
+# le sable déborde sur la coque basse et s'accumule sur les terrasses.
+# Pièces : coque (pans à plaques de blindage, rainure, ceinture, quille), terrasses (tranchées, greebles, blocs,
+# antennes, tourelles), tour et globes, moteurs, entrailles, câbles, sable.
+#
+# Le navire est décrit dans son propre repère (nez vers +x, équateur en z = 0), coupé en deux par la cassure, puis
+# chaque morceau est posé (av, ar) et rogné au niveau du sol.
+LN = 5.3
+LS = -5.0
+LL = LN - LS
+W = 2.25
+HU = 0.74
+HL = 0.56
+E = 0.07
+XB = 1.45
+# hauteurs des terrasses et de la tour
+Z0 = E + 0.78
+Z1 = E + 1.0
+Z2 = E + 1.22
+Z3 = E + 1.44
+Z4 = E + 1.66
+ZP = Z4 + 0.62
+# loft le long de x : sections (a, b) = (-z, y)
+def lx(s) = loft(s) | rot(0, 90, 0)
+# pose des morceaux : l'avant piqué du nez, roulé et décalé ; l'arrière couché sur tribord
+GX = 0.15
+GY = -0.5
+def av(m) = m | rot(-7, 7, 6) | move(0.7 + GX, -0.45 + GY, 0.58)
+def ar(m) = m | rot(15, -1.5, -3) | move(-0.35 + GX, 0.15 + GY, 0.42)
+_SOL = box(30, 30, 10, z0=0)
+# cassure en dents de scie (le morceau avant est à droite de la ligne)
+_K = extrude2d([(12, -4), (12, 4), (XB + 0.1, 4), (XB - 0.25, 2.5), (XB + 0.3, 1.9), (XB - 0.2, 1.2), (XB + 0.35, 0.6), (XB - 0.3, 0.05), (XB + 0.25, -0.55), (XB - 0.15, -1.15), (XB + 0.4, -1.7), (XB - 0.2, -2.4), (XB + 0.15, -4)], -3, 6)
+_KAV = _K | move(0.55, 0, 0)
+_KAR = _K | move(-0.55, 0, 0)
+# volume intérieur, évidé derrière la cassure
+_IN = lx([(LS, [(-(E + HU * 0.78), 0), (-0.02, W * 0.9), (E + HL * 0.7, 0), (-0.02, -W * 0.9)]), (LN - 0.3, [(-(E + HU * 0.02), 0), (-0.02, W * 0.03), (E + HL * 0.02, 0), (-0.02, -W * 0.03)])])
+_CAVAV = _IN | intersect(_K) | cut(_KAV)
+_CAVAR = _IN | intersect(_KAR) | cut(_K)
+
+# ---- coque : deux pans en pente avec la rainure centrale, ceinture sombre, quille ----
+_haut = lx([(LS, [(-E, W), (-(E + HU), 0), (-E, -W)]), (LN, [(-E, 0.004), (-(E + 0.0013), 0), (-E, -0.004)])])
+_rain = lx([(LS - 0.1, [(-(E + HU - 0.07), 0.09), (-(E + HU + 0.2), 0.09), (-(E + HU + 0.2), -0.09), (-(E + HU - 0.07), -0.09)]), (4.7, [(-(E + HU * 0.058 - 0.025), 0.03), (-(E + HU * 0.058 + 0.1), 0.03), (-(E + HU * 0.058 + 0.1), -0.03), (-(E + HU * 0.058 - 0.025), -0.03)])])
+_haut = _haut | cut(_rain)
+_fond = lx([(LS - 0.1, [(-(E + HU - 0.075), 0.08), (-(E + HU - 0.055), 0.08), (-(E + HU - 0.055), -0.08), (-(E + HU - 0.075), -0.08)]), (4.7, [(-(E + HU * 0.058 - 0.028), 0.025), (-(E + HU * 0.058 - 0.018), 0.025), (-(E + HU * 0.058 - 0.018), -0.025), (-(E + HU * 0.058 - 0.028), -0.025)])])
+_ceint = lx([(LS, [(-E - 0.005, W * 0.975), (E + 0.005, W * 0.975), (E + 0.005, -W * 0.975), (-E - 0.005, -W * 0.975)]), (LN - 0.08, [(-E, 0.01), (E, 0.01), (E, -0.01), (-E, -0.01)])])
+_bas = lx([(LS, [(E, W * 0.99), (E + HL, 0), (E, -W * 0.99)]), (LN - 0.02, [(E, 0.004), (E + 0.001, 0), (E, -0.004)])])
+
+# ---- plaques de blindage des deux pans (grille irrégulière, deux teintes) ----
+def plq(x0, x1, k0, k1, f0, f1) = lx([(x0, [(-(E + HU * k0 * (1 - f0) - 0.012), f0 * W * k0), (-(E + HU * k0 * (1 - f1) - 0.012), f1 * W * k0), (-(E + HU * k0 * (1 - f1) + 0.022), f1 * W * k0), (-(E + HU * k0 * (1 - f0) + 0.022), f0 * W * k0)]), (x1, [(-(E + HU * k1 * (1 - f0) - 0.012), f0 * W * k1), (-(E + HU * k1 * (1 - f1) - 0.012), f1 * W * k1), (-(E + HU * k1 * (1 - f1) + 0.022), f1 * W * k1), (-(E + HU * k1 * (1 - f0) + 0.022), f0 * W * k1)])])
+NX = 9 + 12 * floor(D)
+DX = 9.87 / NX
+NF = 2 + 2 * floor(D)
+DF = 0.92 / NF
+X0 = -4.85
+_pA = [plq(X0 + (i % NX) * DX + 0.015, X0 + (i % NX) * DX + DX * (0.55 + 0.4 * rand(i, 3)), (LN - (X0 + (i % NX) * DX + 0.015)) / LL, (LN - (X0 + (i % NX) * DX + DX * (0.55 + 0.4 * rand(i, 3)))) / LL, 0.07 + floor(i / NX) * DF + 0.01, 0.07 + floor(i / NX) * DF + DF - 0.02) for i in range(NX * NF)] | mirror(y)
+_pB = [plq(X0 + (i % NX) * DX + DX * (0.6 + 0.4 * rand(i, 3)), X0 + (i % NX) * DX + DX - 0.015, (LN - (X0 + (i % NX) * DX + DX * (0.6 + 0.4 * rand(i, 3)))) / LL, (LN - (X0 + (i % NX) * DX + DX - 0.015)) / LL, 0.07 + floor(i / NX) * DF + 0.01, 0.07 + floor(i / NX) * DF + DF - 0.02) for i in range(0, NX * NF, 2)] | mirror(y)
+
+# ---- tourelles ----
+_tl = [cyl(0.1, 0.05, segs=seg(10), z0=0), box(0.17, 0.15, 0.09, at=(0.01, 0, 0.09)) | bevel(top_rim, 0.02), cyl(0.016, 0.24, segs=seg(6), axis="x") | move(0.18, 0.04, 0.1), cyl(0.016, 0.24, segs=seg(6), axis="x") | move(0.18, -0.04, 0.1)]
+# petites tourelles le long des arêtes, sur la pente
+_tpetit = [_tl | scale(0.8, 0.8, 0.8) | rot(0, 0, 25 * ((i % 2) * 2 - 1)) | move(LN - LL * (0.12 + 0.075 * floor(i / 2)), ((i % 2) * 2 - 1) * W * (0.12 + 0.075 * floor(i / 2)) * 0.84, E + HU * (0.12 + 0.075 * floor(i / 2)) * 0.16 - 0.02) for i in range(6 + floor(D) * 16)]
+_tlourd = [_tl | scale(1.5, 1.5, 1.5) | rot(0, 0, a) | move(x, y, z) for (x, y, z, a) in [(-3.7, 1.33, Z0, 10), (-3.7, -1.33, Z0, -10), (-4.35, 1.33, Z0, 20), (-4.35, -1.33, Z0, -15), (-4.0, 1.08, Z1, 5), (-4.0, -1.08, Z1, -5), (-4.4, 0.88, Z2, 0), (-4.4, -0.88, Z2, 0)]]
+
+# ---- superstructure à terrasses étagées vers l'arrière ----
+# terrasse : pointe en (xt, 0), flancs parallèles aux arêtes, largeur plafonnée à hw, arrière en xr, dessus en zt
+MS = 0.3
+def terr(xt, hw, xr, zt) = extrude2d([(xt, 0), (xt - hw / MS, hw), (xr, hw), (xr, -hw), (xt - hw / MS, -hw)], 0, zt) | bevel(sharp, 0.03)
+# tranchées : rainures en travers et le long des terrasses
+_trA = [box(0.06, 6, 0.09, at=(0.45 - i * 0.55, 0, 0)) for i in range(4 + 6 * floor(D))]
+_trL = [box(8, 0.05, 0.09, at=(-2.8, 1.36, Z0)), box(8, 0.05, 0.09, at=(-3.2, 1.1, Z1)), box(8, 0.05, 0.09, at=(-3.6, 0.86, Z2))] | mirror(y)
+_terr = [terr(1.0, 1.5, -4.92, Z0) | cut(_trA | move(0, 0, Z0)), terr(0.05, 1.22, -4.86, Z1) | cut(_trA | move(-0.2, 0, Z1)), terr(-0.95, 0.98, -4.8, Z2) | cut(_trA | move(-0.1, 0, Z2)), terr(-1.95, 0.74, -4.74, Z3) | cut(_trA | move(-0.25, 0, Z3)), terr(-2.95, 0.46, -4.68, Z4)] | cut(_trL)
+# greebles sur la bande visible de chaque terrasse : entre son bord et celui de la terrasse au-dessus
+def bande(xt, hw, xn, hn, xr, zt, n, sd) = [box(0.05 + 0.13 * rand(i, sd), 0.04 + 0.09 * rand(i, sd + 1), 0.03 + 0.07 * rand(i, sd + 2)) | move(xt - (xt - xr) * (0.04 + 0.94 * rand(i, sd + 3)), 0, zt + 0.01) | move(0, ((i % 2) * 2 - 1) * (min(hn, max(0, (xn - (xt - (xt - xr) * (0.04 + 0.94 * rand(i, sd + 3)))) * MS)) + 0.05 + (min(hw, (xt - (xt - (xt - xr) * (0.04 + 0.94 * rand(i, sd + 3)))) * MS) - min(hn, max(0, (xn - (xt - (xt - xr) * (0.04 + 0.94 * rand(i, sd + 3)))) * MS)) - 0.1) * rand(i, sd + 4)), 0) for i in range(n)]
+NG = 8 + floor(D) * 102
+_gA = bande(1.0, 1.5, 0.05, 1.22, -4.85, Z0, NG, 10) + bande(0.05, 1.22, -0.95, 0.98, -4.8, Z1, NG, 20) + bande(-0.95, 0.98, -1.95, 0.74, -4.75, Z2, NG, 30) + bande(-1.95, 0.74, -2.95, 0.46, -4.7, Z3, 6 + floor(D) * 74, 40) + bande(-2.95, 0.46, -9, 0, -4.65, Z4, 4 + floor(D) * 46, 50)
+_gB = bande(1.0, 1.5, 0.05, 1.22, -4.85, Z0, NG / 2, 60) + bande(0.05, 1.22, -0.95, 0.98, -4.8, Z1, NG / 2, 70) + bande(-0.95, 0.98, -1.95, 0.74, -4.75, Z2, NG / 2, 80)
+# grands blocs (hangars, radiateurs) sur les épaules des terrasses
+_blocs = [box(0.5, 0.22, 0.12, at=(x, s * yy, z + 0.04)) | bevel(top_rim, 0.025) for (x, s, yy, z) in [(-1.4, 1, 1.05, Z0), (-1.4, -1, 1.05, Z0), (-2.6, 1, 1.32, Z0), (-2.6, -1, 1.32, Z0), (-2.2, 1, 0.82, Z1), (-2.2, -1, 0.82, Z1), (-3.3, 1, 0.62, Z2), (-3.3, -1, 0.62, Z2), (-4.0, 1, 0.4, Z3), (-4.0, -1, 0.4, Z3)]]
+# antennes et mâts
+_ant = [cyl(0.012, 0.1 + 0.16 * rand(i, 91), segs=4, z0=0) | move(-1.0 - 3.4 * rand(i, 92), (rand(i, 93) - 0.5) * 1.3, Z1 + 0.22 * floor(rand(i, 94) * 3)) for i in range(3 + floor(D) * 21)]
+
+# ---- tour de passerelle en T et ses deux globes ----
+_cou = loft([(Z4 - 0.04, [(-4.85, -0.42), (-3.95, -0.42), (-3.95, 0.42), (-4.85, 0.42)]), (ZP + 0.02, [(-4.78, -0.28), (-4.2, -0.28), (-4.2, 0.28), (-4.78, 0.28)])])
+_pass = extrude2d([(-4.9, ZP), (-4.02, ZP), (-3.9, ZP + 0.14), (-4.0, ZP + 0.28), (-4.9, ZP + 0.28)], -1.12, 1.12) | rot(90, 0, 0) | bevel(sharp, 0.02)
+_pont = box(0.6, 1.0, 0.12, at=(-4.5, 0, ZP + 0.33)) | bevel(top_rim, 0.03)
+_tete = [box(0.32, 0.5, 0.1, at=(-4.55, 0, ZP + 0.43)), cyl(0.05, 0.14, segs=seg(8), z0=ZP + 0.38) | move(-4.45, 0.38, 0), cyl(0.05, 0.14, segs=seg(8), z0=ZP + 0.38) | move(-4.45, -0.38, 0)]
+_globes = icosphere(0.19, subdiv=1 + floor(D)) | scale(1, 1, 0.92) | move(-4.45, 0.38, ZP + 0.64) | mirror(y)
+_vitres = extrude2d([(-3.933, ZP + 0.169), (-3.973, ZP + 0.225), (-3.955, ZP + 0.238), (-3.915, ZP + 0.182)], -1.08, 1.08) | rot(90, 0, 0)
+_mats = [cyl(0.015, 0.45, segs=4, z0=ZP + 0.38) | move(-4.75, 0.15, 0), cyl(0.014, 0.3, segs=4, z0=ZP + 0.38) | move(-4.7, -0.2, 0), box(0.025, 0.3, 0.025, at=(-4.75, 0.15, ZP + 0.7))]
+
+# ---- bloc moteur arrière : trois grosses tuyères, quatre petites, éteintes ----
+_bloc = [box(0.75, 3.5, 1.32, at=(LS - 0.12, 0, 0.6)) | bevel(vertical, 0.18), box(0.4, 2.6, 0.3, at=(LS - 0.2, 0, 1.38)) | bevel(top_rim, 0.06)]
+_noz = [(0, 0.58, 0.4), (-1.02, 0.58, 0.4), (1.02, 0.58, 0.4), (-0.52, 1.18, 0.17), (0.52, 1.18, 0.17), (-1.45, 1.12, 0.14), (1.45, 1.12, 0.14)]
+_tuy = [pipe(r, r * 0.8, 0.34, segs=seg(24)) | rot(0, 90, 0) | move(LS - 0.6, y, z) for (y, z, r) in _noz] + [cone(r * 1.08, r * 0.98, 0.12, segs=seg(24)) | rot(0, -90, 0) | move(LS - 0.43, y, z) for (y, z, r) in _noz]
+_tuyf = [cyl(r * 0.82, 0.05, segs=seg(16), axis="x") | move(LS - 0.5, y, z) for (y, z, r) in _noz]
+_braise = cyl(0.12, 0.04, segs=seg(10), axis="x") | move(LS - 0.53, -1.02, 0.58)
+
+# ---- entrailles de la cassure : ponts, poutres, paroi sombre ----
+_ponts = [box(4, 6, 0.035, at=(XB, 0, z)) for z in [-0.28, -0.04, 0.2, 0.44]]
+_pontsAV = _ponts | intersect(_IN) | intersect(_K | move(-0.1, 0, 0)) | cut(_KAV)
+_pontsAR = _ponts | intersect(_IN) | intersect(_KAR) | cut(_K | move(0.12, 0, 0))
+_poutres = [box(0.05, 0.05, 1.2, at=(XB + ((i % 4) - 1.5) * 0.3, -1.5 + floor(i / 4) * 0.55, 0.1)) for i in range(24)]
+_paroiAV = _IN | intersect(_KAV) | cut(_K | move(0.6, 0, 0))
+_paroiAR = _IN | intersect(_K | move(-0.6, 0, 0)) | cut(_KAR)
+# poutrelles arrachées qui sortent de la cassure
+_arr = [box(1.2, 0.045, 0.045) | rot(0, a, b) | move(XB, y, z) for (y, z, a, b) in [(1.25, 0.15, -12, 8), (0.62, 0.3, 9, -6), (-0.35, -0.05, -7, 4), (-1.1, 0.25, 14, -10), (0.95, 0.0, 10, 5), (0.05, 0.36, -9, 3), (-0.75, 0.1, 12, -7)]]
+_arrAR = _arr | intersect(_IN) | cut(_K | move(0.32, 0, 0))
+_arrAV = _arr | intersect(_IN) | intersect(_K | move(-0.3, 0, 0))
+_lueurAR = box(0.04, 0.5, 0.08, at=(XB - 0.6, 0.3, 0.05))
+
+# ---- l'avant (de la cassure au nez) ----
+coque_av = av(union([coque(_haut), coque(_bas), sombre(_ceint), sombre(_fond), coque(_pA), metal(_pB), coque(_tpetit | mirror(y))]) | intersect(_K) | cut(_CAVAV)) | intersect(_SOL)
+entrailles_av = av(union([metal(_pontsAV), sombre(_poutres | intersect(_CAVAV)), sombre(_arrAV), noir(_paroiAV)]))
+
+# ---- l'arrière (de la poupe à la cassure) ----
+coque_ar = ar(union([coque(_haut), coque(_bas), sombre(_ceint), sombre(_fond), coque(_pA), metal(_pB), coque(_tpetit | mirror(y))]) | cut(_K) | cut(_CAVAR)) | intersect(_SOL)
+terrasses = ar(union([coque(_terr), coque(_gA), metal(_gB), acier(_blocs), sombre(_ant), coque(_tlourd)])) | intersect(_SOL)
+tour = ar(union([coque([_cou, _pass, _pont] + _tete), sombre(_mats)]))
+globes = ar(acier(_globes))
+vitres = ar(vitre(_vitres))
+moteur = ar(union([sombre(_bloc), acier(_tuy), noir(_tuyf)])) | intersect(_SOL)
+braise = ar(ambre(_braise))
+entrailles_ar = ar(union([metal(_pontsAR), sombre(_poutres | intersect(_CAVAR)), sombre(_arrAR), noir(_paroiAR)]))
+lueur_ar = ar(ambre(_lueurAR))
+
+# ---- sable : nappe de dunes (bosses de Gauss sous une fenêtre qui retombe à zéro sur les bords), en repère du monde ----
+NSX = max(16, round(60 * D))
+NSY = max(8, round(30 * D))
+_XS = [-6.15 + 12.3 * i / NSX for i in range(NSX + 1)]
+def rang(y) = [(x, y, (1 - pow(x / 6.15, 8)) * (1 - pow(y / 3, 8)) * (0.85 * pow(2.718, -(pow((x - 5.45) / 0.95, 2) + pow((y + 0.2) / 1.2, 2))) + 0.55 * pow(2.718, -(pow((x + 4.2) / 1.6, 2) + pow((y + 2.15) / 0.75, 2))) + 0.6 * pow(2.718, -(pow((x + 1.9) / 1.7, 2) + pow((y + 1.8) / 0.75, 2))) + 0.5 * pow(2.718, -(pow((x - 0.3) / 1.4, 2) + pow((y + 1.45) / 0.7, 2))) + 0.3 * pow(2.718, -(pow((x - 1.8) / 0.4, 2) + pow((y + 0.4) / 1.3, 2))) + 0.45 * pow(2.718, -(pow((x + 3.5) / 2.0, 2) + pow((y - 2.3) / 0.6, 2))) + 0.35 * pow(2.718, -(pow((x + 0.8) / 1.6, 2) + pow((y - 1.6) / 0.55, 2))) + 0.35 * pow(2.718, -(pow((x + 5.6) / 0.5, 2) + pow((y + 0.8) / 1.0, 2))) + 0.3 * pow(2.718, -(pow((x - 3.6) / 1.5, 2) + pow((y + 1.6) / 0.55, 2))) + 0.25 * pow(2.718, -(pow((x - 3.8) / 1.3, 2) + pow((y - 0.8) / 0.5, 2))) + 0.06 + 0.03 * sin(4.1 * x + 2.3 * y) + 0.02 * sin(7 * x - 3 * y)) - 0.12) for x in _XS]
+sable_dunes = sable(sheet([rang(-3 + 6 * j / NSY) for j in range(NSY + 1)], t=0.1) | smooth(angle=70))
+# sable accumulé sur les terrasses et la coque, du côté bas
+sable_terr = ar(sable([tas(0, 0, 0.5, 0.14) | scale(2.2, 0.55, 1) | move(-1.6, -1.18, Z0 - 0.02), tas(0, 0, 0.45, 0.12) | scale(2.0, 0.5, 1) | move(-2.6, -0.95, Z1 - 0.02), tas(0, 0, 0.4, 0.1) | scale(1.8, 0.5, 1) | move(-3.4, -0.72, Z2 - 0.02), tas(0, 0, 0.5, 0.16) | scale(2.4, 0.6, 1) | move(-2.8, -1.75, 0.2)]))
+# câbles arrachés tendus entre les deux morceaux, plaques de coque éparses
+cables = noir([tube(bezier([(1.68, y, 0.55 + 0.1 * rand(k, 5)), (2.05, y + 0.05, 0.02), (2.45, y + 0.1, 0.45)], segs=seg(10)), r=0.025) for (k, y) in [(0, -0.85), (1, -0.5), (2, -0.15), (3, 0.15)]])
+debris = coque([box(0.3 + 0.25 * rand(i, 61), 0.22 + 0.18 * rand(i, 62), 0.1) | rot(20 * rand(i, 63) - 10, 25 * rand(i, 64) - 12, 180 * rand(i, 65)) | move(x, y, 0.05) for (i, x, y) in [(0, 2.3, -1.9), (1, 1.0, -2.3), (2, 2.8, 1.3), (3, -1.2, 2.55), (4, 4.6, -1.5), (5, 0.4, 1.8), (6, -4.6, 2.4), (7, 3.4, -2.4)]])

@@ -1,19 +1,109 @@
-# Chasseur écrasé (5 × 5) : petit chasseur à ailes delta poli, le nez planté dans un cratère, verrière bleu ciel,
-# dérives jumelles, réacteur encore chaud.
-def pique(m) = m | rot(50, 0, 0) | move(0, 0.2, 1.2)
-cratere = pierre(torus(1.6, 0.32, segs=seg(32), rings=seg(10)) | scale(1, 1, 0.7) | move(0, -1.0, 0))
-fond = noir(cyl(1.5, 0.1, segs=seg(28), z0=0) | move(0, -1.0, 0))
-terre = pierre(tas(0.9, -2.2, 0.7, 0.4))
-# fuselage le long de y (nez vers -y), puis piqué
-_F = [(-1.7, 0.3, 0.3), (-0.6, 0.42, 0.4), (0.8, 0.36, 0.32), (1.9, 0.12, 0.12)]
-fuselage = pique(coque(loft([(s, ell(w, h, seg(20))) for (s, w, h) in _F]) | rot(90, 0, 0)))
-verriere = pique(vitre(sphere(0.32, segs=seg(16), rings=seg(16 / 2)) | scale(0.85, 1.6, 0.8) | move(0, -0.4, 0.3)))
-# ailes delta et dérives jumelles
-ailes = pique(coque([extrude2d([(0.3, -0.6), (sx * 2.35, 0.9), (sx * 2.35, 1.25), (0.3, 1.2)], -0.05, 0.05) | bevel(sharp, 0.02) for sx in [1]] + [extrude2d([(-0.3, -0.6), (-0.3, 1.2), (-2.35, 1.25), (-2.35, 0.9)], -0.05, 0.05) | bevel(sharp, 0.02)]))
-bouts = pique(lueur([box(0.1, 0.4, 0.12, at=(sx * 2.35, 1.07, 0)) for sx in [-1, 1]]))
-bandes = pique(lueur([box(0.8, 0.16, 0.12, at=(sx * 1.4, 0.45, 0.02)) for sx in [-1, 1]]))
-derives = pique(coque([extrude2d([(0.6, 0), (1.5, 0), (1.5, 0.15), (1.15, 0.85)], -0.05, 0.05) | rot(90, 0, 90) | move(sx * 0.35, 0, 0.2) for sx in [-1, 1]]))
-# réacteur arrière encore chaud
-tuyere = pique(sombre(cone(0.28, 0.22, 0.4, segs=seg(16), z0=0) | rot(-90, 0, 0) | move(0, 1.75, 0)))
-foyer = pique(ambre(sphere(0.18, segs=seg(12), rings=seg(12 / 2)) | move(0, 2.1, 0)))
-eboulis = pierre([box(0.32, 0.26, 0.2) | rot(7, 11, 37) | move(1.9, -2.0, 0.1), box(0.36, 0.3, 0.22) | rot(20, 5, 70) | move(-1.8, -1.6, 0.11), box(0.28, 0.24, 0.18) | rot(3, 15, 20) | move(2.1, 1.6, 0.09)])
+# Chasseur écrasé (5 × 5). Description du jeu : « Petit chasseur à ailes delta, le nez planté dans un cratère. »
+# Référence assumée : un chasseur spatial des films, entre l'A-wing (Star Wars : aile delta plate, deux gros réacteurs
+# à l'arrière, canons en bout d'aile, dérives sur les réacteurs) et le Viper colonial (Battlestar Galactica : fuselage
+# effilé, verrière bulle), dessiné avec ses propres proportions.
+# Épave : le nez enfoncé dans un cratère à bourrelet de terre et de pierres, l'arrière relevé ; aile tribord froissée
+# en deux plis, son canon arraché gît dans le sillon ; verrière fissurée ; gouvernes braquées ; panneaux et bandes
+# rouges ; un réacteur rougeoie encore faiblement. Derrière, le sillon creusé par la glissade (deux bourrelets, terre
+# noircie) et une traînée de débris.
+# Pièces : fuselage, verrière, ailes et gouvernes, réacteurs, dérives, canons, sol (nappe du cratère et du sillon),
+# pierres, débris.
+#
+# Le chasseur est décrit dans son propre repère (nez vers +x, axe en z = 0), puis posé par pose().
+def pose(m) = m | scale(1.2, 1.2, 1.2) | rot(0, 40, 0) | rot(0, 0, 197) | move(0.28, 0.27, 0.92)
+# ---- fuselage effilé : sections elliptiques (demi-largeur, demi-hauteur, centre en z) ----
+NF = seg(28)
+def sec(x, hw, hh, zc) = (x, [(-zc - hh * cos(2 * pi * i / NF), hw * sin(2 * pi * i / NF)) for i in range(NF)])
+def lx(s) = loft(s) | rot(0, 90, 0)
+def ly(s) = loft(s) | rot(-90, 0, 0)
+_fus = lx([sec(-1.5, 0.2, 0.15, 0.02), sec(-1.2, 0.26, 0.19, 0.03), sec(-0.6, 0.3, 0.22, 0.03), sec(0.0, 0.29, 0.22, 0.02), sec(0.55, 0.24, 0.18, 0.0), sec(1.0, 0.16, 0.12, -0.02), sec(1.32, 0.08, 0.065, -0.03), sec(1.52, 0.022, 0.02, -0.035)])
+# bagues de jointure et bandes rouges autour du fuselage
+_bagues = [lx([sec(x - 0.012, hw * 1.03, hh * 1.03, zc), sec(x + 0.012, hw * 1.03, hh * 1.03, zc)]) for (x, hw, hh, zc) in [(-1.05, 0.275, 0.2, 0.03), (-0.25, 0.3, 0.22, 0.025), (0.95, 0.17, 0.125, -0.018)]]
+_rouges = [lx([sec(1.08, 0.152, 0.114, -0.021), sec(1.2, 0.124, 0.095, -0.025)]), lx([sec(-0.75, 0.305, 0.225, 0.03), sec(-0.55, 0.305, 0.225, 0.03)])]
+_pointe = cone(0.02, 0.006, 0.18, segs=seg(8)) | rot(0, 90, 0) | move(1.6, 0, -0.035)
+# ---- verrière bulle, cadre, fissures ----
+_bulle = sphere(1, segs=seg(32), rings=seg(16)) | scale(0.44, 0.17, 0.16) | move(0.42, 0, 0.16)
+_cadre = [torus(1, 0.1, segs=seg(32), rings=seg(6)) | scale(0.45, 0.185, 0.35) | move(0.42, 0, 0.17), box(0.03, 0.3, 0.05, at=(0.26, 0, 0.3)) | rot(0, -20, 0) | move(0.11, 0, 0.09)]
+def fissure(c) = tube([(0.42 + 0.442 * cos(0.85 + 0.12 * (k + 0.25) * sin(c * 1.9)) * cos(0.45 + 0.18 * (k + 0.25) * cos(c * 1.3)), 0.171 * cos(0.85 + 0.12 * (k + 0.25) * sin(c * 1.9)) * sin(0.45 + 0.18 * (k + 0.25) * cos(c * 1.3)), 0.16 + 0.161 * sin(0.85 + 0.12 * (k + 0.25) * sin(c * 1.9))) for k in range(5)], r=0.006)
+_fissures = [fissure(c) for c in range(2 + 4 * floor(D))]
+_appuie = box(0.06, 0.14, 0.05, at=(0.05, 0, 0.2))
+# dos : arête dorsale derrière la verrière, prises d'air, antenne, évents
+_dos = [loft([(0, [(-1.3, -0.05), (-0.05, -0.05), (0.0, 0.0), (-0.05, 0.05), (-1.3, 0.05)]), (0.07, [(-1.25, -0.03), (-0.12, -0.03), (-0.1, 0.0), (-0.12, 0.03), (-1.25, 0.03)])]) | move(0, 0, 0.2), box(0.16, 0.05, 0.05, at=(-0.35, 0.12, 0.215)), box(0.16, 0.05, 0.05, at=(-0.35, -0.12, 0.215))]
+_events = [box(0.05, 0.012, 0.03, at=(-0.55 - 0.07 * i, 0.24 - 0.005 * i, 0.08)) for i in range(2 + 4 * floor(D))] | mirror(y)
+_antenne = [cyl(0.008, 0.16, segs=4, z0=0.25) | move(-0.9, 0, 0), box(0.1, 0.012, 0.012, at=(-0.9, 0, 0.4))]
+# ---- aile delta (côté +y ; l'autre en miroir) : profil à six pans, fin vers le saumon ----
+def prof(y, xle, xte, t, zc) = (y, [(xle, -zc), (xle - 0.3 * (xle - xte), -zc - t / 2), (xte + 0.2 * (xle - xte), -zc - t / 2), (xte, -zc), (xte + 0.2 * (xle - xte), -zc + t / 2), (xle - 0.3 * (xle - xte), -zc + t / 2)])
+_aile = ly([prof(0.15, 0.8, -1.42, 0.11, -0.05), prof(1.3, -0.78, -1.27, 0.03, -0.05)])
+# panneaux sur le dessus de l'aile (sur la bande plate du profil, exacte car tout est linéaire en y)
+def xa(y) = (0.8 + (y - 0.15) * (-1.374)) - 0.3 * ((0.8 + (y - 0.15) * (-1.374)) - (-1.42 + (y - 0.15) * 0.1304))
+def xb(y) = (-1.42 + (y - 0.15) * 0.1304) + 0.2 * ((0.8 + (y - 0.15) * (-1.374)) - (-1.42 + (y - 0.15) * 0.1304))
+def tz(y) = -0.05 + (0.11 + (y - 0.15) * (-0.0696)) / 2
+def wpl(y0, y1, u0, u1) = ly([(y0, [(xa(y0) + u0 * (xb(y0) - xa(y0)), -tz(y0) + 0.006), (xa(y0) + u1 * (xb(y0) - xa(y0)), -tz(y0) + 0.006), (xa(y0) + u1 * (xb(y0) - xa(y0)), -tz(y0) - 0.012), (xa(y0) + u0 * (xb(y0) - xa(y0)), -tz(y0) - 0.012)]), (y1, [(xa(y1) + u0 * (xb(y1) - xa(y1)), -tz(y1) + 0.006), (xa(y1) + u1 * (xb(y1) - xa(y1)), -tz(y1) + 0.006), (xa(y1) + u1 * (xb(y1) - xa(y1)), -tz(y1) - 0.012), (xa(y1) + u0 * (xb(y1) - xa(y1)), -tz(y1) - 0.012)])])
+_wplA = [wpl(y0, y1, u0, u1) for (y0, y1, u0, u1) in [(0.32, 0.6, 0.02, 0.45), (0.32, 0.6, 0.5, 0.97), (0.65, 0.9, 0.03, 0.6), (0.95, 1.13, 0.05, 0.95)]]
+_wplB = [wpl(y0, y1, u0, u1) for (y0, y1, u0, u1) in [(0.65, 0.9, 0.65, 0.97), (1.17, 1.27, 0.05, 0.95)]]
+# gouvernes braquées derrière le bord de fuite
+_gouv = ly([(0.34, [(-1.395, 0.06), (-1.395, 0.035), (-1.59, 0.09), (-1.59, 0.1)]), (1.18, [(-1.286, 0.06), (-1.286, 0.035), (-1.45, 0.085), (-1.45, 0.095)])])
+_gouvG = ly([(0.34, [(-1.395, 0.06), (-1.395, 0.035), (-1.59, 0.02), (-1.59, 0.03)]), (1.18, [(-1.286, 0.06), (-1.286, 0.035), (-1.45, 0.02), (-1.45, 0.03)])])
+# canon en bout d'aile : fourreau, tube, cache-flamme
+_canon = [cyl(0.055, 0.62, segs=seg(12), axis="x") | move(-0.95, 1.32, -0.05), cyl(0.07, 0.12, segs=seg(12), axis="x") | move(-1.2, 1.32, -0.05), cyl(0.02, 0.62, segs=seg(8), axis="x") | move(-0.34, 1.32, -0.05), cyl(0.032, 0.09, segs=seg(8), axis="x") | move(-0.02, 1.32, -0.05)]
+# ---- réacteurs : nacelles tournées (entrée en x = -0.22, tuyère en x = -1.62) ----
+_nac = revolve([(0, 0.3), (0.15, 0.3), (0.19, 0.25), (0.235, 0.22), (0.265, 0.28), (0.275, 0.45), (0.28, 1.15), (0.262, 1.38), (0.24, 1.5), (0.215, 1.63), (0.19, 1.6), (0.165, 1.46), (0, 1.46)], segs=seg(32)) | rot(0, -90, 0)
+_bague_nac = [pipe(0.29, 0.26, 0.03, segs=seg(32)) | rot(0, 90, 0) | move(-x, 0, 0) for x in [0.55, 0.95, 1.3]]
+_entree = cyl(0.16, 0.04, segs=seg(16), axis="x") | move(-0.31, 0, 0)
+_grille = [box(0.03, 0.3, 0.02, at=(-0.28, 0, z)) for z in [-0.08, 0.0, 0.08]]
+_fond = cyl(0.17, 0.04, segs=seg(16), axis="x") | move(-1.47, 0, 0)
+_braise = cyl(0.06, 0.03, segs=seg(10), axis="x") | move(-1.5, 0.04, -0.05)
+# dérive sur chaque réacteur, inclinée vers l'extérieur
+_derive = extrude2d([(-0.75, 0.18), (-1.4, 0.18), (-1.62, 0.66), (-1.44, 0.68)], -0.018, 0.018) | rot(90, 0, 0) | rot(-14, 0, 0)
+_tip = box(0.18, 0.05, 0.04, at=(-1.53, 0, 0.67)) | rot(-14, 0, 0)
+
+# ---- assemblage des deux côtés, puis l'aile tribord froissée ----
+YN = 0.47
+# découpes en dents de scie de l'aile tribord : pli intérieur (R1) et pli extérieur (R2)
+_R1 = extrude2d([(2, 0.62), (0.0, 0.62), (-0.4, 0.58), (-0.75, 0.66), (-1.1, 0.6), (-1.4, 0.67), (-2, 0.64), (-2, 1.0), (-1.4, 1.02), (-1.1, 0.96), (-0.85, 1.05), (-0.6, 1.0), (2, 1.0)], -0.5, 0.4)
+_R2 = extrude2d([(2, 1.0), (-0.6, 1.0), (-0.85, 1.05), (-1.1, 0.96), (-1.4, 1.02), (-2, 1.0), (-2, 1.6), (2, 1.6)], -0.5, 0.4)
+_R12 = extrude2d([(2, 0.62), (0.0, 0.62), (-0.4, 0.58), (-0.75, 0.66), (-1.1, 0.6), (-1.4, 0.67), (-2, 0.64), (-2, 1.6), (2, 1.6)], -0.5, 0.4)
+def pli(m, y0, a, b) = m | move(0, -y0, 0.05) | rot(a, b, 0) | move(0, y0, -0.05)
+P1 = 40
+P2 = 62
+_ailes = [_aile | mirror(y)] | cut(_R12)
+_ailes1 = _aile | intersect(_R1)
+_ailes2 = _aile | intersect(_R2)
+_plA = _wplA | mirror(y) | cut(_R12)
+_plA1 = _wplA | intersect(_R1)
+_plA2 = _wplA | intersect(_R2)
+_plB = _wplB | mirror(y) | cut(_R12)
+_plB2 = _wplB | intersect(_R12)
+_gv1 = _gouv | intersect(_R1)
+_gv2 = _gouv | intersect(_R2)
+
+# ---- le chasseur posé ----
+fuselage = pose(union([coque(_fus), coque(_ailes), pli(pli(coque(_ailes2), 1.0, P2, 9), 0.62, P1, -4), pli(coque(_ailes1), 0.62, P1, -4), coque(_plA), pli(coque(_plA1), 0.62, P1, -4), pli(pli(coque(_plA2), 1.0, P2, 9), 0.62, P1, -4), metal(_plB), pli(pli(metal(_plB2), 1.0, P2, 9), 0.62, P1, -4), sombre(_bagues), rouge(_rouges), acier(_pointe), sombre(_appuie), metal(_dos), noir(_events), sombre(_antenne)]))
+gouvernes = pose(acier([_gouv | cut(_R12), _gouvG | mirror(y) | cut(box(4, 4, 2, at=(0, 2, 0))), pli(_gv1, 0.62, P1, -4), pli(pli(_gv2, 1.0, P2, 9), 0.62, P1, -4)]))
+verriere = pose(vitre(_bulle))
+cadre = pose(metal(_cadre))
+fissures = pose(noir(_fissures))
+reacteurs = pose(union([metal(_nac | move(0, YN, 0) | mirror(y)), sombre(_bague_nac | move(0, YN, 0) | mirror(y)), noir([_entree, _fond] | move(0, YN, 0) | mirror(y)), sombre(_grille | move(0, YN, 0) | mirror(y))]))
+braise = pose(ambre(_braise | move(0, -YN, 0)))
+derives = pose(union([coque(_derive | move(0, YN, 0) | mirror(y)), rouge(_tip | move(0, YN, 0) | mirror(y))]))
+canon = pose(acier(_canon | mirror(y) | cut(box(4, 4, 2, at=(0, 2, 0)))))
+
+# ---- sol : nappe du cratère (bourrelet, tablier d'éjecta) et du sillon (deux bourrelets), en repère du monde ----
+CX = -1.0
+CY = -0.15
+NSX = max(24, round(76 * D))
+NSY = max(20, round(62 * D))
+_XS = [-2.5 + 5 * i / NSX for i in range(NSX + 1)]
+def rang(y) = [(x, y, (1 - pow(x / 2.5, 8)) * (1 - pow(y / 2.05, 8)) * ((0.38 * pow(2.718, -pow((sqrt(pow(x - CX, 2) + pow(y - CY, 2)) - 0.8) / 0.25, 2)) + 0.14 * pow(2.718, -pow((sqrt(pow(x - CX, 2) + pow(y - CY, 2)) - 1.25) / 0.4, 2))) * (1 - 0.3 * (x - CX) / (sqrt(pow(x - CX, 2) + pow(y - CY, 2)) + 0.01)) + 0.2 * pow(2.718, -pow(sqrt(pow(x - CX, 2) + pow(y - CY, 2)) / 0.3, 2)) + (0.2 * pow(2.718, -pow((abs(y - CY - 0.1 * (x - CX)) - 0.36) / 0.12, 2))) * pow(2.718, -pow((x - 0.4) / 1.9, 2)) / (1 + pow(2.718, -9 * (x - CX - 0.85))) + 0.045 * sin(6 * x + 3 * y) * sin(5 * y - 2 * x) * pow(2.718, -pow((sqrt(pow(x - CX, 2) + pow(y - CY, 2)) - 0.9) / 0.6, 2)) + 0.06) - 0.08) for x in _XS]
+sol = sable(sheet([rang(-2.05 + 4.1 * j / NSY) for j in range(NSY + 1)], t=0.06) | smooth(angle=70))
+# terre noircie au fond du cratère et dans le sillon
+# fond du cratère noirci : nappe polaire qui suit le sol, 15 mm au-dessus
+NRA = seg(36)
+def anneau(r) = [(CX + r * cos(6.283 * i / NRA), CY + r * sin(6.283 * i / NRA), (0.38 * pow(2.718, -pow((r - 0.8) / 0.25, 2)) + 0.14 * pow(2.718, -pow((r - 1.25) / 0.4, 2))) * (1 - 0.3 * cos(6.283 * i / NRA)) + 0.2 * pow(2.718, -pow(r / 0.3, 2)) + 0.045 * sin(6 * (CX + r * cos(6.283 * i / NRA)) + 3 * (CY + r * sin(6.283 * i / NRA))) * sin(5 * (CY + r * sin(6.283 * i / NRA)) - 2 * (CX + r * cos(6.283 * i / NRA))) * pow(2.718, -pow((r - 0.9) / 0.6, 2)) - 0.02 + 0.03 + (1 - D) * 0.08) for i in range(NRA)]
+brulure = noir([sheet([anneau(0.06 + 0.56 * j / 7) for j in range(8)], t=0.03, closed=true) | smooth(angle=70)])
+sillon = sombre(extrude2d([(CX + 0.7, CY - 0.16), (0.2, CY - 0.06), (1.0, CY + 0.06), (1.9, CY + 0.2), (2.15, CY + 0.27), (1.9, CY + 0.3), (1.0, CY + 0.25), (0.2, CY + 0.15), (CX + 0.7, CY + 0.16)], -0.03, 0.012))
+# pierres et mottes autour du cratère et le long du sillon
+_cail = icosphere(1, subdiv=floor(D))
+pierres = pierre([_cail | scale(0.05 + 0.09 * rand(i, 1), 0.04 + 0.07 * rand(i, 2), 0.035 + 0.05 * rand(i, 3)) | rot(0, 0, 360 * rand(i, 4)) | move(CX + (0.55 + 0.85 * rand(i, 5)) * cos(6.283 * rand(i, 6)), CY + (0.55 + 0.85 * rand(i, 5)) * sin(6.283 * rand(i, 6)), 0.36 * pow(2.718, -pow((0.55 + 0.85 * rand(i, 5) - 0.8) / 0.25, 2))) for i in range(12 + floor(D) * 30)] + [_cail | scale(0.04 + 0.07 * rand(i, 11), 0.035 + 0.05 * rand(i, 12), 0.03 + 0.04 * rand(i, 13)) | rot(0, 0, 360 * rand(i, 14)) | move(CX + 0.9 + 2.4 * rand(i, 15), CY + 0.1 * (0.9 + 2.4 * rand(i, 15)) + (rand(i, 16) - 0.5) * 1.0, 0.05) for i in range(6 + floor(D) * 16)])
+# traînée de débris : plaques arrachées, le canon de l'aile froissée, un morceau de dérive
+debris = union([coque([box(0.12 + 0.14 * rand(i, 21), 0.08 + 0.1 * rand(i, 22), 0.05) | rot(30 * rand(i, 23) - 15, 30 * rand(i, 24) - 15, 360 * rand(i, 25)) | move(x, y, 0.04) for (i, x, y) in [(0, -0.05, 0.55), (1, 0.55, -0.35), (2, 1.05, 0.2), (3, 1.5, -0.45), (4, 1.9, 0.45), (5, 2.2, 0.05), (6, 0.2, -0.75), (7, -0.3, 1.2)]]), acier(_canon | scale(1, 1, 1) | move(0, -1.32, 0.05) | rot(0, 0, -25) | rot(8, 0, 0) | move(1.25, 0.95, 0.07)), coque(extrude2d([(0, 0), (0.32, 0), (0.1, 0.22)], 0, 0.03) | rot(6, -4, 35) | move(1.6, -0.75, 0.02))])

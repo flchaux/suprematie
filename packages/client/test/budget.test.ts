@@ -28,6 +28,8 @@ describe("budget de triangles", () => {
     expect(unitBudget(1.62, true)).toEqual([10000, 2600]);
     expect(buildingBudget(2, 8)).toEqual([8000 + 8 * 96, 2000 + 8 * 24]);
     expect(buildingBudget(3)).toEqual([14000, 3800]);
+    // artefacts des Anciens : rares et immobiles, plafond propre
+    expect(buildingBudget(12, 0, "art_ver")).toEqual([60000, 15000]);
   });
 
   it("chaque unité, à sa taille en jeu, reste sous son plafond de près et de loin", () => {
@@ -51,7 +53,7 @@ describe("budget de triangles", () => {
       const hatched = RECEIVER_CLASSES.has(def.cls) && def.w === def.h && def.w > 1;
       const b = hatched ? withHatches(buildModel(m, buildingSize(def.w)), def.w) : buildModel(m, buildingSize(def.w));
       const [hi, lo] = baseTriangles(b);
-      const [bh, bl] = buildingBudget(def.w, hatched ? hatchCount(b, def.w) : 0);
+      const [bh, bl] = buildingBudget(def.w, hatched ? hatchCount(b, def.w) : 0, key);
       if (hi > bh || lo > bl) over.push(`${key} : ${hi} / ${lo} pour ${bh} / ${bl}`);
     }
     expect(over).toEqual([]);
