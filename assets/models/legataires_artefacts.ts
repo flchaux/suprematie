@@ -109,12 +109,12 @@ const ruche: Model = {
 
 const pyramide: Model = {
   parts: [
-    // socle et quatre gradins de pierre ocre
+    // socle et quatre gradins de pierre jaune (pyramide égyptienne inachevée)
     { shape: "bevel", size: [8, 0.3, 8], pos: [0, 0.15, 0], bevel: 0.08, color: "rock" },
-    { shape: "cylinder", sides: 4, radius: 5.2, radiusTop: 4.2, height: 1.1, pos: [0, 0.85, 0], rot: [0, 45, 0], color: "dry" },
-    { shape: "cylinder", sides: 4, radius: 4.2, radiusTop: 3.2, height: 1.1, pos: [0, 1.95, 0], rot: [0, 45, 0], color: "dry" },
-    { shape: "cylinder", sides: 4, radius: 3.2, radiusTop: 2.3, height: 1.0, pos: [0, 3.0, 0], rot: [0, 45, 0], color: "dry" },
-    { shape: "cylinder", sides: 4, radius: 2.3, radiusTop: 1.7, height: 0.8, pos: [0, 3.9, 0], rot: [0, 45, 0], color: "dry" },
+    { shape: "cylinder", sides: 4, radius: 5.2, radiusTop: 4.2, height: 1.1, pos: [0, 0.85, 0], rot: [0, 45, 0], color: "hazard" },
+    { shape: "cylinder", sides: 4, radius: 4.2, radiusTop: 3.2, height: 1.1, pos: [0, 1.95, 0], rot: [0, 45, 0], color: "hazard" },
+    { shape: "cylinder", sides: 4, radius: 3.2, radiusTop: 2.3, height: 1.0, pos: [0, 3.0, 0], rot: [0, 45, 0], color: "hazard" },
+    { shape: "cylinder", sides: 4, radius: 2.3, radiusTop: 1.7, height: 0.8, pos: [0, 3.9, 0], rot: [0, 45, 0], color: "hazard" },
     // bandeaux sombres entre les gradins
     ...[1.42, 2.52, 3.52].map((y, i): Part => ({ shape: "cylinder", sides: 4, radius: [4.25, 3.25, 2.35][i], height: 0.08, pos: [0, y, 0], rot: [0, 45, 0], color: "rock" })),
     // aire de pose au sommet, cercle lumineux et repères
@@ -397,6 +397,87 @@ const cube: Model = {
   ],
 };
 
+// ---------- Un artefact par film des deux premières trilogies de la saga spatiale (21 décembre 2026) ----------
+// Repli seulement : silhouettes simples (voir les sources Sculta pour le modèle du jeu).
+
+/** Bolide de course (10 × 5) : deux longs réacteurs reliés par des câbles à un petit habitacle. */
+const bolide: Model = {
+  parts: [
+    mound([0, 0, 0], 4.6, 0.35),
+    ...[-1.1, 1.1].flatMap((z): Part[] => [
+      { shape: "cylinder", sides: 12, radius: 0.55, height: 4.2, pos: [1.6, 0.7, z], rot: [0, 0, 90], color: "light" },
+      { shape: "cone", sides: 12, radius: 0.55, height: 0.9, pos: [-0.95, 0.7, z], rot: [0, 0, 90], color: "red" },
+      { shape: "cylinder", sides: 12, radius: 0.4, height: 0.2, pos: [3.75, 0.7, z], rot: [0, 0, 90], color: "glow" },
+    ]),
+    { shape: "box", size: [3.6, 0.05, 0.05], pos: [-2.4, 0.7, -0.5], color: "dark" },
+    { shape: "box", size: [3.6, 0.05, 0.05], pos: [-2.4, 0.7, 0.5], color: "dark" },
+    { shape: "capsule", radius: 0.4, height: 1.2, pos: [-4.2, 0.45, 0], rot: [0, 0, 90], color: "faction" },
+  ],
+};
+
+/** Canonnière abattue (9 × 7) : coque à soute ouverte, deux tourelles en bulle, ailes courtes. */
+const canonniere: Model = {
+  parts: [
+    mound([0, 0, 0], 4.2, 0.3),
+    { shape: "bevel", size: [6.5, 1.6, 2.0], pos: [0, 0.9, 0], bevel: 0.2, color: "light" },
+    { shape: "bevel", size: [1.6, 1.1, 1.6], pos: [-3.9, 0.85, 0], bevel: 0.25, color: "light" },
+    { shape: "box", size: [3.6, 0.15, 6.4], pos: [0.6, 1.5, 0], color: "light" },
+    { shape: "sphere", radius: 0.45, detail: 1, pos: [0.6, 1.4, 2.9], color: "vitre" },
+    { shape: "sphere", radius: 0.45, detail: 1, pos: [0.6, 1.4, -2.9], color: "vitre" },
+    { shape: "box", size: [2.6, 1.1, 0.1], pos: [0, 0.9, 1.05], color: "dark" },
+  ],
+};
+
+/** Droïde araignée (7 × 7) : boule sur quatre longues pattes, canon dessus. */
+const araignee: Model = {
+  parts: [
+    { shape: "sphere", radius: 1.3, detail: 2, pos: [0, 2.6, 0], color: "metal" },
+    { shape: "cylinder", sides: 10, radius: 0.18, height: 2.2, pos: [0, 4.1, 0.6], rot: [70, 0, 0], color: "dark" },
+    ...[45, 135, 225, 315].flatMap((a): Part[] => {
+      const x = Math.sin(rad(a));
+      const z = Math.cos(rad(a));
+      return [
+        { shape: "box", size: [0.3, 0.3, 2.4], pos: [r3(x * 1.8), 3.0, r3(z * 1.8)], rot: [-20, a, 0], color: "dark" },
+        { shape: "box", size: [0.25, 3.0, 0.25], pos: [r3(x * 2.9), 1.5, r3(z * 2.9)], color: "metal" },
+      ];
+    }),
+  ],
+};
+
+/** Forteresse à chenilles (12 × 7) : caisse haute et inclinée sur quatre chenilles. */
+const chenillard: Model = {
+  parts: [
+    mound([0, 0, 0], 5.6, 0.4),
+    ...[-4, -1.3, 1.3, 4].map((x): Part => ({ shape: "bevel", size: [2.2, 1.2, 5.6], pos: [x, 0.6, 0], bevel: 0.2, color: "dark" })),
+    { shape: "bevel", size: [11, 2.4, 5.2], pos: [0, 2.3, 0], bevel: 0.15, color: "rust" },
+    { shape: "bevel", size: [8.5, 2.2, 4.2], pos: [0.8, 4.5, 0], bevel: 0.15, color: "rust" },
+    { shape: "wedge", size: [2.2, 3.4, 5.2], pos: [-5.4, 3.1, 0], rot: [0, 180, 0], color: "rust" },
+  ],
+};
+
+/** Chasseur à ailes en croix (8 × 8) : fuselage incliné dans une mare, quatre ailes ouvertes. */
+const croix: Model = {
+  parts: [
+    { shape: "cylinder", sides: 24, radius: 3.6, height: 0.08, pos: [0, 0.04, 0], color: "leaf_dark" },
+    { shape: "bevel", size: [5.2, 0.8, 0.9], pos: [0.4, 0.9, 0], rot: [0, 0, 18], bevel: 0.15, color: "light" },
+    ...[[30, 1], [-30, 1], [150, -1], [-150, -1]].map(([a]): Part => ({ shape: "box", size: [1.6, 0.1, 3.4], pos: [1.6, 1.4, 0], rot: [a, 0, 18], color: "light" })),
+    { shape: "box", size: [0.9, 0.5, 0.5], pos: [-0.4, 1.0, 0], color: "vitre" },
+  ],
+};
+
+/** Barge à voiles et fosse dentée (12 × 8) : coque échouée, mâts, fosse ronde à dents. */
+const barge: Model = {
+  parts: [
+    mound([1.5, 0, 0], 4.8, 0.5),
+    { shape: "bevel", size: [7.5, 1.4, 3.2], pos: [1.6, 0.9, 0.5], rot: [0, 0, -6], bevel: 0.2, color: "dry" },
+    { shape: "bevel", size: [4.2, 1.0, 2.6], pos: [2.4, 2.0, 0.5], bevel: 0.15, color: "dry" },
+    { shape: "box", size: [0.12, 3.6, 0.12], pos: [2.2, 4.0, 0.5], color: "wood" },
+    { shape: "box", size: [2.6, 2.4, 0.05], pos: [2.2, 4.2, 0.6], color: "light" },
+    { shape: "cylinder", sides: 24, radius: 1.9, height: 0.12, pos: [-3.9, 0.06, -0.8], color: "black" },
+    ...Array.from({ length: 12 }, (_, i): Part => ({ shape: "cone", sides: 4, radius: 0.12, height: 0.5, pos: [r3(-3.9 + Math.sin(rad(i * 30)) * 1.8), 0.25, r3(-0.8 + Math.cos(rad(i * 30)) * 1.8)], color: "snow" })),
+  ],
+};
+
 /**
  * Les artefacts sont dessinés avec Sculta (assets/sculta/<clé>.sculta, voir docs/spec/rendu.md) : les pièces ci-dessus
  * ne servent que de repli, si le modèle Sculta manque. Matières polies des Anciens (métal clair, acier, verre bleu ciel).
@@ -416,4 +497,10 @@ export const ARTEFACT_MODELS: Record<string, Model> = sculpted({
   art_ver: ver,
   art_epave: epave,
   art_tuyau: cube,
+  art_bolide: bolide,
+  art_canonniere: canonniere,
+  art_araignee: araignee,
+  art_chenillard: chenillard,
+  art_croix: croix,
+  art_barge: barge,
 });

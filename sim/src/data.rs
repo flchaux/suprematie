@@ -1489,7 +1489,7 @@ pub const B_L_ANNEAUX: u16 = 101;
 pub const B_L_FORGE: u16 = 102;
 /// Artefacts des Anciens, grands vestiges de la carte : du premier au dernier type (legataires/artefacts.rs).
 pub const B_ART_FIRST: u16 = 103;
-pub const B_ART_LAST: u16 = 113;
+pub const B_ART_LAST: u16 = 119;
 /// Type d'artefact des Anciens ?
 pub const fn is_artefact(kind: u16) -> bool {
     kind >= B_ART_FIRST && kind <= B_ART_LAST
@@ -1516,7 +1516,7 @@ pub fn is_reactive_wall(kind: u16) -> bool {
 /// Station de réparation : rayon (cases) ; elle rend 1 % des points de vie par seconde (sans cumul entre stations).
 pub const REPAIR_RANGE: i32 = 10;
 
-pub const BUILDINGS: [BuildingDef; 114] = [
+pub const BUILDINGS: [BuildingDef; 120] = [
     BuildingDef { key: "extractor", name: "Extracteur", size: (2, 2), hp: 800, power_use: 90, cost: &[(IRON_PLATE, 10), (COPPER_PLATE, 5)], build: 4, class: BClass::Extractor, deposit: 255, ..BD },
     BuildingDef { key: "belt1", name: "Tapis roulant", hp: 60, cost: &[(IRON_PLATE, 1)], build: 1, power_use: 1, class: BClass::Belt, speed: 24, passable: true, vision: 0, ..BD },
     BuildingDef { key: "belt2", name: "Tapis rapide", hp: 80, cost: &[(IRON_PLATE, 1), (GEAR, 1)], build: 1, tech: 8, power_use: 2, class: BClass::Belt, speed: 48, passable: true, vision: 0, ..BD },
@@ -1665,6 +1665,13 @@ pub const BUILDINGS: [BuildingDef; 114] = [
     BuildingDef { key: "art_ver", name: "Squelette de ver géant", size: (12, 5), hp: 1_000_000, class: BClass::Ruin, vision: 0, ..BD },
     BuildingDef { key: "art_epave", name: "Coque biomécanique et son nid", size: (10, 8), hp: 1_000_000, class: BClass::Ruin, vision: 0, ..BD },
     BuildingDef { key: "art_tuyau", name: "Cube flottant sur sa colonne", size: (4, 4), hp: 1_000_000, class: BClass::Ruin, vision: 0, ..BD },
+    // un par film des deux premières trilogies de la saga spatiale (21 décembre 2026, demandés par l'utilisateur)
+    BuildingDef { key: "art_bolide", name: "Bolide de course à deux réacteurs", size: (10, 5), hp: 1_000_000, class: BClass::Ruin, vision: 0, ..BD },
+    BuildingDef { key: "art_canonniere", name: "Canonnière de débarquement abattue", size: (9, 7), hp: 1_000_000, class: BClass::Ruin, vision: 0, ..BD },
+    BuildingDef { key: "art_araignee", name: "Droïde araignée de siège", size: (7, 7), hp: 1_000_000, class: BClass::Ruin, vision: 0, ..BD },
+    BuildingDef { key: "art_chenillard", name: "Forteresse à chenilles des sables", size: (12, 7), hp: 1_000_000, class: BClass::Ruin, vision: 0, ..BD },
+    BuildingDef { key: "art_croix", name: "Chasseur à ailes en croix enlisé", size: (8, 8), hp: 1_000_000, class: BClass::Ruin, vision: 0, ..BD },
+    BuildingDef { key: "art_barge", name: "Barge à voiles et fosse dentée", size: (12, 8), hp: 1_000_000, class: BClass::Ruin, vision: 0, ..BD },
 ];
 
 /// Rayon d'action d'une base de robots (cases) et nombre de robots par base.

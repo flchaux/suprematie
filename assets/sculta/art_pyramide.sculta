@@ -1,91 +1,105 @@
-# Pyramide-astroport (8 × 8). Description du jeu : « Pyramide de pierre tronquée, dont le sommet servait d'aire de
-# pose. »
-# Référence assumée : la pyramide d'Abydos du film Stargate, où se pose le vaisseau : pyramide à degrés aux parements
-# lisses, sommet tronqué portant une aire de pose circulaire, grand portail trapézoïdal sur la face avant, obélisques,
-# hiéroglyphes, sable du désert ; au centre de l'aire, les anneaux empilés du téléporteur à anneaux. Proportions,
-# signes et motifs propres au jeu (pas de copie des symboles du film).
-# Pièces : socle de dalles ; quatre gradins à parement incliné lisse, corniches et lignes d'assises ; frises de
-# hiéroglyphes en relief sur chaque gradin et disque ailé doré au dernier gradin de chaque face ; pylône d'entrée
-# trapézoïdal (cadre doré, fond sombre, colonnes de signes, corniche) au-dessus d'un escalier, deux grands obélisques
-# à pyramidion doré qui l'encadrent ; au sommet, dalle et aire de pose polie à motifs concentriques (bordure dorée,
-# cercle lumineux, rayons gravés, feux ambre), quatre petits obélisques aux angles, puits lumineux et cinq anneaux de
-# transport empilés ; dunes de sable au pied.
+# Pyramide inachevée (8 × 8). Description du jeu : « Pyramide égyptienne de pierre jaune, inachevée : ses dernières
+# assises manquent, et son sommet plat servait d'aire de pose. »
+# Référence assumée : les pyramides de Gizeh et celle d'Abydos du film Stargate, sur laquelle venait se poser le
+# vaisseau-pyramide : faces lisses inclinées à 52°, pierre calcaire jaune doré ; ici arrêtée aux deux tiers de sa
+# hauteur, le sommet manquant. Proportions, signes et motifs propres au jeu (pas de copie des symboles du film).
+# Pièces : parement lisse incliné au bas des faces, ébréché, dont des plaques montent plus ou moins haut ; au-dessus,
+# dix assises de gros blocs en gradins, non parées, de plus en plus lacunaires vers le haut (blocs manquants) ;
+# sommet plat dallé avec un cercle gravé, une assise commencée dans un angle ; entrée à l'avant (-y) : portique à
+# corniche à gorge, linteau, chevrons de décharge, hiéroglyphes en relief, deux petits obélisques de granit à
+# pyramidion doré ; rampe de chantier en briques crues contre le flanc droit (+x), briques en tas, traîneau chargé
+# d'un bloc et halé par des cordes ; au pied, blocs taillés en attente, pyramidion doré sur son traîneau, blocs tombés
+# et éclats de parement ; nappe de sable et dunes.
 
-ZS = 0.15        # dessus du socle
-TH = 1.12        # hauteur d'un gradin
-TI = 0.4         # retrait du parement sur un gradin (puis 0,1 de terrasse)
-TA = atan(TI / TH) * 180 / pi   # inclinaison du parement depuis la verticale
-ZH = ZS + 4 * TH # dessus du dernier gradin (4,63)
+B = 3.25                         # demi-côté au pied
+TG = 1.27                        # pente des faces (tan 52°)
+TA = atan(1 / TG) * 180 / pi     # inclinaison des faces depuis la verticale
 R2 = sqrt(2)
-def bk(k) = 3.4 - 0.5 * k          # demi-côté au pied du gradin k
-def zk(k) = ZS + k * TH            # pied du gradin k
-def or_(m) = m | mat("copper", color=(0.78, 0.6, 0.3), metallic=0.8, roughness=0.32)
-# pose une pièce dessinée face à -y (plan xz) sur le parement du gradin k, à la hauteur relative f, en x, sur la face j
-def parement(m, k, f, x, j) = m | rot(-TA, 0, 0) | move(x, -(bk(k) - TI * f) - 0.012, zk(k) + TH * f) | rot(0, 0, 90 * j)
+ZC = 1.3                         # haut du parement continu
+ZK = 1.0                         # pied des assises de blocs (cachées sous le parement jusqu'à ZC)
+NK = 10                          # nombre d'assises
+HK = 0.175                       # hauteur d'une assise
+ZT = ZK + NK * HK                # sommet plat (2,75)
+def fc(z) = B - z / TG           # demi-côté du plan des faces à la hauteur z
+def pierre_j(m) = m | mat("flower", color=(0.91, 0.77, 0.23), roughness=0.75)
+def joint(m) = m | mat("dry", color=(0.69, 0.58, 0.35), roughness=0.95)
+def brique(m) = m | mat("wood", color=(0.43, 0.30, 0.19), roughness=0.9)
+def granit(m) = m | mat("rust", color=(0.55, 0.30, 0.17), roughness=0.8)
+def or_(m) = m | mat("copper", color=(0.85, 0.65, 0.3), metallic=0.8, roughness=0.3)
 
-# --- socle de dalles ---
-_js = [box(0.035, 8.0, 0.06, at=(x, 0, ZS)) for x in [-2.6, -1.3, 0, 1.3, 2.6]] + [box(8.0, 0.035, 0.06, at=(0, y, ZS)) for y in [-2.6, -1.3, 0, 1.3, 2.6]]
-socle = beton(box(7.75, 7.75, ZS, z0=0) | bevel(top_rim, 0.04) | cut(_js))
+# --- parement lisse, ébréché par endroits ---
+_breches = [box(0.3 + 0.3 * rand(i, 1), 0.5, 0.18 + 0.15 * rand(i, 2)) | rot(-TA, 0, 0) | move((2 * rand(i, 3) - 1) * (fc(0.3 + 0.8 * rand(i, 4)) - 0.5), -fc(0.3 + 0.8 * rand(i, 4)), 0.3 + 0.8 * rand(i, 4)) | rot(0, 0, 90 * (i % 4)) for i in range(4 + 4 * floor(D))]
+parement = pierre_j(cone(B * R2, fc(ZC) * R2, ZC + 0.05, segs=4, z0=-0.05) | rot(0, 0, 45) | cut(_breches + [box(0.5, 1.2, 0.76, at=(0, -3.1, 0.36))]))
+# plaques de parement restées plus haut, au bord déchiqueté (quatre faces)
+NP = 5 + 4 * floor(D)
+_plaques = [box(0.45 + 0.55 * rand(i, 11), 0.15, (0.22 + 0.75 * rand(i, 12)) / cos(TA * pi / 180)) | rot(-TA, 0, 0) | move((2 * rand(i, 13) - 1) * (fc(ZC + 0.97) - 0.55), -(fc(ZC + (0.22 + 0.75 * rand(i, 12)) / 2 - 0.04) - 0.06), ZC + (0.22 + 0.75 * rand(i, 12)) / 2 - 0.04) | rot(0, 0, 90 * (i % 4)) for i in range(4 * NP)]
+plaques = pierre_j(_plaques)
 
-# --- quatre gradins à parement lisse, corniches et lignes d'assises ---
-gradins = pierre([cone(bk(k) * R2, (bk(k) - TI) * R2, TH + 0.02, segs=4, z0=zk(k) - 0.01) | rot(0, 0, 45) for k in range(4)])
-_assises = [cone((bk(k) - TI * f + 0.03) * R2, (bk(k) - TI * (f + 0.05) + 0.03) * R2, TH * 0.05, segs=4, z0=zk(k) + TH * f) | rot(0, 0, 45) for (k, f) in [(floor(i / 2), 0.12 + 0.72 * (i % 2)) for i in range(8)]]
-corniches = beton([box(2 * (bk(k) - TI) + 0.12, 2 * (bk(k) - TI) + 0.12, 0.1, z0=zk(k + 1) - 0.06) | bevel(top_rim, 0.025) for k in range(4)] + _assises)
+# --- assises de gros blocs en gradins, non parées ; blocs manquants (rentrés dans le noyau) de plus en plus nombreux vers le haut ---
+NB = 3 + 5 * floor(D)
+def hs(k) = fc(ZK + (k + 1) * HK) - 0.12 + 0.03 * (rand(k, 1) - 0.5)
+_blocs = [box(2 * h / NB - 0.03, 0.3, HK - 0.012 - 0.05 * m) | move(-h + (i + 0.5 + 0.22 * ((k % 2) - 0.5)) * 2 * h / NB, -(h - 0.15 + 0.03 * rand(n, 5) - 0.34 * m), ZK + k * HK + (HK - 0.012 - 0.05 * m) / 2) | rot(0, 0, 90 * j) for (n, k, j, i, m, h) in [(n, floor(n / (4 * NB)), floor(n / NB) % 4, n % NB, floor(rand(n, 7) + 0.03 + 0.03 * floor(n / (4 * NB))), B - (ZK + (floor(n / (4 * NB)) + 1) * HK) / TG - 0.12 + 0.03 * (rand(floor(n / (4 * NB)), 1) - 0.5)) for n in range(NK * 4 * NB)]]
+_noyau = [box(2 * (hs(k) - 0.28), 2 * (hs(k) - 0.28), HK) | move(0, 0, ZK + (k + 0.5) * HK) for k in range(NK)]
+assises = pierre_j(_blocs + _noyau)
 
-# --- hiéroglyphes en relief : deux frises par gradin et par face, de part et d'autre d'un disque ailé ---
-NH = 9
-# (sans macro : le nombre d'appels de macro est limité)
-_hiero_a = [box(0.06 + 0.1 * rand(n, 1), 0.07, 0.08 + 0.1 * rand(n, 2)) | rot(-TA, 0, 0) | move(sg * (0.82 + (ii + 0.5) * (3.4 - 0.5 * k - TI * 0.36 - 1.32) / NH), -(3.4 - 0.5 * k - TI * 0.36) - 0.012, ZS + k * TH + TH * 0.36 + 0.04 * (rand(n, 3) - 0.5)) | rot(0, 0, 90 * j) for (n, j, k, sg, ii) in [(n + 0, n % 4, floor(n / 4) % 4, (floor(n / 16) % 2) * 2 - 1, floor(n / 32)) for n in range(floor(D) * 32 * NH)]]
-_hiero_b = [box(0.06 + 0.1 * rand(n, 1), 0.07, 0.08 + 0.1 * rand(n, 2)) | rot(-TA, 0, 0) | move(sg * (0.82 + (ii + 0.5) * (3.4 - 0.5 * k - TI * 0.66 - 1.32) / NH), -(3.4 - 0.5 * k - TI * 0.66) - 0.012, ZS + k * TH + TH * 0.66 + 0.04 * (rand(n, 3) - 0.5)) | rot(0, 0, 90 * j) for (n, j, k, sg, ii) in [(n + 1000, n % 4, floor(n / 4) % 4, (floor(n / 16) % 2) * 2 - 1, floor(n / 32)) for n in range(floor(D) * 32 * NH)]]
-# cartouches dorés aux deux bouts des frises, avec un signe sombre en relief dessus
-_cart = extrude2d(ell(0.14, 0.24, seg(16)), -0.04, 0.04) | rot(90, 0, 0)
-_cartouches = [parement(_cart, k, 0.5, sg * (bk(k) - TI * 0.5 - 0.3), j) for (j, k, sg) in [(n % 4, floor(n / 4) % 4, (floor(n / 16) % 2) * 2 - 1) for n in range(32)]]
-_signes = [parement(box(0.07, 0.15, 0.24), k, 0.5, sg * (bk(k) - TI * 0.5 - 0.3), j) for (j, k, sg) in [(n % 4, floor(n / 4) % 4, (floor(n / 16) % 2) * 2 - 1) for n in range(32)]]
-# disque ailé au milieu de chaque gradin (sauf derrière le pylône)
-_disque = [cyl(0.19, 0.08, segs=seg(20), axis=y), box(0.4, 0.09, 0.12, at=(-0.4, 0, 0.05)) | rot(0, 12, 0), box(0.4, 0.09, 0.12, at=(0.4, 0, 0.05)) | rot(0, -12, 0), box(0.3, 0.09, 0.1, at=(-0.38, 0, -0.07)) | rot(0, 8, 0), box(0.3, 0.09, 0.1, at=(0.38, 0, -0.07)) | rot(0, -8, 0)]
-_disques = [parement(_disque, k, 0.5, 0, j) for (j, k) in [(0, 3), (1, 3), (2, 3), (3, 3), (0, 2), (1, 2), (2, 2), (3, 2), (1, 1), (2, 1), (3, 1), (1, 0), (2, 0), (3, 0)]]
+# --- sommet : dallage, cercle gravé de l'aire de pose, assise commencée dans un angle ---
+_dalles = [box(0.035, 2 * hs(NK - 1) - 0.1, 0.03, at=(-0.6 + 0.3 * i, 0, ZT)) for i in range(5)] + [box(2 * hs(NK - 1) - 0.1, 0.035, 0.03, at=(0, -0.6 + 0.3 * i, ZT)) for i in range(5)]
+cercle = joint(_dalles + [revolve([(0.61, ZT - 0.02), (0.69, ZT - 0.02), (0.69, ZT + 0.016), (0.61, ZT + 0.016), (0.61, ZT - 0.02)], segs=seg(64)), cyl(0.07, 0.022, segs=seg(16), z0=ZT - 0.01)])
+_neuves = [box(0.42, 0.32, 0.17) | rot(0, 0, 3 * rand(i, 21) - 1.5) | move(x, y, ZT + 0.085) for (i, x, y) in [(0, -0.8, 0.82), (1, -0.36, 0.84), (2, 0.07, 0.83), (3, -0.82, 0.38), (4, -0.83, -0.05)]]
+neuves = pierre_j(_neuves + [box(0.4, 0.3, 0.17) | rot(0, 0, 20) | move(0.55, 0.5, ZT + 0.085)])
 
-# --- pylône d'entrée trapézoïdal sur la face avant (-y), escalier, obélisques ---
-_ouv = [(-0.72, 0.75), (0.72, 0.75), (0.48, 2.35), (-0.48, 2.35)]
-pylone = pierre(extrude2d([(-1.5, ZS - 0.01), (1.5, ZS - 0.01), (1.15, 2.95), (-1.15, 2.95)], 1.6, 3.05) | rot(90, 0, 0) | bevel(sharp, 0.03) | cut(extrude2d(_ouv, 2.15, 3.3) | rot(90, 0, 0)))
-corniche_p = beton([extrude2d([(-1.25, 2.9), (1.25, 2.9), (1.42, 3.06), (1.42, 3.16), (-1.42, 3.16), (-1.42, 3.06)], 1.6, 3.17) | rot(90, 0, 0) | bevel(sharp, 0.02), tube([(-1.5, -3.07, ZS), (-1.15, -3.07, 2.9), (1.15, -3.07, 2.9), (1.5, -3.07, ZS)], r=0.05)])
-_cadre = [extrude2d([(-0.92, 0.62), (0.92, 0.62), (0.64, 2.55), (-0.64, 2.55)], 3.02, 3.11, holes=[_ouv]) | rot(90, 0, 0), box(1.95, 0.1, 0.13, at=(0, -3.08, 2.7)) | bevel(sharp, 0.02)]
-# colonnes de signes de part et d'autre du cadre
-_colonnes = [box(0.07 + 0.08 * rand(i, 21), 0.06, 0.08 + 0.06 * rand(i, 22), at=(sg * (1.17 - 0.012 * floor(i / 2)), -3.06, 0.55 + 0.21 * floor(i / 2))) for (i, sg) in [(i, (i % 2) * 2 - 1) for i in range(floor(D) * 22)]]
-# escalier de quatre marches jusqu'au seuil, deux murets en rampe
-marches = pierre([box(1.6, 0.9 - 0.2 * k, 0.15 * (k + 1) + 0.01, z0=ZS - 0.01, at=(0, (-3.85 + 0.2 * k - 2.95) / 2, 0)) for k in range(4)])
-nez = beton([box(1.64, 0.06, 0.04, at=(0, -3.85 + 0.2 * k + 0.03, ZS + 0.15 * (k + 1) - 0.01)) for k in range(4)])
-murets = pierre([extrude2d([(-3.88, ZS - 0.01), (-3.0, ZS - 0.01), (-3.0, 1.0), (-3.3, 1.0), (-3.88, 0.42)], x - 0.1, x + 0.1) | rot(90, 0, 90) | bevel(sharp, 0.02) for x in [-0.9, 0.9]])
-# grands obélisques qui encadrent l'escalier, signes gravés sur leurs quatre faces
-def obelisque(x, y, s) = [box(0.56 * s, 0.56 * s, 0.24 * s, z0=ZS - 0.01) | bevel(top_rim, 0.03), cone(0.19 * s * R2, 0.12 * s * R2, 2.1 * s, segs=4, z0=ZS + 0.22 * s) | rot(0, 0, 45)] | move(x, y, 0)
-obelisques = pierre([obelisque(-1.42, -3.52, 1.0), obelisque(1.42, -3.52, 1.0)])
-_signes_ob = [box(0.06 + 0.08 * rand(i, 31), 0.05, 0.07 + 0.05 * rand(i, 32)) | move(0, -(0.19 - 0.07 * (0.55 + 0.2 * (i % 8)) / 2.1) - 0.005, ZS + 0.22 + 0.55 + 0.2 * (i % 8)) | rot(0, 0, 90 * (floor(i / 8) % 4)) | move(1.42 * ((floor(i / 32) % 2) * 2 - 1), -3.52, 0) for i in range(floor(D) * 64)]
-pyramidions = or_([cone(0.125 * R2, 0.0, 0.24, segs=4, z0=ZS + 2.3) | rot(0, 0, 45) | move(x, -3.52, 0) for x in [-1.42, 1.42]] + [cone(0.125 * 0.45 * R2, 0.0, 0.14, segs=4, z0=ZH + 1.12) | rot(0, 0, 45) | move(x, y, 0) for (x, y) in [(1.3, 1.3), (-1.3, 1.3), (1.3, -1.3), (-1.3, -1.3)]])
+# --- entrée à l'avant : portique à corniche à gorge, linteau, chevrons, hiéroglyphes ---
+_porte = box(0.46, 0.9, 0.74, at=(0, -3.05, 0.35))
+portique = pierre_j(box(1.12, 1.07, 1.32, at=(0, -2.735, 0.61)) | bevel(vertical, 0.02) | cut(_porte))
+_corniche = extrude2d([(-0.6, 1.26), (0.6, 1.26), (0.7, 1.38), (0.7, 1.44), (-0.7, 1.44), (-0.7, 1.38)], 2.2, 3.31) | rot(90, 0, 0)
+linteau = pierre_j([_corniche, box(0.66, 0.1, 0.13, at=(0, -3.29, 0.8)) | bevel(sharp, 0.015), box(0.08, 0.06, 0.84, at=(-0.27, -3.28, 0.34)), box(0.08, 0.06, 0.84, at=(0.27, -3.28, 0.34))])
+# chevrons de décharge au-dessus du portique, posés sur la face
+chevrons = pierre_j([box(0.62, 0.2, 0.12) | rot(0, s * 38, 0) | move(s * 0.22, 0, 0) | rot(-TA, 0, 0) | move(0, -fc(1.62) + 0.06, 1.62) for s in [-1, 1]] + [box(0.66, 0.2, 0.11) | rot(0, s * 38, 0) | move(s * 0.24, 0, 0.13) | rot(-TA, 0, 0) | move(0, -fc(1.62) + 0.06, 1.62) for s in [-1, 1]])
+fond_porte = noir(box(0.44, 0.06, 0.72, at=(0, -2.72, 0.36)))
+# hiéroglyphes en relief : deux colonnes de part et d'autre de la porte, une frise sur la corniche
+_hiero = [box(0.05 + 0.06 * rand(i, 31), 0.025, 0.05 + 0.05 * rand(i, 32), at=(s * (0.42 + 0.06 * (rand(i, 33) - 0.5)), -3.275, 0.1 + 0.095 * floor(i / 2))) for (i, s) in [(i, (i % 2) * 2 - 1) for i in range(floor(D) * 22 + 4)]] + [box(0.04 + 0.05 * rand(i, 34), 0.02, 0.05 + 0.03 * rand(i, 35), at=(-0.56 + 0.1 * i, -3.315, 1.33)) for i in range(12)]
+hieroglyphes = granit(_hiero)
 
-# --- sommet : dalle, aire de pose à motifs concentriques, petits obélisques, anneaux de transport ---
-dalle = beton(box(3.24, 3.24, 0.12, z0=ZH - 0.02) | bevel(top_rim, 0.03))
-aire = coque(revolve([(0, ZH + 0.06), (1.44, ZH + 0.06), (1.44, ZH + 0.15), (1.36, ZH + 0.17), (1.04, ZH + 0.17), (1.04, ZH + 0.14), (0.68, ZH + 0.14), (0.68, ZH + 0.12), (0, ZH + 0.12)], segs=seg(96)))
-_bordure = [revolve([(1.35, ZH + 0.15), (1.5, ZH + 0.15), (1.5, ZH + 0.23), (1.35, ZH + 0.23), (1.35, ZH + 0.15)], segs=seg(96)), revolve([(0.6, ZH + 0.1), (0.7, ZH + 0.1), (0.7, ZH + 0.19), (0.6, ZH + 0.19), (0.6, ZH + 0.1)], segs=seg(64))]
-petits_obelisques = pierre([obelisque(x, y, 0.45) | move(0, 0, ZH - ZS + 0.09) for (x, y) in [(1.3, 1.3), (-1.3, 1.3), (1.3, -1.3), (-1.3, -1.3)]])
-# cinq anneaux empilés, flottant au-dessus du puits
-_anneaux = ([revolve([(0.42, 0), (0.58, 0), (0.6, 0.03), (0.6, 0.09), (0.58, 0.12), (0.42, 0.12), (0.4, 0.09), (0.4, 0.03), (0.42, 0)], segs=seg(64)) | move(0, 0, ZH + 0.3 + 0.21 * k) for k in range(5)])
-_crans = [box(0.06, 0.07, 0.07) | move(0, -0.6, ZH + 0.36 + 0.21 * k) | rot(0, 0, a + 22.5 * (k % 2)) for (k, a) in [(floor(i / 8), (i % 8) * 45) for i in range(floor(D) * 40)]]
-_rayons = [box(0.035, 0.3, 0.03, at=(0, -1.19, ZH + 0.175)) | rot(0, 0, i * 22.5 + 11.25) for i in range(16)]
-_cercle = revolve([(0.8, ZH + 0.13), (0.84, ZH + 0.13), (0.84, ZH + 0.155), (0.8, ZH + 0.155), (0.8, ZH + 0.13)], segs=seg(96))
-# parties sombres : fond du portail (profond), hiéroglyphes, signes, crans des anneaux, rayons et cercle gravés
-gravures = sombre([extrude2d([(-0.66, 0.76), (0.66, 0.76), (0.45, 2.3), (-0.45, 2.3)], 1.7, 2.25) | rot(90, 0, 0), _cercle] + _colonnes + _signes_ob + _crans + [union(_signes + _hiero_a), union(_rayons + _hiero_b)])
-# lueurs : anneaux, fond du puits, cercle de l'aire, flèches de guidage
-_fleche = extrude2d([(-0.13, 0.0), (-0.05, 0.0), (0, -0.07), (0.05, 0.0), (0.13, 0.0), (0, -0.16)], ZH + 0.15, ZH + 0.2)
-lueurs = lueur([torus(0.405, 0.025, segs=seg(48), rings=4) | move(0, 0, ZH + 0.36 + 0.21 * k) for k in range(5)] + [cyl(0.6, 0.06, segs=seg(48), z0=ZH + 0.1), revolve([(0.88, ZH + 0.13), (0.95, ZH + 0.13), (0.95, ZH + 0.19), (0.88, ZH + 0.19), (0.88, ZH + 0.13)], segs=seg(96))] + [_fleche | move(0, -1.12 + 0.2 * r, 0) | rot(0, 0, a) for (a, r) in [(floor(i / 2) * 90, i % 2) for i in range(8)]])
-feux = ambre([cyl(0.045, 0.06, segs=seg(8), z0=ZH + 0.21) | move(1.425 * cos(i * pi / 6), 1.425 * sin(i * pi / 6), 0) for i in range(12)])
+# --- deux petits obélisques de granit au pyramidion doré ---
+def obelisque(x, y) = [box(0.34, 0.34, 0.14, z0=-0.04) | bevel(top_rim, 0.02), cone(0.11 * R2, 0.075 * R2, 1.45, segs=4, z0=0.1) | rot(0, 0, 45)] | move(x, y, 0)
+obelisques = granit([obelisque(-1.05, -3.62), obelisque(1.05, -3.62)])
+pyramidions = or_([cone(0.08 * R2, 0, 0.16, segs=4, z0=1.545) | rot(0, 0, 45) | move(x, -3.62, 0) for x in [-1.05, 1.05]])
+signes_ob = sombre([box(0.04 + 0.04 * rand(i, 41), 0.02, 0.04 + 0.04 * rand(i, 42)) | move(0, -(0.11 - 0.035 * (0.25 + 0.13 * (i % 8)) / 1.45) - 0.003, 0.35 + 0.13 * (i % 8)) | move(1.05 * ((floor(i / 8) % 2) * 2 - 1), -3.62, 0) for i in range(8 + floor(D) * 8)])
 
-# dorures : bordure de l'aire, anneaux, cadre du portail, cartouches, disques ailés (celui du pylône compris)
-_disque_p = _disque | scale(1.25, 1, 1.25) | move(0, -3.21, 3.06)
-dorures = or_(_bordure + _anneaux + _cadre + _cartouches + _disques + [_disque_p])
-# toit du pylône : attique en retrait
-attique = pierre(box(2.3, 1.2, 0.16, z0=3.14, at=(0, -2.3, 0)) | bevel(top_rim, 0.03))
+# --- rampe de chantier en briques crues contre le flanc +x, du pied avant jusqu'au sommet ---
+Y0 = -3.72
+Y1 = 0.35
+def zr(y) = 0.04 + (ZT - 0.04) * (y - Y0) / (Y1 - Y0)
+def sec_r(y, z) = (y, [(fc(z) - 0.25, 0.06), (fc(z) + 0.7 + 0.1 * z, 0.06), (fc(z) + 0.68, -z), (fc(z) - 0.25, -z)])
+def ly(s) = loft(s) | rot(-90, 0, 0)
+_rampe = [ly([sec_r(Y0, zr(Y0)), sec_r(Y1, ZT)]), ly([sec_r(Y1, ZT), sec_r(0.95, ZT)])]
+AR = atan((ZT - 0.04) / (Y1 - Y0)) * 180 / pi
+# briques crues en tas sur le palier et au pied de la rampe
+_briques = [box(0.16, 0.08, 0.06) | rot(0, 0, 90 * rand(i, 81)) | move(x + 0.18 * (rand(i, 82) - 0.5), y + 0.2 * (rand(i, 83) - 0.5), z + 0.06 * floor(rand(i, 84) * 2) + 0.03) for (i, x, y, z) in [(n, 1.5 + 1.95 * (n % 2), 0.7 - 4.55 * (n % 2), ZT - (ZT + 0.02) * (n % 2)) for n in range(4 + floor(D) * 10)]]
+briques = brique(_briques)
+rampe = brique(_rampe)
+# traîneau chargé d'un bloc, halé vers le haut par deux cordes
+YS = -1.2
+_patins = [box(0.08, 0.62, 0.06, at=(sx * 0.15, 0, 0.03)) | bevel(sharp, 0.02) for sx in [-1, 1]] + [box(0.42, 0.06, 0.04, at=(0, sy * 0.22, 0.07)) for sy in [-1, 1]]
+traineau_r = brique(_patins | rot(AR, 0, 0) | move(fc(zr(YS)) + 0.36, YS, zr(YS) + 0.02))
+bloc_r = pierre_j(box(0.4, 0.46, 0.3, at=(0, 0, 0.24)) | rot(AR, 0, 0) | move(fc(zr(YS)) + 0.36, YS, zr(YS) + 0.02))
+cordes = joint([tube([(fc(zr(YS)) + 0.36 + dx, YS + 0.3, zr(YS) + 0.3), (fc(zr(YS + 1.2)) + 0.36 + dx * 1.4, YS + 1.2, zr(YS + 1.2) + 0.12), (fc(zr(YS + 1.9)) + 0.36 + dx * 1.6, YS + 1.9, zr(YS + 1.9) + 0.05)], r=0.016) for dx in [-0.1, 0.1]])
 
-# --- sable amoncelé au pied ---
-def dune(x, y, r, h, sx, a) = revolve([(r, 0), (r * 0.82, h * 0.42), (r * 0.48, h * 0.86), (0, h)], segs=seg(24)) | scale(sx, 1, 1) | rot(0, 0, a) | move(x, y, 0)
-dunes = sable([dune(-3.3, 3.2, 0.7, 0.6, 1.0, 0), dune(3.35, 3.0, 0.62, 0.5, 1.0, 0), dune(3.45, -0.6, 0.52, 0.45, 2.8, 90), dune(-3.45, 0.5, 0.52, 0.55, 3.2, 90), dune(0.6, 3.45, 0.5, 0.45, 3.6, 0), dune(3.3, -3.25, 0.6, 0.4, 1.0, 0), dune(-2.6, -3.42, 0.45, 0.36, 2.0, 0)])
-eboulis = pierre([box(0.4, 0.32, 0.28) | bevel(sharp, 0.03) | rot(7, 11, 37) | move(2.6, -3.55, 0.28), box(0.32, 0.28, 0.22) | bevel(sharp, 0.03) | rot(20, 5, 70) | move(-3.55, -2.3, 0.26), box(0.3, 0.24, 0.2) | bevel(sharp, 0.03) | rot(3, 15, 20) | move(-3.0, 3.62, 0.3)])
+# --- au pied : blocs taillés en attente, pyramidion doré sur son traîneau, blocs tombés, éclats de parement ---
+_attente = [box(0.46, 0.36, 0.3) | rot(0, 0, a) | move(x, y, z) for (x, y, z, a) in [(-2.4, -3.6, 0.13, 4), (-1.9, -3.62, 0.13, -3), (-2.15, -3.6, 0.43, 8), (-3.65, -2.3, 0.13, 92), (-3.65, -1.75, 0.13, 87), (2.55, -3.68, 0.13, 0)]]
+_tombes = [box(0.36, 0.3, 0.17) | rot(18 * rand(i, 51) - 9, 30 * rand(i, 52) - 15, 360 * rand(i, 53)) | move(x, y, z) for (i, x, y, z) in [(0, -3.55, 0.9, 0.12), (1, -3.62, 1.6, 0.1), (2, -1.6, 3.58, 0.12), (3, 0.9, 3.6, 0.11), (4, -0.4, 3.62, 0.1), (5, -3.6, 3.55, 0.12)]]
+_eclats = [box(0.12 + 0.14 * rand(i, 61), 0.1 + 0.1 * rand(i, 62), 0.05 + 0.04 * rand(i, 63)) | rot(40 * rand(i, 64), 40 * rand(i, 65), 360 * rand(i, 66)) | move(x + 0.4 * (rand(i, 67) - 0.5), y + 0.3 * (rand(i, 68) - 0.5), 0.05) for (i, x, y) in [(n, max(-3.62, min(3.0, 5 * cos(6.283 * rand(n, 69)))), max(-3.62, min(3.62, 5 * sin(6.283 * rand(n, 69))))) for n in range(6 + floor(D) * 12)]]
+blocs_sol = pierre_j(_attente + _tombes + _eclats)
+# blocs tombés restés sur les gradins du haut
+_perches = [box(0.34, 0.28, 0.16) | rot(8 * rand(i, 71) - 4, 14 * rand(i, 72) - 7, 25 * rand(i, 73) - 12) | move(0.9 * (2 * rand(i, 74) - 1), -(hs(k) + 0.1), ZK + (k + 1) * HK + 0.07) | rot(0, 0, 90 * (i % 4)) for (i, k) in [(i, 4 + (i % 5)) for i in range(7)]]
+perches = pierre_j(_perches)
+traineaux_sol = brique(_patins | scale(1, 1.2, 1) | rot(0, 0, 90) | move(1.75, -3.62, -0.03))
+pyramidion = or_(cone(0.3 * R2, 0, 0.36, segs=4, z0=0.08) | rot(0, 0, 45) | rot(0, 0, 8) | move(1.75, -3.62, -0.03))
+
+# --- sable : nappe sous z = 0 en bordure, dunes contre les flancs ---
+NS = max(18, round(48 * D))
+_XS = [-4.02 + 8.04 * i / NS for i in range(NS + 1)]
+def rang(y) = [(x, y, (1 - pow(x / 4, 8)) * (1 - pow(y / 4, 8)) * (0.03 + 0.42 * pow(2.718, -(pow((x + 3.6) / 0.75, 2) + pow((y - 3.4) / 0.75, 2))) + 0.3 * pow(2.718, -(pow((x + 3.75) / 0.45, 2) + pow((y - 0.4) / 2.0, 2))) + 0.28 * pow(2.718, -(pow((x + 0.6) / 2.0, 2) + pow((y - 3.7) / 0.42, 2))) + 0.3 * pow(2.718, -(pow((x - 3.6) / 0.65, 2) + pow((y - 3.5) / 0.65, 2))) + 0.2 * pow(2.718, -(pow((x - 3.8) / 0.3, 2) + pow((y - 1.8) / 1.0, 2))) + 0.22 * pow(2.718, -(pow((x + 3.6) / 0.6, 2) + pow((y + 3.6) / 0.6, 2))) + 0.025 * sin(3.1 * x + 1.7 * y) * sin(2.3 * y - 1.3 * x)) - 0.06) for x in _XS]
+sable_sol = sable(sheet([rang(-4 + 8 * j / NS) for j in range(NS + 1)], t=0.06) | smooth(angle=70))
+dunes = sable([tas(-3.75, -3.0, 0.32, 0.18), tas(3.2, -3.78, 0.25, 0.12), tas(-2.8, 3.75, 0.3, 0.16)])
+cailloux = pierre_j([icosphere(1, subdiv=floor(D)) | scale(0.07 + 0.06 * rand(i, 91), 0.06 + 0.05 * rand(i, 92), 0.05 + 0.03 * rand(i, 93)) | move(max(-3.8, min(3.0, 3.7 * cos(6.283 * rand(i, 97)) / max(0.5, abs(cos(6.283 * rand(i, 97)))) * (0.97 + 0.06 * rand(i, 95)))), max(-3.85, min(3.85, 3.7 * sin(6.283 * rand(i, 97)) / max(0.5, abs(sin(6.283 * rand(i, 97)))) * (0.97 + 0.06 * rand(i, 95)))), -0.015) for i in range(8 + floor(D) * 30)])

@@ -1,0 +1,127 @@
+# Forteresse à chenilles (12 × 7). Description du jeu : « Forteresse roulante des sables, haute et inclinée, sur ses
+# grandes chenilles. »
+# Référence assumée : le grand chenillard des sables des ferrailleurs du désert (Star Wars, épisode IV), dessiné avec
+# ses propres proportions. Signes distinctifs : énorme coque rouillée, haute, en trapèze (flancs rentrants, avant
+# incliné), posée sur quatre grands blocs de chenilles aux coins ; rampe avant abaissée ; poste de commande en haut de
+# l'avant, à longue fente vitrée horizontale ; flancs de tôles rivetées, grilles d'aération, échelles, passerelle ;
+# superstructure, antennes et petite grue sur le toit.
+# Pièces : coque (tôles, bandes rivetées, rapiéçages, grilles, porte latérale coulissante, phares) ; poste de commande
+# (fente vitrée, montants, visière) ; rampe avant abaissée (nervures, garde-corps, vérins) et soute sombre ; toit
+# (superstructure, tourelle, trappes, cheminées, antennes, parabole, grue à crochet, garde-corps) ; passerelle du
+# flanc avant (caillebotis, consoles, garde-corps) et deux échelles ; quatre chenilles (bande, patins, galets,
+# barbotins, carters, pylônes) ; dessous ; ferraille au pied de la rampe ; nappe de sable, sable amoncelé contre les
+# chenilles, traces de chenilles derrière.
+#
+# Le véhicule est décrit le nez vers +x (coque de x = -4,85 à 4,3), puis avancé de XO par v() pour laisser la place
+# aux traces derrière.
+XO = 0.4
+def v(m) = m | move(XO, 0, 0)
+AF = atan(0.1178) * 180 / pi         # inclinaison des flancs depuis la verticale
+def hw(z) = 2.45 - 0.1178 * (z - 0.9) # demi-largeur de la coque à la hauteur z
+def bois(m) = m | mat("wood", color=(0.43, 0.30, 0.19), roughness=0.85)
+
+# ---- coque : profil de côté (avant incliné) coupé par la section en trapèze ----
+_porte_av = box(0.7, 1.9, 1.25, at=(4.3, 0, 1.6))
+_prof = extrude2d([(-4.85, 0.9), (4.3, 0.9), (4.3, 2.3), (2.75, 5.3), (-4.45, 5.3), (-4.65, 5.1)], -2.6, 2.6) | rot(90, 0, 0)
+_sec = extrude2d([(-2.45, 0.9), (2.45, 0.9), (1.92, 5.4), (-1.92, 5.4)], -5.0, 4.5) | rot(90, 0, 90)
+_coque = _prof | intersect(_sec) | bevel(sharp, 0.04) | cut(_porte_av)
+soute = v(noir(box(0.1, 1.9, 1.25, at=(3.98, 0, 1.6))))
+
+# ---- tôles des flancs : six rangs, rapiéçages, bandes rivetées ----
+NR = 6
+NC = 4 + 7 * floor(D)
+_toles = [box((min(4.2, 4.3 - 0.517 * (1.15 + (r + 1) * 0.667 - 2.3)) - 0.08 - (-4.7 + 0.0488 * (zc - 1))) / NC - 0.05, 0.05, 0.6) | rot(s * AF, 0, 0) | move(-4.7 + 0.0488 * (zc - 1) + (c + 0.5) * (min(4.2, 4.3 - 0.517 * (1.15 + (r + 1) * 0.667 - 2.3)) - 0.08 - (-4.7 + 0.0488 * (zc - 1))) / NC, s * (hw(zc) + 0.012), zc) for (s, r, c, zc) in [(2 * (n % 2) - 1, floor(n / 2) % NR, floor(n / (2 * NR)), 1.15 + (floor(n / 2) % NR + 0.5) * 0.667) for n in range(2 * NR * NC)]]
+NPR = 4 + 14 * floor(D)
+_rapieces = [box(0.35 + 0.4 * rand(n, 2), 0.06, 0.25 + 0.25 * rand(n, 3)) | rot(s * AF, 0, 0) | move(-4.2 + 6.4 * rand(n, 4) - 0.6 * max(0, zc - 2.3), s * (hw(zc) + 0.035), zc) for (n, s, zc) in [(n, 2 * (n % 2) - 1, 1.4 + 3.4 * rand(n, 1)) for n in range(NPR)]]
+NRV = 2 + 18 * floor(D)
+_bandes = [box(min(4.2, 4.3 - 0.517 * (z - 2.3)) + 4.75 - 0.0488 * (z - 1), 0.06, 0.08) | rot(s * AF, 0, 0) | move((min(4.2, 4.3 - 0.517 * (z - 2.3)) - 4.75 + 0.0488 * (z - 1)) / 2, s * (hw(z) + 0.03), z) for (s, z) in [(2 * (n % 2) - 1, 1.15 + floor(n / 2) * 0.667) for n in range(2 * (NR + 1))]]
+_rivets = [box(0.05, 0.05, 0.05) | move(-4.7 + 0.0488 * (z - 1) + (i + 0.5) * (min(4.2, 4.3 - 0.517 * (z - 2.3)) - 0.08 + 4.7 - 0.0488 * (z - 1)) / NRV, s * (2.45 - 0.1178 * (z - 0.9) + 0.065), z) for (s, z, i) in [(2 * (n % 2) - 1, 1.15 + (floor(n / 2) % (NR + 1)) * 0.667, floor(n / (2 * (NR + 1)))) for n in range(2 * (NR + 1) * NRV)]]
+
+# ---- grilles d'aération (trois par flanc, en haut) ----
+_GR = [(-3.7, 4.45), (-1.8, 4.45), (0.1, 4.45)]
+_grilles = [box(1.0, 0.06, 0.5) | rot(s * AF, 0, 0) | move(x, s * (hw(z) + 0.045), z) for (s, x, z) in [(2 * (n % 2) - 1, -3.7 + 1.9 * floor(n / 2), 4.45) for n in range(6)]]
+_lames = [box(0.9, 0.1, 0.045) | rot(s * AF - s * 30, 0, 0) | move(x, s * (hw(z) + 0.07), z) for (s, x, z) in [(2 * (n % 2) - 1, -3.7 + 1.9 * (floor(n / 2) % 3), 4.29 + 0.08 * floor(n / 6)) for n in range(6 * (2 + 3 * floor(D)))]]
+# la coque et tout ce qui est plaqué sur ses flancs, en une seule pièce (matières gardées par face)
+coque_ = v(union([rouille([_coque] + _toles), bois(_rapieces), sombre(_bandes + _rivets + _lames), noir(_grilles)]))
+
+# ---- porte latérale coulissante (flanc avant) au-dessus de la passerelle ----
+_cadre_p = extrude2d([(-1.85, 2.62), (-0.75, 2.62), (-0.75, 3.85), (-1.85, 3.85)], 0, 0.08, holes=[[(-1.72, 2.65), (-0.88, 2.65), (-0.88, 3.72), (-1.72, 3.72)]]) | rot(90, 0, 0) | rot(-AF, 0, 0) | move(0, -(hw(3.2) + 0.04), 0)
+porte_l = v(union([sombre(_cadre_p), noir(box(0.84, 0.06, 1.07) | rot(-AF, 0, 0) | move(-1.3, -(hw(3.18) + 0.01), 3.18))]))
+battant = v(rouille(box(0.92, 0.07, 1.12) | bevel(vertical, 0.02) | rot(-AF, 0, 0) | move(-0.3, -(hw(3.2) + 0.1), 3.2)))
+
+# ---- poste de commande : bloc saillant en haut de l'avant, longue fente vitrée, visière ----
+_poste = extrude2d([(2.5, 4.1), (3.42, 4.1), (3.72, 4.5), (3.6, 5.12), (2.8, 5.45), (2.45, 5.45)], -1.55, 1.55) | rot(90, 0, 0) | intersect(extrude2d([(-1.85, 3.9), (1.85, 3.9), (1.62, 5.6), (-1.62, 5.6)], 2.3, 4.0) | rot(90, 0, 90)) | bevel(sharp, 0.03)
+poste = v(rouille(_poste))
+fente = v(noir(box(0.1, 2.9, 0.18) | rot(0, -11, 0) | move(3.67, 0, 4.78)))
+_montants = [box(0.1, 0.06, 0.24) | rot(0, -11, 0) | move(3.7, -1.4 + 2.8 * i / 7, 4.78) for i in range(8)]
+visiere = v(sombre(_montants + [box(0.28, 3.1, 0.06) | rot(0, 12, 0) | move(3.66, 0, 5.15), box(0.12, 3.0, 0.08) | move(3.72, 0, 4.47)]))
+# phares de part et d'autre de la soute, sur le tablier avant
+phares = v(union([sombre([cyl(0.17, 0.12, segs=seg(16), axis="x") | move(4.34, y, 2.0) for y in [-1.45, 1.45]]), noir([cyl(0.12, 0.04, segs=seg(16), axis="x") | move(4.41, y, 2.0) for y in [-1.45, 1.45]])]))
+# cadre sombre de la soute
+cadre_av = v(sombre(extrude2d([(-1.08, 0.95), (1.08, 0.95), (1.08, 2.36), (-1.08, 2.36)], 0, 0.07, holes=[[(-0.95, 0.98), (0.95, 0.98), (0.95, 2.23), (-0.95, 2.23)]]) | rot(90, 0, 90) | move(4.3, 0, 0)))
+
+# ---- rampe avant abaissée (charnière au bas de la soute) ----
+TR = asin(0.98 / 1.6) * 180 / pi
+def rampe_pose(m) = m | rot(0, TR, 0) | move(4.3, 0, 1.0)
+_rampe = [box(1.6, 1.86, 0.1, at=(0.8, 0, -0.05)) | bevel(sharp, 0.02)] + [box(1.6, 0.08, 0.18, at=(0.8, y, 0.03)) for y in [-0.9, 0.9]]
+rampe = v(rouille(rampe_pose(_rampe)))
+nervures = v(sombre(rampe_pose([box(0.06, 1.7, 0.03, at=(0.12 + 0.13 * i, 0, 0.012)) for i in range(5 + 6 * floor(D))])))
+verins = v(acier([tube([(4.1, y, 2.25), (4.3 + 0.75 * cos(TR * pi / 180), y, 1.0 - 0.75 * sin(TR * pi / 180) + 0.1)], r=0.04) for y in [-0.98, 0.98]]))
+
+# ---- toit : superstructure, tourelle, trappes, cheminées, antennes, parabole, grue, garde-corps ----
+_super = [box(4.9, 2.9, 0.62, at=(-1.85, 0, 5.6)) | bevel(top_rim, 0.08), box(1.25, 1.7, 0.75, at=(-3.55, 0, 6.25)) | bevel(top_rim, 0.06)]
+superstructure = v(rouille(_super))
+_trappes = [box(0.6, 0.6, 0.06, at=(x, y, 5.93)) | bevel(vertical, 0.05) for (x, y) in [(-2.2, 0.6), (-1.2, -0.6), (-0.2, 0.5)]] + [box(1.3, 0.06, 0.32) | move(-3.55, s * 0.86, 6.3) for s in [-1, 1]]
+trappes = v(sombre(_trappes))
+cheminees = v(union([sombre([cyl(0.14, 0.7, segs=seg(14), z0=5.85) | move(-4.25, y, 0) for y in [-1.05, 1.05]]), noir([cyl(0.1, 0.05, segs=seg(14), z0=6.52) | move(-4.25, y, 0) for y in [-1.05, 1.05]])]))
+_antennes = [cyl(0.035, h, segs=seg(8), z0=6.6) | move(x, y, 0) for (x, y, h) in [(-3.3, 0.55, 1.5), (-3.85, -0.45, 1.05), (-3.6, 0.1, 1.95)]] + [box(0.04, 0.6, 0.04, at=(-3.6, 0.1, 8.2)), box(0.04, 0.4, 0.04, at=(-3.6, 0.1, 7.9)), box(0.5, 0.04, 0.04, at=(-3.3, 0.55, 7.8))]
+_parab = revolve([(0, 0), (0.3, 0.12), (0.32, 0.15), (0.29, 0.15), (0, 0.04)], segs=seg(20)) | rot(0, -40, 30) | move(-2.4, 0.75, 6.15)
+antennes = v(metal(_antennes + [_parab, cyl(0.04, 0.3, segs=seg(8), z0=5.9) | move(-2.4, 0.75, 0)]))
+# grue : socle, mât, flèche vers le flanc avant, câble et crochet portant une plaque de ferraille
+_grue = [cyl(0.25, 0.25, segs=seg(18), z0=5.3) | move(1.4, -0.9, 0), box(0.2, 0.2, 1.2, at=(1.4, -0.9, 6.1)), tube([(1.4, -0.9, 6.6), (1.9, -2.75, 6.15)], r=0.065), tube([(1.4, -0.9, 6.3), (1.75, -2.2, 6.05)], r=0.035)]
+grue = v(sombre(_grue))
+cable = v(noir([tube([(1.9, -2.78, 6.1), (1.9, -2.8, 3.45)], r=0.018), box(0.12, 0.05, 0.2, at=(1.9, -2.8, 3.38))]))
+ferraille_grue = v(rouille(box(0.6, 0.05, 0.45) | rot(0, 12, 8) | move(1.9, -2.8, 3.05)))
+_poteaux = [cyl(0.025, 0.5, segs=seg(6), z0=5.3) | move(0.55 + 2.0 * i / 5, s * 1.82, 0) for (s, i) in [(2 * (n % 2) - 1, floor(n / 2)) for n in range(12)]]
+garde_toit = v(metal(_poteaux + [tube([(0.55, s * 1.82, 5.8), (2.55, s * 1.82, 5.8)], r=0.025) for s in [-1, 1]]))
+
+# ---- passerelle du flanc avant, consoles, garde-corps ; échelles ----
+YP = -(hw(2.6) + 0.25)
+_passerelle = sombre([box(4.9, 0.5, 0.06, at=(-1.45, YP, 2.6))] + [box(0.06, 0.45, 0.06) | rot(-45, 0, 0) | move(-3.7 + 0.9 * i, YP + 0.05, 2.43) for i in range(6)])
+_gp = [cyl(0.022, 0.55, segs=seg(6), z0=2.63) | move(-3.85 + 4.8 * i / 10, YP - 0.22, 0) for i in range(11)]
+_garde_p = metal(_gp + [tube([(-3.85, YP - 0.22, 3.15), (0.95, YP - 0.22, 3.15)], r=0.024), tube([(-3.85, YP - 0.22, 2.9), (0.95, YP - 0.22, 2.9)], r=0.018)])
+# échelle du sol à la passerelle, échelle de la passerelle au toit (le long du flanc rentrant)
+_ech1 = [tube([(x, YP - 0.2, -0.02), (x, YP - 0.2, 2.6)], r=0.025) for x in [0.95, 1.3]] + [cyl(0.016, 0.35, segs=seg(6), axis="x") | move(1.125, YP - 0.2, 0.25 + 0.28 * i) for i in range(9)]
+_ech2 = [tube([(x, -(hw(2.65) + 0.08), 2.65), (x, -(hw(5.3) + 0.08), 5.3)], r=0.025) for x in [-3.35, -3.0]] + [cyl(0.016, 0.35, segs=seg(6), axis="x") | move(-3.175, -(hw(2.9 + 0.27 * i) + 0.08), 2.9 + 0.27 * i) for i in range(9)]
+passerelle = v(union([_passerelle, _garde_p, metal(_ech1 + _ech2)]))
+
+# ---- quatre chenilles : bande, patins, galets, barbotins, carter, pylône ----
+NA = seg(14)
+_stade = [(0.55 * (1 - 2 * floor(i / NA)) + 0.72 * cos(-pi / 2 + pi * (i % NA) / (NA - 1) + pi * floor(i / NA)), 0.67 + 0.72 * sin(-pi / 2 + pi * (i % NA) / (NA - 1) + pi * floor(i / NA))) for i in range(2 * NA)]
+_CH = [(3.0, -2.55), (3.0, 2.55), (-3.6, -2.55), (-3.6, 2.55)]
+NGA = 3 + 3 * floor(D)
+_patins_a = [box(0.07, 1.26, 0.09) | move(0.75 * (1 - 2 * (floor(i / NGA) % 2)), 0, 0) | rot(0, -(-80 + 160 * (i % NGA) / (NGA - 1)) * (1 - 2 * (floor(i / NGA) % 2)), 0) | move(0.55 * (1 - 2 * (floor(i / NGA) % 2)), 0, 0.67) | move(-3.6 + 6.6 * (floor(i / (2 * NGA)) % 2), 2.55 * (2 * floor(i / (4 * NGA)) - 1), 0) for i in range(8 * NGA)]
+patins = v(union([sombre(_patins_a), noir([extrude2d(_stade, -0.6, 0.6) | rot(90, 0, 0) | move(x, y, 0) for (x, y) in _CH])]))
+def roues(x, y, s) = [cyl(0.55, 0.1, segs=seg(24), axis="y") | move(x + dx, y + s * 0.62, 0.67) for dx in [-0.55, 0.55]] + [cyl(0.3, 0.1, segs=seg(18), axis="y") | move(x + dx, y + s * 0.62, 0.36) for dx in [-0.3, 0.0, 0.3]]
+galets = v(sombre(roues(3.0, -2.55, -1) + roues(3.0, 2.55, 1) + roues(-3.6, -2.55, -1) + roues(-3.6, 2.55, 1)))
+def moyeux(x, y, s) = [cyl(0.16, 0.16, segs=seg(12), axis="y") | move(x + dx, y + s * 0.65, 0.67) for dx in [-0.55, 0.55]]
+moyeux_ = v(metal(moyeux(3.0, -2.55, -1) + moyeux(3.0, 2.55, 1) + moyeux(-3.6, -2.55, -1) + moyeux(-3.6, 2.55, 1)))
+_carter = extrude2d([(-1.45, 0.95), (1.45, 0.95), (1.6, 1.3), (1.3, 1.85), (-1.3, 1.85), (-1.6, 1.3)], -0.72, 0.72) | rot(90, 0, 0) | bevel(sharp, 0.03)
+_sangles = [box(0.09, 0.05, 0.72) | move(3.0 - 6.6 * floor(k / 2) + 0.9 * (n % 3) - 0.9, (2.55 + 0.74) * (2 * (k % 2) - 1), 1.38) for (n, k) in [(n, floor(n / 3)) for n in range(12)]]
+carters = v(union([rouille([_carter | move(x, y, 0) for (x, y) in _CH] + [box(1.1, 0.7, 0.6) | bevel(vertical, 0.05) | move(x, y * 0.86, 2.0) for (x, y) in _CH]), sombre(_sangles)]))
+
+# ---- dessous de la coque entre les chenilles : carters, tuyaux ----
+dessous = v(sombre([box(1.6, 1.4, 0.3, at=(-0.3, 0, 0.8)) | bevel(vertical, 0.08), box(0.9, 0.8, 0.25, at=(1.2, 0.6, 0.82))] + [tube([(-2.3, y, 0.85), (1.9, y, 0.85)], r=0.07) for y in [-1.3, 1.3]]))
+
+# ---- ferraille au pied de la rampe et le long du flanc ----
+_ferraille = [box(0.25 + 0.3 * rand(i, 1), 0.2 + 0.25 * rand(i, 2), 0.08 + 0.12 * rand(i, 3)) | rot(30 * rand(i, 4) - 15, 30 * rand(i, 5) - 15, 360 * rand(i, 6)) | move(x, y, 0.05) for (i, x, y) in [(0, 5.4, 1.3), (1, 5.75, -1.25), (2, 5.3, -1.75), (3, 1.2, -3.15), (4, -0.9, -3.25), (5, 5.8, 1.9)]]
+ferraille = union([metal(_ferraille), sombre([cyl(0.3, 0.12, segs=seg(16), axis="y") | rot(70, 0, 20) | move(5.6, -2.3, 0.12), tube([(4.9, 2.7, 0.05), (5.5, 3.0, 0.12), (5.9, 2.8, 0.05)], r=0.05)])])
+
+# ---- sable : nappe sous z = 0 en bordure, amoncelé contre les chenilles, traces de chenilles derrière ----
+NSX = max(24, round(84 * D * D))
+NSY = max(14, round(48 * D * D))
+_XS = [-6 + 12 * i / NSX for i in range(NSX + 1)]
+def rang(y) = [(x, y, (1 - pow(x / 6, 8)) * (1 - pow(y / 3.5, 8)) * (0.03 + 0.42 * pow(2.718, -(pow((x - 5.15) / 0.45, 2) + pow((abs(y) - 2.55) / 0.62, 2))) + 0.3 * pow(2.718, -(pow((x - 3.4) / 1.3, 2) + pow((abs(y) - 3.28) / 0.3, 2))) + 0.26 * pow(2.718, -(pow((x + 3.2) / 1.2, 2) + pow((abs(y) - 3.28) / 0.3, 2))) + 0.14 * pow(2.718, -(pow((x - 0.2) / 1.6, 2) + pow((abs(y) - 3.3) / 0.25, 2))) + 0.16 * pow(2.718, -(pow((x - 6.0) / 0.35, 2) + pow(y / 1.0, 2))) + (0.1 * pow(2.718, -pow((abs(y) - 1.86) / 0.11, 2)) + 0.1 * pow(2.718, -pow((abs(y) - 3.24) / 0.11, 2)) - 0.03 * pow(2.718, -pow((abs(y) - 2.55) / 0.5, 2))) / (1 + pow(2.718, 10 * (x + 4.75))) + 0.025 * sin(2.9 * x + 1.7 * y) * sin(2.1 * y - 1.3 * x)) - 0.06) for x in _XS]
+sable_sol = sable(sheet([rang(-3.5 + 7 * j / NSY) for j in range(NSY + 1)], t=0.09) | smooth(angle=70))
+# empreintes des patins dans les traces
+empreintes = sable([box(0.1, 1.05, 0.06) | rot(0, 25, 0) | move(-5.85 + 0.32 * (n % 4), 2.55 * (2 * floor(n / 4) - 1), 0.0) for n in range(8)])
