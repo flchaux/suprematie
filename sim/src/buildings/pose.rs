@@ -122,7 +122,9 @@ fn idle_engineer(w: &World, owner: u8, x: i32, y: i32) -> Option<usize> {
             continue;
         }
         let c = &w.units.cold[s];
-        if !c.orders.is_empty() || c.carried_by != NONE {
+        // (pas une Reine enracinée : elle ne quitte pas son poste pour reconstruire ; déracinée et envoyée à 40 cases,
+        // elle mourait sur la route de l'ennemi, voir docs/spec/races.md)
+        if !c.orders.is_empty() || c.carried_by != NONE || crate::essaim::rooted(w, s) {
             continue;
         }
         let d = crate::fixed::dist2(x, y, w.units.x[s], w.units.y[s]);
