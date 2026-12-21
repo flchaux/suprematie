@@ -10,7 +10,7 @@ import { arsenalWanted, arsenalBuilders, arsenalBuilt, arsenalActive } from "./a
 import { navyBuilders } from "./navy.ts";
 import { landingBuilders, isolated } from "./landing.ts";
 import { landComponents } from "./land.ts";
-import { pickTarget } from "./strategy.ts";
+import { pickTarget, aaPressure, aaBaseDue, AA_RESPONSE } from "./strategy.ts";
 import { newProject, busProject, type Project, type SpotState } from "./engineers.ts";
 import { fuelShort, fuelWeak, fuelBuilders } from "./fuel.ts";
 import { planPowerGen, repowerBuilder } from "./power.ts";
@@ -111,6 +111,9 @@ export function engBuilders(ai: SkirmishAI, u: BotUnit): EngBuilder[] {
         // module technologique : tous ses emplacements portent le goût de la personnalité pour la recherche (Tech : 850,
         // au-dessus du seuil où les usines laissent les plaques aux chantiers, voir buildWaits)
         if (type === "lab" || type.startsWith("A:pack") || m.role === "tech") prio += P.techBias;
+        // aviation ennemie : la chaîne des lots 2 d'abord (sans elle, ni tourelle ni DCA antiaériennes : recherches du
+        // palier 2, `aaResearch`)
+        if ((type === "cell:pack2" || type === "A:pack2" || type === "cell:sciencebus" || (m.role === "tech" && type === "lab")) && aaPressure(ai) > AA_RESPONSE) prio += 100;
         if (type.startsWith("factory")) prio += P.name === "rush" ? 80 : 20;
         // première usine (et ses fournisseurs) : avant tout le reste (ingénieurs et armée en dépendent)
         if ((isFactoryEntry(ai, type) || pend.slice(0, 4).includes("factory:land_factory")) && !hasFactorySlot(ai)) prio = 985;
@@ -146,13 +149,19 @@ export function engBuilders(ai: SkirmishAI, u: BotUnit): EngBuilder[] {
     // antiaérien : quand l'aviation ennemie dépasse notre défense (la moitié des tourelles au plus)
     // (sur une île, l'ennemi vient par les airs : trois tourelles d'avance, et le double quand il vole)
     const island = arsenalActive(ai) && isolated(ai);
-    const wantAA = ai.level !== "facile" && ai.has(ai.ids.t.aa_turret) && (ai.airRatio > 0.4 || (island && ai.turretsAA < 3)) && ai.turretsAA < Math.min(12, (island ? 4 : 2) + ai.airRatio * 4);
-    const airRaid = ai.army.threat && ai.army.threat.air > 0 && ai.tick - ai.army.threat.tick < 200;
-    if (ai.turretsPlanned < want || (threatened && ai.turretsPlanned < want + 4) || wantAA) {
-      const aa = wantAA && (ai.turretsAA * 2 <= ai.turretsPlanned || airRaid) && ai.stock(it.steel) > 8;
-      const kind = aa ? ai.ids.b.aa_turret : groundTurret(ai);
-      const est = aa ? [0, 0, 8, 0, 4] : (TURRET_EST.get(ai.ctx.data.buildings[kind].key) ?? [12, 0, 0, 4, 2]);
-      L.push({ name: "turret", prio: (threatened || (aa && airRaid) ? 870 : aa ? 760 : 560) + P.defenseBias, est, make: () => makeTurret(ai, kind) });
+    if (ai.turretsPlanned < want || (threatened && ai.turretsPlanned < want + 4)) {
+      const kind = groundTurret(ai);
+      L.push({ name: "turret", prio: (threatened ? 870 : 560) + P.defenseBias, est: TURRET_EST.get(ai.ctx.data.buildings[kind].key) ?? [12, 0, 0, 4, 2], make: () => makeTurret(ai, kind) });
+    }
+    // antiaérien : un chantier à part (un chantier de tourelle au sol en attente ne le bloque pas), d'après les
+    // tourelles antiaériennes présentes, achevées ou non, et en chantier : une tourelle détruite est remplacée (21
+    // décembre 2026 : partie où le bot, la recherche faite, n'en posait aucune sous 40 appareils)
+    const aaWant = aaTurretsWanted(ai, island);
+    const aaKind = ai.ids.b.aa_turret;
+    const aaHave = (ai.ix.buildingsBy[ai.ctx.slot] ?? []).filter((b) => b.kind === aaKind).length + ai.projects.filter((p) => p.name === "aa_turret").length;
+    if (ai.has(ai.ids.t.aa_turret) && aaHave < aaWant.n && ai.stock(it.steel) > 8) {
+      const airRaid = ai.army.threat && ai.army.threat.air > 0 && ai.tick - ai.army.threat.tick < 200;
+      L.push({ name: "aa_turret", prio: (threatened || airRaid ? 870 : aaWant.p > AA_RESPONSE ? 760 : 600) + P.defenseBias, est: [0, 0, 8, 0, 4], make: () => makeTurret(ai, aaKind) });
     }
     // station de réparation au milieu des défenses : une pour cinq tourelles, trois au plus
     const rs = ai.ids.b.repair_station;
@@ -640,7 +649,7 @@ export function makeTurret(ai: SkirmishAI, kind: number): Project | null {
       places.unshift({ kind: pyl, x: pp[0], y: pp[1], dir: 0, tag: "turret" });
     }
   }
-  return newProject(ai, repair ? "repair" : tmd ? "tac_defense" : tl ? "tac_launcher" : "turret", places);
+  return newProject(ai, repair ? "repair" : tmd ? "tac_defense" : tl ? "tac_launcher" : kind === ai.ids.b.aa_turret ? "aa_turret" : "turret", places);
 }
 
 /** `report` : plan d'un module de report (`reportPlan`), qui passe avant le plan suivant de la personnalité. */
@@ -734,4 +743,20 @@ export function makeModule(ai: SkirmishAI, report: string[] | null = null): Proj
     return busProject(ai, m, true);
   }
   return null;
+}
+
+/**
+ * Tourelles antiaériennes voulues (Industriels, tous niveaux ; 21 décembre 2026) : `floor`, le minimum de la base, une
+ * (niveau facile) ou deux passé `aaBaseDue` (sur une île, où l'ennemi vient par les airs : trois, d'emblée, sauf au
+ * niveau facile) ; sous une menace aérienne réelle (`aaPressure` au-delà de `AA_RESPONSE`), en proportion de la
+ * pression, douze au plus (six au niveau facile). `p` : la pression.
+ */
+export function aaTurretsWanted(ai: SkirmishAI, island: boolean): { n: number; floor: number; p: number } {
+  const easy = ai.level === "facile";
+  const p = aaPressure(ai);
+  let floor = aaBaseDue(ai) ? (easy ? 1 : 2) : 0;
+  if (island && !easy) floor = Math.max(floor, 3);
+  let n = floor;
+  if (p > AA_RESPONSE) n = Math.max(n, Math.min(easy ? 6 : 12, Math.ceil((island ? 4 : 2) + p * (easy ? 2 : 4))));
+  return { n, floor, p };
 }

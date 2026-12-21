@@ -11,6 +11,7 @@ import { souchePersona } from "./personas.ts";
 import type { Job, SoucheState } from "./state.ts";
 import { pendingThirst, terraDrink, thirstOf, waterRoom } from "./water.ts";
 import { heartSite, wantHeart } from "./hearts.ts";
+import { aaPressure, aaBaseDue, AA_RESPONSE } from "../strategy.ts";
 
 const MIN = 1200;
 
@@ -351,12 +352,17 @@ export function soucheBuilders(ai: SkirmishAI, S: SoucheState, T: Terrain): SBui
     S.thornBonus = (S.thornBonus ?? 0) + 1;
   }
   const extra = S.thornBonus ?? 0;
-  const tp = thornPlan(ai, T, P.thorns, full, pressure, extra, reservedOf(b.thorn));
-  if (tp && affordable(ai, b.thorn, 0.8) && (organRoom || pressure)) {
+  // les épines tirent aussi en l'air : deux au moins passé l'heure du minimum antiaérien de la base, et davantage
+  // devant une aviation ennemie, en proportion (tous niveaux, `aaPressure`)
+  const air = aaPressure(ai);
+  const airThorns = air > AA_RESPONSE ? Math.min(4, Math.ceil(air * 2)) : 0;
+  const thorns = Math.max(P.thorns, aaBaseDue(ai) ? 2 : 0) + airThorns;
+  const tp = thornPlan(ai, T, thorns, full, pressure, extra, reservedOf(b.thorn));
+  if (tp && affordable(ai, b.thorn, 0.8) && (organRoom || pressure || airThorns > 0)) {
     const [ox, oy] = tp;
     const t = ai.army.threat;
     const [cx, cy] = t && pressure && dist2(t.x, t.y, ox * TILE, oy * TILE) < (40 * TILE) ** 2 ? [(t.x / TILE + ox) / 2, (t.y / TILE + oy) / 2] : [ox + ex * 8, oy + ey * 8];
-    L.push({ name: "épine", prio: pressure ? 95 : 60 + (P.thorns > 8 ? 15 : 0), make: () => organTask(ai, "épine", b.thorn, placeNear(ai, S, T, keep, b.thorn, cx, cy, 14, 4, 3)) });
+    L.push({ name: "épine", prio: pressure ? 95 : airThorns > 0 ? 90 : 60 + (P.thorns > 8 ? 15 : 0), make: () => organTask(ai, "épine", b.thorn, placeNear(ai, S, T, keep, b.thorn, cx, cy, 14, 4, 3)) });
   }
   // glandes à fiel (une pour trois épines voulues) et sporanges (recherches)
   const bp = ai.has(ai.ids.t.s_bile_glands) ? thornPlan(ai, T, P.thorns, full, pressure, extra, reservedOf(b.bile_gland), b.bile_gland, 3) : null;

@@ -10,11 +10,12 @@
 // - Les pisteurs découvrent la carte : chaque case de vision découverte rapporte des relevés (recherche,
 //   améliorations). Ils vont aux cases que nos unités n'ont pas encore vues, loin des menaces.
 import type { BotUnit, Cmd } from "@supreme/shared";
-import { ANCHOR, Layer, arkAnchor, arkTurrets, move } from "@supreme/shared";
+import { ANCHOR, Layer, arkAnchor, arkTurrets, arkTurretType, move } from "@supreme/shared";
 import { TILE, dist2, unitsNear } from "../util.ts";
 import { T } from "../intel.ts";
 import { commander } from "../commander.ts";
 import type { TranshAI } from "./ai.ts";
+import { aaPressure, aaBaseDue, AA_RESPONSE } from "../strategy.ts";
 import { modsOf } from "./upgrades.ts";
 import { ORDER_PLANT } from "./guerilla.ts";
 
@@ -24,6 +25,7 @@ const CELL = 8; // cases par côté d'une case de reconnaissance
 export function arkThink(ai: TranshAI, out: Cmd[]): void {
   const ark = ai.unitById(ai.me.commander);
   if (!ark) return;
+  arkAA(ai, ark, out);
   const camp = ai.camp;
   const info = ai.arkInfo();
   // une force écrasante approche : l'Arche, lente, part avant qu'elle n'arrive
@@ -61,13 +63,61 @@ export function arkThink(ai: TranshAI, out: Cmd[]): void {
     }
   }
   if (ai.arkParkedAt < 0) ai.arkParkedAt = ai.tick;
-  // tourelles : une fois installées, déployées au stationnement (elles suivent ensuite l'Arche d'elles-mêmes)
-  if (!ai.arkTurretsOut && ai.tick - ai.arkParkedAt > 60 && ai.thinkN % 30 === 0) {
+  // tourelles : une fois installées, déployées au stationnement (elles suivent ensuite l'Arche d'elles-mêmes) ; après un
+  // rappel pour changer de type (`arkAA`), le temps qu'elles rentrent et se convertissent
+  if (!ai.arkTurretsOut && ai.tick - ai.arkParkedAt > 60 && ai.tick - ai.arkAARecall > 400 && ai.thinkN % 30 === 0) {
     const m = modsOf(ai, ark.id, true);
     if (m && (m.mods[2] ?? 0) >= ai.modIndex("ark_turrets1") && (m.mods[2] ?? 0) <= ai.modIndex("ark_turrets3")) {
       out.push(arkTurrets([ark.id], 1));
       ai.arkTurretsOut = true;
     }
+  }
+}
+
+/** Nombre de tourelles de l'Arche selon l'amélioration installée (Tourelles 1 à 3). */
+const ARK_TURRETS = [1, 3, 9];
+/** Type d'une tourelle de l'Arche (`O_ARK_TURRET_TYPE`) : mitrailleuse, antiaérienne. */
+const TURRET_GUN = 0;
+const TURRET_AA = 1;
+
+/**
+ * Tourelles de l'Arche voulues en antiaérien, sur `total` (21 décembre 2026 : les Transhumants n'avaient aucun
+ * antiaérien, même sous des raids aériens) : une passé l'heure du minimum de la base (`aaBaseDue`) quand l'Arche en a
+ * trois ; sous une menace aérienne réelle (`aaPressure` au-delà de `AA_RESPONSE`), en proportion de la pression (la
+ * moitié à 1, toutes à 2), en gardant une mitrailleuse sur trois tant que l'aviation ne domine pas de loin.
+ */
+export function arkAAWanted(ai: TranshAI, total: number): number {
+  if (total <= 0) return 0;
+  const p = aaPressure(ai);
+  let n = aaBaseDue(ai) && total >= 3 ? 1 : 0;
+  if (p > AA_RESPONSE) n = Math.max(n, Math.ceil(total * Math.min(1, p / 2)));
+  const keep = p < 2 && total >= 3 ? Math.ceil(total / 3) : 0;
+  return Math.min(total - keep, n);
+}
+
+/**
+ * Type des tourelles de l'Arche (conversion gratuite à bord, en 5 s) : `arkAAWanted` en antiaérien, les dernières, le
+ * reste en mitrailleuses. Une tourelle déployée ne change qu'à son retour : rappel, puis redéploiement (`arkThink`, 20 s
+ * plus tard). On ne rend une tourelle antiaérienne qu'après 3 minutes.
+ */
+function arkAA(ai: TranshAI, ark: BotUnit, out: Cmd[]): void {
+  if (ai.thinkN % 30 !== 15) return;
+  const m = modsOf(ai, ark.id, true);
+  const lvl = (m?.mods[2] ?? 0) - ai.modIndex("ark_turrets1");
+  const total = m && lvl >= 0 && lvl < ARK_TURRETS.length ? ARK_TURRETS[lvl] : 0;
+  let want = arkAAWanted(ai, total);
+  if (want < ai.arkAA && ai.tick - ai.arkAAAt < 3 * MIN && total === ai.arkAATotal) want = ai.arkAA;
+  if (want === ai.arkAA && total === ai.arkAATotal) return;
+  for (let k = 0; k < total; k++) out.push(arkTurretType(ark.id, k, k >= total - want ? TURRET_AA : TURRET_GUN));
+  if (want > ai.arkAA) ai.arkAAAt = ai.tick;
+  const changed = want !== ai.arkAA;
+  ai.arkAA = want;
+  ai.arkAATotal = total;
+  ai.log("Arche : tourelles antiaériennes", want, "sur", total);
+  if (changed && ai.arkTurretsOut) {
+    out.push(arkTurrets([ark.id], 0));
+    ai.arkTurretsOut = false;
+    ai.arkAARecall = ai.tick;
   }
 }
 
