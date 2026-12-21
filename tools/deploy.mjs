@@ -96,7 +96,7 @@ const unlock = () => {
 };
 process.on("exit", unlock);
 
-// 4. construction à côté : la simulation, puis le client dans dist.next
+// 4. construction à côté : la simulation, les modèles Sculta (GLB), puis le client dans dist.next
 const next = join(root, "packages/client/dist.next");
 const dist = join(root, "packages/client/dist");
 const old = join(root, "packages/client/dist.old");
@@ -107,6 +107,7 @@ const step = (label, cmd, args) => {
 };
 rmSync(next, { recursive: true, force: true });
 step("simulation", process.execPath, ["tools/build-sim.mjs"]);
+step("modèles Sculta", process.execPath, ["tools/sculta.mjs"]);
 step("client", "npm", ["run", "build", "-w", "@supreme/client", "--", "--outDir", "dist.next", "--emptyOutDir"]);
 if (!existsSync(join(next, "index.html")) || !existsSync(join(next, "sim.wasm"))) fail("la construction n'a pas produit index.html et sim.wasm.");
 

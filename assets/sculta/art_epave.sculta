@@ -1,0 +1,16 @@
+# Coque biomécanique et son nid (10 × 8). Description : « Coque nervurée d'un vaisseau biomécanique, entourée d'un nid
+# de cocons lumineux. » Coque en graine couchée le long de x, à demi enfoncée, nervures de métal poli et crêtes
+# recourbées, pores lumineux ; tout autour, un anneau de cocons de verre à cœur lumineux, reliés à la coque par des
+# filaments, sur un sol sombre.
+_S = [(-4.4, 0.35, 0.5), (-3.3, 1.45, 1.35), (-1.2, 2.15, 1.95), (1.2, 2.15, 2.0), (3.3, 1.45, 1.45), (4.4, 0.35, 0.6)]
+sol = noir(cyl(4.9, 0.1, segs=seg(32), z0=0) | scale(1, 0.8, 1))
+coque_ext = sombre(loft([(x, ell(h, w, seg(28))) for (x, h, w) in _S]) | rot(0, 90, 0))
+cotes = coque([torus(1, 0.05, segs=seg(32), rings=seg(8)) | scale(h + 0.08, w + 0.08, 2.4) | rot(0, 90, 0) | move(x, 0, 0) for (x, h, w) in [(-2.9, 1.68, 1.55), (-1.75, 2.0, 1.83), (-0.6, 2.15, 1.96), (0.6, 2.15, 1.98), (1.75, 2.02, 1.88), (2.9, 1.7, 1.62)]])
+cretes = acier([tube([(x, 0, 2.1), (x + 0.25, 0.1, 2.8), (x + 0.65, 0.15, 3.0)], r=0.11) for x in [-2.4, -0.8, 0.8, 2.4]])
+pores = lueur([sphere(0.16, segs=seg(12), rings=seg(12 / 2)) | move(x, s * y, 0.75) for (x, y, s) in [(-2.3, 1.62, 1), (-0.6, 1.88, 1), (1.2, 1.9, 1), (2.6, 1.6, 1), (-2.3, 1.62, -1), (-0.6, 1.88, -1), (1.2, 1.9, -1), (2.6, 1.6, -1)]])
+# nid : seize cocons sur une ellipse autour de la coque
+_N = [(4.45 * cos(2 * pi * (i + 0.5) / 16), 3.45 * sin(2 * pi * (i + 0.5) / 16)) for i in range(16)]
+cocons = vitre([revolve([(0, 0), (0.3, 0.1), (0.38, 0.44), (0.28, 0.78), (0.08, 0.9), (0, 0.9)], segs=seg(14)) | move(x, y, 0) for (x, y) in _N])
+noyaux = lueur([sphere(0.17, segs=seg(10), rings=seg(10 / 2)) | scale(1, 1, 1.5) | move(x, y, 0.44) for (x, y) in _N])
+# filaments du nid vers la coque, et entre les cocons
+filaments = coque([tube([(x, y, 0.15), (x * 0.75, y * 0.75, 0.1), (x * 0.5, y * 0.5, 0.35)], r=0.07, segs=seg(8)) for (x, y) in _N])

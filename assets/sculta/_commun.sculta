@@ -1,0 +1,33 @@
+# Commun à tous les modèles Sculta du jeu : posé par tools/sculta.mjs avant chaque source, après `D = 1` (de près) ou
+# `D = 0.4` (version allégée, de loin).
+#
+# Repère : z en haut, sol en z = 0, un mètre par case ; x est la plus grande dimension du modèle (le jeu met la plus
+# grande largeur du modèle à la largeur du bâtiment), l'avant du modèle est vers -y (+z dans le jeu, y en haut).
+#
+# Matières : le nom donné à mat() est une couleur de la palette du jeu (PALETTE, packages/client/src/models/generator.ts),
+# éventuellement suivie de « _précision ». En jeu, la couleur, la texture, la rugosité, la lueur et la teinte du joueur
+# (« faction ») viennent de ce nom et du jeu de matières du modèle (skin) ; les réglages ci-dessous ne servent qu'à
+# l'aperçu de Sculta.
+def coque(m) = m | mat("light", color=(0.86, 0.89, 0.93), metallic=0.45, roughness=0.28)
+def joueur(m) = m | mat("faction", color=(0.30, 0.55, 0.90), metallic=0.4, roughness=0.3)
+def acier(m) = m | mat("steel", color=(0.72, 0.75, 0.79), metallic=0.85, roughness=0.18)
+def metal(m) = m | mat("metal", color=(0.54, 0.58, 0.62), metallic=0.7, roughness=0.35)
+def sombre(m) = m | mat("dark", color=(0.23, 0.25, 0.29), metallic=0.5, roughness=0.45)
+def noir(m) = m | mat("black", color=(0.08, 0.09, 0.11), metallic=0.3, roughness=0.55)
+def vitre(m) = m | mat("vitre", color=(0.44, 0.62, 0.77), metallic=0.2, roughness=0.05)
+def lueur(m) = m | mat("glow", color=(0.44, 0.96, 1.0), emissive=(0.44, 0.96, 1.0), emissive_strength=2.0)
+def ambre(m) = m | mat("amber", color=(1.0, 0.65, 0.19), emissive=(1.0, 0.65, 0.19), emissive_strength=2.0)
+def acide(m) = m | mat("acid", color=(0.62, 1.0, 0.23), emissive=(0.62, 1.0, 0.23), emissive_strength=2.0)
+def rouge(m) = m | mat("red", color=(0.78, 0.25, 0.25), metallic=0.5, roughness=0.4)
+def pierre(m) = m | mat("rock", color=(0.55, 0.53, 0.50), roughness=0.9)
+def beton(m) = m | mat("concrete", color=(0.60, 0.59, 0.55), roughness=0.85)
+def sable(m) = m | mat("dry", color=(0.69, 0.58, 0.35), roughness=0.95)
+def rouille(m) = m | mat("rust", color=(0.55, 0.30, 0.17), roughness=0.9)
+def neige(m) = m | mat("snow", color=(0.93, 0.95, 0.96), roughness=0.9)
+
+# Nombre de côtés d'une forme ronde selon le détail (au moins 4).
+def seg(k) = max(4, round(k * D))
+# Ellipse de demi-axes a et b à n côtés (sections de loft).
+def ell(a, b, n) = [(a * cos(2 * pi * i / n), b * sin(2 * pi * i / n)) for i in range(n)]
+# Tas de sable ou de terre de rayon r et de hauteur h, centré en (x, y).
+def tas(x, y, r, h) = revolve([(r, 0), (r * 0.82, h * 0.42), (r * 0.48, h * 0.86), (0, h)], segs=seg(28)) | move(x, y, 0)

@@ -1,0 +1,24 @@
+# Anneau de pierre à runes (6 × 4). Description : « Grand anneau de pierre debout, couvert de runes lumineuses, au
+# sommet de quelques marches. » Trois marches de pierre tout autour, l'anneau de blocs taillés dressé au sommet sur
+# deux socles, ses deux faces couvertes de runes cyan, une fine lueur au bord intérieur.
+RZ = 2.72        # centre de l'anneau
+RI = 1.45        # rayon intérieur
+RO = 2.05        # rayon extérieur
+marches = pierre([box(6.0 - k * 1.0, 4.0 - k * 0.75, 0.22, z0=k * 0.22) | bevel(top_rim, 0.04) for k in range(3)])
+nez = beton([box(6.0 - k * 1.0, 0.12, 0.05, at=(0, -(2.0 - k * 0.375) + 0.06, k * 0.22 + 0.2)) for k in range(3)])
+# anneau de pierre : profil chanfreiné tourné, dressé face à l'avant (axe le long de y)
+_prof = [(RI, -0.26), (RO - 0.1, -0.26), (RO, -0.16), (RO, 0.16), (RO - 0.1, 0.26), (RI, 0.26), (RI - 0.06, 0.18), (RI - 0.06, -0.18), (RI, -0.26)]
+anneau = pierre(revolve(_prof, segs=seg(72)) | rot(90, 0, 0) | move(0, 0, RZ))
+# joints entre les blocs taillés de l'anneau, sur les deux faces et le dessus
+joints = sombre([box(0.05, 0.535, RO - RI + 0.02) | move(0, 0, (RO + RI) / 2) | rot(0, i * 30 + 15, 0) | move(0, 0, RZ) for i in range(12)])
+# socles de pierre qui tiennent l'anneau
+socles = pierre([extrude2d([(-0.6, 0), (0.6, 0), (0.28, 0.95), (-0.28, 0.95)], -0.4, 0.4) | rot(90, 0, 0) | bevel(sharp, 0.04) | move(sx * 1.5, 0, 0.66) for sx in [-1, 1]])
+# runes lumineuses sur les deux faces : traits verticaux, traits couchés et petits carrés, trois par bloc
+# (trois runes par bloc : un trait dressé, un trait couché, un carré ; même motif devant et derrière)
+runes_v = lueur([box(0.07, 0.07, 0.24) | move(0, sy * 0.27, 1.62) | rot(0, a + 5, 0) | move(0, 0, RZ) for (a, sy) in [(floor(i / 2) * 30, (i % 2) * 2 - 1) for i in range(24)]])
+runes_h = lueur([box(0.22, 0.07, 0.07) | move(0, sy * 0.27, 1.9) | rot(0, a + 15, 0) | move(0, 0, RZ) for (a, sy) in [(floor(i / 2) * 30, (i % 2) * 2 - 1) for i in range(24)]])
+runes_c = lueur([box(0.11, 0.07, 0.11) | move(0, sy * 0.27, 1.7) | rot(0, a + 23, 0) | move(0, 0, RZ) for (a, sy) in [(floor(i / 2) * 30, (i % 2) * 2 - 1) for i in range(24)]])
+# fine lueur au bord intérieur de l'anneau
+lisere = lueur(torus(RI - 0.06, 0.05, segs=seg(72), rings=6) | scale(1, 1, 2.2) | rot(90, 0, 0) | move(0, 0, RZ))
+# pierres tombées au pied des marches
+eboulis = pierre([box(0.42, 0.34, 0.26) | rot(7, 11, 37) | move(-2.65, -1.75, 0.13), box(0.32, 0.28, 0.2) | rot(20, 5, 70) | move(2.6, 1.7, 0.1), box(0.3, 0.24, 0.18) | rot(3, 15, 20) | move(2.75, -1.6, 0.09)])

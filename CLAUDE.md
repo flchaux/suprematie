@@ -30,8 +30,9 @@ Rust est installé par apt : `/usr/lib/rust-1.97/bin` (les scripts tools/*.mjs l
 - .claude/skills/ : ajouter-contenu (unité, bâtiment, recherche, objet), generer-images (icônes, textures), comparer-perf, essai-navigateur.
 
 ## Modèles 3D
-- Écrire des descriptions de pièces dans assets/models/, jamais de sommets ni de fichiers .glb ou .gltf.
-- Vérifier le résultat avec npm run viewer:capture.
+- Deux voies, voir docs/spec/rendu.md (« Modèles Sculta ») : des descriptions de pièces dans assets/models/, ou une source Sculta `assets/sculta/<clé>.sculta` exportée en GLB par `npm run sculta` (modèle de assets/models/ marqué `sculta: "<clé>"`, ses pièces servant de repli). Sculta : `sculta spec`, `sculta spec --topic …`.
+- Jamais de sommets écrits à la main ni de fichier .glb ou .gltf versionné : les GLB sont produits par l'outil depuis les sources, à chaque construction.
+- `npm run sculta -- --critique --apercu <clé>` (critique de Sculta, aperçu dans tools/viewer/captures/sculta/), puis vérifier le résultat avec npm run viewer:capture.
 
 ## Fichiers à ne pas lire
 - target/, dist/, node_modules/, fichiers .wasm, .glb et .gltf.

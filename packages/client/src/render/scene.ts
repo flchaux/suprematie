@@ -7,6 +7,7 @@ import { ao } from "three/addons/tsl/display/GTAONode.js";
 import { fxaa } from "three/addons/tsl/display/FXAANode.js";
 import { fogEnabled } from "./fog.ts";
 import { loadModelTextures, setTexturesEnabled } from "./textures.ts";
+import { loadScultaModels } from "../models/scultaLoad.ts";
 import { DEFAULT_GFX, aoRadius, onlyPostChanged, postKey, type GfxSettings } from "./gfx.ts";
 import type { GameData, Frame } from "@supreme/shared";
 import { BClass } from "@supreme/shared";
@@ -182,6 +183,8 @@ export class GameScene {
     this.renderer.info.autoReset = false;
     // textures des modèles : chargées en tâche de fond (couleurs unies en attendant)
     loadModelTextures().catch((e) => console.warn("textures des modèles indisponibles", e));
+    // modèles Sculta : attendus, car les maillages des entités sont construits une fois (setWorld) ; en échec, les pièces
+    await loadScultaModels().catch((e) => console.warn("modèles Sculta indisponibles", e));
     this.buildPost();
     this.scene.add(this.markers);
     this.scene.add(this.armArrows, this.armPads, this.twinEdges);

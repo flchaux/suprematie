@@ -13,6 +13,10 @@ import { BUILDING_MODELS } from "../../assets/models/buildings.ts";
 import { ITEM_MODELS } from "../../assets/models/items.ts";
 import { DECOR_MODELS } from "../../assets/models/decor.ts";
 import type { Model } from "../../assets/models/types.ts";
+import { loadScultaFromDisk } from "../sculta-disk.ts";
+
+// modèles Sculta exportés (npm run sculta) : comptés à la place de leurs pièces
+loadScultaFromDisk();
 
 const set = process.argv[2] ?? "units";
 const only = process.argv[3]?.split(",");

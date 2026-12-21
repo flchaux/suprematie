@@ -1,0 +1,23 @@
+# Épave de vaisseau organique (12 × 7) : coque en graine couchée le long de x, à demi enfoncée, nervures de métal poli,
+# épines d'acier sur le dos et de côté, pores lumineux le long des flancs, nageoire arrachée.
+ZC = 0.55
+# (x, demi-hauteur, demi-largeur) des sections de la coque
+_S = [(-5.8, 0.3, 0.35), (-4.6, 1.0, 1.4), (-2.4, 1.6, 2.4), (0.4, 1.85, 2.8), (2.8, 1.5, 2.35), (4.6, 0.9, 1.35), (5.8, 0.2, 0.3)]
+coque_ext = sombre(loft([(x, ell(h, w, seg(28))) for (x, h, w) in _S]) | rot(0, 90, 0) | move(0, 0, ZC))
+# nervures : anneaux aplatis qui suivent la coque
+nervures = coque([torus(1, 0.045, segs=seg(36), rings=seg(8)) | scale(h + 0.07, w + 0.07, 2.4) | rot(0, 90, 0) | move(x, 0, ZC) for (x, h, w) in [(-3.6, 1.32, 1.95), (-2.4, 1.6, 2.4), (-1.0, 1.74, 2.63), (0.4, 1.85, 2.8), (1.6, 1.7, 2.6), (2.8, 1.5, 2.35), (3.8, 1.2, 1.85)]])
+# arête dorsale et ses épines, plus longues au milieu
+arete = coque(tube([(-5.0, 0, ZC + 0.75), (-2.4, 0, ZC + 1.62), (0.4, 0, ZC + 1.86), (2.8, 0, ZC + 1.52), (5.0, 0, ZC + 0.62)], r=0.12))
+epines = acier([cone(0.22, 0.0, l, segs=seg(6)) | rot(0, t, 0) | move(x, 0, ZC + z) for (x, z, l, t) in [(-4.0, 1.05, 0.8, -22), (-2.8, 1.48, 1.2, -16), (-1.6, 1.72, 1.6, -10), (-0.4, 1.83, 1.9, -4), (0.8, 1.82, 1.8, 3), (2.0, 1.66, 1.4, 10), (3.2, 1.38, 1.0, 16), (4.2, 1.0, 0.7, 22)]])
+epines_g = acier([cone(0.18, 0.0, 1.3, segs=seg(6)) | rot(-65, 0, 0) | move(x, 2.0, ZC + 0.85) for x in [-2.6, -0.2, 2.2]])
+epines_d = acier([cone(0.18, 0.0, 1.3, segs=seg(6)) | rot(65, 0, 0) | move(x, -2.0, ZC + 0.85) for x in [-2.6, -0.2, 2.2]])
+# pores lumineux, sertis dans des bagues
+pores = lueur([sphere(0.17, segs=seg(12), rings=seg(12 / 2)) | move(x, s * y, ZC + 0.55) for (x, y, s) in [(-3.2, 1.98, 1), (-1.8, 2.44, 1), (-0.4, 2.7, 1), (1.0, 2.66, 1), (2.4, 2.35, 1), (-3.2, 1.98, -1), (-1.8, 2.44, -1), (-0.4, 2.7, -1), (1.0, 2.66, -1), (2.4, 2.35, -1)]])
+bagues = coque([torus(0.21, 0.055, segs=seg(14), rings=6) | rot(90, 0, 0) | move(x, s * (y - 0.06), ZC + 0.55) for (x, y, s) in [(-3.2, 1.98, 1), (-1.8, 2.44, 1), (-0.4, 2.7, 1), (1.0, 2.66, 1), (2.4, 2.35, 1), (-3.2, 1.98, -1), (-1.8, 2.44, -1), (-0.4, 2.7, -1), (1.0, 2.66, -1), (2.4, 2.35, -1)]])
+# nageoire arrachée, posée de travers à côté
+nageoire = coque(extrude2d([(0, 0), (2.4, 0.3), (0.6, 1.5)], -0.08, 0.08) | bevel(sharp, 0.03) | rot(12, 0, 30) | move(3.4, -3.2, 0.25))
+lisere = lueur(box(1.5, 0.06, 0.06) | rot(12, 0, 30) | move(4.1, -3.05, 0.42))
+# sable amoncelé contre la coque
+sable_1 = sable(tas(0.5, 0, 5.4, 0.7) | scale(1, 0.62, 1))
+sable_2 = sable(tas(-4.2, 1.4, 1.9, 0.5))
+eboulis = sombre([box(0.5, 0.36, 0.3) | rot(7, 11, 37) | move(-5.1, -2.5, 0.15), box(0.4, 0.3, 0.24) | rot(20, 5, 70) | move(4.9, 2.5, 0.12), box(0.45, 0.3, 0.26) | rot(3, 15, 20) | move(1.2, 3.1, 0.13)])

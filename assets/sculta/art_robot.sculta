@@ -1,0 +1,31 @@
+# Carcasse de robot chromé (10 × 4) : humanoïde couché le long de x, tête vers +x à l'œil encore allumé, cage
+# thoracique ouverte sur un cœur lumineux, bras droit levé vers le ciel, terre remuée.
+Z = 0.7
+terre = pierre(tas(0, 0, 4.6, 0.35) | scale(1, 0.42, 1))
+# crâne et visière
+crane = acier(sphere(0.72, segs=seg(24), rings=seg(24 / 2)) | scale(1.15, 0.9, 0.85) | move(3.95, 0, Z + 0.05))
+machoire = coque(box(0.6, 0.8, 0.32, at=(4.2, 0, Z - 0.45)) | bevel(sharp, 0.08))
+visiere = sombre(box(0.2, 1.0, 0.24, at=(4.7, 0, Z + 0.12)) | bevel(sharp, 0.05))
+oeil = lueur(box(0.08, 0.3, 0.12, at=(4.8, -0.12, Z + 0.12)))
+# cou, colonne et vertèbres
+colonne = acier(tube([(3.3, 0, Z), (2.4, 0, Z), (0, 0, Z - 0.05), (-2.2, 0, Z - 0.1)], r=0.17))
+vertebres = coque([cyl(0.28, 0.14, segs=seg(10), axis=x) | move(2.4 - i * 0.55, 0, Z - 0.02) for i in range(9)])
+# côtes et plastron, cœur lumineux
+cotes = acier([torus(0.85, 0.07, segs=seg(24), rings=seg(8)) | cut(box(2, 2, 2, at=(0, 0, -1))) | rot(90, 0, 90) | move(2.2 - i * 0.42, 0, Z) for i in range(5)])
+plastron = coque(box(0.9, 1.2, 0.18, at=(2.55, 0, Z + 0.9)) | bevel(sharp, 0.06) | rot(0, 12, 0))
+coeur = lueur(sphere(0.24, segs=seg(16), rings=seg(16 / 2)) | move(1.4, 0, Z + 0.15))
+coeur_v = vitre(sphere(0.34, segs=seg(16), rings=seg(16 / 2)) | scale(1, 1, 0.6) | move(1.4, 0, Z + 0.12))
+# bassin et jambes vers -x
+bassin = coque(box(0.8, 1.5, 0.6, at=(-2.45, 0, Z - 0.1)) | bevel(sharp, 0.12))
+jambes = acier([tube([(-2.6, 0.45, Z - 0.15), (-3.65, 0.6, Z - 0.2), (-4.7, 0.5, Z - 0.25)], r=0.17), tube([(-2.6, -0.45, Z - 0.15), (-3.7, -0.7, Z - 0.2), (-4.6, -1.1, Z - 0.35)], r=0.17)])
+genoux = coque([sphere(0.24, segs=seg(12), rings=seg(12 / 2)) | move(x, y, Z - 0.2) for (x, y) in [(-3.65, 0.6), (-3.7, -0.7)]])
+pieds = coque([box(0.32, 0.4, 0.6, at=(-4.85, 0.5, Z - 0.1)) | bevel(sharp, 0.06), box(0.32, 0.4, 0.6, at=(-4.75, -1.15, Z - 0.2)) | rot(0, 0, 20) | bevel(sharp, 0.06)])
+# bras gauche couché, bras droit levé, main ouverte vers le ciel
+epaules = coque([sphere(0.3, segs=seg(14), rings=seg(14 / 2)) | move(2.3, y, Z + 0.1) for y in [-1.05, 1.05]])
+bras_g = acier(tube([(2.3, -1.05, Z + 0.1), (1.4, -1.75, Z - 0.15), (0.3, -1.95, Z - 0.25)], r=0.13))
+bras_d = acier(tube([(2.3, 1.05, Z + 0.1), (2.2, 1.5, Z + 0.9), (2.4, 1.4, Z + 2.3)], r=0.13))
+coude = coque(sphere(0.2, segs=seg(12), rings=seg(12 / 2)) | move(2.2, 1.5, Z + 0.9))
+main = coque(box(0.32, 0.2, 0.36, at=(2.4, 1.4, Z + 2.42)) | bevel(sharp, 0.05))
+doigts = acier([tube([(2.4, 1.4 + dy, Z + 2.65), (2.45 + i * 0.05, 1.4 + dy * 2, Z + 3.0)], r=0.035) for (i, dy) in [(0, -0.1), (1, 0), (2, 0.1)]])
+main_g = coque(box(0.36, 0.3, 0.2, at=(0.15, -1.95, Z - 0.35)) | bevel(sharp, 0.05))
+eboulis = pierre([box(0.4, 0.3, 0.24) | rot(7, 11, 37) | move(-0.6, 1.6, 0.12), box(0.35, 0.28, 0.2) | rot(20, 5, 70) | move(0.8, -1.7, 0.1), box(0.45, 0.32, 0.25) | rot(3, 15, 20) | move(-4.0, 1.5, 0.12)])

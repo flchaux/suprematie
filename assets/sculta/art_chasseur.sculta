@@ -1,0 +1,19 @@
+# Chasseur écrasé (5 × 5) : petit chasseur à ailes delta poli, le nez planté dans un cratère, verrière bleu ciel,
+# dérives jumelles, réacteur encore chaud.
+def pique(m) = m | rot(50, 0, 0) | move(0, 0.2, 1.2)
+cratere = pierre(torus(1.6, 0.32, segs=seg(32), rings=seg(10)) | scale(1, 1, 0.7) | move(0, -1.0, 0))
+fond = noir(cyl(1.5, 0.1, segs=seg(28), z0=0) | move(0, -1.0, 0))
+terre = pierre(tas(0.9, -2.2, 0.7, 0.4))
+# fuselage le long de y (nez vers -y), puis piqué
+_F = [(-1.7, 0.3, 0.3), (-0.6, 0.42, 0.4), (0.8, 0.36, 0.32), (1.9, 0.12, 0.12)]
+fuselage = pique(coque(loft([(s, ell(w, h, seg(20))) for (s, w, h) in _F]) | rot(90, 0, 0)))
+verriere = pique(vitre(sphere(0.32, segs=seg(16), rings=seg(16 / 2)) | scale(0.85, 1.6, 0.8) | move(0, -0.4, 0.3)))
+# ailes delta et dérives jumelles
+ailes = pique(coque([extrude2d([(0.3, -0.6), (sx * 2.35, 0.9), (sx * 2.35, 1.25), (0.3, 1.2)], -0.05, 0.05) | bevel(sharp, 0.02) for sx in [1]] + [extrude2d([(-0.3, -0.6), (-0.3, 1.2), (-2.35, 1.25), (-2.35, 0.9)], -0.05, 0.05) | bevel(sharp, 0.02)]))
+bouts = pique(lueur([box(0.1, 0.4, 0.12, at=(sx * 2.35, 1.07, 0)) for sx in [-1, 1]]))
+bandes = pique(lueur([box(0.8, 0.16, 0.12, at=(sx * 1.4, 0.45, 0.02)) for sx in [-1, 1]]))
+derives = pique(coque([extrude2d([(0.6, 0), (1.5, 0), (1.5, 0.15), (1.15, 0.85)], -0.05, 0.05) | rot(90, 0, 90) | move(sx * 0.35, 0, 0.2) for sx in [-1, 1]]))
+# réacteur arrière encore chaud
+tuyere = pique(sombre(cone(0.28, 0.22, 0.4, segs=seg(16), z0=0) | rot(-90, 0, 0) | move(0, 1.75, 0)))
+foyer = pique(ambre(sphere(0.18, segs=seg(12), rings=seg(12 / 2)) | move(0, 2.1, 0)))
+eboulis = pierre([box(0.32, 0.26, 0.2) | rot(7, 11, 37) | move(1.9, -2.0, 0.1), box(0.36, 0.3, 0.22) | rot(20, 5, 70) | move(-1.8, -1.6, 0.11), box(0.28, 0.24, 0.18) | rot(3, 15, 20) | move(2.1, 1.6, 0.09)])

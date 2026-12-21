@@ -1,0 +1,18 @@
+# Cube flottant sur sa colonne (4 × 4) : dalle polie à quatre bornes, colonne cannelée, chapiteau à anneau lumineux,
+# cube de lumière dans une cage de verre, posé sur une pointe, entouré de deux anneaux.
+dalle = coque(box(4, 4, 0.25, z0=0) | bevel(top_rim, 0.06))
+dalle_2 = pierre(box(3.0, 3.0, 0.16, z0=0.25) | bevel(top_rim, 0.05))
+rainures = lueur([box(3.6, 0.06, 0.04, at=(0, 0, 0.26)) | rot(0, 0, a) for a in [45, 135]])
+# colonne cannelée : cylindre creusé de rainures verticales
+colonne = coque(cyl(0.95, 1.9, segs=seg(36), z0=0.41) | cut(cyl(0.09, 1.7, segs=seg(8), z0=0.51), at=[(0.97 * cos(i * 2 * pi / 12), 0.97 * sin(i * 2 * pi / 12), 0) for i in range(12)]))
+base_c = acier(cyl(1.15, 0.18, segs=seg(36), z0=0.41) | bevel(top_rim, 0.05))
+chapiteau = acier(cyl(1.25, 0.3, segs=seg(36), z0=2.31) | bevel(outer_rim, 0.06))
+anneau_c = lueur(torus(1.02, 0.06, segs=seg(36), rings=6) | move(0, 0, 2.63))
+# cube de lumière posé sur une pointe, cage de verre autour
+coeur = lueur(box(0.75, 0.75, 0.75) | rot(45, 35.26, 0) | move(0, 0, 3.75))
+cage = vitre([box(1.12, 0.1, 0.1, at=(0, sy * 0.51, sz * 0.51)) | rot(45, 35.26, 0) | move(0, 0, 3.75) for (sy, sz) in [(1, 1), (1, -1), (-1, 1), (-1, -1)]] + [box(0.1, 1.12, 0.1, at=(sx * 0.51, 0, sz * 0.51)) | rot(45, 35.26, 0) | move(0, 0, 3.75) for (sx, sz) in [(1, 1), (1, -1), (-1, 1), (-1, -1)]] + [box(0.1, 0.1, 1.12, at=(sx * 0.51, sy * 0.51, 0)) | rot(45, 35.26, 0) | move(0, 0, 3.75) for (sx, sy) in [(1, 1), (1, -1), (-1, 1), (-1, -1)]])
+orbite_1 = lueur(torus(1.2, 0.05, segs=seg(40), rings=6) | rot(70, 0, 0) | move(0, 0, 3.75))
+orbite_2 = coque(torus(1.36, 0.06, segs=seg(40), rings=6) | rot(0, 70, 25) | move(0, 0, 3.75))
+# quatre bornes aux coins, feu lumineux
+bornes = acier([cyl(0.17, 0.7, segs=seg(8), z0=0.25) | move(x, y, 0) for (x, y) in [(1.65, 1.65), (-1.65, 1.65), (1.65, -1.65), (-1.65, -1.65)]])
+feux = lueur([sphere(0.13, segs=seg(10), rings=seg(10 / 2)) | move(x, y, 1.05) for (x, y) in [(1.65, 1.65), (-1.65, 1.65), (1.65, -1.65), (-1.65, -1.65)]])

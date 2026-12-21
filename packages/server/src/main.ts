@@ -50,6 +50,7 @@ const MIME: Record<string, string> = {
   ".png": "image/png",
   ".ico": "image/x-icon",
   ".woff2": "font/woff2",
+  ".glb": "model/gltf-binary",
 };
 
 function deny(res: ServerResponse): void {
