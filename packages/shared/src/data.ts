@@ -41,8 +41,8 @@ export interface UnitDef {
   cat?: number;
   /** arme principale selon le niveau de vétérance (0 à 5 ; cracheur de la Souche : sa portée grandit), vide sinon */
   vetWeapons?: number[];
-  /** Anciens : soute à drones (legataires/munitions.rs, `bay`) : [drones emportés, drones par salve, portée (cases), ticks entre deux salves] ; null : aucune */
-  droneBay?: [number, number, number, number] | null;
+  /** Anciens : soute à drones (legataires/munitions.rs, `bay`) : [drones emportés, drones par salve, portée (cases), ticks entre deux salves, points de vie d'un drone] ; null : aucune */
+  droneBay?: [number, number, number, number, number] | null;
   /** chenillard des Transhumants : bâtiment qu'il devient une fois déployé (-1 : aucun) */
   deploys: number;
   /** organisme de la Souche : taille de la portée pondue par la couveuse pour une entrée de file (0 : une unité à la fois) */

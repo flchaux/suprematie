@@ -216,7 +216,7 @@ const rangeOut = $<HTMLElement>("rangeOut");
 const soundOn = $<HTMLInputElement>("sound");
 let guns: number[] = [];
 /** drones des Anciens (soute du modèle montré) : l'arme du drone réglée comme legataires/munitions.rs les tire ; null : aucun */
-let drone: { wi: number; w: WeaponDef; carried: number } | null = null;
+let drone: { wi: number; w: WeaponDef; carried: number; hp: number } | null = null;
 /** secondes depuis le dernier tir (recul et coups des pièces) */
 let shotAge = 9;
 function gunName(wi: number): string {
@@ -226,12 +226,12 @@ function gunName(wi: number): string {
 }
 /** type de l'unité montrée (-1 : bâtiment) : le stand fait partir ses tirs des bouches de ses armes */
 let shooter = -1;
-function setGuns(list: number[], bay?: [number, number, number, number] | null): void {
+function setGuns(list: number[], bay?: [number, number, number, number, number] | null): void {
   guns = list;
   // les drones ne sont pas dans la liste des armes de l'unité : la simulation les tire à part, à sa portée, par salve
   // et à sa cadence (UnitDef.droneBay)
   const dwi = data.weapons.findIndex((w) => w.drone);
-  drone = bay && dwi >= 0 ? { wi: dwi, w: { ...data.weapons[dwi], salvo: bay[1], range: bay[2], cooldown: bay[3] }, carried: bay[0] } : null;
+  drone = bay && dwi >= 0 ? { wi: dwi, w: { ...data.weapons[dwi], salvo: bay[1], range: bay[2], cooldown: bay[3] }, carried: bay[0], hp: bay[4] } : null;
   const all = drone ? [...list, drone.wi] : list;
   $("fireRow").hidden = !all.length;
   const distinct = [...new Set(all)];
@@ -396,7 +396,7 @@ function showStats(e: Entry): void {
     if (u.hold) html += row("Cale", `${u.hold} objets`);
     const bay = u.droneBay;
     const dw = data.weapons.find((w) => w.drone);
-    if (bay && dw) html += row("Drones guidés", `${u.commander ? `stock de ${bay[0]} au départ` : `${bay[0]} à bord`}, ${bay[1]} par salve toutes les ${fmtSecs(bay[3] / TICKS_PER_SEC)}, ${fmtStat(dw.dmg)} dégâts chacun, ${fmtTiles(bay[2])}`);
+    if (bay && dw) html += row("Drones guidés", `${u.commander ? `stock de ${bay[0]} au départ` : `${bay[0]} à bord`}, ${bay[1]} par salve toutes les ${fmtSecs(bay[3] / TICKS_PER_SEC)}, ${fmtTiles(bay[2])} ; chacun ${fmtStat(bay[4])} PV, ${fmtStat(dw.dmg)} dégâts par contact, perd ce qu'il inflige et repart`);
     html += `</table>`;
     if (st.weapons.length) html += `<h3>Armes</h3>${st.weapons.map(weaponHtml).join("")}`;
     if (st.good.length || st.bad.length) {

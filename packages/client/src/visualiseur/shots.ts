@@ -32,6 +32,8 @@ export interface Shot {
    * par défaut, comme le stand de tir) : affût du canon, `Model.mounts` */
   gun?: number;
   face?: number;
+  /** drone des Anciens : points de vie qui lui restent (0 ou absent : projectile ordinaire) */
+  hp?: number;
 }
 
 /** Orientation d'une unité tournée vers +z (1/65 536 de tour) : celle du tireur du stand. */
