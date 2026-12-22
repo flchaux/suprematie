@@ -78,7 +78,7 @@ export const LOCOMOTION: Record<string, LocoSpec> = {
   // Transhumants : chien de fer, bipèdes d'assaut, marcheur géant
   mastiff: paw, drover: boot, herder: boot, shepherd: sole,
   // Anciens : la Cité se pose et vole, sans trace au sol
-  cite: hover, l_arpenteur: hover, l_egide: hover,
+  cite: hover, l_arpenteur: hover, l_egide: hover, l_char: hover,
   // bâtiment de dalle : porté par la Cité, rien au sol
   l_dalle: { loco: "immobile" },
 };

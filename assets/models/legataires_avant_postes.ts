@@ -147,6 +147,8 @@ const avantPoste: Model = {
     // petits feux ambrés aux six angles
     autour({ shape: "sphere", radius: 0.06, detail: 1, pos: [0, 0.34, 2.55], color: "amber", fine: true }, 6, 0),
   ],
+  // les collecteurs sortent du hangar en voûte, à l'avant
+  exits: [[[0, 0.6, 1.4], [0, 0.6, 2.4], [0, 0.8, 3.2]]],
 };
 
 export const LEGAT_OUTPOST_UNIT_MODELS: Record<string, Model> = { l_char: char, l_colon: colon };
