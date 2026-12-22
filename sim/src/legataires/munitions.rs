@@ -128,7 +128,7 @@ pub fn forges(w: &World, p: u8) -> i32 {
 /// Drones que la Cité `s` peut ranger.
 pub fn cap(w: &World, s: usize) -> i32 {
     let p = w.units.owner[s];
-    let soute = if w.players[p as usize].has_tech(T_L_CITE_DRONES) { SOUTE_DRONES } else { 0 };
+    let soute = if has_rank(w.units.cold[s].mods, M_CITE_SOUTE) { SOUTE_DRONES } else { 0 };
     DRONES_BASE + soute + DRONES_PER_DALLE * batiments::of_unit(w, s).1 + DRONES_PER_FORGE * forges(w, p)
 }
 

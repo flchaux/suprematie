@@ -79,6 +79,8 @@ export interface ModDef {
   cost: [number, number][]; time: number;
   /** arme donnée : [rang de l'arme remplacée, arme (-1 : aucune)] ; radar donné (cases, 0 : aucun) */
   weapon: [number, number]; radar: number; vision: number;
+  /** deuxième arme remplacée par la même amélioration (antiaérien de la Cité des Anciens) */
+  also?: [number, number];
   /** déploiement, repli ou mise en batterie deux fois plus rapides */
   quick: boolean;
 }

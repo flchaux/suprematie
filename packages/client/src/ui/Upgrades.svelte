@@ -17,6 +17,7 @@
   import Icon from "./Icon.svelte";
   import KitPanel from "./KitPanel.svelte";
   import { hasKits, kitPending, kitsOf, slotsOf } from "../game/kits.ts";
+  import { citeStep } from "../game/cite.ts";
   import { UNIT_TABS, queuedIn, shownTab, unitTabs, visibleKinds } from "../game/shopTabs.ts";
 
   // `mi` : fiche du porteur ; `refs` : tous les porteurs sélectionnés du même type (ordres donnés à tous) ;
@@ -148,6 +149,13 @@
             </div>
           {/each}
         </div>
+        {#if isCite}
+          {@const st = citeStep(mods, d.techs, hasTechUI, mi.host, si, mi.mods, mi.job, (ui.unitInfo?.cite?.phase ?? 0) !== 0)}
+          <span class="nx">
+            {#if st}<span>{st.name}</span><span class={st.missing === "en chantier" ? "num" : st.missing ? "warnt" : "good"}>{st.missing || "prête à construire"}</span>
+            {:else}<span class="good">complet</span>{/if}
+          </span>
+        {/if}
       </div>
       {/if}
     {/each}
@@ -349,6 +357,9 @@
   .st b { font-size: 11.5px; font-weight: 600; }
   .st .tiny { font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 92px; }
   .opts { display: flex; gap: 4px; flex-wrap: wrap; }
+  /* Cité : prochaine amélioration de l'emplacement, et ce qui manque pour la lancer */
+  .nx .warnt { color: var(--amber); }
+  .nx { display: flex; flex-direction: column; flex: 1; min-width: 0; font-size: 10.5px; line-height: 1.2; }
   .wide .opts { flex-wrap: nowrap; }
   .mb { position: relative; width: 34px; height: 32px; padding: 0; display: grid; place-items: center; color: var(--good); }
   .mb.branch { margin-left: -3px; border-left-style: dashed; }
