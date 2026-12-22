@@ -15,7 +15,7 @@
 use super::*;
 use crate::fixed::dist;
 
-pub const SURGE_PER_E: i32 = 4;
+pub const SURGE_PER_E: i32 = 2;
 pub const SURGE_TICKS: u16 = 400;
 pub const SURGE_COOLDOWN: u16 = 1800;
 pub const DIVE_TICKS: u16 = 160;

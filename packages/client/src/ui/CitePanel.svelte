@@ -81,6 +81,7 @@
       <span class="kicker">Énergie</span>
       <span class="num">{ct.energie}<span class="dim"> / {ct.capEnergie}</span></span>
       <span class="dim" title="Le cœur produit ce revenu. La Cité dépense au plus son débit chaque seconde.">· cœur <span class="num">+{ct.core}/s</span> · débit <span class="num">{ct.debit}/s</span></span>
+      <span class="dim" title="Chaque seconde, avant tout le reste : 1 énergie pour 500 de prix de chaque unité en vie, 0,5 par dalle. La bulle levée coûte en plus 1 énergie par seconde pour 1 000 points (poste Bouclier).">· entretien <span class="num">−{((ct.upkeep ?? 0) / 1000).toFixed(1)}/s</span>{#if ct.bubbleUpkeep}<span class="num"> + bulle {ct.bubbleUpkeep}/s</span>{/if}</span>
     </div>
     <div class="presets">
       {#each PRESETS as p, i (p.name)}
@@ -101,7 +102,7 @@
         Brûler la masse
       </label>
       {#if synth}
-        <label title="10 énergie font 1 masse, jusqu'à 5 masse par seconde.">
+        <label title="20 énergie font 1 masse, jusqu'à 2 masse par seconde.">
           <input type="checkbox" checked={(ct.mode & MODE_SYNTH) !== 0} onchange={(e) => setMode(((e.currentTarget as HTMLInputElement).checked ? MODE_SYNTH : 0) | (ct.mode & MODE_BURN))} />
           Synthèse de masse
         </label>
@@ -119,7 +120,7 @@
     </div>
     <div class="row small dim">
       <span title="Autour de la Cité, vos unités rechargent leur bouclier et se réparent.">Lien <span class="num">{ct.lien}</span> cases</span>
-      · <span title="Grands vestiges posés sur la carte. Une navette de recherche les étudie : clic droit sur l'artefact. Chacun donne de l'avance à la recherche et 5 % de production au cœur.">artefacts étudiés <span class="num">{ct.relics}</span> sur {allArts}{#if seenArts}, <span class="num">{seenArts}</span> repérés à étudier{/if}</span>
+      · <span title="Grands vestiges posés sur la carte. Une navette de recherche les étudie : clic droit sur l'artefact. Chacun donne de l'avance à la recherche et 3 % de production au cœur.">artefacts étudiés <span class="num">{ct.relics}</span> sur {allArts}{#if seenArts}, <span class="num">{seenArts}</span> repérés à étudier{/if}</span>
     </div>
   </div>
 {/if}

@@ -90,6 +90,9 @@ export interface CiteInfo {
   bubbleR?: number;
   bubbleHp?: number;
   bubbleMax?: number;
+  /** entretien de la flotte et des dalles (millièmes d'énergie par seconde), entretien de la bulle (énergie par seconde) */
+  upkeep?: number;
+  bubbleUpkeep?: number;
 }
 
 /** État du bâtiment d'une dalle pour sa fiche : points de vie, et la bulle qui le couvre (null : hors de la bulle). */
@@ -121,7 +124,7 @@ export const SLOT_KINDS: readonly SlotKind[] = [
   { kind: 1, name: "Hangars", icon: "factory", sprite: "l_dalle_hangars", cost: [[MASSE, 120], [ENERGIE, 240]], secs: 20, desc: "Les hangars fabriquent 25 % plus vite. Les unités lourdes demandent un nombre de dalles de hangars." },
   { kind: 2, name: "Tourelle", icon: "defense", sprite: "l_dalle_tourelle", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Une tourelle de plus sur la Cité. La bulle gagne 1 500 points." },
   { kind: 3, name: "Laboratoire", icon: "research", sprite: "l_dalle_labo", cost: [[MASSE, 120], [ENERGIE, 360]], secs: 25, desc: "Un laboratoire de plus. Le cœur produit 5 énergie par seconde de plus, et la réserve d'énergie gagne 1 000." },
-  { kind: 4, name: "Réacteur", icon: "energy", sprite: "l_dalle_reacteur", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Le cœur produit 12 énergie par seconde de plus. Il n'ajoute pas de laboratoire." },
+  { kind: 4, name: "Réacteur", icon: "energy", sprite: "l_dalle_reacteur", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Le cœur produit 8 énergie par seconde de plus. Il n'ajoute pas de laboratoire." },
   { kind: 5, name: "Silo de masse", icon: "ore", sprite: "l_dalle_silo", cost: [[MASSE, 100], [ENERGIE, 200]], secs: 20, desc: "La réserve de masse gagne 750, et les collecteurs ramassent 10 % plus vite." },
   { kind: 6, name: "Batterie antiaérienne", icon: "target", sprite: "l_dalle_antiair", cost: [[MASSE, 180], [ENERGIE, 300]], secs: 25, desc: "Deux antiaériens de plus sur la Cité." },
   { kind: 7, name: "Forge à drones", icon: "factory", sprite: "l_forge", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Les drones se fabriquent plus vite, et le stock gagne 6 drones. Trois forges au plus.", tech: "l_aiguilles", max: 3 },
@@ -166,7 +169,7 @@ export const PH_DIVING = 4;
 export const PH_IMMERSED = 5;
 export const PH_RISING = 6;
 /** Points de bulle par énergie de la surcharge, dégâts par énergie de la décharge, portée de la décharge (cases). */
-export const SURGE_PER_E = 4;
+export const SURGE_PER_E = 2;
 export const DISCHARGE_PER_E = 3;
 export const DISCHARGE_RANGE = 40;
 /** Orbite (sim/src/legataires/orbite.rs) : satellite (rayon en cases, énergie), frappe (énergie). */
@@ -205,7 +208,7 @@ export function divePhase(ct: Pick<CiteInfo, "phase" | "left">): string | null {
 /** Postes d'énergie, dans l'ordre des curseurs. */
 export const POSTES = ["Bouclier", "Armes", "Production", "Recherche"] as const;
 export const POSTE_TIPS = [
-  "Recharge la bulle de la Cité : 1 énergie donne 8 points. Elle ne se recharge que par ce poste.",
+  "Recharge la bulle de la Cité : 1 énergie donne 2 points (3 avec la Bulle à recharge rapide). Elle ne se recharge que par ce poste, qui paie aussi son entretien tant qu'elle est levée : 1 énergie par seconde pour 1 000 points de maximum.",
   "Fait tirer les tourelles : 2 énergie par seconde par tourelle qui a une cible. Avec moins, elles tirent moins vite.",
   "Hangars, croissance et évolutions de la Cité, et sa réparation (1 énergie rend 5 points de vie).",
   "Paie la recherche en cours : 10 énergie par seconde au plus par laboratoire.",

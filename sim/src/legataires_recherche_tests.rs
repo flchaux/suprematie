@@ -120,10 +120,10 @@ fn the_third_ranks_keep_what_the_ranks_below_gave() {
     assert_eq!(blocked(&w, Host::U(c), mod_of("cite_bulle3")), 3, "demande la Grande bulle");
     fit(&mut w, "cite_bulle2");
     let bubble = (crate::ameliorations::unit_shield(&w, c), crate::legataires::bubble_level(&w, c));
-    assert_eq!(crate::legataires::energie::shield_per_e(&w, c), 8);
+    assert_eq!(crate::legataires::energie::shield_per_e(&w, c), 2);
     build(&mut w, "cite_bulle3");
     assert_eq!((crate::ameliorations::unit_shield(&w, c), crate::legataires::bubble_level(&w, c)), bubble, "la bulle garde son rayon, ses points et son niveau");
-    assert_eq!(crate::legataires::energie::shield_per_e(&w, c), 12, "Recharge : 12 points par E");
+    assert_eq!(crate::legataires::energie::shield_per_e(&w, c), 3, "Recharge : 3 points par E");
     let hp0 = w.max_hp(c);
     fit(&mut w, "cite_coque2");
     let armor = crate::ameliorations::unit_armor(&w, c, 1000);

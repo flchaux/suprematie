@@ -71,7 +71,7 @@ pub const MAX: [i32; KINDS as usize] = [0, 0, 0, 0, 0, 0, super::munitions::FORG
 pub const CANON_E: i32 = 4;
 /// Effets : énergie par seconde du réacteur, réserve de masse et vitesse des collecteurs (%) par silo, antiaériens par
 /// batterie.
-pub const REACTEUR_E: i32 = 12;
+pub const REACTEUR_E: i32 = 8;
 pub const SILO_MASSE: i32 = 750;
 pub const SILO_PCT: u32 = 10;
 pub const FLAK_AA: usize = 2;
