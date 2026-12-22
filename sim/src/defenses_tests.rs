@@ -282,3 +282,33 @@ fn industrial_turrets_hold_against_their_tier() {
     assert!(holds(B_HEAVY_TURRET, unit("hover_tank"), 3), "3 chars glisseurs (228) contre la tourelle lourde");
     assert!(!holds(B_HEAVY_TURRET, U_LIGHT_TANK, 10), "10 chars légers (180) en viennent à bout");
 }
+
+/// Portée plus longue que la vue (char lourd 26 cases, marcheur de siège 26, vision 20) : sur un ordre d'attaque,
+/// l'unité s'approche jusqu'à voir sa cible, puis tire. Avant, elle s'arrêtait à portée, ne voyait pas la tourelle
+/// lourde qui la visait et attendait sans tirer : la tourelle la détruisait sans perdre un point de vie.
+/// L'artillerie lourde, dont la portée minimale (30) dépasse la vue, ne s'avance pas : il lui faut un éclaireur.
+#[test]
+fn a_long_range_attacker_closes_in_until_it_sees_its_target() {
+    let unit = |key: &str| UNITS.iter().position(|u| u.key == key).unwrap() as u16;
+    let attack = |u: u16, kind: u16, x: i32, y: i32| {
+        let mut w = world(&[0, 1]);
+        let b = put(&mut w, 0, kind, 100, 100);
+        let id = w.spawn_unit(u, 1, x * TILE, y * TILE);
+        let (s, target) = (w.unit(id).unwrap(), w.building_ref(b));
+        w.units.cold[s].orders.push(Order::Attack { target });
+        run(&mut w, 600);
+        let d = w.unit(id).map(|s| (w.units.x[s] - w.buildings[b].center().0).abs() / TILE);
+        (bdef(kind).hp - w.buildings[b].hp, d)
+    };
+    for key in ["heavy_tank", "siege_walker"] {
+        let u = unit(key);
+        let range = udef(u).weapons.iter().map(|&wi| WEAPONS[wi as usize].range).max().unwrap();
+        assert!(range > udef(u).vision, "{key} : portée plus longue que sa vue");
+        let (lost, d) = attack(u, B_HEAVY_TURRET, 124, 90);
+        assert!(lost > 0, "{key} a tiré sur la tourelle lourde (à {d:?} cases)");
+    }
+    let art = unit("heavy_artillery");
+    let (lost, d) = attack(art, B_ARMORED_WALL, 160, 100);
+    assert_eq!(lost, 0, "l'artillerie lourde ne voit rien");
+    assert!(d.unwrap() > WEAPONS[udef(art).weapons[0] as usize].min_range, "elle reste au-delà de sa portée minimale : {d:?} cases");
+}
