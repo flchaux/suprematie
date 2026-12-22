@@ -54,6 +54,14 @@ export interface CiteInfo {
   droneRate: number;
   /** drones retenus : ni la Cité ni ses vaisseaux n'en tirent */
   droneHold: boolean;
+  /** fabrication en pause ; usage du stock et ce qui arrête la fabrication (game/citeDrones.ts : DRONE_USE, BLOCK) */
+  dronePause: boolean;
+  droneUse: number;
+  droneBlock: number;
+  /** drones en vol, drones à bord des vaisseaux, vaisseaux porteurs */
+  droneFlying: number;
+  droneAboard: number;
+  droneShips: number;
   /** forges à drones qui comptent (bâties sur les dalles, et celles d'avant posées dans le lien ; 3 au plus) */
   forges: number;
   /** la Cité est sur l'eau */
