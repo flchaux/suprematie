@@ -938,8 +938,18 @@ pub fn update_units(w: &mut World) {
                     if c.shield_down == 0 {
                         c.shield = max / 4;
                     }
-                } else {
+                } else if !legat {
                     c.shield = (c.shield + (max / full).max(1)).min(max);
+                } else if (w.tick + s as u32).is_multiple_of(20) && c.shield < max {
+                    // Anciens : une seconde de recharge d'un coup, payée sur le compte (UNIT_SHIELD_PER_E points par E)
+                    let want = ((max / full).max(1) * 20).min(max - c.shield);
+                    let per = crate::legataires::energie::UNIT_SHIELD_PER_E;
+                    let pl = &mut w.players[w.units.owner[s] as usize];
+                    let e = ((want + per - 1) / per).min(pl.purse[ENERGIE as usize]).max(0);
+                    pl.purse[ENERGIE as usize] -= e;
+                    pl.consumed[ENERGIE as usize] += e as u32;
+                    let c = &mut w.units.cold[s];
+                    c.shield = (c.shield + (e * per).min(want)).min(max);
                 }
             }
         }

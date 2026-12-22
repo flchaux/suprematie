@@ -3,8 +3,11 @@
 //! joueur règle la part de chacun (`Cite::cursors`, en ‰). Chaque poste reçoit sa part sans dépasser ce qu'il
 //! demande ; ce qu'il n'utilise pas revient aux autres, au prorata de leurs curseurs (`split`).
 //!
-//! - Bouclier : la bulle de la Cité ne se recharge qu'ainsi, 1 E pour SHIELD_PER_E points. Percée, elle revient quand
-//!   elle a regagné le quart de ses points.
+//! - Entretien (payé avant les postes, hors débit) : UPKEEP_UNIT_PM millièmes d'E par seconde par unité de prix de
+//!   chaque unité en vie, UPKEEP_DALLE_PM par dalle (`upkeep_pm`).
+//! - Bouclier : la bulle de la Cité ne se recharge qu'ainsi, 1 E pour SHIELD_PER_E points, et coûte son entretien
+//!   tant qu'elle est levée (1 E par seconde pour BUBBLE_UPKEEP points de maximum ; chaque E d'entretien qui manque lui
+//!   ôte SHIELD_PER_E points). Percée, elle revient quand elle a regagné le quart de ses points.
 //! - Armes : ARM_E E par seconde par canon qui a une cible (canon et antiaérien du centre, tourelles et batteries des
 //!   dalles) ; avec une partie seulement, ils tirent tous moins vite (`Cite::fire_cut`, lu par `combat::unit_weapons`
 //!   pour la Cité et les tourelles de ses dalles).
@@ -26,8 +29,16 @@ pub const P_PROD: usize = 2;
 pub const P_RES: usize = 3;
 /// Réglages enregistrés (‰ par poste) : Équilibre, Rempart, Feu, Chantier.
 pub const PRESETS: [[u16; 4]; 4] = [[250, 250, 250, 250], [700, 200, 50, 50], [200, 600, 100, 100], [100, 100, 500, 300]];
-/// Points de bulle par E (RECHARGE_PER_E avec Bulle à recharge rapide : `shield_per_e`).
-pub const SHIELD_PER_E: i32 = 8;
+/// Points de bulle par E (RECHARGE_PER_E avec Bulle à recharge rapide : `shield_per_e`) ; 8 jusqu'au 22 décembre 2026.
+pub const SHIELD_PER_E: i32 = 2;
+/// Entretien de la bulle levée : 1 E par seconde pour BUBBLE_UPKEEP points de bulle maximale.
+pub const BUBBLE_UPKEEP: i32 = 1000;
+/// Boucliers des autres unités des Anciens : points rechargés par E (payée sur le compte, une fois par seconde).
+pub const UNIT_SHIELD_PER_E: i32 = 2;
+/// Entretien (22 décembre 2026) : millièmes d'E par seconde pour une unité de prix (masse + énergie) d'une unité en
+/// vie (1 E par seconde pour 500 de prix), et pour une dalle.
+pub const UPKEEP_UNIT_PM: i64 = 2;
+pub const UPKEEP_DALLE_PM: i64 = 500;
 
 /// Points de bulle par E de la Cité `s`.
 pub fn shield_per_e(w: &World, s: usize) -> i32 {
@@ -49,8 +60,8 @@ pub const MODE_BURN: u8 = 1;
 pub const MODE_SYNTH: u8 = 2;
 pub const BURN_M: i32 = 4;
 pub const BURN_E: i32 = 5;
-pub const SYNTH_M: i32 = 5;
-pub const SYNTH_E: i32 = 10;
+pub const SYNTH_M: i32 = 2;
+pub const SYNTH_E: i32 = 20;
 
 /// Débit de la Cité du joueur `p` (E par seconde).
 pub fn debit(w: &World, p: u8) -> i32 {
@@ -115,14 +126,47 @@ pub fn split(budget: i32, dem: [i32; 4], cur: [u16; 4]) -> [i32; 4] {
     got
 }
 
-/// Demandes de la seconde (E) de la Cité `s` (état `k`) : bouclier, armes, production (et sa part de réparation),
-/// recherche.
+/// Entretien de la bulle de la Cité `s` (E par seconde) : rien quand elle est percée.
+pub fn bubble_upkeep(w: &World, s: usize) -> i32 {
+    if w.units.cold[s].shield_down > 0 {
+        return 0;
+    }
+    crate::ameliorations::unit_shield(w, s).1 / BUBBLE_UPKEEP
+}
+
+/// Entretien de la flotte et de la Cité du joueur `p`, en millièmes d'E par seconde : chaque unité des Anciens en vie
+/// (sauf la Cité et ses bâtiments de dalle) pour son prix, et chaque dalle.
+pub fn upkeep_pm(w: &World, p: u8) -> i64 {
+    let mut pm = UPKEEP_DALLE_PM * stage(w, p) as i64;
+    for s in 0..w.units.alive.len() {
+        if !w.units.alive[s] || w.units.owner[s] != p {
+            continue;
+        }
+        let kind = w.units.kind[s];
+        let d = udef(kind);
+        if d.race != RACE_LEGAT || is_cite(kind) || kind == U_L_DALLE {
+            continue;
+        }
+        let price: i64 = d.cost.iter().map(|&(_, n)| n as i64).sum();
+        pm += UPKEEP_UNIT_PM * price;
+    }
+    pm
+}
+
+/// Entretien à payer cette seconde (E entières, le reste des millièmes réparti d'une seconde à l'autre sans état).
+fn upkeep_due(pm: i64, sec: u32) -> i32 {
+    let t = sec as i64;
+    ((pm * (t + 1)) / 1000 - (pm * t) / 1000) as i32
+}
+
+/// Demandes de la seconde (E) de la Cité `s` (état `k`) : bouclier (entretien de la bulle compris), armes, production
+/// (et sa part de réparation), recherche.
 fn demands(w: &World, k: usize, s: usize) -> ([i32; 4], i32) {
     let p = w.units.owner[s];
     let c = &w.units.cold[s];
     let (_, max) = crate::ameliorations::unit_shield(w, s);
     let per = shield_per_e(w, s);
-    let shield = ((max - c.shield).max(0) + per - 1) / per;
+    let shield = ((max - c.shield).max(0) + per - 1) / per + bubble_upkeep(w, s);
     // armes : le canon et l'antiaérien du centre, et chaque canon des tourelles et batteries des dalles, s'ils ont une
     // cible
     let guns = c.wtarget.iter().filter(|&&t| t != NONE).count() as i32 + batiments::busy_guns(w, k);
@@ -159,6 +203,11 @@ pub fn second(w: &mut World, k: usize, s: usize) {
             credit(w, p, MASSE, m);
         }
     }
+    // entretien de la flotte et des dalles, payé avant tout le reste
+    let due = upkeep_due(upkeep_pm(w, p), w.tick / 20);
+    let paid = due.min(w.players[p as usize].purse[ENERGIE as usize]).max(0);
+    w.players[p as usize].purse[ENERGIE as usize] -= paid;
+    w.players[p as usize].consumed[ENERGIE as usize] += paid as u32;
     let budget = debit(w, p).min(w.players[p as usize].purse[ENERGIE as usize]);
     let (dem, repair) = demands(w, k, s);
     let got = split(budget, dem, cursors(&w.cites[k]));
@@ -170,11 +219,17 @@ pub fn second(w: &mut World, k: usize, s: usize) {
     let (_, max) = crate::ameliorations::unit_shield(w, s);
     let surging = super::pouvoirs::surging(w, s);
     let per = shield_per_e(w, s);
+    let upkeep = bubble_upkeep(w, s);
     {
         let c = &mut w.units.cold[s];
+        // entretien de la bulle d'abord : chaque E qui manque lui coûte autant de points qu'une E en rend
+        let left = got[P_SHIELD] - upkeep;
+        if left < 0 {
+            c.shield = (c.shield + left * per).max(0);
+        }
         // (surcharge en cours : la bulle garde ce qui dépasse son maximum, voir pouvoirs.rs)
         if c.shield < max {
-            c.shield = (c.shield + got[P_SHIELD] * per).min(max);
+            c.shield = (c.shield + left.max(0) * per).min(max);
         } else if !surging {
             c.shield = max;
         }

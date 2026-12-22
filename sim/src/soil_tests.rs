@@ -302,7 +302,7 @@ fn terreau_of_dead_roots_turns_back_to_grass_but_eaten_ground_stays() {
     assert!(at(&w, hx + 6, hy + 3), "les racines restantes gardent leur zone");
 }
 
-/// La racine-puits ne mange pas d'herbe : elle tire des sels de son gisement, quel qu'il soit, sans s'épuiser.
+/// La racine-puits ne mange pas d'herbe : elle tire des sels de son gisement, quel qu'il soit.
 #[test]
 fn taproots_make_salts_without_eating_grass() {
     let mut w = game(0);
@@ -597,4 +597,119 @@ fn thousand_roots_profile() {
         ms(&mut w, 1000)
     });
     println!("{n} racines : {eat:.3} ms/tick pendant qu'elles mangent, {rest:.3} ensuite ; {} cases mangées", w.soil_n);
+}
+
+/// Racine saline du joueur 0 sur un gisement `item` posé en (x, y) ; renvoie (racine, indice du gisement).
+fn taproot_on(w: &mut World, item: u8, x: i32, y: i32) -> (usize, u32) {
+    for dy in 0..2 {
+        for dx in 0..2 {
+            let i = w.map.idx(x + dx, y + dy);
+            w.map.deposit[i] = item;
+        }
+    }
+    w.map.spots.push(crate::map::Spot { kind: item, x, y, purity: 0 });
+    w.wear.resize(w.map.spots.len(), 0);
+    w.wells.resize(w.map.spots.len(), 0);
+    (put(w, 0, B_TAPROOT, x, y), (w.map.spots.len() - 1) as u32)
+}
+
+/// Une racine saline entame son gisement (22 décembre 2026) : une unité pour TAPROOT_DRAW sels, et elle s'arrête quand
+/// il est vide ; sur un puits d'hydrocarbure, elle suit son débit.
+#[test]
+fn a_taproot_drains_its_deposit_and_stops_when_it_is_empty() {
+    let mut w = game(0);
+    let (heart, hx, hy) = base(&mut w, 0, 40);
+    let (t, i) = taproot_on(&mut w, COPPER_ORE, hx + 3, hy);
+    let n = w.buildings[heart].net as usize;
+    w.nets[n].store = 5000;
+    w.nets[n].seve = 2000;
+    let reserve = crate::gisements::reserve(&w, i, 0);
+    assert_eq!(reserve, 800, "cuivre normal");
+    let made = w.players[0].produced[SELS as usize];
+    steps(&mut w, 20 * 60);
+    let got = w.players[0].produced[SELS as usize] - made;
+    let drawn = crate::puits::drawn(&w, i);
+    assert!((58..=62).contains(&got), "un sel par seconde : {got}");
+    assert!(drawn * souche::TAPROOT_DRAW <= got && got < (drawn + 1) * souche::TAPROOT_DRAW, "une unité pour deux sels : {drawn} pour {got}");
+    // presque vide : elle tire le reste, puis s'arrête
+    w.wells[i as usize] = reserve - 3;
+    steps(&mut w, 20 * 10);
+    assert_eq!(crate::gisements::left(&w, i, 0), 0, "vidé");
+    assert_eq!(souche::organ_rate(&w, t), (0, 0), "plus rien à tirer");
+    let made = w.players[0].produced[SELS as usize];
+    steps(&mut w, 20 * 10);
+    assert_eq!(w.players[0].produced[SELS as usize], made, "elle ne produit plus");
+    assert!(!w.buildings[t].working);
+    let used = w.players[0].consumed[SEVE as usize];
+    steps(&mut w, 20 * 10);
+    assert_eq!(w.players[0].consumed[SEVE as usize], used, "à sec, plus d'entretien");
+    // sur un puits d'hydrocarbure à moitié vide, le débit suit le puits
+    let (h, j) = taproot_on(&mut w, HYDROCARBON, hx, hy + 4);
+    let r = crate::puits::reserve(&w.map, j);
+    w.wells[j as usize] = r / 2;
+    let pm = crate::puits::rate(&w, j) as i32;
+    assert!(pm < 1000);
+    assert_eq!(souche::organ_rate(&w, h), (0, 100 * pm / 1000));
+}
+
+/// Réserve de sels du réseau pleine : la racine saline ne tire rien, et n'entame pas son gisement.
+#[test]
+fn a_taproot_rests_while_its_network_is_full_of_salts() {
+    let mut w = game(0);
+    let (heart, hx, hy) = base(&mut w, 0, 40);
+    let (_, i) = taproot_on(&mut w, IRON_ORE, hx + 3, hy);
+    let n = w.buildings[heart].net as usize;
+    w.nets[n].store = 5000;
+    w.nets[n].seve = 2000;
+    w.nets[n].sels = 5000;
+    steps(&mut w, 20 * 30);
+    assert_eq!(crate::puits::drawn(&w, i), 0, "rien tiré du gisement");
+    w.nets[n].sels = 0;
+    steps(&mut w, 20 * 30);
+    assert!(crate::puits::drawn(&w, i) > 0);
+}
+
+/// Une racine saline coûte son entretien (22 décembre 2026) : une sève de son réseau toutes les 4 s ; sans sève, elle
+/// s'arrête jusqu'au paiement suivant.
+#[test]
+fn a_taproot_pays_one_sap_every_four_seconds_or_stops() {
+    let mut w = game(0);
+    let (heart, hx, hy) = base(&mut w, 0, 40);
+    let (t, _) = taproot_on(&mut w, IRON_ORE, hx + 3, hy);
+    let n = w.buildings[heart].net as usize;
+    w.nets[n].store = 5000;
+    w.nets[n].seve = 2000;
+    w.nets[n].sels = 0;
+    let used = w.players[0].consumed[SEVE as usize];
+    steps(&mut w, 20 * 40);
+    let paid = w.players[0].consumed[SEVE as usize] - used;
+    assert!((9..=11).contains(&paid), "dix sèves en 40 s : {paid}");
+    assert!(!w.buildings[t].stalled && souche::organ_rate(&w, t).1 > 0);
+    // réseau sans sève (la graine-mère en verse une par seconde : elle est retirée à chaque tick)
+    let made = w.players[0].produced[SELS as usize];
+    for _ in 0..20 * 12 {
+        w.nets[n].seve = 0;
+        w.step(&[]);
+    }
+    assert!(w.buildings[t].stalled, "entretien impayé");
+    assert_eq!(souche::organ_rate(&w, t), (0, 0));
+    let got = w.players[0].produced[SELS as usize] - made;
+    assert!(got <= 4, "plus de sels sans entretien : {got}");
+    // vue économique : l'entretien compté dans la consommation de sève
+    let rates = crate::zone_eco::souche_rates(&w, 0);
+    let (cx, cy) = (w.buildings[t].x * 2 + 2, w.buildings[t].y * 2 + 2);
+    let mut o = 0;
+    let mut cons = -1;
+    while o + 5 <= rates.len() {
+        let m = rates[o + 4] as usize;
+        if rates[o] == cx && rates[o + 1] == cy {
+            for e in 0..m {
+                if rates[o + 5 + 3 * e] == SEVE as i32 {
+                    cons = rates[o + 5 + 3 * e + 2];
+                }
+            }
+        }
+        o += 5 + 3 * m;
+    }
+    assert_eq!(cons, 1500, "15 sèves par minute (centièmes)");
 }

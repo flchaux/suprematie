@@ -471,8 +471,8 @@ fn yield_sap(w: &mut World, b: usize, m: &Meal, period: u32) {
 }
 
 /// Ajoute `gain` cent-millièmes à la production en cours du bâtiment `b` (sels ou sève) ; chaque unité entière va à
-/// son réseau.
-pub fn add_yield(w: &mut World, b: usize, gain: u64, sels: bool) {
+/// son réseau ; renvoie le nombre d'unités versées.
+pub fn add_yield(w: &mut World, b: usize, gain: u64, sels: bool) -> i32 {
     let bb = &mut w.buildings[b];
     let sum = bb.progress as u64 + gain;
     bb.progress = (sum % YIELD_UNIT) as u32;
@@ -481,6 +481,7 @@ pub fn add_yield(w: &mut World, b: usize, gain: u64, sels: bool) {
     if n > 0 {
         crate::souche::feed(w, owner, net, if sels { 0 } else { n }, if sels { n } else { 0 });
     }
+    n
 }
 
 /// Un organe mange `n` cases d'un coup (démonstrations).
