@@ -1,7 +1,7 @@
 //! Le lien des Anciens (docs/spec/races.md, « Le lien ») : autour de leur Cité, posée ou en vol, dans un rayon de
 //! RANGE_BASE cases plus RANGE_DALLE par dalle ajoutée, leurs unités rechargent leur bouclier (de vide à plein en
 //! SHIELD_TICKS) et regagnent HEAL_PM ‰ de leurs PV par seconde. Hors du lien, rien ne recharge ni ne répare. Le
-//! vaisseau amiral relaie le lien autour de lui (flotte.rs).
+//! vaisseau amiral relaie le lien autour de lui (flotte.rs), et chaque avant-poste à LIEN_R cases (avant_postes.rs).
 
 use super::*;
 
@@ -27,7 +27,7 @@ pub fn inside(w: &World, s: usize) -> bool {
     let p = w.units.owner[s];
     let Some(c) = cite(w, p) else { return false };
     let r = (range(w, p) * TILE) as i64;
-    dist2(w.units.x[s], w.units.y[s], w.units.x[c], w.units.y[c]) <= r * r || flotte::relayed(w, s, c)
+    dist2(w.units.x[s], w.units.y[s], w.units.x[c], w.units.y[c]) <= r * r || flotte::relayed(w, s, c) || avant_postes::in_link(w, s)
 }
 
 /// Une fois par seconde (décalée selon l'unité), une unité des Anciens dans le lien regagne HEAL_PM ‰ de ses PV.

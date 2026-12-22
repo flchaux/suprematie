@@ -13,7 +13,7 @@
   import Cost from "./Cost.svelte";
   import Upgrades from "./Upgrades.svelte";
   import CitePanel from "./CitePanel.svelte";
-  import { LIFT_E, RELAI_E, RELAI_SECS, collectLines, queueLock, recallList, rateText } from "../game/cite.ts";
+  import { GARDE_SECS, LIFT_E, RELAI_E, RELAI_SECS, collectLines, queueLock, recallList, rateText } from "../game/cite.ts";
   import KitPanel from "./KitPanel.svelte";
   import Hulks from "./Hulks.svelte";
   import { hasKits, kitsOf } from "../game/kits.ts";
@@ -40,6 +40,7 @@
   import { cargoGroups, rampButton } from "../game/soute.ts";
   import { modeState } from "../render/unitMode.ts";
   import { rackState } from "../game/citeDrones.ts";
+  import OutpostPanel from "./OutpostPanel.svelte";
 
   const d = $derived(ui.data);
   const sb = $derived(ui.selBuilding);
@@ -100,6 +101,12 @@
     const b = d?.buildings.find((x) => x.key === "l_relai");
     return b ? b.cost.map(([it, n]) => `${n} ${d!.items[it].name.toLowerCase()} (${rateText(n, RELAI_SECS)}/s)`).join(", ") : "";
   });
+  /** Anciens : tourelle de garde (prix, recherche faite) et avant-poste (recherche faite) */
+  const guardCost = $derived.by(() => {
+    const b = d?.buildings.find((x) => x.key === "l_garde");
+    return b ? b.cost.map(([it, n]) => `${n} ${d!.items[it].name.toLowerCase()} (${rateText(n, GARDE_SECS)}/s)`).join(", ") : "";
+  });
+  const guardOk = $derived(!!d && hasTechUI(d.techs.findIndex((t) => t.key === "l_gardes")));
   const recall = $derived(d && hasTechUI(d.techs.findIndex((t) => t.key === "l_rappel")) ? recallList(d.units, ui.selUnits, Layer.Air) : null);
   const deployable = $derived(queen || sylvanSel || arkSel || citeSel || ringsSel || has("sonde") || has("heavy_artillery") || has("towed_gun") || chenillards);
   // Souche : organismes qui ont une forme supérieure (métamorphose, voir sim/src/metamorphose.rs)
@@ -128,7 +135,8 @@
     return m.why === 1 ? "Hors du terreau : il ne peut pas se mettre en cocon ici" : m.why === 2 ? `Il faut d'abord la recherche ${d.techs[d.units[m.to].tech]?.name}` : m.why === 3 ? `Pas assez vétéran : vétérance ${m.level} exigée (il l'acquiert en tuant)` : "";
   });
   /** toutes les unités de l'usine (atelier des Transhumants : chenillards compris) */
-  const factoryKinds = $derived(bdef && d && bdef.cls === BClass.Factory ? workshopUnitKinds(d, bdef.factory, bdef.race ?? 0) : []);
+  // (avant-poste des Anciens : des collecteurs seulement)
+  const factoryKinds = $derived(bdef && d && bdef.cls === BClass.Factory ? workshopUnitKinds(d, bdef.factory, bdef.race ?? 0).filter((i) => bdef.key !== "l_avant_poste" || d.units[i].key === "l_collector") : []);
   /** atelier des Transhumants : onglets d'unités non vides (combat, chariots ; aucun s'il n'y en a qu'un) et celui affiché */
   const unitTabList = $derived(d ? unitTabs(d, factoryKinds, bdef?.race ?? 0) : []);
   const unitTab = $derived(shownTab(unitTabList, ui.unitTab));
@@ -841,6 +849,7 @@
           <div class="perfbar" title="Débit réel de la dernière minute, rapporté à la pleine marche"><span style:width={sh.pct + "%"}></span></div>
         {/if}
       {:else if bdef.cls === BClass.Factory && !(layer && info.build < 65536)}
+        {#if info.outpost}<OutpostPanel o={info.outpost} ref={sb.ref} mine={sb.owner === ui.me} />{/if}
         {#if unitTabList.length || tierList.length || info.transh?.hulks}
           <!-- Industriels : un onglet par palier ; Transhumants : unités de combat, chariots (game/shopTabs.ts) ou épaves ramenées par le mécano -->
           <div class="shoptabs" role="tablist">
@@ -1590,7 +1599,10 @@
         {#if d && kinds.some((k) => isMiner(d.units[k]))}<button class="cmd" onclick={() => client.setMode("harvest")} title="Récolter un gisement (le commandant fond le minerai, un ingénieur le garde brut ; un chariot de convoi, lentement, le rapporte à sa soute)"><Icon name="harvest" size={17} /><span class="key">{keyOf("harvest")}</span></button>{/if}
         {#if has("commander") && hasTechUI(35)}<button class="cmd" onclick={() => client.setMode("teleport")} title="Téléportation"><Icon name="teleport" size={17} /></button>{/if}
         {#if has("hyper_cruiser")}<button class="cmd" onclick={() => client.setMode("jump")} title="Saut hyperespace"><Icon name="jump" size={17} /></button>{/if}
-        {#if has("l_collector") && ui.race === RACE_LEGAT}<button class="cmd" onclick={() => client.startRelay()} title={`Poser un relai : le collecteur le plus proche va le poser, puis retourne à son gisement. Les collecteurs envoient au relai ou à la Cité, au plus près ; le relai renvoie tout à la Cité d'un coup, à toute distance. Chantier : ${relayCost}, payé au fil du chantier (${RELAI_SECS} s) ; en service : ${RELAI_E} énergie par seconde où il relaie`}><Icon name="mod_relay" size={17} /></button>{/if}
+        {#if has("l_collector") && ui.race === RACE_LEGAT}<button class="cmd" onclick={() => client.startRelay()} title={`Poser un relai : le collecteur le plus proche va le poser, puis retourne à son gisement. Les collecteurs envoient au relai ou à la Cité, au plus près ; le relai renvoie tout à la Cité d'un coup, à toute distance. Chantier : ${relayCost}, payé au fil du chantier (${RELAI_SECS} s) ; en service : ${RELAI_E} énergie par seconde où il relaie`}><Icon name="mod_relay" size={17} /></button>
+          {#if guardOk}<button class="cmd" onclick={() => client.startRelay("l_garde")} title={`Poser une tourelle de garde : le collecteur le plus proche va la poser, puis retourne à son gisement. Elle tire sur ce qui approche, sous une petite bulle rechargée par l'énergie de la Cité. Chantier : ${guardCost}, payé au fil du chantier (${GARDE_SECS} s)`}><Icon name="defense" size={17} /></button>{/if}
+        {/if}
+        {#if has("l_colon") && ui.race === RACE_LEGAT}<button class="cmd" onclick={() => client.startRelay("l_avant_poste")} title="Fonder un avant-poste : le vaisseau de colonisation va au point choisi, s'y pose et devient l'avant-poste (chantier de 60 s, trois avant-postes au plus). L'avant-poste a son propre compte de masse et d'énergie, ses drones, son lien, et s'améliore"><Icon name="flag" size={17} /></button>{/if}
         {#if recall?.n}<button class="cmd" onclick={() => client.recallSelected()} title={`Rappel : ${recall.n > 1 ? `les ${recall.n} vaisseaux reviennent` : "le vaisseau revient"} d'un coup auprès de la Cité, d'où qu'ils soient, et leurs ordres sont effacés. Coût : ${recall.cost} d'énergie`}><Icon name="teleport" size={17} /></button>{/if}
       </div>
       {#if armedSel}{@render stanceRow(true, false)}{/if}

@@ -30,6 +30,7 @@
 //!   Cité posée seulement ; « en boucle », la Cité lance la suivante dès qu'elle le peut.
 
 pub mod artefacts;
+pub mod avant_postes;
 pub mod batiments;
 pub mod bulle;
 pub mod collecte;
@@ -38,6 +39,7 @@ pub mod debit;
 pub mod disrupteur;
 pub mod energie;
 pub mod flotte;
+pub mod garde;
 pub mod lien;
 pub mod modes;
 pub mod munitions;
@@ -194,7 +196,8 @@ pub struct Cite {
     /// bâtiment de chaque dalle d'extension, dans l'ordre des stades (batiments.rs : 0 vide, 1 hangars, 2 défense,
     /// 3 savoir)
     pub slots: Vec<u8>,
-    /// chantier d'un bâtiment de dalle : dalle (indice + 1 ; 0 : aucun), bâtiment, ticks de travail faits
+    /// chantier unique d'un bâtiment de dalle des formats 49 à 56 : dalle (indice + 1 ; 0 : aucun), bâtiment, ticks de
+    /// travail faits (relu dans `jobs` à la lecture : batiments::upgrade_jobs ; toujours vide ensuite)
     pub job_slot: u8,
     pub job_kind: u8,
     pub job_work: u16,
@@ -205,8 +208,13 @@ pub struct Cite {
     /// drones (munitions.rs) : fabrication en pause, usage du stock (munitions::USE_…)
     pub drone_pause: bool,
     pub drone_use: u8,
+    /// chantiers de bâtiment de dalle en cours, dans l'ordre où ils ont été lancés (batiments::job : dalle, bâtiment,
+    /// ticks de travail faits)
+    pub jobs: Vec<u32>,
+    /// avant-postes du joueur (avant_postes.rs), par référence de bâtiment croissante
+    pub outposts: Vec<avant_postes::Outpost>,
 }
-crate::ser_struct!(Cite { unit, dock, bx, by; since 45: phase, timer; since 46: cursors, mode, fire_cut, prod_cut, got, dem, bank, relics, grow, placed, arts, surge_cd, surge_left, veil, drones, sat_x, sat_y, sat_left, sat_cd, strike_cd; since 47: drone_work, drone_hold; since 48: amiral; since 49: slots, job_slot, job_kind, job_work; since 53: slab_units; since 54: relays; since 57: drone_pause, drone_use });
+crate::ser_struct!(Cite { unit, dock, bx, by; since 45: phase, timer; since 46: cursors, mode, fire_cut, prod_cut, got, dem, bank, relics, grow, placed, arts, surge_cd, surge_left, veil, drones, sat_x, sat_y, sat_left, sat_cd, strike_cd; since 47: drone_work, drone_hold; since 48: amiral; since 49: slots, job_slot, job_kind, job_work; since 53: slab_units; since 54: relays; since 57: drone_pause, drone_use; since 58: jobs, outposts });
 
 /// Joueur de la race.
 #[inline]
@@ -294,6 +302,10 @@ pub fn dock_level(w: &World, b: usize) -> Option<u8> {
 /// Vrai si les hangars `b` de la Cité ne peuvent pas mettre `kind` en file : il manque des dalles de hangars, ou le
 /// dock amiral pour le vaisseau amiral.
 pub fn queue_locked(w: &World, b: usize, kind: u16) -> bool {
+    // (avant-poste : des collecteurs seulement, avec son Hangar à collecteurs)
+    if w.buildings[b].kind == B_L_AVANT_POSTE {
+        return avant_postes::queue_locked(w, b, kind);
+    }
     let Some(n) = dock_level(w, b) else { return false };
     n < hangars_needed(kind) || (kind == U_L_AMIRAL && !batiments::dock(w, w.buildings[b].owner))
 }
@@ -301,6 +313,9 @@ pub fn queue_locked(w: &World, b: usize, kind: u16) -> bool {
 /// Fiche des hangars `b` de la Cité : `,"legat":{"dockAmiral":…}` (vide pour un autre bâtiment).
 pub fn dock_info(w: &World, b: usize) -> String {
     let bb = &w.buildings[b];
+    if bb.kind == B_L_AVANT_POSTE {
+        return avant_postes::info(w, b);
+    }
     if bb.kind != B_CITE_DOCK {
         return String::new();
     }
@@ -341,6 +356,16 @@ pub fn shield(w: &World, s: usize, base: (i32, i32)) -> (i32, i32) {
     let hp = if w.players[w.units.owner[s] as usize].has_tech(T_L_BULLE) { hp * 3 / 2 } else { hp };
     // (sous voile : la moitié ; le rayon est celui du niveau, les tourelles de défense ne l'élargissent pas)
     (base.0, pouvoirs::veil_hp(w, s, hp))
+}
+
+/// Bulle d'un bâtiment des Anciens `b` posé sur la carte (rayon en cases, points au plus) : la tourelle de garde, ou
+/// l'avant-poste selon ses améliorations ; (0, 0) pour les autres.
+pub fn building_shield(w: &World, b: usize) -> (i32, i32) {
+    match w.buildings[b].kind {
+        B_L_GARDE => (bdef(B_L_GARDE).shield_r, bdef(B_L_GARDE).shield_hp),
+        B_L_AVANT_POSTE => avant_postes::shield(w, b),
+        _ => (0, 0),
+    }
 }
 
 /// Niveau de la bulle de la Cité `s` (1 à 3) : 1 d'origine, puis un par agrandissement (évolutions de défense I et II).
@@ -606,9 +631,9 @@ pub fn collect(w: &mut World, s: usize, x: i32, y: i32) {
     w.units.cold[s].timer = HV_WORKING;
     // (ce qui reste dans sa soute : recyclage d'épave, ancienne sauvegarde)
     beam(w, s);
-    // Cité en vol, qui plonge, détruite ou hors de portée : rien ne part, rien n'est tiré
-    let Some((_, len, relay)) = collecte::transfer_via(w, s) else { return };
-    let room = (cap(w, owner, out) - w.players[owner as usize].purse[out as usize]).max(0) as u32;
+    // Cité en vol, qui plonge, détruite ou hors de portée, sans avant-poste à portée : rien ne part, rien n'est tiré
+    let Some((dest, len, relay)) = collecte::transfer_via(w, s) else { return };
+    let room = debit::room(w, dest, out) as u32;
     if room == 0 || r == 0 {
         return;
     }
@@ -621,7 +646,7 @@ pub fn collect(w: &mut World, s: usize, x: i32, y: i32) {
     // quoi payer (l'énergie transférée paie d'elle-même), rien ne part et rien n'est tiré
     let cost = (work >> COST_SHIFT) + n * collecte::transfer_cost(len, out == ENERGIE);
     let pay = (cost / 1000) as i32;
-    let purse = w.players[owner as usize].purse[ENERGIE as usize];
+    let purse = debit::have(w, dest, ENERGIE);
     if pay > purse + if out == ENERGIE { n as i32 } else { 0 } {
         return;
     }
@@ -634,11 +659,9 @@ pub fn collect(w: &mut World, s: usize, x: i32, y: i32) {
     if n == 0 {
         return;
     }
-    credit(w, owner, out, n as i32);
+    debit::credit(w, dest, out, n as i32);
     if pay > 0 {
-        let pl = &mut w.players[owner as usize];
-        pl.purse[ENERGIE as usize] -= pay;
-        pl.consumed[ENERGIE as usize] += pay as u32;
+        debit::spend(w, dest, ENERGIE, pay);
     }
     // la réserve du gisement baisse d'une unité toutes les `per_draw` unités tirées
     let pd = per_draw(sp.kind);
@@ -660,16 +683,16 @@ pub fn collect(w: &mut World, s: usize, x: i32, y: i32) {
 /// Faisceau du collecteur `s` : sa soute (recyclage des épaves) part vers la Cité de son joueur quand elle reçoit ses
 /// transferts (`collecte::transfer`), BEAM_FLOW unités de chaque ressource par tick au plus, dans la limite du compte.
 fn beam(w: &mut World, s: usize) {
-    if crate::drones::total(&w.units.cold[s].hold) == 0 || collecte::transfer(w, s).is_none() {
+    if crate::drones::total(&w.units.cold[s].hold) == 0 {
         return;
     }
-    let owner = w.units.owner[s];
+    let Some((dest, _)) = collecte::transfer(w, s) else { return };
     for it in [MASSE, ENERGIE] {
         let has = w.units.cold[s].hold.get(it as usize).copied().unwrap_or(0).min(BEAM_FLOW);
         if has == 0 {
             continue;
         }
-        let n = credit(w, owner, it, has as i32);
+        let n = debit::credit(w, dest, it, has as i32);
         crate::drones::take(&mut w.units.cold[s].hold, it, n as u16);
     }
 }
@@ -721,8 +744,10 @@ pub fn update(w: &mut World) {
         batiments::tick(w, k, s);
         batiments::units_tick(w, k, s);
         orbite::tick(w, k);
+        avant_postes::tick(w, k);
         if w.tick.is_multiple_of(20) {
             relai::second(w, k);
+            avant_postes::second(w, k);
             flotte::second(w, k, s);
             pouvoirs::second(w, k, s);
             munitions::second(w, k, s);
@@ -754,6 +779,10 @@ pub fn hash_into(w: &World, h: &mut crate::ser::Hasher) {
         h.add(c.sat_left as u64 | (c.sat_cd as u64) << 16 | (c.strike_cd as u64) << 32);
         h.add(c.drone_work as u64 | (c.drone_hold as u64) << 16 | (c.amiral as u64) << 24 | (c.drone_pause as u64) << 56 | (c.drone_use as u64) << 57);
         h.add(c.slots.iter().fold(c.slots.len() as u64, |a, &v| a.rotate_left(2) ^ v as u64) ^ (c.job_slot as u64) << 40 ^ (c.job_kind as u64) << 48 ^ (c.job_work as u64) << 52);
+        h.add(c.jobs.iter().fold(c.jobs.len() as u64, |a, &v| a.rotate_left(9) ^ v as u64));
+        for o in &c.outposts {
+            avant_postes::hash_into(o, h);
+        }
         h.add(c.slab_units.iter().fold(c.slab_units.len() as u64, |a, &v| a.rotate_left(5) ^ v as u64));
         h.add(c.relays.iter().fold(c.relays.len() as u64, |a, &v| a.rotate_left(7) ^ v as u64));
         for a in &c.arts {
@@ -778,7 +807,7 @@ pub fn info(w: &World, s: usize) -> String {
     let list = |v: &[i32]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",");
     let cur = energie::cursors(&c).map(|x| x as i32);
     format!(
-        "{{\"masse\":{},\"energie\":{},\"capMasse\":{},\"capEnergie\":{},\"core\":{},\"landed\":{},\"phase\":{},\"left\":{},\"flyE\":{},\"stage\":{},\"debit\":{},\"cursors\":[{}],\"mode\":{},\"got\":[{}],\"dem\":[{}],\"bank\":{},\"relics\":{},\"lien\":{},\"labs\":{},\"grow\":{},\"stages\":{},\"surgeCd\":{},\"surgeLeft\":{},\"veil\":{},\"drones\":{},\"droneCap\":{},\"droneWork\":{},\"droneRate\":{},\"droneHold\":{},\"dronePause\":{},\"droneUse\":{},\"droneBlock\":{},\"droneFlying\":{},\"droneAboard\":{},\"droneShips\":{},\"forges\":{},\"water\":{},\"revealed\":{},\"satCd\":{},\"satLeft\":{},\"strikeCd\":{},\"slots\":[{}],\"jobSlot\":{},\"jobKind\":{},\"jobWork\":{},\"jobTicks\":{},\"dock\":{},\"slotHp\":[{}],\"slotMax\":{},\"slotCover\":[{}],\"bubbleLevel\":{},\"bubbleR\":{},\"bubbleHp\":{},\"bubbleMax\":{},\"upkeep\":{},\"bubbleUpkeep\":{}}}",
+        "{{\"masse\":{},\"energie\":{},\"capMasse\":{},\"capEnergie\":{},\"core\":{},\"landed\":{},\"phase\":{},\"left\":{},\"flyE\":{},\"stage\":{},\"debit\":{},\"cursors\":[{}],\"mode\":{},\"got\":[{}],\"dem\":[{}],\"bank\":{},\"relics\":{},\"lien\":{},\"labs\":{},\"grow\":{},\"stages\":{},\"surgeCd\":{},\"surgeLeft\":{},\"veil\":{},\"drones\":{},\"droneCap\":{},\"droneWork\":{},\"droneRate\":{},\"droneHold\":{},\"dronePause\":{},\"droneUse\":{},\"droneBlock\":{},\"droneFlying\":{},\"droneAboard\":{},\"droneShips\":{},\"forges\":{},\"water\":{},\"revealed\":{},\"satCd\":{},\"satLeft\":{},\"strikeCd\":{},\"slots\":[{}],\"jobs\":[{}],\"dock\":{},\"slotHp\":[{}],\"slotMax\":{},\"slotCover\":[{}],\"bubbleLevel\":{},\"bubbleR\":{},\"bubbleHp\":{},\"bubbleMax\":{},\"upkeep\":{},\"bubbleUpkeep\":{}}}",
         pl.purse[MASSE as usize],
         pl.purse[ENERGIE as usize],
         cap(w, p, MASSE),
@@ -821,10 +850,11 @@ pub fn info(w: &World, s: usize) -> String {
         c.sat_left,
         c.strike_cd,
         c.slots.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(","),
-        c.job_slot as i32 - 1,
-        c.job_kind,
-        c.job_work,
-        if c.job_kind > 0 { batiments::ticks(w, p, c.job_kind) } else { 0 },
+        // chantiers de dalle : [dalle, bâtiment, ticks faits, ticks en tout]
+        c.jobs.iter().map(|&j| {
+            let (slot, kind, work) = batiments::job_parts(j);
+            format!("[{},{},{},{}]", slot, kind, work, batiments::ticks(w, p, kind))
+        }).collect::<Vec<_>>().join(","),
         // aire de pose de la Cité posée, qui fabrique ses unités (référence de bâtiment ; -1 en vol) : la fiche de la Cité commande leur file
         w.building(c.dock.0).map_or(-1, |_| c.dock.0 as i64),
         // bâtiments-cibles des dalles : points de vie (-1 : aucun), maximum ; dalles sous la bulle (1)

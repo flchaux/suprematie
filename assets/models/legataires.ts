@@ -12,6 +12,7 @@
 // Repère : +x à droite, +y en haut, +z vers l'avant ; le jeu met chaque modèle à la taille de son unité ou de son emprise.
 import type { Model, Part } from "./types.ts";
 import { LEGAT_ANNEAUX_MODELS, LEGAT_COMBAT_MODELS } from "./legataires_unites.ts";
+import { LEGAT_OUTPOST_BUILDING_MODELS, LEGAT_OUTPOST_UNIT_MODELS } from "./legataires_avant_postes.ts";
 
 /** Pièce posée sur +z, répétée en tournant autour de l'axe du modèle (six branches : une par côté du cœur). */
 const autour = (p: Part, count = 6, start = 30): Part => ({ ...p, repeat: { count, turn: 360 / count, start } });
@@ -175,10 +176,11 @@ export function extPlace(n: number): ExtPlace {
 
 /**
  * Bâtiments d'une dalle, dans l'ordre de la simulation (1 hangars, 2 défense, 3 savoir, 4 réacteur, 5 silo de masse,
- * 6 antiaérien, 7 forge à drones, 8 anneaux, 9 dock amiral) : lettre de leur clé (CITE_SLOT_LETTERS du code partagé).
+ * 6 antiaérien, 7 forge à drones, 8 anneaux, 9 dock amiral, 10 canon à longue portée) : lettre de leur clé
+ * (CITE_SLOT_LETTERS du code partagé).
  */
-const SLOT_LETTERS = "hdsrmafnq";
-/** Clé de condition du bâtiment `kind` (1 à 9) sur la dalle du stade `n` : « dalle7_d ». */
+const SLOT_LETTERS = "hdsrmafnqc";
+/** Clé de condition du bâtiment `kind` (1 à 10) sur la dalle du stade `n` : « dalle7_d ». */
 export const slotKey = (n: number, kind: number): string => `dalle${n}_${SLOT_LETTERS[kind - 1]}`;
 
 /**
@@ -382,6 +384,28 @@ function quartierDock(z: number, y: number): Part[] {
 }
 
 /**
+ * Canon à longue portée d'une dalle : socle à pans, tourelle basse à coque blanche, long tube à trois manchons et
+ * bouche lumineuse, pointé vers l'avant de la dalle et un peu relevé.
+ */
+function quartierCanon(z: number, y: number): Part[] {
+  const t = 14; // élévation du tube (degrés)
+  const r = (t * Math.PI) / 180;
+  const at = (d: number): [number, number, number] => [0, y + 0.16 + d * Math.sin(r), z + 0.04 + d * Math.cos(r)];
+  return [
+    { shape: "cylinder", sides: 6, radius: 0.28, radiusTop: 0.25, height: 0.05, pos: [0, y + 0.025, z], rot: [0, 30, 0], bevel: 0.01, color: "steel" },
+    { shape: "torus", sides: 6, radius: 0.25, tube: 0.006, pos: [0, y + 0.052, z], rot: [0, 30, 0], color: "glow", fine: true },
+    { shape: "cylinder", sides: 16, radius: 0.15, radiusTop: 0.13, height: 0.06, pos: [0, y + 0.08, z], color: "light" },
+    { shape: "sphere", radius: 0.14, detail: 1, pos: [0, y + 0.13, z - 0.02], scale: [1, 0.55, 1.2], color: "light" },
+    { shape: "box", size: [0.16, 0.012, 0.004], pos: [0, y + 0.16, z + 0.12], color: "vitre", fine: true },
+    { shape: "box", size: [0.2, 0.014, 0.012], pos: [0, y + 0.11, z - 0.02], color: "faction", fine: true },
+    { shape: "cylinder", sides: 10, radius: 0.028, radiusTop: 0.022, height: 0.5, pos: at(0.25), rot: [90 - t, 0, 0], color: "light" },
+    ...[0.08, 0.2, 0.34].map((d): Part => ({ shape: "cylinder", sides: 10, radius: 0.036, height: 0.03, pos: at(d), rot: [90 - t, 0, 0], color: "steel" })),
+    { shape: "torus", sides: 12, radius: 0.026, tube: 0.006, pos: at(0.5), rot: [90 - t, 0, 0], color: "glow", fine: true },
+    { shape: "sphere", radius: 0.016, pos: at(0.5), color: "glow", fine: true },
+  ];
+}
+
+/**
  * Passerelle de `from` à `to` (distances au centre) : tablier, quille, liseré, filets lumineux, garde-corps vitrés,
  * appui au sol. Une longue passerelle (plus d'une unité) porte deux pavillons.
  */
@@ -407,16 +431,16 @@ function passerelle(from: number, to: number, w: number): Part[] {
  * Passerelle et dalle vide du stade `n` (1 à 36), à sa place (`extPlace`), puis chacun des neuf bâtiments qu'elle
  * peut porter, montré seulement s'il y est bâti.
  */
-/** Pièces possibles de la dalle du stade `n`, par bâtiment (1 à 9, rangés de 0) : la grande dalle du premier rang
+/** Pièces possibles de la dalle du stade `n`, par bâtiment (1 à 10, rangés de 0) : la grande dalle du premier rang
  * porte une tour vitrée ou un hall à coupole, les autres un bâtiment plus petit. */
 function slotMakers(n: number): ((z: number, y: number) => Part[])[] {
   const at = extPlace(n);
   const big = !at.inter && at.rank === 1;
-  return [quartierHangars, ...(big ? [tourVitree, hall] : [quartierDefense, quartierSavoir]), quartierReacteur, quartierSilo, quartierAntiaerien, quartierForge, quartierAnneaux, quartierDock];
+  return [quartierHangars, ...(big ? [tourVitree, hall] : [quartierDefense, quartierSavoir]), quartierReacteur, quartierSilo, quartierAntiaerien, quartierForge, quartierAnneaux, quartierDock, quartierCanon];
 }
 
 /**
- * Bâtiment `kind` (1 à 9) de la dalle du stade `n`, seul, posé à l'origine sur le plan y = 0 (pas sur la dalle) et
+ * Bâtiment `kind` (1 à 10) de la dalle du stade `n`, seul, posé à l'origine sur le plan y = 0 (pas sur la dalle) et
  * tourné comme dans la Cité moins l'angle de sa branche : le chantier d'une dalle le monte pièce par pièce comme les
  * autres bâtiments (render/entities/sites.ts, `drawModel`).
  */
@@ -730,5 +754,5 @@ const hangars: Model = {
  */
 const batimentDalle: Model = { skin: "legat", parts: [...dalle(0, 0.14, 0.5), ...quartierHangars(0, 0.14)] };
 
-export const LEGAT_UNIT_MODELS: Record<string, Model> = { cite, cite_vol: cite, l_collector: collecteur, l_pointe: pointe, l_navette: navette, l_dalle: batimentDalle, ...LEGAT_COMBAT_MODELS };
-export const LEGAT_BUILDING_MODELS: Record<string, Model> = { cite_dock: hangars, ...LEGAT_ANNEAUX_MODELS };
+export const LEGAT_UNIT_MODELS: Record<string, Model> = { cite, cite_vol: cite, l_collector: collecteur, l_pointe: pointe, l_navette: navette, l_dalle: batimentDalle, ...LEGAT_COMBAT_MODELS, ...LEGAT_OUTPOST_UNIT_MODELS };
+export const LEGAT_BUILDING_MODELS: Record<string, Model> = { cite_dock: hangars, ...LEGAT_ANNEAUX_MODELS, ...LEGAT_OUTPOST_BUILDING_MODELS };

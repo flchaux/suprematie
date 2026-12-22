@@ -284,11 +284,23 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         }
         break;
       case EV.L_RELAY_BLOCKED:
-        // [joueur, x, y] : le collecteur n'a pas pu poser le relai à cet endroit
+        // [joueur, x, y, bâtiment] : le collecteur n'a pas pu poser le relai (ou la tourelle de garde) à cet endroit
         if (a === ui.me) {
-          pushMessage("Relai impossible ici : terre ferme et libre, 2 × 2 cases", "alert", { x: c / TILE, z: d / TILE });
+          const garde = ui.data?.buildings[e]?.key === "l_garde";
+          pushMessage(garde ? "Tourelle de garde impossible ici : recherche Tourelles de garde, terre ferme et libre, 2 × 2 cases" : "Relai impossible ici : terre ferme et libre, 2 × 2 cases", "alert", { x: c / TILE, z: d / TILE });
           sfx.error();
         }
+        break;
+      case EV.L_OUTPOST_BLOCKED:
+        // [joueur, x, y, raison] : fondation refusée (0 place prise, 1 trois avant-postes déjà, 2 recherche manquante)
+        if (a === ui.me) {
+          pushMessage(e === 1 ? "Avant-poste : trois au plus. Le vaisseau de colonisation attend" : e === 2 ? "Avant-poste : il faut la recherche Avant-postes" : "Avant-poste impossible ici : terre ferme et libre, 4 × 4 cases", "alert", { x: c / TILE, z: d / TILE });
+          sfx.error();
+        }
+        break;
+      case EV.L_OUTPOST:
+        // [joueur, x, y, bâtiment] : le vaisseau de colonisation s'est posé, le chantier de l'avant-poste commence
+        if (a === ui.me) pushMessage("Avant-poste fondé : son chantier se monte seul en 60 s", "info", { x: c / TILE, z: d / TILE });
         break;
       case EV.L_NO_SKIM:
         // [joueur, unité, x, y] : un vaisseau n'a pas pu descendre (un seul message par image, même pour un groupe)

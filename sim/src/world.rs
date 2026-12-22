@@ -328,6 +328,10 @@ pub enum Order {
     PlantBeacon { x: i32, y: i32 },
     /// Anciens : un collecteur pose un relai, coin (x, y) en cases (legataires/relai.rs).
     PlaceRelay { x: i32, y: i32 },
+    /// Anciens : un collecteur pose une tourelle de garde, coin (x, y) en cases (legataires/garde.rs).
+    PlaceGuard { x: i32, y: i32 },
+    /// Anciens : le vaisseau de colonisation fonde un avant-poste, coin (x, y) en cases (legataires/avant_postes.rs).
+    Found { x: i32, y: i32 },
     /// organisme de la Souche : rejoindre le point (x, y) (sous-unités) d'une fusion en Chimère et y attendre les
     /// autres (voir chimere.rs)
     Fuse { x: i32, y: i32 },
@@ -368,6 +372,8 @@ impl Order {
             Order::LayMines { .. } => 27,
             Order::PlantBeacon { .. } => 28,
             Order::PlaceRelay { .. } => 31,
+            Order::PlaceGuard { .. } => 32,
+            Order::Found { .. } => 33,
             Order::Fuse { .. } => 29,
             Order::Study { .. } => 30,
         }
@@ -435,7 +441,7 @@ impl Ser for Order {
                 by.ser(w);
                 k.ser(w);
             }
-            Order::PlantBeacon { x, y } | Order::Fuse { x, y } | Order::PlaceRelay { x, y } => {
+            Order::PlantBeacon { x, y } | Order::Fuse { x, y } | Order::PlaceRelay { x, y } | Order::PlaceGuard { x, y } | Order::Found { x, y } => {
                 x.ser(w);
                 y.ser(w);
             }
@@ -485,6 +491,8 @@ impl Ser for Order {
             29 => Order::Fuse { x: i(r), y: i(r) },
             30 => Order::Study { target: u(r) },
             31 => Order::PlaceRelay { x: i(r), y: i(r) },
+            32 => Order::PlaceGuard { x: i(r), y: i(r) },
+            33 => Order::Found { x: i(r), y: i(r) },
             _ => Order::Enter { target: u(r) },
         }
     }

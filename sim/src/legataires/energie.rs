@@ -178,11 +178,13 @@ fn demands(w: &World, k: usize, s: usize) -> ([i32; 4], i32) {
     let shield = ((max - c.shield).max(0) + per - 1) / per + bubble_upkeep(w, s);
     let (g, a) = turrets(w, s);
     let arms = ARM_E * (if c.wtarget[0] != NONE { g as i32 } else { 0 } + if c.wtarget[1] != NONE { a as i32 } else { 0 });
+    let arms = arms + batiments::CANON_E * batiments::canons_aiming(w, s);
     let busy = w.building(w.cites[k].dock.0).is_some_and(|b| !w.buildings[b].queue.is_empty());
-    let works = (c.mod_job != 0 || w.cites[k].job_slot != 0) && w.units.kind[s] == U_CITE;
+    // (chaque chantier, évolution ou bâtiment de dalle, demande WORKS_E : plusieurs se partagent le poste)
+    let works = if w.units.kind[s] == U_CITE { (c.mod_job != 0) as i32 + w.cites[k].jobs.len() as i32 } else { 0 };
     let repair = ((w.max_hp(s) - w.units.hp[s]).max(0) + REPAIR_HP - 1) / REPAIR_HP;
     let repair = repair.min(REPAIR_MAX_E);
-    let prod = if busy { HANGAR_E } else { 0 } + if works { WORKS_E } else { 0 } + repair;
+    let prod = if busy { HANGAR_E } else { 0 } + WORKS_E * works + repair;
     let res = super::recherche::demand(w, p);
     ([shield, arms, prod, res], repair)
 }

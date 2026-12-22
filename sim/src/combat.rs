@@ -642,7 +642,8 @@ fn set_gun_cd(c: &mut UnitCold, i: usize, v: u16) {
 pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
     let kind = w.units.kind[s];
     let def = udef(kind);
-    if def.weapons.is_empty() {
+    // (bâtiment de dalle des Anciens : seul le canon à longue portée a une arme, voir ameliorations::weapons_of)
+    if def.weapons.is_empty() && kind != U_L_DALLE {
         return;
     }
     // Reine qui apprivoise un nid : elle retient son tir
@@ -678,7 +679,9 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
         }
         // (Cité des Anciens : ses canons avancent à la cadence que son énergie permet)
         // (immergée, elle ne tire pas)
-        let slow = crate::legataires::is_cite(kind) && (!crate::legataires::energie::guns_tick(w, s) || crate::legataires::pouvoirs::submerged(w, s));
+        // (canon à longue portée d'une dalle : à la cadence des armes de sa Cité)
+        let host = if kind == U_L_DALLE { crate::legataires::batiments::host_of(w, s) } else { Some(s) };
+        let slow = (crate::legataires::is_cite(kind) || kind == U_L_DALLE) && host.is_none_or(|h| !crate::legataires::energie::guns_tick(w, h) || crate::legataires::pouvoirs::submerged(w, h));
         let c = &mut w.units.cold[s];
         for k in first..end {
             if slow {
@@ -942,6 +945,25 @@ pub fn collect_shields(w: &mut World) {
             let team = w.team_of(bb.owner);
             let rf = w.building_ref(b);
             w.shields.push((cx, cy, r, team, rf));
+        } else if bb.alive && bb.def().race == RACE_LEGAT && matches!(bb.kind, B_L_GARDE | B_L_AVANT_POSTE) && bb.complete() {
+            // Anciens : tourelle de garde, avant-poste au Bouclier ; ils se rechargent sur leur compte
+            // (legataires/garde.rs, avant_postes.rs), une fois par seconde
+            let (r, max) = crate::legataires::building_shield(w, b);
+            let bb = &mut w.buildings[b];
+            if max == 0 {
+                continue;
+            }
+            if bb.shield_down > 0 {
+                bb.shield_down -= 1;
+                if bb.shield_down == 0 {
+                    bb.shield = max / 4;
+                }
+            } else if bb.shield > 0 {
+                let (cx, cy) = bb.center();
+                let team = w.team_of(w.buildings[b].owner);
+                let rf = w.building_ref(b);
+                w.shields.push((cx, cy, r * TILE, team, rf));
+            }
         } else if bb.alive && bb.mods != 0 && bb.def().class == BClass::Turret && bb.complete() {
             // bastion à bouclier (Transhumants) : il se recharge ici, sans énergie
             let (r, max) = crate::ameliorations::building_shield(bb);

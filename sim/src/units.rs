@@ -760,7 +760,7 @@ fn marching(units: &Units, s: usize) -> bool {
     match c.orders.first() {
         Some(Order::Move { attack, .. }) => !attack || c.wtarget[0] == NONE,
         Some(Order::Patrol { .. } | Order::Attack { .. }) => c.wtarget[0] == NONE,
-        Some(Order::Enter { .. } | Order::DeployAt { .. } | Order::Haul { .. } | Order::Tow { .. } | Order::Gather | Order::LayMines { .. } | Order::PlantBeacon { .. } | Order::PlaceRelay { .. } | Order::Fuse { .. }) => true,
+        Some(Order::Enter { .. } | Order::DeployAt { .. } | Order::Haul { .. } | Order::Tow { .. } | Order::Gather | Order::LayMines { .. } | Order::PlantBeacon { .. } | Order::PlaceRelay { .. } | Order::PlaceGuard { .. } | Order::Found { .. } | Order::Fuse { .. }) => true,
         _ => false,
     }
 }
@@ -960,6 +960,10 @@ pub fn update_units(w: &mut World) {
         }
         // bâtiment de dalle des Anciens : c'est la Cité qui le place (legataires/batiments.rs) ; il ne fait rien d'autre
         if kind == U_L_DALLE {
+            // (le canon à longue portée tire, voir legataires/batiments.rs)
+            if crate::legataires::batiments::is_canon(w, s) {
+                crate::combat::unit_weapons(w, s, NONE);
+            }
             continue;
         }
         if matches!(kind, U_COMMANDER | U_ARK) {
@@ -1666,7 +1670,15 @@ fn run_order(w: &mut World, s: usize) -> u32 {
             NONE
         }
         Order::PlaceRelay { x, y } => {
-            crate::legataires::relai::place_step(w, s, x, y);
+            crate::legataires::relai::place_step(w, s, x, y, B_L_RELAI);
+            NONE
+        }
+        Order::PlaceGuard { x, y } => {
+            crate::legataires::relai::place_step(w, s, x, y, B_L_GARDE);
+            NONE
+        }
+        Order::Found { x, y } => {
+            crate::legataires::avant_postes::found_step(w, s, x, y);
             NONE
         }
         Order::Tow { ark } => {

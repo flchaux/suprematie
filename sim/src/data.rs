@@ -476,7 +476,7 @@ macro_rules! w {
     };
 }
 
-pub const WEAPONS: [WeaponDef; 183] = [
+pub const WEAPONS: [WeaponDef; 186] = [
     w!(90, 22, 20, Bullet, 40, 0, M_SURF),                              // 0 canon du commandant
     w!(220, 26, 20, Plasma, 40, 256, M_SURF),                           // 1 canon renforcé
     w!(14, 14, 20, Blaster, 35, 0, M_SURF),                             // 2 robot de ligne
@@ -686,9 +686,12 @@ pub const WEAPONS: [WeaponDef; 183] = [
     w!(150, 30, 40, Plasma, 40, 128, M_SURF),                           // 179 Cité des Légataires : plasma (l'ancienne arme de la tourelle lourde, gardée quand elle a été renforcée)
     w!(150, 38, 40, Plasma, 40, 128, M_SURF),                           // 180 Cité : canon (179) avec Portée des canons de la Cité
     w!(45, 42, 12, Bullet, 60, 256, M_AIR),                             // 181 Cité : antiaérien (34) avec Portée des canons de la Cité
+    w!(90, 18, 40, Plasma, 40, 128, M_SURF),                            // 182 Anciens : tourelle de garde (45 dégâts/s)
+    w!(300, 55, 100, Plasma, 30, 384, M_SURF, min_range: 12),           // 183 Anciens : canon à longue portée, bâti sur une dalle (60 dégâts/s, zone)
+    w!(90, 24, 30, Plasma, 40, 128, M_SURF),                            // 184 Anciens : char flottant, deux canons (120 dégâts/s)
     // Anciens : disrupteur du bouclier mobile (recherche Disrupteur) : onde autour du tireur, de rayon `aoe` (6 cases),
     // qui ne touche que les réplicateurs et leurs ruches (legataires/disrupteur.rs)
-    w!(200, 6, 40, Ion, 0, 1536, M_SURF),                               // 182 Anciens : onde du disrupteur
+    w!(200, 6, 40, Ion, 0, 1536, M_SURF),                               // 185 Anciens : onde du disrupteur
 ];
 /// Armes du colosse : laser de la lance, sulfateuse à lancée.
 pub const W_COLOSSUS_LASER: u8 = 171;
@@ -828,7 +831,7 @@ pub const T_LOGISTICS3: u8 = 31;
 /// Forage profond I (les quatre suivants à la suite, voir gisements.rs)
 pub const T_DEEP_MINING1: u8 = 134;
 
-pub const TECHS: [TechDef; 185] = [
+pub const TECHS: [TechDef; 189] = [
     t!("none", "Base", 0, 0, 0, [], ""),
     t!("automation", "Automatisation", 1, 10, 5, [], "Bras long, rail et gare, répartiteur ; améliorations : extracteur, générateur et dépôt"),
     t!("land_prod", "Production terrestre", 1, 15, 5, [], "Usine terrestre, drone ingénieur, robot de ligne, moto-glisseur, char léger"),
@@ -1034,6 +1037,11 @@ pub const TECHS: [TechDef; 185] = [
     t!("l_cite_blindage", "Plans du blindage renforcé", 2, 800, 0, [T_L_COLLECTE], "Débloque « Blindage renforcé », à construire sur la Cité : points de vie +25 %", race: RACE_LEGAT),
     t!("l_cite_recharge", "Plans de la bulle à recharge rapide", 3, 2000, 0, [T_L_ACCUS], "Débloque « Bulle à recharge rapide », à construire sur la Cité : sa bulle se recharge 50 % plus vite", race: RACE_LEGAT),
     t!("l_cite_drones", "Plans de la soute à drones", 5, 5000, 0, [T_L_AIGUILLES], "Débloque « Soute à drones agrandie », à construire sur la Cité : 8 drones de plus", race: RACE_LEGAT),
+    // Anciens : bâtiments et unités à débloquer (22 décembre 2026)
+    t!("l_gardes", "Tourelles de garde", 2, 800, 0, [T_L_COLLECTE], "Un collecteur pose une tourelle de garde : canon à plasma et petite bulle, qui protège les gisements loin de la Cité", race: RACE_LEGAT),
+    t!("l_canon_long", "Canon à longue portée", 4, 5000, 0, [T_L_PLANS2], "Bâtiment de dalle : un canon qui tire à 55 cases sur le sol, pas en deçà de 12", race: RACE_LEGAT),
+    t!("l_chars", "Chars flottants", 4, 5000, 0, [T_L_LAMES, T_L_ANNEAUX], "Char flottant : unité lourde au sol, à grande bulle et deux canons à plasma ; trop lourd pour voler ou pour la soute de la Cité", race: RACE_LEGAT),
+    t!("l_avant_postes", "Avant-postes", 5, 12000, 0, [T_L_AIGUILLES, T_L_PLANS3], "Les hangars fabriquent le vaisseau de colonisation, qui fonde un avant-poste : un compte de masse et d'énergie à lui, des drones pour se défendre, un lien et un relai des collecteurs. Trois au plus", race: RACE_LEGAT),
     t!("l_disrupteur", "Disrupteur", 4, 5000, 0, [T_L_EGIDES], "Le bouclier mobile émet toutes les 2 s une onde de 6 cases qui désagrège les réplicateurs (200 dégâts) et frappe leurs ruches ; elle ne touche rien d'autre", race: RACE_LEGAT),
 ];
 /// Chimères (palier 6, après Métamorphose et Mémoire du sang) : fusion d'organismes vétérans (voir chimere.rs).
@@ -1072,8 +1080,8 @@ pub const T_L_EXPLORATION: u8 = 176;
 pub const W_CITE_CANON_LONG: u8 = 180;
 pub const W_CITE_AA_LONG: u8 = 181;
 /// Anciens : onde du disrupteur (bouclier mobile, recherche Disrupteur ; voir legataires/disrupteur.rs).
-pub const W_L_DISRUPT: u8 = 182;
-pub const T_L_DISRUPTEUR: u8 = 184;
+pub const W_L_DISRUPT: u8 = 185;
+pub const T_L_DISRUPTEUR: u8 = 188;
 /// Plans des améliorations de la Cité (ameliorations/table.rs, M_CITE_*).
 pub const T_L_CITE_CANONS: u8 = 177;
 pub const T_L_CITE_CADENCE: u8 = 178;
@@ -1082,6 +1090,14 @@ pub const T_L_CITE_MOTEURS: u8 = 180;
 pub const T_L_CITE_BLINDAGE: u8 = 181;
 pub const T_L_CITE_RECHARGE: u8 = 182;
 pub const T_L_CITE_DRONES: u8 = 183;
+pub const T_L_GARDES: u8 = 184;
+pub const T_L_CANON_LONG: u8 = 185;
+pub const T_L_CHARS: u8 = 186;
+pub const T_L_AVANT_POSTES: u8 = 187;
+/// Armes des Anciens : tourelle de garde, canon à longue portée (bâtiment de dalle), char flottant.
+pub const W_L_GARDE: u8 = 182;
+pub const W_L_CANON_LONG: u8 = 183;
+pub const W_L_CHAR: u8 = 184;
 /// Drone des Anciens (legataires/munitions.rs).
 pub const W_DRONE: usize = 177;
 /// Transhumants : Champs de mines (chariot mineur) et Balises sismiques (le pisteur les plante ; voir guerilla.rs).
@@ -1252,6 +1268,8 @@ pub const U_L_AMIRAL: u16 = 144;
 /// Anciens : bâtiment d'une dalle de la Cité, cible à part qu'on peut détruire (voir legataires/batiments.rs) ; il
 /// suit sa dalle, ne bouge ni ne tire, et sa mort vide la dalle.
 pub const U_L_DALLE: u16 = 145;
+pub const U_L_CHAR: u16 = 146;
+pub const U_L_COLON: u16 = 147;
 
 // ---------- Bâtiments ----------
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1522,6 +1540,8 @@ pub const B_ART_FIRST: u16 = 103;
 pub const B_ART_LAST: u16 = 119;
 /// Relai des collecteurs des Anciens, posé par un collecteur (legataires/relai.rs).
 pub const B_L_RELAI: u16 = 120;
+pub const B_L_GARDE: u16 = 121;
+pub const B_L_AVANT_POSTE: u16 = 122;
 /// Type d'artefact des Anciens ?
 pub const fn is_artefact(kind: u16) -> bool {
     kind >= B_ART_FIRST && kind <= B_ART_LAST
@@ -1548,7 +1568,7 @@ pub fn is_reactive_wall(kind: u16) -> bool {
 /// Station de réparation : rayon (cases) ; elle rend 1 % des points de vie par seconde (sans cumul entre stations).
 pub const REPAIR_RANGE: i32 = 10;
 
-pub const BUILDINGS: [BuildingDef; 121] = [
+pub const BUILDINGS: [BuildingDef; 123] = [
     BuildingDef { key: "extractor", name: "Extracteur", size: (2, 2), hp: 800, power_use: 90, cost: &[(IRON_PLATE, 10), (COPPER_PLATE, 5)], build: 4, class: BClass::Extractor, deposit: 255, ..BD },
     BuildingDef { key: "belt1", name: "Tapis roulant", hp: 60, cost: &[(IRON_PLATE, 1)], build: 1, power_use: 1, class: BClass::Belt, speed: 24, passable: true, vision: 0, ..BD },
     BuildingDef { key: "belt2", name: "Tapis rapide", hp: 80, cost: &[(IRON_PLATE, 1), (GEAR, 1)], build: 1, tech: 8, power_use: 2, class: BClass::Belt, speed: 48, passable: true, vision: 0, ..BD },
@@ -1706,6 +1726,10 @@ pub const BUILDINGS: [BuildingDef; 121] = [
     BuildingDef { key: "art_barge", name: "Barge à voiles et fosse dentée", size: (12, 8), hp: 1_000_000, class: BClass::Ruin, vision: 0, ..BD },
     // Anciens : relai des collecteurs, posé sur la carte par un collecteur (legataires/relai.rs)
     BuildingDef { key: "l_relai", name: "Relai", size: (2, 2), hp: 1500, cost: &[(MASSE, 60), (ENERGIE, 120)], build: 20, vision: 12, race: RACE_LEGAT, ..BD },
+    // Anciens : tourelle de garde, posée par un collecteur (legataires/garde.rs), et avant-poste, fondé par le vaisseau
+    // de colonisation (legataires/avant_postes.rs), qui fabrique des collecteurs avec son Hangar à collecteurs
+    BuildingDef { key: "l_garde", name: "Tourelle de garde", size: (2, 2), hp: 2000, cost: &[(MASSE, 80), (ENERGIE, 160)], build: 20, tech: T_L_GARDES, class: BClass::Turret, weapon: 182, vision: 20, shield_r: 3, shield_hp: 800, race: RACE_LEGAT, ..BD },
+    BuildingDef { key: "l_avant_poste", name: "Avant-poste", size: (4, 4), hp: 5000, build: 60, tech: T_L_AVANT_POSTES, class: BClass::Factory, factory: FactoryKind::Air, vision: 24, radar: 50, race: RACE_LEGAT, ..BD },
 ];
 
 /// Rayon d'action d'une base de robots (cases) et nombre de robots par base.
@@ -1954,7 +1978,7 @@ pub const JAM_RADIUS: i32 = 12;
 /// intercepteurs embarqués au plus par porte-avions
 pub const CARRIER_WING: u16 = 6;
 
-pub static UNITS: [UnitDef; 146] = [
+pub static UNITS: [UnitDef; 148] = [
     UnitDef { key: "commander", name: "Robot de commandement", hp: 12000, speed: 34, radius: 180, weapons: &[0], vision: 26, factory: FactoryKind::None, build_power: 20, drones: 4, supply: 30, hold: 100, tier: 0, commander: true, ..UD },
     UnitDef { key: "eng1", name: "Drone ingénieur", layer: Layer::Hover, hp: 300, speed: 40, radius: 100, cost: &[(IRON_PLATE, 6), (GEAR, 2), (CIRCUIT, 2)], build: 6, tech: 2, build_power: 10, drones: 2, supply: 25, hold: 40, altitude: 160, ..UD },
     UnitDef { key: "eng3", name: "Drone ingénieur avancé", layer: Layer::Hover, hp: 700, speed: 45, radius: 110, cost: &[(STEEL, 5), (CIRCUIT, 4), (ENGINE, 2)], build: 10, tech: 10, build_power: 25, drones: 3, supply: 35, hold: 80, tier: 3, altitude: 170, ..UD },
@@ -2160,6 +2184,10 @@ pub static UNITS: [UnitDef; 146] = [
     UnitDef { key: "l_amiral", name: "Vaisseau amiral", layer: Layer::Air, hp: 24000, speed: 35, radius: 1350, weapons: &[178], vision: 36, radar: 60, cost: &[(MASSE, 3000), (ENERGIE, 6000)], build: 180, factory: FactoryKind::Air, shield_hp: 12000, tier: 6, tech: T_L_AMIRAL, altitude: 3840, race: RACE_LEGAT, ..UD },
     // Anciens : bâtiment de dalle (legataires/batiments.rs), posé par la Cité sur la dalle bâtie ; jamais fabriqué
     UnitDef { key: "l_dalle", name: "Bâtiment de dalle", layer: Layer::Hover, hp: 3000, speed: 0, radius: 320, factory: FactoryKind::None, build: 1, tier: 1, race: RACE_LEGAT, ..UD },
+    // Anciens : char flottant (lourd, au sol seulement : legataires/modes.rs) et vaisseau de colonisation, qui fonde un
+    // avant-poste (legataires/avant_postes.rs)
+    UnitDef { key: "l_char", name: "Char flottant", layer: Layer::Land, hp: 5000, speed: 45, radius: 340, weapons: &[184, 184], vision: 26, cost: &[(MASSE, 380), (ENERGIE, 520)], build: 50, factory: FactoryKind::Air, shield_hp: 2500, tier: 4, tech: T_L_CHARS, race: RACE_LEGAT, ..UD },
+    UnitDef { key: "l_colon", name: "Vaisseau de colonisation", layer: Layer::Air, hp: 3000, speed: 50, radius: 380, vision: 28, radar: 30, cost: &[(MASSE, 400), (ENERGIE, 800)], build: 60, factory: FactoryKind::Air, shield_hp: 1500, tier: 5, tech: T_L_AVANT_POSTES, altitude: 2816, race: RACE_LEGAT, ..UD },
 ];
 
 /// Vitesse d'une unité en sous-unités par tick.

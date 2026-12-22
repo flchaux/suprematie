@@ -6,6 +6,7 @@ use crate::data::*;
 use crate::fixed::{dist, dist2, TILE};
 use crate::units::{clear_goal, pop_order, steer, HV_WORKING};
 use crate::world::*;
+pub use super::debit::Acct;
 
 /// Longueur du trait (cases) jusqu'où le transfert ne coûte rien.
 pub const FREE_RANGE: i32 = 12;
@@ -25,26 +26,32 @@ pub fn transfer_cost(d: i32, energy: bool) -> u32 {
     if energy { c / ENERGY_WEIGHT } else { c }
 }
 
-/// Cité qui reçoit les transferts du collecteur `s` (indice d'unité) et longueur de son trait (1/256 de case) : la
-/// Cité posée de son joueur, ni en train de plonger ni sous l'eau, à BEAM_RANGE cases au plus (ou un de ses relais).
-/// None : en vol, qui plonge, immergée, détruite, ou trop loin.
-pub fn transfer(w: &World, s: usize) -> Option<(usize, i32)> {
-    transfer_via(w, s).map(|(c, d, _)| (c, d))
+/// Compte qui reçoit les transferts du collecteur `s` (indice d'unité) et longueur de son trait (1/256 de case) : celui
+/// de la Cité posée de son joueur, ni en train de plonger ni sous l'eau, à BEAM_RANGE cases au plus (ou d'un de ses
+/// relais), ou celui d'un avant-poste plus proche (avant_postes.rs). None : Cité en vol, qui plonge, immergée,
+/// détruite, ou trop loin, et aucun avant-poste à portée.
+pub fn transfer(w: &World, s: usize) -> Option<(Acct, i32)> {
+    transfer_via(w, s).map(|(a, d, _)| (a, d))
 }
 
 /// Comme `transfer`, avec le relai par lequel passe le transfert (relai.rs) : le plus proche des relais en service
 /// du joueur, s'il est plus près que la Cité elle-même (le relai renvoie tout à la Cité, à toute distance, pour son
-/// énergie à lui : le trait payé par le collecteur est le plus court).
-pub fn transfer_via(w: &World, s: usize) -> Option<(usize, i32, Option<usize>)> {
-    let c = landed_cite(w, w.units.owner[s])?;
-    if super::pouvoirs::diving(w, c) {
-        return None;
-    }
-    let d = dist(w.units.x[s], w.units.y[s], w.units.x[c], w.units.y[c]);
-    let relay = super::cite_of(w, c).and_then(|k| super::relai::best(w, k, s)).filter(|r| r.1 < d);
-    match relay {
-        Some((b, rd)) => Some((c, rd, Some(b))),
-        None => (d <= BEAM_RANGE * TILE).then_some((c, d, None)),
+/// énergie à lui : le trait payé par le collecteur est le plus court). Un avant-poste plus proche que la Cité et ses
+/// relais reçoit pour son propre compte (22 décembre 2026).
+pub fn transfer_via(w: &World, s: usize) -> Option<(Acct, i32, Option<usize>)> {
+    let p = w.units.owner[s];
+    let cite = landed_cite(w, p).filter(|&c| !super::pouvoirs::diving(w, c)).and_then(|c| {
+        let d = dist(w.units.x[s], w.units.y[s], w.units.x[c], w.units.y[c]);
+        let relay = super::cite_of(w, c).and_then(|k| super::relai::best(w, k, s)).filter(|r| r.1 < d);
+        match relay {
+            Some((b, rd)) => Some((Acct::Player(p), rd, Some(b))),
+            None => (d <= BEAM_RANGE * TILE).then_some((Acct::Player(p), d, None)),
+        }
+    });
+    let post = super::avant_postes::nearest(w, p, w.units.x[s], w.units.y[s], BEAM_RANGE).map(|(k, j, d)| (Acct::Post(k, j), d, None));
+    match (cite, post) {
+        (Some(c), Some(o)) => Some(if o.1 < c.1 { o } else { c }),
+        (c, o) => c.or(o),
     }
 }
 
@@ -91,20 +98,22 @@ pub fn flow_cost(w: &World, s: usize) -> u32 {
 
 /// Fiche d'un collecteur posé (null sinon) : `flow` (millièmes d'unité par tick qui arrivent au compte), `cost`
 /// (millièmes d'E par tick que coûte le transfert), `len` (longueur du trait, 1/256 de case ; -1 : rien ne part,
-/// Cité en vol ou trop loin), `relay` (1 : par un relai), `energy` (1 : il tire de l'énergie).
+/// Cité en vol ou trop loin), `relay` (1 : par un relai), `energy` (1 : il tire de l'énergie),
+/// `post` (1 : vers un avant-poste).
 pub fn info(w: &World, s: usize) -> String {
     if !landed(w, s) {
         return "null".into();
     }
     let Some(&Order::Harvest { x, y }) = w.units.cold[s].orders.first() else { return "null".into() };
-    let (len, relay) = transfer_via(w, s).map_or((-1, false), |(_, d, r)| (d, r.is_some()));
+    let (len, relay, post) = transfer_via(w, s).map_or((-1, false, false), |(a, d, r)| (d, r.is_some(), matches!(a, Acct::Post(..))));
     format!(
-        "{{\"flow\":{},\"cost\":{},\"len\":{},\"relay\":{},\"energy\":{}}}",
+        "{{\"flow\":{},\"cost\":{},\"len\":{},\"relay\":{},\"energy\":{},\"post\":{}}}",
         flow(w, s),
         flow_cost(w, s),
         len,
         relay as u8,
-        (yield_at(w, x, y) == Some(ENERGIE)) as u8
+        (yield_at(w, x, y) == Some(ENERGIE)) as u8,
+        post as u8
     )
 }
 

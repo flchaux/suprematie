@@ -94,6 +94,12 @@ export const O = {
   L_STUDY: 99,
   L_AUTO: 100,
   L_RELAY: 101,
+  /** Anciens : poser une tourelle de garde (sim legataires/garde.rs) : comme L_RELAY */
+  L_GUARD: 102,
+  /** Anciens : fonder un avant-poste (sim legataires/avant_postes.rs) : [drapeaux, x, y (coin, cases), n, unités…] */
+  L_FOUND: 103,
+  /** Anciens : avant-poste : [action (0 améliorer, 1 annuler), avant-poste (référence), amélioration] */
+  L_OUTPOST: 104,
   /** déplacer des constructions prévues (fantômes) : [dx, dy (cases), n, puis type, x, y, direction (octet de pose) par plan] */
   MOVE_PLANS: 79,
   /** commandant, ingénieurs : demande de ravitaillement, quantité d'un objet à garder dans la soute (0 : retirer) : [objet, quantité, n, unités…] */
@@ -466,6 +472,20 @@ export function plantBeacon(ids: number[], x: number, y: number, queue = false):
 /** Anciens : le collecteur de la liste le plus proche pose un relai, coin (x, y) en cases (sim legataires/relai.rs). */
 export function placeRelay(ids: number[], x: number, y: number, queue = false): Cmd {
   return [O.L_RELAY, queue ? 1 : 0, x | 0, y | 0, ids.length, ...ids.map((v) => v | 0)];
+}
+/** Anciens : le collecteur de la liste le plus proche pose une tourelle de garde, coin (x, y) en cases. */
+export function placeGuard(ids: number[], x: number, y: number, queue = false): Cmd {
+  return [O.L_GUARD, queue ? 1 : 0, x | 0, y | 0, ids.length, ...ids.map((v) => v | 0)];
+}
+/** Anciens : le vaisseau de colonisation de la liste le plus proche fonde un avant-poste, coin (x, y) en cases. */
+export function foundOutpost(ids: number[], x: number, y: number, queue = false): Cmd {
+  return [O.L_FOUND, queue ? 1 : 0, x | 0, y | 0, ids.length, ...ids.map((v) => v | 0)];
+}
+/** Actions de l'ordre L_OUTPOST (sim legataires/avant_postes.rs). */
+export const OUTPOST_ACT = { UPGRADE: 0, CANCEL: 1 } as const;
+/** Anciens : avant-poste `ref` : lancer l'amélioration `up` (1 à 5) ou annuler celle en chantier. */
+export function outpostOrder(act: number, ref: number, up = 0): Cmd {
+  return [O.L_OUTPOST, act | 0, ref | 0, up | 0];
 }
 /** Transhumants : les unités qui portent des fumigènes (recharge finie) lancent un nuage. */
 export function launchSmoke(ids: number[]): Cmd {
