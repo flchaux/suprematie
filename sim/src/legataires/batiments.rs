@@ -362,6 +362,9 @@ pub const VIEW_SLOTS: usize = 8;
 /// Sous VIEW_FLAG : entrée du chantier de bâtiment en cours ([identifiant, dalle | bâtiment << 8 | avancement ‰ << 16,
 /// VIEW_FLAG | VIEW_JOB] ; `CITE_VIEW_JOB` de packages/shared/src/render.ts), pour le montrer comme un chantier.
 pub const VIEW_JOB: u32 = 1 << 8;
+/// Sous VIEW_FLAG : améliorations de la Cité au-delà du cinquième emplacement ([identifiant, emplacements 5 à 7, un octet
+/// chacun, VIEW_FLAG | VIEW_MODS] ; `CITE_VIEW_MODS` de packages/shared/src/render.ts) : l'entrée commune n'en porte que cinq.
+pub const VIEW_MODS: u32 = 1 << 9;
 
 /// Entrées de rendu des bâtiments de dalle : pour chaque Cité, par groupe de huit dalles, [identifiant, quatre bits
 /// par dalle, VIEW_FLAG | rang du groupe] ; renvoie leur nombre.
@@ -375,6 +378,11 @@ pub fn view_words(w: &World, out: &mut Vec<i32>) -> i32 {
         for (g, chunk) in c.slots.chunks(VIEW_SLOTS).enumerate() {
             let bits = chunk.iter().enumerate().fold(0u32, |a, (k, &v)| a | ((v as u32 & 15) << (4 * k)));
             out.extend_from_slice(&[c.unit as i32, bits as i32, (VIEW_FLAG | g as u32) as i32]);
+            n += 1;
+        }
+        let more = (w.units.cold[s].mods >> 40) as i32;
+        if more != 0 {
+            out.extend_from_slice(&[c.unit as i32, more, (VIEW_FLAG | VIEW_MODS) as i32]);
             n += 1;
         }
         if c.job_slot != 0 {

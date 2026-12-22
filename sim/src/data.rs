@@ -1022,14 +1022,15 @@ pub const TECHS: [TechDef; 184] = [
     t!("l_stase", "Champ de ralentissement", 5, 12000, 0, [T_L_BULLE], "Les unités ennemies au sol sous la bulle de la Cité avancent deux fois moins vite, tant que le poste Bouclier est servi", race: RACE_LEGAT),
     t!("l_rappel", "Rappel des vaisseaux", 3, 2000, 0, [T_L_LAMES], "Les vaisseaux choisis reviennent d'un coup auprès de la Cité, d'où qu'ils soient. Chacun coûte en énergie le dixième de ses points de vie", race: RACE_LEGAT),
     t!("l_exploration", "Exploration automatique", 2, 800, 0, [T_L_COLLECTE], "La navette de recherche peut partir seule étudier les artefacts de la carte, et se replier vers la Cité quand on l'attaque", race: RACE_LEGAT),
-    // améliorations de la Cité (21 décembre 2026, legataires::upgrades)
-    t!("l_cite_canons", "Canons de la Cité renforcés", 3, 2000, 0, [T_L_PLANS2], "Dégâts des armes de la Cité +30 % (canons, antiaériens et tourelles des dalles)", race: RACE_LEGAT),
-    t!("l_cite_cadence", "Cadence des canons de la Cité", 4, 5000, 0, [T_L_CITE_CANONS], "Les armes de la Cité rechargent en 3/4 du temps : un tiers de tirs en plus", race: RACE_LEGAT),
-    t!("l_cite_portee", "Portée des canons de la Cité", 4, 5000, 0, [T_L_CITE_CANONS], "Portée des armes de la Cité +25 % : canons à 38 cases au lieu de 30, antiaériens à 42 au lieu de 34", race: RACE_LEGAT),
-    t!("l_cite_moteurs", "Moteurs de la Cité", 3, 2000, 0, [T_L_ACCUS], "La Cité vole 50 % plus vite", race: RACE_LEGAT),
-    t!("l_cite_blindage", "Blindage de la Cité", 3, 2000, 0, [T_L_PLANS2], "Points de vie de la Cité +25 %", race: RACE_LEGAT),
-    t!("l_cite_recharge", "Recharge de la bulle", 4, 5000, 0, [T_L_SURCHARGE], "Le poste Bouclier recharge la bulle de la Cité 50 % plus vite : 12 points par E au lieu de 8", race: RACE_LEGAT),
-    t!("l_cite_drones", "Soute à drones agrandie", 5, 12000, 0, [T_L_AIGUILLES], "La Cité range 8 drones de plus", race: RACE_LEGAT),
+    // plans des améliorations de la Cité : chacun débloque une évolution, construite ensuite sur la Cité depuis sa fiche
+    // (22 décembre 2026 ; ameliorations/table.rs, M_CITE_*). Elles n'ont aucun effet par elles-mêmes.
+    t!("l_cite_canons", "Plans des canons renforcés", 2, 800, 0, [T_L_COLLECTE], "Débloque « Canons renforcés », à construire sur la Cité : dégâts de ses armes +30 %", race: RACE_LEGAT),
+    t!("l_cite_cadence", "Plans de la cadence accélérée", 3, 2000, 0, [T_L_CITE_CANONS], "Débloque « Cadence accélérée », à construire sur la Cité : un tiers de tirs en plus", race: RACE_LEGAT),
+    t!("l_cite_portee", "Plans des canons à longue portée", 4, 5000, 0, [T_L_CITE_CADENCE], "Débloque « Canons à longue portée », à construire sur la Cité : portée de ses armes +25 %", race: RACE_LEGAT),
+    t!("l_cite_moteurs", "Plans des moteurs renforcés", 2, 800, 0, [T_L_COLLECTE], "Débloque « Moteurs renforcés », à construire sur la Cité : elle vole 50 % plus vite", race: RACE_LEGAT),
+    t!("l_cite_blindage", "Plans du blindage renforcé", 2, 800, 0, [T_L_COLLECTE], "Débloque « Blindage renforcé », à construire sur la Cité : points de vie +25 %", race: RACE_LEGAT),
+    t!("l_cite_recharge", "Plans de la bulle à recharge rapide", 3, 2000, 0, [T_L_ACCUS], "Débloque « Bulle à recharge rapide », à construire sur la Cité : sa bulle se recharge 50 % plus vite", race: RACE_LEGAT),
+    t!("l_cite_drones", "Plans de la soute à drones", 5, 5000, 0, [T_L_AIGUILLES], "Débloque « Soute à drones agrandie », à construire sur la Cité : 8 drones de plus", race: RACE_LEGAT),
 ];
 /// Chimères (palier 6, après Métamorphose et Mémoire du sang) : fusion d'organismes vétérans (voir chimere.rs).
 pub const T_S_CHIMERAS: u8 = 149;
@@ -1063,9 +1064,10 @@ pub const T_L_ABSORPTION: u8 = 173;
 pub const T_L_STASE: u8 = 174;
 pub const T_L_RAPPEL: u8 = 175;
 pub const T_L_EXPLORATION: u8 = 176;
-/// Armes de la Cité à longue portée (Portée des canons de la Cité, legataires::cite_weapon).
+/// Armes de la Cité à longue portée (amélioration « Canons à longue portée », legataires::cite_weapon).
 pub const W_CITE_CANON_LONG: u8 = 180;
 pub const W_CITE_AA_LONG: u8 = 181;
+/// Plans des améliorations de la Cité (ameliorations/table.rs, M_CITE_*).
 pub const T_L_CITE_CANONS: u8 = 177;
 pub const T_L_CITE_CADENCE: u8 = 178;
 pub const T_L_CITE_PORTEE: u8 = 179;

@@ -91,3 +91,16 @@ describe("croissance de la Cité", () => {
     expect([citeSlotBuilt([1, 2, 9, 7], "dalle3_q"), citeSlotBuilt([1, 2, 9, 7], "dalle4_f"), citeSlotBuilt([1, 2, 9, 7], "dalle4_q")]).toEqual([true, true, false]);
   });
 });
+
+describe("améliorations de la Cité sur son modèle", () => {
+  it("chacune montre ses pièces, et un palier garde celles des précédents", () => {
+    const names = buildModel(LEGAT_UNIT_MODELS.cite).pivots.map((p) => parseCond(p.name)).filter((c) => !!c);
+    const shown = (key: string) => new Set(names.filter((c) => c!.all.some((t) => t.on && t.keys.includes(key))).map((c) => c!.base));
+    for (const key of ["cite_armes1", "cite_armes2", "cite_armes3", "cite_moteurs", "cite_soute", "cite_bulle3", "cite_coque3"]) expect(shown(key).size, key).toBeGreaterThan(0);
+    for (const [low, high] of [["cite_armes1", "cite_armes2"], ["cite_armes2", "cite_armes3"], ["cite_bulle1", "cite_bulle2"], ["cite_bulle2", "cite_bulle3"], ["cite_coque1", "cite_coque2"], ["cite_coque2", "cite_coque3"]]) {
+      const top = shown(high);
+      expect([...shown(low)].every((b) => top.has(b)), `${high} garde ${low}`).toBe(true);
+      expect(top.size, `${high} ajoute des pièces`).toBeGreaterThan(shown(low).size);
+    }
+  });
+});

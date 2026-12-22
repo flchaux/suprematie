@@ -250,6 +250,35 @@ export function stageMod(mods: readonly { key: string }[], n: number): number {
   return mods.findIndex((m) => m.key === `cite_ext${n}`);
 }
 
+/** Prochaine amélioration d'un emplacement de la Cité, et ce qui manque pour la lancer (« » : rien, elle est prête). */
+export interface CiteStep { id: number; name: string; missing: string }
+
+/**
+ * Prochain palier de l'emplacement `slot` de la Cité, d'après les améliorations posées (`fitted`) et le chantier en cours
+ * (`job`, 0 : aucun) ; null quand tous les paliers sont posés. La masse et l'énergie ne bloquent pas : elles se paient
+ * au fil du chantier. `flying` : la Cité n'est pas posée, un chantier n'avancerait pas.
+ */
+export function citeStep(
+  mods: readonly { name: string; host: number; slot: number; base: number; tech: number }[],
+  techs: readonly { name: string }[],
+  hasTech: (t: number) => boolean,
+  host: number,
+  slot: number,
+  fitted: readonly number[],
+  job: number,
+  flying = false,
+): CiteStep | null {
+  const id = mods.findIndex((m, i) => i > 0 && m.host === host && m.slot === slot && m.base === (fitted[slot] ?? 0));
+  if (id < 0) return null;
+  const m = mods[id];
+  const missing =
+    job === id ? "en chantier" :
+    !hasTech(m.tech) ? `il manque la recherche « ${techs[m.tech].name} »` :
+    job > 0 ? "attend la fin du chantier en cours" :
+    flying ? "attend que la Cité soit posée" : "";
+  return { id, name: m.name, missing };
+}
+
 /** Raison pour laquelle une unité ne peut pas encore entrer en file faute de niveau : usine des Industriels, ou
  * dalles de hangars de la Cité pour les Anciens (le niveau des hangars est leur nombre de dalles). */
 export function levelLock(u: { flevel?: number; race: number }): string {

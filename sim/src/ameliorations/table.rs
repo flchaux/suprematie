@@ -41,7 +41,18 @@ pub const SHIELD_SLOTS: [(&str, &str, &str); 3] = [("emitter", "Émetteur", "mod
 
 /// Emplacements de la Cité des Anciens (ses évolutions, voir legataires.rs) : défense (bulle), capteurs (radar et
 /// vision), structure (blindage, réparation).
-pub const CITE_SLOTS: [(&str, &str, &str); 4] = [("defense", "Défense", "mod_shield"), ("sensors", "Capteurs", "mod_radar"), ("structure", "Structure", "mod_plate"), ("extensions", "Extensions", "mod_dalle")];
+///
+/// Puis les extensions (`SLOT_CITE_EXT`), et trois emplacements débloqués par la recherche : armes (trois paliers qui
+/// s'ajoutent), moteurs, soute à drones. Il en reste un de libre (huit au plus dans `mods`).
+pub const CITE_SLOTS: [(&str, &str, &str); 7] = [
+    ("defense", "Défense", "mod_shield"),
+    ("sensors", "Capteurs", "mod_radar"),
+    ("structure", "Structure", "mod_plate"),
+    ("extensions", "Extensions", "mod_dalle"),
+    ("arms", "Armes", "mod_gun"),
+    ("engines", "Moteurs", "mod_engine"),
+    ("drones", "Soute", "mod_hold"),
+];
 /// Emplacement des extensions de la Cité : ses six paliers sont les dalles ajoutées au bout des branches (voir
 /// legataires::stage).
 pub const SLOT_CITE_EXT: u8 = 3;
@@ -306,6 +317,14 @@ pub const M_CITE_EXT18: u8 = 186;
 // stades 19 à 36 : trois rangs de dalles sur six branches intermédiaires, entre les branches des stades 1 à 18
 pub const M_CITE_EXT19: u8 = 187;
 pub const M_CITE_EXT36: u8 = 204;
+// améliorations de la Cité débloquées par la recherche (22 décembre 2026) ; un palier garde les effets des précédents
+pub const M_CITE_ARMES1: u8 = 205;
+pub const M_CITE_ARMES2: u8 = 206;
+pub const M_CITE_ARMES3: u8 = 207;
+pub const M_CITE_MOTEURS: u8 = 208;
+pub const M_CITE_SOUTE: u8 = 209;
+pub const M_CITE_BULLE3: u8 = 210;
+pub const M_CITE_COQUE3: u8 = 211;
 
 /// Valeurs communes à toutes les améliorations (premier palier, sans recherche).
 const MD: ModDef = ModDef {
@@ -349,7 +368,7 @@ macro_rules! md {
 /// Les améliorations ; l'indice est sauvegardé : toute nouvelle amélioration va à la fin. (Un `static` : la table dépasse
 /// la taille au-delà de laquelle Clippy refuse un tableau `const`, copié à chaque usage.)
 #[rustfmt::skip]
-pub static MODS: [ModDef; 205] = [
+pub static MODS: [ModDef; 212] = [
     MD,
     // ----- Arche : armement (remplace le canon d'origine : 120 dégâts par seconde à 24 cases) -----
     md!(U_ARK, SLOT_ARM, "ark_w_siege", "Canon lourd", "mod_gun", T_T_ARMORY, 40, 20, [(STEEL, 24), (GEAR, 12), (AMMO, 6)], "Remplace le canon : 164 dégâts/s en zone, portée 42 cases, pas à moins de 5."),
@@ -580,4 +599,12 @@ pub static MODS: [ModDef; 205] = [
     md!(U_CITE, 3, "cite_ext34", "Dalle 34", "mod_dalle", T_L_PLANS4, 195, 0, [(MASSE, 810), (ENERGIE, 1620)], "Stade 34 : une dalle vide au 3e rang d'une branche intermédiaire, entre deux branches. Elle donne +1 500 PV, +250 de réserve de masse et 2 cases de lien. On y bâtit ensuite un bâtiment au choix.", 34, M_CITE_EXT19 + 14),
     md!(U_CITE, 3, "cite_ext35", "Dalle 35", "mod_dalle", T_L_PLANS4, 200, 0, [(MASSE, 830), (ENERGIE, 1660)], "Stade 35 : une dalle vide au 3e rang d'une branche intermédiaire, entre deux branches. Elle donne +1 500 PV, +250 de réserve de masse et 2 cases de lien. On y bâtit ensuite un bâtiment au choix.", 35, M_CITE_EXT19 + 15),
     md!(U_CITE, 3, "cite_ext36", "Dalle 36", "mod_dalle", T_L_PLANS4, 205, 0, [(MASSE, 850), (ENERGIE, 1700)], "Stade 36 : une dalle vide au 3e rang d'une branche intermédiaire, entre deux branches. Elle donne +1 500 PV, +250 de réserve de masse et 2 cases de lien. On y bâtit ensuite un bâtiment au choix.", 36, M_CITE_EXT19 + 16),
+    // ----- Cité des Anciens : améliorations débloquées par une recherche « Plans … » (effets dans legataires.rs) -----
+    md!(U_CITE, 4, "cite_armes1", "Canons renforcés", "mod_gun", T_L_CITE_CANONS, 40, 0, [(MASSE, 250), (ENERGIE, 500)], "Frettes sur les aiguilles : dégâts de toutes les armes de la Cité +30 %."),
+    md!(U_CITE, 4, "cite_armes2", "Cadence accélérée", "mod_fast", T_L_CITE_CADENCE, 50, 0, [(MASSE, 350), (ENERGIE, 700)], "Condensateurs au pied des aiguilles : un tiers de tirs en plus. Garde les dégâts +30 %.", 2, M_CITE_ARMES1),
+    md!(U_CITE, 4, "cite_armes3", "Canons à longue portée", "mod_rail", T_L_CITE_PORTEE, 60, 0, [(MASSE, 450), (ENERGIE, 900)], "Lentilles au sommet des aiguilles : canons à 38 cases au lieu de 30, antiaériens à 42 au lieu de 34. Garde les dégâts et la cadence.", 3, M_CITE_ARMES2),
+    md!(U_CITE, 5, "cite_moteurs", "Moteurs renforcés", "mod_engine", T_L_CITE_MOTEURS, 45, 0, [(MASSE, 300), (ENERGIE, 600)], "Six propulseurs sous le cœur : la Cité vole 50 % plus vite."),
+    md!(U_CITE, 6, "cite_soute", "Soute à drones agrandie", "mod_hold", T_L_CITE_DRONES, 45, 0, [(MASSE, 300), (ENERGIE, 600)], "Six casiers sous le cœur : la Cité range 8 drones de plus."),
+    md!(U_CITE, 0, "cite_bulle3", "Bulle à recharge rapide", "mod_cells", T_L_CITE_RECHARGE, 60, 0, [(MASSE, 400), (ENERGIE, 900)], "Accumulateurs au pied des émetteurs : 12 points de bulle par énergie au lieu de 8. Garde la bulle de 16 cases et 9 000 points."; shield: (16, 9000), rank: 3, base: M_CITE_BULLE2),
+    md!(U_CITE, 2, "cite_coque3", "Blindage renforcé", "mod_reactive", T_L_CITE_BLINDAGE, 60, 0, [(MASSE, 500), (ENERGIE, 700)], "Double rang de plaques : points de vie +25 %. Garde les dégâts subis −25 % et la réparation."; armor: 25, regen: 3, rank: 3, base: M_CITE_COQUE2),
 ];
