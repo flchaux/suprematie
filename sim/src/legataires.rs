@@ -35,6 +35,7 @@ pub mod bulle;
 pub mod collecte;
 pub mod croissance;
 pub mod debit;
+pub mod disrupteur;
 pub mod energie;
 pub mod flotte;
 pub mod lien;

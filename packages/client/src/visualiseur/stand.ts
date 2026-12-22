@@ -177,7 +177,8 @@ export class Stand {
     const reached = this.guns.filter((g) => inReach(g.w, this.dist));
     const air = reached.length > 0 && reached.every((g) => airOnly(g.w));
     this.h1 = air ? this.airH : 0;
-    const r = Math.max(0.5, ...reached.map((g) => g.w.aoe / TILE));
+    // (l'onde du disrupteur se centre sur le tireur, pas sur la cible)
+    const r = Math.max(0.5, ...reached.map((g) => (g.w.onde ? 0 : g.w.aoe / TILE)));
     this.target.position.set(0, 0, this.dist);
     this.ring.scale.set(r, 1, r);
     const y = air ? this.h1 / TILE + AIR_MID + 1 : 1;
@@ -254,6 +255,10 @@ export class Stand {
       g.wait += Math.max(1, spinCooldown(g.w, g.spin)) / TPS;
       if (g.w.proj === P_BITE) {
         this.fx.bite(tx / TILE, this.ground + 0.4, ty / TILE, 1);
+      } else if (g.w.onde) {
+        // onde du disrupteur des Anciens : elle part du tireur, sans projectile (legataires/disrupteur.rs)
+        this.fx.disrupt(x / TILE, y / TILE, g.w.aoe / TILE);
+        this.onHit(g.w.aoe / TILE, 0, g.w.dmg);
       } else if (this.shots.length < MAX_SHOTS - 16) {
         const fired = fireWeapon(g.w, g.wi, x, y, tx, ty, this.h1, Math.random, this.shooter, g.gun);
         if (g.hp) for (const s of fired) s.hp = g.hp;

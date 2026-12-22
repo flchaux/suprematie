@@ -136,6 +136,11 @@ pub fn weapons_of(w: &World, s: usize) -> ([u8; MAX_GUNS], usize) {
         v[g..g + a].fill(crate::legataires::cite_weapon(w, p, def.weapons[1]));
         n = g + a;
     }
+    // bouclier mobile des Anciens : l'onde du disrupteur, avec la recherche Disrupteur (legataires/disrupteur.rs)
+    if n < MAX_GUNS && crate::legataires::disrupteur::armed(w, s) {
+        v[n] = W_L_DISRUPT;
+        n += 1;
+    }
     let mods = w.units.cold[s].mods;
     if mods != 0 {
         let kind = w.units.kind[s];

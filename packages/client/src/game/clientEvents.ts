@@ -148,6 +148,8 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         if (w) sfx.fire(weaponSounds(gc.data!)[a], near(c / TILE, d / TILE), pan(c / TILE, d / TILE));
         // morsure (proj 12) : pas de projectile, un éclat au point mordu ; griffes qui balaient une zone (Béhémoth) :
         // le sol est fauché sur tout le rayon du coup
+        // onde du disrupteur des Anciens : elle part du tireur (legataires/disrupteur.rs)
+        if (w?.onde) fx?.disrupt(c / TILE, d / TILE, w.aoe / TILE);
         if (w?.proj === PROJ_BITE) {
           const x = c / TILE;
           const z = d / TILE;
