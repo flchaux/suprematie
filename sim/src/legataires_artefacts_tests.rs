@@ -142,7 +142,7 @@ fn a_shuttle_studies_an_artefact_on_order_and_the_research_gets_its_advance() {
     let j = w.cites[k].arts.iter().position(|a| a.b == rf).unwrap();
     let id = shuttle_near(&mut w, 0, b, 15);
     let nav = slot_of(id as u32);
-    let core0 = core_e(&w, 0);
+    let core0 = core_ce(&w, 0);
     order(&mut w, 0, O_L_STUDY, &[0, rf as i32, 1, id]);
     assert!(matches!(w.units.cold[nav].orders.first(), Some(&Order::Study { .. })));
     // elle s'approche, puis étudie en projetant son faisceau
@@ -159,7 +159,7 @@ fn a_shuttle_studies_an_artefact_on_order_and_the_research_gets_its_advance() {
     assert_eq!(w.cites[k].relics, 1);
     assert!(w.players[0].has_tech(T_L_COLLECTE), "l'avance paie la recherche en cours");
     steps(&mut w, 21);
-    assert!(core_e(&w, 0) > core0, "le cœur produit plus");
+    assert!(core_ce(&w, 0) > core0, "le cœur produit plus");
     assert!(w.units.cold[nav].orders.is_empty(), "l'ordre est fini");
     // un artefact déjà étudié ne s'étudie plus
     order(&mut w, 0, O_L_STUDY, &[0, rf as i32, 1, id]);

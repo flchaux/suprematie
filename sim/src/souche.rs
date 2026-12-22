@@ -49,6 +49,10 @@ pub const ADN_PERIOD: u32 = 40;
 /// sève par ADN que la Matrice qui en manque).
 pub const GANGLION_SEVE: i32 = 5;
 pub const GANGLION_SECS: u32 = 2;
+/// Racine saline : sels tirés pour une unité de son gisement (docs/spec/races.md, « Épuisement des racines salines »).
+pub const TAPROOT_DRAW: u32 = 2;
+/// Racine saline : entretien, une sève de son réseau toutes les TAPROOT_UPKEEP_SECS secondes (0,25 sève par seconde).
+pub const TAPROOT_UPKEEP_SECS: u32 = 4;
 
 #[inline]
 pub fn is_souche(w: &World, p: u8) -> bool {
@@ -571,6 +575,8 @@ pub fn organ_rate(w: &World, b: usize) -> (i32, i32) {
     }
     if !crate::soil::eats(bb.kind) {
         let m = if bb.complete() { crate::aide::mult_now(w, b) as i32 } else { 1000 };
+        // racine saline : rien sans entretien payé ; son gisement (vide : rien ; puits : son débit)
+        let m = if bb.kind == B_TAPROOT && bb.complete() { if bb.stalled { 0 } else { m * taproot_pm(w, b) as i32 / 1000 } } else { m };
         return (s * m / 1000, l * m / 1000);
     }
     // rendement tenu par soil::graze
@@ -618,22 +624,80 @@ fn rate_of(w: &World, owner: u8, kind: u16, item: u8, pur: i32) -> (i32, i32) {
     }
 }
 
-/// Racine-puits (toutes les ORGAN_PERIOD ticks, une seconde) : les sels de son gisement, aide des semeurs comprise ;
-/// le reste en cent-millièmes dans `progress`, comme une frondaison.
+/// Gisement sous la racine saline `b` (indice de `map.spots`) ; NONE s'il n'y en a pas.
+pub fn taproot_spot(w: &World, b: usize) -> u32 {
+    let bb = &w.buildings[b];
+    let (bw, bh) = bb.size();
+    crate::puits::spot_under(&w.map, bb.x, bb.y, bw, bh)
+}
+
+/// Débit (‰) de la racine saline `b` selon son gisement : 0 s'il est vide (minerai, cristal), le débit du puits
+/// (hydrocarbure, qui faiblit à mesure qu'il se vide) ; 1 000 ailleurs.
+pub fn taproot_pm(w: &World, b: usize) -> u32 {
+    let i = taproot_spot(w, b);
+    if i == NONE {
+        1000
+    } else if crate::gisements::is_ore(&w.map, i) {
+        if crate::gisements::left(w, i, w.buildings[b].owner) == 0 {
+            0
+        } else {
+            1000
+        }
+    } else if crate::puits::is_well(&w.map, i) {
+        crate::puits::rate(w, i)
+    } else {
+        1000
+    }
+}
+
+/// Racine saline (toutes les ORGAN_PERIOD ticks, une seconde) : les sels de son gisement, aide des semeurs comprise ;
+/// le reste en cent-millièmes dans `progress`, comme une frondaison. Elle entame son gisement (une unité pour
+/// TAPROOT_DRAW sels, le compte dans `charge`) et paie son entretien en sève (une toutes les TAPROOT_UPKEEP_SECS
+/// secondes, sauf à sec) ; sans entretien payé (`stalled`), ou réserve de sels de son réseau pleine, elle ne tire rien.
 fn tick_taproot(w: &mut World, b: usize) {
     // racine-puits d'une partie plus ancienne, qui mangeait l'herbe : ni rendement ni épuisement
     let bb = &mut w.buildings[b];
-    if bb.timer != 0 || bb.stalled {
+    if bb.timer != 0 {
         bb.timer = 0;
         bb.stalled = false;
+        bb.charge = 0;
     }
-    if w.buildings[b].net == 0 {
+    let (net, owner) = (bb.net, bb.owner);
+    if net == 0 {
+        w.buildings[b].working = false;
+        return;
+    }
+    // à sec (gisement vide) : ni sels ni entretien
+    let pm = taproot_pm(w, b) as u64;
+    if pm == 0 {
+        w.buildings[b].working = false;
+        w.buildings[b].stalled = false;
+        return;
+    }
+    if (w.tick / ORGAN_PERIOD).is_multiple_of(TAPROOT_UPKEEP_SECS) {
+        let paid = take_all(w, owner, net, &[(SEVE, 1)]);
+        w.buildings[b].stalled = !paid;
+    }
+    let full = w.nets.get(net as usize).is_some_and(|n| !n.unlimited && n.sels >= n.store);
+    if w.buildings[b].stalled || full {
         w.buildings[b].working = false;
         return;
     }
     let aid = crate::aide::mult(w, b) as u64;
     let l = full_rate(w, b).1.max(0) as u64;
-    crate::soil::add_yield(w, b, l * 1000 * aid / 1000, true);
+    let n = crate::soil::add_yield(w, b, l * aid * pm / 1000, true);
+    if n > 0 {
+        let c = w.buildings[b].charge + n as u32;
+        w.buildings[b].charge = c % TAPROOT_DRAW;
+        let i = taproot_spot(w, b);
+        for _ in 0..c / TAPROOT_DRAW {
+            if crate::gisements::is_ore(&w.map, i) {
+                crate::gisements::draw(w, i, owner);
+            } else if crate::puits::is_well(&w.map, i) {
+                crate::puits::draw(w, i, owner);
+            }
+        }
+    }
 }
 
 /// Organe terminé (toutes les ORGAN_PERIOD ticks) : production dans son réseau, régénération.

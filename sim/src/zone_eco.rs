@@ -237,6 +237,9 @@ fn machine_rates(w: &World, b: usize, prod: &mut [u64; N], cons: &mut [u64; N]) 
                 prod[EAU as usize] += crate::eau::well_rate(w, b) as u64 * crate::aide::mult_now(w, b) as u64 / 1000 * 60;
             } else if bb.kind == B_LEAVES {
                 cons[EAU as usize] += (crate::eau::LEAF_WATER * crate::eau::leaf_pct(bb) / 100) as u64 * 60;
+            } else if bb.kind == B_TAPROOT && crate::souche::taproot_pm(w, b) > 0 {
+                // racine saline : son entretien, une sève toutes les TAPROOT_UPKEEP_SECS secondes (tick_taproot)
+                cons[SEVE as usize] += 100 * 60 / crate::souche::TAPROOT_UPKEEP_SECS as u64;
             } else if bb.kind == B_GANGLION {
                 // ganglion : de la sève de son réseau, un ADN toutes les GANGLION_SECS secondes (tick_ganglion)
                 cons[SEVE as usize] += crate::souche::GANGLION_SEVE as u64 * 100 * 60;

@@ -57,7 +57,7 @@ use crate::world::*;
 /// Emprise de la Cité posée : BASE × BASE cases, centrée sur elle.
 pub const BASE: i32 = 6;
 /// Énergie produite par le cœur de la Cité (par seconde), et par chaque EPPZ capturé.
-pub const CORE_E: i32 = 20;
+pub const CORE_E: i32 = 12;
 pub const EPPZ_E: i32 = 40;
 /// Plafonds du compte.
 pub const CAP_MASSE: i32 = 1000;
@@ -69,14 +69,15 @@ pub const START_COLLECTORS: usize = 3;
 /// Portée du transfert des collecteurs vers la Cité posée (cases) : au-delà, rien n'arrive.
 pub const BEAM_RANGE: i32 = 60;
 /// Débits de collecte, en millièmes d'unité par tick (20 ticks par seconde), avant la pureté : 0,5 M/s sur le minerai,
-/// 8 E/s sur l'hydrocarbure, 12 E/s sur un geyser, 20 E/s sur le cristal.
+/// 4 E/s sur l'hydrocarbure, 6 E/s sur un geyser, 10 E/s sur le cristal (deux fois moins d'énergie depuis le 22
+/// décembre 2026 : le gisement s'épuise au même rythme qu'avant).
 const ORE_RATE: u32 = 25;
-const HYDRO_RATE: u32 = 400;
-const GEYSER_RATE: u32 = 600;
-const CRYSTAL_RATE: u32 = 1000;
+const HYDRO_RATE: u32 = 200;
+const GEYSER_RATE: u32 = 300;
+const CRYSTAL_RATE: u32 = 500;
 /// Énergie tirée d'un puits d'hydrocarbure ou d'un gisement de cristal pour une unité de sa réserve.
-const HYDRO_PER_DRAW: u32 = 12;
-const CRYSTAL_PER_DRAW: u32 = 40;
+const HYDRO_PER_DRAW: u32 = 6;
+const CRYSTAL_PER_DRAW: u32 = 20;
 /// Soute du collecteur (recyclage des épaves, sauvegardes d'avant le transfert direct) vidée vers la Cité à portée :
 /// unités par tick.
 const BEAM_FLOW: u16 = 2;
@@ -92,7 +93,7 @@ pub const CANONS_PCT: i32 = 130;
 pub const CADENCE_PCT: u16 = 75;
 pub const MOTEURS_PCT: i32 = 150;
 pub const BLINDAGE: i32 = 250;
-pub const RECHARGE_PER_E: i32 = 12;
+pub const RECHARGE_PER_E: i32 = 3;
 pub const SOUTE_DRONES: i32 = 8;
 
 /// Arme d'une Cité de mods `mods` : canon (179) et antiaérien (34) à longue portée avec Canons à longue portée.
@@ -359,17 +360,23 @@ pub fn hangar_pct(w: &World, p: u8) -> u32 {
 }
 
 /// Production du cœur en plus par artefact trouvé (%), et avec le Réacteur II.
-pub const ARTEFACT_PCT: i32 = 5;
-pub const REACTEUR_PCT: i32 = 50;
+pub const ARTEFACT_PCT: i32 = 3;
+pub const REACTEUR_PCT: i32 = 30;
 
 /// Énergie produite par seconde par le cœur de la Cité du joueur `p` : le cœur, les laboratoires et les réacteurs bâtis
-/// sur ses dalles (plus 50 % avec le Réacteur II, 5 % par artefact trouvé), et les EPPZ capturés.
+/// sur ses dalles (plus 30 % avec le Réacteur II, 3 % par artefact trouvé), et les EPPZ capturés.
 pub fn core_e(w: &World, p: u8) -> i32 {
+    core_ce(w, p) / 100
+}
+
+/// Revenu du cœur en centièmes d'E par seconde (les pourcentages comptent même sur un petit cœur ; `core_e` en E
+/// entières pour l'affichage).
+pub fn core_ce(w: &World, p: u8) -> i32 {
     let pl = &w.players[p as usize];
     let relics = lien::cite(w, p).and_then(|s| cite_of(w, s)).map_or(0, |i| w.cites[i].relics as i32);
     let pct = 100 + if pl.has_tech(T_L_REACTEUR) { REACTEUR_PCT } else { 0 } + ARTEFACT_PCT * relics;
     let dalles = SAVOIR_E * batiments::of_player(w, p).2 + batiments::REACTEUR_E * batiments::n_player(w, p, batiments::REACTEUR);
-    (CORE_E + dalles) * pct / 100 + EPPZ_E * pl.eppz as i32
+    (CORE_E + dalles) * pct + 100 * EPPZ_E * pl.eppz as i32
 }
 
 /// Débit `r` d'un collecteur du joueur `p`, avec ses bonus : Collecte fine +25 %, puis +SILO_PCT % par silo de la Cité.
@@ -525,7 +532,13 @@ fn rate(w: &World, i: usize, owner: u8) -> u32 {
 }
 
 /// Énergie (ou masse) tirée pour une unité de la réserve du gisement de type `kind` (0 : il ne s'épuise pas).
-fn per_draw(kind: u8) -> u32 {
+/// Débit d'un collecteur sur le gisement `i` (millièmes d'unité par tick ; tests).
+#[cfg(test)]
+pub(crate) fn spot_rate(w: &World, i: usize, owner: u8) -> u32 {
+    rate(w, i, owner)
+}
+
+pub(crate) fn per_draw(kind: u8) -> u32 {
     match kind {
         IRON_ORE | COPPER_ORE | SILICON => 1,
         HYDROCARBON => HYDRO_PER_DRAW,
@@ -697,8 +710,9 @@ pub fn update(w: &mut World) {
         let p = w.units.owner[s];
         // (immergée, le cœur ne produit plus : la réserve se vide, la Cité doit remonter)
         if w.tick.is_multiple_of(20) && !pouvoirs::submerged(w, s) {
-            let e = core_e(w, p);
-            credit(w, p, ENERGIE, e);
+            // (centièmes : le reste passe d'une seconde à l'autre, sans état)
+            let (c, t) = (core_ce(w, p) as i64, (w.tick / 20) as i64);
+            credit(w, p, ENERGIE, ((c * (t + 1)) / 100 - (c * t) / 100) as i32);
         }
         flight(w, k, s);
         pouvoirs::tick(w, k, s);
@@ -754,7 +768,7 @@ pub fn hash_into(w: &World, h: &mut crate::ser::Hasher) {
 
 /// Fiche de la Cité pour l'interface (JSON) : compte, plafonds, revenu du cœur, état, phase de vol (PH_…) et ticks
 /// qu'il lui reste, coût du vol par seconde, dalles d'extension ; débit, curseurs (‰), mode, énergie reçue et demandée
-/// par poste la seconde passée, avance de recherche, artefacts trouvés, rayon du lien, laboratoires.
+/// par poste la seconde passée, avance de recherche, artefacts trouvés, rayon du lien, laboratoires ; entretien.
 pub fn info(w: &World, s: usize) -> String {
     let p = w.units.owner[s];
     let pl = &w.players[p as usize];
@@ -763,7 +777,7 @@ pub fn info(w: &World, s: usize) -> String {
     let list = |v: &[i32]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",");
     let cur = energie::cursors(&c).map(|x| x as i32);
     format!(
-        "{{\"masse\":{},\"energie\":{},\"capMasse\":{},\"capEnergie\":{},\"core\":{},\"landed\":{},\"phase\":{},\"left\":{},\"flyE\":{},\"stage\":{},\"debit\":{},\"cursors\":[{}],\"mode\":{},\"got\":[{}],\"dem\":[{}],\"bank\":{},\"relics\":{},\"lien\":{},\"labs\":{},\"grow\":{},\"stages\":{},\"surgeCd\":{},\"surgeLeft\":{},\"veil\":{},\"drones\":{},\"droneCap\":{},\"droneWork\":{},\"droneRate\":{},\"droneHold\":{},\"dronePause\":{},\"droneUse\":{},\"droneBlock\":{},\"droneFlying\":{},\"droneAboard\":{},\"droneShips\":{},\"forges\":{},\"water\":{},\"revealed\":{},\"satCd\":{},\"satLeft\":{},\"strikeCd\":{},\"slots\":[{}],\"jobSlot\":{},\"jobKind\":{},\"jobWork\":{},\"jobTicks\":{},\"dock\":{},\"slotHp\":[{}],\"slotMax\":{},\"slotCover\":[{}],\"bubbleLevel\":{},\"bubbleR\":{},\"bubbleHp\":{},\"bubbleMax\":{}}}",
+        "{{\"masse\":{},\"energie\":{},\"capMasse\":{},\"capEnergie\":{},\"core\":{},\"landed\":{},\"phase\":{},\"left\":{},\"flyE\":{},\"stage\":{},\"debit\":{},\"cursors\":[{}],\"mode\":{},\"got\":[{}],\"dem\":[{}],\"bank\":{},\"relics\":{},\"lien\":{},\"labs\":{},\"grow\":{},\"stages\":{},\"surgeCd\":{},\"surgeLeft\":{},\"veil\":{},\"drones\":{},\"droneCap\":{},\"droneWork\":{},\"droneRate\":{},\"droneHold\":{},\"dronePause\":{},\"droneUse\":{},\"droneBlock\":{},\"droneFlying\":{},\"droneAboard\":{},\"droneShips\":{},\"forges\":{},\"water\":{},\"revealed\":{},\"satCd\":{},\"satLeft\":{},\"strikeCd\":{},\"slots\":[{}],\"jobSlot\":{},\"jobKind\":{},\"jobWork\":{},\"jobTicks\":{},\"dock\":{},\"slotHp\":[{}],\"slotMax\":{},\"slotCover\":[{}],\"bubbleLevel\":{},\"bubbleR\":{},\"bubbleHp\":{},\"bubbleMax\":{},\"upkeep\":{},\"bubbleUpkeep\":{}}}",
         pl.purse[MASSE as usize],
         pl.purse[ENERGIE as usize],
         cap(w, p, MASSE),
@@ -820,7 +834,10 @@ pub fn info(w: &World, s: usize) -> String {
         crate::ameliorations::unit_shield(w, s).0,
         // points de la bulle (0 percée) et maximum
         if w.units.cold[s].shield_down > 0 { 0 } else { w.units.cold[s].shield },
-        crate::ameliorations::unit_shield(w, s).1
+        crate::ameliorations::unit_shield(w, s).1,
+        // entretien de la flotte et des dalles (millièmes d'E par seconde), entretien de la bulle (E par seconde)
+        energie::upkeep_pm(w, p),
+        energie::bubble_upkeep(w, s)
     )
 }
 
