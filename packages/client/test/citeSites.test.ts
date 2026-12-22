@@ -10,7 +10,7 @@ describe("chantier sur une dalle de la Cité", () => {
     const bars: THREE.Matrix4[] = [];
     const sites: THREE.Quaternion[] = [];
     const e = {
-      modViews: new Map([[7, { mods: [], job: 0, site: { slot: 0, kind: 4, done: 0.4 } }]]),
+      modViews: new Map([[7, { mods: [], job: 0, sites: [{ slot: 0, kind: 4, done: 0.4 }] }]]),
       sites: { drawModel: (...a: unknown[]) => sites.push((a[7] as THREE.Quaternion).clone()) },
       siteBars: { setMatrixAt: (_: number, m: THREE.Matrix4) => bars.push(m.clone()), setColorAt: () => {} },
       pxWorld: 0.02,

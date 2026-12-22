@@ -75,11 +75,9 @@ export interface CiteInfo {
   strikeCd: number;
   /** bâtiment de chaque dalle poussée, dans l'ordre des stades (0 vide, 1 hangars, 2 défense, 3 savoir) */
   slots: number[];
-  /** chantier de bâtiment : dalle (de 0 ; -1 : aucun), bâtiment, ticks faits et ticks en tout */
-  jobSlot: number;
-  jobKind: number;
-  jobWork: number;
-  jobTicks: number;
+  /** chantiers de bâtiment, dans l'ordre de lancement (plusieurs à la fois) : [dalle (de 0), bâtiment, ticks faits,
+   * ticks en tout] */
+  jobs: [number, number, number, number][];
   /** aire de pose de la Cité posée (référence de bâtiment), -1 en vol : la fiche de la Cité commande sa file */
   dock: number;
   /** points de vie du bâtiment de chaque dalle (-1 : aucun) et leur maximum (sim legataires/batiments.rs) ; dalles
@@ -155,11 +153,13 @@ export function slotHealth(ct: CiteInfo, i: number): { hp: number; max: number; 
   return { hp, max, bubble };
 }
 
-/** Bâtiments d'une dalle (sim/src/legataires/batiments.rs : `COSTS`, `SECS`), par numéro (1 à 3). */
+/** Bâtiments d'une dalle (sim/src/legataires/batiments.rs : `COSTS`, `SECS`), par numéro (1 à 10). */
 export interface SlotKind {
   kind: number;
   name: string;
   icon: string;
+  /** clé de son icône (sprites « buildings ») */
+  sprite: string;
   cost: [number, number][];
   secs: number;
   desc: string;
@@ -170,25 +170,26 @@ export interface SlotKind {
 }
 /** Bâtiments de dalle, dans l'ordre de leurs numéros (sim/src/legataires/batiments.rs : COSTS, SECS, TECH, MAX). */
 export const SLOT_KINDS: readonly SlotKind[] = [
-  { kind: 1, name: "Hangars", icon: "factory", cost: [[MASSE, 120], [ENERGIE, 240]], secs: 20, desc: "Les hangars fabriquent 25 % plus vite. Les unités lourdes demandent un nombre de dalles de hangars." },
-  { kind: 2, name: "Tourelle", icon: "defense", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Une tourelle qui vise et tire seule depuis sa dalle, au sol et en l'air. La bulle gagne 1 500 points." },
-  { kind: 3, name: "Laboratoire", icon: "research", cost: [[MASSE, 120], [ENERGIE, 360]], secs: 25, desc: "Un laboratoire de plus. Le cœur produit 5 énergie par seconde de plus, et la réserve d'énergie gagne 1 000." },
-  { kind: 4, name: "Réacteur", icon: "energy", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Le cœur produit 8 énergie par seconde de plus. Il n'ajoute pas de laboratoire." },
-  { kind: 5, name: "Silo de masse", icon: "ore", cost: [[MASSE, 100], [ENERGIE, 200]], secs: 20, desc: "La réserve de masse gagne 750, et les collecteurs ramassent 10 % plus vite." },
-  { kind: 6, name: "Batterie antiaérienne", icon: "target", cost: [[MASSE, 180], [ENERGIE, 300]], secs: 25, desc: "Deux antiaériens qui visent et tirent seuls depuis leur dalle." },
-  { kind: 7, name: "Forge à drones", icon: "factory", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Les drones se fabriquent plus vite, et le stock gagne 6 drones. Trois forges au plus.", tech: "l_aiguilles", max: 3 },
-  { kind: 8, name: "Anneaux", icon: "teleport", cost: [[MASSE, 120], [ENERGIE, 300]], secs: 25, desc: "Les plateformes d'anneaux se relient à la Cité à toute distance, et se rechargent deux fois plus vite. Une seule.", tech: "l_anneaux", max: 1 },
-  { kind: 9, name: "Dock amiral", icon: "flag", cost: [[MASSE, 400], [ENERGIE, 800]], secs: 60, desc: "Les hangars peuvent fabriquer le vaisseau amiral. Un seul.", tech: "l_amiral", max: 1 },
+  { kind: 1, name: "Hangars", icon: "factory", sprite: "l_dalle_hangars", cost: [[MASSE, 120], [ENERGIE, 240]], secs: 20, desc: "Les hangars fabriquent 25 % plus vite. Les unités lourdes demandent un nombre de dalles de hangars." },
+  { kind: 2, name: "Tourelle", icon: "defense", sprite: "l_dalle_tourelle", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Une tourelle qui vise et tire seule depuis sa dalle, au sol et en l'air. La bulle gagne 1 500 points." },
+  { kind: 3, name: "Laboratoire", icon: "research", sprite: "l_dalle_labo", cost: [[MASSE, 120], [ENERGIE, 360]], secs: 25, desc: "Un laboratoire de plus. Le cœur produit 5 énergie par seconde de plus, et la réserve d'énergie gagne 1 000." },
+  { kind: 4, name: "Réacteur", icon: "energy", sprite: "l_dalle_reacteur", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Le cœur produit 8 énergie par seconde de plus. Il n'ajoute pas de laboratoire." },
+  { kind: 5, name: "Silo de masse", icon: "ore", sprite: "l_dalle_silo", cost: [[MASSE, 100], [ENERGIE, 200]], secs: 20, desc: "La réserve de masse gagne 750, et les collecteurs ramassent 10 % plus vite." },
+  { kind: 6, name: "Batterie antiaérienne", icon: "target", sprite: "l_dalle_antiair", cost: [[MASSE, 180], [ENERGIE, 300]], secs: 25, desc: "Deux antiaériens qui visent et tirent seuls depuis leur dalle." },
+  { kind: 7, name: "Forge à drones", icon: "factory", sprite: "l_forge", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Les drones se fabriquent plus vite, et le stock gagne 6 drones. Trois forges au plus.", tech: "l_aiguilles", max: 3 },
+  { kind: 8, name: "Anneaux", icon: "teleport", sprite: "l_anneaux", cost: [[MASSE, 120], [ENERGIE, 300]], secs: 25, desc: "Les plateformes d'anneaux se relient à la Cité à toute distance, et se rechargent deux fois plus vite. Une seule.", tech: "l_anneaux", max: 1 },
+  { kind: 9, name: "Dock amiral", icon: "flag", sprite: "l_dalle_dock", cost: [[MASSE, 400], [ENERGIE, 800]], secs: 60, desc: "Les hangars peuvent fabriquer le vaisseau amiral. Un seul.", tech: "l_amiral", max: 1 },
+  { kind: 10, name: "Canon à longue portée", icon: "target", sprite: "l_dalle_canon", cost: [[MASSE, 250], [ENERGIE, 500]], secs: 40, desc: "Un canon lourd sur la dalle : il tire au sol de 12 à 55 cases, posé comme en vol, payé par le poste « Armes ». Deux au plus.", tech: "l_canon_long", max: 2 },
 ];
 
 /**
  * Raison pour laquelle le bâtiment `k` ne peut pas être choisi sur une dalle de la Cité `ct` (null : il peut l'être) :
  * recherche manquante (`has` dit si une clé de recherche est faite) ou nombre permis atteint, chantier compris.
  */
-export function slotLock(ct: Pick<CiteInfo, "slots" | "jobSlot" | "jobKind">, k: SlotKind, has: (key: string) => boolean): string | null {
+export function slotLock(ct: Pick<CiteInfo, "slots" | "jobs">, k: SlotKind, has: (key: string) => boolean): string | null {
   if (k.tech && !has(k.tech)) return "recherche manquante";
   if (k.max) {
-    const n = ct.slots.filter((v) => v === k.kind).length + (ct.jobSlot >= 0 && ct.jobKind === k.kind ? 1 : 0);
+    const n = ct.slots.filter((v) => v === k.kind).length + ct.jobs.filter((j) => j[1] === k.kind).length;
     if (n >= k.max) return k.max === 1 ? "déjà bâti" : `${k.max} au plus`;
   }
   return null;
@@ -197,9 +198,10 @@ export function slotLock(ct: Pick<CiteInfo, "slots" | "jobSlot" | "jobKind">, k:
 export const RAZE_SHARE = 0.5;
 
 /** État d'une dalle `i` (de 0) : vide, en chantier (bâtiment et part faite, de 0 à 1) ou bâtie. */
-export type SlotState = { state: "vide" } | { state: "chantier"; kind: number; done: number } | { state: "bati"; kind: number };
-export function slotState(ct: Pick<CiteInfo, "slots" | "jobSlot" | "jobKind" | "jobWork" | "jobTicks">, i: number): SlotState {
-  if (ct.jobSlot === i) return { state: "chantier", kind: ct.jobKind, done: ct.jobTicks > 0 ? Math.min(1, ct.jobWork / ct.jobTicks) : 0 };
+export type SlotState = { state: "vide" } | { state: "chantier"; kind: number; done: number; left: number } | { state: "bati"; kind: number };
+export function slotState(ct: Pick<CiteInfo, "slots" | "jobs">, i: number): SlotState {
+  const j = ct.jobs.find((v) => v[0] === i);
+  if (j) return { state: "chantier", kind: j[1], done: j[3] > 0 ? Math.min(1, j[2] / j[3]) : 0, left: Math.ceil(Math.max(0, j[3] - j[2]) / 20) };
   const k = ct.slots[i] ?? 0;
   return k > 0 ? { state: "bati", kind: k } : { state: "vide" };
 }
@@ -352,7 +354,8 @@ export function levelLock(u: { flevel?: number; race: number }): string {
  * montrer, ou null si elle peut entrer en file. Niveau d'usine ou dalles de hangars, et dock amiral pour le vaisseau
  * amiral (sim legataires::queue_locked).
  */
-export function queueLock(u: { flevel?: number; race: number; key: string }, info: { level?: number; legat?: { dockAmiral?: boolean } } | null): string | null {
+export function queueLock(u: { flevel?: number; race: number; key: string }, info: { level?: number; legat?: { dockAmiral?: boolean }; outpost?: { ups: number } } | null): string | null {
+  if (info?.outpost) return u.key !== "l_collector" ? "Un avant-poste ne fabrique que des collecteurs" : outpostHas(info.outpost, UP_HANGAR) ? null : "Amélioration requise : Hangar à collecteurs";
   if ((u.flevel ?? 0) > (info?.level ?? 0)) return levelLock(u);
   if (u.key === "l_amiral" && info?.legat && !info.legat.dockAmiral) return "Dock amiral requis : bâtissez-le sur une dalle de la Cité";
   return null;
@@ -391,6 +394,8 @@ export function recallList(units: readonly { key: string; race: number; layer: n
 export const RELAI_E = 2;
 /** Durée du chantier d'un relai, en secondes (sim legataires/relai.rs, RELAI_SECS). */
 export const RELAI_SECS = 20;
+/** Chantier d'une tourelle de garde, en secondes (sim legataires/garde.rs, GARDE_SECS). */
+export const GARDE_SECS = 20;
 /** Énergie qu'un laboratoire peut verser à la recherche par seconde (sim legataires/recherche.rs, LAB_E). */
 export const LAB_E = 10;
 
@@ -445,4 +450,51 @@ export function flowCost(cost: readonly (readonly [number, number])[], secs: num
 /** Durée réelle d'une unité des hangars : la durée de base, plus vite de 25 % par dalle de hangars (sim hangar_pct). */
 export function hangarSecs(build: number, hangars: number): number {
   return (build * 100) / (100 + 25 * hangars);
+}
+
+/** Fiche d'un avant-poste (sim legataires/avant_postes.rs, `info`) : son compte, ses drones, ses améliorations. */
+export interface OutpostInfo {
+  masse: number;
+  energie: number;
+  capMasse: number;
+  capEnergie: number;
+  /** énergie produite par son cœur, par seconde */
+  core: number;
+  drones: number;
+  droneCap: number;
+  droneWork: number;
+  droneRate: number;
+  /** améliorations faites (bit `1 << (numéro − 1)`) */
+  ups: number;
+  /** amélioration en chantier (0 : aucune), ticks faits et ticks en tout */
+  job: number;
+  work: number;
+  jobTicks: number;
+  /** rayon du lien (cases) ; bulle : rayon, points et maximum */
+  lien: number;
+  bubbleR: number;
+  bubbleHp: number;
+  bubbleMax: number;
+}
+export const UP_BULLE1 = 1;
+export const UP_BULLE2 = 2;
+export const UP_HANGAR = 3;
+export const UP_SOUTE = 4;
+export const UP_REACTEUR = 5;
+/** L'avant-poste a-t-il fait l'amélioration `up` ? */
+export const outpostHas = (o: { ups: number }, up: number): boolean => (o.ups & (1 << (up - 1))) !== 0;
+/** Améliorations d'un avant-poste (sim legataires/avant_postes.rs : UP_COSTS, UP_SECS, UP_NEEDS). */
+export const OUTPOST_UPS: readonly { up: number; name: string; icon: string; cost: [number, number][]; secs: number; desc: string; needs?: number }[] = [
+  { up: UP_BULLE1, name: "Bouclier", icon: "mod_shield", cost: [[MASSE, 150], [ENERGIE, 400]], secs: 30, desc: "Une bulle de 8 cases et 3 000 points autour de l'avant-poste, rechargée sur son énergie." },
+  { up: UP_BULLE2, name: "Bouclier II", icon: "mod_shield", cost: [[MASSE, 300], [ENERGIE, 800]], secs: 45, desc: "La bulle passe à 12 cases et 6 000 points.", needs: UP_BULLE1 },
+  { up: UP_HANGAR, name: "Hangar à collecteurs", icon: "factory", cost: [[MASSE, 100], [ENERGIE, 200]], secs: 20, desc: "L'avant-poste fabrique des collecteurs, payés sur son compte." },
+  { up: UP_SOUTE, name: "Soute à drones", icon: "target", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 30, desc: "8 drones de plus en réserve, fabriqués deux fois plus vite." },
+  { up: UP_REACTEUR, name: "Réacteur", icon: "energy", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 30, desc: "Le cœur de l'avant-poste produit 10 énergie par seconde de plus." },
+];
+/** Raison pour laquelle l'amélioration ne peut pas être lancée (null : elle peut l'être). */
+export function outpostUpLock(o: OutpostInfo, u: (typeof OUTPOST_UPS)[number]): string | null {
+  if (outpostHas(o, u.up)) return "faite";
+  if (u.needs && !outpostHas(o, u.needs)) return `demande ${OUTPOST_UPS[u.needs - 1].name}`;
+  if (o.job) return "une amélioration à la fois";
+  return null;
 }

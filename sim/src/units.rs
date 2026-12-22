@@ -760,7 +760,7 @@ fn marching(units: &Units, s: usize) -> bool {
     match c.orders.first() {
         Some(Order::Move { attack, .. }) => !attack || c.wtarget[0] == NONE,
         Some(Order::Patrol { .. } | Order::Attack { .. }) => c.wtarget[0] == NONE,
-        Some(Order::Enter { .. } | Order::DeployAt { .. } | Order::Haul { .. } | Order::Tow { .. } | Order::Gather | Order::LayMines { .. } | Order::PlantBeacon { .. } | Order::PlaceRelay { .. } | Order::Fuse { .. }) => true,
+        Some(Order::Enter { .. } | Order::DeployAt { .. } | Order::Haul { .. } | Order::Tow { .. } | Order::Gather | Order::LayMines { .. } | Order::PlantBeacon { .. } | Order::PlaceRelay { .. } | Order::PlaceGuard { .. } | Order::Found { .. } | Order::Fuse { .. }) => true,
         _ => false,
     }
 }
@@ -1668,7 +1668,15 @@ fn run_order(w: &mut World, s: usize) -> u32 {
             NONE
         }
         Order::PlaceRelay { x, y } => {
-            crate::legataires::relai::place_step(w, s, x, y);
+            crate::legataires::relai::place_step(w, s, x, y, B_L_RELAI);
+            NONE
+        }
+        Order::PlaceGuard { x, y } => {
+            crate::legataires::relai::place_step(w, s, x, y, B_L_GARDE);
+            NONE
+        }
+        Order::Found { x, y } => {
+            crate::legataires::avant_postes::found_step(w, s, x, y);
             NONE
         }
         Order::Tow { ark } => {

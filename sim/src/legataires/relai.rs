@@ -15,7 +15,7 @@ use super::*;
 use crate::fixed::{dist, dist2, TILE};
 use crate::units::{clear_goal, pop_order, steer};
 
-/// Relai impossible à poser au point choisi (case prise, eau, falaise) : joueur, x, y.
+/// Relai ou tourelle de garde impossible à poser au point choisi (case prise, eau, falaise) : joueur, x, y, bâtiment.
 pub const EV_L_RELAY_BLOCKED: i32 = 134;
 /// Énergie (E) que coûte un relai par seconde où il relaie.
 pub const RELAI_E: i32 = 2;
@@ -43,8 +43,8 @@ pub fn best(w: &World, k: usize, s: usize) -> Option<(usize, i32)> {
     out
 }
 
-/// Un tick de l'ordre « poser un relai » du collecteur `s`, coin (x, y) en cases.
-pub fn place_step(w: &mut World, s: usize, x: i32, y: i32) {
+/// Un tick de l'ordre « poser un relai » (ou une tourelle de garde, `kind`) du collecteur `s`, coin (x, y) en cases.
+pub fn place_step(w: &mut World, s: usize, x: i32, y: i32, kind: u16) {
     if !is_collector(w.units.kind[s]) {
         pop_order(w, s);
         return;
@@ -59,39 +59,56 @@ pub fn place_step(w: &mut World, s: usize, x: i32, y: i32) {
     }
     clear_goal(w, s);
     let owner = w.units.owner[s];
-    if buildings::place_building(w, owner, B_L_RELAI, x, y, 0).is_none() {
-        w.ev(EV_L_RELAY_BLOCKED, owner as i32, px, py, 0);
+    // (la tourelle de garde demande sa recherche)
+    let ok = bdef(kind).tech == 0 || w.players[owner as usize].has_tech(bdef(kind).tech);
+    if !ok || buildings::place_building(w, owner, kind, x, y, 0).is_none() {
+        w.ev(EV_L_RELAY_BLOCKED, owner as i32, px, py, kind as i32);
     }
     pop_order(w, s);
 }
 
+/// Une seconde d'un chantier qui se monte seul (relai, tourelle de garde) : il avance de `secs` secondes de chantier à
+/// la vitesse de construction du joueur, payé au fil du chantier sur le compte ; vrai s'il est fini.
+pub fn site_second(w: &mut World, p: u8, b: usize, secs: u32) -> bool {
+    if w.buildings[b].complete() {
+        return true;
+    }
+    let kind = w.buildings[b].kind;
+    let mult = w.players[p as usize].build_mult.max(1) as u64;
+    let step = (BUILD_FULL as u64 * mult / 100 / secs as u64).max(1) as u32;
+    let from = w.buildings[b].build;
+    let to = debit::advance(w, p, bdef(kind).cost, from, from.saturating_add(step), BUILD_FULL);
+    let bb = &mut w.buildings[b];
+    bb.stalled = to == from;
+    bb.hp = (bb.hp + buildings::site_hp_gain(bdef(kind).hp, from, to)).min(bdef(kind).hp);
+    bb.build = to;
+    if to < BUILD_FULL {
+        return false;
+    }
+    buildings::complete_building(w, b);
+    w.buildings[b].stalled = false;
+    true
+}
+
 /// Une seconde des relais du joueur de la Cité `k` : chantiers qui avancent (payés au fil du chantier), énergie de
-/// ceux qui ont relayé, liste des relais en service relue.
+/// ceux qui ont relayé, liste des relais en service relue. Les tourelles de garde aussi (garde.rs).
 pub fn second(w: &mut World, k: usize) {
     let Some(s) = w.unit(w.cites[k].unit) else { return };
     let p = w.units.owner[s];
-    let mult = w.players[p as usize].build_mult.max(1) as u64;
-    let step = (BUILD_FULL as u64 * mult / 100 / RELAI_SECS as u64).max(1) as u32;
-    let cost = bdef(B_L_RELAI).cost;
     let mut list = Vec::new();
     for b in 0..w.buildings.len() {
         let bb = &w.buildings[b];
-        if !bb.alive || bb.owner != p || bb.kind != B_L_RELAI {
+        if !bb.alive || bb.owner != p {
             continue;
         }
-        if !bb.complete() {
-            let from = bb.build;
-            let to = debit::advance(w, p, cost, from, from.saturating_add(step), BUILD_FULL);
-            let bb = &mut w.buildings[b];
-            bb.stalled = to == from;
-            bb.hp = (bb.hp + buildings::site_hp_gain(bdef(B_L_RELAI).hp, from, to)).min(bdef(B_L_RELAI).hp);
-            bb.build = to;
-            if to >= BUILD_FULL {
-                buildings::complete_building(w, b);
-                w.buildings[b].stalled = false;
-            } else {
-                continue;
+        if bb.kind == B_L_GARDE {
+            if site_second(w, p, b, super::garde::GARDE_SECS) {
+                super::garde::second(w, p, b);
             }
+            continue;
+        }
+        if bb.kind != B_L_RELAI || !site_second(w, p, b, RELAI_SECS) {
+            continue;
         }
         // énergie : la seconde où il a relayé se paie ; sans de quoi payer, il s'éteint
         let purse = &mut w.players[p as usize].purse[ENERGIE as usize];

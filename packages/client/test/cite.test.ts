@@ -69,7 +69,7 @@ describe("dalles de la Cité", () => {
     const frame = () => parseFrame(sim.render(0, 0, 512, 512, 2, -1, false));
     const id = frame().players[0].commander;
     const send = (cmd: number[]) => sim.step([cmd.length + 1, cmd[0], 0, ...cmd.slice(1)]);
-    const info = () => (sim.infoUnit(id) as { cite: { slots: number[]; jobSlot: number; stage: number } }).cite;
+    const info = () => (sim.infoUnit(id) as { cite: { slots: number[]; jobs: number[][]; stage: number } }).cite;
     // toute l'énergie à la production, puis la première dalle
     send(Ord.cite(CITE_ACT.CURSORS, [0, 0, 1000, 0]));
     send(Ord.installMod(data.mods.findIndex((m) => m.key === "cite_ext1"), [id]));
@@ -78,27 +78,32 @@ describe("dalles de la Cité", () => {
     expect(citeSlotBuilt(frameMods(frame()).get(id)?.slots, "dalle1_d")).toBe(false);
     // un réacteur sur la dalle vide
     send(Ord.cite(CITE_ACT.BUILD, [0, 4]));
-    expect(info().jobSlot).toBe(0);
-    for (let t = 0; t < 1500 && info().jobSlot >= 0; t++) sim.step([]);
+    expect(info().jobs.map((j) => j.slice(0, 2))).toEqual([[0, 4]]);
+    // (le cœur seul, 12 E par seconde, paie lentement les 300 E du réacteur)
+    for (let t = 0; t < 3000 && info().jobs.length > 0; t++) sim.step([]);
     expect(info().slots).toEqual([4]);
     const v = frameMods(frame()).get(id);
     expect([citeSlotBuilt(v?.slots, "dalle1_r"), citeSlotBuilt(v?.slots, "dalle1_h"), citeSlotBuilt(v?.slots, "dalle2_r")]).toEqual([true, false, false]);
   });
 
   it("l'état de chaque dalle et sa place", () => {
-    const ct = { slots: [0, 1, 3], jobSlot: 0, jobKind: 2, jobWork: 50, jobTicks: 200 };
-    expect(slotState(ct, 0)).toEqual({ state: "chantier", kind: 2, done: 0.25 });
+    const ct = { slots: [0, 1, 3, 0], jobs: [[0, 2, 50, 200], [3, 4, 0, 100]] as [number, number, number, number][] };
+    expect(slotState(ct, 0)).toEqual({ state: "chantier", kind: 2, done: 0.25, left: 8 });
+    expect(slotState(ct, 3)).toEqual({ state: "chantier", kind: 4, done: 0, left: 5 });
     expect(slotState(ct, 1)).toEqual({ state: "bati", kind: 1 });
-    expect(slotState({ ...ct, jobSlot: -1 }, 0)).toEqual({ state: "vide" });
-    expect(SLOT_KINDS.map((k) => k.kind)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(slotState({ ...ct, jobs: [] }, 0)).toEqual({ state: "vide" });
+    expect(SLOT_KINDS.map((k) => k.kind)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     // forge : recherche Drones, trois au plus, chantier compris ; dock amiral : un seul
     const [forge, dock] = [SLOT_KINDS[6], SLOT_KINDS[8]];
     const yes = () => true;
     expect(slotLock(ct, forge, () => false)).toBe("recherche manquante");
-    expect(slotLock({ slots: [7, 7, 0], jobSlot: -1, jobKind: 0 }, forge, yes)).toBeNull();
-    expect(slotLock({ slots: [7, 7, 0], jobSlot: 2, jobKind: 7 }, forge, yes)).toBe("3 au plus");
-    expect(slotLock({ slots: [9, 0], jobSlot: -1, jobKind: 0 }, dock, yes)).toBe("déjà bâti");
-    expect(slotLock({ slots: [0], jobSlot: -1, jobKind: 0 }, SLOT_KINDS[3], () => false)).toBeNull();
+    expect(slotLock({ slots: [7, 7, 0], jobs: [] }, forge, yes)).toBeNull();
+    expect(slotLock({ slots: [7, 7, 0], jobs: [[2, 7, 0, 100]] }, forge, yes)).toBe("3 au plus");
+    expect(slotLock({ slots: [7, 0, 0], jobs: [[1, 7, 0, 100], [2, 7, 0, 100]] }, forge, yes)).toBe("3 au plus");
+    expect(slotLock({ slots: [9, 0], jobs: [] }, dock, yes)).toBe("déjà bâti");
+    expect(slotLock({ slots: [0], jobs: [] }, SLOT_KINDS[3], () => false)).toBeNull();
+    // canon à longue portée : recherche, deux au plus
+    expect(slotLock({ slots: [10, 0], jobs: [[1, 10, 0, 100]] }, SLOT_KINDS[9], yes)).toBe("2 au plus");
     expect([slotPlace(1), slotPlace(8), slotPlace(19), slotPlace(36)]).toEqual(["bout de branche", "2e cercle", "branche intermédiaire", "branche intermédiaire, 3e rang"]);
   });
 });
@@ -109,11 +114,11 @@ describe("armes de la Cité", () => {
     const M_AIR = 8;
     const weapons: { dmg: number; cooldown: number; salvo: number; mask: number; range: number }[] = [];
     weapons[179] = { dmg: 120, cooldown: 60, salvo: 1, mask: M_SURF, range: 30 };
-    weapons[182] = { dmg: 30, cooldown: 15, salvo: 1, mask: M_AIR, range: 34 };
-    weapons[184] = { dmg: 110, cooldown: 20, salvo: 1, mask: M_SURF | M_AIR, range: 30 };
+    weapons[185] = { dmg: 30, cooldown: 15, salvo: 1, mask: M_AIR, range: 34 };
+    weapons[187] = { dmg: 110, cooldown: 20, salvo: 1, mask: M_SURF | M_AIR, range: 30 };
     weapons[34] = { dmg: 45, cooldown: 12, salvo: 1, mask: M_AIR, range: 34 };
     const d = { weapons } as unknown as Parameters<typeof citeGuns>[1];
-    const ct = { slots: [1, 2, 6], guns: [[-1, 179, 1, 0], [-1, 182, 1, 1], [1, 184, 1, 1], [2, 34, 2, 0]] } as unknown as Parameters<typeof citeGuns>[0];
+    const ct = { slots: [1, 2, 6], guns: [[-1, 179, 1, 0], [-1, 185, 1, 1], [1, 187, 1, 1], [2, 34, 2, 0]] } as unknown as Parameters<typeof citeGuns>[0];
     const g = citeGuns(ct, d);
     expect(g.rows.map((r) => [r.name, r.n, r.busy])).toEqual([
       ["Canon central", 1, false],

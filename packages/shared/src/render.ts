@@ -174,8 +174,14 @@ export const EV = {
   /** Anciens : bâtiment de dalle détruit, la dalle redevient vide (joueur, x, y, bâtiment 1 à 9 ;
    * sim/src/legataires/batiments.rs) */
   CITE_SLOT_LOST: 133,
-  /** Anciens : relai impossible à poser au point choisi (joueur, x, y ; sim legataires/relai.rs) */
+  /** Anciens : relai ou tourelle de garde impossible à poser au point choisi (joueur, x, y, bâtiment ; sim
+   * legataires/relai.rs) */
   L_RELAY_BLOCKED: 134,
+  /** Anciens : fondation d'avant-poste refusée (joueur, x, y, raison : 0 place prise, 1 trois avant-postes déjà,
+   * 2 recherche manquante ; sim legataires/avant_postes.rs) */
+  L_OUTPOST_BLOCKED: 135,
+  /** Anciens : avant-poste fondé (joueur, x, y, référence du bâtiment) */
+  L_OUTPOST: 136,
   /** mine IEM qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine) */
   EMP: 112,
   /** mine à charge creuse qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine) ; l'explosion
@@ -495,7 +501,8 @@ export interface ModView {
   n?: number;
   slots?: number[];
   /** Cité des Anciens : chantier de bâtiment en cours, dalle (de 0), bâtiment (1 à 9) et avancement (0 à 1) */
-  site?: { slot: number; kind: number; done: number };
+  /** Anciens : chantiers de dalle en cours, dans l'ordre de lancement (plusieurs à la fois) */
+  sites?: { slot: number; kind: number; done: number }[];
 }
 /** Drapeau (troisième mot) d'une entrée de cocon ou de Chimère dans la liste des améliorations. */
 export const CHIMERA_VIEW_FLAG = 1 << 31;
@@ -516,10 +523,10 @@ export const CITE_VIEW_MODS = 1 << 9;
 /** Dalles de la Cité (sim legataires::croissance::STAGES). */
 export const CITE_SLOTS = 36;
 /**
- * Lettre de chaque bâtiment de dalle, dans l'ordre de leurs numéros (1 à 9, sim legataires::batiments) : hangars,
- * défense, savoir, réacteur, silo de masse, antiaérien, forge, anneaux, dock amiral.
+ * Lettre de chaque bâtiment de dalle, dans l'ordre de leurs numéros (1 à 10, sim legataires::batiments) : hangars,
+ * défense, savoir, réacteur, silo de masse, antiaérien, forge, anneaux, dock amiral, canon à longue portée.
  */
-export const CITE_SLOT_LETTERS = "hdsrmafnq";
+export const CITE_SLOT_LETTERS = "hdsrmafnqc";
 /**
  * Clés de condition des bâtiments de dalle dans le modèle de la Cité (« dalle7_d » : la tourelle de la dalle du stade
  * 7 ; assets/models/legataires.ts, `slotKey`) : dalle (de 0) × 16 + numéro du bâtiment.
@@ -557,7 +564,7 @@ export function frameMods(f: Frame): Map<number, ModView> {
         continue;
       }
       if (hi & CITE_VIEW_JOB) {
-        v.site = { slot: lo & 0xff, kind: (lo >>> 8) & 0xff, done: Math.min(1, ((lo >>> 16) & 0x7ff) / 1000) };
+        (v.sites ??= []).push({ slot: lo & 0xff, kind: (lo >>> 8) & 0xff, done: Math.min(1, ((lo >>> 16) & 0x7ff) / 1000) });
         continue;
       }
       const slots = (v.slots ??= []);

@@ -224,7 +224,7 @@ const CITE_STAND: [number, number][] = [
 const CITE_STAND_KEYS = ["cite_ext6", ...CITE_STAND.map(([n, k]) => slotKey(n, k))];
 const isCite = (key: string) => key === "cite" || key === "cite_vol";
 /** Nom de chaque bâtiment de dalle armé (sim legataires/batiments.rs : DEFENSE, FLAK). */
-const SLAB_GUN_NAMES: Record<number, string> = { 2: "Tourelle de défense", 6: "Batterie antiaérienne" };
+const SLAB_GUN_NAMES: Record<number, string> = { 2: "Tourelle de défense", 6: "Batterie antiaérienne", 10: "Canon à longue portée" };
 /** Hauteur de la bouche d'une tourelle de dalle au-dessus du dessus de la dalle (unités du modèle, comme la passe des
  * projectiles du jeu). */
 const SLAB_GUN_H = 0.4;
@@ -420,7 +420,7 @@ function weaponStatsOf(wi: number, count: number): WeaponStats | null {
 /** Cité des Anciens : armes de ses tourelles de dalle, chacune tirée depuis sa dalle, et les améliorations d'armes. */
 function citeGunsHtml(): string {
   const cg = data.citeGuns!;
-  let html = `<h3>Tourelles des dalles</h3><p class="desc">Chaque tourelle de défense et chaque batterie antiaérienne bâtie sur une dalle est une arme à part : elle choisit sa cible et tire depuis sa dalle. Détruite, elle ne tire plus. Recherches d'armes de la Cité (centre et tourelles) : dégâts +${cg.dmgPct - 100} %, recharge en ${cg.cdPct} % du temps, portée plus longue.</p>`;
+  let html = `<h3>Tourelles des dalles</h3><p class="desc">Chaque tourelle de défense, batterie antiaérienne et canon à longue portée bâti sur une dalle est une arme à part : il choisit sa cible et tire depuis sa dalle. Détruit, il ne tire plus. Améliorations d'armes de la Cité (centre et dalles) : dégâts +${cg.dmgPct - 100} %, recharge en ${cg.cdPct} % du temps, portée plus longue (pas pour le canon à longue portée).</p>`;
   for (const [kind, name] of Object.entries(SLAB_GUN_NAMES)) {
     const ws = cg.slab[Number(kind) - 1] ?? [];
     const st = ws.length ? weaponStatsOf(ws[0], ws.length) : null;

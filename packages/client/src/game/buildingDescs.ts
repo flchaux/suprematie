@@ -108,6 +108,8 @@ export const BUILDING_DESCS: Record<string, string> = {
   cite_dock: "Aire de pose de la Cité. Les unités des Anciens en sortent. La fiche de la Cité commande leur fabrication. Les coups qu'elle reçoit vont à la Cité.",
   l_anneaux: "Plateforme posée par un éclaireur au sol : reliée à la Cité, elle échange avec elle les unités au sol, sans électricité.",
   l_relai: "Posé par un collecteur hors de la Cité. Les collecteurs proches lui envoient ce qu'ils tirent, et il le renvoie aussitôt à la Cité, à toute distance. Il coûte 2 énergie par seconde où il relaie.",
+  l_garde: "Tourelle posée par un collecteur hors de la Cité : un canon à plasma et une petite bulle rechargée par l'énergie de la Cité.",
+  l_avant_poste: "Fondé par un vaisseau de colonisation. Il a son propre compte de masse et d'énergie, que remplissent les collecteurs proches, se défend avec ses drones et met les unités proches dans le lien. Il s'améliore : bouclier, hangar à collecteurs, soute à drones, réacteur.",
   l_forge: "Forge des parties d'avant, posée dans le lien de la Cité : elle agrandit le stock de drones et accélère leur fabrication. Les forges se bâtissent maintenant sur les dalles de la Cité.",
   sylvan_root: "Sylve errante enracinée : graine-mère provisoire, avec son terreau, son réseau et sa ponte, sans compter dans la limite des graines-mères. Déracinée, ce qu'elle laisse dépérit en 2 min.",
   // ----- Transhumants -----

@@ -634,7 +634,8 @@ fn set_gun_cd(c: &mut UnitCold, i: usize, v: u16) {
 pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
     let kind = w.units.kind[s];
     let def = udef(kind);
-    // (bâtiment de dalle des Anciens : ses armes sont celles de son bâtiment, legataires/batiments.rs)
+    // (bâtiment de dalle des Anciens : ses armes sont celles de son bâtiment, tourelle, batterie ou canon à longue portée ;
+    // legataires/batiments.rs)
     if def.weapons.is_empty() && kind != U_L_DALLE {
         return;
     }
@@ -945,6 +946,25 @@ pub fn collect_shields(w: &mut World) {
             let team = w.team_of(bb.owner);
             let rf = w.building_ref(b);
             w.shields.push((cx, cy, r, team, rf));
+        } else if bb.alive && bb.def().race == RACE_LEGAT && matches!(bb.kind, B_L_GARDE | B_L_AVANT_POSTE) && bb.complete() {
+            // Anciens : tourelle de garde, avant-poste au Bouclier ; ils se rechargent sur leur compte
+            // (legataires/garde.rs, avant_postes.rs), une fois par seconde
+            let (r, max) = crate::legataires::building_shield(w, b);
+            let bb = &mut w.buildings[b];
+            if max == 0 {
+                continue;
+            }
+            if bb.shield_down > 0 {
+                bb.shield_down -= 1;
+                if bb.shield_down == 0 {
+                    bb.shield = max / 4;
+                }
+            } else if bb.shield > 0 {
+                let (cx, cy) = bb.center();
+                let team = w.team_of(w.buildings[b].owner);
+                let rf = w.building_ref(b);
+                w.shields.push((cx, cy, r * TILE, team, rf));
+            }
         } else if bb.alive && bb.mods != 0 && bb.def().class == BClass::Turret && bb.complete() {
             // bastion à bouclier (Transhumants) : il se recharge ici, sans énergie
             let (r, max) = crate::ameliorations::building_shield(bb);
