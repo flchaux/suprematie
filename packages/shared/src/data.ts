@@ -162,6 +162,10 @@ export interface GameData {
    * dégâts (%, plancher, pente par dmgRef points de vie, plafond), traits (clé, nom, arme qu'il donne ou -1), familles
    * ([type d'unité, trait]), types du cocon et de la Chimère */
   chimera?: ChimeraData;
+  /** Anciens : armes de la Cité (sim/src/legataires/batiments.rs, guns_json) : armes de chaque bâtiment de dalle
+   * (1 à 9, rangés de 0 ; tourelle de défense, batterie antiaérienne : elles tirent depuis leur dalle), recherches
+   * d'armes de la Cité (dégâts et recharge, %), et [arme, arme à longue portée] */
+  citeGuns?: { slab: number[][]; dmgPct: number; cdPct: number; long: [number, number][] };
   prod?: { extractTicks: number; oreSpeed: number; drillFresh: number; wellReserve: number; wellFloor: number; oreReserve: number[]; ironFactor: number; purity: number[]; clock: [number, number] };
   /** dépôts : plafond par objet et par niveau, amélioration, filtres de sortie ; drones de ravitaillement
    * (objets par voyage, vitesse), drones et rayon des usines, rayon « à portée » (paiements immédiats, affichage) */

@@ -5,8 +5,9 @@
 //!
 //! - Bouclier : la bulle de la Cité ne se recharge qu'ainsi, 1 E pour SHIELD_PER_E points. Percée, elle revient quand
 //!   elle a regagné le quart de ses points.
-//! - Armes : ARM_E E par seconde par tourelle qui a une cible ; avec une partie seulement, elles tirent moins vite
-//!   (`Cite::fire_cut`, lu par `combat::unit_weapons`).
+//! - Armes : ARM_E E par seconde par canon qui a une cible (canon et antiaérien du centre, tourelles et batteries des
+//!   dalles) ; avec une partie seulement, ils tirent tous moins vite (`Cite::fire_cut`, lu par `combat::unit_weapons`
+//!   pour la Cité et les tourelles de ses dalles).
 //! - Production : hangars au travail, chantier (croissance ou évolution) et réparation (1 E rend REPAIR_HP PV) ; les
 //!   hangars et le chantier avancent à proportion de ce qu'ils reçoivent (`Cite::prod_cut`).
 //! - Recherche : LAB_E E par seconde par laboratoire (`recherche`).
@@ -114,16 +115,6 @@ pub fn split(budget: i32, dem: [i32; 4], cur: [u16; 4]) -> [i32; 4] {
     got
 }
 
-/// Tourelles de la Cité `s` : canons contre le sol, puis antiaériens (une de chaque au départ, une de plus par tourelle
-/// bâtie sur une dalle, en alternance, et FLAK_AA antiaériens par batterie antiaérienne), MAX_GUNS / 2 de chaque au
-/// plus.
-pub fn turrets(w: &World, s: usize) -> (usize, usize) {
-    let d = batiments::of_unit(w, s).1 as usize;
-    let flak = batiments::n_unit(w, s, batiments::FLAK) as usize * batiments::FLAK_AA;
-    let half = MAX_GUNS / 2;
-    ((1 + d.div_ceil(2)).min(half), (1 + d / 2 + flak).min(half))
-}
-
 /// Demandes de la seconde (E) de la Cité `s` (état `k`) : bouclier, armes, production (et sa part de réparation),
 /// recherche.
 fn demands(w: &World, k: usize, s: usize) -> ([i32; 4], i32) {
@@ -132,8 +123,10 @@ fn demands(w: &World, k: usize, s: usize) -> ([i32; 4], i32) {
     let (_, max) = crate::ameliorations::unit_shield(w, s);
     let per = shield_per_e(w, p);
     let shield = ((max - c.shield).max(0) + per - 1) / per;
-    let (g, a) = turrets(w, s);
-    let arms = ARM_E * (if c.wtarget[0] != NONE { g as i32 } else { 0 } + if c.wtarget[1] != NONE { a as i32 } else { 0 });
+    // armes : le canon et l'antiaérien du centre, et chaque canon des tourelles et batteries des dalles, s'ils ont une
+    // cible
+    let guns = c.wtarget.iter().filter(|&&t| t != NONE).count() as i32 + batiments::busy_guns(w, k);
+    let arms = ARM_E * guns;
     let busy = w.building(w.cites[k].dock.0).is_some_and(|b| !w.buildings[b].queue.is_empty());
     let works = (c.mod_job != 0 || w.cites[k].job_slot != 0) && w.units.kind[s] == U_CITE;
     let repair = ((w.max_hp(s) - w.units.hp[s]).max(0) + REPAIR_HP - 1) / REPAIR_HP;

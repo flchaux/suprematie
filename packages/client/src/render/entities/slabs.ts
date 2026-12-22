@@ -2,8 +2,11 @@
 // dalle bâtie de la Cité. Le bâtiment lui-même est une pièce du modèle de la Cité ; l'unité n'a pas de modèle. On la
 // place au-dessus de sa dalle (hauteur de la Cité dessinée, plus le dessus des dalles), pour le clic et ses repères :
 // cercle quand elle est sélectionnée, barre de vie, et au-dessus la bulle de la Cité quand la dalle est dans son
-// rayon : charge de la bulle et son niveau (un carré par niveau, un rang de dalles couvert par niveau).
-import { SHIELD_WORDS, shieldCharge } from "@supreme/shared";
+// rayon : charge de la bulle et son niveau (un carré par niveau, un rang de dalles couvert par niveau). Une tourelle ou
+// une batterie vise d'elle-même : la tête de son bâtiment tourne vers sa cible (render/slabTurn.ts).
+import { SHIELD_WORDS, shieldCharge, slabAim, slabSlot } from "@supreme/shared";
+import { extPlace, type ExtPlace } from "../../../../../assets/models/legataires.ts";
+import { SLABS, slabTurnTarget } from "../slabTurn.ts";
 import { SLAB_TOP } from "../../game/subSelect.ts";
 import type { Entities } from "../entities.ts";
 import { ANG, TILE, tmpC, tmpM, tmpQ, tmpS, tmpV, type FrameCtx } from "./common.ts";
@@ -45,6 +48,9 @@ export function coveringBubble(e: Entities, ctx: FrameCtx, owner: number, x: num
 
 const bub = { charge: 0, level: 0 };
 
+/** emplacements des dalles de la Cité (extPlace), calculés une fois */
+const PLACES: ExtPlace[] = Array.from({ length: SLABS }, (_, i) => extPlace(i + 1));
+
 /**
  * Une unité « l_dalle » de l'image (mots à partir de `o`) : sa place à l'écran (`Entities.screen`), son cercle et ses
  * barres. Les compteurs `rings` et `bars` reviennent dans `SLAB_OUT`.
@@ -53,6 +59,9 @@ export function drawSlab(e: Entities, ctx: FrameCtx, o: number, id: number, kind
   const { buf, selected, strategic } = ctx;
   SLAB_OUT.rings = rings;
   SLAB_OUT.bars = bars;
+  const slot = slabSlot(buf[o + 6]);
+  // tête de la tourelle : elle tourne vers sa cible (la Cité la dessine)
+  if (slot < SLABS) e.slabTurns.step(owner, slot, slabTurnTarget((buf[o + 6] & 0xffff) * ANG, slabAim(buf[o + 6]), PLACES[slot].angle), ctx.dt);
   const host = owner < e.citeId.length ? e.citeId[owner] : -1;
   const y = host >= 0 ? e.citeLy[owner] + SLAB_TOP * e.citeScale[owner] : e.unitHeight(kind, x, z);
   e.screen.push({ id, kind, owner, x, y, z, face: (buf[o + 6] & 0xffff) * ANG, visible, drawn: !strategic && inView });
@@ -66,7 +75,6 @@ export function drawSlab(e: Entities, ctx: FrameCtx, o: number, id: number, kind
     rings++;
   }
   const frac = Math.max(0, Math.min(1, buf[o + 7] / def.hp));
-  const slot = (buf[o + 6] >>> 16) & 0xffff;
   const sub = e.sub;
   const chosen = !!sub && sub.host === host && sub.kind === "dalle" && sub.index === slot;
   // repères : sélectionné, abîmé, ou sa Cité sélectionnée (on voit alors l'état de toutes ses dalles)

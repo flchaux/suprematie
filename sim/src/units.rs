@@ -948,8 +948,10 @@ pub fn update_units(w: &mut World) {
             crate::legataires::lien::heal(w, s);
             crate::legataires::munitions::ship(w, s);
         }
-        // bâtiment de dalle des Anciens : c'est la Cité qui le place (legataires/batiments.rs) ; il ne fait rien d'autre
+        // bâtiment de dalle des Anciens : c'est la Cité qui le place (legataires/batiments.rs) ; une tourelle ou une
+        // batterie vise et tire d'elle-même
         if kind == U_L_DALLE {
+            crate::legataires::batiments::fire(w, s);
             continue;
         }
         if matches!(kind, U_COMMANDER | U_ARK) {

@@ -205,7 +205,8 @@ fn unit_words(w: &World, s: usize, out: &mut Vec<i32>) {
         w.units.py[s],
         // œuf de la Souche : les ticks avant l'éclosion tiennent la place de l'angle de tourelle ; chrysalide : sa
         // maturation (‰, metamorphose::view) ; collecteur des Anciens : son débit (collecte::flow) ; chariot de convoi
-        // des Transhumants : ce que montre sa benne (chariots::load_view)
+        // des Transhumants : ce que montre sa benne (chariots::load_view) ; bâtiment de dalle des Anciens : sa dalle et
+        // la tête de sa tourelle (batiments::view_word)
         w.units.facing[s] as i32
             | (if crate::ponte::is_egg(w.units.kind[s]) {
                 crate::ponte::hatch_left(w, s) as i32
@@ -213,6 +214,9 @@ fn unit_words(w: &World, s: usize, out: &mut Vec<i32>) {
                 crate::metamorphose::view(w, s) as i32
             } else if w.units.kind[s] == U_T_CART {
                 crate::chariots::load_view(w, s)
+            } else if w.units.kind[s] == U_L_DALLE {
+                // bâtiment de dalle des Anciens : sa dalle, et l'angle de la tête de sa tourelle
+                crate::legataires::batiments::view_word(w, s)
             } else if w.units.kind[s] == crate::data::U_L_COLLECTOR {
                 // collecteur des Anciens (sans tourelle) : son débit réel, en millièmes d'unité par tick
                 crate::legataires::collecte::flow(w, s).min(0xffff) as i32

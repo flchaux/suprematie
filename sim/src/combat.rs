@@ -387,7 +387,12 @@ pub fn shot_height(w: &World, r: u32) -> i16 {
     if r & GROUND_TARGET != 0 {
         return 0;
     }
-    w.unit(r).map_or(0, |s| if w.units.cold[s].flip { crate::legataires::modes::height(w, s).clamp(0, i16::MAX as i32) as i16 } else { unit_height(w.units.kind[s]) })
+    let Some(s) = w.unit(r) else { return 0 };
+    // bâtiment de dalle des Anciens : à la hauteur de sa Cité (posée, ou en vol)
+    if w.units.kind[s] == U_L_DALLE {
+        return crate::legataires::batiments::host_of(w, s).map_or(0, |h| unit_height(w.units.kind[h]));
+    }
+    if w.units.cold[s].flip { crate::legataires::modes::height(w, s).clamp(0, i16::MAX as i32) as i16 } else { unit_height(w.units.kind[s]) }
 }
 
 /// Altitude d'un type d'unité au-dessus de la surface (1/256 de case), comme le client la dessine : avions et
@@ -629,7 +634,8 @@ fn set_gun_cd(c: &mut UnitCold, i: usize, v: u16) {
 pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
     let kind = w.units.kind[s];
     let def = udef(kind);
-    if def.weapons.is_empty() {
+    // (bâtiment de dalle des Anciens : ses armes sont celles de son bâtiment, legataires/batiments.rs)
+    if def.weapons.is_empty() && kind != U_L_DALLE {
         return;
     }
     // Reine qui apprivoise un nid : elle retient son tir
@@ -649,6 +655,10 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
     let boost = kind == U_ARK && w.tick & 1 == 1 && crate::ameliorations::boosted(w, s);
     // posture (postures.rs) : Halte au feu ne tire que sur la cible imposée, Riposter que sur un agresseur récent
     let stance = crate::postures::unit_stance(w, s);
+    // Cité des Anciens et tourelles de ses dalles : recherches d'armes de la Cité (cadence, dégâts)
+    let cite_gun = crate::legataires::cite_gun(kind);
+    let cadence = cite_gun && w.players[owner as usize].has_tech(T_L_CITE_CADENCE);
+    let canons = cite_gun && w.players[owner as usize].has_tech(T_L_CITE_CANONS);
     // canons de la sorte d'arme en cours : [first, end)
     let mut end = 0;
     let mut sort = 0;
@@ -663,9 +673,9 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
         if upgraded && first == 0 {
             wi = W_CMD_UP as usize;
         }
-        // (Cité des Anciens : ses canons avancent à la cadence que son énergie permet)
-        // (immergée, elle ne tire pas)
-        let slow = crate::legataires::is_cite(kind) && (!crate::legataires::energie::guns_tick(w, s) || crate::legataires::pouvoirs::submerged(w, s));
+        // (Cité des Anciens et tourelles de ses dalles : leurs canons avancent à la cadence que son énergie permet ;
+        // immergée, elle ne tire pas)
+        let slow = cite_gun && crate::legataires::guns_held(w, s);
         let c = &mut w.units.cold[s];
         for k in first..end {
             if slow {
@@ -723,7 +733,7 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
         }
         let wcd = spin_cooldown(&WEAPONS[wi], w.units.cold[s].spin);
         // (Cité des Anciens : Cadence des canons de la Cité)
-        let wcd = if crate::legataires::is_cite(kind) && w.players[owner as usize].has_tech(T_L_CITE_CADENCE) { (wcd * crate::legataires::CADENCE_PCT / 100).max(1) } else { wcd };
+        let wcd = if cadence { (wcd * crate::legataires::CADENCE_PCT / 100).max(1) } else { wcd };
         // tir en cascade : écart minimal entre deux canons de cette arme
         let gap = wcd / (end - first) as u16;
         for k in first..end {
@@ -759,7 +769,7 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
                 }
             }
             // Cité des Anciens : Canons de la Cité renforcés
-            if crate::legataires::is_cite(kind) && w.players[owner as usize].has_tech(T_L_CITE_CANONS) {
+            if canons {
                 mult = mult * crate::legataires::CANONS_PCT / 100;
             }
             if kind == U_MASTIFF {
@@ -776,6 +786,11 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
             } else if crate::legataires::is_cite(kind) {
                 // un tir de la Cité lève son voile pendant 10 s
                 w.units.cold[s].reveal = crate::legataires::pouvoirs::VEIL_REVEAL;
+            } else if kind == U_L_DALLE {
+                // (celui d'une tourelle de ses dalles aussi)
+                if let Some(h) = crate::legataires::batiments::host_of(w, s) {
+                    w.units.cold[h].reveal = crate::legataires::pouvoirs::VEIL_REVEAL;
+                }
             } else if crate::ameliorations::has_net(w, s) {
                 w.units.cold[s].reveal = crate::ameliorations::NET_FIRED;
             }

@@ -1,7 +1,8 @@
 <script lang="ts">
   // Fiche de la Cité des Anciens (sélection) : vol (décollage, le sol tremble 3 s ; vol payé en énergie ;
   // atterrissage), énergie (réserve, débit, revenu du cœur), quatre curseurs qui partagent le débit entre bouclier,
-  // armes, production et recherche, réglages enregistrés, masse brûlée ou synthèse, pouvoirs (CitePowers.svelte),
+  // armes, production et recherche, réglages enregistrés, masse brûlée ou synthèse, pouvoirs (CitePowers.svelte), armes
+  // du centre et des tourelles des dalles (CiteGuns.svelte),
   // recherche (CiteResearch.svelte), croissance, dalles et leurs bâtiments (CiteSlots.svelte), lien, artefacts. Production en tête
   // (CiteFactory.svelte) : la Cité fabrique ses unités elle-même.
   // Calculs : game/cite.ts.
@@ -15,6 +16,7 @@
   import CiteSlots from "./CiteSlots.svelte";
   import CiteFactory from "./CiteFactory.svelte";
   import CiteResearch from "./CiteResearch.svelte";
+  import CiteGuns from "./CiteGuns.svelte";
   import { POSTES, POSTE_TIPS, PRESETS, MODE_BURN, MODE_SYNTH, divePhase, moveCursor, presetOf, pct, served, stageMod, type CiteInfo } from "../game/cite.ts";
 
   /** `mi` : fiche des évolutions de la Cité (chantier en cours, compte) ; `refs` : la Cité sélectionnée */
@@ -108,6 +110,7 @@
     </div>
     <CiteResearch {ct} />
     <CitePowers {ct} />
+    <CiteGuns {ct} />
     <div class="grow">
       <div class="row small">
         <span class="kicker">Dalles</span>

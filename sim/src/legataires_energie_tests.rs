@@ -122,16 +122,22 @@ fn a_cite_without_energy_fires_more_slowly() {
 fn the_turrets_grow_with_the_defence_dalles() {
     let mut w = game();
     let s = cite(&w);
-    assert_eq!(turrets(&w, s), (1, 1));
-    assert_eq!(crate::ameliorations::weapons_of(&w, s).1, 2);
-    // quatre dalles vides : rien de plus
-    set_stage(&mut w.units.cold[s].mods, 4);
-    assert_eq!(turrets(&w, s), (1, 1));
-    // deux tourelles de défense bâties (dalles 3 et 4)
+    // le centre : un canon et un antiaérien
+    assert_eq!(crate::ameliorations::weapons_of(&w, s), ({
+        let mut v = [0u8; MAX_GUNS];
+        v[..2].copy_from_slice(&[W_CITE_CANON, W_CITE_AA]);
+        v
+    }, 2));
+    // deux tourelles de défense bâties (dalles 3 et 4) : chacune son arme, sur sa dalle ; le centre n'en gagne pas
     use crate::legataires::batiments::*;
     set_slots(&mut w, s, &[HANGARS, HANGARS, DEFENSE, DEFENSE]);
-    assert_eq!(turrets(&w, s), (2, 2));
-    assert_eq!(crate::ameliorations::weapons_of(&w, s).1, 4);
+    w.step(&[]);
+    assert_eq!(crate::ameliorations::weapons_of(&w, s).1, 2);
+    for j in [2, 3] {
+        let u = slab_unit(&w, s, j).unwrap();
+        assert_eq!(crate::ameliorations::weapons_of(&w, u).0[..1], [W_CITE_TOURELLE]);
+    }
+    assert_eq!(crate::ameliorations::weapons_of(&w, slab_unit(&w, s, 0).unwrap()).1, 0, "les hangars ne tirent pas");
 }
 
 #[test]
@@ -262,7 +268,7 @@ fn the_cite_grows_in_six_rings_of_six_dalles() {
     // trois cercles faits : les branches intermédiaires demandent Plans de la Cité IV
     set_slots(&mut w, s, &classic(18));
     w.units.cold[s].mod_job = 0;
-    assert_eq!(turrets(&w, s), (4, 4), "six dalles de défense : quatre canons et quatre antiaériens");
+    assert_eq!(crate::legataires::batiments::count(&w.cites[0], crate::legataires::batiments::DEFENSE), 6, "six dalles de défense");
     assert_eq!(recherche::labs(&w, 0), 6);
     w.players[0].set_tech(T_L_PLANS3);
     w.players[0].purse[MASSE as usize] = 1000;
@@ -271,9 +277,9 @@ fn the_cite_grows_in_six_rings_of_six_dalles() {
     w.players[0].set_tech(T_L_PLANS4);
     assert!(next(&mut w, s));
     assert_eq!(w.units.cold[s].mod_job, mod_of(19));
-    // dernier stade : douze dalles de défense, sept canons et sept antiaériens, douze laboratoires
+    // dernier stade : douze dalles de défense, douze laboratoires
     set_slots(&mut w, s, &classic(STAGES as usize));
-    assert_eq!(turrets(&w, s), (7, 7));
+    assert_eq!(crate::legataires::batiments::count(&w.cites[0], crate::legataires::batiments::DEFENSE), 12);
     assert_eq!(recherche::labs(&w, 0), 12);
 }
 

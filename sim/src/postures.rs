@@ -46,7 +46,8 @@ pub const POST_LOST: i32 = 12 * TILE;
 /// Posture de l'unité `s`. Une tourelle d'Arche suit celle de son Arche.
 pub fn unit_stance(w: &World, s: usize) -> u8 {
     let c = &w.units.cold[s];
-    if crate::ameliorations::is_ark_part(w.units.kind[s]) {
+    // (tourelle de l'Arche, tourelle d'une dalle de la Cité des Anciens : la posture de l'unité qui la porte)
+    if crate::ameliorations::is_ark_part(w.units.kind[s]) || w.units.kind[s] == U_L_DALLE {
         if let Some(a) = w.unit(c.parent) {
             return w.units.cold[a].stance & STANCE_MASK;
         }

@@ -1,6 +1,6 @@
 // Curseurs d'énergie de la Cité des Anciens (game/cite.ts).
 import { describe, expect, it } from "vitest";
-import { PH_DIVING, PH_IMMERSED, PH_RISING, SLOT_KINDS, collectLines, diveAction, divePhase, flowCost, hangarSecs, levelLock, moveCursor, rateText, presetOf, PRESETS, queueLock, slotLock, slotPlace, slotState } from "../src/game/cite.ts";
+import { PH_DIVING, PH_IMMERSED, PH_RISING, SLOT_KINDS, citeGuns, collectLines, diveAction, divePhase, flowCost, hangarSecs, levelLock, moveCursor, rateText, presetOf, PRESETS, queueLock, slotLock, slotPlace, slotState } from "../src/game/cite.ts";
 import * as Ord from "@supreme/shared/orders.ts";
 import { O, CITE_ACT } from "@supreme/shared";
 
@@ -100,6 +100,32 @@ describe("dalles de la Cité", () => {
     expect(slotLock({ slots: [9, 0], jobSlot: -1, jobKind: 0 }, dock, yes)).toBe("déjà bâti");
     expect(slotLock({ slots: [0], jobSlot: -1, jobKind: 0 }, SLOT_KINDS[3], () => false)).toBeNull();
     expect([slotPlace(1), slotPlace(8), slotPlace(19), slotPlace(36)]).toEqual(["bout de branche", "2e cercle", "branche intermédiaire", "branche intermédiaire, 3e rang"]);
+  });
+});
+
+describe("armes de la Cité", () => {
+  it("le centre et chaque tourelle de dalle, avec les recherches d'armes et les totaux au sol et en l'air", () => {
+    const M_SURF = 3;
+    const M_AIR = 8;
+    const weapons: { dmg: number; cooldown: number; salvo: number; mask: number; range: number }[] = [];
+    weapons[179] = { dmg: 120, cooldown: 60, salvo: 1, mask: M_SURF, range: 30 };
+    weapons[182] = { dmg: 30, cooldown: 15, salvo: 1, mask: M_AIR, range: 34 };
+    weapons[184] = { dmg: 110, cooldown: 20, salvo: 1, mask: M_SURF | M_AIR, range: 30 };
+    weapons[34] = { dmg: 45, cooldown: 12, salvo: 1, mask: M_AIR, range: 34 };
+    const d = { weapons } as unknown as Parameters<typeof citeGuns>[1];
+    const ct = { slots: [1, 2, 6], guns: [[-1, 179, 1, 0], [-1, 182, 1, 1], [1, 184, 1, 1], [2, 34, 2, 0]] } as unknown as Parameters<typeof citeGuns>[0];
+    const g = citeGuns(ct, d);
+    expect(g.rows.map((r) => [r.name, r.n, r.busy])).toEqual([
+      ["Canon central", 1, false],
+      ["Antiaérien central", 1, true],
+      ["Tourelle (dalle 2)", 1, true],
+      ["Batterie antiaérienne (dalle 3)", 2, false],
+    ]);
+    expect(g.rows.map((r) => r.dps)).toEqual([40, 40, 110, 150]);
+    expect([g.ground, g.air]).toEqual([150, 300]);
+    // Canons renforcés (+30 %) et Cadence (recharge en 3/4 du temps)
+    const up = citeGuns({ ...ct, gunPct: [130, 75] }, d);
+    expect(up.rows[2].dps).toBeCloseTo((110 * 1.3) / (15 / 20), 6);
   });
 });
 

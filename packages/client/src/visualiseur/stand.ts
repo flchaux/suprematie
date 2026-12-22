@@ -46,8 +46,9 @@ function lazyModel(make: () => ReturnType<typeof buildModel>, scaleOf: (b: Retur
 }
 
 /** Arme donnée au stand : son indice dans data.weapons, ou l'indice et un réglage propre (drones des Anciens : portée,
- * salve et cadence de legataires/munitions.rs, qui ne sont pas ceux de la table des armes). */
-export type StandGun = number | { wi: number; w: WeaponDef; hp?: number };
+ * salve et cadence de legataires/munitions.rs, qui ne sont pas ceux de la table des armes ; tourelle d'une dalle de la
+ * Cité : `at`, sa bouche hors du centre du modèle, [x, z] en cases et hauteur en 1/256 de case). */
+export type StandGun = number | { wi: number; w: WeaponDef; hp?: number; at?: [number, number, number] };
 
 /** Arme que le stand fait tirer : son indice et le temps (secondes) avant son prochain tir. */
 interface Gun {
@@ -60,6 +61,8 @@ interface Gun {
   spin: number;
   /** drone des Anciens : ses points de vie au tir (0 : projectile ordinaire) */
   hp: number;
+  /** tourelle d'une dalle de la Cité : sa bouche ([x, z] en cases, hauteur en 1/256 de case), null : le tireur */
+  at: [number, number, number] | null;
 }
 
 export class Stand {
@@ -136,7 +139,7 @@ export class Stand {
     this.guns = list.flatMap((g, gun) => {
       const wi = typeof g === "number" ? g : g.wi;
       const w = typeof g === "number" ? this.data.weapons[wi] : g.w;
-      return w ? [{ wi, gun, w, wait: 0.15 + gun * 0.12, spin: 0, hp: typeof g === "number" ? 0 : (g.hp ?? 0) }] : [];
+      return w ? [{ wi, gun, w, wait: 0.15 + gun * 0.12, spin: 0, hp: typeof g === "number" ? 0 : (g.hp ?? 0), at: typeof g === "number" ? null : (g.at ?? null) }] : [];
     });
     this.shooter = shooter;
     this.host.beamFrom.clear();
@@ -255,7 +258,10 @@ export class Stand {
       if (g.w.proj === P_BITE) {
         this.fx.bite(tx / TILE, this.ground + 0.4, ty / TILE, 1);
       } else if (this.shots.length < MAX_SHOTS - 16) {
-        const fired = fireWeapon(g.w, g.wi, x, y, tx, ty, this.h1, Math.random, this.shooter, g.gun);
+        // (tourelle d'une dalle : de sa bouche, comme un tireur sans modèle)
+        const at = g.at;
+        const fired = at ? fireWeapon(g.w, g.wi, x + Math.round(at[0] * TILE), y + Math.round(at[1] * TILE), tx, ty, this.h1, Math.random) : fireWeapon(g.w, g.wi, x, y, tx, ty, this.h1, Math.random, this.shooter, g.gun);
+        if (at) for (const s of fired) s.h0 = at[2];
         if (g.hp) for (const s of fired) s.hp = g.hp;
         this.shots.push(...fired);
       }

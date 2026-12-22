@@ -44,6 +44,21 @@ export const DRONE_BOUNCE = 255;
 export function projFace(word: number): number {
   return ((word >>> 16) & 0xffff) * ((Math.PI * 2) / 65536);
 }
+/**
+ * Bâtiment de dalle de la Cité des Anciens (unité « l_dalle ») : sa dalle (de 0), bits 16-21 du mot 6 de l'unité
+ * (sim/src/legataires/batiments.rs, `view_word`).
+ */
+export function slabSlot(word: number): number {
+  return (word >>> 16) & 63;
+}
+/**
+ * Angle de la tête de la tourelle d'un bâtiment de dalle (radians, comme l'angle de tourelle des unités), bits 22-31 du
+ * mot 6 (1/1 024 de tour) ; NaN : elle n'a encore rien visé (au repos).
+ */
+export function slabAim(word: number): number {
+  const a = (word >>> 22) & 0x3ff;
+  return a === 0 ? NaN : (a * Math.PI * 2) / 1024;
+}
 export const EVENT_WORDS = 5;
 export const WRECK_WORDS = 6;
 /** Bouclier : x, y (sous-unités), rayon (sous-unités), puis équipe | charge en % << 8 | bulle organique << 16 |

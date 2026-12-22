@@ -96,16 +96,47 @@ pub const BLINDAGE: i32 = 250;
 pub const RECHARGE_PER_E: i32 = 12;
 pub const SOUTE_DRONES: i32 = 8;
 
-/// Arme de la Cité du joueur `p` : canon (179) et antiaérien (34) à longue portée avec Portée des canons de la Cité.
+/// Arme de la Cité du joueur `p` (centre ou tourelle d'une dalle) : canon central, antiaérien central, tourelle de
+/// défense et antiaérien de batterie à longue portée avec Portée des canons de la Cité.
 pub fn cite_weapon(w: &World, p: u8, wi: u8) -> u8 {
     if !w.players[p as usize].has_tech(T_L_CITE_PORTEE) {
         return wi;
     }
+    long_weapon(wi)
+}
+
+/// Arme à longue portée de l'arme `wi` de la Cité (elle-même si elle n'en a pas).
+pub fn long_weapon(wi: u8) -> u8 {
     match wi {
-        179 => W_CITE_CANON_LONG,
+        W_CITE_CANON => W_CITE_CANON_LONG,
+        W_CITE_AA => W_CITE_AA_CENTRE_LONG,
+        W_CITE_TOURELLE => W_CITE_TOURELLE_LONG,
         34 => W_CITE_AA_LONG,
         _ => wi,
     }
+}
+
+/// Arme de la Cité (son centre, ou un bâtiment de dalle armé) : les recherches d'armes de la Cité s'y appliquent.
+#[inline]
+pub fn cite_gun(kind: u16) -> bool {
+    is_cite(kind) || kind == U_L_DALLE
+}
+
+/// Les armes de l'unité `s` (Cité, ou bâtiment de dalle : celles de sa Cité) attendent-elles ce tick ? Énergie du
+/// poste Armes qui manque (`energie::guns_tick`), Cité immergée ; un bâtiment de dalle sans Cité ou dont la Cité est
+/// paralysée ne tire pas.
+pub fn guns_held(w: &World, s: usize) -> bool {
+    let host = if w.units.kind[s] == U_L_DALLE {
+        match batiments::host_of(w, s) {
+            Some(h) if w.units.cold[h].stun == 0 => h,
+            _ => return true,
+        }
+    } else if is_cite(w.units.kind[s]) {
+        s
+    } else {
+        return false;
+    };
+    !energie::guns_tick(w, host) || pouvoirs::submerged(w, host)
 }
 pub const CITE_CARRY_R: i32 = 300;
 pub const LIFT_TICKS: u16 = 60;
@@ -754,7 +785,7 @@ pub fn info(w: &World, s: usize) -> String {
     let list = |v: &[i32]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",");
     let cur = energie::cursors(&c).map(|x| x as i32);
     format!(
-        "{{\"masse\":{},\"energie\":{},\"capMasse\":{},\"capEnergie\":{},\"core\":{},\"landed\":{},\"phase\":{},\"left\":{},\"flyE\":{},\"stage\":{},\"debit\":{},\"cursors\":[{}],\"mode\":{},\"got\":[{}],\"dem\":[{}],\"bank\":{},\"relics\":{},\"lien\":{},\"labs\":{},\"grow\":{},\"stages\":{},\"surgeCd\":{},\"surgeLeft\":{},\"veil\":{},\"drones\":{},\"droneCap\":{},\"droneWork\":{},\"droneRate\":{},\"droneHold\":{},\"forges\":{},\"water\":{},\"revealed\":{},\"satCd\":{},\"satLeft\":{},\"strikeCd\":{},\"slots\":[{}],\"jobSlot\":{},\"jobKind\":{},\"jobWork\":{},\"jobTicks\":{},\"dock\":{},\"slotHp\":[{}],\"slotMax\":{},\"slotCover\":[{}],\"bubbleLevel\":{},\"bubbleR\":{},\"bubbleHp\":{},\"bubbleMax\":{}}}",
+        "{{\"masse\":{},\"energie\":{},\"capMasse\":{},\"capEnergie\":{},\"core\":{},\"landed\":{},\"phase\":{},\"left\":{},\"flyE\":{},\"stage\":{},\"debit\":{},\"cursors\":[{}],\"mode\":{},\"got\":[{}],\"dem\":[{}],\"bank\":{},\"relics\":{},\"lien\":{},\"labs\":{},\"grow\":{},\"stages\":{},\"surgeCd\":{},\"surgeLeft\":{},\"veil\":{},\"drones\":{},\"droneCap\":{},\"droneWork\":{},\"droneRate\":{},\"droneHold\":{},\"forges\":{},\"water\":{},\"revealed\":{},\"satCd\":{},\"satLeft\":{},\"strikeCd\":{},\"slots\":[{}],\"jobSlot\":{},\"jobKind\":{},\"jobWork\":{},\"jobTicks\":{},\"dock\":{},\"slotHp\":[{}],\"slotMax\":{},\"slotCover\":[{}],\"bubbleLevel\":{},\"bubbleR\":{},\"bubbleHp\":{},\"bubbleMax\":{},\"guns\":[{}],\"gunPct\":[{},{}]}}",
         pl.purse[MASSE as usize],
         pl.purse[ENERGIE as usize],
         cap(w, p, MASSE),
@@ -805,8 +836,45 @@ pub fn info(w: &World, s: usize) -> String {
         crate::ameliorations::unit_shield(w, s).0,
         // points de la bulle (0 percée) et maximum
         if w.units.cold[s].shield_down > 0 { 0 } else { w.units.cold[s].shield },
-        crate::ameliorations::unit_shield(w, s).1
+        crate::ameliorations::unit_shield(w, s).1,
+        guns_json(w, s),
+        if pl.has_tech(T_L_CITE_CANONS) { CANONS_PCT } else { 100 },
+        if pl.has_tech(T_L_CITE_CADENCE) { CADENCE_PCT } else { 100 }
     )
+}
+
+/// Armes de la Cité `s` pour sa fiche : [dalle (-1 : le centre), arme (portée de la recherche comprise), canons,
+/// cible (1 : elle tire)], le centre d'abord, puis chaque tourelle et batterie bâtie, dans l'ordre des dalles.
+fn guns_json(w: &World, s: usize) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let (wl, wn) = crate::ameliorations::weapons_of(w, s);
+    let c = &w.units.cold[s];
+    let mut sort = 0;
+    let mut i = 0;
+    while i < wn {
+        let mut e = i;
+        while e < wn && wl[e] == wl[i] {
+            e += 1;
+        }
+        let busy = c.wtarget[sort.min(MAX_WEAPON_KINDS - 1)] != NONE;
+        out.push(format!("[-1,{},{},{}]", wl[i], e - i, busy as i32));
+        sort += 1;
+        i = e;
+    }
+    if let Some(k) = cite_of(w, s) {
+        for (j, &kind) in w.cites[k].slots.iter().enumerate() {
+            if batiments::guns(kind).is_empty() {
+                continue;
+            }
+            let Some(u) = batiments::slab_unit(w, s, j) else { continue };
+            let mut v = [0u8; MAX_GUNS];
+            let n = batiments::unit_guns(w, u, &mut v);
+            if n > 0 {
+                out.push(format!("[{},{},{},{}]", j, v[0], n, crate::combat::has_target(w, u) as i32));
+            }
+        }
+    }
+    out.join(",")
 }
 
 /// Actions de l'ordre `O_CITE`.

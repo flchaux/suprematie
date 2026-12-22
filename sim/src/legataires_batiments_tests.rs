@@ -81,13 +81,15 @@ fn each_building_brings_its_own_effect() {
     set_slots(&mut w, s, &[VIDE; 3]);
     let base = crate::ameliorations::unit_shield(&w, s);
     let (core, cap_e, labs) = (core_e(&w, 0), cap(&w, 0, ENERGIE), recherche::labs(&w, 0));
-    assert_eq!(energie::turrets(&w, s), (1, 1));
+    assert_eq!(count(&w.cites[0], DEFENSE), 0);
     // un seul chantier de bâtiment à la fois
     build_on(&mut w, 0, DEFENSE);
     build_on(&mut w, 1, SAVOIR);
     assert_eq!(w.cites[0].job_slot, 1);
     finish(&mut w);
-    assert_eq!(energie::turrets(&w, s), (2, 1), "une tourelle de plus");
+    assert_eq!(count(&w.cites[0], DEFENSE), 1, "une tourelle de plus");
+    w.step(&[]);
+    assert_eq!(crate::ameliorations::weapons_of(&w, slab_unit(&w, s, 0).unwrap()).1, 1, "qui tire depuis sa dalle");
     assert_eq!(crate::ameliorations::unit_shield(&w, s), (base.0, base.1 + DEF_HP), "bulle plus forte, pas plus large");
     build_on(&mut w, 1, SAVOIR);
     finish(&mut w);
@@ -223,12 +225,11 @@ fn reactor_silo_and_battery_bring_their_effects() {
     assert_eq!(recherche::labs(&w, 0), labs, "sans laboratoire de plus");
     assert_eq!(cap(&w, 0, MASSE), cap_m + SILO_MASSE);
     assert_eq!(collect_rate(&w, 0, 1000), 1000 + 10 * SILO_PCT);
-    assert_eq!(energie::turrets(&w, s), (1, 1 + FLAK_AA), "deux antiaériens");
-    let aa = crate::ameliorations::weapons_of(&w, s);
-    assert_eq!(aa.1, 2 + FLAK_AA, "les armes de la Cité suivent");
-    // plafond des tourelles
-    w.cites[0].slots = vec![FLAK; 12];
-    assert_eq!(energie::turrets(&w, s).1, MAX_GUNS / 2);
+    // la batterie : deux antiaériens, sur sa dalle ; le centre garde les siens
+    w.step(&[]);
+    let aa = crate::ameliorations::weapons_of(&w, slab_unit(&w, s, 2).unwrap());
+    assert_eq!((aa.1, aa.0[0], aa.0[1]), (FLAK_AA, 34, 34), "deux antiaériens");
+    assert_eq!(crate::ameliorations::weapons_of(&w, s).1, 2);
 }
 
 #[test]

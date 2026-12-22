@@ -7,11 +7,12 @@
 //!
 //! Effets, par bâtiment fini :
 //! - hangars : fabrication +25 %, et une dalle de hangars de plus pour les unités qui en demandent ;
-//! - tourelle de défense : une tourelle, une bulle plus large et plus forte, deux drones de plus au stock ;
+//! - tourelle de défense : une tourelle qui tire seule depuis sa dalle (`guns`), une bulle plus forte, deux drones de
+//!   plus au stock ;
 //! - laboratoire : un laboratoire, du revenu au cœur et de la réserve d'énergie ;
 //! - réacteur : bien plus de revenu au cœur, sans laboratoire ;
 //! - silo : réserve de masse, et des collecteurs plus rapides ;
-//! - batterie antiaérienne : deux antiaériens ;
+//! - batterie antiaérienne : deux antiaériens, qui tirent depuis sa dalle ;
 //! - forge à drones (recherche Drones, trois au plus) : fabrication des drones plus rapide, six drones de plus au stock ;
 //! - anneaux (recherche Anneaux, un seul) : les plateformes d'anneaux se relient aux hangars de la Cité à toute
 //!   distance, et se rechargent deux fois plus vite ;
@@ -21,7 +22,8 @@
 //!
 //! Cible (21 décembre 2026) : chaque bâtiment fini est aussi une unité à part (`U_L_DALLE`, liste `Cite::slab_units`),
 //! posée sur sa dalle, que l'ennemi vise et détruit comme une autre. Elle suit la Cité (place tournée avec elle, en
-//! vol avec elle), ne bouge ni ne tire, et se répare dans le lien. Détruite, la dalle redevient vide (le bâtiment est
+//! vol avec elle), ne bouge pas, et se répare dans le lien. Celle d'une tourelle ou d'une batterie est une arme à part
+//! entière (`fire`) : elle choisit sa cible, tire depuis sa dalle et tourne sa tête vers sa cible. Détruite, la dalle redevient vide (le bâtiment est
 //! perdu, rien n'est rendu) ; démolie ou la Cité morte, elle disparaît sans mort. La bulle de la Cité la protège quand
 //! elle est dans son rayon (niveau de la bulle : un rang de dalles par niveau, `BUBBLE_R`).
 
@@ -278,7 +280,6 @@ pub fn units_tick(w: &mut World, k: usize, s: usize) {
                 let u = slot_of(uid);
                 let c = &mut w.units.cold[u];
                 c.parent = host;
-                c.turret = j as u16;
                 c.flip = air;
                 w.units.facing[u] = facing;
                 w.cites[k].slab_units[j] = uid;
@@ -327,6 +328,86 @@ pub fn covered(w: &World, s: usize, slot: usize) -> bool {
 /// Cité d'un bâtiment-cible `u` (sa case), si elle vit.
 pub fn host_of(w: &World, u: usize) -> Option<usize> {
     w.unit(w.units.cold[u].parent).filter(|&s| is_cite(w.units.kind[s]))
+}
+
+/// Dalle (de 0) du bâtiment-cible `u` et état de sa Cité, si elle vit.
+pub fn slot_of_unit(w: &World, u: usize) -> Option<(usize, usize)> {
+    let s = host_of(w, u)?;
+    let k = cite_of(w, s)?;
+    let id = w.unit_id(u);
+    let j = w.cites[k].slab_units.iter().position(|&v| v == id)?;
+    Some((k, j))
+}
+
+/// Armes du bâtiment `kind` d'une dalle, tirées depuis sa dalle (21 décembre 2026, demandé : « chaque tourelle est une
+/// arme à part entière qui tire ») : la tourelle de défense, un canon contre le sol et les avions ; la batterie
+/// antiaérienne, FLAK_AA antiaériens. Les autres n'en ont pas.
+pub fn guns(kind: u8) -> &'static [u8] {
+    const TOURELLE: [u8; 1] = [W_CITE_TOURELLE];
+    const BATTERIE: [u8; FLAK_AA] = [34; FLAK_AA];
+    match kind {
+        DEFENSE => &TOURELLE,
+        FLAK => &BATTERIE,
+        _ => &[],
+    }
+}
+
+/// Armes des bâtiments de dalle pour le client (`GameData.citeGuns`) : par bâtiment (1 à KINDS, rangés de 0), ses
+/// armes ; recherches d'armes de la Cité : dégâts et recharge (%), et chaque arme de la Cité avec son arme à longue
+/// portée.
+pub fn guns_json() -> String {
+    let slab: Vec<String> = (1..=KINDS).map(|k| format!("[{}]", guns(k).iter().map(|x| x.to_string()).collect::<Vec<_>>().join(","))).collect();
+    let long: Vec<String> = [W_CITE_CANON, W_CITE_AA, W_CITE_TOURELLE, 34].iter().map(|&x| format!("[{},{}]", x, super::long_weapon(x))).collect();
+    format!("{{\"slab\":[{}],\"dmgPct\":{},\"cdPct\":{},\"long\":[{}]}}", slab.join(","), CANONS_PCT, CADENCE_PCT, long.join(","))
+}
+
+/// Armes du bâtiment-cible `u` (portée de la recherche comprise) dans `v` ; renvoie leur nombre.
+pub fn unit_guns(w: &World, u: usize, v: &mut [u8]) -> usize {
+    let Some((k, j)) = slot_of_unit(w, u) else { return 0 };
+    let g = guns(w.cites[k].slots.get(j).copied().unwrap_or(VIDE));
+    let p = w.units.owner[u];
+    let n = g.len().min(v.len());
+    for i in 0..n {
+        v[i] = cite_weapon(w, p, g[i]);
+    }
+    n
+}
+
+/// Un tick du bâtiment-cible `u` : une tourelle ou une batterie vise et tire d'elle-même, depuis sa dalle, sur la cible
+/// imposée à sa Cité si elle l'atteint (`combat::unit_weapons` ; sa Cité lui donne énergie, posture et recherches).
+pub fn fire(w: &mut World, u: usize) {
+    let Some(s) = host_of(w, u) else { return };
+    let forced = match w.units.cold[s].orders.first() {
+        Some(Order::Attack { target }) => *target,
+        _ => NONE,
+    };
+    crate::combat::unit_weapons(w, u, forced);
+}
+
+/// Bits 16 à 31 du mot 6 d'un bâtiment-cible dans le tampon de rendu (`slabWord` de packages/shared/src/render.ts) :
+/// sa dalle (de 0, 6 bits), puis l'angle de la tête de sa tourelle sur 10 bits (1/1 024 de tour ; 0 : elle n'a encore
+/// rien visé, au repos vers le bout de sa dalle ; les sauvegardes d'avant y gardaient la dalle, toujours sous 64).
+pub fn view_word(w: &World, u: usize) -> i32 {
+    let j = slot_of_unit(w, u).map_or(0, |(_, j)| j as i32);
+    (j & 63) | ((w.units.cold[u].turret >> 6) as i32) << 6
+}
+
+/// Armes des dalles de la Cité (état `k`) qui ont une cible : une par canon, pour le poste Armes.
+pub fn busy_guns(w: &World, k: usize) -> i32 {
+    let c = &w.cites[k];
+    let mut n = 0;
+    for (j, &id) in c.slab_units.iter().enumerate() {
+        let g = guns(c.slots.get(j).copied().unwrap_or(VIDE)).len();
+        if g == 0 {
+            continue;
+        }
+        if let Some(u) = w.unit(id).filter(|&u| w.units.kind[u] == U_L_DALLE) {
+            if crate::combat::has_target(w, u) {
+                n += g as i32;
+            }
+        }
+    }
+    n
 }
 
 /// Un tick du chantier de bâtiment de la Cité `s` (état `k`) : il avance posée, à la part de la production reçue.

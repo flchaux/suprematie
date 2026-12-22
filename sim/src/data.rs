@@ -476,7 +476,7 @@ macro_rules! w {
     };
 }
 
-pub const WEAPONS: [WeaponDef; 182] = [
+pub const WEAPONS: [WeaponDef; 186] = [
     w!(90, 22, 20, Bullet, 40, 0, M_SURF),                              // 0 canon du commandant
     w!(220, 26, 20, Plasma, 40, 256, M_SURF),                           // 1 canon renforcé
     w!(14, 14, 20, Blaster, 35, 0, M_SURF),                             // 2 robot de ligne
@@ -683,9 +683,13 @@ pub const WEAPONS: [WeaponDef; 182] = [
     w!(15, 30, 40, Laser, 0, 96, M_SURF, sustain: 40, prefer_buildings: true), // 176 croiseur : rayon continu (300 dégâts/s)
     w!(400, 45, 0, Missile, 20, 0, M_SURF | M_AIR),                    // 177 Anciens : drone guidé (Cité, vaisseau d'attaque, croiseur, amiral) : coup direct, points de vie (munitions::strike)
     w!(30, 34, 50, Laser, 0, 96, M_SURF | M_AIR, sustain: 40),         // 178 Vaisseau amiral : rayon lourd (600 dégâts/s, sol et air)
-    w!(150, 30, 40, Plasma, 40, 128, M_SURF),                           // 179 Cité des Légataires : plasma (l'ancienne arme de la tourelle lourde, gardée quand elle a été renforcée)
-    w!(150, 38, 40, Plasma, 40, 128, M_SURF),                           // 180 Cité : canon (179) avec Portée des canons de la Cité
-    w!(45, 42, 12, Bullet, 60, 256, M_AIR),                             // 181 Cité : antiaérien (34) avec Portée des canons de la Cité
+    w!(120, 30, 60, Plasma, 40, 128, M_SURF),                           // 179 Cité des Anciens : canon central (40 dégâts/s ; 75 avant les tourelles qui tirent seules)
+    w!(120, 38, 60, Plasma, 40, 128, M_SURF),                           // 180 Cité : canon central (179) avec Portée des canons de la Cité
+    w!(45, 42, 12, Bullet, 60, 256, M_AIR),                             // 181 Cité : antiaérien (34) de la batterie avec Portée des canons de la Cité
+    w!(30, 34, 15, Bullet, 60, 256, M_AIR),                             // 182 Cité : antiaérien central (40 dégâts/s ; 75 avant)
+    w!(30, 42, 15, Bullet, 60, 256, M_AIR),                             // 183 Cité : antiaérien central (182) avec Portée des canons de la Cité
+    w!(110, 30, 20, Plasma, 40, 128, M_SURF | M_AIR),                   // 184 Cité : tourelle de défense d'une dalle (110 dégâts/s, sol et air)
+    w!(110, 38, 20, Plasma, 40, 128, M_SURF | M_AIR),                   // 185 Cité : tourelle de défense (184) avec Portée des canons de la Cité
 ];
 /// Armes du colosse : laser de la lance, sulfateuse à lancée.
 pub const W_COLOSSUS_LASER: u8 = 171;
@@ -1064,8 +1068,14 @@ pub const T_L_STASE: u8 = 174;
 pub const T_L_RAPPEL: u8 = 175;
 pub const T_L_EXPLORATION: u8 = 176;
 /// Armes de la Cité à longue portée (Portée des canons de la Cité, legataires::cite_weapon).
+pub const W_CITE_CANON: u8 = 179;
 pub const W_CITE_CANON_LONG: u8 = 180;
 pub const W_CITE_AA_LONG: u8 = 181;
+pub const W_CITE_AA: u8 = 182;
+pub const W_CITE_AA_CENTRE_LONG: u8 = 183;
+/// Tourelle de défense d'une dalle de la Cité (legataires/batiments.rs, `guns`), et à longue portée.
+pub const W_CITE_TOURELLE: u8 = 184;
+pub const W_CITE_TOURELLE_LONG: u8 = 185;
 pub const T_L_CITE_CANONS: u8 = 177;
 pub const T_L_CITE_CADENCE: u8 = 178;
 pub const T_L_CITE_PORTEE: u8 = 179;
@@ -2136,11 +2146,11 @@ pub static UNITS: [UnitDef; 146] = [
     UnitDef { key: "chimera", name: "Chimère", hp: 12000, speed: 24, radius: 460, weapons: &[W_CHIM_BITE], vision: 28, build: 0, tech: T_S_CHIMERAS, factory: FactoryKind::None, tier: 6, bio: true, race: RACE_SOUCHE, ..UD },
     UnitDef { key: "chimera_cocoon", name: "Cocon de Chimère", hp: 5000, speed: 0, radius: 480, vision: 6, factory: FactoryKind::None, tier: 0, bio: true, race: RACE_SOUCHE, ..UD },
     // Anciens (voir legataires.rs) : la Cité, commandant et seule base ; le collecteur, sans arme ; la Pointe, chasseur léger
-    UnitDef { key: "cite", name: "Cité", layer: Layer::Hover, hp: 12000, speed: 20, radius: 768, weapons: &[179, 34], vision: 32, radar: 40, factory: FactoryKind::None, build: 1, shield_r: 9, shield_hp: 4000, tier: 0, commander: true, race: RACE_LEGAT, ..UD },
+    UnitDef { key: "cite", name: "Cité", layer: Layer::Hover, hp: 12000, speed: 20, radius: 768, weapons: &[179, 182], vision: 32, radar: 40, factory: FactoryKind::None, build: 1, shield_r: 9, shield_hp: 4000, tier: 0, commander: true, race: RACE_LEGAT, ..UD },
     UnitDef { key: "l_collector", name: "Collecteur", layer: Layer::Air, hp: 250, speed: 60, radius: 150, vision: 16, cost: &[(MASSE, 30), (ENERGIE, 20)], build: 8, factory: FactoryKind::Air, hold: 200, tier: 1, altitude: 2048, race: RACE_LEGAT, ..UD },
     UnitDef { key: "l_pointe", name: "Chasseur léger", layer: Layer::Air, hp: 500, speed: 120, radius: 140, weapons: &[15, 2], vision: 22, cost: &[(MASSE, 45), (ENERGIE, 60)], build: 12, factory: FactoryKind::Air, shield_hp: 250, tier: 1, tech: T_L_POINTES, altitude: 2816, race: RACE_LEGAT, ..UD },
     UnitDef { key: "l_navette", name: "Navette de recherche", layer: Layer::Air, hp: 700, speed: 90, radius: 170, vision: 30, radar: 36, cost: &[(MASSE, 40), (ENERGIE, 90)], build: 16, factory: FactoryKind::Air, tier: 1, altitude: 2304, race: RACE_LEGAT, ..UD },
-    UnitDef { key: "cite_vol", name: "Cité en vol", layer: Layer::Air, hp: 12000, speed: 20, radius: 768, weapons: &[179, 34], vision: 32, radar: 40, factory: FactoryKind::None, build: 1, shield_r: 9, shield_hp: 4000, tier: 0, commander: true, altitude: 1536, race: RACE_LEGAT, ..UD },
+    UnitDef { key: "cite_vol", name: "Cité en vol", layer: Layer::Air, hp: 12000, speed: 20, radius: 768, weapons: &[179, 182], vision: 32, radar: 40, factory: FactoryKind::None, build: 1, shield_r: 9, shield_hp: 4000, tier: 0, commander: true, altitude: 1536, race: RACE_LEGAT, ..UD },
     // Anciens : unités des hangars (FactoryKind::Air pour toutes : l'aire de pose de la Cité fabrique aussi celles du sol),
     // bouclier personnel rechargé dans le lien (legataires/lien.rs) ; la Lame demande deux dalles de hangars, le
     // Prisme quatre (legataires::hangars_needed) ; le vaisseau amiral demande le dock amiral bâti sur une dalle
@@ -2356,7 +2366,7 @@ pub fn data_json() -> String {
     let wup: Vec<String> = WALL_UPGRADES.iter().map(|u| format!("[{},{},{}]", u.0, u.1, u.2)).collect();
     let wgates: Vec<String> = (0..BUILDINGS.len() as u16).filter(|&k| is_wall_gate(k)).map(|k| k.to_string()).collect();
     s.push_str(&format!(
-        "],\"missileCost\":{},\"interceptorCost\":{},\"tacMissile\":{{\"cost\":{},\"time\":{},\"stock\":{},\"drones\":{},\"defenseRange\":{},\"defenseCooldown\":{}}},\"carriers\":[{}],\"extractorLevels\":[{}],\"furnaceLevels\":[{}],\"generatorLevels\":[{}],\"mainGeneratorLevels\":[{}],\"broodLevels\":[{}],\"deepBrood\":{},\"assemblerUpgrades\":[{}],\"wallUpgrades\":[{}],\"wallGates\":[{}],\"reflectPct\":{},\"gateOpenTicks\":{},\"factoryLevels\":[[],{}],\"depot\":{{\"cap\":[{},{}],\"upgradeCost\":{},\"upgradeTech\":{},\"upgradeTime\":{},\"maxFilters\":{},\"droneCap\":{},\"droneSpeed\":{},\"factoryDrones\":{},\"factorySupply\":{},\"near\":{},\"relayRange\":{},\"relayLink\":{},\"relayDrones\":{}}},\"fuel\":{{\"hydrocarbon\":{},\"refined\":{},\"cell\":{},\"tankUnits\":{}}},\"prod\":{},\"chimera\":{}}}",
+        "],\"missileCost\":{},\"interceptorCost\":{},\"tacMissile\":{{\"cost\":{},\"time\":{},\"stock\":{},\"drones\":{},\"defenseRange\":{},\"defenseCooldown\":{}}},\"carriers\":[{}],\"extractorLevels\":[{}],\"furnaceLevels\":[{}],\"generatorLevels\":[{}],\"mainGeneratorLevels\":[{}],\"broodLevels\":[{}],\"deepBrood\":{},\"assemblerUpgrades\":[{}],\"wallUpgrades\":[{}],\"wallGates\":[{}],\"reflectPct\":{},\"gateOpenTicks\":{},\"factoryLevels\":[[],{}],\"depot\":{{\"cap\":[{},{}],\"upgradeCost\":{},\"upgradeTech\":{},\"upgradeTime\":{},\"maxFilters\":{},\"droneCap\":{},\"droneSpeed\":{},\"factoryDrones\":{},\"factorySupply\":{},\"near\":{},\"relayRange\":{},\"relayLink\":{},\"relayDrones\":{}}},\"fuel\":{{\"hydrocarbon\":{},\"refined\":{},\"cell\":{},\"tankUnits\":{}}},\"prod\":{},\"chimera\":{},\"citeGuns\":{}}}",
         cost_js(MISSILE_COST),
         cost_js(INTERCEPTOR_COST),
         cost_js(TAC_MISSILE_COST),
@@ -2397,7 +2407,8 @@ pub fn data_json() -> String {
         FUEL_CELL,
         FUEL_TANK_UNITS,
         prod_json(),
-        crate::chimere::data_json()
+        crate::chimere::data_json(),
+        crate::legataires::batiments::guns_json()
     ));
     s
 }

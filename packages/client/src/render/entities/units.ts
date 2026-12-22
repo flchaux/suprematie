@@ -646,6 +646,9 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         limbMatrix(tmpM2, role, arm.x * og, arm.y * og, arm.z * og, rig!.torso.x * sc, rig!.torso.y * sc, rig!.torso.z * sc, st.torso, BIPED_POSE);
         // barillet de sulfateuse : porté par son bras, il tourne sur son axe
         if (p.barrel) tmpM2.multiply(tmpM3.makeTranslation((p.origin.x - arm.x) * og, (p.origin.y - arm.y) * og, (p.origin.z - arm.z) * og)).multiply(tmpM3.makeRotationZ(st.spinA ?? 0));
+      } else if (p.slab >= 0) {
+        // tête d'une tourelle de dalle de la Cité : elle vise la cible de sa tourelle (render/slabTurn.ts)
+        tmpM2.multiply(tmpM3.makeRotationY(e.slabTurns.get(owner, p.slab)));
       } else if (!p.fixed) tmpM2.multiply(tmpM3.makeRotationY(p.spin ? (simT * 1000) / (p.cond ? 400 : 80) : st.torso));
       // haut du corps d'un bipède : il penche, tourne, recule au tir et respire autour de la taille
       if (role > 0) tmpM2.premultiply(UPPER);

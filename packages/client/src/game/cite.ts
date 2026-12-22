@@ -1,7 +1,7 @@
 // Fiche de la Cité des Anciens : ce que la simulation en dit (sim/src/legataires.rs, `info`) et les calculs des
 // curseurs d'énergie, sortis du composant pour être testés dans Node (ui/CitePanel.svelte les affiche).
 
-import { ENERGIE, MASSE, RACE_LEGAT } from "@supreme/shared";
+import { ENERGIE, MASSE, RACE_LEGAT, type GameData } from "@supreme/shared";
 
 /** Fiche de la Cité (JSON de `legataires::info`). */
 export interface CiteInfo {
@@ -84,6 +84,55 @@ export interface CiteInfo {
   bubbleR?: number;
   bubbleHp?: number;
   bubbleMax?: number;
+  /** armes de la Cité : [dalle (-1 : le centre), arme (portée de la recherche comprise), canons, cible (1 : elle tire)],
+   * le centre d'abord puis chaque tourelle et batterie bâtie ; recherches d'armes de la Cité (dégâts, recharge, %) */
+  guns?: [number, number, number, number][];
+  gunPct?: [number, number];
+}
+
+/** Une arme de la Cité pour sa fiche : où elle est, son nom, ses canons, dégâts par seconde, portée, cibles. */
+export interface CiteGunRow {
+  /** dalle (de 0), -1 : le centre de la Cité */
+  slot: number;
+  name: string;
+  n: number;
+  dps: number;
+  range: number;
+  air: boolean;
+  ground: boolean;
+  /** elle a une cible et tire */
+  busy: boolean;
+}
+
+/** Ticks de simulation par seconde. */
+const TPS = 20;
+const M_SURF = 3;
+const M_AIR = 8;
+
+/**
+ * Armes de la Cité `ct` (21 décembre 2026, demandé : « chaque tourelle est une arme à part entière qui tire ») : le
+ * canon et l'antiaérien du centre, puis chaque tourelle et batterie de ses dalles, avec les recherches d'armes de la
+ * Cité (dégâts +30 %, cadence) ; dégâts par seconde au sol et en l'air en tout.
+ */
+export function citeGuns(ct: CiteInfo, d: GameData): { rows: CiteGunRow[]; ground: number; air: number } {
+  const [dmgPct, cdPct] = ct.gunPct ?? [100, 100];
+  const rows: CiteGunRow[] = [];
+  let ground = 0;
+  let air = 0;
+  for (const [slot, wi, n, busy] of ct.guns ?? []) {
+    const w = d.weapons[wi];
+    if (!w) continue;
+    const cd = Math.max(1, Math.floor((w.cooldown * cdPct) / 100));
+    const dps = (n * w.dmg * Math.max(1, w.salvo) * dmgPct) / 100 / (cd / TPS);
+    const toAir = (w.mask & M_AIR) !== 0;
+    const toGround = (w.mask & M_SURF) !== 0;
+    const kind = slot >= 0 ? (ct.slots[slot] ?? 0) : 0;
+    const name = slot < 0 ? (toGround ? "Canon central" : "Antiaérien central") : `${SLOT_KINDS[kind - 1]?.name ?? "Tourelle"} (dalle ${slot + 1})`;
+    rows.push({ slot, name, n, dps, range: w.range, air: toAir, ground: toGround, busy: busy === 1 });
+    if (toAir) air += dps;
+    if (toGround) ground += dps;
+  }
+  return { rows, ground, air };
 }
 
 /** État du bâtiment d'une dalle pour sa fiche : points de vie, et la bulle qui le couvre (null : hors de la bulle). */
@@ -111,11 +160,11 @@ export interface SlotKind {
 /** Bâtiments de dalle, dans l'ordre de leurs numéros (sim/src/legataires/batiments.rs : COSTS, SECS, TECH, MAX). */
 export const SLOT_KINDS: readonly SlotKind[] = [
   { kind: 1, name: "Hangars", icon: "factory", cost: [[MASSE, 120], [ENERGIE, 240]], secs: 20, desc: "Les hangars fabriquent 25 % plus vite. Les unités lourdes demandent un nombre de dalles de hangars." },
-  { kind: 2, name: "Tourelle", icon: "defense", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Une tourelle de plus sur la Cité. La bulle gagne 1 500 points." },
+  { kind: 2, name: "Tourelle", icon: "defense", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Une tourelle qui vise et tire seule depuis sa dalle, au sol et en l'air. La bulle gagne 1 500 points." },
   { kind: 3, name: "Laboratoire", icon: "research", cost: [[MASSE, 120], [ENERGIE, 360]], secs: 25, desc: "Un laboratoire de plus. Le cœur produit 5 énergie par seconde de plus, et la réserve d'énergie gagne 1 000." },
   { kind: 4, name: "Réacteur", icon: "energy", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Le cœur produit 12 énergie par seconde de plus. Il n'ajoute pas de laboratoire." },
   { kind: 5, name: "Silo de masse", icon: "ore", cost: [[MASSE, 100], [ENERGIE, 200]], secs: 20, desc: "La réserve de masse gagne 750, et les collecteurs ramassent 10 % plus vite." },
-  { kind: 6, name: "Batterie antiaérienne", icon: "target", cost: [[MASSE, 180], [ENERGIE, 300]], secs: 25, desc: "Deux antiaériens de plus sur la Cité." },
+  { kind: 6, name: "Batterie antiaérienne", icon: "target", cost: [[MASSE, 180], [ENERGIE, 300]], secs: 25, desc: "Deux antiaériens qui visent et tirent seuls depuis leur dalle." },
   { kind: 7, name: "Forge à drones", icon: "factory", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Les drones se fabriquent plus vite, et le stock gagne 6 drones. Trois forges au plus.", tech: "l_aiguilles", max: 3 },
   { kind: 8, name: "Anneaux", icon: "teleport", cost: [[MASSE, 120], [ENERGIE, 300]], secs: 25, desc: "Les plateformes d'anneaux se relient à la Cité à toute distance, et se rechargent deux fois plus vite. Une seule.", tech: "l_anneaux", max: 1 },
   { kind: 9, name: "Dock amiral", icon: "flag", cost: [[MASSE, 400], [ENERGIE, 800]], secs: 60, desc: "Les hangars peuvent fabriquer le vaisseau amiral. Un seul.", tech: "l_amiral", max: 1 },

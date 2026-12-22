@@ -53,6 +53,7 @@ import { bottleMesh, bottleShade, updateBottlenecks } from "./entities/bottlenec
 import { econMesh, updateEconomy } from "./entities/economy.ts";
 import { RECEIVERS, updateHatches } from "./entities/hatches.ts";
 import { Walkways } from "./walkways.ts";
+import { SlabTurns } from "./slabTurn.ts";
 import { Alleys } from "./alleys.ts";
 import { newMeleeNotes, noteMelee } from "./meleeStrike.ts";
 
@@ -219,6 +220,9 @@ export class Entities {
   citeZ = new Float32Array(16);
   citeLy = new Float32Array(16);
   citeScale = new Float32Array(16).fill(1);
+  /** tête de chaque tourelle de dalle de la Cité, par joueur et par dalle : rotation lissée (render/slabTurn.ts,
+   * remplie par entities/slabs.ts, lue par la Cité dans entities/units.ts) */
+  slabTurns = new SlabTurns();
   bars: THREE.InstancedMesh;
   /** barres de progression des chantiers et des améliorations (fond, part faite, part perdue) */
   siteBars: THREE.InstancedMesh;
