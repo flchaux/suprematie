@@ -79,7 +79,8 @@ describe("dalles de la Cité", () => {
     // un réacteur sur la dalle vide
     send(Ord.cite(CITE_ACT.BUILD, [0, 4]));
     expect(info().jobs.map((j) => j.slice(0, 2))).toEqual([[0, 4]]);
-    for (let t = 0; t < 1500 && info().jobs.length > 0; t++) sim.step([]);
+    // (le cœur seul, 12 E par seconde, paie lentement les 300 E du réacteur)
+    for (let t = 0; t < 3000 && info().jobs.length > 0; t++) sim.step([]);
     expect(info().slots).toEqual([4]);
     const v = frameMods(frame()).get(id);
     expect([citeSlotBuilt(v?.slots, "dalle1_r"), citeSlotBuilt(v?.slots, "dalle1_h"), citeSlotBuilt(v?.slots, "dalle2_r")]).toEqual([true, false, false]);
