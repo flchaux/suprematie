@@ -50,7 +50,7 @@ function facade(r: number, y: number, h: number, z: number, count: number, etage
 const COEUR_R = 1;
 const COEUR_Y = 0.42;
 /** Branches : longueur entre le bord du cœur et celui de la dalle du bout, largeur, hauteur du tablier. */
-const BRANCHE_L = 0.85;
+const BRANCHE_L = 0.6;
 const BRANCHE_W = 0.26;
 const BRANCHE_Y = 0.36;
 /** Dalles du bout des branches : rayon, hauteur du dessus, distance de leur centre au centre de la Cité. */
@@ -129,7 +129,7 @@ const AIGUILLES: [number, number, number][] = [30, 150, 270].map((a) => [AIGUILL
  * s'il est bâti sur cette dalle (pivot « si:dallek_h », « _d » ou « _s », voir `slotKey` et le tampon de rendu,
  * CITE_VIEW_FLAG de packages/shared/src/render.ts).
  */
-const EXT_L = 0.55;
+const EXT_L = 0.35;
 const EXT_R = 0.5;
 const STAGES = 36;
 /** Angle (degrés autour de l'axe) des grandes branches, dans l'ordre des stades d'un cercle. */

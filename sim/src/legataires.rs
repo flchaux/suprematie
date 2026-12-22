@@ -133,9 +133,9 @@ const DALLE_MASSE: i32 = 250;
 const HANGAR_PCT: u32 = 25;
 pub const DEF_HP: i32 = 1500;
 /// Rayon de la bulle de la Cité par niveau (cases) : le niveau 1 couvre le premier rang de dalles, le 2 deux rangs,
-/// le 3 les trois (dalles à 5,7 et 7,6 cases du centre au premier rang, 9,5 et 11,3 au deuxième, 13,1 et 14,8 au
+/// le 3 les trois (dalles à 5,1 et 6,7 cases du centre au premier rang, 8,4 et 9,9 au deuxième, 11,4 et 13,0 au
 /// troisième ; batiments::SLAB_POS). Les évolutions de défense donnent les niveaux 2 et 3 (`M_CITE_BULLE1`, `2`).
-pub const BUBBLE_R: [i32; 3] = [9, 12, 16];
+pub const BUBBLE_R: [i32; 3] = [8, 11, 14];
 pub const SAVOIR_E: i32 = 5;
 pub const SAVOIR_CAP: i32 = 1000;
 
