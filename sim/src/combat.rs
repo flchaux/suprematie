@@ -655,10 +655,11 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
     let boost = kind == U_ARK && w.tick & 1 == 1 && crate::ameliorations::boosted(w, s);
     // posture (postures.rs) : Halte au feu ne tire que sur la cible imposée, Riposter que sur un agresseur récent
     let stance = crate::postures::unit_stance(w, s);
-    // Cité des Anciens et tourelles de ses dalles : recherches d'armes de la Cité (cadence, dégâts)
+    // Cité des Anciens et tourelles de ses dalles : améliorations d'armes de la Cité (cadence, dégâts)
     let cite_gun = crate::legataires::cite_gun(kind);
-    let cadence = cite_gun && w.players[owner as usize].has_tech(T_L_CITE_CADENCE);
-    let canons = cite_gun && w.players[owner as usize].has_tech(T_L_CITE_CANONS);
+    let gun_mods = if cite_gun { crate::legataires::gun_mods(w, s) } else { 0 };
+    let cadence = cite_gun && crate::ameliorations::has_rank(gun_mods, crate::ameliorations::M_CITE_ARMES2);
+    let canons = cite_gun && crate::ameliorations::has_rank(gun_mods, crate::ameliorations::M_CITE_ARMES1);
     // canons de la sorte d'arme en cours : [first, end)
     let mut end = 0;
     let mut sort = 0;
@@ -732,7 +733,7 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
             continue;
         }
         let wcd = spin_cooldown(&WEAPONS[wi], w.units.cold[s].spin);
-        // (Cité des Anciens : Cadence des canons de la Cité)
+        // (Cité des Anciens : Cadence accélérée, centre et dalles)
         let wcd = if cadence { (wcd * crate::legataires::CADENCE_PCT / 100).max(1) } else { wcd };
         // tir en cascade : écart minimal entre deux canons de cette arme
         let gap = wcd / (end - first) as u16;
@@ -768,7 +769,7 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
                     mult *= 3;
                 }
             }
-            // Cité des Anciens : Canons de la Cité renforcés
+            // Cité des Anciens : Canons renforcés, centre et dalles
             if canons {
                 mult = mult * crate::legataires::CANONS_PCT / 100;
             }

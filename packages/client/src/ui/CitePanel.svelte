@@ -3,7 +3,7 @@
   // atterrissage), énergie (réserve, débit, revenu du cœur), quatre curseurs qui partagent le débit entre bouclier,
   // armes, production et recherche, réglages enregistrés, masse brûlée ou synthèse, pouvoirs (CitePowers.svelte), armes
   // du centre et des tourelles des dalles (CiteGuns.svelte),
-  // recherche (CiteResearch.svelte), croissance, dalles et leurs bâtiments (CiteSlots.svelte), lien, artefacts. Production en tête
+  // recherche (CiteResearch.svelte), drones (CiteDrones.svelte), croissance, dalles et leurs bâtiments (CiteSlots.svelte), lien, artefacts. Production en tête
   // (CiteFactory.svelte) : la Cité fabrique ses unités elle-même.
   // Calculs : game/cite.ts.
   import { ui, hasTechUI } from "../game/state.svelte.ts";
@@ -17,6 +17,7 @@
   import CiteFactory from "./CiteFactory.svelte";
   import CiteResearch from "./CiteResearch.svelte";
   import CiteGuns from "./CiteGuns.svelte";
+  import CiteDrones from "./CiteDrones.svelte";
   import { POSTES, POSTE_TIPS, PRESETS, MODE_BURN, MODE_SYNTH, divePhase, moveCursor, presetOf, pct, served, stageMod, type CiteInfo } from "../game/cite.ts";
 
   /** `mi` : fiche des évolutions de la Cité (chantier en cours, compte) ; `refs` : la Cité sélectionnée */
@@ -109,6 +110,7 @@
       {/if}
     </div>
     <CiteResearch {ct} />
+    <CiteDrones {ct} />
     <CitePowers {ct} />
     <CiteGuns {ct} />
     <div class="grow">

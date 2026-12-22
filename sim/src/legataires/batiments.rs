@@ -76,12 +76,12 @@ pub const EV_CITE_SLOT_LOST: i32 = 133;
 /// la place que le modèle lui donne (`extPlace` d'assets/models/legataires.ts) à la taille de la Cité en jeu (2,484 cases
 /// par unité du modèle). Contrôlé par packages/client/test/citeSlabs.test.ts.
 pub const SLAB_POS: [(i32, i32); 36] = [
-    (727, 1260), (-727, -1260), (1455, 0), (-1455, 0), (727, -1260), (-727, 1260),
-    (1222, 2116), (-1222, -2116), (2443, 0), (-2443, 0), (1222, -2116), (-1222, 2116),
-    (1672, 2896), (-1672, -2896), (3344, 0), (-3344, 0), (1672, -2896), (-1672, 2896),
-    (0, 1949), (0, -1949), (1688, 974), (-1688, -974), (1688, -974), (-1688, 974),
-    (0, 2893), (0, -2893), (2506, 1447), (-2506, -1447), (2506, -1447), (-2506, 1447),
-    (0, 3794), (0, -3794), (3286, 1897), (-3286, -1897), (3286, -1897), (-3286, 1897),
+    (648, 1122), (-648, -1122), (1296, 0), (-1296, 0), (648, -1122), (-648, 1122),
+    (1079, 1868), (-1079, -1868), (2157, 0), (-2157, 0), (1079, -1868), (-1079, 1868),
+    (1465, 2538), (-1465, -2538), (2930, 0), (-2930, 0), (1465, -2538), (-1465, 2538),
+    (0, 1726), (0, -1726), (1495, 863), (-1495, -863), (1495, -863), (-1495, 863),
+    (0, 2544), (0, -2544), (2203, 1272), (-2203, -1272), (2203, -1272), (-2203, 1272),
+    (0, 3317), (0, -3317), (2873, 1659), (-2873, -1659), (2873, -1659), (-2873, 1659),
 ];
 
 /// Prix du bâtiment `kind` (1 à KINDS).
@@ -353,7 +353,7 @@ pub fn guns(kind: u8) -> &'static [u8] {
 }
 
 /// Armes des bâtiments de dalle pour le client (`GameData.citeGuns`) : par bâtiment (1 à KINDS, rangés de 0), ses
-/// armes ; recherches d'armes de la Cité : dégâts et recharge (%), et chaque arme de la Cité avec son arme à longue
+/// armes ; améliorations d'armes de la Cité : dégâts et recharge (%), et chaque arme de la Cité avec son arme à longue
 /// portée.
 pub fn guns_json() -> String {
     let slab: Vec<String> = (1..=KINDS).map(|k| format!("[{}]", guns(k).iter().map(|x| x.to_string()).collect::<Vec<_>>().join(","))).collect();
@@ -361,20 +361,20 @@ pub fn guns_json() -> String {
     format!("{{\"slab\":[{}],\"dmgPct\":{},\"cdPct\":{},\"long\":[{}]}}", slab.join(","), CANONS_PCT, CADENCE_PCT, long.join(","))
 }
 
-/// Armes du bâtiment-cible `u` (portée de la recherche comprise) dans `v` ; renvoie leur nombre.
+/// Armes du bâtiment-cible `u` (Canons à longue portée de sa Cité compris) dans `v` ; renvoie leur nombre.
 pub fn unit_guns(w: &World, u: usize, v: &mut [u8]) -> usize {
     let Some((k, j)) = slot_of_unit(w, u) else { return 0 };
     let g = guns(w.cites[k].slots.get(j).copied().unwrap_or(VIDE));
-    let p = w.units.owner[u];
+    let mods = super::gun_mods(w, u);
     let n = g.len().min(v.len());
     for i in 0..n {
-        v[i] = cite_weapon(w, p, g[i]);
+        v[i] = cite_weapon(mods, g[i]);
     }
     n
 }
 
 /// Un tick du bâtiment-cible `u` : une tourelle ou une batterie vise et tire d'elle-même, depuis sa dalle, sur la cible
-/// imposée à sa Cité si elle l'atteint (`combat::unit_weapons` ; sa Cité lui donne énergie, posture et recherches).
+/// imposée à sa Cité si elle l'atteint (`combat::unit_weapons` ; sa Cité lui donne énergie, posture et améliorations d'armes).
 pub fn fire(w: &mut World, u: usize) {
     let Some(s) = host_of(w, u) else { return };
     let forced = match w.units.cold[s].orders.first() {
@@ -443,6 +443,9 @@ pub const VIEW_SLOTS: usize = 8;
 /// Sous VIEW_FLAG : entrée du chantier de bâtiment en cours ([identifiant, dalle | bâtiment << 8 | avancement ‰ << 16,
 /// VIEW_FLAG | VIEW_JOB] ; `CITE_VIEW_JOB` de packages/shared/src/render.ts), pour le montrer comme un chantier.
 pub const VIEW_JOB: u32 = 1 << 8;
+/// Sous VIEW_FLAG : améliorations de la Cité au-delà du cinquième emplacement ([identifiant, emplacements 5 à 7, un octet
+/// chacun, VIEW_FLAG | VIEW_MODS] ; `CITE_VIEW_MODS` de packages/shared/src/render.ts) : l'entrée commune n'en porte que cinq.
+pub const VIEW_MODS: u32 = 1 << 9;
 
 /// Entrées de rendu des bâtiments de dalle : pour chaque Cité, par groupe de huit dalles, [identifiant, quatre bits
 /// par dalle, VIEW_FLAG | rang du groupe] ; renvoie leur nombre.
@@ -456,6 +459,11 @@ pub fn view_words(w: &World, out: &mut Vec<i32>) -> i32 {
         for (g, chunk) in c.slots.chunks(VIEW_SLOTS).enumerate() {
             let bits = chunk.iter().enumerate().fold(0u32, |a, (k, &v)| a | ((v as u32 & 15) << (4 * k)));
             out.extend_from_slice(&[c.unit as i32, bits as i32, (VIEW_FLAG | g as u32) as i32]);
+            n += 1;
+        }
+        let more = (w.units.cold[s].mods >> 40) as i32;
+        if more != 0 {
+            out.extend_from_slice(&[c.unit as i32, more, (VIEW_FLAG | VIEW_MODS) as i32]);
             n += 1;
         }
         if c.job_slot != 0 {

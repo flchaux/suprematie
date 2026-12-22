@@ -131,10 +131,9 @@ fn the_table_of_upgrades_is_sound() {
             // le Gardian : un quatrième emplacement, ses épaules, trois armes au choix qui s'ajoutent à la sienne
             assert!(per.len() == 4 && per.iter().all(|n| (2..=3).contains(n)), "{} : {per:?}", u.key);
         } else if k == U_CITE {
-            // évolutions de la Cité : deux paliers par emplacement (défense, capteurs, structure), puis les 36 dalles de
-            // croissance, enchaînées, sans effet de la table (`fitted` ne lit que trois emplacements ; voir
-            // legataires/croissance.rs)
-            assert_eq!(per, [2, 2, 2, 36], "{}", u.key);
+            // améliorations de la Cité : défense, structure et armes en trois paliers, capteurs en deux, moteurs et soute
+            // en un ; les 36 dalles de croissance, enchaînées (voir legataires/croissance.rs)
+            assert_eq!(per, [3, 2, 3, 36, 3, 1, 1], "{}", u.key);
         } else if k == U_SHIELD_CART {
             // émetteur : trois paliers ou la bulle réfléchissante ; accumulateurs : trois paliers ; régénérateurs : deux
             assert_eq!(per, [4, 3, 2], "{}", u.key);
@@ -144,6 +143,11 @@ fn the_table_of_upgrades_is_sound() {
     // emplacements)
     for (i, d) in MODS.iter().enumerate().filter(|(_, d)| d.host == U_HERDER && d.slot == SLOT_SHOULDER) {
         assert!(mod_weapon(U_HERDER, i as u8).is_some_and(|(k, _)| k == 1), "{}", d.key);
+        assert!(d.speed == 0 && d.armor == 0 && d.regen == 0 && d.radar == 0 && d.vision == 0 && d.shield == (0, 0) && !d.cloak && d.loot == 0 && !d.quick, "{}", d.key);
+    }
+    // Cité : dalles, armes, moteurs et soute n'ont aucun effet dans la table (`fitted` ne lit que trois emplacements) ;
+    // leurs effets se lisent par `has_rank`
+    for d in MODS.iter().filter(|d| d.host == U_CITE && d.slot >= 3) {
         assert!(d.speed == 0 && d.armor == 0 && d.regen == 0 && d.radar == 0 && d.vision == 0 && d.shield == (0, 0) && !d.cloak && d.loot == 0 && !d.quick, "{}", d.key);
     }
     // un filet de camouflage seulement sur les types que `net_kind` reconnaît

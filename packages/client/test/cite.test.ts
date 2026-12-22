@@ -1,6 +1,6 @@
 // Curseurs d'énergie de la Cité des Anciens (game/cite.ts).
 import { describe, expect, it } from "vitest";
-import { PH_DIVING, PH_IMMERSED, PH_RISING, SLOT_KINDS, citeGuns, collectLines, diveAction, divePhase, flowCost, hangarSecs, levelLock, moveCursor, rateText, presetOf, PRESETS, queueLock, slotLock, slotPlace, slotState } from "../src/game/cite.ts";
+import { citeStep, PH_DIVING, PH_IMMERSED, PH_RISING, SLOT_KINDS, citeGuns, collectLines, diveAction, divePhase, flowCost, hangarSecs, levelLock, moveCursor, rateText, presetOf, PRESETS, queueLock, slotLock, slotPlace, slotState } from "../src/game/cite.ts";
 import * as Ord from "@supreme/shared/orders.ts";
 import { O, CITE_ACT } from "@supreme/shared";
 
@@ -126,6 +126,45 @@ describe("armes de la Cité", () => {
     // Canons renforcés (+30 %) et Cadence (recharge en 3/4 du temps)
     const up = citeGuns({ ...ct, gunPct: [130, 75] }, d);
     expect(up.rows[2].dps).toBeCloseTo((110 * 1.3) / (15 / 20), 6);
+  });
+});
+
+describe("améliorations construites sur la Cité", () => {
+  it("la fiche dit la prochaine de chaque emplacement et ce qui manque pour la lancer", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { Sim } = await import("../../shared/src/sim.ts");
+    const { frameMods, parseFrame, RACE_LEGAT } = await import("@supreme/shared");
+    const sim = await Sim.load(readFileSync(new URL("../public/sim.wasm", import.meta.url)));
+    sim.init([4242, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 1, RACE_LEGAT, 0]);
+    type M = { key: string; name: string; host: number; slot: number; base: number; tech: number; weapon: [number, number]; also?: [number, number] };
+    const d = JSON.parse(sim.dataJson()) as { mods: M[]; techs: { name: string }[]; citeSlots: { key: string }[]; units: { key: string }[]; weapons: { range: number }[] };
+    const host = d.units.findIndex((u) => u.key === "cite");
+    const id = (key: string) => d.mods.findIndex((m) => m.key === key);
+    const step = (slot: number, fitted: number[], has: boolean, job = 0, flying = false) => citeStep(d.mods, d.techs, () => has, host, slot, fitted, job, flying);
+    expect(d.citeSlots.map((s) => s.key)).toEqual(["defense", "sensors", "structure", "extensions", "arms", "engines", "drones"]);
+    // sans ses plans, puis avec ; en chantier ; un autre chantier ; en vol
+    expect(step(4, [], false)).toEqual({ id: id("cite_armes1"), name: "Canons renforcés", missing: "il manque la recherche « Plans des canons renforcés »" });
+    expect(step(4, [], true)?.missing).toBe("");
+    expect(step(4, [], true, id("cite_armes1"))?.missing).toBe("en chantier");
+    expect(step(5, [], true, id("cite_armes1"))?.missing).toBe("attend la fin du chantier en cours");
+    expect(step(5, [], true, 0, true)?.missing).toBe("attend que la Cité soit posée");
+    // le palier suivant, puis plus rien
+    expect(step(4, [0, 0, 0, 0, id("cite_armes1")], true)?.id).toBe(id("cite_armes2"));
+    expect(step(0, [id("cite_bulle2")], true)?.id).toBe(id("cite_bulle3"));
+    expect(step(6, [0, 0, 0, 0, 0, 0, id("cite_soute")], true)).toBeNull();
+    // longue portée : les deux armes de la Cité, pour les cercles de portée
+    const long = d.mods[id("cite_armes3")];
+    expect([d.weapons[long.weapon[1]].range, d.weapons[long.also![1]].range]).toEqual([38, 42]);
+    // sans recherche, l'ordre est refusé
+    const u = parseFrame(sim.render(0, 0, 512, 512, 2, -1, false)).players[0].commander;
+    const cmd = Ord.installMod(id("cite_moteurs"), [u]);
+    sim.step([cmd.length + 1, cmd[0], 0, ...cmd.slice(1)]);
+    expect((sim.infoUnit(u) as { mods: { job: number; mods: number[] } }).mods).toMatchObject({ job: 0, mods: [0, 0, 0, 0, 0, 0, 0] });
+    // image : les emplacements au-delà du cinquième arrivent dans leur propre entrée
+    const { CITE_VIEW_FLAG, CITE_VIEW_MODS } = await import("@supreme/shared");
+    const buf = Int32Array.from([u, 0, id("cite_armes2"), u, id("cite_moteurs") | (id("cite_soute") << 8), CITE_VIEW_FLAG | CITE_VIEW_MODS]);
+    const v = frameMods({ buf, modOff: 0, nMods: 2 } as never).get(u);
+    expect(v?.mods.slice(4, 7)).toEqual([id("cite_armes2"), id("cite_moteurs"), id("cite_soute")]);
   });
 });
 

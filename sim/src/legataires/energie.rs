@@ -26,12 +26,12 @@ pub const P_PROD: usize = 2;
 pub const P_RES: usize = 3;
 /// Réglages enregistrés (‰ par poste) : Équilibre, Rempart, Feu, Chantier.
 pub const PRESETS: [[u16; 4]; 4] = [[250, 250, 250, 250], [700, 200, 50, 50], [200, 600, 100, 100], [100, 100, 500, 300]];
-/// Points de bulle par E (RECHARGE_PER_E avec Recharge de la bulle : `shield_per_e`).
+/// Points de bulle par E (RECHARGE_PER_E avec Bulle à recharge rapide : `shield_per_e`).
 pub const SHIELD_PER_E: i32 = 8;
 
-/// Points de bulle par E du joueur `p`.
-pub fn shield_per_e(w: &World, p: u8) -> i32 {
-    if w.players[p as usize].has_tech(T_L_CITE_RECHARGE) {
+/// Points de bulle par E de la Cité `s`.
+pub fn shield_per_e(w: &World, s: usize) -> i32 {
+    if has_rank(w.units.cold[s].mods, M_CITE_BULLE3) {
         RECHARGE_PER_E
     } else {
         SHIELD_PER_E
@@ -121,7 +121,7 @@ fn demands(w: &World, k: usize, s: usize) -> ([i32; 4], i32) {
     let p = w.units.owner[s];
     let c = &w.units.cold[s];
     let (_, max) = crate::ameliorations::unit_shield(w, s);
-    let per = shield_per_e(w, p);
+    let per = shield_per_e(w, s);
     let shield = ((max - c.shield).max(0) + per - 1) / per;
     // armes : le canon et l'antiaérien du centre, et chaque canon des tourelles et batteries des dalles, s'ils ont une
     // cible
@@ -169,7 +169,7 @@ pub fn second(w: &mut World, k: usize, s: usize) {
     // bouclier : percé, il remonte sans protéger jusqu'au quart de ses points
     let (_, max) = crate::ameliorations::unit_shield(w, s);
     let surging = super::pouvoirs::surging(w, s);
-    let per = shield_per_e(w, p);
+    let per = shield_per_e(w, s);
     {
         let c = &mut w.units.cold[s];
         // (surcharge en cours : la bulle garde ce qui dépasse son maximum, voir pouvoirs.rs)

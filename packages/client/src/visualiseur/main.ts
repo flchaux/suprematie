@@ -417,7 +417,7 @@ function weaponStatsOf(wi: number, count: number): WeaponStats | null {
   const perShot = w.dmg * Math.max(1, w.salvo) * Math.max(1, w.sustain);
   return { fam: (w.fam !== undefined && w.fam >= 0 ? data.families?.fam[w.fam] : "") ?? "", count, perShot, salvo: Math.max(1, w.salvo), every, dps: (count * perShot) / every, range: w.range, minRange: w.minRange ?? 0, aoe: w.aoe / 256, targets: targetsOf(w.mask) };
 }
-/** Cité des Anciens : armes de ses tourelles de dalle, chacune tirée depuis sa dalle, et les recherches d'armes. */
+/** Cité des Anciens : armes de ses tourelles de dalle, chacune tirée depuis sa dalle, et les améliorations d'armes. */
 function citeGunsHtml(): string {
   const cg = data.citeGuns!;
   let html = `<h3>Tourelles des dalles</h3><p class="desc">Chaque tourelle de défense et chaque batterie antiaérienne bâtie sur une dalle est une arme à part : elle choisit sa cible et tire depuis sa dalle. Détruite, elle ne tire plus. Recherches d'armes de la Cité (centre et tourelles) : dégâts +${cg.dmgPct - 100} %, recharge en ${cg.cdPct} % du temps, portée plus longue.</p>`;

@@ -50,7 +50,7 @@ function facade(r: number, y: number, h: number, z: number, count: number, etage
 const COEUR_R = 1;
 const COEUR_Y = 0.42;
 /** Branches : longueur entre le bord du cœur et celui de la dalle du bout, largeur, hauteur du tablier. */
-const BRANCHE_L = 0.85;
+const BRANCHE_L = 0.6;
 const BRANCHE_W = 0.26;
 const BRANCHE_Y = 0.36;
 /** Dalles du bout des branches : rayon, hauteur du dessus, distance de leur centre au centre de la Cité. */
@@ -134,7 +134,7 @@ const AIGUILLES: [number, number, number][] = [30, 150, 270].map((a) => [AIGUILL
  * s'il est bâti sur cette dalle (pivot « si:dallek_h », « _d » ou « _s », voir `slotKey` et le tampon de rendu,
  * CITE_VIEW_FLAG de packages/shared/src/render.ts).
  */
-const EXT_L = 0.55;
+const EXT_L = 0.35;
 const EXT_R = 0.5;
 const STAGES = 36;
 /** Angle (degrés autour de l'axe) des grandes branches, dans l'ordre des stades d'un cercle. */
@@ -469,7 +469,7 @@ function extension(n: number): Part[] {
 const cite: Model = {
   skin: "legat",
   // canon contre le sol : au sommet de trois aiguilles ; flak : au milieu de la flèche
-  muzzles: { "0": AIGUILLES, "1": [[0, COEUR_Y + 1.2, 0.18]] },
+  muzzles: { "0": AIGUILLES, "1": [[0, COEUR_Y + 1.2, 0.18]], cite_armes3: AIGUILLES },
   parts: [
     // ---- cœur
     ...dalle(0, COEUR_Y, COEUR_R),
@@ -519,15 +519,15 @@ const cite: Model = {
       { shape: "cylinder", sides: 8, radius: 0.014, radiusTop: 0.008, height: 0.36, pos: [0, COEUR_Y + 0.2, 0.9], color: "light" },
       { shape: "sphere", radius: 0.035, detail: 1, pos: [0, COEUR_Y + 0.4, 0.9], color: "glow" },
       { shape: "torus", sides: 12, radius: 0.05, tube: 0.006, pos: [0, COEUR_Y + 0.3, 0.9], color: "glow" },
-    ].map((p): Part => autour({ ...(p as Part), pivot: "si:cite_bulle1+cite_bulle2#fixe_emetteurs" }, 6, 0)),
+    ].map((p): Part => autour({ ...(p as Part), pivot: "si:cite_bulle1+cite_bulle2+cite_bulle3#fixe_emetteurs" }, 6, 0)),
     // Défense II : anneaux émetteurs autour de la flèche, tenus par des rayons
     ...[
       { shape: "torus", sides: 32, radius: 0.36, tube: 0.012, pos: [0, COEUR_Y + 1.0, 0], color: "glow" },
       { shape: "torus", sides: 32, radius: 0.28, tube: 0.01, pos: [0, COEUR_Y + 1.6, 0], color: "glow" },
       { shape: "torus", sides: 32, radius: 0.36, tube: 0.02, tubeSides: 6, pos: [0, COEUR_Y + 0.97, 0], color: "light" },
-    ].map((p): Part => ({ ...(p as Part), pivot: "si:cite_bulle2#fixe_anneaux" })),
-    autour({ shape: "box", size: [0.012, 0.012, 0.2], pos: [0, COEUR_Y + 0.97, 0.26], color: "steel", pivot: "si:cite_bulle2#fixe_anneaux" }, 6, 0),
-    autour({ shape: "box", size: [0.01, 0.01, 0.16], pos: [0, COEUR_Y + 1.6, 0.2], color: "steel", pivot: "si:cite_bulle2#fixe_anneaux" }, 6, 30),
+    ].map((p): Part => ({ ...(p as Part), pivot: "si:cite_bulle2+cite_bulle3#fixe_anneaux" })),
+    autour({ shape: "box", size: [0.012, 0.012, 0.2], pos: [0, COEUR_Y + 0.97, 0.26], color: "steel", pivot: "si:cite_bulle2+cite_bulle3#fixe_anneaux" }, 6, 0),
+    autour({ shape: "box", size: [0.01, 0.01, 0.16], pos: [0, COEUR_Y + 1.6, 0.2], color: "steel", pivot: "si:cite_bulle2+cite_bulle3#fixe_anneaux" }, 6, 30),
     // Capteurs I et II : une antenne parabolique au sommet de trois aiguilles
     ...[
       { shape: "cylinder", sides: 6, radius: 0.01, height: 0.12, pos: [0, COEUR_Y + 0.8, AIGUILLE_R], color: "steel" },
@@ -543,18 +543,52 @@ const cite: Model = {
     autour({ shape: "cylinder", sides: 6, radius: 0.006, height: 0.3, pos: [0, COEUR_Y + 0.88, AIGUILLE_R], color: "steel", pivot: "si:cite_capteurs2#fixe_observatoire" }, 3, 30),
     autour({ shape: "box", size: [0.1, 0.004, 0.004], pos: [0, COEUR_Y + 0.98, AIGUILLE_R], color: "steel", pivot: "si:cite_capteurs2#fixe_observatoire" }, 3, 30),
     // Structure I et II : plaques de blindage sur les six côtés du cœur, de part et d'autre des passerelles
-    autour({ shape: "box", size: [0.26, 0.1, 0.03], pos: [0.29, COEUR_Y - 0.06, COEUR_R * COS30 + 0.015], bevel: 0.008, color: "steel", pivot: "si:cite_coque1+cite_coque2#fixe_blindage" }, 6, 30),
-    autour({ shape: "box", size: [0.22, 0.012, 0.035], pos: [0.29, COEUR_Y - 0.02, COEUR_R * COS30 + 0.02], color: "faction", pivot: "si:cite_coque1+cite_coque2#fixe_blindage" }, 6, 30),
-    autour({ shape: "box", size: [0.26, 0.1, 0.03], pos: [-0.29, COEUR_Y - 0.06, COEUR_R * COS30 + 0.015], bevel: 0.008, color: "steel", pivot: "si:cite_coque1+cite_coque2#fixe_blindage" }, 6, 30),
-    autour({ shape: "box", size: [0.22, 0.012, 0.035], pos: [-0.29, COEUR_Y - 0.02, COEUR_R * COS30 + 0.02], color: "faction", pivot: "si:cite_coque1+cite_coque2#fixe_blindage" }, 6, 30),
-    autour({ shape: "box", size: [0.5, 0.07, 0.03], pos: [0, COEUR_Y - 0.2, COEUR_R * COS30 - 0.14], rot: [-25, 0, 0], bevel: 0.006, color: "steel", pivot: "si:cite_coque1+cite_coque2#fixe_blindage" }, 6, 30),
+    autour({ shape: "box", size: [0.26, 0.1, 0.03], pos: [0.29, COEUR_Y - 0.06, COEUR_R * COS30 + 0.015], bevel: 0.008, color: "steel", pivot: "si:cite_coque1+cite_coque2+cite_coque3#fixe_blindage" }, 6, 30),
+    autour({ shape: "box", size: [0.22, 0.012, 0.035], pos: [0.29, COEUR_Y - 0.02, COEUR_R * COS30 + 0.02], color: "faction", pivot: "si:cite_coque1+cite_coque2+cite_coque3#fixe_blindage" }, 6, 30),
+    autour({ shape: "box", size: [0.26, 0.1, 0.03], pos: [-0.29, COEUR_Y - 0.06, COEUR_R * COS30 + 0.015], bevel: 0.008, color: "steel", pivot: "si:cite_coque1+cite_coque2+cite_coque3#fixe_blindage" }, 6, 30),
+    autour({ shape: "box", size: [0.22, 0.012, 0.035], pos: [-0.29, COEUR_Y - 0.02, COEUR_R * COS30 + 0.02], color: "faction", pivot: "si:cite_coque1+cite_coque2+cite_coque3#fixe_blindage" }, 6, 30),
+    autour({ shape: "box", size: [0.5, 0.07, 0.03], pos: [0, COEUR_Y - 0.2, COEUR_R * COS30 - 0.14], rot: [-25, 0, 0], bevel: 0.006, color: "steel", pivot: "si:cite_coque1+cite_coque2+cite_coque3#fixe_blindage" }, 6, 30),
     // Structure II : cristaux réparateurs sur la terrasse du cœur, entre les aiguilles
     ...[
       { shape: "cone", sides: 5, radius: 0.035, height: 0.18, pos: [0.1, COEUR_Y + 0.09, 0.48], rot: [0, 0, -12], color: "glow" },
       { shape: "cone", sides: 5, radius: 0.025, height: 0.12, pos: [0.15, COEUR_Y + 0.06, 0.53], rot: [10, 0, -25], color: "glow" },
       { shape: "cone", sides: 5, radius: 0.03, height: 0.15, pos: [-0.1, COEUR_Y + 0.075, 0.48], rot: [0, 0, 14], color: "glow" },
       { shape: "cylinder", sides: 6, radius: 0.09, height: 0.02, pos: [0, COEUR_Y + 0.01, 0.5], color: "steel" },
-    ].map((p): Part => autour({ ...(p as Part), pivot: "si:cite_coque2#fixe_cristaux" }, 6, 0)),
+    ].map((p): Part => autour({ ...(p as Part), pivot: "si:cite_coque2+cite_coque3#fixe_cristaux" }, 6, 0)),
+    // ---- améliorations débloquées par la recherche (22 décembre 2026)
+    // Défense III : deux accumulateurs au pied de chaque émetteur
+    ...[-0.075, 0.075].flatMap((x): Part[] => [
+      { shape: "cylinder", sides: 8, radius: 0.026, height: 0.1, pos: [x, COEUR_Y + 0.05, 0.88], color: "steel", pivot: "si:cite_bulle3#fixe_accus" },
+      { shape: "cylinder", sides: 8, radius: 0.028, height: 0.035, pos: [x, COEUR_Y + 0.065, 0.88], color: "glow", pivot: "si:cite_bulle3#fixe_accus" },
+    ]).map((p) => autour(p, 6, 0)),
+    // Structure III : un parapet blindé au-dessus des plaques, de part et d'autre des passerelles
+    ...[-0.29, 0.29].flatMap((x): Part[] => [
+      { shape: "box", size: [0.24, 0.07, 0.03], pos: [x, COEUR_Y + 0.03, COEUR_R * COS30 + 0.005], bevel: 0.008, color: "steel", pivot: "si:cite_coque3#fixe_parapet" },
+      { shape: "box", size: [0.2, 0.012, 0.034], pos: [x, COEUR_Y + 0.055, COEUR_R * COS30 + 0.005], color: "faction", pivot: "si:cite_coque3#fixe_parapet" },
+    ]).map((p) => autour(p, 6, 30)),
+    // Armes I à III : frettes sur les six aiguilles
+    ...[0.42, 0.5].map((y): Part => autour({ shape: "cylinder", sides: 12, radius: 0.062, height: 0.03, pos: [0, COEUR_Y + y, AIGUILLE_R], color: "steel", pivot: "si:cite_armes1+cite_armes2+cite_armes3#fixe_frettes" }, 6, 30)),
+    // Armes II et III : deux condensateurs au pied de chaque aiguille
+    ...[-0.1, 0.1].flatMap((x): Part[] => [
+      { shape: "cylinder", sides: 8, radius: 0.026, height: 0.14, pos: [x, COEUR_Y + 0.07, AIGUILLE_R], color: "light", pivot: "si:cite_armes2+cite_armes3#fixe_condensateurs" },
+      { shape: "cylinder", sides: 8, radius: 0.028, height: 0.02, pos: [x, COEUR_Y + 0.11, AIGUILLE_R], color: "glow", pivot: "si:cite_armes2+cite_armes3#fixe_condensateurs" },
+    ]).map((p) => autour(p, 6, 30)),
+    // Armes III : une lentille au sommet des trois aiguilles qui tirent
+    ...[
+      { shape: "torus", sides: 16, radius: 0.05, tube: 0.009, pos: [0, COEUR_Y + 0.74, AIGUILLE_R], color: "steel" },
+      { shape: "torus", sides: 16, radius: 0.036, tube: 0.007, pos: [0, COEUR_Y + 0.8, AIGUILLE_R], color: "glow" },
+    ].map((p): Part => autour({ ...(p as Part), pivot: "si:cite_armes3#fixe_lentilles" }, 3, 30)),
+    // Moteurs : un propulseur sous chaque coin du cœur
+    ...[
+      { shape: "cylinder", sides: 12, radius: 0.08, radiusTop: 0.06, height: 0.16, pos: [0, COEUR_Y - 0.14, 0.99], color: "light" },
+      { shape: "cylinder", sides: 12, radius: 0.085, height: 0.025, pos: [0, COEUR_Y - 0.13, 0.99], color: "faction" },
+      { shape: "cylinder", sides: 12, radius: 0.06, height: 0.03, pos: [0, COEUR_Y - 0.23, 0.99], color: "glow" },
+    ].map((p): Part => autour({ ...(p as Part), pivot: "si:cite_moteurs#fixe_moteurs" }, 6, 0)),
+    // Soute : un casier à drones devant chaque aiguille, son couvercle jaune
+    ...[
+      { shape: "box", size: [0.2, 0.06, 0.1], pos: [0, COEUR_Y + 0.03, 0.74], bevel: 0.008, color: "steel" },
+      { shape: "box", size: [0.16, 0.012, 0.07], pos: [0, COEUR_Y + 0.064, 0.74], color: "amber" },
+    ].map((p): Part => autour({ ...(p as Part), pivot: "si:cite_soute#fixe_casiers" }, 6, 30)),
     // Croissance, stades 1 à 36 : une passerelle et une dalle de plus, avec son quartier (voir `extPlace`)
     ...Array.from({ length: STAGES }, (_, i) => i + 1).flatMap(extension),
   ],

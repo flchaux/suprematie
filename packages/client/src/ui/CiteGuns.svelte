@@ -1,7 +1,7 @@
 <script lang="ts">
   // Armes de la Cité des Anciens (fiche de la Cité) : le canon et l'antiaérien du centre, puis chaque tourelle et
   // batterie de ses dalles, qui visent et tirent seules depuis leur dalle (sim/src/legataires/batiments.rs, `fire`) ;
-  // dégâts par seconde (recherches d'armes de la Cité comprises), portée, cibles, et celles qui tirent. Calcul :
+  // dégâts par seconde (améliorations d'armes de la Cité comprises), portée, cibles, et celles qui tirent. Calcul :
   // game/cite.ts, `citeGuns`.
   import { ui } from "../game/state.svelte.ts";
   import { citeGuns, type CiteInfo } from "../game/cite.ts";
@@ -16,7 +16,7 @@
   <div class="guns small">
     <div class="row">
       <span class="kicker">Armes</span>
-      <span class="dim" title="Dégâts par seconde de toutes les armes de la Cité, contre le sol et contre les avions{up ? ' (recherches d\'armes de la Cité comprises)' : ''}">sol <b class="num">{fmtStat(g.ground)}</b>/s · air <b class="num">{fmtStat(g.air)}</b>/s</span>
+      <span class="dim" title="Dégâts par seconde de toutes les armes de la Cité, contre le sol et contre les avions{up ? ' (améliorations d\'armes de la Cité comprises)' : ''}">sol <b class="num">{fmtStat(g.ground)}</b>/s · air <b class="num">{fmtStat(g.air)}</b>/s</span>
     </div>
     {#each g.rows as r}
       <div class="gun" class:busy={r.busy} title={r.slot < 0 ? "Arme du centre de la Cité" : "Arme à part entière : elle choisit sa cible et tire depuis sa dalle. Détruite, elle ne tire plus."}>

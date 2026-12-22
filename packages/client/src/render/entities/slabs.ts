@@ -15,7 +15,7 @@ import { ANG, TILE, tmpC, tmpM, tmpQ, tmpS, tmpV, type FrameCtx } from "./common
 export const SLAB_OUT = { rings: 0, bars: 0 };
 
 /** Rayon de la bulle (cases) qui marque chaque niveau, comme legataires::BUBBLE_R. */
-const LEVEL_R = [9, 12, 16];
+const LEVEL_R = [8, 11, 14];
 
 /** Niveau (1 à 3) d'une bulle de la Cité d'après son rayon (cases). */
 export function bubbleLevelOf(r: number): number {

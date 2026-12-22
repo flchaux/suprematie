@@ -215,19 +215,28 @@ fn turrets_fire_in_flight_too() {
     assert!(shots > 0, "la tourelle tire en vol");
 }
 
+/// Pose sur la Cité `s` l'amélioration `m` (et les paliers qu'elle remplace), sans chantier.
+fn fit(w: &mut World, s: usize, m: u8) {
+    use crate::ameliorations::MODS;
+    let sh = 8 * MODS[m as usize].slot as u32;
+    let mods = &mut w.units.cold[s].mods;
+    *mods = (*mods & !(0xffu64 << sh)) | (m as u64) << sh;
+}
+
 #[test]
-fn the_cite_research_upgrades_reach_the_turrets() {
-    let run = |techs: &[u8]| {
+fn the_cite_weapon_upgrades_reach_the_turrets() {
+    use crate::ameliorations::{M_CITE_ARMES1, M_CITE_ARMES2, M_CITE_ARMES3};
+    let run = |m: u8| {
         let mut w = game();
         let s = cite(&w);
-        for &t in techs {
-            w.players[0].set_tech(t);
+        if m != 0 {
+            fit(&mut w, s, m);
         }
         set_slots(&mut w, s, &[VIDE, VIDE, DEFENSE]);
         w.step(&[]);
         let u = slab_unit(&w, s, 2).unwrap();
-        // à 34 cases : hors de portée sans Portée des canons de la Cité
-        let tank = enemy_beyond(&mut w, s, 2, if techs.contains(&T_L_CITE_PORTEE) { 34 } else { 26 }, U_LIGHT_TANK);
+        // à 34 cases : hors de portée sans Canons à longue portée
+        let tank = enemy_beyond(&mut w, s, 2, if m == M_CITE_ARMES3 { 34 } else { 26 }, U_LIGHT_TANK);
         let pins = pinned(&w, &[tank]);
         let mut shots = Vec::new();
         for _ in 0..400 {
@@ -236,17 +245,17 @@ fn the_cite_research_upgrades_reach_the_turrets() {
         }
         shots
     };
-    let base = run(&[]);
+    let base = run(0);
     assert!(!base.is_empty());
     let dmg = base[0].4;
-    // Canons de la Cité renforcés : +30 %
-    let strong = run(&[T_L_CITE_CANONS]);
+    // Canons renforcés : +30 %
+    let strong = run(M_CITE_ARMES1);
     assert_eq!(strong[0].4, dmg * CANONS_PCT / 100);
-    // Cadence des canons de la Cité : un tiers de tirs en plus
-    let fast = run(&[T_L_CITE_CADENCE]);
+    // Cadence accélérée : un tiers de tirs en plus
+    let fast = run(M_CITE_ARMES2);
     assert!(fast.len() * 100 >= base.len() * 125, "{} tirs contre {}", fast.len(), base.len());
-    // Portée des canons de la Cité : la tourelle tire à 34 cases
-    let far = run(&[T_L_CITE_PORTEE]);
+    // Canons à longue portée : la tourelle tire à 34 cases
+    let far = run(M_CITE_ARMES3);
     assert!(!far.is_empty() && far.iter().all(|f| f.3 != base[0].3), "arme à longue portée");
 }
 
