@@ -1129,8 +1129,15 @@ fn run_order(w: &mut World, s: usize) -> u32 {
                 pop_order(w, s);
                 return NONE;
             }
-            let range = crate::ameliorations::attack_range(w, s, target) * TILE;
+            let mut range = crate::ameliorations::attack_range(w, s, target) * TILE;
             let min = crate::ameliorations::attack_min_range(w, s, target) * TILE;
+            // portée plus longue que sa vue : tant que l'équipe ne voit pas la cible (on ne tire que sur ce qu'on
+            // voit), elle approche jusqu'à la voir, au lieu d'attendre à portée sous le feu. Pas si sa portée
+            // minimale dépasse sa vue (artillerie lourde) : il lui faut un éclaireur.
+            let sight = crate::ameliorations::unit_vision(w, s) * TILE * 8 / 10;
+            if range > sight && sight > min + 2 * TILE && !target_seen(w, s, target) {
+                range = sight;
+            }
             let d = dist(w.units.x[s], w.units.y[s], tx, ty);
             if fixed_wing(kind) {
                 steer(w, s, tx, ty, tx, ty, 0);
@@ -1707,6 +1714,14 @@ fn run_order(w: &mut World, s: usize) -> u32 {
             NONE
         }
     }
+}
+
+/// L'équipe de l'unité `s` voit `target` : l'une de ses armes du moment pourrait la viser, la portée mise à part.
+fn target_seen(w: &World, s: usize, target: u32) -> bool {
+    let team = w.team_of(w.units.owner[s]);
+    let (x, y) = (w.units.x[s], w.units.y[s]);
+    let (v, n) = crate::ameliorations::weapons_of(w, s);
+    v[..n].iter().any(|&wi| crate::combat::target_within(w, team, wi as usize, target, x, y, 4096))
 }
 
 /// Unité sans ordre. Renvoie la cible imposée aux armes (entraide, postures.rs), ou NONE.
