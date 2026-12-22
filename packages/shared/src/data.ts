@@ -2,7 +2,7 @@
 
 export interface ItemDef { key: string; name: string; color: number }
 export interface RecipeDef { key: string; crafter: number; inputs: [number, number][]; output: [number, number]; time: number; tech: number }
-export interface WeaponDef { dmg: number; range: number; cooldown: number; proj: number; aoe: number; mask: number; salvo: number; /** rayon prolongé : durée en ticks, dégâts infligés à chaque tick (0 : tir ordinaire) */ sustain: number; /** portée minimale (cases) */ minRange?: number; /** famille de l'arme (indice dans `GameData.families.fam`, sim/src/familles.rs) */ fam?: number; /** missile tactique, que la défense antimissile tactique abat en vol (data::tactical_missile) */ tactical?: boolean; /** vitesse du projectile (cases par seconde ; 0 : instantané) */ speed?: number; /** dispersion de la salve (1/256 de case) */ spread?: number; /** arme à lancée (sulfateuse) : ticks de tir pour atteindre sa pleine cadence (0 : cadence fixe) */ spin?: number; /** recharge (ticks) à pleine lancée (`cooldown` sans lancée ; combat::spin_cooldown) */ fast?: number; /** drone des Anciens (data::W_DRONE) : dessiné en lueur jaune à la course sinueuse */ drone?: boolean }
+export interface WeaponDef { dmg: number; range: number; cooldown: number; proj: number; aoe: number; mask: number; salvo: number; /** rayon prolongé : durée en ticks, dégâts infligés à chaque tick (0 : tir ordinaire) */ sustain: number; /** portée minimale (cases) */ minRange?: number; /** famille de l'arme (indice dans `GameData.families.fam`, sim/src/familles.rs) */ fam?: number; /** missile tactique, que la défense antimissile tactique abat en vol (data::tactical_missile) */ tactical?: boolean; /** vitesse du projectile (cases par seconde ; 0 : instantané) */ speed?: number; /** dispersion de la salve (1/256 de case) */ spread?: number; /** arme à lancée (sulfateuse) : ticks de tir pour atteindre sa pleine cadence (0 : cadence fixe) */ spin?: number; /** recharge (ticks) à pleine lancée (`cooldown` sans lancée ; combat::spin_cooldown) */ fast?: number; /** drone des Anciens (data::W_DRONE) : dessiné en lueur jaune à la course sinueuse */ drone?: boolean; /** onde du disrupteur des Anciens (data::W_L_DISRUPT) : elle part du tireur, de rayon `aoe`, sans projectile */ onde?: boolean }
 export interface TechDef {
   key: string; name: string; tier: number; count: number; time: number; prereq: number[]; desc: string;
   /** race qui peut la rechercher ; choix exclusif (Souche) : recherche qu'elle interdit (0 : aucune) */
@@ -43,6 +43,8 @@ export interface UnitDef {
   vetWeapons?: number[];
   /** Anciens : soute à drones (legataires/munitions.rs, `bay`) : [drones emportés, drones par salve, portée (cases), ticks entre deux salves, points de vie d'un drone] ; null : aucune */
   droneBay?: [number, number, number, number, number] | null;
+  /** arme de plus donnée par une recherche (bouclier mobile des Anciens : Disrupteur) : [recherche, arme] ; null : aucune */
+  techGun?: [number, number] | null;
   /** places à bord (sim : units::carry_of) : `carry`, ou celles de la Cité des Anciens, qui embarque les petites unités
    * sans être dessinée comme un transport (son `carry` reste 0) */
   cabin?: number;

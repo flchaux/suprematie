@@ -117,7 +117,8 @@ pub fn building_category(kind: u16) -> Cat {
 /// disrupteur).
 pub fn mult(weapon: u8, cat: Cat) -> i32 {
     // disrupteur : sa propre règle (un vingtième aux troupes, un cinquième aux bâtiments, `nature::replicator_damage`)
-    if weapon == W_DISRUPTOR {
+    // (onde du disrupteur des Anciens : de même)
+    if weapon == W_DISRUPTOR || weapon == W_L_DISRUPT {
         return 1000;
     }
     let Some(f) = family(weapon) else { return 1000 };

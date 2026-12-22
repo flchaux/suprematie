@@ -241,6 +241,10 @@ fn unit_target_ok(w: &World, team: u8, wi: usize, t: usize, x: i32, y: i32, rang
     if wi == W_MEDUSA as usize && !crate::essaim::small_prey(w, t) {
         return false;
     }
+    // onde du disrupteur des Anciens : un réplicateur seulement (legataires/disrupteur.rs)
+    if wi == W_L_DISRUPT as usize && !crate::legataires::disrupteur::prey_unit(w.units.kind[t]) {
+        return false;
+    }
     let wd = &WEAPONS[wi];
     let lm = layer_mask(w, t);
     if wd.mask & lm == 0 {
@@ -267,6 +271,10 @@ fn building_target_ok(w: &World, team: u8, wi: usize, b: usize, x: i32, y: i32, 
     // une ruine des Anciens ne se vise pas (indestructible)
     // (le rayon du tripode et les filaments de la méduse céleste ne visent aucun bâtiment)
     if !bb.alive || bb.hp <= 0 || w.team_of(bb.owner) == team || crate::buildings::untouchable(bb.kind) || wi == W_TRIPOD as usize || wi == W_MEDUSA as usize {
+        return false;
+    }
+    // (l'onde du disrupteur des Anciens ne vise qu'une ruche de réplicateurs)
+    if wi == W_L_DISRUPT as usize && !crate::legataires::disrupteur::prey_building(bb.kind) {
         return false;
     }
     // nid qu'une Reine de notre équipe apprivoise : on l'épargne
@@ -452,6 +460,11 @@ pub(crate) fn fire(w: &mut World, owner: u8, wi: usize, x: i32, y: i32, t: u32, 
         }
         None => (t, tx, ty),
     };
+    // onde du disrupteur des Anciens : elle part du tireur et ne touche que les réplicateurs et leurs ruches
+    if wi == W_L_DISRUPT as usize {
+        crate::legataires::disrupteur::pulse(w, owner, x, y, dmg, src);
+        return;
+    }
     if wd.sustain > 0 {
         // rayon prolongé : il dure `sustain` ticks et touche à chaque tick (voir beam_tick)
         w.projectiles.push(Projectile {

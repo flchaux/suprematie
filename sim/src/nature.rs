@@ -552,7 +552,9 @@ pub fn replicator_damage(w: &World, replicator: bool, building: bool, dmg: i32) 
     if dmg <= 0 {
         return dmg;
     }
-    let disruptor = w.hit_weapon == W_DISRUPTOR || w.unit(w.shooter).is_some_and(|s| w.units.kind[s] == U_DISRUPTOR);
+    // (l'onde du disrupteur des Anciens suit la même règle, reconnue à son arme seulement : le bouclier mobile qui la
+    // porte garde son canon à plasma, sans effet sur les réplicateurs)
+    let disruptor = w.hit_weapon == W_DISRUPTOR || w.hit_weapon == W_L_DISRUPT || w.unit(w.shooter).is_some_and(|s| w.units.kind[s] == U_DISRUPTOR);
     match (replicator, disruptor) {
         (true, false) if !kinetic(w.hit_weapon) => 0,
         (false, true) => (dmg / if building { DISRUPTOR_VS_BUILDINGS } else { DISRUPTOR_VS_UNITS }).max(1),

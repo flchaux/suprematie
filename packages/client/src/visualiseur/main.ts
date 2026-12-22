@@ -18,6 +18,7 @@ import { entryOrder, type Entry } from "./entries.ts";
 import { animState, animsFor, bodyDrop, bodySurge, pivotMatrix, pivotRoles, strideOf, type AnimKey, type PivotRole } from "./animate.ts";
 import { Stand, type StandGun } from "./stand.ts";
 import { DALLE_Y, extPlace, slotKey } from "../../../../assets/models/legataires.ts";
+import { TILE } from "./shots.ts";
 import { startsOrbit } from "./orbit.ts";
 import { footfalls, stepWeight } from "../render/gait.ts";
 import { sfx } from "../audio/sound.ts";
@@ -208,7 +209,8 @@ function showModel(e: Entry): void {
   vSel.value = String(Math.min(variant, built.variants - 1));
   stats.dataset.tris = String(built.triangles);
   shooter = u ? data.units.indexOf(u) : -1;
-  setGuns(u ? u.weapons : b && b.weapon >= 0 ? [b.weapon] : [], u?.droneBay, u && isCite(u.key) ? citeSlabGuns(s) : []);
+  // (arme donnée par une recherche : l'onde du disrupteur du bouclier mobile des Anciens)
+  setGuns(u ? (u.techGun ? [...u.weapons, u.techGun[1]] : u.weapons) : b && b.weapon >= 0 ? [b.weapon] : [], u?.droneBay, u && isCite(u.key) ? citeSlabGuns(s) : []);
 }
 
 /**
@@ -276,7 +278,14 @@ function setGuns(list: number[], bay?: [number, number, number, number, number] 
   $("fireRow").hidden = !all.length;
   const distinct = [...new Set(all)];
   const slabName = (wi: number) => (!list.includes(wi) && slabWi.includes(wi) ? SLAB_GUN_NAMES[slabGunKind(wi)] : undefined);
-  const label = (wi: number) => (drone && wi === drone.wi ? `Drones guidés · ${fmtTiles(drone.w.range)}` : slabName(wi) ? `${slabName(wi)} · ${fmtTiles(data.weapons[wi].range)}` : gunName(wi));
+  const label = (wi: number) =>
+    drone && wi === drone.wi
+      ? `Drones guidés · ${fmtTiles(drone.w.range)}`
+      : data.weapons[wi]?.onde
+        ? `Disrupteur (onde) · ${fmtTiles(data.weapons[wi].aoe / TILE)}`
+        : slabName(wi)
+          ? `${slabName(wi)} · ${fmtTiles(data.weapons[wi].range)}`
+          : gunName(wi);
   gunSel.innerHTML = (distinct.length > 1 ? `<option value="-1">Toutes les armes</option>` : "") + distinct.map((wi) => `<option value="${wi}">${esc(label(wi))}</option>`).join("");
   gunSel.hidden = !all.length;
   aimGuns(true);

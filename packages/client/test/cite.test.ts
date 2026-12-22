@@ -114,11 +114,11 @@ describe("armes de la Cité", () => {
     const M_AIR = 8;
     const weapons: { dmg: number; cooldown: number; salvo: number; mask: number; range: number }[] = [];
     weapons[179] = { dmg: 120, cooldown: 60, salvo: 1, mask: M_SURF, range: 30 };
-    weapons[185] = { dmg: 30, cooldown: 15, salvo: 1, mask: M_AIR, range: 34 };
-    weapons[187] = { dmg: 110, cooldown: 20, salvo: 1, mask: M_SURF | M_AIR, range: 30 };
+    weapons[186] = { dmg: 30, cooldown: 15, salvo: 1, mask: M_AIR, range: 34 };
+    weapons[188] = { dmg: 110, cooldown: 20, salvo: 1, mask: M_SURF | M_AIR, range: 30 };
     weapons[34] = { dmg: 45, cooldown: 12, salvo: 1, mask: M_AIR, range: 34 };
     const d = { weapons } as unknown as Parameters<typeof citeGuns>[1];
-    const ct = { slots: [1, 2, 6], guns: [[-1, 179, 1, 0], [-1, 185, 1, 1], [1, 187, 1, 1], [2, 34, 2, 0]] } as unknown as Parameters<typeof citeGuns>[0];
+    const ct = { slots: [1, 2, 6], guns: [[-1, 179, 1, 0], [-1, 186, 1, 1], [1, 188, 1, 1], [2, 34, 2, 0]] } as unknown as Parameters<typeof citeGuns>[0];
     const g = citeGuns(ct, d);
     expect(g.rows.map((r) => [r.name, r.n, r.busy])).toEqual([
       ["Canon central", 1, false],

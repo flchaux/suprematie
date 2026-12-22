@@ -476,7 +476,7 @@ macro_rules! w {
     };
 }
 
-pub const WEAPONS: [WeaponDef; 189] = [
+pub const WEAPONS: [WeaponDef; 190] = [
     w!(90, 22, 20, Bullet, 40, 0, M_SURF),                              // 0 canon du commandant
     w!(220, 26, 20, Plasma, 40, 256, M_SURF),                           // 1 canon renforcé
     w!(14, 14, 20, Blaster, 35, 0, M_SURF),                             // 2 robot de ligne
@@ -689,10 +689,13 @@ pub const WEAPONS: [WeaponDef; 189] = [
     w!(90, 18, 40, Plasma, 40, 128, M_SURF),                            // 182 Anciens : tourelle de garde (45 dégâts/s)
     w!(300, 55, 100, Plasma, 30, 384, M_SURF, min_range: 12),           // 183 Anciens : canon à longue portée, bâti sur une dalle (60 dégâts/s, zone)
     w!(90, 24, 30, Plasma, 40, 128, M_SURF),                            // 184 Anciens : char flottant, deux canons (120 dégâts/s)
-    w!(30, 34, 15, Bullet, 60, 256, M_AIR),                             // 185 Cité : antiaérien central (40 dégâts/s ; 75 avant)
-    w!(30, 42, 15, Bullet, 60, 256, M_AIR),                             // 186 Cité : antiaérien central (185) avec Canons à longue portée
-    w!(110, 30, 20, Plasma, 40, 128, M_SURF | M_AIR),                   // 187 Cité : tourelle de défense d'une dalle (110 dégâts/s, sol et air)
-    w!(110, 38, 20, Plasma, 40, 128, M_SURF | M_AIR),                   // 188 Cité : tourelle de défense (187) avec Canons à longue portée
+    // Anciens : disrupteur du bouclier mobile (recherche Disrupteur) : onde autour du tireur, de rayon `aoe` (6 cases),
+    // qui ne touche que les réplicateurs et leurs ruches (legataires/disrupteur.rs)
+    w!(200, 6, 40, Ion, 0, 1536, M_SURF),                               // 185 Anciens : onde du disrupteur
+    w!(30, 34, 15, Bullet, 60, 256, M_AIR),                             // 186 Cité : antiaérien central (40 dégâts/s ; 75 avant)
+    w!(30, 42, 15, Bullet, 60, 256, M_AIR),                             // 187 Cité : antiaérien central (186) avec Canons à longue portée
+    w!(110, 30, 20, Plasma, 40, 128, M_SURF | M_AIR),                   // 188 Cité : tourelle de défense d'une dalle (110 dégâts/s, sol et air)
+    w!(110, 38, 20, Plasma, 40, 128, M_SURF | M_AIR),                   // 189 Cité : tourelle de défense (188) avec Canons à longue portée
 ];
 /// Armes du colosse : laser de la lance, sulfateuse à lancée.
 pub const W_COLOSSUS_LASER: u8 = 171;
@@ -832,7 +835,7 @@ pub const T_LOGISTICS3: u8 = 31;
 /// Forage profond I (les quatre suivants à la suite, voir gisements.rs)
 pub const T_DEEP_MINING1: u8 = 134;
 
-pub const TECHS: [TechDef; 188] = [
+pub const TECHS: [TechDef; 189] = [
     t!("none", "Base", 0, 0, 0, [], ""),
     t!("automation", "Automatisation", 1, 10, 5, [], "Bras long, rail et gare, répartiteur ; améliorations : extracteur, générateur et dépôt"),
     t!("land_prod", "Production terrestre", 1, 15, 5, [], "Usine terrestre, drone ingénieur, robot de ligne, moto-glisseur, char léger"),
@@ -1043,6 +1046,7 @@ pub const TECHS: [TechDef; 188] = [
     t!("l_canon_long", "Canon à longue portée", 4, 5000, 0, [T_L_PLANS2], "Bâtiment de dalle : un canon qui tire à 55 cases sur le sol, pas en deçà de 12", race: RACE_LEGAT),
     t!("l_chars", "Chars flottants", 4, 5000, 0, [T_L_LAMES, T_L_ANNEAUX], "Char flottant : unité lourde au sol, à grande bulle et deux canons à plasma ; trop lourd pour voler ou pour la soute de la Cité", race: RACE_LEGAT),
     t!("l_avant_postes", "Avant-postes", 5, 12000, 0, [T_L_AIGUILLES, T_L_PLANS3], "Les hangars fabriquent le vaisseau de colonisation, qui fonde un avant-poste : un compte de masse et d'énergie à lui, des drones pour se défendre, un lien et un relai des collecteurs. Trois au plus", race: RACE_LEGAT),
+    t!("l_disrupteur", "Disrupteur", 4, 5000, 0, [T_L_EGIDES], "Le bouclier mobile émet toutes les 2 s une onde de 6 cases qui désagrège les réplicateurs (200 dégâts) et frappe leurs ruches ; elle ne touche rien d'autre", race: RACE_LEGAT),
 ];
 /// Chimères (palier 6, après Métamorphose et Mémoire du sang) : fusion d'organismes vétérans (voir chimere.rs).
 pub const T_S_CHIMERAS: u8 = 149;
@@ -1080,11 +1084,14 @@ pub const T_L_EXPLORATION: u8 = 176;
 pub const W_CITE_CANON: u8 = 179;
 pub const W_CITE_CANON_LONG: u8 = 180;
 pub const W_CITE_AA_LONG: u8 = 181;
-pub const W_CITE_AA: u8 = 185;
-pub const W_CITE_AA_CENTRE_LONG: u8 = 186;
+pub const W_CITE_AA: u8 = 186;
+pub const W_CITE_AA_CENTRE_LONG: u8 = 187;
 /// Tourelle de défense d'une dalle de la Cité (legataires/batiments.rs, `guns`), et à longue portée.
-pub const W_CITE_TOURELLE: u8 = 187;
-pub const W_CITE_TOURELLE_LONG: u8 = 188;
+pub const W_CITE_TOURELLE: u8 = 188;
+pub const W_CITE_TOURELLE_LONG: u8 = 189;
+/// Anciens : onde du disrupteur (bouclier mobile, recherche Disrupteur ; voir legataires/disrupteur.rs).
+pub const W_L_DISRUPT: u8 = 185;
+pub const T_L_DISRUPTEUR: u8 = 188;
 /// Plans des améliorations de la Cité (ameliorations/table.rs, M_CITE_*).
 pub const T_L_CITE_CANONS: u8 = 177;
 pub const T_L_CITE_CADENCE: u8 = 178;
@@ -2172,11 +2179,11 @@ pub static UNITS: [UnitDef; 148] = [
     UnitDef { key: "chimera", name: "Chimère", hp: 12000, speed: 24, radius: 460, weapons: &[W_CHIM_BITE], vision: 28, build: 0, tech: T_S_CHIMERAS, factory: FactoryKind::None, tier: 6, bio: true, race: RACE_SOUCHE, ..UD },
     UnitDef { key: "chimera_cocoon", name: "Cocon de Chimère", hp: 5000, speed: 0, radius: 480, vision: 6, factory: FactoryKind::None, tier: 0, bio: true, race: RACE_SOUCHE, ..UD },
     // Anciens (voir legataires.rs) : la Cité, commandant et seule base ; le collecteur, sans arme ; la Pointe, chasseur léger
-    UnitDef { key: "cite", name: "Cité", layer: Layer::Hover, hp: 12000, speed: 20, radius: 768, weapons: &[179, 185], vision: 32, radar: 40, factory: FactoryKind::None, build: 1, shield_r: 8, shield_hp: 4000, tier: 0, commander: true, race: RACE_LEGAT, ..UD },
+    UnitDef { key: "cite", name: "Cité", layer: Layer::Hover, hp: 12000, speed: 20, radius: 768, weapons: &[179, 186], vision: 32, radar: 40, factory: FactoryKind::None, build: 1, shield_r: 8, shield_hp: 4000, tier: 0, commander: true, race: RACE_LEGAT, ..UD },
     UnitDef { key: "l_collector", name: "Collecteur", layer: Layer::Air, hp: 250, speed: 60, radius: 150, vision: 16, cost: &[(MASSE, 30), (ENERGIE, 20)], build: 8, factory: FactoryKind::Air, hold: 200, tier: 1, altitude: 2048, race: RACE_LEGAT, ..UD },
     UnitDef { key: "l_pointe", name: "Chasseur léger", layer: Layer::Air, hp: 500, speed: 120, radius: 140, weapons: &[15, 2], vision: 22, cost: &[(MASSE, 45), (ENERGIE, 60)], build: 12, factory: FactoryKind::Air, shield_hp: 250, tier: 1, tech: T_L_POINTES, altitude: 2816, race: RACE_LEGAT, ..UD },
     UnitDef { key: "l_navette", name: "Navette de recherche", layer: Layer::Air, hp: 700, speed: 90, radius: 170, vision: 30, radar: 36, cost: &[(MASSE, 40), (ENERGIE, 90)], build: 16, factory: FactoryKind::Air, tier: 1, altitude: 2304, race: RACE_LEGAT, ..UD },
-    UnitDef { key: "cite_vol", name: "Cité en vol", layer: Layer::Air, hp: 12000, speed: 20, radius: 768, weapons: &[179, 185], vision: 32, radar: 40, factory: FactoryKind::None, build: 1, shield_r: 8, shield_hp: 4000, tier: 0, commander: true, altitude: 1536, race: RACE_LEGAT, ..UD },
+    UnitDef { key: "cite_vol", name: "Cité en vol", layer: Layer::Air, hp: 12000, speed: 20, radius: 768, weapons: &[179, 186], vision: 32, radar: 40, factory: FactoryKind::None, build: 1, shield_r: 8, shield_hp: 4000, tier: 0, commander: true, altitude: 1536, race: RACE_LEGAT, ..UD },
     // Anciens : unités des hangars (FactoryKind::Air pour toutes : l'aire de pose de la Cité fabrique aussi celles du sol),
     // bouclier personnel rechargé dans le lien (legataires/lien.rs) ; la Lame demande deux dalles de hangars, le
     // Prisme quatre (legataires::hangars_needed) ; le vaisseau amiral demande le dock amiral bâti sur une dalle
@@ -2334,8 +2341,8 @@ pub fn data_json() -> String {
             s.push(',');
         }
         s.push_str(&format!(
-            "{{\"dmg\":{},\"range\":{},\"cooldown\":{},\"proj\":{},\"aoe\":{},\"mask\":{},\"salvo\":{},\"sustain\":{},\"minRange\":{},\"fam\":{},\"tactical\":{},\"speed\":{},\"spread\":{},\"spin\":{},\"fast\":{},\"drone\":{}}}",
-            w.dmg, w.range, w.cooldown, w.proj as u8, w.aoe, w.mask, w.salvo, w.sustain, w.min_range, crate::familles::family(i as u8).map_or(-1, |f| f as i32), tactical_missile(i as u8), w.speed, w.spread, w.spin, crate::combat::spin_cooldown(w, w.spin), i == W_DRONE
+            "{{\"dmg\":{},\"range\":{},\"cooldown\":{},\"proj\":{},\"aoe\":{},\"mask\":{},\"salvo\":{},\"sustain\":{},\"minRange\":{},\"fam\":{},\"tactical\":{},\"speed\":{},\"spread\":{},\"spin\":{},\"fast\":{},\"drone\":{},\"onde\":{}}}",
+            w.dmg, w.range, w.cooldown, w.proj as u8, w.aoe, w.mask, w.salvo, w.sustain, w.min_range, crate::familles::family(i as u8).map_or(-1, |f| f as i32), tactical_missile(i as u8), w.speed, w.spread, w.spin, crate::combat::spin_cooldown(w, w.spin), i == W_DRONE, i == W_L_DISRUPT as usize
         ));
     }
     s.push_str("],\"techs\":[");
@@ -2369,7 +2376,7 @@ pub fn data_json() -> String {
         // Souche : forme supérieure (métamorphose), la vétérance exigée et sa durée (ticks)
         let morph = crate::metamorphose::target_of(i as u16);
         s.push_str(&format!(
-            "{{\"key\":{},\"name\":{},\"layer\":{},\"hp\":{},\"speed\":{},\"radius\":{},\"weapons\":[{}],\"vision\":{},\"radar\":{},\"cost\":{},\"build\":{},\"tech\":{},\"factory\":{},\"buildPower\":{},\"carry\":{},\"drones\":{},\"supply\":{},\"hold\":{},\"shieldR\":{},\"tier\":{},\"altitude\":{},\"race\":{},\"commander\":{},\"bio\":{},\"deploys\":{},\"litter\":{},\"strides\":{},\"egg\":{},\"turret\":{},\"car\":{},\"chrysalis\":{},\"evolves\":{},\"morphLevel\":{},\"morphTime\":{},\"flevel\":{},\"rail\":{},\"thirst\":{},\"cat\":{},\"vetWeapons\":[{}],\"droneBay\":{},\"cabin\":{}}}",
+            "{{\"key\":{},\"name\":{},\"layer\":{},\"hp\":{},\"speed\":{},\"radius\":{},\"weapons\":[{}],\"vision\":{},\"radar\":{},\"cost\":{},\"build\":{},\"tech\":{},\"factory\":{},\"buildPower\":{},\"carry\":{},\"drones\":{},\"supply\":{},\"hold\":{},\"shieldR\":{},\"tier\":{},\"altitude\":{},\"race\":{},\"commander\":{},\"bio\":{},\"deploys\":{},\"litter\":{},\"strides\":{},\"egg\":{},\"turret\":{},\"car\":{},\"chrysalis\":{},\"evolves\":{},\"morphLevel\":{},\"morphTime\":{},\"flevel\":{},\"rail\":{},\"thirst\":{},\"cat\":{},\"vetWeapons\":[{}],\"droneBay\":{},\"cabin\":{},\"techGun\":{}}}",
             js(u.key), js(u.name), u.layer as u8, u.hp, u.speed, u.radius, ws.join(","), u.vision, u.radar, cost_js(u.cost), u.build, u.tech,
             u.factory as u8, u.build_power, u.carry, u.drones, u.supply, u.hold, u.shield_r, u.tier, u.altitude, u.race, u.commander, u.bio, if u.deploys == NO_KIND { -1 } else { u.deploys as i32 }, u.litter, u.strides, matches!(i as u16, U_EGG_S | U_EGG_M | U_EGG_L), crate::ameliorations::is_turret(i as u16), crate::convoi::is_car(i as u16),
             crate::metamorphose::is_chrysalis(i as u16),
@@ -2382,7 +2389,8 @@ pub fn data_json() -> String {
             crate::familles::unit_category(i as u16) as u8,
             if i as u16 == U_SPITTER { (0..=crate::world::MAX_LVL).map(|l| spitter_weapon(l).to_string()).collect::<Vec<_>>().join(",") } else { String::new() },
             crate::legataires::munitions::bay_json(i as u16),
-            crate::units::carry_of(i as u16)
+            crate::units::carry_of(i as u16),
+            if i as u16 == crate::legataires::disrupteur::CARRIER { format!("[{},{}]", T_L_DISRUPTEUR, W_L_DISRUPT) } else { "null".to_string() }
         ));
     }
     let carriers: Vec<String> = CARRIERS.iter().map(|c| format!("{{\"capacity\":{},\"speed\":{},\"buffer\":{},\"cost\":{}}}", c.capacity, c.speed, c.buffer, cost_js(c.cost))).collect();
