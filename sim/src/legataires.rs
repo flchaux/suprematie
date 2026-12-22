@@ -47,6 +47,7 @@ pub mod relai;
 
 pub use croissance::{set_stage, stage_of, STAGES};
 
+use crate::ameliorations::{has_rank, M_CITE_ARMES3, M_CITE_BULLE3, M_CITE_COQUE3, M_CITE_SOUTE};
 use crate::ancrage::Ref;
 use crate::buildings;
 use crate::data::*;
@@ -79,16 +80,14 @@ const CRYSTAL_PER_DRAW: u32 = 40;
 /// Soute du collecteur (recyclage des épaves, sauvegardes d'avant le transfert direct) vidée vers la Cité à portée :
 /// unités par tick.
 const BEAM_FLOW: u16 = 2;
-/// Décollage (le sol tremble ; au rendu, elle commence à monter) : 3 s. Atterrissage : 10 s.
 /// La Cité embarque les petites unités de son joueur comme un transport (units::can_load) : places à bord, et rayon
 /// le plus grand admis (sous-unités : celui des unités qu'emporte un transport ordinaire). Au sol comme en vol ; elles
 /// voyagent avec elle, et sortent autour d'elle si elle est détruite (combat::kill_unit).
 pub const CITE_CARRY: usize = 12;
 
-/// Améliorations de la Cité par la recherche (21 décembre 2026, demandé : « des recherches anciennes doivent pouvoir
-/// débloquer d'autres amélioration de la cité, comme les armes, la vitesse, etc. ») : dégâts de ses armes (%), recharge
-/// (%), vitesse (%), points de vie (‰ de plus), points de bulle par E, drones rangés de plus. La portée passe par les
-/// armes 180 et 181 (`cite_weapon`).
+/// Améliorations construites sur la Cité, débloquées par les recherches « Plans … » (ameliorations/table.rs,
+/// `M_CITE_ARMES1`…) : dégâts de ses armes (%), recharge (%), vitesse (%), points de vie (‰ de plus), points de bulle
+/// par E, drones rangés de plus. La portée passe par les armes 180 et 181 (`cite_weapon`).
 pub const CANONS_PCT: i32 = 130;
 pub const CADENCE_PCT: u16 = 75;
 pub const MOTEURS_PCT: i32 = 150;
@@ -96,9 +95,9 @@ pub const BLINDAGE: i32 = 250;
 pub const RECHARGE_PER_E: i32 = 12;
 pub const SOUTE_DRONES: i32 = 8;
 
-/// Arme de la Cité du joueur `p` : canon (179) et antiaérien (34) à longue portée avec Portée des canons de la Cité.
-pub fn cite_weapon(w: &World, p: u8, wi: u8) -> u8 {
-    if !w.players[p as usize].has_tech(T_L_CITE_PORTEE) {
+/// Arme d'une Cité de mods `mods` : canon (179) et antiaérien (34) à longue portée avec Canons à longue portée.
+pub fn cite_weapon(mods: u64, wi: u8) -> u8 {
+    if !has_rank(mods, M_CITE_ARMES3) {
         return wi;
     }
     match wi {
@@ -108,6 +107,7 @@ pub fn cite_weapon(w: &World, p: u8, wi: u8) -> u8 {
     }
 }
 pub const CITE_CARRY_R: i32 = 300;
+/// Décollage (le sol tremble ; au rendu, elle commence à monter) : 3 s. Atterrissage : 10 s.
 pub const LIFT_TICKS: u16 = 60;
 pub const LAND_TICKS: u16 = 200;
 /// Énergie payée par seconde de vol.
@@ -133,9 +133,9 @@ const DALLE_MASSE: i32 = 250;
 const HANGAR_PCT: u32 = 25;
 pub const DEF_HP: i32 = 1500;
 /// Rayon de la bulle de la Cité par niveau (cases) : le niveau 1 couvre le premier rang de dalles, le 2 deux rangs,
-/// le 3 les trois (dalles à 5,7 et 7,6 cases du centre au premier rang, 9,5 et 11,3 au deuxième, 13,1 et 14,8 au
+/// le 3 les trois (dalles à 5,1 et 6,7 cases du centre au premier rang, 8,4 et 9,9 au deuxième, 11,4 et 13,0 au
 /// troisième ; batiments::SLAB_POS). Les évolutions de défense donnent les niveaux 2 et 3 (`M_CITE_BULLE1`, `2`).
-pub const BUBBLE_R: [i32; 3] = [9, 12, 16];
+pub const BUBBLE_R: [i32; 3] = [8, 11, 14];
 pub const SAVOIR_E: i32 = 5;
 pub const SAVOIR_CAP: i32 = 1000;
 
@@ -255,7 +255,12 @@ pub fn landed_cite(w: &World, p: u8) -> Option<usize> {
 
 /// Dalles d'extension de la Cité du joueur `p` (0 sans Cité).
 pub fn stage(w: &World, p: u8) -> i32 {
-    w.players.get(p as usize).and_then(|pl| w.unit(pl.commander)).filter(|&s| is_cite(w.units.kind[s])).map_or(0, |s| stage_of(w.units.cold[s].mods))
+    stage_of(cite_mods(w, p))
+}
+
+/// Améliorations de la Cité du joueur `p` (0 : pas de Cité).
+pub fn cite_mods(w: &World, p: u8) -> u64 {
+    w.players.get(p as usize).and_then(|pl| w.unit(pl.commander)).filter(|&s| is_cite(w.units.kind[s])).map_or(0, |s| w.units.cold[s].mods)
 }
 
 /// Dalles de hangars qu'une unité des Anciens demande pour sortir des hangars : aucune jusqu'au palier 2, deux aux
@@ -312,11 +317,12 @@ pub fn camouflaged(w: &World, s: usize) -> bool {
     w.units.kind[s] == U_L_ARPENTEUR && w.units.cold[s].reveal == 0 && w.units.cold[s].orders.is_empty()
 }
 
-/// Points de vie de la Cité (‰) : 1 500 de plus par dalle d'extension, 250 de plus avec Blindage de la Cité.
+/// Points de vie de la Cité (‰) : 1 500 de plus par dalle d'extension, 250 de plus avec Blindage renforcé.
 pub fn hp_mult(w: &World, p: u8, kind: u16) -> i32 {
     if is_cite(kind) {
-        let armor = if w.players[p as usize].has_tech(T_L_CITE_BLINDAGE) { BLINDAGE } else { 0 };
-        1000 + DALLE_HP * stage(w, p) + armor
+        let mods = cite_mods(w, p);
+        let armor = if has_rank(mods, M_CITE_COQUE3) { BLINDAGE } else { 0 };
+        1000 + DALLE_HP * stage_of(mods) + armor
     } else {
         1000
     }
@@ -332,12 +338,12 @@ pub fn shield(w: &World, s: usize, base: (i32, i32)) -> (i32, i32) {
     (base.0, pouvoirs::veil_hp(w, s, hp))
 }
 
-/// Niveau de la bulle de la Cité `s` (1 à 3) : 1 d'origine, puis un par évolution de défense.
+/// Niveau de la bulle de la Cité `s` (1 à 3) : 1 d'origine, puis un par agrandissement (évolutions de défense I et II).
 pub fn bubble_level(w: &World, s: usize) -> i32 {
     let mods = w.units.cold[s].mods;
-    if crate::ameliorations::has(mods, crate::ameliorations::M_CITE_BULLE2) {
+    if has_rank(mods, crate::ameliorations::M_CITE_BULLE2) {
         3
-    } else if crate::ameliorations::has(mods, crate::ameliorations::M_CITE_BULLE1) {
+    } else if has_rank(mods, crate::ameliorations::M_CITE_BULLE1) {
         2
     } else {
         1

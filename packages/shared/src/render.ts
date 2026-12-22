@@ -495,6 +495,9 @@ export const CITE_VIEW_SLOTS = 8;
 /** Sous CITE_VIEW_FLAG : entrée du chantier de bâtiment en cours ; deuxième mot : dalle | bâtiment << 8 | avancement ‰ << 16
  * (sim legataires::batiments::VIEW_JOB). */
 export const CITE_VIEW_JOB = 1 << 8;
+/** Sous CITE_VIEW_FLAG : améliorations de la Cité au-delà du cinquième emplacement ; deuxième mot : emplacements 5 à 7, un
+ * octet chacun (sim legataires::batiments::VIEW_MODS). */
+export const CITE_VIEW_MODS = 1 << 9;
 /** Dalles de la Cité (sim legataires::croissance::STAGES). */
 export const CITE_SLOTS = 36;
 /**
@@ -533,6 +536,11 @@ export function frameMods(f: Frame): Map<number, ModView> {
       const ref = f.buf[o] >>> 0;
       let v = m.get(ref);
       if (!v) m.set(ref, (v = { mods: [], job: 0 }));
+      if (hi & CITE_VIEW_MODS) {
+        for (let k = v.mods.length; k < 5; k++) v.mods[k] = 0;
+        for (let k = 0; k < 3; k++) v.mods[5 + k] = (lo >>> (8 * k)) & 255;
+        continue;
+      }
       if (hi & CITE_VIEW_JOB) {
         v.site = { slot: lo & 0xff, kind: (lo >>> 8) & 0xff, done: Math.min(1, ((lo >>> 16) & 0x7ff) / 1000) };
         continue;

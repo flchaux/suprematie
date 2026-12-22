@@ -22,6 +22,10 @@ const SITE_DONE = new THREE.Color(0x1fb8ff);
 const SITE_LOST = new THREE.Color(0xe8321f);
 const SITE_UPGRADE = new THREE.Color(0xffa41f);
 
+/** Barres à plat, sans rotation. Pas `tmpQ` : une barre de chantier se dessine au milieu du dessin de la Cité, dont
+ * l'orientation attend dans `tmpQ` (la Cité tournait d'un coup pendant le chantier d'un bâtiment de dalle). */
+const FLAT = new THREE.Quaternion();
+
 /**
  * Barre de progression d'un chantier ou d'une amélioration, à plat au-dessus du bâtiment de `w` × `h` cases
  * centré en (cx, cz), au sol à la hauteur `y` : fond sombre, part faite (cyan, ambre pour une amélioration),
@@ -32,7 +36,7 @@ export function pushSiteBar(e: Entities, n: number, sb: SiteBar, cx: number, y: 
   const z = cz + h / 2 - thick / 2 - 0.05;
   const yy = y + lift;
   const m = e.siteBars;
-  tmpM.compose(tmpV.set(cx, yy, z), tmpQ.identity(), tmpS.set(width, 1, thick));
+  tmpM.compose(tmpV.set(cx, yy, z), FLAT, tmpS.set(width, 1, thick));
   m.setMatrixAt(n, tmpM);
   m.setColorAt(n++, SITE_BACK);
   // la part pleine laisse un liseré du fond tout autour
@@ -40,12 +44,12 @@ export function pushSiteBar(e: Entities, n: number, sb: SiteBar, cx: number, y: 
   const inner = width - 2 * pad;
   const x0 = cx - inner / 2;
   if (sb.done > 0.002) {
-    tmpM.compose(tmpV.set(x0 + (inner * sb.done) / 2, yy + 0.02, z), tmpQ, tmpS.set(inner * sb.done, 1, thick - 2 * pad));
+    tmpM.compose(tmpV.set(x0 + (inner * sb.done) / 2, yy + 0.02, z), FLAT, tmpS.set(inner * sb.done, 1, thick - 2 * pad));
     m.setMatrixAt(n, tmpM);
     m.setColorAt(n++, sb.upgrade ? SITE_UPGRADE : SITE_DONE);
   }
   if (sb.lost > 0.01) {
-    tmpM.compose(tmpV.set(x0 + inner * (sb.done + sb.lost / 2), yy + 0.02, z), tmpQ, tmpS.set(inner * sb.lost, 1, thick - 2 * pad));
+    tmpM.compose(tmpV.set(x0 + inner * (sb.done + sb.lost / 2), yy + 0.02, z), FLAT, tmpS.set(inner * sb.lost, 1, thick - 2 * pad));
     m.setMatrixAt(n, tmpM);
     m.setColorAt(n++, SITE_LOST);
   }
