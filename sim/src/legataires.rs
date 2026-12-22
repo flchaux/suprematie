@@ -49,6 +49,7 @@ pub mod relai;
 
 pub use croissance::{set_stage, stage_of, STAGES};
 
+use crate::ameliorations::{has_rank, M_CITE_ARMES3, M_CITE_BULLE3, M_CITE_COQUE3, M_CITE_SOUTE};
 use crate::ancrage::Ref;
 use crate::buildings;
 use crate::data::*;
@@ -81,16 +82,14 @@ const CRYSTAL_PER_DRAW: u32 = 40;
 /// Soute du collecteur (recyclage des épaves, sauvegardes d'avant le transfert direct) vidée vers la Cité à portée :
 /// unités par tick.
 const BEAM_FLOW: u16 = 2;
-/// Décollage (le sol tremble ; au rendu, elle commence à monter) : 3 s. Atterrissage : 10 s.
 /// La Cité embarque les petites unités de son joueur comme un transport (units::can_load) : places à bord, et rayon
 /// le plus grand admis (sous-unités : celui des unités qu'emporte un transport ordinaire). Au sol comme en vol ; elles
 /// voyagent avec elle, et sortent autour d'elle si elle est détruite (combat::kill_unit).
 pub const CITE_CARRY: usize = 12;
 
-/// Améliorations de la Cité par la recherche (21 décembre 2026, demandé : « des recherches anciennes doivent pouvoir
-/// débloquer d'autres amélioration de la cité, comme les armes, la vitesse, etc. ») : dégâts de ses armes (%), recharge
-/// (%), vitesse (%), points de vie (‰ de plus), points de bulle par E, drones rangés de plus. La portée passe par les
-/// armes 180 et 181 (`cite_weapon`).
+/// Améliorations construites sur la Cité, débloquées par les recherches « Plans … » (ameliorations/table.rs,
+/// `M_CITE_ARMES1`…) : dégâts de ses armes (%), recharge (%), vitesse (%), points de vie (‰ de plus), points de bulle
+/// par E, drones rangés de plus. La portée passe par les armes 180 et 181 (`cite_weapon`).
 pub const CANONS_PCT: i32 = 130;
 pub const CADENCE_PCT: u16 = 75;
 pub const MOTEURS_PCT: i32 = 150;
@@ -98,9 +97,9 @@ pub const BLINDAGE: i32 = 250;
 pub const RECHARGE_PER_E: i32 = 12;
 pub const SOUTE_DRONES: i32 = 8;
 
-/// Arme de la Cité du joueur `p` : canon (179) et antiaérien (34) à longue portée avec Portée des canons de la Cité.
-pub fn cite_weapon(w: &World, p: u8, wi: u8) -> u8 {
-    if !w.players[p as usize].has_tech(T_L_CITE_PORTEE) {
+/// Arme d'une Cité de mods `mods` : canon (179) et antiaérien (34) à longue portée avec Canons à longue portée.
+pub fn cite_weapon(mods: u64, wi: u8) -> u8 {
+    if !has_rank(mods, M_CITE_ARMES3) {
         return wi;
     }
     match wi {
@@ -110,6 +109,7 @@ pub fn cite_weapon(w: &World, p: u8, wi: u8) -> u8 {
     }
 }
 pub const CITE_CARRY_R: i32 = 300;
+/// Décollage (le sol tremble ; au rendu, elle commence à monter) : 3 s. Atterrissage : 10 s.
 pub const LIFT_TICKS: u16 = 60;
 pub const LAND_TICKS: u16 = 200;
 /// Énergie payée par seconde de vol.
@@ -135,9 +135,9 @@ const DALLE_MASSE: i32 = 250;
 const HANGAR_PCT: u32 = 25;
 pub const DEF_HP: i32 = 1500;
 /// Rayon de la bulle de la Cité par niveau (cases) : le niveau 1 couvre le premier rang de dalles, le 2 deux rangs,
-/// le 3 les trois (dalles à 5,7 et 7,6 cases du centre au premier rang, 9,5 et 11,3 au deuxième, 13,1 et 14,8 au
+/// le 3 les trois (dalles à 5,1 et 6,7 cases du centre au premier rang, 8,4 et 9,9 au deuxième, 11,4 et 13,0 au
 /// troisième ; batiments::SLAB_POS). Les évolutions de défense donnent les niveaux 2 et 3 (`M_CITE_BULLE1`, `2`).
-pub const BUBBLE_R: [i32; 3] = [9, 12, 16];
+pub const BUBBLE_R: [i32; 3] = [8, 11, 14];
 pub const SAVOIR_E: i32 = 5;
 pub const SAVOIR_CAP: i32 = 1000;
 
@@ -203,13 +203,16 @@ pub struct Cite {
     pub slab_units: Vec<u32>,
     /// relais en service du joueur (références de bâtiments ; relai.rs, relu chaque seconde)
     pub relays: Vec<u32>,
+    /// drones (munitions.rs) : fabrication en pause, usage du stock (munitions::USE_…)
+    pub drone_pause: bool,
+    pub drone_use: u8,
     /// chantiers de bâtiment de dalle en cours, dans l'ordre où ils ont été lancés (batiments::job : dalle, bâtiment,
     /// ticks de travail faits)
     pub jobs: Vec<u32>,
     /// avant-postes du joueur (avant_postes.rs), par référence de bâtiment croissante
     pub outposts: Vec<avant_postes::Outpost>,
 }
-crate::ser_struct!(Cite { unit, dock, bx, by; since 45: phase, timer; since 46: cursors, mode, fire_cut, prod_cut, got, dem, bank, relics, grow, placed, arts, surge_cd, surge_left, veil, drones, sat_x, sat_y, sat_left, sat_cd, strike_cd; since 47: drone_work, drone_hold; since 48: amiral; since 49: slots, job_slot, job_kind, job_work; since 53: slab_units; since 54: relays; since 57: jobs, outposts });
+crate::ser_struct!(Cite { unit, dock, bx, by; since 45: phase, timer; since 46: cursors, mode, fire_cut, prod_cut, got, dem, bank, relics, grow, placed, arts, surge_cd, surge_left, veil, drones, sat_x, sat_y, sat_left, sat_cd, strike_cd; since 47: drone_work, drone_hold; since 48: amiral; since 49: slots, job_slot, job_kind, job_work; since 53: slab_units; since 54: relays; since 57: drone_pause, drone_use; since 58: jobs, outposts });
 
 /// Joueur de la race.
 #[inline]
@@ -263,7 +266,12 @@ pub fn landed_cite(w: &World, p: u8) -> Option<usize> {
 
 /// Dalles d'extension de la Cité du joueur `p` (0 sans Cité).
 pub fn stage(w: &World, p: u8) -> i32 {
-    w.players.get(p as usize).and_then(|pl| w.unit(pl.commander)).filter(|&s| is_cite(w.units.kind[s])).map_or(0, |s| stage_of(w.units.cold[s].mods))
+    stage_of(cite_mods(w, p))
+}
+
+/// Améliorations de la Cité du joueur `p` (0 : pas de Cité).
+pub fn cite_mods(w: &World, p: u8) -> u64 {
+    w.players.get(p as usize).and_then(|pl| w.unit(pl.commander)).filter(|&s| is_cite(w.units.kind[s])).map_or(0, |s| w.units.cold[s].mods)
 }
 
 /// Dalles de hangars qu'une unité des Anciens demande pour sortir des hangars : aucune jusqu'au palier 2, deux aux
@@ -327,11 +335,12 @@ pub fn camouflaged(w: &World, s: usize) -> bool {
     w.units.kind[s] == U_L_ARPENTEUR && w.units.cold[s].reveal == 0 && w.units.cold[s].orders.is_empty()
 }
 
-/// Points de vie de la Cité (‰) : 1 500 de plus par dalle d'extension, 250 de plus avec Blindage de la Cité.
+/// Points de vie de la Cité (‰) : 1 500 de plus par dalle d'extension, 250 de plus avec Blindage renforcé.
 pub fn hp_mult(w: &World, p: u8, kind: u16) -> i32 {
     if is_cite(kind) {
-        let armor = if w.players[p as usize].has_tech(T_L_CITE_BLINDAGE) { BLINDAGE } else { 0 };
-        1000 + DALLE_HP * stage(w, p) + armor
+        let mods = cite_mods(w, p);
+        let armor = if has_rank(mods, M_CITE_COQUE3) { BLINDAGE } else { 0 };
+        1000 + DALLE_HP * stage_of(mods) + armor
     } else {
         1000
     }
@@ -357,12 +366,12 @@ pub fn building_shield(w: &World, b: usize) -> (i32, i32) {
     }
 }
 
-/// Niveau de la bulle de la Cité `s` (1 à 3) : 1 d'origine, puis un par évolution de défense.
+/// Niveau de la bulle de la Cité `s` (1 à 3) : 1 d'origine, puis un par agrandissement (évolutions de défense I et II).
 pub fn bubble_level(w: &World, s: usize) -> i32 {
     let mods = w.units.cold[s].mods;
-    if crate::ameliorations::has(mods, crate::ameliorations::M_CITE_BULLE2) {
+    if has_rank(mods, crate::ameliorations::M_CITE_BULLE2) {
         3
-    } else if crate::ameliorations::has(mods, crate::ameliorations::M_CITE_BULLE1) {
+    } else if has_rank(mods, crate::ameliorations::M_CITE_BULLE1) {
         2
     } else {
         1
@@ -753,7 +762,7 @@ pub fn hash_into(w: &World, h: &mut crate::ser::Hasher) {
         h.add(c.surge_cd as u64 | (c.surge_left as u64) << 16 | (c.drones as u64) << 32 | (c.veil as u64) << 48);
         h.add(c.sat_x as u32 as u64 | (c.sat_y as u32 as u64) << 32);
         h.add(c.sat_left as u64 | (c.sat_cd as u64) << 16 | (c.strike_cd as u64) << 32);
-        h.add(c.drone_work as u64 | (c.drone_hold as u64) << 16 | (c.amiral as u64) << 24);
+        h.add(c.drone_work as u64 | (c.drone_hold as u64) << 16 | (c.amiral as u64) << 24 | (c.drone_pause as u64) << 56 | (c.drone_use as u64) << 57);
         h.add(c.slots.iter().fold(c.slots.len() as u64, |a, &v| a.rotate_left(2) ^ v as u64) ^ (c.job_slot as u64) << 40 ^ (c.job_kind as u64) << 48 ^ (c.job_work as u64) << 52);
         h.add(c.jobs.iter().fold(c.jobs.len() as u64, |a, &v| a.rotate_left(9) ^ v as u64));
         for o in &c.outposts {
@@ -783,7 +792,7 @@ pub fn info(w: &World, s: usize) -> String {
     let list = |v: &[i32]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",");
     let cur = energie::cursors(&c).map(|x| x as i32);
     format!(
-        "{{\"masse\":{},\"energie\":{},\"capMasse\":{},\"capEnergie\":{},\"core\":{},\"landed\":{},\"phase\":{},\"left\":{},\"flyE\":{},\"stage\":{},\"debit\":{},\"cursors\":[{}],\"mode\":{},\"got\":[{}],\"dem\":[{}],\"bank\":{},\"relics\":{},\"lien\":{},\"labs\":{},\"grow\":{},\"stages\":{},\"surgeCd\":{},\"surgeLeft\":{},\"veil\":{},\"drones\":{},\"droneCap\":{},\"droneWork\":{},\"droneRate\":{},\"droneHold\":{},\"forges\":{},\"water\":{},\"revealed\":{},\"satCd\":{},\"satLeft\":{},\"strikeCd\":{},\"slots\":[{}],\"jobs\":[{}],\"dock\":{},\"slotHp\":[{}],\"slotMax\":{},\"slotCover\":[{}],\"bubbleLevel\":{},\"bubbleR\":{},\"bubbleHp\":{},\"bubbleMax\":{}}}",
+        "{{\"masse\":{},\"energie\":{},\"capMasse\":{},\"capEnergie\":{},\"core\":{},\"landed\":{},\"phase\":{},\"left\":{},\"flyE\":{},\"stage\":{},\"debit\":{},\"cursors\":[{}],\"mode\":{},\"got\":[{}],\"dem\":[{}],\"bank\":{},\"relics\":{},\"lien\":{},\"labs\":{},\"grow\":{},\"stages\":{},\"surgeCd\":{},\"surgeLeft\":{},\"veil\":{},\"drones\":{},\"droneCap\":{},\"droneWork\":{},\"droneRate\":{},\"droneHold\":{},\"dronePause\":{},\"droneUse\":{},\"droneBlock\":{},\"droneFlying\":{},\"droneAboard\":{},\"droneShips\":{},\"forges\":{},\"water\":{},\"revealed\":{},\"satCd\":{},\"satLeft\":{},\"strikeCd\":{},\"slots\":[{}],\"jobs\":[{}],\"dock\":{},\"slotHp\":[{}],\"slotMax\":{},\"slotCover\":[{}],\"bubbleLevel\":{},\"bubbleR\":{},\"bubbleHp\":{},\"bubbleMax\":{}}}",
         pl.purse[MASSE as usize],
         pl.purse[ENERGIE as usize],
         cap(w, p, MASSE),
@@ -813,6 +822,12 @@ pub fn info(w: &World, s: usize) -> String {
         c.drone_work,
         munitions::rate(w, p),
         c.drone_hold,
+        c.drone_pause,
+        c.drone_use,
+        cite_of(w, s).map_or(0, |k| munitions::block(w, k, s)),
+        munitions::flying(w, p),
+        munitions::aboard(w, p).0,
+        munitions::aboard(w, p).1,
         munitions::forges(w, p),
         pouvoirs::on_water(w, s),
         w.units.cold[s].reveal,

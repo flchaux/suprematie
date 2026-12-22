@@ -39,6 +39,7 @@
   import { STANCES, STANCE_HOLD, stanceBuilding, stanceTitle, stanceUnit } from "../game/stances.ts";
   import { cargoGroups, rampButton } from "../game/soute.ts";
   import { modeState } from "../render/unitMode.ts";
+  import { rackState } from "../game/citeDrones.ts";
   import OutpostPanel from "./OutpostPanel.svelte";
 
   const d = $derived(ui.data);
@@ -1613,7 +1614,12 @@
     {/if}
     {#if total === 1 && ui.unitInfo?.rack}
       {@const rk = ui.unitInfo.rack}
-      <span class="small" title="Drones guidés à bord : 1 200 PV chacun, 400 dégâts par contact ; un drone perd ce qu'il inflige et repart vers un autre ennemi tant qu'il a des PV. Tirés sur les ennemis à 30 cases. Le vaisseau les prend au stock de la Cité à sa sortie des hangars ; ensuite, il en reprend un par seconde quand il est à {rk[3] ?? 16} cases au plus du centre de la Cité.">Drones à bord : <b class="num">{rk[0]} / {rk[1]}</b>{#if rk[0] < rk[1]}<span class="dim"> · {rk[2] ? "réapprovisionnement près de la Cité" : `à réapprovisionner : l'approcher à ${rk[3] ?? 16} cases de la Cité`}</span>{/if}</span>
+      {@const rs = rackState(rk)}
+      <!-- vaisseau porteur des Anciens : drones à bord, recharge près de la Cité (game/citeDrones.ts) -->
+      <div class="rack small" title="Drones guidés à bord : 1 200 PV chacun, 400 dégâts par contact ; un drone perd ce qu'il inflige et repart vers un autre ennemi tant qu'il a des PV. Tirés deux par seconde sur les ennemis à 30 cases. Le vaisseau les prend au stock de la Cité à sa sortie des hangars ; ensuite, il en reprend un par seconde quand il est à {rk[3] ?? 16} cases au plus du centre de la Cité.">
+        <span>Drones à bord : <b class="num">{rk[0]} / {rk[1]}</b> <span class="rk-{rs.tone}">· {rs.text}</span></span>
+        <div class="rackbar"><span style:width={(rk[0] / Math.max(1, rk[1])) * 100 + "%"}></span>{#if rs.reload !== null}<span class="next" style:width={(rs.reload / Math.max(1, rk[1])) * 100 + "%"}></span>{/if}</div>
+      </div>
     {/if}
     {#if ui.ferryInfo && ui.me >= 0}<span class="dim small" title="Route au sol : cercle cyan d'embarquement (8 cases), carré ambre de débarquement, flèches dans le sens du trajet">{ferryText(ui.ferryInfo)}</span>{/if}
   </div>
@@ -1665,6 +1671,37 @@
 {/if}
 
 <style>
+  .rack {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .rackbar {
+    display: flex;
+    height: 5px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+  }
+  .rackbar span {
+    height: 100%;
+    background: #ffd65a;
+  }
+  .rackbar span.next {
+    background: rgba(255, 214, 90, 0.45);
+  }
+  .rk-good {
+    color: var(--good, #6fd08c);
+  }
+  .rk-warn {
+    color: var(--warn, #e0a040);
+  }
+  .rk-bad {
+    color: var(--bad, #e05050);
+  }
+  .rk-dim {
+    color: var(--dim);
+  }
   /* les infobulles sont recopiées au premier plan (ui/tooltips.ts) : un panneau qui défile ne les coupe pas */
   .sel { padding: 11px 13px; min-width: 280px; max-width: 520px; display: flex; flex-direction: column; gap: 8px; }
   .selbody { display: flex; flex-direction: column; gap: 8px; min-height: 0; }

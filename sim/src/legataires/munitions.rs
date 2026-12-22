@@ -16,6 +16,10 @@
 //!   réapprovisionne que près de la Cité, à DOCK cases au plus de son centre : un drone par seconde (ni ailleurs dans le
 //!   lien, ni près du vaisseau amiral). Ils tirent leurs drones sur les ennemis vus à SHIP_RANGE cases d'eux.
 //! - « Drones retenus » (`Cite::drone_hold`) : ni la Cité ni ses vaisseaux ne tirent de drone.
+//! - Fabrication en pause (`Cite::drone_pause`) : le drone en cours garde son avancement, rien n'est payé.
+//! - Usage du stock (`Cite::drone_use`) : partagé (USE_SHARED), gardé pour la Cité (USE_CITE : les vaisseaux n'y
+//!   prennent rien, ni à leur sortie des hangars ni près de la Cité) ou laissé aux vaisseaux (USE_SHIPS : la Cité n'en
+//!   tire pas, ses vaisseaux continuent).
 //! - Forge à drones : un bâtiment de dalle de la Cité (batiments.rs). Les forges B_L_FORGE posées sur la carte par les
 //!   parties d'avant comptent encore quand elles sont dans le lien. Seules les FORGES_MAX premières forges comptent.
 
@@ -53,6 +57,23 @@ pub const DOCK: i32 = 16;
 /// Action de l'ordre O_CITE : retenir les drones (args[0] : 1 retenus, 0 tir libre). L'action 10, qui posait une forge
 /// sur la carte, est retirée : la forge se bâtit sur une dalle.
 pub const CITE_DRONE_HOLD: i32 = 9;
+/// Actions de l'ordre O_CITE : fabrication en pause (args[0] : 1 pause, 0 en marche) ; usage du stock (args[0] : USE_…).
+pub const CITE_DRONE_PAUSE: i32 = 13;
+pub const CITE_DRONE_USE: i32 = 14;
+/// Usage du stock de la Cité (`Cite::drone_use`).
+pub const USE_SHARED: u8 = 0;
+pub const USE_CITE: u8 = 1;
+pub const USE_SHIPS: u8 = 2;
+
+/// Ce qui arrête la fabrication (`block`, fiche de la Cité) : rien, recherche Drones manquante, pause, stock plein,
+/// Cité sous l'eau, masse ou énergie manquante pour payer le drone prêt.
+pub const BLOCK_NONE: u8 = 0;
+pub const BLOCK_TECH: u8 = 1;
+pub const BLOCK_PAUSE: u8 = 2;
+pub const BLOCK_FULL: u8 = 3;
+pub const BLOCK_WATER: u8 = 4;
+pub const BLOCK_MASSE: u8 = 5;
+pub const BLOCK_ENERGIE: u8 = 6;
 
 /// Soute à drones d'une sorte d'unité : drones emportés (sans la recherche Essaims ; la Cité : son stock de départ),
 /// drones tirés par salve et portée (cases). None : elle n'en tire pas.
@@ -107,7 +128,7 @@ pub fn forges(w: &World, p: u8) -> i32 {
 /// Drones que la Cité `s` peut ranger.
 pub fn cap(w: &World, s: usize) -> i32 {
     let p = w.units.owner[s];
-    let soute = if w.players[p as usize].has_tech(T_L_CITE_DRONES) { SOUTE_DRONES } else { 0 };
+    let soute = if has_rank(w.units.cold[s].mods, M_CITE_SOUTE) { SOUTE_DRONES } else { 0 };
     DRONES_BASE + soute + DRONES_PER_DALLE * batiments::of_unit(w, s).1 + DRONES_PER_FORGE * forges(w, p)
 }
 
@@ -120,7 +141,7 @@ pub fn rate(w: &World, p: u8) -> u16 {
 /// Une fois par seconde : la fabrication avance, et un drone est payé et rangé s'il est prêt.
 pub fn second(w: &mut World, k: usize, s: usize) {
     let p = w.units.owner[s];
-    if !w.players[p as usize].has_tech(T_L_AIGUILLES) || pouvoirs::submerged(w, s) || (w.cites[k].drones as i32) >= cap(w, s) {
+    if !matches!(block(w, k, s), BLOCK_NONE | BLOCK_MASSE | BLOCK_ENERGIE) {
         return;
     }
     let r = rate(w, p);
@@ -140,9 +161,48 @@ pub fn second(w: &mut World, k: usize, s: usize) {
     }
 }
 
+/// Ce qui arrête la fabrication des drones de la Cité `s` (indice `k` dans `World::cites`) : BLOCK_….
+pub fn block(w: &World, k: usize, s: usize) -> u8 {
+    let p = w.units.owner[s];
+    let c = &w.cites[k];
+    let pl = &w.players[p as usize];
+    if !pl.has_tech(T_L_AIGUILLES) {
+        BLOCK_TECH
+    } else if c.drone_pause {
+        BLOCK_PAUSE
+    } else if (c.drones as i32) >= cap(w, s) {
+        BLOCK_FULL
+    } else if pouvoirs::submerged(w, s) {
+        BLOCK_WATER
+    } else if c.drone_work >= DRONE_WORK && pl.purse[MASSE as usize] < DRONE_M {
+        BLOCK_MASSE
+    } else if c.drone_work >= DRONE_WORK && pl.purse[ENERGIE as usize] < DRONE_E {
+        BLOCK_ENERGIE
+    } else {
+        BLOCK_NONE
+    }
+}
+
+/// Drones du joueur `p` en vol (projectiles W_DRONE, partis de la Cité ou de ses vaisseaux).
+pub fn flying(w: &World, p: u8) -> usize {
+    w.projectiles.iter().filter(|pr| pr.owner == p && pr.weapon as usize == W_DRONE).count()
+}
+
+/// Drones à bord des vaisseaux du joueur `p`, et nombre de vaisseaux qui en emportent.
+pub fn aboard(w: &World, p: u8) -> (u32, u32) {
+    let (mut n, mut ships) = (0, 0);
+    for s in 0..w.units.alive.len() {
+        if w.units.alive[s] && w.units.owner[s] == p && rack(w, p, w.units.kind[s]) > 0 {
+            n += w.units.cold[s].rack as u32;
+            ships += 1;
+        }
+    }
+    (n, ships)
+}
+
 /// À chaque tick : salve de la Cité.
 pub fn tick(w: &mut World, k: usize, s: usize) {
-    if w.tick.is_multiple_of(DRONE_PERIOD) && !w.cites[k].drone_hold && !pouvoirs::submerged(w, s) && w.cites[k].drones > 0 {
+    if w.tick.is_multiple_of(DRONE_PERIOD) && !w.cites[k].drone_hold && w.cites[k].drone_use != USE_SHIPS && !pouvoirs::submerged(w, s) && w.cites[k].drones > 0 {
         let n = (w.cites[k].drones as usize).min(DRONE_SALVO);
         let shot = fire(w, s, DRONE_RANGE, n);
         w.cites[k].drones -= shot as u16;
@@ -163,6 +223,9 @@ pub fn arm(w: &mut World, s: usize) {
     let p = w.units.owner[s];
     let max = rack(w, p, w.units.kind[s]);
     let Some(k) = lien::cite(w, p).and_then(|c| cite_of(w, c)) else { return };
+    if w.cites[k].drone_use == USE_CITE {
+        return;
+    }
     let n = max.saturating_sub(w.units.cold[s].rack).min(w.cites[k].drones.min(u8::MAX as u16) as u8);
     w.cites[k].drones -= n as u16;
     w.units.cold[s].rack += n;
@@ -178,7 +241,7 @@ pub fn ship(w: &mut World, s: usize) {
     }
     let Some(c) = lien::cite(w, p) else { return };
     let Some(k) = cite_of(w, c) else { return };
-    if (w.tick + s as u32).is_multiple_of(RESUPPLY) && w.units.cold[s].rack < max && w.cites[k].drones > 0 && docked(w, s, c) {
+    if (w.tick + s as u32).is_multiple_of(RESUPPLY) && w.units.cold[s].rack < max && w.cites[k].drones > 0 && w.cites[k].drone_use != USE_CITE && docked(w, s, c) {
         w.cites[k].drones -= 1;
         w.units.cold[s].rack += 1;
     }
@@ -311,22 +374,47 @@ pub fn strike(w: &mut World, p: &mut Projectile) -> bool {
     }
 }
 
-/// Ordre des drones : les retenir. Faux si `a` n'en est pas un.
+/// Ordres des drones : les retenir, mettre la fabrication en pause, choisir l'usage du stock. Faux si `a` n'en est
+/// pas un.
 pub fn order(w: &mut World, k: usize, a: i32, args: [i32; 4]) -> bool {
-    if a != CITE_DRONE_HOLD {
-        return false;
+    match a {
+        CITE_DRONE_HOLD => w.cites[k].drone_hold = args[0] != 0,
+        CITE_DRONE_PAUSE => w.cites[k].drone_pause = args[0] != 0,
+        CITE_DRONE_USE if (0..=USE_SHIPS as i32).contains(&args[0]) => w.cites[k].drone_use = args[0] as u8,
+        CITE_DRONE_USE => {}
+        _ => return false,
     }
-    w.cites[k].drone_hold = args[0] != 0;
     true
 }
 
-/// Fiche d'un vaisseau qui emporte des drones : [drones à bord, maximum, près de la Cité (1 ou 0), DOCK], ou null.
+/// Réapprovisionnement d'un vaisseau (`info`) : plein, se recharge près de la Cité, trop loin de la Cité, stock de la
+/// Cité vide, stock gardé pour la Cité, pas de Cité.
+pub const SHIP_FULL: u8 = 0;
+pub const SHIP_LOADING: u8 = 1;
+pub const SHIP_FAR: u8 = 2;
+pub const SHIP_EMPTY: u8 = 3;
+pub const SHIP_KEPT: u8 = 4;
+pub const SHIP_NO_CITE: u8 = 5;
+
+/// Fiche d'un vaisseau qui emporte des drones : [drones à bord, maximum, près de la Cité (1 ou 0), DOCK, ticks faits
+/// vers le drone suivant, RESUPPLY, stock de la Cité, état SHIP_…], ou null.
 pub fn info(w: &World, s: usize) -> String {
     let p = w.units.owner[s];
     let max = rack(w, p, w.units.kind[s]);
     if max == 0 {
         return "null".into();
     }
-    let near = lien::cite(w, p).is_some_and(|c| docked(w, s, c)) as u8;
-    format!("[{},{},{},{}]", w.units.cold[s].rack, max, near, DOCK)
+    let c = lien::cite(w, p);
+    let k = c.and_then(|c| cite_of(w, c));
+    let near = c.is_some_and(|c| docked(w, s, c));
+    let stock = k.map_or(0, |k| w.cites[k].drones);
+    let state = match k {
+        _ if w.units.cold[s].rack >= max => SHIP_FULL,
+        None => SHIP_NO_CITE,
+        Some(k) if w.cites[k].drone_use == USE_CITE => SHIP_KEPT,
+        Some(_) if !near => SHIP_FAR,
+        Some(_) if stock == 0 => SHIP_EMPTY,
+        Some(_) => SHIP_LOADING,
+    };
+    format!("[{},{},{},{},{},{},{},{}]", w.units.cold[s].rack, max, near as u8, DOCK, (w.tick + s as u32) % RESUPPLY, RESUPPLY, stock, state)
 }

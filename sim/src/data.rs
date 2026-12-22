@@ -1025,14 +1025,15 @@ pub const TECHS: [TechDef; 188] = [
     t!("l_stase", "Champ de ralentissement", 5, 12000, 0, [T_L_BULLE], "Les unités ennemies au sol sous la bulle de la Cité avancent deux fois moins vite, tant que le poste Bouclier est servi", race: RACE_LEGAT),
     t!("l_rappel", "Rappel des vaisseaux", 3, 2000, 0, [T_L_LAMES], "Les vaisseaux choisis reviennent d'un coup auprès de la Cité, d'où qu'ils soient. Chacun coûte en énergie le dixième de ses points de vie", race: RACE_LEGAT),
     t!("l_exploration", "Exploration automatique", 2, 800, 0, [T_L_COLLECTE], "La navette de recherche peut partir seule étudier les artefacts de la carte, et se replier vers la Cité quand on l'attaque", race: RACE_LEGAT),
-    // améliorations de la Cité (21 décembre 2026, legataires::upgrades)
-    t!("l_cite_canons", "Canons de la Cité renforcés", 3, 2000, 0, [T_L_PLANS2], "Dégâts des armes de la Cité +30 % (canons, antiaériens et tourelles des dalles)", race: RACE_LEGAT),
-    t!("l_cite_cadence", "Cadence des canons de la Cité", 4, 5000, 0, [T_L_CITE_CANONS], "Les armes de la Cité rechargent en 3/4 du temps : un tiers de tirs en plus", race: RACE_LEGAT),
-    t!("l_cite_portee", "Portée des canons de la Cité", 4, 5000, 0, [T_L_CITE_CANONS], "Portée des armes de la Cité +25 % : canons à 38 cases au lieu de 30, antiaériens à 42 au lieu de 34", race: RACE_LEGAT),
-    t!("l_cite_moteurs", "Moteurs de la Cité", 3, 2000, 0, [T_L_ACCUS], "La Cité vole 50 % plus vite", race: RACE_LEGAT),
-    t!("l_cite_blindage", "Blindage de la Cité", 3, 2000, 0, [T_L_PLANS2], "Points de vie de la Cité +25 %", race: RACE_LEGAT),
-    t!("l_cite_recharge", "Recharge de la bulle", 4, 5000, 0, [T_L_SURCHARGE], "Le poste Bouclier recharge la bulle de la Cité 50 % plus vite : 12 points par E au lieu de 8", race: RACE_LEGAT),
-    t!("l_cite_drones", "Soute à drones agrandie", 5, 12000, 0, [T_L_AIGUILLES], "La Cité range 8 drones de plus", race: RACE_LEGAT),
+    // plans des améliorations de la Cité : chacun débloque une évolution, construite ensuite sur la Cité depuis sa fiche
+    // (22 décembre 2026 ; ameliorations/table.rs, M_CITE_*). Elles n'ont aucun effet par elles-mêmes.
+    t!("l_cite_canons", "Plans des canons renforcés", 2, 800, 0, [T_L_COLLECTE], "Débloque « Canons renforcés », à construire sur la Cité : dégâts de ses armes +30 %", race: RACE_LEGAT),
+    t!("l_cite_cadence", "Plans de la cadence accélérée", 3, 2000, 0, [T_L_CITE_CANONS], "Débloque « Cadence accélérée », à construire sur la Cité : un tiers de tirs en plus", race: RACE_LEGAT),
+    t!("l_cite_portee", "Plans des canons à longue portée", 4, 5000, 0, [T_L_CITE_CADENCE], "Débloque « Canons à longue portée », à construire sur la Cité : portée de ses armes +25 %", race: RACE_LEGAT),
+    t!("l_cite_moteurs", "Plans des moteurs renforcés", 2, 800, 0, [T_L_COLLECTE], "Débloque « Moteurs renforcés », à construire sur la Cité : elle vole 50 % plus vite", race: RACE_LEGAT),
+    t!("l_cite_blindage", "Plans du blindage renforcé", 2, 800, 0, [T_L_COLLECTE], "Débloque « Blindage renforcé », à construire sur la Cité : points de vie +25 %", race: RACE_LEGAT),
+    t!("l_cite_recharge", "Plans de la bulle à recharge rapide", 3, 2000, 0, [T_L_ACCUS], "Débloque « Bulle à recharge rapide », à construire sur la Cité : sa bulle se recharge 50 % plus vite", race: RACE_LEGAT),
+    t!("l_cite_drones", "Plans de la soute à drones", 5, 5000, 0, [T_L_AIGUILLES], "Débloque « Soute à drones agrandie », à construire sur la Cité : 8 drones de plus", race: RACE_LEGAT),
     // Anciens : bâtiments et unités à débloquer (22 décembre 2026)
     t!("l_gardes", "Tourelles de garde", 2, 800, 0, [T_L_COLLECTE], "Un collecteur pose une tourelle de garde : canon à plasma et petite bulle, qui protège les gisements loin de la Cité", race: RACE_LEGAT),
     t!("l_canon_long", "Canon à longue portée", 4, 5000, 0, [T_L_PLANS2], "Bâtiment de dalle : un canon qui tire à 55 cases sur le sol, pas en deçà de 12", race: RACE_LEGAT),
@@ -1071,9 +1072,10 @@ pub const T_L_ABSORPTION: u8 = 173;
 pub const T_L_STASE: u8 = 174;
 pub const T_L_RAPPEL: u8 = 175;
 pub const T_L_EXPLORATION: u8 = 176;
-/// Armes de la Cité à longue portée (Portée des canons de la Cité, legataires::cite_weapon).
+/// Armes de la Cité à longue portée (amélioration « Canons à longue portée », legataires::cite_weapon).
 pub const W_CITE_CANON_LONG: u8 = 180;
 pub const W_CITE_AA_LONG: u8 = 181;
+/// Plans des améliorations de la Cité (ameliorations/table.rs, M_CITE_*).
 pub const T_L_CITE_CANONS: u8 = 177;
 pub const T_L_CITE_CADENCE: u8 = 178;
 pub const T_L_CITE_PORTEE: u8 = 179;
@@ -2160,11 +2162,11 @@ pub static UNITS: [UnitDef; 148] = [
     UnitDef { key: "chimera", name: "Chimère", hp: 12000, speed: 24, radius: 460, weapons: &[W_CHIM_BITE], vision: 28, build: 0, tech: T_S_CHIMERAS, factory: FactoryKind::None, tier: 6, bio: true, race: RACE_SOUCHE, ..UD },
     UnitDef { key: "chimera_cocoon", name: "Cocon de Chimère", hp: 5000, speed: 0, radius: 480, vision: 6, factory: FactoryKind::None, tier: 0, bio: true, race: RACE_SOUCHE, ..UD },
     // Anciens (voir legataires.rs) : la Cité, commandant et seule base ; le collecteur, sans arme ; la Pointe, chasseur léger
-    UnitDef { key: "cite", name: "Cité", layer: Layer::Hover, hp: 12000, speed: 20, radius: 768, weapons: &[179, 34], vision: 32, radar: 40, factory: FactoryKind::None, build: 1, shield_r: 9, shield_hp: 4000, tier: 0, commander: true, race: RACE_LEGAT, ..UD },
+    UnitDef { key: "cite", name: "Cité", layer: Layer::Hover, hp: 12000, speed: 20, radius: 768, weapons: &[179, 34], vision: 32, radar: 40, factory: FactoryKind::None, build: 1, shield_r: 8, shield_hp: 4000, tier: 0, commander: true, race: RACE_LEGAT, ..UD },
     UnitDef { key: "l_collector", name: "Collecteur", layer: Layer::Air, hp: 250, speed: 60, radius: 150, vision: 16, cost: &[(MASSE, 30), (ENERGIE, 20)], build: 8, factory: FactoryKind::Air, hold: 200, tier: 1, altitude: 2048, race: RACE_LEGAT, ..UD },
     UnitDef { key: "l_pointe", name: "Chasseur léger", layer: Layer::Air, hp: 500, speed: 120, radius: 140, weapons: &[15, 2], vision: 22, cost: &[(MASSE, 45), (ENERGIE, 60)], build: 12, factory: FactoryKind::Air, shield_hp: 250, tier: 1, tech: T_L_POINTES, altitude: 2816, race: RACE_LEGAT, ..UD },
     UnitDef { key: "l_navette", name: "Navette de recherche", layer: Layer::Air, hp: 700, speed: 90, radius: 170, vision: 30, radar: 36, cost: &[(MASSE, 40), (ENERGIE, 90)], build: 16, factory: FactoryKind::Air, tier: 1, altitude: 2304, race: RACE_LEGAT, ..UD },
-    UnitDef { key: "cite_vol", name: "Cité en vol", layer: Layer::Air, hp: 12000, speed: 20, radius: 768, weapons: &[179, 34], vision: 32, radar: 40, factory: FactoryKind::None, build: 1, shield_r: 9, shield_hp: 4000, tier: 0, commander: true, altitude: 1536, race: RACE_LEGAT, ..UD },
+    UnitDef { key: "cite_vol", name: "Cité en vol", layer: Layer::Air, hp: 12000, speed: 20, radius: 768, weapons: &[179, 34], vision: 32, radar: 40, factory: FactoryKind::None, build: 1, shield_r: 8, shield_hp: 4000, tier: 0, commander: true, altitude: 1536, race: RACE_LEGAT, ..UD },
     // Anciens : unités des hangars (FactoryKind::Air pour toutes : l'aire de pose de la Cité fabrique aussi celles du sol),
     // bouclier personnel rechargé dans le lien (legataires/lien.rs) ; la Lame demande deux dalles de hangars, le
     // Prisme quatre (legataires::hangars_needed) ; le vaisseau amiral demande le dock amiral bâti sur une dalle

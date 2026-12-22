@@ -26,7 +26,9 @@ const SITE_TINT = new THREE.Color(0x9fe8ff);
  * teinte du joueur `col`) : le montage de chacun sur sa dalle et sa barre.
  */
 export function drawCiteSite(e: Entities, ctx: FrameCtx, id: number, x: number, z: number, facing: number, ly: number, km: KindMesh, col: THREE.Color): void {
-  for (const site of e.modViews.get(id)?.sites ?? []) drawOne(e, ctx, site, x, z, facing, ly, km, col);
+  const sites = e.modViews.get(id)?.sites;
+  if (!sites) return;
+  for (const site of sites) drawOne(e, ctx, site, x, z, facing, ly, km, col);
 }
 
 function drawOne(e: Entities, ctx: FrameCtx, site: { slot: number; kind: number; done: number }, x: number, z: number, facing: number, ly: number, km: KindMesh, col: THREE.Color): void {

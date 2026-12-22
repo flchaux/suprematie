@@ -57,6 +57,6 @@ describe("bâtiments de dalle", () => {
     expect(slotHealth(ct, 0)).toEqual({ hp: 2400, max: 3000, bubble: { level: 2, hp: 3000, max: 6000 } });
     expect(slotHealth(ct, 1)).toBeNull();
     expect(slotHealth(ct, 2)).toEqual({ hp: 3000, max: 3000, bubble: null });
-    expect([9, 12, 16].map(bubbleLevelOf)).toEqual([1, 2, 3]);
+    expect([8, 11, 14].map(bubbleLevelOf)).toEqual([1, 2, 3]);
   });
 });

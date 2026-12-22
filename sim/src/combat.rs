@@ -725,8 +725,8 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
             continue;
         }
         let wcd = spin_cooldown(&WEAPONS[wi], w.units.cold[s].spin);
-        // (Cité des Anciens : Cadence des canons de la Cité)
-        let wcd = if crate::legataires::is_cite(kind) && w.players[owner as usize].has_tech(T_L_CITE_CADENCE) { (wcd * crate::legataires::CADENCE_PCT / 100).max(1) } else { wcd };
+        // (Cité des Anciens : Cadence accélérée)
+        let wcd = if crate::legataires::is_cite(kind) && crate::ameliorations::has_rank(w.units.cold[s].mods, crate::ameliorations::M_CITE_ARMES2) { (wcd * crate::legataires::CADENCE_PCT / 100).max(1) } else { wcd };
         // tir en cascade : écart minimal entre deux canons de cette arme
         let gap = wcd / (end - first) as u16;
         for k in first..end {
@@ -761,8 +761,8 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
                     mult *= 3;
                 }
             }
-            // Cité des Anciens : Canons de la Cité renforcés
-            if crate::legataires::is_cite(kind) && w.players[owner as usize].has_tech(T_L_CITE_CANONS) {
+            // Cité des Anciens : Canons renforcés
+            if crate::legataires::is_cite(kind) && crate::ameliorations::has_rank(w.units.cold[s].mods, crate::ameliorations::M_CITE_ARMES1) {
                 mult = mult * crate::legataires::CANONS_PCT / 100;
             }
             if kind == U_MASTIFF {

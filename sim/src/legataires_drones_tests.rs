@@ -378,3 +378,123 @@ fn a_drone_in_flight_keeps_its_life_in_a_save() {
     let old = crate::save::restore(&crate::save::write(&w, 54, &[])).expect("format 54 relu");
     assert_eq!(drone(&old).unwrap().hp, 0);
 }
+
+#[test]
+fn a_paused_production_keeps_its_progress_and_pays_nothing() {
+    let mut w = game();
+    steps(&mut w, 20 * 10 + 1);
+    let work = w.cites[k(&w)].drone_work;
+    assert!(work > 0 && work < DRONE_WORK);
+    cite_order(&mut w, CITE_DRONE_PAUSE, [1, 0, 0, 0]);
+    assert_eq!(block(&w, k(&w), cite(&w)), BLOCK_PAUSE);
+    let purse = w.players[0].purse;
+    steps(&mut w, 20 * 30);
+    assert_eq!(w.cites[k(&w)].drones, 0, "en pause : aucun drone");
+    assert_eq!(w.cites[k(&w)].drone_work, work, "le drone en cours garde son avancement");
+    assert_eq!(w.players[0].purse[MASSE as usize], purse[MASSE as usize], "rien n'est payé");
+    cite_order(&mut w, CITE_DRONE_PAUSE, [0, 0, 0, 0]);
+    assert_eq!(block(&w, k(&w), cite(&w)), BLOCK_NONE);
+    steps(&mut w, 20 * 11);
+    assert_eq!(w.cites[k(&w)].drones, 1, "relancée, elle finit le drone en cours");
+}
+
+#[test]
+fn the_production_says_what_stops_it() {
+    let mut w = game();
+    let (i, c) = (k(&w), cite(&w));
+    assert_eq!(block(&w, i, c), BLOCK_NONE);
+    w.cites[i].drones = munitions::cap(&w, c) as u16;
+    assert_eq!(block(&w, i, c), BLOCK_FULL);
+    w.cites[i].drones = 0;
+    w.cites[i].drone_work = DRONE_WORK;
+    w.players[0].purse[MASSE as usize] = DRONE_M - 1;
+    assert_eq!(block(&w, i, c), BLOCK_MASSE);
+    w.players[0].purse[MASSE as usize] = 1000;
+    w.players[0].purse[ENERGIE as usize] = DRONE_E - 1;
+    assert_eq!(block(&w, i, c), BLOCK_ENERGIE);
+    // la fiche de la Cité l'envoie au client, avec les drones en vol et à bord des vaisseaux
+    let lame = put(&mut w, U_L_LAME, 0, 30, 0);
+    w.units.cold[lame].rack = 2;
+    let js = crate::legataires::info(&w, c);
+    assert!(js.contains(&format!("\"droneBlock\":{BLOCK_ENERGIE}")), "{js}");
+    assert!(js.contains("\"droneAboard\":2,\"droneShips\":1"), "{js}");
+    assert!(js.contains("\"dronePause\":false,\"droneUse\":0"), "{js}");
+    assert!(js.contains("\"droneFlying\":0"), "{js}");
+    // sans la recherche Drones
+    let mut w = World::new(&[4242, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 1, RACE_LEGAT as i32, 0]);
+    w.place_start_buildings();
+    steps(&mut w, 1);
+    assert_eq!(block(&w, k(&w), cite(&w)), BLOCK_TECH);
+}
+
+#[test]
+fn the_stock_can_be_kept_for_the_cite_or_left_to_the_ships() {
+    let mut w = game();
+    let i = k(&w);
+    w.cites[i].drones = 4;
+    // gardé pour la Cité : un vaisseau près de la Cité ne prend rien, la Cité tire
+    cite_order(&mut w, CITE_DRONE_USE, [USE_CITE as i32, 0, 0, 0]);
+    let lame = put(&mut w, U_L_LAME, 0, 8, 0);
+    steps(&mut w, 20 * 3);
+    assert_eq!(w.units.cold[lame].rack, 0, "stock gardé pour la Cité");
+    assert_eq!(w.cites[k(&w)].drones, 4);
+    assert!(crate::legataires::munitions::info(&w, lame).ends_with(&format!(",{SHIP_KEPT}]")));
+    let e = put(&mut w, U_LIGHT_TANK, 1, 40, 0);
+    steps(&mut w, 15);
+    assert!(drones_in_flight(&w) > 0, "la Cité tire");
+    w.units.alive[e] = false;
+    steps(&mut w, 20 * 4);
+    // laissé aux vaisseaux : la Cité ne tire plus, les vaisseaux se rechargent
+    cite_order(&mut w, CITE_DRONE_USE, [USE_SHIPS as i32, 0, 0, 0]);
+    let i = k(&w);
+    w.cites[i].drones = 4;
+    steps(&mut w, 20 * 3);
+    assert_eq!(w.units.cold[lame].rack, 2, "les vaisseaux se rechargent");
+    let n = w.cites[k(&w)].drones;
+    // un ennemi hors de portée de la Lame, à portée de la Cité
+    let lame_x = w.units.x[lame];
+    w.units.x[lame] = lame_x - 6 * TILE;
+    put(&mut w, U_LIGHT_TANK, 1, 44, 0);
+    steps(&mut w, 15);
+    assert_eq!(drones_in_flight(&w), 0, "la Cité ne tire pas : le stock va aux vaisseaux");
+    assert_eq!(w.cites[k(&w)].drones, n);
+    // valeur hors plage : ignorée
+    cite_order(&mut w, CITE_DRONE_USE, [7, 0, 0, 0]);
+    assert_eq!(w.cites[k(&w)].drone_use, USE_SHIPS);
+}
+
+#[test]
+fn a_ship_tells_why_it_does_not_reload() {
+    let mut w = game();
+    let i = k(&w);
+    w.cites[i].drones = 0;
+    cite_order(&mut w, CITE_DRONE_HOLD, [1, 0, 0, 0]);
+    cite_order(&mut w, CITE_DRONE_PAUSE, [1, 0, 0, 0]);
+    let near = put(&mut w, U_L_LAME, 0, 8, 0);
+    let far = put(&mut w, U_L_LAME, 0, DOCK + 10, 0);
+    let st = |w: &World, s: usize| crate::legataires::munitions::info(w, s);
+    assert!(st(&w, near).ends_with(&format!(",0,{SHIP_EMPTY}]")), "{}", st(&w, near));
+    assert!(st(&w, far).ends_with(&format!(",{SHIP_FAR}]")), "{}", st(&w, far));
+    w.cites[i].drones = 5;
+    assert!(st(&w, near).ends_with(&format!(",5,{SHIP_LOADING}]")), "{}", st(&w, near));
+    steps(&mut w, 20 * 3);
+    assert!(st(&w, near).starts_with("[2,2,1,16,"), "{}", st(&w, near));
+    assert!(st(&w, near).ends_with(&format!(",{SHIP_FULL}]")), "{}", st(&w, near));
+}
+
+#[test]
+fn the_drone_settings_survive_a_save_and_default_in_an_older_one() {
+    let mut w = game();
+    cite_order(&mut w, CITE_DRONE_PAUSE, [1, 0, 0, 0]);
+    cite_order(&mut w, CITE_DRONE_USE, [USE_CITE as i32, 0, 0, 0]);
+    steps(&mut w, 20);
+    let r = crate::save::restore(&crate::save::snapshot(&w)).expect("relue");
+    let i = cite_of(&r, r.unit(r.players[0].commander).unwrap()).unwrap();
+    assert!(r.cites[i].drone_pause);
+    assert_eq!(r.cites[i].drone_use, USE_CITE);
+    assert_eq!(r.hash(), w.hash());
+    let o = crate::save::restore(&crate::save::write(&w, 56, &[])).expect("format 56 relu");
+    let i = cite_of(&o, o.unit(o.players[0].commander).unwrap()).unwrap();
+    assert!(!o.cites[i].drone_pause);
+    assert_eq!(o.cites[i].drone_use, USE_SHARED);
+}

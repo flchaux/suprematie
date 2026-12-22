@@ -59,6 +59,7 @@ function fitted(weapons: number[], radar: number, mods: ModDef[]): { weapons: nu
   const list = [...weapons];
   for (const m of mods) {
     if (m.weapon[1] >= 0) list[m.weapon[0]] = m.weapon[1];
+    if (m.also) list[m.also[0]] = m.also[1];
     radar = Math.max(radar, m.radar);
   }
   return { weapons: list, radar };

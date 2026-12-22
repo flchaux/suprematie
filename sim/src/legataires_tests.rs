@@ -277,14 +277,14 @@ fn the_evolutions_of_the_cite_are_paid_from_the_account_and_change_it() {
     order(&mut w, 0, crate::orders::O_MOD_CANCEL, &[1, id]);
     assert_eq!(w.units.cold[cite].mod_job, 0);
     assert_eq!(w.players[0].purse[MASSE as usize], 900 + paid);
-    assert_eq!(unit_shield(&w, cite), (9, 4000));
+    assert_eq!(unit_shield(&w, cite), (8, 4000));
     assert_eq!(bubble_level(&w, cite), 1);
     evolve(&mut w, cite, M_CITE_BULLE1);
     assert!(has(w.units.cold[cite].mods, M_CITE_BULLE1));
-    assert_eq!(unit_shield(&w, cite), (12, 6000));
+    assert_eq!(unit_shield(&w, cite), (11, 6000));
     assert_eq!(bubble_level(&w, cite), 2);
     evolve(&mut w, cite, M_CITE_BULLE2);
-    assert_eq!(unit_shield(&w, cite), (16, 9000));
+    assert_eq!(unit_shield(&w, cite), (14, 9000));
     assert_eq!(bubble_level(&w, cite), 3);
     w.players[0].purse[MASSE as usize] = 900;
     w.players[0].purse[ENERGIE as usize] = 1900;
@@ -533,7 +533,7 @@ fn each_extension_adds_an_empty_slab() {
     assert_eq!(stage(&w, 0), 4);
     assert_eq!(w.cites[0].slots, vec![batiments::VIDE; 4]);
     assert_eq!(hangar_pct(&w, 0), 100);
-    assert_eq!(unit_shield(&w, cite), (9, 4000), "aucune tourelle bâtie");
+    assert_eq!(unit_shield(&w, cite), (8, 4000), "aucune tourelle bâtie");
     rich(&mut w);
     evolve(&mut w, cite, M_CITE_EXT1 + 4);
     assert_eq!(cap(&w, 0, ENERGIE), CAP_ENERGIE);
@@ -549,7 +549,7 @@ fn each_extension_adds_an_empty_slab() {
     steps(&mut w, 100);
     assert_eq!(w.units.cold[cite].mod_left, left, "chantier en pause pendant le vol");
     assert_eq!(stage(&w, 0), 5);
-    assert_eq!(unit_shield(&w, cite), (9, 4000));
+    assert_eq!(unit_shield(&w, cite), (8, 4000));
     assert_eq!(w.max_hp(cite), hp0 + 5 * 1500);
 }
 

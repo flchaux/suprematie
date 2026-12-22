@@ -136,9 +136,9 @@ pub fn weapons_of(w: &World, s: usize) -> ([u8; MAX_GUNS], usize) {
     if crate::legataires::is_cite(w.units.kind[s]) && def.weapons.len() == 2 {
         let (g, a) = crate::legataires::energie::turrets(w, s);
         let (g, a) = (g.min(MAX_GUNS / 2), a.min(MAX_GUNS / 2));
-        let p = w.units.owner[s];
-        v[..g].fill(crate::legataires::cite_weapon(w, p, def.weapons[0]));
-        v[g..g + a].fill(crate::legataires::cite_weapon(w, p, def.weapons[1]));
+        let mods = w.units.cold[s].mods;
+        v[..g].fill(crate::legataires::cite_weapon(mods, def.weapons[0]));
+        v[g..g + a].fill(crate::legataires::cite_weapon(mods, def.weapons[1]));
         n = g + a;
     }
     let mods = w.units.cold[s].mods;
@@ -247,8 +247,8 @@ pub fn speed(w: &World, s: usize) -> i32 {
     let base = if w.units.kind[s] == U_CHIMERA { crate::chimere::speed(w, s, base) } else { base };
     // sous le champ de stase d'une Cité ennemie : ralentie
     let base = if w.cites.is_empty() { base } else { crate::legataires::bulle::stasis(w, s, base) };
-    // Cité des Anciens : Moteurs de la Cité
-    let base = if crate::legataires::is_cite(w.units.kind[s]) && w.players[w.units.owner[s] as usize].has_tech(T_L_CITE_MOTEURS) { base * crate::legataires::MOTEURS_PCT / 100 } else { base };
+    // Cité des Anciens : Moteurs renforcés
+    let base = if crate::legataires::is_cite(w.units.kind[s]) && has_rank(mods, M_CITE_MOTEURS) { base * crate::legataires::MOTEURS_PCT / 100 } else { base };
     if mods == 0 {
         return base;
     }
@@ -1663,6 +1663,7 @@ pub fn mods_json() -> String {
             // arme donnée (rang de l'arme remplacée, arme ; -1 : aucune) et radar, pour les cercles de portée
             let (slot, wi) = match m {
                 M_BASTION_LONG => (0, W_BASTION_LONG as i32),
+                M_CITE_ARMES3 => (0, W_CITE_CANON_LONG as i32),
                 _ => mod_weapon(d.host, m).map_or((0, -1), |(k, wi)| (k, wi as i32)),
             };
             let radar = match m {
@@ -1670,14 +1671,16 @@ pub fn mods_json() -> String {
                 M_LAB_ANTENNA => LAB_RADAR,
                 _ => d.radar as i32,
             };
+            // deuxième arme remplacée par la même amélioration (antiaérien de la Cité)
+            let also = if m == M_CITE_ARMES3 { format!(",\"also\":[1,{}]", W_CITE_AA_LONG) } else { String::new() };
             let mut cost: Vec<String> = d.cost.iter().map(|&(it, n)| format!("[{},{}]", it, n)).collect();
             if d.releves > 0 {
                 cost.push(format!("[{},{}]", RELEVES, d.releves));
             }
             let host = if d.host == NO_KIND { -1 } else { d.host as i32 };
             format!(
-                "{{\"key\":{},\"name\":{},\"desc\":{},\"icon\":{},\"host\":{},\"slot\":{},\"rank\":{},\"base\":{},\"tech\":{},\"cost\":[{}],\"time\":{},\"weapon\":[{},{}],\"radar\":{},\"vision\":{},\"quick\":{}}}",
-                js(d.key), js(d.name), js(d.desc), js(d.icon), host, d.slot, d.rank, d.base, d.tech, cost.join(","), d.time, slot, wi, radar, d.vision, d.quick
+                "{{\"key\":{},\"name\":{},\"desc\":{},\"icon\":{},\"host\":{},\"slot\":{},\"rank\":{},\"base\":{},\"tech\":{},\"cost\":[{}],\"time\":{},\"weapon\":[{},{}],\"radar\":{},\"vision\":{},\"quick\":{}{}}}",
+                js(d.key), js(d.name), js(d.desc), js(d.icon), host, d.slot, d.rank, d.base, d.tech, cost.join(","), d.time, slot, wi, radar, d.vision, d.quick, also
             )
         })
         .collect();
