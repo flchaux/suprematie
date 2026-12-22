@@ -310,7 +310,7 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         break;
       case EV.ARTEFACT:
         if (a === ui.me) {
-          pushMessage("Artefact étudié : avance de recherche (1 500 énergie) et +5 % d'énergie au cœur de la Cité", "good", { x: c / TILE, z: d / TILE });
+          pushMessage("Artefact étudié : avance de recherche (1 500 énergie) et +3 % d'énergie au cœur de la Cité", "good", { x: c / TILE, z: d / TILE });
           sfx.confirm();
           say("artefact");
         }

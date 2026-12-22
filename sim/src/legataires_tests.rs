@@ -51,7 +51,10 @@ fn the_core_produces_energy_up_to_the_cap() {
         w.step(&[]);
     }
     let e1 = w.players[0].purse[ENERGIE as usize];
-    assert!(e1 >= e0 + 10 * CORE_E, "dix secondes de cœur au moins : {e0} puis {e1}");
+    // (moins l'entretien de la bulle levée et des trois collecteurs)
+    let cite = units_of(&w, 0, U_CITE)[0];
+    let upkeep = energie::bubble_upkeep(&w, cite) + 1;
+    assert!(e1 >= e0 + 10 * (CORE_E - upkeep), "dix secondes de cœur au moins : {e0} puis {e1}");
     w.players[0].purse[ENERGIE as usize] = CAP_ENERGIE - 5;
     for _ in 0..40 {
         w.step(&[]);
@@ -277,14 +280,14 @@ fn the_evolutions_of_the_cite_are_paid_from_the_account_and_change_it() {
     order(&mut w, 0, crate::orders::O_MOD_CANCEL, &[1, id]);
     assert_eq!(w.units.cold[cite].mod_job, 0);
     assert_eq!(w.players[0].purse[MASSE as usize], 900 + paid);
-    assert_eq!(unit_shield(&w, cite), (9, 4000));
+    assert_eq!(unit_shield(&w, cite), (8, 4000));
     assert_eq!(bubble_level(&w, cite), 1);
     evolve(&mut w, cite, M_CITE_BULLE1);
     assert!(has(w.units.cold[cite].mods, M_CITE_BULLE1));
-    assert_eq!(unit_shield(&w, cite), (12, 6000));
+    assert_eq!(unit_shield(&w, cite), (11, 6000));
     assert_eq!(bubble_level(&w, cite), 2);
     evolve(&mut w, cite, M_CITE_BULLE2);
-    assert_eq!(unit_shield(&w, cite), (16, 9000));
+    assert_eq!(unit_shield(&w, cite), (14, 9000));
     assert_eq!(bubble_level(&w, cite), 3);
     w.players[0].purse[MASSE as usize] = 900;
     w.players[0].purse[ENERGIE as usize] = 1900;
@@ -394,15 +397,19 @@ fn flying_costs_energy_every_second_but_not_once_landed() {
     assert_eq!(w.units.kind[cite], U_CITE_VOL);
     w.players[0].purse[ENERGIE as usize] = 1000;
     steps(&mut w, 200);
-    // 10 s de vol : le cœur donne 20 E/s, le vol en coûte FLY_E
+    // 10 s de vol : le cœur donne CORE_E E/s, le vol en coûte FLY_E ; l'entretien (bulle, collecteurs) en plus
+    let upkeep = |w: &World| 10 * energie::bubble_upkeep(w, cite) + (10 * energie::upkeep_pm(w, 0) / 1000) as i32;
     let e = w.players[0].purse[ENERGIE as usize];
-    assert_eq!(e, 1000 - 10 * (FLY_E - CORE_E), "{e}");
-    // posée, elle ne paie plus rien
+    let u = upkeep(&w);
+    assert!((0..=1).contains(&(1000 - 10 * (FLY_E - CORE_E) - u - e)), "{e}, entretien {u}");
+    // posée, elle ne paie plus le vol
     deploy(&mut w, cite);
     steps(&mut w, LAND_TICKS as u32 + 1);
     w.players[0].purse[ENERGIE as usize] = 1000;
     steps(&mut w, 200);
-    assert_eq!(w.players[0].purse[ENERGIE as usize], 1000 + 10 * CORE_E);
+    let e = w.players[0].purse[ENERGIE as usize];
+    let u = upkeep(&w);
+    assert!((0..=1).contains(&(1000 + 10 * CORE_E - u - e)), "{e}, entretien {u}");
 }
 
 /// Le décollage coûte LIFT_E, payé à l'ordre : refusé sans réserve, rendu s'il est annulé.
@@ -533,7 +540,7 @@ fn each_extension_adds_an_empty_slab() {
     assert_eq!(stage(&w, 0), 4);
     assert_eq!(w.cites[0].slots, vec![batiments::VIDE; 4]);
     assert_eq!(hangar_pct(&w, 0), 100);
-    assert_eq!(unit_shield(&w, cite), (9, 4000), "aucune tourelle bâtie");
+    assert_eq!(unit_shield(&w, cite), (8, 4000), "aucune tourelle bâtie");
     rich(&mut w);
     evolve(&mut w, cite, M_CITE_EXT1 + 4);
     assert_eq!(cap(&w, 0, ENERGIE), CAP_ENERGIE);
@@ -549,7 +556,7 @@ fn each_extension_adds_an_empty_slab() {
     steps(&mut w, 100);
     assert_eq!(w.units.cold[cite].mod_left, left, "chantier en pause pendant le vol");
     assert_eq!(stage(&w, 0), 5);
-    assert_eq!(unit_shield(&w, cite), (9, 4000));
+    assert_eq!(unit_shield(&w, cite), (8, 4000));
     assert_eq!(w.max_hp(cite), hp0 + 5 * 1500);
 }
 

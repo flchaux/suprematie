@@ -5,8 +5,8 @@
 //!   joueur qui extrait (0 à 5, une recherche par palier). Le niveau vaut aussi pour les gisements déjà entamés : on
 //!   creuse plus profond sous la même mine, et une mine vide repart.
 //! - Ce qui l'entame : l'extracteur des Industriels et la récolte (commandant, drones ingénieurs). La foreuse nomade
-//!   des Transhumants ne l'entame pas (elle a son usure, qui se reconstitue : transhumants.rs) ; la Souche n'extrait
-//!   pas de minerai (la racine saline tire des sels, sans rien prendre au gisement).
+//!   des Transhumants ne l'entame pas (elle a son usure, qui se reconstitue : transhumants.rs) ; la racine saline de la
+//!   Souche l'entame aussi, une unité pour deux sels (souche::tick_taproot).
 //! - Vide pour ce joueur : son extracteur s'arrête (sans consommer d'électricité), sa récolte cesse.
 //! - Débit : un extracteur des Industriels tire le minerai `ORE_SPEED` ‰ de son ancien débit (1 200 : +20 %) ;
 //!   l'hydrocarbure garde sa règle de puits (puits.rs) et sa vitesse.

@@ -2,7 +2,7 @@
   // Fiche de la Cité des Anciens (sélection) : vol (décollage, le sol tremble 3 s ; vol payé en énergie ;
   // atterrissage), énergie (réserve, débit, revenu du cœur), quatre curseurs qui partagent le débit entre bouclier,
   // armes, production et recherche, réglages enregistrés, masse brûlée ou synthèse, pouvoirs (CitePowers.svelte),
-  // recherche (CiteResearch.svelte), croissance, dalles et leurs bâtiments (CiteSlots.svelte), lien, artefacts. Production en tête
+  // recherche (CiteResearch.svelte), drones (CiteDrones.svelte), croissance, dalles et leurs bâtiments (CiteSlots.svelte), lien, artefacts. Production en tête
   // (CiteFactory.svelte) : la Cité fabrique ses unités elle-même.
   // Calculs : game/cite.ts.
   import { ui, hasTechUI } from "../game/state.svelte.ts";
@@ -15,6 +15,7 @@
   import CiteSlots from "./CiteSlots.svelte";
   import CiteFactory from "./CiteFactory.svelte";
   import CiteResearch from "./CiteResearch.svelte";
+  import CiteDrones from "./CiteDrones.svelte";
   import { POSTES, POSTE_TIPS, PRESETS, MODE_BURN, MODE_SYNTH, divePhase, moveCursor, presetOf, pct, served, stageMod, type CiteInfo } from "../game/cite.ts";
 
   /** `mi` : fiche des évolutions de la Cité (chantier en cours, compte) ; `refs` : la Cité sélectionnée */
@@ -80,6 +81,7 @@
       <span class="kicker">Énergie</span>
       <span class="num">{ct.energie}<span class="dim"> / {ct.capEnergie}</span></span>
       <span class="dim" title="Le cœur produit ce revenu. La Cité dépense au plus son débit chaque seconde.">· cœur <span class="num">+{ct.core}/s</span> · débit <span class="num">{ct.debit}/s</span></span>
+      <span class="dim" title="Chaque seconde, avant tout le reste : 1 énergie pour 500 de prix de chaque unité en vie, 0,5 par dalle. La bulle levée coûte en plus 1 énergie par seconde pour 1 000 points (poste Bouclier).">· entretien <span class="num">−{((ct.upkeep ?? 0) / 1000).toFixed(1)}/s</span>{#if ct.bubbleUpkeep}<span class="num"> + bulle {ct.bubbleUpkeep}/s</span>{/if}</span>
     </div>
     <div class="presets">
       {#each PRESETS as p, i (p.name)}
@@ -100,13 +102,14 @@
         Brûler la masse
       </label>
       {#if synth}
-        <label title="10 énergie font 1 masse, jusqu'à 5 masse par seconde.">
+        <label title="20 énergie font 1 masse, jusqu'à 2 masse par seconde.">
           <input type="checkbox" checked={(ct.mode & MODE_SYNTH) !== 0} onchange={(e) => setMode(((e.currentTarget as HTMLInputElement).checked ? MODE_SYNTH : 0) | (ct.mode & MODE_BURN))} />
           Synthèse de masse
         </label>
       {/if}
     </div>
     <CiteResearch {ct} />
+    <CiteDrones {ct} />
     <CitePowers {ct} />
     <div class="grow">
       <div class="row small">
@@ -117,7 +120,7 @@
     </div>
     <div class="row small dim">
       <span title="Autour de la Cité, vos unités rechargent leur bouclier et se réparent.">Lien <span class="num">{ct.lien}</span> cases</span>
-      · <span title="Grands vestiges posés sur la carte. Une navette de recherche les étudie : clic droit sur l'artefact. Chacun donne de l'avance à la recherche et 5 % de production au cœur.">artefacts étudiés <span class="num">{ct.relics}</span> sur {allArts}{#if seenArts}, <span class="num">{seenArts}</span> repérés à étudier{/if}</span>
+      · <span title="Grands vestiges posés sur la carte. Une navette de recherche les étudie : clic droit sur l'artefact. Chacun donne de l'avance à la recherche et 3 % de production au cœur.">artefacts étudiés <span class="num">{ct.relics}</span> sur {allArts}{#if seenArts}, <span class="num">{seenArts}</span> repérés à étudier{/if}</span>
     </div>
   </div>
 {/if}

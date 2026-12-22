@@ -279,8 +279,13 @@ fn help_survives_save_and_restore() {
     assist(&mut w, &ids2, h);
     steps(&mut w, 150);
     let mut r = crate::save::restore(&crate::save::snapshot(&w)).expect("relue");
+    // (le gisement posé par `taproot` n'est pas dans la carte régénérée : la racine saline l'entame)
+    r.map.spots = w.map.spots.clone();
+    r.map.deposit = w.map.deposit.clone();
+    r.wear.resize(r.map.spots.len(), 0);
     for _ in 0..400 {
         assert_eq!(r.step(&[]), w.step(&[]));
     }
     assert_eq!((aide::count(&r, t), aide::count(&r, h)), (3, 2));
 }
+

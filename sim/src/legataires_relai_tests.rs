@@ -111,6 +111,12 @@ fn a_collector_places_a_relay_paid_over_its_site_and_goes_back_to_harvest() {
     let _ = k;
 }
 
+/// Entretien d'une minute (bulle de la Cité, flotte et dalles), payé à part du trait et du relai.
+fn upkeep_minute(w: &World) -> u32 {
+    let c = units_of(w, 0, U_CITE)[0];
+    (60 * crate::legataires::energie::bubble_upkeep(w, c) + (60 * crate::legataires::energie::upkeep_pm(w, 0) / 1000) as i32) as u32
+}
+
 #[test]
 fn a_relay_shortens_the_beam_of_a_far_collector_and_costs_energy() {
     // sans relai : le trait va à la Cité, loin, et coûte de l'énergie par masse transférée
@@ -125,7 +131,8 @@ fn a_relay_shortens_the_beam_of_a_far_collector_and_costs_energy() {
     let (m0, e0) = (w.players[0].purse[MASSE as usize], w.players[0].consumed[ENERGIE as usize]);
     steps(&mut w, 20 * 60);
     let direct = w.players[0].purse[MASSE as usize] - m0;
-    let direct_e = w.players[0].consumed[ENERGIE as usize] - e0;
+    // (sans l'entretien de la bulle et des collecteurs, payé chaque seconde)
+    let direct_e = w.players[0].consumed[ENERGIE as usize] - e0 - upkeep_minute(&w);
     // avec un relai fini tout près du collecteur : le trait est court et gratuit, le relai coûte RELAI_E par seconde
     let mut w = game();
     let (col, _) = far_collector(&mut w);
@@ -139,7 +146,7 @@ fn a_relay_shortens_the_beam_of_a_far_collector_and_costs_energy() {
     let (m0, e0) = (w.players[0].purse[MASSE as usize], w.players[0].consumed[ENERGIE as usize]);
     steps(&mut w, 20 * 60);
     let relayed = w.players[0].purse[MASSE as usize] - m0;
-    let relayed_e = w.players[0].consumed[ENERGIE as usize] - e0;
+    let relayed_e = w.players[0].consumed[ENERGIE as usize] - e0 - upkeep_minute(&w);
     assert!((relayed - direct).abs() <= 2, "même masse : par le relai {relayed}, direct {direct}");
     // direct : la masse arrivée au coût du trait ; par le relai : son énergie de service seulement (RELAI_E par
     // seconde, quel que soit le nombre de collecteurs qu'il sert)

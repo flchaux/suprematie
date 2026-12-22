@@ -31,6 +31,10 @@ fn steps(w: &mut World, n: u32) {
     }
 }
 
+fn units_of_kind(w: &World, kind: u16) -> Vec<usize> {
+    (0..w.units.alive.len()).filter(|&s| w.units.alive[s] && w.units.kind[s] == kind && w.units.owner[s] == 0).collect()
+}
+
 fn cite_order(w: &mut World, a: i32, args: [i32; 4]) {
     order(w, 0, crate::orders::O_CITE, &[a, args[0], args[1], args[2], args[3]]);
 }
@@ -312,4 +316,171 @@ fn the_growth_loop_starts_each_dalle_when_it_can() {
     let m = stage_of(w.units.cold[s].mods);
     assert!(m <= n + 1);
     assert_eq!(w.units.cold[s].mod_job, 0);
+}
+
+// ---------- Énergie réduite (22 décembre 2026) ----------
+
+/// Le cœur produit 12 E par seconde (20 avant), le réacteur de dalle 8 (12), le Réacteur II +30 % (+50 %) et chaque
+/// artefact +3 % (+5 %), comptés au centième.
+#[test]
+fn the_core_of_the_cite_gives_less_energy() {
+    let mut w = game();
+    assert_eq!(core_ce(&w, 0), 1200);
+    w.players[0].set_tech(T_L_REACTEUR);
+    assert_eq!(core_ce(&w, 0), 1560, "Réacteur II : +30 %");
+    let k = cite_of(&w, cite(&w)).unwrap();
+    w.cites[k].relics = 2;
+    assert_eq!(core_ce(&w, 0), 1200 * 136 / 100, "deux artefacts : +6 %");
+    assert_eq!(core_e(&w, 0), 16, "affiché en E entières");
+    // versé au centième : 16,32 E/s font 163 E en 10 s
+    w.players[0].purse[ENERGIE as usize] = 0;
+    // (collecteurs arrêtés : seul le cœur verse)
+    for s in units_of_kind(&w, U_L_COLLECTOR) {
+        w.units.cold[s].orders.clear();
+    }
+    let e0 = w.players[0].produced[ENERGIE as usize];
+    steps(&mut w, 20 * 10);
+    let made = w.players[0].produced[ENERGIE as usize] - e0;
+    assert!((162..=164).contains(&made), "{made}");
+    assert_eq!(batiments::REACTEUR_E, 8);
+}
+
+/// Un collecteur tire deux fois moins d'énergie qu'avant (cristal 10 E/s, hydrocarbure 4, geyser 6 en moyenne), et son
+/// gisement s'épuise au même rythme.
+#[test]
+fn collectors_draw_half_as_much_energy() {
+    let w = game();
+    let mut seen = 0;
+    for i in 0..w.map.spots.len() {
+        let sp = w.map.spots[i];
+        let pur = if sp.purity == 0 { crate::map::PURITY_NORMAL as u32 } else { sp.purity as u32 };
+        let per_s = spot_rate(&w, i, 0) * 20;
+        match sp.kind {
+            CRYSTAL => {
+                assert_eq!(per_s, 10_000, "cristal : 10 E/s");
+                assert_eq!(per_s / per_draw(CRYSTAL), 500, "une unité du gisement toutes les 2 s, comme avant");
+                seen |= 1;
+            }
+            HYDROCARBON => {
+                assert_eq!(per_s, 4000 * pur / 100 * crate::puits::rate(&w, i as u32) / 1000 / 1000 * 1000, "hydrocarbure : 4 E/s");
+                assert_eq!(per_draw(HYDROCARBON), 6);
+                seen |= 2;
+            }
+            _ => {}
+        }
+    }
+    assert!(seen & 2 != 0, "un puits sur la carte");
+}
+
+/// Synthèse de masse : 20 E font 1 masse, 2 masse par seconde au plus (10 E et 5 masse avant).
+#[test]
+fn the_mass_synthesis_costs_twenty_energy_for_two_mass_a_second() {
+    let run = |synth: bool| {
+        let mut w = game();
+        w.players[0].set_tech(T_L_SYNTHESE);
+        w.players[0].purse[MASSE as usize] = 0;
+        if synth {
+            cite_order(&mut w, CITE_MODE, [MODE_SYNTH as i32, 0, 0, 0]);
+        } else {
+            w.step(&[]);
+        }
+        let (m0, e0) = (w.players[0].produced[MASSE as usize], w.players[0].consumed[ENERGIE as usize]);
+        for _ in 0..20 * 10 {
+            w.players[0].purse[ENERGIE as usize] = 5000;
+            w.step(&[]);
+        }
+        (w.players[0].produced[MASSE as usize] - m0, w.players[0].consumed[ENERGIE as usize] - e0)
+    };
+    let (m0, e0) = run(false);
+    let (m1, e1) = run(true);
+    assert_eq!(m1 - m0, 10 * 2, "2 masse par seconde");
+    assert_eq!(e1 - e0, 10 * 2 * 20, "20 E la masse");
+}
+
+/// Entretien (22 décembre 2026) : chaque unité en vie coûte 1 E par seconde pour 500 de prix (un croiseur, 2 900 :
+/// 5,8 E/s), chaque dalle 0,5 E/s, payés sur le compte avant les postes.
+#[test]
+fn the_fleet_costs_energy_every_second() {
+    let run = |cruisers: usize| {
+        let mut w = game();
+        w.players[0].set_tech(T_L_PRISMES);
+        let s = cite(&w);
+        let (cx, cy) = (w.units.x[s], w.units.y[s]);
+        for k in 0..cruisers {
+            w.spawn_unit(U_L_PRISME, 0, cx + (8 + 4 * k as i32) * TILE, cy);
+        }
+        steps(&mut w, 21);
+        let e0 = w.players[0].consumed[ENERGIE as usize];
+        for _ in 0..20 * 10 {
+            w.players[0].purse[ENERGIE as usize] = 1500;
+            w.step(&[]);
+        }
+        w.players[0].consumed[ENERGIE as usize] - e0
+    };
+    let (a, b) = (run(0), run(2));
+    assert!((115..=118).contains(&(b - a)), "deux croiseurs : 11,6 E/s de plus, {a} puis {b}");
+    let w = game();
+    assert_eq!(upkeep_pm(&w, 0), 3 * 50 * UPKEEP_UNIT_PM, "trois collecteurs (50 de prix chacun)");
+}
+
+/// La bulle de la Cité coûte son entretien tant qu'elle est levée (1 E/s pour 1 000 points) et se recharge à 2 points
+/// par E (8 avant) ; sans de quoi payer l'entretien, elle s'use.
+#[test]
+fn the_bubble_of_the_cite_is_costly() {
+    let mut w = game();
+    let s = cite(&w);
+    let (_, max) = crate::ameliorations::unit_shield(&w, s);
+    assert_eq!(max, 4000);
+    cite_order(&mut w, CITE_CURSORS, [1000, 0, 0, 0]);
+    steps(&mut w, 21);
+    assert_eq!(w.units.cold[s].shield, max);
+    let k = cite_of(&w, s).unwrap();
+    steps(&mut w, 20);
+    assert_eq!(w.cites[k].got[P_SHIELD], 4, "bulle pleine : 4 E/s d'entretien");
+    // 400 points à reprendre : 200 E, plus l'entretien
+    w.units.cold[s].shield = max - 400;
+    w.players[0].purse[ENERGIE as usize] = 1000;
+    let e0 = w.players[0].consumed[ENERGIE as usize];
+    steps(&mut w, 20 * 6);
+    assert_eq!(w.units.cold[s].shield, max);
+    let used = w.players[0].consumed[ENERGIE as usize] - e0;
+    assert!((200 + 6 * 4..=200 + 6 * 4 + 4).contains(&used), "200 E de recharge et l'entretien : {used}");
+    // compte vide à chaque tick, et trois croiseurs dont l'entretien (17 E/s, payé d'abord) prend tout ce que le cœur
+    // verse : la bulle s'use de 2 points par E d'entretien manquante
+    w.players[0].set_tech(T_L_PRISMES);
+    let (cx, cy) = (w.units.x[s], w.units.y[s]);
+    for k in 0..3 {
+        w.spawn_unit(U_L_PRISME, 0, cx + (8 + 4 * k) * TILE, cy);
+    }
+    for _ in 0..20 * 5 {
+        w.players[0].purse[ENERGIE as usize] = 0;
+        w.step(&[]);
+    }
+    assert!(w.units.cold[s].shield < max, "entretien impayé : la bulle s'use ({})", w.units.cold[s].shield);
+}
+
+/// Les boucliers des unités des Anciens, dans le lien, se rechargent sur le compte (1 E pour 2 points) ; compte vide,
+/// ils restent vides.
+#[test]
+fn the_shields_of_the_units_are_paid_from_the_account() {
+    let mut w = game();
+    w.players[0].set_tech(T_L_POINTES);
+    let s = cite(&w);
+    let (cx, cy) = (w.units.x[s], w.units.y[s]);
+    let u = w.spawn_unit(U_L_POINTE, 0, cx + 5 * TILE, cy);
+    let u = w.unit(u).unwrap();
+    assert!(lien::inside(&w, u));
+    w.units.cold[u].shield = 0;
+    for _ in 0..20 * 5 {
+        w.players[0].purse[ENERGIE as usize] = 0;
+        w.step(&[]);
+    }
+    assert_eq!(w.units.cold[u].shield, 0, "sans énergie, le bouclier ne revient pas");
+    w.players[0].purse[ENERGIE as usize] = 1000;
+    let e0 = w.players[0].consumed[ENERGIE as usize];
+    steps(&mut w, 20 * 5);
+    let got = w.units.cold[u].shield;
+    let used = (w.players[0].consumed[ENERGIE as usize] - e0) as i32;
+    assert!(got > 0, "avec de l'énergie, il se recharge");
+    assert!(used * UNIT_SHIELD_PER_E >= got, "payé : {got} points pour {used} E");
 }
