@@ -36,11 +36,16 @@ fn build_on(w: &mut World, slot: i32, kind: u8) {
     order(w, 0, crate::orders::O_CITE, &[CITE_BUILD, slot, kind as i32, 0, 0]);
 }
 
-/// Laisse finir le chantier de bâtiment en cours (toute l'énergie à la production, compte rempli).
+/// Chantiers de dalle en cours : (dalle, bâtiment).
+fn sites(w: &World) -> Vec<(usize, u8)> {
+    w.cites[0].jobs.iter().map(|&j| job_parts(j)).map(|(s, k, _)| (s, k)).collect()
+}
+
+/// Laisse finir les chantiers de bâtiment en cours (toute l'énergie à la production, compte rempli).
 fn finish(w: &mut World) {
     order(w, 0, crate::orders::O_CITE, &[CITE_CURSORS, 0, 0, 1000, 0]);
     for _ in 0..4000 {
-        if w.cites[0].job_slot == 0 {
+        if w.cites[0].jobs.is_empty() {
             return;
         }
         w.players[0].purse[ENERGIE as usize] = 3000;
@@ -58,10 +63,10 @@ fn a_building_rises_on_an_empty_slab_and_gives_its_bonus() {
     // pas sur une dalle qui n'a pas poussé, ni un bâtiment inconnu
     build_on(&mut w, 1, HANGARS);
     build_on(&mut w, 0, KINDS + 1);
-    assert_eq!(w.cites[0].job_slot, 0);
+    assert!(sites(&w).is_empty());
     let m = w.players[0].purse[MASSE as usize];
     build_on(&mut w, 0, HANGARS);
-    assert_eq!((w.cites[0].job_slot, w.cites[0].job_kind), (1, HANGARS));
+    assert_eq!(sites(&w), vec![(0, HANGARS)]);
     assert_eq!(w.players[0].purse[MASSE as usize], m, "rien d'avance : payé au fil du chantier");
     assert_eq!(w.cites[0].slots, vec![VIDE], "pas d'effet avant la fin du chantier");
     finish(&mut w);
@@ -71,7 +76,7 @@ fn a_building_rises_on_an_empty_slab_and_gives_its_bonus() {
     assert_eq!(dock_level(&w, dock), Some(1));
     // une dalle bâtie ne reçoit pas un second bâtiment
     build_on(&mut w, 0, DEFENSE);
-    assert_eq!(w.cites[0].job_slot, 0);
+    assert!(sites(&w).is_empty());
 }
 
 #[test]
@@ -82,10 +87,7 @@ fn each_building_brings_its_own_effect() {
     let base = crate::ameliorations::unit_shield(&w, s);
     let (core, cap_e, labs) = (core_e(&w, 0), cap(&w, 0, ENERGIE), recherche::labs(&w, 0));
     assert_eq!(energie::turrets(&w, s), (1, 1));
-    // un seul chantier de bâtiment à la fois
     build_on(&mut w, 0, DEFENSE);
-    build_on(&mut w, 1, SAVOIR);
-    assert_eq!(w.cites[0].job_slot, 1);
     finish(&mut w);
     assert_eq!(energie::turrets(&w, s), (2, 1), "une tourelle de plus");
     assert_eq!(crate::ameliorations::unit_shield(&w, s), (base.0, base.1 + DEF_HP), "bulle plus forte, pas plus large");
@@ -108,12 +110,13 @@ fn a_cancelled_site_refunds_everything_and_a_razed_building_half() {
     assert_eq!(purse(&w), before, "rien d'avance");
     // à mi-chemin, la moitié est payée ; annulé : elle revient, la dalle reste vide
     let need = batiments::ticks(&w, 0, HANGARS) as u32;
-    w.cites[0].job_work = (need / 2) as u16;
+    w.cites[0].jobs[0] = job(1, HANGARS, (need / 2) as u16);
     let (pm, pe) = (crate::legataires::debit::paid(120, need / 2, need), crate::legataires::debit::paid(240, need / 2, need));
     assert!(batiments::order(&mut w, 0, s, CITE_RAZE, [1, 0, 0, 0]));
     assert_eq!(purse(&w), (before.0 + pm, before.1 + pe), "ce qui est payé revient");
     let before = purse(&w);
-    assert_eq!((w.cites[0].job_slot, w.cites[0].slots[1]), (0, VIDE));
+    assert!(sites(&w).is_empty());
+    assert_eq!(w.cites[0].slots[1], VIDE);
     // démoli : la moitié revient, la dalle redevient vide et l'effet s'en va
     w.cites[0].slots[1] = HANGARS;
     assert_eq!(crate::legataires::hangar_pct(&w, 0), 125);
@@ -147,9 +150,9 @@ fn the_site_waits_while_the_cite_flies() {
     w.players[0].purse[ENERGIE as usize] += LIFT_E + 1000;
     order(&mut w, 0, crate::orders::O_DEPLOY, &[1, id]);
     steps(&mut w, LIFT_TICKS as u32 + 1);
-    let done = w.cites[0].job_work;
+    let done = w.cites[0].jobs[0];
     steps(&mut w, 100);
-    assert_eq!(w.cites[0].job_work, done, "chantier en pause pendant le vol");
+    assert_eq!(w.cites[0].jobs[0], done, "chantier en pause pendant le vol");
     assert_eq!(w.cites[0].slots, vec![VIDE]);
 }
 
@@ -452,4 +455,80 @@ fn saves_keep_the_targets() {
     assert!(old.cites[0].slab_units.is_empty());
     old.step(&[]);
     assert_eq!(slab_units_of(&old).len(), 2);
+}
+
+/// Plusieurs chantiers de dalle à la fois (22 décembre 2026) : chacun avance, ils se partagent le poste Production, et
+/// le nombre permis compte les chantiers.
+#[test]
+fn several_buildings_rise_at_once() {
+    let mut w = game();
+    let s = cite(&w);
+    set_slots(&mut w, s, &[VIDE; 4]);
+    order(&mut w, 0, crate::orders::O_CITE, &[CITE_CURSORS, 0, 0, 1000, 0]);
+    build_on(&mut w, 0, DEFENSE);
+    build_on(&mut w, 1, SAVOIR);
+    build_on(&mut w, 2, HANGARS);
+    assert_eq!(sites(&w), vec![(0, DEFENSE), (1, SAVOIR), (2, HANGARS)], "trois chantiers ensemble");
+    // une dalle en chantier n'en reçoit pas un second
+    build_on(&mut w, 1, REACTEUR);
+    assert_eq!(sites(&w).len(), 3);
+    steps(&mut w, 40);
+    assert!(w.cites[0].jobs.iter().all(|&j| job_parts(j).2 > 0), "tous avancent");
+    // le poste Production demande l'énergie de chaque chantier
+    assert!(w.cites[0].dem[energie::P_PROD] >= 3 * energie::WORKS_E);
+    finish(&mut w);
+    assert_eq!(w.cites[0].slots, vec![DEFENSE, SAVOIR, HANGARS, VIDE]);
+    // le nombre permis compte les chantiers : un dock amiral en chantier en interdit un second
+    w.players[0].set_tech(T_L_AMIRAL);
+    set_slots(&mut w, s, &[VIDE; 3]);
+    build_on(&mut w, 0, DOCK);
+    build_on(&mut w, 1, DOCK);
+    assert_eq!(sites(&w), vec![(0, DOCK)]);
+}
+
+/// Canon à longue portée (22 décembre 2026) : bâti sur une dalle, son bâtiment-cible tire sur le sol de 12 à 55 cases,
+/// pas en deçà, et le poste Armes le paie.
+#[test]
+fn the_long_range_gun_fires_from_its_slab() {
+    let mut w = game();
+    let s = cite(&w);
+    w.players[0].set_tech(T_L_CANON_LONG);
+    set_slots(&mut w, s, &[CANON]);
+    steps(&mut w, 2);
+    let u = slab_unit(&w, s, 0).expect("le canon est posé sur sa dalle");
+    assert!(is_canon(&w, u));
+    assert_eq!(crate::ameliorations::weapons_of(&w, u).1, 1);
+    // une cible au sol à 40 cases, au-delà des canons de la Cité (30)
+    let (x, y) = (w.units.x[u], w.units.y[u]);
+    let far = w.spawn_unit(U_LIGHT_TANK, 1, x + 40 * crate::fixed::TILE, y);
+    let far = slot_of(far);
+    w.fog = false;
+    let hp = w.units.hp[far];
+    for _ in 0..200 {
+        w.units.hp[far] = hp;
+        w.step(&[]);
+    }
+    assert_eq!(w.units.cold[u].wtarget[0], w.unit_id(far), "il la vise");
+    assert!(w.cites[0].dem[energie::P_ARMS] >= CANON_E, "le poste Armes le paie");
+    // trop près (portée minimale de 12 cases) : il ne la vise pas
+    w.units.x[far] = x + 6 * crate::fixed::TILE;
+    for _ in 0..40 {
+        w.step(&[]);
+    }
+    assert_ne!(w.units.cold[u].wtarget[0], w.unit_id(far));
+}
+
+/// Une sauvegarde du format 56 garde son chantier unique : il devient le premier de la liste.
+#[test]
+fn an_old_single_site_becomes_the_first_of_the_list() {
+    let mut w = game();
+    let s = cite(&w);
+    set_slots(&mut w, s, &[VIDE, VIDE]);
+    w.cites[0].job_slot = 2;
+    w.cites[0].job_kind = SAVOIR;
+    w.cites[0].job_work = 17;
+    let bytes = crate::save::write(&w, 56, &[]);
+    let w2 = crate::save::restore(&bytes).expect("lu");
+    assert_eq!(w2.cites[0].jobs, vec![job(1, SAVOIR, 17)]);
+    assert_eq!(w2.cites[0].job_slot, 0);
 }

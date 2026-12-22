@@ -1,5 +1,5 @@
-// Chantier d'un bâtiment de dalle de la Cité des Anciens (sim legataires/batiments.rs : un chantier à la fois, entrée
-// CITE_VIEW_JOB de l'image, `ModView.site`) : il se voit comme celui des autres bâtiments. Le bâtiment se monte pièce
+// Chantiers des bâtiments de dalle de la Cité des Anciens (sim legataires/batiments.rs : plusieurs à la fois, une entrée
+// CITE_VIEW_JOB de l'image chacun, `ModView.sites`) : chacun se voit comme celui des autres bâtiments. Le bâtiment se monte pièce
 // par pièce sur sa dalle (entities/sites.ts, `drawModel`, d'après `slotBuildingModel`), avec la barre de chantier au
 // dessus. Le bâtiment fini est, lui, une pièce du modèle de la Cité (pivot « si:dallek_x »).
 import * as THREE from "three/webgpu";
@@ -22,12 +22,15 @@ const tint = new THREE.Color();
 const SITE_TINT = new THREE.Color(0x9fe8ff);
 
 /**
- * Chantier de la Cité `id` (place dessinée x, z, orientation `facing` en radians, hauteur dessinée `ly`, modèle `km`,
- * teinte du joueur `col`), s'il y en a un : son montage sur la dalle et sa barre.
+ * Chantiers de la Cité `id` (place dessinée x, z, orientation `facing` en radians, hauteur dessinée `ly`, modèle `km`,
+ * teinte du joueur `col`) : le montage de chacun sur sa dalle et sa barre.
  */
 export function drawCiteSite(e: Entities, ctx: FrameCtx, id: number, x: number, z: number, facing: number, ly: number, km: KindMesh, col: THREE.Color): void {
-  const site = e.modViews.get(id)?.site;
-  if (!site || site.kind < 1 || site.kind > 9 || site.slot < 0 || site.slot >= 36) return;
+  for (const site of e.modViews.get(id)?.sites ?? []) drawOne(e, ctx, site, x, z, facing, ly, km, col);
+}
+
+function drawOne(e: Entities, ctx: FrameCtx, site: { slot: number; kind: number; done: number }, x: number, z: number, facing: number, ly: number, km: KindMesh, col: THREE.Color): void {
+  if (site.kind < 1 || site.kind > 10 || site.slot < 0 || site.slot >= 36) return;
   while (PLACES.length <= site.slot) PLACES.push(extPlace(PLACES.length + 1));
   const at = PLACES[site.slot];
   const a = (at.angle * Math.PI) / 180;

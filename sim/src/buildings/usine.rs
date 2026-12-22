@@ -230,6 +230,10 @@ pub(super) fn tick_factory(w: &mut World, b: usize) {
 /// Souche : couvaison, Reine enracinée, semeurs qui aident).
 pub fn factory_rate(w: &mut World, b: usize) -> u32 {
     let owner = w.buildings[b].owner as usize;
+    // avant-poste des Anciens : à pleine vitesse, sans les dalles de hangars ni l'énergie de la Cité
+    if w.buildings[b].kind == B_L_AVANT_POSTE {
+        return 1024 * w.players[owner].build_mult as u32;
+    }
     // hangars de la Cité : sans électricité ; +25 % par dalle de hangars
     if w.buildings[b].def().race == RACE_LEGAT {
         return 1024 * w.players[owner].build_mult as u32 * crate::legataires::hangar_pct(w, owner as u8) / 100 * crate::legataires::energie::prod_pm(w, owner as u8) / 1000;

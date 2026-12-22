@@ -39,16 +39,16 @@ describe("bâtiments de dalle", () => {
 
   it("chaque bâtiment de dalle a un modèle seul pour son chantier", () => {
     for (const n of [1, 7, 19, 36]) {
-      for (let k = 1; k <= 9; k++) expect(slotBuildingModel(n, k).parts.length, `dalle ${n}, bâtiment ${k}`).toBeGreaterThan(3);
+      for (let k = 1; k <= 10; k++) expect(slotBuildingModel(n, k).parts.length, `dalle ${n}, bâtiment ${k}`).toBeGreaterThan(3);
     }
-    expect(slotBuildingModel(1, 10).parts).toEqual([]);
+    expect(slotBuildingModel(1, 11).parts).toEqual([]);
   });
 
-  it("l'image porte le chantier en cours", () => {
-    const buf = new Int32Array([77, 5 | (3 << 8) | (420 << 16), CITE_VIEW_FLAG | CITE_VIEW_JOB, 77, 1 | (2 << 4), CITE_VIEW_FLAG]);
-    const f = { buf, modOff: 0, nMods: 2 } as unknown as Frame;
+  it("l'image porte les chantiers en cours, plusieurs à la fois", () => {
+    const buf = new Int32Array([77, 5 | (3 << 8) | (420 << 16), CITE_VIEW_FLAG | CITE_VIEW_JOB, 77, 1 | (2 << 4), CITE_VIEW_FLAG, 77, 7 | (10 << 8) | (100 << 16), CITE_VIEW_FLAG | CITE_VIEW_JOB]);
+    const f = { buf, modOff: 0, nMods: 3 } as unknown as Frame;
     const v = frameMods(f).get(77)!;
-    expect(v.site).toEqual({ slot: 5, kind: 3, done: 0.42 });
+    expect(v.sites).toEqual([{ slot: 5, kind: 3, done: 0.42 }, { slot: 7, kind: 10, done: 0.1 }]);
     expect(v.slots?.slice(0, 2)).toEqual([1, 2]);
   });
 

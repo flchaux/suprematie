@@ -194,8 +194,15 @@ pub fn ship(w: &mut World, s: usize) {
 /// nombre tiré.
 fn fire(w: &mut World, s: usize, range: i32, n: usize) -> usize {
     let p = w.units.owner[s];
-    let team = w.team_of(p);
     let (x, y) = (w.units.x[s], w.units.y[s]);
+    let src = w.unit_id(s);
+    fire_from(w, p, x, y, src, range, n)
+}
+
+/// Tire jusqu'à `n` drones du joueur `p` depuis le point (x, y) (tireur `src`, NONE pour un bâtiment : avant-poste),
+/// un par ennemi vu à `range` cases, les plus proches d'abord ; rend le nombre tiré.
+pub fn fire_from(w: &mut World, p: u8, x: i32, y: i32, src: u32, range: i32, n: usize) -> usize {
+    let team = w.team_of(p);
     let r = (range * TILE) as i64;
     let mut near: Vec<(i64, usize)> = (0..w.units.alive.len())
         .filter(|&o| w.units.alive[o] && w.team_of(w.units.owner[o]) != team && w.units.cold[o].carried_by == NONE)
@@ -204,7 +211,6 @@ fn fire(w: &mut World, s: usize, range: i32, n: usize) -> usize {
         .filter(|&(d, _)| d <= r * r)
         .collect();
     near.sort_unstable();
-    let src = w.unit_id(s);
     let mut shot = 0;
     for &(_, o) in near.iter().take(n) {
         let t = w.unit_id(o);

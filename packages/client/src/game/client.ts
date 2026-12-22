@@ -152,6 +152,8 @@ export class GameClient {
   beaconUnits: number[] = [];
   /** collecteurs qui vont poser un relai (mode placement ; clientRelai.ts) */
   relayUnits: number[] = [];
+  /** bâtiment qu'elles vont poser : l_relai, l_garde ou l_avant_poste */
+  relayKey = "l_relai";
 
   // formation au clic droit glissé (clientMouse.ts)
   /** Clic droit glissé : point visé et angle choisi (radians, atan2(dz, dx)), null tant que le geste est trop court. */
@@ -373,7 +375,7 @@ export class GameClient {
   // ---------- clientGuerilla.ts : chariot mineur, balise sismique, fumigènes ----------
   minesMode(): void { Guerilla.minesMode(this); }
   startBeacon(): void { Guerilla.startBeacon(this); }
-  startRelay(): void { Relai.startRelay(this); }
+  startRelay(key = "l_relai"): void { Relai.startRelay(this, key); }
   smokeSelected(): void { Guerilla.smokeSelected(this); }
 
   // ---------- clientPlacement.ts : mode construction et pose ----------

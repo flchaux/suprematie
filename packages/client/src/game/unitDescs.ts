@@ -121,6 +121,8 @@ export const UNIT_DESCS: Record<string, string> = {
   l_prisme: "Croiseur : grand vaisseau de ligne. Son rayon continu fond les bâtiments, et il emporte six drones, pris à la Cité à sa sortie et repris près d'elle. Demande quatre dalles de hangars.",
   l_dalle: "Bâtiment posé sur une dalle de la Cité. Détruit, la dalle redevient vide. La bulle de la Cité le protège quand il est dans son rayon.",
   l_amiral: "Un seul à la fois : rayon lourd contre le sol et l'air, douze drones pris à la Cité à sa sortie et repris près d'elle. À 24 cases autour de lui, vos vaisseaux sont dans le lien. Demande le dock amiral, bâti sur une dalle de la Cité.",
+  l_char: "Char lourd des Anciens, au sol seulement : deux canons à plasma et une bulle épaisse. Il se répare dans le lien.",
+  l_colon: "Vaisseau sans arme : il va au point choisi, s'y pose et devient un avant-poste. Trois avant-postes au plus.",
   // œufs pondus par les graines-mères (voir sim/src/ponte.rs)
   egg_s: "Puise son prix dans le réseau, puis éclot. Détruit, ce qu'il a puisé est perdu.",
   egg_m: "Puise son prix dans le réseau, puis éclot. Détruit, ce qu'il a puisé est perdu.",

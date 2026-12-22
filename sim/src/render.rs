@@ -188,7 +188,8 @@ fn unit_words(w: &World, s: usize, out: &mut Vec<i32>) {
                 Order::DeployAt { x, y, .. } => (x, y),
                 Order::LayMines { bx, by, .. } => (bx, by),
                 Order::PlantBeacon { x, y } => (x * TILE + TILE / 2, y * TILE + TILE / 2),
-                Order::PlaceRelay { x, y } => ((x + 1) * TILE, (y + 1) * TILE),
+                Order::PlaceRelay { x, y } | Order::PlaceGuard { x, y } => ((x + 1) * TILE, (y + 1) * TILE),
+                Order::Found { x, y } => ((x + 2) * TILE, (y + 2) * TILE),
                 Order::Fuse { x, y } => (x, y),
                 Order::Deliver { item } => crate::drones::deliver_target(w, s, item).map_or((w.units.x[s], w.units.y[s]), |(_, st)| st.pos(w)),
             };
@@ -1246,7 +1247,8 @@ fn order_point(w: &World, s: usize, o: &Order) -> Option<(i32, i32)> {
         Order::DeployAt { x, y, .. } => Some((x, y)),
         Order::LayMines { ax, ay, .. } => Some((ax, ay)),
         Order::PlantBeacon { x, y } => Some((x * TILE + TILE / 2, y * TILE + TILE / 2)),
-        Order::PlaceRelay { x, y } => Some(((x + 1) * TILE, (y + 1) * TILE)),
+        Order::PlaceRelay { x, y } | Order::PlaceGuard { x, y } => Some(((x + 1) * TILE, (y + 1) * TILE)),
+        Order::Found { x, y } => Some(((x + 2) * TILE, (y + 2) * TILE)),
         Order::Fuse { x, y } => Some((x, y)),
         Order::Deliver { item } => crate::drones::deliver_target(w, s, item).map(|(_, st)| st.pos(w)),
     }

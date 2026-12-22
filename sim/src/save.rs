@@ -116,7 +116,9 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   drone en vol d'une sauvegarde plus ancienne n'en a pas et disparaît à son premier contact, comme avant.
 /// - 56 : tapis à l'arrêt où les drones des Industriels se servent (`Line::stuck`, à la fin ; voir drones/tapis.rs) ;
 ///   0 dans une sauvegarde plus ancienne : une file bouchée y redevient « à l'arrêt » 3 s après le chargement.
-pub const VERSION: u32 = 56;
+/// - 57 : Anciens : plusieurs chantiers de dalle à la fois (`Cite::jobs`) et avant-postes (`Cite::outposts`), à la
+///   fin ; le chantier unique d'une sauvegarde plus ancienne devient le premier de la liste (`batiments::upgrade_jobs`).
+pub const VERSION: u32 = 57;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])
@@ -238,6 +240,9 @@ pub fn restore(bytes: &[u8]) -> Option<World> {
             }
             if r.version < 54 {
                 crate::legataires::debit::upgrade(&mut w);
+            }
+            if r.version < 57 {
+                crate::legataires::batiments::upgrade_jobs(&mut w);
             }
             Some(w)
         }
