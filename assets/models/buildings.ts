@@ -253,6 +253,9 @@ function bobine(x: number, z: number, rayon: number, h: number, n: number, coiff
 /** Lot A : arrondi au millième des positions calculées. */
 const lotAr = (v: number): number => Math.round(v * 1000) / 1000;
 
+/** Câble électrique le long des rails : écart au centre de la voie (au pied du ballast) et rayon, en cases. */
+const RAIL_CABLE = { x: 0.465, r: 0.016 };
+
 /** Degrés vers radians (traverses rayonnantes du rail en virage). */
 const RAIL_DEG = Math.PI / 180;
 
@@ -2722,9 +2725,11 @@ export const BUILDING_MODELS: Record<string, Model> = {
     ],
   },
   // rail (1 x 1) : ballast de béton, trois traverses sombres, deux rails d'acier profilés dans l'axe (+z) ;
-  // pièces fines : selles de fixation
+  // pièces fines : selles de fixation, câbles électriques posés au sol au pied du ballast, de chaque côté (la voie
+  // porte le réseau électrique, voir docs/spec/energie.md ; des deux côtés pour rester continus dans les virages)
   rail: {
     parts: [
+      { shape: "cylinder", sides: 6, radius: RAIL_CABLE.r, height: 1.0, pos: [RAIL_CABLE.x, RAIL_CABLE.r + 0.002, 0], rot: [90, 0, 0], color: "dark", mirror: true, fine: true },
       { shape: "extrude", profile: [[-0.45,0],[0.45,0],[0.4,0.05],[-0.4,0.05]], depth: 0.98, color: "concrete" },
       ...[-0.33, 0, 0.33].map((z): Part => ({ shape: "box", size: [0.8,0.06,0.15], pos: [0,0.08,z], color: "dark" })),
       { shape: "extrude", profile: [[-0.035,0],[0.035,0],[0.013,0.05],[0.03,0.08],[-0.03,0.08],[-0.013,0.05]], depth: 1.0, pos: [0.22,0.11,0], color: "steel", mirror: true },
@@ -2736,6 +2741,8 @@ export const BUILDING_MODELS: Record<string, Model> = {
   // rail (écartement 0,44 : rayons 0,28 et 0,72) et selles que le rail droit, pour une voie continue.
   rail_virage: {
     parts: [
+      // câbles au sol : quart de cercle intérieur (rayon 0,5 − x) et extérieur (0,5 + x), raccordés aux droits
+      ...[0.5 - RAIL_CABLE.x, 0.5 + RAIL_CABLE.x].map((rr): Part => ({ shape: "lathe", profile: [[rr - RAIL_CABLE.r, 0.002], [rr + RAIL_CABLE.r, 0.002], [rr + RAIL_CABLE.r * 0.7, RAIL_CABLE.r * 2], [rr - RAIL_CABLE.r * 0.7, RAIL_CABLE.r * 2], [rr - RAIL_CABLE.r, 0.002]].map(([x, y]): [number, number] => [lotAr(x), lotAr(y)]), sides: 8, arc: 90, smooth: false, pos: [-0.5, 0, -0.5], color: "dark", fine: true })),
       { shape: "lathe", profile: [[0.05,0],[0.95,0],[0.9,0.05],[0.1,0.05],[0.05,0]], sides: 12, arc: 90, smooth: false, pos: [-0.5,0,-0.5], color: "concrete" },
       ...[15, 45, 75].map((a): Part => ({ shape: "box", size: [0.8,0.06,0.15], pos: [lotAr(-0.5 + 0.5 * Math.sin(a * RAIL_DEG)), 0.08, lotAr(-0.5 + 0.5 * Math.cos(a * RAIL_DEG))], rot: [0, a - 90, 0], color: "dark" })),
       ...[0.28, 0.72].map((rr): Part => ({ shape: "lathe", profile: [[rr - 0.035,0],[rr + 0.035,0],[rr + 0.013,0.05],[rr + 0.03,0.08],[rr - 0.03,0.08],[rr - 0.013,0.05],[rr - 0.035,0]].map(([x, y]): [number, number] => [lotAr(x), y]), sides: 12, arc: 90, smooth: false, pos: [-0.5,0.11,-0.5], color: "steel" })),

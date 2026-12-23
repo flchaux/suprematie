@@ -38,6 +38,7 @@ mod production;
 mod sorties;
 mod speciaux;
 mod usine;
+mod voie;
 
 pub use self::debits::*;
 pub use self::depot::*;
@@ -51,6 +52,7 @@ pub use self::production::*;
 pub use self::sorties::*;
 use self::speciaux::*;
 pub use self::usine::*;
+pub use self::voie::rail_link_poles;
 
 const SLEEP: u32 = 60;
 pub const RECIPE_SCALE: u32 = 100 * 1024;
