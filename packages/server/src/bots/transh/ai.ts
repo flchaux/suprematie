@@ -20,6 +20,7 @@ import type { ArkInfo, BotView, BotUnit, BotBuilding, Cmd } from "@supreme/share
 import { SkirmishAI } from "../ai.ts";
 import { Army } from "../army.ts";
 import { analyse } from "../strategy.ts";
+import { defenseProfile } from "../counter.ts";
 import { TILE } from "../util.ts";
 import type { BotContext } from "../types.ts";
 import { TRANSH_PERSONAS, type TranshPersona } from "./personas.ts";
@@ -204,7 +205,10 @@ export class TranshAI extends SkirmishAI {
     const out: Cmd[] = [];
     if (!this.observe(view)) return out;
     this.survey(view);
-    if (this.thinkN % 10 === 1) analyse(this);
+    if (this.thinkN % 10 === 1) {
+      analyse(this);
+      this.defense = this.level === "facile" ? null : defenseProfile(this);
+    }
     this.underPressure = this.tick - this.lastThreat < 1200;
     this.index();
     const n = this.thinkN;

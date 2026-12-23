@@ -7,6 +7,7 @@ import type { Module, Slot } from "./layout.ts";
 import { arsenalDepot, arsenalSupply, pendingYard } from "./arsenal.ts";
 import { transports } from "./landing.ts";
 import { pickTarget, anticipate, aaPressure, AA_RESPONSE } from "./strategy.ts";
+import { counterDefense } from "./counter.ts";
 import { engineerCount } from "./engineers.ts";
 import { moduleExt } from "./builders.ts";
 import { depotOf } from "./feed.ts";
@@ -307,6 +308,8 @@ export function armyWeights(ai: SkirmishAI): Record<string, number> {
   }
   // LOUD, l'anticipation : antiaérien avant le premier avion, siège devant des défenses fixes plus fortes que l'armée
   anticipate(ai, w, late);
+  // attaque adaptée à la défense de l'adversaire visé : antiaérien, siège, antiblindage, moins d'aviation d'attaque
+  counterDefense(ai, w);
   // forces et faiblesses (sim/src/familles.rs) : un type pèse plus s'il est efficace contre ce que l'ennemi aligne
   // (ions et canons contre les blindés, balles et feu contre la Souche), moins s'il l'est peu
   const mix = enemyMix(ai);

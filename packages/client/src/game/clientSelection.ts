@@ -417,6 +417,13 @@ export function selectIds(c: GameClient, ids: number[]): void {
   c.updateUi();
 }
 
+/** Retire ces unités ou bâtiments de la sélection, garde les autres (clic droit sur l'icône d'un groupe de la fiche). */
+export function deselectIds(c: GameClient, ids: readonly number[]): void {
+  let changed = false;
+  for (const id of ids) changed = c.selected.delete(id) || changed;
+  if (changed) c.updateUi();
+}
+
 export function selectAllArmy(c: GameClient): void {
   c.selected.clear();
   for (const u of c.scene?.entities.screen ?? []) {
