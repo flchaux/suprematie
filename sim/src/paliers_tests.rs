@@ -108,30 +108,30 @@ fn the_hunter_sub_finds_and_sinks_a_submarine() {
 }
 
 /// Puissance des paliers (23 décembre 2026) : une unité de combat des Industriels a 10 % de points de vie et de dégâts de
-/// plus aux paliers 3 et 4 (tier 2), 20 % au palier 5 (tier 3), 30 % au palier 6 (tier 4, expérimentales) ; les paliers
-/// 1 et 2, les unités sans arme, le commandant, la faune et les autres races ne changent pas.
+/// plus par palier au-dessus du premier (palier 2 : 110 %, jusqu'au palier 6, les expérimentales : 150 %) ; le palier
+/// 1, les unités sans arme, le commandant, la faune et les autres races ne changent pas.
 #[test]
 fn industrial_units_gain_power_with_their_tier() {
     // points de vie : ceux d'avant la règle, à la puissance du palier
     for (key, before, pct) in [
         ("line_robot", 200, 100),
         ("light_tank", 550, 100),
-        ("artillery", 300, 100),
-        ("minigun_robot", 650, 100),
-        ("assault_walker", 900, 110),
-        ("frigate", 2000, 110),
-        ("siege_walker", 6000, 110),
-        ("heavy_tank", 4500, 120),
-        ("strat_bomber", 4000, 120),
-        ("spider", 40000, 130),
-        ("star_cruiser", 80000, 130),
+        ("artillery", 300, 110),
+        ("minigun_robot", 650, 110),
+        ("assault_walker", 900, 120),
+        ("frigate", 2000, 120),
+        ("siege_walker", 6000, 130),
+        ("heavy_tank", 4500, 140),
+        ("strat_bomber", 4000, 140),
+        ("spider", 40000, 150),
+        ("star_cruiser", 80000, 150),
     ] {
         let d = udef(kind(key));
         assert_eq!(tier_power_pct(d), pct, "{key}");
         assert_eq!(d.hp, before * pct / 100, "{key} : points de vie au palier {}", TECHS[d.tech as usize].tier);
     }
     // inchangés : sans arme, commandant, faune, autres races
-    for (key, hp) in [("sonde", 150), ("mobile_shield", 400), ("eng3", 700), ("commander", 12000), ("tripod", 6200), ("beast_l", 1400), ("behemoth", 36400)] {
+    for (key, hp) in [("sonde", 150), ("mobile_shield", 400), ("eng3", 700), ("commander", 12000), ("tripod", 6600), ("beast_l", 1500), ("behemoth", 36400)] {
         let d = udef(kind(key));
         assert_eq!(tier_power_pct(d), 100, "{key}");
         assert_eq!(d.hp, hp, "{key}");
@@ -143,10 +143,12 @@ fn industrial_units_gain_power_with_their_tier() {
             continue;
         }
         let want = match TECHS[d.tech as usize].tier {
-            0..=2 => 100,
-            3 | 4 => 110,
-            5 => 120,
-            _ => 130,
+            0 | 1 => 100,
+            2 => 110,
+            3 => 120,
+            4 => 130,
+            5 => 140,
+            _ => 150,
         };
         assert_eq!(tier_power_pct(udef(k as u16)), want, "{}", d.key);
     }
@@ -154,7 +156,7 @@ fn industrial_units_gain_power_with_their_tier() {
     let mut w = World::new(&[4242, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
     w.infinite_grid = true;
     let target = w.spawn_unit(kind("heavy_tank"), 1, 120 * TILE, 100 * TILE);
-    for (key, pct) in [("line_robot", 100), ("assault_walker", 110), ("flame_tank", 110), ("heavy_tank", 120), ("roach", 130)] {
+    for (key, pct) in [("line_robot", 100), ("minigun_robot", 110), ("assault_walker", 120), ("flame_tank", 120), ("siege_walker", 130), ("heavy_tank", 140), ("roach", 150)] {
         let k = kind(key);
         let me = w.spawn_unit(k, 0, 110 * TILE, 100 * TILE);
         let wi = udef(k).weapons[0] as usize;

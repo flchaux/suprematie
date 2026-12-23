@@ -269,12 +269,12 @@ fn log2_q8(x: u64) -> u64 {
     k * 256 + (m - 256)
 }
 
-/// Plafond de la horde d'un nid selon son âge (ticks) : 4 bêtes à la fondation, puis
-/// 4 + 6 × log2(1 + âge / 5 min) (23 décembre 2026 ; avant : 5 + 7 × log2(1 + âge / 4 min), un quart de plus vers
+/// Plafond de la horde d'un nid selon son âge (ticks) : 5 bêtes à la fondation, puis
+/// 5 + 6 × log2(1 + âge / 4,5 min) (23 décembre 2026 ; avant : 5 + 7 × log2(1 + âge / 4 min), un sixième de plus vers
 /// 10 à 30 min). La croissance ralentit sans cesse : un nid ne devient jamais invincible.
 pub fn horde_max(age: u32, level: u8) -> usize {
-    let l = log2_q8(256 + age as u64 * 256 / 6000);
-    let m = 4 + 6 * l / 256;
+    let l = log2_q8(256 + age as u64 * 256 / 5400);
+    let m = 5 + 6 * l / 256;
     let m = if level == FAUNA_AGGRESSIVE { m * 13 / 10 } else { m };
     m.min(60) as usize
 }
@@ -284,21 +284,20 @@ pub fn attack_size(max: usize) -> usize {
     (max * 2).div_ceil(3).max(3)
 }
 
-/// Évolution de la faune (‰) selon le temps de jeu : 280 × log2(1 + t / 15 min), soit 280 à 15 min,
-/// 560 à 45 min, 840 à 105 min, 1000 vers 3 h (agressive : le temps compte 1,5 fois). 23 décembre 2026 ; avant :
-/// t / 10 min, la même évolution une fois et demie plus tôt.
+/// Évolution de la faune (‰) selon le temps de jeu : 280 × log2(1 + t / 10 min), soit 280 à 10 min,
+/// 560 à 30 min, 840 à 70 min, 1000 vers 2 h (agressive : le temps compte 1,5 fois).
 pub fn evolution(tick: u32, level: u8) -> u32 {
     let t = if level == FAUNA_AGGRESSIVE { tick as u64 * 3 / 2 } else { tick as u64 };
-    ((280 * log2_q8(256 + t * 256 / 18000)) / 256).min(1000) as u32
+    ((280 * log2_q8(256 + t * 256 / 12000)) / 256).min(1000) as u32
 }
 
-/// Ticks entre deux naissances dans un nid : 15 s (paisible : 22,5 s, agressive : 9 s). 23 décembre 2026 ; avant :
-/// 10 s (15 s, 6 s), la horde se refaisait une fois et demie plus vite.
+/// Ticks entre deux naissances dans un nid : 12 s (paisible : 18 s, agressive : 7,2 s). 23 décembre 2026 ; avant :
+/// 10 s (15 s, 6 s), la horde se refaisait un cinquième plus vite.
 pub fn spawn_interval(level: u8) -> u32 {
     match level {
-        FAUNA_PEACEFUL => 450,
-        FAUNA_AGGRESSIVE => 180,
-        _ => 300,
+        FAUNA_PEACEFUL => 360,
+        FAUNA_AGGRESSIVE => 144,
+        _ => 240,
     }
 }
 

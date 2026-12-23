@@ -252,7 +252,9 @@ fn early_waves_against_the_new_defenses() {
 
 /// Équilibre des tourelles légère et lourde (21 décembre 2026) : seules, chacune tient contre environ deux à trois
 /// fois son coût en unités de son palier qui la chargent, et tombe au-delà. Coûts en minerai : tourelle légère 25,
-/// robot de ligne 6, char léger 18 ; tourelle lourde 122, marcheur d'assaut 60, char glisseur 76.
+/// robot de ligne 6, char léger 18 ; tourelle lourde 122, marcheur d'assaut 60, char glisseur 76. Depuis la puissance
+/// des paliers (23 décembre 2026 : unités du palier 3 à 120 % de PV et de dégâts, tourelles inchangées), la tourelle
+/// lourde ne tient plus que contre trois marcheurs d'assaut (179) et tombe sous quatre (238), qu'elle arrêtait.
 #[test]
 fn industrial_turrets_hold_against_their_tier() {
     let unit = |key: &str| UNITS.iter().position(|u| u.key == key).unwrap() as u16;
@@ -278,7 +280,8 @@ fn industrial_turrets_hold_against_their_tier() {
     assert!(holds(B_LIGHT_TURRET, U_LINE_ROBOT, 12), "12 robots de ligne (72) contre la tourelle légère");
     assert!(holds(B_LIGHT_TURRET, U_LIGHT_TANK, 3), "3 chars légers (54) contre la tourelle légère");
     assert!(!holds(B_LIGHT_TURRET, U_LIGHT_TANK, 4), "4 chars légers (72) en viennent à bout");
-    assert!(holds(B_HEAVY_TURRET, unit("assault_walker"), 4), "4 marcheurs d'assaut (238) contre la tourelle lourde");
+    assert!(holds(B_HEAVY_TURRET, unit("assault_walker"), 3), "3 marcheurs d'assaut (179) contre la tourelle lourde");
+    assert!(!holds(B_HEAVY_TURRET, unit("assault_walker"), 4), "4 marcheurs d'assaut (238) en viennent à bout");
     assert!(holds(B_HEAVY_TURRET, unit("hover_tank"), 3), "3 chars glisseurs (228) contre la tourelle lourde");
     assert!(!holds(B_HEAVY_TURRET, U_LIGHT_TANK, 10), "10 chars légers (180) en viennent à bout");
 }

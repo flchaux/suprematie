@@ -476,7 +476,7 @@ macro_rules! w {
     };
 }
 
-/// Faune (bêtes, réplicateur, tripode) : points de vie et dégâts par seconde baissés de 12 % environ le 23 décembre 2026
+/// Faune (bêtes, réplicateur, tripode) : points de vie et dégâts par seconde baissés de 6 % environ le 23 décembre 2026
 /// (avant : petit mordeur 120 PV, 12 dégâts toutes les 15 ticks ; mordeur 450, 40 ; grand mordeur 1 600, 140 ;
 /// réplicateur 300, 26 ; tripode 7 000, rayon toutes les 70 ticks).
 pub const WEAPONS: [WeaponDef; 190] = [
@@ -536,14 +536,14 @@ pub const WEAPONS: [WeaponDef; 190] = [
     w!(35, 28, 8, Bullet, 60, 0, M_AIR),                                // 53 défense AA du porte-avions
     w!(700, 75, 240, Rail, 120, 192, M_SURF, min_range: 8),             // 54 cuirassé : une des deux tourelles à canons de rail
     // faune (voir nature.rs) : morsures au corps-à-corps, contre ce qui est au sol
-    w!(12, 1, 17, Bite, 0, 0, M_LAND),                                  // 55 petit mordeur
-    w!(35, 2, 18, Bite, 0, 0, M_LAND),                                  // 56 mordeur
-    w!(123, 2, 24, Bite, 0, 0, M_LAND),                                 // 57 grand mordeur
+    w!(12, 1, 16, Bite, 0, 0, M_LAND),                                  // 55 petit mordeur
+    w!(38, 2, 18, Bite, 0, 0, M_LAND),                                  // 56 mordeur
+    w!(132, 2, 24, Bite, 0, 0, M_LAND),                                 // 57 grand mordeur
     // crachat du nid : contre ce qui vole ou flotte, que les morsures n'atteignent pas
     w!(55, 26, 25, Spit, 18, 96, M_AIR | M_NAVAL),                      // 58 nid de mordeurs
     w!(30, 16, 12, Blaster, 45, 0, M_SURF, salvo: 2),                   // 59 droïde roulant (déployé)
     // réplicateurs : mâchoires de blocs, contre ce qui est au sol (bâtiments surtout)
-    w!(23, 1, 14, Bite, 0, 0, M_LAND, prefer_buildings: true),          // 60 réplicateur
+    w!(24, 1, 14, Bite, 0, 0, M_LAND, prefer_buildings: true),          // 60 réplicateur
     // disrupteur : seule arme qui défait les réplicateurs (contre le reste : un vingtième des dégâts aux unités,
     // un cinquième aux bâtiments ; voir nature::replicator_damage)
     w!(90, 16, 20, Ion, 30, 64, M_SURF),                                // 61 disrupteur
@@ -657,7 +657,7 @@ pub const WEAPONS: [WeaponDef; 190] = [
     w!(48, 16, 14, Blaster, 45, 0, M_SURF, salvo: 2),                   // 155 droïde roulant nomade : canons jumelés
     w!(120, 22, 22, Blaster, 55, 0, M_SURF),                            // 156 droïde roulant nomade : laser lourd
     // invasion : rayon ardent du tripode (2 s, une seule cible : ni bâtiment ni commandant, voir invasion.rs)
-    w!(12, 18, 80, Laser, 0, 0, M_SURF | M_AIR, sustain: 40),           // 157 tripode : rayon ardent
+    w!(12, 18, 75, Laser, 0, 0, M_SURF | M_AIR, sustain: 40),           // 157 tripode : rayon ardent
     // lanceur de missiles tactiques (bâtiment) : un missile de son stock par seconde au plus, en cloche, bâtiments d'abord
     w!(1200, 100, 20, Missile, 15, 256, M_SURF, prefer_buildings: true, min_range: 30), // 158 missile tactique
     w!(300, 34, 48, Shell, 30, 384, M_SURF),                           // 159 Mastodonte : un des deux obusiers de la tourelle
@@ -1869,22 +1869,19 @@ pub const NO_KIND: u16 = u16::MAX;
 
 /**
  * Puissance d'une unité selon son palier, en % de ses points de vie et des dégâts de ses armes (23 décembre 2026) :
- * comme dans Supreme Commander, la variante d'un palier supérieur frappe plus fort et tient plus longtemps. Les six
- * paliers de recherche des Industriels se regroupent en quatre « tiers » (voir docs/spec/contenu.md, « Paliers des
- * unités ») : paliers 1 et 2 (tier 1) 100 %, paliers 3 et 4 (tier 2) 110 %, palier 5 (tier 3) 120 %, palier 6, les
- * expérimentales (tier 4), 130 %. Le palier est celui de la recherche qui débloque l'unité. Seulement les unités de
- * combat des Industriels : armées, avec un prix (ni le robot de commandement, ni la faune), ni les autres races, ni les
- * bâtiments.
+ * monter d'un palier doit changer la partie, la variante d'un palier supérieur frappe plus fort et tient plus longtemps.
+ * 10 % de plus par palier de recherche au-dessus du premier : palier 1 100 %, palier 2 110 %, palier 3 120 %, palier 4
+ * 130 %, palier 5 140 %, palier 6 (les expérimentales) 150 %. Le palier est celui de la recherche qui débloque l'unité.
+ * Seulement les unités de combat des Industriels : armées, avec un prix (ni le robot de commandement, ni la faune), ni
+ * les autres races, ni les bâtiments.
  */
 pub const fn tier_power_pct(d: &UnitDef) -> i32 {
     if d.race != RACE_INDUS || d.commander || d.weapons.is_empty() || d.cost.is_empty() {
         return 100;
     }
     match TECHS[d.tech as usize].tier {
-        0..=2 => 100,
-        3 | 4 => 110,
-        5 => 120,
-        _ => 130,
+        0 => 100,
+        t => 90 + 10 * t as i32,
     }
 }
 
@@ -2081,14 +2078,14 @@ pub static UNITS: [UnitDef; 148] = tiered([
     UnitDef { key: "carrier", name: "Porte-avions", layer: Layer::Naval, hp: 9000, speed: 28, radius: 520, weapons: &[53], vision: 34, radar: 50, cost: &[(STEEL, 70), (ENGINE, 14), (PROCESSOR, 8), (FUEL, 20)], build: 50, tech: T_HEAVY_NAVY, factory: FactoryKind::Naval, tier: 5, ..UD },
     UnitDef { key: "railgun_ship", name: "Cuirassé à canons de rail", layer: Layer::Naval, hp: 9500, speed: 26, radius: 500, weapons: &[54, 54, 26], vision: 34, radar: 40, cost: &[(STEEL, 70), (COMPOSITE, 25), (PROCESSOR, 12), (ENGINE, 12)], build: 55, tech: T_HEAVY_NAVY, factory: FactoryKind::Naval, tier: 5, ..UD },
     // faune (voir nature.rs) : elle naît dans les nids, aucune usine ne la produit, elle ne laisse pas d'épave
-    UnitDef { key: "beast_s", name: "Petit mordeur", hp: 105, speed: 46, radius: 90, weapons: &[55], vision: 16, factory: FactoryKind::None, tier: 1, ..UD },
-    UnitDef { key: "beast_m", name: "Mordeur", hp: 395, speed: 40, radius: 150, weapons: &[56], vision: 18, factory: FactoryKind::None, tier: 2, ..UD },
-    UnitDef { key: "beast_l", name: "Grand mordeur", hp: 1400, speed: 34, radius: 230, weapons: &[57], vision: 20, factory: FactoryKind::None, tier: 3, ..UD },
+    UnitDef { key: "beast_s", name: "Petit mordeur", hp: 113, speed: 46, radius: 90, weapons: &[55], vision: 16, factory: FactoryKind::None, tier: 1, ..UD },
+    UnitDef { key: "beast_m", name: "Mordeur", hp: 425, speed: 40, radius: 150, weapons: &[56], vision: 18, factory: FactoryKind::None, tier: 2, ..UD },
+    UnitDef { key: "beast_l", name: "Grand mordeur", hp: 1500, speed: 34, radius: 230, weapons: &[57], vision: 20, factory: FactoryKind::None, tier: 3, ..UD },
     // droïde roulant : roule en boule (sans tirer), se déploie seul à l'arrêt sur trois pattes, à bouclier
     // personnel (bulle de ROLL_DROID_SHIELD, qui n'entoure que lui)
     UnitDef { key: "roll_droid", name: "Droïde roulant", hp: 650, speed: 72, radius: 110, weapons: &[59], cost: &[(STEEL, 5), (CIRCUIT, 4), (ENGINE, 1)], build: 9, tech: 12, shield_r: 1, shield_hp: 600, tier: 3, ..UD },
     // réplicateur : faune mécanique, insensible à toute arme sauf celle du disrupteur (voir combat.rs)
-    UnitDef { key: "replicator", name: "Réplicateur", hp: 265, speed: 44, radius: 100, weapons: &[60], vision: 16, factory: FactoryKind::None, tier: 2, ..UD },
+    UnitDef { key: "replicator", name: "Réplicateur", hp: 285, speed: 44, radius: 100, weapons: &[60], vision: 16, factory: FactoryKind::None, tier: 2, ..UD },
     UnitDef { key: "disruptor", name: "Disrupteur", hp: 450, speed: 32, radius: 120, weapons: &[61], cost: &[(STEEL, 5), (GEAR, 2), (CIRCUIT, 4)], build: 8, tech: T_ASSAULT, tier: 3, ..UD },
     // ----- Souche : organismes vivants, pondus par les graines-mères (voir ponte.rs) -----
     UnitDef { key: "queen", name: "Reine", hp: 10000, speed: 18, radius: 220, weapons: &[62], vision: 26, factory: FactoryKind::None, build_power: 15, tier: 0, commander: true, bio: true, race: RACE_SOUCHE, ..UD },
@@ -2192,7 +2189,7 @@ pub static UNITS: [UnitDef; 148] = tiered([
     UnitDef { key: "dune_worm", name: "Ver des dunes", hp: 20000, speed: 0, radius: 900, vision: 12, factory: FactoryKind::None, tier: 4, ..UD },
     // ----- Invasion : tripode venu du ciel, unité de la faune (voir invasion.rs). Son rayon ne vise ni les bâtiments
     // ni les commandants -----
-    UnitDef { key: "tripod", name: "Tripode", hp: 6200, speed: 20, radius: 260, weapons: &[W_TRIPOD], vision: 24, factory: FactoryKind::None, tier: 4, strides: true, ..UD },
+    UnitDef { key: "tripod", name: "Tripode", hp: 6600, speed: 20, radius: 260, weapons: &[W_TRIPOD], vision: 24, factory: FactoryKind::None, tier: 4, strides: true, ..UD },
     // ----- Transhumants : mine à impulsion électromagnétique (voir mine.rs). Elle roule jusqu'à sa place, s'enfouit
     // à l'arrêt, et paralyse les machines ennemies qui passent sur elle -----
     UnitDef { key: "emp_mine", name: "Mine IEM", layer: Layer::Hover, hp: 160, speed: 36, radius: 90, vision: 8, cost: &[(STEEL, 6), (COPPER_PLATE, 6), (CIRCUIT, 8)], build: 10, tech: T_T_ELECTRONICS, tier: 2, race: RACE_TRANSH, ..UD },
