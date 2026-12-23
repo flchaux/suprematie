@@ -1209,10 +1209,10 @@
     </div>
     <div class="groups">
       {#each bgroups as [kind, list] (kind)}
-        <button class="grp tip" onclick={() => client.selectIds(list.map((b) => b.ref))}>
+        <button class="grp tip" onclick={() => client.selectIds(list.map((b) => b.ref))} oncontextmenu={(e) => { e.preventDefault(); client.deselectIds(list.map((b) => b.ref)); }}>
           {#if sprite("buildings", d.buildings[kind].key)}<img src={sprite("buildings", d.buildings[kind].key)} alt="" />{:else}<span class="ab">{abbrev(d.buildings[kind].name)}</span>{/if}
           <span class="cnt num">{list.length}</span>
-          <span class="tt"><b>{d.buildings[kind].name}</b><br /><span class="dim">Clic : ne garder que ce type</span></span>
+          <span class="tt"><b>{d.buildings[kind].name}</b><br /><span class="dim">Clic : ne garder que ce type<br />Clic droit : le retirer de la sélection</span></span>
         </button>
       {/each}
     </div>
@@ -1549,11 +1549,11 @@
     {#if ui.groupMods && total > 1}<Upgrades mi={ui.groupMods.info} refs={ui.groupMods.refs} />{/if}
     <div class="groups">
       {#each ui.selUnits as g}
-        <button class="grp tip" onclick={() => client.selectIds(g.ids)}>
+        <button class="grp tip" onclick={() => client.selectIds(g.ids)} oncontextmenu={(e) => { e.preventDefault(); client.deselectIds(g.ids); }}>
           {#if sprite("units", d.units[g.kind].key)}<img src={sprite("units", d.units[g.kind].key)} alt="" />{:else}<span class="ab">{abbrev(d.units[g.kind].name)}</span>{/if}
           <span class="cnt num">{g.count}</span>
           {#if g.lvl}<span class="vet">{"◆".repeat(g.lvl)}</span>{/if}
-          <span class="tt"><b>{d.units[g.kind].name}</b><br /><span class="num">PV {d.units[g.kind].hp}</span> · {client.unitLayerName(d.units[g.kind])}{#if g.lvl}<br /><span class="good">Vétérance {g.lvl} : +{g.lvl * 10} % de points de vie, +{g.lvl * 5} % de dégâts</span>{/if}<br /><span class="dim">Clic : ne garder que ce type</span></span>
+          <span class="tt"><b>{d.units[g.kind].name}</b><br /><span class="num">PV {d.units[g.kind].hp}</span> · {client.unitLayerName(d.units[g.kind])}{#if g.lvl}<br /><span class="good">Vétérance {g.lvl} : +{g.lvl * 10} % de points de vie, +{g.lvl * 5} % de dégâts</span>{/if}<br /><span class="dim">Clic : ne garder que ce type<br />Clic droit : le retirer de la sélection</span></span>
         </button>
       {/each}
     </div>

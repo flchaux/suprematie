@@ -86,6 +86,7 @@
           <tbody>
             <tr><td>Clic gauche / glisser</td><td>Sélectionner / sélection par cadre (Maj : ajouter)</td></tr>
             <tr><td>Double-clic</td><td>Toutes les unités du même type à l'écran</td></tr>
+            <tr><td>Clic / clic droit sur une icône de la fiche de sélection</td><td>Ne garder que ce type / le retirer de la sélection (plusieurs types sélectionnés)</td></tr>
             <tr><td>Clic droit</td><td>Déplacer, attaquer, assister, recycler, charger, ralliement (selon la cible)</td></tr>
             <tr><td>² ou Alt + clic</td><td>Ping : signaler un point à son équipe (carte ou minicarte)</td></tr>
             <tr><td>Maj + ordre</td><td>Mettre l'ordre en file</td></tr>
