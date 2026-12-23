@@ -216,6 +216,7 @@ fn flame_tank_burns_a_crowd_and_barely_scorches_armor() {
         w.step(&[]);
     }
     let lost = before - hp(&w, tank);
-    let full = WEAPONS[weapon("flame_tank") as usize].dmg * WEAPONS[weapon("flame_tank") as usize].sustain as i32;
+    // (dégâts à la puissance du palier 3 : voir data::tier_power_pct)
+    let full = tier_scaled(WEAPONS[weapon("flame_tank") as usize].dmg, tier_power_pct(udef(ft))) * WEAPONS[weapon("flame_tank") as usize].sustain as i32;
     assert!(lost > 0 && lost * 10 <= full * 6, "contre un blindé, environ la moitié d'une flamme : {lost} sur {full}");
 }

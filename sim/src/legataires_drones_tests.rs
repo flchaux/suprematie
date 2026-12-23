@@ -235,3 +235,331 @@ fn a_save_of_format_46_loads_without_drones_in_progress() {
     assert_eq!(r.units.cold[lame].rack, 0);
     assert_eq!(r.cites[i].drones, w.cites[k(&w)].drones, "le stock existait déjà");
 }
+
+/// Drone des Anciens en vol (le premier), s'il y en a un.
+fn drone(w: &World) -> Option<Projectile> {
+    w.projectiles.iter().find(|p| p.weapon as usize == W_DRONE).copied()
+}
+
+/// Vie d'une unité (bouclier personnel compris ; 0 détruite).
+fn life(w: &World, s: usize) -> i32 {
+    if w.units.alive[s] && w.units.hp[s] > 0 {
+        w.units.hp[s] + w.units.cold[s].shield
+    } else {
+        0
+    }
+}
+
+fn kind_of(key: &str) -> u16 {
+    UNITS.iter().position(|u| u.key == key).unwrap() as u16
+}
+
+/// Drones partis de la Cité et des vaisseaux en vol (projectiles W_DRONE).
+fn drones_in_flight(w: &World) -> usize {
+    w.projectiles.iter().filter(|p| p.weapon as usize == W_DRONE).count()
+}
+
+#[test]
+fn the_cite_and_its_ships_launch_two_drones_a_second() {
+    let mut w = game();
+    let i = k(&w);
+    w.cites[i].drones = 30;
+    w.players[0].set_tech(T_L_AIGUILLES);
+    // un vaisseau d'attaque plein, et un ennemi (une grosse unité : les drones ne la tuent pas en 2 s) à 40 cases
+    let lame = put(&mut w, U_L_LAME, 0, 20, 0);
+    w.units.cold[lame].rack = 2;
+    let e = put(&mut w, kind_of("hover_tank"), 1, 40, 0);
+    w.units.hp[e] = 1_000_000;
+    // (loin du stock de la Cité : il ne se réapprovisionne pas ; la cible est à 20 cases de lui)
+    w.units.cold[lame].orders.clear();
+    w.units.cold[e].orders.clear();
+    let (c0, l0) = (w.cites[i].drones, w.units.cold[lame].rack);
+    // une seconde : deux drones de la Cité, deux de la Lame (elle n'en a que deux)
+    steps(&mut w, 20);
+    assert_eq!(c0 - w.cites[k(&w)].drones, 2, "la Cité lance deux drones par seconde");
+    assert_eq!(l0 - w.units.cold[lame].rack, 2, "la Lame aussi");
+    assert!(drones_in_flight(&w) >= 3);
+    steps(&mut w, 20);
+    assert_eq!(c0 - w.cites[k(&w)].drones, 4);
+}
+
+#[test]
+fn a_drone_loses_the_life_it_deals_and_flies_on_to_another_target() {
+    let mut w = game();
+    let i = k(&w);
+    w.cites[i].drones = 0;
+    cite_order(&mut w, CITE_DRONE_HOLD, [1, 0, 0, 0]);
+    // (loin des canons de la Cité : seul le drone les touche ; il part à 20 cases d'eux)
+    let small = put(&mut w, U_LINE_ROBOT, 1, 60, 0);
+    let big = put(&mut w, kind_of("hover_tank"), 1, 64, 3);
+    for s in [small, big] {
+        w.units.cold[s].orders.clear();
+    }
+    let (s0, b0) = (life(&w, small), life(&w, big));
+    let c = cite(&w);
+    let (cx, cy) = (w.units.x[c] + 40 * TILE, w.units.y[c]);
+    let t = w.unit_id(small);
+    crate::combat::fire(&mut w, 0, W_DRONE, cx, cy, t, 100, NONE);
+    assert_eq!(drone(&w).expect("en vol").hp, DRONE_HP);
+    // premier contact : la petite unité meurt, le drone perd la vie qui lui restait et repart vers la grosse
+    for _ in 0..200 {
+        w.step(&[]);
+        if life(&w, small) == 0 {
+            break;
+        }
+    }
+    assert_eq!(life(&w, small), 0, "la petite unité est détruite");
+    let d = drone(&w).expect("il ne se détruit pas au premier contact");
+    assert_eq!(d.hp as i32, DRONE_HP as i32 - s0, "il perd autant de PV qu'il en a ôté ({s0})");
+    assert_eq!(d.target, w.unit_id(big), "il repart vers une autre cible");
+    // ensuite, chaque contact lui ôte ce que la grosse unité perd
+    let mut hp = d.hp as i32;
+    let mut was = b0;
+    let mut contacts = 0;
+    for _ in 0..20 * 30 {
+        w.step(&[]);
+        let now = life(&w, big);
+        if now < was {
+            contacts += 1;
+            let left = drone(&w).map_or(0, |d| d.hp as i32);
+            assert_eq!(hp - left, (was - now).max(MIN_LOSS).min(hp), "contact {contacts} : PV perdus = dégâts infligés");
+            hp = left;
+            was = now;
+        }
+        if drone(&w).is_none() {
+            break;
+        }
+    }
+    assert!(drone(&w).is_none(), "à 0 PV, il disparaît");
+    assert!(contacts >= 2, "plusieurs contacts avec la grosse unité ({contacts})");
+}
+
+#[test]
+fn a_drone_without_another_target_is_lost() {
+    let mut w = game();
+    let i = k(&w);
+    w.cites[i].drones = 0;
+    cite_order(&mut w, CITE_DRONE_HOLD, [1, 0, 0, 0]);
+    let small = put(&mut w, U_LINE_ROBOT, 1, 20, 0);
+    w.units.cold[small].orders.clear();
+    let c = cite(&w);
+    let (cx, cy) = (w.units.x[c], w.units.y[c]);
+    let t = w.unit_id(small);
+    crate::combat::fire(&mut w, 0, W_DRONE, cx, cy, t, 100, NONE);
+    for _ in 0..200 {
+        w.step(&[]);
+        if drone(&w).is_none() {
+            break;
+        }
+    }
+    assert_eq!(life(&w, small), 0);
+    assert!(drone(&w).is_none(), "plus d'ennemi à portée : il se perd");
+}
+
+#[test]
+fn a_drone_in_flight_keeps_its_life_in_a_save() {
+    let mut w = game();
+    let i = k(&w);
+    w.cites[i].drones = 0;
+    cite_order(&mut w, CITE_DRONE_HOLD, [1, 0, 0, 0]);
+    let e = put(&mut w, U_LINE_ROBOT, 1, 30, 0);
+    w.units.cold[e].orders.clear();
+    let c = cite(&w);
+    let (cx, cy) = (w.units.x[c], w.units.y[c]);
+    let t = w.unit_id(e);
+    crate::combat::fire(&mut w, 0, W_DRONE, cx, cy, t, 100, NONE);
+    let j = w.projectiles.iter().position(|p| p.weapon as usize == W_DRONE).unwrap();
+    w.projectiles[j].hp = 700;
+    w.step(&[]);
+    let r = crate::save::restore(&crate::save::snapshot(&w)).expect("relue");
+    assert_eq!(drone(&r).unwrap().hp, 700);
+    assert_eq!(r.hash(), w.hash());
+    // format 54 : pas de PV, il disparaîtra à son premier contact comme avant
+    let old = crate::save::restore(&crate::save::write(&w, 54, &[])).expect("format 54 relu");
+    assert_eq!(drone(&old).unwrap().hp, 0);
+}
+
+#[test]
+fn a_paused_production_keeps_its_progress_and_pays_nothing() {
+    let mut w = game();
+    steps(&mut w, 20 * 10 + 1);
+    let work = w.cites[k(&w)].drone_work;
+    assert!(work > 0 && work < DRONE_WORK);
+    cite_order(&mut w, CITE_DRONE_PAUSE, [1, 0, 0, 0]);
+    assert_eq!(block(&w, k(&w), cite(&w)), BLOCK_PAUSE);
+    let purse = w.players[0].purse;
+    steps(&mut w, 20 * 30);
+    assert_eq!(w.cites[k(&w)].drones, 0, "en pause : aucun drone");
+    assert_eq!(w.cites[k(&w)].drone_work, work, "le drone en cours garde son avancement");
+    assert_eq!(w.players[0].purse[MASSE as usize], purse[MASSE as usize], "rien n'est payé");
+    cite_order(&mut w, CITE_DRONE_PAUSE, [0, 0, 0, 0]);
+    assert_eq!(block(&w, k(&w), cite(&w)), BLOCK_NONE);
+    steps(&mut w, 20 * 11);
+    assert_eq!(w.cites[k(&w)].drones, 1, "relancée, elle finit le drone en cours");
+}
+
+#[test]
+fn the_production_says_what_stops_it() {
+    let mut w = game();
+    let (i, c) = (k(&w), cite(&w));
+    assert_eq!(block(&w, i, c), BLOCK_NONE);
+    w.cites[i].drones = munitions::cap(&w, c) as u16;
+    assert_eq!(block(&w, i, c), BLOCK_FULL);
+    w.cites[i].drones = 0;
+    w.cites[i].drone_work = DRONE_WORK;
+    w.players[0].purse[MASSE as usize] = DRONE_M - 1;
+    assert_eq!(block(&w, i, c), BLOCK_MASSE);
+    w.players[0].purse[MASSE as usize] = 1000;
+    w.players[0].purse[ENERGIE as usize] = DRONE_E - 1;
+    assert_eq!(block(&w, i, c), BLOCK_ENERGIE);
+    // la fiche de la Cité l'envoie au client, avec les drones en vol et à bord des vaisseaux
+    let lame = put(&mut w, U_L_LAME, 0, 30, 0);
+    w.units.cold[lame].rack = 2;
+    let js = crate::legataires::info(&w, c);
+    assert!(js.contains(&format!("\"droneBlock\":{BLOCK_ENERGIE}")), "{js}");
+    assert!(js.contains("\"droneAboard\":2,\"droneShips\":1"), "{js}");
+    assert!(js.contains("\"dronePause\":false,\"droneUse\":0"), "{js}");
+    assert!(js.contains("\"droneFlying\":0"), "{js}");
+    // sans la recherche Drones
+    let mut w = World::new(&[4242, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 1, RACE_LEGAT as i32, 0]);
+    w.place_start_buildings();
+    steps(&mut w, 1);
+    assert_eq!(block(&w, k(&w), cite(&w)), BLOCK_TECH);
+}
+
+#[test]
+fn the_stock_can_be_kept_for_the_cite_or_left_to_the_ships() {
+    let mut w = game();
+    let i = k(&w);
+    w.cites[i].drones = 4;
+    // gardé pour la Cité : un vaisseau près de la Cité ne prend rien, la Cité tire
+    cite_order(&mut w, CITE_DRONE_USE, [USE_CITE as i32, 0, 0, 0]);
+    let lame = put(&mut w, U_L_LAME, 0, 8, 0);
+    steps(&mut w, 20 * 3);
+    assert_eq!(w.units.cold[lame].rack, 0, "stock gardé pour la Cité");
+    assert_eq!(w.cites[k(&w)].drones, 4);
+    assert!(crate::legataires::munitions::info(&w, lame).ends_with(&format!(",{SHIP_KEPT},0]")));
+    let e = put(&mut w, U_LIGHT_TANK, 1, 40, 0);
+    steps(&mut w, 15);
+    assert!(drones_in_flight(&w) > 0, "la Cité tire");
+    w.units.alive[e] = false;
+    steps(&mut w, 20 * 4);
+    // laissé aux vaisseaux : la Cité ne tire plus, les vaisseaux se rechargent
+    cite_order(&mut w, CITE_DRONE_USE, [USE_SHIPS as i32, 0, 0, 0]);
+    let i = k(&w);
+    w.cites[i].drones = 4;
+    steps(&mut w, 20 * 3);
+    assert_eq!(w.units.cold[lame].rack, 2, "les vaisseaux se rechargent");
+    let n = w.cites[k(&w)].drones;
+    // un ennemi hors de portée de la Lame, à portée de la Cité
+    let lame_x = w.units.x[lame];
+    w.units.x[lame] = lame_x - 6 * TILE;
+    put(&mut w, U_LIGHT_TANK, 1, 44, 0);
+    steps(&mut w, 15);
+    assert_eq!(drones_in_flight(&w), 0, "la Cité ne tire pas : le stock va aux vaisseaux");
+    assert_eq!(w.cites[k(&w)].drones, n);
+    // valeur hors plage : ignorée
+    cite_order(&mut w, CITE_DRONE_USE, [7, 0, 0, 0]);
+    assert_eq!(w.cites[k(&w)].drone_use, USE_SHIPS);
+}
+
+#[test]
+fn a_ship_tells_why_it_does_not_reload() {
+    let mut w = game();
+    let i = k(&w);
+    w.cites[i].drones = 0;
+    cite_order(&mut w, CITE_DRONE_HOLD, [1, 0, 0, 0]);
+    cite_order(&mut w, CITE_DRONE_PAUSE, [1, 0, 0, 0]);
+    let near = put(&mut w, U_L_LAME, 0, 8, 0);
+    let far = put(&mut w, U_L_LAME, 0, DOCK + 10, 0);
+    let st = |w: &World, s: usize| crate::legataires::munitions::info(w, s);
+    assert!(st(&w, near).ends_with(&format!(",0,{SHIP_EMPTY},0]")), "{}", st(&w, near));
+    assert!(st(&w, far).ends_with(&format!(",{SHIP_FAR},0]")), "{}", st(&w, far));
+    w.cites[i].drones = 5;
+    assert!(st(&w, near).ends_with(&format!(",5,{SHIP_LOADING},0]")), "{}", st(&w, near));
+    steps(&mut w, 20 * 3);
+    assert!(st(&w, near).starts_with("[2,2,1,16,"), "{}", st(&w, near));
+    assert!(st(&w, near).ends_with(&format!(",{SHIP_FULL},0]")), "{}", st(&w, near));
+}
+
+#[test]
+fn the_drone_settings_survive_a_save_and_default_in_an_older_one() {
+    let mut w = game();
+    cite_order(&mut w, CITE_DRONE_PAUSE, [1, 0, 0, 0]);
+    cite_order(&mut w, CITE_DRONE_USE, [USE_CITE as i32, 0, 0, 0]);
+    steps(&mut w, 20);
+    let r = crate::save::restore(&crate::save::snapshot(&w)).expect("relue");
+    let i = cite_of(&r, r.unit(r.players[0].commander).unwrap()).unwrap();
+    assert!(r.cites[i].drone_pause);
+    assert_eq!(r.cites[i].drone_use, USE_CITE);
+    assert_eq!(r.hash(), w.hash());
+    let o = crate::save::restore(&crate::save::write(&w, 56, &[])).expect("format 56 relu");
+    let i = cite_of(&o, o.unit(o.players[0].commander).unwrap()).unwrap();
+    assert!(!o.cites[i].drone_pause);
+    assert_eq!(o.cites[i].drone_use, USE_SHARED);
+}
+
+#[test]
+fn a_cruiser_holds_its_own_drones() {
+    let mut w = game();
+    let i = k(&w);
+    // la Cité retient les siens : le croiseur tire quand même
+    cite_order(&mut w, CITE_DRONE_HOLD, [1, 0, 0, 0]);
+    let s = put(&mut w, U_L_PRISME, 0, 60, 0);
+    let e = put(&mut w, U_LIGHT_TANK, 1, 80, 0);
+    w.units.hp[e] = 1_000_000;
+    w.units.cold[e].stance = crate::postures::STANCE_CEASE;
+    w.fog = false;
+    w.units.cold[s].rack = 6;
+    steps(&mut w, 20);
+    assert!(w.units.cold[s].rack < 6, "la Cité seule retient les siens");
+    // l'ordre au croiseur : il ne tire plus
+    let id = w.unit_id(s) as i32;
+    order(&mut w, 0, crate::orders::O_L_RACK, &[1, 1, id]);
+    let n = w.units.cold[s].rack;
+    steps(&mut w, 40);
+    assert_eq!(w.units.cold[s].rack, n, "drones retenus");
+    let r = crate::save::restore(&crate::save::snapshot(&w)).expect("relue");
+    assert!(r.units.cold[s].rack_hold, "le réglage se sauvegarde");
+    assert_eq!(r.hash(), w.hash());
+    // relâchés
+    order(&mut w, 0, crate::orders::O_L_RACK, &[0, 1, id]);
+    steps(&mut w, 20);
+    assert!(w.units.cold[s].rack < n);
+    // un autre joueur ne le règle pas
+    order(&mut w, 1, crate::orders::O_L_RACK, &[1, 1, id]);
+    assert!(!w.units.cold[s].rack_hold);
+    // sauvegarde d'avant : la Cité retenait aussi les drones de ses vaisseaux
+    assert!(w.cites[i].drone_hold);
+    let r = crate::save::restore(&crate::save::write(&w, 59, &[])).expect("format 59 relu");
+    assert!(r.units.cold[s].rack_hold);
+}
+
+#[test]
+fn the_shield_of_the_cruiser_absorbs_and_recharges_away_from_the_cite() {
+    let mut w = game();
+    let s = put(&mut w, U_L_PRISME, 0, 70, 0);
+    let lame = put(&mut w, U_L_LAME, 0, 70, 12);
+    steps(&mut w, 1);
+    assert!(!lien::inside(&w, s) && !lien::inside(&w, lame), "loin de la Cité");
+    let max = udef(U_L_PRISME).shield_hp;
+    let hp = w.units.hp[s];
+    w.units.cold[s].shield = max;
+    w.units.cold[lame].shield = 100;
+    crate::combat::damage_unit(&mut w, s, 2000, 1);
+    let left = w.units.cold[s].shield;
+    assert!(left < max && w.units.hp[s] == hp, "le bouclier prend les coups avant la coque");
+    steps(&mut w, 20 * 10);
+    let ten = w.units.cold[s].shield - left;
+    assert!(ten > 0, "son générateur le recharge hors du lien");
+    assert!((max / 8..=max / 5).contains(&ten), "de vide à plein en une minute environ : {ten} en 10 s");
+    assert_eq!(w.units.cold[lame].shield, 100, "les autres vaisseaux attendent le lien");
+    // percé : 15 s sans bouclier, puis le quart de ses points
+    w.units.cold[s].shield = 1;
+    crate::combat::damage_unit(&mut w, s, 200, 1);
+    assert_eq!((w.units.cold[s].shield, w.units.cold[s].shield_down), (0, 300));
+    steps(&mut w, 299);
+    assert_eq!(w.units.cold[s].shield, 0);
+    steps(&mut w, 1);
+    assert!(w.units.cold[s].shield >= max / 4);
+}

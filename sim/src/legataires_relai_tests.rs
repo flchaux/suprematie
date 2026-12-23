@@ -4,7 +4,7 @@
 
 use crate::data::*;
 use crate::fixed::{dist, TILE};
-use crate::legataires::collecte::{transfer_cost, transfer_via, FREE_RANGE};
+use crate::legataires::collecte::{transfer_cost, transfer_via, Via, FREE_RANGE};
 use crate::legataires::relai::RELAI_E;
 use crate::world::*;
 
@@ -111,6 +111,12 @@ fn a_collector_places_a_relay_paid_over_its_site_and_goes_back_to_harvest() {
     let _ = k;
 }
 
+/// Entretien d'une minute (bulle de la Cité, flotte et dalles), payé à part du trait et du relai.
+fn upkeep_minute(w: &World) -> u32 {
+    let c = units_of(w, 0, U_CITE)[0];
+    (60 * crate::legataires::energie::bubble_upkeep(w, c) + (60 * crate::legataires::energie::upkeep_pm(w, 0) / 1000) as i32) as u32
+}
+
 #[test]
 fn a_relay_shortens_the_beam_of_a_far_collector_and_costs_energy() {
     // sans relai : le trait va à la Cité, loin, et coûte de l'énergie par masse transférée
@@ -119,13 +125,14 @@ fn a_relay_shortens_the_beam_of_a_far_collector_and_costs_energy() {
     let c = units_of(&w, 0, U_CITE)[0];
     let d = dist(w.units.x[col], w.units.y[col], w.units.x[c], w.units.y[c]);
     steps(&mut w, 21);
-    let (_, len, via) = transfer_via(&w, col).expect("il transfère");
-    assert_eq!((len, via), (dist(w.units.x[col], w.units.y[col], w.units.x[c], w.units.y[c]), None), "à la Cité");
+    let (len, via) = transfer_via(&w, col).expect("il transfère");
+    assert_eq!((len, via), (dist(w.units.x[col], w.units.y[col], w.units.x[c], w.units.y[c]), Via::Cite), "à la Cité");
     assert!(transfer_cost(d, false) >= 1800, "loin : {} ‰ d'E la masse", transfer_cost(d, false));
     let (m0, e0) = (w.players[0].purse[MASSE as usize], w.players[0].consumed[ENERGIE as usize]);
     steps(&mut w, 20 * 60);
     let direct = w.players[0].purse[MASSE as usize] - m0;
-    let direct_e = w.players[0].consumed[ENERGIE as usize] - e0;
+    // (sans l'entretien de la bulle et des collecteurs, payé chaque seconde)
+    let direct_e = w.players[0].consumed[ENERGIE as usize] - e0 - upkeep_minute(&w);
     // avec un relai fini tout près du collecteur : le trait est court et gratuit, le relai coûte RELAI_E par seconde
     let mut w = game();
     let (col, _) = far_collector(&mut w);
@@ -133,13 +140,13 @@ fn a_relay_shortens_the_beam_of_a_far_collector_and_costs_energy() {
     let b = crate::buildings::place_building(&mut w, 0, B_L_RELAI, x, y, 0).unwrap();
     crate::buildings::complete_building(&mut w, b);
     steps(&mut w, 21);
-    let (_, len, via) = transfer_via(&w, col).expect("il transfère");
-    assert_eq!(via, Some(b), "par le relai");
+    let (len, via) = transfer_via(&w, col).expect("il transfère");
+    assert_eq!(via, Via::Relay(b), "par le relai");
     assert!(len <= FREE_RANGE * TILE && transfer_cost(len, false) == 0, "trait court : {len}");
     let (m0, e0) = (w.players[0].purse[MASSE as usize], w.players[0].consumed[ENERGIE as usize]);
     steps(&mut w, 20 * 60);
     let relayed = w.players[0].purse[MASSE as usize] - m0;
-    let relayed_e = w.players[0].consumed[ENERGIE as usize] - e0;
+    let relayed_e = w.players[0].consumed[ENERGIE as usize] - e0 - upkeep_minute(&w);
     assert!((relayed - direct).abs() <= 2, "même masse : par le relai {relayed}, direct {direct}");
     // direct : la masse arrivée au coût du trait ; par le relai : son énergie de service seulement (RELAI_E par
     // seconde, quel que soit le nombre de collecteurs qu'il sert)
@@ -153,12 +160,12 @@ fn a_relay_shortens_the_beam_of_a_far_collector_and_costs_energy() {
     w.players[0].purse[ENERGIE as usize] = RELAI_E - 1;
     crate::legataires::relai::second(&mut w, k);
     assert!(w.buildings[b].stalled, "éteint");
-    assert_eq!(transfer_via(&w, col).map(|t| t.2), Some(None), "à la Cité");
+    assert_eq!(transfer_via(&w, col).map(|t| t.1), Some(Via::Cite), "à la Cité");
     // l'énergie revient : il se rallume
     w.players[0].purse[ENERGIE as usize] = 500;
     crate::legataires::relai::second(&mut w, k);
     assert!(!w.buildings[b].stalled);
-    assert_eq!(transfer_via(&w, col).map(|t| t.2), Some(Some(b)));
+    assert_eq!(transfer_via(&w, col).map(|t| t.1), Some(Via::Relay(b)));
 }
 
 #[test]

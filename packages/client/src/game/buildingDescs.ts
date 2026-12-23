@@ -2,7 +2,7 @@
 // Une entrée par clé de bâtiment (BUILDINGS dans sim/src/data.rs) ; un test vérifie qu'aucune ne manque.
 export const BUILDING_DESCS: Record<string, string> = {
   extractor: "Extrait la ressource d'un gisement et la livre devant lui ou au bâtiment collé. Sur un geyser, en tire du gaz pour les centrales géothermiques. Sans électricité sur l'hydrocarbure et les geysers.",
-  belt1: "Transporte les objets et livre le bâtiment en bout de ligne. Peut passer en hauteur, sur deux niveaux.",
+  belt1: "Transporte les objets et livre le bâtiment en bout de ligne. Peut passer en hauteur, sur deux niveaux. Bouché depuis 3 s, les drones y prennent les objets à l'arrêt.",
   belt2: "Deux fois plus rapide que le tapis roulant.",
   belt3: "Trois fois plus rapide que le tapis roulant.",
   inserter: "Prend un objet derrière lui et le pose devant, à droite ou à gauche (rotation), si la cible l'accepte. Part réglable.",
@@ -39,8 +39,8 @@ export const BUILDING_DESCS: Record<string, string> = {
   art_barge: "Artefact : Épave d'une barge à voiles déchirées, au bord d'une fosse de sable bordée de dents. Les navettes de recherche des Anciens l'étudient ; il bloque le passage au sol.",
   geothermal: "Brûle le gaz des geysers que lui portent les tuyaux, ou celui du geyser sous elle. Sans combustible ; la puissance ondule avec les geysers.",
   hydro_plant: "Réserve de secours : ne produit que ce que les autres sources de sa zone ne couvrent pas, et ne brûle rien sinon. Grand réservoir ; ravitaille les générateurs collés sans rien leur prendre.",
-  land_factory: "Produit unités terrestres et ingénieurs. Ses drones prennent les composants dans les dépôts proches.",
-  air_factory: "Produit les avions. Ses drones prennent les composants dans les dépôts proches. Sans assez de courant, brûle le carburant de sa réserve.",
+  land_factory: "Produit unités terrestres et ingénieurs. Ses drones prennent les composants dans les dépôts proches et sur les tapis à l'arrêt.",
+  air_factory: "Produit les avions. Ses drones prennent les composants dans les dépôts et sur les tapis à l'arrêt proches. Sans assez de courant, brûle le carburant de sa réserve.",
   naval_factory: "Produit navires et sous-marins. Se pose entièrement sur l'eau.",
   gantry: "Chantier à ciel ouvert où les unités expérimentales sont montées pièce par pièce. Très gourmand en énergie : sans assez de courant, brûle les cellules d'énergie de sa réserve.",
   radar: "Révèle les ennemis dans un large rayon, sauf sous-marins et unités furtives ou brouillées.",
@@ -73,7 +73,7 @@ export const BUILDING_DESCS: Record<string, string> = {
   logistic_relay: "Prolonge la portée de vos dépôts : ses drones ravitaillent chantiers, usines et générateurs proches. Se relie à d'autres relais.",
   rail: "Voie des trains, commune à l'équipe. Les unités passent dessus.",
   station: "Échange des objets par train avec une autre gare de l'équipe reliée par rails. Sans énergie.",
-  cargo_pad: "Échange des objets par drone avec un autre héliport de l'équipe, sans rails. Sans énergie.",
+  cargo_pad: "Échange des objets par drone avec un autre héliport de l'équipe, sans rails. Chaque drone livre une seule ressource par voyage, choisie dans la fiche (ou automatique). Sans énergie.",
   splitter: "Répartit les objets à tour de rôle entre ses sorties, en sautant celles qui sont bloquées.",
   sorter: "Envoie l'objet choisi à gauche, le reste devant. Si la sortie est bloquée, il attend.",
   overflow: "Envoie tout devant ; si l'avant est bloqué, à gauche puis à droite.",
@@ -108,6 +108,8 @@ export const BUILDING_DESCS: Record<string, string> = {
   cite_dock: "Aire de pose de la Cité. Les unités des Anciens en sortent. La fiche de la Cité commande leur fabrication. Les coups qu'elle reçoit vont à la Cité.",
   l_anneaux: "Plateforme posée par un éclaireur au sol : reliée à la Cité, elle échange avec elle les unités au sol, sans électricité.",
   l_relai: "Posé par un collecteur hors de la Cité. Les collecteurs proches lui envoient ce qu'ils tirent, et il le renvoie aussitôt à la Cité, à toute distance. Il coûte 2 énergie par seconde où il relaie.",
+  l_garde: "Tourelle posée par un collecteur hors de la Cité : un canon à plasma et une petite bulle rechargée par l'énergie de la Cité.",
+  l_avant_poste: "Fondé par un vaisseau de colonisation. Il partage le compte de la Cité et en relève le plafond, reçoit la récolte des collecteurs proches, se défend avec ses drones et met les unités proches dans le lien. Il s'améliore : bouclier, hangar à collecteurs, soute à drones, réacteur.",
   l_forge: "Forge des parties d'avant, posée dans le lien de la Cité : elle agrandit le stock de drones et accélère leur fabrication. Les forges se bâtissent maintenant sur les dalles de la Cité.",
   sylvan_root: "Sylve errante enracinée : graine-mère provisoire, avec son terreau, son réseau et sa ponte, sans compter dans la limite des graines-mères. Déracinée, ce qu'elle laisse dépérit en 2 min.",
   // ----- Transhumants -----

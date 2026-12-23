@@ -16,18 +16,36 @@ pub fn paid(n: u16, done: u32, total: u32) -> i32 {
     (n as u64 * done.min(total) as u64 / total as u64) as i32
 }
 
+/// Place libre du compte du joueur `p` pour `it` (sous son plafond).
+pub fn room(w: &World, p: u8, it: u8) -> i32 {
+    (cap(w, p, it) - w.players[p as usize].purse[it as usize]).max(0)
+}
+
+/// Prend `n` de `it` sur le compte du joueur `p` (dépense : relevée dans `consumed`).
+pub fn spend(w: &mut World, p: u8, it: u8, n: i32) {
+    let pl = &mut w.players[p as usize];
+    pl.purse[it as usize] -= n;
+    pl.consumed[it as usize] += n.max(0) as u32;
+}
+
+/// Rend `n` de `it` au compte du joueur `p`, sans plafond (annulation : ce qui est rendu ne compte plus comme dépensé).
+fn give(w: &mut World, p: u8, it: u8, n: i32) {
+    refund(w, p, it, n);
+    let c = &mut w.players[p as usize].consumed[it as usize];
+    *c = c.saturating_sub(n.max(0) as u32);
+}
+
 /// Avance un chantier de prix `cost` de `from` vers `to` (sur `total`), payé sur le compte du joueur `p` : il va aussi
 /// loin que le compte le paie, et prend ce qu'il faut. Renvoie l'avancement atteint (au moins `from`).
 pub fn advance(w: &mut World, p: u8, cost: &[(u8, u16)], from: u32, to: u32, total: u32) -> u32 {
     let total = total.max(1);
     let from = from.min(total);
     let mut to = to.clamp(from, total);
-    let pl = &w.players[p as usize];
     for &(it, n) in cost {
         if n == 0 {
             continue;
         }
-        let have = pl.purse[it as usize].max(0) as u64;
+        let have = w.players[p as usize].purse[it as usize].max(0) as u64;
         let before = paid(n, from, total) as u64;
         // le plus grand avancement q tel que n × q / total (arrondi vers le bas) ≤ before + have
         let q = ((before + have + 1) * total as u64 - 1) / n as u64;
@@ -39,9 +57,7 @@ pub fn advance(w: &mut World, p: u8, cost: &[(u8, u16)], from: u32, to: u32, tot
     for &(it, n) in cost {
         let d = paid(n, to, total) - paid(n, from, total);
         if d > 0 {
-            let pl = &mut w.players[p as usize];
-            pl.purse[it as usize] -= d;
-            pl.consumed[it as usize] += d as u32;
+            spend(w, p, it, d);
         }
     }
     to
@@ -52,9 +68,7 @@ pub fn give_back(w: &mut World, p: u8, cost: &[(u8, u16)], done: u32, total: u32
     for &(it, n) in cost {
         let d = paid(n, done, total);
         if d > 0 {
-            refund(w, p, it, d);
-            let c = &mut w.players[p as usize].consumed[it as usize];
-            *c = c.saturating_sub(d as u32);
+            give(w, p, it, d);
         }
     }
 }

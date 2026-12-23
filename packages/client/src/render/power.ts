@@ -203,8 +203,8 @@ export class PowerCoverage {
     const pos: number[] = [];
     const col: number[] = [];
     const lnet: number[] = [];
-    const cx = (p: number[]) => p[0] + p[2] / 2;
-    const cz = (p: number[]) => p[1] + p[3] / 2;
+    const cx = (p: PowerZones["poles"][number]) => p[0] + p[2] / 2;
+    const cz = (p: PowerZones["poles"][number]) => p[1] + p[3] / 2;
     for (let i = 0; i < z.poles.length; i++) {
       const a = z.poles[i];
       // réseau de racines : les racines se relient par contact et se dessinent jointives (pas de trait)
@@ -217,6 +217,19 @@ export class PowerCoverage {
         const dx = cx(a) - cx(q);
         const dz = cz(a) - cz(q);
         if (dx * dx + dz * dz > r * r) continue;
+        const c = new THREE.Color(this.colorOf.get(a[5]) ?? 0xffffff);
+        pos.push(cx(a), height(cx(a), cz(a)) + 1.6, cz(a), cx(q), height(cx(q), cz(q)) + 1.6, cz(q));
+        col.push(c.r, c.g, c.b, c.r, c.g, c.b);
+        lnet.push(a[5]);
+      }
+    }
+    // liaisons par le câble d'une voie ferrée (hors de portée l'un de l'autre) : même trait, entre les deux poteaux
+    if (z.rails?.length) {
+      const byRef = new Map<number, PowerZones["poles"][number]>();
+      for (const p of z.poles) byRef.set(p[9] >>> 0, p);
+      for (const [ra, rb] of z.rails) {
+        const a = byRef.get(ra >>> 0), q = byRef.get(rb >>> 0);
+        if (!a || !q || !alive(a[5]) || q[5] !== a[5]) continue;
         const c = new THREE.Color(this.colorOf.get(a[5]) ?? 0xffffff);
         pos.push(cx(a), height(cx(a), cz(a)) + 1.6, cz(a), cx(q), height(cx(q), cz(q)) + 1.6, cz(q));
         col.push(c.r, c.g, c.b, c.r, c.g, c.b);

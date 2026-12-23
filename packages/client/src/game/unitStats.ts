@@ -1,7 +1,7 @@
 // Statistiques d'un type d'unité pour la fiche de sélection (ui/UnitStats.svelte), en unités que le joueur comprend :
 // cases, secondes, PV. Les valeurs viennent des tables de la simulation telles que le client les reçoit (dataJson) :
 // vitesse en dixièmes de case par seconde, cadence en ticks (20 par seconde), zone en 1/256 de case.
-import { weaponsAt, unitMatchup, type GameData, type UnitDef } from "@supreme/shared";
+import { weaponsAt, unitMatchup, tierDmg, type GameData, type UnitDef } from "@supreme/shared";
 
 /** Ticks de simulation par seconde. */
 export const TICKS_PER_SEC = 20;
@@ -79,7 +79,8 @@ export function unitStats(d: GameData, kind: number, lvl = 0): UnitStats {
     const prev = byWeapon.get(wi);
     // (arme à lancée : cadence une fois lancée)
     const every = Math.max(1, w.spin ? (w.fast ?? w.cooldown) : w.cooldown) / TICKS_PER_SEC;
-    const perShot = w.dmg * Math.max(1, w.salvo) * Math.max(1, w.sustain);
+    // (dégâts à la puissance du palier de l'unité)
+    const perShot = tierDmg(w.dmg, u.power) * Math.max(1, w.salvo) * Math.max(1, w.sustain);
     if (prev) {
       prev.count++;
       prev.dps += perShot / every;

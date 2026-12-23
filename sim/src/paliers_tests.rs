@@ -106,3 +106,68 @@ fn the_hunter_sub_finds_and_sinks_a_submarine() {
     assert!(hit >= 380, "dégâts du sous-marin chasseur : {hit}");
     assert_eq!(run("submarine"), 0, "un sous-marin ordinaire ne voit pas à 25 cases");
 }
+
+/// Puissance des paliers (23 décembre 2026) : une unité de combat des Industriels a 10 % de points de vie et de dégâts de
+/// plus par palier au-dessus du premier (palier 2 : 110 %, jusqu'au palier 6, les expérimentales : 150 %) ; le palier
+/// 1, les unités sans arme, le commandant, la faune et les autres races ne changent pas.
+#[test]
+fn industrial_units_gain_power_with_their_tier() {
+    // points de vie : ceux d'avant la règle, à la puissance du palier
+    for (key, before, pct) in [
+        ("line_robot", 200, 100),
+        ("light_tank", 550, 100),
+        ("artillery", 300, 110),
+        ("minigun_robot", 650, 110),
+        ("assault_walker", 900, 120),
+        ("frigate", 2000, 120),
+        ("siege_walker", 6000, 130),
+        ("heavy_tank", 4500, 140),
+        ("strat_bomber", 4000, 140),
+        ("spider", 40000, 150),
+        ("star_cruiser", 80000, 150),
+    ] {
+        let d = udef(kind(key));
+        assert_eq!(tier_power_pct(d), pct, "{key}");
+        assert_eq!(d.hp, before * pct / 100, "{key} : points de vie au palier {}", TECHS[d.tech as usize].tier);
+    }
+    // inchangés : sans arme, commandant, faune, autres races
+    for (key, hp) in [("sonde", 150), ("mobile_shield", 400), ("eng3", 700), ("commander", 12000), ("tripod", 6600), ("beast_l", 1500), ("behemoth", 36400)] {
+        let d = udef(kind(key));
+        assert_eq!(tier_power_pct(d), 100, "{key}");
+        assert_eq!(d.hp, hp, "{key}");
+    }
+    // la règle suit le palier de la recherche qui débloque l'unité (tourelle mobile déployable et transport lourd : palier
+    // 3, même si leur fiche dit 4), et couvre toutes les unités de combat des Industriels
+    for (k, d) in UNITS.iter().enumerate() {
+        if d.race != RACE_INDUS || d.commander || d.weapons.is_empty() || d.cost.is_empty() {
+            continue;
+        }
+        let want = match TECHS[d.tech as usize].tier {
+            0 | 1 => 100,
+            2 => 110,
+            3 => 120,
+            4 => 130,
+            5 => 140,
+            _ => 150,
+        };
+        assert_eq!(tier_power_pct(udef(k as u16)), want, "{}", d.key);
+    }
+    // dégâts : chaque tir de l'unité, arrondi à l'entier le plus proche (rayon prolongé compris)
+    let mut w = World::new(&[4242, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100]);
+    w.infinite_grid = true;
+    let target = w.spawn_unit(kind("heavy_tank"), 1, 120 * TILE, 100 * TILE);
+    for (key, pct) in [("line_robot", 100), ("minigun_robot", 110), ("assault_walker", 120), ("flame_tank", 120), ("siege_walker", 130), ("heavy_tank", 140), ("roach", 150)] {
+        let k = kind(key);
+        let me = w.spawn_unit(k, 0, 110 * TILE, 100 * TILE);
+        let wi = udef(k).weapons[0] as usize;
+        let n = w.projectiles.len();
+        crate::combat::fire(&mut w, 0, wi, 110 * TILE, 100 * TILE, target, 100, me);
+        assert!(w.projectiles.len() > n, "{key} : un projectile");
+        let want = (WEAPONS[wi].dmg * pct + 50) / 100;
+        assert_eq!(w.projectiles[n].dmg, want, "{key} : {} dégâts de base, {pct} %", WEAPONS[wi].dmg);
+        // la même arme tirée par un bâtiment (aucune unité) : dégâts de base
+        let n = w.projectiles.len();
+        crate::combat::fire(&mut w, 0, wi, 110 * TILE, 100 * TILE, target, 100, NONE);
+        assert_eq!(w.projectiles[n].dmg, WEAPONS[wi].dmg, "{key} : tir sans unité");
+    }
+}

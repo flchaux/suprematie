@@ -2,9 +2,9 @@
 // sélectionne un clic (un seul, puis le suivant) et un double clic (tous), et où va la caméra.
 import { describe, it, expect, beforeAll } from "vitest";
 import { readFileSync } from "node:fs";
-import { Sim, RACE_INDUS, RACE_SOUCHE, RACE_TRANSH, UF, UNIT_WORDS } from "@supreme/shared";
+import { Sim, RACE_INDUS, RACE_LEGAT, RACE_SOUCHE, RACE_TRANSH, UF, UNIT_WORDS } from "@supreme/shared";
 import type { GameData } from "@supreme/shared";
-import { QUICK_CAM_MS, QUICK_TWICE_MS, factoriesFrom, factoryQuery, factoryRows, keyTwice, quickButtons, quickCamera, quickCounts, quickPick, scanQuick, type QuickLast, type QuickScan } from "../src/game/quickSelect.ts";
+import { QUICK_CAM_MS, QUICK_TWICE_MS, factoriesFrom, factoryQuery, factoryRows, idleBuilders, isQuickWorker, keyTwice, nearPick, quickButtons, quickCamera, quickCounts, quickPick, scanQuick, type NearSeries, type QuickLast, type QuickScan } from "../src/game/quickSelect.ts";
 
 let d: GameData;
 const uk = (key: string) => {
@@ -62,6 +62,8 @@ describe("barre de sélection rapide", () => {
     expect(quickButtons(d, RACE_SOUCHE).map((b) => [b.id, b.sprite])).toEqual([["workers", "sower"], ["commander", "queen"], ["factories", "seed_heart"]]);
     // les Transhumants n'ont pas de bâtisseurs : leurs chariots de convoi
     expect(quickButtons(d, RACE_TRANSH).map((b) => [b.id, b.label, b.sprite])).toEqual([["workers", "Chariots", "t_cart"], ["commander", d.units[uk("ark")].name, "ark"], ["factories", "Ateliers", "t_workshop"]]);
+    // les Anciens : leurs collecteurs
+    expect(quickButtons(d, RACE_LEGAT)[0]).toMatchObject({ id: "workers", label: "Collecteurs", sprite: "l_collector" });
   });
 
   it("lit nos ingénieurs, notre commandant et nos usines terminées (inactive : file vide), pas ceux des autres ni les chantiers ni les unités de combat", () => {
@@ -114,6 +116,79 @@ describe("barre de sélection rapide", () => {
     expect(quickPick("workers", busy, new Set(), null).ids).toEqual([1]);
     // double clic : tous, inactifs ou non, sans centrer la caméra
     expect(quickPick("workers", scan, new Set(first.ids), last, true)).toEqual({ ids: [1, 2, 7], focus: null });
+  });
+
+  it("ouvriers, avec la vue : le plus proche du centre de la vue, puis le suivant par distance à ce centre, sans repasser tant que la vue n'a pas bougé", () => {
+    // identifiants à rebours des distances : l'ancien ordre (identifiant croissant) donnait 1 d'abord
+    const scan = frame(
+      [
+        { id: 1, kind: uk("eng1"), owner: 0, idle: true, x: 90, y: 90 },
+        { id: 2, kind: uk("eng1"), owner: 0, idle: true, x: 40, y: 40 },
+        { id: 3, kind: uk("eng1"), owner: 0, idle: true, x: 12, y: 10 },
+        { id: 4, kind: uk("eng1"), owner: 0, x: 10, y: 10 },
+      ],
+      [],
+    )(0);
+    let view = { x: 10, z: 10 };
+    let last: QuickLast | null = null;
+    let sel = new Set<number>();
+    const seen: number[] = [];
+    for (let k = 0; k < 4; k++) {
+      const p = quickPick("workers", scan, sel, last, false, view);
+      seen.push(p.ids[0]);
+      // la caméra va sur l'élu (clientSelection.ts : là où elle reste, la série continue)
+      view = { x: p.focus!.x, z: p.focus!.y };
+      last = { id: "workers", ids: p.ids, near: { ...p.near!, vx: view.x, vy: view.z } };
+      sel = new Set(p.ids);
+    }
+    // 3 le plus proche de (10, 10) (4 y est mais travaille), puis 2, puis 1 ; tous donnés : on repart du plus proche
+    expect(seen).toEqual([3, 2, 1, 3]);
+    // la vue a bougé (près de 1) : nouvelle série depuis là
+    expect(quickPick("workers", scan, sel, last, false, { x: 85, z: 85 }).ids).toEqual([1]);
+    // aucun inactif : le plus proche de tous
+    const busy = frame([{ id: 1, kind: uk("eng1"), owner: 0, x: 0, y: 0 }, { id: 2, kind: uk("eng1"), owner: 0, x: 50, y: 50 }], [])(0);
+    expect(quickPick("workers", busy, new Set(), null, false, { x: 45, z: 45 }).ids).toEqual([2]);
+  });
+
+  it("constructeur inactif (Tab / I) : ouvriers de toutes les races, le plus proche de la vue, Maj : le précédent de la série", () => {
+    // les ouvriers de chaque race : bâtisseurs (ingénieurs, semeurs), chariots de convoi des Transhumants, collecteurs des Anciens
+    for (const race of [RACE_INDUS, RACE_SOUCHE, RACE_TRANSH, RACE_LEGAT]) {
+      const kinds = d.units.flatMap((u, k) => ((u.race ?? 0) === race && !u.commander && (u.buildPower > 0 || isQuickWorker(u)) ? [k] : []));
+      expect(kinds.length, `race ${race}`).toBeGreaterThan(0);
+      const units = kinds.flatMap((kind, i) => [
+        { id: 100 + i, kind, owner: 0, idle: true },
+        { id: 200 + i, kind, owner: 0, idle: false },
+        { id: 300 + i, kind, owner: 1, idle: true },
+      ]);
+      const buf = new Int32Array(units.length * UNIT_WORDS);
+      units.forEach((u, i) => {
+        buf[i * UNIT_WORDS] = u.id;
+        buf[i * UNIT_WORDS + 1] = u.kind | (u.owner << 8) | ((u.idle ? UF.IDLE : 0) << 16);
+      });
+      expect(idleBuilders(d, buf, 0, units.length, 0).map((t) => t.id), `race ${race}`).toEqual(kinds.map((_, i) => 100 + i));
+    }
+    for (const key of ["eng1", "sower", "t_cart", "l_collector"]) expect(isQuickWorker(d.units[uk(key)]), key).toBe(true);
+    // pas les unités de combat
+    const tank = new Int32Array(UNIT_WORDS);
+    tank[1] = uk("light_tank") | (UF.IDLE << 16);
+    expect(idleBuilders(d, tank, 0, 1, 0)).toEqual([]);
+
+    const ring = [{ id: 1, x: 100, y: 0 }, { id: 2, x: 30, y: 0 }, { id: 3, x: 5, y: 0 }];
+    const step = (prev: NearSeries | null, view: { x: number; z: number }, back = false) => {
+      const r = nearPick(ring, view, prev, back)!;
+      return { id: r.pick.id, s: r.series, view: { x: r.series.vx, z: r.series.vy } };
+    };
+    const a = step(null, { x: 0, z: 0 });
+    const b = step(a.s, a.view);
+    const c = step(b.s, b.view);
+    expect([a.id, b.id, c.id]).toEqual([3, 2, 1]);
+    // Maj : le précédent, puis encore le précédent, puis on reste au premier
+    const p1 = step(c.s, c.view, true);
+    const p2 = step(p1.s, p1.view, true);
+    expect([p1.id, p2.id, step(p2.s, p2.view, true).id]).toEqual([2, 3, 3]);
+    // un ouvrier de la série reprend du travail : il sort de la liste, la série continue sans lui
+    expect(nearPick(ring.filter((t) => t.id !== 3), b.view, b.s)!.pick.id).toBe(1);
+    expect(nearPick([], { x: 0, z: 0 }, null)).toBeNull();
   });
 
   it("Transhumants : les chariots de convoi sont lus comme des ouvriers, pas le chariot bouclier", () => {

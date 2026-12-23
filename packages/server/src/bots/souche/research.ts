@@ -6,6 +6,8 @@ import type { SkirmishAI } from "../ai.ts";
 import type { Terrain } from "./grid.ts";
 import { souchePersona } from "./personas.ts";
 import type { SoucheState } from "./state.ts";
+import { aaPressure, AA_RESPONSE } from "../strategy.ts";
+import { defenseAirRatio, DEF_AIR_RESPONSE } from "../counter.ts";
 
 /** Prérequis satisfaits ? Un prérequis à choix exclusif l'est aussi par l'autre mutation de la paire. */
 export function prereqOk(ai: SkirmishAI, t: number): boolean {
@@ -20,11 +22,11 @@ export function soucheResearchList(ai: SkirmishAI, S?: SoucheState): string[] {
   const urgent: string[] = [];
   // un puits voulu, la mer seule à portée : sans la Désalinisation, son rivage ne donne rien (growth.ts, waterBuilders)
   if (S?.seaOnly) urgent.push("s_desalination");
-  if (ai.level !== "facile") {
-    // aviation ennemie : dards (antiaérien) ; base menacée : épines plus solides (Racines profondes)
-    if (ai.airRatio > 0.5) urgent.push("s_spitters", "s_darts");
-    if (ai.landRatio > 1.5) urgent.push("s_spitters", "s_shells", "s_deep_roots");
-  }
+  // aviation ennemie (à tous les niveaux, `aaPressure`) : dards (antiaérien)
+  // (et aviation en défense chez l'adversaire visé, niveaux normal et difficile : des dards dans l'attaque)
+  if (aaPressure(ai) > AA_RESPONSE || defenseAirRatio(ai) > DEF_AIR_RESPONSE) urgent.push("s_spitters", "s_darts");
+  // base menacée : épines plus solides (Racines profondes)
+  if (ai.level !== "facile" && ai.landRatio > 1.5) urgent.push("s_spitters", "s_shells", "s_deep_roots");
   return [...urgent, ...P.research];
 }
 

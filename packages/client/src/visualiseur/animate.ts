@@ -15,6 +15,8 @@ import { vehPivot, VP } from "../render/vehicleAnim.ts";
 import { anklePeel, bipedPose, newBipedPose, torsoTwist } from "../render/bipedPose.ts";
 import { bipedRig, limbMatrix, ROLE_ARM_D, upperMatrix, type BipedRig } from "../render/bipedRig.ts";
 import { biteMatrix, bitePhase, breathScale, isBreath, parseBite, type Bite } from "../render/creatures.ts";
+import { slabPivotSlot, slabTurnTarget } from "../render/slabTurn.ts";
+import { extPlace } from "../../../../assets/models/legataires.ts";
 
 export type AnimKey = "rest" | "move" | "aim" | "fire" | "deploy" | "work" | "open";
 export interface Anim { key: AnimKey; label: string }
@@ -57,6 +59,9 @@ export interface PivotRole {
   bite: Bite | null;
   /** ventre ou sac qui respire (« souffle… ») */
   breath: boolean;
+  /** tête d'une tourelle de dalle de la Cité des Anciens (« vise_dallen… ») : rotation qui la tourne vers l'avant du
+   * modèle (radians ; la cible du stand de tir est devant), NaN pour une autre pièce */
+  slabTurn: number;
 }
 
 export function pivotRoles(built: BuiltModel): PivotRole[] {
@@ -99,8 +104,15 @@ export function pivotRoles(built: BuiltModel): PivotRole[] {
       biped: rig ? rig.roles[i] : 0,
       bite: parseBite(name),
       breath: isBreath(name),
+      slabTurn: slabForward(name),
     };
   });
+}
+
+/** Rotation qui tourne vers l'avant du modèle la tête du pivot de tourelle de dalle `name` (NaN : pas une tête). */
+function slabForward(name: string): number {
+  const k = slabPivotSlot(name);
+  return k < 0 ? NaN : slabTurnTarget(0, 0, extPlace(k + 1).angle);
 }
 
 /** Pièce de travail qui suit une ouverture (porte d'un dépôt, trappes et missile d'un silo), pas la marche. */
@@ -259,6 +271,8 @@ function bipedState(rig: BipedRig, st: AnimState): void {
 export function pivotMatrix(r: PivotRole, st: AnimState, s: number, turretAt: THREE.Vector3, building: boolean, out: THREE.Matrix4): THREE.Matrix4 {
   const o = r.origin;
   out.makeTranslation(o.x, o.y, o.z);
+  // tête d'une tourelle de dalle de la Cité : vers la cible, devant
+  if (!Number.isNaN(r.slabTurn)) return out.multiply(M.makeRotationY(r.slabTurn + st.torso));
   if (building) {
     if (r.door) return out.multiply(doorMatrix(r.door, st.open, 1));
     if (r.work) {

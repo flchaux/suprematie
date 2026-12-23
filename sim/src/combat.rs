@@ -33,13 +33,26 @@ pub(crate) fn layer_mask(w: &World, s: usize) -> u8 {
 }
 
 /// Tir qui passe au-dessus des boucliers : arme antiaérienne seule, ou cible en vol (un bouclier
-/// protège ce qui est au sol et sur l'eau, pas le ciel).
-fn passes_over_shields(w: &World, t: u32, wd: &WeaponDef) -> bool {
-    wd.mask == M_AIR || w.unit(t).is_some_and(|s| crate::units::layer_of(&w.units, s) == Layer::Air)
+/// protège ce qui est au sol et sur l'eau, pas le ciel). Sauf une cible en vol sous une bulle de son équipe portée
+/// en l'air (Cité en vol, bouclier mobile en vol : la bulle les suit, `airborne_shield`) : cette bulle l'arrête.
+pub(crate) fn passes_over_shields(w: &World, t: u32, wd: &WeaponDef) -> bool {
+    let air = w.unit(t).filter(|&s| crate::units::layer_of(&w.units, s) == Layer::Air);
+    if let Some(s) = air {
+        let team = w.team_of(w.units.owner[s]);
+        let (x, y) = (w.units.x[s], w.units.y[s]);
+        let covered = w.shields.iter().any(|&(sx, sy, r, st, rf)| st == team && airborne_shield(w, rf) && dist2(x, y, sx, sy) <= (r as i64) * (r as i64));
+        return !covered;
+    }
+    wd.mask == M_AIR
+}
+
+/// La bulle émise par `rf` est-elle portée en l'air (son unité vole) ?
+pub fn airborne_shield(w: &World, rf: u32) -> bool {
+    w.unit(rf).is_some_and(|u| crate::units::layer_of(&w.units, u) == Layer::Air)
 }
 
 /// Tir venu du ciel (avion, bombe) : il heurte un bouclier même s'il part d'au-dessus de la bulle.
-fn from_air(w: &World, src: u32, wd: &WeaponDef) -> bool {
+pub(crate) fn from_air(w: &World, src: u32, wd: &WeaponDef) -> bool {
     wd.proj == Proj::Bomb || w.unit(src).is_some_and(|s| crate::units::layer_of(&w.units, s) == Layer::Air)
 }
 
@@ -148,6 +161,18 @@ pub fn cloaked(w: &World, s: usize) -> bool {
     (w.units.kind[s] == U_COMMANDO && w.units.cold[s].reveal == 0) || crate::legataires::camouflaged(w, s) || crate::legataires::pouvoirs::veiled(w, s) || crate::legataires::pouvoirs::slab_veiled(w, s) || crate::essaim::buried(w, s) || crate::ameliorations::hidden(w, s) || crate::mine::armed(w, s) || crate::guerilla::in_smoke(w, s)
 }
 
+/// Bâtiment d'une autre équipe dont la case du centre n'est pas vue par l'équipe `team` (bit 1 de la vision) : son
+/// client n'en montre que le souvenir, en fantôme (même règle que `seen(cx, cz, 1)` côté client).
+#[inline]
+pub fn building_unseen(w: &World, team: u8, b: usize) -> bool {
+    let bb = &w.buildings[b];
+    if w.team_of(bb.owner) == team || omniscient(w, team) {
+        return false;
+    }
+    let (cx, cy) = bb.center();
+    vis_at(w, team as usize, cx, cy) & 1 == 0
+}
+
 /// Bâtiment caché à l'équipe `team` : balise sismique ennemie (enfouie) qu'aucune vraie détection de l'équipe ne
 /// couvre (bit 4 de la vision, comme une mine enfouie).
 #[inline]
@@ -228,6 +253,10 @@ fn unit_target_ok(w: &World, team: u8, wi: usize, t: usize, x: i32, y: i32, rang
     if wi == W_MEDUSA as usize && !crate::essaim::small_prey(w, t) {
         return false;
     }
+    // onde du disrupteur des Anciens : un réplicateur seulement (legataires/disrupteur.rs)
+    if wi == W_L_DISRUPT as usize && !crate::legataires::disrupteur::prey_unit(w.units.kind[t]) {
+        return false;
+    }
     let wd = &WEAPONS[wi];
     let lm = layer_mask(w, t);
     if wd.mask & lm == 0 {
@@ -254,6 +283,10 @@ fn building_target_ok(w: &World, team: u8, wi: usize, b: usize, x: i32, y: i32, 
     // une ruine des Anciens ne se vise pas (indestructible)
     // (le rayon du tripode et les filaments de la méduse céleste ne visent aucun bâtiment)
     if !bb.alive || bb.hp <= 0 || w.team_of(bb.owner) == team || crate::buildings::untouchable(bb.kind) || wi == W_TRIPOD as usize || wi == W_MEDUSA as usize {
+        return false;
+    }
+    // (l'onde du disrupteur des Anciens ne vise qu'une ruche de réplicateurs)
+    if wi == W_L_DISRUPT as usize && !crate::legataires::disrupteur::prey_building(bb.kind) {
         return false;
     }
     // nid qu'une Reine de notre équipe apprivoise : on l'épargne
@@ -374,7 +407,12 @@ pub fn shot_height(w: &World, r: u32) -> i16 {
     if r & GROUND_TARGET != 0 {
         return 0;
     }
-    w.unit(r).map_or(0, |s| if w.units.cold[s].flip { crate::legataires::modes::height(w, s).clamp(0, i16::MAX as i32) as i16 } else { unit_height(w.units.kind[s]) })
+    let Some(s) = w.unit(r) else { return 0 };
+    // bâtiment de dalle des Anciens : à la hauteur de sa Cité (posée, ou en vol)
+    if w.units.kind[s] == U_L_DALLE {
+        return crate::legataires::batiments::host_of(w, s).map_or(0, |h| unit_height(w.units.kind[h]));
+    }
+    if w.units.cold[s].flip { crate::legataires::modes::height(w, s).clamp(0, i16::MAX as i32) as i16 } else { unit_height(w.units.kind[s]) }
 }
 
 /// Altitude d'un type d'unité au-dessus de la surface (1/256 de case), comme le client la dessine : avions et
@@ -425,7 +463,13 @@ fn lead_point(w: &World, t: u32, x: i32, y: i32, tx: i32, ty: i32, per_tick: i32
 pub(crate) fn fire(w: &mut World, owner: u8, wi: usize, x: i32, y: i32, t: u32, dmg_mult: i32, src: u32) {
     let Some((tx, ty)) = target_point(w, t) else { return };
     let wd = &WEAPONS[wi];
-    let dmg = wd.dmg * dmg_mult / 100;
+    // puissance du palier du tireur (unités de combat des Industriels, data::tier_power_pct) : dégâts de l'arme arrondis à
+    // l'entier le plus proche, puis les autres multiplicateurs (vétérance…) comme avant
+    let base = match w.unit(src) {
+        Some(s) => tier_scaled(wd.dmg, tier_power_pct(udef(w.units.kind[s]))),
+        None => wd.dmg,
+    };
+    let dmg = base * dmg_mult / 100;
     // tir direct : un mur ennemi sur la trajectoire prend le coup à la place de la cible
     let (t, tx, ty) = match wall_blocks(w, src, t, wd).then(|| wall_between(w, w.team_of(owner), x, y, tx, ty)).flatten() {
         Some(wb) => {
@@ -434,6 +478,11 @@ pub(crate) fn fire(w: &mut World, owner: u8, wi: usize, x: i32, y: i32, t: u32, 
         }
         None => (t, tx, ty),
     };
+    // onde du disrupteur des Anciens : elle part du tireur et ne touche que les réplicateurs et leurs ruches
+    if wi == W_L_DISRUPT as usize {
+        crate::legataires::disrupteur::pulse(w, owner, x, y, dmg, src);
+        return;
+    }
     if wd.sustain > 0 {
         // rayon prolongé : il dure `sustain` ticks et touche à chaque tick (voir beam_tick)
         w.projectiles.push(Projectile {
@@ -454,12 +503,20 @@ pub(crate) fn fire(w: &mut World, owner: u8, wi: usize, x: i32, y: i32, t: u32, 
             h1: shot_height(w, t),
             gun: 0,
             face: 0,
+            hp: 0,
         });
         w.ev(EV_FIRE, wi as i32, x, y, owner as i32);
         return;
     }
     if wd.proj == Proj::Bite {
-        // morsure : coup direct, sans trait (le rendu montre un éclat à l'impact)
+        // morsure : coup direct, sans trait (le rendu montre un éclat à l'impact) ; la bulle infranchissable d'une Cité
+        // l'arrête (legataires/dome.rs), les autres boucliers non
+        if !w.domes.is_empty() {
+            let team = w.team_of(owner);
+            if !from_air(w, src, wd) && crate::legataires::dome::between(w, team, x, y, tx, ty) && shield_absorb(w, team, x, y, tx, ty, dmg, false, src, wi as u8) {
+                return;
+            }
+        }
         w.shooter = src;
         w.hit_from = (x, y);
         w.hit_weapon = wi as u8;
@@ -532,6 +589,8 @@ pub(crate) fn fire(w: &mut World, owner: u8, wi: usize, x: i32, y: i32, t: u32, 
             h1,
             gun: 0,
             face: 0,
+            // drone des Anciens : ses points de vie (legataires/munitions.rs)
+            hp: if wi == W_DRONE { crate::legataires::munitions::DRONE_HP } else { 0 },
         });
     }
     w.ev(EV_FIRE, wi as i32, x, y, owner as i32);
@@ -613,7 +672,9 @@ fn set_gun_cd(c: &mut UnitCold, i: usize, v: u16) {
 pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
     let kind = w.units.kind[s];
     let def = udef(kind);
-    if def.weapons.is_empty() {
+    // (bâtiment de dalle des Anciens : ses armes sont celles de son bâtiment, tourelle, batterie ou canon à longue portée ;
+    // legataires/batiments.rs)
+    if def.weapons.is_empty() && kind != U_L_DALLE {
         return;
     }
     // Reine qui apprivoise un nid : elle retient son tir
@@ -633,6 +694,11 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
     let boost = kind == U_ARK && w.tick & 1 == 1 && crate::ameliorations::boosted(w, s);
     // posture (postures.rs) : Halte au feu ne tire que sur la cible imposée, Riposter que sur un agresseur récent
     let stance = crate::postures::unit_stance(w, s);
+    // Cité des Anciens et tourelles de ses dalles : améliorations d'armes de la Cité (cadence, dégâts)
+    let cite_gun = crate::legataires::cite_gun(kind);
+    let gun_mods = if cite_gun { crate::legataires::gun_mods(w, s) } else { 0 };
+    let cadence = cite_gun && crate::ameliorations::has_rank(gun_mods, crate::ameliorations::M_CITE_ARMES2);
+    let canons = cite_gun && crate::ameliorations::has_rank(gun_mods, crate::ameliorations::M_CITE_ARMES1);
     // canons de la sorte d'arme en cours : [first, end)
     let mut end = 0;
     let mut sort = 0;
@@ -647,9 +713,9 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
         if upgraded && first == 0 {
             wi = W_CMD_UP as usize;
         }
-        // (Cité des Anciens : ses canons avancent à la cadence que son énergie permet)
-        // (immergée, elle ne tire pas)
-        let slow = crate::legataires::is_cite(kind) && (!crate::legataires::energie::guns_tick(w, s) || crate::legataires::pouvoirs::submerged(w, s));
+        // (Cité des Anciens et tourelles de ses dalles : leurs canons avancent à la cadence que son énergie permet ;
+        // immergée, elle ne tire pas)
+        let slow = cite_gun && crate::legataires::guns_held(w, s);
         let c = &mut w.units.cold[s];
         for k in first..end {
             if slow {
@@ -674,6 +740,11 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
         }
         if calm != 0 && t != NONE && calmed(w, t, calm) {
             t = NONE;
+        }
+        // arrêtée au bord de la bulle d'une Cité ennemie, sans rien d'autre à portée : elle frappe la bulle
+        // (legataires/dome.rs)
+        if t == NONE && !w.domes.is_empty() && matches!(stance, crate::postures::STANCE_FIRE | crate::postures::STANCE_HOLD) {
+            t = crate::legataires::dome::target(w, s, wi);
         }
         w.units.cold[s].wtarget[i] = t;
         // arme à lancée : elle accélère tant qu'elle a une cible, ralentit sans
@@ -706,6 +777,8 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
             continue;
         }
         let wcd = spin_cooldown(&WEAPONS[wi], w.units.cold[s].spin);
+        // (Cité des Anciens : Cadence accélérée, centre et dalles)
+        let wcd = if cadence { (wcd * crate::legataires::CADENCE_PCT / 100).max(1) } else { wcd };
         // tir en cascade : écart minimal entre deux canons de cette arme
         let gap = wcd / (end - first) as u16;
         for k in first..end {
@@ -740,6 +813,10 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
                     mult *= 3;
                 }
             }
+            // Cité des Anciens : Canons renforcés, centre et dalles
+            if canons {
+                mult = mult * crate::legataires::CANONS_PCT / 100;
+            }
             if kind == U_MASTIFF {
                 mult = mult * crate::troupeau::pack_mult(w, s) / 100;
             }
@@ -754,6 +831,11 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
             } else if crate::legataires::is_cite(kind) {
                 // un tir de la Cité lève son voile pendant 10 s
                 w.units.cold[s].reveal = crate::legataires::pouvoirs::VEIL_REVEAL;
+            } else if kind == U_L_DALLE {
+                // (celui d'une tourelle de ses dalles aussi)
+                if let Some(h) = crate::legataires::batiments::host_of(w, s) {
+                    w.units.cold[h].reveal = crate::legataires::pouvoirs::VEIL_REVEAL;
+                }
             } else if crate::ameliorations::has_net(w, s) {
                 w.units.cold[s].reveal = crate::ameliorations::NET_FIRED;
             }
@@ -907,6 +989,25 @@ pub fn collect_shields(w: &mut World) {
             let team = w.team_of(bb.owner);
             let rf = w.building_ref(b);
             w.shields.push((cx, cy, r, team, rf));
+        } else if bb.alive && bb.def().race == RACE_LEGAT && matches!(bb.kind, B_L_GARDE | B_L_AVANT_POSTE) && bb.complete() {
+            // Anciens : tourelle de garde, avant-poste au Bouclier ; ils se rechargent sur leur compte
+            // (legataires/garde.rs, avant_postes.rs), une fois par seconde
+            let (r, max) = crate::legataires::building_shield(w, b);
+            let bb = &mut w.buildings[b];
+            if max == 0 {
+                continue;
+            }
+            if bb.shield_down > 0 {
+                bb.shield_down -= 1;
+                if bb.shield_down == 0 {
+                    bb.shield = max / 4;
+                }
+            } else if bb.shield > 0 {
+                let (cx, cy) = bb.center();
+                let team = w.team_of(w.buildings[b].owner);
+                let rf = w.building_ref(b);
+                w.shields.push((cx, cy, r * TILE, team, rf));
+            }
         } else if bb.alive && bb.mods != 0 && bb.def().class == BClass::Turret && bb.complete() {
             // bastion à bouclier (Transhumants) : il se recharge ici, sans énergie
             let (r, max) = crate::ameliorations::building_shield(bb);
@@ -928,6 +1029,7 @@ pub fn collect_shields(w: &mut World) {
             }
         }
     }
+    crate::legataires::dome::collect(w);
 }
 
 /// Un bouclier ennemi entre la source et l'impact absorbe le coup : impact dans la bulle, tiré du dehors
@@ -1127,8 +1229,13 @@ pub fn damage_building(w: &mut World, b: usize, dmg: i32, attacker: u8) {
         let o = w.buildings[b].owner;
         reflect(w, dmg, o);
     }
+    let tick = w.tick;
     let bb = &mut w.buildings[b];
     bb.hp -= dmg;
+    // coup reçu : pas de réparation avant buildings::REPAIR_LOCK
+    if dmg > 0 {
+        bb.hurt_at = tick.max(1);
+    }
     if bb.hp <= 0 {
         w.dead_buildings.push(b as u32);
         // un bâtiment détruit sur le terreau de la Souche est digéré
@@ -1294,6 +1401,23 @@ pub fn update_projectiles(w: &mut World) {
             i += 1;
             continue;
         }
+        if p.weapon as usize == W_DRONE && p.special == 0 {
+            // drone des Anciens : il inflige ses dégâts, perd autant de points de vie, et repart s'il lui en reste
+            w.shooter = p.src;
+            w.hit_from = (p.x0, p.y0);
+            w.hit_weapon = p.weapon;
+            let on = crate::legataires::munitions::strike(w, &mut p);
+            w.shooter = NONE;
+            w.hit_from = (i32::MIN, 0);
+            w.hit_weapon = 255;
+            if on {
+                w.projectiles[i] = p;
+                i += 1;
+            } else {
+                w.projectiles.swap_remove(i);
+            }
+            continue;
+        }
         w.projectiles.swap_remove(i);
         w.shooter = p.src;
         w.hit_from = (p.x0, p.y0);
@@ -1324,7 +1448,9 @@ fn beam_tick(w: &mut World, p: &mut Projectile) -> bool {
     let wd = &WEAPONS[p.weapon as usize];
     let team = w.team_of(p.owner);
     let reach = ((wd.range + 2) * TILE) as i64;
-    let in_reach = |w: &World, t: u32| target_point(w, t).filter(|&(tx, ty)| dist2(p.x0, p.y0, tx, ty) <= reach * reach);
+    // (rayon tiré sur la bulle d'une Cité, depuis son bord : il porte tant que l'unité la touche ; legataires/dome.rs)
+    let dome = if w.domes.is_empty() { None } else { w.unit(p.src).and_then(|s| crate::legataires::dome::touched(w, s)) };
+    let in_reach = |w: &World, t: u32| target_point(w, t).filter(|&(tx, ty)| dome == Some(t) || dist2(p.x0, p.y0, tx, ty) <= reach * reach);
     let pos = match in_reach(w, p.target) {
         Some(q) => q,
         None => {
@@ -1505,6 +1631,10 @@ pub fn cleanup_dead(w: &mut World) {
             if w.buildings[b].complete() && w.players[owner as usize].alive && !fauna {
                 buildings::add_ghost(w, b);
             }
+            // décombres : son équipe ne rebâtit rien sur son emprise avant un moment (buildings::DEBRIS_TICKS)
+            if w.players[owner as usize].alive && !fauna {
+                buildings::add_debris(w, b);
+            }
             // chantier rendu au joueur à moitié ? non : perdu
             buildings::remove_building(w, b, !fauna);
             if kind == B_CRYSTAL_REACTOR {
@@ -1566,7 +1696,10 @@ fn kill_unit(w: &mut World, s: usize) {
         // (un avion explose en vol : sa hauteur dans les bits 16 et suivants de la taille)
         w.ev(EV_EXPLOSION, x, y, (def.radius * 2) | (unit_height(kind) as i32) << 16, boom(if def.tier == 6 { 2 } else { 0 }, def.hp / 10));
     }
-    // passagers
+    // passagers : ceux de la Cité des Anciens sortent autour d'elle ; ceux d'un autre transport meurent avec lui
+    if crate::legataires::is_cite(kind) {
+        crate::units::unload_all(w, s);
+    }
     let cargo = std::mem::take(&mut w.units.cold[s].cargo);
     for c in cargo {
         if let Some(cs) = w.unit(c) {

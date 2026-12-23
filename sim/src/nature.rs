@@ -270,11 +270,11 @@ fn log2_q8(x: u64) -> u64 {
 }
 
 /// Plafond de la horde d'un nid selon son âge (ticks) : 5 bêtes à la fondation, puis
-/// 5 + 7 × log2(1 + âge / 4 min) : 12 à 4 min, 19 à 12 min, 26 à 28 min, 33 à 1 h, 40 à 2 h.
-/// La croissance ralentit sans cesse : un nid ne devient jamais invincible.
+/// 5 + 6 × log2(1 + âge / 4,5 min) (23 décembre 2026 ; avant : 5 + 7 × log2(1 + âge / 4 min), un sixième de plus vers
+/// 10 à 30 min). La croissance ralentit sans cesse : un nid ne devient jamais invincible.
 pub fn horde_max(age: u32, level: u8) -> usize {
-    let l = log2_q8(256 + age as u64 * 256 / 4800);
-    let m = 5 + 7 * l / 256;
+    let l = log2_q8(256 + age as u64 * 256 / 5400);
+    let m = 5 + 6 * l / 256;
     let m = if level == FAUNA_AGGRESSIVE { m * 13 / 10 } else { m };
     m.min(60) as usize
 }
@@ -291,21 +291,23 @@ pub fn evolution(tick: u32, level: u8) -> u32 {
     ((280 * log2_q8(256 + t * 256 / 12000)) / 256).min(1000) as u32
 }
 
-/// Ticks entre deux naissances dans un nid.
-fn spawn_interval(level: u8) -> u32 {
+/// Ticks entre deux naissances dans un nid : 12 s (paisible : 18 s, agressive : 7,2 s). 23 décembre 2026 ; avant :
+/// 10 s (15 s, 6 s), la horde se refaisait un cinquième plus vite.
+pub fn spawn_interval(level: u8) -> u32 {
     match level {
-        FAUNA_PEACEFUL => 300,
-        FAUNA_AGGRESSIVE => 120,
-        _ => 200,
+        FAUNA_PEACEFUL => 360,
+        FAUNA_AGGRESSIVE => 144,
+        _ => 240,
     }
 }
 
-/// Intervalle entre deux expansions (ticks) : de 7 à 12 min (agressive : de 4 à 7, paisible : de 10 à 15).
+/// Intervalle entre deux expansions (ticks) : de 10,5 à 18 min (agressive : de 6 à 10,5, paisible : de 15 à 22,5).
+/// 23 décembre 2026 ; avant : une fois et demie plus souvent (7 à 12 min, 4 à 7, 10 à 15).
 fn expand_interval(w: &mut World) -> u32 {
     let (lo, hi) = match w.nature.level {
-        FAUNA_PEACEFUL => (12000, 18000),
-        FAUNA_AGGRESSIVE => (4800, 8400),
-        _ => (8400, 14400),
+        FAUNA_PEACEFUL => (18000, 27000),
+        FAUNA_AGGRESSIVE => (7200, 12600),
+        _ => (12600, 21600),
     };
     w.rng.range(lo, hi) as u32
 }
@@ -552,7 +554,9 @@ pub fn replicator_damage(w: &World, replicator: bool, building: bool, dmg: i32) 
     if dmg <= 0 {
         return dmg;
     }
-    let disruptor = w.hit_weapon == W_DISRUPTOR || w.unit(w.shooter).is_some_and(|s| w.units.kind[s] == U_DISRUPTOR);
+    // (l'onde du disrupteur des Anciens suit la même règle, reconnue à son arme seulement : le bouclier mobile qui la
+    // porte garde son canon à plasma, sans effet sur les réplicateurs)
+    let disruptor = w.hit_weapon == W_DISRUPTOR || w.hit_weapon == W_L_DISRUPT || w.unit(w.shooter).is_some_and(|s| w.units.kind[s] == U_DISRUPTOR);
     match (replicator, disruptor) {
         (true, false) if !kinetic(w.hit_weapon) => 0,
         (false, true) => (dmg / if building { DISRUPTOR_VS_BUILDINGS } else { DISRUPTOR_VS_UNITS }).max(1),

@@ -17,6 +17,8 @@ import { sprite } from "../ui/sprites.ts";
 import { entryOrder, type Entry } from "./entries.ts";
 import { animState, animsFor, bodyDrop, bodySurge, pivotMatrix, pivotRoles, strideOf, type AnimKey, type PivotRole } from "./animate.ts";
 import { Stand, type StandGun } from "./stand.ts";
+import { DALLE_Y, extPlace, slotKey } from "../../../../assets/models/legataires.ts";
+import { TILE } from "./shots.ts";
 import { startsOrbit } from "./orbit.ts";
 import { footfalls, stepWeight } from "../render/gait.ts";
 import { sfx } from "../audio/sound.ts";
@@ -151,7 +153,9 @@ function showModel(e: Entry): void {
   setTeamColor(body, 0, color);
   turntable.add(body.mesh);
   const roles = pivotRoles(built);
-  const shown = withVariant(() => false, Math.min(built.variants - 1, variant));
+  // Cité au stand de tir : deux de ses dalles bâties, une tourelle et une batterie, qui tirent depuis leur dalle
+  const standCite = isCite(key) && fireOn.checked;
+  const shown = withVariant(standCite ? (k) => CITE_STAND_KEYS.includes(k) : () => false, Math.min(built.variants - 1, variant));
   const pieces: Piece[] = [];
   built.pivots.forEach((p, i) => {
     const role = roles[i];
@@ -205,7 +209,41 @@ function showModel(e: Entry): void {
   vSel.value = String(Math.min(variant, built.variants - 1));
   stats.dataset.tris = String(built.triangles);
   shooter = u ? data.units.indexOf(u) : -1;
-  setGuns(u ? u.weapons : b && b.weapon >= 0 ? [b.weapon] : [], u?.droneBay);
+  // (arme donnée par une recherche : l'onde du disrupteur du bouclier mobile des Anciens)
+  setGuns(u ? (u.techGun ? [...u.weapons, u.techGun[1]] : u.weapons) : b && b.weapon >= 0 ? [b.weapon] : [], u?.droneBay, u && isCite(u.key) ? citeSlabGuns(s) : []);
+}
+
+/**
+ * Cité au stand de tir : la tourelle de défense de la dalle 1 et la batterie antiaérienne de la dalle 6, les deux
+ * grandes dalles du premier rang tournées vers l'avant (vers la cible), [stade, bâtiment] ; chacune est une arme à part
+ * qui tire depuis sa dalle (sim/src/legataires/batiments.rs).
+ */
+const CITE_STAND: [number, number][] = [
+  [1, 2],
+  [6, 6],
+];
+/** Pièces montrées : les six premières dalles, et ces deux bâtiments. */
+const CITE_STAND_KEYS = ["cite_ext6", ...CITE_STAND.map(([n, k]) => slotKey(n, k))];
+const isCite = (key: string) => key === "cite" || key === "cite_vol";
+/** Nom de chaque bâtiment de dalle armé (sim legataires/batiments.rs : DEFENSE, FLAK). */
+const SLAB_GUN_NAMES: Record<number, string> = { 2: "Tourelle de défense", 6: "Batterie antiaérienne", 10: "Canon à longue portée" };
+/** Hauteur de la bouche d'une tourelle de dalle au-dessus du dessus de la dalle (unités du modèle, comme la passe des
+ * projectiles du jeu). */
+const SLAB_GUN_H = 0.4;
+/** Armes des tourelles de dalle de la Cité au stand (modèle à l'échelle `s`, cases par unité du modèle). */
+function citeSlabGuns(s: number): StandGun[] {
+  const slab = data.citeGuns?.slab ?? [];
+  return CITE_STAND.flatMap(([n, kind]) => {
+    const at = extPlace(n);
+    const a = (at.angle * Math.PI) / 180;
+    const pos: [number, number, number] = [at.dist * Math.sin(a) * s, at.dist * Math.cos(a) * s, Math.round((DALLE_Y + SLAB_GUN_H) * s * 256)];
+    return (slab[kind - 1] ?? []).flatMap((wi): StandGun[] => (data.weapons[wi] ? [{ wi, w: data.weapons[wi], at: pos }] : []));
+  });
+}
+/** Bâtiment de dalle dont l'arme `wi` est une arme (0 : aucun). */
+function slabGunKind(wi: number): number {
+  const slab = data.citeGuns?.slab ?? [];
+  return slab.findIndex((g) => g.includes(wi)) + 1;
 }
 
 // --- stand de tir ---
@@ -215,8 +253,10 @@ const rangeIn = $<HTMLInputElement>("range");
 const rangeOut = $<HTMLElement>("rangeOut");
 const soundOn = $<HTMLInputElement>("sound");
 let guns: number[] = [];
+/** tourelles des dalles de la Cité montrée : armes tirées depuis leur dalle */
+let slabGuns: StandGun[] = [];
 /** drones des Anciens (soute du modèle montré) : l'arme du drone réglée comme legataires/munitions.rs les tire ; null : aucun */
-let drone: { wi: number; w: WeaponDef; carried: number } | null = null;
+let drone: { wi: number; w: WeaponDef; carried: number; hp: number } | null = null;
 /** secondes depuis le dernier tir (recul et coups des pièces) */
 let shotAge = 9;
 function gunName(wi: number): string {
@@ -226,16 +266,26 @@ function gunName(wi: number): string {
 }
 /** type de l'unité montrée (-1 : bâtiment) : le stand fait partir ses tirs des bouches de ses armes */
 let shooter = -1;
-function setGuns(list: number[], bay?: [number, number, number, number] | null): void {
+function setGuns(list: number[], bay?: [number, number, number, number, number] | null, slab: StandGun[] = []): void {
   guns = list;
+  slabGuns = slab;
+  const slabWi = slab.map((g) => (typeof g === "number" ? g : g.wi));
   // les drones ne sont pas dans la liste des armes de l'unité : la simulation les tire à part, à sa portée, par salve
   // et à sa cadence (UnitDef.droneBay)
   const dwi = data.weapons.findIndex((w) => w.drone);
-  drone = bay && dwi >= 0 ? { wi: dwi, w: { ...data.weapons[dwi], salvo: bay[1], range: bay[2], cooldown: bay[3] }, carried: bay[0] } : null;
-  const all = drone ? [...list, drone.wi] : list;
+  drone = bay && dwi >= 0 ? { wi: dwi, w: { ...data.weapons[dwi], salvo: bay[1], range: bay[2], cooldown: bay[3] }, carried: bay[0], hp: bay[4] } : null;
+  const all = [...list, ...slabWi, ...(drone ? [drone.wi] : [])];
   $("fireRow").hidden = !all.length;
   const distinct = [...new Set(all)];
-  const label = (wi: number) => (drone && wi === drone.wi ? `Drones guidés · ${fmtTiles(drone.w.range)}` : gunName(wi));
+  const slabName = (wi: number) => (!list.includes(wi) && slabWi.includes(wi) ? SLAB_GUN_NAMES[slabGunKind(wi)] : undefined);
+  const label = (wi: number) =>
+    drone && wi === drone.wi
+      ? `Drones guidés · ${fmtTiles(drone.w.range)}`
+      : data.weapons[wi]?.onde
+        ? `Disrupteur (onde) · ${fmtTiles(data.weapons[wi].aoe / TILE)}`
+        : slabName(wi)
+          ? `${slabName(wi)} · ${fmtTiles(data.weapons[wi].range)}`
+          : gunName(wi);
   gunSel.innerHTML = (distinct.length > 1 ? `<option value="-1">Toutes les armes</option>` : "") + distinct.map((wi) => `<option value="${wi}">${esc(label(wi))}</option>`).join("");
   gunSel.hidden = !all.length;
   aimGuns(true);
@@ -244,7 +294,8 @@ function setGuns(list: number[], bay?: [number, number, number, number] | null):
 /** Armes du choix courant ; `reset` : distance remise aux trois quarts de la portée. */
 function aimGuns(reset: boolean): void {
   const wi = Number(gunSel.value);
-  const pick: StandGun[] = drone && wi === drone.wi ? [drone] : wi >= 0 ? guns.filter((g) => g === wi) : drone ? [...guns, drone] : guns;
+  const ofSlab = (g: StandGun) => (typeof g === "number" ? g : g.wi) === wi;
+  const pick: StandGun[] = drone && wi === drone.wi ? [drone] : wi >= 0 ? [...guns.filter((g) => g === wi), ...slabGuns.filter(ofSlab)] : [...guns, ...slabGuns, ...(drone ? [drone] : [])];
   stand.setWeapons(pick, shooter);
   const { min, max } = stand.reach();
   rangeIn.min = String(min);
@@ -268,7 +319,10 @@ function frameShot(): void {
   dist = clampDist(Math.max(fitDist, (half / Math.sin((camera.fov * Math.PI) / 360)) * 1.1));
 }
 function setFire(on: boolean): void {
+  const was = fireOn.checked;
   fireOn.checked = on;
+  // (Cité : ses tourelles de dalle se montrent au stand)
+  if (was !== on && current && isCite(current.key)) showModel(current);
   stand.setOn(on);
   $("rangeRow").hidden = !on;
   if (on) {
@@ -362,11 +416,26 @@ function weaponHtml(w: WeaponStats): string {
   return `<div class="weapon num">${parts.join("<br />")}</div>`;
 }
 function buildingWeapon(b: BuildingDef): WeaponStats | null {
-  const w = b.weapon >= 0 ? data.weapons[b.weapon] : undefined;
+  return b.weapon >= 0 ? weaponStatsOf(b.weapon, 1) : null;
+}
+/** Statistiques de `count` armes `wi` de la table. */
+function weaponStatsOf(wi: number, count: number): WeaponStats | null {
+  const w = data.weapons[wi];
   if (!w) return null;
   const every = Math.max(1, w.cooldown) / TICKS_PER_SEC;
   const perShot = w.dmg * Math.max(1, w.salvo) * Math.max(1, w.sustain);
-  return { fam: (w.fam !== undefined && w.fam >= 0 ? data.families?.fam[w.fam] : "") ?? "", count: 1, perShot, salvo: Math.max(1, w.salvo), every, dps: perShot / every, range: w.range, minRange: w.minRange ?? 0, aoe: w.aoe / 256, targets: targetsOf(w.mask) };
+  return { fam: (w.fam !== undefined && w.fam >= 0 ? data.families?.fam[w.fam] : "") ?? "", count, perShot, salvo: Math.max(1, w.salvo), every, dps: (count * perShot) / every, range: w.range, minRange: w.minRange ?? 0, aoe: w.aoe / 256, targets: targetsOf(w.mask) };
+}
+/** Cité des Anciens : armes de ses tourelles de dalle, chacune tirée depuis sa dalle, et les améliorations d'armes. */
+function citeGunsHtml(): string {
+  const cg = data.citeGuns!;
+  let html = `<h3>Tourelles des dalles</h3><p class="desc">Chaque tourelle de défense, batterie antiaérienne et canon à longue portée bâti sur une dalle est une arme à part : il choisit sa cible et tire depuis sa dalle. Détruit, il ne tire plus. Améliorations d'armes de la Cité (centre et dalles) : dégâts +${cg.dmgPct - 100} %, recharge en ${cg.cdPct} % du temps, portée plus longue (pas pour le canon à longue portée).</p>`;
+  for (const [kind, name] of Object.entries(SLAB_GUN_NAMES)) {
+    const ws = cg.slab[Number(kind) - 1] ?? [];
+    const st = ws.length ? weaponStatsOf(ws[0], ws.length) : null;
+    if (st) html += `<div class="sub">${esc(name)}</div>${weaponHtml(st)}`;
+  }
+  return html;
 }
 const techName = (t: number) => (t > 0 && data.techs[t] ? data.techs[t].name : "");
 const raceName = (r: number) => data.races[r]?.name ?? "";
@@ -396,9 +465,10 @@ function showStats(e: Entry): void {
     if (u.hold) html += row("Cale", `${u.hold} objets`);
     const bay = u.droneBay;
     const dw = data.weapons.find((w) => w.drone);
-    if (bay && dw) html += row("Drones guidés", `${u.commander ? `stock de ${bay[0]} au départ` : `${bay[0]} à bord`}, ${bay[1]} par salve toutes les ${fmtSecs(bay[3] / TICKS_PER_SEC)}, ${fmtStat(dw.dmg)} dégâts chacun, ${fmtTiles(bay[2])}`);
+    if (bay && dw) html += row("Drones guidés", `${u.commander ? `stock de ${bay[0]} au départ` : `${bay[0]} à bord`}, ${bay[1] === 1 ? "un" : bay[1]} toutes les ${fmtSecs(bay[3] / TICKS_PER_SEC)}, ${fmtTiles(bay[2])} ; chacun ${fmtStat(bay[4])} PV, ${fmtStat(dw.dmg)} dégâts par contact, perd ce qu'il inflige et repart`);
     html += `</table>`;
     if (st.weapons.length) html += `<h3>Armes</h3>${st.weapons.map(weaponHtml).join("")}`;
+    if (isCite(u.key) && data.citeGuns) html += citeGunsHtml();
     if (st.good.length || st.bad.length) {
       html += `<h3>Forces et faiblesses</h3>`;
       if (st.good.length) html += `<div class="good">Efficace contre : ${esc(st.good.join(", "))}</div>`;

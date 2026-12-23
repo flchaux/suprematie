@@ -12,6 +12,7 @@
 // Repère : +x à droite, +y en haut, +z vers l'avant ; le jeu met chaque modèle à la taille de son unité ou de son emprise.
 import type { Model, Part } from "./types.ts";
 import { LEGAT_ANNEAUX_MODELS, LEGAT_COMBAT_MODELS } from "./legataires_unites.ts";
+import { LEGAT_OUTPOST_BUILDING_MODELS, LEGAT_OUTPOST_UNIT_MODELS } from "./legataires_avant_postes.ts";
 
 /** Pièce posée sur +z, répétée en tournant autour de l'axe du modèle (six branches : une par côté du cœur). */
 const autour = (p: Part, count = 6, start = 30): Part => ({ ...p, repeat: { count, turn: 360 / count, start } });
@@ -50,7 +51,7 @@ function facade(r: number, y: number, h: number, z: number, count: number, etage
 const COEUR_R = 1;
 const COEUR_Y = 0.42;
 /** Branches : longueur entre le bord du cœur et celui de la dalle du bout, largeur, hauteur du tablier. */
-const BRANCHE_L = 0.85;
+const BRANCHE_L = 0.6;
 const BRANCHE_W = 0.26;
 const BRANCHE_Y = 0.36;
 /** Dalles du bout des branches : rayon, hauteur du dessus, distance de leur centre au centre de la Cité. */
@@ -78,6 +79,11 @@ function tourVitree(z: number, y: number): Part[] {
     { shape: "cylinder", sides: 16, radius: 0.132, height: 0.3, pos: [0, y + 0.26, z], color: "vitre" },
     { shape: "cylinder", sides: 16, radius: 0.108, height: 0.24, pos: [0, y + 0.73, z], color: "vitre" },
     { shape: "torus", sides: 16, radius: 0.16, tube: 0.01, pos: [0, y + 0.505, z], color: "glow" },
+    // tête de la tourelle : couronne qui tourne autour de la tour, deux canons vers sa cible (pivot « tete »)
+    { shape: "cylinder", sides: 16, radius: 0.185, height: 0.07, pos: [0, y + 0.62, z], bevel: 0.01, color: "steel", pivot: "tete" },
+    { shape: "box", size: [0.15, 0.08, 0.12], pos: [0, y + 0.62, z + 0.2], bevel: 0.012, color: "light", pivot: "tete" },
+    ...[-1, 1].map((sx): Part => ({ shape: "cylinder", sides: 8, radius: 0.018, height: 0.3, pos: [sx * 0.04, y + 0.63, z + 0.4], rot: [90, 0, 0], color: "steel", pivot: "tete" })),
+    ...[-1, 1].map((sx): Part => ({ shape: "sphere", radius: 0.022, pos: [sx * 0.04, y + 0.63, z + 0.55], color: "glow", fine: true, pivot: "tete" })),
     ...facade(0.132, y + 0.26, 0.3, z, 8, 0.1),
     ...facade(0.108, y + 0.73, 0.24, z, 6, 0.12),
     { shape: "cylinder", sides: 6, radius: 0.007, height: 0.2, pos: [0, y + 1.26, z], color: "steel", fine: true },
@@ -129,7 +135,7 @@ const AIGUILLES: [number, number, number][] = [30, 150, 270].map((a) => [AIGUILL
  * s'il est bâti sur cette dalle (pivot « si:dallek_h », « _d » ou « _s », voir `slotKey` et le tampon de rendu,
  * CITE_VIEW_FLAG de packages/shared/src/render.ts).
  */
-const EXT_L = 0.55;
+const EXT_L = 0.35;
 const EXT_R = 0.5;
 const STAGES = 36;
 /** Angle (degrés autour de l'axe) des grandes branches, dans l'ordre des stades d'un cercle. */
@@ -175,10 +181,11 @@ export function extPlace(n: number): ExtPlace {
 
 /**
  * Bâtiments d'une dalle, dans l'ordre de la simulation (1 hangars, 2 défense, 3 savoir, 4 réacteur, 5 silo de masse,
- * 6 antiaérien, 7 forge à drones, 8 anneaux, 9 dock amiral) : lettre de leur clé (CITE_SLOT_LETTERS du code partagé).
+ * 6 antiaérien, 7 forge à drones, 8 anneaux, 9 dock amiral, 10 canon à longue portée) : lettre de leur clé
+ * (CITE_SLOT_LETTERS du code partagé).
  */
-const SLOT_LETTERS = "hdsrmafnq";
-/** Clé de condition du bâtiment `kind` (1 à 9) sur la dalle du stade `n` : « dalle7_d ». */
+const SLOT_LETTERS = "hdsrmafnqc";
+/** Clé de condition du bâtiment `kind` (1 à 10) sur la dalle du stade `n` : « dalle7_d ». */
 export const slotKey = (n: number, kind: number): string => `dalle${n}_${SLOT_LETTERS[kind - 1]}`;
 
 /**
@@ -249,18 +256,22 @@ function quartierHangars(z: number, y: number): Part[] {
   return out;
 }
 
-/** Tourelle de défense d'une dalle d'extension : fût vitré, tête tournante, deux canons fins. */
+/** Tourelle de défense d'une dalle d'extension : fût vitré, tête tournante (pivot « tete », tournée vers la cible de
+ * la tourelle), deux canons fins. */
 function quartierDefense(z: number, y: number): Part[] {
   return [
-    { shape: "lathe", sides: 12, pos: [0, y, z], color: "light", profile: [[0, 0], [0.2, 0], [0.19, 0.04], [0.12, 0.08], [0.11, 0.3], [0.15, 0.34], [0.15, 0.4], [0.1, 0.46], [0, 0.47]] },
+    { shape: "lathe", sides: 12, pos: [0, y, z], color: "light", profile: [[0, 0], [0.2, 0], [0.19, 0.04], [0.12, 0.08], [0.11, 0.3], [0.15, 0.34], [0.15, 0.36], [0, 0.36]] },
     { shape: "cylinder", sides: 12, radius: 0.113, height: 0.16, pos: [0, y + 0.18, z], color: "vitre" },
     ...facade(0.113, y + 0.18, 0.16, z, 6, 0.08),
     { shape: "torus", sides: 12, radius: 0.15, tube: 0.008, pos: [0, y + 0.37, z], color: "glow" },
-    { shape: "cylinder", sides: 8, radius: 0.016, height: 0.34, pos: [0.04, y + 0.4, z + 0.2], rot: [90, 0, 0], color: "steel" },
-    { shape: "cylinder", sides: 8, radius: 0.016, height: 0.34, pos: [-0.04, y + 0.4, z + 0.2], rot: [90, 0, 0], color: "steel" },
-    { shape: "sphere", radius: 0.02, pos: [0.04, y + 0.4, z + 0.37], color: "glow", fine: true },
-    { shape: "sphere", radius: 0.02, pos: [-0.04, y + 0.4, z + 0.37], color: "glow", fine: true },
     ...cercle({ shape: "box", size: [0.08, 0.05, 0.03], color: "steel", fine: true }, 3, 0.36, y + 0.025, z, 60),
+    // tête : coupole à pans sur l'axe du fût, bloc des canons vers l'avant
+    { shape: "lathe", sides: 12, pos: [0, y + 0.36, z], color: "light", pivot: "tete", profile: [[0.15, 0], [0.15, 0.04], [0.1, 0.1], [0, 0.11]] },
+    { shape: "box", size: [0.13, 0.06, 0.08], pos: [0, y + 0.4, z + 0.1], bevel: 0.01, color: "steel", pivot: "tete" },
+    { shape: "cylinder", sides: 8, radius: 0.016, height: 0.34, pos: [0.04, y + 0.4, z + 0.2], rot: [90, 0, 0], color: "steel", pivot: "tete" },
+    { shape: "cylinder", sides: 8, radius: 0.016, height: 0.34, pos: [-0.04, y + 0.4, z + 0.2], rot: [90, 0, 0], color: "steel", pivot: "tete" },
+    { shape: "sphere", radius: 0.02, pos: [0.04, y + 0.4, z + 0.37], color: "glow", fine: true, pivot: "tete" },
+    { shape: "sphere", radius: 0.02, pos: [-0.04, y + 0.4, z + 0.37], color: "glow", fine: true, pivot: "tete" },
   ];
 }
 
@@ -313,22 +324,24 @@ function quartierSilo(z: number, y: number): Part[] {
   return out;
 }
 
-/** Batterie antiaérienne d'une dalle : socle à pans, deux tourelles rondes, chacune à quatre tubes fins pointés vers le ciel. */
+/** Batterie antiaérienne d'une dalle : socle à pans, deux tourelles rondes, chacune à quatre tubes fins pointés vers le
+ * ciel ; chaque tourelle tourne vers la cible de la batterie (pivots « tete_g » et « tete_d »). */
 function quartierAntiaerien(z: number, y: number): Part[] {
   const out: Part[] = [
     { shape: "cylinder", sides: 6, radius: 0.28, radiusTop: 0.24, height: 0.06, pos: [0, y + 0.03, z], bevel: 0.01, color: "light" },
     { shape: "torus", sides: 6, radius: 0.24, tube: 0.006, pos: [0, y + 0.062, z], color: "glow", fine: true },
   ];
   for (const x of [-0.12, 0.12]) {
+    const pivot = x < 0 ? "tete_g" : "tete_d";
     out.push(
-      { shape: "cylinder", sides: 10, radius: 0.07, height: 0.08, pos: [x, y + 0.1, z], color: "steel" },
-      { shape: "sphere", radius: 0.075, detail: 1, pos: [x, y + 0.16, z], scale: [1, 0.8, 1], color: "light" },
-      { shape: "box", size: [0.09, 0.02, 0.004], pos: [x, y + 0.17, z + 0.073], color: "vitre", fine: true },
+      { shape: "cylinder", sides: 10, radius: 0.07, height: 0.08, pos: [x, y + 0.1, z], color: "steel", pivot },
+      { shape: "sphere", radius: 0.075, detail: 1, pos: [x, y + 0.16, z], scale: [1, 0.8, 1], color: "light", pivot },
+      { shape: "box", size: [0.09, 0.02, 0.004], pos: [x, y + 0.17, z + 0.073], color: "vitre", fine: true, pivot },
     );
     for (const [dx, dy] of [[-0.022, 0], [0.022, 0], [-0.022, 0.03], [0.022, 0.03]]) {
-      out.push({ shape: "cylinder", sides: 6, radius: 0.008, height: 0.22, pos: [x + dx, y + 0.24 + dy, z + 0.1], rot: [40, 0, 0], color: "steel", fine: true });
+      out.push({ shape: "cylinder", sides: 6, radius: 0.008, height: 0.22, pos: [x + dx, y + 0.24 + dy, z + 0.1], rot: [40, 0, 0], color: "steel", fine: true, pivot });
     }
-    out.push({ shape: "sphere", radius: 0.014, pos: [x, y + 0.33, z + 0.17], color: "glow", fine: true });
+    out.push({ shape: "sphere", radius: 0.014, pos: [x, y + 0.33, z + 0.17], color: "glow", fine: true, pivot });
   }
   return out;
 }
@@ -382,6 +395,29 @@ function quartierDock(z: number, y: number): Part[] {
 }
 
 /**
+ * Canon à longue portée d'une dalle : socle à pans, tourelle basse à coque blanche, long tube à trois manchons et
+ * bouche lumineuse, pointé vers l'avant de la dalle et un peu relevé.
+ */
+function quartierCanon(z: number, y: number): Part[] {
+  // tourelle et tube (pivot « tete ») : tournés vers la cible du canon (legataires.ts, slotPivot) ; le socle reste fixe
+  const t = 14; // élévation du tube (degrés)
+  const r = (t * Math.PI) / 180;
+  const at = (d: number): [number, number, number] => [0, y + 0.16 + d * Math.sin(r), z + 0.04 + d * Math.cos(r)];
+  return [
+    { shape: "cylinder", sides: 6, radius: 0.28, radiusTop: 0.25, height: 0.05, pos: [0, y + 0.025, z], rot: [0, 30, 0], bevel: 0.01, color: "steel" },
+    { shape: "torus", sides: 6, radius: 0.25, tube: 0.006, pos: [0, y + 0.052, z], rot: [0, 30, 0], color: "glow", fine: true },
+    { shape: "cylinder", sides: 16, radius: 0.15, radiusTop: 0.13, height: 0.06, pos: [0, y + 0.08, z], color: "light", pivot: "tete" },
+    { shape: "sphere", radius: 0.14, detail: 1, pos: [0, y + 0.13, z - 0.02], scale: [1, 0.55, 1.2], color: "light", pivot: "tete" },
+    { shape: "box", size: [0.16, 0.012, 0.004], pos: [0, y + 0.16, z + 0.12], color: "vitre", fine: true, pivot: "tete" },
+    { shape: "box", size: [0.2, 0.014, 0.012], pos: [0, y + 0.11, z - 0.02], color: "faction", fine: true, pivot: "tete" },
+    { shape: "cylinder", sides: 10, radius: 0.028, radiusTop: 0.022, height: 0.5, pos: at(0.25), rot: [90 - t, 0, 0], color: "light", pivot: "tete" },
+    ...[0.08, 0.2, 0.34].map((d): Part => ({ shape: "cylinder", sides: 10, radius: 0.036, height: 0.03, pos: at(d), rot: [90 - t, 0, 0], color: "steel", pivot: "tete" })),
+    { shape: "torus", sides: 12, radius: 0.026, tube: 0.006, pos: at(0.5), rot: [90 - t, 0, 0], color: "glow", fine: true, pivot: "tete" },
+    { shape: "sphere", radius: 0.016, pos: at(0.5), color: "glow", fine: true, pivot: "tete" },
+  ];
+}
+
+/**
  * Passerelle de `from` à `to` (distances au centre) : tablier, quille, liseré, filets lumineux, garde-corps vitrés,
  * appui au sol. Une longue passerelle (plus d'une unité) porte deux pavillons.
  */
@@ -407,22 +443,33 @@ function passerelle(from: number, to: number, w: number): Part[] {
  * Passerelle et dalle vide du stade `n` (1 à 36), à sa place (`extPlace`), puis chacun des neuf bâtiments qu'elle
  * peut porter, montré seulement s'il y est bâti.
  */
-/** Pièces possibles de la dalle du stade `n`, par bâtiment (1 à 9, rangés de 0) : la grande dalle du premier rang
+/** Pièces possibles de la dalle du stade `n`, par bâtiment (1 à 10, rangés de 0) : la grande dalle du premier rang
  * porte une tour vitrée ou un hall à coupole, les autres un bâtiment plus petit. */
 function slotMakers(n: number): ((z: number, y: number) => Part[])[] {
   const at = extPlace(n);
   const big = !at.inter && at.rank === 1;
-  return [quartierHangars, ...(big ? [tourVitree, hall] : [quartierDefense, quartierSavoir]), quartierReacteur, quartierSilo, quartierAntiaerien, quartierForge, quartierAnneaux, quartierDock];
+  return [quartierHangars, ...(big ? [tourVitree, hall] : [quartierDefense, quartierSavoir]), quartierReacteur, quartierSilo, quartierAntiaerien, quartierForge, quartierAnneaux, quartierDock, quartierCanon];
 }
 
 /**
- * Bâtiment `kind` (1 à 9) de la dalle du stade `n`, seul, posé à l'origine sur le plan y = 0 (pas sur la dalle) et
+ * Bâtiment `kind` (1 à 10) de la dalle du stade `n`, seul, posé à l'origine sur le plan y = 0 (pas sur la dalle) et
  * tourné comme dans la Cité moins l'angle de sa branche : le chantier d'une dalle le monte pièce par pièce comme les
  * autres bâtiments (render/entities/sites.ts, `drawModel`).
  */
 export function slotBuildingModel(n: number, kind: number): Model {
   const make = slotMakers(n)[kind - 1];
-  return { skin: "legat", parts: make ? make(0, 0) : [] };
+  // (chantier : pièces fixes, la tête ne tourne pas)
+  return { skin: "legat", parts: make ? make(0, 0).map((p): Part => ({ ...p, pivot: undefined })) : [] };
+}
+
+/**
+ * Pivot d'une pièce du bâtiment `kind` de la dalle du stade `n` : montrée seulement s'il y est bâti ; la tête d'une
+ * tourelle ou d'une batterie (pièce marquée « tete… » par son modèle) tourne vers la cible du bâtiment, pivot
+ * « si:dallen_x#vise_dallen… » (render/entities/units.ts, `slabTurn`), les autres pièces sont fixes.
+ */
+function slotPivot(n: number, kind: number, p: Part): string {
+  const cond = `si:${slotKey(n, kind)}`;
+  return p.pivot?.startsWith("tete") ? `${cond}#vise_dalle${n}${p.pivot.slice(4)}` : `${cond}#fixe_bat${n}${SLOT_LETTERS[kind - 1]}`;
 }
 
 function extension(n: number): Part[] {
@@ -440,14 +487,14 @@ function extension(n: number): Part[] {
     { shape: "cylinder", sides: 6, radius: 0.045, radiusTop: 0.03, height: DALLE_Y - 0.24, pos: [0, (DALLE_Y - 0.24) / 2, z], color: "steel" },
     { shape: "sphere", radius: 0.016, pos: [0, DALLE_Y + 0.02, z + r * 0.9], color: "amber", fine: true },
   ];
-  const buildings = kinds.flatMap((make, k) => make(z, DALLE_Y).map((p): Part => ({ ...p, pivot: `si:${slotKey(n, k + 1)}#fixe_bat${n}${SLOT_LETTERS[k]}` })));
+  const buildings = kinds.flatMap((make, k) => make(z, DALLE_Y).map((p): Part => ({ ...p, pivot: slotPivot(n, k + 1, p) })));
   return [...parts.map((p) => ({ ...p, pivot })), ...buildings].map((p) => autour(p, 1, at.angle));
 }
 
 const cite: Model = {
   skin: "legat",
   // canon contre le sol : au sommet de trois aiguilles ; flak : au milieu de la flèche
-  muzzles: { "0": AIGUILLES, "1": [[0, COEUR_Y + 1.2, 0.18]] },
+  muzzles: { "0": AIGUILLES, "1": [[0, COEUR_Y + 1.2, 0.18]], cite_armes3: AIGUILLES },
   parts: [
     // ---- cœur
     ...dalle(0, COEUR_Y, COEUR_R),
@@ -497,15 +544,15 @@ const cite: Model = {
       { shape: "cylinder", sides: 8, radius: 0.014, radiusTop: 0.008, height: 0.36, pos: [0, COEUR_Y + 0.2, 0.9], color: "light" },
       { shape: "sphere", radius: 0.035, detail: 1, pos: [0, COEUR_Y + 0.4, 0.9], color: "glow" },
       { shape: "torus", sides: 12, radius: 0.05, tube: 0.006, pos: [0, COEUR_Y + 0.3, 0.9], color: "glow" },
-    ].map((p): Part => autour({ ...(p as Part), pivot: "si:cite_bulle1+cite_bulle2#fixe_emetteurs" }, 6, 0)),
+    ].map((p): Part => autour({ ...(p as Part), pivot: "si:cite_bulle1+cite_bulle2+cite_bulle3#fixe_emetteurs" }, 6, 0)),
     // Défense II : anneaux émetteurs autour de la flèche, tenus par des rayons
     ...[
       { shape: "torus", sides: 32, radius: 0.36, tube: 0.012, pos: [0, COEUR_Y + 1.0, 0], color: "glow" },
       { shape: "torus", sides: 32, radius: 0.28, tube: 0.01, pos: [0, COEUR_Y + 1.6, 0], color: "glow" },
       { shape: "torus", sides: 32, radius: 0.36, tube: 0.02, tubeSides: 6, pos: [0, COEUR_Y + 0.97, 0], color: "light" },
-    ].map((p): Part => ({ ...(p as Part), pivot: "si:cite_bulle2#fixe_anneaux" })),
-    autour({ shape: "box", size: [0.012, 0.012, 0.2], pos: [0, COEUR_Y + 0.97, 0.26], color: "steel", pivot: "si:cite_bulle2#fixe_anneaux" }, 6, 0),
-    autour({ shape: "box", size: [0.01, 0.01, 0.16], pos: [0, COEUR_Y + 1.6, 0.2], color: "steel", pivot: "si:cite_bulle2#fixe_anneaux" }, 6, 30),
+    ].map((p): Part => ({ ...(p as Part), pivot: "si:cite_bulle2+cite_bulle3#fixe_anneaux" })),
+    autour({ shape: "box", size: [0.012, 0.012, 0.2], pos: [0, COEUR_Y + 0.97, 0.26], color: "steel", pivot: "si:cite_bulle2+cite_bulle3#fixe_anneaux" }, 6, 0),
+    autour({ shape: "box", size: [0.01, 0.01, 0.16], pos: [0, COEUR_Y + 1.6, 0.2], color: "steel", pivot: "si:cite_bulle2+cite_bulle3#fixe_anneaux" }, 6, 30),
     // Capteurs I et II : une antenne parabolique au sommet de trois aiguilles
     ...[
       { shape: "cylinder", sides: 6, radius: 0.01, height: 0.12, pos: [0, COEUR_Y + 0.8, AIGUILLE_R], color: "steel" },
@@ -521,18 +568,52 @@ const cite: Model = {
     autour({ shape: "cylinder", sides: 6, radius: 0.006, height: 0.3, pos: [0, COEUR_Y + 0.88, AIGUILLE_R], color: "steel", pivot: "si:cite_capteurs2#fixe_observatoire" }, 3, 30),
     autour({ shape: "box", size: [0.1, 0.004, 0.004], pos: [0, COEUR_Y + 0.98, AIGUILLE_R], color: "steel", pivot: "si:cite_capteurs2#fixe_observatoire" }, 3, 30),
     // Structure I et II : plaques de blindage sur les six côtés du cœur, de part et d'autre des passerelles
-    autour({ shape: "box", size: [0.26, 0.1, 0.03], pos: [0.29, COEUR_Y - 0.06, COEUR_R * COS30 + 0.015], bevel: 0.008, color: "steel", pivot: "si:cite_coque1+cite_coque2#fixe_blindage" }, 6, 30),
-    autour({ shape: "box", size: [0.22, 0.012, 0.035], pos: [0.29, COEUR_Y - 0.02, COEUR_R * COS30 + 0.02], color: "faction", pivot: "si:cite_coque1+cite_coque2#fixe_blindage" }, 6, 30),
-    autour({ shape: "box", size: [0.26, 0.1, 0.03], pos: [-0.29, COEUR_Y - 0.06, COEUR_R * COS30 + 0.015], bevel: 0.008, color: "steel", pivot: "si:cite_coque1+cite_coque2#fixe_blindage" }, 6, 30),
-    autour({ shape: "box", size: [0.22, 0.012, 0.035], pos: [-0.29, COEUR_Y - 0.02, COEUR_R * COS30 + 0.02], color: "faction", pivot: "si:cite_coque1+cite_coque2#fixe_blindage" }, 6, 30),
-    autour({ shape: "box", size: [0.5, 0.07, 0.03], pos: [0, COEUR_Y - 0.2, COEUR_R * COS30 - 0.14], rot: [-25, 0, 0], bevel: 0.006, color: "steel", pivot: "si:cite_coque1+cite_coque2#fixe_blindage" }, 6, 30),
+    autour({ shape: "box", size: [0.26, 0.1, 0.03], pos: [0.29, COEUR_Y - 0.06, COEUR_R * COS30 + 0.015], bevel: 0.008, color: "steel", pivot: "si:cite_coque1+cite_coque2+cite_coque3#fixe_blindage" }, 6, 30),
+    autour({ shape: "box", size: [0.22, 0.012, 0.035], pos: [0.29, COEUR_Y - 0.02, COEUR_R * COS30 + 0.02], color: "faction", pivot: "si:cite_coque1+cite_coque2+cite_coque3#fixe_blindage" }, 6, 30),
+    autour({ shape: "box", size: [0.26, 0.1, 0.03], pos: [-0.29, COEUR_Y - 0.06, COEUR_R * COS30 + 0.015], bevel: 0.008, color: "steel", pivot: "si:cite_coque1+cite_coque2+cite_coque3#fixe_blindage" }, 6, 30),
+    autour({ shape: "box", size: [0.22, 0.012, 0.035], pos: [-0.29, COEUR_Y - 0.02, COEUR_R * COS30 + 0.02], color: "faction", pivot: "si:cite_coque1+cite_coque2+cite_coque3#fixe_blindage" }, 6, 30),
+    autour({ shape: "box", size: [0.5, 0.07, 0.03], pos: [0, COEUR_Y - 0.2, COEUR_R * COS30 - 0.14], rot: [-25, 0, 0], bevel: 0.006, color: "steel", pivot: "si:cite_coque1+cite_coque2+cite_coque3#fixe_blindage" }, 6, 30),
     // Structure II : cristaux réparateurs sur la terrasse du cœur, entre les aiguilles
     ...[
       { shape: "cone", sides: 5, radius: 0.035, height: 0.18, pos: [0.1, COEUR_Y + 0.09, 0.48], rot: [0, 0, -12], color: "glow" },
       { shape: "cone", sides: 5, radius: 0.025, height: 0.12, pos: [0.15, COEUR_Y + 0.06, 0.53], rot: [10, 0, -25], color: "glow" },
       { shape: "cone", sides: 5, radius: 0.03, height: 0.15, pos: [-0.1, COEUR_Y + 0.075, 0.48], rot: [0, 0, 14], color: "glow" },
       { shape: "cylinder", sides: 6, radius: 0.09, height: 0.02, pos: [0, COEUR_Y + 0.01, 0.5], color: "steel" },
-    ].map((p): Part => autour({ ...(p as Part), pivot: "si:cite_coque2#fixe_cristaux" }, 6, 0)),
+    ].map((p): Part => autour({ ...(p as Part), pivot: "si:cite_coque2+cite_coque3#fixe_cristaux" }, 6, 0)),
+    // ---- améliorations débloquées par la recherche (22 décembre 2026)
+    // Défense III : deux accumulateurs au pied de chaque émetteur
+    ...[-0.075, 0.075].flatMap((x): Part[] => [
+      { shape: "cylinder", sides: 8, radius: 0.026, height: 0.1, pos: [x, COEUR_Y + 0.05, 0.88], color: "steel", pivot: "si:cite_bulle3#fixe_accus" },
+      { shape: "cylinder", sides: 8, radius: 0.028, height: 0.035, pos: [x, COEUR_Y + 0.065, 0.88], color: "glow", pivot: "si:cite_bulle3#fixe_accus" },
+    ]).map((p) => autour(p, 6, 0)),
+    // Structure III : un parapet blindé au-dessus des plaques, de part et d'autre des passerelles
+    ...[-0.29, 0.29].flatMap((x): Part[] => [
+      { shape: "box", size: [0.24, 0.07, 0.03], pos: [x, COEUR_Y + 0.03, COEUR_R * COS30 + 0.005], bevel: 0.008, color: "steel", pivot: "si:cite_coque3#fixe_parapet" },
+      { shape: "box", size: [0.2, 0.012, 0.034], pos: [x, COEUR_Y + 0.055, COEUR_R * COS30 + 0.005], color: "faction", pivot: "si:cite_coque3#fixe_parapet" },
+    ]).map((p) => autour(p, 6, 30)),
+    // Armes I à III : frettes sur les six aiguilles
+    ...[0.42, 0.5].map((y): Part => autour({ shape: "cylinder", sides: 12, radius: 0.062, height: 0.03, pos: [0, COEUR_Y + y, AIGUILLE_R], color: "steel", pivot: "si:cite_armes1+cite_armes2+cite_armes3#fixe_frettes" }, 6, 30)),
+    // Armes II et III : deux condensateurs au pied de chaque aiguille
+    ...[-0.1, 0.1].flatMap((x): Part[] => [
+      { shape: "cylinder", sides: 8, radius: 0.026, height: 0.14, pos: [x, COEUR_Y + 0.07, AIGUILLE_R], color: "light", pivot: "si:cite_armes2+cite_armes3#fixe_condensateurs" },
+      { shape: "cylinder", sides: 8, radius: 0.028, height: 0.02, pos: [x, COEUR_Y + 0.11, AIGUILLE_R], color: "glow", pivot: "si:cite_armes2+cite_armes3#fixe_condensateurs" },
+    ]).map((p) => autour(p, 6, 30)),
+    // Armes III : une lentille au sommet des trois aiguilles qui tirent
+    ...[
+      { shape: "torus", sides: 16, radius: 0.05, tube: 0.009, pos: [0, COEUR_Y + 0.74, AIGUILLE_R], color: "steel" },
+      { shape: "torus", sides: 16, radius: 0.036, tube: 0.007, pos: [0, COEUR_Y + 0.8, AIGUILLE_R], color: "glow" },
+    ].map((p): Part => autour({ ...(p as Part), pivot: "si:cite_armes3#fixe_lentilles" }, 3, 30)),
+    // Moteurs : un propulseur sous chaque coin du cœur
+    ...[
+      { shape: "cylinder", sides: 12, radius: 0.08, radiusTop: 0.06, height: 0.16, pos: [0, COEUR_Y - 0.14, 0.99], color: "light" },
+      { shape: "cylinder", sides: 12, radius: 0.085, height: 0.025, pos: [0, COEUR_Y - 0.13, 0.99], color: "faction" },
+      { shape: "cylinder", sides: 12, radius: 0.06, height: 0.03, pos: [0, COEUR_Y - 0.23, 0.99], color: "glow" },
+    ].map((p): Part => autour({ ...(p as Part), pivot: "si:cite_moteurs#fixe_moteurs" }, 6, 0)),
+    // Soute : un casier à drones devant chaque aiguille, son couvercle jaune
+    ...[
+      { shape: "box", size: [0.2, 0.06, 0.1], pos: [0, COEUR_Y + 0.03, 0.74], bevel: 0.008, color: "steel" },
+      { shape: "box", size: [0.16, 0.012, 0.07], pos: [0, COEUR_Y + 0.064, 0.74], color: "amber" },
+    ].map((p): Part => autour({ ...(p as Part), pivot: "si:cite_soute#fixe_casiers" }, 6, 30)),
     // Croissance, stades 1 à 36 : une passerelle et une dalle de plus, avec son quartier (voir `extPlace`)
     ...Array.from({ length: STAGES }, (_, i) => i + 1).flatMap(extension),
   ],
@@ -696,5 +777,5 @@ const hangars: Model = {
  */
 const batimentDalle: Model = { skin: "legat", parts: [...dalle(0, 0.14, 0.5), ...quartierHangars(0, 0.14)] };
 
-export const LEGAT_UNIT_MODELS: Record<string, Model> = { cite, cite_vol: cite, l_collector: collecteur, l_pointe: pointe, l_navette: navette, l_dalle: batimentDalle, ...LEGAT_COMBAT_MODELS };
-export const LEGAT_BUILDING_MODELS: Record<string, Model> = { cite_dock: hangars, ...LEGAT_ANNEAUX_MODELS };
+export const LEGAT_UNIT_MODELS: Record<string, Model> = { cite, cite_vol: cite, l_collector: collecteur, l_pointe: pointe, l_navette: navette, l_dalle: batimentDalle, ...LEGAT_COMBAT_MODELS, ...LEGAT_OUTPOST_UNIT_MODELS };
+export const LEGAT_BUILDING_MODELS: Record<string, Model> = { cite_dock: hangars, ...LEGAT_ANNEAUX_MODELS, ...LEGAT_OUTPOST_BUILDING_MODELS };

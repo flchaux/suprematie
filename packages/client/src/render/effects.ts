@@ -542,6 +542,25 @@ export class Effects {
     }
   }
 
+  /**
+   * Onde du disrupteur des Anciens partie de (x, z), de rayon `r` (cases) : éclair blanc-violet au tireur, deux anneaux
+   * qui courent au sol jusqu'au bord de l'onde, et un semis d'éclats cubiques qui volent vers l'extérieur (les
+   * réplicateurs désagrégés).
+   */
+  disrupt(x: number, z: number, r: number): void {
+    if (!this.inView(x, z, r + 2)) return;
+    const g = groundHeight(this.map, x, z) + 0.3;
+    const n = this.normalAt(x, z);
+    this.fire.spawn({ x, y: g + 0.6, z, life: 0.22, s0: 2, s1: 3.6, c0: [3.2, 2.6, 5] });
+    this.waves.spawn(x, g, z, 0.6, r * 2, 0.55, n, 1.4);
+    this.waves.spawn(x, g + 0.05, z, 0.3, r * 1.6, 0.8, n, 0.7);
+    for (let i = 0, m = this.n(40); i < m; i++) {
+      const a = (i / 40) * Math.PI * 2 + rnd(-0.08, 0.08);
+      const sp = r * rnd(1.6, 2.4);
+      this.fire.spawn({ x, y: g + rnd(0.1, 0.8), z, vx: Math.cos(a) * sp, vy: rnd(0.2, 1.2), vz: Math.sin(a) * sp, life: 0.45, s0: 0.3, s1: 0.08, c0: [2.6, 2, 4.8], c1: [0.9, 0.5, 2.6], drag: 0.7 });
+    }
+  }
+
   /** Fumigènes lancés en (x, z) : bouffée grise qui s'étale jusqu'au rayon `r` (cases). */
   smokeBurst(x: number, z: number, r: number): void {
     if (!this.inView(x, z, r + 2)) return;

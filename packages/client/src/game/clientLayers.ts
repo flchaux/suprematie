@@ -136,7 +136,7 @@ export function layerMiniCanvas(gc: GameClient, size: number): HTMLCanvasElement
 // ---------- données de chaque calque ----------
 
 /** Grille de vision de l'équipe : null sans brouillard (spectateur, partie sans brouillard). */
-function visGrid(gc: GameClient): { vis: Uint8Array; visW: number } | null {
+export function visGrid(gc: GameClient): { vis: Uint8Array; visW: number } | null {
   const f = gc.frame;
   if (!f?.vis || f.visW <= 0 || ui.spectator || !ui.fog || ui.me < 0) return null;
   return { vis: f.vis, visW: f.visW };

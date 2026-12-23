@@ -112,7 +112,26 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   dans une sauvegarde plus ancienne, ils sont posés au premier tick.
 /// - 54 : Anciens : relais des collecteurs (`Cite::relays`, à la fin ; legataires/relai.rs), paiement au fil des
 ///   chantiers (ce qu'un chantier en cours avait payé d'avance revient au compte : `legataires::debit::upgrade`).
-pub const VERSION: u32 = 54;
+/// - 55 : Anciens : points de vie des drones en vol (`Projectile::hp`, à la fin ; voir legataires/munitions.rs) ; un
+///   drone en vol d'une sauvegarde plus ancienne n'en a pas et disparaît à son premier contact, comme avant.
+/// - 56 : tapis à l'arrêt où les drones des Industriels se servent (`Line::stuck`, à la fin ; voir drones/tapis.rs) ;
+///   0 dans une sauvegarde plus ancienne : une file bouchée y redevient « à l'arrêt » 3 s après le chargement.
+/// - 57 : Anciens : fabrication des drones en pause et usage du stock (`Cite::drone_pause`, `drone_use`, à la fin ;
+///   voir legataires/munitions.rs) ; production en marche et stock partagé dans une sauvegarde plus ancienne.
+/// - 58 : Anciens : plusieurs chantiers de dalle à la fois (`Cite::jobs`) et avant-postes (`Cite::outposts`), à la
+///   fin ; le chantier unique d'une sauvegarde plus ancienne devient le premier de la liste (`batiments::upgrade_jobs`).
+/// - 59 : Anciens : dernier tick où le transfert d'un collecteur est passé (`UnitCold::sent`, à la fin ; rendu
+///   seulement, voir legataires/collecte.rs, `flow`) ; 0 dans une sauvegarde plus ancienne : le trait réapparaît au
+///   premier tick où le transfert passe.
+/// - 60 : Anciens : chaque vaisseau retient ses drones (`UnitCold::rack_hold`, à la fin) ; dans une sauvegarde plus
+///   ancienne, ceux d'une Cité qui les retenait les retiennent (`munitions::upgrade_holds`). Les avant-postes n'ont plus
+///   de compte à eux : ce qu'ils avaient revient au joueur (`avant_postes::merge_accounts`).
+/// - 61 : décombres des bâtiments détruits au combat (`World::debris`, à la fin) et tick du dernier coup reçu par un
+///   bâtiment (`Building::hurt_at`, à la fin) ; dalle de la Cité perdue (`Cite::slab_debris`, à la fin) ; aucun décombre ni
+///   verrou de réparation dans une sauvegarde plus ancienne.
+/// - 62 : place des drones de fret à leur héliport (`Carrier::slot`, à la fin ; voir fret.rs) ; dans une sauvegarde
+///   plus ancienne, les drones de chaque héliport reçoivent les places dans l'ordre de la liste (`fret::upgrade_slots`).
+pub const VERSION: u32 = 62;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])
@@ -184,6 +203,9 @@ pub fn write(w: &World, version: u32, team_stock: &[[i32; crate::data::NUM_ITEMS
     if version >= 44 {
         w.cites.ser(&mut o);
     }
+    if version >= 61 {
+        w.debris.ser(&mut o);
+    }
     o.buf
 }
 
@@ -234,6 +256,16 @@ pub fn restore(bytes: &[u8]) -> Option<World> {
             }
             if r.version < 54 {
                 crate::legataires::debit::upgrade(&mut w);
+            }
+            if r.version < 58 {
+                crate::legataires::batiments::upgrade_jobs(&mut w);
+            }
+            if r.version < 60 {
+                crate::legataires::avant_postes::merge_accounts(&mut w);
+                crate::legataires::munitions::upgrade_holds(&mut w);
+            }
+            if r.version < 62 {
+                crate::fret::upgrade_slots(&mut w);
             }
             Some(w)
         }
@@ -328,6 +360,9 @@ fn read_world(r: &mut R) -> Option<(World, Vec<[i32; crate::data::NUM_ITEMS]>)> 
                 c.arts.clear();
             }
         }
+    }
+    if r.version >= 61 {
+        w.debris = Ser::de(r);
     }
     Some((w, team_stock))
 }

@@ -37,13 +37,32 @@ export function projShooter(word: number): number {
 export function projGun(word: number): number {
   return word & 0xff;
 }
+/** Canon d'un drone des Anciens reparti après un contact (sim/src/legataires/munitions.rs, `GUN_BOUNCE`) : il part du
+ * point d'impact, pas d'une bouche du tireur. */
+export const DRONE_BOUNCE = 255;
 /** Orientation (radians, comme celle des unités) de l'unité qui a tiré, au tir : bits 16-31 du mot 7. */
 export function projFace(word: number): number {
   return ((word >>> 16) & 0xffff) * ((Math.PI * 2) / 65536);
 }
+/**
+ * Bâtiment de dalle de la Cité des Anciens (unité « l_dalle ») : sa dalle (de 0), bits 16-21 du mot 6 de l'unité
+ * (sim/src/legataires/batiments.rs, `view_word`).
+ */
+export function slabSlot(word: number): number {
+  return (word >>> 16) & 63;
+}
+/**
+ * Angle de la tête de la tourelle d'un bâtiment de dalle (radians, comme l'angle de tourelle des unités), bits 22-31 du
+ * mot 6 (1/1 024 de tour) ; NaN : elle n'a encore rien visé (au repos).
+ */
+export function slabAim(word: number): number {
+  const a = (word >>> 22) & 0x3ff;
+  return a === 0 ? NaN : (a * Math.PI * 2) / 1024;
+}
 export const EVENT_WORDS = 5;
 export const WRECK_WORDS = 6;
-/** Bouclier : x, y (sous-unités), rayon (sous-unités), puis équipe | charge en % << 8 | bulle organique << 16. */
+/** Bouclier : x, y (sous-unités), rayon (sous-unités), puis équipe | charge en % << 8 | bulle organique << 16 |
+ * hauteur de son centre au-dessus de la surface en 1/16 de case << 17 (bulle portée en l'air). */
 export const SHIELD_WORDS = 4;
 /** Charge d'une bulle, de 0 à 1 (mot 3 d'un bouclier). */
 export function shieldCharge(word: number): number {
@@ -52,6 +71,11 @@ export function shieldCharge(word: number): number {
 /** Bulle émise par la Souche (Dôme de membrane) : membrane vivante au lieu du champ d'énergie. */
 export function shieldOrganic(word: number): boolean {
   return ((word >> 16) & 1) === 1;
+}
+/** Hauteur du centre d'une bulle au-dessus de la surface (sous-unités) : celle de l'unité qui la porte quand elle vole
+ * (Cité en vol, bouclier mobile en vol : la bulle la suit), 0 au sol. */
+export function shieldAlt(word: number): number {
+  return ((word >>> 17) & 0x3fff) * 16;
 }
 export const CARRIER_WORDS = 5;
 /** Transhumants : améliorations d'une unité ou d'un module */
@@ -150,8 +174,17 @@ export const EV = {
   /** Anciens : bâtiment de dalle détruit, la dalle redevient vide (joueur, x, y, bâtiment 1 à 9 ;
    * sim/src/legataires/batiments.rs) */
   CITE_SLOT_LOST: 133,
-  /** Anciens : relai impossible à poser au point choisi (joueur, x, y ; sim legataires/relai.rs) */
+  /** Anciens : relai ou tourelle de garde impossible à poser au point choisi (joueur, x, y, bâtiment ; sim
+   * legataires/relai.rs) */
   L_RELAY_BLOCKED: 134,
+  /** Anciens : fondation d'avant-poste refusée (joueur, x, y, raison : 0 place prise, 1 trois avant-postes déjà,
+   * 2 recherche manquante ; sim legataires/avant_postes.rs) */
+  L_OUTPOST_BLOCKED: 135,
+  /** Anciens : avant-poste fondé (joueur, x, y, référence du bâtiment) */
+  L_OUTPOST: 136,
+  /** reconstruction refusée sur les décombres d'un bâtiment détruit (joueur, x, y, secondes restantes ; sim
+   * buildings/pose.rs, DEBRIS_TICKS ; dalle de la Cité : legataires/batiments.rs) */
+  DEBRIS: 137,
   /** mine IEM qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine) */
   EMP: 112,
   /** mine à charge creuse qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine) ; l'explosion
@@ -282,7 +315,8 @@ export interface Frame {
   nEvents: number; eventOff: number;
   nWrecks: number; wreckOff: number;
   nShields: number; shieldOff: number;
-  /** trains et drones de fret : index, x, y, type | joueur << 8 | en route << 16 | chargé << 17, angle */
+  /** trains et drones de fret : index, x, y, type | joueur << 8 | en route << 16 | chargé << 17 | niveau du tapis où
+   *  un drone de ravitaillement est posé << 18 (3 bits), angle */
   nCarriers: number; carrierOff: number;
   /** améliorations des Transhumants : référence (unité ou bâtiment), emplacements 0 à 3 (un octet chacun), emplacement 4 | en cours << 8 */
   nMods: number; modOff: number;
@@ -470,7 +504,8 @@ export interface ModView {
   n?: number;
   slots?: number[];
   /** Cité des Anciens : chantier de bâtiment en cours, dalle (de 0), bâtiment (1 à 9) et avancement (0 à 1) */
-  site?: { slot: number; kind: number; done: number };
+  /** Anciens : chantiers de dalle en cours, dans l'ordre de lancement (plusieurs à la fois) */
+  sites?: { slot: number; kind: number; done: number }[];
 }
 /** Drapeau (troisième mot) d'une entrée de cocon ou de Chimère dans la liste des améliorations. */
 export const CHIMERA_VIEW_FLAG = 1 << 31;
@@ -485,13 +520,16 @@ export const CITE_VIEW_SLOTS = 8;
 /** Sous CITE_VIEW_FLAG : entrée du chantier de bâtiment en cours ; deuxième mot : dalle | bâtiment << 8 | avancement ‰ << 16
  * (sim legataires::batiments::VIEW_JOB). */
 export const CITE_VIEW_JOB = 1 << 8;
+/** Sous CITE_VIEW_FLAG : améliorations de la Cité au-delà du cinquième emplacement ; deuxième mot : emplacements 5 à 7, un
+ * octet chacun (sim legataires::batiments::VIEW_MODS). */
+export const CITE_VIEW_MODS = 1 << 9;
 /** Dalles de la Cité (sim legataires::croissance::STAGES). */
 export const CITE_SLOTS = 36;
 /**
- * Lettre de chaque bâtiment de dalle, dans l'ordre de leurs numéros (1 à 9, sim legataires::batiments) : hangars,
- * défense, savoir, réacteur, silo de masse, antiaérien, forge, anneaux, dock amiral.
+ * Lettre de chaque bâtiment de dalle, dans l'ordre de leurs numéros (1 à 10, sim legataires::batiments) : hangars,
+ * défense, savoir, réacteur, silo de masse, antiaérien, forge, anneaux, dock amiral, canon à longue portée.
  */
-export const CITE_SLOT_LETTERS = "hdsrmafnq";
+export const CITE_SLOT_LETTERS = "hdsrmafnqc";
 /**
  * Clés de condition des bâtiments de dalle dans le modèle de la Cité (« dalle7_d » : la tourelle de la dalle du stade
  * 7 ; assets/models/legataires.ts, `slotKey`) : dalle (de 0) × 16 + numéro du bâtiment.
@@ -523,8 +561,13 @@ export function frameMods(f: Frame): Map<number, ModView> {
       const ref = f.buf[o] >>> 0;
       let v = m.get(ref);
       if (!v) m.set(ref, (v = { mods: [], job: 0 }));
+      if (hi & CITE_VIEW_MODS) {
+        for (let k = v.mods.length; k < 5; k++) v.mods[k] = 0;
+        for (let k = 0; k < 3; k++) v.mods[5 + k] = (lo >>> (8 * k)) & 255;
+        continue;
+      }
       if (hi & CITE_VIEW_JOB) {
-        v.site = { slot: lo & 0xff, kind: (lo >>> 8) & 0xff, done: Math.min(1, ((lo >>> 16) & 0x7ff) / 1000) };
+        (v.sites ??= []).push({ slot: lo & 0xff, kind: (lo >>> 8) & 0xff, done: Math.min(1, ((lo >>> 16) & 0x7ff) / 1000) });
         continue;
       }
       const slots = (v.slots ??= []);

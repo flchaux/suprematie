@@ -142,6 +142,20 @@ pub const O_PLANT_BEACON: i32 = 87;
 /// Anciens : poser un relai (legataires/relai.rs) : [drapeaux (bit 0 en file), x, y (coin, cases), n, unités…] ; le
 /// collecteur de la liste le plus proche du point y va.
 pub const O_L_RELAY: i32 = 101;
+/// Anciens : poser une tourelle de garde (legataires/garde.rs) : comme O_L_RELAY.
+pub const O_L_GUARD: i32 = 102;
+/// Anciens : fonder un avant-poste (legataires/avant_postes.rs) : [drapeaux (bit 0 en file), x, y (coin, cases), n,
+/// unités…] ; le vaisseau de colonisation le plus proche du point y va.
+pub const O_L_FOUND: i32 = 103;
+/// Anciens : avant-poste : [action (0 améliorer, 1 annuler l'amélioration), avant-poste (référence), argument
+/// (amélioration)].
+pub const O_L_OUTPOST: i32 = 104;
+/// Anciens : des vaisseaux retiennent leurs drones (legataires/munitions.rs, `hold`) : [1 retenus ou 0 tir libre, n,
+/// unités…]
+pub const O_L_RACK: i32 = 105;
+/// ressource livrée par un drone d'héliport : [réf. de l'héliport, place (0 à 5), objet (0 : automatique)]
+/// (voir fret.rs)
+pub const O_DRONE_ITEM: i32 = 106;
 /// Transhumants : lancer les fumigènes : [n, unités…] (celles qui en portent et dont la recharge est finie ; voir
 /// guerilla::smoke).
 pub const O_SMOKE: i32 = 88;
@@ -280,6 +294,8 @@ fn researched_or_current(pl: &crate::world::Player) -> crate::world::Techs {
 pub(crate) fn give(w: &mut World, s: usize, queue: bool, o: Order) {
     // un ordre du joueur arrête l'exploration automatique de la navette (legataires/artefacts.rs)
     w.units.cold[s].auto = crate::legataires::artefacts::AUTO_OFF;
+    // un ordre, même mis en file, passe avant la reconstruction automatique (buildings/pose.rs)
+    crate::buildings::drop_auto_rebuild(w, s);
     if !queue {
         clear_orders(w, s);
     }
@@ -485,6 +501,8 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             let delta = if delta > 0 && crate::sylve::withering(&w.buildings[b]) { 0 } else { delta };
             // vaisseau amiral des Anciens : un seul par joueur, en jeu et en file compris
             let delta = if kind as u16 == U_L_AMIRAL && delta > 0 { delta.min(1 - crate::legataires::flotte::planned(w, p) as i32).max(0) } else { delta };
+            // vaisseau de colonisation : pas plus que les avant-postes que la limite laisse, en jeu et en file compris
+            let delta = if kind as u16 == U_L_COLON && delta > 0 { delta.min(crate::legataires::avant_postes::MAX_POSTS as i32 - crate::legataires::avant_postes::planned(w, p) as i32).max(0) } else { delta };
             if delta == 0 {
                 return;
             }
@@ -735,7 +753,8 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
         O_LOAD => {
             let carrier = c.next();
             let Some(cs) = own_unit(w, p, carrier) else { return };
-            let air = crate::units::layer_of(&w.units, cs) == Layer::Air;
+            // (un transport volant va chercher ses passagers ; la Cité en vol, elle, les attend)
+            let air = crate::units::layer_of(&w.units, cs) == Layer::Air && !crate::legataires::is_cite(w.units.kind[cs]);
             let cid = w.unit_id(cs);
             let list = units_list(&mut c);
             if air {
@@ -783,7 +802,10 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             let (x, y) = (c.next(), c.next());
             for id in units_list(&mut c) {
                 if let Some(s) = own_unit(w, p, id) {
-                    if udef(w.units.kind[s]).carry > 0 {
+                    if w.units.kind[s] == U_CITE {
+                        // Cité posée : immobile, ses ordres attendent ; ses passagers sortent aussitôt, sur place
+                        crate::units::unload_all(w, s);
+                    } else if crate::units::carry_of(w.units.kind[s]) > 0 {
                         give(w, s, q, Order::Unload { x, y });
                     }
                 }
@@ -961,27 +983,39 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                 give(w, s, q, Order::PlantBeacon { x, y });
             }
         }
-        O_L_RELAY => {
+        O_L_RELAY | O_L_GUARD | O_L_FOUND => {
             let q = c.next() & 1 != 0;
-            let (x, y) = (c.next().clamp(0, w.map.w - 2), c.next().clamp(0, w.map.h - 2));
-            let (px, py) = ((x + 1) * TILE, (y + 1) * TILE);
+            // (l'avant-poste fait 4 × 4 cases, le relai et la tourelle de garde 2 × 2)
+            let sz = if t == O_L_FOUND { 4 } else { 2 };
+            let (x, y) = (c.next().clamp(0, w.map.w - sz), c.next().clamp(0, w.map.h - sz));
+            let (px, py) = ((x + sz / 2) * TILE, (y + sz / 2) * TILE);
+            let who = |k: u16| if t == O_L_FOUND { k == U_L_COLON } else { crate::legataires::is_collector(k) };
             let mut best: Option<(i64, usize)> = None;
             for id in units_list(&mut c) {
                 if let Some(s) = own_unit(w, p, id) {
                     let d = crate::fixed::dist2(px, py, w.units.x[s], w.units.y[s]);
-                    if crate::legataires::is_collector(w.units.kind[s]) && best.is_none_or(|b| (d, s) < b) {
+                    if who(w.units.kind[s]) && best.is_none_or(|b| (d, s) < b) {
                         best = Some((d, s));
                     }
                 }
             }
+            let order = match t {
+                O_L_RELAY => Order::PlaceRelay { x, y },
+                O_L_GUARD => Order::PlaceGuard { x, y },
+                _ => Order::Found { x, y },
+            };
             if let Some((_, s)) = best {
-                // un collecteur qui récolte y retourne une fois le relai posé
+                // un collecteur qui récolte y retourne une fois le relai ou la tourelle posé
                 if !q && matches!(w.units.cold[s].orders.first(), Some(Order::Harvest { .. })) {
-                    w.units.cold[s].orders.insert(0, Order::PlaceRelay { x, y });
+                    w.units.cold[s].orders.insert(0, order);
                 } else {
-                    give(w, s, q, Order::PlaceRelay { x, y });
+                    give(w, s, q, order);
                 }
             }
+        }
+        O_L_OUTPOST => {
+            let (act, r, arg) = (c.next(), c.next() as u32, c.next());
+            crate::legataires::avant_postes::order(w, p, act, r, arg);
         }
         O_SMOKE => {
             for id in units_list(&mut c) {
@@ -1152,6 +1186,14 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                 }
             }
         }
+        O_L_RACK => {
+            let on = c.next() == 1;
+            for id in units_list(&mut c) {
+                if let Some(s) = own_unit(w, p, id) {
+                    crate::legataires::munitions::hold(w, s, on);
+                }
+            }
+        }
         O_ARK_ANCHOR => {
             let anchor = c.next() == 1;
             for id in units_list(&mut c) {
@@ -1252,6 +1294,14 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                         w.buildings[b].lot = n.min(CARRIERS[kind as usize].capacity);
                     }
                 }
+            }
+        }
+        O_DRONE_ITEM => {
+            let r = c.next();
+            let slot = c.next();
+            let item = c.next();
+            if let Some(b) = own_building(w, p, r) {
+                crate::fret::set_item(w, b, slot, item);
             }
         }
         O_EMPTY_STASH => {

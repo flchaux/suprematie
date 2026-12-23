@@ -4,7 +4,7 @@
 // est à l'altitude que porte l'image (shotHeight.ts).
 import * as THREE from "three/webgpu";
 import { normalView } from "three/tsl";
-import { PROJ_WORDS, Layer, projShooter, projGun, projFace, type Frame, type GameData } from "@supreme/shared";
+import { PROJ_WORDS, Layer, projShooter, projGun, projFace, DRONE_BOUNCE, type Frame, type GameData } from "@supreme/shared";
 import { groundHeight, HSCALE, type MapData } from "../terrain.ts";
 import { shotEndY, shotH0, shotH1 } from "../shotHeight.ts";
 import { blastStrength } from "../effects.ts";
@@ -14,6 +14,7 @@ import { parseCond, type BuiltModel } from "../../models/generator.ts";
 import { muzzlesOf, mountsOf, weaponSlot } from "../muzzles.ts";
 import { SPIDER_MUZZLE } from "../../../../../assets/models/experimentales/spider.ts";
 import { DRONE_P, dronePoint, droneSeed } from "../dronePath.ts";
+import { SLAB_TOP } from "../../game/subSelect.ts";
 import { TILE, sendInstances, tmpC, tmpM, tmpQ, tmpS, tmpV, tmpV2, type FrameCtx } from "./common.ts";
 
 /** Modèle d'une sorte d'unité ou de bâtiment, tel que les rayons le lisent (KindMesh, ou le stand de tir du visualiseur). */
@@ -54,6 +55,24 @@ export interface ProjHost extends ProjMeshes {
   unitMeshes: readonly ProjModel[];
   buildingMeshes: readonly ProjModel[];
   unitHeight(kind: number, x: number, z: number): number;
+  /** Cité de chaque joueur dessinée (Entities) : hauteur et échelle de son modèle, pour le départ des tirs des
+   * tourelles de ses dalles ; absentes au stand du visualiseur */
+  citeLy?: Float32Array;
+  citeScale?: Float32Array;
+}
+/** Tir d'une tourelle de dalle de la Cité (tireur « l_dalle ») : sa bouche au-dessus du dessus de la dalle et en avant
+ * de son axe, vers la cible (unités du modèle de la Cité). */
+const SLAB_GUN_H = 0.4;
+const SLAB_GUN_FWD = 0.36;
+/** Type d'unité « l_dalle » des données (cache par données). */
+let slabKindOf: GameData | null = null;
+let slabKindV = -1;
+function slabKind(d: GameData): number {
+  if (slabKindOf !== d) {
+    slabKindOf = d;
+    slabKindV = d.units.findIndex((u) => u.key === "l_dalle");
+  }
+  return slabKindV;
 }
 /** Ce que la passe des projectiles lit de l'image. */
 export type ProjCtx = Pick<FrameCtx, "buf" | "alpha" | "dt" | "spectator" | "seen" | "simT" | "fx" | "tickDelta"> & { f: Pick<Frame, "projOff" | "nProj" | "tick"> };
@@ -179,7 +198,9 @@ export function drawProjectiles(e: ProjHost, ctx: ProjCtx): void {
     // tour), tournée vers la cible ; sinon la position de la simulation (bâtiment, arme spéciale, tireur disparu, bombe
     // lâchée de la soute)
     const shooter = projShooter(buf[o + 5]);
-    const mz = shooter >= 0 && (special === 0 || special === 3) && w?.proj !== 3 ? muzzleOf(e, shooter, wi) : null;
+    // (drone des Anciens reparti après un contact, canon DRONE_BOUNCE : il part du point d'impact, pas d'une bouche)
+    const bounce = w?.drone === true && projGun(buf[o + 7]) === DRONE_BOUNCE;
+    const mz = shooter >= 0 && (special === 0 || special === 3) && w?.proj !== 3 && !bounce ? muzzleOf(e, shooter, wi) : null;
     let sx = x0;
     let sz = z0;
     let sy = NaN;
@@ -215,6 +236,18 @@ export function drawProjectiles(e: ProjHost, ctx: ProjCtx): void {
       sy = (h0 > 0 ? Math.max(g, water) + h0 : lay === Layer.Naval || lay === Layer.Hover ? Math.max(g, water) : g) + my + tips[b + 1];
       x = sx + (x1 - sx) * tt;
       z = sz + (z1 - sz) * tt;
+    }
+    if (shooter >= 0 && shooter === slabKind(e.data) && e.citeLy && e.citeScale && d00 > 1e-3) {
+      // tourelle d'une dalle de la Cité : le tir part de la tête de sa tourelle, sur la dalle de la Cité dessinée
+      const owner = (buf[o + 5] >> 8) & 0xff;
+      if (owner < e.citeLy.length) {
+        const sc = e.citeScale[owner];
+        sx = x0 + ((x1 - x0) / d00) * SLAB_GUN_FWD * sc;
+        sz = z0 + ((z1 - z0) / d00) * SLAB_GUN_FWD * sc;
+        sy = e.citeLy[owner] + (SLAB_TOP + SLAB_GUN_H) * sc;
+        x = sx + (x1 - sx) * tt;
+        z = sz + (z1 - sz) * tt;
+      }
     }
     if (special === 3) {
       // rayon prolongé : de la source (pivot « laser » du modèle) à la cible, pendant toute sa durée
@@ -562,7 +595,9 @@ function muzzleOf(e: ProjHost, kind: number, wi: number): MuzzleAim | null {
   const mod = slot.rank < 0 ? e.data.mods.find((m) => m.host === kind && m.weapon[1] === wi) : undefined;
   // (Chimère de la Souche : arme d'un trait, bouches de ses pièces « si:t_clé#… »)
   const trait = slot.rank < 0 && !mod ? e.data.chimera?.traits.find((t) => t.weapon === wi) : undefined;
-  const k = slot.rank >= 0 ? String(slot.rank) : mod ? mod.key : trait ? "t_" + trait.key : "0";
+  // (deuxième arme d'une amélioration : les bouches de l'arme qu'elle remplace)
+  const also = slot.rank < 0 && !mod ? e.data.mods.find((m) => m.also?.[1] === wi)?.also : undefined;
+  const k = slot.rank >= 0 ? String(slot.rank) : mod ? mod.key : trait ? "t_" + trait.key : also ? String(also[0]) : "0";
   const sc = km.scale;
   const flat = (ps: THREE.Vector3[]) => {
     const out = new Float32Array(ps.length * 3);

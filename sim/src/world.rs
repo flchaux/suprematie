@@ -328,6 +328,10 @@ pub enum Order {
     PlantBeacon { x: i32, y: i32 },
     /// Anciens : un collecteur pose un relai, coin (x, y) en cases (legataires/relai.rs).
     PlaceRelay { x: i32, y: i32 },
+    /// Anciens : un collecteur pose une tourelle de garde, coin (x, y) en cases (legataires/garde.rs).
+    PlaceGuard { x: i32, y: i32 },
+    /// Anciens : le vaisseau de colonisation fonde un avant-poste, coin (x, y) en cases (legataires/avant_postes.rs).
+    Found { x: i32, y: i32 },
     /// organisme de la Souche : rejoindre le point (x, y) (sous-unités) d'une fusion en Chimère et y attendre les
     /// autres (voir chimere.rs)
     Fuse { x: i32, y: i32 },
@@ -368,6 +372,8 @@ impl Order {
             Order::LayMines { .. } => 27,
             Order::PlantBeacon { .. } => 28,
             Order::PlaceRelay { .. } => 31,
+            Order::PlaceGuard { .. } => 32,
+            Order::Found { .. } => 33,
             Order::Fuse { .. } => 29,
             Order::Study { .. } => 30,
         }
@@ -435,7 +441,7 @@ impl Ser for Order {
                 by.ser(w);
                 k.ser(w);
             }
-            Order::PlantBeacon { x, y } | Order::Fuse { x, y } | Order::PlaceRelay { x, y } => {
+            Order::PlantBeacon { x, y } | Order::Fuse { x, y } | Order::PlaceRelay { x, y } | Order::PlaceGuard { x, y } | Order::Found { x, y } => {
                 x.ser(w);
                 y.ser(w);
             }
@@ -485,6 +491,8 @@ impl Ser for Order {
             29 => Order::Fuse { x: i(r), y: i(r) },
             30 => Order::Study { target: u(r) },
             31 => Order::PlaceRelay { x: i(r), y: i(r) },
+            32 => Order::PlaceGuard { x: i(r), y: i(r) },
+            33 => Order::Found { x: i(r), y: i(r) },
             _ => Order::Enter { target: u(r) },
         }
     }
@@ -602,8 +610,13 @@ pub struct UnitCold {
     pub flip: bool,
     /// Anciens : exploration automatique de la navette de recherche (legataires/artefacts.rs, AUTO_…)
     pub auto: u8,
+    /// Anciens : collecteur, dernier tick où son transfert est passé (une unité arrivée au compte, ou de la place pour
+    /// plus d'une ; 0 : jamais). Le rendu ne montre son trait que tant qu'il passe (legataires/collecte.rs, `flow`).
+    pub sent: u32,
+    /// Anciens : vaisseau qui retient ses drones (legataires/munitions.rs)
+    pub rack_hold: bool,
 }
-crate::ser_struct!(UnitCold { orders, turret, cooldown, wtarget, stun, shield, shield_down, goal, stuck, best_dist, carried_by, cargo, deployed, timer, parent, children, work, flags, salvo_left, ready_tick, noprog, xp, lvl, last_hit, reveal; since 2: warp; since 3: pack, pack_recipe, pack_fuel; since 4: hold, supply_at; since 5: calm; since 8: mods, mod_job, mod_left; since 11: want; since 12: aboard; since 19: camp; since 24: requests; since 29: stance, post, hit_by, hit_tick; since 30: mines, smoke_at; since 33: reload; since 35: parasite, parasite_by; since 39: spin; since 40: hurt_at; since 47: rack; since 51: flip; since 52: auto });
+crate::ser_struct!(UnitCold { orders, turret, cooldown, wtarget, stun, shield, shield_down, goal, stuck, best_dist, carried_by, cargo, deployed, timer, parent, children, work, flags, salvo_left, ready_tick, noprog, xp, lvl, last_hit, reveal; since 2: warp; since 3: pack, pack_recipe, pack_fuel; since 4: hold, supply_at; since 5: calm; since 8: mods, mod_job, mod_left; since 11: want; since 12: aboard; since 19: camp; since 24: requests; since 29: stance, post, hit_by, hit_tick; since 30: mines, smoke_at; since 33: reload; since 35: parasite, parasite_by; since 39: spin; since 40: hurt_at; since 47: rack; since 51: flip; since 52: auto; since 59: sent; since 60: rack_hold });
 
 /// Niveau de vétérance maximal ; chaque niveau : +10 % de points de vie, +5 % de dégâts.
 pub const MAX_LVL: u8 = 5;
@@ -723,11 +736,13 @@ pub struct Building {
     pub surplus: bool,
     /// bras de surplus : réserve de chaque objet qu'il laisse à un stock (0 : `buildings::SURPLUS_KEEP`)
     pub keep: u16,
+    /// tick du dernier coup reçu (0 : aucun) ; pas de réparation pendant `buildings::REPAIR_LOCK` ticks ensuite
+    pub hurt_at: u32,
 }
 crate::ser_struct!(Building {
     alive, gen, kind, owner, dir, x, y, hp, build, paid, net, wake, recipe, inv, out, progress, working, hand, phase, timer, line, line_idx,
     queue, repeat, rally, cooldown, target, turret, shield, shield_down, link, charge, ammo, stun, enabled, watchers, stalled, tech, stash,
-    share, pass, vpass, level, floor, upgrade, filters, flow, flow_at, turn, lot, fuel, fuel_alert, split; since 2: clock, shards, purity; since 8: mods, mod_job, mod_left, mod_n; since 11: kit; since 16: fix, mech_at; since 18: terra; since 28: prio; since 29: stance, hit_by, hit_tick; since 32: surplus, keep
+    share, pass, vpass, level, floor, upgrade, filters, flow, flow_at, turn, lot, fuel, fuel_alert, split; since 2: clock, shards, purity; since 8: mods, mod_job, mod_left, mod_n; since 11: kit; since 16: fix, mech_at; since 18: terra; since 28: prio; since 29: stance, hit_by, hit_tick; since 32: surplus, keep; since 61: hurt_at
 });
 
 impl Building {
@@ -772,6 +787,19 @@ pub struct Ghost {
 }
 crate::ser_struct!(Ghost { owner, kind, x, y, dir, recipe, taken });
 
+/// Décombres d'un bâtiment détruit au combat : emprise (cases) où l'équipe `team` ne peut rien reconstruire avant le
+/// tick `until` (voir buildings::pose, `DEBRIS_TICKS`).
+#[derive(Clone, Copy, Default)]
+pub struct Debris {
+    pub team: u8,
+    pub x: i32,
+    pub y: i32,
+    pub w: u8,
+    pub h: u8,
+    pub until: u32,
+}
+crate::ser_struct!(Debris { team, x, y, w, h, until });
+
 #[derive(Clone, Copy, Default)]
 pub struct Projectile {
     pub weapon: u8,
@@ -797,8 +825,11 @@ pub struct Projectile {
     /// de l'affût de ce canon sur le modèle (Model.mounts). Rendu seulement, 0 pour un bâtiment.
     pub gun: u8,
     pub face: u16,
+    /// Drone des Anciens : points de vie qui lui restent (il en perd autant qu'il inflige à chaque contact, voir
+    /// legataires/munitions.rs, `strike`) ; 0 pour tout autre projectile.
+    pub hp: u16,
 }
-crate::ser_struct!(Projectile { weapon, owner, x0, y0, tx, ty, target, t, total, dmg, aoe, special, src; since 25: h0, h1; since 33: gun, face });
+crate::ser_struct!(Projectile { weapon, owner, x0, y0, tx, ty, target, t, total, dmg, aoe, special, src; since 25: h0, h1; since 33: gun, face; since 55: hp });
 
 #[derive(Clone, Copy, Default)]
 pub struct Wreck {
@@ -902,6 +933,8 @@ pub const EV_ATTACKED: i32 = 19;
 pub const HOME_R: i32 = 20;
 /// Usine à l'arrêt faute de composants depuis 10 s : joueur, x, y (centre), premier composant manquant.
 pub const EV_FACTORY_STARVED: i32 = 20;
+/// Reconstruction refusée sur des décombres (buildings::DEBRIS_TICKS) : joueur, x, y (centre), secondes restantes.
+pub const EV_DEBRIS: i32 = 137;
 // (41 : ancien EV_FUEL_LOW, « moins d'une minute de combustible », retiré le 15 décembre 2026 ; numéro à ne pas reprendre)
 /// générateur à sec : sa zone s'éteint [joueur, x, y, type]
 pub const EV_FUEL_DRY: i32 = 42;
@@ -947,6 +980,8 @@ pub struct World {
     pub vis: Vec<Vec<u8>>,
     pub vis_w: i32,
     pub shields: Vec<(i32, i32, i32, u8, u32)>,
+    /// bulles infranchissables de ce tick, relevées avec `shields` (legataires/dome.rs)
+    pub domes: Vec<crate::legataires::dome::Dome>,
     /// missiles tactiques en vol de ce tick (indices dans `projectiles`, croissants ; voir missiles::collect_tactical)
     pub tac_missiles: Vec<u32>,
     /// dernier pas de chaque unité (x − px, y − py), relevé dans `update_units` avant la remise à zéro de px : le trajet
@@ -961,10 +996,15 @@ pub struct World {
     pub stores: Vec<u32>,
     /// relais logistiques terminés, par indice croissant (dérivé, voir drones::store_added)
     pub relays: Vec<u32>,
+    /// files de tapis à l'arrêt où les drones se servent (dérivé, relevé au début de chaque drones::plan ; voir
+    /// drones/tapis.rs)
+    pub jams: Vec<crate::drones::tapis::Jam>,
     /// trains et drones de fret
     pub carriers: Vec<crate::logistics::Carrier>,
     /// bâtiments détruits à reconstruire (fantômes) : les ingénieurs inactifs s'en chargent
     pub ghosts: Vec<Ghost>,
+    /// décombres des bâtiments détruits au combat : rien ne s'y reconstruit avant leur fin (buildings::pose)
+    pub debris: Vec<Debris>,
     /// unité qui tire (pendant la résolution d'un tir ou d'un impact), pour créditer la destruction
     pub shooter: u32,
     /// origine du tir en cours de résolution (blindage frontal du Gardien) ; i32::MIN : inconnue
@@ -1145,6 +1185,7 @@ impl World {
             vis: vec![vec![0u8; (vis_w * vis_w) as usize]; n_teams as usize],
             vis_w,
             shields: Vec::new(),
+            domes: Vec::new(),
             tac_missiles: Vec::new(),
             moves: Vec::new(),
             events: Vec::new(),
@@ -1154,8 +1195,10 @@ impl World {
             n_teams,
             stores: Vec::new(),
             relays: Vec::new(),
+            jams: Vec::new(),
             carriers: Vec::new(),
             ghosts: Vec::new(),
+            debris: Vec::new(),
             shooter: NONE,
             hit_from: (i32::MIN, 0),
             hit_weapon: 255,
@@ -1508,6 +1551,10 @@ impl World {
     }
 
     pub fn step(&mut self, orders: &[i32]) -> u32 {
+        if self.tick % 20 == 7 && !self.debris.is_empty() {
+            let t = self.tick;
+            self.debris.retain(|r| r.until > t);
+        }
         if self.tick % 20 == 7 && !self.ghosts.is_empty() {
             crate::buildings::rebuild_ghosts(self);
         }
@@ -1599,8 +1646,8 @@ impl World {
                     h.add(u.cold[s].want as u64);
                 }
                 // drones à bord (hash inchangé sans eux)
-                if u.cold[s].rack != 0 {
-                    h.add(u.cold[s].rack as u64 | 1 << 52);
+                if u.cold[s].rack != 0 || u.cold[s].rack_hold {
+                    h.add(u.cold[s].rack as u64 | (u.cold[s].rack_hold as u64) << 8 | 1 << 52);
                 }
                 // chariot mineur, fumigènes (hash inchangé sans eux)
                 if u.cold[s].mines != 0 || u.cold[s].smoke_at != 0 {
@@ -1652,12 +1699,21 @@ impl World {
                 if b.surplus {
                     h.add(b.keep as u64 | 1 << 52);
                 }
+                // coup reçu : verrou de réparation (jamais touché : hash inchangé)
+                if b.hurt_at != 0 {
+                    h.add(b.hurt_at as u64 | 1 << 56);
+                }
             }
         }
         h.add(self.ghosts.len() as u64);
         for g in &self.ghosts {
             h.add(g.kind as u64 | (g.owner as u64) << 16 | (g.dir as u64) << 24 | (g.taken as u64) << 32);
             h.add_i32(g.x | g.y << 16);
+        }
+        // décombres (aucun : hash inchangé)
+        for r in &self.debris {
+            h.add(r.team as u64 | (r.w as u64) << 8 | (r.h as u64) << 16 | (r.until as u64) << 24);
+            h.add_i32(r.x | r.y << 16);
         }
         for l in &self.belts.lines {
             if l.alive {
@@ -1705,6 +1761,9 @@ impl World {
             h.add_i32(pr.tx);
             h.add_i32(pr.ty);
             h.add(pr.t as u64);
+            if pr.hp != 0 {
+                h.add(pr.hp as u64 | 1 << 40);
+            }
         }
         for wk in &self.wrecks {
             if wk.alive {

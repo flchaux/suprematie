@@ -252,7 +252,9 @@ describe("flotte", () => {
     expect(Math.hypot(toFoe[2] - sx, toFoe[3] - sy)).toBeGreaterThan(8 * TILE);
     // attaque lancée, puis dominée : repli
     const b = ready(5);
-    const f = b.ai.navy.fleets[0];
+    // (la flotte qui porte les navires : un test précédent laisse le commandant ennemi au bord de l'eau, et cinq frégates
+    // peuvent déjà partir l'attaquer, laissant vide la flotte en formation)
+    const f = b.ai.navy.fleets.find((x) => x.units.size > 0)!;
     f.mission = "attack";
     f.launched = 5;
     b.ai.navy.fleets = [f];

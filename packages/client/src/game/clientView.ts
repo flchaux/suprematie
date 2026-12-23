@@ -21,6 +21,7 @@ import { drawMinimap, refreshMapSight, syncGhosts } from "./clientMinimap.ts";
 import { paintLogiView, updateLogiView } from "./clientLogi.ts";
 import { paintPowerSel, updatePowerSel } from "./clientPower.ts";
 import { paintLayer, updateLayers } from "./clientLayers.ts";
+import { updateDepleted } from "./clientDeposits.ts";
 import { updateFerries } from "./clientFerries.ts";
 import { GS_COUNT, GS_CSS, countStates, machineCause, machineState } from "../render/bottlenecks.ts";
 import { economyCause, plateOf, ROLE_CSS } from "../render/economy.ts";
@@ -160,6 +161,7 @@ export function loop(gc: GameClient, now: number): void {
   // calque choisi dans le sélecteur (gisements, défense, renseignement) : après la vue électrique et la
   // pose d'un bâtiment logistique, avant le réseau du bâtiment sélectionné
   updateLayers(gc, now);
+  updateDepleted(gc, now);
   let layerShown = false;
   const showLayer = (): boolean => (layerShown = paintLayer(gc));
   if (showZones && sc.power && gc.frame) {

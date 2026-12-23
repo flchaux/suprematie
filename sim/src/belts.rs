@@ -24,8 +24,11 @@ pub struct Line {
     pub out_floor: u8,
     /// toutes ses cases sont dans une zone électrique alimentée (sinon la file est arrêtée)
     pub powered: bool,
+    /// ticks depuis lesquels l'objet de tête attend au bout de la file sans pouvoir sortir (0 : la tête avance, ou
+    /// vient de sortir) ; file à l'arrêt au-delà de `drones::tapis::BELT_STALL` (sauvegarde : version 56)
+    pub stuck: u32,
 }
-crate::ser_struct!(Line { alive, tiles, items, speed, moving, out_pos, out_floor, powered });
+crate::ser_struct!(Line { alive, tiles, items, speed, moving, out_pos, out_floor, powered; since 56: stuck });
 
 /// Une file de tapis tourne-t-elle ? Il faut que chacune de ses cases soit dans une zone électrique qui
 /// produit quelque chose : une zone sous-alimentée ne coupe pas les tapis, seule une zone éteinte (plus
@@ -187,6 +190,33 @@ impl Line {
             }
         }
         0
+    }
+    /// Nombre d'objets `it` tassés à la sortie de la file (voir `moving`).
+    pub fn jammed(&self, it: u8) -> u16 {
+        self.items.iter().take(self.moving as usize).filter(|e| e.0 == it).count() as u16
+    }
+    /// Retire jusqu'à `n` objets `it` parmi ceux tassés à la sortie (voir `moving`), de la tête vers l'arrière, d'un
+    /// coup (retirer la tête ne libère pas les suivants avant la fin de la prise) ; renvoie le nombre retiré.
+    pub fn take_jammed_n(&mut self, it: u8, n: u16) -> u16 {
+        let mut end = (self.moving as usize).min(self.items.len());
+        let (mut k, mut got, mut first) = (0usize, 0u16, None);
+        while k < end && got < n {
+            if self.items[k].0 != it {
+                k += 1;
+                continue;
+            }
+            let g = self.items.remove(k).map_or(0, |e| e.1);
+            if k < self.items.len() {
+                self.items[k].1 += g;
+            }
+            first.get_or_insert(k);
+            end -= 1;
+            got += 1;
+        }
+        if let Some(f) = first {
+            self.moving = self.moving.min(f as u32);
+        }
+        got
     }
     /// Vrai si un objet accepté se trouve dans [a, b).
     pub fn has_in(&self, a: i32, b: i32, want: &dyn Fn(u8) -> bool) -> bool {
@@ -547,7 +577,7 @@ pub fn rebuild_around(w: &mut World, changed: &[(i32, i32)]) {
                 b.line_idx = k as u16;
             }
             let powered = line_powered(w, &chain);
-            w.belts.lines[li as usize] = Line { alive: true, tiles: chain, items: VecDeque::new(), speed, moving: 0, out_pos, out_floor, powered };
+            w.belts.lines[li as usize] = Line { alive: true, tiles: chain, items: VecDeque::new(), speed, moving: 0, out_pos, out_floor, powered, stuck: 0 };
             new_lines.push(li);
         }
     }
@@ -601,11 +631,17 @@ pub fn update_belts(w: &mut World) {
             w.belts.lines[li].powered = p;
         }
         // une file qui transporte du combustible est alimentée par lui : elle tourne même sans courant
-        let l = &w.belts.lines[li];
-        if l.items.is_empty() || !l.runs() {
+        let l = &mut w.belts.lines[li];
+        if l.items.is_empty() {
+            if l.stuck != 0 {
+                l.stuck = 0;
+            }
             continue;
         }
-        // l'objet de tête est arrivé au bout : tenter de le faire sortir
+        if !l.runs() {
+            continue;
+        }
+        // l'objet de tête est arrivé au bout : tenter de le faire sortir ; compter le temps qu'il y attend
         let (front_item, front_gap) = w.belts.lines[li].items[0];
         if front_gap == 0 {
             let out = w.belts.lines[li].out_pos;
@@ -614,7 +650,13 @@ pub fn update_belts(w: &mut World) {
                 let l = &mut w.belts.lines[li];
                 l.items.pop_front();
                 l.moving = 0;
+                l.stuck = 0;
+            } else {
+                let l = &mut w.belts.lines[li];
+                l.stuck = l.stuck.saturating_add(1);
             }
+        } else if w.belts.lines[li].stuck != 0 {
+            w.belts.lines[li].stuck = 0;
         }
         let l = &mut w.belts.lines[li];
         let mut k = l.moving as usize;
@@ -833,7 +875,7 @@ mod tests {
     use super::*;
     #[test]
     fn line_insert_take() {
-        let mut l = Line { alive: true, tiles: vec![0, 1, 2, 3], items: VecDeque::new(), speed: 24, moving: 0, out_pos: -1, out_floor: 0, powered: true };
+        let mut l = Line { alive: true, tiles: vec![0, 1, 2, 3], items: VecDeque::new(), speed: 24, moving: 0, out_pos: -1, out_floor: 0, powered: true, stuck: 0 };
         assert!(l.insert_at(IRON_ORE, 128));
         assert!(!l.insert_at(IRON_ORE, 150));
         assert!(l.insert_at(COPPER_ORE, 400));

@@ -1,27 +1,33 @@
 //! Bâtiments des dalles de la Cité des Anciens (docs/spec/races.md, « Croissance ») : une dalle d'extension pousse
 //! vide (croissance.rs) ; le joueur choisit ensuite ce qu'il y bâtit, depuis la fiche de la dalle (`Cite::slots`). Un
-//! bâtiment se paie tout de suite sur le compte, se bâtit
-//! comme une dalle (Cité posée, au rythme de la part d'énergie que reçoit le poste Production) et se démolit : un
-//! chantier annulé rend tout, un bâtiment démoli la moitié. Un seul chantier de bâtiment à la fois, en même temps
-//! que celui d'une dalle.
+//! bâtiment se paie au fil du chantier sur le compte (debit.rs), se bâtit comme une dalle (Cité posée, au rythme de la
+//! part d'énergie que reçoit le poste Production) et se démolit : un chantier annulé rend ce qui en est payé, un
+//! bâtiment démoli la moitié. Plusieurs chantiers à la fois, un par dalle vide (22 décembre 2026, demandé : « il faut
+//! pouvoir construire plusieurs bâtiments à la fois ») : chacun demande WORKS_E au poste Production, si bien qu'ils se
+//! partagent son énergie et le compte, dans l'ordre où ils ont été lancés (`Cite::jobs`).
 //!
 //! Effets, par bâtiment fini :
 //! - hangars : fabrication +25 %, et une dalle de hangars de plus pour les unités qui en demandent ;
-//! - tourelle de défense : une tourelle, une bulle plus large et plus forte, deux drones de plus au stock ;
+//! - tourelle de défense : une tourelle qui tire seule depuis sa dalle (`guns`), une bulle plus forte, deux drones de
+//!   plus au stock ;
 //! - laboratoire : un laboratoire, du revenu au cœur et de la réserve d'énergie ;
 //! - réacteur : bien plus de revenu au cœur, sans laboratoire ;
 //! - silo : réserve de masse, et des collecteurs plus rapides ;
-//! - batterie antiaérienne : deux antiaériens ;
+//! - batterie antiaérienne : deux antiaériens, qui tirent depuis sa dalle ;
 //! - forge à drones (recherche Drones, trois au plus) : fabrication des drones plus rapide, six drones de plus au stock ;
 //! - anneaux (recherche Anneaux, un seul) : les plateformes d'anneaux se relient aux hangars de la Cité à toute
 //!   distance, et se rechargent deux fois plus vite ;
-//! - dock amiral (recherche Vaisseau amiral, un seul) : les hangars peuvent fabriquer le vaisseau amiral.
+//! - dock amiral (recherche Vaisseau amiral, un seul) : les hangars peuvent fabriquer le vaisseau amiral ;
+//! - canon à longue portée (recherche Canon à longue portée, deux au plus) : son bâtiment-cible tire lui-même (arme
+//!   W_L_CANON_LONG, sol, de 12 à 55 cases), à la cadence que le poste Armes permet, CANON_E E par seconde quand il a
+//!   une cible.
 //!
 //! La dalle seule donne ses points de vie, sa réserve de masse et deux cases de lien.
 //!
 //! Cible (21 décembre 2026) : chaque bâtiment fini est aussi une unité à part (`U_L_DALLE`, liste `Cite::slab_units`),
 //! posée sur sa dalle, que l'ennemi vise et détruit comme une autre. Elle suit la Cité (place tournée avec elle, en
-//! vol avec elle), ne bouge ni ne tire, et se répare dans le lien. Détruite, la dalle redevient vide (le bâtiment est
+//! vol avec elle), ne bouge pas, et se répare dans le lien. Celle d'une tourelle ou d'une batterie est une arme à part
+//! entière (`fire`) : elle choisit sa cible, tire depuis sa dalle et tourne sa tête vers sa cible. Détruite, la dalle redevient vide (le bâtiment est
 //! perdu, rien n'est rendu) ; démolie ou la Cité morte, elle disparaît sans mort. La bulle de la Cité la protège quand
 //! elle est dans son rayon (niveau de la bulle : un rang de dalles par niveau, `BUBBLE_R`).
 
@@ -38,8 +44,9 @@ pub const FLAK: u8 = 6;
 pub const FORGE: u8 = 7;
 pub const ANNEAUX: u8 = 8;
 pub const DOCK: u8 = 9;
+pub const CANON: u8 = 10;
 /// Nombre de sortes de bâtiments.
-pub const KINDS: u8 = 9;
+pub const KINDS: u8 = 10;
 
 /// Actions de l'ordre `O_CITE` : bâtir (a : dalle, de 0 ; b : bâtiment), démolir ou annuler (a : dalle).
 pub const CITE_BUILD: i32 = 11;
@@ -57,13 +64,16 @@ pub const COSTS: [[(u8, u16); 2]; KINDS as usize] = [
     [(MASSE, 150), (ENERGIE, 300)],
     [(MASSE, 120), (ENERGIE, 300)],
     [(MASSE, 400), (ENERGIE, 800)],
+    [(MASSE, 250), (ENERGIE, 500)],
 ];
-pub const SECS: [u16; KINDS as usize] = [20, 25, 25, 25, 20, 25, 25, 25, 60];
-pub const TECH: [u8; KINDS as usize] = [0, 0, 0, 0, 0, 0, T_L_AIGUILLES, T_L_ANNEAUX, T_L_AMIRAL];
-pub const MAX: [i32; KINDS as usize] = [0, 0, 0, 0, 0, 0, super::munitions::FORGES_MAX, 1, 1];
+pub const SECS: [u16; KINDS as usize] = [20, 25, 25, 25, 20, 25, 25, 25, 60, 40];
+pub const TECH: [u8; KINDS as usize] = [0, 0, 0, 0, 0, 0, T_L_AIGUILLES, T_L_ANNEAUX, T_L_AMIRAL, T_L_CANON_LONG];
+pub const MAX: [i32; KINDS as usize] = [0, 0, 0, 0, 0, 0, super::munitions::FORGES_MAX, 1, 1, 2];
+/// Énergie par seconde (poste Armes) d'un canon à longue portée qui a une cible.
+pub const CANON_E: i32 = 4;
 /// Effets : énergie par seconde du réacteur, réserve de masse et vitesse des collecteurs (%) par silo, antiaériens par
 /// batterie.
-pub const REACTEUR_E: i32 = 12;
+pub const REACTEUR_E: i32 = 8;
 pub const SILO_MASSE: i32 = 750;
 pub const SILO_PCT: u32 = 10;
 pub const FLAK_AA: usize = 2;
@@ -74,12 +84,12 @@ pub const EV_CITE_SLOT_LOST: i32 = 133;
 /// la place que le modèle lui donne (`extPlace` d'assets/models/legataires.ts) à la taille de la Cité en jeu (2,484 cases
 /// par unité du modèle). Contrôlé par packages/client/test/citeSlabs.test.ts.
 pub const SLAB_POS: [(i32, i32); 36] = [
-    (727, 1260), (-727, -1260), (1455, 0), (-1455, 0), (727, -1260), (-727, 1260),
-    (1222, 2116), (-1222, -2116), (2443, 0), (-2443, 0), (1222, -2116), (-1222, 2116),
-    (1672, 2896), (-1672, -2896), (3344, 0), (-3344, 0), (1672, -2896), (-1672, 2896),
-    (0, 1949), (0, -1949), (1688, 974), (-1688, -974), (1688, -974), (-1688, 974),
-    (0, 2893), (0, -2893), (2506, 1447), (-2506, -1447), (2506, -1447), (-2506, 1447),
-    (0, 3794), (0, -3794), (3286, 1897), (-3286, -1897), (3286, -1897), (-3286, 1897),
+    (648, 1122), (-648, -1122), (1296, 0), (-1296, 0), (648, -1122), (-648, 1122),
+    (1079, 1868), (-1079, -1868), (2157, 0), (-2157, 0), (1079, -1868), (-1079, 1868),
+    (1465, 2538), (-1465, -2538), (2930, 0), (-2930, 0), (1465, -2538), (-1465, 2538),
+    (0, 1726), (0, -1726), (1495, 863), (-1495, -863), (1495, -863), (-1495, 863),
+    (0, 2544), (0, -2544), (2203, 1272), (-2203, -1272), (2203, -1272), (-2203, 1272),
+    (0, 3317), (0, -3317), (2873, 1659), (-2873, -1659), (2873, -1659), (-2873, 1659),
 ];
 
 /// Prix du bâtiment `kind` (1 à KINDS).
@@ -96,6 +106,41 @@ pub fn ticks(w: &World, p: u8, kind: u8) -> u16 {
 /// Bâtiments `kind` finis de la Cité `c`.
 pub fn count(c: &Cite, kind: u8) -> i32 {
     c.slots.iter().filter(|&&v| v == kind).count() as i32
+}
+
+/// Chantier de dalle (`Cite::jobs`) : dalle (de 0), bâtiment, ticks de travail faits.
+#[inline]
+pub fn job(slot: usize, kind: u8, work: u16) -> u32 {
+    slot as u32 & 0xff | (kind as u32) << 8 | (work as u32) << 16
+}
+
+/// Parties d'un chantier de dalle : dalle (de 0), bâtiment, ticks de travail faits.
+#[inline]
+pub fn job_parts(j: u32) -> (usize, u8, u16) {
+    ((j & 0xff) as usize, (j >> 8) as u8, (j >> 16) as u16)
+}
+
+/// Rang dans `Cite::jobs` du chantier de la dalle `slot`.
+pub fn job_on(c: &Cite, slot: usize) -> Option<usize> {
+    c.jobs.iter().position(|&j| job_parts(j).0 == slot)
+}
+
+/// Chantiers de bâtiment `kind` en cours sur la Cité `c`.
+pub fn jobs_of(c: &Cite, kind: u8) -> i32 {
+    c.jobs.iter().filter(|&&j| job_parts(j).1 == kind).count() as i32
+}
+
+/// Sauvegarde d'avant le format 57 : le chantier unique (`job_slot`, `job_kind`, `job_work`) devient le premier de
+/// la liste des chantiers.
+pub fn upgrade_jobs(w: &mut World) {
+    for c in &mut w.cites {
+        if c.job_slot != 0 {
+            c.jobs = vec![job(c.job_slot as usize - 1, c.job_kind, c.job_work)];
+        }
+        c.job_slot = 0;
+        c.job_kind = 0;
+        c.job_work = 0;
+    }
 }
 
 /// Bâtiments finis de la Cité `c` : hangars, défense, savoir.
@@ -173,29 +218,38 @@ pub fn order(w: &mut World, k: usize, s: usize, a: i32, args: [i32; 4]) -> bool 
     true
 }
 
-/// Lance le bâtiment `kind` sur la dalle `slot` (vide, déjà poussée), s'il n'y a pas d'autre chantier de bâtiment et
-/// que le compte le paie ; vrai si lancé.
+/// Lance le bâtiment `kind` sur la dalle `slot` (vide, déjà poussée, sans chantier) ; vrai si lancé. Les chantiers en
+/// cours comptent dans le nombre permis.
 pub fn build(w: &mut World, k: usize, s: usize, slot: i32, kind: i32) -> bool {
     sync(w, s);
     let c = &w.cites[k];
-    if !(HANGARS as i32..=KINDS as i32).contains(&kind) || slot < 0 || slot as usize >= c.slots.len() || c.slots[slot as usize] != VIDE || c.job_slot != 0 {
+    if !(HANGARS as i32..=KINDS as i32).contains(&kind) || slot < 0 || slot as usize >= c.slots.len() || c.slots[slot as usize] != VIDE || job_on(c, slot as usize).is_some() || c.jobs.len() >= c.slots.len() {
         return false;
     }
     let i = (kind - 1) as usize;
     let max = MAX[i];
-    if max > 0 && count(c, kind as u8) >= max {
+    if max > 0 && count(c, kind as u8) + jobs_of(c, kind as u8) >= max {
         return false;
     }
     let p = w.units.owner[s];
     if TECH[i] != 0 && !w.players[p as usize].has_tech(TECH[i]) {
         return false;
     }
+    // décombres d'un bâtiment détruit sur cette dalle : le joueur est prévenu du temps qui reste
+    let left = debris_left(w, k, slot as usize);
+    if left > 0 {
+        let (x, y) = slab_pos(w, s, slot as usize);
+        w.ev(crate::world::EV_DEBRIS, p as i32, x, y, left.div_ceil(20) as i32);
+        return false;
+    }
     // (payé au fil du chantier : debit.rs)
-    let c = &mut w.cites[k];
-    c.job_slot = slot as u8 + 1;
-    c.job_kind = kind as u8;
-    c.job_work = 0;
+    w.cites[k].jobs.push(job(slot as usize, kind as u8, 0));
     true
+}
+
+/// Ticks avant que la dalle `slot` de la Cité `k` puisse être rebâtie (0 : tout de suite ; voir `units_tick`).
+pub fn debris_left(w: &World, k: usize, slot: usize) -> u32 {
+    w.cites[k].slab_debris.get(slot).map_or(0, |&t| t.saturating_sub(w.tick))
 }
 
 /// Démolit le bâtiment de la dalle `slot` (la moitié de son prix revient), ou annule son chantier (tout revient).
@@ -205,11 +259,8 @@ fn raze(w: &mut World, k: usize, s: usize, slot: i32) {
     if slot < 0 {
         return;
     }
-    let kind = if c.job_slot as i32 == slot + 1 {
-        let (kind, work) = (c.job_kind, c.job_work);
-        c.job_slot = 0;
-        c.job_kind = 0;
-        c.job_work = 0;
+    let kind = if let Some(j) = job_on(c, slot as usize) {
+        let (_, kind, work) = job_parts(c.jobs.remove(j));
         // chantier annulé : ce qui en est payé revient (debit.rs)
         let need = ticks(w, p, kind) as u32;
         super::debit::give_back(w, p, cost(kind), work as u32, need);
@@ -265,6 +316,13 @@ pub fn units_tick(w: &mut World, k: usize, s: usize) {
             w.cites[k].slab_units[j] = NONE;
             if kind != VIDE {
                 w.cites[k].slots[j] = VIDE;
+                // décombres : rien ne se rebâtit sur cette dalle avant buildings::DEBRIS_TICKS
+                let until = w.tick + crate::buildings::DEBRIS_TICKS;
+                let c = &mut w.cites[k];
+                if c.slab_debris.len() < n {
+                    c.slab_debris.resize(n, 0);
+                }
+                c.slab_debris[j] = until;
                 let (x, y) = slab_pos(w, s, j);
                 w.ev(EV_CITE_SLOT_LOST, owner as i32, x, y, kind as i32);
                 cap_shield(w, s);
@@ -278,7 +336,6 @@ pub fn units_tick(w: &mut World, k: usize, s: usize) {
                 let u = slot_of(uid);
                 let c = &mut w.units.cold[u];
                 c.parent = host;
-                c.turret = j as u16;
                 c.flip = air;
                 w.units.facing[u] = facing;
                 w.cites[k].slab_units[j] = uid;
@@ -329,39 +386,151 @@ pub fn host_of(w: &World, u: usize) -> Option<usize> {
     w.unit(w.units.cold[u].parent).filter(|&s| is_cite(w.units.kind[s]))
 }
 
-/// Un tick du chantier de bâtiment de la Cité `s` (état `k`) : il avance posée, à la part de la production reçue.
-pub fn tick(w: &mut World, k: usize, s: usize) {
+/// Dalle (de 0) du bâtiment-cible `u` et état de sa Cité, si elle vit.
+pub fn slot_of_unit(w: &World, u: usize) -> Option<(usize, usize)> {
+    let s = host_of(w, u)?;
+    let k = cite_of(w, s)?;
+    let id = w.unit_id(u);
+    let j = w.cites[k].slab_units.iter().position(|&v| v == id)?;
+    Some((k, j))
+}
+
+/// Armes du bâtiment `kind` d'une dalle, tirées depuis sa dalle (21 décembre 2026, demandé : « chaque tourelle est une
+/// arme à part entière qui tire ») : la tourelle de défense, un canon contre le sol et les avions ; la batterie
+/// antiaérienne, FLAK_AA antiaériens ; le canon à longue portée, le sien (W_L_CANON_LONG). Les autres n'en ont pas.
+pub fn guns(kind: u8) -> &'static [u8] {
+    const TOURELLE: [u8; 1] = [W_CITE_TOURELLE];
+    const BATTERIE: [u8; FLAK_AA] = [34; FLAK_AA];
+    const LONG: [u8; 1] = [W_L_CANON_LONG];
+    match kind {
+        DEFENSE => &TOURELLE,
+        FLAK => &BATTERIE,
+        CANON => &LONG,
+        _ => &[],
+    }
+}
+
+/// Armes des bâtiments de dalle pour le client (`GameData.citeGuns`) : par bâtiment (1 à KINDS, rangés de 0), ses
+/// armes ; améliorations d'armes de la Cité : dégâts et recharge (%), et chaque arme de la Cité avec son arme à longue
+/// portée.
+pub fn guns_json() -> String {
+    let slab: Vec<String> = (1..=KINDS).map(|k| format!("[{}]", guns(k).iter().map(|x| x.to_string()).collect::<Vec<_>>().join(","))).collect();
+    let long: Vec<String> = [W_CITE_CANON, W_CITE_AA, W_CITE_TOURELLE, 34].iter().map(|&x| format!("[{},{}]", x, super::long_weapon(x))).collect();
+    format!("{{\"slab\":[{}],\"dmgPct\":{},\"cdPct\":{},\"long\":[{}]}}", slab.join(","), CANONS_PCT, CADENCE_PCT, long.join(","))
+}
+
+/// Armes du bâtiment-cible `u` (Canons à longue portée de sa Cité compris) dans `v` ; renvoie leur nombre.
+pub fn unit_guns(w: &World, u: usize, v: &mut [u8]) -> usize {
+    let Some((k, j)) = slot_of_unit(w, u) else { return 0 };
+    let g = guns(w.cites[k].slots.get(j).copied().unwrap_or(VIDE));
+    let mods = super::gun_mods(w, u);
+    let n = g.len().min(v.len());
+    for i in 0..n {
+        v[i] = cite_weapon(mods, g[i]);
+    }
+    n
+}
+
+/// Un tick du bâtiment-cible `u` : une tourelle ou une batterie vise et tire d'elle-même, depuis sa dalle, sur la cible
+/// imposée à sa Cité si elle l'atteint (`combat::unit_weapons` ; sa Cité lui donne énergie, posture et améliorations d'armes).
+pub fn fire(w: &mut World, u: usize) {
+    let Some(s) = host_of(w, u) else { return };
+    let forced = match w.units.cold[s].orders.first() {
+        Some(Order::Attack { target }) => *target,
+        _ => NONE,
+    };
+    crate::combat::unit_weapons(w, u, forced);
+}
+
+/// Bits 16 à 31 du mot 6 d'un bâtiment-cible dans le tampon de rendu (`slabWord` de packages/shared/src/render.ts) :
+/// sa dalle (de 0, 6 bits), puis l'angle de la tête de sa tourelle sur 10 bits (1/1 024 de tour ; 0 : elle n'a encore
+/// rien visé, au repos vers le bout de sa dalle ; les sauvegardes d'avant y gardaient la dalle, toujours sous 64).
+pub fn view_word(w: &World, u: usize) -> i32 {
+    let j = slot_of_unit(w, u).map_or(0, |(_, j)| j as i32);
+    (j & 63) | ((w.units.cold[u].turret >> 6) as i32) << 6
+}
+
+/// Armes des tourelles et batteries des dalles de la Cité (état `k`) qui ont une cible : une par canon, pour le poste
+/// Armes (le canon à longue portée a son prix : CANON_E, `canons_aiming`).
+pub fn busy_guns(w: &World, k: usize) -> i32 {
     let c = &w.cites[k];
-    if c.job_slot == 0 || w.units.kind[s] != U_CITE || !energie::works_tick(w, s) {
+    let mut n = 0;
+    for (j, &id) in c.slab_units.iter().enumerate() {
+        let kind = c.slots.get(j).copied().unwrap_or(VIDE);
+        let g = guns(kind).len();
+        if g == 0 || kind == CANON {
+            continue;
+        }
+        if let Some(u) = w.unit(id).filter(|&u| w.units.kind[u] == U_L_DALLE) {
+            if crate::combat::has_target(w, u) {
+                n += g as i32;
+            }
+        }
+    }
+    n
+}
+
+/// Un tick des chantiers de bâtiment de la Cité `s` (état `k`) : posée, chacun avance à la part de la production
+/// reçue, dans l'ordre où ils ont été lancés ; chacun se paie sur le compte, et attend quand le compte est vide.
+pub fn tick(w: &mut World, k: usize, s: usize) {
+    if w.cites[k].jobs.is_empty() || w.units.kind[s] != U_CITE || !energie::works_tick(w, s) {
         return;
     }
-    let (slot, kind, work) = (c.job_slot as usize - 1, c.job_kind, c.job_work);
     let p = w.units.owner[s];
-    let need = ticks(w, p, kind);
-    // chaque tick se paie sur le compte ; à vide, le chantier attend (debit.rs)
-    if super::debit::advance(w, p, cost(kind), work as u32, work as u32 + 1, need as u32) == work as u32 && work < need {
-        return;
+    let mut j = 0;
+    while j < w.cites[k].jobs.len() {
+        let (slot, kind, work) = job_parts(w.cites[k].jobs[j]);
+        let need = ticks(w, p, kind);
+        // chaque tick se paie sur le compte ; à vide, le chantier attend (debit.rs)
+        if super::debit::advance(w, p, cost(kind), work as u32, work as u32 + 1, need as u32) == work as u32 && work < need {
+            j += 1;
+            continue;
+        }
+        let work = work + 1;
+        let c = &mut w.cites[k];
+        if work < need {
+            c.jobs[j] = job(slot, kind, work);
+            j += 1;
+            continue;
+        }
+        c.jobs.remove(j);
+        if slot < c.slots.len() {
+            c.slots[slot] = kind;
+        }
     }
-    let c = &mut w.cites[k];
-    c.job_work += 1;
-    if c.job_work < need {
-        return;
+}
+
+/// Bâtiment de la dalle du bâtiment-cible `u` (VIDE : pas un bâtiment-cible, ou sa Cité n'est plus).
+pub fn slab_kind(w: &World, u: usize) -> u8 {
+    if w.units.kind[u] != U_L_DALLE {
+        return VIDE;
     }
-    c.job_slot = 0;
-    c.job_kind = 0;
-    c.job_work = 0;
-    if slot < c.slots.len() {
-        c.slots[slot] = kind;
-    }
+    slot_of_unit(w, u).and_then(|(k, j)| w.cites[k].slots.get(j).copied()).unwrap_or(VIDE)
+}
+
+/// Le bâtiment-cible `u` est un canon à longue portée : il tire lui-même.
+#[inline]
+pub fn is_canon(w: &World, u: usize) -> bool {
+    slab_kind(w, u) == CANON
+}
+
+/// Canons à longue portée de la Cité `s` qui ont une cible (poste Armes).
+pub fn canons_aiming(w: &World, s: usize) -> i32 {
+    let Some(i) = cite_of(w, s) else { return 0 };
+    let c = &w.cites[i];
+    (0..c.slots.len()).filter(|&j| c.slots[j] == CANON).filter_map(|j| slab_unit(w, s, j)).filter(|&u| w.units.cold[u].wtarget[0] != NONE).count() as i32
 }
 
 /// Drapeau (troisième mot) d'une entrée de bâtiments de dalle dans la liste des améliorations du tampon de rendu
 /// (`CITE_VIEW_FLAG` de packages/shared/src/render.ts) ; huit dalles par entrée, quatre bits chacune.
 pub const VIEW_FLAG: u32 = 1 << 30;
 pub const VIEW_SLOTS: usize = 8;
-/// Sous VIEW_FLAG : entrée du chantier de bâtiment en cours ([identifiant, dalle | bâtiment << 8 | avancement ‰ << 16,
+/// Sous VIEW_FLAG : une entrée par chantier de bâtiment en cours ([identifiant, dalle | bâtiment << 8 | avancement ‰ << 16,
 /// VIEW_FLAG | VIEW_JOB] ; `CITE_VIEW_JOB` de packages/shared/src/render.ts), pour le montrer comme un chantier.
 pub const VIEW_JOB: u32 = 1 << 8;
+/// Sous VIEW_FLAG : améliorations de la Cité au-delà du cinquième emplacement ([identifiant, emplacements 5 à 7, un octet
+/// chacun, VIEW_FLAG | VIEW_MODS] ; `CITE_VIEW_MODS` de packages/shared/src/render.ts) : l'entrée commune n'en porte que cinq.
+pub const VIEW_MODS: u32 = 1 << 9;
 
 /// Entrées de rendu des bâtiments de dalle : pour chaque Cité, par groupe de huit dalles, [identifiant, quatre bits
 /// par dalle, VIEW_FLAG | rang du groupe] ; renvoie leur nombre.
@@ -377,10 +546,16 @@ pub fn view_words(w: &World, out: &mut Vec<i32>) -> i32 {
             out.extend_from_slice(&[c.unit as i32, bits as i32, (VIEW_FLAG | g as u32) as i32]);
             n += 1;
         }
-        if c.job_slot != 0 {
-            let need = ticks(w, w.units.owner[s], c.job_kind).max(1) as i32;
-            let done = (c.job_work as i32 * 1000 / need).min(1000);
-            out.extend_from_slice(&[c.unit as i32, (c.job_slot as i32 - 1) | (c.job_kind as i32) << 8 | done << 16, (VIEW_FLAG | VIEW_JOB) as i32]);
+        let more = (w.units.cold[s].mods >> 40) as i32;
+        if more != 0 {
+            out.extend_from_slice(&[c.unit as i32, more, (VIEW_FLAG | VIEW_MODS) as i32]);
+            n += 1;
+        }
+        for &j in &c.jobs {
+            let (slot, kind, work) = job_parts(j);
+            let need = ticks(w, w.units.owner[s], kind).max(1) as i32;
+            let done = (work as i32 * 1000 / need).min(1000);
+            out.extend_from_slice(&[c.unit as i32, slot as i32 | (kind as i32) << 8 | done << 16, (VIEW_FLAG | VIEW_JOB) as i32]);
             n += 1;
         }
     }

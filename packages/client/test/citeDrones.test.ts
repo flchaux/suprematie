@@ -1,0 +1,76 @@
+// Cadre « Drones » de la Cité des Anciens et ligne « Drones à bord » des vaisseaux porteurs (game/citeDrones.ts).
+import { describe, expect, it } from "vitest";
+import { ENERGIE, MASSE, O, CITE_ACT } from "@supreme/shared";
+import * as Ord from "@supreme/shared/orders.ts";
+import { BLOCK, DRONE_USE, SHIP, USE_CHOICES, droneEta, droneFlow, droneProgress, droneStatus, droneCarriers, droneUseText, rackHeld, rackState } from "../src/game/citeDrones.ts";
+
+const base = { drones: 3, droneCap: 10, droneWork: 40, droneRate: 5, droneHold: false, dronePause: false, droneUse: 0, droneBlock: BLOCK.NONE, masse: 500, energie: 500 };
+
+describe("fabrication des drones de la Cité", () => {
+  it("avancement et temps restant du drone en cours", () => {
+    expect(droneProgress(base)).toBeCloseTo(0.4);
+    expect(droneEta(base)).toBe(12);
+    expect(droneEta({ droneWork: 100, droneRate: 5 })).toBe(0);
+    expect(droneEta({ droneWork: 30, droneRate: 0 })).toBe(Infinity);
+    expect(droneStatus(base)).toEqual({ text: "En fabrication · prêt dans 12 s", tone: "good" });
+  });
+
+  it("dit ce qui arrête la fabrication", () => {
+    expect(droneStatus({ ...base, droneBlock: BLOCK.PAUSE }).text).toBe("Fabrication en pause");
+    expect(droneStatus({ ...base, droneBlock: BLOCK.FULL }).text).toMatch(/^Stock plein/);
+    expect(droneStatus({ ...base, droneBlock: BLOCK.TECH }).text).toBe("Demande la recherche Drones");
+    expect(droneStatus({ ...base, droneBlock: BLOCK.WATER }).tone).toBe("bad");
+    expect(droneStatus({ ...base, droneBlock: BLOCK.MASSE }).text).toBe("Drone prêt, il attend 20 masse pour être payé");
+    expect(droneStatus({ ...base, droneBlock: BLOCK.ENERGIE }).text).toBe("Drone prêt, il attend 60 énergie pour être payé");
+  });
+
+  it("prix d'un drone et débit, en rouge quand le compte n'a pas le prix", () => {
+    expect(droneFlow(base)).toEqual([
+      [MASSE, 20, "1", false],
+      [ENERGIE, 60, "3", false],
+    ]);
+    // trois forges et Production doublée : 25 points par seconde
+    expect(droneFlow({ droneRate: 25, masse: 10, energie: 500 })).toEqual([
+      [MASSE, 20, "5", true],
+      [ENERGIE, 60, "15", false],
+    ]);
+    expect(droneFlow({ droneRate: 15, masse: 500, energie: 59 })[0][2]).toBe("3");
+    expect(droneFlow({ droneRate: 15, masse: 500, energie: 59 })[1][3]).toBe(true);
+    expect(droneFlow({ droneRate: 7, masse: 500, energie: 500 })[0][2]).toBe("1,4");
+  });
+
+  it("usage du stock : qui tire, qui se recharge", () => {
+    expect(USE_CHOICES.map((u) => u.v)).toEqual([DRONE_USE.SHARED, DRONE_USE.CITE, DRONE_USE.SHIPS]);
+    expect(droneUseText({ droneHold: false, droneUse: DRONE_USE.CITE })).toMatch(/vaisseaux ne prennent rien/);
+    expect(droneUseText({ droneHold: false, droneUse: DRONE_USE.SHIPS })).toMatch(/ne tire pas/);
+    expect(droneUseText({ droneHold: true, droneUse: DRONE_USE.SHIPS })).toMatch(/^Retenus/);
+  });
+
+  it("les ordres de pause et d'usage portent leur action", () => {
+    expect(Ord.cite(CITE_ACT.DRONE_PAUSE, [1])).toEqual([O.CITE, 13, 1, 0, 0, 0]);
+    expect(Ord.cite(CITE_ACT.DRONE_USE, [DRONE_USE.SHIPS])).toEqual([O.CITE, 14, 2, 0, 0, 0]);
+  });
+});
+
+describe("drones à bord d'un vaisseau", () => {
+  it("se recharge près de la Cité, avec la barre du drone suivant", () => {
+    const s = rackState([1, 6, 1, 16, 5, 20, 4, SHIP.LOADING]);
+    expect(s.text).toBe("Se recharge près de la Cité (un drone par seconde ; 4 au stock)");
+    expect(s.reload).toBeCloseTo(0.25);
+  });
+
+  it("dit pourquoi il ne se recharge pas", () => {
+    expect(rackState([0, 2, 0, 16, 0, 20, 4, SHIP.FAR])).toMatchObject({ text: "À recharger : l'approcher à 16 cases de la Cité", reload: null });
+    expect(rackState([0, 2, 1, 16, 0, 20, 0, SHIP.EMPTY]).text).toBe("Près de la Cité, mais son stock est vide");
+    expect(rackState([0, 2, 1, 16, 0, 20, 4, SHIP.KEPT]).text).toMatch(/gardé pour elle/);
+    expect(rackState([2, 2, 1, 16, 0, 20, 4, SHIP.FULL])).toMatchObject({ text: "Plein", tone: "good" });
+  });
+
+  it("chaque vaisseau retient ses drones : la fiche le dit, l'ordre part aux seuls porteurs", () => {
+    expect(rackHeld([6, 6, 0, 16, 0, 20, 4, SHIP.FULL, 1])).toBe(true);
+    expect(rackHeld([6, 6, 0, 16, 0, 20, 4, SHIP.FULL, 0])).toBe(false);
+    expect(rackHeld([6, 6, 0, 16, 0, 20, 4, SHIP.FULL])).toBe(false);
+    const units = [{ key: "l_pointe", droneBay: null }, { key: "l_prisme", droneBay: [6, 1, 30, 10, 1200] }, { key: "cite", droneBay: [8, 1, 45, 10, 1200] }];
+    expect(droneCarriers(units, [{ id: 7, kind: 0 }, { id: 8, kind: 1 }, { id: 9, kind: 2 }, { id: 10, kind: 1 }])).toEqual({ ids: [8, 10], n: 2 });
+  });
+});

@@ -27,6 +27,7 @@ import type { MenuRole } from "./gameMenu.ts";
 import type { LabCount } from "./labs.ts";
 import { BuildingMemory, type MapSight } from "./fogMemory.ts";
 import { newLayerCache, toggleLayer, type LayerCache } from "./clientLayers.ts";
+import { newDepletedCache, type DepletedCache } from "./clientDeposits.ts";
 import type { LayerId } from "./layers.ts";
 import { newFerryState, type FerryState } from "./ferryRoutes.ts";
 import * as Net from "./clientNet.ts";
@@ -46,7 +47,7 @@ import * as Guerilla from "./clientGuerilla.ts";
 import * as Relai from "./clientRelai.ts";
 import * as Admin from "./clientAdmin.ts";
 import type { Plan } from "./planMove.ts";
-import type { QuickCam, QuickId, QuickLast, QuickThing } from "./quickSelect.ts";
+import type { NearSeries, QuickCam, QuickId, QuickLast, QuickThing } from "./quickSelect.ts";
 
 export class GameClient {
   // ---------- état ----------
@@ -93,7 +94,8 @@ export class GameClient {
   autoSelect = false;
   /** Marque-pages de caméra (F2..F4 ; Maj pour enregistrer). */
   bookmarks: ({ x: number; z: number; distance: number } | null)[] = [null, null, null];
-  lastIdleEngineer = 0;
+  /** constructeur inactif (Tab / I) : la série au plus près de la vue (quickSelect.ts, `nearPick`) */
+  idleSeries: NearSeries | null = null;
   /** dernière sélection faite par la barre de sélection rapide (clic suivant : le suivant) */
   quickLast: QuickLast | null = null;
   /** caméra d'avant le dernier clic simple de la barre (un double clic l'y ramène) ; dernier appui d'un de ses
@@ -151,6 +153,8 @@ export class GameClient {
   beaconUnits: number[] = [];
   /** collecteurs qui vont poser un relai (mode placement ; clientRelai.ts) */
   relayUnits: number[] = [];
+  /** bâtiment qu'elles vont poser : l_relai, l_garde ou l_avant_poste */
+  relayKey = "l_relai";
 
   // formation au clic droit glissé (clientMouse.ts)
   /** Clic droit glissé : point visé et angle choisi (radians, atan2(dz, dx)), null tant que le geste est trop court. */
@@ -239,6 +243,8 @@ export class GameClient {
   logiPainted = false;
   /** calques de surimpression peints au sol (clientLayers.ts) */
   layers: LayerCache = newLayerCache();
+  /** gisements épuisés pour le joueur, appliqués au terrain et à la minicarte (game/clientDeposits.ts) */
+  depleted: DepletedCache = newDepletedCache();
   lastPlannedQuery = 0;
   gifts = new Map<string, number>();
   giftTimer = 0;
@@ -330,6 +336,7 @@ export class GameClient {
   cancelPlan(): void { Plans.cancelPlans(this); }
   depositUser(): { kind: number; owner: number } | null { return Selection.depositUser(this); }
   selectIds(ids: number[]): void { Selection.selectIds(this, ids); }
+  deselectIds(ids: readonly number[]): void { Selection.deselectIds(this, ids); }
   selectedUnits(): { id: number; kind: number; x: number; y: number }[] { return Selection.selectedUnits(this); }
   engineers(): number[] { return Selection.engineers(this); }
 
@@ -347,6 +354,7 @@ export class GameClient {
   arkTurretType(k: number, kind: number): void { Orders.arkTurretType(this, k, kind); }
   arkBoost(): void { Orders.arkBoost(this); }
   recallSelected(): void { Orders.recallSelected(this); }
+  rackHoldSelected(on: boolean): void { Orders.rackHoldSelected(this, on); }
   unitModeSelected(fly: boolean): void { Orders.unitModeSelected(this, fly); }
   autoExploreSelected(on: boolean): void { Orders.autoExploreSelected(this, on); }
   arkAnchor(anchor: boolean): void { Orders.arkAnchor(this, anchor); }
@@ -372,7 +380,7 @@ export class GameClient {
   // ---------- clientGuerilla.ts : chariot mineur, balise sismique, fumigènes ----------
   minesMode(): void { Guerilla.minesMode(this); }
   startBeacon(): void { Guerilla.startBeacon(this); }
-  startRelay(): void { Relai.startRelay(this); }
+  startRelay(key = "l_relai"): void { Relai.startRelay(this, key); }
   smokeSelected(): void { Guerilla.smokeSelected(this); }
 
   // ---------- clientPlacement.ts : mode construction et pose ----------
@@ -410,6 +418,7 @@ export class GameClient {
   setClock(clock: number): void { Buildings.setClock(this, clock); }
   setLot(n: number): void { Buildings.setLot(this, n); }
   emptyStash(): void { Buildings.emptyStash(this); }
+  setDroneItem(slot: number, item: number): void { Buildings.setDroneItem(this, slot, item); }
   setTurn(quarters: number): void { Buildings.setTurn(this, quarters); }
   setFilters(items: number[]): void { Buildings.setFilters(this, items); }
   setShare(pct: number): void { Buildings.setShare(this, pct); }

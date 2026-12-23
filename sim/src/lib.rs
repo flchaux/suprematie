@@ -31,6 +31,7 @@ pub mod lave;
 pub mod grid;
 pub mod liaisons;
 pub mod logistics;
+pub mod fret;
 pub mod metamorphose;
 pub mod chimere;
 pub mod morsure;
@@ -344,6 +345,15 @@ pub extern "C" fn is_sea(x: i32, y: i32) -> i32 {
 #[no_mangle]
 pub extern "C" fn can_place(owner: i32, kind: i32, x: i32, y: i32, dir: i32) -> i32 {
     with_world(|w| buildings::can_place(w, owner as u8, kind as u16, x, y, dir as u8) as i32, 0)
+}
+
+/// Ticks avant que le joueur puisse poser ce bâtiment là sans toucher de décombres de son équipe (0 : aucun).
+#[no_mangle]
+pub extern "C" fn debris_left(owner: i32, kind: i32, x: i32, y: i32, dir: i32) -> i32 {
+    if owner < 0 || kind < 0 {
+        return 0;
+    }
+    with_world(|w| buildings::debris_left(w, owner as u8, kind as u16, x, y, dir as u8) as i32, 0)
 }
 
 /// Aperçu de pose des machines jumelles. Tampon d'entrée (i32) : [joueur, type, puis (x, y, dir)…] ;
@@ -825,6 +835,8 @@ mod tests;
 #[cfg(test)]
 mod missiles_tests;
 #[cfg(test)]
+mod brouillard_tests;
+#[cfg(test)]
 mod gaz_tests;
 #[cfg(test)]
 mod priorite_tests;
@@ -844,6 +856,8 @@ mod lave_modules_tests;
 mod terraforme_tests;
 #[cfg(test)]
 mod logistics_tests;
+#[cfg(test)]
+mod fret_tests;
 #[cfg(test)]
 mod liaisons_tests;
 #[cfg(test)]
@@ -887,6 +901,8 @@ mod harvest_tests;
 #[cfg(test)]
 mod reparation_tests;
 #[cfg(test)]
+mod reconstruction_tests;
+#[cfg(test)]
 mod commandant_tests;
 #[cfg(test)]
 mod production_tests;
@@ -897,7 +913,11 @@ mod main_gen_tests;
 #[cfg(test)]
 mod energie_tests;
 #[cfg(test)]
+mod voie_cable_tests;
+#[cfg(test)]
 mod drones_tests;
+#[cfg(test)]
+mod drones_tapis_tests;
 #[cfg(test)]
 mod relays_tests;
 #[cfg(test)]
@@ -970,11 +990,21 @@ mod legataires_unites_tests;
 #[cfg(test)]
 mod legataires_relai_tests;
 #[cfg(test)]
+mod legataires_avant_postes_tests;
+#[cfg(test)]
+mod legataires_dome_tests;
+#[cfg(test)]
+mod legataires_soute_tests;
+#[cfg(test)]
+mod legataires_recherche_tests;
+#[cfg(test)]
 mod legataires_pouvoirs_tests;
 #[cfg(test)]
 mod legataires_drones_tests;
 #[cfg(test)]
 mod legataires_batiments_tests;
+#[cfg(test)]
+mod legataires_tourelles_tests;
 #[cfg(test)]
 mod legataires_flotte_tests;
 #[cfg(test)]
@@ -983,6 +1013,8 @@ mod legataires_modes_tests;
 mod legataires_artefacts_tests;
 #[cfg(test)]
 mod legataires_collecte_tests;
+#[cfg(test)]
+mod legataires_disrupteur_tests;
 #[cfg(test)]
 mod camp_tests;
 #[cfg(test)]

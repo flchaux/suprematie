@@ -1,7 +1,8 @@
 //! Anciens : recherches qui renforcent la bulle de la Cité (docs/spec/races.md, « Bulle de la Cité »).
 //! - Absorption : la bulle rend au compte ABSORB_PCT % des dégâts qu'elle arrête, en énergie, quand le tir est une
 //!   arme d'énergie (familles::Fam::Energie : blasters, plasma, lasers, rayons). Le compte garde son plafond.
-//! - Champ de stase : les unités ennemies au sol sous la bulle levée avancent à STASIS_PCT % de leur vitesse, tant que
+//! - Champ de stase : les unités ennemies au sol sous la bulle levée ou à STASIS_RING cases de son bord (elles ne la
+//!   traversent plus : dome.rs) avancent à STASIS_PCT % de leur vitesse, tant que
 //!   le poste Bouclier a reçu au moins la moitié de ce qu'il demandait la seconde passée (ou ne demandait rien).
 
 use super::*;
@@ -9,6 +10,7 @@ use crate::familles::{family, Fam};
 
 pub const ABSORB_PCT: i32 = 25;
 pub const STASIS_PCT: i32 = 50;
+pub const STASIS_RING: i32 = 4;
 
 /// La bulle de l'unité `u` vient d'arrêter `taken` points d'un tir de l'arme `weapon` : si c'est la bulle d'une Cité
 /// qui a l'Absorption et que l'arme est d'énergie, une part revient au compte.
@@ -42,7 +44,8 @@ pub fn stasis(w: &World, s: usize, base: i32) -> i32 {
         }
         // (la bulle levée de la Cité, telle que combat::collect_shields l'a posée ce tick)
         if let Some(&(x, y, r, _, _)) = w.shields.iter().find(|sh| sh.4 == c.unit) {
-            if r > 0 && dist2(x, y, w.units.x[s], w.units.y[s]) <= (r as i64) * (r as i64) {
+            let reach = (r + STASIS_RING * TILE) as i64;
+            if r > 0 && dist2(x, y, w.units.x[s], w.units.y[s]) <= reach * reach {
                 return base * STASIS_PCT / 100;
             }
         }

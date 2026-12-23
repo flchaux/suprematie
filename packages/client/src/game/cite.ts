@@ -1,7 +1,7 @@
 // Fiche de la Cité des Anciens : ce que la simulation en dit (sim/src/legataires.rs, `info`) et les calculs des
 // curseurs d'énergie, sortis du composant pour être testés dans Node (ui/CitePanel.svelte les affiche).
 
-import { ENERGIE, MASSE, RACE_LEGAT } from "@supreme/shared";
+import { ENERGIE, MASSE, RACE_LEGAT, type GameData } from "@supreme/shared";
 
 /** Fiche de la Cité (JSON de `legataires::info`). */
 export interface CiteInfo {
@@ -54,6 +54,14 @@ export interface CiteInfo {
   droneRate: number;
   /** drones retenus : ni la Cité ni ses vaisseaux n'en tirent */
   droneHold: boolean;
+  /** fabrication en pause ; usage du stock et ce qui arrête la fabrication (game/citeDrones.ts : DRONE_USE, BLOCK) */
+  dronePause: boolean;
+  droneUse: number;
+  droneBlock: number;
+  /** drones en vol, drones à bord des vaisseaux, vaisseaux porteurs */
+  droneFlying: number;
+  droneAboard: number;
+  droneShips: number;
   /** forges à drones qui comptent (bâties sur les dalles, et celles d'avant posées dans le lien ; 3 au plus) */
   forges: number;
   /** la Cité est sur l'eau */
@@ -67,11 +75,9 @@ export interface CiteInfo {
   strikeCd: number;
   /** bâtiment de chaque dalle poussée, dans l'ordre des stades (0 vide, 1 hangars, 2 défense, 3 savoir) */
   slots: number[];
-  /** chantier de bâtiment : dalle (de 0 ; -1 : aucun), bâtiment, ticks faits et ticks en tout */
-  jobSlot: number;
-  jobKind: number;
-  jobWork: number;
-  jobTicks: number;
+  /** chantiers de bâtiment, dans l'ordre de lancement (plusieurs à la fois) : [dalle (de 0), bâtiment, ticks faits,
+   * ticks en tout] */
+  jobs: [number, number, number, number][];
   /** aire de pose de la Cité posée (référence de bâtiment), -1 en vol : la fiche de la Cité commande sa file */
   dock: number;
   /** points de vie du bâtiment de chaque dalle (-1 : aucun) et leur maximum (sim legataires/batiments.rs) ; dalles
@@ -84,22 +90,91 @@ export interface CiteInfo {
   bubbleR?: number;
   bubbleHp?: number;
   bubbleMax?: number;
+  /** armes de la Cité : [dalle (-1 : le centre), arme (Canons à longue portée compris), canons, cible (1 : elle tire)],
+   * le centre d'abord puis chaque tourelle et batterie bâtie ; améliorations d'armes de la Cité (dégâts, recharge, %) */
+  guns?: [number, number, number, number][];
+  gunPct?: [number, number];
+  /** entretien de la flotte et des dalles (millièmes d'énergie par seconde), entretien de la bulle (énergie par seconde) */
+  upkeep?: number;
+  bubbleUpkeep?: number;
 }
 
-/** État du bâtiment d'une dalle pour sa fiche : points de vie, et la bulle qui le couvre (null : hors de la bulle). */
-export function slotHealth(ct: CiteInfo, i: number): { hp: number; max: number; bubble: { level: number; hp: number; max: number } | null } | null {
+/** Une arme de la Cité pour sa fiche : où elle est, son nom, ses canons, dégâts par seconde, portée, cibles. */
+export interface CiteGunRow {
+  /** dalle (de 0), -1 : le centre de la Cité */
+  slot: number;
+  name: string;
+  n: number;
+  dps: number;
+  range: number;
+  air: boolean;
+  ground: boolean;
+  /** elle a une cible et tire */
+  busy: boolean;
+}
+
+/** Ticks de simulation par seconde. */
+const TPS = 20;
+const M_SURF = 3;
+const M_AIR = 8;
+
+/**
+ * Armes de la Cité `ct` (21 décembre 2026, demandé : « chaque tourelle est une arme à part entière qui tire ») : le
+ * canon et l'antiaérien du centre, puis chaque tourelle et batterie de ses dalles, avec les recherches d'armes de la
+ * Cité (dégâts +30 %, cadence) ; dégâts par seconde au sol et en l'air en tout.
+ */
+export function citeGuns(ct: CiteInfo, d: GameData): { rows: CiteGunRow[]; ground: number; air: number } {
+  const [dmgPct, cdPct] = ct.gunPct ?? [100, 100];
+  const rows: CiteGunRow[] = [];
+  let ground = 0;
+  let air = 0;
+  for (const [slot, wi, n, busy] of ct.guns ?? []) {
+    const w = d.weapons[wi];
+    if (!w) continue;
+    const cd = Math.max(1, Math.floor((w.cooldown * cdPct) / 100));
+    const dps = (n * w.dmg * Math.max(1, w.salvo) * dmgPct) / 100 / (cd / TPS);
+    const toAir = (w.mask & M_AIR) !== 0;
+    const toGround = (w.mask & M_SURF) !== 0;
+    const kind = slot >= 0 ? (ct.slots[slot] ?? 0) : 0;
+    const name = slot < 0 ? (toGround ? "Canon central" : "Antiaérien central") : `${SLOT_KINDS[kind - 1]?.name ?? "Tourelle"} (dalle ${slot + 1})`;
+    rows.push({ slot, name, n, dps, range: w.range, air: toAir, ground: toGround, busy: busy === 1 });
+    if (toAir) air += dps;
+    if (toGround) ground += dps;
+  }
+  return { rows, ground, air };
+}
+
+/** Bulle de la Cité, montrée sur sa propre vie (fiche de la Cité) : niveau (1 à 3), points (0 : percée) et maximum. */
+export interface CiteBubble {
+  level: number;
+  hp: number;
+  max: number;
+}
+
+/** Bulle de la Cité pour la barre bleue sous sa barre de vie ; null sans bulle (aucun maximum). */
+export function citeBubble(ct: CiteInfo | null | undefined): CiteBubble | null {
+  if (!ct || !(ct.bubbleMax ?? 0)) return null;
+  return { level: ct.bubbleLevel ?? 1, hp: Math.max(0, ct.bubbleHp ?? 0), max: Math.max(1, ct.bubbleMax ?? 1) };
+}
+
+/**
+ * État du bâtiment d'une dalle pour sa fiche : points de vie, et s'il est sous la bulle de la Cité (une ligne de
+ * texte ; la barre de la bulle est sur la vie de la Cité, pas sur celle de ses bâtiments).
+ */
+export function slotHealth(ct: CiteInfo, i: number): { hp: number; max: number; covered: boolean } | null {
   const hp = ct.slotHp?.[i] ?? -1;
   if (hp < 0) return null;
   const max = Math.max(1, ct.slotMax ?? 1);
-  const bubble = ct.slotCover?.[i] ? { level: ct.bubbleLevel ?? 1, hp: ct.bubbleHp ?? 0, max: Math.max(1, ct.bubbleMax ?? 1) } : null;
-  return { hp, max, bubble };
+  return { hp, max, covered: !!ct.slotCover?.[i] };
 }
 
-/** Bâtiments d'une dalle (sim/src/legataires/batiments.rs : `COSTS`, `SECS`), par numéro (1 à 3). */
+/** Bâtiments d'une dalle (sim/src/legataires/batiments.rs : `COSTS`, `SECS`), par numéro (1 à 10). */
 export interface SlotKind {
   kind: number;
   name: string;
   icon: string;
+  /** clé de son icône (sprites « buildings ») */
+  sprite: string;
   cost: [number, number][];
   secs: number;
   desc: string;
@@ -110,25 +185,26 @@ export interface SlotKind {
 }
 /** Bâtiments de dalle, dans l'ordre de leurs numéros (sim/src/legataires/batiments.rs : COSTS, SECS, TECH, MAX). */
 export const SLOT_KINDS: readonly SlotKind[] = [
-  { kind: 1, name: "Hangars", icon: "factory", cost: [[MASSE, 120], [ENERGIE, 240]], secs: 20, desc: "Les hangars fabriquent 25 % plus vite. Les unités lourdes demandent un nombre de dalles de hangars." },
-  { kind: 2, name: "Tourelle", icon: "defense", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Une tourelle de plus sur la Cité. La bulle gagne 1 500 points." },
-  { kind: 3, name: "Laboratoire", icon: "research", cost: [[MASSE, 120], [ENERGIE, 360]], secs: 25, desc: "Un laboratoire de plus. Le cœur produit 5 énergie par seconde de plus, et la réserve d'énergie gagne 1 000." },
-  { kind: 4, name: "Réacteur", icon: "energy", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Le cœur produit 12 énergie par seconde de plus. Il n'ajoute pas de laboratoire." },
-  { kind: 5, name: "Silo de masse", icon: "ore", cost: [[MASSE, 100], [ENERGIE, 200]], secs: 20, desc: "La réserve de masse gagne 750, et les collecteurs ramassent 10 % plus vite." },
-  { kind: 6, name: "Batterie antiaérienne", icon: "target", cost: [[MASSE, 180], [ENERGIE, 300]], secs: 25, desc: "Deux antiaériens de plus sur la Cité." },
-  { kind: 7, name: "Forge à drones", icon: "factory", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Les drones se fabriquent plus vite, et le stock gagne 6 drones. Trois forges au plus.", tech: "l_aiguilles", max: 3 },
-  { kind: 8, name: "Anneaux", icon: "teleport", cost: [[MASSE, 120], [ENERGIE, 300]], secs: 25, desc: "Les plateformes d'anneaux se relient à la Cité à toute distance, et se rechargent deux fois plus vite. Une seule.", tech: "l_anneaux", max: 1 },
-  { kind: 9, name: "Dock amiral", icon: "flag", cost: [[MASSE, 400], [ENERGIE, 800]], secs: 60, desc: "Les hangars peuvent fabriquer le vaisseau amiral. Un seul.", tech: "l_amiral", max: 1 },
+  { kind: 1, name: "Hangars", icon: "factory", sprite: "l_dalle_hangars", cost: [[MASSE, 120], [ENERGIE, 240]], secs: 20, desc: "Les hangars fabriquent 25 % plus vite. Les unités lourdes demandent un nombre de dalles de hangars." },
+  { kind: 2, name: "Tourelle", icon: "defense", sprite: "l_dalle_tourelle", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Une tourelle qui vise et tire seule depuis sa dalle, au sol et en l'air. La bulle gagne 1 500 points." },
+  { kind: 3, name: "Laboratoire", icon: "research", sprite: "l_dalle_labo", cost: [[MASSE, 120], [ENERGIE, 360]], secs: 25, desc: "Un laboratoire de plus. Le cœur produit 5 énergie par seconde de plus, et la réserve d'énergie gagne 1 000." },
+  { kind: 4, name: "Réacteur", icon: "energy", sprite: "l_dalle_reacteur", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Le cœur produit 8 énergie par seconde de plus. Il n'ajoute pas de laboratoire." },
+  { kind: 5, name: "Silo de masse", icon: "ore", sprite: "l_dalle_silo", cost: [[MASSE, 100], [ENERGIE, 200]], secs: 20, desc: "La réserve de masse gagne 750, et les collecteurs ramassent 10 % plus vite." },
+  { kind: 6, name: "Batterie antiaérienne", icon: "target", sprite: "l_dalle_antiair", cost: [[MASSE, 180], [ENERGIE, 300]], secs: 25, desc: "Deux antiaériens qui visent et tirent seuls depuis leur dalle." },
+  { kind: 7, name: "Forge à drones", icon: "factory", sprite: "l_forge", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Les drones se fabriquent plus vite, et le stock gagne 6 drones. Trois forges au plus.", tech: "l_aiguilles", max: 3 },
+  { kind: 8, name: "Anneaux", icon: "teleport", sprite: "l_anneaux", cost: [[MASSE, 120], [ENERGIE, 300]], secs: 25, desc: "Les plateformes d'anneaux se relient à la Cité à toute distance, et se rechargent deux fois plus vite. Une seule.", tech: "l_anneaux", max: 1 },
+  { kind: 9, name: "Dock amiral", icon: "flag", sprite: "l_dalle_dock", cost: [[MASSE, 400], [ENERGIE, 800]], secs: 60, desc: "Les hangars peuvent fabriquer le vaisseau amiral. Un seul.", tech: "l_amiral", max: 1 },
+  { kind: 10, name: "Canon à longue portée", icon: "target", sprite: "l_dalle_canon", cost: [[MASSE, 250], [ENERGIE, 500]], secs: 40, desc: "Un canon lourd sur la dalle : il tire au sol de 12 à 55 cases, posé comme en vol, payé par le poste « Armes ». Deux au plus.", tech: "l_canon_long", max: 2 },
 ];
 
 /**
  * Raison pour laquelle le bâtiment `k` ne peut pas être choisi sur une dalle de la Cité `ct` (null : il peut l'être) :
  * recherche manquante (`has` dit si une clé de recherche est faite) ou nombre permis atteint, chantier compris.
  */
-export function slotLock(ct: Pick<CiteInfo, "slots" | "jobSlot" | "jobKind">, k: SlotKind, has: (key: string) => boolean): string | null {
+export function slotLock(ct: Pick<CiteInfo, "slots" | "jobs">, k: SlotKind, has: (key: string) => boolean): string | null {
   if (k.tech && !has(k.tech)) return "recherche manquante";
   if (k.max) {
-    const n = ct.slots.filter((v) => v === k.kind).length + (ct.jobSlot >= 0 && ct.jobKind === k.kind ? 1 : 0);
+    const n = ct.slots.filter((v) => v === k.kind).length + ct.jobs.filter((j) => j[1] === k.kind).length;
     if (n >= k.max) return k.max === 1 ? "déjà bâti" : `${k.max} au plus`;
   }
   return null;
@@ -137,9 +213,10 @@ export function slotLock(ct: Pick<CiteInfo, "slots" | "jobSlot" | "jobKind">, k:
 export const RAZE_SHARE = 0.5;
 
 /** État d'une dalle `i` (de 0) : vide, en chantier (bâtiment et part faite, de 0 à 1) ou bâtie. */
-export type SlotState = { state: "vide" } | { state: "chantier"; kind: number; done: number } | { state: "bati"; kind: number };
-export function slotState(ct: Pick<CiteInfo, "slots" | "jobSlot" | "jobKind" | "jobWork" | "jobTicks">, i: number): SlotState {
-  if (ct.jobSlot === i) return { state: "chantier", kind: ct.jobKind, done: ct.jobTicks > 0 ? Math.min(1, ct.jobWork / ct.jobTicks) : 0 };
+export type SlotState = { state: "vide" } | { state: "chantier"; kind: number; done: number; left: number } | { state: "bati"; kind: number };
+export function slotState(ct: Pick<CiteInfo, "slots" | "jobs">, i: number): SlotState {
+  const j = ct.jobs.find((v) => v[0] === i);
+  if (j) return { state: "chantier", kind: j[1], done: j[3] > 0 ? Math.min(1, j[2] / j[3]) : 0, left: Math.ceil(Math.max(0, j[3] - j[2]) / 20) };
   const k = ct.slots[i] ?? 0;
   return k > 0 ? { state: "bati", kind: k } : { state: "vide" };
 }
@@ -156,7 +233,7 @@ export const PH_DIVING = 4;
 export const PH_IMMERSED = 5;
 export const PH_RISING = 6;
 /** Points de bulle par énergie de la surcharge, dégâts par énergie de la décharge, portée de la décharge (cases). */
-export const SURGE_PER_E = 4;
+export const SURGE_PER_E = 2;
 export const DISCHARGE_PER_E = 3;
 export const DISCHARGE_RANGE = 40;
 /** Orbite (sim/src/legataires/orbite.rs) : satellite (rayon en cases, énergie), frappe (énergie). */
@@ -192,10 +269,20 @@ export function divePhase(ct: Pick<CiteInfo, "phase" | "left">): string | null {
   return null;
 }
 
+/** Onglets de la fiche de la Cité (CitePanel.svelte). */
+export type CiteTab = "prod" | "energie" | "recherche" | "combat" | "dalles";
+export const CITE_TABS: readonly { id: CiteTab; name: string; icon: string; tip: string }[] = [
+  { id: "prod", name: "Production", icon: "production", tip: "Unités des hangars et croissance de la Cité" },
+  { id: "energie", name: "Énergie", icon: "energy", tip: "Réserve, débit, entretien, et les curseurs qui partagent le débit entre les postes" },
+  { id: "recherche", name: "Recherche", icon: "research", tip: "Recherche en cours et artefacts" },
+  { id: "combat", name: "Combat", icon: "defense", tip: "Armes, pouvoirs et drones de la Cité" },
+  { id: "dalles", name: "Dalles", icon: "mod_dalle", tip: "Bâtiments des dalles et lien" },
+];
+
 /** Postes d'énergie, dans l'ordre des curseurs. */
 export const POSTES = ["Bouclier", "Armes", "Production", "Recherche"] as const;
 export const POSTE_TIPS = [
-  "Recharge la bulle de la Cité : 1 énergie donne 8 points. Elle ne se recharge que par ce poste.",
+  "Recharge la bulle de la Cité : 1 énergie donne 2 points (3 avec la Bulle à recharge rapide). Elle ne se recharge que par ce poste, qui paie aussi son entretien tant qu'elle est levée : 1 énergie par seconde pour 1 000 points de maximum.",
   "Fait tirer les tourelles : 2 énergie par seconde par tourelle qui a une cible. Avec moins, elles tirent moins vite.",
   "Hangars, croissance et évolutions de la Cité, et sa réparation (1 énergie rend 5 points de vie).",
   "Paie la recherche en cours : 10 énergie par seconde au plus par laboratoire.",
@@ -250,6 +337,35 @@ export function stageMod(mods: readonly { key: string }[], n: number): number {
   return mods.findIndex((m) => m.key === `cite_ext${n}`);
 }
 
+/** Prochaine amélioration d'un emplacement de la Cité, et ce qui manque pour la lancer (« » : rien, elle est prête). */
+export interface CiteStep { id: number; name: string; missing: string }
+
+/**
+ * Prochain palier de l'emplacement `slot` de la Cité, d'après les améliorations posées (`fitted`) et le chantier en cours
+ * (`job`, 0 : aucun) ; null quand tous les paliers sont posés. La masse et l'énergie ne bloquent pas : elles se paient
+ * au fil du chantier. `flying` : la Cité n'est pas posée, un chantier n'avancerait pas.
+ */
+export function citeStep(
+  mods: readonly { name: string; host: number; slot: number; base: number; tech: number }[],
+  techs: readonly { name: string }[],
+  hasTech: (t: number) => boolean,
+  host: number,
+  slot: number,
+  fitted: readonly number[],
+  job: number,
+  flying = false,
+): CiteStep | null {
+  const id = mods.findIndex((m, i) => i > 0 && m.host === host && m.slot === slot && m.base === (fitted[slot] ?? 0));
+  if (id < 0) return null;
+  const m = mods[id];
+  const missing =
+    job === id ? "en chantier" :
+    !hasTech(m.tech) ? `il manque la recherche « ${techs[m.tech].name} »` :
+    job > 0 ? "attend la fin du chantier en cours" :
+    flying ? "attend que la Cité soit posée" : "";
+  return { id, name: m.name, missing };
+}
+
 /** Raison pour laquelle une unité ne peut pas encore entrer en file faute de niveau : usine des Industriels, ou
  * dalles de hangars de la Cité pour les Anciens (le niveau des hangars est leur nombre de dalles). */
 export function levelLock(u: { flevel?: number; race: number }): string {
@@ -263,7 +379,8 @@ export function levelLock(u: { flevel?: number; race: number }): string {
  * montrer, ou null si elle peut entrer en file. Niveau d'usine ou dalles de hangars, et dock amiral pour le vaisseau
  * amiral (sim legataires::queue_locked).
  */
-export function queueLock(u: { flevel?: number; race: number; key: string }, info: { level?: number; legat?: { dockAmiral?: boolean } } | null): string | null {
+export function queueLock(u: { flevel?: number; race: number; key: string }, info: { level?: number; legat?: { dockAmiral?: boolean }; outpost?: { ups: number } } | null): string | null {
+  if (info?.outpost) return u.key !== "l_collector" ? "Un avant-poste ne fabrique que des collecteurs" : outpostHas(info.outpost, UP_HANGAR) ? null : "Amélioration requise : Hangar à collecteurs";
   if ((u.flevel ?? 0) > (info?.level ?? 0)) return levelLock(u);
   if (u.key === "l_amiral" && info?.legat && !info.legat.dockAmiral) return "Dock amiral requis : bâtissez-le sur une dalle de la Cité";
   return null;
@@ -302,6 +419,8 @@ export function recallList(units: readonly { key: string; race: number; layer: n
 export const RELAI_E = 2;
 /** Durée du chantier d'un relai, en secondes (sim legataires/relai.rs, RELAI_SECS). */
 export const RELAI_SECS = 20;
+/** Chantier d'une tourelle de garde, en secondes (sim legataires/garde.rs, GARDE_SECS). */
+export const GARDE_SECS = 20;
 /** Énergie qu'un laboratoire peut verser à la recherche par seconde (sim legataires/recherche.rs, LAB_E). */
 export const LAB_E = 10;
 
@@ -356,4 +475,50 @@ export function flowCost(cost: readonly (readonly [number, number])[], secs: num
 /** Durée réelle d'une unité des hangars : la durée de base, plus vite de 25 % par dalle de hangars (sim hangar_pct). */
 export function hangarSecs(build: number, hangars: number): number {
   return (build * 100) / (100 + 25 * hangars);
+}
+
+/** Fiche d'un avant-poste (sim legataires/avant_postes.rs, `info`) : ce qu'il ajoute au compte de la Cité, ses drones, ses améliorations. */
+export interface OutpostInfo {
+  /** ce qu'il ajoute aux plafonds du compte */
+  capMasse: number;
+  capEnergie: number;
+  /** énergie produite par son cœur, par seconde */
+  core: number;
+  drones: number;
+  droneCap: number;
+  droneWork: number;
+  droneRate: number;
+  /** améliorations faites (bit `1 << (numéro − 1)`) */
+  ups: number;
+  /** amélioration en chantier (0 : aucune), ticks faits et ticks en tout */
+  job: number;
+  work: number;
+  jobTicks: number;
+  /** rayon du lien (cases) ; bulle : rayon, points et maximum */
+  lien: number;
+  bubbleR: number;
+  bubbleHp: number;
+  bubbleMax: number;
+}
+export const UP_BULLE1 = 1;
+export const UP_BULLE2 = 2;
+export const UP_HANGAR = 3;
+export const UP_SOUTE = 4;
+export const UP_REACTEUR = 5;
+/** L'avant-poste a-t-il fait l'amélioration `up` ? */
+export const outpostHas = (o: { ups: number }, up: number): boolean => (o.ups & (1 << (up - 1))) !== 0;
+/** Améliorations d'un avant-poste (sim legataires/avant_postes.rs : UP_COSTS, UP_SECS, UP_NEEDS). */
+export const OUTPOST_UPS: readonly { up: number; name: string; icon: string; cost: [number, number][]; secs: number; desc: string; needs?: number }[] = [
+  { up: UP_BULLE1, name: "Bouclier", icon: "mod_shield", cost: [[MASSE, 150], [ENERGIE, 400]], secs: 30, desc: "Une bulle de 8 cases et 3 000 points autour de l'avant-poste, rechargée sur l'énergie du compte." },
+  { up: UP_BULLE2, name: "Bouclier II", icon: "mod_shield", cost: [[MASSE, 300], [ENERGIE, 800]], secs: 45, desc: "La bulle passe à 12 cases et 6 000 points.", needs: UP_BULLE1 },
+  { up: UP_HANGAR, name: "Hangar à collecteurs", icon: "factory", cost: [[MASSE, 100], [ENERGIE, 200]], secs: 20, desc: "L'avant-poste fabrique des collecteurs." },
+  { up: UP_SOUTE, name: "Soute à drones", icon: "target", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 30, desc: "8 drones de plus en réserve, fabriqués deux fois plus vite." },
+  { up: UP_REACTEUR, name: "Réacteur", icon: "energy", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 30, desc: "Le cœur de l'avant-poste produit 10 énergie par seconde de plus." },
+];
+/** Raison pour laquelle l'amélioration ne peut pas être lancée (null : elle peut l'être). */
+export function outpostUpLock(o: OutpostInfo, u: (typeof OUTPOST_UPS)[number]): string | null {
+  if (outpostHas(o, u.up)) return "faite";
+  if (u.needs && !outpostHas(o, u.needs)) return `demande ${OUTPOST_UPS[u.needs - 1].name}`;
+  if (o.job) return "une amélioration à la fois";
+  return null;
 }

@@ -25,26 +25,39 @@ pub fn transfer_cost(d: i32, energy: bool) -> u32 {
     if energy { c / ENERGY_WEIGHT } else { c }
 }
 
-/// Cité qui reçoit les transferts du collecteur `s` (indice d'unité) et longueur de son trait (1/256 de case) : la
-/// Cité posée de son joueur, ni en train de plonger ni sous l'eau, à BEAM_RANGE cases au plus (ou un de ses relais).
-/// None : en vol, qui plonge, immergée, détruite, ou trop loin.
-pub fn transfer(w: &World, s: usize) -> Option<(usize, i32)> {
-    transfer_via(w, s).map(|(c, d, _)| (c, d))
+/// Par où passe le transfert d'un collecteur : la Cité elle-même, un de ses relais (bâtiment), un avant-poste. Tout
+/// arrive au même compte, celui du joueur.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Via {
+    Cite,
+    Relay(usize),
+    Post,
 }
 
-/// Comme `transfer`, avec le relai par lequel passe le transfert (relai.rs) : le plus proche des relais en service
-/// du joueur, s'il est plus près que la Cité elle-même (le relai renvoie tout à la Cité, à toute distance, pour son
-/// énergie à lui : le trait payé par le collecteur est le plus court).
-pub fn transfer_via(w: &World, s: usize) -> Option<(usize, i32, Option<usize>)> {
-    let c = landed_cite(w, w.units.owner[s])?;
-    if super::pouvoirs::diving(w, c) {
-        return None;
-    }
-    let d = dist(w.units.x[s], w.units.y[s], w.units.x[c], w.units.y[c]);
-    let relay = super::cite_of(w, c).and_then(|k| super::relai::best(w, k, s)).filter(|r| r.1 < d);
-    match relay {
-        Some((b, rd)) => Some((c, rd, Some(b))),
-        None => (d <= BEAM_RANGE * TILE).then_some((c, d, None)),
+/// Longueur du trait du collecteur `s` (1/256 de case) vers ce qui reçoit ses transferts : la Cité posée de son joueur,
+/// ni en train de plonger ni sous l'eau, à BEAM_RANGE cases au plus, un de ses relais, ou un avant-poste. None : rien
+/// ne reçoit (Cité en vol, qui plonge, immergée, détruite ou trop loin, et aucun avant-poste à portée).
+pub fn transfer(w: &World, s: usize) -> Option<i32> {
+    transfer_via(w, s).map(|t| t.0)
+}
+
+/// Comme `transfer`, avec ce qui le reçoit : le plus proche de la Cité, de ses relais en service (relai.rs) et des
+/// avant-postes en service (avant_postes.rs), qui reçoivent même quand la Cité vole. Le trait payé par le collecteur
+/// est donc le plus court ; relais et avant-postes renvoient tout au compte du joueur, à toute distance.
+pub fn transfer_via(w: &World, s: usize) -> Option<(i32, Via)> {
+    let p = w.units.owner[s];
+    let cite = landed_cite(w, p).filter(|&c| !super::pouvoirs::diving(w, c)).and_then(|c| {
+        let d = dist(w.units.x[s], w.units.y[s], w.units.x[c], w.units.y[c]);
+        let relay = super::cite_of(w, c).and_then(|k| super::relai::best(w, k, s)).filter(|r| r.1 < d);
+        match relay {
+            Some((b, rd)) => Some((rd, Via::Relay(b))),
+            None => (d <= BEAM_RANGE * TILE).then_some((d, Via::Cite)),
+        }
+    });
+    let post = super::avant_postes::nearest(w, p, w.units.x[s], w.units.y[s], BEAM_RANGE).map(|d| (d, Via::Post));
+    match (cite, post) {
+        (Some(c), Some(o)) => Some(if o.0 < c.0 { o } else { c }),
+        (c, o) => c.or(o),
     }
 }
 
@@ -68,16 +81,30 @@ pub(super) fn draw_rate(w: &World, s: usize, i: usize) -> u32 {
     super::collect_rate(w, owner, r) * mult / 100
 }
 
+/// Ticks de marge, après l'écart attendu entre deux arrivées, pendant lesquels le collecteur compte encore comme
+/// transférant (`flow`).
+pub const SENT_SLACK: u32 = 4;
+
 /// Débit réel du collecteur `s` à ce tick (millièmes d'unité par tick qui arrivent au compte) : 0 s'il ne
 /// transfère pas (en route, Cité en vol ou trop loin, compte plein…). Lu par le tampon de rendu (render.rs, mot 6) :
-/// le client lance ses paquets au rythme de ce débit.
+/// le client ne dessine le trait que si ce débit n'est pas nul, et lance ses paquets à son rythme. Le collecteur
+/// transfère tant que son transfert est passé (`UnitCold::sent` : une unité est arrivée, ou le compte avait de la place
+/// pour plus d'une unité) depuis moins que l'écart entre deux arrivées à son débit, plus SENT_SLACK ticks. Compte
+/// plein, rien ne passe et le trait s'éteint. Au plafond, quand une dépense au fil d'un chantier rouvre une place d'une
+/// unité de temps en temps, seul le collecteur qui la remplit garde son trait, sans clignoter d'un tick à l'autre (le
+/// drapeau « au travail » ne dit que s'il a pu tirer à ce tick).
 pub fn flow(w: &World, s: usize) -> u32 {
-    if !landed(w, s) || w.units.cold[s].flags & UF_WORKING == 0 {
+    if !landed(w, s) {
         return 0;
     }
     let Some(&Order::Harvest { x, y }) = w.units.cold[s].orders.first() else { return 0 };
     let (Some(i), Some(_)) = (spot_at(w, x, y), transfer(w, s)) else { return 0 };
-    draw_rate(w, s, i)
+    let r = draw_rate(w, s, i);
+    let sent = w.units.cold[s].sent;
+    if r == 0 || sent == 0 || w.tick.saturating_sub(sent) > 1000u32.div_ceil(r) + SENT_SLACK {
+        return 0;
+    }
+    r
 }
 
 /// Coût du transfert du collecteur `s` à ce tick (millièmes d'E par tick) : son débit réel (`flow`) au coût de son
@@ -85,26 +112,28 @@ pub fn flow(w: &World, s: usize) -> u32 {
 pub fn flow_cost(w: &World, s: usize) -> u32 {
     let f = flow(w, s);
     let Some(&Order::Harvest { x, y }) = w.units.cold[s].orders.first() else { return 0 };
-    let Some((_, d)) = transfer(w, s) else { return 0 };
+    let Some(d) = transfer(w, s) else { return 0 };
     (f as u64 * transfer_cost(d, yield_at(w, x, y) == Some(ENERGIE)) as u64 / 1000) as u32
 }
 
 /// Fiche d'un collecteur posé (null sinon) : `flow` (millièmes d'unité par tick qui arrivent au compte), `cost`
 /// (millièmes d'E par tick que coûte le transfert), `len` (longueur du trait, 1/256 de case ; -1 : rien ne part,
-/// Cité en vol ou trop loin), `relay` (1 : par un relai), `energy` (1 : il tire de l'énergie).
+/// Cité en vol ou trop loin), `relay` (1 : par un relai), `energy` (1 : il tire de l'énergie),
+/// `post` (1 : par un avant-poste).
 pub fn info(w: &World, s: usize) -> String {
     if !landed(w, s) {
         return "null".into();
     }
     let Some(&Order::Harvest { x, y }) = w.units.cold[s].orders.first() else { return "null".into() };
-    let (len, relay) = transfer_via(w, s).map_or((-1, false), |(_, d, r)| (d, r.is_some()));
+    let (len, relay, post) = transfer_via(w, s).map_or((-1, false, false), |(d, via)| (d, matches!(via, Via::Relay(_)), via == Via::Post));
     format!(
-        "{{\"flow\":{},\"cost\":{},\"len\":{},\"relay\":{},\"energy\":{}}}",
+        "{{\"flow\":{},\"cost\":{},\"len\":{},\"relay\":{},\"energy\":{},\"post\":{}}}",
         flow(w, s),
         flow_cost(w, s),
         len,
         relay as u8,
-        (yield_at(w, x, y) == Some(ENERGIE)) as u8
+        (yield_at(w, x, y) == Some(ENERGIE)) as u8,
+        post as u8
     )
 }
 

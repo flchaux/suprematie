@@ -41,6 +41,7 @@ import { newLanding, landingGoal, landingFactories, landingThink, type LandingSt
 import { intelOf, teamBoard, kindPowers, T, type Intel, type TeamBoard } from "./intel.ts";
 import { landComponents } from "./land.ts";
 import { analyse, frontRally } from "./strategy.ts";
+import { defenseProfile, type DefenseProfile } from "./counter.ts";
 import { engineers, builderUnits, type Project, type SpotState } from "./engineers.ts";
 import { engBuilders } from "./builders.ts";
 import { economy, mainGenUpgrade, crafterUpgrades, type Crafter } from "./economy.ts";
@@ -75,6 +76,8 @@ export class SkirmishAI implements Bot {
   starved = new Map<number, number>();
   busy = new Map<number, Project>();
   pendingPlan = new Map<Module, string[]>();
+  /** Industriels : cellule de lots 2 ajoutée au plan du module principal (`mainPack2`, une fois par partie). */
+  mainPack2 = false;
   modulePlansUsed = 0;
   lastResearch = -1e9;
   /** recherche en cours suivie (research.ts `stalled`) : sa progression, et le tick où elle a bougé pour la dernière fois */
@@ -159,8 +162,15 @@ export class SkirmishAI implements Bot {
   friendIds: number[] = [];
   /** aviation ennemie / défense antiaérienne : > 1 = il manque de l'antiaérien */
   airRatio = 0;
+  /** puissance de l'aviation adverse (la plus forte, les autres en partie ; `analyse`) */
+  enemyAir = 0;
   /** puissance terrestre ennemie (la plus forte) / la nôtre */
   landRatio = 1;
+  /** défense de l'adversaire visé par la terre, évaluée avec les rapports de force (niveaux normal et difficile ;
+   * `counter.ts`) */
+  defense: DefenseProfile | null = null;
+  /** dernière menace sur nos installations qui comptait de l'aviation (tick ; `Army.detectThreats`) */
+  lastAirThreat = -1e9;
   turretsAA = 0;
   /** stations de réparation prévues autour des défenses */
   repairPlanned = 0;
@@ -418,7 +428,11 @@ export class SkirmishAI implements Bot {
     const souche = this.me.race === RACE_SOUCHE;
     if (!souche && this.planner.modules.length === 0) this.setupBase();
     this.survey(view);
-    if (this.thinkN % 10 === 1 && this.level !== "facile") analyse(this);
+    // (à tous les niveaux : le niveau facile aussi répond à une aviation adverse, `aaPressure`)
+    if (this.thinkN % 10 === 1) {
+      analyse(this);
+      this.defense = this.level === "facile" ? null : defenseProfile(this);
+    }
     // Souche : sa propre boucle (souche/index.ts), avec la même armée, la même stratégie et le même renseignement
     if (souche) {
       soucheThink(this, out);

@@ -83,7 +83,8 @@ export const O = {
    * (‰ bouclier, armes, production, recherche), mode (1 brûler la masse, 2 synthèse), surcharge, croissance en boucle
    * (a : 1 ou 0), plonger ou remonter, voile (a : 1 ou 0), décharge (a, b : point visé, en sous-unités), satellite et
    * frappe orbitale (a, b : point visé), drones retenus (a : 1 ou 0), forge à drones (a, b : son centre), bâtir sur
-   * une dalle vide (a : dalle, de 0 ; b : 1 hangars, 2 défense, 3 savoir), démolir ou annuler (a : dalle)
+   * une dalle vide (a : dalle, de 0 ; b : 1 hangars, 2 défense, 3 savoir), démolir ou annuler (a : dalle), fabrication
+   * des drones en pause (a : 1 ou 0), usage du stock de drones (a : 0 partagé, 1 Cité, 2 vaisseaux)
    */
   CITE: 96,
   /** Anciens : rappel de vaisseaux auprès de la Cité (sim/src/legataires/flotte.rs, `recall`) : [n, unités…] */
@@ -93,6 +94,16 @@ export const O = {
   L_STUDY: 99,
   L_AUTO: 100,
   L_RELAY: 101,
+  /** Anciens : poser une tourelle de garde (sim legataires/garde.rs) : comme L_RELAY */
+  L_GUARD: 102,
+  /** Anciens : fonder un avant-poste (sim legataires/avant_postes.rs) : [drapeaux, x, y (coin, cases), n, unités…] */
+  L_FOUND: 103,
+  /** Anciens : avant-poste : [action (0 améliorer, 1 annuler), avant-poste (référence), amélioration] */
+  L_OUTPOST: 104,
+  /** Anciens : des vaisseaux retiennent leurs drones (sim legataires/munitions.rs, `hold`) : [1 retenus ou 0 tir libre, n, unités…] */
+  L_RACK: 105,
+  /** ressource livrée par un drone d'héliport : [réf. de l'héliport, place (0 à 5), objet (0 : automatique)] */
+  DRONE_ITEM: 106,
   /** déplacer des constructions prévues (fantômes) : [dx, dy (cases), n, puis type, x, y, direction (octet de pose) par plan] */
   MOVE_PLANS: 79,
   /** commandant, ingénieurs : demande de ravitaillement, quantité d'un objet à garder dans la soute (0 : retirer) : [objet, quantité, n, unités…] */
@@ -344,7 +355,7 @@ export function arkAnchor(arks: number[], anchor: boolean): Cmd {
   return [O.ARK_ANCHOR, anchor ? 1 : 0, arks.length, ...arks.map((x) => x | 0)];
 }
 /** Actions de l'ordre `O.CITE` (sim/src/legataires.rs). Le numéro 10 (forge posée sur la carte) est retiré : la forge se bâtit sur une dalle. */
-export const CITE_ACT = { CURSORS: 0, MODE: 1, SURGE: 2, GROW: 3, DIVE: 4, VEIL: 5, DISCHARGE: 6, SAT: 7, STRIKE: 8, DRONE_HOLD: 9, BUILD: 11, RAZE: 12 } as const;
+export const CITE_ACT = { CURSORS: 0, MODE: 1, SURGE: 2, GROW: 3, DIVE: 4, VEIL: 5, DISCHARGE: 6, SAT: 7, STRIKE: 8, DRONE_HOLD: 9, BUILD: 11, RAZE: 12, DRONE_PAUSE: 13, DRONE_USE: 14 } as const;
 /** Anciens : ordre à la Cité du joueur. */
 export function cite(action: number, args: number[] = []): Cmd {
   const a = [0, 1, 2, 3].map((k) => (args[k] ?? 0) | 0);
@@ -357,6 +368,10 @@ export function recall(ships: number[]): Cmd {
 /** Anciens : les unités `ids` volent (`fly`) ou rasent le sol. */
 export function unitMode(fly: boolean, ids: number[]): Cmd {
   return [O.L_MODE, fly ? 1 : 0, ids.length, ...ids.map((x) => x | 0)];
+}
+/** Anciens : les vaisseaux `ids` retiennent leurs drones (`on`) ou les tirent. */
+export function rackHold(on: boolean, ids: number[]): Cmd {
+  return [O.L_RACK, on ? 1 : 0, ids.length, ...ids.map((x) => x | 0)];
 }
 /** Anciens : les navettes `ids` étudient l'artefact `art` (référence du bâtiment). */
 export function study(ids: number[], art: number, queue = false): Cmd {
@@ -422,6 +437,9 @@ export function setLot(ref: number, n: number): Cmd {
 export function setClock(ref: number, clock: number): Cmd {
   return [O.SET_CLOCK, ref | 0, Math.max(10, Math.min(250, Math.round(clock / 10) * 10))];
 }
+export function droneItem(ref: number, slot: number, item: number): Cmd {
+  return [O.DRONE_ITEM, ref | 0, slot | 0, Math.max(0, item | 0)];
+}
 export function emptyStash(ref: number): Cmd {
   return [O.EMPTY_STASH, ref | 0];
 }
@@ -465,6 +483,20 @@ export function plantBeacon(ids: number[], x: number, y: number, queue = false):
 /** Anciens : le collecteur de la liste le plus proche pose un relai, coin (x, y) en cases (sim legataires/relai.rs). */
 export function placeRelay(ids: number[], x: number, y: number, queue = false): Cmd {
   return [O.L_RELAY, queue ? 1 : 0, x | 0, y | 0, ids.length, ...ids.map((v) => v | 0)];
+}
+/** Anciens : le collecteur de la liste le plus proche pose une tourelle de garde, coin (x, y) en cases. */
+export function placeGuard(ids: number[], x: number, y: number, queue = false): Cmd {
+  return [O.L_GUARD, queue ? 1 : 0, x | 0, y | 0, ids.length, ...ids.map((v) => v | 0)];
+}
+/** Anciens : le vaisseau de colonisation de la liste le plus proche fonde un avant-poste, coin (x, y) en cases. */
+export function foundOutpost(ids: number[], x: number, y: number, queue = false): Cmd {
+  return [O.L_FOUND, queue ? 1 : 0, x | 0, y | 0, ids.length, ...ids.map((v) => v | 0)];
+}
+/** Actions de l'ordre L_OUTPOST (sim legataires/avant_postes.rs). */
+export const OUTPOST_ACT = { UPGRADE: 0, CANCEL: 1 } as const;
+/** Anciens : avant-poste `ref` : lancer l'amélioration `up` (1 à 5) ou annuler celle en chantier. */
+export function outpostOrder(act: number, ref: number, up = 0): Cmd {
+  return [O.L_OUTPOST, act | 0, ref | 0, up | 0];
 }
 /** Transhumants : les unités qui portent des fumigènes (recharge finie) lancent un nuage. */
 export function launchSmoke(ids: number[]): Cmd {

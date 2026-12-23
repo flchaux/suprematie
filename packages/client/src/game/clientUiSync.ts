@@ -4,7 +4,7 @@
 // Méthodes de GameClient (client.ts) sorties en fonctions libres : le client est leur premier paramètre, `c`
 // (`gc` dans les fonctions qui ont déjà une variable `c`).
 import * as Ord from "@supreme/shared/orders.ts";
-import { UNIT_WORDS, BUILDING_WORDS, BF, UF, BClass, SEVE, SELS, EAU, RACE_LEGAT, armSurplusOf, NATURE_TEAM, pausableClass, prioOf, realPlayers, upgradeOf } from "@supreme/shared";
+import { UNIT_WORDS, BUILDING_WORDS, BF, UF, BClass, SEVE, SELS, EAU, RACE_LEGAT, MASSE, ENERGIE, armSurplusOf, NATURE_TEAM, pausableClass, prioOf, realPlayers, upgradeOf } from "@supreme/shared";
 import type { ModInfo, ZoneEconomy } from "@supreme/shared";
 import type { GameScene } from "../render/scene.ts";
 import { DEAD_COLOR } from "../render/power.ts";
@@ -23,9 +23,13 @@ import { stanceMask } from "./stances.ts";
 import { hasRamp } from "./soute.ts";
 import { subStillValid } from "./subSelect.ts";
 import { hasModes, modeFlies } from "../render/unitMode.ts";
+import { FlowMeter } from "./legatFlow.ts";
 
 /** Tick de la dernière demande des artefacts des Anciens. */
 let artefactsTick = -100;
+/** Anciens : débits du compte de masse et d'énergie (bandeau des ressources). */
+const legatFlow = new FlowMeter([MASSE, ENERGIE]);
+let legatFlowOf = -1;
 
 /** Barre des ressources : économie de la zone électrique au centre de l'écran (4 fois par seconde au plus,
  * une requête à la fois). */
@@ -113,6 +117,16 @@ export function updateUi(c: GameClient): void {
     ui.eauDry = me.eauDry ?? 0;
     const lg = me.legat ?? [0, 0, 0, 0];
     if (lg.some((v, k) => v !== ui.legat[k])) ui.legat = [lg[0], lg[1], lg[2], lg[3]];
+    if (me.race === RACE_LEGAT) {
+      // un autre joueur suivi (démo, relecture) : ses relevés repartent de zéro
+      if (legatFlowOf !== ui.me) {
+        legatFlow.reset();
+        legatFlowOf = ui.me;
+        ui.legatFlow = [0, 0, 0, 0];
+      }
+      const r = legatFlow.push(f.tick, me.produced, me.consumed);
+      if (r && r.some((v, k) => v !== ui.legatFlow[k])) ui.legatFlow = r;
+    }
   }
   // barre de sélection rapide : nos ouvriers, commandants et usines (total, inactifs)
   // (un nouvel objet seulement quand un compteur change : la barre ne se redessine pas pour rien)

@@ -188,7 +188,8 @@ fn unit_words(w: &World, s: usize, out: &mut Vec<i32>) {
                 Order::DeployAt { x, y, .. } => (x, y),
                 Order::LayMines { bx, by, .. } => (bx, by),
                 Order::PlantBeacon { x, y } => (x * TILE + TILE / 2, y * TILE + TILE / 2),
-                Order::PlaceRelay { x, y } => ((x + 1) * TILE, (y + 1) * TILE),
+                Order::PlaceRelay { x, y } | Order::PlaceGuard { x, y } => ((x + 1) * TILE, (y + 1) * TILE),
+                Order::Found { x, y } => ((x + 2) * TILE, (y + 2) * TILE),
                 Order::Fuse { x, y } => (x, y),
                 Order::Deliver { item } => crate::drones::deliver_target(w, s, item).map_or((w.units.x[s], w.units.y[s]), |(_, st)| st.pos(w)),
             };
@@ -205,7 +206,9 @@ fn unit_words(w: &World, s: usize, out: &mut Vec<i32>) {
         w.units.py[s],
         // œuf de la Souche : les ticks avant l'éclosion tiennent la place de l'angle de tourelle ; chrysalide : sa
         // maturation (‰, metamorphose::view) ; collecteur des Anciens : son débit (collecte::flow) ; chariot de convoi
-        // des Transhumants : ce que montre sa benne (chariots::load_view)
+        // des Transhumants : ce que montre sa benne (chariots::load_view) ; bâtiment de dalle des Anciens : sa dalle et
+        // la tête de sa tourelle (batiments::view_word) ; croiseur des Anciens (sans tourelle) : la charge de son
+        // bouclier (‰)
         w.units.facing[s] as i32
             | (if crate::ponte::is_egg(w.units.kind[s]) {
                 crate::ponte::hatch_left(w, s) as i32
@@ -213,9 +216,15 @@ fn unit_words(w: &World, s: usize, out: &mut Vec<i32>) {
                 crate::metamorphose::view(w, s) as i32
             } else if w.units.kind[s] == U_T_CART {
                 crate::chariots::load_view(w, s)
+            } else if w.units.kind[s] == U_L_DALLE {
+                // bâtiment de dalle des Anciens : sa dalle, et l'angle de la tête de sa tourelle
+                crate::legataires::batiments::view_word(w, s)
             } else if w.units.kind[s] == crate::data::U_L_COLLECTOR {
                 // collecteur des Anciens (sans tourelle) : son débit réel, en millièmes d'unité par tick
                 crate::legataires::collecte::flow(w, s).min(0xffff) as i32
+            } else if w.units.kind[s] == U_L_PRISME {
+                let max = crate::ameliorations::unit_shield(w, s).1.max(1);
+                (c.shield as i64 * 1000 / max as i64).clamp(0, 1000) as i32
             } else {
                 c.turret as i32
             }) << 16,
@@ -544,7 +553,7 @@ pub fn render_pinned(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32,
         nb += 1;
     }
     out[4] = nb;
-    // objets sur les tapis
+    // objets sur les tapis (sauf sur ceux d'une autre équipe que le joueur ne voit pas : brouillard, souvenir)
     let mut ni = 0;
     if detail >= 2 {
         for l in &w.belts.lines {
@@ -560,6 +569,10 @@ pub fn render_pinned(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32,
                 let off = pos - kf * TILE;
                 let bb = &w.buildings[l.tiles[idx] as usize];
                 if bb.x < x0 || bb.y < y0 || bb.x > x1 || bb.y > y1 {
+                    continue;
+                }
+                // tapis d'une autre équipe sous le brouillard : le joueur n'en voit que le fantôme, sans objets
+                if viewer_team.is_some_and(|t| crate::combat::building_unseen(w, t, l.tiles[idx] as usize)) {
                     continue;
                 }
                 let (dx, dy) = DIRS[bb.dir as usize];
@@ -620,7 +633,8 @@ pub fn render_pinned(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32,
     out[10] = w.winner;
     // boucliers
     let mut ns = 0;
-    // mot 3 : équipe, charge en % << 8, bulle organique (émetteur de la Souche) << 16
+    // mot 3 : équipe, charge en % << 8, bulle organique (émetteur de la Souche) << 16, hauteur de son centre
+    // au-dessus de la surface en 1/16 de case << 17 (bulle portée en l'air : Cité en vol, bouclier mobile en vol)
     for &(x, y, r, team, rf) in &w.shields {
         let (pct, race) = if let Some(u) = w.unit(rf) {
             (w.units.cold[u].shield * 100 / crate::ameliorations::unit_shield(w, u).1.max(1), udef(w.units.kind[u]).race)
@@ -630,7 +644,8 @@ pub fn render_pinned(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32,
             (0, 0)
         };
         let organic = (race == RACE_SOUCHE) as i32;
-        out.extend_from_slice(&[x, y, r, team as i32 | pct.clamp(0, 255) << 8 | organic << 16]);
+        let alt = (crate::combat::shot_height(w, rf).max(0) as i32 / 16).min(0x3fff);
+        out.extend_from_slice(&[x, y, r, team as i32 | pct.clamp(0, 255) << 8 | organic << 16 | alt << 17]);
         ns += 1;
     }
     out[13] = ns;
@@ -651,7 +666,13 @@ pub fn render_pinned(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32,
         let moving = (c.state & 1) as i32;
         // drone de ravitaillement : chargé seulement quand il porte vraiment sa charge (pas à l'aller d'une prise)
         let loaded = c.load > 0 && (c.kind != crate::drones::DRONE || c.ready);
-        out.extend_from_slice(&[ci as i32, c.x, c.y, c.kind as i32 | (c.owner as i32) << 8 | moving << 16 | (loaded as i32) << 17, c.angle as i32]);
+        // drone posé sur un tapis à l'arrêt (drones/tapis.rs) : niveau du tapis, pour s'y poser au-dessus du sol
+        let floor = if c.kind == crate::drones::DRONE && c.state == crate::drones::tapis::ON_BELT {
+            crate::drones::tapis::belt_target(w, c.b).map_or(0, |b| w.buildings[b].floor as i32 & 7)
+        } else {
+            0
+        };
+        out.extend_from_slice(&[ci as i32, c.x, c.y, c.kind as i32 | (c.owner as i32) << 8 | moving << 16 | (loaded as i32) << 17 | floor << 18, c.angle as i32]);
         nc += 1;
     }
     out[14] = nc;
@@ -862,7 +883,9 @@ pub fn info_building(w: &World, r: u32) -> String {
         let other = if c.a == me { c.b } else { c.a };
         // train blindé : wagons en état (locomotive comprise) sur le nombre de voitures
         let cars = c.cars.iter().filter(|&&(_, id)| w.unit(id).is_some()).count();
-        format!("{{\"kind\":{},\"owner\":{},\"state\":{},\"load\":{},\"out\":{},\"other\":{},\"cars\":{},\"carsMax\":{}}}", c.kind, c.owner, c.state, c.load, (c.a == me) as i32, other as i32, cars, c.cars.len())
+        // drone de fret : sa place à l'héliport de départ et l'objet à bord (0 : aucun)
+        let aboard = (1..crate::data::NUM_ITEMS).find(|&i| c.cargo[i] > 0).unwrap_or(0);
+        format!("{{\"kind\":{},\"owner\":{},\"state\":{},\"load\":{},\"out\":{},\"other\":{},\"cars\":{},\"carsMax\":{},\"slot\":{},\"item\":{}}}", c.kind, c.owner, c.state, c.load, (c.a == me) as i32, other as i32, cars, c.cars.len(), c.slot, aboard)
     }));
     let stash = if bb.stash.is_empty() { "[]".to_string() } else { js_list(bb.stash.iter()) };
     // bras : part réglée, part effective (millièmes) et nombre de bras sur la même source
@@ -933,8 +956,8 @@ pub fn info_building(w: &World, r: u32) -> String {
         None => "null".to_string(),
     };
     format!(
-        "{{\"belt\":{},\"nest\":{},\"kind\":{},\"owner\":{},\"hp\":{},\"build\":{},\"recipe\":{},\"inv\":{},\"out\":{},\"queue\":{},\"repeat\":{},\"net\":{},\"sat\":{},\"working\":{},\"link\":{},\"ammo\":{},\"charge\":{},\"enabled\":{},\"shield\":{},\"cooldown\":{},\"tech\":{},\"progress\":{},\"stalled\":{},\"paid\":{},\"stash\":{},\"carriers\":{},\"share\":{},\"shareEff\":{},\"takers\":{},\"extractNow\":{},\"extractMax\":{},\"level\":{},\"upgrade\":{},\"filters\":{},\"depots\":{},\"flow\":{},\"flowMax\":{},\"turn\":{},\"lot\":{},\"fuel\":{},\"fuelTank\":{},\"genOut\":{},\"twins\":{},\"split\":{},\"clock\":{},\"shards\":{},\"clockable\":{},\"clockPower\":{},\"purity\":{},\"ruin\":{},\"missing\":{},\"storeCap\":{},\"drones\":{},\"reach\":{},\"relayNet\":{},\"kwMax\":{},\"feeds\":{},\"prio\":{},\"prioOk\":{},\"prioWhy\":{},\"fuelPower\":{}{}{}{}{}}}",
-        belt, nest, bb.kind, bb.owner, bb.hp, bb.build, bb.recipe, js_list(bb.inv.iter()), bb.out, q, bb.repeat, bb.net, sat, bb.working, bb.link as i32, bb.ammo, bb.charge, bb.enabled, bb.shield, bb.cooldown, bb.tech, bb.progress, bb.stalled, js_list(bb.paid.iter()), stash, carriers, bb.share, share_eff, takers, extract_now, extract_max, crate::legataires::dock_level(w, b).unwrap_or(bb.level), upgrade_permille(bb), js_list(bb.filters.iter()), depots, crate::buildings::flow_per_min(bb, w.tick), crate::buildings::flow_max(w, b), crate::buildings::arm_turn(bb), bb.lot, bb.fuel, crate::buildings::tank_of(bb), crate::buildings::gen_output(w, b), twins, bb.split, crate::buildings::clock_of(bb), bb.shards, crate::buildings::clockable(bb), crate::buildings::clock_power(bb), if bb.def().deposit != 0 || crate::gaz::on_geyser(bb) { crate::buildings::purity_of(bb) } else { 0 }, crate::nature::ruin_info(w, b), missing, store_cap, drones, reach, relay, crate::buildings::power_need(bb), js_list(crate::buildings::input_feeds(w, b).iter()), bb.prio, crate::priorite::settable(bb), crate::priorite::why(w, b), crate::buildings::fuel_power_state(w, b), well_info(w, b), race_info(w, b), arm_info(w, b), crate::gaz::info(w, b)
+        "{{\"belt\":{},\"nest\":{},\"kind\":{},\"owner\":{},\"hp\":{},\"build\":{},\"recipe\":{},\"inv\":{},\"out\":{},\"queue\":{},\"repeat\":{},\"net\":{},\"sat\":{},\"working\":{},\"link\":{},\"ammo\":{},\"charge\":{},\"enabled\":{},\"shield\":{},\"cooldown\":{},\"tech\":{},\"progress\":{},\"stalled\":{},\"paid\":{},\"stash\":{},\"carriers\":{},\"share\":{},\"shareEff\":{},\"takers\":{},\"extractNow\":{},\"extractMax\":{},\"level\":{},\"upgrade\":{},\"filters\":{},\"depots\":{},\"flow\":{},\"flowMax\":{},\"turn\":{},\"lot\":{},\"fuel\":{},\"fuelTank\":{},\"genOut\":{},\"twins\":{},\"split\":{},\"clock\":{},\"shards\":{},\"clockable\":{},\"clockPower\":{},\"purity\":{},\"ruin\":{},\"missing\":{},\"storeCap\":{},\"drones\":{},\"reach\":{},\"relayNet\":{},\"kwMax\":{},\"feeds\":{},\"prio\":{},\"prioOk\":{},\"prioWhy\":{},\"fuelPower\":{},\"repairIn\":{}{}{}{}{}}}",
+        belt, nest, bb.kind, bb.owner, bb.hp, bb.build, bb.recipe, js_list(bb.inv.iter()), bb.out, q, bb.repeat, bb.net, sat, bb.working, bb.link as i32, bb.ammo, bb.charge, bb.enabled, bb.shield, bb.cooldown, bb.tech, bb.progress, bb.stalled, js_list(bb.paid.iter()), stash, carriers, bb.share, share_eff, takers, extract_now, extract_max, crate::legataires::dock_level(w, b).unwrap_or(bb.level), upgrade_permille(bb), js_list(bb.filters.iter()), depots, crate::buildings::flow_per_min(bb, w.tick), crate::buildings::flow_max(w, b), crate::buildings::arm_turn(bb), bb.lot, bb.fuel, crate::buildings::tank_of(bb), crate::buildings::gen_output(w, b), twins, bb.split, crate::buildings::clock_of(bb), bb.shards, crate::buildings::clockable(bb), crate::buildings::clock_power(bb), if bb.def().deposit != 0 || crate::gaz::on_geyser(bb) { crate::buildings::purity_of(bb) } else { 0 }, crate::nature::ruin_info(w, b), missing, store_cap, drones, reach, relay, crate::buildings::power_need(bb), js_list(crate::buildings::input_feeds(w, b).iter()), bb.prio, crate::priorite::settable(bb), crate::priorite::why(w, b), crate::buildings::fuel_power_state(w, b), crate::buildings::repair_wait(w, b), well_info(w, b), race_info(w, b), arm_info(w, b), crate::gaz::info(w, b)
     )
 }
 
@@ -1013,7 +1036,17 @@ pub fn power_zones(w: &World, player: i32) -> String {
         // rayon et portée de liaison selon le niveau (générateur principal amélioré)
         poles.push(format!("[{},{},{},{},{},{},{},{},{},{},{},{}]", bb.x, bb.y, bw, bh, supply, net, gen as i32, fuel, bb.owner, w.building_ref(b), bb.kind, crate::buildings::connect_of(bb)));
     }
-    format!("{{\"nets\":[{}],\"poles\":[{}]}}", nets.join(","), poles.join(","))
+    // câble des voies ferrées : poteaux que relie une voie continue (références des deux bâtiments, voir buildings/voie.rs)
+    let mut rails = Vec::new();
+    for owner in 0..w.players.len() as u8 {
+        if !mine(owner) {
+            continue;
+        }
+        for (a, b) in crate::buildings::rail_link_poles(w, owner) {
+            rails.push(format!("[{},{}]", w.building_ref(a), w.building_ref(b)));
+        }
+    }
+    format!("{{\"nets\":[{}],\"poles\":[{}],\"rails\":[{}]}}", nets.join(","), poles.join(","), rails.join(","))
 }
 
 /// Champs de fiche propres à une race : réserve du réseau (Souche), chenillard et usure (Transhumants).
@@ -1238,7 +1271,8 @@ fn order_point(w: &World, s: usize, o: &Order) -> Option<(i32, i32)> {
         Order::DeployAt { x, y, .. } => Some((x, y)),
         Order::LayMines { ax, ay, .. } => Some((ax, ay)),
         Order::PlantBeacon { x, y } => Some((x * TILE + TILE / 2, y * TILE + TILE / 2)),
-        Order::PlaceRelay { x, y } => Some(((x + 1) * TILE, (y + 1) * TILE)),
+        Order::PlaceRelay { x, y } | Order::PlaceGuard { x, y } => Some(((x + 1) * TILE, (y + 1) * TILE)),
+        Order::Found { x, y } => Some(((x + 2) * TILE, (y + 2) * TILE)),
         Order::Fuse { x, y } => Some((x, y)),
         Order::Deliver { item } => crate::drones::deliver_target(w, s, item).map(|(_, st)| st.pos(w)),
     }

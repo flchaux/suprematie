@@ -156,6 +156,21 @@ export const CELL_PACK2: CellDef = {
   producer: true,
 };
 
+/**
+ * Cellule productrice de lots 2 du module principal : engrenages -> pièces de bras -> lots 2 -> tapis (circuits et fer
+ * pris sur le tapis). Ses engrenages arrivent par bras : pas d'engrenages sur le tapis d'un module à cellules.
+ */
+export const CELL_PACK2_GEAR: CellDef = {
+  name: "pack2gear",
+  comps: [
+    { key: "assembler1", busIn: true, recipe: "gear", type: "A:gear" },
+    { key: "assembler1", busIn: true, recipe: "arm_part", type: "A:arm_part" },
+    { key: "assembler1", busIn: true, busOut: true, recipe: "pack2", type: "A:pack2" },
+  ],
+  chain: [1, 1],
+  producer: true,
+};
+
 export const CELLS: Record<string, CellDef> = {
   robot: CELL_ROBOT,
   science: CELL_SCIENCE,
@@ -163,6 +178,7 @@ export const CELLS: Record<string, CellDef> = {
   sciencebus: CELL_SCIENCE_BUS,
   circuits: CELL_CIRCUITS,
   pack2: CELL_PACK2,
+  pack2gear: CELL_PACK2_GEAR,
 };
 
 export interface Module {

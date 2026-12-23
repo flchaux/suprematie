@@ -386,12 +386,13 @@ fn fight(dk: u16, nd: i32, ek: u16, ne: i32) -> (u32, i32, i32) {
 
 /// Le disrupteur, arme contre les réplicateurs, ne fait qu'un vingtième de ses dégâts aux troupes : six disrupteurs
 /// perdent contre six robots de ligne (ils les battaient sans perte à un cinquième), et mettent longtemps à
-/// venir à bout de six motos.
+/// venir à bout de six motos. Depuis la puissance des paliers (23 décembre 2026 : disrupteur du palier 3 à 120 % de PV,
+/// robots du palier 1 inchangés), il reste aux robots un peu moins de deux robots de PV, au lieu de trois.
 #[test]
 fn disruptors_lose_to_as_many_line_robots() {
     let (_, d, e) = fight(U_DISRUPTOR, 6, U_LINE_ROBOT, 6);
     assert_eq!(d, 0, "les disrupteurs survivent aux robots de ligne");
-    assert!(e >= 3 * udef(U_LINE_ROBOT).hp, "robots de ligne restants : {e} PV");
+    assert!(e >= udef(U_LINE_ROBOT).hp, "robots de ligne restants : {e} PV");
     let moto = UNITS.iter().position(|u| u.key == "moto").unwrap() as u16;
     let (t, _, _) = fight(U_DISRUPTOR, 6, moto, 6);
     assert!(t > 400, "six motos abattues en {t} ticks");

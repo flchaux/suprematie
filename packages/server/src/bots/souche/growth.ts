@@ -11,6 +11,8 @@ import { souchePersona } from "./personas.ts";
 import type { Job, SoucheState } from "./state.ts";
 import { pendingThirst, terraDrink, thirstOf, waterRoom } from "./water.ts";
 import { heartSite, wantHeart } from "./hearts.ts";
+import { aaPressure, aaBaseDue, AA_RESPONSE } from "../strategy.ts";
+import { oreLevels } from "../mines.ts";
 
 const MIN = 1200;
 
@@ -303,7 +305,12 @@ export function soucheBuilders(ai: SkirmishAI, S: SoucheState, T: Terrain): SBui
   // les sels manquent alors que la sève déborde : des racines salines de plus (quatorze au plus)
   const salty = ai.me.sels < 60 && ai.me.seve > store * 0.5 && min > 3;
   const wantTap = Math.min(P.taproots + (salty ? 2 + Math.floor(min / 5) : 0), 14, 1 + Math.floor(min / 1.5) + (salty ? 2 : 0));
-  if (n(b.taproot) < wantTap) {
+  // (une racine saline à sec, sur un gisement vidé, ne compte plus : une autre la remplace ailleurs)
+  const dryTaps = (T.byKind.get(b.taproot) ?? []).filter((t) => {
+    const s = ai.ctx.map.spots.find((o) => o.x < t.x + 2 && o.x + 2 > t.x && o.y < t.y + 2 && o.y + 2 > t.y);
+    return !!s && spotLeft(ai, s) === 0;
+  }).length;
+  if (n(b.taproot) - dryTaps < wantTap) {
     const spots = spotsByDistance(ai, hx, hy, P.reach);
     if (organRoom && affordable(ai, b.taproot, 0.7)) {
       L.push({
@@ -351,12 +358,17 @@ export function soucheBuilders(ai: SkirmishAI, S: SoucheState, T: Terrain): SBui
     S.thornBonus = (S.thornBonus ?? 0) + 1;
   }
   const extra = S.thornBonus ?? 0;
-  const tp = thornPlan(ai, T, P.thorns, full, pressure, extra, reservedOf(b.thorn));
-  if (tp && affordable(ai, b.thorn, 0.8) && (organRoom || pressure)) {
+  // les épines tirent aussi en l'air : deux au moins passé l'heure du minimum antiaérien de la base, et davantage
+  // devant une aviation ennemie, en proportion (tous niveaux, `aaPressure`)
+  const air = aaPressure(ai);
+  const airThorns = air > AA_RESPONSE ? Math.min(4, Math.ceil(air * 2)) : 0;
+  const thorns = Math.max(P.thorns, aaBaseDue(ai) ? 2 : 0) + airThorns;
+  const tp = thornPlan(ai, T, thorns, full, pressure, extra, reservedOf(b.thorn));
+  if (tp && affordable(ai, b.thorn, 0.8) && (organRoom || pressure || airThorns > 0)) {
     const [ox, oy] = tp;
     const t = ai.army.threat;
     const [cx, cy] = t && pressure && dist2(t.x, t.y, ox * TILE, oy * TILE) < (40 * TILE) ** 2 ? [(t.x / TILE + ox) / 2, (t.y / TILE + oy) / 2] : [ox + ex * 8, oy + ey * 8];
-    L.push({ name: "épine", prio: pressure ? 95 : 60 + (P.thorns > 8 ? 15 : 0), make: () => organTask(ai, "épine", b.thorn, placeNear(ai, S, T, keep, b.thorn, cx, cy, 14, 4, 3)) });
+    L.push({ name: "épine", prio: pressure ? 95 : airThorns > 0 ? 90 : 60 + (P.thorns > 8 ? 15 : 0), make: () => organTask(ai, "épine", b.thorn, placeNear(ai, S, T, keep, b.thorn, cx, cy, 14, 4, 3)) });
   }
   // glandes à fiel (une pour trois épines voulues) et sporanges (recherches)
   const bp = ai.has(ai.ids.t.s_bile_glands) ? thornPlan(ai, T, P.thorns, full, pressure, extra, reservedOf(b.bile_gland), b.bile_gland, 3) : null;
@@ -529,9 +541,18 @@ function terraformTask(ai: SkirmishAI, S: SoucheState, T: Terrain, keep: Uint8Ar
 }
 
 /** Gisements (sauf geysers) du plus proche au plus loin de la graine-mère, sans racine saline. */
+/** Minerai restant du gisement `s` de la carte (unités) ; -1 s'il ne s'épuise pas ainsi (hydrocarbure, geyser). La
+ * racine saline entame son gisement (une unité pour deux sels, sim `souche::tick_taproot`). */
+function spotLeft(ai: SkirmishAI, s: { x: number; y: number }): number {
+  const i = ai.ctx.map.spots.indexOf(s as (typeof ai.ctx.map.spots)[number]);
+  const lv = oreLevels(ai);
+  return i >= 0 && lv.length > 2 * i + 1 ? lv[2 * i] : -1;
+}
+
+/** Gisements à portée pour une racine saline, du plus proche au plus loin, sans ceux qui sont presque vides. */
 function spotsByDistance(ai: SkirmishAI, hx: number, hy: number, reach: number): { x: number; y: number }[] {
   const geyser = ai.ctx.data.items.length; // les geysers ont un type hors des objets
-  const l = ai.ctx.map.spots.filter((s) => s.kind > 0 && s.kind < geyser && Math.abs(s.x - hx) + Math.abs(s.y - hy) < reach * 1.2);
+  const l = ai.ctx.map.spots.filter((s) => s.kind > 0 && s.kind < geyser && Math.abs(s.x - hx) + Math.abs(s.y - hy) < reach * 1.2 && (spotLeft(ai, s) < 0 || spotLeft(ai, s) >= 150));
   l.sort((a, b) => Math.abs(a.x - hx) + Math.abs(a.y - hy) - (Math.abs(b.x - hx) + Math.abs(b.y - hy)));
   return l;
 }

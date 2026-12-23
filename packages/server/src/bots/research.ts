@@ -7,6 +7,8 @@ import { landingResearch } from "./landing.ts";
 import { availableAt } from "./factories.ts";
 import { deepWanted, DEEP_KEYS } from "./mines.ts";
 import type { SkirmishAI } from "./ai.ts";
+import { aaPressure, aaBaseDue, AA_RESPONSE } from "./strategy.ts";
+import { defenseAirRatio, DEF_AIR_RESPONSE } from "./counter.ts";
 
 /**
  * La recherche a-t-elle encore besoin de lots de ce palier ? Oui tant qu'une recherche de notre race de ce palier ou
@@ -61,12 +63,16 @@ export function researchList(ai: SkirmishAI): string[] {
 
 // ---------- Recherche ----------
 export function researchMgr(ai: SkirmishAI, out: Cmd[]): void {
+  let switching = false;
   if (stalled(ai)) {
     const td = ai.ctx.data.techs[ai.me.research];
     ai.researchCap = { tier: td.tier, until: ai.tick + SHELF };
     ai.researchWatch.at = ai.tick;
     ai.log("recherche à l'arrêt, palier", td.tier, "mis de côté :", td.key);
-  } else if (ai.me.research !== 0) return;
+  } else if (ai.me.research !== 0) {
+    if (!aaSwitch(ai)) return;
+    switching = true;
+  }
   if (ai.tick - ai.lastResearch < 40) return;
   const techs = ai.ctx.data.techs;
   // lots produits en amont d'un laboratoire
@@ -100,7 +106,10 @@ export function researchMgr(ai: SkirmishAI, out: Cmd[]): void {
   // d'abord (fin de partie : le laboratoire ne reste plus inactif)
   // (sauf Forage profond : il ne vient que quand nos mines baissent, `deepWanted`, sans prendre de lots pour rien)
   const rest = techs.map((td, i) => ({ td, i })).filter(({ td, i }) => i > 0 && !td.race && !DEEP_KEYS.includes(td.key)).sort((a, b) => a.td.tier - b.td.tier || a.i - b.i).map(({ td }) => td.key);
-  for (const k of [...(ai.airRatio > 0.5 ? urgent : []), ...first, ...urgent, ...researchList(ai), ...rest]) {
+  const aa = aaResearch(ai);
+  // (recherche en cours interrompue pour l'antiaérien : seulement pour lui, sinon on la laisse finir)
+  const list = switching ? aa.first : [...aa.first, ...(ai.airRatio > 0.5 ? urgent : []), ...first, ...aa.then, ...urgent, ...researchList(ai), ...rest];
+  for (const k of list) {
     const t = ai.ids.t[k];
     if (t === undefined || ai.has(t)) continue;
     const td = techs[t];
@@ -114,4 +123,36 @@ export function researchMgr(ai: SkirmishAI, out: Cmd[]): void {
     ai.lastResearch = ai.tick;
     return;
   }
+}
+
+/**
+ * Recherches antiaériennes des Industriels, à tous les niveaux (21 décembre 2026) : sous une menace aérienne réelle
+ * (`aaPressure` au-delà de `AA_RESPONSE`), la tourelle antiaérienne puis l'artillerie mobile (DCA mobile) passent avant
+ * tout (`first`) ; sinon, l'heure du minimum de la base venue (`aaBaseDue`), la tourelle antiaérienne vient juste après
+ * la première recherche du palier 2 (`then` : les lots 2 sont là, l'économie a eu la sienne). Toutes deux demandent
+ * des lots 2 (Électronique, première du palier 2, vers 20 minutes au niveau normal).
+ */
+/**
+ * Sous une menace aérienne réelle, la recherche en cours (autre que l'antiaérien) cède la place à celle de l'antiaérien
+ * (la simulation garde la progression de chaque recherche : rien n'est perdu). Partie du 21 décembre 2026 : le bot
+ * finissait Forage profond III pendant que 40 appareils rasaient sa base.
+ */
+export function aaSwitch(ai: SkirmishAI): boolean {
+  const cur = ai.ctx.data.techs[ai.me.research]?.key;
+  return aaResearch(ai).first.some((k) => k !== cur && ai.ids.t[k] !== undefined && !ai.has(ai.ids.t[k])) && !aaResearch(ai).first.includes(cur);
+}
+
+export function aaResearch(ai: SkirmishAI): { first: string[]; then: string[] } {
+  if ((ai.ctx.race ?? 0) !== 0) return { first: [], then: [] };
+  // aviation en défense chez l'adversaire visé (niveaux normal et difficile) : l'antiaérien mobile, qui suit l'attaque,
+  // d'abord tant qu'aucun appareil n'est venu sur nos installations depuis 3 minutes (sans cela, l'aviation adverse
+  // restée chez elle faisait chercher d'abord la tourelle, qui ne la verrait jamais : antiaérien mobile vers la
+  // 33e minute, graine 8001, Tech, 23 décembre 2026)
+  const escort = defenseAirRatio(ai) > DEF_AIR_RESPONSE;
+  const homeAir = ai.tick - ai.lastAirThreat < 3 * 1200;
+  if (aaPressure(ai) > AA_RESPONSE) return { first: escort && !homeAir ? ["mobile_artillery", "aa_turret"] : ["aa_turret", "mobile_artillery"], then: [] };
+  if (escort) return { first: ["mobile_artillery"], then: [] };
+  const techs = ai.ctx.data.techs;
+  const tier2 = techs.some((td, i) => td.tier >= 2 && !td.race && ai.has(i));
+  return { first: [], then: aaBaseDue(ai) && tier2 ? ["aa_turret"] : [] };
 }

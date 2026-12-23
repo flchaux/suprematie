@@ -1,7 +1,7 @@
 // Reine : elle s'enracine près de la graine-mère (5 sève par seconde, organes et œufs plus rapides, solide et
 // redoutable sur place) ; elle se déracine et recule quand une force la dépasse et qu'elle est blessée.
 import type { Cmd } from "@supreme/shared";
-import { move, deploy } from "@supreme/shared";
+import { move, deploy, stop } from "@supreme/shared";
 import { TILE, dist2 } from "../util.ts";
 import { T as L } from "../intel.ts";
 import { postDistress } from "../strategy.ts";
@@ -30,6 +30,25 @@ function post(ai: SkirmishAI, T: Terrain): [number, number] | null {
     }
   }
   return best ? [best[0] * TILE + TILE / 2, best[1] * TILE + TILE / 2] : null;
+}
+
+/** Code de l'ordre de construction (`Order::code`, sim/src/world.rs). */
+const ORDER_BUILD = 6;
+
+/** Centre de la première graine-mère (sous-unités), à défaut de poste. */
+function heartPos(T: Terrain): [number, number] | null {
+  const h = T.hearts[0];
+  return h ? [(h.x + 1) * TILE + TILE / 2, (h.y + 1) * TILE + TILE / 2] : null;
+}
+
+/** Le chantier que la Reine va construire est-il à plus de 10 cases de `home`, ou un ennemi en est-il proche ? */
+function awayBuild(ai: SkirmishAI, id: number, home: [number, number] | null): boolean {
+  const o = ai.ctx.sim.unitOrders([id]);
+  // [id, x, y, n, puis n × (code, x, y)]
+  if (o.length < 7 || o[3] < 1 || o[4] !== ORDER_BUILD) return false;
+  const [tx, ty] = [o[5], o[6]];
+  if (home && dist2(tx, ty, home[0], home[1]) > (10 * TILE) ** 2) return true;
+  return ai.enemySum(L.Surface, tx, ty, 22) > 0;
 }
 
 export function queenThink(ai: SkirmishAI, S: SoucheState, T: Terrain, out: Cmd[]): void {
@@ -65,6 +84,14 @@ export function queenThink(ai: SkirmishAI, S: SoucheState, T: Terrain, out: Cmd[
     return;
   }
   if (ai.tick < S.queenFleeUntil) return;
+  // la reconstruction automatique de la simulation prend la Reine quand elle est sans ordre (pas encore enracinée) :
+  // elle ne va pas rebâtir loin de son poste ni près de l'ennemi (graine 12001, 21 décembre 2026 : J2 partait vers un
+  // organe détruit sur la route de l'armée adverse et y mourait, élimination à 18 min)
+  if (q.order === ORDER_BUILD && awayBuild(ai, q.id, S.queenPost ?? heartPos(T))) {
+    if (S.queenPost) out.push(move([q], S.queenPost[0], S.queenPost[1]));
+    else out.push(stop([q.id]));
+    return;
+  }
   if (!S.queenPost || ai.thinkN % 60 === 0) {
     const p = post(ai, T);
     if (p && (!S.queenPost || !S.queenRooted)) S.queenPost = p;

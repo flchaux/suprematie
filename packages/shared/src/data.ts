@@ -2,7 +2,7 @@
 
 export interface ItemDef { key: string; name: string; color: number }
 export interface RecipeDef { key: string; crafter: number; inputs: [number, number][]; output: [number, number]; time: number; tech: number }
-export interface WeaponDef { dmg: number; range: number; cooldown: number; proj: number; aoe: number; mask: number; salvo: number; /** rayon prolongé : durée en ticks, dégâts infligés à chaque tick (0 : tir ordinaire) */ sustain: number; /** portée minimale (cases) */ minRange?: number; /** famille de l'arme (indice dans `GameData.families.fam`, sim/src/familles.rs) */ fam?: number; /** missile tactique, que la défense antimissile tactique abat en vol (data::tactical_missile) */ tactical?: boolean; /** vitesse du projectile (cases par seconde ; 0 : instantané) */ speed?: number; /** dispersion de la salve (1/256 de case) */ spread?: number; /** arme à lancée (sulfateuse) : ticks de tir pour atteindre sa pleine cadence (0 : cadence fixe) */ spin?: number; /** recharge (ticks) à pleine lancée (`cooldown` sans lancée ; combat::spin_cooldown) */ fast?: number; /** drone des Anciens (data::W_DRONE) : dessiné en lueur jaune à la course sinueuse */ drone?: boolean }
+export interface WeaponDef { dmg: number; range: number; cooldown: number; proj: number; aoe: number; mask: number; salvo: number; /** rayon prolongé : durée en ticks, dégâts infligés à chaque tick (0 : tir ordinaire) */ sustain: number; /** portée minimale (cases) */ minRange?: number; /** famille de l'arme (indice dans `GameData.families.fam`, sim/src/familles.rs) */ fam?: number; /** missile tactique, que la défense antimissile tactique abat en vol (data::tactical_missile) */ tactical?: boolean; /** vitesse du projectile (cases par seconde ; 0 : instantané) */ speed?: number; /** dispersion de la salve (1/256 de case) */ spread?: number; /** arme à lancée (sulfateuse) : ticks de tir pour atteindre sa pleine cadence (0 : cadence fixe) */ spin?: number; /** recharge (ticks) à pleine lancée (`cooldown` sans lancée ; combat::spin_cooldown) */ fast?: number; /** drone des Anciens (data::W_DRONE) : dessiné en lueur jaune à la course sinueuse */ drone?: boolean; /** onde du disrupteur des Anciens (data::W_L_DISRUPT) : elle part du tireur, de rayon `aoe`, sans projectile */ onde?: boolean }
 export interface TechDef {
   key: string; name: string; tier: number; count: number; time: number; prereq: number[]; desc: string;
   /** race qui peut la rechercher ; choix exclusif (Souche) : recherche qu'elle interdit (0 : aucune) */
@@ -32,6 +32,11 @@ export interface BuildingDef {
   /** fabricant : multiplicateur des ressources brutes de ses recettes (fonderie et raffinerie nomades : 2 ; voir `recipeIn`) */
   rawMult?: number;
 }
+/** Dégâts par coup de l'arme de base `dmg` tirée par une unité de puissance `power` (%), arrondis comme la simulation
+ * (à l'entier le plus proche, une demie vers le haut). */
+export function tierDmg(dmg: number, power = 100): number {
+  return Math.floor((dmg * power + 50) / 100);
+}
 export interface UnitDef {
   key: string; name: string; layer: number; hp: number; speed: number; radius: number; weapons: number[]; vision: number; radar: number;
   cost: [number, number][]; build: number; tech: number; factory: number; buildPower: number; carry: number; drones: number; supply: number; hold: number; shieldR: number; tier: number; altitude: number;
@@ -41,8 +46,16 @@ export interface UnitDef {
   cat?: number;
   /** arme principale selon le niveau de vétérance (0 à 5 ; cracheur de la Souche : sa portée grandit), vide sinon */
   vetWeapons?: number[];
-  /** Anciens : soute à drones (legataires/munitions.rs, `bay`) : [drones emportés, drones par salve, portée (cases), ticks entre deux salves] ; null : aucune */
-  droneBay?: [number, number, number, number] | null;
+  /** Anciens : soute à drones (legataires/munitions.rs, `bay`) : [drones emportés, drones par salve, portée (cases), ticks entre deux salves, points de vie d'un drone] ; null : aucune */
+  droneBay?: [number, number, number, number, number] | null;
+  /** arme de plus donnée par une recherche (bouclier mobile des Anciens : Disrupteur) : [recherche, arme] ; null : aucune */
+  techGun?: [number, number] | null;
+  /** places à bord (sim : units::carry_of) : `carry`, ou celles de la Cité des Anciens, qui embarque les petites unités
+   * sans être dessinée comme un transport (son `carry` reste 0) */
+  cabin?: number;
+  /** puissance du palier (%) : points de vie (déjà dans `hp`) et dégâts de ses armes (sim : data::tier_power_pct ; unités
+   * de combat des Industriels : 110 aux paliers 3 et 4, 120 au palier 5, 130 au palier 6 ; 100 sinon) */
+  power?: number;
   /** chenillard des Transhumants : bâtiment qu'il devient une fois déployé (-1 : aucun) */
   deploys: number;
   /** organisme de la Souche : taille de la portée pondue par la couveuse pour une entrée de file (0 : une unité à la fois) */
@@ -76,6 +89,8 @@ export interface ModDef {
   cost: [number, number][]; time: number;
   /** arme donnée : [rang de l'arme remplacée, arme (-1 : aucune)] ; radar donné (cases, 0 : aucun) */
   weapon: [number, number]; radar: number; vision: number;
+  /** deuxième arme remplacée par la même amélioration (antiaérien de la Cité des Anciens) */
+  also?: [number, number];
   /** déploiement, repli ou mise en batterie deux fois plus rapides */
   quick: boolean;
 }
@@ -159,6 +174,10 @@ export interface GameData {
    * dégâts (%, plancher, pente par dmgRef points de vie, plafond), traits (clé, nom, arme qu'il donne ou -1), familles
    * ([type d'unité, trait]), types du cocon et de la Chimère */
   chimera?: ChimeraData;
+  /** Anciens : armes de la Cité (sim/src/legataires/batiments.rs, guns_json) : armes de chaque bâtiment de dalle
+   * (1 à 9, rangés de 0 ; tourelle de défense, batterie antiaérienne : elles tirent depuis leur dalle), recherches
+   * d'armes de la Cité (dégâts et recharge, %), et [arme, arme à longue portée] */
+  citeGuns?: { slab: number[][]; dmgPct: number; cdPct: number; long: [number, number][] };
   prod?: { extractTicks: number; oreSpeed: number; drillFresh: number; wellReserve: number; wellFloor: number; oreReserve: number[]; ironFactor: number; purity: number[]; clock: [number, number] };
   /** dépôts : plafond par objet et par niveau, amélioration, filtres de sortie ; drones de ravitaillement
    * (objets par voyage, vitesse), drones et rayon des usines, rayon « à portée » (paiements immédiats, affichage) */
@@ -293,6 +312,11 @@ export function keyIndex<T extends { key: string }>(list: T[]): Record<string, n
   const m: Record<string, number> = {};
   list.forEach((d, i) => (m[d.key] = i));
   return m;
+}
+
+/** Places à bord d'un type d'unité (sim : units::carry_of) : celles d'un transport, ou celles de la Cité des Anciens. */
+export function carryOf(u: UnitDef): number {
+  return u.cabin ?? u.carry;
 }
 
 /** Armes d'un type d'unité à un niveau de vétérance : l'arme principale du niveau (vetWeapons) remplace la première. */

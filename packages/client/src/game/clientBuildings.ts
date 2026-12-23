@@ -263,6 +263,11 @@ export function setLot(c: GameClient, n: number): void {
   if (ui.selBuilding) c.cmd(Ord.setLot(ui.selBuilding.ref, n));
 }
 /** Vide une gare ou un héliport : son contenu retourne au stock. */
+/** Ressource livrée par la place `slot` de l'héliport choisi (0 : automatique). */
+export function setDroneItem(c: GameClient, slot: number, item: number): void {
+  if (ui.selBuilding) c.cmd(Ord.droneItem(ui.selBuilding.ref, slot, item));
+}
+
 export function emptyStash(c: GameClient): void {
   if (ui.selBuilding) c.cmd(Ord.emptyStash(ui.selBuilding.ref));
 }

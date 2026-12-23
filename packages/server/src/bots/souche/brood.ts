@@ -9,7 +9,8 @@ import type { SoucheState } from "./state.ts";
 import { thirstOf, waterLimited, waterRoom } from "./water.ts";
 import { fodderLaid, fodderValue, fodderWanted } from "./hearts.ts";
 import { kindPowers } from "../intel.ts";
-import { anticipate } from "../strategy.ts";
+import { anticipate, aaPressure, AA_RESPONSE } from "../strategy.ts";
+import { counterDefense } from "../counter.ts";
 
 const MIN = 1200;
 
@@ -17,8 +18,10 @@ const MIN = 1200;
 export function soucheWeights(ai: SkirmishAI): Record<string, number> {
   const P = souchePersona(ai.persona.name);
   const w: Record<string, number> = { ...P.army };
-  if (ai.airRatio > 0.5) {
-    w.dart = (w.dart ?? 0) + 2 + ai.airRatio * 2;
+  // aviation ennemie (à tous les niveaux, `aaPressure` tient compte du niveau) : dards, frelons
+  const p = aaPressure(ai);
+  if (p > AA_RESPONSE) {
+    w.dart = (w.dart ?? 0) + 2 + p * 2;
     w.hornet = (w.hornet ?? 0) + 1.5;
     w.spitter = (w.spitter ?? 1) * 0.8;
   }
@@ -37,6 +40,8 @@ export function soucheWeights(ai: SkirmishAI): Record<string, number> {
   if (t.s_medusas !== undefined && ai.has(t.s_medusas)) w.ray = (w.ray ?? 0) + 1;
   // LOUD, l'anticipation : dards avant le premier avion, cracheurs à longue portée et pilonneurs devant des défenses fixes
   anticipate(ai, w);
+  // attaque adaptée à la défense de l'adversaire visé : dards, pilonneurs, cracheurs, moins de membranes et de raies
+  counterDefense(ai, w);
   return w;
 }
 

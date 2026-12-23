@@ -395,6 +395,53 @@ fn sticky_terreau_slows_enemies_and_hollow_roots_speed_organisms() {
 
 // ---------- Reine enracinée ----------
 
+/// Partie de test:ai du 21 décembre 2026 (graine 12001, Souche J0) : la Reine enracinée près de la graine-mère, sans
+/// ordre, passait pour un ingénieur inactif ; la reconstruction automatique la déracinait et l'envoyait rebâtir un
+/// organe détruit à 40 cases, sur la route de l'armée ennemie, où elle mourait (élimination). Enracinée, elle reste.
+#[test]
+fn a_rooted_queen_is_not_sent_to_rebuild() {
+    let mut w = game();
+    let (_, hx, hy) = base(&mut w, 34);
+    let q = w.unit(w.players[0].commander).unwrap();
+    let id = w.unit_id(q) as i32;
+    // les semeurs loin de tout (au-delà de la portée de reconstruction)
+    let sowers: Vec<usize> = (0..w.units.alive.len()).filter(|&s| w.units.alive[s] && w.units.owner[s] == 0 && w.units.kind[s] == U_SOWER).collect();
+    assert!(!sowers.is_empty());
+    let at = |w: &mut World, s: usize, tx: i32, ty: i32| {
+        w.units.x[s] = tx * TILE + TILE / 2;
+        w.units.y[s] = ty * TILE + TILE / 2;
+        w.units.px[s] = w.units.x[s];
+        w.units.py[s] = w.units.y[s];
+    };
+    let fx = (hx + 120).min(w.map.w - 4);
+    for &s in &sowers {
+        at(&mut w, s, fx, hy);
+    }
+    // un câble de 25 racines vers l'ouest ; la Reine s'enracine de l'autre côté de la graine-mère
+    let cable = roots(&mut w, hx - 1, hy + 1, -1, 25);
+    at(&mut w, q, hx + 3, hy + 1);
+    order(&mut w, 0, O_DEPLOY, &[1, id]);
+    steps(&mut w, essaim::Q_TIME + 2);
+    assert!(essaim::rooted(&w, q));
+    // la dernière racine du câble meurt : son fantôme attend un constructeur, à une trentaine de cases de la Reine
+    let last = *cable.last().unwrap();
+    let (gx, gy) = (w.buildings[last].x, w.buildings[last].y);
+    damage_building(&mut w, last, 1_000_000, 1);
+    steps(&mut w, 2);
+    assert!(!w.buildings[last].alive);
+    assert!(w.ghosts.iter().any(|g| g.kind == B_ROOT && g.x == gx && g.y == gy), "fantôme de la racine");
+    // (décombres effacés : le fantôme est à prendre tout de suite, voir reconstruction_tests pour leur délai)
+    w.debris.clear();
+    steps(&mut w, 60);
+    assert!(essaim::rooted(&w, q), "la Reine reste enracinée");
+    assert!(w.units.cold[q].orders.is_empty(), "aucun ordre de reconstruction : {:?}", w.units.cold[q].orders);
+    // un semeur à portée s'en charge
+    at(&mut w, sowers[0], gx - 3, gy + 2);
+    steps(&mut w, 200);
+    let root_back = (0..w.buildings.len()).any(|b| w.buildings[b].alive && w.buildings[b].kind == B_ROOT && w.buildings[b].x == gx && w.buildings[b].y == gy);
+    assert!(root_back, "le semeur replante la racine");
+}
+
 #[test]
 fn rooted_queen_feeds_resists_and_uproots_to_walk() {
     let mut w = game();

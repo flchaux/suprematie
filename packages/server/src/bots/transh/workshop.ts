@@ -9,7 +9,8 @@ import type { TranshAI } from "./ai.ts";
 import { assemblerRoles, buildSlot, chenillards, deploysOf, geyserFor, outposts, producible } from "./camp.ts";
 import { researchReserve } from "./research.ts";
 import { capTierFloor } from "../util.ts";
-import { anticipate } from "../strategy.ts";
+import { anticipate, aaPressure, AA_RESPONSE } from "../strategy.ts";
+import { counterDefense } from "../counter.ts";
 import { mineCartsWanted } from "./guerilla.ts";
 import { cartShort } from "./carts.ts";
 
@@ -56,6 +57,14 @@ export function econWants(ai: TranshAI): [string, number][] {
   // 2026) et l'assembleur ; puis deux foreuses de plus (le stock du départ part tout en modules dans les trois premières
   // minutes : l'armée vient du minerai)
   w.push(["ch_drill", 2], ["ch_hold", 1], ["ch_furnace", 2], ["ch_lab", 1], ["ch_drill", 3], ["ch_furnace", 3], ["ch_workshop", 1], ["ch_assembler", 1]);
+  // aviation ennemie (`aaPressure`) : une fonderie d'acier et un assembleur de munitions s'il n'y en a pas (les herses,
+  // l'antiaérien de l'atelier, en demandent ; camp.ts, `roleFor`), une fois les fabricants de base en place (deux
+  // fonderies de fer ; engrenages et circuits)
+  if (camp && aaPressure(ai) > AA_RESPONSE) {
+    const has = (r: string) => camp.slots.some((s) => s.recipe === r);
+    if (!has("steel") && camp.slots.filter((s) => s.recipe === "iron_plate").length >= 2) w.push(["ch_furnace", haveOf(ai, "ch_furnace") + 1]);
+    if (!has("ammo") && has("gear") && has("circuit")) w.push(["ch_assembler", haveOf(ai, "ch_assembler") + 1]);
+  }
   // minerai en attente dans la soute du campement (60 et plus) : une fonderie de plus d'abord. Elle coûte une
   // trentaine de plaques et en rend 30 par minute ; la foreuse nomade rendant une fois et demie plus depuis le
   // 20 décembre 2026, 150 minerais de fer et 100 de cuivre attendaient trois fonderies, plaques à 0 (graine 8304)
@@ -160,9 +169,14 @@ function armyCount(ai: TranshAI): number {
 function troopOrder(ai: TranshAI): string[] {
   const weights: Record<string, number> = { ...ai.tp.troops };
   // aviation ennemie : de l'antiaérien
-  if (ai.airRatio > 1) weights.harrow = (weights.harrow ?? 0) + 3 * Math.min(3, ai.airRatio);
+  // (à tous les niveaux, `aaPressure` tient compte du niveau ; avant le 21 décembre 2026, seulement quand l'aviation
+  // ennemie dépassait notre antiaérien, et jamais au niveau facile)
+  const air = aaPressure(ai);
+  if (air > AA_RESPONSE) weights.harrow = (weights.harrow ?? 0) + 1 + 3 * Math.min(3, air);
   // LOUD, l'anticipation : herses avant le premier avion, canons tractés devant des défenses fixes
   anticipate(ai, weights);
+  // attaque adaptée à la défense de l'adversaire visé : herses, canons tractés, cavaliers et béliers
+  counterDefense(ai, weights);
   // le Berger demande une économie solide
   if (ai.tick < 18 * MIN) delete weights.shepherd;
   const l: [string, number][] = [];

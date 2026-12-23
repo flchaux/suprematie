@@ -28,6 +28,7 @@ import { T } from "../intel.ts";
 import { wellValue } from "../fuel.ts";
 import type { TranshAI } from "./ai.ts";
 import { migrationGoes } from "./migrate.ts";
+import { aaPressure, AA_RESPONSE } from "../strategy.ts";
 
 export const CORE = 0;
 export const POWER = 1;
@@ -461,6 +462,14 @@ export function placeDrill(ai: TranshAI, camp: Camp, ore: number, maxWear = 550)
 function roleFor(ai: TranshAI, camp: Camp, bkind: number): string {
   const b = ai.ids.b;
   const same = camp.slots.filter((s) => s.kind === bkind);
+  // aviation ennemie : de l'acier et des munitions pour les herses (sans menace, ni l'un ni l'autre ne venait avant 20
+  // minutes : le minerai de fer qui attend fait passer le fer avant l'acier ; 21 décembre 2026)
+  // Seulement après les fabricants de base : deux fonderies de plaques de fer, des assembleurs d'engrenages et de
+  // circuits (23 décembre 2026 : sous une aviation adverse dès la première minute, la première fonderie faisait de
+  // l'acier et le premier assembleur des munitions ; sans engrenages ni circuits, l'atelier n'a plus rien fabriqué)
+  const airDef = aaPressure(ai) > AA_RESPONSE;
+  if (airDef && bkind === b.t_furnace && same.filter((s) => s.recipe === "iron_plate").length >= 2 && !same.some((s) => s.recipe === "steel")) return "steel";
+  if (airDef && bkind === b.t_assembler && same.some((s) => s.recipe === "gear") && same.some((s) => s.recipe === "circuit") && !same.some((s) => s.recipe === "ammo")) return "ammo";
   if (bkind === b.t_furnace) {
     // minerai qui attend dans la soute du campement (60 et plus) : la nouvelle fonderie le fond (sans cela, 218 minerais
     // de cuivre attendaient l'unique fonderie de cuivre pendant que les nouvelles faisaient du fer ou de l'acier sans

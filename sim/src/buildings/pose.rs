@@ -107,10 +107,71 @@ pub fn add_ghost(w: &mut World, b: usize) {
     w.ghosts.push(g);
 }
 
+/// Décombres : après la destruction d'un bâtiment au combat, son équipe ne peut rien reconstruire sur son emprise
+/// pendant 25 s, ni de lui-même (fantôme) ni sur ordre. Un char léger parcourt une cinquantaine de cases dans ce temps,
+/// plus que la portée des tourelles (14 à 26 cases) : l'attaquant qui a ouvert une brèche a le temps d'y passer avant
+/// que la défense soit rebâtie.
+pub const DEBRIS_TICKS: u32 = 25 * 20;
+/// Réparation : un bâtiment endommagé ne se répare (ingénieur, commandant, semeur, Reine, Arche) que 5 s après son
+/// dernier coup reçu. Presque toutes les armes tirent au moins une fois en 5 s : sous le feu, il ne remonte pas ; dès
+/// que le tir cesse, sa réparation reprend.
+pub const REPAIR_LOCK: u32 = 5 * 20;
+
+/// Le bâtiment `b`, détruit au combat, laisse des décombres sur son emprise (voir `DEBRIS_TICKS`).
+pub fn add_debris(w: &mut World, b: usize) {
+    let bb = &w.buildings[b];
+    let (bw, bh) = bb.size();
+    let r = Debris { team: w.team_of(bb.owner), x: bb.x, y: bb.y, w: bw as u8, h: bh as u8, until: w.tick + DEBRIS_TICKS };
+    w.debris.push(r);
+}
+
+/// Ticks avant que le joueur `owner` puisse poser `kind` en (x, y, dir) sans toucher de décombres de son équipe (0 :
+/// rien ne l'en empêche). Les emprises de l'Arche et de la Cité qui se posent n'en tiennent pas compte : ce sont des
+/// unités qui atterrissent, pas une reconstruction.
+pub fn debris_left(w: &World, owner: u8, kind: u16, x: i32, y: i32, dir: u8) -> u32 {
+    if w.debris.is_empty() || matches!(kind, B_ARK_DOCK | B_CITE_DOCK) || kind as usize >= BUILDINGS.len() || owner as usize >= w.players.len() {
+        return 0;
+    }
+    let team = w.team_of(owner);
+    let (bw, bh) = dims(kind, dir);
+    let mut left = 0;
+    for r in &w.debris {
+        if r.team == team && r.until > w.tick && x < r.x + r.w as i32 && r.x < x + bw && y < r.y + r.h as i32 && r.y < y + bh {
+            left = left.max(r.until - w.tick);
+        }
+    }
+    left
+}
+
+/// Ticks avant que le bâtiment `b` puisse être réparé (0 : il peut l'être ; voir `REPAIR_LOCK`).
+pub fn repair_wait(w: &World, b: usize) -> u32 {
+    let t = w.buildings[b].hurt_at;
+    if t == 0 {
+        return 0;
+    }
+    (t + REPAIR_LOCK).saturating_sub(w.tick)
+}
+
 /// L'ingénieur `id` a-t-il encore l'ordre de construire ce fantôme ?
 fn ghost_taken_by(w: &World, id: u32, g: &Ghost) -> bool {
     let Some(s) = w.unit(id) else { return false };
     w.units.cold[s].orders.iter().any(|o| matches!(*o, Order::Build { kind, x, y, .. } if kind == g.kind && x == g.x && y == g.y))
+}
+
+/// Un ordre du joueur (même mis en file) passe avant la reconstruction automatique : le constructeur `s` lâche le
+/// fantôme qu'il reconstruisait de lui-même (ordre en tête retiré, fantôme rendu à un autre constructeur au repos).
+/// Appelé par `orders::give`, avant que l'ordre du joueur soit ajouté.
+pub fn drop_auto_rebuild(w: &mut World, s: usize) {
+    if !matches!(w.units.cold[s].orders.first(), Some(Order::Build { .. })) {
+        return;
+    }
+    let id = w.unit_id(s);
+    let Some(g) = w.ghosts.iter().position(|g| g.taken == id) else { return };
+    w.ghosts[g].taken = NONE;
+    let g = w.ghosts[g];
+    if matches!(w.units.cold[s].orders.first(), Some(&Order::Build { kind, x, y, .. }) if kind == g.kind && x == g.x && y == g.y) {
+        crate::units::pop_order(w, s);
+    }
 }
 
 /// Ingénieur inactif (sans ordre, non transporté) du joueur le plus proche de (x, y), à portée.
@@ -122,7 +183,9 @@ fn idle_engineer(w: &World, owner: u8, x: i32, y: i32) -> Option<usize> {
             continue;
         }
         let c = &w.units.cold[s];
-        if !c.orders.is_empty() || c.carried_by != NONE {
+        // (pas une Reine enracinée : elle ne quitte pas son poste pour reconstruire ; déracinée et envoyée à 40 cases,
+        // elle mourait sur la route de l'ennemi, voir docs/spec/races.md)
+        if !c.orders.is_empty() || c.carried_by != NONE || crate::essaim::rooted(w, s) {
             continue;
         }
         let d = crate::fixed::dist2(x, y, w.units.x[s], w.units.y[s]);
@@ -157,6 +220,23 @@ pub fn rebuild_ghosts(w: &mut World) {
             let bb = &w.buildings[b];
             if bb.kind == g.kind && bb.x == g.x && bb.y == g.y && bb.owner == g.owner {
                 if !bb.complete() {
+                    // chantier lâché en route (son constructeur a reçu un ordre) : un autre constructeur au repos le
+                    // reprend ; un organe de la Souche pousse seul
+                    let grows = bb.def().race == RACE_SOUCHE && bb.kind != B_BOREHOLE;
+                    let (cx, cy) = bb.center();
+                    if g.taken != NONE && ghost_taken_by(w, g.taken, &g) {
+                        i += 1;
+                        continue;
+                    }
+                    w.ghosts[i].taken = NONE;
+                    if !grows && assigned < 16 {
+                        let r = w.building_ref(b);
+                        if let Some(s) = idle_engineer(w, g.owner, cx, cy) {
+                            crate::orders::give(w, s, false, Order::Build { kind: g.kind, x: g.x, y: g.y, dir: g.dir, bid: r });
+                            w.ghosts[i].taken = w.unit_id(s);
+                            assigned += 1;
+                        }
+                    }
                     i += 1;
                     continue;
                 }
@@ -344,6 +424,10 @@ fn can_place_with(w: &World, owner: u8, kind: u16, x: i32, y: i32, dir: u8, terr
     }
     let (bw, bh) = dims(kind, dir);
     if x < 1 || y < 1 || x + bw > w.map.w - 1 || y + bh > w.map.h - 1 {
+        return false;
+    }
+    // décombres d'un bâtiment de l'équipe détruit au combat il y a moins de DEBRIS_TICKS
+    if debris_left(w, owner, kind, x, y, dir) > 0 {
         return false;
     }
     // lave (voir lave.rs) : rien ne s'y pose, pas même un tapis surélevé ; sauf l'écumoire et l'échangeur de lave des
@@ -567,7 +651,8 @@ pub fn complete_building(w: &mut World, b: usize) {
         bb.shield = def.shield_hp / 2;
     }
     let (x, y, owner, kind) = (bb.x, bb.y, bb.owner, bb.kind);
-    if def.power_use > 0 || def.power_prod > 0 || def.supply > 0 || def.race == RACE_SOUCHE {
+    // (rails et gares : le câble des voies relie des zones, voie.rs)
+    if def.power_use > 0 || def.power_prod > 0 || def.supply > 0 || def.race == RACE_SOUCHE || matches!(def.class, BClass::Rail | BClass::Station) {
         w.power_dirty = true;
     }
     if def.race == RACE_SOUCHE && def.supply > 0 {
@@ -644,7 +729,8 @@ pub fn remove_building(w: &mut World, b: usize, with_wreck: bool) {
     if def.class == BClass::Belt {
         belts::rebuild_around(w, &[(x, y)]);
     }
-    if def.power_use > 0 || def.power_prod > 0 || def.supply > 0 || def.race == RACE_SOUCHE {
+    // (rails et gares : le câble des voies relie des zones, voie.rs)
+    if def.power_use > 0 || def.power_prod > 0 || def.supply > 0 || def.race == RACE_SOUCHE || matches!(def.class, BClass::Rail | BClass::Station) {
         w.power_dirty = true;
     }
     if def.race == RACE_SOUCHE && def.supply > 0 {

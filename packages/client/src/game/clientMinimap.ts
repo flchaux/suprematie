@@ -119,7 +119,8 @@ export function attachMinimap(gc: GameClient, c: HTMLCanvasElement): void {
 export function buildMinimapBase(gc: GameClient): void {
   const c = gc.minimap;
   if (!c || !gc.map) return;
-  gc.minimapBase = paintMap(gc.map, c.width);
+  // gisements épuisés : sans point (game/clientDeposits.ts)
+  gc.minimapBase = paintMap(gc.map, c.width, false, gc.depleted.map === gc.map ? gc.depleted.empty : null);
 }
 
 export function drawMinimap(gc: GameClient): void {

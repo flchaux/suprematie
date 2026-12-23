@@ -148,6 +148,8 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         if (w) sfx.fire(weaponSounds(gc.data!)[a], near(c / TILE, d / TILE), pan(c / TILE, d / TILE));
         // morsure (proj 12) : pas de projectile, un éclat au point mordu ; griffes qui balaient une zone (Béhémoth) :
         // le sol est fauché sur tout le rayon du coup
+        // onde du disrupteur des Anciens : elle part du tireur (legataires/disrupteur.rs)
+        if (w?.onde) fx?.disrupt(c / TILE, d / TILE, w.aoe / TILE);
         if (w?.proj === PROJ_BITE) {
           const x = c / TILE;
           const z = d / TILE;
@@ -281,12 +283,31 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
           sfx.error();
         }
         break;
-      case EV.L_RELAY_BLOCKED:
-        // [joueur, x, y] : le collecteur n'a pas pu poser le relai à cet endroit
+      case EV.DEBRIS:
+        // [joueur, x, y, secondes] : reconstruction refusée sur des décombres
         if (a === ui.me) {
-          pushMessage("Relai impossible ici : terre ferme et libre, 2 × 2 cases", "alert", { x: c / TILE, z: d / TILE });
+          pushMessage(`Décombres d'un bâtiment détruit : reconstruction possible dans ${e} s`, "alert", { x: c / TILE, z: d / TILE });
           sfx.error();
         }
+        break;
+      case EV.L_RELAY_BLOCKED:
+        // [joueur, x, y, bâtiment] : le collecteur n'a pas pu poser le relai (ou la tourelle de garde) à cet endroit
+        if (a === ui.me) {
+          const garde = ui.data?.buildings[e]?.key === "l_garde";
+          pushMessage(garde ? "Tourelle de garde impossible ici : recherche Tourelles de garde, terre ferme et libre, 2 × 2 cases" : "Relai impossible ici : terre ferme et libre, 2 × 2 cases", "alert", { x: c / TILE, z: d / TILE });
+          sfx.error();
+        }
+        break;
+      case EV.L_OUTPOST_BLOCKED:
+        // [joueur, x, y, raison] : fondation refusée (0 place prise, 1 trois avant-postes déjà, 2 recherche manquante)
+        if (a === ui.me) {
+          pushMessage(e === 1 ? "Avant-poste : trois au plus. Le vaisseau de colonisation attend" : e === 2 ? "Avant-poste : il faut la recherche Avant-postes" : "Avant-poste impossible ici : terre ferme et libre, 4 × 4 cases", "alert", { x: c / TILE, z: d / TILE });
+          sfx.error();
+        }
+        break;
+      case EV.L_OUTPOST:
+        // [joueur, x, y, bâtiment] : le vaisseau de colonisation s'est posé, le chantier de l'avant-poste commence
+        if (a === ui.me) pushMessage("Avant-poste fondé : son chantier se monte seul en 60 s", "info", { x: c / TILE, z: d / TILE });
         break;
       case EV.L_NO_SKIM:
         // [joueur, unité, x, y] : un vaisseau n'a pas pu descendre (un seul message par image, même pour un groupe)
@@ -308,7 +329,7 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
         break;
       case EV.ARTEFACT:
         if (a === ui.me) {
-          pushMessage("Artefact étudié : avance de recherche (1 500 énergie) et +5 % d'énergie au cœur de la Cité", "good", { x: c / TILE, z: d / TILE });
+          pushMessage("Artefact étudié : avance de recherche (1 500 énergie) et +3 % d'énergie au cœur de la Cité", "good", { x: c / TILE, z: d / TILE });
           sfx.confirm();
           say("artefact");
         }

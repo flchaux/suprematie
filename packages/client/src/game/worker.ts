@@ -10,7 +10,7 @@ type In =
   | { type: "snapshot"; wasmUrl: string; tick: number; data: Uint8Array }
   | { type: "tick"; tick: number; orders: number[] }
   | { type: "view"; x0: number; y0: number; x1: number; y1: number; detail: number; player: number; pins?: number[] }
-  | { type: "query"; reqId: number; q: "building" | "unit" | "canPlace" | "buildingAt" | "canPlaceMany" | "canDeployMany" | "lineCost" | "soil" | "terra" | "soilPreview" | "twinPreview" | "formation" | "reachStock" | "wreckAt" | "orders" | "stances" | "planned" | "researchQueue" | "powerZones" | "logiNet" | "zoneEconomy" | "soucheRates" | "beltPath" | "labs" | "planMove" | "wells" | "ores" | "artefacts" | "quickFactories" | "mapBuildings"; a: number[] }
+  | { type: "query"; reqId: number; q: "building" | "unit" | "canPlace" | "debrisLeft" | "buildingAt" | "canPlaceMany" | "canDeployMany" | "lineCost" | "soil" | "terra" | "soilPreview" | "twinPreview" | "formation" | "reachStock" | "wreckAt" | "orders" | "stances" | "planned" | "researchQueue" | "powerZones" | "logiNet" | "zoneEconomy" | "soucheRates" | "beltPath" | "labs" | "planMove" | "wells" | "ores" | "artefacts" | "quickFactories" | "mapBuildings"; a: number[] }
   | { type: "replay"; speed: number }
   | { type: "replayEnd"; tick: number }
   | { type: "pause"; paused: boolean }
@@ -129,6 +129,7 @@ onmessage = async (e: MessageEvent<In>) => {
       if (m.q === "building") result = sim.infoBuilding(m.a[0]);
       else if (m.q === "unit") result = sim.infoUnit(m.a[0]);
       else if (m.q === "canPlace") result = m.a.length >= 5 ? sim.canPlace(m.a[0], m.a[1], m.a[2], m.a[3], m.a[4]) : false;
+      else if (m.q === "debrisLeft") result = m.a.length >= 5 ? sim.debrisLeft(m.a[0], m.a[1], m.a[2], m.a[3], m.a[4]) : 0;
       else if (m.q === "buildingAt") result = sim.buildingAt(m.a[0], m.a[1]);
       else if (m.q === "wreckAt") result = sim.wreckAt(m.a[0], m.a[1]);
       else if (m.q === "orders") result = sim.unitOrders(m.a);

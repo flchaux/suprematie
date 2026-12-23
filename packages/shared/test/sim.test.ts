@@ -23,8 +23,8 @@ describe("données", () => {
     expect(data.weapons.every((w) => typeof w.speed === "number" && typeof w.spread === "number")).toBe(true);
   });
   it("contient 146 unités (des Industriels et de la faune, dont les trois voitures du train blindé, le ver des dunes, le tripode, le Mastodonte, le Porte-faix et le char incendiaire, 34 de la Souche dont 3 œufs, 2 chrysalides, 4 géants (méduse céleste comprise), l'ichneumon, la Sylve errante, la sangsue, la Chimère et son cocon, 30 des Transhumants dont 3 tourelles, la remorque d'Arche, le chariot bouclier, le mécano, le Bouvier, le Gardian, la mine IEM, la mine à charge creuse et le chariot mineur, 11 des Anciens : la Cité, posée et en vol, le collecteur, la Pointe, la navette de recherche, l'Arpenteur, l'Égide, la Lame, le Prisme, le vaisseau amiral et le bâtiment de dalle), 121 bâtiments (82 dont les dix-sept artefacts de la carte, le relais logistique, les portails, les murs réactifs, les deux bâtiments des missiles tactiques et le tuyau de gaz, 23 dont le terraformeur et la Sylve enracinée, 12 : neuf modules, le poteau nomade, le groupe de l'Arche et la balise sismique, 4 des Anciens : les hangars de la Cité, les anneaux, la forge à drones et le relai des collecteurs) et 172 recherches (62 dont les cinq Forage profond, Missiles tactiques, Mastodonte, Porte-faix et Chars incendiaires, 54 dont Méduses célestes, Ichneumons, Sangsues, Sylves errantes, Chimères et Désalinisation, 35, 21 des Anciens)", () => {
-    expect(data.units.length).toBe(146);
-    expect(data.buildings.length).toBe(121);
+    expect(data.units.length).toBe(148);
+    expect(data.buildings.length).toBe(123);
     // dix-sept artefacts de la carte, posés pour la faune quand un joueur des Anciens est dans la partie
     expect(data.buildings.filter((b) => b.key.startsWith("art_")).length).toBe(17);
     // murs et portails : trois niveaux, améliorés sur place ; les portails sont repérés par leur type
@@ -33,17 +33,17 @@ describe("données", () => {
     expect((data.wallGates ?? []).map(bk)).toEqual(["wall_gate", "armored_gate", "reactive_gate"]);
     expect(data.buildings.filter((b) => b.race === 1).length).toBe(23);
     expect(data.buildings.filter((b) => b.race === 2).length).toBe(12);
-    expect(data.buildings.filter((b) => b.race === 3).map((b) => b.key)).toEqual(["cite_dock", "l_anneaux", "l_forge", "l_relai"]);
+    expect(data.buildings.filter((b) => b.race === 3).map((b) => b.key)).toEqual(["cite_dock", "l_anneaux", "l_forge", "l_relai", "l_garde", "l_avant_poste"]);
     // une seule arme est le drone des Anciens (data::W_DRONE), dessinée à part par le client
     expect(data.weapons.flatMap((w, i) => (w.drone ? [i] : []))).toEqual([177]);
-    expect(data.techs.length).toBe(177);
-    expect(data.techs.filter((t) => t.race === 3).length).toBe(26);
+    expect(data.techs.length).toBe(189);
+    expect(data.techs.filter((t) => t.race === 3).length).toBe(38);
     expect(data.techs.filter((t) => !t.race).length).toBe(62);
     expect(data.techs.filter((t) => t.key.startsWith("deep_mining")).map((t) => t.tier)).toEqual([1, 2, 3, 4, 5]);
     expect(data.techs.filter((t) => t.race === 2).length).toBe(35);
     expect(data.techs.filter((t) => t.race === 1).length).toBe(54);
     expect(data.races.map((r) => r.key)).toEqual(["industriels", "souche", "transhumants", "anciens"]);
-    expect(data.units.filter((u) => u.race === 3).map((u) => u.key)).toEqual(["cite", "l_collector", "l_pointe", "l_navette", "cite_vol", "l_arpenteur", "l_egide", "l_lame", "l_prisme", "l_amiral", "l_dalle"]);
+    expect(data.units.filter((u) => u.race === 3).map((u) => u.key)).toEqual(["cite", "l_collector", "l_pointe", "l_navette", "cite_vol", "l_arpenteur", "l_egide", "l_lame", "l_prisme", "l_amiral", "l_dalle", "l_char", "l_colon"]);
     expect(data.units.filter((u) => u.race === 1).length).toBe(34);
     // Souche : les organismes naissent par portées de 3 à 6 œufs ; un œuf ne sort d'aucune usine
     const eggs = data.units.filter((u) => u.egg);

@@ -277,11 +277,13 @@ pub fn rebuild_power(w: &mut World) {
     let mut pole_net: Vec<u16> = vec![0; w.buildings.len()];
     let max_supply = max_supply();
     for owner in 0..np as u8 {
+        let souche = w.players[owner as usize].race == RACE_SOUCHE;
         let poles: Vec<usize> = (0..w.buildings.len())
             .filter(|&i| {
                 let b = &w.buildings[i];
-                // un générateur sans combustible ne forme plus de zone et ne relie plus ses voisins (sauf le nomade)
-                b.alive && b.owner == owner && b.complete() && b.def().supply > 0 && !dead_dry(b)
+                // un générateur sans combustible ne forme plus de zone et ne relie plus ses voisins (sauf le nomade) ;
+                // Souche : une racine ou un rhizome en croissance relie déjà son câble (sans terreau, voir plus bas)
+                b.alive && b.owner == owner && b.def().supply > 0 && !dead_dry(b) && (b.complete() || (souche && crate::souche::is_far_priced(b.kind)))
             })
             .collect();
         // union-find
@@ -300,8 +302,9 @@ pub fn rebuild_power(w: &mut World) {
             r
         }
         // Souche : deux poteaux (racines, graines-mères) sont reliés quand ils se touchent par un côté,
-        // comme les cases d'un tapis ; recherche locale par la grille (un réseau compte des milliers de racines)
-        let souche = w.players[owner as usize].race == RACE_SOUCHE;
+        // comme les cases d'un tapis ; recherche locale par la grille (un réseau compte des milliers de racines).
+        // Une racine en croissance compte comme maillon : sans cela, des racines finies avant leurs voisines formaient
+        // un petit réseau isolé, sans sève, que les chantiers voisins rejoignaient et où ils attendaient pour toujours.
         if souche {
             let mut pole_idx: Vec<u32> = vec![0; w.buildings.len()];
             for (i, &pb) in poles.iter().enumerate() {
@@ -350,6 +353,16 @@ pub fn rebuild_power(w: &mut World) {
                 }
             }
         }
+        // câble des voies ferrées : les zones qui couvrent des gares reliées par une même voie (voie.rs)
+        if !souche {
+            for (i, j) in super::voie::rail_links(w, owner, &poles) {
+                let (ra, rb) = (find(&mut parent, i), find(&mut parent, j));
+                if ra != rb {
+                    let (lo, hi) = if ra < rb { (ra, rb) } else { (rb, ra) };
+                    parent[hi] = lo;
+                }
+            }
+        }
         // réseau partout (tests, démos) : un réseau illimité pour ce qui n'est dans aucune zone
         let fallback = if w.infinite_grid {
             w.nets.push(Net { sat: 1024, owner, unlimited: true, ..Net::default() });
@@ -388,7 +401,8 @@ pub fn rebuild_power(w: &mut World) {
             let r = (max_supply + bw.max(bh) + 1) * TILE;
             let mut best = usize::MAX;
             w.grid.query_buildings(cx, cy, r, |p| {
-                if p >= best || pole_net[p] == 0 {
+                // une racine en croissance n'a pas encore de terreau
+                if p >= best || pole_net[p] == 0 || !w.buildings[p].complete() {
                     return;
                 }
                 let pb = &w.buildings[p];
@@ -403,7 +417,7 @@ pub fn rebuild_power(w: &mut World) {
                 pole_net[bi]
             } else if best != usize::MAX {
                 pole_net[best]
-            } else if let Some(p) = (souche && def.race == RACE_SOUCHE).then(|| crate::soil::pole_for(w, owner, bx, by, bw, bh, |p| pole_net[p] != 0)).flatten() {
+            } else if let Some(p) = (souche && def.race == RACE_SOUCHE).then(|| crate::soil::pole_for(w, owner, bx, by, bw, bh, |p| pole_net[p] != 0 && w.buildings[p].complete())).flatten() {
                 // organe sur l'herbe mangée : le réseau du poteau le plus proche
                 pole_net[p]
             } else {

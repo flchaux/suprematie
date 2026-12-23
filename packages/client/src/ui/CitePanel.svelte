@@ -1,10 +1,14 @@
 <script lang="ts">
   // Fiche de la Cité des Anciens (sélection) : vol (décollage, le sol tremble 3 s ; vol payé en énergie ;
   // atterrissage), énergie (réserve, débit, revenu du cœur), quatre curseurs qui partagent le débit entre bouclier,
-  // armes, production et recherche, réglages enregistrés, masse brûlée ou synthèse, pouvoirs (CitePowers.svelte),
-  // recherche (CiteResearch.svelte), croissance, dalles et leurs bâtiments (CiteSlots.svelte), lien, artefacts. Production en tête
+  // armes, production et recherche, réglages enregistrés, masse brûlée ou synthèse, pouvoirs (CitePowers.svelte), armes
+  // du centre et des tourelles des dalles (CiteGuns.svelte),
+  // recherche (CiteResearch.svelte), drones (CiteDrones.svelte), croissance, dalles et leurs bâtiments (CiteSlots.svelte), lien, artefacts. Production en tête
   // (CiteFactory.svelte) : la Cité fabrique ses unités elle-même.
   // Calculs : game/cite.ts.
+  // Onglets (23 décembre 2026, demandé : « le détail de la Cité est trop haut, il faut des onglets ») : Production
+  // (unités, croissance), Énergie (débit, curseurs, masse), Recherche (et artefacts), Combat (armes, pouvoirs, drones),
+  // Dalles (bâtiments des dalles, lien). L'onglet choisi est gardé d'une sélection à l'autre (CITE_TABS, game/cite.ts).
   import { ui, hasTechUI } from "../game/state.svelte.ts";
   import { client } from "../game/client.ts";
   import { ARTEFACT_WORDS, CITE_ACT } from "@supreme/shared";
@@ -15,7 +19,9 @@
   import CiteSlots from "./CiteSlots.svelte";
   import CiteFactory from "./CiteFactory.svelte";
   import CiteResearch from "./CiteResearch.svelte";
-  import { POSTES, POSTE_TIPS, PRESETS, MODE_BURN, MODE_SYNTH, divePhase, moveCursor, presetOf, pct, served, stageMod, type CiteInfo } from "../game/cite.ts";
+  import CiteGuns from "./CiteGuns.svelte";
+  import CiteDrones from "./CiteDrones.svelte";
+  import { CITE_TABS, POSTES, POSTE_TIPS, PRESETS, MODE_BURN, MODE_SYNTH, divePhase, moveCursor, presetOf, pct, served, stageMod, type CiteInfo } from "../game/cite.ts";
 
   /** `mi` : fiche des évolutions de la Cité (chantier en cours, compte) ; `refs` : la Cité sélectionnée */
   let { ct, mine, mi = null, refs = [] }: { ct: CiteInfo; mine: boolean; mi?: ModInfo | null; refs?: number[] } = $props();
@@ -35,6 +41,17 @@
   const seenArts = $derived(ui.artefacts.filter((v, i) => i % ARTEFACT_WORDS === 2 && v === 1).length);
   /** la dalle suivante peut se lancer (payée au fil du chantier : pas besoin d'avoir tout le prix) */
   const growReady = $derived(!!nextMod && !nextLock && ct.phase === 0 && (mi?.job ?? 0) === 0);
+  let tab = $state(lastTab);
+  $effect(() => {
+    lastTab = tab;
+  });
+  /** postes de la Cité qui ne reçoivent pas l'énergie demandée (marque sur l'onglet Énergie) */
+  const short = $derived(POSTES.some((_, k) => !served(ct, k)));
+</script>
+
+<script lang="ts" module>
+  import type { CiteTab } from "../game/cite.ts";
+  let lastTab: CiteTab = "prod";
 </script>
 
 {#if ct.phase === 1 || ct.phase === 3}
@@ -46,7 +63,15 @@
   <div class="status {ct.energie >= ct.flyE ? 'good' : 'warn'}"><span class="led"></span>{ct.energie >= ct.flyE ? `En vol : ${ct.flyE} énergie par seconde, aire de pose repliée` : "Réserve d'énergie vide : la Cité va se poser à la place libre la plus proche"}</div>
 {/if}
 {#if mine}
+  <div class="tabs" role="tablist">
+    {#each CITE_TABS as t (t.id)}
+      <button role="tab" class="tab" class:on={tab === t.id} aria-selected={tab === t.id} title={t.tip} onclick={() => (tab = t.id)}>
+        <Icon name={t.icon} size={13} />{t.name}{#if t.id === "energie" && short}<i class="dot warn" title="Un poste ne reçoit pas toute l'énergie qu'il demande"></i>{:else if t.id === "prod" && growReady}<i class="dot" title="La Cité peut croître"></i>{:else if t.id === "recherche" && ct.labs > 0 && !ui.research}<i class="dot warn" title="Aucune recherche en cours"></i>{/if}
+      </button>
+    {/each}
+  </div>
   <div class="cite">
+  {#if tab === "prod"}
     <CiteFactory have={mi?.reach ?? ui.stock} />
     <!-- croissance : bloc mis en avant (21 décembre 2026, demandé : « le bouton pour faire croître la Cité doit être
          bien plus en évidence ») -->
@@ -76,10 +101,12 @@
         <span class="good small">La Cité a toutes ses dalles</span>
       {/if}
     </div>
+  {:else if tab === "energie"}
     <div class="row small">
       <span class="kicker">Énergie</span>
       <span class="num">{ct.energie}<span class="dim"> / {ct.capEnergie}</span></span>
       <span class="dim" title="Le cœur produit ce revenu. La Cité dépense au plus son débit chaque seconde.">· cœur <span class="num">+{ct.core}/s</span> · débit <span class="num">{ct.debit}/s</span></span>
+      <span class="dim" title="Chaque seconde, avant tout le reste : 1 énergie pour 500 de prix de chaque unité en vie, 0,5 par dalle. La bulle levée coûte en plus 1 énergie par seconde pour 1 000 points (poste Bouclier).">· entretien <span class="num">−{((ct.upkeep ?? 0) / 1000).toFixed(1)}/s</span>{#if ct.bubbleUpkeep}<span class="num"> + bulle {ct.bubbleUpkeep}/s</span>{/if}</span>
     </div>
     <div class="presets">
       {#each PRESETS as p, i (p.name)}
@@ -100,14 +127,22 @@
         Brûler la masse
       </label>
       {#if synth}
-        <label title="10 énergie font 1 masse, jusqu'à 5 masse par seconde.">
+        <label title="20 énergie font 1 masse, jusqu'à 2 masse par seconde.">
           <input type="checkbox" checked={(ct.mode & MODE_SYNTH) !== 0} onchange={(e) => setMode(((e.currentTarget as HTMLInputElement).checked ? MODE_SYNTH : 0) | (ct.mode & MODE_BURN))} />
           Synthèse de masse
         </label>
       {/if}
     </div>
+  {:else if tab === "recherche"}
     <CiteResearch {ct} />
+    <div class="row small dim">
+      <span title="Grands vestiges posés sur la carte. Une navette de recherche les étudie : clic droit sur l'artefact. Chacun donne de l'avance à la recherche et 3 % de production au cœur.">Artefacts étudiés <span class="num">{ct.relics}</span> sur {allArts}{#if seenArts}, <span class="num">{seenArts}</span> repérés à étudier{/if}</span>
+    </div>
+  {:else if tab === "combat"}
+    <CiteGuns {ct} />
     <CitePowers {ct} />
+    <CiteDrones {ct} />
+  {:else}
     <div class="grow">
       <div class="row small">
         <span class="kicker">Dalles</span>
@@ -117,12 +152,45 @@
     </div>
     <div class="row small dim">
       <span title="Autour de la Cité, vos unités rechargent leur bouclier et se réparent.">Lien <span class="num">{ct.lien}</span> cases</span>
-      · <span title="Grands vestiges posés sur la carte. Une navette de recherche les étudie : clic droit sur l'artefact. Chacun donne de l'avance à la recherche et 5 % de production au cœur.">artefacts étudiés <span class="num">{ct.relics}</span> sur {allArts}{#if seenArts}, <span class="num">{seenArts}</span> repérés à étudier{/if}</span>
     </div>
+  {/if}
   </div>
 {/if}
 
 <style>
+  .tabs {
+    display: flex;
+    gap: 2px;
+    margin-top: 6px;
+    border-bottom: 1px solid rgba(127, 216, 255, 0.25);
+  }
+  .tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: 1;
+    justify-content: center;
+    padding: 4px 6px;
+    font-size: 11.5px;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+    white-space: nowrap;
+  }
+  .tab.on {
+    color: var(--accent);
+  }
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #7fd8ff;
+    box-shadow: 0 0 5px rgba(127, 216, 255, 0.9);
+  }
+  .dot.warn {
+    background: var(--warn, #e0a040);
+    box-shadow: 0 0 5px rgba(224, 160, 64, 0.9);
+  }
   .cite {
     display: flex;
     flex-direction: column;

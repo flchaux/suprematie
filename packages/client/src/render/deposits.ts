@@ -4,6 +4,11 @@
 //
 // Les roches hautes restent dans l'emprise de 2 × 2 cases et disparaissent sous un bâtiment (extracteur,
 // centrale géothermique) ; les éclats du pourtour sont assez plats pour passer sous un tapis ou un mur.
+//
+// Gisement de minerai épuisé (pour le joueur, voir `emptySpots`) : filon vidé. Les grosses roches (ou les
+// cristaux) laissent place à quelques gravats bas, gris cendre, à peine teintés du minerai (cristal : moignons
+// ternes, sans éclat) ; les éclats du pourtour grisent et la tache au sol pâlit (depositMask). Plus rien ne
+// ressort en vue dézoomée ; la minicarte n'a plus son point (mapImage.ts).
 import * as THREE from "three/webgpu";
 import { attribute, vec3 } from "three/tsl";
 import { fogFactor } from "./fog.ts";
@@ -27,6 +32,35 @@ const ROCK_COLORS: Record<number, [number, number, number]> = {
 const STAIN_COLORS: Record<number, number> = { 1: 0x8a9bb0, 2: 0xc07a48, 3: 0xddd5b8, 4: 0x2e2733, 5: 0x7fc4cf, [GEYSER]: 0xbdb198 };
 const GREY = new THREE.Color(0x7c7a72);
 const DUST = new THREE.Color(0x6b5a45);
+/** Gris cendre d'un gisement épuisé (roches, gravats, tache au sol). */
+const ASH = new THREE.Color(0x6a6660);
+/** Gris bleuté des moignons d'un gisement de cristal épuisé. */
+const DULL_CRYSTAL = new THREE.Color(0x6f7c82);
+/** Sortes de gisement qui s'épuisent (fer, cuivre, silicium, cristal : `gisements::is_ore` dans la simulation). */
+const ORE_KINDS = [1, 2, 3, CRYSTAL];
+/** Couleur d'un gisement épuisé : presque grise, un peu de la teinte du minerai, plus sombre. */
+function ashen(c: THREE.Color, keep = 0.25, dim = 0.78): THREE.Color {
+  return c.clone().lerp(ASH, 1 - keep).multiplyScalar(dim);
+}
+/** Poids de la tache au sol d'un gisement épuisé (part de celui d'un gisement plein). */
+const EMPTY_STAIN = 0.4;
+
+/**
+ * Gisements épuisés pour le joueur, d'après la requête `ores` du Worker (restant, contenu par gisement ; -1 pour un
+ * gisement qui ne s'épuise pas ainsi) : 1 si le gisement est vide et que sa case a déjà été explorée, 0 sinon.
+ * Forage profond qui agrandit les gisements rend un gisement vide de nouveau plein : il redevient 0.
+ */
+export function emptySpots(spots: readonly { x: number; y: number }[], ores: readonly number[] | null, explored: (x: number, y: number) => boolean): Uint8Array {
+  const out = new Uint8Array(spots.length);
+  if (!ores) return out;
+  for (let i = 0; i < spots.length; i++) {
+    const left = ores[2 * i];
+    const total = ores[2 * i + 1];
+    if (left === undefined || total === undefined || total <= 0 || left > 0) continue;
+    if (explored(spots[i].x + 1, spots[i].y + 1)) out[i] = 1;
+  }
+  return out;
+}
 
 /** Générateur aléatoire à graine : un gisement a toujours la même forme. */
 function rng(seed: number): () => number {
@@ -106,17 +140,27 @@ function crystalGeometry(): THREE.BufferGeometry {
   return g;
 }
 
-/** Une pièce d'un gisement : sa géométrie, sa pose, sa couleur ; `tall` : cachée sous un bâtiment. */
+/**
+ * Une pièce d'un gisement : sa géométrie, sa pose, sa couleur ; `tall` : cachée sous un bâtiment ; `show` : gisement
+ * plein (`LIVE`), épuisé (`DEAD`) ou les deux ; `cd` : sa couleur quand le gisement est épuisé (pièce des deux états).
+ */
 interface Piece {
   geo: number;
   m: THREE.Matrix4;
   c: THREE.Color;
   tall: boolean;
+  show: number;
+  cd?: THREE.Color;
 }
+const LIVE = 1;
+const DEAD = 2;
 const G_BIG = 0;
 const G_SMALL = 1;
 const G_PEBBLE = 2;
 const G_CRYSTAL = 3;
+/** moignon de cristal d'un gisement épuisé : forme du cristal, matière de la roche (terne, sans éclat) */
+const G_STUMP = 4;
+const N_GEOS = 5;
 
 /** Les pièces du gisement `s`, tirées au hasard d'après sa position (toujours les mêmes). */
 function spotPieces(map: MapData, s: MapData["spots"][number]): Piece[] {
@@ -143,7 +187,7 @@ function spotPieces(map: MapData, s: MapData["spots"][number]): Piece[] {
     const z = cz + dz;
     const sy = rad * flat;
     q.setFromEuler(e.set((r() - 0.5) * 0.5, r() * Math.PI * 2, (r() - 0.5) * 0.5));
-    out.push({ geo, m: new THREE.Matrix4().compose(new THREE.Vector3(x, groundHeight(map, x, z) + sy * 0.3, z), q, new THREE.Vector3(rad * (0.85 + r() * 0.35), sy, rad * (0.85 + r() * 0.35))), c, tall });
+    out.push({ geo, m: new THREE.Matrix4().compose(new THREE.Vector3(x, groundHeight(map, x, z) + sy * 0.3, z), q, new THREE.Vector3(rad * (0.85 + r() * 0.35), sy, rad * (0.85 + r() * 0.35))), c, tall, show: LIVE });
   };
   const turn = r() * Math.PI * 2;
   if (s.kind === CRYSTAL) {
@@ -153,7 +197,7 @@ function spotPieces(map: MapData, s: MapData["spots"][number]): Piece[] {
       const z = cz + Math.sin(ang) * dist;
       // penché dans la direction (cos, sin) : rotation autour de l'axe horizontal perpendiculaire
       q.setFromAxisAngle(new THREE.Vector3(Math.sin(ang), 0, -Math.cos(ang)), lean).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * Math.PI));
-      out.push({ geo: G_CRYSTAL, m: new THREE.Matrix4().compose(new THREE.Vector3(x, groundHeight(map, x, z) - 0.04, z), q, new THREE.Vector3(rad * 2, h, rad * 2)), c: shade(0.5), tall: true });
+      out.push({ geo: G_CRYSTAL, m: new THREE.Matrix4().compose(new THREE.Vector3(x, groundHeight(map, x, z) - 0.04, z), q, new THREE.Vector3(rad * 2, h, rad * 2)), c: shade(0.5), tall: true, show: LIVE });
     };
     crystal(r() * 0.12, turn, (1.25 + r() * 0.3) * (rich > 1 ? 1.12 : 1), 0.2, r() * 0.12);
     const mid = Math.round(4 * rich);
@@ -194,24 +238,90 @@ function spotPieces(map: MapData, s: MapData["spots"][number]): Piece[] {
     if (map.heights[Math.min(map.h - 1, Math.max(0, Math.floor(z))) * map.w + Math.min(map.w - 1, Math.max(0, Math.floor(x)))] < map.waterLevel) continue;
     rock(G_PEBBLE, Math.cos(a) * d, Math.sin(a) * d, 0.06 + r() * 0.1, 0.4 + r() * 0.25, false, shade(0.4, 0.9).lerp(DUST, 0.15 + r() * 0.3));
   }
+  if (ORE_KINDS.includes(s.kind)) {
+    // éclats du pourtour : les mêmes, grisés quand le gisement est épuisé
+    for (const p of out) if (p.geo === G_PEBBLE) {
+      p.show = LIVE | DEAD;
+      p.cd = ashen(p.c, 0.3, 0.85);
+    }
+    out.push(...emptyPieces(map, s));
+  }
+  return out;
+}
+
+/**
+ * Pièces du gisement de minerai `s` épuisé (filon vidé), tirées d'un générateur à part : les pièces du gisement plein
+ * restent les mêmes. Minerai : quelques gravats bas et aplatis au centre, gris cendre teinté du minerai. Cristal :
+ * moignons brisés, gris bleuté, sans éclat. Toutes dans l'emprise : cachées sous un bâtiment, comme les roches hautes.
+ */
+function emptyPieces(map: MapData, s: MapData["spots"][number]): Piece[] {
+  const r = rng(spotSeed(s) ^ 0x9e3779b9);
+  const out: Piece[] = [];
+  const cx = s.x + 1;
+  const cz = s.y + 1;
+  const pal = ROCK_COLORS[s.kind] ?? ROCK_COLORS[1];
+  const q = new THREE.Quaternion();
+  const e = new THREE.Euler();
+  const turn = r() * Math.PI * 2;
+  if (s.kind === CRYSTAL) {
+    const n = 5;
+    for (let i = 0; i < n; i++) {
+      const a = turn + (i / n) * Math.PI * 2 + (r() - 0.5) * 0.6;
+      const d = i === 0 ? r() * 0.1 : 0.25 + r() * 0.35;
+      const x = cx + Math.cos(a) * d;
+      const z = cz + Math.sin(a) * d;
+      const h = i === 0 ? 0.3 + r() * 0.1 : 0.12 + r() * 0.14;
+      const rad = i === 0 ? 0.19 : 0.1 + r() * 0.05;
+      q.setFromAxisAngle(new THREE.Vector3(Math.sin(a), 0, -Math.cos(a)), r() * 0.35).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * Math.PI));
+      const c = DULL_CRYSTAL.clone().lerp(new THREE.Color(pal[0]), 0.12).multiplyScalar(0.8 + r() * 0.25);
+      // pointe coupée : le moignon est aplati (la pointe à six pans devient un sommet émoussé)
+      out.push({ geo: G_STUMP, m: new THREE.Matrix4().compose(new THREE.Vector3(x, groundHeight(map, x, z) - 0.03, z), q, new THREE.Vector3(rad * 2, h, rad * 2)), c, tall: true, show: DEAD });
+    }
+    return out;
+  }
+  const n = 4 + Math.floor(r() * 3);
+  for (let i = 0; i < n; i++) {
+    const a = turn + (i / n) * Math.PI * 2 + (r() - 0.5) * 0.8;
+    const d = 0.1 + r() * 0.5;
+    const x = cx + Math.cos(a) * d;
+    const z = cz + Math.sin(a) * d;
+    const rad = 0.13 + r() * 0.1;
+    const sy = rad * (0.32 + r() * 0.18);
+    q.setFromEuler(e.set((r() - 0.5) * 0.4, r() * Math.PI * 2, (r() - 0.5) * 0.4));
+    const c = ashen(new THREE.Color(pal[r() < 0.7 ? 0 : 2]), 0.25, 0.7 + r() * 0.2);
+    out.push({ geo: G_SMALL, m: new THREE.Matrix4().compose(new THREE.Vector3(x, groundHeight(map, x, z) + sy * 0.15, z), q, new THREE.Vector3(rad * (0.9 + r() * 0.4), sy, rad * (0.9 + r() * 0.4))), c, tall: true, show: DEAD });
+  }
   return out;
 }
 
 /** Côté d'un morceau de carte (cases) : seuls les gisements des morceaux vus sont dessinés. */
 const CHUNK = 128;
 
+/** Pièce posée dans un maillage : rang de son instance, et ce qu'il faut pour la cacher, la montrer ou la griser. */
+interface Placed {
+  mesh: THREE.InstancedMesh;
+  i: number;
+  m: THREE.Matrix4;
+  c: THREE.Color;
+  cd?: THREE.Color;
+  tall: boolean;
+  show: number;
+}
+
 export class Deposits {
   group = new THREE.Group();
   private geos: THREE.BufferGeometry[];
   private mats: THREE.Material[];
-  /** par gisement : ses pièces hautes (maillage, rang, pose), cachées quand un bâtiment le recouvre */
-  private tall: { mesh: THREE.InstancedMesh; i: number; m: THREE.Matrix4 }[][] = [];
+  /** par gisement : ses pièces qui changent (hautes, ou propres à l'un des deux états, ou grisées une fois vide) */
+  private parts: Placed[][] = [];
+  /** par gisement : recouvert par un bâtiment, épuisé */
   private hidden: boolean[] = [];
+  private empty: boolean[] = [];
   /** gisement d'après sa case d'origine (z × largeur + x) */
   readonly index = new Map<number, number>();
 
   constructor(private map: MapData) {
-    this.geos = [rockGeometry(1, 11, 0.2), rockGeometry(0, 23, 0.24), rockGeometry(0, 37, 0.3), crystalGeometry()];
+    this.geos = [rockGeometry(1, 11, 0.2), rockGeometry(0, 23, 0.24), rockGeometry(0, 37, 0.3), crystalGeometry(), crystalGeometry()];
     // roche : couleur de l'instance × clarté des facettes × grain de la texture de roche, assombrie par le brouillard
     const fog = fogFactor();
     const shade = attribute("color", "vec3").mul(fog.mul(0.88).add(0.12));
@@ -227,29 +337,35 @@ export class Deposits {
     const bins = new Map<number, { spot: number; p: Piece }[]>();
     map.spots.forEach((s, si) => {
       this.index.set(s.y * map.w + s.x, si);
-      this.tall.push([]);
+      this.parts.push([]);
       this.hidden.push(false);
+      this.empty.push(false);
       const chunk = Math.floor(s.y / CHUNK) * cols + Math.floor(s.x / CHUNK);
       for (const p of spotPieces(map, s)) {
-        const key = chunk * 4 + p.geo;
+        const key = chunk * N_GEOS + p.geo;
         let list = bins.get(key);
         if (!list) bins.set(key, (list = []));
         list.push({ spot: si, p });
       }
     });
     for (const [key, list] of bins) {
-      const geo = key % 4;
+      const geo = key % N_GEOS;
       const mesh = new THREE.InstancedMesh(this.geos[geo], geo === G_CRYSTAL ? crystalMat : rockMat, list.length);
       list.forEach(({ spot, p }, i) => {
         mesh.setMatrixAt(i, p.m);
         mesh.setColorAt(i, p.c);
-        if (p.tall) this.tall[spot].push({ mesh, i, m: p.m });
+        if (p.tall || p.show !== LIVE) this.parts[spot].push({ mesh, i, m: p.m, c: p.c, cd: p.cd, tall: p.tall, show: p.show });
+      });
+      // sphère englobante de toutes les pièces, filon vidé compris (pas de l'origine où l'on range une pièce cachée)
+      mesh.computeBoundingSphere();
+      // pièces du gisement épuisé : cachées tant qu'il est plein
+      list.forEach(({ p }, i) => {
+        if (!(p.show & LIVE)) mesh.setMatrixAt(i, ZERO);
       });
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       mesh.castShadow = geo !== G_PEBBLE;
       mesh.receiveShadow = true;
-      mesh.computeBoundingSphere();
       this.group.add(mesh);
     }
   }
@@ -259,20 +375,44 @@ export class Deposits {
    * celles des autres. Ne touche qu'aux gisements dont l'état change.
    */
   setCovered(covered: Set<number>): void {
-    const zero = ZERO;
     const apply = (si: number, hide: boolean) => {
       if (this.hidden[si] === hide) return;
       this.hidden[si] = hide;
-      for (const t of this.tall[si]) {
-        t.mesh.setMatrixAt(t.i, hide ? zero : t.m);
-        t.mesh.instanceMatrix.needsUpdate = true;
-      }
+      this.refresh(si);
     };
     for (const si of this.wasCovered) if (!covered.has(si)) apply(si, false);
     for (const si of covered) apply(si, true);
     this.wasCovered = new Set(covered);
   }
   private wasCovered = new Set<number>();
+
+  /**
+   * Gisements épuisés (1 par gisement de `map.spots`, voir `emptySpots`) : filon vidé à la place des roches, éclats
+   * grisés ; un gisement qui se remplit (Forage profond) reprend son aspect. Ne touche qu'aux gisements qui changent.
+   */
+  setEmpty(empty: ArrayLike<number>): void {
+    for (let si = 0; si < this.empty.length; si++) {
+      const e = (empty[si] ?? 0) !== 0;
+      if (this.empty[si] === e) continue;
+      this.empty[si] = e;
+      this.refresh(si);
+    }
+  }
+
+  /** Remet les pièces du gisement `si` selon son état (recouvert, épuisé). */
+  private refresh(si: number): void {
+    const hide = this.hidden[si];
+    const state = this.empty[si] ? DEAD : LIVE;
+    for (const t of this.parts[si]) {
+      const on = !(hide && t.tall) && (t.show & state) !== 0;
+      t.mesh.setMatrixAt(t.i, on ? t.m : ZERO);
+      t.mesh.instanceMatrix.needsUpdate = true;
+      if (t.cd) {
+        t.mesh.setColorAt(t.i, state === DEAD ? t.cd : t.c);
+        if (t.mesh.instanceColor) t.mesh.instanceColor.needsUpdate = true;
+      }
+    }
+  }
 
   dispose(): void {
     for (const g of this.geos) g.dispose();
@@ -286,11 +426,28 @@ const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
  * tache (sRGB, selon la sorte et la pureté du gisement), a = poids (1 au cœur, 0 hors de la tache).
  * Chaque tache a sa forme (ovale et lobes tirés au hasard) ; le sol en déforme encore le bord avec un bruit.
  */
-export function depositMask(map: MapData): THREE.DataTexture {
+export function depositMask(map: MapData, empty?: ArrayLike<number> | null): THREE.DataTexture {
+  const data = new Uint8Array(map.w * map.h * 4);
+  fillDepositMask(map, data, empty);
+  const tex = new THREE.DataTexture(data, map.w, map.h, THREE.RGBAFormat, THREE.UnsignedByteType);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Écrit la carte des taches dans `data` (w × h × 4, effacée d'abord). Gisement épuisé (`empty`, 1 par gisement) :
+ * tache gris cendre et pâlie (`EMPTY_STAIN` de son poids), qui ne se voit plus de loin.
+ */
+export function fillDepositMask(map: MapData, data: Uint8Array, empty?: ArrayLike<number> | null): void {
   const { w, h } = map;
-  const data = new Uint8Array(w * h * 4);
+  data.fill(0);
   const best = new Float32Array(w * h).fill(1e9);
-  for (const s of map.spots) {
+  for (let si = 0; si < map.spots.length; si++) {
+    const s = map.spots[si];
+    const dead = !!empty?.[si];
     const r = rng(spotSeed(s) ^ 0x5bd1e995);
     const cx = s.x + 1;
     const cz = s.y + 1;
@@ -300,7 +457,9 @@ export function depositMask(map: MapData): THREE.DataTexture {
     const oval = 0.14 + r() * 0.16;
     const lobes = 0.06 + r() * 0.1;
     // la couleur de travail est linéaire ; la texture est en sRGB (plus fine dans les tons sombres)
-    const c = purityTint(new THREE.Color(STAIN_COLORS[s.kind] ?? 0x888888), s.purity).convertLinearToSRGB();
+    const live = purityTint(new THREE.Color(STAIN_COLORS[s.kind] ?? 0x888888), s.purity);
+    const c = (dead ? ashen(live, 0.2, 0.9) : live).convertLinearToSRGB();
+    const peak = dead ? EMPTY_STAIN : 1;
     const rgb = [c.r, c.g, c.b].map((v) => Math.round(Math.min(1, Math.max(0, v)) * 255));
     const reach = 6;
     for (let z = Math.max(0, cz - reach); z < Math.min(h, cz + reach); z++) {
@@ -322,14 +481,8 @@ export function depositMask(map: MapData): THREE.DataTexture {
           data[k * 4 + 2] = rgb[2];
         }
         const t = Math.min(1, Math.max(0, (dist - 0.3) / (edge - 0.3)));
-        data[k * 4 + 3] = Math.max(data[k * 4 + 3], Math.round((1 - t) * 255));
+        data[k * 4 + 3] = Math.max(data[k * 4 + 3], Math.round((1 - t) * 255 * peak));
       }
     }
   }
-  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.UnsignedByteType);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.magFilter = THREE.LinearFilter;
-  tex.minFilter = THREE.LinearFilter;
-  tex.needsUpdate = true;
-  return tex;
 }

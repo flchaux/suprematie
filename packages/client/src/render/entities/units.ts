@@ -17,13 +17,14 @@ import { BITE_TIME, biteMatrix, bitePhase, breathScale, pulseScale } from "../cr
 import { meleeGateOf, meleeStruck } from "../meleeStrike.ts";
 import { boardPose, doorAt, doorLive, EGG_GAP, emergePose, EXIT_GAP, exitTime, pathLength, type ExitPose } from "../sorties.ts";
 import { setTeamColor } from "../materials.ts";
+import { drawHullShield, hasHullShield } from "./hullShield.ts";
 import { barrelAngle, barrelSpin, spinWeaponOf } from "../barillet.ts";
 import { groundHeight, HSCALE } from "../terrain.ts";
 import type { Entities } from "../entities.ts";
 import { scanShots, unitGunAim, vehicleBody, vehiclePivot } from "./vehicles.ts";
 import { approach, hoverBob } from "../vehicleAnim.ts";
 import { SLAB_TOP } from "../../game/subSelect.ts";
-import { drawSlab, SLAB_OUT } from "./slabs.ts";
+import { citeBubbleOf, drawSlab, SLAB_OUT } from "./slabs.ts";
 import { drawCiteSite } from "./citeSites.ts";
 import { extPlace, type ExtPlace } from "../../../../../assets/models/legataires.ts";
 import { CITE_SINK, citeLift, citeTremor, liftStep, sinkStep } from "../citeAnim.ts";
@@ -71,6 +72,8 @@ function slabPlace(index: number): ExtPlace {
   return SLAB_PLACES[index];
 }
 const citeKey = (key: string | undefined): boolean => key === "cite" || key === "cite_vol";
+/** bulle de la Cité en cours de dessin (citeBubbleOf ; objet réutilisé) */
+const CITE_BUB = { charge: 0, level: 0 };
 /** Altitude de vol de la Cité (cases), lue une fois dans les données. */
 let citeAltOf: readonly { key: string; altitude: number }[] | null = null;
 let citeAltV = 0;
@@ -172,16 +175,18 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       if (strategic) continue;
     }
     // Anciens : cœur de la Cité posée, et collecteurs qui lui transfèrent ce qu'ils tirent (trait et paquets,
-    // render/transfer.ts ; même hors de la vue : le trait peut la traverser)
+    // render/transfer.ts ; même hors de la vue : le trait peut la traverser). Un collecteur transfère tant que son
+    // débit réel (mot 6 : collecte::flow) n'est pas nul : il l'est quand rien n'arrive plus au compte (compte plein),
+    // même si le drapeau « au travail » revient un tick de temps en temps (place rouverte par une dépense).
     const collector = def.key === "l_collector";
+    const flow = collector ? (buf[o + 6] >>> 16) & 0xffff : 0;
     if (def.key === "cite") e.transfers.cite(owner, x, y + CITE_CORE_H, z);
-    else if (collector && flags & UF.WORKING && buf[o + 8] >>> 24 === ORDER_HARVEST) {
+    else if (flow > 0 && buf[o + 8] >>> 24 === ORDER_HARVEST) {
       const aux = buf[o + 8];
       const si = e.spotAt.get(((aux >> 12) & 0xfff) * e.map.w + (aux & 0xfff));
       const raw = si === undefined ? 1 : e.map.spots[si].kind;
       const land = e.anim.get(id)?.land ?? 1;
-      // (débit réel du collecteur, mot 6 : collecte::flow)
-      e.transfers.add(id, owner, x, y - smooth(land) * (def.altitude / TILE) + COLLECTOR_LENS_H, z, (buf[o + 6] >>> 16) & 0xffff, raw > 3);
+      e.transfers.add(id, owner, x, y - smooth(land) * (def.altitude / TILE) + COLLECTOR_LENS_H, z, flow, raw > 3);
     }
     if (!inView) continue;
     const km = e.unitMeshes[kind];
@@ -195,7 +200,8 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     // chariot de convoi : ce que montre sa benne tient la place de l'angle de tourelle (il n'en a pas) ; collecteur des
     // Anciens : son débit
     const cart = kind === e.cartKind;
-    const turret = cart || collector ? 0 : ((buf[o + 6] >>> 16) & 0xffff) * ANG;
+    const hull = hasHullShield(def.key);
+    const turret = cart || collector || hull ? 0 : ((buf[o + 6] >>> 16) & 0xffff) * ANG;
     let bob = 0;
     // marche : la phase avance avec la distance parcourue, l'amplitude suit la vitesse
     let st = e.anim.get(id);
@@ -552,6 +558,7 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     tmpM.compose(tmpV.set(px, py, pz), tmpQ, tmpS.set(sc, sc, sc));
     km.body!.mesh.setMatrixAt(km.n, tmpM);
     setTeamColor(km.body!, km.n, emerge < 1 ? tmpC.copy(col).lerp(GHOST_TINT, 1 - emerge) : col);
+    if (hull) drawHullShield(e, kind, km, st, buf[o + 6], flags, tmpM, col, simT);
     if (cart && buf[o + 6] >>> 16 !== 0) cartLoad(e, tmpM, buf[o + 6] >>> 16, sc);
     // haut du corps : il tourne vers sa cible à vitesse limitée (au plus 6 radians par seconde)
     const aim = flags & UF.IDLE && !(flags & UF.FIRING) && turret === 0 ? 0 : facing - turret;
@@ -646,6 +653,9 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         limbMatrix(tmpM2, role, arm.x * og, arm.y * og, arm.z * og, rig!.torso.x * sc, rig!.torso.y * sc, rig!.torso.z * sc, st.torso, BIPED_POSE);
         // barillet de sulfateuse : porté par son bras, il tourne sur son axe
         if (p.barrel) tmpM2.multiply(tmpM3.makeTranslation((p.origin.x - arm.x) * og, (p.origin.y - arm.y) * og, (p.origin.z - arm.z) * og)).multiply(tmpM3.makeRotationZ(st.spinA ?? 0));
+      } else if (p.slab >= 0) {
+        // tête d'une tourelle de dalle de la Cité : elle vise la cible de sa tourelle (render/slabTurn.ts)
+        tmpM2.multiply(tmpM3.makeRotationY(e.slabTurns.get(owner, p.slab)));
       } else if (!p.fixed) tmpM2.multiply(tmpM3.makeRotationY(p.spin ? (simT * 1000) / (p.cond ? 400 : 80) : st.torso));
       // haut du corps d'un bipède : il penche, tourne, recule au tir et respire autour de la taille
       if (role > 0) tmpM2.premultiply(UPPER);
@@ -697,7 +707,10 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         e.ranks.setMatrixAt(nr++, tmpM);
       }
     }
-    if ((selected.has(id) || frac < 0.999) && bars < 5900) {
+    // Cité des Anciens : sa bulle (charge et niveau), montrée sous sa propre barre de vie (pas sur ses dalles)
+    const cite = citeKey(def.key);
+    const bubble = cite && citeBubbleOf(e, ctx, owner, CITE_BUB);
+    if ((selected.has(id) || frac < 0.999 || (cite && (!bubble || CITE_BUB.charge < 0.999))) && bars < 5895) {
       const wdt = Math.max(0.8, r * 1.6);
       tmpM.compose(tmpV.set(x, y + 1.2 + r * 0.6, z + r), tmpQ.identity(), tmpS.set(wdt, 1, 1));
       e.bars.setMatrixAt(bars, tmpM);
@@ -707,6 +720,26 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       e.bars.setMatrixAt(bars, tmpM);
       e.bars.setColorAt(bars, tmpC.setRGB(1 - frac, 0.25 + frac * 0.7, 0.2));
       bars++;
+      if (cite) {
+        // barre bleue juste sous la barre de vie (vide : bulle percée), un carré par niveau à sa gauche
+        const k = bubble ? CITE_BUB.charge : 0;
+        const yb = y + 1.03 + r * 0.6;
+        tmpM.compose(tmpV.set(x, yb, z + r), tmpQ.identity(), tmpS.set(wdt, 1, 0.8));
+        e.bars.setMatrixAt(bars, tmpM);
+        e.bars.setColorAt(bars, tmpC.setRGB(0.05, 0.09, 0.16));
+        bars++;
+        tmpM.compose(tmpV.set(x - (wdt * (1 - k)) / 2, yb + 0.02, z + r), tmpQ.identity(), tmpS.set(wdt * k, 1, 0.6));
+        e.bars.setMatrixAt(bars, tmpM);
+        e.bars.setColorAt(bars, tmpC.setRGB(0.35, 0.78, 1));
+        bars++;
+        const lv = bubble ? CITE_BUB.level : 0;
+        for (let n = 0; n < lv; n++) {
+          tmpM.compose(tmpV.set(x - wdt / 2 - 0.14 - n * 0.16, yb + 0.02, z + r), tmpQ.identity(), tmpS.set(0.11, 1, 0.9));
+          e.bars.setMatrixAt(bars, tmpM);
+          e.bars.setColorAt(bars, tmpC.setRGB(0.55, 0.88, 1));
+          bars++;
+        }
+      }
     }
     // chrysalide de notre équipe : barre de maturation sous la barre de vie (vert acide ; grise quand elle dort ou
     // attend de la sève)

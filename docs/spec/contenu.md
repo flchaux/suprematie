@@ -81,6 +81,86 @@ Comme dans Supreme Commander, un rôle a une version par palier : la variante d'
 
 En gras : les sept variantes ajoutées pour compléter les échelles. Recherches : le char lourd vient avec Assaut lourd (ex-Robots de choc), la flak mobile avec Défense antiaérienne lourde (palier 4, après Assaut), l'avion espion et la canonnière lourde avec Aviation stratégique (ex-Bombardier stratégique), le bombardier torpilleur avec Aviation lourde, le croiseur antiaérien avec Escorte navale (ex-Destroyer), le sous-marin chasseur avec Marine lourde. Le train blindé vient avec Trains blindés (palier 3, après Électronique et Artillerie mobile) ; ses voitures ne sortent d'aucune usine : une gare les achète (voir « Trains blindés » dans [logistique.md](logistique.md)).
 
+#### Puissance des paliers
+
+Règle du 23 décembre 2026 (demande : « les unités des industriels doivent prendre plus de puissance au fil des tiers », précisée ensuite : « je parlais des paliers plutôt […] la montée en palier doit être game changer en terme de puissance ») : une unité de combat des Industriels a 10 % de points de vie et de dégâts de plus par palier de la recherche qui la débloque, au-dessus du premier. Code : `tier_power_pct`, `tier_scaled` et `tiered` (`sim/src/data.rs`), `combat::fire` ; test : `industrial_units_gain_power_with_their_tier` (`sim/src/paliers_tests.rs`).
+
+| Palier de recherche | Points de vie et dégâts | Puissance de combat (PV × DPS) |
+| --- | --- | --- |
+| 1 | 100 % (inchangé) | × 1 |
+| 2 | 110 % | × 1,21 |
+| 3 | 120 % | × 1,44 |
+| 4 | 130 % | × 1,69 |
+| 5 | 140 % | × 1,96 |
+| 6 (expérimentales) | 150 % | × 2,25 |
+
+- Le palier compté est celui de la recherche de l'unité (`TECHS[tech].tier`) : la tourelle mobile déployable et le transport lourd, notés palier 4 dans leur fiche, viennent d'une recherche du palier 3 et ont 120 %. Premier réglage du même jour, remplacé : 110 % aux paliers 3 et 4, 120 % au palier 5, 130 % au palier 6 (les « tiers » de Supreme Commander).
+- Concernées : les unités des Industriels qui ont une arme et un prix. Non concernées : les unités sans arme (ingénieurs, sonde, brouilleur, bouclier mobile, éclaireur, avion espion, transport), le robot de commandement, la faune, les autres races, les tourelles et tous les bâtiments. Aucune unité des Industriels n'est un bâtiment mobile au sens d'un bâtiment posé : la tourelle mobile déployable est une unité, elle est concernée. Le bouclier de la forteresse marchante n'est pas des points de vie : inchangé.
+- Points de vie : les valeurs écrites dans `UNITS` sont celles d'avant la règle ; la table servie au jeu, aux clients (`data_json`) et aux bots les multiplie, arrondies à l'entier le plus proche (`tier_scaled` : (v × % + 50) / 100). Les points de vie cités ailleurs dans ce fichier sont ceux d'avant la règle.
+- Dégâts : chaque arme de l'unité, à chaque tir (rayons prolongés, salves, charges du commando compris) : dégâts par coup de l'arme arrondis à l'entier le plus proche, puis la vétérance et les autres multiplicateurs comme avant (`combat::fire`, d'après l'unité qui tire ; un bâtiment qui tire la même arme garde ses dégâts). La table des armes ne change pas : une arme partagée par deux unités de tiers différents (tourelle antiaérienne du transport lourd et de la canonnière lourde) frappe selon l'unité qui tire.
+- Ni le coût, ni la vitesse, ni la portée, ni la cadence ne changent.
+- Doubles : `power` (%) de chaque unité dans `data_json` ; `tierDmg` (`packages/shared/src/data.ts`) pour la fiche de l'unité (`unitStats.ts`, visualiseur) et la puissance estimée par les bots (`intel.ts`, `kindPowers`).
+
+Avant et après (dégâts par seconde de toutes les armes, cadence pleine pour une arme à lancée) :
+
+| Unité | Palier | Puissance | PV avant | PV après | DPS avant | DPS après |
+| --- | --- | --- | --- | --- | --- | --- |
+| Robot de ligne | 1 | +0 % | 200 | 200 | 14 | 14 |
+| Moto-glisseur | 1 | +0 % | 120 | 120 | 14 | 14 |
+| Char léger | 1 | +0 % | 550 | 550 | 30 | 30 |
+| Artillerie mobile | 2 | +10 % | 300 | 330 | 18 | 19 |
+| Défense antiaérienne mobile | 2 | +10 % | 350 | 385 | 44 | 48 |
+| Intercepteur | 2 | +10 % | 400 | 440 | 65 | 73 |
+| Planeur d'attaque | 2 | +10 % | 350 | 385 | 45 | 50 |
+| Robot mitrailleur | 2 | +10 % | 650 | 715 | 47 | 53 |
+| Marcheur d'assaut | 3 | +20 % | 900 | 1 080 | 70 | 85 |
+| Char glisseur | 3 | +20 % | 1 800 | 2 160 | 45 | 54 |
+| Lance-missiles mobile | 3 | +20 % | 400 | 480 | 26 | 31 |
+| Canonnière | 3 | +20 % | 1 600 | 1 920 | 91 | 109 |
+| Bombardier | 3 | +20 % | 1 000 | 1 200 | 84 | 101 |
+| Frégate | 3 | +20 % | 2 000 | 2 400 | 55 | 66 |
+| Sous-marin | 3 | +20 % | 1 500 | 1 800 | 55 | 66 |
+| Gardien | 3 | +20 % | 1 500 | 1 800 | 67 | 80 |
+| Lance-roquettes à saturation | 3 | +20 % | 450 | 540 | 60 | 72 |
+| Tourelle mobile déployable | 3 | +20 % | 2 200 | 2 640 | 96 | 115 |
+| Transport lourd | 3 | +20 % | 4 000 | 4 800 | 40 | 48 |
+| Droïde roulant | 3 | +20 % | 650 | 780 | 100 | 120 |
+| Disrupteur | 3 | +20 % | 450 | 540 | 90 | 108 |
+| Bombardier torpilleur | 3 | +20 % | 1 100 | 1 320 | 67 | 80 |
+| Locomotive blindée | 3 | +20 % | 6 000 | 7 200 | 60 | 73 |
+| Wagon antiaérien | 3 | +20 % | 2 200 | 2 640 | 170 | 205 |
+| Wagon canon | 3 | +20 % | 2 600 | 3 120 | 60 | 72 |
+| Char incendiaire | 3 | +20 % | 1 400 | 1 680 | 100 | 122 |
+| Canon à ions mobile | 4 | +30 % | 700 | 910 | 2 | 2 |
+| Lanceur de drones guidés | 4 | +30 % | 800 | 1 040 | 26 | 35 |
+| Marcheur de siège | 4 | +30 % | 6 000 | 7 800 | 104 | 135 |
+| Chasseur de supériorité | 4 | +30 % | 1 400 | 1 820 | 106 | 139 |
+| Destroyer | 4 | +30 % | 6 000 | 7 800 | 183 | 238 |
+| Commando furtif | 4 | +30 % | 380 | 494 | 56 | 72 |
+| Bombardier furtif | 4 | +30 % | 1 400 | 1 820 | 107 | 139 |
+| Avion de guerre électronique | 4 | +30 % | 900 | 1 170 | 1 | 1 |
+| Flak mobile | 4 | +30 % | 900 | 1 170 | 100 | 130 |
+| Croiseur antiaérien | 4 | +30 % | 4 500 | 5 850 | 210 | 275 |
+| Robot de choc | 5 | +40 % | 3 500 | 4 900 | 113 | 159 |
+| Artillerie lourde mobile | 5 | +40 % | 1 200 | 1 680 | 81 | 114 |
+| Bombardier stratégique | 5 | +40 % | 4 000 | 5 600 | 320 | 448 |
+| Croiseur lance-missiles | 5 | +40 % | 7 000 | 9 800 | 140 | 196 |
+| Porte-avions | 5 | +40 % | 9 000 | 12 600 | 88 | 123 |
+| Cuirassé à canons de rail | 5 | +40 % | 9 500 | 13 300 | 217 | 303 |
+| Char lourd | 5 | +40 % | 4 500 | 6 300 | 122 | 171 |
+| Canonnière lourde | 5 | +40 % | 5 000 | 7 000 | 273 | 383 |
+| Sous-marin chasseur | 5 | +40 % | 4 000 | 5 600 | 109 | 152 |
+| Araignée de siège | 6 | +50 % | 40 000 | 60 000 | 745 | 1 126 |
+| Colosse | 6 | +50 % | 50 000 | 75 000 | 1 035 | 1 557 |
+| Forteresse marchante | 6 | +50 % | 60 000 | 90 000 | 240 | 360 |
+| Vaisseau-mère | 6 | +50 % | 45 000 | 67 500 | 160 | 240 |
+| Croiseur hyperespace | 6 | +50 % | 35 000 | 52 500 | 473 | 710 |
+| Char Blatte | 6 | +50 % | 55 000 | 82 500 | 422 | 633 |
+| Gros Chinois | 6 | +50 % | 42 000 | 63 000 | 651 | 977 |
+| Cuirassé stellaire | 6 | +50 % | 80 000 | 120 000 | 733 | 1 100 |
+| Mastodonte | 6 | +50 % | 46 000 | 69 000 | 380 | 570 |
+| Porte-faix | 6 | +50 % | 30 000 | 45 000 | 210 | 315 |
+
 La Souche a ses variantes des paliers supérieurs (grand cracheur, étrangleur, broyeur, raie, matrone) : voir « Profondeur » dans [races.md](races.md) ; et ses géants de fin de partie (pilonneur au palier 5, ruche errante et ver-gouffre au palier 6, avec le Béhémoth) : voir « Géants de la Souche ».
 
 ### Niveaux d'usine
@@ -209,7 +289,7 @@ Genres de projectiles ajoutés le 12 décembre 2026 (`data::Proj`), à l'image d
 | --- | --- | --- | --- |
 | Roquettes (`Proj::Rocket` = 15) : petites roquettes non guidées, tirées en salve dispersée | 46 roquettes à saturation ; 87 roquettes de l'Arche ; 100 nacelles du pisteur ; 135 nacelles du Bouvier ; 140 roquettes d'épaule du Gardian | lance-roquettes à saturation (Industriels) ; Arche, pisteur, Bouvier, Gardian (Transhumants, par leurs améliorations) | comme `Missile` : famille explosifs, en cloche, par-dessus les murs, zone morte, plaque réactive de l'Arche et garde contre le souffle des robots des Transhumants. Pas guidée au départ (salve dispersée : chaque roquette vise son point) ; en vol, elle se recale sur l'unité ou le bâtiment visé comme un missile (comportement d'avant, gardé pour l'équilibre). Jamais un missile tactique : la défense antimissile tactique ne l'abat pas (`tactical_missile` ne connaît que les armes 9, 25 et 158) |
 | Double laser continu (`Proj::TwinLaser` = 16) : deux rayons parallèles tenus sur la cible (`sustain`) | 28 ancien double laser du colosse (2,5 s ; plus porté depuis le 16 décembre 2026) ; 148 tourelle laser (2 s) | tourelle laser (Industriels) | comme `Laser` : famille énergie, rayon prolongé (les murs ne l'arrêtent pas, il touche à chaque tick) |
-| Plasma en goutte (`Proj::Plasma` = 6, déjà là) | 1, 8, 13, 16, 29, 35, 42, 48, 49 | canon renforcé du commandant, char glisseur, robot de choc, planeur d'attaque, forteresse, tourelle lourde, perle du dragon, charge du commando, tourelle mobile déployée | inchangée ; seul le dessin change (goutte orientée, halo, courte traînée) |
+| Plasma en goutte (`Proj::Plasma` = 6, déjà là) | 1, 8, 13, 16, 29, 35, 42, 48, 49, 179 | canon renforcé du commandant, char glisseur, robot de choc, planeur d'attaque, forteresse, tourelle lourde, perle du dragon, charge du commando, tourelle mobile déployée, Cité des Légataires | inchangée ; seul le dessin change (goutte orientée, halo, courte traînée) |
 
 Chiffres inchangés (avant et après) : roquettes à saturation 45 dégâts × 16 toutes les 12 s, portée 6 à 34 ; colosse 45 par tick pendant 2,5 s toutes les 3,3 s, portée 28 ; tourelle laser 40 par tick pendant 2 s toutes les 4 s, portée 36. Le missile guidé (`Proj::Missile`) reste aux lance-missiles, croiseurs, essaims de drones, missiles antiaériens et au lanceur de missiles tactiques ; le laser simple (`Proj::Laser`) à l'araignée, au tripode, au croiseur hyperespace et, depuis le 16 décembre 2026, au colosse. Affichage : voir [rendu.md](rendu.md), « Projectiles ».
 
@@ -351,10 +431,12 @@ Idée de Supreme Commander et de StarCraft. Chaque unité a une posture, que le 
   - Réaction en chaîne voulue : une unité qui soutient et se fait toucher appelle à son tour ses voisines à moins de 10 cases ; chacune reste tenue par sa propre laisse.
   - Supreme Commander (recherche du 18 décembre 2026 dans le code de Forged Alliance Forever) : le rayon de recherche de garde (`AI.GuardScanRadius`, 110 % de la portée de l'arme principale par défaut, 80 % pour l'antiaérien au sol, plafonné de 40 à 160 selon le palier) ne sert qu'à l'attaque-déplacement et à la patrouille ; un correctif du moteur le met à 0 pour une unité sans ordre, qui ne poursuit donc rien. Aucune règle d'entraide pour une unité sans ordre n'y a été trouvée : celle-ci est propre au jeu, plus proche de l'« appel à l'aide » des STR à la Warcraft.
   - Pas de champ nouveau : la proie est dans `UnitCold::work`, la place dans `UnitCold::post` (sauvegardés depuis longtemps). Tests : `idle_units_step_up_when_a_nearby_ally_is_attacked`, `helping_stays_measured`, `an_order_cancels_the_return` (`postures_tests.rs`).
+  - Correctif (21 décembre 2026) : la portée visée est la plus longue des armes du moment qui peut toucher l'agresseur (`help_reach`), plus seulement celle de la fiche, et une unité qui a une cible pour l'une de ses deux armes ne cherche rien d'autre. Avant, la Chimère, dont l'acide est un trait acquis, se croyait à portée de morsure et courait au contact des chars qui la visaient (`acid_pouch_spits_in_an_area_and_leaves_a_puddle` échouait sur master). Les Transhumants gardent `attack_range`, qui les fait serrer avec leur première arme.
 - Tenir la position (1) : elle tire de même mais ne quitte jamais sa place d'elle-même. Le Mâtin et les organismes au corps-à-corps ne chassent plus. Sa place (`UnitCold::post`) est celle où s'achève son dernier ordre ; poussée à plus d'une case (voisins qui passent, foule, souffle), elle y revient jusqu'à un quart de case ; bloquée (pas de progrès pendant 1 s), elle tient sa place là où elle est. Déplacée de plus de 12 cases autrement (transport, téléportation, porte de transit), sa place devient l'endroit où elle se trouve. Les ordres explicites du joueur restent obéis (déplacement, attaque d'une cible, tir au sol, escorte…) ; à l'arrivée, elle tient sa nouvelle place.
 - Riposter (2) : elle ne prend d'elle-même pour cible que ce qui l'a touchée, ou a touché une unité ou un bâtiment de son équipe à moins de 10 cases d'elle (`RIPOSTE_R`), depuis moins de 5 s (`RIPOSTE_TICKS`) ; le plus proche de ces agresseurs qui soit tirable (portée, couche, vue). Elle ne va pas le chercher : un agresseur hors de portée (artillerie) n'a pas de réponse. Chaque unité et chaque bâtiment note son dernier agresseur ennemi et son tick (`hit_by`, `hit_tick`) : l'unité qui a tiré, ou, pour un tir de défense, le bâtiment d'où part le coup (centre du bâtiment). Le Mâtin et les organismes au corps-à-corps ne chassent que ces agresseurs (les organismes : à moins de 6 cases, ou plus loin leur propre agresseur s'il est dans leur vision).
 - Halte au feu (3) : elle ne tire jamais d'elle-même, seulement sur un ordre d'attaque (cible désignée, tir au sol). Une unité camouflée (commando) ne se révèle pas ; un fouisseur enterré ne surgit pas ; le Mâtin et les organismes au corps-à-corps ne chassent pas.
 - Attaque-déplacement et patrouille : ce sont des ordres du joueur, obéis quelle que soit la posture. L'unité s'arrête tant qu'elle a une cible, et la posture décide de ce qui est une cible : en Halte au feu, elle passe sans s'arrêter ni tirer ; en Riposter, elle ne s'arrête que pour un agresseur ; en Tenir la position, comme en Feu à volonté (elle ne poursuit pas, elle s'arrête pour ce qui est à portée).
+- **Ordre d'attaque d'une unité qui tire plus loin qu'elle ne voit** (22 décembre 2026, `units::run_order`, `target_seen`) : une arme ne vise que ce que l'équipe voit. Une unité dont la portée dépasse 80 % de sa vision (char lourd et marcheur de siège : portée 26, vision 20 ; robot de choc, char glisseur, canon à ions, tourelle déployable, gardien, herse…) s'arrêtait à 80 % de sa portée sans voir sa cible et attendait sans tirer : seule, sous le feu d'une tourelle lourde (portée 30), elle mourait sans lui retirer un point de vie. Désormais, tant que l'équipe ne voit pas la cible, elle s'approche jusqu'à 80 % de sa vision ; dès qu'elle la voit (ou qu'un allié, un radar la montre), elle reprend sa portée entière. Pas pour une unité dont la portée minimale atteint sa vue (artillerie lourde : 30 cases au plus près, vision 20) : elle reste où elle est, et il lui faut un éclaireur. Test : `a_long_range_attacker_closes_in_until_it_sees_its_target` (`defenses_tests.rs`).
 - Unités qui se déploient (artillerie lourde, tourelle déployable, canon tracté, droïde roulant, Reine) : la posture ne change que le choix de la cible, pas le déploiement. Une unité qui ne se déploie qu'avec une cible ne se déploie donc pas en Halte au feu sans ordre d'attaque ; le droïde roulant se déplie toujours à l'arrêt.
 - Constructeurs armés et commandant : la posture règle leurs armes comme pour les autres ; leur rayon (construction, réparation, recyclage, récolte) n'en dépend pas. Un constructeur sans arme accepte la posture (Tenir la position le garde à sa place), mais la fiche ne la propose que pour une sélection armée.
 - Tourelles d'Arche : celle de leur Arche. Unités nées d'une unité (robots de la forteresse, planeurs, intercepteurs, rongeurs de la ruche, Mâtins du Berger) : celle de leur parent à la naissance.
@@ -368,6 +450,7 @@ Idée de Supreme Commander et de StarCraft. Chaque unité a une posture, que le 
 Les bâtiments de production viennent de Factorio, les bâtiments militaires de Supreme Commander, et les bâtiments spéciaux reprennent des mécaniques de Stargate et de Star Wars. Le palier 0 signifie disponible dès le départ.
 
 - **Solidité des Industriels** (8 décembre 2026) : leur base est fixe, elle doit tenir le temps que les défenses répondent. Points de vie doublés pour la production et l'énergie : extracteur 800 (400 avant), fonderie 800 (350), assembleurs 800, 1 200 et 1 600 (400, 600, 800), raffinerie et usine chimique 1 200 (600), laboratoire 800 (400), dépôt 1 000 (500), générateur 1 000 (500), centrale à hydrocarbure 2 400 (1 200), relais 300 (150), relais logistique 1 200 (600), radar 600 (300) ; tourelle légère 2 200 (1 500), tourelle antiaérienne 2 000 (1 400). Tapis, bras, usines et autres défenses sont inchangés. Mesure (`cracheurs_tests.rs`, scène de huit cracheurs recrues) : un assembleur ou une fonderie tombait en une seule volée (moins d'une seconde après le premier impact) ; il en faut deux, et une tourelle légère à 4 cases a le temps de tirer. Un cracheur touche un bâtiment pour 45 points (36, +25 % de l'acide contre les bâtiments ; 52 avant le 16 décembre, voir « Zone dégressive du cracheur » dans [races.md](races.md)).
+- **Tourelles légère et lourde renforcées** (21 décembre 2026, demande : « vraiment trop faibles ») : seules, elles tombaient devant moins de deux fois leur coût. Tourelle légère : 3 500 PV (2 200 avant), 40 dégâts toutes les 0,8 s, soit 50 par seconde (30 toutes les secondes avant) ; reste une arme à balles (moins de 45 dégâts : pas perforante), donc 125 % contre l'infanterie et les mécanisés légers, 75 % contre les blindés. Tourelle lourde : 8 000 PV (5 000), 200 dégâts de plasma toutes les 2 s, soit 100 par seconde (150, 75 avant), zone inchangée. La Cité des Légataires tirait avec l'arme de la tourelle lourde (n° 35) : elle garde l'ancienne, copiée en n° 179 (150 dégâts toutes les 2 s), pour que le renforcement ne touche que les tourelles. Portées (22 et 30), coûts, vision et recherches inchangés : l'artillerie mobile (34) reste la réponse, hors de leur portée. Mesure (`industrial_turrets_hold_against_their_tier`, `defenses_tests.rs`, unités qui chargent une tourelle seule ; coûts en minerai : tourelle légère 25, robot de ligne 6, char léger 18, tourelle lourde 122, marcheur d'assaut 60, char glisseur 76) : la tourelle légère tient contre 12 robots de ligne (elle tombait en en tuant 2) et 3 chars légers (elle tombait en en tuant 1), et tombe devant 4 chars légers après en avoir détruit 2 ; la tourelle lourde tient contre 6 chars légers, 4 marcheurs d'assaut et 3 chars glisseurs (elle tombait devant chacune de ces vagues), et tombe devant 10 chars légers après en avoir détruit 5. Une station de réparation lui rend toujours 1 % de ses PV par seconde, donc 80 PV pour la tourelle lourde. Bots : aucun réglage à valeur fixe ; ils construisent ces tourelles comme avant.
 
 ### Production et énergie
 
@@ -452,7 +535,7 @@ Chaque palier a sa défense, avec un rôle à elle : tourelle légère (1), anti
 - **Arme antipersonnel** (mitrailleuse rotative du robot mitrailleur, `data::antipersonnel`) : demi-dégâts contre une unité d'au moins 500 points de vie de base (`ARMORED_HP` : char léger et plus lourd) et contre les bâtiments (les autres balles : 75 %, voir Familles d'armes) ; 125 % contre l'infanterie et les organismes. Le robot mitrailleur bat trois robots de ligne et perd contre un char léger.
 - **Station de réparation** (`BClass::Repair`, `buildings/speciaux.rs`) : alimentée, elle rend chaque seconde 1 % de leurs points de vie aux unités (hors transport) et aux bâtiments achevés de son joueur à moins de 10 cases (`REPAIR_RANGE`). Les stations ne se cumulent pas : une cible à portée de plusieurs stations n'est réparée que par celle de plus petit indice.
 - L'arme d'un bâtiment est un `i16` (les indices d'armes dépassent 127).
-- Équilibre (`early_waves_against_the_new_defenses`, une défense seule contre une vague du palier 1) : 12 robots de ligne qui chargent la tourelle lance-flammes sont tous brûlés ; 3 chars légers la détruisent sans perte, hors de sa portée ; 8 robots et 2 chars la détruisent en perdant les 8 robots (la tourelle légère, elle, tombe en 9 s après un seul robot abattu). La tourelle à ions seule ne tue rien : elle sert les autres défenses. La tourelle laser seule tient contre 8 robots et 2 chars et les abat tous en 37 s. Dans les parties de bots (`ai-check`, graines 7001 et 7102, 45 min, AIx 100 ou 300), les bots ne dépassent pas le palier 1 : jalons identiques à ceux d'avant ces ajouts.
+- Équilibre (`early_waves_against_the_new_defenses`, une défense seule contre une vague du palier 1) : 12 robots de ligne qui chargent la tourelle lance-flammes sont tous brûlés ; 3 chars légers la détruisent sans perte, hors de sa portée ; 8 robots et 2 chars la détruisent en perdant les 8 robots (la tourelle légère, elle, tombait en 9 s après un seul robot abattu ; depuis son renforcement du 21 décembre 2026, elle tombe en 33 s après 8 unités abattues). La tourelle à ions seule ne tue rien : elle sert les autres défenses. La tourelle laser seule tient contre 8 robots et 2 chars et les abat tous en 37 s. Dans les parties de bots (`ai-check`, graines 7001 et 7102, 45 min, AIx 100 ou 300), les bots ne dépassent pas le palier 1 : jalons identiques à ceux d'avant ces ajouts.
 - Tests : `sim/src/defenses_tests.rs`, `packages/server/test/defenses.test.ts`.
 
 #### Missiles tactiques

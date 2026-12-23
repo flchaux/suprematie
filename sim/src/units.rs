@@ -457,6 +457,10 @@ pub fn steer_paced(w: &mut World, s: usize, tx: i32, ty: i32, gx: i32, gy: i32, 
     // sur le terreau de la Souche, plus lente (ennemie) ou plus rapide (organisme chez lui)
     let speed = crate::ameliorations::speed(w, s).min(cap.max(1));
     let speed = crate::essaim::speed(w, s, crate::nature::charge_speed(w, s, speed));
+    // bulle d'une Cité ennemie sur la route : l'unité en fait le tour (legataires/dome.rs)
+    if !w.domes.is_empty() {
+        heading = crate::legataires::dome::around(w, s, heading, tx, ty);
+    }
     // chenillards et chariots : ils anticipent le trajet de leurs voisins (pas près du but, pas attelés, pas s'ils sont
     // coincés depuis 2 s ni s'ils ne se rapprochent plus du but depuis 3 s : la séparation reprend la main)
     let (heading, go) = if anticipates(kind) && d > 3 * TILE && w.units.cold[s].stuck < 40 && w.units.cold[s].noprog < 60 && crate::convoi::towed_by(w, s).is_none() {
@@ -529,6 +533,13 @@ fn try_move(w: &mut World, s: usize, vx: i32, vy: i32) {
         w.units.y[s] = ny;
         return;
     }
+    // (la bulle d'une Cité ennemie ne se traverse pas : legataires/dome.rs)
+    let (nx, ny) = if w.domes.is_empty() {
+        (nx, ny)
+    } else {
+        let (vx, vy) = crate::legataires::dome::step(w, s, nx - x, ny - y);
+        ((x + vx).clamp(0, mx), (y + vy).clamp(0, my))
+    };
     let m = unit_mask(w, s);
     // portail : seules les unités terrestres (et glisseurs) de son équipe le franchissent (buildings::gate_lets)
     let owner = w.units.owner[s];
@@ -588,7 +599,11 @@ pub fn construct(w: &mut World, s: usize, b: usize) -> bool {
     let owner = w.units.owner[s] as usize;
     if bb.complete() {
         if bb.hp < def.hp {
-            // réparation
+            // réparation, pas sous le feu : le constructeur attend REPAIR_LOCK après le dernier coup (sans travailler :
+            // un constructeur armé se défend)
+            if buildings::repair_wait(w, b) > 0 {
+                return true;
+            }
             let bp = build_power(w, s) as i32;
             let bb = &mut w.buildings[b];
             bb.hp = (bb.hp + (def.hp / (def.build as i32 * 4).max(4)).max(1) * bp / 10).min(def.hp);
@@ -760,7 +775,7 @@ fn marching(units: &Units, s: usize) -> bool {
     match c.orders.first() {
         Some(Order::Move { attack, .. }) => !attack || c.wtarget[0] == NONE,
         Some(Order::Patrol { .. } | Order::Attack { .. }) => c.wtarget[0] == NONE,
-        Some(Order::Enter { .. } | Order::DeployAt { .. } | Order::Haul { .. } | Order::Tow { .. } | Order::Gather | Order::LayMines { .. } | Order::PlantBeacon { .. } | Order::PlaceRelay { .. } | Order::Fuse { .. }) => true,
+        Some(Order::Enter { .. } | Order::DeployAt { .. } | Order::Haul { .. } | Order::Tow { .. } | Order::Gather | Order::LayMines { .. } | Order::PlantBeacon { .. } | Order::PlaceRelay { .. } | Order::PlaceGuard { .. } | Order::Found { .. } | Order::Fuse { .. }) => true,
         _ => false,
     }
 }
@@ -925,11 +940,12 @@ pub fn update_units(w: &mut World) {
             continue;
         }
         // boucliers (Anciens : la bulle de la Cité se recharge par son énergie, les boucliers des autres unités dans le
-        // lien seulement ; voir legataires/lien.rs)
+        // lien seulement, sauf celui du croiseur, qui a son générateur à bord ; voir legataires/lien.rs)
         let legat = def.race == RACE_LEGAT;
-        if !legat || (!crate::legataires::is_cite(kind) && crate::legataires::lien::inside(w, s)) {
+        let legat_full = if legat { crate::legataires::lien::shield_ticks(w, s) } else { None };
+        if !legat || legat_full.is_some() {
             let shield_max = crate::ameliorations::unit_shield(w, s).1;
-            let full = if legat { crate::legataires::lien::SHIELD_TICKS } else { crate::bouclier::unit_recharge(kind, w.units.cold[s].mods).0 };
+            let full = legat_full.unwrap_or_else(|| crate::bouclier::unit_recharge(kind, w.units.cold[s].mods).0);
             let c = &mut w.units.cold[s];
             let max = if kind == U_COMMANDER { if w.players[w.units.owner[s] as usize].has_tech(T_CMD_SHIELD) { 4000 } else { 0 } } else { shield_max };
             if max > 0 {
@@ -938,8 +954,18 @@ pub fn update_units(w: &mut World) {
                     if c.shield_down == 0 {
                         c.shield = max / 4;
                     }
-                } else {
+                } else if !legat {
                     c.shield = (c.shield + (max / full).max(1)).min(max);
+                } else if (w.tick + s as u32).is_multiple_of(20) && c.shield < max {
+                    // Anciens : une seconde de recharge d'un coup, payée sur le compte (UNIT_SHIELD_PER_E points par E)
+                    let want = ((max / full).max(1) * 20).min(max - c.shield);
+                    let per = crate::legataires::energie::UNIT_SHIELD_PER_E;
+                    let pl = &mut w.players[w.units.owner[s] as usize];
+                    let e = ((want + per - 1) / per).min(pl.purse[ENERGIE as usize]).max(0);
+                    pl.purse[ENERGIE as usize] -= e;
+                    pl.consumed[ENERGIE as usize] += e as u32;
+                    let c = &mut w.units.cold[s];
+                    c.shield = (c.shield + (e * per).min(want)).min(max);
                 }
             }
         }
@@ -948,8 +974,10 @@ pub fn update_units(w: &mut World) {
             crate::legataires::lien::heal(w, s);
             crate::legataires::munitions::ship(w, s);
         }
-        // bâtiment de dalle des Anciens : c'est la Cité qui le place (legataires/batiments.rs) ; il ne fait rien d'autre
+        // bâtiment de dalle des Anciens : c'est la Cité qui le place (legataires/batiments.rs) ; une tourelle ou une
+        // batterie vise et tire d'elle-même
         if kind == U_L_DALLE {
+            crate::legataires::batiments::fire(w, s);
             continue;
         }
         if matches!(kind, U_COMMANDER | U_ARK) {
@@ -1129,8 +1157,15 @@ fn run_order(w: &mut World, s: usize) -> u32 {
                 pop_order(w, s);
                 return NONE;
             }
-            let range = crate::ameliorations::attack_range(w, s, target) * TILE;
+            let mut range = crate::ameliorations::attack_range(w, s, target) * TILE;
             let min = crate::ameliorations::attack_min_range(w, s, target) * TILE;
+            // portée plus longue que sa vue : tant que l'équipe ne voit pas la cible (on ne tire que sur ce qu'on
+            // voit), elle approche jusqu'à la voir, au lieu d'attendre à portée sous le feu. Pas si sa portée
+            // minimale dépasse sa vue (artillerie lourde) : il lui faut un éclaireur.
+            let sight = crate::ameliorations::unit_vision(w, s) * TILE * 8 / 10;
+            if range > sight && sight > min + 2 * TILE && !target_seen(w, s, target) {
+                range = sight;
+            }
             let d = dist(w.units.x[s], w.units.y[s], tx, ty);
             if fixed_wing(kind) {
                 steer(w, s, tx, ty, tx, ty, 0);
@@ -1238,6 +1273,10 @@ fn run_order(w: &mut World, s: usize) -> u32 {
             if let Some(b) = buildings::clear_for_replace(w, owner, bk, x, y, dir) {
                 let r = w.building_ref(b);
                 w.units.cold[s].orders[0] = Order::Build { kind: bk, x, y, dir, bid: r };
+                return NONE;
+            }
+            // décombres d'un bâtiment détruit : le constructeur attend sur place qu'on puisse rebâtir (DEBRIS_TICKS)
+            if buildings::debris_left(w, owner, bk, x, y, dir) > 0 {
                 return NONE;
             }
             match buildings::place_building(w, owner, bk, x, y, dir) {
@@ -1649,7 +1688,15 @@ fn run_order(w: &mut World, s: usize) -> u32 {
             NONE
         }
         Order::PlaceRelay { x, y } => {
-            crate::legataires::relai::place_step(w, s, x, y);
+            crate::legataires::relai::place_step(w, s, x, y, B_L_RELAI);
+            NONE
+        }
+        Order::PlaceGuard { x, y } => {
+            crate::legataires::relai::place_step(w, s, x, y, B_L_GARDE);
+            NONE
+        }
+        Order::Found { x, y } => {
+            crate::legataires::avant_postes::found_step(w, s, x, y);
             NONE
         }
         Order::Tow { ark } => {
@@ -1707,6 +1754,14 @@ fn run_order(w: &mut World, s: usize) -> u32 {
             NONE
         }
     }
+}
+
+/// L'équipe de l'unité `s` voit `target` : l'une de ses armes du moment pourrait la viser, la portée mise à part.
+fn target_seen(w: &World, s: usize, target: u32) -> bool {
+    let team = w.team_of(w.units.owner[s]);
+    let (x, y) = (w.units.x[s], w.units.y[s]);
+    let (v, n) = crate::ameliorations::weapons_of(w, s);
+    v[..n].iter().any(|&wi| crate::combat::target_within(w, team, wi as usize, target, x, y, 4096))
 }
 
 /// Unité sans ordre. Renvoie la cible imposée aux armes (entraide, postures.rs), ou NONE.
@@ -1772,13 +1827,28 @@ fn has_target_in_range(w: &World, s: usize) -> bool {
     w.units.cold[s].wtarget.iter().any(|&t| t != NONE)
 }
 
+/// Places à bord d'une sorte d'unité : celles de sa fiche (`UnitDef::carry`) ; la Cité des Anciens, CITE_CARRY (sa
+/// fiche garde `carry` à 0 : le client dessine les transports posés au sol, pas elle).
+pub fn carry_of(kind: u16) -> usize {
+    if crate::legataires::is_cite(kind) {
+        crate::legataires::CITE_CARRY
+    } else {
+        udef(kind).carry as usize
+    }
+}
+
 /// Le transport `carrier` peut-il embarquer l'unité `t` (place à bord, même joueur, taille, couche) ?
 pub fn can_load(w: &World, carrier: usize, t: usize) -> bool {
-    let cap = udef(w.units.kind[carrier]).carry as usize;
+    let cap = carry_of(w.units.kind[carrier]);
     let tk = w.units.kind[t];
     let td = udef(tk);
     if cap == 0 || w.units.cold[carrier].cargo.len() >= cap || w.units.owner[carrier] != w.units.owner[t] {
         return false;
+    }
+    // Cité des Anciens : les petites unités, au sol ou volantes (chasseurs, vaisseaux d'attaque), jamais un
+    // commandant, une autre Cité ni un bâtiment de dalle
+    if crate::legataires::is_cite(w.units.kind[carrier]) {
+        return w.units.cold[t].carried_by == NONE && td.radius <= crate::legataires::CITE_CARRY_R && !td.commander && td.tier != 6 && tk != U_L_DALLE && !crate::metamorphose::is_chrysalis(tk) && !crate::trains::is_rail_car(tk) && !crate::ponte::is_egg(tk);
     }
     // le transport lourd emporte aussi les unités lourdes (marcheurs, artillerie lourde), jamais les expérimentales
     let max_r = if w.units.kind[carrier] == U_HEAVY_TRANSPORT { 520 } else { 300 };
@@ -1911,6 +1981,11 @@ pub fn kneeling(w: &World, s: usize) -> bool {
 /// Débarque tout le chargement au point d'arrivée ; vrai quand c'est fait. Le transport se pose d'abord
 /// (UNLOAD_TICKS ticks), puis débarque et reste posé (`deployed`) jusqu'à ce qu'il reparte.
 fn kneel_unload(w: &mut World, s: usize) -> bool {
+    // (la Cité ne se pose pas pour débarquer : ses passagers sortent aussitôt, au sol comme en vol)
+    if crate::legataires::is_cite(w.units.kind[s]) {
+        unload_all(w, s);
+        return true;
+    }
     if udef(w.units.kind[s]).carry > 0 && !w.units.cold[s].cargo.is_empty() && !crate::rampe::lower(w, s) {
         return false;
     }

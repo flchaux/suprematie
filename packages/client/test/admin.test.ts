@@ -24,7 +24,7 @@ describe("menu d'administration", () => {
     expect(ind).toContain("light_tank");
     expect(groups[1].kinds.map(key)).toContain("queen");
     expect(groups[2].kinds.map(key)).toContain("ark");
-    expect(groups[3].kinds.map(key)).toEqual(["cite", "l_collector", "l_pointe", "l_navette", "l_arpenteur", "l_egide", "l_lame", "l_prisme", "l_amiral"]);
+    expect(groups[3].kinds.map(key)).toEqual(["cite", "l_collector", "l_pointe", "l_navette", "l_arpenteur", "l_egide", "l_lame", "l_char", "l_prisme", "l_colon", "l_amiral"]);
     expect(groups[4].kinds.map(key)).toEqual(expect.arrayContaining(["beast_s", "beast_m", "beast_l", "replicator"]));
     expect(groups[4].kinds.every((k) => isFaunaUnit(data.units[k]))).toBe(true);
   });

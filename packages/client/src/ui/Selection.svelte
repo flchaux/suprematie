@@ -5,7 +5,7 @@
   import { UNIT_DESCS } from "../game/unitDescs.ts";
   import { BUILDING_DESCS } from "../game/buildingDescs.ts";
   import { client } from "../game/client.ts";
-  import { unitMatchup, BClass, Layer, RECIPE_NONE, ADN, SEVE, SELS, EAU, PACK1, HYDROCARBON, ENERGY_CELL, RACE_TRANSH, RACE_LEGAT, ANCHOR, LAST_RAW, pausableClass, recipeIn } from "@supreme/shared";
+  import { unitMatchup, BClass, Layer, RECIPE_NONE, ADN, SEVE, SELS, EAU, PACK1, HYDROCARBON, ENERGY_CELL, RACE_TRANSH, RACE_LEGAT, ANCHOR, LAST_RAW, pausableClass, recipeIn, carryOf } from "@supreme/shared";
   import { recipeOfRace } from "../game/research.ts";
   import { GEYSER, gasOf, gasNetText, gasLost } from "../game/gas.ts";
   import { recipeSheet, type CrafterInfo } from "../game/recipeSheet.ts";
@@ -13,7 +13,7 @@
   import Cost from "./Cost.svelte";
   import Upgrades from "./Upgrades.svelte";
   import CitePanel from "./CitePanel.svelte";
-  import { LIFT_E, RELAI_E, RELAI_SECS, collectLines, queueLock, recallList, rateText } from "../game/cite.ts";
+  import { GARDE_SECS, LIFT_E, RELAI_E, RELAI_SECS, citeBubble, collectLines, queueLock, recallList, rateText } from "../game/cite.ts";
   import KitPanel from "./KitPanel.svelte";
   import Hulks from "./Hulks.svelte";
   import { hasKits, kitsOf } from "../game/kits.ts";
@@ -33,12 +33,15 @@
   import { chimeraLines, fuseState } from "../game/chimere.ts";
   import UnitStats from "./UnitStats.svelte";
   import Requests from "./Requests.svelte";
+  import DronePlaces from "./DronePlaces.svelte";
   import { wallGain, wallUpgradeOf } from "../game/wallUpgrade.ts";
   import { PRIO_BUTTONS, priorityNote, prioritySummary } from "../game/priority.ts";
   import { SURPLUS_BUTTONS, SURPLUS_KEEPS, surplusKeepShown, surplusRule, surplusSame, surplusSummary } from "../game/surplus.ts";
   import { STANCES, STANCE_HOLD, stanceBuilding, stanceTitle, stanceUnit } from "../game/stances.ts";
   import { cargoGroups, rampButton } from "../game/soute.ts";
   import { modeState } from "../render/unitMode.ts";
+  import { droneCarriers, rackHeld, rackState } from "../game/citeDrones.ts";
+  import OutpostPanel from "./OutpostPanel.svelte";
 
   const d = $derived(ui.data);
   const sb = $derived(ui.selBuilding);
@@ -65,7 +68,7 @@
   const kinds = $derived(ui.selUnits.map((g) => g.kind));
   const has = (key: string) => !!d && kinds.some((k) => d.units[k].key === key);
   const anyFerry = $derived(!!d && kinds.some((k) => d.units[k].carry > 0 && d.units[k].layer === 4));
-  const anyCarrier = $derived(!!d && kinds.some((k) => d.units[k].carry > 0));
+  const anyCarrier = $derived(!!d && kinds.some((k) => carryOf(d.units[k]) > 0));
   const anyEng = $derived(!!d && kinds.some((k) => d.units[k].buildPower > 0));
   // déploiement : sonde, artillerie lourde, canon tracté, chenillards des Transhumants (ils deviennent leur module)
   const chenillards = $derived(!!d && kinds.some((k) => (d.units[k].deploys ?? -1) >= 0));
@@ -99,6 +102,14 @@
     const b = d?.buildings.find((x) => x.key === "l_relai");
     return b ? b.cost.map(([it, n]) => `${n} ${d!.items[it].name.toLowerCase()} (${rateText(n, RELAI_SECS)}/s)`).join(", ") : "";
   });
+  /** Anciens : tourelle de garde (prix, recherche faite) et avant-poste (recherche faite) */
+  const guardCost = $derived.by(() => {
+    const b = d?.buildings.find((x) => x.key === "l_garde");
+    return b ? b.cost.map(([it, n]) => `${n} ${d!.items[it].name.toLowerCase()} (${rateText(n, GARDE_SECS)}/s)`).join(", ") : "";
+  });
+  const guardOk = $derived(!!d && hasTechUI(d.techs.findIndex((t) => t.key === "l_gardes")));
+  /** Anciens : vaisseaux de la sélection qui emportent des drones (ils peuvent les retenir) */
+  const carriers = $derived(d && ui.race === RACE_LEGAT ? droneCarriers(d.units, ui.selUnits) : null);
   const recall = $derived(d && hasTechUI(d.techs.findIndex((t) => t.key === "l_rappel")) ? recallList(d.units, ui.selUnits, Layer.Air) : null);
   const deployable = $derived(queen || sylvanSel || arkSel || citeSel || ringsSel || has("sonde") || has("heavy_artillery") || has("towed_gun") || chenillards);
   // Souche : organismes qui ont une forme supérieure (métamorphose, voir sim/src/metamorphose.rs)
@@ -127,7 +138,8 @@
     return m.why === 1 ? "Hors du terreau : il ne peut pas se mettre en cocon ici" : m.why === 2 ? `Il faut d'abord la recherche ${d.techs[d.units[m.to].tech]?.name}` : m.why === 3 ? `Pas assez vétéran : vétérance ${m.level} exigée (il l'acquiert en tuant)` : "";
   });
   /** toutes les unités de l'usine (atelier des Transhumants : chenillards compris) */
-  const factoryKinds = $derived(bdef && d && bdef.cls === BClass.Factory ? workshopUnitKinds(d, bdef.factory, bdef.race ?? 0) : []);
+  // (avant-poste des Anciens : des collecteurs seulement)
+  const factoryKinds = $derived(bdef && d && bdef.cls === BClass.Factory ? workshopUnitKinds(d, bdef.factory, bdef.race ?? 0).filter((i) => bdef.key !== "l_avant_poste" || d.units[i].key === "l_collector") : []);
   /** atelier des Transhumants : onglets d'unités non vides (combat, chariots ; aucun s'il n'y en a qu'un) et celui affiché */
   const unitTabList = $derived(d ? unitTabs(d, factoryKinds, bdef?.race ?? 0) : []);
   const unitTab = $derived(shownTab(unitTabList, ui.unitTab));
@@ -278,6 +290,8 @@
     // chantier des Transhumants hors du camp : il se construit avec ce que les chariots lui apportent
     if (info.build < 65536 && info.transh?.outside) return { text: `En construction ${Math.floor((info.build / 65536) * 100)} % · hors du camp : les chariots lui apportent ses matériaux` + (info.stalled ? " (en attente)" : ""), kind: info.stalled ? "warn" : "build" };
     if (info.build < 65536) return { text: `En construction ${Math.floor((info.build / 65536) * 100)} %` + (info.stalled ? " · en attente de matériaux" : ""), kind: info.stalled ? "warn" : "build" };
+    // touché il y a moins de 5 s : pas de réparation (sim buildings/pose.rs, REPAIR_LOCK)
+    if ((info.repairIn ?? 0) > 0 && info.hp < bdef.hp) return { text: `Sous le feu : réparable ${Math.ceil(info.repairIn / 20)} s après le dernier coup reçu`, kind: "warn" };
     if (paused) return { text: "En pause : ni énergie, ni ingrédients, ni production ; il reprendra là où il en était", kind: "paused" };
     if (info.upgrade > 0) return { text: `Amélioration en cours ${Math.floor(info.upgrade / 10)} % (${bdef.key === "main_generator" ? "toujours en service" : layer ? "elle pond toujours" : "arrêté"} pendant le chantier)`, kind: "build" };
     // un extracteur sur un gisement d'hydrocarbure n'a pas besoin d'électricité
@@ -529,7 +543,7 @@
       <div class="row wrap"><span class="kicker">Manque</span>
         {#each info.missing as [it, n, near]}<span class="miss tip"><Item id={it} n={n} size={18} /><span class="small num" class:bad={near < n} class:dim={near >= n}>{near} à portée</span><span class="tt"><b>{d.items[it]?.name}</b><br /><span class="num">{n}</span> encore à apporter<br /><span class="num">{near}</span> dans vos dépôts à moins de {d.depot?.near ?? 30} cases</span></span>{/each}
       </div>
-      <span class="dim small"><Icon name="logistics" size={12} /> Les drones apportent les matériaux des dépôts proches.</span>
+      <span class="dim small"><Icon name="logistics" size={12} /> Les drones apportent les matériaux des dépôts proches et des tapis à l'arrêt.</span>
     {/if}
     {#if mine && info}
       {#if info.build < 65536}
@@ -840,6 +854,7 @@
           <div class="perfbar" title="Débit réel de la dernière minute, rapporté à la pleine marche"><span style:width={sh.pct + "%"}></span></div>
         {/if}
       {:else if bdef.cls === BClass.Factory && !(layer && info.build < 65536)}
+        {#if info.outpost}<OutpostPanel o={info.outpost} ref={sb.ref} mine={sb.owner === ui.me} />{/if}
         {#if unitTabList.length || tierList.length || info.transh?.hulks}
           <!-- Industriels : un onglet par palier ; Transhumants : unités de combat, chariots (game/shopTabs.ts) ou épaves ramenées par le mécano -->
           <div class="shoptabs" role="tablist">
@@ -1124,7 +1139,7 @@
         {@const air = bdef.cls === BClass.CargoPad}
         {@const capa = d.carriers?.[air ? 1 : 0]?.capacity ?? (air ? 25 : 400)}
         {@const step = air ? 1 : 25}
-        <span class="dim small">{air ? "Drones : vol direct, rapides, 25 objets par voyage au plus." : "Trains : sur les rails de l'équipe, 400 objets par voyage au plus."}</span>
+        <span class="dim small">{air ? "Drones : vol direct, rapides, 25 objets par voyage au plus, d'une seule ressource." : "Trains : sur les rails de l'équipe, 400 objets par voyage au plus."}</span>
         <div class="share">
           <div class="row">
             <span class="kicker">Objets par voyage</span>
@@ -1140,8 +1155,16 @@
             <button class="ghost icon-btn" title="« À envoyer » et « Reçus » retournent à votre stock" onclick={() => client.emptyStash()}><Icon name="unload" size={14} /> {air ? "Vider l'héliport" : "Vider la gare"}</button>
           </div>
         {/if}
-        <div class="row wrap"><span class="kicker">{air ? "Drones" : "Trains"}</span>
+        {#if air}
+          <!-- drones qui partent d'ici : une ligne par place, avec la ressource livrée ; ceux qui arrivent : en puces -->
+          {@const arriving = (info.carriers ?? []).filter((c: { out: number }) => !c.out)}
+          <div class="row"><span class="kicker">Drones</span>{#if !(info.carriers ?? []).length && !(info.filters ?? []).some((x: number) => x > 0)}<span class="dim small">aucun</span>{/if}</div>
+          <DronePlaces carriers={info.carriers ?? []} filters={info.filters ?? []} send={(info.stash ?? []).slice(0, NI)} {mine} states={STATE} />
+          {#if arriving.length}<div class="row wrap"><span class="dim small">Arrivent ici</span>{#each arriving as c}<span class="chip small" title={ui.names[c.owner] ?? ""}>← {STATE[c.state] ?? ""} · <span class="num">{c.load}</span></span>{/each}</div>{/if}
+        {:else}
+        <div class="row wrap"><span class="kicker">Trains</span>
           {#each info.carriers ?? [] as c}<span class="chip small" title={ui.names[c.owner] ?? ""}>{c.out ? "→" : "←"} {#if c.carsMax}<b>blindé</b> <span class="num">{c.cars}/{c.carsMax}</span> · {/if}{STATE[c.state] ?? ""} · <span class="num">{c.load}</span></span>{:else}<span class="dim small">aucun</span>{/each}</div>
+        {/if}
         <div class="row">
           <!-- seul le propriétaire relie sa gare (sinon la simulation ignore l'ordre) -->
           <button class="icon-btn" disabled={!mine} title={mine ? undefined : air ? "Seul le propriétaire de cet héliport peut y ajouter un drone" : "Seul le propriétaire de cette gare peut y ajouter un train"} onclick={() => client.setMode("link")}><Icon name="link" size={14} /> {air ? "Ajouter un drone vers…" : "Ajouter un train vers…"}</button>
@@ -1199,10 +1222,10 @@
     </div>
     <div class="groups">
       {#each bgroups as [kind, list] (kind)}
-        <button class="grp tip" onclick={() => client.selectIds(list.map((b) => b.ref))}>
+        <button class="grp tip" onclick={() => client.selectIds(list.map((b) => b.ref))} oncontextmenu={(e) => { e.preventDefault(); client.deselectIds(list.map((b) => b.ref)); }}>
           {#if sprite("buildings", d.buildings[kind].key)}<img src={sprite("buildings", d.buildings[kind].key)} alt="" />{:else}<span class="ab">{abbrev(d.buildings[kind].name)}</span>{/if}
           <span class="cnt num">{list.length}</span>
-          <span class="tt"><b>{d.buildings[kind].name}</b><br /><span class="dim">Clic : ne garder que ce type</span></span>
+          <span class="tt"><b>{d.buildings[kind].name}</b><br /><span class="dim">Clic : ne garder que ce type<br />Clic droit : le retirer de la sélection</span></span>
         </button>
       {/each}
     </div>
@@ -1291,7 +1314,7 @@
           {#if ui.selUnits.length === 1}
             <!-- un seul type : statistiques complètes (UnitStats.svelte) -->
             {#if UNIT_DESCS[st.u.key]}<p class="udesc small">{UNIT_DESCS[st.u.key]}</p>{/if}
-            <UnitStats kind={g.kind} lvl={g.lvl ?? 0} count={g.count} hp={g.count === 1 && ui.unitInfo ? ui.unitInfo.hp : (g.hp ?? -1)} maxHp={g.count === 1 ? (ui.unitInfo?.maxHp ?? 0) : ui.groupMaxHp} shield={g.count === 1 ? (ui.unitInfo?.shield ?? 0) : 0} />
+            <UnitStats kind={g.kind} lvl={g.lvl ?? 0} count={g.count} hp={g.count === 1 && ui.unitInfo ? ui.unitInfo.hp : (g.hp ?? -1)} maxHp={g.count === 1 ? (ui.unitInfo?.maxHp ?? 0) : ui.groupMaxHp} shield={g.count === 1 ? (ui.unitInfo?.shield ?? 0) : 0} bubble={g.count === 1 ? citeBubble(ui.unitInfo?.cite) : null} />
           {:else}
             <div class="sgrid small">
               <span class="dim">PV</span><span class="num">{fmtStat(st.u.hp)}</span>
@@ -1317,7 +1340,7 @@
     {#if ui.selUnits.length === 1}
       <!-- un seul type (une unité ou plusieurs) : ses statistiques ; sélection mélangée : aucune -->
       {@const g = ui.selUnits[0]}
-      <UnitStats kind={g.kind} lvl={g.lvl ?? 0} count={g.count} hp={total === 1 && ui.unitInfo ? ui.unitInfo.hp : (g.hp ?? -1)} maxHp={total === 1 ? (ui.unitInfo?.maxHp ?? 0) : ui.groupMaxHp} shield={total === 1 ? (ui.unitInfo?.shield ?? 0) : 0} />
+      <UnitStats kind={g.kind} lvl={g.lvl ?? 0} count={g.count} hp={total === 1 && ui.unitInfo ? ui.unitInfo.hp : (g.hp ?? -1)} maxHp={total === 1 ? (ui.unitInfo?.maxHp ?? 0) : ui.groupMaxHp} shield={total === 1 ? (ui.unitInfo?.shield ?? 0) : 0} bubble={total === 1 ? citeBubble(ui.unitInfo?.cite) : null} />
     {/if}
     {#if ui.unitInfo && total === 1}
       {#if ui.unitInfo.cloaked}<span class="good small">Camouflé : invisible pour l'ennemi</span>{:else if d.units[ui.selUnits[0].kind].key === "commando"}<span class="bad small">Repérable : il vient de tirer</span>{/if}
@@ -1472,10 +1495,10 @@
         <div class="status build"><span class="led"></span>Livre {dv.item ? (d.items[dv.item]?.name.toLowerCase() ?? "un objet") : "sa soute"}{dv.x >= 0 ? ` au dépôt (${dv.x}, ${dv.y})` : ""}</div>
       {/if}
       {@const ud = d.units[ui.selUnits[0].kind]}
-      {#if ud.carry > 0 && ui.unitInfo.cargoKinds}
+      {#if carryOf(ud) > 0 && ui.unitInfo.cargoKinds}
         <!-- transport : unités à bord, par type (soute.ts) -->
         {@const aboard = cargoGroups(ui.unitInfo.cargoKinds)}
-        <div class="row"><span class="kicker">À bord</span><span class="num small">{ui.unitInfo.cargoKinds.length} / {ud.carry}</span>{#if !aboard.length}<span class="dim small">· soute vide</span>{/if}</div>
+        <div class="row"><span class="kicker">À bord</span><span class="num small">{ui.unitInfo.cargoKinds.length} / {carryOf(ud)}</span>{#if !aboard.length}<span class="dim small">· soute vide</span>{/if}</div>
         {#if aboard.length}
           <div class="groups">
             {#each aboard as a}
@@ -1539,11 +1562,11 @@
     {#if ui.groupMods && total > 1}<Upgrades mi={ui.groupMods.info} refs={ui.groupMods.refs} />{/if}
     <div class="groups">
       {#each ui.selUnits as g}
-        <button class="grp tip" onclick={() => client.selectIds(g.ids)}>
+        <button class="grp tip" onclick={() => client.selectIds(g.ids)} oncontextmenu={(e) => { e.preventDefault(); client.deselectIds(g.ids); }}>
           {#if sprite("units", d.units[g.kind].key)}<img src={sprite("units", d.units[g.kind].key)} alt="" />{:else}<span class="ab">{abbrev(d.units[g.kind].name)}</span>{/if}
           <span class="cnt num">{g.count}</span>
           {#if g.lvl}<span class="vet">{"◆".repeat(g.lvl)}</span>{/if}
-          <span class="tt"><b>{d.units[g.kind].name}</b><br /><span class="num">PV {d.units[g.kind].hp}</span> · {client.unitLayerName(d.units[g.kind])}{#if g.lvl}<br /><span class="good">Vétérance {g.lvl} : +{g.lvl * 10} % de points de vie, +{g.lvl * 5} % de dégâts</span>{/if}<br /><span class="dim">Clic : ne garder que ce type</span></span>
+          <span class="tt"><b>{d.units[g.kind].name}</b><br /><span class="num">PV {d.units[g.kind].hp}</span> · {client.unitLayerName(d.units[g.kind])}{#if g.lvl}<br /><span class="good">Vétérance {g.lvl} : +{g.lvl * 10} % de points de vie, +{g.lvl * 5} % de dégâts</span>{/if}<br /><span class="dim">Clic : ne garder que ce type<br />Clic droit : le retirer de la sélection</span></span>
         </button>
       {/each}
     </div>
@@ -1589,7 +1612,10 @@
         {#if d && kinds.some((k) => isMiner(d.units[k]))}<button class="cmd" onclick={() => client.setMode("harvest")} title="Récolter un gisement (le commandant fond le minerai, un ingénieur le garde brut ; un chariot de convoi, lentement, le rapporte à sa soute)"><Icon name="harvest" size={17} /><span class="key">{keyOf("harvest")}</span></button>{/if}
         {#if has("commander") && hasTechUI(35)}<button class="cmd" onclick={() => client.setMode("teleport")} title="Téléportation"><Icon name="teleport" size={17} /></button>{/if}
         {#if has("hyper_cruiser")}<button class="cmd" onclick={() => client.setMode("jump")} title="Saut hyperespace"><Icon name="jump" size={17} /></button>{/if}
-        {#if has("l_collector") && ui.race === RACE_LEGAT}<button class="cmd" onclick={() => client.startRelay()} title={`Poser un relai : le collecteur le plus proche va le poser, puis retourne à son gisement. Les collecteurs envoient au relai ou à la Cité, au plus près ; le relai renvoie tout à la Cité d'un coup, à toute distance. Chantier : ${relayCost}, payé au fil du chantier (${RELAI_SECS} s) ; en service : ${RELAI_E} énergie par seconde où il relaie`}><Icon name="mod_relay" size={17} /></button>{/if}
+        {#if has("l_collector") && ui.race === RACE_LEGAT}<button class="cmd" onclick={() => client.startRelay()} title={`Poser un relai : le collecteur le plus proche va le poser, puis retourne à son gisement. Les collecteurs envoient au relai ou à la Cité, au plus près ; le relai renvoie tout à la Cité d'un coup, à toute distance. Chantier : ${relayCost}, payé au fil du chantier (${RELAI_SECS} s) ; en service : ${RELAI_E} énergie par seconde où il relaie`}><Icon name="mod_relay" size={17} /></button>
+          {#if guardOk}<button class="cmd" onclick={() => client.startRelay("l_garde")} title={`Poser une tourelle de garde : le collecteur le plus proche va la poser, puis retourne à son gisement. Elle tire sur ce qui approche, sous une petite bulle rechargée par l'énergie de la Cité. Chantier : ${guardCost}, payé au fil du chantier (${GARDE_SECS} s)`}><Icon name="defense" size={17} /></button>{/if}
+        {/if}
+        {#if has("l_colon") && ui.race === RACE_LEGAT}<button class="cmd" onclick={() => client.startRelay("l_avant_poste")} title="Fonder un avant-poste : le vaisseau de colonisation va au point choisi, s'y pose et devient l'avant-poste (chantier de 60 s, trois avant-postes au plus). L'avant-poste partage le compte de la Cité et en relève le plafond ; il a ses drones, son lien, et s'améliore"><Icon name="flag" size={17} /></button>{/if}
         {#if recall?.n}<button class="cmd" onclick={() => client.recallSelected()} title={`Rappel : ${recall.n > 1 ? `les ${recall.n} vaisseaux reviennent` : "le vaisseau revient"} d'un coup auprès de la Cité, d'où qu'ils soient, et leurs ordres sont effacés. Coût : ${recall.cost} d'énergie`}><Icon name="teleport" size={17} /></button>{/if}
       </div>
       {#if armedSel}{@render stanceRow(true, false)}{/if}
@@ -1601,7 +1627,24 @@
     {/if}
     {#if total === 1 && ui.unitInfo?.rack}
       {@const rk = ui.unitInfo.rack}
-      <span class="small" title="Drones guidés à bord, 400 dégâts chacun : tirés sur les ennemis à 30 cases. Le vaisseau les prend au stock de la Cité à sa sortie des hangars ; ensuite, il en reprend un par seconde quand il est à {rk[3] ?? 16} cases au plus du centre de la Cité.">Drones à bord : <b class="num">{rk[0]} / {rk[1]}</b>{#if rk[0] < rk[1]}<span class="dim"> · {rk[2] ? "réapprovisionnement près de la Cité" : `à réapprovisionner : l'approcher à ${rk[3] ?? 16} cases de la Cité`}</span>{/if}</span>
+      {@const rs = rackState(rk)}
+      <!-- vaisseau porteur des Anciens : drones à bord, recharge près de la Cité (game/citeDrones.ts) -->
+      <div class="rack small" title="Drones guidés à bord : 1 200 PV chacun, 400 dégâts par contact ; un drone perd ce qu'il inflige et repart vers un autre ennemi tant qu'il a des PV. Tirés deux par seconde sur les ennemis à 30 cases. Le vaisseau les prend au stock de la Cité à sa sortie des hangars ; ensuite, il en reprend un par seconde quand il est à {rk[3] ?? 16} cases au plus du centre de la Cité.">
+        <span>Drones à bord : <b class="num">{rk[0]} / {rk[1]}</b> <span class="rk-{rs.tone}">· {rs.text}</span></span>
+        <div class="rackbar"><span style:width={(rk[0] / Math.max(1, rk[1])) * 100 + "%"}></span>{#if rs.reload !== null}<span class="next" style:width={(rs.reload / Math.max(1, rk[1])) * 100 + "%"}></span>{/if}</div>
+        {#if carriers?.n}
+          <label title="Retenus : ce vaisseau ne tire pas ses drones, il les garde pour le moment choisi. Il se recharge toujours près de la Cité.">
+            <input type="checkbox" checked={rackHeld(rk)} onchange={(e) => client.rackHoldSelected((e.currentTarget as HTMLInputElement).checked)} /> Retenus
+          </label>
+        {/if}
+      </div>
+    {:else if total > 1 && carriers?.n}
+      <!-- plusieurs vaisseaux : le même réglage pour tous -->
+      <div class="racks small">
+        <span title="Les vaisseaux de la sélection qui emportent des drones">Drones des {carriers.n > 1 ? `${carriers.n} vaisseaux` : "vaisseau"} :</span>
+        <button class="icon-btn" title="Ces vaisseaux ne tirent plus leurs drones" onclick={() => client.rackHoldSelected(true)}>Retenir</button>
+        <button class="icon-btn" title="Ces vaisseaux tirent leurs drones sur l'ennemi à portée" onclick={() => client.rackHoldSelected(false)}>Tirer</button>
+      </div>
     {/if}
     {#if ui.ferryInfo && ui.me >= 0}<span class="dim small" title="Route au sol : cercle cyan d'embarquement (8 cases), carré ambre de débarquement, flèches dans le sens du trajet">{ferryText(ui.ferryInfo)}</span>{/if}
   </div>
@@ -1653,6 +1696,39 @@
 {/if}
 
 <style>
+  .rack {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .rack label { display: inline-flex; align-items: center; gap: 3px; }
+  .racks { display: flex; align-items: center; gap: 4px 6px; }
+  .rackbar {
+    display: flex;
+    height: 5px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+  }
+  .rackbar span {
+    height: 100%;
+    background: #ffd65a;
+  }
+  .rackbar span.next {
+    background: rgba(255, 214, 90, 0.45);
+  }
+  .rk-good {
+    color: var(--good, #6fd08c);
+  }
+  .rk-warn {
+    color: var(--warn, #e0a040);
+  }
+  .rk-bad {
+    color: var(--bad, #e05050);
+  }
+  .rk-dim {
+    color: var(--dim);
+  }
   /* les infobulles sont recopiées au premier plan (ui/tooltips.ts) : un panneau qui défile ne les coupe pas */
   .sel { padding: 11px 13px; min-width: 280px; max-width: 520px; display: flex; flex-direction: column; gap: 8px; }
   .selbody { display: flex; flex-direction: column; gap: 8px; min-height: 0; }

@@ -213,8 +213,10 @@ fn the_chasm_worm_burrows_and_surges_over_a_whole_area() {
     let hit = foes.iter().filter(|&&f| full - w.units.hp[f] >= triple).count();
     assert!(hit >= 2, "premier coup triple sur toute une zone : {hit} chars");
     // dévoreur : chaque char tué lui rend un quart de ses points de vie
+    // (30 s au lieu de 20 : un char lourd a 140 % de ses PV depuis la puissance des paliers, 23 décembre 2026 ; les
+    // trois sont broyés en 24 s)
     w.units.hp[worm] = 10_000;
-    steps(&mut w, 400);
+    steps(&mut w, 600);
     assert!(foes.iter().all(|&f| !w.units.alive[f]), "les chars sont broyés");
     assert!(w.units.hp[worm] > 10_000, "il a dévoré : {}", w.units.hp[worm]);
 }
