@@ -75,16 +75,30 @@ pub(super) fn draw_rate(w: &World, s: usize, i: usize) -> u32 {
     super::collect_rate(w, owner, r) * mult / 100
 }
 
+/// Ticks de marge, après l'écart attendu entre deux arrivées, pendant lesquels le collecteur compte encore comme
+/// transférant (`flow`).
+pub const SENT_SLACK: u32 = 4;
+
 /// Débit réel du collecteur `s` à ce tick (millièmes d'unité par tick qui arrivent au compte) : 0 s'il ne
 /// transfère pas (en route, Cité en vol ou trop loin, compte plein…). Lu par le tampon de rendu (render.rs, mot 6) :
-/// le client lance ses paquets au rythme de ce débit.
+/// le client ne dessine le trait que si ce débit n'est pas nul, et lance ses paquets à son rythme. Le collecteur
+/// transfère tant que son transfert est passé (`UnitCold::sent` : une unité est arrivée, ou le compte avait de la place
+/// pour plus d'une unité) depuis moins que l'écart entre deux arrivées à son débit, plus SENT_SLACK ticks. Compte
+/// plein, rien ne passe et le trait s'éteint. Au plafond, quand une dépense au fil d'un chantier rouvre une place d'une
+/// unité de temps en temps, seul le collecteur qui la remplit garde son trait, sans clignoter d'un tick à l'autre (le
+/// drapeau « au travail » ne dit que s'il a pu tirer à ce tick).
 pub fn flow(w: &World, s: usize) -> u32 {
-    if !landed(w, s) || w.units.cold[s].flags & UF_WORKING == 0 {
+    if !landed(w, s) {
         return 0;
     }
     let Some(&Order::Harvest { x, y }) = w.units.cold[s].orders.first() else { return 0 };
     let (Some(i), Some(_)) = (spot_at(w, x, y), transfer(w, s)) else { return 0 };
-    draw_rate(w, s, i)
+    let r = draw_rate(w, s, i);
+    let sent = w.units.cold[s].sent;
+    if r == 0 || sent == 0 || w.tick.saturating_sub(sent) > 1000u32.div_ceil(r) + SENT_SLACK {
+        return 0;
+    }
+    r
 }
 
 /// Coût du transfert du collecteur `s` à ce tick (millièmes d'E par tick) : son débit réel (`flow`) au coût de son

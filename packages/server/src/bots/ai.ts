@@ -41,6 +41,7 @@ import { newLanding, landingGoal, landingFactories, landingThink, type LandingSt
 import { intelOf, teamBoard, kindPowers, T, type Intel, type TeamBoard } from "./intel.ts";
 import { landComponents } from "./land.ts";
 import { analyse, frontRally } from "./strategy.ts";
+import { defenseProfile, type DefenseProfile } from "./counter.ts";
 import { engineers, builderUnits, type Project, type SpotState } from "./engineers.ts";
 import { engBuilders } from "./builders.ts";
 import { economy, mainGenUpgrade, crafterUpgrades, type Crafter } from "./economy.ts";
@@ -163,6 +164,11 @@ export class SkirmishAI implements Bot {
   enemyAir = 0;
   /** puissance terrestre ennemie (la plus forte) / la nôtre */
   landRatio = 1;
+  /** défense de l'adversaire visé par la terre, évaluée avec les rapports de force (niveaux normal et difficile ;
+   * `counter.ts`) */
+  defense: DefenseProfile | null = null;
+  /** dernière menace sur nos installations qui comptait de l'aviation (tick ; `Army.detectThreats`) */
+  lastAirThreat = -1e9;
   turretsAA = 0;
   /** stations de réparation prévues autour des défenses */
   repairPlanned = 0;
@@ -421,7 +427,10 @@ export class SkirmishAI implements Bot {
     if (!souche && this.planner.modules.length === 0) this.setupBase();
     this.survey(view);
     // (à tous les niveaux : le niveau facile aussi répond à une aviation adverse, `aaPressure`)
-    if (this.thinkN % 10 === 1) analyse(this);
+    if (this.thinkN % 10 === 1) {
+      analyse(this);
+      this.defense = this.level === "facile" ? null : defenseProfile(this);
+    }
     // Souche : sa propre boucle (souche/index.ts), avec la même armée, la même stratégie et le même renseignement
     if (souche) {
       soucheThink(this, out);

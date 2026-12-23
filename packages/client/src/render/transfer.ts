@@ -1,6 +1,6 @@
 // Transfert des collecteurs des Anciens (sim/src/legataires/collecte.rs, `transfer`) : un collecteur posé sur son
-// gisement envoie ce qu'il tire à la Cité par lévitation. Tant qu'il transfère (drapeau « au travail » et ordre de
-// récolte), un trait de verre bleu ciel, fin et très transparent, va de sa lentille au cœur de la Cité, et des paquets
+// gisement envoie ce qu'il tire à la Cité par lévitation. Tant qu'il transfère (débit réel non nul et ordre de
+// récolte ; compte plein, le débit est nul), un trait de verre bleu ciel, fin et très transparent, va de sa lentille au cœur de la Cité, et des paquets
 // de lumière glissent du collecteur vers la Cité au rythme du débit réel (collecte::flow, mot 6 du tampon de rendu) :
 // chaque paquet porte une quantité fixe (MASS_PACKET de masse, ENERGY_PACKET d'énergie). Paquets bleu pâle pour la
 // masse, cyan pour l'énergie. Tous les joueurs qui voient le collecteur et la Cité voient le trait.

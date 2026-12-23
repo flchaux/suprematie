@@ -120,7 +120,10 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   voir legataires/munitions.rs) ; production en marche et stock partagé dans une sauvegarde plus ancienne.
 /// - 58 : Anciens : plusieurs chantiers de dalle à la fois (`Cite::jobs`) et avant-postes (`Cite::outposts`), à la
 ///   fin ; le chantier unique d'une sauvegarde plus ancienne devient le premier de la liste (`batiments::upgrade_jobs`).
-pub const VERSION: u32 = 58;
+/// - 59 : Anciens : dernier tick où le transfert d'un collecteur est passé (`UnitCold::sent`, à la fin ; rendu
+///   seulement, voir legataires/collecte.rs, `flow`) ; 0 dans une sauvegarde plus ancienne : le trait réapparaît au
+///   premier tick où le transfert passe.
+pub const VERSION: u32 = 59;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])

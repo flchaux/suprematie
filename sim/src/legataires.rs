@@ -694,9 +694,15 @@ pub fn collect(w: &mut World, s: usize, x: i32, y: i32) {
     if let Some(b) = relay {
         relai::used(w, b);
     }
+    let tick = w.tick.max(1);
     let c = &mut w.units.cold[s];
     c.flags |= UF_WORKING;
     c.work = (acc - n * 1000).min(ACC_MASK) | (drawn << DRAWN_SHIFT) | ((cost % 1000) << COST_SHIFT);
+    // (rendu : le transfert passe quand une unité arrive, ou quand le compte a de la place pour plus d'une unité ; au
+    // plafond, une place d'une unité rouverte par une dépense ne compte que pour celui qui la remplit ; collecte::flow)
+    if n > 0 || room > 1 {
+        c.sent = tick;
+    }
     if n == 0 {
         return;
     }
