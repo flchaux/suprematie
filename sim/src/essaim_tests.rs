@@ -430,6 +430,8 @@ fn a_rooted_queen_is_not_sent_to_rebuild() {
     steps(&mut w, 2);
     assert!(!w.buildings[last].alive);
     assert!(w.ghosts.iter().any(|g| g.kind == B_ROOT && g.x == gx && g.y == gy), "fantôme de la racine");
+    // (décombres effacés : le fantôme est à prendre tout de suite, voir reconstruction_tests pour leur délai)
+    w.debris.clear();
     steps(&mut w, 60);
     assert!(essaim::rooted(&w, q), "la Reine reste enracinée");
     assert!(w.units.cold[q].orders.is_empty(), "aucun ordre de reconstruction : {:?}", w.units.cold[q].orders);

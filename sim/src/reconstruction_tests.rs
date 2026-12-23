@@ -1,8 +1,9 @@
 //! Tests de la reconstruction automatique (buildings/pose.rs, `rebuild_ghosts`) : seul un constructeur sans ordre
 //! part reconstruire de lui-même ; un ordre du joueur, même mis en file, passe avant et lui fait lâcher le chantier,
-//! qu'un autre constructeur au repos reprend.
+//! qu'un autre constructeur au repos reprend. Décombres : rien ne se rebâtit sur l'emprise d'un bâtiment détruit avant
+//! `DEBRIS_TICKS` ; pas de réparation sous le feu (`REPAIR_LOCK`).
 
-use crate::buildings::{complete_building, place_building};
+use crate::buildings::{complete_building, place_building, DEBRIS_TICKS, REPAIR_LOCK};
 use crate::data::*;
 use crate::fixed::TILE;
 use crate::orders::{apply_orders, O_MOVE, O_PATROL};
@@ -28,6 +29,13 @@ fn patrol(w: &mut World, id: u32, x: i32, y: i32) {
 fn rebuilding(w: &World, id: u32, x: i32, y: i32) -> bool {
     let s = w.unit(id).unwrap();
     matches!(w.units.cold[s].orders.first(), Some(&Order::Build { x: bx, y: by, .. }) if bx == x && by == y)
+}
+
+/// Détruit le bâtiment `b` et efface ses décombres (les tests de l'ordre de reconstruction n'attendent pas leur fin).
+fn destroy(w: &mut World, b: usize) {
+    crate::combat::damage_building(w, b, 1_000_000, 1);
+    w.step(&[]);
+    w.debris.clear();
 }
 
 fn building_at(w: &World, x: i32, y: i32) -> Option<usize> {
@@ -85,8 +93,7 @@ fn only_an_engineer_without_orders_rebuilds() {
     let busy = w.spawn_unit(U_ENG1, 0, 103 * TILE, 103 * TILE);
     let idle = w.spawn_unit(U_ENG1, 0, 112 * TILE, 112 * TILE);
     patrol(&mut w, busy, 120, 103);
-    crate::combat::damage_building(&mut w, a, 1_000_000, 1);
-    w.step(&[]);
+    destroy(&mut w, a);
     assert_eq!(w.ghosts.len(), 1, "fantôme noté");
     let mut taken = false;
     for _ in 0..60 {
@@ -105,7 +112,7 @@ fn only_an_engineer_without_orders_rebuilds() {
 fn a_queued_order_drops_the_automatic_rebuild() {
     let (mut w, a) = base();
     let eng = w.spawn_unit(U_ENG1, 0, 104 * TILE, 104 * TILE);
-    crate::combat::damage_building(&mut w, a, 1_000_000, 1);
+    destroy(&mut w, a);
     let mut taken = false;
     for _ in 0..40 {
         w.step(&[]);
@@ -136,7 +143,7 @@ fn an_abandoned_rebuild_is_resumed_by_an_idle_engineer() {
     let (mut w, a) = base();
     let first = w.spawn_unit(U_ENG1, 0, 104 * TILE, 104 * TILE);
     let second = w.spawn_unit(U_ENG1, 0, 114 * TILE, 114 * TILE);
-    crate::combat::damage_building(&mut w, a, 1_000_000, 1);
+    destroy(&mut w, a);
     // le plus proche part reconstruire et pose le chantier
     let mut site = None;
     for _ in 0..600 {
@@ -216,8 +223,7 @@ fn sowers_rebuild_only_without_orders() {
     let busy = w.spawn_unit(U_SOWER, 0, (lx + 1) * TILE, (ly + 4) * TILE);
     let idle = w.spawn_unit(U_SOWER, 0, (lx + 5) * TILE, (ly + 6) * TILE);
     patrol(&mut w, busy, lx - 8, ly + 4);
-    crate::combat::damage_building(&mut w, l, 1_000_000, 1);
-    w.step(&[]);
+    destroy(&mut w, l);
     assert!(w.ghosts.iter().any(|g| g.x == lx && g.y == ly), "fantôme noté");
     let mut taken = false;
     for _ in 0..40 {
@@ -232,4 +238,96 @@ fn sowers_rebuild_only_without_orders() {
     move_to(&mut w, idle, lx + 10, ly + 10, true);
     let s = w.unit(idle).unwrap();
     assert!(matches!(w.units.cold[s].orders[..], [Order::Move { .. }]), "l'ordre en file passe avant la replantation");
+}
+
+/// Décombres : pendant DEBRIS_TICKS après la destruction, rien ne se rebâtit sur l'emprise, ni de lui-même (fantôme)
+/// ni sur ordre ; l'ingénieur qui a l'ordre attend sur place, puis bâtit.
+#[test]
+fn debris_hold_back_any_rebuild() {
+    let (mut w, a) = base();
+    let idle = w.spawn_unit(U_ENG1, 0, 106 * TILE, 106 * TILE);
+    let ordered = w.spawn_unit(U_ENG1, 0, 112 * TILE, 104 * TILE);
+    crate::combat::damage_building(&mut w, a, 1_000_000, 1);
+    w.step(&[]);
+    assert!(building_at(&w, 100, 100).is_none(), "détruit");
+    assert_eq!(w.ghosts.len(), 1, "fantôme noté");
+    assert!(!crate::buildings::can_place(&w, 0, B_ASSEMBLER1, 100, 100, 0), "décombres : pose refusée");
+    let left = crate::buildings::debris_left(&w, 0, B_ASSEMBLER1, 100, 100, 0);
+    assert!(left > DEBRIS_TICKS - 5 && left <= DEBRIS_TICKS, "délai restant : {left}");
+    // l'équipe adverse, elle, peut bâtir là
+    assert_eq!(crate::buildings::debris_left(&w, 1, B_ASSEMBLER1, 100, 100, 0), 0);
+    // un ordre de construction sur les décombres : accepté, mais l'ingénieur attend
+    let s = w.unit(ordered).unwrap();
+    crate::orders::give(&mut w, s, false, Order::Build { kind: B_ASSEMBLER1, x: 100, y: 100, dir: 0, bid: 0 });
+    for _ in 0..DEBRIS_TICKS - 30 {
+        w.step(&[]);
+        assert!(building_at(&w, 100, 100).is_none(), "rien ne se rebâtit sur les décombres (tick {})", w.tick);
+        assert!(!rebuilding(&w, idle, 100, 100), "l'ingénieur au repos n'y va pas encore");
+    }
+    assert!(rebuilding(&w, ordered, 100, 100), "l'ordre du joueur attend la fin des décombres");
+    let mut site = false;
+    for _ in 0..200 {
+        w.step(&[]);
+        if building_at(&w, 100, 100).is_some_and(|b| w.buildings[b].kind == B_ASSEMBLER1) {
+            site = true;
+            break;
+        }
+    }
+    assert!(site, "les décombres levés, le chantier est posé");
+    // (purgés une fois par seconde)
+    for _ in 0..20 {
+        w.step(&[]);
+    }
+    assert!(w.debris.is_empty(), "décombres oubliés une fois finis");
+}
+
+/// Réparation : un bâtiment pris sous le feu ne remonte pas tant que les coups tombent ; REPAIR_LOCK après le dernier,
+/// l'ingénieur qui a l'ordre de le réparer s'y remet.
+#[test]
+fn no_repair_under_fire() {
+    let (mut w, a) = base();
+    let eng = w.spawn_unit(U_ENG1, 0, 103 * TILE, 103 * TILE);
+    let max = w.buildings[a].def().hp;
+    crate::combat::damage_building(&mut w, a, max / 2, 1);
+    let hp = w.buildings[a].hp;
+    assert!(hp < max);
+    let s = w.unit(eng).unwrap();
+    let r = w.building_ref(a);
+    crate::orders::give(&mut w, s, false, Order::Assist { target: r });
+    // un coup léger toutes les 2 s pendant 12 s
+    for t in 0..240 {
+        if t % 40 == 0 {
+            crate::combat::damage_building(&mut w, a, 1, 1);
+        }
+        w.step(&[]);
+        assert!(w.buildings[a].hp < hp, "pas de réparation sous le feu (tick {}) : {} >= {}", w.tick, w.buildings[a].hp, hp);
+    }
+    assert!(matches!(w.units.cold[s].orders.first(), Some(Order::Assist { .. })), "l'ingénieur garde son ordre");
+    assert!(crate::buildings::repair_wait(&w, a) > 0);
+    // le tir cesse : la réparation reprend après REPAIR_LOCK
+    for _ in 0..REPAIR_LOCK + 200 {
+        w.step(&[]);
+    }
+    assert_eq!(w.buildings[a].hp, max, "réparé une fois le tir fini");
+}
+
+/// Décombres et verrou de réparation passent dans une sauvegarde ; une sauvegarde plus ancienne n'en a pas.
+#[test]
+fn debris_and_the_repair_lock_survive_a_save() {
+    let (mut w, a) = base();
+    let tk = place_building(&mut w, 0, B_GENERATOR, 110, 100, 0).unwrap();
+    complete_building(&mut w, tk);
+    crate::combat::damage_building(&mut w, a, 1_000_000, 1);
+    crate::combat::damage_building(&mut w, tk, 10, 1);
+    w.step(&[]);
+    assert_eq!(w.debris.len(), 1);
+    assert!(w.buildings[tk].hurt_at != 0);
+    let r = crate::save::restore(&crate::save::snapshot(&w)).unwrap();
+    assert_eq!(r.debris.len(), 1);
+    assert_eq!(r.debris[0].until, w.debris[0].until);
+    assert_eq!(r.buildings[tk].hurt_at, w.buildings[tk].hurt_at);
+    assert_eq!(r.hash(), w.hash());
+    let old = crate::save::restore(&crate::save::write(&w, 60, &[])).unwrap();
+    assert!(old.debris.is_empty());
+    assert_eq!(old.buildings[tk].hurt_at, 0);
 }

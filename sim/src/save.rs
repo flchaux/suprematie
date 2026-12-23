@@ -126,7 +126,10 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 /// - 60 : Anciens : chaque vaisseau retient ses drones (`UnitCold::rack_hold`, à la fin) ; dans une sauvegarde plus
 ///   ancienne, ceux d'une Cité qui les retenait les retiennent (`munitions::upgrade_holds`). Les avant-postes n'ont plus
 ///   de compte à eux : ce qu'ils avaient revient au joueur (`avant_postes::merge_accounts`).
-pub const VERSION: u32 = 60;
+/// - 61 : décombres des bâtiments détruits au combat (`World::debris`, à la fin) et tick du dernier coup reçu par un
+///   bâtiment (`Building::hurt_at`, à la fin) ; dalle de la Cité perdue (`Cite::slab_debris`, à la fin) ; aucun décombre ni
+///   verrou de réparation dans une sauvegarde plus ancienne.
+pub const VERSION: u32 = 61;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])
@@ -197,6 +200,9 @@ pub fn write(w: &World, version: u32, team_stock: &[[i32; crate::data::NUM_ITEMS
     }
     if version >= 44 {
         w.cites.ser(&mut o);
+    }
+    if version >= 61 {
+        w.debris.ser(&mut o);
     }
     o.buf
 }
@@ -349,6 +355,9 @@ fn read_world(r: &mut R) -> Option<(World, Vec<[i32; crate::data::NUM_ITEMS]>)> 
                 c.arts.clear();
             }
         }
+    }
+    if r.version >= 61 {
+        w.debris = Ser::de(r);
     }
     Some((w, team_stock))
 }

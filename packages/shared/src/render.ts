@@ -182,6 +182,9 @@ export const EV = {
   L_OUTPOST_BLOCKED: 135,
   /** Anciens : avant-poste fondé (joueur, x, y, référence du bâtiment) */
   L_OUTPOST: 136,
+  /** reconstruction refusée sur les décombres d'un bâtiment détruit (joueur, x, y, secondes restantes ; sim
+   * buildings/pose.rs, DEBRIS_TICKS ; dalle de la Cité : legataires/batiments.rs) */
+  DEBRIS: 137,
   /** mine IEM qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine) */
   EMP: 112,
   /** mine à charge creuse qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine) ; l'explosion

@@ -283,6 +283,13 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
           sfx.error();
         }
         break;
+      case EV.DEBRIS:
+        // [joueur, x, y, secondes] : reconstruction refusée sur des décombres
+        if (a === ui.me) {
+          pushMessage(`Décombres d'un bâtiment détruit : reconstruction possible dans ${e} s`, "alert", { x: c / TILE, z: d / TILE });
+          sfx.error();
+        }
+        break;
       case EV.L_RELAY_BLOCKED:
         // [joueur, x, y, bâtiment] : le collecteur n'a pas pu poser le relai (ou la tourelle de garde) à cet endroit
         if (a === ui.me) {

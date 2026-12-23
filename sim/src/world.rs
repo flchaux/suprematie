@@ -736,11 +736,13 @@ pub struct Building {
     pub surplus: bool,
     /// bras de surplus : réserve de chaque objet qu'il laisse à un stock (0 : `buildings::SURPLUS_KEEP`)
     pub keep: u16,
+    /// tick du dernier coup reçu (0 : aucun) ; pas de réparation pendant `buildings::REPAIR_LOCK` ticks ensuite
+    pub hurt_at: u32,
 }
 crate::ser_struct!(Building {
     alive, gen, kind, owner, dir, x, y, hp, build, paid, net, wake, recipe, inv, out, progress, working, hand, phase, timer, line, line_idx,
     queue, repeat, rally, cooldown, target, turret, shield, shield_down, link, charge, ammo, stun, enabled, watchers, stalled, tech, stash,
-    share, pass, vpass, level, floor, upgrade, filters, flow, flow_at, turn, lot, fuel, fuel_alert, split; since 2: clock, shards, purity; since 8: mods, mod_job, mod_left, mod_n; since 11: kit; since 16: fix, mech_at; since 18: terra; since 28: prio; since 29: stance, hit_by, hit_tick; since 32: surplus, keep
+    share, pass, vpass, level, floor, upgrade, filters, flow, flow_at, turn, lot, fuel, fuel_alert, split; since 2: clock, shards, purity; since 8: mods, mod_job, mod_left, mod_n; since 11: kit; since 16: fix, mech_at; since 18: terra; since 28: prio; since 29: stance, hit_by, hit_tick; since 32: surplus, keep; since 61: hurt_at
 });
 
 impl Building {
@@ -784,6 +786,19 @@ pub struct Ghost {
     pub taken: u32,
 }
 crate::ser_struct!(Ghost { owner, kind, x, y, dir, recipe, taken });
+
+/// Décombres d'un bâtiment détruit au combat : emprise (cases) où l'équipe `team` ne peut rien reconstruire avant le
+/// tick `until` (voir buildings::pose, `DEBRIS_TICKS`).
+#[derive(Clone, Copy, Default)]
+pub struct Debris {
+    pub team: u8,
+    pub x: i32,
+    pub y: i32,
+    pub w: u8,
+    pub h: u8,
+    pub until: u32,
+}
+crate::ser_struct!(Debris { team, x, y, w, h, until });
 
 #[derive(Clone, Copy, Default)]
 pub struct Projectile {
@@ -918,6 +933,8 @@ pub const EV_ATTACKED: i32 = 19;
 pub const HOME_R: i32 = 20;
 /// Usine à l'arrêt faute de composants depuis 10 s : joueur, x, y (centre), premier composant manquant.
 pub const EV_FACTORY_STARVED: i32 = 20;
+/// Reconstruction refusée sur des décombres (buildings::DEBRIS_TICKS) : joueur, x, y (centre), secondes restantes.
+pub const EV_DEBRIS: i32 = 137;
 // (41 : ancien EV_FUEL_LOW, « moins d'une minute de combustible », retiré le 15 décembre 2026 ; numéro à ne pas reprendre)
 /// générateur à sec : sa zone s'éteint [joueur, x, y, type]
 pub const EV_FUEL_DRY: i32 = 42;
@@ -986,6 +1003,8 @@ pub struct World {
     pub carriers: Vec<crate::logistics::Carrier>,
     /// bâtiments détruits à reconstruire (fantômes) : les ingénieurs inactifs s'en chargent
     pub ghosts: Vec<Ghost>,
+    /// décombres des bâtiments détruits au combat : rien ne s'y reconstruit avant leur fin (buildings::pose)
+    pub debris: Vec<Debris>,
     /// unité qui tire (pendant la résolution d'un tir ou d'un impact), pour créditer la destruction
     pub shooter: u32,
     /// origine du tir en cours de résolution (blindage frontal du Gardien) ; i32::MIN : inconnue
@@ -1179,6 +1198,7 @@ impl World {
             jams: Vec::new(),
             carriers: Vec::new(),
             ghosts: Vec::new(),
+            debris: Vec::new(),
             shooter: NONE,
             hit_from: (i32::MIN, 0),
             hit_weapon: 255,
@@ -1531,6 +1551,10 @@ impl World {
     }
 
     pub fn step(&mut self, orders: &[i32]) -> u32 {
+        if self.tick % 20 == 7 && !self.debris.is_empty() {
+            let t = self.tick;
+            self.debris.retain(|r| r.until > t);
+        }
         if self.tick % 20 == 7 && !self.ghosts.is_empty() {
             crate::buildings::rebuild_ghosts(self);
         }
@@ -1675,12 +1699,21 @@ impl World {
                 if b.surplus {
                     h.add(b.keep as u64 | 1 << 52);
                 }
+                // coup reçu : verrou de réparation (jamais touché : hash inchangé)
+                if b.hurt_at != 0 {
+                    h.add(b.hurt_at as u64 | 1 << 56);
+                }
             }
         }
         h.add(self.ghosts.len() as u64);
         for g in &self.ghosts {
             h.add(g.kind as u64 | (g.owner as u64) << 16 | (g.dir as u64) << 24 | (g.taken as u64) << 32);
             h.add_i32(g.x | g.y << 16);
+        }
+        // décombres (aucun : hash inchangé)
+        for r in &self.debris {
+            h.add(r.team as u64 | (r.w as u64) << 8 | (r.h as u64) << 16 | (r.until as u64) << 24);
+            h.add_i32(r.x | r.y << 16);
         }
         for l in &self.belts.lines {
             if l.alive {

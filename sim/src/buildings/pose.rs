@@ -107,6 +107,51 @@ pub fn add_ghost(w: &mut World, b: usize) {
     w.ghosts.push(g);
 }
 
+/// Décombres : après la destruction d'un bâtiment au combat, son équipe ne peut rien reconstruire sur son emprise
+/// pendant 25 s, ni de lui-même (fantôme) ni sur ordre. Un char léger parcourt une cinquantaine de cases dans ce temps,
+/// plus que la portée des tourelles (14 à 26 cases) : l'attaquant qui a ouvert une brèche a le temps d'y passer avant
+/// que la défense soit rebâtie.
+pub const DEBRIS_TICKS: u32 = 25 * 20;
+/// Réparation : un bâtiment endommagé ne se répare (ingénieur, commandant, semeur, Reine, Arche) que 5 s après son
+/// dernier coup reçu. Presque toutes les armes tirent au moins une fois en 5 s : sous le feu, il ne remonte pas ; dès
+/// que le tir cesse, sa réparation reprend.
+pub const REPAIR_LOCK: u32 = 5 * 20;
+
+/// Le bâtiment `b`, détruit au combat, laisse des décombres sur son emprise (voir `DEBRIS_TICKS`).
+pub fn add_debris(w: &mut World, b: usize) {
+    let bb = &w.buildings[b];
+    let (bw, bh) = bb.size();
+    let r = Debris { team: w.team_of(bb.owner), x: bb.x, y: bb.y, w: bw as u8, h: bh as u8, until: w.tick + DEBRIS_TICKS };
+    w.debris.push(r);
+}
+
+/// Ticks avant que le joueur `owner` puisse poser `kind` en (x, y, dir) sans toucher de décombres de son équipe (0 :
+/// rien ne l'en empêche). Les emprises de l'Arche et de la Cité qui se posent n'en tiennent pas compte : ce sont des
+/// unités qui atterrissent, pas une reconstruction.
+pub fn debris_left(w: &World, owner: u8, kind: u16, x: i32, y: i32, dir: u8) -> u32 {
+    if w.debris.is_empty() || matches!(kind, B_ARK_DOCK | B_CITE_DOCK) || kind as usize >= BUILDINGS.len() || owner as usize >= w.players.len() {
+        return 0;
+    }
+    let team = w.team_of(owner);
+    let (bw, bh) = dims(kind, dir);
+    let mut left = 0;
+    for r in &w.debris {
+        if r.team == team && r.until > w.tick && x < r.x + r.w as i32 && r.x < x + bw && y < r.y + r.h as i32 && r.y < y + bh {
+            left = left.max(r.until - w.tick);
+        }
+    }
+    left
+}
+
+/// Ticks avant que le bâtiment `b` puisse être réparé (0 : il peut l'être ; voir `REPAIR_LOCK`).
+pub fn repair_wait(w: &World, b: usize) -> u32 {
+    let t = w.buildings[b].hurt_at;
+    if t == 0 {
+        return 0;
+    }
+    (t + REPAIR_LOCK).saturating_sub(w.tick)
+}
+
 /// L'ingénieur `id` a-t-il encore l'ordre de construire ce fantôme ?
 fn ghost_taken_by(w: &World, id: u32, g: &Ghost) -> bool {
     let Some(s) = w.unit(id) else { return false };
@@ -379,6 +424,10 @@ fn can_place_with(w: &World, owner: u8, kind: u16, x: i32, y: i32, dir: u8, terr
     }
     let (bw, bh) = dims(kind, dir);
     if x < 1 || y < 1 || x + bw > w.map.w - 1 || y + bh > w.map.h - 1 {
+        return false;
+    }
+    // décombres d'un bâtiment de l'équipe détruit au combat il y a moins de DEBRIS_TICKS
+    if debris_left(w, owner, kind, x, y, dir) > 0 {
         return false;
     }
     // lave (voir lave.rs) : rien ne s'y pose, pas même un tapis surélevé ; sauf l'écumoire et l'échangeur de lave des

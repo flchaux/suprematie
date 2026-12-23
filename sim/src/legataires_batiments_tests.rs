@@ -336,8 +336,16 @@ fn a_destroyed_building_empties_its_slab_without_wreck() {
     assert_eq!(w.wrecks.iter().filter(|r| r.alive).count(), wrecks, "pas d'épave");
     assert_eq!(slab_units_of(&w).len(), 1);
     assert!(w.units.cold[s].shield <= max - DEF_HP, "moins de défense : la bulle baisse");
+    // décombres : la dalle ne se rebâtit pas tout de suite, le joueur sait dans combien de temps
+    w.events.clear();
+    build_on(&mut w, 0, SAVOIR);
+    assert!(sites(&w).is_empty(), "pas de chantier sur les décombres");
+    let ev = w.events.chunks(5).find(|e| e[0] == EV_DEBRIS && e[1] == 0).expect("le joueur est prévenu du délai");
+    assert!(ev[4] > 20 && ev[4] <= 25, "secondes restantes : {}", ev[4]);
+    steps(&mut w, crate::buildings::DEBRIS_TICKS);
     // la dalle se rebâtit
     build_on(&mut w, 0, SAVOIR);
+    assert_eq!(sites(&w), vec![(0, SAVOIR)]);
     finish(&mut w);
     w.step(&[]);
     assert_eq!(slab_units_of(&w).len(), 2);

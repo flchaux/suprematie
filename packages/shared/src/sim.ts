@@ -25,6 +25,7 @@ export interface SimExports {
   zone_economy(player: number, tx: number, ty: number): number;
   souche_rates(player: number): number;
   can_place(owner: number, kind: number, x: number, y: number, dir: number): number;
+  debris_left(owner: number, kind: number, x: number, y: number, dir: number): number;
   is_sea(x: number, y: number): number;
   twin_preview(nWords: number): number;
   formation_preview(nWords: number): number;
@@ -225,6 +226,11 @@ export class Sim {
   }
   canPlace(owner: number, kind: number, x: number, y: number, dir: number): boolean {
     return this.ex.can_place(owner, kind, x, y, dir) !== 0;
+  }
+  /** Ticks avant que `owner` puisse poser ce bâtiment là sans toucher les décombres d'un bâtiment détruit de son équipe
+   * (0 : aucun ; sim buildings/pose.rs, DEBRIS_TICKS). */
+  debrisLeft(owner: number, kind: number, x: number, y: number, dir: number): number {
+    return this.ex.debris_left(owner, kind, x, y, dir);
   }
   /** Case de mer (eau salée : la Souche n'en tire rien sans la Désalinisation) ; faux dans une partie sans la Souche. */
   isSea(x: number, y: number): boolean {

@@ -1223,8 +1223,13 @@ pub fn damage_building(w: &mut World, b: usize, dmg: i32, attacker: u8) {
         let o = w.buildings[b].owner;
         reflect(w, dmg, o);
     }
+    let tick = w.tick;
     let bb = &mut w.buildings[b];
     bb.hp -= dmg;
+    // coup reçu : pas de réparation avant buildings::REPAIR_LOCK
+    if dmg > 0 {
+        bb.hurt_at = tick.max(1);
+    }
     if bb.hp <= 0 {
         w.dead_buildings.push(b as u32);
         // un bâtiment détruit sur le terreau de la Souche est digéré
@@ -1619,6 +1624,10 @@ pub fn cleanup_dead(w: &mut World) {
             let fauna = w.team_of(owner) == crate::nature::NATURE_TEAM;
             if w.buildings[b].complete() && w.players[owner as usize].alive && !fauna {
                 buildings::add_ghost(w, b);
+            }
+            // décombres : son équipe ne rebâtit rien sur son emprise avant un moment (buildings::DEBRIS_TICKS)
+            if w.players[owner as usize].alive && !fauna {
+                buildings::add_debris(w, b);
             }
             // chantier rendu au joueur à moitié ? non : perdu
             buildings::remove_building(w, b, !fauna);

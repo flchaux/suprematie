@@ -360,8 +360,16 @@ export async function updateGhost(gc: GameClient): Promise<void> {
     for (let i = 3; i + 1 < v.length; i += 2) cost.push([v[i], v[i + 1]]);
     lineCost = args.length > 2 ? { n: (args.length - 2) / 3, cost, pct: v[0] ?? 0, grass: v[1] ?? 0, seve: v[2] ?? 0 } : null;
   }
-  // Souche : un emplacement refusé sur le désert ou les terres volcaniques (sim/src/biomes.rs) dit pourquoi
   let why: string | null = null;
+  // décombres d'un bâtiment détruit de notre équipe (sim buildings/pose.rs, DEBRIS_TICKS) : rien ne s'y rebâtit avant
+  // leur fin, quelle que soit la race
+  const firstBad = cells.findIndex((_, i) => !okAt[i]);
+  if (firstBad >= 0) {
+    const c = cells[firstBad];
+    const left = (await gc.query<number>("debrisLeft", [ui.me, ui.buildKind, c.x, c.y, c.dir])) ?? 0;
+    if (left > 0) why = debrisWhy(left);
+  }
+  // Souche : un emplacement refusé sur le désert ou les terres volcaniques (sim/src/biomes.rs) dit pourquoi
   if ((def.race ?? 0) === 1 && def.key !== "seed_heart" && gc.map) {
     const bm = biomeMap(gc.map);
     for (let i = 0; i < cells.length && !why; i++) {
@@ -373,7 +381,7 @@ export async function updateGhost(gc: GameClient): Promise<void> {
     }
   }
   // Transhumants : pourquoi un module est refusé (portée de l'Arche déployée, règle du camp ; voir sim/src/ancrage.rs)
-  if ((def.race ?? 0) === RACE_TRANSH && !gc.deployUnits.length && cells.length && !okAt[0]) why = transhWhy(gc, def.key, cells[0].x + def.w / 2, cells[0].y + def.h / 2);
+  if (!why && (def.race ?? 0) === RACE_TRANSH && !gc.deployUnits.length && cells.length && !okAt[0]) why = transhWhy(gc, def.key, cells[0].x + def.w / 2, cells[0].y + def.h / 2);
   // lave (sim/src/lave.rs) : rien ne s'y pose, quelle que soit la race
   if (!why && gc.map?.lava) {
     for (let i = 0; i < cells.length && !why; i++) {
@@ -413,6 +421,11 @@ export async function updateGhost(gc: GameClient): Promise<void> {
   gc.scene.showRange(cur.x + def.w / 2, cur.y + def.h / 2, wpn ? wpn.range : def.radar || def.shieldR || relayR || grassR || detectR, wpn?.minRange ?? 0);
 }
 
+/** Décombres encore là pour `ticks` (20 par seconde). */
+export function debrisWhy(ticks: number): string {
+  return `décombres d'un bâtiment détruit : reconstruction possible dans ${Math.ceil(ticks / 20)} s`;
+}
+
 /** Raison d'un refus de pose d'un module des Transhumants au point (x, y) (cases), d'après la fiche de l'Arche
  * sélectionnée. */
 function transhWhy(gc: GameClient, key: string, x: number, y: number): string {
@@ -434,6 +447,8 @@ export function placeBuildings(gc: GameClient, shift: boolean): void {
   }
   const cells = gc.ghostCells.filter((c) => c.ok);
   if (!cells.length) {
+    // raison du refus montrée dans l'aperçu (décombres, désert, lave…) : redite en message
+    if (ui.placeWhy) pushMessage(ui.placeWhy[0].toUpperCase() + ui.placeWhy.slice(1), "alert");
     sfx.error();
     return;
   }

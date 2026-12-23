@@ -255,8 +255,11 @@ pub struct Cite {
     pub jobs: Vec<u32>,
     /// avant-postes du joueur (avant_postes.rs), par référence de bâtiment croissante
     pub outposts: Vec<avant_postes::Outpost>,
+    /// décombres de chaque dalle dont le bâtiment a été détruit : tick avant lequel rien ne s'y rebâtit (0 : aucun ;
+    /// batiments::units_tick, `build`)
+    pub slab_debris: Vec<u32>,
 }
-crate::ser_struct!(Cite { unit, dock, bx, by; since 45: phase, timer; since 46: cursors, mode, fire_cut, prod_cut, got, dem, bank, relics, grow, placed, arts, surge_cd, surge_left, veil, drones, sat_x, sat_y, sat_left, sat_cd, strike_cd; since 47: drone_work, drone_hold; since 48: amiral; since 49: slots, job_slot, job_kind, job_work; since 53: slab_units; since 54: relays; since 57: drone_pause, drone_use; since 58: jobs, outposts });
+crate::ser_struct!(Cite { unit, dock, bx, by; since 45: phase, timer; since 46: cursors, mode, fire_cut, prod_cut, got, dem, bank, relics, grow, placed, arts, surge_cd, surge_left, veil, drones, sat_x, sat_y, sat_left, sat_cd, strike_cd; since 47: drone_work, drone_hold; since 48: amiral; since 49: slots, job_slot, job_kind, job_work; since 53: slab_units; since 54: relays; since 57: drone_pause, drone_use; since 58: jobs, outposts; since 61: slab_debris });
 
 /// Joueur de la race.
 #[inline]

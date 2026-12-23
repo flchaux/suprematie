@@ -599,7 +599,11 @@ pub fn construct(w: &mut World, s: usize, b: usize) -> bool {
     let owner = w.units.owner[s] as usize;
     if bb.complete() {
         if bb.hp < def.hp {
-            // réparation
+            // réparation, pas sous le feu : le constructeur attend REPAIR_LOCK après le dernier coup (sans travailler :
+            // un constructeur armé se défend)
+            if buildings::repair_wait(w, b) > 0 {
+                return true;
+            }
             let bp = build_power(w, s) as i32;
             let bb = &mut w.buildings[b];
             bb.hp = (bb.hp + (def.hp / (def.build as i32 * 4).max(4)).max(1) * bp / 10).min(def.hp);
@@ -1269,6 +1273,10 @@ fn run_order(w: &mut World, s: usize) -> u32 {
             if let Some(b) = buildings::clear_for_replace(w, owner, bk, x, y, dir) {
                 let r = w.building_ref(b);
                 w.units.cold[s].orders[0] = Order::Build { kind: bk, x, y, dir, bid: r };
+                return NONE;
+            }
+            // décombres d'un bâtiment détruit : le constructeur attend sur place qu'on puisse rebâtir (DEBRIS_TICKS)
+            if buildings::debris_left(w, owner, bk, x, y, dir) > 0 {
                 return NONE;
             }
             match buildings::place_building(w, owner, bk, x, y, dir) {

@@ -346,6 +346,15 @@ pub extern "C" fn can_place(owner: i32, kind: i32, x: i32, y: i32, dir: i32) -> 
     with_world(|w| buildings::can_place(w, owner as u8, kind as u16, x, y, dir as u8) as i32, 0)
 }
 
+/// Ticks avant que le joueur puisse poser ce bâtiment là sans toucher de décombres de son équipe (0 : aucun).
+#[no_mangle]
+pub extern "C" fn debris_left(owner: i32, kind: i32, x: i32, y: i32, dir: i32) -> i32 {
+    if owner < 0 || kind < 0 {
+        return 0;
+    }
+    with_world(|w| buildings::debris_left(w, owner as u8, kind as u16, x, y, dir as u8) as i32, 0)
+}
+
 /// Aperçu de pose des machines jumelles. Tampon d'entrée (i32) : [joueur, type, puis (x, y, dir)…] ;
 /// renvoie, par emplacement, les cases de bord collées à une future jumelle (voir twins::twin_preview).
 #[no_mangle]

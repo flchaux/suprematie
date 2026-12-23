@@ -235,9 +235,21 @@ pub fn build(w: &mut World, k: usize, s: usize, slot: i32, kind: i32) -> bool {
     if TECH[i] != 0 && !w.players[p as usize].has_tech(TECH[i]) {
         return false;
     }
+    // décombres d'un bâtiment détruit sur cette dalle : le joueur est prévenu du temps qui reste
+    let left = debris_left(w, k, slot as usize);
+    if left > 0 {
+        let (x, y) = slab_pos(w, s, slot as usize);
+        w.ev(crate::world::EV_DEBRIS, p as i32, x, y, left.div_ceil(20) as i32);
+        return false;
+    }
     // (payé au fil du chantier : debit.rs)
     w.cites[k].jobs.push(job(slot as usize, kind as u8, 0));
     true
+}
+
+/// Ticks avant que la dalle `slot` de la Cité `k` puisse être rebâtie (0 : tout de suite ; voir `units_tick`).
+pub fn debris_left(w: &World, k: usize, slot: usize) -> u32 {
+    w.cites[k].slab_debris.get(slot).map_or(0, |&t| t.saturating_sub(w.tick))
 }
 
 /// Démolit le bâtiment de la dalle `slot` (la moitié de son prix revient), ou annule son chantier (tout revient).
@@ -304,6 +316,13 @@ pub fn units_tick(w: &mut World, k: usize, s: usize) {
             w.cites[k].slab_units[j] = NONE;
             if kind != VIDE {
                 w.cites[k].slots[j] = VIDE;
+                // décombres : rien ne se rebâtit sur cette dalle avant buildings::DEBRIS_TICKS
+                let until = w.tick + crate::buildings::DEBRIS_TICKS;
+                let c = &mut w.cites[k];
+                if c.slab_debris.len() < n {
+                    c.slab_debris.resize(n, 0);
+                }
+                c.slab_debris[j] = until;
                 let (x, y) = slab_pos(w, s, j);
                 w.ev(EV_CITE_SLOT_LOST, owner as i32, x, y, kind as i32);
                 cap_shield(w, s);

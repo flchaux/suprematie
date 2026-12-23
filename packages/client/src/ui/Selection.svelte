@@ -289,6 +289,8 @@
     // chantier des Transhumants hors du camp : il se construit avec ce que les chariots lui apportent
     if (info.build < 65536 && info.transh?.outside) return { text: `En construction ${Math.floor((info.build / 65536) * 100)} % · hors du camp : les chariots lui apportent ses matériaux` + (info.stalled ? " (en attente)" : ""), kind: info.stalled ? "warn" : "build" };
     if (info.build < 65536) return { text: `En construction ${Math.floor((info.build / 65536) * 100)} %` + (info.stalled ? " · en attente de matériaux" : ""), kind: info.stalled ? "warn" : "build" };
+    // touché il y a moins de 5 s : pas de réparation (sim buildings/pose.rs, REPAIR_LOCK)
+    if ((info.repairIn ?? 0) > 0 && info.hp < bdef.hp) return { text: `Sous le feu : réparable ${Math.ceil(info.repairIn / 20)} s après le dernier coup reçu`, kind: "warn" };
     if (paused) return { text: "En pause : ni énergie, ni ingrédients, ni production ; il reprendra là où il en était", kind: "paused" };
     if (info.upgrade > 0) return { text: `Amélioration en cours ${Math.floor(info.upgrade / 10)} % (${bdef.key === "main_generator" ? "toujours en service" : layer ? "elle pond toujours" : "arrêté"} pendant le chantier)`, kind: "build" };
     // un extracteur sur un gisement d'hydrocarbure n'a pas besoin d'électricité
