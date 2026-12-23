@@ -36,6 +36,7 @@
 //                   fabriquer). Partie du 13 décembre 2026 : dix usines terrestres, aucune n'avait d'acier ni de munitions
 //                   à sa portée, et le bot n'alignait que des robots de ligne à la 128e minute.
 //   pertes          premiers dégâts infligés : au moins une unité ou un bâtiment ennemi détruit
+//   palier 2        première recherche du palier 2 faite (Électronique, le plus souvent)
 //   arrivée         (duels avec faune, à la place de « pertes », qui compterait les bêtes tuées) une unité de combat du
 //                   bot à moins de 20 cases d'un bâtiment de l'adversaire
 //   faune           (duels avec faune) le bot n'est pas éliminé avant la fin du duel (colonne : minute de l'élimination,
@@ -113,6 +114,14 @@ const DEADLINES: Record<string, Record<string, number>> = {
   // graine 7001)
   blindé: { rush: 24, adaptive: 16, turtle: 18, tech: 19 },
   pertes: { rush: 22, adaptive: 21, turtle: 24, tech: 24 },
+  // première recherche du palier 2 (Électronique, le plus souvent) : antiaérien, artillerie mobile, aviation en
+  // dépendent. Avant le 23 décembre 2026, ses lots 2 ne venaient que du module technologique, fondé vers 8 minutes et
+  // bâti vers 13 faute de fer : Électronique entre 18 et 29 minutes, ou jamais en 30 minutes (Rush sans module
+  // technologique) ; depuis, une cellule de lots 2 dans le module principal (`cell:pack2gear`) : 11,7 à 18,8 minutes
+  // (graines 7001 et 7102, cartes de test:ai). Rush n'est pas exigé dans les 25 minutes de test:ai (26) : son module
+  // principal reste bloqué dès 6 minutes sur sa deuxième cellule de robots (84 fers, fer entre 0 et 70, ses usines
+  // prennent tout), avant comme après la cellule de lots 2 ; il n'atteint donc jamais la fin de son plan
+  "palier 2": { rush: 26, adaptive: 18, turtle: 18, tech: 20 },
 };
 const MILESTONES = Object.keys(DEADLINES);
 /** Duels avec faune contre un joueur passif : « arrivée » à la place de « pertes ». Échéances de tous les niveaux : le
@@ -257,6 +266,8 @@ async function play(seed: number, races: number[], teams: boolean, duel?: Duel):
   // unités de combat de l'usine terrestre des Industriels qui coûtent de l'acier (jalon « blindé »)
   const steelItem = data.items.findIndex((it) => it.key === "steel");
   const armoured = new Set([...combat].filter((i) => data.units[i].factory === 1 && !data.units[i].race && data.units[i].cost.some(([it]) => it === steelItem)));
+  // recherches du palier 2 des Industriels (jalon « palier 2 »)
+  const tier2 = data.techs.map((t, i) => (t.tier === 2 && !t.race ? i : -1)).filter((i) => i >= 0);
   const factory = new Set(data.buildings.map((b, i) => (b.factory > 0 ? i : -1)).filter((i) => i >= 0));
   const organ = new Set(["leaves", "taproot"].map((k) => data.buildings.findIndex((b) => b.key === k)));
   const eggs = new Set(data.units.map((u, i) => (u.egg ? i : -1)).filter((i) => i >= 0));
@@ -324,6 +335,7 @@ async function play(seed: number, races: number[], teams: boolean, duel?: Duel):
             if (tb.migrations > 0) mark(i, "migration", tick);
           }
           if (races[i] === 0) {
+            if (tier2.some((t) => hasTech(view.players[i], t))) mark(i, "palier 2", tick);
             const stuck = b.bot.planner.modules.find((m) => m.full && (b.bot.pendingPlan.get(m)?.length ?? 0) > 0);
             if (!stuck) frozenSince[i] = -1;
             else if (frozenSince[i] < 0) frozenSince[i] = tick;

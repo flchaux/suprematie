@@ -76,6 +76,8 @@ export class SkirmishAI implements Bot {
   starved = new Map<number, number>();
   busy = new Map<number, Project>();
   pendingPlan = new Map<Module, string[]>();
+  /** Industriels : cellule de lots 2 ajoutée au plan du module principal (`mainPack2`, une fois par partie). */
+  mainPack2 = false;
   modulePlansUsed = 0;
   lastResearch = -1e9;
   /** recherche en cours suivie (research.ts `stalled`) : sa progression, et le tick où elle a bougé pour la dernière fois */

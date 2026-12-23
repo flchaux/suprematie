@@ -58,6 +58,7 @@ const MIN = 1200;
 // Les modules à cellules n'ont donc pas d'assembleurs « sushi » d'engrenages ou de circuits.
 // La Production terrestre est acquise au départ : la cellule de robots passe avant la science, pour
 // avoir une armée tôt.
+// (les lots 2 s'y ajoutent une fois ce plan fini, acier et munitions compris : `mainPack2`, builders.ts)
 const MAIN = ["cell:robot", "cell:science", "cell:circuits"];
 const MAIN_RUSH = ["cell:robot", "cell:science", "cell:robot"];
 const OPENING = ["iron", "iron", "copper", "slot", "iron", "copper", "slot", "iron"];

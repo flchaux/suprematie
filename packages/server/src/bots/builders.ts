@@ -96,6 +96,7 @@ export function engBuilders(ai: SkirmishAI, u: BotUnit): EngBuilder[] {
     }
     // emplacement suivant du plan du module
     armyInputs(ai, m);
+    mainPack2(ai, m);
     const pend = ai.pendingPlan.get(m);
     // module plein : ce qui reste de son plan ne s'y posera plus (reporté sur un autre module, ou abandonné)
     if (pend && pend.length && m.full) spillRest(ai, m);
@@ -112,10 +113,10 @@ export function engBuilders(ai: SkirmishAI, u: BotUnit): EngBuilder[] {
         let prio = 800 - m.id * 50;
         // module technologique : tous ses emplacements portent le goût de la personnalité pour la recherche (Tech : 850,
         // au-dessus du seuil où les usines laissent les plaques aux chantiers, voir buildWaits)
-        if (type === "lab" || type.startsWith("A:pack") || m.role === "tech") prio += P.techBias;
+        if (type === "lab" || type.startsWith("A:pack") || type === "cell:pack2gear" || m.role === "tech") prio += P.techBias;
         // aviation ennemie : la chaîne des lots 2 d'abord (sans elle, ni tourelle ni DCA antiaériennes : recherches du
         // palier 2, `aaResearch`)
-        if ((type === "cell:pack2" || type === "A:pack2" || type === "cell:sciencebus" || (m.role === "tech" && type === "lab")) && aaPressure(ai) > AA_RESPONSE) prio += 100;
+        if ((type === "cell:pack2" || type === "cell:pack2gear" || type === "A:pack2" || type === "cell:sciencebus" || (m.role === "tech" && type === "lab")) && aaPressure(ai) > AA_RESPONSE) prio += 100;
         if (type.startsWith("factory")) prio += P.name === "rush" ? 80 : 20;
         // première usine (et ses fournisseurs) : avant tout le reste (ingénieurs et armée en dépendent)
         if ((isFactoryEntry(ai, type) || pend.slice(0, 4).includes("factory:land_factory")) && !hasFactorySlot(ai)) prio = 985;
@@ -393,6 +394,23 @@ export function armyInputs(ai: SkirmishAI, m: Module): void {
     if (m.id > 0 && have === 0 && type === "F:steel") pend.unshift(type);
     else pend.push(type);
   }
+}
+
+/**
+ * Lots 2 du module principal (Industriels, 23 décembre 2026) : une fois son plan fini (usine, science, circuits, acier
+ * et munitions de `armyInputs`), une cellule de lots 2 (`cell:pack2gear`) en tête de son tapis, en amont de son
+ * laboratoire ; Rush, dont le tapis n'a pas de circuits, reçoit d'abord une cellule de circuits. Une seule fois par
+ * partie. Avant, les lots 2 ne venaient que du module technologique, fondé vers 8 minutes et bâti vers 13 faute de fer
+ * (ses mines d'abord) : Électronique entre 18 et 29 minutes, ou jamais en 30 minutes (Rush, Adaptive). Placée plus tôt,
+ * devant l'acier, elle remplissait un module principal court : plus de chars, et des duels perdus contre l'ancien bot.
+ */
+export function mainPack2(ai: SkirmishAI, m: Module): void {
+  if ((ai.ctx.race ?? 0) !== 0 || m.id !== 0 || m.full || ai.mainPack2) return;
+  const pend = ai.pendingPlan.get(m);
+  if (!pend || pend.length) return;
+  ai.mainPack2 = true;
+  if (!ai.persona.plan0.includes("cell:circuits")) pend.push("cell:circuits");
+  pend.push("cell:pack2gear");
 }
 
 /** Entrée de plan d'un type qui fait une usine (cellule de robots ou usine seule). */
