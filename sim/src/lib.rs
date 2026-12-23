@@ -315,10 +315,10 @@ pub extern "C" fn zone_economy(player: i32, tx: i32, ty: i32) -> *const u8 {
     set_out_bytes(s.into_bytes())
 }
 
-/// Débits de chaque bâtiment de la Souche, pour la vue économique (voir zone_eco::souche_rates).
+/// Débits par lieu de la Souche et des Anciens, pour la vue économique (voir zone_eco::eco_rates).
 #[no_mangle]
-pub extern "C" fn souche_rates(player: i32) -> *const u8 {
-    let v = with_world(|w| zone_eco::souche_rates(w, player), Vec::new());
+pub extern "C" fn eco_rates(player: i32) -> *const u8 {
+    let v = with_world(|w| zone_eco::eco_rates(w, player), Vec::new());
     set_out_i32(&v)
 }
 
@@ -1013,6 +1013,8 @@ mod legataires_modes_tests;
 mod legataires_artefacts_tests;
 #[cfg(test)]
 mod legataires_collecte_tests;
+#[cfg(test)]
+mod legataires_flux_tests;
 #[cfg(test)]
 mod legataires_disrupteur_tests;
 #[cfg(test)]

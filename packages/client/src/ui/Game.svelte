@@ -261,6 +261,9 @@
           {#if ui.race === 1 || ui.spectator}
             <span class="dim small">Souche : <span class="good">+production</span> et <span class="bad">&minus;consommation</span> par minute, additionnées par groupe en dézoomant ; dernière ligne : eau bue par l'armée (×&nbsp;nombre d'organismes)</span>
           {/if}
+          {#if ui.race === 3 || ui.spectator}
+            <span class="dim small">Anciens : masse et énergie, <span class="good">+gagnées</span> et <span class="bad">&minus;dépensées</span> par minute, là où elles le sont (Cité, hangars, collecteurs, avant-postes, relais, tourelles), additionnées par groupe en dézoomant ; dernière ligne : entretien et boucliers de la flotte (×&nbsp;nombre d'unités)</span>
+          {/if}
         {/if}
       </div>
       {#if ui.bottleTip}

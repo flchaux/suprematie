@@ -230,13 +230,8 @@ pub(super) fn tick_factory(w: &mut World, b: usize) {
 /// Souche : couvaison, Reine enracinée, semeurs qui aident).
 pub fn factory_rate(w: &mut World, b: usize) -> u32 {
     let owner = w.buildings[b].owner as usize;
-    // avant-poste des Anciens : à pleine vitesse, sans les dalles de hangars ni l'énergie de la Cité
-    if w.buildings[b].kind == B_L_AVANT_POSTE {
-        return 1024 * w.players[owner].build_mult as u32;
-    }
-    // hangars de la Cité : sans électricité ; +25 % par dalle de hangars
-    if w.buildings[b].def().race == RACE_LEGAT {
-        return 1024 * w.players[owner].build_mult as u32 * crate::legataires::hangar_pct(w, owner as u8) / 100 * crate::legataires::energie::prod_pm(w, owner as u8) / 1000;
+    if let Some(r) = legat_factory_rate(w, b) {
+        return r;
     }
     let use_ = power_need(&w.buildings[b]);
     // le combustible reçu en surplus de la file complète le réseau (`use_power_fueled`)
@@ -253,6 +248,18 @@ pub fn factory_rate(w: &mut World, b: usize) -> u32 {
         mult = mult * crate::aide::mult(w, b) / 1000;
     }
     s as u32 * mult
+}
+
+/// Vitesse d'une usine des Anciens `b` (hangars de la Cité, avant-poste), None pour une autre race : avant-poste à
+/// pleine vitesse, sans les dalles de hangars ni l'énergie de la Cité ; hangars sans électricité, +25 % par dalle de
+/// hangars, à la part de la production que la Cité reçoit.
+pub fn legat_factory_rate(w: &World, b: usize) -> Option<u32> {
+    let owner = w.buildings[b].owner as usize;
+    if w.buildings[b].kind == B_L_AVANT_POSTE {
+        return Some(1024 * w.players[owner].build_mult as u32);
+    }
+    (w.buildings[b].def().race == RACE_LEGAT)
+        .then(|| 1024 * w.players[owner].build_mult as u32 * crate::legataires::hangar_pct(w, owner as u8) / 100 * crate::legataires::energie::prod_pm(w, owner as u8) / 1000)
 }
 
 #[inline]

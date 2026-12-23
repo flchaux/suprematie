@@ -23,7 +23,7 @@ export interface SimExports {
   power_zones(player: number): number;
   logi_net(player: number, ref: number): number;
   zone_economy(player: number, tx: number, ty: number): number;
-  souche_rates(player: number): number;
+  eco_rates(player: number): number;
   can_place(owner: number, kind: number, x: number, y: number, dir: number): number;
   debris_left(owner: number, kind: number, x: number, y: number, dir: number): number;
   is_sea(x: number, y: number): number;
@@ -211,12 +211,13 @@ export class Sim {
     return JSON.parse(this.outString(this.ex.zone_economy(player | 0, tx | 0, ty | 0))) as ZoneEconomy;
   }
   /**
-   * Débits de chaque bâtiment de la Souche du joueur (-1 : tous) et eau bue par chaque organisme de son armée, pour la
-   * vue économique : suites [x, y (demi-cases), joueur, unité (-1 : un lieu, sinon le type de l'organisme), n, puis
-   * n × (objet, production, consommation)], en centièmes par minute (sim/src/zone_eco.rs, souche_rates).
+   * Débits par lieu de la Souche et des Anciens du joueur (-1 : tous les joueurs de ces races), pour la vue économique :
+   * suites [x, y (demi-cases), joueur, unité (-1 : un lieu ; sinon le type de l'unité qui boit de l'eau, Souche, ou
+   * paie son entretien en énergie, Anciens), n, puis n × (objet, production, consommation)], en centièmes par minute
+   * (sim/src/zone_eco.rs, eco_rates ; sim/src/legataires/flux.rs).
    */
-  soucheRates(player: number): Int32Array {
-    return this.outI32(this.ex.souche_rates(player | 0)).slice();
+  ecoRates(player: number): Int32Array {
+    return this.outI32(this.ex.eco_rates(player | 0)).slice();
   }
   infoBuilding(ref: number): unknown {
     return JSON.parse(this.outString(this.ex.info_building(ref >>> 0)));

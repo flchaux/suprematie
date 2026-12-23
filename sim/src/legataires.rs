@@ -40,6 +40,7 @@ pub mod disrupteur;
 pub mod dome;
 pub mod energie;
 pub mod flotte;
+pub mod flux;
 pub mod garde;
 pub mod lien;
 pub mod modes;

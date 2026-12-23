@@ -337,6 +337,14 @@ pub fn souche_rates(w: &World, p: i32) -> Vec<i32> {
     out
 }
 
+/// Débits de la vue économique : ceux de la Souche (`souche_rates`), puis ceux des Anciens (`legataires::flux::rates`),
+/// joueur `p` ou tous (-1), même format.
+pub fn eco_rates(w: &World, p: i32) -> Vec<i32> {
+    let mut v = souche_rates(w, p);
+    crate::legataires::flux::rates(w, p, &mut v);
+    v
+}
+
 /// Économie de la zone au centre de l'écran (case tx, ty) pour le joueur `p` (JSON) :
 /// `zone` : 0 aucune, 1 réseau vivant, 2 zone éteinte (générateur à sec), 3 réseau de racines ;
 /// `net` : réseau (1, 3) ; `gen` : référence du générateur à sec (2) ; `stock` : objets par type ; `cap` :
