@@ -11,6 +11,8 @@ import { navyBuilders } from "./navy.ts";
 import { landingBuilders, isolated } from "./landing.ts";
 import { landComponents } from "./land.ts";
 import { pickTarget, aaPressure, aaBaseDue, AA_RESPONSE } from "./strategy.ts";
+import { counterKinds } from "./counter.ts";
+import { armyWeights } from "./factories.ts";
 import { newProject, busProject, type Project, type SpotState } from "./engineers.ts";
 import { fuelShort, fuelWeak, fuelBuilders } from "./fuel.ts";
 import { planPowerGen, repowerBuilder } from "./power.ts";
@@ -367,6 +369,17 @@ export function armyInputs(ai: SkirmishAI, m: Module): void {
   for (const [key, w] of Object.entries(ai.persona.army)) {
     const u = data.units[ai.ids.u[key]];
     if (!(w > 0) || !u || u.factory !== 1 || !ai.has(u.tech)) continue;
+    for (const [i] of u.cost) cost.add(i);
+  }
+  // l'antiaérien et le siège que réclament les rapports de force et la défense de l'adversaire visé (`armyWeights`) :
+  // sans munitions sur le tapis, l'antiaérien mobile et l'artillerie d'une personnalité qui n'en prévoit pas n'étaient
+  // jamais fabriqués, recherche faite (23 décembre 2026 : Tech et Rush, aucun antiaérien mobile en 35 minutes devant
+  // des canonnières)
+  const K = counterKinds(data);
+  const adapt = new Set([...(K.aa[0] ?? []), ...(K.siege[0] ?? [])]);
+  for (const [key, w] of Object.entries(armyWeights(ai))) {
+    const u = data.units[ai.ids.u[key]];
+    if (!adapt.has(key) || !(w >= 1) || !u || u.factory !== 1 || !ai.has(u.tech)) continue;
     for (const [i] of u.cost) cost.add(i);
   }
   for (const [item, type] of ARMY_INPUTS) {

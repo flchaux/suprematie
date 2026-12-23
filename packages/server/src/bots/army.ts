@@ -32,6 +32,7 @@ import { route, pathSafe } from "./paths.ts";
 import type { SkirmishAI } from "./ai.ts";
 import type { Persona } from "./personas.ts";
 import { waterCapped } from "./souche/water.ts";
+import { airDefenseAt } from "./counter.ts";
 
 /** Code de l'ordre de sacrifice dans la vue (Order::code, sim/src/world.rs) */
 const ORDER_SACRIFICE = 24;
@@ -576,7 +577,10 @@ export class Army {
     }
     // lancement : assez nombreux, et (LOUD) assez fort pour la défense de l'objectif
     const obj = objective(ai, tgt, power, !amphib, 1);
-    const defense = obj ? ai.enemySum(T.Surface, obj[0], obj[1], R_LOCAL) : 0;
+    // (niveaux normal et difficile : l'aviation ennemie au-dessus de l'objectif le défend aussi, moins ce que
+    // l'antiaérien du peloton lui oppose ; les cartes de menace au sol ne la comptent pas, `counter.ts`)
+    const airDef = obj && ai.level !== "facile" ? Math.max(0, airDefenseAt(ai, obj[0], obj[1], R_LOCAL) - this.power(ai, us, true)) : 0;
+    const defense = (obj ? ai.enemySum(T.Surface, obj[0], obj[1], R_LOCAL) : 0) + airDef;
     const strongEnough = ai.level === "facile" || power > defense * 1.3;
     // assez nombreux depuis longtemps : on attaque quand même (une armée qui attend ne sert à rien)
     if (us.length < need) p.readySince = 0;
@@ -1237,6 +1241,7 @@ export class Army {
     if (worst) {
       this.threat = worst;
       ai.lastThreat = tick;
+      if (worst.air > 0) ai.lastAirThreat = tick;
     } else if (this.threat && tick - this.threat.tick > 100) {
       this.threat = null;
     }

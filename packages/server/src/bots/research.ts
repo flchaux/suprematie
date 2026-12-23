@@ -8,6 +8,7 @@ import { availableAt } from "./factories.ts";
 import { deepWanted, DEEP_KEYS } from "./mines.ts";
 import type { SkirmishAI } from "./ai.ts";
 import { aaPressure, aaBaseDue, AA_RESPONSE } from "./strategy.ts";
+import { defenseAirRatio, DEF_AIR_RESPONSE } from "./counter.ts";
 
 /**
  * La recherche a-t-elle encore besoin de lots de ce palier ? Oui tant qu'une recherche de notre race de ce palier ou
@@ -143,7 +144,14 @@ export function aaSwitch(ai: SkirmishAI): boolean {
 
 export function aaResearch(ai: SkirmishAI): { first: string[]; then: string[] } {
   if ((ai.ctx.race ?? 0) !== 0) return { first: [], then: [] };
-  if (aaPressure(ai) > AA_RESPONSE) return { first: ["aa_turret", "mobile_artillery"], then: [] };
+  // aviation en défense chez l'adversaire visé (niveaux normal et difficile) : l'antiaérien mobile, qui suit l'attaque,
+  // d'abord tant qu'aucun appareil n'est venu sur nos installations depuis 3 minutes (sans cela, l'aviation adverse
+  // restée chez elle faisait chercher d'abord la tourelle, qui ne la verrait jamais : antiaérien mobile vers la
+  // 33e minute, graine 8001, Tech, 23 décembre 2026)
+  const escort = defenseAirRatio(ai) > DEF_AIR_RESPONSE;
+  const homeAir = ai.tick - ai.lastAirThreat < 3 * 1200;
+  if (aaPressure(ai) > AA_RESPONSE) return { first: escort && !homeAir ? ["mobile_artillery", "aa_turret"] : ["aa_turret", "mobile_artillery"], then: [] };
+  if (escort) return { first: ["mobile_artillery"], then: [] };
   const techs = ai.ctx.data.techs;
   const tier2 = techs.some((td, i) => td.tier >= 2 && !td.race && ai.has(i));
   return { first: [], then: aaBaseDue(ai) && tier2 ? ["aa_turret"] : [] };
