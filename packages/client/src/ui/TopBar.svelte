@@ -42,8 +42,9 @@
     <div class="panel left" bind:clientHeight={leftH}>
       {#if ui.race === RACE_LEGAT}
         <!-- Anciens : le compte de masse et d'énergie de la Cité (pas de zone électrique) -->
-        <!-- à droite de chaque jauge, ce qui entre au compte et ce qui en sort par seconde (moyenne des 10 dernières
-             secondes, game/legatFlow.ts) -->
+        <!-- à droite de chaque jauge, le solde du compte par seconde (entrées moins sorties, moyenne des 10 dernières
+             secondes, game/legatFlow.ts ; 23 décembre 2026, demandé : « il faut plutôt le solde ») ; le détail est dans
+             la bulle -->
         {#each [[MASSE, ui.legat[0] || CAP_MASSE, 0], [ENERGIE, ui.legat[1] || CAP_ENERGIE, 2]] as [id, cap, fk] (id)}
           {@const n = ui.stock[id] ?? 0}
           {@const gin = ui.legatFlow[fk] ?? 0}
@@ -55,19 +56,10 @@
               <span class="num">{n}<span class="faint"> / {cap}</span></span>
               <span class="meter"><span style:width={Math.min(100, (n / cap) * 100) + "%"}></span></span>
             </span>
-            <span class="flow num">
-              <span class="in" class:z={gin === 0}>+{flowText(gin)}<span class="faint">/s</span></span>
-              <span class="out" class:z={gout === 0}>−{flowText(gout)}<span class="faint">/s</span></span>
-            </span>
-            <span class="tt"><b>{ui.data?.items[id].name}</b><br />{id === MASSE ? "Tirée des gisements de fer, de cuivre et de silicium par les collecteurs." : "Produite par le cœur de la Cité, et tirée de l'hydrocarbure, du cristal et des geysers par les collecteurs."}<br />Compte de la Cité : <span class="num">{n}</span>, plafond <span class="num">{cap}</span>.<br /><br />Entrées : <span class="num good">+{flowText(gin)}</span> par seconde<br />Dépenses : <span class="num bad">−{flowText(gout)}</span> par seconde<br />Solde : <span class="num" class:good={net > 0} class:bad={net < 0}>{net < 0 ? "−" : "+"}{flowText(net)}</span> par seconde<br /><span class="dim">Moyenne des 10 dernières secondes, avant-postes compris. Compte plein : ce qui ne tient plus n'entre pas.</span>{#if id === ENERGIE && ui.legat[2]}<br /><br />Le cœur produit <span class="num">{ui.legat[3]}</span> par seconde. La Cité en dépense au plus <span class="num">{ui.legat[2]}</span> par seconde (son débit), partagés entre bouclier, armes, production et recherche.{/if}</span>
+            <span class="flow num" class:up={net > 0} class:down={net < 0}>{net < 0 ? "−" : net > 0 ? "+" : ""}{flowText(net)}<span class="faint">/s</span></span>
+            <span class="tt"><b>{ui.data?.items[id].name}</b><br />{id === MASSE ? "Tirée des gisements de fer, de cuivre et de silicium par les collecteurs." : "Produite par le cœur de la Cité, et tirée de l'hydrocarbure, du cristal et des geysers par les collecteurs."}<br />Compte de la Cité : <span class="num">{n}</span>, plafond <span class="num">{cap}</span>.<br /><br />Entrées : <span class="num good">+{flowText(gin)}</span> par seconde<br />Dépenses : <span class="num bad">−{flowText(gout)}</span> par seconde<br />Solde : <span class="num" class:good={net > 0} class:bad={net < 0}>{net < 0 ? "−" : net > 0 ? "+" : ""}{flowText(net)}</span> par seconde<br /><span class="dim">Moyenne des 10 dernières secondes, avant-postes compris. Compte plein : ce qui ne tient plus n'entre pas.</span>{#if id === ENERGIE && ui.legat[2]}<br /><br />Le cœur produit <span class="num">{ui.legat[3]}</span> par seconde. La Cité en dépense au plus <span class="num">{ui.legat[2]}</span> par seconde (son débit), partagés entre bouclier, armes, production et recherche.{/if}</span>
           </span>
         {/each}
-        {#if ui.legat[2]}
-          <span class="tip gauge legat">
-            <span class="g"><span class="num">+{ui.legat[3]}<span class="faint"> · débit {ui.legat[2]}/s</span></span></span>
-            <span class="tt"><b>Énergie de la Cité</b><br />Revenu du cœur : <span class="num">{ui.legat[3]}</span> par seconde.<br />Débit : la Cité dépense au plus <span class="num">{ui.legat[2]}</span> par seconde. Les curseurs de sa fiche disent comment ce débit se partage.</span>
-          </span>
-        {/if}
       {:else}
       <ZoneBar />
       {/if}
@@ -162,11 +154,10 @@
   .gauge { display: flex; align-items: center; gap: 7px; color: var(--accent); white-space: nowrap; }
   .gauge.bad { color: var(--bad); }
   .gauge.legat .g { min-width: 92px; }
-  /* Anciens : entrées et sorties du compte par seconde, sur deux lignes à droite de la jauge */
-  .flow { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; min-width: 46px; font-size: 11px; line-height: 1.15; }
-  .flow .in { color: var(--good, #45d483); }
-  .flow .out { color: var(--bad, #ff5a4f); }
-  .flow .z { color: var(--faint, rgba(255, 255, 255, 0.28)); }
+  /* Anciens : solde du compte par seconde à droite de la jauge (vert, rouge, neutre à zéro) */
+  .flow { min-width: 44px; text-align: right; font-size: 12px; color: var(--dim); }
+  .flow.up { color: var(--good, #45d483); }
+  .flow.down { color: var(--bad, #ff5a4f); }
   .flow .faint { margin-left: 1px; font-size: 9.5px; }
   .g { display: flex; flex-direction: column; gap: 3px; color: var(--text); font-size: 12px; }
   .meter { display: block; height: 3px; width: 100%; background: rgba(62, 240, 255, 0.12); }
