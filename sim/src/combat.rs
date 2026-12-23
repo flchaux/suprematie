@@ -161,6 +161,18 @@ pub fn cloaked(w: &World, s: usize) -> bool {
     (w.units.kind[s] == U_COMMANDO && w.units.cold[s].reveal == 0) || crate::legataires::camouflaged(w, s) || crate::legataires::pouvoirs::veiled(w, s) || crate::legataires::pouvoirs::slab_veiled(w, s) || crate::essaim::buried(w, s) || crate::ameliorations::hidden(w, s) || crate::mine::armed(w, s) || crate::guerilla::in_smoke(w, s)
 }
 
+/// Bâtiment d'une autre équipe dont la case du centre n'est pas vue par l'équipe `team` (bit 1 de la vision) : son
+/// client n'en montre que le souvenir, en fantôme (même règle que `seen(cx, cz, 1)` côté client).
+#[inline]
+pub fn building_unseen(w: &World, team: u8, b: usize) -> bool {
+    let bb = &w.buildings[b];
+    if w.team_of(bb.owner) == team || omniscient(w, team) {
+        return false;
+    }
+    let (cx, cy) = bb.center();
+    vis_at(w, team as usize, cx, cy) & 1 == 0
+}
+
 /// Bâtiment caché à l'équipe `team` : balise sismique ennemie (enfouie) qu'aucune vraie détection de l'équipe ne
 /// couvre (bit 4 de la vision, comme une mine enfouie).
 #[inline]

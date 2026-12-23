@@ -825,6 +825,8 @@ mod tests;
 #[cfg(test)]
 mod missiles_tests;
 #[cfg(test)]
+mod brouillard_tests;
+#[cfg(test)]
 mod gaz_tests;
 #[cfg(test)]
 mod priorite_tests;

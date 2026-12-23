@@ -549,7 +549,7 @@ pub fn render_pinned(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32,
         nb += 1;
     }
     out[4] = nb;
-    // objets sur les tapis
+    // objets sur les tapis (sauf sur ceux d'une autre équipe que le joueur ne voit pas : brouillard, souvenir)
     let mut ni = 0;
     if detail >= 2 {
         for l in &w.belts.lines {
@@ -565,6 +565,10 @@ pub fn render_pinned(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32,
                 let off = pos - kf * TILE;
                 let bb = &w.buildings[l.tiles[idx] as usize];
                 if bb.x < x0 || bb.y < y0 || bb.x > x1 || bb.y > y1 {
+                    continue;
+                }
+                // tapis d'une autre équipe sous le brouillard : le joueur n'en voit que le fantôme, sans objets
+                if viewer_team.is_some_and(|t| crate::combat::building_unseen(w, t, l.tiles[idx] as usize)) {
                     continue;
                 }
                 let (dx, dy) = DIRS[bb.dir as usize];
